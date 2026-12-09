@@ -431,6 +431,50 @@ export function createPlayer(THREE, city, opts) {
     }
   }
 
+  // ---- F/G visible swing overlay (user 2026-12-09 "bấm F/G → ko có hiện
+  // tượng gì"): runs AFTER the mixer/pose writes so it wins the frame. Right
+  // arm jab (punch) or right-leg kick with envelope k = sin(pi*progress) plus
+  // a small forward lunge. pchar bones first, boxy rig fallback.
+  let atkBones = null;
+  function attackPose() {
+    const kick = state.attackKind === 'kick';
+    const dur = kick ? 0.38 : 0.26;
+    const k = Math.sin(Math.PI * clamp(1 - state.attackT / dur, 0, 1));
+    if (k <= 0.01) return;
+    if (pchar) {
+      if (!atkBones) {
+        const gb = (n) => pchar.group.getObjectByName(n);
+        atkBones = { ua: gb('UpperArmR'), la: gb('LowerArmR'), ua2: gb('UpperArmL'),
+          torso: gb('Torso'), ul: gb('UpperLegR'), ll: gb('LowerLegR'), hips: gb('Hips') };
+      }
+      const b = atkBones;
+      if (kick) {
+        if (b.ul) b.ul.rotation.x = -1.15 * k;       // leg up + out front
+        if (b.ll) b.ll.rotation.x = 0.30 * k;        // knee extends
+        if (b.hips) b.hips.rotation.x = -0.18 * k;   // lean back a touch
+        if (b.ua) { b.ua.rotation.x = 0.35 * k; }    // arms out for balance
+        if (b.ua2) { b.ua2.rotation.x = 0.35 * k; }
+      } else {
+        if (b.ua) b.ua.rotation.x = -1.50 * k;       // right arm punches fwd
+        if (b.la) b.la.rotation.x = -0.10 * k;       // elbow extends
+        if (b.ua2) b.ua2.rotation.x = 0.45 * k;      // guard arm pulls back
+        if (b.torso) b.torso.rotation.y = 0.30 * k;  // shoulder twirl
+      }
+    } else {
+      if (kick) {
+        ch.legR.hip.rotation.x = -1.15 * k;
+        ch.legR.kn.rotation.x = 0.30 * k;
+        ch.torso.rotation.x = -0.18 * k;
+      } else {
+        ch.armR.sh.rotation.x = -1.50 * k;
+        ch.armR.el.rotation.x = -0.10 * k;
+        ch.armL.sh.rotation.x = 0.45 * k;
+        ch.torso.rotation.z = 0.30 * k;
+      }
+    }
+    group.translateZ(0.10 * k);                      // small forward lunge
+  }
+
   // ---- main update ---------------------------------------------------------
   player.update = function (dt, input, ctx) {
     input = input || EMPTY_INPUT;
@@ -580,6 +624,12 @@ export function createPlayer(THREE, city, opts) {
         const kick = !!(input.kick && !prevKick);
         const mult = kick ? 1.6 : 1;
         const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
+        // face the swing (user 2026-12-09 "F/G → không có hiện tượng gì"):
+        // heading snaps to camera-forward so a whiff still SHOWS the aim
+        state.heading = Math.atan2(fx, fz);
+        // arm the visible swing overlay (attackPose, end of update)
+        state.attackT = kick ? 0.38 : 0.26;
+        state.attackKind = kick ? 'kick' : 'punch';
         const reach = (state.weapon === 'stick' ? 3.0 : 2.1) * (kick ? 1.15 : 1);
         const pl = (ctx && ctx.traffic && ctx.traffic.peds) || null;
         let best = -1, bestD = 1e9;
@@ -607,6 +657,12 @@ export function createPlayer(THREE, city, opts) {
             ctx.hud.toast(ctag + (kick ? 'Đá' : 'Đấm') + ' một người: +' + amt.toLocaleString('en-US') + '₫',
               ctag + (kick ? 'Kicked' : 'Punched') + ' a pedestrian: +' + amt.toLocaleString('en-US') + 'đ', '#ffd24a');
           }
+        } else {
+          // whiff feedback (user 2026-12-09 "bấm F/G → ko có hiện tượng gì"):
+          // whoosh + tiny cam shake; the heading snap above is the visible cue.
+          if (ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', 5);
+          cam.shakeAmp = Math.max(cam.shakeAmp || 0, 0.015);
+          cam.shakeDur = 0.12; cam.shakeT = 0.12;
         }
       }
       prevPunch = !!input.punch; prevKick = !!input.kick;
@@ -789,6 +845,11 @@ export function createPlayer(THREE, city, opts) {
     // hands ON the grips (batch 2026-12-09): runs after the mixer/pose so it
     // overrides the clip's arm rotations; both rigs (pchar bones, boxy sh/el).
     if (state.vehicle && !state.dead) riderArmIK(state.vehicle);
+    // F/G swing overlay: decays with dt, applied after mixer so it wins
+    if (state.attackT > 0) {
+      state.attackT = Math.max(0, state.attackT - dt);
+      if (state.onFoot && !state.dead) attackPose();
+    }
     if (knock) knock.update(dt);
 
     // first-person: hide the rider rig so the POV camera sits "in" the head
