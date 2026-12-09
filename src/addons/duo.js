@@ -228,6 +228,11 @@ export function create(ctx) {
 
   const api = {
     id: 'duo',
+    helpTitle: ['Hai nhân vật', 'Two protagonists'],
+    help: [
+      { key: 'C', vi: 'Đổi nhân vật Minh ⇄ Lan (bấm C lần nữa để bỏ qua cảnh chuyển)', en: 'Switch character Minh ⇄ Lan (press C again to skip the fly-over)' },
+      { key: '—', vi: 'Không đổi được khi đang làm nhiệm vụ, đua xe hoặc bị gục', en: 'Switching is blocked during missions, races or while knocked down' },
+    ],
     get active() { return active; },
     get cine() { return cine ? cine.t : -1; },
     rec, switchTo, save,
