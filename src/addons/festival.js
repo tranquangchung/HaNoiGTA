@@ -162,7 +162,7 @@ export function create(ctx) {
     wires(bag, lake.spans, 7, 4.7, 0.9);
     wires(bag, oq, 5, 5.6, 0.7);
     const lanGeo = bag.geo(new THREE.SphereGeometry(0.24, 8, 6)); lanGeo.scale(1, 1.25, 1);
-    const lanMat = glowMat(bag, 0xd81e1e, 0xff2a10, 0.25, 1.8);
+    const lanMat = glowMat(bag, 0xc0100c, 0xd01808, 0.2, 1.15);
     instanced(bag, lanGeo, lanMat, lan, (im, i, p) => setInst(im, i, p.x, p.y, p.z, 0, 1));
     const tasGeo = bag.geo(new THREE.CylinderGeometry(0.03, 0.06, 0.28, 5));
     instanced(bag, tasGeo, glowMat(bag, 0xffcc33, 0xffaa00, 0.1, 0.8), lan,
@@ -183,7 +183,7 @@ export function create(ctx) {
       blobs.push({ x: t.x + Math.cos(a) * 0.45 * t.s, y: (1.55 + (b === 1 ? 0.35 : 0)) * t.s, z: t.z + Math.sin(a) * 0.45 * t.s, s: t.s * (0.8 + 0.25 * b) });
     }
     const blobGeo = bag.geo(new THREE.IcosahedronGeometry(0.62, 0));
-    const blob = instanced(bag, blobGeo, glowMat(bag, 0xffffff, 0x6a1030, 0.05, 0.25), blobs,
+    const blob = instanced(bag, blobGeo, glowMat(bag, 0xffffff, 0xb0406a, 0.04, 0.55), blobs,
       (im, i, b) => { setInst(im, i, b.x, b.y, b.z, i, b.s); im.setColorAt(i, _c.setHex([0xf7a8c4, 0xf38fb3, 0xfbc4d6][i % 3])); });
     blob.instanceColor.needsUpdate = true;
     // banners across the lake ring road and at Old Quarter entrances
@@ -626,7 +626,7 @@ export function create(ctx) {
       gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
     });
-    const mk = (opacity) => bag.mat(new THREE.PointsMaterial({ size: ctx.lowfx ? 2.6 : 2.0, map: dot, vertexColors: true,
+    const mk = (opacity) => bag.mat(new THREE.PointsMaterial({ size: ctx.lowfx ? 5.5 : 4.5, map: dot, toneMapped: false, vertexColors: true,
       transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, sizeAttenuation: true }));
     const pts = new THREE.Points(geo, mk(1));
     pts.frustumCulled = false;
@@ -681,7 +681,7 @@ export function create(ctx) {
       const r = c1.r, g = c1.g, b = c1.b;
       const c2 = new THREE.Color(PALETTE[Math.floor(Math.random() * PALETTE.length)]);
       let count = Math.floor((type === 1 ? 90 : type === 2 ? 140 : 160) * lf);
-      const sp = 22 + Math.random() * 10;
+      const sp = 48 + Math.random() * 22;
       for (let k = 0; k < count; k++) {
         let vx, vy, vz;
         if (type === 1) {            // ring
@@ -694,11 +694,11 @@ export function create(ctx) {
         }
         const alt = (type === 3 && k % 2) ? c2 : null;
         if (type === 2) {            // willow: gold, slow, long falling tails
-          add(x, y, z, vx * 0.7, vy * 0.7, vz * 0.7, 1, 0.72, 0.25, 3.2 + Math.random(), 3, 1.4);
+          add(x, y, z, vx * 0.6, vy * 0.6, vz * 0.6, 1, 0.72, 0.25, 3.4 + Math.random(), 3, 1.1);
         } else if (type === 4) {     // glitter
-          add(x, y, z, vx, vy, vz, 1, 1, 0.9, 1.8 + Math.random() * 0.6, 3, 1.1);
+          add(x, y, z, vx, vy, vz, 1, 1, 0.9, 2.0 + Math.random() * 0.6, 3, 0.9);
         } else {
-          add(x, y, z, vx, vy, vz, alt ? alt.r : r, alt ? alt.g : g, alt ? alt.b : b, 1.5 + Math.random() * 0.7, 1, 0.9);
+          add(x, y, z, vx, vy, vz, alt ? alt.r : r, alt ? alt.g : g, alt ? alt.b : b, 2.0 + Math.random() * 0.8, 1, 0.75);
         }
       }
       lightI = Math.max(lightI, type === 2 ? 90 : 140);
