@@ -876,7 +876,7 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
       ? '←/→ tab · ↑/↓ chọn · Enter cầm / chuộc / mua · Shift+Enter cầm hết · vay ' + Math.round(PAWN.loan * 100) + '% giá trị, chuộc +' + Math.round(PAWN.interest * 100) + '% trong ' + PAWN.days + ' ngày · Esc/B đóng'
       : mode === 'shop'
       ? '←/→ tab · ↑/↓ chọn · Enter mua/bán 1 · Shift+Enter ×5 / hết · 1–9 chọn nhanh · Esc/B đóng · U túi hàng'
-      : '←/→ tab · ↑/↓ chọn · Enter vứt 1 · Esc/U đóng · B mở cửa hàng gần đó';
+      : '←/→ tab · ↑/↓ chọn · Delete vứt 1 · Esc/U đóng · B mở cửa hàng gần đó';
     const html = headHTML() + '\u0001' + tabsH + '\u0001' + listHTML(rowsCache) + '\u0001' + ft;
     if (!force && html === lastHTML) return;
     lastHTML = html;
@@ -941,6 +941,10 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
       else if (c === 'ArrowRight' || c === 'KeyD' || c === 'Tab') setTab(1);
       else if (c === 'ArrowUp' || c === 'KeyW') { sel = Math.max(0, sel - 1); render(true); scrollSel(); }
       else if (c === 'ArrowDown' || c === 'KeyS') { sel = Math.min(Math.max(0, rowsCache.length - 1), sel + 1); render(true); scrollSel(); }
+      else if (mode === 'bag') {
+        // dropping goods is destructive: only Delete/Backspace (or the mouse button), never Enter spam
+        if ((c === 'Delete' || c === 'Backspace') && !e.repeat) act(sel, false);
+      }
       else if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') act(sel, e.shiftKey);
       else if (/^(Digit|Numpad)[1-9]$/.test(c)) { const i = +c.slice(-1) - 1; if (i < rowsCache.length) { sel = i; act(i, e.shiftKey); render(true); } }
       return true;   // panel swallows the rest (no driving / other overlays behind it)
