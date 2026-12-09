@@ -7,7 +7,7 @@
 // master bus. Reuses the game's AudioContext (ctx.audio.context).
 // Other addons (phone) drive it through setStation()/stations/nowPlaying.
 const SAVE_KEY = 'hanoi36_radio';
-const LOOKAHEAD = 0.25;          // seconds of audio scheduled ahead
+const LOOKAHEAD = 0.5;           // seconds scheduled ahead (rides out main-thread hitches)
 const TICK_MS = 40;              // scheduler timer period
 const BASE_VOL = 0.34;
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -67,7 +67,7 @@ export function create(ctx) {
   let ac = null, bus = null, duckG = null, noiseBuf = null, crackleBuf = null;
   let run = null;                // active station runner
   let wasRiding = false, hornUntil = 0, duckTarget = 1, busTarget = -1;
-  const dbg = { notes: 0, starts: 0, stops: 0, reports: 0, lastReport: null, cards: 0 };
+  const dbg = { hornDucks: 0, notes: 0, starts: 0, stops: 0, reports: 0, lastReport: null, cards: 0 };
   const ksCache = new Map();
 
   function graph() {
@@ -507,14 +507,14 @@ export function create(ctx) {
     debug() {
       return { idx, id: STATIONS[idx].id, playing: !!run, runId: run ? run.def.id : null, riding: riding(),
         notes: dbg.notes, starts: dbg.starts, stops: dbg.stops, reports: dbg.reports, lastReport: dbg.lastReport,
-        cards: dbg.cards, duck: duckTarget, bus: busTarget, hasGraph: !!ac,
+        cards: dbg.cards, hornDucks: dbg.hornDucks, duck: duckTarget, bus: busTarget, hasGraph: !!ac,
         sameCtx: !!(ac && ctx.audio && ac === ctx.audio.context), acState: ac ? ac.state : null,
         loops: run ? run.loops.length : 0, ks: ksCache.size, song: run ? run.song : null };
     },
     key(e) {
       // any key is a user gesture: wake a context the browser kept suspended
       if (ac && ac.state === 'suspended') { try { ac.resume(); } catch { /* ignore */ } }
-      if (e.code === 'KeyH' && riding()) hornUntil = performance.now() + 900;   // duck, don't consume
+      if (e.code === 'KeyH' && riding()) { hornUntil = performance.now() + 900; dbg.hornDucks++; sync(); }   // duck, don't consume
       if (e.code !== 'KeyQ' || e.repeat || typing(e)) return false;
       if (!gs.started || menuOpen()) return false;
       if (!riding()) {
