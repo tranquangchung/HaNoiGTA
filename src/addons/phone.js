@@ -20,7 +20,13 @@ const APPS = [
   { id: 'stats', vi: 'Thống kê', en: 'Stats', icon: '📊', bg: 'linear-gradient(135deg,#5b8cff,#3a4fd6)' },
   { id: 'time', vi: 'Thời tiết', en: 'Weather', icon: '⛅', bg: 'linear-gradient(135deg,#ffb347,#ff7b39)' },
   { id: 'radio', vi: 'Radio', en: 'Radio', icon: '📻', bg: 'linear-gradient(135deg,#d16bff,#7b2fd6)' },
+  { id: 'feed', vi: 'Phây', en: 'Social feed', icon: '💬', bg: 'linear-gradient(135deg,#4f8cff,#1d4fd8)' },
 ];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function ago(ms) {
+  const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  return s < 60 ? 'vừa xong' : s < 3600 ? Math.floor(s / 60) + ' phút' : s < 86400 ? Math.floor(s / 3600) + ' giờ' : Math.floor(s / 86400) + ' ngày';
+}
 const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
 const pad2 = (n) => (n < 10 ? '0' : '') + n;
 
@@ -59,6 +65,16 @@ const CSS = `
 #ph-root .ph-row:last-child{border-bottom:0}
 #ph-root .ph-row b{font-weight:800}
 #ph-root .ph-msg{min-height:18px;font-size:11.5px;text-align:center;margin-top:4px}
+#ph-root .ph-ico{position:relative}
+#ph-root .ph-badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#ff3b30;color:#fff;font:800 11px/18px system-ui;text-align:center;box-shadow:0 0 0 2px #0d0d10}
+#ph-root .ph-post{background:rgba(10,10,20,.5);border-radius:14px;padding:9px 11px 6px;margin-bottom:8px}
+#ph-root .ph-post .who{display:flex;align-items:center;gap:7px;font-weight:800;font-size:12px}
+#ph-root .ph-post .av{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;background:rgba(255,255,255,.12)}
+#ph-root .ph-post .when{font-weight:500;font-size:10px;opacity:.6}
+#ph-root .ph-post .txt{margin:6px 0 2px;font-size:12.5px}
+#ph-root .ph-post .en{font-size:10.5px;opacity:.6;margin-bottom:4px}
+#ph-root .ph-post .ph-btn{padding:4px 9px;margin:0;font-size:11.5px;width:auto;display:inline-flex}
+#ph-root .ph-post .meta{display:flex;align-items:center;gap:10px;font-size:11px;opacity:.9}
 #ph-root .ph-hint{font-size:10px;opacity:.55;text-align:center;margin-top:6px}
 `;
 
@@ -119,11 +135,34 @@ export function create(ctx) {
         return `<div class="ph-clockbig" data-k="clock">${clockStr()}</div>` +
           `<div class="ph-sub" data-k="wx">${w.icon} ${w.vi} · ${Math.round(w.temp)}°C · Hà Nội</div>` +
           '<div class="ph-grid">' + APPS.map((a, i) =>
-            `<div class="ph-app" data-act="app:${a.id}"><div class="ph-ico" style="background:${a.bg}">${a.icon}</div>` +
+            `<div class="ph-app" data-act="app:${a.id}"><div class="ph-ico" style="background:${a.bg}">${a.icon}` +
+            (a.id === 'feed' && unreadN() ? `<b class="ph-badge">${unreadN()}</b>` : '') + '</div>' +
             `<span>${i + 1}. ${a.vi}</span></div>`).join('') + '</div>' +
-          '<div class="ph-hint">I / Esc: đóng · 1–5: mở ứng dụng · ←↑→↓ + Enter</div>';
+          '<div class="ph-hint">I / Esc: đóng · 1–6: mở ứng dụng · ←↑→↓ + Enter</div>';
       },
       live() { const w = weatherNow(); return { clock: clockStr(), wx: `${w.icon} ${w.vi} · ${Math.round(w.temp)}°C · Hà Nội` }; },
+      sig() { return String(unreadN()); },
+    },
+    feed: {
+      html() {
+        const F = ctx.feed;
+        if (!F) return head('💬 Phây', 'Social feed') + '<div class="ph-card">Phây đang bảo trì.</div>';
+        F.markRead();
+        const list = F.posts.slice(0, 25);
+        return head('💬 Phây', 'Hanoi social feed') + (list.length ? list.map((p) =>
+          `<div class="ph-post"><div class="who"><span class="av" style="color:${esc(p.col || '#fff')}">${esc(p.av || '🙂')}</span>` +
+          `<span>${esc(p.user || 'Ẩn danh')}<div class="when" data-k="ago${p.id}">${ago(p.at)}</div></span></div>` +
+          `<div class="txt">${esc(p.vi)}</div>${p.en ? `<div class="en">${esc(p.en)}</div>` : ''}` +
+          `<div class="meta"><button class="ph-btn${p.liked ? ' on' : ''}" data-act="like:${p.id}">${p.liked ? '❤️' : '🤍'} <span data-k="lk${p.id}">${F.likes(p)}</span></button>` +
+          `<span>💬 ${p.cmt | 0}</span></div></div>`).join('')
+          : '<div class="ph-card">Chưa có bài đăng nào.</div>');
+      },
+      live() {
+        const F = ctx.feed, o = {};
+        if (F) for (const p of F.posts.slice(0, 25)) { o['lk' + p.id] = String(F.likes(p)); o['ago' + p.id] = ago(p.at); }
+        return o;
+      },
+      sig() { return ctx.feed ? String(ctx.feed.version) : ''; },
     },
     ride: {
       html() {
@@ -179,6 +218,7 @@ export function create(ctx) {
       sig() { const r = radio(), p = ps(); return r ? r.index + ':' + !!(p && !p.onFoot) : ''; },
     },
   };
+  const unreadN = () => (ctx.feed ? ctx.feed.unread | 0 : 0);
   function head(vi, en) {
     return `<div class="ph-title"><span class="ph-back" data-act="home" title="Về màn hình chính">‹</span>` +
       `<span>${vi}<small style="display:block;font-size:10px;font-weight:500;opacity:.6">${en}</small></span></div>`;
@@ -219,17 +259,20 @@ export function create(ctx) {
   function items() { return body.querySelectorAll('[data-act]'); }
   function render() {
     const S = SCREENS[screen];
+    const keep = body.dataset.scr === screen ? body.scrollTop : 0;   // re-render keeps scroll
     body.innerHTML = S.html();
+    body.dataset.scr = screen;
+    body.scrollTop = keep;
     lastSig = S.sig ? S.sig() : '';
     const n = items().length;
     if (sel >= n) sel = Math.max(0, n - 1);
     markSel();
     statusBar();
   }
-  function markSel() {
+  function markSel(focusScroll) {
     const it = items();
     for (let i = 0; i < it.length; i++) it[i].classList.toggle('sel', i === sel);
-    if (it[sel] && it[sel].scrollIntoView) it[sel].scrollIntoView({ block: 'nearest' });
+    if (focusScroll && it[sel] && it[sel].scrollIntoView) it[sel].scrollIntoView({ block: 'nearest' });
   }
   function patch() {
     const S = SCREENS[screen];
@@ -245,7 +288,8 @@ export function create(ctx) {
     const p = ps();
     sbTime.textContent = clockStr();
     const w = weatherNow();
-    sbRight.textContent = `${w.icon} ${fmtVND(p ? p.money : 0)} 🔋`;
+    const un = unreadN();
+    sbRight.textContent = `${un ? '🔔' + un + ' ' : ''}${w.icon} ${fmtVND(p ? p.money : 0)} 🔋`;
   }
   function setMsg(text, color) {
     msg = text; msgColor = color || '#fff';
@@ -288,6 +332,7 @@ export function create(ctx) {
       go(arg);
     } else if (kind === 'ride') callRide(RIDES.find((r) => r.type === arg));
     else if (kind === 'sleep') sleep();
+    else if (kind === 'like') { if (ctx.feed) { ctx.feed.like(+arg); render(); } }
     else if (kind === 'radio') {
       const r = radio(), p = ps();
       if (!r) return;
@@ -365,6 +410,9 @@ export function create(ctx) {
     return true;
   }
 
+  // new Phây posts refresh an open phone right away (badge / live feed), no frame wait
+  if (ctx.feed && ctx.feed.onPost) ctx.feed.onPost(() => { if (open) patch(); });
+
   // ---- keyboard ----
   const typing = (e) => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
   const blocked = () => !gs.started || gs.paused || !!(ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) ||
@@ -386,7 +434,7 @@ export function create(ctx) {
       if (n) {
         const d = (c === 'ArrowRight' ? 1 : c === 'ArrowLeft' ? -1 : c === 'ArrowDown' ? cols : -cols);
         sel = Math.max(0, Math.min(n - 1, sel + d));
-        markSel();
+        markSel(true);
       }
       return true;
     }
