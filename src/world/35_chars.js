@@ -1,0 +1,660 @@
+// 35_chars.js — round 4: real CC0 characters (Quaternius Ultimate Modular
+// Men/Women + Universal Animation Library clips), loaded from GLB/glTF, with:
+//  - original skinned meshes kept per template (proven render path); each
+//    primitive gets a clothing role (skin/shirt/pants/shoes/keep) and a
+//    vertex-color buffer, so per-character recolor = clone + repaint buffers;
+//  - UAL clips retargeted by bone-name map (fingers/toes/root tracks dropped);
+//  - baked-pose impostors (InstancedMesh) for far humans, skinned clones for
+//    the ~40 nearest (see CharRenderer below).
+// Assets: assets/characters/** — CC0 1.0, see assets/CREDITS.md.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as skelClone } from 'three/addons/utils/SkeletonUtils.js';
+import * as BGU from 'three/addons/utils/BufferGeometryUtils.js';
+
+const MEN = ['Casual', 'Casual2', 'Farmer', 'Punk', 'Suit', 'Worker'];
+const WOMEN = ['Casual', 'Formal', 'Worker'];
+
+// UAL (DEF-*) -> Modular rig bone names. Unmapped tracks (root, DEF-f_*,
+// DEF-thumb.*, DEF-toe.*) are dropped: fingers/toes barely read at game scale.
+const BONE_MAP = (() => {
+  // NOTE: three's GLTFLoader strips dots from node names, so UAL bones load as
+  // DEF-spine001 / DEF-shoulderL (not DEF-spine.001 / DEF-shoulder.L); our own
+  // rig uses dot-less names (FootL, UpperArmR, ...).
+  const m = {
+    'DEF-hips': 'Hips', 'DEF-spine001': 'Abdomen', 'DEF-spine002': 'Torso',
+    'DEF-spine003': 'Chest', 'DEF-neck': 'Neck', 'DEF-head': 'Head',
+  };
+  for (const s of ['L', 'R']) {
+    m['DEF-shoulder' + s] = 'Shoulder' + s;
+    m['DEF-upper_arm' + s] = 'UpperArm' + s;
+    m['DEF-forearm' + s] = 'LowerArm' + s;
+    m['DEF-hand' + s] = 'Hand' + s;
+    m['DEF-thigh' + s] = 'UpperLeg' + s;
+    m['DEF-shin' + s] = 'LowerLeg' + s;
+    m['DEF-foot' + s] = 'Foot' + s;
+  }
+  return m;
+})();
+
+const CLIPS_WANT = ['Idle_Loop', 'Walk_Loop', 'Walk_Formal_Loop', 'Jog_Fwd_Loop',
+  'Sprint_Loop', 'Sitting_Idle_Loop', 'Crouch_Idle_Loop', 'Driving_Loop', 'Push_Loop'];
+
+// pose -> clip preference list (first existing wins)
+const POSE_CLIP = {
+  stand: ['Idle_Loop'], walk: ['Walk_Loop'], walkF: ['Walk_Formal_Loop'],
+  jog: ['Jog_Fwd_Loop'], run: ['Sprint_Loop'], sit: ['Sitting_Idle_Loop'],
+  crouch: ['Crouch_Idle_Loop'], drive: ['Driving_Loop'], push: ['Push_Loop', 'Idle_Loop'],
+};
+// clip base speeds (m/s) — playbackRate = actualSpeed / base, kills foot-slide
+export const SPEED_BASE = {
+  walk: 1.25, walkF: 1.05, jog: 2.3, run: 4.2,
+  stand: 1, sit: 1, crouch: 1, drive: 1, push: 1,
+};
+
+export const SKIN_TONES = [0xE8B07E, 0xD99A5B, 0xC68642, 0xB5763A, 0x9C5F2E];
+export const SHIRT_COLORS = [0xC0392B, 0xE74C3C, 0x2980B9, 0x3498DB, 0x27AE60,
+  0xF39C12, 0xECF0F1, 0x2C3E50, 0xE91E63, 0x9B59B6, 0x16A085, 0xFAFAFA,
+  0xD35400, 0x7F8C8D, 0x00897B, 0x5D4037];
+export const PANTS_COLORS = [0x2C3E50, 0x34495E, 0x7F8C8D, 0x212F3D, 0x6E4B2A,
+  0x1B2631, 0x5D6D7E, 0x37474F];
+export const SHOE_COLORS = [0x1C1C1C, 0x3E2723, 0x212121, 0x4E342E, 0x263238];
+export const HELMET_COLORS = [0xC0392B, 0x1565C0, 0x212121, 0xECEFF1, 0xF9A825, 0x2E7D32];
+export const CONE_COLOR = 0xC9A227;       // nón lá straw
+const KEEP_WHITE = 0xF5F5F5;
+
+let _lib = null;
+export function setLib(l) { _lib = l; }
+export function getLib() { return _lib; }
+
+// ---- swing-transfer retarget (round 4c) ------------------------------------
+// The old per-bone q'=A*q*B correction froze each bone's PARENT world at rest,
+// so bones whose parent animates (LowerLeg, LowerArm, Foot, Hand, Head, ...)
+// composed their swing in the wrong frame: the error grew with the parent's
+// excursion -> idle (small swings) rendered clean while walk/run folded limbs
+// into the shard tangles on near pedestrians. New pass, per sample time t:
+//   wU(b,t) = UAL world orientation (uses ALL UAL rot tracks, mapped or not)
+//   dW(b,t) = wU(b,t) * restU(b)^-1          (UAL's true world swing)
+//   wO(b,t) = dW(b,t) * restO(b)             (that swing on our rest world)
+//   q'(b,t) = wO(parentO(b),t)^-1 * wO(b,t)  (back into our local frame)
+// Rest maps exactly to rest (dW = I at rest keys) and parent animation is
+// exact. Source keys are resampled on a uniform grid (sign-corrected slerp);
+// degenerate/NaN source keys hold the last valid value. Position/root-motion
+// tracks stay dropped (crowd movement handles translation itself).
+function retargetSwing(THREE, ualScene, ourScene, srcClip, revMap) {
+  // -- sanitized source rotation tracks, keyed by UAL node name
+  const src = new Map();
+  const q = new THREE.Quaternion();
+  for (const t0 of srcClip.tracks) {
+    const dot = t0.name.lastIndexOf('.');
+    if (dot < 0 || t0.name.slice(dot + 1) !== 'quaternion') continue;
+    if (!(t0 instanceof THREE.QuaternionKeyframeTrack)) continue;
+    const vals = new Float32Array(t0.values.length);
+    let lx = 0, ly = 0, lz = 0, lw = 1;
+    for (let i = 0; i < t0.values.length; i += 4) {
+      q.set(t0.values[i], t0.values[i + 1], t0.values[i + 2], t0.values[i + 3]);
+      if (!(q.lengthSq() > 1e-8)) q.set(lx, ly, lz, lw);
+      else q.normalize();
+      lx = q.x; ly = q.y; lz = q.z; lw = q.w;
+      vals[i] = lx; vals[i + 1] = ly; vals[i + 2] = lz; vals[i + 3] = lw;
+    }
+    src.set(t0.name.slice(0, dot), { times: t0.times, values: vals });
+  }
+  if (!src.size) return null;
+  // -- preorder node list, name map (bones win ties), rest world quaternions
+  function collect(scene) {
+    const list = [], byName = new Map();
+    scene.traverse((o) => {
+      list.push(o);
+      const cur = byName.get(o.name);
+      if (!cur || (o.isBone && !cur.isBone)) byName.set(o.name, o);
+    });
+    const restW = new Map();
+    for (const o of list) {
+      const pw = o.parent ? restW.get(o.parent) : null;
+      const w = new THREE.Quaternion();
+      if (pw) w.multiplyQuaternions(pw, o.quaternion);
+      else w.copy(o.quaternion);
+      restW.set(o, w);
+    }
+    return { list, byName, restW };
+  }
+  const U = collect(ualScene), O = collect(ourScene);
+  // -- mapped bone pairs (our bone <- UAL bone); bones only, no name clashes
+  const pairOf = new Map(), outVals = new Map(), outNodes = [];
+  for (const o of O.list) {
+    if (!o.isBone) continue;
+    const un = revMap[o.name];
+    if (!un) continue;
+    const u = U.byName.get(un);
+    if (!u || !src.get(un)) continue;
+    pairOf.set(o, u);
+    outNodes.push(o);
+  }
+  if (!outNodes.length) return null;
+  // -- uniform sample grid covering the clip
+  let maxKeys = 2;
+  for (const s of src.values()) maxKeys = Math.max(maxKeys, s.times.length);
+  const N = Math.min(192, Math.max(48, maxKeys));
+  const dur = srcClip.duration || 1;
+  const times = new Float32Array(N);
+  for (let i = 0; i < N; i++) times[i] = dur * i / (N - 1);
+  for (const o of outNodes) outVals.set(o, new Float32Array(N * 4));
+  // -- scratch
+  const wqU = new Map(), wqO = new Map();
+  for (const o of U.list) wqU.set(o, new THREE.Quaternion());
+  for (const o of O.list) wqO.set(o, new THREE.Quaternion());
+  const qt = new THREE.Quaternion(), qa = new THREE.Quaternion(),
+    qb = new THREE.Quaternion(), dW = new THREE.Quaternion(),
+    wOt = new THREE.Quaternion(), tmp = new THREE.Quaternion();
+  function sample(s, t, out) {  // sign-corrected slerp between source keys
+    const ts = s.times, vs = s.values, n = ts.length;
+    if (t <= ts[0]) return out.fromArray(vs, 0);
+    if (t >= ts[n - 1]) return out.fromArray(vs, (n -1) * 4);
+    let i = 0;
+    while (i < n - 2 && ts[i + 1] < t) i++;
+    const f = ts[i + 1] > ts[i] ? (t - ts[i]) / (ts[i + 1] - ts[i]) : 0;
+    qa.fromArray(vs, i * 4); qb.fromArray(vs, (i + 1) * 4);
+    if (qa.dot(qb) < 0) qb.set(-qb.x, -qb.y, -qb.z, -qb.w);
+    return out.copy(qa).slerp(qb, f);
+  }
+  for (let gi = 0; gi < N; gi++) {
+    const t = times[gi];
+    for (const o of U.list) {            // UAL worlds, preorder
+      const s = src.get(o.name);
+      if (s) sample(s, t, qt); else qt.copy(o.quaternion);
+      const pw = o.parent ? wqU.get(o.parent) : null;
+      const w = wqU.get(o);
+      if (pw) w.multiplyQuaternions(pw, qt); else w.copy(qt);
+    }
+    for (const o of O.list) {            // our worlds + mapped q', preorder
+      const u = pairOf.get(o);
+      const pw = o.parent ? wqO.get(o.parent) : null;
+      const w = wqO.get(o);
+      if (u) {
+        tmp.copy(U.restW.get(u)).invert();
+        dW.multiplyQuaternions(wqU.get(u), tmp);
+        wOt.multiplyQuaternions(dW, O.restW.get(o));
+        if (pw) qt.copy(pw).invert().multiply(wOt);
+        else qt.copy(wOt);
+        if (!(isFinite(qt.x + qt.y + qt.z + qt.w) && qt.lengthSq() > 1e-8))
+          qt.copy(o.quaternion);         // numerical fallback: our rest local
+        qt.normalize();
+        const arr = outVals.get(o), g4 = gi * 4;
+        arr[g4] = qt.x; arr[g4 + 1] = qt.y;
+        arr[g4 + 2] = qt.z; arr[g4 + 3] = qt.w;
+        w.copy(wOt);
+      } else if (pw) w.multiplyQuaternions(pw, o.quaternion);
+      else w.copy(o.quaternion);
+    }
+  }
+  const tracks = [];
+  for (const o of outNodes) {
+    tracks.push(new THREE.QuaternionKeyframeTrack(
+      o.name + '.quaternion', times, outVals.get(o)));
+  }
+  return new THREE.AnimationClip(srcClip.name, dur, tracks);
+}
+// clothing-role of a primitive, from mesh name + material name
+// (Quaternius materials are flat-color: Skin / Hair / Eye / Eyebrows / <hue>)
+function roleFor(meshName, matName) {
+  const m = (meshName || '').toLowerCase();
+  const skinPrim = /skin/i.test(matName || '');
+  if (m.includes('head')) return skinPrim ? 'skin' : 'keep';   // hair/eyes keep
+  if (m.includes('body')) return skinPrim ? 'skin' : 'shirt';
+  if (m.includes('leg') || m.includes('pant')) return skinPrim ? 'skin' : 'pants';
+  if (m.includes('feet') || m.includes('foot')) return skinPrim ? 'skin' : 'shoes';
+  return 'keep';
+}
+
+function colorOf(role, palette) {
+  if (role === 'skin') return palette.skin;
+  if (role === 'shirt') return palette.shirt;
+  if (role === 'pants') return palette.pants;
+  if (role === 'shoes') return palette.shoes;
+  return null;                                        // keep baked original
+}
+
+// one GLB template -> keep the ORIGINAL skinned meshes (proven render path:
+// armature/mesh-node transforms cancel through the bind matrices), strip
+// unused attributes, and tag each primitive with a clothing role + vertex
+// colors painted from its flat material color. Recolor happens per instance
+// in spawnChar (clone geometry + repaint).
+async function loadTemplate(THREE, loader, base, fam, name, material) {
+  const gltf = await loader.loadAsync(`${base}${fam}/${name}.glb`);
+  const scene = gltf.scene;
+  const meshes = [];
+  scene.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); });
+  if (!meshes.length) throw new Error('no skin in ' + name);
+  const parts = [];
+  const col = new THREE.Color();
+  for (const sm of meshes) {
+    const g = sm.geometry;
+    for (const k of Object.keys(g.attributes))
+      if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k))
+        g.deleteAttribute(k);
+    const role = roleFor(sm.name, sm.material && sm.material.name);
+    const n = g.attributes.position.count;
+    const arr = new Float32Array(n * 3);
+    col.copy(sm.material ? sm.material.color : new THREE.Color(0xffffff));
+    for (let i = 0; i < n; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3));
+    parts.push({ mesh: sm, role });
+    sm.material = material;                 // shared vertex-color Lambert
+    sm.castShadow = true;
+  }
+  scene.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(scene);
+  return { name, fam, scene, parts, height: bb.max.y - bb.min.y };
+}
+
+export async function loadCharLib(THREE, base = 'assets/characters/') {
+  const loader = new GLTFLoader();
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const ualP = loader.loadAsync(`${base}ual/AnimationLibrary_Godot_Standard.gltf`);
+  const tplPs = [];
+  for (const n of MEN) tplPs.push(loadTemplate(THREE, loader, base, 'men', n, material));
+  for (const n of WOMEN) tplPs.push(loadTemplate(THREE, loader, base, 'women', n, material));
+  const [ual, ...tpls] = await Promise.all([ualP, ...tplPs]);
+  // Round 4c: exact swing-transfer retarget (retargetSwing above). The old
+  // q'=A*q*B per-bone constants froze parent worlds at rest and folded limbs
+  // on large-excursion clips (walk/run); no fix constants are needed now.
+  const clips = {};
+  const ourScene = tpls[0] && tpls[0].scene;
+  if (ual.scene && ourScene) {
+    const rev = {};
+    for (const k of Object.keys(BONE_MAP)) rev[BONE_MAP[k]] = k;
+    for (const c of ual.animations) {
+      if (!CLIPS_WANT.includes(c.name)) continue;
+      const rc = retargetSwing(THREE, ual.scene, ourScene, c, rev);
+      if (rc) clips[c.name] = rc;
+    }
+  }  const lib = {
+    THREE, base, material, templates: tpls, clips,
+    count: tpls.length,
+  };
+  lib.spawn = (tplIdx, opts) => spawnChar(lib, tplIdx, opts);
+  lib.bake = (tplIdx, pose, hat) => bakePose(lib, tplIdx, pose, hat);
+  lib.renderer = (parent) => new CharRenderer(lib, parent);
+  lib.clipFor = (pose, tplIdx) => {
+    const t = tpls[tplIdx] || tpls[0];
+    const formal = t && t.name === 'Suit';
+    const list = POSE_CLIP[pose] || POSE_CLIP.stand;
+    for (const cn of list) if (clips[cn]) return cn;
+    if (formal && clips.Walk_Formal_Loop) return 'Walk_Formal_Loop';
+    return 'Idle_Loop';
+  };
+  lib.randomColors = (rnd, over) => {
+    const p = (arr) => arr[Math.floor(rnd() * arr.length) % arr.length];
+    return Object.assign({
+      skin: p(SKIN_TONES), shirt: p(SHIRT_COLORS), pants: p(PANTS_COLORS),
+      shoes: p(SHOE_COLORS),
+    }, over || {});
+  };
+  setLib(lib);
+  return lib;
+}
+// ---- spawn a skinned character instance -----------------------------------
+const FACE_Z = 1;          // +1: template faces +Z (verified in tools harness)
+const SIT_DROP = 0.48;     // origin -> seat offset when sitting (tuned)
+const DRIVE_DROP = 0.42;   // origin -> bike-seat offset (tuned)
+
+function paintGeo(geo, hex) {
+  const attr = geo.attributes.color;
+  if (!attr) return;
+  const c = new THREE.Color(hex);
+  for (let i = 0; i < attr.count; i++) attr.setXYZ(i, c.r, c.g, c.b);
+  attr.needsUpdate = true;
+}
+
+// Head-bone children live in bone space whose world scale is 100 (the
+// CharacterArmature node carries S=100), so accessories are modeled in
+// meters inside a 0.01-scaled wrapper group.
+function buildHat(THREE, lib, kind, colorHex) {
+  const wrap = new THREE.Group();
+  wrap.scale.setScalar(0.01);
+  if (kind === 'cone') {
+    const mat = lib._coneMat || (lib._coneMat =
+      new THREE.MeshLambertMaterial({ color: CONE_COLOR }));
+    const m = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.17, 14), mat);
+    m.position.set(0, 0.17, 0);
+    m.castShadow = true;
+    wrap.add(m);
+    return wrap;
+  }
+  if (kind === 'helmet') {
+    const mat = new THREE.MeshLambertMaterial({ color: colorHex || 0xC62828 });
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(0.152, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), mat);
+    m.scale.set(1, 0.96, 1.1);
+    m.position.set(0, 0.085, -0.005);
+    m.castShadow = true;
+    wrap.add(m);
+    return wrap;
+  }
+  return null;
+}
+
+function buildMask(THREE) {
+  const wrap = new THREE.Group();
+  wrap.scale.setScalar(0.01);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 0.03),
+    new THREE.MeshLambertMaterial({ color: 0xF2F2F2 }));
+  m.position.set(0, 0.015, FACE_Z * 0.115);
+  wrap.add(m);
+  return wrap;
+}
+
+function spawnChar(lib, tplIdx, opts) {
+  opts = opts || {};
+  const THREE = lib.THREE;
+  const idx = ((tplIdx % lib.count) + lib.count) % lib.count;
+  const tpl = lib.templates[idx];
+  const palette = opts.palette || lib.randomColors(Math.random);
+  const inst = skelClone(tpl.scene);
+  let pi = 0, sm = null;
+  inst.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    const p = tpl.parts[pi++] || { role: 'keep' };
+    if (!sm) sm = o;
+    const geo = o.geometry.clone();               // per-character buffers
+    const hex = colorOf(p.role, palette);
+    if (hex !== null) paintGeo(geo, hex);
+    o.geometry = geo;
+    o.castShadow = opts.shadow !== false;
+  });
+  const mixer = new THREE.AnimationMixer(inst);
+  const char = {
+    tplIdx: idx, group: inst, mixer, sm, palette,
+    actions: {}, action: null, pose: null, speed: 0, rate: 1,
+    headBone: inst.getObjectByName('Head') || null,
+  };
+  if (opts.hat) {
+    const h = buildHat(THREE, lib, opts.hat, opts.hatColor);
+    if (h) ((char.headBone || inst).add(h), char.hat = h);
+  }
+  if (opts.mask) {
+    const mk = buildMask(THREE);
+    (char.headBone || inst).add(mk);
+    char.mask = mk;
+  }
+  inst.scale.setScalar(opts.scale || 1);
+
+  function applyRate() {
+    const base = SPEED_BASE[char.pose] || 1;
+    char.rate = base > 1
+      ? Math.min(2.2, Math.max(0.25, char.speed / base)) : 1;
+    if (char.action) char.action.setEffectiveTimeScale(char.rate);
+  }
+  char.setPose = function (pose, fade) {
+    if (char.pose === pose && char.action) return;
+    const cn = lib.clipFor(pose, idx);
+    const clip = lib.clips[cn];
+    if (!clip) return;
+    let a = char.actions[cn];
+    if (!a) { a = char.mixer.clipAction(clip); char.actions[cn] = a; }
+    const prev = char.action;
+    char.pose = pose;
+    char.action = a;
+    applyRate();
+    a.reset();
+    a.play();
+    a.setEffectiveWeight(1);
+    if (prev && prev !== a) prev.crossFadeTo(a, fade === undefined ? 0.25 : fade, false);
+  };
+  char.setSpeed = function (speed) { char.speed = speed || 0; applyRate(); };
+  char.update = function (dt) { mixer.update(dt); };
+  char.dispose = function () {
+    inst.traverse((o) => { if (o.isSkinnedMesh) o.geometry.dispose(); });
+  };
+  if (opts.pose) char.setPose(opts.pose, 0);
+  else char.setPose('stand', 0);
+  return char;
+}
+
+// ---- baked impostors for far humans ----------------------------------------
+const _bakeCache = new Map();
+const BAKE_T = {
+  stand: 0.3, walk: 0.42, walkF: 0.42, jog: 0.35, run: 0.3,
+  sit: 0.5, crouch: 0.5, drive: 0.5, push: 0.5,
+};
+
+function hatGeometry(THREE, hat) {
+  if (hat === 1) {
+    const g = new THREE.ConeGeometry(0.34, 0.17, 12);
+    g.translate(0, 0.17, 0);
+    return g;
+  }
+  if (hat === 2) {
+    const g = new THREE.SphereGeometry(0.152, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62);
+    g.scale(1, 0.96, 1.1);
+    g.translate(0, 0.085, -0.005);
+    return g;
+  }
+  return null;
+}
+
+function seeded(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+}
+
+// bake one (template, pose, hat) into a static vertex-colored geometry:
+// CPU-apply skinning per primitive (same math as the GPU path), then merge
+// all primitives into one static BufferGeometry for InstancedMesh impostors.
+const _bv4 = new THREE.Vector4();
+function bakePose(lib, tplIdx, pose, hat) {
+  const key = tplIdx + '|' + pose + '|' + (hat || 0);
+  const hit = _bakeCache.get(key);
+  if (hit) return hit;
+  const THREE = lib.THREE;
+  const idx = ((tplIdx % lib.count) + lib.count) % lib.count;
+  const tpl = lib.templates[idx];
+  const inst = skelClone(tpl.scene);
+  const clip = lib.clips[lib.clipFor(pose, idx)];
+  if (clip) {
+    const mixer = new THREE.AnimationMixer(inst);
+    const a = mixer.clipAction(clip);
+    a.play();
+    mixer.update((BAKE_T[pose] || 0.4) * clip.duration);
+  }
+  inst.updateMatrixWorld(true);
+  // probe_4j: one template can carry SEVERAL skeletons (tpl7: 10 skinned
+  // meshes, sameSkel=false). Skinning every primitive with sm0's bone
+  // matrices shreds the other skeletons' meshes — the GPU near path skins
+  // each SkinnedMesh with its OWN skeleton. Build the matrix palette per
+  // skinned mesh instead.
+  const matPalette = (sm) => {
+    const sk = sm.skeleton, ms = [];
+    for (let i = 0; i < sk.bones.length; i++)
+      ms[i] = new THREE.Matrix4().multiplyMatrices(sk.bones[i].matrixWorld,
+        sk.boneInverses[i]);
+    return ms;
+  };
+  const palette = lib.randomColors(seeded(idx * 2654435761 + 7919));
+  const p4 = new THREE.Vector4(), acc = new THREE.Vector4();
+  const baked = [];
+  let pi = 0;
+  inst.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    const mats = matPalette(o);
+    const p = tpl.parts[pi++] || { role: 'keep' };
+    const src = o.geometry;
+    const pos = src.attributes.position;
+    const sia = src.attributes.skinIndex.array;
+    const swa = src.attributes.skinWeight.array;
+    const out = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      p4.set(pos.getX(i), pos.getY(i), pos.getZ(i), 1);
+      acc.set(0, 0, 0, 0);
+      for (let k = 0; k < 4; k++) {
+        const w = swa[i * 4 + k];
+        if (w <= 0) continue;
+        acc.add(_bv4.copy(p4).applyMatrix4(mats[sia[i * 4 + k]]).multiplyScalar(w));
+      }
+      out[i * 3] = acc.x; out[i * 3 + 1] = acc.y; out[i * 3 + 2] = acc.z;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(out, 3));
+    const hex = colorOf(p.role, palette);
+    if (hex === null && src.attributes.color) {
+      g.setAttribute('color', src.attributes.color.clone());   // keep original
+    } else {
+      const carr = new Float32Array(pos.count * 3);
+      const c = new THREE.Color(hex !== null ? hex : 0xffffff);
+      for (let i = 0; i < pos.count; i++) { carr[i * 3] = c.r; carr[i * 3 + 1] = c.g; carr[i * 3 + 2] = c.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(carr, 3));
+    }
+    baked.push(g);
+  });
+  if (hat) {
+    const hb = inst.getObjectByName('Head');
+    let hg = hatGeometry(THREE, hat);
+    if (hg && hb) {
+      hg = hg.toNonIndexed();
+      hg.deleteAttribute('uv');
+      hg.deleteAttribute('normal');
+      // hatGeometry is metric and hb.matrixWorld carries the S=100 armature
+      // chain, so undo the 100 like buildHat's 0.01 wrapper does (near path)
+      hg.applyMatrix4(new THREE.Matrix4()
+        .multiplyMatrices(hb.matrixWorld, new THREE.Matrix4().makeScale(0.01, 0.01, 0.01)));
+      const n = hg.attributes.position.count;
+      const carr = new Float32Array(n * 3);
+      const c = new THREE.Color(hat === 1 ? CONE_COLOR : 0xC62828);
+      for (let i = 0; i < n; i++) { carr[i * 3] = c.r; carr[i * 3 + 1] = c.g; carr[i * 3 + 2] = c.b; }
+      hg.setAttribute('color', new THREE.BufferAttribute(carr, 3));
+      baked.push(hg);
+    }
+  }
+  let outGeo = baked.length === 1 ? baked[0] : BGU.mergeGeometries(baked, false);
+  if (!outGeo) throw new Error('bake merge failed ' + key);
+  outGeo.computeVertexNormals();
+  _bakeCache.set(key, outGeo);
+  return outGeo;
+}
+
+// ---- distance renderer: ≤maxNear skinned clones, rest = impostor instances --
+const CAP = 40;                     // impostor instances per combo mesh
+
+function CharRenderer(lib, parent) {
+  const THREE = lib.THREE;
+  const entries = [];
+  const combos = new Map();
+  const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(),
+    _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
+  let selTimer = 0;
+
+  function comboKey(e) { return e.tpl + '|' + e.pose + '|' + (e.hat || 0); }
+
+  function ensureSlot(e) {
+    if (e.slot) return;
+    const key = comboKey(e);
+    let c = combos.get(key);
+    if (!c) { c = { meshes: [], free: [] }; combos.set(key, c); }
+    let mesh = c.meshes[c.meshes.length - 1];
+    if (!mesh || !c.free.length) {
+      mesh = new THREE.InstancedMesh(bakePose(lib, e.tpl, e.pose, e.hat), lib.material, CAP);
+      mesh.frustumCulled = false;
+      mesh.castShadow = true;
+      _m4.makeScale(0, 0, 0);
+      for (let i = 0; i < CAP; i++) mesh.setMatrixAt(i, _m4);
+      mesh.instanceMatrix.needsUpdate = true;
+      parent.add(mesh);
+      c.meshes.push(mesh);
+      c.free.length = 0;
+      for (let i = CAP - 1; i >= 0; i--) c.free.push(i);
+    }
+    const mi = c.meshes.indexOf(mesh);
+    e.slot = [mi, c.free.pop(), mesh];
+  }
+
+  function releaseSlot(e) {
+    if (!e.slot) return;
+    const [, idx, mesh] = e.slot;
+    _m4.makeScale(0, 0, 0);
+    mesh.setMatrixAt(idx, _m4);
+    let c = combos.get(comboKey(e));
+    // slot belongs to the combo mesh it was created from; push back to that mesh's free list
+    for (const [k, cc] of combos) if (cc.meshes.includes(mesh)) { cc.free.push(idx); break; }
+    e.slot = null;
+  }
+
+  function select(maxNear) {
+    const order = entries.slice().sort((a, b) => a.d2 - b.d2);
+    if (!order.length) return;
+    const thresh = order[Math.min(maxNear, order.length) - 1].d2;
+    let nearCount = 0;
+    for (const e of entries) {
+      const stay = e.near && e.d2 <= thresh * 1.4 && nearCount < maxNear + 6;
+      const enter = !e.near && e.d2 <= thresh;
+      e.near = stay || enter;
+      if (e.near) nearCount++;
+    }
+  }
+
+  const api = {
+    entries,
+    add(spec) {
+      const e = Object.assign({
+        x: 0, y: 0, z: 0, heading: 0, speed: 0, pose: 'stand', scale: 1,
+        d2: 1e18, near: false, char: null, slot: null, hat: 0, hatColor: 0,
+        mask: false, palette: null,
+      }, spec);
+      entries.push(e);
+      return e;
+    },
+    set(e, x, y, z, heading, speed) {
+      e.x = x; e.y = y; e.z = z;
+      if (heading !== undefined) e.heading = heading;
+      if (speed !== undefined) e.speed = speed;
+    },
+    setPose(e, pose) { if (e.pose !== pose) e.pose = pose; },
+    update(dt, camX, camZ, maxNear) {
+      maxNear = maxNear || 40;
+      for (const e of entries) {
+        const dx = e.x - camX, dz = e.z - camZ;
+        e.d2 = dx * dx + dz * dz;
+      }
+      selTimer -= dt;
+      if (selTimer <= 0) { select(maxNear); selTimer = 0.2; }
+      for (const e of entries) {
+        if (e.near) {
+          if (!e.char) {
+            e.char = lib.spawn(e.tpl, {
+              palette: e.palette,
+              hat: e.hat === 1 ? 'cone' : e.hat === 2 ? 'helmet' : null,
+              hatColor: e.hatColor, mask: e.mask, scale: e.scale, pose: e.pose,
+            });
+            parent.add(e.char.group);
+          } else if (e.char.group.parent !== parent) {
+            parent.add(e.char.group);
+          }
+          e.char.group.visible = true;
+          e.char.group.position.set(e.x, e.y, e.z);
+          e.char.group.rotation.y = e.heading;
+          if (e.char.pose !== e.pose) e.char.setPose(e.pose, 0.3);
+          e.char.setSpeed(e.speed);
+          e.char.update(dt);
+          releaseSlot(e);
+        } else {
+          ensureSlot(e);
+          _e.set(0, e.heading, 0);
+          _q.setFromEuler(_e);
+          _v.set(e.x, e.y, e.z);
+          _s.setScalar(e.scale);
+          _m4.compose(_v, _q, _s);
+          e.slot[2].setMatrixAt(e.slot[1], _m4);
+          if (e.char) { e.char.group.visible = false; parent.remove(e.char.group); }
+        }
+      }
+      for (const c of combos.values())
+        for (const m of c.meshes) m.instanceMatrix.needsUpdate = true;
+    },
+    stats() {
+      let near = 0, built = 0;
+      for (const e of entries) { if (e.near) near++; if (e.char) built++; }
+      return { total: entries.length, near, built };
+    },
+  };
+  return api;
+}
