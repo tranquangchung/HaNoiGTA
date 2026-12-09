@@ -75,7 +75,15 @@ export const SHOPS = [
   { id: 'nhattan', vi: 'Chợ hoa Nhật Tân', en: 'Nhat Tan flower market', col: '#ff9ad5',
     tag: ['đào · quất · sen Tây Hồ', 'peach · kumquat · lotus'], at: [-246, -888],
     def: 1.2, buy: { o_mai: 1.3, gom: 1.34, quat_giay: 1.25, den_long: 1.22, lua: 1.25 } },
+  // pawn shop: lends ~50 % of an item's fair value against a ticket, sells forfeits cheap
+  { id: 'camdo', vi: 'Tiệm cầm đồ', en: 'Pawn shop', col: '#c8c8c8',
+    tag: ['cầm đồ · hàng thanh lý', 'pawn loans · forfeited goods'], street: [661, -556, -1], pawn: true },
 ];
+
+// ---- pawn terms ----
+// loan: share of fair value lent.  interest: redeem surcharge.  days: in-game days
+// until the ticket is forfeited.  fmin/fmax: forfeit sale price vs fair value.
+export const PAWN = { loan: 0.5, interest: 0.10, days: 3, fmin: 0.58, fmax: 0.7, lots: 3 };
 
 // ---- capacity (kg) ----
 export const CAPACITY = { foot: 8, scooter: 30, motor: 34, cyclo: 60, car: 120, bus: 200 };

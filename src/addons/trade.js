@@ -7,7 +7,7 @@
 // (a car keeps it dry), gold carried at night can attract a scooter thief.
 // Gold / silver / diamond prices drift every in-game hour (random walk + a
 // daily trend). Selling many diamonds at once makes the police ask questions.
-import { GOODS, MARKETS, SHOPS, CAPACITY, DAYS_PER_MONTH, START_DAY, seasonInfo, festival } from './trade_data.js';
+import { GOODS, MARKETS, SHOPS, PAWN, CAPACITY, DAYS_PER_MONTH, START_DAY, seasonInfo, festival } from './trade_data.js';
 
 const SAVE_KEY = 'hanoi36_trade';
 const MAIN_SAVE = 'hanoi36_save';
@@ -43,6 +43,7 @@ export function create(ctx) {
   const S = {
     v: 1, day: START_DAY, inv: {}, mk: {}, press: {}, dsales: [],
     robbedDay: -1, warnDay: -1, hinted: false, lastAbsHour: null,
+    tickets: [], pawnStock: [], pawnDay: -1, ticketSeq: 1,
   };
   for (const k in MARKETS) S.mk[k] = { p: MARKETS[k].base, open: MARKETS[k].base, trend: 0, hist: [MARKETS[k].base] };
   load();
@@ -71,6 +72,11 @@ export function create(ctx) {
       }
       if (d.press && typeof d.press === 'object') for (const k in d.press) if (Number.isFinite(d.press[k])) S.press[k] = d.press[k];
       if (Array.isArray(d.dsales)) S.dsales = d.dsales.filter(Number.isFinite).slice(-20);
+      const lotOk = (t) => t && GOODS[t.g] && t.q > 0 && Number.isFinite(t.price || t.loan);
+      if (Array.isArray(d.tickets)) S.tickets = d.tickets.filter((t) => lotOk(t) && Number.isFinite(t.due)).slice(0, 40);
+      if (Array.isArray(d.pawnStock)) S.pawnStock = d.pawnStock.filter(lotOk).slice(0, 20);
+      if (Number.isFinite(d.pawnDay)) S.pawnDay = d.pawnDay;
+      if (Number.isFinite(d.ticketSeq)) S.ticketSeq = d.ticketSeq;
       if (Number.isFinite(d.robbedDay)) S.robbedDay = d.robbedDay;
       if (Number.isFinite(d.warnDay)) S.warnDay = d.warnDay;
       S.hinted = !!d.hinted;
@@ -98,7 +104,6 @@ export function create(ctx) {
 
   // --------------------------------------------------------------- helpers
   const pstate = () => (ctx.player ? ctx.player.state : null);
-  const lang = () => (ctx.hud && ctx.hud.lang === 'en' ? 'en' : 'vi');
   const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
   const month = () => Math.floor((((S.day % YEAR) + YEAR) % YEAR) / DAYS_PER_MONTH) + 1;
   const clockH = () => ((6 + (ctx.state.dayT || 0) * 24) % 24);
@@ -125,6 +130,7 @@ export function create(ctx) {
   // price the shop CHARGES the player (null = not sold here / out of season)
   function sellPrice(shop, g, k = 0) {
     const G = GOODS[g];
+    if (shop.pawn) return null;
     if (G.market) return shop.sellMkt ? r10k(mktUnit(g) * shop.sellMkt) : null;
     if (G.origin !== shop.id) return null;
     const s = seas(g);
@@ -135,6 +141,7 @@ export function create(ctx) {
   // price the shop PAYS the player for one unit (k = units already sold in this batch)
   function buyPrice(shop, g, cond = 1, k = 0) {
     const G = GOODS[g];
+    if (shop.pawn) return null;
     if (G.market) {
       const m = shop.mkt && shop.mkt[G.market];
       if (!m) return null;
@@ -158,6 +165,82 @@ export function create(ctx) {
       m.trend = (Math.random() * 2 - 1) * MARKETS[k].trend;
     }
     S.dsales = S.dsales.filter((h) => absHour() - h < 6);
+    pawnDayTick();
+  }
+
+  // ------------------------------------------------------------ pawn shop
+  // fair value of one unit (what the pawnbroker appraises): market price or base x condition
+  const fairUnit = (g, cond = 1) => (GOODS[g].market ? mktUnit(g) : GOODS[g].base * cond);
+  const loanUnit = (g, cond) => r1k(fairUnit(g, cond) * PAWN.loan);
+  function pawnDayTick() {
+    // expired tickets -> forfeited into the shop's sale stock
+    const keep = [];
+    for (const t of S.tickets) {
+      if (S.day > t.due) {
+        S.pawnStock.push({ g: t.g, q: t.q, cond: t.cond, price: r1k(fairUnit(t.g, t.cond) * PAWN.fmax), own: true });
+        toast('Biên nhận #' + t.id + ' quá hạn — mất ' + t.q + ' × ' + GOODS[t.g].vi,
+          'Pawn ticket #' + t.id + ' expired — ' + t.q + ' × ' + GOODS[t.g].en + ' forfeited', '#ff9d5c');
+      } else keep.push(t);
+    }
+    S.tickets = keep;
+    if (S.pawnDay !== S.day) {
+      // a fresh handful of random forfeits every morning (old random lots are sold off)
+      S.pawnDay = S.day;
+      S.pawnStock = S.pawnStock.filter((l) => l.own).slice(-8);
+      const pool = Object.keys(GOODS).filter((g) => !GOODS[g].market && seas(g).avail);
+      for (let i = 0; i < PAWN.lots; i++) {
+        const g = Math.random() < 0.15 ? 'vang_nhan' : pool[(Math.random() * pool.length) | 0];
+        const q = GOODS[g].market ? 1 : 1 + ((Math.random() * 3) | 0);
+        const cond = GOODS[g].wet && Math.random() < 0.4 ? 0.7 : 1;
+        const f = PAWN.fmin + Math.random() * (PAWN.fmax - PAWN.fmin);
+        S.pawnStock.push({ g, q, cond, price: r1k(fairUnit(g, cond) * f) });
+      }
+    }
+    dirty = true;
+  }
+  function doPawn(g, want) {
+    const l = S.inv[g];
+    const ps = pstate();
+    if (!openShop || !openShop.shop.pawn || !l || !ps) return 0;
+    const n = Math.min(want, l.q);
+    const loan = loanUnit(g, l.cond) * n;
+    const t = { id: S.ticketSeq++, g, q: n, cond: l.cond, paid: l.paid, loan, due: S.day + PAWN.days };
+    S.tickets.push(t);
+    removeInv(g, n);
+    ps.money = (ps.money || 0) + loan;
+    toast('Cầm ' + n + ' × ' + GOODS[g].vi + ' — nhận ' + fmt(loan) + ' · biên nhận #' + t.id + ', hạn ngày ' + (t.due + 1),
+      'Pawned for ' + fmt(loan) + ' — ticket #' + t.id + ', redeem by day ' + (t.due + 1) + ' (+' + Math.round(PAWN.interest * 100) + '%)', '#ffd24a');
+    save(); syncMoney(); render(true);
+    return n;
+  }
+  const redeemCost = (t) => r1k(t.loan * (1 + PAWN.interest));
+  function doRedeem(idx) {
+    const t = S.tickets[idx];
+    const ps = pstate();
+    if (!openShop || !openShop.shop.pawn || !t || !ps) return false;
+    const cost = redeemCost(t);
+    if ((ps.money || 0) < cost) { toast('Không đủ tiền chuộc (' + fmt(cost) + ')', 'Not enough money to redeem', '#ff5544'); return false; }
+    if (weight() + GOODS[t.g].kg * t.q > capKg() + 1e-6) { toast('Hết chỗ chứa để chuộc', 'No room to carry it back', '#ff9d5c'); return false; }
+    ps.money -= cost;
+    S.tickets.splice(idx, 1);
+    addInv(t.g, t.q, t.cond, t.paid || 0);
+    toast('Đã chuộc #' + t.id + ' — trả ' + fmt(cost), 'Redeemed ticket #' + t.id + ' for ' + fmt(cost), '#8f8');
+    save(); syncMoney(); render(true);
+    return true;
+  }
+  function doBuyForfeit(idx) {
+    const l = S.pawnStock[idx];
+    const ps = pstate();
+    if (!openShop || !openShop.shop.pawn || !l || !ps) return false;
+    if ((ps.money || 0) < l.price) { toast('Không đủ tiền!', 'Not enough money!', '#ff5544'); return false; }
+    if (weight() + GOODS[l.g].kg > capKg() + 1e-6) { toast('Hết chỗ chứa!', 'No room to carry it', '#ff9d5c'); return false; }
+    ps.money -= l.price;
+    addInv(l.g, 1, l.cond, l.price);
+    l.q--;
+    if (l.q <= 0) S.pawnStock.splice(idx, 1);
+    toast('Mua hàng thanh lý: ' + GOODS[l.g].vi + ' — ' + fmt(l.price), 'Bought forfeited ' + GOODS[l.g].en, '#8f8');
+    save(); syncMoney(); render(true);
+    return true;
   }
   function hourTick() {
     for (const k in MARKETS) {
@@ -618,13 +701,15 @@ export function create(ctx) {
   const TABS = {
     shop: [['buy', 'Mua · Buy'], ['sell', 'Bán · Sell'], ['prices', 'Bảng giá · Prices']],
     bag: [['inv', 'Túi hàng · Bag'], ['prices', 'Bảng giá · Prices'], ['shops', 'Cửa hàng · Shops']],
+    pawn: [['pawn', 'Cầm đồ · Pawn'], ['tickets', 'Biên nhận · Tickets'], ['forfeit', 'Thanh lý · Forfeits']],
   };
+  const tabsFor = () => (mode === 'shop' && openShop && openShop.shop.pawn ? TABS.pawn : TABS[mode]);
 
   function open(m, live) {
     if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) ctx.hud.shopClose();
     if (ctx.hud && ctx.hud.bigMapOpen && ctx.hud.toggleBigMap) ctx.hud.toggleBigMap(false);
     mode = m; openShop = m === 'shop' ? live : null;
-    tab = TABS[m][0][0]; sel = 0; lastHTML = '';
+    tab = tabsFor()[0][0]; sel = 0; lastHTML = '';
     panel.classList.add('on');
     if (document.pointerLockElement && document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) { /* ok */ } }
     if (m === 'shop' && rob) endRob('shop');
@@ -674,6 +759,12 @@ export function create(ctx) {
       }
     } else if (tab === 'shops') {
       for (const s of shopsLive) rows.push({ shopRow: s });
+    } else if (tab === 'pawn') {
+      for (const g in S.inv) { const l = S.inv[g]; rows.push({ g, act: 'pawn', p: loanUnit(g, l.cond), have: l.q, l }); }
+    } else if (tab === 'tickets') {
+      S.tickets.forEach((t, k) => rows.push({ g: t.g, act: 'redeem', k, t }));
+    } else if (tab === 'forfeit') {
+      S.pawnStock.forEach((l, k) => rows.push({ g: l.g, act: 'buyf', k, f: l }));
     }
     return rows;
   }
@@ -700,7 +791,8 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
     const shop = openShop ? openShop.shop : null;
     if (tab === 'prices') return pricesHTML();
     if (!rows.length) {
-      if (tab === 'buy') return '<div class="empty">Không có hàng · Nothing for sale</div>';
+      if (tab === 'buy' || tab === 'forfeit') return '<div class="empty">Không có hàng · Nothing for sale</div>';
+      if (tab === 'tickets') return '<div class="empty">Chưa cầm món nào · No pawn tickets</div>';
       return '<div class="empty">Túi trống — mua hàng ở các phố nghề (B) · Bag is empty — buy goods at a guild-street shop (B)</div>';
     }
     let h = '';
@@ -717,7 +809,18 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
       }
       const G = GOODS[r.g];
       let right = '', btns = '';
-      if (r.act === 'buy' || (tab === 'buy')) {
+      if (r.act === 'pawn') {
+        right = `${fmt(r.p)}<small>tiền vay/món · có ${r.have}</small>`;
+        btns = `<button data-act="pawn" data-i="${i}" data-n="1">Cầm 1</button><button class="b2" data-act="pawn" data-i="${i}" data-n="all">Hết</button>`;
+      } else if (r.act === 'redeem') {
+        const t = r.t, left = t.due - S.day;
+        right = `${fmt(redeemCost(t))}<small>#${t.id} · ×${t.q} · ${left > 0 ? 'còn ' + left + ' ngày' : 'hạn hôm nay'}</small>`;
+        btns = `<button data-act="redeem" data-i="${i}" data-n="1">Chuộc</button>`;
+      } else if (r.act === 'buyf') {
+        const f = r.f;
+        right = `${fmt(f.price)}<small>còn ${f.q} · ${fmtKg(GOODS[f.g].kg)}${f.cond < 0.999 ? ' · ' + Math.round(f.cond * 100) + '%' : ''}</small>`;
+        btns = `<button data-act="buyf" data-i="${i}" data-n="1">Mua 1</button>`;
+      } else if (r.act === 'buy' || (tab === 'buy')) {
         right = r.p != null ? `${fmt(r.p)}<small>${fmtKg(G.kg)}/món · có ${r.have}</small>` : '—';
         btns = `<button data-act="buy" data-i="${i}" data-n="1" ${r.act ? '' : 'disabled'}>Mua 1</button><button class="b2" data-act="buy" data-i="${i}" data-n="5" ${r.act ? '' : 'disabled'}>×5</button>`;
       } else if (mode === 'shop') {
@@ -768,8 +871,10 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
     if (!mode) return;
     rowsCache = buildRows();
     if (sel >= rowsCache.length) sel = Math.max(0, rowsCache.length - 1);
-    const tabsH = TABS[mode].map(([id, lab]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}">${lab}</button>`).join('');
-    const ft = mode === 'shop'
+    const tabsH = tabsFor().map(([id, lab]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}">${lab}</button>`).join('');
+    const ft = mode === 'shop' && openShop.shop.pawn
+      ? '←/→ tab · ↑/↓ chọn · Enter cầm / chuộc / mua · Shift+Enter cầm hết · vay ' + Math.round(PAWN.loan * 100) + '% giá trị, chuộc +' + Math.round(PAWN.interest * 100) + '% trong ' + PAWN.days + ' ngày · Esc/B đóng'
+      : mode === 'shop'
       ? '←/→ tab · ↑/↓ chọn · Enter mua/bán 1 · Shift+Enter ×5 / hết · 1–9 chọn nhanh · Esc/B đóng · U túi hàng'
       : '←/→ tab · ↑/↓ chọn · Enter vứt 1 · Esc/U đóng · B mở cửa hàng gần đó';
     const html = headHTML() + '\u0001' + tabsH + '\u0001' + listHTML(rowsCache) + '\u0001' + ft;
@@ -785,9 +890,12 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
     if (r.act === 'buy') doBuy(r.g, many ? 5 : 1);
     else if (r.act === 'sell') doSell(r.g, many ? r.have : 1);
     else if (r.act === 'drop') discard(r.g, 1);
+    else if (r.act === 'pawn') doPawn(r.g, many ? r.have : 1);
+    else if (r.act === 'redeem') doRedeem(r.k);
+    else if (r.act === 'buyf') doBuyForfeit(r.k);
   }
   function setTab(d) {
-    const list = TABS[mode];
+    const list = tabsFor();
     let k = list.findIndex((t) => t[0] === tab);
     k = (k + d + list.length) % list.length;
     tab = list[k][0]; sel = 0; render(true);
@@ -919,6 +1027,7 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
 
   function start() {
     lastDayT = ctx.state.dayT || 0;
+    if (S.pawnDay !== S.day) pawnDayTick();
     if (!S.hinted) {
       S.hinted = true; dirty = true;
       setTimeout(() => toast('Buôn bán phố nghề: tìm biển ₫ trên bản đồ, B mở tiệm, U xem túi hàng',
@@ -945,6 +1054,11 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
     close,
     advanceHours(n) { for (let i = 0; i < n; i++) hourTick(); },
     setDay(d) { S.day = d; rollDay(); dirty = true; render(true); },
+    get tickets() { return S.tickets; },
+    get pawnStock() { return S.pawnStock; },
+    pawn: (g, n) => doPawn(g, n || 1),
+    redeem: (i) => doRedeem(i),
+    buyForfeit: (i) => doBuyForfeit(i),
     forceRobbery: () => startRob(),
     crash,
     save,
