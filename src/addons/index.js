@@ -4,4 +4,5 @@
 export const ADDONS = [
   'perf',
   'radio',
+  'phone',
 ];
