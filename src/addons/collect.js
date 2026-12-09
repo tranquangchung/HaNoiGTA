@@ -372,7 +372,7 @@ export function create(ctx) {
       const p = ps();
       const fine = Math.min(FINE, p.money || 0);
       addMoney(-fine);
-      if (ctx.police && typeof ctx.police.addHeat === 'function') ctx.police.addHeat(0.4);
+      if (ctx.police && typeof ctx.police.addHeat === 'function') ctx.police.addHeat(0.4, { witnessed: true });   // the camera saw it
       toast('PHẠT NGUỘI −' + fmtMoney(fine) + ' (quá ' + FINE_KMH + ' km/h)',
         'Speeding ticket −' + fmtMoney(fine) + ' — worth it?', '#ff9d5c');
     }
