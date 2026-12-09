@@ -215,14 +215,18 @@ export function createMissions(ctx) {
   if (!ring) ring = { x: tay.x, z: tay.z, r: (tay.rx + tay.rz) / 2 + 30 };
   const shoreA = 1.25; // taxi pickup: south-east shore of Hoan Kiem
   const taxiPickup = { x: Math.cos(shoreA) * lake.rx * 1.12, z: Math.sin(shoreA) * lake.rz * 1.12 };
-  const taxiDest = { x: (longBien.x0 + longBien.x1) / 2, z: longBien.z + 26 };
+  // Long Bien deck centreline (z = longBien.z), NOT z+26: +26 sat in the Red
+  // River (RIVER_HW=110) — the rail collider stops deck vehicles at z≈-153.6,
+  // ~19.6 m from the dest, so dist<13 could never fire (user bug 2026-12-09:
+  // "đi đến giữa cầu thì ko đi được tiếp"). y=9 = flat deck top at mid-span.
+  const taxiDest = { x: (longBien.x0 + longBien.x1) / 2, z: longBien.z, y: 9 };
   const baDinhPt = { x: baDinh.x ?? -620, z: baDinh.z ?? 120 };
   // landmark pool for deliver-type spot picks (ch3/ch4 runs)
   const landmarkPool = [
     { x: oq.x, z: oq.z },
     { x: turtle.x, z: turtle.z },
     { x: baDinhPt.x, z: baDinhPt.z },
-    { x: (longBien.x0 + longBien.x1) / 2, z: longBien.z + 20 },
+    { x: (longBien.x0 + longBien.x1) / 2, z: longBien.z, y: 9 }, // deck centre (z+20 was river)
     { x: trainSt.x, z: (trainSt.z0 + trainSt.z1) / 2 },
     { x: ring.x - ring.r, z: ring.z },
     { x: taxiPickup.x, z: taxiPickup.z },
@@ -289,16 +293,16 @@ export function createMissions(ctx) {
   let targetBeacons = [];   // groups for active mission targets
   let rivals = [];          // race AI meshes/states
 
-  function placeBeacon(g, x, z) { if (g) { g.position.set(x, 0, z); if (!g.parent && beaconRoot) beaconRoot.add(g); } }
+  function placeBeacon(g, x, z, y = 0) { if (g) { g.position.set(x, y || 0, z); if (!g.parent && beaconRoot) beaconRoot.add(g); } }
   function clearTargets() {
     for (const g of targetBeacons) { if (g.parent) g.parent.remove(g); }
     targetBeacons = [];
     rivals.forEach((r) => { if (r.mesh && r.mesh.parent) r.mesh.parent.remove(r.mesh); });
     rivals = [];
   }
-  function addTarget(x, z, colorHex) {
+  function addTarget(x, z, colorHex, y = 0) {
     const g = makeBeacon(colorHex || KIT.uiGreen, 16);
-    placeBeacon(g, x, z);
+    placeBeacon(g, x, z, y);
     if (g) targetBeacons.push(g);
     return g;
   }
@@ -311,7 +315,7 @@ export function createMissions(ctx) {
       if (done.has(id) || isLocked(id) || startBeacons[id]) continue;
       const d = DEFS[id];
       const g = makeBeacon(KIT.uiGold, 26);
-      placeBeacon(g, d.start.x, d.start.z);
+      placeBeacon(g, d.start.x, d.start.z, d.start.y);
       if (g) startBeacons[id] = g;
     }
   }
@@ -394,7 +398,7 @@ export function createMissions(ctx) {
       desc: 'Giao 3 tập hồ sơ bằng chứng tới ba địa danh',
       p: { n: 3, timer: 100, pool: 'landmark' } },
     14: { ch: 4, type: 'final', reward: 400000,
-      start: { x: (longBien.x0 + longBien.x1) / 2 + 30, z: longBien.z + 64 },
+      start: { x: (longBien.x0 + longBien.x1) / 2 + 30, z: longBien.z, y: 9 }, // z+64 was river
       vi: 'Chuyến cuối', en: 'The last ride',
       desc: 'Giao 2 kiện hàng khi công an vẫn đang truy đuổi',
       p: { n: 2, timer: 130, pool: 'landmark', heat: 2 } },
@@ -526,7 +530,7 @@ export function createMissions(ctx) {
       const picks = pickSpots(pool, p.n);
       a.data = { spots: picks, delivered: 0, earned: 0 };
       a.timer = a.timerMax = p.timer || 120;
-      picks.forEach((s) => addTarget(s.x, s.z, KIT.uiGold));
+      picks.forEach((s) => addTarget(s.x, s.z, KIT.uiGold, s.y));
       if (d.type === 'final') setHeatNow(p.heat || 2); // heat stays until finish
     } else if (d.type === 'race') {
       const lapLen = 2 * Math.PI * ring.r;
@@ -696,7 +700,7 @@ export function createMissions(ctx) {
         data.phase = 1;
         toast('Khách đã lên xe! Lái êm nhé.', 'Passenger aboard! Drive smooth.', KIT.uiGreen);
         clearTargets();
-        addTarget(d.p.dest.x, d.p.dest.z, KIT.uiGreen);
+        addTarget(d.p.dest.x, d.p.dest.z, KIT.uiGreen, d.p.dest.y);
       }
     } else {
       if (jerk > 8.5) data.fear = clamp(data.fear + (jerk - 8.5) * 0.028, 0, 1);
