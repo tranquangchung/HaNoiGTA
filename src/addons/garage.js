@@ -497,6 +497,11 @@ export function create(ctx) {
   let lockOut = false;       // auto-open once per visit; re-armed after leaving the bay
   const api = {
     id: 'garage',
+    helpTitle: ['Tiệm độ xe', 'Custom garage'],
+    help: [
+      { key: 'B', vi: 'Mở tiệm độ xe (khi đang đi xe trong ô của tiệm Hàng Bông; dừng lại trong ô cũng tự mở)', en: 'Open the custom garage (riding inside the Hàng Bông bay; stopping there opens it too)' },
+      { key: 'Esc', vi: 'Hủy, trả lại kiểu xe cũ', en: 'Cancel and restore the old look' },
+    ],
     bay, applyLook, priceOf, live, open, close, buy, repair,
     get isOpen() { return !!cur; },
     get draft() { return cur ? cur.draft : null; },
