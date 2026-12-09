@@ -189,7 +189,12 @@ export function create(ctx) {
       return true;                       // panel owns the keyboard while open
     },
     start() { applyAll(); },
-    frame() { if (api_label) api_label(); },
+    frame() {
+      if (api_label) api_label();
+      // main.js saveGame writes its own state.lang, which the HUD language
+      // buttons never update -> a chosen language was lost on the next save.
+      if (ctx.hud && ctx.hud.lang && ctx.state.lang !== ctx.hud.lang) ctx.state.lang = ctx.hud.lang;
+    },
   };
   return api;
 }
