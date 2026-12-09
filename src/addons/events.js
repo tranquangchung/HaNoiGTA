@@ -1,0 +1,610 @@
+// events.js — random dynamic street events around the player (Hanoi flavour).
+// At most one event at a time, spawned 80–200 m away on/next to a road
+// (never in water or inside colliders), with an in-world marker, a minimap
+// dot (hud.addMapLayer), a toast, a reward and a clean despawn:
+//   snatch   "Cướp giật!"         chase the bag snatcher, knock him down (ram,
+//                                 or F/G within 2.4 m), bring the bag back
+//   crash    "Tai nạn giao thông" stay next to the injured rider 5 s (call 115)
+//   stalled  "Xe chết máy"        stay next to the stalled car 4 s (push / lift)
+//   puppet   "Múa rối nước"       19:00–22:00 on Hoàn Kiếm's north-east shore:
+//                                 floating stage, puppets, drum + flute loop;
+//                                 watch 20 s for a small reward once per night
+// Ambient layer (not an event slot):
+//   walking  "Phố đi bộ"          every 7th in-game day 19:00–24:00 the lake
+//                                 promenade gets extra walkers + performers
+// No events during an active mission or race, while dead or paused.
+// ctx.events exposes debugSpawn(kind) etc. for tests.
+import { getLib } from '../world/35_chars.js';
+
+const LAKE = { x: 0, z: 0 };
+const PROM = { rx: 261, rz: 221 };            // lakeside promenade (lake 250/210, ring road 272/232)
+const THEATRE_A = -0.72;                      // NE shore angle (x+, z-)
+const STAGE = { x: Math.cos(THEATRE_A) * 250 * 0.93, z: Math.sin(THEATRE_A) * 210 * 0.93 };
+const VIEW = { x: Math.cos(THEATRE_A) * PROM.rx, z: Math.sin(THEATRE_A) * PROM.rz };
+const REWARD = { snatch: 150000, crash: 80000, stalled: 60000, puppet: 30000 };
+const TIMEOUT = { snatch: 150, crash: 90, stalled: 120 };
+const NAMES = {
+  snatch: ['Cướp giật!', 'Bag snatcher!'],
+  crash: ['Tai nạn giao thông', 'Traffic accident'],
+  stalled: ['Xe chết máy', 'Stalled car'],
+  puppet: ['Múa rối nước', 'Water puppet show'],
+};
+const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
+const hourOf = (dayT) => (6 + dayT * 24) % 24;
+
+export function create(ctx) {
+  const { THREE } = ctx;
+  const city = ctx.city, player = ctx.player;
+  if (!city || !player || !city.roads) return null;
+  const ps = player.state;
+  const R = city.roads;
+  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  const feed = (vi, en) => {
+    try { if (ctx.feed && typeof ctx.feed.post === 'function') ctx.feed.post(vi, en); } catch { /* optional */ }
+  };
+  const charLib = getLib();   // loaded by main.js before addons; null -> box figures
+
+  const root = new THREE.Group();
+  root.name = 'street-events';
+  ctx.scene.add(root);
+
+  // ---------------- shared geometry / materials ----------------
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
+  const sph = new THREE.SphereGeometry(0.5, 10, 8);
+  const cone4 = new THREE.ConeGeometry(0.75, 1, 4);
+  const lam = (c, e, ei) => new THREE.MeshLambertMaterial({ color: c, emissive: e || 0, emissiveIntensity: ei || 0 });
+  const M = {
+    red: lam(0xb5453c), blue: lam(0x3d6a96), dark: lam(0x202326), grey: lam(0x80868e),
+    white: lam(0xeeeeea), skin: lam(0xd99a5b), bag: lam(0xd02a5a, 0xd02a5a, 0.25),
+    hazard: lam(0xffa020, 0xffa020, 0), gold: lam(0xffd54a, 0xffd54a, 0.9),
+    lacq: lam(0x8e1b12), roof: lam(0x5a2a16), wood: lam(0x7a5230), dragon: lam(0xe0b020, 0xe0a010, 0.3),
+    green: lam(0x2e7d32), lantern: lam(0xff4030, 0xff5030, 1.2), car: lam(0xc8ccd2),
+  };
+  function part(parent, geo, mat, sx, sy, sz, x, y, z) {
+    const m = new THREE.Mesh(geo, mat);
+    m.scale.set(sx, sy, sz); m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  }
+  function makeScooter(mat) {
+    const g = new THREE.Group();
+    part(g, box, mat, 0.32, 0.34, 1.1, 0, 0.48, 0);
+    part(g, box, M.dark, 0.28, 0.08, 0.5, 0, 0.7, -0.15);
+    part(g, box, mat, 0.24, 0.45, 0.07, 0, 0.66, 0.5);
+    const w1 = part(g, cyl, M.dark, 0.5, 0.1, 0.5, 0, 0.25, 0.55); w1.rotation.z = Math.PI / 2;
+    const w2 = part(g, cyl, M.dark, 0.5, 0.1, 0.5, 0, 0.25, -0.5); w2.rotation.z = Math.PI / 2;
+    return g;
+  }
+  function makeCar() {
+    const g = new THREE.Group();
+    part(g, box, M.car, 1.8, 0.7, 4.2, 0, 0.65, 0);
+    part(g, box, M.dark, 1.6, 0.55, 2.2, 0, 1.25, -0.2);
+    for (const [x, z] of [[-0.85, 1.35], [0.85, 1.35], [-0.85, -1.35], [0.85, -1.35]]) {
+      const w = part(g, cyl, M.dark, 0.62, 0.25, 0.62, x, 0.31, z); w.rotation.z = Math.PI / 2;
+    }
+    for (const [x, z] of [[-0.75, 2.11], [0.75, 2.11], [-0.75, -2.11], [0.75, -2.11]])
+      part(g, box, M.hazard, 0.3, 0.14, 0.06, x, 0.82, z);
+    // open bonnet
+    const b = part(g, box, M.car, 1.7, 0.05, 1.1, 0, 1.35, 1.75); b.rotation.x = -0.9;
+    return g;
+  }
+  function makeFigure(shirt) {   // fallback person when the character lib is missing
+    const g = new THREE.Group();
+    part(g, box, M.dark, 0.3, 0.8, 0.2, 0, 0.4, 0);
+    part(g, box, shirt || M.blue, 0.4, 0.55, 0.24, 0, 1.08, 0);
+    part(g, sph, M.skin, 0.22, 0.22, 0.22, 0, 1.5, 0);
+    return g;
+  }
+  const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), M.gold);
+  marker.scale.set(1, 1.6, 1);
+  marker.visible = false;
+  root.add(marker);
+  const bagMesh = new THREE.Mesh(box, M.bag);
+  bagMesh.scale.set(0.38, 0.3, 0.16);
+
+  // characters: skinned clones from the shared lib (few at a time), disposed on despawn
+  function spawnPerson(pose, palette, hat) {
+    const L = charLib;
+    if (L && L.spawn) {
+      try {
+        const c = L.spawn(Math.floor(Math.random() * L.count), {
+          pose, hat: hat || null, palette: L.randomColors(Math.random, palette || {}),
+        });
+        return { group: c.group, char: c };
+      } catch (e) { /* fall through to the box figure */ }
+    }
+    return { group: makeFigure(), char: null };
+  }
+  function disposePerson(p) {
+    if (!p) return;
+    if (p.group.parent) p.group.parent.remove(p.group);
+    if (p.char && p.char.dispose) p.char.dispose();
+  }
+
+  // ---------------- road graph helpers ----------------
+  const adj = R.nodes.map(() => []);
+  for (const e of R.edges) { if (adj[e.a] && adj[e.b]) { adj[e.a].push(e.b); adj[e.b].push(e.a); } }
+  const idxOf = (n) => (n.i !== undefined ? n.i : R.nodes.indexOf(n));
+  const freeAt = (x, z, r) => !(city.waterAt && city.waterAt(x, z)) &&
+    !(city.colliders && city.colliders.query(x, z, r).length);
+  function findSpot(minD, maxD, side) {
+    const px = ps.x, pz = ps.z;
+    const cand = [];
+    for (const e of R.edges) {
+      const a = R.nodes[e.a], b = R.nodes[e.b];
+      if (!a || !b) continue;
+      const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+      const L = Math.hypot(b.x - a.x, b.z - a.z);
+      if (L < 12) continue;
+      const d = Math.hypot(mx - px, mz - pz);
+      if (d > maxD + L / 2 || d < minD - L / 2) continue;
+      cand.push(e);
+    }
+    for (let k = 0; k < 60 && cand.length; k++) {
+      const e = cand[(Math.random() * cand.length) | 0];
+      const a = R.nodes[e.a], b = R.nodes[e.b];
+      const t = 0.2 + Math.random() * 0.6;
+      const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+      const d = Math.hypot(x - px, z - pz);
+      if (d < minD || d > maxD) continue;
+      const L = Math.hypot(b.x - a.x, b.z - a.z);
+      const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L;
+      const off = side === 'kerb' ? (e.w || 5) / 2 + 1.2 : side === 'lane' ? Math.min(1.5, (e.w || 5) / 4) : 0;
+      const sx = x - uz * off, sz = z + ux * off;
+      if (!freeAt(x, z, 2) || !freeAt(sx, sz, 1.5)) continue;
+      if (city.groundY && Math.abs(city.groundY(x, z) || 0) > 0.6) continue;   // no bridge decks
+      return { x, z, sx, sz, heading: Math.atan2(ux, uz), edge: e, ia: e.a, ib: e.b };
+    }
+    return null;
+  }
+
+  // ---------------- state ----------------
+  let ev = null;                 // the active event
+  let cd = 40;                   // seconds until the next random event
+  let day = 0, lastDayT = ctx.state.dayT;
+  let puppetPaidDay = -1;
+  const stats = { spawned: 0, done: 0, failed: 0, timeout: 0, cancelled: 0 };
+  let lastAttack = 0;
+
+  const missionBusy = () => !!(ctx.missions && ctx.missions.active) ||
+    !!(ctx.race && ctx.race.state && ctx.race.state.phase && ctx.race.state.phase !== 'idle');
+  const busy = () => missionBusy() || ps.dead;
+
+  function end(result, msgVi, msgEn) {
+    if (!ev) return;
+    const e = ev;
+    ev = null;
+    stats[result === 'done' ? 'done' : result === 'timeout' ? 'timeout' : result === 'cancel' ? 'cancelled' : 'failed']++;
+    if (result === 'done') {
+      const r = e.reward;
+      if (r > 0) ps.money = (ps.money || 0) + r;
+      toast(msgVi + (r > 0 ? ' +' + fmtVND(r) : ''), msgEn + (r > 0 ? ' +' + fmtVND(r) : ''), '#8f8');
+      feed(msgVi, msgEn);
+    } else if (msgVi) toast(msgVi, msgEn, result === 'cancel' ? '#9ad0ff' : '#ff9d5c');
+    for (const p of e.people) disposePerson(p);
+    for (const o of e.objs) if (o.parent) o.parent.remove(o);
+    if (e.kind === 'puppet') stopPuppetAudio();
+    marker.visible = false;
+    cd = 60 + Math.random() * 60;
+  }
+
+  // ---------------- event builders ----------------
+  function mkEvent(kind, x, z) {
+    return { kind, x, z, t: 0, phase: 'start', people: [], objs: [], reward: REWARD[kind] || 0,
+      timeout: TIMEOUT[kind] || 0, mx: x, mz: z, help: 0 };
+  }
+  function place(obj, x, z, h) { obj.position.set(x, 0, z); obj.rotation.set(0, h || 0, 0); root.add(obj); return obj; }
+
+  const scooterA = makeScooter(M.red), scooterB = makeScooter(M.blue), car = makeCar();
+  function spawnSnatch() {
+    const s = findSpot(80, 200, 'kerb');
+    if (!s) return null;
+    const e = mkEvent('snatch', s.sx, s.sz);
+    const victim = spawnPerson('stand', { shirt: 0xe91e63 }, null);
+    place(victim.group, s.sx, s.sz, s.heading + Math.PI / 2);
+    const bike = place(scooterA, s.x, s.z, s.heading);
+    bike.rotation.z = 0;
+    const thief = spawnPerson('drive', { shirt: 0x212121, pants: 0x212121 }, 'helmet');
+    thief.group.position.set(0, -0.155, -0.12);
+    bike.add(thief.group);
+    bagMesh.position.set(0.3, 0.9, 0.1);
+    bike.add(bagMesh);
+    e.people.push(victim, thief); e.objs.push(victim.group, bike);
+    e.victim = { x: s.sx, z: s.sz };
+    e.th = { x: s.x, z: s.z, h: s.heading, speed: 0, from: s.ia, to: s.ib, bike };
+    e.phase = 'flee';
+    toast('CƯỚP GIẬT! Đuổi theo tên cướp — tông hoặc đấm (F/G) để hạ hắn',
+      'Bag snatcher! Chase him — ram him or punch/kick (F/G) to knock him down', '#ff5544');
+    return e;
+  }
+  function spawnCrash() {
+    const s = findSpot(80, 200, 'kerb');
+    if (!s) return null;
+    const e = mkEvent('crash', s.sx, s.sz);
+    const bike = place(scooterB, (s.x + s.sx) / 2, (s.z + s.sz) / 2, s.heading + 0.7);
+    bike.rotation.z = Math.PI / 2 - 0.15;
+    bike.position.y = 0.32;
+    const rider = spawnPerson('sit', { shirt: 0x2980b9 }, 'helmet');
+    place(rider.group, s.sx, s.sz, s.heading - 1.2);
+    e.people.push(rider); e.objs.push(bike, rider.group);
+    toast('TAI NẠN GIAO THÔNG gần đây — đứng cạnh người bị nạn 5 giây để gọi 115',
+      'Traffic accident nearby — stay with the injured rider for 5 s to call 115', '#ffb347');
+    return e;
+  }
+  function spawnStalled() {
+    const s = findSpot(80, 200, 'lane');
+    if (!s) return null;
+    const e = mkEvent('stalled', s.sx, s.sz);
+    place(car, s.sx, s.sz, s.heading);
+    const L = Math.hypot(s.sx - s.x, s.sz - s.z) || 1;
+    const ox = (s.sx - s.x) / L, oz = (s.sz - s.z) / L;   // driver stands on the kerb side
+    const driver = spawnPerson('stand', { shirt: 0xecf0f1 }, null);
+    place(driver.group, s.sx + ox * 1.6 + Math.sin(s.heading) * 1.6, s.sz + oz * 1.6 + Math.cos(s.heading) * 1.6, s.heading + Math.PI / 2);
+    e.people.push(driver); e.objs.push(car, driver.group);
+    toast('XE CHẾT MÁY chắn đường — đến đẩy giúp (đứng cạnh xe 4 giây)',
+      'Stalled car blocking a lane — help push it (stay next to it for 4 s)', '#ffb347');
+    return e;
+  }
+
+  // ---------------- water puppet stage ----------------
+  let stage = null;
+  const puppets = [];
+  function buildStage() {
+    stage = new THREE.Group();
+    stage.name = 'water-puppets';
+    // pavilion (thủy đình): platform, red lacquer pillars, double roof, bamboo screen
+    part(stage, box, M.wood, 9, 0.4, 5, 0, 0.1, -3);
+    for (const x of [-4, -1.4, 1.4, 4]) part(stage, box, M.lacq, 0.3, 3.2, 0.3, x, 1.9, -1);
+    part(stage, box, M.roof, 10, 0.35, 6, 0, 3.6, -3);
+    const r1 = part(stage, cone4, M.roof, 9, 1.4, 5.4, 0, 4.4, -3); r1.rotation.y = Math.PI / 4;
+    part(stage, box, M.gold, 8, 1.6, 0.08, 0, 2.2, -0.6);   // bamboo screen (gold, lit)
+    // puppets: farmers, a phoenix-ish bird and a dragon of spheres
+    const cols = [M.red, M.green, M.blue, M.gold];
+    for (let i = 0; i < 4; i++) {
+      const g = new THREE.Group();
+      part(g, box, cols[i], 0.5, 0.7, 0.35, 0, 0.35, 0);
+      part(g, sph, M.skin, 0.36, 0.36, 0.36, 0, 0.9, 0);
+      part(g, cone4, M.wood, 0.7, 0.25, 0.7, 0, 1.15, 0);
+      stage.add(g);
+      puppets.push({ g, kind: 'farmer', ph: i * 1.7 });
+    }
+    const dragon = new THREE.Group();
+    for (let i = 0; i < 6; i++) part(dragon, sph, M.dragon, 0.55 - i * 0.05, 0.5 - i * 0.04, 0.6, 0, 0.3, -i * 0.45);
+    stage.add(dragon);
+    puppets.push({ g: dragon, kind: 'dragon', ph: 0 });
+    stage.position.set(STAGE.x, 0, STAGE.z);
+    // face the viewing promenade
+    stage.rotation.y = Math.atan2(VIEW.x - STAGE.x, VIEW.z - STAGE.z);
+  }
+  function animPuppets(t) {
+    for (const p of puppets) {
+      if (p.kind === 'farmer') {
+        p.g.position.set(-3 + ((t * 0.6 + p.ph) % 6), Math.abs(Math.sin(t * 3 + p.ph)) * 0.15 - 0.1, 2 + Math.sin(t * 0.8 + p.ph) * 1.2);
+        p.g.rotation.y = Math.sin(t * 1.3 + p.ph) * 0.6;
+      } else {
+        p.g.position.set(Math.sin(t * 0.5) * 4, Math.sin(t * 2) * 0.15, 3.5 + Math.cos(t * 0.5) * 1.5);
+        p.g.rotation.y = Math.atan2(Math.cos(t * 0.5) * 2, -Math.sin(t * 0.5) * 0.75);
+      }
+    }
+  }
+  function spawnPuppet() {
+    if (!stage) buildStage();
+    const e = mkEvent('puppet', VIEW.x, VIEW.z);
+    root.add(stage);
+    e.objs.push(stage);
+    e.watch = 0;
+    e.paid = puppetPaidDay === day;
+    e.mx = STAGE.x; e.mz = STAGE.z;
+    startPuppetAudio();
+    toast('MÚA RỐI NƯỚC bên hồ Gươm — đứng xem 20 giây',
+      'Water puppet show on Hoàn Kiếm lake — watch for 20 s', '#ffd54a');
+    return e;
+  }
+  // procedural drum (trống) + flute (sáo) loop, own small audio graph
+  let au = null, auFail = false;
+  function startPuppetAudio() {
+    if (au || auFail || !(ctx.audio && ctx.audio.running)) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ac = new AC();
+      const out = ac.createGain(); out.gain.value = 0; out.connect(ac.destination);
+      au = { ac, out, next: ac.currentTime + 0.1, beat: 0 };
+    } catch { au = null; auFail = true; }
+  }
+  function stopPuppetAudio() {
+    if (!au) return;
+    try { au.out.disconnect(); au.ac.close(); } catch { /* already closed */ }
+    au = null;
+  }
+  const PENTA = [587.3, 659.3, 784, 880, 987.8, 1174.7];     // D pentatonic-ish (sáo)
+  const MELODY = [0, 2, 3, 2, 4, 3, 2, 0, 1, 2, 4, 5, 4, 3, 2, -1];
+  function tickPuppetAudio() {
+    if (!au) return;
+    const ac = au.ac;
+    const muted = (ctx.audio && ctx.audio.muted) || ctx.state.muted;
+    const d = Math.hypot(ps.x - STAGE.x, ps.z - STAGE.z);
+    const vol = muted ? 0 : Math.max(0, 1 - d / 140) * 0.5;
+    au.out.gain.setTargetAtTime(vol, ac.currentTime, 0.2);
+    if (vol <= 0) { au.next = Math.max(au.next, ac.currentTime + 0.05); return; }
+    while (au.next < ac.currentTime + 0.25) {
+      const t = au.next, b = au.beat++;
+      // drum: pitched-down sine thump on beats 0, 2, 3 of each 4
+      if (b % 4 !== 1) {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.22);
+        g.gain.setValueAtTime(b % 4 === 0 ? 0.9 : 0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+        o.connect(g); g.connect(au.out); o.start(t); o.stop(t + 0.32);
+      }
+      // flute: one note every beat, soft attack + vibrato
+      const n = MELODY[b % MELODY.length];
+      if (n >= 0) {
+        const o = ac.createOscillator(), g = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+        o.type = 'sine'; o.frequency.value = PENTA[n];
+        lfo.frequency.value = 5.5; lg.gain.value = PENTA[n] * 0.012;
+        lfo.connect(lg); lg.connect(o.frequency);
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.22, t + 0.06);
+        g.gain.setTargetAtTime(0.0001, t + 0.32, 0.08);
+        o.connect(g); g.connect(au.out);
+        o.start(t); lfo.start(t); o.stop(t + 0.55); lfo.stop(t + 0.55);
+      }
+      au.next += 0.42;
+    }
+  }
+
+  // ---------------- walking street (ambient) ----------------
+  const walk = { on: false, force: null, group: null, rend: null, walkers: [], props: [] };
+  function buildWalking() {
+    walk.group = new THREE.Group();
+    walk.group.name = 'pho-di-bo';
+    const L = charLib;
+    if (L && L.renderer) {
+      walk.rend = L.renderer(walk.group);
+      for (let i = 0; i < 36; i++) {
+        const w = { a: Math.random() * Math.PI * 2, dir: Math.random() < 0.5 ? 1 : -1,
+          v: 0.9 + Math.random() * 0.5, off: (Math.random() - 0.5) * 4 };
+        // only 4 templates, no hats: few impostor combos = few draw calls
+        w.e = walk.rend.add({ tpl: i % Math.min(4, L.count), pose: 'walk', hat: 0,
+          palette: L.randomColors(Math.random) });
+        walk.walkers.push(w);
+      }
+    }
+    // performers at the north end (Đinh Tiên Hoàng side): standing figures + spinning lantern props
+    for (let i = 0; i < 3; i++) {
+      const a = -Math.PI / 2 + (i - 1) * 0.07;
+      const x = Math.cos(a) * PROM.rx, z = Math.sin(a) * PROM.rz;
+      if (walk.rend) {
+        walk.rend.add({ tpl: i % Math.min(4, charLib.count), pose: 'stand', x, z,
+          heading: Math.atan2(-x, -z) + Math.PI, palette: charLib.randomColors(Math.random, { shirt: 0xd35400 }) });
+      } else {
+        const f = makeFigure(M.red); f.position.set(x, 0, z); walk.group.add(f);
+      }
+      const prop = new THREE.Group();
+      for (let k = 0; k < 3; k++) part(prop, sph, M.lantern, 0.22, 0.28, 0.22, Math.cos(k * 2.1) * 0.5, 0, Math.sin(k * 2.1) * 0.5);
+      prop.position.set(x, 2.1, z);
+      walk.group.add(prop);
+      walk.props.push(prop);
+    }
+  }
+  function walkingWanted() {
+    if (walk.force !== null) return walk.force;
+    const h = hourOf(ctx.state.dayT);
+    return day % 7 === 6 && h >= 19 && Math.hypot(ps.x - LAKE.x, ps.z - LAKE.z) < 700;
+  }
+  function setWalking(on) {
+    if (on === walk.on) return;
+    walk.on = on;
+    if (on) {
+      if (!walk.group) buildWalking();
+      root.add(walk.group);
+      toast('PHỐ ĐI BỘ hồ Gươm tối cuối tuần — đông vui!', 'Weekend walking street around Hoàn Kiếm lake', '#ffd54a');
+    } else if (walk.group) root.remove(walk.group);
+  }
+  function stepWalking(h) {
+    for (const w of walk.walkers) {
+      const rx = PROM.rx + w.off, rz = PROM.rz + w.off;
+      w.a += w.dir * w.v * h / ((rx + rz) / 2);
+      const x = Math.cos(w.a) * rx, z = Math.sin(w.a) * rz;
+      const tx = -Math.sin(w.a) * rx * w.dir, tz = Math.cos(w.a) * rz * w.dir;
+      walk.rend.set(w.e, x, 0, z, Math.atan2(tx, tz), w.v);
+    }
+  }
+
+  // ---------------- per-event logic ----------------
+  function nextNode(e) {
+    const th = e.th;
+    const nb = adj[th.to] || [];
+    let best = -1, bestS = -Infinity;
+    for (const n of nb) {
+      if (n === th.from && nb.length > 1) continue;
+      const nd = R.nodes[n];
+      if (city.waterAt && city.waterAt(nd.x, nd.z)) continue;
+      const s = Math.hypot(nd.x - ps.x, nd.z - ps.z) + Math.random() * 25;
+      if (s > bestS) { bestS = s; best = n; }
+    }
+    if (best < 0) best = th.from;
+    th.from = th.to; th.to = best;
+  }
+  function updSnatch(e, h) {
+    const th = e.th;
+    const pd = Math.hypot(ps.x - th.x, ps.z - th.z);
+    if (e.phase === 'flee') {
+      const target = R.nodes[th.to];
+      const want = pd > 110 ? 8 : pd < 18 ? 14 : 11.5;
+      th.speed += Math.max(-8 * h, Math.min(5 * h, want - th.speed));
+      const dx = target.x - th.x, dz = target.z - th.z, d = Math.hypot(dx, dz);
+      if (d < 2) nextNode(e);
+      else {
+        const hw = Math.atan2(dx, dz);
+        let dh = hw - th.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+        th.h += Math.max(-3 * h, Math.min(3 * h, dh));
+        th.x += Math.sin(th.h) * th.speed * h; th.z += Math.cos(th.h) * th.speed * h;
+      }
+      th.bike.position.set(th.x, 0, th.z); th.bike.rotation.y = th.h;
+      e.mx = th.x; e.mz = th.z;
+      // knock-down: a fresh punch/kick within reach, or a ram while riding
+      const swing = (ps.attackT || 0) > lastAttack + 0.05 && ps.onFoot;
+      if ((swing && pd < 2.4) || (!ps.onFoot && pd < 2.4 && Math.abs(ps.speed || 0) > 4)) {
+        e.phase = 'down';
+        th.bike.rotation.z = Math.PI / 2 - 0.2; th.bike.position.y = 0.3;
+        bagMesh.parent.remove(bagMesh);
+        e.bag = { x: th.x + Math.cos(th.h) * 1.5, z: th.z - Math.sin(th.h) * 1.5 };
+        bagMesh.position.set(e.bag.x, 0.15, e.bag.z);
+        root.add(bagMesh); e.objs.push(bagMesh);
+        e.mx = e.bag.x; e.mz = e.bag.z;
+        if (ctx.audio && ctx.audio.impact) ctx.audio.impact('ped', 8);
+        toast('Hạ gục tên cướp! Nhặt túi xách lên', 'Snatcher down! Pick up the bag', '#8f8');
+      } else if (pd > 260) end('fail', 'Tên cướp đã chạy thoát…', 'The snatcher got away…');
+    } else if (e.phase === 'down') {
+      if (Math.hypot(ps.x - e.bag.x, ps.z - e.bag.z) < 2.2) {
+        e.phase = 'carry';
+        root.remove(bagMesh);
+        e.mx = e.victim.x; e.mz = e.victim.z;
+        toast('Mang túi trả lại cho chị ấy', 'Bring the bag back to its owner', '#ffd54a');
+      }
+    } else if (e.phase === 'carry') {
+      if (Math.hypot(ps.x - e.victim.x, ps.z - e.victim.z) < 3) {
+        end('done', 'Đã trả lại túi xách — cảm ơn anh hùng!', 'Bag returned — thanks, hero!');
+      }
+    }
+  }
+  function updHelp(e, h, need, r, vi, en) {
+    const d = Math.hypot(ps.x - e.x, ps.z - e.z);
+    if (d < r && Math.abs(ps.speed || 0) < 1.5) e.help += h;
+    else e.help = Math.max(0, e.help - h * 2);
+    if (e.help >= need) end('done', vi, en);
+  }
+  function updPuppet(e, h) {
+    const hr = hourOf(ctx.state.dayT);
+    const d = Math.hypot(ps.x - STAGE.x, ps.z - STAGE.z);
+    if (!e.forced && (hr < 19 || hr >= 22)) { end('cancel', 'Buổi múa rối đã kết thúc', 'The puppet show is over'); return; }
+    if (d > 450) { end('cancel'); return; }
+    if (!au) startPuppetAudio();   // the game audio may start after the show
+    tickPuppetAudio();
+    if (!e.paid && d < 40) {
+      e.watch += h;
+      if (e.watch >= 20) {
+        e.paid = true; puppetPaidDay = day;
+        ps.money = (ps.money || 0) + e.reward;
+        toast('Xem múa rối nước: Chú Tễu chào khán giả! +' + fmtVND(e.reward),
+          'Watched the water puppets — Chú Tễu bows! +' + fmtVND(e.reward), '#8f8');
+        feed('Vừa xem múa rối nước bên hồ Gươm 🎭', 'Just watched the water puppets at Hoàn Kiếm 🎭');
+        stats.done++;
+      }
+    }
+  }
+
+  function spawn(kind) {
+    if (ev || busy()) return null;
+    let e = null;
+    if (kind === 'snatch') e = spawnSnatch();
+    else if (kind === 'crash') e = spawnCrash();
+    else if (kind === 'stalled') e = spawnStalled();
+    else if (kind === 'puppet') e = spawnPuppet();
+    if (!e) return null;
+    ev = e;
+    stats.spawned++;
+    marker.visible = true;
+    return e;
+  }
+
+  function update(h) {
+    if (!ctx.state.started) return;
+    // in-game day counter (dayT wraps at 06:00)
+    const dt0 = ctx.state.dayT;
+    if (dt0 < lastDayT - 0.5) day++;
+    lastDayT = dt0;
+    setWalking(walkingWanted());
+    if (walk.on && walk.rend) stepWalking(h);
+
+    if (ev) {
+      if (missionBusy()) { end('cancel', 'Sự kiện đường phố bị hủy (đang làm nhiệm vụ)', 'Street event cancelled (mission running)'); return; }
+      if (ps.dead) return;
+      const e = ev;
+      e.t += h;
+      if (e.timeout && e.t > e.timeout) {
+        end('timeout', NAMES[e.kind][0] + ' — hết thời gian', NAMES[e.kind][1] + ' — time is up');
+      } else if (e.kind !== 'puppet' && Math.hypot(ps.x - e.mx, ps.z - e.mz) > 450) {
+        end('fail', 'Bạn đã bỏ lỡ sự kiện', 'You left the event behind');
+      } else if (e.kind === 'snatch') updSnatch(e, h);
+      else if (e.kind === 'crash') updHelp(e, h, 5, 3.5, 'Đã gọi 115 — người bị nạn an toàn. 📱 Phây: "Người tốt việc tốt ở Hà Nội" · 1,2k ❤',
+        'Called 115 — the rider is safe. 📱 Phây: "Good Samaritan in Hanoi" · 1.2k ❤');
+      else if (e.kind === 'stalled') updHelp(e, h, 4, 4.2, 'Đẩy xe vào lề thành công — bác tài cảm ơn!', 'Pushed the car to the kerb — the driver thanks you!');
+      else if (e.kind === 'puppet') updPuppet(e, h);
+    } else if (!busy()) {
+      const hr = hourOf(ctx.state.dayT);
+      if (hr >= 19 && hr < 22 && Math.hypot(ps.x - STAGE.x, ps.z - STAGE.z) < 300) spawn('puppet');
+      else {
+        cd -= h;
+        if (cd <= 0) {
+          cd = 15;   // retry soon if no valid spot was found
+          const kinds = ['snatch', 'crash', 'stalled'];
+          spawn(kinds[(Math.random() * kinds.length) | 0]);
+        }
+      }
+    }
+    lastAttack = ps.attackT || 0;
+  }
+
+  let ft = 0;
+  function frame(dt) {
+    ft += dt;
+    if (ev) {
+      marker.position.set(ev.mx, 3.2 + Math.sin(ft * 3) * 0.25, ev.mz);
+      marker.rotation.y = ft * 2;
+      for (const p of ev.people) if (p.char) p.char.update(dt);
+      if (ev.kind === 'stalled') M.hazard.emissiveIntensity = (Math.floor(ft * 2.5) % 2) ? 1.6 : 0.05;
+      if (ev.kind === 'puppet') {
+        animPuppets(ft);
+        M.gold.emissiveIntensity = 0.5 + 0.8 * (ctx.night || 0);
+      }
+    }
+    if (walk.on) {
+      for (const p of walk.props) p.rotation.y = ft * 3;
+      if (walk.rend) walk.rend.update(dt, ctx.camera.position.x, ctx.camera.position.z, 6);
+    }
+  }
+
+  if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
+    ctx.hud.addMapLayer((g, W2M, S, big) => {
+      if (!ev) return;
+      const [x, y] = W2M(ev.mx, ev.mz);
+      const k = S / 360, r = (big ? 6 : 7) * k * (1 + 0.25 * Math.sin(ft * 6));
+      g.fillStyle = ev.kind === 'puppet' ? '#ffd54a' : ev.kind === 'snatch' ? '#ff4433' : '#ffb347';
+      g.strokeStyle = '#000'; g.lineWidth = 2 * k;
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = '#000'; g.font = 'bold ' + Math.round(10 * k) + 'px sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('!', x, y + 0.5);
+    });
+  }
+
+  const api = {
+    id: 'events', update, frame,
+    debugSpawn(kind) {
+      const e = spawn(kind);
+      if (e && kind === 'puppet') e.forced = true;
+      return e ? { kind: e.kind, x: e.x, z: e.z, mx: e.mx, mz: e.mz } : null;
+    },
+    cancel() { end('cancel'); },
+    debugAge(sec) { if (ev) ev.t += sec; },   // tests: jump towards the timeout
+    get active() {
+      if (!ev) return null;
+      const o = { kind: ev.kind, phase: ev.phase, t: ev.t, x: ev.x, z: ev.z, mx: ev.mx, mz: ev.mz, help: ev.help };
+      if (ev.th) { o.thief = { x: ev.th.x, z: ev.th.z, speed: ev.th.speed }; o.victim = ev.victim; o.bag = ev.bag || null; }
+      if (ev.kind === 'puppet') { o.watch = ev.watch; o.paid = ev.paid; o.audio = !!au; }
+      return o;
+    },
+    get stats() { return stats; },
+    get day() { return day; }, set day(v) { day = v | 0; },
+    get walking() { return walk.on; },
+    forceWalking(v) { walk.force = v === undefined ? null : v; },
+    walkStats() { return walk.rend ? walk.rend.stats() : null; },
+    get cooldown() { return cd; }, set cooldown(v) { cd = v; },
+    stage: STAGE, view: VIEW,
+    root,
+  };
+  ctx.events = api;
+  return api;
+}
