@@ -445,6 +445,23 @@ export function create(ctx) {
     cur = null;
     if (ui) ui.ov.style.display = 'none';
   }
+  // Phây social feed (radio-phone addon): optional, guarded
+  const FEED_STAGE3 = [
+    ['Có người vừa độ máy {veh} lên Độ 3 ở Hàng Bông. Tiếng pô nghe như máy bay Nội Bài cất cánh ✈️', 'Someone just took their {vehEn} to Stage 3 on Hang Bong. The exhaust sounds like a jet leaving Noi Bai ✈️'],
+    ['{veh} Độ 3 vừa ra lò, cả phố Hàng Bông bịt tai 🙉🔥', 'A Stage 3 {vehEn} just rolled out — all of Hang Bong is covering their ears 🙉🔥'],
+    ['Thợ Hàng Bông bảo: "Độ 3 rồi, giờ chỉ thiếu cánh là bay" 🛠️🚀', 'Hang Bong mechanic: "Stage 3 done — it only lacks wings now" 🛠️🚀'],
+  ];
+  const FEED_LOOK = [
+    ['{veh} vừa lột xác ở tiệm độ Hàng Bông, đẹp tới mức hàng xóm không nhận ra 😍', 'A {vehEn} just got a makeover on Hang Bong — the neighbours no longer recognise it 😍'],
+    ['Xe mới, dáng mới, tự tin mới! Ai đi ngang Hàng Bông chắc thấy chiếc {veh} này rồi ✨', 'New paint, new vibe, new confidence! If you passed Hang Bong you saw this {vehEn} ✨'],
+    ['Chi {money}₫ độ chiếc {veh}. Ví mỏng nhưng xe phải chất 💅', 'Spent {money}₫ customising a {vehEn}. Thin wallet, fresh ride 💅'],
+  ];
+  function feedPost(lines, vars, tag) {
+    if (!(ctx.feed && ctx.feed.post)) return;
+    const l = lines[Math.floor(Math.random() * lines.length)];
+    const f = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? vars[k] : m));
+    ctx.feed.post(f(l[0]), f(l[1]), tag);
+  }
   function buy() {
     const ps = ctx.player.state, d = cur.draft;
     if (d.plate && !PLATE_RE.test(d.plate)) { say('Biển số sai định dạng (vd 29-X1 123.45)', 'Plate format: 29-X1 123.45'); return false; }
@@ -455,10 +472,15 @@ export function create(ctx) {
       return false;
     }
     ps.money -= total;
+    const stage3 = d.perf === TIERS.length - 1 && cur.committed.perf < d.perf;
+    const vehName = { scooter: 'xe tay ga', motor: 'mô tô', car: 'ô tô' }[cur.v.type] || 'xe';
+    const vehEn = { scooter: 'scooter', motor: 'motorbike', car: 'car' }[cur.v.type] || 'ride';
     applyLook(cur.v, d);
     cur.v._garageOwn = true;
     writeSave(cur.v);
     if (ctx.hud) ctx.hud.toast('Độ xe xong: −' + vnd(total) + '₫', 'Ride customised: −' + vnd(total) + 'đ', '#ffd24a');
+    if (stage3) feedPost(FEED_STAGE3, { veh: vehName, vehEn }, 'garage');
+    else if (total > 0) feedPost(FEED_LOOK, { veh: vehName, vehEn, money: vnd(total) }, 'garage');
     close(true);
     return true;
   }
