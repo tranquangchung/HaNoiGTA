@@ -582,6 +582,15 @@ export function create(ctx) {
 
   const api = {
     id: 'events', update, frame,
+    helpTitle: ['Sự kiện đường phố', 'Street events'],
+    help: [
+      { key: '!', vi: 'Sự kiện ngẫu nhiên gần bạn, có dấu "!" trên bản đồ', en: 'Random events nearby, marked "!" on the map' },
+      { key: 'F/G', vi: 'Cướp giật: tông hoặc đấm/đá tên cướp, nhặt túi trả lại (+150.000₫)', en: 'Bag snatcher: ram or punch/kick him, return the bag (+150,000₫)' },
+      { key: '—', vi: 'Tai nạn: đứng cạnh người bị nạn 5 giây gọi 115 (+80.000₫)', en: 'Accident: stay with the injured rider 5 s to call 115 (+80,000₫)' },
+      { key: '—', vi: 'Xe chết máy: đứng cạnh xe 4 giây để đẩy giúp (+60.000₫)', en: 'Stalled car: stay next to it 4 s to push (+60,000₫)' },
+      { key: '—', vi: 'Múa rối nước 19–22h bờ đông bắc hồ Gươm: xem 20 giây (mỗi tối 1 lần)', en: 'Water puppets 19–22h, NE shore of Hoàn Kiếm: watch 20 s (once a night)' },
+      { key: '—', vi: 'Phố đi bộ: tối cuối tuần (mỗi ngày thứ 7) quanh hồ Gươm', en: 'Walking street: weekend evenings (every 7th day) around the lake' },
+    ],
     debugSpawn(kind) {
       const e = spawn(kind);
       if (e && kind === 'puppet') e.forced = true;
