@@ -321,6 +321,7 @@ function startGame() {
     if (ctx.vehicleTypes) {
       const v = ctx.vehicleTypes.scooter({ x: p.x + 1.2, z: p.z, heading: p.heading });
       ctx.player.attachVehicle(v);
+      ctx.startVehicle = v;   // the player's own scooter (addons may dismount before start())
     }
   }
   if (qs.has('demo') && ctx.demo) ctx.demo.reset();
