@@ -3,4 +3,5 @@
 // A failing addon is skipped with a console warning; the game keeps running.
 export const ADDONS = [
   'perf',
+  'mp',          // online multiplayer, only active with ?mp=<room>
 ];
