@@ -26,6 +26,7 @@ Add `?demo=1` to the URL to start the scripted autopilot demo.
 | Enter / exit vehicle | E |
 | Punch / kick | F / G |
 | Street shop (near a vendor) | T |
+| Mission menu (chapters and story) | L |
 | Pause / mute | Esc / M |
 | Camera | drag to orbit, wheel to zoom |
 
@@ -33,8 +34,9 @@ On touch devices, an on-screen joystick and buttons appear.
 
 ## Gameplay
 
-- Missions: deliver hot bánh mì, scooter race around West Lake, taxi to Long Biên, escape a 3-star police chase,
-  beat the train on Train Street, and collect hidden lanterns.
+- Story mode: 15 missions in 4 chapters, following a rookie xe-om rider. Chapters unlock after 3, 7 and 11 completed
+  missions, and you pick missions from the menu (L). Mission types: deliveries, scooter races, taxi rides, police
+  escapes, the Train Street dash, and lantern hunts.
 - Police heat (0–3) goes up when you speed, run red lights, or hit things. Lose the police in alleys or across Long Biên.
 - Health, money, a hospital fee when you go down, and shop items (food, bamboo stick, helmet).
 - Progress, money, and settings are saved in `localStorage`.

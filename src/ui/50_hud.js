@@ -6,7 +6,10 @@ import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 
 const SAVE_KEY = 'hanoi36_save';
 const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
-const hex = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0');
+// accepts a numeric color (0xffd54a) OR a CSS string ('#ffd54a') — string
+// callers ('#ff5544' in main.js/shop, '#8f8' respawn) used to hit '>>>0' = 0
+// and render BLACK toast text (fixed 2026-12-09).
+const hex = (n) => (typeof n === 'string' ? n : '#' + (n >>> 0).toString(16).padStart(6, '0'));
 // inline SVG star: headless containers often lack a ★ glyph (tofu boxes in
 // screenshots), so the heat stars are drawn as vectors instead of text.
 const STAR_SVG = '<svg viewBox="0 0 24 24" width="15" height="15">'
