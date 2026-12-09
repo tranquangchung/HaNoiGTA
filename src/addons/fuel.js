@@ -410,6 +410,12 @@ export function create(ctx) {
   let frameT = 0;
   return {
     id: 'fuel',
+    helpTitle: ['Xăng xe', 'Fuel'],
+    help: [
+      { key: '—', vi: 'Xăng giảm khi đi xe; hết xăng thì xe chỉ trôi, không tăng tốc được', en: 'Riding burns fuel; on an empty tank the vehicle only coasts' },
+      { key: '—', vi: 'Đổ xăng: dừng hẳn trong ô cây xăng Petrolimex (23.000 ₫/L), chạy đi để hủy', en: 'Refuel: stop inside a Petrolimex bay (23,000 ₫/L); drive off to cancel' },
+      { key: '—', vi: 'Hết xăng và không có tiền: đứng yên 8 giây để gọi cứu hộ', en: 'Dry and broke: wait 8 s for roadside rescue' },
+    ],
     start() {
       // the vehicle handed over at game start is the player's own scooter
       // (ctx.startVehicle: another addon may already have dismounted the player)
