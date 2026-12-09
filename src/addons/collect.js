@@ -506,6 +506,12 @@ export function create(ctx) {
 
   return {
     id: 'collect',
+    helpTitle: ['Sưu tầm', 'Collectibles'],
+    help: [
+      { key: '—', vi: 'Tem Hà Nội xưa: chạm vào 30 con tem ẩn khắp phố để nhận tiền', en: 'Old Hanoi stamps: touch 30 hidden stamps around town for cash' },
+      { key: '—', vi: 'Camera phạt nguội: chạy qua để ghi tốc độ (quá 100 km/h bị phạt)', en: 'Speed cameras: pass to log your speed (over 100 km/h means a fine)' },
+      { key: '—', vi: 'Đường đua thời gian: chạy qua cổng vàng để bắt đầu, qua các cổng xanh', en: 'Time trials: drive through the gold gate to start, then the cyan gates' },
+    ],
     update, frame,
     // test/debug surface
     stamps, cams, trials: TRIALS, spotOK, mapLayer,
