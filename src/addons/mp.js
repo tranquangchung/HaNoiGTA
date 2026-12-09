@@ -244,6 +244,10 @@ export function create(ctx) {
     disposeVehicle(a.veh);
     if (a.ch) {
       if (a.ch.mixer) { a.ch.mixer.stopAllAction(); a.ch.mixer.uncacheRoot(a.ch.group); }
+      // each cloned skeleton owns a bone DataTexture once rendered: free it
+      const skels = new Set();
+      a.ch.group.traverse((o) => { if (o.isSkinnedMesh && o.skeleton) skels.add(o.skeleton); });
+      for (const sk of skels) sk.dispose();
       a.ch.dispose();
       if (a.ch.hat) a.ch.hat.traverse((o) => {
         if (o.isMesh) { o.geometry.dispose(); if (o.material !== (getLib() || {})._coneMat) o.material.dispose(); }
