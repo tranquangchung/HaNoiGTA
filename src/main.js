@@ -137,6 +137,8 @@ window.addEventListener('keydown', (e) => {
     } else if (ph === 'done') ctx.race.cancel();
     e.preventDefault();
   }
+  // story batch 2026-12-09: L = mission menu (4 chapters, 15 missions, player picks)
+  if (e.code === 'KeyL' && !e.repeat && ctx.mmenu) { ctx.mmenu.toggle(); e.preventDefault(); }
 });
 window.addEventListener('keyup', (e) => { if (KEY[e.code]) input[KEY[e.code]] = 0; if (e.code === 'KeyK') input.jump = 0; });
 // ---- mouse/camera input: pointer lock (FPS-style) + drag-orbit fallback ----
@@ -183,7 +185,7 @@ canvas.addEventListener('wheel', (e) => { ctx.zoom = clamp((ctx.zoom || 1) * (e.
 const ctx = { THREE, scene, camera, renderer, state, input, zoom: 1,
   city: null, traffic: null, weather: null, player: null, police: null,
   missions: null, hud: null, audio: null, demo: null, props: null, post: null,
-  race: null };
+  race: null, mmenu: null };
 // night factor 0..1 for missions/HUD (lantern beacons etc.); fallback 1 = night-ish
 Object.defineProperty(ctx, 'night', {
   get() { return ctx.weather && ctx.weather.night ? ctx.weather.night() : 1; },
@@ -259,6 +261,11 @@ async function boot() {
     const mRace = await import('./core/38_race.js');
     if (mRace && mRace.createRace) ctx.race = mRace.createRace(ctx);
   } catch (e) { console.warn('[main] race mode off:', e.message); }
+  // mission menu (story batch 2026-12-09): DOM overlay, self-pausing; needs ctx.missions + hud
+  try {
+    const mMM = await import('./ui/51_mmenu.js');
+    if (mMM && mMM.createMissionMenu) ctx.mmenu = mMM.createMissionMenu(ctx);
+  } catch (e) { console.warn('[main] mission menu off:', e.message); }
   // shadows + sky-based environment map
   shadowize(ctx.city && ctx.city.group);
   shadowize(ctx.traffic && ctx.traffic.group);
