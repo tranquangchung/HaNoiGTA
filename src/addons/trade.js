@@ -1070,6 +1070,17 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
   // ------------------------------------------------------------ API (tests / other addons)
   return {
     id: 'trade',
+    helpTitle: ['Buôn bán', 'Trading'],
+    help: [
+      { key: 'B', vi: 'Mở cửa hàng (khi đứng gần tiệm ₫ ở phố nghề)', en: 'Open the shop (near a ₫ guild-street shop)' },
+      { key: 'U', vi: 'Túi đồ: hàng mang theo, bảng giá, danh bạ tiệm', en: 'Bag: inventory, price board, shop directory' },
+      { key: '← → / Tab', vi: 'Đổi tab trong bảng', en: 'Switch panel tab' },
+      { key: '↑ ↓', vi: 'Chọn dòng', en: 'Select row' },
+      { key: 'Enter', vi: 'Mua / bán 1 đơn vị', en: 'Buy / sell 1 unit' },
+      { key: 'Shift+Enter', vi: 'Mua 5 / bán hết', en: 'Buy 5 / sell all' },
+      { key: '1 – 9', vi: 'Thao tác dòng tương ứng', en: 'Act on that row' },
+      { key: 'Esc / B / U', vi: 'Đóng bảng', en: 'Close the panel' },
+    ],
     key, start, update, frame,
     get isOpen() { return !!mode; },
     get mode() { return mode; },
