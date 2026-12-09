@@ -398,8 +398,10 @@ export function create(ctx) {
     id: 'fuel',
     start() {
       // the vehicle handed over at game start is the player's own scooter
-      if (ps.vehicle && tankOf(ps.vehicle)) {
-        ownV = ps.vehicle;
+      // (ctx.startVehicle: another addon may already have dismounted the player)
+      const sv = ctx.startVehicle || ps.vehicle;
+      if (sv && tankOf(sv)) {
+        ownV = sv;
         const L = saved && typeof saved.own === 'number' ? saved.own : tankOf(ownV);
         fuel.set(ownV, Math.max(0, Math.min(tankOf(ownV), L)));
       }

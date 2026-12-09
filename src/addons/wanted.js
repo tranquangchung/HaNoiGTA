@@ -150,8 +150,12 @@ export function create(ctx) {
     return r;
   };
   const origAdd = police.addHeat;
-  police.addHeat = function (n) {
-    if (n > 0 && !witnessed()) { stats.blocked++; return; }
+  // addHeat(n, { witnessed: true }) — the caller is itself the witness
+  // (speed camera, CSGT breath test, a shopkeeper reporting you), so the
+  // line-of-sight check is skipped.
+  police.addHeat = function (n, opts) {
+    const seen = !!(opts && opts.witnessed);
+    if (n > 0 && !seen && !witnessed()) { stats.blocked++; return; }
     if (n > 0) { stats.passed++; report(ps.x, ps.z); }
     return origAdd.call(this, n);
   };
