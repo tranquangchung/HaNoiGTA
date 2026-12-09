@@ -296,6 +296,11 @@ function startGame() {
     }
   }
   if (qs.has('demo') && ctx.demo) ctx.demo.reset();
+  // menu-only missions (user 2026-12-09): tell the player once that the L
+  // board is the ONLY way to start a mission (beacons are hints now).
+  if (ctx.hud && ctx.hud.toast) ctx.hud.toast(
+    'Nhấn L — BẢNG NHIỆM VỤ: chọn nhiệm vụ để bắt đầu',
+    'Press L — mission board: pick a mission to start it', '#ffd54a');
 }
 
 // ---------------- street shop (user 2026-12-09: "có tiền thì mua được gì") ----
