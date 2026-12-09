@@ -24,6 +24,18 @@ export function create(ctx) {
   if (!police || !player || !city) return null;
   const ps = player.state;
   const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // Phây social feed (radio-phone addon): optional, guarded
+  function feedPost(lines, vars, tag) {
+    if (!(ctx.feed && ctx.feed.post)) return;
+    const l = lines[Math.floor(Math.random() * lines.length)];
+    const f = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? vars[k] : m));
+    ctx.feed.post(f(l[0]), f(l[1]), tag);
+  }
+  const FEED_ESCAPE = [
+    ['Cảnh sát lùng sục cả khu mà không tìm ra. Thanh niên này chắc học ninja ở Nhật về 🥷', 'Police searched the whole block and found nothing. This guy must have trained as a ninja 🥷'],
+    ['Vừa thấy xe cảnh sát quay về tay trắng. Ai đó đang trốn trong ngõ nhỏ phố cổ cười thầm 🤫', 'Police cars just went back empty-handed. Someone hiding in an Old Quarter alley is quietly laughing 🤫'],
+    ['Thoát truy nã thành công! Đề nghị đổi tên thành "Bóng Ma Hồ Gươm" 👻', 'Wanted level cleared! Suggest the nickname "Ghost of Hoan Kiem" 👻'],
+  ];
 
   // ---------------- line of sight vs building colliders ----------------
   // 2D slab test of the segment against every AABB taller than eye level.
@@ -130,7 +142,7 @@ export function create(ctx) {
   }
   function endWanted(escaped) {
     mode = 'none'; police.searchAt = null; unseenT = 0; radius = 0;
-    if (escaped) toast('THOÁT TRUY NÃ', 'You lost the police', '#8f8');
+    if (escaped) { toast('THOÁT TRUY NÃ', 'You lost the police', '#8f8'); feedPost(FEED_ESCAPE, {}, 'wanted'); }
   }
 
   // ---------------- wrap heat sources ----------------

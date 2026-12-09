@@ -32,6 +32,18 @@ export function create(ctx) {
   const ps = player.state;
   const city = ctx.city;
   const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // Phây social feed (radio-phone addon): optional, guarded
+  function feedPost(lines, vars, tag) {
+    if (!(ctx.feed && ctx.feed.post)) return;
+    const l = lines[Math.floor(Math.random() * lines.length)];
+    const f = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? vars[k] : m));
+    ctx.feed.post(f(l[0]), f(l[1]), tag);
+  }
+  const FEED_RESCUE = [
+    ['Có người hết xăng giữa đường, phải gọi cứu hộ {bill}. Bình xăng cũng cần được yêu thương ⛽💔', 'Someone ran dry mid-road and paid {bill} for a rescue. Fuel tanks need love too ⛽💔'],
+    ['Xe đang phi bỗng tắt máy… hết xăng! Đội cứu hộ tới trong 1 nốt nhạc 🚛', 'Flying along, then silence… out of fuel! Rescue truck arrived in a flash 🚛'],
+    ['Lời khuyên hôm nay: nhìn đồng hồ xăng trước khi đi đua. Có bạn vừa trả giá đắt rồi 😅', 'Tip of the day: check the fuel gauge before racing. Someone just learned the hard way 😅'],
+  ];
 
   // ---------------- persistence ----------------
   let saved = null;
@@ -298,12 +310,14 @@ export function create(ctx) {
       ps.money = money - bill;
       toast('Cứu hộ đã tới: +' + L.toFixed(1) + ' L · ' + fmtVND(bill),
         'Roadside rescue: +' + L.toFixed(1) + ' L fuel for ' + fmtVND(bill), '#9ad0ff');
+      feedPost(FEED_RESCUE, { bill: fmtVND(bill) }, 'fuel');
     } else {
       const paid = Math.max(0, money);
       ps.money = money - paid;
       debt += bill - paid;
       toast('Cứu hộ đã tới — nợ ' + fmtVND(debt) + ', trả sau',
         'Roadside rescue: +' + L.toFixed(1) + ' L — ' + fmtVND(debt) + ' owed, paid from future earnings', '#9ad0ff');
+      feedPost(FEED_RESCUE, { bill: fmtVND(bill) + ' (ghi nợ / on credit)' }, 'fuel');
     }
     dirty = true;
   }
