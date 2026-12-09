@@ -197,10 +197,18 @@ export function create(ctx) {
     cand.sort((p, q) => q.len - p.len);
     for (const c of cand) {
       if (cams.length >= 6) break;
-      const mx = (c.a.x + c.b.x) / 2, mz = (c.a.z + c.b.z) / 2;
-      if (cams.some((k) => Math.hypot(k.x - mx, k.z - mz) < 250)) continue;
-      if (typeof city.waterAt === 'function' && city.waterAt(mx, mz, gy(mx, mz))) continue;
       const dx = (c.b.x - c.a.x) / c.len, dz = (c.b.z - c.a.z) / c.len;
+      // slide along the edge from its middle until 35 m either side of the
+      // camera is a clear straight run (no pillar / building on the centreline)
+      let mx = 0, mz = 0, found = false;
+      for (let k = 0; k < 12 && !found; k++) {
+        const t = 0.5 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.04;
+        mx = c.a.x + (c.b.x - c.a.x) * t; mz = c.a.z + (c.b.z - c.a.z) * t;
+        found = true;
+        for (let d = -35; d <= 35 && found; d += 2.5) if (!spotOK(mx + dx * d, mz + dz * d)) found = false;
+      }
+      if (!found) continue;
+      if (cams.some((k) => Math.hypot(k.x - mx, k.z - mz) < 250)) continue;
       const off = c.w / 2 + 1.4;
       // pole on the side without a collider (prefer right of travel)
       let px = mx + dz * off, pz = mz - dx * off;
@@ -227,6 +235,7 @@ export function create(ctx) {
   ctx.scene.add(poles, heads);
 
   // ---------------- time-trial gates ----------------
+  for (const t of TRIALS) t.pts = t.pts.map((p) => { const q = settle(p[0], p[1]); return [q.x, q.z]; });
   const gateGeo = new THREE.TorusGeometry(4.2, 0.22, 8, 36);
   const startMat = new THREE.MeshBasicMaterial({ color: 0xffc83a, transparent: true, opacity: 0.85 });
   const cpMat = new THREE.MeshBasicMaterial({ color: 0x38e1ff, transparent: true, opacity: 0.85 });
