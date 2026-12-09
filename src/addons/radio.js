@@ -497,6 +497,10 @@ export function create(ctx) {
 
   return {
     id: 'radio',
+    helpTitle: ['Radio', 'Radio'],
+    help: [
+      { key: 'Q', vi: 'Đổi kênh radio khi đi xe (có kênh Tắt)', en: 'Next radio station while riding (includes Off)' },
+    ],
     stations: STATIONS,
     get index() { return idx; },
     get station() { return STATIONS[idx]; },
