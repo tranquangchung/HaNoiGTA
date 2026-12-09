@@ -1621,6 +1621,10 @@ export function buildCity(THREE, opts = {}) {
       lg.translate(tx, topY + 8.3, tz);
       lightGeos.push(lg);
       addBoxCol(tx, tz, w + 3, d + 3, topY, 0);
+      // podium rim solid (user bug 2026-12-09 "đi xuyên toà nhà"): the visual
+      // podium above spans (w+12, d+12, 6m) but only the tower body had a
+      // collider — walk 4.5m into the visible base, then hit an invisible wall.
+      addBoxCol(tx, tz, w + 12, d + 12, 6, 0);
     });
     if (lightGeos.length) {
       const lm = new THREE.Mesh(mergeGeometries(lightGeos, false), T.mat(0x661111, 0xff3322));
@@ -1675,11 +1679,13 @@ export function buildCity(THREE, opts = {}) {
           colliders.add([xz[i][0] - 1.4, 0, xz[i][1] - 1.6], [xz[i][0] + 1.4, ys[i], xz[i][1] + 1.6]);
         }
       }
-      for (let i = 0; i < n - 1; i++) {
-        const mx = (xz[i][0] + xz[i + 1][0]) / 2, mz = (xz[i][1] + xz[i + 1][1]) / 2;
-        const my = (ys[i] + ys[i + 1]) / 2;
-        colliders.add([mx - 12, my - 0.5, mz - 12], [mx + 12, my + 1.3, mz + 12]);
-      }
+      // (removed) per-segment colliders (user bug 2026-12-09): each segment
+      // used to add a 24x24m slab at deck height -> near the ramp feet
+      // (my <= 2.2) that was an invisible wall across the ring-road corridor
+      // at ground level. Rotated thin-railing strips are NOT a substitute:
+      // addBoxCol stores axis-aligned AABBs, so a 32 m diagonal strip re-expands
+      // to ~28x16 m — same trap. The ramps are decorative here (no road surface
+      // runs up them), the piers above keep their colliders; just delete.
     }
     const smooth01 = (t) => t * t * (3 - 2 * t);
     ramp([[-200, 760], [-172, 776], [-134, 790], [-94, 792], [-58, 780], [-40, 760]], 0.03, 7.5);
