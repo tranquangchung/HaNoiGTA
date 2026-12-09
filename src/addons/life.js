@@ -273,6 +273,37 @@ export function create(ctx) {
   const ps = () => ctx.player && ctx.player.state;
   const clockH = () => (6 + ctx.state.dayT * 24) % 24;
   const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // Phây social feed (radio-phone addon): optional, guarded
+  function feedPost(lines, vars, tag) {
+    if (!(ctx.feed && ctx.feed.post)) return;
+    const l = lines[Math.floor(Math.random() * lines.length)];
+    const f = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? vars[k] : m));
+    ctx.feed.post(f(l[0]), f(l[1]), tag);
+  }
+  const FEED_DOG = [
+    ['Cứu được chú chó khỏi tay bọn trộm ở phố cổ! Cả xóm góp tiền mua xương tặng anh hùng 🐕🦴', 'Dog rescued from thieves in the Old Quarter! The whole street is buying the hero a bone 🐕🦴'],
+    ['Vàng ơi con về rồi! Cảm ơn người lạ đã tông đổ xe trộm chó 😭❤️', 'Goldie is home! Thank you, stranger, for knocking the dog thieves over 😭❤️'],
+    ['Trộm chó gặp đúng người không nên gặp. Phố cổ hôm nay có siêu anh hùng 🦸', 'The dog thieves met the wrong person. The Old Quarter has a superhero today 🦸'],
+  ];
+  const FEED_DOG_LOST = [
+    ['Bọn trộm chó chạy mất rồi, ai thấy xe máy chở lồng chó thì báo giúp em với 😢', 'The dog thieves got away — if you see a scooter with a dog cage, please tell me 😢'],
+    ['Đuổi hụt trộm chó… Mai tôi mua khóa cổng loại xịn 🔒', 'Missed the dog thieves… buying a proper gate lock tomorrow 🔒'],
+  ];
+  const FEED_BREATH = [
+    ['CSGT vừa mời một bạn thổi nồng độ cồn. Thổi xong máy kêu như còi xe cứu thương 🍺🚨', 'Traffic police just made someone blow into the breathalyzer. The machine screamed like an ambulance 🍺🚨'],
+    ['"Em chỉ uống có một cốc bia hơi thôi anh ạ" — câu nói kinh điển của đêm nay 🍻', '"I only had one glass of draft beer, officer" — classic line of the night 🍻'],
+    ['Đã uống rượu bia thì không lái xe nhé cả nhà. Có người vừa học bài học đắt giá 💸', 'Don\'t drink and ride, folks. Someone just learned an expensive lesson 💸'],
+  ];
+  const FEED_BANHMI = [
+    ['Kỷ lục bán bánh mì: {money} trong một ngày! Chủ quán Hàng Cá đang tính tăng lương 🥖', 'Banh mi record: {money} in a day! The Hang Ca shop is thinking about a raise 🥖'],
+    ['Có bạn bán được {money} tiền bánh mì hôm nay, nhanh hơn cả máy nướng bánh 🔥🥖', 'Someone sold {money} of banh mi today — faster than the oven 🔥🥖'],
+  ];
+  function newBestDay(earned) {
+    if (earned > S.stats.bestDay) {
+      if (earned > 0) feedPost(FEED_BANHMI, { money: fmtVND(earned) }, 'banhmi');
+      S.stats.bestDay = earned;
+    }
+  }
   const playerPos = () => {
     const p = ps();
     if (!p) return { x: 0, z: 0 };
@@ -457,6 +488,7 @@ export function create(ctx) {
         if (ctx.police && ctx.police.addHeat) ctx.police.addHeat(TUNE.breathHeat, { witnessed: true });   // the CSGT officer saw it
         if (ctx.audio && ctx.audio.horn) ctx.audio.horn('police');
         toast('THỔI NỒNG ĐỘ CỒN! CSGT bắt được bạn lái xe khi say', 'Breathalyzer! Police caught you riding drunk — wanted level up', '#ff4d6d');
+        feedPost(FEED_BREATH, {}, 'breathtest');
         dirty = true;
       }
     }
@@ -514,7 +546,7 @@ export function create(ctx) {
         (t.lost ? ' · ' + t.lost + ' khách bỏ đi' : ''),
       'Day summary' + (reason ? ' (' + reason + ')' : '') + ': ' + t.served + ' sold, ' + fmtVND(t.earned) +
         ' incl. tips ' + fmtVND(t.tips), '#ffd54a');
-      if (t.earned > S.stats.bestDay) S.stats.bestDay = t.earned;
+      newBestDay(t.earned);
     }
   }
   function stopJob() {
@@ -793,6 +825,7 @@ export function create(ctx) {
       thief.g.visible = false;
       S.stats.escaped++;
       toast('Bọn trộm chó đã tẩu thoát…', 'The dog thieves got away…', '#ff9d5c');
+      feedPost(FEED_DOG_LOST, {}, 'dogthief');
     } else {
       // caught: scooter tips over, thieves sprawl; scene clears after a few seconds
       thief.caught = { t: 0 };
@@ -803,6 +836,7 @@ export function create(ctx) {
       S.stats.dogs++;
       toast('BẮT ĐƯỢC TRỘM CHÓ! Cứu được chú chó — bà con vỗ tay +' + fmtVND(TUNE.thiefReward),
         'Dog thieves stopped! Dog rescued, villagers cheer +' + fmtVND(TUNE.thiefReward), '#8aff6a');
+      feedPost(FEED_DOG, {}, 'dogrescue');
       if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
       startCheer(thief.x, thief.z);
     }
@@ -1006,7 +1040,7 @@ export function create(ctx) {
       // new game day (dayT wrapped at 06:00): job summary + reset
       if (ctx.state.dayT < prevDayT - 0.5) {
         if (job.on) daySummary('hết ngày / end of day');
-        else if (S.today.earned > S.stats.bestDay) S.stats.bestDay = S.today.earned;
+        else newBestDay(S.today.earned);
         S.today = { served: 0, earned: 0, tips: 0, lost: 0 };
         dirty = true;
       }
