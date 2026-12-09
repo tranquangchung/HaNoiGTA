@@ -1,5 +1,7 @@
-// 40_missions.js — 6 missions: start beacons, objectives, timers, rewards, save.
+// 40_missions.js — 15 missions over 4 story chapters: the arc of a Hanoi xe-om rider.
 // createMissions(ctx) -> missions. ctx = {THREE, scene?, city, player, traffic, police?, hud, audio, night?}
+// Objective engine types: deliver / race / taxi / escape / train / lantern / final.
+// Chapter gating (needs 0/3/7/11 done) + story toasts + menu API (select/chapters/getStory/getPrologue).
 // No top-level side effects; deterministic (seeded rng for spot picking).
 
 import { KIT, LAYOUT, TUN, mulberry32, clamp } from './00_const.js';
@@ -7,6 +9,162 @@ import { KIT, LAYOUT, TUN, mulberry32, clamp } from './00_const.js';
 const SAVE_KEY = 'hanoi36_save';
 const START_R = 9;          // walk/drive into this radius to begin a mission
 const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
+
+// ---- prologue shown by the mission menu before chapter 1 ----
+const PROLOGUE = {
+  vi: 'Hà Nội về đêm không ngủ — và cũng chẳng chờ ai. Bạn là một tay xe ôm mới vào nghề: ' +
+      'một chiếc xe máy cũ, hai tay ga, và một thành phố trăm tuổi đang chờ câu chuyện của bạn.',
+  en: 'Hanoi at night never sleeps — and never waits. You are a rookie xe-om rider: ' +
+      'one old motorbike, two throttles, and a hundred-year-old city waiting for your story.',
+};
+
+// ---- the four chapters; need = completed missions required to unlock ----
+const CHAPTERS = [
+  { n: 1, vi: 'Tập sự', en: 'Rookie', need: 0,
+    blurb: { vi: 'Một chiếc xe cũ, hai tay ga — Hà Nội bắt đầu bằng những chuyến nhỏ nhất.',
+             en: 'An old scooter, two throttles — Hanoi begins with the smallest trips.' } },
+  { n: 2, vi: 'Lăn bánh', en: 'Rolling', need: 3,
+    blurb: { vi: 'Bánh xe đã quen đường, tên tuổi bắt đầu bay trong giới xe ôm.',
+             en: 'Wheels know the roads now — your name spreads among the riders.' } },
+  { n: 3, vi: 'Làm lớn', en: 'Big leagues', need: 7,
+    blurb: { vi: 'Tiền nhiều hơn, nhưng bóng tối cũng bám đuôi dày hơn.',
+             en: 'More money — and more shadows on your tail.' } },
+  { n: 4, vi: 'Huyền thoại', en: 'Legend', need: 11,
+    blurb: { vi: 'Chuyến cuối cùng luôn dài nhất — và thành phố sẽ nhớ tên bạn mãi.',
+             en: 'The last ride is always the longest — and the city will remember your name.' } },
+];
+
+// ---- story lines per mission (iv/ie = intro vi/en, ov/oe = outro vi/en) ----
+const STORY = {
+  1: {
+    iv: 'Ngày đầu làm xe ôm, cô hàng xén ở phố Cổ dúi vào tay bạn ba phần bánh mì còn nóng: ' +
+        '"Tài trẻ, giao nhanh lên kẻo nguội!"',
+    ie: 'First day on the xe-om job — the Old Quarter grocer shoves three hot banh mi into your ' +
+        'hands: "Kid, deliver fast before they go cold!"',
+    ov: 'Cô hàng xén mỉm cười: "Tài xe ôm đáng tin rồi đó nhé — mai lại phố Cổ nha."',
+    oe: 'The grocer smiles: "A rider you can trust now — come back to the Old Quarter tomorrow."',
+  },
+  2: {
+    iv: 'Một khách du lịch nước ngoài vẫy bạn bên hồ Gươm: "Đến cầu Long Biên chụp ảnh với — ' +
+        'lái êm thôi, tôi sợ bị chặt chém lắm!"',
+    ie: 'A foreign tourist waves you by Hoan Kiem lake: "Drive me to Long Bien bridge for photos — ' +
+        'smooth riding, please. I am scared of being ripped off!"',
+    ov: 'Những tấm ảnh cầu Long Biên đẹp tuyệt. Khách nước ngoài cúi đầu cảm ơn — ' +
+        'thành phố bắt đầu thân thiện với bạn.',
+    oe: 'The Long Bien photos turn out stunning. The tourist bows in thanks — ' +
+        'the city is starting to feel friendly.',
+  },
+  3: {
+    iv: 'Người địa phương bảo: muốn giống dân phố Cổ chính hiệu, phải biết vượt phố tàu đúng giờ tàu về.',
+    ie: 'The locals say: to be truly Old Quarter, you must cross Train Street right at train time.',
+    ov: 'Vượt qua kịp khi tàu rít qua — biệt danh "tài phố tàu" bắt đầu quen với bạn.',
+    oe: 'You slip through just as the train screams past — the nickname "Train Street rider" starts sticking.',
+  },
+  4: {
+    iv: 'Bà cụ ở Tháp Rùa nhờ bạn thắp giúp 10 chiếc đèn lồng trước đêm hội — ' +
+        '"Đêm hội mà thiếu đèn thì phí cả thành phố."',
+    ie: 'An old lady at Turtle Tower asks you to light 10 lanterns before the festival night — ' +
+        '"A festival without lanterns would waste the whole city."',
+    ov: 'Bà cụ nắm tay bạn: "Thành phố sẽ nhớ kẻ vì mình mà đạp xe ban đêm." — và bạn biết mình sẽ còn quay lại.',
+    oe: 'The old lady takes your hand: "This city remembers those who ride for it at night." — ' +
+        'and you know you will come back.',
+  },
+  5: {
+    iv: 'Băng tay đua hồ Tây chặn đầu bạn: "Một vòng hồ, ai nhanh hơn thì mời nước — còn không thì biết tay."',
+    ie: 'The West Lake racing crew blocks your way: "One lap of the lake — the winner buys the drinks, ' +
+        'the loser had better know his place."',
+    ov: 'Bạn cán đích đầu tiên. Cả băng reo hò: "Từ nay đua hồ Tây có chỗ của mày!"',
+    oe: 'You take the flag first. The whole crew roars: "From now on, West Lake racing has a place for you!"',
+  },
+  6: {
+    iv: 'Chợ đêm cần tay giao nhanh: 5 suất lẩu nóng phải tới tay khách trước khi nước dùng nguội — ' +
+        'chủ chợ đứng cân từng cân, không sai một lạng.',
+    ie: 'The night market needs a fast runner: 5 steaming hotpot sets, delivered before the broth cools — ' +
+        'the market boss weighs every gram, not one off.',
+    ov: 'Cả 5 suất còn bốc khói. Chủ chợ gật đầu — chữ "uy tín" của bạn bắt đầu chạy trong giới buôn đêm.',
+    oe: 'All 5 sets still steaming. The market boss nods — your name for honesty starts spreading ' +
+        'through the night traders.',
+  },
+  7: {
+    iv: '11 giờ đêm, một hành khách run rẩy lên xe: "...đi chậm thôi anh, em sợ xe nhanh lắm. ' +
+        'Đến Ba Đình trước nửa đêm nhé."',
+    ie: '11 PM, a trembling passenger climbs on: "...drive slow, please, I am scared of fast bikes. ' +
+        'Ba Dinh before midnight, okay?"',
+    ov: 'Bạn đặt chân xuống Ba Đình đúng 11h57. Hành khách thì thầm: "Lần sau em chỉ dám đi xe của anh thôi."',
+    oe: 'You set her down at Ba Dinh at 11:57 sharp. The passenger whispers: ' +
+        '"Next time, I will only ride with you."',
+  },
+  8: {
+    iv: 'Gã áo đỏ bên hồ đẩy tờ cược qua mặt bàn cờ: "Cược tiền trên chính tay lái nhé. ' +
+        'Thua là mất, thắng thì... lấy cả."',
+    ie: 'The man in red by the lake slides his bet across the chess table: "Bet money on your own ' +
+        'handlebars. Lose, you pay. Win... you take it all."',
+    ov: 'Gã áo đỏ vỗ tay cái rầm: "Cược ăn tiền, người cũng vậy. Giới xe ôm đang để ý mày đó."',
+    oe: 'The man in red slaps the table: "You win money, and you win respect. ' +
+        'The rider world is watching you now."',
+  },
+  9: {
+    iv: 'Người đàn ông mũ đen ở quán cà phê góc phố: "Giao cái thùng này tới 4 địa chỉ. ' +
+        'Đừng mở, đừng hỏi, đừng chậm." Anh ta trả trước bằng ánh mắt.',
+    ie: 'The man in the black hat at the corner cafe: "Take these crates to 4 addresses. Do not open, ' +
+        'do not ask, do not be late." He pays in advance with his eyes.',
+    ov: 'Thùng cuối cùng đã hết. Trên mặt bàn chỉ còn mẩu giấy: "Còn một chuyến nữa. Nếu bạn dám."',
+    oe: 'The last crate is gone. On the table only a note remains: "One more ride. If you dare."',
+  },
+  10: {
+    iv: 'Từ chiếc thùng hôm trước, xe lạ bám bạn cả tuần. Hôm nay còi công an rú lên phía sau — ' +
+        'bốn sao, không đường lui. Sống sót 75 giây.',
+    ie: 'Ever since that crate, strange cars have tailed you all week. Today the sirens flare behind you — ' +
+        'four stars, no way out. Survive 75 seconds.',
+    ov: 'Bạn hất đổ đuôi cảnh sát trong hẻm phố Cổ. Nhưng điện thoại reo — số lạ. Mọi chuyện mới chỉ bắt đầu.',
+    oe: 'You shake the police in the Old Quarter alleys. But your phone rings — an unknown number. ' +
+        'This is only the beginning.',
+  },
+  11: {
+    iv: 'Ba tay đua từng vô địch phố cũ lập kèo: thắng cả ba trên đường hồ Tây, ' +
+        'họ sẽ công nhận bạn là đối thủ duy nhất.',
+    ie: 'Three former champion riders make a wager: beat all three on the West Lake road, ' +
+        'and they will recognize you as their only rival.',
+    ov: 'Ba nhà vô địch nhường đường: "Hồ Tây đã có vua mới — nhớ kỹ cái tên này."',
+    oe: 'The three champions yield the road: "West Lake has a new king — remember that name well."',
+  },
+  12: {
+    iv: 'Đêm hội đèn — 15 chiếc đèn lồng rải khắp Hà Nội phải được thắp trước nửa đêm. ' +
+        'Cả thành phố đang chờ ngọn lửa của bạn.',
+    ie: 'Lantern festival night — 15 lanterns scattered across Hanoi must be lit before midnight. ' +
+        'The whole city waits for your flame.',
+    ov: '15 ngọn sáng soi mặt hồ. Cả Hà Nội cùng nín thở một giây — rồi reo hò.',
+    oe: 'Fifteen flames mirror on the water. All Hanoi holds its breath for one second — then cheers.',
+  },
+  13: {
+    iv: 'Cuộc gọi từ gã mũ đen: cái thùng hôm trước chứa bằng chứng một vụ cướp đất. ' +
+        'Ba tập hồ sơ cuối, ba địa danh — giao trước khi bằng chứng tới tay kẻ muốn làm nó biến mất.',
+    ie: 'A call from the man in the black hat: the crate held proof of a land grab. Three final folders, ' +
+        'three landmarks — deliver them before the evidence vanishes.',
+    ov: 'Tập hồ sơ cuối đến tay phóng viên. Sáng sau, báo đưa tin lớn trang nhất. ' +
+        'Hà Nội nợ bạn một lời cảm ơn — coi như món nợ đó đã trả.',
+    oe: 'The last folder reaches a journalist. Next morning it runs on the front page. ' +
+        'Hanoi owes you a thank-you — consider that debt settled.',
+  },
+  14: {
+    iv: 'Chuyến cuối trước khi giải nghệ: giao 2 kiện hàng tới hai địa danh, ' +
+        'trong khi công an vẫn chưa tha cho bạn.',
+    ie: 'The last ride before retirement: deliver 2 crates to two landmarks ' +
+        'while the police still will not let you go.',
+    ov: 'Bạn dựng xe bên hồ, hút một hơi. Giải nghệ ư? Chưa hết truyện đâu...',
+    oe: 'You park by the lake and take a long drag. Retire? The story is not over yet...',
+  },
+  15: {
+    iv: 'Cuộc đua lớn nhất năm trên đường hồ Tây: ba nhà vô địch, gã áo đỏ, và cả thành phố đều về dự. ' +
+        'Thắng — bạn thành huyền thoại.',
+    ie: 'The biggest race of the year on the West Lake road: the three champions, the man in red, ' +
+        'and the whole city watching. Win — and you become a legend.',
+    ov: 'EPILOGUE — Bạn cán đích đầu tiên. Cả đường hồ Tây hô tên bạn. Từ anh xe ôm trắng tay đến huyền ' +
+        'thoại phố Hà Nội: truyện của bạn vẫn còn dài, nếu bạn quay lại.',
+    oe: 'EPILOGUE — You take the flag first. The whole West Lake road chants your name. From a broke ' +
+        'scooter rider to a Hanoi legend: your story goes on, if you come back.',
+  },
+};
 
 export function createMissions(ctx) {
   const THREE = ctx.THREE || null;
@@ -21,6 +179,7 @@ export function createMissions(ctx) {
   const trainSt = pois.trainSt || LAYOUT.trainSt;
   const longBien = pois.longBien || LAYOUT.longBien;
   const baDinh = pois.baDinh || LAYOUT.baDinh;
+  const turtle = pois.turtle || LAYOUT.turtle;
   const marketSpots = (pois.marketSpots && pois.marketSpots.length >= 3)
     ? pois.marketSpots.slice(0, 12)
     : Array.from({ length: 6 }, (_, i) => {
@@ -32,6 +191,14 @@ export function createMissions(ctx) {
     : Array.from({ length: 10 }, (_, i) => {
         const a = (i / 10) * Math.PI * 2 + 0.3;
         const r = 300 + (i % 3) * 160;
+        return { x: Math.cos(a) * r, z: Math.sin(a) * r };
+      });
+  // wider scatter for the 15-lantern festival mission
+  const lanternWide = (pois.lanterns && pois.lanterns.length >= 15)
+    ? pois.lanterns.slice(0, 15)
+    : Array.from({ length: 15 }, (_, i) => {
+        const a = (i / 15) * Math.PI * 2 + 0.7;
+        const r = 340 + (i % 4) * 130;
         return { x: Math.cos(a) * r, z: Math.sin(a) * r };
       });
   // race ring: prefer a city.roads ring near West Lake, else a circle on the lakeshore road
@@ -49,6 +216,17 @@ export function createMissions(ctx) {
   const shoreA = 1.25; // taxi pickup: south-east shore of Hoan Kiem
   const taxiPickup = { x: Math.cos(shoreA) * lake.rx * 1.12, z: Math.sin(shoreA) * lake.rz * 1.12 };
   const taxiDest = { x: (longBien.x0 + longBien.x1) / 2, z: longBien.z + 26 };
+  const baDinhPt = { x: baDinh.x ?? -620, z: baDinh.z ?? 120 };
+  // landmark pool for deliver-type spot picks (ch3/ch4 runs)
+  const landmarkPool = [
+    { x: oq.x, z: oq.z },
+    { x: turtle.x, z: turtle.z },
+    { x: baDinhPt.x, z: baDinhPt.z },
+    { x: (longBien.x0 + longBien.x1) / 2, z: longBien.z + 20 },
+    { x: trainSt.x, z: (trainSt.z0 + trainSt.z1) / 2 },
+    { x: ring.x - ring.r, z: ring.z },
+    { x: taxiPickup.x, z: taxiPickup.z },
+  ];
 
   // ---- save / load ----
   let money = 0;
@@ -63,6 +241,7 @@ export function createMissions(ctx) {
       (s.done || []).forEach((id) => done.add(id));
       if (ctx.player && ctx.player.state) ctx.player.state.money = money;
     } catch (e) { /* private mode etc. */ }
+    syncStartBeacons(); // loaded save may have unlocked chapters 2-4
     return { money, done: [...done] };
   }
   function save() {
@@ -103,16 +282,6 @@ export function createMissions(ctx) {
     return g;
   }
 
-  // ---- mission catalogue ----
-  const DEFS = {
-    1: { vi: 'Giao bánh mì nóng hổi', en: 'Deliver hot banh mi orders', start: { x: oq.x, z: oq.z }, reward: 120000 },
-    2: { vi: 'Đua xe hồ Tây', en: 'Scooter race around West Lake', start: { x: ring.x, z: ring.z + ring.r }, reward: 250000 },
-    3: { vi: 'Taxi: khách du lịch', en: 'Taxi: tourist to Long Bien bridge', start: taxiPickup, reward: 200000 },
-    4: { vi: 'Trốn công an 3 sao', en: 'Escape the 3-star police chase', start: { x: baDinh.x ?? -620, z: (baDinh.z ?? 120) + 40 }, reward: 300000 },
-    5: { vi: 'Vượt phố tàu', en: 'Dash through Train Street', start: { x: trainSt.x, z: trainSt.z0 + 14 }, reward: 150000 },
-    6: { vi: 'Sưu tầm 10 đèn lồng', en: 'Collect 10 night lanterns', start: { x: pois.turtle ? pois.turtle.x : -30, z: (pois.turtle ? pois.turtle.z : 150) + 34 }, reward: 250000 },
-  };
-
   let active = null;      // {id, vi, en, reward, timer, timerMax, data}
   let t = 0;              // mission clock (s)
   const cbs = [];
@@ -134,11 +303,12 @@ export function createMissions(ctx) {
     return g;
   }
 
-  function buildStartBeacons() {
+  // gold start beacons: only for unlocked, not-done missions (locked ids get none)
+  function syncStartBeacons() {
     if (!beaconRoot) return;
     for (const idStr of Object.keys(DEFS)) {
       const id = +idStr;
-      if (done.has(id)) continue;
+      if (done.has(id) || isLocked(id) || startBeacons[id]) continue;
       const d = DEFS[id];
       const g = makeBeacon(KIT.uiGold, 26);
       placeBeacon(g, d.start.x, d.start.z);
@@ -166,17 +336,149 @@ export function createMissions(ctx) {
     return { ang: 0, prog: 0, speed: 0, lat: latOff, mesh: g };
   }
 
+  // ---- mission catalogue: 15 missions, 4 chapters ----
+  // p.pool: 'market' (default) | 'landmark'; race p: laps/skillMul/entry/prize
+  const DEFS = {
+    1: { ch: 1, type: 'deliver', reward: 120000, start: { x: oq.x, z: oq.z },
+      vi: 'Giao bánh mì nóng hổi', en: 'Deliver hot banh mi orders',
+      desc: 'Giao 3 phần bánh mì còn nóng khắp phố Cổ',
+      p: { n: 3, timer: 90, fresh: true } },
+    2: { ch: 1, type: 'taxi', reward: 200000, start: taxiPickup,
+      vi: 'Taxi: khách du lịch', en: 'Taxi: tourist to Long Bien bridge',
+      desc: 'Đón khách bên hồ Gươm và đưa bạn ấy ra cầu Long Biên',
+      p: { dest: taxiDest, timer: 300, payFn: (fear) => 200000 * (1 - 0.6 * fear) } },
+    3: { ch: 1, type: 'train', reward: 150000, start: { x: trainSt.x, z: trainSt.z0 + 14 },
+      vi: 'Vượt phố tàu', en: 'Dash through Train Street',
+      desc: 'Vượt phố tàu đúng lúc tàu về mà không bị đâm',
+      p: { timer: 45 } },
+    4: { ch: 1, type: 'lantern', reward: 250000, start: { x: turtle.x, z: turtle.z + 34 },
+      vi: 'Sưu tầm 10 đèn lồng', en: 'Collect 10 night lanterns',
+      desc: 'Thắp 10 chiếc đèn lồng trước đêm hội',
+      p: { n: 10, pts: 'narrow' } },
+    5: { ch: 2, type: 'race', reward: 250000, start: { x: ring.x, z: ring.z + ring.r },
+      vi: 'Đua xe hồ Tây', en: 'Scooter race around West Lake',
+      desc: 'Đua một vòng hồ Tây, thắng cả băng tay đua',
+      p: { laps: 1, skillMul: 1.0, entry: 0 } },
+    6: { ch: 2, type: 'deliver', reward: 180000, start: { x: oq.x + 30, z: oq.z + 24 },
+      vi: 'Lẩu nóng chợ đêm', en: 'Night-market hotpot runs',
+      desc: 'Giao 5 suất lẩu nóng khắp chợ đêm trước khi nguội',
+      p: { n: 5, timer: 120 } },
+    7: { ch: 2, type: 'taxi', reward: 250000, start: { x: taxiPickup.x - 32, z: taxiPickup.z + 28 },
+      vi: 'Taxi đêm: hành khách run rẩy', en: 'Night taxi: the trembling passenger',
+      desc: 'Đưa hành khách sợ hãi đến Ba Đình trước nửa đêm',
+      p: { dest: { x: baDinhPt.x, z: baDinhPt.z + 40 }, timer: 300,
+        payFn: (fear) => 250000 * (1 - 0.6 * fear) } },
+    8: { ch: 2, type: 'race', reward: 600000, start: { x: ring.x + 36, z: ring.z + ring.r },
+      vi: 'Ván cược đỏ hồ Tây', en: 'The red bet at West Lake',
+      desc: 'Cược một vòng hồ Tây với gã áo đỏ — thắng ăn 600 nghìn',
+      p: { laps: 1, skillMul: 1.08, entry: 50000, prize: 600000 } },
+    9: { ch: 3, type: 'deliver', reward: 300000, start: { x: oq.x - 38, z: oq.z - 26 },
+      vi: 'Bốn thùng hàng bí ẩn', en: 'Four mysterious crates',
+      desc: 'Giao 4 thùng hàng bí ẩn tới các địa danh trong thành phố',
+      p: { n: 4, timer: 150, pool: 'landmark' } },
+    10: { ch: 3, type: 'escape', reward: 450000,
+      start: { x: baDinhPt.x - 30, z: baDinhPt.z + 66 },
+      vi: 'Trốn công an 4 sao', en: 'Escape the 4-star police chase',
+      desc: 'Sống sót 75 giây dưới truy đuổi của công an',
+      p: { heat: 4, dur: 75 } },
+    11: { ch: 3, type: 'race', reward: 350000, start: { x: ring.x - 44, z: ring.z + ring.r },
+      vi: 'Ba nhà vô địch', en: 'Three champions',
+      desc: 'Thắng ba nhà vô địch cũ trên đường hồ Tây',
+      p: { laps: 1, skillMul: 1.14, entry: 0 } },
+    12: { ch: 3, type: 'lantern', reward: 350000, start: { x: turtle.x + 28, z: turtle.z + 66 },
+      vi: 'Thắp đèn đêm hội', en: 'Lanterns for the festival night',
+      desc: 'Thắp 15 chiếc đèn lồng rải khắp Hà Nội',
+      p: { n: 15, pts: 'wide' } },
+    13: { ch: 4, type: 'deliver', reward: 500000, start: { x: oq.x + 46, z: oq.z - 30 },
+      vi: 'Ba tập hồ sơ', en: 'Three folders of evidence',
+      desc: 'Giao 3 tập hồ sơ bằng chứng tới ba địa danh',
+      p: { n: 3, timer: 100, pool: 'landmark' } },
+    14: { ch: 4, type: 'final', reward: 400000,
+      start: { x: (longBien.x0 + longBien.x1) / 2 + 30, z: longBien.z + 64 },
+      vi: 'Chuyến cuối', en: 'The last ride',
+      desc: 'Giao 2 kiện hàng khi công an vẫn đang truy đuổi',
+      p: { n: 2, timer: 130, pool: 'landmark', heat: 2 } },
+    15: { ch: 4, type: 'race', reward: 1000000, start: { x: ring.x + 76, z: ring.z + ring.r },
+      vi: 'Vô địch hồ Tây', en: 'Champion of West Lake',
+      desc: 'Thắng cuộc đua lớn nhất năm trên đường hồ Tây',
+      p: { laps: 1, skillMul: 1.18, entry: 100000, prize: 1000000 } },
+  };
+
+  // ---- chapter gating ----
+  const CH_NEED = {};
+  for (const c of CHAPTERS) CH_NEED[c.n] = c.need;
+  function chUnlocked(ch) { return done.size >= (CH_NEED[ch] || 0); }
+  function isLocked(id) {
+    const d = DEFS[id];
+    return !!d && !chUnlocked(d.ch);
+  }
+  function lockWhyVi(id) {
+    const d = DEFS[id];
+    if (!d) return '';
+    const miss = (CH_NEED[d.ch] || 0) - done.size;
+    return miss > 0 ? 'Hoàn thành thêm ' + miss + ' nhiệm vụ để mở Chương ' + d.ch : '';
+  }
+  function lockWhyEn(id) {
+    const d = DEFS[id];
+    if (!d) return '';
+    const miss = (CH_NEED[d.ch] || 0) - done.size;
+    return miss > 0 ? 'complete ' + miss + ' more missions to unlock Chapter ' + d.ch : '';
+  }
+
   // ---- helpers ----
   const px = () => (ctx.player && ctx.player.state ? ctx.player.state.x : 0);
   const pz = () => (ctx.player && ctx.player.state ? ctx.player.state.z : 0);
   const pSpeed = () => (ctx.player && ctx.player.state ? Math.abs(ctx.player.state.speed) : 0);
   const dist = (x, z) => Math.hypot(px() - x, pz() - z);
   function toast(vi, en, color) { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, color); }
+
+  // pick n distinct spots from a pool (seeded shuffle + 40m spacing guard)
+  function pickSpots(pool, n) {
+    const out = [];
+    const idx = pool.map((_, i) => i);
+    for (let i = idx.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = idx[i]; idx[i] = idx[j]; idx[j] = tmp;
+    }
+    for (const i of idx) {
+      if (out.length >= n) break;
+      const s = pool[i];
+      if (!out.some((p) => Math.hypot(p.x - s.x, p.z - s.z) < 40)) out.push({ x: s.x, z: s.z, got: false });
+    }
+    let guard = 0;
+    while (out.length < n && guard++ < 60) {
+      const s = pool[Math.floor(rng() * pool.length)];
+      if (!out.some((p) => Math.hypot(p.x - s.x, p.z - s.z) < 40)) out.push({ x: s.x, z: s.z, got: false });
+    }
+    while (out.length < n) out.push({ x: oq.x + out.length * 50, z: oq.z, got: false });
+    return out;
+  }
+
+  // set heat + spawn chasers around the player (escape / final missions)
+  function setHeatNow(n) {
+    if (ctx.player && ctx.player.state) ctx.player.state.heat = n;
+    if (ctx.police) {
+      if (ctx.police.setHeat) ctx.police.setHeat(n);
+      if (ctx.police.spawnChaser) {
+        for (let i = 0; i < n; i++) {
+          const ang = rng() * Math.PI * 2;
+          ctx.police.spawnChaser(px() + Math.cos(ang) * 60, pz() + Math.sin(ang) * 60);
+        }
+      }
+    }
+  }
+
+  // pick up cash changes made elsewhere (race prizes in 38_race.js, shop spends in main.js)
+  function syncMoney() {
+    if (ctx.player && ctx.player.state && typeof ctx.player.state.money === 'number') money = ctx.player.state.money;
+  }
+
   function finish(win, rewardOverride) {
     if (!active) return;
     const a = active;
     const reward = win ? Math.max(0, Math.round((rewardOverride != null ? rewardOverride : a.reward) / 1000) * 1000) : 0;
     if (win) {
+      syncMoney();
       money += reward;
       done.add(a.id);
       if (ctx.player && ctx.player.state) ctx.player.state.money = money;
@@ -184,7 +486,10 @@ export function createMissions(ctx) {
       if (sb && sb.parent) sb.parent.remove(sb);
       delete startBeacons[a.id];
       save();
+      syncStartBeacons(); // completing may unlock the next chapter's beacons
       toast(a.vi + ' — hoàn thành! +' + fmtVND(reward), a.en + ' — complete!', KIT.uiGreen);
+      const st = getStory(a.id);
+      if (st.outroVi) toast(st.outroVi, st.outroEn, KIT.uiGold);
       if (ctx.audio && ctx.audio.horn) ctx.audio.horn('scooter');
     } else {
       toast(a.vi + ' — thất bại. Thử lại!', a.en + ' — failed. Try again!', KIT.uiRed);
@@ -194,27 +499,36 @@ export function createMissions(ctx) {
     for (const cb of cbs) { try { cb({ id: a.id, win, reward, vi: a.vi, en: a.en }); } catch (e) { /* cb error */ } }
   }
 
-  // ---- mission start ----
+  // ---- mission start (beacon path, select() path, or direct call) ----
   function start(id) {
     id = +id;
     if (!DEFS[id] || done.has(id)) return false;
+    if (isLocked(id)) {
+      toast('Nhiệm vụ chưa mở khóa', 'Mission locked — ' + lockWhyEn(id), KIT.uiRed);
+      return false;
+    }
     clearTargets();
     const d = DEFS[id];
+    const p = d.p || {};
     active = { id, vi: d.vi, en: d.en, reward: d.reward, timer: 0, timerMax: 0, data: {} };
     const a = active;
-    if (id === 1) {
-      // pick 3 distinct market spots (seeded)
-      const picks = [];
-      let guard = 0;
-      while (picks.length < 3 && guard++ < 60) {
-        const s = marketSpots[Math.floor(rng() * marketSpots.length)];
-        if (!picks.some((p) => Math.hypot(p.x - s.x, p.z - s.z) < 40)) picks.push({ x: s.x, z: s.z, got: false });
-      }
-      while (picks.length < 3) picks.push({ x: oq.x + picks.length * 50, z: oq.z, got: false });
+    // wager races: entry fee is deducted up front, never refunded
+    if (p.entry > 0) {
+      syncMoney();
+      money = Math.max(0, money - p.entry);
+      if (ctx.player && ctx.player.state) ctx.player.state.money = money;
+      save();
+      toast('Cược ' + fmtVND(p.entry) + ' — may rủi nha!',
+        'Entry fee ' + fmtVND(p.entry) + ' paid — good luck!', KIT.uiGold);
+    }
+    if (d.type === 'deliver' || d.type === 'final') {
+      const pool = p.pool === 'landmark' ? landmarkPool : marketSpots;
+      const picks = pickSpots(pool, p.n);
       a.data = { spots: picks, delivered: 0, earned: 0 };
-      a.timer = a.timerMax = 90;
+      a.timer = a.timerMax = p.timer || 120;
       picks.forEach((s) => addTarget(s.x, s.z, KIT.uiGold));
-    } else if (id === 2) {
+      if (d.type === 'final') setHeatNow(p.heat || 2); // heat stays until finish
+    } else if (d.type === 'race') {
       const lapLen = 2 * Math.PI * ring.r;
       a.data = { prog: 0, lastAng: null, offT: 0, wrongT: 0 };
       a.timer = a.timerMax = Math.max(90, Math.round(lapLen / 5) + 40);
@@ -222,40 +536,37 @@ export function createMissions(ctx) {
       for (let i = 0; i < 3; i++) {
         const r = makeRival(cols[i], (i - 1) * 3.4);
         r.prog = -(4 + i * 5); // lined up just behind the start beacon
-        r.base = (lapLen / (a.timerMax * 0.68)) * (0.95 + 0.05 * i);
+        r.base = (lapLen / (a.timerMax * 0.68)) * (0.95 + 0.05 * i) * (p.skillMul || 1);
         rivals.push(r);
       }
       addTarget(ring.x, ring.z + ring.r, KIT.uiGreen);
-    } else if (id === 3) {
+    } else if (d.type === 'taxi') {
       a.data = { phase: 0, fear: 0, lastSpeed: 0 };
-      a.timer = a.timerMax = 300;
+      a.timer = a.timerMax = p.timer || 300;
       addTarget(taxiPickup.x, taxiPickup.z, KIT.uiGold);
-    } else if (id === 4) {
+    } else if (d.type === 'escape') {
       a.data = {};
-      a.timer = a.timerMax = 60;
-      if (ctx.player && ctx.player.state) ctx.player.state.heat = 3;
-      if (ctx.police) {
-        if (ctx.police.setHeat) ctx.police.setHeat(3);
-        if (ctx.police.spawnChaser) {
-          for (let i = 0; i < 3; i++) {
-            const ang = rng() * Math.PI * 2;
-            ctx.police.spawnChaser(px() + Math.cos(ang) * 60, pz() + Math.sin(ang) * 60);
-          }
-        }
-      }
-      toast('Công báo đã thấy bạn! Sống sót 60 giây.', 'Police spotted you! Survive 60 seconds.', KIT.uiRed);
-    } else if (id === 5) {
+      a.timer = a.timerMax = p.dur || 60;
+      setHeatNow(p.heat || 3);
+      toast('Công báo đã thấy bạn! Sống sót ' + a.timerMax + ' giây.',
+        'Police spotted you! Survive ' + a.timerMax + ' seconds.', KIT.uiRed);
+    } else if (d.type === 'train') {
       a.data = { goalZ: trainSt.z1 - 6, warnT: 0 };
-      a.timer = a.timerMax = 45;
+      a.timer = a.timerMax = p.timer || 45;
       addTarget(trainSt.x, a.data.goalZ, KIT.uiGreen);
-    } else if (id === 6) {
-      a.data = { got: lanternPts.map(() => false), count: 0 };
-      lanternPts.forEach((L) => {
+    } else if (d.type === 'lantern') {
+      const pts = (p.pts === 'wide' ? lanternWide : lanternPts).slice(0, p.n);
+      a.data = { got: pts.map(() => false), count: 0, earned: 0, pts, beacons: [] };
+      pts.forEach((L) => {
         const g = addTarget(L.x, L.z, KIT.lantern);
         if (g && g.userData) g.userData.lantern = true;
+        a.data.beacons.push(g);
       });
     }
-    toast(d.vi, d.en, KIT.uiGold);
+    // story: intro toast, then the objective line
+    const st = getStory(id);
+    if (st.introVi) toast(st.introVi, st.introEn, KIT.uiGold);
+    toast(d.vi + ' — ' + d.desc, d.en, KIT.uiGold);
     if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
     return true;
   }
@@ -272,7 +583,7 @@ export function createMissions(ctx) {
       g.userData.ringMat.opacity = 0.4 + 0.25 * Math.sin(t * 3.1 + 1);
       g.rotation.y = t * 0.6;
     }
-    // night gating for lantern beacons (mission 6): only glow after dusk
+    // night gating for lantern beacons: only glow after dusk
     const nightK = (typeof ctx.night === 'number') ? ctx.night : 1;
     const lit = nightK > 0.45;
     for (const g of targetBeacons) {
@@ -280,11 +591,11 @@ export function createMissions(ctx) {
       if (g.userData && g.userData.lantern) g.visible = lit && !g.userData.collected;
       else g.visible = true;
     }
-    // auto-start: drive/walk into a gold start beacon
+    // auto-start: drive/walk into a gold start beacon (locked ids have none, but guard anyway)
     if (!active) {
       for (const idStr of Object.keys(DEFS)) {
         const id = +idStr;
-        if (done.has(id) || !startBeacons[id]) continue;
+        if (done.has(id) || isLocked(id) || !startBeacons[id]) continue;
         const d = DEFS[id];
         if (dist(d.start.x, d.start.z) < START_R) { start(id); break; }
       }
@@ -292,111 +603,161 @@ export function createMissions(ctx) {
     }
     const a = active;
     a.timer -= dt;
-    const id = a.id;
+    const type = DEFS[a.id].type;
+    if (type === 'deliver' || type === 'final') {
+      updDeliver(a, dt);
+      if (active && type === 'final') reassertHeat(active);
+    } else if (type === 'race') updRace(a, dt);
+    else if (type === 'taxi') updTaxi(a, dt);
+    else if (type === 'escape') { if (a.timer <= 0) finish(true); }
+    else if (type === 'train') updTrain(a, dt);
+    else if (type === 'lantern') updLantern(a, dt);
+  }
 
-    if (id === 1) {
-      const el = a.timerMax - a.timer;
-      a.data.spots.forEach((s, i) => {
-        if (s.got) return;
-        if (dist(s.x, s.z) < 11) {
-          s.got = true;
-          a.data.delivered++;
+  // deliver: N spots — freshness pay (fresh) or flat pay per spot
+  function updDeliver(a, dt) {
+    const d = DEFS[a.id], p = d.p, data = a.data;
+    const el = a.timerMax - a.timer;
+    const label = p.fresh ? 'Giao bánh mì' : 'Giao hàng';
+    const labelEn = p.fresh ? 'Banh mi delivered ' : 'Delivered ';
+    data.spots.forEach((s, i) => {
+      if (s.got) return;
+      if (dist(s.x, s.z) < 11) {
+        s.got = true;
+        data.delivered++;
+        let pay, noteVi = '', noteEn = '';
+        if (p.fresh) {
           const fresh = clamp(1 - el / 130 - i * 0.04, 0.3, 1);
-          const pay = Math.round((45000 * fresh) / 1000) * 1000;
-          a.data.earned += pay;
-          toast('Giao bánh mì ' + a.data.delivered + '/3 · +' + fmtVND(pay) +
-            (fresh > 0.75 ? ' (còn nóng!)' : fresh > 0.5 ? ' (âm ấm)' : ' (nguội rồi...)'),
-            'Banh mi delivered ' + a.data.delivered + '/3' + (fresh > 0.75 ? ' (still hot!)' : fresh > 0.5 ? ' (warm)' : ' (gone cold...)'),
-            KIT.uiGold);
-          if (a.data.delivered >= 3) { finish(true, a.data.earned); return; }
+          pay = Math.round((45000 * fresh) / 1000) * 1000;
+          noteVi = fresh > 0.75 ? ' (còn nóng!)' : fresh > 0.5 ? ' (âm ấm)' : ' (nguội rồi...)';
+          noteEn = fresh > 0.75 ? ' (still hot!)' : fresh > 0.5 ? ' (warm)' : ' (gone cold...)';
+        } else {
+          const per = Math.round(d.reward / p.n / 1000) * 1000;
+          pay = (data.delivered >= p.n) ? (d.reward - data.earned) : per;
         }
-      });
-      if (active && a.timer <= 0) finish(a.data.delivered > 0, a.data.earned);
-    } else if (id === 2) {
-      const lapLen = 2 * Math.PI * ring.r;
-      const A0 = Math.PI / 2; // start line: south point of the ring
-      const d0 = a.data;
-      const ang = Math.atan2(pz() - ring.z, px() - ring.x);
-      if (d0.lastAng === null) d0.lastAng = ang;
-      let da = ang - d0.lastAng;
-      if (da > Math.PI) da -= Math.PI * 2;
-      if (da < -Math.PI) da += Math.PI * 2;
-      d0.lastAng += da;
-      d0.prog += -da; // race direction = angle decreasing (clockwise over the lake)
-      const offRing = Math.abs(Math.hypot(px() - ring.x, pz() - ring.z) - ring.r);
-      d0.offT = offRing > 90 ? d0.offT + dt : 0;
-      d0.wrongT = d0.prog < -25 ? d0.wrongT + dt : 0;
-      // rivals: ring-follow with rubber-banding toward the player
-      rivals.forEach((r, i) => {
-        const gap = (d0.prog - r.prog) / lapLen;
-        const band = clamp(1 + gap * 2.4, 0.7, 1.4);
-        r.speed = r.base * band * (1 + 0.07 * Math.sin(t * 0.9 + i * 2.1));
-        r.prog += r.speed * dt;
-        if (r.mesh) {
-          const ra = A0 - r.prog / ring.r;
-          const rr = ring.r + r.lat;
-          r.mesh.position.set(ring.x + Math.cos(ra) * rr, 0, ring.z + Math.sin(ra) * rr);
-          r.mesh.rotation.y = Math.atan2(Math.sin(ra), -Math.cos(ra)); // tangent heading
-        }
-      });
-      if (d0.prog >= lapLen) { finish(true); return; }
-      if (rivals.some((r) => r.prog >= lapLen)) { finish(false); return; }
-      if (d0.wrongT > 2.5) toast('Quay lại hướng đua!', 'Wrong way — turn around!', KIT.uiRed);
-      else if (d0.offT > 5) toast('Về đường đua!', 'Get back on the race road!', KIT.uiRed);
-      if (a.timer <= 0) finish(false);
-    } else if (id === 3) {
-      const d3 = a.data;
-      const sp = pSpeed();
-      const jerk = Math.abs(sp - d3.lastSpeed) / Math.max(dt, 1e-4);
-      d3.lastSpeed = sp;
-      if (d3.phase === 0) {
-        if (dist(taxiPickup.x, taxiPickup.z) < 9) {
-          d3.phase = 1;
-          toast('Khách đã lên xe! Lái êm nhé.', 'Passenger aboard! Drive smooth.', KIT.uiGreen);
-          clearTargets();
-          addTarget(taxiDest.x, taxiDest.z, KIT.uiGreen);
-        }
-      } else {
-        if (jerk > 8.5) d3.fear = clamp(d3.fear + (jerk - 8.5) * 0.028, 0, 1);
-        else d3.fear = clamp(d3.fear - 0.035 * dt * 10, 0, 1);
-        if (d3.fear >= 1) { finish(false); return; }
-        if (dist(taxiDest.x, taxiDest.z) < 13) {
-          finish(true, a.reward * (1 - 0.6 * d3.fear));
-          return;
-        }
+        data.earned += pay;
+        toast(label + ' ' + data.delivered + '/' + p.n + ' · +' + fmtVND(pay) + noteVi,
+          labelEn + data.delivered + '/' + p.n + noteEn, KIT.uiGold);
+        if (data.delivered >= p.n) { finish(true, data.earned); return; }
       }
-      if (a.timer <= 0) finish(false);
-    } else if (id === 4) {
-      if (a.timer <= 0) finish(true);
-    } else if (id === 5) {
-      const d5 = a.data;
-      const inStrip = Math.abs(px() - trainSt.x) < 10 && pz() < trainSt.z0 + 20 && pz() > trainSt.z1 - 20;
-      if (ctx.traffic && ctx.traffic.trainState) {
-        let ts = null;
-        try { ts = ctx.traffic.trainState(t); } catch (e) { ts = null; }
-        if (ts && ts.active && ts.kind === 'trainst' && inStrip) {
-          const dTrain = Math.hypot(px() - (ts.x != null ? ts.x : trainSt.x), pz() - (ts.z != null ? ts.z : pz()));
-          if (dTrain < 34) { finish(false); return; }
-        }
+    });
+    if (!active) return;
+    if (a.timer <= 0) {
+      // m1-style fresh runs pay out whatever was delivered; flat runs must be completed
+      if (p.fresh) finish(a.data.delivered > 0, a.data.earned);
+      else finish(false);
+    }
+  }
+
+  // race: West-Lake ring, angle progress + rubber-band rivals + wrong-way/off-road checks
+  function updRace(a, dt) {
+    const p = DEFS[a.id].p, d0 = a.data;
+    const lapLen = 2 * Math.PI * ring.r;
+    const goal = lapLen * (p.laps || 1);
+    const A0 = Math.PI / 2; // start line: south point of the ring
+    const ang = Math.atan2(pz() - ring.z, px() - ring.x);
+    if (d0.lastAng === null) d0.lastAng = ang;
+    let da = ang - d0.lastAng;
+    if (da > Math.PI) da -= Math.PI * 2;
+    if (da < -Math.PI) da += Math.PI * 2;
+    d0.lastAng += da;
+    d0.prog += -da; // race direction = angle decreasing (clockwise over the lake)
+    const offRing = Math.abs(Math.hypot(px() - ring.x, pz() - ring.z) - ring.r);
+    d0.offT = offRing > 90 ? d0.offT + dt : 0;
+    d0.wrongT = d0.prog < -25 ? d0.wrongT + dt : 0;
+    // rivals: ring-follow with rubber-banding toward the player
+    rivals.forEach((r, i) => {
+      const gap = (d0.prog - r.prog) / lapLen;
+      const band = clamp(1 + gap * 2.4, 0.7, 1.4);
+      r.speed = r.base * band * (1 + 0.07 * Math.sin(t * 0.9 + i * 2.1));
+      r.prog += r.speed * dt;
+      if (r.mesh) {
+        const ra = A0 - r.prog / ring.r;
+        const rr = ring.r + r.lat;
+        r.mesh.position.set(ring.x + Math.cos(ra) * rr, 0, ring.z + Math.sin(ra) * rr);
+        r.mesh.rotation.y = Math.atan2(Math.sin(ra), -Math.cos(ra)); // tangent heading
       }
-      if (pz() <= d5.goalZ + 6 || dist(trainSt.x, d5.goalZ) < 10) {
-        finish(true, a.reward * (0.5 + 0.5 * clamp(a.timer / a.timerMax, 0, 1)));
+    });
+    if (d0.prog >= goal) { finish(true, p.prize != null ? p.prize : a.reward); return; }
+    if (rivals.some((r) => r.prog >= goal)) { finish(false); return; }
+    if (d0.wrongT > 2.5) toast('Quay lại hướng đua!', 'Wrong way — turn around!', KIT.uiRed);
+    else if (d0.offT > 5) toast('Về đường đua!', 'Get back on the race road!', KIT.uiRed);
+    if (a.timer <= 0) finish(false);
+  }
+
+  // taxi: pickup -> dest with jerk/fear meter; pay scales down with fear
+  function updTaxi(a, dt) {
+    const d = DEFS[a.id], data = a.data;
+    const sp = pSpeed();
+    const jerk = Math.abs(sp - data.lastSpeed) / Math.max(dt, 1e-4);
+    data.lastSpeed = sp;
+    if (data.phase === 0) {
+      if (dist(taxiPickup.x, taxiPickup.z) < 9) {
+        data.phase = 1;
+        toast('Khách đã lên xe! Lái êm nhé.', 'Passenger aboard! Drive smooth.', KIT.uiGreen);
+        clearTargets();
+        addTarget(d.p.dest.x, d.p.dest.z, KIT.uiGreen);
+      }
+    } else {
+      if (jerk > 8.5) data.fear = clamp(data.fear + (jerk - 8.5) * 0.028, 0, 1);
+      else data.fear = clamp(data.fear - 0.035 * dt * 10, 0, 1);
+      if (data.fear >= 1) { finish(false); return; }
+      if (dist(d.p.dest.x, d.p.dest.z) < 13) {
+        finish(true, d.p.payFn ? d.p.payFn(data.fear) : a.reward);
         return;
       }
-      if (a.timer <= 0) finish(false);
-    } else if (id === 6) {
-      const d6 = a.data;
-      lanternPts.forEach((L, i) => {
-        if (d6.got[i]) return;
-        if (dist(L.x, L.z) < 7) {
-          d6.got[i] = true;
-          d6.count++;
-          const g = targetBeacons[i];
-          if (g && g.userData) g.userData.collected = true;
-          toast('Đèn lồng ' + d6.count + '/10 · +' + fmtVND(25000), 'Lantern ' + d6.count + '/10', KIT.lantern);
-          if (d6.count >= 10) finish(true, 250000);
-        }
-      });
+    }
+    if (a.timer <= 0) finish(false);
+  }
+
+  // train: cross Train Street at train time; getting hit fails the run
+  function updTrain(a, dt) {
+    const d5 = a.data;
+    const inStrip = Math.abs(px() - trainSt.x) < 10 && pz() < trainSt.z0 + 20 && pz() > trainSt.z1 - 20;
+    if (ctx.traffic && ctx.traffic.trainState) {
+      let ts = null;
+      try { ts = ctx.traffic.trainState(t); } catch (e) { ts = null; }
+      if (ts && ts.active && ts.kind === 'trainst' && inStrip) {
+        const dTrain = Math.hypot(px() - (ts.x != null ? ts.x : trainSt.x), pz() - (ts.z != null ? ts.z : pz()));
+        if (dTrain < 34) { finish(false); return; }
+      }
+    }
+    if (pz() <= d5.goalZ + 6 || dist(trainSt.x, d5.goalZ) < 10) {
+      finish(true, a.reward * (0.5 + 0.5 * clamp(a.timer / a.timerMax, 0, 1)));
+      return;
+    }
+    if (a.timer <= 0) finish(false);
+  }
+
+  // lantern: collect n points (night-gated beacons), flat pay
+  function updLantern(a, dt) {
+    const d = DEFS[a.id], p = d.p, data = a.data;
+    const per = Math.round(d.reward / p.n / 1000) * 1000;
+    data.pts.forEach((L, i) => {
+      if (data.got[i]) return;
+      if (dist(L.x, L.z) < 7) {
+        data.got[i] = true;
+        data.count++;
+        const g = data.beacons[i];
+        if (g && g.userData) g.userData.collected = true;
+        const pay = (data.count >= p.n) ? (d.reward - data.earned) : per;
+        data.earned += pay;
+        toast('Đèn lồng ' + data.count + '/' + p.n + ' · +' + fmtVND(pay),
+          'Lantern ' + data.count + '/' + p.n, KIT.lantern);
+        if (data.count >= p.n) finish(true, d.reward);
+      }
+    });
+  }
+
+  // final mission: police heat must stay up until the last crate lands
+  function reassertHeat(a) {
+    const p = DEFS[a.id].p;
+    if (t - (a.data.heatT != null ? a.data.heatT : -99) < 4) return;
+    a.data.heatT = t;
+    const ps = ctx.player && ctx.player.state;
+    if (ps && typeof ps.heat === 'number' && ps.heat < (p.heat || 2)) {
+      ps.heat = p.heat || 2;
+      if (ctx.police && ctx.police.setHeat) ctx.police.setHeat(p.heat || 2);
     }
   }
 
@@ -404,32 +765,69 @@ export function createMissions(ctx) {
   function markers() {
     const out = [];
     if (active) {
-      const id = active.id;
-      if (id === 1) {
-        active.data.spots.forEach((s) => { if (!s.got) out.push({ x: s.x, z: s.z, id: 1, kind: 'target' }); });
-      } else if (id === 2) {
-        out.push({ x: ring.x, z: ring.z + ring.r, id: 2, kind: 'target' });
-      } else if (id === 3) {
-        const p = active.data.phase === 0 ? taxiPickup : taxiDest;
-        out.push({ x: p.x, z: p.z, id: 3, kind: 'target' });
-      } else if (id === 5) {
-        out.push({ x: trainSt.x, z: active.data.goalZ, id: 5, kind: 'target' });
-      } else if (id === 6) {
-        lanternPts.forEach((L, i) => { if (!active.data.got[i]) out.push({ x: L.x, z: L.z, id: 6, kind: 'target' }); });
+      const a = active, id = a.id, type = DEFS[id].type;
+      if (type === 'deliver' || type === 'final') {
+        a.data.spots.forEach((s) => { if (!s.got) out.push({ x: s.x, z: s.z, id, kind: 'target' }); });
+      } else if (type === 'race') {
+        out.push({ x: ring.x, z: ring.z + ring.r, id, kind: 'target' });
+      } else if (type === 'taxi') {
+        const p = a.data.phase === 0 ? taxiPickup : DEFS[id].p.dest;
+        out.push({ x: p.x, z: p.z, id, kind: 'target' });
+      } else if (type === 'train') {
+        out.push({ x: trainSt.x, z: a.data.goalZ, id, kind: 'target' });
+      } else if (type === 'lantern') {
+        a.data.pts.forEach((L, i) => { if (!a.data.got[i]) out.push({ x: L.x, z: L.z, id, kind: 'target' }); });
       }
       return out;
     }
     for (const idStr of Object.keys(DEFS)) {
       const id = +idStr;
-      if (!done.has(id) && startBeacons[id]) out.push({ x: DEFS[id].start.x, z: DEFS[id].start.z, id, kind: 'start' });
+      if (!done.has(id) && !isLocked(id) && startBeacons[id]) {
+        out.push({ x: DEFS[id].start.x, z: DEFS[id].start.z, id, kind: 'start' });
+      }
     }
     return out;
   }
+
+  // ---- catalogue / chapter / story API (menu module codes against this) ----
   function list() {
     return Object.keys(DEFS).map((k) => {
       const id = +k, d = DEFS[id];
-      return { id, vi: d.vi, en: d.en, reward: d.reward, done: done.has(id), active: !!(active && active.id === id) };
+      const locked = isLocked(id);
+      const isDone = done.has(id);
+      const isActive = !!(active && active.id === id);
+      return {
+        id, ch: d.ch, vi: d.vi, en: d.en, desc: d.desc, reward: d.reward,
+        status: isDone ? 'done' : isActive ? 'active' : locked ? 'locked' : 'available',
+        lockedWhy: locked ? lockWhyVi(id) : '',
+        done: isDone, active: isActive,
+      };
     });
+  }
+  function chapters() {
+    return CHAPTERS.map((c) => ({
+      n: c.n, vi: c.vi, en: c.en, blurb: c.blurb, need: c.need,
+      unlocked: done.size >= c.need,
+    }));
+  }
+  function getStory(id) {
+    const s = STORY[+id];
+    if (!s) return { introVi: '', introEn: '', outroVi: '', outroEn: '' };
+    return { introVi: s.iv, introEn: s.ie, outroVi: s.ov, outroEn: s.oe };
+  }
+  function getPrologue() { return { vi: PROLOGUE.vi, en: PROLOGUE.en }; }
+  function select(id) {
+    id = +id;
+    if (!DEFS[id]) return false;
+    if (isLocked(id)) {
+      toast('Nhiệm vụ chưa mở khóa', 'Mission locked — ' + lockWhyEn(id), KIT.uiRed);
+      return false;
+    }
+    if (done.has(id)) {
+      toast('Đã hoàn thành nhiệm vụ này', 'You have already completed this mission', KIT.uiGold);
+      return false;
+    }
+    return start(id);
   }
   function onComplete(cb) { if (typeof cb === 'function') cbs.push(cb); }
   function debugComplete(id) {
@@ -443,10 +841,11 @@ export function createMissions(ctx) {
     return true;
   }
 
-  buildStartBeacons();
+  syncStartBeacons();
 
   return {
     start, update, markers, list, onComplete, save, load, debugComplete,
+    select, chapters, getStory, getPrologue,
     get beacons() { return beaconRoot; },
     get active() { return active; },
     get money() { return money; },
