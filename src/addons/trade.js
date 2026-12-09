@@ -513,7 +513,7 @@ export function create(ctx) {
     for (let i = 0; i < n; i++) S.dsales.push(ah);
     const excess = Math.max(0, S.dsales.length - 2) - Math.max(0, before - 2);
     if (excess > 0) {
-      if (ctx.police && ctx.police.addHeat) ctx.police.addHeat(Math.min(2.2, 0.45 * excess + (n >= 5 ? 0.6 : 0)));
+      if (ctx.police && ctx.police.addHeat) ctx.police.addHeat(Math.min(2.2, 0.45 * excess + (n >= 5 ? 0.6 : 0)), { witnessed: true });   // the shop reports you
       toast('Công an hỏi nguồn gốc kim cương! (+truy nã)',
         'Police ask where all these diamonds came from (heat up) — sell max 2 at a time', '#ff4d6d');
     }
