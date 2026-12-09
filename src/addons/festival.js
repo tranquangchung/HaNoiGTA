@@ -437,7 +437,8 @@ export function create(ctx) {
       g.fill();
     });
     const poles = [];
-    const X0 = -810, X1 = -430, Z0 = -70, Z1 = 310, IN = 7;
+    // outer side of the perimeter road: the avenue trees 12 m inside would hide them
+    const X0 = -810, X1 = -430, Z0 = -70, Z1 = 310, IN = -6;
     for (let x = X0 + 20; x <= X1 - 20; x += 20) { poles.push({ x, z: Z0 + IN, ry: 0 }, { x, z: Z1 - IN, ry: Math.PI }); }
     for (let z = Z0 + 20; z <= Z1 - 20; z += 20) { poles.push({ x: X0 + IN, z, ry: -Math.PI / 2 }, { x: X1 - IN, z, ry: Math.PI / 2 }); }
     const poleGeo = bag.geo(new THREE.CylinderGeometry(0.05, 0.07, 7.2, 6)); poleGeo.translate(0, 3.6, 0);
