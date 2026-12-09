@@ -196,9 +196,10 @@ export function create(ctx) {
     const tex = env[want] || (want === 'night' ? env.dusk : null) || env.day;
     if (tex && scene.environment !== tex) { scene.environment = tex; envFade = 0; envName = tex === env.day ? 'day' : want; }
     envFade = Math.min(1, envFade + dt / 1.2);
-    // main.js sets environmentIntensity each frame (0.55 day -> 0.11 night); the night
-    // city HDRI is dim with bright points, so it gets lifted to show neon reflections
-    const envMul = envName === 'night' ? 1.7 : envName === 'dusk' ? 1.2 : 1.0;
+    // main.js sets environmentIntensity each frame (0.55 day -> 0.11 night). The night
+    // city HDRI is exposure-normalised (bright, warm irradiance), so it is toned down:
+    // walls stay dark while its light points still show in glossy puddles and cars
+    const envMul = envName === 'night' ? 0.7 : envName === 'dusk' ? 1.1 : 1.0;
     // base = main.js's value; guard against compounding when frame() runs twice per render
     if (scene.environmentIntensity !== envWritten) envBase = scene.environmentIntensity;
     envWritten = envBase * envMul * (0.55 + 0.45 * envFade);

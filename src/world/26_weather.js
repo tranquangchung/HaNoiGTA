@@ -86,7 +86,8 @@ export function buildWeather(THREE, scene, opts = {}) {
         vec3 duskC = vec3(1.0, 0.45, 0.18);
         float sideK = pow(clamp(dot(normalize(d.xz + 1e-4), normalize(uSunDir.xz + 1e-4)) * 0.5 + 0.5, 0.0, 1.0), 3.0);
         c += duskC * uDusk * (0.25 + sideK) * exp(-max(h, 0.0) * 4.5) * 0.7;
-        c = mix(c, vec3(0.30, 0.26, 0.50), uDusk * 0.45 * smoothstep(0.15, 0.7, h));   // violet zenith
+        c *= 1.0 - 0.3 * uDusk * smoothstep(0.0, 0.45, h);
+        c = mix(c, vec3(0.24, 0.22, 0.46), uDusk * 0.65 * smoothstep(0.06, 0.55, h));   // violet zenith
         // moon: soft blue halo + faint mare blotches on the disc
         if (uNight > 0.5) {
           float md = smoothstep(0.99880, 0.99920, sd);
