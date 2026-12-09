@@ -105,6 +105,31 @@ export function create(ctx) {
   // --------------------------------------------------------------- helpers
   const pstate = () => (ctx.player ? ctx.player.state : null);
   const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // Phây social feed (radio-phone addon): optional, guarded
+  function feedPost(lines, vars, tag) {
+    if (!(ctx.feed && ctx.feed.post)) return;
+    const l = lines[Math.floor(Math.random() * lines.length)];
+    const f = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? vars[k] : m));
+    ctx.feed.post(f(l[0]), f(l[1]), tag);
+  }
+  const FEED_ROBBED = [
+    ['Vừa thấy một vụ giật vàng ngay phố Hàng Bạc, mất {n} chỉ! Đi đêm nhớ cất vàng kỹ nha cả nhà 😱', 'Gold snatching on Hang Bac street — {n} chi gone! Hide your gold at night, folks 😱'],
+    ['Mang vàng đi xe máy lúc nửa đêm, và cái kết mất {n} chỉ… 🥲', 'Carrying gold on a scooter at midnight, and the ending: {n} chi gone… 🥲'],
+  ];
+  const FEED_ROB_ESCAPE = [
+    ['Tên cướp bám đuôi bị cắt đuôi ngọt xớt! Vàng vẫn còn nguyên trong túi 💪🪙', 'Shook off the gold thief like a pro! Every chi still in the bag 💪🪙'],
+    ['Cướp đuổi theo mà hụt hơi, chắc phải về tập thể dục thêm 🏃‍♂️💨', 'The thief ran out of breath chasing — needs more cardio 🏃‍♂️💨'],
+    ['Pha chạy trốn cướp đỉnh nhất phố cổ đêm nay. Ai quay được clip không? 🎥', 'Best getaway from a thief in the Old Quarter tonight. Anyone got it on video? 🎥'],
+  ];
+  const FEED_PROFIT = [
+    ['Có người vừa lãi {money} một phi vụ buôn bán phố nghề. Shark Tank gọi tên bạn 🦈💰', 'Someone just made {money} profit on one deal. Shark Tank is calling 🦈💰'],
+    ['Mua rẻ bán đắt, lãi {money} — đúng chất con buôn Hà thành 😎', 'Buy low, sell high — {money} profit. True Hanoi merchant 😎'],
+    ['Lãi {money} trong một nốt nhạc. Mai tôi nghỉ việc đi buôn luôn 🚚', '{money} profit in a heartbeat. I am quitting my job to go trading tomorrow 🚚'],
+  ];
+  const FEED_PAWN = [
+    ['Biên nhận cầm đồ quá hạn, {n} × {item} về tay chủ tiệm. Tiếc hùi hụi 😭', 'Pawn ticket expired — {n} × {item} now belongs to the shop. So painful 😭'],
+    ['Quên chuộc đồ cầm, {item} lên kệ thanh lý rồi. Ai nhanh tay thì mua nhé 🏷️', 'Forgot to redeem — the {item} is on the clearance shelf now. First come, first served 🏷️'],
+  ];
   const month = () => Math.floor((((S.day % YEAR) + YEAR) % YEAR) / DAYS_PER_MONTH) + 1;
   const clockH = () => ((6 + (ctx.state.dayT || 0) * 24) % 24);
   const absHour = () => S.day * 24 + Math.floor((ctx.state.dayT || 0) * 24);
@@ -180,6 +205,7 @@ export function create(ctx) {
         S.pawnStock.push({ g: t.g, q: t.q, cond: t.cond, price: r1k(fairUnit(t.g, t.cond) * PAWN.fmax), own: true });
         toast('Biên nhận #' + t.id + ' quá hạn — mất ' + t.q + ' × ' + GOODS[t.g].vi,
           'Pawn ticket #' + t.id + ' expired — ' + t.q + ' × ' + GOODS[t.g].en + ' forfeited', '#ff9d5c');
+        feedPost(FEED_PAWN, { n: t.q, item: GOODS[t.g].vi }, 'pawn');
       } else keep.push(t);
     }
     S.tickets = keep;
@@ -499,6 +525,7 @@ export function create(ctx) {
     toast('Đã bán ' + n + ' × ' + G.vi + ' — ' + fmt(got) + (paid > 0 ? (pr >= 0 ? '  (lãi ' : '  (lỗ ') + fmt(Math.abs(pr)) + ')' : ''),
       'Sold ' + n + ' × ' + G.en + (paid > 0 ? (pr >= 0 ? ' — profit ' : ' — loss ') + fmt(Math.abs(pr)) : ''),
       pr >= 0 ? '#8f8' : '#ffb35c');
+    if (paid > 0 && pr > 1000000) feedPost(FEED_PROFIT, { money: fmt(pr) }, 'tradeprofit');
     if (G.market === 'diamond') diamondHeat(n);
     if (rob) endRob('shop');
     save(); syncMoney(); render(true);
@@ -614,7 +641,7 @@ export function create(ctx) {
   function endRob(why) {
     if (!rob) return;
     rob = null; thug.visible = false;
-    if (why === 'escape') toast('Đã cắt đuôi tên cướp!', 'You lost the thief!', '#8f8');
+    if (why === 'escape') { toast('Đã cắt đuôi tên cướp!', 'You lost the thief!', '#8f8'); feedPost(FEED_ROB_ESCAPE, {}, 'robbery'); }
     if (why === 'shop') toast('Tên cướp bỏ đi — chủ tiệm đã gọi bảo vệ', 'The thief gives up — the shopkeeper called security', '#8f8');
   }
   function updateRob(h) {
@@ -639,6 +666,7 @@ export function create(ctx) {
       }
       rob = null; thug.visible = false;
       toast('Bị giật mất ' + lost + ' chỉ vàng!', 'The thief snatched ' + lost + ' chi of gold!', '#ff4d6d');
+      feedPost(FEED_ROBBED, { n: lost }, 'robbery');
       save(); render(true);
     } else if (d > 70) endRob('escape');
     else if (rob.t > 40) endRob('escape');
