@@ -53,11 +53,12 @@ export function buildWeather(THREE, scene, opts = {}) {
       uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.3) },
       uNight: { value: 0 },
       uTime: { value: 0 },
+      uDusk: { value: 0 },
     },
     vertexShader: `varying vec3 vP;
       void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `uniform vec3 uTop; uniform vec3 uBot; uniform vec3 uSunDir;
-      uniform float uNight; uniform float uTime; varying vec3 vP;
+      uniform float uNight; uniform float uTime; uniform float uDusk; varying vec3 vP;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vnoise(vec2 p){
         vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -81,6 +82,17 @@ export function buildWeather(THREE, scene, opts = {}) {
         float halo = pow(sd, 260.0) * 0.55 + pow(sd, 22.0) * 0.16;
         vec3 sc = mix(vec3(1.0, 0.96, 0.86), vec3(0.72, 0.78, 1.0), uNight);
         c += sc * (disc * 2.4 + halo) * (1.0 - uNight * 0.4);
+        // golden-hour horizon glow on the sun side
+        vec3 duskC = vec3(1.0, 0.45, 0.18);
+        float sideK = pow(clamp(dot(normalize(d.xz + 1e-4), normalize(uSunDir.xz + 1e-4)) * 0.5 + 0.5, 0.0, 1.0), 3.0);
+        c += duskC * uDusk * (0.25 + sideK) * exp(-max(h, 0.0) * 4.5) * 0.7;
+        c = mix(c, vec3(0.30, 0.26, 0.50), uDusk * 0.45 * smoothstep(0.15, 0.7, h));   // violet zenith
+        // moon: soft blue halo + faint mare blotches on the disc
+        if (uNight > 0.5) {
+          float md = smoothstep(0.99880, 0.99920, sd);
+          float mare = 0.75 + 0.25 * vnoise(d.xy * 900.0);
+          c += vec3(0.80, 0.86, 1.0) * (md * 1.6 * mare + pow(sd, 90.0) * 0.12) * uNight;
+        }
         // stars (night only, gentle twinkle)
         if (uNight > 0.03 && h > 0.02) {
           vec2 sp = d.xz / (d.y + 0.55) * 42.0;
@@ -97,7 +109,9 @@ export function buildWeather(THREE, scene, opts = {}) {
           float cl = fbm(cuv * 1.35);
           float cm = smoothstep(0.54, 0.80, cl) * smoothstep(0.015, 0.14, h) * (1.0 - uNight * 0.88);
           vec3 cc = mix(uBot, vec3(1.02), 0.72) * (1.0 - uNight * 0.8);
-          c = mix(c, cc, cm * 0.5);
+          // sunset: clouds lit pink-orange from below, brightest toward the sun
+          cc = mix(cc, vec3(1.0, 0.52, 0.36) * (0.8 + 0.6 * sideK), uDusk * (0.45 + 0.4 * sideK));
+          c = mix(c, cc, cm * (0.5 + 0.2 * uDusk));
         }
         gl_FragColor = vec4(c, 1.0);
       }`,
@@ -137,8 +151,13 @@ export function buildWeather(THREE, scene, opts = {}) {
 
   // ---- rain streaks (instanced) ----
   const RAIN_N = 700, RAIN_R = 55, RAIN_H = 42;
-  const rainGeo = new THREE.BoxGeometry(0.06, 1.5, 0.06);
-  const rainMat = new THREE.MeshBasicMaterial({ color: 0xdfeef8, transparent: true, opacity: 0, depthWrite: false });
+  const rainGeo = new THREE.BoxGeometry(0.022, 1.9, 0.022);
+  rainGeo.rotateZ(0.08); rainGeo.rotateX(0.05);   // light wind slant
+  const rainAlpha = new THREE.DataTexture(new Uint8Array([40, 40, 40, 255, 255, 255, 255, 255,
+    150, 150, 150, 255, 0, 0, 0, 255]), 1, 4);   // fades at both ends, brightest near the head
+  rainAlpha.needsUpdate = true; rainAlpha.magFilter = THREE.LinearFilter;
+  const rainMat = new THREE.MeshBasicMaterial({ color: 0xdfeef8, transparent: true, opacity: 0,
+    depthWrite: false, alphaMap: rainAlpha });
   const rainMesh = new THREE.InstancedMesh(rainGeo, rainMat, RAIN_N);
   rainMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   rainMesh.frustumCulled = false; rainMesh.visible = false;
@@ -166,6 +185,25 @@ export function buildWeather(THREE, scene, opts = {}) {
   const neonGeo = new THREE.BoxGeometry(1, 1, 1);
   const neonMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
   neonMat.color.multiplyScalar(1.7);   // >1 so neon survives into the HDR buffer and blooms
+  const neonTime = { value: 0 };
+  neonMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uNTime = neonTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uNTime; varying float vNFlick;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          float id = float(gl_InstanceID);
+          float hh = fract(sin(id * 12.9898) * 43758.5453);
+          float buzz = 0.9 + 0.1 * sin(uNTime * (5.0 + hh * 9.0) + hh * 60.0);
+          // ~7% broken tubes: stutter off/on in bursts
+          float br = step(0.93, hh) * step(0.55, fract(sin(floor(uNTime * 9.0 + hh * 40.0) * 7.13 + hh) * 9187.3));
+          float burst = step(0.6, sin(uNTime * 0.7 + hh * 20.0));
+          vNFlick = buzz * (1.0 - 0.85 * br * burst);
+        }`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vNFlick;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vNFlick;');
+  };
   const neonMesh = new THREE.InstancedMesh(neonGeo, neonMat, NEON_N);
   neonMesh.frustumCulled = false; neonMesh.visible = false;
   scene.add(neonMesh);
@@ -300,6 +338,7 @@ export function buildWeather(THREE, scene, opts = {}) {
     skyMat.uniforms.uBot.value.copy(_cb);
     skyMat.uniforms.uNight.value = nightK;
     skyMat.uniforms.uTime.value = t;
+    skyMat.uniforms.uDusk.value = dusk * (1 - 0.7 * rain.intensity);
     if (opts.camera && opts.camera.position) sky.position.copy(opts.camera.position);
 
     // fog colour blended toward the horizon band so distance melts into the sky
@@ -336,7 +375,8 @@ export function buildWeather(THREE, scene, opts = {}) {
     // night decor
     const nightOn = nightK > 0.02;
     neonMesh.visible = nightOn;
-    neonMat.opacity = nightK * (0.85 + 0.15 * Math.sin(t * 7.3));
+    neonMat.opacity = nightK * 0.95;
+    neonTime.value = t;
     lanMesh.visible = nightOn;
     lanMat.opacity = nightK;
     smokeMesh.visible = nightOn;
@@ -362,7 +402,8 @@ export function buildWeather(THREE, scene, opts = {}) {
     // rain streaks follow the camera / player
     if (rain.intensity > 0.01) {
       rainCenter();
-      rainMat.opacity = 0.5 * rain.intensity;
+      rainMat.opacity = 0.42 * rain.intensity;
+      rainMat.color.setRGB(0.80 + 0.07 * nightK, 0.88, 0.96).multiplyScalar(1 - 0.35 * nightK);
       rainMesh.visible = true;
       for (let i = 0; i < RAIN_N; i++) {
         let y = rainPos[i * 3 + 1] - rainSpd[i] * dt;
@@ -394,7 +435,8 @@ export function buildWeather(THREE, scene, opts = {}) {
     setNight(k) { forcedNight = k; },
     setAudio(a) { audio = a; },
     forceRain(sec = 60) { rain.forceUntil = lastT + sec; },
-    sun, hemi, sky,
+    sun, hemi, sky, neon: neonMesh, lanterns: lanMesh,
+    get dusk() { return skyMat.uniforms.uDusk.value; },
     get intensity() { return rain.intensity; },
     get wet() { return rain.wet; },
     get rainDbg() {
