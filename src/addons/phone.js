@@ -26,7 +26,7 @@ const pad2 = (n) => (n < 10 ? '0' : '') + n;
 
 const CSS = `
 #ph-root{position:fixed;right:18px;bottom:18px;z-index:60;display:none;font:500 13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:#f2f2f2;user-select:none}
-#ph-root .ph-frame{width:272px;height:min(548px,calc(100vh - 36px));border-radius:36px;padding:9px;background:#0d0d10;
+#ph-root .ph-frame{width:272px;height:max(380px,min(500px,calc(100vh - 230px)));border-radius:36px;padding:9px;background:#0d0d10;
  box-shadow:0 0 0 2px #3a3a42,0 18px 50px rgba(0,0,0,.6);animation:ph-in .22s ease-out;display:flex}
 @keyframes ph-in{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
 #ph-root .ph-scr{flex:1;border-radius:28px;overflow:hidden;display:flex;flex-direction:column;position:relative;
@@ -132,7 +132,7 @@ export function create(ctx) {
           '<div class="ph-card" style="font-size:11.5px">Xe được giao ngay cạnh bạn, bạn lên xe luôn.<br><span style="opacity:.7">The vehicle is delivered next to you — you hop straight on.</span></div>' +
           RIDES.map((r) => `<button class="ph-btn" data-act="ride:${r.type}"><span class="em">${r.icon}</span>` +
             `<span>${r.vi}<small>${r.en}</small></span><span class="r">${fmtVND(r.fee)}</span></button>`).join('') +
-          `<div class="ph-card ph-row" style="display:flex"><span>Số dư</span><b data-k="money">${fmtVND(p ? p.money : 0)}</b></div>` +
+          `<div class="ph-card"><div class="ph-row"><span>Số dư · Balance</span><b data-k="money">${fmtVND(p ? p.money : 0)}</b></div></div>` +
           msgHtml();
       },
       live() { const p = ps(); return { money: fmtVND(p ? p.money : 0) }; },
