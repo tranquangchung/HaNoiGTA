@@ -16,7 +16,8 @@
 //   {t:'welcome', id, room, max, players:[{id,name}]}
 //   {t:'full', max} (then close 4001)
 //   {t:'join', id, name} / {t:'leave', id}
-//   {t:'snap', ts, p:[[id,x,y,z,h,sp,f,v,a,d], ...]}  room state at TICK_HZ
+//   {t:'snap', ts, p:[[id,x,y,z,h,sp,f,v,a,d,dt], ...]}  room state at TICK_HZ
+//     (dt = server receive time of that state minus ts, ms, for jitter-free interpolation)
 //   {t:'chat', id, name, m} / {t:'ev', id, e}
 'use strict';
 const http = require('http');
@@ -259,6 +260,7 @@ class Conn {
     const a = ANIMS.has(msg.a) ? msg.a : 'stand';
     this.state = [this.id, r2(p[0]), r2(p[1]), r2(p[2]), r3(p[3]), r2(p[4]),
       msg.f ? 1 : 0, v, a, msg.d ? 1 : 0];
+    this.recvT = Date.now();
     this.dirty = true;
   }
 }
@@ -281,7 +283,7 @@ setInterval(() => {
   const ts = Date.now();
   for (const room of rooms.values()) {
     const p = [];
-    for (const c of room.players.values()) if (c.dirty && c.state) { p.push(c.state); c.dirty = false; }
+    for (const c of room.players.values()) if (c.dirty && c.state) { p.push(c.state.concat([c.recvT - ts])); c.dirty = false; }
     if (p.length) broadcast(room, { t: 'snap', ts, p });
   }
 }, Math.round(1000 / TICK_HZ));

@@ -296,10 +296,10 @@ export function create(ctx) {
       if (!Array.isArray(r) || r[0] === myId) continue;
       const p = peers.get(r[0]);
       if (!p) continue;
-      const s = { t, x: +r[1] || 0, y: +r[2] || 0, z: +r[3] || 0, h: +r[4] || 0, sp: +r[5] || 0,
+      const s = { t: t + (+r[10] || 0), x: +r[1] || 0, y: +r[2] || 0, z: +r[3] || 0, h: +r[4] || 0, sp: +r[5] || 0,
         f: !!r[6], v: VEH_OK[r[7]] ? r[7] : '', a: String(r[8] || 'stand'), d: !!r[9] };
       const b = p.buf;
-      if (b.length && t <= b[b.length - 1].t) b[b.length - 1] = s;   // same tick: replace
+      if (b.length && s.t <= b[b.length - 1].t) b[b.length - 1] = s;   // same tick: replace
       else b.push(s);
       if (b.length > BUF_MAX) b.shift();
     }

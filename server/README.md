@@ -72,5 +72,5 @@ Client → server: `{t:'hello',room,name}`, `{t:'s',p:[x,y,z,heading,speed],f,v,
 
 Server → client: `{t:'welcome',id,room,max,players:[{id,name}]}`, `{t:'full',max}`,
 `{t:'join',id,name}`, `{t:'leave',id}`,
-`{t:'snap',ts,p:[[id,x,y,z,h,speed,onFoot,vehicle,anim,dead],...]}`,
+`{t:'snap',ts,p:[[id,x,y,z,h,speed,onFoot,vehicle,anim,dead,recvDelta],...]}`,
 `{t:'chat',id,name,m}`, `{t:'ev',id,e}`.
