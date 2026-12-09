@@ -554,6 +554,27 @@ export function createPlayer(THREE, city, opts) {
     group.translateZ(0.10 * k);                      // small forward lunge
   }
 
+  // ---- appearance swap (dual protagonists) ---------------------------------
+  // player.setLook({ tpl, palette, hatColor }) replaces the rigged character
+  // (35_chars template index + colours). Cached bone refs are dropped so IK,
+  // attack and lean overlays re-resolve on the new skeleton. No-op without
+  // the char lib (boxy fallback rig keeps its look). Returns true on success.
+  player.setLook = function (look) {
+    const lb = opts.lib || getLib();
+    if (!lb || !look) return false;
+    const nc = lb.spawn(look.tpl, { pose: 'stand', palette: look.palette,
+      hat: 'helmet', hatColor: look.hatColor });
+    if (pchar) { group.remove(pchar.group); pchar.mixer.stopAllAction(); pchar.dispose(); }
+    pchar = nc;
+    player.pchar = nc;
+    nc.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+    if (nc.hat) nc.hat.visible = !state.onFoot;
+    ch.rig.visible = false;
+    group.add(nc.group);
+    ikBones = null; atkBones = null; leanBone = null; leanOut.ok = false;
+    return true;
+  };
+
   // ---- main update ---------------------------------------------------------
   player.update = function (dt, input, ctx) {
     input = input || EMPTY_INPUT;
