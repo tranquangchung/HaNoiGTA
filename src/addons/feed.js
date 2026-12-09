@@ -108,7 +108,7 @@ export function create(ctx) {
   }
 
   const lastTag = new Map();
-  let lastAny = 0, toastAt = 0;
+  let lastAny = 0, toastAt = 0, lastExternal = 0;
   const listeners = [];
   function add(vi, en, tag, user, base) {
     const now = Date.now();
@@ -151,6 +151,7 @@ export function create(ctx) {
         if (!vi) return null;
         const en = textEn == null ? '' : String(textEn).replace(/\s+/g, ' ').trim().slice(0, 220);
         const tg = (typeof tag === 'string' ? tag.toLowerCase().replace(/[^a-z0-9_-]/g, '') : '').slice(0, 20) || 'misc';
+        lastExternal = Date.now();
         return add(vi, en, tg);
       } catch (e) { console.warn('[feed] post failed', e); return null; }
     },
@@ -175,6 +176,8 @@ export function create(ctx) {
   // ---- event detectors (read-only on public ctx state) ----
   let init = false, prevStars = 0, maxStars = 0, prevBusted = 0, prevPhase = 'idle', prevDone = 0;
   let prevMoney = 0, prevRain = false, prevNight = false, peak = 0, peakT = 0, saveT = 0, camCd = 0;
+  // feature addons that post their own (better) version of an event: skip ours
+  const hasAddon = (id) => (ctx.addons || []).some((a) => a && a.id === id);
   const doneCount = () => {
     const m = ctx.missions; if (!m || !m.doneIds) return 0;
     const d = typeof m.doneIds === 'function' ? m.doneIds() : m.doneIds;
@@ -200,6 +203,7 @@ export function create(ctx) {
     camCd -= h;
     const kmh = !p.onFoot && p.vehicle ? Math.abs(p.vehicle.state.speed || 0) * 3.6 : 0;
     if (kmh >= 60 && kmh > record + 5 && kmh < 400) { if (kmh > peak) { peak = kmh; peakT = 0; } }
+    if (peak > 0 && hasAddon('collect')) peak = 0;         // real speed cameras post instead
     if (peak > 0) {
       peakT += h;
       if ((kmh < peak * 0.8 || peakT > 2.5) && camCd <= 0) {
@@ -211,7 +215,10 @@ export function create(ctx) {
     // police
     if (busted > prevBusted) { ev = event('busted', {}) != null || ev; maxStars = 0; }
     else if (stars >= 2 && prevStars < 2) ev = event('chase', { stars }) != null || ev;
-    else if (stars === 0 && prevStars > 0 && maxStars >= 1) { ev = event('escape', {}) != null || ev; maxStars = 0; }
+    else if (stars === 0 && prevStars > 0 && maxStars >= 1) {
+      if (!hasAddon('wanted')) ev = event('escape', {}) != null || ev;   // wanted.js posts its own getaway
+      maxStars = 0;
+    }
     if (stars > maxStars) maxStars = stars;
     // race finished
     if (phase === 'done' && prevPhase !== 'done') {
@@ -221,6 +228,7 @@ export function create(ctx) {
     if (done > prevDone) ev = event('mission', { n: done }) != null || ev;
     // big money moves (skipped when an event above already explains the money)
     const dm = money - prevMoney;
+    if (Date.now() - lastExternal < 1500) ev = true;        // an addon just posted about this money move
     if (!ev && dm >= 150000) event('rich', { money: fmtVND(dm) });
     else if (!ev && dm <= -100000 && busted === prevBusted) event('spend', { money: fmtVND(-dm) });
     if (rain && !prevRain) event('rain', {});
