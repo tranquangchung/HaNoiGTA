@@ -141,7 +141,7 @@ export function create(ctx) {
       if (d > maxD + L / 2 || d < minD - L / 2) continue;
       cand.push(e);
     }
-    for (let k = 0; k < 60 && cand.length; k++) {
+    for (let k = 0; k < 120 && cand.length; k++) {
       const e = cand[(Math.random() * cand.length) | 0];
       const a = R.nodes[e.a], b = R.nodes[e.b];
       const t = 0.2 + Math.random() * 0.6;
