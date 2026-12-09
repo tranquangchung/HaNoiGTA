@@ -1,0 +1,23 @@
+# --- Dependencies ---
+node_modules/
+
+# --- Python caches ---
+__pycache__/
+*.pyc
+
+# --- Screenshots, videos and other run outputs ---
+shots/
+PLAYTEST_shots/
+*.mp4
+*.webm
+outputs/
+*.log
+
+# --- Machine-specific settings ---
+.env
+.env.*
+env.local.sh
+
+# --- Editor / OS ---
+.DS_Store
+*.swp
