@@ -220,9 +220,25 @@ export function createPlayer(THREE, city, opts) {
       // to EXACTLY zero; this.yaw/this.pitch are never written by the shake,
       // so angles return to their deterministic values when it ends.
       shakeT: 0, shakeDur: 0, shakeAmp: 0, shakeSeed: 0, lastImpactT: -99,
+      baseFov: 0, fovCur: 0, followY: null,
       update(cam, dt) {
         this.t += dt;
-        const headY = state.y + (state.onFoot ? 1.45 : 1.02);
+        // natural-movement: follow height is smoothed (soft on jumps, filters
+        // vehicle suspension bob) but never lags a deck/ramp by much; the
+        // look-at target keeps the exact xz so mouse orbit stays exact.
+        const headTrue = state.y + (state.onFoot ? 1.45 : 1.02);
+        if (this.followY === null || this.snap) this.followY = headTrue;
+        else this.followY += (headTrue - this.followY) *
+          (1 - Math.exp(-((state.onFoot && !state.onGround) ? 4.5 : 10) * dt));
+        if (Math.abs(headTrue - this.followY) > 1.5) this.followY = headTrue;
+        const headY = this.fpv ? headTrue : this.followY;
+        // speed FOV: +5 deg sprinting on foot, up to +10 deg at vehicle top speed
+        if (!this.baseFov) this.baseFov = this.fovCur = cam.fov;
+        const fovT = this.baseFov + (state.onFoot
+          ? clamp((state.speed - TUN.walk) / (TUN.run - TUN.walk), 0, 1) * 5
+          : clamp((state.speed - 4) / 24, 0, 1) * 10) * (this.fpv ? 0.6 : 1);
+        this.fovCur += (fovT - this.fovCur) * (1 - Math.exp(-3 * dt));
+        if (Math.abs(this.fovCur - cam.fov) > 1e-3) { cam.fov = this.fovCur; cam.updateProjectionMatrix(); }
         // auto-follow vehicle heading while driving, unless mouse used recently
         if (!state.onFoot && state.speed > 2.5 && this.t - this.lastMouseT > 2.0)
           this.yaw += angDiff(this.yaw, state.heading) * (1 - Math.exp(-1.7 * dt));
