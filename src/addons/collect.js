@@ -290,6 +290,37 @@ export function create(ctx) {
   }
   refreshPill();
 
+  // ---------------- map markers (HUD addMapLayer API, when present) ----------------
+  // cameras + trial gates on both maps; stamps stay hidden, but the big map
+  // shows the ones already found so players can see which areas are done.
+  function mapLayer(g, w2m, S, big) {
+    const r = Math.max(3, S / 90);
+    if (big) {
+      g.fillStyle = 'rgba(255,209,102,.55)';
+      for (const st of stamps) if (got.has(st.id)) {
+        const [x, y] = w2m(st.x, st.z); g.beginPath(); g.arc(x, y, r * 0.55, 0, 7); g.fill();
+      }
+    }
+    for (const c of cams) {
+      const [x, y] = w2m(c.x, c.z);
+      g.fillStyle = '#f2f2ee'; g.fillRect(x - r, y - r * 0.75, r * 2, r * 1.5);
+      g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(x, y, r * 0.45, 0, 7); g.fill();
+    }
+    g.lineWidth = Math.max(1.5, r * 0.45);
+    if (trial) {
+      const [cx, cz] = trial.t.pts[trial.idx], [x, y] = w2m(cx, cz);
+      g.strokeStyle = trial.idx === trial.t.pts.length - 1 ? '#8aff6a' : '#38e1ff';
+      g.beginPath(); g.arc(x, y, r * 1.3, 0, 7); g.stroke();
+    } else {
+      g.strokeStyle = '#ffc83a';
+      for (const t of TRIALS) {
+        const [x, y] = w2m(t.pts[0][0], t.pts[0][1]);
+        g.beginPath(); g.arc(x, y, r * 1.2, 0, 7); g.stroke();
+      }
+    }
+  }
+  if (ctx.hud && ctx.hud.addMapLayer) ctx.hud.addMapLayer(mapLayer);
+
   const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
   const ps = () => ctx.player.state;
   function addMoney(n) { const p = ps(); p.money = Math.max(0, (p.money || 0) + n); }
@@ -443,7 +474,7 @@ export function create(ctx) {
     id: 'collect',
     update, frame,
     // test/debug surface
-    stamps, cams, trials: TRIALS, spotOK,
+    stamps, cams, trials: TRIALS, spotOK, mapLayer,
     get collected() { return got.size; },
     get camHits() { return camHits; },
     get save() { return save; },
