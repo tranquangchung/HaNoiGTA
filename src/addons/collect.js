@@ -333,6 +333,28 @@ export function create(ctx) {
   const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
   const ps = () => ctx.player.state;
   function addMoney(n) { const p = ps(); p.money = Math.max(0, (p.money || 0) + n); }
+  // Phây social feed (radio-phone addon): optional, guarded
+  function feedPost(lines, vars, tag) {
+    if (!(ctx.feed && ctx.feed.post)) return;
+    const l = lines[Math.floor(Math.random() * lines.length)];
+    const f = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? vars[k] : m));
+    ctx.feed.post(f(l[0]), f(l[1]), tag);
+  }
+  const FEED_CAM = [
+    ['Camera phạt nguội vừa chụp được một xe {kmh} km/h. Ảnh mờ quá, chỉ thấy mỗi vệt khói 💨', 'Speed camera clocked someone at {kmh} km/h. The photo is just a smoke trail 💨'],
+    ['Kỷ lục camera mới: {kmh} km/h! Đề nghị trao giải "Tay lái lụa" kèm biên bản phạt 🏅📄', 'New camera record: {kmh} km/h! Award: "Silk hands" plus a ticket 🏅📄'],
+    ['Đứng bán xôi cạnh cột camera, vừa nghe "tách" một cái là xe đã mất hút. {kmh} km/h các bác ạ 😳', 'Selling sticky rice next to the camera — "click", and the bike was gone. {kmh} km/h, folks 😳'],
+  ];
+  const FEED_STAMP = [
+    ['Có người đã gom được {n} con tem Hà Nội xưa! Bưu điện Bờ Hồ xin nhận làm con nuôi 📮', 'Someone collected {n} old Hanoi stamps! The Lake post office wants to adopt them 📮'],
+    ['{n} con tem rồi đấy, sắp đủ bộ để mở bảo tàng tại gia 🖼️', '{n} stamps already — almost enough for a home museum 🖼️'],
+    ['Ông bà mình sưu tầm tem cả đời, bạn này {n} con trong một buổi chiều. Xin bái phục 🙇', 'Grandpa spent a lifetime collecting stamps; this one got {n} in an afternoon. Respect 🙇'],
+  ];
+  const FEED_TT = [
+    ['Kỷ lục mới đường đua "{track}": {time}! Đồng hồ bấm giờ cũng phải xin nghỉ 🏁', 'New record on "{track}": {time}! Even the stopwatch needs a break 🏁'],
+    ['{time} cho tuyến "{track}" — nhanh hơn cả shipper giao trà sữa giờ cao điểm 🧋', '{time} on "{track}" — faster than a bubble-tea shipper at rush hour 🧋'],
+    ['Hội đua đêm đang họp khẩn: ai vừa phá kỷ lục "{track}" với {time} thế? 🤔', 'Night riders emergency meeting: who just set {time} on "{track}"? 🤔'],
+  ];
 
   // ---------------- logic ----------------
   function collect(st) {
@@ -350,6 +372,7 @@ export function create(ctx) {
       toast(n === stamps.length ? 'BỘ SƯU TẬP HOÀN CHỈNH! +' + fmtMoney(MILESTONES[n])
         : 'Mốc ' + n + ' con tem! Thưởng +' + fmtMoney(MILESTONES[n]),
       n === stamps.length ? 'Full stamp collection!' : n + ' stamps milestone bonus', '#8aff6a');
+      feedPost(FEED_STAMP, { n }, 'stamps');
     }
     placeStamps();
     refreshPill();
@@ -368,6 +391,7 @@ export function create(ctx) {
     toast('CAMERA ' + kmh + ' km/h — kỷ lục ' + Math.max(kmh, prev) + (rec && prev ? ' (MỚI!)' : ''),
       'Speed camera ' + kmh + ' km/h — best ' + Math.max(kmh, prev) + (rec && prev ? ' (new record!)' : ''),
       rec ? '#ffd166' : '#ffffff');
+    if (rec && (prev > 0 || kmh >= 60)) feedPost(FEED_CAM, { kmh }, 'speedcam');
     if (kmh > FINE_KMH) {
       const p = ps();
       const fine = Math.min(FINE, p.money || 0);
@@ -426,6 +450,7 @@ export function create(ctx) {
           toast('VỀ ĐÍCH ' + fmtTime(tm) + (rec ? ' — KỶ LỤC MỚI!' : ' — kỷ lục ' + fmtTime(best)),
             'Finish ' + fmtTime(tm) + (rec ? ' — new record! +' + fmtMoney(100000) : ' +' + fmtMoney(40000)),
             rec ? '#8aff6a' : '#38e1ff');
+          if (rec) feedPost(FEED_TT, { track: t.vi, time: fmtTime(tm) }, 'timetrial');
           trialArmed[TRIALS.indexOf(t)] = false;
           endTrial();
         } else {
