@@ -45,6 +45,8 @@ export function create(ctx) {
   const clockH = (dt) => (6 + dt * 24) % 24;
   const dayTAt = (h) => mod(h - 6, 24) / 24;     // clock hour -> dayT
   const isMuted = () => !!(ctx.state.muted || (ctx.audio && ctx.audio.muted));
+  // Phây social feed (radio-phone addon): optional, guarded
+  const feed = (vi, en, tag) => { try { if (ctx.feed && ctx.feed.post) ctx.feed.post(vi, en, tag); } catch { /* optional */ } };
   const toast = (vi, en, c) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, c || '#ffd54a'); };
 
   // ---------------------------------------------------------------- resources
@@ -343,7 +345,7 @@ export function create(ctx) {
     const st = { s: 0, t: 0, x: 0, z: 0, h: 0 };
     const tmp = { x: 0, z: 0, h: 0 };
     function place(obj, s, y) { at(s, tmp); obj.position.set(tmp.x, y || 0, tmp.z); obj.rotation.y = tmp.h; return tmp; }
-    let drumNext = 0, beat = 0;
+    let drumNext = 0, beat = 0, posted = false;
     const PAT = [2, 0, 1, 0, 1, 1, 0, 1];   // 2 = drum + cymbal, 1 = drum
     bag.group.traverse((o) => { o.castShadow = false; });
     scene.add(bag.group);
@@ -384,6 +386,11 @@ export function create(ctx) {
         // drum loop when the camera is near the troupe
         const cam = ctx.camera.position;
         const d = Math.hypot(cam.x - st.x, cam.z - st.z);
+        if (d < 35 && !posted) {
+          posted = true;   // once per festival build (= per Trung thu)
+          feed('Đoàn múa lân vừa đi qua phố cổ, trống "tùng tùng cắc" vang cả khu, trẻ con chạy theo rần rần 🦁🥁',
+            'A lion-dance troupe just paraded through the Old Quarter, drums booming, kids running after it 🦁🥁', 'liondance');
+        }
         if (d < 90) {
           const out = audio.get();
           if (out && audio.ac.state === 'running') {
@@ -765,8 +772,14 @@ export function create(ctx) {
     show = { kind: big ? 'big' : 'small', t: 0, dur: big ? 70 : 22, next: 0.5, cheer: 6 };
     fwIdle = 0;
     api.showsRun++;
-    if (big) toast('GIAO THỪA — PHÁO HOA HỒ GƯƠM! Chúc mừng năm mới!', 'Midnight fireworks over Hoan Kiem lake — Happy New Year!', '#ffd54a');
-    else toast('Pháo hoa cuối tuần ở hồ Gươm', 'Weekend fireworks at Hoan Kiem lake', '#ffb3d1');
+    if (big) {
+      toast('GIAO THỪA — PHÁO HOA HỒ GƯƠM! Chúc mừng năm mới!', 'Midnight fireworks over Hoan Kiem lake — Happy New Year!', '#ffd54a');
+      feed('GIAO THỪA RỒI! Pháo hoa rực trời hồ Gươm, cả Hà Nội đang hò reo. Chúc mừng năm mới cả nhà 🎆🧧',
+        'IT\'S MIDNIGHT! Fireworks blazing over Hoan Kiem lake, all of Hanoi cheering. Happy New Year everyone 🎆🧧', 'fireworks');
+    } else {
+      toast('Pháo hoa cuối tuần ở hồ Gươm', 'Weekend fireworks at Hoan Kiem lake', '#ffb3d1');
+      feed('Pháo hoa cuối tuần ở hồ Gươm đẹp quá, ai đang ở Bờ Hồ thì ngước lên ngay 🎇', 'Weekend fireworks over Hoan Kiem lake — look up if you\'re by the lake 🎇', 'fireworks');
+    }
     audio.cheer();
   }
   function showStep(h) {
@@ -817,6 +830,14 @@ export function create(ctx) {
 
   const api = {
     id: 'festival',
+    helpTitle: ['Lễ hội', 'Festivals'],
+    help: [
+      { key: '—', vi: 'Năm game có 24 ngày (2 ngày mỗi tháng âm lịch); lễ hội tự đến theo lịch', en: 'The game year has 24 days (2 per lunar month); festivals arrive on their own' },
+      { key: '—', vi: 'Tết (tháng Chạp + tháng Giêng): đèn lồng đỏ, hoa đào; Giao thừa 00:00 bắn pháo hoa hồ Gươm', en: 'Tết (months 12 + 1): red lanterns, peach blossom; Giao thừa fireworks over the lake at 00:00' },
+      { key: '—', vi: 'Cứ 7 ngày có pháo hoa nhỏ lúc 21:00 ở hồ Gươm', en: 'Every 7th day: small fireworks over the lake at 21:00' },
+      { key: '—', vi: 'Trung thu (tháng 8): đèn ông sao, trẻ em rước đèn, đoàn múa lân quanh phố cổ', en: 'Mid-Autumn (month 8): star lanterns, kids with lanterns, a lion-dance troupe in the Old Quarter' },
+      { key: '—', vi: 'Quốc khánh 2/9 (ngày 2 tháng 7): cờ đỏ sao vàng quanh Ba Đình', en: 'National Day (month 7, day 2): flags around Ba Đình' },
+    ],
     showsRun: 0,
     today() {
       const h = clockH(ctx.state.dayT || 0);
@@ -836,7 +857,7 @@ export function create(ctx) {
         troupe: deco && deco.troupe ? deco.troupe : null,
         show: show ? { kind: show.kind, t: show.t, dur: show.dur } : null,
         fireworks: fw ? { alive: fw.alive, max: fw.MAX, light: fw.lightIntensity, stats: fw.stats } : null,
-        audioLive: audio.live, audioOpen: !!audio.out,
+        audioLive: audio.live, audioOpen: !!audio.out, audioShared: !!(audio.out && !audio.own),
         objects: scene.children.filter((o) => /^festival-/.test(o.name)).length,
       };
     },
