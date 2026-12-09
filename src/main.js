@@ -125,11 +125,22 @@ window.addEventListener('keydown', (e) => {
     ctx.hud.photoToggle();   // hides the whole HUD for screenshots; P again restores
     e.preventDefault();
   }
-  // batch 2026-12-09 (race): R = start lake-ring race / dismiss results
+  // batch 2026-12-09 (race): R = start lake-ring race / dismiss results.
+  // GATED (user 2026-12-09, 2 rounds: "đáng nhẽ phải theo thứ tự" + "phải thực
+  // hiện từng nhiệm vụ 1 thì mới được vào... cốt chuyện không hợp lý"): free
+  // race is a STORY REWARD — unlocks only after mission 5 "Đua xe hồ Tây",
+  // the first race IN the story. Fresh game + R = lock toast, never a surprise
+  // race; R still cancels a running race / dismisses results at any time.
   if (e.code === 'KeyR' && !e.repeat && ctx.race) {
     const ph = ctx.race.state.phase;
     if (ph === 'idle') {
-      if (ctx.player && !ctx.player.state.dead) {
+      const done = (ctx.missions && ctx.missions.doneIds) || [];
+      const raceStory = typeof done.indexOf === 'function' && done.indexOf(5) >= 0;
+      if (!raceStory) {
+        if (ctx.hud && ctx.hud.toast)
+          ctx.hud.toast('Đua tự do đang khóa — hoàn thành NV5 "Đua xe hồ Tây" trước (nhấn L xem nhiệm vụ)',
+            'Free race locked — finish mission 5 "West Lake scooter race" first (press L)', '#ff9d5c');
+      } else if (ctx.player && !ctx.player.state.dead) {
         ctx.race.start();
         if (ctx.hud && ctx.hud.toast)
           ctx.hud.toast('CUỘC ĐUA BẮT ĐẦU', 'Race — 2 vòng quanh hồ Gươm', '#ffd54a');
