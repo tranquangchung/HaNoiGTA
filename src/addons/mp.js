@@ -108,6 +108,7 @@ export function create(ctx) {
 
   // ---------------------------------------------------------------- chat input
   let chatOpen = false;
+  let draft = '';                // text kept if focus is lost mid-typing
   function overlayOpen() {
     return (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) || (ctx.mmenu && ctx.mmenu.isOpen);
   }
@@ -118,15 +119,22 @@ export function create(ctx) {
     if (i) for (const k of ['f', 'b', 'left', 'right', 'run', 'brake', 'jump', 'enter', 'punch', 'kick']) i[k] = 0;
     try { if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); } catch { /* ok */ }
     chatBox.classList.add('open');
-    inEl.value = '';
+    inEl.value = draft;
+    draft = '';
     inEl.focus();
   }
-  function closeChat() {
+  function closeChat(keepDraft) {
     if (!chatOpen) return;
     chatOpen = false;
+    draft = keepDraft ? inEl.value : '';
     chatBox.classList.remove('open');
     inEl.value = '';
     if (document.activeElement === inEl) inEl.blur();
+  }
+  function submitChat() {
+    const m = inEl.value.trim();
+    if (m) sendChat(m);
+    closeChat();
   }
   // Every key typed into the chat stops HERE: main.js and the other addons
   // listen on window (bubble phase) and never see it.
@@ -134,17 +142,27 @@ export function create(ctx) {
   inEl.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.isComposing || e.keyCode === 229) return;          // IME (Telex/VNI) composing
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter') {
       e.preventDefault();
-      const m = inEl.value.trim();
-      if (m) sendChat(m);
-      closeChat();
+      submitChat();
     } else if (e.key === 'Escape') { e.preventDefault(); closeChat(); }
     else if (e.key === 'Tab') e.preventDefault();             // keep focus in the input
   });
   inEl.addEventListener('keyup', swallow);
   inEl.addEventListener('keypress', swallow);
-  inEl.addEventListener('blur', () => { if (chatOpen) closeChat(); });
+  // Focus lost: if the whole window lost focus (alt-tab, devtools) keep the chat
+  // open and take focus back when the window returns; if the player clicked
+  // elsewhere in the page, close but keep the draft for the next Enter.
+  inEl.addEventListener('blur', () => {
+    if (!chatOpen) return;
+    setTimeout(() => {
+      if (!chatOpen || document.activeElement === inEl) return;
+      if (!document.hasFocus()) return;
+      closeChat(true);
+    }, 0);
+  });
+  const onWinFocus = () => { if (chatOpen && document.activeElement !== inEl) inEl.focus(); };
+  window.addEventListener('focus', onWinFocus);
 
   // ---------------------------------------------------------------- avatars
   const tmpV = new THREE.Vector3();
@@ -459,6 +477,7 @@ export function create(ctx) {
         logLine('', 'Đã vào phòng "' + m.room + '" (' + (peers.size + 1) + '/' + m.max + ') — Enter để chat / Enter to chat', true);
         toast('ĐÃ VÀO PHÒNG ' + String(m.room).toUpperCase(), (peers.size + 1) + ' người chơi / players online', '#8f8');
         lastSent = ''; lastSentT = 0;
+        while (outbox.length) if (!sendRaw({ t: 'chat', m: outbox.shift() })) break;
         break;
       case 'full':
         full = true;
@@ -494,9 +513,12 @@ export function create(ctx) {
       toast(p.name + ' đang đua quanh hồ Gươm!', p.name + ' started a lake race — press R to race too', '#ffd54a');
     }
   }
+  const outbox = [];             // chat typed while (re)connecting, flushed on welcome
   function sendChat(m) {
-    if (!sendRaw({ t: 'chat', m: m.slice(0, 140) }))
-      logLine('', 'Chưa kết nối — tin nhắn không gửi được / Not connected', true);
+    m = m.slice(0, 140);
+    if (myId && sendRaw({ t: 'chat', m })) return;
+    if (outbox.length < 5) outbox.push(m);
+    logLine('', 'Đang kết nối — tin nhắn sẽ được gửi sau / Not connected, message queued', true);
   }
 
   function myState() {
@@ -601,7 +623,13 @@ export function create(ctx) {
     },
     sendChat,
     key(e) {
-      if (chatOpen) return true;     // (input has focus; safety net)
+      if (chatOpen) {
+        // the input lost focus but chat is still open: handle the key here
+        if (e.code === 'Enter' || e.code === 'NumpadEnter') submitChat();
+        else if (e.code === 'Escape') closeChat();
+        else inEl.focus();
+        return true;
+      }
       if (e.code === 'Enter' || e.code === 'NumpadEnter') {
         if (e.repeat || !ctx.state.started || ctx.state.paused || overlayOpen()) return false;
         openChat();
@@ -625,6 +653,7 @@ export function create(ctx) {
       wantOpen = false;
       clearTimeout(retryTimer); clearInterval(sendTimer);
       window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('focus', onWinFocus);
       if (ws) { const s = ws; ws = null; try { s.close(1000, 'bye'); } catch { /* ok */ } }
       myId = 0;
       clearPeers();
