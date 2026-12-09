@@ -608,6 +608,12 @@ export function create(ctx) {
 
   const api = {
     id: 'mp',
+    helpTitle: ['Chơi mạng', 'Multiplayer'],
+    help: [
+      { key: 'Enter', vi: 'Mở chat (Enter gửi, Esc hủy)', en: 'Open chat (Enter sends, Esc cancels)' },
+      { key: 'H', vi: 'Còi xe cũng được gửi tới phòng', en: 'Your horn is heard in the room too' },
+      { key: 'URL', vi: 'Thêm ?mp=tênphòng&name=biệt-danh vào địa chỉ để vào phòng', en: 'Add ?mp=room&name=nick to the URL to join a room' },
+    ],
     active: true,
     room, url,
     get name() { return myName; },
