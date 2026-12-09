@@ -553,6 +553,7 @@ export function createHUD(ctx) {
         g.fill(); g.stroke();
       }
     }
+    drawMapLayers(g, W2M, S, false);
     // player arrow (heading h -> forward (sin h, cos h); screen up = -z)
     const hh = ps ? (ps.heading || 0) : 0;
     g.save();
@@ -736,6 +737,17 @@ export function createHUD(ctx) {
     if (mapTick % 2 === 0) drawMinimap(ps, missions);
   }
 
+  // ---- addon map layers: fn(g, worldToMap, size, isBigMap) drawn under the player arrow ----
+  const mapLayers = [];
+  function addMapLayer(fn) { if (typeof fn === 'function') mapLayers.push(fn); }
+  function drawMapLayers(g, W2M, S, big) {
+    for (const fn of mapLayers) {
+      g.save();
+      try { fn(g, W2M, S, big); } catch (e) { /* a broken layer must not kill the HUD */ }
+      g.restore();
+    }
+  }
+
   // ---- big map (M toggle) ----
   const BIGVIEW = 900; // metres from player to big-map edge
   const BIG_POIS = [['baDinh', 'Ba Đình'], ['tranQuoc', 'Trần Quốc'],
@@ -840,6 +852,7 @@ export function createHUD(ctx) {
         g.restore();
       }
     }
+    drawMapLayers(g, W2M, S, true);
     // player arrow
     const hh = ps ? (ps.heading || 0) : 0;
     g.save();
@@ -946,7 +959,7 @@ export function createHUD(ctx) {
 
   return {
     mount, update, toast, setLang, pause, showTitle, hideTitle, visible,
-    toggleBigMap,
+    toggleBigMap, addMapLayer,
     shopOpen, shopClose, shopIsOpen,
     photoToggle, photoIsOn,
     get lang() { return lang; },
