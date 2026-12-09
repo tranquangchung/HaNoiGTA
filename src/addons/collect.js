@@ -209,6 +209,8 @@ export function create(ctx) {
       }
       if (!found) continue;
       if (cams.some((k) => Math.hypot(k.x - mx, k.z - mz) < 250)) continue;
+      // keep clear of time-trial gates so starting/racing a trial never snaps a camera
+      if (TRIALS.some((t) => t.pts.some((p) => Math.hypot(p[0] - mx, p[1] - mz) < 80))) continue;
       const off = c.w / 2 + 1.4;
       // pole on the side without a collider (prefer right of travel)
       let px = mx + dz * off, pz = mz - dx * off;
@@ -291,20 +293,27 @@ export function create(ctx) {
   refreshPill();
 
   // ---------------- map markers (HUD addMapLayer API, when present) ----------------
-  // cameras + trial gates on both maps; stamps stay hidden, but the big map
-  // shows the ones already found so players can see which areas are done.
+  // Stamps stay hidden: only uncollected ones within 60 m show, as a faint dot,
+  // and only on the minimap (never the big map). Cameras get a small camera
+  // icon; the active trial's next gate (or idle start gates) a ring.
   function mapLayer(g, w2m, S, big) {
     const r = Math.max(3, S / 90);
-    if (big) {
-      g.fillStyle = 'rgba(255,209,102,.55)';
-      for (const st of stamps) if (got.has(st.id)) {
-        const [x, y] = w2m(st.x, st.z); g.beginPath(); g.arc(x, y, r * 0.55, 0, 7); g.fill();
+    if (!big) {
+      const p = ps();
+      g.fillStyle = 'rgba(255,209,102,.4)';
+      for (const st of stamps) {
+        if (got.has(st.id)) continue;
+        const dx = st.x - p.x, dz = st.z - p.z;
+        if (dx * dx + dz * dz > 60 * 60) continue;
+        const [x, y] = w2m(st.x, st.z); g.beginPath(); g.arc(x, y, r * 0.6, 0, 7); g.fill();
       }
     }
     for (const c of cams) {
       const [x, y] = w2m(c.x, c.z);
-      g.fillStyle = '#f2f2ee'; g.fillRect(x - r, y - r * 0.75, r * 2, r * 1.5);
-      g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(x, y, r * 0.45, 0, 7); g.fill();
+      g.fillStyle = '#f2f2ee';
+      g.fillRect(x - r * 1.1, y - r * 0.7, r * 2.2, r * 1.4);                 // body
+      g.fillRect(x - r * 0.5, y - r * 1.05, r * 0.8, r * 0.4);                // viewfinder
+      g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(x, y, r * 0.48, 0, 7); g.fill();  // lens
     }
     g.lineWidth = Math.max(1.5, r * 0.45);
     if (trial) {
