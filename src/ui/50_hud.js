@@ -1,0 +1,954 @@
+// 50_hud.js — DOM + canvas HUD: minimap, money/heat, speedo, mission panel,
+// toasts, pause menu, title screen, touch controls. createHUD(ctx) -> hud.
+// No top-level side effects: everything is built in mount(rootEl).
+
+import { KIT, LAYOUT, clamp } from '../core/00_const.js';
+
+const SAVE_KEY = 'hanoi36_save';
+const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
+const hex = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0');
+// inline SVG star: headless containers often lack a ★ glyph (tofu boxes in
+// screenshots), so the heat stars are drawn as vectors instead of text.
+const STAR_SVG = '<svg viewBox="0 0 24 24" width="15" height="15">'
+  + '<path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7-6.2 3.7 1.6-7L2 9.2l7.1-.6z"/></svg>';
+
+const STR = {
+  vi: {
+    pauseTitle: 'TẠM DỪNG', resume: 'Tiếp tục', restart: 'Chơi lại nhiệm vụ',
+    language: 'Ngôn ngữ', sound: 'Âm thanh', on: 'Bật', off: 'Tắt',
+    savedNote: 'Tiến trình & tiền đã lưu vào máy (localStorage).',
+    missions: 'Nhiệm vụ', none: 'Tự do lang thang — tìm cột mốc vàng',
+    start: 'BẮT ĐẦU', tagline: 'Open world Hà Nội — xe máy, cảnh sát, bánh mì nóng.',
+    controlsTitle: 'Điều khiển',
+    credits: 'three.js · Web Audio · code thuần — không tài nguyên ngoài',
+    heat: 'Nóng',
+  },
+  en: {
+    pauseTitle: 'PAUSED', resume: 'Resume', restart: 'Restart mission',
+    language: 'Language', sound: 'Sound', on: 'On', off: 'Off',
+    savedNote: 'Progress & money saved on this device (localStorage).',
+    missions: 'Missions', none: 'Free roam — follow the gold beacons',
+    start: 'START', tagline: 'An open-world Hanoi ride-\'em-up — scooters, police, hot banh mi.',
+    controlsTitle: 'Controls',
+    credits: 'three.js · Web Audio · pure code — no external assets',
+    heat: 'Heat',
+  },
+};
+const CONTROLS = {
+  vi: [['W / ↑', 'Ga (accelerate)'], ['S / ↓', 'Phanh / lùi (brake)'], ['A D / ← →', 'Lái (steer)'],
+    ['Space', 'Nhún (jump)'], ['E', 'Lên/xuống xe (enter/exit)'], ['Esc', 'Tạm dừng (pause)']],
+  en: [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake / reverse'], ['A D / ← →', 'Steer'],
+    ['Space', 'Jump'], ['E', 'Enter / exit vehicle'], ['Esc', 'Pause']],
+};
+
+export function createHUD(ctx) {
+  // ---- prefs (shared save key with missions) ----
+  let lang = 'vi';
+  let muted = false;
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+    if (s.lang === 'en' || s.lang === 'vi') lang = s.lang;
+    muted = !!s.muted;
+  } catch (e) { /* ignore */ }
+  function savePrefs() {
+    try {
+      let prev = {};
+      try { prev = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); } catch (e) { /* ignore */ }
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ ...prev, lang, muted }));
+    } catch (e) { /* ignore */ }
+  }
+
+  // ---- element refs (filled in mount) ----
+  const el = {};
+  let root = null;
+  let mounted = false;
+  let titleOn = false;
+  let onStartCb = null;
+  let curMoney = 0;
+  let curHp = -1;
+  let curSt = -1; // stamina cache (batch 2026-12-09)
+  // race HUD caches (batch 2026-12-09)
+  let curRacePh = '';  // last race phase
+  let curRaceTxt = ''; // last race row text
+  let curCd = null;    // last countdown text ('' = hidden)
+  let curRcKey = '';   // results card content key
+  let curClock = '';
+  let curDead = null;
+  let bigOn = false;
+  let toastTimer = [];
+
+  const tState = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0 };
+
+  function css() {
+    if (document.getElementById('sh-css')) return;
+    const st = document.createElement('style');
+    st.id = 'sh-css';
+    st.textContent = [
+      '#sh-root{position:absolute;inset:0;pointer-events:none;font-family:system-ui,"Segoe UI",sans-serif;user-select:none}',
+      '#sh-root *{box-sizing:border-box}',
+      '.sh-panel{background:rgba(8,14,30,.72);border:1px solid rgba(255,209,102,.35);border-radius:10px;',
+      '  box-shadow:0 2px 10px rgba(0,0,0,.45);color:#f4efe4;text-shadow:0 1px 2px rgba(0,0,0,.85)}',
+      '.sh-tl{position:absolute;top:12px;left:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}',
+      '#sh-money{padding:6px 12px;font-size:19px;font-weight:800;color:#ffd166;letter-spacing:.4px}',
+      '#sh-heat{padding:4px 10px;font-size:17px;letter-spacing:3px;display:flex;gap:2px;align-items:center}',
+      '#sh-heat .lab{font-size:10px;letter-spacing:1px;opacity:.75;margin-right:5px;font-weight:700}',
+      '.sh-star{color:rgba(255,255,255,.22)}.sh-star.on{color:' + hex(KIT.uiRed) + ';text-shadow:0 0 7px ' + hex(KIT.uiRed) + '}',
+      '.sh-star svg{fill:currentColor;display:block}',
+      '#sh-health{padding:5px 10px;display:flex;align-items:center;gap:7px}',
+      '#sh-health .lab{font-size:10px;letter-spacing:1px;opacity:.75;margin-right:2px;font-weight:700}',
+      '#sh-hbar{width:84px;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}',
+      '#sh-hfill{height:100%;width:100%;border-radius:4px;background:' + hex(KIT.uiGreen) + '}',
+      '#sh-hval{font-size:12px;font-weight:800;color:#fff;min-width:28px;text-align:right}',
+      // stamina bar CSS (batch 2026-12-09): same geometry as the hp bar
+      '#sh-stamina{padding:5px 10px;display:flex;align-items:center;gap:7px}',
+      '#sh-stamina .lab{font-size:10px;letter-spacing:1px;opacity:.75;margin-right:2px;font-weight:700}',
+      '#sh-stbar{width:84px;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}',
+      '#sh-stfill{height:100%;width:100%;border-radius:4px;background:#39d98a}',
+      '#sh-sval{font-size:12px;font-weight:800;color:#fff;min-width:28px;text-align:right}',
+      // race HUD CSS (batch 2026-12-09)
+      '#sh-race{padding:4px 10px;font-size:13px;font-weight:800;color:#9ad0ff;letter-spacing:.3px}',
+      '#sh-cd{position:absolute;inset:0;display:none;align-items:center;justify-content:center;',
+      '  pointer-events:none;font-size:min(26vmin,200px);font-weight:900;color:#ffd166;',
+      '  text-shadow:0 6px 30px rgba(0,0,0,.85)}',
+      '#sh-cd span{display:inline-block;animation:sh-cd-pop .45s ease-out}',
+      '@keyframes sh-cd-pop{from{transform:scale(1.7);opacity:.15}to{transform:scale(1);opacity:1}}',
+      '#sh-rcard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 26px;',
+      '  text-align:center;min-width:260px}',
+      '#sh-rcard h2{margin:0 0 8px;font-size:16px;font-weight:900;letter-spacing:2px;color:#ffd166}',
+      '#sh-rcard .row{font-size:13px;padding:2.5px 0;color:#f4efe4;white-space:nowrap}',
+      '#sh-rcard .hint{margin-top:9px;font-size:11px;opacity:.7;letter-spacing:1px}',
+      '#sh-bigmap{position:absolute;inset:0;display:none;align-items:center;justify-content:center;',
+      '  background:rgba(4,8,20,.78);pointer-events:auto;backdrop-filter:blur(2px)}',
+      '#sh-bigcard{padding:14px 18px 16px;display:flex;flex-direction:column;gap:9px;align-items:center}',
+      '#sh-bigcap{font-size:13px;font-weight:800;letter-spacing:3px;color:' + hex(KIT.uiGold) + '}',
+      '#sh-bigcanvas{display:block;width:min(76vmin,680px);height:min(76vmin,680px);border-radius:8px}',
+      '#sh-bighint{font-size:11px;opacity:.75;letter-spacing:1px}',
+      '#sh-mapwrap{position:absolute;top:12px;right:12px;padding:5px}',
+      '#sh-map{display:block;width:180px;height:180px;border-radius:7px}',
+      '#sh-spdwrap{position:absolute;right:14px;bottom:14px;padding:4px}',
+      '#sh-spd{display:block;width:132px;height:132px}',
+      '#sh-mission{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);min-width:300px;max-width:520px;',
+      '  padding:9px 16px 11px;text-align:center}',
+      '#sh-m-vi{font-size:16px;font-weight:800;color:#fff}',
+      '#sh-m-en{font-size:11.5px;opacity:.82;margin-top:1px}',
+      '#sh-m-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.14);margin-top:7px;overflow:hidden}',
+      '#sh-m-fill{height:100%;width:0%;border-radius:3px;background:linear-gradient(90deg,' + hex(KIT.uiGold) + ',' + hex(KIT.uiRed) + ')}',
+      '#sh-toasts{position:absolute;top:64px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;width:min(560px,92vw)}',
+      '.sh-toast{padding:8px 18px;border-radius:9px;text-align:center;pointer-events:none;',
+      '  background:rgba(8,14,30,.85);border:1px solid rgba(255,209,102,.5);color:#fff;',
+      '  text-shadow:0 1px 2px #000;animation:sh-toast-in .25s ease-out;transition:opacity .5s,transform .5s}',
+      '.sh-toast .vi{font-size:15px;font-weight:800}.sh-toast .en{font-size:11px;opacity:.8;margin-top:1px}',
+      '.sh-toast.bye{opacity:0;transform:translateY(-14px)}',
+      '@keyframes sh-toast-in{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}',
+      '.sh-tr{position:absolute;top:12px;right:206px;display:flex;gap:6px}',
+      '.sh-icbtn{pointer-events:auto;cursor:pointer;padding:7px 11px;font-size:13px;font-weight:800;color:#ffd166;',
+      '  background:rgba(8,14,30,.72);border:1px solid rgba(255,209,102,.35);border-radius:9px}',
+      '.sh-icbtn:hover{background:rgba(255,209,102,.18)}',
+      '.sh-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;',
+      '  background:rgba(4,8,20,.66);pointer-events:auto;backdrop-filter:blur(2px)}',
+      '.sh-card{padding:26px 34px;min-width:320px;max-width:560px;text-align:center}',
+      '.sh-card h2{margin:0 0 14px;font-size:26px;letter-spacing:2px;color:' + hex(KIT.uiGold) + '}',
+      '.sh-btn{display:block;width:100%;margin:7px 0;padding:11px 14px;font-size:15px;font-weight:700;cursor:pointer;',
+      '  color:#fff;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.22);border-radius:9px}',
+      '.sh-btn:hover{background:rgba(255,209,102,.2);border-color:' + hex(KIT.uiGold) + '}',
+      '.sh-btn.primary{background:linear-gradient(135deg,' + hex(0xa8322a) + ',' + hex(0xd9a441) + ');border-color:' + hex(KIT.uiGold) + ';font-size:18px;letter-spacing:1px}',
+      '.sh-row{display:flex;gap:8px;justify-content:center;margin:7px 0}',
+      '.sh-row .sh-btn{margin:0;flex:1}',
+      '.sh-note{font-size:11.5px;opacity:.7;margin-top:12px}',
+      '#sh-title{background:radial-gradient(120% 100% at 50% 0%,#14264d 0%,#0a1226 55%,#060a18 100%);color:#dfe6f2}',
+      '#sh-title .sh-card{background:none;border:none;box-shadow:none;max-width:640px}',
+      '#sh-title h1{margin:0;font-size:clamp(38px,7vw,64px);line-height:1.02;color:' + hex(KIT.uiGold) + ';',
+      '  text-shadow:0 3px 0 #a8322a,0 6px 22px rgba(255,77,109,.45);letter-spacing:1px}',
+      '#sh-title .sub{margin:6px 0 2px;font-size:clamp(17px,2.6vw,24px);font-weight:900;letter-spacing:7px;color:' + hex(KIT.uiRed) + ';text-shadow:0 0 14px rgba(255,77,109,.6)}',
+      '#sh-title .tag{font-size:13px;opacity:.85;margin:10px 0 20px}',
+      '#sh-title .ctl{display:grid;grid-template-columns:auto auto;gap:4px 16px;justify-content:center;font-size:12.5px;margin:14px 0}',
+      '#sh-title .ctl b{color:' + hex(KIT.uiGold) + ';font-weight:800;text-align:right}',
+      '#sh-title .ctl span{opacity:.85;text-align:left}',
+      '#sh-title .ctl-title{margin:12px 0 2px;font-size:14px;font-weight:800;letter-spacing:2px;color:' + hex(KIT.uiGold) + '}',
+      '#sh-title .cr{font-size:11px;color:#93a3bb;margin-top:16px}',
+      '#sh-touch{position:absolute;inset:0;pointer-events:none;display:none}',
+      '#sh-touch.on{display:block}',
+      '#sh-stickbase{position:absolute;left:26px;bottom:30px;width:128px;height:128px;border-radius:50%;',
+      '  background:rgba(8,14,30,.4);border:2px solid rgba(255,255,255,.25);pointer-events:auto;touch-action:none}',
+      '#sh-stickknob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;',
+      '  background:rgba(255,209,102,.55);border:2px solid rgba(255,255,255,.5)}',
+      '.sh-tbtn{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;display:flex;align-items:center;',
+      '  justify-content:center;font-weight:900;color:#fff;background:rgba(8,14,30,.5);border:2px solid rgba(255,255,255,.3);',
+      '  text-shadow:0 1px 2px #000}',
+      '.sh-tbtn.hold{background:rgba(255,209,102,.4)}',
+      '#sh-bf{right:24px;bottom:120px;width:86px;height:86px;font-size:15px;border-color:rgba(138,255,106,.6)}',
+      '#sh-bb{right:34px;bottom:26px;width:66px;height:66px;font-size:13px;border-color:rgba(255,77,109,.6)}',
+      '#sh-be{right:126px;bottom:34px;width:58px;height:58px;font-size:14px}',
+      '#sh-bj{right:120px;bottom:112px;width:58px;height:58px;font-size:13px}',
+    ].join('\n');
+    document.head.appendChild(st);
+  }
+
+  function h(tag, cls, parent, html) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (html != null) n.innerHTML = html;
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+
+  function mount(rootEl) {
+    if (mounted) return;
+    mounted = true;
+    css();
+    root = rootEl || document.getElementById('ui');
+    if (!root) return;
+    const R = h('div', null, root);
+    R.id = 'sh-root';
+    el.root = R;
+
+    // top-left: money + heat
+    const tl = h('div', 'sh-tl', R);
+    el.money = h('div', 'sh-panel', tl, '0₫'); el.money.id = 'sh-money';
+    // clock (user 2026-12-09: "hiển thị thời gian... để biết tối sáng")
+    el.clock = h('div', 'sh-panel', tl, '☀ 12:00'); el.clock.id = 'sh-clock';
+    const heatRow = h('div', 'sh-panel', tl); heatRow.id = 'sh-heat';
+    el.heatLab = h('span', 'lab', heatRow, 'HEAT');
+    el.stars = [];
+    for (let i = 0; i < 3; i++) el.stars.push(h('span', 'sh-star', heatRow, STAR_SVG));
+    // health bar (gate 2): reads player.state.health
+    const hpRow = h('div', 'sh-panel', tl); hpRow.id = 'sh-health';
+    el.hpLab = h('span', 'lab', hpRow, 'MÁU');
+    const hpBar = h('div', null, hpRow); hpBar.id = 'sh-hbar';
+    el.hpFill = h('div', null, hpBar); el.hpFill.id = 'sh-hfill';
+    el.hpVal = h('span', null, hpRow, '100'); el.hpVal.id = 'sh-hval';
+    // stamina bar (batch 2026-12-09): mirrors the hp row
+    const stRow = h('div', 'sh-panel', tl); stRow.id = 'sh-stamina';
+    el.stLab = h('span', 'lab', stRow, 'THỂ LỰC');
+    const stBar = h('div', null, stRow); stBar.id = 'sh-stbar';
+    el.stFill = h('div', null, stBar); el.stFill.id = 'sh-stfill';
+    el.stVal = h('span', null, stRow, '100'); el.stVal.id = 'sh-sval';
+    // race HUD (batch 2026-12-09): row under stamina bar, hidden until racing
+    el.race = h('div', 'sh-panel', tl, 'Hạng - · Vòng -'); el.race.id = 'sh-race';
+    el.race.style.display = 'none';
+    // countdown overlay (batch 2026-12-09): giant centered number / GO!
+    el.cd = h('div', null, R); el.cd.id = 'sh-cd';
+    el.cdTxt = h('span', null, el.cd, '');
+    // results card (batch 2026-12-09): centered, shown on phase 'done'
+    const rc = h('div', 'sh-panel', R); rc.id = 'sh-rcard'; rc.style.display = 'none';
+    el.rcard = rc;
+    h('h2', null, rc, 'KẾT THÚC CUỘC ĐUA');
+    el.rcRows = h('div', null, rc);
+    h('div', 'hint', rc, 'Nhấn R để thoát');
+
+    // top-right: minimap
+    const mw = h('div', 'sh-panel', R, ''); mw.id = 'sh-mapwrap';
+    el.map = h('canvas', null, mw); el.map.id = 'sh-map';
+    el.map.width = 360; el.map.height = 360; // 2x for crispness (CSS 180px)
+
+    // top-right buttons under/next to map
+    const tr = h('div', 'sh-tr', R);
+    el.langBtn = h('button', 'sh-icbtn', tr, 'VI');
+    el.pauseBtn = h('button', 'sh-icbtn', tr, '❚❚');
+    el.langBtn.addEventListener('click', () => setLang(lang === 'vi' ? 'en' : 'vi'));
+    el.pauseBtn.addEventListener('click', () => { if (!titleOn) pause(true); });
+
+    // bottom-right: speedometer
+    const sw = h('div', 'sh-panel', R, ''); sw.id = 'sh-spdwrap';
+    el.spd = h('canvas', null, sw); el.spd.id = 'sh-spd';
+    el.spd.width = 264; el.spd.height = 264; // CSS 132px
+
+    // bottom-center: mission panel
+    const mp = h('div', 'sh-panel', R); mp.id = 'sh-mission';
+    el.mVi = h('div', null, mp, '—'); el.mVi.id = 'sh-m-vi';
+    el.mEn = h('div', null, mp, ''); el.mEn.id = 'sh-m-en';
+    const bar = h('div', null, mp); bar.id = 'sh-m-bar';
+    el.mFill = h('div', null, bar); el.mFill.id = 'sh-m-fill';
+
+    // toasts
+    el.toasts = h('div', null, R); el.toasts.id = 'sh-toasts';
+
+    // death overlay (user 2026-12-09: death now exists)
+    el.dead = h('div', null, R); el.dead.id = 'sh-dead';
+    el.dead.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(70,0,0,.42);pointer-events:none;z-index:40';
+    const dVi = h('div', null, el.dead, 'BẠN ĐÃ GỤC');
+    dVi.style.cssText = 'font:900 44px system-ui;color:#ff4433;text-shadow:0 2px 10px #000;letter-spacing:2px';
+    const dEn = h('div', null, el.dead, 'You went down — respawning…');
+    dEn.style.cssText = 'font:600 15px system-ui;color:#ffdddd;margin-top:6px;text-shadow:0 1px 4px #000';
+
+    // shop panel (user 2026-12-09: "có tiền thì mua được gì")
+    el.shop = h('div', null, R); el.shop.id = 'sh-shop';
+    el.shop.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:none;background:rgba(12,14,20,.95);border:1px solid #d4a537;border-radius:12px;padding:14px 16px;min-width:320px;max-width:92vw;z-index:50;color:#eee;font:500 13px system-ui;box-shadow:0 8px 40px #000';
+    const shT = h('div', null, el.shop, 'TIỆM HÀNG — STREET SHOP');
+    shT.style.cssText = 'font-weight:900;color:#ffd24a;font-size:15px;margin-bottom:8px;letter-spacing:1px';
+    el.shopList = h('div', null, el.shop);
+    const shH = h('div', null, el.shop, 'Nhấn [T] hoặc [ESC] để đóng');
+    shH.style.cssText = 'opacity:.6;font-size:11px;margin-top:8px;text-align:center';
+
+    buildBigMap(R);
+    buildPause(R);
+    buildTitle(R);
+    buildTouch(R);
+    setLang(lang);
+    applyMuteUI();
+    // gate-2 fix: main.js's fixed-step loop never ticks the HUD, so the
+    // minimap/speedo canvases stayed blank all session. Drive update() from
+    // our own rAF loop instead (update is cheap and idempotent).
+    const tick = () => {
+      requestAnimationFrame(tick);
+      if (!mounted) return;
+      update(ctx.player ? ctx.player.state : null, ctx.missions, null);
+      if (bigOn) drawBigMap();
+    };
+    requestAnimationFrame(tick);
+  }
+
+  // ---- pause menu ----
+  function buildPause(R) {
+    const ov = h('div', 'sh-overlay', R); ov.id = 'sh-pausemenu'; ov.style.display = 'none';
+    const card = h('div', 'sh-panel sh-card', ov);
+    el.pTitle = h('h2', null, card, 'TẠM DỪNG');
+    el.pResume = h('button', 'sh-btn primary', card, 'Tiếp tục');
+    el.pRestart = h('button', 'sh-btn', card, 'Chơi lại nhiệm vụ');
+    const rowL = h('div', 'sh-row', card);
+    el.pLangVi = h('button', 'sh-btn', rowL, 'Tiếng Việt');
+    el.pLangEn = h('button', 'sh-btn', rowL, 'English');
+    el.pMute = h('button', 'sh-btn', card, 'Âm thanh: Bật');
+    el.pNote = h('div', 'sh-note', card, '');
+    el.pResume.addEventListener('click', () => { pause(false); if (ctx.setPaused) ctx.setPaused(false); });
+    el.pRestart.addEventListener('click', () => {
+      const m = ctx.missions;
+      if (m && m.active) m.start(m.active.id);
+      pause(false);
+      if (ctx.setPaused) ctx.setPaused(false);
+    });
+    el.pLangVi.addEventListener('click', () => setLang('vi'));
+    el.pLangEn.addEventListener('click', () => setLang('en'));
+    el.pMute.addEventListener('click', () => {
+      muted = !muted;
+      if (ctx.audio && ctx.audio.setMuted) ctx.audio.setMuted(muted);
+      savePrefs(); applyMuteUI();
+    });
+    el.pauseOv = ov;
+  }
+  function applyMuteUI() {
+    const S = STR[lang];
+    if (el.pMute) el.pMute.textContent = S.sound + ': ' + (muted ? S.off : S.on);
+    if (el.pLangVi) el.pLangVi.style.outline = lang === 'vi' ? '2px solid ' + hex(KIT.uiGold) : 'none';
+    if (el.pLangEn) el.pLangEn.style.outline = lang === 'en' ? '2px solid ' + hex(KIT.uiGold) : 'none';
+  }
+
+  // ---- title screen ----
+  function buildTitle(R) {
+    const ov = h('div', 'sh-overlay', R); ov.id = 'sh-title'; ov.style.display = 'none';
+    const card = h('div', null, ov); card.className = 'sh-card';
+    h('h1', null, card, 'PHỐ HÀ NỘI');
+    const sub = h('div', 'sub', card, 'RIDE OR DIE');
+    el.tTag = h('div', 'tag', card, '');
+    el.tStart = h('button', 'sh-btn primary', card, 'BẮT ĐẦU');
+    el.tStart.style.maxWidth = '280px'; el.tStart.style.margin = '0 auto';
+    el.tCtlTitle = h('div', null, card, ''); el.tCtlTitle.className = 'ctl-title';
+    el.tCtl = h('div', 'ctl', card, '');
+    el.tCr = h('div', 'cr', card, '');
+    el.tStart.addEventListener('click', () => {
+      if (ctx.audio && ctx.audio.start) { try { ctx.audio.start(); } catch (e) { /* no audio */ } }
+      hideTitle();
+      if (onStartCb) { const f = onStartCb; onStartCb = null; f(); }
+    });
+    el.titleOv = ov;
+    fillTexts();
+  }
+  function fillTexts() {
+    const S = STR[lang];
+    if (el.tTag) el.tTag.textContent = S.tagline;
+    if (el.tStart) el.tStart.textContent = S.start;
+    if (el.tCr) el.tCr.textContent = S.credits;
+    if (el.tCtlTitle) el.tCtlTitle.textContent = S.controlsTitle;
+    if (el.tCtl) {
+      el.tCtl.innerHTML = '';
+      for (const [k, v] of CONTROLS[lang]) {
+        h('b', null, el.tCtl, k);
+        h('span', null, el.tCtl, v);
+      }
+    }
+    if (el.pTitle) el.pTitle.textContent = S.pauseTitle;
+    if (el.pResume) el.pResume.textContent = S.resume;
+    if (el.pRestart) el.pRestart.textContent = S.restart;
+    if (el.pNote) el.pNote.textContent = S.savedNote;
+    if (el.heatLab) el.heatLab.textContent = lang === 'vi' ? 'NÓNG' : 'HEAT';
+    if (el.hpLab) el.hpLab.textContent = lang === 'vi' ? 'MÁU/HP' : 'HEALTH/MÁU';
+    if (el.bigCap) el.bigCap.textContent = lang === 'vi' ? 'BẢN ĐỒ — PHỐ HÀ NỘI' : 'MAP — HANOI STREETS';
+    if (el.bigHint) el.bigHint.textContent = lang === 'vi' ? 'M hoặc click để đóng' : 'Press M or click to close';
+    applyMuteUI();
+  }
+
+  // ---- touch controls (only on coarse pointers) ----
+  function buildTouch(R) {
+    const wrap = h('div', null, R); wrap.id = 'sh-touch';
+    el.touchWrap = wrap;
+    const coarse = (window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
+    if (coarse) wrap.classList.add('on');
+    // joystick
+    const base = h('div', null, wrap); base.id = 'sh-stickbase';
+    const knob = h('div', null, base); knob.id = 'sh-stickknob';
+    el.knob = knob;
+    let stickId = null;
+    const setKnob = (dx, dy) => { knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; };
+    const stickMove = (e) => {
+      const r = base.getBoundingClientRect();
+      let dx = e.clientX - (r.left + r.width / 2);
+      let dy = e.clientY - (r.top + r.height / 2);
+      const rad = r.width / 2 - 10;
+      const d = Math.hypot(dx, dy);
+      if (d > rad) { dx = dx / d * rad; dy = dy / d * rad; }
+      setKnob(dx, dy);
+      const nx = dx / rad, ny = dy / rad;
+      tState.left = nx < -0.28 ? 1 : 0;
+      tState.right = nx > 0.28 ? 1 : 0;
+      tState.f = ny < -0.35 ? 1 : 0;
+      tState.b = ny > 0.45 ? 1 : 0;
+      tState.brake = tState.b;
+      tState.run = Math.hypot(nx, ny) > 0.88 ? 1 : 0;
+    };
+    base.addEventListener('pointerdown', (e) => {
+      stickId = e.pointerId;
+      base.setPointerCapture(e.pointerId);
+      stickMove(e);
+      e.preventDefault();
+    });
+    base.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) stickMove(e); });
+    const stickEnd = (e) => {
+      if (e.pointerId !== stickId) return;
+      stickId = null;
+      setKnob(0, 0);
+      tState.left = tState.right = tState.f = tState.b = tState.brake = tState.run = 0;
+    };
+    base.addEventListener('pointerup', stickEnd);
+    base.addEventListener('pointercancel', stickEnd);
+    // buttons
+    const mkBtn = (id, label, key, hold) => {
+      const b = h('button', 'sh-tbtn', wrap, label); b.id = id;
+      b.addEventListener('pointerdown', (e) => {
+        b.setPointerCapture(e.pointerId);
+        tState[key] = 1;
+        b.classList.add('hold');
+        e.preventDefault();
+      });
+      const up = (e) => { tState[key] = 0; b.classList.remove('hold'); };
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointercancel', up);
+      if (!hold) { /* momentary same as hold for enter/jump */ }
+      return b;
+    };
+    mkBtn('sh-bf', 'GAS', 'f', true);
+    mkBtn('sh-bb', 'BRAKE', 'b', true);
+    mkBtn('sh-be', 'E', 'enter', true);
+    mkBtn('sh-bj', 'JUMP', 'jump', true);
+    el.touchState = tState;
+  }
+
+  // ---- race HUD helpers (batch 2026-12-09) ----
+  function raceState() {
+    return (typeof window !== 'undefined' && window.GH &&
+      window.GH.race && window.GH.race.state) || null;
+  }
+  // show/hide the countdown overlay; txt '' hides, re-triggers pop animation on change
+  function setCd(txt) {
+    if (txt === curCd) return;
+    curCd = txt;
+    if (!txt) { el.cd.style.display = 'none'; return; }
+    el.cd.style.display = 'flex';
+    el.cdTxt.textContent = txt;
+    el.cdTxt.style.animation = 'none';
+    void el.cdTxt.offsetWidth; // force reflow so the animation restarts
+    el.cdTxt.style.animation = '';
+  }
+
+  // ---- minimap ----
+  const VIEW = 250; // metres from player to map edge
+  function drawMinimap(ps, missions) {
+    const cv = el.map;
+    if (!cv) return;
+    const g = cv.getContext('2d');
+    const S = cv.width, c = S / 2;
+    const scale = S / (VIEW * 2);
+    const px = ps ? ps.x : 0, pz = ps ? ps.z : 0;
+    const W2M = (wx, wz) => [c + (wx - px) * scale, c + (wz - pz) * scale];
+    g.clearRect(0, 0, S, S);
+    // backdrop
+    g.fillStyle = 'rgba(10,17,34,0.92)';
+    g.fillRect(0, 0, S, S);
+    // water bodies for context
+    const pois = (ctx.city && ctx.city.pois) || {};
+    const tay = pois.tayLake || LAYOUT.tayLake;
+    const lk = LAYOUT.lake;
+    g.fillStyle = 'rgba(46,111,106,0.75)';
+    g.beginPath();
+    g.ellipse(...W2M(tay.x, tay.z), tay.rx * scale, tay.rz * scale, 0, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.ellipse(...W2M(lk.x, lk.z), lk.rx * scale, lk.rz * scale, 0, 0, Math.PI * 2);
+    g.fill();
+    // roads
+    const roads = ctx.city && ctx.city.roads;
+    if (roads && roads.nodes && roads.edges) {
+      const nodes = roads.nodes;
+      g.lineCap = 'round';
+      const kinds = {
+        arterial: ['rgba(216,222,232,0.95)', 3.4],
+        street: ['rgba(150,158,172,0.8)', 2.0],
+        lane: ['rgba(96,104,120,0.65)', 1.1],
+      };
+      for (const kind of ['lane', 'street', 'arterial']) {
+        const [col, wdt] = kinds[kind] || kinds.street;
+        g.strokeStyle = col;
+        g.lineWidth = wdt * (S / 360);
+        g.beginPath();
+        let any = false;
+        for (const e of roads.edges) {
+          if ((e.kind || 'street') !== kind) continue;
+          const na = nodes[e.a], nb = nodes[e.b];
+          if (!na || !nb) continue;
+          const [ax, ay] = W2M(na.x, na.z), [bx, by] = W2M(nb.x, nb.z);
+          // skip edges fully off-map (cheap cull)
+          if ((ax < -60 && bx < -60) || (ax > S + 60 && bx > S + 60) ||
+              (ay < -60 && by < -60) || (ay > S + 60 && by > S + 60)) continue;
+          g.moveTo(ax, ay); g.lineTo(bx, by);
+          any = true;
+        }
+        if (any) g.stroke();
+      }
+    }
+    // mission markers: diamonds (gold = start, green/red = target)
+    if (missions && missions.markers) {
+      for (const m of missions.markers()) {
+        let [mx, my] = W2M(m.x, m.z);
+        const pad = 12;
+        const cl = mx < pad || mx > S - pad || my < pad || my > S - pad;
+        mx = clamp(mx, pad, S - pad); my = clamp(my, pad, S - pad);
+        const col = m.kind === 'start' ? hex(KIT.uiGold)
+          : m.id === 4 ? hex(KIT.uiRed)
+          : m.id === 6 ? hex(KIT.lantern) : hex(KIT.uiGreen);
+        g.save();
+        g.translate(mx, my);
+        g.rotate(Math.PI / 4);
+        g.fillStyle = col;
+        g.strokeStyle = 'rgba(0,0,0,0.8)';
+        g.lineWidth = 2;
+        const s2 = cl ? 5 : 7;
+        g.fillRect(-s2, -s2, s2 * 2, s2 * 2);
+        g.strokeRect(-s2, -s2, s2 * 2, s2 * 2);
+        g.restore();
+      }
+    }
+    // rival dots (batch 2026-12-09): race rivals in orange, under the player arrow
+    const rsv = raceState();
+    if (rsv && rsv.rivals) {
+      g.fillStyle = '#f9a825';
+      g.strokeStyle = 'rgba(0,0,0,0.8)';
+      g.lineWidth = 2;
+      for (const r of rsv.rivals) {
+        const [rx, ry] = W2M(r.x, r.z);
+        if (rx < -8 || rx > S + 8 || ry < -8 || ry > S + 8) continue;
+        g.beginPath();
+        g.arc(rx, ry, 5, 0, Math.PI * 2);
+        g.fill(); g.stroke();
+      }
+    }
+    // player arrow (heading h -> forward (sin h, cos h); screen up = -z)
+    const hh = ps ? (ps.heading || 0) : 0;
+    g.save();
+    g.translate(c, c);
+    g.rotate(Math.PI - hh);
+    g.fillStyle = '#ffffff';
+    g.strokeStyle = 'rgba(0,0,0,0.9)';
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(0, -11); g.lineTo(7.5, 9); g.lineTo(0, 4.5); g.lineTo(-7.5, 9);
+    g.closePath();
+    g.fill(); g.stroke();
+    g.restore();
+    // north tick
+    g.fillStyle = 'rgba(255,255,255,0.9)';
+    g.font = '700 17px system-ui';
+    g.textAlign = 'center';
+    g.fillText('N', c, 20);
+    g.strokeStyle = 'rgba(255,255,255,0.55)';
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(c, 24); g.lineTo(c, 32); g.stroke();
+    // frame
+    g.strokeStyle = 'rgba(255,209,102,0.4)';
+    g.lineWidth = 2;
+    g.strokeRect(1, 1, S - 2, S - 2);
+  }
+
+  // ---- speedometer ----
+  function drawSpeedo(ps) {
+    const cv = el.spd;
+    if (!cv) return;
+    const g = cv.getContext('2d');
+    const S = cv.width, c = S / 2;
+    g.clearRect(0, 0, S, S);
+    const kmh = ps ? Math.abs(ps.speed || 0) * 3.6 : 0;
+    const maxK = 120;
+    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25; // 270° sweep
+    const frac = clamp(kmh / maxK, 0, 1);
+    // track
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(255,255,255,0.14)';
+    g.lineWidth = 13;
+    g.beginPath(); g.arc(c, c, S * 0.38, a0, a1); g.stroke();
+    // value arc (gold -> red near top speed)
+    const grad = g.createLinearGradient(0, 0, S, S);
+    grad.addColorStop(0, hex(KIT.uiGold));
+    grad.addColorStop(1, hex(KIT.uiRed));
+    g.strokeStyle = grad;
+    g.beginPath(); g.arc(c, c, S * 0.38, a0, a0 + (a1 - a0) * frac); g.stroke();
+    // ticks
+    g.strokeStyle = 'rgba(255,255,255,0.5)';
+    g.fillStyle = 'rgba(255,255,255,0.75)';
+    g.font = '700 15px system-ui';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let k = 0; k <= maxK; k += 20) {
+      const a = a0 + (a1 - a0) * (k / maxK);
+      const r1 = S * 0.30, r2 = S * 0.335;
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.moveTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1);
+      g.lineTo(c + Math.cos(a) * r2, c + Math.sin(a) * r2);
+      g.stroke();
+      g.fillText(String(k), c + Math.cos(a) * S * 0.245, c + Math.sin(a) * S * 0.245);
+    }
+    // needle
+    const na = a0 + (a1 - a0) * frac;
+    g.strokeStyle = hex(KIT.uiRed);
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(c - Math.cos(na) * S * 0.06, c - Math.sin(na) * S * 0.06);
+    g.lineTo(c + Math.cos(na) * S * 0.30, c + Math.sin(na) * S * 0.30);
+    g.stroke();
+    // digital readout + gear-ish
+    g.fillStyle = '#fff';
+    g.font = '800 40px system-ui';
+    g.fillText(String(Math.round(kmh)), c, c + S * 0.10);
+    g.fillStyle = 'rgba(255,255,255,0.65)';
+    g.font = '700 14px system-ui';
+    g.fillText('km/h', c, c + S * 0.20);
+    const onFoot = ps && ps.onFoot;
+    const gear = onFoot ? 'N' : kmh < 2 ? 'N' : kmh < 25 ? '1' : kmh < 50 ? '2' : kmh < 75 ? '3' : '4';
+    g.fillStyle = hex(KIT.uiGold);
+    g.font = '800 22px system-ui';
+    g.fillText(gear, c, c - S * 0.13);
+  }
+
+  // ---- per-frame update ----
+  let mapTick = 0;
+  function update(ps, missions, traffic) {
+    if (!mounted || !el.root) return;
+    // money + heat
+    const money = (ps && typeof ps.money === 'number') ? ps.money
+      : (missions && missions.money) || 0;
+    if (money !== curMoney) { curMoney = money; el.money.textContent = fmtVND(money); }
+    // clock: dayT 0=sunrise 06:00, .25=noon, .5=sunset, .75=midnight
+    const dayT = (ctx && ctx.state && typeof ctx.state.dayT === 'number') ? ctx.state.dayT : 0.25;
+    const hrs = (6 + dayT * 24) % 24;
+    const night = dayT > 0.52 && dayT < 0.98;
+    const clk = (night ? '🌙 ' : '☀ ') + String(Math.floor(hrs)).padStart(2, '0') +
+      ':' + String(Math.floor((hrs % 1) * 60)).padStart(2, '0');
+    if (clk !== curClock) { curClock = clk; el.clock.textContent = clk; }
+    // death overlay
+    const dead = !!(ps && ps.dead);
+    if (dead !== curDead) {
+      curDead = dead;
+      el.dead.style.display = dead ? 'flex' : 'none';
+    }
+    const heat = ps ? clamp(Math.round(ps.heat || 0), 0, 3) : 0;
+    el.stars.forEach((s, i) => s.classList.toggle('on', i < heat));
+    // health bar
+    const hp = ps && typeof ps.health === 'number' ? clamp(ps.health, 0, 100) : 100;
+    if (hp !== curHp) {
+      curHp = hp;
+      el.hpFill.style.width = hp + '%';
+      el.hpVal.textContent = String(Math.round(hp));
+      el.hpFill.style.background = hp < 30 ? hex(KIT.uiRed)
+        : 'linear-gradient(90deg,' + hex(KIT.uiGreen) + ',' + hex(KIT.uiGold) + ')';
+    }
+    // stamina bar (batch 2026-12-09): player.state.stamina 0..100, undefined = 100
+    const st = ps && typeof ps.stamina === 'number' ? clamp(ps.stamina, 0, 100) : 100;
+    if (st !== curSt) {
+      curSt = st;
+      el.stFill.style.width = st + '%';
+      el.stVal.textContent = String(Math.round(st));
+      el.stFill.style.background = st < 25 ? '#8a93a5' : '#39d98a';
+    }
+    // ---- race HUD (batch 2026-12-09): everything gated on window.GH.race.state ----
+    const rs = raceState();
+    const rph = rs ? rs.phase : 'idle';
+    if (rph !== curRacePh) {
+      curRacePh = rph;
+      el.race.style.display = rph === 'idle' ? 'none' : '';
+      el.rcard.style.display = rph === 'done' ? '' : 'none';
+      if (rph !== 'done') curRcKey = '';
+    }
+    if (rph !== 'idle' && rs) {
+      const t = Math.max(0, rs.time || 0);
+      const tTxt = Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') +
+        '.' + Math.floor((t % 1) * 10);
+      const rTxt = 'Hạng ' + (rs.pos != null ? rs.pos : '-') + '/' + (rs.total != null ? rs.total : '-') +
+        ' · Vòng ' + (rs.lap != null ? rs.lap : '-') + '/' + (rs.laps != null ? rs.laps : '-') +
+        ' · ' + tTxt;
+      if (rTxt !== curRaceTxt) { curRaceTxt = rTxt; el.race.textContent = rTxt; }
+    }
+    // countdown / GO! overlay
+    if (rph === 'count') setCd(String(Math.max(1, Math.ceil(rs.countdown || 0))));
+    else if (rph === 'race' && (rs.time || 0) < 0.9) setCd('GO!');
+    else setCd('');
+    // results card rows
+    if (rph === 'done' && rs && rs.results && rs.results.length) {
+      const key = rs.results.map(r => r.name + '|' + r.pos + '|' + r.money).join(';');
+      if (key !== curRcKey) {
+        curRcKey = key;
+        el.rcRows.textContent = '';
+        for (const r of rs.results) {
+          h('div', 'row', el.rcRows,
+            r.pos + '. ' + r.name +
+            (r.money > 0 ? '  +' + r.money.toLocaleString('vi-VN') + '₫' : ''));
+        }
+      }
+    }
+    // mission panel
+    const act = missions && missions.active;
+    if (act) {
+      el.mVi.textContent = act.vi;
+      el.mEn.textContent = act.en + '  ·  ' + fmtVND(act.reward);
+      const total = act.timerMax || 90;
+      const frac = clamp((act.timer || 0) / total, 0, 1);
+      el.mFill.style.width = (frac * 100).toFixed(1) + '%';
+      el.mFill.style.background = frac < 0.25
+        ? hex(KIT.uiRed)
+        : 'linear-gradient(90deg,' + hex(KIT.uiGold) + ',' + hex(KIT.uiGreen) + ')';
+    } else {
+      el.mVi.textContent = STR[lang].none;
+      el.mEn.textContent = STR[lang === 'vi' ? 'en' : 'vi'].none;
+      el.mFill.style.width = '0%';
+    }
+    // speedo + minimap (minimap at ~30 fps is plenty)
+    drawSpeedo(ps);
+    mapTick++;
+    if (mapTick % 2 === 0) drawMinimap(ps, missions);
+  }
+
+  // ---- big map (M toggle) ----
+  const BIGVIEW = 900; // metres from player to big-map edge
+  const BIG_POIS = [['baDinh', 'Ba Đình'], ['tranQuoc', 'Trần Quốc'],
+    ['longBien', 'Long Biên'], ['modern', 'Modern']];
+  function buildBigMap(R) {
+    const ov = h('div', 'sh-overlay', R); ov.id = 'sh-bigmap';
+    const card = h('div', 'sh-panel', ov); card.id = 'sh-bigcard';
+    el.bigCap = h('div', null, card, ''); el.bigCap.id = 'sh-bigcap';
+    el.bigmap = h('canvas', null, card); el.bigmap.id = 'sh-bigcanvas';
+    el.bigHint = h('div', null, card, ''); el.bigHint.id = 'sh-bighint';
+    ov.addEventListener('click', () => toggleBigMap(false));
+    el.bigOv = ov;
+  }
+  function drawBigMap() {
+    const cv = el.bigmap;
+    if (!cv || !bigOn) return;
+    const rect = cv.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = Math.max(64, Math.round(rect.width * dpr));
+    const H = Math.max(64, Math.round(rect.height * dpr));
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const g = cv.getContext('2d');
+    const S = cv.width, c = S / 2;
+    const ps = ctx.player ? ctx.player.state : null;
+    const px = ps ? ps.x : 0, pz = ps ? ps.z : 0;
+    const scale = S / (BIGVIEW * 2);
+    const W2M = (wx, wz) => [c + (wx - px) * scale, c + (wz - pz) * scale];
+    g.clearRect(0, 0, S, S);
+    g.fillStyle = 'rgba(10,17,34,0.95)';
+    g.fillRect(0, 0, S, S);
+    // water bodies
+    const pois = (ctx.city && ctx.city.pois) || {};
+    const tay = pois.tayLake || LAYOUT.tayLake;
+    const lk = LAYOUT.lake;
+    g.fillStyle = 'rgba(46,111,106,0.8)';
+    for (const b of [tay, lk]) {
+      g.beginPath();
+      g.ellipse(...W2M(b.x, b.z), b.rx * scale, b.rz * scale, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    // roads (same kinds/widths as the minimap, scaled to the big canvas)
+    const roads = ctx.city && ctx.city.roads;
+    if (roads && roads.nodes && roads.edges) {
+      const nodes = roads.nodes;
+      g.lineCap = 'round';
+      const kinds = {
+        arterial: ['rgba(216,222,232,0.95)', 3.0],
+        street: ['rgba(150,158,172,0.85)', 1.8],
+        lane: ['rgba(96,104,120,0.7)', 1.0],
+      };
+      for (const kind of ['lane', 'street', 'arterial']) {
+        const [col, wdt] = kinds[kind];
+        g.strokeStyle = col;
+        g.lineWidth = wdt * (S / 720) * 1.6;
+        g.beginPath();
+        let any = false;
+        for (const e of roads.edges) {
+          if ((e.kind || 'street') !== kind) continue;
+          const na = nodes[e.a], nb = nodes[e.b];
+          if (!na || !nb) continue;
+          const [ax, ay] = W2M(na.x, na.z), [bx, by] = W2M(nb.x, nb.z);
+          if ((ax < -80 && bx < -80) || (ax > S + 80 && bx > S + 80) ||
+              (ay < -80 && by < -80) || (ay > S + 80 && by > S + 80)) continue;
+          g.moveTo(ax, ay); g.lineTo(bx, by);
+          any = true;
+        }
+        if (any) g.stroke();
+      }
+    }
+    // POI dots + names
+    g.font = '700 ' + Math.round(S / 46) + 'px system-ui';
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    for (const [key, name] of BIG_POIS) {
+      const p = pois[key];
+      if (!p || p.x == null) continue;
+      const [x, y] = W2M(p.x, p.z);
+      if (x < -40 || x > S + 40 || y < -40 || y > S + 40) continue;
+      g.fillStyle = hex(KIT.uiGold);
+      g.beginPath(); g.arc(x, y, S / 180, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(244,239,228,0.9)';
+      g.fillText(name, x + S / 90, y);
+    }
+    // objective markers (same diamonds as the minimap)
+    const missions = ctx.missions;
+    if (missions && missions.markers) {
+      for (const m of missions.markers()) {
+        let [mx, my] = W2M(m.x, m.z);
+        const pad = 16;
+        mx = clamp(mx, pad, S - pad); my = clamp(my, pad, S - pad);
+        const col = m.kind === 'start' ? hex(KIT.uiGold)
+          : m.id === 4 ? hex(KIT.uiRed)
+          : m.id === 6 ? hex(KIT.lantern) : hex(KIT.uiGreen);
+        g.save();
+        g.translate(mx, my);
+        g.rotate(Math.PI / 4);
+        g.fillStyle = col;
+        g.strokeStyle = 'rgba(0,0,0,0.8)';
+        g.lineWidth = 2;
+        const s2 = S / 90;
+        g.fillRect(-s2, -s2, s2 * 2, s2 * 2);
+        g.strokeRect(-s2, -s2, s2 * 2, s2 * 2);
+        g.restore();
+      }
+    }
+    // player arrow
+    const hh = ps ? (ps.heading || 0) : 0;
+    g.save();
+    g.translate(c, c);
+    g.rotate(Math.PI - hh);
+    const k = S / 240;
+    g.fillStyle = '#ffffff';
+    g.strokeStyle = 'rgba(0,0,0,0.9)';
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(0, -11 * k); g.lineTo(7.5 * k, 9 * k); g.lineTo(0, 4.5 * k); g.lineTo(-7.5 * k, 9 * k);
+    g.closePath();
+    g.fill(); g.stroke();
+    g.restore();
+    // north tick + frame
+    g.fillStyle = 'rgba(255,255,255,0.9)';
+    g.font = '700 ' + Math.round(S / 40) + 'px system-ui';
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.fillText('N', c, S / 20);
+    g.strokeStyle = 'rgba(255,209,102,0.45)';
+    g.lineWidth = 2;
+    g.strokeRect(1, 1, S - 2, S - 2);
+  }
+  function toggleBigMap(on) {
+    if (!el.bigOv) return;
+    bigOn = (on == null) ? !bigOn : !!on;
+    el.bigOv.style.display = bigOn ? 'flex' : 'none';
+    if (bigOn) drawBigMap();
+  }
+
+  // ---- toasts ----
+  function toast(vi, en, color) {
+    if (!mounted || !el.toasts) return;
+    const t = h('div', 'sh-toast', el.toasts);
+    h('div', 'vi', t, vi != null ? String(vi) : '');
+    if (en) h('div', 'en', t, String(en));
+    if (color != null) {
+      t.style.borderColor = hex(color);
+      const viEl = t.firstChild;
+      if (viEl) viEl.style.color = hex(color);
+    }
+    const id1 = setTimeout(() => t.classList.add('bye'), 3200);
+    const id2 = setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, 3900);
+    toastTimer.push(id1, id2);
+    while (el.toasts.children.length > 4) el.toasts.removeChild(el.toasts.firstChild);
+  }
+
+  // ---- language / pause / title / visibility ----
+  function setLang(l) {
+    lang = (l === 'en') ? 'en' : 'vi';
+    if (el.langBtn) el.langBtn.textContent = lang === 'vi' ? 'VI' : 'EN';
+    fillTexts();
+    savePrefs();
+  }
+  function pause(open) {
+    if (!el.pauseOv) return;
+    el.pauseOv.style.display = open ? 'flex' : 'none';
+    if (open) savePrefs();
+  }
+  function showTitle(onStart) {
+    onStartCb = onStart || null;
+    titleOn = true;
+    toggleBigMap(false);
+    if (el.titleOv) el.titleOv.style.display = 'flex';
+    if (el.root) el.root.style.visibility = 'visible';
+  }
+  function hideTitle() {
+    titleOn = false;
+    if (el.titleOv) el.titleOv.style.display = 'none';
+  }
+  function visible(on) {
+    if (el.root) el.root.style.display = on ? '' : 'none';
+  }
+
+  // ---- shop panel (2026-12-09) ----
+  let shopOn = false;
+  function shopOpen(items, onBuy) {
+    if (!mounted || !el.shopList) return;
+    shopOn = true;
+    el.shopList.innerHTML = '';
+    for (const it of items) {
+      const row = h('div', null, el.shopList);
+      row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid #333';
+      const lab = h('div', null, row);
+      lab.innerHTML = '<b style="color:#ffd24a">' + it.vi + '</b> — ' + it.en;
+      const btn = h('button', null, row, fmtVND(it.cost));
+      btn.style.cssText = 'margin-left:auto;background:#d4a537;border:0;border-radius:7px;padding:5px 12px;font-weight:800;cursor:pointer;color:#14161c;white-space:nowrap';
+      btn.onclick = () => { if (onBuy) onBuy(it); };
+    }
+    el.shop.style.display = 'block';
+  }
+  function shopClose() { shopOn = false; if (el.shop) el.shop.style.display = 'none'; }
+  function shopIsOpen() { return shopOn; }
+
+  // ---- photo mode (batch 2026-12-09): hide the whole HUD for screenshots ----
+  let photoOn = false;
+  function photoToggle(force) {
+    if (!el.root) return false;
+    photoOn = force === undefined ? !photoOn : !!force;
+    el.root.style.visibility = photoOn ? 'hidden' : '';
+    return photoOn;
+  }
+  function photoIsOn() { return photoOn; }
+
+  return {
+    mount, update, toast, setLang, pause, showTitle, hideTitle, visible,
+    toggleBigMap,
+    shopOpen, shopClose, shopIsOpen,
+    photoToggle, photoIsOn,
+    get lang() { return lang; },
+    get touchState() { return tState; },
+    get muted() { return muted; },
+    get bigMapOpen() { return bigOn; },
+  };
+}
