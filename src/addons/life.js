@@ -65,7 +65,23 @@ export function create(ctx) {
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    labelSprites.push(spr);
     return { cv, tex, spr };
+  }
+  // floating labels fade out right next to the camera, where a 3 m sprite
+  // would otherwise cover half the screen (and the HUD behind it)
+  const labelSprites = [];
+  const _lp = new THREE.Vector3();
+  function fadeLabels() {
+    const cam = ctx.camera.position;
+    for (const spr of labelSprites) {
+      if (!spr.parent) continue;
+      spr.getWorldPosition(_lp);
+      const d = _lp.distanceTo(cam);
+      const o = Math.min(1, Math.max(0, (d - 5) / 5));
+      spr.material.opacity = o;
+      spr.visible = o > 0.01;
+    }
   }
   function drawLabel(L, title, sub, subColor, border) {
     const g = L.cv.getContext('2d'), W = L.cv.width, H = L.cv.height;
@@ -999,6 +1015,7 @@ export function create(ctx) {
       if (dirty && saveT > 3) { saveT = 0; save(); }
     },
     frame(dt) {
+      fadeLabels();
       if (!ctx.state.started) return;
       // the shop panel was closed elsewhere (T / Esc / walking away) -> restore its title
       if (menuPlace) {
