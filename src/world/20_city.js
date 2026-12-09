@@ -1760,9 +1760,22 @@ export function buildCity(THREE, opts = {}) {
     map: TX.facadeAtlas, roughnessMap: TX.facadeRough,
     roughness: 1.0, metalness: 0.0, vertexColors: true,
   });
+  // night look hooks (driven by addons/gfx.js; at 0 they cost one uniform branch)
+  const nightU = { winNight: { value: 0 }, wet: { value: 0 }, time: { value: 0 } };
   facadeMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWinNight = nightU.winNight;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aCell;')
+      .replace('#include <common>', `#include <common>
+        attribute float aCell;
+        varying vec2 vFacUv; varying float vFacSeed; varying float vFacSide;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vFacUv = uv;
+        vFacSide = step(abs(normal.y), 0.5);
+        #ifdef USE_INSTANCING
+        vFacSeed = dot(instanceMatrix[3].xz, vec2(0.1371, 0.2713)) + normal.x * 3.1 + normal.z * 7.3;
+        #else
+        vFacSeed = normal.x * 3.1 + normal.z * 7.3;
+        #endif`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
         #ifdef USE_MAP
         {
@@ -1775,6 +1788,30 @@ export function buildCity(THREE, opts = {}) {
           #endif
         }
         #endif`);
+    // lit windows: same 2x4 window grid as facadeCell() in 21_textures.js
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uWinNight;
+        varying vec2 vFacUv; varying float vFacSeed; varying float vFacSide;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (uWinNight > 0.001 && vFacSide > 0.5) {
+          float cy = 1.0 - vFacUv.y, fh = 0.19;          // canvas y (0 = roof), 4 floors over 0.76
+          if (cy < 0.76) {
+            float fl = floor(cy / fh);
+            float col = vFacUv.x < 0.5 ? 0.0 : 1.0;
+            float rx = (vFacUv.x - 0.17 - col * 0.42) / 0.24;
+            float ry = ((cy - fl * fh) / fh - 0.26) / 0.40;
+            if (rx > 0.0 && rx < 1.0 && ry > 0.0 && ry < 1.0) {
+              float h = fract(sin(vFacSeed * 12.9898 + fl * 78.233 + col * 37.719) * 43758.5453);
+              if (h < 0.44) {
+                vec3 wc = h < 0.29 ? vec3(1.0, 0.60, 0.28) : (h < 0.39 ? vec3(0.70, 0.86, 1.0) : vec3(1.0, 0.42, 0.40));
+                float m = (1.0 - 0.6 * smoothstep(0.05, 0.55, abs(rx - 0.5))) * (0.7 + 0.3 * ry);
+                float mull = step(0.025, abs(rx - 0.5)) * step(0.03, abs(ry - 0.42));
+                totalEmissiveRadiance += wc * (m * mull * uWinNight * (0.45 + 0.85 * fract(h * 17.0)));
+              }
+            }
+          }
+        }`);
   };
   const stripC = (l) => l.map(({ c, ...r }) => r);
   const roofCMat = new THREE.MeshStandardMaterial({   // rusty corrugated iron roofs
@@ -2248,6 +2285,35 @@ export function buildCity(THREE, opts = {}) {
   meshOf(flat, false);
   meshOf(flatDS, true);
   // textured asphalt + tiled sidewalk ribbons (UV-preserving merge)
+  roadMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWet = nightU.wet; sh.uniforms.uRTime = nightU.time;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRdW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRdW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uWet; uniform float uRTime; varying vec3 vRdW;
+        float rdH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float rdN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(rdH(i), rdH(i + vec2(1, 0)), f.x), mix(rdH(i + vec2(0, 1)), rdH(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float rdPud = 0.0;
+        if (uWet > 0.01) {
+          float n = rdN(vRdW.xz * 0.16) * 0.65 + rdN(vRdW.xz * 0.53 + 7.0) * 0.35;
+          rdPud = smoothstep(0.52, 0.66, n) * smoothstep(0.15, 0.85, uWet);
+          diffuseColor.rgb *= 1.0 - 0.32 * uWet - 0.28 * rdPud;
+        }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.03, rdPud);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (rdPud > 0.0) {
+          // flat water surface + rain ripples (two scrolling noise layers)
+          vec2 rp = vRdW.xz * 2.3;
+          float r1 = rdN(rp + vec2(uRTime * 1.7, 0.0)) - rdN(rp + vec2(0.0, uRTime * 1.9) + 3.1);
+          float r2 = rdN(rp * 1.7 - vec2(uRTime * 1.3, 0.0)) - rdN(rp * 1.7 + vec2(0.0, uRTime * 1.1) + 9.4);
+          normal = normalize(mix(normal, nonPerturbedNormal, rdPud) + vec3(r1, r2, 0.0) * 0.06 * uWet);
+        }`);
+  };
   meshUV(roadG, roadMat);   // CC0 asphalt_02 PBR — exported so weather can wet it at night
   meshUV(walkG, paveMat);   // CC0 brick_pavement_02: ~25cm faded pavers
   meshUV(plasG, new THREE.MeshStandardMaterial({   // Turtle Tower: aged plaster PBR
@@ -2271,6 +2337,6 @@ export function buildCity(THREE, opts = {}) {
     }
   }
 
-  return { group, colliders, roads, pois, lightsPoles, roadMat, shopMat, oqFaces,
+  return { group, colliders, roads, pois, lightsPoles, roadMat, shopMat, oqFaces, nightU,
            waterAt, shoreNear, groundY, update };
 }
