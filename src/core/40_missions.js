@@ -7,7 +7,6 @@
 import { KIT, LAYOUT, TUN, mulberry32, clamp } from './00_const.js';
 
 const SAVE_KEY = 'hanoi36_save';
-const START_R = 9;          // walk/drive into this radius to begin a mission
 const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
 
 // ---- prologue shown by the mission menu before chapter 1 ----
@@ -591,16 +590,10 @@ export function createMissions(ctx) {
       if (g.userData && g.userData.lantern) g.visible = lit && !g.userData.collected;
       else g.visible = true;
     }
-    // auto-start: drive/walk into a gold start beacon (locked ids have none, but guard anyway)
-    if (!active) {
-      for (const idStr of Object.keys(DEFS)) {
-        const id = +idStr;
-        if (done.has(id) || isLocked(id) || !startBeacons[id]) continue;
-        const d = DEFS[id];
-        if (dist(d.start.x, d.start.z) < START_R) { start(id); break; }
-      }
-      return;
-    }
+    // MENU-ONLY (user rule 2026-12-09): walking/driving into a gold start
+    // beacon must NOT auto-start a mission. Beacons stay as location hints;
+    // the only way to begin is ctx.mmissions.select(id) from the L menu.
+    if (!active) return;
     const a = active;
     a.timer -= dt;
     const type = DEFS[a.id].type;

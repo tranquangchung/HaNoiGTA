@@ -51,9 +51,12 @@ export const TUN = {
   dayLen: 480,                        // seconds per full day/night cycle
   walk: 2.4, run: 5.0, jump: 5.4,
   veh: {                              // top speed m/s, accel, turn rate
-    scooter: { v: 16, a: 7, tr: 2.4 },
-    motor:   { v: 22, a: 8, tr: 2.1 },
-    car:     { v: 19, a: 5.5, tr: 1.5 },
+    // 2026-12-09 user request: motorized vehicles up to ~100 km/h (28 m/s).
+    // accel raised so drag (0.18/s) doesn't cap them below v. Traffic AI scales
+    // off these (25_traffic.js 0.45-0.9x); cyclo/bus stay slow by design.
+    scooter: { v: 28, a: 8, tr: 2.4 },
+    motor:   { v: 28, a: 9, tr: 2.1 },
+    car:     { v: 28, a: 7, tr: 1.5 },
     cyclo:   { v: 6.5, a: 3, tr: 2.0 },
     bus:     { v: 11, a: 3, tr: 1.1 },
   },

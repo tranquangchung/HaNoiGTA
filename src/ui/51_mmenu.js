@@ -209,8 +209,22 @@ export function createMissionMenu(ctx) {
   }
 
   function footerHtml() {
+    // menu-only (user rule 2026-12-09): beacons are location hints, the ONLY
+    // way to start is selecting a row here — no more "walk into the beacon".
+    // Plus (user 2026-12-09): free race is a story reward — show its unlock
+    // state right on the board so R never feels like a surprise/toy.
+    let race = '';
+    try {
+      const m = ctx.missions;
+      const done = (m && m.doneIds) || [];
+      const open = typeof done.indexOf === 'function' && done.indexOf(5) >= 0;
+      race = open
+        ? '<div class="hint" style="color:#8bc34a">✅ Đua tự do (phím R): ĐÃ MỞ — 2 vòng hồ Gươm</div>'
+        : '<div class="hint">🔒 Đua tự do (phím R): khóa — hoàn thành NV5 "Đua xe hồ Tây" để mở</div>';
+    } catch (e) { race = ''; }
     return '<div class="mm-foot">↑↓ chọn · Enter nhận nhiệm vụ · L/Esc đóng'
-      + '<div class="hint">Hoặc chạy tới cột mốc vàng trong thế giới mở</div></div>';
+      + '<div class="hint">Cột mốc vàng trong thế giới chỉ báo vị trí — phải chọn ở đây thì nhiệm vụ mới bắt đầu</div>'
+      + race + '</div>';
   }
 
   // ---- selection ----
