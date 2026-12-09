@@ -454,7 +454,7 @@ export function create(ctx) {
       if (Math.abs(vs.speed || 0) > 3 && breathCd <= 0 && policeNear(vs.x, vs.z, TUNE.breathR)) {
         breathCd = TUNE.breathCd;
         S.stats.breath++;
-        if (ctx.police && ctx.police.addHeat) ctx.police.addHeat(TUNE.breathHeat);
+        if (ctx.police && ctx.police.addHeat) ctx.police.addHeat(TUNE.breathHeat, { witnessed: true });   // the CSGT officer saw it
         if (ctx.audio && ctx.audio.horn) ctx.audio.horn('police');
         toast('THỔI NỒNG ĐỘ CỒN! CSGT bắt được bạn lái xe khi say', 'Breathalyzer! Police caught you riding drunk — wanted level up', '#ff4d6d');
         dirty = true;
