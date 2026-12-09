@@ -1,0 +1,808 @@
+// 30_player.js — third-person player: original courier character, procedural
+// walk/run/jump, spring orbit camera, on-foot collision, enter/exit vehicles,
+// autopilot hook for demo mode.
+import { KIT, TUN, clamp, lerp, damp, angLerp } from './00_const.js';
+import { setVehicleWorld, setKnockables, vehiclesNear, createKnockables, collideCircle, applyImpact, collideVehicleBodies } from './32_vehicles.js';
+import { getLib } from '../world/35_chars.js';
+
+const EMPTY_INPUT = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0,
+  enter: 0, mouseDx: 0, mouseDy: 0 };
+
+function angDiff(a, b) {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+// ---- original character: "Minh", young food courier -----------------------
+// Helmet slung on the back (not worn), red scarf, gold delivery backpack.
+// Rig: hips -> torso -> (head, armL/R); legs hang from hips. Faces +z.
+function buildCharacter(THREE) {
+  const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
+  const mShirt = lam(KIT.shirt[1]), mPants = lam(KIT.denim), mSkin = lam(KIT.skin);
+  const mHair = lam(KIT.hair), mShoe = lam(KIT.steelDark), mScarf = lam(KIT.uiRed);
+  const mPack = lam(KIT.uiGold), mHelmet = lam(KIT.line), mStripe = lam(KIT.uiRed);
+  const mEye = lam(0x201612), mBag = lam(KIT.shutter);
+  const B = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+
+  const rig = new THREE.Group();
+  const hips = new THREE.Group();
+  hips.position.y = 0.92;
+  rig.add(hips);
+
+  const torso = new THREE.Group();
+  hips.add(torso);
+  const chest = B(0.34, 0.50, 0.22, mShirt); chest.position.y = 0.27; torso.add(chest);
+  const shoulders = B(0.40, 0.12, 0.24, mShirt); shoulders.position.y = 0.50; torso.add(shoulders);
+  const belt = B(0.35, 0.08, 0.23, mPants); belt.position.y = 0.02; torso.add(belt);
+
+  const headG = new THREE.Group(); headG.position.y = 0.60; torso.add(headG);
+  const neck = B(0.10, 0.08, 0.10, mSkin); neck.position.y = 0.02; headG.add(neck);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), mSkin);
+  head.position.y = 0.15; head.scale.set(0.92, 1.05, 0.98); headG.add(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), mHair);
+  hair.position.y = 0.165; hair.scale.set(0.95, 1.0, 1.0); headG.add(hair);
+  const fringe = B(0.16, 0.03, 0.05, mHair); fringe.position.set(0, 0.21, 0.09); headG.add(fringe);
+  const eyeL = B(0.025, 0.035, 0.02, mEye); eyeL.position.set(0.045, 0.15, 0.105); headG.add(eyeL);
+  const eyeR = B(0.025, 0.035, 0.02, mEye); eyeR.position.set(-0.045, 0.15, 0.105); headG.add(eyeR);
+
+  // delivery backpack + helmet slung on the back
+  const pack = B(0.26, 0.30, 0.13, mPack); pack.position.set(0, 0.30, -0.19); torso.add(pack);
+  const packFlap = B(0.27, 0.10, 0.14, mBag); packFlap.position.set(0, 0.40, -0.19); torso.add(packFlap);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), mHelmet);
+  // helmet hooked on the pack's left side (courier carry); keeps the neck
+  // area free so the scarf trail never tangles in it
+  helmet.position.set(-0.20, 0.30, -0.26); helmet.scale.set(1, 0.82, 1); torso.add(helmet);
+  const hStripe = B(0.05, 0.20, 0.26, mStripe); hStripe.position.set(-0.20, 0.31, -0.26); torso.add(hStripe);
+
+  // worn on the head while riding (rider helmet must read in close-ups);
+  // slung on the pack when on foot
+  function wearHelmet() {
+    helmet.position.set(0, 0.83, 0.01);          // torso-local: headG(0.60) + 0.23
+    helmet.scale.set(1.12, 0.78, 1.1);
+    hStripe.position.set(0, 0.835, 0.01);
+  }
+  function carryHelmet() {
+    helmet.position.set(-0.20, 0.30, -0.26);
+    helmet.scale.set(1, 0.82, 1);
+    hStripe.position.set(-0.20, 0.31, -0.26);
+  }
+
+  // scarf: neck ring + 3 trailing segments (simulated in update)
+  const scarfRing = B(0.16, 0.07, 0.16, mScarf); scarfRing.position.y = 0.56; torso.add(scarfRing);
+  const scarfSegs = [];
+  for (let i = 0; i < 3; i++) {
+    const s = B(0.11 - i * 0.02, 0.05, 0.16, mScarf);
+    s.position.set(0, 0.48 - i * 0.05, -0.16 - i * 0.09);
+    torso.add(s);
+    scarfSegs.push({ mesh: s, px: 0, py: 0.48 - i * 0.05, pz: -0.16 - i * 0.09 });
+  }
+
+  function makeArm(side) {
+    const sh = new THREE.Group(); sh.position.set(0.21 * side, 0.47, 0); torso.add(sh);
+    const up = B(0.09, 0.28, 0.09, mShirt); up.position.y = -0.14; sh.add(up);
+    const el = new THREE.Group(); el.position.y = -0.28; sh.add(el);
+    const fo = B(0.08, 0.26, 0.08, mSkin); fo.position.y = -0.13; el.add(fo);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), mSkin);
+    hand.position.y = -0.28; el.add(hand);
+    return { sh, el, hand };   // hand ref for rider arm IK (batch 2026-12-09)
+  }
+  function makeLeg(side) {
+    const hip = new THREE.Group(); hip.position.set(0.10 * side, 0, 0); hips.add(hip);
+    const th = B(0.12, 0.40, 0.12, mPants); th.position.y = -0.20; hip.add(th);
+    const kn = new THREE.Group(); kn.position.y = -0.40; hip.add(kn);
+    const sn = B(0.10, 0.38, 0.10, mPants); sn.position.y = -0.19; kn.add(sn);
+    const ft = B(0.10, 0.07, 0.24, mShoe); ft.position.set(0, -0.40, 0.06); kn.add(ft);
+    return { hip, kn };
+  }
+  const armL = makeArm(1), armR = makeArm(-1);
+  const legL = makeLeg(1), legR = makeLeg(-1);
+
+  return { rig, hips, torso, headG, armL, armR, legL, legR, scarfSegs, mScarf,
+           helmet, hStripe, wearHelmet, carryHelmet };
+}
+
+// Procedural pose: walk/run cycle from `phase`, run blend, jump tuck, idle breath.
+function poseCharacter(ch, o) {
+  // o = { phase, amp, runF, air, breath, t, rider }
+  const { phase, amp, runF, air, t } = o;
+  if (o.rider) {
+    ch.legL.hip.rotation.x = -1.15; ch.legR.hip.rotation.x = -1.15;
+    ch.legL.kn.rotation.x = 1.25; ch.legR.kn.rotation.x = 1.25;
+    ch.armL.sh.rotation.x = -0.95; ch.armR.sh.rotation.x = -0.95;
+    ch.armL.el.rotation.x = -0.25; ch.armR.el.rotation.x = -0.25;
+    ch.torso.rotation.x = 0.12;
+    ch.hips.rotation.x = 0;
+    return;
+  }
+  const swing = Math.sin(phase), swing2 = Math.sin(phase + Math.PI);
+  if (air) {
+    ch.legL.hip.rotation.x = -0.85; ch.legR.hip.rotation.x = -0.35;
+    ch.legL.kn.rotation.x = 1.35; ch.legR.kn.rotation.x = 0.55;
+    ch.armL.sh.rotation.x = -0.5; ch.armR.sh.rotation.x = 0.4;
+    ch.torso.rotation.x = 0.1;
+  } else {
+    ch.legL.hip.rotation.x = -swing * amp;
+    ch.legR.hip.rotation.x = -swing2 * amp;
+    ch.legL.kn.rotation.x = clamp(Math.sin(phase + 2.1), 0, 1) * amp * 1.35 + 0.06;
+    ch.legR.kn.rotation.x = clamp(Math.sin(phase + Math.PI + 2.1), 0, 1) * amp * 1.35 + 0.06;
+    ch.armL.sh.rotation.x = swing * amp * 0.75;
+    ch.armR.sh.rotation.x = swing2 * amp * 0.75;
+    ch.armL.el.rotation.x = -0.35 - amp * 0.3;
+    ch.armR.el.rotation.x = -0.35 - amp * 0.3;
+    ch.torso.rotation.x = runF * 0.24;
+    ch.torso.rotation.z = swing * 0.04;
+  }
+  // idle breath + head bob
+  const br = o.rider ? 0 : Math.sin(t * 1.9) * 0.012;
+  ch.torso.scale.y = 1 + br;
+  ch.headG.rotation.y = o.rider ? 0 : Math.sin(t * 0.6) * 0.06;
+  ch.headG.rotation.x = o.rider ? 0.05 : -runF * 0.1;
+}
+
+// ---- createPlayer(THREE, city, opts) --------------------------------------
+export function createPlayer(THREE, city, opts) {
+  opts = opts || {};
+  const ch = buildCharacter(THREE);
+  const group = new THREE.Group();
+  group.add(ch.rig);
+  // round 4: real rigged courier through 35_chars.js when the lib is loaded;
+  // the boxy "Minh" above stays as the fallback rig (ch.rig hidden while used)
+  const lib = opts.lib || getLib();
+  let pchar = null;
+  if (lib) {
+    pchar = lib.spawn(5, {                    // Worker template = courier-ish build
+      pose: 'stand',
+      palette: { skin: KIT.skin, shirt: KIT.shirt[1], pants: KIT.denim,
+        shoes: KIT.steelDark },
+      hat: 'helmet', hatColor: KIT.line,
+    });
+    if (pchar.hat) pchar.hat.visible = false;  // helmet slung on the back on foot
+    ch.rig.visible = false;
+    group.add(pchar.group);
+  }
+  if (opts.start) {
+    // pois.start = {x,z,heading}
+  }
+
+  const state = {
+    x: 0, z: 0, y: 0, heading: 0, speed: 0,
+    onFoot: true, vehicle: null,
+    heat: 0, money: 0,
+    health: 100,                     // HUD (gate 2) displays it; collision/water systems subtract, clamp 0..100
+    dead: false, deadT: 0,           // death sequence: 0 HP -> frozen 2.5 s -> respawn (user 2026-12-09)
+    weapon: null, helmet: false,     // shop items: 'stick' = melee x2 reach; helmet = crash dmg -40%
+    stamina: 100, staminaLock: false, // sprint battery (batch 2026-12-09): lockout at ~0, unlock at 30
+    combo: 0, comboT: -99,           // melee combo chain (batch 2026-12-09): 2.5 s window, +15%/hit
+    lastHurtT: -99, _prevHp: 100,    // damage watchdog -> slow HP regen after 12 s calm
+    vx: 0, vz: 0, vy: 0, onGround: true,
+    radius: 0.35,
+    aabb: { minX: -0.35, minZ: -0.35, maxX: 0.35, maxZ: 0.35 },
+  };
+
+  // world for vehicle/on-foot collision (city.colliders via SpatialHash)
+  setVehicleWorld(city || {});
+
+  // knockables from city POIs (stools + fruit carts)
+  let knock = opts.knockables || null;
+  if (!knock && city && city.pois &&
+      ((city.pois.stoolSpots || []).length || (city.pois.marketSpots || []).length)) {
+    knock = createKnockables(THREE, city, {
+      seed: opts.seed,
+      onKnock(it) {
+        state.knockHit = (state.knockHit || 0) + 1;
+        if (player.knockablesHit.length < 60)
+          player.knockablesHit.push({ x: it.x, z: it.z, kind: it.kind });
+      },
+    });
+    setKnockables(knock);
+    if (city.group) city.group.add(knock.group); // world-space, rides with city
+  }
+
+  const player = {
+    group, state, ch, pchar,
+    knockablesHit: [],
+    knockables: knock,
+    // autopilot for main's demo mode: player.autopilot.set({throttle,steer,brake})
+    autopilot: {
+      on: false,
+      cmd: { throttle: 0, steer: 0, brake: 0 },
+      set(cmd) { this.on = true; if (cmd) Object.assign(this.cmd, cmd); },
+      stop() { this.on = false; this.cmd.throttle = 0; this.cmd.steer = 0; this.cmd.brake = 0; },
+    },
+    camera: {
+      yaw: state.heading, pitch: 0.32, dist: 4.4,
+      lookCur: new THREE.Vector3(0, 1.4, 0),
+      snap: true, lastMouseT: -99, t: 0,
+      fpv: false,                    // first-person view (V key, batch 2026-12-09)
+      // gate-1 impact shake: transient offsets armed from state.impact, decay
+      // to EXACTLY zero; this.yaw/this.pitch are never written by the shake,
+      // so angles return to their deterministic values when it ends.
+      shakeT: 0, shakeDur: 0, shakeAmp: 0, shakeSeed: 0, lastImpactT: -99,
+      update(cam, dt) {
+        this.t += dt;
+        const headY = state.y + (state.onFoot ? 1.45 : 1.02);
+        // auto-follow vehicle heading while driving, unless mouse used recently
+        if (!state.onFoot && state.speed > 2.5 && this.t - this.lastMouseT > 2.0)
+          this.yaw += angDiff(this.yaw, state.heading) * (1 - Math.exp(-1.7 * dt));
+        if (this.fpv) {
+          // first-person (batch 2026-12-09): camera at head + 42 cm forward,
+          // look along yaw; pitch clamped to a sane eye range (orbit pitch
+          // runs to 1.25 rad — way too steep for a POV). Shared shake/lookAt
+          // below still applies.
+          const p = clamp(this.pitch, 0.06, 0.55);
+          const cpx = Math.cos(p), spx = Math.sin(p);
+          const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+          cam.position.set(state.x + fx * 0.42, headY + 0.05, state.z + fz * 0.42);
+          this.lookCur.set(cam.position.x + fx * cpx * 8, cam.position.y - spx * 8,
+            cam.position.z + fz * cpx * 8);
+        } else {
+        const distT = (state.onFoot ? 4.4 : 5.4) + clamp(state.speed / 22, 0, 1) * 1.9;
+        this.dist = damp(this.dist, distT, 3, dt);
+        const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+        const dx = Math.sin(this.yaw) * cp * this.dist;
+        const dy = sp * this.dist;
+        const dz = Math.cos(this.yaw) * cp * this.dist;
+        const px = state.x - dx, py = headY + dy, pz = state.z - dz;
+        if (this.snap) {
+          cam.position.set(px, py, pz);
+          this.lookCur.set(state.x, headY - 0.1, state.z);
+          this.snap = false;
+        } else {
+          const k = 1 - Math.exp(-7 * dt);
+          cam.position.x += (px - cam.position.x) * k;
+          cam.position.y += (py - cam.position.y) * k;
+          cam.position.z += (pz - cam.position.z) * k;
+          const k2 = 1 - Math.exp(-12 * dt);
+          this.lookCur.x += (state.x - this.lookCur.x) * k2;
+          this.lookCur.y += (headY - 0.1 - this.lookCur.y) * k2;
+          this.lookCur.z += (state.z - this.lookCur.z) * k2;
+        }
+        }   // end of fpv/else branch (batch 2026-12-09)
+        if (this.shakeT > 0 && this.shakeDur > 0) {
+          // impact shake: additive jitter, envelope k^2 over shakeDur (<=0.5 s),
+          // hits exactly 0 when shakeT runs out. lookCur itself is NOT modified.
+          const k = this.shakeT / this.shakeDur;              // 1 -> 0
+          const env = k * k;
+          const w = this.shakeSeed + (this.shakeDur - this.shakeT) * 55;
+          cam.position.x += Math.sin(w * 1.31) * this.shakeAmp * env;
+          cam.position.y += Math.sin(w * 1.73 + 2.1) * this.shakeAmp * 0.6 * env;
+          cam.position.z += Math.cos(w * 1.13 + 0.7) * this.shakeAmp * env;
+          const jx = Math.sin(w * 2.17 + 0.4) * this.shakeAmp * 1.6 * env;
+          const jy = Math.cos(w * 1.91 + 1.1) * this.shakeAmp * 1.2 * env;
+          cam.lookAt(this.lookCur.x + jx, this.lookCur.y + jy, this.lookCur.z);
+        } else {
+          cam.lookAt(this.lookCur);
+        }
+        if (cam.position.y < 0.35) cam.position.y = 0.35;
+      },
+    },
+  };
+
+  let phase = 0, prevEnter = 0, prevJump = 0, jumpQueued = false;
+  let prevPunch = 0, prevKick = 0;   // F/G edge triggers (melee, 2026-12-09)
+
+  // deck-follow (bridge fix, 2026-12-09): surface height under a point — 0
+  // everywhere except the bridge corridors (city.groundY). Worlds without
+  // groundY fall back to flat, so behaviour is unchanged there.
+  const groundAt = (x, z) => (city && typeof city.groundY === 'function') ? city.groundY(x, z) : 0;
+
+  function attachVehicle(v) {
+    state.vehicle = v;
+    v.state.occupied = true;
+    state.onFoot = false;
+    if (pchar) { if (pchar.hat) pchar.hat.visible = true; }
+    else ch.wearHelmet();
+    state.vx = state.vz = state.vy = 0;
+    state.y = groundAt(state.x, state.z);   // deck-follow: mount at surface height
+    state.radius = v.dims.r;
+    player.camera.dist = Math.max(player.camera.dist, 5.0);
+  }
+  function detachVehicle() {
+    const v = state.vehicle;
+    if (!v) return;
+    const h = v.state.heading;
+    const lx = -Math.cos(h), lz = Math.sin(h);       // left of vehicle
+    state.x = v.state.x + lx * (v.dims.r + 0.55);
+    state.z = v.state.z + lz * (v.dims.r + 0.55);
+    state.heading = h;
+    state.onFoot = true;
+    state.vehicle = null;
+    if (pchar) { if (pchar.hat) pchar.hat.visible = false; }
+    else ch.carryHelmet();
+    state.radius = 0.35;
+    v.state.occupied = false;
+    state.vx = state.vz = state.vy = 0;
+    state.y = groundAt(state.x, state.z);   // deck-follow: dismount at surface height
+    player.camera.snap = true;
+  }
+
+  player.attachVehicle = attachVehicle;
+  player.detachVehicle = detachVehicle;
+  player.teleport = function (x, z, heading) {
+    state.x = x; state.z = z; state.y = groundAt(x, z);   // deck-follow
+    if (heading !== undefined) state.heading = heading;
+    state.vx = state.vz = state.vy = 0;
+    state.onGround = true;
+    const v = state.vehicle;
+    if (v) {
+      v.state.x = x; v.state.z = z;
+      if (heading !== undefined) v.state.heading = state.heading;
+      v.state.vx = v.state.vz = 0;
+      v.state.speed = 0;
+    }
+    player.camera.snap = true;
+  };
+
+  // ---- rider arm IK (user 2026-12-09: "tay không chạm vào tay lái xe") ------
+  // The drive clip / boxy rider pose leaves the hands ~25-40 cm off the grip
+  // tubes (measured: shoulder->grip 0.525 m vs arm reach 0.418 m). After the
+  // mixer/pose writes arm rotations each frame, re-aim both arms with a
+  // minimal-twist two-bone solve so the wrists land ON the grips (vehicle-
+  // local ±0.225, 1.00, 0.31 — the 36_scooter.js TUBE() grip loop). Targets
+  // beyond reach clamp to full extension: fingers still wrap the tube.
+  const GRIPS = [new THREE.Vector3(-0.225, 1.00, 0.31), new THREE.Vector3(0.225, 1.00, 0.31)];
+  const _iw = [new THREE.Vector3(), new THREE.Vector3()];        // grips in world
+  const _aS = new THREE.Vector3(), _aC = new THREE.Vector3(), _aH = new THREE.Vector3();
+  const _aE = new THREE.Vector3(), _aD = new THREE.Vector3(), _aP = new THREE.Vector3();
+  const _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qC = new THREE.Quaternion();
+  const _vq = new THREE.Quaternion();
+  let ikBones = null;   // cached rig refs {up:[L,R], mid:[L,R], hand:[L,R]}
+
+  function aimBone(bone, childObj, dirW) {
+    // Rotate `bone` so its (bone -> childObj) world axis points along dirW,
+    // keeping the current twist: world-space delta conjugated into parent
+    // space, premultiplied onto the local quaternion.
+    bone.updateWorldMatrix(true, true);
+    bone.getWorldPosition(_aS); childObj.getWorldPosition(_aC);
+    _aC.sub(_aS);
+    if (_aC.lengthSq() < 1e-10) return;
+    _aC.normalize();
+    _qB.setFromUnitVectors(_aC, dirW);                 // delta, world space
+    bone.parent.getWorldQuaternion(_qC);               // Qp
+    _qA.copy(_qC).invert();
+    _qA.multiply(_qB).multiply(_qC);                   // Qp^-1 * delta * Qp
+    bone.quaternion.premultiply(_qA);
+  }
+
+  function ikArm(upper, mid, handObj, gripW, side, vq) {
+    // two-bone solve: shoulder S, elbow E, wrist H. Elbow on the pole side
+    // (outward + down + back in vehicle space) so the arms bow like real
+    // rider arms instead of folding backwards.
+    upper.updateWorldMatrix(true, true);
+    upper.getWorldPosition(_aS);
+    mid.getWorldPosition(_aC);
+    if (handObj) handObj.getWorldPosition(_aH);
+    else { _aH.set(0, -0.28, 0); mid.localToWorld(_aH); }
+    const L1 = _aS.distanceTo(_aC), L2 = _aC.distanceTo(_aH);
+    if (L1 < 1e-4 || L2 < 1e-4) return;
+    _aD.copy(gripW).sub(_aS);                          // shoulder -> grip
+    const d = clamp(_aD.length(), Math.abs(L1 - L2) + 0.02, L1 + L2 - 0.02);
+    _aD.normalize();
+    _aP.set(0.8 * side, -0.45, -0.35).applyQuaternion(vq);   // pole direction
+    _aP.addScaledVector(_aD, -_aP.dot(_aD));                  // make it ⟂ to dir
+    if (_aP.lengthSq() < 1e-8) { _aP.set(0, 1, 0).cross(_aD); }  // degenerate
+    _aP.normalize();
+    const cosA = clamp((d * d + L1 * L1 - L2 * L2) / (2 * d * L1), -1, 1);
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+    _aE.copy(_aS).addScaledVector(_aD, L1 * cosA).addScaledVector(_aP, L1 * sinA);
+    _aE.sub(_aS);
+    if (_aE.lengthSq() < 1e-10) return;
+    _aE.normalize();
+    aimBone(upper, mid, _aE);                          // upper arm -> elbow
+    // forearm -> grip, from the elbow's POST-aim world position
+    mid.getWorldPosition(_aC);
+    _aD.copy(gripW).sub(_aC);
+    if (_aD.lengthSq() < 1e-10) return;
+    _aD.normalize();
+    aimBone(mid, handObj, _aD);
+  }
+
+  function riderArmIK(v) {
+    if (!v || !v.group) return;
+    const g = v.group;
+    g.updateMatrixWorld(true);        // stale-matrixWorld trap: refresh first
+    group.updateMatrixWorld(true);    // rider pose was written earlier this frame
+    g.getWorldQuaternion(_vq);
+    for (let i = 0; i < 2; i++) { _iw[i].copy(GRIPS[i]); g.localToWorld(_iw[i]); }
+    let up, mid, hand;
+    if (pchar) {
+      if (!ikBones) {
+        const gb = (n) => pchar.group.getObjectByName(n);
+        ikBones = { up: [gb('UpperArmL'), gb('UpperArmR')],
+          mid: [gb('LowerArmL'), gb('LowerArmR')],
+          hand: [gb('HandL'), gb('HandR')] };
+      }
+      up = ikBones.up; mid = ikBones.mid; hand = ikBones.hand;
+    } else {
+      if (!ikBones) ikBones = { up: [ch.armL.sh, ch.armR.sh],
+        mid: [ch.armL.el, ch.armR.el], hand: [ch.armL.hand, ch.armR.hand] };
+      up = ikBones.up; mid = ikBones.mid; hand = ikBones.hand;
+    }
+    if (!up[0] || !up[1] || !mid[0] || !mid[1]) return;
+    for (let i = 0; i < 2; i++) {
+      // nearest-grip assignment by the elbow's vehicle-local x sign: the
+      // rig faces +Z (left = +X), but assignment-by-name broke when probes
+      // mirrored sides — sign comparison is robust to either convention.
+      mid[i].getWorldPosition(_aH); g.worldToLocal(_aH);
+      const side = _aH.x >= 0 ? 1 : -1;
+      ikArm(up[i], mid[i], hand[i], _iw[side > 0 ? 1 : 0], side, _vq);
+    }
+  }
+
+  // ---- main update ---------------------------------------------------------
+  player.update = function (dt, input, ctx) {
+    input = input || EMPTY_INPUT;
+    const cam = player.camera;
+    const t = (cam.t += 0);
+    // ---- death & respawn (user 2026-12-09: "Máu về 0 vẫn sống" was the bug) ----
+    if (state.health <= 0 && !state.dead) {
+      state.dead = true; state.deadT = 0;
+      state.vx = state.vz = state.vy = 0;
+      const v0 = state.vehicle;
+      if (v0 && v0.state) { v0.state.speed = 0; v0.state.vx = v0.state.vz = 0; }
+      const m0 = state.money || 0;
+      const fee = Math.min(m0, 20000 + Math.round(m0 * 0.1));   // hospital fee
+      state.money = m0 - fee;
+      if (ctx && ctx.state) ctx.state.deaths = (ctx.state.deaths || 0) + 1;
+      if (ctx && ctx.hud && ctx.hud.toast)
+        ctx.hud.toast('BẠN ĐÃ GỤC!' + (fee > 0 ? ' Phí cấp cứu −' + fee.toLocaleString('en-US') + '₫' : ''),
+          'You went down!' + (fee > 0 ? ' Hospital fee −' + fee.toLocaleString('en-US') + 'đ' : ''), '#ff5544');
+      console.log('[death] health<=0 -> dead, fee', fee);
+    }
+    if (state.dead) {
+      input.mouseDx = 0; input.mouseDy = 0;   // consume even while down
+      state.deadT += dt;
+      if (state.deadT > 2.5) {
+        state.dead = false; state.health = 100;
+        state.stamina = 100; state.staminaLock = false;   // full battery on respawn
+        // respawn: died in water -> nearest shore; else where you fell (v1)
+        if (city && typeof city.waterAt === 'function' &&
+            city.waterAt(state.x, state.z, Math.max(state.y, 0.2))) {
+          const sh = typeof city.shoreNear === 'function' ? city.shoreNear(state.x, state.z) : null;
+          if (sh) { state.x = sh.x; state.z = sh.z; }
+        }
+        if (city && typeof city.groundY === 'function') state.y = city.groundY(state.x, state.z);
+        state.onGround = true; state.vy = 0;
+        if (ctx && ctx.hud && ctx.hud.toast) ctx.hud.toast('HỒI SINH', 'Respawned — full health', '#8f8');
+        player.camera.snap = true;
+      }
+      return;   // frozen while down: no movement, no melee, no water net
+    }
+    // damage watchdog + slow regen (batch 2026-12-09): ANY hp drop stamps
+    // lastHurtT — works for impacts/water/trains without touching those
+    // modules; 12 s of calm then +2.5 HP/s back to full.
+    if (state.health !== state._prevHp) {
+      if (state.health < state._prevHp) state.lastHurtT = cam.t;
+      state._prevHp = state.health;
+    }
+    if (state.health > 0 && state.health < 100 && cam.t - state.lastHurtT > 12)
+      state.health = clamp(state.health + 2.5 * dt, 0, 100);
+    // mouse orbit (consume deltas so main can pass raw movementX/Y — from
+    // pointer lock OR drag-orbit). lastMouseT makes the vehicle auto-follow
+    // below yield to the user IMMEDIATELY and never fight it.
+    if (input.mouseDx !== 0 || input.mouseDy !== 0) {
+      cam.yaw += input.mouseDx * 0.0026;
+      cam.pitch = clamp(cam.pitch + input.mouseDy * 0.0022, 0.06, 1.25);
+      cam.lastMouseT = cam.t;
+      input.mouseDx = 0; input.mouseDy = 0;
+    }
+    if (input.zoom) cam.dist = clamp(cam.dist + input.zoom * 0.004, 2.4, 12);
+
+    // gate-1 camera shake: collision code drops {t,speed,x,z,kind} into
+    // state.impact on significant hits. A NEW t = a new impact (event-like);
+    // arm a short damped shake, amplitude proportional to impact speed.
+    // Decay runs on the fixed step, so it is deterministic under __demoStep.
+    const imp = ctx && ctx.state ? ctx.state.impact : null;
+    if (imp && imp.t !== cam.lastImpactT) {
+      cam.lastImpactT = imp.t;
+      const sp = Math.abs(imp.speed || 0);
+      if (sp > 0.5) {
+        cam.shakeDur = clamp(0.22 + sp * 0.012, 0.25, 0.5);    // <= 0.5 s
+        cam.shakeT = cam.shakeDur;
+        cam.shakeAmp = clamp(0.03 + sp * 0.016, 0.03, 0.3);    // metres
+        cam.shakeSeed = Math.random() * 100;
+      }
+    }
+    if (cam.shakeT > 0) cam.shakeT = Math.max(0, cam.shakeT - dt);
+
+    const ap = player.autopilot;
+    const apCmd = ap && ap.on ? ap.cmd : null;
+
+    if (state.onFoot) {
+      // --- movement relative to camera yaw ---
+      let F, S, run;
+      if (apCmd) {
+        F = clamp(apCmd.throttle, -1, 1);
+        S = clamp(apCmd.steer, -1, 1);
+        run = apCmd.throttle > 0.7;
+      } else {
+        F = (input.f ? 1 : 0) - (input.b ? 1 : 0);
+        S = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+        run = !!input.run;
+      }
+      const cfx = Math.sin(cam.yaw), cfz = Math.cos(cam.yaw);
+      // screen-RIGHT vector = (−cfz, cfx). (cfz,−cfx) pointed screen-LEFT —
+      // that mirrored A/D strafe vs the camera (user report 2026-12-09).
+      const rtx = -cfz, rtz = cfx;
+      let mx = cfx * F + rtx * S, mz = cfz * F + rtz * S;
+      const ml = Math.hypot(mx, mz);
+      if (ml > 0.01) { mx /= ml; mz /= ml; }
+      // stamina (batch 2026-12-09): sprinting drains, resting refills; an
+      // empty battery locks the sprint out until 30 so the bar can't strobe
+      // at the edge. Drain uses the PRE-lock intent, so holding Shift with an
+      // empty bar keeps it pinned at 0 (no regen oscillation) — release to
+      // recover. Autopilot (demo recordings) ignores stamina.
+      if (!apCmd) {
+        const wantRun = run;
+        if (wantRun && ml > 0.01 && state.onGround) state.stamina = clamp(state.stamina - 22 * dt, 0, 100);
+        else state.stamina = clamp(state.stamina + 14 * dt, 0, 100);
+        if (state.stamina <= 0.5) state.staminaLock = true;
+        else if (state.stamina >= 30) state.staminaLock = false;
+        if (state.staminaLock) run = false;
+      }
+      const spd = ml > 0.01 ? (run ? TUN.run : TUN.walk) : 0;
+      state.vx = damp(state.vx, mx * spd, 12, dt);
+      state.vz = damp(state.vz, mz * spd, 12, dt);
+      if (ml > 0.01) {
+        const want = Math.atan2(mx, mz);
+        state.heading += angDiff(state.heading, want) * (1 - Math.exp(-10 * dt));
+      }
+      state.speed = Math.hypot(state.vx, state.vz);
+
+      // jump
+      const jumpNow = apCmd ? false : !!input.jump;
+      if (jumpNow && !prevJump && state.onGround) { state.vy = TUN.jump; state.onGround = false; }
+      prevJump = jumpNow;
+      if (!state.onGround) {
+        state.vy -= 16 * dt;
+        state.y += state.vy * dt;
+        // deck-follow: land on the surface underfoot (bridge decks), not 0
+        const gyl = groundAt(state.x, state.z);
+        if (state.y <= gyl) { state.y = gyl; state.vy = 0; state.onGround = true; }
+      }
+
+      state.x += state.vx * dt;
+      state.z += state.vz * dt;
+      const hitInfo = { kind: 'wall', speed: 0, x: state.x, z: state.z };
+      const hit = collideCircle(state, 0.35, hitInfo);
+      if (hit > 0) {
+        state.vx *= 0.4; state.vz *= 0.4;
+        if (hit > 1.2) applyImpact(ctx, state, hitInfo);   // bump: sound + camera contract
+      }
+      if (knock && state.speed > 3) knock.checkCircle(state.x, state.z, 0.5, state.speed);
+
+      // ---- melee: F = punch, G = kick (user 2026-12-09 "đấm, đá... ra tiền") ----
+      // Edge-triggered like E. Cone hit-test against traffic peds, aimed by
+      // CAMERA forward (standing still: heading is stale, camera is truth).
+      if ((input.punch && !prevPunch) || (input.kick && !prevKick)) {
+        const kick = !!(input.kick && !prevKick);
+        const mult = kick ? 1.6 : 1;
+        const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
+        const reach = (state.weapon === 'stick' ? 3.0 : 2.1) * (kick ? 1.15 : 1);
+        const pl = (ctx && ctx.traffic && ctx.traffic.peds) || null;
+        let best = -1, bestD = 1e9;
+        if (pl) for (let i = 0; i < pl.length; i++) {
+          const q = pl[i];
+          if (q.down > 0) continue;
+          const dx = q.x - state.x, dz = q.z - state.z;
+          const d = Math.hypot(dx, dz);
+          if (d > reach || d >= bestD) continue;
+          if (d > 0.01 && (dx * fx + dz * fz) / d < 0.15) continue;  // in front only
+          best = i; bestD = d;
+        }
+        if (best >= 0 && ctx.traffic.hitPed(best, state.x, state.z, mult)) {
+          // combo chain (batch 2026-12-09): hits within 2.5 s stack +15% each
+          if (cam.t - state.comboT > 2.5) state.combo = 0;
+          state.combo++; state.comboT = cam.t;
+          const cmb = 1 + 0.15 * (state.combo - 1);
+          let amt = 4000 + Math.floor(Math.random() * 12000);
+          amt = Math.round(amt * mult * (state.weapon === 'stick' ? 2 : 1) * cmb / 1000) * 1000;
+          state.money = (state.money || 0) + amt;
+          if (ctx.police && ctx.police.addHeat) ctx.police.addHeat(0.08);  // assault!
+          if (ctx.audio && ctx.audio.impact) ctx.audio.impact('ped', 9);
+          if (ctx.hud && ctx.hud.toast) {
+            const ctag = state.combo >= 2 ? 'COMBO ×' + state.combo + ' — ' : '';
+            ctx.hud.toast(ctag + (kick ? 'Đá' : 'Đấm') + ' một người: +' + amt.toLocaleString('en-US') + '₫',
+              ctag + (kick ? 'Kicked' : 'Punched') + ' a pedestrian: +' + amt.toLocaleString('en-US') + 'đ', '#ffd24a');
+          }
+        }
+      }
+      prevPunch = !!input.punch; prevKick = !!input.kick;
+
+      // deck-follow (bridge fix): stay glued to the surface underfoot — walk
+      // up ramps/decks, and step off edges (drop > 0.35 m) into a real fall
+      if (state.onGround) {
+        const gy = groundAt(state.x, state.z);
+        if (gy >= state.y) state.y = gy;
+        else if (state.y - gy > 0.35) state.onGround = false;
+        else state.y = gy;
+      }
+
+      // walk cycle: real rig clips keyed by speed (playbackRate = mps/base
+      // kills foot-slide); boxy rig keeps the procedural pose + bob
+      const runF = clamp((state.speed - TUN.walk) / (TUN.run - TUN.walk), 0, 1);
+      if (pchar) {
+        pchar.setPose(state.speed < 0.15 ? 'stand'
+          : state.speed < TUN.walk + 0.5 ? 'walk'
+          : state.speed < TUN.run - 0.6 ? 'jog' : 'run');
+        pchar.setSpeed(state.speed);
+        group.position.set(state.x, state.y, state.z);
+        group.rotation.y = state.heading;
+      } else {
+      const stride = lerp(0.85, 1.45, runF);
+      phase += (state.speed / stride) * Math.PI * 2 * dt;
+      const amp = state.speed > 0.05 ? lerp(0.5, 0.95, runF) : 0;
+      poseCharacter(ch, {
+        phase, amp, runF, air: !state.onGround, t: cam.t, rider: false,
+      });
+      // body bob + ground placement
+      const bob = state.onGround ? Math.abs(Math.sin(phase)) * 0.045 * (amp / 0.95) : 0;
+      group.position.set(state.x, state.y + bob, state.z);
+      group.rotation.y = state.heading;
+      }
+
+      // enter vehicle (edge-triggered)
+      const enterNow = !!input.enter;
+      if (enterNow && !prevEnter) {
+        const near = vehiclesNear(state.x, state.z, 2.5);
+        if (near.length) attachVehicle(near[0]);
+      }
+      prevEnter = enterNow;
+    } else {
+      // --- in vehicle ---
+      const v = state.vehicle;
+      if (!v) {
+        state.onFoot = true; state.vehicle = null;
+        if (pchar) { if (pchar.hat) pchar.hat.visible = false; }
+        else ch.carryHelmet();
+      }
+      else {
+        let cmd;
+        if (apCmd) cmd = { throttle: apCmd.throttle, steer: apCmd.steer, brake: apCmd.brake };
+        else cmd = {
+          throttle: input.f ? 1 : 0,
+          brake: (input.b || input.brake) ? 1 : 0,
+          // heading+ = screen-LEFT (forward=(sin h,cos h), cam behind looks
+          // +Z, screen-right = −X). So input.left must drive steer +1 — the
+          // old mapping mirrored the wheel (user report 2026-12-09).
+          steer: (input.left ? 1 : 0) - (input.right ? 1 : 0),
+          boost: !!input.run,   // nitro (batch 2026-12-09): Shift while riding
+        };
+        v.update(dt, cmd);
+        const vs = v.state;
+        // vehicle-vs-vehicle (other REAL bodies): resolve before syncing to state
+        const vhit = collideVehicleBodies(vs, v.dims.r);
+        state.x = vs.x; state.z = vs.z; state.y = vs.y;
+        state.heading = vs.heading; state.speed = vs.speed;
+        state.radius = v.dims.r;
+        state.aabb.minX = vs.aabb.minX; state.aabb.maxX = vs.aabb.maxX;
+        state.aabb.minZ = vs.aabb.minZ; state.aabb.maxZ = vs.aabb.maxZ;
+        // gate-1 consequences: static crash (vs._hit surfaced by vehicle.update)
+        // + ramming another real vehicle. applyImpact throttles + writes the
+        // GH.state.impact camera contract, health loss, police heat and sound.
+        if (vs._hit) { applyImpact(ctx, state, vs._hit); vs._hit = null; }
+        if (vhit) applyImpact(ctx, state, vhit);
+        // Rider sits on the seat anchor. 35_chars.js retargets clips to
+        // quaternion-only, so the drive clip's hips do NOT drop toward the
+        // seat — compensate 0.81 below the seat anchor (hips land ~8cm on it).
+        // If the lib restores root motion / applies DRIVE_DROP internally,
+        // change back to 0.42.
+        const seat = v.group.localToWorld(v.seatLocal.clone());
+        // lean the rider 10 cm toward the bars (batch 2026-12-09): the drive
+        // clip's arms are ~10 cm short of the grip tube from the pure seat
+        // anchor — the arm IK below closes the rest.
+        const leanX = Math.sin(vs.heading) * 0.10, leanZ = Math.cos(vs.heading) * 0.10;
+        if (pchar) {
+          pchar.setPose('drive');
+          pchar.setSpeed(vs.speed);
+          group.position.set(seat.x + leanX, seat.y - 0.81, seat.z + leanZ);
+        } else {
+          group.position.set(seat.x + leanX, seat.y - 0.78, seat.z + leanZ);
+          poseCharacter(ch, { phase: 0, amp: 0, runF: 0, air: false, t: cam.t, rider: true });
+        }
+        group.rotation.y = vs.heading;
+
+        // engine audio hook (every frame while driving)
+        if (ctx && ctx.audio && ctx.audio.engine)
+          ctx.audio.engine(v.type, vs.speed, Math.max(vs.throttle, vs.brake ? -0.4 : 0));
+
+        // exit vehicle (edge-triggered)
+        const enterNow = !!input.enter;
+        if (enterNow && !prevEnter) detachVehicle();
+        prevEnter = enterNow;
+      }
+    }
+
+    // ---- water safety net (water-fix, gate 1) ------------------------------
+    // The player must NEVER stand on water. Shore colliders in 20_city.js
+    // block normal movement; this net covers teleports/spawns/collision bugs
+    // (and works even while the normAABB lowercase-key bug keeps colliders
+    // dead). Teleport to the nearest shore (city.shoreNear), bail out on foot
+    // — the vehicle is pushed ashore too so it is not left in the water —
+    // and take drown damage. waterRespawns counts events for tests/HUD.
+    { // waterRespawns starts at 0 (mandate); the net below increments it
+      const gs0 = (ctx && ctx.state) ||
+        (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
+      if (gs0 && gs0.waterRespawns === undefined) gs0.waterRespawns = 0;
+    }
+    if (city && typeof city.waterAt === 'function' &&
+        city.waterAt(state.x, state.z, state.y)) {
+      const sh = typeof city.shoreNear === 'function'
+        ? city.shoreNear(state.x, state.z) : null;
+      const nx = sh ? sh.x : state.x, nz = sh ? sh.z : state.z;
+      const v = state.vehicle;
+      if (v) {                       // was riding: push the vehicle ashore, drop it
+        v.state.x = nx; v.state.z = nz; v.state.y = 0;
+        v.state.vx = v.state.vz = 0; v.state.speed = 0;
+        v.state.occupied = false;
+        if (v.group) v.group.position.set(nx, 0, nz);
+      }
+      state.vehicle = null;
+      state.onFoot = true;
+      if (pchar) { if (pchar.hat) pchar.hat.visible = false; }
+      else ch.carryHelmet();
+      state.x = nx; state.z = nz; state.y = 0;
+      state.vx = state.vz = state.vy = 0;
+      state.onGround = true;
+      state.radius = 0.35;
+      state.aabb.minX = nx - 0.35; state.aabb.maxX = nx + 0.35;
+      state.aabb.minZ = nz - 0.35; state.aabb.maxZ = nz + 0.35;
+      state.health = clamp((state.health === undefined ? 100 : state.health) - 10, 0, 100);
+      const gs = (ctx && ctx.state) ||
+        (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
+      if (gs) {
+        if (gs.waterRespawns === undefined) gs.waterRespawns = 0;
+        gs.waterRespawns++;
+        // toast throttled to one per 3 s of cam time (a stuck respawn chain
+        // must not spam the HUD); the console log fires on every event.
+        if (!cam.waterToastT || cam.t - cam.waterToastT > 3) {
+          cam.waterToastT = cam.t;
+          if (ctx && ctx.hud && ctx.hud.toast)
+            ctx.hud.toast('Rơi xuống nước! −10 máu', 'Fell into the water! −10 HP');
+        }
+      }
+      console.log('[water] respawn -> shore', nx.toFixed(1), nz.toFixed(1),
+        'health', state.health, 'waterRespawns', gs ? gs.waterRespawns : '?');
+      group.position.set(state.x, state.y, state.z);
+      player.camera.snap = true;
+    }
+
+    // scarf trail simulation (local space of torso; boxy rig only)
+    if (!pchar) {
+    const wind = clamp(state.speed / TUN.run, 0, 1);
+    let prevX = 0, prevY = 0.52, prevZ = -0.12;
+    for (let i = 0; i < ch.scarfSegs.length; i++) {
+      const s = ch.scarfSegs[i];
+      const tx = prevX + Math.sin(cam.t * 7 + i * 1.4) * 0.045 * (0.3 + wind);
+      const ty = prevY - 0.045 - wind * 0.02;
+      const tz = prevZ - 0.09 - wind * 0.22;   // hug the back; fly back when moving
+      const k = 1 - Math.exp(-13 * dt);
+      s.px += (tx - s.px) * k; s.py += (ty - s.py) * k; s.pz += (tz - s.pz) * k;
+      s.mesh.position.set(s.px, s.py, s.pz);
+      prevX = s.px; prevY = s.py; prevZ = s.pz;
+    }
+    }
+
+    if (pchar) pchar.update(dt);   // step the player's AnimationMixer
+    // hands ON the grips (batch 2026-12-09): runs after the mixer/pose so it
+    // overrides the clip's arm rotations; both rigs (pchar bones, boxy sh/el).
+    if (state.vehicle && !state.dead) riderArmIK(state.vehicle);
+    if (knock) knock.update(dt);
+
+    // first-person: hide the rider rig so the POV camera sits "in" the head
+    group.visible = !player.camera.fpv;
+
+    // on-foot AABB for traffic-agent collisions
+    if (state.onFoot) {
+      state.aabb.minX = state.x - 0.35; state.aabb.maxX = state.x + 0.35;
+      state.aabb.minZ = state.z - 0.35; state.aabb.maxZ = state.z + 0.35;
+    }
+  };
+
+  // place at start (pois.start or origin)
+  const st0 = (city && city.pois && city.pois.start) || null;
+  if (st0) player.teleport(st0.x, st0.z, st0.heading || 0);
+  return player;
+}

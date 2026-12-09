@@ -1,0 +1,354 @@
+// 34_police.js — heat system + police scooter chasers.
+// Heat 0..3 stars: raised by speeding (> TUN.heatSpeed), running red lights,
+// crashing into police. Chasers pursue along city.roads with lookahead, ram
+// you. Lose them by getting >120 m away for 6 s or crossing Long Bien bridge.
+// Busted at 3 stars (chaser within 1.2 m for 2 s): flash, -10% money, heat
+// reset, respawn at nearest road. No gore, no weapons.
+import { KIT, LAYOUT, TUN, clamp, damp } from './00_const.js';
+import { collideCircle } from './32_vehicles.js';
+import { getLib } from '../world/35_chars.js';
+
+// round 4: cop riders render through 35_chars.js when the lib is loaded
+// (worker / suits / casual templates, dark-navy recolor + helmet)
+const COP_TPL = [5, 0, 1];
+
+function angDiff(a, b) {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+export function createPolice(THREE, city, opts) {
+  opts = opts || {};
+  const lib = opts.lib || getLib();
+  const group = new THREE.Group();
+  if (city && city.group) city.group.add(group); // world-space chasers
+
+  // shared geometry/materials (chasers are cheap clones)
+  const lam = (c, e) => new THREE.MeshLambertMaterial({ color: c, emissive: e || 0x000000 });
+  const mBody = lam(KIT.police), mStripe = lam(KIT.policeStripe);
+  const mDark = lam(KIT.steelDark), mSkin = lam(KIT.skin), mHelmet = lam(KIT.line);
+  const gBody = new THREE.BoxGeometry(0.26, 0.30, 1.00);
+  const gStripe = new THREE.BoxGeometry(0.28, 0.10, 0.62);
+  const gWheel = new THREE.CylinderGeometry(0.26, 0.26, 0.09, 10);
+  const gTorso = new THREE.BoxGeometry(0.30, 0.42, 0.20);
+  const gHead = new THREE.SphereGeometry(0.105, 10, 8);
+  const gLight = new THREE.BoxGeometry(0.13, 0.09, 0.11);
+  const gBar = new THREE.BoxGeometry(0.34, 0.04, 0.06);
+
+  let heat = 0;
+  const chasers = [];
+  let spawnCd = 0, redT = 0, redCd = 0, bumpCd = 0, loseT = 0, bustT = 0;
+  let t = 0;
+  const police = {
+    group,
+    get heat() { return heat; },
+    // round (not floor): heat decays continuously, so floor(2.99)=2 would
+    // silently drop the top star the moment heat slips below 3.0
+    get stars() { return clamp(Math.round(heat), 0, 3); },
+    bustedCount: 0,
+  };
+
+  function buildChaser(x, z, heading) {
+    const g = new THREE.Group();
+    const body = new THREE.Group();
+    g.add(body);
+    const add = (geo, mat, px, py, pz, rx) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(px, py, pz);
+      if (rx) m.rotation.x = rx;
+      body.add(m);
+      return m;
+    };
+    add(gBody, mBody, 0, 0.45, 0);
+    add(gStripe, mStripe, 0, 0.52, -0.05);
+    add(new THREE.BoxGeometry(0.24, 0.07, 0.45), mDark, 0, 0.62, -0.15); // seat
+    add(new THREE.BoxGeometry(0.20, 0.40, 0.06), mBody, 0, 0.60, 0.48);  // shield
+    const wl = add(gWheel, mDark, 0, 0.26, 0.58); wl.rotation.z = Math.PI / 2;
+    const wr = add(gWheel, mDark, 0, 0.26, -0.55); wr.rotation.z = Math.PI / 2;
+    // rider: real rig in drive pose (navy palette + helmet); boxy fallback
+    let cchar = null;
+    if (lib) {
+      cchar = lib.spawn(COP_TPL[chasers.length % COP_TPL.length], {
+        pose: 'drive', hat: 'helmet', hatColor: 0x182642,
+        palette: lib.randomColors(Math.random,
+          { shirt: 0x1B2A4A, pants: 0x131F38, shoes: 0x0E0E0E }),
+      });
+      // Seat top ~0.655 (box y 0.62 h 0.07). The drive clip keeps hips ~0.894
+      // above origin (quaternion-only retarget, no root drop), so the origin
+      // goes 0.81 below the seat: 0.655 - 0.81 = -0.155. If the lib restores
+      // root motion / applies DRIVE_DROP internally, change back to 0.235.
+      cchar.group.position.set(0, -0.155, -0.12);
+      body.add(cchar.group);
+    } else {
+      add(gTorso, mBody, 0, 0.92, -0.12);
+      add(gHead, mSkin, 0, 1.22, -0.10);
+      add(new THREE.SphereGeometry(0.115, 10, 8), mHelmet, 0, 1.26, -0.10);
+    }
+    // light bar (per-chaser cloned materials so flash phase is independent)
+    add(gBar, mDark, 0, 1.06, 0.30);
+    const matL = lam(KIT.uiRed, KIT.uiRed);
+    const matR = lam(0x38e1ff, 0x38e1ff);
+    add(gLight, matL, -0.11, 1.12, 0.30);
+    add(gLight, matR, 0.11, 1.12, 0.30);
+    g.position.set(x, 0, z);
+    g.rotation.y = heading;
+    g.scale.setScalar(0.01);
+    group.add(g);
+    return {
+      x, z, heading, speed: 0, steer: 0, throttle: 1, brake: 0, vx: 0, vz: 0,
+      targetSpeed: 12, group: g, body, matL, matR, char: cchar,
+      phase: chasers.length * 2.13,               // deterministic flash offset
+      mode: 'in', mt: 0,
+    };
+  }
+
+  function spawnChaser(x, z) {
+    const ps = opts.player && opts.player.state;
+    const heading = ps ? Math.atan2(ps.x - x, ps.z - z) : 0;
+    const c = buildChaser(x, z, heading);
+    chasers.push(c);
+    const ctxAudio = police._ctxAudio;
+    if (ctxAudio && ctxAudio.horn) ctxAudio.horn('police');
+    return c;
+  }
+  police.spawnChaser = spawnChaser;
+  police._chasers = chasers;   // debug hook for the crowd_test page; not API
+
+  function clear() {
+    for (const c of chasers) if (c.mode !== 'out') { c.mode = 'out'; c.mt = 0; }
+    heat = 0; loseT = 0; bustT = 0;
+  }
+  police.clear = clear;
+
+  police.setHeat = function (n) {
+    heat = clamp(n, 0, 3);
+    if (heat <= 0) clear();
+  };
+
+  // addHeat(n) — bump heat by n (collision / recklessness consequence). Clamped
+  // 0..3; update() spawns chasers up to `stars` and syncs ps.heat from it, so a
+  // single fast crash or running a pedestrian over escalates the wanted level.
+  police.addHeat = function (n) {
+    if (!n) return;
+    heat = clamp(heat + n, 0, 3);
+  };
+
+  // pick a road node 45..90 m from the player to spawn a chaser
+  function roadSpawnPoint(px, pz) {
+    const roads = city && city.roads;
+    if (roads && roads.nodes && roads.nodes.length) {
+      let best = null, bestScore = -1;
+      for (const n of roads.nodes) {
+        const d = Math.hypot(n.x - px, n.z - pz);
+        if (d < 40 || d > 95) continue;
+        const score = -Math.abs(d - 65);
+        if (score > bestScore) { bestScore = score; best = n; }
+      }
+      if (best) return { x: best.x, z: best.z };
+    }
+    const a = (px * 0.37 + pz * 0.71 + t) % (Math.PI * 2);
+    return { x: px + Math.sin(a) * 55, z: pz + Math.cos(a) * 55 };
+  }
+
+  function chaserThink(c, dt, px, pz, pvx, pvz) {
+    const tx = px + pvx * 0.8, tz = pz + pvz * 0.8;   // lookahead target
+    let gx = tx, gz = tz;
+    const roads = city && city.roads;
+    const distP = Math.hypot(px - c.x, pz - c.z);
+    if (roads && roads.nodes && roads.nodes.length && distP > 26) {
+      const near = roads.nearest(c.x, c.z);
+      const node = near && near.node;
+      if (node) {
+        const ni = node.i !== undefined ? node.i : roads.nodes.indexOf(node);
+        let best = null, bestD = Infinity;
+        for (const e of roads.edges) {
+          let other = -1;
+          if (e.a === ni) other = e.b;
+          else if (e.b === ni) other = e.a;
+          else continue;
+          const nd = roads.nodes[other];
+          if (!nd) continue;
+          const d = Math.hypot(nd.x - gx, nd.z - gz) +
+                    Math.hypot(nd.x - c.x, nd.z - c.z) * 0.12;
+          if (d < bestD) { bestD = d; best = nd; }
+        }
+        if (best) { gx = best.x; gz = best.z; }
+      }
+    }
+    const want = Math.atan2(gx - c.x, gz - c.z);
+    const d = angDiff(c.heading, want);
+    c.steer = clamp(d * 2.4, -1, 1);
+    c.throttle = Math.abs(d) > 2.0 ? 0.25 : 1;
+    c.brake = Math.abs(d) > 2.5 && c.speed > 9 ? 1 : 0;
+    // close & slow -> creep onto the player so a bust can complete;
+    // otherwise pursuit speed scales with distance
+    c.targetSpeed = (distP < 3.5 && c.speed < 9)
+      ? clamp(distP * 1.3 + 0.6, 1.0, 4.5)
+      : clamp(distP * 0.85, 5, 26);
+  }
+
+  function doBust(ps) {
+    police.bustedCount++;
+    if (opts.onFlash) opts.onFlash();
+    if (ps) {
+      ps.money = Math.round((ps.money || 0) * 0.9);   // lose 10% money
+      const roads = city && city.roads;
+      let rx = ps.x, rz = ps.z, rh = ps.heading || 0;
+      if (roads && roads.nearest) {
+        const near = roads.nearest(ps.x, ps.z);
+        if (near && near.node) {
+          rx = near.node.x; rz = near.node.z;
+          rh = Math.atan2(ps.x - rx, ps.z - rz);
+        }
+      }
+      if (opts.player && opts.player.teleport) opts.player.teleport(rx, rz, rh);
+      else { ps.x = rx; ps.z = rz; ps.heading = rh; ps.speed = 0; }
+    }
+    heat = 0;
+    clear();
+  }
+
+  police.update = function (dt, ctx, playerState) {
+    t += dt;
+    ctx = ctx || {};
+    police._ctxAudio = ctx.audio;
+    const ps = playerState || (opts.player && opts.player.state) || null;
+    if (!ps) return;
+    const px = ps.x, pz = ps.z;
+    const pvx = ps.vx || 0, pvz = ps.vz || 0;
+    const speed = ps.speed || 0;
+
+    // ---- heat sources ----
+    // speeding heat is per-vehicle: 85% of that vehicle's top speed. A single
+    // global threshold sat above every vehicle's vmax (fastest = motor 22 m/s),
+    // so the headline "speed to attract police" mechanic could never trigger.
+    const vt = ps.vehicle && ps.vehicle.type && TUN.veh[ps.vehicle.type]
+      ? TUN.veh[ps.vehicle.type] : null;
+    const hs = vt ? vt.v * 0.85 : TUN.heatSpeed;
+    if (speed > hs) heat = clamp(heat + 0.22 * dt, 0, 3);
+    redCd = Math.max(0, redCd - dt);
+    bumpCd = Math.max(0, bumpCd - dt);
+    const light = ctx.traffic && ctx.traffic.lightsAt ? ctx.traffic.lightsAt(px, pz, 6) : null;
+    if (light === 'red' && speed > 4) {
+      redT += dt;
+      if (redT > 0.35 && redCd <= 0) { heat = clamp(heat + 0.9, 0, 3); redCd = 6; redT = 0; }
+    } else redT = Math.max(0, redT - dt * 2);
+    if (speed < hs * 0.6) heat = clamp(heat - 0.035 * dt, 0, 3);
+    ps.heat = heat;
+
+    // ---- spawn chasers up to star count ----
+    const stars = police.stars;
+    spawnCd = Math.max(0, spawnCd - dt);
+    const active = chasers.filter((c) => c.mode !== 'out').length;
+    if (stars > 0 && active < stars && spawnCd <= 0) {
+      const p = roadSpawnPoint(px, pz);
+      spawnChaser(p.x, p.z);
+      spawnCd = 2.5;
+    }
+
+    // ---- bridge escape (Long Bien) ----
+    const lb = LAYOUT.longBien;
+    const lbMid = (lb.x0 + lb.x1) / 2;
+    const onBridge = px > lbMid && Math.abs(pz - lb.z) < 30;
+    if (onBridge && chasers.length) { clear(); return; }
+
+    // ---- chaser update ----
+    let minDist = Infinity;
+    let closest = null;
+    for (let i = chasers.length - 1; i >= 0; i--) {
+      const c = chasers[i];
+      c.mt += dt;
+      if (c.char) { c.char.setSpeed(c.speed); c.char.update(dt); }
+      if (c.mode === 'in') {
+        const s = clamp(c.mt / 0.25, 0, 1);
+        c.group.scale.setScalar(s);
+        if (s >= 1) c.mode = 'run';
+      } else if (c.mode === 'out') {
+        const s = clamp(1 - c.mt / 0.35, 0, 1);
+        c.group.scale.setScalar(s);
+        if (s <= 0) {
+          group.remove(c.group);
+          if (c.char) c.char.dispose();   // free the cloned skin buffers
+          chasers.splice(i, 1);
+          continue;
+        }
+      } else {
+        // despawn at bridge mid (chasers won't follow onto the bridge)
+        if (c.x > lbMid && Math.abs(c.z - lb.z) < 30) { c.mode = 'out'; c.mt = 0; continue; }
+        chaserThink(c, dt, px, pz, pvx, pvz);
+        const distH = Math.hypot(px - c.x, pz - c.z);
+        if (distH < 1.4) {
+          // bust hover: snap onto the player and creep so the 2 s window
+          // can complete instead of oscillating around them
+          c.heading = Math.atan2(px - c.x, pz - c.z);
+          c.steer = 0;
+          c.speed = Math.min(1.2, distH * 1.5);
+        }
+        const sf = clamp(c.speed / 6, 0, 1);
+        c.heading += c.steer * 2.6 * sf * dt;
+        if (c.speed < c.targetSpeed) c.speed = Math.min(c.targetSpeed, c.speed + 7 * dt);
+        else c.speed = Math.max(c.targetSpeed, c.speed - 10 * dt);
+        c.vx = Math.sin(c.heading) * c.speed;
+        c.vz = Math.cos(c.heading) * c.speed;
+        c.x += c.vx * dt;
+        c.z += c.vz * dt;
+        collideCircle(c, 0.55);
+        // separation between chasers
+        for (const o of chasers) {
+          if (o === c || o.mode !== 'run') continue;
+          const dx = c.x - o.x, dz = c.z - o.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < 2.25 && d2 > 1e-6) {
+            const d = Math.sqrt(d2);
+            c.x += (dx / d) * (1.5 - d) * 0.5;
+            c.z += (dz / d) * (1.5 - d) * 0.5;
+          }
+        }
+        c.group.position.set(c.x, 0, c.z);
+        c.group.rotation.y = c.heading;
+        c.body.rotation.z = -c.steer * 0.3 * clamp(c.speed / 12, 0, 1);
+        // siren flash (faster while about to get busted)
+        const flashRate = bustT > 0 ? 14 : 7;
+        c.phase += dt * flashRate;
+        const on = Math.sin(c.phase) > 0;
+        c.matL.emissiveIntensity = on ? 1.4 : 0.15;
+        c.matR.emissiveIntensity = on ? 0.15 : 1.4;
+        // ram / crash into police -> push + heat
+        const dx = px - c.x, dz = pz - c.z;
+        const d = Math.hypot(dx, dz);
+        if (d < minDist) { minDist = d; closest = c; }
+        if (d < 1.5 && c.speed > 3 && bumpCd <= 0) {
+          const nx = dx / (d || 1), nz = dz / (d || 1);
+          if (ps.vehicle && ps.vehicle.group) {   // shove the ridden vehicle too
+            ps.vehicle.group.position.x += nx * 0.6;
+            ps.vehicle.group.position.z += nz * 0.6;
+          }
+          ps.x += nx * 0.6; ps.z += nz * 0.6;
+          heat = clamp(heat + 0.35, 0, 3);
+          ps.heat = heat;
+          bumpCd = 3;
+          c.speed *= 0.5;
+          if (opts.onBump) opts.onBump();
+        }
+      }
+    }
+
+    // ---- busted check (3 stars, chaser within 1.2 m for 2 s) ----
+    if (stars >= 3 && minDist < 1.2) {
+      bustT += dt;
+      if (bustT >= 2) doBust(ps);
+    } else bustT = Math.max(0, bustT - dt * 2);
+
+    // ---- lose condition: >120 m away for 6 s ----
+    if (chasers.length === 0 && heat > 0) {
+      if (minDist > 120 || minDist === Infinity) {
+        loseT += dt;
+        if (loseT > 6) { heat = 0; ps.heat = 0; loseT = 0; }
+      } else loseT = Math.max(0, loseT - dt * 2);
+    } else loseT = 0;
+  };
+
+  return police;
+}
