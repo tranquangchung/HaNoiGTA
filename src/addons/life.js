@@ -1024,6 +1024,11 @@ export function create(ctx) {
 
   const addon = {
     id: 'life',
+    helpTitle: ['Đời sống Hà Nội', 'Hanoi life'],
+    help: [
+      { key: 'B', vi: 'Thực đơn quán ăn (khi đứng gần quán)', en: 'Food stall menu (near a stall)' },
+      { key: 'Y', vi: 'Bắt đầu / dừng việc bán bánh mì (ở quầy Bánh mì 25)', en: 'Start / stop the bánh mì job (at the Bánh mì 25 stall)' },
+    ],
     key(e) {
       if (e.code !== 'KeyB' && e.code !== 'KeyY') return false;
       if (e.repeat || blockedInput(e)) return false;
