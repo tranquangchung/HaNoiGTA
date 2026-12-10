@@ -1,0 +1,1 @@
+{"roads":[{"cls":"tertiary","lanes":2,"oneway":0,"bridge":0,"width":6.6,"pts":[[1920.3,2500],[1974.1,2574.1]]},{"cls":"tertiary","lanes":2,"oneway":0,"bridge":0,"width":6.6,"pts":[[1974.1,2574.1],[2000,2595.1]]}],"rail":[],"water":[{"kind":"river","ring":[[1986.3,2500],[2000,2517.3],[2000,2500]]}],"green":[],"buildings":[],"pois":[]}

@@ -403,7 +403,9 @@ export function create(ctx) {
     // dry + stopped long enough + cannot buy at a pump -> roadside rescue
     if (fuelOf(v) <= 0 && speed < 0.5 && !fill) {
       stopT += h;
-      if (stopT > RESCUE_WAIT && !(s && (ps.money || 0) >= PRICE * 0.1)) { stopT = 0; rescue(v); }
+      // fuelsos.js: a live Phây SOS session replaces the paid rescue (it stays as fallback)
+      if (stopT > RESCUE_WAIT && !(s && (ps.money || 0) >= PRICE * 0.1) &&
+          !(ctx.fuelSos && ctx.fuelSos.busy && ctx.fuelSos.busy())) { stopT = 0; rescue(v); }
     } else stopT = 0;
   }
 

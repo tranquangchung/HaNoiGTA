@@ -7,6 +7,9 @@ import { KIT, LAYOUT, TUN, mulberry32, clamp } from './core/00_const.js';
 const canvas = document.getElementById('game');
 const uiRoot = document.getElementById('ui');
 const qs = new URLSearchParams(location.search);
+// ?map=osm — real-Hanoi city streamed from OpenStreetMap tiles (see world/osm_city.js).
+// Coordinate-bound addons/missions are skipped in this mode (listed in QWEN_DONE_osm.txt).
+const osmMode = qs.get('map') === 'osm';
 
 // low-FX mode: explicit ?lowfx=1, or coarse pointer / small screen / weak device
 const lowfx = qs.has('lowfx')
@@ -149,6 +152,14 @@ window.addEventListener('keydown', (e) => {
           ctx.hud.toast('CUỘC ĐUA BẮT ĐẦU', 'Race — 2 vòng quanh hồ Gươm', '#ffd54a');
       }
     } else if (ph === 'done') ctx.race.cancel();
+    else if (ph === 'race' || ph === 'count') {
+      // FIX S-12: comment above promised "R still cancels a running race at any
+      // time" but running/count phases fell through silently — an abandoned race
+      // ran forever with reload as the only recovery. cancel() is any->idle safe.
+      ctx.race.cancel();
+      if (ctx.hud && ctx.hud.toast)
+        ctx.hud.toast('Đã hủy cuộc đua (nhấn R lại để đua tiếp)', 'Race canceled (R to start again)', '#ff9d5c');
+    }
     e.preventDefault();
   }
   // story batch 2026-12-09: L = mission menu (4 chapters, 15 missions, player picks)
@@ -225,9 +236,16 @@ async function boot() {
       qs.has('demo') ? mod('./core/70_demo.js', 'demo') : Promise.resolve(null),
       mod('./world/27_props.js', 'props'), mod('./world/33_crowd.js', 'crowd'),
     ]);
-  if (mCity) { ctx.city = mCity.buildCity(THREE, { rng: mulberry32(7) }); scene.add(ctx.city.group); }
+  if (osmMode) {
+    try {
+      const mOsm = await import('./world/osm_city.js');
+      ctx.city = await mOsm.buildOsmCity(THREE, { rng: mulberry32(7) });
+      scene.add(ctx.city.group);
+    } catch (e) { console.warn('[main] OSM city off:', e.message); }
+  }
+  if (!ctx.city && mCity) { ctx.city = mCity.buildCity(THREE, { rng: mulberry32(7) }); scene.add(ctx.city.group); }
   if (mWeather) ctx.weather = mWeather.buildWeather(THREE, scene, { camera });
-  if (mProps && ctx.city) {
+  if (mProps && ctx.city && !osmMode) {
     ctx.props = mProps.buildProps(THREE, ctx.city, {});
     scene.add(ctx.props.group);
   }
@@ -238,12 +256,12 @@ async function boot() {
     try { await mChars.loadCharLib(THREE); } catch (e) { console.warn('charlib load failed', e); }
   }
   // pedestrians + motorbike swarm + sidewalk clutter (round-3 BỔ SUNG)
-  if (mCrowd && ctx.city) {
+  if (mCrowd && ctx.city && !osmMode) {
     ctx.crowd = mCrowd.buildCrowd(THREE, ctx.city, {});
     scene.add(ctx.crowd.group);
   }
   // round 4 §2: near-detail scooters with real CC0 riders around the lake
-  try {
+  if (!osmMode) try {
     const mFleet = await import('./world/37_scootfleet.js');
     ctx.fleet = mFleet.buildScootFleet(THREE, {});
     scene.add(ctx.fleet.group);
@@ -271,23 +289,30 @@ async function boot() {
   if (mPolice && ctx.city) ctx.police = mPolice.createPolice(THREE, ctx.city, {});
   if (mHud) { ctx.hud = mHud.createHUD(ctx); ctx.hud.mount(uiRoot);
     ctx.hud.showTitle(() => startGame()); }
+  // missions run under ?map=osm too: they read city.pois (oq/turtle/tayLake/
+  // longBien/baDinh/trainSt/lanterns/marketSpots + roads.rings), all derived
+  // from real OSM places in build.mjs — see QWEN_DONE_osm.txt for the rest
   if (mMis) ctx.missions = mMis.createMissions(ctx);
   if (mAudio) ctx.audio = mAudio.createAudio();
   if (mDemo) ctx.demo = mDemo.createDemo(ctx);
   if (ctx.missions && ctx.missions.load) ctx.missions.load();
   // race mode (batch 2026-12-09): created last so player/hud/audio ctx are live
-  try {
+  if (!osmMode) try {
     const mRace = await import('./core/38_race.js');
     if (mRace && mRace.createRace) ctx.race = mRace.createRace(ctx);
   } catch (e) { console.warn('[main] race mode off:', e.message); }
   // mission menu (story batch 2026-12-09): DOM overlay, self-pausing; needs ctx.missions + hud
+  // (pure DOM, no coordinates — also runs under ?map=osm)
   try {
     const mMM = await import('./ui/51_mmenu.js');
     if (mMM && mMM.createMissionMenu) ctx.mmenu = mMM.createMissionMenu(ctx);
   } catch (e) { console.warn('[main] mission menu off:', e.message); }
   try {
     const mA = await import('./addons/index.js');
+    // coordinate-bound addons (hand-placed coords / hand-city layout) — off under ?map=osm
+    const osmOff = new Set(['boats', 'pursuit', 'metro', 'dressing', 'festival', 'life']);
     for (const name of mA.ADDONS) {
+      if (osmMode && osmOff.has(name)) continue;
       try {
         const m = await import(`./addons/${name}.js`);
         const a = m.create(ctx);

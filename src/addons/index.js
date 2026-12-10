@@ -30,5 +30,13 @@ export const ADDONS = [
   'dressing',
   'vehdetail',
   'pursuit',
+  'fuelsos',
+  'dogthief',
+  'nails',
+  'bulky',
+  'thuoclao',
+  'biahoi',
+  'shipper',
+  'wheelie',
   'redlight',    // "Vượt đèn đỏ": light countdown, red-light cameras, Y challenge
 ];

@@ -464,6 +464,35 @@ export function createHUD(ctx) {
 
   // ---- minimap ----
   const VIEW = 250; // metres from player to map edge
+  // objective marker: lantern = glowing 5-point star, start = gold diamond, else green diamond
+  function drawMarker(g, m, mx, my, s2) {
+    g.save();
+    g.translate(mx, my);
+    g.strokeStyle = 'rgba(0,0,0,0.85)';
+    g.lineWidth = 2;
+    if (m.kind === 'lantern') {
+      const R = s2 * 1.5, r = R * 0.45;
+      g.shadowColor = hex(KIT.lantern);
+      g.shadowBlur = 8;
+      g.fillStyle = hex(KIT.lantern);
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rr = i % 2 ? r : R, a = -Math.PI / 2 + i * Math.PI / 5;
+        g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      g.closePath();
+      g.fill();
+      g.shadowBlur = 0;
+      g.stroke();
+    } else {
+      g.rotate(Math.PI / 4);
+      g.fillStyle = m.kind === 'start' ? hex(KIT.uiGold) : hex(KIT.uiGreen);
+      g.fillRect(-s2, -s2, s2 * 2, s2 * 2);
+      g.strokeRect(-s2, -s2, s2 * 2, s2 * 2);
+    }
+    g.restore();
+  }
+
   function drawMinimap(ps, missions) {
     const cv = el.map;
     if (!cv) return;
@@ -479,7 +508,7 @@ export function createHUD(ctx) {
     // water bodies for context
     const pois = (ctx.city && ctx.city.pois) || {};
     const tay = pois.tayLake || LAYOUT.tayLake;
-    const lk = LAYOUT.lake;
+    const lk = pois.lake || LAYOUT.lake;
     g.fillStyle = 'rgba(46,111,106,0.75)';
     g.beginPath();
     g.ellipse(...W2M(tay.x, tay.z), tay.rx * scale, tay.rz * scale, 0, 0, Math.PI * 2);
@@ -517,26 +546,44 @@ export function createHUD(ctx) {
         if (any) g.stroke();
       }
     }
-    // mission markers: diamonds (gold = start, green/red = target)
+    // mission markers: diamonds (gold = start, green = target), lantern stars
     if (missions && missions.markers) {
+      let nl = null, nd = Infinity;
       for (const m of missions.markers()) {
         let [mx, my] = W2M(m.x, m.z);
         const pad = 12;
         const cl = mx < pad || mx > S - pad || my < pad || my > S - pad;
         mx = clamp(mx, pad, S - pad); my = clamp(my, pad, S - pad);
-        const col = m.kind === 'start' ? hex(KIT.uiGold)
-          : m.id === 4 ? hex(KIT.uiRed)
-          : m.id === 6 ? hex(KIT.lantern) : hex(KIT.uiGreen);
+        drawMarker(g, m, mx, my, cl ? 5 : 7);
+        if (m.kind === 'lantern') {
+          const d = Math.hypot(m.x - px, m.z - pz);
+          if (d < nd) { nd = d; nl = m; }
+        }
+      }
+      // edge arrow + distance to the nearest uncollected lantern
+      if (nl) {
+        const a = Math.atan2(nl.z - pz, nl.x - px);
+        const r = c - 20;
+        const ax = c + Math.cos(a) * r, ay = c + Math.sin(a) * r;
         g.save();
-        g.translate(mx, my);
-        g.rotate(Math.PI / 4);
-        g.fillStyle = col;
-        g.strokeStyle = 'rgba(0,0,0,0.8)';
+        g.translate(ax, ay);
+        g.rotate(a);
+        g.fillStyle = hex(KIT.lantern);
+        g.strokeStyle = 'rgba(0,0,0,0.85)';
         g.lineWidth = 2;
-        const s2 = cl ? 5 : 7;
-        g.fillRect(-s2, -s2, s2 * 2, s2 * 2);
-        g.strokeRect(-s2, -s2, s2 * 2, s2 * 2);
+        g.beginPath();
+        g.moveTo(11, 0); g.lineTo(-7, -8); g.lineTo(-3, 0); g.lineTo(-7, 8); g.closePath();
+        g.fill(); g.stroke();
         g.restore();
+        const lx = clamp(c + Math.cos(a) * (r - 22), 22, S - 22);
+        const ly = clamp(c + Math.sin(a) * (r - 22), 12, S - 12);
+        g.font = 'bold ' + Math.round(S / 16) + 'px sans-serif';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.85)';
+        const txt = nd >= 1000 ? (nd / 1000).toFixed(1) + 'km' : Math.round(nd) + 'm';
+        g.strokeText(txt, lx, ly);
+        g.fillStyle = hex(KIT.lantern);
+        g.fillText(txt, lx, ly);
       }
     }
     // rival dots (batch 2026-12-09): race rivals in orange, under the player arrow
@@ -718,7 +765,10 @@ export function createHUD(ctx) {
     // mission panel
     const act = missions && missions.active;
     if (act) {
-      el.mVi.textContent = act.vi;
+      const ld = act.data;
+      el.mVi.textContent = (ld && ld.beacons && Array.isArray(ld.got))
+        ? act.vi + '  ·  Đèn: ' + (ld.count || 0) + '/' + ld.got.length
+        : act.vi;
       el.mEn.textContent = act.en + '  ·  ' + fmtVND(act.reward);
       const total = act.timerMax || 90;
       const frac = clamp((act.timer || 0) / total, 0, 1);
@@ -781,7 +831,7 @@ export function createHUD(ctx) {
     // water bodies
     const pois = (ctx.city && ctx.city.pois) || {};
     const tay = pois.tayLake || LAYOUT.tayLake;
-    const lk = LAYOUT.lake;
+    const lk = pois.lake || LAYOUT.lake;
     g.fillStyle = 'rgba(46,111,106,0.8)';
     for (const b of [tay, lk]) {
       g.beginPath();
@@ -837,19 +887,7 @@ export function createHUD(ctx) {
         let [mx, my] = W2M(m.x, m.z);
         const pad = 16;
         mx = clamp(mx, pad, S - pad); my = clamp(my, pad, S - pad);
-        const col = m.kind === 'start' ? hex(KIT.uiGold)
-          : m.id === 4 ? hex(KIT.uiRed)
-          : m.id === 6 ? hex(KIT.lantern) : hex(KIT.uiGreen);
-        g.save();
-        g.translate(mx, my);
-        g.rotate(Math.PI / 4);
-        g.fillStyle = col;
-        g.strokeStyle = 'rgba(0,0,0,0.8)';
-        g.lineWidth = 2;
-        const s2 = S / 90;
-        g.fillRect(-s2, -s2, s2 * 2, s2 * 2);
-        g.strokeRect(-s2, -s2, s2 * 2, s2 * 2);
-        g.restore();
+        drawMarker(g, m, mx, my, S / 90);
       }
     }
     drawMapLayers(g, W2M, S, true);

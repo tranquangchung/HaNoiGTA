@@ -259,7 +259,7 @@ export function createPolice(THREE, city, opts) {
     }
 
     // ---- bridge escape (Long Bien) ----
-    const lb = LAYOUT.longBien;
+    const lb = (city && city.pois && city.pois.longBien) || LAYOUT.longBien;
     const lbMid = (lb.x0 + lb.x1) / 2;
     const onBridge = px > lbMid && Math.abs(pz - lb.z) < 30;
     if (onBridge && chasers.length) { clear(); return; }

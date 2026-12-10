@@ -172,7 +172,7 @@ export function createMissions(ctx) {
   const rng = mulberry32(40401);
 
   // ---- fallbacks so missions work before/without the full city ----
-  const lake = LAYOUT.lake;
+  const lake = pois.lake || LAYOUT.lake;
   const tay = pois.tayLake || LAYOUT.tayLake;
   const oq = pois.oqCenter || { x: (LAYOUT.oq.x0 + LAYOUT.oq.x1) / 2, z: (LAYOUT.oq.z0 + LAYOUT.oq.z1) / 2 };
   const trainSt = pois.trainSt || LAYOUT.trainSt;
@@ -586,13 +586,27 @@ export function createMissions(ctx) {
       g.userData.ringMat.opacity = 0.4 + 0.25 * Math.sin(t * 3.1 + 1);
       g.rotation.y = t * 0.6;
     }
-    // night gating for lantern beacons: only glow after dusk
+    // Lantern beacons ALWAYS visible (user bug 2026-12-09: "xiu tầm đèn lồng
+    // mà chả thấy đèn lồng" — the old night gate hid them all day because
+    // ctx.night ≤ 0.45 in daytime). Night only adds a glow boost; in daytime the
+    // others are dimmed and the nearest uncollected one keeps the full pulse.
     const nightK = (typeof ctx.night === 'number') ? ctx.night : 1;
     const lit = nightK > 0.45;
+    let nearL = null, nearD = Infinity;
+    for (const g of targetBeacons) {
+      if (!g || !g.userData || !g.userData.lantern || g.userData.collected) continue;
+      const dd = dist(g.position.x, g.position.z);
+      if (dd < nearD) { nearD = dd; nearL = g; }
+    }
     for (const g of targetBeacons) {
       if (!g) continue;
-      if (g.userData && g.userData.lantern) g.visible = lit && !g.userData.collected;
-      else g.visible = true;
+      if (g.userData && g.userData.lantern) {
+        g.visible = !g.userData.collected;
+        if (g.userData.mat) {
+          if (lit) g.userData.mat.opacity = Math.max(g.userData.mat.opacity, 0.55);
+          else if (g !== nearL) g.userData.mat.opacity = pulse * 0.6;
+        }
+      } else g.visible = true;
     }
     // MENU-ONLY (user rule 2026-12-09): walking/driving into a gold start
     // beacon must NOT auto-start a mission. Beacons stay as location hints;
@@ -658,7 +672,9 @@ export function createMissions(ctx) {
     if (da > Math.PI) da -= Math.PI * 2;
     if (da < -Math.PI) da += Math.PI * 2;
     d0.lastAng += da;
-    d0.prog += -da; // race direction = angle decreasing (clockwise over the lake)
+    d0.prog += -da * ring.r; // FIX S-14: arc-length in METERS (was raw radians — prog could
+    // never reach goal=2π·r·laps ⇒ all story races unwinnable, ch3/ch4 locked forever).
+    // Race direction = angle decreasing (clockwise over the lake).
     const offRing = Math.abs(Math.hypot(px() - ring.x, pz() - ring.z) - ring.r);
     d0.offT = offRing > 90 ? d0.offT + dt : 0;
     d0.wrongT = d0.prog < -25 ? d0.wrongT + dt : 0;
@@ -773,7 +789,7 @@ export function createMissions(ctx) {
       } else if (type === 'train') {
         out.push({ x: trainSt.x, z: a.data.goalZ, id, kind: 'target' });
       } else if (type === 'lantern') {
-        a.data.pts.forEach((L, i) => { if (!a.data.got[i]) out.push({ x: L.x, z: L.z, id, kind: 'target' }); });
+        a.data.pts.forEach((L, i) => { if (!a.data.got[i]) out.push({ x: L.x, z: L.z, id, kind: 'lantern' }); });
       }
       return out;
     }
