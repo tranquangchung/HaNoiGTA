@@ -7,7 +7,7 @@
 //          birds, frogs, awning drips, distant thunder, morning loudspeaker
 // A generated impulse feeds a convolver that gets wetter in narrow Old Quarter
 // streets; a low-pass closes in under the Long Bien deck.
-// Own AudioContext (60_audio.js does not expose its graph), created on the first
+// Uses ctx.audio.context/master when exposed, else its own AudioContext, created on the first
 // user gesture (start() runs from the title click). Follows the game mute (N) via
 // ctx.audio.muted, goes quiet while paused. No keys. Volume saved in hanoi36_ambience.
 const SAVE_KEY = 'hanoi36_ambience';
@@ -157,11 +157,14 @@ export function create(ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) { failed = true; return; }
     try {
-      ac = new AC();
+      // share the game's AudioContext + master bus when 60_audio exposes them, so
+      // master volume and mute apply; otherwise run a private context
+      const A = ctx.audio;
+      ac = (A && A.context) ? A.context : new AC();
       noiseBuf = makeNoise(false); brownBuf = makeNoise(true);
       out = gain(0); comp = mk('createDynamicsCompressor');
       comp.threshold.value = -14; comp.ratio.value = 4;
-      out.connect(comp); comp.connect(ac.destination);
+      out.connect(comp); comp.connect((A && A.context === ac && A.master) ? A.master : ac.destination);
       occl = filt('lowpass', 20000, 0.5); occl.connect(out);
       dryBus = gain(1); dryBus.connect(occl);
       sendBus = gain(0.1);

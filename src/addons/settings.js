@@ -43,6 +43,8 @@ export function create(ctx) {
     }
     const radio = find('radio');                      // radio addon (other branch), if present
     if (radio && typeof radio.setVolume === 'function') radio.setVolume(S.vol.music);
+    const amb = find('ambience');                     // city soundscape follows the effects slider
+    if (amb && typeof amb.setVolume === 'function') amb.setVolume(S.vol.sfx);
   }
   function applyAll() { applyCamera(); applyVolume(); }
 
