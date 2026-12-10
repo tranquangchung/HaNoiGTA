@@ -13,4 +13,5 @@ export const ADDONS = [
   'life',
   'fuel',
   'wanted',
+  'collect',
 ];
