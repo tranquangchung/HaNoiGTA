@@ -31,4 +31,5 @@ export const ADDONS = [
   'vehdetail',
   'pursuit',
   'shipper',
+  'wheelie',
 ];
