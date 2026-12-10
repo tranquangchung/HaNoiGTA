@@ -29,11 +29,11 @@ export function create(ctx) {
   const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ alert: alertOn })); } catch { /* private */ } };
   const dbg = { alerts: 0, lastAlert: null };
 
-  // rain target 0..1, `min` game minutes from now (sim time wraps with dayT, as in main.js)
+  // rain target 0..1, `min` game minutes from now (running clock: dayN + dayT, as in main.js)
   function rainIn(min) {
     const f = W(); if (!f) return 0;
     const L = dayLen();
-    const t = ((gs.dayT + min / 1440) % 1) * L;
+    const t = ((gs.dayN || 0) + gs.dayT + min / 1440) * L;
     return f(t);
   }
   const temp = (h, wet) => 23 + 8 * Math.max(0, Math.sin(Math.PI * (h - 6) / 14)) - (wet ? 4 : 0);
