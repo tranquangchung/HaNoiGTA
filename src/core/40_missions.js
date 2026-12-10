@@ -174,7 +174,7 @@ export function createMissions(ctx) {
   const rng = mulberry32(40401);
 
   // ---- fallbacks so missions work before/without the full city ----
-  const lake = LAYOUT.lake;
+  const lake = pois.lake || LAYOUT.lake;
   const tay = pois.tayLake || LAYOUT.tayLake;
   const oq = pois.oqCenter || { x: (LAYOUT.oq.x0 + LAYOUT.oq.x1) / 2, z: (LAYOUT.oq.z0 + LAYOUT.oq.z1) / 2 };
   const trainSt = pois.trainSt || LAYOUT.trainSt;

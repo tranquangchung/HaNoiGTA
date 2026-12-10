@@ -21,3 +21,6 @@ env.local.sh
 # --- Editor / OS ---
 .DS_Store
 *.swp
+
+# OSM raw downloads (regenerate with tools/osm/fetch.sh)
+tools/osm/cache/

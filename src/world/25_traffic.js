@@ -31,7 +31,11 @@ export function buildTraffic(THREE, city, opts = {}) {
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
   const _v = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
   const _c = new THREE.Color(), _white = new THREE.Color(0xffffff);
+  // deck-follow: worlds exposing city.groundY (OSM bridges, hand-city Long Bien /
+  // The Huc corridors) lift ground-level instances so AI rides the deck, not under it
+  const _gyf = (city && typeof city.groundY === 'function') ? city.groundY : null;
   function setInst(mesh, i, x, y, z, h) {
+    if (_gyf && y < 6) y += _gyf(x, z);
     _e.set(0, h, 0); _q.setFromEuler(_e); _v.set(x, y, z);
     _m.compose(_v, _q, _one); mesh.setMatrixAt(i, _m);
   }
