@@ -11,6 +11,7 @@ export const ADDONS = [
   'feed',
   'radio',
   'phone',
+  'forecast',    // Dự báo app in the phone: 6-hour rain forecast
   'trade',
   'life',
   'fuel',
