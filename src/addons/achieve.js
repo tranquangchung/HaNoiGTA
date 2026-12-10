@@ -136,7 +136,7 @@ export function create(ctx) {
     const tag = String(p.tag || ''), txt = (p.vi || '') + ' ' + (p.en || '');
     switch (tag) {
       case 'speedcam': add('speedcams', 1); break;
-      case 'stamps': add('stampPosts', 1); break;
+      case 'stamps': add('stampPosts', 1); if (!addon('collect')) setMax('stamps', get('stampPosts')); break;
       case 'timetrial': add('trials', 1); break;
       case 'dogrescue': if (!lifeStats()) add('dogs', 1); break;
       case 'banhmi': if (!lifeStats()) add('banhmi', parseMoney(p.vi) || parseMoney(p.en)); break;
@@ -337,13 +337,14 @@ export function create(ctx) {
       poll();
     },
     frame(dt) {
+      // real-time spacing (main.js caps frame dt, so slow frames would stall the queue)
       if (queue.length) {
-        queueT -= dt;
-        if (queueT <= 0) {
+        const now = performance.now();
+        if (now >= queueT) {
           const d = queue.shift();
           toast('🏅 THÀNH TỰU: ' + d.icon + ' ' + d.vi, 'Achievement unlocked: ' + d.en + ' — ' + d.hen, '#ffd24a');
           chime();
-          queueT = 2.2;
+          queueT = now + 2200;
         }
       }
       saveT += dt;
