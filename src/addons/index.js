@@ -14,4 +14,5 @@ export const ADDONS = [
   'fuel',
   'wanted',
   'collect',
+  'garage',
 ];
