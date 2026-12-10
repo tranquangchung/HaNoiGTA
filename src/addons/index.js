@@ -22,4 +22,5 @@ export const ADDONS = [
   'mp',
   'achieve',
   'boats',
+  'roofs',
 ];
