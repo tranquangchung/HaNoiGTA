@@ -679,8 +679,13 @@ export function buildCrowd(THREE, city, opts = {}) {
             w.lt = a; w.lft = b; ok = true;
           }
         }
-        if (!ok) RSTAT.blocked++;                                // wall on both sides: freeze
-        startState(w, 1, 1.4 + rng() * 0.6); w.rk = 0; RSTAT.dodge++;
+        // Only enter the dodge state when a clear lateral lane was actually found.
+        // startState(w,1) with w.lt still 0 flags the ped "dodged" while it never moves
+        // sideways, so a vehicle clips it (regress bug 1: dodged:true, lat:0, run over).
+        // A ped walled in on both sides is NOT dodging - leave it on its route (rk left
+        // untouched, so it is never counted a dodger it cannot serve) and just log blocked.
+        if (ok) { startState(w, 1, 1.4 + rng() * 0.6); w.rk = 0; RSTAT.dodge++; }
+        else RSTAT.blocked++;                                    // no clear lane: not a dodge
       }
     }
     // flinch at the horn

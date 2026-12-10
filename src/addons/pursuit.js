@@ -416,7 +416,7 @@ export function create(ctx) {
   }
 
   // ---------------- per step ----------------
-  let lastMode = 'none', lastDescKey = null, warnedSwap = false, wasHot = false, lastBusts = 0, postT = 0;
+  let lastMode = 'none', lastDescKey = null, warnedSwap = false, wasHot = false, lastBusts = 0, postT = 0, postTry = 0;
   function update(h) {
     if (!ctx.state.started) return;
     const W = wanted();
@@ -449,13 +449,20 @@ export function create(ctx) {
       stats.heliEscapes++;
       heli.everInChase = false;    // one escape per chase; re-latched by the next startHeli
       toast('Cắt đuôi cả trực thăng!', 'Shook off the police helicopter!', '#8f8');
-      postT = 1.5;                 // after wanted.js's own escape post (feed rate limit)
+      postT = 1.5; postTry = 1;    // after wanted.js's own escape post (feed rate limit)
     }
-    if (postT > 0 && (postT -= h) <= 0) {
-      try {
-        if (ctx.feed && ctx.feed.post) ctx.feed.post('Vừa thấy trực thăng cảnh sát quần mãi trên phố rồi bỏ về tay trắng. Ai mà lì thế nhỉ 🚁😂',
-          'Watched a police chopper circle the streets for ages and fly home empty-handed. Who is this guy? 🚁😂', 'heli');
-      } catch { /* optional */ }
+    // Retry until the feed accepts it. feed.add() rate-limits on REAL Date.now()
+    // (GLOBAL_GAP 400 ms), but __demoStep advances game-time with almost no wall-clock,
+    // so the single fire-and-forget attempt at postT<=0 can be rejected by a hair and
+    // then never retried -> the Phây post silently never lands (regress bug 4).
+    if (postTry) {
+      postT -= h;
+      if (postT <= 0) {
+        let landed = false;
+        try { landed = !!(ctx.feed && ctx.feed.post && ctx.feed.post('Vừa thấy trực thăng cảnh sát quần mãi trên phố rồi bỏ về tay trắng. Ai mà lì thế nhỉ 🚁😂',
+          'Watched a police chopper circle the streets for ages and fly home empty-handed. Who is this guy? 🚁😂', 'heli')); } catch { landed = false; }
+        if (landed || postT < -20) postTry = 0;   // accepted, or give up after ~20 game-s
+      }
     }
     wasHot = hot; lastBusts = busts;
     if (police.heat <= 0.001) {
