@@ -36,6 +36,7 @@ const DEFS = [
   ['dogs3', '🐕', 'Hiệp sĩ cứu cún', 'Doggo knight', 'Cứu 3 chú chó khỏi bọn trộm', 'Rescue 3 dogs from thieves', 'dogs', 3],
   ['banhmi', '🥖', 'Vua bánh mì', 'Bánh mì tycoon', 'Kiếm 1.000.000₫ từ bán bánh mì', 'Earn 1,000,000₫ selling bánh mì', 'banhmi', 1000000],
   ['breath', '🍺', 'Thổi vào đây!', 'Blow into this!', 'Bị kiểm tra nồng độ cồn', 'Get breathalysed', 'breath', 1],
+  ['sos', '🆘', 'Được cả mạng xã hội cứu', 'Saved by social media', 'Đăng Phây cầu cứu khi hết xăng', 'Post a Phây SOS when dry', 'sos', 1],
   ['thuoclao', '🪈', 'Biết say thuốc lào', 'Thuoc lao dizzy', 'Rít hơi thuốc lào đầu tiên', 'Take the first hit of the thuoc lao pipe', 'laoHits', 1],
   ['trade10m', '🦈', 'Cá mập phố nghề', 'Craft-street shark', 'Lãi 10.000.000₫ khi buôn bán', 'Make 10,000,000₫ trading profit', 'tradeProfit', 10000000],
   ['pawn', '🏦', 'Khách quen tiệm cầm đồ', 'Pawnshop regular', 'Cầm đồ một lần', 'Pawn something', 'pawns', 1],
@@ -146,6 +147,7 @@ export function create(ctx) {
       case 'dogrescue': if (!lifeStats()) add('dogs', 1); break;
       case 'banhmi': if (!lifeStats()) add('banhmi', parseMoney(p.vi) || parseMoney(p.en)); break;
       case 'breathtest': add('breath', 1); break;
+      case 'fuelsos': add('sos', 1); break;
       case 'thuoclao': add('laoHits', 1); break;   // thuoclao.js: first pipe hit
       case 'tradeprofit': add('tradeProfit', parseMoney(p.vi) || parseMoney(p.en)); break;
       case 'pawn': add('pawns', 1); break;
