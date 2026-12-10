@@ -20,7 +20,8 @@ const RIDE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown
 
 const DESTS = [
   { id: 'mission', icon: '🎯', vi: 'Mục tiêu nhiệm vụ', en: 'Mission target' },
-  { id: 'hoguom', icon: '🐢', vi: 'Hồ Gươm', en: 'Hoan Kiem Lake', at: (P) => P.ngocSon || { x: 40, z: -30 } },
+  // the lake ring road (r ≈ 262) on the Ngọc Sơn side — the temple itself is on an island
+  { id: 'hoguom', icon: '🐢', vi: 'Hồ Gươm', en: 'Hoan Kiem Lake', at: () => ({ x: 209, z: -157 }) },
   { id: 'phoco', icon: '🏮', vi: 'Phố cổ', en: 'Old Quarter', at: (P) => P.oqCenter },
   { id: 'badinh', icon: '🏛️', vi: 'Lăng Bác · Ba Đình', en: 'Ba Dinh Square', at: (P) => P.baDinh },
   { id: 'tranquoc', icon: '🛕', vi: 'Chùa Trấn Quốc', en: 'Tran Quoc Pagoda', at: (P) => P.tranQuoc },
@@ -275,6 +276,8 @@ export function create(ctx) {
     // passenger seat: 0.72 m behind the scooter origin
     p.x = S.x - Math.sin(S.heading) * 0.72; p.z = S.z - Math.cos(S.heading) * 0.72;
     p.y = S.y; p.heading = S.heading; p.vx = p.vz = p.vy = 0; p.speed = 0;
+    // player.update re-shows its model every step; keep it hidden on the pillion
+    if (ctx.player && ctx.player.group) ctx.player.group.visible = false;
   }
   function alight(paid, early) {
     const p = ps();
@@ -310,7 +313,6 @@ export function create(ctx) {
   function reset() {
     S.phase = 'idle'; S.path = null; S.dest = null;
     if (M.g) M.g.visible = false;
-    if (ctx.player && ctx.player.group) ctx.player.group.visible = true;
   }
 
   // ---- movement (fixed step) ----
@@ -444,7 +446,7 @@ export function create(ctx) {
       { key: 'I → Grab', vi: 'Gọi xe ôm, chọn điểm đến; cước theo km (mưa/đêm đắt hơn)', en: 'Book a motorbike taxi; fare per km (rain/night surcharge)' },
       { key: 'E / F', vi: 'Đang ngồi sau: xuống xe giữa đường', en: 'As a passenger: get off early' },
     ],
-    get state() { return { phase: S.phase, dest: S.dest && S.dest.id, s: S.s, len: S.len, x: S.x, z: S.z, fare: S.fare, fast: S.fast, waitT: S.waitT }; },
+    get state() { return { phase: S.phase, dest: S.dest && S.dest.id, destPt: S.destPt, s: S.s, len: S.len, x: S.x, z: S.z, fare: S.fare, fast: S.fast, waitT: S.waitT }; },
     stats() { return { ...stats, ...dbg }; },
     dests: () => quotes().map((q) => ({ id: q.d.id, m: q.m, fare: q.fare, near: q.near })),
     book, cancel: () => cancel(),
