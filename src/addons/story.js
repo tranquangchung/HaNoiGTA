@@ -1071,13 +1071,14 @@ export function create(ctx) {
     if (e.repeat) return false;
     const c = e.code;
     if (phase === 'intro') {
-      if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { introAdvance(); return true; }
+      // No Space here: intro does not pause the sim, so Space must stay the brake key.
+      if (c === 'Enter' || c === 'NumpadEnter') { introAdvance(); return true; }
       if (c === 'Escape') { skipIntro(); return false; }   // yield: main.js Escape also opens the pause menu
       return false;
     }
     if (phase === 'card') {
       if (c === 'Escape') { closeCard(); return false; }   // yield to main.js pause toggle
-      if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { closeCard(); return true; }
+      if (c === 'Enter' || c === 'NumpadEnter') { closeCard(); return true; }
       return false;
     }
     if (phase === 'talk' && dlg) {
