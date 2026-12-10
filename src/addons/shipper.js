@@ -1,5 +1,5 @@
 // shipper.js — SHIPPER GIỜ CAO ĐIỂM: a rush-hour bubble-tea delivery shift.
-// Press Z on a scooter/motor/car to clock in: 10 orders ("15 phút giờ cao
+// Press ; on a scooter/motor/car to clock in: 10 orders ("15 phút giờ cao
 // điểm" — one shift minute = 10 real seconds, the world clock at dayLen 480 s
 // would make 15 in-game minutes ~5 real seconds, unplayable) from a fictional
 // trà sữa stand to customers around the block. Mid-route the customer may
@@ -360,7 +360,7 @@ export function create(ctx) {
     if (ach && ach.bump) ach.bump('shipper10', 1);
   }
   function key(e) {
-    if (!e || e.code !== 'KeyZ' || e.repeat) return false;
+    if (!e || e.code !== 'Semicolon' || e.repeat) return false;
     if (!ctx.state.started || ctx.state.paused) return false;
     if ((ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) || (ctx.mmenu && ctx.mmenu.isOpen)) return false;
     const t = e.target;
@@ -406,8 +406,8 @@ export function create(ctx) {
     key, start, update, frame,
     helpTitle: '🧋 SHIPPER GIỜ CAO ĐIỂM',
     help: [
-      { key: 'Z', vi: 'Bắt / nghỉ ca shipper trà sữa (cần xe máy, mô tô hoặc ô tô)', en: 'Start / stop a bubble-tea delivery shift (scooter, motor or car)' },
-      { key: 'Z', vi: 'Ca cao điểm: 10 đơn, tip x1.25 nếu đúng giờ cao điểm 11–13h / 17–19h', en: 'Rush shift: 10 orders, x1.25 tips during rush hour 11–13h / 17–19h' },
+      { key: ';', vi: 'Bắt / nghỉ ca shipper trà sữa (cần xe máy, mô tô hoặc ô tô)', en: 'Start / stop a bubble-tea delivery shift (scooter, motor or car)' },
+      { key: ';', vi: 'Ca cao điểm: 10 đơn, tip x1.25 nếu đúng giờ cao điểm 11–13h / 17–19h', en: 'Rush shift: 10 orders, x1.25 tips during rush hour 11–13h / 17–19h' },
     ],
   };
 }

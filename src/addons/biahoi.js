@@ -6,7 +6,7 @@
 //     on foot (or as a Grab pillion — the game keeps you onFoot) = waved through
 //   • reaching home = reward + Phây post; getting breathalysed posts with the
 //     'breathtest' tag (unlocks the existing 'breath' achievement)
-// Keys: C = sit / dzô (on the beat), X = stand up & head home.
+// Keys: , (Comma) = sit / dzô (on the beat), . (Period) = stand up & head home.
 // Save: localStorage 'hanoi36_biahoi'. Debug: ctx.biahoi.
 import { getLib } from '../world/35_chars.js';
 
@@ -267,7 +267,7 @@ export function create(ctx) {
     S.rhythmClock = 0; S.beatN = -1;
     S.sitX = stl.x; S.sitZ = stl.z + 0.6; S.sitH = Math.PI;
     sndPour();
-    toast('🍺 Ngồi xuống đi bà con! Nhấn C đúng nhịp để dzô', 'Sit! Press C on the beat to dzô');
+    toast('🍺 Ngồi xuống đi bà con! Nhấn , đúng nhịp để dzô', 'Sit! Press , on the beat to dzô');
     post('🍺 Tới quán bia hơi ven phố cổ, gọi liền 5 ly không cần menu — chủ quán còn tưởng đòi nợ 💸', 'At the Old Quarter bia hoi stall, ordering 5 glasses without looking at the menu', 'biahoi');
     return true;
   }
@@ -287,9 +287,9 @@ export function create(ctx) {
       S.cups++; stats.drinks++;
       sndClink();
       if (S.drunk >= DRUNK_MAX) {
-        toast('🍺 Đủ 6 ly rồi! Chủ quán chốt sổ: "uống nữa lấy chồng à?" — đứng lên thôi (X)', 'Six glasses! "Any more and marry me?" — stand up (X)', '#ff8a65');
+        toast('🍺 Đủ 6 ly rồi! Chủ quán chốt sổ: "uống nữa lấy chồng à?" — đứng lên thôi (.)', 'Six glasses! "Any more and marry me?" — stand up (.)', '#ff8a65');
       } else {
-        toast(`🍺 Cạch! Dzô! (ly ${S.cups}, say ${S.drunk}/${DRUNK_MAX}) — X để về nhà`, `Clink! Down it (cup ${S.cups}) — X to head home`);
+        toast(`🍺 Cạch! Dzô! (ly ${S.cups}, say ${S.drunk}/${DRUNK_MAX}) — . để về nhà`, `Clink! Down it (cup ${S.cups}) — . to head home`);
       }
       saveDue = true;
     } else {
@@ -300,7 +300,7 @@ export function create(ctx) {
   function standUp() {
     if (S.phase !== 'sitting') return;
     S.phase = S.drunk >= 1 ? 'gotohome' : 'idle';
-    toast(S.drunk >= 1 ? '🏠 Về nhà thôi — nhớ đừng tự lái xe nếu đã quá chén!' : 'Ra khỏi quán rồi. Dzô khi nào thèm lại ngồi xuống (C)', S.drunk >= 1 ? 'Heading home — do not drive if too drunk!' : 'Left the stall. Press C near it to dzô again');
+    toast(S.drunk >= 1 ? '🏠 Về nhà thôi — nhớ đừng tự lái xe nếu đã quá chén!' : 'Ra khỏi quán rồi. Dzô khi nào thèm lại ngồi xuống (,)', S.drunk >= 1 ? 'Heading home — do not drive if too drunk!' : 'Left the stall. Press , near it to dzô again');
   }
 
   // ---------------------------------------------------------------- checkpoints
@@ -403,7 +403,7 @@ export function create(ctx) {
     S.hintT -= dt; S.homeHintT -= dt;
     if (S.phase === 'idle' && nearStall() && S.hintT <= 0) {
       S.hintT = 25;
-      toast('🍺 Quán bia hơi kìa! Nhấn C ngồi xuống dzô', 'Bia hoi stall nearby! Press C to sit and dzô');
+      toast('🍺 Quán bia hơi kìa! Nhấn , ngồi xuống dzô', 'Bia hoi stall nearby! Press , to sit and dzô');
     }
     if (S.phase === 'gotohome' && S.homeHintT <= 0) {
       S.homeHintT = 40;
@@ -425,13 +425,13 @@ export function create(ctx) {
   }
 
   function key(e) {
-    if (e.code !== 'KeyC' && e.code !== 'KeyX') return false;
+    if (e.code !== 'Comma' && e.code !== 'Period') return false;
     if (e.repeat || !ctx.state || !ctx.state.started) return false;
     if (ctx.state.paused || ctx.state.dead) return false;
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return false;
     audioInit();
-    if (e.code === 'KeyC') {
+    if (e.code === 'Comma') {
       if (S.phase === 'sitting') { judgeDzo(); return true; }
       if (S.phase === 'gotohome') {
         toast('🏠 Đang trên đường về — tới nhà rồi tính tiếp!', 'On the way home — beer can wait till you arrive');
@@ -443,13 +443,13 @@ export function create(ctx) {
       }
       return sitDown();
     }
-    // KeyX
+    // Period
     if (S.phase === 'sitting') { standUp(); return true; }
     return false;
   }
 
   function start() {
-    toast('🍺 Quán bia hơi gần phố cổ — tìm chấm 🍺 trên bản đồ, nhấn C ngồi dzô', 'Find the bia hoi stall (map dot), press C to sit down');
+    toast('🍺 Quán bia hơi gần phố cổ — tìm chấm 🍺 trên bản đồ, nhấn , ngồi dzô', 'Find the bia hoi stall (map dot), press , to sit down');
   }
 
   // ---------------------------------------------------------------- map
@@ -501,8 +501,8 @@ export function create(ctx) {
     id: 'biahoi', key, start, update, frame,
     helpTitle: ['Bia hơi về nhà 🍺', 'Bia hoi: drink & get home'],
     help: [
-      { key: 'C', vi: 'Ngồi quán bia hơi (gần chấm 🍺 trên bản đồ); khi đã ngồi: nhấn đúng nhịp để dzô', en: 'Sit at the bia hoi stall; then press C on the beat to clink' },
-      { key: 'X', vi: 'Đứng lên khỏi quán, bắt đầu về nhà', en: 'Stand up and head home' },
+      { key: ',', vi: 'Ngồi quán bia hơi (gần chấm 🍺 trên bản đồ); khi đã ngồi: nhấn đúng nhịp để dzô', en: 'Sit at the bia hoi stall; then press , on the beat to clink' },
+      { key: '.', vi: 'Đứng lên khỏi quán, bắt đầu về nhà', en: 'Stand up and head home' },
       { key: '—', vi: 'Ban đêm có chốt thổi nồng độ cồn: say mà lái xe = phạt 2 triệu + bị "gửi" xe; đi bộ/Grab thì an toàn', en: 'Night breathalyzer checks: drunk on a vehicle = 2M fine + impound; on foot or Grab = safe' },
       { key: '—', vi: 'Về đến nhà an toàn: +50.000₫ và một bài đăng Phây', en: 'Get home safe: +50,000₫ and a Phây post' },
     ],

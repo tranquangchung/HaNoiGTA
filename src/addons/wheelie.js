@@ -1,4 +1,4 @@
-// wheelie.js — BỐC ĐẦU: pop a wheelie on a scooter/motor with X. Balance
+// wheelie.js — BỐC ĐẦU: pop a wheelie on a scooter/motor with / (Slash). Balance
 // minigame: W throttle lifts the nose, S/Space pushes it down, A/D correct;
 // past ~60° you flip over (crash: -HP, speed halved, funny Phây post). Score
 // by hold time + distance; crowd honks and cheers along the way, and if a
@@ -208,7 +208,7 @@ export function create(ctx) {
   // ---------------- key + lifecycle ----------------
   let ach = null;
   function key(e) {
-    if (!e || e.code !== 'KeyX' || e.repeat) return false;
+    if (!e || e.code !== 'Slash' || e.repeat) return false;
     if (!ctx.state.started || ctx.state.paused) return false;
     if ((ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) || (ctx.mmenu && ctx.mmenu.isOpen)) return false;
     const t = e.target;
@@ -245,7 +245,7 @@ export function create(ctx) {
     key, start, update, frame,
     helpTitle: '🏍️ BỐC ĐẦU (WHEELIE)',
     help: [
-      { key: 'X', vi: 'Bốc đầu / hạ xuống (cần xe máy hoặc mô tô)', en: 'Pop a wheelie / land it (scooter or motorbike)' },
+      { key: '/', vi: 'Bốc đầu / hạ xuống (cần xe máy hoặc mô tô)', en: 'Pop a wheelie / land it (scooter or motorbike)' },
       { key: 'W', vi: 'Ga — mũi xe bay lên cao dần', en: 'Throttle — the nose climbs higher' },
       { key: 'S / Space', vi: 'Phanh — ép mũi xe xuống', en: 'Brake — push the nose back down' },
       { key: 'A / D', vi: 'Nghiêng cân bằng giữa chừng 60°', en: 'Lean to balance before you flip at 60°' },
