@@ -2221,6 +2221,10 @@ export function buildCity(THREE, opts = {}) {
       }
       if (distToPolyline(x, z, hucBridgePts) <= 3.4) return false;
       if (distToPolyline(x, z, hucCausePts) <= 3.4) return false;
+      // stone jetty deck (x=-44, z 178..206.5, 3.2 m wide, top y 1.275; built
+      // in rimsAndProms above) plus its root at the shore rim (z from 174):
+      // the lakeside crowd (33_crowd.js, z 176.5..190.5) stands on it
+      if (Math.abs(x + 44) <= 1.6 && z >= 174 && z <= 206.5) return false;
       return true;
     }
     // West Lake ellipse minus Tran Quoc causeway + pagoda platform
