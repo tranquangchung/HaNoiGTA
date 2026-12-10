@@ -36,6 +36,7 @@ const DEFS = [
   ['dogs3', '🐕', 'Hiệp sĩ cứu cún', 'Doggo knight', 'Cứu 3 chú chó khỏi bọn trộm', 'Rescue 3 dogs from thieves', 'dogs', 3],
   ['banhmi', '🥖', 'Vua bánh mì', 'Bánh mì tycoon', 'Kiếm 1.000.000₫ từ bán bánh mì', 'Earn 1,000,000₫ selling bánh mì', 'banhmi', 1000000],
   ['breath', '🍺', 'Thổi vào đây!', 'Blow into this!', 'Bị kiểm tra nồng độ cồn', 'Get breathalysed', 'breath', 1],
+  ['thuoclao', '🪈', 'Biết say thuốc lào', 'Thuoc lao dizzy', 'Rít hơi thuốc lào đầu tiên', 'Take the first hit of the thuoc lao pipe', 'laoHits', 1],
   ['trade10m', '🦈', 'Cá mập phố nghề', 'Craft-street shark', 'Lãi 10.000.000₫ khi buôn bán', 'Make 10,000,000₫ trading profit', 'tradeProfit', 10000000],
   ['pawn', '🏦', 'Khách quen tiệm cầm đồ', 'Pawnshop regular', 'Cầm đồ một lần', 'Pawn something', 'pawns', 1],
   ['stage3', '✈️', 'Độ 3 kêu như máy bay', 'Stage 3, sounds like a jet', 'Độ máy lên Độ 3', 'Upgrade an engine to Stage 3', 'stage3', 1],
@@ -45,6 +46,9 @@ const DEFS = [
   ['fireworks', '🎆', 'Đón giao thừa bên hồ', 'New Year by the lake', 'Xem pháo hoa Giao thừa hồ Gươm', 'Watch the Giao thừa fireworks at the lake', 'fireworks', 1],
   ['liondance', '🦁', 'Theo đuôi múa lân', 'Chasing the lion dance', 'Gặp đoàn múa lân Trung thu', 'Meet the Mid-Autumn lion dance', 'liondance', 1],
   ['millionaire', '💰', 'Triệu phú phố cổ', 'Old Quarter millionaire', 'Có 10.000.000₫ trong túi', 'Hold 10,000,000₫', 'maxMoney', 10000000],
+  ['dogcatch', '🐶', 'Xong vụ trộm chó', 'Dog-thief case closed', 'Bắt được 3 tên trộm chó', 'Bust 3 dog thieves', 'dogCatches', 3],
+  ['nailbust', '🔨', 'Dọn đường bắt đinh', 'Nail road sweeper', 'Tóm được 3 thằng rải đinh', 'Bust 3 nail scatterers', 'nailBusts', 3],
+  ['bulky3', '🛋️', 'Chở hàng cồng kềnh', 'Bulky-load legend', 'Giao thành công 3 đơn hàng cồng kềnh', 'Finish 3 bulky deliveries', 'bulkyDelivers', 3],
 ].map(([id, icon, vi, en, hvi, hen, c, goal]) => ({ id, icon, vi, en, hvi, hen, c, goal }));
 
 const PLACES = [   // [key, x, z, radius]
@@ -142,6 +146,7 @@ export function create(ctx) {
       case 'dogrescue': if (!lifeStats()) add('dogs', 1); break;
       case 'banhmi': if (!lifeStats()) add('banhmi', parseMoney(p.vi) || parseMoney(p.en)); break;
       case 'breathtest': add('breath', 1); break;
+      case 'thuoclao': add('laoHits', 1); break;   // thuoclao.js: first pipe hit
       case 'tradeprofit': add('tradeProfit', parseMoney(p.vi) || parseMoney(p.en)); break;
       case 'pawn': add('pawns', 1); break;
       case 'garage': if (/độ\s*3|stage\s*3/i.test(txt)) add('stage3', 1); break;
@@ -149,6 +154,9 @@ export function create(ctx) {
       case 'grab': add('grabPosts', 1); if (!ctx.grab) setMax('grab', get('grabPosts')); break;
       case 'fireworks': if (/giao thừa|midnight|new year/i.test(txt)) add('fireworks', 1); break;
       case 'liondance': add('liondance', 1); break;
+      case 'dogthief': if (/bắt|caught/i.test(txt)) add('dogCatches', 1); break;
+      case 'nails': if (/tóm|bắt được|caught/i.test(txt)) add('nailBusts', 1); break;
+      case 'bulky': if (/giao|deliver/i.test(txt)) add('bulkyDelivers', 1); break;
       default: break;
     }
     if (/rối nước|water puppet/i.test(txt)) add('puppet', 1);
@@ -318,6 +326,20 @@ export function create(ctx) {
     get isOpen() { return open; },
     get state() { return JSON.parse(JSON.stringify(S)); },
     progress(id) { const d = DEFS.find((x) => x.id === id); return d ? { v: get(d.c), goal: d.goal, unlocked: !!S.un[d.id] } : null; },
+    // Minimal addon-registration hook (added 2026-12-10 for shipper.js/wheelie.js —
+    // addons previously had no way to define their own achievement):
+    register(def) {
+      if (!def || !def.id || DEFS.some((d) => d.id === def.id)) return false;
+      DEFS.push({
+        id: def.id, icon: def.icon || '🏅', vi: def.vi || def.id, en: def.en || def.id,
+        hvi: def.hvi || def.vi || def.id, hen: def.hen || def.en || def.id,
+        c: def.c || def.id, goal: def.goal || 1,
+      });
+      dirty = true; save(); if (open) render();
+      return true;
+    },
+    bump(id, n) { const d = DEFS.find((x) => x.id === id); if (!d) return false; add(d.c, n || 1); check(); return true; },
+    setCounter(id, v) { const d = DEFS.find((x) => x.id === id); if (!d) return false; setMax(d.c, v); check(); return true; },
     unlocked() { return DEFS.filter((d) => S.un[d.id]).map((d) => d.id); },
     setOpen,
     pollNow() { poll(); },

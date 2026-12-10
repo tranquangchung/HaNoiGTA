@@ -30,4 +30,11 @@ export const ADDONS = [
   'dressing',
   'vehdetail',
   'pursuit',
+  'dogthief',
+  'nails',
+  'bulky',
+  'thuoclao',
+  'biahoi',
+  'shipper',
+  'wheelie',
 ];
