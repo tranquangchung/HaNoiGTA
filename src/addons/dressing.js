@@ -6,7 +6,7 @@
 // boulevard trees with whitewashed trunks and sodium street lamps.
 //
 // Cost model: every prop kind is ONE InstancedMesh with a shared material
-// (17 draws in the main pass; bikes, trees and lamp poles also cast shadows). All instances are bucketed into
+// (16-17 draws in the main pass; bikes and trees also cast shadows). All instances are bucketed into
 // 48 m chunks at build time; when the camera crosses a chunk border the
 // visible chunks within each layer's radius are copied to the front of the
 // instance buffer (no allocation, no per-frame work otherwise). Quality preset
@@ -63,6 +63,18 @@ export function create(ctx) {
   const group = new THREE.Group();
   group.name = 'dressing';
   camera.layers.enable(PROP_LAYER);
+  // ...and the GTAO normal/depth pre-pass skips them too: centimetre-scale
+  // props add nothing visible to the AO but would double their draw calls
+  const gtao = ctx.post && ctx.post.gtao;
+  if (gtao && typeof gtao.render === 'function' && !gtao.__dressingWrapped) {
+    const orig = gtao.render;
+    gtao.render = function (renderer, writeBuffer, readBuffer, deltaTime, maskActive) {
+      camera.layers.disable(PROP_LAYER);
+      try { return orig.call(this, renderer, writeBuffer, readBuffer, deltaTime, maskActive); }
+      finally { camera.layers.enable(PROP_LAYER); }
+    };
+    gtao.__dressingWrapped = true;
+  }
   ctx.scene.add(group);
 
   // ===================== placement validity =====================
@@ -601,7 +613,7 @@ export function create(ctx) {
   const L_shut = layer('shutter', shutterGeo, matShutter, { radius: 120, color: true });
   const L_sign = layer('sign', signGeo, matSign, { radius: 180, uv: true });
   const L_tree = layer('tree', treeGeo, matV, { radius: 330, mirror: true, color: true, cast: true, ground: true });
-  const L_lamp = layer('lamp', lampPoleGeo, matV, { radius: 330, mirror: true, cast: true, ground: true });
+  const L_lamp = layer('lamp', lampPoleGeo, matV, { radius: 330, mirror: true, ground: true });
   const L_head = layer('lamphead', lampHeadGeo, matLampHead, { radius: 330, mirror: true });
   const L_glow = layer('glow', new THREE.BufferGeometry(), matGlow, { radius: 480, mirror: true, points: true, nightOnly: true });
   const LI = (L) => layers.indexOf(L);
