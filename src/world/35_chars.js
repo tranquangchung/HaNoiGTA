@@ -345,6 +345,7 @@ function buildMask(THREE) {
   return wrap;
 }
 
+const LOCO = { walk: 1, walkF: 1, jog: 1, run: 1 };
 function spawnChar(lib, tplIdx, opts) {
   opts = opts || {};
   const THREE = lib.THREE;
@@ -393,11 +394,16 @@ function spawnChar(lib, tplIdx, opts) {
     if (!clip) return;
     let a = char.actions[cn];
     if (!a) { a = char.mixer.clipAction(clip); char.actions[cn] = a; }
-    const prev = char.action;
+    const prev = char.action, prevPose = char.pose;
     char.pose = pose;
     char.action = a;
     applyRate();
     a.reset();
+    // locomotion -> locomotion (walk/jog/run): start the new clip at the same
+    // normalised gait phase so the feet do not pop/restart on the switch
+    // (natural-movement; assumes the UAL loops share their cycle start).
+    if (prev && prev !== a && LOCO[pose] && LOCO[prevPose] && prev.getClip().duration > 0)
+      a.time = (prev.time / prev.getClip().duration) * a.getClip().duration;
     a.play();
     a.setEffectiveWeight(1);
     if (prev && prev !== a) prev.crossFadeTo(a, fade === undefined ? 0.25 : fade, false);
