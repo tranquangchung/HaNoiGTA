@@ -45,6 +45,9 @@ const DEFS = [
   ['fireworks', '🎆', 'Đón giao thừa bên hồ', 'New Year by the lake', 'Xem pháo hoa Giao thừa hồ Gươm', 'Watch the Giao thừa fireworks at the lake', 'fireworks', 1],
   ['liondance', '🦁', 'Theo đuôi múa lân', 'Chasing the lion dance', 'Gặp đoàn múa lân Trung thu', 'Meet the Mid-Autumn lion dance', 'liondance', 1],
   ['millionaire', '💰', 'Triệu phú phố cổ', 'Old Quarter millionaire', 'Có 10.000.000₫ trong túi', 'Hold 10,000,000₫', 'maxMoney', 10000000],
+  ['dogcatch', '🐶', 'Xong vụ trộm chó', 'Dog-thief case closed', 'Bắt được 3 tên trộm chó', 'Bust 3 dog thieves', 'dogCatches', 3],
+  ['nailbust', '🔨', 'Dọn đường bắt đinh', 'Nail road sweeper', 'Tóm được 3 thằng rải đinh', 'Bust 3 nail scatterers', 'nailBusts', 3],
+  ['bulky3', '🛋️', 'Chở hàng cồng kềnh', 'Bulky-load legend', 'Giao thành công 3 đơn hàng cồng kềnh', 'Finish 3 bulky deliveries', 'bulkyDelivers', 3],
 ].map(([id, icon, vi, en, hvi, hen, c, goal]) => ({ id, icon, vi, en, hvi, hen, c, goal }));
 
 const PLACES = [   // [key, x, z, radius]
@@ -149,6 +152,9 @@ export function create(ctx) {
       case 'grab': add('grabPosts', 1); if (!ctx.grab) setMax('grab', get('grabPosts')); break;
       case 'fireworks': if (/giao thừa|midnight|new year/i.test(txt)) add('fireworks', 1); break;
       case 'liondance': add('liondance', 1); break;
+      case 'dogthief': if (/bắt|caught/i.test(txt)) add('dogCatches', 1); break;
+      case 'nails': if (/tóm|bắt được|caught/i.test(txt)) add('nailBusts', 1); break;
+      case 'bulky': if (/giao|deliver/i.test(txt)) add('bulkyDelivers', 1); break;
       default: break;
     }
     if (/rối nước|water puppet/i.test(txt)) add('puppet', 1);
