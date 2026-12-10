@@ -429,15 +429,17 @@ export async function buildOsmCity(THREE, opts) {
     oqCenter: d.oqCenter || { x: 0, z: -420 },
     ngocSon: d.ngocSon || null,
     huc: d.huc || null,
-    turtle: d.turtle || null,
-    trainSt: null,
+    // Tháp Rùa: named OSM node, else the south-lake spot of the real islet
+    turtle: d.turtle || (d.lake ? { x: d.lake.x, z: Math.round((d.lake.z + d.lake.rz * 0.45) * 10) / 10 } : null),
+    trainSt: d.trainSt || null,
     tayLake: d.tayLake || null,
     longBien: d.longBien || null,
     baDinh: d.baDinh || null,
-    lanterns: [],
+    lake: d.lake || null,
+    lanterns: d.lanterns || [],
     marketSpots: d.marketSpots || [],
     stoolSpots: d.stoolSpots || [],
-    trainCafes: [],
+    trainCafes: d.trainCafes || [],
   };
 
   // ---- ODbL attribution, always on screen ----
@@ -517,7 +519,7 @@ export async function buildOsmCity(THREE, opts) {
 
   return {
     group, colliders, mats,
-    roads: { nodes, edges, rings: [], nearest, randomPoint },
+    roads: { nodes, edges, rings: d.rings || [], nearest, randomPoint },
     pois, poisAll: nav.pois || [],
     lightsPoles: [], oqFaces: [], roofSpots: [],
     roadMat: mats.road, shopMat,

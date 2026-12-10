@@ -634,6 +634,86 @@ const stoolSpots = pois.filter((p) => p.kind === 'cafe')
   .sort((p, q) => Math.min(near(p, oqCenter), near(p, { x: 0, z: 0 })) - Math.min(near(q, oqCenter), near(q, { x: 0, z: 0 })))
   .slice(0, 40).map((p) => ({ x: p.x, z: p.z }));
 
+// ---- pois/L mapping so missions/addons work unchanged under ?map=osm ----
+// Hoàn Kiếm lake ellipse {x,z,rx,rz}: missions' taxi pickup + HUD minimap
+const lakeBox = lake ? bboxOf(lake.ring) : null;
+const hkLake = lakeBox ? {
+  x: r1((lakeBox.x0 + lakeBox.x1) / 2), z: r1((lakeBox.z0 + lakeBox.z1) / 2),
+  rx: r1((lakeBox.x1 - lakeBox.x0) / 2), rz: r1((lakeBox.z1 - lakeBox.z0) / 2),
+} : null;
+
+// Train street: the rail segment by the old city-centre station (the strip the
+// lead's addendum calls the Phùng Hưng train street). Convention matches
+// LAYOUT.trainSt: z0 = south end (> z1), z1 = north end. x comes from the
+// parallel street so the mission strip (|px-x|<10) is walkable/drivable.
+let trainSt = null;
+{
+  const ax = px(105.8500), az = pz(21.0245); // Ga Hà Nội anchor
+  let best = null, bestD = Infinity;
+  for (const rl of rails) for (const p of rl.pts) {
+    const d = dist2(p[0], p[1], ax, az);
+    if (d < bestD) { bestD = d; best = { rl, p }; }
+  }
+  if (best && bestD < 800 * 800) {
+    const pts = best.rl.pts;
+    const vi = pts.indexOf(best.p);
+    const SEG = 170; // metres each way along the rail
+    const seg = [best.p];
+    for (const dir of [-1, 1]) {
+      let acc = 0, i = vi;
+      while (dir < 0 ? i > 0 : i < pts.length - 1) {
+        const j = i + dir;
+        acc += Math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]);
+        seg.push(pts[j]); i = j;
+        if (acc > SEG) break;
+      }
+    }
+    const bb = bboxOf(seg);
+    let sx = 0, sc = 0;
+    for (const r of gRoads) for (const p of r.pts) {
+      if (p[0] > bb.x0 - 90 && p[0] < bb.x1 + 90 && p[1] > bb.z0 - 60 && p[1] < bb.z1 + 60) { sx += p[0]; sc++; }
+    }
+    const x = sc >= 3 ? sx / sc : (bb.x0 + bb.x1) / 2;
+    trainSt = { x: r1(x), z0: r1(Math.max(bb.z0, bb.z1)), z1: r1(Math.min(bb.z0, bb.z1)) };
+  }
+}
+// cafés along the train-street strip (crowd/ambience seating)
+const trainCafes = trainSt
+  ? pois.filter((p) => p.kind === 'cafe' && Math.abs(p.x - trainSt.x) < 160 &&
+      p.z < trainSt.z0 + 40 && p.z > trainSt.z1 - 40)
+    .slice(0, 12).map((p) => ({ x: p.x, z: p.z }))
+  : [];
+// 18 lantern spots on real road-graph points: Old Quarter first, then the rest
+// of the centre (lantern missions need >=10, the wide scatter >=15)
+const lanterns = [];
+{
+  const cand = finalNodes.filter((n) => {
+    const d0 = dist2(n.x, n.z, 0, 0);
+    return d0 > 120 * 120 && d0 < 2500 * 2500;
+  }).sort((a, b) => dist2(a.x, a.z, oqCenter.x, oqCenter.z) - dist2(b.x, b.z, oqCenter.x, oqCenter.z));
+  const stride = Math.max(1, Math.floor(cand.length / 18));
+  for (let i = 0; i < cand.length && lanterns.length < 18; i += stride)
+    lanterns.push({ x: r1(cand[i].x), z: r1(cand[i].z) });
+}
+// West Lake ring road: densest node-radius band around the lake centre becomes
+// the race ring (missions read city.roads.rings; {x,z,r} circle)
+const rings = [];
+if (tayLake) {
+  const R = (tayLake.rx + tayLake.rz) / 2;
+  const band = [];
+  for (const n of finalNodes) {
+    const dd = Math.hypot(n.x - tayLake.x, n.z - tayLake.z);
+    if (dd > R * 0.75 && dd < R + 380) band.push(dd);
+  }
+  band.sort((a, b) => a - b);
+  let b0 = 0, bestN = 0, be = 0;
+  for (let i = 0; i < band.length; i++) {
+    let j = i; while (j < band.length && band[j] - band[i] < 130) j++;
+    if (j - i > bestN) { bestN = j - i; b0 = band[i]; be = band[j - 1]; }
+  }
+  if (bestN >= 8) rings.push({ x: tayLake.x, z: tayLake.z, r: r1((b0 + be) / 2) });
+}
+
 const nav = {
   bounds: { x0: r1(WX0), z0: r1(WZ0), x1: r1(WX1), z1: r1(WZ1) },
   water: waters,
@@ -642,7 +722,8 @@ const nav = {
   pois,
   derived: {
     tayLake, oqCenter, longBien, baDinh, turtle, ngocSon, huc,
-    marketSpots, stoolSpots, trainCafes: [], lanterns: [], trainSt: null,
+    marketSpots, stoolSpots, trainCafes, lanterns, trainSt,
+    lake: hkLake, rings,
   },
   counts: {
     roads: roads.length, buildings: buildings.length, water: waters.length,
@@ -706,5 +787,6 @@ console.log(`graph nodes=${finalNodes.length} edges=${graphEdges.length}`);
 console.log(`spawn=${spawn ? spawn.x + ',' + spawn.z + ' hdg ' + spawn.heading : 'NONE'}`);
 console.log(`oqCenter=${oqCenter.x},${oqCenter.z} tayLake=${tayLake ? tayLake.x + ',' + tayLake.z : 'none'} longBien=${longBien ? longBien.x0 + '..' + longBien.x1 + ' z' + longBien.z : 'none'} baDinh=${baDinh ? baDinh.x + ',' + baDinh.z : 'none'}`);
 console.log(`pois kept=${pois.length} marketSpots=${marketSpots.length} stoolSpots=${stoolSpots.length} turtle=${!!turtle} ngocSon=${!!ngocSon} huc=${!!huc}`);
+console.log(`trainSt=${trainSt ? trainSt.x + ',' + trainSt.z0 + '..' + trainSt.z1 : 'none'} trainCafes=${trainCafes.length} lanterns=${lanterns.length} rings=${rings.length ? rings[0].r : 'none'} hkLake=${hkLake ? hkLake.rx + 'x' + hkLake.rz : 'none'}`);
 console.log(`assets/osm total = ${(bytes / 1e6).toFixed(2)} MB (budget 25)`);
 if (bytes > 25e6) { console.error('OVER BUDGET'); process.exitCode = 1; }

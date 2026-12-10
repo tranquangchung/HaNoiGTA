@@ -281,7 +281,10 @@ async function boot() {
   if (mPolice && ctx.city) ctx.police = mPolice.createPolice(THREE, ctx.city, {});
   if (mHud) { ctx.hud = mHud.createHUD(ctx); ctx.hud.mount(uiRoot);
     ctx.hud.showTitle(() => startGame()); }
-  if (mMis && !osmMode) ctx.missions = mMis.createMissions(ctx);
+  // missions run under ?map=osm too: they read city.pois (oq/turtle/tayLake/
+  // longBien/baDinh/trainSt/lanterns/marketSpots + roads.rings), all derived
+  // from real OSM places in build.mjs — see QWEN_DONE_osm.txt for the rest
+  if (mMis) ctx.missions = mMis.createMissions(ctx);
   if (mAudio) ctx.audio = mAudio.createAudio();
   if (mDemo) ctx.demo = mDemo.createDemo(ctx);
   if (ctx.missions && ctx.missions.load) ctx.missions.load();
@@ -291,7 +294,8 @@ async function boot() {
     if (mRace && mRace.createRace) ctx.race = mRace.createRace(ctx);
   } catch (e) { console.warn('[main] race mode off:', e.message); }
   // mission menu (story batch 2026-12-09): DOM overlay, self-pausing; needs ctx.missions + hud
-  if (!osmMode) try {
+  // (pure DOM, no coordinates — also runs under ?map=osm)
+  try {
     const mMM = await import('./ui/51_mmenu.js');
     if (mMM && mMM.createMissionMenu) ctx.mmenu = mMM.createMissionMenu(ctx);
   } catch (e) { console.warn('[main] mission menu off:', e.message); }
