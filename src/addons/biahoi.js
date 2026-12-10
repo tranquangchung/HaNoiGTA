@@ -190,22 +190,28 @@ export function create(ctx) {
     const R = ctx.city && ctx.city.roads;
     if (!R || !R.edges || !R.nodes) return;
     const cand = [];
-    for (let i = 0; i < R.edges.length; i++) {
-      const e = R.edges[i], a = R.nodes[e.a], b = R.nodes[e.b];
-      if (!a || !b || (e.w || 0) < 8) continue;
-      const L = Math.hypot(b.x - a.x, b.z - a.z);
-      if (L < 50) continue;
-      const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
-      if (!groundOK(mx, mz)) continue;
-      const hs = S.home;
-      if (hs && Math.hypot(mx - hs.x, mz - hs.z) < 140) continue;   // keep home approach clear
-      cand.push({ i, e, mx, mz, L, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L, w: e.w });
-    }
+    const scan = (minW, minL) => {
+      for (let i = 0; i < R.edges.length; i++) {
+        const e = R.edges[i], a = R.nodes[e.a], b = R.nodes[e.b];
+        if (!a || !b || (e.w || 0) < minW) continue;
+        const L = Math.hypot(b.x - a.x, b.z - a.z);
+        if (L < minL) continue;
+        const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+        if (!groundOK(mx, mz)) continue;
+        if (S.home && Math.hypot(mx - S.home.x, mz - S.home.z) < 140) continue;  // keep home approach clear
+        cand.push({ mx, mz, L, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L, w: e.w });
+      }
+    };
+    scan(5.5, 45);
+    if (!cand.length) scan(4.5, 40);              // widest roads are ~7 m; never leave a night without checks
     const picked = [];
-    for (const c of cand) {                       // greedy spread: first, middle, last-ish
-      let ok = true;
-      for (const p of picked) if (Math.hypot(p.mx - c.mx, p.mz - c.mz) < 260) { ok = false; break; }
-      if (ok) picked.push(c);
+    for (const spread of [260, 150]) {            // greedy, relaxing the min distance if needed
+      for (const c of cand) {
+        let ok = true;
+        for (const p of picked) if (Math.hypot(p.mx - c.mx, p.mz - c.mz) < spread) { ok = false; break; }
+        if (ok) picked.push(c);
+        if (picked.length >= 3) break;
+      }
       if (picked.length >= 3) break;
     }
     if (!picked.length && cand.length) picked.push(cand[(cand.length / 2) | 0]);
@@ -504,6 +510,7 @@ export function create(ctx) {
     get drunk() { return S.drunk; },
     get cups() { return S.cups; },
     get home() { return S.home; },
+    get cpCount() { return S.cps.length; },
     stats: () => Object.assign({}, stats),
     debug: {
       sit() {
