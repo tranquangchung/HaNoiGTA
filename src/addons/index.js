@@ -16,4 +16,5 @@ export const ADDONS = [
   'collect',
   'garage',
   'events',
+  'festival',
 ];
