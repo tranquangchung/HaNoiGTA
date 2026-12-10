@@ -11,8 +11,11 @@
 // visible chunks within each layer's radius are copied to the front of the
 // instance buffer (no allocation, no per-frame work otherwise). Quality preset
 // (perf addon / ?lowfx=1) thins the instances via a per-instance rank.
-// Nothing here adds colliders: ground props live on sidewalks, never on
-// asphalt, water or inside building colliders (validated at build time).
+// Ground props live on sidewalks, never on asphalt, water or inside building
+// colliders (validated at build time). The solid ones (parked scooter rows,
+// carts, stool+table clusters, tree trunks, lamp poles) get static AABB
+// colliders registered ONCE at start() in city.colliders (no per-frame cost);
+// see buildPropColliders() for the passability / crowd-route rules.
 import { mulberry32, LAYOUT } from '../core/00_const.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -619,6 +622,9 @@ export function create(ctx) {
   const LI = (L) => layers.indexOf(L);
   function logG(L, x, z, r) { groundLog.push(LI(L), x, z, r); occAdd(x, z, r); }
 
+  // solid prop footprints recorded during placement: [kind, x, z, halfW, halfL, ry, height]
+  // (halfW across the local x axis, halfL along local z); turned into colliders at start()
+  const solid = [];
   // ===================== Old Quarter: faces + existing props =====================
   // faces per (street j, side fs), sorted by x; open-shop widths read from the city shop mesh
   const shops = [];
@@ -692,6 +698,7 @@ export function create(ctx) {
     const ex = ax * 0.72, ez = az * 0.72;
     if (!okGround(x + ex, z + ez, 0.36, 0.1) || !okGround(x - ex, z - ez, 0.36, 0.1)) return false;
     const ry = Math.atan2(ax, az) + ryExtra;
+    solid.push(['bike', x, z, 0.30, 0.80, ry, 1.1]);
     addT(L_bike, x, 0.03, z, ry, 1, 1, 1, col, rank, 0, (r01() - 0.5) * 0.06);
     logG(L_bike, x + ex, z + ez, 0.36); logG(L_bike, x - ex, z - ez, 0.36);
     if (r01() < 0.32) addHelmet(x, z, ry);
@@ -788,6 +795,7 @@ export function create(ctx) {
     const tc = pick(TABLE_COLS), rk = r01();
     addT(L_table, cx, 0.03, cz, r01() * 0.4, 1, 1, 1, tc, rk);
     logG(L_table, cx, cz, 0.45);
+    solid.push(['stool', cx, cz, 0.85, 0.85, 0, 0.6]);
     const nS = 3 + ((r01() * 4) | 0);
     const sc = r01() < 0.6 ? pick(STOOL_COLS) : null;
     for (let s = 0; s < nS; s++) {
@@ -836,7 +844,9 @@ export function create(ctx) {
         if (r01() < 0.35) {
           const x = xa + r01() * (xb - xa), z = zs + toWall * 4.55;
           if (okGround(x, z, 0.75, 0.15)) {
-            addT(L_cart, x, 0.03, z, (r01() < 0.5 ? 0 : Math.PI) + (r01() - 0.5) * 0.2, 1, 1, 1, pick(CART_COLS), r01() * 0.6);
+            const cry = (r01() < 0.5 ? 0 : Math.PI) + (r01() - 0.5) * 0.2;
+            addT(L_cart, x, 0.03, z, cry, 1, 1, 1, pick(CART_COLS), r01() * 0.6);
+            solid.push(['cart', x, z, 0.72, 0.34, cry, 1.5]);
             logG(L_cart, x, z, 0.75);
             if (r01() < 0.7) stoolCluster(x + (r01() < 0.5 ? -1.8 : 1.8), z + toWall * 0.4, 0, toWall);
           }
@@ -918,6 +928,7 @@ export function create(ctx) {
     addT(L_tree, x, 0.02, z, r01() * TAU, s * (0.9 + r01() * 0.2), s * (0.9 + r01() * 0.25), s * (0.9 + r01() * 0.2),
       pick(TREE_TINT), r01());
     logG(L_tree, x, z, 0.35);
+    solid.push(['tree', x, z, 0.3, 0.3, 0, 3.0]);
     occAdd(x, z, 2.2 * s);   // canopy footprint keeps trees apart
   }
   function addLamp(x, z, dirX, dirZ, rank) {
@@ -927,6 +938,7 @@ export function create(ctx) {
     addT(L_head, hx, LAMP_H - 0.12, hz, ry, 1, 1, 1, null, rank);
     addPt(L_glow, hx, LAMP_H - 0.35, hz, rank);
     logG(L_lamp, x, z, 0.3);
+    solid.push(['lamp', x, z, 0.16, 0.16, 0, LAMP_H]);
   }
   // road polylines with their asphalt half-width (outside the Old Quarter)
   const routes = [];
@@ -995,6 +1007,131 @@ export function create(ctx) {
 
   layers.forEach(finalize);
 
+  // ===================== prop colliders (built once at start) =====================
+  // Rules: (1) footprint fully off the asphalt; (2) no crowd route (33_crowd
+  // walkers, incl. their per-walker lateral band) passes within 0.4 m;
+  // (3) never leaves a slot narrower than PASS between the prop and a building /
+  // static collider (touching a wall is fine: no slot) nor between two solid
+  // props, so every sidewalk keeps >= PASS of walkable width; shop doorways are
+  // covered by (3) since the shop front is part of the building collider;
+  // (4) nothing within 8 m of the start point. Bikes of a row are merged into
+  // one box first. Priority: lamps, trees, carts, scooter rows, stool clusters.
+  const PASS = 1.2;
+  const pcStats = { boxes: 0, bike: 0, tree: 0, lamp: 0, cart: 0, stool: 0,
+    skipRoad: 0, skipRoute: 0, skipPinch: 0, skipPoi: 0 };
+  const propBoxes = [];
+  let propColsBuilt = false;
+  function footAABB(e) {
+    const c = Math.abs(Math.cos(e[5])), s = Math.abs(Math.sin(e[5]));
+    const hx = e[3] * c + e[4] * s, hz = e[3] * s + e[4] * c;
+    return { kind: e[0], minx: e[1] - hx, maxx: e[1] + hx, minz: e[2] - hz, maxz: e[2] + hz, h: e[6] };
+  }
+  function gapAABB(a, b) {
+    const dx = Math.max(0, a.minx - b.maxx, b.minx - a.maxx);
+    const dz = Math.max(0, a.minz - b.maxz, b.minz - a.maxz);
+    return Math.hypot(dx, dz);
+  }
+  function mergeBikes(list) {
+    // union-find over bikes whose boxes are < 0.45 m apart and share orientation
+    const n = list.length, par = new Int32Array(n);
+    for (let i = 0; i < n; i++) par[i] = i;
+    const find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+    const along = (b) => (b.maxx - b.minx) > (b.maxz - b.minz);
+    const H = new Map(), C = 4;
+    for (let i = 0; i < n; i++) {
+      const b = list[i], k = Math.floor(b.minx / C) + ',' + Math.floor(b.minz / C);
+      let a = H.get(k); if (!a) H.set(k, a = []); a.push(i);
+    }
+    for (let i = 0; i < n; i++) {
+      const b = list[i], cx = Math.floor(b.minx / C), cz = Math.floor(b.minz / C);
+      for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+        const a = H.get((cx + ox) + ',' + (cz + oz));
+        if (a) for (const j of a) if (j > i && along(list[j]) === along(b) && gapAABB(b, list[j]) < 0.45) par[find(j)] = find(i);
+      }
+    }
+    const out = new Map();
+    for (let i = 0; i < n; i++) {
+      const r = find(i), b = list[i];
+      const u = out.get(r);
+      if (!u) out.set(r, { kind: 'bike', minx: b.minx, maxx: b.maxx, minz: b.minz, maxz: b.maxz, h: b.h });
+      else { u.minx = Math.min(u.minx, b.minx); u.maxx = Math.max(u.maxx, b.maxx); u.minz = Math.min(u.minz, b.minz); u.maxz = Math.max(u.maxz, b.maxz); }
+    }
+    return [...out.values()];
+  }
+  function routeSegs() {
+    // crowd walker paths: straight segments [x0,z0,x1,z1] + ring (lake ellipse) entries
+    const segs = [], rings = [];
+    const W = (ctx.crowd && ctx.crowd.walkers) || [];
+    for (const w of W) {
+      if (w.ring) { rings.push(w); continue; }
+      const lo = Math.min(w.from, w.to, w.s ?? w.from), hi = Math.max(w.from, w.to, w.s ?? w.to);
+      if (w.axis === 'z') segs.push([lo, w.fixed, hi, w.fixed]);
+      else segs.push([w.fixed, lo, w.fixed, hi]);
+    }
+    return { segs, rings };
+  }
+  function onRoute(b, R) {
+    const m = 0.4;
+    for (const s of R.segs) {
+      if (Math.max(s[0], s[2]) < b.minx - m || Math.min(s[0], s[2]) > b.maxx + m) continue;
+      if (Math.max(s[1], s[3]) < b.minz - m || Math.min(s[1], s[3]) > b.maxz + m) continue;
+      return true;
+    }
+    if (R.rings.length) {
+      const cx = (b.minx + b.maxx) / 2, cz = (b.minz + b.maxz) / 2;
+      const hr = Math.hypot(b.maxx - b.minx, b.maxz - b.minz) / 2 + m;
+      for (const w of R.rings) {
+        const a = 260 + w.off, bb = 220 + w.off;
+        const th = Math.atan2(cz / bb, cx / a);
+        const d = Math.hypot(cx - Math.cos(th) * a, cz - Math.sin(th) * bb);
+        if (d > hr + 1.5) continue;
+        if (w.speed && !w.jogLoop && w.to - w.from < TAU) {
+          const t = ((th - w.from) % TAU + TAU) % TAU;
+          if (t > w.to - w.from + 0.02) continue;
+        }
+        if (d < hr) return true;
+      }
+    }
+    return false;
+  }
+  function buildPropColliders() {
+    if (propColsBuilt) return;
+    propColsBuilt = true;
+    const cols = city.colliders;
+    if (!cols || typeof cols.add !== 'function') return;
+    const R = routeSegs();
+    const st = (city.pois && city.pois.start) || null;
+    const bikes = [], rest = [];
+    for (const e of solid) (e[0] === 'bike' ? bikes : rest).push(footAABB(e));
+    const ORDER = { lamp: 0, tree: 1, cart: 2, bike: 3, stool: 4 };
+    const cand = rest.concat(mergeBikes(bikes)).sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
+    const acc = new cols.constructor(16);       // accepted props (same SpatialHash class)
+    for (const b of cand) {
+      const cx = (b.minx + b.maxx) / 2, cz = (b.minz + b.maxz) / 2;
+      const hr = Math.hypot(b.maxx - b.minx, b.maxz - b.minz) / 2;
+      if (st && Math.hypot(cx - st.x, cz - st.z) < 8 + hr) { pcStats.skipPoi++; continue; }
+      if (roadDist(b.minx, b.minz) < 0 || roadDist(b.maxx, b.minz) < 0 || roadDist(b.minx, b.maxz) < 0 ||
+          roadDist(b.maxx, b.maxz) < 0 || roadDist(cx, cz) < 0) { pcStats.skipRoad++; continue; }
+      if (onRoute(b, R)) { pcStats.skipRoute++; continue; }
+      let pinch = false;
+      for (const o of cols.query(cx, cz, hr + PASS)) {
+        if (o.miny > 1.6 || o.maxy < 0.3) continue;          // overhead / flat
+        const g = gapAABB(b, o);
+        if (g > 0 && g < PASS) { pinch = true; break; }
+      }
+      if (!pinch) for (const o of acc.query(cx, cz, hr + PASS)) if (gapAABB(b, o) < PASS) { pinch = true; break; }
+      if (pinch) { pcStats.skipPinch++; continue; }
+      acc.add([b.minx, 0, b.minz], [b.maxx, b.h, b.maxz]);
+      propBoxes.push(b);
+    }
+    for (const b of propBoxes) {
+      const it = cols.add([b.minx, 0, b.minz], [b.maxx, b.h, b.maxz]);
+      it.prop = b.kind;
+      pcStats[b.kind]++; pcStats.boxes++;
+    }
+    solid.length = 0;
+  }
+
   // ===================== runtime =====================
   let perfRef = null;
   function densityNow() {
@@ -1023,7 +1160,7 @@ export function create(ctx) {
   return {
     id: 'dressing',
     help: [],
-    start() { refresh(true); },
+    start() { buildPropColliders(); refresh(true); },
     frame() {
       dens = densityNow();   // two compares; a preset change applies on the next frame
       refresh(false);
@@ -1042,6 +1179,8 @@ export function create(ctx) {
     get enabled() { return enabled; },
     get density() { return dens; },
     upgradedBikes,
+    propColliders() { return Object.assign({}, pcStats); },
+    propBoxes() { return propBoxes.map((b) => [b.kind, b.minx, b.minz, b.maxx, b.maxz, b.h]); },
     stats() {
       const o = {};
       for (const L of layers) o[L.name] = [L.total, L.vis];
