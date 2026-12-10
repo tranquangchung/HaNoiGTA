@@ -731,8 +731,8 @@ export function buildCrowd(THREE, city, opts = {}) {
       for (let i = 0; i < 3; i++) {
         const c = document.createElement('canvas'); c.width = 256; c.height = 96;
         const tex = new THREE.CanvasTexture(c);
-        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-        sp.scale.set(2.2, 0.82, 1); sp.visible = false; sp.renderOrder = 10;
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, depthWrite: false, transparent: true }));
+        sp.scale.set(2.2, 0.82, 1); sp.visible = false; sp.renderOrder = 10;   // depth-tested (hidden by walls), drawn after opaque
         group.add(sp);
         bubbles.push({ sp, c, tex, t: 0, w: null });
       }
@@ -754,14 +754,22 @@ export function buildCrowd(THREE, city, opts = {}) {
     b.t = 2.2; b.w = w; b.sp.visible = true;
     return true;
   }
-  function updateBubbles(dt) {
+  // bubbles fade out between 22 and 30 m from the camera (hidden beyond)
+  function updateBubbles(dt, cam) {
     for (let i = 0; i < bubbles.length; i++) {
       const b = bubbles[i];
       if (b.t <= 0) continue;
       b.t -= dt;
       if (b.t <= 0 || !b.w || b.w.downT > 0) { b.t = 0; b.sp.visible = false; continue; }
       b.sp.position.set(b.w.cx, (b.w.y0 || 0) + 2.2 * b.w.sc, b.w.cz);
-      b.sp.material.opacity = Math.min(1, b.t * 2.5);
+      let a = Math.min(1, b.t * 2.5);
+      if (cam) {
+        const dx = b.w.cx - cam.x, dz = b.w.cz - cam.z;
+        const d = Math.sqrt(dx * dx + dz * dz);
+        a *= d >= 30 ? 0 : d <= 22 ? 1 : (30 - d) / 8;
+      }
+      b.sp.material.opacity = a;
+      b.sp.visible = a > 0.01;
     }
   }
   const debugShout = () => { let n = 0; for (const b of bubbles) if (b.t > 0) n++; return n; };
@@ -990,7 +998,8 @@ export function buildCrowd(THREE, city, opts = {}) {
         w.tilted = (w.fall || 0) > 0;
       }
     }
-    updateBubbles(dt);
+    const bcam = ctx && ctx.camera ? ctx.camera.position : pp;
+    updateBubbles(dt, bcam);
     const dyn = CH ? ['pole', 'basket', 'pwb', 'pww', 'sf', 'sw'] : DYN;
     for (const key of dyn) if (W[key]) W[key].instanceMatrix.needsUpdate = true;
   }
