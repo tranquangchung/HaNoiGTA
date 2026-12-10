@@ -5,6 +5,48 @@
 import { getLib } from './35_chars.js';
 import { buildScooter } from './36_scooter.js';
 import { LAYOUT, mulberry32 } from '../core/00_const.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// perf/drawcalls: a buildScooter() is ~28 small meshes (each spoke, tube and
+// panel its own draw, often with its own identical-looking material). Fleet
+// scooters never get repainted, so merge each parent's direct static mesh
+// children by material look (type/colour/emissive/opacity) into one mesh per
+// look, in the parent's local frame. Wheel hubs stay their own groups (they
+// spin), their tyre/hub/spokes merge inside. ~39 -> ~14 draws per scooter.
+// (Not done in buildScooter itself: the player's scooter is repainted by the
+// garage addon per part.)
+function mergeStatic(THREE, parent) {
+  for (const c of parent.children) if (c.isGroup) mergeStatic(THREE, c);
+  const buckets = new Map();
+  for (const c of parent.children) {
+    if (!c.isMesh || c.isSkinnedMesh || c.isInstancedMesh || c.children.length || Array.isArray(c.material)) continue;
+    const m = c.material;
+    const k = m.type + '|' + (m.color ? m.color.getHex() : '') + '|' + (m.emissive ? m.emissive.getHex() : '') + '|' +
+      (m.emissiveIntensity || 0) + '|' + m.opacity + '|' + m.transparent + '|' + m.side;
+    if (!buckets.has(k)) buckets.set(k, []);
+    buckets.get(k).push(c);
+  }
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    const gs = [];
+    for (const c of list) {
+      c.updateMatrix();
+      let g = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone();
+      for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
+      g.clearGroups();
+      g.applyMatrix4(c.matrix);
+      gs.push(g);
+    }
+    const merged = mergeGeometries(gs, false);
+    for (const g of gs) g.dispose();
+    if (!merged) continue;
+    const m = new THREE.Mesh(merged, list[0].material);
+    m.castShadow = list.some((c) => c.castShadow);
+    m.receiveShadow = list.some((c) => c.receiveShadow);
+    for (const c of list) { parent.remove(c); c.geometry.dispose(); }
+    parent.add(m);
+  }
+}
 
 const SCOOT_COLORS = [0xc0392b, 0x1565c0, 0x2e7d32, 0xf9a825, 0x6a1b9a, 0x37474f];
 
@@ -88,6 +130,7 @@ export function buildScootFleet(THREE, opts = {}) {
 
   function makeScooter(x, z, yaw, moving, tpl) {
     const g = buildScooter(THREE, { color: SCOOT_COLORS[(rng() * SCOOT_COLORS.length) | 0] });
+    mergeStatic(THREE, g);
     g.position.set(x, 0, z);
     g.rotation.y = yaw;
     const wheels = g.children.filter((o) => o.isGroup);
@@ -119,8 +162,20 @@ export function buildScootFleet(THREE, opts = {}) {
     makeScooter(257.0, -21 - i * 2.4, Math.PI + 0.1, false, (i * 5 + 1) % NC);
   }
 
-  function update(dt) {
+  // distance cull (perf/drawcalls): beyond ~120 m a fleet scooter + rider is
+  // a few pixels (the instanced traffic silhouettes cover the far view) but
+  // still cost ~25 draws in each pass. Hysteresis 115/125 m; camPos optional.
+  function cull(v, camPos) {
+    if (!camPos) return;
+    const dx = v.g.position.x - camPos.x, dz = v.g.position.z - camPos.z;
+    const d2 = dx * dx + dz * dz;
+    if (v.g.visible && d2 > 125 * 125) v.g.visible = false;
+    else if (!v.g.visible && d2 < 115 * 115) v.g.visible = true;
+  }
+  function update(dt, camPos) {
+    for (const v of parked) cull(v, camPos);
     for (const v of movers) {
+      cull(v, camPos);
       v.a += (v.speed / ((AX + AZ) / 2)) * dt;
       const x = AX * Math.cos(v.a), z = AZ * Math.sin(v.a);
       const tx = -AX * Math.sin(v.a), tz = AZ * Math.cos(v.a);
@@ -131,9 +186,9 @@ export function buildScootFleet(THREE, opts = {}) {
         const hub = w.children[0];
         if (hub) hub.rotation.z -= spin;
       }
-      if (v.rider) v.rider.update(dt);   // action paused: mixer holds frozen pose
+      if (v.rider && v.g.visible) v.rider.update(dt);   // action paused: mixer holds frozen pose
     }
-    for (const v of parked) if (v.rider) v.rider.update(dt);
+    for (const v of parked) if (v.rider && v.g.visible) v.rider.update(dt);
   }
 
   return { group, update, movers: movers.length, parked: parked.length };
