@@ -538,6 +538,7 @@ export function create(ctx) {
       cam.l[0] = b.x; cam.l[1] = RAIL_Y + 2; cam.l[2] = b.z;
     }
     ctx.freeCam = cam;
+    if (ctx.player && ctx.player.group) ctx.player.group.visible = false;   // player.update re-shows it
     // carry the (hidden) player along at street level so the minimap follows
     const g = at(train.s, train.off * 0.4);
     if (ctx.player) ctx.player.teleport(g.x, g.z, g.h);
@@ -653,8 +654,8 @@ export function create(ctx) {
     debug() {
       return {
         len: LEN, stations: stations.map((s) => ({ vi: s.vi, s: s.s, ex: +s.ex.toFixed(1), ez: +s.ez.toFixed(1), side: s.side })),
-        train: { s: +train.s.toFixed(2), v: +train.v.toFixed(2), dir: train.dir, mode: train.mode, at: train.at, target: train.target },
-        stops: stopLog.slice(), pillars: pillars.length, maxSpan, ride: ride ? { ...ride } : null, menu: menuAt, near,
+        train: { s: +train.s.toFixed(2), v: +train.v.toFixed(2), t: +train.t.toFixed(2), dir: train.dir, mode: train.mode, at: train.at, target: train.target },
+        stops: stopLog.slice(), simT: +simT.toFixed(2), pillars: pillars.length, maxSpan, groupChildren: group.children.length, ride: ride ? { ...ride } : null, menu: menuAt, near,
         rides: save.rides, first: save.first, sleepers: sleepers.count, meshes: group.children.length,
       };
     },
