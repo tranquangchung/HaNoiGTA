@@ -98,6 +98,8 @@ const KEY = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'left', 
   KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', Space: 'brake',
   KeyE: 'enter', KeyJ: 'jump', KeyF: 'punch', KeyG: 'kick' };
 window.addEventListener('keydown', (e) => {
+  // addons get first look; returning true consumes the key
+  for (const a of addons) if (a.key && a.key(e) === true) { e.preventDefault(); return; }
   if (KEY[e.code]) { input[KEY[e.code]] = 1; e.preventDefault(); }
   if (e.code === 'KeyK') input.jump = 1;
   if (e.code === 'KeyT') { toggleShop(); e.preventDefault(); }
@@ -196,12 +198,17 @@ canvas.addEventListener('wheel', (e) => { ctx.zoom = clamp((ctx.zoom || 1) * (e.
 const ctx = { THREE, scene, camera, renderer, state, input, zoom: 1,
   city: null, traffic: null, weather: null, player: null, police: null,
   missions: null, hud: null, audio: null, demo: null, props: null, post: null,
-  race: null, mmenu: null };
+  race: null, mmenu: null, addons: null };
+// addons (src/addons/): self-contained features with a small hook API —
+//   create(ctx) -> { key(e)?, start()?, update(h)?, frame(dt)? }
+const addons = [];
+ctx.addons = addons;
 // night factor 0..1 for missions/HUD (lantern beacons etc.); fallback 1 = night-ish
 Object.defineProperty(ctx, 'night', {
   get() { return ctx.weather && ctx.weather.night ? ctx.weather.night() : 1; },
 });
 ctx.lowfx = lowfx;
+ctx.resize = () => resize();
 window.addEventListener('resize', resize);
 resize();
 
@@ -277,6 +284,16 @@ async function boot() {
     const mMM = await import('./ui/51_mmenu.js');
     if (mMM && mMM.createMissionMenu) ctx.mmenu = mMM.createMissionMenu(ctx);
   } catch (e) { console.warn('[main] mission menu off:', e.message); }
+  try {
+    const mA = await import('./addons/index.js');
+    for (const name of mA.ADDONS) {
+      try {
+        const m = await import(`./addons/${name}.js`);
+        const a = m.create(ctx);
+        if (a) { a.id = a.id || name; addons.push(a); }
+      } catch (e) { console.warn('[main] addon off:', name, '-', e.message); }
+    }
+  } catch (e) { console.warn('[main] addons off:', e.message); }
   // shadows + sky-based environment map
   shadowize(ctx.city && ctx.city.group);
   shadowize(ctx.traffic && ctx.traffic.group);
@@ -304,9 +321,11 @@ function startGame() {
     if (ctx.vehicleTypes) {
       const v = ctx.vehicleTypes.scooter({ x: p.x + 1.2, z: p.z, heading: p.heading });
       ctx.player.attachVehicle(v);
+      ctx.startVehicle = v;   // the player's own scooter (addons may dismount before start())
     }
   }
   if (qs.has('demo') && ctx.demo) ctx.demo.reset();
+  for (const a of addons) if (a.start) a.start();
   // menu-only missions (user 2026-12-09): tell the player once that the L
   // board is the ONLY way to start a mission (beacons are hints now).
   if (ctx.hud && ctx.hud.toast) ctx.hud.toast(
@@ -413,6 +432,7 @@ function step(h) {
   if (ctx.race) ctx.race.update(h);
   if (ctx.props) ctx.props.update(h, ctx);
   if (ctx.demo) ctx.demo.update(h, ctx.player, ctx);
+  for (const a of addons) if (a.update) a.update(h);
   if (ctx.player && ctx.player.state.onFoot === false) {
     const v = ctx.player.state.vehicle;
     if (v && ctx.audio) ctx.audio.engine(v.type, v.state ? v.state.speed : 0, i.f || 0);
@@ -440,6 +460,7 @@ function frame(now) {
   // (shots freeze the sim; without this the shadow box lags one camera behind)
   if (ctx.weather) ctx.weather.update(0, state.dayT * TUN.dayLen, state.dayT);
   applyEnvIntensity();
+  for (const a of addons) if (a.frame) a.frame(dt);
   if (ctx.post && ctx.post.enabled) ctx.post.render();
   else renderer.render(scene, camera);
 }
