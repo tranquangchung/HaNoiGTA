@@ -39,4 +39,7 @@ export const ADDONS = [
   'shipper',
   'wheelie',
   'redlight',    // "Vượt đèn đỏ": light countdown, red-light cameras, Y challenge
+  'hoso',        // hồ sơ anh Phong — violation ledger (localStorage)
+  'phay',        // Phây post screen — mission-end captions + wall
+  'story',       // story framework — Chapter 1 pilot (prison intro + 5 missions)
 ];
