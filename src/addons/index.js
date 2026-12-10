@@ -26,4 +26,5 @@ export const ADDONS = [
   'boats',
   'ambience',
   'roofs',
+  'dressing',
 ];
