@@ -60,11 +60,11 @@ export function createAudio() {
     if (!AC) return;
     ac = new AC();
     master = ac.createGain();
-    master.gain.value = _muted ? 0 : 0.9;
+    master.gain.value = _muted ? 0 : 0.9 * vol.master;
     master.connect(ac.destination);
-    sfxBus = mkGain(1.0, master);
-    musicBus = mkGain(0.5, master);
-    ambBus = mkGain(0.85, master);
+    sfxBus = mkGain(1.0 * vol.sfx, master);
+    musicBus = mkGain(0.5 * vol.music, master);
+    ambBus = mkGain(0.85 * vol.sfx, master);
     started = true;
     if (ac.state === 'suspended') ac.resume();
     if (wantMusic) music(true);
@@ -436,12 +436,33 @@ export function createAudio() {
 
   function setMuted(m) {
     _muted = !!m;
-    if (master && ac) master.gain.setTargetAtTime(_muted ? 0 : 0.9, now(), 0.03);
+    applyVolumes();
+  }
+  // player volume settings (addons/settings.js): 0..1 per bus, multiplied
+  // onto the stock bus levels; ambience follows the SFX slider
+  const vol = { master: 1, music: 1, sfx: 1 };
+  function applyVolumes() {
+    if (!ac || !master) return;
+    const t = now();
+    master.gain.setTargetAtTime(_muted ? 0 : 0.9 * vol.master, t, 0.03);
+    sfxBus.gain.setTargetAtTime(1.0 * vol.sfx, t, 0.03);
+    ambBus.gain.setTargetAtTime(0.85 * vol.sfx, t, 0.03);
+    musicBus.gain.setTargetAtTime(0.5 * vol.music, t, 0.03);
+  }
+  function setVolume(bus, v) {
+    if (!(bus in vol)) return;
+    vol[bus] = clamp01(+v || 0);
+    applyVolumes();
   }
 
   return {
-    start, engine, stopEngine, horn, honk, bell, ambience, music, setMuted, impact,
+    start, engine, stopEngine, horn, honk, bell, ambience, music, setMuted, impact, setVolume,
+    get volumes() { return { ...vol }; },
     get muted() { return _muted; },
     get running() { return started; },
+    // shared graph for addons (radio): one AudioContext, routed through master
+    // so the N mute toggle applies to everything
+    get context() { return ac; },
+    get master() { return master; },
   };
 }

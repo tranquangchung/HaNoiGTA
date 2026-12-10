@@ -628,8 +628,10 @@ export function createPlayer(THREE, city, opts) {
     // pointer lock OR drag-orbit). lastMouseT makes the vehicle auto-follow
     // below yield to the user IMMEDIATELY and never fight it.
     if (input.mouseDx !== 0 || input.mouseDy !== 0) {
-      cam.yaw += input.mouseDx * 0.0026;
-      cam.pitch = clamp(cam.pitch + input.mouseDy * 0.0022, 0.06, 1.25);
+      // sens / invertY: player settings (addons/settings.js), default 1 / false
+      const sens = cam.sens > 0 ? cam.sens : 1;
+      cam.yaw += input.mouseDx * 0.0026 * sens;
+      cam.pitch = clamp(cam.pitch + input.mouseDy * 0.0022 * sens * (cam.invertY ? -1 : 1), 0.06, 1.25);
       cam.lastMouseT = cam.t;
       input.mouseDx = 0; input.mouseDy = 0;
     }
