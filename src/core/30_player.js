@@ -949,7 +949,10 @@ export function createPlayer(THREE, city, opts) {
         (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
       if (gs0 && gs0.waterRespawns === undefined) gs0.waterRespawns = 0;
     }
+    // boats (addons/boats.js) are vehicles with onWater = true: riding one on
+    // the water is not "falling in", so the net skips them.
     if (city && typeof city.waterAt === 'function' &&
+        !(state.vehicle && state.vehicle.onWater) &&
         city.waterAt(state.x, state.z, state.y)) {
       const sh = typeof city.shoreNear === 'function'
         ? city.shoreNear(state.x, state.z) : null;
