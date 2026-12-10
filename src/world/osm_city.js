@@ -62,7 +62,9 @@ function pushRibbon(A, pts, width, yAt, uvScale) {
   }
   for (let i = 0; i < n - 1; i++) {
     const a = base + i * 2;
-    A.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    // reversed winding: faces up (matches the +Y normal attribute) so
+    // DoubleSide backface normal-flip keeps roads/water lit from above
+    A.idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
   }
 }
 
@@ -70,7 +72,7 @@ function pushRibbon(A, pts, width, yAt, uvScale) {
 function pushRing(A, ring, y, col, THREE) {
   if (!ring || ring.length < 3) return;
   const pts2 = [];
-  for (const p of ring) pts2.push({ x: p[0], y: p[1] });
+  for (const p of ring) pts2.push(new THREE.Vector2(p[0], p[1]));
   let tris;
   try { tris = THREE.ShapeUtils.triangulateShape(pts2, []); } catch (e) { return; }
   const base = A.pos.length / 3;
@@ -80,7 +82,8 @@ function pushRing(A, ring, y, col, THREE) {
     A.uv.push(0, 0);
     A.col.push(col[0], col[1], col[2]);
   }
-  for (const t of tris) A.idx.push(base + t[0], base + t[1], base + t[2]);
+  // earcut via triangulateShape emits winding that maps to -Y here: flip
+  for (const t of tris) A.idx.push(base + t[0], base + t[2], base + t[1]);
 }
 
 // building walls: quads UV-mapped into facadeAtlas cells (4x4 grid, cells 0-3
@@ -96,6 +99,12 @@ function pushWall(A, ring, h, ci, col) {
   let cx = 0, cz = 0;
   for (const p of ring) { cx += p[0]; cz += p[1]; }
   cx /= n; cz /= n;
+  let sa = 0; // signed area decides whether the raw quad winding faces outward
+  for (let i = 0; i < n; i++) {
+    const p = ring[i], q = ring[(i + 1) % n];
+    sa += p[0] * q[1] - q[0] * p[1];
+  }
+  const rev = sa > 0;
   const segs = closed ? n : n - 1;
   for (let i = 0; i < segs; i++) {
     const p0 = ring[i], p1 = ring[(i + 1) % n];
@@ -116,7 +125,8 @@ function pushWall(A, ring, h, ci, col) {
         for (let k = 0; k < 4; k++) A.nrm.push(nx, 0, nz);
         A.uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
         for (let k = 0; k < 4; k++) A.col.push(col[0], col[1], col[2]);
-        A.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        if (rev) A.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+        else A.idx.push(base, base + 1, base + 2, base, base + 1, base + 3);
       }
     }
   }
