@@ -3,5 +3,5 @@
 // A failing addon is skipped with a console warning; the game keeps running.
 export const ADDONS = [
   'perf',
-  'duo',
+  'metro',
 ];
