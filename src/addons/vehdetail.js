@@ -158,6 +158,9 @@ export function create(ctx) {
   const puff = pool(new THREE.PlaneGeometry(1, 1),
     new THREE.MeshBasicMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0.42 }), PART_MAX, 'puff');
   const pools = [lamp, hub, tyre, glow, cone, puff];
+  // small FX live on layer 5: the main camera sees them, the lake mirror pass does not
+  for (const m of [glow, cone, puff]) m.layers.set(5);
+  if (ctx.camera && ctx.camera.layers) ctx.camera.layers.enable(5);
 
   // ---------------- data sources ----------------
   let T = null;   // traffic instanced meshes + per-vehicle motion estimate
@@ -485,7 +488,7 @@ export function create(ctx) {
       consider(4, i, v.state.x, v.state.z);
     }
     const kids = fleetKids();
-    if (kids && F.init && ctx.fleet.group.visible !== false) for (let i = 0; i < Math.min(FN, kids.length); i++) consider(5, i, F.ox[i], F.oz[i]);
+    if (kids && F.init && ctx.fleet.group.visible !== false) for (let i = 0; i < Math.min(FN, kids.length); i++) if (kids[i].visible) consider(5, i, F.ox[i], F.oz[i]);
     stats.near = nN;
     stats.lastPlayer = null;
 
@@ -539,6 +542,7 @@ export function create(ctx) {
         }
       } else {
         const g = kids[i], spd = F.spd[i];
+        if (!g.visible) continue;
         const roll = Q.lean ? -clamp(F.yaw[i] * spd * 0.055, -0.3, 0.3) : 0;
         F.roll[i] = roll; g.rotation.z = roll;
         basisYawRoll(F.ox[i], g.position.y, F.oz[i], F.oh[i], roll);
