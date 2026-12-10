@@ -330,6 +330,7 @@ export function create(ctx) {
     if (bust) {
       ps.money += BUST_REWARD;
       save.busts++;
+      if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('nails', 'Vụ rải đinh — tóm được thằng rải đinh', 'Nail-scatterer job — scatterer caught');
       const f = FEED_BUST[(Math.random() * FEED_BUST.length) | 0];
       toast('Tóm được thằng rải đinh! Thưởng ' + fmtVND(BUST_REWARD), 'Nail scatterer caught! Reward ' + fmtVND(BUST_REWARD), '#ffd54a');
       feed(f[0], f[1], 'nails');

@@ -194,6 +194,7 @@ export function createPolice(THREE, city, opts) {
 
   function doBust(ps) {
     police.bustedCount++;
+    try { if (window.GH && window.GH.hoso && window.GH.hoso.add) window.GH.hoso.add('bust', 'Bị công an bắt khi đang bị truy nã — mất 10% tiền', 'Busted while wanted — lost 10% of your money'); } catch { /* hồ sơ off */ }
     if (opts.onFlash) opts.onFlash();
     if (ps) {
       ps.money = Math.round((ps.money || 0) * 0.9);   // lose 10% money

@@ -191,6 +191,7 @@ export function create(ctx) {
       'Traffic camera fine: ' + f.plate + ' ran a red ' + f.en + '. Fine ' + fmt(f.amt), '#ff5252');
     post(clip('📸 Phạt nguội: xe ' + f.plate + ' vượt đèn đỏ ' + f.vi + ', phạt ' + fmt(f.amt) + '. 💬 ' + c[0]),
       clip('📸 Camera fine: ' + f.plate + ' ran a red ' + f.en + ', ' + fmt(f.amt) + '. 💬 ' + c[1]), 'redcam');
+    if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('redlight', 'Vượt đèn đỏ ' + f.vi + ' — bị phạt nguội ' + fmt(f.amt), 'Ran a red light ' + f.en + ' — camera fine ' + fmt(f.amt));
     if (ctx.audio && ctx.audio.blip) { try { ctx.audio.blip(); } catch { /* optional */ } }
   }
 
