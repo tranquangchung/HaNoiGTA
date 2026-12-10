@@ -533,7 +533,35 @@ export function buildCity(THREE, opts = {}) {
     holeRect(382, 412, 998, 988);         // modern district (patch x380..1000 z410..990)
     const g = new THREE.ShapeGeometry(sh, 24);
     g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, T.mat(KIT.grass));
+    // own material (not the shared T.mat cache entry): a flat 0x6fa050 sheet read as
+    // a plastic lawn from the air, so break it up in world space — big dry/lush
+    // patches, mid mottling and fine grain. Pure ALU, no texture fetches.
+    const grassMat = new THREE.MeshStandardMaterial({ color: KIT.grass, roughness: 0.95, metalness: 0.0 });
+    grassMat.customProgramCacheKey = () => 'grass-ground';
+    grassMat.onBeforeCompile = (gs) => {
+      gs.vertexShader = gs.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vGrW;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      gs.fragmentShader = gs.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec2 vGrW;
+          float grH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float grN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(grH(i), grH(i + vec2(1, 0)), f.x), mix(grH(i + vec2(0, 1)), grH(i + vec2(1, 1)), f.x), f.y); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          {
+            float big = grN(vGrW * 0.012) * 0.6 + grN(vGrW * 0.031 + 5.3) * 0.4;
+            float mid = grN(vGrW * 0.13 + 1.7);
+            float fine = grN(vGrW * 1.9) * 0.5 + grN(vGrW * 4.3 + 9.1) * 0.5;
+            vec3 g = diffuseColor.rgb * vec3(0.86, 0.90, 0.80);                 // less candy green
+            g = mix(g, vec3(0.42, 0.40, 0.20), smoothstep(0.55, 0.85, big) * 0.55);  // dry, trodden
+            g = mix(g, g * vec3(0.70, 0.86, 0.66), smoothstep(0.45, 0.15, big) * 0.6); // lush, darker
+            float near = 1.0 - smoothstep(25.0, 110.0, length(vViewPosition));   // fine grain only up close (no shimmer)
+            g *= (0.80 + 0.30 * mid) * (1.0 + 0.18 * (fine - 0.5) * near);
+            diffuseColor.rgb = g;
+          }`);
+    };
+    const m = new THREE.Mesh(g, grassMat);
     group.add(m);
   })();
 
