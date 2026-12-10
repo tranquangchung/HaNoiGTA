@@ -3,6 +3,7 @@
 // A failing addon is skipped with a console warning; the game keeps running.
 export const ADDONS = [
   'perf',
+  'achieve',     // "Thành tựu" achievements, ` toggles the list
   'boats',
   'duo',
   'gfx',
