@@ -15,4 +15,5 @@ export const ADDONS = [
   'wanted',
   'collect',
   'garage',
+  'events',
 ];
