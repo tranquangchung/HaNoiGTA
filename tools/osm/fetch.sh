@@ -54,7 +54,17 @@ for row in 0 1; do
     qb="$la0,$lo0,$la1,$lo1"
     qi=$((qi+1))
     fetch "roads_q$qi"    "$qb" "way[\"highway\"]($qb);" || rc=1
-    fetch "buildings_q$qi" "$qb" "way[\"building\"]($qb);relation[\"building\"]($qb);" || rc=1
+  done
+done
+# buildings are split 4x4 instead: full-quadrant way+relation queries are the
+# heaviest thing we send and public mirrors drop them when busy, while ~1/16-
+# size boxes slip into a query slot and finish well inside the timeout
+SLATS=(21.010 21.0265 21.043 21.059 21.075)
+SLONS=(105.805 105.8215 105.838 105.854 105.870)
+for r in 0 1 2 3; do
+  for c in 0 1 2 3; do
+    qb="${SLATS[$r]},${SLONS[$c]},${SLATS[$((r+1))]},${SLONS[$((c+1))]}"
+    fetch "buildings_b${r}${c}" "$qb" "way[\"building\"]($qb);relation[\"building\"]($qb);" || rc=1
   done
 done
 fetch "water"  "$B" "way[\"natural\"=\"water\"]($B);relation[\"natural\"=\"water\"]($B);way[\"waterway\"=\"riverbank\"]($B);" || rc=1

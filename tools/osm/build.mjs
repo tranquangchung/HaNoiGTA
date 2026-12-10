@@ -197,8 +197,9 @@ function outerRings(el) {
 
 // ---------- parse features ----------
 const roads = [], buildings = [], waters = [], greens = [], rails = [], pois = [];
-const RAW = loadCache(['roads_q1', 'roads_q2', 'roads_q3', 'roads_q4',
-  'buildings_q1', 'buildings_q2', 'buildings_q3', 'buildings_q4',
+const bnames = [];
+for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) bnames.push(`buildings_b${r}${c}`);
+const RAW = loadCache(['roads_q1', 'roads_q2', 'roads_q3', 'roads_q4', ...bnames,
   'water', 'green', 'pois', 'rail']);
 
 for (const el of RAW) {
