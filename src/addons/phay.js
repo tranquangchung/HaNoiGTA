@@ -106,7 +106,7 @@ export function create(ctx) {
 
   // ---------------- session state ----------------
   // cur = { req, phase:'choose'|'posted', t, shown, sel, likes, tickT, likeN,
-  //         capIdx, entry, posted }   queue = post() calls that arrived mid-modal
+  //         capIdx, cap, cmts, entry, posted }   queue = post() calls that arrived mid-modal
   let cur = null;
   const queue = [];
 
@@ -221,7 +221,7 @@ export function create(ctx) {
     const cmts = (Array.isArray(cap.comments) ? cap.comments : [])
       .filter((c) => c && typeof c.text === 'string')
       .map((c) => ({ user: String(c.user || 'netizen'), text: String(c.text).slice(0, 300) }));
-    cur.phase = 'posted'; cur.t = 0; cur.shown = 0; cur.sel = i; cur.capIdx = i; cur.cap = cap; cur.posted = true;
+    cur.phase = 'posted'; cur.t = 0; cur.shown = 0; cur.sel = i; cur.capIdx = i; cur.cap = cap; cur.cmts = cmts; cur.posted = true;
     cur.likes = { u: 3 + rnd(9), h: 1 + rnd(6), f: rnd(4) };
     cur.entry = {
       id: 'ps' + Date.now().toString(36) + (seq++).toString(36),
@@ -251,15 +251,15 @@ export function create(ctx) {
       if (cur.likeN < 40) { renderLikes(); sndLike(); }
     }
     // comments pop one by one
-    while (cur.shown < cur.cap.cmts.length && cur.t >= POST_DELAY + cur.shown * COMMENT_GAP) {
-      addComment(cur.cap.cmts[cur.shown]);
+    while (cur.shown < cur.cmts.length && cur.t >= POST_DELAY + cur.shown * COMMENT_GAP) {
+      addComment(cur.cmts[cur.shown]);
       cur.shown++;
       sndReply();
     }
     // "Đóng" appears 0.3s after the last comment (or 0.3s after Đăng if none)
-    const allIn = POST_DELAY + Math.max(0, cur.cap.cmts.length - 1) * COMMENT_GAP + 0.3;
+    const allIn = POST_DELAY + Math.max(0, cur.cmts.length - 1) * COMMENT_GAP + 0.3;
     const btn = document.getElementById('ps-done');
-    if (btn && cur.shown >= cur.cap.cmts.length && cur.t >= allIn) btn.style.display = 'inline-block';
+    if (btn && cur.shown >= cur.cmts.length && cur.t >= allIn) btn.style.display = 'inline-block';
   }
 
   function closeModal(posted) {
