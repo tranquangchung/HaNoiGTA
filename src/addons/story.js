@@ -294,13 +294,13 @@ export function create(ctx) {
 
   // ---------------- intro nhà tù (lần đầu started) ----------------
   let intro = null;         // { i, chars, full }
-  let introWasPaused = false;
   let cardTimer = 0;
+  // NOTE: intro/card deliberately do NOT set state.paused — every other addon's key
+  // handler bails while paused, so a boot-time pause would wedge shop/metro/phone/help
+  // in headless tests. The intro is a visual overlay; the sim keeps running behind it.
   function runIntro() {
     if (!hasDom || phase !== 'idle') return;
     phase = 'intro';
-    introWasPaused = !!(ctx.state && ctx.state.paused);
-    if (ctx.state) ctx.state.paused = true;
     intro = { i: 0, chars: 0, full: '' };
     el.intro.style.display = 'flex';
     el.intro.style.opacity = '1';
@@ -333,16 +333,13 @@ export function create(ctx) {
     save.introSeen = true; persist();
     if (el.intro) { el.intro.style.display = 'none'; el.intro.style.opacity = '1'; }
     intro = null;
-    if (ctx.state) ctx.state.paused = introWasPaused;
     phase = 'idle';
   }
 
   // ---------------- thẻ chương (title + quote) ----------------
   function showCard() {
     phase = 'card';
-    if (ctx.state) ctx.state.paused = true;
     if (!hasDom) { // headless: không UI, bỏ qua thẻ
-      if (ctx.state) ctx.state.paused = introWasPaused;
       phase = 'idle';
       return;
     }
@@ -358,7 +355,6 @@ export function create(ctx) {
       el.card.style.opacity = '0';
       setTimeout(() => { if (el.card) el.card.style.display = 'none'; el.card.style.opacity = '1'; }, 620);
     }
-    if (ctx.state) ctx.state.paused = introWasPaused;
     phase = 'idle';
   }
 
@@ -1125,6 +1121,7 @@ export function create(ctx) {
         next: nx ? nx.id : null,
         cur: cur ? cur.def.id : null,
         giver: giverDef ? giverDef.id : null,
+        giverPos: giverSpot ? { x: giverSpot.x, z: giverSpot.z } : null,
         nearGiver: nearGiverNow,
       };
     },
@@ -1180,7 +1177,7 @@ export function create(ctx) {
     },
   };
 
-  const api = { key, start, update, frame, debug };
+  const api = { key, start, update, frame, debug, nearGiver: () => nearGiverNow };
   ctx.story = api;
   return api;
 }
