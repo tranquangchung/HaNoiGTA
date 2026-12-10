@@ -48,6 +48,9 @@ export function createPolice(THREE, city, opts) {
     // silently drop the top star the moment heat slips below 3.0
     get stars() { return clamp(Math.round(heat), 0, 3); },
     bustedCount: 0,
+    // search phase hook (addons/wanted.js): when set to {x, z}, chasers hunt
+    // that point instead of homing on the player, who is out of their sight.
+    searchAt: null,
   };
 
   function buildChaser(x, z, heading) {
@@ -118,7 +121,7 @@ export function createPolice(THREE, city, opts) {
 
   function clear() {
     for (const c of chasers) if (c.mode !== 'out') { c.mode = 'out'; c.mt = 0; }
-    heat = 0; loseT = 0; bustT = 0;
+    heat = 0; loseT = 0; bustT = 0; police.searchAt = null;
   }
   police.clear = clear;
 
@@ -277,7 +280,9 @@ export function createPolice(THREE, city, opts) {
       } else {
         // despawn at bridge mid (chasers won't follow onto the bridge)
         if (c.x > lbMid && Math.abs(c.z - lb.z) < 30) { c.mode = 'out'; c.mt = 0; continue; }
-        chaserThink(c, dt, px, pz, pvx, pvz);
+        const sa = police.searchAt;
+        if (sa) chaserThink(c, dt, sa.x, sa.z, 0, 0);
+        else chaserThink(c, dt, px, pz, pvx, pvz);
         const distH = Math.hypot(px - c.x, pz - c.z);
         if (distH < 1.4) {
           // bust hover: snap onto the player and creep so the 2 s window

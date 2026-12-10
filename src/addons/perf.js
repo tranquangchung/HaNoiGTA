@@ -101,6 +101,11 @@ export function create(ctx) {
 
   return {
     id: 'perf',
+    helpTitle: ['Đồ họa', 'Graphics'],
+    help: [
+      { key: 'F3', vi: 'Bật / tắt bảng hiệu năng (FPS)', en: 'Toggle performance overlay (FPS)' },
+      { key: 'F4', vi: 'Đổi chất lượng đồ họa', en: 'Cycle graphics quality' },
+    ],
     get quality() { return quality; },
     get pixelRatio() { return pr; },
     get autoLevel() { return autoLevel; },

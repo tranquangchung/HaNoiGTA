@@ -114,6 +114,7 @@ window.addEventListener('keydown', (e) => {
       !ctx.player.state.dead) {
     const vs = ctx.player.state.vehicle.state;
     if (ctx.traffic && ctx.traffic.honkAt) ctx.traffic.honkAt(vs.x, vs.z, 14);
+    if (ctx.crowd && ctx.crowd.honkAt) ctx.crowd.honkAt(vs.x, vs.z, 14);   // walkers flinch / shout
     if (ctx.audio && ctx.audio.honk) ctx.audio.honk();
     e.preventDefault();
   }
@@ -321,6 +322,7 @@ function startGame() {
     if (ctx.vehicleTypes) {
       const v = ctx.vehicleTypes.scooter({ x: p.x + 1.2, z: p.z, heading: p.heading });
       ctx.player.attachVehicle(v);
+      ctx.startVehicle = v;   // the player's own scooter (addons may dismount before start())
     }
   }
   if (qs.has('demo') && ctx.demo) ctx.demo.reset();

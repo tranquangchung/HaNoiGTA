@@ -1,0 +1,449 @@
+// fuel.js — fuel tanks for ridden vehicles + Petrolimex petrol stations.
+// - Every motor vehicle the player rides gets a tank (scooter 4 L, motor 6 L,
+//   car 45 L, bus 120 L; cyclos are pedal-powered and need none).
+//   Consumption scales with throttle and speed; Shift-boost burns 60% more.
+// - Empty tank: the vehicle coasts and cannot accelerate (the throttle and
+//   boost the player passes to the vehicle are zeroed by wrapping
+//   player.update — no core edits). Steering and brakes still work.
+// - Petrolimex stations at 6 roadside spots: stop (< 0.5 m/s) inside a bay and
+//   refuelling starts automatically, 23,000 ₫/L RON95; drive off to cancel.
+// - Dry tank, stopped for 8 s and no way to pay at a pump: "gọi cứu hộ" —
+//   roadside rescue brings 1/4 tank; if the player is broke the bill becomes
+//   a debt that is paid off automatically once money comes in (never soft-locked).
+// - Fuel of the player's own vehicle (the scooter given at start) and the debt
+//   persist in localStorage 'hanoi36_fuel'.
+const SAVE_KEY = 'hanoi36_fuel';
+const PRICE = 23000;                     // ₫ per litre, RON95
+const TANK = { scooter: 4, motor: 6, car: 45, bus: 120 };
+// litres per second at full throttle and top speed (scooter tank ≈ 8 min of hard riding)
+const BURN = { scooter: 4 / 480, motor: 6 / 480, car: 45 / 720, bus: 120 / 900 };
+const FILL_RATE = { scooter: 0.8, motor: 1.0, car: 5, bus: 8 };   // L/s at the pump
+const BAY_R = 7.5;                       // refuel zone radius around the canopy centre
+const RESCUE_WAIT = 8;                   // s stopped on an empty tank before rescue comes
+const RESCUE_FEE = 50000;                // ₫ call-out fee on top of the fuel
+const LOW = 0.15;                        // low-fuel warning threshold (fraction of tank)
+
+const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
+
+export function create(ctx) {
+  const { THREE } = ctx;
+  const player = ctx.player;
+  if (!player || !ctx.city) return null;
+  const ps = player.state;
+  const city = ctx.city;
+  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // Phây social feed (radio-phone addon): optional, guarded
+  function feedPost(lines, vars, tag) {
+    if (!(ctx.feed && ctx.feed.post)) return;
+    const l = lines[Math.floor(Math.random() * lines.length)];
+    const f = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? vars[k] : m));
+    ctx.feed.post(f(l[0]), f(l[1]), tag);
+  }
+  const FEED_RESCUE = [
+    ['Có người hết xăng giữa đường, phải gọi cứu hộ {bill}. Bình xăng cũng cần được yêu thương ⛽💔', 'Someone ran dry mid-road and paid {bill} for a rescue. Fuel tanks need love too ⛽💔'],
+    ['Xe đang phi bỗng tắt máy… hết xăng! Đội cứu hộ tới trong 1 nốt nhạc 🚛', 'Flying along, then silence… out of fuel! Rescue truck arrived in a flash 🚛'],
+    ['Lời khuyên hôm nay: nhìn đồng hồ xăng trước khi đi đua. Có bạn vừa trả giá đắt rồi 😅', 'Tip of the day: check the fuel gauge before racing. Someone just learned the hard way 😅'],
+  ];
+
+  // ---------------- persistence ----------------
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { /* fresh */ }
+  let debt = saved && saved.debt > 0 ? saved.debt : 0;
+  let ownV = null;                         // the player's own vehicle (start scooter)
+  let dirty = false, saveT = 0;
+  function save() {
+    dirty = false;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        own: ownV ? +fuelOf(ownV).toFixed(3) : (saved ? saved.own : null), debt: Math.round(debt),
+      }));
+    } catch { /* private mode */ }
+  }
+  window.addEventListener('visibilitychange', () => { if (ctx.state.started) save(); });
+
+  // ---------------- tanks ----------------
+  const fuel = new WeakMap();              // vehicle -> litres
+  const tankOf = (v) => (v && TANK[v.type]) || 0;
+  function fuelOf(v) {
+    if (!tankOf(v)) return 0;
+    let f = fuel.get(v);
+    if (f === undefined) {
+      // vehicles found in the street: 35..85% full
+      f = tankOf(v) * (0.35 + 0.5 * Math.random());
+      fuel.set(v, f);
+    }
+    return f;
+  }
+  function setFuel(v, f) {
+    if (!tankOf(v)) return;
+    fuel.set(v, Math.max(0, Math.min(tankOf(v), f)));
+    if (v === ownV) dirty = true;
+  }
+
+  // ---------------- throttle cut when dry (wraps player.update) ----------------
+  // main.js calls ctx.player.update(h, input, ctx) every fixed step. When the
+  // ridden vehicle's tank is empty we hand it a copy of the input with the
+  // throttle and boost released; mouse deltas consumed by the player are
+  // written back so camera input keeps working.
+  const origUpdate = player.update;
+  const cut = {};
+  player.update = function (dt, input, c) {
+    const v = ps.vehicle;
+    if (v && !ps.onFoot && tankOf(v) && fuelOf(v) <= 0 && (input.f || input.run)) {
+      Object.assign(cut, input);
+      cut.f = 0; cut.run = 0;
+      const r = origUpdate.call(this, dt, cut, c);
+      input.mouseDx = cut.mouseDx; input.mouseDy = cut.mouseDy;
+      return r;
+    }
+    return origUpdate.call(this, dt, input, c);
+  };
+
+  // ---------------- stations: pick 6 straight roadside spots ----------------
+  const stations = [];
+  (function placeStations() {
+    const R = city.roads;
+    if (!R || !R.edges) return;
+    const cand = [];
+    const blocked = (x, z) => {
+      if (city.waterAt && (city.waterAt(x, z) || city.waterAt(x, z + 9) || city.waterAt(x, z - 9) ||
+          city.waterAt(x + 9, z) || city.waterAt(x - 9, z))) return true;
+      const hits = city.colliders && city.colliders.query ? city.colliders.query(x, z, 7) : [];
+      return hits.length > 0;
+    };
+    for (const e of R.edges) {
+      const a = R.nodes[e.a], b = R.nodes[e.b];
+      if (!a || !b || e.kind === 'lane') continue;
+      const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
+      if (L < 50) continue;
+      const ux = dx / L, uz = dz / L;
+      const off = (e.w || 5) / 2 + 7.5;           // canopy centre off the road edge
+      for (const t of [0.35, 0.5, 0.65]) {
+        for (const side of [1, -1]) {
+          const mx = a.x + dx * t, mz = a.z + dz * t;
+          const x = mx - uz * off * side, z = mz + ux * off * side;   // perpendicular
+          // the bay must not sit on another road either
+          const nr = R.nearest(x, z);
+          if (nr && nr.edge && nr.edge !== e) {
+            const na = R.nodes[nr.edge.a], nb = R.nodes[nr.edge.b];
+            const px = na.x + (nb.x - na.x) * nr.t, pz = na.z + (nb.z - na.z) * nr.t;
+            if (Math.hypot(px - x, pz - z) < (nr.edge.w || 5) / 2 + 6) continue;
+          }
+          if (blocked(x, z)) continue;
+          cand.push({ x, z, rx: mx, rz: mz, heading: Math.atan2(ux, uz), side, len: L });
+        }
+      }
+    }
+    if (!cand.length) return;
+    // first station: the one nearest the start point; then farthest-point sampling
+    const st = (city.pois && city.pois.start) || { x: 506, z: -60 };
+    let first = cand[0], bd = Infinity;
+    for (const c of cand) { const d = Math.hypot(c.x - st.x, c.z - st.z); if (d < bd) { bd = d; first = c; } }
+    stations.push(first);
+    while (stations.length < 6) {
+      let best = null, bestD = -1;
+      for (const c of cand) {
+        let m = Infinity;
+        for (const s of stations) m = Math.min(m, Math.hypot(c.x - s.x, c.z - s.z));
+        if (m > bestD) { bestD = m; best = c; }
+      }
+      if (!best || bestD < 150) break;
+      stations.push(best);
+    }
+  })();
+
+  // ---------------- station meshes (InstancedMesh, shared geometry) ----------------
+  const group = new THREE.Group();
+  group.name = 'petrolimex';
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const mWhite = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.6 });
+  const mBlue = new THREE.MeshStandardMaterial({ color: 0x1d4fa3, roughness: 0.5, emissive: 0x2a6cff, emissiveIntensity: 0 });
+  const mOrange = new THREE.MeshStandardMaterial({ color: 0xf07a1a, roughness: 0.55, emissive: 0xf07a1a, emissiveIntensity: 0 });
+  const mGrey = new THREE.MeshStandardMaterial({ color: 0x5b6068, roughness: 0.8 });
+  const mLight = new THREE.MeshStandardMaterial({ color: 0xfaf6e8, emissive: 0xfff3d0, emissiveIntensity: 0.1 });
+  const mSlab = new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.95 });
+  // sign board: one shared canvas texture "PETROLIMEX"
+  let mSign = mOrange;
+  try {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#1d4fa3'; g.fillRect(0, 0, 256, 64);
+    g.fillStyle = '#f07a1a'; g.fillRect(0, 50, 256, 14);
+    g.fillStyle = '#fff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('PETROLIMEX', 128, 27);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    mSign = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.15 });
+  } catch { /* no canvas: plain orange board */ }
+  // parts in station-local space (x across, z along the road; +x away from the road)
+  const PARTS = [
+    // [material, sx, sy, sz, x, y, z]
+    [mSlab, 11, 0.08, 14, 0, 0.04, 0],                    // forecourt slab
+    [mWhite, 10, 0.5, 13, 0, 5.0, 0],                     // canopy roof
+    [mBlue, 10.1, 0.35, 13.1, 0, 4.75, 0],                // canopy band (blue)
+    [mLight, 8.5, 0.04, 11.5, 0, 4.55, 0],                // underside light panel
+    [mGrey, 0.35, 4.6, 0.35, -3.8, 2.3, -5.2], [mGrey, 0.35, 4.6, 0.35, 3.8, 2.3, -5.2],
+    [mGrey, 0.35, 4.6, 0.35, -3.8, 2.3, 5.2], [mGrey, 0.35, 4.6, 0.35, 3.8, 2.3, 5.2],
+    [mGrey, 0.9, 0.25, 4.2, 0, 0.12, -2.6], [mGrey, 0.9, 0.25, 4.2, 0, 0.12, 2.6], // pump islands
+    [mOrange, 0.55, 1.5, 0.8, 0, 0.95, -2.6], [mOrange, 0.55, 1.5, 0.8, 0, 0.95, 2.6], // pumps
+    [mBlue, 0.6, 0.35, 0.85, 0, 1.55, -2.6], [mBlue, 0.6, 0.35, 0.85, 0, 1.55, 2.6],   // pump heads
+    [mGrey, 0.25, 6.5, 0.25, -4.6, 3.25, 7.6],                                         // sign pole
+    [mSign, 0.3, 1.2, 4.8, -4.6, 7.0, 7.6],                                            // sign board
+  ];
+  if (stations.length) {
+    const byMat = new Map();
+    for (const p of PARTS) { if (!byMat.has(p[0])) byMat.set(p[0], []); byMat.get(p[0]).push(p); }
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(),
+      scl = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3();
+    for (const [mat, parts] of byMat) {
+      const im = new THREE.InstancedMesh(box, mat, parts.length * stations.length);
+      let k = 0;
+      for (const s of stations) {
+        // local +x points away from the road; local z runs along the road
+        const yaw = Math.atan2(s.x - s.rx, s.z - s.rz) - Math.PI / 2;
+        q.setFromAxisAngle(up, yaw);
+        for (const p of parts) {
+          v.set(p[4], p[5], p[6]).applyQuaternion(q);
+          pos.set(s.x + v.x, p[5], s.z + v.z);
+          scl.set(p[1], p[2], p[3]);
+          m4.compose(pos, q, scl);
+          im.setMatrixAt(k++, m4);
+        }
+      }
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+      if (mat === mSlab || mat === mLight) im.userData.noCast = true;
+      im.castShadow = mat !== mSlab && mat !== mLight;
+      im.receiveShadow = true;
+      group.add(im);
+    }
+    ctx.scene.add(group);
+  }
+
+  // minimap / big map dots (only when the HUD offers layers)
+  if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
+    ctx.hud.addMapLayer((g, W2M, S, big) => {
+      const r = (big ? 5 : 6) * (S / 360);
+      for (const s of stations) {
+        const [x, y] = W2M(s.x, s.z);
+        if (x < -10 || y < -10 || x > S + 10 || y > S + 10) continue;
+        g.fillStyle = '#f07a1a'; g.strokeStyle = '#1d4fa3'; g.lineWidth = 2 * (S / 360);
+        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
+      }
+    });
+  }
+
+  // ---------------- gauge (small DOM panel left of the speedometer) ----------------
+  let gauge = null, gFill = null, gTxt = null;
+  function buildGauge() {
+    const root = document.getElementById('sh-root') || document.getElementById('ui') || document.body;
+    const st = document.createElement('style');
+    st.textContent =
+      '#fu-gauge{position:absolute;right:166px;bottom:14px;width:34px;height:132px;padding:6px 5px;' +
+      'display:none;flex-direction:column;align-items:center;gap:4px;box-sizing:border-box;font:700 10px system-ui;color:#fff}' +
+      '#fu-gauge .ic{font-size:13px;line-height:1}' +
+      '#fu-bar{flex:1;width:10px;border-radius:5px;background:rgba(255,255,255,.14);position:relative;overflow:hidden}' +
+      '#fu-fill{position:absolute;left:0;right:0;bottom:0;height:100%;border-radius:5px;background:#39d98a}' +
+      '#fu-gauge.low #fu-fill{background:#ff5544}' +
+      '#fu-gauge.low{animation:fu-blink .8s steps(2,start) infinite}' +
+      '@keyframes fu-blink{to{opacity:.35}}';
+    document.head.appendChild(st);
+    gauge = document.createElement('div');
+    gauge.id = 'fu-gauge'; gauge.className = 'sh-panel';
+    gauge.innerHTML = '<span class="ic">⛽</span><div id="fu-bar"><div id="fu-fill"></div></div><span id="fu-txt">0</span>';
+    root.appendChild(gauge);
+    gFill = gauge.querySelector('#fu-fill');
+    gTxt = gauge.querySelector('#fu-txt');
+  }
+  let gT = 0, gShown = false, gPct = -1, gLow = false;
+  function drawGauge() {
+    if (!gauge) buildGauge();
+    const v = ps.vehicle;
+    const show = !!(ctx.state.started && v && !ps.onFoot && tankOf(v) && !ps.dead);
+    if (show !== gShown) { gShown = show; gauge.style.display = show ? 'flex' : 'none'; }
+    if (!show) return;
+    const frac = fuelOf(v) / tankOf(v);
+    const pct = Math.round(frac * 100);
+    if (pct !== gPct) {
+      gPct = pct;
+      gFill.style.height = pct + '%';
+      const L = fuelOf(v);
+      gTxt.textContent = L >= 10 ? Math.round(L) + 'L' : L.toFixed(1) + 'L';
+    }
+    const low = frac < LOW;
+    if (low !== gLow) { gLow = low; gauge.classList.toggle('low', low); }
+  }
+
+  // ---------------- per-step logic ----------------
+  let lowWarned = false, dryWarned = false;
+  let stopT = 0;                                   // seconds stopped on a dry tank
+  let fill = null;                                 // active refuel session
+  let payT = 0;
+  function stationAt(x, z) {
+    for (const s of stations) {
+      const dx = s.x - x, dz = s.z - z;
+      if (dx * dx + dz * dz < BAY_R * BAY_R) return s;
+    }
+    return null;
+  }
+  function endFill(reason) {
+    if (!fill) return;
+    const cost = Math.round(fill.cost);
+    if (fill.litres > 0.01) {
+      const vi = (reason === 'broke' ? 'Hết tiền — ' : reason === 'off' ? 'Dừng đổ xăng — ' : 'Đã đổ đầy — ') +
+        fill.litres.toFixed(2) + ' L · ' + fmtVND(cost);
+      const en = (reason === 'broke' ? 'Out of money — ' : reason === 'off' ? 'Refuel cancelled — ' : 'Tank full — ') +
+        fill.litres.toFixed(2) + ' L RON95 · ' + fmtVND(cost);
+      toast(vi, en, reason === 'broke' ? '#ff9d5c' : '#8f8');
+    } else if (reason === 'broke') {
+      toast('Không đủ tiền đổ xăng!', 'Not enough money for fuel!', '#ff5544');
+    }
+    fill = null;
+    dirty = true;
+  }
+  function rescue(v) {
+    const L = Math.max(1, tankOf(v) * 0.25);
+    const bill = Math.round(RESCUE_FEE + L * PRICE);
+    const money = ps.money || 0;
+    setFuel(v, fuelOf(v) + L);
+    if (money >= bill) {
+      ps.money = money - bill;
+      toast('Cứu hộ đã tới: +' + L.toFixed(1) + ' L · ' + fmtVND(bill),
+        'Roadside rescue: +' + L.toFixed(1) + ' L fuel for ' + fmtVND(bill), '#9ad0ff');
+      feedPost(FEED_RESCUE, { bill: fmtVND(bill) }, 'fuel');
+    } else {
+      const paid = Math.max(0, money);
+      ps.money = money - paid;
+      debt += bill - paid;
+      toast('Cứu hộ đã tới — nợ ' + fmtVND(debt) + ', trả sau',
+        'Roadside rescue: +' + L.toFixed(1) + ' L — ' + fmtVND(debt) + ' owed, paid from future earnings', '#9ad0ff');
+      feedPost(FEED_RESCUE, { bill: fmtVND(bill) + ' (ghi nợ / on credit)' }, 'fuel');
+    }
+    dirty = true;
+  }
+
+  function update(h) {
+    if (!ctx.state.started || ps.dead) return;
+    const v = ps.vehicle;
+    // pay back rescue debt as soon as money comes in (checked twice a second)
+    payT += h;
+    if (payT > 0.5) {
+      payT = 0;
+      if (debt > 0 && (ps.money || 0) > 0) {
+        const pay = Math.min(debt, ps.money);
+        ps.money -= pay; debt -= pay; dirty = true;
+        if (debt <= 0) toast('Đã trả hết nợ cứu hộ', 'Rescue debt paid off', '#8f8');
+      }
+    }
+    saveT += h;
+    if (dirty && saveT > 3) { saveT = 0; save(); }
+
+    if (!v || ps.onFoot || !tankOf(v)) { stopT = 0; if (fill) endFill('off'); return; }
+    const vs = v.state || {};
+    const speed = Math.abs(vs.speed || 0);
+    const tank = tankOf(v);
+    let f = fuelOf(v);
+
+    // consumption: idle trickle while rolling + throttle × speed load; boost burns 60% more
+    const th = Math.max(0, vs.throttle || 0);
+    const vmax = 28;
+    // engine off when standing still without throttle (at the pump, at lights)
+    if (f > 0 && !fill && (th > 0 || speed >= 0.5)) {
+      const load = 0.04 + 0.96 * th * (0.35 + 0.65 * Math.min(1, speed / vmax));
+      const boost = (ctx.input && ctx.input.run && th > 0) ? 1.6 : 1;
+      f = Math.max(0, f - BURN[v.type] * load * boost * h);
+      setFuel(v, f);
+    }
+
+    // warnings
+    if (f / tank < LOW && f > 0 && !lowWarned) {
+      lowWarned = true;
+      toast('Sắp hết xăng! Tìm cây xăng Petrolimex', 'Low fuel — find a Petrolimex station', '#ffb347');
+    } else if (f / tank > LOW + 0.1) lowWarned = false;
+    if (f <= 0 && !dryWarned) {
+      dryWarned = true;
+      toast('HẾT XĂNG! Xe trôi theo quán tính — dừng lại để gọi cứu hộ',
+        'Out of fuel! Coasting — stop to call roadside rescue', '#ff5544');
+    } else if (f > 0) dryWarned = false;
+
+    // station refuelling: stopped inside a bay
+    const s = stationAt(vs.x !== undefined ? vs.x : ps.x, vs.z !== undefined ? vs.z : ps.z);
+    if (fill && (!s || speed >= 0.5 || fill.v !== v)) endFill('off');
+    if (s && speed < 0.5 && (fill || f < tank - 0.02)) {
+      if (!fill) {
+        if ((ps.money || 0) < PRICE * 0.1) {
+          if (!s._brokeT || ctx.state.t - s._brokeT > 6) {
+            s._brokeT = ctx.state.t;
+            toast('Không đủ tiền đổ xăng (' + fmtVND(PRICE) + '/L)',
+              'Not enough money for fuel (' + fmtVND(PRICE) + '/L RON95)', '#ff5544');
+          }
+        } else {
+          fill = { v, litres: 0, cost: 0, charged: 0 };
+          toast('Petrolimex — đang đổ xăng RON95 · ' + fmtVND(PRICE) + '/L (lái đi để dừng)',
+            'Petrolimex — refuelling RON95 · ' + fmtVND(PRICE) + '/L (drive off to stop)', '#f07a1a');
+        }
+      }
+      if (fill) {
+        let add = Math.min(FILL_RATE[v.type] * h, tank - f);
+        // only buy what the wallet covers
+        const afford = ((ps.money || 0) - 0) / PRICE;
+        if (add > afford) add = Math.max(0, afford);
+        if (add > 0) {
+          setFuel(v, f + add);
+          fill.litres += add;
+          fill.cost += add * PRICE;
+          const due = Math.round(fill.cost) - fill.charged;   // whole-dong charging
+          if (due > 0) { ps.money -= Math.min(due, ps.money); fill.charged += due; }
+        }
+        if (fuelOf(v) >= tank - 1e-6) endFill('full');
+        else if (add <= 0 || (ps.money || 0) <= 0) endFill('broke');
+      }
+    }
+
+    // dry + stopped long enough + cannot buy at a pump -> roadside rescue
+    if (fuelOf(v) <= 0 && speed < 0.5 && !fill) {
+      stopT += h;
+      if (stopT > RESCUE_WAIT && !(s && (ps.money || 0) >= PRICE * 0.1)) { stopT = 0; rescue(v); }
+    } else stopT = 0;
+  }
+
+  let frameT = 0;
+  return {
+    id: 'fuel',
+    helpTitle: ['Xăng xe', 'Fuel'],
+    help: [
+      { key: '—', vi: 'Xăng giảm khi đi xe; hết xăng thì xe chỉ trôi, không tăng tốc được', en: 'Riding burns fuel; on an empty tank the vehicle only coasts' },
+      { key: '—', vi: 'Đổ xăng: dừng hẳn trong ô cây xăng Petrolimex (23.000 ₫/L), chạy đi để hủy', en: 'Refuel: stop inside a Petrolimex bay (23,000 ₫/L); drive off to cancel' },
+      { key: '—', vi: 'Hết xăng và không có tiền: đứng yên 8 giây để gọi cứu hộ', en: 'Dry and broke: wait 8 s for roadside rescue' },
+    ],
+    start() {
+      // the vehicle handed over at game start is the player's own scooter
+      // (ctx.startVehicle: another addon may already have dismounted the player)
+      const sv = ctx.startVehicle || ps.vehicle;
+      if (sv && tankOf(sv)) {
+        ownV = sv;
+        const L = saved && typeof saved.own === 'number' ? saved.own : tankOf(ownV);
+        fuel.set(ownV, Math.max(0, Math.min(tankOf(ownV), L)));
+      }
+    },
+    update,
+    frame(dt) {
+      frameT += dt;
+      if (frameT < 0.2) return;            // gauge DOM at 5 Hz
+      frameT = 0;
+      drawGauge();
+      // night lighting of canopies / signs
+      const n = ctx.night || 0;
+      mLight.emissiveIntensity = 0.1 + 1.6 * n;
+      mBlue.emissiveIntensity = 0.5 * n;
+      mOrange.emissiveIntensity = 0.25 * n;
+      if (mSign !== mOrange) mSign.emissiveIntensity = 0.15 + 0.9 * n;
+    },
+    // test / integration API
+    stations, PRICE, TANK,
+    get debt() { return debt; },
+    get own() { return ownV; },
+    get refuelling() { return !!fill; },
+    fuelOf, setFuel, tankOf, save,
+  };
+}

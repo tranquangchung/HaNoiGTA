@@ -198,6 +198,12 @@ export function buildCrowd(THREE, city, opts = {}) {
     w.freq = 6.5 * (0.85 + rng() * 0.3);
     // gate-1 knock-down state (0 = upright; downT counts the lie, riseT the get-up)
     w.downT = 0; w.riseT = -1; w.fall = 0; w.ox = 0; w.oz = 0; w.kvx = 0; w.kvz = 0;
+    // npc-reactions state (see "NPC reactions" below): rs = 0 none | 1 dodge |
+    // 2 flinch (horn) | 3 flee (fight) | 4 watch (police chase); rt = time in
+    // state; rk = speed factor along the route; lo/lf = lateral / forward
+    // offset from the route (eased toward lt/lft); tilted = rig tipped (fall)
+    w.rs = 0; w.rt = 0; w.rdur = 0; w.rk = 1; w.lo = 0; w.lt = 0; w.lf = 0; w.lft = 0;
+    w.tilted = false;
     walkers.push(w);
     if (w.hat === 1) hatSlots.push(w.i);
     else if (w.hat === 2) capSlots.push(w.i);
@@ -581,6 +587,193 @@ export function buildCrowd(THREE, city, opts = {}) {
   }
   const DYN = ['torso', 'head', 'legs', 'arms', 'dress', 'hat', 'cap', 'mask',
     'pole', 'basket', 'pwb', 'pww', 'sf', 'sw', 'rt', 'rh', 'hm'];
+  // ---- NPC reactions (feat/npc-reactions) ------------------------------------
+  // Walkers within 40 m of the player react like open-world pedestrians:
+  //   dodge  - a vehicle (> 4 m/s) is about to run them over (ahead within
+  //            ~6 m, < 2.2 m off its path): quick sidestep clear of the path,
+  //            stand and stare, then drift back onto the route;
+  //   flinch - the player's horn within 14 m (crowd.honkAt from main.js H):
+  //            stop, turn to look; a few shout a speech bubble;
+  //   flee   - the player punches/kicks (F/G) within 12 m: run away along the
+  //            route for a few seconds (cower at the route's end), then calm;
+  //   watch  - police chase (2+ stars, a chaser within 40 m of the player):
+  //            walkers within 25 m stop and watch.
+  // Knock-downs keep the existing gate-1 mechanic below (downT/riseT); near
+  // skinned rigs now visibly tip over (see after cr.update).
+  // Offsets are validated against city colliders and water ONCE at trigger
+  // time (never per frame); per-frame work is scalar math, no allocations.
+  const REACT_R2 = 40 * 40;
+  const RO = { x: 0, z: 0, h: 0 };                          // reactWalker output
+  const RSTAT = { dodge: 0, flinch: 0, flee: 0, watch: 0, shout: 0, blocked: 0 };
+  const RF = { px: 0, pz: 0, vx: 0, vz: 0, spd: 0, riding: false, fight: false,
+    honk: false, hx: 0, hz: 0, hr2: 0, chase: false, chaseT: 0, lastAtk: 0, shouts: 0 };
+  let honkQ = false, honkQX = 0, honkQZ = 0, honkQR = 14;
+  function honkAt(x, z, r) { honkQ = true; honkQX = x; honkQZ = z; honkQR = r || 14; }
+  function blockedAt(x, z) {
+    if (city && typeof city.waterAt === 'function' && city.waterAt(x, z, 0)) return true;
+    const cols = city && city.colliders;
+    if (!cols || typeof cols.query !== 'function') return false;
+    const items = cols.query(x, z, 0.8);
+    if (!items) return false;
+    for (let i = 0; i < items.length; i++) {
+      const b = items[i];
+      if (b.miny !== undefined && b.miny > 1.6) continue;       // overhead (awnings)
+      if (x > b.minx - 0.3 && x < b.maxx + 0.3 && z > b.minz - 0.3 && z < b.maxz + 0.3) return true;
+    }
+    return false;
+  }
+  function reactFrame(ctx, pst, dt, px, pz, vx, vz, spd) {
+    RF.px = px; RF.pz = pz; RF.vx = vx; RF.vz = vz; RF.spd = spd;
+    RF.riding = !!(pst && pst.vehicle && pst.onFoot === false);
+    // a new F/G swing: 30_player.js arms state.attackT (0.26 / 0.38 s) and
+    // lets it decay every step, so a rise marks a fresh punch or kick
+    const at = pst ? (pst.attackT || 0) : 0;
+    RF.fight = !!pst && at > RF.lastAtk + 0.05;
+    RF.lastAtk = at;
+    RF.honk = honkQ; RF.hx = honkQX; RF.hz = honkQZ; RF.hr2 = honkQR * honkQR; honkQ = false;
+    RF.shouts = 0;
+    RF.chaseT -= dt;
+    if (RF.chaseT <= 0) {                                       // 2 Hz is plenty
+      RF.chaseT = 0.5; RF.chase = false;
+      const pol = ctx && ctx.police, ch = pol && pol._chasers;
+      if (pst && ch && (pol.stars || 0) >= 2) {
+        for (let i = 0; i < ch.length; i++) {
+          const c = ch[i];
+          if (c.mode !== 'out' && (c.x - px) * (c.x - px) + (c.z - pz) * (c.z - pz) < 1600) { RF.chase = true; break; }
+        }
+      }
+    }
+  }
+  function startState(w, st, dur) { w.rs = st; w.rt = 0; w.rdur = dur; }
+  function reactWalker(w, x, z, h, dt) {
+    if (w.bp === undefined) w.bp = w.e ? w.e.pose : 'walk';     // route pose to return to
+    const fx = Math.sin(h), fz = Math.cos(h);                   // route forward
+    const lx = Math.cos(h), lz = -Math.sin(h);                  // route lateral
+    const dxp = x - RF.px, dzp = z - RF.pz;
+    const d2 = dxp * dxp + dzp * dzp;
+    let trig = false;
+    // flee (highest priority): a punch / kick within 12 m
+    if (RF.fight && d2 < 144 && w.rs !== 3) {
+      startState(w, 3, 3.5 + rng() * 1.5); RSTAT.flee++; trig = true;
+      if (w.speed > 0.05 && w.kind !== 'stand') {
+        if (dxp * fx + dzp * fz < 0) w.dir = -w.dir;            // run AWAY along the route
+        w.rk = 3.6 / Math.max(0.6, w.speed);                    // ~3.6 m/s
+      } else w.rk = 0;                                          // stand-ins cower
+      w.lt = 0; w.lft = 0;
+    }
+    // dodge: a fast vehicle is about to plough through
+    if (!trig && RF.riding && RF.spd > 4 && w.rs !== 3 && w.rs !== 1) {
+      const ivx = RF.vx / RF.spd, ivz = RF.vz / RF.spd;
+      const along = dxp * ivx + dzp * ivz;                     // metres ahead of the vehicle
+      const lat = dxp * ivz - dzp * ivx;                         // signed distance off the path
+      if (along > 0 && along < 6 + RF.spd * 0.15 && Math.abs(lat) < 2.2) {
+        trig = true;
+        let side = lat >= 0 ? 1 : -1;
+        if (Math.abs(lat) < 0.2) side = rng() < 0.5 ? 1 : -1;
+        let ok = false;
+        for (let t = 0; t < 2 && !ok; t++, side = -side) {
+          const m = Math.min(2.6, 2.4 - lat * side);             // clear 2.4 m of the path
+          const Dx = side * m * ivz, Dz = -side * m * ivx;
+          const a = Dx * lx + Dz * lz, b = Dx * fx + Dz * fz;
+          if (!blockedAt(x + lx * a + fx * b, z + lz * a + fz * b)) {
+            w.lt = a; w.lft = b; ok = true;
+          }
+        }
+        if (!ok) RSTAT.blocked++;                                // wall on both sides: freeze
+        startState(w, 1, 1.4 + rng() * 0.6); w.rk = 0; RSTAT.dodge++;
+      }
+    }
+    // flinch at the horn
+    if (!trig && RF.honk && w.rs === 0) {
+      const hx = x - RF.hx, hz = z - RF.hz;
+      if (hx * hx + hz * hz < RF.hr2) {
+        trig = true;
+        startState(w, 2, 0.8 + rng() * 0.9); w.rk = 0; RSTAT.flinch++;
+        if (RF.shouts < 2 && rng() < 0.4 && shout(w)) { RF.shouts++; RSTAT.shout++; }
+      }
+    }
+    // watch a police chase
+    if (!trig && RF.chase && w.rs === 0 && d2 < 625) {
+      startState(w, 4, 2 + rng() * 2); w.rk = 0; RSTAT.watch++;
+    }
+    // ---- progress / calm down ----
+    if (w.rs !== 0) {
+      w.rt += dt;
+      if (w.rs === 4 && RF.chase && w.rt > w.rdur - 0.2) w.rt = w.rdur - 0.2;   // keep watching
+      if (w.rt >= w.rdur) { w.rs = 0; w.rk = 1; w.lt = 0; w.lft = 0; }
+    }
+    // ease offsets: snappy sidestep, slow drift back onto the route
+    const k = 1 - Math.exp(-(w.rs === 1 ? 12 : 1.6) * dt);
+    w.lo += (w.lt - w.lo) * k; w.lf += (w.lft - w.lf) * k;
+    if (w.rs === 0 && Math.abs(w.lo) < 0.01 && Math.abs(w.lf) < 0.01) { w.lo = 0; w.lf = 0; }
+    RO.x = x + lx * w.lo + fx * w.lf;
+    RO.z = z + lz * w.lo + fz * w.lf;
+    // heading: stare at the player (dodge after the hop, flinch, watch);
+    // cowering fleers turn their back
+    let hh = h;
+    if ((w.rs === 1 && w.rt > 0.3) || w.rs === 2 || w.rs === 4) hh = Math.atan2(RF.px - RO.x, RF.pz - RO.z);
+    else if (w.rs === 3 && w.rk === 0) hh = Math.atan2(dxp, dzp);
+    RO.h = hh;
+    if (CH && w.e) {
+      const want = w.rs === 3 ? (w.rk > 0.05 ? 'run' : 'crouch')
+        : w.rs === 1 ? (w.rt < 0.35 ? 'jog' : 'stand')
+        : (w.rs === 2 || w.rs === 4) ? 'stand' : w.bp;
+      if (w.e.pose !== want) cr.setPose(w.e, want);
+    }
+  }
+  // speech bubbles: a pool of 3 sprites, created on the first shout
+  const SHOUTS = [['Bấm còi gì lắm thế!', 'Stop honking!'], ['Từ từ thôi!', 'Easy there!'],
+    ['Đi đứng kiểu gì vậy?!', 'Who taught you to ride?!'], ['Ồn quá!', 'So loud!']];
+  const bubbles = [];
+  function shout(w) {
+    if (typeof document === 'undefined') return false;
+    if (!bubbles.length) {
+      for (let i = 0; i < 3; i++) {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+        const tex = new THREE.CanvasTexture(c);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, depthWrite: false, transparent: true }));
+        sp.scale.set(2.2, 0.82, 1); sp.visible = false; sp.renderOrder = 10;   // depth-tested (hidden by walls), drawn after opaque
+        group.add(sp);
+        bubbles.push({ sp, c, tex, t: 0, w: null });
+      }
+    }
+    let b = null;
+    for (let i = 0; i < bubbles.length; i++) if (bubbles[i].t <= 0) { b = bubbles[i]; break; }
+    if (!b) return false;
+    const line = SHOUTS[(rng() * SHOUTS.length) | 0];
+    const g = b.c.getContext('2d');
+    g.clearRect(0, 0, 256, 96);
+    g.fillStyle = 'rgba(255,255,255,0.94)'; g.strokeStyle = '#222'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(14, 4); g.lineTo(242, 4); g.lineTo(252, 14); g.lineTo(252, 66); g.lineTo(242, 76);
+    g.lineTo(140, 76); g.lineTo(128, 92); g.lineTo(116, 76); g.lineTo(14, 76); g.lineTo(4, 66); g.lineTo(4, 14);
+    g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#1a1a1a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold 24px sans-serif'; g.fillText(line[0], 128, 30);
+    g.font = '16px sans-serif'; g.fillStyle = '#555'; g.fillText(line[1], 128, 57);
+    b.tex.needsUpdate = true;
+    b.t = 2.2; b.w = w; b.sp.visible = true;
+    return true;
+  }
+  // bubbles fade out between 22 and 30 m from the camera (hidden beyond)
+  function updateBubbles(dt, cam) {
+    for (let i = 0; i < bubbles.length; i++) {
+      const b = bubbles[i];
+      if (b.t <= 0) continue;
+      b.t -= dt;
+      if (b.t <= 0 || !b.w || b.w.downT > 0) { b.t = 0; b.sp.visible = false; continue; }
+      b.sp.position.set(b.w.cx, (b.w.y0 || 0) + 2.2 * b.w.sc, b.w.cz);
+      let a = Math.min(1, b.t * 2.5);
+      if (cam) {
+        const dx = b.w.cx - cam.x, dz = b.w.cz - cam.z;
+        const d = Math.sqrt(dx * dx + dz * dz);
+        a *= d >= 30 ? 0 : d <= 22 ? 1 : (30 - d) / 8;
+      }
+      b.sp.material.opacity = a;
+      b.sp.visible = a > 0.01;
+    }
+  }
+  const debugShout = () => { let n = 0; for (const b of bubbles) if (b.t > 0) n++; return n; };
+
   let T = 0;
   function updateCrowd(dt, ctx) {
     T += dt;
@@ -607,12 +800,13 @@ export function buildCrowd(THREE, city, opts = {}) {
       ppx = pst.x; ppz = pst.z; pvx = vst.vx || 0; pvz = vst.vz || 0;
       pspd = pst.speed || Math.hypot(pvx, pvz);
       knockR = (pst.vehicle.dims ? pst.vehicle.dims.r : 0.6) + 0.55;
-      flingK = 0.5; downBase = 1.4; pHit = pspd > 1.4;
+      flingK = 0.5; downBase = 2.6; pHit = pspd > 1.4;   // ~3 s on the ground
     } else if (pst) {
       ppx = pst.x; ppz = pst.z; pvx = pst.vx || 0; pvz = pst.vz || 0;
       pspd = Math.max(pst.speed || 0, Math.hypot(pvx, pvz));
       knockR = 0.8; flingK = 0.32; downBase = 0.8; pHit = pspd > 3.2;
     }
+    reactFrame(ctx, pst, dt, ppx, ppz, pvx, pvz, pspd);
     let vI = 0, pI = 0;
     for (const w of walkers) {
       // knocked-down / getting-up state machine (skips normal locomotion)
@@ -642,13 +836,15 @@ export function buildCrowd(THREE, city, opts = {}) {
         else {
           if (w.th > w.to) { w.th = w.to; w.dir = -1; }
           if (w.th < w.from) { w.th = w.from; w.dir = 1; }
-          if (!wDown) w.th += w.dir * w.speed * (w.slow || 1) * dt / 240;
+          if (!wDown) w.th += w.dir * w.speed * (w.slow || 1) * w.rk * dt / 240;
         }
       } else {
         if (w.kind !== 'stand' && !wDown) {
-          w.s += w.dir * w.speed * (w.slow || 1) * (w.flee || 1) * dt;
-          if (w.s > w.to) { w.s = w.to; w.dir = -1; }
-          if (w.s < w.from) { w.s = w.from; w.dir = 1; }
+          w.s += w.dir * w.speed * (w.slow || 1) * (w.flee || 1) * w.rk * dt;
+          // a fleeing walker cowers at the end of its route (never turns back
+          // toward the trouble); everyone else bounces as before
+          if (w.s > w.to) { w.s = w.to; if (w.rs === 3) w.rk = 0; else w.dir = -1; }
+          if (w.s < w.from) { w.s = w.from; if (w.rs === 3) w.rk = 0; else w.dir = 1; }
         }
         x = w.axis === 'z' ? w.s : w.fixed;
         z = w.axis === 'z' ? w.fixed : w.s;
@@ -658,6 +854,12 @@ export function buildCrowd(THREE, city, opts = {}) {
           if (w.faceLake) h = Math.atan2(-x, -z);
           else if (w.faceX !== undefined) h = Math.atan2(w.faceX - x, w.faceZ - z);
         }
+      }
+      // NPC reactions (near the player only): offsets + heading override
+      if (!wDown && (w.rs !== 0 || w.lo !== 0 || w.lf !== 0 ||
+          (pst && (x - ppx) * (x - ppx) + (z - ppz) * (z - ppz) < REACT_R2))) {
+        reactWalker(w, x, z, h, dt);
+        x = RO.x; z = RO.z; h = RO.h;
       }
       // step aside for the player; bolt when he charges in (a downed ped doesn't)
       if (pp && !wDown) {
@@ -695,7 +897,7 @@ export function buildCrowd(THREE, city, opts = {}) {
           applyImpact(ctx, pst, { kind: 'ped', speed: pspd, x: x, z: z });
         }
       }
-      const moving = w.kind !== 'stand' && !wDown;
+      const moving = w.kind !== 'stand' && !wDown && w.rk > 0.05;
       w.ph += (moving ? w.freq * (w.kind === 'jog' ? 1.25 : 1) : 0.6) * dt;
       const rx = Math.cos(h), rz = -Math.sin(h);
       const pS = w.sc, pB = w.y0 || 0;   // prop anchors for vend/push (both modes)
@@ -718,7 +920,8 @@ export function buildCrowd(THREE, city, opts = {}) {
         // real rig: the clip supplies bob/stride; we only feed position +
         // world speed (mps) so playbackRate kills foot-slide
         cr.set(w.e, x, w.y0 || 0, z, h,
-          moving ? w.speed * (w.slow || 1) * (w.flee || 1) : 0);
+          moving ? w.speed * (w.slow || 1) * (w.flee || 1) * w.rk
+            : (w.rs === 1 && w.rt < 0.35 ? 3 : 0));   // quick sidestep stride
       } else {
       const sw = moving ? (w.kind === 'jog' ? 0.75 : w.kind === 'vend' ? 0.3 : 0.55) : 0;
       const swing = Math.sin(w.ph) * sw;
@@ -782,7 +985,21 @@ export function buildCrowd(THREE, city, opts = {}) {
     if (CH) {
       const cp = ctx && ctx.camera ? ctx.camera.position : (pp || null);
       cr.update(dt, cp ? cp.x : 0, cp ? cp.z : 0);
+      // knocked-down walkers: tip the near skinned rig onto its back (the
+      // CharRenderer only writes position + yaw, so pitch is ours to set)
+      for (let k = 0; k < walkers.length; k++) {
+        const w = walkers[k];
+        if (!(w.fall > 0) && !w.tilted) continue;
+        const c = w.e && w.e.char;
+        if (!c) continue;
+        const g = c.group;
+        if (g.rotation.order !== 'YXZ') g.rotation.order = 'YXZ';
+        g.rotation.x = -(w.fall || 0) * 1.45;
+        w.tilted = (w.fall || 0) > 0;
+      }
     }
+    const bcam = ctx && ctx.camera ? ctx.camera.position : pp;
+    updateBubbles(dt, bcam);
     const dyn = CH ? ['pole', 'basket', 'pwb', 'pww', 'sf', 'sw'] : DYN;
     for (const key of dyn) if (W[key]) W[key].instanceMatrix.needsUpdate = true;
   }
@@ -841,6 +1058,9 @@ export function buildCrowd(THREE, city, opts = {}) {
       return out;
     },
   };
-  return { group, update: updateCrowd, stats: N, walkers, debug, cr,
+  debug.reactStats = RSTAT;
+  debug.bubbles = debugShout;
+  debug.reacting = () => { let n = 0; for (const w of walkers) if (w.rs) n++; return n; };
+  return { group, update: updateCrowd, stats: N, walkers, debug, cr, honkAt,
     crStats: () => (cr ? cr.stats() : null) };
 }
