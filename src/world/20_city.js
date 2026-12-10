@@ -1052,15 +1052,22 @@ export function buildCity(THREE, opts = {}) {
   const roofGeo = T.prism(1, 1.15, 1, 0, 0, 0, 0xffffff, Math.PI / 2);
   // street-side facade planes per OQ house — props snap signs/AC onto the real wall
   const oqFaces = [];
+  const roofSpots = [];   // {x,z,w,d,ry,flat,top,...} per house roof (addons/roofs.js)
   function oqHouse(x, zc, faceS) {
     const floors = 3 + (rng() < 0.55 ? 1 : 0) + (rng() < 0.2 ? 1 : 0);
-    const h = floors * 3.15 + 0.4;
-    const w = 4.3 + rng() * 0.8;
+    const wBase = 4.3 + rng() * 0.8;
+    // facades pass: per-lot hash rng so the shared rng sequence (and the whole
+    // layout after this) stays identical. Lots only get TALLER (dressing hangs
+    // AC/laundry on floors 1-2) and range 3.8..5.25 m wide like real nhà ống.
+    const hr = mulberry32((Math.round(x * 10) * 73856093) ^ (Math.round(zc * 10) * 19349663) ^ 0x2f6b);
+    const extra = hr() < 0.16 ? 1 + (hr() < 0.45 ? 1 : 0) + (hr() < 0.2 ? 1 : 0) : 0;
+    const h = (floors + extra) * 3.15 + 0.4;
+    const w = clamp(wBase - 0.6 + hr() * 1.0, 3.8, 5.25);
     const d = 11 + rng() * 2.5;
     const fc = OQ_PAINT[Math.floor(rng() * OQ_PAINT.length)];
     LI.facade.push({ x, y: 0, z: zc, sx: w, sy: h, sz: d, c: shade(fc, 0.88 + rng() * 0.2), cell: (rng() * 4) | 0 });
     const zf = zc + faceS * (d / 2);
-    oqFaces.push({ x, z: zf, fs: faceS, row: zc + faceS * 13.5 });
+    oqFaces.push({ x, z: zf, fs: faceS, row: zc + faceS * 13.5, w, h, floors: floors + extra });
     const open = rng() < 0.74;
     if (open) {
       // ground floor = open shop, warm interior light + goods, not a black block
@@ -1082,11 +1089,13 @@ export function buildCity(THREE, opts = {}) {
                      c: awnCols[Math.floor(rng() * awnCols.length)] });
     // roof: 55% pitched (corrugated iron / old tile), else flat concrete + parapet
     const pitched = rng() < 0.55;
-    let roofTop = h;
+    let roofTop = h, ridge = h;
     if (pitched) {
       const corrugated = rng() < 0.6;
+      const rsy = 0.9 + rng() * 0.5;
+      ridge = h - 0.08 + rsy * 1.15;   // roofGeo prism is 1.15 tall
       LI[corrugated ? 'roofC' : 'roofT'].push({ x, y: h - 0.08, z: zc,
-        sx: w + 0.7, sy: 0.9 + rng() * 0.5, sz: d + 0.7,
+        sx: w + 0.7, sy: rsy, sz: d + 0.7,
         c: corrugated ? (rng() < 0.5 ? 0x8a8f94 : 0x77808a)
                       : (rng() < 0.5 ? 0x9a5a44 : 0x8a4f3e) });
       roofTop = h + 1.0;
@@ -1100,9 +1109,25 @@ export function buildCity(THREE, opts = {}) {
         LI.cap.push({ x, y: h + 0.75, z: zc, sx: w + 0.5, sy: 0.55, sz: d + 0.5, c: KIT.roofTile });
       roofTop = h + 0.75;
     }
-    if (rng() < 0.65)   // stainless steel water tank on the roof
-      LI.tank.push({ x: x + (rng() - 0.5) * (w - 2.2), y: roofTop - 0.1, z: zc + (rng() - 0.5) * (d - 3.0),
+    let tank = null;
+    if (rng() < 0.65) {  // stainless steel water tank on the roof
+      tank = [x + (rng() - 0.5) * (w - 2.2), zc + (rng() - 0.5) * (d - 3.0)];
+      LI.tank.push({ x: tank[0], y: roofTop - 0.1, z: tank[1],
                      sx: 1.3, sy: 1.5, sz: 1.3, c: 0xd4d8dc });   // 1.3 m: reads from the air
+    }
+    // roof clutter anchors for addons/roofs.js (flat slab top or pitched ridge)
+    roofSpots.push({ x, z: zc, w, d, ry: 0, fs: faceS, flat: !pitched, top: pitched ? ridge : roofTop,
+                     eave: h, tank, kind: 'oq' });
+    for (let f = floors; f < floors + extra; f++) {   // extra storeys: hash-rng balconies
+      if (hr() < 0.5) {
+        const by = f * 3.15 + 0.4;
+        LI.balcony.push({ x, y: by, z: zf + faceS * 0.55, sx: w - 1.2, sy: 0.16, sz: 1.1, c: KIT.concrete });
+        LI.balcony.push({ x, y: by + 0.16, z: zf + faceS * 1.02, sx: w - 1.2, sy: 0.7, sz: 0.1, c: shade(fc, 0.55) });
+        if (hr() < 0.7)
+          LI.plant.push({ x: x + (hr() - 0.5) * (w - 2), y: by + 0.16, z: zf + faceS * 0.6,
+                          sx: 1.1, sy: 0.5, sz: 0.45, c: hr() < 0.5 ? KIT.leaf : KIT.leafDark });
+      }
+    }
     for (let f = 1; f < floors; f++) {
       if (rng() < 0.45) {
         const by = f * 3.15 + 0.4;
@@ -1247,6 +1272,7 @@ export function buildCity(THREE, opts = {}) {
       LI.parapet.push({ x, y: h, z, ry, sx: w + 0.3, sy: 0.6, sz: d + 0.3,
                         c: rng() < 0.4 ? KIT.roofTile : shade(fc, 0.62) });
       LI.band.push({ x, y: h - 1.4, z: z + d / 2 + 0.1, ry, sx: w - 1.2, sy: 0.9, sz: 0.15, c: 0x35506a });
+      roofSpots.push({ x, z, w, d, ry, fs: 1, flat: true, top: h + 0.6, eave: h, tank: null, kind: 'village' });
       addBoxCol(x, z, w, d, h, 0, ry);
       placed++;
       if (rng() < 0.55) addTree(x + w * 0.8 + 2, z + d * 0.7 + 2, 0.65 + rng() * 0.6, rng() < 0.3);
@@ -1506,6 +1532,44 @@ export function buildCity(THREE, opts = {}) {
       for (let s = 0; s < 3; s++)
         flat.push(T.box(w - 4 + s * 2, 0.3, 1.2 + s * 1.1, st[0], 0.15 + (2 - s) * 0.0, st[1], KIT.concrete, ry));
       addBoxCol(x, z, w + 2, d + 4, h + 2, 0, ry);
+    }
+    // French colonial villas: ochre walls, white cornices, green louvred shutters,
+    // hipped tile roof. Front = local +z. All merged into `flat` (no extra draws).
+    function villa(x, z, ry, w, d, fl, col) {
+      const fx = (lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
+      const h = fl * 3.6 + 0.8;
+      flat.push(T.box(w + 0.3, 0.8, d + 0.3, x, 0.4, z, 0x8d877a, ry));            // stone plinth
+      flat.push(T.box(w, h - 0.8, d, x, 0.8 + (h - 0.8) / 2, z, col, ry));
+      for (let f = 1; f <= fl; f++)                                                 // white cornices
+        flat.push(T.box(w + 0.35, 0.26, d + 0.35, x, 0.8 + f * 3.6 - 0.13, z, 0xf3efe4, ry));
+      const rf = new THREE.CylinderGeometry(0.28, 1, 1, 4);                         // hipped roof
+      rf.rotateY(Math.PI / 4); rf.scale((w + 1.0) / Math.SQRT2, 2.8, (d + 1.0) / Math.SQRT2);
+      rf.rotateY(ry); rf.translate(x, h + 1.4, z);
+      flat.push(T.paint(rf, KIT.roofTile));
+      const nW = Math.max(2, Math.floor(w / 3.2));
+      for (const side of [1, -1]) for (let f = 0; f < fl; f++) for (let i = 0; i < nW; i++) {
+        const lx = -w / 2 + (i + 0.5) * (w / nW), wy = 0.8 + f * 3.6 + 1.75;
+        const lz = side * (d / 2 + 0.04), ryS = ry + (side > 0 ? 0 : Math.PI);
+        let p = fx(lx, lz);
+        flat.push(T.box(1.05, 2.0, 0.08, p[0], wy, p[1], 0x34404a, ryS));            // glass
+        p = fx(lx, lz + side * 0.06);
+        flat.push(T.box(1.45, 0.22, 0.14, p[0], wy + 1.15, p[1], 0xf3efe4, ryS));     // lintel
+        for (const sx of [-0.84, 0.84]) {                                            // open shutters
+          p = fx(lx + sx, lz + side * 0.05);
+          flat.push(T.box(0.6, 2.05, 0.06, p[0], wy, p[1], 0x2f6b4a, ryS));
+        }
+      }
+      const pb = fx(0, d / 2 + 0.75);                                                 // 1st-floor balcony
+      flat.push(T.box(3.2, 0.2, 1.5, pb[0], 0.8 + 3.6, pb[1], 0xf3efe4, ry));
+      const pr = fx(0, d / 2 + 1.45);
+      flat.push(T.box(3.2, 0.85, 0.12, pr[0], 0.8 + 3.6 + 0.52, pr[1], 0xf3efe4, ry));
+      addBoxCol(x, z, w + 0.4, d + 0.4, h + 2, 0, ry);
+    }
+    const VC = [0xe3b448, 0xdcae55, 0xe8c066, 0xd9a843];
+    let vi = 0;
+    for (const vx of [-772, -737, -702, -538, -503, -468]) {
+      villa(vx, -38, 0, 15 + (vi % 3), 11, 2 + (vi % 2), VC[vi++ % 4]);            // north strip, face plaza
+      villa(vx, 270, Math.PI, 15 + (vi % 3), 11, 2 + (vi % 2), VC[vi++ % 4]);       // south strip
     }
     stately(cx, cz - 152, 0, 44, 20, 13, 0xfdf3c9);             // palace, north, faces plaza
     stately(cx + 152, cz, -Math.PI / 2, 34, 15, 11, 0xf8e0c8);  // east, faces west
@@ -1795,9 +1859,16 @@ export function buildCity(THREE, opts = {}) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float aCell;
-        varying vec2 vFacUv; varying float vFacSeed; varying float vFacSide;`)
+        varying vec2 vFacUv; varying float vFacSeed; varying float vFacSide;
+        varying float vFacH; varying vec3 vFacWp;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vFacUv = uv;
+        #ifdef USE_INSTANCING
+        vFacH = length(instanceMatrix[1].xyz);
+        vFacWp = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+        #else
+        vFacH = 10.0; vFacWp = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        #endif
         vFacSide = step(abs(normal.y), 0.5);
         #ifdef USE_INSTANCING
         vFacSeed = dot(instanceMatrix[3].xz, vec2(0.1371, 0.2713)) + normal.x * 3.1 + normal.z * 7.3;
@@ -1820,7 +1891,27 @@ export function buildCity(THREE, opts = {}) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uWinNight;
-        varying vec2 vFacUv; varying float vFacSeed; varying float vFacSide;`)
+        varying vec2 vFacUv; varying float vFacSeed; varying float vFacSide;
+        varying float vFacH; varying vec3 vFacWp;
+        float fcH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float fcN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(fcH(i), fcH(i + vec2(1, 0)), f.x), mix(fcH(i + vec2(0, 1)), fcH(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        // weathering (walls only): roofline rain streaks, rising damp, mildew blotches
+        if (vFacSide > 0.5) {
+          float yM = vFacUv.y * vFacH, topM = (1.0 - vFacUv.y) * vFacH;
+          float along = vFacWp.x + vFacWp.z;
+          float st = fcN(vec2(along * 1.6, vFacWp.y * 0.09 + vFacSeed));
+          float streak = smoothstep(0.5, 0.85, st) * exp(-topM * 0.22);
+          float dampH = 0.5 + 0.8 * fcN(vec2(along * 0.55, vFacSeed * 3.0));
+          float damp = 1.0 - smoothstep(dampH - 0.35, dampH + 0.25, yM);
+          float blot = smoothstep(0.62, 0.86, fcN(vec2(along * 0.22, vFacWp.y * 0.3) + vFacSeed));
+          vec3 cw = diffuseColor.rgb;
+          cw *= 1.0 - 0.30 * streak;
+          cw = mix(cw, cw * vec3(0.60, 0.65, 0.54), damp * 0.65);
+          cw = mix(cw, cw * vec3(0.80, 0.83, 0.74), blot * 0.5);
+          diffuseColor.rgb = cw;
+        }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (uWinNight > 0.001 && vFacSide > 0.5) {
           float cy = 1.0 - vFacUv.y, fh = 0.19;          // canvas y (0 = roof), 4 floors over 0.76
@@ -2379,6 +2470,6 @@ export function buildCity(THREE, opts = {}) {
     }
   }
 
-  return { group, colliders, roads, pois, lightsPoles, roadMat, shopMat, oqFaces, nightU,
+  return { group, colliders, roads, pois, lightsPoles, roadMat, shopMat, oqFaces, roofSpots, nightU,
            waterAt, shoreNear, groundY, update };
 }
