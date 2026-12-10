@@ -318,6 +318,20 @@ export function create(ctx) {
     get isOpen() { return open; },
     get state() { return JSON.parse(JSON.stringify(S)); },
     progress(id) { const d = DEFS.find((x) => x.id === id); return d ? { v: get(d.c), goal: d.goal, unlocked: !!S.un[d.id] } : null; },
+    // Minimal addon-registration hook (added 2026-12-10 for shipper.js/wheelie.js —
+    // addons previously had no way to define their own achievement):
+    register(def) {
+      if (!def || !def.id || DEFS.some((d) => d.id === def.id)) return false;
+      DEFS.push({
+        id: def.id, icon: def.icon || '🏅', vi: def.vi || def.id, en: def.en || def.id,
+        hvi: def.hvi || def.vi || def.id, hen: def.hen || def.en || def.id,
+        c: def.c || def.id, goal: def.goal || 1,
+      });
+      dirty = true; save(); if (open) render();
+      return true;
+    },
+    bump(id, n) { const d = DEFS.find((x) => x.id === id); if (!d) return false; add(d.c, n || 1); check(); return true; },
+    setCounter(id, v) { const d = DEFS.find((x) => x.id === id); if (!d) return false; setMax(d.c, v); check(); return true; },
     unlocked() { return DEFS.filter((d) => S.un[d.id]).map((d) => d.id); },
     setOpen,
     pollNow() { poll(); },
