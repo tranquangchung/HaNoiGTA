@@ -24,9 +24,10 @@ export const ADDONS = [
   'events',
   'festival',
   'mp',
-  'achieve',
   'boats',
   'ambience',
   'roofs',
   'dressing',
+  'vehdetail',
+  'pursuit',
 ];

@@ -120,6 +120,15 @@ export function create(ctx) {
     if (!p) return;
     if (p.group.parent) p.group.parent.remove(p.group);
     if (p.char && p.char.dispose) p.char.dispose();
+    // char.dispose() only frees the per-char skinned buffers; a hat adds a fresh
+    // SphereGeometry (+ its own material) per spawn that would leak GPU-side.
+    const h = p.char && p.char.hat;
+    if (h) h.traverse((o) => {
+      if (o.isMesh && o.geometry) {
+        o.geometry.dispose();
+        if (o.material && o.material !== (charLib && charLib._coneMat)) o.material.dispose();
+      }
+    });
   }
 
   // ---------------- road graph helpers ----------------

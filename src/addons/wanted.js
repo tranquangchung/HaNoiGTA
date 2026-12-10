@@ -13,6 +13,11 @@
 //    alleys or outside the circle, and a vehicle swap nobody saw drops it
 //    sharply. Being spotted again resumes the chase. Bust/escape logic of the
 //    core module is unchanged.
+// 3. Description: police remember the vehicle type + colour of the last
+//    sighting; in a different ride (or on foot) their sight range drops to
+//    40%. Other addons can add sighting sources via api.sightHooks.
+import { KIT } from '../core/00_const.js';
+
 const SEE_POLICE = 110;      // m, chaser sight range
 const SEE_PED = 25;          // m, pedestrian witness range
 const LOSE_SIGHT = 3;        // s unseen before the search starts
@@ -72,15 +77,32 @@ export function create(ctx) {
     return true;
   }
 
+  // ---- suspect description: police remember the last vehicle (type + colour)
+  // they saw. A different ride (or on foot) must come much closer to be
+  // recognised: sight range drops to 40%.
+  let desc = null;                       // { key, type, hex } of the last sighting
+  function curDesc() {
+    const v = ps.onFoot ? null : ps.vehicle;
+    if (!v) return { key: 'foot', type: 'foot', hex: -1 };
+    const g = v._g && v._g.look;         // garage respray (addons/garage.js)
+    const hex = g && g.paint != null ? g.paint
+      : (v.colorIdx !== undefined ? KIT.scooter[v.colorIdx % KIT.scooter.length] : -1);
+    return { key: v.type + ':' + hex, type: v.type, hex };
+  }
+  const descMatches = () => !desc || desc.key === curDesc().key;
+  // extra sighting sources (e.g. the pursuit helicopter): fn(x, z) -> bool
+  const sightHooks = [];
   function policeSees(x, z) {
+    const R = SEE_POLICE * (descMatches() ? 1 : 0.4);
     const ch = police._chasers || [];
     for (let i = 0; i < ch.length; i++) {
       const c = ch[i];
       if (c.mode === 'out') continue;
       const dx = c.x - x, dz = c.z - z;
-      if (dx * dx + dz * dz > SEE_POLICE * SEE_POLICE) continue;
+      if (dx * dx + dz * dz > R * R) continue;
       if (losClear(c.x, c.z, x, z)) return true;
     }
+    for (let i = 0; i < sightHooks.length; i++) if (sightHooks[i](x, z)) return true;
     return false;
   }
   // pedestrians: traffic peds {x,z} + crowd walkers {cx,cz}; nearest few get a LOS check
@@ -140,8 +162,10 @@ export function create(ctx) {
     lastVeh = ps.onFoot ? null : ps.vehicle;
     toast('Cảnh sát mất dấu — đang lùng sục khu vực', 'Out of sight — police are searching the area', '#9ad0ff');
   }
+  let escapes = 0;
   function endWanted(escaped) {
-    mode = 'none'; police.searchAt = null; unseenT = 0; radius = 0;
+    mode = 'none'; police.searchAt = null; unseenT = 0; radius = 0; desc = null;
+    if (escaped) escapes++;
     if (escaped) { toast('THOÁT TRUY NÃ', 'You lost the police', '#8f8'); feedPost(FEED_ESCAPE, {}, 'wanted'); }
   }
 
@@ -194,6 +218,7 @@ export function create(ctx) {
     }
     if (mode === 'none') {
       mode = 'chase'; unseenT = 0; lastX = ps.x; lastZ = ps.z;
+      desc = curDesc();                    // the crime report describes the current ride
     }
     // sight check at 5 Hz
     seenT += h;
@@ -201,6 +226,7 @@ export function create(ctx) {
       const dtc = seenT; seenT = 0;
       const seen = api.forceSeen !== null ? !!api.forceSeen : policeSees(ps.x, ps.z);
       if (seen) {
+        desc = curDesc();                  // police note what the suspect rides now
         if (mode === 'search') toast('Bị phát hiện!', 'Spotted — the chase is back on', '#ff5544');
         mode = 'chase'; unseenT = 0; lastX = ps.x; lastZ = ps.z;
         police.searchAt = null;
@@ -289,6 +315,11 @@ export function create(ctx) {
     get center() { return { x: lastX, z: lastZ }; },
     get stats() { return stats; },
     get lastWitness() { return wWho; },
+    get escapes() { return escapes; },
+    // suspect description (pursuit.js radio chatter / tests)
+    get description() { return desc; },
+    curDesc, descMatches, sightHooks,
+    policeSees(x, z) { return policeSees(x === undefined ? ps.x : x, z === undefined ? ps.z : z); },
     witnessed() { wT = -1; return witnessed(); },
     losClear, inAlley,
   };

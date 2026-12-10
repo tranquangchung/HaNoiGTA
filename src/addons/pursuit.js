@@ -1,0 +1,557 @@
+// pursuit.js — modern open-world police pursuit on top of core/34_police.js
+// and addons/wanted.js (no core edits):
+//   * Wanted level 4–5: a sustained 3-star chase (core heat caps at 3)
+//     escalates to 4 stars after 25 s and 5 stars after 55 s of being seen.
+//     Two extra HUD stars appear next to the core three.
+//   * Roadblocks (3+ stars): two police cars park across the road ~140 m
+//     ahead on the player's predicted route (road graph walk along the
+//     current direction), with a spike strip in front: crossing it blows the
+//     tyres (speed capped for 8 s). The cars are solid; the officers there
+//     count as police sight.
+//   * Helicopter (4+ stars): flies in, circles above the suspect and tracks
+//     him with a lagging searchlight cone at night. It sees the player unless
+//     he hides under Long Biên bridge or in the covered Old Quarter alleys.
+//   * Radio chatter: "📻 Đối tượng đi xe máy đỏ, hướng Hàng Bài" — real
+//     street / area names from the map, the suspect description that
+//     wanted.js remembers, roadblock and search calls.
+//   * Phây post when the player escapes a helicopter chase.
+// Everything is built once and pooled (2 cars, 1 strip, 1 helicopter).
+import { KIT, LAYOUT } from '../core/00_const.js';
+
+const LVL4_T = 25, LVL5_T = 55;          // s at 3 stars (seen) before 4 / 5 stars
+const RB_AHEAD = 140;                    // m along the route to the roadblock
+const RB_COOLDOWN = 15;
+const FLAT_T = 8, FLAT_VMAX = 7;         // blown tyres: seconds, speed cap m/s
+const HELI_ALT = 55, HELI_R = 32;
+const CHATTER_GAP = 13;
+
+// ---- street names (Old Quarter lattice rows / columns, lake ring, arterials) ----
+const OQ_ROWS = ['Hàng Bông', 'Hàng Gai', 'Hàng Bạc', 'Hàng Đào', 'Hàng Quạt',
+  'Hàng Đường', 'Hàng Mã', 'Hàng Chiếu', 'Hàng Đậu', 'Phùng Hưng'];       // z = -60 - 62 j
+const OQ_COLS = ['Hàng Bè', 'Hàng Buồm', 'Tạ Hiện', 'Mã Mây', 'Lương Văn Can',
+  'Hàng Thiếc', 'Hàng Chĩnh', 'Hàng Giấy', 'Đào Duy Từ', 'Hàng Hòm'];      // x = 312 + 63.8 i
+const ascii = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
+export function streetAt(x, z) {
+  const LB = LAYOUT.longBien;
+  let n;
+  if (x > LB.x0 && x < LB.x1 && Math.abs(z - LB.z) < 14) n = 'cầu Long Biên';
+  else if (x > 1320) n = 'Gia Lâm';
+  else if (x > 1010 && x < 1300) n = 'sông Hồng';
+  else if (Math.abs(x - 1000) < 12 && z > -160 && z < 760) n = 'Trần Nhật Duật';
+  else if (Math.abs(x - 878) < 10 && z > -60 && z < 460) n = 'Trần Quang Khải';
+  else if (x > 300 && x < 892 && z > -630 && z < -50) {
+    const j = Math.round((-60 - z) / 62), i = Math.round((x - 312) / 63.8);
+    const dz = Math.abs(z - (-60 - 62 * j)), dx = Math.abs(x - (312 + 63.8 * i));
+    n = dz <= dx ? OQ_ROWS[Math.max(0, Math.min(9, j))] : OQ_COLS[Math.max(0, Math.min(9, i))];
+  } else {
+    const r = Math.hypot(x / 272, z / 232);
+    if (r > 0.8 && r < 1.3) {
+      const a = Math.atan2(z / 232, x / 272);                 // 0 = east, -pi/2 = north
+      n = Math.abs(a + Math.PI / 2) < Math.PI / 4 ? 'Cầu Gỗ' : Math.abs(a) <= Math.PI / 4 ? 'Đinh Tiên Hoàng'
+        : Math.abs(a - Math.PI / 2) < Math.PI / 4 ? 'Hàng Khay' : 'Lê Thái Tổ';
+    } else if (z > 232 && z < 560 && Math.abs(x) < 420) n = 'Hàng Bài';
+    else if (Math.hypot((x + 560) / 430, (z + 620) / 360) < 1.3) n = x > -560 ? 'Thanh Niên' : 'Lạc Long Quân';
+    else if (x < -400 && z > -90 && z < 330) n = 'Hùng Vương';
+    else if (x > 380 && x < 1000 && z > 410 && z < 990) n = 'Trần Duy Hưng';
+    else if (Math.abs(z - 760) < 20) n = 'Đại Cồ Việt';
+    else n = x < 0 ? 'Nguyễn Thái Học' : 'Lý Thường Kiệt';
+  }
+  return [n, ascii(n)];
+}
+// colour names from a hex (HSL buckets)
+export function colorName(hex) {
+  if (hex === undefined || hex === null || hex < 0) return null;
+  const r = ((hex >> 16) & 255) / 255, g = ((hex >> 8) & 255) / 255, b = (hex & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (s < 0.18 || d < 0.08) return l > 0.72 ? ['trắng', 'white'] : l < 0.22 ? ['đen', 'black'] : ['xám', 'grey'];
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  if (h < 15 || h >= 340) return ['đỏ', 'red'];
+  if (h < 35) return ['cam', 'orange'];
+  if (h < 68) return ['vàng', 'yellow'];
+  if (h < 165) return ['xanh lá', 'green'];
+  if (h < 255) return ['xanh dương', 'blue'];
+  if (h < 290) return ['tím', 'purple'];
+  return ['hồng', 'pink'];
+}
+const VEH_NAME = {
+  scooter: ['xe tay ga', 'scooter'], motor: ['xe máy', 'motorbike'], car: ['ô tô', 'car'],
+  bus: ['xe buýt', 'bus'], cyclo: ['xích lô', 'cyclo'], swan: ['thuyền vịt', 'swan boat'],
+  canoe: ['ca nô', 'speedboat'], foot: ['đi bộ', 'on foot'],
+};
+
+export function create(ctx) {
+  const { THREE } = ctx;
+  const police = ctx.police, player = ctx.player, city = ctx.city;
+  if (!police || !player || !city || !city.roads) return null;
+  const ps = player.state;
+  const R = city.roads;
+  const wanted = () => (ctx.addons || []).find((a) => a && a.id === 'wanted') || null;
+  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  const stats = { roadblocks: 0, spiked: 0, carHits: 0, helis: 0, heliEscapes: 0, chatter: 0 };
+
+  // ---------------- radio chatter ----------------
+  let chatT = 4, lastRadio = null;
+  function radio(vi, en, force) {
+    if (!force && chatT > 0) return false;
+    chatT = CHATTER_GAP;
+    lastRadio = { vi, en, t: ctx.state.t };
+    stats.chatter++;
+    toast('📻 ' + vi, '📻 ' + en, '#9ad0ff');
+    return true;
+  }
+  function describe(d) {
+    if (!d) return ['đối tượng', 'the suspect'];
+    const vn = VEH_NAME[d.type] || ['xe', 'vehicle'];
+    const cn = colorName(d.hex);
+    if (d.type === 'foot') return ['đối tượng đi bộ', 'suspect on foot'];
+    return ['đối tượng đi ' + vn[0] + (cn ? ' ' + cn[0] : ''), 'suspect in a ' + (cn ? cn[1] + ' ' : '') + vn[1]];
+  }
+  // street ~6 s ahead along the current heading ("hướng Hàng Bài")
+  function aheadStreet() {
+    const sp = Math.abs(ps.speed || 0), k = sp > 3 ? 6 * sp : 0;
+    return streetAt(ps.x + Math.sin(ps.heading || 0) * k, ps.z + Math.cos(ps.heading || 0) * k);
+  }
+
+  // ---------------- wanted level 0..5 ----------------
+  let lvl3T = 0, level = 0, forceLevel = null, prevStars = 0;
+  function computeLevel(h) {
+    const W = wanted();
+    const stars = police.stars || 0;
+    if (forceLevel !== null) return forceLevel;
+    if (police.heat <= 0.001) { lvl3T = 0; return 0; }
+    if (stars >= 3 && (!W || W.mode === 'chase')) lvl3T += h;
+    else if (stars < 3) lvl3T = Math.max(0, lvl3T - 2 * h);
+    if (stars < 3) return stars;
+    return 3 + (lvl3T >= LVL4_T ? 1 : 0) + (lvl3T >= LVL5_T ? 1 : 0);
+  }
+
+  // ---------------- shared meshes ----------------
+  const lam = (c, e, ei) => new THREE.MeshLambertMaterial({ color: c, emissive: e || 0, emissiveIntensity: ei || 0 });
+  const M = {
+    white: lam(0xeef1f5), navy: lam(0x1b2a4a), dark: lam(0x1c1e22), glass: lam(0x334455),
+    red: lam(KIT.uiRed || 0xff3344, KIT.uiRed || 0xff3344, 1.2), blue: lam(0x38a0ff, 0x38a0ff, 1.2),
+    strip: lam(0x202020), stripe: lam(0xffd54a, 0xffd54a, 0.2), grey: lam(0x60666e),
+  };
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
+  function part(p, geo, mat, sx, sy, sz, x, y, z) {
+    const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z);
+    m.castShadow = true; p.add(m); return m;
+  }
+  function policeCar() {
+    const g = new THREE.Group();
+    part(g, box, M.white, 1.8, 0.7, 4.3, 0, 0.62, 0);
+    part(g, box, M.navy, 1.82, 0.22, 4.32, 0, 0.6, 0);            // livery band
+    part(g, box, M.glass, 1.6, 0.55, 2.1, 0, 1.24, -0.2);
+    part(g, box, M.dark, 1.0, 0.08, 0.3, 0, 1.56, -0.2);
+    part(g, box, M.red, 0.42, 0.14, 0.28, -0.28, 1.65, -0.2);
+    part(g, box, M.blue, 0.42, 0.14, 0.28, 0.28, 1.65, -0.2);
+    for (const [x, z] of [[-0.85, 1.4], [0.85, 1.4], [-0.85, -1.4], [0.85, -1.4]]) {
+      const w = part(g, cyl, M.dark, 0.64, 0.24, 0.64, x, 0.32, z); w.rotation.z = Math.PI / 2;
+    }
+    return g;
+  }
+  function spikeStrip() {
+    const g = new THREE.Group();
+    part(g, box, M.strip, 1, 0.06, 0.7, 0, 0.04, 0).castShadow = false;
+    for (let i = -6; i <= 6; i++) part(g, box, M.stripe, 0.08, 0.08, 0.72, i / 13, 0.06, 0).castShadow = false;
+    return g;
+  }
+
+  // ---------------- roadblock ----------------
+  const adj = R.nodes.map(() => []);
+  for (const e of R.edges) if (adj[e.a] && adj[e.b]) { adj[e.a].push(e); adj[e.b].push(e); }
+  const rb = { on: false, x: 0, z: 0, ux: 0, uz: 1, w: 6, t: 0, cars: [policeCar(), policeCar()],
+    strip: spikeStrip(), group: new THREE.Group(), circles: [], street: null, cd: 0 };
+  rb.group.name = 'roadblock';
+  rb.group.add(rb.cars[0], rb.cars[1], rb.strip);
+  function planRoadblock() {
+    const sp = Math.hypot(ps.vehicle && !ps.onFoot ? ps.vehicle.state.vx : ps.vx || 0,
+      ps.vehicle && !ps.onFoot ? ps.vehicle.state.vz : ps.vz || 0);
+    let dx = Math.sin(ps.heading || 0), dz = Math.cos(ps.heading || 0);
+    if (sp > 2) {
+      const vs = ps.vehicle && !ps.onFoot ? ps.vehicle.state : ps;
+      dx = vs.vx / sp; dz = vs.vz / sp;
+    }
+    const nr = R.nearest(ps.x, ps.z);
+    if (!nr || !nr.edge) return null;
+    const e0 = nr.edge, A = R.nodes[e0.a], B = R.nodes[e0.b];
+    let cur = ((B.x - A.x) * dx + (B.z - A.z) * dz) >= 0 ? e0.b : e0.a;
+    let prev = cur === e0.b ? e0.a : e0.b;
+    let px = A.x + (B.x - A.x) * nr.t, pz = A.z + (B.z - A.z) * nr.t;
+    let dist = Math.hypot(R.nodes[cur].x - px, R.nodes[cur].z - pz);
+    for (let k = 0; k < 40 && dist < RB_AHEAD; k++) {
+      const n = R.nodes[cur];
+      let best = null, bestDot = -2;
+      for (const e of adj[cur]) {
+        const o = e.a === cur ? e.b : e.a;
+        if (o === prev) continue;
+        const m = R.nodes[o], L = Math.hypot(m.x - n.x, m.z - n.z) || 1;
+        const dot = ((m.x - n.x) * dx + (m.z - n.z) * dz) / L;
+        if (dot > bestDot) { bestDot = dot; best = e; }
+      }
+      if (!best || bestDot < 0.2) return null;     // dead end / U-turn: no block
+      const o = best.a === cur ? best.b : best.a, m = R.nodes[o];
+      const L = Math.hypot(m.x - n.x, m.z - n.z) || 1;
+      dx = dx * 0.4 + ((m.x - n.x) / L) * 0.6; dz = dz * 0.4 + ((m.z - n.z) / L) * 0.6;
+      const dl = Math.hypot(dx, dz); dx /= dl; dz /= dl;
+      if (dist + L >= RB_AHEAD) {
+        const t = (RB_AHEAD - dist) / L;
+        return { x: n.x + (m.x - n.x) * t, z: n.z + (m.z - n.z) * t, ux: (m.x - n.x) / L, uz: (m.z - n.z) / L, w: best.w || 6, edge: best };
+      }
+      dist += L; prev = cur; cur = o;
+    }
+    return null;
+  }
+  function placeRoadblock(p) {
+    const ground = city.groundY ? city.groundY(p.x, p.z) || 0 : 0;
+    if (ground > 0.6 || (city.waterAt && city.waterAt(p.x, p.z))) return false;   // no blocks on bridges / water
+    rb.on = true; rb.pinned = false; rb.x = p.x; rb.z = p.z; rb.ux = p.ux; rb.uz = p.uz; rb.w = Math.max(4, p.w); rb.t = 0;
+    const hd = Math.atan2(p.ux, p.uz);
+    // cars across the road (perpendicular), staggered so the gap is narrow
+    const vx = p.uz, vz = -p.ux;                              // across-road unit
+    const off = rb.w / 4 + 0.2;
+    rb.circles.length = 0;
+    rb.cars.forEach((c, i) => {
+      const s = i === 0 ? -1 : 1;
+      const cx = p.x + vx * off * s + p.ux * (i === 0 ? 0 : 1.6), cz = p.z + vz * off * s + p.uz * (i === 0 ? 0 : 1.6);
+      c.position.set(cx, 0, cz);
+      c.rotation.y = hd + Math.PI / 2 + (i === 0 ? 0.25 : -0.25);
+      const ax = Math.sin(c.rotation.y), az = Math.cos(c.rotation.y);
+      for (const k of [-1.3, 0, 1.3]) rb.circles.push({ x: cx + ax * k, z: cz + az * k, r: 1.05 });
+    });
+    // spike strip 9 m before the cars (towards the player)
+    rb.sx = p.x - p.ux * 9; rb.sz = p.z - p.uz * 9;
+    rb.strip.position.set(rb.sx, 0, rb.sz);
+    rb.strip.rotation.y = hd;
+    rb.strip.scale.set(rb.w + 1, 1, 1);
+    rb.street = streetAt(p.x, p.z);
+    ctx.scene.add(rb.group);
+    stats.roadblocks++;
+    radio('Lập chốt chặn tại ' + rb.street[0] + '! Rải đinh trên đường', 'Roadblock set up on ' + rb.street[1] + '! Spike strip down', true);
+    return true;
+  }
+  function clearRoadblock() {
+    if (!rb.on) return;
+    rb.on = false; rb.cd = RB_COOLDOWN;
+    if (rb.group.parent) rb.group.parent.remove(rb.group);
+  }
+  let flatT = 0;
+  function stepRoadblock(h) {
+    const v = ps.vehicle && !ps.onFoot ? ps.vehicle : null;
+    // blown tyres: speed cap while the timer runs
+    if (flatT > 0) {
+      flatT -= h;
+      if (v && !v.onWater) {
+        const s = v.state, sp = Math.hypot(s.vx, s.vz);
+        if (sp > FLAT_VMAX) { const k = Math.max(FLAT_VMAX / sp, Math.exp(-2.5 * h)); s.vx *= k; s.vz *= k; s.speed = sp * k; ps.speed = s.speed; }
+      }
+    }
+    if (!rb.on) return;
+    rb.t += h;
+    // spike strip: local road coordinates of the player
+    const rx = ps.x - rb.sx, rz = ps.z - rb.sz;
+    const along = rx * rb.ux + rz * rb.uz, across = rx * rb.uz - rz * rb.ux;
+    if (v && !v.onWater && Math.abs(along) < 0.9 && Math.abs(across) < rb.w / 2 + 0.6 && Math.abs(ps.speed || 0) > 2 && flatT <= 0) {
+      flatT = FLAT_T; stats.spiked++;
+      toast('DÍNH ĐINH! Xe xì lốp', 'Spike strip! Tyres blown', '#ff5544');
+      if (ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', 6);
+    }
+    // solid cars: circle push-out
+    const r = v ? (v.dims ? v.dims.r : 0.6) : 0.35;
+    for (const c of rb.circles) {
+      const dx = ps.x - c.x, dz = ps.z - c.z, d = Math.hypot(dx, dz), rr = r + c.r;
+      if (d >= rr) continue;
+      const nx = d > 1e-4 ? dx / d : -rb.ux, nz = d > 1e-4 ? dz / d : -rb.uz;
+      const px = c.x + nx * rr, pz = c.z + nz * rr;
+      if (v) {
+        const s = v.state;
+        const vn = s.vx * nx + s.vz * nz;
+        if (vn < 0) { s.vx -= nx * vn * 1.3; s.vz -= nz * vn * 1.3; s.vx *= 0.6; s.vz *= 0.6; }
+        if (Math.abs(vn) > 4) { stats.carHits++; if (ctx.audio && ctx.audio.impact) ctx.audio.impact('vehicle', Math.abs(vn)); }
+        s.x = px; s.z = pz; s.speed = Math.hypot(s.vx, s.vz);
+        if (v.group) v.group.position.set(px, v.group.position.y, pz);
+      }
+      ps.x = px; ps.z = pz;
+    }
+    // done: passed and far behind, too far, too old, or the heat dropped
+    const dx = ps.x - rb.x, dz = ps.z - rb.z, d = Math.hypot(dx, dz);
+    const passed = dx * rb.ux + dz * rb.uz > 30;
+    if ((level < 3 && !rb.pinned) || rb.t > 75 || d > 420 || (passed && d > 120)) clearRoadblock();
+  }
+  const rbSees = (x, z) => {
+    if (!rb.on) return false;
+    const d = Math.hypot(x - rb.x, z - rb.z);
+    if (d > 70) return false;
+    const W = wanted();
+    return !W || !W.losClear || W.losClear(rb.x, rb.z, x, z);
+  };
+
+  // ---------------- helicopter ----------------
+  const heli = { on: false, leaving: false, x: 0, y: 0, z: 0, tx: 0, tz: 0, a: 0, t: 0, g: new THREE.Group(),
+    rotor: new THREE.Group(), tail: new THREE.Group(), cone: null, spot: null, sees: false, everInChase: false };
+  {
+    const g = heli.g;
+    part(g, new THREE.SphereGeometry(0.5, 14, 10), M.navy, 2.4, 2.0, 4.2, 0, 0, 0);
+    part(g, new THREE.SphereGeometry(0.5, 12, 8), M.glass, 1.9, 1.3, 1.8, 0, 0.2, 1.3);
+    part(g, box, M.white, 2.42, 0.3, 3.0, 0, -0.2, -0.2);
+    part(g, box, M.navy, 0.35, 0.35, 5.2, 0, 0.3, -4.2);
+    part(g, box, M.navy, 0.12, 1.3, 0.9, 0, 0.9, -6.6);
+    for (const x of [-0.9, 0.9]) part(g, box, M.dark, 0.1, 0.1, 3.6, x, -1.35, 0);
+    part(g, box, M.dark, 0.3, 0.6, 0.3, 0, 1.25, 0);
+    part(heli.rotor, box, M.dark, 0.35, 0.06, 11, 0, 0, 0);
+    part(heli.rotor, box, M.dark, 11, 0.06, 0.35, 0, 0, 0);
+    heli.rotor.position.set(0, 1.6, 0); g.add(heli.rotor);
+    part(heli.tail, box, M.dark, 0.05, 2.0, 0.2, 0, 0, 0);
+    heli.tail.position.set(0.15, 0.9, -6.6); g.add(heli.tail);
+    part(g, box, M.red, 0.2, 0.2, 0.2, -1.2, -0.3, 0.3); part(g, box, M.blue, 0.2, 0.2, 0.2, 1.2, -0.3, 0.3);
+    // searchlight: unit cone with the apex at the origin, opening along -Y
+    const cg = new THREE.ConeGeometry(1, 1, 20, 1, true); cg.translate(0, -0.5, 0);
+    const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, opacity: 0.13, depthWrite: false,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    heli.cone = new THREE.Mesh(cg, lightMat);
+    const sg = new THREE.CircleGeometry(1, 28); sg.rotateX(-Math.PI / 2);
+    heli.spot = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: 0xfff1c8, transparent: true, opacity: 0.35,
+      depthWrite: false, blending: THREE.AdditiveBlending }));
+    for (const m of [heli.cone, heli.spot]) { m.castShadow = false; m.userData.noCast = true; m.frustumCulled = false; }
+  }
+  const _v = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _q = new THREE.Quaternion();
+  function heliCovered(x, z) {
+    const LB = LAYOUT.longBien;
+    if (x > LB.x0 && x < LB.x1 && Math.abs(z - LB.z) < 10 && (ps.y || 0) < 4) return 'bridge';
+    const W = wanted();
+    if (W && W.inAlley && W.inAlley(x, z)) return 'alley';
+    return null;
+  }
+  function heliSees(x, z) {
+    if (!heli.on || heli.leaving) return false;
+    if (Math.hypot(heli.x - x, heli.z - z) > 140) return false;      // still flying in
+    if (heliCovered(x, z)) return false;
+    return Math.hypot(heli.tx - x, heli.tz - z) < 24;                // the light / camera is on him
+  }
+  function startHeli() {
+    if (heli.on && !heli.leaving) return;
+    if (!heli.on) {
+      const a = Math.random() * Math.PI * 2;
+      heli.x = ps.x + Math.cos(a) * 320; heli.z = ps.z + Math.sin(a) * 320; heli.y = 95;
+      heli.tx = ps.x; heli.tz = ps.z;
+      ctx.scene.add(heli.g);
+      stats.helis++;
+    }
+    heli.on = true; heli.leaving = false; heli.t = 0; heli.everInChase = true;
+    const st = streetAt(ps.x, ps.z);
+    radio('Trực thăng đã cất cánh, hỗ trợ truy đuổi khu vực ' + st[0], 'Helicopter airborne, supporting the pursuit near ' + st[1], true);
+  }
+  function stepHeli(h) {
+    if (!heli.on) return;
+    heli.t += h;
+    // the searchlight target follows the suspect with lag (~0.5 s)
+    const k = 1 - Math.exp(-2.0 * h);
+    heli.tx += (ps.x - heli.tx) * k; heli.tz += (ps.z - heli.tz) * k;
+    let gx, gy, gz;
+    if (heli.leaving) {
+      gx = heli.x + Math.sin(heli.a) * 60; gz = heli.z + Math.cos(heli.a) * 60; gy = 140;
+      if (heli.t > 12) { heli.on = false; heli.leaving = false; if (heli.g.parent) heli.g.parent.remove(heli.g); hideLight(); return; }
+    } else {
+      heli.a += 0.18 * h;
+      gx = heli.tx + Math.cos(heli.a) * HELI_R; gz = heli.tz + Math.sin(heli.a) * HELI_R; gy = HELI_ALT;
+    }
+    const dx = gx - heli.x, dz = gz - heli.z, dy = gy - heli.y, d = Math.hypot(dx, dz);
+    const vmax = 34 * h;
+    const mv = Math.min(d, vmax);
+    if (d > 1e-3) { heli.x += dx / d * mv; heli.z += dz / d * mv; }
+    heli.y += dy * (1 - Math.exp(-0.8 * h));
+    heli.sees = heliSees(ps.x, ps.z);
+  }
+  function hideLight() {
+    if (heli.cone.parent) heli.cone.parent.remove(heli.cone);
+    if (heli.spot.parent) heli.spot.parent.remove(heli.spot);
+  }
+  let rotA = 0;
+  function drawHeli(dt) {
+    if (!heli.on) return;
+    rotA += dt * 28;
+    heli.g.position.set(heli.x, heli.y, heli.z);
+    const fx = heli.tx - heli.x, fz = heli.tz - heli.z;
+    heli.g.rotation.set(0.12, Math.atan2(fx, fz), 0);
+    heli.rotor.rotation.y = rotA; heli.tail.rotation.x = rotA * 1.6;
+    const night = ctx.night || 0;
+    if (night > 0.3 && !heli.leaving) {
+      if (!heli.cone.parent) ctx.scene.add(heli.cone, heli.spot);
+      const len = Math.max(1, Math.hypot(heli.tx - heli.x, heli.y, heli.tz - heli.z));
+      _v.set(heli.tx - heli.x, -heli.y + 0.1, heli.tz - heli.z).normalize();
+      _q.setFromUnitVectors(_up.set(0, -1, 0), _v);
+      heli.cone.position.set(heli.x, heli.y - 1.2, heli.z);
+      heli.cone.quaternion.copy(_q);
+      const rad = len * 0.12;
+      heli.cone.scale.set(rad, len, rad);
+      heli.spot.position.set(heli.tx, 0.12 + (city.groundY ? city.groundY(heli.tx, heli.tz) || 0 : 0), heli.tz);
+      heli.spot.scale.setScalar(rad * 1.1);
+      heli.cone.material.opacity = 0.08 + 0.1 * night;
+    } else hideLight();
+  }
+
+  // ---------------- extra HUD stars (4, 5) ----------------
+  let extra = null, extraShown = -1;
+  function drawStars() {
+    if (!extra) {
+      const row = document.getElementById('sh-heat');
+      if (!row) return;
+      const proto = row.querySelector('.sh-star');
+      extra = [0, 1].map(() => {
+        const s = document.createElement('span');
+        s.className = 'sh-star pu-star';
+        s.innerHTML = proto ? proto.innerHTML : '★';
+        s.style.display = 'none';
+        row.appendChild(s);
+        return s;
+      });
+    }
+    const n = level >= 4 ? level - 3 : 0;
+    if (n === extraShown) return;
+    extraShown = n;
+    extra.forEach((s, i) => { s.style.display = n > 0 ? '' : 'none'; s.classList.toggle('on', i < n); });
+  }
+
+  // ---------------- per step ----------------
+  let lastMode = 'none', lastDescKey = null, warnedSwap = false, wasHot = false, lastBusts = 0, postT = 0, postTry = 0;
+  function update(h) {
+    if (!ctx.state.started) return;
+    const W = wanted();
+    chatT = Math.max(0, chatT - h);
+    rb.cd = Math.max(0, rb.cd - h);
+    level = computeLevel(h);
+    if (level > prevStars && level >= 4) toast('TRUY NÃ ' + level + ' SAO', 'Wanted level ' + level, '#ff5544');
+    prevStars = level;
+
+    // roadblocks at 3+ stars while the police know where you are
+    if (level >= 3 && !rb.on && rb.cd <= 0 && ps.vehicle && !ps.onFoot && !(ps.vehicle.onWater) &&
+        Math.abs(ps.speed || 0) > 4 && (!W || W.mode === 'chase')) {
+      const p = planRoadblock();
+      if (!p || !placeRoadblock(p)) rb.cd = 4;
+    }
+    stepRoadblock(h);
+
+    // helicopter at 4+ stars; leaves when the level drops below 4
+    if (level >= 4 && (!heli.on || heli.leaving)) startHeli();
+    else if (level < 4 && heli.on && !heli.leaving) {
+      heli.leaving = true; heli.t = 0; heli.a = Math.random() * Math.PI * 2;
+      if (police.heat > 0) radio('Trực thăng hết nhiên liệu, quay về căn cứ', 'Helicopter low on fuel, returning to base', true);
+    }
+    stepHeli(h);
+
+    // escape after a helicopter chase -> Phây
+    // (core escape or wanted.js search decay: heat hits 0 without a bust / death)
+    const hot = police.heat > 0.001, busts = police.bustedCount || 0;
+    if (!hot && wasHot && heli.everInChase && busts === lastBusts && !ps.dead) {
+      stats.heliEscapes++;
+      heli.everInChase = false;    // one escape per chase; re-latched by the next startHeli
+      toast('Cắt đuôi cả trực thăng!', 'Shook off the police helicopter!', '#8f8');
+      postT = 1.5; postTry = 1;    // after wanted.js's own escape post (feed rate limit)
+    }
+    // Retry until the feed accepts it. feed.add() rate-limits on REAL Date.now()
+    // (GLOBAL_GAP 400 ms), but __demoStep advances game-time with almost no wall-clock,
+    // so the single fire-and-forget attempt at postT<=0 can be rejected by a hair and
+    // then never retried -> the Phây post silently never lands (regress bug 4).
+    if (postTry) {
+      postT -= h;
+      if (postT <= 0) {
+        let landed = false;
+        try { landed = !!(ctx.feed && ctx.feed.post && ctx.feed.post('Vừa thấy trực thăng cảnh sát quần mãi trên phố rồi bỏ về tay trắng. Ai mà lì thế nhỉ 🚁😂',
+          'Watched a police chopper circle the streets for ages and fly home empty-handed. Who is this guy? 🚁😂', 'heli')); } catch { landed = false; }
+        if (landed || postT < -20) postTry = 0;   // accepted, or give up after ~20 game-s
+      }
+    }
+    wasHot = hot; lastBusts = busts;
+    if (police.heat <= 0.001) {
+      // a bust also drops heat to 0 mid-chase; keep the chase memory while the
+      // helicopter is still up so the genuine escape (heat -> 0 later) counts once.
+      if (!heli.on) heli.everInChase = false;
+      warnedSwap = false; lastDescKey = null;
+    }
+
+    // radio chatter
+    const mode = W ? W.mode : (police.heat > 0 ? 'chase' : 'none');
+    const d = W && W.description;
+    if (mode === 'search' && lastMode === 'chase') {
+      const st = streetAt(W.center.x, W.center.z);
+      radio('Mất dấu đối tượng gần ' + st[0] + ', khoanh vùng tìm kiếm', 'Lost visual near ' + st[1] + ', setting up a search perimeter', true);
+    } else if (mode === 'search' && d && W.descMatches && !W.descMatches() && !warnedSwap) {
+      warnedSwap = true;
+      const ds = describe(d);
+      radio('Không thấy ' + ds[0] + ' đâu nữa — có thể đã đổi xe', 'No sign of the ' + ds[1] + ' — may have switched vehicles');
+    } else if (mode === 'chase' && d) {
+      if (d.key !== lastDescKey) chatT = Math.min(chatT, 1);
+      lastDescKey = d.key;
+      if (chatT <= 0) {
+        const ds = describe(d), st = aheadStreet();
+        const sp = Math.abs(ps.speed || 0) > 3;
+        radio(ds[0].charAt(0).toUpperCase() + ds[0].slice(1) + (sp ? ', hướng ' : ', đang ở ') + st[0],
+          ds[1].charAt(0).toUpperCase() + ds[1].slice(1) + (sp ? ', heading for ' : ', at ') + st[1]);
+      }
+    }
+    lastMode = mode;
+  }
+  // flashing light bars (shared materials) + helicopter + HUD stars
+  let ft = 0;
+  function frame(dt) {
+    ft += dt;
+    if (rb.on || heli.on) {
+      const on = Math.sin(ft * 14) > 0;
+      M.red.emissiveIntensity = on ? 1.6 : 0.1; M.blue.emissiveIntensity = on ? 0.1 : 1.6;
+    }
+    drawHeli(dt);
+    drawStars();
+  }
+
+  // register sighting sources with wanted.js (roadblock officers + helicopter)
+  {
+    const W = wanted();
+    if (W && W.sightHooks) W.sightHooks.push(rbSees, heliSees);
+  }
+  if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
+    ctx.hud.addMapLayer((g, W2M, S) => {
+      const k = S / 360;
+      if (rb.on) {
+        const [x, y] = W2M(rb.x, rb.z);
+        const [x2, y2] = W2M(rb.x + rb.uz * rb.w, rb.z - rb.ux * rb.w);
+        g.strokeStyle = '#ff3344'; g.lineWidth = 5 * k; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(x - (x2 - x), y - (y2 - y)); g.lineTo(x2, y2); g.stroke();
+      }
+      if (heli.on) {
+        const [x, y] = W2M(heli.x, heli.z);
+        g.fillStyle = '#38a0ff'; g.strokeStyle = '#fff'; g.lineWidth = 2 * k;
+        g.beginPath(); g.arc(x, y, 6 * k, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = '#fff'; g.font = 'bold ' + Math.round(9 * k) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('H', x, y + 0.5);
+      }
+    });
+  }
+
+  const api = {
+    id: 'pursuit', update, frame,
+    helpTitle: ['Truy đuổi', 'Police pursuit'],
+    help: [
+      { key: '★4-5', vi: 'Bị truy đuổi 3 sao lâu: lên 4 sao (25 giây), 5 sao (55 giây)', en: 'A long 3-star chase escalates to 4 stars (25 s) and 5 stars (55 s)' },
+      { key: '—', vi: 'Từ 3 sao: chốt chặn xe cảnh sát + dải đinh phía trước (xì lốp 8 giây)', en: '3+ stars: police roadblocks with spike strips ahead (blown tyres 8 s)' },
+      { key: '—', vi: 'Từ 4 sao: trực thăng soi đèn — trốn dưới gầm cầu Long Biên hoặc ngõ nhỏ phố cổ', en: '4+ stars: helicopter searchlight — hide under Long Biên bridge or in Old Quarter alleys' },
+      { key: '—', vi: 'Cảnh sát nhớ màu xe: đổi xe khi không ai thấy để khó bị nhận ra', en: 'Police remember your ride: switch vehicles unseen to be harder to spot' },
+    ],
+    stats, streetAt, colorName,
+    get level() { return level; },
+    get forceLevel() { return forceLevel; }, set forceLevel(v) { forceLevel = v; },
+    get roadblock() { return rb.on ? { x: rb.x, z: rb.z, ux: rb.ux, uz: rb.uz, w: rb.w, sx: rb.sx, sz: rb.sz, circles: rb.circles.slice(), street: rb.street } : null; },
+    get flatT() { return flatT; },
+    get heli() { return heli.on ? { x: heli.x, y: heli.y, z: heli.z, tx: heli.tx, tz: heli.tz, leaving: heli.leaving,
+      sees: heli.sees, light: !!heli.cone.parent } : null; },
+    get lastRadio() { return lastRadio; },
+    heliCovered,
+    // test hook: a roadblock that stays even without heat (until passed / 75 s)
+    debugRoadblock() { const p = planRoadblock(); if (!(p && placeRoadblock(p))) return null; rb.pinned = true; return this.roadblock; },
+    clearRoadblock,
+  };
+  ctx.pursuit = api;
+  return api;
+}
