@@ -10,4 +10,5 @@ export const ADDONS = [
   'radio',
   'phone',
   'trade',
+  'life',
 ];
