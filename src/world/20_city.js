@@ -249,6 +249,10 @@ function angDiff(a, b) {
 }
 
 // ============================================================================
+// Camera layer for "seen by the main camera, NOT by the lake mirror" (the
+// Water.js mirror camera only renders layer 0). See gateReflection below.
+export const NO_REFLECT_LAYER = 5;
+
 export function buildCity(THREE, opts = {}) {
   const seed = opts.seed === undefined ? 20261208 : opts.seed;
   const rng = mulberry32(seed);
@@ -565,6 +569,54 @@ export function buildCity(THREE, opts = {}) {
     group.add(m);
   })();
 
+  // ---- lake reflection budget (perf/drawcalls) -------------------------------
+  // Water.js re-renders the WHOLE scene into its 512² mirror target from
+  // onBeforeRender every frame the lake is in the frustum: measured 281 extra
+  // draw calls at the jetty, 842 in the Old Quarter (lake 270 m away behind
+  // buildings) and 1115 on the east shore (ring-road scooters). Three limits:
+  //  1. content: the mirror shows the city + sky (+ props, top-level meshes
+  //     such as the sky dome / weather FX). Top-level GROUPS that are not the
+  //     city or props (crowd, scooter fleet, traffic, player, addon roots) are
+  //     hidden for the mirror render only — at 512² they are a few pixels.
+  //     Objects tagged userData.reflect = true are always kept. Convention:
+  //     camera layer NO_REFLECT_LAYER (5) = "visible to the main camera, not
+  //     to the mirror" (the mirror camera only sees layer 0), for meshes
+  //     inside the city/props groups that should not be reflected.
+  //  2. rate: at most one mirror render per ~30 ms near the lake (every 2nd
+  //     frame at 60 fps; also dedups GTAO's second scene pass), and every
+  //     0.5 s when the camera is > 60 m outside the shoreline ellipse.
+  //  3. skipped frames still run Water.js (mirror camera + textureMatrix stay
+  //     in sync with the view) but with renderer.render/clear stubbed, so the
+  //     last mirror image is reused instead of being re-drawn.
+  // No allocations: the hidden list is a reused array.
+  function gateReflection(water) {
+    const wob = water.onBeforeRender;
+    const hidden = [];
+    const noop = () => {};
+    let last = -1e9;
+    const FAR_RX = L.lake.rx + 60, FAR_RZ = L.lake.rz + 60;
+    water.onBeforeRender = function (renderer, scene, camera) {
+      const now = performance.now();
+      const ex = (camera.position.x - L.lake.x) / FAR_RX, ez = (camera.position.z - L.lake.z) / FAR_RZ;
+      const every = ex * ex + ez * ez > 1 ? 500 : 30;
+      if (now - last < every) {                    // reuse the last mirror image
+        const r = renderer.render, c = renderer.clear;
+        renderer.render = noop; renderer.clear = noop;
+        try { wob.apply(this, arguments); } finally { renderer.render = r; renderer.clear = c; }
+        return;
+      }
+      last = now;
+      hidden.length = 0;
+      const ch = scene.children;
+      for (let i = 0; i < ch.length; i++) {
+        const o = ch[i];
+        if (o === group || !o.visible || o.isLight || o.name === 'props' || o.userData.reflect) continue;
+        if (o.isGroup || o.type === 'Object3D') { o.visible = false; hidden.push(o); }
+      }
+      try { wob.apply(this, arguments); } finally { for (let i = 0; i < hidden.length; i++) hidden[i].visible = true; }
+    };
+  }
+
   // water + beds
   // Hoan Kiem gets a real planar reflector (Water.js) — but round-4 review saw
   // "a white flooded puddle". Water.js mirrors the sky at rf0=0.3 with
@@ -601,6 +653,7 @@ export function buildCity(THREE, opts = {}) {
       }
     }
     lakeWater.userData.noCast = true;
+    gateReflection(lakeWater);
     group.add(lakeWater);
   } catch (e) {
     console.warn('20_city: Water.js lake failed, flat-disc fallback', e);

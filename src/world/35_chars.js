@@ -243,9 +243,10 @@ async function loadTemplate(THREE, loader, base, fam, name, material) {
     sm.material = material;                 // shared vertex-color Lambert
     sm.castShadow = true;
   }
+  const merged = mergeParts(meshes, parts, material);
   scene.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(scene);
-  return { name, fam, scene, parts, height: bb.max.y - bb.min.y };
+  return { name, fam, scene, parts, merged, height: bb.max.y - bb.min.y };
 }
 
 export async function loadCharLib(THREE, base = 'assets/characters/') {
@@ -298,6 +299,46 @@ export async function loadCharLib(THREE, base = 'assets/characters/') {
 const FACE_Z = 1;          // +1: template faces +Z (verified in tools harness)
 const SIT_DROP = 0.48;     // origin -> seat offset when sitting (tuned)
 const DRIVE_DROP = 0.42;   // origin -> bike-seat offset (tuned)
+
+// perf/drawcalls: a UAL character is ~11 skinned sub-meshes (body/feet/head/
+// legs pieces) that already share ONE vertex-colour material and one skeleton,
+// so every rig cost ~11 draws in the main, shadow and lake-mirror passes.
+// Merge them into a single SkinnedMesh per template at load time; each part
+// keeps its colour role as a vertex range ({start, count} on the part), which
+// spawnChar / bakePose paint per range. Templates whose parts do not share a
+// skeleton + bind matrix (or have mismatched attributes) stay unmerged.
+function mergeParts(meshes, parts, material) {
+  if (meshes.length < 2) return false;
+  const m0 = meshes[0], bones = m0.skeleton && m0.skeleton.bones;
+  if (!bones) return false;
+  for (const m of meshes) {
+    if (!m.skeleton || m.skeleton.bones.length !== bones.length || m.parent !== m0.parent) return false;
+    for (let i = 0; i < bones.length; i++) if (m.skeleton.bones[i] !== bones[i]) return false;
+    if (!m.bindMatrix.equals(m0.bindMatrix) || !m.matrix.equals(m0.matrix)) return false;
+    if (!!m.geometry.index !== !!m0.geometry.index) return false;
+  }
+  const geo = BGU.mergeGeometries(meshes.map((m) => m.geometry), false);
+  if (!geo) return false;
+  let start = 0;
+  for (let i = 0; i < meshes.length; i++) {
+    const n = meshes[i].geometry.attributes.position.count;
+    parts[i].start = start; parts[i].count = n; parts[i].mesh = null;
+    start += n;
+  }
+  const sm = new THREE.SkinnedMesh(geo, material);
+  sm.name = m0.name;
+  sm.position.copy(m0.position); sm.quaternion.copy(m0.quaternion); sm.scale.copy(m0.scale);
+  sm.castShadow = true;
+  m0.parent.add(sm);
+  sm.bind(m0.skeleton, m0.bindMatrix);
+  for (const m of meshes) { m.parent.remove(m); m.geometry.dispose(); }
+  return true;
+}
+function paintRange(attr, hex, start, count) {
+  const c = new THREE.Color(hex);
+  for (let i = start; i < start + count; i++) attr.setXYZ(i, c.r, c.g, c.b);
+  attr.needsUpdate = true;
+}
 
 function paintGeo(geo, hex) {
   const attr = geo.attributes.color;
@@ -356,11 +397,18 @@ function spawnChar(lib, tplIdx, opts) {
   let pi = 0, sm = null;
   inst.traverse((o) => {
     if (!o.isSkinnedMesh) return;
-    const p = tpl.parts[pi++] || { role: 'keep' };
     if (!sm) sm = o;
     const geo = o.geometry.clone();               // per-character buffers
-    const hex = colorOf(p.role, palette);
-    if (hex !== null) paintGeo(geo, hex);
+    if (tpl.merged) {                             // one mesh, per-part vertex ranges
+      for (const q of tpl.parts) {
+        const hx = colorOf(q.role, palette);
+        if (hx !== null && geo.attributes.color) paintRange(geo.attributes.color, hx, q.start, q.count);
+      }
+    } else {
+      const p = tpl.parts[pi++] || { role: 'keep' };
+      const hex = colorOf(p.role, palette);
+      if (hex !== null) paintGeo(geo, hex);
+    }
     o.geometry = geo;
     o.castShadow = opts.shadow !== false;
   });
@@ -484,7 +532,7 @@ function bakePose(lib, tplIdx, pose, hat) {
   inst.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     const mats = matPalette(o);
-    const p = tpl.parts[pi++] || { role: 'keep' };
+    const p = tpl.merged ? null : (tpl.parts[pi++] || { role: 'keep' });
     const src = o.geometry;
     const pos = src.attributes.position;
     const sia = src.attributes.skinIndex.array;
@@ -502,15 +550,20 @@ function bakePose(lib, tplIdx, pose, hat) {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(out, 3));
-    const hex = colorOf(p.role, palette);
-    if (hex === null && src.attributes.color) {
-      g.setAttribute('color', src.attributes.color.clone());   // keep original
-    } else {
-      const carr = new Float32Array(pos.count * 3);
-      const c = new THREE.Color(hex !== null ? hex : 0xffffff);
-      for (let i = 0; i < pos.count; i++) { carr[i * 3] = c.r; carr[i * 3 + 1] = c.g; carr[i * 3 + 2] = c.b; }
-      g.setAttribute('color', new THREE.BufferAttribute(carr, 3));
+    // colour per part range (merged template) or per mesh (unmerged)
+    const carr = new Float32Array(pos.count * 3);
+    const srcC = src.attributes.color;
+    const ranges = tpl.merged ? tpl.parts : [{ role: p.role, start: 0, count: pos.count }];
+    for (const q of ranges) {
+      const hex = colorOf(q.role, palette);
+      if (hex === null && srcC) {                                // keep original
+        for (let i = q.start; i < q.start + q.count; i++) { carr[i * 3] = srcC.getX(i); carr[i * 3 + 1] = srcC.getY(i); carr[i * 3 + 2] = srcC.getZ(i); }
+      } else {
+        const c = new THREE.Color(hex !== null ? hex : 0xffffff);
+        for (let i = q.start; i < q.start + q.count; i++) { carr[i * 3] = c.r; carr[i * 3 + 1] = c.g; carr[i * 3 + 2] = c.b; }
+      }
     }
+    g.setAttribute('color', new THREE.BufferAttribute(carr, 3));
     baked.push(g);
   });
   if (hat) {
@@ -574,6 +627,7 @@ function CharRenderer(lib, parent) {
       mesh.frustumCulled = false;
       mesh.castShadow = true;
       mesh.count = 0;
+      mesh.visible = false;   // perf/drawcalls: an empty batch still costs a draw per pass
       mesh.userData.owners = [];
       mesh.userData.key = key;
       parent.add(mesh);
@@ -583,6 +637,7 @@ function CharRenderer(lib, parent) {
     e.slot = [mesh, owners.length];
     owners.push(e);
     mesh.count = owners.length;
+    mesh.visible = mesh.count > 0;
   }
 
   function releaseSlot(e) {
@@ -597,6 +652,7 @@ function CharRenderer(lib, parent) {
       mesh.setMatrixAt(idx, _m4);
     }
     mesh.count = owners.length;
+    mesh.visible = mesh.count > 0;
     mesh.instanceMatrix.needsUpdate = true;
     e.slot = null;
   }

@@ -432,7 +432,7 @@ function step(h) {
   if (ctx.missions) ctx.missions.update(h);
   if (ctx.city) ctx.city.update(h, state.t, camera.position);
   if (ctx.crowd) ctx.crowd.update(h, ctx);
-  if (ctx.fleet) ctx.fleet.update(h);
+  if (ctx.fleet) ctx.fleet.update(h, camera.position);   // camPos: fleet distance cull
   if (ctx.race) ctx.race.update(h);
   if (ctx.props) ctx.props.update(h, ctx);
   if (ctx.demo) ctx.demo.update(h, ctx.player, ctx);
