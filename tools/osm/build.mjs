@@ -296,7 +296,7 @@ for (const r of roads) {
   const span = (() => { let L = 0; for (let i = 0; i < r.pts.length - 1; i++) L += Math.hypot(r.pts[i + 1][0] - r.pts[i][0], r.pts[i + 1][1] - r.pts[i][1]); return L; })();
   const layer = 1; // tag layer>0 assumed (bridge tag alone => at-grade overpass)
   let deckY = DRIVABLE.has(r.cls)
-    ? (span > 250 ? 8 : 5.5)
+    ? (span > 250 ? 7 : 5.5) // 7 m matches the traffic module's hardcoded Long Bien train height
     : 2.5; // footbridge
   const ramp = Math.min(120, deckY * 15);
   // cumulative lengths
