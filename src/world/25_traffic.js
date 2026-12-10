@@ -77,7 +77,12 @@ export function buildTraffic(THREE, city, opts = {}) {
 
   // ---- road graph ----
   const roads = (city && city.roads && city.roads.edges && city.roads.edges.length) ? city.roads : fallbackRoads();
-  const nodes = roads.nodes, rawEdges = roads.edges;
+  const nodes = roads.nodes;
+  // Ground-level graph only: elevated edges (the Long Bien truss deck, y:9) are
+  // drawn by the landmark builder, but AI vehicles render at y=0 and collide
+  // y-blind (2D), so deck traffic was invisible under the bridge yet froze the
+  // player scooter against it (deterministic deadlock @ x~1027 z~-160, 2026-12-09).
+  const rawEdges = roads.edges.filter((e) => e.y == null);
   const E = rawEdges.map((e) => {
     const A = nodes[e.a], B = nodes[e.b];
     const dx = B.x - A.x, dz = B.z - A.z;
@@ -397,7 +402,9 @@ export function buildTraffic(THREE, city, opts = {}) {
       const dx = px - pp.x, dz = pz - pp.z, d2 = dx * dx + dz * dz;
       if (d2 < 49) {
         const d = Math.sqrt(d2) || 0.001;
-        target *= clamp((d - 1.4) / 5.6, 0.1, 1);
+        target *= clamp((d - 1.4) / 5.6, 0.4, 1);         // floor 0.4 (was 0.1): a car right
+                                                          // ahead must keep rolling, not become
+                                                          // a dead-stop wall (freeze fix 2026-12-09)
         if (d2 < 36) {
           const dot = dx * e.uz - dz * e.ux;
           const push = clamp(1.6 * dt * (1 - d / 6), 0, 0.2) * (dot >= 0 ? 1 : -1) * v.dir;
@@ -536,9 +543,11 @@ export function buildTraffic(THREE, city, opts = {}) {
           pvs.vx *= 0.72; pvs.vz *= 0.72;
           pvs.speed = Math.hypot(pvs.vx, pvs.vz);
         }
-        v.cur *= 0.45;                                    // traffic slows / reacts
-        if (vehHitCd <= 0) {                              // honk (throttled)
+        if (vehHitCd <= 0) {                              // honk + brake (throttled 0.4 s)
           vehHitCd = 0.4;
+          v.cur *= 0.45;                                  // slows / reacts — once per hit:
+                                                          // per-frame braking deadlocked the
+                                                          // player behind a creeping AI car
           if (audio && audio.horn) audio.horn(v.kind === 'car' ? 'car' : v.kind === 'bus' ? 'bus' : 'scooter');
           if (honkCb) honkCb(v.kind, v.x, v.z);
           stats.honks++;

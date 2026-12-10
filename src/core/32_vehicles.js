@@ -62,7 +62,10 @@ function normAABB(a) {
   if (a.min && a.max) return { x0: a.min.x, z0: a.min.z, x1: a.max.x, z1: a.max.z,
     y0: a.min.y, y1: a.max.y };
   if (a.x0 !== undefined) return { x0: a.x0, z0: a.z0, x1: a.x1, z1: a.z1 };
-  if (a.minX !== undefined) return { x0: a.minX, z0: a.minZ, x1: a.maxX, z1: a.maxZ };
+  if (a.minX !== undefined) return { x0: a.minX, z0: a.minZ, x1: a.maxX, z1: a.maxZ,
+    y0: a.miny, y1: a.maxy }; // aliasCol-stamped water boxes keep miny/maxy:
+    // carry y so deck-height entities (Long Bien y≈9) pass OVER bank/rim walls
+    // (y ≤1.5). A bare {minX..} without miny stays y-undefined => always blocks.
   if (a.minx !== undefined) return { x0: a.minx, z0: a.minz, x1: a.maxx, z1: a.maxz,
     y0: a.miny, y1: a.maxy };
   return null;
