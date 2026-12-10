@@ -114,6 +114,7 @@ window.addEventListener('keydown', (e) => {
       !ctx.player.state.dead) {
     const vs = ctx.player.state.vehicle.state;
     if (ctx.traffic && ctx.traffic.honkAt) ctx.traffic.honkAt(vs.x, vs.z, 14);
+    if (ctx.crowd && ctx.crowd.honkAt) ctx.crowd.honkAt(vs.x, vs.z, 14);   // walkers flinch / shout
     if (ctx.audio && ctx.audio.honk) ctx.audio.honk();
     e.preventDefault();
   }
