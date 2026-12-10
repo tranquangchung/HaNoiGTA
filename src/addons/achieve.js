@@ -40,6 +40,7 @@ const DEFS = [
   ['pawn', '🏦', 'Khách quen tiệm cầm đồ', 'Pawnshop regular', 'Cầm đồ một lần', 'Pawn something', 'pawns', 1],
   ['stage3', '✈️', 'Độ 3 kêu như máy bay', 'Stage 3, sounds like a jet', 'Độ máy lên Độ 3', 'Upgrade an engine to Stage 3', 'stage3', 1],
   ['metro', '🚇', 'Lên tàu điện', 'All aboard the metro', 'Đi tàu điện một chuyến', 'Ride the metro once', 'metro', 1],
+  ['grab', '🟢', 'Khách quen của Grab', 'Grab regular', 'Đi Grab tới nơi 3 lần', 'Finish 3 Grab rides', 'grab', 3],
   ['puppet', '🎭', 'Xem múa rối nước', 'Water puppet fan', 'Xem một buổi múa rối nước', 'Watch a water puppet show', 'puppet', 1],
   ['fireworks', '🎆', 'Đón giao thừa bên hồ', 'New Year by the lake', 'Xem pháo hoa Giao thừa hồ Gươm', 'Watch the Giao thừa fireworks at the lake', 'fireworks', 1],
   ['liondance', '🦁', 'Theo đuôi múa lân', 'Chasing the lion dance', 'Gặp đoàn múa lân Trung thu', 'Meet the Mid-Autumn lion dance', 'liondance', 1],
@@ -136,7 +137,7 @@ export function create(ctx) {
     const tag = String(p.tag || ''), txt = (p.vi || '') + ' ' + (p.en || '');
     switch (tag) {
       case 'speedcam': add('speedcams', 1); break;
-      case 'stamps': add('stampPosts', 1); break;
+      case 'stamps': add('stampPosts', 1); if (!addon('collect')) setMax('stamps', get('stampPosts')); break;
       case 'timetrial': add('trials', 1); break;
       case 'dogrescue': if (!lifeStats()) add('dogs', 1); break;
       case 'banhmi': if (!lifeStats()) add('banhmi', parseMoney(p.vi) || parseMoney(p.en)); break;
@@ -145,6 +146,7 @@ export function create(ctx) {
       case 'pawn': add('pawns', 1); break;
       case 'garage': if (/độ\s*3|stage\s*3/i.test(txt)) add('stage3', 1); break;
       case 'metro': add('metro', 1); break;
+      case 'grab': add('grabPosts', 1); if (!ctx.grab) setMax('grab', get('grabPosts')); break;
       case 'fireworks': if (/giao thừa|midnight|new year/i.test(txt)) add('fireworks', 1); break;
       case 'liondance': add('liondance', 1); break;
       default: break;
@@ -221,6 +223,7 @@ export function create(ctx) {
     if (!col) setMax('stamps', get('stampPosts'));
     const ls = lifeStats();
     if (ls) { setMax('dogs', ls.dogs || 0); setMax('banhmi', ls.earned || 0); }
+    if (ctx.grab && ctx.grab.stats) { const g = ctx.grab.stats(); if (g && g.done) setMax('grab', g.done); }
     const me = addon('metro');
     if (me) { const st = val(me, 'stats'); if (st && st.rides) setMax('metro', st.rides); }
     // festival: big show running while the player is near the lake
@@ -337,13 +340,14 @@ export function create(ctx) {
       poll();
     },
     frame(dt) {
+      // real-time spacing (main.js caps frame dt, so slow frames would stall the queue)
       if (queue.length) {
-        queueT -= dt;
-        if (queueT <= 0) {
+        const now = performance.now();
+        if (now >= queueT) {
           const d = queue.shift();
           toast('🏅 THÀNH TỰU: ' + d.icon + ' ' + d.vi, 'Achievement unlocked: ' + d.en + ' — ' + d.hen, '#ffd24a');
           chime();
-          queueT = 2.2;
+          queueT = now + 2200;
         }
       }
       saveT += dt;

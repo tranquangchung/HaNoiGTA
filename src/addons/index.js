@@ -13,6 +13,8 @@ export const ADDONS = [
   'feed',
   'radio',
   'phone',
+  'grab',
+  'forecast',
   'trade',
   'life',
   'fuel',
@@ -22,4 +24,9 @@ export const ADDONS = [
   'events',
   'festival',
   'mp',
+  'achieve',
+  'boats',
+  'ambience',
+  'roofs',
+  'dressing',
 ];

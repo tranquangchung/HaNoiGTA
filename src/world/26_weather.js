@@ -139,15 +139,32 @@ export function buildWeather(THREE, scene, opts = {}) {
 
   // ---- rain schedule (deterministic per day cycle) ----
   const rain = { cycle: -1, showers: [], intensity: 0, wet: 0, forceUntil: 0 };
-  function rollCycle(ci) {
-    rain.showers = [];
+  function rollShowers(ci) {
+    const out = [];
     const r = mulberry32(seed + ci * 977 + 13);
     if (r() < TUN.rainChance) {
       const n = r() < 0.25 ? 2 : 1;
       for (let i = 0; i < n; i++) {
-        rain.showers.push({ s: r() * (dayLen - 100), d: 40 + r() * 30 });
+        out.push({ s: r() * (dayLen - 100), d: 40 + r() * 30 });
       }
     }
+    return out;
+  }
+  function rollCycle(ci) { rain.showers = rollShowers(ci); }
+  // rain target (0..1) the schedule gives at sim time t — same rule as update();
+  // pure read, used by the phone forecast (does not touch the live state)
+  function rainAt(t) {
+    const ci = Math.floor(t / dayLen);
+    const list = ci === rain.cycle ? rain.showers : rollShowers(ci);
+    const local = mod(t, dayLen);
+    let v = 0;
+    for (const sh of list) {
+      if (local >= sh.s && local <= sh.s + sh.d) {
+        v = Math.max(v, clamp(Math.min((local - sh.s) / 6, (sh.s + sh.d - local) / 10, 1), 0, 1));
+      }
+    }
+    if (rain.forceUntil > lastT && mod(t - lastT, dayLen) < rain.forceUntil - lastT) v = 1;
+    return v;
   }
 
   // ---- rain streaks (instanced) ----
@@ -436,6 +453,8 @@ export function buildWeather(THREE, scene, opts = {}) {
     setNight(k) { forcedNight = k; },
     setAudio(a) { audio = a; },
     forceRain(sec = 60) { rain.forceUntil = lastT + sec; },
+    rainAt,
+    get dayLen() { return dayLen; },
     sun, hemi, sky, neon: neonMesh, lanterns: lanMesh,
     get dusk() { return skyMat.uniforms.uDusk.value; },
     get intensity() { return rain.intensity; },

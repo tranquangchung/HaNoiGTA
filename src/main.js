@@ -405,7 +405,10 @@ const H = 1 / 60;
 let acc = 0, last = performance.now();
 function step(h) {
   state.t += h;
-  state.dayT = (state.dayT + h / TUN.dayLen) % 1;
+  state.dayT += h / TUN.dayLen;
+  // count whole days so the weather gets a running clock (its rain schedule
+  // is rolled per day; a clock that wraps daily replays the same day forever)
+  if (state.dayT >= 1) { state.dayT -= 1; state.dayN = (state.dayN || 0) + 1; }
   const tTouch = ctx.hud && ctx.hud.touchState;
   // touch buttons override ONLY the keys actually held: tState is always an
   // all-zero object, so a plain {...input, ...tState} spread killed keyboard
@@ -416,7 +419,7 @@ function step(h) {
     for (const k in tTouch) if (tTouch[k]) i[k] = tTouch[k];
   }
   // weather phase is driven by dayT (0 sunrise .25 noon .5 sunset .75 midnight)
-  if (ctx.weather) ctx.weather.update(h, state.dayT * TUN.dayLen, state.dayT);
+  if (ctx.weather) ctx.weather.update(h, ((state.dayN || 0) + state.dayT) * TUN.dayLen, state.dayT);
   if (ctx.traffic) ctx.traffic.update(h, ctx, ctx.player ? ctx.player.state : null);
   if (ctx.player) ctx.player.update(h, i, ctx);
   // player.update CONSUMES (zeroes) mouseDx/mouseDy on the object it receives.
@@ -429,7 +432,7 @@ function step(h) {
   if (ctx.missions) ctx.missions.update(h);
   if (ctx.city) ctx.city.update(h, state.t, camera.position);
   if (ctx.crowd) ctx.crowd.update(h, ctx);
-  if (ctx.fleet) ctx.fleet.update(h);
+  if (ctx.fleet) ctx.fleet.update(h, camera.position);   // camPos: fleet distance cull
   if (ctx.race) ctx.race.update(h);
   if (ctx.props) ctx.props.update(h, ctx);
   if (ctx.demo) ctx.demo.update(h, ctx.player, ctx);
@@ -459,7 +462,7 @@ function frame(now) {
   }
   // dt=0 refresh: re-aim sun/sky at the CURRENT camera even while paused
   // (shots freeze the sim; without this the shadow box lags one camera behind)
-  if (ctx.weather) ctx.weather.update(0, state.dayT * TUN.dayLen, state.dayT);
+  if (ctx.weather) ctx.weather.update(0, ((state.dayN || 0) + state.dayT) * TUN.dayLen, state.dayT);
   applyEnvIntensity();
   for (const a of addons) if (a.frame) a.frame(dt);
   if (ctx.post && ctx.post.enabled) ctx.post.render();
