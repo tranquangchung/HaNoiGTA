@@ -85,7 +85,7 @@ export function create(ctx) {
     return { vi: '☀️ Không mưa trong 6 giờ tới', en: 'No rain in the next 6 hours' };
   }
 
-  // ---- heads-up alert, checked once per real second ----
+  // ---- heads-up alert, checked once per sim second ----
   let checkT = 0, alertedFor = -1;
   function checkAlert() {
     if (!alertOn || !W()) return;
@@ -137,11 +137,10 @@ export function create(ctx) {
     get registered() { return reg; },
     setAlert(on) { alertOn = !!on; save(); },
     start() { tryRegister(); },
-    frame(dt) {
+    update(h) {                       // sim time: no alerts while paused
       if (!gs.started) return;
       if (!reg) tryRegister();
-      if (gs.paused) return;
-      checkT -= dt;
+      checkT -= h;
       if (checkT <= 0) { checkT = 1; checkAlert(); }
     },
   };
