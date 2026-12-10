@@ -4,4 +4,6 @@
 export const ADDONS = [
   'perf',
   'metro',
+  'help',
+  'settings',
 ];
