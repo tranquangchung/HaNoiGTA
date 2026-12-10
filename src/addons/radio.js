@@ -489,12 +489,13 @@ export function create(ctx) {
     const now = ac.currentTime;
     const dt = menuOpen() ? 0.15 : (performance.now() < hornUntil ? 0.25 : 1);
     if (dt !== duckTarget) { duckTarget = dt; duckG.gain.setTargetAtTime(dt, now, 0.06); }
-    const bt = gs.muted ? 0 : BASE_VOL;
+    const bt = gs.muted ? 0 : BASE_VOL * userVol;
     if (bt !== busTarget) { busTarget = bt; bus.gain.setTargetAtTime(bt, now, 0.05); }
   }
 
   const typing = (e) => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
 
+  let userVol = 1;
   return {
     id: 'radio',
     helpTitle: ['Radio', 'Radio'],
@@ -502,6 +503,9 @@ export function create(ctx) {
       { key: 'Q', vi: 'Đổi kênh radio khi đi xe (có kênh Tắt)', en: 'Next radio station while riding (includes Off)' },
     ],
     stations: STATIONS,
+    // Music volume from the settings panel (0..1), applied on the next update.
+    get vol() { return userVol; },
+    setVolume(v) { if (Number.isFinite(v)) userVol = Math.min(1, Math.max(0, v)); },
     get index() { return idx; },
     get station() { return STATIONS[idx]; },
     get playing() { return !!run; },

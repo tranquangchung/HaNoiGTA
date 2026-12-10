@@ -33,7 +33,7 @@ export function create(ctx) {
   // ---- apply ----------------------------------------------------------------
   function applyCamera() {
     const pc = ctx.player && ctx.player.camera;
-    if (pc) { pc.sens = S.sens; pc.invertY = S.invertY; if ('baseFov' in pc) pc.baseFov = S.fov; }
+    if (pc) { pc.sens = S.sens; pc.invertY = S.invertY; if ('baseFov' in pc) { pc.baseFov = S.fov; pc.fovCur = S.fov; } }
     if (ctx.camera) { ctx.camera.fov = S.fov; ctx.camera.updateProjectionMatrix(); }
   }
   function applyVolume() {
