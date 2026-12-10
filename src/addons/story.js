@@ -246,14 +246,14 @@ export function create(ctx) {
       '#st-d-hint{margin-top:7px;text-align:right;font-size:11px;opacity:.6}',
       '#st-intro{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;',
       '  flex-direction:column;background:radial-gradient(120% 100% at 50% 20%,#10131c 0%,#05070c 70%);',
-      '  color:#e8e2d2;transition:opacity .7s;cursor:pointer}',
+      '  color:#e8e2d2;transition:opacity .7s;cursor:pointer;pointer-events:none}',
       '#st-in-place{font:700 13px system-ui;letter-spacing:3px;color:#8b93a5;margin-bottom:26px}',
       '#st-in-sp{font:900 17px system-ui;color:#ffd166;margin-bottom:8px;min-height:22px}',
       '#st-in-tx{font:600 21px system-ui;max-width:640px;text-align:center;line-height:1.5;min-height:64px;',
       '  text-shadow:0 2px 8px #000;white-space:pre-wrap}',
       '#st-in-hint{margin-top:34px;font:600 12px system-ui;opacity:.55}',
       '#st-card{position:absolute;inset:0;z-index:59;display:none;align-items:center;justify-content:center;',
-      '  flex-direction:column;background:rgba(4,6,12,.9);transition:opacity .6s;cursor:pointer;text-align:center}',
+      '  flex-direction:column;background:rgba(4,6,12,.9);transition:opacity .6s;cursor:pointer;text-align:center;pointer-events:none}',
       '#st-c-ti{font:900 clamp(26px,4.4vw,40px) system-ui;color:#ffd166;letter-spacing:1px;',
       '  text-shadow:0 3px 0 #a8322a,0 8px 26px rgba(255,77,109,.4)}',
       '#st-c-qu{margin-top:16px;font:600 italic 16px system-ui;color:#dfe6f2;max-width:560px;line-height:1.5}',
@@ -457,8 +457,8 @@ export function create(ctx) {
       return;
     }
     const d = dist(giverSpot.x, giverSpot.z);
-    const slow = pSpd() < 4 || !onScooter();
-    nearGiverNow = d < 13 && slow && !pDead();
+    // On foot only — riding past the giver must not steal Q from radio.js (station cycling).
+    nearGiverNow = d < 13 && !!pst().onFoot && !pDead();
     if (nearGiverNow) {
       const g = giverDef.giver;
       el.prompt.innerHTML = '<b>[Q]</b> Nói chuyện — ' + esc(g.name) +
@@ -1072,11 +1072,12 @@ export function create(ctx) {
     const c = e.code;
     if (phase === 'intro') {
       if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { introAdvance(); return true; }
-      if (c === 'Escape') { skipIntro(); return true; }
+      if (c === 'Escape') { skipIntro(); return false; }   // yield: main.js Escape also opens the pause menu
       return false;
     }
     if (phase === 'card') {
-      if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space' || c === 'Escape') { closeCard(); return true; }
+      if (c === 'Escape') { closeCard(); return false; }   // yield to main.js pause toggle
+      if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { closeCard(); return true; }
       return false;
     }
     if (phase === 'talk' && dlg) {
@@ -1088,6 +1089,7 @@ export function create(ctx) {
       }
       return false;
     }
+    if (ctx.state && ctx.state.paused) return false;   // pause menu owns the keys; giver talk only while playing
     if (c === KEY && !e.repeat && phase === 'idle' && nearGiverNow && giverDef) {
       talkToGiver();
       return true;
