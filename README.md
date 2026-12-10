@@ -110,6 +110,17 @@ bash syntax.sh                   # syntax-checks every module
 
 The harness looks for Chromium under `~/.cache/ms-playwright`. To use a different browser, set `GAME_CHROME` (and optionally `GAME_GPU_LIBS` for GPU driver libs).
 
+## Real-Hanoi map (?map=osm)
+
+`?map=osm` swaps the handcrafted city for a real map of the Hoàn Kiếm district
+built from OpenStreetMap data: `tools/osm/fetch.sh` downloads raw Overpass
+responses (gitignored cache), `tools/osm/build.mjs` turns them into 500 m tiles
+plus a road graph (`assets/osm/`), and `src/world/osm_city.js` streams the tiles
+around the camera. Coordinate-bound addons and missions are disabled in this mode.
+
+Map data © OpenStreetMap contributors, licensed under the Open Database License
+(ODbL) — https://www.openstreetmap.org/copyright. The attribution is shown on screen.
+
 ## Credits
 
 All third-party assets are CC0 (Poly Haven, Quaternius). three.js is MIT. Details are in `assets/CREDITS.md`.
