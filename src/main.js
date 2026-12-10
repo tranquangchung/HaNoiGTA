@@ -149,6 +149,14 @@ window.addEventListener('keydown', (e) => {
           ctx.hud.toast('CUỘC ĐUA BẮT ĐẦU', 'Race — 2 vòng quanh hồ Gươm', '#ffd54a');
       }
     } else if (ph === 'done') ctx.race.cancel();
+    else if (ph === 'race' || ph === 'count') {
+      // FIX S-12: comment above promised "R still cancels a running race at any
+      // time" but running/count phases fell through silently — an abandoned race
+      // ran forever with reload as the only recovery. cancel() is any->idle safe.
+      ctx.race.cancel();
+      if (ctx.hud && ctx.hud.toast)
+        ctx.hud.toast('Đã hủy cuộc đua (nhấn R lại để đua tiếp)', 'Race canceled (R to start again)', '#ff9d5c');
+    }
     e.preventDefault();
   }
   // story batch 2026-12-09: L = mission menu (4 chapters, 15 missions, player picks)
