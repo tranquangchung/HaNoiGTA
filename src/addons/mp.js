@@ -4,11 +4,17 @@
 //   Enter  open chat (Enter sends, Esc cancels; every other key goes to the input)
 //   H      (riding) the existing horn is also sent to the room
 // Remote players: snapshot interpolation (~100 ms behind), short capped
-// extrapolation, CC0 characters from the char lib on foot, a mesh-only clone of
-// the vehicle model when riding, canvas-sprite name tags, minimap dots.
+// extrapolation, each player's real character (duo's Minh/Lan, else a char-lib
+// variant chosen by a hash of the NAME), a mesh-only clone of their vehicle in
+// its colour / garage paint, name tags that fade with distance, chat bubbles,
+// ride modes (metro = hidden, boat hull, Grab pillion), minimap dots.
+// Co-op: busting the bag snatcher or winning the lake race tells the whole room
+// (Phây post + a small shared reward). Protocol 2 extras are optional, so old
+// clients / an old server still share a room (see server/README.md).
 // Relay server: server/mp_server.js (see server/README.md).
 import { getLib } from '../world/35_chars.js';
-import { TUN } from '../core/00_const.js';
+import { TUN, KIT } from '../core/00_const.js';
+import { buildScooter } from '../world/36_scooter.js';
 
 const SAVE_KEY = 'hanoi36_mp';
 const SEND_MS = 66;            // ~15 Hz
@@ -20,11 +26,25 @@ const BUF_MAX = 40;
 const TAG_FAR = 140;           // name tags hidden beyond this (m)
 const AVATAR_FAR = 320;        // avatars hidden / not animated beyond this (m)
 const CHAT_KEEP = 40, CHAT_SHOW_MS = 15000;
+const TAG_FADE0 = 60;          // name tags start fading here (m), gone at TAG_FAR
+const BUBBLE_S = 6;            // chat bubble lifetime (s)
+const SHARE_REWARD = 20000, SHARE_CD = 60000;   // co-op bounty per kind (₫, ms)
+const MODES = { metro: 1, 'boat:swan': 1, 'boat:canoe': 1, grab: 1, hidden: 1 };
+// duo.js looks (same templates/palettes), so a friend playing Lan looks like Lan
+const LOOKS = {
+  minh: { tpl: 5, palette: { skin: KIT.skin, shirt: KIT.shirt[1], pants: KIT.denim, shoes: KIT.steelDark }, hatColor: KIT.line },
+  lan: { tpl: 6, palette: { skin: 0xE8B07E, shirt: 0x2B1D16, pants: 0x1B1B22, shoes: 0x8E1B1B }, hatColor: 0xC0392B },
+};
 const VEH_OK = { scooter: 1, motor: 1, car: 1, cyclo: 1, bus: 1 };
 
 function hash32(n) {           // small integer hash -> stable per-id colors/templates
   n = (n ^ 61) ^ (n >>> 16); n = (n + (n << 3)) | 0; n ^= n >>> 4;
   n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return n >>> 0;
+}
+function hashStr(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return hash32(h >>> 0);
 }
 function seeded(seed) {
   let s = seed >>> 0 || 1;
@@ -196,14 +216,19 @@ export function create(ctx) {
     return s;
   }
 
-  function makeChar(id) {
+  // look: 'minh' | 'lan' -> duo's protagonist; otherwise a variant from the name
+  // hash (stable across reconnects, unlike the session id)
+  function makeChar(p, look) {
     const lib = getLib();
-    const h = hash32(id);
+    const h = hashStr(p.name || String(p.id));
     if (lib && lib.spawn) {
-      const ch = lib.spawn(h % lib.count, {
-        palette: lib.randomColors(seeded(h)), hat: 'helmet',
-        hatColor: [0xC0392B, 0x1565C0, 0xF9A825, 0x2E7D32, 0xECEFF1][h % 5], shadow: !ctx.lowfx,
-      });
+      const L = LOOKS[look];
+      const ch = L
+        ? lib.spawn(L.tpl, { palette: L.palette, hat: 'helmet', hatColor: L.hatColor, shadow: !ctx.lowfx })
+        : lib.spawn(h % lib.count, {
+          palette: lib.randomColors(seeded(h)), hat: 'helmet',
+          hatColor: [0xC0392B, 0x1565C0, 0xF9A825, 0x2E7D32, 0xECEFF1][h % 5], shadow: !ctx.lowfx,
+        });
       return ch;
     }
     // fallback rig: a capsule with a head
@@ -217,31 +242,136 @@ export function create(ctx) {
     return { group: g, setPose() {}, setSpeed() {}, update() {}, dispose() {}, fallback: true };
   }
 
-  function makeVehicle(type, id) {
+  function makeVehicle(type, colorIdx, paint) {
     const f = ctx.vehicleTypes && ctx.vehicleTypes[type];
     if (!f) return null;
     let v;
-    try { v = f({ x: 0, z: 0, heading: 0, colorIdx: hash32(id) % 6 }); } catch (e) { return null; }
+    try { v = f({ x: 0, z: 0, heading: 0, colorIdx }); } catch (e) { return null; }
     // mesh only: drop it from the physics/live list and the world group at once
     if (v.dispose) v.dispose();
     if (v.state) v.state.occupied = true;
     const g = v.group;
     g.position.set(0, 0, 0); g.rotation.set(0, 0, 0);
     g.traverse((o) => { if (o.isMesh) { o.castShadow = !ctx.lowfx; o.receiveShadow = true; } });
-    return { type, group: g, seat: v.seatLocal ? v.seatLocal.clone() : new THREE.Vector3(0, 0.6, -0.1) };
+    // garage paint: recolour the body panels that carry the stock colour (as garage.js does)
+    let paintMat = null;
+    if (paint) {
+      const col = KIT.scooter[colorIdx % KIT.scooter.length];
+      paintMat = new THREE.MeshStandardMaterial({ color: paint, roughness: 0.35, metalness: 0.3 });
+      g.traverse((o) => { if (o.isMesh && o.material && o.material.color && o.material.color.getHex() === col) o.material = paintMat; });
+    }
+    return { type, group: g, paintMat, seat: v.seatLocal ? v.seatLocal.clone() : new THREE.Vector3(0, 0.6, -0.1) };
   }
   function disposeVehicle(vm) {
     if (!vm) return;
     if (vm.group.parent) vm.group.parent.remove(vm.group);
-    // materials come from the shared vehicle material cache: geometry only
+    // materials come from the shared vehicle material cache: geometry only (+ our paint)
     vm.group.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
+    if (vm.paintMat) vm.paintMat.dispose();
+  }
+  // ---- ride-mode props: boat hulls (shared geometry) and the Grab scooter
+  const hullGeo = {};
+  const hullMat = { swan: new THREE.MeshLambertMaterial({ color: 0xf4f1ea }), canoe: new THREE.MeshLambertMaterial({ color: 0xd84b3a }),
+    beak: new THREE.MeshLambertMaterial({ color: 0xf2a33a }) };
+  function makeHull(kind) {
+    if (!hullGeo[kind]) {
+      if (kind === 'swan') {
+        const body = new THREE.SphereGeometry(1, 16, 10); body.scale(0.95, 0.45, 1.5); body.translate(0, 0.25, 0);
+        const neck = new THREE.CylinderGeometry(0.12, 0.18, 1.1, 8); neck.rotateX(-0.25); neck.translate(0, 0.95, 1.15);
+        const head = new THREE.SphereGeometry(0.22, 10, 8); head.translate(0, 1.5, 1.32);
+        const beak = new THREE.ConeGeometry(0.08, 0.26, 8); beak.rotateX(Math.PI / 2); beak.translate(0, 1.47, 1.6);
+        hullGeo.swan = [body, neck, head, beak];
+      } else {
+        const body = new THREE.BoxGeometry(1.7, 0.5, 4.6); body.translate(0, 0.2, 0);
+        const bow = new THREE.ConeGeometry(0.85, 1.2, 4); bow.rotateX(Math.PI / 2); bow.rotateZ(Math.PI / 4); bow.scale(1, 0.42, 1); bow.translate(0, 0.2, 2.9);
+        hullGeo.canoe = [body, bow];
+      }
+      geoOwned.push(...hullGeo[kind]);
+    }
+    const g = new THREE.Group();
+    hullGeo[kind].forEach((geo, i) => g.add(new THREE.Mesh(geo, kind === 'swan' && i === 3 ? hullMat.beak : hullMat[kind])));
+    return g;
+  }
+  const GRAB_SEAT_Z = 0.72;    // the sender's position is the pillion, 0.72 m behind the scooter origin
+  function makeGrab() {
+    const g = new THREE.Group();
+    const sc = buildScooter(THREE, { color: 0x00b14f, rider: false });
+    sc.position.z = GRAB_SEAT_Z; g.add(sc);
+    let drv = null;
+    const lib = getLib();
+    if (lib && lib.spawn) {
+      try {
+        drv = lib.spawn(2, { pose: 'drive', hat: 'helmet', hatColor: 0x00b14f, shadow: !ctx.lowfx,
+          palette: lib.randomColors(Math.random, { shirt: 0x00b14f, pants: 0x263238 }) });
+        drv.group.position.set(0, -0.03, GRAB_SEAT_Z - 0.3); g.add(drv.group);
+      } catch (e) { drv = null; }
+    }
+    return { g, sc, drv };
+  }
+  function disposeGrab(gb) {
+    if (!gb) return;
+    if (gb.g.parent) gb.g.parent.remove(gb.g);
+    gb.sc.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); } });
+    if (gb.drv) disposeChar(gb.drv);
+  }
+  function disposeChar(ch) {
+    if (!ch) return;
+    if (ch.group.parent) ch.group.parent.remove(ch.group);
+    if (ch.mixer) { ch.mixer.stopAllAction(); ch.mixer.uncacheRoot(ch.group); }
+    // each cloned skeleton owns a bone DataTexture once rendered: free it
+    const skels = new Set();
+    ch.group.traverse((o) => { if (o.isSkinnedMesh && o.skeleton) skels.add(o.skeleton); });
+    for (const sk of skels) sk.dispose();
+    ch.dispose();
+    if (ch.hat) ch.hat.traverse((o) => {
+      if (o.isMesh) { o.geometry.dispose(); if (o.material !== (getLib() || {})._coneMat) o.material.dispose(); }
+    });
+  }
+  // ---- chat bubble (one canvas sprite per peer, redrawn per message)
+  function drawBubble(b, text) {
+    const g = b.g, W = 512, H = 160;
+    g.clearRect(0, 0, W, H);
+    g.font = '700 30px system-ui,sans-serif';
+    const words = String(text).split(' '), lines = [];
+    let cur = '';
+    for (const w of words) {
+      const t = cur ? cur + ' ' + w : w;
+      if (g.measureText(t).width > W - 60 && cur) { lines.push(cur); cur = w; if (lines.length === 2) break; } else cur = t;
+    }
+    if (lines.length < 3 && cur) lines.push(cur);
+    if (lines.length > 3) lines.length = 3;
+    if (lines.length === 3 || (words.length && g.measureText(lines[lines.length - 1]).width > W - 60)) lines[lines.length - 1] = lines[lines.length - 1].slice(0, 24) + '…';
+    const lw = Math.min(W - 20, Math.max(...lines.map((l) => g.measureText(l).width)) + 40), lh = lines.length * 38 + 22;
+    const x0 = (W - lw) / 2, y0 = H - lh - 18;
+    g.fillStyle = 'rgba(255,255,255,.94)'; g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 3;
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x0, y0, lw, lh, 20); else g.rect(x0, y0, lw, lh);
+    g.moveTo(W / 2 - 14, y0 + lh); g.lineTo(W / 2, H - 2); g.lineTo(W / 2 + 14, y0 + lh);
+    g.fill(); g.stroke();
+    g.fillStyle = '#16181d'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach((l, i) => g.fillText(l, W / 2, y0 + 30 + i * 38));
+    b.tex.needsUpdate = true;
+  }
+  function showBubble(p, text) {
+    const a = p.av; if (!a) return;
+    if (!a.bubble) {
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160;
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false }));
+      spr.scale.set(3.2, 1, 1); spr.renderOrder = 11;
+      a.root.add(spr);
+      a.bubble = { cv, g: cv.getContext('2d'), tex, spr, t: 0 };
+    }
+    drawBubble(a.bubble, text);
+    a.bubble.t = BUBBLE_S; a.bubble.spr.visible = true;
+    api.bubbles++;
   }
 
   function makeAvatar(p) {
     const root = new THREE.Group();
     root.name = 'mp-peer-' + p.id;
     root.visible = false;
-    const ch = makeChar(p.id);
+    const ch = makeChar(p, '');
     root.add(ch.group);
     if (ch.hat) ch.hat.visible = false;
     const tag = makeTag(p.name, p.id);
@@ -252,7 +382,7 @@ export function create(ctx) {
     ring.visible = false; ring.position.y = 0.15;
     root.add(ring);
     scene.add(root);
-    p.av = { root, ch, tag, ring, veh: null, vehType: '', honkT: -1, pose: '' };
+    p.av = { root, ch, tag, ring, veh: null, vehType: '', vehKey: '', honkT: -1, pose: '', look: '', mode: '', hull: null, grab: null, bubble: null };
   }
   function disposeAvatar(p) {
     const a = p.av;
@@ -260,17 +390,9 @@ export function create(ctx) {
     p.av = null;
     scene.remove(a.root);
     disposeVehicle(a.veh);
-    if (a.ch) {
-      if (a.ch.mixer) { a.ch.mixer.stopAllAction(); a.ch.mixer.uncacheRoot(a.ch.group); }
-      // each cloned skeleton owns a bone DataTexture once rendered: free it
-      const skels = new Set();
-      a.ch.group.traverse((o) => { if (o.isSkinnedMesh && o.skeleton) skels.add(o.skeleton); });
-      for (const sk of skels) sk.dispose();
-      a.ch.dispose();
-      if (a.ch.hat) a.ch.hat.traverse((o) => {
-        if (o.isMesh) { o.geometry.dispose(); if (o.material !== (getLib() || {})._coneMat) o.material.dispose(); }
-      });
-    }
+    disposeGrab(a.grab);
+    if (a.ch && !a.ch.fallback) disposeChar(a.ch);
+    if (a.bubble) { a.bubble.tex.dispose(); a.bubble.spr.material.dispose(); }
     a.tag.material.map.dispose(); a.tag.material.dispose();
     a.ring.material.dispose();
   }
@@ -315,7 +437,9 @@ export function create(ctx) {
       const p = peers.get(r[0]);
       if (!p) continue;
       const s = { t: t + (+r[10] || 0), x: +r[1] || 0, y: +r[2] || 0, z: +r[3] || 0, h: +r[4] || 0, sp: +r[5] || 0,
-        f: !!r[6], v: VEH_OK[r[7]] ? r[7] : '', a: String(r[8] || 'stand'), d: !!r[9] };
+        f: !!r[6], v: VEH_OK[r[7]] ? r[7] : '', a: String(r[8] || 'stand'), d: !!r[9],
+        // protocol-2 extras (absent from old clients): look, colour, paint, ride mode
+        k: LOOKS[r[11]] ? r[11] : '', c: (r[12] | 0) & 15, pc: (r[13] | 0) & 0xffffff, m: MODES[r[14]] ? r[14] : '' };
       const b = p.buf;
       if (b.length && s.t <= b[b.length - 1].t) b[b.length - 1] = s;   // same tick: replace
       else b.push(s);
@@ -370,23 +494,52 @@ export function create(ctx) {
       if (!a || !sample(p, rt, smp)) continue;
       // drop buffer entries older than the one we interpolate from
       while (p.buf.length > 2 && p.buf[1].t < rt) p.buf.shift();
-      p.cur = { x: smp.x, y: smp.y, z: smp.z, h: smp.h, mode: smp.mode, f: smp.f, v: smp.v };
+      p.cur = { x: smp.x, y: smp.y, z: smp.z, h: smp.h, mode: smp.mode, f: smp.f, v: smp.v, m: smp.m || '' };
       const dx = smp.x - cam.x, dz = smp.z - cam.z;
       const d = Math.sqrt(dx * dx + dz * dz);
-      a.root.visible = d < AVATAR_FAR;
+      const rm = smp.m || '';
+      a.root.visible = d < AVATAR_FAR && rm !== 'metro' && rm !== 'hidden';   // inside the train: hidden
       a.root.position.set(smp.x, smp.y, smp.z);
       a.root.rotation.y = smp.h;
+      // chat bubble timer runs even when hidden
+      if (a.bubble && a.bubble.t > 0) {
+        a.bubble.t -= dt;
+        a.bubble.spr.visible = a.bubble.t > 0;
+        a.bubble.spr.material.opacity = Math.min(1, a.bubble.t / 0.8);
+      }
       if (!a.root.visible) continue;
-      // vehicle: build/swap the mesh clone when the type changes
-      const vt = smp.f ? '' : smp.v;
-      if (vt !== a.vehType) {
-        disposeVehicle(a.veh); a.veh = null; a.vehType = vt;
-        if (vt) { a.veh = makeVehicle(vt, p.id); if (a.veh) a.root.add(a.veh.group); }
+      // character: rebuild when the look changes (duo switch Minh <-> Lan)
+      if ((smp.k || '') !== a.look && !a.ch.fallback) {
+        disposeChar(a.ch);
+        a.ch = makeChar(p, smp.k || ''); a.look = smp.k || ''; a.pose = '';
+        a.root.add(a.ch.group);
+      }
+      // ride-mode props
+      if (rm !== a.mode) {
+        if (a.hull) { a.root.remove(a.hull); a.hull = null; }
+        disposeGrab(a.grab); a.grab = null;
+        if (rm === 'boat:swan' || rm === 'boat:canoe') { a.hull = makeHull(rm.slice(5)); a.root.add(a.hull); }
+        else if (rm === 'grab') { a.grab = makeGrab(); a.root.add(a.grab.g); }
+        a.mode = rm;
+      }
+      // vehicle: build/swap the mesh clone when the type / colour / paint changes
+      const vt = smp.f || rm ? '' : smp.v;
+      const vkey = vt ? vt + '|' + (smp.c | 0) + '|' + (smp.pc | 0) : '';
+      if (vkey !== a.vehKey) {
+        disposeVehicle(a.veh); a.veh = null; a.vehType = vt; a.vehKey = vkey;
+        if (vt) { a.veh = makeVehicle(vt, smp.c | 0, smp.pc | 0); if (a.veh) a.root.add(a.veh.group); }
       }
       const ch = a.ch;
       const enclosed = vt === 'car' || vt === 'bus';
       ch.group.visible = !enclosed;
-      if (vt && a.veh) {
+      if (rm === 'grab' || rm === 'boat:swan' || rm === 'boat:canoe') {
+        const seatY = rm === 'grab' ? -0.03 : rm === 'boat:swan' ? -0.03 : 0;
+        ch.group.position.set(0, seatY, rm === 'grab' ? 0 : -0.25);
+        ch.group.rotation.set(0, 0, 0);
+        if (ch.hat) ch.hat.visible = rm === 'grab';
+        if (a.pose !== 'drive') { ch.setPose('drive', 0.2); a.pose = 'drive'; }
+        if (a.grab && a.grab.drv) a.grab.drv.update(dt);
+      } else if (vt && a.veh) {
         ch.group.position.set(0, a.veh.seat.y - 0.81, a.veh.seat.z + 0.10);
         ch.group.rotation.set(0, 0, 0);
         if (ch.hat) ch.hat.visible = true;
@@ -401,8 +554,12 @@ export function create(ctx) {
       }
       ch.setSpeed(smp.sp);
       if (!ch.fallback) ch.update(dt);
-      a.tag.visible = d < TAG_FAR;
-      a.tag.position.y = vt === 'bus' ? 3.6 : vt === 'car' ? 2.1 : 2.25;
+      // name tag fades out between TAG_FADE0 and TAG_FAR
+      const fade = d <= TAG_FADE0 ? 1 : Math.max(0, 1 - (d - TAG_FADE0) / (TAG_FAR - TAG_FADE0));
+      a.tag.visible = fade > 0.02;
+      a.tag.material.opacity = fade;
+      a.tag.position.y = vt === 'bus' ? 3.6 : vt === 'car' ? 2.1 : rm === 'boat:swan' ? 2.6 : 2.25;
+      if (a.bubble) a.bubble.spr.position.y = a.tag.position.y + 0.95;
       // honk ring: expands and fades over 0.7 s
       if (a.honkT >= 0) {
         a.honkT += dt;
@@ -419,7 +576,7 @@ export function create(ctx) {
 
   // ---------------------------------------------------------------- network
   let ws = null, wantOpen = true, attempts = 0, retryTimer = 0, status = 'connecting';
-  let lastSent = '', lastSentT = 0, sendTimer = 0, full = false;
+  let lastSent = '', lastSentT = 0, sendTimer = 0, full = false, caps = 0;
   const stats = { sent: 0, recv: 0, snaps: 0, reconnects: 0 };
 
   function setStatus(s) { status = s; renderList(); }
@@ -470,6 +627,7 @@ export function create(ctx) {
       case 'welcome':
         attempts = 0;
         myId = m.id;
+        caps = m.caps | 0;             // 0 = old server: no bounty events
         clearPeers();
         clockOff = null;
         if (Array.isArray(m.players)) for (const pl of m.players) addPeer(pl.id, pl.name, true);
@@ -490,6 +648,8 @@ export function create(ctx) {
       case 'chat': {
         const name = m.id === myId ? myName : ((peers.get(m.id) || {}).name || cleanName(m.name));
         logLine(name, String(m.m || '').slice(0, 140));
+        const sp = peers.get(m.id);
+        if (sp) showBubble(sp, String(m.m || '').slice(0, 140));
         break;
       }
       case 'ev': onEvent(m); break;
@@ -511,7 +671,30 @@ export function create(ctx) {
       api.honks++;
     } else if (m.e === 'race') {
       toast(p.name + ' đang đua quanh hồ Gươm!', p.name + ' started a lake race — press R to race too', '#ffd54a');
+    } else if (m.e === 'bust' || m.e === 'racewin') onBounty(p, m.e);
+  }
+  // co-op shared bounty: a friend's bust / race win pays everyone in the room a little
+  const shareAt = { bust: -1e9, racewin: -1e9 };
+  function onBounty(p, kind) {
+    const now = performance.now();
+    const paid = now - shareAt[kind] >= SHARE_CD;
+    if (paid) {
+      shareAt[kind] = now;
+      const ps = ctx.player && ctx.player.state;
+      if (ps) ps.money = (ps.money || 0) + SHARE_REWARD;
+      api.shared += SHARE_REWARD;
     }
+    const n = p.name;
+    const [vi, en] = kind === 'bust'
+      ? [`🚨 ${n} vừa tóm gọn tên cướp giật! Cả phòng được chia thưởng${paid ? ' 20.000₫' : ''} 👏`,
+        `${n} just took down the bag snatcher! The whole room shares the bounty${paid ? ' (20,000₫)' : ''}`]
+      : [`🏁 ${n} vừa về nhất cuộc đua quanh hồ Gươm! Cả phòng ăn mừng${paid ? ' +20.000₫' : ''} 🎉`,
+        `${n} just won the lake race! The room celebrates${paid ? ' (+20,000₫)' : ''}`];
+    try { if (ctx.feed && ctx.feed.post) ctx.feed.post(vi, en, 'coop'); } catch { /* optional */ }
+    toast(vi, en, '#ffd54a');
+    logLine('', vi, true);
+    api.bounties.push({ id: p.id, kind, paid });
+    if (api.bounties.length > 20) api.bounties.shift();
   }
   const outbox = [];             // chat typed while (re)connecting, flushed on welcome
   function sendChat(m) {
@@ -531,8 +714,32 @@ export function create(ctx) {
     if (v) a = 'drive';
     else if (sp >= 0.15) a = sp < TUN.walk + 0.5 ? 'walk' : sp < TUN.run - 0.6 ? 'jog' : 'run';
     const r = (x) => Math.round((x || 0) * 100) / 100;
+    // protocol-2 extras (an old server ignores unknown fields)
+    const find = (id) => (ctx.addons || []).find((x) => x && x.id === id);
+    const duo = find('duo'), metro = find('metro');
+    const k = duo && LOOKS[duo.active] ? duo.active : '';
+    let m = '';
+    if (metro && metro.ride) m = 'metro';
+    else if (ctx.boats && ctx.boats.riding) m = MODES['boat:' + ctx.boats.riding] ? 'boat:' + ctx.boats.riding : 'boat:swan';
+    else if (ctx.grab && ctx.grab.state && ctx.grab.state.phase === 'riding') m = 'grab';
+    const c = v && Number.isInteger(v.colorIdx) ? v.colorIdx & 15 : 0;
+    const pc = v && v._g && v._g.look && v._g.look.paint ? v._g.look.paint & 0xffffff : 0;
     return { t: 's', p: [r(s.x), r(s.y), r(s.z), Math.round((s.heading || 0) * 1000) / 1000, r(s.speed)],
-      f: v ? 0 : 1, v: v ? v.type : '', a, d: ps.dead ? 1 : 0 };
+      f: v ? 0 : 1, v: v ? v.type : '', a, d: ps.dead ? 1 : 0, k, c, pc, m };
+  }
+  // own co-op triggers: snatcher busted (events addon) / lake race won (core race)
+  let snatchLive = false, evDone = -1;
+  function bountyTick(ph) {
+    if (caps < 2) return;
+    const evA = (ctx.addons || []).find((x) => x && x.id === 'events');
+    if (evA && evA.stats) {
+      const done = evA.stats.done | 0;
+      if (evDone >= 0 && done > evDone && snatchLive) { sendRaw({ t: 'ev', e: 'bust' }); api.sentBounty.push('bust'); }
+      evDone = done;
+      const act = evA.active;
+      snatchLive = !!(act && act.kind === 'snatch');
+    }
+    if (ph === 'done' && racePhase !== 'done' && ctx.race.state.pos === 1) { sendRaw({ t: 'ev', e: 'racewin' }); api.sentBounty.push('racewin'); }
   }
   let racePhase = 'idle';
   function netTick() {
@@ -546,6 +753,7 @@ export function create(ctx) {
       }
     }
     const ph = ctx.race && ctx.race.state ? ctx.race.state.phase : 'idle';
+    bountyTick(ph);
     if (ph !== racePhase) {
       if (racePhase === 'idle' && ph === 'count') sendRaw({ t: 'ev', e: 'race' });
       racePhase = ph;
@@ -612,6 +820,7 @@ export function create(ctx) {
     help: [
       { key: 'Enter', vi: 'Mở chat (Enter gửi, Esc hủy)', en: 'Open chat (Enter sends, Esc cancels)' },
       { key: 'H', vi: 'Còi xe cũng được gửi tới phòng', en: 'Your horn is heard in the room too' },
+      { key: '—', vi: 'Tóm tên cướp giật hoặc về nhất đua hồ Gươm: cả phòng được chia 20.000₫', en: 'Bust the bag snatcher or win the lake race: everyone in the room gets 20,000₫' },
       { key: 'URL', vi: 'Thêm ?mp=tênphòng&name=biệt-danh vào địa chỉ để vào phòng', en: 'Add ?mp=room&name=nick to the URL to join a room' },
     ],
     active: true,
@@ -621,7 +830,8 @@ export function create(ctx) {
     get status() { return status; },
     get chatOpen() { return chatOpen; },
     get clockOff() { return clockOff; },
-    peers, stats, chatLog: [], honks: 0,
+    peers, stats, chatLog: [], honks: 0, bubbles: 0, shared: 0, bounties: [], sentBounty: [],
+    get caps() { return caps; },
     // sample(id, localMs): interpolated state of a peer at a local performance.now() time
     sample: (id, rt) => {
       const p = peers.get(id); const o = {};
@@ -665,6 +875,7 @@ export function create(ctx) {
       clearPeers();
       for (const g of geoOwned) g.dispose();
       fallbackMat.dispose();
+      for (const k in hullMat) hullMat[k].dispose();
       chatBox.remove(); listEl.remove(); css.remove();
       const i = ctx.addons ? ctx.addons.indexOf(api) : -1;
       if (i >= 0) ctx.addons.splice(i, 1);
