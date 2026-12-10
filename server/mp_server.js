@@ -9,15 +9,19 @@
 //
 // Protocol (JSON text frames). Client -> server:
 //   {t:'hello', room, name}                 first message, joins a room
-//   {t:'s', p:[x,y,z,heading,speed], f, v, a, d}   own state, ~15 Hz
+//   {t:'s', p:[x,y,z,heading,speed], f, v, a, d, [k, c, pc, m]}   own state, ~15 Hz
+//     optional (protocol 2): k look 'minh'|'lan'|'', c vehicle colour index 0..15,
+//     pc garage paint 0xRRGGBB (0 = stock), m ride mode ''|'metro'|'boat:swan'|'boat:canoe'|'grab'|'hidden'
 //   {t:'chat', m}                            chat line
-//   {t:'ev', e:'honk'|'race'}                one-shot event
+//   {t:'ev', e:'honk'|'race'|'bust'|'racewin'}   one-shot event (bust/racewin: protocol 2)
 // Server -> client:
-//   {t:'welcome', id, room, max, players:[{id,name}]}
+//   {t:'welcome', id, room, max, caps, players:[{id,name}]}   caps = protocol level (2)
 //   {t:'full', max} (then close 4001)
 //   {t:'join', id, name} / {t:'leave', id}
 //   {t:'snap', ts, p:[[id,x,y,z,h,sp,f,v,a,d,dt], ...]}  room state at TICK_HZ
 //     (dt = server receive time of that state minus ts, ms, for jitter-free interpolation)
+//     protocol-2 senders get 4 more entries after dt: [..., dt, k, c, pc, m]; old
+//     clients read indices 0..10 only, so both generations share a room.
 //   {t:'chat', id, name, m} / {t:'ev', id, e}
 'use strict';
 const http = require('http');
@@ -40,7 +44,10 @@ const HELLO_TIMEOUT_MS = 10000;
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const VEH_TYPES = new Set(['scooter', 'motor', 'car', 'cyclo', 'bus']);
 const ANIMS = new Set(['stand', 'walk', 'jog', 'run', 'drive']);
-const EVENTS = new Set(['honk', 'race']);
+const EVENTS = new Set(['honk', 'race', 'bust', 'racewin']);
+const LOOKS = new Set(['', 'minh', 'lan']);
+const MODES = new Set(['', 'metro', 'boat:swan', 'boat:canoe', 'grab', 'hidden']);
+const CAPS = 2;
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
@@ -222,7 +229,13 @@ class Conn {
       const m = cleanText(msg.m, 140);
       if (m) broadcast(this.room, { t: 'chat', id: this.id, name: this.name, m });
     } else if (msg.t === 'ev') {
-      if (EVENTS.has(msg.e)) broadcast(this.room, { t: 'ev', id: this.id, e: msg.e }, this);
+      if (!EVENTS.has(msg.e)) return;
+      if (msg.e === 'bust' || msg.e === 'racewin') {      // co-op bounty: at most one per kind per 30 s
+        const now = Date.now(), k = 'b_' + msg.e;
+        if (this[k] && now - this[k] < 30000) return;
+        this[k] = now;
+      }
+      broadcast(this.room, { t: 'ev', id: this.id, e: msg.e }, this);
     } else this.strike();
   }
   hello(msg) {
@@ -246,7 +259,7 @@ class Conn {
     for (const c of room.players.values()) players.push({ id: c.id, name: c.name });
     this.room = room;
     room.players.set(this.id, this);
-    this.send({ t: 'welcome', id: this.id, room: code, max: MAX_PER_ROOM, players });
+    this.send({ t: 'welcome', id: this.id, room: code, max: MAX_PER_ROOM, caps: CAPS, players });
     broadcast(room, { t: 'join', id: this.id, name: this.name }, this);
     log(`join   #${this.id} "${this.name}" room=${code} (${room.players.size}/${MAX_PER_ROOM})`);
   }
@@ -260,6 +273,12 @@ class Conn {
     const a = ANIMS.has(msg.a) ? msg.a : 'stand';
     this.state = [this.id, r2(p[0]), r2(p[1]), r2(p[2]), r3(p[3]), r2(p[4]),
       msg.f ? 1 : 0, v, a, msg.d ? 1 : 0];
+    // protocol-2 extras: any of them present -> this player sends the long row
+    if ('k' in msg || 'c' in msg || 'pc' in msg || 'm' in msg) {
+      const c = Number.isInteger(msg.c) && msg.c >= 0 && msg.c < 16 ? msg.c : 0;
+      const pc = Number.isInteger(msg.pc) && msg.pc > 0 && msg.pc <= 0xffffff ? msg.pc : 0;
+      this.ext = [LOOKS.has(msg.k) ? msg.k : '', c, pc, MODES.has(msg.m) ? msg.m : ''];
+    } else this.ext = null;
     this.recvT = Date.now();
     this.dirty = true;
   }
@@ -283,7 +302,11 @@ setInterval(() => {
   const ts = Date.now();
   for (const room of rooms.values()) {
     const p = [];
-    for (const c of room.players.values()) if (c.dirty && c.state) { p.push(c.state.concat([c.recvT - ts])); c.dirty = false; }
+    for (const c of room.players.values()) {
+      if (!c.dirty || !c.state) continue;
+      p.push(c.ext ? c.state.concat([c.recvT - ts], c.ext) : c.state.concat([c.recvT - ts]));
+      c.dirty = false;
+    }
     if (p.length) broadcast(room, { t: 'snap', ts, p });
   }
 }, Math.round(1000 / TICK_HZ));
