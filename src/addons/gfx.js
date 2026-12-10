@@ -164,6 +164,7 @@ export function create(ctx) {
 
   // ---------------- CSS damage vignette (only when post-processing is off) ----------------
   const css = document.createElement('div');
+  css.id = 'gfx-hurt';
   css.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;' +
     'background:radial-gradient(ellipse at center,rgba(120,0,0,0) 45%,rgba(150,0,0,.85) 100%)';
   document.body.appendChild(css);
@@ -173,7 +174,7 @@ export function create(ctx) {
   const _v = new THREE.Vector3(), _f = new THREE.Vector3();
   let speedK = 0, flash = 0, lastHP = null, deadK = 0, t = 0, built = false;
   const dbg = { tier: 0, env: 'day', dusk: 0, night: 0, rays: 0, flare: 0, speed: 0, hurt: 0, splash: 0,
-    pools: 0, bloom: 0, win: 0 };
+    pools: 0, bloom: 0, win: 0, flash: 0 };
 
   function frame(dt) {
     t += dt;
@@ -302,7 +303,7 @@ export function create(ctx) {
 
     dbg.tier = tr; dbg.env = envName; dbg.dusk = dusk; dbg.night = nk; dbg.speed = speedK;
     dbg.hurt = hurt; dbg.splash = splOn ? splash.count : 0; dbg.pools = pools && pools.visible ? pools.count : 0;
-    dbg.win = win;
+    dbg.win = win; dbg.flash = flash;
   }
 
   return {
