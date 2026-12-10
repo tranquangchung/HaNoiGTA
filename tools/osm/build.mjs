@@ -568,13 +568,20 @@ if (lake) {
   }
   spawn.heading = r1(Math.atan2(lakeC[0] - spawn.x, lakeC[1] - spawn.z) * 100) / 100;
 }
-// West Lake = biggest water ring well west of the origin
+// West Lake = biggest water ring well west of the origin. Overpass returns the
+// FULL geometry of border-crossing ways/relations, so rings must be constrained
+// to the world bounds or an out-of-map riverbank relation wins the area contest.
 let tayLake = null, tayA = 0;
-for (const w of waters) {
-  const [cx] = centroid(w.ring);
-  if (cx < -1500) {
+{
+  const TOL = 150;
+  for (const w of waters) {
+    const [cx] = centroid(w.ring);
+    if (cx >= -1500) continue;
+    const bb = bboxOf(w.ring);
+    if (bb.x0 < WX0 - TOL || bb.x1 > WX1 + TOL || bb.z0 < WZ0 - TOL || bb.z1 > WZ1 + TOL) continue;
+    if (bb.x1 - bb.x0 > 4500 || bb.z1 - bb.z0 > 4500) continue; // no lake this big in the bbox
     const a = ringArea(w.ring);
-    if (a > tayA) { tayA = a; const bb = bboxOf(w.ring); tayLake = { x: r1((bb.x0 + bb.x1) / 2), z: r1((bb.z0 + bb.z1) / 2), rx: r1((bb.x1 - bb.x0) / 2), rz: r1((bb.z1 - bb.z0) / 2) }; }
+    if (a > tayA) { tayA = a; tayLake = { x: r1((bb.x0 + bb.x1) / 2), z: r1((bb.z0 + bb.z1) / 2), rx: r1((bb.x1 - bb.x0) / 2), rz: r1((bb.z1 - bb.z0) / 2) }; }
   }
 }
 // Old Quarter centre = densest cluster of 3-6 storey buildings north of the lake
@@ -654,7 +661,7 @@ let trainSt = null;
     const d = dist2(p[0], p[1], ax, az);
     if (d < bestD) { bestD = d; best = { rl, p }; }
   }
-  if (best && bestD < 800 * 800) {
+  if (best && bestD < 1100 * 1100) { // nearest rail to the anchor defines the strip (877 m in real data)
     const pts = best.rl.pts;
     const vi = pts.indexOf(best.p);
     const SEG = 170; // metres each way along the rail
