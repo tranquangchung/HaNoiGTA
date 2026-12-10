@@ -68,9 +68,16 @@ honks for everyone nearby.
 ## Protocol (JSON text frames)
 
 Client → server: `{t:'hello',room,name}`, `{t:'s',p:[x,y,z,heading,speed],f,v,a,d}`,
-`{t:'chat',m}`, `{t:'ev',e:'honk'|'race'}`.
+`{t:'chat',m}`, `{t:'ev',e:'honk'|'race'|'bust'|'racewin'}`.
 
-Server → client: `{t:'welcome',id,room,max,players:[{id,name}]}`, `{t:'full',max}`,
+Server → client: `{t:'welcome',id,room,max,caps,players:[{id,name}]}`, `{t:'full',max}`,
 `{t:'join',id,name}`, `{t:'leave',id}`,
 `{t:'snap',ts,p:[[id,x,y,z,h,speed,onFoot,vehicle,anim,dead,recvDelta],...]}`,
 `{t:'chat',id,name,m}`, `{t:'ev',id,e}`.
+
+Protocol 2 (`caps: 2` in welcome) is backward-compatible both ways: a state may add
+`k` (look `minh`/`lan`), `c` (vehicle colour index), `pc` (garage paint 0xRRGGBB) and
+`m` (ride mode `metro`, `boat:swan`, `boat:canoe`, `grab`, `hidden`); the server then
+appends `[k,c,pc,m]` after `recvDelta` in that player's snapshot row, which old clients
+never read. `bust` / `racewin` are co-op bounty events (one per kind per player per
+30 s); new clients only send them when the server announced `caps >= 2`.
