@@ -218,10 +218,11 @@ export function create(ctx) {
       st.throttle = th; st.brake = br; st.steer = sr;
       const fx = Math.sin(st.heading), fz = Math.cos(st.heading);
       let vl = st.vx * fx + st.vz * fz, vt = st.vx * fz - st.vz * fx;
-      if (th > 0) vl += K.acc * th * dt * (1 - clamp(vl / K.vmax, 0, 1));
+      // thrust fades only near top speed, so the boat really reaches vmax
+      if (th > 0) { const f = clamp(vl / K.vmax, 0, 1); vl += K.acc * th * dt * (1 - f * f * f); }
       if (br > 0) vl -= K.acc * (vl > 0.3 ? 1.4 : 0.5) * br * dt;          // brake, then slow reverse
       vl = clamp(vl, -K.vmax * 0.3, K.vmax);
-      vl -= vl * (th > 0 ? 0.08 : 0.35) * dt;                             // water drag (coasts a lot)
+      if (th <= 0) vl -= vl * 0.35 * dt;                                  // water drag when coasting
       vt *= Math.exp(-1.6 * dt);                                          // boats slide sideways
       // rudder authority: some at standstill (pedal swan / idle thrust), more with speed
       const auth = (0.35 + 0.65 * clamp(Math.abs(vl) / (K.vmax * 0.4), 0, 1));
