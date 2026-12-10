@@ -343,7 +343,7 @@ export function create(ctx) {
   function board(d) {
     const b = boats[docks.indexOf(d)];
     const K = KINDS[d.kind];
-    if (!b || b.state.occupied) return false;
+    if (!b || b.state.occupied || !ps.onFoot) return false;
     if ((ps.money || 0) < K.fee) {
       toast('Không đủ tiền thuê ' + K.vi + ' (' + fmtVND(K.fee) + ')', 'Not enough money to rent the ' + K.en + ' (' + fmtVND(K.fee) + ')', '#ff5544');
       return false;
@@ -383,11 +383,23 @@ export function create(ctx) {
   }
 
   // ---------------- per step ----------------
-  const stats = { rides: 0, exits: 0, refused: 0 };
+  const stats = { rides: 0, exits: 0, refused: 0, beached: 0 };
   let hintT = 0;
   function update(h) {
     if (!ctx.state.started) return;
-    const riding = boatOf(ps.vehicle);
+    let riding = boatOf(ps.vehicle);
+    // something teleported the player while boating (police bust, mission
+    // start): a boat on dry land could never move or reach its dock again, so
+    // drop the player there on foot and send the boat home.
+    if (riding && !ps.dead && !waterOf(riding.type)(riding.state.x, riding.state.z)) {
+      const x = riding.state.x, z = riding.state.z;
+      player.detachVehicle();
+      player.teleport(x, z, ps.heading);
+      riding.moor();
+      riding = null;
+      stats.beached++;
+      toast('Thuyền đã được đưa về bến', 'The boat was returned to its dock', '#9ad0ff');
+    }
     for (const b of boats) {
       if (b === riding) continue;
       if (b.state.occupied) b.moor();              // dropped by something else (death etc.)
