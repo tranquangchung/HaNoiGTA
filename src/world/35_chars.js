@@ -541,6 +541,10 @@ function bakePose(lib, tplIdx, pose, hat) {
 
 // ---- distance renderer: ≤maxNear skinned clones, rest = impostor instances --
 const CAP = 40;                     // impostor instances per combo mesh
+// Impostors beyond this distance are not drawn at all: a 1.7 m figure is a
+// pixel or two there and mostly lost in the fog, but it still cost a full
+// baked character (~3-4k triangles) in the main pass, the shadow pass and AO.
+const FAR = 240, FAR2 = FAR * FAR;
 
 function CharRenderer(lib, parent) {
   const THREE = lib.THREE;
@@ -552,36 +556,48 @@ function CharRenderer(lib, parent) {
 
   function comboKey(e) { return e.tpl + '|' + e.pose + '|' + (e.hat || 0); }
 
+  // Slots are kept dense: mesh.count == number of live instances, so empty
+  // capacity is never drawn (it used to draw all CAP instances, scaled to 0).
   function ensureSlot(e) {
-    if (e.slot) return;
     const key = comboKey(e);
+    if (e.slot) {
+      if (e.slot[0].userData.key === key) return;
+      releaseSlot(e);                // pose/hat changed: move to the right bake
+    }
     let c = combos.get(key);
-    if (!c) { c = { meshes: [], free: [] }; combos.set(key, c); }
-    let mesh = c.meshes[c.meshes.length - 1];
-    if (!mesh || !c.free.length) {
+    if (!c) { c = { meshes: [] }; combos.set(key, c); }
+    let mesh = null;
+    for (const m of c.meshes) if (m.userData.owners.length < CAP) { mesh = m; break; }
+    if (!mesh) {
       mesh = new THREE.InstancedMesh(bakePose(lib, e.tpl, e.pose, e.hat), lib.material, CAP);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.castShadow = true;
-      _m4.makeScale(0, 0, 0);
-      for (let i = 0; i < CAP; i++) mesh.setMatrixAt(i, _m4);
-      mesh.instanceMatrix.needsUpdate = true;
+      mesh.count = 0;
+      mesh.userData.owners = [];
+      mesh.userData.key = key;
       parent.add(mesh);
       c.meshes.push(mesh);
-      c.free.length = 0;
-      for (let i = CAP - 1; i >= 0; i--) c.free.push(i);
     }
-    const mi = c.meshes.indexOf(mesh);
-    e.slot = [mi, c.free.pop(), mesh];
+    const owners = mesh.userData.owners;
+    e.slot = [mesh, owners.length];
+    owners.push(e);
+    mesh.count = owners.length;
   }
 
   function releaseSlot(e) {
     if (!e.slot) return;
-    const [, idx, mesh] = e.slot;
-    _m4.makeScale(0, 0, 0);
-    mesh.setMatrixAt(idx, _m4);
-    let c = combos.get(comboKey(e));
-    // slot belongs to the combo mesh it was created from; push back to that mesh's free list
-    for (const [k, cc] of combos) if (cc.meshes.includes(mesh)) { cc.free.push(idx); break; }
+    const [mesh, idx] = e.slot;
+    const owners = mesh.userData.owners;
+    const last = owners.pop();
+    if (last !== e) {                // move the last instance into the hole
+      owners[idx] = last;
+      last.slot[1] = idx;
+      mesh.getMatrixAt(owners.length, _m4);
+      mesh.setMatrixAt(idx, _m4);
+    }
+    mesh.count = owners.length;
+    mesh.instanceMatrix.needsUpdate = true;
     e.slot = null;
   }
 
@@ -591,8 +607,9 @@ function CharRenderer(lib, parent) {
     const thresh = order[Math.min(maxNear, order.length) - 1].d2;
     let nearCount = 0;
     for (const e of entries) {
-      const stay = e.near && e.d2 <= thresh * 1.4 && nearCount < maxNear + 6;
-      const enter = !e.near && e.d2 <= thresh;
+      // full skinned rigs only within FAR: the "nearest 40" may be 700 m away
+      const stay = e.near && e.d2 <= thresh * 1.4 && e.d2 <= FAR2 && nearCount < maxNear + 6;
+      const enter = !e.near && e.d2 <= thresh && e.d2 <= FAR2;
       e.near = stay || enter;
       if (e.near) nearCount++;
     }
@@ -643,23 +660,25 @@ function CharRenderer(lib, parent) {
           e.char.update(dt);
           releaseSlot(e);
         } else {
+          if (e.char) { e.char.group.visible = false; parent.remove(e.char.group); }
+          if (e.d2 > FAR2) { releaseSlot(e); continue; }
           ensureSlot(e);
           _e.set(0, e.heading, 0);
           _q.setFromEuler(_e);
           _v.set(e.x, e.y, e.z);
           _s.setScalar(e.scale);
           _m4.compose(_v, _q, _s);
-          e.slot[2].setMatrixAt(e.slot[1], _m4);
-          if (e.char) { e.char.group.visible = false; parent.remove(e.char.group); }
+          e.slot[0].setMatrixAt(e.slot[1], _m4);
         }
       }
       for (const c of combos.values())
-        for (const m of c.meshes) m.instanceMatrix.needsUpdate = true;
+        for (const m of c.meshes) if (m.count > 0) m.instanceMatrix.needsUpdate = true;
     },
     stats() {
-      let near = 0, built = 0;
-      for (const e of entries) { if (e.near) near++; if (e.char) built++; }
-      return { total: entries.length, near, built };
+      let near = 0, built = 0, imp = 0, drawn = 0;
+      for (const e of entries) { if (e.near) near++; if (e.char) built++; if (e.slot) imp++; }
+      for (const c of combos.values()) for (const m of c.meshes) drawn += m.count;
+      return { total: entries.length, near, built, impostors: imp, drawn };
     },
   };
   return api;
