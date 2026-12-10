@@ -2285,35 +2285,45 @@ export function buildCity(THREE, opts = {}) {
   meshOf(flat, false);
   meshOf(flatDS, true);
   // textured asphalt + tiled sidewalk ribbons (UV-preserving merge)
-  roadMat.onBeforeCompile = (sh) => {
-    sh.uniforms.uWet = nightU.wet; sh.uniforms.uRTime = nightU.time;
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRdW;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRdW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-        uniform float uWet; uniform float uRTime; varying vec3 vRdW;
-        float rdH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        float rdN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(rdH(i), rdH(i + vec2(1, 0)), f.x), mix(rdH(i + vec2(0, 1)), rdH(i + vec2(1, 1)), f.x), f.y); }`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        float rdPud = 0.0;
-        if (uWet > 0.01) {
-          float n = rdN(vRdW.xz * 0.16) * 0.65 + rdN(vRdW.xz * 0.53 + 7.0) * 0.35;
-          rdPud = smoothstep(0.52, 0.66, n) * smoothstep(0.15, 0.85, uWet);
-          diffuseColor.rgb *= 1.0 - 0.32 * uWet - 0.28 * rdPud;
-        }`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.03, rdPud);`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if (rdPud > 0.0) {
-          // flat water surface + rain ripples (two scrolling noise layers)
-          vec2 rp = vRdW.xz * 2.3;
-          float r1 = rdN(rp + vec2(uRTime * 1.7, 0.0)) - rdN(rp + vec2(0.0, uRTime * 1.9) + 3.1);
-          float r2 = rdN(rp * 1.7 - vec2(uRTime * 1.3, 0.0)) - rdN(rp * 1.7 + vec2(0.0, uRTime * 1.1) + 9.4);
-          normal = normalize(mix(normal, nonPerturbedNormal, rdPud) + vec3(r1, r2, 0.0) * 0.06 * uWet);
-        }`);
-  };
+  // wet look (driven by nightU.wet from addons/gfx.js): darker surface, glossy
+  // puddles from world-space noise, rain ripples. k = puddle threshold (higher =
+  // fewer, smaller puddles); gloss = extra wet gloss for materials main.js does
+  // not already make glossy. Distinct cache keys: the two variants differ in code.
+  function wetShader(mat, key, k, gloss) {
+    mat.customProgramCacheKey = () => key;
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uWet = nightU.wet; sh.uniforms.uRTime = nightU.time;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRdW;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRdW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+          uniform float uWet; uniform float uRTime; varying vec3 vRdW;
+          float rdH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float rdN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(rdH(i), rdH(i + vec2(1, 0)), f.x), mix(rdH(i + vec2(0, 1)), rdH(i + vec2(1, 1)), f.x), f.y); }`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float rdPud = 0.0;
+          if (uWet > 0.01) {
+            float n = rdN(vRdW.xz * 0.16) * 0.65 + rdN(vRdW.xz * 0.53 + 7.0) * 0.35;
+            rdPud = smoothstep(${k.toFixed(2)}, ${(k + 0.14).toFixed(2)}, n) * smoothstep(0.15, 0.85, uWet);
+            diffuseColor.rgb *= 1.0 - 0.32 * uWet - 0.28 * rdPud;
+          }`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          roughnessFactor *= 1.0 - ${gloss.toFixed(2)} * uWet;
+          roughnessFactor = mix(roughnessFactor, 0.03, rdPud);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          if (rdPud > 0.0) {
+            // flat water surface + rain ripples (two scrolling noise layers)
+            vec2 rp = vRdW.xz * 2.3;
+            float r1 = rdN(rp + vec2(uRTime * 1.7, 0.0)) - rdN(rp + vec2(0.0, uRTime * 1.9) + 3.1);
+            float r2 = rdN(rp * 1.7 - vec2(uRTime * 1.3, 0.0)) - rdN(rp * 1.7 + vec2(0.0, uRTime * 1.1) + 9.4);
+            normal = normalize(mix(normal, nonPerturbedNormal, rdPud) + vec3(r1, r2, 0.0) * 0.06 * uWet);
+          }`);
+    };
+  }
+  wetShader(roadMat, 'wet-road', 0.52, 0.0);   // main.js already glosses roadMat when wet
+  wetShader(paveMat, 'wet-pave', 0.60, 0.45);  // sidewalks: wet sheen + fewer, smaller puddles
   meshUV(roadG, roadMat);   // CC0 asphalt_02 PBR — exported so weather can wet it at night
   meshUV(walkG, paveMat);   // CC0 brick_pavement_02: ~25cm faded pavers
   meshUV(plasG, new THREE.MeshStandardMaterial({   // Turtle Tower: aged plaster PBR
