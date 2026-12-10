@@ -4,4 +4,22 @@
 export const ADDONS = [
   'perf',
   'achieve',     // "Thành tựu" achievements, ` toggles the list
+  'boats',
+  'duo',
+  'gfx',
+  'metro',
+  'help',
+  'settings',
+  'feed',
+  'radio',
+  'phone',
+  'trade',
+  'life',
+  'fuel',
+  'wanted',
+  'collect',
+  'garage',
+  'events',
+  'festival',
+  'mp',
 ];

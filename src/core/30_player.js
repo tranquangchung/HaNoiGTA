@@ -146,6 +146,9 @@ export function createPlayer(THREE, city, opts) {
   opts = opts || {};
   const ch = buildCharacter(THREE);
   const group = new THREE.Group();
+  // YXZ: heading first, then local pitch/roll — body lean and landing squash
+  // stay in the character's own frame (natural-movement)
+  group.rotation.order = 'YXZ';
   group.add(ch.rig);
   // round 4: real rigged courier through 35_chars.js when the lib is loaded;
   // the boxy "Minh" above stays as the fallback rig (ch.rig hidden while used)
@@ -220,9 +223,25 @@ export function createPlayer(THREE, city, opts) {
       // to EXACTLY zero; this.yaw/this.pitch are never written by the shake,
       // so angles return to their deterministic values when it ends.
       shakeT: 0, shakeDur: 0, shakeAmp: 0, shakeSeed: 0, lastImpactT: -99,
+      baseFov: 0, fovCur: 0, followY: null,
       update(cam, dt) {
         this.t += dt;
-        const headY = state.y + (state.onFoot ? 1.45 : 1.02);
+        // natural-movement: follow height is smoothed (soft on jumps, filters
+        // vehicle suspension bob) but never lags a deck/ramp by much; the
+        // look-at target keeps the exact xz so mouse orbit stays exact.
+        const headTrue = state.y + (state.onFoot ? 1.45 : 1.02);
+        if (this.followY === null || this.snap) this.followY = headTrue;
+        else this.followY += (headTrue - this.followY) *
+          (1 - Math.exp(-((state.onFoot && !state.onGround) ? 4.5 : 10) * dt));
+        if (Math.abs(headTrue - this.followY) > 1.5) this.followY = headTrue;
+        const headY = this.fpv ? headTrue : this.followY;
+        // speed FOV: +5 deg sprinting on foot, up to +10 deg at vehicle top speed
+        if (!this.baseFov) this.baseFov = this.fovCur = cam.fov;
+        const fovT = this.baseFov + (state.onFoot
+          ? clamp((state.speed - TUN.walk) / (TUN.run - TUN.walk), 0, 1) * 5
+          : clamp((state.speed - 4) / 24, 0, 1) * 10) * (this.fpv ? 0.6 : 1);
+        this.fovCur += (fovT - this.fovCur) * (1 - Math.exp(-3 * dt));
+        if (Math.abs(this.fovCur - cam.fov) > 1e-3) { cam.fov = this.fovCur; cam.updateProjectionMatrix(); }
         // auto-follow vehicle heading while driving, unless mouse used recently
         if (!state.onFoot && state.speed > 2.5 && this.t - this.lastMouseT > 2.0)
           this.yaw += angDiff(this.yaw, state.heading) * (1 - Math.exp(-1.7 * dt));
@@ -281,6 +300,19 @@ export function createPlayer(THREE, city, opts) {
   };
 
   let phase = 0, prevEnter = 0, prevJump = 0, jumpQueued = false;
+  // natural-movement locomotion state: yaw rate (rad/s) for eased, rate-
+  // limited turning; smoothed forward accel + roll for body lean; landing
+  // squash timer; visual step-up offset (y snaps, the mesh eases after it)
+  const loco = { yawRate: 0, accF: 0, prevSpd: 0, lean: 0, pitch: 0,
+    landT: 0, landAmp: 0, yOff: 0, prevY: 0 };
+  const LAND_DUR = 0.24;
+  function resetMotion() {   // teleports / mount / dismount / respawn
+    loco.yawRate = 0; loco.accF = 0; loco.prevSpd = 0; loco.lean = 0; loco.pitch = 0;
+    loco.landT = 0; loco.yOff = 0; loco.prevY = state.y;
+    riding.acc = 0; riding.pitch = 0; riding.roll = 0; leanOut.ok = false;
+    riding.prevSpd = state.vehicle ? (state.vehicle.state.speed || 0) : 0;
+    group.scale.set(1, 1, 1);
+  }
   let prevPunch = 0, prevKick = 0;   // F/G edge triggers (melee, 2026-12-09)
 
   // deck-follow (bridge fix, 2026-12-09): surface height under a point — 0
@@ -298,6 +330,7 @@ export function createPlayer(THREE, city, opts) {
     state.y = groundAt(state.x, state.z);   // deck-follow: mount at surface height
     state.radius = v.dims.r;
     player.camera.dist = Math.max(player.camera.dist, 5.0);
+    resetMotion();
   }
   function detachVehicle() {
     const v = state.vehicle;
@@ -315,8 +348,53 @@ export function createPlayer(THREE, city, opts) {
     v.state.occupied = false;
     state.vx = state.vz = state.vy = 0;
     state.y = groundAt(state.x, state.z);   // deck-follow: dismount at surface height
+    resetMotion();
     player.camera.snap = true;
   }
+
+  // ---- riding visuals (natural-movement) ------------------------------------
+  // The vehicle's model lives in group.children[0] ("body", 32_vehicles.js),
+  // which rolls (turn lean), pitches (accel) and bobs (suspension).
+  const _seatP = new THREE.Vector3();
+  const riding = { acc: 0, prevSpd: 0, pitch: 0, roll: 0 };
+  const vehicleBody = (v) => (v.group.children[0] && v.group.children[0].isObject3D) ? v.group.children[0] : v.group;
+  const _lq = new THREE.Quaternion(), _lp = new THREE.Quaternion(), _lax = new THREE.Vector3();
+  let leanBone = null;
+  // Rotate `bone` by a world-space rotation (axis in vehicle frame), applied
+  // in its parent's space so it works whatever the bone's local axes are.
+  function rotBoneWorld(bone, axisLocalToVeh, ang, vq) {
+    if (!bone || !bone.parent || Math.abs(ang) < 1e-5) return;
+    _lax.copy(axisLocalToVeh).applyQuaternion(vq);
+    _lq.setFromAxisAngle(_lax, ang);
+    bone.parent.updateWorldMatrix(true, false);
+    bone.parent.getWorldQuaternion(_lp);
+    const inv = _qA.copy(_lp).invert();
+    inv.multiply(_lq).multiply(_lp);
+    bone.quaternion.premultiply(inv);
+  }
+  const AX_X = new THREE.Vector3(1, 0, 0), AX_Z = new THREE.Vector3(0, 0, 1);
+  function riderLeanPose(v) {
+    // upper body only (legs stay on the pegs): forward/back from accel,
+    // extra roll into the turn. Runs after the mixer, before the arm IK.
+    if (!pchar) {                       // boxy rig: torso Euler is ours
+      ch.torso.rotation.set(0.12 + riding.pitch, 0, riding.roll);
+      return;
+    }
+    if (!leanBone) leanBone = pchar.group.getObjectByName('Torso') ||
+      pchar.group.getObjectByName('Spine') || pchar.group.getObjectByName('Chest');
+    if (!leanBone) return;
+    // a bone the clip does not key keeps our last write: restore its base
+    // first so the overlay never accumulates frame over frame
+    if (leanOut.ok && leanBone.quaternion.equals(leanOut.q)) leanBone.quaternion.copy(leanOut.base);
+    leanOut.base.copy(leanBone.quaternion);
+    const vb = vehicleBody(v);
+    vb.getWorldQuaternion(_vq);
+    // +X axis: +Y tips toward +Z (forward); +Z axis: + tips toward -X (rider's right)
+    rotBoneWorld(leanBone, AX_X, riding.pitch, _vq);
+    rotBoneWorld(leanBone, AX_Z, riding.roll, _vq);
+    leanOut.q.copy(leanBone.quaternion); leanOut.ok = true;
+  }
+  const leanOut = { ok: false, q: new THREE.Quaternion(), base: new THREE.Quaternion() };
 
   player.attachVehicle = attachVehicle;
   player.detachVehicle = detachVehicle;
@@ -332,6 +410,7 @@ export function createPlayer(THREE, city, opts) {
       v.state.vx = v.state.vz = 0;
       v.state.speed = 0;
     }
+    resetMotion();
     player.camera.snap = true;
   };
 
@@ -401,8 +480,8 @@ export function createPlayer(THREE, city, opts) {
 
   function riderArmIK(v) {
     if (!v || !v.group) return;
-    const g = v.group;
-    g.updateMatrixWorld(true);        // stale-matrixWorld trap: refresh first
+    const g = vehicleBody(v);         // body frame: grips lean with the bike
+    v.group.updateMatrixWorld(true);  // stale-matrixWorld trap: refresh first
     group.updateMatrixWorld(true);    // rider pose was written earlier this frame
     g.getWorldQuaternion(_vq);
     for (let i = 0; i < 2; i++) { _iw[i].copy(GRIPS[i]); g.localToWorld(_iw[i]); }
@@ -475,6 +554,27 @@ export function createPlayer(THREE, city, opts) {
     group.translateZ(0.10 * k);                      // small forward lunge
   }
 
+  // ---- appearance swap (dual protagonists) ---------------------------------
+  // player.setLook({ tpl, palette, hatColor }) replaces the rigged character
+  // (35_chars template index + colours). Cached bone refs are dropped so IK,
+  // attack and lean overlays re-resolve on the new skeleton. No-op without
+  // the char lib (boxy fallback rig keeps its look). Returns true on success.
+  player.setLook = function (look) {
+    const lb = opts.lib || getLib();
+    if (!lb || !look) return false;
+    const nc = lb.spawn(look.tpl, { pose: 'stand', palette: look.palette,
+      hat: 'helmet', hatColor: look.hatColor });
+    if (pchar) { group.remove(pchar.group); pchar.mixer.stopAllAction(); pchar.dispose(); }
+    pchar = nc;
+    player.pchar = nc;
+    nc.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+    if (nc.hat) nc.hat.visible = !state.onFoot;
+    ch.rig.visible = false;
+    group.add(nc.group);
+    ikBones = null; atkBones = null; leanBone = null; leanOut.ok = false;
+    return true;
+  };
+
   // ---- main update ---------------------------------------------------------
   player.update = function (dt, input, ctx) {
     input = input || EMPTY_INPUT;
@@ -510,6 +610,7 @@ export function createPlayer(THREE, city, opts) {
         if (city && typeof city.groundY === 'function') state.y = city.groundY(state.x, state.z);
         state.onGround = true; state.vy = 0;
         if (ctx && ctx.hud && ctx.hud.toast) ctx.hud.toast('HỒI SINH', 'Respawned — full health', '#8f8');
+        resetMotion();
         player.camera.snap = true;
       }
       return;   // frozen while down: no movement, no melee, no water net
@@ -527,8 +628,10 @@ export function createPlayer(THREE, city, opts) {
     // pointer lock OR drag-orbit). lastMouseT makes the vehicle auto-follow
     // below yield to the user IMMEDIATELY and never fight it.
     if (input.mouseDx !== 0 || input.mouseDy !== 0) {
-      cam.yaw += input.mouseDx * 0.0026;
-      cam.pitch = clamp(cam.pitch + input.mouseDy * 0.0022, 0.06, 1.25);
+      // sens / invertY: player settings (addons/settings.js), default 1 / false
+      const sens = cam.sens > 0 ? cam.sens : 1;
+      cam.yaw += input.mouseDx * 0.0026 * sens;
+      cam.pitch = clamp(cam.pitch + input.mouseDy * 0.0022 * sens * (cam.invertY ? -1 : 1), 0.06, 1.25);
       cam.lastMouseT = cam.t;
       input.mouseDx = 0; input.mouseDy = 0;
     }
@@ -587,11 +690,32 @@ export function createPlayer(THREE, city, opts) {
         if (state.staminaLock) run = false;
       }
       const spd = ml > 0.01 ? (run ? TUN.run : TUN.walk) : 0;
-      state.vx = damp(state.vx, mx * spd, 12, dt);
-      state.vz = damp(state.vz, mz * spd, 12, dt);
-      if (ml > 0.01) {
-        const want = Math.atan2(mx, mz);
-        state.heading += angDiff(state.heading, want) * (1 - Math.exp(-10 * dt));
+      // natural-movement: acceleration-limited velocity (start/stop inertia)
+      // instead of a near-instant exponential. Ground accel 16 m/s^2 (sprint
+      // in ~0.3 s), braking 18 m/s^2, weak air control; the accel eases out
+      // over the last ~1 m/s so arrival at cruise speed has no jerk.
+      {
+        const tvx = mx * spd, tvz = mz * spd;
+        const dvx = tvx - state.vx, dvz = tvz - state.vz;
+        const dl = Math.hypot(dvx, dvz);
+        if (dl > 1e-6) {
+          const gaining = spd > 0 && (tvx * state.vx + tvz * state.vz) >= -0.01;
+          let A = !state.onGround ? 4 : gaining ? 16 : 18;
+          A *= clamp(dl / 1.2 + 0.25, 0.25, 1);
+          const k = Math.min(1, A * dt / dl);
+          state.vx += dvx * k; state.vz += dvz * k;
+        }
+      }
+      // rate-limited, eased turning: yaw rate chases a proportional target
+      // (ease-in) and is capped (pivot fast at rest, wider arcs at a sprint)
+      {
+        let wantRate = 0;
+        if (ml > 0.01) wantRate = angDiff(state.heading, Math.atan2(mx, mz)) * 7;   // critically damped w/ k=28
+        const sp0 = Math.hypot(state.vx, state.vz);
+        const maxRate = lerp(11.5, 7.5, clamp(sp0 / TUN.run, 0, 1));
+        wantRate = clamp(wantRate, -maxRate, maxRate);
+        loco.yawRate += (wantRate - loco.yawRate) * (1 - Math.exp(-28 * dt));
+        state.heading += loco.yawRate * dt;
       }
       state.speed = Math.hypot(state.vx, state.vz);
 
@@ -604,7 +728,11 @@ export function createPlayer(THREE, city, opts) {
         state.y += state.vy * dt;
         // deck-follow: land on the surface underfoot (bridge decks), not 0
         const gyl = groundAt(state.x, state.z);
-        if (state.y <= gyl) { state.y = gyl; state.vy = 0; state.onGround = true; }
+        if (state.y <= gyl) {
+          // landing squash amplitude from impact speed (natural-movement)
+          loco.landAmp = clamp(-state.vy / 9, 0.25, 1); loco.landT = LAND_DUR;
+          state.y = gyl; state.vy = 0; state.onGround = true;
+        }
       }
 
       state.x += state.vx * dt;
@@ -627,6 +755,7 @@ export function createPlayer(THREE, city, opts) {
         // face the swing (user 2026-12-09 "F/G → không có hiện tượng gì"):
         // heading snaps to camera-forward so a whiff still SHOWS the aim
         state.heading = Math.atan2(fx, fz);
+        loco.yawRate = 0;
         // arm the visible swing overlay (attackPose, end of update)
         state.attackT = kick ? 0.38 : 0.26;
         state.attackKind = kick ? 'kick' : 'punch';
@@ -679,13 +808,38 @@ export function createPlayer(THREE, city, opts) {
       // walk cycle: real rig clips keyed by speed (playbackRate = mps/base
       // kills foot-slide); boxy rig keeps the procedural pose + bob
       const runF = clamp((state.speed - TUN.walk) / (TUN.run - TUN.walk), 0, 1);
+      // body lean (natural-movement): roll into turns ~ yawRate*speed, pitch
+      // forward when accelerating / back when braking; landing squash.
+      loco.accF += ((state.speed - loco.prevSpd) / Math.max(dt, 1e-4) - loco.accF) * (1 - Math.exp(-10 * dt));
+      loco.prevSpd = state.speed;
+      const onG = state.onGround;
+      loco.lean = damp(loco.lean, onG ? clamp(-loco.yawRate * state.speed * 0.022, -0.16, 0.16) : 0, 9, dt);
+      loco.pitch = damp(loco.pitch, onG ? clamp(loco.accF * 0.011, -0.09, 0.11) + runF * 0.04 : 0, 8, dt);
+      let sq = 0;
+      if (loco.landT > 0) {
+        loco.landT = Math.max(0, loco.landT - dt);
+        const u = 1 - loco.landT / LAND_DUR;              // 0 -> 1
+        sq = Math.sin(Math.PI * u) * 0.11 * loco.landAmp;  // exactly 0 at end
+      }
+      // step-up/down smoothing: y snaps (collision truth), mesh eases after
+      if (onG && Math.abs(state.y - loco.prevY) > 0.04 && Math.abs(state.y - loco.prevY) < 0.6)
+        loco.yOff -= state.y - loco.prevY;
+      loco.prevY = state.y;
+      loco.yOff = Math.abs(loco.yOff) < 1e-4 ? 0 : loco.yOff * Math.exp(-14 * dt);
+      group.scale.set(1 + sq * 0.45, 1 - sq, 1 + sq * 0.45);
+      group.rotation.set(loco.pitch, state.heading, loco.lean);
       if (pchar) {
-        pchar.setPose(state.speed < 0.15 ? 'stand'
-          : state.speed < TUN.walk + 0.5 ? 'walk'
-          : state.speed < TUN.run - 0.6 ? 'jog' : 'run');
+        // hysteresis on clip choice so a speed hovering at a threshold does
+        // not flicker between clips; 35_chars keeps foot phase on the switch
+        const s0 = state.speed, cp = pchar.pose;
+        let pose;
+        if (s0 < (cp === 'stand' ? 0.3 : 0.15)) pose = 'stand';
+        else if (s0 < (cp === 'jog' || cp === 'run' ? TUN.walk + 0.2 : TUN.walk + 0.5)) pose = 'walk';
+        else if (s0 < (cp === 'run' ? TUN.run - 0.9 : TUN.run - 0.6)) pose = 'jog';
+        else pose = 'run';
+        pchar.setPose(pose);
         pchar.setSpeed(state.speed);
-        group.position.set(state.x, state.y, state.z);
-        group.rotation.y = state.heading;
+        group.position.set(state.x, state.y + loco.yOff, state.z);
       } else {
       const stride = lerp(0.85, 1.45, runF);
       phase += (state.speed / stride) * Math.PI * 2 * dt;
@@ -695,8 +849,7 @@ export function createPlayer(THREE, city, opts) {
       });
       // body bob + ground placement
       const bob = state.onGround ? Math.abs(Math.sin(phase)) * 0.045 * (amp / 0.95) : 0;
-      group.position.set(state.x, state.y + bob, state.z);
-      group.rotation.y = state.heading;
+      group.position.set(state.x, state.y + bob + loco.yOff, state.z);
       }
 
       // enter vehicle (edge-triggered)
@@ -745,20 +898,33 @@ export function createPlayer(THREE, city, opts) {
         // seat — compensate 0.81 below the seat anchor (hips land ~8cm on it).
         // If the lib restores root motion / applies DRIVE_DROP internally,
         // change back to 0.42.
-        const seat = v.group.localToWorld(v.seatLocal.clone());
-        // lean the rider 10 cm toward the bars (batch 2026-12-09): the drive
-        // clip's arms are ~10 cm short of the grip tube from the pure seat
-        // anchor — the arm IK below closes the rest.
-        const leanX = Math.sin(vs.heading) * 0.10, leanZ = Math.cos(vs.heading) * 0.10;
+        // Rider rides the vehicle BODY frame (natural-movement): the body
+        // group carries the turn lean, accel pitch and suspension bob, so the
+        // rider now leans/bobs with the bike instead of staying bolt upright.
+        // Rider origin = seat anchor, 10 cm toward the bars (batch 2026-12-09:
+        // the drive clip's arms are ~10 cm short; arm IK closes the rest) and
+        // 0.81 below the seat (35_chars retargets quaternion-only, so the
+        // drive clip's hips do not drop; boxy rig uses 0.78).
+        const vb = vehicleBody(v);
+        vb.updateWorldMatrix(true, false);
+        _seatP.set(v.seatLocal.x, v.seatLocal.y - (pchar ? 0.81 : 0.78), v.seatLocal.z + 0.10);
+        vb.localToWorld(_seatP);
         if (pchar) {
           pchar.setPose('drive');
           pchar.setSpeed(vs.speed);
-          group.position.set(seat.x + leanX, seat.y - 0.81, seat.z + leanZ);
         } else {
-          group.position.set(seat.x + leanX, seat.y - 0.78, seat.z + leanZ);
           poseCharacter(ch, { phase: 0, amp: 0, runF: 0, air: false, t: cam.t, rider: true });
         }
-        group.rotation.y = vs.heading;
+        group.position.copy(_seatP);
+        vb.getWorldQuaternion(group.quaternion);
+        group.scale.set(1, 1, 1);
+        // torso lean drivers: smoothed longitudinal accel (forward on gas,
+        // back on brake) and extra roll into the turn on top of the bike's
+        riding.acc += ((vs.speed - riding.prevSpd) / Math.max(dt, 1e-4) - riding.acc) * (1 - Math.exp(-6 * dt));
+        riding.prevSpd = vs.speed;
+        riding.pitch = damp(riding.pitch, clamp(riding.acc * 0.028, -0.2, 0.16), 7, dt);
+        riding.roll = damp(riding.roll, (vs.lean || 0) * 0.6, 8, dt);
+        player.riderLean = riding.pitch;
 
         // engine audio hook (every frame while driving)
         if (ctx && ctx.audio && ctx.audio.engine)
@@ -783,7 +949,10 @@ export function createPlayer(THREE, city, opts) {
         (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
       if (gs0 && gs0.waterRespawns === undefined) gs0.waterRespawns = 0;
     }
+    // boats (addons/boats.js) are vehicles with onWater = true: riding one on
+    // the water is not "falling in", so the net skips them.
     if (city && typeof city.waterAt === 'function' &&
+        !(state.vehicle && state.vehicle.onWater) &&
         city.waterAt(state.x, state.z, state.y)) {
       const sh = typeof city.shoreNear === 'function'
         ? city.shoreNear(state.x, state.z) : null;
@@ -821,7 +990,9 @@ export function createPlayer(THREE, city, opts) {
       }
       console.log('[water] respawn -> shore', nx.toFixed(1), nz.toFixed(1),
         'health', state.health, 'waterRespawns', gs ? gs.waterRespawns : '?');
+      resetMotion();
       group.position.set(state.x, state.y, state.z);
+      group.rotation.set(0, state.heading, 0);
       player.camera.snap = true;
     }
 
@@ -844,7 +1015,11 @@ export function createPlayer(THREE, city, opts) {
     if (pchar) pchar.update(dt);   // step the player's AnimationMixer
     // hands ON the grips (batch 2026-12-09): runs after the mixer/pose so it
     // overrides the clip's arm rotations; both rigs (pchar bones, boxy sh/el).
-    if (state.vehicle && !state.dead) riderArmIK(state.vehicle);
+    if (state.vehicle && !state.dead) {
+      group.updateMatrixWorld(true);
+      riderLeanPose(state.vehicle);
+      riderArmIK(state.vehicle);
+    }
     // F/G swing overlay: decays with dt, applied after mixer so it wins
     if (state.attackT > 0) {
       state.attackT = Math.max(0, state.attackT - dt);

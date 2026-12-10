@@ -19,7 +19,10 @@ Direct file pattern: `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/<i
 |---|---|---|
 | kloofendal_48d_partly_cloudy (1k .hdr) | scene.environment via RGBELoader + PMREM | https://polyhaven.com/a/kloofendal_48d_partly_cloudy |
 
-Direct file: `https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_1k.hdr`
+| venice_sunset (1k .hdr) | sunset/dawn environment (addons/gfx.js) | https://polyhaven.com/a/venice_sunset |
+| shanghai_bund (1k .hdr) | night-city environment, neon reflections (addons/gfx.js) | https://polyhaven.com/a/shanghai_bund |
+
+Direct file pattern: `https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/<id>_1k.hdr`
 
 ## Characters (round 4 — Quaternius, CC0-1.0)
 All character models are by **Quaternius** (quaternius.com), licensed **CC0 1.0**

@@ -1,0 +1,1144 @@
+// life.js — Hanoi street life:
+//   * famous eateries (real names) at street-side spots with signs, floating
+//     labels, opening hours and time-of-day menus; food heals and gives buffs
+//     (egg coffee = run faster, bún chả = damage reduction, bia hơi = tipsy:
+//     camera sway + CSGT breath test raises police heat when riding near police)
+//   * street job "Bán bánh mì": push a cart / carry a box, serve waving customers
+//   * night event "Bắt trộm chó": chase the dog-thief scooter, ram or punch it
+// Keys: B = food menu (only near one of these stalls), Y = start/stop the job
+// at the Bánh mì 25 stall. Persistence: localStorage 'hanoi36_life'.
+import { TUN, LAYOUT } from '../core/00_const.js';
+import { buildScooter, buildCar } from '../world/36_scooter.js';
+import { getLib } from '../world/35_chars.js';
+import { PLACES, BUFFS, TUNE, CHECKPOINTS, CHECK_HOURS, CUSTOMER_LINES } from './life_data.js';
+
+const SAVE_KEY = 'hanoi36_life';
+const TAU = Math.PI * 2;
+const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
+const pad2 = (n) => (n < 10 ? '0' : '') + n;
+const fmtHours = (hs) => hs.map(([a, b]) => pad2(a % 24) + ':00–' + pad2(b % 24) + ':00').join(', ');
+function inHours(hs, h) {
+  for (const [a, b] of hs) if (a < b ? (h >= a && h < b) : (h >= a || h < b)) return true;
+  return false;
+}
+function angDiff(a, b) {
+  let d = (b - a) % TAU;
+  if (d > Math.PI) d -= TAU;
+  if (d < -Math.PI) d += TAU;
+  return d;
+}
+
+export function create(ctx) {
+  const { THREE, scene } = ctx;
+  const city = ctx.city;
+  if (!city || !city.roads) return null;
+  const roads = city.roads;
+  const lib = getLib();
+  const BASE_RUN = TUN.run, BASE_WALK = TUN.walk;
+
+  const root = new THREE.Group();
+  root.name = 'life';
+  scene.add(root);
+
+  // ---------------- shared materials / geometry ----------------
+  const matCache = new Map();
+  const lam = (c) => {
+    let m = matCache.get(c);
+    if (!m) { m = new THREE.MeshLambertMaterial({ color: c }); matCache.set(c, m); }
+    return m;
+  };
+  const gBox = new THREE.BoxGeometry(1, 1, 1);
+  const gCyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
+  const gPole = new THREE.CylinderGeometry(0.04, 0.04, 1, 6);
+  const box = (parent, mat, sx, sy, sz, x, y, z) => {
+    const m = new THREE.Mesh(gBox, mat);
+    m.scale.set(sx, sy, sz); m.position.set(x, y, z);
+    m.userData.noCast = true;
+    parent.add(m);
+    return m;
+  };
+
+  // canvas label (name + status line) -> sprite
+  function makeLabel(w, h) {
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    labelSprites.push(spr);
+    return { cv, tex, spr };
+  }
+  // floating labels fade out right next to the camera, where a 3 m sprite
+  // would otherwise cover half the screen (and the HUD behind it)
+  const labelSprites = [];
+  const _lp = new THREE.Vector3();
+  function fadeLabels() {
+    const cam = ctx.camera.position;
+    for (const spr of labelSprites) {
+      if (!spr.parent) continue;
+      spr.getWorldPosition(_lp);
+      const d = _lp.distanceTo(cam);
+      const o = Math.min(1, Math.max(0, (d - 5) / 5));
+      spr.material.opacity = o;
+      spr.visible = o > 0.01;
+    }
+  }
+  function drawLabel(L, title, sub, subColor, border) {
+    const g = L.cv.getContext('2d'), W = L.cv.width, H = L.cv.height;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = 'rgba(12,14,20,0.82)';
+    g.strokeStyle = border || '#d4a537';
+    g.lineWidth = 6;
+    const r = 22;
+    g.beginPath();
+    g.moveTo(r, 3); g.lineTo(W - r, 3); g.quadraticCurveTo(W - 3, 3, W - 3, r);
+    g.lineTo(W - 3, H - r); g.quadraticCurveTo(W - 3, H - 3, W - r, H - 3);
+    g.lineTo(r, H - 3); g.quadraticCurveTo(3, H - 3, 3, H - r);
+    g.lineTo(3, r); g.quadraticCurveTo(3, 3, r, 3);
+    g.fill(); g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#ffe9a8';
+    let fs = 50;
+    g.font = '800 ' + fs + 'px system-ui, sans-serif';
+    while (g.measureText(title).width > W - 30 && fs > 24) { fs -= 2; g.font = '800 ' + fs + 'px system-ui, sans-serif'; }
+    g.fillText(title, W / 2, sub ? H * 0.36 : H / 2);
+    if (sub) {
+      g.fillStyle = subColor || '#cfd8dc';
+      g.font = '700 30px system-ui, sans-serif';
+      g.fillText(sub, W / 2, H * 0.74);
+    }
+    L.tex.needsUpdate = true;
+  }
+
+  // ---------------- street-side placement ----------------
+  const edges = roads.edges.filter((e) => !e.skip && e.y == null);
+  const nodes = roads.nodes;
+  const water = (x, z) => (typeof city.waterAt === 'function' ? city.waterAt(x, z) : false);
+  function blocked(x, z, r) {
+    const hits = city.colliders.query(x, z, r);
+    for (const b of hits) {
+      const y0 = b.miny === undefined ? 0 : b.miny, y1 = b.maxy === undefined ? 9 : b.maxy;
+      if (y1 > 0.25 && y0 < 2.2) return true;
+    }
+    return false;
+  }
+  function segDist2(x, z, e) {
+    const a = nodes[e.a], b = nodes[e.b];
+    const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1;
+    let t = ((x - a.x) * dx + (z - a.z) * dz) / L2;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const px = a.x + dx * t - x, pz = a.z + dz * t - z;
+    return px * px + pz * pz;
+  }
+  function onRoad(x, z, pad) {
+    for (const e of roads.edges) {
+      if (e.y != null) continue;
+      const hw = (e.w || 5) / 2 + 1.5 + pad;
+      if (segDist2(x, z, e) < hw * hw) return true;
+    }
+    return false;
+  }
+  const taken = [];
+  function farFromTaken(x, z, d) {
+    for (const t of taken) if ((t.x - x) ** 2 + (t.z - z) ** 2 < d * d) return false;
+    return true;
+  }
+  // nearest free spot next to a road, facing the road
+  function snapRoadside(px, pz, clearR, minSep) {
+    const order = edges.map((e) => [segDist2(px, pz, e), e]).sort((a, b) => a[0] - b[0]).slice(0, 8);
+    for (const [, e] of order) {
+      const a = nodes[e.a], b = nodes[e.b];
+      const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1;
+      const ux = dx / L, uz = dz / L, nx = -uz, nz = ux;
+      const t0 = ((px - a.x) * ux + (pz - a.z) * uz);
+      const pref = ((px - a.x) * nx + (pz - a.z) * nz) >= 0 ? 1 : -1;
+      const off = (e.w || 5) / 2 + 1.5 + clearR + 0.3;
+      for (let k = 0; k <= 24; k++) {
+        const s = (k & 1 ? 1 : -1) * Math.ceil(k / 2) * 4;
+        const t = t0 + s;
+        if (t < 9 || t > L - 9) continue;
+        for (const side of [pref, -pref]) {
+          const x = a.x + ux * t + nx * side * off, z = a.z + uz * t + nz * side * off;
+          if (water(x, z) || blocked(x, z, clearR) || onRoad(x, z, clearR - 0.2)) continue;
+          if (!farFromTaken(x, z, minSep)) continue;
+          return { x, z, heading: Math.atan2(-nx * side, -nz * side), ok: true };
+        }
+      }
+    }
+    return { x: px, z: pz, heading: 0, ok: false };
+  }
+
+  // ---------------- eatery stalls ----------------
+  const places = [];
+  const plastic = [0x1e63c8, 0xd32f2f, 0x1e63c8, 0x2e7d32];
+  const vendorTpl = [7, 6, 8, 2, 0, 3];
+  for (let i = 0; i < PLACES.length; i++) {
+    const d = PLACES[i];
+    const s = snapRoadside(d.at[0], d.at[1], 1.9, 12);
+    taken.push(s);
+    const g = new THREE.Group();
+    g.position.set(s.x, city.groundY ? city.groundY(s.x, s.z) : 0, s.z);
+    g.rotation.y = s.heading;           // local +z faces the road
+    const awn = lam(d.color), wood = lam(0x6b4a2f), steel = lam(0x8f959c);
+    box(g, awn, 3.0, 0.08, 2.3, 0, 2.35, 0);
+    box(g, awn, 3.0, 0.32, 0.05, 0, 2.18, 1.15);
+    for (const [sx, sz] of [[-1.4, 1.05], [1.4, 1.05], [-1.4, -1.05], [1.4, -1.05]]) {
+      const p = new THREE.Mesh(gPole, steel); p.scale.y = 2.35; p.position.set(sx, 1.17, sz); g.add(p);
+    }
+    box(g, wood, 1.4, 0.05, 0.7, 0.2, 0.45, 0.35);            // low table
+    for (let k = 0; k < 4; k++)
+      box(g, lam(plastic[k]), 0.3, 0.3, 0.3, -0.5 + k * 0.48, 0.15, k & 1 ? 0.95 : -0.25);
+    if (d.pot) {
+      const pot = new THREE.Mesh(gCyl, steel); pot.scale.set(0.55, 0.5, 0.55); pot.position.set(-1.0, 0.75, -0.5); g.add(pot);
+      box(g, wood, 0.8, 0.5, 0.6, -1.0, 0.25, -0.5);
+    } else box(g, wood, 1.0, 0.8, 0.55, -0.9, 0.4, -0.6);     // counter
+    // sign board facing the road
+    const sign = makeLabel(512, 128);
+    drawLabel(sign, d.vi, null, null, '#' + d.color.toString(16).padStart(6, '0'));
+    const sm = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65),
+      new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true, side: THREE.DoubleSide }));
+    sm.position.set(0, 2.75, 1.16);
+    g.add(sm);
+    // vendor (baked static pose: one draw call, no mixer)
+    if (lib && lib.bake) {
+      try {
+        const vm = new THREE.Mesh(lib.bake(vendorTpl[i % vendorTpl.length], 'stand', i % 2 ? 1 : 0), lib.material);
+        vm.position.set(-0.3, 0, -0.75);
+        g.add(vm);
+      } catch (e) { /* no vendor figure */ }
+    }
+    // floating label: name + open/closed line
+    const lab = makeLabel(512, 160);
+    lab.spr.scale.set(5.2, 1.62, 1);
+    lab.spr.position.set(0, 4.1, 0);
+    g.add(lab.spr);
+    root.add(g);
+    places.push({ d, id: d.id, x: s.x, z: s.z, heading: s.heading, snapped: s.ok, g, lab, open: null });
+  }
+  const placeById = (id) => places.find((p) => p.id === id);
+  const jobPlace = places.find((p) => p.d.job);
+
+  // ---------------- CSGT checkpoints ----------------
+  const checkpoints = [];
+  for (const c of CHECKPOINTS) {
+    const s = snapRoadside(c.at[0], c.at[1], 2.6, 20);
+    taken.push(s);
+    const g = new THREE.Group();
+    g.position.set(s.x, 0, s.z);
+    g.rotation.y = s.heading + Math.PI / 2;     // car parallel to the road
+    const car = buildCar(THREE, { color: 0xe8e8e8 });
+    g.add(car);
+    const mL = new THREE.MeshBasicMaterial({ color: 0xff2030 }), mR = new THREE.MeshBasicMaterial({ color: 0x2060ff });
+    box(g, mL, 0.4, 0.12, 0.25, -0.25, 1.52, -0.4);
+    box(g, mR, 0.4, 0.12, 0.25, 0.25, 1.52, -0.4);
+    box(g, lam(0x1d2f6b), 1.66, 0.12, 2.2, 0, 0.66, 0).scale.y = 0.14;  // blue stripe
+    if (lib && lib.bake) {
+      try {
+        const om = new THREE.Mesh(lib.bake(5, 'stand', 2), lib.material);
+        om.position.set(1.6, 0, 0.4);
+        om.rotation.y = -Math.PI / 2;
+        g.add(om);
+      } catch (e) { /* no officer */ }
+    }
+    const lab = makeLabel(512, 128);
+    drawLabel(lab, 'CSGT · Kiểm tra nồng độ cồn', null, null, '#2060ff');
+    lab.spr.scale.set(4.6, 1.15, 1);
+    lab.spr.position.set(0, 2.9, 0);
+    g.add(lab.spr);
+    g.visible = false;
+    root.add(g);
+    checkpoints.push({ id: c.id, x: s.x, z: s.z, g, mL, mR, active: false });
+  }
+
+  // ---------------- persistent state ----------------
+  const S = {
+    buffs: { coffee: 0, bunCha: 0, tipsy: 0, cups: 0 },
+    stats: { meals: 0, served: 0, earned: 0, tips: 0, bestDay: 0, dogs: 0, escaped: 0, breath: 0 },
+    today: { served: 0, earned: 0, tips: 0, lost: 0 },
+  };
+  try {
+    const o = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (o && typeof o === 'object') {
+      for (const k of ['buffs', 'stats', 'today'])
+        if (o[k]) for (const kk of Object.keys(S[k])) if (typeof o[k][kk] === 'number' && isFinite(o[k][kk])) S[k][kk] = o[k][kk];
+    }
+  } catch (e) { /* fresh */ }
+  let dirty = false, saveT = 0;
+  function save() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* private mode */ }
+    dirty = false;
+  }
+  window.addEventListener('visibilitychange', () => { if (ctx.state.started) save(); });
+
+  const ps = () => ctx.player && ctx.player.state;
+  const clockH = () => (6 + ctx.state.dayT * 24) % 24;
+  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // Phây social feed (radio-phone addon): optional, guarded
+  function feedPost(lines, vars, tag) {
+    if (!(ctx.feed && ctx.feed.post)) return;
+    const l = lines[Math.floor(Math.random() * lines.length)];
+    const f = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? vars[k] : m));
+    ctx.feed.post(f(l[0]), f(l[1]), tag);
+  }
+  const FEED_DOG = [
+    ['Cứu được chú chó khỏi tay bọn trộm ở phố cổ! Cả xóm góp tiền mua xương tặng anh hùng 🐕🦴', 'Dog rescued from thieves in the Old Quarter! The whole street is buying the hero a bone 🐕🦴'],
+    ['Vàng ơi con về rồi! Cảm ơn người lạ đã tông đổ xe trộm chó 😭❤️', 'Goldie is home! Thank you, stranger, for knocking the dog thieves over 😭❤️'],
+    ['Trộm chó gặp đúng người không nên gặp. Phố cổ hôm nay có siêu anh hùng 🦸', 'The dog thieves met the wrong person. The Old Quarter has a superhero today 🦸'],
+  ];
+  const FEED_DOG_LOST = [
+    ['Bọn trộm chó chạy mất rồi, ai thấy xe máy chở lồng chó thì báo giúp em với 😢', 'The dog thieves got away — if you see a scooter with a dog cage, please tell me 😢'],
+    ['Đuổi hụt trộm chó… Mai tôi mua khóa cổng loại xịn 🔒', 'Missed the dog thieves… buying a proper gate lock tomorrow 🔒'],
+  ];
+  const FEED_BREATH = [
+    ['CSGT vừa mời một bạn thổi nồng độ cồn. Thổi xong máy kêu như còi xe cứu thương 🍺🚨', 'Traffic police just made someone blow into the breathalyzer. The machine screamed like an ambulance 🍺🚨'],
+    ['"Em chỉ uống có một cốc bia hơi thôi anh ạ" — câu nói kinh điển của đêm nay 🍻', '"I only had one glass of draft beer, officer" — classic line of the night 🍻'],
+    ['Đã uống rượu bia thì không lái xe nhé cả nhà. Có người vừa học bài học đắt giá 💸', 'Don\'t drink and ride, folks. Someone just learned an expensive lesson 💸'],
+  ];
+  const FEED_BANHMI = [
+    ['Kỷ lục bán bánh mì: {money} trong một ngày! Chủ quán Hàng Cá đang tính tăng lương 🥖', 'Banh mi record: {money} in a day! The Hang Ca shop is thinking about a raise 🥖'],
+    ['Có bạn bán được {money} tiền bánh mì hôm nay, nhanh hơn cả máy nướng bánh 🔥🥖', 'Someone sold {money} of banh mi today — faster than the oven 🔥🥖'],
+  ];
+  function newBestDay(earned) {
+    if (earned > S.stats.bestDay) {
+      if (earned > 0) feedPost(FEED_BANHMI, { money: fmtVND(earned) }, 'banhmi');
+      S.stats.bestDay = earned;
+    }
+  }
+  const playerPos = () => {
+    const p = ps();
+    if (!p) return { x: 0, z: 0 };
+    if (!p.onFoot && p.vehicle) return { x: p.vehicle.state.x, z: p.vehicle.state.z };
+    return { x: p.x, z: p.z };
+  };
+
+  // ---------------- HUD bits (buff icons, job / thief panel) ----------------
+  const ui = { tl: null, buffRow: null, job: null, mapCv: null, bigCv: null, ok: false };
+  function mountUI() {
+    if (ui.ok) return;
+    const tl = document.querySelector('#sh-root .sh-tl');
+    if (!tl) return;
+    ui.tl = tl;
+    ui.buffRow = document.createElement('div');
+    ui.buffRow.className = 'sh-panel';
+    ui.buffRow.id = 'life-buffs';
+    ui.buffRow.style.cssText = 'display:none;padding:4px 9px;font:800 12px system-ui;color:#fff;gap:8px;align-items:center';
+    tl.appendChild(ui.buffRow);
+    ui.job = document.createElement('div');
+    ui.job.className = 'sh-panel';
+    ui.job.id = 'life-job';
+    ui.job.style.cssText = 'display:none;padding:5px 10px;font:700 12px system-ui;color:#ffe9a8;max-width:260px;line-height:1.35';
+    tl.appendChild(ui.job);
+    const mw = document.getElementById('sh-mapwrap');
+    if (mw) {
+      ui.mapCv = document.createElement('canvas');
+      ui.mapCv.width = 360; ui.mapCv.height = 360;
+      ui.mapCv.style.cssText = 'position:absolute;left:5px;top:5px;width:180px;height:180px;pointer-events:none';
+      mw.appendChild(ui.mapCv);
+    }
+    const card = document.getElementById('sh-bigcard');
+    if (card) {
+      card.style.position = 'relative';
+      ui.bigCv = document.createElement('canvas');
+      ui.bigCv.style.cssText = 'position:absolute;pointer-events:none';
+      card.appendChild(ui.bigCv);
+    }
+    ui.ok = true;
+  }
+  let buffHTML = '', jobHTML = '';
+  function refreshUI() {
+    if (!ui.ok) mountUI();
+    if (!ui.ok) return;
+    let h = '';
+    for (const k of ['coffee', 'bunCha', 'tipsy']) {
+      const t = S.buffs[k];
+      if (t > 0) h += '<span title="' + BUFFS[k].en + '" style="color:' + BUFFS[k].color + '">' +
+        BUFFS[k].icon + ' ' + Math.ceil(t) + 's</span> ';
+    }
+    if (h !== buffHTML) {
+      buffHTML = h;
+      ui.buffRow.innerHTML = h;
+      ui.buffRow.style.display = h ? 'flex' : 'none';
+    }
+    let j = '';
+    if (job.on) {
+      j += '🥖 <b>BÁN BÁNH MÌ</b> · còn ' + job.stock + ' ổ · khách chờ ' + job.custs.length +
+        '<br><span style="opacity:.8">Hôm nay ' + fmtVND(S.today.earned) + ' (tip ' + fmtVND(S.today.tips) + ') · ' +
+        S.today.served + ' ổ</span>';
+      if (job.stock <= 0) j += '<br><span style="color:#ff9d5c">Hết bánh — về quầy Bánh mì 25 lấy thêm</span>';
+    }
+    if (thief.on) {
+      const pp = playerPos();
+      const dist = Math.hypot(thief.x - pp.x, thief.z - pp.z);
+      j += (j ? '<br>' : '') + '<span style="color:#ff6b6b">🐕 <b>TRỘM CHÓ</b> · ' + Math.round(dist) + ' m · ' +
+        Math.max(0, Math.ceil(thief.timeLeft)) + 's</span>';
+    }
+    if (j !== jobHTML) {
+      jobHTML = j;
+      ui.job.innerHTML = j;
+      ui.job.style.display = j ? 'block' : 'none';
+    }
+  }
+
+  // ---------------- food menu (reuses the HUD shop panel) ----------------
+  let menuPlace = null, shopTitleEl = null, shopTitleOrig = null;
+  function nearestPlace(r) {
+    const pp = playerPos();
+    let best = null, bd = r * r;
+    for (const p of places) {
+      const d = (p.x - pp.x) ** 2 + (p.z - pp.z) ** 2;
+      if (d <= bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+  function itemLabel(it) {
+    let fx = '+' + it.hp + ' HP';
+    if (it.buff === 'coffee') fx += ', chạy nhanh 90s';
+    if (it.buff === 'bunCha') fx += ', giảm 40% sát thương 120s';
+    if (it.buff === 'tipsy') fx += ', ngà ngà say';
+    if (it.stamina) fx += ', đầy thể lực';
+    return fx;
+  }
+  function openMenu(p) {
+    if (!ctx.hud || !ctx.hud.shopOpen) return false;
+    const items = p.d.items.map((it) => ({ id: it.id, vi: it.vi, en: it.en + ' (' + itemLabel(it) + ')', cost: it.cost, _it: it }));
+    ctx.hud.shopOpen(items, (it) => buy(p, it._it));
+    const shop = document.getElementById('sh-shop');
+    if (shop && shop.firstChild) {
+      shopTitleEl = shop.firstChild;
+      if (shopTitleOrig === null) shopTitleOrig = shopTitleEl.textContent;
+      shopTitleEl.textContent = p.d.vi.toUpperCase() + ' — ' + p.d.addr + ' · ' + fmtHours(p.d.hours) + '  [B] đóng';
+    }
+    menuPlace = p;
+    return true;
+  }
+  function closeMenu() {
+    if (menuPlace && ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) ctx.hud.shopClose();
+    restoreTitle();
+  }
+  function restoreTitle() {
+    if (shopTitleEl && shopTitleOrig !== null) shopTitleEl.textContent = shopTitleOrig;
+    menuPlace = null;
+  }
+  // buy(place, item) -> 'ok' | 'closed' | 'money' | 'dead'
+  function buy(p, it) {
+    const st = ps();
+    if (!st || st.dead) return 'dead';
+    if (!inHours(p.d.hours, clockH())) {
+      toast(p.d.vi + ' đã đóng cửa', 'Closed — opens ' + fmtHours(p.d.hours), '#ff9d5c');
+      closeMenu();
+      return 'closed';
+    }
+    if ((st.money || 0) < it.cost) { toast('Không đủ tiền!', 'Not enough money for ' + it.en, '#ff5544'); return 'money'; }
+    st.money -= it.cost;
+    st.health = Math.min(100, (st.health || 0) + it.hp);
+    lastHp = st.health;
+    if (it.stamina && typeof st.stamina === 'number') { st.stamina = 100; st.staminaLock = false; }
+    S.stats.meals++;
+    let vi = 'Ngon quá! ' + it.vi + ' +' + it.hp + ' máu', en = 'Delicious! ' + it.en;
+    if (it.buff === 'coffee') { S.buffs.coffee = TUNE.coffeeDur; vi += ' · tỉnh như sáo!'; }
+    if (it.buff === 'bunCha') { S.buffs.bunCha = TUNE.bunChaDur; vi += ' · no căng bụng'; }
+    if (it.buff === 'tipsy') {
+      S.buffs.tipsy = Math.min(TUNE.tipsyMax, S.buffs.tipsy + TUNE.tipsyPerCup);
+      S.buffs.cups = Math.min(6, S.buffs.cups + 1);
+      vi = 'Dô! Cốc thứ ' + S.buffs.cups + ' — đừng lái xe khi say!';
+      en = 'Cheers! Glass #' + S.buffs.cups + ' — don\'t ride drunk (police breath tests)';
+    }
+    toast(vi, en, '#8f8');
+    if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
+    dirty = true;
+    return 'ok';
+  }
+
+  // ---------------- buffs ----------------
+  let lastHp = null, swayT = 0, breathCd = 0, wasDead = false;
+  function applyBuffs(h) {
+    const st = ps();
+    if (!st) return;
+    if (st.dead && !wasDead) {          // death sobers you up and empties the belly
+      S.buffs.coffee = S.buffs.bunCha = S.buffs.tipsy = 0; S.buffs.cups = 0; dirty = true;
+    }
+    wasDead = !!st.dead;
+    // bún chả: refund part of every HP loss this step (all systems ran already)
+    if (lastHp !== null && S.buffs.bunCha > 0 && !st.dead && st.health < lastHp && st.health > 0)
+      st.health = Math.min(100, st.health + (lastHp - st.health) * TUNE.bunChaCut);
+    lastHp = st.health;
+    for (const k of ['coffee', 'bunCha', 'tipsy']) {
+      if (S.buffs[k] > 0) {
+        S.buffs[k] = Math.max(0, S.buffs[k] - h);
+        if (S.buffs[k] === 0) {
+          dirty = true;
+          if (k === 'tipsy') { S.buffs.cups = 0; toast('Đã tỉnh rượu', 'Sober again', '#9ad0ff'); }
+          if (k === 'coffee') toast('Hết tác dụng cà phê', 'Caffeine wore off', '#9ad0ff');
+          if (k === 'bunCha') toast('Đói bụng rồi', 'Bún chả buff ended', '#9ad0ff');
+        }
+      }
+    }
+    // egg coffee: TUN is shared by reference with the player module
+    TUN.run = S.buffs.coffee > 0 ? BASE_RUN * TUNE.coffeeRun : BASE_RUN;
+    TUN.walk = S.buffs.coffee > 0 ? BASE_WALK * TUNE.coffeeWalk : BASE_WALK;
+    // tipsy riding: gentle steering wobble + CSGT breath test near police
+    if (breathCd > 0) breathCd -= h;
+    if (S.buffs.tipsy > 0 && !st.onFoot && st.vehicle && !st.dead) {
+      const vs = st.vehicle.state;
+      const lvl = tipsyLevel();
+      if (Math.abs(vs.speed || 0) > 2) vs.heading += Math.sin(swayT * 1.7) * 0.18 * lvl * h;
+      if (Math.abs(vs.speed || 0) > 3 && breathCd <= 0 && policeNear(vs.x, vs.z, TUNE.breathR)) {
+        breathCd = TUNE.breathCd;
+        S.stats.breath++;
+        if (ctx.police && ctx.police.addHeat) ctx.police.addHeat(TUNE.breathHeat, { witnessed: true });   // the CSGT officer saw it
+        if (ctx.audio && ctx.audio.horn) ctx.audio.horn('police');
+        toast('THỔI NỒNG ĐỘ CỒN! CSGT bắt được bạn lái xe khi say', 'Breathalyzer! Police caught you riding drunk — wanted level up', '#ff4d6d');
+        feedPost(FEED_BREATH, {}, 'breathtest');
+        dirty = true;
+      }
+    }
+  }
+  function tipsyLevel() {
+    const t = S.buffs.tipsy;
+    if (t <= 0) return 0;
+    return Math.min(1, S.buffs.cups / 3) * Math.min(1, t / 20);
+  }
+  function policeNear(x, z, r) {
+    const r2 = r * r;
+    for (const c of checkpoints) if (c.active && (c.x - x) ** 2 + (c.z - z) ** 2 < r2) return true;
+    const ch = ctx.police && ctx.police._chasers;
+    if (ch) for (const c of ch) if (c.mode !== 'out' && (c.x - x) ** 2 + (c.z - z) ** 2 < r2) return true;
+    return false;
+  }
+
+  // ---------------- street job: Bán bánh mì ----------------
+  const job = { on: false, stock: 0, custs: [], spawnT: 0, cart: null };
+  const custPool = [];
+  function buildCart() {
+    const g = new THREE.Group();
+    const wood = lam(0x8d6e63), glass = new THREE.MeshLambertMaterial({ color: 0xcfe8f0, transparent: true, opacity: 0.5 });
+    const foot = new THREE.Group(), boxG = new THREE.Group();
+    // push cart (on foot)
+    box(foot, wood, 0.8, 0.5, 1.1, 0, 0.75, 0);
+    box(foot, glass, 0.78, 0.4, 1.0, 0, 1.2, 0);
+    box(foot, lam(0xffca28), 0.82, 0.1, 1.12, 0, 1.45, 0);
+    for (const sz of [-0.4, 0.4]) {
+      const w = new THREE.Mesh(gCyl, lam(0x222222)); w.scale.set(0.36, 0.08, 0.36);
+      w.rotation.z = Math.PI / 2; w.position.set(0.42, 0.2, sz); foot.add(w);
+      const w2 = w.clone(); w2.position.x = -0.42; foot.add(w2);
+    }
+    box(foot, lam(0x444444), 0.6, 0.04, 0.04, 0, 1.0, -0.62);
+    // delivery box (riding)
+    box(boxG, lam(0xef6c00), 0.5, 0.42, 0.45, 0, 0, 0);
+    box(boxG, lam(0xffe082), 0.52, 0.1, 0.47, 0, 0.12, 0);
+    g.add(foot, boxG);
+    g.userData = { foot, boxG };
+    root.add(g);
+    return g;
+  }
+  function startJob() {
+    if (!job.cart) job.cart = buildCart();
+    job.on = true; job.stock = TUNE.jobStock; job.spawnT = 2;
+    job.cart.visible = true;
+    toast('BẮT ĐẦU BÁN BÁNH MÌ — đi tìm khách đang vẫy tay (🥖 trên bản đồ)',
+      'Banh mi job started — find waving customers (yellow dots), stop next to them', '#ffd54a');
+    dirty = true;
+  }
+  function daySummary(reason) {
+    const t = S.today;
+    if (t.served > 0 || t.lost > 0) {
+      toast('TỔNG KẾT NGÀY: ' + t.served + ' ổ · ' + fmtVND(t.earned) + ' (tip ' + fmtVND(t.tips) + ')' +
+        (t.lost ? ' · ' + t.lost + ' khách bỏ đi' : ''),
+      'Day summary' + (reason ? ' (' + reason + ')' : '') + ': ' + t.served + ' sold, ' + fmtVND(t.earned) +
+        ' incl. tips ' + fmtVND(t.tips), '#ffd54a');
+      newBestDay(t.earned);
+    }
+  }
+  function stopJob() {
+    job.on = false;
+    for (const c of job.custs) releaseCust(c);
+    job.custs.length = 0;
+    if (job.cart) job.cart.visible = false;
+    daySummary('dừng / stopped');
+    dirty = true;
+  }
+  function newCustVisual() {
+    const g = new THREE.Group();
+    let ch = null;
+    if (lib) {
+      try {
+        ch = lib.spawn((Math.random() * 9) | 0, { pose: 'stand', hat: Math.random() < 0.5 ? 1 : 0 });
+        g.add(ch.group);
+      } catch (e) { ch = null; }
+    }
+    if (!ch) {
+      box(g, lam(0x2980b9), 0.4, 0.7, 0.25, 0, 1.05, 0);
+      box(g, lam(0x34495e), 0.35, 0.7, 0.22, 0, 0.35, 0);
+      const hd = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), lam(0xe8b48c)); hd.position.y = 1.55; g.add(hd);
+    }
+    const arm = ch ? { ua: ch.group.getObjectByName('UpperArmR'), la: ch.group.getObjectByName('LowerArmR') } : null;
+    let fallbackArm = null;
+    if (!ch) fallbackArm = box(g, lam(0xe8b48c), 0.09, 0.55, 0.09, 0.28, 1.6, 0);
+    const lab = makeLabel(384, 112);
+    lab.spr.scale.set(2.9, 0.85, 1);
+    lab.spr.position.set(0, 2.35, 0);
+    g.add(lab.spr);
+    root.add(g);
+    return { g, ch, arm, fallbackArm, lab };
+  }
+  function getCust() {
+    const v = custPool.pop() || newCustVisual();
+    v.g.visible = true;
+    return v;
+  }
+  function releaseCust(c) { c.v.g.visible = false; custPool.push(c.v); }
+  function spawnCustomer(nearX, nearZ, rMin, rMax) {
+    const pool = edges.filter((e) => segDist2(nearX, nearZ, e) < rMax * rMax);
+    if (!pool.length) return null;
+    for (let tries = 0; tries < 60; tries++) {
+      const e = pool[(Math.random() * pool.length) | 0];
+      const a = nodes[e.a], b = nodes[e.b];
+      const t = 0.1 + Math.random() * 0.8;
+      const cx = a.x + (b.x - a.x) * t, cz = a.z + (b.z - a.z) * t;
+      const d = Math.hypot(cx - nearX, cz - nearZ);
+      if (d < rMin || d > rMax) continue;
+      const L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L, side = Math.random() < 0.5 ? -1 : 1;
+      const off = (e.w || 5) / 2 + 1.2;
+      const x = cx + nx * side * off, z = cz + nz * side * off;
+      if (water(x, z) || blocked(x, z, 0.5)) continue;
+      const v = getCust();
+      const line = CUSTOMER_LINES[(Math.random() * CUSTOMER_LINES.length) | 0];
+      drawLabel(v.lab, '🥖 ' + line[0], null, null, '#ffd54a');
+      v.g.position.set(x, city.groundY ? city.groundY(x, z) : 0, z);
+      const c = { x, z, wait: 0, v, line };
+      job.custs.push(c);
+      return c;
+    }
+    return null;
+  }
+  function updateJob(h) {
+    const st = ps();
+    if (!job.on || !st) return;
+    const pp = playerPos();
+    // restock at the stall
+    if (jobPlace && job.stock < TUNE.jobStock && (jobPlace.x - pp.x) ** 2 + (jobPlace.z - pp.z) ** 2 < 64) {
+      job.stock = TUNE.jobStock;
+      toast('Đã lấy thêm ' + TUNE.jobStock + ' ổ bánh mì', 'Restocked banh mi', '#8f8');
+    }
+    // spawn waving customers
+    job.spawnT -= h;
+    if (job.stock > job.custs.length && job.custs.length < TUNE.jobMaxCust && job.spawnT <= 0) {
+      job.spawnT = 4 + Math.random() * 5;
+      spawnCustomer(pp.x, pp.z, 25, 110);
+    }
+    const spd = st.onFoot ? (st.speed || 0) : Math.abs(st.vehicle ? st.vehicle.state.speed || 0 : 0);
+    for (let i = job.custs.length - 1; i >= 0; i--) {
+      const c = job.custs[i];
+      c.wait += h;
+      const d2 = (c.x - pp.x) ** 2 + (c.z - pp.z) ** 2;
+      if (!st.dead && job.stock > 0 && d2 < TUNE.jobServeR * TUNE.jobServeR && spd < TUNE.jobServeSpeed) {
+        const tip = c.wait < 15 ? 15000 : c.wait < 30 ? 8000 : c.wait < 45 ? 3000 : 0;
+        const earn = TUNE.jobPrice + tip;
+        st.money = (st.money || 0) + earn;
+        job.stock--;
+        S.today.served++; S.today.earned += earn; S.today.tips += tip;
+        S.stats.served++; S.stats.earned += earn; S.stats.tips += tip;
+        toast('Bán 1 ổ +' + fmtVND(earn) + (tip ? ' (tip ' + fmtVND(tip) + ' — giao nhanh!)' : ''),
+          'Sold one banh mi' + (tip ? ', fast-service tip ' + fmtVND(tip) : ''), '#8f8');
+        if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
+        releaseCust(c); job.custs.splice(i, 1);
+        dirty = true;
+        continue;
+      }
+      if (c.wait > TUNE.jobPatience || d2 > 400 * 400) {
+        S.today.lost++;
+        toast('Khách chờ lâu quá nên bỏ đi', 'A customer gave up waiting', '#ff9d5c');
+        releaseCust(c); job.custs.splice(i, 1);
+        dirty = true;
+      }
+    }
+  }
+
+  // ---------------- night event: Bắt trộm chó ----------------
+  const thief = { on: false, x: 0, z: 0, heading: 0, speed: 0, from: -1, to: -1, timeLeft: 0,
+    g: null, body: null, chars: [], cage: null, dog: null, lab: null, farT: 0,
+    caught: null, checkT: 0, gap: 60, outcome: null };
+  const adj = new Map();
+  for (const e of edges) {
+    if (!adj.has(e.a)) adj.set(e.a, []);
+    if (!adj.has(e.b)) adj.set(e.b, []);
+    adj.get(e.a).push(e.b); adj.get(e.b).push(e.a);
+  }
+  const OQ = LAYOUT.oq;
+  const oqNodes = [];
+  for (const [i] of adj) {
+    const n = nodes[i];
+    if (n.x >= OQ.x0 - 1 && n.x <= OQ.x1 + 1 && n.z >= OQ.z0 - 1 && n.z <= OQ.z1 + 1) oqNodes.push(i);
+  }
+  function buildDog(g) {
+    const brown = lam(0xb07a3c), dark = lam(0x4e342e);
+    box(g, brown, 0.22, 0.2, 0.5, 0, 0.32, 0);
+    box(g, brown, 0.18, 0.18, 0.2, 0, 0.45, 0.3);
+    box(g, dark, 0.06, 0.08, 0.05, -0.06, 0.58, 0.28);
+    box(g, dark, 0.06, 0.08, 0.05, 0.06, 0.58, 0.28);
+    for (const [x, z] of [[-0.08, 0.18], [0.08, 0.18], [-0.08, -0.18], [0.08, -0.18]]) box(g, brown, 0.06, 0.22, 0.06, x, 0.11, z);
+    const tail = box(g, brown, 0.04, 0.04, 0.22, 0, 0.42, -0.32);
+    g.userData.tail = tail;
+    return g;
+  }
+  function buildThief() {
+    const g = new THREE.Group();
+    const body = new THREE.Group();
+    g.add(body);
+    body.add(buildScooter(THREE, { color: 0x2b2b2b, rider: !lib }));
+    if (lib) {
+      for (let k = 0; k < 2; k++) {
+        try {
+          const ch = lib.spawn(k ? 3 : 4, { pose: 'drive', hat: 2, hatColor: 0x111111, mask: true,
+            palette: lib.randomColors(Math.random, { shirt: k ? 0x263238 : 0x37474f, pants: 0x212121 }) });
+          ch.group.position.set(0, -0.03, k ? -0.72 : -0.3);
+          body.add(ch.group);
+          thief.chars.push(ch);
+        } catch (e) { /* rider optional */ }
+      }
+    }
+    const cage = new THREE.Group();
+    const wire = new THREE.MeshBasicMaterial({ color: 0x9e9e9e, wireframe: true });
+    const cm = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.55, 0.62, 3, 3, 3), wire);
+    cm.position.y = 0.28;
+    cage.add(cm);
+    const dog = buildDog(new THREE.Group());
+    dog.scale.setScalar(0.9);
+    cage.add(dog);
+    cage.position.set(0, 0.62, -1.15);
+    body.add(cage);
+    const lab = makeLabel(384, 96);
+    drawLabel(lab, '🐕 TRỘM CHÓ!', null, null, '#ff4d6d');
+    lab.spr.scale.set(3.2, 0.8, 1);
+    lab.spr.position.set(0, 2.8, -0.4);
+    g.add(lab.spr);
+    g.visible = false;
+    root.add(g);
+    thief.g = g; thief.body = body; thief.cage = cage; thief.dog = dog; thief.lab = lab;
+  }
+  // villagers cheering + rescued dog (short scene after a catch)
+  const cheer = { on: false, t: 0, figs: [], dog: null, dogT: 0, x: 0, z: 0 };
+  function startCheer(x, z) {
+    if (!cheer.figs.length) {
+      for (let k = 0; k < 5; k++) {
+        const g = new THREE.Group();
+        if (lib && lib.bake) {
+          try { g.add(new THREE.Mesh(lib.bake(k % 9, 'stand', k % 2), lib.material)); } catch (e) { /* skip */ }
+        }
+        if (!g.children.length) box(g, lam(0x8e44ad), 0.4, 1.6, 0.3, 0, 0.8, 0);
+        root.add(g);
+        cheer.figs.push(g);
+      }
+      const lab = makeLabel(384, 96);
+      drawLabel(lab, '👏 Hoan hô!', null, null, '#8aff6a');
+      lab.spr.scale.set(3, 0.75, 1);
+      cheer.lab = lab;
+      root.add(lab.spr);
+      cheer.dog = buildDog(new THREE.Group());
+      root.add(cheer.dog);
+    }
+    cheer.on = true; cheer.t = 0; cheer.x = x; cheer.z = z;
+    for (let k = 0; k < cheer.figs.length; k++) {
+      const a = (k / cheer.figs.length) * TAU, r = 5 + (k % 2) * 1.5;
+      let fx = x + Math.cos(a) * r, fz = z + Math.sin(a) * r;
+      if (water(fx, fz) || blocked(fx, fz, 0.4)) { fx = x + Math.cos(a) * 2.5; fz = z + Math.sin(a) * 2.5; }
+      const f = cheer.figs[k];
+      f.position.set(fx, 0, fz);
+      f.rotation.y = Math.atan2(x - fx, z - fz);
+      f.visible = true;
+    }
+    cheer.lab.spr.position.set(x, 3.2, z);
+    cheer.lab.spr.visible = true;
+    cheer.dog.position.set(x, 0, z);
+    cheer.dog.visible = true;
+  }
+  function updateCheer(h) {
+    if (!cheer.on) return;
+    cheer.t += h;
+    for (let k = 0; k < cheer.figs.length; k++)
+      cheer.figs[k].position.y = Math.abs(Math.sin(cheer.t * 7 + k)) * 0.35;
+    // the rescued dog trots after the player, tail wagging
+    const pp = playerPos();
+    const d = cheer.dog;
+    const dx = pp.x - d.position.x, dz = pp.z - d.position.z, dist = Math.hypot(dx, dz);
+    if (dist > 1.8 && dist < 60) {
+      const sp = Math.min(dist, 7) * h;
+      const nx = d.position.x + dx / dist * sp, nz = d.position.z + dz / dist * sp;
+      if (!blocked(nx, nz, 0.25) && !water(nx, nz)) { d.position.x = nx; d.position.z = nz; }
+      d.rotation.y = Math.atan2(dx, dz);
+    }
+    if (d.userData.tail) d.userData.tail.rotation.y = Math.sin(cheer.t * 18) * 0.6;
+    if (cheer.t > 12) {
+      cheer.on = false;
+      for (const f of cheer.figs) f.visible = false;
+      cheer.lab.spr.visible = false;
+      d.visible = false;
+    }
+  }
+  function nodeDist2(i, x, z) { const n = nodes[i]; return (n.x - x) ** 2 + (n.z - z) ** 2; }
+  // spawn the thieves on an Old Quarter node (opts.near: 35..90 m from the player)
+  function spawnThief(opts) {
+    opts = opts || {};
+    if (thief.on) return false;
+    if (!thief.g) buildThief();
+    const pp = playerPos();
+    let cand = oqNodes.filter((i) => {
+      const d2 = nodeDist2(i, pp.x, pp.z);
+      return opts.near ? d2 > 35 * 35 && d2 < 90 * 90 : d2 > 80 * 80 && d2 < 220 * 220;
+    });
+    if (!cand.length) cand = oqNodes.slice();
+    if (!cand.length) return false;
+    const from = cand[(Math.random() * cand.length) | 0];
+    const nb = adj.get(from);
+    const to = nb[(Math.random() * nb.length) | 0];
+    thief.on = true; thief.from = from; thief.to = to;
+    thief.x = nodes[from].x; thief.z = nodes[from].z;
+    thief.heading = Math.atan2(nodes[to].x - thief.x, nodes[to].z - thief.z);
+    thief.speed = 0; thief.timeLeft = TUNE.thiefDur; thief.farT = 0; thief.caught = null; thief.outcome = null;
+    thief.g.visible = true;
+    thief.body.rotation.set(0, 0, 0);
+    thief.cage.visible = true;
+    for (const c of thief.chars) { c.group.visible = true; c.group.rotation.set(0, 0, 0); c.group.position.y = -0.03; }
+    thief.lab.spr.visible = true;
+    thief.g.position.set(thief.x, 0, thief.z);
+    toast('🐕 CÓ TRỘM CHÓ Ở PHỐ CỔ! Đuổi theo xe máy chở lồng chó — tông hoặc đấm (F) để cứu',
+      'Dog thieves in the Old Quarter! Chase the scooter with the cage — ram it or punch (F)', '#ff4d6d');
+    if (ctx.audio && ctx.audio.horn) ctx.audio.horn('scooter');
+    return true;
+  }
+  function pickNext(at, prev) {
+    const nb = adj.get(at) || [];
+    let opts = nb.filter((i) => i !== prev);
+    if (!opts.length) opts = nb;
+    const pp = playerPos();
+    const near = nodeDist2(at, pp.x, pp.z) < 140 * 140;
+    if (!near || Math.random() < 0.25) return opts[(Math.random() * opts.length) | 0];
+    let best = opts[0], bd = -1;
+    for (const i of opts) { const d = nodeDist2(i, pp.x, pp.z); if (d > bd) { bd = d; best = i; } }
+    return best;
+  }
+  function endThief(outcome) {
+    thief.outcome = outcome;
+    if (outcome === 'escaped') {
+      thief.on = false;
+      thief.g.visible = false;
+      S.stats.escaped++;
+      toast('Bọn trộm chó đã tẩu thoát…', 'The dog thieves got away…', '#ff9d5c');
+      feedPost(FEED_DOG_LOST, {}, 'dogthief');
+    } else {
+      // caught: scooter tips over, thieves sprawl; scene clears after a few seconds
+      thief.caught = { t: 0 };
+      thief.lab.spr.visible = false;
+      thief.cage.visible = false;
+      const st = ps();
+      if (st) st.money = (st.money || 0) + TUNE.thiefReward;
+      S.stats.dogs++;
+      toast('BẮT ĐƯỢC TRỘM CHÓ! Cứu được chú chó — bà con vỗ tay +' + fmtVND(TUNE.thiefReward),
+        'Dog thieves stopped! Dog rescued, villagers cheer +' + fmtVND(TUNE.thiefReward), '#8aff6a');
+      feedPost(FEED_DOG, {}, 'dogrescue');
+      if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
+      startCheer(thief.x, thief.z);
+    }
+    dirty = true;
+  }
+  function updateThief(h) {
+    const st = ps();
+    // night-time trigger
+    const hr = clockH();
+    const night = hr >= 20 || hr < 4;
+    if (!thief.on) {
+      thief.gap -= h;
+      thief.checkT -= h;
+      if (thief.checkT <= 0) {
+        thief.checkT = TUNE.thiefCheckEvery;
+        const busy = (ctx.race && ctx.race.state && ctx.race.state.phase !== 'idle') || (st && st.dead);
+        if (night && !busy && thief.gap <= 0 && Math.random() < TUNE.thiefChance) {
+          if (spawnThief()) thief.gap = TUNE.thiefGap;
+        }
+      }
+      return;
+    }
+    if (thief.caught) {
+      const c = thief.caught;
+      c.t += h;
+      thief.body.rotation.z = Math.min(1.35, c.t * 4);
+      for (const ch of thief.chars) ch.group.position.y = -0.03 - Math.min(0.3, c.t);
+      if (c.t > 6) { thief.on = false; thief.g.visible = false; thief.caught = null; }
+      return;
+    }
+    thief.timeLeft -= h;
+    const pp = playerPos();
+    const dp = Math.hypot(thief.x - pp.x, thief.z - pp.z);
+    // catch: ram with a vehicle, or punch/kick on foot when close
+    if (st && !st.dead) {
+      const vSpd = !st.onFoot && st.vehicle ? Math.abs(st.vehicle.state.speed || 0) : 0;
+      if (!st.onFoot && dp < 2.6 && vSpd > 4) { endThief('caught'); return; }
+      if (st.onFoot && dp < 2.4 && st.attackT > 0) { endThief('caught'); return; }
+    }
+    if (thief.timeLeft <= 0) { endThief('escaped'); return; }
+    if (dp > 450) { thief.farT += h; if (thief.farT > 10) { endThief('escaped'); return; } } else thief.farT = 0;
+    // drive along the road graph; slow at junctions so a sprinting hero on foot has a chance
+    const tn = nodes[thief.to];
+    const dx = tn.x - thief.x, dz = tn.z - thief.z, dn = Math.hypot(dx, dz);
+    const want = (dp < 45 ? TUNE.thiefSprint : TUNE.thiefSpeed) * (dn < 10 ? 0.5 : 1);
+    thief.speed += (want - thief.speed) * Math.min(1, h * 1.5);
+    const stepLen = thief.speed * h;
+    if (dn <= stepLen + 0.05) {
+      thief.x = tn.x; thief.z = tn.z;
+      const nxt = pickNext(thief.to, thief.from);
+      thief.from = thief.to; thief.to = nxt;
+    } else {
+      thief.x += dx / dn * stepLen; thief.z += dz / dn * stepLen;
+    }
+    const want_h = Math.atan2(nodes[thief.to].x - thief.x, nodes[thief.to].z - thief.z);
+    const dh = angDiff(thief.heading, want_h);
+    thief.heading += dh * Math.min(1, h * 6);
+    // keep right of the centre line (stays well inside the road ribbon)
+    const rx = -Math.cos(thief.heading) * 0.9, rz = Math.sin(thief.heading) * 0.9;
+    thief.g.position.set(thief.x + rx, 0, thief.z + rz);
+    thief.g.rotation.y = thief.heading;
+    thief.body.rotation.z = -dh * 0.5;
+  }
+
+  // ---------------- maps (minimap + big map overlays) ----------------
+  function drawDots(cv, S2, view, cx, cz, big) {
+    const g = cv.getContext('2d');
+    g.clearRect(0, 0, cv.width, cv.height);
+    const c = S2 / 2, sc = S2 / (view * 2);
+    const W2M = (x, z) => [c + (x - cx) * sc, c + (z - cz) * sc];
+    const r = big ? S2 / 150 : 7;
+    const hr = clockH();
+    g.font = '700 ' + Math.round(big ? S2 / 60 : 18) + 'px system-ui';
+    g.textBaseline = 'middle';
+    for (const p of places) {
+      const [x, y] = W2M(p.x, p.z);
+      if (x < -10 || y < -10 || x > S2 + 10 || y > S2 + 10) continue;
+      g.fillStyle = inHours(p.d.hours, hr) ? '#ff9f1c' : '#7a7f8a';
+      g.strokeStyle = '#000'; g.lineWidth = 2;
+      g.beginPath(); g.rect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6); g.fill(); g.stroke();
+      if (big) { g.fillStyle = 'rgba(255,233,168,0.95)'; g.fillText(p.d.vi, x + r * 1.3, y); }
+    }
+    for (const k of checkpoints) {
+      if (!k.active) continue;
+      const [x, y] = W2M(k.x, k.z);
+      g.fillStyle = '#2f6bff'; g.beginPath(); g.arc(x, y, r * 0.8, 0, TAU); g.fill();
+    }
+    if (job.on) for (const cu of job.custs) {
+      const [x, y] = W2M(cu.x, cu.z);
+      g.fillStyle = '#ffe14a'; g.strokeStyle = '#000';
+      g.beginPath(); g.arc(Math.max(6, Math.min(S2 - 6, x)), Math.max(6, Math.min(S2 - 6, y)), r * 0.9, 0, TAU);
+      g.fill(); g.stroke();
+    }
+    if (thief.on && !thief.caught && (performance.now() % 600) < 400) {
+      const [x, y] = W2M(thief.x, thief.z);
+      g.fillStyle = '#ff2d4a'; g.strokeStyle = '#fff'; g.lineWidth = 2;
+      g.beginPath(); g.arc(Math.max(8, Math.min(S2 - 8, x)), Math.max(8, Math.min(S2 - 8, y)), r * 1.3, 0, TAU);
+      g.fill(); g.stroke();
+    }
+  }
+  let mapT = 0;
+  function drawMaps(dt) {
+    mapT += dt;
+    if (mapT < 0.1) return;
+    mapT = 0;
+    if (!ui.ok) return;
+    const st = ps();
+    if (!st) return;
+    if (ui.mapCv) drawDots(ui.mapCv, 360, 250, st.x, st.z, false);
+    if (ui.bigCv) {
+      const open = ctx.hud && ctx.hud.bigMapOpen;
+      ui.bigCv.style.display = open ? 'block' : 'none';
+      const bc = document.getElementById('sh-bigcanvas');
+      if (open && bc) {
+        ui.bigCv.style.left = bc.offsetLeft + 'px'; ui.bigCv.style.top = bc.offsetTop + 'px';
+        ui.bigCv.style.width = bc.offsetWidth + 'px'; ui.bigCv.style.height = bc.offsetHeight + 'px';
+        if (ui.bigCv.width !== bc.width || ui.bigCv.height !== bc.height) { ui.bigCv.width = bc.width; ui.bigCv.height = bc.height; }
+        drawDots(ui.bigCv, bc.width, 900, st.x, st.z, true);
+      }
+    }
+  }
+
+  // ---------------- per-frame visuals ----------------
+  let visT = 0, prevDayT = ctx.state.dayT;
+  function updateVisuals() {
+    const pp = playerPos();
+    const hr = clockH();
+    for (const p of places) {
+      const d2 = (p.x - pp.x) ** 2 + (p.z - pp.z) ** 2;
+      p.g.visible = d2 < 260 * 260;
+      p.lab.spr.visible = d2 < 110 * 110;
+      const open = inHours(p.d.hours, hr);
+      if (open !== p.open) {
+        p.open = open;
+        drawLabel(p.lab, p.d.vi, open ? 'ĐANG MỞ · [B] gọi món' : 'ĐÓNG CỬA · mở ' + fmtHours(p.d.hours),
+          open ? '#8aff6a' : '#ff9d5c');
+      }
+    }
+    const active = inHours(CHECK_HOURS, hr);
+    for (const k of checkpoints) {
+      k.active = active;
+      k.g.visible = active && (k.x - pp.x) ** 2 + (k.z - pp.z) ** 2 < 300 * 300;
+    }
+  }
+
+  // ---------------- key handling ----------------
+  function blockedInput(e) {
+    if (!ctx.state.started || ctx.state.paused) return true;
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return true;
+    if (ctx.mmenu && ctx.mmenu.isOpen) return true;
+    const st = ps();
+    if (!st || st.dead) return true;
+    return false;
+  }
+  function keyB() {
+    const shopOpen = ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen();
+    if (shopOpen) {
+      if (menuPlace) { closeMenu(); return true; }
+      return false;                     // the T street shop owns the panel
+    }
+    const p = nearestPlace(TUNE.menuR);
+    if (!p) return false;               // not ours: let another addon use B
+    if (!inHours(p.d.hours, clockH())) {
+      toast(p.d.vi + ' — ĐÓNG CỬA, mở ' + fmtHours(p.d.hours), p.d.en + ' is closed — opens ' + fmtHours(p.d.hours), '#ff9d5c');
+      return true;
+    }
+    openMenu(p);
+    return true;
+  }
+  function keyY() {
+    if (!jobPlace) return false;
+    const pp = playerPos();
+    const atStall = (jobPlace.x - pp.x) ** 2 + (jobPlace.z - pp.z) ** 2 < 8 * 8;
+    if (!atStall) {
+      if (job.on) {
+        toast('Về quầy Bánh mì 25 (Hàng Cá) và nhấn Y để nghỉ bán', 'Go back to Banh Mi 25 and press Y to stop the job', '#ffd54a');
+        return true;
+      }
+      return false;
+    }
+    if (job.on) stopJob(); else startJob();
+    return true;
+  }
+
+  const addon = {
+    id: 'life',
+    helpTitle: ['Đời sống Hà Nội', 'Hanoi life'],
+    help: [
+      { key: 'B', vi: 'Thực đơn quán ăn (khi đứng gần quán)', en: 'Food stall menu (near a stall)' },
+      { key: 'Y', vi: 'Bắt đầu / dừng việc bán bánh mì (ở quầy Bánh mì 25)', en: 'Start / stop the bánh mì job (at the Bánh mì 25 stall)' },
+    ],
+    key(e) {
+      if (e.code !== 'KeyB' && e.code !== 'KeyY') return false;
+      if (e.repeat || blockedInput(e)) return false;
+      return e.code === 'KeyB' ? keyB() : keyY();
+    },
+    start() { mountUI(); updateVisuals(); },
+    update(h) {
+      if (!ctx.state.started) return;
+      swayT += h;
+      applyBuffs(h);
+      updateJob(h);
+      updateThief(h);
+      updateCheer(h);
+      // new game day (dayT wrapped at 06:00): job summary + reset
+      if (ctx.state.dayT < prevDayT - 0.5) {
+        if (job.on) daySummary('hết ngày / end of day');
+        else newBestDay(S.today.earned);
+        S.today = { served: 0, earned: 0, tips: 0, lost: 0 };
+        dirty = true;
+      }
+      prevDayT = ctx.state.dayT;
+      saveT += h;
+      if (dirty && saveT > 3) { saveT = 0; save(); }
+    },
+    frame(dt) {
+      fadeLabels();
+      if (!ctx.state.started) return;
+      // the shop panel was closed elsewhere (T / Esc / walking away) -> restore its title
+      if (menuPlace) {
+        const open = ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen();
+        const pp = playerPos();
+        if (!open) restoreTitle();
+        else if ((menuPlace.x - pp.x) ** 2 + (menuPlace.z - pp.z) ** 2 > 12 * 12) closeMenu();
+      }
+      visT += dt;
+      if (visT > 0.25) { visT = 0; updateVisuals(); refreshUI(); }
+      drawMaps(dt);
+      const st = ps();
+      // cart / delivery box follows the player
+      if (job.on && job.cart && st) {
+        const u = job.cart.userData;
+        if (st.onFoot) {
+          u.foot.visible = true; u.boxG.visible = false;
+          job.cart.position.set(st.x + Math.sin(st.heading) * 1.2, st.y || 0, st.z + Math.cos(st.heading) * 1.2);
+          job.cart.rotation.y = st.heading;
+        } else if (st.vehicle) {
+          const vs = st.vehicle.state;
+          u.foot.visible = false; u.boxG.visible = true;
+          job.cart.position.set(vs.x - Math.sin(vs.heading) * 0.85, (vs.y || 0) + 0.95, vs.z - Math.cos(vs.heading) * 0.85);
+          job.cart.rotation.y = vs.heading;
+        }
+      }
+      // customers face the player and wave
+      if (job.on) {
+        const pp = playerPos();
+        const tw = performance.now() / 1000;
+        for (const c of job.custs) {
+          c.v.g.rotation.y = Math.atan2(pp.x - c.x, pp.z - c.z);
+          if (c.v.ch) {
+            c.v.ch.update(dt);
+            if (c.v.arm && c.v.arm.ua) { c.v.arm.ua.rotation.x = -2.6; c.v.arm.ua.rotation.z = Math.sin(tw * 7) * 0.35; }
+            if (c.v.arm && c.v.arm.la) c.v.arm.la.rotation.x = -0.3;
+          } else if (c.v.fallbackArm) c.v.fallbackArm.rotation.z = Math.sin(tw * 7) * 0.5;
+        }
+      }
+      if (thief.on) {
+        for (const ch of thief.chars) ch.update(dt);
+        const dog = thief.dog;
+        if (dog && dog.userData.tail) dog.userData.tail.rotation.y = Math.sin(performance.now() / 90) * 0.5;
+      }
+      // checkpoint light bars flash
+      const on = Math.sin(performance.now() / 110) > 0;
+      for (const k of checkpoints) if (k.g.visible) { k.mL.color.setHex(on ? 0xff2030 : 0x300408); k.mR.color.setHex(on ? 0x081030 : 0x2060ff); }
+      // tipsy camera sway (camera was placed by the player rig this frame)
+      const lvl = tipsyLevel();
+      if (lvl > 0 && !ctx.state.paused && !ctx.freeCam) {
+        const cam = ctx.camera;
+        cam.rotateZ(Math.sin(swayT * 0.9) * 0.07 * lvl);
+        cam.rotateY(Math.sin(swayT * 0.55 + 1) * 0.035 * lvl);
+        cam.rotateX(Math.sin(swayT * 0.7 + 2) * 0.02 * lvl);
+      }
+    },
+    // ---- debug / test hooks ----
+    debug: {
+      get places() { return places.map((p) => ({ id: p.id, vi: p.d.vi, x: p.x, z: p.z, snapped: p.snapped, open: inHours(p.d.hours, clockH()), hours: p.d.hours })); },
+      get checkpoints() { return checkpoints.map((k) => ({ id: k.id, x: k.x, z: k.z, active: k.active })); },
+      get buffs() { return Object.assign({}, S.buffs); },
+      get stats() { return JSON.parse(JSON.stringify(S)); },
+      get job() { return { on: job.on, stock: job.stock, custs: job.custs.map((c) => ({ x: c.x, z: c.z, wait: c.wait })) }; },
+      get thief() { return { on: thief.on, x: thief.x, z: thief.z, timeLeft: thief.timeLeft, caught: !!thief.caught, outcome: thief.outcome, speed: thief.speed }; },
+      get menuOpen() { return !!menuPlace; },
+      get cheering() { return cheer.on; },
+      get run() { return TUN.run; },
+      tipsyLevel,
+      clock: clockH,
+      setHour(hh) { ctx.state.dayT = (((hh - 6) % 24) + 24) % 24 / 24; prevDayT = ctx.state.dayT; updateVisuals(); },
+      buy(id, itemId) {
+        const p = placeById(id); if (!p) return 'noplace';
+        const it = p.d.items.find((i) => i.id === itemId) || p.d.items[0];
+        return buy(p, it);
+      },
+      spawnThief, endThief,
+      setThiefTime(t) { thief.timeLeft = t; },
+      ageCustomers(s) { for (const c of job.custs) c.wait += s; },
+      spawnCustomer(r0, r1) { const pp = playerPos(); return !!spawnCustomer(pp.x, pp.z, r0 || 6, r1 || 40); },
+      setBuff(k, v) { S.buffs[k] = v; if (k === 'tipsy' && v > 0 && !S.buffs.cups) S.buffs.cups = 3; },
+      save,
+      blockedAt(x, z, r) { return blocked(x, z, r || 0.5); },
+      onRoad(x, z) { return onRoad(x, z, 0); },
+    },
+  };
+  return addon;
+}
