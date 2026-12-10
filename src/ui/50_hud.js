@@ -479,7 +479,7 @@ export function createHUD(ctx) {
     // water bodies for context
     const pois = (ctx.city && ctx.city.pois) || {};
     const tay = pois.tayLake || LAYOUT.tayLake;
-    const lk = LAYOUT.lake;
+    const lk = pois.lake || LAYOUT.lake;
     g.fillStyle = 'rgba(46,111,106,0.75)';
     g.beginPath();
     g.ellipse(...W2M(tay.x, tay.z), tay.rx * scale, tay.rz * scale, 0, 0, Math.PI * 2);
@@ -781,7 +781,7 @@ export function createHUD(ctx) {
     // water bodies
     const pois = (ctx.city && ctx.city.pois) || {};
     const tay = pois.tayLake || LAYOUT.tayLake;
-    const lk = LAYOUT.lake;
+    const lk = pois.lake || LAYOUT.lake;
     g.fillStyle = 'rgba(46,111,106,0.8)';
     for (const b of [tay, lk]) {
       g.beginPath();
