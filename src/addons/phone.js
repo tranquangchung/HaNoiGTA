@@ -6,6 +6,15 @@
 // stats, persisted), Thời tiết & Giờ (clock, weather, paid "sleep till morning"),
 // Radio (station picker for the radio addon). The phone pauses nothing; when
 // closed it is display:none so it never intercepts pointer events.
+// Other addons add apps with phone.registerApp({id, icon, vi, en, bg, open}):
+// they are appended after the built-in 6 (digits 1..9 / arrows reach them).
+// open(api) runs on select; its return value decides what the phone does:
+//   falsy  -> the phone closes (the app shows its own UI)
+//   true   -> the phone stays on the home screen
+//   screen -> {html(api), live?(api), sig?(api), act?(name, api)} is shown as an
+//             in-phone page; buttons are `<button class="ph-btn" data-act="x:name">`
+//             and act() returning 'close' closes the phone.
+// api = {close(), home(), render(), msg(vi, ok), head(vi, en), fmtVND, esc, hours}.
 const SAVE_KEY = 'hanoi36_radio_stats';
 const RIDES = [
   { type: 'scooter', vi: 'Xe máy', en: 'Scooter', icon: '🛵', fee: 30000 },
@@ -14,7 +23,7 @@ const RIDES = [
 ];
 const SLEEP_FEE = 20000;
 const MORNING_DAYT = 1 / 24;          // clock = (6 + dayT*24) % 24 -> 07:00
-const APPS = [
+const BUILTIN_APPS = [
   { id: 'map', vi: 'Bản đồ', en: 'Map', icon: '🗺️', bg: 'linear-gradient(135deg,#2ecc71,#1a8f5a)' },
   { id: 'ride', vi: 'Gọi xe', en: 'Ride', icon: '🛵', bg: 'linear-gradient(135deg,#00b14f,#00733a)' },
   { id: 'stats', vi: 'Thống kê', en: 'Stats', icon: '📊', bg: 'linear-gradient(135deg,#5b8cff,#3a4fd6)' },
@@ -80,6 +89,8 @@ const CSS = `
 
 export function create(ctx) {
   const gs = ctx.state;
+  const APPS = BUILTIN_APPS.slice();     // + registered apps (registerApp)
+  let ext = null;                        // { app, scr } of the open registered app page
 
   // ---- tracked stats (persisted) ----
   const stats = { walk: 0, ride: 0, top: 0, earned: 0, play: 0, rides: 0, sleeps: 0 };
@@ -135,13 +146,18 @@ export function create(ctx) {
         return `<div class="ph-clockbig" data-k="clock">${clockStr()}</div>` +
           `<div class="ph-sub" data-k="wx">${w.icon} ${w.vi} · ${Math.round(w.temp)}°C · Hà Nội</div>` +
           '<div class="ph-grid">' + APPS.map((a, i) =>
-            `<div class="ph-app" data-act="app:${a.id}"><div class="ph-ico" style="background:${a.bg}">${a.icon}` +
+            `<div class="ph-app" data-act="app:${esc(a.id)}"><div class="ph-ico" style="background:${esc(a.bg)}">${esc(a.icon)}` +
             (a.id === 'feed' && unreadN() ? `<b class="ph-badge">${unreadN()}</b>` : '') + '</div>' +
-            `<span>${i + 1}. ${a.vi}</span></div>`).join('') + '</div>' +
-          '<div class="ph-hint">I / Esc: đóng · 1–6: mở ứng dụng · ←↑→↓ + Enter</div>';
+            `<span>${i < 9 ? (i + 1) + '. ' : ''}${esc(a.vi)}</span></div>`).join('') + '</div>' +
+          `<div class="ph-hint">I / Esc: đóng · 1–${Math.min(9, APPS.length)}: mở ứng dụng · ←↑→↓ + Enter</div>`;
       },
       live() { const w = weatherNow(); return { clock: clockStr(), wx: `${w.icon} ${w.vi} · ${Math.round(w.temp)}°C · Hà Nội` }; },
-      sig() { return String(unreadN()); },
+      sig() { return unreadN() + ':' + APPS.length; },
+    },
+    ext: {
+      html() { return ext ? head(esc(ext.app.icon + ' ' + ext.app.vi), esc(ext.app.en)) + ext.scr.html(appApi) : ''; },
+      live() { return ext && ext.scr.live ? ext.scr.live(appApi) : null; },
+      sig() { return ext && ext.scr.sig ? String(ext.scr.sig(appApi)) : ''; },
     },
     feed: {
       html() {
@@ -259,6 +275,7 @@ export function create(ctx) {
   function items() { return body.querySelectorAll('[data-act]'); }
   function render() {
     const S = SCREENS[screen];
+    if (!S) { screen = 'home'; return render(); }
     const keep = body.dataset.scr === screen ? body.scrollTop : 0;   // re-render keeps scroll
     body.innerHTML = S.html();
     body.dataset.scr = screen;
@@ -276,6 +293,7 @@ export function create(ctx) {
   }
   function patch() {
     const S = SCREENS[screen];
+    if (!S) return;
     if (S.sig && S.sig() !== lastSig) { render(); return; }
     const v = S.live ? S.live() : null;
     if (v) for (const k in v) {
@@ -323,7 +341,16 @@ export function create(ctx) {
     if (a === 'home') { go('home'); return; }
     if (a === 'close') { setOpen(false); return; }
     const [kind, arg] = a.split(':');
+    if (kind === 'x') {                  // button inside a registered app page
+      if (!ext || !ext.scr.act) return;
+      let r;
+      try { r = ext.scr.act(a.slice(2), appApi); } catch (e) { console.warn('[phone] app', ext.app.id, e); }
+      if (r === 'close') setOpen(false); else if (open && screen === 'ext') render();
+      return;
+    }
     if (kind === 'app') {
+      const xa = APPS.find((p) => p.id === arg && p.ext);
+      if (xa) { openExt(xa); return; }
       if (arg === 'map') {
         setOpen(false);
         if (ctx.hud && ctx.hud.toggleBigMap) ctx.hud.toggleBigMap(true);
@@ -341,6 +368,34 @@ export function create(ctx) {
       if (p && p.onFoot && s.id !== 'off') toast('📻 ' + s.vi + ' — sẽ phát khi lên xe', s.en + ' — plays when you ride', s.color);
       render();
     }
+  }
+
+  // ---- registered apps ----
+  const appApi = {
+    close() { setOpen(false); },
+    home() { go('home'); },
+    render() { if (open) render(); },
+    msg(vi, ok) { setMsg(vi, ok === false ? '#ff8a7a' : ok ? '#8f8' : '#fff'); },
+    head, fmtVND, esc, hours, clockStr, msgHtml: () => msgHtml(),
+  };
+  function openExt(app) {
+    let r;
+    try { r = app.open(appApi); } catch (e) { console.warn('[phone] app', app.id, e); r = false; }
+    if (r && typeof r === 'object' && typeof r.html === 'function') {
+      ext = { app, scr: r }; screen = 'ext'; sel = 0; msg = ''; render();
+    } else if (r === true) render();
+    else setOpen(false);
+  }
+  function registerApp(def) {
+    if (!def || !def.id || typeof def.open !== 'function') return false;
+    const id = String(def.id);
+    const app = { id, ext: true, icon: String(def.icon || '📱'), vi: String(def.vi || id), en: String(def.en || def.vi || id),
+      bg: String(def.bg || 'linear-gradient(135deg,#607d8b,#37474f)'), open: def.open };
+    const i = APPS.findIndex((p) => p.id === id);
+    if (i >= 0) { if (!APPS[i].ext) return false; APPS[i] = app; }    // built-ins cannot be replaced
+    else APPS.push(app);
+    if (open && screen === 'home') render();
+    return true;
   }
 
   // is a footprint of radius r at (x,z) free of walls/water? (ground-relative height band)
@@ -491,7 +546,7 @@ export function create(ctx) {
     helpTitle: ['Điện thoại', 'Phone'],
     help: [
       { key: 'I', vi: 'Mở / đóng điện thoại', en: 'Open / close the phone' },
-      { key: '1 – 6', vi: 'Mở ứng dụng; trong ứng dụng chọn nút thứ n', en: 'Open an app; inside an app pick the n-th button' },
+      { key: '1 – 9', vi: 'Mở ứng dụng; trong ứng dụng chọn nút thứ n', en: 'Open an app; inside an app pick the n-th button' },
       { key: '← ↑ → ↓', vi: 'Di chuyển lựa chọn', en: 'Move the selection' },
       { key: 'Enter', vi: 'Bấm', en: 'Press' },
       { key: 'Backspace / 0', vi: 'Về màn hình chính', en: 'Back to home screen' },
@@ -503,6 +558,8 @@ export function create(ctx) {
     get sel() { return sel; },
     get stats() { return { ...stats }; },
     get calledVehicle() { return calledVeh; },
+    get apps() { return APPS.map((a) => a.id); },
+    registerApp,
     debug() { return { open, screen, sel, msg, opens: dbg.opens, lastResult: dbg.lastResult, acts: dbg.acts.slice(), display: root.style.display }; },
     setOpen, act, saveStats,
     key, update,

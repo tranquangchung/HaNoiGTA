@@ -11,6 +11,8 @@ export const ADDONS = [
   'feed',
   'radio',
   'phone',
+  'grab',        // Grab app in the phone: xe ôm to a landmark
+  'forecast',    // Dự báo app in the phone: 6-hour rain forecast
   'trade',
   'life',
   'fuel',
