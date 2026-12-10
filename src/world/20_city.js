@@ -533,7 +533,35 @@ export function buildCity(THREE, opts = {}) {
     holeRect(382, 412, 998, 988);         // modern district (patch x380..1000 z410..990)
     const g = new THREE.ShapeGeometry(sh, 24);
     g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, T.mat(KIT.grass));
+    // own material (not the shared T.mat cache entry): a flat 0x6fa050 sheet read as
+    // a plastic lawn from the air, so break it up in world space — big dry/lush
+    // patches, mid mottling and fine grain. Pure ALU, no texture fetches.
+    const grassMat = new THREE.MeshStandardMaterial({ color: KIT.grass, roughness: 0.95, metalness: 0.0 });
+    grassMat.customProgramCacheKey = () => 'grass-ground';
+    grassMat.onBeforeCompile = (gs) => {
+      gs.vertexShader = gs.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vGrW;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      gs.fragmentShader = gs.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec2 vGrW;
+          float grH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float grN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(grH(i), grH(i + vec2(1, 0)), f.x), mix(grH(i + vec2(0, 1)), grH(i + vec2(1, 1)), f.x), f.y); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          {
+            float big = grN(vGrW * 0.012) * 0.6 + grN(vGrW * 0.031 + 5.3) * 0.4;
+            float mid = grN(vGrW * 0.13 + 1.7);
+            float fine = grN(vGrW * 1.9) * 0.5 + grN(vGrW * 4.3 + 9.1) * 0.5;
+            vec3 g = diffuseColor.rgb * vec3(0.86, 0.90, 0.80);                 // less candy green
+            g = mix(g, vec3(0.42, 0.40, 0.20), smoothstep(0.55, 0.85, big) * 0.55);  // dry, trodden
+            g = mix(g, g * vec3(0.70, 0.86, 0.66), smoothstep(0.45, 0.15, big) * 0.6); // lush, darker
+            float near = 1.0 - smoothstep(25.0, 110.0, length(vViewPosition));   // fine grain only up close (no shimmer)
+            g *= (0.80 + 0.30 * mid) * (1.0 + 0.18 * (fine - 0.5) * near);
+            diffuseColor.rgb = g;
+          }`);
+    };
+    const m = new THREE.Mesh(g, grassMat);
     group.add(m);
   })();
 
@@ -1760,9 +1788,22 @@ export function buildCity(THREE, opts = {}) {
     map: TX.facadeAtlas, roughnessMap: TX.facadeRough,
     roughness: 1.0, metalness: 0.0, vertexColors: true,
   });
+  // night look hooks (driven by addons/gfx.js; at 0 they cost one uniform branch)
+  const nightU = { winNight: { value: 0 }, wet: { value: 0 }, time: { value: 0 } };
   facadeMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWinNight = nightU.winNight;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aCell;')
+      .replace('#include <common>', `#include <common>
+        attribute float aCell;
+        varying vec2 vFacUv; varying float vFacSeed; varying float vFacSide;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vFacUv = uv;
+        vFacSide = step(abs(normal.y), 0.5);
+        #ifdef USE_INSTANCING
+        vFacSeed = dot(instanceMatrix[3].xz, vec2(0.1371, 0.2713)) + normal.x * 3.1 + normal.z * 7.3;
+        #else
+        vFacSeed = normal.x * 3.1 + normal.z * 7.3;
+        #endif`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
         #ifdef USE_MAP
         {
@@ -1775,6 +1816,30 @@ export function buildCity(THREE, opts = {}) {
           #endif
         }
         #endif`);
+    // lit windows: same 2x4 window grid as facadeCell() in 21_textures.js
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uWinNight;
+        varying vec2 vFacUv; varying float vFacSeed; varying float vFacSide;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (uWinNight > 0.001 && vFacSide > 0.5) {
+          float cy = 1.0 - vFacUv.y, fh = 0.19;          // canvas y (0 = roof), 4 floors over 0.76
+          if (cy < 0.76) {
+            float fl = floor(cy / fh);
+            float col = vFacUv.x < 0.5 ? 0.0 : 1.0;
+            float rx = (vFacUv.x - 0.17 - col * 0.42) / 0.24;
+            float ry = ((cy - fl * fh) / fh - 0.26) / 0.40;
+            if (rx > 0.0 && rx < 1.0 && ry > 0.0 && ry < 1.0) {
+              float h = fract(sin(vFacSeed * 12.9898 + fl * 78.233 + col * 37.719) * 43758.5453);
+              if (h < 0.44) {
+                vec3 wc = h < 0.29 ? vec3(1.0, 0.60, 0.28) : (h < 0.39 ? vec3(0.70, 0.86, 1.0) : vec3(1.0, 0.42, 0.40));
+                float m = (1.0 - 0.6 * smoothstep(0.05, 0.55, abs(rx - 0.5))) * (0.7 + 0.3 * ry);
+                float mull = step(0.025, abs(rx - 0.5)) * step(0.03, abs(ry - 0.42));
+                totalEmissiveRadiance += wc * (m * mull * uWinNight * (0.45 + 0.85 * fract(h * 17.0)));
+              }
+            }
+          }
+        }`);
   };
   const stripC = (l) => l.map(({ c, ...r }) => r);
   const roofCMat = new THREE.MeshStandardMaterial({   // rusty corrugated iron roofs
@@ -2252,6 +2317,45 @@ export function buildCity(THREE, opts = {}) {
   meshOf(flat, false);
   meshOf(flatDS, true);
   // textured asphalt + tiled sidewalk ribbons (UV-preserving merge)
+  // wet look (driven by nightU.wet from addons/gfx.js): darker surface, glossy
+  // puddles from world-space noise, rain ripples. k = puddle threshold (higher =
+  // fewer, smaller puddles); gloss = extra wet gloss for materials main.js does
+  // not already make glossy. Distinct cache keys: the two variants differ in code.
+  function wetShader(mat, key, k, gloss) {
+    mat.customProgramCacheKey = () => key;
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uWet = nightU.wet; sh.uniforms.uRTime = nightU.time;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRdW;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRdW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+          uniform float uWet; uniform float uRTime; varying vec3 vRdW;
+          float rdH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float rdN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(rdH(i), rdH(i + vec2(1, 0)), f.x), mix(rdH(i + vec2(0, 1)), rdH(i + vec2(1, 1)), f.x), f.y); }`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float rdPud = 0.0;
+          if (uWet > 0.01) {
+            float n = rdN(vRdW.xz * 0.16) * 0.65 + rdN(vRdW.xz * 0.53 + 7.0) * 0.35;
+            rdPud = smoothstep(${k.toFixed(2)}, ${(k + 0.14).toFixed(2)}, n) * smoothstep(0.15, 0.85, uWet);
+            diffuseColor.rgb *= 1.0 - 0.32 * uWet - 0.28 * rdPud;
+          }`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          roughnessFactor *= 1.0 - ${gloss.toFixed(2)} * uWet;
+          roughnessFactor = mix(roughnessFactor, 0.03, rdPud);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          if (rdPud > 0.0) {
+            // flat water surface + rain ripples (two scrolling noise layers)
+            vec2 rp = vRdW.xz * 2.3;
+            float r1 = rdN(rp + vec2(uRTime * 1.7, 0.0)) - rdN(rp + vec2(0.0, uRTime * 1.9) + 3.1);
+            float r2 = rdN(rp * 1.7 - vec2(uRTime * 1.3, 0.0)) - rdN(rp * 1.7 + vec2(0.0, uRTime * 1.1) + 9.4);
+            normal = normalize(mix(normal, nonPerturbedNormal, rdPud) + vec3(r1, r2, 0.0) * 0.06 * uWet);
+          }`);
+    };
+  }
+  wetShader(roadMat, 'wet-road', 0.52, 0.0);   // main.js already glosses roadMat when wet
+  wetShader(paveMat, 'wet-pave', 0.60, 0.45);  // sidewalks: wet sheen + fewer, smaller puddles
   meshUV(roadG, roadMat);   // CC0 asphalt_02 PBR — exported so weather can wet it at night
   meshUV(walkG, paveMat);   // CC0 brick_pavement_02: ~25cm faded pavers
   meshUV(plasG, new THREE.MeshStandardMaterial({   // Turtle Tower: aged plaster PBR
@@ -2275,6 +2379,6 @@ export function buildCity(THREE, opts = {}) {
     }
   }
 
-  return { group, colliders, roads, pois, lightsPoles, roadMat, shopMat, oqFaces,
+  return { group, colliders, roads, pois, lightsPoles, roadMat, shopMat, oqFaces, nightU,
            waterAt, shoreNear, groundY, update };
 }
