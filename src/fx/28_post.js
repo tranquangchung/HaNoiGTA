@@ -143,6 +143,21 @@ export function buildPost(THREE, renderer, scene, camera) {
       samples: 16, distanceFallOff: 1.0, screenSpaceRadius: false,
     });
     gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, rings: 2, samples: 16 });
+    // GTAO's normal/depth pre-pass draws EVERY mesh with its override material, so
+    // the sky dome (depthWrite:false in the real pass) wrote depth at 1500 m and got
+    // ambient occlusion on its flat 24x12 facets -> straight dark diagonal bands
+    // across the sky. Rain streaks / additive glow quads leaked AO noise the same
+    // way. Hide everything that does not write depth (plus points/lines, as
+    // upstream) during that pre-pass; restoreVisibility() puts it all back.
+    if (gtao._visibilityCache) {
+      gtao.overrideVisibility = function () {
+        const cache = this._visibilityCache;
+        this.scene.traverse((o) => {
+          cache.set(o, o.visible);
+          if (o.isPoints || o.isLine || (o.material && o.material.depthWrite === false)) o.visible = false;
+        });
+      };
+    }
     composer.addPass(gtao);
   } catch (e) { console.warn('[post] GTAO off:', e.message); }
 
