@@ -3,8 +3,8 @@
 // - fuel.js cuts the throttle on an empty tank and runs its paid roadside
 //   rescue after 8 s stopped; while a Phây SOS session is live (busy()) that
 //   paid rescue holds off and stays the fallback when the player does nothing.
-// - Key X (P = photo mode, G = kick, ... — X is free): dry + stopped shows the
-//   prompt "Hết xăng! [X] Đăng Phây cầu cứu". X opens a small phone-style
+// - Key 9 (X belongs to nails): dry + stopped shows the
+//   prompt "Hết xăng! [9] Đăng Phây cầu cứu". 9 opens a small phone-style
 //   panel (bottom-right, ~300x420, Phây look) where the player picks 1 of 3
 //   funny captions (keys 1/2/3). The post is written BY the current duo.js
 //   protagonist (Minh or Lan — name + avatar colour), first person, self-
@@ -17,11 +17,11 @@
 //   achievement 'Được cả mạng xã hội cứu') and rides off, then disposes.
 // - Esc closes the panel: before the knight spawns it cancels the session
 //   (the paid 8 s rescue then works as fallback); while riding it only hides
-//   the panel (X brings it back).
+//   the panel (9 brings it back).
 // - Stats persist in localStorage 'hanoi36_fuelsos'. Low preset: no shadows,
 //   no extra lights on the knight.
 const SAVE_KEY = 'hanoi36_fuelsos';
-const KEY = 'KeyX';
+const KEY = 'Digit9';
 const SPEED = 11;                    // knight m/s (~40 km/h, "3 phút" is a joke)
 const RING_MIN = 110, RING_MAX = 190;   // spawn ring around the player
 const ARRIVE = 6;                    // stop distance to the player
@@ -219,7 +219,7 @@ export function create(ctx) {
     document.head.appendChild(st);
     prompt = document.createElement('div');
     prompt.id = 'fs-prompt';
-    prompt.textContent = '⛽ Hết xăng! [X] Đăng Phây cầu cứu';
+    prompt.textContent = '⛽ Hết xăng! [9] Đăng Phây cầu cứu';
     root.appendChild(prompt);
     panel = document.createElement('div');
     panel.id = 'fs-root';
@@ -638,7 +638,7 @@ export function create(ctx) {
     }
     if (e.code === KEY && !e.repeat) {
       if (S.phase === 'driving' && !S.panelVis) { showPanel(true); statusText(); }
-      return true;   // session live: swallow X so nothing else grabs it
+      return true;   // session live: swallow 9 so nothing else grabs it
     }
     if (S.phase === 'choose' && !e.repeat) {
       const n = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code];
@@ -650,7 +650,7 @@ export function create(ctx) {
       if (S.phase === 'panel') { audioInit(); cancel('esc'); return true; }
       if (S.phase === 'driving') {
         showPanel(false);
-        toast('Đã thu panel — hiệp sĩ vẫn đang tới (X mở lại)', 'Panel hidden — knight still coming (X reopens)', '#ffd54a');
+        toast('Đã thu panel — hiệp sĩ vẫn đang tới (9 mở lại)', 'Panel hidden — knight still coming (9 reopens)', '#ffd54a');
         return true;
       }
     }
@@ -679,8 +679,8 @@ export function create(ctx) {
     update, frame, key,
     helpTitle: ['Cầu cứu Phây 🆘', 'Phây SOS when dry'],
     help: [
-      'Xe hết xăng và đã dừng? Nhấn X để soạn bài cầu cứu lên Phây (chọn 1/2/3 để đăng).',
-      'Dry and stopped? Press X to draft a Phây SOS (pick 1/2/3 to post).',
+      'Xe hết xăng và đã dừng? Nhấn 9 để soạn bài cầu cứu lên Phây (chọn 1/2/3 để đăng).',
+      'Dry and stopped? Press 9 to draft a Phây SOS (pick 1/2/3 to post).',
       'Hiệp sĩ mạng xã hội chạy xe máy tới tiếp xăng 1/4 bình — miễn phí, không nợ.',
       'A netizen knight rides over with a free quarter tank — no bill, no debt.',
       'Esc đóng panel trước khi hiệp sĩ tới; cứu hộ trả tiền sau 8 giây vẫn là phương án dự phòng.',
