@@ -20,4 +20,5 @@ export const ADDONS = [
   'events',
   'festival',
   'mp',
+  'achieve',
 ];
