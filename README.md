@@ -28,8 +28,19 @@ Add `?demo=1` to the URL to start the scripted autopilot demo.
 | Street shop (near a vendor) | T |
 | Mission menu (chapters and story) | L |
 | Free race around Hoàn Kiếm (after story mission 5) | R |
-| Pause / mute | Esc / M |
+| Pause / mute | Esc / N |
 | Camera | drag to orbit, wheel to zoom |
+| Help: every key, including add-on keys | F1 |
+| FPS overlay / graphics preset (auto, low, med, high) | F3 / F4 |
+| Switch protagonist (Minh / Lan) | C |
+| Radio station (while riding) | Q |
+| Phone (Phây, Grab, forecast, achievements, ...) | I |
+| Shop / food stall / garage (when near one) | B |
+| Bag (gold, silver, diamonds, goods) | U |
+| Bánh mì job (at Bánh mì 25) | Y |
+| Board the metro (at a station entrance) | O |
+| Achievements list | ` |
+| Multiplayer chat | Enter |
 
 On touch devices, an on-screen joystick and buttons appear.
 
@@ -43,6 +54,37 @@ On touch devices, an on-screen joystick and buttons appear.
 - Health, money, a hospital fee when you go down, and shop items (food, bamboo stick, helmet).
 - Progress, money, and settings are saved in `localStorage`.
 
+### Add-on features
+
+Each feature is an add-on in `src/addons/`, listed in `src/addons/index.js`. The game keeps running if one fails to load.
+
+- **Graphics and performance** (`perf`, `gfx`, `roofs`, `dressing`): time-of-day HDRI lighting, lit windows and neon at
+  night, wet roads with puddles in rain, sunset sky, speed blur and low-health vignette. Old Quarter tube houses with
+  roof clutter and window cages, French villas in Ba Đình, tangled power cables, parked scooters, plastic stools,
+  street vendors and shop signs. Dynamic resolution and graphics presets (F4).
+- **Living city** (`events`, `festival`, `ambience`): bag snatchers, accidents and stalled cars to help with; water
+  puppets at Hoàn Kiếm and a weekend walking street; Tết, Mid-Autumn and National Day decorations with fireworks;
+  a positional soundscape of traffic, horns, street life, birds, cicadas, frogs and rain. Pedestrians dodge vehicles,
+  react to the horn and flee fights.
+- **Getting around** (`duo`, `metro`, `boats`, `grab`, `fuel`): two protagonists, Minh and Lan; the elevated Cát Linh
+  metro (8,000₫); swan pedal boats on Hồ Tây and a speedboat on the Red River; Grab motorbike taxis from the phone;
+  fuel and Petrolimex stations.
+- **Money and trade** (`trade`, `life`, `garage`): gold, silver and diamonds at Hàng Bạc with moving prices, craft
+  goods and a pawn shop; famous Hanoi food stalls, a bánh mì job and dog thieves to stop; a garage for paint, decals,
+  neon, plates and engine stages.
+- **Phone and progress** (`phone`, `feed`, `radio`, `forecast`, `collect`, `achieve`): a phone with the Phây social
+  feed, a 6-hour weather forecast and add-on apps; four original radio stations; 30 collectible stamps, speed cameras
+  and time trials; 32 achievements.
+- **Police** (`wanted`): heat rises only when someone witnesses the offence; hide in alleys or switch vehicles unseen.
+- **Help and settings** (`help`, `settings`): F1 lists every key; the pause menu has mouse sensitivity, invert Y,
+  field of view, volumes, graphics, language and a save reset.
+
+### Multiplayer
+
+Run `node server/mp_server.js` (WebSocket, port 8787), then open the game with `?mp=<room>&name=<nick>` on each
+machine. Players see each other's character, vehicle colour, name tag and chat; snatcher busts and race wins are
+shared with the room. Expose the port only on a network you trust.
+
 ## Project layout
 
 | Path | Contents |
@@ -52,6 +94,8 @@ On touch devices, an on-screen joystick and buttons appear.
 | `src/core/` | Constants, player, vehicles, police, race, missions, demo autopilot |
 | `src/world/` | City geometry, textures, traffic and trains, weather, props, crowd, characters, scooters |
 | `src/fx/`, `src/ui/`, `src/audio/` | Post-processing, HUD, procedural audio |
+| `src/addons/` | Optional feature add-ons, loaded from `src/addons/index.js` |
+| `server/` | Multiplayer WebSocket server |
 | `assets/three/` | Vendored three.js r170 (`build/` and `jsm/` addons), MIT license |
 | `assets/pbr/`, `assets/hdri/`, `assets/characters/` | CC0 textures, HDRI, and characters. See `assets/CREDITS.md` |
 | `tools/` | Dev server and headless test harness (Playwright) |
