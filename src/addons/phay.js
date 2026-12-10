@@ -239,6 +239,9 @@ export function create(ctx) {
   }
 
   function update(h) {
+    // Register the phone app on sim ticks: index order puts phay(43) after grab/forecast/redlight,
+    // so phay is always the LAST phone app and digit 1–9 assignments of the others never shift.
+    if (!phoneApp && ctx.state && ctx.state.started) tryRegister();
     if (!cur || cur.phase !== 'posted') return;
     cur.t += h;
     // like counter ticks up, cycling 👍 → ❤️ → 😆 (fuelsos pattern)
@@ -380,7 +383,7 @@ export function create(ctx) {
   }
   function frame(dt) {
     regT += dt;
-    if (regT > 0.5) { regT = 0; if (!page) buildPage(); tryRegister(); }
+    if (regT > 0.5) { regT = 0; if (!page) buildPage(); }   // registration moved to update() — keep phay last
   }
 
   const api = {
