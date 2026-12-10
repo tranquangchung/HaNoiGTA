@@ -6,7 +6,7 @@
 // boulevard trees with whitewashed trunks and sodium street lamps.
 //
 // Cost model: every prop kind is ONE InstancedMesh with a shared material
-// (16-17 draws in the main pass; bikes and trees also cast shadows). All instances are bucketed into
+// (16-17 draws in the main pass; trees also cast shadows). All instances are bucketed into
 // 48 m chunks at build time; when the camera crosses a chunk border the
 // visible chunks within each layer's radius are copied to the front of the
 // instance buffer (no allocation, no per-frame work otherwise). Quality preset
@@ -601,7 +601,7 @@ export function create(ctx) {
   // ===================== layers =====================
   const L_cable = layer('cable', cableGeo, matCable, { radius: 150 });
   const L_knot = layer('knot', knotGeo, matV, { radius: 130 });
-  const L_bike = layer('scooter', scooterGeo, matV, { radius: 140, color: true, cast: true, ground: true });
+  const L_bike = layer('scooter', scooterGeo, matV, { radius: 140, color: true, ground: true });
   const L_helm = layer('helmet', helmetGeo, matPlastic, { radius: 80, color: true });
   const L_stool = layer('stool', stoolGeo, matPlastic, { radius: 100, color: true, ground: true });
   const L_table = layer('table', tableGeo, matPlastic, { radius: 100, color: true, ground: true });
@@ -612,9 +612,9 @@ export function create(ctx) {
   const L_laundry = layer('laundry', laundryGeo, matV, { radius: 110, color: true });
   const L_shut = layer('shutter', shutterGeo, matShutter, { radius: 120, color: true });
   const L_sign = layer('sign', signGeo, matSign, { radius: 180, uv: true });
-  const L_tree = layer('tree', treeGeo, matV, { radius: 330, mirror: true, color: true, cast: true, ground: true });
-  const L_lamp = layer('lamp', lampPoleGeo, matV, { radius: 330, mirror: true, ground: true });
-  const L_head = layer('lamphead', lampHeadGeo, matLampHead, { radius: 330, mirror: true });
+  const L_tree = layer('tree', treeGeo, matV, { radius: 330, color: true, cast: true, ground: true });
+  const L_lamp = layer('lamp', lampPoleGeo, matV, { radius: 330, ground: true });
+  const L_head = layer('lamphead', lampHeadGeo, matLampHead, { radius: 330 });
   const L_glow = layer('glow', new THREE.BufferGeometry(), matGlow, { radius: 480, mirror: true, points: true, nightOnly: true });
   const LI = (L) => layers.indexOf(L);
   function logG(L, x, z, r) { groundLog.push(LI(L), x, z, r); occAdd(x, z, r); }
