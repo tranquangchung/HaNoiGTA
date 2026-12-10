@@ -460,5 +460,9 @@ export function createAudio() {
     get volumes() { return { ...vol }; },
     get muted() { return _muted; },
     get running() { return started; },
+    // shared graph for addons (radio): one AudioContext, routed through master
+    // so the N mute toggle applies to everything
+    get context() { return ac; },
+    get master() { return master; },
   };
 }

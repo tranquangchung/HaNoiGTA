@@ -6,4 +6,7 @@ export const ADDONS = [
   'metro',
   'help',
   'settings',
+  'feed',
+  'radio',
+  'phone',
 ];
