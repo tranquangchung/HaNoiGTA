@@ -311,8 +311,12 @@ async function boot() {
     const mA = await import('./addons/index.js');
     // coordinate-bound addons (hand-placed coords / hand-city layout) — off under ?map=osm
     const osmOff = new Set(['boats', 'pursuit', 'metro', 'dressing', 'festival', 'life']);
+    const loaded = new Set();
     for (const name of mA.ADDONS) {
       if (osmMode && osmOff.has(name)) continue;
+      // a name listed twice would build a second, competing instance (two boat docks)
+      if (loaded.has(name)) { console.warn('[main] addon listed twice, skipped:', name); continue; }
+      loaded.add(name);
       try {
         const m = await import(`./addons/${name}.js`);
         const a = m.create(ctx);
