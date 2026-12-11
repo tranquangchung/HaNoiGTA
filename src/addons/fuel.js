@@ -151,6 +151,9 @@ export function create(ctx) {
       stations.push(best);
     }
   })();
+  // publish the station footprints so addons built later (dressing's parked
+  // bikes, carts, stools) keep the bays clear — stations have no colliders
+  if (city.pois) city.pois.fuelSpots = stations.map((s) => ({ x: s.x, z: s.z, r: 8 }));
 
   // ---------------- station meshes (InstancedMesh, shared geometry) ----------------
   const group = new THREE.Group();

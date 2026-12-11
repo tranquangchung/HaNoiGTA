@@ -184,6 +184,8 @@ export function create(ctx) {
   for (const s of (city.pois && city.pois.stoolSpots) || []) occAdd(s.x, s.z, 0.6);
   // food stalls + CSGT checkpoints from addons/life.js (loaded before this addon)
   for (const s of (city.pois && city.pois.lifeSpots) || []) occAdd(s.x, s.z, s.r);
+  // Petrolimex stations from addons/fuel.js (also loaded before this addon)
+  for (const s of (city.pois && city.pois.fuelSpots) || []) occAdd(s.x, s.z, s.r);
   const groundLog = [];   // [layerIdx, x, z, r] for tests
 
   // ===================== chunked instance layers =====================
@@ -1104,6 +1106,7 @@ export function create(ctx) {
     if (!cols || typeof cols.add !== 'function') return;
     const R = routeSegs();
     const st = (city.pois && city.pois.start) || null;
+    const fuelSpots = (city.pois && city.pois.fuelSpots) || [];
     const bikes = [], rest = [];
     for (const e of solid) (e[0] === 'bike' ? bikes : rest).push(footAABB(e));
     const ORDER = { lamp: 0, tree: 1, cart: 2, bike: 3, stool: 4 };
@@ -1113,6 +1116,7 @@ export function create(ctx) {
       const cx = (b.minx + b.maxx) / 2, cz = (b.minz + b.maxz) / 2;
       const hr = Math.hypot(b.maxx - b.minx, b.maxz - b.minz) / 2;
       if (st && Math.hypot(cx - st.x, cz - st.z) < 8 + hr) { pcStats.skipPoi++; continue; }
+      if (fuelSpots.some((f) => Math.hypot(cx - f.x, cz - f.z) < 8 + hr)) { pcStats.skipPoi++; continue; }
       if (roadDist(b.minx, b.minz) < 0 || roadDist(b.maxx, b.minz) < 0 || roadDist(b.minx, b.maxz) < 0 ||
           roadDist(b.maxx, b.maxz) < 0 || roadDist(cx, cz) < 0) { pcStats.skipRoad++; continue; }
       if (onRoute(b, R)) { pcStats.skipRoute++; continue; }
