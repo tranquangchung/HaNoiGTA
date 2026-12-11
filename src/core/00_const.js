@@ -48,7 +48,8 @@ export const LAYOUT = {
 };
 
 export const TUN = {
-  dayLen: 480,                        // seconds per full day/night cycle
+  dayLen: 2400,                       // seconds per full day/night cycle (night runs at nightSpeed)
+  nightSpeed: 2,                      // daylight lasts 20 min, night 10 min
   walk: 2.4, run: 5.0, jump: 5.4,
   veh: {                              // top speed m/s, accel, turn rate
     // 2026-12-09 user request: motorized vehicles up to ~100 km/h (28 m/s).

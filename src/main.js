@@ -433,7 +433,7 @@ const H = 1 / 60;
 let acc = 0, last = performance.now();
 function step(h) {
   state.t += h;
-  state.dayT += h / TUN.dayLen;
+  state.dayT += h / TUN.dayLen * (state.dayT >= 0.5 ? TUN.nightSpeed : 1);
   // count whole days so the weather gets a running clock (its rain schedule
   // is rolled per day; a clock that wraps daily replays the same day forever)
   if (state.dayT >= 1) { state.dayT -= 1; state.dayN = (state.dayN || 0) + 1; }
