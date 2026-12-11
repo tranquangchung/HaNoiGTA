@@ -531,7 +531,15 @@ export function create(ctx) {
       if (roadDist(x, z) <= 14) onRoad = { x, z };
     }
     const p = onRoad || any;
-    if (p) ctx.player.teleport(p.x, p.z, Math.atan2(g.x - p.x, g.z - p.z));
+    if (!p) return;
+    const hd = Math.atan2(g.x - p.x, g.z - p.z);
+    ctx.player.teleport(p.x, p.z, hd);
+    // On foot camera.yaw NEVER follows state.heading (30_player.js:246 — auto-follow
+    // chỉ khi đang lái xe); teleport chỉ snap vị trí, giữ yaw cũ → màn hình quay NGƯỢC
+    // phía giver và mũi tên chỉ 180° sau. Snap luôn yaw + snap vị trí để người chơi
+    // thấy Cô Tư ngay sau cảnh phòng giam (đúng tinh thần bug "không tìm thấy Cô Tư").
+    const cam = ctx.player.camera;
+    if (cam && typeof cam.yaw === 'number') { cam.yaw = hd; cam.snap = true; }
   }
   // marker giver trên minimap + bản đồ lớn (HUD gọi drawMapLayers cho cả hai)
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
