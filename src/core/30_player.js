@@ -306,6 +306,24 @@ export function createPlayer(THREE, city, opts) {
   const loco = { yawRate: 0, accF: 0, prevSpd: 0, lean: 0, pitch: 0,
     landT: 0, landAmp: 0, yOff: 0, prevY: 0 };
   const LAND_DUR = 0.24;
+  const boxed = { x: 0, z: 0, t: 0, f: 0, b: 0, next: 0 };
+  const boxProbe = { x: 0, y: 0, z: 0, vx: 0, vz: 0 };
+  // no way out: less than 0.8 m of free movement in every direction
+  function isBoxedIn() {
+    const onBike = !state.onFoot && state.vehicle;
+    const n = onBike ? 2 : 12, r = onBike ? 0.55 : 0.35;
+    for (let i = 0; i < n; i++) {
+      const a = onBike ? state.heading + i * Math.PI : i / n * Math.PI * 2;
+      boxProbe.x = state.x; boxProbe.z = state.z; boxProbe.y = state.y;
+      for (let k = 0; k < 24; k++) {
+        boxProbe.vx = boxProbe.vz = 0;
+        boxProbe.x += Math.sin(a) * 0.08; boxProbe.z += Math.cos(a) * 0.08;
+        collideCircle(boxProbe, r);
+      }
+      if (Math.hypot(boxProbe.x - state.x, boxProbe.z - state.z) > 0.8) return false;
+    }
+    return true;
+  }
   function resetMotion() {   // teleports / mount / dismount / respawn
     loco.yawRate = 0; loco.accF = 0; loco.prevSpd = 0; loco.lean = 0; loco.pitch = 0;
     loco.landT = 0; loco.yOff = 0; loco.prevY = state.y;
@@ -739,9 +757,9 @@ export function createPlayer(THREE, city, opts) {
       state.z += state.vz * dt;
       const hitInfo = { kind: 'wall', speed: 0, x: state.x, z: state.z };
       const hit = collideCircle(state, 0.35, hitInfo);
-      if (hit > 0) {
+      if (hit > 1.2) {
         state.vx *= 0.4; state.vz *= 0.4;
-        if (hit > 1.2) applyImpact(ctx, state, hitInfo);   // bump: sound + camera contract
+        applyImpact(ctx, state, hitInfo);   // bump: sound + camera contract
       }
       if (knock && state.speed > 3) knock.checkCircle(state.x, state.z, 0.5, state.speed);
 
@@ -1027,6 +1045,25 @@ export function createPlayer(THREE, city, opts) {
       if (state.onFoot && !state.dead) attackPose();
     }
     if (knock) knock.update(dt);
+
+    // boxed in by walls: pushing a key for a second without getting anywhere
+    // puts the player back on the nearest street
+    if (!apCmd && !state.dead && !(state.vehicle && state.vehicle.onWater)) {
+      const fwd = input.f, back = input.b;
+      const held = fwd || back || (state.onFoot && (input.left || input.right));
+      if (held && Math.hypot(state.x - boxed.x, state.z - boxed.z) < 0.4) {
+        boxed.t += dt; boxed.next -= dt;
+        if (fwd) boxed.f += dt;
+        if (back) boxed.b += dt;
+        if (boxed.t > 1 && boxed.next <= 0) {
+          boxed.next = 0.5;
+          if ((!state.onFoot && boxed.f > 0.8 && boxed.b > 0.8) || isBoxedIn()) {
+            const rp = city && city.roads && city.roads.nearest ? city.roads.nearest(state.x, state.z) : null;
+            if (rp && rp.d < 150) player.teleport(rp.x, rp.z);
+          }
+        }
+      } else if (held) { boxed.x = state.x; boxed.z = state.z; boxed.t = boxed.f = boxed.b = boxed.next = 0; }
+    }
 
     // first-person: hide the rider rig so the POV camera sits "in" the head
     group.visible = !player.camera.fpv;

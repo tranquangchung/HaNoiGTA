@@ -129,15 +129,16 @@ export function collideCircle(st, radius, out) {
     st.z += nz * (radius - d);
     const vn = st.vx * nx + st.vz * nz;
     if (vn < 0) {
-      st.vx -= nx * vn * 1.35; // restitution 0.35
-      st.vz -= nz * vn * 1.35;
-      st.vx *= 0.82; st.vz *= 0.82; // speed loss on crash
+      // a real crash bounces and loses speed; light contact only slides along
+      const crash = vn < -1.5, rest = crash ? 1.35 : 1, keep = crash ? 0.82 : 1;
+      st.vx = (st.vx - nx * vn * rest) * keep;
+      st.vz = (st.vz - nz * vn * rest) * keep;
       const imp = -vn;
       if (imp > hit) {
         hit = imp;
         if (out) {
           out.kind = (b.y1 === undefined || b.y1 >= 1.7) ? 'wall' : 'prop';
-          out.x = st.x; out.z = st.z; out.speed = imp;
+          out.x = st.x; out.z = st.z; out.speed = imp; out.nx = nx; out.nz = nz;
         }
       }
     }
@@ -236,9 +237,17 @@ function buildVehicle(type, opts) {
 
     // speed-sensitive steering
     const sf = clamp(Math.abs(vl) / 5, 0, 1) * (1 - 0.32 * clamp(Math.abs(vl) / tun.v, 0, 1));
+    // nose against a wall: the bars can still be turned, and it swings along the wall
+    const wall = st._hit && st._hit.kind === 'wall' && Math.abs(vl) < 4 ? st._hit : null;
+    const sfw = wall && Math.abs(sr) > 0.1 ? Math.max(sf, 0.4) : sf;
+    if (wall && th > 0) {
+      const hx = Math.sin(st.heading), hz = Math.cos(st.heading);
+      const side = hz * wall.nx - hx * wall.nz;       // which way the wall runs
+      if (Math.abs(side) > 0.35) st.heading += (side > 0 ? 1 : -1) * (hx * wall.nx + hz * wall.nz < 0 ? 1.6 : 0) * dt;
+    }
     const drifting = br > 0.1 && Math.abs(sr) > 0.25 && Math.abs(vl) > 4;
     const steerK = tun.tr * (drifting ? 1.55 : 1);
-    st.heading += sr * steerK * sf * dt * (vl < -0.3 ? -1 : 1);
+    st.heading += sr * steerK * sfw * dt * (vl < -0.3 ? -1 : 1);
 
     // lateral grip: normal high, drifting low -> slide (drift feel)
     const gripK = drifting ? 1.3 : (type === 'cyclo' ? 8 : 6.5);
