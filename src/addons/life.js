@@ -249,6 +249,12 @@ export function create(ctx) {
     root.add(g);
     checkpoints.push({ id: c.id, x: s.x, z: s.z, g, mL, mR, active: false });
   }
+  // publish the stall / checkpoint footprints so addons built later (dressing's
+  // parked bikes, stools, carts) keep them clear — the stalls have no colliders
+  if (city.pois) {
+    city.pois.lifeSpots = places.map((p) => ({ x: p.x, z: p.z, r: 2.2 }))
+      .concat(checkpoints.map((c) => ({ x: c.x, z: c.z, r: 3.0 })));
+  }
 
   // ---------------- persistent state ----------------
   const S = {

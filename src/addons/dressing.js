@@ -149,8 +149,9 @@ export function create(ctx) {
   const occ = new Map();
   const OC = 4;
   function occFree(x, z, r) {
-    const x0 = Math.floor((x - r - 1.5) / OC), x1 = Math.floor((x + r + 1.5) / OC);
-    const z0 = Math.floor((z - r - 1.5) / OC), z1 = Math.floor((z + r + 1.5) / OC);
+    // search margin = largest stored radius (life.js checkpoints use 3.0)
+    const x0 = Math.floor((x - r - 3) / OC), x1 = Math.floor((x + r + 3) / OC);
+    const z0 = Math.floor((z - r - 3) / OC), z1 = Math.floor((z + r + 3) / OC);
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
       const a = occ.get(cx * 100003 + cz);
       if (!a) continue;
@@ -181,6 +182,8 @@ export function create(ctx) {
   for (const p of city.lightsPoles || []) occAdd(p.x, p.z, 0.5);
   for (let j = 0; j <= 9; j += 3) for (let i = 0; i <= 9; i += 3) occAdd(OQX[i] + 3.2, OQZ[j] + 4.8, 1.2);
   for (const s of (city.pois && city.pois.stoolSpots) || []) occAdd(s.x, s.z, 0.6);
+  // food stalls + CSGT checkpoints from addons/life.js (loaded before this addon)
+  for (const s of (city.pois && city.pois.lifeSpots) || []) occAdd(s.x, s.z, s.r);
   const groundLog = [];   // [layerIdx, x, z, r] for tests
 
   // ===================== chunked instance layers =====================
