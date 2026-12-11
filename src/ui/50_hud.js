@@ -447,8 +447,15 @@ export function createHUD(ctx) {
 
   // ---- race HUD helpers (batch 2026-12-09) ----
   function raceState() {
-    return (typeof window !== 'undefined' && window.GH &&
-      window.GH.race && window.GH.race.state) || null;
+    const gh = (typeof window !== 'undefined' && window.GH) || null;
+    const fr = (gh && gh.race && gh.race.state) || null;   // free race (38_race.js)
+    if (fr && fr.phase && fr.phase !== 'idle') return fr;
+    // race fix: story races (NV 5/8/11/15) live inside 40_missions.js and never
+    // touch GH.race, so with the old single source the Hạng/Vòng panel and the
+    // minimap rival dots stayed dark for the whole story campaign.
+    const ms = (gh && gh.missions && typeof gh.missions.raceState === 'function')
+      ? gh.missions.raceState() : null;
+    return ms || fr;
   }
   // show/hide the countdown overlay; txt '' hides, re-triggers pop animation on change
   function setCd(txt) {

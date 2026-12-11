@@ -5,6 +5,8 @@
 // No top-level side effects; deterministic (seeded rng for spot picking).
 
 import { KIT, LAYOUT, TUN, mulberry32, clamp } from './00_const.js';
+// race fix: story-race rivals use the same scooter factory as the traffic fleet
+import { buildScooter } from '../world/36_scooter.js';
 
 const SAVE_KEY = 'hanoi36_save';
 const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
@@ -319,24 +321,53 @@ export function createMissions(ctx) {
     }
   }
 
-  // ---- rival scooters for the race (simple road-follow + rubber-band) ----
+  // ---- rival scooters for the race (road-follow + rubber-band) ----
+  // FIX race bug: the rival was a box + a ball head, and any throw inside the
+  // build left a logic-only record (mesh null, no console trace) = an invisible
+  // rival. Now every rival is a real 36_scooter.js scooter with a seated rider
+  // (the fleet's factory), the old cheap shape is kept as a fallback, and the
+  // placement lives in one helper so start() and updRace() cannot drift apart.
+  const RACE_A0 = Math.PI / 2;   // start line: south point of the ring
   function makeRival(colorHex, latOff) {
-    if (!THREE || !THREE.Group) return { ang: 0, prog: 0, speed: 0, lat: latOff, mesh: null };
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 1.9),
-      new THREE.MeshLambertMaterial({ color: colorHex }));
-    body.position.y = 0.75;
-    const wheelMat = new THREE.MeshLambertMaterial({ color: 0x22242a });
-    const w1 = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 10), wheelMat);
-    w1.rotation.z = Math.PI / 2; w1.position.set(0, 0.34, 0.75);
-    const w2 = w1.clone(); w2.position.z = -0.75;
-    const rider = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8),
-      new THREE.MeshLambertMaterial({ color: KIT.skin }));
-    rider.position.set(0, 1.5, -0.15);
-    g.add(body, w1, w2, rider);
-    g.scale.setScalar(1.4);
-    if (ctx.scene || city.group) (ctx.scene || city.group).add(g);
-    return { ang: 0, prog: 0, speed: 0, lat: latOff, mesh: g };
+    const r = { ang: 0, prog: 0, speed: 0, lat: latOff, mesh: null, wheels: [] };
+    if (!THREE || !THREE.Group) return r;
+    let g = null;
+    try { g = buildScooter(THREE, { color: colorHex, rider: true }); } catch (e) { g = null; }
+    if (!g) g = cheapRival(colorHex);
+    if (!g) return r;                       // nothing we can draw: stay a ghost
+    r.mesh = g;
+    g.userData.raceRival = true;   // tag: lets the headless test find rival scooters
+    r.wheels = g.children.filter((o) => o.isGroup);   // wheel hubs spin (37_scootfleet)
+    const host = ctx.scene || city.group || null;
+    if (host) host.add(g);
+    return r;
+  }
+  // cheap stand-in (box body + 2 wheels + rider blob) if the factory throws
+  function cheapRival(colorHex) {
+    try {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 1.9),
+        new THREE.MeshLambertMaterial({ color: colorHex }));
+      body.position.y = 0.75;
+      const wheelMat = new THREE.MeshLambertMaterial({ color: 0x22242a });
+      const w1 = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 10), wheelMat);
+      w1.rotation.z = Math.PI / 2; w1.position.set(0, 0.34, 0.75);
+      const w2 = w1.clone(); w2.position.z = -0.75;
+      const rider = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8),
+        new THREE.MeshLambertMaterial({ color: KIT.skin }));
+      rider.position.set(0, 1.5, -0.15);
+      g.add(body, w1, w2, rider);
+      g.scale.setScalar(1.4);
+      return g;
+    } catch (e) { return null; }
+  }
+  // put a rival on the ring road at its progress (race dir = angle decreasing)
+  function placeRival(r) {
+    if (!r.mesh) return;
+    const ra = RACE_A0 - r.prog / ring.r;
+    const rr = ring.r + r.lat;
+    r.mesh.position.set(ring.x + Math.cos(ra) * rr, 0, ring.z + Math.sin(ra) * rr);
+    r.mesh.rotation.y = Math.atan2(Math.sin(ra), -Math.cos(ra)); // tangent heading
   }
 
   // ---- mission catalogue: 15 missions, 4 chapters ----
@@ -535,11 +566,33 @@ export function createMissions(ctx) {
       const lapLen = 2 * Math.PI * ring.r;
       a.data = { prog: 0, lastAng: null, offT: 0, wrongT: 0 };
       a.timer = a.timerMax = Math.max(90, Math.round(lapLen / 5) + 40);
+      // FIX race bug: the ring is West Lake, but a race can be started from the
+      // mission menu (L -> pick) or select() while the player is anywhere in the
+      // city — ~900 m from the line, so the road in front of them looked empty
+      // ("no opponents"). Drop the player on the ring road at the mission's own
+      // start angle, facing the race direction, and hand them a scooter. Same
+      // contract as the free race (38_race.js start()).
+      const sAng = Math.atan2(d.start.z - ring.z, d.start.x - ring.x);
+      const sx = ring.x + Math.cos(sAng) * ring.r;
+      const sz = ring.z + Math.sin(sAng) * ring.r;
+      const sh = Math.atan2(Math.sin(sAng), -Math.cos(sAng)); // forward = (sin h, cos h)
+      try {
+        const ps = ctx.player && ctx.player.state;
+        if (ps && ps.vehicle && ctx.player.detachVehicle) ctx.player.detachVehicle();
+        if (ctx.player && ctx.player.teleport) ctx.player.teleport(sx, sz, sh);
+        if (ctx.vehicleTypes && typeof ctx.vehicleTypes.scooter === 'function' &&
+            ctx.player && ctx.player.attachVehicle) {
+          ctx.player.attachVehicle(ctx.vehicleTypes.scooter({ x: sx, z: sz, heading: sh }));
+        }
+      } catch (e) { /* mount failed: race from the line on foot */ }
       const cols = [0x2f6ea5, 0x3f9b57, 0xe0a52c];
+      const names = ['Hùng', 'Lan', 'Tú'];   // shown on the results card
       for (let i = 0; i < 3; i++) {
         const r = makeRival(cols[i], (i - 1) * 3.4);
+        r.name = names[i];
         r.prog = -(4 + i * 5); // lined up just behind the start beacon
         r.base = (lapLen / (a.timerMax * 0.68)) * (0.95 + 0.05 * i) * (p.skillMul || 1);
+        placeRival(r);         // visible on the very first frame, not frame 60
         rivals.push(r);
       }
       addTarget(ring.x, ring.z + ring.r, KIT.uiGreen);
@@ -665,7 +718,6 @@ export function createMissions(ctx) {
     const p = DEFS[a.id].p, d0 = a.data;
     const lapLen = 2 * Math.PI * ring.r;
     const goal = lapLen * (p.laps || 1);
-    const A0 = Math.PI / 2; // start line: south point of the ring
     const ang = Math.atan2(pz() - ring.z, px() - ring.x);
     if (d0.lastAng === null) d0.lastAng = ang;
     let da = ang - d0.lastAng;
@@ -684,18 +736,63 @@ export function createMissions(ctx) {
       const band = clamp(1 + gap * 2.4, 0.7, 1.4);
       r.speed = r.base * band * (1 + 0.07 * Math.sin(t * 0.9 + i * 2.1));
       r.prog += r.speed * dt;
-      if (r.mesh) {
-        const ra = A0 - r.prog / ring.r;
-        const rr = ring.r + r.lat;
-        r.mesh.position.set(ring.x + Math.cos(ra) * rr, 0, ring.z + Math.sin(ra) * rr);
-        r.mesh.rotation.y = Math.atan2(Math.sin(ra), -Math.cos(ra)); // tangent heading
-      }
+      placeRival(r);
+      const spin = (r.speed / 0.33) * dt;   // wheel hubs spin (37_scootfleet)
+      for (const w of r.wheels) { const hub = w.children[0]; if (hub) hub.rotation.z -= spin; }
     });
-    if (d0.prog >= goal) { finish(true, p.prize != null ? p.prize : a.reward); return; }
-    if (rivals.some((r) => r.prog >= goal)) { finish(false); return; }
+    // rivals that reach the line are "home" (race fix req 3): the race no longer
+    // ends on the first rival, so the player always learns their rank and gets a
+    // purse that scales with it.
+    for (const r of rivals) {
+      if (!r.fin && r.prog >= goal) {
+        r.fin = true;
+        toast('Một tay đua đã về đích!', 'A rival just crossed the line!', KIT.uiRed);
+      }
+    }
+    const home = rivals.reduce((n, r) => n + (r.fin ? 1 : 0), 0);
+    if (d0.prog >= goal) { raceFinish(a, p, 1 + home, true); return; }
+    if (home >= rivals.length || a.timer <= 0) { raceFinish(a, p, 0, false); return; }
     if (d0.wrongT > 2.5) toast('Quay lại hướng đua!', 'Wrong way — turn around!', KIT.uiRed);
     else if (d0.offT > 5) toast('Về đường đua!', 'Get back on the race road!', KIT.uiRed);
-    if (a.timer <= 0) finish(false);
+  }
+
+  // rank-scaled purse for a story race (race fix req 3). pos 0 = "did not
+  // finish": the rank is read off the current progress instead.
+  const RANK_MULT = [1, 0.6, 0.35, 0.15];
+  const RANK_VI = ['nhất', 'nhì', 'ba', 'tư'];
+  // results card: ~9 s of phase 'done' after a finish so the HUD shows the final
+  // rank + purse on screen (38_race.js already does this for the free race).
+  const lastRace = { until: 0, pos: 1, results: [] };
+  const nowMs = () => (typeof performance !== 'undefined' && performance.now)
+    ? performance.now() : Date.now();
+  function raceFinish(a, p, pos, win) {
+    const total = rivals.length + 1;
+    let rk = pos;
+    if (!rk) rk = 1 + rivals.reduce((n, r) => n + (r.prog > (a.data.prog || 0) ? 1 : 0), 0);
+    rk = clamp(rk, 1, total);
+    const base = p.prize != null ? p.prize : a.reward;
+    const pay = win
+      ? Math.max(0, Math.round((base * RANK_MULT[Math.min(rk - 1, RANK_MULT.length - 1)]) / 1000) * 1000)
+      : 0;
+    // final table — built once, at the finish, never per frame
+    const rows = [];
+    for (const r of rivals) rows.push({ name: r.name || 'TC', prog: r.prog, money: 0 });
+    rows.push({ name: 'Bạn', prog: (a.data && a.data.prog) || 0, money: pay });
+    rows.sort((x, y) => y.prog - x.prog);
+    lastRace.results = rows.map((r, i) => ({ name: r.name, pos: i + 1, money: r.money }));
+    lastRace.pos = rk;
+    lastRace.until = nowMs() + 9000;
+    if (win) {
+      const ord = RANK_VI[Math.min(rk - 1, RANK_VI.length - 1)];
+      toast('Về hạng ' + rk + '/' + total + ' (#' + ord + ') — +' + fmtVND(pay),
+        'Finished ' + rk + '/' + total + ' — +' + fmtVND(pay),
+        rk === 1 ? KIT.uiGold : KIT.uiGreen);
+      finish(true, pay);
+    } else {
+      toast('Hết đường đua — hạng ' + rk + '/' + total + ', chưa ăn tiền. Thử lại!',
+        'Race over — ' + rk + '/' + total + ', no prize. Try again!', KIT.uiRed);
+      finish(false);
+    }
   }
 
   // taxi: pickup -> dest with jerk/fear meter; pay scales down with fear
@@ -854,11 +951,57 @@ export function createMissions(ctx) {
     return true;
   }
 
+  // ---- public race state for the HUD (race fix) ----
+  // 50_hud.js reads ONE shape for the "Hạng x/y · Vòng a/b" panel and the
+  // minimap rival dots, and it used to look only at GH.race.state (the free
+  // race) — so story races showed no rank/lap at all. Story races now publish
+  // the same shape while a race mission is active. The state object and its
+  // rival dots are reused in place: the HUD polls this every frame.
+  const raceSt = {
+    phase: 'idle', pos: 1, total: 4, lap: 1, laps: 1,
+    time: 0, countdown: 0, rivals: [], results: null,
+  };
+  function raceState() {
+    const d = active ? DEFS[active.id] : null;
+    if (!d || d.type !== 'race') {
+      // results card lingers ~9 s after the finish (active is already null)
+      if (lastRace.results.length && nowMs() < lastRace.until) {
+        raceSt.phase = 'done';
+        raceSt.pos = lastRace.pos;
+        raceSt.results = lastRace.results;
+        return raceSt;
+      }
+      raceSt.phase = 'idle';
+      raceSt.results = null;
+      return null;
+    }
+    const p = d.p || {};
+    const lapLen = 2 * Math.PI * ring.r;
+    const laps = p.laps || 1;
+    const prog = active.data.prog || 0;
+    let pos = 1;
+    for (const r of rivals) if (r.prog > prog) pos++;
+    while (raceSt.rivals.length < rivals.length) raceSt.rivals.push({ x: 0, z: 0, name: '' });
+    raceSt.rivals.length = rivals.length;
+    for (let i = 0; i < rivals.length; i++) {
+      const m = rivals[i].mesh;
+      raceSt.rivals[i].x = m ? m.position.x : 0;
+      raceSt.rivals[i].z = m ? m.position.z : 0;
+    }
+    raceSt.phase = 'race';
+    raceSt.pos = pos;
+    raceSt.total = rivals.length + 1;
+    raceSt.lap = clamp(Math.floor(Math.max(0, prog) / lapLen) + 1, 1, laps);
+    raceSt.laps = laps;
+    raceSt.time = Math.max(0, (active.timerMax || 0) - active.timer);
+    return raceSt;
+  }
+
   syncStartBeacons();
 
   return {
     start, update, markers, list, onComplete, save, load, debugComplete,
-    select, chapters, getStory, getPrologue,
+    select, chapters, getStory, getPrologue, raceState,
     get beacons() { return beaconRoot; },
     get active() { return active; },
     get money() { return money; },

@@ -129,6 +129,25 @@ export function createRace(ctx) {
     c.group.updateMatrixWorld(true);
   }
 
+  // cheap stand-in rival (box body + 2 wheels + rider blob): visible, ~6 draws
+  function cheapScooter(col) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 1.9),
+      new THREE.MeshLambertMaterial({ color: col }));
+    body.position.y = 0.75;
+    const wm = new THREE.MeshLambertMaterial({ color: 0x22242a });
+    const w1 = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 10), wm);
+    w1.rotation.z = Math.PI / 2; w1.position.set(0, 0.34, 0.75);
+    const w2 = w1.clone(); w2.position.z = -0.75;
+    const rider = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8),
+      new THREE.MeshLambertMaterial({ color: KIT.skin }));
+    rider.position.set(0, 1.5, -0.15);
+    g.add(body, w1, w2, rider);
+    g.scale.setScalar(1.4);
+    return g;
+  }
+
+  let buildWarned = false;
   function makeRival(i, x, z, heading) {
     const col = RIVAL_COLORS[i % RIVAL_COLORS.length];
     const r = {
@@ -146,7 +165,26 @@ export function createRace(ctx) {
       r.g = g;
       const grp = ensureGroup();
       if (grp) grp.add(g);
-    } catch (e) { /* build failed: rival stays logic-only (ghost) */ }
+      else throw new Error('no scene host for rival group');
+    } catch (e) {
+      // FIX race bug: a failed build used to leave the rival logic-only — an
+      // invisible ghost with no console trace whatsoever ("the player sees no
+      // opponents"). Fall back to a cheap visible scooter, and say so once.
+      if (!buildWarned) {
+        buildWarned = true;
+        console.warn('[race] rival scooter build failed, using fallback mesh:',
+          (e && e.message) || e);
+      }
+      try {
+        const g = cheapScooter(col);
+        g.position.set(x, r.y, z);
+        g.rotation.y = heading;
+        r.g = g;
+        const grp = ensureGroup();
+        if (grp) grp.add(g);
+      } catch (e2) { r.g = null; }
+    }
+    if (r.g) r.g.userData.raceRival = true;   // tag: lets the headless test find rivals
     return r;
   }
 
