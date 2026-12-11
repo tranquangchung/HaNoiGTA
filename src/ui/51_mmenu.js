@@ -102,11 +102,6 @@ export function createMissionMenu(ctx) {
     try { arr = m.list() || []; } catch (e) { arr = []; }
     return arr.slice().sort(cmpId);
   }
-  function chapterListOf() {
-    const m = ctx.missions;
-    if (!m || typeof m.chapters !== 'function') return null;
-    try { return m.chapters() || null; } catch (e) { return null; }
-  }
   function prologueOf() {
     const m = ctx.missions;
     if (!m || typeof m.getPrologue !== 'function') return null;
@@ -118,7 +113,27 @@ export function createMissionMenu(ctx) {
     try { return m.getStory(id) || null; } catch (e) { return null; }
   }
 
+  // ---- story gate access (story-split 2026-12-11; all guarded — story may be absent) ----
+  function storyStatus() {
+    const s = ctx.story;
+    if (!s || typeof s.status !== 'function') return null;
+    try { return s.status() || null; } catch (e) { return null; }
+  }
+  function storyBusy() {
+    const s = ctx.story;
+    if (!s || typeof s.busy !== 'function') return false;
+    try { return !!s.busy(); } catch (e) { return false; }
+  }
+  function storyPending() {
+    const s = ctx.story;
+    if (!s || typeof s.pending !== 'function') return false;
+    try { return !!s.pending(); } catch (e) { return false; }
+  }
+
   // ---- render (cheap innerHTML rebuild at 2Hz is fine for 15 rows) ----
+  // story-split: board = [cốt truyện status] + [VIỆC VẶT — 15 nhiệm vụ cũ, flat].
+  // Old chapter sections are gone: while the story runs the side jobs are dimmed
+  // and locked; the player starts them only by choosing a row here.
   function render() {
     if (!panel) return;
     const list = msList();
@@ -127,16 +142,42 @@ export function createMissionMenu(ctx) {
     const stBefore = panel.scrollTop;   // keep scroll position across refreshes
     const money = Number(ctx.missions && ctx.missions.money) || 0;
     let h = headerHtml(money, prologueOf());
-    const chs = chapterListOf();
-    if (chs && chs.length) {
-      for (const ch of chs) h += chapterHtml(ch, list, sid);
-    } else {
-      // no chapter data: one flat section with every mission
-      h += chapterHtml({ n: null, vi: 'NHIỆM VỤ', en: 'Missions', blurb: '', need: 0, unlocked: true }, list, sid);
-    }
+    const st = storyStatus();
+    if (st) h += storyHtml(st);
+    h += sideSectionHtml(list, sid, storyBusy());
     h += footerHtml();
     panel.innerHTML = h;
     panel.scrollTop = stBefore;
+  }
+
+  // story status block (chapter title + running / next / done state)
+  function storyHtml(st) {
+    const busy = !!st.busy;
+    const state = busy ? '▶ đang chạy' : (st.allDone ? '✔ hoàn thành' : '▶ tiếp: ' + (st.nextTitle || st.next || ''));
+    let h = '<div class="mm-ch"><div class="mm-chh"><span class="mm-cht">CỐT TRUYỆN — '
+      + esc(st.chapter || '') + '</span><span class="mm-chl">' + esc(state) + '</span></div>';
+    h += busy
+      ? '<div class="mm-chb">Nhiệm vụ cốt truyện đang chạy — việc vặt tạm khóa, không chạy song song.'
+        + '<span class="en">Story mission running — side jobs are locked.</span></div>'
+      : '<div class="mm-chb">Vào game là cốt truyện tự tiếp — tìm người phát nhiệm vụ (phím Q).'
+        + '<span class="en">Follow the story — talk to the mission giver (Q).</span></div>';
+    return h + '</div>';
+  }
+
+  // flat "VIỆC VẶT" section: the 15 legacy missions, one list, no chapters
+  function sideSectionHtml(list, sid, busy) {
+    let h = '<div class="mm-ch"><div class="mm-chh"><span class="mm-cht">VIỆC VẶT — NHIỆM VỤ PHỤ</span>'
+      + (busy ? '<span class="mm-chl">🔒 khóa khi cốt truyện đang chạy</span>'
+              : '<span class="mm-chl">tự chọn · không chạy song song cốt truyện</span>')
+      + '</div>';
+    h += '<div class="mm-chb">15 nhiệm vụ cũ — chỉ bắt đầu khi bạn tự chọn ở đây.'
+      + '<span class="en">Legacy missions — start only by choosing a row here.</span></div>';
+    for (const m of list) {
+      const sel = sid != null && String(m && m.id) === sid;
+      h += rowHtml(m, busy, sel);
+      if (sel) h += selDetailHtml(m);
+    }
+    return h + '</div>';
   }
 
   function headerHtml(money, pro) {
@@ -147,32 +188,6 @@ export function createMissionMenu(ctx) {
         + (pro.en ? ' <span class="en">' + esc(pro.en) + '</span>' : '') + '</div>';
     }
     return h;
-  }
-
-  function chapterHtml(ch, list, sid) {
-    const n = ch && ch.n != null ? Number(ch.n) : null;
-    const unlocked = !!(ch && ch.unlocked);
-    const need = Number(ch && ch.need) || 0;
-    const lockTxt = unlocked
-      ? (need > 0 ? '<span class="mm-chl">(' + need + ' nhiệm vụ)</span>' : '')
-      : '<span class="mm-chl">🔒 cần ' + need + ' nhiệm vụ</span>';
-    let h = '<div class="mm-ch"><div class="mm-chh"><span class="mm-cht">'
-      + (n != null ? 'CHƯƠNG ' + n + ' · ' : '') + esc((ch && ch.vi) || 'NHIỆM VỤ')
-      + '</span>' + lockTxt + '</div>';
-    // blurb may be a plain string or {vi, en} (40_missions.js returns the
-    // object form — accept both so the menu never prints [object Object])
-    const blurbTxt = (b) => (b && typeof b === 'object') ? (b.vi || b.en || '') : (b || '');
-    if (ch && (ch.blurb || ch.en)) {
-      h += '<div class="mm-chb">' + esc(blurbTxt(ch.blurb))
-        + (ch.en ? ' <span class="en">' + esc(ch.en) + '</span>' : '') + '</div>';
-    }
-    const rows = list.filter((m) => n == null || Number(m && m.ch) === n);
-    for (const m of rows) {
-      const sel = sid != null && String(m && m.id) === sid;
-      h += rowHtml(m, !unlocked, sel);
-      if (sel) h += selDetailHtml(m);
-    }
-    return h + '</div>';
   }
 
   // ---- mission rows ----
@@ -222,9 +237,17 @@ export function createMissionMenu(ctx) {
         ? '<div class="hint" style="color:#8bc34a">✅ Đua tự do (phím R): ĐÃ MỞ — 2 vòng hồ Gươm</div>'
         : '<div class="hint">🔒 Đua tự do (phím R): khóa — hoàn thành NV5 "Đua xe hồ Tây" để mở</div>';
     } catch (e) { race = ''; }
-    return '<div class="mm-foot">↑↓ chọn · Enter nhận nhiệm vụ · L/Esc đóng'
-      + '<div class="hint">Cột mốc vàng trong thế giới chỉ báo vị trí — phải chọn ở đây thì nhiệm vụ mới bắt đầu</div>'
-      + race + '</div>';
+    // story-split: gold beacons stay hidden while story missions are pending —
+    // don't promise markers the player can't see; while busy, Enter is refused.
+    const busy = storyBusy();
+    const pend = storyPending();
+    const main = busy
+      ? '↑↓ xem · L/Esc đóng — cốt truyện đang chạy, việc vặt tạm khóa'
+      : '↑↓ chọn · Enter nhận nhiệm vụ · L/Esc đóng';
+    const hint = pend
+      ? ''
+      : '<div class="hint">Cột mốc vàng trong thế giới chỉ báo vị trí — phải chọn ở đây thì nhiệm vụ mới bắt đầu</div>';
+    return '<div class="mm-foot">' + main + hint + race + '</div>';
   }
 
   // ---- selection ----
@@ -258,6 +281,12 @@ export function createMissionMenu(ctx) {
     const st = mm.status;
     if (st === 'locked') { toastIt('Nhiệm vụ chưa mở khóa', 'Locked', 0xef5350); return; }
     if (st === 'done') { toastIt('Đã hoàn thành', 'Done', 0x66bb6a); return; }
+    // story-split: while a story mission runs, side jobs can't be picked up
+    if (storyBusy()) {
+      toastIt('Đang có nhiệm vụ cốt truyện — hoàn thành trước khi nhận việc vặt',
+        'Story mission running — finish it before taking side work', 0xef5350);
+      return;
+    }
     // available | active -> hand over to the missions module (it toasts why on false)
     let ok = false;
     try { ok = !!m.select(id); } catch (e) { ok = false; }

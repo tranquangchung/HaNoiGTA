@@ -294,6 +294,20 @@ export function createMissions(ctx) {
   let targetBeacons = [];   // groups for active mission targets
   let rivals = [];          // race AI meshes/states
 
+  // ---- story gate (story-split 2026-12-11) ----
+  // When the story addon exists, the 15 legacy missions become "side jobs":
+  //   busy()  — story running (intro/dialog/mission): legacy fully hidden, select() refused.
+  //   pending() — chapter 1 not finished: legacy start beacons + markers hidden too,
+  //               so the player never sees two objective systems at once.
+  // ctx.story absent => vanilla behavior (old tests untouched). start() stays
+  // open on purpose: tests/drive-by callers may start a side job directly.
+  function storyBusy() {
+    try { return !!(ctx.story && ctx.story.busy && ctx.story.busy()); } catch (e) { return false; }
+  }
+  function storyGate() {
+    try { return !!(ctx.story && ctx.story.pending && ctx.story.pending()); } catch (e) { return false; }
+  }
+
   function placeBeacon(g, x, z, y = 0) { if (g) { g.position.set(x, y || 0, z); if (!g.parent && beaconRoot) beaconRoot.add(g); } }
   function clearTargets() {
     for (const g of targetBeacons) { if (g.parent) g.parent.remove(g); }
@@ -630,6 +644,9 @@ export function createMissions(ctx) {
   // ---- per-frame update ----
   function update(dt) {
     t += dt;
+    // story-split: hide every legacy beacon while the story runs, and hide the
+    // start beacons/markers while chapter 1 is still pending (one system at a time)
+    if (beaconRoot) beaconRoot.visible = active ? !storyBusy() : !storyGate();
     // beacon pulse
     const pulse = 0.24 + 0.12 * Math.sin(t * 3.1);
     const all = Object.values(startBeacons).concat(targetBeacons);
@@ -874,6 +891,7 @@ export function createMissions(ctx) {
   // ---- markers for the HUD minimap ----
   function markers() {
     const out = [];
+    if (storyBusy()) return out;   // story running: no legacy markers at all
     if (active) {
       const a = active, id = a.id, type = DEFS[id].type;
       if (type === 'deliver' || type === 'final') {
@@ -890,6 +908,8 @@ export function createMissions(ctx) {
       }
       return out;
     }
+    // idle: chapter 1 still pending -> no gold start markers (state B: story HUD owns the map)
+    if (storyGate()) return out;
     for (const idStr of Object.keys(DEFS)) {
       const id = +idStr;
       if (!done.has(id) && !isLocked(id) && startBeacons[id]) {
@@ -929,6 +949,11 @@ export function createMissions(ctx) {
   function select(id) {
     id = +id;
     if (!DEFS[id]) return false;
+    if (storyBusy()) {   // story-split: side jobs never run parallel to the story
+      toast('Đang có nhiệm vụ cốt truyện — hoàn thành trước khi nhận việc vặt',
+        'Story mission running — finish it before taking side work', KIT.uiRed);
+      return false;
+    }
     if (isLocked(id)) {
       toast('Nhiệm vụ chưa mở khóa', 'Mission locked — ' + lockWhyEn(id), KIT.uiRed);
       return false;
@@ -997,11 +1022,23 @@ export function createMissions(ctx) {
     return raceSt;
   }
 
+  // ---- cancel the current side job (story.js calls this when a story mission starts:
+  // side work never runs parallel to the story). No reward, no penalty. ----
+  function cancel() {
+    if (!active) return false;
+    const a = active;
+    clearTargets();
+    active = null;
+    toast('Đã hủy việc vặt "' + a.vi + '" — cốt truyện đang chạy',
+      'Side job cancelled — story mission running', KIT.uiGold);
+    return true;
+  }
+
   syncStartBeacons();
 
   return {
     start, update, markers, list, onComplete, save, load, debugComplete,
-    select, chapters, getStory, getPrologue, raceState,
+    select, chapters, getStory, getPrologue, raceState, cancel,
     get beacons() { return beaconRoot; },
     get active() { return active; },
     get money() { return money; },
