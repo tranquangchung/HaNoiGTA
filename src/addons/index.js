@@ -38,4 +38,5 @@ export const ADDONS = [
   'biahoi',
   'shipper',
   'wheelie',
+  'redlight',    // "Vượt đèn đỏ": light countdown, red-light cameras, Y challenge
 ];

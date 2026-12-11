@@ -213,6 +213,13 @@ export function createPolice(THREE, city, opts) {
     clear();
   }
 
+  // Addon hook (src/addons/redlight.js) — the only addition to this file.
+  // `heat` is private and mirrored out through a getter, so an addon had no way
+  // to raise it; "you ran a red right next to a patrol car" needs exactly this.
+  // Purely additive: nothing in core calls it, so with no callers the behaviour
+  // of this module is unchanged.
+  police.addHeat = function (n) { heat = clamp(heat + (n || 0), 0, 3); };
+
   police.update = function (dt, ctx, playerState) {
     t += dt;
     ctx = ctx || {};

@@ -1,0 +1,387 @@
+// redlight.js — "Vượt đèn đỏ": Hanoi-style countdown for the existing traffic
+// lights (world/25_traffic.js), red-light cameras that mail a "phạt nguội" fine
+// a little later, and a cheeky challenge "vượt 5 đèn đỏ không bị bắt".
+//
+// The core already owns the lights: poles + lamps, the green 11 s / amber 3 s /
+// red 12 s cycle, NPC traffic stopping at red, and a base heat bump when the
+// player runs a red. This addon only reads ctx.traffic.lightsAt / .time; the
+// per-junction phase offset is private there, so it is learned by watching
+// each nearby light change state once (countdown appears after that).
+//
+//   Y  start / cancel the challenge (also a phone app "Vượt đèn")
+//      Y is free: core takes WASD/arrows/Shift/Space/E/F/G/H/J/K/L/M/N/P/R/T/V
+//      + Esc/F1, achieve takes ` (Backquote), perf takes F3/F4. Z X C O F2 are
+//      reserved for sibling panes, so nothing here touches them.
+// Phây tags: 'redcam' (fine), 'redrun5' (challenge won), 'redrunfail'.
+// Saves in localStorage 'hanoi36_redlight'.
+
+const SAVE_KEY = 'hanoi36_redlight';
+const DUR = [11, 3, 12];             // green, amber, red (must match 25_traffic LIGHT_CYCLE)
+const ST = { green: 0, amber: 1, red: 2 };
+const RUN_R2 = 9 * 9;                // player within 9 m of a red pole = ran it
+const SEEN_R2 = 60 * 60;             // a patrol this close watched the red run
+const NEAR_R2 = 220 * 220;           // poles we track phases for
+const HUD_R2 = 45 * 45;              // countdown chip shows when this close
+const CAM_EVERY = 3;                 // every 3rd light pole carries a camera
+const FINE = 400000;
+const CH_GOAL = 5, CH_TIME = 180, CH_REWARD = 500000;
+const fmt = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '₫';
+const pick = (a) => a[(Math.random() * a.length) | 0];
+// feed.post() silently drops anything over 220 chars, which would eat the whole
+// Phây payoff, so clamp before building the string
+const clip = (s) => (s.length > 214 ? s.slice(0, 213) + '…' : s);
+
+const CMTS = [
+  ['"Ảnh nét hơn ảnh thẻ căn cước"', '"Sharper than my ID photo"'],
+  ['"Đèn vàng mà, vàng đậm thôi 🤡"', '"It was amber, just very dark amber 🤡"'],
+  ['"Tháng này ăn mì tôm rồi"', '"Instant noodles all month then"'],
+  ['"Chạy nhanh thế mà không nhanh bằng camera"', '"Fast, but not faster than the camera"'],
+  ['"Đóng phạt online cho nhanh bạn ơi"', '"Pay it online, mate"'],
+  ['"Tưởng đèn đỏ là đèn trang trí Noel à?"', '"Thought red lights were Christmas decor?"'],
+  ['"Lần sau nhớ chờ 3 giây thôi mà"', '"It was literally 3 more seconds"'],
+];
+const WIN_CMTS = [
+  ['"Ủa rồi giấy phép lái xe để làm gì?"', '"So what is the licence for?"'],
+  ['"Đề nghị CSGT xem lại clip"', '"Traffic police, please review the clip"'],
+  ['"Không khen nổi, nhưng mà ghê thật"', '"Can\'t praise it, but wow"'],
+  ['"Mẹ bạn có biết không?"', '"Does your mum know?"'],
+];
+const FAIL_CMTS = [
+  ['"Luật nhân quả đến nhanh ghê"', '"Karma has fast delivery"'],
+  ['"Về phường uống trà đá đi bạn"', '"Enjoy the iced tea at the station"'],
+  ['"Đèn đỏ 1 – Bạn 0"', '"Red light 1 – You 0"'],
+];
+
+function area(x, z) {
+  if (x * x / 90000 + z * z / 67600 < 1) return ['quanh hồ Gươm', 'around Hoàn Kiếm lake'];
+  if (x > 300 && x < 900 && z > -640 && z < -40) return ['ở phố cổ', 'in the Old Quarter'];
+  if (x < -300 && z < -300) return ['gần hồ Tây', 'near West Lake'];
+  if (x < -300) return ['khu Ba Đình', 'in Ba Đình'];
+  if (x > 900) return ['gần cầu Long Biên', 'near Long Biên bridge'];
+  return ['trong phố', 'in town'];
+}
+
+export function create(ctx) {
+  const THREE = ctx.THREE;
+  const S = { runs: 0, fines: 0, paid: 0, wins: 0, ach: false, achAt: 0, pending: [] };
+  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && typeof s === 'object') Object.assign(S, s); } catch { /* private */ }
+  if (!Array.isArray(S.pending)) S.pending = [];
+  let dirty = false;
+  function save() { dirty = false; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* private */ } }
+
+  // ---- poles (same source as traffic) ----
+  let N = 0, PX = null, PZ = null, cur = null, t0 = null, lastRun = null, isCam = null;
+  let near = null, nNear = 0;
+  let camMesh = null, lensMesh = null, camGeo = null, lensGeo = null, camMat = null, lensMat = null;
+
+  function setupPoles() {
+    const tr = ctx.traffic;
+    if (!tr || typeof tr.lightsAt !== 'function') return;
+    let src = ctx.city && ctx.city.lightsPoles;
+    if (!src || !src.length) {
+      // Mirror 25_traffic.js pole-for-pole, or the countdown would name poles
+      // that were never built: city.roads when it has edges, else its 200 m grid.
+      src = [];
+      const cr = ctx.city && ctx.city.roads;
+      let nodes = (cr && cr.edges && cr.edges.length) ? cr.nodes : null;
+      if (!nodes) {
+        nodes = [];
+        for (let gx = -3; gx <= 4; gx++) for (let gz = -3; gz <= 3; gz++)
+          nodes.push({ x: gx * 200, z: gz * 200, type: 'j' });
+      }
+      const js = [];
+      for (let i = 0; i < nodes.length; i++) if (nodes[i].type === 'j') js.push(i);
+      const stride = Math.max(1, Math.ceil(js.length / 48));
+      for (let i = 0; i < js.length; i += stride) src.push({ x: nodes[js[i]].x, z: nodes[js[i]].z });
+    }
+    const keep = [];
+    for (const p of src) if (p && isFinite(p.x) && isFinite(p.z) && tr.lightsAt(p.x, p.z, 0.6)) keep.push(p);
+    N = keep.length;
+    PX = new Float32Array(N); PZ = new Float32Array(N);
+    cur = new Int8Array(N).fill(-1); t0 = new Float64Array(N).fill(NaN);
+    lastRun = new Float64Array(N).fill(-1e9); isCam = new Uint8Array(N); near = new Int32Array(N);
+    let nc = 0;
+    for (let i = 0; i < N; i++) { PX[i] = keep[i].x; PZ[i] = keep[i].z; if (i % CAM_EVERY === 0) { isCam[i] = 1; nc++; } }
+    if (!nc || !ctx.scene) return;
+    // camera boxes on top of the poles: 1 draw call (+1 for the red lens unless Low)
+    camGeo = new THREE.BoxGeometry(0.26, 0.22, 0.5);
+    camMat = new THREE.MeshLambertMaterial({ color: 0x3a3f46 });
+    camMesh = new THREE.InstancedMesh(camGeo, camMat, nc);
+    lensGeo = new THREE.BoxGeometry(0.12, 0.08, 0.04);
+    lensMat = new THREE.MeshBasicMaterial({ color: 0xff3030 });
+    lensMesh = new THREE.InstancedMesh(lensGeo, lensMat, nc);
+    const m = new THREE.Matrix4();
+    let k = 0;
+    for (let i = 0; i < N; i++) {
+      if (!isCam[i]) continue;
+      const yaw = Math.atan2(-PX[i], -PZ[i]);          // roughly faces town centre: just variety
+      m.makeRotationY(yaw); m.setPosition(PX[i], 5.52, PZ[i]);
+      camMesh.setMatrixAt(k, m);
+      const s = Math.sin(yaw), c = Math.cos(yaw);
+      m.makeRotationY(yaw); m.setPosition(PX[i] + s * 0.26, 5.52, PZ[i] + c * 0.26);
+      lensMesh.setMatrixAt(k, m);
+      k++;
+    }
+    camMesh.instanceMatrix.needsUpdate = true; lensMesh.instanceMatrix.needsUpdate = true;
+    camMesh.matrixAutoUpdate = lensMesh.matrixAutoUpdate = false;
+    // the instances carry world positions while the mesh itself stays at the
+    // origin, so the shared bounding sphere would cull the whole batch as soon
+    // as the camera moved away from (0,0,0) — same reason 25_traffic.js does it
+    camMesh.frustumCulled = lensMesh.frustumCulled = false;
+    ctx.scene.add(camMesh, lensMesh);
+    applyQuality();
+  }
+  function low() { const p = (ctx.addons || []).find((a) => a.id === 'perf'); return !!((p && p.quality === 'low') || ctx.lowfx); }
+  function applyQuality() { if (lensMesh) lensMesh.visible = !low(); }
+
+  // ---- HUD chip (DOM, throttled) ----
+  let hud = null, hudText = '', hudCol = '', hudT = 0;
+  function setHud(txt, col) {
+    if (!hud) return;
+    if (txt === hudText && col === hudCol) return;
+    hudText = txt; hudCol = col;
+    hud.style.display = txt ? 'block' : 'none';
+    if (txt) { hud.textContent = txt; hud.style.borderColor = col; hud.style.color = col; }
+  }
+
+  const ps = () => (ctx.player && ctx.player.state) || null;
+  const toast = (vi, en, c) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, c); };
+  const post = (vi, en, tag) => (ctx.feed && ctx.feed.post ? ctx.feed.post(vi, en, tag) : null);
+
+  // ---- phase learning ----
+  let gt = 0, pollT = 0;
+  function poll() {
+    const p = ps(), tr = ctx.traffic;
+    if (!p || !tr) return;
+    const now = tr.time;
+    nNear = 0;
+    for (let i = 0; i < N; i++) {
+      const dx = PX[i] - p.x, dz = PZ[i] - p.z;
+      if (dx * dx + dz * dz > NEAR_R2) continue;
+      near[nNear++] = i;
+      const s = ST[tr.lightsAt(PX[i], PZ[i], 0.6)];
+      if (s === undefined) continue;
+      if (cur[i] >= 0 && s !== cur[i]) t0[i] = now;    // saw the switch: phase known from here
+      cur[i] = s;
+    }
+  }
+  function remaining(i) {
+    if (!(t0[i] === t0[i])) return -1;              // NaN: not learned yet
+    const tr = ctx.traffic;
+    const r = DUR[cur[i]] - (tr.time - t0[i]);
+    return r < 0 ? 0 : r;
+  }
+
+  // ---- fines ----
+  function queueFine(i) {
+    const [vi, en] = area(PX[i], PZ[i]);
+    const plate = '29' + 'ABCDEFGHKLMN'[(Math.random() * 12) | 0] + (1 + ((Math.random() * 9) | 0)) + '-' +
+      String(100 + ((Math.random() * 900) | 0)) + '.' + String(10 + ((Math.random() * 90) | 0));
+    S.pending.push({ left: 20 + Math.random() * 20, amt: FINE, plate, vi, en });
+    dirty = true;
+  }
+  function deliverFine(f) {
+    const p = ps();
+    const have = p ? (p.money || 0) : 0;
+    const paid = Math.min(have, f.amt);
+    if (p) p.money = have - paid;
+    S.fines++; S.paid += paid; dirty = true;
+    const c = pick(CMTS);
+    toast('📱 Thông báo phạt nguội: xe ' + f.plate + ' vượt đèn đỏ ' + f.vi + '. Phạt ' + fmt(f.amt) + (paid < f.amt ? ' (nợ ' + fmt(f.amt - paid) + ')' : ''),
+      'Traffic camera fine: ' + f.plate + ' ran a red ' + f.en + '. Fine ' + fmt(f.amt), '#ff5252');
+    post(clip('📸 Phạt nguội: xe ' + f.plate + ' vượt đèn đỏ ' + f.vi + ', phạt ' + fmt(f.amt) + '. 💬 ' + c[0]),
+      clip('📸 Camera fine: ' + f.plate + ' ran a red ' + f.en + ', ' + fmt(f.amt) + '. 💬 ' + c[1]), 'redcam');
+    if (ctx.audio && ctx.audio.blip) { try { ctx.audio.blip(); } catch { /* optional */ } }
+  }
+
+  // ---- challenge ----
+  const ch = { on: false, n: 0, t: 0, busted0: 0, phase: 'run' };
+  function startChallenge() {
+    const p = ps();
+    if (!p || p.dead) return false;
+    if (ch.on) { ch.on = false; toast('🚦 Đã huỷ thử thách. Ngoan rồi đấy!', 'Challenge cancelled. Good citizen!', '#aaaaaa'); return true; }
+    if (p.onFoot || !p.vehicle) { toast('🚦 Lên xe trước đã (E) rồi bấm Y', 'Get on a vehicle first (E), then press Y', '#ffb74d'); return true; }
+    if (!N) { toast('🚦 Chưa thấy cột đèn nào — module giao thông chưa sẵn sàng?', 'No traffic-light poles found yet — is the traffic module loaded?', '#ffb74d'); return true; }
+    ch.on = true; ch.n = 0; ch.t = CH_TIME; ch.phase = 'run';
+    ch.busted0 = (ctx.police && ctx.police.bustedCount) || 0;
+    toast('🚦 THỬ THÁCH: vượt ' + CH_GOAL + ' đèn đỏ trong ' + CH_TIME / 60 + ' phút, không bị bắt! (Y để huỷ)',
+      'CHALLENGE: run ' + CH_GOAL + ' red lights in ' + CH_TIME / 60 + ' min without getting busted! (Y cancels)', '#ff5252');
+    return true;
+  }
+  function endChallenge(win, whyVi, whyEn) {
+    ch.on = false;
+    const p = ps();
+    if (win) {
+      S.wins++; dirty = true;
+      if (p) p.money = (p.money || 0) + CH_REWARD;
+      toast('🏁 Xong ' + CH_GOAL + ' đèn đỏ mà không bị tóm! +' + fmt(CH_REWARD) + ' (đừng bắt chước ngoài đời nhé)',
+        'Ran ' + CH_GOAL + ' reds and got away! +' + fmt(CH_REWARD) + ' (do not try this in real life)', '#66bb6a');
+      const c = pick(WIN_CMTS);
+      post(clip('Clip nóng: một con xe vượt liền ' + CH_GOAL + ' đèn đỏ ' + area(p ? p.x : 0, p ? p.z : 0)[0] + ' mà CSGT không đuổi kịp 😳 💬 ' + c[0]),
+        clip('Hot clip: someone ran ' + CH_GOAL + ' red lights in a row and the police could not keep up 😳 💬 ' + c[1]), 'redrun5');
+      if (!S.ach) {
+        S.ach = true; S.achAt = Date.now(); dirty = true;
+        toast('🏅 THÀNH TỰU MỞ KHOÁ: 🚦 Đèn đỏ chỉ là gợi ý — vượt ' + CH_GOAL + ' đèn đỏ mà không bị bắt',
+          'ACHIEVEMENT UNLOCKED: Red is just a suggestion — ' + CH_GOAL + ' red lights and got away', '#ffd24a');
+      }
+    } else {
+      toast('🚦 Thử thách thất bại: ' + whyVi, 'Challenge failed: ' + whyEn, '#ff7043');
+      const c = pick(FAIL_CMTS);
+      post(clip('Thanh niên định vượt ' + CH_GOAL + ' đèn đỏ nhưng ' + whyVi + '. 💬 ' + c[0]),
+        clip('Someone tried to run ' + CH_GOAL + ' red lights but ' + whyEn + '. 💬 ' + c[1]), 'redrunfail');
+    }
+  }
+
+  // Is a police chaser within r2? 34_police.js keeps `chasers` private, but
+  // every chaser group is a direct child of ctx.police.group parked at
+  // (x, 0, z); a scale below .9 means it is still spawning or already leaving.
+  function copNear(x, z, r2) {
+    const g = ctx.police && ctx.police.group;
+    if (!g) return false;
+    for (let i = 0; i < g.children.length; i++) {
+      const c = g.children[i];
+      if (!c || !c.position || c.scale.x < 0.9) continue;
+      const dx = c.position.x - x, dz = c.position.z - z;
+      if (dx * dx + dz * dz < r2) return true;
+    }
+    return false;
+  }
+
+  function onRedRun(i) {
+    const p = ps();
+    S.runs++; dirty = true;
+    // a patrol car close by watched it: extra heat on top of the core's own
+    // red-light bump (34_police.js already adds +0.9 for ANY red run; this is
+    // the "and a cop was right there" part, through the addHeat hook).
+    const seen = copNear(p.x, p.z, SEEN_R2);
+    if (seen && ctx.police && ctx.police.addHeat) {
+      ctx.police.addHeat(0.6);
+      toast('🚓 CSGT đứng kế bên thấy bạn vượt đèn đỏ!', 'A patrol car right next to you saw the red run!', '#ff5252');
+    }
+    if (isCam[i]) { queueFine(i); toast('📸 Tách! Camera đèn đỏ vừa chụp…', 'Click! The red-light camera got you…', '#ffca28'); }
+    else if (!seen && !ch.on) toast('🚦 Vượt đèn đỏ! May mà không có camera…', 'Ran a red! Lucky there was no camera…', '#ffb74d');
+    if (ch.on && ch.phase === 'run') {
+      ch.n++;
+      if (ch.n >= CH_GOAL) ch.phase = 'escape';
+    }
+  }
+
+  function step(h) {
+    const p = ps();
+    if (!p || !N) return;
+    gt += h;
+    pollT -= h;
+    if (pollT <= 0) { pollT = 0.1; poll(); }
+    // red-run detection
+    if (!p.dead && !p.onFoot && p.vehicle && (p.speed || 0) > 4) {
+      for (let k = 0; k < nNear; k++) {
+        const i = near[k];
+        if (cur[i] !== 2 || gt - lastRun[i] < 10) continue;
+        const dx = PX[i] - p.x, dz = PZ[i] - p.z;
+        if (dx * dx + dz * dz < RUN_R2) { lastRun[i] = gt; onRedRun(i); break; }
+      }
+    }
+    // pending camera fines tick in game time
+    for (let k = S.pending.length - 1; k >= 0; k--) {
+      const f = S.pending[k];
+      f.left -= h;
+      if (f.left <= 0) { S.pending.splice(k, 1); deliverFine(f); }
+    }
+    // challenge
+    if (ch.on) {
+      ch.t -= h;
+      const pol = ctx.police;
+      if (pol && (pol.bustedCount || 0) > ch.busted0) endChallenge(false, 'bị CSGT tóm', 'got busted');
+      else if (p.dead) endChallenge(false, 'ngã sấp mặt', 'crashed hard');
+      else if (ch.phase === 'escape' && (!pol || pol.stars === 0)) endChallenge(true);
+      else if (ch.t <= 0) endChallenge(false, 'hết giờ', 'ran out of time');
+    }
+  }
+
+  function hudTick() {
+    const p = ps();
+    if (!p || !N) return setHud('', '');
+    if (ch.on) {
+      const s = Math.max(0, Math.ceil(ch.t)), mm = (s / 60) | 0, ss = s % 60;
+      const tm = mm + ':' + (ss < 10 ? '0' : '') + ss;
+      return setHud(ch.phase === 'run'
+        ? '🚦 Vượt đèn đỏ ' + ch.n + '/' + CH_GOAL + ' · ' + tm
+        : '🚓 Cắt đuôi CSGT! · ' + tm, '#ff5252');
+    }
+    let best = -1, bd = HUD_R2;
+    for (let k = 0; k < nNear; k++) {
+      const i = near[k], dx = PX[i] - p.x, dz = PZ[i] - p.z, d2 = dx * dx + dz * dz;
+      if (d2 < bd) { bd = d2; best = i; }
+    }
+    if (best < 0 || cur[best] < 0) return setHud('', '');
+    const r = remaining(best);
+    const lab = cur[best] === 2 ? '🔴 ' : cur[best] === 1 ? '🟡 ' : '🟢 ';
+    const col = cur[best] === 2 ? '#ff5252' : cur[best] === 1 ? '#ffca28' : '#66bb6a';
+    setHud(lab + (r < 0 ? '--' : String(Math.ceil(r)).padStart(2, '0')) + (isCam[best] ? ' 📸' : ''), col);
+  }
+
+  let started = false;
+  const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
+  const api = {
+    id: 'redlight',
+    helpTitle: ['Vượt đèn đỏ', 'Red lights'],
+    help: [
+      { key: 'Y', vi: 'Thử thách: vượt 5 đèn đỏ trong 3 phút không bị bắt (bấm lại để huỷ)', en: 'Challenge: run 5 red lights in 3 min without getting busted (press again to cancel)' },
+      { key: '—', vi: 'Đèn có đồng hồ đếm ngược; cột có 📸 là camera phạt nguội (phạt gửi về điện thoại sau)', en: 'Lights show a countdown; 📸 poles are cameras (the fine arrives on your phone later)' },
+      { key: '🏅', vi: 'Thành tựu "Đèn đỏ chỉ là gợi ý": thắng thử thách vượt đèn đỏ', en: 'Achievement "Red is just a suggestion": win the red-light challenge' },
+    ],
+    get achievement() { return { id: 'redrun5', vi: 'Đèn đỏ chỉ là gợi ý', en: 'Red is just a suggestion', unlocked: !!S.ach, at: S.achAt || 0 }; },
+    get stats() { return { runs: S.runs, fines: S.fines, paid: S.paid, wins: S.wins, ach: S.ach, pending: S.pending.length, poles: N, cams: camMesh ? camMesh.count : 0 }; },
+    get challenge() { return { on: ch.on, n: ch.n, t: ch.t, phase: ch.phase }; },
+    get hudText() { return hudText; },
+    // test/debug: learned state of light i: [x, z, state 0..2, seconds left or -1, camera]
+    light(i) { return i >= 0 && i < N ? [PX[i], PZ[i], cur[i], remaining(i), isCam[i]] : null; },
+    nearList() { const a = []; for (let k = 0; k < nNear; k++) a.push(near[k]); return a; },
+    startChallenge,
+    flush() { save(); },
+    key(e) {
+      if (e.code !== 'KeyY' || e.repeat) return false;
+      if (!ctx.state.started || ctx.state.paused || typing()) return false;
+      if ((ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) || (ctx.mmenu && ctx.mmenu.isOpen)) return false;
+      return startChallenge();
+    },
+    start() {
+      if (started) return;
+      started = true;
+      setupPoles();
+      hud = document.createElement('div');
+      hud.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);display:none;padding:3px 10px;' +
+        'font:bold 15px/1.3 system-ui,sans-serif;background:rgba(10,10,12,.72);border:2px solid #fff;border-radius:6px;' +
+        'pointer-events:none;z-index:20;letter-spacing:.5px;font-variant-numeric:tabular-nums';
+      document.body.appendChild(hud);
+      const ph = (ctx.addons || []).find((a) => a.id === 'phone');
+      if (ph && typeof ph.registerApp === 'function') {
+        try { ph.registerApp({ id: 'redlight', icon: '🚦', vi: 'Vượt đèn', en: 'Red run', bg: 'linear-gradient(135deg,#c62828,#4e1010)', open: () => { startChallenge(); } }); } catch { /* optional */ }
+      }
+      window.addEventListener('beforeunload', save);
+    },
+    update(h) { if (ctx.state.started && !ctx.state.paused) step(h); },
+    frame(dt) {
+      hudT -= dt;
+      if (hudT > 0) return;
+      hudT = 0.25;
+      applyQuality();
+      if (!ctx.state.started || !hud) return;
+      hudTick();
+      if (dirty) save();
+    },
+    dispose() {
+      save();
+      // Object3D.remove() takes ONE object — passing both silently keeps lensMesh
+      // in the scene graph forever, which is exactly the leak the brief forbids
+      if (camMesh) { ctx.scene.remove(camMesh); camMesh.dispose(); }
+      if (lensMesh) { ctx.scene.remove(lensMesh); lensMesh.dispose(); }
+      if (camGeo) { camGeo.dispose(); lensGeo.dispose(); camMat.dispose(); lensMat.dispose(); }
+      camMesh = lensMesh = camGeo = lensGeo = camMat = lensMat = null;
+      if (hud) { hud.remove(); hud = null; }
+      window.removeEventListener('beforeunload', save);
+      N = 0; nNear = 0;
+    },
+  };
+  return api;
+}
