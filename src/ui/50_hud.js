@@ -376,7 +376,7 @@ export function createHUD(ctx) {
     if (el.heatLab) el.heatLab.textContent = lang === 'vi' ? 'NÓNG' : 'HEAT';
     if (el.hpLab) el.hpLab.textContent = lang === 'vi' ? 'MÁU/HP' : 'HEALTH/MÁU';
     if (el.bigCap) el.bigCap.textContent = lang === 'vi' ? 'BẢN ĐỒ — PHỐ HÀ NỘI' : 'MAP — HANOI STREETS';
-    if (el.bigHint) el.bigHint.textContent = lang === 'vi' ? 'M hoặc click để đóng' : 'Press M or click to close';
+    if (el.bigHint) el.bigHint.textContent = lang === 'vi' ? 'Lăn chuột để phóng to · M hoặc click để đóng' : 'Wheel to zoom · M or click to close';
     applyMuteUI();
   }
 
@@ -509,6 +509,9 @@ export function createHUD(ctx) {
     const px = ps ? ps.x : 0, pz = ps ? ps.z : 0;
     const W2M = (wx, wz) => [c + (wx - px) * scale, c + (wz - pz) * scale];
     g.clearRect(0, 0, S, S);
+    // a map base (e.g. the real-Hanoi street map under ?map=osm) replaces the
+    // schematic backdrop/lakes/road graph below
+    if (!(mapBase && mapBase(g, px, pz, scale, S, S, false))) {
     // backdrop
     g.fillStyle = 'rgba(10,17,34,0.92)';
     g.fillRect(0, 0, S, S);
@@ -552,6 +555,7 @@ export function createHUD(ctx) {
         }
         if (any) g.stroke();
       }
+    }
     }
     // mission markers: diamonds (gold = start, green = target), lantern stars
     if (missions && missions.markers) {
@@ -797,6 +801,10 @@ export function createHUD(ctx) {
   // ---- addon map layers: fn(g, worldToMap, size, isBigMap) drawn under the player arrow ----
   const mapLayers = [];
   function addMapLayer(fn) { if (typeof fn === 'function') mapLayers.push(fn); }
+  // map base: fn(g, px, pz, pxPerMetre, w, h, isBigMap) -> true when it drew the
+  // whole background (then the built-in schematic map is skipped)
+  let mapBase = null;
+  function setMapBase(fn) { mapBase = typeof fn === 'function' ? fn : null; }
   function drawMapLayers(g, W2M, S, big) {
     for (const fn of mapLayers) {
       g.save();
@@ -806,7 +814,8 @@ export function createHUD(ctx) {
   }
 
   // ---- big map (M toggle) ----
-  const BIGVIEW = 900; // metres from player to big-map edge
+  const BIGVIEW = 900; // default metres from player to big-map edge
+  let bigView = BIGVIEW; // mouse wheel zooms the big map
   const BIG_POIS = [['baDinh', 'Ba Đình'], ['tranQuoc', 'Trần Quốc'],
     ['longBien', 'Long Biên'], ['modern', 'Modern']];
   function buildBigMap(R) {
@@ -816,6 +825,10 @@ export function createHUD(ctx) {
     el.bigmap = h('canvas', null, card); el.bigmap.id = 'sh-bigcanvas';
     el.bigHint = h('div', null, card, ''); el.bigHint.id = 'sh-bighint';
     ov.addEventListener('click', () => toggleBigMap(false));
+    ov.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      bigView = clamp(bigView * (e.deltaY > 0 ? 1.18 : 1 / 1.18), 250, 3600);
+    }, { passive: false });
     el.bigOv = ov;
   }
   function drawBigMap() {
@@ -830,9 +843,10 @@ export function createHUD(ctx) {
     const S = cv.width, c = S / 2;
     const ps = ctx.player ? ctx.player.state : null;
     const px = ps ? ps.x : 0, pz = ps ? ps.z : 0;
-    const scale = S / (BIGVIEW * 2);
+    const scale = S / (bigView * 2);
     const W2M = (wx, wz) => [c + (wx - px) * scale, c + (wz - pz) * scale];
     g.clearRect(0, 0, S, S);
+    if (!(mapBase && mapBase(g, px, pz, scale, S, S, true))) {
     g.fillStyle = 'rgba(10,17,34,0.95)';
     g.fillRect(0, 0, S, S);
     // water bodies
@@ -886,6 +900,7 @@ export function createHUD(ctx) {
       g.beginPath(); g.arc(x, y, S / 180, 0, Math.PI * 2); g.fill();
       g.fillStyle = 'rgba(244,239,228,0.9)';
       g.fillText(name, x + S / 90, y);
+    }
     }
     // objective markers (same diamonds as the minimap)
     const missions = ctx.missions;
@@ -1004,7 +1019,7 @@ export function createHUD(ctx) {
 
   return {
     mount, update, toast, setLang, pause, showTitle, hideTitle, visible,
-    toggleBigMap, addMapLayer,
+    toggleBigMap, addMapLayer, setMapBase,
     shopOpen, shopClose, shopIsOpen,
     photoToggle, photoIsOn,
     get lang() { return lang; },
