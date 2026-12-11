@@ -1,0 +1,540 @@
+{
+ "items": [
+  {
+   "kind": "sign",
+   "seg": 0,
+   "t": 0.14,
+   "side": -1,
+   "off": 0.18,
+   "y": 3.83,
+   "color": "#4a7a9a",
+   "scale": 0.98
+  },
+  {
+   "kind": "plant",
+   "seg": 0,
+   "t": 0.151,
+   "side": -1,
+   "off": 0.38
+  },
+  {
+   "kind": "sign",
+   "seg": 0,
+   "t": 0.732,
+   "side": 1,
+   "off": 0.18,
+   "y": 2.96,
+   "color": "#e8e4da",
+   "scale": 1.14
+  },
+  {
+   "kind": "sign",
+   "seg": 0,
+   "t": 0.732,
+   "side": -1,
+   "off": 0.13,
+   "y": 2.96,
+   "color": "#4a7a9a",
+   "scale": 1.18
+  },
+  {
+   "kind": "plant",
+   "seg": 0,
+   "t": 0.721,
+   "side": -1,
+   "off": 0.29
+  },
+  {
+   "kind": "lantern",
+   "seg": 0,
+   "t": 0.502,
+   "side": 1,
+   "off": 0.28,
+   "y": 4.24,
+   "color": "#e8b23e"
+  },
+  {
+   "kind": "sign",
+   "seg": 1,
+   "t": 0.323,
+   "side": 1,
+   "off": 0.16,
+   "y": 4.31,
+   "color": "#3a5a7a",
+   "scale": 1.08
+  },
+  {
+   "kind": "crate",
+   "seg": 1,
+   "t": 0.338,
+   "side": 1,
+   "off": 0.59,
+   "yaw": 0.1
+  },
+  {
+   "kind": "sign",
+   "seg": 1,
+   "t": 0.323,
+   "side": -1,
+   "off": 0.08,
+   "y": 3.66,
+   "color": "#2f6ea5",
+   "scale": 0.91
+  },
+  {
+   "kind": "scooter",
+   "seg": 1,
+   "t": 0.656,
+   "side": 1,
+   "off": 0.99,
+   "color": "#3a5a7a",
+   "scale": 0.98
+  },
+  {
+   "kind": "sign",
+   "seg": 1,
+   "t": 0.69,
+   "side": -1,
+   "off": 0.07,
+   "y": 3.2,
+   "color": "#3a5a7a",
+   "scale": 1.04
+  },
+  {
+   "kind": "table",
+   "seg": 1,
+   "t": 0.69,
+   "side": -1,
+   "off": 0.92
+  },
+  {
+   "kind": "lantern",
+   "seg": 1,
+   "t": 0.472,
+   "side": 1,
+   "off": 0.17,
+   "y": 5.4,
+   "color": "#c8453a"
+  },
+  {
+   "kind": "sign",
+   "seg": 2,
+   "t": 0.268,
+   "side": 1,
+   "off": 0.21,
+   "y": 3.3,
+   "color": "#3a5a7a",
+   "scale": 1.18
+  },
+  {
+   "kind": "plant",
+   "seg": 2,
+   "t": 0.278,
+   "side": 1,
+   "off": 0.23
+  },
+  {
+   "kind": "sign",
+   "seg": 2,
+   "t": 0.698,
+   "side": -1,
+   "off": 0.11,
+   "y": 3.16,
+   "color": "#e8e4da",
+   "scale": 1.07
+  },
+  {
+   "kind": "crate",
+   "seg": 2,
+   "t": 0.717,
+   "side": -1,
+   "off": 0.72,
+   "yaw": -0.12
+  },
+  {
+   "kind": "scooter",
+   "seg": 2,
+   "t": 0.952,
+   "side": 1,
+   "off": 0.79,
+   "color": "#4a6a4a",
+   "scale": 0.97
+  },
+  {
+   "kind": "lantern",
+   "seg": 2,
+   "t": 0.647,
+   "side": 1,
+   "off": 0.11,
+   "y": 3.87,
+   "color": "#4a8a58"
+  },
+  {
+   "kind": "sign",
+   "seg": 3,
+   "t": 0.138,
+   "side": 1,
+   "off": 0.13,
+   "y": 4.91,
+   "color": "#e8e4da",
+   "scale": 0.99
+  },
+  {
+   "kind": "plant",
+   "seg": 3,
+   "t": 0.13,
+   "side": 1,
+   "off": 0.24
+  },
+  {
+   "kind": "stool",
+   "seg": 3,
+   "t": 0.175,
+   "side": 1,
+   "off": 1,
+   "color": "#2f6ea5"
+  },
+  {
+   "kind": "stool",
+   "seg": 3,
+   "t": 0.232,
+   "side": 1,
+   "off": 1.03,
+   "color": "#d9b23e"
+  },
+  {
+   "kind": "sign",
+   "seg": 3,
+   "t": 0.138,
+   "side": -1,
+   "off": 0.14,
+   "y": 4.21,
+   "color": "#4a7a9a",
+   "scale": 1
+  },
+  {
+   "kind": "plant",
+   "seg": 3,
+   "t": 0.139,
+   "side": -1,
+   "off": 0.38
+  },
+  {
+   "kind": "sign",
+   "seg": 3,
+   "t": 0.69,
+   "side": 1,
+   "off": 0.18,
+   "y": 3.17,
+   "color": "#e8e4da",
+   "scale": 0.92
+  },
+  {
+   "kind": "sign",
+   "seg": 3,
+   "t": 0.69,
+   "side": -1,
+   "off": 0.09,
+   "y": 3.24,
+   "color": "#e8e4da",
+   "scale": 0.94
+  },
+  {
+   "kind": "lantern",
+   "seg": 3,
+   "t": 0.585,
+   "side": 1,
+   "off": 0.39,
+   "y": 3.89,
+   "color": "#e8b23e"
+  },
+  {
+   "kind": "sign",
+   "seg": 4,
+   "t": 0.359,
+   "side": 1,
+   "off": 0.17,
+   "y": 4.17,
+   "color": "#4a7a9a",
+   "scale": 1.18
+  },
+  {
+   "kind": "plant",
+   "seg": 4,
+   "t": 0.354,
+   "side": 1,
+   "off": 0.43
+  },
+  {
+   "kind": "sign",
+   "seg": 4,
+   "t": 0.821,
+   "side": 1,
+   "off": 0.17,
+   "y": 3.31,
+   "color": "#2f6ea5",
+   "scale": 0.94
+  },
+  {
+   "kind": "plant",
+   "seg": 4,
+   "t": 0.83,
+   "side": 1,
+   "off": 0.34
+  },
+  {
+   "kind": "sign",
+   "seg": 4,
+   "t": 0.821,
+   "side": -1,
+   "off": 0.1,
+   "y": 4.37,
+   "color": "#e8e4da",
+   "scale": 0.93
+  },
+  {
+   "kind": "sign",
+   "seg": 5,
+   "t": 0.153,
+   "side": 1,
+   "off": 0.2,
+   "y": 5.06,
+   "color": "#3a5a7a",
+   "scale": 1.05
+  },
+  {
+   "kind": "table",
+   "seg": 5,
+   "t": 0.153,
+   "side": 1,
+   "off": 0.9
+  },
+  {
+   "kind": "stool",
+   "seg": 5,
+   "t": 0.224,
+   "side": 1,
+   "off": 1.05,
+   "color": "#d9b23e"
+  },
+  {
+   "kind": "sign",
+   "seg": 5,
+   "t": 0.733,
+   "side": 1,
+   "off": 0.08,
+   "y": 5.21,
+   "color": "#4a7a9a",
+   "scale": 1.06
+  },
+  {
+   "kind": "table",
+   "seg": 5,
+   "t": 0.733,
+   "side": 1,
+   "off": 0.63
+  },
+  {
+   "kind": "stool",
+   "seg": 5,
+   "t": 0.848,
+   "side": 1,
+   "off": 0.57,
+   "color": "#2f6ea5"
+  },
+  {
+   "kind": "sign",
+   "seg": 5,
+   "t": 0.733,
+   "side": -1,
+   "off": 0.13,
+   "y": 3.57,
+   "color": "#3a5a7a",
+   "scale": 1.06
+  },
+  {
+   "kind": "lantern",
+   "seg": 5,
+   "t": 0.671,
+   "side": -1,
+   "off": 0.28,
+   "y": 4.61,
+   "color": "#c8453a"
+  },
+  {
+   "kind": "sign",
+   "seg": 6,
+   "t": 0.331,
+   "side": 1,
+   "off": 0.12,
+   "y": 3.7,
+   "color": "#e8e4da",
+   "scale": 0.96
+  },
+  {
+   "kind": "table",
+   "seg": 6,
+   "t": 0.331,
+   "side": 1,
+   "off": 0.84
+  },
+  {
+   "kind": "stool",
+   "seg": 6,
+   "t": 0.391,
+   "side": 1,
+   "off": 0.74,
+   "color": "#d9b23e"
+  },
+  {
+   "kind": "sign",
+   "seg": 6,
+   "t": 0.331,
+   "side": -1,
+   "off": 0.21,
+   "y": 5.11,
+   "color": "#4a7a9a",
+   "scale": 1.1
+  },
+  {
+   "kind": "plant",
+   "seg": 6,
+   "t": 0.319,
+   "side": -1,
+   "off": 0.47
+  },
+  {
+   "kind": "scooter",
+   "seg": 6,
+   "t": 0.55,
+   "side": -1,
+   "off": 0.24,
+   "color": "#4a6a4a",
+   "scale": 0.98
+  },
+  {
+   "kind": "sign",
+   "seg": 6,
+   "t": 0.711,
+   "side": 1,
+   "off": 0.1,
+   "y": 4.37,
+   "color": "#3a5a7a",
+   "scale": 0.94
+  },
+  {
+   "kind": "sign",
+   "seg": 6,
+   "t": 0.711,
+   "side": -1,
+   "off": 0.19,
+   "y": 3.78,
+   "color": "#e8e4da",
+   "scale": 1.12
+  },
+  {
+   "kind": "scooter",
+   "seg": 6,
+   "t": 0.966,
+   "side": 1,
+   "off": 0.55,
+   "color": "#5a5a5a",
+   "scale": 1.01
+  },
+  {
+   "kind": "lantern",
+   "seg": 6,
+   "t": 0.688,
+   "side": 1,
+   "off": 0.38,
+   "y": 5.04,
+   "color": "#4a8a58"
+  },
+  {
+   "kind": "sign",
+   "seg": 7,
+   "t": 0.281,
+   "side": 1,
+   "off": 0.07,
+   "y": 2.97,
+   "color": "#3a5a7a",
+   "scale": 0.92
+  },
+  {
+   "kind": "plant",
+   "seg": 7,
+   "t": 0.283,
+   "side": 1,
+   "off": 0.3
+  },
+  {
+   "kind": "sign",
+   "seg": 7,
+   "t": 0.281,
+   "side": -1,
+   "off": 0.21,
+   "y": 5.01,
+   "color": "#e8e4da",
+   "scale": 1.09
+  },
+  {
+   "kind": "crate",
+   "seg": 7,
+   "t": 0.279,
+   "side": -1,
+   "off": 0.72,
+   "yaw": 0.11
+  },
+  {
+   "kind": "sign",
+   "seg": 7,
+   "t": 0.874,
+   "side": 1,
+   "off": 0.07,
+   "y": 3.23,
+   "color": "#e8e4da",
+   "scale": 0.87
+  },
+  {
+   "kind": "plant",
+   "seg": 7,
+   "t": 0.882,
+   "side": 1,
+   "off": 0.29
+  },
+  {
+   "kind": "sign",
+   "seg": 7,
+   "t": 0.874,
+   "side": -1,
+   "off": 0.07,
+   "y": 4.42,
+   "color": "#2f6ea5",
+   "scale": 1.12
+  },
+  {
+   "kind": "plant",
+   "seg": 7,
+   "t": 0.865,
+   "side": -1,
+   "off": 0.42
+  },
+  {
+   "kind": "stool",
+   "seg": 7,
+   "t": 0.908,
+   "side": -1,
+   "off": 0.94,
+   "color": "#d9b23e"
+  },
+  {
+   "kind": "lantern",
+   "seg": 7,
+   "t": 0.457,
+   "side": 1,
+   "off": 0.22,
+   "y": 5.59,
+   "color": "#4a8a58"
+  }
+ ]
+}
