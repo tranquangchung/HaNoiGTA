@@ -1,0 +1,1186 @@
+// story.js — ctx.story: chế độ cốt truyện. Mở đầu nhà tù + Chương 1 "Tân binh phố cổ"
+// với 5 nhiệm vụ (dữ liệu + lời thoại nguyên văn ở story_data.js).
+// Độc lập với 15 nhiệm vụ của 40_missions.js: save riêng (hanoi36_story), beacon riêng;
+// KHÔNG ghi hanoi36_save/doneIds. API của agent song song luôn được guard:
+//   ctx.phay.post({ id, title, photo, captions, onDone }) — màn hình Phây khi xong nhiệm vụ
+//   ctx.hoso.add('story', vi, en) — sổ anh Phong (nhiệm vụ 📒)
+// Đèn giao thông chỉ ĐỌC qua ctx.traffic.lightsAt (redlight.js cũng đọc, không ghi gì).
+// Phím tương tác: Q (phím trống — xem audit phím trong redlight.js, 2026-12-09).
+// Enter/Space/Esc/chữ số chỉ bị "nuốt" khi UI cốt truyện (intro/hộp thoại/thẻ chương) đang mở.
+import { CHAPTERS, INTRO } from './story_data.js';
+import { KIT, LAYOUT, clamp } from '../core/00_const.js';
+
+const KEY = 'KeyQ';
+const SAVE_KEY = 'hanoi36_story'; // riêng — không đụng hanoi36_save của 40_missions.js
+const hasDom = typeof document !== 'undefined';
+
+export function create(ctx) {
+  const THREE = ctx.THREE;
+  if (!THREE) return null;
+
+  // ---------------- save ----------------
+  let save = { introSeen: false, done: [] };
+  try {
+    const raw = hasDom ? localStorage.getItem(SAVE_KEY) : null;
+    if (raw) { const o = JSON.parse(raw); if (o && typeof o === 'object') save = Object.assign(save, o); }
+  } catch (e) { /* save mới */ }
+  if (!Array.isArray(save.done)) save.done = [];
+  const persist = () => { try { if (hasDom) localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
+
+  // ---------------- phase & chương ----------------
+  // idle | intro | card | talk | active | post
+  let phase = 'idle';
+  const CH = CHAPTERS[0];
+  const nextMission = () => {
+    for (const m of CH.missions) if (save.done.indexOf(m.id) < 0) return m;
+    return null;
+  };
+
+  // ---------------- player helpers (chịu nhiều shape của player.state) ----------------
+  const pst = () => (ctx.player && ctx.player.state) || ctx.player || {};
+  const px = () => { const s = pst(); return typeof s.x === 'number' ? s.x : 0; };
+  const pz = () => { const s = pst(); return typeof s.z === 'number' ? s.z : 0; };
+  const pDead = () => !!pst().dead;
+  const pSpd = () => {
+    const s = pst(), v = s.vehicle;
+    if (v) {
+      if (v.state && typeof v.state.speed === 'number') return v.state.speed;
+      if (typeof v.speed === 'number') return v.speed;
+    }
+    return typeof s.speed === 'number' ? s.speed : 0;
+  };
+  const onScooter = () => { const s = pst(); return !s.onFoot && !!s.vehicle; };
+  const dist = (x, z) => Math.hypot(px() - x, pz() - z);
+  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+
+  // ---------------- giải quyết địa danh lúc chạy ----------------
+  // Thứ tự: city.pois (có cả ?map=osm) → LAYOUT → snap nút đường gần nhất.
+  // Không hard-code toạ độ chỉ tồn tại trên một bản đồ.
+  function resolveSpot(spot) {
+    const city = ctx.city || {};
+    const pois = city.pois || {};
+    const lake = (pois.lake && pois.lake.rx) ? pois.lake : LAYOUT.lake;
+    const oqc = pois.oqCenter || {
+      x: (LAYOUT.oq.x0 + LAYOUT.oq.x1) / 2, z: (LAYOUT.oq.z0 + LAYOUT.oq.z1) / 2,
+    };
+    let p = null;
+    if (spot === 'hangbo') p = { x: oqc.x - 70, z: oqc.z + 90, name: 'trà đá Hàng Bồ' };
+    else if (spot === 'hangma') p = { x: oqc.x - 40, z: oqc.z - 120, name: 'Hàng Mã' };
+    else if (spot === 'hangda') p = { x: oqc.x + 100, z: oqc.z + 60, name: 'Hàng Da' };
+    else if (spot === 'nguyenhuuhan') p = { x: lake.x + lake.rx * 0.92, z: lake.z + 40, name: 'Nguyễn Hữu Huân' };
+    else if (spot === 'holuom') {
+      const a = 2.35; // bờ tây-nam hồ Gươm
+      p = { x: lake.x + Math.cos(a) * lake.rx * 1.16, z: lake.z + Math.sin(a) * lake.rz * 1.16, name: 'vòng hồ Gươm' };
+    } else if (spot === 'longbien') {
+      const b = pois.longBien || LAYOUT.longBien;
+      p = { x: (b.x0 + b.x1) / 2, z: b.z, name: 'cầu Long Biên' };
+    } else p = { x: oqc.x, z: oqc.z, name: String(spot) };
+    // snap về nút đường gần nhất nếu có đồ thị đường (cả hai map đều có)
+    const R = city.roads;
+    if (R && R.nodes && R.nodes.length && typeof R.nearest === 'function') {
+      try {
+        const nr = R.nearest(p.x, p.z);
+        const n = nr && (typeof nr.node === 'number' ? R.nodes[nr.node] : nr.node);
+        if (n && typeof n.x === 'number' && typeof n.z === 'number') { p.x = n.x; p.z = n.z; }
+      } catch (e) { /* giữ toạ độ chưa snap */ }
+    }
+    let y = 0;
+    try { if (city.groundY) y = city.groundY(p.x, p.z) || 0; } catch (e) { y = 0; }
+    return { x: p.x, z: p.z, y, name: p.name };
+  }
+
+  // ---------------- đạo cụ cảnh (beacon / NPC / xe) ----------------
+  const propObjs = [];
+  function addProp(obj, x, z) {
+    if (!ctx.scene) return obj;
+    let y = 0;
+    try { if (ctx.city && ctx.city.groundY) y = ctx.city.groundY(x || 0, z || 0) || 0; } catch (e) { y = 0; }
+    obj.position.set(x || 0, y, z || 0);
+    ctx.scene.add(obj);
+    propObjs.push(obj);
+    return obj;
+  }
+  function dropProp(obj) {
+    const i = propObjs.indexOf(obj);
+    if (i >= 0) propObjs.splice(i, 1);
+    if (ctx.scene) ctx.scene.remove(obj);
+    obj.traverse && obj.traverse((c) => {
+      if (c.geometry) c.geometry.dispose();
+      const ms = c.material ? (Array.isArray(c.material) ? c.material : [c.material]) : [];
+      for (const m of ms) m.dispose();
+    });
+  }
+  function clearProps() { while (propObjs.length) dropProp(propObjs[propObjs.length - 1]); }
+
+  function makeBeacon(color, h) {
+    const hh = h || 26;
+    const g = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.5, hh, 10, 1, true), mat);
+    cyl.position.y = hh / 2;
+    const ringMat = new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.16, 8, 28), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.4;
+    g.add(cyl, ring);
+    g.userData.pulse = { mat, ringMat };
+    return g;
+  }
+  const beacons = [];
+  function setBeacon(list) { // list: [{x,z,color,h}]
+    for (const b of beacons) dropProp(b);
+    beacons.length = 0;
+    for (const d of (list || [])) {
+      const b = makeBeacon(d.color != null ? d.color : KIT.uiGold, d.h);
+      addProp(b, d.x, d.z);
+      beacons.push(b);
+    }
+  }
+
+  function makeNpc(shirtColor, bag) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.78, 8),
+      new THREE.MeshLambertMaterial({ color: shirtColor }));
+    body.position.y = 1.06;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8),
+      new THREE.MeshLambertMaterial({ color: KIT.skin }));
+    head.position.y = 1.63;
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.195, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2.2),
+      new THREE.MeshLambertMaterial({ color: KIT.hair }));
+    hair.position.y = 1.66;
+    const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.7, 6),
+      new THREE.MeshLambertMaterial({ color: KIT.denim }));
+    legs.position.y = 0.35;
+    g.add(body, head, hair, legs);
+    if (bag) {
+      const satchel = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.34, 0.16),
+        new THREE.MeshLambertMaterial({ color: 0x7a5a33 }));
+      satchel.position.set(0.3, 1.0, 0.1);
+      g.add(satchel);
+    }
+    return g;
+  }
+
+  function makeParkedScooter(color) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 1.7),
+      new THREE.MeshLambertMaterial({ color }));
+    body.position.y = 0.55;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.72),
+      new THREE.MeshLambertMaterial({ color: 0x23252b }));
+    seat.position.set(0, 0.86, -0.18);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.07, 0.07),
+      new THREE.MeshLambertMaterial({ color: 0x8a8f99 }));
+    bar.position.set(0, 1.02, 0.62);
+    const wg = new THREE.CylinderGeometry(0.28, 0.28, 0.12, 12);
+    const wm = new THREE.MeshLambertMaterial({ color: 0x17181c });
+    const w1 = new THREE.Mesh(wg, wm); w1.rotation.z = Math.PI / 2; w1.position.set(0, 0.28, 0.78);
+    const w2 = new THREE.Mesh(wg, wm); w2.rotation.z = Math.PI / 2; w2.position.set(0, 0.28, -0.8);
+    g.add(body, seat, bar, w1, w2);
+    return g;
+  }
+
+  function makePoliceCar() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.6, 4.2),
+      new THREE.MeshLambertMaterial({ color: 0xe8e8e8 }));
+    body.position.y = 0.7;
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.55, 2.0),
+      new THREE.MeshLambertMaterial({ color: KIT.police }));
+    cab.position.set(0, 1.25, -0.2);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.22, 4.24),
+      new THREE.MeshLambertMaterial({ color: KIT.police }));
+    stripe.position.y = 0.72;
+    const lightMat = new THREE.MeshBasicMaterial({ color: 0x3a6bff, transparent: true, opacity: 0.9 });
+    const beaconL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.3), lightMat);
+    beaconL.position.set(0, 1.62, -0.2);
+    g.add(body, cab, stripe, beaconL);
+    g.userData.flash = lightMat;
+    return g;
+  }
+
+  // ---------------- DOM UI ----------------
+  // Vị trí: panel nhiệm vụ GÓC DƯỚI TRÁI (trên cần cảm ứng nếu có), hộp thoại giữa-dưới
+  // (cao hơn #sh-mission ở bottom:16px), intro/card phủ toàn màn hình. Không đụng HUD chính.
+  const el = {};
+  let domBuilt = false;
+  function elH(tag, cls, parent, html) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (html != null) n.innerHTML = html;
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+  function buildDom() {
+    if (domBuilt || !hasDom) return;
+    domBuilt = true;
+    const st = document.createElement('style');
+    st.textContent = [
+      '#st-panel{position:absolute;left:12px;bottom:16px;max-width:320px;z-index:21;',
+      '  padding:9px 13px 10px;border-radius:11px;background:rgba(10,12,20,.82);',
+      '  border:1px solid rgba(255,209,102,.4);color:#fff;font:500 12.5px system-ui;pointer-events:none;display:none}',
+      '@media (pointer:coarse){#st-panel{bottom:176px}}',
+      '#st-p-title{font-weight:900;color:#ffd166;font-size:12.5px;letter-spacing:.4px}',
+      '#st-p-obj{margin-top:3px;font-size:12.5px;line-height:1.35}',
+      '#st-p-prog{margin-top:6px;font-size:11.5px;opacity:.92}',
+      '#st-p-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.14);margin-top:5px;overflow:hidden;display:none}',
+      '#st-p-fill{height:100%;width:0%;border-radius:3px;background:linear-gradient(90deg,#ffd166,#ff4d6d)}',
+      '#st-prompt{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);z-index:22;display:none;',
+      '  padding:7px 15px;border-radius:9px;background:rgba(8,14,30,.88);border:1px solid rgba(255,209,102,.55);',
+      '  color:#ffd166;font:800 13.5px system-ui;text-shadow:0 1px 2px #000;pointer-events:none;text-align:center}',
+      '#st-prompt small{display:block;color:#cfd6e4;font-weight:600;font-size:11px;margin-top:2px}',
+      '#st-dlg{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);z-index:23;display:none;',
+      '  width:min(660px,92vw);padding:12px 16px 11px;border-radius:12px;background:rgba(9,11,19,.93);',
+      '  border:1px solid rgba(255,209,102,.5);color:#f2ead8;font:500 14.5px system-ui;cursor:pointer}',
+      '#st-d-sp{font-weight:900;color:#ffd166;font-size:13px;margin-bottom:3px}',
+      '#st-d-tx{line-height:1.45;min-height:20px;white-space:pre-wrap}',
+      '#st-d-ch{margin-top:8px;display:none;flex-direction:column;gap:5px}',
+      '.st-opt{padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);',
+      '  font-size:13px;cursor:pointer;color:#fff}',
+      '.st-opt:hover{background:rgba(255,209,102,.18);border-color:#ffd166}',
+      '.st-opt b{color:#ffd166}',
+      '#st-d-hint{margin-top:7px;text-align:right;font-size:11px;opacity:.6}',
+      '#st-intro{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;',
+      '  flex-direction:column;background:radial-gradient(120% 100% at 50% 20%,#10131c 0%,#05070c 70%);',
+      '  color:#e8e2d2;transition:opacity .7s;cursor:pointer;pointer-events:none}',
+      '#st-in-place{font:700 13px system-ui;letter-spacing:3px;color:#8b93a5;margin-bottom:26px}',
+      '#st-in-sp{font:900 17px system-ui;color:#ffd166;margin-bottom:8px;min-height:22px}',
+      '#st-in-tx{font:600 21px system-ui;max-width:640px;text-align:center;line-height:1.5;min-height:64px;',
+      '  text-shadow:0 2px 8px #000;white-space:pre-wrap}',
+      '#st-in-hint{margin-top:34px;font:600 12px system-ui;opacity:.55}',
+      '#st-card{position:absolute;inset:0;z-index:59;display:none;align-items:center;justify-content:center;',
+      '  flex-direction:column;background:rgba(4,6,12,.9);transition:opacity .6s;cursor:pointer;text-align:center;pointer-events:none}',
+      '#st-c-ti{font:900 clamp(26px,4.4vw,40px) system-ui;color:#ffd166;letter-spacing:1px;',
+      '  text-shadow:0 3px 0 #a8322a,0 8px 26px rgba(255,77,109,.4)}',
+      '#st-c-qu{margin-top:16px;font:600 italic 16px system-ui;color:#dfe6f2;max-width:560px;line-height:1.5}',
+      '#st-c-hint{margin-top:30px;font:600 12px system-ui;color:#8b93a5}',
+    ].join('\n');
+    document.head.appendChild(st);
+    const root = document.getElementById('ui') || document.body;
+    // panel nhiệm vụ (dưới-trái)
+    el.panel = elH('div', null, root); el.panel.id = 'st-panel';
+    el.pTitle = elH('div', null, el.panel, ''); el.pTitle.id = 'st-p-title';
+    el.pObj = elH('div', null, el.panel, ''); el.pObj.id = 'st-p-obj';
+    el.pProg = elH('div', null, el.panel, ''); el.pProg.id = 'st-p-prog';
+    el.pBar = elH('div', null, el.panel); el.pBar.id = 'st-p-bar';
+    el.pFill = elH('div', null, el.pBar); el.pFill.id = 'st-p-fill';
+    // prompt tương tác
+    el.prompt = elH('div', null, root, ''); el.prompt.id = 'st-prompt';
+    // hộp thoại
+    el.dlg = elH('div', null, root); el.dlg.id = 'st-dlg';
+    el.dSp = elH('div', null, el.dlg, ''); el.dSp.id = 'st-d-sp';
+    el.dTx = elH('div', null, el.dlg, ''); el.dTx.id = 'st-d-tx';
+    el.dCh = elH('div', null, el.dlg); el.dCh.id = 'st-d-ch';
+    el.dHint = elH('div', null, el.dlg, 'Enter ▸'); el.dHint.id = 'st-d-hint';
+    el.dlg.addEventListener('click', () => dlgAdvance());
+    // intro nhà tù
+    el.intro = elH('div', null, root); el.intro.id = 'st-intro';
+    elH('div', null, el.intro, INTRO.place.vi).id = 'st-in-place';
+    el.inSp = elH('div', null, el.intro, ''); el.inSp.id = 'st-in-sp';
+    el.inTx = elH('div', null, el.intro, ''); el.inTx.id = 'st-in-tx';
+    elH('div', null, el.intro, 'Enter ▸ tiếp · Esc bỏ qua').id = 'st-in-hint';
+    el.intro.addEventListener('click', () => introAdvance());
+    // thẻ chương
+    el.card = elH('div', null, root); el.card.id = 'st-card';
+    el.cTi = elH('div', null, el.card, ''); el.cTi.id = 'st-c-ti';
+    el.cQu = elH('div', null, el.card, ''); el.cQu.id = 'st-c-qu';
+    elH('div', null, el.card, 'Enter ▸').id = 'st-c-hint';
+    el.card.addEventListener('click', () => closeCard());
+  }
+
+  // ---------------- intro nhà tù (lần đầu started) ----------------
+  let intro = null;         // { i, chars, full }
+  let cardTimer = 0;
+  // NOTE: intro/card deliberately do NOT set state.paused — every other addon's key
+  // handler bails while paused, so a boot-time pause would wedge shop/metro/phone/help
+  // in headless tests. The intro is a visual overlay; the sim keeps running behind it.
+  function runIntro() {
+    if (!hasDom || phase !== 'idle') return;
+    phase = 'intro';
+    intro = { i: 0, chars: 0, full: '' };
+    el.intro.style.display = 'flex';
+    el.intro.style.opacity = '1';
+    showIntroLine();
+  }
+  function showIntroLine() {
+    const L = INTRO.lines[intro.i];
+    intro.full = L.vi;
+    intro.chars = 0;
+    el.inSp.textContent = L.sp || '';
+    el.inTx.textContent = '';
+  }
+  function introAdvance() {
+    if (!intro) return;
+    if (intro.chars < intro.full.length) { intro.chars = intro.full.length; el.inTx.textContent = intro.full; return; }
+    intro.i++;
+    if (intro.i >= INTRO.lines.length) endIntro();
+    else showIntroLine();
+  }
+  function endIntro() {
+    save.introSeen = true; persist();
+    if (el.intro) {
+      el.intro.style.opacity = '0';
+      setTimeout(() => { if (el.intro) el.intro.style.display = 'none'; }, 720);
+    }
+    intro = null;
+    showCard();
+  }
+  function skipIntro() {
+    save.introSeen = true; persist();
+    if (el.intro) { el.intro.style.display = 'none'; el.intro.style.opacity = '1'; }
+    intro = null;
+    phase = 'idle';
+  }
+
+  // ---------------- thẻ chương (title + quote) ----------------
+  function showCard() {
+    phase = 'card';
+    if (!hasDom) { // headless: không UI, bỏ qua thẻ
+      phase = 'idle';
+      return;
+    }
+    el.cTi.textContent = CH.title;
+    el.cQu.textContent = '“' + CH.quote + '”';
+    el.card.style.display = 'flex';
+    el.card.style.opacity = '1';
+    cardTimer = 6.5; // tự đóng sau 6.5s nếu người chơi không bấm
+  }
+  function closeCard() {
+    if (phase !== 'card') return;
+    if (el.card) {
+      el.card.style.opacity = '0';
+      setTimeout(() => { if (el.card) el.card.style.display = 'none'; el.card.style.opacity = '1'; }, 620);
+    }
+    phase = 'idle';
+  }
+
+  // ---------------- hộp thoại (giver / nhiệm vụ / lựa chọn) ----------------
+  // dlg = { lines, i, chars, full, choices, onDone, after, closable, wasPaused }
+  let dlg = null;
+  function openTalk(lines, opts) {
+    opts = opts || {};
+    if (!hasDom) { // headless: chạy thẳng callback
+      if (opts.after) opts.after();
+      return;
+    }
+    if (dlg) dlgClose(true);
+    dlg = {
+      lines: lines || [], i: 0, chars: 0, full: '',
+      choices: opts.choices || null, onPick: opts.onPick || null,
+      after: opts.after || null, closable: !!opts.closable,
+      wasPaused: !!(ctx.state && ctx.state.paused),
+    };
+    if (ctx.state) ctx.state.paused = true;
+    phase = 'talk';
+    el.dlg.style.display = 'block';
+    el.dCh.style.display = 'none';
+    el.dCh.textContent = '';
+    showDlgLine();
+  }
+  function showDlgLine() {
+    const L = dlg.lines[dlg.i] || { sp: '', vi: '' };
+    dlg.full = L.vi != null ? L.vi : String(L);
+    dlg.chars = 0;
+    el.dSp.textContent = L.sp || '';
+    el.dSp.style.display = L.sp ? 'block' : 'none';
+    el.dTx.textContent = '';
+    el.dHint.textContent = (dlg.i < dlg.lines.length - 1 || !dlg.choices) ? 'Enter ▸' : '';
+  }
+  function dlgAdvance() {
+    if (!dlg) return;
+    if (dlg.chars < dlg.full.length) { dlg.chars = dlg.full.length; el.dTx.textContent = dlg.full; return; }
+    if (dlg.i < dlg.lines.length - 1) { dlg.i++; showDlgLine(); return; }
+    if (dlg.choices) { showChoices(); return; }
+    dlgClose(false);
+  }
+  function showChoices() {
+    el.dCh.textContent = '';
+    el.dCh.style.display = 'flex';
+    dlg.choices.forEach((c, i) => {
+      const o = elH('div', 'st-opt', el.dCh, '<b>' + (i + 1) + '.</b> ' + esc(c.vi));
+      o.addEventListener('click', (ev) => { ev.stopPropagation(); pickChoice(i); });
+    });
+    el.dHint.textContent = 'Chọn 1–3 hoặc bấm phương án';
+  }
+  function pickChoice(i) {
+    if (!dlg || !dlg.choices || i < 0 || i >= dlg.choices.length) return;
+    const c = dlg.choices[i];
+    const pick = dlg.onPick;
+    dlgClose(true);
+    if (pick) pick(c, i);
+  }
+  function dlgClose(silent) {
+    if (!dlg) return;
+    const d = dlg;
+    dlg = null;
+    if (el.dlg) el.dlg.style.display = 'none';
+    if (ctx.state) ctx.state.paused = d.wasPaused;
+    if (phase === 'talk') phase = cur ? 'active' : 'idle';
+    if (!silent && d.after) d.after();
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  // ---------------- người phát nhiệm vụ (NPC + beacon + prompt) ----------------
+  let giverDef = null;   // nhiệm vụ đang chờ ở giver
+  let giverSpot = null;
+  let giverNpc = null;
+  let nearGiverNow = false;
+  function removeGiver() {
+    if (giverNpc) { dropProp(giverNpc); giverNpc = null; }
+    setBeacon([]);
+    giverDef = null; giverSpot = null;
+    nearGiverNow = false;
+    if (el.prompt) el.prompt.style.display = 'none';
+  }
+  function ensureGiver() {
+    const def = nextMission();
+    if (!def || phase !== 'idle' || pDead()) { if (giverDef || beacons.length) removeGiver(); return; }
+    if (giverDef === def) return;
+    removeGiver();
+    giverDef = def;
+    giverSpot = resolveSpot(def.giver.spot);
+    giverNpc = makeNpc(KIT.shirt[def.num % KIT.shirt.length], def.type === 'taxi_map');
+    addProp(giverNpc, giverSpot.x, giverSpot.z);
+    giverNpc.rotation.y = Math.atan2(px() - giverSpot.x, pz() - giverSpot.z);
+    setBeacon([{ x: giverSpot.x, z: giverSpot.z, color: KIT.uiGold, h: 22 }]);
+  }
+  function promptTick() {
+    if (phase !== 'idle' || !giverDef || !giverSpot || !hasDom) {
+      nearGiverNow = false;
+      if (el.prompt) el.prompt.style.display = 'none';
+      return;
+    }
+    const d = dist(giverSpot.x, giverSpot.z);
+    // On foot only — riding past the giver must not steal Q from radio.js (station cycling).
+    nearGiverNow = d < 13 && !!pst().onFoot && !pDead();
+    if (nearGiverNow) {
+      const g = giverDef.giver;
+      el.prompt.innerHTML = '<b>[Q]</b> Nói chuyện — ' + esc(g.name) +
+        '<small>' + esc(ctx.state && ctx.state.lang === 'en' ? g.where.en : g.where.vi) + '</small>';
+      el.prompt.style.display = 'block';
+    } else el.prompt.style.display = 'none';
+  }
+  function talkToGiver() {
+    if (!giverDef) return;
+    const def = giverDef;
+    removeGiver();
+    openTalk(def.intro, { after: () => startMission(def) });
+  }
+
+  // ---------------- vòng đời nhiệm vụ ----------------
+  let cur = null; // { def, st } — đang chơi
+  function cleanupMission() { setBeacon([]); clearProps(); }
+  function failToIdle() { cur = null; phase = 'idle'; }
+
+  function snapPoint(x, z) {
+    const city = ctx.city || {};
+    const R = city.roads;
+    if (R && R.nodes && R.nodes.length && typeof R.nearest === 'function') {
+      try {
+        const nr = R.nearest(x, z);
+        const n = nr && (typeof nr.node === 'number' ? R.nodes[nr.node] : nr.node);
+        if (n && typeof n.x === 'number' && typeof n.z === 'number') { x = n.x; z = n.z; }
+      } catch (e) { /* giữ nguyên */ }
+    }
+    let y = 0;
+    try { if (city.groundY) y = city.groundY(x, z) || 0; } catch (e) { y = 0; }
+    return { x, z, y };
+  }
+  function dryPoint(x, z) {
+    const city = ctx.city || {};
+    if (!city.waterAt) return { x, z };
+    let inW = false;
+    try { inW = !!city.waterAt(x, z); } catch (e) { inW = false; }
+    if (!inW) return { x, z };
+    const cands = [[x, z - 45], [x + 45, z], [x - 45, z], [x, z + 45], [x + 95, z - 95], [x - 95, z + 95]];
+    for (const c of cands) {
+      try { if (!city.waterAt(c[0], c[1])) return { x: c[0], z: c[1] }; }
+      catch (e) { return { x: c[0], z: c[1] }; }
+    }
+    return { x, z };
+  }
+  const lerpPt = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+  function detourPoint(from, to, k) {
+    const dx = to.x - from.x, dz = to.z - from.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const mx = from.x + dx * 0.5, mz = from.z + dz * 0.5;
+    const s = (k === 1 ? 1 : -1) * (k === 1 ? 150 : 210);
+    const d = dryPoint(mx + (-dz / len) * s, mz + (dx / len) * s);
+    return snapPoint(d.x, d.z);
+  }
+
+  function startMission(def) {
+    cleanupMission();
+    phase = 'active';
+    const st = { t: 0 };
+    cur = { def, st };
+    const spot = resolveSpot(def.giver.spot);
+    st.home = spot;
+    if (def.type === 'bread') initBread(st, def, spot);
+    else if (def.type === 'taxi_map') initTaxiMap(st, def, spot);
+    else if (def.type === 'park_gap') initParkGap(st, def, spot);
+    else if (def.type === 'redline5') initRedline(st, def, spot);
+    else if (def.type === 'taxi_chain5') initChain(st, def, spot);
+    else { toast('Loại nhiệm vụ chưa hỗ trợ', 'Unsupported mission type', '#ff4d6d'); failToIdle(); return; }
+    if (cur) toast('Nhiệm vụ: ' + def.title, 'Mission: ' + def.title, '#ffd166');
+  }
+
+  // ---- 1. bread: giao 3 bánh mì, thanh độ nóng tụt ----
+  function initBread(st, def, spot) {
+    const P = def.params;
+    st.heat = P.heat0; st.i = 0;
+    const offs = [[-85, -55], [95, 35], [25, -125]];
+    st.stops = offs.map((o) => {
+      const d = dryPoint(spot.x + o[0], spot.z + o[1]);
+      return snapPoint(d.x, d.z);
+    });
+    setBeacon([{ x: st.stops[0].x, z: st.stops[0].z, color: 0xffb347, h: 18 }]);
+  }
+
+  // ---- 2. taxi_map: khách Tây + bản đồ 1998, 3 lượt chọn đường ----
+  function initTaxiMap(st, def, spot) {
+    const P = def.params;
+    st.pickPhase = true; st.leg = 0; st.time = P.time; st.final = false; st.waypoint = null;
+    st.pick = snapPoint(spot.x + 3, spot.z);
+    st.dest = resolveSpot('longbien');
+    st.npc = makeNpc(0x7fd8ff, true);
+    addProp(st.npc, st.pick.x, st.pick.z);
+    updateTaxiBeacon();
+  }
+  function updateTaxiBeacon() {
+    if (!cur || cur.def.type !== 'taxi_map') return;
+    const st = cur.st;
+    const list = [{ x: st.dest.x, z: st.dest.z, color: KIT.uiGold, h: 30 }];
+    if (st.pickPhase) list.push({ x: st.pick.x, z: st.pick.z, color: 0x8aff6a, h: 14 });
+    else if (st.waypoint && !st.final) list.push({ x: st.waypoint.x, z: st.waypoint.z, color: 0x38e1ff, h: 18 });
+    setBeacon(list);
+  }
+  function taxiAskLeg() {
+    if (!cur || cur.def.type !== 'taxi_map') return;
+    const st = cur.st;
+    const opts = (cur.def.choices && cur.def.choices[st.leg]) || [];
+    openTalk([{ sp: 'John', vi: 'John trải tấm bản đồ giấy 1998 ra, chỉ tay: "Where we go now, driver?"' }], {
+      choices: opts,
+      onPick: (c) => {
+        if (!cur || cur.def.type !== 'taxi_map') return;
+        const s2 = cur.st;
+        const from = { x: px(), z: pz() };
+        if (c && c.ok) {
+          s2.waypoint = lerpPt(from, s2.dest, 0.55);
+          toast('John: "Yes yes — this way!"', 'John: "Yes yes — this way!"', '#8aff6a');
+        } else {
+          s2.waypoint = detourPoint(from, s2.dest, (c && c.detour) || 1);
+          toast(cur.def.params.wrongToast || 'Đường xa thêm... John vẫn tự tin chỉ đường',
+            'A longer way... John still navigates with confidence', '#ff4d6d');
+        }
+        s2.pickPhase = false;
+        updateTaxiBeacon();
+      },
+    });
+  }
+
+  // ---- 3. park_gap: đỗ vào kẽ hai xe, không chạm, giữ yên ----
+  function initParkGap(st, def, spot) {
+    st.hold = 0;
+    st.slot = snapPoint(spot.x, spot.z);
+    const d = 0.6; // hướng hai xe đỗ (radian)
+    const ux = Math.cos(d), uz = Math.sin(d);
+    const off = 2.0;
+    const p1 = snapPoint(st.slot.x + ux * off, st.slot.z + uz * off);
+    const p2 = snapPoint(st.slot.x - ux * off, st.slot.z - uz * off);
+    st.scootPos = [p1, p2];
+    const s1 = makeParkedScooter(KIT.scooter[0]);
+    const s2 = makeParkedScooter(KIT.scooter[4]);
+    addProp(s1, p1.x, p1.z); s1.rotation.y = Math.PI / 2 - d;
+    addProp(s2, p2.x, p2.z); s2.rotation.y = Math.PI / 2 - d;
+    st.watcher = makeNpc(KIT.shirt[2], false);
+    addProp(st.watcher, spot.x - ux * 3.5, spot.z - uz * 3.5);
+    setBeacon([{ x: st.slot.x, z: st.slot.z, color: 0x8aff6a, h: 10 }]);
+  }
+
+  // ---- 4. redline5: 5 ngã tư quanh Hàng Da, dừng đúng vạch khi đèn đỏ ----
+  function initRedline(st, def, spot) {
+    const P = def.params;
+    st.i = 0; st.count = 0; st.done = false; st.watch = { stopT: 0 }; st.bump = null;
+    st.targets = pickLights(spot, P.need, P.areaR, P.minSep);
+    if (!st.targets.length) {
+      toast('Map này không thấy hệ thống đèn đỏ quanh Hàng Da — nhiệm vụ chưa chạy được',
+        'No red-light system found near Hang Da on this map', '#ff4d6d');
+      failToIdle();
+      return;
+    }
+    st.watcher = makeNpc(KIT.shirt[1], false);
+    addProp(st.watcher, spot.x, spot.z);
+    setBeacon([{ x: st.targets[0].x, z: st.targets[0].z, color: 0xff4d6d, h: 16 }]);
+  }
+  function pickLights(center, n, areaR, minSep) {
+    const city = ctx.city || {};
+    const cand = [];
+    const poles = city.lightsPoles;
+    if (poles && poles.length) {
+      for (const p of poles) if (p && typeof p.x === 'number') cand.push({ x: p.x, z: p.z });
+    }
+    const R = city.roads;
+    if (!cand.length && R && R.nodes) {
+      for (const nd of R.nodes) {
+        if (!nd || typeof nd.x !== 'number') continue;
+        if (nd.type && nd.type !== 'j') continue;
+        cand.push({ x: nd.x, z: nd.z });
+      }
+    }
+    if (!cand.length) return [];
+    const tr = ctx.traffic;
+    const hasLights = !!(tr && typeof tr.lightsAt === 'function');
+    let list = cand.filter((c) => Math.hypot(c.x - center.x, c.z - center.z) < areaR);
+    if (hasLights) {
+      list = list.filter((c) => {
+        try { return tr.lightsAt(c.x, c.z, 2) !== undefined; } catch (e) { return false; }
+      });
+    }
+    list.sort((a, b) =>
+      Math.hypot(a.x - center.x, a.z - center.z) - Math.hypot(b.x - center.x, b.z - center.z));
+    const out = [];
+    let sep = minSep;
+    while (out.length < n && sep >= 25) {
+      out.length = 0;
+      for (const c of list) {
+        if (out.length >= n) break;
+        let ok = true;
+        for (const o of out) if (Math.hypot(c.x - o.x, c.z - o.z) < sep) { ok = false; break; }
+        if (ok) out.push(c);
+      }
+      sep *= 0.6;
+    }
+    return out;
+  }
+
+  // ---- 5. taxi_chain5: 5 khách quanh hồ Gươm, mỗi khách một tính ----
+  function initChain(st, def, spot) {
+    const P = def.params;
+    st.time = P.time; st.idx = 0; st.stage = 'pickup';
+    st.over = 0; st.band = 0; st.moved = false; st.tLeg = 0; st.teaDone = false;
+    const city = ctx.city || {};
+    const pois = city.pois || {};
+    const lake = (pois.lake && pois.lake.rx) ? pois.lake : LAYOUT.lake;
+    st.pax = [];
+    for (let i = 0; i < 5; i++) {
+      const a = 2.35 + i * (Math.PI * 2 / 5);
+      const d = dryPoint(lake.x + Math.cos(a) * lake.rx * 1.16, lake.z + Math.sin(a) * lake.rz * 1.16);
+      st.pax.push(snapPoint(d.x, d.z));
+    }
+    st.finalDrop = snapPoint(spot.x, spot.z);
+    st.drops = [];
+    for (let i = 0; i < 5; i++) st.drops.push(i < 4 ? st.pax[i + 1] : st.finalDrop);
+    st.npcs = [];
+    for (let i = 0; i < 5; i++) {
+      const npc = makeNpc(KIT.shirt[(i + 3) % KIT.shirt.length], i === 2);
+      addProp(npc, st.pax[i].x, st.pax[i].z);
+      st.npcs.push(npc);
+    }
+    const tea = (pois.marketSpots && pois.marketSpots[0]) ||
+                (pois.lanterns && pois.lanterns[0]) || st.pax[2];
+    const td = dryPoint(tea.x, tea.z);
+    st.teaPt = snapPoint(td.x, td.z);
+    chainBeacon();
+  }
+  function chainBeacon() {
+    if (!cur || cur.def.type !== 'taxi_chain5') return;
+    const st = cur.st;
+    const t = chainTarget();
+    if (!t) { setBeacon([]); return; }
+    const isPick = st.stage === 'pickup';
+    setBeacon([{ x: t.x, z: t.z, color: isPick ? 0x8aff6a : 0x38e1ff, h: isPick ? 14 : 18 }]);
+  }
+  function chainTarget() {
+    if (!cur) return null;
+    const st = cur.st;
+    if (st.stage === 'pickup') return st.pax[st.idx];
+    if (st.stage === 'tea') return st.teaPt;
+    return st.drops[st.idx];
+  }
+
+  // ---- thành công / thất bại ----
+  // pre: thoại chen vào trước (ví dụ gag "không ra được xe" của nhiệm vụ đỗ xe)
+  function succeed(pre) {
+    if (!cur || phase === 'post') return;
+    const def = cur.def;
+    phase = 'post';
+    cleanupMission();
+    cur = null;
+    if (save.done.indexOf(def.id) < 0) { save.done.push(def.id); persist(); }
+    const finish = () => {
+      openTalk((pre || []).concat(def.success, [{ sp: '', vi: def.joke }]), {
+        closable: false,
+        after: () => { phase = 'idle'; },
+      });
+    };
+    // Phây (addon song song) — luôn gọi có điều kiện; không có thì tự hiện thoại
+    if (ctx.phay && ctx.phay.post) {
+      try {
+        ctx.phay.post({
+          id: def.id, title: def.title, photo: null,
+          captions: def.captions, onDone: finish,
+        });
+        return;
+      } catch (e) { /* rơi xuống finish */ }
+    }
+    finish();
+  }
+  function failMission() {
+    if (!cur || phase === 'post') return;
+    const def = cur.def;
+    phase = 'post';
+    cleanupMission();
+    cur = null;
+    openTalk(def.fail, { closable: false, after: () => { phase = 'idle'; } });
+  }
+  // đứt chuỗi taxi_chain5: thử lại từ chính khách đó
+  function chainBreak(vi, en) {
+    if (!cur || cur.def.type !== 'taxi_chain5') return;
+    const st = cur.st;
+    st.stage = 'pickup';
+    st.over = 0; st.band = 0; st.moved = false; st.tLeg = 0; st.teaDone = false;
+    toast(vi, en || '', '#ff4d6d');
+    chainBeacon();
+  }
+
+  // ---- redline5: xe CSGT (anh Phong) chạm nhẹ sau lần dừng thứ 5 ----
+  function phongSequence() {
+    if (!cur || cur.def.type !== 'redline5') return;
+    const st = cur.st;
+    const car = makePoliceCar();
+    const hd = pst().heading || 0;
+    const cx = px() - Math.sin(hd) * 8, cz = pz() - Math.cos(hd) * 8;
+    addProp(car, cx, cz);
+    st.bump = { car, t: 0, hit: false, talked: false };
+    toast('Xe CSGT sau lưng chạm nhẹ vào xe mình...', 'A police car gently bumps you from behind...', '#38e1ff');
+  }
+  function updBump(h) {
+    if (!cur || cur.def.type !== 'redline5') return;
+    const st = cur.st;
+    const b = st.bump;
+    if (!b) return;
+    if (!b.hit) {
+      const dx = px() - b.car.position.x, dz = pz() - b.car.position.z;
+      const d = Math.hypot(dx, dz) || 0.001;
+      if (d > 2.3) {
+        const sp = Math.min(6.5, 2 + b.t * 7);
+        b.car.position.x += (dx / d) * sp * h;
+        b.car.position.z += (dz / d) * sp * h;
+        b.car.rotation.y = Math.atan2(dx, dz);
+      } else b.hit = true;
+      b.t += h;
+      if (b.t > 6) b.hit = true; // an toàn: không bao giờ kẹt nhiệm vụ
+    }
+    if (b.hit && !b.talked) {
+      b.talked = true;
+      const def = cur.def;
+      openTalk([def.phong], {
+        closable: false,
+        after: () => {
+          if (def.hoso && ctx.hoso && ctx.hoso.add) {
+            try { ctx.hoso.add('story', def.hosoAdd.vi, def.hosoAdd.en); } catch (e) { /* guard */ }
+          }
+          succeed();
+        },
+      });
+    }
+  }
+
+  // ---------------- cập nhật theo nhiệm vụ ----------------
+  function curUpd(h) {
+    if (!cur || phase !== 'active') return;
+    cur.st.t += h;
+    const t = cur.def.type;
+    if (t === 'bread') updBread(h);
+    else if (t === 'taxi_map') updTaxiMap(h);
+    else if (t === 'park_gap') updPark(h);
+    else if (t === 'redline5') { updRed(h); updBump(h); }
+    else if (t === 'taxi_chain5') updChain(h);
+  }
+
+  function updBread(h) {
+    const st = cur.st, P = cur.def.params;
+    st.heat -= P.drain * h;
+    if (st.heat <= 0) { st.heat = 0; failMission(); return; }
+    const stop = st.stops[st.i];
+    if (!stop) return;
+    if (dist(stop.x, stop.z) < P.arriveR && pSpd() < P.arriveSpeed) {
+      st.i++;
+      if (st.i >= st.stops.length) { succeed(); return; }
+      toast('Giao ổ ' + st.i + '/3 xong — bánh còn nóng ' + Math.round(st.heat) + '%',
+        'Delivered ' + st.i + '/3 — heat left ' + Math.round(st.heat) + '%', '#8aff6a');
+      setBeacon([{ x: st.stops[st.i].x, z: st.stops[st.i].z, color: 0xffb347, h: 18 }]);
+    }
+  }
+
+  function updTaxiMap(h) {
+    const st = cur.st, P = cur.def.params;
+    st.time -= h;
+    if (st.time <= 0) { st.time = 0; failMission(); return; }
+    if (st.pickPhase) {
+      if (dist(st.pick.x, st.pick.z) < P.pickupR && pSpd() < 9) {
+        toast('John đã lên xe. Mở bản đồ giấy 1998 thôi...', 'John is in. Unfolding the 1998 paper map...', '#8aff6a');
+        taxiAskLeg();
+      }
+      return;
+    }
+    if (st.final) {
+      if (dist(st.dest.x, st.dest.z) < P.destR) succeed();
+      return;
+    }
+    if (st.waypoint) {
+      if (dist(st.waypoint.x, st.waypoint.z) < 16) {
+        if (st.leg < P.legs - 1) {
+          st.leg++;
+          st.waypoint = null;
+          updateTaxiBeacon();
+          taxiAskLeg();
+        } else {
+          st.waypoint = null;
+          st.final = true;
+          updateTaxiBeacon();
+          toast('John: "Cầu! Bridge! To me!"', 'John: "The bridge! Right ahead!"', '#8aff6a');
+        }
+      }
+    }
+  }
+
+  function updPark(h) {
+    const st = cur.st, P = cur.def.params;
+    for (const sp of st.scootPos) {
+      if (dist(sp.x, sp.z) < P.touchR) {
+        if (st.hold > 0) toast('Chạm xe rồi! Giữ yên lại từ đầu...', 'You touched a scooter — hold from scratch...', '#ff4d6d');
+        st.hold = 0;
+        return;
+      }
+    }
+    if (dist(st.slot.x, st.slot.z) < P.slotR && pSpd() < 0.6 && onScooter()) {
+      st.hold += h;
+      if (st.hold >= P.hold) succeed(cur.def.gag || []);
+    } else st.hold = Math.max(0, st.hold - h * 1.5);
+  }
+
+  function redState(tgt) {
+    const tr = ctx.traffic;
+    if (!tr || typeof tr.lightsAt !== 'function') return undefined;
+    try { return tr.lightsAt(tgt.x, tgt.z, 3); } catch (e) { return undefined; }
+  }
+
+  function updRed(h) {
+    const st = cur.st, P = cur.def.params;
+    if (st.done || st.bump) return;
+    const tgt = st.targets[st.i];
+    if (!tgt) return;
+    const d = dist(tgt.x, tgt.z);
+    if (d > P.stopR * 2.2) { st.watch.stopT = 0; return; }
+    const s = pSpd();
+    const col = redState(tgt);
+    if (col === undefined) {
+      // dự phòng: map không có đèn → chỉ cần dừng đúng chỗ
+      if (d < P.stopR && s < P.stopSpeed) {
+        st.watch.stopT += h;
+        if (st.watch.stopT >= P.stopHold) redPassed();
+      } else st.watch.stopT = Math.max(0, st.watch.stopT - h * 2);
+      return;
+    }
+    if (col === 'red') {
+      if (d < P.stopR && s > P.runSpeed) { failMission(); return; } // vượt đèn
+      if (d < P.stopR && s < P.stopSpeed) {
+        st.watch.stopT += h;
+        if (st.watch.stopT >= P.stopHold) redPassed();
+      } else st.watch.stopT = Math.max(0, st.watch.stopT - h);
+    } else st.watch.stopT = Math.max(0, st.watch.stopT - h * 2);
+  }
+  function redPassed() {
+    const st = cur.st, P = cur.def.params;
+    st.watch.stopT = 0;
+    st.count++;
+    st.i++;
+    if (st.count >= P.need) {
+      st.done = true;
+      toast('5/5 đúng vạch trắng!', '5/5 on the white line!', '#8aff6a');
+      phongSequence();
+      return;
+    }
+    toast('Dừng đúng vạch! ' + st.count + '/' + P.need, 'Stopped on the line! ' + st.count + '/' + P.need, '#8aff6a');
+    const nx = st.targets[st.i];
+    setBeacon(nx ? [{ x: nx.x, z: nx.z, color: 0xff4d6d, h: 16 }] : []);
+  }
+
+  function addMoneyGuard(n) {
+    const objs = [ctx.player, ctx.state, ctx.player && ctx.player.state];
+    for (const o of objs) {
+      if (o && typeof o.money === 'number') { o.money += n; return true; }
+    }
+    return false;
+  }
+
+  function chainComplete() {
+    const st = cur.st, P = cur.def.params;
+    if (st.idx >= 4) {
+      st.stage = 'end';
+      addMoneyGuard(P.tip);
+      toast('Người kính đen bo ' + Math.round(P.tip / 1000) + 'k...', 'The man in sunglasses tips 500k...', '#ffd166');
+      openTalk([cur.def.mysteryLine], { closable: false, after: () => succeed() });
+      return;
+    }
+    st.idx++;
+    st.stage = 'pickup';
+    st.over = 0; st.tLeg = 0;
+    const q2 = cur.def.quirks[st.idx];
+    toast('Xong cuốc ' + st.idx + '/5. Khách kế tiếp: ' + q2.name,
+      'Ride ' + st.idx + '/5 done. Next passenger: ' + q2.name, '#8aff6a');
+    chainBeacon();
+  }
+
+  function updChain(h) {
+    const st = cur.st, P = cur.def.params;
+    st.time -= h;
+    if (st.time <= 0) { st.time = 0; failMission(); return; }
+    if (st.stage === 'end') return;
+    const q = cur.def.quirks[st.idx] || {};
+    const s = pSpd();
+    // tính cách khách (chỉ khi đang chở)
+    if (st.stage === 'drop' || st.stage === 'tea') {
+      if (q.key === 'sick') {
+        if (s > P.slowCap) {
+          st.over += h;
+          if (st.over > P.slowGrace) {
+            chainBreak('Chạy quá ga! Cô gái say xe bịt mặt: "Dừng xe... em xuống đây!"',
+              'Too fast! The motion-sick passenger gets off!');
+            return;
+          }
+        } else st.over = Math.max(0, st.over - h * 0.5);
+      } else if (q.key === 'chatty') {
+        if (s > 2 && (s < P.steadyMin || s > P.steadyMax)) {
+          st.over += h;
+          if (st.over > P.steadyGrace) {
+            chainBreak('Lao quá rồi bác tài! Bác khách nói nhiều: "Thế này sao em kể chuyện được, xuống đi!"',
+              'Erratic driving! The chatty uncle gets off!');
+            return;
+          }
+        } else st.over = Math.max(0, st.over - h);
+      } else if (q.key === 'late') {
+        st.tLeg += h;
+        if (st.tLeg > P.lateTime) {
+          chainBreak('Trễ cuộc họp thật rồi! Anh khách trễ giờ nhảy xuống xe chạy mất.',
+            'Meeting missed! The late passenger jumps out and runs off.');
+          return;
+        }
+      }
+    }
+    if (st.stage === 'pickup') {
+      const p = st.pax[st.idx];
+      if (dist(p.x, p.z) < P.pickupR && s < 9) {
+        st.stage = 'drop';
+        st.over = 0; st.tLeg = 0;
+        toast('Đón ' + q.name + ' — "' + q.vi + '"', 'Picked up ' + q.name, '#8aff6a');
+        chainBeacon();
+      }
+      return;
+    }
+    if (st.stage === 'tea') {
+      if (dist(st.teaPt.x, st.teaPt.z) < P.teaR && s < 9) chainComplete();
+      return;
+    }
+    // stage 'drop'
+    const dpt = st.drops[st.idx];
+    if (dist(dpt.x, dpt.z) < P.dropR && s < 9) {
+      if (q.key === 'tea' && !st.teaDone) {
+        st.teaDone = true;
+        st.stage = 'tea';
+        toast('Chị khách trà sữa: "Ghé mua giúp em ly trà sữa nhé!"',
+          'Milk-tea passenger: "Grab me a milk tea on the way!"', '#ffd166');
+        chainBeacon();
+        return;
+      }
+      chainComplete();
+    }
+  }
+
+  // ---------------- panel HUD: objective + timer/bar (góc dưới trái) ----------------
+  function panelTick() {
+    const show = phase === 'active' && cur;
+    el.panel.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    const def = cur.def, st = cur.st, P = def.params;
+    const en = !!(ctx.state && ctx.state.lang === 'en');
+    el.pTitle.textContent = def.title;
+    el.pObj.textContent = en ? def.objective.en : def.objective.vi;
+    let prog = '', bar = -1;
+    if (def.type === 'bread') {
+      prog = (en ? 'Delivered ' : 'Giao ') + st.i + '/3 — ' +
+        (en ? 'heat ' : 'nóng ') + Math.round(st.heat) + '%';
+      bar = st.heat / P.heat0;
+    } else if (def.type === 'taxi_map') {
+      const leg = st.pickPhase ? (en ? 'Pick up John' : 'Đón John')
+        : st.final ? (en ? 'To the bridge!' : 'Về cầu!')
+        : (en ? 'Waypoint ' : 'Điểm chỉ đường ') + (st.leg + 1) + '/' + P.legs;
+      prog = leg + ' — ' + Math.ceil(st.time) + 's';
+      bar = st.time / P.time;
+    } else if (def.type === 'park_gap') {
+      prog = (en ? 'Hold still: ' : 'Giữ yên: ') + st.hold.toFixed(1) + '/' + P.hold + 's';
+      bar = st.hold / P.hold;
+    } else if (def.type === 'redline5') {
+      prog = (en ? 'On the line: ' : 'Đúng vạch: ') + st.count + '/' + P.need +
+        (st.bump ? (en ? ' — police car bumping!' : ' — xe CSGT chạm!') : '');
+      bar = st.count / P.need;
+    } else if (def.type === 'taxi_chain5') {
+      const q = def.quirks[st.idx] || {};
+      prog = (en ? 'Ride ' : 'Cuốc ') + (st.idx + 1) + '/5 (' + q.name + ') — ' +
+        Math.ceil(st.time) + 's';
+      bar = st.time / P.time;
+    }
+    el.pProg.textContent = prog;
+    if (bar >= 0) {
+      el.pBar.style.display = 'block';
+      el.pFill.style.width = Math.round(Math.max(0, Math.min(1, bar)) * 100) + '%';
+    } else el.pBar.style.display = 'none';
+  }
+
+  // hiệu ứng gõ chữ cho intro/hộp thoại + tự đóng thẻ chương.
+  // Chạy trong frame(dt): khi paused thì update(h) dừng nhưng frame vẫn chạy.
+  function typeTick(dt) {
+    if (intro && intro.chars < intro.full.length) {
+      intro.chars = Math.min(intro.full.length, intro.chars + dt * 30);
+      el.inTx.textContent = intro.full.slice(0, Math.floor(intro.chars));
+    }
+    if (dlg && dlg.chars < dlg.full.length) {
+      dlg.chars = Math.min(dlg.full.length, dlg.chars + dt * 38);
+      el.dTx.textContent = dlg.full.slice(0, Math.floor(dlg.chars));
+    }
+    if (phase === 'card' && cardTimer > 0) {
+      cardTimer -= dt;
+      if (cardTimer <= 0) closeCard();
+    }
+  }
+
+  // ---------------- phím ----------------
+  // Q: nói chuyện với người phát nhiệm vụ (KeyQ trống — xem audit phím redlight.js).
+  // Enter/Space/Esc/1–3 chỉ bị nuốt khi UI cốt truyện đang mở;
+  // màn hình Phây do phay.js nhận (nó đứng trước story trong ADDONS).
+  const DIGIT = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 };
+  function key(e) {
+    if (e.repeat) return false;
+    const c = e.code;
+    if (phase === 'intro') {
+      // No Space here: intro does not pause the sim, so Space must stay the brake key.
+      if (c === 'Enter' || c === 'NumpadEnter') { introAdvance(); return true; }
+      if (c === 'Escape') { skipIntro(); return false; }   // yield: main.js Escape also opens the pause menu
+      return false;
+    }
+    if (phase === 'card') {
+      if (c === 'Escape') { closeCard(); return false; }   // yield to main.js pause toggle
+      if (c === 'Enter' || c === 'NumpadEnter') { closeCard(); return true; }
+      return false;
+    }
+    if (phase === 'talk' && dlg) {
+      if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { dlgAdvance(); return true; }
+      if (c === 'Escape') { dlgClose(false); return true; }
+      if (dlg.choices && el.dCh.style.display === 'flex' && DIGIT[c] != null) {
+        pickChoice(DIGIT[c]);
+        return true;
+      }
+      return false;
+    }
+    if (ctx.state && ctx.state.paused) return false;   // pause menu owns the keys; giver talk only while playing
+    if (c === KEY && !e.repeat && phase === 'idle' && nearGiverNow && giverDef) {
+      talkToGiver();
+      return true;
+    }
+    return false;
+  }
+
+  // ---------------- hook addon ----------------
+  function start() {
+    buildDom();
+    if (!save.introSeen) runIntro();
+  }
+  function update(h) {
+    if (!domBuilt) return;   // main.js steps addons from page load, before start()/buildDom()
+    ensureGiver();
+    promptTick();
+    if (phase === 'active') curUpd(h);
+  }
+  function frame(dt) {
+    if (!domBuilt) return;
+    typeTick(dt);
+    panelTick();
+  }
+
+  // ---------------- API test/debug: GH.story.debug ----------------
+  const debug = {
+    info() {
+      const nx = nextMission();
+      return {
+        phase, introSeen: !!save.introSeen, done: save.done.slice(),
+        next: nx ? nx.id : null,
+        cur: cur ? cur.def.id : null,
+        giver: giverDef ? giverDef.id : null,
+        giverPos: giverSpot ? { x: giverSpot.x, z: giverSpot.z } : null,
+        nearGiver: nearGiverNow,
+      };
+    },
+    // bản sao primitives của state nhiệm vụ hiện tại (bỏ Object3D/obj tham chiếu)
+    state() {
+      if (!cur) return null;
+      const o = { type: cur.def.type };
+      for (const k in cur.st) {
+        const v = cur.st[k];
+        if (v == null || typeof v !== 'object') o[k] = v;
+      }
+      if (cur.st.watch) o.watchT = cur.st.watch.stopT;
+      return o;
+    },
+    // start thẳng nhiệm vụ (bỏ qua thoại giver) — id cụ thể hoặc nhiệm vụ kế tiếp
+    start(id) {
+      const m = id ? CH.missions.find((x) => x.id === id) : nextMission();
+      if (!m) return false;
+      if (phase === 'intro') skipIntro();
+      else if (phase === 'card') closeCard();
+      if (dlg) dlgClose(true);
+      removeGiver();
+      startMission(m);
+      return !!(cur && cur.def.id === m.id);
+    },
+    // complete thẳng: redline5 chạy đủ chuỗi anh Phong (hoso + Phây), còn lại succeed()
+    complete(id) {
+      if (phase === 'intro') skipIntro();
+      else if (phase === 'card') closeCard();
+      const m = id ? CH.missions.find((x) => x.id === id) : (cur ? cur.def : nextMission());
+      if (!m) return false;
+      if (dlg) dlgClose(true);
+      if (!cur || cur.def.id !== m.id) {
+        if (!debug.start(m.id)) return false;
+      }
+      if (cur.def.type === 'redline5' && !cur.st.bump) {
+        cur.st.count = cur.def.params.need;
+        cur.st.done = true;
+        phongSequence();
+        return true;
+      }
+      succeed();
+      return true;
+    },
+    fail() { if (cur) { failMission(); return true; } return false; },
+    reset() {
+      save.done = []; save.introSeen = false; persist();
+      if (cur) { cleanupMission(); cur = null; }
+      if (dlg) dlgClose(true);
+      removeGiver();
+      phase = 'idle';
+      return true;
+    },
+  };
+
+  const api = { key, start, update, frame, debug, nearGiver: () => nearGiverNow };
+  ctx.story = api;
+  return api;
+}

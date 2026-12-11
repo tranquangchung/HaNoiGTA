@@ -258,6 +258,7 @@ export function create(ctx) {
       toast('Cún con được về nhà! Bà chủ thưởng ' + fmtVND(total), 'Puppy home safe! Grandma pays ' + fmtVND(total), '#8f8');
       feed(FEED_CAUGHT[0], FEED_CAUGHT[1], 'dogthief');
       save.caught++;
+      if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('dog', 'Vụ trộm chó ở phố cổ — tóm được tên trộm, cún con về nhà', 'Old Quarter dog snatch — thief caught, puppy home safe');
       if (!save.bestSec || tookSec < save.bestSec) save.bestSec = Math.round(tookSec);
     } else {
       toast('Trộm chó chạy thoát rồi…', 'The dog thief got away…', '#ff9d5c');

@@ -525,6 +525,9 @@ export function create(ctx) {
       if (e.code === 'KeyH' && riding()) { hornUntil = performance.now() + 900; dbg.hornDucks++; sync(); }   // duck, don't consume
       if (e.code !== 'KeyQ' || e.repeat || typing(e)) return false;
       if (!gs.started || menuOpen()) return false;
+      // Yield Q to the story addon when a mission-giver prompt is up (story loads last).
+      // Checked before the riding branch: nearGiver can be true while riding slowly.
+      if (ctx.story && ctx.story.nearGiver && ctx.story.nearGiver()) return false;
       if (!riding()) {
         if (ctx.hud && ctx.hud.toast) ctx.hud.toast('Radio chỉ phát khi đang đi xe (đổi đài trong điện thoại: I)',
           'Radio only plays while riding (change station in the phone: I)', '#9ad0ff');
