@@ -42,4 +42,5 @@ export const ADDONS = [
   'hoso',        // hồ sơ anh Phong — violation ledger (localStorage)
   'phay',        // Phây post screen — mission-end captions + wall
   'story',       // story framework — Chapter 1 pilot (prison intro + 5 missions)
+  'devtools',   // ?dev=1 only: free-fly, teleport menu, super-speed, map-click TP, HUD
 ];
