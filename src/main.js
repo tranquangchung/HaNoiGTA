@@ -17,7 +17,7 @@ const lowfx = qs.has('lowfx')
   || Math.min(window.innerWidth, window.innerHeight) < 500
   || (navigator.deviceMemory !== undefined && navigator.deviceMemory < 4);
 
-const state = { started: false, paused: false, lang: 'vi', t: 0, dayT: 0.32, muted: false };
+const state = { started: false, paused: false, lang: 'vi', t: 0, dayT: 0.1, muted: false };
 const input = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0,
   mouseDx: 0, mouseDy: 0 };
 
