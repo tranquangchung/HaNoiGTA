@@ -35,7 +35,12 @@ const CH1 = {
       id: 'ch1m1', num: 1, title: 'Ổ bánh mì đầu tiên', type: 'bread', hoso: false,
       giver: {
         name: 'Cô Tư bánh mì',
+        short: 'Cô Tư',
         where: { vi: 'Quán trà đá Hàng Bồ, phố cổ', en: 'Iced-tea stall, Hang Bo st., Old Quarter' },
+        // dòng mục tiêu HUD khi cần tìm người phát nhiệm vụ (bug 2026-12-11: user
+        // không tìm thấy Cô Tư) — fallback chung ở panelTick nếu thiếu
+        objVi: 'Tìm Cô Tư — quán trà đá Hàng Bồ (Q để nói chuyện)',
+        objEn: 'Find Cô Tư — iced-tea stall, Hang Bo st. (Q to talk)',
         spot: 'hangbo',
       },
       intro: [

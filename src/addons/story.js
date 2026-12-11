@@ -229,6 +229,12 @@ export function create(ctx) {
       '#st-p-prog{margin-top:6px;font-size:11.5px;opacity:.92}',
       '#st-p-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.14);margin-top:5px;overflow:hidden;display:none}',
       '#st-p-fill{height:100%;width:0%;border-radius:3px;background:linear-gradient(90deg,#ffd166,#ff4d6d)}',
+      // mũi tên chỉ hướng người phát nhiệm vụ ở mép màn hình + khoảng cách (khi ở xa)
+      '#st-arrow{position:absolute;left:0;top:0;width:0;height:0;z-index:20;display:none;pointer-events:none}',
+      '#st-a-g{position:absolute;left:-12px;top:-12px;width:24px;height:24px;transform-origin:12px 12px;',
+      '  filter:drop-shadow(0 1px 2px rgba(0,0,0,.9))}',
+      '#st-a-t{position:absolute;left:-46px;top:14px;width:92px;text-align:center;',
+      '  font:800 11.5px system-ui;color:#ffd166;text-shadow:0 1px 2px #000,0 0 5px #000}',
       '#st-prompt{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);z-index:22;display:none;',
       '  padding:7px 15px;border-radius:9px;background:rgba(8,14,30,.88);border:1px solid rgba(255,209,102,.55);',
       '  color:#ffd166;font:800 13.5px system-ui;text-shadow:0 1px 2px #000;pointer-events:none;text-align:center}',
@@ -270,6 +276,13 @@ export function create(ctx) {
     el.pFill = elH('div', null, el.pBar); el.pFill.id = 'st-p-fill';
     // prompt tương tác
     el.prompt = elH('div', null, root, ''); el.prompt.id = 'st-prompt';
+    // mũi tên mép màn hình (chỉ hướng người phát nhiệm vụ khi ở xa)
+    el.arrow = elH('div', null, root,
+      '<div id="st-a-g"><svg width="24" height="24" viewBox="0 0 24 24">' +
+      '<path d="M12 1 L22 22 L12 17 L2 22 Z" fill="#ffd166" stroke="#0a0c14" stroke-width="1.6"/></svg></div>' +
+      '<div id="st-a-t"></div>'); el.arrow.id = 'st-arrow';
+    el.aG = el.arrow.querySelector('#st-a-g');
+    el.aT = el.arrow.querySelector('#st-a-t');
     // hộp thoại
     el.dlg = elH('div', null, root); el.dlg.id = 'st-dlg';
     el.dSp = elH('div', null, el.dlg, ''); el.dSp.id = 'st-d-sp';
@@ -327,12 +340,14 @@ export function create(ctx) {
       setTimeout(() => { if (el.intro) el.intro.style.display = 'none'; }, 720);
     }
     intro = null;
+    placePending = true;   // hết cảnh nhà tù: đặt người chơi gần người phát việc (~60 m)
     showCard();
   }
   function skipIntro() {
     save.introSeen = true; persist();
     if (el.intro) { el.intro.style.display = 'none'; el.intro.style.opacity = '1'; }
     intro = null;
+    placePending = true;   // bỏ qua intro: vẫn đặt gần người phát việc như trên
     phase = 'idle';
   }
 
@@ -431,6 +446,8 @@ export function create(ctx) {
   let giverSpot = null;
   let giverNpc = null;
   let nearGiverNow = false;
+  let placePending = false;  // hết intro nhà tù → đặt người chơi ~60 m quanh giver
+  let placeDone = false;
   function removeGiver() {
     if (giverNpc) { dropProp(giverNpc); giverNpc = null; }
     setBeacon([]);
@@ -471,6 +488,113 @@ export function create(ctx) {
     const def = giverDef;
     removeGiver();
     openTalk(def.intro, { after: () => startMission(def) });
+  }
+
+  // ---------------- tìm người phát việc (bug 2026-12-11: "không tìm thấy Cô Tư") ----
+  // (a) marker kim cương vàng trên minimap + bản đồ lớn (cơ chế addMapLayer của HUD,
+  //     cùng cách 40_missions.js markers() được vẽ), (b) mũi tên mép màn hình + khoảng
+  //     cách khi ở xa, (c) dòng mục tiêu HUD, (d) sau cảnh nhà tù đặt người chơi ~60 m.
+  function giverObjLine() {
+    if (!giverDef || !giverDef.giver) return '';
+    const g = giverDef.giver;
+    const en = !!(ctx.state && ctx.state.lang === 'en');
+    return (en ? g.objEn : g.objVi) ||
+      ((en ? 'Find ' : 'Tìm ') + g.name + ' — ' + (en ? g.where.en : g.where.vi) +
+        (en ? ' (Q to talk)' : ' (Q để nói chuyện)'));
+  }
+  // khoảng cách tới nút đường gần nhất (0 nếu đồ thị không có → không chặn đặt chỗ)
+  function roadDist(x, z) {
+    const city = ctx.city || {}, R = city.roads;
+    if (!R || !R.nodes || !R.nodes.length || typeof R.nearest !== 'function') return 0;
+    try {
+      const nr = R.nearest(x, z);
+      const n = nr && (typeof nr.node === 'number' ? R.nodes[nr.node] : nr.node);
+      if (!n || typeof n.x !== 'number') return 0;
+      return Math.hypot(n.x - x, n.z - z);
+    } catch (e) { return 0; }
+  }
+  // đặt người chơi ~60 m quanh giver, hướng mặt về giver; ưu tiên điểm khô + gần đường
+  function placeNearGiver() {
+    placePending = false;
+    placeDone = true;
+    const g = giverSpot;
+    if (!g || pDead() || !ctx.player || typeof ctx.player.teleport !== 'function') return;
+    if (dist(g.x, g.z) < 60) return;   // đã đủ gần
+    const city = ctx.city || {};
+    const wet = (x, z) => { try { return !!(city.waterAt && city.waterAt(x, z)); } catch (e) { return false; } };
+    let any = null, onRoad = null;
+    for (let i = 0; i < 24 && !onRoad; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const x = g.x + Math.sin(a) * 60, z = g.z + Math.cos(a) * 60;
+      if (wet(x, z)) continue;
+      if (!any) any = { x, z };
+      if (roadDist(x, z) <= 14) onRoad = { x, z };
+    }
+    const p = onRoad || any;
+    if (!p) return;
+    const hd = Math.atan2(g.x - p.x, g.z - p.z);
+    ctx.player.teleport(p.x, p.z, hd);
+    // On foot camera.yaw NEVER follows state.heading (30_player.js:246 — auto-follow
+    // chỉ khi đang lái xe); teleport chỉ snap vị trí, giữ yaw cũ → màn hình quay NGƯỢC
+    // phía giver và mũi tên chỉ 180° sau. Snap luôn yaw + snap vị trí để người chơi
+    // thấy Cô Tư ngay sau cảnh phòng giam (đúng tinh thần bug "không tìm thấy Cô Tư").
+    const cam = ctx.player.camera;
+    if (cam && typeof cam.yaw === 'number') { cam.yaw = hd; cam.snap = true; }
+  }
+  // marker giver trên minimap + bản đồ lớn (HUD gọi drawMapLayers cho cả hai)
+  if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
+    ctx.hud.addMapLayer((g, W2M, S, big) => {
+      if (phase !== 'idle' || !giverSpot) return;
+      let [mx, my] = W2M(giverSpot.x, giverSpot.z);
+      const pad = big ? 16 : 12;
+      const cl = mx < pad || mx > S - pad || my < pad || my > S - pad;
+      mx = clamp(mx, pad, S - pad); my = clamp(my, pad, S - pad);
+      const r = big ? S / 70 : (cl ? 5 : 7);
+      g.fillStyle = '#ffd166';
+      g.strokeStyle = 'rgba(0,0,0,0.85)';
+      g.lineWidth = big ? 2 : 1.6;
+      g.beginPath();
+      g.moveTo(mx, my - r); g.lineTo(mx + r, my); g.lineTo(mx, my + r); g.lineTo(mx - r, my);
+      g.closePath(); g.fill(); g.stroke();
+      if (big && giverDef && giverDef.giver) {
+        const nm = giverDef.giver.short || giverDef.giver.name;
+        g.font = '700 ' + Math.round(S / 55) + 'px system-ui';
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.8)';
+        g.strokeText(nm, mx + r + 4, my);
+        g.fillStyle = '#ffd166';
+        g.fillText(nm, mx + r + 4, my);
+      }
+    });
+  }
+  // mũi tên mép màn hình: chỉ hướng + khoảng cách tới giver khi d > 45 m.
+  // Toạ độ màn hình: forward camera = (sin yaw, cos yaw); screen-RIGHT = (-cos yaw, sin yaw)
+  // (30_player.js di chuyển) → góc th = atan2(R, F), 0 = ngay trước mặt, dương = phải.
+  // Canvas y dương xuống dưới → hướng vẽ = (sin th, -cos th); CSS rotate(+th) cùng chiều kim đồng hồ.
+  function arrowTick() {
+    const hide = () => { if (el.arrow && el.arrow.style.display !== 'none') el.arrow.style.display = 'none'; };
+    if (!hasDom || !el.arrow) return hide();
+    if (phase !== 'idle' || !giverDef || !giverSpot || pDead()) return hide();
+    const g = giverSpot;
+    const dx = g.x - px(), dz = g.z - pz();
+    const d = Math.hypot(dx, dz);
+    if (d < 45) return hide();
+    const cam = ctx.player && ctx.player.camera;
+    const yaw = cam && typeof cam.yaw === 'number' ? cam.yaw : (pst().heading || 0);
+    const cfx = Math.sin(yaw), cfz = Math.cos(yaw);
+    const F = dx * cfx + dz * cfz;        // thành phần trước mặt
+    const R = -dx * cfz + dz * cfx;       // thành phần bên phải màn hình
+    const th = Math.atan2(R, F);
+    const vw = window.innerWidth || 1280, vh = window.innerHeight || 720;
+    const m = 72;                          // lề mép màn hình
+    const hw = Math.max(40, vw / 2 - m), hh = Math.max(40, vh / 2 - m);
+    const sx = Math.sin(th), sy = -Math.cos(th);
+    const t = Math.min(hw / Math.max(1e-6, Math.abs(sx)), hh / Math.max(1e-6, Math.abs(sy)));
+    const X = vw / 2 + sx * t, Y = vh / 2 + sy * t;
+    el.arrow.style.transform = 'translate(' + X.toFixed(1) + 'px,' + Y.toFixed(1) + 'px)';
+    el.aG.style.transform = 'rotate(' + (th * 180 / Math.PI).toFixed(1) + 'deg)';
+    el.aT.textContent = d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm';
+    el.arrow.style.display = 'block';
   }
 
   // ---------------- vòng đời nhiệm vụ ----------------
@@ -1007,11 +1131,20 @@ export function create(ctx) {
 
   // ---------------- panel HUD: objective + timer/bar (góc dưới trái) ----------------
   function panelTick() {
-    const show = phase === 'active' && cur;
+    const give = phase === 'idle' && !!giverDef && !!giverSpot;
+    const show = (phase === 'active' && cur) || give;
     el.panel.style.display = show ? 'block' : 'none';
     if (!show) return;
-    const def = cur.def, st = cur.st, P = def.params;
     const en = !!(ctx.state && ctx.state.lang === 'en');
+    if (give) {
+      // dòng mục tiêu: tìm người phát nhiệm vụ kế tiếp (cùng panel góc dưới-trái)
+      el.pTitle.textContent = giverDef.title;
+      el.pObj.textContent = giverObjLine();
+      el.pProg.textContent = '';
+      el.pBar.style.display = 'none';
+      return;
+    }
+    const def = cur.def, st = cur.st, P = def.params;
     el.pTitle.textContent = def.title;
     el.pObj.textContent = en ? def.objective.en : def.objective.vi;
     let prog = '', bar = -1;
@@ -1106,6 +1239,7 @@ export function create(ctx) {
   function update(h) {
     if (!domBuilt) return;   // main.js steps addons from page load, before start()/buildDom()
     ensureGiver();
+    if (placePending && phase === 'idle') placeNearGiver();
     promptTick();
     if (phase === 'active') curUpd(h);
   }
@@ -1113,6 +1247,7 @@ export function create(ctx) {
     if (!domBuilt) return;
     typeTick(dt);
     panelTick();
+    arrowTick();
   }
 
   // ---------------- API test/debug: GH.story.debug ----------------
@@ -1126,6 +1261,8 @@ export function create(ctx) {
         giver: giverDef ? giverDef.id : null,
         giverPos: giverSpot ? { x: giverSpot.x, z: giverSpot.z } : null,
         nearGiver: nearGiverNow,
+        placePending, placed: placeDone,
+        obj: phase === 'idle' && giverDef ? giverObjLine() : null,
       };
     },
     // bản sao primitives của state nhiệm vụ hiện tại (bỏ Object3D/obj tham chiếu)
@@ -1175,6 +1312,7 @@ export function create(ctx) {
       if (cur) { cleanupMission(); cur = null; }
       if (dlg) dlgClose(true);
       removeGiver();
+      placePending = false; placeDone = false;
       phase = 'idle';
       return true;
     },
