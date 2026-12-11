@@ -53,6 +53,30 @@ export function create(ctx) {
   const dist = (x, z) => Math.hypot(px() - x, pz() - z);
   const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
 
+  // ---- story-split gate API (2026-12-11) — 40_missions.js + 51_mmenu.js đọc qua ctx.story ----
+  // busy():    luồng cốt truyện đang chạy (intro/thẻ/thoại/nhiệm vụ/hậu kỳ) → ẩn việc vặt
+  // pending(): chương 1 chưa xong (kể cả khi busy) → ép ẩn beacon/marker bắt đầu cũ
+  // sideJob(): nhiệm vụ cũ đang chạy (người chơi tự chọn) → ẩn HUD cốt truyện, GIỮ trạng thái
+  const sideJob = () => !!(ctx.missions && ctx.missions.active);
+
+  // ---- tên phố tại điểm giao (nhiệm vụ Ổ bánh mì) ----
+  // Map mặc định: đọc streetAt của pursuit.js (lưới tọa độ phố cổ, import động —
+  // module không có side-effect, chỉ import 00_const đã nạp). ?map=osm: pursuit không
+  // chạy và streetAt chỉ đúng tọa độ map cũ → fallback "phố cổ" (không in tên sai).
+  const OSM_MAP = typeof location !== 'undefined' && /[?&]map=osm/.test(location.search);
+  let _streetAt = null;
+  if (!OSM_MAP) {
+    import('./pursuit.js')
+      .then((m) => { if (m && typeof m.streetAt === 'function') _streetAt = m.streetAt; })
+      .catch(() => { /* fallback 'khu phố cổ' */ });
+  }
+  function streetLabel(x, z) {
+    if (_streetAt) {
+      try { const s = _streetAt(x, z); if (s && s[0]) return s[0]; } catch (e) { /* fallback */ }
+    }
+    return OSM_MAP ? 'phố cổ' : 'khu phố cổ';
+  }
+
   // ---------------- giải quyết địa danh lúc chạy ----------------
   // Thứ tự: city.pois (có cả ?map=osm) → LAYOUT → snap nút đường gần nhất.
   // Không hard-code toạ độ chỉ tồn tại trên một bản đồ.
@@ -468,9 +492,26 @@ export function create(ctx) {
     setBeacon([{ x: giverSpot.x, z: giverSpot.z, color: KIT.uiGold, h: 22 }]);
   }
   function promptTick() {
-    if (phase !== 'idle' || !giverDef || !giverSpot || !hasDom) {
+    if (!hasDom || !el.prompt) { nearGiverNow = false; return; }
+    if (sideJob()) {   // việc vặt đang chạy → ẩn prompt cốt truyện (một hệ mục tiêu duy nhất)
       nearGiverNow = false;
-      if (el.prompt) el.prompt.style.display = 'none';
+      el.prompt.style.display = 'none';
+      return;
+    }
+    // prompt [E] giao bánh — đứng gần khách NPC (nhiệm vụ bread, đang active)
+    if (phase === 'active' && cur && cur.def.type === 'bread') {
+      nearGiverNow = false;
+      const st = cur.st, c = breadCust(st);
+      if (c && !c.got && dist(c.x, c.z) < 13 && !!pst().onFoot && !pDead()) {
+        el.prompt.innerHTML = '<b>[E]</b> Giao bánh — khách ' + (st.i + 1) + '/3 — ' +
+          esc(streetLabel(c.x, c.z));
+        el.prompt.style.display = 'block';
+      } else el.prompt.style.display = 'none';
+      return;
+    }
+    if (phase !== 'idle' || !giverDef || !giverSpot) {
+      nearGiverNow = false;
+      el.prompt.style.display = 'none';
       return;
     }
     const d = dist(giverSpot.x, giverSpot.z);
@@ -544,6 +585,8 @@ export function create(ctx) {
   // marker giver trên minimap + bản đồ lớn (HUD gọi drawMapLayers cho cả hai)
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
     ctx.hud.addMapLayer((g, W2M, S, big) => {
+      if (sideJob()) return;   // việc vặt → minimap thuộc hệ cũ (markers() của nó tự vẽ)
+      if (phase === 'active' && cur && cur.def.type === 'bread') { drawBreadStops(g, W2M, S, big); return; }
       if (phase !== 'idle' || !giverSpot) return;
       let [mx, my] = W2M(giverSpot.x, giverSpot.z);
       const pad = big ? 16 : 12;
@@ -567,6 +610,34 @@ export function create(ctx) {
       }
     });
   }
+  // khách chưa nhận bánh trên minimap + bản đồ lớn (hổ phách #ffb347 — cùng màu
+  // beacon bread, phân biệt kim cương vàng #ffd166 của người phát nhiệm vụ).
+  // Khách hiện tại to hơn + nhãn "Khách N — <tên phố>" trên bản đồ lớn.
+  function drawBreadStops(g, W2M, S, big) {
+    const st = cur.st;
+    for (let i = st.i; i < st.stops.length; i++) {
+      const s = st.stops[i], isCur = i === st.i;
+      let [mx, my] = W2M(s.x, s.z);
+      const pad = big ? 16 : 12;
+      mx = clamp(mx, pad, S - pad); my = clamp(my, pad, S - pad);
+      const r = big ? S / (isCur ? 55 : 80) : (isCur ? 8 : 5);
+      g.fillStyle = isCur ? '#ffb347' : 'rgba(255,179,71,0.72)';
+      g.strokeStyle = 'rgba(0,0,0,0.85)';
+      g.lineWidth = big ? 2 : 1.4;
+      g.beginPath();
+      g.moveTo(mx, my - r); g.lineTo(mx + r, my); g.lineTo(mx, my + r); g.lineTo(mx - r, my);
+      g.closePath(); g.fill(); g.stroke();
+      if (big && isCur) {
+        g.font = '700 ' + Math.round(S / 55) + 'px system-ui';
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.8)';
+        const nm = 'Khách ' + (i + 1) + ' — ' + streetLabel(s.x, s.z);
+        g.strokeText(nm, mx + r + 4, my);
+        g.fillStyle = '#ffb347';
+        g.fillText(nm, mx + r + 4, my);
+      }
+    }
+  }
   // mũi tên mép màn hình: chỉ hướng + khoảng cách tới giver khi d > 45 m.
   // Toạ độ màn hình: forward camera = (sin yaw, cos yaw); screen-RIGHT = (-cos yaw, sin yaw)
   // (30_player.js di chuyển) → góc th = atan2(R, F), 0 = ngay trước mặt, dương = phải.
@@ -574,11 +645,20 @@ export function create(ctx) {
   function arrowTick() {
     const hide = () => { if (el.arrow && el.arrow.style.display !== 'none') el.arrow.style.display = 'none'; };
     if (!hasDom || !el.arrow) return hide();
-    if (phase !== 'idle' || !giverDef || !giverSpot || pDead()) return hide();
-    const g = giverSpot;
+    if (sideJob()) return hide();   // việc vặt đang chạy → mũi tên thuộc hệ cũ (một HUD duy nhất)
+    if (pDead()) return hide();
+    // bread: mũi tên vào khách hiện tại (30 m); các case khác: vào người phát (45 m)
+    let g = null, minD = 45;
+    if (phase === 'active' && cur && cur.def.type === 'bread') {
+      const stop = cur.st.stops[cur.st.i];
+      if (!stop) return hide();
+      g = stop; minD = 30;
+    } else if (phase === 'idle' && giverDef && giverSpot) {
+      g = giverSpot;
+    } else return hide();
     const dx = g.x - px(), dz = g.z - pz();
     const d = Math.hypot(dx, dz);
-    if (d < 45) return hide();
+    if (d < minD) return hide();
     const cam = ctx.player && ctx.player.camera;
     const yaw = cam && typeof cam.yaw === 'number' ? cam.yaw : (pst().heading || 0);
     const cfx = Math.sin(yaw), cfz = Math.cos(yaw);
@@ -640,6 +720,9 @@ export function create(ctx) {
   }
 
   function startMission(def) {
+    // story-split: việc vặt (15 nhiệm vụ cũ) không chạy song song cốt truyện —
+    // hủy job đang mở (nếu có) trước khi vào nhiệm vụ story
+    try { if (ctx.missions && ctx.missions.cancel) ctx.missions.cancel(); } catch (e) { /* build cũ */ }
     cleanupMission();
     phase = 'active';
     const st = { t: 0 };
@@ -663,6 +746,15 @@ export function create(ctx) {
     st.stops = offs.map((o) => {
       const d = dryPoint(spot.x + o[0], spot.z + o[1]);
       return snapPoint(d.x, d.z);
+    });
+    // story-split (2026-12-11): mỗi điểm giao có MỘT KHÁCH — NPC đứng chờ ngay
+    // điểm đó (trước đây bánh "biến mất" ở beacon, người chơi không biết giao cho ai).
+    // cleanupMission()→clearProps() dọn cả ba khi nhiệm vụ kết thúc/thất bại.
+    st.cust = st.stops.map((s, i) => {
+      const npc = makeNpc(KIT.shirt[(i + 2) % KIT.shirt.length], i === 2);
+      addProp(npc, s.x, s.z);
+      npc.rotation.y = Math.atan2(spot.x - s.x, spot.z - s.z); // quay về phía quán Cô Tư
+      return { npc, x: s.x, z: s.z, got: false };
     });
     setBeacon([{ x: st.stops[0].x, z: st.stops[0].z, color: 0xffb347, h: 18 }]);
   }
@@ -935,13 +1027,29 @@ export function create(ctx) {
     if (st.heat <= 0) { st.heat = 0; failMission(); return; }
     const stop = st.stops[st.i];
     if (!stop) return;
-    if (dist(stop.x, stop.z) < P.arriveR && pSpd() < P.arriveSpeed) {
-      st.i++;
-      if (st.i >= st.stops.length) { succeed(); return; }
-      toast('Giao ổ ' + st.i + '/3 xong — bánh còn nóng ' + Math.round(st.heat) + '%',
-        'Delivered ' + st.i + '/3 — heat left ' + Math.round(st.heat) + '%', '#8aff6a');
-      setBeacon([{ x: st.stops[st.i].x, z: st.stops[st.i].z, color: 0xffb347, h: 18 }]);
+    // tự giao khi tới gần + đi chậm (cơ chế cũ giữ nguyên)
+    if (dist(stop.x, stop.z) < P.arriveR && pSpd() < P.arriveSpeed) breadDeliver(st);
+  }
+  // giao 1 ổ: tự động khi tới gần, hoặc phím [E] khi đứng gần khách (story-split
+  // 2026-12-11: khách là NPC đứng chờ — đánh dấu đã nhận, quay mặt về người chơi)
+  function breadDeliver(st) {
+    if (!cur || cur.def.type !== 'bread' || st !== cur.st) return;
+    const c = st.cust && st.cust[st.i];
+    if (c && !c.got) {
+      c.got = true;
+      try { c.npc.rotation.y = Math.atan2(px() - c.x, pz() - c.z); } catch (e) { /* ignore */ }
     }
+    st.i++;
+    if (st.i >= st.stops.length) { succeed(); return; }
+    const at = c ? streetLabel(c.x, c.z) : streetLabel(st.stops[st.i].x, st.stops[st.i].z);
+    toast('Đã giao bánh cho khách ' + st.i + '/3 tại ' + at + ' — nóng còn ' + Math.round(st.heat) + '%',
+      'Delivered to customer ' + st.i + '/3 — heat left ' + Math.round(st.heat) + '%', '#8aff6a');
+    setBeacon([{ x: st.stops[st.i].x, z: st.stops[st.i].z, color: 0xffb347, h: 18 }]);
+  }
+  // khách của lượt hiện tại (NPC + toạ độ) — null nếu nhiệm vụ không phải bread
+  function breadCust(st) {
+    if (!st || !st.cust || !st.cust.length) return null;
+    return st.cust[Math.min(st.i, st.cust.length - 1)];
   }
 
   function updTaxiMap(h) {
@@ -1132,7 +1240,8 @@ export function create(ctx) {
   // ---------------- panel HUD: objective + timer/bar (góc dưới trái) ----------------
   function panelTick() {
     const give = phase === 'idle' && !!giverDef && !!giverSpot;
-    const show = (phase === 'active' && cur) || give;
+    // story-split: việc vặt đang chạy → panel cốt truyện ẩn (chỉ MỘT hệ mục tiêu)
+    const show = ((phase === 'active' && cur) || give) && !sideJob();
     el.panel.style.display = show ? 'block' : 'none';
     if (!show) return;
     const en = !!(ctx.state && ctx.state.lang === 'en');
@@ -1149,7 +1258,11 @@ export function create(ctx) {
     el.pObj.textContent = en ? def.objective.en : def.objective.vi;
     let prog = '', bar = -1;
     if (def.type === 'bread') {
-      prog = (en ? 'Delivered ' : 'Giao ') + st.i + '/3 — ' +
+      // yêu cầu user 2026-12-11: 'Giao bánh cho khách 1/3 — <tên phố>'
+      const stop = st.stops[Math.min(st.i, st.stops.length - 1)];
+      prog = (en ? 'Deliver to customer ' : 'Giao bánh cho khách ') +
+        Math.min(st.i + 1, st.stops.length) + '/' + st.stops.length + ' — ' +
+        (stop ? streetLabel(stop.x, stop.z) : '') + ' — ' +
         (en ? 'heat ' : 'nóng ') + Math.round(st.heat) + '%';
       bar = st.heat / P.heat0;
     } else if (def.type === 'taxi_map') {
@@ -1224,6 +1337,16 @@ export function create(ctx) {
       return false;
     }
     if (ctx.state && ctx.state.paused) return false;   // pause menu owns the keys; giver talk only while playing
+    // [E] giao bánh cho khách NPC (bread): đứng bộ gần khách < 13 m — nuốt phím trước
+    // main.js (KeyE = lên/xuống xe) để không phải leo xe giữa chừng. Đang lái xe thì
+    // trả false (E mặc định của main.js).
+    if (c === 'KeyE' && phase === 'active' && cur && cur.def.type === 'bread' && !sideJob()) {
+      const st = cur.st, cu = breadCust(st);
+      if (cu && !cu.got && !!pst().onFoot && !pDead() && dist(cu.x, cu.z) < 13) {
+        breadDeliver(st);
+        return true;
+      }
+    }
     if (c === KEY && !e.repeat && phase === 'idle' && nearGiverNow && giverDef) {
       talkToGiver();
       return true;
@@ -1248,12 +1371,17 @@ export function create(ctx) {
     typeTick(dt);
     panelTick();
     arrowTick();
+    // story-split: việc vặt đang chạy → beacon cốt truyện ẩn (trạng thái giữ nguyên,
+    // hết việc vặt hiện lại; NPC khách vẫn đứng chờ ở điểm giao)
+    const sv = !sideJob();
+    for (const b of beacons) b.visible = sv;
   }
 
   // ---------------- API test/debug: GH.story.debug ----------------
   const debug = {
     info() {
       const nx = nextMission();
+      const b = cur && cur.def.type === 'bread' ? cur.st : null;
       return {
         phase, introSeen: !!save.introSeen, done: save.done.slice(),
         next: nx ? nx.id : null,
@@ -1263,6 +1391,18 @@ export function create(ctx) {
         nearGiver: nearGiverNow,
         placePending, placed: placeDone,
         obj: phase === 'idle' && giverDef ? giverObjLine() : null,
+        // story-split (2026-12-11): gate + chi tiết nhiệm vụ bread cho test
+        busy: phase !== 'idle',
+        side: sideJob(),
+        bread: b ? {
+          i: b.i, heat: Math.round(b.heat),
+          stops: b.stops.map((s) => ({ x: s.x, z: s.z })),
+          cust: (b.cust || []).map((c) => ({ x: c.x, z: c.z, got: c.got })),
+          street: b.stops[Math.min(b.i, b.stops.length - 1)]
+            ? streetLabel(b.stops[Math.min(b.i, b.stops.length - 1)].x, b.stops[Math.min(b.i, b.stops.length - 1)].z)
+            : null,
+          panel: el.panel && el.panel.style.display !== 'none' ? el.pProg.textContent : null,
+        } : null,
       };
     },
     // bản sao primitives của state nhiệm vụ hiện tại (bỏ Object3D/obj tham chiếu)
@@ -1306,6 +1446,14 @@ export function create(ctx) {
       succeed();
       return true;
     },
+    // devtools jump menu: mark a mission done WITHOUT running it — no dialogs,
+    // no Phây post, no reward; only save.done + persist (safe to call in a loop)
+    markDone(id) {
+      const m = CH.missions.find((x) => x.id === id);
+      if (!m) return false;
+      if (save.done.indexOf(m.id) < 0) { save.done.push(m.id); persist(); }
+      return true;
+    },
     fail() { if (cur) { failMission(); return true; } return false; },
     reset() {
       save.done = []; save.introSeen = false; persist();
@@ -1318,7 +1466,20 @@ export function create(ctx) {
     },
   };
 
-  const api = { key, start, update, frame, debug, nearGiver: () => nearGiverNow };
+  const api = {
+    key, start, update, frame, debug, nearGiver: () => nearGiverNow,
+    // story-split gate API — 40_missions.js (busy/pending) + 51_mmenu.js (status) đọc qua ctx.story
+    busy: () => phase !== 'idle',
+    pending: () => !!nextMission(),
+    status: () => {
+      const nx = nextMission();
+      return {
+        phase, busy: phase !== 'idle', chapter: CH.title,
+        next: nx ? nx.id : null, nextTitle: nx ? nx.title : null,
+        done: save.done.slice(), allDone: !nx,
+      };
+    },
+  };
   ctx.story = api;
   return api;
 }

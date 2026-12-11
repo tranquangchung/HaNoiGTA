@@ -7,8 +7,8 @@ import { KIT, LAYOUT, TUN, mulberry32, clamp } from './core/00_const.js';
 const canvas = document.getElementById('game');
 const uiRoot = document.getElementById('ui');
 const qs = new URLSearchParams(location.search);
-// ?map=osm — real-Hanoi city streamed from OpenStreetMap tiles (see world/osm_city.js).
-// Coordinate-bound addons/missions are skipped in this mode (listed in QWEN_DONE_osm.txt).
+// ?map=osm — real-Hanoi city streamed from OpenStreetMap tiles (see world/osm/index.js).
+// Coordinate-bound addons/missions are skipped in this mode (listed in the OSM notes).
 const osmMode = qs.get('map') === 'osm';
 
 // low-FX mode: explicit ?lowfx=1, or coarse pointer / small screen / weak device
@@ -238,9 +238,10 @@ async function boot() {
     ]);
   if (osmMode) {
     try {
-      const mOsm = await import('./world/osm_city.js');
+      const mOsm = await import('./world/osm/index.js');
       ctx.city = await mOsm.buildOsmCity(THREE, { rng: mulberry32(7) });
       scene.add(ctx.city.group);
+      ctx.osm = ctx.city.osm; // GH.osm.place(id) / GH.osm.street(name)
     } catch (e) { console.warn('[main] OSM city off:', e.message); }
   }
   if (!ctx.city && mCity) { ctx.city = mCity.buildCity(THREE, { rng: mulberry32(7) }); scene.add(ctx.city.group); }
@@ -291,7 +292,7 @@ async function boot() {
     ctx.hud.showTitle(() => startGame()); }
   // missions run under ?map=osm too: they read city.pois (oq/turtle/tayLake/
   // longBien/baDinh/trainSt/lanterns/marketSpots + roads.rings), all derived
-  // from real OSM places in build.mjs — see QWEN_DONE_osm.txt for the rest
+  // from real OSM places in build.mjs — see the OSM notes for the rest
   if (mMis) ctx.missions = mMis.createMissions(ctx);
   if (mAudio) ctx.audio = mAudio.createAudio();
   if (mDemo) ctx.demo = mDemo.createDemo(ctx);
@@ -320,6 +321,8 @@ async function boot() {
       } catch (e) { console.warn('[main] addon off:', name, '-', e.message); }
     }
   } catch (e) { console.warn('[main] addons off:', e.message); }
+  // ?map=osm: the map's own UI addons (street minimap, street-name plates)
+  if (ctx.city && ctx.city.createAddons) for (const a of ctx.city.createAddons(ctx)) addons.push(a);
   // shadows + sky-based environment map
   shadowize(ctx.city && ctx.city.group);
   shadowize(ctx.traffic && ctx.traffic.group);

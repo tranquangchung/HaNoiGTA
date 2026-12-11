@@ -115,8 +115,41 @@ The harness looks for Chromium under `~/.cache/ms-playwright`. To use a differen
 `?map=osm` swaps the handcrafted city for a real map of the Hoàn Kiếm district
 built from OpenStreetMap data: `tools/osm/fetch.sh` downloads raw Overpass
 responses (gitignored cache), `tools/osm/build.mjs` turns them into 500 m tiles
-plus a road graph (`assets/osm/`), and `src/world/osm_city.js` streams the tiles
+plus a road graph (`assets/osm/`), and `src/world/osm/index.js` (the single entry point, `buildOsmCity`) streams the tiles
 around the camera. Coordinate-bound addons and missions are disabled in this mode.
+
+`tools/osm/names.mjs` reads the same cache and writes `assets/osm/streets.json`
+(street polylines with names, lakes, parks, railway, landmarks, named junctions).
+It drives the real street minimap and big map (`M`, mouse wheel zooms), the
+current street name under the minimap, "entering Phố cổ / Hồ Gươm / Ba Đình"
+toasts (`src/world/osm/minimap.js`) and the blue street-name plates at junctions
+near the player (`src/world/osm/street_signs.js`).
+
+All map runtime code lives in `src/world/osm/` (houses, shopfronts, street
+dressing, landmarks, scenery, minimap; module map at the top of `index.js`).
+Each street can have a look profile in `src/world/osm/street_profiles/<slug>.js`
+(house widths, floors, colours, shop names, wires, scooters...; format at the top
+of `src/world/osm/profiles.js`). `tools/osm/landmarks.mjs` writes
+`assets/osm/landmarks.json` (real landmark footprints and named places).
+
+#### Place and street lookup (`GH.osm`)
+
+The map is reusable: `src/world/osm/` contains no story or mission logic. Story
+data refers to places by id and streets by name, never by raw coordinates:
+
+```js
+GH.osm.place('nha_tho_lon')   // { id, name, en, kind, x, z, y, r, gate: {x, z} } or null
+GH.osm.place('Chợ Đồng Xuân') // names work too, accents optional
+GH.osm.street('Hàng Bồ')      // { name, lines, length, start, mid, end, at(t) } or null
+GH.osm.street('Hàng Bồ').at(0.25) // { x, z, dx, dz }: a quarter of the way along
+GH.osm.places('landmark')     // every place of one kind (no argument: all places)
+GH.osm.streetAt(x, z)         // name of the street at a point, or null
+```
+
+`gate` is the nearest point on a road: use it for spawns and mission markers. A
+missing place or street returns `null`, so check before use. `GH.osm` only exists
+under `?map=osm`. Stable landmark ids are listed in `PLACE_IDS`
+(`src/world/osm/lookup.js`).
 
 Map data © OpenStreetMap contributors, licensed under the Open Database License
 (ODbL) — https://www.openstreetmap.org/copyright. The attribution is shown on screen.

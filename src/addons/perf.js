@@ -54,7 +54,10 @@ export function create(ctx) {
     setPR(p.pr); setShadow(p.shadow); setPost(p.post, p.gtao);
     shadowEvery = p.shadowEvery || 1;
     autoLevel = 0;
+    cityLod(quality);
   }
+  // ?map=osm: the streamed city has its own distance LOD (world/osm/lod.js)
+  function cityLod(q) { if (ctx.city && ctx.city.setQuality) ctx.city.setQuality(q); }
 
   // ---- auto mode: 0 = full, 1 = AO off, 2 = AO off + shadows every 2nd frame ----
   let autoLevel = 0, slowT = 0, fastT = 0, avg = 1 / 60;
@@ -69,13 +72,13 @@ export function create(ctx) {
       else if (autoLevel < 2) {
         autoLevel++;
         if (autoLevel >= 1 && ctx.post && ctx.post.gtao) ctx.post.gtao.enabled = false;
-        if (autoLevel >= 2) shadowEvery = 2;
+        if (autoLevel >= 2) { shadowEvery = 2; cityLod('low'); }
       }
     } else if (fastT > 4) {
       fastT = 0;
       if (autoLevel > 0) {
         autoLevel--;
-        if (autoLevel < 2) shadowEvery = 1;
+        if (autoLevel < 2) { shadowEvery = 1; cityLod('auto'); }
         if (autoLevel < 1 && ctx.post && ctx.post.gtao) ctx.post.gtao.enabled = true;
       } else if (pr < maxPR - 0.01) setPR(Math.min(maxPR, pr + 0.1));
     }
