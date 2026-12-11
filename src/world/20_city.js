@@ -21,7 +21,8 @@ export class SpatialHash {
     this.map = new Map();   // "cx,cz" -> [aabb]
     this.items = [];        // all aabb {minx,miny,minz,maxx,maxy,maxz,id}
   }
-  add(min, max) {
+  // poly (optional): footprint ring [[x,z],...] for buildings that are not axis-aligned
+  add(min, max, poly) {
     const a = pt3(min), b = pt3(max);
     const it = {
       id: this.items.length,
@@ -29,6 +30,7 @@ export class SpatialHash {
       miny: Math.min(a[1], b[1]), maxy: Math.max(a[1], b[1]),
       minz: Math.min(a[2], b[2]), maxz: Math.max(a[2], b[2]),
     };
+    if (poly && poly.length > 2) it.poly = poly;
     this.items.push(it);
     const c = this.cell;
     const x0 = Math.floor(it.minx / c), x1 = Math.floor(it.maxx / c);

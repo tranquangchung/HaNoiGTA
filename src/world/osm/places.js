@@ -110,7 +110,7 @@ export function buildPlaces(THREE, colliders) {
     if (!g) continue;
     geos.push(g);
     if (colliders && it.bb.x1 - it.bb.x0 > 1.5 && it.bb.z1 - it.bb.z0 > 1.5)
-      colliders.add([it.bb.x0 + 0.3, 0, it.bb.z0 + 0.3], [it.bb.x1 - 0.3, Math.max(4, h || 8), it.bb.z1 - 0.3]);
+      colliders.add([it.bb.x0 + 0.3, 0, it.bb.z0 + 0.3], [it.bb.x1 - 0.3, Math.max(4, h || 8), it.bb.z1 - 0.3], it.ring);
     const e = frontEdge(it);
     if (e && e.L > 3) signs.push({ it, e, y: Math.min(Math.max(3.2, (h || 7) * 0.55), 7.5) });
   }

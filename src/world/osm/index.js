@@ -392,7 +392,7 @@ export async function buildOsmCity(THREE, opts) {
   // hanoi_museum, my_dinh, military_museum) sit west of the ground edge by
   // design — real coords, documented in landmarks_x/index.js ENTRIES.
   if (lmx.group) group.add(lmx.group);
-  for (const p of lmx.placed) colliders.add(p.collider[0], p.collider[1]);
+  for (const p of lmx.placed) colliders.add(p.collider[0], p.collider[1], p.collider[2]);
 
   // ground plane (world bounds + margin)
   const wb = index.world || { x0: -5000, z0: -5200, x1: 1900, z1: 2100 };
@@ -552,6 +552,16 @@ export async function buildOsmCity(THREE, opts) {
     const e = edges[best], a = nodes[e.a], b = nodes[e.b];
     return { x: a.x + (b.x - a.x) * bt, z: a.z + (b.z - a.z) * bt, d: Math.sqrt(bd), i: best };
   }
+  // true on a carriageway (within half its width, plus the kerb)
+  function onRoad(x, z) {
+    const cell = edgeGrid.get(Math.floor(x / ECELL) + ',' + Math.floor(z / ECELL));
+    if (!cell) return false;
+    for (const i of cell) {
+      const e = edges[i], a = nodes[e.a], b = nodes[e.b], hw = e.w / 2 + 0.5;
+      if (segDist2(x, z, a.x, a.z, b.x, b.z).d2 < hw * hw) return true;
+    }
+    return false;
+  }
   const cumLen = [];
   let totalLen = 0;
   edges.forEach((e) => {
@@ -709,10 +719,10 @@ export async function buildOsmCity(THREE, opts) {
       // rec.cols (null after unload, replaced on reload) plus the dead flag. Set
       // rec.cols before the mesh build so the check is live for every add.
       rec.cols = cols;
-      tileCols.add = (a, b) => {
+      tileCols.add = (a, b, poly) => {
         const r0 = tiles.get(key);
         if (!r0 || r0.dead || r0.cols !== cols) return null;
-        const it = colliders.add(a, b); cols.push(it); return it;
+        const it = colliders.add(a, b, poly); cols.push(it); return it;
       };
       const built = buildTileMeshes(THREE, mats, data, tileCols, { oq: d.oqCenter, TX, isWater, key, inLm });
       // I01: kit houses on this tile's vacant street-front lots (async: template
@@ -908,7 +918,7 @@ export async function buildOsmCity(THREE, opts) {
   return {
     group, colliders, mats,
     osm: createLookup({ lm: lmData, st: stData, nearest, groundY }), // place()/street() lookup
-    roads: { nodes, edges, rings: d.rings || [], nearest, randomPoint },
+    roads: { nodes, edges, rings: d.rings || [], nearest, randomPoint, onRoad },
     pois, poisAll: nav.pois || [],
     lightsPoles: [], oqFaces: [], roofSpots: [],
     roadMat: mats.road, shopMat,

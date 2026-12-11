@@ -71,6 +71,20 @@ function normAABB(a) {
   return null;
 }
 
+// Nearest point of a footprint ring to (x,z): { x, z, inside }.
+function ringNearest(ring, x, z) {
+  let bx = x, bz = z, bd = Infinity, inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const ax = ring[j][0], az = ring[j][1], ex = ring[i][0] - ax, ez = ring[i][1] - az;
+    const L2 = ex * ex + ez * ez;
+    const t = L2 > 0 ? clamp(((x - ax) * ex + (z - az) * ez) / L2, 0, 1) : 0;
+    const px = ax + ex * t, pz = az + ez * t, d2 = (x - px) * (x - px) + (z - pz) * (z - pz);
+    if (d2 < bd) { bd = d2; bx = px; bz = pz; }
+    if ((ring[i][1] > z) !== (az > z) && x < (ax - ring[i][0]) * (z - ring[i][1]) / (az - ring[i][1]) + ring[i][0]) inside = !inside;
+  }
+  return { x: bx, z: bz, inside };
+}
+
 // Circle-vs-AABB pushout + bounce for a state {x,z,vx,vz}. Returns impact speed.
 // Optional `out` ({kind,x,z,speed}) is filled with the WORST hit so the caller
 // can classify wall (tall box, top >= 1.7 m) vs prop (pole/railing/kerb) and
@@ -85,19 +99,28 @@ export function collideCircle(st, radius, out) {
   // y (undefined) always block — back-compat for {x0..}/{minX..} shapes.
   const ey0 = st.y || 0, ey1 = ey0 + 1.7;
   let hit = 0;
+  // the carriageway is always passable: a building box must never block a road
+  const roads = _world.roads;
+  const onRoad = boxes.length > 0 && !!(roads && roads.onRoad && roads.onRoad(st.x, st.z));
   for (let i = 0; i < boxes.length; i++) {
     const b = normAABB(boxes[i]);
     if (!b) continue;
+    if (onRoad && b.x1 - b.x0 < 1000 && b.z1 - b.z0 < 1000) continue; // (map-edge walls stay solid)
     if (b.y0 !== undefined && b.y1 !== undefined &&
         (b.y1 < ey0 + 0.05 || b.y0 > ey1)) continue;
-    const cx = clamp(st.x, b.x0, b.x1), cz = clamp(st.z, b.z0, b.z1);
+    const poly = boxes[i].poly, near = poly ? ringNearest(poly, st.x, st.z) : null;
+    const cx = near ? near.x : clamp(st.x, b.x0, b.x1), cz = near ? near.z : clamp(st.z, b.z0, b.z1);
     let dx = st.x - cx, dz = st.z - cz;
     const d2 = dx * dx + dz * dz;
-    if (d2 >= radius * radius) continue;
+    if (near && near.inside) {
+      if (d2 > 9) continue;          // deep inside a footprint: let the player walk out
+    } else if (d2 >= radius * radius) continue;
     let d = Math.sqrt(d2), nx, nz;
-    if (d < 1e-4) { // centre inside the box: push along smallest penetration
+    if (near && near.inside && d >= 1e-4) { nx = -dx / d; nz = -dz / d; d = -d; }
+    else if (d < 1e-4) { // centre inside the box: push along smallest penetration
       const pl = st.x - b.x0, pr = b.x1 - st.x, pb = st.z - b.z0, pf = b.z1 - st.z;
       const m = Math.min(pl, pr, pb, pf);
+      if (m > 3 && b.x1 - b.x0 < 1000 && b.z1 - b.z0 < 1000) continue; // deep inside: no teleport pop
       nx = m === pl ? -1 : m === pr ? 1 : 0;
       nz = m === pb ? -1 : m === pf ? 1 : 0;
       d = 0;
@@ -379,7 +402,7 @@ export function collideVehicleBodies(st, radius) {
   let worst = null;
   for (let i = 0; i < _live.length; i++) {
     const vs = _live[i].state;
-    if (vs === st || vs.occupied) continue;        // skip self + the ridden vehicle
+    if (vs === st || vs.occupied || (_live[i].group && !_live[i].group.visible)) continue;        // skip self + the ridden vehicle
     const rr = radius + (_live[i].dims ? _live[i].dims.r : 0.6);
     const dx = st.x - vs.x, dz = st.z - vs.z;
     const d2 = dx * dx + dz * dz;

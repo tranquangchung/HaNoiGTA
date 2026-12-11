@@ -456,7 +456,7 @@ export function districtCivicPass(THREE, group, meshes, bData, colliders) {
     }
     if (g) buckets[bk].push(g);
     if (A.p.length) buckets[bk].push(finish(THREE, A));
-    if (colliders && colliders.add) colliders.add([mnx + 0.3, 0, mnz + 0.3], [mxx - 0.3, ch, mxz - 0.3]);
+    if (colliders && colliders.add) colliders.add([mnx + 0.3, 0, mnz + 0.3], [mxx - 0.3, ch, mxz - 0.3], r);
     n++;
   }
   bData.buildings = keep;

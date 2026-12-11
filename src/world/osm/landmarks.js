@@ -1211,7 +1211,7 @@ export function buildIcons(THREE, colliders, opt) {
   const addCol = (k, h, pad = 0) => {
     if (!colliders || !I[k]) return;
     const b = ringBB(I[k].ring);
-    colliders.add([b.x0 - pad, 0, b.z0 - pad], [b.x1 + pad, h, b.z1 + pad]);
+    colliders.add([b.x0 - pad, 0, b.z0 - pad], [b.x1 + pad, h, b.z1 + pad], pad ? null : I[k].ring);
   };
 
   // Hồ Gươm islands + their landmarks

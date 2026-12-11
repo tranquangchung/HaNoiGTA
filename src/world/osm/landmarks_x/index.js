@@ -128,7 +128,11 @@ export async function buildAllLandmarkX(THREE, o) {
     out.placed.push({
       id: M.id, name: M.name, x: M.x, z: M.z, ry,
       width: M.width, depth: M.depth, height: M.height, tris: r.tris,
-      collider: [[M.x - ex, 0, M.z - ez], [M.x + ex, ch, M.z + ez]],
+      collider: [[M.x - ex, 0, M.z - ez], [M.x + ex, ch, M.z + ez],
+        [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
+          const lx = a * M.width / 2, lz = b * M.depth / 2;
+          return [M.x + lx * Math.cos(ry) + lz * Math.sin(ry), M.z - lx * Math.sin(ry) + lz * Math.cos(ry)];
+        })],
     });
   }
   return out;

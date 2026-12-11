@@ -347,6 +347,15 @@ function rectAABB(cx, cz, w, d, ry) {
   return [x0, z0, x1, z1];
 }
 
+// footprint corners in ring order (matches the rotation.y placement of the kit)
+function rectCorners(cx, cz, w, d, ry) {
+  const cs = Math.cos(ry), sn = Math.sin(ry);
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
+    const lx = a * w / 2, lz = b * d / 2;
+    return [cx + lx * cs + lz * sn, cz - lx * sn + lz * cs];
+  });
+}
+
 function rectFits(grid, placed, cx, cz, w, d, ry) {
   const cs = Math.cos(ry), sn = Math.sin(ry);
   for (const [px, pz] of rectPts(cx, cz, w, d, ry, cs, sn)) {
@@ -411,7 +420,8 @@ export async function buildHouseKit(THREE, mats, data, tileCols, ctx) {
       const L = lots[i];
       const vr = await varCache.get(L.id + '#' + L.v);
       const b = rectAABB(L.x, L.z, vr.w, vr.d, L.ry);
-      tileCols.add([b[0] + 0.25, 0, b[1] + 0.25], [b[2] - 0.25, L.h, b[3] - 0.25]);
+      tileCols.add([b[0] + 0.25, 0, b[1] + 0.25], [b[2] - 0.25, L.h, b[3] - 0.25],
+        rectCorners(L.x, L.z, vr.w, vr.d, L.ry));
       stats.colliders++;
     }
     // group by (id, variant); I05 bake = one InstancedMesh per group

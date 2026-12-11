@@ -953,6 +953,7 @@ export function createPlayer(THREE, city, opts) {
     // the water is not "falling in", so the net skips them.
     if (city && typeof city.waterAt === 'function' &&
         !(state.vehicle && state.vehicle.onWater) &&
+        !(city.roads && city.roads.onRoad && city.roads.onRoad(state.x, state.z)) &&
         city.waterAt(state.x, state.z, state.y)) {
       const sh = typeof city.shoreNear === 'function'
         ? city.shoreNear(state.x, state.z) : null;
