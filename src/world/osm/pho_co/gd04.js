@@ -1,6 +1,7 @@
-// gd04.js — GD04 (WAVE 66): TA HIEN BEER STREET, photo-measured redo layer.
-// Sources: PHIEU DO-I CHIEU /tmp/fp7/gd04/PROGRESS.md (05/01/013/016/026.jpg);
-// geometry anchors decoded from assets/osm/streets.json roads[name "Phố Tạ Hiện"]
+// gd04.js - GD04 (WAVE 66): TA HIEN BEER STREET, photo-measured redo layer.
+// Sources: PHIEU DO-I CHIEU (fp7 draft, re-verified by fp4 12/12) from
+// 05/01/013/016/026.jpg; geometry anchors decoded from assets/osm/streets.json
+// roads[name "Pho Ta Hien"]
 // (2 segments: (-35.5,-654)->(-73,-784) cls5 135 m, (-35.5,-654)->(-47.5,-567)
 // cls4 88 m); sign anchors = shop POIs of assets/osm/t_-1_-2.json within 30 m;
 // exclusion vs existing decor scatter of assets/osm/decor_tiles/-1_-2.json.
@@ -11,10 +12,10 @@
 // letter blocks above floor 1 (05), white street-mgmt board "22:00-5:00" and
 // green street-name plates at the ends (016). Central walking gap |lat|>=1.15
 // kept (GD02 precedent). Blocky figures = at06/GD02 style, stander head ~1.66 m.
-// Data: assets/osm/pho_co/GD04.json (gen /tmp/fp7/gd04/gen_gd04.py, seed 660404).
+// Data: assets/osm/pho_co/GD04.json (gen script gen_gd04.py, seed 660404).
 // Draw budget 15, used 6: stool IM, table IM, crate IM, figSit IM, figStand IM,
 // one merged sign hero (boards + stripes + poles, vertex colours, no atlas).
-// Colliders: NONE (pq08/pc10 precedent — kerb furniture must not block the
+// Colliders: NONE (pq08/pc10 precedent - kerb furniture must not block the
 // pedestrian gap). frustumCulled=false on every mesh (GP12 toggle-isolation).
 
 import { registerPhoCo } from './index.js';
@@ -23,7 +24,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const FILE = 'pho_co/GD04.json';
 const AREA = { x: -54.0, z: -675.0, r: 130.0 };
 const CAP = { stool: 220, table: 64, crate: 48, figSit: 64, figStand: 64 };
-// palettes straight from the phiếu (hex measured off the photos)
+// palettes straight from the phieu (hex measured off the photos)
 const PAL = {
   stool: [0xcc2222, 0xffd700, 0x2e8b57, 0x4169e1],   // 05 red/yellow/green/blue
   table: [0x8a5a3a, 0x9c6b42, 0x7a4a2e],             // low wood tables 05/026
