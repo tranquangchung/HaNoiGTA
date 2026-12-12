@@ -278,6 +278,11 @@ export function buildTraffic(THREE, city, opts = {}) {
   // ---- instance meshes ----
   const pick = (arr) => arr[(rng() * arr.length) | 0];
   const colArr = (n, fn) => { const a = new Array(n); for (let i = 0; i < n; i++) a[i] = new THREE.Color(fn(i)); return a; };
+  // KX41/KY36: muted traffic-shirt palette (copy of 33_crowd.js SHIRT) — KIT.shirt
+  // candy pastels (pink/white/cyan) clashed with the street scene in scout shots.
+  const SHIRT_MUTE = [0x767c85, 0x5a6a7c, 0x8f7f62, 0x665646, 0x7a8776, 0x9a8f7c,
+    0x4a5665, 0x745844, 0x424d3f, 0xa89f8a, 0x363c44, 0x68745a, 0xbdb8aa,
+    0x8499a6, 0x5a4e43, 0x77584a];
 
   // scooter cargo split (fixed counts so instancing is exact)
   const nBox = Math.round(N_SCOOT * 0.14), nBas = Math.round(N_SCOOT * 0.10), nMat = Math.round(N_SCOOT * 0.06);
@@ -287,7 +292,7 @@ export function buildTraffic(THREE, city, opts = {}) {
 
   const scWheels = inst(wheelGeo, lam(0x1a1c20), N_SCOOT * 2);
   const scBody = inst(scBodyGeo, lam(0xffffff), N_SCOOT, colArr(N_SCOOT, () => pick(KIT.scooter)));
-  const scTorso = inst(torsoGeo, lam(0xffffff), N_SCOOT + r2Count, colArr(N_SCOOT + r2Count, () => pick(KIT.shirt)));
+  const scTorso = inst(torsoGeo, lam(0xffffff), N_SCOOT + r2Count, colArr(N_SCOOT + r2Count, () => pick(SHIRT_MUTE)));
   const scHead = inst(rHeadGeo, lam(0xffffff), N_SCOOT + r2Count, colArr(N_SCOOT + r2Count, () => pick(KIT.rider)));
   const cargoBox = inst(boxGeo, lam(0xffffff), Math.max(1, nBox), colArr(Math.max(1, nBox), () => 0xbf9455));
   const cargoBasket = inst(basketGeo, lam(0xc9a05a), Math.max(1, nBas));
@@ -313,9 +318,9 @@ export function buildTraffic(THREE, city, opts = {}) {
   const cySeat = inst(cySeatGeo, lam(0xffffff), N_CYCLO, colArr(N_CYCLO, () => pick([0xa8322a, 0x2f6e4f, 0x2f6ea5])));
   const cyHood = inst(cyHoodGeo, lam(0xffffff), N_CYCLO, colArr(N_CYCLO, () => pick([KIT.shutter, KIT.roofTile, 0x2f6e4f])));
   const cyWheels = inst(cyWheelGeo, lam(0x1a1c20), N_CYCLO * 2);
-  const pedBody = inst(pedBodyGeo, lam(0xffffff), N_PED, colArr(N_PED, () => pick(KIT.shirt)));
+  const pedBody = inst(pedBodyGeo, lam(0xffffff), N_PED, colArr(N_PED, () => pick(SHIRT_MUTE)));
   const pedHead = inst(pedHeadGeo, lam(0xffffff), N_PED, colArr(N_PED, () => pick(KIT.rider)));
-  const venBody = inst(venBodyGeo, lam(0xffffff), N_VEND, colArr(N_VEND, () => pick(KIT.shirt)));
+  const venBody = inst(venBodyGeo, lam(0xffffff), N_VEND, colArr(N_VEND, () => pick(SHIRT_MUTE)));
   const venHat = inst(venHatGeo, lam(0xd9c08a), N_VEND);
   const venPole = inst(venPoleGeo, lam(KIT.trunk), N_VEND);
   const venBasket = inst(venBasketGeo, lam(0xc9a05a), N_VEND * 2);
