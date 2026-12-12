@@ -55,6 +55,8 @@ const C = {
   track: [0.60, 0.32, 0.22], iron: [0.55, 0.56, 0.58], dark: [0.12, 0.11, 0.10],
   red: [0.68, 0.16, 0.12], yellow: [0.85, 0.65, 0.13], lamp: [0.95, 0.93, 0.80],
   roof: [0.45, 0.47, 0.50],
+  // Y16 (fp3) gate-plaza shading
+  leaf: [0.27, 0.45, 0.22], leafDk: [0.20, 0.34, 0.17], trunk: [0.35, 0.26, 0.18],
 };
 function acc() { return { p: [], n: [], c: [], u: [] }; }
 function q(A, p0, p1, p2, p3, nx, ny, nz, c) {
@@ -168,6 +170,13 @@ function pushGeo(A, g) {
     if (uv) A.u.push(uv[k], uv[k + 1]); else A.u.push(0, 0);
   }
 }
+// Y16 (fp3): shade tree, trunk + 2 canopy boxes, base at ground y=0
+function tree(A, x, z, s) {
+  const t = 2.6 * s / 3.2;
+  boxT(A, x, 0, z, 0.5, t, 0.5, C.trunk);
+  boxT(A, x, t, z, s, 1.3 * s / 3.2, s, C.leaf);
+  boxT(A, x, t + 1.3 * s / 3.2, z, s * 0.7, 1.1 * s / 3.2, s * 0.7, C.leafDk);
+}
 // low wall: vertical quad + thin top cap along (x0,z0)→(x1,z1)
 function wallQ(A, x0, z0, x1, z1, y0, y1, c) {
   const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1;
@@ -217,6 +226,14 @@ export function build(THREE, o) {
     q(A, [-11, 6.0, -96.84], [27, 6.0, -96.84], [27, 7.0, -96.84], [-11, 7.0, -96.84], 0, 0, 1, C.white);
     wallQ(A, -39, -104.4, -16, -100, 0, 3.2, C.concLt);
     wallQ(A, 32, -98.3, 55.7, -94.6, 0, 3.2, C.concLt);
+    // --- Y16 (fp3) realism pass: flag poles flanking the gate pylons (gate
+    // line z=-98.5, ~3 m clear of the wall ends) + 2 shade trees on the road
+    // side; insertion-only, no existing vertex touched ---
+    for (const fx of [-19, 35]) {
+      boxT(A, fx, 0, -98.5, 0.3, 8, 0.3, C.iron);
+      q(A, [fx + 0.15, 7.8, -98.6], [fx + 2.2, 7.45, -98.6], [fx + 2.2, 6.6, -98.6], [fx + 0.15, 6.95, -98.6], 0, 0, -1, C.red);
+    }
+    tree(A, -26, -107, 3.4); tree(A, 42, -104, 3.4);
     // --- WSW kiosk in the ≈13 m gap between west and south bands ---
     boxT(A, -80, 0, 40, 10, 5, 8, C.white);
     boxT(A, -80, 5, 40, 11, 0.7, 9, C.red);

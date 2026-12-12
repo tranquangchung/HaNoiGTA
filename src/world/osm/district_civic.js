@@ -17,6 +17,7 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildByKind } from './kit.js';
 import { mulberry32 } from '../../core/00_const.js';
+import { onCarriageway } from './trunk_guard.js'; // TR01: trunk-on-carriageway guard
 import { applyWinLight } from './house_kit_build.js'; // E05: kit-window night glow on civic buildings
 
 // ---------------- zones (world metres; x east / z south) -------------------------------
@@ -207,10 +208,21 @@ function tree(A, x, z, s, rng) {
 function buildFenceAndTrees(A, r, rng) {
   const e = longestEdge(r);
   const c = e ? e.ux : 1, k = e ? e.uz : 0, n0 = A.p.length;
-  fenceBox(A, r.map((p) => [p[0] * c + p[1] * k, -p[0] * k + p[1] * c]), rng);
+  const fc = fenceBox(A, r.map((p) => [p[0] * c + p[1] * k, -p[0] * k + p[1] * c]), rng);
   for (const arr of [A.p, A.n]) for (let i = n0; i < arr.length; i += 3) {
     const x = arr[i], z = arr[i + 2];
     arr[i] = x * c - z * k; arr[i + 2] = x * k + z * c;
+  }
+  // TR01: yard trees in WORLD coords, skipped when the trunk would stand on the
+  // carriageway. fenceBox works in the rotated lot frame; the corners get the
+  // same inverse rotation as the fence verts. Draw/gate order matches the old
+  // in-frame calls so the per-building rng stream is preserved.
+  if (fc) for (let i = 0; i < 2; i++) {
+    if (i === 1 && rng() >= 0.6) continue;
+    const lx = i === 0 ? fc.x0 + 0.7 : fc.x1 - 0.7, lz = i === 0 ? fc.z0 + 0.7 : fc.z1 - 0.7;
+    const wx = lx * c - lz * k, wz = lx * k + lz * c;
+    if (onCarriageway(wx, wz)) continue;
+    tree(A, wx, wz, 0.5 + rng() * 0.25, rng);
   }
 }
 function fenceBox(A, r, rng) {
@@ -258,9 +270,7 @@ function fenceBox(A, r, rng) {
       }
     }
   }
-  // two low yard trees on opposite corners; the street rows are scenery.js's
-  tree(A, x0 + 0.7, z0 + 0.7, 0.5 + rng() * 0.25, rng);
-  if (rng() < 0.6) tree(A, x1 - 0.7, z1 - 0.7, 0.5 + rng() * 0.25, rng);
+  return { x0, z0, x1, z1 }; // TR01: yard trees moved to buildFenceAndTrees (world coords + carriageway guard)
 }
 
 // ---------------- D2.2 Soviet civic slab (offices, state schools outside French zone) ------
@@ -407,20 +417,22 @@ function getMat(THREE) {
 }
 
 const BUCKET = { villa: 'villa', school: 'civic', frenchCivic: 'civic', soviet: 'civic', glass: 'tower', newap: 'tower' };
+const FORCE_STYLES = { villa: 1, school: 1, frenchCivic: 1, soviet: 1, glass: 1, newap: 1 }; // ZN00: allowed b.forceStyle names (= BUCKET keys)
 
 // Called from index.js buildTileMeshes between the bData filter and buildHouseMeshes:
 // pulls D2-matched buildings out of bData.buildings so the nhà ống pass skips them,
 // then merges per-style geometry into at most 3 meshes. Returns mesh count added.
-export function districtCivicPass(THREE, group, meshes, bData, colliders) {
+export function districtCivicPass(THREE, group, meshes, bData, colliders, extra) { // HF03: extra = merged geos (school yards)
   const list = bData.buildings;
-  if (!list || !list.length) return 0;
+  if ((!list || !list.length) && !(extra && extra.length)) return 0;
   const buckets = { villa: [], civic: [], tower: [] };
   const keep = [];
   let n = 0;
-  for (const b of list) {
+  for (const b of list || []) {
     const r = b.ring;
     if (!r || r.length < 3) { keep.push(b); continue; }
-    const cls = classify(b.kind || 'blk', b.levels || 0, b.h || 0, r);
+    const cls = FORCE_STYLES[b.forceStyle] ? { style: b.forceStyle, lv: Math.max(1, Math.min(6, b.levels || 3)) } // ZN00: rule-handler restyle passthrough
+      : classify(b.kind || 'blk', b.levels || 0, b.h || 0, r);
     if (!cls) { keep.push(b); continue; }
     const [mnx, mxx, mnz, mxz] = ringBBox(r);
     const seed = ((Math.round((mnx + mxx) / 2) * 73856093) ^ (Math.round((mnz + mxz) / 2) * 19349663)) >>> 0;
@@ -460,8 +472,9 @@ export function districtCivicPass(THREE, group, meshes, bData, colliders) {
     n++;
   }
   bData.buildings = keep;
+  if (extra && extra.length) for (const g of extra) buckets.civic.push(g); // HF03: school geos join the civic bucket (+0 draws where a civic mesh exists)
   let added = 0;
-  if (!n) return 0;
+  if (!n && !buckets.civic.length) return 0;
   const mat = getMat(THREE);
   for (const k of ['villa', 'civic', 'tower']) {
     const geos = buckets[k];

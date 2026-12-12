@@ -2,8 +2,8 @@
 // Nhà Thờ Lớn xuống Hàng Khay). Ảnh thật: KHÔNG tải được từ máy này —
 // upload/commons/en.wikipedia bị chặn outgoing, cn.bing image chỉ trả teaser
 // JS-rendered (đã thử 2026-12-10); hồ sơ dựng theo đặc trưng khu Pháp đã ghi
-// (reference notes §1-2) + các ref hồ hồ Gươm đã xem
-// (hoguom_*.jpg). Vòng ảnh game: xem reference notes.
+// (REF_NOTES_phoco.md §1-2 của Qwen 1.1) + các ref hồ hồ Gươm đã xem
+// (hoguom_*.jpg). Vòng ảnh game: xem generations/REF_NOTES_streetB.md.
 export default {
   name: 'Phố Đinh Tiên Hoàng',
   refs: [],

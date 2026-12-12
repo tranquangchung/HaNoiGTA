@@ -9,11 +9,12 @@
 // along the compound's SOUTH edge (~6 m away, the Hang Bo block junction).
 // Local space: origin = footprint centre, ground y=0, FRONT=+Z, Y up, metres.
 // One vertex-coloured BufferGeometry, never throws. Structure: ochre-plaster
-// perimeter wall with dark tile coping + south gate house, flag-stone court
-// with incense burner and two banyan-style trees, then the classic three-hall
-// Vietnamese temple row along the N-S axis: hạ điện (front hall), trung điện
-// (main hall on a stone podium, red columns, double dark-tile roof), thượng
-// điện (rear hall), each under its own hipped tile roof.
+// perimeter wall with dark tile coping + south gate house behind a low red
+// picket fence, flag-stone court with incense burner and two banyan-style
+// trees, then the classic three-hall Vietnamese temple row along the N-S
+// axis: hạ điện (front hall), trung điện (main hall on a stone podium, open
+// lim-post porch, double brown-red ngói roof w/ đầu dư + gold finial),
+// thượng điện (rear hall) — curved ngói-âm-dương roofs throughout [WL06].
 export const META = {
   id: 'bach_ma_temple',
   name: 'Đền Bạch Mã',
@@ -24,8 +25,9 @@ export const META = {
 // ---------------- palette + geometry writer (house_kit conventions) --------
 const C = {
   wallY: [0.76, 0.63, 0.35], wallYd: [0.62, 0.50, 0.28], red: [0.60, 0.15, 0.11],
-  redDk: [0.42, 0.10, 0.08], tile: [0.25, 0.22, 0.19], tileDk: [0.18, 0.16, 0.14],
-  tileLt: [0.33, 0.29, 0.25], stone: [0.62, 0.60, 0.55], stoneDk: [0.48, 0.46, 0.42],
+  redDk: [0.42, 0.10, 0.08], tile: [0.44, 0.27, 0.18], tileDk: [0.31, 0.18, 0.12],
+  tileLt: [0.52, 0.33, 0.22], stone: [0.62, 0.60, 0.55], stoneDk: [0.48, 0.46, 0.42],
+  fenceR: [0.55, 0.13, 0.10], boardDk: [0.13, 0.11, 0.10],
   conc: [0.70, 0.68, 0.63], dark: [0.10, 0.09, 0.08], gold: [0.82, 0.63, 0.22],
   wood: [0.48, 0.27, 0.17], leaf: [0.27, 0.45, 0.22], leafDk: [0.20, 0.34, 0.17],
   trunk: [0.35, 0.26, 0.18], white: [0.86, 0.84, 0.78], water: [0.24, 0.40, 0.42],
@@ -65,6 +67,28 @@ function hipT(A, w, d, h, cx, y, cz, c, ridgeC) {
   tri(A, [x0, y, z0], [x0, y, z1], ap, -0.8, 0.6, 0, c);  // west
   if (ridgeC) boxT(A, cx, ay - 0.12, cz, w * 0.34, 0.24, d * 0.14, ridgeC);
 }
+// curved ngói-âm-dương roof [WL06]: concave 2-band slopes (eave flare), ridge
+// box + upturned đầu dư scroll-ends; replaces straight hipT on the temple.
+function curveRoof(A, w, d, h, cx, y, cz, c, ridgeC) {
+  const ay = y + h, ky = y + h * 0.38;
+  const ex = w / 2, ez = d / 2, kx = w * 0.38, kz = d * 0.38;
+  const E = (sx, sz) => [cx + sx * ex, y, cz + sz * ez];
+  const K = (sx, sz) => [cx + sx * kx, ky, cz + sz * kz];
+  const ap = [cx, ay, cz];
+  q(A, E(-1, 1), E(1, 1), K(1, 1), K(-1, 1), 0, 0.55, 0.84, c);       // south skirt
+  q(A, E(1, -1), E(-1, -1), K(-1, -1), K(1, -1), 0, 0.55, -0.84, c);  // north skirt
+  q(A, E(1, 1), E(1, -1), K(1, -1), K(1, 1), 0.84, 0.55, 0, c);       // east skirt
+  q(A, E(-1, -1), E(-1, 1), K(-1, 1), K(-1, -1), -0.84, 0.55, 0, c);  // west skirt
+  tri(A, K(-1, 1), K(1, 1), ap, 0, 0.78, 0.63, c);
+  tri(A, K(1, -1), K(-1, -1), ap, 0, 0.78, -0.63, c);
+  tri(A, K(1, 1), K(1, -1), ap, 0.78, 0.63, 0, c);
+  tri(A, K(-1, -1), K(-1, 1), ap, -0.78, 0.63, 0, c);
+  if (ridgeC) {
+    boxT(A, cx, ay - 0.10, cz, w * 0.30, 0.22, d * 0.12, ridgeC);     // ridge
+    for (const s of [-1, 1])                                          // đầu dư scrolls
+      boxT(A, cx + s * w * 0.17, ay + 0.02, cz, 0.22, 0.55, 0.22, ridgeC);
+  }
+}
 let _km = null;
 function kitMat(THREE) {
   if (!_km) _km = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02, side: THREE.DoubleSide });
@@ -84,16 +108,20 @@ export function build(THREE, o) {
     }
     boxT(A, 0, 0, -D / 2 + wt / 2, W - 2 * wt, wh, wt, C.wallY);          // back wall
     boxT(A, 0, wh, -D / 2 + wt / 2, W + 0.24, 0.22, wt + 0.24, C.tileDk);
-    const segW = (W - 2 * wt - gy) / 2;                                    // front wall, gate gap
+    const segW = (W - 2 * wt - gy) / 2;                                    // front: low red fence [WL06]
     for (const s of [-1, 1]) {
-      boxT(A, s * (gy / 2 + segW / 2), 0, D / 2 - wt / 2, segW, wh, wt, C.wallY);
-      boxT(A, s * (gy / 2 + segW / 2), wh, D / 2 - wt / 2, segW + 0.12, 0.22, wt + 0.24, C.tileDk);
+      const fx = s * (gy / 2 + segW / 2), fz = D / 2 - wt / 2;
+      boxT(A, fx, 0.62, fz, segW, 0.10, 0.14, C.fenceR);                   // top rail
+      boxT(A, fx, 0.28, fz, segW, 0.10, 0.14, C.fenceR);                   // mid rail
+      const nP = Math.max(3, Math.round(segW));                            // pickets ~1 m
+      for (let k = 0; k < nP; k++)
+        boxT(A, fx - segW / 2 + (k + 0.5) * (segW / nP), 0, fz, 0.10, 0.95, 0.10, C.fenceR);
     }
     boxT(A, 0, gy - 0.5, D / 2 - wt / 2, gy + 0.4, 0.5, wt, C.wallYd);     // gate lintel
     // ---- gate house over the gap: red posts, small tiled roof ----
     for (const s of [-1, 1]) boxT(A, s * (gy / 2 + 0.2), 0, D / 2 - 1.0, 0.4, 3.6, 0.4, C.red);
     boxT(A, 0, 3.6, D / 2 - 1.0, gy + 1.6, 0.3, 2.2, C.redDk);
-    hipT(A, gy + 2.6, 3.2, 1.15, 0, 3.9, D / 2 - 1.0, C.tile, C.tileDk);
+    curveRoof(A, gy + 2.6, 3.2, 1.15, 0, 3.9, D / 2 - 1.0, C.tile, C.tileDk);
     // ---- court paving + steps outside the gate ----
     boxT(A, 0, 0, 0, W - 1.4, 0.12, D - 1.0, C.conc);
     for (let i = 0; i < 2; i++)
@@ -129,36 +157,48 @@ export function build(THREE, o) {
   } catch (e) { return null; }
 }
 
-// one temple hall: stone plinth, ochre walls, dark door + wood windows, red
-// posts front/sides, beam band, dark tile roof (main = double roof + gold fin)
+// one temple hall [WL06]: stone plinth, ochre walls (main hall set back behind
+// an open lim-post porch), dark door + wood windows + red panels + đại tự
+// board, red lim posts with chồng-rường blocks, curved brown-red ngói roof
+// (main = double roof + gold finial)
 function hall(A, cx, cz, yb, w, d, wallH, over, main) {
   boxT(A, cx, yb, cz, w + 0.7, 0.3, d + 0.7, C.stone);            // plinth
   const yw = yb + 0.3;
-  boxT(A, cx, yw, cz, w, wallH, d, C.wallY);                      // walls
-  boxT(A, cx, yw, cz + d / 2 + 0.04, w * 0.2, wallH * 0.72, 0.1, C.dark);   // door
-  boxT(A, cx, yw + wallH * 0.72, cz + d / 2 + 0.04, w * 0.26, 0.16, 0.12, C.gold);
+  const porch = main ? 1.5 : 0;                                   // open porch (main)
+  const wd = d - porch, wz = cz - porch / 2, zf = wz + wd / 2;    // wall depth/centre/front
+  boxT(A, cx, yw, wz, w, wallH, wd, C.wallY);                     // walls
+  boxT(A, cx, yw, zf + 0.04, w * 0.2, wallH * 0.72, 0.1, C.dark); // door
+  boxT(A, cx, yw + wallH * 0.72, zf + 0.04, w * 0.26, 0.16, 0.12, C.gold);
   for (const s of [-1, 1])                                        // wood windows
-    boxT(A, cx + s * w * 0.31, yw + wallH * 0.28, cz + d / 2 + 0.04, w * 0.13, wallH * 0.38, 0.1, C.wood);
+    boxT(A, cx + s * w * 0.31, yw + wallH * 0.28, zf + 0.04, w * 0.13, wallH * 0.38, 0.1, C.wood);
   for (const s of [-1, 1])                                        // side windows
-    boxT(A, cx + s * (w / 2 + 0.04), yw + wallH * 0.28, cz, 0.1, wallH * 0.38, d * 0.4, C.wood);
-  const nP = main ? 6 : 4;                                        // front posts
+    boxT(A, cx + s * (w / 2 + 0.04), yw + wallH * 0.28, wz, 0.1, wallH * 0.38, wd * 0.4, C.wood);
+  if (main) {                                                     // panels + board [WL06]
+    for (const s of [-1, 1])
+      boxT(A, cx + s * w * 0.42, yw + wallH * 0.40, zf + 0.06, w * 0.15, wallH * 0.42, 0.1, C.red);
+    boxT(A, cx, yw + wallH * 0.80, zf + 0.10, w * 0.34, 0.5, 0.12, C.boardDk);
+  }
+  const nP = main ? 6 : 4;                                        // front lim posts
+  const pw = main ? 0.5 : 0.34;
   for (let k = 0; k < nP; k++) {
     const x = cx + (k - (nP - 1) / 2) * (w / (nP + 0.6));
-    boxT(A, x, yw, cz + d / 2 + over * 0.55, 0.34, wallH, 0.34, C.red);
+    boxT(A, x, yw, cz + d / 2 + over * 0.55, pw, wallH, pw, C.red);
+    if (main) boxT(A, x, yw + wallH - 0.45, cz + d / 2 + over * 0.55,
+      pw + 0.3, 0.3, pw + 0.3, C.wood);                           // chồng-rường block
   }
   for (const s of [-1, 1]) for (const t of [-0.32, 0.32])         // corner posts
     boxT(A, cx + s * (w / 2 + over * 0.45), yw, cz + t * d, 0.32, wallH, 0.32, C.red);
   const yb2 = yw + wallH;
   boxT(A, cx, yb2, cz, w + 0.55, 0.34, d + 0.55, main ? C.redDk : C.wood); // beam band
   if (!main) {
-    hipT(A, w + 1.7 + over * 2, d + 1.7 + over * 2, wallH * 0.5 + 1.0, cx, yb2 + 0.34, cz, C.tile, C.tileDk);
+    curveRoof(A, w + 1.7 + over * 2, d + 1.7 + over * 2, wallH * 0.5 + 1.0, cx, yb2 + 0.34, cz, C.tile, C.tileDk);
     return;
   }
   // main hall: lower eave skirt, clerestory band, upper roof, gold finial
   hipT(A, w + 3.0, d + 3.0, 1.15, cx, yb2 + 0.34, cz, C.tileLt, null);
   boxT(A, cx, yb2 + 1.0, cz, w * 0.66, 0.75, d * 0.66, C.wallYd);
   boxT(A, cx, yb2 + 1.1, cz, w * 0.5, 0.5, d * 0.5, C.red);
-  hipT(A, w + 1.0, d + 1.0, 1.95, cx, yb2 + 1.75, cz, C.tile, C.tileDk);
+  curveRoof(A, w + 1.0, d + 1.0, 1.95, cx, yb2 + 1.75, cz, C.tile, C.tileDk);
   boxT(A, cx, yb2 + 3.55, cz, 0.3, 0.85, 0.3, C.gold);            // finial
 }
 

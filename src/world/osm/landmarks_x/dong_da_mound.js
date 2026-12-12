@@ -32,6 +32,7 @@ const C = {
   tile: [0.26, 0.29, 0.27], red: [0.55, 0.16, 0.12], stone: [0.66, 0.64, 0.60],
   cream: [0.78, 0.75, 0.68], gold: [0.80, 0.65, 0.25], bronze: [0.45, 0.36, 0.20],
   dark: [0.15, 0.10, 0.08], wood: [0.35, 0.22, 0.14],
+  leaf: [0.27, 0.45, 0.22], leafDk: [0.20, 0.34, 0.17], trunk: [0.35, 0.26, 0.18],
 };
 function acc() { return { p: [], n: [], c: [], u: [] }; }
 function q(A, p0, p1, p2, p3, nx, ny, nz, c) {
@@ -97,13 +98,21 @@ export function build(THREE, o) {
     boxT(A, 0, 8.9, -0.2, 0.4, 0.45, 0.4, C.dark);
     boxT(A, 0.42, 8.3, 0.1, 0.25, 0.9, 0.25, C.dark);
 
-    // Gò Đống Đa mound (SW quadrant): stepped lawn pyramid + stone stele
-    boxT(A, 19, 0.3, -16, 24, 1.4, 24, C.lawn);
-    boxT(A, 19, 1.7, -16, 17, 1.4, 17, C.lawn);
-    boxT(A, 19, 3.1, -16, 10, 1.4, 10, C.lawn);
-    boxT(A, 19, 4.5, -16, 4, 1.2, 4, C.lawn);
-    boxT(A, 19, 5.7, -16, 1.2, 2.2, 0.6, C.stone);
-    boxT(A, 19, 7.9, -16, 1.6, 0.3, 0.9, C.stone);
+    // Gò Đống Đa mound (SW quadrant): Y08 realism pass — the real gò is a
+    // SOFT grassy burial hill, not a ziggurat; 5 low broad tiers (28->4 m)
+    // read as a mound, stone stele on top.
+    boxT(A, 17, 0.3, -16, 28, 0.9, 28, C.lawn);
+    boxT(A, 17, 1.2, -16, 22, 0.9, 22, C.lawn);
+    boxT(A, 17, 2.1, -16, 16, 0.9, 16, C.lawn);
+    boxT(A, 17, 3.0, -16, 10, 0.9, 10, C.lawn);
+    boxT(A, 17, 3.9, -16, 4, 0.8, 4, C.lawn);
+    boxT(A, 17, 4.7, -16, 1.2, 2.2, 0.6, C.stone);
+    boxT(A, 17, 6.9, -16, 1.6, 0.3, 0.9, C.stone);
+    // Y08: mature shade trees ring the plaza (the real precinct is leafy);
+    // kept off the N gate axis and clear of the mound (x 3..31, z -30..-2)
+    tree(A, -27, 27, 3.6); tree(A, 27, 27, 3.4);
+    tree(A, -29, 3, 3.2); tree(A, 29, 3, 3.5);
+    tree(A, -27, -27, 3.8); tree(A, 0, -30, 3.4);
 
     const geo = finish(THREE, A);
     const tris = geo.attributes.position.count / 3;
@@ -125,4 +134,13 @@ function finish(THREE, A) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(A.u, 2));
   g.computeBoundingSphere();
   return g;
+}
+
+// Y08: plaza shade tree (trunk + 3 canopy boxes), base at plaza top y=0.3
+function tree(A, x, z, s) {
+  const y0 = 0.3, t = 2.6 * s / 3.2;
+  boxT(A, x, y0, z, 0.5, t, 0.5, C.trunk);
+  boxT(A, x, y0 + t, z, s, 1.3 * s / 3.2, s, C.leaf);
+  boxT(A, x, y0 + t + 1.3 * s / 3.2, z, s * 0.7, 1.1 * s / 3.2, s * 0.7, C.leafDk);
+  boxT(A, x + (x > 0 ? -0.9 : 0.9), y0 + 2.2 * s / 3.2, z - 0.8, s * 0.45, 0.9 * s / 3.2, s * 0.45, C.leafDk);
 }

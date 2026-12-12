@@ -1,11 +1,11 @@
 // Phố Hàng Giấy — street profile, group A (format: profiles.js).
-// Basis: pho_12 street-level ref + OQ facts (reference notes
+// Basis: pho_12 street-level ref + OQ facts (generations/REF_NOTES_phoco.md
 // §3); per-street photos unreachable (Wikimedia blocked, §1) — shop kinds use
 // established Old Quarter trade character, values verified by game shots.
 export default {
   name: 'Phố Hàng Giấy',
   aliases: [],
-  refs: ['pho_12.jpg (cn.bing+weserv, see reference notes)'],
+  refs: ['ref/pho_12.jpg (cn.bing+weserv, see REF_NOTES_phoco.md)'],
   district: 'oq',
   roadWidth: 4.5, sidewalk: 0.8,
   oneway: false,

@@ -23,26 +23,200 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SpatialHash } from '../20_city.js';
 import { mulberry32 } from '../../core/00_const.js';
 import { makeTextures, makePBR } from '../21_textures.js';
-import { buildHouseMeshes } from './houses.js';
-import { buildDistrictHouses } from './district_houses.js';
+import { houseMeshesGen } from './houses.js';
+import { districtHousesGen } from './district_houses.js';
 import { buildScenery, hideSceneryBuilding, nearestRingTo } from './scenery.js';
 import { setIconData, iconHide, iconPois, buildIcons } from './landmarks.js';
+import { buildMetro } from './metro.js';
+import { initPhoCo } from './pho_co/index.js'; // PC01 (WAVE 18): Old Quarter registry root — missing in v9 assembly, ReferenceError killed every OSM boot
 import { setPlaces, placeHide, buildPlaces } from './places.js';
+import { hf03SetSchools, hf03TakeSchools, hf03CivicExtra, hf03Colliders, hf03YardRings } from './hf03_schools.js'; // HF03: real primary schools around Hoan Kiem
+import { parkHide, buildPark } from './parks/cv02.js'; // CV02 Indira Gandhi park grounds
+import { parkHide5, buildParks5 } from './parks/cv05.js'; // CV05 four gardens grounds
+import { parkHide1, buildPark1 } from './parks/cv01.js'; // CV01 Vườn bách thảo grounds
+import { buildParkCv04 } from './parks/cv04.js'; // WAVE 8 CV04: park furniture
+import { parkHide as parkHide6, buildPark as buildPark6 } from './parks/cv06.js'; // CV06 (fp3) WAVE 8: four flower gardens
+import { parkHide as cv07ParkHide, buildPark as buildPark07 } from './parks/cv07.js'; // CV07: 4 hoa-vien parks (WAVE 8)
+import { parkHide as cv09ParkHide, buildPark as buildPark09 } from './parks/cv09.js'; // CV09: Con Voi / Van Xuan / Cua Nam / Phung Hung gardens
+import { parkHide as parkHide10, buildPark as buildPark10 } from './parks/cv10.js'; // CV10 (fp3) WAVE 8: four gardens
+import { parkHide as parkHide11, buildPark as buildPark11 } from './parks/cv11.js'; // CV11 (fp3) WAVE 8: four flower gardens
+import { parkHide as cv12ParkHide, buildPark as buildPark12 } from './parks/cv12.js'; // CV12: 4 hoa-vien parks (WAVE 8)
+import { parkHide as parkHide13, buildPark as buildPark13 } from './parks/cv13.js'; // CV13 (fp3) WAVE 8: four flower gardens
+import { parkHide as parkHide14, buildPark as buildPark14 } from './parks/cv14.js'; // CV14 (fp7) WAVE 8: Vườn hoa Yersin
+import { fixOverlaps } from './house_overlap_fix.js'; // Z04: worst-300 overlap fix list (drop/shrink)
+import { makeWaterHide } from './water_clear_fix.js'; // AU08
+import { buildRoadSegs, addAssetRoads, clearRoads, fixPlacesRings } from './road_clear_fix.js'; // TR02: common road-clear check (a generated house must never land on a road)
+import { buildRailway } from './railway.js'; // Z23: ballast + twin rails + sleepers + crossings
 import { buildAllLandmarkX } from './landmarks_x/index.js';
 import { makeStreetKit } from './street.js';
 import { makeDecorKit } from './decor.js';
+import { hf04Wire } from './hf04_life.js'; // HF04: runtime pavement life merged into the decor kit
+import { buildParkFurniture } from './parks.js'; // Z12: trees/benches/paths in OSM green parks
 import { makePlotsKit } from './plots.js'; // B02: JSON plot-fill dressing (yard/tree/alley_house), mirrors the decor kit lifecycle
 import { setStreetIndex, roadWidthAt } from './profiles.js';
+import { setRoadGraph } from './trunk_guard.js'; // TR01: trunk-on-carriageway guard
 import { buildHouseKit, houseKitReady, setKitNightU } from './house_kit_build.js'; // I01: kit houses on vacant street lots
+import { buildLotteApron, lottePodiumRing } from './lotte_apron.js'; // Z18: Lotte block apron + podium kit-ring
 import { buildStreetLamps } from './lamps.js';
+import { buildMainStreetLights } from './lamps_main.js'; // Z24: map-wide lamps + poles/cables
 import { driveNight, nightGlobes } from './night.js';
 import { createLookup } from './lookup.js';
 import { create as createMinimap } from './minimap.js';
 import { create as createStreetSigns } from './street_signs.js';
 import { create as createTrafficLights } from './traffic_lights.js'; // R02
+import { buildFarSkyline } from './far_skyline.js'; // E02: far-distance skyline
 import { buildWaterSurface } from './water_surface.js'; // [qa17-water]
 import { chunkGroup, createLod } from './lod.js'; // perf: spatial chunks + distance LOD
+import { flattenBridgeJunctions, addBridgeDetail } from './bridge_detail.js'; // [n08]
 import { districtCivicPass } from './district_civic.js';
+import { applyTileZoning, applyFootprintClearance, setLandmarkRings } from './zones.js'; // ZN00: zoning engine (WAVE 14) + AU07 footprint clearance (WAVE 16)
+import { zoneVillaPass } from './zone_villa.js'; // ZN02: villa rule (embassy + french)
+import { zoneStatePass } from './zone_rules.js';
+import { zoneKttDecorPass } from './zone_ktt_decor.js'; // ZP03: ktt cage balconies + courtyard trees
+import './zone_tube.js'; // ZP02: tube rule handler self-registers into the ZN00 engine (WAVE 16)
+
+// ---- MP11 (WAVE 17): traffic-signal poles at real major junctions ----
+// 25_traffic.js consumes city.lightsPoles for its pole + lamp state machine and
+// the NPC stop-on-red behaviour; OSM mode returned [] so the fallback scattered
+// ~48 poles at raw 'j' node centres, i.e. ON the carriageway. MP11 fills it from
+// the OSM road graph: a 'j' node whose incident (non-bridge) arms are ALL major
+// roads (motorway/trunk/primary/secondary incl. links) gets ONE signal pole on
+// the kerb corner -- the diagonal pair R02's dynamic mast-arms do NOT use (MP11
+// takes wedges (A,-B)/(-A,B); R02 uses (A,B)/(-A,-B)), so the two systems never
+// share a pole spot. Clearance guard (v2): >= w/2 + 0.8 m from EVERY nearby edge
+// (global 50 m grid; gate mp11gate1 found v1 poles inside an ADJACENT road's
+// carriageway band -- incident-arms-only clearance missed those), >= 6 m from the
+// junction centre, 15 m dedup. Pure data -- 25_traffic's
+// three instanced meshes already exist (fallback capacity), draw calls unchanged.
+const MP11_MAJOR = {
+  motorway: 1, trunk: 1, primary: 1, secondary: 1,
+  motorway_link: 1, trunk_link: 1, primary_link: 1, secondary_link: 1,
+};
+const MP11_MARGIN = 1.7;  // kerb offset past the carriageway edge (m)
+const MP11_CLR = 0.8;     // extra clearance from any incident edge (m)
+const MP11_SIN = 0.34;    // min |sin| between chosen arms (~20 deg skew)
+const MP11_MINC = 6.0;    // min distance from the junction centre (m)
+const MP11_DEDUP = 15.0;  // two junctions on one kerb: keep the first (m)
+
+function mp11SignalPoles(nodes, edges) {
+  const inc = nodes.map(() => []);
+  for (let i = 0; i < edges.length; i++) {
+    const e = edges[i];
+    if (e.bridge) continue;
+    if (e.a >= 0 && e.a < nodes.length) inc[e.a].push(i);
+    if (e.b >= 0 && e.b < nodes.length) inc[e.b].push(i);
+  }
+  const poles = [];
+  const segDist = (px, pz, ax, az, bx, bz) => {
+    const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+    let t = L2 < 1e-9 ? 0 : ((px - ax) * dx + (pz - az) * dz) / L2;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+  };
+  const clearOf = (cx, cz, es) => {
+    for (const i of es) {
+      const e = edges[i];
+      const a = nodes[e.a], b = nodes[e.b];
+      if (segDist(cx, cz, a.x, a.z, b.x, b.z) < (e.w || 7) / 2 + MP11_CLR) return false;
+    }
+    return true;
+  };
+  // v2: global clearance -- bucket every non-bridge edge into 50 m grid cells by
+  // bbox (padded 15 m >= max w/2 + CLR), so a candidate can be tested against ALL
+  // roads near it, not just its own junction's arms.
+  const CELL = 50, gk = (gx, gz) => (gx + 200) * 4096 + (gz + 200);
+  const grid = new Map();
+  for (let i = 0; i < edges.length; i++) {
+    const e = edges[i];
+    if (e.bridge) continue;
+    const a = nodes[e.a], b = nodes[e.b];
+    const pad = 15;
+    const gx0 = Math.floor((Math.min(a.x, b.x) - pad) / CELL), gx1 = Math.floor((Math.max(a.x, b.x) + pad) / CELL);
+    const gz0 = Math.floor((Math.min(a.z, b.z) - pad) / CELL), gz1 = Math.floor((Math.max(a.z, b.z) + pad) / CELL);
+    for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+      const k = gk(gx, gz);
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(i);
+    }
+  }
+  const clearGlobal = (cx, cz, es) => {
+    if (!clearOf(cx, cz, es)) return false;
+    const gx = Math.floor(cx / CELL), gz = Math.floor(cz / CELL);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const arr = grid.get(gk(gx + dx, gz + dz));
+      if (!arr) continue;
+      for (const i of arr) {
+        if (es.indexOf(i) >= 0) continue; // already covered by clearOf
+        const e = edges[i];
+        const a = nodes[e.a], b = nodes[e.b];
+        if (segDist(cx, cz, a.x, a.z, b.x, b.z) < (e.w || 7) / 2 + MP11_CLR) return false;
+      }
+    }
+    return true;
+  };
+  for (let n = 0; n < nodes.length; n++) {
+    if (nodes[n].type !== 'j') continue;
+    const es = inc[n];
+    if (es.length < 2) continue;
+    let allMajor = true;
+    for (const i of es) if (!MP11_MAJOR[edges[i].kind]) { allMajor = false; break; }
+    if (!allMajor) continue;
+    // arm unit vectors (pointing away from the junction) + carriageway half widths
+    const arms = [];
+    for (const i of es) {
+      const e = edges[i];
+      const f = e.b === n ? e.a : e.b;
+      const ux = nodes[f].x - nodes[n].x, uz = nodes[f].z - nodes[n].z;
+      const L = Math.hypot(ux, uz);
+      if (L < 0.5) continue;
+      arms.push([ux / L, uz / L, (e.w || 7) / 2]);
+    }
+    if (arms.length < 2) continue;
+    // most perpendicular valid arm pair (first wins ties -- deterministic)
+    let best = null;
+    for (let ai = 0; ai < arms.length; ai++) {
+      for (let bi = ai + 1; bi < arms.length; bi++) {
+        const A = arms[ai], B = arms[bi];
+        const s = Math.abs(A[0] * B[1] - A[1] * B[0]);
+        if (s >= MP11_SIN && (best === null || s > best[0])) best = [s, A, B];
+      }
+    }
+    if (!best) continue;
+    const A = best[1], B = best[2];
+    const offA = A[2] + MP11_MARGIN, offB = B[2] + MP11_MARGIN;
+    const x0 = nodes[n].x, z0 = nodes[n].z;
+    const cands = [
+      [x0 + A[0] * offB - B[0] * offA, z0 + A[1] * offB - B[1] * offA],
+      [x0 - A[0] * offB + B[0] * offA, z0 - A[1] * offB + B[1] * offA],
+    ];
+    let chosen = null;
+    for (const c of cands) {
+      if (Math.hypot(c[0] - x0, c[1] - z0) < MP11_MINC) continue;
+      if (clearGlobal(c[0], c[1], es)) { chosen = c; break; }
+    }
+    if (!chosen) {
+      // push a candidate outward (max 3 m), re-checking centre + clearance
+      for (const c of cands) {
+        let px = c[0], pz = c[1];
+        for (let k = 0; k < 4 && !chosen; k++) {
+          const vx = px - x0, vz = pz - z0, L = Math.hypot(vx, vz) || 1;
+          px += (vx / L) * 0.75; pz += (vz / L) * 0.75;
+          if (Math.hypot(px - x0, pz - z0) < MP11_MINC) continue;
+          if (clearGlobal(px, pz, es)) chosen = [px, pz];
+        }
+        if (chosen) break;
+      }
+    }
+    if (!chosen) continue;
+    let dup = false;
+    for (const p of poles) {
+      if (Math.abs(p.x - chosen[0]) < MP11_DEDUP && Math.abs(p.z - chosen[1]) < MP11_DEDUP) { dup = true; break; }
+    }
+    if (dup) continue;
+    poles.push({ x: Math.round(chosen[0] * 100) / 100, z: Math.round(chosen[1] * 100) / 100 });
+  }
+  return poles;
+}
 
 const TILE = 500;
 // classes drawn as pavement ribbons instead of asphalt (narrow / non-motor)
@@ -131,7 +305,11 @@ function faceFront(m) {
   }
 }
 
-export function buildTileMeshes(THREE, mats, data, colliders, ctx) {
+// N05: generator form of the tile build. Every yield is a slice boundary the
+// caller (sliceBuild/runSlices) can pause on; house/district builders take hc
+// (initial chunk size) and self-chunk + yield between chunks. hc = 0 = fully
+// synchronous single pass (boot path + compat wrapper below).
+function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   const group = new THREE.Group();
   const meshes = [];
   const add = (A, mat, noCast) => {
@@ -150,8 +328,14 @@ export function buildTileMeshes(THREE, mats, data, colliders, ctx) {
   const roadA = arr(), paveA = arr(), railA = arr();
   const waterA = arr(), greenA = arr();
   const inLm = (ctx && ctx.inLm) || null; // B1: landmark footprint suppression
+  const deckElev = (ctx && ctx.deckElev) || null; // [MP08] elevated-deck segs for flat-dup ribbon removal
   for (const r of data.roads || []) {
-    const y = ROAD_Y[r.cls] !== undefined ? ROAD_Y[r.cls] : 0.06;
+    // [MP08] skip flat ground ribbons duplicating an elevated flyover deck (road classes
+    // only — footway/path sidewalks under a deck are kept). Chord test first->last pt;
+    // deck-dup roads are straight. Visual only (traffic graph filtered separately above).
+    if (deckElev && !r.bridge && r.pts && r.pts.length >= 2 && !RENDER_ONLY.has(r.cls) &&
+        flatDupDeck(deckElev, r.pts[0][0], r.pts[0][1], r.pts[r.pts.length - 1][0], r.pts[r.pts.length - 1][1], 1.5)) continue;
+    const y = (ROAD_Y[r.cls] !== undefined ? ROAD_Y[r.cls] : 0.06) + (r.dy || 0); // B04: per-record dy tiebreak (<=4mm) kills same-cls junction z-fight
     const A = RENDER_ONLY.has(r.cls) ? paveA : roadA;
     const w = r.width || 5;
     if (!inLm) { pushRibbon(A, r.pts, w, y, 6); continue; }
@@ -170,18 +354,7 @@ export function buildTileMeshes(THREE, mats, data, colliders, ctx) {
     }
     flush();
   }
-  for (const r of data.rail || []) { // ground track only on land (Long Biên deck is landmarks.js)
-    let run = [];
-    const flush = () => { if (run.length > 1) pushRibbon(railA, run, 4.5, 0.065, 6); run = []; };
-    for (let i = 0; i < r.pts.length; i++) {
-      const p = r.pts[i];
-      const q = run.length ? run[run.length - 1] : null;
-      if (ctx && ctx.isWater && (ctx.isWater(p[0], p[1]) ||
-        (q && ctx.isWater((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)))) { flush(); if (!ctx.isWater(p[0], p[1])) run.push(p); continue; }
-      run.push(p);
-    }
-    flush();
-  }
+  // Z23: rail rendering moved to railway.js (buildRailway call after the add() line)
   const cCol = {};
   const colOf = (hex) => cCol[hex] || (cCol[hex] = tintCol(hex, 0, 1));
   for (const w of data.water || []) pushRing(waterA, w.ring, 0.02, colOf(WATER_COL[w.kind] || WATER_COL.lake), THREE);
@@ -189,18 +362,82 @@ export function buildTileMeshes(THREE, mats, data, colliders, ctx) {
   // Nhà ống pass (houses.js): split walls into shopfront units, signs,
   // balconies, roofs; adds its own colliders. Landmark footprints are skipped
   // (scenery.js models them).
-  const bData = { ...data, buildings: (data.buildings || []).filter((b) => !hideSceneryBuilding(b) && !iconHide(b) && !placeHide(b)) };
-  districtCivicPass(THREE, group, meshes, bData, colliders); // D2: villa / civic / tower district pass
-  const houses = buildHouseMeshes(THREE, mats, bData, colliders, ctx) || [];
+  const waterHide = makeWaterHide(data.water); // AU08
+  const bFil = (data.buildings || []).filter((b) => b.kind !== 'houseboat' && !waterHide(b) && !hideSceneryBuilding(b) && !iconHide(b) && !placeHide(b) && !parkHide1(b) && !parkHide(b) && !parkHide5(b) && !parkHide6(b) && !cv07ParkHide(b) && !cv09ParkHide(b) && !parkHide10(b) && !parkHide11(b) && !cv12ParkHide(b) && !parkHide13(b) && !parkHide14(b)); // N09: houseboats -> river_isle.js
+  const bData = { ...data, buildings: clearRoads(fixOverlaps(bFil, ctx && ctx.key), data.roads, ctx).buildings }; // TR02: road-clear common check (shrink/shift/skip houses standing on a carriageway) AFTER Z04
+  const hf03Plots = hf03TakeSchools(bData); // HF03: pull real school plots out of the civic/house passes
+  const hf03Geos = hf03CivicExtra(THREE, hf03Plots, data, ctx && ctx.key);
+  if (hf03Plots.length) hf03Colliders(colliders, hf03Plots);
+  const zoning = applyTileZoning(bData, data); // ZN00: ONE zoning pass (annotate + global drop/lawn + handler actions) before civic/houses
+  applyFootprintClearance(bData, data); // AU07: footprint-level road clearance (shrink-to-clear; deep-in-road drop) after the centroid pass
+  for (const s of zoning.lawnSpots) { const lr = []; for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; lr.push([s.x + Math.cos(a) * s.r, s.z + Math.sin(a) * s.r]); } pushRing(greenA, lr, 0.04, colOf(GREEN_COL.park), THREE); } // ZN00 lawns reuse the green accumulator (no new materials/draw calls)
+  zoneKttDecorPass(THREE, group, meshes, bData, data); // ZP03: cage balconies + courtyard trees (after zoning, before civic pulls slabs out)
+  yield 'civic';
+  zoneStatePass(THREE, group, meshes, bData, colliders); // state zones: offices, gardens, lawns
+  districtCivicPass(THREE, group, meshes, bData, colliders, hf03Geos.length ? hf03Geos : null); // D2: villa / civic / tower district pass (+ HF03 extra)
+  zoneVillaPass(THREE, group, meshes, bData, colliders); // ZN02: villa zones (embassy + french) before nhà ống
+  const houses = (yield* houseMeshesGen(THREE, mats, bData, colliders, ctx, hc)) || [];
   for (const m of houses) { faceFront(m); group.add(m); meshes.push(m); }
-  for (const m of buildDistrictHouses(THREE, mats, bData, colliders, ctx) || []) { group.add(m); meshes.push(m); } // Đợt 3 D1: district housing overlays
-  if (mats.__street) for (const m of mats.__street.tile(THREE, mats, data, ctx && ctx.key)) { faceFront(m); group.add(m); meshes.push(m); }
+  for (const m of (yield* districtHousesGen(THREE, mats, bData, hc)) || []) { group.add(m); meshes.push(m); } // Đợt 3 D1: district housing overlays
+  yield 'street';
+  if (mats.__street) { // N05fix2: delegate to the per-section generator (yields stA..stH reach runSlices)
+    const stOut = yield* mats.__street.tileGen(THREE, mats, data, ctx && ctx.key);
+    for (const m of stOut) { faceFront(m); group.add(m); meshes.push(m); }
+  }
+  yield 'decor';
   if (mats.__decor) for (const m of mats.__decor.tile(THREE, mats, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // I02 street decor: per-instance yaw baked in, no faceFront
-  if (mats.__plots) for (const m of mats.__plots.tile(THREE, mats, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // B02 plot fills: yard/tree/alley_house instanced per tile, yaw baked in, no faceFront
+  for (const m of buildParkFurniture(THREE, data, ctx)) { group.add(m); meshes.push(m); } // Z12 park furniture (trees/benches/paths in OSM green parks; instanced + shared geo, no faceFront)
+  yield 'plots';
+  if (mats.__plots) for (const m of mats.__plots.tile(THREE, mats, data, ctx && ctx.key, ctx)) { group.add(m); meshes.push(m); } // B02 plot fills: yard/tree/alley_house instanced per tile, yaw baked in, no faceFront; TR02: ctx carries roadSegs for the alley-house road check
   add(roadA, mats.road, true); add(paveA, mats.pave, true); add(railA, mats.rail, true);
+  if (data.rail && data.rail.length) for (const m of buildRailway(THREE, data, ctx)) { group.add(m); meshes.push(m); }
   add(waterA, mats.water, true); add(greenA, mats.green, true);
   // shared (module-cached) geometries must survive tile unloads
   return { group, geos: meshes.filter((m) => !m.userData.shared).map((m) => m.geometry) };
+}
+
+// N05: sync drain (hc = 0 => no yields fire) — identical output to the old
+// monolithic buildTileMeshes; export kept for compatibility/other callers.
+export function buildTileMeshes(THREE, mats, data, colliders, ctx) {
+  const it = buildTileMeshesGen(THREE, mats, data, colliders, ctx, 0);
+  let r = it.next();
+  while (!r.done) r = it.next();
+  return r.value;
+}
+
+// N05 slice runner: pulls the generator in ~50 ms work slices, yielding to the
+// event loop between slices so the main thread never blocks longer than one
+// slice (target: 50 ms per frame). sliceTail serializes concurrent tile
+// builds — two tiles streaming at once must not stack their slices.
+const SLICE_MS = 50;
+let sliceMax = 0, sliceSlices = 0, sliceTail = Promise.resolve();
+// N05fix: worst ms per phase tag — which segment blows the sliceMsMax cap.
+// Tag = the yield value that STARTED the segment ('boot' = first segment;
+// string yields: boot(prologue) civic h h_wall h_sign h_shop h_dress d
+// street decor plots). Numeric yields keep the previous tag.
+const sliceTags = {};
+const sleep0 = () => new Promise((r) => setTimeout(r, 0));
+function runSlices(it) {
+  return (async () => {
+    let work = 0, acc = 0, tag = 'boot';
+    for (;;) {
+      const t0 = performance.now();
+      const r = it.next();
+      const dt = performance.now() - t0;
+      if (dt > sliceMax) sliceMax = dt;
+      if (!(dt <= (sliceTags[tag] || 0))) sliceTags[tag] = dt;
+      sliceSlices++;
+      if (r.done) return { value: r.value, workMs: work };
+      if (typeof r.value === 'string') tag = r.value;
+      work += dt; acc += dt;
+      if (acc >= SLICE_MS) { acc = 0; await sleep0(); }
+    }
+  })();
+}
+function sliceBuild(it) {
+  const p = sliceTail.then(() => runSlices(it));
+  sliceTail = p.then(() => {}, () => {});
+  return p;
 }
 
 // ---------- geometry / query helpers ----------
@@ -232,6 +469,35 @@ function segDist2(px, pz, ax, az, bx, bz) {
   t = t < 0 ? 0 : t > 1 ? 1 : t;
   const qx = ax + dx * t - px, qz = az + dz * t - pz;
   return { d2: qx * qx + qz * qz, t };
+}
+
+// [MP08] flat-duplicate-under-flyover removal (WAVE 17). A flat (non-bridge) road
+// whose alignment runs along an ELEVATED drivable deck (>=60% of its length within
+// halfW+1.5 m) is a phantom ground copy of the flyover: it siphons traffic off the
+// deck (breaking "drivable with correct ramps") and z-fights beneath it. deckElev is
+// the elevated-deck segment list (built from nav.bridges); flatDupDeck tests a straight
+// chord against it. Cross-streets passing UNDER a deck (<60% overlap) are untouched.
+// Census 2026-12-11: 4 graph edges + 8 tile road ribbons removed map-wide (footway
+// sidewalks kept); net draw calls <=0 (ribbons only removed, none added).
+function nearDeckAny(segs, x, z, rad) {
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i], lim = s.hw + rad;
+    if (x < Math.min(s.ax, s.bx) - lim || x > Math.max(s.ax, s.bx) + lim ||
+        z < Math.min(s.az, s.bz) - lim || z > Math.max(s.az, s.bz) + lim) continue;
+    if (segDist2(x, z, s.ax, s.az, s.bx, s.bz).d2 <= lim * lim) return true;
+  }
+  return false;
+}
+function flatDupDeck(segs, x0, z0, x1, z1, rad) {
+  const L = Math.hypot(x1 - x0, z1 - z0);
+  if (L <= 0 || !segs.length) return false;
+  const n = Math.max(2, Math.round(L / 3));
+  let hit = 0;
+  for (let k = 0; k < n; k++) {
+    const t = (k + 0.5) / n;
+    if (nearDeckAny(segs, x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, rad)) hit++;
+  }
+  return hit / n >= 0.6;
 }
 
 // drop boxes from a SpatialHash (20_city.js keeps no remove(); ids stay unique)
@@ -278,19 +544,38 @@ export async function buildOsmCity(THREE, opts) {
     if (!r.ok) throw new Error('osm: cannot load ' + f + ' (HTTP ' + r.status + ')');
     return r.json();
   });
-  const [index, graph, nav, lmData, stData] = await Promise.all([get('index.json'), get('graph.json'), get('nav.json'),
-    get('landmarks.json').catch(() => null), get('streets.json').catch(() => null)]);
+  const [index, graph, nav, lmData, stData, hf03Data] = await Promise.all([get('index.json'), get('graph.json'), get('nav.json'),
+    get('landmarks.json').catch(() => null), get('streets.json').catch(() => null), get('hf03_schools.json').catch(() => null)]); // HF03 data optional
+  hf03SetSchools(hf03Data); // HF03: 18 real school plots (null-safe when the file is absent)
+  // TR02: global carriageway network for the road-clear checks = graph.json PLUS the
+  // tile-road asset (assets/osm/road_tile_segs.json, perf_bench/tr02_gen_road_segs.cjs).
+  // A boundary road is recorded in only ONE tile's JSON, so the own-tile view misses it;
+  // the asset makes the full network deterministic at startup. Asset is OPTIONAL
+  // (missing/old tree => graph-only behaviour, never an error).
+  let roadAsset = null;
+  try { const ra = await fetch('assets/osm/road_tile_segs.json'); if (ra.ok) roadAsset = await ra.json(); } catch (e) { /* optional asset */ }
+  const carrSegs = buildRoadSegs(graph);
+  if (roadAsset) addAssetRoads(carrSegs, roadAsset);
   setStreetIndex(stData); // street names -> per-street look profiles (profiles.js)
+  setRoadGraph(graph); // TR01: feed the road graph to the trunk guard (strict w/2 test)
   setIconData(lmData); // real landmark footprints (tools/osm/landmarks.mjs)
   const lmx = await buildAllLandmarkX(THREE, opts); // I03: hand-built landmarks hide the stand-ins under them
   const lmxHit = (x, z) => lmx.placed.some((p) => {
     const c = p.collider;
     return x >= c[0][0] && x <= c[1][0] && z >= c[0][2] && z <= c[1][2];
   });
-  setPlaces(lmData, (x, z) => iconHide({ ring: [[x, z]] }) || lmxHit(x, z)); // named places -> kit.js
+  // TR02: named places standing on a carriageway are shrunk/shifted/skipped at the source
+  // (COPY only — lmData stays original: B1 suppression + lmAllRings consume the untouched rings)
+  const lmDataRC = lmData && Array.isArray(lmData.places)
+    ? Object.assign({}, lmData, { places: fixPlacesRings(lmData.places, carrSegs).places }) : lmData;
+  setPlaces(lmDataRC, (x, z) => iconHide({ ring: [[x, z]] }) || lmxHit(x, z)); // named places -> kit.js
   // I01: landmark footprints keep kit houses off landmark grounds
   const lmRings = lmData && lmData.items
     ? Object.values(lmData.items).filter((it) => it && it.ring).map((it) => it.ring) : [];
+  // Z18: the Lotte ring lives in `places`, not `items`, so it never reached this
+  // grid — its podium footprint does, via the landmark module's own META
+  lmRings.push(lottePodiumRing());
+  for (const r of hf03YardRings()) lmRings.push(r); // HF03: school yards keep kit houses off school grounds
   // B1: landmark footprint rings (items + places) suppress the road ribbons
   // rendered under them. World coords, same space as the tile data.
   const lmAllRings = [];
@@ -300,6 +585,7 @@ export async function buildOsmCity(THREE, opts) {
     for (const p of lmData.places || [])
       if (p && p.ring && p.ring.length > 2) lmAllRings.push(p.ring);
   }
+  setLandmarkRings(lmAllRings); // ZN00: landmark-yard rings for the zone engine's global rule
   const lmGrid = new Map();
   for (const ring of lmAllRings) {
     let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
@@ -394,6 +680,9 @@ export async function buildOsmCity(THREE, opts) {
   if (lmx.group) group.add(lmx.group);
   for (const p of lmx.placed) colliders.add(p.collider[0], p.collider[1], p.collider[2]);
 
+  // MP07: metro viaducts 2A (Cat Linh–Ha Dong) + T3 (Nhon–Hanoi), visual only.
+  { const mt = buildMetro(THREE); if (mt) group.add(mt.group); }
+
   // ground plane (world bounds + margin)
   const wb = index.world || { x0: -5000, z0: -5200, x1: 1900, z1: 2100 };
   const groundG = new THREE.PlaneGeometry(wb.x1 - wb.x0 + 800, wb.z1 - wb.z0 + 800);
@@ -432,6 +721,7 @@ export async function buildOsmCity(THREE, opts) {
   // Long river crossings (Long Biên, Chương Dương) come from OSM as flat ways:
   // lift them to a real deck height over the water, ramping down on land.
   const DECK_H = 8.5;
+  const liftStats = { lifted: 0, skippedHigh: 0 }; // [mp05] lift-gate counters (probe discriminator)
   for (const br of nav.bridges || []) {
     const P = br.pts || [];
     let L = 0, maxY = 0;
@@ -439,7 +729,12 @@ export async function buildOsmCity(THREE, opts) {
       if (i) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
       maxY = Math.max(maxY, P[i][2] || 0);
     }
-    if (L < 600 || maxY > 2) continue;
+    if (L < 600) continue;
+    // [mp05] raw OSM elevation <=4 m on a >600 m river crossing is survey noise: Long
+    // Bien's west footway arrived at maxY 2.4 and was skipped, leaving a flat ribbon
+    // over the water beside the lifted 8.5 m deck. Real elevated structures start
+    // higher (Bưởi viaduct maxY 7.0 -> still skipped here, that is MP08's scope).
+    if (maxY > 4) { liftStats.skippedHigh++; continue; }
     const D = [];
     for (let i = 0; i < P.length - 1; i++) {
       const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -459,18 +754,110 @@ export async function buildOsmCity(THREE, opts) {
         if (wet[i]) { last = acc; dist[i] = 0; } else if (last >= 0) dist[i] = Math.min(dist[i], acc - last);
       }
     }
+    // [mp05] arc length from each end (for the end fade below)
+    const dA = new Array(D.length).fill(0), dB = new Array(D.length).fill(0);
+    for (let i = 1; i < D.length; i++) dA[i] = dA[i - 1] + Math.hypot(D[i][0] - D[i - 1][0], D[i][1] - D[i - 1][1]);
+    for (let i = D.length - 2; i >= 0; i--) dB[i] = dB[i + 1] + Math.hypot(D[i + 1][0] - D[i][0], D[i + 1][1] - D[i][1]);
     br.pts = D.map((p, i) => {
       const t = Math.min(1, Math.max(0, 1 - (dist[i] - 40) / 120));
-      return [p[0], p[1], Math.round(DECK_H * t * t * (3 - 2 * t) * 100) / 100];
+      // [mp05] end fade: when a land approach is shorter than the 160 m water ramp the
+      // smoothstep deck ends at y>0 at the way end and drops a cliff onto the road (Long
+      // Bien east end: y 2.5 in base). Fade the last 100 m to 0 at both ends so the ramp
+      // always meets the road at grade; mid-span is untouched (fade = 1 there).
+      const f = Math.min(1, dA[i] / 100, dB[i] / 100);
+      return [p[0], p[1], Math.round(DECK_H * t * t * (3 - 2 * t) * f * 100) / 100];
     });
+    liftStats.lifted++; // [mp05]
   }
+
+  // Z19: ground-road proximity for pier placement. Piers used to be water-only,
+  // so land viaducts (e.g. the Cầu vượt B decks over the Bưởi ring, y≈7) had
+  // no piers at all and floated over the road. Now piers also go where y>2.5
+  // unless a ground road (non-bridge graph edge, w>=4) is within deckHalf+2 of
+  // the pier point. Census 2026-12-11: +87 land piers map-wide (merged into the
+  // existing single pier mesh — no new draw calls), 25 near-road samples
+  // skipped; the Bưởi decks gain 7 piers (island + approaches).
+  const roadSegs = [];
+  {
+    const gn = graph.nodes || [];
+    for (const e of graph.edges || []) {
+      if (e.bridge) continue;
+      const a = gn[e.a], b = gn[e.b];
+      if (!a || !b) continue;
+      const w = e.w || 7;
+      if (w < 4) continue;
+      roadSegs.push([a.x, a.z, b.x, b.z, w / 2]);
+    }
+  }
+  const nearRoad = (x, z, deckHalf) => {
+    const m = deckHalf + 2;
+    for (const s of roadSegs) {
+      const hw = s[4];
+      if (x < Math.min(s[0], s[2]) - hw - m || x > Math.max(s[0], s[2]) + hw + m ||
+        z < Math.min(s[1], s[3]) - hw - m || z > Math.max(s[1], s[3]) + hw + m) continue;
+      const r = segDist2(x, z, s[0], s[1], s[2], s[3]);
+      if (r.d2 <= (hw + m) * (hw + m)) return true;
+    }
+    return false;
+  };
+
+  // [n08] flatten raw-ele ramp connectors + snap deck-way ends to road level
+  flattenBridgeJunctions(nav);
 
   // bridges (global, from nav.json — tiles exclude bridge ways)
   const bridgeSegs = [];
   const bRoadA = arr(), bPaveA = arr(), pierGeos = [];
+  // MP09: The Húc footbridge (Thê Húc, Hồ Gươm) becomes WALKABLE. landmarks.js
+  // theHuc() draws an arched deck — yAt(t) = 0.55 + 2.4·sin(πt), peak 2.95 m,
+  // walkway strip top +0.20, plan bow L·0.03 ≈ 1.39 m — but the nav pts are
+  // flat y=0 and footbridges were excluded from bridgeSegs (drivable-only),
+  // so the player walked at water level THROUGH the arch and drowned on the
+  // low ends. Push arch-matched chord segments into bridgeSegs (max lateral
+  // bow 1.39 + half-deck 1.3 < lim w/2+2 = 3.3) and add two bowed poly rail
+  // strips (posts ±rl=1.2 about the bowed centreline; strip 1.05..1.35 out)
+  // so the walkway is enclosed. Constants mirror landmarks.js theHuc().
+  const HUC = { a: [52.3, -215.5], b: [6.3, -220] }; // shore end ↔ island end
+  const hucIs = (br) => {
+    if (!br || br.cls !== "footway" || !br.pts || br.pts.length < 2) return false;
+    const p = br.pts[0], q = br.pts[br.pts.length - 1];
+    return (Math.hypot(p[0] - HUC.a[0], p[1] - HUC.a[1]) < 6 &&
+            Math.hypot(q[0] - HUC.b[0], q[1] - HUC.b[1]) < 6) ||
+           (Math.hypot(p[0] - HUC.b[0], p[1] - HUC.b[1]) < 6 &&
+            Math.hypot(q[0] - HUC.a[0], q[1] - HUC.a[1]) < 6);
+  };
+  const hucWalk = () => {
+    const A = HUC.a, B = HUC.b;
+    const dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz);
+    const nx = -(dz / L), nz = dx / L;
+    const yAt = (t) => 0.55 + 2.4 * Math.sin(Math.PI * t) + 0.2; // walkway top
+    const bow = L * 0.03;
+    for (let i = 0; i < 12; i++) {                                // walkable arch
+      const t0 = i / 12, t1 = (i + 1) / 12;
+      bridgeSegs.push({
+        ax: A[0] + dx * t0, az: A[1] + dz * t0,
+        bx: A[0] + dx * t1, bz: A[1] + dz * t1,
+        ay: yAt(t0), by: yAt(t1), w: 2.6,
+      });
+    }
+    for (const s of [-1, 1]) {                                    // rail colliders
+      const ring = [];
+      const rail = (t, off) => {
+        const o = bow * Math.sin(Math.PI * t) + s * off;
+        return [A[0] + dx * t + nx * o, A[1] + dz * t + nz * o];
+      };
+      for (let i = 0; i <= 16; i++) ring.push(rail(i / 16, 1.35));
+      for (let i = 16; i >= 0; i--) ring.push(rail(i / 16, 1.05));
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const p of ring) {
+        if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0];
+        if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1];
+      }
+      colliders.add([x0, 0, z0], [x1, 5.5, z1], ring);
+    }
+  };
   for (const br of nav.bridges || []) {
     pushRibbon(br.drivable ? bRoadA : bPaveA, br.pts, br.w || 6, (i, p) => p[2], 6);
-    if (!br.drivable) continue;
+    if (!br.drivable) { if (hucIs(br)) hucWalk(); continue; }
     for (let i = 0; i < br.pts.length - 1; i++)
       bridgeSegs.push({ ax: br.pts[i][0], az: br.pts[i][1], bx: br.pts[i + 1][0], bz: br.pts[i + 1][1], ay: br.pts[i][2], by: br.pts[i + 1][2], w: br.w || 6 });
     let carried = 0, next = 45;
@@ -482,7 +869,7 @@ export async function buildOsmCity(THREE, opts) {
         const t = (next - carried) / L;
         const x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t;
         const y = p[2] + (q[2] - p[2]) * t;
-        if (y > 2.5 && isWater(x, z)) {
+        if (y > 2.5 && (isWater(x, z) || !nearRoad(x, z, (br.w || 6) / 2))) {
           const g = new THREE.BoxGeometry(2.2, y + 0.5, 2.2);
           g.translate(x, (y + 0.5) / 2 - 0.5, z);
           pierGeos.push(g);
@@ -510,6 +897,10 @@ export async function buildOsmCity(THREE, opts) {
   }
   for (const m of [mkMesh(THREE, bRoadA, mats.road, false), mkMesh(THREE, bPaveA, mats.pave, false)])
     if (m) group.add(m);
+  // [n08] CD bridge detail — concrete folds into the pier merge below (+0 calls),
+  // cables add exactly one merged mats.rail mesh (+1 call)
+  // [mp05] pass colliders so the CD parapets also get AABBs (+0 draw calls)
+  addBridgeDetail(THREE, nav, mats, isWater, pierGeos, group, colliders);
   if (pierGeos.length) {
     const pm = mergeGeometries(pierGeos, false);
     if (pm) group.add(new THREE.Mesh(pm, mats.concrete));
@@ -524,7 +915,43 @@ export async function buildOsmCity(THREE, opts) {
 
   // ---- road graph (traffic/pedestrian contract) ----
   const nodes = (graph.nodes || []).map((n) => ({ x: n.x, z: n.z, type: n.t || 'p' }));
-  const edges = (graph.edges || []).map((e) => ({ a: e.a, b: e.b, kind: e.kind || 'street', w: e.w || 7, oneway: e.oneway, bridge: e.bridge }));
+  // [MP08] elevated-deck segment list (drivable nav bridges, y>2.5 parts) — the
+  // authoritative flyover alignments. Built once from nav.bridges (independent of
+  // bridgeSegs so footbridge/ramp detail passes can't leak in).
+  const deckElev = [];
+  for (const br of (nav.bridges || [])) {
+    if (!br.drivable) continue;
+    const hw = (br.w || 6) / 2, bp = br.pts;
+    for (let i = 0; i < bp.length - 1; i++) {
+      const p = bp[i], q = bp[i + 1];
+      if (p[2] > 2.5 || q[2] > 2.5) deckElev.push({ ax: p[0], az: p[1], bx: q[0], bz: q[1], hw });
+    }
+  }
+  // drop flat ground roads duplicating an elevated deck; connectivity-guarded so no
+  // node is orphaned (both endpoints keep >=1 other edge) and every deck stays reachable
+  const nodeDeg = new Map();
+  for (const e of (graph.edges || [])) { nodeDeg.set(e.a, (nodeDeg.get(e.a) || 0) + 1); nodeDeg.set(e.b, (nodeDeg.get(e.b) || 0) + 1); }
+  const edges = (graph.edges || []).filter((e) => {
+    if (e.bridge || RENDER_ONLY.has(e.cls)) return true;
+    const a = (graph.nodes || [])[e.a], b = (graph.nodes || [])[e.b];
+    if (!a || !b) return true;
+    if ((nodeDeg.get(e.a) || 0) < 2 || (nodeDeg.get(e.b) || 0) < 2) return true; // never orphan
+    return !flatDupDeck(deckElev, a.x, a.z, b.x, b.z, 1.5);
+  }).map((e) => ({ a: e.a, b: e.b, kind: e.kind || 'street', w: e.w || 7, oneway: e.oneway, bridge: e.bridge }));
+  // MP13 — alley-mouth mask for parked-scooter rows: a node with >= 3 incident
+  // edges AND at least one narrow (< 6.6 m) incident edge is a place where an
+  // alley/tube mouth meets another road; street.js keeps bike rows 4 m clear.
+  const mouthNodes = [];
+  {
+    const deg = new Map(), narrowAt = new Map();
+    for (const e of edges) {
+      deg.set(e.a, (deg.get(e.a) || 0) + 1);
+      deg.set(e.b, (deg.get(e.b) || 0) + 1);
+      if (e.w < 6.6) { narrowAt.set(e.a, 1); narrowAt.set(e.b, 1); }
+    }
+    for (const [i, n] of nodes.entries())
+      if ((deg.get(i) || 0) >= 3 && narrowAt.has(i)) mouthNodes.push([n.x, n.z]);
+  }
   const ECELL = 60;
   const edgeGrid = new Map();
   edges.forEach((e, i) => {
@@ -553,12 +980,21 @@ export async function buildOsmCity(THREE, opts) {
     return { x: a.x + (b.x - a.x) * bt, z: a.z + (b.z - a.z) * bt, d: Math.sqrt(bd), i: best };
   }
   // true on a carriageway (within half its width, plus the kerb)
+  // DR01: edges are registered in every cell their bbox (+1 m) overlaps, but the
+  // query used to read only the point's own cell -> an edge whose bbox lies in a
+  // neighbouring cell was missed even when the point was well inside its hw (the
+  // Tràng Tiền tail: samples 2-4 m from edge (436,477)-(468,478) reported off-road
+  // because the edge bbox never entered the query cell). Max hw in graph.json is
+  // 13.7 m << ECELL 60, so the 3x3 neighbourhood is exhaustive.
   function onRoad(x, z) {
-    const cell = edgeGrid.get(Math.floor(x / ECELL) + ',' + Math.floor(z / ECELL));
-    if (!cell) return false;
-    for (const i of cell) {
-      const e = edges[i], a = nodes[e.a], b = nodes[e.b], hw = e.w / 2 + 0.5;
-      if (segDist2(x, z, a.x, a.z, b.x, b.z).d2 < hw * hw) return true;
+    const ci = Math.floor(x / ECELL), cj = Math.floor(z / ECELL);
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      const cell = edgeGrid.get((ci + di) + ',' + (cj + dj));
+      if (!cell) continue;
+      for (const i of cell) {
+        const e = edges[i], a = nodes[e.a], b = nodes[e.b], hw = e.w / 2 + 0.5;
+        if (segDist2(x, z, a.x, a.z, b.x, b.z).d2 < hw * hw) return true;
+      }
     }
     return false;
   }
@@ -584,12 +1020,24 @@ export async function buildOsmCity(THREE, opts) {
 
   // ---- water / ground queries ----
   function waterAt(x, z, y) {
-    if (y !== undefined && y > 2.2 && bridgeYAt(x, z) !== null) return false; // standing on a deck
+    // MP09: deck exemption is surface-relative. The Húc arch ENDS sit at y≈0.75
+    // (below the old absolute 2.2 m floor), so a player on the deck near either
+    // end would drown. On-deck = within 0.4 m above the surface underfoot;
+    // wading in the water below (y≈0) stays water — no bridge deck is that low.
+    if (y !== undefined) {
+      const b = bridgeYAt(x, z);
+      if (b !== null && (y > 2.2 || y > b - 0.4)) return false; // standing on a deck
+    }
     return isWater(x, z);
   }
-  function groundY(x, z) {
+  function groundY(x, z, y0) {
     const y = bridgeYAt(x, z);
-    return y !== null ? y : 0;
+    // DR13: y-gated deck-follow - deck only when the caller's height is
+    // undefined (placement/teleport semantics kept) or within 2.5 m of the
+    // deck (ramp climbs are incremental, gate stays open); consumers passing
+    // UNDER a grade-crossing deck stay on the ground instead of snapping up.
+    if (y !== null && (y0 === undefined || Math.abs(y0 - y) <= 2.5)) return y;
+    return 0;
   }
   function shoreNear(x, z) {
     const cell = gridGet(wGrid, 250, x, z);
@@ -631,7 +1079,7 @@ export async function buildOsmCity(THREE, opts) {
   };
   iconPois(pois);        // ... using the real OSM footprints when available
 
-  const street = makeStreetKit(THREE, mats, TX, { lowfx, pois, lmRings: lmAllRings });
+  const street = makeStreetKit(THREE, mats, TX, { lowfx, pois, lmRings: lmAllRings, mouths: mouthNodes }); // MP13 mouths
   group.add(street.life);
   // I02/I06 runtime decor builder: placement is prebaked offline (tools/
   // bake_decor_tiles.mjs -> assets/osm/decor_tiles/<i>_<j>.json), so preload is
@@ -640,7 +1088,9 @@ export async function buildOsmCity(THREE, opts) {
   // teardown); tiles built after read decor synchronously via the buildTileMeshes hook.
   const decor = makeDecorKit(THREE);
   mats.__decor = decor;
+  group.add(decor.poolGroup); // N04: cross-tile decor pool (one InstancedMesh per kind, distance-culled)
   decor.preload().catch(() => { /* prebake kit never rejects; safety only */ });
+  hf04Wire(decor, stData); // HF04: tea stalls/bike rows/pho carts (oq+alleys), fences+guards around Lăng; no-op if stData missing
 
   // B02 runtime plot-fill builder: same fire-and-forget pattern as decor. When preload
   // completes, fills are added in place to already-loaded tiles (props-only pop-in, no
@@ -724,7 +1174,17 @@ export async function buildOsmCity(THREE, opts) {
         if (!r0 || r0.dead || r0.cols !== cols) return null;
         const it = colliders.add(a, b, poly); cols.push(it); return it;
       };
-      const built = buildTileMeshes(THREE, mats, data, tileCols, { oq: d.oqCenter, TX, isWater, key, inLm });
+      // N05: boot keeps the synchronous build (ready-gate contract: spawn area
+      // complete at ready); streamed tiles run as ~50 ms slices off the main
+      // thread's long-task window. buildMs keeps work semantics either way.
+      const tileCtx = { oq: d.oqCenter, TX, isWater, key, inLm, roadSegs: carrSegs, deckElev }; // TR02: ctx.roadSegs = global carriageway index (carrSegs; Z19 has its own local roadSegs for piers)
+      let built, workMs = 0;
+      if (booting) {
+        built = buildTileMeshes(THREE, mats, data, tileCols, tileCtx);
+      } else {
+        const sb = await sliceBuild(buildTileMeshesGen(THREE, mats, data, tileCols, tileCtx, 32));
+        built = sb.value; workMs = sb.workMs;
+      }
       // I01: kit houses on this tile's vacant street-front lots (async: template
       // builds are module-cached; meshes go in before prepTile/chunk bookkeeping)
       // E03: streaming tiles defer the kit out of the build window — the tile goes
@@ -732,10 +1192,15 @@ export async function buildOsmCity(THREE, opts) {
       // generation guards; boot tiles keep the awaited path so the spawn area is
       // complete at ready). buildMs then measures mesh+prep only.
       const gen = (rec.kitGen = (rec.kitGen || 0) + 1);
-      const kitP = buildHouseKit(THREE, mats, data, tileCols, { key, lmRings });
+      const kitP = buildHouseKit(THREE, mats, data, tileCols, { key, lmRings, graph });
       if (booting) {
         const kit = await kitP;
         if (kit && kit.meshes) for (const m of kit.meshes) built.group.add(m);
+        // HF05: the kit's merged per-tile geometry is NOT shared — register it for
+        // unloadTile's dispose (rec.geos = built.geos below picks it up).
+        if (kit && kit.geos) built.geos = built.geos.concat(kit.geos);
+      // Z18: paved apron bands between the Lotte podium and its service ring (tile t_-9_-1 only)
+      for (const m of buildLotteApron(THREE, mats, data, key)) built.group.add(m);
       } else {
         kitPending++;
         kitP.then((kit) => {
@@ -751,6 +1216,10 @@ export async function buildOsmCity(THREE, opts) {
             }
             r0.group.add(m);
           }
+          // HF05: same dispose registration as the boot path — r0.geos is the
+          // live rec.geos array (the LOD filter above may have replaced it, so
+          // read it through the record, not from built).
+          if (kit && kit.geos && r0.geos) r0.geos.push(...kit.geos);
         }, (e) => { kitPending--; console.warn('osm_city: kit attach failed', key, e && e.message); });
       }
       const ch = lodOn ? chunkGroup(THREE, built.group, CHUNK) : { added: [], removed: [] };
@@ -760,7 +1229,7 @@ export async function buildOsmCity(THREE, opts) {
         for (const g of ch.removed) g.dispose();
       }
       if (lodOn) { prepTile(built.group); lod.mark(built.group); lod.add(key, built.group); }
-      buildMs.push(performance.now() - tb); // perf probe: main-thread hitch per tile build
+      buildMs.push(booting ? performance.now() - tb : workMs); // perf probe: main-thread work per tile build (N05: sliced => work sum, not wall)
       rec.group = built.group; rec.geos = built.geos;
       built.group.userData.tileKey = key; // I02 test/debug: per-tile decor checks (i02_decor_test)
       group.add(rec.group);
@@ -865,7 +1334,28 @@ export async function buildOsmCity(THREE, opts) {
     }
   }
 
+  // [n03] landmarks_x: hard distance cull — hide lmx_* landmark groups beyond
+  // LMX_R m (N03 task: cull landmarks beyond 300 m). Hysteresis band (show
+  // < LMX_SHOW_R, hide > LMX_R) avoids per-frame flip-flop at the boundary.
+  // group.children order is aligned with lmx.placed (same success loop in
+  // buildAllLandmarkX); placed[i].x/z are world coords (lmx group sits at the
+  // osm root origin). Tradeoff: distant skyline silhouettes (>300 m) no
+  // longer render — N03 directive; colliders/physics unaffected.
+  const LMX_R = 300, LMX_SHOW_R = 260;
+  function cullLandmarkX(cx, cz) {
+    if (!lmx.group) return;
+    const ch = lmx.group.children, pl = lmx.placed;
+    const n = Math.min(ch.length, pl.length);
+    for (let i = 0; i < n; i++) {
+      const dx = pl[i].x - cx, dz = pl[i].z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (ch[i].visible) { if (d2 > LMX_R * LMX_R) ch[i].visible = false; }
+      else if (d2 < LMX_SHOW_R * LMX_SHOW_R) ch[i].visible = true;
+    }
+  }
+
   let lastStream = -99;
+  let phoCo = null; // PC01: set in the global block below, streamed from update()
   let booting = true, lastBuild = 0;
   const buildQ = [];
   function update(h, t, camPos) {
@@ -880,9 +1370,12 @@ export async function buildOsmCity(THREE, opts) {
     if (t - lastStream < 0.35) return;
     lastStream = t;
     streamTo(camPos.x, camPos.z);
+    if (phoCo) phoCo.update(camPos.x, camPos.z, t); // PC01: 400 m load / 550 m unload
     group.updateMatrixWorld();
     lod.update(camPos.x, camPos.z);
     if (!lodOn) cullDetail(camPos.x, camPos.z);
+    cullLandmarkX(camPos.x, camPos.z); // [n03] 300 m landmark cull
+    if (mats.__decor && mats.__decor.poolSync) mats.__decor.poolSync(camPos.x, camPos.z); // N04: pool membership = distance cull (both lod modes)
     if (mats.__street) mats.__street.tick(camPos.x, camPos.z, t);
     driveNight(nightU.winNight.value); // lamp globes follow the same night factor
   }
@@ -901,10 +1394,22 @@ export async function buildOsmCity(THREE, opts) {
   {
     const glob = new THREE.Group();
     glob.name = 'osm-global';
+    glob.add(buildPark09(THREE)); // CV09: 4 gardens — paths, beds, trees, benches, boards
     glob.add(buildScenery({ THREE, TX, nav, colliders }));
     glob.add(buildIcons(THREE, colliders, { isWater, deckY: (x, z) => bridgeYAt(x, z) }));
     glob.add(buildPlaces(THREE, colliders));
     glob.add(buildStreetLamps(THREE, nearestRingTo(nav, -12, -206, 700, 30000)).group); // OQ + lake-ring lamps: 2 instanced meshes
+    glob.add(buildPark(THREE)); // CV02: embankment, promenade, trees, benches, lamps, board
+    glob.add(buildPark1(THREE)); // CV01: curbs, promenade, railing, trees, benches, board
+    glob.add(buildParkCv04(THREE).group); // WAVE 8 CV04: Hồ Xã Đàn park furniture
+    glob.add(buildParks5(THREE)); // CV05: footpaths, trees, benches, lamps, railing, boards
+    glob.add(buildPark6(THREE)); // CV06 (fp3) WAVE 8: four flower gardens
+    glob.add(buildPark07(THREE)); // CV07: curb, promenade, entrance paths, trees, benches, lamps, boards
+    glob.add(buildPark10(THREE)); // CV10 (fp3) WAVE 8: four gardens
+    glob.add(buildPark11(THREE)); // CV11 (fp3) WAVE 8: four flower gardens
+    glob.add(buildPark12(THREE)); // CV12: curb, promenade, entrance paths, trees, benches, lamps, boards
+    glob.add(buildPark13(THREE)); // CV13 (fp3) WAVE 8: four flower gardens
+    glob.add(buildPark14(THREE)); // CV14 (fp7) WAVE 8: Vườn hoa Yersin flower garden
     glob.updateMatrixWorld(true);
     if (lodOn) {
       const ch = chunkGroup(THREE, glob, CHUNK * 1.6); // global merged passes span the whole map
@@ -913,14 +1418,20 @@ export async function buildOsmCity(THREE, opts) {
       lod.add('global', glob);
     }
     group.add(glob);
+    group.add(buildFarSkyline(THREE, { isWater, groundY, colliders, roadCheck: (x, z, half) => nearRoad(x, z, half) })); // E02: past loaded tiles; AU10 roadCheck
+    // PC01 (WAVE 18): Old Quarter registry root — NOT inside glob (dynamic, streamed)
+    phoCo = initPhoCo({ THREE, colliders, isWater, groundY, removeColliders });
+    group.add(phoCo.root);
   }
 
+  const lightsPoles = mp11SignalPoles(nodes, edges); // MP11 (WAVE 17)
   return {
     group, colliders, mats,
+    liftStats, // [mp05] bridge lift-gate counters
     osm: createLookup({ lm: lmData, st: stData, nearest, groundY }), // place()/street() lookup
     roads: { nodes, edges, rings: d.rings || [], nearest, randomPoint, onRoad },
     pois, poisAll: nav.pois || [],
-    lightsPoles: [], oqFaces: [], roofSpots: [],
+    lightsPoles, oqFaces: [], roofSpots: [],
     roadMat: mats.road, shopMat,
     nightU,
     waterAt, groundY, shoreNear,
@@ -931,7 +1442,9 @@ export async function buildOsmCity(THREE, opts) {
     tileStats: () => ({ loaded: loadedKeys.size, total: tiles.size, loading: inflight,
       colliders: colliders.items.reduce((n, it) => n + (it ? 1 : 0), 0),
       builds: buildMs.length, buildMsMax: Math.round(Math.max(0, ...buildMs)),
-      buildMsAvg: buildMs.length ? Math.round(buildMs.reduce((a, b) => a + b, 0) / buildMs.length) : 0, kitPending }),
+      buildMsAvg: buildMs.length ? Math.round(buildMs.reduce((a, b) => a + b, 0) / buildMs.length) : 0, kitPending,
+      sliceMsMax: Math.round(sliceMax), slices: sliceSlices,
+      sliceTags: Object.fromEntries(Object.entries(sliceTags).map(([k, v]) => [k, Math.round(v)])) }), // N05: per-segment wall ms + segment count + N05fix per-phase worst ms
     // map UI addons (street minimap + HUD street name, then the blue plates that use it)
     createAddons(ctx) {
       const out = [];

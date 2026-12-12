@@ -2,7 +2,7 @@
 // format: profiles.js). Add one import per street:
 //   import hangDao from './hang-dao.js';
 //   export default [hangDao];
-// Only the owner of group D (streets-d) edits this file.
+// Only the Qwen worker owning group D (streets-d) edits this file.
 import nguyenChiThanh from './nguyen-chi-thanh.js';
 import hoangHoaTham from './hoang-hoa-tham.js';
 import auCo from './au-co.js';

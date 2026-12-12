@@ -13,12 +13,12 @@ export default {
     weathering: 0.5, balcony: 0.5, shutters: 0.45, ac: 0.5, plants: 0.45,
   },
   shops: {
-    kinds: ['cửa hàng', 'quán ăn', 'tiệm tạp hóa', 'văn phòng'],
+    kinds: ['tiệm bia hơi', 'quán nhậu', 'tiệm tạp hóa', 'văn phòng'],
     signStyle: 'both',
-    names: ['Tạp Hóa', 'Quán ăn', 'Cửa hàng', 'Văn phòng'],
-    awning: 0.45, lanterns: 0.15, open: 0.55,
+    names: ['Quán Bia Hơi', 'Quán Nhậu', 'Tạp Hóa', 'Văn phòng'],
+    awning: 0.55, lanterns: 0.3, open: 0.55,
   },
-  street: { wires: 0.6, parkedScooters: 0.6, stools: 0.15, trees: 0.5, vendors: 0.2, lanternsAcross: false },
-  landmarks: ['Gần Phố Xuân Diệu về phía tây', 'Gần Cầu Giấy về phía đông'],
-  notes: 'Trục dân cư dài cũ-nay xen kẽ: nhà ống 3-7 tầng pastel xen block căn hộ, shop mặt phố dày vừa, lề 4 m cây xanh rải, dây điện trung bình.',
+  street: { wires: 0.6, parkedScooters: 0.6, stools: 0.45, trees: 0.5, vendors: 0.35, lanternsAcross: false },
+  landmarks: ['Gần Phố Xuân Diệu về phía tây', 'Gần Cầu Giấy về phía đông', 'Nhiều ngõ hẹp hai bên trục - đặc trưng phố cũ', 'Quán bia hơi ven đường: ghế nhựa thấp, bàn nhỏ, thùng bia'],
+  notes: 'Trục dân cư dài cũ-nay xen kẽ: nhà ống 3-7 tầng pastel xen block căn hộ, shop mặt phố dày vừa, lề 4 m cây xanh rải, dây điện trung bình. PH28: file decor mới 306 item - cụm bia hơi (ghế nhựa + bàn thấp + thùng bia + bảng menu + dải đèn) dày ở đoạn đông/trung tâm (x >= -3500, gần giao cận Thụy Khuê ở đầu đông - chords: seg ~100 cách Thụy Khuê ~61 m, hai trục song song không cắt), đoạn tây nam kéo dài (6 ways, 246 seg) yên hơn: cây chậu + xe máy + biển thưa. Ngõ hẹp hai bên mật độ cao trong streets.json (Ngõ 33/51/55/67/97/173/189/515 + ngách). Profile: roadWidth 18/sidewalk 4/house giữ nguyên để không đổi hình học.',
 };

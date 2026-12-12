@@ -168,6 +168,25 @@ class Parts {
 }
 
 // ---------- the model (local, front = +Z = east-ish, origin = OBB centre) ----------
+// Y11 forecourt: paved slab in front of the gate, brick wall stubs with tile
+// coping along both flanks (the real gate keeps wall remnants), corner trees
+// and planter boxes — photos ct-26/ct-57 show the gate alone on a bare lot.
+function drawGrounds(P) {
+  P.box(30, 0.12, 20, 0, 0, 13, 0xa8a294);            // forecourt paving
+  P.box(6, 0.14, 4.5, 0, 0, 5.6, C.pave);             // flush strip at the gate
+  for (const s of [-1, 1]) {
+    P.box(0.6, 2.6, 14, s * 10.5, 0, 9, C.wallDk);    // wall stub
+    P.box(0.9, 0.22, 14.3, s * 10.5, 2.6, 9, C.tileDk); // tile coping
+    P.box(1.6, 0.7, 1.6, s * 6.5, 0, 8.5, C.stone);   // planter box
+    P.put(new T.IcosahedronGeometry(0.95, 1).translate(s * 6.5, 1.15, 8.5), 0x5c8a42);
+  }
+  for (const [tx, tz] of [[-12.5, 19], [12.5, 19], [-12.5, 7], [12.5, 7]]) {
+    P.put(new T.CylinderGeometry(0.22, 0.3, 2.6, 6).translate(tx, 1.3, tz), 0x6b4a32);
+    P.put(new T.IcosahedronGeometry(1.9, 1).translate(tx, 3.6, tz), 0x5c8a42);
+    P.put(new T.IcosahedronGeometry(1.2, 1).translate(tx + 0.8, 2.6, tz - 0.6), 0x6f9c4c);
+  }
+}
+
 function drawGate(P) {
   const HW = 8.3, HD = 4.0, WT = 0.6;    // body half width/depth, wall thickness
   const H1 = 5.4;                        // body wall top (cornice base)
@@ -231,6 +250,7 @@ export function build(THREE, o) {
   try {
     const P = new Parts();
     drawGate(P);
+    drawGrounds(P); // Y11
     const bkt = new Bkt();
     for (const [g, hex] of P.list) bkt.add(g, hex);
     const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness:0.02, side: T.DoubleSide });

@@ -18,6 +18,8 @@ import { mulberry32 } from '../../core/00_const.js';
 import { buildTemplate, loadTemplate } from './house_kit/_index.js';
 import { applyParts as wallFx } from './house_kit/wallfx.js';
 import { normName, streetNameAt } from './profiles.js';
+import { lotAllowed } from './zones.js'; // ZN00: rule veto for vacant-lot kit anchors
+import { mergeTransformed } from './merge_geo.js'; // HF05: per-tile kit merge
 
 const VARIANTS = 2;      // seeded size variants per template id
 const STEP = 5.5;        // m between lot anchors along a road
@@ -29,9 +31,39 @@ const GAP = 0.3;         // m margin between placed house rects
 const DEDUP = 5;         // m centre-cell dedup
 const ID_RE = /^[a-z0-9_]{1,64}$/;
 
+// TR03 common check: vehicular classes whose graph.json edges must block kit lots
+// (same class set as perf_bench/tr02_audit.cjs); tile JSON roads are already in the
+// grid via buildGrid's data.roads loop.
+const CARR_CLS = new Set(['primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary',
+  'tertiary_link', 'residential', 'service', 'living_street', 'unclassified', 'trunk',
+  'trunk_link', 'track', 'pedestrian']);
+
 const mixCache = new Map();   // slug  -> Promise<rawMix|null>
 const resCache = new Map();   // slug  -> Promise<Array<[id, weight]>|null>
 const varCache = new Map();   // 'id#v' -> Promise<{parts,w,d,h}|null>
+
+// Z06 (facade repetition): kit colours are baked per template, so two adjacent
+// lots drawing the same template id read as pixel clones. Reject an id already
+// used by a neighbour within 16 m and reroll (existing 3-attempt loop). The
+// local `placedIds` check is deterministic; RECENT is a cross-tile spatial hash
+// (24 m cells) so a tile seam never clones either. World is static -> no prune.
+const RECENT = new Map();     // 'gx:gz' -> [{x, z, id}]
+const RCELL = 24;
+function recentClash(x, z, id) {
+  const gx = Math.floor(x / RCELL), gz = Math.floor(z / RCELL);
+  for (let ix = gx - 1; ix <= gx + 1; ix++) for (let iz = gz - 1; iz <= gz + 1; iz++) {
+    const cell = RECENT.get(ix + ':' + iz);
+    if (!cell) continue;
+    for (const r of cell)
+      if (r.id === id && (r.x - x) * (r.x - x) + (r.z - z) * (r.z - z) < 256) return true;
+  }
+  return false;
+}
+function recentAdd(x, z, id) {
+  const k = Math.floor(x / RCELL) + ':' + Math.floor(z / RCELL);
+  let cell = RECENT.get(k); if (!cell) RECENT.set(k, cell = []);
+  cell.push({ x, z, id });
+}
 
 export const stats = { tiles: 0, lots: 0, meshes: 0, colliders: 0 };
 if (typeof window !== 'undefined') window.__houseKitStats = stats;
@@ -217,7 +249,7 @@ function bakeFor(THREE, id, v) {
 }
 
 // ---------- per-tile obstacle grid (roads + rings), exact point queries ----
-function buildGrid(data, lmRings) {
+function buildGrid(data, lmRings, tileKey, graph) {
   const g = new Map();
   const key = (i, j) => i * 46337 + j;
   const put = (x0, z0, x1, z1, ob) => {
@@ -239,6 +271,28 @@ function buildGrid(data, lmRings) {
       put(Math.min(a[0], b[0]) - e, Math.min(a[1], b[1]) - e,
           Math.max(a[0], b[0]) + e, Math.max(a[1], b[1]) + e,
           { t: 0, a, b, hw });
+    }
+  }
+  // TR03 common check: graph.json carriageways keep kit houses off roads the tile
+  // JSON does not carry (~36% of vehicular edges in the west half are graph-only,
+  // mostly service). Only segments near this tile's 500 m box are ingested; the
+  // house rect must keep CLEAR from the carriageway edge like any tile road.
+  if (graph) {
+    const km = /^(-?\d+),(-?\d+)$/.exec(String(tileKey || ''));
+    if (km) {
+      const bx0 = +km[1] * 500, bx1 = bx0 + 500, bz0 = +km[2] * 500, bz1 = bz0 + 500;
+      const nd = graph.nodes || [];
+      for (const ge of graph.edges || []) {
+        if (ge.bridge || !CARR_CLS.has(ge.cls)) continue;
+        const a = nd[ge.a], b = nd[ge.b];
+        if (!a || !b) continue;
+        const hw = (ge.w || 5) / 2, m = hw + CLEAR + 2;
+        if (Math.min(a.x, b.x) - m > bx1 || Math.max(a.x, b.x) + m < bx0 ||
+            Math.min(a.z, b.z) - m > bz1 || Math.max(a.z, b.z) + m < bz0) continue;
+        put(Math.min(a.x, b.x) - m, Math.min(a.z, b.z) - m,
+            Math.max(a.x, b.x) + m, Math.max(a.z, b.z) + m,
+            { t: 0, a: [a.x, a.z], b: [b.x, b.z], hw });
+      }
     }
   }
   const addRing = (ring) => {
@@ -374,10 +428,11 @@ export async function buildHouseKit(THREE, mats, data, tileCols, ctx) {
     if (!THREE || !data || typeof tileCols.add !== 'function') return null;
     ctx = ctx || {};
     const key = String(ctx.key || '');
-    const cands = anchors(data);
+    const cands = anchors(data).filter((c) => lotAllowed(c.x, c.z)); // ZN00: rule veto for vacant-lot kits
     if (!cands.length) return null;
-    const grid = buildGrid(data, ctx.lmRings);
+    const grid = buildGrid(data, ctx.lmRings, key, ctx.graph);
     const placed = [];
+    const placedIds = [];   // Z06: template id per placed rect (neighbour clash check)
     const lots = [];
     const seen = new Set();
     let skipped = 0;
@@ -400,6 +455,16 @@ export async function buildHouseKit(THREE, mats, data, tileCols, ctx) {
         let roll = rng() * tot, id = mix[0][0];
         for (const m of mix) { roll -= m[1]; if (roll <= 0) { id = m[0]; break; } }
         const v = (rng() * VARIANTS) | 0;
+        // Z06: reroll an id a neighbour within 16 m already uses. The two rng
+        // draws above stay identical to base, so clash-free picks are unchanged.
+        let clash = false;
+        for (let pi = 0; pi < placed.length; pi++) {
+          const p = placed[pi];
+          if (placedIds[pi] === id &&
+              !(c.x + 16 < p[0] || p[2] + 16 < c.x || c.z + 16 < p[1] || p[3] + 16 < c.z)) { clash = true; break; }
+        }
+        if (!clash) clash = recentClash(c.x, c.z, id);
+        if (clash) continue;
         const vr = await variantFor(THREE, id, v);
         if (vr) pick = { id, v, vr }; else skipped++;
       }
@@ -412,6 +477,8 @@ export async function buildHouseKit(THREE, mats, data, tileCols, ctx) {
       if (!bb) { skipped++; continue; }
       seen.add(dk);
       placed.push(bb);
+      placedIds.push(pick.id);          // Z06: neighbour clash check
+      recentAdd(cx, cz, pick.id);       // Z06: cross-tile seam check
       lots.push({ x: cx, z: cz, ry: c.ry, h: vr.h, id: pick.id, v: pick.v });
     }
     if (!lots.length) { stats.tiles++; return null; }
@@ -431,30 +498,44 @@ export async function buildHouseKit(THREE, mats, data, tileCols, ctx) {
       let g = byG.get(k); if (!g) byG.set(k, g = []);
       g.push(L);
     }
+    // HF05: per-tile merge — bake every lot's transform into ONE geometry
+    // (bakeFor cache stays module-shared) and draw the tile's kit as a single
+    // count=1 InstancedMesh: 1 draw call (+1 shadow) instead of one per
+    // (id,variant) group (census: 50-83 kit IMs on the densest tiles). The
+    // count=1 IM keeps the i01_kit_test census contract (isInstancedMesh &&
+    // userData.houseKit, instances > 0) and unloadTile's IM-dispose path.
+    // Merged geometry is per-tile => NOT flagged shared: index.js pushes
+    // kit.geos into rec.geos so unloadTile disposes it.
     const meshes = [];
+    const geos = [];
     const M4 = new THREE.Matrix4();
+    const parts = [];
     for (const [k, g] of byG) {
       const cut = k.lastIndexOf('#');
       const baked = await bakeFor(THREE, k.slice(0, cut), +k.slice(cut + 1));
       if (!baked) continue;
-      const im = new THREE.InstancedMesh(baked.geo, bakeMaterial(THREE), g.length);
-      for (let i = 0; i < g.length; i++) {
-        const L = g[i];
+      for (const L of g) {
         M4.makeRotationY(L.ry);
         M4.setPosition(L.x, 0, L.z);
-        im.setMatrixAt(i, M4);
+        parts.push({ geo: baked.geo, m: M4.clone(), colorHex: null });
       }
+    }
+    if (parts.length) {
+      const merged = mergeTransformed(THREE, parts);
+      const im = new THREE.InstancedMesh(merged, bakeMaterial(THREE), 1);
+      M4.identity();
+      im.setMatrixAt(0, M4);
       im.instanceMatrix.needsUpdate = true;
       im.castShadow = true;
       im.receiveShadow = true;
       im.userData.houseKit = true;
-      im.userData.shared = true;   // baked geometry+material are module-cached
       if (typeof im.computeBoundingSphere === 'function') im.computeBoundingSphere();
       else im.frustumCulled = false;
       meshes.push(im);
+      geos.push(merged);
     }
     stats.tiles++; stats.lots += lots.length; stats.meshes += meshes.length;
-    return { meshes, count: lots.length, skipped, lots };
+    return { meshes, geos, count: lots.length, skipped, lots };
   } catch (e) {
     return null;
   }

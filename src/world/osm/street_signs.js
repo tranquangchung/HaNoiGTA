@@ -1,13 +1,20 @@
 // street_signs.js — Hanoi's blue street-name plates ("PHỐ HÀNG ĐÀO", white on blue)
 // on short posts at the corners of named-street junctions, ?map=osm only.
 // Junctions come from streets.json (tools/osm/names.mjs) via ctx.osmNames.
+// MP03 (WAVE 17): plates cover EVERY junction corner of the 200 longest named
+// streets (by total carriageway length, computed from roads[] at ingest) —
+// RADIUS 250 m + MAXJ 64 exceeds the densest window (54 kept junctions within
+// 250 m city-wide), so no corner near the player is dropped; the 2048² atlas
+// (256 slots, LRU) never thrashes for a ~128-plate window.
 // Cheap by design: two InstancedMeshes (posts + plates) = 2 draw calls; plates
-// read their text from a 1024² canvas atlas (64 slots, LRU) through a
-// per-instance UV offset; signs are re-picked only when the player has moved.
+// read their text from the canvas atlas through a per-instance UV offset;
+// signs are re-picked only when the player has moved.
 
-const ATLAS = 1024, SW = 256, SH = 64;           // slot 256x64 px -> 4 x 16 slots
+import { roadAt, roadWidthAt, streetNameAt } from './profiles.js';
+
+const ATLAS = 2048, SW = 256, SH = 64;           // slot 256x64 px -> 8 x 32 = 256 slots
 const COLS = ATLAS / SW, ROWS = ATLAS / SH, SLOTS = COLS * ROWS;
-const RADIUS = 200;                              // metres
+const RADIUS = 250;                              // metres
 const PLATE_W = 1.25, PLATE_H = 0.31, POST_H = 2.85;
 // carriageway half widths per class (build.mjs WIDTHS) + sidewalk offset
 const HALF_W = [5.5, 4.75, 4.25, 3.75, 2.75, 2.25, 2, 1.6];
@@ -15,7 +22,7 @@ const HALF_W = [5.5, 4.75, 4.25, 3.75, 2.75, 2.25, 2, 1.6];
 export function create(ctx) {
   const city = ctx.city, THREE = ctx.THREE;
   if (!city || !city.group || city.group.name !== 'city-osm' || !THREE || !ctx.scene) return null;
-  const MAXJ = ctx.lowfx ? 12 : 28;              // junctions (2 plates each)
+  const MAXJ = ctx.lowfx ? 24 : 64;              // junctions (2 plates each); >= densest 250 m window
 
   // ---------- atlas ----------
   const cv = document.createElement('canvas');
@@ -101,10 +108,34 @@ export function create(ctx) {
   let J = null;                      // Float32Array stride 8
   const JG = 100, jgrid = new Map();
   const jk = (i, j) => (i + 2048) * 4096 + (j + 2048);
+  const stats = { top: 0, kept: 0, total: 0 };   // MP03: probe-visible counters
+  // MP03: the 200 longest named streets. roads[] entries are [w, nameIdx, e];
+  // e = half-metres, first pair absolute, rest delta pairs (names.mjs encoding).
+  function topNames(d, cap) {
+    const len = new Float64Array(d.names.length);
+    for (const r of d.roads) {
+      const ni = r[1]; if (ni < 0) continue;
+      const e = r[2];
+      let x = e[0] / 2, z = e[1] / 2;
+      for (let i = 2; i + 1 < e.length; i += 2) {
+        const nx = x + e[i] / 2, nz = z + e[i + 1] / 2;
+        len[ni] += Math.hypot(nx - x, nz - z); x = nx; z = nz;
+      }
+    }
+    const order = [];
+    for (let i = 0; i < len.length; i++) if (len[i] > 0) order.push(i);
+    order.sort((a, b) => len[b] - len[a]);
+    return new Set(order.slice(0, cap));
+  }
   function ingest(d) {
-    const n = d.junc.length;
+    stats.top = 200;
+    stats.total = (d.junc || []).length;
+    const top = topNames(d, 200);
+    const src = stats.total ? d.junc.filter((q) => top.has(q[2]) || top.has(q[5])) : [];
+    stats.kept = src.length;
+    const n = src.length;
     J = new Float32Array(n * 8);
-    d.junc.forEach((q, k) => {
+    src.forEach((q, k) => {
       const o = k * 8;
       J[o] = q[0] / 2; J[o + 1] = q[1] / 2;
       J[o + 2] = q[2]; J[o + 3] = q[3] * Math.PI / 180; J[o + 4] = q[4];
@@ -112,6 +143,45 @@ export function create(ctx) {
       const key = jk(Math.floor(J[o] / JG), Math.floor(J[o + 1] / JG));
       let L = jgrid.get(key); if (!L) jgrid.set(key, L = []); L.push(k);
     });
+    ingestAlleys(d);
+  }
+  // B05: profiles.js roadAt only covers NAMED ways (setStreetIndex skips
+  // ni < 0), but unnamed cls 5-7 alley segments are drawn carriageways too.
+  // Keep a second segment grid of just the unnamed roads, with class-table
+  // half widths, so the corner clearance check sees them as well.
+  const AG = new Map();                 // "i,j" -> [[x1,z1,x2,z2,hw], ...]
+  const AC = 50;
+  function ingestAlleys(d) {
+    for (const r of d.roads) {
+      if (r[1] >= 0) continue;
+      const e = r[2], hw = HALF_W[r[0] | 0] || 2;
+      let x = e[0] / 2, z = e[1] / 2;
+      for (let i = 2; i + 1 < e.length; i += 2) {
+        const nx = x + e[i] / 2, nz = z + e[i + 1] / 2;
+        for (let ci = Math.floor(Math.min(x, nx) / AC); ci <= Math.floor(Math.max(x, nx) / AC); ci++)
+          for (let cj = Math.floor(Math.min(z, nz) / AC); cj <= Math.floor(Math.max(z, nz) / AC); cj++) {
+            const key = ci + ',' + cj;
+            let L = AG.get(key); if (!L) AG.set(key, L = []);
+            L.push([x, z, nx, nz, hw]);
+          }
+        x = nx; z = nz;
+      }
+    }
+  }
+  function alleyBlocked(cx, cz) {
+    const i0 = Math.floor((cx - 30) / AC), i1 = Math.floor((cx + 30) / AC);
+    const j0 = Math.floor((cz - 30) / AC), j1 = Math.floor((cz + 30) / AC);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const L = AG.get(i + ',' + j);
+      if (!L) continue;
+      for (const s of L) {
+        const dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz;
+        const t = L2 === 0 ? 0 : Math.max(0, Math.min(1, ((cx - s[0]) * dx + (cz - s[1]) * dz) / L2));
+        const px = s[0] + t * dx - cx, pz = s[1] + t * dz - cz;
+        if (px * px + pz * pz < (s[4] + 1.2) * (s[4] + 1.2)) return true;
+      }
+    }
+    return false;
   }
 
   // ---------- (re)placement ----------
@@ -121,6 +191,77 @@ export function create(ctx) {
   const keep = new Set();
   const postX = new Float32Array(MAXJ), postZ = new Float32Array(MAXJ);
   let lastX = 1e9, lastZ = 1e9;
+  // B05b: rebuild-after-settle state. While tiles stream in, colliders are
+  // empty and rings are in flight, so a rebuild at that moment sees "clear"
+  // space and places posts into walls; the <25 m movement gate then never
+  // re-fires while the player stands still. forceRebuild re-runs once the
+  // streaming settles; ringsPending re-runs once the 3x3 ring fetch lands.
+  let wasLoading = false, forceRebuild = false;
+  // B05: half width the street is really drawn with near the junction — the
+  // profile width once a sample 10-28 m out still carries this street's name,
+  // else the class-table value. The profiles.js grid is live (setStreetIndex
+  // ran at city build, before any addon update).
+  function halfWAt(x, z, ang, cls, nIdx, names) {
+    const hw = HALF_W[cls] || 2;
+    const c = Math.cos(ang), s = Math.sin(ang);
+    for (const d of [10, 18, 28]) {
+      const px = x + c * d, pz = z + s * d;
+      const nm = streetNameAt(px, pz, 6);
+      if (nm && nm === names[nIdx]) {
+        const w = roadWidthAt(px, pz);
+        return Math.max(hw, (w || 5) / 2);
+      }
+    }
+    return hw;
+  }
+  // B05: building avoidance. Tile rings (t_*.json, 500 m grid with a ~25 m
+  // seam halo, so the 3x3 neighbourhood of the corner's cell is checked) are
+  // fetched once and cached (LRU-capped); live colliders cover loaded tiles
+  // synchronously while a tile's rings are still in flight.
+  const ringCache = new Map();          // "i,j" -> ring[] | null (null = in flight)
+  let ringsPending = false;             // B05b: a 3x3 fetch is still in flight
+  function ringsAt(cx, cz) {
+    const i = Math.floor(cx / 500), j = Math.floor(cz / 500);
+    let all = true;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      const key = (i + di) + ',' + (j + dj);
+      if (ringCache.has(key)) continue;
+      all = false;
+      ringCache.set(key, null);
+      fetch('assets/osm/t_' + (i + di) + '_' + (j + dj) + '.json')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((dd) => ringCache.set(key, dd && dd.buildings ? dd.buildings.map((b) => b.ring) : []))
+        .catch(() => ringCache.set(key, []));
+    }
+    if (ringCache.size > 162) {          // LRU cap: drop the oldest eighth
+      let n = ringCache.size - 81;
+      for (const k of ringCache.keys()) { ringCache.delete(k); if (--n <= 0) break; }
+    }
+    if (!all) { ringsPending = true; return null; } // something still in flight: unknown
+    const rings = [];
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      const r = ringCache.get((i + di) + ',' + (j + dj));
+      if (r) for (const ring of r) rings.push(ring);
+    }
+    return rings;
+  }
+  function insideRings(cx, cz, rings) {
+    for (const ring of rings) {
+      let inside = false;
+      for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) {
+        const xi = ring[a][0], zi = ring[a][1], xj = ring[b][0], zj = ring[b][1];
+        if ((zi > cz) !== (zj > cz) && cx < (xj - xi) * (cz - zi) / (zj - zi) + xi) inside = !inside;
+      }
+      if (inside) return true;
+    }
+    return false;
+  }
+  function blockedAt(cx, cz) {
+    const cols = city.colliders;
+    if (cols && cols.query && cols.query(cx, cz, 0.05).length) return true;
+    const rings = ringsAt(cx, cz);
+    return rings !== null && insideRings(cx, cz, rings);
+  }
   function rebuild(px, pz) {
     const names = ctx.osmNames.data.names;
     // nearest junctions within RADIUS (insertion sort into a small fixed buffer)
@@ -149,10 +290,22 @@ export function create(ctx) {
       const o = pick[q] * 8;
       const x = J[o], z = J[o + 1];
       const aA = J[o + 3], aB = J[o + 6];
-      const offA = HALF_W[J[o + 4] | 0] + 1.6, offB = HALF_W[J[o + 7] | 0] + 1.6;
-      // corner between +dirA and +dirB, clear of both carriageways
-      const cx = x + Math.cos(aA) * offB + Math.cos(aB) * offA;
-      const cz = z + Math.sin(aA) * offB + Math.sin(aB) * offA;
+      const offA = halfWAt(x, z, aA, J[o + 4] | 0, J[o + 2], names) + 1.6;
+      const offB = halfWAt(x, z, aB, J[o + 7] | 0, J[o + 5], names) + 1.6;
+      // B05: junc dir angles follow the OSM digitisation and can point either
+      // way along a street, so the old (+dirA, +dirB) corner landed on other
+      // carriageways or inside walls at a third of all junctions. Try all four
+      // quadrants and keep the first that clears every drawn carriageway.
+      const caA = Math.cos(aA), saA = Math.sin(aA), caB = Math.cos(aB), saB = Math.sin(aB);
+      let cx = 0, cz = 0, ok = false;
+      for (let t = 0; t < 4 && !ok; t++) {
+        const ux = t & 1 ? -1 : 1, uz = t & 2 ? -1 : 1;
+        cx = x + caA * offB * uz + caB * offA * ux;
+        cz = z + saA * offB * uz + saB * offA * ux;
+        const rd = roadAt(cx, cz);
+        ok = rd[0] > rd[1] / 2 + 1.2 && !alleyBlocked(cx, cz) && !blockedAt(cx, cz);
+      }
+      if (!ok) continue;
       // two junctions can resolve to the same corner (forked ways): one post only
       let near = false;
       for (let t = 0; t < nj; t++) if (Math.abs(postX[t] - cx) < 8 && Math.abs(postZ[t] - cz) < 8) { near = true; break; }
@@ -181,18 +334,26 @@ export function create(ctx) {
   }
 
   let acc = 0;
-  const api = { group, count: () => plates.count };
+  const api = { group, count: () => plates.count, stats };
   ctx.osmSigns = api;
   return {
     id: 'osmsigns',
     update(h) {
+      // B05b: don't consume the movement threshold while tiles are streaming
+      // (blockedAt would see empty colliders); rebuild once when they settle.
+      const st = city.tileStats ? city.tileStats() : null;
+      if (st && st.loading) { wasLoading = true; return; }
+      if (wasLoading) { wasLoading = false; forceRebuild = true; }
       acc += h;
-      if (acc < 0.5) return;
+      if (acc < 0.5 && !forceRebuild && !ringsPending) return;
       acc = 0;
       if (!J) { if (ctx.osmNames && ctx.osmNames.ready) ingest(ctx.osmNames.data); else return; }
       const ps = ctx.player && ctx.player.state;
       if (!ps) return;
-      if (Math.hypot(ps.x - lastX, ps.z - lastZ) < 25) return;
+      const moved = Math.hypot(ps.x - lastX, ps.z - lastZ) >= 25;
+      if (!moved && !forceRebuild && !ringsPending) return;
+      forceRebuild = false;
+      ringsPending = false;              // rebuild() may re-arm it if still in flight
       lastX = ps.x; lastZ = ps.z;
       rebuild(ps.x, ps.z);
     },

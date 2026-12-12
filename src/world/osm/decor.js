@@ -30,12 +30,27 @@
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { parkedScooter } from './parked.js';
+import { stallGeo } from './decor_props_ph19.js';
+import { vangmaGeo } from './decor_props.js'; // PH01: Hang Ma gold-paper stack
+import { buildHangquatProps } from './hangquat_props.js'; // PH05 Hàng Quạt props
+import { omaiStall } from './decor_stall.js'; // PH06 Hàng Buồm unique prop (ô mai jar stall)
+import { banyanGeo } from './decor_props_ph10.js';
+import { buildPh12Props } from './ph12_props.js'; // PH12 Hàng Cân / Thuốc Bắc / Hàng Vải props
+import { hoaBucket } from './decor_hoa.js'; // PH13 Hàng Lược unique prop (Tết flower bucket)
+import { stoneBench } from './decor_bench.js'; // PH20 Phan Đình Phùng unique prop (ghế đá)
+import { buildPh22Props } from './ph22_props.js';
+import { gomStack } from './decor_gom.js'; // PH26 Nghi Tàm unique prop (gốm stack)
+import { mosaicPanel } from './decor_mosaic.js'; // PH37 unique prop (ceramic mosaic panel)
 import { streetNames, streetLines, normName, profileAt, hexOf } from './profiles.js';
+import { buildPh16Props } from './ph16_props.js'; // PH16: book_stall + book_pile (Đinh Lễ bookshops)
+import { buildHf02Props } from './hf02_trade_props.js'; // HF02: old-quarter trade goods (5 street kinds)
+import { buildHf04Props } from './hf04_props.js'; // HF04: tea_stall/bike_row/pho_cart/lang_fence/guard_post
+import { buildPc09Props } from './pc09.js'; // PC09 WAVE 18: old-quarter craft props (4 street kinds) — FLAT path per lead ruling (pho_co/ is PC01's, not in pristine play-v7)
 import { registerGlobe } from './night.js';
 
 const TILE = 500;   // = index.js TILE; tile key "i,j" covers [i*TILE,(i+1)*TILE) x [j*TILE,(j+1)*TILE)
 const STEP = 15;    // max chord length (m) — decor_check.cjs resamples identically
-const KINDS = ['stool', 'table', 'lantern', 'sign', 'plant', 'scooter', 'crate', 'menu_board', 'busstop'];
+const KINDS = ['stool', 'table', 'lantern', 'sign', 'plant', 'scooter', 'crate', 'menu_board', 'busstop', 'vangma', 'flag_bundle', 'altar_stack', 'omai_stall', 'banyan', 'ladder', 'herb_cabinet', 'fabric_bolts', 'hoa_bucket', 'ghe_da', 'rail_xbar', 'rail_xsign', 'gom_stack', 'mosaic', 'book_stall', 'book_pile', 'stall', 'silver_display', 'tin_wares', 'wood_planks', 'toy_stand', 'fan_rack', 'tea_stall', 'bike_row', 'pho_cart', 'lang_fence', 'guard_post', 'tin_sheets', 'altar_censer', 'wood_lathe', 'herb_counter']; // book_stall/book_pile: PH16 Đinh Lễ; HF02 old-quarter trade goods; last 5: HF04 pavement life
 const AIR = { lantern: 1, sign: 1 };                 // the only kinds whose y may be > 0
 const TINT = { stool: 1, scooter: 1, lantern: 1, sign: 1 }; // kinds item.color tints
 
@@ -68,6 +83,8 @@ function geos(THREE) {
     menu_board: m([t(B(0.42, 0.72, 0.03).rotateX(-0.2).translate(0, 0.36, 0.1), 0xe8e4da),
       t(B(0.42, 0.72, 0.03).rotateX(0.2).translate(0, 0.36, -0.1), 0xd8d4c8),
       t(B(0.46, 0.04, 0.05, 0, 0.72), 0x3a3d42)]),
+    // vangma stack (PH01 Hang Ma): gold-paper votive bundles + red bands, h ~0.42 m.
+    vangma: vangmaGeo(THREE),
     // bus stop shelter (R08): length 3.0 m along local z (street-parallel via default yaw),
     // depth 1.2 m along local x, ~2.3 m tall; back panel at -x, bench + route sign at +x.
     busstop: m([t(B(0.08, 2.2, 0.08, -0.5, 1.1, 1.4), 0x3a3d42), t(B(0.08, 2.2, 0.08, -0.5, 1.1, -1.4), 0x3a3d42),
@@ -77,6 +94,33 @@ function geos(THREE) {
       t(B(0.36, 0.42, 0.06, 0.28, 0.21, -0.8), 0x3a3d42),
       t(C(0.02, 0.02, 1.6, 4, 0.5, 0.8, 1.15), 0x3a3d42), t(B(0.3, 0.44, 0.04, 0.5, 1.75, 1.15), 0xf2ede0),
       t(B(0.26, 0.1, 0.05, 0.5, 1.86, 1.15), 0x2f6ea5)]),
+    ...buildPh16Props(THREE), // PH16: book_stall + book_pile (ground, fixed palette)
+    // market stall (sạp chợ) — PH19 Phố Huế market stretch; see decor_props_ph19.js
+    stall: stallGeo(THREE),
+    // ô mai glass-jar display stall (PH06 Hàng Buồm): 1.0 m along local z
+    // (street-parallel via default yaw), 0.56 m deep along local x, ~1.5 m tall.
+    omai_stall: omaiStall(THREE),
+    // banyan tree (cây đa) — PH10 WAVE 9, Hang Bông / Hàng Gai junction; see decor_props_ph10.js
+    banyan: banyanGeo(THREE),
+    ...buildPh12Props(THREE), // PH12: ladder + herb_cabinet + fabric_bolts (ground, fixed palette)
+    // Tết flower bucket (PH13 Hàng Lược): zinc bucket + chrysanthemum/apricot/
+    // kumquat, ~0.34 m wide, ~0.62 m tall, ground kind (no tint).
+    hoa_bucket: hoaBucket(THREE),
+    // stone bench (PH20 Phan Đình Phùng): 1.9 m along local z, seat faces +x
+    // (generator sets yaw per side so the seat faces the road), ground kind.
+    ghe_da: stoneBench(THREE),
+    // PH22 rail-crossing furniture (raised barrier + crossbuck sign)
+    ...buildPh22Props(THREE),
+    // ceramic pots (PH26 Nghi Tàm): terracotta stack + glazed jar, ~0.55 m
+    // footprint, ground kind (no tint).
+    gom_stack: gomStack(THREE),
+    // ceramic mosaic panel (PH37 TQK/TND): pale slab + glazed tile grid,
+    // ~0.60 x 0.90 m flat paving inlay, ground kind (no tint).
+    mosaic: mosaicPanel(THREE),
+    ...buildHangquatProps(THREE), // PH05: flag_bundle + altar_stack (ground, fixed palette)
+    ...buildHf02Props(THREE), // HF02: silver_display/tin_wares/wood_planks/toy_stand/fan_rack (ground, fixed palette)
+    ...buildHf04Props(THREE), // HF04: tea_stall/bike_row/pho_cart/lang_fence/guard_post (ground, fixed palette)
+    ...buildPc09Props(THREE), // PC09: tin_sheets/altar_censer/wood_lathe/herb_counter (ground, fixed palette)
   };
   return GEO;
 }
@@ -208,54 +252,114 @@ export function makeDecorKit(THREE) {
     kit.inflight.set(key, p);
     return p;
   };
-  const buildFor = (three, key) => { // cached cell -> one InstancedMesh per kind
-    const out = [];
-    const cell = kit.cache.get(key);
-    if (!cell) return out;
-    const dummy = new three.Object3D();
-    const G = geos(three), col = new three.Color();
-    for (const kind of KINDS) {
-      const arr = cell[kind];
-      if (!arr || !arr.length) continue;
-      const im = new three.InstancedMesh(G[kind], kind === 'lantern' ? decorLanMat(three) : decorMat(three), arr.length);
-      im.name = 'osm-decor-' + kind;
-      im.castShadow = false; im.receiveShadow = false;
-      im.userData.noCast = true;
-      im.userData.shared = true; // module-cached geometry must survive tile unload
-      im.userData.decor = true;
-      im.userData.detail = true; // street dressing: far tiles hide it like the rest (streamTo near loop)
-      for (let i = 0; i < arr.length; i++) {
-        const r = arr[i]; // [x, y, z, yaw, scale, color|null] — baked offline, 2 decimals
-        dummy.position.set(r[0], r[1], r[2]);
-        dummy.rotation.set(0, r[3], 0);
-        dummy.scale.setScalar(r[4]);
-        dummy.updateMatrix();
-        im.setMatrixAt(i, dummy.matrix);
-        im.setColorAt(i, col.setHex(r[5] === null || r[5] === undefined ? 0xffffff : r[5]));
-      }
-      im.instanceMatrix.needsUpdate = true;
-      if (im.instanceColor) im.instanceColor.needsUpdate = true;
-      if (im.computeBoundingSphere) im.computeBoundingSphere(); // r170 frustum cull is instance-aware
-      out.push(im);
+  // --- N04: cross-tile decor pool ---------------------------------------------
+  // Was: one InstancedMesh per (tile, kind) = one draw call per pair; the near
+  // window could spend dozens of decor draw calls. Pool: ONE InstancedMesh per
+  // kind covering every loaded cell whose kind-sphere intersects the DETAIL_R
+  // circle around the camera — the same 200 m distance cull cullDetail (index.js)
+  // applied per tile mesh. Draw calls now = kinds present (<= KINDS.length);
+  // the drawn instance set is unchanged (same geos, mats, matrices, colors; the
+  // pool group is identity so baked world coords stay world coords).
+  const DETAIL_R = 200; // = index.js DETAIL_R (cullDetail radius)
+  const pool = { group: new THREE.Group(), byKind: new Map(), sph: new Map(), sig: null };
+  pool.group.name = 'osm-decor-pool';
+  const G = geos(THREE);
+  for (const k of KINDS) if (G[k] && !G[k].boundingSphere) G[k].computeBoundingSphere();
+  function kindSphere(cell, kind) { // instance AABB + scaled geo radius; xz center, 3D radius
+    const arr = cell[kind];
+    const gr = (G[kind] && G[kind].boundingSphere ? G[kind].boundingSphere.radius : 0.5);
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (const r of arr) {
+      const e = gr * (r[4] || 1);
+      if (r[0] - e < x0) x0 = r[0] - e;
+      if (r[0] + e > x1) x1 = r[0] + e;
+      if (r[1] - e < y0) y0 = r[1] - e;
+      if (r[1] + e > y1) y1 = r[1] + e;
+      if (r[2] - e < z0) z0 = r[2] - e;
+      if (r[2] + e > z1) z1 = r[2] + e;
     }
-    return out;
+    return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: 0.5 * Math.hypot(x1 - x0, y1 - y0, z1 - z0) };
+  }
+  kit.poolSync = (cx, cz) => { // index.js stream tick (0.35 s); no-op when membership unchanged
+    const members = new Map(); // kind -> [cellKey,...]
+    for (const key of kit.built) {
+      const cell = kit.cache.get(key);
+      if (!cell) continue;
+      let sm = pool.sph.get(key);
+      if (!sm) { sm = new Map(); pool.sph.set(key, sm); }
+      for (const kind of KINDS) {
+        const arr = cell[kind];
+        if (!arr || !arr.length) continue;
+        let s = sm.get(kind);
+        if (!s) { s = kindSphere(cell, kind); sm.set(kind, s); }
+        if (Math.max(0, Math.hypot(s.x - cx, s.z - cz) - s.r) < DETAIL_R) {
+          let l = members.get(kind);
+          if (!l) members.set(kind, l = []);
+          l.push(key);
+        }
+      }
+    }
+    let sig = '';
+    for (const kind of KINDS) {
+      const l = members.get(kind);
+      if (l) { l.sort(); sig += kind + ':' + l.join(' ') + '|'; }
+    }
+    if (sig === pool.sig) return; // membership unchanged: zero work this tick
+    pool.sig = sig;
+    const dummy = new THREE.Object3D(), col = new THREE.Color();
+    for (const kind of KINDS) {
+      const keys = members.get(kind) || [];
+      let total = 0;
+      for (const k of keys) total += (kit.cache.get(k)[kind] || []).length;
+      let rec = pool.byKind.get(kind);
+      if (!rec || rec.cap < total) { // grow: replace buffers (shared geos/mats survive)
+        if (rec) { pool.group.remove(rec.mesh); rec.mesh.dispose(); }
+        const cap = Math.max(total, 1);
+        const mesh = new THREE.InstancedMesh(G[kind], kind === 'lantern' ? decorLanMat(THREE) : decorMat(THREE), cap);
+        mesh.name = 'osm-decor-' + kind;
+        mesh.castShadow = false; mesh.receiveShadow = false;
+        mesh.userData.noCast = true;
+        mesh.userData.shared = true; // module-cached geometry must survive tile unload
+        mesh.userData.decor = true;
+        mesh.userData.detail = true; // street dressing (N06/tooling parity)
+        pool.byKind.set(kind, rec = { mesh, cap });
+        pool.group.add(mesh);
+      }
+      let i = 0;
+      for (const k of keys) {
+        const arr = kit.cache.get(k)[kind];
+        for (const r of arr) { // [x, y, z, yaw, scale, color|null] — baked offline, 2 decimals
+          dummy.position.set(r[0], r[1], r[2]);
+          dummy.rotation.set(0, r[3], 0);
+          dummy.scale.setScalar(r[4]);
+          dummy.updateMatrix();
+          rec.mesh.setMatrixAt(i, dummy.matrix);
+          rec.mesh.setColorAt(i, col.setHex(r[5] === null || r[5] === undefined ? 0xffffff : r[5]));
+          i++;
+        }
+      }
+      rec.mesh.count = total;
+      rec.mesh.visible = total > 0;
+      rec.mesh.instanceMatrix.needsUpdate = true;
+      if (rec.mesh.instanceColor) rec.mesh.instanceColor.needsUpdate = true;
+      if (rec.mesh.computeBoundingSphere) rec.mesh.computeBoundingSphere(); // r170 frustum cull is instance-aware
+    }
   };
-  kit.tile = (three, m, data, key) => {
-    const out = [];
+  kit.poolGroup = pool.group;
+  kit.tile = (three, m, data, key) => { // N04: pool delivers meshes; tile group gets none
     try {
-      if (key == null) return out;
-      if (!kit.cache.has(key)) { kit.ensure(key); return out; } // miss: fetch now, defer() delivers
-      kit.built.add(key);
-      return buildFor(three, key);
+      if (key == null) return [];
+      if (!kit.cache.has(key)) kit.ensure(key); // miss: fetch now, defer() marks built
+      else kit.built.add(key);
     } catch (e) { /* a broken tile must not break the city */ }
-    return out;
+    return [];
   };
-  kit.defer = (key, cb) => { // index.js: push meshes into a tile loaded before its data arrived
+  kit.defer = (key, cb) => { // index.js: mark built when a tile's data arrives late
     if (key == null) return;
     kit.ensure(key).then((cell) => {
       if (!cell || kit.built.has(key)) return;
       kit.built.add(key);
-      try { cb(buildFor(THREE, key)); } catch (e) { /* never break the city */ }
+      try { if (cb) cb([]); } catch (e) { /* never break the city */ }
     });
   };
   kit.release = (key) => { // tile unload: allow rebuild on reload (cache + geos stay shared)

@@ -1,6 +1,6 @@
 // Phố Lê Thái Tổ — nhóm B phố 2. Bờ TÂY hồ Gươm trong data game
 // (streets.json: cls 2, ~454 m, x ≈ -162..-117, z ≈ -255..+12). Ảnh thật: KHÔNG
-// tải được từ máy này (egress block, xem reference notes) — hồ sơ theo đặc
+// tải được từ máy này (egress block, xem REF_NOTES_streetB.md) — hồ sơ theo đặc
 // trưng khu Pháp + vị trí trong game; đối chiếu bằng ảnh game 2 vòng.
 export default {
   name: 'Phố Lê Thái Tổ',

@@ -14,6 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { profileAt } from './profiles.js';
 import { parkedScooter } from './parked.js';
 import { decorateNgo } from './ngo.js';
+import { inStatePoly } from './statezone.js'; // HF08: state-zone mask
 
 const TILE = 500;
 const W_WALK = 8.0;         // road width (m) that earns raised sidewalks
@@ -21,6 +22,7 @@ const W_KERB = 6.6;         // ... that earns a low kerb strip
 const OQ_R = 380;           // Old Quarter radius around oqCenter (m)
 const POLE_OQ = 24;         // pole spacing (m) along Old Quarter streets
 const POLE_MAIN = 40;       // pole spacing (m) on wide arterials
+const POLE_ALLEY = 21;      // HF08: pole spacing (m) along narrow alleys (ngõ)
 const LIFE_R = 150;         // dynamic dressing radius (m)
 const LIFE_CELL = 25;       // anchor hash cell (m)
 
@@ -32,11 +34,64 @@ function rgb(hex, v = 1) {
 }
 const P = {
   kerbFace: 0x8b877b, kerbTop: 0xaaa597,
-  patch: 0x34373c, patch2: 0x404348, crack: 0x2c2f33, manhole: 0x4b4e53,
+  patch: 0x5c5f63, patch2: 0x6a6d70, crack: 0x45484c, manhole: 0x4b4e53, // Z07: wear toned toward asphalt, was near-black (read as holes)
   lineW: 0xd3d4c9, lineY: 0xccb85f, zebra: 0xd9dad0,
   pole: 0x6f6b62, poleDark: 0x56534b, arm: 0x5e5b53, insul: 0x7a8a80,
   wire: 0x23262b,
+  // N12: MV cabinet (tủ điện) + facade junction box (reglet đấu dây)
+  cab: 0x8d9296, jbox: 0x35383d,
 };
+
+// MP01: the 40 biggest junctions map-wide. Census 2026-12-11 over all 939
+// tiles: cluster drive-road endpoints (8 m), keep true crossings (angle
+// gate), score = sum of leg width x class weight (trunk 3 / primary 2.5 /
+// secondary 2 / tertiary 1.4 / rest 0.5-1), dedupe 30 m, take top 40.
+// Real Hanoi arterials: Vo Chi Cong, Lac Long Quan, Nguyen Chi Thanh, Xa
+// Dan, Tran Phu, Ba Trieu, Le Duan, Kim Ma, Dinh Tien Hoang, Ba Dinh sq.
+// A junction within 15 m of one of these points gets the full treatment:
+// stop bars on every zebra leg + zebra gate lowered to w >= 6.
+const TOP_JUNCTIONS = [
+  [-4588.2, 996.1],
+  [-4253.9, -4498.1],
+  [-4850.6, -4000.2],
+  [494.7, 491.6],
+  [-4504.5, -4599.7],
+  [-1713.9, -179.0],
+  [-1131.9, -0.3],
+  [-1692.6, -1425.3],
+  [-4817.5, -4001.4],
+  [-4304.2, 1998.5],
+  [-5083.9, 801.0],
+  [-2369.4, 1145.1],
+  [-1993.0, -374.2],
+  [-3687.1, -1611.7],
+  [136.0, 0.5],
+  [-2426.6, -3997.0],
+  [1444.7, -3000.6],
+  [-120.9, 449.0],
+  [-1601.2, 1942.8],
+  [-1427.8, -259.7],
+  [-2758.0, 849.0],
+  [-2112.0, 592.9],
+  [-2233.7, 874.6],
+  [-3795.7, -206.1],
+  [-2367.6, 1188.0],
+  [-4873.8, -1904.7],
+  [-4570.9, 953.5],
+  [-230.7, 800.4],
+  [-157.9, -1205.1],
+  [-1900.6, -355.0],
+  [-4218.0, 231.2],
+  [-4904.4, 85.4],
+  [361.9, 141.5],
+  [0.0, 730.0],
+  [-1199.5, -215.7],
+  [-1290.7, -2408.9],
+  [-1158.9, 1997.8],
+  [-1154.3, 1100.8],
+  [-1999.6, 1525.0],
+  [-1656.7, 2012.7],
+];
 
 function hash01(s) {
   let h = 2166136261;
@@ -167,6 +222,59 @@ function inCorridor(x, z, ux, uz) {
   return false;
 }
 
+// MP02 (WAVE 17) dropped kerbs: GAP = corridor grid of NON-drive roads
+// (alleys/ngõ w<4, footway/path/steps/cycleway, service driveways). Where a
+// mouth road crosses a kerbed band, kerbFace/pushOffRibbon cut their quads
+// here and kerbFace replaces the cut run with a ramp quad (xi-lan ga-ra), so
+// a motorbike or car can cross the kerb line at every alley mouth. Same
+// perpendicular-only rule as inCorridor (|dot|>0.9 running-alongside exempt);
+// GAP_SELF excludes the road whose kerbs are being built.
+let GAP = null;
+let GAP_SELF = -1;
+function gapHit(x, z, ux, uz) {
+  if (!GAP) return null;
+  const segs = GAP.get(Math.floor(x / COR_CELL) + ',' + Math.floor(z / COR_CELL));
+  if (!segs) return null;
+  for (const s of segs) {
+    if (s.i === GAP_SELF) continue;
+    if (Math.abs(s.ux * ux + s.uz * uz) > 0.9) continue; // parallel: alongside, not a mouth
+    const dx = s.bx - s.ax, dz = s.bz - s.az;
+    const L2 = dx * dx + dz * dz || 1;
+    let t = ((x - s.ax) * dx + (z - s.az) * dz) / L2;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const px = s.ax + dx * t - x, pz = s.az + dz * t - z;
+    if (px * px + pz * pz < s.hw * s.hw) return s;
+  }
+  return null;
+}
+const inGap = (x, z, ux, uz) => gapHit(x, z, ux, uz) !== null;
+
+// MP02: ONE ramp quad replacing a gap-cut kerb run — dropped kerb sloping from
+// road level y0 up to the walk top y1 across `d` metres, spanning the cut run
+// extended by the widest mouth half-width + 0.3 m. n = face normal = low side.
+function pushRampRun(A, pts, i0, i1, off, y0, y1, faceSgn, ramp, hwR) {
+  const dirAt = (i) => {
+    const p = pts[i], q = pts[Math.min(i + 1, pts.length - 1)];
+    const dx = q[0] - p[0], dz = q[1] - p[1];
+    const L = Math.hypot(dx, dz) || 1;
+    return [dx / L, dz / L];
+  };
+  const kAt = (i) => {
+    const [ux, uz] = dirAt(i);
+    return [pts[i][0] - uz * off, pts[i][1] + ux * off];
+  };
+  const [ux0, uz0] = dirAt(i0);
+  const nx = -uz0 * faceSgn, nz = ux0 * faceSgn;
+  const s0 = kAt(i0), s1 = kAt(i1);
+  const hl = [s0[0] - ux0 * hwR, s0[1] - uz0 * hwR];
+  const hr = [s1[0] + ux0 * hwR, s1[1] + uz0 * hwR];
+  pushQuadV(A,
+    [hl[0] + nx * ramp.d, y0, hl[1] + nz * ramp.d],
+    [hr[0] + nx * ramp.d, y0, hr[1] + nz * ramp.d],
+    [hr[0], y1, hr[1]], [hl[0], y1, hl[1]],
+    ramp.col, null);
+}
+
 // ribbon along polyline `pts` offset laterally by `off`, width w at height y.
 // Segments whose midpoint falls in a water ring are skipped (lakefront roads).
 // col: [r,g,b] | null (null → white). uvScale: metres per texture tile.
@@ -201,6 +309,33 @@ function nearCaps(caps, x, z) {
 function pushOffRibbon(A, pts, off, w, y, col, uvScale, rings, caps) {
   if (pts.length < 2 || !(w > 0)) return;
   pts = resamplePts(pts, 7);
+  // MP02: alley mouths are narrower than a 7 m quad — refine segments whose
+  // span clips a GAP corridor into ~0.9 m pieces so the mouth opening in the
+  // walk top matches the kerb cut. Inserted points are collinear: edges and
+  // UVs of untouched geometry stay identical.
+  if (GAP) {
+    const fine = [pts[0]];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const p = pts[i], q = pts[i + 1];
+      const dx = q[0] - p[0], dz = q[1] - p[1];
+      const L = Math.hypot(dx, dz);
+      if (L < 0.01) { fine.push(q); continue; }
+      let clip = false;
+      for (let k = 1; k <= 5 && !clip; k++) {
+        const t = k / 6;
+        if (inGap(p[0] + dx * t, p[1] + dz * t, dx / L, dz / L)) { clip = true; break; }
+      }
+      if (clip) {
+        const ns = Math.max(2, Math.round(L / 0.9));
+        for (let k = 1; k < ns; k++) {
+          const t = k / ns;
+          fine.push([p[0] + dx * t, p[1] + dz * t]);
+        }
+      }
+      fine.push(q);
+    }
+    pts = fine;
+  }
   const n = pts.length;
   const hw = w / 2, cc = col || [1, 1, 1];
   let u = 0;
@@ -227,6 +362,7 @@ function pushOffRibbon(A, pts, off, w, y, col, uvScale, rings, caps) {
       const cdx = pts[i + 1][0] - pts[i][0], cdz = pts[i + 1][1] - pts[i][1];
       const cl = Math.hypot(cdx, cdz) || 1;
       if (inCorridor(qx, qz, cdx / cl, cdz / cl)) continue; // junction mouth: no band across crossing road
+      if (inGap(qx, qz, cdx / cl, cdz / cl)) continue; // MP02: alley/driveway mouth — walk top opens
       if (caps && nearCaps(caps, qx, qz)) continue; // end cap at a junction: no band over the mouth
       const b = A.pos.length / 3 - 2;
       A.idx.push(b, b + 1, b + 3, b, b + 3, b + 2);
@@ -264,25 +400,74 @@ const ROAD_Y = {
 const roadYOf = (r) => (ROAD_Y[r.cls] !== undefined ? ROAD_Y[r.cls] : 0.06);
 
 // vertical kerb face strip along a polyline at lateral offset `off`, y0→y1,
-// facing `faceSgn` (+1 = along the offset direction, -1 = back toward road)
-function kerbFace(A, pts, off, y0, y1, faceSgn, col, rings, caps) {
+// facing `faceSgn` (+1 = along the offset direction, -1 = back toward road).
+// MP02: optional `ramp` = {d, col} — where the strip is cut by a GAP mouth
+// (non-drive road crossing), the cut run is replaced by ONE dropped-kerb ramp
+// quad sloping y0→y1 across d metres toward the face normal (low side).
+function kerbFace(A, pts, off, y0, y1, faceSgn, col, rings, caps, ramp) {
   pts = resamplePts(pts, 7);
+  // MP02: same adaptive refinement as pushOffRibbon — a GAP corridor is only
+  // ~1-1.5 m wide, so test 5 interior points per 7 m segment and split
+  // clipping segments into ~0.9 m pieces; the cut then matches the mouth
+  // width instead of deleting a whole 7 m quad (or missing it entirely).
+  if (GAP) {
+    const fine = [pts[0]];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const p = pts[i], q = pts[i + 1];
+      const dx = q[0] - p[0], dz = q[1] - p[1];
+      const L = Math.hypot(dx, dz);
+      if (L < 0.01) { fine.push(q); continue; }
+      let clip = false;
+      for (let k = 1; k <= 5 && !clip; k++) {
+        const t = k / 6;
+        if (gapHit(p[0] + dx * t, p[1] + dz * t, dx / L, dz / L)) { clip = true; break; }
+      }
+      if (clip) {
+        const ns = Math.max(2, Math.round(L / 0.9));
+        for (let k = 1; k < ns; k++) {
+          const t = k / ns;
+          fine.push([p[0] + dx * t, p[1] + dz * t]);
+        }
+      }
+      fine.push(q);
+    }
+    pts = fine;
+  }
   const n = pts.length;
+  const cuts = []; // per segment: gap-hit segment object, or 0 (kept / skipped)
   for (let i = 0; i < n - 1; i++) {
     const p = pts[i], q = pts[i + 1];
     const dx = q[0] - p[0], dz = q[1] - p[1];
     const L = Math.hypot(dx, dz);
-    if (L < 0.6) continue;
+    if (L < 0.6) { cuts.push(0); continue; }
     const ux = dx / L, uz = dz / L;
     const mx = p[0] + dx / 2 - uz * off, mz = p[1] + dz / 2 + ux * off;
-    if (rings && inWater(mx, mz, rings)) continue;
-    if (inCorridor(mx, mz, ux, uz)) continue; // junction mouth: kerb stops at crossing road
-    if (caps && nearCaps(caps, mx, mz)) continue;
+    if (rings && inWater(mx, mz, rings)) { cuts.push(0); continue; }
+    if (inCorridor(mx, mz, ux, uz)) { cuts.push(0); continue; } // junction mouth: kerb stops at crossing road
+    if (caps && nearCaps(caps, mx, mz)) { cuts.push(0); continue; }
+    const g = gapHit(mx, mz, ux, uz);
+    if (g) { cuts.push(g); continue; } // MP02 mouth: kerb dropped below (ramp pass)
+    cuts.push(0);
     const nx = -uz * faceSgn, nz = ux * faceSgn;
     pushQuadV(A,
       [p[0] - uz * off, y0, p[1] + ux * off], [q[0] - uz * off, y0, q[1] + ux * off],
       [q[0] - uz * off, y1, q[1] + ux * off], [p[0] - uz * off, y1, p[1] + ux * off],
       col, [nx, 0, nz]);
+  }
+  // merge contiguous cut runs into ONE ramp per mouth — several 7 m quads can
+  // fall inside one wide mouth; overlapping coplanar ramps would z-fight
+  if (ramp) {
+    let i = 0;
+    while (i < cuts.length) {
+      if (cuts[i]) {
+        let j = i;
+        while (j + 1 < cuts.length && cuts[j + 1]) j++;
+        let hwR = 0;
+        for (let k = i; k <= j; k++) hwR = Math.max(hwR, cuts[k].hw);
+        pushRampRun(A, pts, i, j + 1, off, y0, y1, faceSgn, ramp, hwR + 0.3);
+        i = j + 1;
+      } else i++;
+    }
   }
 }
 
@@ -332,7 +517,7 @@ function paintLine(A, pts, off, wid, y, col, rings, dashLen, gapLen, trim) {
 
 // Build every static decor mesh for one tile; returns [mesh, ...] (≤3) and
 // pushes furniture anchors onto kit.anchors. `key` = "i,j" tile id.
-function decorateTile(THREE, mats, kit, data, key) {
+function* decorateTileGen(THREE, mats, kit, data, key, liveKit, liveData) { // N05fix2: per-section yields -> sliceTags stA..stH
   const topA = arr();     // raised sidewalk tops → mats.pave (brick PBR, 0 new calls when pave already drawn)
   const detA = arr();     // kerbs, aprons, strips, patches, markings, poles
   const wire = [];        // LineSegments position triples
@@ -360,6 +545,31 @@ function decorateTile(THREE, mats, kit, data, key) {
     }
   });
 
+  // MP02: GAP grid over the NON-drive roads (see gapHit). hw = half-width of
+  // the mouth road + 0.5 m so the cut always spans the full carriageway.
+  GAP = new Map();
+  {
+    const driveSet = new Set(drive);
+    roads.forEach((r, mi) => {
+      if (driveSet.has(r)) return;
+      const hw = (r.width || 5) / 2 + 0.5;
+      for (let i = 0; i + 1 < r.pts.length; i++) {
+        const ax = r.pts[i][0], az = r.pts[i][1], bx = r.pts[i + 1][0], bz = r.pts[i + 1][1];
+        const sl = Math.hypot(bx - ax, bz - az) || 1;
+        const cx0 = Math.floor((Math.min(ax, bx) - hw) / COR_CELL), cx1 = Math.floor((Math.max(ax, bx) + hw) / COR_CELL);
+        const cz0 = Math.floor((Math.min(az, bz) - hw) / COR_CELL), cz1 = Math.floor((Math.max(az, bz) + hw) / COR_CELL);
+        for (let cx = cx0; cx <= cx1; cx++)
+          for (let cz = cz0; cz <= cz1; cz++) {
+            const k = cx + ',' + cz;
+            let a = GAP.get(k);
+            if (!a) { a = []; GAP.set(k, a); }
+            a.push({ ax, az, bx, bz, hw, ux: (bx - ax) / sl, uz: (bz - az) / sl, i: mi });
+          }
+      }
+    });
+  }
+
+  yield 'stA'; // N05fix2
   // --- A. sidewalks / kerbs / worn roadside strips ---
   // end caps: a ribbon end sitting at a junction or at a tile-boundary road
   // end would cap straight across the crossing road's mouth (the corridor grid
@@ -377,9 +587,12 @@ function decorateTile(THREE, mats, kit, data, key) {
     }
     return out.length ? out : null;
   });
+  const roadIx = new Map();
+  roads.forEach((r, i) => roadIx.set(r, i));
   for (let ri = 0; ri < drive.length; ri++) {
     const r = drive[ri];
     COR_SELF = ri;
+    GAP_SELF = -1; // drive roads are not in GAP; mouths cut them from outside
     const w = r.width || 5, y = roadYOf(r);
     const mid = r.pts[Math.floor(r.pts.length / 2)];
     if (inWater(mid[0], mid[1], rings)) continue;
@@ -388,15 +601,19 @@ function decorateTile(THREE, mats, kit, data, key) {
       for (const sgn of [1, -1]) {
         const off = sgn * (w / 2 + 0.35 + walkW / 2);
         pushOffRibbon(topA, r.pts, off, walkW, 0.15, null, 3.2, rings, capsByRi[ri]);
-        kerbFace(detA, r.pts, off + (sgn * walkW) / 2, 0.02, 0.15, sgn, rgb(P.kerbFace), rings, capsByRi[ri]);
-        kerbFace(detA, r.pts, off - (sgn * walkW) / 2, y, 0.15, -sgn, rgb(P.kerbFace, 0.92), rings, capsByRi[ri]);
+        kerbFace(detA, r.pts, off + (sgn * walkW) / 2, 0.02, 0.15, sgn, rgb(P.kerbFace), rings, capsByRi[ri],
+          { d: 1.1, col: rgb(P.kerbTop, 0.82) }); // MP02 dropped kerb (outer, far side)
+        kerbFace(detA, r.pts, off - (sgn * walkW) / 2, y, 0.15, -sgn, rgb(P.kerbFace, 0.92), rings, capsByRi[ri],
+          { d: 1.3, col: rgb(P.kerbTop, 0.9) }); // MP02 dropped kerb (road side)
       }
     } else if (w >= W_KERB) {
       for (const sgn of [1, -1]) {
         const off = sgn * (w / 2 + 0.55);
         pushOffRibbon(topA, r.pts, off, 1.1, 0.10, null, 3.2, rings, capsByRi[ri]);
-        kerbFace(detA, r.pts, off + sgn * 0.55, 0.02, 0.10, sgn, rgb(P.kerbFace), rings, capsByRi[ri]);
-        kerbFace(detA, r.pts, off - sgn * 0.55, y, 0.10, -sgn, rgb(P.kerbFace, 0.92), rings, capsByRi[ri]);
+        kerbFace(detA, r.pts, off + sgn * 0.55, 0.02, 0.10, sgn, rgb(P.kerbFace), rings, capsByRi[ri],
+          { d: 1.0, col: rgb(P.kerbTop, 0.82) }); // MP02 dropped kerb (outer)
+        kerbFace(detA, r.pts, off - sgn * 0.55, y, 0.10, -sgn, rgb(P.kerbFace, 0.92), rings, capsByRi[ri],
+          { d: 1.2, col: rgb(P.kerbTop, 0.9) }); // MP02 dropped kerb (road side)
       }
     } else {
       // Old Quarter alley (5–7 m): no kerb — flat worn paving strips instead
@@ -405,6 +622,48 @@ function decorateTile(THREE, mats, kit, data, key) {
     }
   }
 
+  // --- A2. narrow streets (3-4 m): low kerb strips (Z01) ---
+  // The `drive` filter (w >= 4) left these with NO pavement or kerb at all,
+  // although index.js draws them as asphalt ribbons: census 2026-12-11 =
+  // 431 entries / ~17.5 km across all classes (residential, links, tertiary,
+  // secondary, living_street, service). Same kerb-strip pattern as the
+  // 6.6-8 m band, narrowed to 1.0 m. They are NOT added to `drive` (junction
+  // / zebra / stop-bar semantics unchanged); COR_SELF=-1 → every drive
+  // corridor trims their quads, so kerbs stop at crossing mouths exactly like
+  // the bands above; end caps by the same rule (another road's endpoint <8 m
+  // or a tile border <20 m). Widths <3 m (33 entries, footway-scale) stay
+  // untouched, and the deliberate flat worn strips of the 4-6.6 m band
+  // (Old Quarter alleys) are unchanged.
+  for (const r of roads) {
+    const w = r.width || 5;
+    if (RENDER_ONLY.has(r.cls) || w < 3 || w >= 4) continue;
+    const mid = r.pts[Math.floor(r.pts.length / 2)];
+    if (inWater(mid[0], mid[1], rings)) continue;
+    const y = roadYOf(r);
+    const caps = [];
+    for (const ep of [r.pts[0], r.pts[r.pts.length - 1]]) {
+      const bx = Math.round(ep[0] / TILE) * TILE, bz = Math.round(ep[1] / TILE) * TILE;
+      let hot = Math.abs(ep[0] - bx) < 20 || Math.abs(ep[1] - bz) < 20;
+      for (let j = 0; j < drive.length && !hot; j++) {
+        const e0 = drive[j].pts[0], e1 = drive[j].pts[drive[j].pts.length - 1];
+        hot = Math.hypot(e0[0] - ep[0], e0[1] - ep[1]) < 8 || Math.hypot(e1[0] - ep[0], e1[1] - ep[1]) < 8;
+      }
+      if (hot) caps.push(ep);
+    }
+    const cc = caps.length ? caps : null;
+    COR_SELF = -1;
+    GAP_SELF = roadIx.get(r); // A2 roads ARE in GAP: never cut own kerbs
+    for (const sgn of [1, -1]) {
+      const off = sgn * (w / 2 + 0.5);
+      pushOffRibbon(topA, r.pts, off, 1.0, 0.10, null, 3.2, rings, cc);
+      kerbFace(detA, r.pts, off + sgn * 0.5, 0.02, 0.10, sgn, rgb(P.kerbFace), rings, cc,
+        { d: 1.0, col: rgb(P.kerbTop, 0.82) }); // MP02 dropped kerb (outer)
+      kerbFace(detA, r.pts, off - sgn * 0.5, y, 0.10, -sgn, rgb(P.kerbFace, 0.92), rings, cc,
+        { d: 1.2, col: rgb(P.kerbTop, 0.9) }); // MP02 dropped kerb (road side)
+    }
+  }
+
+  yield 'stC'; // N05fix2
   // --- C. junctions: cluster road endpoints, zebra crossings on wide legs ---
   const juncs = [];
   for (const r of drive) {
@@ -416,9 +675,106 @@ function decorateTile(THREE, mats, kit, data, key) {
       if (!j.legs.some((l) => l.r === r)) j.legs.push({ r, p });
     }
   }
+  // Z19: ring roads (roundabouts). A leg that belongs to a closed loop of
+  // same cls|width roads is circulating carriageway — no zebra/stop-bar
+  // across it (the Bưởi ring had bands painted over the circulating way at
+  // 7 junctions). Detection: group drive roads by cls|width, join at shared
+  // endpoint clusters, Tarjan bridge finding, non-bridge connected component
+  // with >=4 edges and <=320 m perimeter is a ring. Census 2026-12-11: 37
+  // rings map-wide; painted legs change at 15 junctions only, all true
+  // roundabouts (Bưởi trunk ring 273 m + two primary mini-rings); the rest
+  // are service/residential loops (w < 7, never painted anyway). Verified
+  // 2026-12-11: 939-tile offline sweep — det geometry changes at exactly
+  // these 3 tiles (t_-10_-4 -328 v, t_2_-7 -192 v, t_3_-5 -192 v); pave
+  // geometry untouched everywhere.
+  const ringLegs = new Set();
+  {
+    const nodeOf = (p) => {
+      for (let i = 0; i < juncs.length; i++)
+        if (Math.hypot(juncs[i].x - p[0], juncs[i].z - p[1]) < 8) return i;
+      return -1;
+    };
+    const groups = new Map();
+    for (const r of drive) {
+      const a = nodeOf(r.pts[0]), b = nodeOf(r.pts[r.pts.length - 1]);
+      if (a < 0 || b < 0 || a === b) continue;
+      const k = r.cls + '|' + (r.width || 5);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push({ r, a, b });
+    }
+    for (const g of groups.values()) {
+      const adj = new Map(); // node -> [{to, e}]
+      for (const ge of g) {
+        if (!adj.has(ge.a)) adj.set(ge.a, []);
+        if (!adj.has(ge.b)) adj.set(ge.b, []);
+        adj.get(ge.a).push({ to: ge.b, e: ge });
+        adj.get(ge.b).push({ to: ge.a, e: ge });
+      }
+      const nodes = [...adj.keys()];
+      const nid = new Map(nodes.map((v, ix) => [v, ix]));
+      const iadj = nodes.map(() => []);
+      for (const [v, es] of adj) for (const e of es) iadj[nid.get(v)].push({ to: nid.get(e.to), e: e.e });
+      const n = nodes.length;
+      const disc = new Array(n).fill(-1), low = new Array(n).fill(0);
+      const isBridge = new Set();
+      let timer = 0;
+      for (let s = 0; s < n; s++) {
+        if (disc[s] >= 0) continue;
+        const st = [[s, null, 0]];
+        disc[s] = low[s] = timer++;
+        while (st.length) {
+          const top = st[st.length - 1], v = top[0];
+          if (top[2] < iadj[v].length) {
+            const { to, e } = iadj[v][top[2]++];
+            if (e === top[1]) continue;
+            if (disc[to] < 0) { disc[to] = low[to] = timer++; st.push([to, e, 0]); }
+            else low[v] = Math.min(low[v], disc[to]);
+          } else {
+            st.pop();
+            if (st.length) {
+              const par = st[st.length - 1][0];
+              low[par] = Math.min(low[par], low[v]);
+              if (low[v] > disc[par]) isBridge.add(top[1]);
+            }
+          }
+        }
+      }
+      const nonBr = g.filter((ge) => !isBridge.has(ge));
+      const nodeEdges = new Map();
+      for (const ge of nonBr)
+        for (const nd of [ge.a, ge.b]) {
+          if (!nodeEdges.has(nd)) nodeEdges.set(nd, []);
+          nodeEdges.get(nd).push(ge);
+        }
+      const seen = new Set();
+      for (const start of nonBr) {
+        if (seen.has(start)) continue;
+        const comp = []; const st = [start]; seen.add(start);
+        while (st.length) {
+          const ge = st.pop(); comp.push(ge);
+          for (const nd of [ge.a, ge.b])
+            for (const o of nodeEdges.get(nd) || []) {
+              if (seen.has(o)) continue;
+              seen.add(o); st.push(o);
+            }
+        }
+        if (comp.length < 4) continue;
+        let len = 0;
+        for (const ge of comp) {
+          const p = ge.r.pts;
+          for (let q = 0; q + 1 < p.length; q++)
+            len += Math.hypot(p[q + 1][0] - p[q][0], p[q + 1][1] - p[q][1]);
+        }
+        if (len > 320) continue;
+        for (const ge of comp) ringLegs.add(ge.r);
+      }
+    }
+  }
   for (const j of juncs) {
     if (j.legs.length < 2) continue;
-    if (!j.legs.some((l) => (l.r.width || 5) >= W_WALK)) continue; // OQ alleys: no zebras
+    // MP01: one of the 40 biggest junctions map-wide -> full treatment
+    const top40 = TOP_JUNCTIONS.some((t) => Math.hypot(t[0] - j.x, t[1] - j.z) < 15);
+    if (!top40 && !j.legs.some((l) => (l.r.width || 5) >= W_WALK)) continue; // OQ alleys: no zebras
     // real crossings only: two legs meeting at a clear angle (not collinear
     // split-segment nodes, which would put zebras every ~10 m)
     const dirs = j.legs.map((l) => {
@@ -434,10 +790,12 @@ function decorateTile(THREE, mats, kit, data, key) {
         if (Math.abs(dirs[i][0] * dirs[k][1] - dirs[i][1] * dirs[k][0]) > 0.42) crossing = true;
     if (!crossing) continue;
     // R01: "big" junction = an arterial leg (w >= 9, the edge-line class)
-    const major = j.legs.some((l) => (l.r.width || 5) >= 9);
+    // MP01: top-40 junctions count as major (stop bar on every zebra leg)
+    const major = top40 || j.legs.some((l) => (l.r.width || 5) >= 9);
     for (const leg of j.legs) {
       const r = leg.r, w = r.width || 5;
-      if (w < 7 || r.pts.length < 2) continue;
+      if (w < (top40 ? 6 : 7) || r.pts.length < 2) continue; // MP01: top40 zebras reach w>=6 legs
+      if (ringLegs.has(r)) continue; // Z19: circulating ring leg — no bands
       const n = r.pts.length;
       const dA = Math.hypot(r.pts[0][0] - j.x, r.pts[0][1] - j.z);
       const dB = Math.hypot(r.pts[n - 1][0] - j.x, r.pts[n - 1][1] - j.z);
@@ -480,10 +838,11 @@ function decorateTile(THREE, mats, kit, data, key) {
     }
   }
 
+  yield 'stD'; // N05fix2
   // --- D. lane markings: solid yellow / white dashes + edge lines on wide roads ---
   for (const r of drive) {
     const w = r.width || 5;
-    if (w < 7) continue;
+    if (w < 5.5) continue; // Z07: was 7 — 65% of major-class roads (w 5.5-7) had no markings at all
     const y = roadYOf(r) + 0.008;
     const big = w >= 8;
     if (big) paintLine(detA, r.pts, 0, 0.15, y, rgb(P.lineY), rings, 0, 0, 6);
@@ -491,8 +850,20 @@ function decorateTile(THREE, mats, kit, data, key) {
     if (w >= 9)
       for (const sgn of [1, -1])
         paintLine(detA, r.pts, sgn * (w / 2 - 0.6), 0.12, y, rgb(P.lineW, 0.85), rings, 0, 0, 6);
+    // MP01: lane-count dividers from the OSM lanes tag (fallback w/3.5):
+    // white dashes on interior lane boundaries of 4+ lane carriageways
+    if (w >= 9) {
+      const lanes = r.lanes >= 2 ? r.lanes : Math.round(w / 3.5);
+      if (lanes >= 4)
+        for (let k = 1; k < lanes; k++) {
+          const off = (k * w) / lanes - w / 2;
+          if (Math.abs(off) < 0.8 || Math.abs(off) > w / 2 - 1.2) continue;
+          paintLine(detA, r.pts, off, 0.12, y, rgb(P.lineW, 0.85), rings, 2.2, 3.6, 6);
+        }
+    }
   }
 
+  yield 'stE'; // N05fix2
   // --- E. asphalt wear: cold patches, cracks, manholes ---
   for (const r of drive) {
     const w = r.width || 5, y = roadYOf(r) + 0.005;
@@ -500,7 +871,7 @@ function decorateTile(THREE, mats, kit, data, key) {
     if (inWater((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, rings)) continue;
     for (let i = 0; i < r.pts.length - 1; i++) {
       const acc = hash01(key + ':ep' + i + ':' + (r.cls || '') + ':' + (r.width || 5));
-      if (acc > 0.34) continue;
+      if (acc > 0.10) continue; // Z07: was 0.34 — ~8.9k near-black discs map-wide read as holes/broken patches
       const a = r.pts[i], b = r.pts[i + 1];
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (L < 8) continue;
@@ -512,14 +883,14 @@ function decorateTile(THREE, mats, kit, data, key) {
       if (inWater(x, z, rings)) continue;
       // keep the wear disc on the carriageway: lateral offset + radius could
       // otherwise spill the patch onto the sidewalk on narrow streets
-      const rr = Math.min(0.8 + hash01(key + ':er' + i) * 1.4, w / 2 - Math.abs(lat) - 0.25);
+      const rr = Math.min(0.5 + hash01(key + ':er' + i) * 0.6, w / 2 - Math.abs(lat) - 0.25); // Z07: was 0.8+1.4 (≤2.2 m)
       if (rr < 0.3) continue;
       pushDisc(detA, x, y, z, rr, 9,
         rgb(hash01(key + ':ec' + i) < 0.5 ? P.patch : P.patch2, 0.9 + 0.2 * acc),
         hash01(key + ':ey' + i) * 3);
-      if (acc < 0.07) pushDisc(detA, x + rr * 0.4, y + 0.002, z, 0.34, 8, rgb(P.manhole), 0);
-      if (acc > 0.22) { // thin crack strokes
-        const cl = 1 + hash01(key + ':ck' + i) * 2.4, ca = hash01(key + ':ca' + i) * Math.PI;
+      if (acc < 0.025) pushDisc(detA, x + rr * 0.4, y + 0.002, z, 0.34, 8, rgb(P.manhole), 0); // Z07: band rebalanced to acc<=0.10
+      if (acc > 0.07) { // thin crack strokes (Z07: was >0.22, shorter)
+        const cl = 0.7 + hash01(key + ':ck' + i) * 0.9, ca = hash01(key + ':ca' + i) * Math.PI;
         const kx = Math.cos(ca) * cl / 2, kz = Math.sin(ca) * cl / 2;
         pushQuadV(detA, [x - kx - kz, y + 0.001, z - kz + kx], [x + kx - kz, y + 0.001, z + kz + kx],
           [x + kx + kz, y + 0.001, z + kz - kx], [x - kx + kz, y + 0.001, z - kz - kx],
@@ -528,6 +899,56 @@ function decorateTile(THREE, mats, kit, data, key) {
     }
   }
 
+  // --- E2. MP02 broken-tile patches (lát gạch vỡ) on kerbed walk tops ---
+  // Deterministic hash clusters of 2-4 small quads 2 mm above the walk top in
+  // worn tints (Z07 palette): displaced/cracked paving tiles like the old
+  // Hanoi sidewalks. detA (vertex-coloured) → zero new draw calls. Skipped
+  // inside water, drive corridors and GAP mouths so patches never land on a
+  // dropped kerb or across a junction.
+  for (let ri = 0; ri < drive.length; ri++) {
+    const r = drive[ri];
+    const w = r.width || 5;
+    if (w < W_KERB) continue; // kerbed bands only — OQ flat strips read worn already
+    const mid = r.pts[Math.floor(r.pts.length / 2)];
+    if (inWater(mid[0], mid[1], rings)) continue;
+    const wide = w >= W_WALK;
+    const walkW = wide ? Math.min(3.2, Math.max(1.9, w * 0.22)) : 1.1;
+    const topY = (wide ? 0.15 : 0.10) + 0.002;
+    const stripC = wide ? w / 2 + 0.35 + walkW / 2 : w / 2 + 0.55; // |lateral| strip centre
+    COR_SELF = ri; // own corridor must not veto own pavement patches
+    GAP_SELF = -1; // every non-drive mouth corridor suppresses patches here
+    for (let i = 0; i + 1 < r.pts.length; i++) {
+      const h = hash01(key + ':bt' + ri + ':' + i);
+      if (h > 0.34) continue;
+      const a = r.pts[i], b = r.pts[i + 1];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 6) continue;
+      const t = 0.2 + 0.6 * hash01(key + ':bt2' + ri + ':' + i);
+      const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
+      const sgn = hash01(key + ':bt3' + ri + ':' + i) < 0.5 ? 1 : -1;
+      const nT = 2 + Math.floor(hash01(key + ':bt4' + ri + ':' + i) * 3);
+      for (let k = 0; k < nT; k++) {
+        const hk = hash01(key + ':btk' + ri + ':' + i + ':' + k);
+        const along = (hash01(key + ':bta' + ri + ':' + i + ':' + k) - 0.5) * 1.6;
+        const lat = stripC + (hk - 0.5) * (walkW - 0.7);
+        const x = a[0] + dx * (L * t + along) - dz * sgn * lat;
+        const z = a[1] + dz * (L * t + along) + dx * sgn * lat;
+        if (inWater(x, z, rings)) continue;
+        if (inCorridor(x, z, dx, dz)) continue;
+        if (inGap(x, z, dx, dz)) continue;
+        const sz = 0.3 + 0.55 * hash01(key + ':bts' + ri + ':' + i + ':' + k);
+        const ry = hk * Math.PI;
+        const cs = Math.cos(ry), sn = Math.sin(ry);
+        const col = rgb(k % 3 === 0 ? P.crack : k % 3 === 1 ? P.patch2 : P.kerbFace, 0.5 + 0.3 * hk);
+        const h2 = sz / 2;
+        const q = (lx, lz) => [x + lx * cs + lz * sn, topY, z - lx * sn + lz * cs];
+        pushQuadV(detA, q(-h2, -h2), q(h2, -h2), q(h2, h2), q(-h2, h2), col, [0, 1, 0]);
+      }
+    }
+  }
+  COR_SELF = -1;
+
+  yield 'stF'; // N05fix2
   // --- F. utility poles + catenary wire bundles (cột điện, dây chằng chịt) ---
   const along = (pts, s) => {
     let acc = 0;
@@ -555,6 +976,34 @@ function decorateTile(THREE, mats, kit, data, key) {
       px = x; py = y; pz = z;
     }
   };
+  // N12: building-vertex grid (20 m cells) for service drops (dây vào nhà) —
+  // pole -> nearest facade anchor. Visual only; merges into detA + wire.
+  const bGrid = new Map();
+  const BCELL = 20;
+  for (const b of data.buildings || []) {
+    const r = b.ring || [];
+    for (let k = 0; k < r.length - 1; k++) {
+      const ck = Math.floor(r[k][0] / BCELL) + ',' + Math.floor(r[k][1] / BCELL);
+      let a = bGrid.get(ck);
+      if (!a) { a = []; bGrid.set(ck, a); }
+      a.push({ x: r[k][0], z: r[k][1], h: b.h || 8 });
+    }
+  }
+  const nearFacade = (x, z, rad) => {
+    const ci = Math.floor(x / BCELL), cj = Math.floor(z / BCELL);
+    const out = [];
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      const a = bGrid.get((ci + di) + ',' + (cj + dj));
+      if (!a) continue;
+      for (const p of a) {
+        const d = Math.hypot(p.x - x, p.z - z);
+        if (d >= 1.5 && d <= rad) out.push({ x: p.x, z: p.z, h: p.h, d });
+      }
+    }
+    out.sort((u, v) => u.d - v.d);
+    return out;
+  };
+  const alleyC = []; // HF08: narrow-alley pole candidates (built only if tile has wires)
   for (const r of drive) {
     const w = r.width || 5;
     const inOq = Math.hypot(r.pts[0][0] - oq.x, r.pts[0][1] - oq.z) < OQ_R ||
@@ -568,7 +1017,10 @@ function decorateTile(THREE, mats, kit, data, key) {
     const skip = RP.real
       ? !(hash01(key + ':wp' + mid[0].toFixed(0)) <= RP.street.wires || oqCore)
       : (w < 5 || (!inOq && w < 9));
-    if (skip) continue;
+    if (skip) {
+      if (!RP.real && w < W_KERB) alleyC.push({ r, w, inOq }); // HF08 alley candidates
+      continue;
+    }
     let len = 0;
     for (let i = 0; i < r.pts.length - 1; i++) len += Math.hypot(r.pts[i + 1][0] - r.pts[i][0], r.pts[i + 1][1] - r.pts[i][1]);
     const sp = inOq ? POLE_OQ : POLE_MAIN;
@@ -579,6 +1031,7 @@ function decorateTile(THREE, mats, kit, data, key) {
       const q = along(r.pts, s);
       const px = q.x - q.dz * off, pz = q.z + q.dx * off;
       if (inWater(px, pz, rings)) continue;
+      if (inStatePoly(px, pz)) continue; // HF08: no poles inside the state zone
       const ang = Math.atan2(q.dz, q.dx);
       const col = rgb(P.pole), colD = rgb(P.poleDark);
       pushCyl(detA, px, 3.85, pz, 0.15, 0.105, 7.5, 6, col, ang);
@@ -594,6 +1047,32 @@ function decorateTile(THREE, mats, kit, data, key) {
           const tx = px - q.dz * 0.55, tz = pz + q.dx * 0.55;
           pushCyl(detA, tx, 4.35, tz, 0.2, 0.2, 0.5, 8, rgb(P.poleDark), 0);
           pushBox(detA, (px + tx) / 2, 4.35, (pz + tz) / 2, 0.55, 0.06, 0.06, rgb(P.arm), ang);
+        }
+        // N12: MV cabinet (tủ điện) at the pole base, kerb side, grey steel
+        if (hash01(key + ':cab' + s.toFixed(0)) < 0.18) {
+          const kx = px - q.dz * 0.52, kz = pz + q.dx * 0.52;
+          pushBox(detA, kx, 0.52, kz, 0.55, 0.95, 0.34, rgb(P.cab), ang);
+          pushBox(detA, kx, 1.02, kz, 0.6, 0.05, 0.38, rgb(P.poleDark), ang); // rain lid
+        }
+      }
+      // N12: service drop bundle (dây điện vào nhà) — 1-3 sagging strands from
+      // the crossarm tip to the nearest facade + a junction box on the wall
+      if (inOq && hash01(key + ':sd' + s.toFixed(1)) < 0.6) {
+        const cand = nearFacade(px, pz, 10);
+        if (cand.length) {
+          const f = cand[hash01(key + ':sf' + s.toFixed(1)) < 0.72 ? 0 : Math.min(2, cand.length - 1)];
+          const fy = Math.min(5.6, Math.max(3.0, f.h * 0.5));
+          const strands = 1 + (hash01(key + ':sn' + s.toFixed(1)) < 0.55 ? 1 : 0) +
+            (hash01(key + ':sn2' + s.toFixed(1)) < 0.25 ? 1 : 0);
+          const lo = hash01(key + ':sg' + s.toFixed(1)) < 0.5 ? -0.62 : 0.62;
+          for (let k = 0; k < strands; k++) {
+            const jit = (k - (strands - 1) / 2) * 0.14;
+            const dx2 = f.x + jit * (f.z - pz) / (f.d || 1), dz2 = f.z - jit * (f.x - px) / (f.d || 1);
+            wireSeg(px + (-q.dz) * (lo + jit * 0.4), 6.3, pz + q.dx * (lo + jit * 0.4),
+              dx2, fy, dz2, 0.1 + 0.22 * hash01(key + ':sdg' + s.toFixed(1) + k), 4);
+          }
+          pushBox(detA, f.x, fy, f.z, 0.2, 0.26, 0.12, rgb(P.jbox),
+            Math.atan2(f.z - pz, f.x - px));
         }
       }
       list.push({ x: px, z: pz, ang, nx: -q.dz, nz: q.dx });
@@ -647,47 +1126,160 @@ function decorateTile(THREE, mats, kit, data, key) {
     }
   }
 
+  // --- HF08: tangled poles + drooping wires along narrow alleys (ngõ) ---
+  // Poles merge into the tile's existing detA, wires into the tile's existing
+  // wire[] bundle; the whole pass is gated on wire.length > 0 so an alley-only
+  // tile never gains its first LineSegments mesh (+0 draw calls, same precedent
+  // as the F3 kerb pass). Per pole: nothing in the state zone, nothing in water.
+  const hf08Alley = ({ r, w, inOq }) => {
+    if (hash01(key + ':ah' + r.pts[0][0].toFixed(0)) > 0.8) return; // ~80% of alleys
+    const side = hash01(key + ':as' + r.pts[0][1].toFixed(0)) < 0.5 ? 1 : -1;
+    const off = side * (w / 2 + 0.45);
+    let len = 0;
+    for (let i = 0; i < r.pts.length - 1; i++) len += Math.hypot(r.pts[i + 1][0] - r.pts[i][0], r.pts[i + 1][1] - r.pts[i][1]);
+    const list = [];
+    for (let s = POLE_ALLEY * 0.5; s < len; s += POLE_ALLEY) {
+      const q = along(r.pts, s);
+      const px = q.x - q.dz * off, pz = q.z + q.dx * off;
+      if (inWater(px, pz, rings)) continue;
+      if (inStatePoly(px, pz)) continue; // HF08: the state zone stays clean
+      const ang = Math.atan2(q.dz, q.dx);
+      pushCyl(detA, px, 3.2, pz, 0.12, 0.1, 6.4, 6, rgb(P.pole), ang);
+      pushBox(detA, px, 5.85, pz, 0.07, 0.07, 1.2, rgb(P.poleDark), ang); // crossarm
+      for (const lo of [-0.42, 0.42])
+        pushCyl(detA, px - q.dz * lo, 5.96, pz + q.dx * lo, 0.04, 0.03, 0.12, 5, rgb(P.insul), 0);
+      if (hash01(key + ':ac' + s.toFixed(0)) < 0.22) { // MV cabinet (tủ điện) at the foot
+        const kx = px - q.dz * 0.5, kz = pz + q.dx * 0.5;
+        pushBox(detA, kx, 0.55, kz, 0.46, 0.85, 0.3, rgb(P.cab), ang);
+        pushBox(detA, kx, 1.02, kz, 0.52, 0.05, 0.34, rgb(P.poleDark), ang);
+      }
+      if (hash01(key + ':asd' + s.toFixed(0)) < 0.6) { // service drops — the alley web
+        const cand = nearFacade(px, pz, 8);
+        if (cand.length) {
+          const f = cand[hash01(key + ':asf' + s.toFixed(0)) < 0.75 ? 0 : Math.min(1, cand.length - 1)];
+          const fy = Math.min(5.2, Math.max(2.6, f.h * 0.5));
+          const n = 1 + (hash01(key + ':asn' + s.toFixed(0)) < 0.5 ? 1 : 0);
+          for (let k = 0; k < n; k++) { // tips across both crossarm ends -> wires cross the alley
+            const tip = n === 1 ? (hash01(key + ':asq' + s.toFixed(0)) < 0.5 ? -0.42 : 0.42)
+              : -0.42 + (0.84 * k) / (n - 1);
+            wireSeg(px - q.dz * tip, 5.8, pz + q.dx * tip, f.x, fy, f.z,
+              0.15 + 0.3 * hash01(key + ':asg' + s.toFixed(0) + k), 4);
+          }
+          pushBox(detA, f.x, fy, f.z, 0.2, 0.26, 0.12, rgb(P.jbox), Math.atan2(f.z - pz, f.x - px));
+        }
+      }
+      list.push({ x: px, z: pz, nx: -q.dz, nz: q.dx });
+    }
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i], b = list[i + 1];
+      if (!b) continue;
+      const gap = Math.hypot(b.x - a.x, b.z - a.z);
+      if (gap > 45) continue;
+      const sag = gap * (inOq ? 0.055 : 0.04);
+      for (const lo of [-0.42, 0, 0.42]) // 3-strand phase bundle, deep sag
+        wireSeg(a.x + a.nx * lo, 5.9, a.z + a.nz * lo, b.x + b.nx * lo, 5.9, b.z + b.nz * lo, sag);
+      if (hash01(key + ':at' + i) < 0.6) // the tangle: drooping slack strands off-axis
+        for (let k = 0; k < 2; k++) {
+          const h1 = hash01(key + ':a1' + i + k), h2 = hash01(key + ':a2' + i + k);
+          const lo = -0.7 + h1 * 1.4, drop = 0.3 + h2 * 1.1;
+          wireSeg(a.x + a.nx * lo, 5.9 - drop, a.z + a.nz * lo, b.x + b.nx * lo, 5.9 - drop, b.z + b.nz * lo,
+            gap * (0.06 + 0.05 * h2));
+        }
+      if (hash01(key + ':acm' + i) < 0.35) // slack comm pair crossing under the phases
+        wireSeg(a.x - a.nx * 0.55, 5.35, a.z - a.nz * 0.55, b.x - b.nx * 0.55, 5.35, b.z - b.nz * 0.55,
+          gap * 0.09);
+    }
+  };
+  if (wire.length) for (const c of alleyC) hf08Alley(c); // +0 draw calls gate
+
+  yield 'stF2'; // N05fix2
   // --- F2. alley/ngõ samples (ngo.js; merges into detA — zero extra draw calls) ---
   decorateNgo(THREE, data, key, detA);
 
+  // --- F3. N11 alley kerbs: low grey-stone edge on both sides of every narrow
+  // lane (w < W_KERB). Pushed HERE — after wear/marks/poles/ngo have filled detA
+  // — and GATED on detA already having content, so kerbs only ever merge into a
+  // detMesh the tile would draw anyway: ZERO new draw calls (WAVE 10). A tile
+  // with no detail at all (rare) stays kerb-less rather than gain a mesh. The
+  // road-side face bridges the carriageway→strip step (rises 2.2 cm above y);
+  // the facade-side face is a ~3 cm edge step. Strip height stays 0.030 (decor
+  // narrow-y coupling). Mirrors the W_KERB kerbFace pair above, same COR_SELF/rings.
+  if (detA.idx.length) {
+    for (let ri = 0; ri < drive.length; ri++) {
+      const r = drive[ri];
+      const w = r.width || 5;
+      if (w >= W_KERB) continue; // alleys only
+      const mid = r.pts[Math.floor(r.pts.length / 2)];
+      if (inWater(mid[0], mid[1], rings)) continue;
+      const y = roadYOf(r);
+      COR_SELF = ri;
+      GAP_SELF = -1; // tiny 2-5 cm N11 steps: mouth cuts only, no ramp quads
+      for (const sgn of [1, -1]) {
+        kerbFace(detA, r.pts, sgn * (w / 2 + 1.75), 0.015, 0.062, sgn, rgb(P.kerbFace, 0.92), rings, capsByRi[ri]);
+        kerbFace(detA, r.pts, sgn * (w / 2 + 0.05), 0.012, y + 0.022, -sgn, rgb(P.kerbFace), rings, capsByRi[ri]);
+      }
+    }
+    COR_SELF = -1;
+  }
+
+  yield 'stG'; // N05fix2
   // --- G. furniture anchors (sampled along kerbs; rebuilt near player) ---
   const newAnchors = [];
-  // OQ lanes mapped 3.3 m wide (north Tạ Hiện, Hàng Giầy) are full of stools too
-  for (const r of roads.filter((q) => !RENDER_ONLY.has(q.cls) && q.cls !== 'service' && (q.width || 5) >= 3)) {
+  // MP13: section G runs on the liveKit/liveData extras (see kit.tileGen above)
+  // so anchor sampling works despite the base arg-shift; every other section
+  // keeps the dead shifted args untouched.
+  const gKit = liveKit || kit;
+  const gData = liveData || {};
+  const gRoads = gData.roads || [];
+  const gRings = (gData.water || []).concat(gKit.lmRings || []);
+  const gPois = gKit.pois || {};
+  const gOq = gPois.oqCenter || oq;
+  // OQ lanes mapped 3.3 m wide (north Tạ Hiện, Hàng Giầy) are full of stools too.
+  // N11: service alleys >= 4 m join as well — they carry motorbike rows only (svc).
+  for (const r of gRoads.filter((q) => !RENDER_ONLY.has(q.cls) && (q.cls !== 'service' || (q.width || 5) >= 4) && (q.width || 5) >= 3)) {
     const w = r.width || 5;
     if (w < 3) continue; // Tạ Hiện / Hàng Giầy are 4-4.5 m and the busiest pavements
-    const inOq = Math.hypot(r.pts[0][0] - oq.x, r.pts[0][1] - oq.z) < OQ_R ||
-      Math.hypot(r.pts[Math.floor(r.pts.length / 2)][0] - oq.x,
-        r.pts[Math.floor(r.pts.length / 2)][1] - oq.z) < OQ_R;
+    const svc = r.cls === 'service';
+    const inOq = Math.hypot(r.pts[0][0] - gOq.x, r.pts[0][1] - gOq.z) < OQ_R ||
+      Math.hypot(r.pts[Math.floor(r.pts.length / 2)][0] - gOq.x,
+        r.pts[Math.floor(r.pts.length / 2)][1] - gOq.z) < OQ_R;
     let len = 0;
     for (let i = 0; i < r.pts.length - 1; i++) len += Math.hypot(r.pts[i + 1][0] - r.pts[i][0], r.pts[i + 1][1] - r.pts[i][1]);
-    for (let s = 4; s < len; s += inOq ? 6 : 10) {
+    for (let s = 4; s < len; s += svc ? 10 : (inOq ? 6 : 10)) {
       const q = along(r.pts, s);
       const h = hash01(key + ':a' + s.toFixed(0) + (r.cls || '') + (r.pts[0][0].toFixed(0)));
-      if (h > (inOq ? 0.9 : 0.66)) continue;
+      if (h > (svc ? 0.5 : (inOq ? 0.9 : w >= W_WALK ? 0.78 : 0.66))) continue; // Z09 denser on arterials; N11 svc sparser
       const side = h < (inOq ? 0.45 : 0.33) ? 1 : -1;
+      // Z09: keep sidewalk life out of the water — drop anchors whose kerb-edge
+      // point, or the outer 2.7 m of the pavement band, falls in a lake/river
+      // ring (walk ribbons already skip water; the anchors did not)
+      const ex = q.x - q.dz * side * (w / 2), ez = q.z + q.dx * side * (w / 2);
+      if (inWater(ex, ez, gRings) ||
+        inWater(ex - q.dz * side * 2.7, ez + q.dx * side * 2.7, gRings)) continue;
       newAnchors.push({
-        x: q.x - q.dz * side * (w / 2), z: q.z + q.dx * side * (w / 2),
-        ang: Math.atan2(q.dz, q.dx), w, side, oq: inOq, spot: null,
+        x: ex, z: ez,
+        ang: Math.atan2(q.dz, q.dx), w, side, oq: inOq, svc, spot: null,
+        mo: gKit.nearMouth(ex, ez), // MP13: alley-mouth anchors carry no bike rows
         id: key + ':' + s.toFixed(0) + ':' + side, tk: key,
       });
     }
   }
   const spots = [];
-  for (const sp of kit.pois.stoolSpots || []) spots.push({ x: sp.x, z: sp.z, spot: 'stool' });
-  for (const sp of kit.pois.marketSpots || []) spots.push({ x: sp.x, z: sp.z, spot: 'market' });
+  for (const sp of gPois.stoolSpots || []) spots.push({ x: sp.x, z: sp.z, spot: 'stool' });
+  for (const sp of gPois.marketSpots || []) spots.push({ x: sp.x, z: sp.z, spot: 'market' });
   for (const sp of spots)
     newAnchors.push({ x: sp.x, z: sp.z, ang: hash01('s' + sp.x + sp.z) * 6.28, w: 0, side: 0, oq: false,
-      spot: sp.spot, id: 'sp:' + sp.x.toFixed(0) + sp.z.toFixed(0), tk: key });
+      spot: sp.spot, mo: false, id: 'sp:' + sp.x.toFixed(0) + sp.z.toFixed(0), tk: key });
 
   // register anchors in kit (grid for spatial queries + per-tile list for release)
-  if (newAnchors.length) {
-    kit.byTile.set(key, newAnchors);
-    for (const a of newAnchors) kit.addAnchor(a);
+  if (newAnchors.length && gKit.addAnchor) {
+    if (gKit.byTile) gKit.byTile.set(key, newAnchors);
+    for (const a of newAnchors) gKit.addAnchor(a);
   }
 
+  yield 'stH'; // N05fix2
   // --- H. assembly: ≤3 new meshes per tile ---
-  COR = null; COR_SELF = -1;
+  COR = null; COR_SELF = -1; GAP = null; GAP_SELF = -1;
   const out = [];
   const walkMesh = meshFromArr(THREE, topA, mats.pave);
   if (walkMesh) { walkMesh.renderOrder = 1; out.push(walkMesh); }
@@ -702,6 +1294,14 @@ function decorateTile(THREE, mats, kit, data, key) {
     out.push(ls);
   }
   return out;
+}
+
+// N05fix2: sync drain wrapper — identical output, kit.tile API unchanged.
+function decorateTile(THREE, mats, kit, data, key) {
+  const it = decorateTileGen(THREE, mats, kit, data, key);
+  let r = it.next();
+  while (!r.done) r = it.next();
+  return r.value;
 }
 
 // ---------- furniture geometry (merged; ground at y=0, faces +X) ----------
@@ -843,6 +1443,29 @@ export function makeStreetKit(THREE, mats, TX, opts = {}) {
   // concats them onto the water rings so kerbs/sidewalks/markings gap the
   // same way under landmarks (inWater membership tests; visual only)
   kit.lmRings = (opts.lmRings || []).map((ring) => ({ ring }));
+  // MP13 — alley-mouth mask: index.js hands over the road-graph junction nodes
+  // where a narrow alley (w < 6.6 m) meets another road. 8 m grid, 4 m query
+  // radius; parked-motorbike rows keep clear of them (spec: "none in front of
+  // alley mouths"). Visual-only mask, no collider/hash changes.
+  const mouthGrid = new Map();
+  for (const m of opts.mouths || []) {
+    const k = Math.floor(m[0] / 8) + ',' + Math.floor(m[1] / 8);
+    let a = mouthGrid.get(k);
+    if (!a) mouthGrid.set(k, (a = []));
+    a.push(m[0], m[1]);
+  }
+  kit.nearMouth = (x, z) => {
+    const cx = Math.floor(x / 8), cz = Math.floor(z / 8);
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
+      const a = mouthGrid.get(i + ',' + j);
+      if (!a) continue;
+      for (let t = 0; t < a.length; t += 2) {
+        const dx = a[t] - x, dz = a[t + 1] - z;
+        if (dx * dx + dz * dz < 16) return true;
+      }
+    }
+    return false;
+  };
   const cellOf = (x, z) => Math.floor(x / LIFE_CELL) + ',' + Math.floor(z / LIFE_CELL);
   kit.addAnchor = (a) => {
     const k = cellOf(a.x, a.z);
@@ -865,6 +1488,16 @@ export function makeStreetKit(THREE, mats, TX, opts = {}) {
     kit.byTile.delete(key);
   };
   kit.tile = (three, m, data, key) => decorateTile(three, m, kit, data, key);
+  // MP13 — scoped fix for BASE-BUG-N05FIX2-TILEGEN (MP01 finding, play-v7
+  // pristine :1106): the 4-arg call shifts decorateTileGen(THREE, mats, kit,
+  // data, key) so kit<-tileData, data<-key string, key<-undefined; section G
+  // then sees roads=[] => zero anchors => zero street life (stools, signs,
+  // scooters — everything dynamic). The extra liveKit/liveData args restore
+  // section G ONLY (anchor sampling + registration); the rest of the generator
+  // stays on its dead shifted args, so NO static tile geometry is revived —
+  // full revival (+5-9k detTris/tile, +1 detMat draw/tile) is its own task
+  // pending the lead ruling and would blow the WAVE 17 +5-draw budget.
+  kit.tileGen = (three, m, data, key) => decorateTileGen(three, m, data, key, key, kit, data);
 
   kit.detMat = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide,
@@ -900,6 +1533,7 @@ export function makeStreetKit(THREE, mats, TX, opts = {}) {
   inst.sign = SIGN_TYPES.map((i) => mkInst(G.signBoard,
     new THREE.MeshStandardMaterial({ map: TX.sign(i), side: THREE.DoubleSide, roughness: 0.7, metalness: 0 }),
     cap(9), false));
+  inst.scooter.name = 'mp13-scooter'; // MP13 gate finds the row IM by name
   kit.life = life;
 
   // --- dynamic life: instanced dressing rebuilt around the player ---
@@ -925,6 +1559,7 @@ export function makeStreetKit(THREE, mats, TX, opts = {}) {
 
   function rebuild(cx, cz, t) {
     kit.lastCX = cx; kit.lastCZ = cz; kit.lastT = t;
+    const mp13 = { rows: 0, bikes: 0, mouth: 0, band: 0 }; // MP13 gate stats
     const R2 = lifeR * lifeR;
     const cand = [];
     const cr = Math.ceil(lifeR / LIFE_CELL);
@@ -949,6 +1584,7 @@ export function makeStreetKit(THREE, mats, TX, opts = {}) {
     };
     const take = (x, z, r) => { if (!free(x, z, r)) return false; occ.push({ x, z }); return true; };
 
+    mp13.cand = cand.length; mp13.grid = kit.grid.size; // MP13 diag
     for (const { an } of cand) {
       if (occ.length > 520) break;
       const h = hash01(an.id);
@@ -961,7 +1597,22 @@ export function makeStreetKit(THREE, mats, TX, opts = {}) {
       // the house. Clamp props to the lane corridor instead: from 0.15 m off
       // this wall to 0.5 m off the opposite facade. Wide streets keep 2.6 m.
       const narrow = an.w > 0 && an.w < W_KERB;
-      const outRoom = narrow ? -0.15 : 2.6, inRoom = narrow ? an.w - 0.5 : 2.6;
+      // Z14: props placed beyond the raised sidewalk/kerb strip stand over bare
+      // ground (groundY = 0) — drop them to the ground instead of floating at
+      // strip height. `outer` = strip outer edge, from the same ribbon math as
+      // the sidewalk build above (wide: 0.35 + walkW; kerb band: 1.1).
+      const outer = an.w >= W_WALK ? 0.35 + Math.min(3.2, Math.max(1.9, an.w * 0.22)) : (an.w >= W_KERB ? 1.1 : 1e9);
+      const latOf = (x, z) => (x - an.x) * nx + (z - an.z) * nz;
+      const yAt = (x, z) => (narrow || latOf(x, z) <= outer ? y : 0.01);
+      // Z09: clamp the outward band to the real pavement — kerb strips on 6.6-8 m
+      // roads are only 1.1 m wide and mapped walks run 0.35..0.35+walkW off the
+      // kerb; the old fixed 2.6 m left people/carts floating off the strip,
+      // inside the building setback
+      const walkW = Math.min(3.2, Math.max(1.9, an.w * 0.22));
+      const outRoom = narrow ? -0.15
+        : an.w >= W_WALK ? Math.min(2.6, 0.15 + walkW)
+        : an.w >= W_KERB ? 0.95 : 2.6;
+      const inRoom = narrow ? an.w - 0.5 : 2.6;
       const clampLat = (l) => Math.max(-inRoom, Math.min(outRoom, l));
       const at = (along, lat) => {
         const l = clampLat(lat);
@@ -976,9 +1627,18 @@ export function makeStreetKit(THREE, mats, TX, opts = {}) {
       };
       let plan;
       const AP = profileAt(an.x, an.z);
+      // MP13: shop street = profile carrying shops content, or Old Quarter.
+      // Feeds both the a1 slice boost below and the longer rows in 'scoot'.
+      const shopSt = an.oq || !!(AP.shops && ((AP.shops.kinds || []).length || (AP.shops.names || []).length));
       if (an.spot === 'stool') plan = h < 0.75 ? ['tea'] : ['gan'];
+      else if (an.svc) plan = h < 0.6 ? ['scoot'] : []; // N11: service-alley motorbike rows only
       else if (AP.real) { // per-street sidewalk life (street profile .street, profiles.js)
-        const st = AP.street, a1 = st.parkedScooters * 0.6, a2 = a1 + st.stools * 0.35, a3 = a2 + st.vendors * 0.2;
+        const st = AP.street;
+        // MP13: shop streets get the denser bike-row slice — a1 floored at 0.5.
+        // Slice WIDTHS of tea/gan/cart (a2-a1, a3-a2) are unchanged, so only
+        // the scoot:tea boundary moves.
+        const a1 = shopSt ? Math.max(st.parkedScooters * 0.6, 0.5) : st.parkedScooters * 0.6,
+          a2 = a1 + st.stools * 0.35, a3 = a2 + st.vendors * 0.2;
         plan = h < a1 ? ['scoot'] : h < a2 ? ['tea'] : h < a3 ? (h * 7 % 1 < 0.6 ? ['gan'] : ['cart'])
           : h < a3 + (AP.house.plants || 0) * 0.1 ? ['plant'] : h < a3 + 0.1 ? ['sign'] : [];
       }
@@ -992,70 +1652,94 @@ export function makeStreetKit(THREE, mats, TX, opts = {}) {
         plan = h < 0.16 ? ['scoot'] : h < 0.22 ? ['plant'] : [];
       }
       // passers-by and shopkeepers on the pavement, busiest in the Old Quarter
-      const folk = an.oq || AP.district === 'oq' ? 0.6 : AP.district === 'french' ? 0.3 : 0.12;
+      const folk = an.oq || AP.district === 'oq' ? 0.6
+        : an.w >= W_WALK ? 0.42 // Z09: wide arterials are the busy streets — they were near-empty (0.12)
+        : AP.district === 'french' ? 0.3 : 0.12;
       for (let k = 0; k < 2; k++) {
         if (hash01(an.id + 'f' + k) > folk * (k ? 0.5 : 1)) continue;
         const hl = hash01(an.id + 'fl' + k);
         const [x, z] = at((hash01(an.id + 'fa' + k) - 0.5) * 8,
-          narrow ? -(0.4 + hl * 1.6) : 1.3 + hl * 1.1); // spread across the lane when narrow
+          narrow ? -(0.4 + hl * 1.6) // spread across the lane when narrow
+            : an.w >= W_KERB && an.w < W_WALK ? 0.3 + hl * 0.55 // Z09: kerb strip is 1.1 m only
+            : 1.3 + hl * 1.1);
         if (!take(x, z, 0.7)) continue;
-        put(lists.stander, x, y, z, hash01(an.id + 'fr' + k) < 0.7 ? -a + (k ? Math.PI : 0) : hash01(an.id + 'fy' + k) * 6.28,
+        put(lists.stander, x, yAt(x, z), z, hash01(an.id + 'fr' + k) < 0.7 ? -a + (k ? Math.PI : 0) : hash01(an.id + 'fy' + k) * 6.28,
           pick(SHIRTS, hash01(an.id + 'fs' + k)));
       }
       for (const p of plan) {
         if (p === 'scoot') {
-          const n = 2 + (Math.floor(h * 977) % 3);
+          mp13.scootPlans = (mp13.scootPlans || 0) + 1; // MP13 diag
+          // MP13 — real parked ROWS, not singles. Base placed 2-4 bikes 0.85 m
+          // apart but take(r=2.4) rejected every bike after the first, so each
+          // anchor rendered ONE scooter and no row existed anywhere. Rows now
+          // park nose-to-tail PARALLEL to the kerb/wall (the Hanoi boulevard
+          // and OQ-lane way; geometry length runs along +x, ry=-a points the
+          // front wheel down the road), 0.8 m footprint, and only where the
+          // pavement still leaves >= 1 m to walk (spec). Alley mouths stay
+          // clear: anchor-level an.mo plus a per-bike 4 m nearMouth check.
+          if (an.mo) { mp13.mouth++; continue; }
+          const shopRow = an.oq || an.svc || shopSt;
+          const n = shopRow ? 3 + (Math.floor(h * 977) % 4) : 2 + (Math.floor(h * 977) % 3);
+          const rowLat = narrow ? -0.55 : 0.6; // hug the wall (lane) / kerb
+          // free band left to walk beside the row: narrow lane = corridor
+          // (w - 0.65) minus row extent; wide = pavement room minus row extent
+          const freeBand = narrow ? an.w - 1.6 : outRoom - 1.0;
+          if (freeBand < 1.0) { mp13.band++; continue; }
+          let placed = 0;
           for (let k = 0; k < n; k++) {
-            const [x, z] = at((k - (n - 1) / 2) * 0.85, 0.95);
-            if (!take(x, z, 2.4)) continue;
-            put(lists.scooter, x, y, z, Math.PI / 2 - a + (hash01(an.id + 's' + k) - 0.5) * 0.4, // nose to the kerb
+            const [x, z] = at((k - (n - 1) / 2) * 0.85, rowLat);
+            if (kit.nearMouth(x, z)) continue; // per-bike alley-mouth guard
+            if (!take(x, z, 0.8)) continue;    // row pitch 0.85 > 0.8: rows survive
+            put(lists.scooter, x, yAt(x, z), z, -a + (hash01(an.id + 's' + k) - 0.5) * 0.22,
               pick(SCOOT_COLORS, hash01(an.id + 'c' + k)));
+            placed++;
           }
+          if (placed) { mp13.rows++; mp13.bikes += placed; }
         } else if (p === 'tea') {
           const [tx, tz] = at(h < 0.5 ? 0.6 : -0.6, narrow ? -1.05 : 1.7); // table + stool ring fit the corridor
           if (!take(tx, tz, 2.0)) continue;
-          put(lists.table, tx, y, tz, h * 6.28, null);
+          put(lists.table, tx, yAt(tx, tz), tz, h * 6.28, null);
           const ns = 4 + (Math.floor(h * 131) % 3);
           for (let k = 0; k < ns; k++) {
             const sa = (k / ns) * 6.28 + hash01(an.id + 'r' + k) * 0.8;
             const [sx, sz] = corr(tx + Math.cos(sa) * 0.78, tz + Math.sin(sa) * 0.78);
             if (!take(sx, sz, 0.5)) continue;
-            put(lists.stool, sx, y, sz, hash01(an.id + 't' + k) * 6.28,
+            put(lists.stool, sx, yAt(sx, sz), sz, hash01(an.id + 't' + k) * 6.28,
               pick(STOOL_COLORS, hash01(an.id + 'u' + k)));
             if (hash01(an.id + 'q' + k) < 0.65) // facing the tea table
-              put(lists.sitter, sx, y, sz, Math.atan2(sz - tz, tx - sx), pick(SHIRTS, hash01(an.id + 'sh' + k)));
+              put(lists.sitter, sx, yAt(sx, sz), sz, Math.atan2(sz - tz, tx - sx), pick(SHIRTS, hash01(an.id + 'sh' + k)));
           }
         } else if (p === 'stools') {
           for (let k = 0; k < 5; k++) {
             const sa = hash01(an.id + 'm' + k) * 6.28, rr = 0.5 + hash01(an.id + 'n' + k) * 1.1;
             const [sx, sz] = corr(an.x + Math.cos(sa) * rr, an.z + Math.sin(sa) * rr);
             if (!take(sx, sz, 0.5)) continue;
-            put(lists.stool, sx, y, sz, sa, pick(STOOL_COLORS, hash01(an.id + 'v' + k)));
+            put(lists.stool, sx, yAt(sx, sz), sz, sa, pick(STOOL_COLORS, hash01(an.id + 'v' + k)));
           }
         } else if (p === 'sign') {
           const [bx, bz] = at(0, 0.95);
           if (!take(bx, bz, 1.4)) continue;
           const jit = (hash01(an.id + 'w') - 0.5) * 0.3;
-          put(lists.stand, bx, y, bz, a + jit, null);
+          put(lists.stand, bx, yAt(bx, bz), bz, a + jit, null);
           const facing = sgn > 0 ? Math.PI - a : -a; // board normal → road
           const ti = Math.floor(hash01(an.id + 'i') * SIGN_TYPES.length) % SIGN_TYPES.length;
-          put(lists.sign[ti], bx, y + 0.62, bz, facing + jit, null, -0.22);
+          put(lists.sign[ti], bx, yAt(bx, bz) + 0.62, bz, facing + jit, null, -0.22);
         } else if (p === 'plant') {
           const [px2, pz2] = at((hash01(an.id + 'p') - 0.5) * 2.5, 0.85);
           if (!take(px2, pz2, 0.8)) continue;
-          put(lists.plant, px2, y, pz2, hash01(an.id + 'pl') * 6.28, null);
+          put(lists.plant, px2, yAt(px2, pz2), pz2, hash01(an.id + 'pl') * 6.28, null);
         } else if (p === 'gan') {
           const [gx2, gz2] = at((hash01(an.id + 'g') - 0.5) * 3, 1.35);
           if (!take(gx2, gz2, 1.6)) continue;
-          put(lists.vendor, gx2, y, gz2, -a, pick(SHIRTS, h)); // carrying the pole
-          put(lists.gan, gx2, y, gz2, -a + (hash01(an.id + 'gg') - 0.5) * 0.6, null);
+          put(lists.vendor, gx2, yAt(gx2, gz2), gz2, -a, pick(SHIRTS, h)); // carrying the pole
+          put(lists.gan, gx2, yAt(gx2, gz2), gz2, -a + (hash01(an.id + 'gg') - 0.5) * 0.6, null);
         } else if (p === 'cart') {
           const [cx2, cz2] = at((hash01(an.id + 'k') - 0.5) * 3, 1.6);
           if (!take(cx2, cz2, 2.0)) continue;
           const vo = narrow ? -0.7 : 0.8; // pusher stands road-side of the cart on narrow lanes
           const [vx, vz] = corr(cx2 + nx * vo, cz2 + nz * vo);
-          put(lists.vendor, vx, y, vz, h * 6.28, pick(SHIRTS, h));
-          put(lists.cart, cx2, y, cz2, -a + (hash01(an.id + 'kk') - 0.5) * 0.4, null);
+          put(lists.vendor, vx, yAt(vx, vz), vz, h * 6.28, pick(SHIRTS, h));
+          put(lists.cart, cx2, yAt(cx2, cz2), cz2, -a + (hash01(an.id + 'kk') - 0.5) * 0.4, null);
         }
       }
     }
@@ -1068,6 +1752,8 @@ export function makeStreetKit(THREE, mats, TX, opts = {}) {
     flush(inst.cart, lists.cart);
     flush(inst.stand, lists.stand);
     for (let i = 0; i < inst.sign.length; i++) flush(inst.sign[i], lists.sign[i]);
+    if (typeof window !== 'undefined')
+      window.__mp13 = Object.assign({ scooters: inst.scooter.count }, mp13);
   }
 
   kit.tick = (cx, cz, t) => {

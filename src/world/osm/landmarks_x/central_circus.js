@@ -29,6 +29,8 @@ const C = {
   cream: [0.84, 0.79, 0.68], white: [0.90, 0.88, 0.82], stone: [0.66, 0.64, 0.60],
   red: [0.52, 0.17, 0.13], darkRed: [0.42, 0.13, 0.10], glass: [0.15, 0.20, 0.24],
   dark: [0.12, 0.11, 0.10], iron: [0.55, 0.56, 0.58], yellow: [0.85, 0.65, 0.13],
+  // Y16 (fp3) grounds shading
+  leaf: [0.27, 0.45, 0.22], leafDk: [0.20, 0.34, 0.17], trunk: [0.35, 0.26, 0.18],
 };
 function acc() { return { p: [], n: [], c: [], u: [] }; }
 function q(A, p0, p1, p2, p3, nx, ny, nz, c) {
@@ -127,6 +129,9 @@ export function build(THREE, o) {
       q(A, [fx + 0.15, 8.3, 27.3], [fx + 2.2, 7.95, 27.3], [fx + 2.2, 7.1, 27.3], [fx + 0.15, 7.45, 27.3], 0, 0, 1, C.red);
       q(A, [fx + 0.5, 7.92, 27.36], [fx + 1.0, 7.82, 27.36], [fx + 1.0, 7.45, 27.36], [fx + 0.5, 7.55, 27.36], 0, 0, 1, C.yellow);
     }
+    // --- Y16 (fp3) realism pass: 4 shade trees ringing the podium at r ~31 m,
+    // clear of the porch (front sector) and the flag poles; insertion-only ---
+    for (const [tx, tz] of [[30, 12], [-30, 12], [26, -18], [-26, -18]]) tree(A, tx, tz, 3.4);
     const geo = finish(THREE, A);
     const tris = geo.attributes.position.count / 3;
     let group = null;
@@ -137,6 +142,14 @@ export function build(THREE, o) {
     }
     return { group, tris };
   } catch (e) { return null; }
+}
+
+// Y16 (fp3): shade tree, trunk + 2 canopy boxes, base at ground y=0
+function tree(A, x, z, s) {
+  const t = 2.6 * s / 3.2;
+  boxT(A, x, 0, z, 0.5, t, 0.5, C.trunk);
+  boxT(A, x, t, z, s, 1.3 * s / 3.2, s, C.leaf);
+  boxT(A, x, t + 1.3 * s / 3.2, z, s * 0.7, 1.1 * s / 3.2, s * 0.7, C.leafDk);
 }
 
 function finish(THREE, A) {

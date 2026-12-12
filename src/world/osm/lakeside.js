@@ -17,6 +17,8 @@ const C = {
   brick: 0x6e3423, brickAlt: 0x632e1f, curb: 0x8f8a7e, iron: 0x2f343a,
   lampBlack: 0x24272b, globe: 0xfff0c8, stone: 0x9d968a, stoneDk: 0x7d776b,
   binGreen: 0x33463a, skin: 0xd9a066, pants: 0x33404f, shirt: 0xffffff,
+  // MP09: no-car zone signs — prohibition red + sign white (VN traffic-sign hues)
+  signRed: 0xc8102e, signWhite: 0xf0ede2,
 };
 
 // ---------- vertex-coloured bucket -> one merged mesh ----------
@@ -375,6 +377,55 @@ function buildPeople(ring, benches, mats, rng, parent) {
 // tree line: osm_landmarks shoreTrees() already plants the shore-side row
 // (offW 8 / offB 16); a second row here doubled the trunks on the walk.
 
+// ---------- MP09: no-car zone signs ----------
+// The Hồ Gươm lakeside walk is a pedestrian zone: round prohibition signs
+// (red disc, white inner disc, red slash — no-vehicles pictogram geometry)
+// stand at 6 evenly spaced points plus 2 flanking The Húc's shore entrance
+// (52.3, -215.5 — landmarks.js LM.theHuc[0]). Deterministic placement (no
+// rng draws, so the buildScenery stream is untouched); all merged into ONE
+// vertex-coloured mesh = +1 draw call. No colliders — same policy as the
+// lamps/benches/bins they sit among.
+function buildSigns(ring, mats, parent) {
+  const w = ringWalker(ring);
+  const b = new Bkt();
+  let sHuc = 0, bd = Infinity;
+  for (let s = 0; s < w.P; s += 1) {
+    const p = w.at(s);
+    const d = (p.x - 52.3) ** 2 + (p.z + 215.5) ** 2;
+    if (d < bd) { bd = d; sHuc = s; }
+  }
+  const spots = [sHuc - 3.5, sHuc + 3.5];
+  for (let k = 0; k < 6; k++) spots.push(w.P * k / 6 + 31);
+  let n = 0;
+  for (let s0 of spots) {
+    let s = ((s0 % w.P) + w.P) % w.P;
+    // keep clear of the bins (every 62 m from s=38, same 6.9 m outer offset)
+    const binS = 38 + 62 * Math.round((s - 38) / 62);
+    const dm = Math.min(Math.abs(s - binS), w.P - Math.abs(s - binS));
+    if (dm < 2.5) s = (s + 4) % w.P;
+    const p = w.at(s);
+    const x = p.x + p.nx * 6.9, z = p.z + p.nz * 6.9;
+    const ry = angZ(p.tx, p.tz);                    // disc faces the walk tangent
+    cyl(b, 0.05, 0.065, 1.8, 8, x, 0, z, C.iron);   // post, base at 0
+    const disc = (r, th, hex, fwd) => {
+      const g = new T.CylinderGeometry(r, r, th, 20);
+      g.rotateX(Math.PI / 2); g.rotateY(ry);
+      g.translate(x + Math.sin(ry) * fwd, 2.05, z + Math.cos(ry) * fwd);
+      b.add(g, hex); g.dispose();
+    };
+    disc(0.34, 0.045, C.signRed, 0);                // red backing
+    disc(0.27, 0.05, C.signWhite, 0.006);           // white inner (front)
+    const sl = new T.BoxGeometry(0.075, 0.46, 0.1); // slash, through both faces
+    sl.rotateZ(Math.PI / 4); sl.rotateY(ry);
+    sl.translate(x, 2.05, z);
+    b.add(sl, C.signRed); sl.dispose();
+    n++;
+  }
+  const m = b.mesh(mats.vc, true);
+  if (m) { m.name = 'osm-lakeside-signs'; parent.add(m); }
+  return n;
+}
+
 export function buildLakeside(THREE, shoreRing) {
   T = THREE;
   const group = new T.Group();
@@ -385,6 +436,7 @@ export function buildLakeside(THREE, shoreRing) {
   nightGlobes.push(mats.globe); // osm update() lights the globes at night
   group.add(buildGround(shoreRing, mats, rng));
   const { benches } = buildProps(shoreRing, mats, group);
+  buildSigns(shoreRing, mats, group); // MP09: no-car zone signs (+1 merged mesh)
   buildPeople(shoreRing, benches, mats, rng, group);
   return { group };
 }

@@ -21,11 +21,12 @@ export default {
   },
   // Q21 (2026-12-11): trees 0.45 — đại lộ 18 m ven Hồ Tây trước đây không có cây
   // (default 0.2 < ngưỡng treeLines 0.35); bổ sung rặng cây hai bên cho đúng đặc trưng.
-  street: { wires: 0.5, parkedScooters: 0.6, stools: 0.15, vendors: 0.2, trees: 0.45, lanternsAcross: false },
+  street: { wires: 0.5, parkedScooters: 0.6, stools: 0.15, vendors: 0.25, trees: 0.45, lanternsAcross: false },
   landmarks: [
     'Giao Đường Hồng Hà gần giữa trục',
     'Giao Phố Phạm Hồng Thái',
     'Chạy ven Hồ Tây (mặt hồ một bên)',
+    'Chùa Trấn Quốc ở đầu phía đông sát mặt hồ (PH26)',
   ],
-  notes: 'Phố ven hồ: nhà ở 3-7 tầng xen biệt thự/căn hộ mới màu sáng, lộ 18 m lề 4 m, shop mặt hồ (nhà hàng/cà phê) dày hơn dân cư thường, dây điện trung bình. Round 1 (-477,-1548 hdg 0.65): lộ rộng 18 m vạch đôi vàng giữa chạy thẳng tầm mắt; phải = dãy nhà phố 4-7 tầng liền kề biển dọc xanh/đỏ/hồng + mái hiên xanh dương + kệ hàng + biển PHỞ BÒ/NHA khớp hồ sơ shop ven hồ; cột điện + dây điện, xe ôm đậu hè ✓; trái = parcel nâu trống superblock rộng + dãy shop thấp xa = artifact engine (mặt hồ không thấy trong mesh đoạn này); nhãn minimap "Đường Yên Phụ" + attribution OSM ✓. Round 2 (-477,-1548 hdg -2.49, nhìn ngược đầu bắc): trái = dãy nhà phố pastel 4-7 tầng liền kề biển dọc + mái hiên + cờ đỏ + biển "…HÀNG VEN HỒ" = engine ghép từ tên profile Nhà Hàng Ven Hồ; xe đẩy hàng/xe ôm hè ✓; phải = parcel nâu trống superblock + skyline thấp xa; lộ 18 m vạch đôi vàng giữa ✓; nhãn minimap "Đường Yên Phụ" ✓.',
+  notes: 'Phố ven hồ: nhà ở 3-7 tầng xen biệt thự/căn hộ mới màu sáng, lộ 18 m lề 4 m, shop mặt hồ (nhà hàng/cà phê) dày hơn dân cư thường, dây điện trung bình. Round 1 (-477,-1548 hdg 0.65): lộ rộng 18 m vạch đôi vàng giữa chạy thẳng tầm mắt; phải = dãy nhà phố 4-7 tầng liền kề biển dọc xanh/đỏ/hồng + mái hiên xanh dương + kệ hàng + biển PHỞ BÒ/NHA khớp hồ sơ shop ven hồ; cột điện + dây điện, xe ôm đậu hè ✓; trái = parcel nâu trống superblock rộng + dãy shop thấp xa = artifact engine (mặt hồ không thấy trong mesh đoạn này); nhãn minimap "Đường Yên Phụ" + attribution OSM ✓. Round 2 (-477,-1548 hdg -2.49, nhìn ngược đầu bắc): trái = dãy nhà phố pastel 4-7 tầng liền kề biển dọc + mái hiên + cờ đỏ + biển "…HÀNG VEN HỒ" = engine ghép từ tên profile Nhà Hàng Ven Hồ; xe đẩy hàng/xe ôm hè ✓; phải = parcel nâu trống superblock + skyline thấp xa; lộ 18 m vạch đôi vàng giữa ✓; nhãn minimap "Đường Yên Phụ" ✓. PH26 (WAVE 9): đây là đường kè ven hồ — phần kè/gòe hồ do engine westShore() dựng, decor phố chỉ thêm đèn lồng + biển dọc (đã quan sát thật) + xe ôm + hàng hoa đổ từ đầu tây nối Nghi Tàm; vendors 0.2->0.25.',
 };

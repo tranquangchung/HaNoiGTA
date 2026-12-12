@@ -20,5 +20,5 @@ export default {
   },
   street: { wires: 0.25, parkedScooters: 0.45, stools: 0.05, trees: 0.8, vendors: 0.1, lanternsAcross: false },
   landmarks: ['Gần Phố Thái Hà ở phía tây', 'Gần Phố Vọng ở phía nam'],
-  notes: 'Đại sứ quán + văn phòng: lô sâu biệt thự/văn phòng 4-9 tầng màu sáng, lộ 22 m hàng cây xanh đôi dày, tường bao cao, shop mặt phố thưa, biển ngang khổ lớn.',
+  notes: 'Đại sứ quán + văn phòng: lô sâu biệt thự/văn phòng 4-9 tầng màu sáng, lộ 22 m hàng cây xanh đôi dày, tường bao cao, shop mặt phố thưa, biển ngang khổ lớn. PH31: decor 312 -> 140 (biển ngang văn phòng 32, bồn cây dày 44, 5 bus stop + 10 ghế đá ghe_da cạnh bus stop, 4 nhà hàng, scooter 24, đèn 6); mix nhà chuẩn hoá float 1.0: md_tube 0.54 + kt_block 0.24 (hint khu tập thể) + gv 0.22 biệt thự tường bao kiểu đại sứ quán (thay dump integer cũ).',
 };

@@ -1,6 +1,6 @@
 // landmarks_x/book_street_19_12.js — BACKLOG STRONG S19 (hunt-a).
-// "19-12 book street" — the used-book street (phố sách) of Phố Nguyễn Hữu
-// Huân, Hoàn Kiếm district: a row of sidewalk book stalls (canopy, shelves of
+// "19-12 book street" — the used-book street (phố sách) of Phố 19 Tháng 12,
+// Hoàn Kiếm district: a row of sidewalk book stalls (canopy, shelves of
 // standing books, a low table with flat stacks) plus a banner across the row.
 // Street furniture, not a building — footprint = the stall row itself.
 //
@@ -10,17 +10,19 @@
 // ground y = 0. Vertex-coloured BufferGeometry, self-contained, no imports.
 //
 // POSITION + SIZE PROVENANCE (all local OSM data, no network):
-// - streets.json names idx 1630 = "Phố Nguyễn Hữu Huân"; decoded ways
-//   (225.5,-731.5)->(192.5,-670)->(203.5,-469)->(211,-374.5)->(214.5,-293.5),
-//   447 m N of the lake. Widest segment (tile roads: residential 9.9 m /
-//   3 lanes) runs z -553..-469 at x 199-204 -> row centre (194, -510),
-//   ~7 m W of the centreline, front (+Z) facing E toward the road, ry = pi/2.
-// - West kerb side chosen: continuous blk frontage x 149-169 (3-5 storeys,
-//   h 9.6-16); east side open within 45 m.
-// - CAVEAT: no book-kind POI sits on the polyline in the tile extract (the
-//   nearest, "Cà Phê & Nhà Sách Artbook" (57.7,-346.7), is ~146 m W); the
-//   street identity rests on the lead's confirmation (asked 2026-12-11) —
-//   if a different street is meant, only META x/z/ry change.
+// - Z16 re-anchor 2026-12-11: v1 anchored "Phố Nguyễn Hữu Huân" (194,-510) —
+//   WRONG street; "19-12" = Phố 19 Tháng 12, streets.json names idx 1666,
+//   road rec id 6 (DUPLICATED — match by nameIdx) (-506.5,512.0)->(-455.5,349.5),
+//   L=170.3. Proof: "Cà Phê Sách" cafe POI (-482,459.5) sits 7.7 m off this
+//   centreline vs 1025.7 m off the v1 NHH anchor (v1's nearest book POI was
+//   146 m away) — identity now data-proven, caveat retired.
+// - Row centre (-490.1,459.5) ON the rendered footway1 w1.8 centreline
+//   (-500,491)->(-455.3,349.4, hugging the way), beside the café (8.1 m E);
+//   ry = 1.2679 rad: local +X -> street dir (0.2994,0,-0.9542), front +Z ->
+//   (0.9542,0,0.2994) ENE toward café/service road/hotel. Band
+//   x[-496.6,-483.6] z[446.6,472.4] verified building-free (no bldg within
+//   30 m of the way at s 43..70; hotel wall -479 ~5 m E of row). Sidewalk
+//   book stalls on the footway per the header description.
 // - Row: 8 stalls, 3.2 m pitch -> 25.6 m span + margins = 27 x 5 m, canopy
 //   2.6 m, banner top 3.5 m (street furniture heights, best-effort).
 
@@ -121,10 +123,10 @@ function drawRow(P) {
 
 export const META = {
   id: 'book_street_19_12',
-  name: '19-12 Book Street (Phố Nguyễn Hữu Huân)',
-  x: 194,     // widest 9.9 m segment, ~7 m W of centreline x~201 (see header)
-  z: -510,
-  ry: Math.PI / 2,  // front (+Z) faces E toward the roadway
+  name: '19-12 Book Street (Phố 19 Tháng 12)',
+  x: -490.1,  // on footway1 centreline beside "Cà Phê Sách" (see header)
+  z: 459.5,
+  ry: 1.2679, // street-aligned: +X along street, front (+Z) ENE to café side
   width: 27,  // 8 stalls x 3.2 m pitch + margins (row length)
   depth: 5,   // stall depth + banner stand-off
   height: 3.6, // banner pole top (banner 3.45)

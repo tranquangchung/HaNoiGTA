@@ -31,6 +31,10 @@
 // (per-run entries would mean ~15 registry slots — rejected; landmarks30c).
 // Local space: origin = footprint centre, ground y=0, metres, ry=0.
 // One vertex-coloured BufferGeometry, never throws, fully deterministic.
+// WAVE 13 WL15 (THAM_VAN 3/10): wall recoloured to weathered earth-yellow /
+// grey-stone strata with 4 courses + string course; added heritage sign
+// boards, archaeological foundation traces and evergreen shade trees in the
+// royal garden (all graph-checked off the road belts; colH stays 0).
 export const META = {
   id: 'hoang_thang',
   name: 'Hoàng thành Thăng Long (circuit walls)',
@@ -40,7 +44,13 @@ export const META = {
 
 // ---------------- palette + geometry writer (house_kit conventions) --------
 const C = {
-  wall: [0.55, 0.50, 0.42], plinth: [0.45, 0.42, 0.36], coping: [0.38, 0.36, 0.32],
+  // WL15 (THAM_VAN): weathered earth-yellow plaster / aged grey stone strata,
+  // not uniform beige-brown (stock photos 2.jpg: ochre patches + grey brick)
+  wall: [0.58, 0.48, 0.31], wallGray: [0.50, 0.48, 0.44],
+  plinth: [0.46, 0.44, 0.41], coping: [0.40, 0.40, 0.38], string: [0.52, 0.50, 0.46],
+  signBlue: [0.13, 0.24, 0.52], signTxt: [0.85, 0.85, 0.82], post: [0.45, 0.45, 0.44],
+  trunk: [0.30, 0.22, 0.14], leaf: [0.15, 0.28, 0.11], leafTop: [0.20, 0.34, 0.13],
+  ruin: [0.50, 0.49, 0.46],
   pier: [0.50, 0.46, 0.40], pierCap: [0.36, 0.34, 0.30],
   tower: [0.52, 0.47, 0.40], towerCap: [0.34, 0.32, 0.28],
   red: [0.60, 0.25, 0.18], redDk: [0.48, 0.20, 0.15], roof: [0.17, 0.18, 0.21],
@@ -103,17 +113,39 @@ const PIERS = [
 // e11504), SE corner = open junction (e12814 diagonal), SW = postern by
 // design: a tower at any of those would stand in a roadway.
 const TOWERS = [[74, -187.5]];
+// WL15 additions — all spots graph-checked (>= w/2 + 2.5 m from any edge):
+// heritage sign boards (photo 1.jpg: blue panel, white bands, two posts),
+// exposed archaeological foundation traces, evergreen shade trees (garden).
+const SIGNS = [[66, -181], [-50, 180], [60, 110]];
+const RUINS = [[0, -60, 12, 8], [15, -40, 9, 6], [-20, -100, 14, 5]];
+const TREES = [[-50, 40], [-30, 90], [-10, 35], [20, 95], [40, 30], [0, 105]];
 
 // ---------------- emitters ---------------------------------------------------
-function wallRun(A, axis, at, from, to) {
+function mixc(a, b, f) {
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+}
+// WL15: four weathered courses per run (ochre plaster -> grey stone shift per
+// course and run = the stacked cultural strata of the relic) + a protruding
+// string course (gờ chỉ) at mid height.
+const COURSE_T = [0.25, 0.75, 0.45, 0.90];
+function wallRun(A, axis, at, from, to, ri) {
   const len = to - from, mid = (from + to) / 2;
+  const ch = (WH - 0.8) / 4;
   if (axis === 'x') {
     boxT(A, mid, 0, at, len, 0.8, T + 0.4, C.plinth);
-    boxT(A, mid, 0.8, at, len, WH - 0.8, T, C.wall);
+    for (let k = 0; k < 4; k++) {
+      const f = Math.min(1, Math.max(0, COURSE_T[k] - (ri % 3) * 0.08));
+      boxT(A, mid, 0.8 + k * ch, at, len, ch, T, mixc(C.wall, C.wallGray, f));
+    }
+    boxT(A, mid, 2.55, at, len + 0.08, 0.18, T + 0.14, C.string);
     boxT(A, mid, WH, at, len + 0.15, 0.25, T + 0.35, C.coping);
   } else {
     boxT(A, at, 0, mid, T + 0.4, 0.8, len, C.plinth);
-    boxT(A, at, 0.8, mid, T, WH - 0.8, len, C.wall);
+    for (let k = 0; k < 4; k++) {
+      const f = Math.min(1, Math.max(0, COURSE_T[k] - (ri % 3) * 0.08));
+      boxT(A, at, 0.8 + k * ch, mid, T, ch, len, mixc(C.wall, C.wallGray, f));
+    }
+    boxT(A, at, 2.55, mid, T + 0.14, 0.18, len + 0.08, C.string);
     boxT(A, at, WH, mid, T + 0.35, 0.25, len + 0.15, C.coping);
   }
 }
@@ -161,11 +193,37 @@ function gateWide(A, x, gz, open) {
   boxT(A, x, 7.7, gz, jd + 0.5, 0.4, open + 2 * jw + 2, C.roof);
 }
 
+// heritage sign board (biển báo di tích), axis-aligned
+function sign(A, x, z) {
+  boxT(A, x - 1.0, 0, z, 0.12, 1.5, 0.12, C.post);
+  boxT(A, x + 1.0, 0, z, 0.12, 1.5, 0.12, C.post);
+  boxT(A, x, 0.9, z, 2.2, 1.1, 0.10, C.signBlue);
+  boxT(A, x, 1.35, z, 1.7, 0.35, 0.12, C.signTxt);
+  boxT(A, x, 1.05, z, 1.7, 0.2, 0.12, C.signTxt);
+}
+// exposed foundation trace: four low stone strips forming a rectangle outline
+function ruin(A, x, z, w, d) {
+  const h = 0.28, t = 0.5;
+  boxT(A, x, 0, z - d / 2 + t / 2, w, h, t, C.ruin);
+  boxT(A, x, 0, z + d / 2 - t / 2, w, h, t, C.ruin);
+  boxT(A, x - w / 2 + t / 2, 0, z, t, h, d - 2 * t, C.ruin);
+  boxT(A, x + w / 2 - t / 2, 0, z, t, h, d - 2 * t, C.ruin);
+}
+// evergreen shade tree: trunk + two canopy boxes (no purple flowers)
+function tree(A, x, z) {
+  boxT(A, x, 0, z, 0.45, 2.2, 0.45, C.trunk);
+  boxT(A, x, 2.0, z, 3.4, 2.2, 3.4, C.leaf);
+  boxT(A, x, 3.9, z, 2.4, 1.4, 2.4, C.leafTop);
+}
+
 export function build(THREE, o) {
   try {
     if (!THREE || !THREE.BufferGeometry || !THREE.Float32BufferAttribute) return null;
     const A = acc();
-    for (const r of RUNS) wallRun(A, r[0], r[1], r[2], r[3]);
+    RUNS.forEach((r, ri) => wallRun(A, r[0], r[1], r[2], r[3], ri));
+    for (const s of SIGNS) sign(A, s[0], s[1]);
+    for (const r of RUINS) ruin(A, r[0], r[1], r[2], r[3]);
+    for (const t of TREES) tree(A, t[0], t[1]);
     for (const p of PIERS) pier(A, p[0], p[1]);
     for (const t of TOWERS) tower(A, t[0], t[1]);
     gateMain(A, 29.2, -187.5, 13);   // main N gate on the kinhThien palace axis
