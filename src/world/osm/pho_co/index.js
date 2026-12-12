@@ -220,6 +220,7 @@ import './pc21.js';
 import './pc22.js';
 import './pv07.js'; // PV07 WAVE 24 OQ-round-7: LED sign flicker + canvas awnings + fabric canopies
 import './pq05.js'; // PQ05 (WAVE 19): night mode - lamp pools, Hang Ma lanterns, Ta Hien bulbs, neon flicker, shutters
+import './gy21.js'; // GY21 (WAVE 73): Ta Hien night round 2 - crowd, moulded chairs, litter, neon glow panels (fp7)
 import './pq06.js'; // PQ06 (WAVE 19): Hoan Kiem north edge — junction buildings, Bo Ho bus stop, kiosks, ice-cream queue
 import './pq08.js'; // PQ08 WAVE 19 OQ-round-2: St Joseph cathedral forecourt — lemon tea + wayfinding plate
 import './pq09.js'; // PQ09 dawn wet market + food alley (WAVE 19)
