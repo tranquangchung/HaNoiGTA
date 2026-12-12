@@ -160,14 +160,14 @@ function build(ctx, street) {
     if (s[9] !== street) continue;
     const y = gyAt(s[2], s[3]) + s[8];
     // face: plane w x 0.66 at 0.08 m off the wall, own atlas cell, white vertex color
-    const fg = cellUV(new T.PlaneGeometry(s[6], FH), T, i);
+    const fg = cellUV(new T.PlaneGeometry(s[7], FH), T, i);
     paint(fg, T, 1, 1, 1);
     fg.translate(0, 0, 0.08);
     // frame: box (w+0.14) x (h+0.14) x 0.07 behind the face, blank cell tinted dark
-    const bg = cellUV(new T.BoxGeometry(s[6] + 0.14, FH + 0.14, 0.07), T, SIGNS.length);
+    const bg = cellUV(new T.BoxGeometry(s[7] + 0.14, FH + 0.14, 0.07), T, SIGNS.length);
     paint(bg, T, 0.17, 0.15, 0.13);
     bg.translate(0, 0, 0.035);
-    for (const gg of [fg, bg]) { gg.rotateY(s[5]); gg.translate(s[2], y, s[3]); }
+    for (const gg of [fg, bg]) { gg.rotateY(s[6]); gg.translate(s[2], y, s[3]); }
     geos.push(fg, bg);
   }
   if (!geos.length) return h;
