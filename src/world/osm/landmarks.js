@@ -1221,13 +1221,65 @@ function longBien(G, S, pts, deckY, isWater, colliders) {
 
 
 // Tháp nước Hàng Đậu: round red-brick water tower with cornice bands
+// PW07 (WAVE 26): repair per THAM_VAN 'Thap nuoc Hang Dau'. The real tower is
+// grey cement/plaster over laterite (da ong) with bluestone (da xanh) trim at
+// corners and window edges — NOT uniform red brick. Now: weathered grey drum
+// (3 subtly different aged tones), exposed laterite patches, bluestone
+// pilasters + string courses + cornice in contrasting stone, arched windows
+// with stone frames/sills/keystones (not bare dark holes), drip streaks and a
+// damp plinth. All merged into bucket S => +0 draw calls; the shared landmark
+// material (roughness 0.86) already gives the low-sheen aged look.
 function thapNuoc(P, R) {
-  P.cyl(R, R * 1.03, 24, 24, 0, 0, 0, 0x94503a);
-  for (const y of [5, 12, 19]) P.cyl(R + 0.25, R + 0.25, 0.5, 24, 0, y, 0, 0xb37a5c);
-  P.cyl(R + 0.7, R + 0.4, 1.2, 24, 0, 24, 0, 0xb37a5c);
-  for (let k = 0; k < 8; k++) P.arch(1.4, 3.0, 0, 0, 0.001).translate(0, 14.5, R + 0.05).rotateY(k * Math.PI / 4);
-  for (let k = 0; k < 6; k++) P.arch(2.0, 3.6, 0, 0, 0.001).translate(0, 0.2, R * 1.03 + 0.05).rotateY(k * Math.PI / 3 + 0.3);
-  P.cyl(0.6, R + 0.4, 3.0, 24, 0, 25.2, 0, 0x5d5148);
+  const GY = 0x9a948a, GY2 = 0x938d82, GY3 = 0x9d978c; // weathered plaster greys
+  const ST = 0x70746f, STl = 0x8b8f8a, STd = 0x63675f; // da xanh bluestone trim
+  const LO = 0x8a5a40, LO2 = 0x7d5238;                 // da ong laterite exposed
+  const DK = 0x26241f;                                 // window recess
+  // damp plinth + moss band at the base
+  P.cyl(R + 1.0, R + 1.2, 1.1, 24, 0, 0, 0, 0x6f6a5c);
+  P.cyl(R + 0.55, R + 0.65, 0.55, 24, 0, 1.1, 0, 0x66684f);
+  // main drum: 3 stacked segments, subtly different aged greys (mottling)
+  P.cyl(R, R * 1.02, 7.6, 24, 0, 1.65, 0, GY);
+  P.cyl(R * 1.005, R * 1.015, 7.6, 24, 0, 9.25, 0, GY2);
+  P.cyl(R * 1.01, R * 1.02, 6.6, 24, 0, 16.85, 0, GY3);
+  // exposed laterite patches (partial-arc shells hugging the wall)
+  for (const [a, y, h, tl, hex] of [
+    [0.4, 2.2, 2.6, 0.7, LO], [2.1, 5.5, 1.8, 0.5, LO2], [3.6, 10.5, 2.2, 0.8, LO],
+    [4.9, 14.0, 1.6, 0.55, LO2], [5.8, 19.5, 2.0, 0.65, LO], [1.2, 17.5, 1.4, 0.45, LO2],
+  ]) {
+    const g = new T.CylinderGeometry(R * 1.02 + 0.06, R * 1.03 + 0.06, h, 10, 1, true, a, tl);
+    g.translate(0, y + h / 2, 0);
+    P.put(g, hex);
+  }
+  // bluestone pilasters (edge/corner stone), offset from the window angles
+  for (let k = 0; k < 8; k++) {
+    const a = k * Math.PI / 4 + Math.PI / 8;
+    P.box(0.95, 21.4, 0.5, Math.sin(a) * (R + 0.12), 1.65, Math.cos(a) * (R + 0.12), ST, a);
+  }
+  // string courses (light top / dark underside) + drip streaks below
+  for (const y of [5, 12, 19]) {
+    P.cyl(R + 0.34, R + 0.34, 0.34, 24, 0, y, 0, STl);
+    P.cyl(R + 0.28, R + 0.28, 0.14, 24, 0, y - 0.14, 0, STd);
+    // streaks offset from the window angles (y5: windows every 60 deg+17 deg;
+    // y12/y19: windows every 45 deg) so no streak crosses a frame
+    const n = y === 5 ? 6 : 8, step = (y === 5 ? Math.PI / 3 : Math.PI / 4), off = y === 5 ? Math.PI / 6 : Math.PI / 8;
+    for (let k = 0; k < n; k++) {
+      const a = k * step + off;
+      P.box(0.28, 1.5, 0.07, Math.sin(a) * (R + 0.04), y - 1.75, Math.cos(a) * (R + 0.04), 0x7c766c, a);
+    }
+  }
+  // top cornice + weathered cap
+  P.cyl(R + 0.5, R + 0.5, 0.3, 24, 0, 23.45, 0, STd);
+  P.cyl(R + 0.85, R + 0.45, 1.1, 24, 0, 23.75, 0, 0x84888a);
+  P.cyl(0.6, R + 0.4, 3.0, 24, 0, 24.85, 0, 0x55595c);
+  // arched windows: stone frame + dark recess + sill + keystone
+  const win = (w, h, y, a) => {
+    P.arch(w + 0.55, h + 0.32, 0, y - 0.1, R + 0.03, 0xa9a59a).rotateY(a);
+    P.arch(w, h, 0, y, R + 0.08, DK).rotateY(a);
+    P.box(w + 0.8, 0.18, 0.5, Math.sin(a) * (R + 0.18), y - 0.18, Math.cos(a) * (R + 0.18), STl, a);
+    P.box(0.36, 0.55, 0.34, Math.sin(a) * (R + 0.12), y + h - 0.1, Math.cos(a) * (R + 0.12), 0xb5b1a4, a);
+  };
+  for (let k = 0; k < 8; k++) win(1.4, 3.0, 14.5, k * Math.PI / 4);
+  for (let k = 0; k < 6; k++) win(2.0, 3.6, 0.2, k * Math.PI / 3 + 0.3);
 }
 
 // Nhà tù Hỏa Lò: high ochre wall, gate block with dark lettering plaque
