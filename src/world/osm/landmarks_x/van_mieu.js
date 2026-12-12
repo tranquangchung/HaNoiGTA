@@ -13,7 +13,7 @@
 // the Thái Học courtyard north. Local space: origin = footprint centre
 // (-1730, -17.5), ground y=0, FRONT=+Z (south, street side), Y up, metres.
 // One vertex-coloured BufferGeometry, never throws.
-// Structure: ochre perimeter wall + dark tile cap (south wall leaves a 16 m
+// Structure: brick (gạch vồ) perimeter wall + dark tile cap (south wall leaves a 16 m
 // gap framing the existing modelled Đại Mon gate), free-standing
 // 3-arch Nghi Mon, 6 stele pavilions (tortoise base + slab + red canopy) in
 // the east garden, stone bridge over the twin ponds, Minh Đường colonnade
@@ -38,6 +38,11 @@ const C = {
   // well timber, mossy well stone.
   leafSau: [0.30, 0.47, 0.20], leafBang: [0.34, 0.50, 0.23], leafXa: [0.25, 0.42, 0.17],
   trunk: [0.33, 0.26, 0.19], wood: [0.45, 0.33, 0.20], stoneMoss: [0.46, 0.45, 0.40],
+  // GG04 (THAM_VAN 114-126 + phiếu ảnh GG/02-04): gạch vồ đỏ nâu cho tường bao,
+  // lối gạch đỏ, bụi tỉa, chậu cảnh — hex phiếu làm dịu theo thang palette cũ;
+  // tán cây dùng lại leafSau của GG02 (một palette lá cho cả quần thể).
+  brick: [0.55, 0.27, 0.12], path: [0.63, 0.32, 0.18], hedge: [0.24, 0.40, 0.15],
+  hedgeDk: [0.17, 0.30, 0.11], pot: [0.48, 0.24, 0.15],
 };
 function acc() { return { p: [], n: [], c: [], u: [] }; }
 function q(A, p0, p1, p2, p3, nx, ny, nz, c) {
@@ -73,9 +78,9 @@ function roofHip(A, cx, y0, cz, w, d, h, c, rf) {
   q(A, E01, E00, R0, mWR, -ns, ny, 0, c); // west hip
   boxT(A, cx, y1 - 0.12, cz, 2 * r + 0.7, 0.42, 0.55, C.roofDark);
 }
-// perimeter wall run: ochre body + dark tile cap
+// perimeter wall run: brick (gạch vồ) body + dark tile cap — GG04
 function wall(A, cx, cz, w, d, h) {
-  boxT(A, cx, 0, cz, w, h, d, C.ochre);
+  boxT(A, cx, 0, cz, w, h, d, C.brick);
   boxT(A, cx, h, cz, w + 0.4, 0.45, d + 0.7, C.roofDark);
 }
 // Đại Mon gate house on the south wall: solid body (swallows the OSM gate
@@ -86,7 +91,7 @@ function wall(A, cx, cz, w, d, h) {
 // Nghi Mon: free-standing 3-arch street gate, tall central arch
 function nghiMon(A, cx, cz) {
   const w = 13, d = 3.4;
-  boxT(A, cx, 0, cz, w, 6.2, d, C.ochre);
+  boxT(A, cx, 0, cz, w, 6.2, d, C.brick);
   for (const s of [1, -1]) {
     const zf = cz + s * (d / 2 + 0.02);
     for (const ax of [-4.2, 0, 4.2]) {
@@ -124,6 +129,55 @@ function burner(A, cx, cz) {
   boxT(A, cx, 0, cz, 2.6, 0.4, 2.6, C.stone);
   boxT(A, cx, 0.4, cz, 1.5, 1.3, 1.5, C.bronze);
   roofHip(A, cx, 1.7, cz, 2.0, 2.0, 0.9, C.bronze, 0.1);
+}
+// ---- GG04 helpers: props baked into the SAME buffer -> +0 draw calls ----
+// push a pre-transformed THREE geometry (already translated/scaled) into A
+function pushGeo(A, geo, c) {
+  if (!geo || !geo.attributes || !geo.attributes.position || !geo.attributes.normal) return;
+  const pos = geo.attributes.position, nor = geo.attributes.normal, idx = geo.index ? geo.index.array : null;
+  const n = idx ? idx.length : pos.count;
+  for (let i = 0; i < n; i += 3) {
+    const ks = idx ? [idx[i], idx[i + 1], idx[i + 2]] : [i, i + 1, i + 2];
+    for (let j = 0; j < 3; j++) {
+      const k = ks[j];
+      A.p.push(pos.getX(k), pos.getY(k), pos.getZ(k));
+      A.n.push(nor.getX(k), nor.getY(k), nor.getZ(k));
+      A.c.push(c[0], c[1], c[2]);
+      A.u.push(0, 0);
+    }
+  }
+}
+// stone lantern ~1.1 m: pedestal, shaft, platform, fire box, tile cap (GG/04)
+function lantern(A, cx, cz) {
+  boxT(A, cx, 0, cz, 0.55, 0.16, 0.55, C.stone);
+  boxT(A, cx, 0.16, cz, 0.2, 0.4, 0.2, C.stone);
+  boxT(A, cx, 0.56, cz, 0.5, 0.1, 0.5, C.stone);
+  boxT(A, cx, 0.66, cz, 0.4, 0.32, 0.4, C.stone);
+  boxT(A, cx, 0.98, cz, 0.62, 0.12, 0.62, C.roofDark);
+  boxT(A, cx, 1.1, cz, 0.26, 0.1, 0.26, C.stone);
+}
+// bonsai in a glazed pot (GG/04); foliage reuses GG02 leafSau
+function bonsai(A, THREE, cx, cz) {
+  boxT(A, cx, 0, cz, 0.6, 0.34, 0.6, C.pot);
+  boxT(A, cx, 0.34, cz, 0.7, 0.08, 0.7, C.pot);
+  boxT(A, cx, 0.42, cz, 0.1, 0.2, 0.1, C.trunk);
+  pushGeo(A, new THREE.IcosahedronGeometry(0.34, 0).scale(1, 0.7, 1).translate(cx, 0.78, cz), C.leafSau);
+}
+// clipped square hedge row (GG/04: hàng bụi tỉa vuông vức hai bên lối gạch)
+function hedge(A, cx, cz, w, d) {
+  boxT(A, cx, 0, cz, w, 0.85, d, C.hedge);
+  boxT(A, cx, 0.85, cz, w * 0.72, 0.18, Math.max(0.2, d - 0.2), C.hedgeDk);
+}
+// openwork stone balustrade: sill + posts + top rail, open panels between (GG/02,03)
+function rail(A, cx, cz, len, axis) {
+  const hor = axis !== 'z';
+  const seg = (o, w, h, d, y0) => hor
+    ? boxT(A, cx + o, y0, cz, w, h, d, C.stone)
+    : boxT(A, cx, y0, cz + o, w, h, d, C.stone);
+  seg(0, hor ? len : 0.24, 0.12, hor ? 0.24 : len, 0);
+  const n = Math.max(2, Math.round(len / 2.2) + 1);
+  for (let i = 0; i < n; i++) seg(-len / 2 + len * i / (n - 1), 0.16, 0.85, 0.16, 0.12);
+  seg(0, hor ? len : 0.26, 0.12, hor ? 0.26 : len, 0.97);
 }
 let _km = null;
 function kitMat(THREE) {
@@ -183,14 +237,14 @@ export function build(THREE, o) {
     boxT(A, 10.5, 0.45, 22, 2.8, 0.5, 27, C.stone);
     for (const sx of [-1, 1]) boxT(A, 10.5 + sx * 1.3, 0.95, 22, 0.25, 0.8, 27, C.stone);
     for (const pz of [10, 18, 26, 34]) boxT(A, 10.5, 0, pz, 2.2, 0.5, 1.0, C.stone);
-    hall(A, 22, -10, 20, 11, 4.6, C.gold, 0.55);    // Minh Đường
+    hall(A, 22, -10, 20, 11, 4.6, C.roofDark, 0.55);    // Minh Đường — ngói âm dương tối (GG04)
     burner(A, 34, 2);
     // Thái Học courtyard (north): ceremonial gate, main + side halls
     for (const px of [25.5, 34.5]) boxT(A, px, 0, -70, 0.7, 5.2, 0.7, C.red);
     boxT(A, 30, 5.2, -70, 10.4, 0.7, 1.6, C.ochre);
     roofHip(A, 30, 5.9, -70, 11.6, 3.4, 1.7, C.roofDark, 0.5);
     burner(A, 36, -74);
-    hall(A, 30, -118, 24, 13, 5.2, C.gold, 0.6);    // Thái Học main hall
+    hall(A, 30, -118, 24, 13, 5.2, C.roofDark, 0.6);    // Thái Học main hall — ngói tối (GG04)
     hall(A, 6, -118, 12, 8.5, 3.8, C.roofDark, 0.5);
     hall(A, 52, -118, 12, 8.5, 3.8, C.roofDark, 0.5);
     // GG02 (WAVE 50b): old trees in the grounds + Giếng Thiên Quang — merged into
@@ -210,6 +264,20 @@ export function build(THREE, o) {
     ];
     for (const [tx, tz, ts, tc] of TR) treeT(A, tx, tz, ts, tc);
     wellT(A, -44.7, 109.1);
+    // ---- GG04 (THAM_VAN 114-126): lòng quần thể theo ảnh thật GG/02-04 ----
+    // (cây cổ thụ đã có từ GG02 treeT; GG04 thêm gạch vồ + lối gạch + tiện cảnh)
+    // lối gạch đỏ: nghi môn -> tiền đình -> cổng Đại Mon (khe lx -35.4) -> vườn bia
+    boxT(A, -47, 0.02, 165.9, 3.4, 0.08, 11.8, C.path);
+    boxT(A, -41.2, 0.02, 160, 12.4, 0.08, 3.0, C.path);
+    boxT(A, -35.4, 0.02, 152.7, 3.4, 0.08, 14.5, C.path);
+    boxT(A, -35.4, 0.02, 118, 3.4, 0.08, 53, C.path);
+    boxT(A, -26, 0.02, 100, 19, 0.08, 3.0, C.path);      // vườn bia ngang
+    boxT(A, 10.5, 0.02, 44.5, 3.0, 0.08, 17.0, C.path);  // cầu đá -> trung tâm
+    for (const s of [-1, 1]) hedge(A, -35.4 + s * 2.6, 116.5, 0.8, 48);
+    for (const lz of [134, 106]) for (const s of [-1, 1]) lantern(A, -35.4 + s * 3.4, lz);
+    for (const p of [[-31.6, 139.5], [-39.6, 139.5], [-16.8, 100], [-35.2, 100]]) bonsai(A, THREE, p[0], p[1]);
+    rail(A, -26, 82, 17, 'x');                           // khung lan can vườn bia
+    rail(A, -26, 118.5, 17, 'x');
     const geo = finish(THREE, A);
     const tris = geo.attributes.position.count / 3;
     let group = null;
