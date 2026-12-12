@@ -43,6 +43,10 @@ export const ENTRIES = [
   'national_history_museum', 'quan_su_pagoda', 'tay_ho_pagoda',
   'thu_le_zoo_gate', 'university_of_pharmacy', 'vincom_ba_trieu', 'womens_museum',
   'bach_khoa_gate', 'gantry_buoi_ring', 'gantry_dtd1_east', 'gantry_dtd1_west', 'gantry_dtd2_mid', 'gantry_dtd2_north', 'gantry_dtd2_south', 'mua_roi', 'o_quan_chuong', 'post_office_front', 'thong_nhat_gate_dao', 'thong_nhat_gate_quan_gio', 'phung_hung_murals',
+  // GX11 (fp2, WAVE 75, 2026-12-12): corner street-furniture vignette at the
+  // Hàng Buồm star junction (streets.json road 8214 west end, OSM-anchored) —
+  // market stalls, vendor bicycle cart, drying rack, BTCT pole + wires.
+  'hang_buom_corner',
   // v5: K-lane + DONGXUAN/VANMIEU landmark files (2026-12-11, registered exactly once)
   'central_circus', 'dong_da_mound', 'dong_xuan_market', 'hai_ba_trung_temple', 'hang_day_stadium',
   'kim_lien_pagoda', 'kim_ma_theatre', 'kim_ngan_dinh', 'lieu_giai_29', 'long_bien_market', 'long_bien_station',
