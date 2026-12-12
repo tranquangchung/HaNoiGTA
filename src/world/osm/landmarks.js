@@ -218,6 +218,13 @@ export function setIconData(lm) {
   const cn = [[-1128.2, 60.0], [-1127.5, 100.4], [-1119.8, 113.7], [-1098.1, 114.1],
     [-1099.9, 62.5], [-1104.3, 50.2], [-1110.0, 50.1], [-1110.2, 59.0]];
   HIDE.push({ ring: cn, bb: ringBB(cn) });
+  // PV13: Hội quán Phúc Kiến (lmx phuc_kien_hall, META -409.1,-742.5 ry -0.0786,
+  // 13 x 23 m) has no landmarks.json item — without a hide ring the OSM blk
+  // buildings (h 9.6-16) stand inside the walled compound. Authored ring =
+  // footprint + 0.5 m margin (east 1.0 m so bld 468's centroid is caught);
+  // hides 465/466/468/470/471/480; kept neighbours 19/475/516/477 frame it.
+  const pkh = [[-416.1, -730.5], [-401.6, -730.5], [-401.6, -754.5], [-416.1, -754.5]];
+  HIDE.push({ ring: pkh, bb: ringBB(pkh) });
 }
 // true if an OSM building is replaced by an icon (centroid inside a modelled footprint)
 export function iconHide(b) {

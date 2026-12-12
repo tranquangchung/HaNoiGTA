@@ -60,6 +60,8 @@ export const ENTRIES = [
   // PV09 (tho32, 2026-12-12): real OSM market outlines — Hàng Da, Cửa Nam +
   // the 19-12 book-market cafe node (node/2290037023); see file headers
   'hang_da_market', 'cua_nam_market', 'book_market_19_12',
+  // PV13 (tho37, 2026-12-12): Hội quán Phúc Kiến, Lãn Ông — hide ring authored in landmarks.js (Y11 precedent)
+  'phuc_kien_hall',
 ];
 
 function validMeta(M, id) {
