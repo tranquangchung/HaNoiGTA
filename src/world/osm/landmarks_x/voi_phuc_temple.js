@@ -3,15 +3,24 @@
 // STATUS: KNOWLEDGE-BASED BUILD — est. coords. No OSM anchor exists (fp6 K24:
 // zero 'voi phuc' hits in landmarks.json / streets.json / nav.json 4765 POIs)
 // and no stock photos for this subject. Precedent: tay_ho_pagoda (S17).
-// SITE ESTIMATE: the real Đền Voi Phục (phố Voi Phục) sits just EAST of the
-// Thu Le park; the game's park forest belt spans x[-4959,-4642] z[-283,-137]
-// (marks in thu_le_zoo_gate.js header). Placed ~82 m east of the belt's east
-// edge, centred near the belt mid-z: x=-4560, z=-235 — in-bounds, and no other
-// landmark/module lives within 400 m (nearest: gantry_dtd1_west (-4565,176),
-// bach_mai_hospital (-4550,360)). ry=-π/2 turns the FRONT (+Z gate) to world
-// WEST, facing the park, matching the real street alignment.
+// SITE (Y08 est. → PU03 FIX, WAVE 23): the estimate x=-4560,z=-235 sat INSIDE
+// the t_-10_-1 lake water ring (lm29b 7x7 grid: 38/49 pts water; water surface
+// y=0.085 > base y0=0 — the temple stood mid-lake with no road to it). MOVED
+// 250 m east to x=-4310, z=-230: dry ground, 19.3 m clear of the lake bank
+// (nearest water vertex ≈ x=-4350), residential road (w 5.5 m) runs N-S 8.8 m
+// off the FRONT wall → gate faces road + lakeside shore; footprint fully inside
+// one tile (t_-9_-1); 0 tile buildings/greens/POIs under FOOTPRINT_WORLD.
+// Nearest other lmx = lotte_center 219 m — no footprint overlap (the old
+// "400 m clear" claim does NOT hold at the new site; no overlap does).
+// ry unchanged (-π/2): FRONT (+Z gate) faces world WEST, real-world alignment
+// (Đền Voi Phục, phố Voi Phục, East shore of Thu Le lake — knowledge base).
 // INTEGRATOR NOTE (K04/hai_ba_trung precedent): tile buildings under
 // FOOTPRINT_WORLD must be suppressed (iconHide-style) or the model z-fights.
+// (Verified at delivery: none under the new footprint.)
+// Sources: (1) real world — Đền Voi Phục beside Thu Le park/lake, Tây Hồ
+// (knowledge base; forest-belt coords cross-checked vs thu_le_zoo_gate.js).
+// (2) game data — assets/osm/t_-9_-1.json water rings + roads, offline 7x7
+// grid scan /tmp/sl2/pu03/scan3.py (water 0/49, margin 19.3, road 8.8 W).
 //
 // Layout (local space: origin = grounds centre, ground y=0, FRONT=+Z, Y up, m):
 // ochre perimeter wall 62x46 + FRONT gate house; flagstone spirit road
@@ -21,11 +30,11 @@
 export const META = {
   id: 'voi_phuc_temple',
   name: 'Đền Voi Phục',
-  x: -4560, z: -235, ry: -1.5708,
+  x: -4310, z: -230, ry: -1.5708,
   width: 62, depth: 46, height: 11,
 };
 export const FOOTPRINT_WORLD = [
-  [-4583, -204], [-4537, -204], [-4537, -266], [-4583, -266],
+  [-4333, -199], [-4287, -199], [-4287, -261], [-4333, -261],
 ];
 
 // ---------------- palette + geometry writer (house_kit conventions) --------
