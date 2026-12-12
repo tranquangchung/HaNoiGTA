@@ -20,7 +20,7 @@ const C = {
   aged: 0xb7ab8a, dark: 0x1d1a17, lacquer: 0xb02a1e, lacquerDk: 0x7a1c14, gold: 0xd9a441,
   tile: 0x5b4e44, tileDk: 0x463c35, slate: 0x4c5056, grass: 0x5f8a43, grassDk: 0x4d7536,
   leafA: 0x3f7a35, leafB: 0x4f8a3c, leafC: 0x2f6a2e, trunk: 0x5a4330, white: 0xe9e4d6,
-  church: 0x96938a, churchDk: 0x77746c, cream: 0xe2d3a3, brick: 0x9c5038, granite: 0xaaa69c,
+  church: 0xd6cfc0, churchDk: 0x77746c, cream: 0xe2d3a3, brick: 0x9c5038, granite: 0xaaa69c,
   flag: 0xd8261c, post: 0xd2cbb8,
 };
 
@@ -538,7 +538,11 @@ function church(P, W, D) {
       P.box(0.7, 2.2, 0.7, s * tx + cx * (tw / 2 - 0.35), TH, tz + cz * (tw / 2 - 0.35), C.churchDk);
   }
   // clock under the central gable + Regina Pacis statue in the forecourt
-  P.cyl(1.0, 1.0, 0.15, 16, 0, 0, 0, 0xe8e4da).rotateX(Math.PI / 2).translate(0, 19.4, D / 2 + 0.06);
+  // PV23: prominent round clock (white face, dark rim, hands) on the gable face
+  P.cyl(1.5, 1.5, 0.16, 20, 0, 0, 0, C.churchDk).rotateX(Math.PI / 2).translate(0, 20.3, D / 2 + 0.02);
+  P.cyl(1.3, 1.3, 0.16, 20, 0, 0, 0, 0xe8e4da).rotateX(Math.PI / 2).translate(0, 20.3, D / 2 + 0.08);
+  P.box(0.14, 1.05, 0.06, 0, 20.3, D / 2 + 0.18, C.dark);            // minute hand
+  P.put(new T.BoxGeometry(0.12, 0.75, 0.06).translate(0, 0.375, 0).rotateZ(-2.1).translate(0, 20.3, D / 2 + 0.18), C.dark); // hour hand
   P.box(1.2, 3.5, 1.2, 0, 0, D / 2 + 9, 0xd8d0bc);
   P.box(0.6, 1.9, 0.6, 0, 3.5, D / 2 + 9, C.gold);
   // forecourt: flush stone plaza on a border band, portal steps, kerb walls,
@@ -555,8 +559,8 @@ function church(P, W, D) {
     P.ico(1.3, s * W * 0.40, 1.5, D / 2 + 12.5, C.leafC, 1.1, 0.8, 1.1);
     for (let k = 0; k < 5; k++) {                                // tree row
       const tz2 = D / 2 + 5.5 + k * 5.0;
-      P.cyl(0.22, 0.3, 2.4, 6, s * (fw2 / 2 - 1.7), 0, tz2, 0x6b4a32);
-      P.ico(1.7, s * (fw2 / 2 - 1.7), 3.4, tz2, k % 2 ? C.leafC : C.leafA, 1, 0.85, 1);
+      P.cyl(0.28, 0.38, 3.0, 6, s * (fw2 / 2 - 1.7), 0, tz2, 0x6b4a32);
+      P.ico(2.4, s * (fw2 / 2 - 1.7), 4.0, tz2, k % 2 ? C.leafC : C.leafA, 1, 0.9, 1); // PV23 big canopy
     }
     for (let k = 0; k < 7; k++) {                                // fence, gate gap mid
       if (k === 3) continue;
@@ -572,12 +576,22 @@ function church(P, W, D) {
   P.gable(2.2, fw, 4.5, 0, 20, D / 2 - 1.1, C.church, Math.PI / 2);
   P.box(0.35, 3.4, 0.35, 0, 24.3, D / 2 - 1.1, C.churchDk);           // cross
   P.box(1.8, 0.35, 0.35, 0, 26.3, D / 2 - 1.1, C.churchDk);
-  P.cyl(2.5, 2.5, 0.2, 20, 0, 0, 0, C.dark).rotateX(Math.PI / 2).translate(0, 13.5, D / 2 + 0.05);
+  // PV23: rose window with radial tracery (rim ring, dark glass, 8 spokes, hub)
   P.cyl(2.9, 2.9, 0.15, 20, 0, 0, 0, C.churchDk).rotateX(Math.PI / 2).translate(0, 13.5, D / 2);
-  P.box(0.9, 2.3, 0.4, 0, 17.2, D / 2 + 0.12, 0xe8e4da);              // niche statue
-  P.ico(0.3, 0, 18.5, D / 2 + 0.12, 0xe8e4da);
-  P.arch(3.2, 7.0, 0, 0.2, D / 2 + 0.03);                             // main portal
-  for (const x of [-2.6, 2.6]) P.arch(1.2, 3.8, x, 8.2, D / 2 + 0.03);
+  P.cyl(2.5, 2.5, 0.2, 20, 0, 0, 0, C.dark).rotateX(Math.PI / 2).translate(0, 13.5, D / 2 + 0.1);
+  for (let k = 0; k < 8; k++)
+    P.put(new T.BoxGeometry(0.12, 2.45, 0.1).rotateZ(k * Math.PI / 4).translate(0, 13.5, D / 2 + 0.16), C.churchDk);
+  P.cyl(0.42, 0.42, 0.12, 10, 0, 0, 0, C.churchDk).rotateX(Math.PI / 2).translate(0, 13.5, D / 2 + 0.18);
+  // PV23: niche of St Joseph (sill, pilasters, white robed statue + head)
+  P.box(1.6, 0.3, 0.5, 0, 16.3, D / 2 + 0.14, C.churchDk);
+  P.box(0.25, 2.3, 0.4, -0.85, 16.4, D / 2 + 0.14, C.churchDk);
+  P.box(0.25, 2.3, 0.4, 0.85, 16.4, D / 2 + 0.14, C.churchDk);
+  P.box(0.8, 1.9, 0.35, 0, 16.5, D / 2 + 0.16, 0xe8e4da);             // robe
+  P.ico(0.28, 0, 18.55, D / 2 + 0.16, 0xe8e4da);                      // head
+  // PV23: taller pointed main portal with archivolt + flanking lancets
+  P.arch(5.2, 10.0, 0, 0.2, D / 2 + 0.02, C.churchDk);
+  P.arch(4.2, 9.2, 0, 0.2, D / 2 + 0.04);
+  for (const x of [-2.6, 2.6]) P.arch(1.4, 4.4, x, 8.0, D / 2 + 0.03);
   // nave + aisles + apse
   const nl = D - tw - 6;
   P.box(W - 6, 17, nl, 0, 0, tz - tw / 2 - nl / 2, C.church);
@@ -591,8 +605,8 @@ function church(P, W, D) {
   // L09: forecourt plaza — trees + urns (duplicate paving/side-wall boxes removed:
   // already drawn above at identical coords, coplanar z-fight)
   for (const s of [-1, 1]) {
-    P.cyl(0.14, 0.2, 1.8, 6, s * W * 0.36, 0, D / 2 + 15, C.trunk);
-    P.ico(1.5, s * W * 0.36, 2.6, D / 2 + 15, C.leafA, 1, 1.1, 1);
+    P.cyl(0.2, 0.26, 2.4, 6, s * W * 0.36, 0, D / 2 + 15, C.trunk);
+    P.ico(2.1, s * W * 0.36, 3.2, D / 2 + 15, C.leafA, 1, 1.1, 1);    // PV23 big canopy
   }
   for (const s of [-1, 1]) {                                          // white urn planters
     P.cyl(0.45, 0.3, 1.0, 8, s * W * 0.16, 0, D / 2 + 6.5, 0xd9d4c8);
