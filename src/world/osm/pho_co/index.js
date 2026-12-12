@@ -224,3 +224,4 @@ import './pq06.js'; // PQ06 (WAVE 19): Hoan Kiem north edge — junction buildin
 import './pq08.js'; // PQ08 WAVE 19 OQ-round-2: St Joseph cathedral forecourt — lemon tea + wayfinding plate
 import './pq09.js'; // PQ09 dawn wet market + food alley (WAVE 19)
 import './pr06.js'; // PR06 WAVE 20 Bach Ma front gate/red doors/incense smoke/steps (ported to int/v10)
+import './pr07.js'; // PR07: Hang Ma lantern street (WAVE 20)
