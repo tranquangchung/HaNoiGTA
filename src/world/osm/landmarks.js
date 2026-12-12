@@ -664,38 +664,76 @@ function postOffice(P, W, D) {
   for (let k = 0; k < 4; k++) P.box(1.3, 18, 0.1, (k - 1.5) * 2.2, 6, D / 2 + 1.52, 0x3c4650);
 }
 
-// Tháp Hòa Phong (Báo Ân temple remnant, 1842): 3-tier weathered grey-brown brick,
-// tứ môn arches with plaque frames, brick courses, corner pilasters, diềm lip,
-// saddle top cap with upturned ends + gold finial (stock/thamkhao/thap-hoa-phong/1.jpg)
+// Tháp Hòa Phong (Báo Ân temple remnant, 1842) — PV06 rebuild from stock/thamkhao
+// refs: pale weathered grey-tan brick (not dark monolith), tapering tiers to OSM
+// h=10.5, TRUE tứ môn = 4 arched doors on tier 1 only (moulded surrounds, keystone,
+// gate-name plaques Báo Ân/Báo Nghĩa/Báo Đức/Báo Phúc), tier 2 framed panel +
+// sanskrit roundel + blind windows, tier 3 name panels (E/W "Hòa Phong", N/S
+// "Báo Thiên tháp"), curved tile roof with upturned corner horns + gold lotus finial.
 function hoaPhong(P, W) {
-  const wall = [0x8a6350, 0x8f7161, 0x957d6c]; // weathered brick, grayer up the tiers
-  const course = 0x9b8d7b, patch = 0x9c5038;
-  let y = 0, w = W;
-  for (let i = 0; i < 3; i++) {
-    const h = i === 0 ? 5.5 : 3.6;
-    P.box(w, h, w, 0, y, 0, wall[i]);
-    for (let c = 1; c <= 3; c++) P.box(w + 0.08, 0.09, w + 0.08, 0, y + (h * c) / 4 - 0.045, 0, course);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(0.26, h, 0.26, sx * (w / 2 - 0.08), y, sz * (w / 2 - 0.08), C.stone);
-    for (let k = 0; k < 4; k++) {
-      P.arch(w * 0.42, h * 0.7, 0, 0, 0.001).translate(0, y + 0.3, w / 2 + 0.02).rotateY(k * Math.PI / 2);
-      const ph = i === 0 ? 0.9 : 0.55, pw = w * (i === 0 ? 0.5 : 0.58), py = y + 0.3 + h * 0.7 + 0.2;
-      P.box(pw, ph, 0.12, 0, py, w / 2 + 0.05, C.stone).rotateY(k * Math.PI / 2); // plaque frame
-      P.box(pw * 0.78, ph * 0.6, 0.08, 0, py + ph * 0.2, w / 2 + 0.09, C.dark).rotateY(k * Math.PI / 2); // inscription inset
-      if (i === 0) { // weathered red-brick patches, tier 1 only
-        const px = (k % 2 ? -1 : 1) * w * 0.3, pyy = y + 0.9 + ((k * 1.7) % 3.2);
-        P.box(0.9, 0.5, 0.06, px, pyy, w / 2 + 0.01, patch).rotateY(k * Math.PI / 2);
-      }
-    }
-    P.box(w + 0.8, 0.35, w + 0.8, 0, y + h, 0, C.stoneDk); // diềm band
-    P.box(w + 1.05, 0.14, w + 1.05, 0, y + h + 0.3, 0, C.stone); // projecting lip
-    P.hip(w + 1.2, w + 1.2, 0.9, 0, y + h + 0.3, 0, C.tile);
-    y += h + 1.1; w *= 0.8;
+  const wall = [0xb0a289, 0xb8ab92, 0xc0b49b]; // weathered pale brick, lighter up the tiers
+  const course = 0xc3b79e, trim = 0xc7bda6, panel = 0xd8cfb8, pilas = 0xa2947c, patch = 0xa9705a;
+  // plinth: two steps
+  P.box(W + 1.5, 0.3, W + 1.5, 0, 0, 0, 0x8f887a);
+  P.box(W + 1.1, 0.26, W + 1.1, 0, 0.3, 0, 0xa39b8b);
+  // ---- tier 1: four arched doors (tứ môn) ----
+  const h1 = 3.9, y1 = 0.56;
+  P.box(W, h1, W, 0, y1, 0, wall[0]);
+  for (let c = 1; c <= 4; c++) P.box(W + 0.07, 0.08, W + 0.07, 0, y1 + (h1 * c) / 5 - 0.04, 0, course);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    P.box(0.34, h1 - 0.2, 0.34, sx * (W / 2 - 0.05), y1, sz * (W / 2 - 0.05), pilas);
+    P.box(0.5, 0.16, 0.5, sx * (W / 2 - 0.05), y1 + h1 - 0.36, sz * (W / 2 - 0.05), C.stone); // capital
   }
-  P.box(w + 0.3, 0.22, w + 0.3, 0, y + 0.02, 0, C.tileDk); // saddle cap on tier-3 ridge
-  P.horn((w + 0.3) * 0.55, y + 0.12, 0, C.tileDk); // upturned cap ends
-  P.horn(-(w + 0.3) * 0.55, y + 0.12, 0, C.tileDk);
-  P.cyl(0.05, 0.25, 1.2, 6, 0, y, 0, C.gold); // spire (tip 17.2 unchanged)
-  P.ico(0.14, 0, y + 1.12, 0, C.gold, 1, 1.3, 1); // finial bud at spire tip
+  for (let k = 0; k < 4; k++) {
+    const r = k * Math.PI / 2;
+    P.box(1.85, 3.0, 0.14, 0, y1 + 0.1, W / 2 + 0.05, trim).rotateY(r);      // moulded door surround
+    P.arch(1.45, 2.65, 0, y1 + 0.1, W / 2 + 0.13).rotateY(r);                // dark arched opening
+    P.box(0.24, 0.32, 0.18, 0, y1 + 2.42, W / 2 + 0.14, panel).rotateY(r);   // keystone
+    P.box(1.5, 0.55, 0.12, 0, y1 + 3.25, W / 2 + 0.06, panel).rotateY(r);    // gate-name plaque
+    P.box(1.2, 0.32, 0.08, 0, y1 + 3.36, W / 2 + 0.1, C.dark).rotateY(r);    // inscription inset
+    P.box(0.8, 0.45, 0.06, (k % 2 ? -1 : 1) * W * 0.32, y1 + 0.7 + (k % 3) * 0.9, W / 2 + 0.01, patch).rotateY(r);
+  }
+  P.box(W + 0.55, 0.28, W + 0.55, 0, y1 + h1, 0, trim);           // diềm band
+  P.box(W + 0.8, 0.12, W + 0.8, 0, y1 + h1 + 0.28, 0, C.stone);   // projecting lip
+  P.hip(W + 0.95, W + 0.95, 0.42, 0, y1 + h1 + 0.4, 0, 0x6b5d4f); // shallow tile eave
+  // ---- tier 2: framed panel + sanskrit roundel + blind windows ----
+  const w2 = W * 0.76, h2 = 2.2, y2 = y1 + h1 + 0.82;
+  P.box(w2, h2, w2, 0, y2, 0, wall[1]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    P.box(0.28, h2 - 0.16, 0.28, sx * (w2 / 2 - 0.04), y2, sz * (w2 / 2 - 0.04), pilas);
+    P.box(0.42, 0.14, 0.42, sx * (w2 / 2 - 0.04), y2 + h2 - 0.3, sz * (w2 / 2 - 0.04), C.stone);
+  }
+  for (let k = 0; k < 4; k++) {
+    const r = k * Math.PI / 2;
+    P.box(1.4, 1.65, 0.1, 0, y2 + 0.3, w2 / 2 + 0.04, trim).rotateY(r); // framed panel
+    const md = P.cyl(0.44, 0.44, 0.14, 14, 0, -0.07, 0, panel);   // roundel
+    md.rotateX(Math.PI / 2); md.translate(0, y2 + 1.12, w2 / 2 + 0.12); md.rotateY(r);
+    const mi = P.cyl(0.3, 0.3, 0.16, 14, 0, -0.08, 0, 0x8a8272);  // carved sanskrit centre
+    mi.rotateX(Math.PI / 2); mi.translate(0, y2 + 1.12, w2 / 2 + 0.14); mi.rotateY(r);
+    for (const sx of [-1, 1]) P.box(0.3, 0.42, 0.07, sx * (w2 / 2 - 0.28), y2 + 0.5, w2 / 2 + 0.08, C.dark).rotateY(r);
+  }
+  P.box(w2 + 0.5, 0.24, w2 + 0.5, 0, y2 + h2, 0, trim);
+  P.box(w2 + 0.72, 0.1, w2 + 0.72, 0, y2 + h2 + 0.24, 0, C.stone);
+  P.hip(w2 + 0.85, w2 + 0.85, 0.36, 0, y2 + h2 + 0.34, 0, 0x6b5d4f);
+  // ---- tier 3: name panels + cornice ----
+  const w3 = W * 0.56, h3 = 1.4, y3 = y2 + h2 + 0.7;
+  P.box(w3, h3, w3, 0, y3, 0, wall[2]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    P.box(0.22, h3 - 0.14, 0.22, sx * (w3 / 2 - 0.03), y3, sz * (w3 / 2 - 0.03), pilas);
+  for (let k = 0; k < 4; k++) {
+    const r = k * Math.PI / 2;
+    P.box(1.15, 0.52, 0.1, 0, y3 + 0.5, w3 / 2 + 0.04, panel).rotateY(r);  // name panel
+    P.box(0.92, 0.3, 0.07, 0, y3 + 0.6, w3 / 2 + 0.08, C.dark).rotateY(r); // inscription
+  }
+  P.box(w3 + 0.4, 0.16, w3 + 0.4, 0, y3 + h3, 0, C.stone); // cornice
+  // ---- curved tile roof, upturned horns, gold lotus-bud finial ----
+  const ty = y3 + h3 + 0.16;
+  P.hip(w3 + 1.0, w3 + 1.0, 0.55, 0, ty, 0, C.tile);          // main tile roof (ridge ≈10.5 = OSM h)
+  P.hip(w3 * 0.66, w3 * 0.66, 0.4, 0, ty + 0.42, 0, C.tileDk); // upper ridge cap
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    P.horn(sx * (w3 + 1.0) * 0.44, ty + 0.1, sz * (w3 + 1.0) * 0.44, C.tileDk); // đao corner horns
+  P.cyl(0.05, 0.2, 0.6, 6, 0, ty + 0.6, 0, C.gold);           // finial spire
+  P.ico(0.13, 0, ty + 1.28, 0, C.gold, 1, 1.35, 1);           // lotus-bud finial
 }
 
 // Chợ Đồng Xuân: big hall, 5-bay arched facade with pediments
@@ -2042,7 +2080,25 @@ export function buildIcons(THREE, colliders, opt) {
 
   if ((f = F('church'))) { const fr = frame(f, false, [1, 0]); church(P, fr.W, fr.D); P.place(S, fr); addCol('church', 30); }
   if ((f = F('postOffice'))) { const fr = frame(f, true, [-1, 0]); postOffice(P, fr.W, fr.D); P.place(S, fr); y14RoofCap(S, T, fr, 'post'); addCol('postOffice', 18); }
-  if ((f = F('hoaPhong'))) { hoaPhong(P, Math.min(f.len, f.wid)); P.place(S, { x: f.x, z: f.z, ry: Math.atan2(f.ux, f.uz) }); addCol('hoaPhong', 14); }
+  if ((f = F('hoaPhong'))) {
+    hoaPhong(P, Math.min(f.len, f.wid)); P.place(S, { x: f.x, z: f.z, ry: Math.atan2(f.ux, f.uz) }); addCol('hoaPhong', 14);
+    // PV06 fix 5: lake-side lotus pond apron. The footprint CANNOT move closer to the
+    // water: t_0_0.json shows two 1.8 m footways (west lake-edge x≈71-74, east
+    // promenade x≈78-81) filling every free strip around the tower. So the water is
+    // brought to within ~3 m of the tower's west face (1900s sepia ref: tower at the
+    // water edge with lotus). Pond spans z 272.9-288.2, x 75.3-78.8, clear of both
+    // footways and the two cross-paths at z≈271 and z≈289.5.
+    const Pw = new Parts();
+    Pw.box(3.5, 0.06, 7.1, 77.05, 0.0, 276.45, 0x4a6a4a); // pond south basin (WATER_COL.lake)
+    Pw.box(2.9, 0.06, 4.5, 76.75, 0.0, 282.25, 0x4a6a4a); // pond middle
+    Pw.box(2.1, 0.06, 3.7, 76.35, 0.0, 286.35, 0x4a6a4a); // pond north arm
+    Pw.box(0.3, 0.16, 15.9, 75.15, 0.0, 280.55, 0x9a9284); // west stone coping
+    Pw.box(3.8, 0.16, 0.3, 76.9, 0.0, 272.75, 0x9a9284); // south coping
+    for (const [lx, lz] of [[76.6, 275.5], [77.4, 278.5], [76.2, 281.5], [76.9, 284.5], [76.0, 287.2]])
+      Pw.ico(0.3, lx, 0.07, lz, 0x4f7a3a, 1, 0.22, 1);    // lotus pads
+    Pw.ico(0.09, 76.6, 0.16, 275.5, 0xd98aa0);             // lotus bloom
+    Pw.place(S, { x: 0, y: 0, z: 0, ry: 0 });
+  }
   if ((f = F('dongXuan'))) { const fr = frame(f, false, [-1, 0]); dongXuan(P, fr.W, fr.D); P.place(S, fr); addCol('dongXuan', 12); }
   if ((f = F('vanMieuMon'))) { const fr = frame(f, true, [1, 0]); vanMieuMon(P, fr.W, fr.D); P.place(S, fr); addCol('vanMieuMon', 10); }
   if ((f = F('thuyTa'))) { const fr = frame(f, true, [0, 1]); thuyTa(P, fr.W, fr.D); P.place(S, fr); addCol('thuyTa', 11); }
