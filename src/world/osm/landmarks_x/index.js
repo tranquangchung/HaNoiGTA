@@ -68,6 +68,9 @@ export const ENTRIES = [
   'phuc_kien_hall',
   // PU08 (fp2, 2026-12-12): Chùa Một Cột rebuild — WAVE 23 consultation, replaces legacy motCot
   'chua_mot_cot',
+  // GH20 (tho33, WAVE GH, 2026-12-12): Đền Quán Thánh 2/3 — Hồ Tây inlet
+  // wrapping the temple NW corner (OSM shore-anchored; see module header)
+  'den_quan_thanh_ho',
 ];
 
 function validMeta(M, id) {
