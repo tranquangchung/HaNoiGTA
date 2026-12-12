@@ -1061,6 +1061,13 @@ function lang(P, W, D) {
   P.box(W * 0.82, 1.9, D * 0.82, 0, 4.9, 0, 0xaba9a3);
   P.box(W * 0.66, 1.9, D * 0.66, 0, 6.8, 0, base);
   for (let k = 1; k < 5; k++) P.box(W + 0.06, 0.06, D + 0.06, 0, k, 0, 0x7e7f79);  // stone courses
+  for (let i = 1; i < 9; i++) {   // GF04 W70: gờ dọc trên tường bệ (photo 010/04: panel vuông granite)
+    const tv = -W / 2 + (i * W) / 9, uv = -D / 2 + (i * D) / 9;
+    P.box(0.05, 4.9, 0.06, tv, 0, D / 2 + 0.01, 0x7e7f79);
+    P.box(0.05, 4.9, 0.06, tv, 0, -(D / 2 + 0.01), 0x7e7f79);
+    P.box(0.06, 4.9, 0.05, W / 2 + 0.01, 0, uv, 0x7e7f79);
+    P.box(0.06, 4.9, 0.05, -(W / 2 + 0.01), 0, uv, 0x7e7f79);
+  }
   const w = W * 0.58, d = D * 0.58;
   P.box(w - 3.4, 8.8, d - 3.4, 0, 8.7, 0, 0x98968e);                  // grey granite chamber (Y05 grey; PW08 lightened)
   const n = 6;
@@ -1071,28 +1078,34 @@ function lang(P, W, D) {
     if (i < n - 1) {  // PW08: reddish recessed panel between piers, all four faces (photos 2/3)
       const tm = -0.5 + (i + 0.5) / (n - 1);
       const pw = (w - 1.3) / (n - 1) - 1.35;
-      P.box(pw, 8.2, 0.12, tm * (w - 1.3), 9.0, s * (d / 2 - 1.68), 0x8d5f4a);
-      P.box(0.12, 8.2, pw, s * (w / 2 - 1.68), 9.0, tm * (d - 1.3), 0x8d5f4a);
+      P.box(pw, 8.2, 0.12, tm * (w - 1.3), 9.0, s * (d / 2 - 1.68), 0x8b4513);
+      P.box(0.12, 8.2, pw, s * (w / 2 - 1.68), 9.0, tm * (d - 1.3), 0x8b4513);
     }
+  }
+  for (const s of [-1, 1]) for (const te of [-0.4, 0.4]) {   // GF04 W70: kiếng tối 2 đầu hàng cột (photo 03/04)
+    P.box(1.1, 8.2, 0.16, te * (w - 1.3), 9.0, s * (d / 2 - 1.68), 0x2a2622);
+    P.box(0.16, 8.2, 1.1, s * (w / 2 - 1.68), 9.0, te * (d - 1.3), 0x2a2622);
   }
   for (const yy of [11.6, 14.6]) P.box(w - 3.1, 0.22, d - 3.1, 0, yy, 0, 0xc2c1b9);  // PW08 S3: string courses
   P.box(w + 0.7, 0.2, d + 0.7, 0, 17.3, 0, 0xc2c1b9);                 // PW08 S3: cornice line under entablature
   P.box(w + 0.5, 1.5, d + 0.5, 0, 17.5, 0, grey);                     // entablature
-  P.box(w * 0.52, 0.85, 0.18, 0, 17.85, (d + 0.5) / 2 + 0.03, 0x6d241a); // CHỦ TỊCH HỒ CHÍ MINH band
+  P.box(w * 0.52, 0.85, 0.18, 0, 17.85, (d + 0.5) / 2 + 0.03, 0xb0afa2); // GF04: grey frieze panel — GF04 lettering drawn on its face (photo 010: chữ đỏ trên nền đá xám)
   P.box(w + 2.6, 1.2, d + 2.6, 0, 19.0, 0, 0xb0afa2);                 // flat slab roof, overhang
   P.box(w + 0.2, 0.45, d + 0.2, 0, 20.2, 0, 0xa5a496);                // roof coping
+  P.box(w * 0.86, 0.5, d * 0.86, 0, 20.5, 0, 0x9c9b8e);              // GF04 W70: parapet setback bậc 1 (photo 017/01)
+  P.box(w * 0.68, 0.45, d * 0.68, 0, 20.95, 0, 0xa5a496);             // GF04 W70: parapet setback bậc 2
   // PW08 S2: bigger recessed portal, bronze double doors (photos: dark bronze leaves centre)
-  P.box(6.2, 4.8, 0.35, 0, 0, D / 2 + 0.08, 0x55564f);                // portal frame
-  P.box(4.6, 4.2, 0.3, 0, 0, D / 2 + 0.16, 0x2e2620);                 // dark reveal
-  for (const s of [-1, 1]) P.box(2.1, 3.9, 0.18, s * 1.08, 0.1, D / 2 + 0.3, 0x7a5a34);  // bronze leaves
-  P.box(4.6, 0.4, 0.24, 0, 4.3, D / 2 + 0.28, 0x8a6a3a);              // bronze lintel
+  P.box(7.6, 4.8, 0.35, 0, 0, D / 2 + 0.08, 0x55564f);                // portal frame (GF04 W70: to hơn — THAM_VAN "cửa to hơn nữa")
+  P.box(5.8, 4.2, 0.3, 0, 0, D / 2 + 0.16, 0x2e2620);                 // dark reveal
+  for (const s of [-1, 1]) P.box(2.7, 3.9, 0.18, s * 1.4, 0.1, D / 2 + 0.3, 0x7a5a34);  // bronze leaves
+  P.box(5.8, 0.45, 0.24, 0, 4.3, D / 2 + 0.28, 0x8a6a3a);             // bronze lintel
   for (const s of [-1, 1]) P.box(W * 0.36, 2.2, 4, s * W * 0.3, 0, D / 2 + 2, 0x888983);  // tribunes
   // Ba Đình square set: pale paving, low white banner wall + teal/red band, flagpoles
   P.box(W * 1.5, 0.12, 22, 0, -0.06, D / 2 + 13, 0xcfc9bc);
   for (const sx of [-1, 1]) {   // PW08 S4: lawn plots + flower strips in the square (photos: green lawn, not cold stone)
     P.box(W * 0.42, 0.14, 15, sx * W * 0.44, 0.02, D / 2 + 13, 0x5f8044);
     P.box(W * 0.40, 0.1, 13.5, sx * W * 0.44, 0.14, D / 2 + 13, 0x6a9150);
-    for (let i = 0; i < 5; i++) P.box(0.7, 0.22, 0.7, sx * W * 0.44 - 5 + i * 2.5, 0.2, D / 2 + 7.2, i % 2 ? 0xc23a2e : 0xd8b23a);
+    for (let i = 0; i < 5; i++) P.box(0.7, 0.22, 0.7, sx * W * 0.44 - 5 + i * 2.5, 0.2, D / 2 + 7.2, i % 2 ? 0xdd7a22 : 0xd8b23a);  // GF04: hoa cam-vàng (photo 02: luống hoa #FFA500)
   }
   for (const sx of [-1, 1]) {  // banner wall split in two: the axis opens through the middle
     P.box(W * 0.56, 2.4, 0.5, sx * W * 0.37, 0, D / 2 + 22, C.white);
@@ -1110,7 +1123,7 @@ function lang(P, W, D) {
     for (const bx of [-1.8, 1.8]) P.box(0.5, 0.3, 0.5, sx * 9.5 + bx, 0.5, D / 2 + 7.5 + (bx > 0 ? 1.2 : -1.2), 0xc23a2e);
     for (const zz of [D / 2 + 6, D / 2 + 14]) {
       P.cyl(0.08, 0.11, 4.6, 6, sx * W * 0.42, 0, zz, 0x6a6f74);
-      P.box(0.5, 0.34, 0.5, sx * W * 0.42, 4.6, zz, 0xd8cfa8);
+      P.ico(0.28, sx * W * 0.42, 4.75, zz, 0xece8dc, 1, 1, 1);  // GF04:white globe on post (photo 04: đèn tròn màu trắng)
     }
   }
   // Y06: forecourt framing trees outside the bed/hedge set (reads bare from air)
@@ -1121,12 +1134,17 @@ function lang(P, W, D) {
     P.ico(1.7, sx * W * 0.55 + 1.3, 5.4, zz + 0.9, 0x567a46, 1, 1.1, 1);
   }
   for (const sx of [-1, 1]) for (const zz of [D / 2 + 6, D / 2 + 20]) {
-    P.cyl(0.14, 0.2, 7.0, 6, sx * W * 0.72, 0, zz, 0x8a7a5c);
-    P.ico(1.7, sx * W * 0.72, 7.2, zz, 0x4a6b3a, 1.5, 0.5, 1.5);
+    P.cyl(0.14, 0.2, 8.6, 6, sx * W * 0.72, 0, zz, 0x8a7a5c);       // GF04: taller palm trunk (photo 03/08: cây cọ cao thân thẳng)
+    P.cyl(0.22, 2.5, 1.15, 8, sx * W * 0.72, 8.35, zz, 0x4a6b3a);   // GF04: umbrella skirt (photo 03: tán lá hình dù)
+    P.cyl(0.04, 0.5, 0.75, 6, sx * W * 0.72, 9.4, zz, 0x567a46);    // GF04: top tuft
   }
   for (const sx of [-1, 1]) {
-    P.cyl(0.4, 0.32, 0.55, 7, sx * 3.6, 0, D / 2 + 1.0, 0xa85e3a);
-    P.ico(0.6, sx * 3.6, 0.9, D / 2 + 1.0, 0x4a6b3a, 1, 1.2, 1);
+    // GF04: pot cũ (đất nung + 1 khối cầu) → bonsai đúng ảnh: chậu trắng + tán nhiều tầng
+    P.box(0.9, 0.5, 0.9, sx * 3.6, 0.25, D / 2 + 1.0, 0xe8e4da);          // photo 010: bonsai in white planters
+    P.cyl(0.07, 0.1, 0.5, 5, sx * 3.6, 0.5, D / 2 + 1.0, 0x5a4632);       // thân bonsai
+    P.ico(0.55, sx * 3.6, 1.15, D / 2 + 1.0, 0x4a5d23, 1, 0.5, 1);        // photo 02: bonsai tầng #4A5D23
+    P.ico(0.4, sx * 3.6 + 0.12, 1.55, D / 2 + 1.0, 0x556b2f, 1, 0.5, 1);
+    P.ico(0.28, sx * 3.6 - 0.1, 1.9, D / 2 + 1.0, 0x4a5d23, 1, 0.55, 1);
   }
   // L10 square axis toward the flagpole (local +z 95 = world f.x+95 where flagpole() lands)
   P.box(W * 1.15, 0.12, 66, 0, -0.062, D / 2 + 57, 0xc9c3b6);   // paving band 2: +24..+90
@@ -1137,7 +1155,7 @@ function lang(P, W, D) {
     P.box(1.5, 0.55, 55, sx * 5.5, 0.4, D / 2 + 58, 0x4a6b3a);
     for (const zz of [34, 50, 66, 82]) {                        // square lamp rows
       P.cyl(0.08, 0.11, 5.0, 6, sx * W * 0.44, 0, D / 2 + zz, 0x6a6f74);
-      P.box(0.5, 0.34, 0.5, sx * W * 0.44, 5.0, D / 2 + zz, 0xd8cfa8);
+      P.ico(0.28, sx * W * 0.44, 5.15, D / 2 + zz, 0xece8dc, 1, 1, 1);  // GF04: white globe (photo 08: cột đèn trang trí màu trắng/bạc)
     }
     for (const zz of [42, 74]) {                                // trees on the grass margins
       P.cyl(0.18, 0.26, 2.6, 6, sx * W * 0.62, 0, D / 2 + zz, 0x5a4632);
@@ -1150,6 +1168,37 @@ function lang(P, W, D) {
     const a = (i / 8) * Math.PI * 2;
     P.cyl(0.11, 0.13, 0.85, 6, Math.cos(a) * 6.8, 0.15, 95 + Math.sin(a) * 6.8, 0x9a998c);
   }
+  // GF04 (WAVE 70): chữ 2 DÒNG trên frieze — photo 010/017/01: "CHỦ TỊCH" nhỏ +
+  // "HỒ CHÍ MINH" to, đỏ, font không chân. Block-glyph 5x11 (mesh gộp vertex-colour
+  // không vẽ được canvas texture — xem done.txt); dấu: grave+mũ trên Ồ, nặng dưới Ị, sắc trên Í.
+  const FONT = {
+    'C': '...../...../...../.###./#...#/#..../#..../#..../#...#/.###./.....',
+    'H': '...../...../...../#...#/#...#/#...#/#####/#...#/#...#/#...#/.....',
+    'Ủ': '.#..#/..##./...../#...#/#...#/#...#/#...#/#...#/#...#/.###./.....',
+    'T': '...../...../...../#####/..#../..#../..#../..#../..#../..#../.....',
+    'M': '...../...../...../#...#/##.##/#.#.#/#.#.#/#...#/#...#/#...#/.....',
+    'I': '...../...../...../..#../..#../..#../..#../..#../..#../..#../.....',
+    'N': '...../...../...../#...#/##..#/#.#.#/#..##/#...#/#...#/#...#/.....',
+    '-': '...../...../...../...../...../...../#####/...../...../...../.....',
+    'Ị': '...../...../...../..#../..#../..#../..#../..#../..#../..#../..#..',
+    'Ồ': '.#.../..#../.#.#./.###./#...#/#...#/#...#/#...#/#...#/#...#/.###.',
+    'Í': '..#../...../...../..#../..#../..#../..#../..#../..#../..#../.....',
+    ' ': '...../...../...../...../...../...../...../...../...../...../.....',
+  };
+  const bw = w * 0.52, cw = bw * 0.92 / (11 * 6 - 1);   // cw theo dòng dài nhất (11 ký tự)
+  const zt = (d + 0.5) / 2 + 0.17;
+  const txtLine = (txt, rh, y0) => {
+    const tw = (txt.length * 6 - 1) * cw;
+    for (let i = 0; i < txt.length; i++) {
+      const rows = (FONT[txt[i]] || FONT[' ']).split('/');
+      for (let r = 0; r < 11; r++) for (let c = 0; c < 5; c++) {
+        if (rows[r][c] !== '#') continue;
+        P.box(cw * 0.85, rh * 0.85, 0.08, -tw / 2 + cw / 2 + (i * 6 + c) * cw, y0 + (5 - r) * rh, zt, 0x8b0000);
+      }
+    }
+  };
+  txtLine('HỒ CHÍ MINH', 0.06, 18.16);   // dòng to dưới (photo 010)
+  txtLine('CHỦ TỊCH', 0.042, 18.58);     // dòng nhỏ trên
 }
 
 // Trấn Quốc: 13-tier terracotta pagoda with flared eaves and arched niches,
