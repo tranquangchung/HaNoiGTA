@@ -658,10 +658,16 @@ function quanThanh(P, W, D) {
     [-W / 2 - 3.6, D / 2 + 3.4, 1.3], [W / 2 + 3.6, D / 2 + 3.4, 1.5],
     [0, -D / 2 - 4.4, 1.6], [-W / 2 - 3.8, -2, 1.2], [W / 2 + 3.8, 2, 1.25]]) {
     P.cyl(0.24 * sc, 0.36 * sc, 2.9 * sc, 7, tx, 0, tz, 0x6b4a32);
-    const c0 = leafQ[qi++ % 4];                                  // old-tree cluster:
-    P.ico(1.5 * sc, tx, 3.2 * sc, tz, c0, 1, 0.95, 1);           // main crown + two
+    // KR43: fuller old-tree cluster — leaf skirt at the trunk head + two extra
+    // crown lobes (was 3 smooth balls on a stick; scout: "tạo hình quá đơn giản").
+    // leafQ index only, no rng draws; merged mesh -> +0 draw.
+    const c0 = leafQ[qi++ % 4];
+    P.ico(1.12 * sc, tx, 2.3 * sc, tz, leafQ[(qi + 1) % 4], 1, 0.78, 1);   // skirt
+    P.ico(1.5 * sc, tx, 3.2 * sc, tz, c0, 1, 0.95, 1);                      // main crown
     P.ico(0.95 * sc, tx - 0.9 * sc, 2.7 * sc, tz + 0.35 * sc, leafQ[qi % 4], 1, 0.9, 1);
     P.ico(0.75 * sc, tx + 0.85 * sc, 3.85 * sc, tz - 0.3 * sc, leafQ[(qi + 2) % 4], 1, 1.05, 1);
+    P.ico(0.82 * sc, tx + 0.4 * sc, 4.3 * sc, tz + 0.5 * sc, leafQ[(qi + 3) % 4], 1, 0.9, 1);
+    P.ico(0.66 * sc, tx - 0.6 * sc, 3.55 * sc, tz - 0.75 * sc, leafQ[(qi + 1) % 4], 1, 0.95, 1);
   }
   // bronze tripod censer on a stone dais + pair of stone lanterns flanking the
   // axis (task scope: huong dinh; no photo -> stylised, not a claim)
