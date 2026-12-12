@@ -83,6 +83,7 @@ import { zoneVillaPass } from './zone_villa.js'; // ZN02: villa rule (embassy + 
 import { zoneStatePass } from './zone_rules.js';
 import { zoneKttDecorPass } from './zone_ktt_decor.js'; // ZP03: ktt cage balconies + courtyard trees
 import './zone_tube.js'; // ZP02: tube rule handler self-registers into the ZN00 engine (WAVE 16)
+import { ps09Square } from './ps09_square.js'; // PS09: Ba Dinh square exterior plaza (WAVE 21)
 
 // ---- MP11 (WAVE 17): traffic-signal poles at real major junctions ----
 // 25_traffic.js consumes city.lightsPoles for its pole + lamp state machine and
@@ -398,6 +399,7 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   for (const m of buildParkFurniture(THREE, data, ctx)) { group.add(m); meshes.push(m); } // Z12 park furniture (trees/benches/paths in OSM green parks; instanced + shared geo, no faceFront)
   yield 'plots';
   if (mats.__plots) for (const m of mats.__plots.tile(THREE, mats, data, ctx && ctx.key, ctx)) { group.add(m); meshes.push(m); } // B02 plot fills: yard/tree/alley_house instanced per tile, yaw baked in, no faceFront; TR02: ctx carries roadSegs for the alley-house road check
+  for (const m of ps09Square(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PS09: Ba Dinh square plaza + tree grid; tile-gated to "-4,-2"; 2 merged meshes (+2..3 draws), 0 colliders, noCast paving
   add(roadA, mats.road, true); add(paveA, mats.pave, true); add(railA, mats.rail, true);
   if (data.rail && data.rail.length) for (const m of buildRailway(THREE, data, ctx)) { group.add(m); meshes.push(m); }
   for (const m of pw02KinhThien(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PW02: Điện Kính Thiên (tile -3,-2 only)
