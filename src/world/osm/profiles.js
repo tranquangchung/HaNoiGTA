@@ -344,3 +344,14 @@ for (const p of [groupLG32]) {
   if (!p || !p.name) continue;
   for (const n of [p.name, ...(p.aliases || [])]) BY_NAME.set(normName(n), p);
 }
+// ---- LI22: Ngõ 12 ngách 37 Đào Tấn alley profile, append-only registration ------
+// leaktests, 2026-12-12. ONE file for this alley (street_profiles/
+// li22_dao_tan_alley.js); appended last so the alley key can never
+// displace a parent-street key; offline normName collision check over
+// groups A-E + wave files + this block stayed clean ('12 ngach 37
+// dao tan' and '37 pho dao tan' are unique keys).
+import groupLI22 from './street_profiles/li22_dao_tan_alley.js';
+for (const p of [groupLI22]) {
+  if (!p || !p.name) continue;
+  for (const n of [p.name, ...(p.aliases || [])]) BY_NAME.set(normName(n), p);
+}
