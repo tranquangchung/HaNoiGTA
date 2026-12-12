@@ -244,3 +244,4 @@ import './gp04.js'; // GP04 (WAVE 65) Hang Quat: 59 OSM tube houses (floors from
 import './gp05_hang_bac.js'; // GP05 (WAVE 65) Hang Bac east corner: 21 real-name OSM shop signs + street-name board (2 draws)
 import './gd04.js'; // GD04 (WAVE 66) Ta Hien beer street photo layer: stools/tables/figures/signs (6 draws)
 import './rl07_critters.js'; // RL07 WAVE58 old-quarter birdcages on stands + pigeon flocks at the kerb
+import './gx08.js'; // GX08 (WAVE 73) Luong Ngoc Quyen beer-street night: stool/table clusters + bulb strings + lanterns + invented-name signs + awnings = 3 draws
