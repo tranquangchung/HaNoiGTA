@@ -164,6 +164,44 @@ export function buildStreetLamps(THREE, ring) {
     }
   }
 
+  // ---- RD08 (WAVE 51) Đống Đa / Ba Đình arterial pass: Phố Khâm Thiên +
+  // Phố Giảng Võ. Names verified on OSM 2026-12-12 (maps.mail.ru census:
+  // Khâm Thiên highway=secondary x42 ways, Giảng Võ primary/secondary x16);
+  // both streets had ZERO lamps before (passes above cover districtLines('oq')
+  // + the lake ring only). Both sides at every step like the ring pass: these
+  // are 13-16 m carriageways. Spots join the same two instanced meshes
+  // (+0 draw calls). The OSM tree census for both streets came back EMPTY
+  // (0 natural=tree nodes within 50 m of the real geometry, 0 species tags),
+  // so no street-tree change rides along here.
+  {
+    const rdNames = streetNames();
+    for (const nm of ['Phố Khâm Thiên', 'Phố Giảng Võ']) {
+      const ni = rdNames.indexOf(nm);
+      if (ni < 0) continue; // street absent from data -> never invent
+      for (const pts of streetLines(ni)) {
+        if (spots.length >= MAX) continue;
+        let total = 0;
+        for (let i = 0; i + 1 < pts.length; i++)
+          total += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+        let d = EDGE;
+        while (d <= total - EDGE && spots.length < MAX) {
+          const p = atDist(pts, d);
+          if (p) {
+            const w = roadWidthAt(p[0], p[1]) || gridW(p[0], p[1]) || 7;
+            const off = w / 2 + 0.45;
+            for (const sd of [1, -1]) {
+              const nx = -p[3] * sd, nz = p[2] * sd;
+              const x = p[0] + nx * off, z = p[1] + nz * off;
+              if (ring && inRing(ring, x, z)) continue; // no lamps in water
+              spots.push([x, z, Math.atan2(nz, -nx)]);
+            }
+          }
+          d += SPACING;
+        }
+      }
+    }
+  }
+
   const n = spots.length;
   const postIM = new THREE.InstancedMesh(postGeo, postMat, n);
   const globeIM = new THREE.InstancedMesh(globeGeo, globeMat, n);
