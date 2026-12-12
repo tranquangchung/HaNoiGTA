@@ -9,6 +9,12 @@
 // Cheap by design: two InstancedMeshes (posts + plates) = 2 draw calls; plates
 // read their text from the canvas atlas through a per-instance UV offset;
 // signs are re-picked only when the player has moved.
+// RE14 (WAVE 52): the old-quarter grid streets are nearly all shorter than
+// the top-200 cut (~555 m — only Hàng Bông and the ring boulevards qualify),
+// so most old-quarter corners carried no plates — yet the old quarter is
+// exactly where street-name boards belong. Eligibility += every junction
+// inside the old-quarter box (d.junc is named-street-only and already
+// pair-deduped at 60 m, so no new corner-search code is needed).
 
 import { roadAt, roadWidthAt, streetNameAt } from './profiles.js';
 
@@ -16,6 +22,10 @@ const ATLAS = 2048, SW = 256, SH = 64;           // slot 256x64 px -> 8 x 32 = 2
 const COLS = ATLAS / SW, ROWS = ATLAS / SH, SLOTS = COLS * ROWS;
 const RADIUS = 250;                              // metres
 const PLATE_W = 1.25, PLATE_H = 0.31, POST_H = 2.85;
+// RE14: old-quarter box in world metres — spans the 36-street grid (measured
+// from streets.json road extents: Hàng Mã -662,-870 … Cầu Gỗ 138,-375 …
+// Đồng Xuân -400,-1048) with a small margin.
+const OQ = { x0: -720, x1: 180, z0: -1140, z1: -220 };
 // carriageway half widths per class (build.mjs WIDTHS) + sidewalk offset
 const HALF_W = [5.5, 4.75, 4.25, 3.75, 2.75, 2.25, 2, 1.6];
 
@@ -132,6 +142,14 @@ export function create(ctx) {
     stats.total = (d.junc || []).length;
     const top = topNames(d, 200);
     const src = stats.total ? d.junc.filter((q) => top.has(q[2]) || top.has(q[5])) : [];
+    // RE14: old-quarter corners. The grid streets fall under the top-200 cut,
+    // so add every junction inside the OQ box that the top-200 filter missed
+    // (verified against streets.json: the box holds all junctions of the 49
+    // core grid streets; 16 fringe junctions at the box edges stay uncovered).
+    if (stats.total) for (const q of d.junc) {
+      const x = q[0] / 2, z = q[1] / 2;
+      if (x >= OQ.x0 && x <= OQ.x1 && z >= OQ.z0 && z <= OQ.z1 && !top.has(q[2]) && !top.has(q[5])) src.push(q);
+    }
     stats.kept = src.length;
     const n = src.length;
     J = new Float32Array(n * 8);
