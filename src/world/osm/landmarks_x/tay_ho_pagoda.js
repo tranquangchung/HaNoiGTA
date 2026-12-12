@@ -1,37 +1,49 @@
-// tay_ho_pagoda.js — BACKLOG STRONG S17: "Tay Ho temple" = Chùa Trấn Quốc
-// (Trấn Quốc Pagoda, Đường Thanh Niên, Tây Hồ district), hand-built for
-// ?map=osm. DISAMBIGUATION: OSM has no feature literally named "Chùa Tây
-// Hồ"; Photon's top answer for that name is OSM 220302249
-// (amenity/place_of_worship, "Chùa Trấn Quốc"), the ~1500-year-old pagoda on
-// the shore of West Lake (Hồ Tây) — the famous temple of the Tây Hồ district,
-// so it is built here (lead may re-route S17 if Chùa Hà was meant).
-// Point lon 105.8368375 lat 21.0478837 -> world x=-1627.6 z=-2110.2 in the
-// tools/osm/build.mjs equirectangular projection (origin Hoan Kiem
-// 21.0288/105.8525, x=east, z=south+); point matches the east shore of West
-// Lake next to the boats-test dock (-1647,-1867). OSM is point-only, so
-// the 90 x 130 m compound and the 21 m five-storey tower are knowledge-based
-// estimates; ry=1.57 puts the three-door gate (+Z front) toward the street
-// to the east, lake behind.
+// tay_ho_pagoda.js — PU09 (WAVE 23) rebuild of Chùa Trấn Quốc from the Hanoi
+// consultation (score 2/10). Reference photos: stock/thamkhao/chua-tran-quoc/
+// 1-3.jpg (night shot: 7-tier lit tower, ochre gate hall, palms, lake mirror;
+// day shot: terracotta-red tier bodies, dark swept eaves, white balustrades per
+// tier, spire, big-canopy shade trees, palm row, lotus bay in front) + the real
+// site: 1 đê Thanh Niên, peninsula off the EAST shore of Hồ Tây (PS10 done.txt
+// FACTS). The old build was a 5-storey cream box + a full-footprint grey slab
+// that buried the front bay (the lake never showed) — hence 2/10.
+// PU09 fixes, item by item:
+//  1 "đầy đủ các tầng, tỉ lệ và mái ngói"  -> 7-tier tower, terracotta bodies,
+//     flared dark-tile eave skirt + white balustrade per tier, corner horns on
+//     the lower tiers, tapered spire with gold finial (top ~24 m).
+//  2 "hồ nước phía trước + sen"            -> grey slab CUT BACK to the land
+//     part (local z <= +22) so the base lake/jadeOverlay bay shows in front;
+//     lotus pads+blossoms are PS10's delivered content (bay zone x -1645..-1555)
+//     -> NOT duplicated here (WAVE 23 header: check against PS10 to avoid overlap).
+//  3 "cổng tam quan, tường bao, điện tự nâu/đỏ" -> 3-bay tam quan (red columns,
+//     ochre panels, swept tile roof + horns), ochre enclosing wall with tile
+//     coping and a gate gap, red main hall + 2 ochre side halls.
+//  4 "cây cổ thụ tán lá chi tiết"          -> 4 big-canopy shade trees (tapered
+//     trunk + 3 squashed leaf blobs each) + 5-palm row on the lake edge.
+//  5 "vật liệu ngói, gỗ, nước"             -> dark grey-green tile 0x3a4038,
+//     terracotta/wood 0xa8563c/0x9c3323/0x6b4a32, water = base lake left visible.
+// Displacement of the landmarks.js tranQuoc stand-in (13-tier double render):
+// one-line `false &&` at landmarks.js:1739, the oqc precedent at :1729.
+// Point lon 105.8368375 lat 21.0478837 -> world (-1627.6, -2110.2); ry=1.57
+// puts the gate (+Z front) toward the đê Thanh Niên causeway to the east.
 // Local space: origin = compound centre, ground y=0, FRONT=+Z, Y up, metres.
-// One vertex-coloured BufferGeometry, never throws.
-// Structure: walled compound (concrete plaza + lawn patches), tam quan gate
-// with tile roof, courtyard bronze burner, main hall on a stone platform with
-// a hipped tile roof, five-storey square worship tower with gold spire,
-// stele pavilion on 4 red columns.
+// One vertex-coloured BufferGeometry = ONE draw call, never throws.
 export const META = {
   id: 'tay_ho_pagoda',
   name: 'Chùa Trấn Quốc',
   x: -1627.6, z: -2110.2, ry: 1.57,
-  width: 90, depth: 130, height: 22,
+  width: 90, depth: 130, height: 26,
 };
 
 // ---------------- palette + geometry writer (house_kit conventions) --------
+const hx = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
 const C = {
-  plaza: [0.62, 0.60, 0.56], lawn: [0.30, 0.45, 0.25], wall: [0.72, 0.64, 0.45],
-  tile: [0.26, 0.29, 0.27], red: [0.55, 0.16, 0.12], stone: [0.66, 0.64, 0.60],
-  cream: [0.78, 0.75, 0.68], gold: [0.80, 0.65, 0.25], bronze: [0.45, 0.36, 0.20],
-  dark: [0.15, 0.10, 0.08], wood: [0.35, 0.22, 0.14],
+  plaza: hx(0xb9b2a2), lawn: hx(0x3f6d33), wall: hx(0xc8a04a), wallCap: hx(0x3a4038),
+  tile: hx(0x3a4038), tileDk: hx(0x2b302b), red: hx(0x9c3323), wood: hx(0x6b4a32),
+  terra: hx(0xa8563c), terraDk: hx(0x8c4430), stone: hx(0x9a958a), stoneDk: hx(0x7c776c),
+  cream: hx(0xe2ded2), gold: hx(0xd9b64a), bronze: hx(0x453620), dark: hx(0x241a12),
+  trunk: hx(0x9a8a68), leafA: hx(0x4f7a3a), leafB: hx(0x3f6d33), leafC: hx(0x5c8a42),
 };
+const PAL = [0xa8563c, 0xc8a04a, 0x3a4038, 0x9c3323];
 function acc() { return { p: [], n: [], c: [], u: [] }; }
 function q(A, p0, p1, p2, p3, nx, ny, nz, c) {
   { const ax = p1[0] - p0[0], ay = p1[1] - p0[1], az = p1[2] - p0[2];
@@ -69,72 +81,45 @@ function hip(A, cx, y0, cz, w, d, rh, rf, ov, cT) {
   tri(A, [x1, y0, z1], [x1, y0, z0], [cx + rx, yr, cz], nx, nyx, 0, cT);
   tri(A, [x0, y0, z0], [x0, y0, z1], [cx - rx, yr, cz], -nx, nyx, 0, cT);
 }
+// upturned corner horn (the swept eave tip): small tapered wedge
+function horn(A, x, y, z, c) {
+  tri(A, [x, y, z], [x + 0.5, y + 0.15, z], [x + 0.22, y + 0.85, z], 0, 0, 1, c);
+  tri(A, [x, y, z], [x + 0.22, y + 0.85, z], [x - 0.05, y + 0.3, z + 0.4], 0, 0, -1, c);
+}
+// tapered cone (trunks, spire): seg side triangles + no bottom cap
+function cone(A, cx, y0, cz, r, h, seg, c) {
+  for (let i = 0; i < seg; i++) {
+    const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
+    const x0 = cx + Math.cos(a0) * r, z0 = cz + Math.sin(a0) * r;
+    const x1 = cx + Math.cos(a1) * r, z1 = cz + Math.sin(a1) * r;
+    const mx = (x0 + x1) / 2 - cx, mz = (z0 + z1) / 2 - cz;
+    const L = Math.hypot(mx, mz, h / 2) || 1;
+    tri(A, [x0, y0, z0], [x1, y0, z1], [cx, y0 + h, cz], mx / L, (h / 2) / L, mz / L, c);
+  }
+}
+// squashed leaf blob: lat/long quads, per-quad outward normal
+function blob(A, cx, cy, cz, r, sy, c, seg, ring) {
+  seg = seg || 8; ring = ring || 5;
+  const pt = (la, lo) => {
+    const y = Math.sin(la) * sy, rr = Math.cos(la);
+    return [cx + Math.cos(lo) * rr * r, cy + y * r, cz + Math.sin(lo) * rr * r];
+  };
+  for (let i = 0; i < ring; i++) {
+    const la0 = -Math.PI / 2 + (i / ring) * Math.PI, la1 = -Math.PI / 2 + ((i + 1) / ring) * Math.PI;
+    for (let j = 0; j < seg; j++) {
+      const lo0 = (j / seg) * Math.PI * 2, lo1 = ((j + 1) / seg) * Math.PI * 2;
+      const p0 = pt(la0, lo0), p1 = pt(la0, lo1), p2 = pt(la1, lo1), p3 = pt(la1, lo0);
+      const mx = (p0[0] + p2[0]) / 2 - cx, my = (p0[1] + p2[1]) / 2 - cy, mz = (p0[2] + p2[2]) / 2 - cz;
+      const L = Math.hypot(mx, my, mz) || 1;
+      q(A, p0, p1, p2, p3, mx / L, my / L, mz / L, c);
+    }
+  }
+}
 let _km = null;
 function kitMat(THREE) {
-  if (!_km) _km = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness:0.02, side: THREE.DoubleSide });
+  if (!_km) _km = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide });
   return _km;
 }
-
-export function build(THREE, o) {
-  try {
-    if (!THREE || !THREE.BufferGeometry || !THREE.Float32BufferAttribute) return null;
-    const A = acc();
-
-    // compound: concrete plaza, two lawn flanks, ochre wall, front gate gap
-    boxT(A, 0, 0, 0, 89, 0.3, 129, C.plaza);
-    for (const sx of [-1, 1]) boxT(A, sx * 35, 0.3, -15, 14, 0.12, 70, C.lawn);
-    boxT(A, 0, 0, -64.5, 89, 2.5, 0.6, C.wall);
-    for (const sx of [-1, 1]) {
-      boxT(A, sx * 44.5, 0, 0, 0.6, 2.5, 129, C.wall);
-      boxT(A, sx * 26.25, 0, 64.5, 36.5, 2.5, 0.6, C.wall);
-    }
-
-    // tam quan gate: 4 red pillars + tile roof slab with ridge
-    for (const gx of [-7, -2.5, 2.5, 7]) boxT(A, gx, 0.3, 58, 0.8, 4.9, 0.8, C.red);
-    boxT(A, 0, 5.2, 58, 17, 0.5, 3.4, C.tile);
-    boxT(A, 0, 5.7, 58, 17.5, 0.4, 0.8, C.dark);
-
-    // courtyard: bronze incense burner on a stone base
-    boxT(A, 0, 0.3, 40, 2.6, 0.5, 2.6, C.stone);
-    boxT(A, 0, 0.8, 40, 1.8, 1.0, 1.8, C.bronze);
-    boxT(A, 0, 1.8, 40, 0.55, 0.7, 0.55, C.bronze);
-
-    // main hall: stone platform, red body, dark door bays, hipped tile roof
-    boxT(A, 0, 0.3, 8, 26, 1.2, 18, C.stone);
-    boxT(A, 0, 1.5, 8, 21, 4.6, 13, C.red);
-    for (const dx of [-6, -2, 2, 6])
-      q(A, [dx - 1.3, 1.7, 14.55], [dx + 1.3, 1.7, 14.55], [dx + 1.3, 4.9, 14.55], [dx - 1.3, 4.9, 14.55], 0, 0, 1, C.dark);
-    hip(A, 0, 6.1, 8, 21, 13, 3.4, 0.42, 1.6, C.tile);
-    boxT(A, 0, 9.5, 8, 18, 0.5, 0.8, C.dark);
-
-    // five-storey square worship tower, cream bodies + tile bands + gold spire
-    boxT(A, 0, 0.3, -35, 11, 1.2, 11, C.stone);
-    for (let i = 0; i < 5; i++) {
-      const y0 = 1.5 + i * 3.4, w = 8.4 - i * 0.6;
-      boxT(A, 0, y0, -35, w, 2.8, w, C.cream);
-      boxT(A, 0, y0 + 2.8, -35, w + 1.3, 0.35, w + 1.3, C.tile);
-    }
-    boxT(A, 0, 18.65, -35, 1.2, 1.7, 1.2, C.gold);
-    boxT(A, 0, 20.35, -35, 0.6, 1.2, 0.6, C.gold);
-
-    // stele pavilion: stone base, 4 red columns, hipped roof
-    boxT(A, -27, 0.3, 20, 8, 0.5, 8, C.stone);
-    for (const [px, pz] of [[-30, 17], [-24, 17], [-30, 23], [-24, 23]])
-      boxT(A, px, 0.8, pz, 0.7, 3.6, 0.7, C.red);
-    hip(A, -27, 4.4, 20, 7.5, 7.5, 2.2, 0.2, 1.0, C.tile);
-
-    const geo = finish(THREE, A);
-    const tris = geo.attributes.position.count / 3;
-    let group = null;
-    if (THREE.Mesh && THREE.Group) {
-      group = new THREE.Group();
-      group.name = META.id;
-      group.add(new THREE.Mesh(geo, (o && o.mats && o.mats.body) || kitMat(THREE)));
-    }
-    return { group, tris };
-  } catch (e) { return null; }
-}
-
 function finish(THREE, A) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3));
@@ -143,4 +128,131 @@ function finish(THREE, A) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(A.u, 2));
   g.computeBoundingSphere();
   return g;
+}
+
+export function build(THREE, o) {
+  try {
+    const A = acc();
+    let parts = 0;
+    const put = (fn) => { fn(); parts++; };
+    // ---- land terrace, L-shaped: front strip (lx 2.5..44, full depth) + back
+    // strip (lx -44..2.5, lz -64..-17.9). The front-left bay (lx -44..2.5 x
+    // lz -17.9..22 = world lotus zone x -1645..-1605 / z -2112..-2070) is left
+    // OPEN so the base lake + PS10 lotus pads (y 0.075) show.
+    put(() => {
+      boxT(A, 23.25, 0, -21, 41.5, 0.35, 86, C.plaza);
+      boxT(A, -20.75, 0, -40.95, 46.5, 0.35, 46.1, C.plaza);
+      boxT(A, -20.75, 0.35, -18.15, 46.5, 0.5, 0.5, C.stone); // quay at bay edge
+    });
+    put(() => { boxT(A, 23, 0.35, -8, 12, 0.05, 10, C.lawn); boxT(A, -33, 0.35, -44, 12, 0.05, 10, C.lawn); });
+    // ---- stone walks: gate->hall axis (lx 10) + cross axis in front of the hall
+    put(() => { boxT(A, 10, 0.35, 1, 3, 0.07, 42, C.stone); boxT(A, 6, 0.35, -20, 56, 0.07, 3, C.stone); });
+    // ---- enclosing wall (ochre) with tile coping; front wall only on the front
+    // strip (lx >= 2.5), gate gap lx 7.6..12.4 at lz 22
+    put(() => {
+      const seg = (cx, cz, w, d) => { boxT(A, cx, 0.35, cz, w, 2.4, d, C.wall); boxT(A, cx, 2.75, cz, w + 0.2, 0.22, d + 0.2, C.wallCap); };
+      seg(0, -64, 88, 0.5);
+      seg(-44, -21, 0.5, 86); seg(44, -21, 0.5, 86);
+      seg(5.05, 22, 5.1, 0.5); seg(28.2, 22, 31.6, 0.5);
+    });
+    // ---- tam quan (3-bay gate) at lx 10: red columns, ochre panels, swept tile
+    // roof + horns; all geometry lx >= 2.0 (clear of the lotus bay)
+    put(() => {
+      for (const dx of [-7.0, -4.6, -2.2, 2.2, 4.6, 7.0]) boxT(A, 10 + dx, 0.35, 22, 0.55, 4.4, 0.55, C.red);
+      boxT(A, 3.9, 2.6, 22, 2.0, 1.5, 0.4, C.wall); boxT(A, 16.1, 2.6, 22, 2.0, 1.5, 0.4, C.wall);
+      boxT(A, 10, 3.5, 22.35, 3.2, 1.0, 0.14, C.dark); // plaque
+      hip(A, 10, 4.75, 22, 10.5, 3.4, 1.5, 0.22, 0.85, C.tile);
+      boxT(A, 10, 6.2, 22, 4.6, 0.26, 0.5, C.tileDk);
+      boxT(A, 10, 4.5, 22, 10.9, 0.28, 3.7, C.wood); // timber eave fascia
+      hip(A, 3.9, 4.35, 22, 3.0, 2.6, 0.9, 0.2, 0.4, C.tile);
+      hip(A, 16.1, 4.35, 22, 3.0, 2.6, 0.9, 0.2, 0.4, C.tile);
+      for (const hx2 of [4.35, 15.65]) for (const hz of [20.5, 23.5]) horn(A, hx2, 4.9, hz, C.tileDk);
+    });
+    // ---- bronze incense burner in the fore court
+    put(() => {
+      boxT(A, 10, 0.42, 4, 3.4, 0.7, 3.4, C.stone);
+      boxT(A, 10, 1.12, 4, 2.2, 1.0, 2.2, C.bronze);
+      blob(A, 10, 2.35, 4, 1.15, 0.55, C.bronze);
+    });
+    // ---- main hall (Đại Hùng Bảo) at (6,-28): stone platform, red body, dark
+    // door bays, hipped tile roof with corner horns
+    put(() => {
+      boxT(A, 6, 0.35, -28, 26, 1.0, 18, C.stone);
+      boxT(A, 6, 0.35, -19.6, 6, 0.5, 1.4, C.stoneDk); // step
+      boxT(A, 6, 1.35, -28, 22, 4.2, 14, C.red);
+      for (const dx of [-6.5, 0, 6.5]) boxT(A, 6 + dx, 1.35, -20.95, 2.6, 3.0, 0.12, C.dark);
+      boxT(A, 6, 4.35, -20.98, 20, 0.3, 0.3, C.wood); // door lintel
+      for (const px of [-4.6, 16.6]) boxT(A, px, 1.35, -21.2, 0.6, 4.2, 0.6, C.red);
+      hip(A, 6, 5.55, -28, 22, 14, 3.0, 0.35, 1.8, C.tile);
+      boxT(A, 6, 8.5, -28, 8.0, 0.3, 0.5, C.tileDk);
+      for (const hx2 of [-6.6, 18.6]) for (const hz of [-36.6, -19.4]) horn(A, hx2, 5.7, hz, C.tileDk);
+    });
+    // ---- two ochre side halls at (+-33,-28)
+    put(() => {
+      for (const sx of [-33, 33]) {
+        boxT(A, sx, 0.35, -28, 10, 3.2, 9, C.wall);
+        boxT(A, sx, 0.35, -23.4, 2.2, 2.4, 0.12, C.dark);
+        hip(A, sx, 3.55, -28, 10, 9, 1.8, 0.3, 1.2, C.tile);
+        boxT(A, sx, 5.3, -28, 3.6, 0.24, 0.4, C.tileDk);
+        boxT(A, sx - 4.6, 0.35, -23.7, 0.4, 3.2, 0.4, C.wood); // timber front posts
+        boxT(A, sx + 4.6, 0.35, -23.7, 0.4, 3.2, 0.4, C.wood);
+      }
+    });
+    // ---- Tháp Trấn Quốc at (0,-46): 7-tier terracotta tower, white balustrade
+    // band + flared dark-tile eave per tier, niches on the lower tiers, tapered
+    // spire + gold finial (top ~25.6 m)
+    let top = 0;
+    put(() => {
+      boxT(A, 0, 0.35, -46, 9.5, 0.9, 9.5, C.stone);
+      boxT(A, 0, 1.25, -46, 8.5, 0.5, 8.5, C.stoneDk);
+      let y = 1.75;
+      for (let i = 0; i < 7; i++) {
+        const w = 6.4 * Math.pow(0.88, i);
+        boxT(A, 0, y, -46, w, 2.0, w, C.terra);                       // tier body
+        if (i < 3) {                                                  // niche doors
+          boxT(A, 0, y + 0.5, -46 + w / 2 + 0.03, 1.1, 1.2, 0.08, C.dark);
+          boxT(A, 0, y + 0.5, -46 - w / 2 - 0.03, 1.1, 1.2, 0.08, C.dark);
+        }
+        boxT(A, 0, y + 2.0, -46, w + 1.0, 0.42, w + 1.0, C.cream);    // balustrade band
+        hip(A, 0, y + 2.42, -46, w + 0.6, w + 0.6, 0.55, 0.06, 1.05, C.tileDk); // eave skirt
+        if (i < 3) for (const sx of [-1, 1]) for (const sz of [-1, 1]) // eave-corner horns
+          horn(A, sx * (w / 2 + 1.4), y + 2.4, -46 + sz * (w / 2 + 1.4), C.tileDk);
+        y += 2.97;
+      }
+      cone(A, 0, y - 0.18, -46, 0.55, 1.1, 8, C.terraDk);
+      cone(A, 0, y + 0.8, -46, 0.3, 1.7, 6, C.terraDk);
+      blob(A, 0, y + 2.75, -46, 0.36, 1.0, C.gold);
+      top = y + 3.1;
+    });
+    // ---- four big-canopy ancient trees; the (−37,−20) one leans over the bay
+    put(() => {
+      for (const [tx, tz] of [[-37, -36], [37, -36], [-37, -20], [37, 6]]) {
+        cone(A, tx, 0.35, tz, 0.65, 5.2, 7, C.trunk);
+        blob(A, tx, 6.4, tz, 3.6, 0.62, C.leafB);
+        blob(A, tx - 1.6, 5.6, tz + 1.2, 2.5, 0.6, C.leafA);
+        blob(A, tx + 1.8, 5.9, tz - 1.4, 2.3, 0.6, C.leafC);
+      }
+    });
+    // ---- palm row on the lake edge (back/west side, lz -61)
+    put(() => {
+      for (let i = 0; i < 5; i++) {
+        const px = -32 + i * 16, pz = -61, ph = 8.6 + (i % 2) * 0.9;
+        cone(A, px, 0.35, pz, 0.22, ph, 6, C.trunk);
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
+          const tx = px + dx * 1.5, tz = pz + dz * 1.5, ty = 0.35 + ph + 0.35;
+          q(A, [tx - dz * 0.35, ty, tz + dx * 0.35], [tx + dz * 0.35, ty, tz - dx * 0.35],
+            [px + dx * 3.4, 0.35 + ph - 1.6, pz + dz * 3.4],
+            [tx, ty, tz], 0, 1, 0, i % 2 ? C.leafA : C.leafC);
+        }
+      }
+    });
+    // ---- single merged mesh (index.js mergeByMaterial keeps it at ONE draw)
+    if (!A.p.length) return null;
+    const tris = A.p.length / 3;
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(finish(THREE, A), (o && o.mats && o.mats.body) || kitMat(THREE)));
+    if (typeof window !== 'undefined') window.__pu09 = { tiers: 7, top, parts, tris, pal: PAL };
+    return { group, tris };
+  } catch (e) { return null; }
 }

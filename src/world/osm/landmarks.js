@@ -2212,7 +2212,8 @@ export function buildIcons(THREE, colliders, opt) {
   }
   if ((f = F('cotCo'))) { cotCo(P, Math.min(f.len, f.wid)); P.place(S, { x: f.x, z: f.z, ry: Math.atan2(f.ux, f.uz) }); addCol('cotCo', 12); }
   if ((f = F('lang'))) { const fr = frame(f, true, [1, 0]); lang(P, fr.W, fr.D); P.place(S, fr); addCol('lang', 15); }
-  if ((f = F('tranQuoc'))) { const fr = frame(f, false, [0, 1]); tranQuoc(P, fr.W, fr.D); P.place(S, fr); }
+  if (false && (f = F('tranQuoc'))) // PU09: 13-tier stand-in double-rendered the lmx tower; replaced by landmarks_x/tay_ho_pagoda.js
+    { const fr = frame(f, false, [0, 1]); tranQuoc(P, fr.W, fr.D); P.place(S, fr); }
   if ((f = F('thapNuoc'))) { const R12 = Math.min(f.len, f.wid) / 2; thapNuoc(P, R12); y12Grounds(S, T, f.x, f.z, R12); P.place(S, { x: f.x, z: f.z, ry: 0 }); addCol('thapNuoc', 26); }
   if ((f = F('hoaLo'))) { const fr = frame(f, true, [0, 1]); hoaLo(P, fr.W, fr.D); P.place(S, fr); addCol('hoaLo', 6); }
   if ((f = F('cuaBac'))) { const fr = frame(f, true, [0, -1]); cuaBac(P, fr.W, fr.D); P.place(S, fr); }
