@@ -219,3 +219,4 @@ import './pc20.js';
 import './pc21.js';
 import './pc22.js';
 import './pv07.js'; // PV07 WAVE 24 OQ-round-7: LED sign flicker + canvas awnings + fabric canopies
+import './pq09.js'; // PQ09 dawn wet market + food alley (WAVE 19)
