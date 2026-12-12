@@ -237,3 +237,4 @@ import '../pl10_tourist_signs.js'; // PL10 WAVE32 landmark tourist signs x15 (br
 import './re04.js'; // RE04 WAVE52 Nguyen Van To - Hang Cot - Chan Cam: 2 kit temples (Phap Bao Tang real ring + Phu Ung authored ring) + 11 OSM trees + 2 signs = 3 draws
 import './rm05.js'; // RM05 WAVE59 Hang Ma - Hang Thung: 3 kit temples at exact OSM rings missing from places (Hang Tre, Tho Nam, Vinh Tu) + 3 signs = 2 draws
 import './qs01_corners.js'; // QS01 (WAVE 46) OQ-round-18: Hang Phen/Vai/Dieu corner shop signs + awnings (2 draws)
+import './gk02.js'; // GK02 WAVE50 Hang Trong: 137 shop-front props (tranh + old books) + wood boards + 13 crossing 3-strand wire spans = 2 draws
