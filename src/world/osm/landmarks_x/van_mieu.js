@@ -34,6 +34,10 @@ const C = {
   ochre: [0.75, 0.58, 0.26], gold: [0.82, 0.63, 0.16], roofDark: [0.24, 0.23, 0.21],
   red: [0.60, 0.13, 0.10], stone: [0.62, 0.60, 0.55], dark: [0.10, 0.09, 0.08],
   bronze: [0.38, 0.34, 0.20],
+  // GG02 (WAVE 50b): foliage sấu/bàng/xà cừ (dark, not bright green), trunk,
+  // well timber, mossy well stone.
+  leafSau: [0.30, 0.47, 0.20], leafBang: [0.34, 0.50, 0.23], leafXa: [0.25, 0.42, 0.17],
+  trunk: [0.33, 0.26, 0.19], wood: [0.45, 0.33, 0.20], stoneMoss: [0.46, 0.45, 0.40],
 };
 function acc() { return { p: [], n: [], c: [], u: [] }; }
 function q(A, p0, p1, p2, p3, nx, ny, nz, c) {
@@ -135,6 +139,33 @@ function finish(THREE, A) {
   g.computeBoundingSphere();
   return g;
 }
+// GG02: big old tree — trunk + root flare + 5-box clustered canopy (sấu/bàng/xà
+// cừ). s ≈ 2.2–2.6 => ~10–12 m tall, ~5–6 m crown. Deterministic offsets (no rng).
+const CAN = [[0, 0, 1.00, 1.00], [0.55, 0.20, 0.72, 0.80], [-0.52, 0.34, 0.66, 0.72],
+  [0.16, -0.55, 0.70, 0.76], [-0.44, -0.32, 0.62, 0.66]];
+function treeT(A, cx, cz, s, leaf) {
+  boxT(A, cx, 0, cz, 0.55 * s, 0.45, 0.55 * s, C.trunk);          // root flare
+  boxT(A, cx, 0, cz, 0.34 * s, 3.1 * s, 0.34 * s, C.trunk);       // trunk
+  for (const [ox, oz, w, h] of CAN) {
+    boxT(A, cx + ox * s, (3.0 + h * 0.5) * s, cz + oz * s,
+      w * 1.5 * s, h * 1.2 * s, w * 1.4 * s, leaf);
+  }
+}
+// GG02: Giếng Thiên Quang — stone kerb (mossy), dark water pit, timber frame,
+// bucket on the crossbeam, small tile cap. Local (-44.7, 109.1) = west side of
+// the stele garden; OSM has no well node, placement per done.txt giả định.
+function wellT(A, cx, cz) {
+  const t = 0.24, o = 1.7;
+  boxT(A, cx, 0, cz - o / 2 + t / 2, o, 0.62, t, C.stoneMoss);
+  boxT(A, cx, 0, cz + o / 2 - t / 2, o, 0.62, t, C.stoneMoss);
+  boxT(A, cx - o / 2 + t / 2, 0, cz, t, 0.62, o - 2 * t, C.stoneMoss);
+  boxT(A, cx + o / 2 - t / 2, 0, cz, t, 0.62, o - 2 * t, C.stoneMoss);
+  boxT(A, cx, 0.50, cz, o - 2 * t, 0.08, o - 2 * t, C.dark);       // water pit
+  for (const sx of [-1, 1]) boxT(A, cx + sx * (o / 2 - 0.1), 0.6, cz, 0.12, 1.5, 0.12, C.wood);
+  boxT(A, cx, 2.05, cz, o + 0.3, 0.1, 0.12, C.wood);               // crossbeam
+  boxT(A, cx + 0.3, 1.35, cz, 0.22, 0.3, 0.22, C.dark);            // bucket
+  roofHip(A, cx, 2.15, cz, o + 0.7, o + 0.7, 0.6, C.roofDark, 0.35);
+}
 export function build(THREE, o) {
   try {
     if (!THREE || !THREE.BufferGeometry || !THREE.Float32BufferAttribute) return null;
@@ -162,6 +193,23 @@ export function build(THREE, o) {
     hall(A, 30, -118, 24, 13, 5.2, C.gold, 0.6);    // Thái Học main hall
     hall(A, 6, -118, 12, 8.5, 3.8, C.roofDark, 0.5);
     hall(A, 52, -118, 12, 8.5, 3.8, C.roofDark, 0.5);
+    // GG02 (WAVE 50b): old trees in the grounds + Giếng Thiên Quang — merged into
+    // the same acc => +0 draw calls. First two = OSM tree anchors (-1733.5, 85.0)
+    // and (-1757.4, 75.3); the rest placed clear of walls/halls/ponds/bridge/
+    // stele pavilions (checked per point); species sấu/bàng/xà cừ per street look.
+    const TR = [
+      [-3.5, 102.5, 2.6, C.leafSau], [-27.4, 92.8, 2.4, C.leafBang],
+      [-10, 20, 2.3, C.leafXa], [-9, 32, 2.5, C.leafSau],
+      [32, 20, 2.4, C.leafBang], [31, 33, 2.2, C.leafXa],
+      [4, 42, 2.6, C.leafBang], [20, 42, 2.4, C.leafSau],
+      [-40, 80, 2.5, C.leafXa], [-40, 100, 2.3, C.leafBang],
+      [-14, 80, 2.4, C.leafSau], [-14, 104, 2.6, C.leafXa],
+      [-16, 126, 2.5, C.leafBang], [-30, 106, 2.3, C.leafSau],
+      [20, -60, 2.4, C.leafBang], [40, -60, 2.2, C.leafXa],
+      [30, -95, 2.6, C.leafSau], [6, -24, 2.5, C.leafBang],
+    ];
+    for (const [tx, tz, ts, tc] of TR) treeT(A, tx, tz, ts, tc);
+    wellT(A, -44.7, 109.1);
     const geo = finish(THREE, A);
     const tris = geo.attributes.position.count / 3;
     let group = null;
