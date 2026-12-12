@@ -419,27 +419,48 @@ function stoneGate(P, s) {
   P.ico(0.26, 0, 8.35, 0, C.gold, 1, 1.3, 1);
 }
 
-// Tháp Bút on Núi Độc Tôn: rocky mound + 5-tier tapering stone brush
+// Tháp Bút on Núi Độc Tôn — fresh rebuild (PS19, WAVE 21): jagged boulder
+// mound + 6-tier tapering grey-green stone shaft + pointed pen-tip spire.
+// Photo-driven (stock/thamkhao/thap-but 2-3): angular boulders (not a smooth
+// dome), solid antique stone with carved framed panels — NO white plaques on
+// every face, NO gold, NO modern glass/signage/balconies — and taller, slimmer
+// historical proportions than the old 5-tier block (top ~16.3 vs ~14.4).
 function thapBut(P) {
-  // photo-verified (REF_NOTES_hoguom): angular boulder mound, blue-grey stone
-  // ~#8d9494, white plaque on every face of every tier, lotus-bud finial
-  P.ico(5.2, 0, 0.6, 0, 0x8d9494, 1.25, 0.7, 1.25);
-  for (const [rx, rz, s, h] of [[3.4, 1.6, 1.6, 0.5], [-2.8, -2.2, 1.3, 0.45],
-    [1.2, 3.0, 1.1, 0.4], [-1.6, 2.6, 0.9, 0.35]])
-    P.ico(s, rx, 0.9, rz, 0x848b8b, 1.3, h, 1.15);                    // angular boulders
-  P.box(2.6, 0.8, 2.6, 0, 3.4, 0, 0x8d9494);
-  let y = 4.2, w = 1.9;
-  for (let i = 0; i < 5; i++) {
-    P.box(w, 1.6, w, 0, y, 0, 0x8d9494);
-    for (let k = 0; k < 4; k++) {                                     // white plaques
-      const a = k * Math.PI / 2;
-      P.box(w * 0.5, 1.05, 0.08, Math.sin(a) * (w / 2 + 0.04), y + 0.3, Math.cos(a) * (w / 2 + 0.04), C.white, a);
-    }
-    P.box(w + 0.3, 0.18, w + 0.3, 0, y + 1.6, 0, C.stoneDk);
-    y += 1.78; w *= 0.86;
+  let s = 0x7a1e9c;                                   // deterministic LCG
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const rock = (x, y, z, r, sx, sy, sz, hex) => {     // angular detail-0 boulder
+    const g = new T.IcosahedronGeometry(r, 0);
+    g.scale(sx * (0.85 + rnd() * 0.3), sy * (0.85 + rnd() * 0.3), sz * (0.85 + rnd() * 0.3));
+    g.rotateY(rnd() * Math.PI);
+    g.translate(x + (rnd() - 0.5) * 0.5, y + (rnd() - 0.5) * 0.3, z + (rnd() - 0.5) * 0.5);
+    P.put(g, hex);
+  };
+  const RK = [0x82898a, 0x767d7c, 0x8d9494, 0x6e7876, 0x7d8582];   // grey/blue-green stone
+  rock(0, 0, 0, 5.2, 1.25, 0.58, 1.25, RK[0]);                      // mound core
+  for (let k = 0; k < 14; k++) {                                    // jagged boulder ring
+    const a = k / 14 * Math.PI * 2 + rnd() * 0.4, rr = 3.2 + rnd() * 1.3;
+    rock(Math.sin(a) * rr, 0.4 + rnd() * 0.7, Math.cos(a) * rr,
+      0.9 + rnd() * 0.8, 1.2, 0.8, 1.2, RK[k % RK.length]);
   }
-  P.cyl(0.05, 0.3, 0.7, 8, 0, y, 0, 0x8d9494);                        // lotus-bud finial
-  P.ico(0.24, 0, y + 0.95, 0, 0x9aa1a1, 1, 1.5, 1);
+  for (const [ex, ez] of [[1.9, 1.6], [-2.0, 1.4], [1.5, -2.0], [-1.6, -1.8], [0.2, 2.4]])
+    rock(ex, 2.3, ez, 0.85, 1.1, 0.8, 1.1, RK[ex > 0 ? 2 : 4]);     // crest boulders
+  P.box(3.0, 0.9, 3.0, 0, 2.9, 0, 0x7f867f);                        // stone plinth
+  let y = 3.8, w = 2.1;
+  for (let i = 0; i < 6; i++) {
+    P.box(w, 1.44, w, 0, y, 0, i % 2 ? 0x939a94 : 0x8d948e);        // tier body
+    for (let k = 0; k < 4; k++) {                                   // carved stone panels
+      const a = k * Math.PI / 2, sn = Math.sin(a), cs = Math.cos(a);
+      P.box(w * 0.54, 1.0, 0.07, sn * (w / 2 + 0.02), y + 0.22, cs * (w / 2 + 0.02), 0x6b736f, a);
+      P.box(w * 0.42, 0.86, 0.07, sn * (w / 2 + 0.05), y + 0.3, cs * (w / 2 + 0.05), 0x868d87, a);
+    }
+    P.box(w + 0.26, 0.16, w + 0.26, 0, y + 1.44, 0, C.stoneDk);     // cornice band
+    y += 1.78; w *= 0.85;
+  }
+  const yTop = y - 0.18;                                            // 14.30: cornice top
+  P.box(1.05, 0.34, 1.05, 0, yTop, 0, 0x767d78);                    // abacus
+  P.cyl(0.03, 0.4, 1.3, 8, 0, yTop + 0.34, 0, 0x8d9494);            // pointed pen-tip spire
+  const tg = new T.IcosahedronGeometry(0.15, 0);                    // dark ink point
+  tg.scale(1, 1.8, 1); tg.translate(0, yTop + 1.72, 0); P.put(tg, 0x3c4442);
 }
 
 // Đài Nghiên gate: arch with an ink-slab on three frogs
@@ -2102,7 +2123,7 @@ export function buildIcons(THREE, colliders, opt) {
     stoneGate(P, 0.8); P.place(S, { x: B[0] - (ux / L) * 1.2, z: B[1] - (uz / L) * 1.2, y: 0.6, ry: Math.atan2(ux, uz) });
     daiNghien(P); P.place(S, { x: A[0] + (ux / L) * 9, z: A[1] + (uz / L) * 9, ry: Math.atan2(ux / L, uz / L) });
   }
-  if ((f = F('thapBut'))) { thapBut(P); P.place(S, { x: f.x, z: f.z, ry: 0 }); addCol('thapBut', 14); }
+  if ((f = F('thapBut'))) { thapBut(P); P.place(S, { x: f.x, z: f.z, ry: 0 }); addCol('thapBut', 16); }
 
   if ((f = F('church'))) { const fr = frame(f, false, [1, 0]); church(P, fr.W, fr.D); P.place(S, fr); addCol('church', 30); }
   if ((f = F('postOffice'))) { const fr = frame(f, true, [-1, 0]); postOffice(P, fr.W, fr.D); P.place(S, fr); y14RoofCap(S, T, fr, 'post'); addCol('postOffice', 18); }
