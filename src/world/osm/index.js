@@ -110,6 +110,7 @@ import { qk09Dknt } from './qk09_dknt.js'; // QK09: Dong Kinh Nghia Thuc square 
 import { qr03Dongxuan } from './dongxuan/qr03_stalls.js'; // QR03 (WAVE 45): Dong Xuan market wholesale frontage — sap stall rows, tarpaulins, push carts, sack stacks
 import { qu05Surround } from './qu05_surround.js'; // QU05: pagoda + HCM museum surroundings, lotus + basin kerb on outer OSM waters (WAVE 48)
 import { gj01OperaPlaza } from './gj01_opera_plaza.js'; // GJ01 (WAVE 50 corner): Nha hat Lon plaza wings (S9 gap) - paving/curbs/planters/benches/big trees
+import { gj02TrangTienLife } from './gj02_trang_tien_life.js'; // GJ02 (WAVE 50 corner): Trang Tien street life - scooters, stools, vendor carts, signs, poles+wires
 
 // ---- MP11 (WAVE 17): traffic-signal poles at real major junctions ----
 // 25_traffic.js consumes city.lightsPoles for its pole + lamp state machine and
@@ -437,6 +438,7 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   for (const m of pw02KinhThien(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PW02: Điện Kính Thiên (tile -3,-2 only)
   for (const m of qr03Dongxuan(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // QR03: Dong Xuan wholesale frontage (tile -1,-3 only); 4 merged meshes (+4 draws), 0 colliders
   for (const m of gj01OperaPlaza(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GJ01: opera plaza wings (tiles 1,0+1,1); <=2 merged meshes, 0 colliders
+  for (const m of gj02TrangTienLife(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GJ02: Trang Tien street life (tile 1,0); 4 merged meshes, 0 colliders
   add(waterA, mats.water, true); add(greenA, mats.green, true);
   // shared (module-cached) geometries must survive tile unloads
   return { group, geos: meshes.filter((m) => !m.userData.shared).map((m) => m.geometry) };
