@@ -1078,9 +1078,13 @@ function tranQuoc(P, W, D) {
     P.box(6, 0.1, 4, gx, 0.5, gz2, 0x6f9e4a);
 }
 
-// Nhà hát Lớn: cream opera house, arched loggia front, slate mansard + dome
+// Nhà hát Lớn (PV05 rebuild from stock/thamkhao/nha-hat-lon): ivory-ochre French
+// neoclassic, six-corinthian loggia, black slate mansards at the facade ends,
+// roof colonnade + balustrade, roundabout island forecourt. All geometry lands in
+// the caller's vertex-coloured buckets (same hexes as shipped layers -> ~+0 draws).
 function opera(P, W, D) {
-  const Y = 0xdcbd66, YL = 0xd2b159, T_ = 0xece2c8, SL = 0x474d57;   // WL10: yellow-ochre walls per reference photo; white trim (T_) kept
+  const Y = 0xd9b452, YL = 0xc9a441, T_ = 0xece2c8, SL = 0x39404a;   // PV05: ground ochre, deep ochre, ivory trim, dark slate
+  const YU = 0xe7d7a4, CW = 0xf2ecd9, GD = 0xc79a3a, RD = 0x7a1c14;  // PV05: upper cream wall, column ivory, gold, red frieze
   const H = Math.min(W, D) * 0.45, zf = D / 2, gh = H * 0.36, colH = H * 0.46, eY = gh + colH;  // ground floor / order / entablature (H keyed to the SHORT side: the 80x41 ring keeps its ~18 m silhouette when the facade runs on the long side)
   const pw = W * 0.23, lw = W - 2 * pw;
   // curved four-sided slate dome with stone lantern and spire (w = square side)
@@ -1090,6 +1094,7 @@ function opera(P, W, D) {
     const g = new T.LatheGeometry(pts, 4).toNonIndexed();
     g.rotateY(Math.PI / 4); g.computeVertexNormals(); g.translate(x, y, z);
     P.put(g, SL);
+    P.cyl(w * 0.74, w * 0.8, 0.4, 8, x, y - 0.05, z, T_);            // PV05 stone curb at the mansard base
     P.cyl(w * 0.1, w * 0.13, h * 0.3, 8, x, y + h, z, T_);
     P.cyl(0.06, w * 0.09, h * 0.35, 8, x, y + h * 1.3, z, SL);
     P.cyl(0.05, 0.05, h * 0.6, 5, x, y + h * 1.6, z, 0x8c8c88);
@@ -1109,23 +1114,33 @@ function opera(P, W, D) {
     if (i > 2) { P.box(0.12, 3.6, 1.5, s * (wx + 0.04), gh + 1.2, z, C.dark); P.box(0.12, 2.8, 1.5, s * (wx + 0.04), 1.2, z, C.dark); }
     P.box(0.35, H * 0.7, 0.8, s * wx, 0, z + D * 0.035, T_);
   }
-  // front block: recessed five-bay loggia between two pavilions
+  // front block: recessed five-bay loggia between two pavilions (PV05)
   const bd = 11;
   P.box(W, H - 0.5, bd - 3.6, 0, 0, zf - 3.6 - (bd - 3.6) / 2, YL);
+  P.box(W + 0.06, H - gh - 1.0, bd - 3.4, 0, gh + 0.5, zf - 3.5 - (bd - 3.4) / 2, YU);  // PV05 upper storey: ivory-cream wall
   P.box(lw, gh, 3.6, 0, 0, zf - 1.8, Y);                              // loggia floor over the arcade
   for (let k = 1; k < 6; k++) P.box(W + 0.12, 0.1, 0.4, 0, k * gh / 6, zf - 0.14, 0xb98d35); // rustication
   P.box(W + 0.6, 0.5, 4.6, 0, gh - 0.1, zf - 2, T_);
   for (let i = 0; i < 5; i++) {
     const x = (i - 2) * lw / 5;
     P.arch(lw / 5 * 0.56, gh * 0.82, x, 0, zf + 0.04);                // street arcade
+    P.box(0.55, 0.8, 0.35, x, gh * 0.82 - 0.15, zf + 0.12, T_);       // PV05 keystone over the arcade
     P.arch(lw / 5 * 0.5, colH * 0.6, x, gh + 0.6, zf - 3.55, 0x3a2a1c); // loggia doors
     P.arch(lw / 5 * 0.72, colH * 0.72, x, gh + 0.45, zf - 3.58, T_);
+    P.box(0.1, colH * 0.42, 0.14, x, gh + 0.7, zf - 3.5, 0x3a2a1c);   // PV05 fanlight mullion
+    P.gable(lw / 5 * 0.78, 0.25, 0.7, x, gh + 0.45 + colH * 0.72, zf - 3.52, T_);  // PV05 window pediment
     P.box(lw / 5 * 0.66, 0.35, 1.5, x, gh + 0.2, zf + 0.5, T_);       // balconies
-    P.box(lw / 5 * 0.66, 0.9, 0.15, x, gh + 0.5, zf + 1.2, 0x5c4a3a);
+    for (let b = 0; b < 6; b++) P.box(0.09, 0.6, 0.09, x - lw / 5 * 0.3 + (b + 0.5) * lw / 5 * 0.6 / 6, gh + 0.55, zf + 1.15, T_);  // PV05 balusters
+    P.box(lw / 5 * 0.66, 0.12, 0.24, x, gh + 0.85, zf + 1.15, T_);    // PV05 rail cap
   }
   const column = (x) => {
     P.box(1.35, 1.1, 1.35, x, gh, zf + 0.2, T_);
-    P.cyl(0.5, 0.58, colH - 1.9, 12, x, gh + 1.1, zf + 0.2, 0xf1ebdb);
+    P.cyl(0.5, 0.58, colH - 2.6, 12, x, gh + 1.1, zf + 0.2, CW);
+    // PV05 Corinthian capital: bell, acanthus leaves, volutes, abacus
+    P.cyl(0.66, 0.5, 0.62, 12, x, eY - 1.5, zf + 0.2, CW);
+    for (let l = 0; l < 6; l++) { const a = l * 1.0472; P.ico(0.17, x + Math.cos(a) * 0.52, eY - 1.42, zf + 0.2 + Math.sin(a) * 0.52, T_); }
+    P.box(0.26, 0.2, 0.26, x + 0.56, eY - 1.12, zf + 0.2, CW);
+    P.box(0.26, 0.2, 0.26, x - 0.56, eY - 1.12, zf + 0.2, CW);
     P.box(1.5, 0.85, 1.4, x, eY - 0.85, zf + 0.2, T_);
   };
   for (let i = 1; i < 5; i++) column((i - 2.5) * lw / 5);
@@ -1137,21 +1152,29 @@ function opera(P, W, D) {
     P.box(pw * 0.24, colH * 0.5, 0.25, px, gh + 1.9, zf + 0.1, 0x1b1a18);
     P.box(pw * 0.3, gh * 0.5, 0.25, px, 0.6, zf + 0.08, T_);
   }
-  // entablature, cornice, balustrade with ball finials
+  // entablature, dentil cornice, balustrade with ball finials (PV05)
   P.box(W + 0.5, H - eY - 0.6, 5, 0, eY, zf - 2.1, T_);
   for (let i = 0; i < 6; i++) {                                      // red-gold frieze panels
     const x = -lw / 2 + (i + 0.5) * lw / 6;
-    P.box(lw / 6 * 0.62, 1.15, 0.14, x, eY + 0.5, zf + 0.42, 0x7a1c14);
-    P.box(lw / 6 * 0.62, 0.12, 0.16, x, eY + 1.12, zf + 0.42, 0xc79a3a);
-    P.box(lw / 6 * 0.62, 0.12, 0.16, x, eY + 0.44, zf + 0.42, 0xc79a3a);
+    P.box(lw / 6 * 0.62, 1.15, 0.14, x, eY + 0.5, zf + 0.42, RD);
+    P.box(lw / 6 * 0.62, 0.12, 0.16, x, eY + 1.12, zf + 0.42, GD);
+    P.box(lw / 6 * 0.62, 0.12, 0.16, x, eY + 0.44, zf + 0.42, GD);
+    P.ico(0.24, x, eY + 1.07, zf + 0.46, GD);                        // PV05 gold rosette in the panel
   }
-  P.box(lw * 0.56, 0.75, 0.12, 0, eY + (H - eY) * 0.28, zf + 0.45, 0xc79a3a);  // NHÀ HÁT LỚN HÀ NỘI
+  P.box(lw * 0.56, 0.75, 0.12, 0, eY + (H - eY) * 0.28, zf + 0.45, GD);  // NHÀ HÁT LỚN HÀ NỘI
   P.box(W + 2.2, 0.75, bd + 1, 0, H - 0.6, zf - bd / 2 + 1, T_);
+  P.box(W + 1.4, 0.3, 5.4, 0, H - 0.95, zf - 2, T_);                 // PV05 lower cornice
+  for (let i = 0; i <= 40; i++) P.box(0.22, 0.26, 0.3, -W / 2 + 0.5 + i * (W - 1) / 40, H - 1.24, zf + 0.28, T_);  // PV05 dentils
   for (const zz of [zf - 0.3]) {
     P.box(W, 0.25, 0.4, 0, H + 1.05, zz, T_);
     for (let i = 0; i <= 44; i++) P.box(0.22, 0.95, 0.22, -W / 2 + 0.3 + i * (W - 0.6) / 44, H + 0.12, zz, T_);
     for (let i = 0; i <= 6; i++) { const x = -lw / 2 + i * lw / 6; P.box(0.8, 1.5, 0.8, x, H + 0.1, zz, T_);
       P.cyl(0.16, 0.3, 0.5, 8, x, H + 1.7, zz, T_); P.ico(0.3, x, H + 2.4, zz, T_); }   // urn finials
+  }
+  for (let i = 0; i <= 11; i++) {                                    // PV05 roof colonnade (small columns on the roof)
+    const x = -lw / 2 + 0.8 + i * (lw - 1.6) / 11;
+    P.cyl(0.11, 0.14, 1.5, 6, x, H + 0.15, zf - 1.5, CW);
+    P.box(0.34, 0.12, 0.34, x, H + 1.65, zf - 1.5, CW);
   }
   for (const s of [-1, 1]) {
     const px = s * (W / 2 - pw / 2);
@@ -1159,6 +1182,7 @@ function opera(P, W, D) {
     const dw = Math.min(pw * 0.92, D * 0.22), dh = Math.min(pw * 0.62, D * 0.15);   // dome capped by depth, not facade width
     dome(px, zf - pw / 2 - 0.2, dw, H + 1.6, dh);
     for (const a of [-1, 1]) P.ico(0.5, px + a * (pw / 2 - 0.4), H + 2.1, zf - 0.4, T_);
+    dome(s * W * 0.33, -D * 0.05, Math.min(W * 0.09, D * 0.14), H * 0.86 + 0.8, Math.min(W * 0.06, D * 0.1));  // PV05 side-wing mansard
   }
   dome(0, zf - bd * 0.9, Math.min(lw * 0.34, D * 0.2), H + 0.6, Math.min(lw * 0.22, D * 0.13));
   P.cyl(0.07, 0.09, 8, 6, 0, H + 3, zf - 4, 0x8c8c88);
@@ -1170,19 +1194,33 @@ function opera(P, W, D) {
   // kerb and tree rows (profile trees 0.8) do the edging and greenery.
   for (let k = 0; k < 4; k++) P.box(lw * 1.02, 0.18 * (4 - k), 0.5, 0, 0, zf + 1.4 + k * 0.5, C.granite);
   P.box(lw * 1.2, 0.12, 6, 0, -0.06, zf + 3, 0xb6b0a2);
-  // WL10 remark 4 (photo): circular flower roundels + ornamental black lamps on
-  // the Y10 forecourt strip. Narrow footprint (|x| <= 11.2, zf+5.5..11.5) inside
-  // the shipped y10 apron envelope (its corner trees already sit at zf+11.5);
-  // >=16 m from the nearest drivable graph edge, clear of the central path
-  // (|x|<2), hedge rows (|x|>13.6) and the kerb (zf+13.7). Merged into the same
+  // PV05 forecourt (consultation fix 4): circular traffic island on the axis in
+  // front of the steps, detour paving bands, dense arched tropical trees at the
+  // sides, WL10 lamps kept. Inside the shipped y10 apron envelope (curb zf+13.7,
+  // hedges |x|>13.6, >=16 m from drivable graph edges): island r 3.2 at (0, zf+8),
+  // trees |x| 9.5 (canopy <= 11.8), bands |x| 3.2..4.8. Merged into the same
   // vertex-coloured bucket -> +0 draw calls; no colliders (y10 tree precedent).
-  const PL = { curb: 0xd9d5cb, leaf: 0x3f7a35, fl: 0xb02a1e, fl2: 0xd9a441, lamp: 0x26262a, globe: 0xf2eede };
+  const PL = { curb: 0xd9d5cb, leaf: 0x3f7a35, leaf2: 0x4f8a3c, fl: 0xb02a1e, fl2: 0xd9a441, lamp: 0x26262a, globe: 0xf2eede, pave: 0xb0aa9c, paveB: 0x9f998c, path: 0xcac4b4, trunk: 0x5a4330, soil: 0x6b4a32 };
+  P.box(4.2, 0.16, 6.4, 0, 0, zf + 8, PL.pave);                       // island paving over the mid path strip
+  for (const s of [-1, 1]) P.box(1.6, 0.15, 6.4, s * 4.0, 0, zf + 8, PL.path);   // detour bands around the island
+  for (const jz of [zf + 4.6, zf + 12.2]) P.box(26, 0.17, 0.5, 0, 0, jz, PL.paveB);  // paving joint bands
+  P.cyl(3.1, 3.2, 0.42, 20, 0, 0, zf + 8, PL.curb);                   // island curb ring
+  P.cyl(2.8, 2.8, 0.52, 20, 0, 0, zf + 8, PL.soil);
+  for (let k = 0; k < 6; k++) { const a = k * 1.0472; P.ico(0.72, Math.cos(a) * 1.7, 0.9, zf + 8 + Math.sin(a) * 1.7, k % 2 ? PL.leaf : PL.leaf2); }
+  for (let k = 0; k < 8; k++) { const a = k * 0.7854 + 0.3; P.ico(0.22, Math.cos(a) * 2.45, 0.66, zf + 8 + Math.sin(a) * 2.45, k % 2 ? PL.fl : PL.fl2); }
+  P.cyl(0.16, 0.26, 3.4, 7, 0, 0.4, zf + 8, PL.trunk);                // island palm
+  for (let k = 0; k < 6; k++) { const a = k * 1.0472 + 0.26; P.ico(1.0, Math.cos(a) * 1.05, 3.95, zf + 8 + Math.sin(a) * 1.05, PL.leaf2, 1.5, 0.32, 0.6); }
+  P.ico(0.5, 0, 4.35, zf + 8, PL.leaf);
+  for (const s of [-1, 1]) {                                          // dense arched trees, both sides
+    const tx = s * 9.5, tz = zf + 8.5;
+    P.cyl(0.26, 0.36, 3.6, 6, tx, 0, tz, PL.trunk);
+    P.ico(2.15, tx, 5.0, tz, PL.leaf, 1.05, 0.8, 1.05);
+    P.ico(1.45, tx + s * 1.35, 4.25, tz + 0.65, PL.leaf2);
+    P.ico(1.35, tx - s * 1.15, 4.5, tz - 0.75, PL.leaf2);
+    P.ico(1.15, tx, 6.25, tz + 0.3, PL.leaf);
+    for (let k = 0; k < 5; k++) P.ico(0.26, tx + Math.cos(k * 1.2566) * 1.75, 0.55, tz + Math.sin(k * 1.2566) * 1.75, k % 2 ? PL.fl : PL.fl2);
+  }
   for (const s of [-1, 1]) {
-    const rx = s * 8.5, rz = zf + 8;
-    P.cyl(2.6, 2.7, 0.35, 16, rx, 0, rz, PL.curb);
-    P.cyl(2.25, 2.25, 0.5, 16, rx, 0, rz, PL.leaf);
-    P.ico(1.1, rx, 0.75, rz, PL.leaf);
-    for (let k = 0; k < 5; k++) P.ico(0.28, rx + Math.cos(k * 1.2566) * 1.7, 0.62, rz + Math.sin(k * 1.2566) * 1.7, k % 2 ? PL.fl : PL.fl2);
     const lx = s * 4.2;
     for (const lz of [zf + 5.5, zf + 11.5]) {
       P.cyl(0.07, 0.11, 3.6, 6, lx, 0, lz, PL.lamp);
