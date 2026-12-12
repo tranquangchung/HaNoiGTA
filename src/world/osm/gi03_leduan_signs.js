@@ -156,7 +156,7 @@ function getMats(T) {
   if (!__signMat) __signMat = new T.MeshStandardMaterial({ map: __tex, vertexColors: true, roughness: 0.9, metalness: 0 });
   if (!__glowMat) {
     __glowMat = new T.MeshStandardMaterial({ color: 0x241a10, emissive: 0xffb066, emissiveIntensity: 0.04, roughness: 0.6, metalness: 0 });
-    registerGlobe(__glowMat); // re-registered at build time after dispose()
+    registerGlobe(__glowMat); // first creation; build() re-registers every build (E05)
   }
   if (!__postMat) __postMat = new T.MeshStandardMaterial({ color: 0x33383a, roughness: 0.5, metalness: 0.45 });
   if (!__globeMat) {
@@ -184,6 +184,7 @@ function paint(geo, T, r, g, b) {
 function build(ctx, T) {
   const tex = getAtlas(T);
   const M = getMats(T);
+  registerGlobe(M.glow); registerGlobe(M.globe); // E05: build-time — dispose() empties nightGlobes, cached mats survive
   const meshes = [];
   let tris = 0;
   const add = (geos, mat, name) => {
