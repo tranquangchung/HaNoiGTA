@@ -269,6 +269,18 @@ export function setIconData(lm) {
     [-290.6, 1970.4], [-287.9, 1970.5], [-288.3, 1983.7], [-291.3, 1983.6],
     [-291.4, 1987.7], [-325.1, 1986.8], [-340.1, 1965.9], [-339.1, 1928.7]];
   HIDE.push({ ring: vcb, bb: ringBB(vcb) });
+  // KX23 (ngo-hanoi3, 12/12): Ngan hang Nha nuoc Viet Nam (lmx state_bank,
+  // META 263.1,790.1 ry 3.1416, 44 x 32 m) - landmarks.json places[25] kind
+  // 'gov': setPlaces SKIPS the kit place (lmxHit on the module collider), so
+  // placeHide stops hiding the OSM tile stand-in beneath - t_0_1
+  // buildings[165] kind=government h 16 levels 5 (centroid 263.4,790.8) drew
+  // over the hand-built module (PV09/GH79 pattern). This exact OSM-derived
+  // ring (closing point stripped) hides it - verified it catches exactly that
+  // one building, neighbours b129/b130/b131/b191 stay. (C) OpenStreetMap
+  // contributors, ODbL.
+  const sb = [[227, 795.9], [237.1, 763.6], [282.4, 777.8], [278.7, 789.8],
+    [299.1, 796.1], [292.7, 816.5]];
+  HIDE.push({ ring: sb, bb: ringBB(sb) });
 }
 // true if an OSM building is replaced by an icon (centroid inside a modelled footprint)
 export function iconHide(b) {
