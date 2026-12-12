@@ -1867,7 +1867,7 @@ export function buildIcons(THREE, colliders, opt) {
   if ((f = F('lang'))) { flagpole(P); P.place(S, { x: f.x + 95, z: f.z, ry: Math.PI / 2 }); }
   // landmarks2.js models: [key, model, frontOnLongSide, front hint, collider height]
   for (const [k, fn, fl, hint, ch] of [
-    ['motCot', motCot, true, [0, 1], 8], ['khueVanCac', khueVanCac, true, [0, 1], 10],
+    ['motCot', motCot, true, [0, 1], 8], ['khueVanCac', khueVanCac, true, [0, 1], 8],
     ['doanMon', doanMon, true, [0, 1], 0],
     // HN05: gaHaNoi REMOVED — the old landmarks2 box (THAM_VAN 3/10) was
     // still built under the new landmarks_x ga_hanoi_station model. The new
@@ -1916,8 +1916,10 @@ export function buildIcons(THREE, colliders, opt) {
       }
     }
   }
-  // Khuê Văn Các temple-grounds set: paved court, brick wall stubs with a path
-  // gap, topiary, stone lanterns, corner trees (void fix per MAP_QA #8)
+  // Khuê Văn Các temple-grounds set (PW05 repair, THAM_VAN 4/10): paved court,
+  // brick wall stubs with a path gap, stone lanterns, and LARGE broad-canopy
+  // old trees surrounding the pavilion (replaces the round topiary balls —
+  // real photos show mature shade trees towering over the low building).
   if ((f = F('khueVanCac'))) {
     const fr = frame(f, true, [0, 1]);
     const Q = new Parts();
@@ -1927,10 +1929,6 @@ export function buildIcons(THREE, colliders, opt) {
       Q.box(10, 2.2, 0.7, s * 10, 0, 11, 0x8a6a52);
       Q.box(10.4, 0.3, 0.9, s * 10, 2.2, 11, 0x6f5642);
     }
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {        // topiary balls
-      Q.cyl(0.1, 0.14, 0.5, 6, sx * 7, 0, sz * 6, C.trunk);
-      Q.ico(0.9, sx * 7, 1.1, sz * 6, C.leafB, 1, 1.15, 1);
-    }
     for (const s of [-1, 1]) {                                   // stone lanterns
       Q.box(0.5, 0.9, 0.5, s * 4, 0, 7, 0x9a9488);
       Q.box(0.85, 0.28, 0.85, s * 4, 0.9, 7, 0x847e72);
@@ -1938,8 +1936,17 @@ export function buildIcons(THREE, colliders, opt) {
     }
     Q.place(S, fr);
     const rx = fr.fz, rz = -fr.fx;                               // right vector
+    const put = (t, u, s, hex) =>
+      tree(S, fr.x + fr.fx * t + rx * u, fr.z + fr.fz * t + rz * u, s, hex);
+    // corner old trees (upgraded from 1.3 → 2.0: broad canopy, tall trunk)
     for (const [t, u] of [[14, 10], [14, -10], [-14, 10], [-14, -10]])
-      tree(S, fr.x + fr.fx * t + rx * u, fr.z + fr.fz * t + rz * u, 1.3, C.leafA);
+      put(t, u, 2.0, C.leafA);
+    // inner-court trees flanking the pavilion (replace the topiary balls)
+    for (const [t, u] of [[11, 9], [11, -9], [-11, 9], [-11, -9]])
+      put(t, u, 1.7, C.leafB);
+    // outer belt (tree() skips anything on the carriageway — TR01 guard)
+    for (const [t, u] of [[18, 15], [18, -15], [-18, 15], [-18, -15]])
+      put(t, u, 1.9, C.leafC);
   }
   // Q05: facade on the LONG side facing NNE (0.27,-0.96) toward the Tràng Tiền
   // polyline it fronts (was: 41 m facade west, 80 m blank flank to the street)

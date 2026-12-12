@@ -21,6 +21,10 @@ const C = {
   white: 0xe9e4d6, cream: 0xe2d3a3, yellow: 0xe8c24a, ochre: 0xc9a65a,
   dark: 0x1d1a17, glass: 0x2c3a44, green: 0x2e4a3a, water: 0x3f7d6e,
   brick: 0x9c5038, grey: 0x8f8b82, leaf: 0x4f8a3c,
+  // PW05 (Khuê Văn Các repair): moss-green stone, deep red lacquer,
+  // warm charcoal-brown ngói tile (THAM_VAN: đá xanh rêu + sơn đỏ thẫm)
+  stoneMoss: 0x8d948a, stoneMossDk: 0x6e766d, redDeep: 0x8e2318,
+  tileWarm: 0x5f4b39, tileWarmDk: 0x473729,
 };
 
 // ======================= models (local, front = +z) =======================
@@ -167,125 +171,123 @@ function motCot(P, W, D) {
 // Khuê Văn Các: two-storey square pavilion, brick pillars below, red wood
 // storey with round 'sun' windows, double tile roof with horns
 function khueVanCac(P, W, D) {
-  // WL19: two-step wider stone base (grounds the model at human scale)
-  P.box(W + 1.0, 0.35, D + 1.0, 0, 0, 0, C.stoneDk);
-  P.box(W + 0.8, 0.35, D + 0.8, 0, 0.35, 0, C.stone);
-  P.box(W + 0.3, 0.18, D + 0.3, 0, 0.7, 0, C.stoneDk);
-  const y1 = 0.88;
-  P.box(W - 0.6, 3.1, D - 0.6, 0, y1, 0, 0xcfc9ba);             // solid grey-stone gate mass
-  for (const s of [1, -1]) for (const k of [-1, 1]) {           // carved relief panels
-    P.box(1.5, 2.0, 0.08, k * W * 0.26, y1 + 0.5, s * (D / 2 - 0.26), 0xbdb7a8);
-    P.box(0.08, 2.0, 1.5, s * (W / 2 - 0.26), y1 + 0.5, k * D * 0.26, 0xbdb7a8);
-  }
-  // WL19: arched gate on ALL four faces with stone surround (jambs, lintel,
-  // keystone) — remark: dark hole lacked wall thickness + decor
-  for (const s of [1, -1]) {
-    P.arch(2.3, 2.7, 0, y1, s * (D / 2 - 0.26), 0x2a2824);
-    P.arch(2.3, 2.7, s * (W / 2 - 0.26), y1, 0, 0x2a2824, s);
-    for (const k of [-1, 1]) P.box(0.34, 2.6, 0.3, k * 1.32, y1, s * (D / 2 - 0.24), C.stoneDk);
-    P.box(3.0, 0.32, 0.3, 0, y1 + 2.62, s * (D / 2 - 0.24), C.stoneDk);
-    P.box(0.3, 0.4, 0.36, 0, y1 + 2.4, s * (D / 2 - 0.2), C.granite);
-    for (const k of [-1, 1]) P.box(0.3, 2.6, 0.34, s * (W / 2 - 0.24), y1, k * 1.32, C.stoneDk);
-    P.box(0.3, 0.32, 3.0, s * (W / 2 - 0.24), y1 + 2.62, 0, C.stoneDk);
-    P.box(0.36, 0.4, 0.3, s * (W / 2 - 0.2), y1 + 2.4, 0, C.granite);
-  }
-  P.box(W + 0.5, 0.55, D + 0.5, 0, y1 + 3.1, 0, C.stone);       // lintel band
-  // WL19: red wood colonnade on stone feet + con-rung tie beams
-  const gx = W / 2 - 0.2, gz = D / 2 - 0.2;
+  // PW05 (WAVE 26, THAM_VAN 4/10): low broad two-storey pavilion per real
+  // photos (stock/thamkhao/khue-van-cac): moss-grey stone base + carved stone
+  // piers flanking arched gates on all faces, deep-red lacquered wood upper
+  // storey with moon-windows + balcony rail, warm charcoal-brown double tile
+  // roof with gently curved corner horns. Old model: ~12 m tall, near-black
+  // roof, pale-grey mass, plain box piers, no rail.
+  // low two-step stone base (đá xanh rêu)
+  P.box(W + 1.6, 0.30, D + 1.6, 0, 0, 0, C.stoneMossDk);
+  P.box(W + 1.0, 0.30, D + 1.0, 0, 0.30, 0, C.stoneMoss);
+  P.box(W + 0.5, 0.16, D + 0.5, 0, 0.60, 0, C.stoneMossDk);
+  const y1 = 0.76; // base top
+  // ground storey: moss-grey stone mass, inset so the base overhang reads low
+  P.box(W - 1.5, 2.55, D - 1.5, 0, y1, 0, C.stone);
+  // carved stone piers (trụ đá chạm trổ): foot + ridged shaft + capital
+  const px = W / 2 - 1.05, pz = D / 2 - 1.05;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    P.cyl(0.44, 0.5, 0.26, 8, sx * gx, y1, sz * gz, C.granite);
-    P.cyl(0.24, 0.28, 2.84, 8, sx * gx, y1 + 0.26, sz * gz, C.red);
+    P.box(0.62, 0.34, 0.62, sx * px, y1, sz * pz, C.stoneMossDk);
+    P.box(0.46, 1.72, 0.46, sx * px, y1 + 0.34, sz * pz, C.stone);
+    for (const k of [-1, 0, 1])
+      P.box(0.52, 0.10, 0.52, sx * px, y1 + 0.62 + k * 0.5, sz * pz, C.graniteA);
+    P.box(0.66, 0.26, 0.66, sx * px, y1 + 2.06, sz * pz, C.stoneMossDk);
+    P.box(0.80, 0.14, 0.80, sx * px, y1 + 2.32, sz * pz, C.stone);
   }
-  P.box(W - 0.4, 0.26, 0.26, 0, 3.68, gz, C.redDk);
-  P.box(W - 0.4, 0.26, 0.26, 0, 3.68, -gz, C.redDk);
-  P.box(0.26, 0.26, D - 0.4, gx, 3.68, 0, C.redDk);
-  P.box(0.26, 0.26, D - 0.4, -gx, 3.68, 0, C.redDk);
-  // WL19: entrance steps at the four gate gaps + stone balustrade (lan can)
-  const bx = W / 2 + 0.03, bz = D / 2 + 0.03;
-  const segX = W / 2 - 2.09, segZ = D / 2 - 2.09;
+  // arched gates on all four faces: dark opening + stone jambs/lintel/keystone
   for (const s of [1, -1]) {
-    P.box(2.8, 0.36, 0.5, 0, 0.35, s * (D / 2 + 0.6), C.stone);
-    P.box(0.5, 0.36, 2.8, s * (W / 2 + 0.6), 0.35, 0, C.stone);
-    P.box(segX, 0.1, 0.14, -(1.55 + segX / 2), 1.5, s * bz, C.granite);
-    P.box(segX, 0.1, 0.14, 1.55 + segX / 2, 1.5, s * bz, C.granite);
-    P.box(0.14, 0.1, segZ, s * bx, 1.5, -(1.55 + segZ / 2), C.granite);
-    P.box(0.14, 0.1, segZ, s * bx, 1.5, 1.55 + segZ / 2, C.granite);
+    P.arch(2.1, 2.4, 0, y1, s * (D / 2 - 0.72), 0x2a2824);
+    P.arch(2.1, 2.4, s * (W / 2 - 0.72), y1, 0, 0x2a2824, s);
+    for (const k of [-1, 1]) P.box(0.30, 2.3, 0.26, k * 1.22, y1, s * (D / 2 - 0.70), C.stoneMossDk);
+    P.box(2.8, 0.28, 0.26, 0, y1 + 2.32, s * (D / 2 - 0.70), C.stoneMossDk);
+    P.box(0.26, 0.34, 0.30, 0, y1 + 2.14, s * (D / 2 - 0.66), C.granite);
+    for (const k of [-1, 1]) P.box(0.26, 2.3, 0.30, s * (W / 2 - 0.70), y1, k * 1.22, C.stoneMossDk);
+    P.box(0.26, 0.28, 2.8, s * (W / 2 - 0.70), y1 + 2.32, 0, C.stoneMossDk);
+    P.box(0.30, 0.34, 0.26, s * (W / 2 - 0.66), y1 + 2.14, 0, C.granite);
   }
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    P.box(0.13, 0.72, 0.13, sx * 1.55, 0.88, sz * bz, C.granite);
-    P.box(0.13, 0.72, 0.13, sx * bx, 0.88, sz * 1.55, C.granite);
-  }
-  // upper storey: red wood
-  const y2 = y1 + 3.65;
-  P.box(W - 1.7, 3.0, D - 1.7, 0, y2, 0, C.red);
-  P.box(W - 1.5, 0.35, D - 1.5, 0, y2, 0, C.redDk);             // skirt beam
-  // one big openwork moon-window per face (photo): framed disc + red lattice
-  const zf = (D - 1.7) / 2 + 0.04, xf = (W - 1.7) / 2 + 0.04, ym = y2 + 1.6;
+  P.box(W - 0.9, 0.40, D - 0.9, 0, y1 + 2.55, 0, C.stone); // lintel band / floor slab
+  // upper storey: deep-red lacquered wood (sơn đỏ thẫm)
+  const y2 = y1 + 2.95;
+  P.box(W - 2.3, 2.05, D - 2.3, 0, y2, 0, C.redDeep);
+  P.box(W - 2.1, 0.30, D - 2.1, 0, y2, 0, C.redDk); // skirt beam
+  // balcony rail ring (lan can) around the upper storey
+  const rx = (W - 1.5) / 2, rz = (D - 1.5) / 2;
   for (const s of [1, -1]) {
-    const a = P.cyl(1.2, 1.2, 0.1, 16, 0, 0, 0, C.white);
+    P.box(W - 1.3, 0.09, 0.09, 0, y2 + 0.62, s * rz, C.redDk);
+    P.box(W - 1.3, 0.09, 0.09, 0, y2 + 0.16, s * rz, C.redDk);
+    P.box(0.09, 0.09, D - 1.3, s * rx, y2 + 0.62, 0, C.redDk);
+    P.box(0.09, 0.09, D - 1.3, s * rx, y2 + 0.16, 0, C.redDk);
+    for (const k of [-1.5, -0.5, 0.5, 1.5]) {
+      P.box(0.08, 0.62, 0.08, k * (W - 2.6) / 4, y2, s * rz, C.redDk);
+      P.box(0.08, 0.62, 0.08, s * rx, y2, k * (D - 2.6) / 4, C.redDk);
+    }
+  }
+  // one openwork moon-window per face: framed disc + red lattice
+  const zf = (D - 2.3) / 2 + 0.04, xf = (W - 2.3) / 2 + 0.04, ym = y2 + 1.12;
+  for (const s of [1, -1]) {
+    const a = P.cyl(0.86, 0.86, 0.10, 16, 0, 0, 0, C.white);
     a.rotateX(Math.PI / 2); a.translate(0, ym, s * zf);
-    const b = P.cyl(1.0, 1.0, 0.12, 16, 0, 0, 0, 0x7a1c14);
+    const b = P.cyl(0.70, 0.70, 0.12, 16, 0, 0, 0, 0x7a1c14);
     b.rotateX(Math.PI / 2); b.translate(0, ym, s * zf);
-    const c = P.cyl(0.82, 0.82, 0.14, 16, 0, 0, 0, 0xe9e4d6);
+    const c = P.cyl(0.56, 0.56, 0.14, 16, 0, 0, 0, 0xe9e4d6);
     c.rotateX(Math.PI / 2); c.translate(0, ym, s * zf);
     for (const bar of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
-      const g = P.box(0.1, 1.64, 0.1, 0, 0, 0, 0x7a1c14);
+      const g = P.box(0.09, 1.40, 0.09, 0, 0, 0, 0x7a1c14);
       g.rotateZ(bar); g.translate(0, ym, s * zf);
     }
   }
   for (const s of [1, -1]) {
-    const a = P.cyl(1.2, 1.2, 0.1, 16, 0, 0, 0, C.white);
+    const a = P.cyl(0.86, 0.86, 0.10, 16, 0, 0, 0, C.white);
     a.rotateX(Math.PI / 2); a.rotateY(Math.PI / 2); a.translate(s * xf, ym, 0);
-    const b = P.cyl(1.0, 1.0, 0.12, 16, 0, 0, 0, 0x7a1c14);
+    const b = P.cyl(0.70, 0.70, 0.12, 16, 0, 0, 0, 0x7a1c14);
     b.rotateX(Math.PI / 2); b.rotateY(Math.PI / 2); b.translate(s * xf, ym, 0);
-    const c = P.cyl(0.82, 0.82, 0.14, 16, 0, 0, 0, 0xe9e4d6);
+    const c = P.cyl(0.56, 0.56, 0.14, 16, 0, 0, 0, 0xe9e4d6);
     c.rotateX(Math.PI / 2); c.rotateY(Math.PI / 2); c.translate(s * xf, ym, 0);
     for (const bar of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
-      const g = P.box(0.1, 1.64, 0.1, 0, 0, 0, 0x7a1c14);
+      const g = P.box(0.09, 1.40, 0.09, 0, 0, 0, 0x7a1c14);
       g.rotateZ(bar); g.rotateY(Math.PI / 2); g.translate(s * xf, ym, 0);
     }
   }
-  // WL19: upper-storey corner columns on the skirt + đầu-dư bracket stacks
-  const hx = (W - 1.7) / 2 + 0.06, hz = (D - 1.7) / 2 + 0.06;
+  // upper-storey corner columns on the skirt + đầu-dư bracket stacks
+  const hx = (W - 2.3) / 2 + 0.06, hz = (D - 2.3) / 2 + 0.06;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    P.cyl(0.34, 0.38, 0.2, 8, sx * hx, 4.88, sz * hz, C.granite);
-    P.cyl(0.2, 0.23, 2.45, 8, sx * hx, 5.08, sz * hz, C.red);
-    P.box(0.54, 0.16, 0.54, sx * hx, 7.16, sz * hz, C.redDk);
-    P.box(0.86, 0.14, 0.3, sx * hx, 7.32, sz * hz, C.redDk);
-    P.box(0.3, 0.14, 0.86, sx * hx, 7.32, sz * hz, C.redDk);
+    P.cyl(0.30, 0.34, 0.18, 8, sx * hx, y2, sz * hz, C.granite);
+    P.cyl(0.17, 0.20, 1.85, 8, sx * hx, y2 + 0.18, sz * hz, C.redDeep);
+    P.box(0.46, 0.14, 0.46, sx * hx, y2 + 1.85, sz * hz, C.redDk);
+    P.box(0.72, 0.12, 0.26, sx * hx, y2 + 1.99, sz * hz, C.redDk);
+    P.box(0.26, 0.12, 0.72, sx * hx, y2 + 1.99, sz * hz, C.redDk);
   }
-  // WL19: wood frame + couplet boards (câu đối) flanking each moon-window
+  // couplet boards (câu đối) flanking each moon-window
   for (const s of [1, -1]) {
-    P.box(2.7, 2.7, 0.1, 0, ym - 1.35, s * (zf - 0.03), C.redDk);
+    P.box(2.2, 1.9, 0.09, 0, ym - 0.95, s * (zf - 0.03), C.redDk);
     for (const k of [-1, 1]) {
-      P.box(0.42, 2.2, 0.1, k * 1.85, ym - 1.1, s * (zf + 0.04), C.lacquerDk);
-      P.box(0.26, 0.6, 0.05, k * 1.85, ym + 0.25, s * (zf + 0.1), C.gold);
-      P.box(0.26, 0.6, 0.05, k * 1.85, ym - 0.55, s * (zf + 0.1), C.gold);
+      P.box(0.36, 1.6, 0.09, k * 1.5, ym - 0.75, s * (zf + 0.04), C.redDk);
+      P.box(0.22, 0.5, 0.05, k * 1.5, ym + 0.15, s * (zf + 0.09), C.gold);
+      P.box(0.22, 0.5, 0.05, k * 1.5, ym - 0.5, s * (zf + 0.09), C.gold);
     }
   }
   for (const s of [1, -1]) {
-    P.box(0.1, 2.7, 2.7, s * (xf - 0.03), ym - 1.35, 0, C.redDk);
+    P.box(0.09, 1.9, 2.2, s * (xf - 0.03), ym - 0.95, 0, C.redDk);
     for (const k of [-1, 1]) {
-      P.box(0.1, 2.2, 0.42, s * (xf + 0.04), ym - 1.1, k * 1.85, C.lacquerDk);
-      P.box(0.05, 0.6, 0.26, s * (xf + 0.1), ym + 0.25, k * 1.85, C.gold);
-      P.box(0.05, 0.6, 0.26, s * (xf + 0.1), ym - 0.55, k * 1.85, C.gold);
+      P.box(0.09, 1.6, 0.36, s * (xf + 0.04), ym - 0.75, k * 1.5, C.redDk);
+      P.box(0.05, 0.5, 0.22, s * (xf + 0.09), ym + 0.15, k * 1.5, C.gold);
+      P.box(0.05, 0.5, 0.22, s * (xf + 0.09), ym - 0.5, k * 1.5, C.gold);
     }
   }
-  // WL19: three clearly stacked tile tiers, cap block, taller horned eaves
-  const y3 = y2 + 3.0;
-  P.box(W - 1.3, 0.4, D - 1.3, 0, y3, 0, C.redDk);              // top beam
-  P.hip(W + 1.3, D + 1.3, 0.5, 0, y3 + 0.4, 0, C.tile);         // tier 1: eave skirt
-  P.hip(W - 0.2, D - 0.2, 1.3, 0, y3 + 0.85, 0, C.tile);        // tier 2: main roof
-  P.hip(W - 2.8, D - 2.8, 0.95, 0, y3 + 2.0, 0, C.tileDk);      // tier 3: cap
-  P.box(1.3, 0.22, 1.3, 0, y3 + 2.95, 0, C.tileDk);             // ridge cap block
-  P.cyl(0.09, 0.24, 0.75, 8, 0, y3 + 3.17, 0, C.tileDk);
-  P.cyl(0.03, 0.09, 0.5, 6, 0, y3 + 3.92, 0, C.gold);           // gold finial
+  // roof: warm charcoal-brown ngói, two tiers + cap, gentle curved horns
+  const y3 = y2 + 2.05;
+  P.box(W - 1.7, 0.30, D - 1.7, 0, y3, 0, C.redDk);                // top beam
+  P.hip(W + 1.5, D + 1.5, 0.40, 0, y3 + 0.30, 0, C.tileWarm);      // eave skirt
+  P.hip(W - 0.4, D - 0.4, 1.00, 0, y3 + 0.66, 0, C.tileWarm);      // main roof
+  P.hip(W - 2.6, D - 2.6, 0.62, 0, y3 + 1.45, 0, C.tileWarmDk);    // cap tier
+  P.box(1.2, 0.18, 1.2, 0, y3 + 1.99, 0, C.tileWarmDk);            // ridge cap
+  P.cyl(0.08, 0.20, 0.55, 8, 0, y3 + 2.17, 0, C.tileWarmDk);
+  P.cyl(0.03, 0.08, 0.30, 6, 0, y3 + 2.72, 0, C.gold);             // finial ~8.8 m
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    P.horn(sx * (W / 2 + 0.42), y3 + 0.62, sz * (D / 2 + 0.42), C.tileDk);
-    P.horn(sx * (W / 2 - 0.3), y3 + 1.7, sz * (D / 2 - 0.3), C.tileDk);
+    P.horn(sx * (W / 2 + 0.55), y3 + 0.42, sz * (D / 2 + 0.55), C.tileWarmDk);
+    P.horn(sx * (W / 2 - 0.5), y3 + 1.30, sz * (D / 2 - 0.5), C.tileWarmDk);
   }
 }
-
 // Đồn Môn: long grey-yellow gate wall with 5 arched passages (central
 // biggest), two-tier red-columned wooden pavilion with dark tile roofs on top
 function doanMon(P, W, D) {
