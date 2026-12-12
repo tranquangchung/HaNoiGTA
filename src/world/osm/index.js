@@ -71,6 +71,7 @@ import { buildWaterSurface } from './water_surface.js'; // [qa17-water]
 import { chunkGroup, createLod } from './lod.js'; // perf: spatial chunks + distance LOD
 import { flattenBridgeJunctions, addBridgeDetail } from './bridge_detail.js'; // [n08]
 import { districtCivicPass } from './district_civic.js';
+import { buildAt13 } from './at13_quan_an_ngon.js'; // AT13 (WAVE 25): Quan An Ngon French-villa restaurant, Phan Dinh Phung
 import { applyTileZoning, applyFootprintClearance, setLandmarkRings } from './zones.js'; // ZN00: zoning engine (WAVE 14) + AU07 footprint clearance (WAVE 16)
 import { zoneVillaPass } from './zone_villa.js'; // ZN02: villa rule (embassy + french)
 import { zoneStatePass } from './zone_rules.js';
@@ -1398,6 +1399,7 @@ export async function buildOsmCity(THREE, opts) {
     const glob = new THREE.Group();
     glob.name = 'osm-global';
     glob.add(buildPark09(THREE)); // CV09: 4 gardens — paths, beds, trees, benches, boards
+    glob.add(buildAt13(THREE, colliders)); // AT13 (WAVE 25): French-villa restaurant + garden terrace (static, 8 draws)
     glob.add(buildScenery({ THREE, TX, nav, colliders }));
     glob.add(buildIcons(THREE, colliders, { isWater, deckY: (x, z) => bridgeYAt(x, z) }));
     glob.add(buildPlaces(THREE, colliders));
