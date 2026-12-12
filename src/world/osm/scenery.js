@@ -9,6 +9,7 @@ import { mulberry32 } from '../../core/00_const.js';
 import { buildLakeside } from './lakeside.js';
 import { lakeShores } from './lake_shores.js';
 import { buildHF07Shores } from './hf07_shores.js'; // HF07: lake-shore furniture + leaning liễu/lộc vừng
+import { buildGX13Morning } from './gx13_morning.js'; // GX13: nhóm người tập TD buổi sáng, bờ bắc gần cầu Thê Húc (+1 draw)
 import { px04ShoreFix } from './px04_shore_fix.js'; // PX04: suppress shore furniture in water / inside buildings
 import { buildPS10WestLake } from './ps10_westlake.js'; // PS10: đê Thanh Niên causeway + Trần Quốc lotus/water edge
 import { buildPX08Quangan } from './px08_quangan.js'; // PX08: Hồ Tây / Quảng An lakeside lamp rows (+2 draws)
@@ -1062,6 +1063,15 @@ export function buildScenery({ THREE, TX, nav, colliders }) {
   // the Ngọc Sơn neck and furniture inside the 6 drawn building footprints;
   // instance compaction only, +0 draw calls
   if (lake) out.userData.px04 = px04ShoreFix(T, out, lake);
+  // GX13 (WAVE 76): "góc bờ bắc hồ Gươm buổi sáng" — the only missing element
+  // of the task list (kè đá/ghế đá/cây/cầu/đền/tháp đã có ở lakeside+hf07+
+  // landmarks): a morning tai-chi / stretch group on the north-bank walk,
+  // blocky figures per the dispatch, one merged mesh = +1 draw call, no
+  // colliders. Wired after PX04 so the shore audit cannot drop the figures.
+  if (lake) {
+    const gm = buildGX13Morning({ THREE: T, hkRing: lake });
+    if (gm) out.add(gm);
+  }
   // PS10 (WAVE 21): đê Thanh Niên causeway + approach palms + lotus pond +
   // probe-corrected water edge at the Trấn Quốc notch (+1 draw call, own module)
   const ps10 = buildPS10WestLake({ THREE: T, westRing: westRing(nav) });
