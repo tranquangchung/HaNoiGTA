@@ -823,28 +823,44 @@ function cotCo(P, W) {
 
 // Lăng Bác: granite stepped base, colonnade, flat stepped roof
 function lang(P, W, D) {
-  const base = 0x7f807b, grey = 0xa9aaa2;
+  const base = 0x9fa09a, grey = 0xb6b7b0;   // PW08 S1/S5: lighter grey granite (stock photos 2/3: sunlit pale granite)
   P.box(W, 4.9, D, 0, 0, 0, base);                                    // three solid granite steps
-  P.box(W * 0.82, 1.9, D * 0.82, 0, 4.9, 0, 0x888983);
+  P.box(W * 0.82, 1.9, D * 0.82, 0, 4.9, 0, 0xaba9a3);
   P.box(W * 0.66, 1.9, D * 0.66, 0, 6.8, 0, base);
-  for (let k = 1; k < 5; k++) P.box(W + 0.06, 0.06, D + 0.06, 0, k, 0, 0x646560);  // stone courses
+  for (let k = 1; k < 5; k++) P.box(W + 0.06, 0.06, D + 0.06, 0, k, 0, 0x7e7f79);  // stone courses
   const w = W * 0.58, d = D * 0.58;
-  P.box(w - 3.4, 8.8, d - 3.4, 0, 8.7, 0, 0x7c7a72);                  // grey granite chamber (Y05: real陵 is uniform grey granite; was dark red)
+  P.box(w - 3.4, 8.8, d - 3.4, 0, 8.7, 0, 0x98968e);                  // grey granite chamber (Y05 grey; PW08 lightened)
   const n = 6;
   for (let i = 0; i < n; i++) for (const s of [-1, 1]) {              // square columns, 6 a side
     const t = -0.5 + i / (n - 1);
     P.box(1.25, 8.8, 1.25, t * (w - 1.3), 8.7, s * (d - 1.3) / 2, grey);
     if (i > 0 && i < n - 1) P.box(1.25, 8.8, 1.25, s * (w - 1.3) / 2, 8.7, t * (d - 1.3), grey);
+    if (i < n - 1) {  // PW08: reddish recessed panel between piers, all four faces (photos 2/3)
+      const tm = -0.5 + (i + 0.5) / (n - 1);
+      const pw = (w - 1.3) / (n - 1) - 1.35;
+      P.box(pw, 8.2, 0.12, tm * (w - 1.3), 9.0, s * (d / 2 - 1.68), 0x8d5f4a);
+      P.box(0.12, 8.2, pw, s * (w / 2 - 1.68), 9.0, tm * (d - 1.3), 0x8d5f4a);
+    }
   }
+  for (const yy of [11.6, 14.6]) P.box(w - 3.1, 0.22, d - 3.1, 0, yy, 0, 0xc2c1b9);  // PW08 S3: string courses
+  P.box(w + 0.7, 0.2, d + 0.7, 0, 17.3, 0, 0xc2c1b9);                 // PW08 S3: cornice line under entablature
   P.box(w + 0.5, 1.5, d + 0.5, 0, 17.5, 0, grey);                     // entablature
   P.box(w * 0.52, 0.85, 0.18, 0, 17.85, (d + 0.5) / 2 + 0.03, 0x6d241a); // CHỦ TỊCH HỒ CHÍ MINH band
-  P.box(w + 2.6, 1.2, d + 2.6, 0, 19.0, 0, 0x9a998c);                 // flat slab roof, overhang
-  P.box(w + 0.2, 0.45, d + 0.2, 0, 20.2, 0, 0x8f8e82);                // roof coping
-  P.box(4.4, 3.6, 0.3, 0, 0, D / 2 + 0.1, 0x5f605b);                  // portal
-  P.box(2.6, 2.9, 0.3, 0, 0, D / 2 + 0.2, 0xa5581f);
+  P.box(w + 2.6, 1.2, d + 2.6, 0, 19.0, 0, 0xb0afa2);                 // flat slab roof, overhang
+  P.box(w + 0.2, 0.45, d + 0.2, 0, 20.2, 0, 0xa5a496);                // roof coping
+  // PW08 S2: bigger recessed portal, bronze double doors (photos: dark bronze leaves centre)
+  P.box(6.2, 4.8, 0.35, 0, 0, D / 2 + 0.08, 0x55564f);                // portal frame
+  P.box(4.6, 4.2, 0.3, 0, 0, D / 2 + 0.16, 0x2e2620);                 // dark reveal
+  for (const s of [-1, 1]) P.box(2.1, 3.9, 0.18, s * 1.08, 0.1, D / 2 + 0.3, 0x7a5a34);  // bronze leaves
+  P.box(4.6, 0.4, 0.24, 0, 4.3, D / 2 + 0.28, 0x8a6a3a);              // bronze lintel
   for (const s of [-1, 1]) P.box(W * 0.36, 2.2, 4, s * W * 0.3, 0, D / 2 + 2, 0x888983);  // tribunes
   // Ba Đình square set: pale paving, low white banner wall + teal/red band, flagpoles
   P.box(W * 1.5, 0.12, 22, 0, -0.06, D / 2 + 13, 0xcfc9bc);
+  for (const sx of [-1, 1]) {   // PW08 S4: lawn plots + flower strips in the square (photos: green lawn, not cold stone)
+    P.box(W * 0.42, 0.14, 15, sx * W * 0.44, 0.02, D / 2 + 13, 0x5f8044);
+    P.box(W * 0.40, 0.1, 13.5, sx * W * 0.44, 0.14, D / 2 + 13, 0x6a9150);
+    for (let i = 0; i < 5; i++) P.box(0.7, 0.22, 0.7, sx * W * 0.44 - 5 + i * 2.5, 0.2, D / 2 + 7.2, i % 2 ? 0xc23a2e : 0xd8b23a);
+  }
   for (const sx of [-1, 1]) {  // banner wall split in two: the axis opens through the middle
     P.box(W * 0.56, 2.4, 0.5, sx * W * 0.37, 0, D / 2 + 22, C.white);
     P.box(W * 0.56, 0.95, 0.56, sx * W * 0.37, 1.35, D / 2 + 22, 0x8fd0c4);
@@ -865,9 +881,19 @@ function lang(P, W, D) {
     }
   }
   // Y06: forecourt framing trees outside the bed/hedge set (reads bare from air)
+  // PW08 S4: taller shade trees, two-ball canopies; palms outside the banner wall; pots at the portal
   for (const sx of [-1, 1]) for (const zz of [D / 2 + 3.5, D / 2 + 17]) {
-    P.cyl(0.18, 0.26, 3.0, 6, sx * W * 0.55, 0, zz, 0x5a4632);
-    P.ico(2.5, sx * W * 0.55, 4.9, zz, 0x4f7040, 1, 1.1, 1);
+    P.cyl(0.2, 0.3, 4.4, 6, sx * W * 0.55, 0, zz, 0x5a4632);
+    P.ico(2.9, sx * W * 0.55, 6.6, zz, 0x4f7040, 1, 1.25, 1);
+    P.ico(1.7, sx * W * 0.55 + 1.3, 5.4, zz + 0.9, 0x567a46, 1, 1.1, 1);
+  }
+  for (const sx of [-1, 1]) for (const zz of [D / 2 + 6, D / 2 + 20]) {
+    P.cyl(0.14, 0.2, 7.0, 6, sx * W * 0.72, 0, zz, 0x8a7a5c);
+    P.ico(1.7, sx * W * 0.72, 7.2, zz, 0x4a6b3a, 1.5, 0.5, 1.5);
+  }
+  for (const sx of [-1, 1]) {
+    P.cyl(0.4, 0.32, 0.55, 7, sx * 3.6, 0, D / 2 + 1.0, 0xa85e3a);
+    P.ico(0.6, sx * 3.6, 0.9, D / 2 + 1.0, 0x4a6b3a, 1, 1.2, 1);
   }
   // L10 square axis toward the flagpole (local +z 95 = world f.x+95 where flagpole() lands)
   P.box(W * 1.15, 0.12, 66, 0, -0.062, D / 2 + 57, 0xc9c3b6);   // paving band 2: +24..+90
