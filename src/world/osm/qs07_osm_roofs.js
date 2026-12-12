@@ -184,44 +184,26 @@ function matchCap(b) {
 // BEFORE houseMeshesGen, so it sees exactly the buildings houses.js will draw.
 export function qs07RoofPass(THREE, group, meshes, bData) {
   const list = (bData && bData.buildings) || [];
-  const diag = { matched: [], why: [] }; // QS07 gate diagnostics (browser only)
   if (!list.length) return 0;
   const geos = []; let n = 0;
   for (const b of list) {
     if (!b.ring || b.ring.length < 3) continue;
     const e = matchCap(b); if (!e) continue;
     const kind = b.kind || 'yes';
-    if (b.forceStyle === 'tube') { diag.why.push([e.id, 'tube']); continue; } // tube restyle owns the roofline
+    if (b.forceStyle === 'tube') continue; // tube restyle owns the roofline
     const shed = SHED.has(kind);
     const isBlock = !shed && (ringArea(b.ring) > 600 || (b.levels || 3) > 7);
-    if (!shed && !isBlock) { diag.why.push([e.id, 'notblock']); continue; } // nhà ống floors are random: height not fixed
+    if (!shed && !isBlock) continue;       // nhà ống floors are random: height not fixed
     // houses.js deterministic height (pickFloors block/shed rules) — must agree
     const lv = Math.max(1, Math.round(b.levels || (b.h || 10) / 3.2));
     const floors = shed ? 1 : Math.max(2, Math.min(9, lv));
     const H = 3.2 + (floors - 1) * 3.3;
-    if (floors !== e.floors || kind !== e.kind || Math.abs(H - e.H) > 0.05) { diag.why.push([e.id, 'h', kind, +H.toFixed(2), e.H, floors, e.floors]); continue; }
+    if (floors !== e.floors || kind !== e.kind || Math.abs(H - e.H) > 0.05) continue;
     const A = acc();
-    if (!capGeo(A, e, b.ring, H, kind)) { diag.why.push([e.id, 'capgeo']); continue; }
+    if (!capGeo(A, e, b.ring, H, kind)) continue;
     const g = finish(THREE, A); if (!g) continue;
-    geos.push(g); n++; diag.matched.push(e.id);
+    geos.push(g); n++;
   }
-  // why did an audited entry find no building in THIS tile? (nearest centroid <40 m = mutated/kept, else filtered/dropped)
-  const seen = new Set(diag.matched); for (const w of diag.why) seen.add(w[0]);
-  for (const e of QS07_ROOFS) {
-    if (seen.has(e.id)) continue;
-    let bd = 1e9, bb = null;
-    for (const b of list) {
-      if (!b.ring || b.ring.length < 3) continue;
-      const c = centroid(b.ring);
-      const d = Math.hypot(c.x - e.c[0], c.z - e.c[1]);
-      if (d < bd) { bd = d; bb = b; }
-    }
-    if (bb && bd < 40) {
-      const c = centroid(bb.ring);
-      diag.why.push([e.id, 'near', +bd.toFixed(2), bb.kind || 'yes', bb.levels || 0, bb.ring.length, +(c.x - e.c[0]).toFixed(2), +(c.z - e.c[1]).toFixed(2)]);
-    } else diag.why.push([e.id, 'absent', bb ? +bd.toFixed(0) : -1]);
-  }
-  if (typeof window !== 'undefined') (window.__qs07 = window.__qs07 || []).push(diag);
   if (!geos.length) return 0;
   let g = geos[0];
   if (geos.length > 1) { g = mergeGeometries(geos, false); for (const q of geos) q.dispose(); }
