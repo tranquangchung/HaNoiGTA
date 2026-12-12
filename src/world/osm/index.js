@@ -1090,7 +1090,7 @@ export async function buildOsmCity(THREE, opts) {
   // free and each tile fetches its one decor file as it streams in. Tiles built
   // before their data arrives get a defer() push-in below (props-only, no
   // teardown); tiles built after read decor synchronously via the buildTileMeshes hook.
-  const decor = makeDecorKit(THREE);
+  const decor = makeDecorKit(THREE, { roadAsset }); // AU11: baked ground decor standing on a wide carriageway is cleared at load (tile-road asset = render truth)
   mats.__decor = decor;
   group.add(decor.poolGroup); // N04: cross-tile decor pool (one InstancedMesh per kind, distance-culled)
   decor.preload().catch(() => { /* prebake kit never rejects; safety only */ });
