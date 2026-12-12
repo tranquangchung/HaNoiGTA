@@ -86,6 +86,7 @@ import { create as createPs05Market } from './ps05_market.js'; // PS05 (WAVE 21)
 import { create as createPu12Food } from './pu12_food.js'; // PU12: OQ street food stalls
 import { create as createTrafficLights } from './traffic_lights.js'; // R02
 import { create as createPm02Junctions } from './pm02_junctions.js'; // PM02: static signals + zebras + one-way signs
+import { create as createGx62Signs } from './gx62_signs.js'; // GX62: street-name + zebra signs (BUG9230)
 import { create as createPw10Shophouses } from './pw10_shophouses.js'; // PW10: OQ trade-street facade identity
 import { create as createPr12Signs } from './pr12_signs.js'; // PR12 (WAVE 20): shop signs round 2
 import { create as createGi03Signs } from './gi03_leduan_signs.js'; // GI03 (WAVE 50): Le Duan signboards + lamps + night glow
@@ -1664,7 +1665,7 @@ export async function buildOsmCity(THREE, opts) {
     createAddons(ctx) {
       const out = [];
       for (const [id, mk] of [['osmmap', createMinimap], ['osmsigns', createStreetSigns],
-        ['pw10sh', createPw10Shophouses], ['pr12signs', createPr12Signs], ['ps05market', createPs05Market], ['pu12food', createPu12Food], ['osmtl', createTrafficLights], ['pm02j', createPm02Junctions], ['gi03signs', createGi03Signs], ['gq02vm', createGq02VanMieu]]) {
+        ['pw10sh', createPw10Shophouses], ['pr12signs', createPr12Signs], ['ps05market', createPs05Market], ['pu12food', createPu12Food], ['osmtl', createTrafficLights], ['pm02j', createPm02Junctions], ['gi03signs', createGi03Signs], ['gq02vm', createGq02VanMieu], ['gx62signs', createGx62Signs]]) {
         try { const a = mk(ctx); if (a) { a.id = a.id || id; out.push(a); } }
         catch (e) { console.warn('[osm] addon off:', id, '-', e.message); }
       }
