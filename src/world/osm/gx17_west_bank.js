@@ -237,7 +237,8 @@ function placeTrees(w, rng, specs, list) {
     if (inPoly(w.ring, x, z)) continue;
     if (!roadClear(x, z, 2.0)) continue;
     const r = rng();
-    list.push({ g: specs[r < 0.5 ? 0 : r < 0.85 ? 1 : 2], x, y: 0.02, z, r: rng() * 6.283, s: 0.85 + rng() * 0.3 });
+    // scale 1.25-1.8 -> total height ~9-12 m per PHIEU (base da ~6.7 m top)
+    list.push({ g: specs[r < 0.5 ? 0 : r < 0.85 ? 1 : 2], x, y: 0.02, z, r: rng() * 6.283, s: 1.25 + rng() * 0.55 });
   }
 }
 
