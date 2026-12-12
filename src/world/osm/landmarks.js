@@ -392,19 +392,43 @@ function thapRuaGhost(THREE, parts, fr, wy) {
 // Ngọc Sơn temple: two parallel halls, grey-white plaster walls (photo: NOT
 // ochre), heavy curved tile roofs, red columns
 function ngocSon(P, W, D) {
-  P.box(W, 0.6, D, 0, 0, 0, C.stone);                                 // stone platform
+  // GA05: rebuild per GA photos (backlog_claims/GA05/GA05_PHIEU.md) —
+  // brick court, red-wood frontage, green carved frieze, white-stucco
+  // ridge with flaming pearl + gold fish-dragons (010/052/054/059).
+  P.box(W, 0.6, D, 0, 0, 0, C.brick);                                 // sân gạch nung đỏ
+  P.box(W * 0.5, 0.24, 1.1, 0, 0.6, D / 2 + 0.55, C.granite);         // bậc đá tiền
+  P.box(W * 0.44, 0.24, 0.8, 0, 0.36, D / 2 + 1.3, C.granite);
   const hall = (z, w, d, h) => {
-    P.box(w, h, d, 0, 0.6, z, 0xd3ccb8);                               // grey plaster walls
-    for (let i = 0; i <= 5; i++) P.cyl(0.22, 0.25, h, 8, -w / 2 + (i * w) / 5, 0.6, z + d / 2 + 0.9, C.lacquer);
-    for (let i = 0; i < 5; i++) P.box(w / 5 - 0.6, h - 0.9, 0.08, -w / 2 + (i + 0.5) * w / 5, 0.6, z + d / 2 + 0.05, C.lacquerDk);
-    P.box(w + 2.6, 0.25, d + 2.6, 0, 0.6 + h, z, C.tileDk);
-    P.gable(w + 2.2, d + 2.4, 3.2, 0, 0.6 + h + 0.2, z, C.tile);
-    P.box(w + 0.6, 0.45, 0.45, 0, 0.6 + h + 3.3, z, C.tileDk);         // ridge
+    P.box(w, h, d, 0, 0.6, z, C.plaster);                              // tường vữa kem phai
+    P.box(w - 0.5, h - 0.7, 0.14, 0, 0.95, z + d / 2 + 0.07, C.brick); // mặt gỗ đỏ-nung
+    for (let i = 0; i <= 5; i++) P.cyl(0.2, 0.24, h - 0.3, 8, -w / 2 + (i * w) / 5, 0.6, z + d / 2 + 0.55, C.lacquer);
+    for (let i = 0; i < 5; i++) P.box(w / 5 - 0.75, h - 1.2, 0.1, -w / 2 + (i + 0.5) * w / 5, 0.75, z + d / 2 + 0.02, C.dark);
+    P.box(w - 0.3, 0.95, 0.16, 0, 0.6 + h - 1.25, z + d / 2 + 0.12, C.leafC);   // diềm chạm xanh rêu
+    for (let i = 0; i < 4; i++) P.box(w / 5, 0.5, 0.08, -w / 2 + (i + 0.5) * (w - 1) / 3.6, 0.6 + h - 1.0, z + d / 2 + 0.22, C.white);
+    P.box(w + 2.6, 0.25, d + 2.6, 0, 0.6 + h, z, C.brick);             // diềm mái
+    P.gable(w + 2.2, d + 2.4, 3.2, 0, 0.6 + h + 0.2, z, C.brick);      // ngói đất nung phai
+    P.box(w + 0.6, 0.4, 0.4, 0, 0.6 + h + 3.3, z, C.tileDk);           // nóc
+    P.ico(0.5, 0, 0.6 + h + 3.95, z, C.white, 1, 1.5, 0.6);            // hoàn lửa vữa trắng
+    for (const sx of [-1, 1]) {
+      P.ico(0.3, sx * (w / 2 - 0.7), 0.6 + h + 3.8, z, C.gold, 1.6, 0.8, 0.8); // cá chim đầu ridge
+      P.horn(sx * (w / 2 + 1.05), 0.6 + h + 3.35, z, C.white);         // đầu hồi cuộn rồng
+    }
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.horn(sx * (w / 2 + 1.3), 0.6 + h + 0.5, z + sz * (d / 2 + 1.3), C.tileDk);
-    for (const sx of [-1, 1]) P.ico(0.35, sx * (w / 2 + 0.2), 0.6 + h + 3.7, z, C.tileDk, 1, 1.6, 1);
   };
   hall(D * 0.18, W * 0.72, D * 0.3, 4.2);
   hall(-D * 0.2, W * 0.62, D * 0.28, 4.8);
+  const zf = D * 0.33;                                                 // trước điện chính
+  for (const sx of [-1, 1]) {
+    P.box(0.34, 2.3, 0.12, sx * (W * 0.36 + 0.5), 0.6, zf + 0.7, C.white);      // trụ câu đối
+    P.box(0.1, 1.7, 0.06, sx * (W * 0.36 + 0.5), 0.9, zf + 0.78, C.dark);
+    P.cyl(0.42, 0.3, 0.5, 8, sx * W * 0.2, 0.6, zf + 1.6, C.white);   // chậu sứ
+    P.ico(0.55, sx * W * 0.2, 1.5, zf + 1.6, C.leafC, 1, 1.2, 1);     // tán quất
+    P.ico(0.12, sx * W * 0.2 + 0.3, 1.6, zf + 1.8, C.gold);           // trái cam
+  }
+  P.cyl(0.5, 0.62, 0.75, 10, 0, 0.6, zf + 2.2, C.gold);               // lư đồng
+  for (const k of [-1, 0, 1]) P.cyl(0.03, 0.03, 0.8, 4, k * 0.12, 1.3, zf + 2.2, C.dark); // hương
+  for (let i = 0; i < 7; i++) P.box(0.16, 0.75, 0.16, -W / 2 + 0.5 + i * (W - 1) / 6, 0.6, -D / 2 + 0.3, C.granite);
+  P.box(W - 0.7, 0.14, 0.14, 0, 1.35, -D / 2 + 0.3, C.granite);       // lan can đá mép sau
 }
 
 // Đắc Nguyệt lâu gate + Trấn Ba đình pavilion
