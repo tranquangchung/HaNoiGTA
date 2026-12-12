@@ -1346,19 +1346,87 @@ function cuaBac(P, W, D) {
   P.box(3, 1.4, 0.12, 0, 7.2, D / 2 + 0.06, 0x3a3024);
 }
 
-// Nhà thờ Cửa Bắc: ochre church, square front tower with octagonal lantern
+// Nhà thờ Cửa Bắc (PW01, WAVE 26): repair per EVERY SỬA line of THAM_VAN
+// 'Nhà thờ Cửa Bắc', photos stock/thamkhao/nha-tho-cua-bac 1-3. Golden-ochre
+// Romanesque massing (pilasters + string courses), circular-tracery ROSE WINDOW
+// centred on the facade, TALL tiered front-left bell tower with arched belfry
+// openings + pyramidal tile cap, RED-TILE layered roofs with dormer canopies
+// over the windows, forecourt garden with the Virgin statue. Kept: Y09 forecourt
+// envelope (paving band, tree rows, fence with gate gap) so nothing new lands
+// on rendered paths. Merged into the single landmark bucket -> +0 draw calls.
+const CB_W = 0xd8a848, CB_W2 = 0xe0b45c, CB_RED = 0x9c5038, CB_DK = 0x2a2016;
 function cuaBacChurch(P, W, D) {
-  P.box(W * 0.6, 13, D * 0.8, 0, 0, -D * 0.08, 0xd9b46a);
-  P.gable(D * 0.8, W * 0.6 + 1, 4, 0, 13, -D * 0.08, 0x7a4632, Math.PI / 2);
-  P.box(9, 24, 9, 0, 0, D / 2 - 5, 0xe0bd72);
-  for (const y of [8, 16]) P.box(9.4, 0.5, 9.4, 0, y, D / 2 - 5, 0xf2e4c0);
-  P.arch(3.4, 6, 0, 0, D / 2 - 0.47, 0x2a2016);
-  P.arch(1.6, 3.2, 0, 17.5, D / 2 - 0.47);
-  P.cyl(3.2, 3.6, 5, 8, 0, 24, D / 2 - 5, 0xe0bd72, Math.PI / 8);
-  P.cyl(0.3, 3.9, 4, 8, 0, 29, D / 2 - 5, 0x5a6066, Math.PI / 8);
-  P.box(0.3, 2.6, 0.3, 0, 33, D / 2 - 5, 0x3a3a3a); P.box(1.4, 0.3, 0.3, 0, 34.4, D / 2 - 5, 0x3a3a3a);
-  // Y09 grounds: paved forecourt on a border band, portal step, tree rows,
-  // low fence with a central gate gap (was bare ground in the ct-21/25 photos)
+  const zf = D / 2;                        // facade plane, local +z = front
+  // nave, red-tile ridge roof, rear apse, crossing dome + finial cross
+  P.box(24, 13, 38, 0, 0, -1, CB_W);
+  P.gable(39, 25, 5.5, 0, 13, -1, CB_RED, Math.PI / 2);
+  P.cyl(5.5, 5.5, 12, 12, 0, 0, -18, CB_W);
+  { const g = new T.ConeGeometry(6.2, 4, 12); g.translate(0, 14, -18); P.put(g, CB_RED); }
+  P.cyl(3.4, 3.8, 2.4, 8, 0, 15.2, -1, CB_W2);
+  { const g = new T.SphereGeometry(3.4, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+    g.translate(0, 17.6, -1); P.put(g, CB_RED); }
+  P.box(0.22, 1.5, 0.22, 0, 20.9, -1, CB_DK); P.box(0.8, 0.22, 0.22, 0, 21.6, -1, CB_DK);
+  // facade block: pilasters, two string courses, recessed portal archivolts,
+  // flanking columns, centred rose window, blind-arcade pediment + cross
+  P.box(24, 17, 7, 0, 0, zf - 3.5, CB_W2);
+  for (const x of [-11.2, -5.6, 5.6, 11.2]) P.box(0.8, 16.4, 0.6, x, 0, zf + 0.1, CB_W2);
+  P.box(24.6, 0.5, 0.6, 0, 9.2, zf + 0.1, C.cream);
+  P.box(24.6, 0.5, 0.6, 0, 16.6, zf + 0.1, C.cream);
+  P.arch(6.2, 8.6, 0, 0, zf + 0.15, C.cream);
+  P.arch(5.3, 8.0, 0, 0, zf + 0.25, CB_W);
+  P.arch(4.4, 7.2, 0, 0, zf + 0.35, CB_DK);
+  for (const s of [-1, 1]) {
+    P.cyl(0.42, 0.42, 7.4, 8, s * 3.6, 0, zf + 0.5, C.cream);
+    P.box(1.0, 0.5, 1.0, s * 3.6, 7.4, zf + 0.5, C.cream);
+    P.box(1.0, 0.6, 1.0, s * 3.6, 0, zf + 0.5, C.stone);
+  }
+  { const ring = new T.TorusGeometry(2.7, 0.3, 8, 24); ring.translate(0, 12.6, zf + 0.2); P.put(ring, C.cream);
+    const disc = new T.CylinderGeometry(2.7, 2.7, 0.25, 20); disc.rotateX(Math.PI / 2);
+    disc.translate(0, 12.6, zf + 0.1); P.put(disc, CB_DK);
+    const c0 = new T.TorusGeometry(0.75, 0.13, 6, 16); c0.translate(0, 12.6, zf + 0.3); P.put(c0, C.cream);
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4;
+      const t = new T.TorusGeometry(1.0, 0.13, 6, 16);
+      t.translate(Math.cos(a) * 1.8, 12.6 + Math.sin(a) * 1.8, zf + 0.3); P.put(t, C.cream);
+    } }
+  { const s = new T.Shape(); s.moveTo(-12, 0); s.lineTo(12, 0); s.lineTo(0, 5.5); s.closePath();
+    const g = new T.ExtrudeGeometry(s, { depth: 1.6, bevelEnabled: false });
+    g.translate(0, 17.0, zf - 1.4); P.put(g, CB_W2); }
+  for (let k = -3; k <= 3; k++) P.arch(1.0, 1.7, k * 3.0, 17.5, zf + 0.25, CB_DK);
+  P.box(0.25, 1.7, 0.25, 0, 22.5, zf - 0.6, C.cream); P.box(0.9, 0.25, 0.25, 0, 23.3, zf - 0.6, C.cream);
+  // facade lancets (2 rows) with small tile dormer canopies over the upper row
+  for (const s of [-1, 1]) for (const y of [2.4, 6.4]) {
+    P.arch(1.3, y > 4 ? 3.2 : 2.4, s * 8.6, y, zf + 0.15, CB_DK);
+    if (y > 4) P.gable(2.4, 1.4, 0.8, s * 8.6, y + 3.4, zf + 0.5, CB_RED);
+  }
+  // bell tower front-left: 26 m shaft + corner pilasters + 3 cornices, arched
+  // belfry on 4 faces, cornice, pyramidal tile cap, finial cross (~37.5 m)
+  const tx = -14.5, tz = zf - 4.5;
+  P.box(8, 26, 8, tx, 0, tz, CB_W2);
+  for (const [dx, dz] of [[-3.8, -3.8], [3.8, -3.8], [-3.8, 3.8], [3.8, 3.8]])
+    P.box(0.7, 26, 0.7, tx + dx, 0, tz + dz, CB_W);
+  for (const y of [8.5, 16.5, 25.4]) P.box(8.9, 0.6, 8.9, tx, y, tz, C.cream);
+  P.box(7.4, 5.0, 7.4, tx, 26, tz, CB_W2);
+  P.arch(2.4, 3.6, tx, 26.6, tz + 3.75, CB_DK);
+  { const g = P.arch(2.4, 3.6, tx, 26.6, tz - 3.75, CB_DK);   // -z face: flip in place
+    g.rotateY(Math.PI); g.translate(2 * tx, 0, 2 * (tz - 3.75)); }
+  P.arch(2.4, 3.6, tx + 3.75, 26.6, tz, CB_DK, 1);
+  P.arch(2.4, 3.6, tx - 3.75, 26.6, tz, CB_DK, -1);
+  for (const [dx, dz] of [[-3.5, -3.5], [3.5, -3.5], [-3.5, 3.5], [3.5, 3.5]])
+    P.box(0.6, 5.0, 0.6, tx + dx, 26, tz + dz, CB_W);
+  P.box(8.4, 0.5, 8.4, tx, 31, tz, C.cream);
+  P.hip(9.2, 9.2, 3.6, tx, 31.5, tz, CB_RED);
+  P.cyl(0.1, 0.1, 1.4, 6, tx, 35.1, tz, CB_DK);
+  P.box(0.22, 1.3, 0.22, tx, 36.5, tz, CB_DK); P.box(0.8, 0.22, 0.22, tx, 37.2, tz, CB_DK);
+  P.box(8, 9, 9, tx + 7, 0, tz + 0.5, CB_W);   // linking wing tower -> facade
+  // nave side lancets + tile canopies (ridge parallel to the wall)
+  for (const s of [-1, 1]) for (let k = 0; k < 4; k++) {
+    const z = -16 + k * 7;
+    P.arch(1.2, 2.8, s * 12.1, 5.5, z, CB_DK, s);
+    P.gable(2.0, 1.2, 0.7, s * 12.5, 8.5, z, CB_RED, Math.PI / 2);
+  }
+  // Y09 grounds (kept envelope): paved forecourt on a border band, portal step,
+  // tree rows, low fence with a central gate gap
   const gw = W * 0.9, gd = D * 0.55, gfz = D / 2 + gd / 2 - 2;
   P.box(gw + 2, 0.1, gd + 2, 0, -0.08, gfz, 0x8f8a7e);
   P.box(gw, 0.12, gd, 0, -0.06, gfz, 0xb6b0a2);
@@ -1371,6 +1439,25 @@ function cuaBacChurch(P, W, D) {
     for (let k = 1; k < 5; k++)
       P.box(gw / 10 - 0.5, 0.5, 0.18, s * (gw / 10) * (k + 0.5), 0.3, D / 2 + gd - 2, C.granite);
     P.box(0.5, 0.9, 0.5, s * gw / 2, 0, D / 2 + gd - 2, C.churchDk);
+  }
+  // PW01 landscape: Virgin statue on plinth in a shrub/flower bed, centre-left
+  // of the forecourt (photo 2); extra tree row + hedges
+  const vx = -5, vz = gfz - 2;
+  P.box(2.4, 0.4, 2.4, vx, 0, vz, C.stone);
+  P.box(1.8, 2.2, 1.8, vx, 0.4, vz, C.stoneDk);
+  P.cyl(0.34, 0.62, 1.9, 8, vx, 2.6, vz, C.white);
+  P.ico(0.26, vx, 4.75, vz, C.white, 1, 1.1, 1);
+  P.box(1.0, 0.22, 0.22, vx, 4.15, vz, C.white);
+  P.cyl(3.2, 3.2, 0.22, 14, vx, 0, vz, C.grass);
+  for (let k = 0; k < 6; k++) {
+    const a = k * Math.PI / 3;
+    P.ico(0.5, vx + Math.cos(a) * 2.5, 0.45, vz + Math.sin(a) * 2.5, k % 2 ? C.leafB : C.leafC, 1, 0.8, 1);
+    P.ico(0.2, vx + Math.cos(a + 0.5) * 2.9, 0.3, vz + Math.sin(a + 0.5) * 2.9, k % 2 ? 0xc43a2a : 0xd9a441);
+  }
+  for (const s of [-1, 1]) {
+    P.cyl(0.22, 0.3, 2.2, 6, s * (gw / 2 - 1.4), 0, D / 2 + gd * 0.95 - 2, 0x6b4a32);
+    P.ico(1.5, s * (gw / 2 - 1.4), 3.1, D / 2 + gd * 0.95 - 2, C.leafB, 1, 0.85, 1);
+    P.box(5, 0.7, 0.8, s * 9, 0, gfz - 6, C.grassDk);
   }
 }
 
