@@ -1000,12 +1000,17 @@ function oqc(P, W, D) {
   P.box(2.6, 0.8, 0.1, 0, 4.25, D / 2 + 0.05, 0x3a3226);              // name plaque
 }
 
-// Cột cờ Hà Nội (PV02): tall tapered red-brown brick tower on a two-step
-// base, round window medallions, top observation deck with railing + flag
+// Cột cờ Hà Nội (GF05, photos thamkhao/cot-co-ha-noi/3.jpg): one continuous
+// tapered brick frustum (sloped faces, not stacked boxes) on the balustraded
+// platform, cream rosette windows, weathered plaster/stain/moss patches,
+// closed octagonal top lantern with dark-red shutters + octagonal cap + flag.
 function cotCo(P, W) {
   const BR = 0x96543a, BR2 = 0x8a4a33, BRD = 0x6e3a28, WIN = 0x241d18, RAIL = 0xb9ac97;
-  const disc = (r, x, y, z, ax) => P.ico(r, x, y, z, WIN, ax ? 0.22 : 1, 1, ax ? 1 : 0.22);
-  // podium base (single 4.5 m tier: night_lights glowCotCo niches sit at W/2)
+  const ROS = 0xcfc3ab, PATCH = 0xc9a084, MOSS = 0x55603c, SHUT = 0x7a2a1e, LANT = 0x6a5044;
+  const S2R = Math.SQRT2;
+  // square frustum tier: half-widths hb->ht, base at y (4-sided cone, faces on axes)
+  const fr = (hb, ht, h, y, hex) => P.cyl(ht * S2R, hb * S2R, h, 4, 0, y, 0, hex, Math.PI / 4);
+  // platform (single 4.5 m tier: night_lights glowCotCo niches sit at W/2)
   P.box(W, 4.5, W, 0, 0, 0, BR);
   P.box(W * 1.02, 0.35, W * 1.02, 0, 2.2, 0, BRD);        // mid band
   P.box(W * 0.95, 0.5, W * 0.95, 0, 4.5, 0, BRD);         // cornice lip
@@ -1013,45 +1018,55 @@ function cotCo(P, W) {
   for (let s = -bHalf; s <= bHalf + 0.01; s += 2.6)
     for (const q of [[s, -bHalf], [s, bHalf], [-bHalf, s], [bHalf, s]])
       P.box(0.24, 0.95, 0.24, q[0], bTop, q[1], RAIL);
+  for (const q of [[-1, -1], [1, -1], [-1, 1], [1, 1]])
+    P.box(0.8, 1.2, 0.8, q[0] * bHalf, bTop, q[1] * bHalf, BRD);   // corner piers
   P.box(bHalf * 2, 0.22, 0.2, 0, bTop + 0.95, -bHalf, RAIL);
   P.box(bHalf * 2, 0.22, 0.2, 0, bTop + 0.95, bHalf, RAIL);
   P.box(0.2, 0.22, bHalf * 2, -bHalf, bTop + 0.95, 0, RAIL);
   P.box(0.2, 0.22, bHalf * 2, bHalf, bTop + 0.95, 0, RAIL);
-  // tapering tower: three brick sections with string courses
-  P.box(15, 9, 15, 0, bTop, 0, BR);
-  P.box(15.7, 0.45, 15.7, 0, bTop + 8.6, 0, BRD);
-  P.box(12.4, 8, 12.4, 0, bTop + 9, 0, BR2);
-  P.box(13.1, 0.45, 13.1, 0, bTop + 16.6, 0, BRD);
-  P.box(10, 6.8, 10, 0, bTop + 17, 0, BR);
-  P.box(10.8, 0.45, 10.8, 0, bTop + 23.4, 0, BRD);
-  // round window medallions, two rows per face per section
+  // tower: three sloped frustum sections (top/foot ratio 0.62) + cornice bands
+  // at 13.6 / 21.6 / 29.4 = night_lights glowCotCo reveal anchors
+  fr(7.6, 6.8, 8.6, 5.0, BR);
+  P.box(14.2, 0.45, 14.2, 0, 13.6, 0, BRD);
+  fr(6.6, 5.7, 7.55, 14.05, BR2);
+  P.box(12.0, 0.45, 12.0, 0, 21.6, 0, BRD);
+  fr(5.5, 4.6, 7.35, 22.05, BR);
+  const hw = (y) => (y < 14.05 ? 7.6 - (0.8 * (y - 5.0)) / 8.6
+    : y < 22.05 ? 6.6 - (0.9 * (y - 14.05)) / 7.55 : 5.5 - (0.9 * (y - 22.05)) / 7.35);
+  // cream rosette windows (ring + dark centre), two columns per row per face
   for (let f = 0; f < 4; f++) {
     const a = f * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a), ax = f % 2;
-    const at = (o, d, y) => disc(0.62, o * ca + d * sa, y, -o * sa + d * ca, ax);
-    for (const o of [-3.6, 3.6]) { at(o, 7.56, bTop + 3.2); at(o, 7.56, bTop + 6.4); }
-    for (const o of [-3, 3]) { at(o, 6.26, bTop + 11.6); at(o, 6.26, bTop + 14.6); }
-    for (const o of [-2.4, 2.4]) { at(o, 5.06, bTop + 19.6); at(o, 5.06, bTop + 22.2); }
+    const at = (o, y, r, hex, flat) => {
+      const d = hw(y) + 0.02;
+      return P.ico(r, o * ca + d * sa, y, -o * sa + d * ca, hex, ax ? flat : 1, 1, ax ? 1 : flat);
+    };
+    for (const [o, y] of [[-3.4, 8.2], [3.4, 8.2], [-3.4, 11.4], [3.4, 11.4],
+      [-3.0, 16.0], [3.0, 16.0], [-3.0, 19.2], [3.0, 19.2],
+      [-2.6, 24.0], [2.6, 24.0], [-2.6, 27.0], [2.6, 27.0]]) {
+      at(o, y, 0.62, ROS, 0.18);
+      at(o, y, 0.26, WIN, 0.24);
+    }
   }
-  // top observation deck: projecting platform + railing + lantern + cap + pole
-  const dTop = bTop + 24.4;
-  P.box(11.6, 0.6, 11.6, 0, dTop - 0.6, 0, BRD);
-  for (let s = -5.5; s <= 5.51; s += 2.2)
-    for (const q of [[s, -5.5], [s, 5.5], [-5.5, s], [5.5, s]])
-      P.box(0.2, 0.9, 0.2, q[0], dTop, q[1], RAIL);
-  P.box(11.2, 0.18, 0.16, 0, dTop + 0.9, -5.5, RAIL);
-  P.box(11.2, 0.18, 0.16, 0, dTop + 0.9, 5.5, RAIL);
-  P.box(0.16, 0.18, 11.2, -5.5, dTop + 0.9, 0, RAIL);
-  P.box(0.16, 0.18, 11.2, 5.5, dTop + 0.9, 0, RAIL);
-  P.box(7.2, 2.8, 7.2, 0, dTop, 0, BR2);                   // lantern with dark slits
-  P.box(1.7, 1.5, 0.14, 0, dTop + 0.7, 3.62, WIN);
-  P.box(1.7, 1.5, 0.14, 0, dTop + 0.7, -3.62, WIN);
-  P.box(0.14, 1.5, 1.7, 3.62, dTop + 0.7, 0, WIN);
-  P.box(0.14, 1.5, 1.7, -3.62, dTop + 0.7, 0, WIN);
-  P.box(7.8, 0.4, 7.8, 0, dTop + 2.8, 0, BRD);
-  P.hip(7.8, 7.8, 1.5, 0, dTop + 3.2, 0, BRD);             // cap
-  P.cyl(0.08, 0.12, 8.5, 6, 0, dTop + 4.5, 0, 0xd0d0d0);   // flag pole
-  P.box(0.06, 2.2, 3.4, 0, dTop + 10.4, 1.7, C.flag);
-  if (typeof window !== 'undefined') window.__pv02 = { W, top: dTop + 13.0, discs: 48 };
+  // weathering: pale plaster patches, rain stains, moss at the foot (photo 3.jpg)
+  const WEAT = [[-2.6, 9.5, 1.8, 2.6, PATCH], [2.2, 17.0, 1.4, 2.0, PATCH], [-1.4, 25.0, 1.2, 1.6, PATCH],
+    [0.8, 28.0, 1.0, 1.2, PATCH], [3.0, 7.0, 1.6, 1.2, MOSS], [-3.2, 6.2, 1.4, 1.0, MOSS],
+    [-2.8, 15.5, 1.2, 1.0, MOSS], [1.8, 11.0, 1.0, 3.0, BRD], [-2.0, 20.0, 0.9, 2.2, BRD],
+    [2.6, 26.5, 0.8, 1.8, BRD]];
+  for (let f = 0; f < 4; f++) {
+    const a = f * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a), ax = f % 2;
+    for (const [u, y, w, h, hex] of WEAT) {
+      const d = hw(y);
+      P.box(w, h, 0.12, u * ca + d * sa, y, -u * sa + d * ca, hex, ax ? Math.PI / 2 : 0);
+    }
+  }
+  // top: closed octagonal lantern with dark-red shutters + octagonal cap + pole
+  P.cyl(2.55 * S2R * 0.72, 2.75 * S2R * 0.72, 3.3, 8, 0, 29.4, 0, LANT, Math.PI / 8);
+  for (const q of [[0, 1], [0, -1], [1, 0], [-1, 0]])
+    P.box(1.5, 1.6, 0.14, q[0] * 2.58, 30.5, q[1] * 2.58, SHUT, q[0] ? Math.PI / 2 : 0);
+  P.cyl(0.5, 2.6, 1.0, 8, 0, 32.7, 0, BRD, Math.PI / 8);  // cap
+  P.cyl(0.07, 0.11, 6.0, 6, 0, 33.4, 0, 0xd0d0d0);        // flag pole
+  P.box(0.06, 2.0, 3.2, 0, 37.4, 1.6, C.flag);
+  if (typeof window !== 'undefined') window.__pv02 = { W, top: 39.4, discs: 24 };
 }
 
 // Lăng Bác: granite stepped base, colonnade, flat stepped roof

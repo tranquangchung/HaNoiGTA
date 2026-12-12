@@ -117,10 +117,10 @@ function glowCotCo(L, T, fr) {
     put(bx(T, 0.55, 0.22, 0.55, sx * (W / 2 + 0.9), 0, sz * (W / 2 + 0.9)));   // ground spots
   }
   put(bx(T, W * 0.78 - 0.3, 0.2, W * 0.78 - 0.3, 0, 4.4, 0));   // cornice reveals
-  put(bx(T, W * 0.56 - 0.3, 0.2, W * 0.56 - 0.3, 0, 9.0, 0));
+  put(bx(T, 14.8, 0.2, 14.8, 0, 9.0, 0));               // GF05: frustum half-width at y9
   put(bx(T, W * 0.37 - 0.3, 0.2, W * 0.37 - 0.3, 0, 13.6, 0));
-  put(bx(T, 3.5, 0.16, 3.5, 0, 21.72, 0));              // kiosk rim under the disc
-  put(bx(T, 0.3, 0.34, 0.3, 0, 29.5, 0));               // pole beacon
+  put(bx(T, 6.0, 0.16, 6.0, 0, 29.55, 0));              // GF05: lantern-base rim
+  put(bx(T, 0.3, 0.34, 0.3, 0, 36.5, 0));               // GF05: pole beacon on the flag pole
 }
 
 // Khuê Văn Các (GG03, WAVE 50): floodlit-pavilion read at night — lit
