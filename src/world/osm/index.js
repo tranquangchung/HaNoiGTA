@@ -1111,6 +1111,27 @@ export async function buildOsmCity(THREE, opts) {
         }
       }
     }
+    // GT04 (BUGS.md L9): the point found above sits ON the waterline, and
+    // isWater() still counts it as water, so the player water net
+    // (30_player.js:981-1005) re-fires every step: -10 hp each time, the
+    // "push ashore" never leaves the water, death respawns back in the same
+    // spot -> drowning loop + softlock. Hand back a DRY point instead:
+    // nearest radius first, and the spot 1.5 m beyond it must be dry too so
+    // the player is not left on a 0.5 m sliver. Water wider than 25 m keeps
+    // the old behaviour (no dry spot within range).
+    if (isWater(bx, bz)) {
+      fan: for (const r of [1, 2, 3, 5, 8, 12, 18, 25]) {
+        for (let a = 0; a < 16; a++) {
+          const ang = (a * Math.PI) / 8;
+          const cx = bx + Math.cos(ang) * r, cz = bz + Math.sin(ang) * r;
+          if (!isWater(cx, cz) &&
+            !isWater(cx + Math.cos(ang) * 1.5, cz + Math.sin(ang) * 1.5)) {
+            bx = cx; bz = cz;
+            break fan;
+          }
+        }
+      }
+    }
     return { x: bx, z: bz };
   }
 
