@@ -151,6 +151,19 @@ function build(ctx) {
       }
       st.boards++;
     }
+    // GX59: bien ten pho tren cot o coc TAY Hang Bac x Hang Ngang (RA/04: nen xanh chu trang)
+    {
+      const xf = xform(-186.0, -586.5, 1, 0, 0, -1);
+      const cell = cells.length;
+      cells.push({ name: 'Phố Hàng Bạc', hn: '', bg: 0x1e4f9c, fg: 0xffffff });
+      uquad(SP, SN, UV, recs, xf(-0.55, 2.25, 0.02), xf(0.55, 2.25, 0.02), xf(0.55, 2.62, 0.02), xf(-0.55, 2.62, 0.02), cell);
+      vquad(P, N, C, xf(-0.55, 2.25, -0.04), xf(0.55, 2.25, -0.04), xf(0.55, 2.62, -0.04), xf(-0.55, 2.62, -0.04), BODY);
+      for (const bx of [-0.4, 0.4]) {
+        vquad(P, N, C, xf(bx - 0.03, 0, 0), xf(bx + 0.03, 0, 0), xf(bx + 0.03, 2.25, 0), xf(bx - 0.03, 2.25, 0), STEEL);
+        vquad(P, N, C, xf(bx - 0.03, 0, -0.06), xf(bx + 0.03, 0, -0.06), xf(bx + 0.03, 2.25, -0.06), xf(bx - 0.03, 2.25, -0.06), STEEL);
+      }
+      st.boards++;
+    }
   } catch (e) {
     st.err = String((e && e.message) || e);
     if (DBG) { DBG.state = 'buildfail'; DBG.err = st.err; }
