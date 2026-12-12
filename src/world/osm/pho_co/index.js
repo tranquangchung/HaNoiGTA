@@ -231,6 +231,7 @@ import './pr09.js';
 import './pq13.js'; // PQ13 weather look: wet decals + puddles + rider raincoats + ped/vendor umbrellas
 import './pq14.js'; // RL06 (WAVE 56): OQ street-servicing kit (bins, bags, collection corners, sweeper carts)
 import './pl05.js';
+import './rk02.js'; // RK02 (WAVE 57): Chua Mot Cot precinct tree grove — 50 OSM natural=tree nodes, 1 merged draw
 import '../pl10_tourist_signs.js'; // PL10 WAVE32 landmark tourist signs x15 (brown, VN+EN)
 import './re04.js'; // RE04 WAVE52 Nguyen Van To - Hang Cot - Chan Cam: 2 kit temples (Phap Bao Tang real ring + Phu Ung authored ring) + 11 OSM trees + 2 signs = 3 draws
 import './rm05.js'; // RM05 WAVE59 Hang Ma - Hang Thung: 3 kit temples at exact OSM rings missing from places (Hang Tre, Tho Nam, Vinh Tu) + 3 signs = 2 draws
