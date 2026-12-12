@@ -2,11 +2,17 @@
 // The last surviving gate of the Thang Long citadel (1802, Nguyen dynasty). Improves the
 // old landmarks.js `oqc()` stub on the SAME footprint/placement convention (frame frontLong
 // + hint [1,0]: facade = min-area-OBB long axis, front faces the +x hemisphere = east):
-//   - ONE REAL SEE-THROUGH ARCH PASSAGE (extruded wall shapes with an arch hole + a swept
-//     barrel-vault soffit) instead of the old dark quad fake arches — walkable, raycast-open;
+//   - THREE REAL SEE-THROUGH ARCHES (extruded wall shapes with arch holes + swept barrel-
+//     vault soffits) instead of the old dark quad fake arches — walkable, raycast-open
+//     (PR05/WAVE 20: central passage 3.8 m + two side posterns 1.8 m at x = ±5.2);
 //   - mustard-yellow-ochre repaint palette (the gate's famous 1933 colour) with cream trim;
 //   - upper storey + grey-tile gable roof, ridge-end and eave-corner horns (翘角), framed
 //   - name plaque on BOTH faces, stone plinth with a flush paving strip through the passage.
+//
+// PR05 (WAVE 20, fp5, base play-v9): real-shape pass per BACKLOG:441 — 3 arches, gate-tower
+// balustrade on the cornice, 2 flag poles (finial tips 9.4 m < 10.6 m ridge => META height/
+// colH and the OBB footprint are UNCHANGED), plaque kept + gold frame. Coords re-verified
+// against the landmarks.json oqc ring (ring centre (-31.45,-943.25) == META (-31.43,-943.22)).
 //
 // LOCAL COORDS (landmarks_x contract): origin = footprint centre, +Z = front (east-ish),
 // Y up, ground y=0. Footprint = min-area OBB of the landmarks.json oqc ring (world metres):
@@ -42,6 +48,10 @@ const C = {
   dark: 0x2e2822,     // window glass / plaque board
   tile: 0x5a544c,     // grey-brown tile roof
   tileDk: 0x45403a,   // ridge cap + horns
+  gold: 0xcfa63e,     // PR05: plaque frame lip + pole finials
+  flagRed: 0xd42a20,  // PR05: flag red
+  flagYel: 0xf2d422,  // PR05: flag star yellow
+  pole: 0xb9bdc2,     // PR05: steel flag poles
 };
 
 let T = null; // THREE, injected by build()
@@ -97,9 +107,10 @@ class Parts {
     g.setAttribute('normal', new T.Float32BufferAttribute(nrm, 3));
     return this.put(g, hex);
   }
-  // wall plate (XY shape, extruded along +Z by t) with a real arch hole: rect jambs +
-  // semicircular head, opening reaches the ground. Caller translates into place.
-  archWall(W, H, t, aw, spring, hex, zc) {
+  // wall plate (XY shape, extruded along +Z by t) with real arch holes: rect jambs +
+  // semicircular head, openings reach the ground. `sides` (PR05) = extra ground-level
+  // postern holes [{dx, aw, sp}] beside the central one. Caller translates into place.
+  archWall(W, H, t, aw, spring, hex, zc, sides) {
     const s = new T.Shape();
     s.moveTo(-W / 2, 0); s.lineTo(W / 2, 0); s.lineTo(W / 2, H); s.lineTo(-W / 2, H); s.lineTo(-W / 2, 0);
     const h = new T.Path();
@@ -107,12 +118,20 @@ class Parts {
     h.absarc(0, spring, aw / 2, Math.PI, 0, true);
     h.lineTo(aw / 2, 0); h.lineTo(-aw / 2, 0);
     s.holes.push(h);
+    for (const q of sides || []) {
+      const p2 = new T.Path();
+      p2.moveTo(q.dx - q.aw / 2, 0); p2.lineTo(q.dx - q.aw / 2, q.sp);
+      p2.absarc(q.dx, q.sp, q.aw / 2, Math.PI, 0, true);
+      p2.lineTo(q.dx + q.aw / 2, 0); p2.lineTo(q.dx - q.aw / 2, 0);
+      s.holes.push(p2);
+    }
     const g = new T.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, curveSegments: 14 });
     g.translate(0, 0, zc);
     return this.put(g, hex);
   }
-  // cream dressing band hugging the arch (outer r1 = aw/2+band), legs down to y=0.6
-  archBand(aw, spring, band, t, hex, zc) {
+  // cream dressing band hugging the arch (outer r1 = aw/2+band), legs down to y=0.6;
+  // dx (PR05) offsets the band to a side postern.
+  archBand(aw, spring, band, t, hex, zc, dx = 0) {
     const r0 = aw / 2, r1 = r0 + band;
     const s = new T.Shape();
     s.moveTo(-r1, 0.6); s.lineTo(-r1, spring);
@@ -124,19 +143,19 @@ class Parts {
     h.lineTo(r0, 0.6); h.lineTo(-r0, 0.6);
     s.holes.push(h);
     const g = new T.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, curveSegments: 14 });
-    g.translate(0, 0, zc);
+    g.translate(dx, 0, zc);
     return this.put(g, hex);
   }
   // barrel-vault soffit: arch profile swept along Z from z0 to z1, normals face INWARD
   // (flat-shaded quads; the passage sees the dark stone barrel overhead)
-  vault(aw, spring, z0, z1, hex) {
-    const r = aw / 2, pts = [[-r, 0], [-r, spring * 0.55], [-r, spring]];
+  vault(aw, spring, z0, z1, hex, dx = 0) { // dx (PR05) offsets to a side postern
+    const r = aw / 2, pts = [[dx - r, 0], [dx - r, spring * 0.55], [dx - r, spring]];
     const N = 12;
     for (let i = 1; i < N; i++) {
       const a = Math.PI - (i / N) * Math.PI;
-      pts.push([Math.cos(a) * r, spring + Math.sin(a) * r]);
+      pts.push([dx + Math.cos(a) * r, spring + Math.sin(a) * r]);
     }
-    pts.push([r, spring], [r, spring * 0.55], [r, 0]);
+    pts.push([dx + r, spring], [dx + r, spring * 0.55], [dx + r, 0]);
     const pos = [], nrm = [];
     for (let i = 0; i < pts.length - 1; i++) {
       const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
@@ -167,6 +186,18 @@ class Parts {
   }
 }
 
+// PR05: 5-point star (flat ShapeGeometry in the XY plane, faces +Z) for the flags
+function starGeo(R, r) {
+  const s = new T.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = Math.PI / 2 + (i * Math.PI) / 5, rad = i % 2 === 0 ? R : r;
+    const x = Math.cos(a) * rad, y = Math.sin(a) * rad;
+    if (i === 0) s.moveTo(x, y); else s.lineTo(x, y);
+  }
+  s.closePath();
+  return new T.ShapeGeometry(s);
+}
+
 // ---------- the model (local, front = +Z = east-ish, origin = OBB centre) ----------
 // Y11 forecourt: paved slab in front of the gate, brick wall stubs with tile
 // coping along both flanks (the real gate keeps wall remnants), corner trees
@@ -190,23 +221,33 @@ function drawGrounds(P) {
 function drawGate(P) {
   const HW = 8.3, HD = 4.0, WT = 0.6;    // body half width/depth, wall thickness
   const H1 = 5.4;                        // body wall top (cornice base)
-  const AW = 3.8, SPR = 2.4;             // arch width, springing height (crown 4.3)
+  const AW = 3.8, SPR = 2.4;             // central arch width, springing height (crown 4.3)
+  const AW2 = 1.8, SPR2 = 1.3, DX2 = 5.2; // PR05 side posterns: crown 2.2, band crown 2.36
+  const SIDES = [{ dx: -DX2, aw: AW2, sp: SPR2 }, { dx: DX2, aw: AW2, sp: SPR2 }];
 
-  // ---- plinth (split for the passage) + flush paving strip ----
-  P.box(6.55, 0.5, 8.3, -5.175, 0, 0, C.stone);
-  P.box(6.55, 0.5, 8.3, 5.175, 0, 0, C.stone);
+  // ---- plinth (PR05: 4 segments split around all 3 openings) + flush paving strips ----
+  P.box(2.2, 0.5, 8.3, -7.2, 0, 0, C.stone);
+  P.box(2.4, 0.5, 8.3, -3.1, 0, 0, C.stone);
+  P.box(2.4, 0.5, 8.3, 3.1, 0, 0, C.stone);
+  P.box(2.2, 0.5, 8.3, 7.2, 0, 0, C.stone);
   P.box(AW, 0.06, 8.6, 0, 0, 0, C.pave);
+  for (const q of SIDES) P.box(q.aw, 0.06, 8.6, q.dx, 0, 0, C.pave);
 
-  // ---- body: front/back walls with the REAL arch hole + side walls ----
-  P.archWall(2 * HW, H1, WT, AW, SPR, C.wall, HD - WT);   // front, z 3.4..4.0
-  P.archWall(2 * HW, H1, WT, AW, SPR, C.wall, -HD);       // back,  z -4.0..-3.4
+  // ---- body: front/back walls with the REAL arch holes (PR05: centre + 2 posterns) ----
+  P.archWall(2 * HW, H1, WT, AW, SPR, C.wall, HD - WT, SIDES);  // front, z 3.4..4.0
+  P.archWall(2 * HW, H1, WT, AW, SPR, C.wall, -HD, SIDES);      // back,  z -4.0..-3.4
   P.box(WT, H1, 2 * HD - 2 * WT, -(HW - WT / 2), 0, 0, C.wall);
   P.box(WT, H1, 2 * HD - 2 * WT, HW - WT / 2, 0, 0, C.wall);
-  P.vault(AW, SPR, -HD, HD, C.vault);                     // barrel soffit, inward normals
+  P.vault(AW, SPR, -HD, HD, C.vault);                     // centre barrel soffit, inward normals
+  for (const q of SIDES) P.vault(q.aw, q.sp, -HD, HD, C.vault, q.dx); // PR05 postern soffits
 
-  // ---- cream arch dressing on both faces ----
+  // ---- cream arch dressing on both faces (centre + PR05 posterns) ----
   P.archBand(AW, SPR, 0.3, 0.14, C.trim, HD);             // front 4.0..4.14
   P.archBand(AW, SPR, 0.3, 0.14, C.trim, -HD - 0.14);     // back  -4.14..-4.0
+  for (const q of SIDES) {
+    P.archBand(q.aw, q.sp, 0.16, 0.12, C.trim, HD, q.dx);
+    P.archBand(q.aw, q.sp, 0.16, 0.12, C.trim, -HD - 0.12, q.dx);
+  }
 
   // ---- string course (split at the arch) + corner + arch-flank pilasters ----
   P.box(6.4, 0.18, 8.24, -5.2, 2.4, 0, C.trim);
@@ -216,10 +257,11 @@ function drawGate(P) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1])
     P.box(0.5, 4.4, 0.18, sx * 2.75, 0.6, sz * 4.05, C.trimDk);
 
-  // ---- framed name plaque on BOTH faces (backing + board) ----
+  // ---- framed name plaque on BOTH faces (backing + board + PR05 gold frame lip) ----
   for (const sz of [-1, 1]) {
     P.box(2.7, 0.78, 0.08, 0, 4.59, sz * 4.2, C.trim);
     P.box(2.4, 0.55, 0.14, 0, 4.705, sz * 4.3, C.dark);
+    P.box(2.52, 0.63, 0.03, 0, 4.665, sz * 4.385, C.gold);
   }
 
   // ---- cornice + upper storey + windows ----
@@ -229,6 +271,13 @@ function drawGate(P) {
     P.box(0.9, 1.1, 0.1, x, 6.3, sz * 2.95, C.dark);
   for (const sx of [-1, 1])
     P.box(0.1, 1.1, 0.9, sx * 4.75, 6.3, 0, C.dark);
+
+  // ---- PR05 gate-tower balustrade on the cornice (front + back terraces) ----
+  for (const sz of [-1, 1]) {
+    P.box(10.2, 0.07, 0.09, 0, 6.25, sz * 3.4, C.trim);   // rail, top 6.32
+    for (const x of [-4.8, -3.2, -1.6, 0, 1.6, 3.2, 4.8])
+      P.box(0.07, 0.5, 0.07, x, 5.75, sz * 3.4, C.trimDk); // posts, y 5.75..6.25
+  }
 
   // ---- gable roof (ridge along X), ridge cap, gable ends, horns ----
   P.gable(-5.5, 5.5, 3.6, 8.2, 0, 10.1, 0.2, C.tile);
@@ -240,8 +289,35 @@ function drawGate(P) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1])
     P.horn(sx * 5.4, 8.3, sz * 3.5, 'z', sz, C.tileDk);   // eave-corner curls
 
-  // ---- back-face detail: small service niche (the passage is the main opening) ----
-  P.box(1.1, 1.6, 0.12, 5.2, 0.9, -4.02, C.dark);
+  // ---- back-face detail: small service niche (PR05: x 5.2 -> 7.1, clear of the right
+  //      postern opening [4.3, 6.1] and the corner pilaster [7.75, 8.35]) ----
+  P.box(1.1, 1.6, 0.12, 7.1, 0.9, -4.02, C.dark);
+}
+
+// PR05: 2 flag poles on the forecourt (finial tips 9.4 m < 10.6 m ridge => META height
+// unchanged), each flying one red flag with a yellow 5-point star (flat ShapeGeometry;
+// the DoubleSide material carries both faces). No text, no brands — shape only.
+function drawFlags(P) {
+  for (const s of [-1, 1]) {
+    const px = s * 8.7, pz = 6.0, a = s * 0.35; // pole base, slight fly-angle
+    P.box(0.5, 0.18, 0.5, px, 0, pz, C.stone);  // base block
+    const pole = new T.CylinderGeometry(0.05, 0.08, 9.0, 6);
+    pole.translate(px, 4.68, pz);               // y 0.18..9.18
+    P.put(pole, C.pole);
+    P.put(new T.IcosahedronGeometry(0.11, 0).translate(px, 9.29, pz), C.gold); // finial
+    const flag = new T.BoxGeometry(1.7, 1.05, 0.03);
+    flag.translate(s * 0.95, 8.35, 0);          // pole-local, y 7.825..8.875
+    flag.rotateY(a);
+    flag.translate(px, 0, pz);
+    P.put(flag, C.flagRed);
+    for (const fz of [0.035, -0.035]) {         // star on both flag faces
+      const st = starGeo(0.3, 0.125);
+      st.translate(s * 0.95, 8.35, fz);
+      st.rotateY(a);
+      st.translate(px, 0, pz);
+      P.put(st, C.flagYel);
+    }
+  }
 }
 
 export function build(THREE, o) {
@@ -251,6 +327,7 @@ export function build(THREE, o) {
     const P = new Parts();
     drawGate(P);
     drawGrounds(P); // Y11
+    drawFlags(P);   // PR05
     const bkt = new Bkt();
     for (const [g, hex] of P.list) bkt.add(g, hex);
     const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness:0.02, side: T.DoubleSide });
