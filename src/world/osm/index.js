@@ -31,6 +31,7 @@ import { buildMetro } from './metro.js';
 import { initPhoCo } from './pho_co/index.js'; // PC01 (WAVE 18): Old Quarter registry root — missing in v9 assembly, ReferenceError killed every OSM boot
 import { buildAt07LakeCafes } from './at07_lake_cafes.js'; // AT07 (WAVE 25): balcony-cafe row on Dinh Tien Hoang / Dong Kinh Nghia Thuc side, lake-facing
 import { buildPl08PickupSpots } from './pl08_pickup_spots.js'; // PL08 (WAVE 32): taxi/Grab bike pickup spots — 8 busy corners
+import { buildPn02CycloStands } from './pn02_cyclo_stands.js'; // PN02 (WAVE 34): parked cyclo stands — 4 Hoan Kiem kerb clusters
 import { initAt02 } from './truc_bach/at02.js'; // AT02 (WAVE 25): Phở Cuốn Hương Mai, Phố Ngũ Xã — food-lane shopfront
 import { setPlaces, placeHide, buildPlaces } from './places.js';
 import { hf03SetSchools, hf03TakeSchools, hf03CivicExtra, hf03Colliders, hf03YardRings } from './hf03_schools.js'; // HF03: real primary schools around Hoan Kiem
@@ -1564,6 +1565,8 @@ export async function buildOsmCity(THREE, opts) {
     group.add(buildAt07LakeCafes(THREE).group);
     const pl08 = buildPl08PickupSpots(THREE); // PL08 (WAVE 32): pickup-spot kerb rows (static)
     group.add(pl08.group);
+    const pn02 = buildPn02CycloStands(THREE); // PN02 (WAVE 34): parked cyclo rows (static)
+    group.add(pn02.group);
     at02 = initAt02({ THREE, colliders, isWater, groundY }); // AT02 (WAVE 25): Ngu Xa food lane
     group.add(at02.root);
   }
