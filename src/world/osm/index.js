@@ -29,6 +29,7 @@ import { buildScenery, hideSceneryBuilding, nearestRingTo } from './scenery.js';
 import { setIconData, iconHide, iconPois, buildIcons } from './landmarks.js';
 import { buildMetro } from './metro.js';
 import { initPhoCo } from './pho_co/index.js'; // PC01 (WAVE 18): Old Quarter registry root — missing in v9 assembly, ReferenceError killed every OSM boot
+import { buildAt07LakeCafes } from './at07_lake_cafes.js'; // AT07 (WAVE 25): balcony-cafe row on Dinh Tien Hoang / Dong Kinh Nghia Thuc side, lake-facing
 import { initAt02 } from './truc_bach/at02.js'; // AT02 (WAVE 25): Phở Cuốn Hương Mai, Phố Ngũ Xã — food-lane shopfront
 import { setPlaces, placeHide, buildPlaces } from './places.js';
 import { hf03SetSchools, hf03TakeSchools, hf03CivicExtra, hf03Colliders, hf03YardRings } from './hf03_schools.js'; // HF03: real primary schools around Hoan Kiem
@@ -1543,6 +1544,8 @@ export async function buildOsmCity(THREE, opts) {
     // PC01 (WAVE 18): Old Quarter registry root — NOT inside glob (dynamic, streamed)
     phoCo = initPhoCo({ THREE, colliders, isWater, groundY, removeColliders });
     group.add(phoCo.root);
+    // AT07 (WAVE 25): static lake-side café balconies — merged, 3 draws, no colliders
+    group.add(buildAt07LakeCafes(THREE).group);
     at02 = initAt02({ THREE, colliders, isWater, groundY }); // AT02 (WAVE 25): Ngu Xa food lane
     group.add(at02.root);
   }
