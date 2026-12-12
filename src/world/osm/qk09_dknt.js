@@ -11,7 +11,7 @@
 // the square wraps the post-office corner where Đinh Lễ street begins.
 // Anchors: 0 KM marker POI (119.3, 235.6), L11 stele (104.7, 273.5),
 // Đinh Lễ start (100.9, 304.9). Solver-proven open field (0.5 m grid,
-// /tmp/fp4/qk09/solver5.py): ~674 m2 north/east of the post-office band
+// offline solver, scratch fp4): ~674 m2 north/east of the post-office band
 // along Đinh Lễ + strips south of the street; bbox R below is entirely
 // inside tile "0,0". Every tile cell is runtime-tested against FROZEN
 // exclusion data (4 building rings ... 11 rings incl. neighbours, asphalt
