@@ -34,8 +34,9 @@
 // globalThis.fetch-rename variant is WITHDRAWN per the same ruling.
 // Self-registers into landmarks_x ENTRIES (the ONE osm/index.js line imports
 // this file; buildAllLandmarkX then loads it by id like any landed landmark).
-// GA07 (WAVE 66, 12/12) THAM_VAN 304-314 fixes: clock frame red-orange + white
-//   dial (MO_TA 05.jpg #C04020/#F0E8D0), arched heads over upper bays + pilasters
+// GA07 (WAVE 66, 12/12) THAM_VAN 304-314 fixes: clock frame light gray + BLACK
+//   dial w/ white ticks (photos toa-nha-2.jpg, frontage-0-km-stel/2.jpg; MO_TA 05
+//   red-orange frame NOT seen in photos), arched heads over upper bays + pilasters
 //   + ground-floor loggia column row (thamkhao .../TK3 arcade), gold parapet
 //   lettering canvas 'BƯU ĐIỆN HÀ NỘI' (#D4A830) = +1 draw. C.blue now unused.
 // Contract: landmarks_x/index.js — META + build(THREE, o) -> {group, tris};
@@ -95,8 +96,9 @@ const C = {
   brown: 0x6b4a2e, brd: 0x3a2a1c, dark: 0x232830, stone: 0x9a958c, soil: 0x4a3628,
   hedge: 0x46703a, leaf: 0x4f7a3a, leaf2: 0x426832, trunk: 0x7a5a3a, clock: 0x101216,
   white: 0xf4f2ea, mast: 0x9a9a94, blue: 0x2b4d8c,
-  // GA07 (WAVE 66): clock frame red-orange + gold sign, from MO_TA 05.jpg
-  cframe: 0xc04020, gold: 0xd4a830,
+  // GA07 (WAVE 66): clock frame light gray + BLACK dial (photos toa-nha-2.jpg,
+  // frontage-0-km-stel/2.jpg); gold sign per MO_TA 05.jpg
+  cframe: 0xd9d7cd, gold: 0xd4a830,
   flow: [0xd94f4f, 0xe8c547, 0xe08fb0],
 };
 
@@ -237,11 +239,11 @@ export function build(THREE, o) {
         g.rotateY(a);
         B.add(g, c);
       };
-      put(4.5, 4.5, 0.16, 0, 0, 4.52, C.cframe);                   // GA07: red-orange frame (MO_TA 05 #C04020)
-      put(3.8, 3.8, 0.12, 0, 0, 4.62, C.white);                    // GA07: white dial (MO_TA 05)
-      for (let k = 0; k < 12; k++) { const an = (k * Math.PI) / 6; put(0.1, 0.34, 0.06, Math.sin(an) * 1.32, Math.cos(an) * 1.32, 4.7, C.dark, -an); }
-      put(0.14, 1.1, 0.06, 0, 0.45, 4.74, C.dark, 1.047);          // hour hand ~10
-      put(0.12, 1.6, 0.06, 0, 0.7, 4.76, C.dark, -1.047);          // minute hand ~2
+      put(4.5, 4.5, 0.16, 0, 0, 4.52, C.cframe);                   // GA07: light-gray frame (photos)
+      put(3.8, 3.8, 0.12, 0, 0, 4.62, C.clock);                    // GA07: BLACK dial (toa-nha-2.jpg)
+      for (let k = 0; k < 12; k++) { const an = (k * Math.PI) / 6; put(0.1, 0.34, 0.06, Math.sin(an) * 1.32, Math.cos(an) * 1.32, 4.7, C.white, -an); }
+      put(0.14, 1.1, 0.06, 0, 0.45, 4.74, C.white, 1.047);         // hour hand ~10
+      put(0.12, 1.6, 0.06, 0, 0.7, 4.76, C.white, -1.047);         // minute hand ~2
     };
     for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) face(a);
     bx(6.4, 1.5, 6.4, 0, TY + 14.4, 0, C.wall);
