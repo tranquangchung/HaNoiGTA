@@ -227,3 +227,4 @@ import './pr06.js'; // PR06 WAVE 20 Bach Ma front gate/red doors/incense smoke/s
 import './pr07.js'; // PR07: Hang Ma lantern street (WAVE 20)
 import '../px01_signs.js'; // PX01 WAVE27 real shop signboards: Hang Gai / Hang Bong / Hang Trong
 import './pq03.js'; // PQ03 (WAVE 19): pavement clutter (stools, gas, barrels, pots, covers, racks)
+import './pr09.js';
