@@ -9,6 +9,7 @@ import { mulberry32 } from '../../core/00_const.js';
 import { buildLakeside } from './lakeside.js';
 import { lakeShores } from './lake_shores.js';
 import { buildHF07Shores } from './hf07_shores.js'; // HF07: lake-shore furniture + leaning liễu/lộc vừng
+import { px04ShoreFix } from './px04_shore_fix.js'; // PX04: suppress shore furniture in water / inside buildings
 import { buildPS10WestLake } from './ps10_westlake.js'; // PS10: đê Thanh Niên causeway + Trần Quốc lotus/water edge
 import { buildRiverbank } from './riverbank.js';
 import { buildRiverIsle } from './river_isle.js'; // N09: Red River bank + middle island
@@ -1031,6 +1032,10 @@ export function buildScenery({ THREE, TX, nav, colliders }) {
   // liễu / lộc vừng rows over the water at both lakes (+4 draw calls, own module)
   const hf = buildHF07Shores({ THREE: T, hkRing: lake, westRing: westRing(nav) });
   if (hf) out.add(hf);
+  // PX04 (WAVE 27): Hồ Gươm shore audit — drop the lamp standing in the lake at
+  // the Ngọc Sơn neck and furniture inside the 6 drawn building footprints;
+  // instance compaction only, +0 draw calls
+  if (lake) out.userData.px04 = px04ShoreFix(T, out, lake);
   // PS10 (WAVE 21): đê Thanh Niên causeway + approach palms + lotus pond +
   // probe-corrected water edge at the Trấn Quốc notch (+1 draw call, own module)
   const ps10 = buildPS10WestLake({ THREE: T, westRing: westRing(nav) });
