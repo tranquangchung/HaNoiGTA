@@ -277,13 +277,20 @@ function buildGrid(data, lmRings, tileKey, graph) {
   // JSON does not carry (~36% of vehicular edges in the west half are graph-only,
   // mostly service). Only segments near this tile's 500 m box are ingested; the
   // house rect must keep CLEAR from the carriageway edge like any tile road.
+  // PU04: bridge-flagged graph edges are ingested too. The Cầu Chương Dương deck
+  // is one graph bridge edge ((279.3,-745.8)->(1366.5,-1209.8)) while the tile
+  // JSON only carries unflagged service/primary fragments at the landings, so a
+  // kit house anchored on tile road t_2_-3#12 landed ON the south approach deck
+  // at ~(1336,-1202) and blocked the drivable south verge (test28 STUCK, full
+  // throttle 2 s -> 0.17 m/s). The 2D keep-out matches the tile-road behaviour
+  // above (buildGrid's data.roads loop already ingests tile bridge roads).
   if (graph) {
     const km = /^(-?\d+),(-?\d+)$/.exec(String(tileKey || ''));
     if (km) {
       const bx0 = +km[1] * 500, bx1 = bx0 + 500, bz0 = +km[2] * 500, bz1 = bz0 + 500;
       const nd = graph.nodes || [];
       for (const ge of graph.edges || []) {
-        if (ge.bridge || !CARR_CLS.has(ge.cls)) continue;
+        if (!CARR_CLS.has(ge.cls)) continue;
         const a = nd[ge.a], b = nd[ge.b];
         if (!a || !b) continue;
         const hw = (ge.w || 5) / 2, m = hw + CLEAR + 2;
