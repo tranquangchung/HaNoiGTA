@@ -566,15 +566,22 @@ function treeGeos() {
     limb(0, 0.7, 0, 1.7, 0.05, 1.2, 0.45, 0.13), limb(0, 0.7, 0, -1.6, 0.05, -1.3, 0.42, 0.12),
   ]);
   const ctCan = crown([[0, 6.7, 0, 4.1, 1.8, 4.1, 1.4], [2.6, 6.0, 1.2, 2.0, 1.1, 2.0, 0.6], [-2.4, 6.2, -1.4, 2.1, 1.2, 2.1, 0.6], [0.6, 6.4, -2.4, 1.9, 1.0, 1.9, 0.5]], 20, 1.0);
-  // far versions: a handful of bigger leaf cards on a three-sided trunk
+  // far versions: a handful of bigger leaf cards on a three-sided trunk.
+  // KR22 (12/12, Phố Quảng An scout): at >=150 m the old far trunks (single
+  // seg-3 cylinder, r 0.22-0.4) shrank to sub-pixel and the lone canopy card
+  // read as a floating green blob — "cây xanh thiếu thân và cành lá". Thicken
+  // every far trunk (~1.6x base radius, seg 4) and give the leafy species a
+  // pair of short side limbs so trunk + branches stay readable at distance.
+  // Draw calls unchanged: same InstancedMesh count per cell LOD level.
+  const fbr = (x, y, z, dx, dy, dz) => limb(x, y, z, x + dx, y + dy, z + dz, 0.14, 0.06, 3);
   const far = {
-    trunk: limb(0, 0, 0, 0.1, 4.6, 0, 0.28, 0.14, 3), can: crown([[0, 5.3, 0, 2.5, 1.7, 2.5, 1]], 14, 1.7),
-    wTrunk: limb(0, 0, 0, 0.4, 4.2, 0, 0.36, 0.2, 3), wCan: crown([[0.2, 4.2, 0, 2, 2.2, 2, 1]], 14, 1.5),
-    banTrunk: limb(0, 0, 0, 0, 4.8, 0, 0.9, 0.4, 3), banCan: crown([[0, 6, 0, 3.6, 1.8, 3.6, 1]], 18, 2.1),
-    suTrunk: limb(0, 0, 0, 0.06, 5.0, 0, 0.24, 0.12, 3), suCan: crown([[0, 6.2, 0, 1.8, 2.4, 1.8, 1]], 14, 1.4),
-    lagTrunk: limb(0, 0, 0, 0.05, 4.2, 0, 0.22, 0.1, 3), lagCan: crown([[0, 5.1, 0, 1.6, 2.4, 1.6, 1]], 10, 1.2),
-    xcTrunk: limb(0, 0, 0, 0, 6.6, 0, 0.4, 0.1, 3), xcCan: crown([[0, 5.4, 0, 2.9, 0.9, 2.9, 1], [0, 6.9, 0, 1.5, 0.5, 1.5, 0.5]], 10, 1.4),
-    ctTrunk: limb(0, 0, 0, 0, 4.8, 0, 1.1, 0.4, 3), ctCan: crown([[0, 6.5, 0, 4.2, 2.0, 4.2, 1]], 12, 1.9),
+    trunk: mergeGeometries([limb(0, 0, 0, 0.1, 4.6, 0, 0.45, 0.22, 4), fbr(0.05, 2.6, 0, 0.9, 1.3, 0.4), fbr(0.05, 2.9, 0, -0.8, 1.2, -0.4)]), can: crown([[0, 5.3, 0, 2.5, 1.7, 2.5, 1]], 14, 1.7),
+    wTrunk: mergeGeometries([limb(0, 0, 0, 0.4, 4.2, 0, 0.55, 0.3, 4), fbr(0.2, 2.4, 0, 0.8, 1.1, 0.3)]), wCan: crown([[0.2, 4.2, 0, 2, 2.2, 2, 1]], 14, 1.5),
+    banTrunk: mergeGeometries([limb(0, 0, 0, 0, 4.8, 0, 1.3, 0.6, 4), fbr(0, 3.0, 0, 1.6, 1.4, 0.6), fbr(0, 3.2, 0, -1.5, 1.3, -0.6)]), banCan: crown([[0, 6, 0, 3.6, 1.8, 3.6, 1]], 18, 2.1),
+    suTrunk: mergeGeometries([limb(0, 0, 0, 0.06, 5.0, 0, 0.4, 0.2, 4), fbr(0.03, 2.8, 0, 0.7, 1.2, 0.3)]), suCan: crown([[0, 6.2, 0, 1.8, 2.4, 1.8, 1]], 14, 1.4),
+    lagTrunk: mergeGeometries([limb(0, 0, 0, 0.05, 4.2, 0, 0.38, 0.18, 4), fbr(0.02, 2.2, 0, 0.6, 1.1, 0.3)]), lagCan: crown([[0, 5.1, 0, 1.6, 2.4, 1.6, 1]], 10, 1.2),
+    xcTrunk: limb(0, 0, 0, 0, 6.6, 0, 0.6, 0.16, 4), xcCan: crown([[0, 5.4, 0, 2.9, 0.9, 2.9, 1], [0, 6.9, 0, 1.5, 0.5, 1.5, 0.5]], 10, 1.4),
+    ctTrunk: limb(0, 0, 0, 0, 4.8, 0, 1.5, 0.55, 4), ctCan: crown([[0, 6.5, 0, 4.2, 2.0, 4.2, 1]], 12, 1.9),
   };
   _treeGeos = { trunk, can, wTrunk, wCan, banTrunk, banCan, suTrunk, suCan, lagTrunk, lagCan, xcTrunk, xcCan, ctTrunk, ctCan, far };
   return _treeGeos;
