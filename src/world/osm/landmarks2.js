@@ -399,9 +399,18 @@ function phuChuTich(P, W, D) {
     const x = -wc / 2 + (i + 0.5) * wc / 7;
     const aed = i === 3 || Math.abs(i - 3) === 2;                // aedicule bays
     P.box(aed ? 2.0 : 1.7, aed ? 3.1 : 2.8, 0.14, x, 6.1, zf - 0.05, WH);
-    P.arch(aed ? 1.3 : 1.1, aed ? 2.5 : 2.2, x, 6.3, zf, GL);
+    // GH02 (part 2/3, fp7): moss-green frame ring behind each glass arch
+    // (photo 030/032/033: all windows framed dark green #2F4F4F)
+    P.arch((aed ? 1.3 : 1.1) + 0.24, (aed ? 2.5 : 2.2) + 0.14, x, 6.24, zf + 0.03, C.green);
+    P.arch(aed ? 1.3 : 1.1, aed ? 2.5 : 2.2, x, 6.3, zf + 0.05, GL);
+    if (aed) {                                                   // aedicule crown
+      P.box(0.26, 0.5, 0.18, x, 8.72, zf + 0.04, WH);            // keystone
+      P.box(2.0, 0.18, 0.26, x, 8.86, zf + 0.02, WH);            // crown step 1
+      P.box(1.2, 0.16, 0.22, x, 9.02, zf + 0.02, WH);            // crown step 2
+    }
     P.box(1.25, 1.8, 0.12, x, 9.7, zf - 0.05, WH);               // 3rd-floor sill
-    P.box(1.0, 1.5, 0.1, x, 9.85, zf, GL);
+    P.box(1.16, 1.66, 0.06, x, 9.77, zf + 0.01, C.green);        // green border
+    P.box(1.0, 1.5, 0.1, x, 9.85, zf + 0.05, GL);
   }
   P.box(7.6, 0.5, 1.6, 0, 0, zf + 0.6, ST);                      // portico platform
   for (const s of [-1, 1]) for (const k of [1, 2])
@@ -414,15 +423,38 @@ function phuChuTich(P, W, D) {
   for (const s of [-1, 1]) {                                     // wing facades
     for (let i = 0; i < 4; i++) {
       const x = s * cx + (-ww / 2 + (i + 0.5) * ww / 4);
-      P.arch(1.0, 2.0, x, 3.1, D / 2 + 0.02, GL);
-      P.box(1.15, 1.6, 0.1, x, 6.4, D / 2 + 0.03, WH);
-      P.box(0.9, 1.3, 0.1, x, 6.55, D / 2 + 0.01, GL);
+      // GH02: green frame ring on 1F arches; 2F rectangular windows ->
+      // arched windows with white surround + green ring (photo 030/033)
+      P.arch(1.24, 2.14, x, 3.04, D / 2 + 0.03, C.green);
+      P.arch(1.0, 2.0, x, 3.1, D / 2 + 0.05, GL);
+      P.box(1.35, 2.3, 0.12, x, 6.25, D / 2 + 0.02, WH);         // surround
+      P.arch(1.16, 2.06, x, 6.32, D / 2 + 0.03, C.green);
+      P.arch(0.94, 1.86, x, 6.42, D / 2 + 0.05, GL);
     }
     for (let i = 0; i < 3; i++) {
       const z = -D / 2 + (i + 0.5) * D / 3;
       P.box(0.1, 2.0, 1.0, s * (W / 2 + 0.02), 3.1, z, GL);      // outer side windows
     }
   }
+  // GH02 (part 2/3, fp7): stone balustrade along piano nobile, centre
+  // balcony, wing quoins (photos 030/032/033; tu_lieu: quoins/aedicules)
+  const bal = (x0, x1, zz) => {
+    P.box(x1 - x0, 0.1, 0.4, (x0 + x1) / 2, 6.22, zz + 0.1, WH); // slab
+    P.box(x1 - x0, 0.09, 0.12, (x0 + x1) / 2, 6.84, zz + 0.24, WH); // handrail
+    for (let k = 0; k <= Math.floor((x1 - x0) / 0.8); k++)
+      P.box(0.07, 0.52, 0.07, x0 + 0.2 + k * 0.8, 6.32, zz + 0.24, WH); // posts
+  };
+  bal(-wc / 2, wc / 2, zf);                                      // centre block
+  for (const s of [-1, 1]) bal(s * cx - ww / 2, s * cx + ww / 2, D / 2); // wings
+  P.box(2.4, 0.14, 0.8, 0, 6.22, zf + 0.5, WH);                  // centre balcony
+  P.box(2.4, 0.09, 0.1, 0, 6.84, zf + 0.85, WH);                 // rail front
+  for (const s of [-1, 1]) {
+    P.box(0.09, 0.52, 0.07, s * 1.1, 6.36, zf + 0.85, WH);
+    P.box(0.07, 0.52, 0.07, s * 1.1, 6.36, zf + 0.5, WH);
+    P.box(0.1, 0.09, 0.42, s * 1.15, 6.84, zf + 0.65, WH);       // side rail
+  }
+  for (const s of [-1, 1]) for (const sz of [-1, 1])             // wing quoins
+    P.box(0.5, 6.6, 0.5, s * (W / 2 - 0.2), 2.6, sz * (D / 2 - 0.2), WH);
   for (const s of [-1, 1]) {                                     // corner pavilions
     P.box(3.4, 7.6, 3.4, s * (W / 2 - 1.7), 2.6, D / 2 - 1.5, YL);
     P.hip(3.9, 3.9, 1.7, s * (W / 2 - 1.7), 10.2, D / 2 - 1.5, C.red);
