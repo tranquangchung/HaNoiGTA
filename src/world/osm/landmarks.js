@@ -6,7 +6,7 @@
 // (iconHide). Everything merges into one vertex-coloured mesh + one sign mesh.
 // Map data (c) OpenStreetMap contributors, ODbL.
 
-import { motCot, khueVanCac, doanMon, phuChuTich, quanThanh, metropole } from './landmarks2.js'; // HN05: gaHaNoi dropped (superseded by landmarks_x ga_hanoi_station); WL14: baoTangLS dropped (superseded by landmarks_x national_history_museum)
+import { khueVanCac, doanMon, phuChuTich, quanThanh, metropole } from './landmarks2.js'; // HN05: gaHaNoi dropped (superseded by landmarks_x ga_hanoi_station); WL14: baoTangLS dropped (superseded by landmarks_x national_history_museum); PU08: motCot dropped (superseded by landmarks_x chua_mot_cot — kept in MODELLED so the Y01 hide-zone survives)
 import { y10Forecourt } from './landmarks_y10.js'; // Y10: colonial forecourts
 import { onCarriageway } from './trunk_guard.js'; // TR01: trunk-on-carriageway guard
 
@@ -2247,7 +2247,8 @@ export function buildIcons(THREE, colliders, opt) {
   if ((f = F('lang'))) { flagpole(P); P.place(S, { x: f.x + 95, z: f.z, ry: Math.PI / 2 }); }
   // landmarks2.js models: [key, model, frontOnLongSide, front hint, collider height]
   for (const [k, fn, fl, hint, ch] of [
-    ['motCot', motCot, true, [0, 1], 8], ['khueVanCac', khueVanCac, true, [0, 1], 8],
+    // PU08: motCot dropped from the builder list (superseded by landmarks_x chua_mot_cot)
+    ['khueVanCac', khueVanCac, true, [0, 1], 8],
     ['doanMon', doanMon, true, [0, 1], 0],
     // HN05: gaHaNoi REMOVED — the old landmarks2 box (THAM_VAN 3/10) was
     // still built under the new landmarks_x ga_hanoi_station model. The new
