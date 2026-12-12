@@ -2377,14 +2377,35 @@ function bthcm(P, W, D, S) {
   for (let j = 0; j <= 4; j++) P.box(W * 0.30, 0.09, 0.12, 0, 4.85 + j * 1.375, zf + 0.16, GLD);
   for (const sy of [-1, 1]) P.box(W * 0.30 + 0.16, 0.16, 0.2, 0, 7.6 + sy * 2.75, zf + 0.16, GLD);
   for (const sx of [-1, 1]) P.box(0.16, 5.5, 0.2, sx * (W * 0.15 + 0.08), 7.6, zf + 0.16, GLD);
-  const disc = new T.CylinderGeometry(1.5, 1.5, 0.22, 20);
-  disc.rotateX(Math.PI / 2); disc.translate(0, 10.0, zf + 0.24);
-  P.put(disc, GLD);                                                         // lotus centre disc
-  for (const a of [-1.05, -0.52, 0, 0.52, 1.05]) {
-    const g = new T.ConeGeometry(0.5, 1.5, 4);
+  // GH59: large bronze lotus relief at facade centre (photo GF/057: 8-petal
+  // stylised bronze lotus on the centre bay above the name band); replaces
+  // the small gold disc + 5 cones that read as absent from the street.
+  const lz = zf + 0.45, ly = 7.9;
+  const back = new T.CylinderGeometry(2.3, 2.3, 0.26, 24);
+  back.rotateX(Math.PI / 2); back.translate(0, ly, lz);
+  P.put(back, 0x8a6f45);                                                     // bronze backing disc
+  for (let k = 0; k < 8; k++) {
+    const a = k * Math.PI / 4;
+    const g = new T.ConeGeometry(0.6, 2.1, 4);
+    g.scale(1, 1, 0.32); g.rotateZ(a);
+    g.translate(Math.sin(a) * 1.5, ly + Math.cos(a) * 1.5, lz + 0.1);
+    P.put(g, 0xb89d5d);                                                      // outer 8 petals
+  }
+  for (let k = 0; k < 5; k++) {
+    const a = k * 2 * Math.PI / 5 + 0.3;
+    const g = new T.ConeGeometry(0.42, 1.4, 4);
     g.scale(1, 1, 0.35); g.rotateZ(a);
-    g.translate(Math.sin(a) * 1.4, 10.0 + Math.cos(a) * 1.4, zf + 0.24);
-    P.put(g, 0xd4af37);                                                      // lotus petals
+    g.translate(Math.sin(a) * 0.8, ly + Math.cos(a) * 0.8, lz + 0.16);
+    P.put(g, 0xd8c07a);                                                      // inner lighter petals
+  }
+  const hub = new T.CylinderGeometry(0.5, 0.5, 0.3, 12);
+  hub.rotateX(Math.PI / 2); hub.translate(0, ly, lz + 0.2);
+  P.put(hub, 0xd8c07a);
+  for (const s of [-1, 1]) {                                                 // stem scrolls
+    const g = new T.TorusGeometry(0.9, 0.11, 6, 10, Math.PI * 0.9);
+    g.rotateZ(s > 0 ? -0.5 : Math.PI + 0.5);
+    g.translate(s * 1.0, ly - 2.4, lz);
+    P.put(g, 0x8a6f45);
   }
   P.box(W * 0.30, 1.7, 0.5, 0, 5.5, zf + 0.1, 0xd8cfc0);                    // name band
   for (const sx of [-1, 1]) P.box(1.2, 1.7, 0.6, sx * W * 0.16, 5.5, zf + 0.15, 0xcfc4b2);
