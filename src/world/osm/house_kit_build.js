@@ -203,12 +203,59 @@ export function applyWinLight(m) {
   return m;
 }
 
+// LE33: kit walls bake to vertex-colour-only geometry (the bake pass strips
+// uv), so every facade reads as one flat monochrome slab at play distance —
+// the scout SAI on ngo 74 pho thanh cong ("vat lieu be mat nha thieu chi
+// tiet"). This pass adds ALU-only weathering inside the SAME shader: no
+// texture fetches, no new parts/meshes -> draw calls unchanged. Metre-scale
+// paint patches, vertical rain streaks per wall face, ground damp-rise and a
+// fine grain that fades out past ~40 m so it never moire. World position +
+// world normal only -> safe under the loader's ry rotation; no Math.random.
+function applyWallDetail(m) {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNor;')
+      .replace('#include <begin_vertex>', [
+        '#include <begin_vertex>',
+        'vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+        'vWNor = normalize(mat3(modelMatrix) * objectNormal);',
+      ].join('\n'));
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', [
+        '#include <common>',
+        'varying vec3 vWPos;',
+        'varying vec3 vWNor;',
+        'float l33h(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.23); return fract(p.x * p.y); }',
+      ].join('\n'))
+      .replace('#include <color_fragment>', [
+        '#include <color_fragment>',
+        'vec3 lwn = normalize(vWNor);',
+        'float lwall = 1.0 - step(0.7, abs(lwn.y));',
+        'vec3 ltan = normalize(cross(vec3(0.0, 1.0, 0.0), lwn) + vec3(0.0, 0.0, 1e-4));',
+        'float lhc = dot(vWPos, ltan);',
+        'float lpatch = (l33h(floor(vWPos.xz / 2.1) + vec2(floor(vWPos.y / 2.1) * 3.1, 7.7)) - 0.5) * 0.10;',
+        'float lstreak = (l33h(vec2(floor(lhc * 1.6), 5.0)) - 0.5) * 0.09',
+        '  * (0.35 + 0.65 * l33h(vec2(floor(lhc * 1.6), floor(vWPos.y * 0.35) + 9.0)));',
+        'float ldamp = smoothstep(1.6, 0.0, vWPos.y) * 0.13;',
+        'float lfade = 1.0 - smoothstep(18.0, 42.0, length(vViewPosition));',
+        'float lgrain = (l33h(floor(vWPos.xz * 14.0) + floor(vWPos.y * 14.0)) - 0.5) * 0.05 * lfade;',
+        'float lfx = 1.0 + lwall * (lpatch + lstreak + lgrain) - ldamp;',
+        'diffuseColor.rgb *= max(lfx, 0.72);',
+      ].join('\n'));
+  };
+  m.customProgramCacheKey = () => 'osm-kit-wallfx';
+  return m;
+}
+
 function bakeMaterial(THREE) {
   if (!bakeMat) {
     bakeMat = new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide,
     });
     applyWinLight(bakeMat);
+    applyWallDetail(bakeMat);
   }
   return bakeMat;
 }
