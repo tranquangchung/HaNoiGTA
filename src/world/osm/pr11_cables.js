@@ -153,7 +153,7 @@ export function buildPr11Cables(THREE, opts) {
   const spans = []; // [ poleIdxA, poleIdxB, spanGlobalIdx ]
   const xfmrAt = [], cabAt = [];
   let gi = 0; // global pole counter (transformer phase is map-wide, per street)
-  for (const nm of BUSIEST) {
+  for (const nm of (opts.streets || BUSIEST)) { // GQ02: zone-scoped reuse (temple district)
     const ni = names.indexOf(nm);
     if (ni < 0) { stats.missing.push(nm); continue; }
     stats.streets++;
