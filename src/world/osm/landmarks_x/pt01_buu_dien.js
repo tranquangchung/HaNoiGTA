@@ -282,14 +282,51 @@ export function build(THREE, o) {
       bx(0.28, 0.5, 1.7, cx + 4.86, 0, FZ + 1.9, C.hedge);
       for (let k = 0; k < 6; k++) bx(0.7, 0.22, 0.5, cx - 4 + k * 1.6, 0.2, FZ + 1.9, C.flow[k % 3]);
     }
-    for (const tx of [-21.5, -9, 9, 21.5]) {
+    // KR36 SUA-A: 4 pit trees, 4 distinct crown shapes (scout: simple identical crowns).
+    // k0 dense multi-sphere (kept), k1 tall tiered cone, k2 flat umbrella crown,
+    // k3 asymmetric two-storey cluster. Same merged mesh -> +0 draws.
+    const flat = (r, sy, x, y, z, c) => { const g = new T.SphereGeometry(r, 8, 5); g.scale(1, sy, 1); g.translate(x, y, z); B.add(g, c); };
+    const cone = (rBot, rTop, h, x, yb, z, c) => { const g = new T.CylinderGeometry(rTop, rBot, h, 7); g.translate(x, yb + h / 2, z); B.add(g, c); };
+    [-21.5, -9, 9, 21.5].forEach((tx, k) => {
       bx(1.5, 0.1, 1.5, tx, 0.02, FZ + 1.9, C.soil);
-      cyl(0.2, 2.6, tx, 0.1, FZ + 1.9, C.trunk, 7);
-      sph(1.9, tx, 3.9, FZ + 1.9, C.leaf);                         // GZ14 SUA-5 dense crown
-      sph(1.45, tx + 0.9, 4.5, FZ + 1.5, C.leaf2);
-      sph(1.35, tx - 0.9, 4.6, FZ + 2.3, C.leaf);
-      sph(1.15, tx + 0.2, 5.4, FZ + 1.8, C.leaf2);
-    }
+      if (k === 0) {                                                // dense multi-sphere
+        cyl(0.2, 2.6, tx, 0.1, FZ + 1.9, C.trunk, 7);
+        sph(1.9, tx, 3.9, FZ + 1.9, C.leaf);
+        sph(1.45, tx + 0.9, 4.5, FZ + 1.5, C.leaf2);
+        sph(1.35, tx - 0.9, 4.6, FZ + 2.3, C.leaf);
+        sph(1.15, tx + 0.2, 5.4, FZ + 1.8, C.leaf2);
+      } else if (k === 1) {                                         // tall tiered cone
+        cyl(0.22, 3.4, tx, 0.1, FZ + 1.9, C.trunk, 7);
+        cone(2.2, 1.5, 2.6, tx, 3.2, FZ + 1.9, C.leaf2);
+        cone(1.6, 0.6, 2.2, tx, 5.4, FZ + 1.9, C.leaf);
+        cone(0.9, 0.12, 1.6, tx, 7.2, FZ + 1.9, C.leaf2);
+      } else if (k === 2) {                                         // flat umbrella crown
+        cyl(0.24, 3.1, tx, 0.1, FZ + 1.9, C.trunk, 7);
+        flat(2.7, 0.42, tx, 4.3, FZ + 1.9, C.leaf);
+        flat(2.0, 0.40, tx + 1.2, 4.9, FZ + 1.5, C.leaf2);
+        flat(1.7, 0.40, tx - 1.1, 5.0, FZ + 2.3, C.leaf);
+      } else {                                                      // asymmetric cluster
+        cyl(0.2, 2.2, tx, 0.1, FZ + 1.9, C.trunk, 7);
+        sph(1.5, tx - 0.5, 3.4, FZ + 1.9, C.leaf2);
+        sph(1.2, tx + 0.7, 4.4, FZ + 2.2, C.leaf);
+        sph(0.95, tx - 0.2, 5.2, FZ + 1.6, C.leaf2);
+        sph(0.7, tx + 0.4, 5.8, FZ + 2.0, C.leaf);
+      }
+    });
+    // KR36 SUA-B: perimeter footway system (scout: missing surrounding sidewalks).
+    // East/back run 4.0 m + north-end run 3.5 m, raised top 0.14 (precedent
+    // post_office_front raised walk 0.15), curb rims + expansion joints.
+    // South end = road-to-wall (tile t_0_0 service hw2 touches footprint edge);
+    // front = post_office_front.js plaza band (different module, untouched).
+    const SWB = 4.0, SWN = 3.5;
+    bx(W + 2 * SWB, 0.14, SWB, 0, 0, -FZ - SWB / 2, C.stone);      // east/back run
+    bx(SWN, 0.14, D, W / 2 + SWN / 2, 0, 0, C.stone);              // north-end run
+    bx(W + 2 * SWB, 0.22, 0.24, 0, 0, -FZ - SWB + 0.12, C.trim);   // curb outer back
+    bx(W, 0.22, 0.24, 0, 0, -FZ - 0.12, C.trim);                   // curb inner back
+    bx(0.24, 0.22, D, W / 2 + SWN - 0.12, 0, 0, C.trim);           // curb outer north
+    for (let k = 0; k < 14; k++) bx(0.12, 0.16, SWB - 0.3, -W / 2 - SWB + 1.5 + k * (W + 2 * SWB - 3) / 13, 0, -FZ - SWB / 2, C.trim);
+    for (let k = 0; k < 5; k++) bx(SWN - 0.3, 0.16, 0.12, W / 2 + SWN / 2, 0, -D / 2 + 2 + k * (D - 4) / 4, C.trim);
+    bx(46, 0.10, 1.6, 0, 0, FZ + 3.8, C.stone);                    // forecourt cross apron
     const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
     const mesh = B.mesh(mat);
     if (!mesh) return null;
