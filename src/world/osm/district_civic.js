@@ -199,7 +199,11 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 function tree(A, x, z, s, rng) {
   const leaf = rng() < 0.5 ? C.leaf : C.leaf2;
   box(A, x, 0, z, 1, 0, 0, 1, 0.26 * s, 1.5 * s, 0.26 * s, C.trunk);
-  cone(A, x, 1.1 * s, z, 1.5 * s, 0.55 * s, 2.3 * s, leaf);
+  // KR24: foliage skirt down to the ground + canopy base lowered (was 1.1s).
+  // A 1.5s-wide canopy starting at 1.1s on a 0.26s trunk read as hovering
+  // over the low fence; rng stream untouched (no extra draws).
+  cone(A, x, 0.05 * s, z, 1.3 * s, 0.85 * s, 0.9 * s, C.leaf2);
+  cone(A, x, 0.95 * s, z, 1.5 * s, 0.55 * s, 2.3 * s, leaf);
   cone(A, x, 2.6 * s, z, 0.95 * s, 0.12 * s, 1.5 * s, leaf);
 }
 
