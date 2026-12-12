@@ -1,11 +1,13 @@
 {
- "fr_villa_01": 141,
- "fr_villa_02": 143,
- "fr_villa_03": 150,
- "fr_villa_08": 149,
- "gv_02": 75,
- "gv_03": 83,
- "md_tube_01": 84,
- "md_tube_06": 75,
- "md_tube_10": 100
+ "oq_tube_01": 80,
+ "oq_tube_02": 80,
+ "oq_tube_04": 110,
+ "oq_tube_05": 85,
+ "oq_tube_08": 100,
+ "oq_tube_09": 80,
+ "oq_tube_11": 110,
+ "oq_tube_12": 85,
+ "oq_tube_13": 60,
+ "oq_tube_15": 70,
+ "oq_tube_17": 140
 }

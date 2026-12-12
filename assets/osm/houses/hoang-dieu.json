@@ -1,16 +1,9 @@
 {
- "kt_block_01": 61,
- "kt_block_02": 69,
- "kt_block_03": 80,
- "kt_block_04": 61,
- "kt_block_05": 61,
- "md_tube_04": 97,
- "md_tube_05": 102,
- "md_tube_06": 86,
- "md_tube_07": 73,
- "md_tube_10": 79,
- "md_tube_11": 90,
- "kt_block_06": 40,
- "alley_02": 57,
- "alley_03": 44
+ "fr_villa_01": 0.13,
+ "fr_villa_02": 0.17,
+ "fr_villa_03": 0.12,
+ "fr_villa_04": 0.16,
+ "fr_villa_06": 0.22,
+ "kt_block_01": 0.1,
+ "kt_block_03": 0.1
 }

@@ -964,6 +964,222 @@
    "yaw": 0.15,
    "scale": 0.83,
    "color": "#e8b23e"
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 2,
+   "t": 0.8937,
+   "side": 1,
+   "off": 0.69,
+   "scale": 1.15
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 3,
+   "t": 0.7258,
+   "side": -1,
+   "off": 0.17,
+   "scale": 1.11
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 6,
+   "t": 0.1602,
+   "side": 1,
+   "off": 0.53,
+   "scale": 1.02
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 2,
+   "t": 0.059,
+   "side": 1,
+   "off": 0.19,
+   "scale": 0.93
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 3,
+   "t": 0.3503,
+   "side": 1,
+   "off": 0.53,
+   "scale": 1.02
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 1,
+   "t": 0.4854,
+   "side": -1,
+   "off": 0.38,
+   "scale": 1.02
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 0,
+   "t": 0.0953,
+   "side": 1,
+   "off": 0.41,
+   "scale": 1.13
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 0,
+   "t": 0.0929,
+   "side": 1,
+   "off": 0.49,
+   "scale": 1.04
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 6,
+   "t": 0.6203,
+   "side": 1,
+   "off": 0.27,
+   "scale": 0.99
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 4,
+   "t": 0.5154,
+   "side": -1,
+   "off": 0.69,
+   "scale": 0.94
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 0,
+   "t": 0.5605,
+   "side": -1,
+   "off": 0.41,
+   "scale": 1.14
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 4,
+   "t": 0.6539,
+   "side": 1,
+   "off": 0.33,
+   "scale": 0.98
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 6,
+   "t": 0.9434,
+   "side": 1,
+   "off": 0.29,
+   "scale": 0.98
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 2,
+   "t": 0.1304,
+   "side": -1,
+   "off": 0.3,
+   "scale": 0.92
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 0,
+   "t": 0.5158,
+   "side": -1,
+   "off": 0.27,
+   "scale": 1.06
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 3,
+   "t": 0.416,
+   "side": 1,
+   "off": 0.37,
+   "scale": 0.95
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 1,
+   "t": 0.2429,
+   "side": -1,
+   "off": 0.33,
+   "scale": 0.94
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 0,
+   "t": 0.1748,
+   "side": -1,
+   "off": 0.18,
+   "scale": 0.96
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 2,
+   "t": 0.884,
+   "side": -1,
+   "off": 0.45,
+   "scale": 1.09
+  },
+  {
+   "kind": "wood_planks",
+   "seg": 1,
+   "t": 0.1017,
+   "side": -1,
+   "off": 0.58,
+   "scale": 1.05
+  },
+  {
+   "kind": "wood_lathe",
+   "seg": 0,
+   "t": 0.2,
+   "side": 1,
+   "off": 1.2,
+   "scale": 1.0
+  },
+  {
+   "kind": "wood_lathe",
+   "seg": 3,
+   "t": 0.7258,
+   "side": 1,
+   "off": 0.35,
+   "scale": 0.95
+  },
+  {
+   "kind": "wood_lathe",
+   "seg": 6,
+   "t": 0.2802,
+   "side": 1,
+   "off": 0.53,
+   "scale": 1.05
+  },
+  {
+   "kind": "wood_lathe",
+   "seg": 2,
+   "t": 0.239,
+   "side": -1,
+   "off": 0.35,
+   "scale": 0.9
+  },
+  {
+   "kind": "wood_lathe",
+   "seg": 3,
+   "t": 0.3503,
+   "side": -1,
+   "off": 0.53,
+   "scale": 1.0
+  },
+  {
+   "kind": "wood_lathe",
+   "seg": 1,
+   "t": 0.4854,
+   "side": 1,
+   "off": 0.38,
+   "scale": 0.95
+  },
+  {
+   "kind": "wood_lathe",
+   "seg": 0,
+   "t": 0.2753,
+   "side": -1,
+   "off": 1.01,
+   "scale": 1.05
   }
  ]
 }

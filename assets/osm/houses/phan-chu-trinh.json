@@ -1,7 +1,12 @@
 {
-  "fr_villa_01": 0.11,
-  "fr_villa_02": 0.21,
-  "fr_villa_03": 0.16,
-  "fr_villa_04": 0.21,
-  "fr_villa_06": 0.31
+  "fr_villa_02": 0.14,
+  "fr_villa_04": 0.14,
+  "fr_villa_06": 0.14,
+  "fr_villa_01": 0.08,
+  "md_tube_03": 0.1,
+  "md_tube_09": 0.1,
+  "md_tube_07": 0.08,
+  "md_tube_02": 0.08,
+  "md_tube_05": 0.06,
+  "md_tube_10": 0.08
 }

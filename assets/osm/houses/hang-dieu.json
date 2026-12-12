@@ -1,12 +1,12 @@
 {
- "md_tube_02": 110,
- "md_tube_03": 134,
- "md_tube_05": 115,
- "md_tube_08": 92,
- "md_tube_09": 115,
- "md_tube_11": 111,
- "md_tube_12": 133,
- "kt_block_02": 63,
- "kt_block_06": 76,
- "alley_02": 51
+ "oq_tube_01": 95,
+ "oq_tube_02": 85,
+ "oq_tube_04": 105,
+ "oq_tube_05": 90,
+ "oq_tube_08": 115,
+ "oq_tube_09": 100,
+ "oq_tube_11": 110,
+ "oq_tube_12": 95,
+ "oq_tube_13": 105,
+ "oq_tube_15": 100
 }

@@ -1,16 +1,12 @@
 {
- "kt_block_01": 75,
- "kt_block_02": 77,
- "kt_block_03": 69,
- "kt_block_04": 75,
- "kt_block_05": 59,
- "md_tube_01": 74,
- "md_tube_04": 85,
- "md_tube_06": 96,
- "md_tube_09": 86,
- "md_tube_10": 82,
- "md_tube_12": 66,
- "kt_block_06": 51,
- "alley_02": 47,
- "alley_04": 58
+  "oq_tube_03": 0.16,
+  "oq_tube_08": 0.14,
+  "oq_tube_15": 0.12,
+  "oq_tube_02": 0.12,
+  "oq_tube_07": 0.1,
+  "oq_tube_09": 0.1,
+  "oq_tube_11": 0.08,
+  "oq_tube_13": 0.08,
+  "oq_tube_05": 0.06,
+  "oq_tube_10": 0.04
 }
