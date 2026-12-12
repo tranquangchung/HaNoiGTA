@@ -26,6 +26,7 @@ const C = {
 
 import { y14RoofCap, y14Garden } from './landmarks_y14.js'; // Y14: roof caps + garden
 import { buildNightGlow } from './night_lights.js'; // HF06: landmark night glow (WAVE 15)
+import { buildNhaSanGrounds } from './nha_san_grounds.js'; // PW03 (tho33, WAVE 26): lake + ke + terrace + palms
 
 // ---------- vertex-colour bucket ----------
 class Bkt {
@@ -1673,10 +1674,10 @@ function bthcm(P, W, D, S) {
 function nhaSan(P, W, D) {
   for (const sx of [-1, 1]) for (const sz of [-1, 0, 1]) P.cyl(0.16, 0.16, 2.2, 6, sx * (W / 2 - 0.4), 0, sz * (D / 2 - 0.4), 0x6b4a2f);
   P.box(W, 0.25, D, 0, 2.2, 0, 0x5d3f27);                             // floor slab on stilts
-  P.box(W - 0.6, 2.5, D - 0.6, 0, 2.45, 0, 0x8a6440);                 // storey 1
+  P.box(W - 0.6, 2.5, D - 0.6, 0, 2.45, 0, 0xb08050);                 // storey 1 (PW03: light honey timber, photo 1.jpg)
   P.box(W + 0.5, 0.18, D + 0.5, 0, 4.95, 0, 0x5d3f27);                // slab / veranda band between floors
-  P.box(W - 0.6, 2.3, D - 0.6, 0, 5.13, 0, 0x96704a);                 // storey 2, lighter timber
-  P.gable(W + 1.2, D + 1.2, 1.8, 0, 7.43, 0, 0x3f4a3a, Math.PI / 2);  // tiled gable roof
+  P.box(W - 0.6, 2.3, D - 0.6, 0, 5.13, 0, 0xc09060);                 // storey 2, lighter timber (PW03)
+  P.gable(W + 1.2, D + 1.2, 1.8, 0, 7.43, 0, 0x5a675c, Math.PI / 2);  // tiled gable roof (PW03: grey-green, lighter)
   for (let i = 0; i < 4; i++) P.box(1.8, 0.14, 0.55, W / 2 - 1.4, i * 0.55, D / 2 + 1.65 - i * 0.55, 0x6b4a2f); // front steps
 }
 
@@ -1860,7 +1861,9 @@ export function buildIcons(THREE, colliders, opt) {
       tree(S, fr.x + px * bc + pz * bs, fr.z - px * bs + pz * bc, s, hex);
     }
   }
-  if ((f = F('nhaSan'))) { const fr = frame(f, true, [0, 1]); nhaSan(P, fr.W, fr.D); P.place(S, fr); addCol('nhaSan', 9); }
+  if ((f = F('nhaSan'))) { const fr = frame(f, true, [0, 1]); nhaSan(P, fr.W, fr.D); P.place(S, fr); addCol('nhaSan', 9);
+    // PW03 (tho33, WAVE 26): grounds — lake + stone ke + terrace + palm rows (+2 draws)
+    const gnd = buildNhaSanGrounds(T); if (gnd && gnd.group) { gnd.group.position.set(fr.x, 0, fr.z); gnd.group.rotation.y = fr.ry; out.add(gnd.group); } }
   if ((f = F('lang'))) { flagpole(P); P.place(S, { x: f.x + 95, z: f.z, ry: Math.PI / 2 }); }
   // landmarks2.js models: [key, model, frontOnLongSide, front hint, collider height]
   for (const [k, fn, fl, hint, ch] of [
