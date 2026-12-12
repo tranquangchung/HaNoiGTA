@@ -34,6 +34,10 @@
 // globalThis.fetch-rename variant is WITHDRAWN per the same ruling.
 // Self-registers into landmarks_x ENTRIES (the ONE osm/index.js line imports
 // this file; buildAllLandmarkX then loads it by id like any landed landmark).
+// GA07 (WAVE 66, 12/12) THAM_VAN 304-314 fixes: clock frame red-orange + white
+//   dial (MO_TA 05.jpg #C04020/#F0E8D0), arched heads over upper bays + pilasters
+//   + ground-floor loggia column row (thamkhao .../TK3 arcade), gold parapet
+//   lettering canvas 'BƯU ĐIỆN HÀ NỘI' (#D4A830) = +1 draw. C.blue now unused.
 // Contract: landmarks_x/index.js — META + build(THREE, o) -> {group, tris};
 // every primitive merged into ONE vertex-coloured mesh (one draw call);
 // build never throws; all geometry literal (NaN-safe).
@@ -91,6 +95,8 @@ const C = {
   brown: 0x6b4a2e, brd: 0x3a2a1c, dark: 0x232830, stone: 0x9a958c, soil: 0x4a3628,
   hedge: 0x46703a, leaf: 0x4f7a3a, leaf2: 0x426832, trunk: 0x7a5a3a, clock: 0x101216,
   white: 0xf4f2ea, mast: 0x9a9a94, blue: 0x2b4d8c,
+  // GA07 (WAVE 66): clock frame red-orange + gold sign, from MO_TA 05.jpg
+  cframe: 0xc04020, gold: 0xd4a830,
   flow: [0xd94f4f, 0xe8c547, 0xe08fb0],
 };
 
@@ -111,8 +117,26 @@ export function build(THREE, o) {
     bx(W + 0.9, 0.55, D + 0.9, 0, TOP, 0, C.trim);                 // main cornice
     bx(W + 0.2, 1.1, D + 0.2, 0, TOP + 0.55, 0, C.wall);           // parapet
     bx(W + 0.4, 0.18, D + 0.4, 0, TOP + 1.65, 0, C.trim);          // parapet cap
-    bx(26, 1.0, 0.16, 0, TOP + 0.75, FZ + 0.14, C.white);          // roofline sign band (blank)
-    bx(26, 0.1, 0.18, 0, TOP + 0.72, FZ + 0.15, C.blue);           // sign band stripe
+    bx(26, 1.0, 0.16, 0, TOP + 0.75, FZ + 0.14, C.white);          // roofline sign band
+    // GA07 SỬA-4: gold raised lettering on the parapet (MO_TA 05: 'BƯU ĐIỆN HÀ NỘI' #D4A830)
+    let signMesh = null;
+    if (typeof document !== 'undefined') {
+      const cv = document.createElement('canvas');
+      cv.width = 1024; cv.height = 96;
+      const g2 = cv.getContext('2d');
+      g2.clearRect(0, 0, 1024, 96);
+      g2.font = 'bold 68px sans-serif';
+      g2.textAlign = 'center'; g2.textBaseline = 'middle';
+      g2.lineWidth = 3; g2.strokeStyle = 'rgba(60,30,0,0.55)';
+      g2.strokeText('BƯU ĐIỆN HÀ NỘI', 512, 50);
+      g2.fillStyle = '#d4a830';
+      g2.fillText('BƯU ĐIỆN HÀ NỘI', 512, 50);
+      const tx = new T.CanvasTexture(cv);
+      const sm = new T.MeshBasicMaterial({ map: tx, transparent: true });
+      signMesh = new T.Mesh(new T.PlaneGeometry(24, 1.6), sm);
+      signMesh.position.set(0, TOP + 1.05, FZ + 0.26);
+      signMesh.name = 'pt01-sign';
+    }
     // rectangular bay rhythm on front/back + sides, 3 upper floors + ground row
     const bay = (x, y0, zf, dir) => {
       bx(1.7, 2.3, 0.1, x, y0, zf + dir * 0.05, C.trim);
@@ -140,6 +164,51 @@ export function build(THREE, o) {
       bx(0.1, 1.9, 1.5, W / 2 + 0.05, 1.3, z, C.trim);
       bx(0.1, 1.9, 1.5, -W / 2 - 0.05, 1.3, z, C.trim);
     }
+    // GA07 SỬA-1/SỬA-4: arched heads over every upper bay + pilasters between
+    // bays + ground-floor loggia column row on the street face (TK3 arcade).
+    const arch = (x, y, z, dir) => {
+      const g = new T.CylinderGeometry(0.85, 0.85, 0.12, 10, 1, false, Math.PI / 2, Math.PI);
+      g.rotateX(Math.PI / 2);
+      g.translate(x, y, z + dir * 0.05);
+      B.add(g, C.trim);
+    };
+    const archX = (z, y, x, dir) => {
+      const g = new T.CylinderGeometry(0.85, 0.85, 0.12, 10, 1, false, 0, Math.PI);
+      g.rotateZ(Math.PI / 2);
+      g.translate(x + dir * 0.05, y, z);
+      B.add(g, C.trim);
+    };
+    for (let i = 0; i < nb; i++) {
+      const x = -W / 2 + (i + 0.5) * (W / nb);
+      if (Math.abs(x) < 8.2) continue;
+      for (let f = 0; f < NF; f++) {
+        const ya = GH + f * FH + 0.6 + 2.3;
+        arch(x, ya, FZ, 1); arch(x, ya, -FZ, -1);
+      }
+    }
+    for (let i = 0; i < ns; i++) {
+      const z = -D / 2 + (i + 0.5) * (D / ns);
+      for (let f = 0; f < NF; f++) { const ya = GH + f * FH + 0.6 + 2.3; archX(z, ya, W / 2, 1); archX(z, ya, -W / 2, -1); }
+    }
+    for (let i = 0; i <= nb; i++) {
+      const x = -W / 2 + i * (W / nb);
+      if (Math.abs(x) < 8.2) continue;
+      bx(0.45, TOP - GH, 0.16, x, GH, FZ + 0.08, C.trim);
+      bx(0.45, TOP - GH, 0.16, x, GH, -FZ - 0.08, C.trim);
+    }
+    for (let i = 0; i <= ns; i++) {
+      const z = -D / 2 + i * (D / ns);
+      bx(0.16, TOP - GH, 0.45, W / 2 + 0.08, GH, z, C.trim);
+      bx(0.16, TOP - GH, 0.45, -W / 2 - 0.08, GH, z, C.trim);
+    }
+    for (let i = 0; i < nb; i += 2) {
+      const x = -W / 2 + (i + 0.5) * (W / nb);
+      if (Math.abs(x) < 8.2) continue;
+      bx(0.62, 0.18, 0.62, x, 0, FZ + 0.5, C.base);
+      cyl(0.26, 3.4, x, 0.18, FZ + 0.5, C.trim, 8);
+      bx(0.7, 0.25, 0.7, x, 3.58, FZ + 0.5, C.trim);
+    }
+    bx(W - 4, 0.5, 0.34, 0, 3.83, FZ + 0.5, C.trim);
     // central screen wall with vertical fins (photo 3 perforated centre bay)
     bx(15.6, 9.6, 0.12, 0, GH, FZ + 0.04, C.dark);
     for (let k = -3; k <= 3; k++) bx(0.35, 9.6, 0.24, k * 2.2, GH, FZ + 0.14, C.trim);
@@ -168,11 +237,11 @@ export function build(THREE, o) {
         g.rotateY(a);
         B.add(g, c);
       };
-      put(4.2, 4.2, 0.14, 0, 0, 4.57, C.white);
-      put(3.5, 3.5, 0.12, 0, 0, 4.66, C.clock);
-      for (let k = 0; k < 12; k++) { const an = (k * Math.PI) / 6; put(0.1, 0.34, 0.06, Math.sin(an) * 1.32, Math.cos(an) * 1.32, 4.74, C.white, -an); }
-      put(0.14, 1.1, 0.06, 0, 0.45, 4.78, C.white, 1.047);         // hour hand ~10
-      put(0.12, 1.6, 0.06, 0, 0.7, 4.8, C.white, -1.047);          // minute hand ~2
+      put(4.5, 4.5, 0.16, 0, 0, 4.52, C.cframe);                   // GA07: red-orange frame (MO_TA 05 #C04020)
+      put(3.8, 3.8, 0.12, 0, 0, 4.62, C.white);                    // GA07: white dial (MO_TA 05)
+      for (let k = 0; k < 12; k++) { const an = (k * Math.PI) / 6; put(0.1, 0.34, 0.06, Math.sin(an) * 1.32, Math.cos(an) * 1.32, 4.7, C.dark, -an); }
+      put(0.14, 1.1, 0.06, 0, 0.45, 4.74, C.dark, 1.047);          // hour hand ~10
+      put(0.12, 1.6, 0.06, 0, 0.7, 4.76, C.dark, -1.047);          // minute hand ~2
     };
     for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) face(a);
     bx(6.4, 1.5, 6.4, 0, TY + 14.4, 0, C.wall);
@@ -203,6 +272,7 @@ export function build(THREE, o) {
     const group = new T.Group();
     group.name = 'pt01-buu-dien';
     group.add(mesh);
+    if (signMesh) group.add(signMesh); // GA07: +1 draw (canvas lettering)
     if (typeof window !== 'undefined' && window.__pt01) window.__pt01.built = { tris: B.idx.length / 3, verts: B.v };
     return { group, tris: B.idx.length / 3 };
   } catch (e) {
