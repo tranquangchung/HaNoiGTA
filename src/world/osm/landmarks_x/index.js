@@ -62,6 +62,8 @@ export const ENTRIES = [
   'hang_da_market', 'cua_nam_market', 'book_market_19_12',
   // PV13 (tho37, 2026-12-12): Hội quán Phúc Kiến, Lãn Ông — hide ring authored in landmarks.js (Y11 precedent)
   'phuc_kien_hall',
+  // PU08 (fp2, 2026-12-12): Chùa Một Cột rebuild — WAVE 23 consultation, replaces legacy motCot
+  'chua_mot_cot',
 ];
 
 function validMeta(M, id) {
