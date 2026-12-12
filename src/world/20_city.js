@@ -930,58 +930,84 @@ export function buildCity(THREE, opts = {}) {
     // note: contract stores it islet(x0? ) -> use as given: from (105,-18) to (6,-26)
     const ax = 105, az = -18, bx = 6, bz = -26;   // ax,az = lake end ; bx,bz = islet end
     const ang = Math.atan2(bz - az, bx - ax);
-    const N = 16;
-    // round-4 §3: Cầu Thê Húc must read đỏ son (vermilion) end to end AND bow
-    // in plan — last round it was a straight brown deck with red rails only.
-    const RED = 0x9c3524, RED_D = 0x7c2a1c;
-    const bow = 5.5;
-    const bpx = -Math.sin(ang), bpz = Math.cos(ang);        // plan-normal (bow dir)
+    const N = 48;
+    // GA06 (WAVE 66, redo per real photos GA/09,10,032,064,065 + MO_TA): low
+    // vermilion footbridge — STRAIGHT in plan, gentle crown ~2 m, X-lattice
+    // railing panels, dense splayed round pier pairs. round-4 đỏ son rule kept.
+    const RED = 0xc8281e, RED_D = 0x8e1a10;                    // vermilion / dark beam
+    const RAIL = 1.05;                                          // deck 2.0 m wide (GA/09,10)
+    const bpx = -Math.sin(ang), bpz = Math.cos(ang);        // plan-normal
     const pts = [], ys = [];
     for (let i = 0; i <= N; i++) {
-      const t = i / N, s = Math.sin(Math.PI * t);
-      pts.push([lerp(ax, bx, t) + bpx * bow * s, lerp(az, bz, t) + bpz * bow * s]);
-      ys.push(0.9 + 2.6 * s);                                 // higher crown
+      const t = i / N;
+      pts.push([lerp(ax, bx, t), lerp(az, bz, t)]);             // straight in plan (GA/09,10,065)
+      ys.push(0.85 + 1.15 * Math.sin(Math.PI * t));             // gentle crown, deck low over water
     }
-    flatDS.push(T.ribbon(pts, 2.3, ys, RED));                         // lacquer-red deck
-    flatDS.push(T.ribbon(pts, 2.5, ys.map((v) => v - 0.24), RED_D));  // dark beam fascia
-    for (const side of [-1, 1]) {                                    // red railings
-      const rp = [], ry = [];
+    flatDS.push(T.ribbon(pts, 1.0, ys, RED));                         // lacquer-red deck
+    flatDS.push(T.ribbon(pts, 1.1, ys.map((v) => v - 0.22), RED_D));  // dark beam fascia
+    for (const side of [-1, 1]) {                                      // edge stringers (GA/10)
+      const sp = [], sy = [];
       for (let i = 0; i <= N; i++) {
-        rp.push([pts[i][0] + bpx * side * 2.15, pts[i][1] + bpz * side * 2.15]);
+        sp.push([pts[i][0] + bpx * side * 0.8, pts[i][1] + bpz * side * 0.8]);
+        sy.push(ys[i] - 0.34);
+      }
+      flatDS.push(T.ribbon(sp, 0.13, sy, RED_D));
+    }
+    for (const side of [-1, 1]) {                                    // X-lattice railings
+      const rp = [], ry = [], by = [];
+      for (let i = 0; i <= N; i++) {
+        rp.push([pts[i][0] + bpx * side * RAIL, pts[i][1] + bpz * side * RAIL]);
         ry.push(ys[i] + 1.0);
+        by.push(ys[i] + 0.12);
       }
-      flatDS.push(T.ribbon(rp, 0.1, ry, KIT.bridgeRed));
-      flatDS.push(T.ribbon(rp, 0.09, ry.map((v) => v - 0.52), KIT.bridgeRed)); // mid rail
-      for (let i = 0; i <= N; i += 2) {
-        flat.push(T.box(0.16, 1.0, 0.16, rp[i][0], ry[i] - 0.5, rp[i][1], KIT.bridgeRed));
+      flatDS.push(T.ribbon(rp, 0.09, ry, RED));                      // top rail
+      flatDS.push(T.ribbon(rp, 0.07, by, RED));                      // bottom chord
+      for (let i = 0; i <= N; i++) {
+        flat.push(T.box(0.1, 1.0, 0.1, rp[i][0], ys[i] + 0.55, rp[i][1], RED)); // post
+      }
+      for (let i = 0; i < N; i++) {                                   // X braces per bay
+        const mx = (rp[i][0] + rp[i + 1][0]) / 2, mz = (rp[i][1] + rp[i + 1][1]) / 2;
+        const my = (ys[i] + ys[i + 1]) / 2 + 0.55;
+        const bay = Math.hypot(rp[i + 1][0] - rp[i][0], rp[i + 1][1] - rp[i][1]);
+        const phi = Math.atan2(0.88, bay);
+        for (const s of [1, -1]) {
+          const g = new THREE.BoxGeometry(Math.hypot(bay, 0.88), 0.07, 0.07);
+          g.rotateZ(s * phi);
+          g.rotateY(-ang);
+          g.translate(mx, my, mz);
+          flat.push(T.paint(g, RED));
+        }
       }
     }
-    for (const t of [0.18, 0.5, 0.82]) {                               // 3 red arches
+    for (let k = 0; k <= 12; k++) {                                  // splayed pier pairs
+      const t = 0.05 + (k / 12) * 0.9;
       const i = Math.round(t * N);
-      const g = new THREE.TorusGeometry(11, 0.95, 6, 16, Math.PI);
-      g.scale(1, 0.36, 1);
-      g.rotateY(-ang);
-      g.translate(pts[i][0], -0.35, pts[i][1]);
-      flat.push(T.paint(g, KIT.bridgeRed));
-    }
-    for (const t of [0.04, 0.34, 0.66, 0.96]) {                       // red piers
-      const i = Math.round(t * N);
-      const dy = ys[i];
-      flat.push(T.box(3.2, dy + 1.2, 5.4, pts[i][0], (dy - 0.6) / 2 - 0.3, pts[i][1], KIT.bridgeRed, ang));
+      const top = ys[i] - 0.35, base = -0.7, h = top - base;
+      for (const s of [-1, 1]) {
+        const g = new THREE.CylinderGeometry(0.14, 0.17, h, 8);
+        g.rotateZ(s * 0.09);                                          // tops converge (A)
+        g.rotateY(-ang);
+        g.translate(pts[i][0] + Math.cos(ang) * s * 0.62, (top + base) / 2, pts[i][1] + Math.sin(ang) * s * 0.62);
+        flat.push(T.paint(g, RED));
+      }
+      const cb = new THREE.BoxGeometry(0.2, 0.18, 2.0);               // cross beam under deck
+      cb.rotateY(-ang);
+      cb.translate(pts[i][0], ys[i] - 0.44, pts[i][1]);
+      flat.push(T.paint(cb, RED_D));
     }
     // railing colliders: dense ~1 m boxes sampled ALONG each bowed rail line.
     // water-fix r2 (run-4 A4 stall at x≈92): the r1 version used 8 endpoint
     // AABBs per side — axis-aligned boxes around DIAGONAL rail segments, so
     // near mid-span the north and south seg AABBs overlapped and left a
     // 0.51 m slot (< 0.7 m player diameter) that snagged/sealed the deck.
-    // 101 samples/side, 0.9 m boxes at rail ±2.15: line sealed (gaps ≤0.1 m),
-    // clear corridor between inner faces = 2*(2.15-0.45) = 3.4 m.
+    // 101 samples/side, 0.9 m boxes at rail ±RAIL(1.05): line sealed (gaps
+    // ≤0.1 m), clear corridor between inner faces = 2*(1.05-0.45) = 1.2 m.
     for (const side of [-1, 1]) {
       for (let j = 0; j <= 100; j++) {
         const fi = (j / 100) * N;
         const i0 = Math.min(N - 1, Math.floor(fi)), ft = fi - i0;
-        const rx = pts[i0][0] + (pts[i0 + 1][0] - pts[i0][0]) * ft + bpx * side * 2.15;
-        const rz = pts[i0][1] + (pts[i0 + 1][1] - pts[i0][1]) * ft + bpz * side * 2.15;
+        const rx = pts[i0][0] + (pts[i0 + 1][0] - pts[i0][0]) * ft + bpx * side * RAIL;
+        const rz = pts[i0][1] + (pts[i0 + 1][1] - pts[i0][1]) * ft + bpz * side * RAIL;
         waterCol(rx - 0.45, rz - 0.45, rx + 0.45, rz + 0.45, 2.4);
       }
     }
