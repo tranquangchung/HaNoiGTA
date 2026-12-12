@@ -220,7 +220,7 @@ function khueVanCac(P, W, D) {
     P.box(W - 1.3, 0.09, 0.09, 0, y2 + 0.16, s * rz, C.redDk);
     P.box(0.09, 0.09, D - 1.3, s * rx, y2 + 0.62, 0, C.redDk);
     P.box(0.09, 0.09, D - 1.3, s * rx, y2 + 0.16, 0, C.redDk);
-    for (const k of [-1.5, -0.5, 0.5, 1.5]) {
+    for (const k of [-1.75, -1.25, -0.75, -0.25, 0.25, 0.75, 1.25, 1.75]) { // GY34 GG/05: dense balusters
       P.box(0.08, 0.62, 0.08, k * (W - 2.6) / 4, y2, s * rz, C.redDk);
       P.box(0.08, 0.62, 0.08, s * rx, y2, k * (D - 2.6) / 4, C.redDk);
     }
@@ -243,7 +243,7 @@ function khueVanCac(P, W, D) {
     b.rotateX(Math.PI / 2); b.translate(0, ym, s * zf);
     const c = P.cyl(0.56, 0.56, 0.14, 16, 0, 0, 0, 0x171512);
     c.rotateX(Math.PI / 2); c.translate(0, ym, s * zf);
-    for (const bar of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
+    for (const bar of [0, Math.PI / 6, Math.PI / 3, Math.PI / 2, 2 * Math.PI / 3, 5 * Math.PI / 6]) { // GY34 GG/05,023: 12 radial spokes
       const g = P.box(0.09, 1.40, 0.09, 0, 0, 0, 0x7a1c14);
       g.rotateZ(bar); g.translate(0, ym, s * zf);
     }
@@ -255,7 +255,7 @@ function khueVanCac(P, W, D) {
     b.rotateX(Math.PI / 2); b.rotateY(Math.PI / 2); b.translate(s * xf, ym, 0);
     const c = P.cyl(0.56, 0.56, 0.14, 16, 0, 0, 0, 0x171512);
     c.rotateX(Math.PI / 2); c.rotateY(Math.PI / 2); c.translate(s * xf, ym, 0);
-    for (const bar of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
+    for (const bar of [0, Math.PI / 6, Math.PI / 3, Math.PI / 2, 2 * Math.PI / 3, 5 * Math.PI / 6]) { // GY34 GG/05,023: 12 radial spokes
       const g = P.box(0.09, 1.40, 0.09, 0, 0, 0, 0x7a1c14);
       g.rotateZ(bar); g.rotateY(Math.PI / 2); g.translate(s * xf, ym, 0);
     }
