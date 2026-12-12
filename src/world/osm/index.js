@@ -100,6 +100,7 @@ import { zoneKttDecorPass } from './zone_ktt_decor.js'; // ZP03: ktt cage balcon
 import './zone_tube.js'; // ZP02: tube rule handler self-registers into the ZN00 engine (WAVE 16)
 import { ps09Square } from './ps09_square.js'; // PS09: Ba Dinh square exterior plaza (WAVE 21)
 import { qk09Dknt } from './qk09_dknt.js'; // QK09: Dong Kinh Nghia Thuc square tiles + fountains + planters (WAVE 40)
+import { qr03Dongxuan } from './dongxuan/qr03_stalls.js'; // QR03 (WAVE 45): Dong Xuan market wholesale frontage — sap stall rows, tarpaulins, push carts, sack stacks
 
 // ---- MP11 (WAVE 17): traffic-signal poles at real major junctions ----
 // 25_traffic.js consumes city.lightsPoles for its pole + lamp state machine and
@@ -422,6 +423,7 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   add(roadA, mats.road, true); add(paveA, mats.pave, true); add(railA, mats.rail, true);
   if (data.rail && data.rail.length) for (const m of buildRailway(THREE, data, ctx)) { group.add(m); meshes.push(m); }
   for (const m of pw02KinhThien(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PW02: Điện Kính Thiên (tile -3,-2 only)
+  for (const m of qr03Dongxuan(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // QR03: Dong Xuan wholesale frontage (tile -1,-3 only); 4 merged meshes (+4 draws), 0 colliders
   add(waterA, mats.water, true); add(greenA, mats.green, true);
   // shared (module-cached) geometries must survive tile unloads
   return { group, geos: meshes.filter((m) => !m.userData.shared).map((m) => m.geometry) };
