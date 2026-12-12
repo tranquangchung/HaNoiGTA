@@ -78,6 +78,7 @@ import { buildFarSkyline } from './far_skyline.js'; // E02: far-distance skyline
 import { buildWaterSurface } from './water_surface.js'; // [qa17-water]
 import { create as createAt06Cafe } from './at06_cafe.js'; // AT06: egg-coffee cafe, Nguyen Huu Huan
 import { chunkGroup, createLod } from './lod.js'; // perf: spatial chunks + distance LOD
+import { createPy11Civics } from './py11_civic_names.js'; // PY11: real bank/post/police name boards
 import { flattenBridgeJunctions, addBridgeDetail } from './bridge_detail.js'; // [n08]
 import { districtCivicPass } from './district_civic.js';
 import { buildAt13 } from './at13_quan_an_ngon.js'; // AT13 (WAVE 25): Quan An Ngon French-villa restaurant, Phan Dinh Phung
@@ -1096,6 +1097,7 @@ export async function buildOsmCity(THREE, opts) {
 
   const street = makeStreetKit(THREE, mats, TX, { lowfx, pois, lmRings: lmAllRings, mouths: mouthNodes }); // MP13 mouths
   group.add(street.life);
+  try { const civ = createPy11Civics(THREE); if (civ && civ.group) group.add(civ.group); } catch (e) { /* PY11 cosmetic */ }
   // I02/I06 runtime decor builder: placement is prebaked offline (tools/
   // bake_decor_tiles.mjs -> assets/osm/decor_tiles/<i>_<j>.json), so preload is
   // free and each tile fetches its one decor file as it streams in. Tiles built
