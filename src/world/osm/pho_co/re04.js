@@ -147,8 +147,11 @@ function build(ctx) {
       for (const g of tgeos) g.dispose();
       if (merged) {
         geos.push(merged);
-        group.add(new THREE.Mesh(merged, applyWinLight(new THREE.MeshStandardMaterial({
-          vertexColors: true, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide }))));
+        const tm = new THREE.Mesh(merged, applyWinLight(new THREE.MeshStandardMaterial({
+          vertexColors: true, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide })));
+        // buildings cast: the hidden grey tile stand-in did (prepTile convention)
+        tm.castShadow = true; tm.receiveShadow = true;
+        group.add(tm);
       }
     }
     // ---- name signs: places.js style, 256x48 cells, temple red/gold ----
@@ -202,6 +205,7 @@ function build(ctx) {
         tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
         const sm = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, side: THREE.DoubleSide, emissive: 0x222222 }));
         sm.userData.noCast = true;
+        sm.castShadow = false; sm.receiveShadow = false;
         group.add(sm);
         C.signs = signs.length;
       }
@@ -234,10 +238,11 @@ function build(ctx) {
       for (const g of tparts) g.dispose();
       if (tm) {
         geos.push(tm);
-        const tmesh = new THREE.Mesh(tm, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }));
-        tmesh.userData.noCast = true;
-        tmesh.userData.detail = 're04-trees';
-        group.add(tmesh);
+        const tr = new THREE.Mesh(tm, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }));
+        // street trees cast like the tile park/scenery trees (prepTile: !noCast)
+        tr.castShadow = true; tr.receiveShadow = true;
+        tr.userData.detail = 're04-trees';
+        group.add(tr);
       }
     }
   } catch (e) {
