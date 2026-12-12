@@ -676,9 +676,10 @@ class Trees {
       if (!c) cells.set(k, (c = { x: (i + 0.5) * CELL, z: (j + 0.5) * CELL, big: [], wil: [], ban: [], su: [], lag: [], xc: [], ct: [] }));
       c[kind].push(t);
     }
-    const mk = (par, c, geo, mat, list, useCol) => {
+    const mk = (par, c, geo, mat, list, useCol, kind) => {
       if (!list.length) return;
       const im = new T.InstancedMesh(geo, mat, list.length);
+      if (kind) im.name = 'lm-tree-' + kind; // PK11: species introspectable (QA + gates)
       list.forEach((t, i) => {
         q.setFromAxisAngle(up, t.r);
         pv.set(t.x - c.x, 0, t.z - c.z); sv.set(t.s, t.s, t.s);
@@ -696,7 +697,7 @@ class Trees {
       lod.position.set(c.x, 0, c.z);
       for (const [dist, K] of [[0, 'near'], [150, 'far']]) {
         const lv = new T.Group();
-        for (const kind of KINDS) mk(lv, c, M[K][kind], mats.treeM, c[kind], true);
+        for (const kind of KINDS) mk(lv, c, M[K][kind], mats.treeM, c[kind], true, kind);
         lod.addLevel(lv, dist);
       }
       lod.addLevel(new T.Group(), 1000);
@@ -837,7 +838,16 @@ function streetTrees(trees, rng, nav) {
     // HF01 rebase: the HF_STREETS boulevard map wins first (name folded via
     // normName); within 100 m of a lake ring alternate bằng lăng ('lag' — B02
     // retired the old 'bang' key) and phượng; otherwise B02's hash pool stands.
-    const hf = HF_STREETS[normName(name || '')];
+    // PK11 (WAVE 31): alleys never inherit the boulevard map. normName strips
+    // the ngõ/ngách/hem prefix, so 'Ngõ Lý Thường Kiệt' (streets.json idx 2001)
+    // collided with 'ly thuong kiet' and took the 1.55x/step-12 sấu override on
+    // a 93 m lane. Token test on the RAW name (not a prefix fold — 'Ngô 244 Phố
+    // Đội Cấn' must stay a street); alleys fall through to the same hash pool
+    // every other non-HF street uses. RNG-safe: each species adder consumes the
+    // same 2 rng draws + 1 caller draw, so re-speciesing an alley moves colour
+    // and size only — never the stream, the trunk count, or the draw budget.
+    const isAlley = /^(ngõ|ngách|ngach|hem)\s/i.test(String(name || '').trim());
+    const hf = isAlley ? undefined : HF_STREETS[normName(name || '')];
     const sp = hf ? hf.sp
       : lakes.length && nearLake(pts) ? (h % 2 ? 'lag' : 'phuong')
         : d === 'french' ? (h % 5 === 0 ? 'lag' : h % 5 === 3 ? 'xc' : 'su')
