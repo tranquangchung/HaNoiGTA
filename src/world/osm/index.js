@@ -96,6 +96,7 @@ import { chunkGroup, createLod } from './lod.js'; // perf: spatial chunks + dist
 import { createPy11Civics } from './py11_civic_names.js'; // PY11: real bank/post/police name boards
 import { createRh01Corner } from './rh01_corner/rh01_kite_lacquer.js'; // RH01: kite & lacquer corner shops (Hang Dieu / Hang Gai / Ngo Hang Hanh)
 import { createRl01Evening } from './rl01_evening/rl01_market_life.js'; // RL01: Hang Ngang/Hang Duong evening crowd + light strings
+import { createRp03Corner } from './rp03_corner/index.js'; // RP03: cafe/book/ATM frontage, Nguyen Huu Huan x Ly Thai To corner
 import { flattenBridgeJunctions, addBridgeDetail } from './bridge_detail.js'; // [n08]
 import { districtCivicPass } from './district_civic.js';
 import { buildAt13 } from './at13_quan_an_ngon.js'; // AT13 (WAVE 25): Quan An Ngon French-villa restaurant, Phan Dinh Phung
@@ -1167,6 +1168,7 @@ export async function buildOsmCity(THREE, opts) {
   try { const civ = createPy11Civics(THREE); if (civ && civ.group) group.add(civ.group); } catch (e) { /* PY11 cosmetic */ }
   try { const rh = createRh01Corner(THREE); if (rh && rh.group) group.add(rh.group); } catch (e) { /* RH01 cosmetic */ }
   try { const rl = createRl01Evening(THREE); if (rl && rl.group) group.add(rl.group); } catch (e) { /* RL01 cosmetic */ }
+  try { const rp3 = createRp03Corner(THREE); if (rp3 && rp3.group) group.add(rp3.group); } catch (e) { /* RP03 cosmetic */ }
   // I02/I06 runtime decor builder: placement is prebaked offline (tools/
   // bake_decor_tiles.mjs -> assets/osm/decor_tiles/<i>_<j>.json), so preload is
   // free and each tile fetches its one decor file as it streams in. Tiles built
