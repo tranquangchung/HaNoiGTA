@@ -219,3 +219,4 @@ import './pc20.js';
 import './pc21.js';
 import './pc22.js';
 import './pv07.js'; // PV07 WAVE 24 OQ-round-7: LED sign flicker + canvas awnings + fabric canopies
+import './pr06.js'; // PR06 WAVE 20 Bach Ma front gate/red doors/incense smoke/steps (ported to int/v10)
