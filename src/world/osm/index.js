@@ -55,6 +55,7 @@ import { buildRailway } from './railway.js'; // Z23: ballast + twin rails + slee
 import { pw02KinhThien } from './pw02_kinhthien.js'; // PW02 (WAVE 26): Điện Kính Thiên repair — gate shell + 9x5-bay hall + courtyard garden on the ruin platform
 import { buildAllLandmarkX } from './landmarks_x/index.js';
 import './landmarks_x/pt02.js'; // PT02: Ho Chi Minh Museum consultation rebuild (self-registers into landmarks_x ENTRIES)
+import './landmarks_x/pt01_buu_dien.js'; // PT01: Bưu điện rebuild — self-registers ENTRIES; old stub gated off at landmarks.js postOffice call site (lead ruling 14)
 import { makeStreetKit } from './street.js';
 import { makeDecorKit } from './decor.js';
 import { hf04Wire } from './hf04_life.js'; // HF04: runtime pavement life merged into the decor kit
