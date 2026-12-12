@@ -13,6 +13,7 @@ import { px04ShoreFix } from './px04_shore_fix.js'; // PX04: suppress shore furn
 import { buildPS10WestLake } from './ps10_westlake.js'; // PS10: đê Thanh Niên causeway + Trần Quốc lotus/water edge
 import { buildPX08Quangan } from './px08_quangan.js'; // PX08: Hồ Tây / Quảng An lakeside lamp rows (+2 draws)
 import { buildRG08LakeCafe } from './rg08_lakecafe.js'; // RG08: Phố Yên Phụ lakeside cafe frontage, OSM-matched (+1 draw)
+import { buildGP12TQK } from './gp12_tqk.js'; // GP12: corner Trần Quang Khải POI sign fascia, real OSM names (+1 draw)
 import { buildRiverbank } from './riverbank.js';
 import { buildRiverIsle } from './river_isle.js'; // N09: Red River bank + middle island
 import { treeLines, districtAt, roadAt, normName } from './profiles.js';
@@ -1075,6 +1076,10 @@ export function buildScenery({ THREE, TX, nav, colliders }) {
   // Phụ — 13 OSM-named shops, tables/stools/parasols/signs/scooters (+1 draw)
   const rg08 = buildRG08LakeCafe({ THREE: T });
   if (rg08) out.add(rg08);
+  // GP12 (WAVE 65): dense uppercase OSM-name shopfront signs on the corner
+  // Trần Quang Khải / Lương Ngọc Quyến facades (+1 draw, one merged mesh)
+  const gp12 = buildGP12TQK({ THREE: T });
+  if (gp12) out.add(gp12);
   buildRiverbank(T, S, trees, nav, rng); // R05: sông Hồng kè + walk + Bãi Giữa scrub
   streetTrees(trees, rng, nav);
 

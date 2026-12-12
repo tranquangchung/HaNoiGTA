@@ -23,6 +23,7 @@ const SHOP_H = 3.2;     // ground-floor shopfront band
 // Old Quarter (Phố cổ) extent: Hàng Đậu..Hàng Bông (z), Phùng Hưng..Trần Quang Khải (x)
 const OQ_BOX = { x0: -560, x1: 230, z0: -1130, z1: -240 };
 const inOQ = (x, z) => x > OQ_BOX.x0 && x < OQ_BOX.x1 && z > OQ_BOX.z0 && z < OQ_BOX.z1;
+const inGP12 = (x, z) => x >= -130 && x <= 300 && z >= -700 && z <= -545; // GP12: corner window Trần Quang Khải / Lương Ngọc Quyến (signs anchor to the same OSM buildings)
 const BLOCK_AREA = 600; // m² above which a footprint stays a plain block
 
 // Hanoi paints: imperial yellow, kem, pale green, pink, ivory, stained cement…
@@ -483,6 +484,7 @@ function buildOne(b, S) {
   if (S.colliders && (bb[1] - bb[0]) > 1.5 && (bb[3] - bb[2]) > 1.5)
     S.colliders.add([bb[0] + 0.25, 0, bb[2] + 0.25], [bb[1] - 0.25, h, bb[3] - 0.25], ring);
   const cx = (bb[0] + bb[1]) / 2, cz = (bb[2] + bb[3]) / 2;
+  if (inGP12(cx, cz) && b.levels) b.gp12 = 1; // GP12: keep the exact OSM levels inside the corner window
   const tp = b.forceStyle === 'tube' ? tubePlan(b) : null; // ZP02: tube-zone restyle plan (engine set forceStyle via TUBE_HANDLER.style)
   const isOQ = inOQ(cx, cz) || !!tp; // ZP02: whole old_quarter zone gets the OQ look (tiled gables, PAINT_OQ, dense decor)
   const sacred = kind === 'temple' || kind === 'church' || kind === 'cathedral' || kind === 'shrine';
@@ -579,6 +581,7 @@ function pickFloors(b, r, isOQ, isBlock, shed, sacred) {
   if (shed) return 1;
   if (isBlock) return Math.max(2, Math.min(9, lv));
   if (sacred) return Math.max(2, Math.min(6, lv));
+  if (b.gp12 && b.levels) return Math.max(2, Math.min(9, Math.round(b.levels))); // GP12: exact OSM building:levels (3-5 storeys) in the corner window
   if (lv <= 2) return Math.max(1, Math.min(3, lv + (r < 0.25 ? 1 : 0)));
   if (isOQ) return 2 + ((r * 4) | 0);   // 2..5 floors, mixed heights per unit
   return 4 + ((r * 4) | 0);             // 4..7 floors, modern nhà ống
