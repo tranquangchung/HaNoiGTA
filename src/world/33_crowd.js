@@ -117,7 +117,13 @@ export function buildCrowd(THREE, city, opts = {}) {
   const maskGeo = new THREE.BoxGeometry(0.13, 0.09, 0.04); maskGeo.translate(0, 1.44, 0.10);
   const vendPoleGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.9, 6);
   vendPoleGeo.rotateZ(Math.PI / 2); vendPoleGeo.translate(0, 1.38, 0);
-  const vendBasketGeo = new THREE.CylinderGeometry(0.24, 0.18, 0.24, 10);
+  // PK10: a real quang gánh carries TWO baskets (one each end of the pole);
+  // the old geo had a single front basket placed 0.85 m ahead — bake both ends
+  // into the geo so one instance reads correctly from every angle.
+  const vendBasketGeo = mergeGeos([
+    new THREE.CylinderGeometry(0.24, 0.18, 0.24, 10).translate(0, 0, 0.85),
+    new THREE.CylinderGeometry(0.24, 0.18, 0.24, 10).translate(0, 0, -0.85),
+  ]);
   // motorbike silhouette (used by swarm, parked rows and bike-pushers)
   const bikeBodyGeo = mergeGeos([
     new THREE.BoxGeometry(0.42, 0.26, 1.05).translate(0, 0.50, 0),        // chunky body
@@ -132,6 +138,20 @@ export function buildCrowd(THREE, city, opts = {}) {
     new THREE.CylinderGeometry(0.28, 0.28, 0.09, 10).rotateZ(Math.PI / 2).translate(0, 0.28, 0.52),
     new THREE.CylinderGeometry(0.28, 0.28, 0.09, 10).rotateZ(Math.PI / 2).translate(0, 0.28, -0.52),
   ]);
+  // PK10 bread cart (xe bánh mì): wooden/steel box cart on two fat wheels with
+  // push handles at the back; the glass display case is a separate instance mesh
+  // so it gets its own pale colour (+2 draw calls total for all carts).
+  // +z = walking direction, origin at ground between the wheels.
+  const cartBodyGeo = mergeGeos([
+    new THREE.BoxGeometry(0.62, 0.46, 1.05).translate(0, 0.62, 0),            // box body
+    new THREE.BoxGeometry(0.66, 0.05, 1.09).translate(0, 0.865, 0),           // top rim
+    new THREE.CylinderGeometry(0.30, 0.30, 0.07, 12).rotateZ(Math.PI / 2).translate(-0.35, 0.30, -0.08), // wheel L
+    new THREE.CylinderGeometry(0.30, 0.30, 0.07, 12).rotateZ(Math.PI / 2).translate(0.35, 0.30, -0.08),  // wheel R
+    new THREE.BoxGeometry(0.04, 0.04, 0.52).translate(-0.24, 0.94, -0.72),    // handle bar L
+    new THREE.BoxGeometry(0.04, 0.04, 0.52).translate(0.24, 0.94, -0.72),     // handle bar R
+    new THREE.BoxGeometry(0.52, 0.04, 0.04).translate(0, 0.94, -0.96),        // handle crossbar
+  ]);
+  const cartGlassGeo = new THREE.BoxGeometry(0.55, 0.38, 0.85).translate(0, 1.08, 0.04);
   const riderTorsoGeo = new THREE.CapsuleGeometry(0.14, 0.34, 3, 8);
   riderTorsoGeo.rotateX(0.22); riderTorsoGeo.translate(0, 1.00, 0.02);
   const riderHeadGeo = new THREE.SphereGeometry(0.105, 8, 6); riderHeadGeo.translate(0, 1.42, 0.05);
@@ -220,6 +240,7 @@ export function buildCrowd(THREE, city, opts = {}) {
         from, to, s: s0, dir: rng() < 0.5 ? 1 : -1,
         speed: kind === 'jog' ? 2.0 + rng() * 0.5
           : kind === 'vend' ? 0.55 + rng() * 0.2
+          : kind === 'cart' ? 0.6 + rng() * 0.2   // PK10: slow bread-cart push
           : kind === 'push' ? 0.9 + rng() * 0.3 : 1.0 + rng() * 0.6,
       });
     }
@@ -277,6 +298,19 @@ export function buildCrowd(THREE, city, opts = {}) {
   segWalker('z', OQZ(3) - 4.3, HOT.x0 + 10, HOT.x1 - 10, 'vend', 8, 0.3);
   // people walking their motorbikes
   segWalker('z', OQZ(2) - 4.4, HOT.x0 + 10, HOT.x1 - 10, 'push', 6, 0.3);
+  // ---- PK10: quang gánh vendors + bread carts spread over 6 streets ----
+  // Grid lines mapped to real streets (streets.json census, see claim dir):
+  // OQZ(2) z-184 = Đường Hồng Hà side, OQZ(3) z-246 = the showcase street
+  // (Phố Vọng Hà 3 m at x 520), OQZ(4) z-308 = Phố Hàm Tử Quan, OQZ(5) z-370 =
+  // Phố Hàm Tử Quan east arm, OQX(6) x 692 = Đường Bạch Đằng. Vendors keep the
+  // north sidewalk (like the OQZ(3) band); carts roll the roadway edge south of
+  // it, weaving between the static food-cart awnings the south side is known for.
+  for (const j of [2, 4, 5]) {
+    segWalker('z', OQZ(j) - 4.3, HOT.x0 + 10, HOT.x1 - 10, 'vend', 4, 0.3);
+    segWalker('z', OQZ(j) + 3.2, HOT.x0 + 14, HOT.x1 - 14, 'cart', 2, 0.5);
+  }
+  segWalker('x', OQX(6) - 4.3, HOT.z0 + 10, HOT.z1 - 10, 'vend', 3, 0.3);   // Bạch Đằng side
+  segWalker('x', OQX(6) + 3.2, HOT.z0 + 14, HOT.z1 - 14, 'cart', 2, 0.5);
 
   // ---- showcase crowd on the shot-01/07/09 street (z=OQZ(3)): both sidewalks,
   // crossers + chat clusters so the eye-level frames read >=15 pedestrians ----
@@ -299,6 +333,7 @@ export function buildCrowd(THREE, city, opts = {}) {
   }
   segWalker('z', S3 + 5.6, 480, 660, 'vend', 2, 0.4);     // shoulder-pole vendors
   segWalker('z', S3 + 3.2, 480, 660, 'push', 2, 0.4);     // walking their bikes
+  segWalker('z', S3 + 2.2, 480, 660, 'cart', 2, 0.5);     // PK10: bread carts, roadway edge
 
   // ---- populate: lake promenade (shot-03 view arc gets the densest band) ----
   const SHOT_TH = 1.78;                       // ~102 deg: the shot-03 camera arc
@@ -374,7 +409,7 @@ export function buildCrowd(THREE, city, opts = {}) {
       w.e = cr.add({
         tpl: w.tpl, scale: clamp(w.sc, 0.85, 1.1),
         pose: w.kind === 'stand' ? 'stand' : w.kind === 'jog' ? 'jog'
-          : w.kind === 'push' ? 'push' : 'walk',
+          : (w.kind === 'push' || w.kind === 'cart') ? 'push' : 'walk',
         hat: w.hat === 1 ? 1 : w.hat === 2 ? 2 : 0, hatColor: w.hatC,
         mask: !!w.mask, palette: w.pal,
       });
@@ -384,10 +419,15 @@ export function buildCrowd(THREE, city, opts = {}) {
   // ---- instance mesh factory ----
   function addInst(name, geo, count, colors) {
     const m = inst(geo, lam(0xffffff), count, colors);
+    m.name = name;   // PK10: named for the gate probe (W.cart / W.cartG counts)
     group.add(m); W[name] = m; return m;
   }
-  let nVend = 0, nPush = 0;
-  for (const w of walkers) { if (w.kind === 'vend') nVend++; else if (w.kind === 'push') nPush++; }
+  let nVend = 0, nPush = 0, nCart = 0;
+  for (const w of walkers) {
+    if (w.kind === 'vend') nVend++;
+    else if (w.kind === 'push') nPush++;
+    else if (w.kind === 'cart') nCart++;   // PK10
+  }
   const nw = walkers.length;
   if (!CH) {
     const shirtC = walkers.map((w) => new THREE.Color(w.shirt));
@@ -407,6 +447,10 @@ export function buildCrowd(THREE, city, opts = {}) {
   addInst('basket', vendBasketGeo, nVend, colArr(nVend, () => 0xb09a6a));
   addInst('pwb', bikeBodyGeo, nPush, colArr(nPush, () => pick(SCOOT)));
   addInst('pww', bikeWheelGeo, nPush, colArr(nPush, () => 0x24262a));
+  // PK10 bread carts: muted steel/wood bodies + pale glass case (xe bánh mì)
+  addInst('cart', cartBodyGeo, nCart,
+    colArr(nCart, () => pick([0x6b6f73, 0x7a5a3a, 0x4a5a6b, 0x6e4a3a])));
+  addInst('cartG', cartGlassGeo, nCart, colArr(nCart, () => 0xd8dee0));
 
   // ---- sitters (static): OQ plastic stools, lake benches, train-street cafes ----
   const SITS = [];
@@ -586,7 +630,7 @@ export function buildCrowd(THREE, city, opts = {}) {
     buckets.get(key).push(w);
   }
   const DYN = ['torso', 'head', 'legs', 'arms', 'dress', 'hat', 'cap', 'mask',
-    'pole', 'basket', 'pwb', 'pww', 'sf', 'sw', 'rt', 'rh', 'hm'];
+    'pole', 'basket', 'pwb', 'pww', 'cart', 'cartG', 'sf', 'sw', 'rt', 'rh', 'hm'];
   // ---- NPC reactions (feat/npc-reactions) ------------------------------------
   // Walkers within 40 m of the player react like open-world pedestrians:
   //   dodge  - a vehicle (> 4 m/s) is about to run them over (ahead within
@@ -812,7 +856,7 @@ export function buildCrowd(THREE, city, opts = {}) {
       knockR = 0.8; flingK = 0.32; downBase = 0.8; pHit = pspd > 3.2;
     }
     reactFrame(ctx, pst, dt, ppx, ppz, pvx, pvz, pspd);
-    let vI = 0, pI = 0;
+    let vI = 0, pI = 0, cI = 0;
     for (const w of walkers) {
       // knocked-down / getting-up state machine (skips normal locomotion)
       let wDown = false;
@@ -928,7 +972,8 @@ export function buildCrowd(THREE, city, opts = {}) {
           moving ? w.speed * (w.slow || 1) * (w.flee || 1) * w.rk
             : (w.rs === 1 && w.rt < 0.35 ? 3 : 0));   // quick sidestep stride
       } else {
-      const sw = moving ? (w.kind === 'jog' ? 0.75 : w.kind === 'vend' ? 0.3 : 0.55) : 0;
+      const sw = moving ? (w.kind === 'jog' ? 0.75 : w.kind === 'vend' ? 0.3
+        : w.kind === 'cart' ? 0.4 : 0.55) : 0;
       const swing = Math.sin(w.ph) * sw;
       const bob = (moving ? Math.abs(Math.sin(w.ph)) * 0.035 * w.sc
         : Math.sin(T * 1.6 + w.ph) * 0.008) + (w.y0 || 0);
@@ -939,8 +984,8 @@ export function buildCrowd(THREE, city, opts = {}) {
       // height — placing it at bob buried both legs under the ground plane
       put(W.legs, i * 2, x + rx * 0.09 * s, 0.80 * s + bob, z + rz * 0.09 * s, swing, h, s);
       put(W.legs, i * 2 + 1, x - rx * 0.09 * s, 0.80 * s + bob, z - rz * 0.09 * s, -swing, h, s);
-      const aL = w.kind === 'vend' ? -0.35 : -swing * 0.85;
-      const aR = w.kind === 'vend' ? swing * 0.85 : swing * 0.85;
+      const aL = w.kind === 'vend' ? -0.35 : w.kind === 'cart' ? -0.85 : -swing * 0.85;
+      const aR = w.kind === 'vend' ? swing * 0.85 : w.kind === 'cart' ? -0.85 : swing * 0.85;
       put(W.arms, i * 2, x + rx * 0.23 * s, 1.32 * s + bob, z + rz * 0.23 * s, aL, h, s);
       put(W.arms, i * 2 + 1, x - rx * 0.23 * s, 1.32 * s + bob, z - rz * 0.23 * s, aR, h, s);
       if (w.dress) put(W.dress, dressM.get(i), x, bob, z, 0, h, s);
@@ -950,8 +995,8 @@ export function buildCrowd(THREE, city, opts = {}) {
       }
       if (w.kind === 'vend') {
         put(W.pole, vI, x, 1.38 * pS + pB, z, Math.sin(T * 0.9 + w.ph) * 0.06, h, pS);
-        put(W.basket, vI, x + Math.sin(h) * 0.85 * pS, 0.75 * pS + pB,
-          z + Math.cos(h) * 0.85 * pS, 0, h, pS);
+        // PK10: both baskets are baked into vendBasketGeo (±0.85 m) — centre it
+        put(W.basket, vI, x, 0.75 * pS + pB, z, 0, h, pS);
         vI++;
       }
       if (w.kind === 'push') {
@@ -959,6 +1004,14 @@ export function buildCrowd(THREE, city, opts = {}) {
         put(W.pwb, pI, bx, 0, bz, 0, h, pS);
         put(W.pww, pI, bx, 0, bz, 0, h, pS);
         pI++;
+      }
+      if (w.kind === 'cart') {   // PK10: cart rolls 1.2 m ahead, handles at the pusher's hands
+        const fx = Math.sin(h), fz = Math.cos(h);
+        const cx2 = x + fx * 1.2 * pS, cz2 = z + fz * 1.2 * pS;
+        const ct = Math.sin(T * 1.7 + w.ph) * 0.015;   // cobble wobble
+        put(W.cart, cI, cx2, pB, cz2, ct, h, pS);
+        put(W.cartG, cI, cx2, pB, cz2, ct, h, pS);
+        cI++;
       }
       w.cx = x; w.cz = z;
     }
@@ -1005,7 +1058,7 @@ export function buildCrowd(THREE, city, opts = {}) {
     }
     const bcam = ctx && ctx.camera ? ctx.camera.position : pp;
     updateBubbles(dt, bcam);
-    const dyn = CH ? ['pole', 'basket', 'pwb', 'pww', 'sf', 'sw'] : DYN;
+    const dyn = CH ? ['pole', 'basket', 'pwb', 'pww', 'cart', 'cartG', 'sf', 'sw'] : DYN;
     for (const key of dyn) if (W[key]) W[key].instanceMatrix.needsUpdate = true;
   }
   updateCrowd(1 / 60, null);   // seed matrices before the first render
