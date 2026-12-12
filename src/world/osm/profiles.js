@@ -337,3 +337,10 @@ for (const p of [groupLF29]) {
   if (!p || !p.name) continue;
   for (const n of [p.name, ...(p.aliases || [])]) BY_NAME.set(normName(n), p);
 }
+
+// LG32 (12/12): dang ky 'Ngach 275 Ngo Van Chuong' — additive, khong sua block cu.
+import groupLG32 from './street_profiles/lg32_ngach_275.js';
+for (const p of [groupLG32]) {
+  if (!p || !p.name) continue;
+  for (const n of [p.name, ...(p.aliases || [])]) BY_NAME.set(normName(n), p);
+}
