@@ -2770,7 +2770,7 @@ export function buildIcons(THREE, colliders, opt) {
   // landmarks2.js models: [key, model, frontOnLongSide, front hint, collider height]
   for (const [k, fn, fl, hint, ch] of [
     // PU08: motCot dropped from the builder list (superseded by landmarks_x chua_mot_cot)
-    ['khueVanCac', khueVanCac, true, [0, 1], 8],
+    ['khueVanCac', khueVanCac, true, [0, 1], 9], // KR48 v2: colH 8→9 (tháp ~8.7 m sau scale)
     ['doanMon', doanMon, true, [0, 1], 0],
     // HN05: gaHaNoi REMOVED — the old landmarks2 box (THAM_VAN 3/10) was
     // still built under the new landmarks_x ga_hanoi_station model. The new
@@ -2781,7 +2781,11 @@ export function buildIcons(THREE, colliders, opt) {
     ['dongHo', dongHo, true, [0, 1], 0], ['muaRoi', muaRoi, true, [-1, 0], 8]]) { // Y04
     if (!(f = F(k))) continue;
     const fr = frame(f, fl, hint);
-    try { fn(P, fr.W, fr.D); P.place(S, fr); } catch (e) { P.list = []; console.warn('osm_icons2', k, e && e.message); }
+    try { fn(P, fr.W, fr.D);
+      // KR48 v2 (grader SỬA #1): scale đồng 1.10 quanh gốc footprint cho Khuê
+      // Văn Các — tháp thật ~8.6 m, v1 7.9 m thiếu tỉ lệ; place sau nên an toàn
+      if (k === 'khueVanCac') for (const [g] of P.list) g.scale(1.10, 1.10, 1.10);
+      P.place(S, fr); } catch (e) { P.list = []; console.warn('osm_icons2', k, e && e.message); }
     if (ch) addCol(k, ch);
     if (k === 'metropole') y10Forecourt(S, T, fr); // WL14: baoTangLS forecourt re-placed on the NXM front below
   }

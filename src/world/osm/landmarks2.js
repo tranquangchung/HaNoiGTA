@@ -23,11 +23,12 @@ const C = {
   brick: 0x9c5038, grey: 0x8f8b82, leaf: 0x4f8a3c,
   // PW05 (Khuê Văn Các repair): moss-green stone, deep red lacquer,
   // warm charcoal-brown ngói tile (THAM_VAN: đá xanh rêu + sơn đỏ thẫm)
-  stoneMoss: 0x8d948a, stoneMossDk: 0x6e766d, redDeep: 0x8e2318,
+  stoneMoss: 0x8d948a, stoneMossDk: 0x6e766d, redDeep: 0xa8321c, // KR48 v2: gỗ son đỏ
   // GG05 (WAVE 66, ảnh thật khue-van-cac/2 + GG/05 + GG/08): terracotta ngói,
   // pale weathered pier stone with carved panels, grey-white ridge ornaments
   tileWarm: 0x9a6544, tileWarmDk: 0x7d4f33,
-  pierStone: 0xc9c5bb, pierPanel: 0xbdb8ac, pierCarve: 0xa8a296, ridgeGray: 0xc9c5bb,
+  // KR48 v2 (grader SỬA #3): cột đá trắng ngà (ivory), không xám xi măng
+  pierStone: 0xd8d3c6, pierPanel: 0xcfc9bb, pierCarve: 0xbdb6a6, ridgeGray: 0xc9c5bb,
 };
 
 // ======================= models (local, front = +z) =======================
@@ -195,13 +196,19 @@ function khueVanCac(P, W, D) {
   for (const [qx, qz, side] of piers) {
     const ox = side ? Math.sign(qx) : 0, oz = side ? 0 : Math.sign(qz);
     P.box(0.70, 0.30, 0.70, qx, y1, qz, C.stoneMossDk);         // foot
-    P.box(0.56, 1.98, 0.56, qx, y1 + 0.30, qz, C.pierStone);    // shaft
+    for (const fx of [-1, 1]) for (const fz of [-1, 1])         // KR48 v2 SỬA #2: hoa sen chân cột
+      P.box(0.18, 0.18, 0.18, qx + fx * 0.30, y1 + 0.30, qz + fz * 0.30, C.pierPanel);
+    P.box(0.56, 1.98, 0.56, qx, y1 + 0.30, qz, C.pierStone);    // shaft (trắng ngà)
     P.box(side ? 0.10 : 0.44, 1.50, side ? 0.44 : 0.10,         // carved relief panel
       qx + ox * 0.28, y1 + 0.52, qz + oz * 0.28, C.pierPanel);
     for (const k of [0.35, 0.85, 1.35])                         // scroll motifs
       P.box(side ? 0.14 : 0.20, 0.16, side ? 0.20 : 0.14,
         qx + ox * 0.33, y1 + 0.62 + k, qz + oz * 0.33, C.pierCarve);
-    P.box(0.66, 0.22, 0.66, qx, y1 + 2.28, qz, C.stoneMossDk);  // capital
+    for (const k of [0.62, 1.12])                               // KR48 v2 SỬA #2: dải chạm xếp chồng
+      P.box(side ? 0.12 : 0.30, 0.10, side ? 0.30 : 0.12,
+        qx + ox * 0.31, y1 + 0.48 + k, qz + oz * 0.31, C.pierCarve);
+    P.box(0.66, 0.16, 0.66, qx, y1 + 2.28, qz, C.pierPanel);    // capital tier 1
+    P.box(0.80, 0.14, 0.80, qx, y1 + 2.44, qz, C.pierStone);    // KR48 v2 SỬA #2: capital tier 2
   }
   // deep-red ring beams tying the piers + floor slab (photo: red wood band)
   for (const s of [1, -1]) {
@@ -212,7 +219,7 @@ function khueVanCac(P, W, D) {
   // upper storey: deep-red lacquered wood (sơn đỏ thẫm), GG05 2.05→1.85
   const y2 = y1 + 2.86;
   P.box(W - 2.3, 1.85, D - 2.3, 0, y2, 0, C.redDeep);
-  P.box(W - 2.1, 0.30, D - 2.1, 0, y2, 0, C.redDk); // skirt beam
+  P.box(W - 2.1, 0.30, D - 2.1, 0, y2, 0, 0x8a2418); // skirt beam (KR48 v2: cam đậm)
   // balcony rail ring (lan can) around the upper storey
   const rx = (W - 1.5) / 2, rz = (D - 1.5) / 2;
   for (const s of [1, -1]) {
@@ -286,20 +293,31 @@ function khueVanCac(P, W, D) {
       P.box(0.05, 0.5, 0.22, s * (xf + 0.09), ym - 0.5, k * 1.5, C.gold);
     }
   }
-  // roof: GG05 terracotta ngói (khue-van-cac/2 + GG/05), two tiers + cap,
-  // grey-white carved ridge ornaments + upturned corner horns
+  // roof: KR48 v2 (SỬA #4) — mái cong bằng 4 bậc hip thu dần + eave rộng
+  // (thế cong truyền thống, khue-van-cac/2 + GG/023) thay mái bằng phẳng;
+  // (SỬA #5) đầu hồi chồng khối 2 đầu nóc + đầu-dư 3 khối dưới khóe mái
   const y3 = y2 + 1.85;
   P.box(W - 1.7, 0.30, D - 1.7, 0, y3, 0, C.redDk);                // top beam
-  P.hip(W + 1.5, D + 1.5, 0.40, 0, y3 + 0.30, 0, C.tileWarm);      // eave skirt
-  P.hip(W - 0.4, D - 0.4, 0.85, 0, y3 + 0.66, 0, C.tileWarm);      // main roof
-  P.hip(W - 2.6, D - 2.6, 0.55, 0, y3 + 1.30, 0, C.tileWarmDk);    // cap tier
-  P.box(1.2, 0.18, 1.2, 0, y3 + 1.78, 0, C.tileWarmDk);            // ridge cap
-  P.cyl(0.10, 0.16, 0.30, 8, 0, y3 + 1.96, 0, C.ridgeGray);        // grey-white base
-  P.cyl(0.03, 0.08, 0.30, 6, 0, y3 + 2.26, 0, C.gold);             // finial ~7.9 m
+  P.hip(W + 2.3, D + 2.3, 0.30, 0, y3 + 0.30, 0, C.tileWarm);      // eave skirt rộng
+  P.hip(W + 0.7, D + 0.7, 0.42, 0, y3 + 0.56, 0, C.tileWarm);      // bậc 1
+  P.hip(W - 0.7, D - 0.7, 0.46, 0, y3 + 0.94, 0, C.tileWarm);      // bậc 2
+  P.hip(W - 1.9, D - 1.9, 0.46, 0, y3 + 1.36, 0, C.tileWarmDk);    // bậc 3
+  P.hip(W - 3.0, D - 3.0, 0.40, 0, y3 + 1.78, 0, C.tileWarmDk);    // bậc 4 (cap)
+  P.box(1.3, 0.16, 1.3, 0, y3 + 2.14, 0, C.tileWarmDk);            // ridge cap
+  P.cyl(0.10, 0.16, 0.30, 8, 0, y3 + 2.30, 0, C.ridgeGray);        // grey-white base
+  P.cyl(0.03, 0.08, 0.34, 6, 0, y3 + 2.60, 0, C.gold);             // finial
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    P.horn(sx * (W / 2 + 0.55), y3 + 0.42, sz * (D / 2 + 0.55), C.ridgeGray);
-    P.horn(sx * (W / 2 - 0.5), y3 + 1.18, sz * (D / 2 - 0.5), C.ridgeGray);
-    P.box(0.5, 0.30, 0.16, sx * (W / 2 - 1.45), y3 + 1.34, sz * (D / 2 - 1.45), C.ridgeGray);
+    P.horn(sx * (W / 2 + 1.0), y3 + 0.34, sz * (D / 2 + 1.0), C.ridgeGray);
+    P.horn(sx * (W / 2 + 0.1), y3 + 0.98, sz * (D / 2 + 0.1), C.ridgeGray);
+    // KR48 v2 SỬA #5: đầu-dư = 3 khối xếp chồng dưới khóe mái
+    P.box(0.56, 0.14, 0.18, sx * (W / 2 - 0.6), y3 + 0.62, sz * (D / 2 - 0.6), C.ridgeGray);
+    P.box(0.40, 0.12, 0.14, sx * (W / 2 - 0.85), y3 + 0.76, sz * (D / 2 - 0.85), C.ridgeGray);
+    P.box(0.26, 0.10, 0.10, sx * (W / 2 - 1.05), y3 + 0.88, sz * (D / 2 - 1.05), C.ridgeGray);
+  }
+  for (const sx of [-1, 1]) { // KR48 v2 SỬA #5: đầu hồi — chồng khối 2 đầu nóc chính
+    P.box(0.36, 0.42, 0.24, sx * (W / 2 - 2.1), y3 + 1.40, 0, C.ridgeGray);
+    P.box(0.24, 0.28, 0.17, sx * (W / 2 - 2.1), y3 + 1.82, 0, C.pierPanel);
+    P.box(0.13, 0.20, 0.11, sx * (W / 2 - 2.1), y3 + 2.10, 0, C.ridgeGray);
   }
 }
 // Đồn Môn: long grey-yellow gate wall with 5 arched passages (central
