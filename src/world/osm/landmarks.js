@@ -600,18 +600,18 @@ function thapBut(P) {
   for (const [ex, ez] of [[1.9, 1.6], [-2.0, 1.4], [1.5, -2.0], [-1.6, -1.8], [0.2, 2.4]])
     rock(ex, 2.3, ez, 0.85, 1.1, 0.8, 1.1, RK[ex > 0 ? 2 : 4]);     // crest boulders
   P.box(3.0, 0.9, 3.0, 0, 2.9, 0, 0x7f867f);                        // stone plinth
-  let y = 3.8, w = 2.1;
+  let y = 3.8, w = 2.2;
   for (let i = 0; i < 6; i++) {
-    P.box(w, 1.44, w, 0, y, 0, i % 2 ? 0x939a94 : 0x8d948e);        // tier body
+    P.box(w, 1.5, w, 0, y, 0, i % 2 ? 0x9a948a : 0x918b81);         // tier body (KR54 v2: warm grey stone)
     for (let k = 0; k < 4; k++) {                                   // carved stone panels
       const a = k * Math.PI / 2, sn = Math.sin(a), cs = Math.cos(a);
-      P.box(w * 0.54, 1.0, 0.07, sn * (w / 2 + 0.02), y + 0.22, cs * (w / 2 + 0.02), 0x6b736f, a);
-      P.box(w * 0.42, 0.86, 0.07, sn * (w / 2 + 0.05), y + 0.3, cs * (w / 2 + 0.05), 0x868d87, a);
-      if ((i === 1 || i === 2) && (k === 0 || k === 2))             // GX50 red inscription
-        P.box(w * 0.15, 0.78, 0.05, sn * (w / 2 + 0.09), y + 0.3, cs * (w / 2 + 0.09), 0x9e2b25, a);
+      P.box(w * 0.54, 1.05, 0.07, sn * (w / 2 + 0.02), y + 0.22, cs * (w / 2 + 0.02), 0x6f6a62, a);
+      P.box(w * 0.42, 0.9, 0.07, sn * (w / 2 + 0.05), y + 0.3, cs * (w / 2 + 0.05), 0x8a847b, a);
+      if (k === 0 || k === 2)                                       // KR54 v2: red inscription on EVERY tier
+        P.box(w * 0.15, 0.82, 0.05, sn * (w / 2 + 0.09), y + 0.3, cs * (w / 2 + 0.09), 0x9e2b25, a);
     }
-    P.box(w + 0.26, 0.16, w + 0.26, 0, y + 1.44, 0, C.stoneDk);     // cornice band
-    y += 1.78; w *= 0.85;
+    P.box(w + 0.3, 0.18, w + 0.3, 0, y + 1.5, 0, C.stoneDk);        // cornice band
+    y += 1.84; w *= 0.82;                                           // KR54 v2: stronger taper
   }
   const yTop = y - 0.18;                                            // 14.30: cornice top
   P.box(1.05, 0.34, 1.05, 0, yTop, 0, 0x767d78);                    // abacus
@@ -638,19 +638,42 @@ function thapBut(P) {
     if (a > 1.2 && a < 2.2) continue;
     P.box(1.7, 0.5, 0.4, Math.sin(a) * 7.2, 0.25, Math.cos(a) * 7.2, 0x7f867f, a);
   }
+  // KR54 v2: stone stair climbing through the gate gap up to the plinth
+  for (let k = 0; k < 6; k++) {
+    const rr = 10.4 - k * 1.45, sy2 = 0.26 + k * 0.52;
+    P.box(2.4, 0.52, 1.5, Math.sin(1.7) * rr, sy2, Math.cos(1.7) * rr, k % 2 ? 0x8a847b : 0x918b81, 1.7);
+  }
   // GX50 canopy: great leaning tree arching over the shaft (thap-but/2)
   const lt = new T.CylinderGeometry(0.22, 0.5, 7.5, 7);
   lt.rotateZ(-0.75); lt.translate(-6.0, 3.0, -1.0); P.put(lt, C.trunk);
   for (const [cx2, cy2, cz2, cr] of [[-3.4, 6.2, -0.8, 2.2], [-2.0, 7.0, -0.3, 1.7], [-4.6, 5.4, -1.4, 1.5], [-1.0, 6.2, -1.0, 1.2]])
     P.ico(cr, cx2, cy2, cz2, cr > 1.6 ? C.leafA : C.leafC, 1.15, 0.85, 1.15);
-  for (const [tx2, tz2] of [[-6.5, -4.5], [5.5, -4.0]]) {           // rear round crowns
-    P.cyl(0.26, 0.36, 3.4, 6, tx2, 0, tz2, 0x6b4a32);
-    P.ico(2.2, tx2, 4.4, tz2, C.leafC, 1, 0.9, 1);
+  for (const [tx2, tz2] of [[-5.6, -3.8], [4.6, -3.4]]) {           // rear round crowns (KR54 v2: smaller, closer)
+    P.cyl(0.24, 0.32, 3.0, 6, tx2, 0, tz2, 0x6b4a32);
+    P.ico(1.6, tx2, 3.9, tz2, C.leafC, 1, 0.9, 1);
   }
   for (let k = 0; k < 5; k++) {                                     // bamboo clump behind
     const bx = 2.2 + (k % 3) * 0.5, bz = -6.2 - (k % 2) * 0.6;
     P.cyl(0.05, 0.07, 6.5 + (k % 3), 5, bx, 0, bz, C.leafA);
     P.ico(0.55, bx, 6.6 + (k % 3), bz, C.leafC, 1, 1.3, 1);
+  }
+  // KR54: paved apron + curb ring at the plot foot (thap-but/2,3: stone base
+  // around the mound, not open grass); gate gap kept open as the planter rim
+  for (let k = 0; k < 22; k++) {
+    const a = k / 22 * Math.PI * 2 + 0.2;
+    if (a > 1.2 && a < 2.2) continue;
+    P.box(2.9, 0.22, 0.5, Math.sin(a) * 9.6, 0, Math.cos(a) * 9.6, C.stoneDk, a);
+    P.box(2.6, 0.14, 2.6, Math.sin(a) * 11.1, 0, Math.cos(a) * 11.1, C.granite, a);
+  }
+  // KR54: street trees hugging the plot (thap-but/2,3: dense canopy at the
+  // tower base). Local space like the rear crowns above, palette hexes only.
+  for (let k = 0; k < 8; k++) {
+    const a = k / 8 * Math.PI * 2 + 0.45;
+    if (a > 1.1 && a < 2.3) continue;
+    const tx3 = Math.sin(a) * 12.6, tz3 = Math.cos(a) * 12.6;
+    P.cyl(0.24, 0.34, 3.6, 6, tx3, 0, tz3, 0x6b4a32);
+    P.ico(1.9, tx3, 4.3, tz3, k % 2 ? C.leafA : C.leafC, 1.1, 0.9, 1.1);
+    P.ico(1.3, tx3 + 0.9, 3.6, tz3 - 0.7, C.leafC, 1, 0.85, 1);
   }
 }
 
