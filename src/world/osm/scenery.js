@@ -889,6 +889,13 @@ function streetTrees(trees, rng, nav) {
     // the row stands on (W_WALK top 0.15 / W_KERB 0.10 / alley strip 0.03)
     const pitY = width >= 8 ? 0.152 : width >= 6.6 ? 0.102 : 0.032;
     trees.row(pts, width / 2 + 1.5, step, (x, z) => {
+      // KM53 (ruling 12/12): a wide-boulevard row offset (w/2+1.5, e.g.
+      // Nguyễn Chí Thanh 24 m) can overshoot onto a parallel neighbour road —
+      // trunks then stand mid-carriageway (seen on Phố Chùa Láng). Skip any
+      // base that falls inside a road carriageway; own-sidewalk rows keep
+      // (their offset w/2+1.5 stays outside the w/2+1 test).
+      const rd = roadAt(x, z);
+      if (rd[0] < rd[1] / 2 + 1.0) return;
       const accent = sp === 'phuong' ? (j++ % 4) === 1 : (j++ % 11) === 5;
       // N11 pit yaw/size from a coord hash — NOT rng(). HF01 rebase note: the
       // hf step overrides change per-row tree counts, so rng consumption shifts
