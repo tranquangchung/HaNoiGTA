@@ -14,6 +14,7 @@ import { buildPS10WestLake } from './ps10_westlake.js'; // PS10: đê Thanh Niê
 import { buildPX08Quangan } from './px08_quangan.js'; // PX08: Hồ Tây / Quảng An lakeside lamp rows (+2 draws)
 import { buildRiverbank } from './riverbank.js';
 import { buildRiverIsle } from './river_isle.js'; // N09: Red River bank + middle island
+import { buildRF07EastBank } from './longbien/rf07.js'; // RF07: Long Bien east bridgehead ke (+1 draw)
 import { treeLines, districtAt, roadAt, normName } from './profiles.js';
 import { onCarriageway } from './trunk_guard.js'; // TR01: trunk-on-carriageway guard
 
@@ -1072,6 +1073,14 @@ export function buildScenery({ THREE, TX, nav, colliders }) {
   if (px) out.add(px);
   buildRiverbank(T, S, trees, nav, rng); // R05: sông Hồng kè + walk + Bãi Giữa scrub
   streetTrees(trees, rng, nav);
+  // RF07 (WAVE 53): Long Bien EAST bridgehead ke — R05's river pick never
+  // selects this bank; frozen OSM-validated run, +1 draw (named mesh).
+  // Placed AFTER streetTrees on purpose: addWil/addBig draw from the shared
+  // rng (TR01 scale/yaw jitter), so this order keeps every baseline tree
+  // bit-identical; all 17 trunks verified against the live graph.json
+  // carriageway test (trunk_guard: 0 would be rejected).
+  const rf07 = buildRF07EastBank(T, mats, trees);
+  if (rf07) out.add(rf07);
 
   // N11: tree pits — one world-static InstancedMesh of dark soil squares
   // (+1 draw call total), at every street-tree trunk base laid by streetTrees
