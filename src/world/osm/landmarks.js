@@ -1472,15 +1472,27 @@ function opera(P, W, D) {
   for (const s of [-1, 1]) for (let i = 0; i < 12; i++) {             // side windows + pilasters, two floors
     const z = -D * 0.46 + i * D * 0.07;
     const wx = i > 4 && i < 8 ? W / 2 : W * 0.4;
-    if (i > 2) { P.box(0.12, 3.6, 1.5, s * (wx + 0.04), gh + 1.2, z, C.dark); P.box(0.12, 2.8, 1.5, s * (wx + 0.04), 1.2, z, C.dark); }
+    if (i > 2) {
+      P.box(0.12, 3.6, 1.5, s * (wx + 0.04), gh + 1.2, z, C.dark);
+      P.box(0.12, 2.8, 1.5, s * (wx + 0.04), 1.2, z, C.dark);
+      if (i > 4 && i < 8) { P.box(0.2, 0.2, 1.9, s * (wx + 0.06), gh + 4.84, z, T_); P.box(0.24, 0.16, 1.9, s * (wx + 0.06), gh + 1.0, z, T_); }  // GZ12 (SUA#2): lintel above + sill below the upper window (y = base)
+    }
     P.box(0.35, H * 0.7, 0.8, s * wx, 0, z + D * 0.035, T_);
+  }
+  for (let i = 0; i < 7; i++) {                                       // GZ12 (SAI#1): rear wall bays, ref GJ/027.jpg side windows
+    const x = -W * 0.32 + i * W * 0.1067, zb = -D * 0.5 - 0.05;        // auditorium rear face sits at -D*0.5
+    P.box(1.9, 3.5, 0.14, x, gh + 1.1, zb, T_);
+    P.box(1.5, 3.1, 0.18, x, gh + 1.3, zb - 0.02, C.dark);
+    P.box(2.1, 0.24, 0.22, x, gh + 4.75, zb - 0.04, T_);
+    P.box(1.5, 2.4, 0.18, x, 1.3, zb - 0.02, C.dark);
+    P.box(1.9, 0.16, 0.2, x, 1.12, zb - 0.04, T_);
   }
   // front block: recessed five-bay loggia between two pavilions (PV05)
   const bd = 11;
   P.box(W, H - 0.5, bd - 3.6, 0, 0, zf - 3.6 - (bd - 3.6) / 2, YL);
   P.box(W + 0.06, H - gh - 1.0, bd - 3.4, 0, gh + 0.5, zf - 3.5 - (bd - 3.4) / 2, YU);  // PV05 upper storey: ivory-cream wall
   P.box(lw, gh, 3.6, 0, 0, zf - 1.8, Y);                              // loggia floor over the arcade
-  for (let k = 1; k < 6; k++) P.box(W + 0.12, 0.1, 0.4, 0, k * gh / 6, zf - 0.14, 0xb98d35); // rustication
+  for (let k = 1; k < 6; k++) P.box(W + 0.12, 0.1, 0.4, 0, k * gh / 6, zf - 0.14, 0xc7a144); // GZ12: subtle plaster channel (tham van SAI#5: 0xb98d35 read as wood grain)
   P.box(W + 0.6, 0.5, 4.6, 0, gh - 0.1, zf - 2, T_);
   for (let i = 0; i < 5; i++) {
     const x = (i - 2) * lw / 5;
@@ -1540,12 +1552,12 @@ function opera(P, W, D) {
   for (const s of [-1, 1]) {
     const px = s * (W / 2 - pw / 2);
     P.box(pw, 1.5, pw, px, H + 0.1, zf - pw / 2 - 0.2, T_);
-    const dw = Math.min(pw * 0.92, D * 0.22), dh = Math.min(pw * 0.62, D * 0.15);   // dome capped by depth, not facade width
+    const dw = Math.min(pw * 0.98, D * 0.25), dh = Math.min(pw * 0.66, D * 0.17);   // GZ12 (SUA#1): larger dome mass, still capped by depth
     dome(px, zf - pw / 2 - 0.2, dw, H + 1.6, dh);
     for (const a of [-1, 1]) P.ico(0.5, px + a * (pw / 2 - 0.4), H + 2.1, zf - 0.4, T_);
-    dome(s * W * 0.33, -D * 0.05, Math.min(W * 0.09, D * 0.14), H * 0.86 + 0.8, Math.min(W * 0.06, D * 0.1));  // PV05 side-wing mansard
+    dome(s * W * 0.33, -D * 0.05, Math.min(W * 0.11, D * 0.17), H * 0.86 + 0.8, Math.min(W * 0.075, D * 0.125));  // GZ12: side-wing mansard mass
   }
-  dome(0, zf - bd * 0.9, Math.min(lw * 0.34, D * 0.2), H + 0.6, Math.min(lw * 0.22, D * 0.13));
+  dome(0, zf - bd * 0.9, Math.min(lw * 0.4, D * 0.26), H + 0.6, Math.min(lw * 0.26, D * 0.17));  // GZ12 (SUA#1): central dome mass
   P.cyl(0.07, 0.09, 8, 6, 0, H + 3, zf - 4, 0x8c8c88);
   P.box(2.6, 1.7, 0.06, 1.35, H + 9, zf - 4, C.flag);
   // forecourt steps + slim apron (no floating facade). The facade now fronts
@@ -1564,7 +1576,7 @@ function opera(P, W, D) {
   const PL = { curb: 0xd9d5cb, leaf: 0x3f7a35, leaf2: 0x4f8a3c, fl: 0xb02a1e, fl2: 0xd9a441, lamp: 0x26262a, globe: 0xf2eede, pave: 0xb0aa9c, paveB: 0x9f998c, path: 0xcac4b4, trunk: 0x5a4330, soil: 0x6b4a32 };
   P.box(4.2, 0.16, 6.4, 0, 0, zf + 8, PL.pave);                       // island paving over the mid path strip
   for (const s of [-1, 1]) P.box(1.6, 0.15, 6.4, s * 4.0, 0, zf + 8, PL.path);   // detour bands around the island
-  for (const jz of [zf + 4.6, zf + 12.2]) P.box(26, 0.17, 0.5, 0, 0, jz, PL.paveB);  // paving joint bands
+  for (const jz of [zf + 4.6, zf + 12.2]) P.box(22, 0.17, 0.5, 0, 0, jz, PL.paveB);  // paving joint bands (GZ12: 22 wide to clear the parterres)
   P.cyl(3.1, 3.2, 0.42, 20, 0, 0, zf + 8, PL.curb);                   // island curb ring
   P.cyl(2.8, 2.8, 0.52, 20, 0, 0, zf + 8, PL.soil);
   for (let k = 0; k < 6; k++) { const a = k * 1.0472; P.ico(0.72, Math.cos(a) * 1.7, 0.9, zf + 8 + Math.sin(a) * 1.7, k % 2 ? PL.leaf : PL.leaf2); }
@@ -1579,6 +1591,8 @@ function opera(P, W, D) {
     P.ico(1.45, tx + s * 1.35, 4.25, tz + 0.65, PL.leaf2);
     P.ico(1.35, tx - s * 1.15, 4.5, tz - 0.75, PL.leaf2);
     P.ico(1.15, tx, 6.25, tz + 0.3, PL.leaf);
+    P.ico(0.95, tx + s * 0.55, 5.55, tz - 0.45, PL.leaf2);              // GZ12 (SUA#3): extra blobs, rounder canopy
+    P.ico(0.8, tx - s * 0.5, 4.05, tz + 0.85, PL.leaf);
     for (let k = 0; k < 5; k++) P.ico(0.26, tx + Math.cos(k * 1.2566) * 1.75, 0.55, tz + Math.sin(k * 1.2566) * 1.75, k % 2 ? PL.fl : PL.fl2);
   }
   for (const s of [-1, 1]) {
@@ -1591,6 +1605,85 @@ function opera(P, W, D) {
       P.ico(0.14, lx + 0.45, 3.42, lz, PL.globe);
       P.cyl(0.02, 0.1, 0.35, 6, lx, 3.72, lz, PL.lamp);
     }
+  }
+  // GZ12 (tham van v10 SAI#3 + SUA#5): black iron fence on ivory piers + grand
+  // central gate on the axis — refs GJ/06.jpg (iron fence enclosing the grounds),
+  // GJ/05.jpg, thamkhao/nha-hat-lon/1.jpg. OSM-current-state constraint (probe
+  // roads3, tiles 1,0/1,1): service alleys — drivable per graph.json (service
+  // edges in buildRoadSegs) — hug the building at lz 21.1..25.1 (front),
+  // -25.6..-21.6 (rear) and lx -47.2..-43.8 (left); the right side is the
+  // footway corridor lx 43.1..44.9 + the Trang Tien secondary chain. A full
+  // rectangle would put iron through carriageways (PV05 trap class), so the
+  // fence = front entrance system in the clear corridor (lz 33.35: east end
+  // stops at lx 21, before the footway chord crosses at lx ~24.7, perp margin
+  // >= 1.2 m) + a rear
+  // segment at lz -26.3 (south of the rear alley edge); side returns omitted
+  // where the alleys cross the plot boundary. Merged into the caller's
+  // vertex-coloured bucket -> +0 draw calls; no colliders (y10/gj01 precedent).
+  const IR = 0x23262a, ST = 0x94908a, FZ0 = -26.3, FZ1 = zf + 13;
+  const pier = (x, z) => {
+    P.box(0.5, 1.5, 0.5, x, 0, z, T_);
+    P.box(0.66, 0.14, 0.66, x, 1.52, z, SL);
+    P.box(0.6, 0.12, 0.6, x, 1.65, z, T_);
+  };
+  const bay = (x0, z0, x1, z1) => {                                    // bars + 2 rails between two piers (runs are axis-aligned: no rotateY — it orbits the world origin)
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const n = Math.max(2, Math.round(len / 0.7));
+    const ax = Math.abs(x1 - x0) >= Math.abs(z1 - z0);
+    for (let i = 1; i < n; i++) {
+      const t = i / n, bx = x0 + (x1 - x0) * t, bz = z0 + (z1 - z0) * t;
+      P.box(0.06, 1.15, 0.06, bx, 0, bz, IR);
+    }
+    for (const ry of [0.55, 1.12]) {
+      if (ax) P.box(len, 0.07, 0.07, (x0 + x1) / 2, ry, (z0 + z1) / 2, IR);
+      else P.box(0.07, 0.07, len, (x0 + x1) / 2, ry, (z0 + z1) / 2, IR);
+    }
+  };
+  const run = (x0, z0, x1, z1, n) => {
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
+      pier(x, z);
+      if (i < n) bay(x, z, x0 + (x1 - x0) * (i + 1) / n, z0 + (z1 - z0) * (i + 1) / n);
+    }
+  };
+  run(-W / 2 - 5, FZ1, -5.5, FZ1, 18);                                 // front, left of the gate
+  run(5.5, FZ1, 21, FZ1, 8);                                           // front, right: stops before the footway chord (crosses lz 33.35 at lx ~24.7, perp margin >= 1.2)
+  run(-42.5, FZ0, 41.5, FZ0, 38);                                      // rear: south of the rear alley edge (-25.6), clear of both alley corridors
+  for (const s of [-1, 1]) {                                           // grand gate piers + closed iron leaves on the axis
+    const gx = s * 4.983;                                              // inside the 5.5 run ends; leaves span 0.15..4.55
+    P.box(0.8, 2.4, 0.8, gx, 0, FZ1, T_);
+    P.box(1.0, 0.16, 1.0, gx, 2.42, FZ1, SL);
+    P.cyl(0.1, 0.34, 0.7, 8, gx, 2.56, FZ1, GD);
+    for (const ry of [0.35, 0.9, 1.45]) P.box(4.4, 0.08, 0.08, s * 2.35, ry, FZ1, IR);
+    for (let k = 0; k < 7; k++) P.box(0.06, 1.5, 0.06, s * (0.35 + k * 0.62), 0, FZ1, IR);
+    P.ico(0.14, s * 2.35, 1.62, FZ1, GD);
+  }
+  // GZ12 (SAI#4 + SUA#3): planned flower parterres in the front garden, refs
+  // GJ/027.jpg (lantana beds), GJ/025.jpg. Hedge rim + soil + flowers + shrubs.
+  // One bed per side at cx +-19, width 10.5, cz = zf+9: clears the y10 flower
+  // boxes (12.45/35.37, 29.95), the PV05 island + trees (|x| <= 11.8), the
+  // lamps (4.2), the front alley edge (lz 25.1) and the footway chord — the
+  // old +-31 beds at zf+10 sat on the chord and the y10 box at 35.37.
+  for (const s of [-1, 1]) {
+    const cx = s * 19, cz = zf + 9;
+    P.box(10.5, 0.34, 0.35, cx, 0, cz - 2.5, PL.leaf2);
+    P.box(10.5, 0.34, 0.35, cx, 0, cz + 2.5, PL.leaf2);
+    P.box(0.35, 0.34, 5.35, cx - 5.075, 0, cz, PL.leaf2);
+    P.box(0.35, 0.34, 5.35, cx + 5.075, 0, cz, PL.leaf2);
+    P.box(10.1, 0.16, 4.6, cx, 0.1, cz, PL.soil);
+    for (let k = 0; k < 10; k++) P.ico(0.26, cx - 4.5 + (k % 5) * 2.25, 0.42, cz + (k < 5 ? -1.1 : 1.1), k % 2 ? PL.fl : PL.fl2);
+    P.ico(0.6, cx - 3.2, 0.5, cz, PL.leaf);
+    P.ico(0.6, cx + 3.2, 0.5, cz, PL.leaf);
+  }
+  // GZ12 (SUA#5): stone benches flanking the gate axis, facing the facade
+  // (backrest on +lz) — refs GJ/025.jpg (plaza furniture), GJ/05.jpg. Street
+  // lamps already exist above (|x| 4.2); gj01 has the wing benches.
+  for (const s of [-1, 1]) {
+    const bx = s * 7.5, bz = 31.75;
+    P.box(0.16, 0.42, 0.5, bx - 0.8, 0, bz, ST);
+    P.box(0.16, 0.42, 0.5, bx + 0.8, 0, bz, ST);
+    P.box(1.9, 0.1, 0.55, bx, 0.42, bz, ST);
+    P.box(1.9, 0.55, 0.1, bx, 0.52, bz + 0.24, ST);
   }
 }
 
