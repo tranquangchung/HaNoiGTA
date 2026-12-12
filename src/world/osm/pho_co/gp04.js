@@ -219,8 +219,12 @@ function fill(ctx, group, geos, cols, D) {
   qg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 3));
   qg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 2), 2));
   geos.push(qg);
-  // statics merged
-  const sg = mergeGeometries(geos);
+  // statics merged — GX90/BUG9623: normalize index state first (the qg vquad
+  // soup is non-indexed; a mixed index flip makes mergeGeometries return null,
+  // leaving Mesh(null) in the scene). Same idiom as decor.js/decor_gom.js.
+  const src = geos.map((g) => (g.index ? g.toNonIndexed() : g));
+  const sg = mergeGeometries(src, false);
+  src.forEach((g, i) => { if (g !== geos[i]) g.dispose(); });
   geos.forEach((g) => { if (g !== sg) g.dispose(); });
   const sm = new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   sm.name = 'gp04-statics'; group.add(sm);
