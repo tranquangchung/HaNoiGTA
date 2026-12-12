@@ -61,6 +61,7 @@ import './landmarks_x/pu07_trang_tien_plaza.js'; // PU07: Tràng Tiền Plaza re
 import { makeStreetKit } from './street.js';
 import { makeDecorKit } from './decor.js';
 import { hf04Wire } from './hf04_life.js'; // HF04: runtime pavement life merged into the decor kit
+import { buildPt08 } from './pho_co/pt08.js'; // PT08 WAVE 22: Hàng Gai/Hàng Đào silk-strip props
 import { at12Wire } from './at12_breakfast.js'; // AT12: WAVE 25 Hang Ga / Hang Bong breakfast vendors (must run AFTER hf04Wire)
 import { buildParkFurniture } from './parks.js'; // Z12: trees/benches/paths in OSM green parks
 import { makePlotsKit } from './plots.js'; // B02: JSON plot-fill dressing (yard/tree/alley_house), mirrors the decor kit lifecycle
@@ -1544,6 +1545,7 @@ export async function buildOsmCity(THREE, opts) {
     glob.add(buildPark(THREE)); // CV02: embankment, promenade, trees, benches, lamps, board
     glob.add(buildPark1(THREE)); // CV01: curbs, promenade, railing, trees, benches, board
     glob.add(buildParkCv04(THREE).group); // WAVE 8 CV04: Hồ Xã Đàn park furniture
+    glob.add(buildPt08(THREE).group); // PT08: silk strip — awnings, fabric, mannequins, lanterns
     glob.add(buildParks5(THREE)); // CV05: footpaths, trees, benches, lamps, railing, boards
     glob.add(buildPark6(THREE)); // CV06 (fp3) WAVE 8: four flower gardens
     glob.add(buildPark07(THREE)); // CV07: curb, promenade, entrance paths, trees, benches, lamps, boards
