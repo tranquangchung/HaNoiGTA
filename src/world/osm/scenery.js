@@ -11,6 +11,7 @@ import { lakeShores } from './lake_shores.js';
 import { buildHF07Shores } from './hf07_shores.js'; // HF07: lake-shore furniture + leaning liễu/lộc vừng
 import { px04ShoreFix } from './px04_shore_fix.js'; // PX04: suppress shore furniture in water / inside buildings
 import { buildPS10WestLake } from './ps10_westlake.js'; // PS10: đê Thanh Niên causeway + Trần Quốc lotus/water edge
+import { buildPX08Quangan } from './px08_quangan.js'; // PX08: Hồ Tây / Quảng An lakeside lamp rows (+2 draws)
 import { buildRiverbank } from './riverbank.js';
 import { buildRiverIsle } from './river_isle.js'; // N09: Red River bank + middle island
 import { treeLines, districtAt, roadAt, normName } from './profiles.js';
@@ -1063,6 +1064,12 @@ export function buildScenery({ THREE, TX, nav, colliders }) {
   // probe-corrected water edge at the Trấn Quốc notch (+1 draw call, own module)
   const ps10 = buildPS10WestLake({ THREE: T, westRing: westRing(nav) });
   if (ps10) out.add(ps10);
+  // PX08 (WAVE 27): lamp rows on the Quảng An / Tay Ho shore — the west_lake
+  // zone's 400 m band of the Hồ Tây loop. Ho Tay had no lamps before (lakeside
+  // is Hoan Kiem only; the lamps_main loop-road pass is dead code), and paths
+  // + shade trees are already covered by westShore / hf07 / parks.
+  const px = buildPX08Quangan({ THREE: T, nav });
+  if (px) out.add(px);
   buildRiverbank(T, S, trees, nav, rng); // R05: sông Hồng kè + walk + Bãi Giữa scrub
   streetTrees(trees, rng, nav);
 
