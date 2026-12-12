@@ -31,6 +31,7 @@ import { buildMetro } from './metro.js';
 import { initPhoCo } from './pho_co/index.js'; // PC01 (WAVE 18): Old Quarter registry root — missing in v9 assembly, ReferenceError killed every OSM boot
 import { setPlaces, placeHide, buildPlaces } from './places.js';
 import { hf03SetSchools, hf03TakeSchools, hf03CivicExtra, hf03Colliders, hf03YardRings } from './hf03_schools.js'; // HF03: real primary schools around Hoan Kiem
+import { buildPs08Citadel } from './ps08_citadel.js'; // PS08 (WAVE 21): Thang Long Citadel detail — Doan Mon plaque, flag-tower kerbs, Kinh Thien ruin course
 import { parkHide, buildPark } from './parks/cv02.js'; // CV02 Indira Gandhi park grounds
 import { parkHide5, buildParks5 } from './parks/cv05.js'; // CV05 four gardens grounds
 import { parkHide1, buildPark1 } from './parks/cv01.js'; // CV01 Vườn bách thảo grounds
@@ -1428,6 +1429,7 @@ export async function buildOsmCity(THREE, opts) {
     }
     group.add(glob);
     group.add(buildFarSkyline(THREE, { isWater, groundY, colliders, roadCheck: (x, z, half) => nearRoad(x, z, half) })); // E02: past loaded tiles; AU10 roadCheck
+    group.add(buildPs08Citadel(THREE, lmData)); // PS08 (WAVE 21): citadel detail on the OSM rings; static like E02; +<=3 draws, no colliders
     // PC01 (WAVE 18): Old Quarter registry root — NOT inside glob (dynamic, streamed)
     phoCo = initPhoCo({ THREE, colliders, isWater, groundY, removeColliders });
     group.add(phoCo.root);
