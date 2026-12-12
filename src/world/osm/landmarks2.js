@@ -496,6 +496,22 @@ function quanThanh(P, W, D) {
     P.box(0.9, 0.3, D - 0.6, s * (W / 2 - 0.25), wy, 0, C.tileDk);
     for (const t of [-0.28, 0, 0.28])
       P.box(0.62, wy, 0.5, s * (W / 2 - 0.25), 0, t * D, PATCH);  // pilasters
+    // openwork lattice parapet on front + side wall tops (photo 3: hoa van dai;
+    // back wall skipped - hidden behind the main hall, keeps model <= ~250 prims)
+    P.box(segW, 0.5, 0.18, s * (gw / 2 + segW / 2), wy + 0.3, D / 2 - 0.25, 0x6f685c);
+    {
+      const n = Math.max(2, Math.round(segW / 1.2));
+      for (let k = 0; k <= n; k++)
+        P.box(0.22, 0.5, 0.24, s * (gw / 2 + segW / 2) - segW / 2 + k * segW / n, wy + 0.3, D / 2 - 0.25, C.white);
+    }
+    P.box(segW, 0.08, 0.22, s * (gw / 2 + segW / 2), wy + 0.8, D / 2 - 0.25, C.white);
+    P.box(0.18, 0.5, D - 1.4, s * (W / 2 - 0.25), wy + 0.3, 0, 0x6f685c);
+    {
+      const n = Math.max(2, Math.round((D - 1.4) / 1.2));
+      for (let k = 0; k <= n; k++)
+        P.box(0.24, 0.5, 0.22, s * (W / 2 - 0.25), wy + 0.3, -(D - 1.4) / 2 + k * (D - 1.4) / n, C.white);
+    }
+    P.box(0.22, 0.08, D - 1.4, s * (W / 2 - 0.25), wy + 0.8, 0, C.white);
   }
   P.box(W, 0.5, 0.56, 0, 0, -D / 2 + 0.25, ST);                   // back wall
   P.box(W, wy - 0.5, 0.5, 0, 0.5, -D / 2 + 0.25, LIME);
@@ -519,14 +535,21 @@ function quanThanh(P, W, D) {
     P.box(1.0, 0.5, 1.0, cx, 0, cz, STD);
     P.box(0.72, gh + 0.6, 0.72, cx, 0.5, cz, ST);
     P.box(0.5, 1.7, 0.1, cx, 1.1, cz + 0.38, STD);
+    P.box(0.07, 1.6, 0.34, cx + s * 0.4, 1.15, cz, 0x26221c);       // vertical inscription band
     P.box(0.95, 0.3, 0.95, cx, gh + 0.8, cz, STD);
     P.ico(0.3, cx, gh + 1.35, cz, ST, 1, 1.35, 1);
     P.ico(0.16, cx, gh + 1.78, cz, ST, 1, 1.2, 1);
   }
   // carved frieze band + terrace rail between storeys
   P.box(gw + 0.6, 0.45, 2.9, 0, gh, gz, PATCH);
-  P.box(gw + 0.6, 0.09, 0.12, 0, gh + 0.85, gz + 1.42, 0x6a7d52);
-  P.box(gw + 0.6, 0.09, 0.12, 0, gh + 0.5, gz + 1.42, 0x6a7d52);
+  // terrace balustrade: dark-green lattice panel between white posts (photo 1)
+  P.box(gw + 0.2, 0.6, 0.08, 0, gh + 0.45, gz + 1.4, 0x3d5c4a);
+  {
+    const nP = Math.max(4, Math.round(gw / 1.05));
+    for (let k = 0; k <= nP; k++)
+      P.box(0.12, 0.85, 0.12, -gw / 2 + 0.2 + k * (gw - 0.4) / nP, gh + 0.45, gz + 1.42, C.white);
+    P.box(gw + 0.5, 0.1, 0.16, 0, gh + 1.3, gz + 1.46, C.white);
+  }
   // upper storey: central arch + niches, hoanh phi plaque on gold frame
   const uy = gh + 0.45, tw = gw * 0.66;
   P.box(tw, 2.5, 2.3, 0, uy, gz, LIME);
@@ -534,6 +557,19 @@ function quanThanh(P, W, D) {
   for (const s of [-1, 1]) P.arch(0.6, 0.9, s * tw * 0.3, uy + 0.6, gz + 1.17);
   P.box(1.9, 0.95, 0.1, 0, uy + 1.35, gz + 1.18, C.gold);
   P.box(1.7, 0.75, 0.14, 0, uy + 1.45, gz + 1.2, 0x26221c);
+  // bronze bell hung in the open central bay of the tower (photo 1: chuong);
+  // sits IN FRONT of the flat dark arch plane (GY05 trap) and clear of the rail
+  {
+    const bz = gz + 1.18;
+    P.box(0.07, 0.75, 0.07, 0, 5.5, gz + 1.27, 0x4a4038);           // hanger rod
+    P.cyl(0.15, 0.2, 0.67, 10, 0, 4.88, bz, 0x6a5a30);              // bell body
+    P.cyl(0.22, 0.22, 0.06, 10, 0, 4.83, bz, 0x4a4038);             // rim
+    P.ico(0.07, 0, 4.77, bz, 0x4a4038);                             // clapper
+  }
+  for (const s of [-1, 1]) {                                        // seal medallions
+    P.ico(0.27, s * gw * 0.3, 3.05, gz + 1.36, C.white, 1, 1, 0.3);
+    P.ico(0.16, s * gw * 0.3, 3.05, gz + 1.45, 0x26221c, 1, 1, 0.22);
+  }
   // roofs: thin hips, ridge with du-head curls, upturned corner horns
   P.hip(gw + 1.8, 3.6, 0.6, 0, uy, gz, C.tileDk);                 // wing roof
   P.hip(tw + 1.3, 3.1, 0.85, 0, uy + 2.5, gz, C.tile);            // tower roof
@@ -542,6 +578,26 @@ function quanThanh(P, W, D) {
   P.cyl(0.05, 0.11, 0.42, 6, 0, uy + 3.5, gz, C.gold);            // centre finial
   for (const sx of [-1, 1]) for (const sz of [-1, 1])
     P.horn(sx * (gw / 2 + 0.7), uy + 0.3, gz + sz * 1.6, C.tileDk);
+  for (const s of [-1, 1]) {                                        // white stacked gable scrolls (photo 1)
+    P.box(0.42, 0.5, 2.3, s * (gw / 2 + 0.66), uy + 0.12, gz, C.white);
+    P.horn(s * (gw / 2 + 0.66), uy + 0.62, gz + 0.95, C.white);
+    P.horn(s * (gw / 2 + 0.66), uy + 0.62, gz - 0.95, C.white);
+  }
+  // roadside signpost (left) + stone stele on a red base (right), photo 1
+  {
+    const sz2 = D / 2 + 0.55;
+    P.box(0.3, 2.3, 0.3, -gw / 2 - 1.5, 0, sz2, C.white);
+    P.box(1.5, 0.72, 0.14, -gw / 2 - 1.5, 1.45, sz2 + 0.1, 0x26221c);
+    for (const y0 of [1.58, 1.74, 1.9])
+      P.box(1.15, 0.09, 0.05, -gw / 2 - 1.5, y0, sz2 + 0.19, C.gold);
+    P.hip(1.9, 0.75, 0.3, -gw / 2 - 1.5, 2.24, sz2, C.tileDk);
+    P.box(0.5, 0.16, 0.2, -gw / 2 - 1.5, 2.5, sz2, C.white);        // cap finial
+    P.box(1.05, 0.5, 0.75, gw / 2 + 1.5, 0, sz2, 0x8a3a2a);         // stele: red base
+    P.box(0.75, 1.2, 0.22, gw / 2 + 1.5, 0.5, sz2, STD);            // stele body
+    P.ico(0.37, gw / 2 + 1.5, 1.66, sz2, STD, 1, 0.55, 0.5);        // rounded top
+    P.box(0.9, 0.12, 0.36, gw / 2 + 1.5, 1.84, sz2, C.tileDk);      // cap
+    P.box(0.4, 0.85, 0.06, gw / 2 + 1.5, 0.72, sz2 + 0.13, 0x26221c);
+  }
   // main hall at the back: platform, plaster walls on stone base, red columns,
   // thinner two-hip tile roof with ridge curls + white gable swirls
   const hw = W * 0.56, hd = D * 0.36, hz = -D * 0.2;
@@ -589,8 +645,26 @@ function quanThanh(P, W, D) {
     P.ico(0.95 * sc, tx - 0.9 * sc, 2.7 * sc, tz + 0.35 * sc, leafQ[qi % 4], 1, 0.9, 1);
     P.ico(0.75 * sc, tx + 0.85 * sc, 3.85 * sc, tz - 0.3 * sc, leafQ[(qi + 2) % 4], 1, 1.05, 1);
   }
-  P.cyl(0.5, 0.62, 0.9, 8, 0, 0.1, D * 0.18, C.stoneDk);
-  P.cyl(0.62, 0.5, 0.18, 8, 0, 1.0, D * 0.18, 0x8a6a42);
+  // bronze tripod censer on a stone dais + pair of stone lanterns flanking the
+  // axis (task scope: huong dinh; no photo -> stylised, not a claim)
+  {
+    const bz = D * 0.18;
+    P.box(1.7, 0.4, 1.7, 0, 0.08, bz, C.stoneDk);
+    for (const a of [1.57, 3.67, 5.77])
+      P.cyl(0.08, 0.11, 0.42, 6, Math.cos(a) * 0.34, 0.46, bz + Math.sin(a) * 0.34, 0x4a4038);
+    P.cyl(0.5, 0.4, 0.62, 10, 0, 0.82, bz, 0x6a5a30);               // body
+    P.cyl(0.56, 0.53, 0.1, 10, 0, 1.44, bz, 0x4a4038);              // rim
+    P.cyl(0.1, 0.48, 0.3, 10, 0, 1.54, bz, 0x6a5a30);               // domed lid
+    P.ico(0.09, 0, 1.9, bz, 0x4a4038);                              // knob
+    P.box(0.07, 0.28, 0.16, 0.52, 1.42, bz, 0x4a4038);              // handles
+    P.box(0.07, 0.28, 0.16, -0.52, 1.42, bz, 0x4a4038);
+    for (const s of [-1, 1]) {                                      // stone lanterns
+      P.cyl(0.11, 0.15, 1.0, 6, s * 2.0, 0.1, bz - 0.5, ST);
+      P.box(0.4, 0.34, 0.4, s * 2.0, 1.1, bz - 0.5, STD);
+      P.box(0.52, 0.12, 0.52, s * 2.0, 1.44, bz - 0.5, ST);
+      P.box(0.09, 0.12, 0.09, s * 2.0, 1.56, bz - 0.5, STD);
+    }
+  }
 }
 
 // Metropole (WL03): 4-storey white French colonial hotel. Facade block with
