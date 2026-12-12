@@ -20,7 +20,7 @@ const C = {
   aged: 0xb7ab8a, dark: 0x1d1a17, lacquer: 0xb02a1e, lacquerDk: 0x7a1c14, gold: 0xd9a441,
   tile: 0x5b4e44, tileDk: 0x463c35, slate: 0x4c5056, grass: 0x5f8a43, grassDk: 0x4d7536,
   leafA: 0x3f7a35, leafB: 0x4f8a3c, leafC: 0x2f6a2e, trunk: 0x5a4330, white: 0xe9e4d6,
-  church: 0xd6cfc0, churchDk: 0x77746c, cream: 0xe2d3a3, brick: 0x9c5038, granite: 0xaaa69c,
+  church: 0x8f8f8a, churchDk: 0x77746c, cream: 0xe2d3a3, brick: 0x9c5038, granite: 0xaaa69c, // church: GH55 aged grey brick
   flag: 0xd8261c, post: 0xd2cbb8,
 };
 
@@ -717,6 +717,9 @@ function church(P, W, D) {
   // ref: Commons "Hanoi St Joseph's cathedral.jpg" — towers take ~1/3 of the
   // facade each, flat crenellated tops, rows of lancet triplets
   const tw = Math.max(6.4, W * 0.36), tz = D / 2 - tw / 2, tx = W / 2 - tw / 2, TH = 31.5;
+  // GH55: weathered aged-grey brick walls (photos GB/02, GB/013): dark rain streaks,
+  // whitewash patches, grime skirt, moss at the base. Vertex-colour bucket -> +0 draws.
+  const WST1 = 0x4a4a44, WST2 = 0x35352f, WPATCH = 0xc6c6bf, WGRIME = 0x5c5b54, WMOSS = 0x55603f;
   for (const s of [-1, 1]) {
     P.box(tw, TH, tw, s * tx, 0, tz, C.church);
     for (const y of [7.5, 14.5, 21.5, 28.5]) P.box(tw + 0.3, 0.4, tw + 0.3, s * tx, y, tz, C.churchDk);
@@ -727,6 +730,24 @@ function church(P, W, D) {
       P.box(0.45, 1.1, 0.45, s * tx - tw / 2 + 0.3 + k * (tw - 0.6) / 6, TH, tz + e * (tw / 2 - 0.25), C.churchDk);
     for (const cx of [-1, 1]) for (const cz of [-1, 1])
       P.box(0.7, 2.2, 0.7, s * tx + cx * (tw / 2 - 0.35), TH, tz + cz * (tw / 2 - 0.35), C.churchDk);
+    // GH55 tower weathering: grime skirt, front + outer-side rain streaks, limewash
+    // patches, moss. Offsets +0.04..0.05 sit proud of the wall (no z-fight), behind
+    // the +0.15 band cornices so streaks read as running under the string courses.
+    const fx = s * tx, fz = tz + tw / 2, ox = s * (tx + tw / 2);
+    P.box(tw + 0.08, 0.8, tw + 0.08, fx, 0, tz, WGRIME);
+    for (const [dx, w, h, y0, col] of [
+      [-0.40 * tw, 0.34, 27.5, 1.0, WST1], [-0.135 * tw, 0.42, 20.0, 8.6, WST2],
+      [0.135 * tw, 0.30, 27.5, 1.0, WST1], [0.40 * tw, 0.40, 13.5, 15.6, WST2],
+    ]) P.box(w, h, 0.08, fx + dx, y0, fz + 0.04, col);
+    for (const [dz, w, h, y0, col] of [
+      [-0.30 * tw, 0.36, 26.0, 1.2, WST1], [0.10 * tw, 0.30, 18.5, 8.8, WST2],
+    ]) P.box(0.08, h, w, ox + s * 0.04, y0, tz + dz, col);
+    P.box(1.2, 1.9, 0.06, fx - 0.27 * tw, 2.0, fz + 0.05, WPATCH);
+    P.box(1.2, 1.6, 0.06, fx, 13.4, fz + 0.05, WPATCH);
+    P.box(1.2, 1.5, 0.06, fx - 0.27 * tw, 20.3, fz + 0.05, WPATCH);
+    P.box(0.06, 1.8, 1.3, ox + s * 0.05, 5.2, tz - 0.05 * tw, WPATCH);
+    P.box(0.9, 1.2, 0.06, fx - 0.27 * tw, 0.15, fz + 0.05, WMOSS);
+    P.box(0.06, 1.0, 0.8, ox + s * 0.05, 0.15, tz - 0.15 * tw, WMOSS);
   }
   // clock under the central gable + Regina Pacis statue in the forecourt
   // PV23: prominent round clock (white face, dark rim, hands) on the gable face
@@ -765,6 +786,15 @@ function church(P, W, D) {
   const fw = W - 2 * tw;
   P.box(fw, 20, 2.2, 0, 0, D / 2 - 1.1, C.church);                   // central facade
   P.gable(2.2, fw, 4.5, 0, 20, D / 2 - 1.1, C.church, Math.PI / 2);
+  // GH55 facade weathering: grime skirt, streaks under the flanking lancet sills,
+  // limewash patches high on the wall, moss at the corners (positions relative to
+  // fw so they stay on the wall for any footprint width).
+  P.box(fw + 0.06, 0.8, 2.26, 0, 0, D / 2 - 1.1, WGRIME);
+  for (const s of [-1, 1]) {
+    P.box(0.5, 6.7, 0.08, s * 2.9, 0.9, D / 2 + 0.05, WST1);
+    P.box(1.0, 1.4, 0.06, s * (fw / 2 - 0.8), 17.2, D / 2 + 0.05, WPATCH);
+    P.box(0.7, 1.0, 0.06, s * (fw / 2 - 0.35), 0.15, D / 2 + 0.05, WMOSS);
+  }
   P.box(0.35, 3.4, 0.35, 0, 24.3, D / 2 - 1.1, C.churchDk);           // cross
   P.box(1.8, 0.35, 0.35, 0, 26.3, D / 2 - 1.1, C.churchDk);
   // PV23: rose window with radial tracery (rim ring, dark glass, 8 spokes, hub)
@@ -789,6 +819,10 @@ function church(P, W, D) {
   P.gable(nl, W - 5, 5.5, 0, 17, tz - tw / 2 - nl / 2, C.slate, Math.PI / 2);
   for (const s of [-1, 1]) {
     P.box(3, 9, nl, s * (W / 2 - 1.5), 0, tz - tw / 2 - nl / 2, C.churchDk);
+    // GH55 aisle weathering: grime skirt + two rain streaks on the outer face
+    P.box(3.06, 0.7, nl + 0.06, s * (W / 2 - 1.5), 0, tz - tw / 2 - nl / 2, WGRIME);
+    P.box(0.08, 7.6, 0.4, s * (W / 2 + 0.04), 0.7, tz - tw / 2 - nl * 0.30, WST2);
+    P.box(0.08, 6.0, 0.32, s * (W / 2 + 0.04), 0.7, tz - tw / 2 - nl * 0.65, WST1);
     for (let i = 0; i < 6; i++) P.arch(1.3, 5, 0, 0, 0.001).rotateY(s * Math.PI / 2).translate(s * (W / 2 - 3) - s * 0.0, 9.5, tz - tw / 2 - 4 - i * (nl - 6) / 5);
   }
   P.cyl(W / 2 - 3, W / 2 - 3, 15, 12, 0, 0, -D / 2 + 6, C.churchDk);
