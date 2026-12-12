@@ -36,13 +36,22 @@ export const META = {
 // palette from PHIẾU: weathered grey stone + white-grey plaster + red lacquer
 const C = {
   stg: 0xb9b3a4, stgDk: 0x8d877b, pl: 0xd3ccb8, plDk: 0xb5ae9c,
-  brick: 0x8a5a40, brickDk: 0x6f4632, tile: 0x57504a, tileDk: 0x403a35,
+  brick: 0x8a5a40, brickDk: 0x6f4632, tile: 0x7d4a38, tileDk: 0x5a3628,  // GY05-RC terracotta weathered tile (GG/011,02)
   wood: 0x6e3b24, woodDk: 0x4a2717, red: 0x9c2418, redDk: 0x7a1c12,
   board: 0xe6e1d5, dark: 0x1d1a17, gold: 0xd9a441, grass: 0x5f8a43, bronze: 0x6b5a38,
   leaf: 0x3f7a35, leafDk: 0x2f6a2e, trunk: 0x5a4330, stone: 0xa59f90,
   pot: 0x9c5038, bulb: 0xffd9a0, iron: 0x2b2b2e, flower: 0xc4486a,
-  niche: 0x6f685c,
+  niche: 0x6f685c, brickPath: 0xa8543c,   // GY05-RC wet fired-brick path (GG/04,011)
 };
+// GY05 re-cut (WAVE 71, fp6): phase-2 leftovers GG06 did not cover —
+//  terracotta weathered roof hex + darker tileDk (GG/011,02 roof surface),
+//  gold openwork band at the centre-arch crown on both faces (GG/011,04),
+//  wet red-brick tone for the street path strip (GG/04,011 foreground),
+//  clipped hedge/bush accents on the lawn plots (GG/04,016,023).
+// NOT duplicated (GG06 already realised from the same photos): couplet
+//  boards G3, upper white railings G4, bronze bell R2, path hedges + stone
+//  lanterns G6, ridge dragons G5 + flame pearl R4, inner red doors G1;
+//  black iron lamps kept per GG/011 (GY05 grey-lamp relight reverted).
 
 function makeP(T) {
   const list = [];
@@ -199,12 +208,14 @@ export function build(THREE, o) {
       P.box(0.7, 0.07, d + 9.4, s * (w / 2 + 4.6), 0.12, 1.5, C.brick);
       P.box(w + 9.9, 0.07, 0.7, 0, 0.12, 1.5 + s * (d / 2 + 4.4), C.brick);
     }
-    P.box(3.0, 0.09, 5.9, 0, 0.13, 7.7, 0xb8b0a0);               // tile path to street
+    P.box(3.0, 0.09, 5.9, 0, 0.13, 7.7, C.brickPath);               // tile path to street
     for (const [lx, lz] of [[-w / 2 - 2.6, -d / 2 - 2.6], [w / 2 + 2.6, -d / 2 - 2.6], [-w / 2 - 2.6, d / 2 + 3.4], [w / 2 + 2.6, d / 2 + 3.4]]) {
       P.box(3.4, 0.14, 3.0, lx, 0.06, lz, C.grass);              // lawn plots
       P.box(3.7, 0.1, 3.3, lx, 0.02, lz, C.brick);               // bed rim
       P.ico(0.3, lx + 0.9, 0.32, lz + 0.7, C.flower);            // flowers
       P.ico(0.26, lx - 0.8, 0.3, lz - 0.6, C.gold);
+      P.box(2.6, 0.5, 0.45, lx, 0.2, lz + 1.15, C.leafDk);       // GY05-RC square-clipped hedge (GG/04,016)
+      P.ico(0.42, lx + 0.95, 0.44, lz + 0.1, C.leafDk);          // GY05-RC round-clipped bush (GG/016,023)
     }
     for (const s of [-1, 1]) {                                   // rim wall
       P.box(0.5, 1.1, d + 9.6, s * (w / 2 + 5.6), 0, 1.5, C.brick);
@@ -242,6 +253,8 @@ export function build(THREE, o) {
     // G1 centre arch = OPEN passage 3.0x2.9, both faces, dark reveal (photo 04)
     for (const s of [-1, 1]) {
       P.arch(3.0, 2.9, 0, 0.7, s * (d / 2 + 0.03), C.dark);
+      P.box(2.4, 0.55, 0.07, 0, 3.0, s * (d / 2 + 0.06), C.gold);   // GY05-RC gold openwork band at arch crown (GG/011,04)
+      P.box(1.1, 0.28, 0.09, 0, 2.95, s * (d / 2 + 0.07), C.dark);  // GY05-RC darker core of the openwork
       P.box(3.3, 0.14, 0.3, 0, 3.62, s * (d / 2 + 0.02), C.stgDk);      // architrave
       // R1 (photo 011 10/10 front): square lattice panels +-3.0, NOT doors —
       // red lim doors only on the side wings (photo 011 wings + 04)
