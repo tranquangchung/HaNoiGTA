@@ -240,3 +240,4 @@ import './qs01_corners.js'; // QS01 (WAVE 46) OQ-round-18: Hang Phen/Vai/Dieu co
 import './gk02.js'; // GK02 WAVE50 Hang Trong: 137 shop-front props (tranh + old books) + wood boards + 13 crossing 3-strand wire spans = 2 draws
 import './gp04.js'; // GP04 (WAVE 65) Hang Quat: 59 OSM tube houses (floors from photos, 0/398 OSM levels) + 18 OSM shop signs + flags + wires = 4 draws
 import './gp05_hang_bac.js'; // GP05 (WAVE 65) Hang Bac east corner: 21 real-name OSM shop signs + street-name board (2 draws)
+import './gd04.js'; // GD04 (WAVE 66) Ta Hien beer street photo layer: stools/tables/figures/signs (6 draws)
