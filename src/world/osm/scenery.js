@@ -20,6 +20,7 @@ import { buildGP12TQK } from './gp12_tqk.js'; // GP12: corner Trần Quang Khả
 import { buildRiverbank } from './riverbank.js';
 import { buildRiverIsle } from './river_isle.js'; // N09: Red River bank + middle island
 import { buildRF07EastBank } from './longbien/rf07.js'; // RF07: Long Bien east bridgehead ke (+1 draw)
+import { buildTndBank } from './tnd_bank.js'; // GR06: P2 loi dao bo song TND (mo cau + diem nhin + den)
 import { treeLines, districtAt, roadAt, normName } from './profiles.js';
 import { onCarriageway } from './trunk_guard.js'; // TR01: trunk-on-carriageway guard
 
@@ -1104,6 +1105,7 @@ export function buildScenery({ THREE, TX, nav, colliders }) {
   const gp12 = buildGP12TQK({ THREE: T });
   if (gp12) out.add(gp12);
   buildRiverbank(T, S, trees, nav, rng); // R05: sông Hồng kè + walk + Bãi Giữa scrub
+  buildTndBank(T, S, trees, nav, rng); // GR06: mo cau Long Bien + diem nhin + den TND (OSM toa do, +0 draws)
   streetTrees(trees, rng, nav);
   // RF07 (WAVE 53): Long Bien EAST bridgehead ke — R05's river pick never
   // selects this bank; frozen OSM-validated run, +1 draw (named mesh).
