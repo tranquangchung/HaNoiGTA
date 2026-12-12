@@ -8,7 +8,7 @@ const canvas = document.getElementById('game');
 const uiRoot = document.getElementById('ui');
 const qs = new URLSearchParams(location.search);
 // ?map=osm — real-Hanoi city streamed from OpenStreetMap tiles (see world/osm/index.js).
-// Coordinate-bound addons/missions are skipped in this mode (listed in the OSM notes).
+// Coordinate-bound addons/missions are skipped in this mode (listed in QWEN_DONE_osm.txt).
 const osmMode = qs.get('map') === 'osm';
 
 // low-FX mode: explicit ?lowfx=1, or coarse pointer / small screen / weak device
@@ -31,7 +31,9 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(KIT.fogDay, 0.0013);
-const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2600);
+// PZ01 (B-CT1): near 0.1 -> 0.5 = 5x depth precision at distance (house
+// flicker/see-through). FPV restores near 0.1 per frame in core/30_player.js.
+const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 2600);
 camera.position.set(0, 3, 10);
 
 function resize() {
@@ -292,7 +294,7 @@ async function boot() {
     ctx.hud.showTitle(() => startGame()); }
   // missions run under ?map=osm too: they read city.pois (oq/turtle/tayLake/
   // longBien/baDinh/trainSt/lanterns/marketSpots + roads.rings), all derived
-  // from real OSM places in build.mjs — see the OSM notes for the rest
+  // from real OSM places in build.mjs — see QWEN_DONE_osm.txt for the rest
   if (mMis) ctx.missions = mMis.createMissions(ctx);
   if (mAudio) ctx.audio = mAudio.createAudio();
   if (mDemo) ctx.demo = mDemo.createDemo(ctx);

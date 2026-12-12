@@ -378,7 +378,11 @@ export function create(ctx) {
     const st = ctx.state || {};
     env.hour = (6 + (st.dayT || 0) * 24) % 24;
     const P = (ctx.city && ctx.city.pois) || {};
-    env.oq = rect(x, z, { x0: 320, x1: 878, z0: -618, z1: -60 }, 30);
+    // V9FIX: anchor the OQ zone to the city's own oqCenter — the hard-coded hand-city
+    // rect left env.oq≡0 across the whole OSM Old Quarter (pho_co lives at -376,-392).
+    // Hand-city oqCenter (599,-339) reproduces the old rect exactly (±279).
+    const oc = (P.oqCenter && Number.isFinite(P.oqCenter.x) && Number.isFinite(P.oqCenter.z)) ? P.oqCenter : { x: 599, z: -339 };
+    env.oq = rect(x, z, { x0: oc.x - 279, x1: oc.x + 279, z0: oc.z - 279, z1: oc.z + 279 }, 30);
     env.modern = rect(x, z, { x0: 380, x1: 980, z0: 420, z1: 980 }, 40);
     // water: Hoan Kiem, West Lake, Red River band
     bestW = 1e9;
@@ -447,10 +451,14 @@ export function create(ctx) {
 
   function applyMix() {
     const t = ac.currentTime;
-    for (const k in beds) beds[k].gain.setTargetAtTime(mix[k] * BED_MAX[k], t, 0.8);
-    sendBus.gain.setTargetAtTime(mix.wet, t, 0.5);
-    occl.frequency.setTargetAtTime(mix.lp, t, 0.3);
-    out.gain.setTargetAtTime(mix.out, t, mix.out === 0 ? 0.03 : 0.4);
+    // V9FIX: setTargetAtTime throws TypeError on non-finite input — guard every param
+    for (const k in beds) {
+      const v = mix[k] * BED_MAX[k];
+      beds[k].gain.setTargetAtTime(Number.isFinite(v) ? v : 0, t, 0.8);
+    }
+    sendBus.gain.setTargetAtTime(Number.isFinite(mix.wet) ? mix.wet : 0.06, t, 0.5);
+    occl.frequency.setTargetAtTime(Number.isFinite(mix.lp) ? mix.lp : 20000, t, 0.3);
+    out.gain.setTargetAtTime(Number.isFinite(mix.out) ? mix.out : 0, t, mix.out === 0 ? 0.03 : 0.4);
   }
 
   function events(dt) {

@@ -2,6 +2,7 @@
 // Exports buildTraffic(THREE, city, opts). No top-level side effects.
 import { KIT, LAYOUT, TUN, mulberry32, clamp, angLerp, damp } from '../core/00_const.js';
 import { applyImpact } from '../core/32_vehicles.js';
+import { makePicker, laneLat } from './traffic_mix.js'; // Z10
 
 const LAMP_ON = [0xff3a2a, 0xffb020, 0x3aff6e]; // red / amber / green
 const LAMP_OFF = 0x15171c;
@@ -95,6 +96,7 @@ export function buildTraffic(THREE, city, opts = {}) {
   });
   const adj = nodes.map(() => []);
   for (let i = 0; i < E.length; i++) { adj[E[i].a].push(i); adj[E[i].b].push(i); }
+  const picker = makePicker(E, rng);   // Z10: width-class-weighted edge mix
 
   // ---- pois / vendor spots ----
   const pois = (city && city.pois) || {};
@@ -176,10 +178,12 @@ export function buildTraffic(THREE, city, opts = {}) {
   }
   // ---- vehicle + ped + vendor counts ----
   const TAU = Math.PI * 2;
-  const N_SCOOT = opts.scooters ?? 300;
-  const N_CAR = opts.cars ?? 60;
-  const N_BUS = opts.buses ?? 8;
-  const N_CYCLO = opts.cyclos ?? 12;
+  // MP12: motorbikes most of the traffic, ~8:1 (800:100). Total 900 keeps
+  // the Z10 density band (0.40 veh/km read as empty big roads; 900/958 km).
+  const N_SCOOT = opts.scooters ?? 800;
+  const N_CAR = opts.cars ?? 100;
+  const N_BUS = opts.buses ?? 10;
+  const N_CYCLO = opts.cyclos ?? 20;
   const N_PED = opts.peds ?? 150;
   const N_VEND = opts.vendors ?? 20;
 
@@ -276,13 +280,15 @@ export function buildTraffic(THREE, city, opts = {}) {
   // ---- vehicle spawn ----
   const allV = [];
   function spawn(kind) {
-    const ei = (rng() * E.length) | 0;
+    const ei = picker.pick();
     const e = E[ei];
     const base = TUN.veh[kind].v * (0.45 + 0.45 * rng());
+    const lt = laneLat(e.w, rng);
     const v = {
-      kind, edge: ei, dir: rng() < 0.5 ? 1 : -1, t: rng(), lat: e.w * 0.22 * (0.7 + 0.6 * rng()),
+      kind, edge: ei, dir: rng() < 0.5 ? 1 : -1, t: rng(), lat: lt, lat0: lt,
       base, cur: base * 0.4, obey: rng() < 0.7, x: 0, z: 0, h: 0,
       cargo: 0, cargoIdx: 0, r2: false, r2Idx: 0,
+      st: 0, filt: 0, turn: 0, flt: 0,       // MP12: still-time, filter flag, mid-transition, held gutter lat
     };
     allV.push(v);
     return v;
@@ -383,22 +389,66 @@ export function buildTraffic(THREE, city, opts = {}) {
     return { active: false, x: 0, z: 0, kind: null, ph: 0, eta: 0 };
   }
 
+  // MP12: per-frame edge buckets for follow/filter neighbour scans
+  const buckets = new Array(E.length);
+  const usedEdges = [];
+  let mp12Frame = 0;
+
   // ---- vehicle motion along road-graph edges ----
   function moveVehicle(v, dt, pp) {
+    v.turn = 0;
     const e = E[v.edge];
     let px = e.ax + e.ux * e.len * v.t, pz = e.az + e.uz * e.len * v.t;
-    const latE = v.lat * v.dir;
+    // MP12 "ride right": world is x=east(+), z=south(+) (00_const.js:2), so the
+    // right vector of heading f is (-fz, fx). The old (+uz*latE, -ux*latE) put
+    // streams LEFT of travel; flipped so positive v.lat = right side, matching
+    // the keep-right convention of grab.js (LANE 1.6) and life.js (thief).
+    const latE = -v.lat * v.dir;
     px += e.uz * latE; pz -= e.ux * latE;
     v.x = px; v.z = pz;
     let target = v.base;
+    let redStop = false;                       // MP12: halted at a red stop line
     // obey lights ~70%: stop at red, creep through amber
     if (v.obey && ((v.dir > 0 && v.t > 0.55) || (v.dir < 0 && v.t < 0.45))) {
       const nd = nodes[v.dir > 0 ? e.b : e.a];
       if (nd.type === 'j') {
-        const st = lightsAt(nd.x, nd.z, 30);
+        const lst = lightsAt(nd.x, nd.z, 30);
         const dNode = v.dir > 0 ? (1 - v.t) * e.len : v.t * e.len;
-        if (st === 'red') target = dNode < 18 ? 0 : target * 0.5;
-        else if (st === 'amber') target *= 0.35;
+        if (lst === 'red') { redStop = dNode < 18; target = redStop ? 0 : target * 0.5; }
+        else if (lst === 'amber') target *= 0.35;
+      }
+    }
+    // MP12 follow + filter: queue behind slower vehicles on the same edge and
+    // direction; scooters filter to the front of a stopped queue via the gutter.
+    const bucket = buckets[v.edge];
+    if (bucket && bucket.length > 1) {
+      const sgn = v.dir > 0 ? 1 : -1;
+      let leader = null, bestGap = 1e9;
+      for (const c of bucket) {
+        if (c === v || c.dir !== v.dir) continue;
+        const gap = (c.t - v.t) * e.len * sgn;
+        if (gap > 0.5 && gap < bestGap) { bestGap = gap; leader = c; }
+      }
+      if (leader) {
+        if (v.kind === 'scooter') {
+          const fl = leader.lat + 1.5;         // car half 0.85 + scooter 0.35 + margin
+          if (leader.cur < 4.5 && bestGap < 26 && fl <= e.w * 0.44) {
+            v.flt = Math.max(fl, v.flt);      // hold the gutter line: the leader can switch (overtaking a filtering scooter) and collapse fl back onto it
+            v.lat = damp(v.lat, v.flt, 2.5, dt);  // shift to the gutter (right side)
+            // gutter lane is clear, so only ease off near the queue tail; far
+            // out the scooter keeps its own speed (its red logic still stops it)
+            if (bestGap < 12) target = Math.min(target, Math.max(4, leader.cur + 2));
+            if (!v.filt) { v.filt = 1; stats.filters++; }
+          } else {
+            v.filt = 0;
+            if (leader.cur < 4 && bestGap < 26) target = Math.min(target, Math.max(0, leader.cur * 0.7)); // narrow: creep
+            else if (bestGap > 26) { v.flt = 0; v.lat = damp(v.lat, v.lat0, 0.35, dt); }  // clear of the queue: drift back to lane (holds the gutter line while beside a moving queue)
+          }
+        } else {
+          v.filt = 0;
+          if (bestGap < 12) target = Math.min(target, Math.max(leader.cur * 0.92, 0));
+          if (bestGap < 4.5) target = 0;
+        }
       }
     }
     // slow-down repel so traffic parts around the player
@@ -416,8 +466,13 @@ export function buildTraffic(THREE, city, opts = {}) {
         }
       }
     }
+    // MP12 stuck bound: a full stop over 17 s that is NOT at a red line oozes
+    // at 1 m/s — keeps every vehicle under the 20 s spec bound structurally.
+    if (v.st > 17 && !redStop) target = Math.max(target, 1.0);
     v.cur = damp(v.cur, target, 2.2, dt);
     if (target === 0 && v.cur < 0.35) v.cur = 0;
+    v.st = v.cur < 0.35 ? v.st + dt : 0;
+    if (v.st > stats.maxSt) stats.maxSt = v.st;
     v.t += v.dir * v.cur * dt / e.len;
     let guard = 0;
     while (guard++ < 3) {
@@ -432,15 +487,17 @@ export function buildTraffic(THREE, city, opts = {}) {
       if (list.length > 1) {
         const cand = [];
         for (const ei of list) if (ei !== v.edge) cand.push(ei);
-        if (cand.length) next = cand[(rng() * cand.length) | 0];
+        if (cand.length) next = picker.pickFrom(cand);
       }
-      if (next < 0) { v.dir = -v.dir; v.t = nodeIdx === e2.b ? 1 : 0; break; }
+      if (next < 0) { v.dir = -v.dir; v.t = nodeIdx === e2.b ? 1 : 0; v.turn = 1; break; }
       const ne = E[next];
       v.edge = next;
       v.dir = ne.a === nodeIdx ? 1 : -1;
       const frac = clamp(over / ne.len, 0, 1);
       v.t = v.dir > 0 ? frac : 1 - frac;
-      v.lat = ne.w * 0.22 * (0.7 + 0.6 * rng());
+      v.lat = v.lat0 = laneLat(ne.w, rng);
+      v.filt = 0; v.flt = 0;                   // MP12: fresh lane, stop filtering
+      v.turn = 1;                              // MP12: mid-turn frame — skip the keep-right sample (pos still uses the old heading)
     }
   }
   // ---- per-frame instance matrix writes ----
@@ -516,6 +573,7 @@ export function buildTraffic(THREE, city, opts = {}) {
   const stats = {
     scooters: N_SCOOT, cars: N_CAR, buses: N_BUS, cyclos: N_CYCLO,
     peds: N_PED, vendors: N_VEND, junctions: P, honks: 0,
+    filters: 0, maxSt: 0, sideBad: 0, sideN: 0, filtNow: 0,   // MP12 flow stats
   };
 
   function update(dt, ctx, playerPos) {
@@ -523,7 +581,35 @@ export function buildTraffic(THREE, city, opts = {}) {
     if (ctx && typeof ctx.t === 'number') simT = ctx.t; else simT += dt;
     const audio = ctx && ctx.audio;
     const pp = playerPos || (ctx && ctx.playerPos) || null;
+    // MP12: rebuild edge buckets once per frame for follow/filter neighbour scans
+    for (const ei of usedEdges) buckets[ei].length = 0;
+    usedEdges.length = 0;
+    for (let i = 0; i < allV.length; i++) {
+      const vv = allV[i];
+      let b = buckets[vv.edge];
+      if (b === undefined) { b = buckets[vv.edge] = []; usedEdges.push(vv.edge); }
+      b.push(vv);
+    }
     for (let i = 0; i < allV.length; i++) moveVehicle(allV[i], dt, pp);
+    // MP12 stats: geometric keep-right check + filter census (every 30 frames,
+    // ~24 samples: right vector of heading (sin h, cos h) is (-cos h, sin h))
+    if ((mp12Frame++ % 30) === 0) {
+      let sideBad = 0, filtNow = 0;
+      const step = Math.max(1, (allV.length / 24) | 0);
+      for (let i = 0; i < allV.length; i += step) {
+        const v = allV[i];
+        if (v.filt) filtNow++;
+        const e = E[v.edge];
+        const fd = v.dir > 0 ? 1 : -1;
+        const h = Math.atan2(e.ux * fd, e.uz * fd);
+        const lx = e.ax + e.ux * e.len * v.t, lz = e.az + e.uz * e.len * v.t;
+        const side = -(v.x - lx) * Math.cos(h) + (v.z - lz) * Math.sin(h);
+        if (!v.turn && side < -0.15) sideBad++;
+      }
+      stats.sideBad += sideBad;
+      stats.sideN += Math.min(24, Math.ceil(allV.length / step));
+      stats.filtNow = filtNow;
+    }
     // --- player vehicle vs traffic stream: hard collision + reaction (gate 1) ---
     // traffic.update runs BEFORE player.update, so bouncing pp.vehicle.state here
     // is consumed by player.update's v.update() the same frame. The traffic stream
@@ -650,7 +736,7 @@ export function buildTraffic(THREE, city, opts = {}) {
 
   // initial placement so the first frame is not a stack at the origin
   for (const v of allV) {
-    const e = E[v.edge], latE = v.lat * v.dir, fd = v.dir > 0 ? 1 : -1;
+    const e = E[v.edge], latE = -v.lat * v.dir, fd = v.dir > 0 ? 1 : -1;  // MP12: keep right
     v.x = e.ax + e.ux * e.len * v.t + e.uz * latE;
     v.z = e.az + e.uz * e.len * v.t - e.ux * latE;
     v.h = Math.atan2(e.ux * fd, e.uz * fd);
@@ -718,5 +804,6 @@ export function buildTraffic(THREE, city, opts = {}) {
     setTime(v) { simT = v; },
     get time() { return simT; },
     probe, stats,
+    dbg: () => allV, // MP11 gate: live vehicle list (read-only test aid)
   };
 }

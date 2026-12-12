@@ -245,6 +245,14 @@ export function createPlayer(THREE, city, opts) {
         // auto-follow vehicle heading while driving, unless mouse used recently
         if (!state.onFoot && state.speed > 2.5 && this.t - this.lastMouseT > 2.0)
           this.yaw += angDiff(this.yaw, state.heading) * (1 - Math.exp(-1.7 * dt));
+        // PZ01 (B-CT1): near plane per mode. Chase/free camera never gets
+        // closer than 2.4 m to geometry (dist damps to 4.4/5.4 m), so near
+        // 0.5 buys 5x depth precision at distance (z-fight safe range grows
+        // 183 -> 409 m at epsilon 0.02). FPV keeps 0.1: the camera sits 42 cm
+        // ahead of the head and body radius is 0.35 m, so 0.5 would clip walls
+        // the player faces within ~0.9 m — a new see-through bug in alleys.
+        const wantNear = this.fpv ? 0.1 : 0.5;
+        if (cam.near !== wantNear) { cam.near = wantNear; cam.updateProjectionMatrix(); }
         if (this.fpv) {
           // first-person (batch 2026-12-09): camera at head + 42 cm forward,
           // look along yaw; pitch clamped to a sane eye range (orbit pitch
@@ -336,7 +344,7 @@ export function createPlayer(THREE, city, opts) {
   // deck-follow (bridge fix, 2026-12-09): surface height under a point — 0
   // everywhere except the bridge corridors (city.groundY). Worlds without
   // groundY fall back to flat, so behaviour is unchanged there.
-  const groundAt = (x, z) => (city && typeof city.groundY === 'function') ? city.groundY(x, z) : 0;
+  const groundAt = (x, z, y0) => (city && typeof city.groundY === 'function') ? city.groundY(x, z, y0) : 0; // DR13: forwards caller height (y-gate)
 
   function attachVehicle(v) {
     state.vehicle = v;
@@ -345,7 +353,7 @@ export function createPlayer(THREE, city, opts) {
     if (pchar) { if (pchar.hat) pchar.hat.visible = true; }
     else ch.wearHelmet();
     state.vx = state.vz = state.vy = 0;
-    state.y = groundAt(state.x, state.z);   // deck-follow: mount at surface height
+    state.y = groundAt(state.x, state.z, state.y);   // DR13: mount forwards player height - no snap onto a deck above a grade crossing
     state.radius = v.dims.r;
     player.camera.dist = Math.max(player.camera.dist, 5.0);
     resetMotion();
@@ -365,7 +373,7 @@ export function createPlayer(THREE, city, opts) {
     state.radius = 0.35;
     v.state.occupied = false;
     state.vx = state.vz = state.vy = 0;
-    state.y = groundAt(state.x, state.z);   // deck-follow: dismount at surface height
+    state.y = groundAt(state.x, state.z, state.y);   // DR13: dismount forwards player height - same defect family as mount
     resetMotion();
     player.camera.snap = true;
   }
@@ -424,6 +432,7 @@ export function createPlayer(THREE, city, opts) {
     const v = state.vehicle;
     if (v) {
       v.state.x = x; v.state.z = z;
+      v.state.y = state.y;   // DR13: placed height - a stale y would close the deck's y-gate after teleport
       if (heading !== undefined) v.state.heading = state.heading;
       v.state.vx = v.state.vz = 0;
       v.state.speed = 0;
@@ -745,7 +754,7 @@ export function createPlayer(THREE, city, opts) {
         state.vy -= 16 * dt;
         state.y += state.vy * dt;
         // deck-follow: land on the surface underfoot (bridge decks), not 0
-        const gyl = groundAt(state.x, state.z);
+        const gyl = groundAt(state.x, state.z, state.y); // DR13: y-gate (falls >2.5 m above a deck pass through it - documented trade)
         if (state.y <= gyl) {
           // landing squash amplitude from impact speed (natural-movement)
           loco.landAmp = clamp(-state.vy / 9, 0.25, 1); loco.landT = LAND_DUR;
@@ -817,7 +826,7 @@ export function createPlayer(THREE, city, opts) {
       // deck-follow (bridge fix): stay glued to the surface underfoot — walk
       // up ramps/decks, and step off edges (drop > 0.35 m) into a real fall
       if (state.onGround) {
-        const gy = groundAt(state.x, state.z);
+        const gy = groundAt(state.x, state.z, state.y); // DR13: y-gate walk-glue
         if (gy >= state.y) state.y = gy;
         else if (state.y - gy > 0.35) state.onGround = false;
         else state.y = gy;

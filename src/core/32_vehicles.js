@@ -286,7 +286,9 @@ function buildVehicle(type, opts) {
     const bobA = Math.min(st.speed / 7, 1) * 0.02 + (th > 0 ? 0.004 : 0);
     // deck-follow (bridge fix): ride the surface under the wheels — 0 outside
     // the bridge corridors (city.groundY), so behaviour is unchanged elsewhere
-    const gy = (_world && typeof _world.groundY === 'function') ? _world.groundY(st.x, st.z) : 0;
+    // DR13: y-gate passes prev-frame wheel height st.y - passing UNDER a
+    // grade-crossing deck no longer snaps the vehicle up onto it
+    const gy = (_world && typeof _world.groundY === 'function') ? _world.groundY(st.x, st.z, st.y) : 0;
     st.y = gy + Math.abs(Math.sin(st.bobT * 3.1)) * bobA;
     const leanT = -sr * clamp(st.speed / tun.v, 0, 1) * (type === 'bus' ? 0.12 : 0.34);
     st.lean = damp(st.lean, leanT, 6, dt);
