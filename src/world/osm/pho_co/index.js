@@ -230,4 +230,5 @@ import './pq03.js'; // PQ03 (WAVE 19): pavement clutter (stools, gas, barrels, p
 import './pr09.js';
 import './pq13.js'; // PQ13 weather look: wet decals + puddles + rider raincoats + ped/vendor umbrellas
 import './pl05.js';
+import './rk02.js'; // RK02 (WAVE 57): Chua Mot Cot precinct tree grove — 50 OSM natural=tree nodes, 1 merged draw
 import '../pl10_tourist_signs.js'; // PL10 WAVE32 landmark tourist signs x15 (brown, VN+EN)
