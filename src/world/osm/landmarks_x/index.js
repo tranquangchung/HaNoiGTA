@@ -49,6 +49,9 @@ export const ENTRIES = [
   'ly_thuong_kiet_48', 'ma_may_87', 'mosaic_road', 'ngo_quyen_12', 'state_bank',
   'thuy_khue_10', 'ton_that_dam', 'train_street', 'trang_thi_31', 'trang_thi_40',
   'tuong_lenin', 'van_mieu', 'van_mieu_mon',
+  // PY05 (sl2, WAVE 28, 2026-12-12): Bến xe Kim Mã — anchored on the OSM
+  // `transportation` building footprint at Kim Mã (see module header + done.txt)
+  'kim_ma_bus_station',
   // Y08 (fp3, 2026-12-11): knowledge-based build, est. coords — see file header
   'voi_phuc_temple',
   // Y16 (fp3, 2026-12-11): Ga Hà Nội new build, landmarks.json ring anchor
