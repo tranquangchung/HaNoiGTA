@@ -71,5 +71,9 @@ fetch "water"  "$B" "way[\"natural\"=\"water\"]($B);relation[\"natural\"=\"water
 fetch "green"  "$B" "way[\"leisure\"=\"park\"]($B);relation[\"leisure\"=\"park\"]($B);way[\"leisure\"=\"garden\"]($B);relation[\"leisure\"=\"garden\"]($B);way[\"landuse\"=\"grass\"]($B);way[\"landuse\"=\"forest\"]($B);" || rc=1
 fetch "pois"   "$B" "node[\"amenity\"][\"name\"]($B);node[\"shop\"][\"name\"]($B);node[\"historic\"][\"name\"]($B);node[\"tourism\"][\"name\"]($B);" || rc=1
 fetch "rail"   "$B" "way[\"railway\"=\"rail\"]($B);" || rc=1
+# PY07 (WAVE 28): individually mapped trees (natural=tree) — prep for street
+# species rows. Non-fatal: no build.mjs consumer of cache/trees.json yet, so a
+# mirror hiccup here must not fail the whole run.
+fetch "trees"  "$B" "node[\"natural\"=\"tree\"]($B);way[\"natural\"=\"tree\"]($B);" || echo "trees fetch failed (optional — PY07 prep)"
 echo "fetch.sh done rc=$rc"
 exit "$rc"
