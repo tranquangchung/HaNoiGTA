@@ -182,6 +182,85 @@ export function buildGp03(THREE, ctx) {
     paint(c2, ...hex('#5d8a46')); c2.translate(px + tx * 0.7, gy + 4.6, pz + tz * 0.7);
     wood.push(c2);
   }
+  // GX84 BUG9601: 2 đa cổ thụ giữa/trước nhà (ảnh 002/011: thân > 0.8 m,
+  // rễ khí sinh buông xuống đất, tán che tầng 2) — mesh wood sẵn = +0 draws.
+  for (const i of [5, 13]) {
+    const [x, z, nx, nz] = ANCH[i];
+    const nl = Math.hypot(nx, nz) || 1;
+    const bx = x + (nx / nl) * 0.35, bz = z + (nz / nl) * 0.35;
+    const trunk = new T.CylinderGeometry(0.42, 0.62, 4.6, 8);
+    paint(trunk, ...hex('#7a5a3a')); trunk.translate(bx, gy + 2.3, bz);
+    wood.push(trunk);
+    for (let k = 0; k < 5; k++) {                        // bệ rễ khí sinh
+      const a = (k / 5) * 6.283 + 0.4;
+      const rt = new T.BoxGeometry(0.16, 2.6, 0.16);
+      paint(rt, ...hex('#6b4a33'));
+      rt.rotateZ(0.16 * Math.cos(a)); rt.rotateX(0.16 * Math.sin(a));
+      rt.translate(bx + Math.cos(a) * 0.55, gy + 1.2, bz + Math.sin(a) * 0.55);
+      wood.push(rt);
+    }
+    const c1 = new T.IcosahedronGeometry(2.7, 1);
+    paint(c1, ...hex('#4f7a3a')); c1.translate(bx, gy + 6.4, bz);
+    wood.push(c1);
+    const c2 = new T.IcosahedronGeometry(2.0, 1);
+    paint(c2, ...hex('#5d8a46')); c2.translate(bx + 1.2, gy + 7.6, bz + 0.8);
+    wood.push(c2);
+  }
+  // GX84 BUG9602: tường kem bong tróc + graffiti/bích họa (ảnh 012: chữ
+  // bubble trắng + vệt sơn xanh tung tóe), cửa gỗ xanh rêu (012 phải,
+  // cửa sổ 001 #2F4F4F) — mesh frames sẵn = +0 draws.
+  for (const i of [1, 6, 11, 16]) {
+    const [x, z, nx, nz] = ANCH[i];
+    const nl = Math.hypot(nx, nz) || 1;
+    const ux = nx / nl, uz = nz / nl, tx = -uz, tz = ux;
+    const ry = Math.atan2(ux, uz);
+    const off = (d, s) => [x + ux * d + tx * s, z + uz * d + tz * s];
+    let [px, pz] = off(0.06, 0);
+    const mur = new T.PlaneGeometry(2.2, 1.1);
+    paint(mur, ...hex('#dfe3e6')); mur.rotateY(ry); mur.translate(px, gy + 1.5, pz);
+    frames.push(mur);
+    for (const [s, dy] of [[-0.9, 0.75], [0.8, 0.8], [-0.5, -0.7], [0.9, -0.6]]) {
+      [px, pz] = off(0.05, s);
+      const st = new T.BoxGeometry(0.5, 0.28, 0.03);
+      paint(st, ...hex('#3f8fc9')); st.rotateY(ry); st.translate(px, gy + 1.5 + dy, pz);
+      frames.push(st);
+    }
+    [px, pz] = off(0.07, 1.6);
+    const dr = new T.BoxGeometry(0.9, 2.0, 0.07);
+    paint(dr, ...hex('#2e5b4f')); dr.rotateY(ry); dr.translate(px, gy + 1.0, pz);
+    frames.push(dr);
+  }
+  // GX84 BUG9603: 2 xe đẩy hàng tĩnh dừng mép lòng đường (ảnh 008: thúng
+  // nhựa neon, nón lá) — KHÔNG collider (gp03 rule; precedents pc16:
+  // vendors = pedestrians); vendor DI CHUYỂN thuộc GX61/25_traffic.js.
+  for (const i of [4, 12]) {
+    const [x, z, nx, nz] = ANCH[i];
+    const nl = Math.hypot(nx, nz) || 1;
+    const ux = nx / nl, uz = nz / nl, tx = -uz, tz = ux;
+    const ry = Math.atan2(ux, uz);
+    const cx = x + ux * 2.3, cz = z + uz * 2.3;
+    const body = new T.BoxGeometry(1.5, 0.5, 0.9);
+    paint(body, ...hex('#8a6a42')); body.rotateY(ry); body.translate(cx, gy + 0.55, cz);
+    frames.push(body);
+    for (const s of [-0.5, 0.5]) {                       // 2 bánh, trục dọc đường
+      const wh = new T.CylinderGeometry(0.28, 0.28, 0.06, 10);
+      paint(wh, ...hex('#2a2622'));
+      wh.rotateX(Math.PI / 2); wh.rotateY(ry + Math.PI / 2);
+      wh.translate(cx + ux * s, gy + 0.28, cz + uz * s);
+      frames.push(wh);
+    }
+    const loads = [['#d23f6e', 0.5, 0.95, -0.25], ['#2f6fd0', 0.45, 0.9, 0.2],
+      ['#35a04a', 0.4, 0.85, 0.05]];
+    for (const [col, w, y, s] of loads) {
+      const b = new T.BoxGeometry(w, 0.35, w * 0.8);
+      paint(b, ...hex(col)); b.rotateY(ry + 0.2);
+      b.translate(cx + tx * s, gy + y, cz + tz * s);
+      frames.push(b);
+    }
+    const hat = new T.ConeGeometry(0.35, 0.22, 10);
+    paint(hat, ...hex('#d8c07a')); hat.translate(cx + tx * 0.1, gy + 1.25, cz + tz * 0.1);
+    frames.push(hat);
+  }
   const mf = new T.MeshLambertMaterial({ vertexColors: true });
   // IcosahedronGeometry is non-indexed, Plane/Box/Cylinder are indexed:
   // mergeGeometries requires all-or-none indexed -> normalise to non-indexed.

@@ -811,6 +811,7 @@ const HF_STREETS = {
   'tran hung dao': { sp: 'sau', sc: 1.65, step: 10 },
   'ly thuong kiet': { sp: 'sau', sc: 1.55, step: 12 },
   'hoang dieu': { sp: 'xacu', sc: 1.5 },                 // tall buttressed xà cừ
+  'hang gai': { sp: 'xacu', sc: 1.6, step: 10 },         // GX84: ảnh 002/011 cổ thụ rễ nổi tán giao vòm — banyan bucket = buttressed base sẵn có
   'nguyen du': { sp: 'su', sc: 1.5 },                    // hoa sữa rows
   'quang trung': { sp: 'su', sc: 1.5 },
   // PY07 (WAVE 28): street-level species rows — four boulevard streets whose
