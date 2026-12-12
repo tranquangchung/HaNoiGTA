@@ -626,6 +626,47 @@ function theHuc(S, A, B) {
       S.add(b, C.white);
     }
   }
+  // GY02 (WAVE 71): X cross-braces between adjacent leg pairs on both side
+  // faces — photo GA/065 (nearest night shot): the X/diagonal read between the
+  // red piers was the strongest detail phase 1 lacked. Anchors sit ON the
+  // leaning leg centrelines. Merged via S.add = +0 draw calls.
+  const legOff = (s, t, y) => {
+    const h = yAt(t) - 0.15, f = Math.max(0, Math.min(1, (y - 0.05) / h));
+    return s * (zOut + (zIn - zOut) * f);
+  };
+  for (let i = 1; i < m - 1; i++) {
+    const t1 = i / m, t2 = (i + 1) / m;
+    const [px, pz] = pt(t1), [qx, qz] = pt(t2);
+    const yu = Math.min(yAt(t1), yAt(t2)) - 0.30, yl = 0.40;
+    for (const s of [-1, 1]) {
+      const a1 = legOff(s, t1, yu), b1 = legOff(s, t1, yl);
+      const a2 = legOff(s, t2, yu), b2 = legOff(s, t2, yl);
+      beam([px + nx * a1, yu, pz + nz * a1], [qx + nx * b2, yl, qz + nz * b2], 0.07, VERD);
+      beam([px + nx * b1, yl, pz + nz * b1], [qx + nx * a2, yu, qz + nz * a2], 0.07, VERD);
+    }
+  }
+  // GY02: ONE pair of single warm-headed lamp posts at the shore-end foot
+  // (photo GA/064: warm bank light; spec: 1-2 posts, NOT a row, none on deck).
+  // 2.5 m off the walk axis so the approach stays clear; merged = +0 draws.
+  // Returns the head centres so the call site can wire night glow (fr.huc).
+  const heads = [];
+  for (const s of [-1, 1]) {
+    const lx = A[0] - ux * 2.0 + nx * s * 2.5, lz = A[1] - uz * 2.0 + nz * s * 2.5;
+    const base = 0.15, H = 3.4;
+    const post = new T.CylinderGeometry(0.055, 0.085, H, 6);
+    post.translate(lx, base + H / 2, lz);
+    S.add(post, 0x33383a);
+    const ax = A[0] - lx, az = A[1] - lz, al = Math.hypot(ax, az) || 1;
+    const ex = lx + (ax / al) * 0.45, ez = lz + (az / al) * 0.45;
+    beam([lx, base + H - 0.08, lz], [ex, base + H - 0.08, ez], 0.05, 0x33383a);
+    beam([ex, base + H - 0.08, ez], [ex, base + H - 0.22, ez], 0.04, 0x33383a);
+    const head = new T.SphereGeometry(0.17, 8, 6);
+    head.scale(1, 0.8, 1);
+    head.translate(ex, base + H - 0.34, ez);
+    S.add(head, 0xf3ead6);
+    heads.push([ex, base + H - 0.34, ez]);
+  }
+  return heads;
 }
 
 // Nhà thờ Lớn (St Joseph): weathered dark stone, twin square towers, rose window
@@ -2323,9 +2364,10 @@ export function buildIcons(THREE, colliders, opt) {
     }
   }
   if ((f = F('tranBa'))) { const fr = frame(f, true, [0, 1]); fr.y = 0.6; dinh(P, 1); P.place(S, fr); }
+  let hucLampHeads = null;                                            // GY02
   if (LM.theHuc && LM.theHuc.length > 1) {
     const A = LM.theHuc[0], B = LM.theHuc[LM.theHuc.length - 1];
-    theHuc(S, A, B);
+    hucLampHeads = theHuc(S, A, B);
     // Đắc Nguyệt lâu grey-stone gate at the island end (bridge lands in its
     // arch), Đài Nghiên inkstone gate at the shore end
     const ux = (A[0] - B[0]), uz = (A[1] - B[1]), L = Math.hypot(ux, uz);
@@ -2513,6 +2555,9 @@ export function buildIcons(THREE, colliders, opt) {
       // GG03: same frame the landmarks2.js khueVanCac builder uses (loop entry
       // ['khueVanCac', khueVanCac, true, [0, 1]]), so the glow dims match the model
       khueVanCac: fk ? frame(fk, true, [0, 1]) : null,
+      // GY02 (WAVE 71): warm heads of the two single lamp posts at the shore-end
+      // foot of Cầu Thê Húc (absolute world centres, or null when no bridge)
+      huc: hucLampHeads,
     });
     if (ng) out.add(ng);
   } catch (e) { console.warn('[lm] HF06 night glow skipped:', e && e.message); }

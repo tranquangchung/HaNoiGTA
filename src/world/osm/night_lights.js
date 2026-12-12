@@ -1,6 +1,7 @@
 // night_lights.js — HF06 (WAVE 15): night lighting for the four modelled
 // landmarks (Nhà hát Lớn, Tháp Rùa, Cột cờ, Cầu Long Biên) + GG03 (WAVE 50):
-// Khuê Văn Các (floodlit-pavilion read at night). Emissive-only:
+// Khuê Văn Các (floodlit-pavilion read at night) + GY02 (WAVE 71): Cầu Thê Húc
+// shore-end lamp heads. Emissive-only:
 // NO real-time lights are added. All glow primitives merge into ONE warm mesh
 // + ONE cool mesh = +2 draw calls total. Both materials register with night.js
 // driveNight (0.04 day -> 1.69 night), the same mechanism as the street-lamp
@@ -200,9 +201,17 @@ function glowLongBien(warmL, coolL, T, pts, deckY, isWater) {
   }
 }
 
+// GY02 (WAVE 71): Cầu Thê Húc shore-end lamp posts. fr.huc = [[x,y,z],...]
+// head centres in absolute world coords (returned by landmarks.js theHuc()).
+// Small warm boxes merge into the shared warm mesh = +0 extra draw calls.
+function glowHucLamps(warm, T, heads) {
+  for (const [x, y, z] of heads) warm.push(bx(T, 0.26, 0.26, 0.26, x, y - 0.13, z));
+}
+
 // Build the glow group: <=2 merged meshes (+2 draw calls). fr = { opera,
-// thapRua, cotCo, khueVanCac } landmark frames (or null); opt = { deckY, isWater } for
-// the bridge. Materials join night.js driveNight (E05: registered at build).
+// thapRua, cotCo, khueVanCac, huc } landmark frames (or null); opt = { deckY,
+// isWater } for the bridge. Materials join night.js driveNight (E05: registered
+// at build).
 export function buildNightGlow(THREE, LM, opt, fr) {
   fr = fr || {};
   const warm = [], cool = [];
@@ -210,6 +219,7 @@ export function buildNightGlow(THREE, LM, opt, fr) {
   if (fr.thapRua) glowThapRua(warm, THREE, fr.thapRua);
   if (fr.cotCo) glowCotCo(warm, THREE, fr.cotCo);
   if (fr.khueVanCac) glowKhueVanCac(warm, THREE, fr.khueVanCac);
+  if (fr.huc && fr.huc.length) glowHucLamps(warm, THREE, fr.huc);
   if (LM && LM.longBien && LM.longBien.length > 1 && opt && opt.deckY && opt.isWater)
     glowLongBien(warm, cool, THREE, LM.longBien, opt.deckY, opt.isWater);
   const g = new THREE.Group();
