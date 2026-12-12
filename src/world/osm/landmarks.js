@@ -847,24 +847,58 @@ function oqc(P, W, D) {
   P.box(2.6, 0.8, 0.1, 0, 4.25, D / 2 + 0.05, 0x3a3226);              // name plaque
 }
 
-// Cột cờ Hà Nội: three stepped brick platforms + octagonal tower + flag
+// Cột cờ Hà Nội (PV02): tall tapered red-brown brick tower on a two-step
+// base, round window medallions, top observation deck with railing + flag
 function cotCo(P, W) {
-  // Hanoi Flag Tower: stepped brick pyramid, blind arches, round kiosk + pole
-  const BR = 0xa8957a, BR2 = 0xb09e82;
-  P.box(W, 4.6, W, 0, 0, 0, BR);                       // tier 1
-  P.box(W * 0.74, 4.6, W * 0.74, 0, 4.6, 0, BR2);      // tier 2
-  P.box(W * 0.52, 4.6, W * 0.52, 0, 9.2, 0, BR);       // tier 3
-  P.box(W * 0.34, 4.2, W * 0.34, 0, 13.8, 0, BR2);     // tier 4
-  P.box(W * 0.2, 1.7, W * 0.2, 0, 18.0, 0, BR);        // cap block
-  for (let k = 0; k < 4; k++)                          // blind arch niches, tier 1
-    P.arch(2.2, 3.4, 0, 0, 0.001).translate(0, 0.7, W * 0.5 + 0.02).rotateY(k * Math.PI / 2);
-  P.box(W * 0.78, 0.35, W * 0.78, 0, 4.6, 0, C.stoneDk);   // cornice bands
-  P.box(W * 0.56, 0.35, W * 0.56, 0, 9.2, 0, C.stoneDk);
-  P.box(W * 0.37, 0.35, W * 0.37, 0, 13.8, 0, C.stoneDk);
-  P.cyl(1.5, 1.7, 2.2, 10, 0, 19.7, 0, BR2, Math.PI / 10);   // round kiosk
-  P.cyl(1.9, 1.9, 0.35, 10, 0, 21.9, 0, C.stoneDk, Math.PI / 10);
-  P.cyl(0.1, 0.14, 7.5, 6, 0, 22.2, 0, 0xd0d0d0);
-  P.box(0.06, 2.4, 3.6, 0, 27.4, 1.8, C.flag);
+  const BR = 0x96543a, BR2 = 0x8a4a33, BRD = 0x6e3a28, WIN = 0x241d18, RAIL = 0xb9ac97;
+  const disc = (r, x, y, z, ax) => P.ico(r, x, y, z, WIN, ax ? 0.22 : 1, 1, ax ? 1 : 0.22);
+  // podium base (single 4.5 m tier: night_lights glowCotCo niches sit at W/2)
+  P.box(W, 4.5, W, 0, 0, 0, BR);
+  P.box(W * 1.02, 0.35, W * 1.02, 0, 2.2, 0, BRD);        // mid band
+  P.box(W * 0.95, 0.5, W * 0.95, 0, 4.5, 0, BRD);         // cornice lip
+  const bTop = 5.0, bHalf = W * 0.45 - 0.3;                 // base parapet railing
+  for (let s = -bHalf; s <= bHalf + 0.01; s += 2.6)
+    for (const q of [[s, -bHalf], [s, bHalf], [-bHalf, s], [bHalf, s]])
+      P.box(0.24, 0.95, 0.24, q[0], bTop, q[1], RAIL);
+  P.box(bHalf * 2, 0.22, 0.2, 0, bTop + 0.95, -bHalf, RAIL);
+  P.box(bHalf * 2, 0.22, 0.2, 0, bTop + 0.95, bHalf, RAIL);
+  P.box(0.2, 0.22, bHalf * 2, -bHalf, bTop + 0.95, 0, RAIL);
+  P.box(0.2, 0.22, bHalf * 2, bHalf, bTop + 0.95, 0, RAIL);
+  // tapering tower: three brick sections with string courses
+  P.box(15, 9, 15, 0, bTop, 0, BR);
+  P.box(15.7, 0.45, 15.7, 0, bTop + 8.6, 0, BRD);
+  P.box(12.4, 8, 12.4, 0, bTop + 9, 0, BR2);
+  P.box(13.1, 0.45, 13.1, 0, bTop + 16.6, 0, BRD);
+  P.box(10, 6.8, 10, 0, bTop + 17, 0, BR);
+  P.box(10.8, 0.45, 10.8, 0, bTop + 23.4, 0, BRD);
+  // round window medallions, two rows per face per section
+  for (let f = 0; f < 4; f++) {
+    const a = f * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a), ax = f % 2;
+    const at = (o, d, y) => disc(0.62, o * ca + d * sa, y, -o * sa + d * ca, ax);
+    for (const o of [-3.6, 3.6]) { at(o, 7.56, bTop + 3.2); at(o, 7.56, bTop + 6.4); }
+    for (const o of [-3, 3]) { at(o, 6.26, bTop + 11.6); at(o, 6.26, bTop + 14.6); }
+    for (const o of [-2.4, 2.4]) { at(o, 5.06, bTop + 19.6); at(o, 5.06, bTop + 22.2); }
+  }
+  // top observation deck: projecting platform + railing + lantern + cap + pole
+  const dTop = bTop + 24.4;
+  P.box(11.6, 0.6, 11.6, 0, dTop - 0.6, 0, BRD);
+  for (let s = -5.5; s <= 5.51; s += 2.2)
+    for (const q of [[s, -5.5], [s, 5.5], [-5.5, s], [5.5, s]])
+      P.box(0.2, 0.9, 0.2, q[0], dTop, q[1], RAIL);
+  P.box(11.2, 0.18, 0.16, 0, dTop + 0.9, -5.5, RAIL);
+  P.box(11.2, 0.18, 0.16, 0, dTop + 0.9, 5.5, RAIL);
+  P.box(0.16, 0.18, 11.2, -5.5, dTop + 0.9, 0, RAIL);
+  P.box(0.16, 0.18, 11.2, 5.5, dTop + 0.9, 0, RAIL);
+  P.box(7.2, 2.8, 7.2, 0, dTop, 0, BR2);                   // lantern with dark slits
+  P.box(1.7, 1.5, 0.14, 0, dTop + 0.7, 3.62, WIN);
+  P.box(1.7, 1.5, 0.14, 0, dTop + 0.7, -3.62, WIN);
+  P.box(0.14, 1.5, 1.7, 3.62, dTop + 0.7, 0, WIN);
+  P.box(0.14, 1.5, 1.7, -3.62, dTop + 0.7, 0, WIN);
+  P.box(7.8, 0.4, 7.8, 0, dTop + 2.8, 0, BRD);
+  P.hip(7.8, 7.8, 1.5, 0, dTop + 3.2, 0, BRD);             // cap
+  P.cyl(0.08, 0.12, 8.5, 6, 0, dTop + 4.5, 0, 0xd0d0d0);   // flag pole
+  P.box(0.06, 2.2, 3.4, 0, dTop + 10.4, 1.7, C.flag);
+  if (typeof window !== 'undefined') window.__pv02 = { W, top: dTop + 13.0, discs: 48 };
 }
 
 // Lăng Bác: granite stepped base, colonnade, flat stepped roof
