@@ -72,6 +72,7 @@ import { driveNight, nightGlobes } from './night.js';
 import { createLookup } from './lookup.js';
 import { create as createMinimap } from './minimap.js';
 import { create as createStreetSigns } from './street_signs.js';
+import { create as createPu12Food } from './pu12_food.js'; // PU12: OQ street food stalls
 import { create as createTrafficLights } from './traffic_lights.js'; // R02
 import { create as createPw10Shophouses } from './pw10_shophouses.js'; // PW10: OQ trade-street facade identity
 import { buildFarSkyline } from './far_skyline.js'; // E02: far-distance skyline
@@ -1594,7 +1595,7 @@ export async function buildOsmCity(THREE, opts) {
     createAddons(ctx) {
       const out = [];
       for (const [id, mk] of [['osmmap', createMinimap], ['osmsigns', createStreetSigns],
-        ['pw10sh', createPw10Shophouses], ['osmtl', createTrafficLights]]) {
+        ['pw10sh', createPw10Shophouses], ['pu12food', createPu12Food], ['osmtl', createTrafficLights]]) {
         try { const a = mk(ctx); if (a) { a.id = a.id || id; out.push(a); } }
         catch (e) { console.warn('[osm] addon off:', id, '-', e.message); }
       }
