@@ -234,13 +234,17 @@ export function iconPois(pois) {
 
 // ======================= models (local, front = +z) =======================
 
-// Tháp Rùa (ref: Commons "Thap Rua.jpg"): weathered grey stucco, three nearly
-// equal tiers with Gothic arches (3 per long side), balustrades, and a tiny
-// pavilion crowned with a dragon-ridged roof. Scaled up ~1.35x over the OSM
-// outline so it reads from the shore like it does in real life.
+// Tháp Rùa (ref: Commons "Thap Rua.jpg" + stock/thamkhao/thap-rua photos): cream
+// stucco over a damp earthy base, three nearly equal tiers with Gothic arches
+// (3 per long side), balustrades, and a tiny pavilion crowned with a dragon-ridged
+// dark-brown tile roof. Scaled up ~1.35x over the OSM outline so it reads from
+// the shore like it does in real life.
+// PW09 (WAVE 26, stock/THAM_VAN.md §Tháp Rùa): SUA1 cream/earthy walls, SUA2
+// upswept đao tile roof, SUA3 moss colonies + waterline growth, SUA4 limb-and-
+// foliage tree (tree() below), SUA5 mirrored ghost on the lake (thapRuaGhost).
 function thapRua(P, W0, D0) {
   const K = 1.35, W = W0 * K, D = D0 * K;
-  const GREY = 0xb9b5aa, GREY2 = 0xaca89c, STAIN = 0x6f6b60, DARK = 0x2a2824;
+  const GREY = 0xd7c69c, GREY2 = 0xc6b489, STAIN = 0x6e5f47, DARK = 0x2a2824, ROOF = 0x59392b; // PW09/SUA1 cream stucco, SUA2 dark-brown tile
   // photo proportions: tier1 h~0.72W (big central arch), tier2 h~0.55W, tier3 low
   const tiers = [[W, D, W * 0.72], [W * 0.88, D * 0.86, W * 0.55], [W * 0.60, D * 0.58, W * 0.36]];
   let y = 0;
@@ -259,6 +263,13 @@ function thapRua(P, W0, D0) {
       g.rotateY(Math.PI / 2); g.translate(k * (w / 2 + 0.02), y + 0.25, 0);
     }
     P.box(w + 0.5, 0.35, d + 0.5, 0, y + h, 0, STAIN);                 // cornice
+    // PW09/SUA3: moss colonies + weathered patches (fixed layout, hug the walls)
+    const MOSS = [[-0.38, 0.2, 0.62, 0.75], [0.27, 0.52, 0.44, 0.5], [-0.08, 0.05, 0.85, 0.32], [0.43, 0.3, 0.3, 0.62]];
+    for (let mi = 0; mi < MOSS.length; mi++) {
+      const [u, v, mw, mh] = MOSS[mi], mx = mi % 2 ? 1 : -1, mh2 = mi % 2 ? C.moss : C.grassDk;
+      P.box(mw, mh, 0.05, u * w, y + v * h, mx * (d / 2 + 0.02), mh2);
+      P.box(0.05, mh * 0.8, mw * 0.7, mx * (w / 2 + 0.02), y + (v + 0.12) * h, u * d * 0.55, mh2);
+    }
     if (i < 2) {                                                       // terrace balustrade
       const yb = y + h + 0.35;
       const nw2 = Math.max(3, Math.round(w / 0.8)), nd2 = Math.max(3, Math.round(d / 0.8));
@@ -274,17 +285,52 @@ function thapRua(P, W0, D0) {
   P.cyl(0.55, 0.55, 0.12, 12, 0, 0, 0, GREY2).rotateX(Math.PI / 2)
     .translate(0, y - 0.35 - tiers[2][2] * 0.42, tiers[2][1] / 2 + 0.03); // medallion
   const rw = tiers[2][0] + 1.1, rd = tiers[2][1] + 1.1;
-  P.hip(rw, rd, 1.35, 0, y, 0, C.tile);
-  P.box(rw * 0.75, 0.28, 0.32, 0, y + 1.3, 0, STAIN);                  // ridge beam
+  P.hip(rw, rd, 1.35, 0, y, 0, ROOF);                                  // PW09/SUA2 dark-brown tile
+  P.box(rw * 0.75, 0.28, 0.32, 0, y + 1.3, 0, ROOF);                   // ridge beam
   for (const s2 of [-1, 1]) {                                          // dragon backs
     const g = new T.TorusGeometry(0.85, 0.15, 5, 9, Math.PI * 0.85);
     g.rotateY(Math.PI / 2); g.rotateZ(s2 * 0.5);
     g.translate(s2 * rw * 0.36, y + 1.5, 0);
-    P.put(g, STAIN);
+    P.put(g, ROOF);
   }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])                  // PW09/SUA2 upswept eave corners (đao)
+    P.horn(sx * rw * 0.42, y + 0.18, sz * rd * 0.42, ROOF);
+  for (const s2 of [-1, 1])                                            // PW09/SUA2 ridge-tip upturns
+    P.horn(s2 * rw * 0.4, y + 1.42, 0, ROOF);
   P.cyl(0.16, 0.24, 0.6, 6, 0, y + 1.45, 0, STAIN);                    // statue
   P.ico(0.2, 0, y + 2.15, 0, STAIN, 1, 1.2, 1);
   P.box(W + 0.5, 0.7, D + 0.5, 0, -0.62, 0, C.stoneDk);                // plinth to water
+  for (const s2 of [-1, 1]) {                                          // PW09/SUA3 waterline moss on plinth
+    P.box(W * 0.46, 0.3, 0.06, -W * 0.2, -0.34, s2 * (D / 2 + 0.28), C.moss);
+    P.box(W * 0.38, 0.26, 0.06, W * 0.24, -0.36, s2 * (D / 2 + 0.28), C.grassDk);
+  }
+}
+
+// PW09/SUA5: fake mirror of the tower on the Hồ Gươm sheet. The jade water is
+// opaque (scenery.js, y 0.06), so the mirrored ghost draws with depthTest off,
+// renderOrder 3: a dark water-tinted copy squashed toward the waterline. +1 draw.
+function thapRuaGhost(THREE, parts, fr, wy) {
+  if (!parts || !parts.length) return null;
+  const B = new Bkt();
+  for (const [g, hex] of parts) {
+    g.rotateY(fr.ry); g.translate(fr.x, fr.y || 0, fr.z);              // same frame as P.place
+    const r = (hex >> 16) & 255, gg = (hex >> 8) & 255, b = hex & 255;
+    const tint = (Math.min(255, Math.round(r * 0.34 + 12)) << 16) | (Math.min(255, Math.round(gg * 0.34 + 20)) << 8) | Math.min(255, Math.round(b * 0.34 + 14));
+    B.add(g, tint);
+  }
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true, transparent: true, opacity: 0.32, roughness: 0.5, metalness: 0,
+    side: THREE.DoubleSide, depthWrite: false, depthTest: false,
+  });
+  const mesh = B.mesh(mat);
+  if (!mesh) return null;
+  const K = 0.62;                                                      // squash toward waterline
+  mesh.geometry.scale(1, -K, 1);
+  mesh.geometry.translate(0, wy * (1 + K), 0);                         // mirror pivot = water plane wy
+  mesh.name = 'pw09_thap_rua_reflection';
+  mesh.renderOrder = 3;
+  mesh.userData.noCast = true;
+  return mesh;
 }
 
 // Ngọc Sơn temple: two parallel halls, grey-white plaster walls (photo: NOT
@@ -1831,13 +1877,36 @@ function island(S, ring) {
 }
 function tree(S, x, z, s, hex) {
   if (onCarriageway(x, z)) return; // TR01: no trunks on the carriageway
-  const t = new T.CylinderGeometry(0.25 * s, 0.45 * s, 4.2 * s, 6);
-  t.translate(x, 0.6 + 2.1 * s, z); S.add(t, C.trunk);
-  for (const [dx, dy, dz, r] of [[0, 5.2, 0, 2.8], [1.7, 4.4, 1, 2.0], [-1.6, 4.6, -1, 2.1], [0.4, 6.4, -0.6, 1.8]]) {
-    const g = new T.IcosahedronGeometry(r * s, 1);
-    g.scale(1.15, 0.85, 1.15);
-    g.translate(x + dx * s, 0.6 + dy * s, z + dz * s);
-    S.add(g, hex);
+  // PW09/SUA4: limb-and-foliage tree (was trunk + 4 leaf blobs): tapered trunk,
+  // 3 tilted limbs with tip clusters, main crown + shoulder clusters, two-tone
+  const dk = (h, k) => {
+    const r = Math.min(255, Math.round(((h >> 16) & 255) * k)), g = Math.min(255, Math.round(((h >> 8) & 255) * k)), b = Math.min(255, Math.round((h & 255) * k));
+    return (r << 16) | (g << 8) | b;
+  };
+  const LEAF2 = dk(hex, 0.66), LEAF3 = dk(hex, 1.22);
+  const t = new T.CylinderGeometry(0.2 * s, 0.52 * s, 4.8 * s, 7);
+  t.translate(x, 0.6 + 2.4 * s, z); S.add(t, C.trunk);
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.094 + 0.6, th = 0.55 + 0.12 * (i % 2), bl = (1.6 + 0.4 * (i % 2)) * s;
+    const bx = x + Math.cos(a) * 0.12 * s, bz = z - Math.sin(a) * 0.12 * s, by = 0.6 + (3.3 + 0.3 * (i % 2)) * s;
+    const br = new T.CylinderGeometry(0.06 * s, 0.15 * s, bl, 5);
+    br.translate(0, bl / 2, 0); br.rotateZ(th); br.rotateY(a); br.translate(bx, by, bz);
+    S.add(br, C.trunk);
+    // tip = same rotation chain applied to (0, bl, 0)
+    const tip = new T.Vector3(0, bl, 0).applyAxisAngle(new T.Vector3(0, 0, 1), th).applyAxisAngle(new T.Vector3(0, 1, 0), a);
+    const tx = bx + tip.x, ty = by + tip.y, tz = bz + tip.z;
+    const r0 = (1.15 + 0.25 * (i % 2)) * s;
+    const g1 = new T.IcosahedronGeometry(r0, 1); g1.scale(1.2, 0.85, 1.2); g1.translate(tx, ty, tz);
+    S.add(g1, i % 2 ? LEAF2 : hex);
+    const g2 = new T.IcosahedronGeometry(r0 * 0.6, 1);
+    g2.translate(bx + (tx - bx) * 0.5, by + (ty - by) * 0.5 + 0.25 * s, bz + (tz - bz) * 0.5);
+    S.add(g2, LEAF3);
+  }
+  const c0 = new T.IcosahedronGeometry(1.95 * s, 1); c0.scale(1.18, 0.82, 1.18);
+  c0.translate(x, 0.6 + 5.15 * s, z); S.add(c0, hex);
+  for (const [dx, dz, rr] of [[1.35, 0.5, 1.05], [-1.2, -0.9, 0.95], [0.2, -1.5, 0.85]]) {
+    const c = new T.IcosahedronGeometry(rr * s, 1); c.scale(1.1, 0.9, 1.1);
+    c.translate(x + dx * s, 0.6 + (4.4 + rr * 0.5) * s, z + dz * s); S.add(c, LEAF2);
   }
 }
 
@@ -1864,11 +1933,15 @@ export function buildIcons(THREE, colliders, opt) {
   let f;
   if ((f = F('thapRua'))) {
     const fr = frame(f, true, [0, 1]);
-    fr.y = 0.6; thapRua(P, fr.W, fr.D); P.place(S, fr);
+    fr.y = 0.6; thapRua(P, fr.W, fr.D);
+    const ghostSrc = P.list.map(([g, hex]) => [g.clone(), hex]);       // PW09/SUA5 reflection source
+    P.place(S, fr);
+    const gh = thapRuaGhost(T, ghostSrc, fr, 0.06);
+    if (gh) out.add(gh);
     const isl = (LM.islands || []).find((r) => pip(f.x, f.z, r));
     if (isl) {
       const b = ringBB(isl);
-      tree(S, b.x1 - 3, b.z1 - 3, 0.7, C.leafB);
+      tree(S, b.x1 - 3, b.z1 - 3, 1.15, C.leafB);                      // PW09/SUA4: big old tree by the tower
     }
     if (colliders) colliders.add([f.x - 6, 0, f.z - 6], [f.x + 6, 18, f.z + 6]);
   }
