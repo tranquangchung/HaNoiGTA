@@ -95,10 +95,16 @@ class Parts {
     return this.put(g, hex);
   }
   // pointed / round arch opening on the face at local z=zf (normal +z or -z), dark
-  arch(w, h, x, y, zf, hex = C.dark, sx = 0) {
+  // pt=1 → pointed ogee top (two quadratic curves meeting at the apex); default round (GA04)
+  arch(w, h, x, y, zf, hex = C.dark, sx = 0, pt = 0) {
     const s = new T.Shape();
     s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(w / 2, h - w / 2);
-    s.absarc(0, h - w / 2, w / 2, 0, Math.PI, false);
+    if (pt) {
+      s.quadraticCurveTo(w / 2, h * 0.92, 0, h);
+      s.quadraticCurveTo(-w / 2, h * 0.92, -w / 2, h - w / 2);
+    } else {
+      s.absarc(0, h - w / 2, w / 2, 0, Math.PI, false);
+    }
     s.lineTo(-w / 2, 0);
     const g = new T.ShapeGeometry(s, 4);
     if (zf < 0) g.rotateY(Math.PI);
@@ -271,19 +277,24 @@ export function iconPois(pois) {
 
 // ======================= models (local, front = +z) =======================
 
-// Tháp Rùa (ref: Commons "Thap Rua.jpg" + stock/thamkhao/thap-rua photos): cream
-// stucco over a damp earthy base, three nearly equal tiers with Gothic arches
-// (3 per long side), balustrades, and a tiny pavilion crowned with a dragon-ridged
-// dark-brown tile roof. Scaled up ~1.35x over the OSM outline so it reads from
-// the shore like it does in real life.
+// Tháp Rùa (ref: stock/anh_goc/GA 031/032/033/040/05 + MO_TA, GA04 WAVE 66): weathered
+// grey-white stucco over a damp base, three tiers with POINTED ogee arches (3 per long
+// side on tiers 1-2; tier 3 centre = dark round moon-window), balustrades, terracotta
+// cornice bands, seedlings sprouting from the cornices, front steps, and a tiny pavilion
+// crowned with a dragon-ridged dark-brown tile roof. Footprint = OSM ring (K=1.0),
+// total ~7.6 m (photos 6-8 m); the islet itself stays bare grass — no tree on it.
 // PW09 (WAVE 26, stock/THAM_VAN.md §Tháp Rùa): SUA1 cream/earthy walls, SUA2
 // upswept đao tile roof, SUA3 moss colonies + waterline growth, SUA4 limb-and-
 // foliage tree (tree() below), SUA5 mirrored ghost on the lake (thapRuaGhost).
 function thapRua(P, W0, D0) {
-  const K = 1.35, W = W0 * K, D = D0 * K;
-  const GREY = 0xd7c69c, GREY2 = 0xc6b489, STAIN = 0x6e5f47, DARK = 0x2a2824, ROOF = 0x59392b; // PW09/SUA1 cream stucco, SUA2 dark-brown tile
-  // photo proportions: tier1 h~0.72W (big central arch), tier2 h~0.55W, tier3 low
-  const tiers = [[W, D, W * 0.72], [W * 0.88, D * 0.86, W * 0.55], [W * 0.60, D * 0.58, W * 0.36]];
+  // GA04: K=1.0 → footprint = OSM ring (4.6 x 6.2 m, faces 4-5 m per MO_TA 05.jpg);
+  // total ~7.6 m inside the 6-8 m of the photos (old K=1.35 + W-ratio tiers gave ~12 m).
+  const K = 1.0, W = W0 * K, D = D0 * K;
+  // GA04: weathered grey-white stucco (MO_TA 05 #C8C8C0..#A0A098, dòng 50 #A5A59D..#808080),
+  // warm-beige compromise with THAM_VAN SỬA; terracotta cornice band from photo 040.
+  const GREY = 0xc9c2ae, GREY2 = 0xb6ae9a, STAIN = 0x6e5f47, DARK = 0x2a2824, ROOF = 0x59392b, BRICK = 0x7d4a33;
+  // photo 040: three tiers + crowning pavilion, tier1 tallest with big central ogee arch
+  const tiers = [[W, D, 2.5], [W * 0.88, D * 0.86, 1.9], [W * 0.60, D * 0.58, 1.25]];
   let y = 0;
   tiers.forEach(([w, d, h], i) => {
     P.box(w, h, d, 0, y, 0, i === 1 ? GREY2 : GREY);
@@ -291,15 +302,21 @@ function thapRua(P, W0, D0) {
     for (const k of [-0.34, -0.12, 0.14, 0.36])                        // rain streaks
       for (const s2 of [-1, 1]) P.box(0.35, h * 0.8, 0.06, k * w, y + h * 0.15, s2 * (d / 2 + 0.01), STAIN);
     const aw = w * 0.30, as = w * 0.16;                                // central + side arches
-    P.arch(aw, h * 0.8, 0, y + 0.2, d / 2 + 0.02, DARK);
-    P.arch(aw, h * 0.8, 0, y + 0.2, -d / 2 - 0.02, DARK);
+    if (i < 2) {                                                       // GA04: tier3 centre = moon-window, not arch
+      P.arch(aw, h * 0.8, 0, y + 0.2, d / 2 + 0.02, DARK, 0, 1);
+      P.arch(aw, h * 0.8, 0, y + 0.2, -d / 2 - 0.02, DARK, 0, 1);
+    }
     for (const k of [-1, 1]) {
-      P.arch(as, h * 0.62, k * w * 0.33, y + 0.25, d / 2 + 0.02, DARK);
-      P.arch(as, h * 0.62, k * w * 0.33, y + 0.25, -d / 2 - 0.02, DARK);
-      const g = P.arch(as * 0.9, h * 0.6, 0, 0, 0.001, DARK);          // end faces
+      P.arch(as, h * 0.62, k * w * 0.33, y + 0.25, d / 2 + 0.02, DARK, 0, 1);
+      P.arch(as, h * 0.62, k * w * 0.33, y + 0.25, -d / 2 - 0.02, DARK, 0, 1);
+      const g = P.arch(as * 0.9, h * 0.6, 0, 0, 0.001, DARK, 0, 1);    // end faces
       g.rotateY(Math.PI / 2); g.translate(k * (w / 2 + 0.02), y + 0.25, 0);
     }
-    P.box(w + 0.5, 0.35, d + 0.5, 0, y + h, 0, STAIN);                 // cornice
+    P.box(w + 0.5, 0.35, d + 0.5, 0, y + h, 0, BRICK);                 // cornice: terracotta band (photo 040)
+    if (i === 1 || i === 2) {                                          // GA04: seedlings sprouting from cornice
+      P.box(0.5, 0.4, 0.4, -w * 0.32, y + h + 0.42, d * 0.18, C.moss); // (MO_TA 73, photo 040)
+      P.box(0.38, 0.3, 0.34, w * 0.36, y + h + 0.36, -d * 0.2, C.grassDk);
+    }
     // PW09/SUA3: moss colonies + weathered patches (fixed layout, hug the walls)
     const MOSS = [[-0.38, 0.2, 0.62, 0.75], [0.27, 0.52, 0.44, 0.5], [-0.08, 0.05, 0.85, 0.32], [0.43, 0.3, 0.3, 0.62]];
     for (let mi = 0; mi < MOSS.length; mi++) {
@@ -319,24 +336,26 @@ function thapRua(P, W0, D0) {
     y += h + 0.35;
   });
   // crowning pavilion: tile roof, curved dragon-back ridge + seated statue
-  P.cyl(0.55, 0.55, 0.12, 12, 0, 0, 0, GREY2).rotateX(Math.PI / 2)
-    .translate(0, y - 0.35 - tiers[2][2] * 0.42, tiers[2][1] / 2 + 0.03); // medallion
+  P.cyl(0.55, 0.55, 0.12, 12, 0, 0, 0, DARK).rotateX(Math.PI / 2)
+    .translate(0, y - 0.35 - tiers[2][2] * 0.42, tiers[2][1] / 2 + 0.03); // GA04: dark moon-window (photo 040)
   const rw = tiers[2][0] + 1.1, rd = tiers[2][1] + 1.1;
-  P.hip(rw, rd, 1.35, 0, y, 0, ROOF);                                  // PW09/SUA2 dark-brown tile
-  P.box(rw * 0.75, 0.28, 0.32, 0, y + 1.3, 0, ROOF);                   // ridge beam
+  P.hip(rw, rd, 1.1, 0, y, 0, ROOF);                                   // PW09/SUA2 dark-brown tile, GA04 1.1 m
+  P.box(rw * 0.75, 0.28, 0.32, 0, y + 1.05, 0, ROOF);                  // ridge beam
   for (const s2 of [-1, 1]) {                                          // dragon backs
     const g = new T.TorusGeometry(0.85, 0.15, 5, 9, Math.PI * 0.85);
     g.rotateY(Math.PI / 2); g.rotateZ(s2 * 0.5);
-    g.translate(s2 * rw * 0.36, y + 1.5, 0);
+    g.translate(s2 * rw * 0.36, y + 1.2, 0);
     P.put(g, ROOF);
   }
   for (const sx of [-1, 1]) for (const sz of [-1, 1])                  // PW09/SUA2 upswept eave corners (đao)
     P.horn(sx * rw * 0.42, y + 0.18, sz * rd * 0.42, ROOF);
   for (const s2 of [-1, 1])                                            // PW09/SUA2 ridge-tip upturns
-    P.horn(s2 * rw * 0.4, y + 1.42, 0, ROOF);
-  P.cyl(0.16, 0.24, 0.6, 6, 0, y + 1.45, 0, STAIN);                    // statue
-  P.ico(0.2, 0, y + 2.15, 0, STAIN, 1, 1.2, 1);
+    P.horn(s2 * rw * 0.4, y + 1.12, 0, ROOF);
+  P.cyl(0.16, 0.24, 0.6, 6, 0, y + 1.15, 0, STAIN);                    // finial
+  P.ico(0.2, 0, y + 1.62, 0, STAIN, 1, 1.2, 1);
   P.box(W + 0.5, 0.7, D + 0.5, 0, -0.62, 0, C.stoneDk);                // plinth to water
+  for (let st = 0; st < 3; st++)                                       // GA04: front steps (photo 040)
+    P.box(1.5 + st * 0.3, 0.22, 0.4 + st * 0.2, 0, -0.12 - st * 0.22, D / 2 + 0.35 + st * 0.18, C.stoneDk);
   for (const s2 of [-1, 1]) {                                          // PW09/SUA3 waterline moss on plinth
     P.box(W * 0.46, 0.3, 0.06, -W * 0.2, -0.34, s2 * (D / 2 + 0.28), C.moss);
     P.box(W * 0.38, 0.26, 0.06, W * 0.24, -0.36, s2 * (D / 2 + 0.28), C.grassDk);
@@ -2175,8 +2194,14 @@ export function buildIcons(THREE, colliders, opt) {
     if (gh) out.add(gh);
     const isl = (LM.islands || []).find((r) => pip(f.x, f.z, r));
     if (isl) {
+      // GA04: photos 040/031/032 — the islet is a bare grass mound, NO tree on it (the big
+      // trees and willows stand on the shore behind, MO_TA 14/40/59); low reed tufts only.
       const b = ringBB(isl);
-      tree(S, b.x1 - 3, b.z1 - 3, 1.15, C.leafB);                      // PW09/SUA4: big old tree by the tower
+      for (const [ux, uz, r, hx] of [[0.2, 0.25, 0.5, C.grassDk], [0.8, 0.3, 0.42, C.moss], [0.55, 0.8, 0.46, C.grassDk]]) {
+        const g = new T.IcosahedronGeometry(r, 0); g.scale(1.35, 0.62, 1.35);
+        g.translate(b.x0 + ux * (b.x1 - b.x0), 0.75, b.z0 + uz * (b.z1 - b.z0));
+        S.add(g, hx);
+      }
     }
     if (colliders) colliders.add([f.x - 6, 0, f.z - 6], [f.x + 6, 18, f.z + 6]);
   }
