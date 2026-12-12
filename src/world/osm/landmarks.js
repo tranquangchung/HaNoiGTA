@@ -257,6 +257,18 @@ export function setIconData(lm) {
   // exactly that building, neighbours stay. (C) OpenStreetMap contributors, ODbL.
   const hbt = [[290.12, 1823.73], [293.08, 1843.33], [248.18, 1850.07], [245.22, 1830.47]];
   HIDE.push({ ring: hbt, bb: ringBB(hbt) });
+  // KM03 (ruling 12/12 code-only): Vincom Center Bà Triệu (lmx
+  // vincom_ba_trieu, META -312.8,1937.8 ry -pi/2, 109x63x25.2) — the OSM tile
+  // t_-1_3 blk stand-in (buildings[0], h 22.4, centroid -305.6,1937.1) drew
+  // its wall signs THROUGH the mall facade (scout: "vat the mau do treo lo
+  // leng tren tuong nha"). Ring = module FOOTPRINT_WORLD (exact OSM footprint,
+  // 16 pts); pip-verified it catches exactly that one building (buildings[5]
+  // -278.8,1915.8 stays). (C) OpenStreetMap contributors, ODbL.
+  const vcb = [[-339.1, 1928.7], [-338.6, 1908.1], [-320.8, 1887.8], [-288.2, 1888.7],
+    [-288.4, 1894], [-285.5, 1894.1], [-285.9, 1907.2], [-288.8, 1907.1],
+    [-290.6, 1970.4], [-287.9, 1970.5], [-288.3, 1983.7], [-291.3, 1983.6],
+    [-291.4, 1987.7], [-325.1, 1986.8], [-340.1, 1965.9], [-339.1, 1928.7]];
+  HIDE.push({ ring: vcb, bb: ringBB(vcb) });
 }
 // true if an OSM building is replaced by an icon (centroid inside a modelled footprint)
 export function iconHide(b) {
