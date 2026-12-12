@@ -231,3 +231,4 @@ import './pr09.js';
 import './pq13.js'; // PQ13 weather look: wet decals + puddles + rider raincoats + ped/vendor umbrellas
 import './pl05.js';
 import '../pl10_tourist_signs.js'; // PL10 WAVE32 landmark tourist signs x15 (brown, VN+EN)
+import './qs01_corners.js'; // QS01 (WAVE 46) OQ-round-18: Hang Phen/Vai/Dieu corner shop signs + awnings (2 draws)
