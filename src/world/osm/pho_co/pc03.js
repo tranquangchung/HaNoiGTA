@@ -444,7 +444,11 @@ function emitFeatures(seed, un, capOnly, K, out) {
     const x = ax + (bx - ax) * t - nx * half, z = az + (bz - az) * t - nz * half;
     if (out.guard && out.guard(x, z)) out.roadSkipped++;
     else {
-      out.cyls.push(x, ry + tk.h / 2 - tk.sink, z, pick(K.colors.tank, 11));
+      // GX78 (BUG9301/BUG9311): stride-8 record as fillInstances() expects
+      // (x,y,z,yaw,sx,sy,sz,color). The old stride-4 push (x,y,z,color) made
+      // every tank read the NEXT entry's position as its scale -> 50-600 m
+      // degenerate slabs hovering over the OQ window (flat brown/black bands).
+      out.cyls.push(x, ry + tk.h / 2 - tk.sink, z, 0, 1, 1, 1, pick(K.colors.tank, 11));
       if (ry - tk.sink < out.minY) out.minY = ry - tk.sink;
     }
   }
@@ -559,7 +563,7 @@ function build(ctx) {
       if (!g.parent) return;
       if (!cell) throw new Error('atlas full (alloc returned null)');
       const mat = ctx.atlas.material(); // shared — do NOT dispose
-      const nBox = out.boxes.length >> 3, nCyl = out.cyls.length >> 2;
+      const nBox = out.boxes.length >> 3, nCyl = out.cyls.length >> 3;
       if (nBox > 0) {
         const im = new THREE.InstancedMesh(boxGeo, mat, nBox);
         im.name = 'pc03-box';
@@ -569,7 +573,7 @@ function build(ctx) {
       if (nCyl > 0) {
         const im2 = new THREE.InstancedMesh(cylGeo, mat, nCyl);
         im2.name = 'pc03-cyl';
-        fillInstances(im2, out.cyls, 4, THREE, K.tank.r / 0.42, K.tank.h / 0.85, K.tank.r / 0.42);
+        fillInstances(im2, out.cyls, 8, THREE, K.tank.r / 0.42, K.tank.h / 0.85, K.tank.r / 0.42);
         g.add(im2);
       }
       // RJ09: dish IM — custom fill (pitch+yaw rotation, fillInstances is

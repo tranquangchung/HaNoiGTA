@@ -141,6 +141,31 @@ function poseCharacter(ch, o) {
   ch.headG.rotation.x = o.rider ? 0.05 : -runF * 0.1;
 }
 
+// ---- camera occlusion helpers (GX78 BUG9301/BUG9311) ------------------------
+// Normalise any collider box shape ({min/max} Vector3, {x0..}, {minX..},
+// lowercase {minx..} as SpatialHash.add() builds) to one flat record; y left
+// undefined => always blocks (same back-compat rule as normAABB in
+// 32_vehicles.js). city.colliders.query() only ever returns the lowercase
+// shape, so the other branches are defensive.
+function camBoxNorm(a) {
+  if (!a) return null;
+  if (a.min && a.max) return { x0: a.min.x, z0: a.min.z, x1: a.max.x, z1: a.max.z, y0: a.min.y, y1: a.max.y };
+  if (a.x0 !== undefined) return { x0: a.x0, z0: a.z0, x1: a.x1, z1: a.z1 };
+  if (a.minX !== undefined) return { x0: a.minX, z0: a.minZ, x1: a.maxX, z1: a.maxZ, y0: a.miny, y1: a.maxy };
+  if (a.minx !== undefined) return { x0: a.minx, z0: a.minz, x1: a.maxx, z1: a.maxz, y0: a.miny, y1: a.maxy };
+  return null;
+}
+// Crossing-number point-in-ring test — same inside rule as ringNearest().
+function camPtInRing(ring, x, z) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const ax = ring[j][0], az = ring[j][1];
+    if ((ring[i][1] > z) !== (az > z) &&
+        x < (ax - ring[i][0]) * (z - ring[i][1]) / (az - ring[i][1]) + ring[i][0]) inside = !inside;
+  }
+  return inside;
+}
+
 // ---- createPlayer(THREE, city, opts) --------------------------------------
 export function createPlayer(THREE, city, opts) {
   opts = opts || {};
@@ -271,7 +296,47 @@ export function createPlayer(THREE, city, opts) {
         const dx = Math.sin(this.yaw) * cp * this.dist;
         const dy = sp * this.dist;
         const dz = Math.cos(this.yaw) * cp * this.dist;
-        const px = state.x - dx, py = headY + dy, pz = state.z - dz;
+        let px = state.x - dx, py = headY + dy, pz = state.z - dz;
+        // GX78 (BUG9301/BUG9311): pull the chase camera in when a collider
+        // sits between player and lens. In dense OQ blocks the 4.4 m arm used
+        // to bury the camera inside wall/roof geometry — the frame filled with
+        // flat untextured DoubleSide fills and black interior faces (the "sky
+        // den" / "dai nau phang" reports). Sample the arm head->camera; on the
+        // first blocked sample, snap the camera just short of it (18 cm gap).
+        {
+          const col = city && city.colliders;
+          if (col && typeof col.query === 'function') {
+            const boxes = col.query(state.x, state.z, this.dist + 1.5) || [];
+            const N = 10;
+            for (let i = 1; i <= N; i++) {
+              const t = i / N;
+              const sx = state.x + (px - state.x) * t;
+              const sy = headY + (py - headY) * t;
+              const sz = state.z + (pz - state.z) * t;
+              let blocked = false;
+              for (let bi = 0; bi < boxes.length; bi++) {
+                const b = camBoxNorm(boxes[bi]);
+                if (!b) continue;
+                // vertical span test: a deck/railing under the lens (or a pier
+                // under a bridge) never occludes; unknown y always blocks
+                if (b.y0 !== undefined && b.y1 !== undefined &&
+                    (b.y1 < sy - 0.25 || b.y0 > sy + 0.25)) continue;
+                if (boxes[bi].poly) {
+                  if (camPtInRing(boxes[bi].poly, sx, sz)) { blocked = true; break; }
+                } else if (sx >= b.x0 && sx <= b.x1 && sz >= b.z0 && sz <= b.z1) {
+                  blocked = true; break;
+                }
+              }
+              if (blocked) {
+                const nt = Math.max(0, (i - 1) / N - 0.18 / Math.max(1, this.dist));
+                px = state.x + (px - state.x) * nt;
+                py = headY + (py - headY) * nt;
+                pz = state.z + (pz - state.z) * nt;
+                break;
+              }
+            }
+          }
+        }
         if (this.snap) {
           cam.position.set(px, py, pz);
           this.lookCur.set(state.x, headY - 0.1, state.z);
