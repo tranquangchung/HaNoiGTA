@@ -117,6 +117,7 @@ import { gj01OperaPlaza } from './gj01_opera_plaza.js'; // GJ01 (WAVE 50 corner)
 import { gj02TrangTienLife } from './gj02_trang_tien_life.js'; // GJ02 (WAVE 50 corner): Trang Tien street life - scooters, stools, vendor carts, signs, poles+wires
 import { gx14NhtLife } from './gx14_nht_life.js'; // GX14 (WAVE 76): Nguyen Huy Tu street life on real OSM facades - drying racks, vendor/cargo bikes, fictional uppercase signs, lanterns, stools
 import { kb17KimMaAlley } from './kb17_kim_ma_alley.js'; // KB17: Ngách 629/22 Phố Kim Mã street life - paved shoulders + kerb + gutter, street trees, pots, variety props, mouth sign (tile -10,0 only)
+import { lb03Ngo62 } from './lb03_ngo62.js'; // LB03: Ngo 62 Tran Quy Cap lane dressing - narrow pavement + open drain, street trees, gate posts + plate 62, pots (tile -3,0 only)
 
 // ---- MP11 (WAVE 17): traffic-signal poles at real major junctions ----
 // 25_traffic.js consumes city.lightsPoles for its pole + lamp state machine and
@@ -448,6 +449,7 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   for (const m of gj02TrangTienLife(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GJ02: Trang Tien street life (tile 1,0); 4 merged meshes, 0 colliders
   for (const m of gx14NhtLife(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GX14: Nguyen Huy Tu street life (tile 1,3 only); 2 merged meshes (+2 draws), 0 colliders
   for (const m of kb17KimMaAlley(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // KB17: Kim Ma ngach 629/22 life (tile -10,0 only); 2 merged meshes + 2 canvas signs (+4 draws), 0 colliders
+  for (const m of lb03Ngo62(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // LB03: ngo 62 Tran Quy Cap lane dressing (tile -3,0 only); 1 merged mesh + 1 plate quad (+2 draws), 0 colliders
   add(waterA, mats.water, true); add(greenA, mats.green, true);
   // shared (module-cached) geometries must survive tile unloads
   return { group, geos: meshes.filter((m) => !m.userData.shared).map((m) => m.geometry) };
