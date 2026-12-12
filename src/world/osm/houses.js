@@ -41,7 +41,7 @@ const AC_COLS = [0xd8d8d0, 0xc4c8c4, 0xe4e4dc];
 const IRON = [0.16, 0.18, 0.2];
 const LEAF = [0x4c8a3f, 0x3f7a52, 0x5f9e4a];
 
-// 20 sign cells (5×4 grid of 256×64): [name, bg, fg]
+// 16 sign cells (4×4 grid of 256×64): [name, bg, fg]
 const SIGN_NAMES = [
   ['PHỞ BÒ', 0xb3402a, 0xffe9b0], ['BÚN CHẢ', 0x2c6e49, 0xfff3d6],
   ['CÀ PHÊ', 0x4a2c17, 0xe8c07a], ['TẠP HÓA', 0x1f5fa8, 0xffffff],
@@ -51,13 +51,7 @@ const SIGN_NAMES = [
   ['BÁNH MÌ', 0xc2410c, 0xfff3d6], ['QUẦN ÁO', 0x5b3a8e, 0xe8d9ff],
   ['HẢI SẢN', 0x0f6e6e, 0xeaffea], ['KARAOKE', 0x8e1f5b, 0xffd6ec],
   ['SỬA ĐỒNG HỒ', 0x37474f, 0xffe9b0], ['TRÀ ĐÁ', 0x2e7d32, 0xeaffea],
-  // PK01: paper-goods (vàng mã) trade cells — Hang Ma / Hàng Quat sign bands
-  ['VÀNG MÃ', 0x8a1f2d, 0xffd166], ['GIẤY LỄ', 0xd9a441, 0x7a1c14],
-  ['ĐỒ LỄ', 0xb3402a, 0xffe9b0], ['HOA GIẤY', 0xc9527a, 0xfff3d6],
 ];
-const PAPER_RE = /vàng mã|giấy lễ|đồ lễ|hoa giấy/i;
-const isPaperStreet = (P) => !!(P && P.shops && P.shops.kinds &&
-  P.shops.kinds.some((k) => PAPER_RE.test(k)));
 
 // ---------------- small helpers ----------------------------------------------
 
@@ -126,10 +120,10 @@ function tint(hex, mul) {
     (hex & 255) / 234 * mul];
 }
 
-// Sign atlas cell uv rect for cell i (5×4 of 256×64 in a 1280×256 canvas).
+// Sign atlas cell uv rect for cell i (4×4 of 256×64 in a 1024×256 canvas).
 function signUV(i) {
-  const c = i % 5, r = (i / 5) | 0;
-  return [c * 0.2 + 0.004, 1 - (r + 1) * 0.25 + 0.01, (c + 1) * 0.2 - 0.004, 1 - r * 0.25 - 0.01];
+  const c = i % 4, r = (i / 4) | 0;
+  return [c * 0.25 + 0.004, 1 - (r + 1) * 0.25 + 0.01, (c + 1) * 0.25 - 0.004, 1 - r * 0.25 - 0.01];
 }
 
 // ---------------- shared atlas + materials (module-cached) -------------------
@@ -138,11 +132,11 @@ let signTex = null;
 function signAtlas(THREE) {
   if (signTex) return signTex;
   const c = document.createElement('canvas');
-  c.width = 1280; c.height = 256;
+  c.width = 1024; c.height = 256;
   const g = c.getContext('2d');
-  for (let i = 0; i < SIGN_NAMES.length; i++) {
+  for (let i = 0; i < 16; i++) {
     const nm = SIGN_NAMES[i];
-    const x0 = (i % 5) * 256, y0 = ((i / 5) | 0) * 64;
+    const x0 = (i % 4) * 256, y0 = ((i / 4) | 0) * 64;
     const bg = '#' + nm[1].toString(16).padStart(6, '0');
     const fg = '#' + nm[2].toString(16).padStart(6, '0');
     g.fillStyle = bg; g.fillRect(x0, y0, 256, 64);
@@ -224,11 +218,7 @@ export function* houseMeshesGen(THREE, mats, data, colliders, ctx, chunk = 0) {
     // street profile shop names where OSM has no POI here
     if (k < 0 && P && P.real && P.shops.names && P.shops.names.length && ur() < 0.75)
       k = poi.named(P.shops.names[(ur() * P.shops.names.length) | 0]);
-    if (k >= 0) return -k - 1;
-    // PK01: paper-goods streets (Hang Ma/Hàng Quat) fall back to trade cells
-    // 16..19 75% of the time; non-paper streets keep the exact old stream.
-    if (isPaperStreet(P) && ur() < 0.75) return 16 + ((ur() * 4) | 0);
-    return (ur() * 16) | 0;
+    return k >= 0 ? -k - 1 : (ur() * 16) | 0;
   };
 
   const S = { THREE, mats, HM, body, sign, sign2, shop, trim, roof, tanks, oq, D, uw, colliders, roadHit, znAcc, pickCell, poiUV: poi.uv, segs };

@@ -1,6 +1,5 @@
-// night_lights.js — HF06 (WAVE 15): night lighting for the modelled
-// landmarks (Nhà hát Lớn, Tháp Rùa, Cột cờ, Cầu Long Biên) + PK08 (WAVE 31):
-// cầu Thê Húc lanterns + Đắc Nguyệt lâu gate windows. Emissive-only:
+// night_lights.js — HF06 (WAVE 15): night lighting for the four modelled
+// landmarks (Nhà hát Lớn, Tháp Rùa, Cột cờ, Cầu Long Biên). Emissive-only:
 // NO real-time lights are added. All glow primitives merge into ONE warm mesh
 // + ONE cool mesh = +2 draw calls total. Both materials register with night.js
 // driveNight (0.04 day -> 1.69 night), the same mechanism as the street-lamp
@@ -171,38 +170,6 @@ function glowLongBien(warmL, coolL, T, pts, deckY, isWater) {
   }
 }
 
-// PK08 (WAVE 31) — cầu Thê Húc + Đắc Nguyệt lâu (Hồ Gươm). Geometry mirrors
-// landmarks.js so the glow lands on the real build: theHuc() span curve
-// (n=18, rise=2.4, y0=0.55, bow=L*0.03, rl=w/2-0.1=1.2, post tops py+1.12)
-// and stoneGate(P, 0.8) placed at the island end (w=5.76 d=4.16, dark arches
-// 2.5x2.9 at local y0.5 on +-z faces, upper-storey arch windows 0.85x1.55 at
-// x=+-1.15 y4.6 on +-z faces). Lantern heads sit on every 3rd railing post,
-// ends skipped (Đài Nghiên gate / stoneGate occupy the bridge ends). Warm
-// only, merged into the existing warm mesh => +0 draw calls. Fixture detail
-// (which posts carry lanterns) is an artistic read of the task, not
-// photo-verified offline -- flagged in done.txt per chairman rule.
-function glowHuc(L, T, A, B) {
-  const dx = B[0] - A[0], dz = B[1] - A[1], Len = Math.hypot(dx, dz);
-  if (Len < 1) return;
-  const ux = dx / Len, uz = dz / Len, nx = -uz, nz = ux;
-  const rise = 2.4, y0 = 0.55, bow = Len * 0.03, rl = 1.2, n = 18;
-  const yAt = (t) => y0 + rise * Math.sin(Math.PI * t);
-  const pt = (t) => { const o = bow * Math.sin(Math.PI * t); return [A[0] + dx * t + nx * o, A[1] + dz * t + nz * o]; };
-  for (let i = 3; i < n; i += 3) {                           // railing-post lantern heads
-    const t = i / n, [px, pz] = pt(t), py = yAt(t);
-    for (const s of [-1, 1])
-      L.push(bx(T, 0.2, 0.24, 0.2, px + nx * s * rl, py + 1.12, pz + nz * s * rl));
-  }
-  // Đắc Nguyệt lâu frame — same math as the landmarks.js call site: gate +z
-  // faces the shore end; B is the island end, 1.2 m back along B->A.
-  const qux = -ux, quz = -uz;
-  const fr = { x: B[0] - qux * 1.2, y: 0.6, z: B[1] - quz * 1.2, ry: Math.atan2(qux, quz) };
-  for (const zf of [2.14, -2.14])                            // lower-arch doorway glow
-    fput(L, bx(T, 1.9, 2.4, 0.06, 0, 0.65, zf), fr);
-  for (const zf of [1.3, -1.3]) for (const x of [-1.15, 1.15])   // upper arch windows
-    fput(L, bx(T, 0.6, 1.15, 0.06, x, 4.72, zf), fr);
-}
-
 // Build the glow group: <=2 merged meshes (+2 draw calls). fr = { opera,
 // thapRua, cotCo } landmark frames (or null); opt = { deckY, isWater } for
 // the bridge. Materials join night.js driveNight (E05: registered at build).
@@ -212,8 +179,6 @@ export function buildNightGlow(THREE, LM, opt, fr) {
   if (fr.opera) glowOpera(warm, THREE, fr.opera);
   if (fr.thapRua) glowThapRua(warm, THREE, fr.thapRua);
   if (fr.cotCo) glowCotCo(warm, THREE, fr.cotCo);
-  if (LM && LM.theHuc && LM.theHuc.length > 1)               // PK08: Thê Húc + Đắc Nguyệt lâu
-    glowHuc(warm, THREE, LM.theHuc[0], LM.theHuc[LM.theHuc.length - 1]);
   if (LM && LM.longBien && LM.longBien.length > 1 && opt && opt.deckY && opt.isWater)
     glowLongBien(warm, cool, THREE, LM.longBien, opt.deckY, opt.isWater);
   const g = new THREE.Group();

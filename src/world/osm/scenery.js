@@ -797,19 +797,6 @@ const HF_STREETS = {
   'hoang dieu': { sp: 'xacu', sc: 1.5 },                 // tall buttressed xà cừ
   'nguyen du': { sp: 'su', sc: 1.5 },                    // hoa sữa rows
   'quang trung': { sp: 'su', sc: 1.5 },
-  // PY07 (WAVE 28): street-level species rows — four boulevard streets whose
-  // documented kerb species were missing from the HF01 map (delivered by MP04
-  // WAVE 17 vs play-v7; that patch never reached play-v9 after the HF01-v7
-  // re-cut). Sources: WAVE 17 task text via MP04/done.txt + street_profiles
-  // (v9 trees: lang 0.45, lang ha 0.8, thanh nien 0.8, hoang hoa tham 0.5);
-  // scales = MP04's measured mature-boulevard sizes; step inherits the HF01
-  // defaults, so placement/counts are unchanged — species only. OSM
-  // natural=tree matching is impossible from this host (no network/cache);
-  // see PY07/done.txt for the fetch query + build-server recipe.
-  'lang': { sp: 'xc', sc: 1.6 },                // xà cừ — Đường Láng
-  'lang ha': { sp: 'xc', sc: 1.55 },             // xà cừ — Phố Láng Hạ
-  'thanh nien': { sp: 'lag', sc: 1.4 },          // bằng lăng — Đường Thanh Niên
-  'hoang hoa tham': { sp: 'su', sc: 1.4 },       // hoa sữa — Đường Hoàng Hoa Thám
 };
 function hashName(s) { // FNV-1a — stable species identity per street name
   let h = 2166136261;

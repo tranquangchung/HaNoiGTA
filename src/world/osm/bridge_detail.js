@@ -13,7 +13,6 @@
 // ROAD_Y.primary the tile ribbons use); deck-way ends snapped 0 -> 0.09 so
 // the ramp lands flush instead of 9 cm below the approach.
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { nightGlobes } from './night.js'; // [py06] deck lamp globes light at night
 
 const WEST_END = [279.3, -745.8];      // shared convergence node of the 3 CD ways
 const JUNC = [180, -770, 320, -570];   // west-junction bbox (roundabout + TND approach)
@@ -230,92 +229,4 @@ export function addBridgeDetail(THREE, nav, mats, isWater, pierGeos, group, coll
     pierGeos.push(boxAt(THREE, 3.5, 3, 5.5,
       D[j][0] + fr[j].px * lat, 1.5, D[j][1] + fr[j].pz * lat, Math.atan2(fr[j].dx, fr[j].dz)));
   }
-  // ---- [py06] WAVE 28: lane markings + deck lamps on the lifted span ----
-  // Census py06cen2 (SLOT 112): the deck carries 0 lamps and 0 lane markings.
-  // Cause: buildMainStreetLights (lamps_main.js) is dead code — imported at
-  // index.js:61 but never called map-wide — and the tile street system skips
-  // bridge ways, so street.js markings never reach the deck. Parapets/cables
-  // already render over the water span (mp05 lift, deck y 8.5), so only these
-  // two are added here, spanning exactly the parapet/slab span
-  // (D[i][2] >= DECK_Y0) — the at-grade mouths stay open. Palette + offsets
-  // follow street.js (solid yellow centre 0xccb85f w0.15, white edge lines
-  // 0xd3d4c9 w0.12 at +(w/2-0.6)); lamp kit copied from lamps_main.js dims
-  // (post/arm/globe, 0x3a4045, 45 m alternate sides), globes registered in
-  // night.js nightGlobes for the night glow. +3 draw calls (markings / posts /
-  // globes), all inside subgroup 'py06-cd'. Visual only: no colliders.
-  const linC = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]
-    .map((v) => Math.pow(v / 255, 2.2)); // gate-standard sRGB->linear (landmarks Bkt.add)
-  const colG = (geo, hex) => {
-    if (geo.index) geo = geo.toNonIndexed();
-    const c = linC(hex);
-    const n = geo.attributes.position.count;
-    const at = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { at[i * 3] = c[0]; at[i * 3 + 1] = c[1]; at[i * 3 + 2] = c[2]; }
-    geo.setAttribute('color', new THREE.BufferAttribute(at, 3));
-    return geo;
-  };
-  const mGeos = [], lGeos = [], gGeos = [];
-  // lane markings: 3 solid lines per segment along the elevated span
-  for (let i = 0; i < D.length - 1; i++) {
-    if (D[i][2] < DECK_Y0 || D[i + 1][2] < DECK_Y0) continue;
-    const a = D[i], b = D[i + 1], fa = fr[i], fb = fr[i + 1];
-    for (const [lat, wdt, hex] of [[0, 0.15, 0xccb85f], [hw - 0.6, 0.12, 0xd3d4c9], [0.6 - hw, 0.12, 0xd3d4c9]]) {
-      const h = wdt / 2, ya = a[2] + 0.02, yb = b[2] + 0.02;
-      const pt = (q, f, o, y) => [q[0] + f.px * (lat + o), y, q[1] + f.pz * (lat + o)];
-      const v1 = pt(a, fa, -h, ya), v2 = pt(a, fa, h, ya), v3 = pt(b, fb, h, yb), v4 = pt(b, fb, -h, yb);
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(
-        [...v1, ...v2, ...v3, ...v1, ...v3, ...v4], 3));
-      const c = linC(hex);
-      const ca = new Float32Array(18);
-      for (let k = 0; k < 6; k++) { ca[k * 3] = c[0]; ca[k * 3 + 1] = c[1]; ca[k * 3 + 2] = c[2]; }
-      g.setAttribute('color', new THREE.BufferAttribute(ca, 3));
-      const na = new Float32Array(18);
-      for (let k = 0; k < 6; k++) na[k * 3 + 1] = 1; // up normals (street.js pushQuadV)
-      g.setAttribute('normal', new THREE.BufferAttribute(na, 3));
-      mGeos.push(g);
-    }
-  }
-  // deck lamps: every 45 m alternating sides on the parapet line (top of the
-  // 0.95 m parapet box), arm facing the carriageway
-  const LH = 4.0, LARM = 0.6;
-  let lastL = -1e9, side = 1;
-  for (let i = 0; i < D.length - 1; i++) {
-    if (D[i][2] < DECK_Y0 || cum[i] - lastL < 45) continue;
-    lastL = cum[i];
-    const s = side; side = -side;
-    const lat = s > 0 ? hi[i] + 0.11 : lo[i] - 0.11;
-    const by = (s > 0 ? eYR[i] : eYL[i]) + 0.93; // parapet top
-    const m = new THREE.Matrix4().makeRotationY(Math.atan2(fr[i].pz * s, -fr[i].px * s));
-    m.setPosition(D[i][0] + fr[i].px * lat, by, D[i][1] + fr[i].pz * lat);
-    const post = new THREE.CylinderGeometry(0.055, 0.09, LH, 5);
-    post.translate(0, LH / 2, 0); post.applyMatrix4(m);
-    const arm = new THREE.BoxGeometry(LARM, 0.05, 0.05);
-    arm.translate(LARM / 2, LH - 0.08, 0); arm.applyMatrix4(m);
-    lGeos.push(colG(post, 0x3a4045), colG(arm, 0x3a4045));
-    const gl = new THREE.IcosahedronGeometry(0.17, 0);
-    gl.translate(LARM - 0.07, LH - 0.26, 0); gl.applyMatrix4(m);
-    gGeos.push(gl);
-  }
-  const py = new THREE.Group(); py.name = 'py06-cd';
-  const addMerged = (geos, name, mat) => {
-    if (!geos.length) return;
-    const g = mergeGeometries(geos, false);
-    for (const q of geos) q.dispose();
-    if (!g) return;
-    const me = new THREE.Mesh(g, mat);
-    me.name = name;
-    py.add(me);
-  };
-  addMerged(mGeos, 'py06-markings', new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }));
-  addMerged(lGeos, 'py06-lamps', new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.5, metalness: 0.45 }));
-  if (gGeos.length) {
-    const gm = new THREE.MeshStandardMaterial({
-      color: 0xf3ead6, emissive: 0xffe2a0, emissiveIntensity: 0.04, roughness: 0.4, metalness: 0 });
-    nightGlobes.push(gm); // [py06] S24-style night glow (lamps_main.js:78 pattern)
-    addMerged(gGeos, 'py06-globes', gm);
-  }
-  group.add(py);
 }

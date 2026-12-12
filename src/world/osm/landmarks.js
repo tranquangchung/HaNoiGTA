@@ -2200,7 +2200,7 @@ export function buildIcons(THREE, colliders, opt) {
     Pw.place(S, { x: 0, y: 0, z: 0, ry: 0 });
   }
   if ((f = F('dongXuan'))) { const fr = frame(f, false, [-1, 0]); dongXuan(P, fr.W, fr.D); P.place(S, fr); addCol('dongXuan', 12); }
-  if ((f = F('vanMieuMon'))) { const fr = frame(f, true, [1, 0]); vanMieuMon(P, fr.W, fr.D); P.place(S, fr); addCol('vanMieuMon', 10); }
+  if (false && (f = F('vanMieuMon'))) { const fr = frame(f, true, [1, 0]); vanMieuMon(P, fr.W, fr.D); P.place(S, fr); addCol('vanMieuMon', 10); } // PW04: replaced by landmarks_x/van_mieu_mon.js
   if ((f = F('thuyTa'))) { const fr = frame(f, true, [0, 1]); thuyTa(P, fr.W, fr.D); P.place(S, fr); addCol('thuyTa', 11); }
   if (false && (f = F('oqc'))) // replaced by landmarks_x/o_quan_chuong.js
   {

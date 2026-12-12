@@ -46,12 +46,13 @@ import { buildPh16Props } from './ph16_props.js'; // PH16: book_stall + book_pil
 import { buildHf02Props } from './hf02_trade_props.js'; // HF02: old-quarter trade goods (5 street kinds)
 import { buildHf04Props } from './hf04_props.js'; // HF04: tea_stall/bike_row/pho_cart/lang_fence/guard_post
 import { buildPc09Props } from './pc09.js'; // PC09 WAVE 18: old-quarter craft props (4 street kinds) — FLAT path per lead ruling (pho_co/ is PC01's, not in pristine play-v7)
+import { buildAt12 } from './at12_breakfast.js'; // AT12 WAVE 25: Hang Ga / Hang Bong morning breakfast (gan_vendor/banh_cuon_stall/xoi_cart)
 import { registerGlobe } from './night.js';
 import { makeIdx, addSeg, depthIn } from './road_clear_fix.js'; // AU11: shared road grid for the ground-decor clear rule
 
 const TILE = 500;   // = index.js TILE; tile key "i,j" covers [i*TILE,(i+1)*TILE) x [j*TILE,(j+1)*TILE)
 const STEP = 15;    // max chord length (m) — decor_check.cjs resamples identically
-const KINDS = ['stool', 'table', 'lantern', 'sign', 'plant', 'scooter', 'crate', 'menu_board', 'busstop', 'vangma', 'flag_bundle', 'altar_stack', 'omai_stall', 'banyan', 'ladder', 'herb_cabinet', 'fabric_bolts', 'hoa_bucket', 'ghe_da', 'rail_xbar', 'rail_xsign', 'gom_stack', 'mosaic', 'book_stall', 'book_pile', 'stall', 'silver_display', 'tin_wares', 'wood_planks', 'toy_stand', 'fan_rack', 'tea_stall', 'bike_row', 'pho_cart', 'lang_fence', 'guard_post', 'tin_sheets', 'altar_censer', 'wood_lathe', 'herb_counter']; // book_stall/book_pile: PH16 Đinh Lễ; HF02 old-quarter trade goods; last 5: HF04 pavement life
+const KINDS = ['stool', 'table', 'lantern', 'sign', 'plant', 'scooter', 'crate', 'menu_board', 'busstop', 'vangma', 'flag_bundle', 'altar_stack', 'omai_stall', 'banyan', 'ladder', 'herb_cabinet', 'fabric_bolts', 'hoa_bucket', 'ghe_da', 'rail_xbar', 'rail_xsign', 'gom_stack', 'mosaic', 'book_stall', 'book_pile', 'stall', 'silver_display', 'tin_wares', 'wood_planks', 'toy_stand', 'fan_rack', 'tea_stall', 'bike_row', 'pho_cart', 'lang_fence', 'guard_post', 'tin_sheets', 'altar_censer', 'wood_lathe', 'herb_counter', 'gan_vendor', 'banh_cuon_stall', 'xoi_cart']; // book_stall/book_pile: PH16 Đinh Lễ; HF02 old-quarter trade goods; last 5: HF04 pavement life; last 3: AT12 breakfast
 const AIR = { lantern: 1, sign: 1 };                 // the only kinds whose y may be > 0
 const TINT = { stool: 1, scooter: 1, lantern: 1, sign: 1 }; // kinds item.color tints
 
@@ -176,6 +177,7 @@ function geos(THREE) {
     ...buildHf02Props(THREE), // HF02: silver_display/tin_wares/wood_planks/toy_stand/fan_rack (ground, fixed palette)
     ...buildHf04Props(THREE), // HF04: tea_stall/bike_row/pho_cart/lang_fence/guard_post (ground, fixed palette)
     ...buildPc09Props(THREE), // PC09: tin_sheets/altar_censer/wood_lathe/herb_counter (ground, fixed palette)
+    ...buildAt12(THREE), // AT12: gan_vendor/banh_cuon_stall/xoi_cart (ground, fixed palette, hf04 conventions)
   };
   return GEO;
 }

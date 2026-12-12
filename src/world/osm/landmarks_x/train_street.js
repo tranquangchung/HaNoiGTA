@@ -5,9 +5,15 @@
 // Contract: landmarks_x/index.js (landmarks30c, S00). META = { id, name, x, z,
 // ry?, width, depth, height, colH? }; build(THREE, o) -> { group, tris } | null.
 // Local coords: origin at curve centre, +Z = along the track toward the SE
-// end, Y up, ground y = 0. Vertex-coloured BufferGeometry, self-contained, no
-// imports. Canvas sign face is guarded (typeof document) -> offline builds
-// still succeed with a plain panel.
+// end, Y up, ground y = 0. Vertex-coloured BufferGeometry. Canvas sign faces
+// are guarded (typeof document) -> offline builds still succeed with plain
+// panels. AT08 (WAVE 25, tho38) extends K10 in place: more stool/table
+// clusters, painted yellow safe-distance lines, train-warning + 1881 plaque
+// canvas faces (+2 draws), string-light spans, parked scooters (shared
+// parked.js geometry, vertex colours kept) and seated café guests — all
+// merged into the single vertex-colour mesh (+0 draws).
+// Train loop itself = PS12_tho19.patch (chain base), not re-done here.
+import { parkedScooter } from '../parked.js';
 //
 // POSITION + SIZE PROVENANCE (all local OSM data, no network, no invented
 // addresses):
@@ -38,6 +44,9 @@ const C = {
   wood: 0x8a6a48, woodDk: 0x6e5238, pot: 0x8c5a3c, bush: 0x3d7a45,
   signBack: 0xb3402f,
   stools: [0x2f6db3, 0xb3402f, 0x3d7a45, 0xc9a227], // blue/red/green/yellow plastic
+  // AT08 additions
+  safeLine: 0xd9b23a, wire: 0x26262a, bulb: 0xffd9a0,
+  shirts: [0x4a6f8f, 0xb8b0a0, 0x8f4a3f, 0x3f6f5a], skin: 0xc9a184,
 };
 
 // Baked local-frame curve (gen_k10.py: world pts -> local, M/ry above).
@@ -66,6 +75,22 @@ class Bkt {
     else for (let i = 0; i < p.count; i++) this.idx.push(i + this.v);
     this.v += p.count;
     geo.dispose();
+  }
+  // AT08: merge a geometry that carries its OWN vertex colours (parked.js
+  // scooter: dark tyres, white light panels). Never disposes: the source is a
+  // module-level cached geometry shared with street.js/shopfront.js.
+  addVC(geo) {
+    const p = geo.attributes.position, n = geo.attributes.normal,
+      uv = geo.attributes.uv, col = geo.attributes.color, ix = geo.index;
+    for (let i = 0; i < p.count; i++) {
+      this.pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      this.nrm.push(n.getX(i), n.getY(i), n.getZ(i));
+      this.col.push(col.getX(i), col.getY(i), col.getZ(i));
+      this.uv.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
+    }
+    if (ix) for (let i = 0; i < ix.count; i++) this.idx.push(ix.getX(i) + this.v);
+    else for (let i = 0; i < p.count; i++) this.idx.push(i + this.v);
+    this.v += p.count;
   }
   mesh(mat) {
     if (!this.v) return null;
@@ -154,6 +179,124 @@ function furniture(P) {
   plant(P, -4.6, 40.5); plant(P, 4.6, 45.5); plant(P, 4.4, -24.0);
 }
 
+// ================= AT08 (WAVE 25): café life beside the rails =================
+// Safe-distance: painted yellow line 1.5 m each side of the centreline (the
+// rail ribbon is 4.5 m wide, sleepers +/-1.1 m perp) — furniture stays >=2.2 m
+// out, i.e. behind the line, as the warning sign tells pedestrians.
+function safeLines(P) {
+  const segs = [];
+  for (let i = 0; i < CURVE_L.length - 1; i++) {
+    const ax = CURVE_L[i][0], az = CURVE_L[i][1];
+    const dx = CURVE_L[i + 1][0] - ax, dz = CURVE_L[i + 1][1] - az;
+    segs.push({ ax, az, dx, dz, len: Math.hypot(dx, dz), th: Math.atan2(dx, dz) });
+  }
+  for (const sg of segs) {
+    const mx = sg.ax + sg.dx / 2, mz = sg.az + sg.dz / 2;
+    const cx = Math.cos(sg.th), cz = -Math.sin(sg.th);
+    for (const sgn of [1, -1])
+      P.box(0.12, 0.02, sg.len + 0.6, mx + cx * 1.5 * sgn, 0.07, mz + cz * 1.5 * sgn, C.safeLine, sg.th);
+  }
+}
+// seated guest: thighs over the stool top, torso, head; ry = facing
+function person(P, x, z, ry, shirt) {
+  const mk = (g, ox, oy, oz, hex) => { g.translate(ox, oy, oz); g.rotateY(ry); g.translate(x, 0, z); P.put(g, hex); };
+  const box = (w, h, d) => new T.BoxGeometry(w, h, d);
+  mk(box(0.32, 0.14, 0.44), 0, 0.49, 0.20, shirt);     // thighs
+  mk(box(0.32, 0.50, 0.20), 0, 0.67, -0.02, shirt);    // torso
+  mk(new T.CylinderGeometry(0.09, 0.10, 0.22, 6), 0, 1.03, -0.02, C.skin); // head
+  mk(box(0.12, 0.42, 0.12), -0.22, 0.62, 0.02, shirt); // arms
+  mk(box(0.12, 0.42, 0.12), 0.22, 0.62, 0.02, shirt);
+}
+function cafeLife(P) {
+  // new clusters: concave (-X) z 18..28, convex (+X) z -33..-26 and 36..39
+  for (const [x, z] of [[-4.6, 21.0], [-4.9, 24.4], [-4.4, 27.8]]) stool(P, x, z);
+  table(P, -4.7, 24.4); plant(P, -5.2, 18.5);
+  for (const [x, z] of [[3.2, -33.0], [3.5, -29.6], [3.0, -26.2]]) stool(P, x, z);
+  table(P, 3.3, -29.6);
+  stool(P, 2.6, 36.0); stool(P, 2.9, 39.4);
+  // guests seated on the new stools (facing the track)
+  person(P, -4.9, 24.4, Math.PI / 2, C.shirts[0]);   // concave side faces +X? faces track
+  person(P, 3.5, -29.6, -Math.PI / 2, C.shirts[1]);
+  person(P, 2.9, 39.4, -Math.PI / 2, C.shirts[2]);
+  person(P, -4.4, 27.8, Math.PI / 2, C.shirts[3]);
+}
+// string lights: two spans across the track on iron poles, sagging warm bulbs
+function lights(P) {
+  for (const z of [47.0, -28.0]) {
+    for (const px of [-5.0, 5.0]) P.cyl(0.06, 0.08, 3.6, 6, px, 0, z, C.iron);
+    const N = 9;
+    let prev = null;
+    for (let i = 0; i < N; i++) {
+      const t = i / (N - 1);
+      const x = -5.0 + 10.0 * t, y = 3.4 - 0.45 * 4 * t * (1 - t);
+      const b = new T.IcosahedronGeometry(0.05, 0); b.translate(x, y, z); P.put(b, C.bulb);
+      if (prev) {
+        const dx = x - prev[0], dy = y - prev[1], len = Math.hypot(dx, dy);
+        const w = new T.BoxGeometry(len, 0.02, 0.02);
+        w.rotateZ(Math.atan2(dy, dx));
+        w.translate((x + prev[0]) / 2, (y + prev[1]) / 2, z);
+        P.put(w, C.wire);
+      }
+      prev = [x, y];
+    }
+  }
+}
+// warning sign (NW half, faces SE) + "train since 1881" plaque (concave, mid)
+const WARN = [-4.6, 54.0];
+function warnSign(P) {
+  for (const px of [-1.0, 1.0]) P.box(0.08, 2.6, 0.08, WARN[0] + px, 0, WARN[1], C.iron);
+  P.box(2.2, 1.1, 0.06, WARN[0], 1.5, WARN[1], C.iron);
+}
+const PLAQUE = [-5.4, -10.0];
+function plaque(P) {
+  P.box(0.07, 1.5, 0.07, PLAQUE[0], 0, PLAQUE[1], C.iron);
+  P.box(1.0, 0.55, 0.05, PLAQUE[0], 1.15, PLAQUE[1], 0xd8cfb8);
+}
+function warnFace() {
+  if (typeof document === 'undefined' || !T.CanvasTexture) return null;
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 256;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#f2c522'; g.fillRect(0, 0, 512, 256);       // warning yellow
+  g.fillStyle = '#141414'; g.fillRect(12, 12, 488, 232);
+  g.fillStyle = '#f2c522'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'bold 52px sans-serif'; g.fillText('TÀU CHẠY QUA', 256, 66);
+  g.font = 'bold 40px sans-serif'; g.fillText('TRAIN PASSING', 256, 128);
+  g.font = '28px sans-serif'; g.fillStyle = '#f2f4f0';
+  g.fillText('ĐỨNG SAU VẠCH VÀNG · STAND BEHIND THE YELLOW LINE', 256, 196);
+  const tex = new T.CanvasTexture(cv);
+  if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
+  const m = new T.Mesh(new T.PlaneGeometry(2.1, 1.0), new T.MeshBasicMaterial({ map: tex }));
+  m.position.set(WARN[0], 2.05, WARN[1] + 0.04);
+  return m;
+}
+function plaqueFace() {
+  if (typeof document === 'undefined' || !T.CanvasTexture) return null;
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 140;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#d8cfb8'; g.fillRect(0, 0, 256, 140);
+  g.strokeStyle = '#6e5238'; g.lineWidth = 6; g.strokeRect(6, 6, 244, 128);
+  g.fillStyle = '#3a2c1c'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'bold 34px sans-serif'; g.fillText('TÀU CHẠY TỪ 1881', 128, 52);
+  g.font = '24px sans-serif'; g.fillText('THE TRAIN SINCE 1881', 128, 100);
+  const tex = new T.CanvasTexture(cv);
+  if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
+  const m = new T.Mesh(new T.PlaneGeometry(0.94, 0.5), new T.MeshBasicMaterial({ map: tex }));
+  m.position.set(PLAQUE[0], 1.42, PLAQUE[1] + 0.035);
+  return m;
+}
+// parked scooters: shared parked.js geometry, own vertex colours kept
+function scooters(bkt) {
+  const geo = parkedScooter(T);
+  if (!geo) return;
+  for (const [x, z, ry] of [[5.2, 52.0, 0.3], [5.5, 48.5, -0.5], [-5.6, 40.0, 1.2], [-5.4, -20.0, 2.4]]) {
+    const g = geo.clone();
+    g.rotateY(ry); g.translate(x, 0, z);
+    bkt.addVC(g);
+  }
+}
+
 // ---------- "Đường Tàu" sign at the SE end, face toward the track (-Z) ----------
 const SIGN = [5.6, 58.0];
 function sign(P) {
@@ -184,7 +327,7 @@ export const META = {
   x: -835.6, z: -199.45, ry: 2.4917,
   width: 20,   // curve bulge -8.1 .. sign edge +6.9, sleepers +/-1.1 perp
   depth: 126,  // 123.3 m curve + margins
-  height: 3.0, // sign post top
+  height: 3.7, // AT08: light pole top (was 3.0 sign post)
   colH: 0,     // never blocks: pedestrians cross the track (gantry precedent)
 };
 
@@ -197,8 +340,14 @@ export function build(THREE, o) {
     track(P);
     furniture(P);
     sign(P);
+    safeLines(P);   // AT08
+    cafeLife(P);    // AT08
+    lights(P);      // AT08
+    warnSign(P);    // AT08
+    plaque(P);      // AT08
     const bkt = new Bkt();
     for (const [g, hex] of P.list) bkt.add(g, hex);
+    scooters(bkt);  // AT08: shared geometry, own vertex colours
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: 0.85, metalness: 0.03, side: THREE.DoubleSide,
     });
@@ -210,6 +359,10 @@ export function build(THREE, o) {
     let tris = bkt.idx.length / 3;
     const f = signFace();
     if (f) { group.add(f); tris += 2; }
+    const w = warnFace();  // AT08: +2 draws total (warn + plaque)
+    if (w) { group.add(w); tris += 2; }
+    const q = plaqueFace();
+    if (q) { group.add(q); tris += 2; }
     return { group, tris };
   } catch (e) {
     return null;

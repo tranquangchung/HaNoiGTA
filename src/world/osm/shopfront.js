@@ -46,18 +46,12 @@ const SIGN_CELLS = [
   ['TRÀ ĐÁ', '#2e7d32', '#eaffea'],
   ['BIA HƠI', '#8a1f2d', '#ffd166'],
   ['QUẦN ÁO', '#5b3a8e', '#e8d9ff'],
-  // PK01: paper-goods (vàng mã) trade cells — Hang Ma / Hàng Quat style streets
-  ['VÀNG MÃ', '#8a1f2d', '#ffd166'],
-  ['GIẤY LỄ', '#d9a441', '#7a1c14'],
-  ['ĐỒ LỄ', '#b3402a', '#ffe9b0'],
-  ['HOA GIẤY', '#c9527a', '#fff3d6'],
 ];
-const FOOD_CELLS = 8; // first N cells are food/retail; the rest are trade-specific
-const ATLAS_COLS = 4, ATLAS_ROWS = 3, CELL_W = 128, CELL_H = 384;
+const ATLAS_COLS = 4, ATLAS_ROWS = 2, CELL_W = 128, CELL_H = 384;
 const MAX_INSTANCES = 6000; // soft budget across all six meshes
 
 // ---------------------------------------------------------------- atlas ----
-// 4x3 grid of vertical (tall) sign cells, canvas row 0 at the TOP. Because
+// 4x2 grid of vertical (tall) sign cells, canvas row 0 at the TOP. Because
 // CanvasTexture flipY puts the canvas top at v=1, instance cell offsets use
 // v = (ATLAS_ROWS - 1 - row) / ATLAS_ROWS. Returns null under node (no DOM);
 // the sign mesh then renders untextured but everything else still works.
@@ -301,10 +295,6 @@ function planSegment(lists, s, rng, budget) {
   const pAwn = P ? P.shops.awning : 0.88, pLan = P ? P.shops.lanterns : 0.42;
   const style = P ? P.shops.signStyle : 'both';
   const pLau = P ? 0.25 + P.house.plants * 0.5 : 0.45, pAC = P ? P.house.ac : 0.3;
-  // PK01: paper-goods trade streets (Hang Ma, Hang Quat) get trade sign cells.
-  // One rng() call either way, range 8 for non-paper -> other streets unchanged.
-  const kinds = (P && P.shops && P.shops.kinds) || [];
-  const paper = kinds.some((k) => /vàng mã|giấy lễ|đồ lễ|hoa giấy/i.test(k));
   const base = { dx, dz, nx, nz, sgn };
   const push = (arr, x, y, z, sx, sy, sz, c, spin, cell) => {
     if (budget.n >= MAX_INSTANCES) return;
@@ -352,8 +342,7 @@ function planSegment(lists, s, rng, budget) {
     const y = SHOP_H + 0.5 + hgt / 2 + rng() * 0.55;
     const px = ax + rx * t + nx * off, pz = az + rz * t + nz * off;
     push(lists.sign, px, y, pz, 1, hgt, sz, null, 0,
-      paper ? FOOD_CELLS + ((rng() * (SIGN_CELLS.length - FOOD_CELLS)) | 0)
-        : (rng() * FOOD_CELLS) | 0);
+      (rng() * SIGN_CELLS.length) | 0);
     if (rng() < 0.5) {
       const r = 0.12 + rng() * 0.04;
       push(lists.lan, px, y - hgt / 2 - r * 1.4, pz, r, r * 1.25, r, null);

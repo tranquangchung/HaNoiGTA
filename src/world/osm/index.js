@@ -58,7 +58,7 @@ import './landmarks_x/pt02.js'; // PT02: Ho Chi Minh Museum consultation rebuild
 import { makeStreetKit } from './street.js';
 import { makeDecorKit } from './decor.js';
 import { hf04Wire } from './hf04_life.js'; // HF04: runtime pavement life merged into the decor kit
-import { buildPt08 } from './pho_co/pt08.js'; // PT08 WAVE 22: Hàng Gai/Hàng Đào silk-strip props
+import { at12Wire } from './at12_breakfast.js'; // AT12: WAVE 25 Hang Ga / Hang Bong breakfast vendors (must run AFTER hf04Wire)
 import { buildParkFurniture } from './parks.js'; // Z12: trees/benches/paths in OSM green parks
 import { makePlotsKit } from './plots.js'; // B02: JSON plot-fill dressing (yard/tree/alley_house), mirrors the decor kit lifecycle
 import { setStreetIndex, roadWidthAt } from './profiles.js';
@@ -78,7 +78,6 @@ import { buildFarSkyline } from './far_skyline.js'; // E02: far-distance skyline
 import { buildWaterSurface } from './water_surface.js'; // [qa17-water]
 import { create as createAt06Cafe } from './at06_cafe.js'; // AT06: egg-coffee cafe, Nguyen Huu Huan
 import { chunkGroup, createLod } from './lod.js'; // perf: spatial chunks + distance LOD
-import { createPy11Civics } from './py11_civic_names.js'; // PY11: real bank/post/police name boards
 import { flattenBridgeJunctions, addBridgeDetail } from './bridge_detail.js'; // [n08]
 import { districtCivicPass } from './district_civic.js';
 import { buildAt13 } from './at13_quan_an_ngon.js'; // AT13 (WAVE 25): Quan An Ngon French-villa restaurant, Phan Dinh Phung
@@ -1097,7 +1096,6 @@ export async function buildOsmCity(THREE, opts) {
 
   const street = makeStreetKit(THREE, mats, TX, { lowfx, pois, lmRings: lmAllRings, mouths: mouthNodes }); // MP13 mouths
   group.add(street.life);
-  try { const civ = createPy11Civics(THREE); if (civ && civ.group) group.add(civ.group); } catch (e) { /* PY11 cosmetic */ }
   // I02/I06 runtime decor builder: placement is prebaked offline (tools/
   // bake_decor_tiles.mjs -> assets/osm/decor_tiles/<i>_<j>.json), so preload is
   // free and each tile fetches its one decor file as it streams in. Tiles built
@@ -1108,6 +1106,7 @@ export async function buildOsmCity(THREE, opts) {
   group.add(decor.poolGroup); // N04: cross-tile decor pool (one InstancedMesh per kind, distance-culled)
   decor.preload().catch(() => { /* prebake kit never rejects; safety only */ });
   hf04Wire(decor, stData); // HF04: tea stalls/bike rows/pho carts (oq+alleys), fences+guards around Lăng; no-op if stData missing
+  at12Wire(decor, stData); // AT12: morning breakfast vendors on Hang Ga / Hang Bông (gánh + bánh cuốn stall + xôi cart); no-op if stData missing
 
   // B02 runtime plot-fill builder: same fire-and-forget pattern as decor. When preload
   // completes, fills are added in place to already-loaded tiles (props-only pop-in, no
@@ -1529,7 +1528,6 @@ export async function buildOsmCity(THREE, opts) {
     glob.add(buildPark(THREE)); // CV02: embankment, promenade, trees, benches, lamps, board
     glob.add(buildPark1(THREE)); // CV01: curbs, promenade, railing, trees, benches, board
     glob.add(buildParkCv04(THREE).group); // WAVE 8 CV04: Hồ Xã Đàn park furniture
-    glob.add(buildPt08(THREE).group); // PT08: silk strip — awnings, fabric, mannequins, lanterns
     glob.add(buildParks5(THREE)); // CV05: footpaths, trees, benches, lamps, railing, boards
     glob.add(buildPark6(THREE)); // CV06 (fp3) WAVE 8: four flower gardens
     glob.add(buildPark07(THREE)); // CV07: curb, promenade, entrance paths, trees, benches, lamps, boards

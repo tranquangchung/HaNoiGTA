@@ -14,7 +14,6 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { profileAt } from './profiles.js';
 import { parkedScooter } from './parked.js';
 import { decorateNgo } from './ngo.js';
-import { decorateNgoGates } from './ngo_gates.js'; // PY09: alley-mouth gates (merged into detA, +0 draws)
 import { inStatePoly } from './statezone.js'; // HF08: state-zone mask
 
 const TILE = 500;
@@ -1196,12 +1195,6 @@ function* decorateTileGen(THREE, mats, kit, data, key, liveKit, liveData) { // N
   yield 'stF2'; // N05fix2
   // --- F2. alley/ngõ samples (ngo.js; merges into detA — zero extra draw calls) ---
   decorateNgo(THREE, data, key, detA);
-  // PY09: ngo/ngach mouth gates matched to OSM footways. MP13 arg-shift: the
-  // `data` param here is the KEY STRING on the live tileGen path, so gates read
-  // the real tile JSON from liveData (same pattern as section G below). Merges
-  // into detA; only dense-mouth tiles place gates -> <=6 detMesh draws (WAVE 29
-  // +6 budget), see MIN_TILE_MOUTHS in ngo_gates.js.
-  decorateNgoGates(liveData || data, key, detA);
 
   // --- F3. N11 alley kerbs: low grey-stone edge on both sides of every narrow
   // lane (w < W_KERB). Pushed HERE — after wear/marks/poles/ngo have filled detA
@@ -1290,12 +1283,7 @@ function* decorateTileGen(THREE, mats, kit, data, key, liveKit, liveData) { // N
   const out = [];
   const walkMesh = meshFromArr(THREE, topA, mats.pave);
   if (walkMesh) { walkMesh.renderOrder = 1; out.push(walkMesh); }
-  // PY09: detMat must come from the REAL kit — on the shifted tileGen path the
-  // `kit` param holds tile data (no detMat -> undefined -> white default material,
-  // vertexColors ignored). gKit = liveKit || kit, so the sync decorateTile path
-  // (5-arg call, real kit in `kit`) is unchanged. No-op for tiles without detA
-  // content: meshFromArr returns null before touching the material.
-  const detMesh = meshFromArr(THREE, detA, gKit.detMat);
+  const detMesh = meshFromArr(THREE, detA, kit.detMat);
   if (detMesh) out.push(detMesh);
   if (wire.length) {
     const g = new THREE.BufferGeometry();
