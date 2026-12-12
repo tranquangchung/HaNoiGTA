@@ -233,6 +233,16 @@ export function setIconData(lm) {
   const pbt = [[-579.3, -968.6], [-568, -969.1], [-568, -960.7],
     [-576.9, -960.3], [-577.1, -964.4], [-579.3, -965.4]];
   HIDE.push({ ring: pbt, bb: ringBB(pbt) });
+  // RM05 (WAVE 59, 2026-12-12): Chùa Vĩnh Trù (Hang Ma) is now a kit temple +
+  // sign (pho_co/rm05.js) — it is NOT in landmarks.json places (260-cap), so
+  // placeHide does not know it; the grey tile blk beneath (18x13, centroid on
+  // the ring) would double-render. This exact OSM-derived ring (way/
+  // 1507896803, closing point stripped; Y11/PV09 pattern) hides it — verified
+  // it catches exactly that one building, neighbours stay. (C) OpenStreetMap
+  // contributors, ODbL.
+  const vtu = [[-422.2, -965.8], [-419.3, -959.5], [-417.6, -960.3],
+    [-403.8, -966.7], [-405.0, -969.1], [-406.7, -972.9]];
+  HIDE.push({ ring: vtu, bb: ringBB(vtu) });
 }
 // true if an OSM building is replaced by an icon (centroid inside a modelled footprint)
 export function iconHide(b) {
