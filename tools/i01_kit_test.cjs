@@ -42,7 +42,7 @@ async function openQuiet(query, readyMs) {
 
 // Render + present. With rAF held a bare R.render() never reaches the compositor
 // (screenshots come back black); warm up shaders then force the pipeline with a
-// readPixels sync, like the OSM perf test does.
+// readPixels sync, like qwen_osm_perf_test.cjs does.
 async function renderShot(page, c, l) {
   await page.evaluate(([c, l]) => {
     const R = GH.renderer, sc = GH.scene, cam = GH.camera;

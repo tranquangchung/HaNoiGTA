@@ -4,8 +4,10 @@
 // globalThis.fetch and a minimal THREE stub, then exercises:
 //   preload() -> fetch b02_fills.json + optional plot_list.json, place every item
 //                to a world matrix, bin by 500 m tile, stats, never-throws;
-//   tile()    -> one InstancedMesh per group per tile, userData.shared, setColorAt
-//                for tinted kinds, setMatrixAt count, empty/404/badshape safety.
+//   tile()    -> HF05: yard/tree groups bake into ONE merged per-tile
+//                InstancedMesh (tint product in vertex colours, NOT shared);
+//                alley groups keep one IM per part (shared template geo/mat),
+//                setMatrixAt count, empty/404/badshape safety.
 // Verifies the PLACEMENT MATH exactly (position x,0,z / rotation.y yaw / per-kind
 // scale) for yard + tree, and alley binning + template resolution. Run: node <this>.
 'use strict';
@@ -59,6 +61,7 @@ function makeTHREE() {
   class M4 {
     constructor() { this.elements = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]; this.pos = [0,0,0]; this.rotY = 0; this.scale = [1,1,1]; }
     copy(o) { this.elements = o.elements.slice(); this.pos = o.pos.slice(); this.rotY = o.rotY; this.scale = o.scale.slice(); return this; }
+    identity() { this.elements = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]; this.pos = [0,0,0]; this.rotY = 0; this.scale = [1,1,1]; return this; }
     clone() { const m = new M4(); return m.copy(this); }
     multiply(o) { if (this.pos && o.pos) this.pos = [this.pos[0]+o.pos[0], this.pos[1]+o.pos[1], this.pos[2]+o.pos[2]]; return this; }
     setPosition(x,y,z) { this.elements[12]=x; this.elements[13]=y; this.elements[14]=z; this.pos=[x,y,z]; return this; }
@@ -86,12 +89,16 @@ function makeTHREE() {
   class Box extends Geo { constructor(w,h,d) { super(24); this._p=[w,h,d]; } }
   class Cyl extends Geo { constructor() { super(12); } }
   class Ico extends Geo { constructor() { super(60); } }
-  class BG { constructor() { this.attributes={}; this.index=null; } setAttribute(k,v) { this.attributes[k]=v; return this; } computeBoundingSphere() {} }
+  class BG { constructor() { this.attributes={}; this.index=null; } setAttribute(k,v) { this.attributes[k]=v; return this; } computeBoundingSphere() {}
+    getAttribute(k) { return this.attributes[k]; } deleteAttribute(k) { delete this.attributes[k]; }
+    clone() { const g = new BG(); g.attributes = Object.assign({}, this.attributes); return g; }
+    applyMatrix4(m) { (this._applied || (this._applied = [])).push(m && m.pos ? m.pos.slice() : null); return this; }
+    computeVertexNormals() { return this; } }
   class FA { constructor(a,s) { this.array=a; this.itemSize=s; this.count=a.length/s; } getX(i){return this.array[i*this.itemSize];} getY(i){return this.array[i*this.itemSize+1];} getZ(i){return this.array[i*this.itemSize+2];} }
   class Color { constructor(h) { this.setHex(h===undefined?0xffffff:h); } setHex(h) { this._hex=h>>>0; this.r=((h>>16)&255)/255; this.g=((h>>8)&255)/255; this.b=(h&255)/255; return this; } }
   class MSM { constructor(o) { Object.assign(this, o||{}); } }
   class Grp { constructor() { this.children=[]; } add(o) { this.children.push(o); } traverse(fn) { fn(this); for (const c of this.children) if (c.traverse) c.traverse(fn); } }
-  return { Color, Matrix4:M4, Object3D:O3, InstancedMesh:IM, BufferGeometry:BG, Float32BufferAttribute:FA,
+  return { Color, Matrix4:M4, Object3D:O3, InstancedMesh:IM, BufferGeometry:BG, BufferAttribute:FA, Float32BufferAttribute:FA,
     BoxGeometry:Box, CylinderGeometry:Cyl, IcosahedronGeometry:Ico, MeshStandardMaterial:MSM, Mesh:class {}, Group:Grp, DoubleSide:2 };
 }
 
@@ -106,6 +113,8 @@ const vecNear = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b
   fs.mkdirSync(path.join(RUN, 'house_kit'), { recursive: true });
   fs.writeFileSync(path.join(RUN, 'package.json'), '{"type":"module"}');
   fs.copyFileSync(PLOTS_SRC, path.join(RUN, 'plots.js'));
+  fs.copyFileSync(path.join(ROOT, 'src/world/osm/merge_geo.js'), path.join(RUN, 'merge_geo.js')); // HF05 dep
+  fs.copyFileSync(path.join(ROOT, 'src/world/osm/zones.js'), path.join(RUN, 'zones.js')); // ZN00 dep (fixes pre-existing play-v7 harness break)
   fs.writeFileSync(path.join(RUN, 'house_kit/_index.js'), STUB_INDEX);
   const THREE = makeTHREE();
   const mod = await import(pathToFileURL(path.join(RUN, 'plots.js')).href);
@@ -153,18 +162,19 @@ const vecNear = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b
   try { m00 = kit.tile(THREE, {}, null, '0,0'); m12 = kit.tile(THREE, {}, null, '1,2'); } catch (e) { threw = e; }
   console.log('scenario 1: tile() build');
   ok(threw === null, 'tile() did not throw' + (threw ? ' :: ' + threw.message : ''));
-  ok(Array.isArray(m00) && m00.length === 2, 'tile 0,0 -> 2 meshes (yard+tree2), got ' + (m00 && m00.length));
+  ok(Array.isArray(m00) && m00.length === 1, 'tile 0,0 -> 1 MERGED mesh (HF05: yard+tree2 baked into one), got ' + (m00 && m00.length));
   ok(Array.isArray(m12) && m12.length === 1, 'tile 1,2 -> 1 mesh (alley 1 part), got ' + (m12 && m12.length));
-  const names = (m00 || []).map((m) => m.name).sort();
-  ok(names.join(',') === 'osm-plots-tree2,osm-plots-yard', 'mesh names osm-plots-yard/tree2 got ' + names.join(','));
-  const yim = (m00 || []).find((m) => m.name === 'osm-plots-yard');
-  const tim = (m00 || []).find((m) => m.name === 'osm-plots-tree2');
-  ok(yim && yim.count === 1 && yim._mats.length === 1, 'yard mesh count=1 + 1 setMatrixAt');
-  ok(yim && yim._cols.length === 1 && yim._cols[0].hex === YARD_COL[1], 'yard mesh setColorAt variant tint');
-  ok(yim && yim.instanceMatrix.needsUpdate === true, 'yard instanceMatrix.needsUpdate');
-  ok(tim && tim.count === 1 && tim._cols.length === 0, 'tree mesh count=1 + NO setColorAt (c=null)');
-  ok(yim && tim && yim.userData.shared === true && tim.userData.shared === true, 'userData.shared (geo survives unload)');
-  ok(yim && yim.userData.plots === true && yim.userData.detail === true, 'userData.plots/detail flags');
+  ok((m00 || [])[0] && (m00 || [])[0].name === 'osm-plots', 'merged mesh name osm-plots got ' + ((m00 || [])[0] || {}).name);
+  const yim = (m00 || [])[0];
+  ok(yim && yim.count === 1 && yim._mats.length === 1 && yim._cols.length === 0, 'merged mesh count=1 + 1 setMatrixAt + no setColorAt (tint baked)');
+  ok(yim && yim.instanceMatrix.needsUpdate === true, 'merged instanceMatrix.needsUpdate');
+  ok(yim && yim.userData.shared !== true && yim.userData.plots === true && yim.userData.detail === true, 'merged flags: per-tile (NOT shared), plots+detail');
+  const gpos = yim && yim.geometry.attributes.position, gcol = yim && yim.geometry.attributes.color;
+  ok(gpos && gpos.count === 96, 'merged verts = yard 24 + tree2 72 (got ' + (gpos && gpos.count) + ')');
+  ok(gcol && gcol.array.length === 288
+    && near(gcol.array[0], ((YARD_COL[1] >> 16) & 255) / 255, 1e-6)
+    && near(gcol.array[1], ((YARD_COL[1] >> 8) & 255) / 255, 1e-6)
+    && near(gcol.array[2], (YARD_COL[1] & 255) / 255, 1e-6), 'yard tint baked (white geo x YARD_COL product, verts 0..23)');
   ok(m12 && m12[0].count === 1 && m12[0]._mats.length === 1 && m12[0].userData.shared === true, 'alley mesh count=1 shared');
   ok((kit.tile(THREE, {}, null, '9,9') || []).length === 0, 'tile empty key -> []');
 
