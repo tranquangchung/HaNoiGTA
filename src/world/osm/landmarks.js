@@ -2373,12 +2373,15 @@ export function buildIcons(THREE, colliders, opt) {
   // HF06: night glow for the modelled landmarks (emissive merged meshes,
   // +2 draw calls; night.js driveNight owns the intensity - no real-time lights)
   try {
-    const fo = F('opera'), ft = F('thapRua'), fc = F('cotCo');
+    const fo = F('opera'), ft = F('thapRua'), fc = F('cotCo'), fk = F('khueVanCac');
     const fth = ft ? (() => { const r = frame(ft, true, [0, 1]); r.y = 0.6; return r; })() : null;
     const ng = buildNightGlow(T, LM, opt, {
       opera: fo ? frame(fo, true, [0, -1]) : null,
       thapRua: fth,
       cotCo: fc ? { x: fc.x, z: fc.z, ry: Math.atan2(fc.ux, fc.uz), W: Math.min(fc.len, fc.wid) } : null,
+      // GG03: same frame the landmarks2.js khueVanCac builder uses (loop entry
+      // ['khueVanCac', khueVanCac, true, [0, 1]]), so the glow dims match the model
+      khueVanCac: fk ? frame(fk, true, [0, 1]) : null,
     });
     if (ng) out.add(ng);
   } catch (e) { console.warn('[lm] HF06 night glow skipped:', e && e.message); }
