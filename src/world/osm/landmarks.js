@@ -2214,24 +2214,31 @@ function quocHoi(P, W, D) {
   const ASPH = 0x3b3e41, WALK = 0xcac3b3, CURB = 0xbdb7a8, GRN = 0x4f7a3a;
   const FL = 3.05, NF = 13, h13 = FL * NF;                           // 13 storeys = 39.65 m
   const zM = -D * 0.10, dM = D * 0.50, zF = zM + dM / 2, zB = zM - dM / 2;
-  const rib = (w, d, x, y, z, hex) => P.box(w, 2.0, d, x, y, z, hex || GLS);
+  const rib = (w, d, x, y, z, hex, h = 1.35) => P.box(w, h, d, x, y, z, hex || GLS);
   P.box(W * 0.98, 1.5, D * 0.62, 0, 0, zM, STP);                     // stone podium
   P.box(W * 0.46, h13, dM, 0, 1.5, zM, ST);                          // main 13-floor hall
-  // one glass ribbon per storey on all four faces of the hall
+  // GH43 (photo 2-3.jpg stock/thamkhao/nha-quoc-hoi): the real house reads as
+  // dense white vertical fins over dark RECESSED glazing, not as a dark window
+  // grid. Per-storey glass is now a thin band set back behind the fin faces;
+  // the storey reads as off-white spandrel with a shadow gap.
   for (let i = 0; i < NF; i++) {
-    const y = 1.5 + i * FL + 0.55;
+    const y = 1.5 + i * FL + 0.85;
     rib(W * 0.452, 0.24, 0, y, zF - 0.05);
     rib(W * 0.452, 0.24, 0, y, zB + 0.05);
-    for (const s of [-1, 1]) P.box(0.24, 2.0, dM * 0.94, s * (W * 0.23 + 0.05), y, zM);
+    for (const s of [-1, 1]) P.box(0.24, 1.35, dM * 0.94, s * (W * 0.23 + 0.05), y, zM);
   }
-  // white standing piers between the glazing bays, front + back
-  for (let i = 0; i <= 13; i++) {
-    const x = (i / 13 - 0.5) * W * 0.452;
-    P.box(0.85, h13, 0.44, x, 1.5, zF + 0.20, FIN);
-    P.box(0.85, h13, 0.36, x, 1.5, zB - 0.16, FIN);
+  // signature vertical mullions: floor 1 -> cornice on front + back, 29 fins
+  // (~1.5 m apart, 0.42 m wide) standing 0.55 m proud of the glazing; the
+  // centre bay is left clear for the entrance portal.
+  for (let i = 0; i <= 28; i++) {
+    const x = (i / 28 - 0.5) * W * 0.452;
+    if (Math.abs(x) < W * 0.075) continue;
+    P.box(0.42, h13, 0.55, x, 1.5, zF + 0.30, FIN);
+    P.box(0.42, h13, 0.55, x, 1.5, zB - 0.30, FIN);
   }
-  for (const s of [-1, 1]) for (const e of [-1, 1])
-    P.box(0.44, h13, 0.85, s * (W * 0.23 + 0.18), 1.5, zM + e * (dM / 2 - 0.42), FIN);
+  // side faces carry the same fin field along their depth
+  for (const s of [-1, 1]) for (let j = 0; j <= 9; j++)
+    P.box(0.55, h13, 0.42, s * (W * 0.23 + 0.28), 1.5, zM + (j / 9 - 0.5) * dM * 0.94, FIN);
   // cornice, setback top volume with roof garden, mast + red flag
   P.box(W * 0.47, 0.8, dM + 0.5, 0, 1.5 + h13, zM, FIN);
   const zTs = zM + dM * 0.35;
@@ -2246,13 +2253,17 @@ function quocHoi(P, W, D) {
     const zAf = za + da / 2, zAb = za - da / 2;
     P.box(wa, FL * 8, da, xa, 1.5, za, ST);
     for (let i = 0; i < 8; i++) {
-      const y = 1.5 + i * FL + 0.55;
+      const y = 1.5 + i * FL + 0.85;
       rib(wa * 0.90, 0.22, xa, y, zAf - 0.05);
       rib(wa * 0.90, 0.22, xa, y, zAb + 0.05);
-      P.box(0.22, 2.0, da * 0.88, xa + s * (wa / 2 + 0.05), y, za);
+      P.box(0.22, 1.35, da * 0.88, xa + s * (wa / 2 + 0.05), y, za);
     }
-    for (let i = 0; i <= 5; i++)
-      P.box(0.65, FL * 8, 0.36, xa + (i / 5 - 0.5) * wa * 0.88, 1.5, zAf + 0.14, FIN);
+    // same vertical fin field on annex front + back (GH43)
+    for (let i = 0; i <= 10; i++) {
+      const xf = xa + (i / 10 - 0.5) * wa * 0.88;
+      P.box(0.40, FL * 8, 0.50, xf, 1.5, zAf + 0.22, FIN);
+      P.box(0.40, FL * 8, 0.50, xf, 1.5, zAb - 0.22, FIN);
+    }
     P.box(wa + 0.5, 0.7, da + 0.5, xa, 1.5 + FL * 8, za, FIN);
   }
   // centre entrance: dark glass portal, 4 white columns, entablature, steps
