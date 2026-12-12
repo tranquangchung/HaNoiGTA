@@ -980,6 +980,25 @@ export function create(ctx) {
       }
     }
   }
+  // LF10: Phố Cao Thắng (OSM roads[8223], cls4 hw 2.75, len 124 m) — its graph edge is
+  // skipped by the route loop above (lane kind / elevated), so both sidewalks stay bare;
+  // plant the kerb tree row here instead. +0 draws (same instanced tree pool).
+  {
+    const CT = [[-101.5, -1131.5], [-195.5, -1071.5], [-201.5, -1060.5]];
+    for (let s = 0; s < CT.length - 1; s++) {
+      const [ax, az] = CT[s], [bx, bz] = CT[s + 1];
+      const len = Math.hypot(bx - ax, bz - az);
+      const ux = (bx - ax) / len, uz = (bz - az) / len, nx = -uz, nz = ux;
+      for (const side of [-1, 1]) {
+        for (let t = 9 + r01() * 4; t < len - 8; t += 12 + r01() * 4) {
+          const x = ax + ux * t + nx * side * 4.5, z = az + uz * t + nz * side * 4.5;
+          if (!okGround(x, z, 0.6, 0.6)) continue;
+          if (hitsCollider(x, z, 2.4, 9)) continue;    // canopy clear of walls
+          addTree(x, z, 0.72 + r01() * 0.60);
+        }
+      }
+    }
+  }
   // lake promenade: vendors + tea stools between the benches and the lamp ring
   {
     const lk = LAYOUT.lake;
