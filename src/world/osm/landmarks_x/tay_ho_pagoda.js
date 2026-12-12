@@ -27,11 +27,27 @@
 // puts the gate (+Z front) toward the đê Thanh Niên causeway to the east.
 // Local space: origin = compound centre, ground y=0, FRONT=+Z, Y up, metres.
 // One vertex-coloured BufferGeometry = ONE draw call, never throws.
+// KB03 (pane:8.3, 12/12): scout 1/10 — wall read as a plain band, tree canopies
+// as flat blobs with no visible trunk, forecourt empty. Added: wall pilasters +
+// gate piers, thicker/taller trunks with smaller raised canopies (tower
+// silhouette clears the tree line), lake-edge stone balustrade, lawn hedges,
+// tower-base shrubs, niches on tiers 4-5. Still ONE merged geometry (+0 draws).
+// Round 3 (NT v2 SỬA): tower bodies dark red + curved eave sweep + horns on 5
+// tiers, half-moon pond with stone rim at the tower foot, timber-tile gate on
+// the tower approach, extra dừa xiêm row inside the front wall, quay promenade
+// + shore band on the water edges.
+// Round 4 (NT v3 SỬA): (1) lake band now ENCIRCLES the peninsula (W/N/S water
+// + shore + lotus clusters) so the site reads as "giữa hồ sen"; (2) tower body
+// tiers taller (2.6 m) + deeper curved eave sweep -> top ~24 m, cao chót vót;
+// (3) tre bamboo grove (thin culms + light leaf tufts) + more ancient trees
+// with root flares + extra lotus in the new water; (4) gác chuông (bell-gate
+// on stilts) + nhà tăng row (monks' quarters) + winding stone paths = traditional
+// compound layout. Still ONE merged geometry (+0 draws).
 export const META = {
   id: 'tay_ho_pagoda',
   name: 'Chùa Trấn Quốc',
   x: -1627.6, z: -2110.2, ry: 1.57,
-  width: 90, depth: 130, height: 26,
+  width: 110, depth: 150, height: 30,
 };
 
 // ---------------- palette + geometry writer (house_kit conventions) --------
@@ -42,6 +58,8 @@ const C = {
   terra: hx(0xa8563c), terraDk: hx(0x8c4430), stone: hx(0x9a958a), stoneDk: hx(0x7c776c),
   cream: hx(0xe2ded2), gold: hx(0xd9b64a), bronze: hx(0x453620), dark: hx(0x241a12),
   trunk: hx(0x9a8a68), leafA: hx(0x4f7a3a), leafB: hx(0x3f6d33), leafC: hx(0x5c8a42),
+  moss: hx(0x44684f), pink: hx(0xe08fa5),
+  redDk: hx(0x6e2418), water: hx(0x33525c), waterRim: hx(0x8f8a7c),
 };
 const PAL = [0xa8563c, 0xc8a04a, 0x3a4038, 0x9c3323];
 function acc() { return { p: [], n: [], c: [], u: [] }; }
@@ -95,6 +113,48 @@ function cone(A, cx, y0, cz, r, h, seg, c) {
     const mx = (x0 + x1) / 2 - cx, mz = (z0 + z1) / 2 - cz;
     const L = Math.hypot(mx, mz, h / 2) || 1;
     tri(A, [x0, y0, z0], [x1, y0, z1], [cx, y0 + h, cz], mx / L, (h / 2) / L, mz / L, c);
+  }
+}
+// KB03 r2 (NT v1 SỬA 1): n-gon prism — side quads + top fan (octagon tiers)
+function poly(A, cx, y0, cz, r, h, seg, c) {
+  for (let i = 0; i < seg; i++) {
+    const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
+    const x0 = cx + Math.cos(a0) * r, z0 = cz + Math.sin(a0) * r;
+    const x1 = cx + Math.cos(a1) * r, z1 = cz + Math.sin(a1) * r;
+    const mx = (x0 + x1) / 2 - cx, mz = (z0 + z1) / 2 - cz;
+    const L = Math.hypot(mx, mz) || 1;
+    q(A, [x0, y0, z0], [x1, y0, z1], [x1, y0 + h, z1], [x0, y0 + h, z0], mx / L, 0, mz / L, c);
+  }
+  for (let i = 1; i < seg - 1; i++) {
+    const a1 = (i / seg) * Math.PI * 2, a2 = ((i + 1) / seg) * Math.PI * 2;
+    tri(A, [cx, y0 + h, cz],
+      [cx + Math.cos(a1) * r, y0 + h, cz + Math.sin(a1) * r],
+      [cx + Math.cos(a2) * r, y0 + h, cz + Math.sin(a2) * r], 0, 1, 0, c);
+  }
+}
+// open cone frustum (eave skirt bands): r0 at y0 -> r1 at y0+dy, no caps
+function frust(A, cx, y0, cz, r0, r1, dy, seg, c) {
+  for (let i = 0; i < seg; i++) {
+    const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
+    const x0 = cx + Math.cos(a0) * r0, z0 = cz + Math.sin(a0) * r0;
+    const x1 = cx + Math.cos(a1) * r0, z1 = cz + Math.sin(a1) * r0;
+    const X0 = cx + Math.cos(a0) * r1, Z0 = cz + Math.sin(a0) * r1;
+    const X1 = cx + Math.cos(a1) * r1, Z1 = cz + Math.sin(a1) * r1;
+    const mx = (x0 + x1) / 2 - cx, mz = (z0 + z1) / 2 - cz;
+    const L = Math.hypot(mx, mz) || 1;
+    q(A, [x0, y0, z0], [x1, y0, z1], [X1, y0 + dy, Z1], [X0, y0 + dy, Z0], mx / L, 0.45, mz / L, c);
+  }
+}
+// KB03 r2 (NT v1 SỬA 2): flat lotus pad — top fan + thin rim
+function disc(A, cx, y, cz, r, seg, c) {
+  for (let i = 0; i < seg; i++) {
+    const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
+    const x0 = cx + Math.cos(a0) * r, z0 = cz + Math.sin(a0) * r;
+    const x1 = cx + Math.cos(a1) * r, z1 = cz + Math.sin(a1) * r;
+    const mx = (x0 + x1) / 2 - cx, mz = (z0 + z1) / 2 - cz;
+    const L = Math.hypot(mx, mz) || 1;
+    q(A, [x0, y, z0], [x1, y, z1], [x1, y - 0.06, z1], [x0, y - 0.06, z0], mx / L, 0, mz / L, c);
+    tri(A, [cx, y + 0.03, cz], [x0, y, z0], [x1, y, z1], 0, 1, 0, c);
   }
 }
 // squashed leaf blob: lat/long quads, per-quad outward normal
@@ -154,19 +214,32 @@ export function build(THREE, o) {
       seg(0, -64, 88, 0.5);
       seg(-44, -21, 0.5, 86); seg(44, -21, 0.5, 86);
       seg(5.05, 22, 5.1, 0.5); seg(28.2, 22, 31.6, 0.5);
+      // KB03: pilasters ~8 m apart break the plain wall band; taller gate piers
+      const pil = (px, pz) => { boxT(A, px, 0.35, pz, 0.7, 2.7, 0.7, C.wall); boxT(A, px, 3.05, pz, 0.86, 0.18, 0.86, C.wallCap); };
+      for (let i = -40; i <= 40; i += 8) pil(i, -64);
+      for (let i = -60; i <= 18; i += 8) { pil(-44, i); pil(44, i); }
+      for (const px of [2.8, 20, 28, 36, 43]) pil(px, 22);
+      for (const gx of [7.2, 12.8]) { boxT(A, gx, 0.35, 22, 0.9, 3.2, 0.9, C.wall); boxT(A, gx, 3.55, 22, 1.06, 0.2, 1.06, C.wallCap); }
     });
-    // ---- tam quan (3-bay gate) at lx 10: red columns, ochre panels, swept tile
-    // roof + horns; all geometry lx >= 2.0 (clear of the lotus bay)
+    // ---- tam quan (3-bay gate) at lx 10; NT v1 SỬA 4: stone column bases +
+    // timber beam/brackets + two-layer swept tile roof (âm dương) + corner
+    // horns; all geometry lx >= 2.0 (clear of the lotus bay)
     put(() => {
-      for (const dx of [-7.0, -4.6, -2.2, 2.2, 4.6, 7.0]) boxT(A, 10 + dx, 0.35, 22, 0.55, 4.4, 0.55, C.red);
+      for (const dx of [-7.0, -4.6, -2.2, 2.2, 4.6, 7.0]) {
+        boxT(A, 10 + dx, 0.35, 22, 0.8, 0.4, 0.8, C.stone);            // stone base
+        boxT(A, 10 + dx, 0.75, 22, 0.55, 4.0, 0.55, C.red);            // red column
+        boxT(A, 10 + dx, 4.05, 22, 0.34, 0.34, 0.75, C.wood);          // bracket head
+      }
       boxT(A, 3.9, 2.6, 22, 2.0, 1.5, 0.4, C.wall); boxT(A, 16.1, 2.6, 22, 2.0, 1.5, 0.4, C.wall);
       boxT(A, 10, 3.5, 22.35, 3.2, 1.0, 0.14, C.dark); // plaque
-      hip(A, 10, 4.75, 22, 10.5, 3.4, 1.5, 0.22, 0.85, C.tile);
-      boxT(A, 10, 6.2, 22, 4.6, 0.26, 0.5, C.tileDk);
-      boxT(A, 10, 4.5, 22, 10.9, 0.28, 3.7, C.wood); // timber eave fascia
+      boxT(A, 10, 4.4, 22, 15.4, 0.45, 0.6, C.wood); // timber lintel beam
+      hip(A, 10, 4.3, 22, 11.6, 4.0, 0.7, 0.16, 0.9, C.tile);          // lower skirt roof
+      hip(A, 10, 4.85, 22, 10.5, 3.4, 1.5, 0.22, 0.85, C.tile);        // main roof
+      boxT(A, 10, 6.3, 22, 4.6, 0.26, 0.5, C.tileDk);
       hip(A, 3.9, 4.35, 22, 3.0, 2.6, 0.9, 0.2, 0.4, C.tile);
       hip(A, 16.1, 4.35, 22, 3.0, 2.6, 0.9, 0.2, 0.4, C.tile);
       for (const hx2 of [4.35, 15.65]) for (const hz of [20.5, 23.5]) horn(A, hx2, 4.9, hz, C.tileDk);
+      for (const hx2 of [3.95, 16.05]) for (const hz of [19.5, 24.5]) horn(A, hx2, 4.9, hz, C.tileDk);
     });
     // ---- bronze incense burner in the fore court
     put(() => {
@@ -198,39 +271,57 @@ export function build(THREE, o) {
         boxT(A, sx + 4.6, 0.35, -23.7, 0.4, 3.2, 0.4, C.wood);
       }
     });
-    // ---- Tháp Trấn Quốc at (0,-46): 7-tier terracotta tower, white balustrade
-    // band + flared dark-tile eave per tier, niches on the lower tiers, tapered
-    // spire + gold finial (top ~25.6 m)
+    // ---- Tháp Trấn Quốc at (0,-46): NT v1 SỬA 1 -> 6 OCTAGONAL tiers (was 7
+    // square boxes read as a dark block): tapered octagon bodies, white
+    // balustrade ring, swept 2-band dark-tile eave per tier, corner horns,
+    // niches on lower tiers, tapered spire + gold finial (top ~21 m)
     let top = 0;
     put(() => {
       boxT(A, 0, 0.35, -46, 9.5, 0.9, 9.5, C.stone);
       boxT(A, 0, 1.25, -46, 8.5, 0.5, 8.5, C.stoneDk);
       let y = 1.75;
-      for (let i = 0; i < 7; i++) {
-        const w = 6.4 * Math.pow(0.88, i);
-        boxT(A, 0, y, -46, w, 2.0, w, C.terra);                       // tier body
-        if (i < 3) {                                                  // niche doors
-          boxT(A, 0, y + 0.5, -46 + w / 2 + 0.03, 1.1, 1.2, 0.08, C.dark);
-          boxT(A, 0, y + 0.5, -46 - w / 2 - 0.03, 1.1, 1.2, 0.08, C.dark);
+      for (let i = 0; i < 6; i++) {
+        const r = 3.3 * Math.pow(0.86, i);
+        poly(A, 0, y, -46, r, 2.6, 8, C.redDk);                        // octagon body (NT v3: taller 2.6 m)
+        if (i < 4) {                                                   // niche doors
+          boxT(A, 0, y + 0.6, -46 + r * 0.93, 1.0, 1.5, 0.1, C.dark);
+          boxT(A, 0, y + 0.6, -46 - r * 0.93, 1.0, 1.5, 0.1, C.dark);
         }
-        boxT(A, 0, y + 2.0, -46, w + 1.0, 0.42, w + 1.0, C.cream);    // balustrade band
-        hip(A, 0, y + 2.42, -46, w + 0.6, w + 0.6, 0.55, 0.06, 1.05, C.tileDk); // eave skirt
-        if (i < 3) for (const sx of [-1, 1]) for (const sz of [-1, 1]) // eave-corner horns
-          horn(A, sx * (w / 2 + 1.4), y + 2.4, -46 + sz * (w / 2 + 1.4), C.tileDk);
-        y += 2.97;
+        poly(A, 0, y + 2.6, -46, r + 0.55, 0.42, 8, C.cream);          // balustrade ring
+        frust(A, 0, y + 3.1, -46, r + 0.1, r + 1.05, -0.42, 8, C.tileDk);  // swept eave (NT v3: deeper curve)
+        frust(A, 0, y + 2.68, -46, r + 1.05, r + 1.85, 0.62, 8, C.tileDk); // upturned tip (NT v3: curved sweep)
+        if (i < 5) for (const sx of [-1, 1]) for (const sz of [-1, 1]) // eave-corner horns
+          horn(A, sx * (r + 1.6), y + 2.9, -46 + sz * (r + 1.6), C.tileDk);
+        y += 3.35;
       }
-      cone(A, 0, y - 0.18, -46, 0.55, 1.1, 8, C.terraDk);
-      cone(A, 0, y + 0.8, -46, 0.3, 1.7, 6, C.terraDk);
-      blob(A, 0, y + 2.75, -46, 0.36, 1.0, C.gold);
-      top = y + 3.1;
+      cone(A, 0, y - 0.15, -46, 0.5, 1.0, 8, C.terraDk);
+      cone(A, 0, y + 0.75, -46, 0.28, 1.6, 6, C.terraDk);
+      blob(A, 0, y + 2.6, -46, 0.34, 1.0, C.gold);
+      top = y + 2.95;
+    });
+    // ---- NT v2 SỬA 2: half-moon pond hugging the tower foot on the lake side,
+    // stone rim blocks + two lotus clusters so the water reads at play distance
+    put(() => {
+      const cy = -46, R = 10.5;
+      for (let k = 0; k < 18; k++) {
+        const a0 = Math.PI * 0.5 + (k / 18) * Math.PI, a1 = Math.PI * 0.5 + ((k + 1) / 18) * Math.PI;
+        const x0 = Math.cos(a0) * R, z0 = Math.sin(a0) * R, x1 = Math.cos(a1) * R, z1 = Math.sin(a1) * R;
+        tri(A, [0, 0.37, cy], [x0, 0.37, cy + z0], [x1, 0.37, cy + z1], 0, 1, 0, C.water);
+        const am = (a0 + a1) / 2;
+        boxT(A, Math.cos(am) * (R + 0.3), 0.35, cy + Math.sin(am) * (R + 0.3), 0.9, 0.5, 0.9, C.waterRim);
+      }
+      for (const [px, pz] of [[-6.5, -49], [-4.5, -42]]) {
+        disc(A, px, 0.45, pz, 0.8, 8, C.leafB);
+        blob(A, px, 0.95, pz, 0.26, 0.7, C.pink);
+      }
     });
     // ---- four big-canopy ancient trees; the (−37,−20) one leans over the bay
     put(() => {
       for (const [tx, tz] of [[-37, -36], [37, -36], [-37, -20], [37, 6]]) {
-        cone(A, tx, 0.35, tz, 0.65, 5.2, 7, C.trunk);
-        blob(A, tx, 6.4, tz, 3.6, 0.62, C.leafB);
-        blob(A, tx - 1.6, 5.6, tz + 1.2, 2.5, 0.6, C.leafA);
-        blob(A, tx + 1.8, 5.9, tz - 1.4, 2.3, 0.6, C.leafC);
+        cone(A, tx, 0.35, tz, 0.9, 6.0, 7, C.trunk);      // KB03: thick trunk, visible 0.35->~6 m
+        blob(A, tx, 7.8, tz, 2.7, 0.66, C.leafB);         // KB03: smaller canopies raised off the trunk
+        blob(A, tx - 1.3, 6.9, tz + 1.0, 1.9, 0.6, C.leafA);
+        blob(A, tx + 1.5, 7.2, tz - 1.2, 1.8, 0.6, C.leafC);
       }
     });
     // ---- palm row on the lake edge (back/west side, lz -61)
@@ -247,12 +338,137 @@ export function build(THREE, o) {
         }
       }
     });
+    // ---- NT v1 SỬA 2: lotus bay — moss-green water tint + pads + blossoms
+    // (bay zone lx -43..1.5 x lz -17..21; base water sits below, PS10 pads at
+    // y 0.075 stay under the tint plane y 0.06->0.05 rim)
+    put(() => {
+      q(A, [-43, 0.06, -17], [1.5, 0.06, -17], [1.5, 0.06, 21], [-43, 0.06, 21], 0, 1, 0, C.moss);
+      for (const [px, pz, pr] of [[-38, -12, 0.9], [-33, -6, 0.7], [-28, -14, 0.8], [-24, -4, 0.9],
+        [-19, -11, 0.7], [-14, -5, 0.85], [-9, -13, 0.7], [-5, -7, 0.8], [-30, 2, 0.75],
+        [-20, 6, 0.85], [-10, 3, 0.7], [-36, 8, 0.8]]) disc(A, px, 0.14, pz, pr, 8, C.leafB);
+      for (const [px, pz] of [[-33, -6], [-24, -4], [-14, -5], [-20, 6]]) {
+        cone(A, px, 0.14, pz, 0.06, 0.5, 5, C.leafB);       // stem
+        blob(A, px, 0.72, pz, 0.3, 0.75, C.pink);           // blossom
+        blob(A, px, 0.86, pz, 0.18, 0.7, C.cream);          // inner petals
+      }
+    });
+    // ---- NT v1 SỬA 3: two more broad-canopy ancient trees on the lake side +
+    // dừa xiêm row along the quay (behind the stone balustrade)
+    put(() => {
+      for (const [tx, tz, s] of [[-26, -22, 1.15], [-13, -23, 1.05]]) {
+        cone(A, tx, 0.35, tz, 1.05 * s, 6.6, 8, C.trunk);
+        blob(A, tx, 8.4, tz, 3.9 * s, 0.5, C.leafB);
+        blob(A, tx - 2.0, 7.5, tz + 1.4, 2.6, 0.55, C.leafA);
+        blob(A, tx + 2.2, 7.8, tz - 1.6, 2.5, 0.55, C.leafC);
+        blob(A, tx + 0.4, 9.2, tz + 0.6, 2.2, 0.5, C.leafA);
+      }
+      for (let i = 0; i < 6; i++) {
+        const px = -40 + i * 6.8, pz = -19.8, ph = 6.4 + (i % 2) * 0.7;
+        cone(A, px, 0.35, pz, 0.17, ph, 6, C.trunk);
+        for (let k = 0; k < 7; k++) {
+          const a = (k / 7) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
+          const tx2 = px + dx * 1.2, tz2 = pz + dz * 1.2, ty = 0.35 + ph + 0.3;
+          q(A, [tx2 - dz * 0.3, ty, tz2 + dx * 0.3], [tx2 + dz * 0.3, ty, tz2 - dx * 0.3],
+            [px + dx * 3.0, 0.35 + ph - 1.9, pz + dz * 3.0], [tx2, ty, tz2], 0, 1, 0, i % 2 ? C.leafA : C.leafC);
+        }
+      }
+    });
+    // ---- KB03: lake-edge stone balustrade + lawn hedges + tower-base shrubs
+    put(() => {
+      for (let i = -43; i <= 1; i += 3) boxT(A, i, 0.85, -18.15, 0.16, 0.85, 0.16, C.stone);
+      boxT(A, -20.75, 1.7, -18.15, 46.5, 0.12, 0.22, C.stoneDk);
+      for (const [px, pz, pw, pd] of [[23, -13.2, 12.4, 0.5], [23, -2.8, 12.4, 0.5], [16.8, -8, 0.5, 10.4], [29.2, -8, 0.5, 10.4], [-33, -49.2, 12.4, 0.5], [-33, -38.8, 12.4, 0.5], [-39.2, -44, 0.5, 10.4], [-26.8, -44, 0.5, 10.4]]) boxT(A, px, 0.4, pz, pw, 0.55, pd, C.leafB);
+      for (const sx of [-8, 8]) {                      // low shrubs at the tower foot (ref 3.jpg)
+        cone(A, sx, 0.35, -40, 0.5, 3.4, 7, C.trunk);
+        blob(A, sx, 4.6, -40, 3.2, 0.5, sx < 0 ? C.leafA : C.leafC);
+      }
+    });
+    // ---- NT v2 SỬA 3/4/5: timber-and-tile gate on the tower approach, extra
+    // dừa xiêm row inside the front wall, shore band + quay promenade
+    put(() => {
+      for (const gx of [-2.6, 2.6]) {
+        boxT(A, gx, 0.35, -39.2, 0.7, 0.35, 0.7, C.stone);
+        boxT(A, gx, 0.7, -39.2, 0.5, 3.4, 0.5, C.wood);
+      }
+      boxT(A, 0, 3.75, -39.2, 6.4, 0.4, 0.5, C.wood);
+      hip(A, 0, 4.15, -39.2, 5.6, 2.4, 0.9, 0.18, 0.6, C.tile);
+      for (const hx2 of [-2.9, 2.9]) horn(A, hx2, 4.2, -39.2, C.tileDk);
+      for (let i = 0; i < 5; i++) {           // dừa xiêm inside the front wall
+        const px = 6 + i * 8, pz = 20.2, ph = 6.2 + (i % 2) * 0.6;
+        cone(A, px, 0.35, pz, 0.16, ph, 6, C.trunk);
+        for (let k = 0; k < 7; k++) {
+          const a = (k / 7) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
+          const tx2 = px + dx * 1.1, tz2 = pz + dz * 1.1, ty = 0.35 + ph + 0.3;
+          q(A, [tx2 - dz * 0.3, ty, tz2 + dx * 0.3], [tx2 + dz * 0.3, ty, tz2 - dx * 0.3],
+            [px + dx * 2.8, 0.35 + ph - 1.8, pz + dz * 2.8], [tx2, ty, tz2], 0, 1, 0, i % 2 ? C.leafA : C.leafC);
+        }
+      }
+      boxT(A, -20.75, 0.36, -63.4, 46.5, 0.06, 1.2, C.stone);    // back quay promenade
+      boxT(A, -43.4, 0.36, -40.95, 1.2, 0.06, 46.1, C.stone);    // west quay promenade
+      boxT(A, -20.75, 0.36, -17.6, 46.5, 0.06, 1.1, C.stoneDk);  // shore band at bay edge
+    });
+    // ---- NT v3 SỬA 1: lake band ENCIRCLING the peninsula (west + north water,
+    // shore rims at the wall feet, lotus clusters) so the compound reads as a
+    // island "giữa hồ sen"; base lake outside stays untouched
+    put(() => {
+      q(A, [-62, 0.05, -70], [-45.5, 0.05, -70], [-45.5, 0.05, 23], [-62, 0.05, 23], 0, 1, 0, C.water);
+      q(A, [-62, 0.05, -81], [45.5, 0.05, -81], [45.5, 0.05, -65.5], [-62, 0.05, -65.5], 0, 1, 0, C.water);
+      boxT(A, -44.9, 0.05, -23.5, 1.2, 0.32, 93, C.stoneDk);   // west shore rim
+      boxT(A, -8.25, 0.05, -64.9, 107.5, 0.32, 1.2, C.stoneDk); // north shore rim
+      for (const [px, pz, pr] of [[-52, -60, 1.0], [-56, -40, 0.9], [-50, -18, 1.0], [-55, 4, 0.9],
+        [-40, -72, 0.9], [-16, -74, 1.0], [8, -72, 0.9], [30, -74, 1.0]]) disc(A, px, 0.13, pz, pr, 8, C.leafB);
+      for (const [px, pz] of [[-52, -40], [-16, -74], [30, -74]]) {
+        cone(A, px, 0.13, pz, 0.06, 0.5, 5, C.leafB);
+        blob(A, px, 0.7, pz, 0.3, 0.75, C.pink);
+      }
+    });
+    // ---- NT v3 SỬA 3: tre bamboo grove (thin culms + light tufts) in the back
+    // left corner + two more root-flared ancient trees on the compound edges
+    put(() => {
+      for (let i = 0; i < 10; i++) {
+        const bx = -39 + (i % 5) * 1.6 + (i > 4 ? 0.8 : 0), bz = -58 + Math.floor(i / 5) * 1.8, bh = 5.2 + (i % 3) * 0.7;
+        cone(A, bx, 0.35, bz, 0.09, bh, 5, i % 2 ? C.leafB : C.moss);
+        blob(A, bx, 0.35 + bh, bz, 0.55, 0.5, C.leafA, 6, 3);
+        blob(A, bx + 0.3, 0.35 + bh - 0.9, bz + 0.2, 0.4, 0.45, C.leafC, 6, 3);
+      }
+      for (const [tx, tz, s] of [[38, -52, 1.1], [20, -60, 0.95]]) {
+        cone(A, tx, 0.35, tz, 1.15 * s, 7.0, 8, C.trunk);
+        for (const [rx, rz] of [[0.9, 0.5], [-0.8, 0.6], [0.2, -0.9]]) // root flares
+          cone(A, tx + rx, 0.35, tz + rz, 0.42, 0.9, 6, C.trunk);
+        blob(A, tx, 9.0, tz, 4.1 * s, 0.5, C.leafB);
+        blob(A, tx - 2.2, 8.1, tz + 1.5, 2.7, 0.55, C.leafA);
+        blob(A, tx + 2.4, 8.4, tz - 1.7, 2.6, 0.55, C.leafC);
+      }
+    });
+    // ---- NT v3 SỬA 5: gác chuông (bell-gate on stone stilts + bronze bell),
+    // nhà tăng row along the east wall, stepping-stone side walks
+    put(() => {
+      for (const [px, pz] of [[30.6, 5.6], [35.4, 5.6], [30.6, 10.4], [35.4, 10.4]])
+        boxT(A, px, 0.35, pz, 0.6, 2.8, 0.6, C.stone);
+      boxT(A, 33, 3.15, 8, 5.6, 0.35, 5.6, C.stoneDk);
+      for (const [px, pz] of [[31.2, 6.2], [34.8, 6.2], [31.2, 9.8], [34.8, 9.8]])
+        boxT(A, px, 3.5, pz, 0.4, 2.2, 0.4, C.wood);
+      cone(A, 33, 4.6, 8, 0.16, 0.9, 6, C.bronze);          // bell hanger
+      blob(A, 33, 4.35, 8, 0.55, 0.8, C.bronze);            // bronze bell
+      hip(A, 33, 5.7, 8, 5.4, 5.4, 1.6, 0.06, 0.8, C.tile); // pyramidal tile roof
+      boxT(A, 33, 7.3, 8, 0.5, 0.5, 0.5, C.gold);
+      for (const hx2 of [30.4, 35.6]) for (const hz of [5.4, 10.6]) horn(A, hx2, 5.85, hz, C.tileDk);
+      for (const hz of [-10, -22, -34]) {                   // nhà tăng (monks' quarters)
+        boxT(A, 39.5, 0.35, hz, 7, 2.8, 4.6, C.cream);
+        boxT(A, 39.5, 0.35, hz + 2.35, 1.2, 2.0, 0.12, C.wood);
+        boxT(A, 37.6, 1.2, hz + 2.35, 0.9, 0.9, 0.1, C.dark);
+        hip(A, 39.5, 3.15, hz, 7, 4.6, 1.3, 0.24, 0.7, C.tile);
+        boxT(A, 39.5, 4.4, hz, 2.6, 0.22, 0.36, C.tileDk);
+      }
+      for (const [px, pz, pw, pd] of [[16, -14, 6, 1.6], [22, -18, 1.6, 8], [-6, -34, 8, 1.6], [6, -40, 1.6, 6]])
+        boxT(A, px, 0.35, pz, pw, 0.07, pd, C.stone);
+    });
     // ---- single merged mesh (index.js mergeByMaterial keeps it at ONE draw)
     if (!A.p.length) return null;
     const tris = A.p.length / 3;
     const group = new THREE.Group();
     group.add(new THREE.Mesh(finish(THREE, A), (o && o.mats && o.mats.body) || kitMat(THREE)));
-    if (typeof window !== 'undefined') window.__pu09 = { tiers: 7, top, parts, tris, pal: PAL };
+    if (typeof window !== 'undefined') window.__pu09 = { tiers: 6, top, parts, tris, pal: PAL };
     return { group, tris };
   } catch (e) { return null; }
 }
