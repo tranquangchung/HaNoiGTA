@@ -2164,15 +2164,37 @@ function cuaBacChurch(P, W, D) {
   }
 }
 
-// Hậu Lâu: two-storey Franco-Vietnamese pavilion, hipped tile roofs
+// Hậu Lâu: nhà hậu của khu cung điện/chùa đình — GZ03 rebuild theo ảnh thật
+// (stock/thamkhao/hau-lau/2.jpg mái ngói + đầu dư cong vút, 3.jpg tháp Hậu Lâu
+// hai tầng chồng diêm wall vàng kem trong khuôn viênbrick) + THAM VAN v10:
+// cao thanh thoát, wall vàng hoàng thành, mái chồng diêm ngói xám cổ, cửa vòm,
+// hoa văn chạm, sân vườnbrick; trước là khối hộp thấp màu rêu (lm-23 play-v10).
 function hauLau(P, W, D) {
-  P.box(W, 0.8, D, 0, 0, 0, C.stone);
-  P.box(W - 1, 4.2, D - 1, 0, 0.8, 0, 0xd7bf86);
-  for (let k = 0; k < 5; k++) P.arch(1.6, 3.0, (k - 2) * (W - 2) / 5, 1.0, D / 2 - 0.47);
-  P.hip(W + 1.2, D + 1.2, 1.6, 0, 5.0, 0, C.tile);
-  P.box(W * 0.6, 3, D * 0.6, 0, 6.2, 0, 0xd7bf86);
-  P.hip(W * 0.6 + 1.2, D * 0.6 + 1.2, 2.2, 0, 9.2, 0, C.tile);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.horn(sx * (W * 0.3 + 0.6), 9.3, sz * (D * 0.3 + 0.6), C.tileDk);
+  const WALL = 0xe3d49c, PANEL = 0xd9b96a, PIL = 0xd9c98f;
+  const bw = W * 0.62, bd = D * 0.72; // thân tháp thu hẹp trên bệ (ảnh 3)
+  P.box(W, 0.9, D, 0, 0, 0, C.stone); // bệ đá
+  P.box(bw, 6.0, bd, 0, 0.9, 0, WALL); // tầng 1 cao 6 m
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    P.box(0.6, 6.0, 0.6, sx * (bw / 2 - 0.3), 0.9, sz * (bd / 2 - 0.3), PIL); // trụ góc
+  P.arch(2.4, 4.2, 0, 0.9, bd / 2 + 0.02); // cửa vòm giữa mặt trước
+  for (const s of [-1, 1]) P.arch(1.2, 2.6, s * bw * 0.28, 2.4, bd / 2 + 0.02);
+  P.hip(bw + 2.6, bd + 2.6, 1.3, 0, 6.9, 0, C.tileDk); // mái chồng diêm lớp 1
+  P.box(bw * 0.66, 4.2, bd * 0.66, 0, 8.2, 0, WALL); // tầng 2
+  for (const x of [-2.6, -1.5, 1.5, 2.6]) P.box(1.0, 1.6, 0.16, x, 9.6, bd * 0.33 + 0.1, PANEL); // dải chạm
+  P.arch(1.4, 2.4, 0, 9.4, bd * 0.33 + 0.02); // cửa vòm tầng 2
+  P.hip(bw * 0.66 + 2.2, bd * 0.66 + 2.2, 1.5, 0, 12.4, 0, C.tileDk); // mái lớp 2
+  P.hip(bw * 0.5, bd * 0.5, 1.8, 0, 13.9, 0, C.tile); // mái trên cùng
+  P.box(bw * 0.5, 0.5, 0.9, 0, 15.4, 0, C.tileDk); // nóc
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    P.horn(sx * (bw * 0.33 + 1.1), 12.5, sz * (bd * 0.33 + 1.1), C.tileDk);
+  for (const s of [-1, 1]) P.horn(s * bw * 0.25, 15.6, 0, C.tileDk); // đầu dư nóc
+  // sân vườn (ảnh 3): wall brick cũ + hedge + 2 cây
+  for (const s of [-1, 1]) P.box(W * 0.33, 1.5, 0.5, s * (W / 2 - W * 0.165), 0.9, D / 2 - 0.3, C.brick);
+  P.box(W * 0.5, 0.7, 0.8, 0, 0.9, -(D / 2 - 1.2), C.grassDk);
+  for (const sx of [-1, 1]) {
+    P.cyl(0.25, 0.32, 3.0, 6, sx * (W / 2 - 2.6), 0.9, -(D / 2 - 2.6), C.trunk);
+    P.ico(2.0, sx * (W / 2 - 2.6), 4.6, -(D / 2 - 2.6), C.leafB, 1, 1.15, 1);
+  }
 }
 
 // Điện Kính Thiên: stone platform with the dragon stair (ruin)
