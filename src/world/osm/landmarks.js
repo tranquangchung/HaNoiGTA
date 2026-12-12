@@ -511,6 +511,13 @@ function stoneGate(P, s) {
 // dome), solid antique stone with carved framed panels — NO white plaques on
 // every face, NO gold, NO modern glass/signage/balconies — and taller, slimmer
 // historical proportions than the old 5-tier block (top ~16.3 vs ~14.4).
+// GX50 (WAVE 87) per stock/thamkhao/thap-but 2-3 + den-ngoc-son/3 (thap-but/1
+// = MISLABELED bridge, skipped): red inscription bands on the shaft faces
+// (2.jpg), ogee bud finial replacing the bare spike (3.jpg), Dinh Kon Son
+// shrine hut on the mound shoulder (2.jpg + den-ngoc-son/3 left), curved
+// stone planter rim at the mound foot (den-ngoc-son/3) and the canopy
+// (great leaning tree + rear crowns + bamboo clump) that photos show wrapping
+// the plot. Leaf/trunk hexes reuse tree() palette for GZ09 Thap Rua sync.
 function thapBut(P) {
   let s = 0x7a1e9c;                                   // deterministic LCG
   const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -538,15 +545,51 @@ function thapBut(P) {
       const a = k * Math.PI / 2, sn = Math.sin(a), cs = Math.cos(a);
       P.box(w * 0.54, 1.0, 0.07, sn * (w / 2 + 0.02), y + 0.22, cs * (w / 2 + 0.02), 0x6b736f, a);
       P.box(w * 0.42, 0.86, 0.07, sn * (w / 2 + 0.05), y + 0.3, cs * (w / 2 + 0.05), 0x868d87, a);
+      if ((i === 1 || i === 2) && (k === 0 || k === 2))             // GX50 red inscription
+        P.box(w * 0.15, 0.78, 0.05, sn * (w / 2 + 0.09), y + 0.3, cs * (w / 2 + 0.09), 0x9e2b25, a);
     }
     P.box(w + 0.26, 0.16, w + 0.26, 0, y + 1.44, 0, C.stoneDk);     // cornice band
     y += 1.78; w *= 0.85;
   }
   const yTop = y - 0.18;                                            // 14.30: cornice top
   P.box(1.05, 0.34, 1.05, 0, yTop, 0, 0x767d78);                    // abacus
-  P.cyl(0.03, 0.4, 1.3, 8, 0, yTop + 0.34, 0, 0x8d9494);            // pointed pen-tip spire
-  const tg = new T.IcosahedronGeometry(0.15, 0);                    // dark ink point
-  tg.scale(1, 1.8, 1); tg.translate(0, yTop + 1.72, 0); P.put(tg, 0x3c4442);
+  // GX50 finial (thap-but/3): plinth + ogee bud + pen tip, not a bare spike
+  P.box(0.9, 0.22, 0.9, 0, yTop + 0.11, 0, 0x7f867f);               // finial plinth
+  P.cyl(0.30, 0.42, 0.34, 8, 0, yTop + 0.39, 0, 0x8d9494);          // bud base
+  const fg = new T.IcosahedronGeometry(0.26, 1);                    // bud bulge
+  fg.scale(1, 1.7, 1); fg.translate(0, yTop + 0.80, 0); P.put(fg, 0x939a94);
+  P.cyl(0.02, 0.14, 0.55, 6, 0, yTop + 1.38, 0, 0x8d9494);          // pen tip
+  // GX50 Dinh Kon Son shrine on the mound shoulder (thap-but/2 right of tower)
+  const X0 = 4.4, Z0 = 2.6;
+  P.box(2.6, 0.55, 2.1, X0, 1.05, Z0, 0x7f867f);                    // stone plinth
+  P.box(2.0, 1.5, 1.5, X0, 2.05, Z0, 0x6b736f);                     // shrine body
+  P.arch(0.9, 1.05, X0, 1.45, Z0 + 0.76);                           // arched niche mouth
+  P.box(0.16, 1.1, 0.06, X0 - 0.75, 2.0, Z0 + 0.78, 0x868d87);      // jamb plaque L
+  P.box(0.16, 1.1, 0.06, X0 + 0.75, 2.0, Z0 + 0.78, 0x868d87);      // jamb plaque R
+  P.hip(2.7, 2.2, 0.75, X0, 2.8, Z0, C.tileDk);                     // curved tile cap
+  P.box(2.9, 0.12, 0.3, X0, 3.55, Z0, C.stoneDk);                   // ridge
+  P.horn(X0 - 1.3, 2.95, Z0 - 1.0, C.tileDk);                       // upturned eaves
+  P.horn(X0 + 1.3, 2.95, Z0 + 1.0, C.tileDk);
+  // GX50 curved stone planter rim at the mound foot (den-ngoc-son/3), gate gap
+  for (let k = 0; k < 14; k++) {
+    const a = k / 14 * Math.PI * 2 + 0.2;
+    if (a > 1.2 && a < 2.2) continue;
+    P.box(1.7, 0.5, 0.4, Math.sin(a) * 7.2, 0.25, Math.cos(a) * 7.2, 0x7f867f, a);
+  }
+  // GX50 canopy: great leaning tree arching over the shaft (thap-but/2)
+  const lt = new T.CylinderGeometry(0.22, 0.5, 7.5, 7);
+  lt.rotateZ(-0.75); lt.translate(-6.0, 3.0, -1.0); P.put(lt, C.trunk);
+  for (const [cx2, cy2, cz2, cr] of [[-3.4, 6.2, -0.8, 2.2], [-2.0, 7.0, -0.3, 1.7], [-4.6, 5.4, -1.4, 1.5], [-1.0, 6.2, -1.0, 1.2]])
+    P.ico(cr, cx2, cy2, cz2, cr > 1.6 ? C.leafA : C.leafC, 1.15, 0.85, 1.15);
+  for (const [tx2, tz2] of [[-6.5, -4.5], [5.5, -4.0]]) {           // rear round crowns
+    P.cyl(0.26, 0.36, 3.4, 6, tx2, 0, tz2, 0x6b4a32);
+    P.ico(2.2, tx2, 4.4, tz2, C.leafC, 1, 0.9, 1);
+  }
+  for (let k = 0; k < 5; k++) {                                     // bamboo clump behind
+    const bx = 2.2 + (k % 3) * 0.5, bz = -6.2 - (k % 2) * 0.6;
+    P.cyl(0.05, 0.07, 6.5 + (k % 3), 5, bx, 0, bz, C.leafA);
+    P.ico(0.55, bx, 6.6 + (k % 3), bz, C.leafC, 1, 1.3, 1);
+  }
 }
 
 // Đài Nghiên gate: arch with an ink-slab on three frogs
