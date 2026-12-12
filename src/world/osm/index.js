@@ -104,6 +104,7 @@ import './zone_tube.js'; // ZP02: tube rule handler self-registers into the ZN00
 import { ps09Square } from './ps09_square.js'; // PS09: Ba Dinh square exterior plaza (WAVE 21)
 import { qk09Dknt } from './qk09_dknt.js'; // QK09: Dong Kinh Nghia Thuc square tiles + fountains + planters (WAVE 40)
 import { qr03Dongxuan } from './dongxuan/qr03_stalls.js'; // QR03 (WAVE 45): Dong Xuan market wholesale frontage — sap stall rows, tarpaulins, push carts, sack stacks
+import { qu05Surround } from './qu05_surround.js'; // QU05: pagoda + HCM museum surroundings, lotus + basin kerb on outer OSM waters (WAVE 48)
 
 // ---- MP11 (WAVE 17): traffic-signal poles at real major junctions ----
 // 25_traffic.js consumes city.lightsPoles for its pole + lamp state machine and
@@ -423,6 +424,7 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   for (const m of pu06(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PU06: Hoa Lo consultation overlay (gate lettering, coils, HV poles, khu C/D + corridors, garden); additive meshes only, no colliders
   for (const m of ps09Square(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PS09: Ba Dinh square plaza + tree grid; tile-gated to "-4,-2"; 2 merged meshes (+2..3 draws), 0 colliders, noCast paving
   for (const m of qk09Dknt(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // QK09: DKNT square granite tiles + 2 fountains + 8 planters; tile-gated to "0,0"; 2 merged meshes (+2 draws), 0 colliders, noCast tiles
+  for (const m of qu05Surround(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // QU05: lotus clusters + basin kerb computed from the tile's own OSM water[] rings; tiles "-4,-2"/"-5,-2" only; 1 merged mesh (+1 draw per tile), 0 colliders
   add(roadA, mats.road, true); add(paveA, mats.pave, true); add(railA, mats.rail, true);
   if (data.rail && data.rail.length) for (const m of buildRailway(THREE, data, ctx)) { group.add(m); meshes.push(m); }
   for (const m of pw02KinhThien(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PW02: Điện Kính Thiên (tile -3,-2 only)
