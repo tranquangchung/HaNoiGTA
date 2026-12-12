@@ -219,3 +219,4 @@ import './pc20.js';
 import './pc21.js';
 import './pc22.js';
 import './pv07.js'; // PV07 WAVE 24 OQ-round-7: LED sign flicker + canvas awnings + fabric canopies
+import './pq13.js'; // PQ13 weather look: wet decals + puddles + rider raincoats + ped/vendor umbrellas
