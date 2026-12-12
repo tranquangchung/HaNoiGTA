@@ -2220,7 +2220,7 @@ export function buildIcons(THREE, colliders, opt) {
   if ((f = F('nhaThoCuaBac'))) { const fr = frame(f, false, [0, 1]); cuaBacChurch(P, fr.W, fr.D); P.place(S, fr); addCol('nhaThoCuaBac', 14); }
   if ((f = F('hauLau'))) { const fr = frame(f, true, [0, 1]); hauLau(P, fr.W, fr.D); P.place(S, fr); addCol('hauLau', 10); }
   if ((f = F('kinhThien'))) { const fr = frame(f, true, [0, 1]); kinhThien(P, fr.W, fr.D); P.place(S, fr); addCol('kinhThien', 3); }
-  if ((f = F('trangTienPlaza'))) { const fr = frame(f, true, [-1, 0]); trangTienPlaza(P, fr.W, fr.D); P.place(S, fr); y14RoofCap(S, T, fr, 'ttp'); addCol('trangTienPlaza', 26); }
+  if (false && (f = F('trangTienPlaza'))) { const fr = frame(f, true, [-1, 0]); trangTienPlaza(P, fr.W, fr.D); P.place(S, fr); y14RoofCap(S, T, fr, 'ttp'); addCol('trangTienPlaza', 26); } // PU07 (lead ruling): old stub suppressed — rebuilt by landmarks_x/pu07_trang_tien_plaza.js
   y14Garden(S, T); // Y14: Ly Thai To flower garden at POI anchor
   if ((f = F('quocHoi'))) { const fr = frame(f, true, [-1, 0]); quocHoi(P, fr.W, fr.D); P.place(S, fr); addCol('quocHoi', 46); } // PT04: 13-floor hall ~42 m + crown
   if ((f = F('bthcm'))) {
