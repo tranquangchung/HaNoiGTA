@@ -9,6 +9,7 @@ import { mulberry32 } from '../../core/00_const.js';
 import { buildLakeside } from './lakeside.js';
 import { lakeShores } from './lake_shores.js';
 import { buildHF07Shores } from './hf07_shores.js'; // HF07: lake-shore furniture + leaning liễu/lộc vừng
+import { buildPS10WestLake } from './ps10_westlake.js'; // PS10: đê Thanh Niên causeway + Trần Quốc lotus/water edge
 import { buildRiverbank } from './riverbank.js';
 import { buildRiverIsle } from './river_isle.js'; // N09: Red River bank + middle island
 import { treeLines, districtAt, roadAt, normName } from './profiles.js';
@@ -1030,6 +1031,10 @@ export function buildScenery({ THREE, TX, nav, colliders }) {
   // liễu / lộc vừng rows over the water at both lakes (+4 draw calls, own module)
   const hf = buildHF07Shores({ THREE: T, hkRing: lake, westRing: westRing(nav) });
   if (hf) out.add(hf);
+  // PS10 (WAVE 21): đê Thanh Niên causeway + approach palms + lotus pond +
+  // probe-corrected water edge at the Trấn Quốc notch (+1 draw call, own module)
+  const ps10 = buildPS10WestLake({ THREE: T, westRing: westRing(nav) });
+  if (ps10) out.add(ps10);
   buildRiverbank(T, S, trees, nav, rng); // R05: sông Hồng kè + walk + Bãi Giữa scrub
   streetTrees(trees, rng, nav);
 
