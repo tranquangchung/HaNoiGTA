@@ -47,6 +47,7 @@ import { fixOverlaps } from './house_overlap_fix.js'; // Z04: worst-300 overlap 
 import { makeWaterHide } from './water_clear_fix.js'; // AU08
 import { buildRoadSegs, addAssetRoads, clearRoads, fixPlacesRings } from './road_clear_fix.js'; // TR02: common road-clear check (a generated house must never land on a road)
 import { buildRailway } from './railway.js'; // Z23: ballast + twin rails + sleepers + crossings
+import { pw02KinhThien } from './pw02_kinhthien.js'; // PW02 (WAVE 26): Điện Kính Thiên repair — gate shell + 9x5-bay hall + courtyard garden on the ruin platform
 import { buildAllLandmarkX } from './landmarks_x/index.js';
 import { makeStreetKit } from './street.js';
 import { makeDecorKit } from './decor.js';
@@ -391,6 +392,7 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   if (mats.__plots) for (const m of mats.__plots.tile(THREE, mats, data, ctx && ctx.key, ctx)) { group.add(m); meshes.push(m); } // B02 plot fills: yard/tree/alley_house instanced per tile, yaw baked in, no faceFront; TR02: ctx carries roadSegs for the alley-house road check
   add(roadA, mats.road, true); add(paveA, mats.pave, true); add(railA, mats.rail, true);
   if (data.rail && data.rail.length) for (const m of buildRailway(THREE, data, ctx)) { group.add(m); meshes.push(m); }
+  for (const m of pw02KinhThien(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PW02: Điện Kính Thiên (tile -3,-2 only)
   add(waterA, mats.water, true); add(greenA, mats.green, true);
   // shared (module-cached) geometries must survive tile unloads
   return { group, geos: meshes.filter((m) => !m.userData.shared).map((m) => m.geometry) };
