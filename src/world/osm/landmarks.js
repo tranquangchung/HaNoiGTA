@@ -249,6 +249,14 @@ export function setIconData(lm) {
   const vtu = [[-422.2, -965.8], [-419.3, -959.5], [-417.6, -960.3],
     [-403.8, -966.7], [-405.0, -969.1], [-406.7, -972.9]];
   HIDE.push({ ring: vtu, bb: ringBB(vtu) });
+  // GH79 (landmarks30c, 2026-12-12): Đền Hai Bà Trưng (lmx hai_ba_trung_temple,
+  // META 269.2,1836.9 ry -2.993, 44.5x19.4) has no landmarks.json item — the
+  // OSM tile t_0_3 blk stand-in (buildings[638], h 12.8, 4 levels, ring 44.49
+  // x 19.42) drew over the hand-built temple: HN 1/10 "khối hộp hiện đại".
+  // Ring = module FOOTPRINT_WORLD + 0.5 m margin (Y11/PV13 pattern), catches
+  // exactly that building, neighbours stay. (C) OpenStreetMap contributors, ODbL.
+  const hbt = [[290.12, 1823.73], [293.08, 1843.33], [248.18, 1850.07], [245.22, 1830.47]];
+  HIDE.push({ ring: hbt, bb: ringBB(hbt) });
 }
 // true if an OSM building is replaced by an icon (centroid inside a modelled footprint)
 export function iconHide(b) {

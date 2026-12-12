@@ -30,6 +30,17 @@
 // buildings[638] (centroid 269.2, 1836.9, h 12.8) sits under this model — it
 // must be suppressed (iconHide-style) or the two z-fight. FOOTPRINT_WORLD
 // below is that ring for wiring.
+// GH79 (WAVE GH, 2026-12-12, landmarks30c): HN chấm 1/10 "khối hộp vuông vức
+// hiện đại" — ROOT CAUSE: ring hide của buildings[638] chưa từng được authored
+// (fix: landmarks.js, pattern Y11/PV13) + mái hipT thẳng không ra đền cổ.
+// File này dựng lại theo stock/thamkhao/den-hai-ba-trung/3.jpg (trung điện:
+// mái ngói đỏ cam cong, nóc xám đầu dư, cột gỗ sẫm, sân gạch đỏ) + 2.jpg
+// (cổng đá) + style-ref den-bach-ma/1.jpg, den-quan-thanh/1.jpg: mái cong
+// concave + mũi diềm nhô (curbRoof), đầu dư (ddOrn), dải vì kèo lộ dưới diềm
+// (viKeo: tie beam + đầu rafter), sọc ngói âm dương alternating tone, đế đá
+// chân cột. Scope phần 1/3: CHỈ HÌNH DÁNG — palette giữ nguyên (GH80 sở hữu
+// vật liệu gỗ sẫm + ngói đỏ), mái đại môn + bia đường giữ hipT (GH81 sở
+// hữu cổng). 1 BufferGeometry / 1 mesh / 1 material như cũ = +0 draw call.
 export const META = {
   id: 'hai_ba_trung_temple',
   name: 'Đền Hai Bà Trưng',
@@ -84,6 +95,52 @@ function hipT(A, w, d, h, cx, y, cz, c, ridgeC) {
   tri(A, [x1, y, z1], [x1, y, z0], ap, 0.8, 0.6, 0, c);   // east
   tri(A, [x0, y, z0], [x0, y, z1], ap, -0.8, 0.6, 0, c);  // west
   if (ridgeC) boxT(A, cx, ay - 0.12, cz, w * 0.34, 0.24, d * 0.14, ridgeC);
+}
+// GH79: curved tile roof (mái cong) — ridge along local X, two slopes, each
+// split seg strips x nx columns. Profile concave (y = h*t^1.6: phẳng ở diềm,
+// dốc ở nóc) và đường diềm nhô lên về hai đầu hồi (lift * |t|^3, fades về
+// ridge) = cong mũi diềm như ảnh 3.jpg / den-bach-ma/1.jpg. Strip alternates
+// c/cAlt gợi hàng ngói âm dương; ridgeC = nóc xám (cap box); 2 tam giác hồi.
+function curbRoof(A, w, d, h, cx, y, cz, c, cAlt, ridgeC, lift, seg) {
+  const P = 1.6, x0 = cx - w / 2, x1 = cx + w / 2, yt = y + h, nx = 4;
+  const lf = (x) => { const t = (x - cx) / (w / 2); return t < 0 ? -t * t * t : t * t * t; };
+  for (let i = 0; i < seg; i++) {
+    const t0 = i / seg, t1 = (i + 1) / seg;
+    const f0 = Math.pow(t0, P), f1 = Math.pow(t1, P);
+    const zf = d / 2 * (1 - t0), zb = d / 2 * (1 - t1);   //dist from ridge, front/back
+    const cc = i % 2 ? cAlt : c;
+    for (let j = 0; j < nx; j++) {
+      const xa = x0 + j * w / nx, xb = xa + w / nx;
+      const la = lf(xa), lb = lf(xb);
+      const ya0 = y + h * f0 + lift * la * (1 - f0), yb0 = y + h * f0 + lift * lb * (1 - f0);
+      const ya1 = y + h * f1 + lift * la * (1 - f1), yb1 = y + h * f1 + lift * lb * (1 - f1);
+      q(A, [xa, ya0, cz + zf], [xb, yb0, cz + zf], [xb, yb1, cz + zb], [xa, ya1, cz + zb], 0, 0.6, 0.8, cc);
+      q(A, [xa, ya0, cz - zf], [xb, yb0, cz - zf], [xb, yb1, cz - zb], [xa, ya1, cz - zb], 0, 0.6, -0.8, cc);
+    }
+  }
+  const ye = y + lift;                                    // eave ends kicked up
+  tri(A, [x0, ye, cz + d / 2], [x0, ye, cz - d / 2], [x0, yt, cz], -1, 0, 0, cAlt);
+  tri(A, [x1, ye, cz + d / 2], [x1, ye, cz - d / 2], [x1, yt, cz], 1, 0, 0, cAlt);
+  if (ridgeC) boxT(A, cx, yt - 0.10, cz, w * 0.94, 0.24, 0.36, ridgeC);
+}
+// GH79: ridge-end ornament (đầu dư) — stepped scroll rising up + outward at
+// the ridge ends; dir = ±1 along X, s = size scale, c = grey stone/plaster.
+function ddOrn(A, x, y, z, s, dir, c) {
+  boxT(A, x + dir * 0.22 * s, y + 0.10 * s, z, 0.46 * s, 0.44 * s, 0.30 * s, c);
+  boxT(A, x + dir * 0.52 * s, y + 0.44 * s, z, 0.34 * s, 0.42 * s, 0.24 * s, c);
+  boxT(A, x + dir * 0.72 * s, y + 0.78 * s, z, 0.22 * s, 0.40 * s, 0.18 * s, c);
+}
+// GH79: exposed truss band under the eaves (vì kèo) — tie beam along front +
+// back eave + rafter ends every ~1.2 m poking past the wall face (wood).
+function viKeo(A, cx, ye, cz, w, d, c) {
+  boxT(A, cx, ye, cz + d / 2, w, 0.2, 0.24, c);
+  boxT(A, cx, ye, cz - d / 2, w, 0.2, 0.24, c);
+  const n = Math.max(4, Math.round(w / 1.2));
+  for (let k = 0; k <= n; k++) {
+    const x = cx - w / 2 + k * (w / n);
+    boxT(A, x, ye, cz + d / 2 + 0.18, 0.14, 0.22, 0.55, c);
+    boxT(A, x, ye, cz - d / 2 - 0.18, 0.14, 0.22, 0.55, c);
+  }
 }
 let _km = null;
 function kitMat(THREE) {
@@ -177,21 +234,34 @@ function hall(A, cx, cz, yb, w, d, wallH, over, main) {
   const nP = main ? 6 : 4;                                        // front posts
   for (let k = 0; k < nP; k++) {
     const x = cx + (k - (nP - 1) / 2) * (w / (nP + 0.6));
-    boxT(A, x, yw, cz + d / 2 + over * 0.55, 0.34, wallH, 0.34, C.red);
+    const z = cz + d / 2 + over * 0.55;
+    boxT(A, x, yw, z, 0.52, 0.18, 0.52, C.stoneDk);               // GH79 đế đá
+    boxT(A, x, yw + 0.18, z, 0.34, wallH - 0.18, 0.34, C.red);    // GH79 cột gỗ
   }
-  for (const s of [-1, 1]) for (const t of [-0.32, 0.32])         // corner posts
-    boxT(A, cx + s * (w / 2 + over * 0.45), yw, cz + t * d, 0.32, wallH, 0.32, C.red);
+  for (const s of [-1, 1]) for (const t of [-0.32, 0.32]) {       // corner posts
+    const x = cx + s * (w / 2 + over * 0.45), z = cz + t * d;
+    boxT(A, x, yw, z, 0.5, 0.18, 0.5, C.stoneDk);
+    boxT(A, x, yw + 0.18, z, 0.32, wallH - 0.18, 0.32, C.red);
+  }
   const yb2 = yw + wallH;
   boxT(A, cx, yb2, cz, w + 0.55, 0.34, d + 0.55, main ? C.redDk : C.wood); // beam band
+  const ye = yb2 + 0.34;                                          // GH79 vì kèo
+  viKeo(A, cx, ye, cz, w + over * 1.2, d + over * 1.2, C.wood);
   if (!main) {
-    hipT(A, w + 1.7 + over * 2, d + 1.7 + over * 2, wallH * 0.5 + 1.0, cx, yb2 + 0.34, cz, C.tile, C.tileDk);
+    const rw = w + 1.7 + over * 2, rd = d + 1.7 + over * 2, rh = wallH * 0.5 + 1.0;
+    curbRoof(A, rw, rd, rh, cx, ye + 0.2, cz, C.tile, C.tileLt, C.stone, 0.16, 4);
+    ddOrn(A, cx - rw * 0.46, ye + 0.2 + rh, cz, 0.5, -1, C.stone);
+    ddOrn(A, cx + rw * 0.46, ye + 0.2 + rh, cz, 0.5, 1, C.stone);
     return;
   }
   // main hall: lower eave skirt, clerestory band, upper roof, gold finial
-  hipT(A, w + 3.0, d + 3.0, 1.15, cx, yb2 + 0.34, cz, C.tileLt, null);
+  curbRoof(A, w + 3.0, d + 3.0, 1.15, cx, ye + 0.2, cz, C.tileLt, C.tile, C.stone, 0.12, 3);
   boxT(A, cx, yb2 + 1.0, cz, w * 0.66, 0.75, d * 0.66, C.wallYd);
   boxT(A, cx, yb2 + 1.1, cz, w * 0.5, 0.5, d * 0.5, C.red);
-  hipT(A, w + 1.0, d + 1.0, 1.95, cx, yb2 + 1.75, cz, C.tile, C.tileDk);
+  const uw = w + 1.0, uh = 1.95;
+  curbRoof(A, uw, d + 1.0, uh, cx, yb2 + 1.75, cz, C.tile, C.tileDk, C.stone, 0.2, 4);
+  ddOrn(A, cx - uw * 0.46, yb2 + 1.75 + uh, cz, 0.8, -1, C.stone);
+  ddOrn(A, cx + uw * 0.46, yb2 + 1.75 + uh, cz, 0.8, 1, C.stone);
   boxT(A, cx, yb2 + 3.55, cz, 0.3, 0.85, 0.3, C.gold);            // finial
 }
 
