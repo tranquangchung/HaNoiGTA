@@ -50,7 +50,7 @@ import { parkHide as parkHide14, buildPark as buildPark14 } from './parks/cv14.j
 import { buildPs04Cafes } from './ps04_cafes.js'; // PS04 (WAVE 21): cafe streets around St Joseph's Cathedral
 import { fixOverlaps } from './house_overlap_fix.js'; // Z04: worst-300 overlap fix list (drop/shrink)
 import { makeWaterHide } from './water_clear_fix.js'; // AU08
-import { buildRoadSegs, addAssetRoads, clearRoads, fixPlacesRings } from './road_clear_fix.js'; // TR02: common road-clear check (a generated house must never land on a road)
+import { buildRoadSegs, addAssetRoads, clearRoads, fixPlacesRings, makeIdx, depthIn } from './road_clear_fix.js'; // TR02: common road-clear check (a generated house must never land on a road)
 import { buildRailway } from './railway.js'; // Z23: ballast + twin rails + sleepers + crossings
 import { pw02KinhThien } from './pw02_kinhthien.js'; // PW02 (WAVE 26): Điện Kính Thiên repair — gate shell + 9x5-bay hall + courtyard garden on the ruin platform
 import { buildAllLandmarkX } from './landmarks_x/index.js';
@@ -571,6 +571,9 @@ export async function buildOsmCity(THREE, opts) {
   try { const ra = await fetch('assets/osm/road_tile_segs.json'); if (ra.ok) roadAsset = await ra.json(); } catch (e) { /* optional asset */ }
   const carrSegs = buildRoadSegs(graph);
   if (roadAsset) addAssetRoads(carrSegs, roadAsset);
+  // QA91 (B5): asset-only index so onRoad() can consult the OSM-truth curved network
+  // (graph.json chords alone miss bulging streets — see the fallback in onRoad below).
+  const roadAssetIdx = roadAsset ? addAssetRoads(makeIdx(), roadAsset) : null;
   setStreetIndex(stData); // street names -> per-street look profiles (profiles.js)
   setRoadGraph(graph); // TR01: feed the road graph to the trunk guard (strict w/2 test)
   setIconData(lmData); // real landmark footprints (tools/osm/landmarks.mjs)
@@ -1011,6 +1014,13 @@ export async function buildOsmCity(THREE, opts) {
         if (segDist2(x, z, a.x, a.z, b.x, b.z).d2 < hw * hw) return true;
       }
     }
+    // QA91 (B5): graph.json stores several curving streets as ONE straight chord
+    // (ma-may edge (46.5,-800.4)-(91.8,-742.7): the drawn road bulges 16.3 m off it),
+    // so a pedestrian on the drawn carriageway reads off-road and loses the vehicle
+    // exemption. road_tile_segs.json (TR02 asset, fetched above) carries the OSM-truth
+    // curved network; consult it with the same +0.5 m kerb margin. OPTIONAL asset:
+    // without it the behaviour is unchanged.
+    if (roadAssetIdx && depthIn(roadAssetIdx, x, z).d >= -0.5) return true;
     return false;
   }
   const cumLen = [];
