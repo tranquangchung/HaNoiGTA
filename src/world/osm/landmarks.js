@@ -225,6 +225,14 @@ export function setIconData(lm) {
   // hides 465/466/468/470/471/480; kept neighbours 19/475/516/477 frame it.
   const pkh = [[-416.1, -730.5], [-401.6, -730.5], [-401.6, -754.5], [-416.1, -754.5]];
   HIDE.push({ ring: pkh, bb: ringBB(pkh) });
+  // RE04 (perf-osm3, 2026-12-12): Chùa Pháp Bảo Tạng is now a kit temple +
+  // sign (pho_co/re04.js, WAVE 52) — the OSM tile t_-2_-2 kind=temple grey
+  // stand-in beneath it must not draw. This exact OSM-derived ring (closing
+  // point stripped; Y11/PV09 pattern) hides it. (C) OpenStreetMap
+  // contributors, ODbL.
+  const pbt = [[-579.3, -968.6], [-568, -969.1], [-568, -960.7],
+    [-576.9, -960.3], [-577.1, -964.4], [-579.3, -965.4]];
+  HIDE.push({ ring: pbt, bb: ringBB(pbt) });
 }
 // true if an OSM building is replaced by an icon (centroid inside a modelled footprint)
 export function iconHide(b) {
