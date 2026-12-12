@@ -12,6 +12,7 @@ import { buildHF07Shores } from './hf07_shores.js'; // HF07: lake-shore furnitur
 import { px04ShoreFix } from './px04_shore_fix.js'; // PX04: suppress shore furniture in water / inside buildings
 import { buildPS10WestLake } from './ps10_westlake.js'; // PS10: đê Thanh Niên causeway + Trần Quốc lotus/water edge
 import { buildPX08Quangan } from './px08_quangan.js'; // PX08: Hồ Tây / Quảng An lakeside lamp rows (+2 draws)
+import { buildRG08LakeCafe } from './rg08_lakecafe.js'; // RG08: Phố Yên Phụ lakeside cafe frontage, OSM-matched (+1 draw)
 import { buildRiverbank } from './riverbank.js';
 import { buildRiverIsle } from './river_isle.js'; // N09: Red River bank + middle island
 import { treeLines, districtAt, roadAt, normName } from './profiles.js';
@@ -1070,6 +1071,10 @@ export function buildScenery({ THREE, TX, nav, colliders }) {
   // + shade trees are already covered by westShore / hf07 / parks.
   const px = buildPX08Quangan({ THREE: T, nav });
   if (px) out.add(px);
+  // RG08 (WAVE 54): cafe/restaurant frontage on the on-street run of Phố Yên
+  // Phụ — 13 OSM-named shops, tables/stools/parasols/signs/scooters (+1 draw)
+  const rg08 = buildRG08LakeCafe({ THREE: T });
+  if (rg08) out.add(rg08);
   buildRiverbank(T, S, trees, nav, rng); // R05: sông Hồng kè + walk + Bãi Giữa scrub
   streetTrees(trees, rng, nav);
 
