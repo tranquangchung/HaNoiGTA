@@ -2179,7 +2179,7 @@ export function buildIcons(THREE, colliders, opt) {
   if ((f = F('thapBut'))) { thapBut(P); P.place(S, { x: f.x, z: f.z, ry: 0 }); addCol('thapBut', 16); }
 
   if ((f = F('church'))) { const fr = frame(f, false, [1, 0]); church(P, fr.W, fr.D); P.place(S, fr); addCol('church', 30); }
-  if ((f = F('postOffice'))) { const fr = frame(f, true, [-1, 0]); postOffice(P, fr.W, fr.D); P.place(S, fr); y14RoofCap(S, T, fr, 'post'); addCol('postOffice', 18); }
+  if (false && (f = F('postOffice'))) { const fr = frame(f, true, [-1, 0]); postOffice(P, fr.W, fr.D); P.place(S, fr); y14RoofCap(S, T, fr, 'post'); addCol('postOffice', 18); } // PT01 (lead ruling 14): old stub suppressed — rebuilt by landmarks_x/pt01_buu_dien.js
   if ((f = F('hoaPhong'))) {
     hoaPhong(P, Math.min(f.len, f.wid)); P.place(S, { x: f.x, z: f.z, ry: Math.atan2(f.ux, f.uz) }); addCol('hoaPhong', 14);
     // PV06 fix 5: lake-side lotus pond apron. The footprint CANNOT move closer to the

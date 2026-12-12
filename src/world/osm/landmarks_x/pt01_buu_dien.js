@@ -1,0 +1,211 @@
+// pt01_buu_dien.js — PT01 (WAVE 22, consultation fix): Bưu điện Hà Nội rebuild.
+// Replaces the old landmarks.js postOffice() stub (ochre 3-storey arched block +
+// brick-ish tower, no clock) with the real building read off the task photos
+// (stock/thamkhao/toa-nha-trung-tam-buu-dien-ha-noi/2.jpg + 3.jpg) and the OSM
+// footprint ring (assets/osm/landmarks.json items.postOffice, fitRect
+// 112.49 m x 40.73 m, centre (129.168, 253.595), front faces WEST — documented
+// in landmarks_x/post_office_front.js header):
+//   SỬA-1 model/size/floors/plan: long 4-level cream-white colonial range
+//     (rusticated ground + 3 upper floors, 14.4 m to cornice) on the real
+//     112.5 x 40.7 m footprint; regular rectangular bay rhythm (3.75 m) with
+//     white frames + sills instead of the old arch+shutter bays; central bay =
+//     dark screen wall with vertical fins (the photo's perforated centre);
+//     roofline sign band on the parapet (blank — no brand lettering).
+//   SỬA-2 big clock: central square clock tower (shaft 7.6 sq to 23.6 m, clock
+//     stage with BLACK dial + white ticks/hands on all FOUR faces at 26.2 m,
+//     clerestory cap + needle mast to 36.3 m) — clock on the roof centre line.
+//   SỬA-3 windows/walls: white plaster walls (0xefe9da), grey rusticated base,
+//     string courses at every floor, rectangular recessed glass, grey glass
+//     0x2c3440 — matching photo 3's pale stone, not the old ochre.
+//   SỬA-4 garden: forecourt re-laid on the facade strip (world x 106.3..108.8 /
+//     local z 20.4..22.9, between the post_office_front.js plaza band and the
+//     facade): central granite axis walk to the portico steps, 4 parterre beds
+//     (soil + hedge rims + flower masses) and 4 pit trees symmetric about the
+//     axis. The street tree row itself is scenery.js treeLines() — out of
+//     contract to re-lay, left untouched (no duplication with it or with the
+//     existing planters/benches/lamps of the forecourt module).
+// SUPPRESSION of the old model (lead ruling 14 — RATIFIED landmarks.js exception,
+// same approval as hunt-a/PT03, precedent HN05/WL14): the single postOffice call
+// site in osm/landmarks.js (:1733) is gated `if (false && ...)` by this patch, so
+// the old stub model / roof cap / collider no longer build, while the footprint
+// ring keeps feeding lmAllRings / lmGrid / ZN00 landmark-yard suppression under
+// the NEW building. Patch = this module + ONE osm/index.js registry line + the
+// ONE-line landmarks.js gate (3 files, the sanctioned exception). The earlier
+// globalThis.fetch-rename variant is WITHDRAWN per the same ruling.
+// Self-registers into landmarks_x ENTRIES (the ONE osm/index.js line imports
+// this file; buildAllLandmarkX then loads it by id like any landed landmark).
+// Contract: landmarks_x/index.js — META + build(THREE, o) -> {group, tris};
+// every primitive merged into ONE vertex-coloured mesh (one draw call);
+// build never throws; all geometry literal (NaN-safe).
+
+export const META = {
+  id: 'pt01_buu_dien',
+  name: 'Bưu điện Hà Nội',
+  x: 129.168,
+  z: 253.595,
+  ry: -1.6108,        // local +Z (front) -> world west, same yaw as the old frame() call
+  width: 113.3,       // 112.49 ring long axis + margin
+  depth: 41.6,        // 40.73 ring short axis + margin
+  height: 36.5,       // needle mast tip
+  colH: 16,           // body+parapet; tower/clock sit above the collider box
+};
+
+// ---------- side effect: ENTRIES self-registration ----------
+import { ENTRIES } from './index.js';
+try { if (!ENTRIES.includes(META.id)) ENTRIES.push(META.id); } catch (e) { /* registry shape changed */ }
+if (typeof window !== 'undefined') window.__pt01 = window.__pt01 || { v: 2, suppressedBy: 'landmarks.js:1733 if(false) (lead ruling 14)' };
+
+// ---------- vertex-colour bucket (merges every primitive into one mesh) ----------
+let T = null;
+class Bkt {
+  constructor() { this.pos = []; this.nrm = []; this.col = []; this.uv = []; this.idx = []; this.v = 0; }
+  add(geo, hex) {
+    const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv, ix = geo.index;
+    const [r, g, b] = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => Math.pow(v / 255, 2.2));
+    for (let i = 0; i < p.count; i++) {
+      this.pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      this.nrm.push(n.getX(i), n.getY(i), n.getZ(i));
+      this.col.push(r, g, b);
+      this.uv.push(uv ? uv.getX(i) : 0, uv ? uv.getX(i) : 0);
+    }
+    if (ix) for (let i = 0; i < ix.count; i++) this.idx.push(ix.getX(i) + this.v);
+    else for (let i = 0; i < p.count; i++) this.idx.push(i + this.v);
+    this.v += p.count;
+    geo.dispose();
+  }
+  mesh(mat) {
+    if (!this.v) return null;
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new T.Float32BufferAttribute(this.nrm, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2));
+    g.setIndex(this.idx);
+    g.computeBoundingSphere();
+    return new T.Mesh(g, mat);
+  }
+}
+
+const C = {
+  wall: 0xefe9da, trim: 0xf8f5ec, base: 0x9a9488, rust: 0x8d8578, glass: 0x2c3440,
+  brown: 0x6b4a2e, brd: 0x3a2a1c, dark: 0x232830, stone: 0x9a958c, soil: 0x4a3628,
+  hedge: 0x46703a, leaf: 0x4f7a3a, leaf2: 0x426832, trunk: 0x7a5a3a, clock: 0x101216,
+  white: 0xf4f2ea, mast: 0x9a9a94, blue: 0x2b4d8c,
+  flow: [0xd94f4f, 0xe8c547, 0xe08fb0],
+};
+
+export function build(THREE, o) {
+  try {
+    T = THREE;
+    const B = new Bkt();
+    const bx = (w, h, d, x, yb, z, c, ry = 0) => { const g = new T.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); g.translate(x, yb + h / 2, z); B.add(g, c); };
+    const cyl = (r, h, x, yb, z, c, seg = 8) => { const g = new T.CylinderGeometry(r, r, h, seg); g.translate(x, yb + h / 2, z); B.add(g, c); };
+    const sph = (r, x, y, z, c) => { const g = new T.SphereGeometry(r, 7, 5); g.translate(x, y, z); B.add(g, c); };
+    const W = 112.5, D = 40.7, GH = 4.2, FH = 3.4, NF = 3, TOP = GH + NF * FH; // 14.4
+    const FZ = D / 2;
+    // body + rusticated base + string courses + cornice/parapet/sign band
+    bx(W, TOP, D, 0, 0, 0, C.wall);
+    bx(W + 0.24, 1.0, D + 0.24, 0, 0, 0, C.rust);
+    for (const y of [GH, GH + FH, GH + 2 * FH]) bx(W + 0.34, 0.26, D + 0.34, 0, y - 0.13, 0, C.trim);
+    bx(W - 0.5, 0.2, D - 0.5, 0, TOP + 0.02, 0, C.rust);           // roof slab
+    bx(W + 0.9, 0.55, D + 0.9, 0, TOP, 0, C.trim);                 // main cornice
+    bx(W + 0.2, 1.1, D + 0.2, 0, TOP + 0.55, 0, C.wall);           // parapet
+    bx(W + 0.4, 0.18, D + 0.4, 0, TOP + 1.65, 0, C.trim);          // parapet cap
+    bx(26, 1.0, 0.16, 0, TOP + 0.75, FZ + 0.14, C.white);          // roofline sign band (blank)
+    bx(26, 0.1, 0.18, 0, TOP + 0.72, FZ + 0.15, C.blue);           // sign band stripe
+    // rectangular bay rhythm on front/back + sides, 3 upper floors + ground row
+    const bay = (x, y0, zf, dir) => {
+      bx(1.7, 2.3, 0.1, x, y0, zf + dir * 0.05, C.trim);
+      bx(1.4, 2.0, 0.08, x, y0 + 0.15, zf + dir * 0.1, C.glass);
+      bx(1.9, 0.14, 0.18, x, y0 - 0.12, zf + dir * 0.12, C.trim);
+    };
+    const bayX = (z, y0, xf, dir) => {
+      bx(0.1, 2.3, 1.7, xf + dir * 0.05, y0, z, C.trim);
+      bx(0.08, 2.0, 1.4, xf + dir * 0.1, y0 + 0.15, z, C.glass);
+      bx(0.18, 0.14, 1.9, xf + dir * 0.12, y0 - 0.12, z, C.trim);
+    };
+    const nb = 30, ns = 10;
+    for (let i = 0; i < nb; i++) {
+      const x = -W / 2 + (i + 0.5) * (W / nb);
+      if (Math.abs(x) < 8.2) continue;                             // central screen bay
+      for (let f = 0; f < NF; f++) { const y0 = GH + f * FH + 0.6; bay(x, y0, FZ, 1); bay(x, y0, -FZ, -1); }
+      bx(1.5, 1.9, 0.1, x, 1.3, FZ + 0.05, C.trim);                // ground-floor row
+      bx(1.2, 1.6, 0.08, x, 1.45, FZ + 0.1, C.glass);
+      bx(1.5, 1.9, 0.1, x, 1.3, -FZ - 0.05, C.trim);
+      bx(1.2, 1.6, 0.08, x, 1.45, -FZ - 0.1, C.glass);
+    }
+    for (let i = 0; i < ns; i++) {
+      const z = -D / 2 + (i + 0.5) * (D / ns);
+      for (let f = 0; f < NF; f++) { const y0 = GH + f * FH + 0.6; bayX(z, y0, W / 2, 1); bayX(z, y0, -W / 2, -1); }
+      bx(0.1, 1.9, 1.5, W / 2 + 0.05, 1.3, z, C.trim);
+      bx(0.1, 1.9, 1.5, -W / 2 - 0.05, 1.3, z, C.trim);
+    }
+    // central screen wall with vertical fins (photo 3 perforated centre bay)
+    bx(15.6, 9.6, 0.12, 0, GH, FZ + 0.04, C.dark);
+    for (let k = -3; k <= 3; k++) bx(0.35, 9.6, 0.24, k * 2.2, GH, FZ + 0.14, C.trim);
+    // entrance portico: podium + treads + square columns + lintel + brown portal
+    bx(11, 0.9, 1.6, 0, 0, FZ + 0.8, C.base);
+    bx(9.0, 0.3, 0.45, 0, 0.6, FZ + 1.82, C.stone);
+    bx(9.6, 0.3, 0.45, 0, 0.3, FZ + 2.27, C.stone);
+    for (const cx of [-4.6, -1.6, 1.6, 4.6]) bx(0.7, 3.1, 0.7, cx, 0.9, FZ + 0.8, C.trim);
+    bx(11, 0.7, 1.3, 0, 4.0, FZ + 0.8, C.trim);
+    bx(6.4, 0.9, 0.5, 0, 4.7, FZ + 0.3, C.trim);                   // balcony slab over portal
+    bx(5.4, 2.9, 0.12, 0, 0.9, FZ + 0.06, C.brd);
+    bx(2.2, 2.5, 0.1, 0, 0.9, FZ + 0.13, C.brown);
+    for (const px of [-3.0, 3.0]) bx(0.6, 2.9, 0.18, px, 0.9, FZ + 0.1, C.brown);
+    // central clock tower: shaft -> clock stage (4 black dials) -> clerestory -> mast
+    const TY = TOP;
+    bx(7.6, 9.2, 7.6, 0, TY, 0, C.wall);
+    bx(8.2, 0.3, 8.2, 0, TY + 9.2, 0, C.trim);
+    bx(9.0, 4.6, 9.0, 0, TY + 9.5, 0, C.wall);
+    bx(9.6, 0.3, 9.6, 0, TY + 14.1, 0, C.trim);
+    const CY = TY + 11.8;                                          // dial centre height
+    const face = (a) => {
+      const put = (w, h, d, lx, ly, lz, c, rz = 0) => {
+        const g = new T.BoxGeometry(w, h, d);
+        if (rz) g.rotateZ(rz);
+        g.translate(lx, CY + ly, lz);
+        g.rotateY(a);
+        B.add(g, c);
+      };
+      put(4.2, 4.2, 0.14, 0, 0, 4.57, C.white);
+      put(3.5, 3.5, 0.12, 0, 0, 4.66, C.clock);
+      for (let k = 0; k < 12; k++) { const an = (k * Math.PI) / 6; put(0.1, 0.34, 0.06, Math.sin(an) * 1.32, Math.cos(an) * 1.32, 4.74, C.white, -an); }
+      put(0.14, 1.1, 0.06, 0, 0.45, 4.78, C.white, 1.047);         // hour hand ~10
+      put(0.12, 1.6, 0.06, 0, 0.7, 4.8, C.white, -1.047);          // minute hand ~2
+    };
+    for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) face(a);
+    bx(6.4, 1.5, 6.4, 0, TY + 14.4, 0, C.wall);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(0.5, 1.5, 0.5, sx * 2.9, TY + 14.4, sz * 2.9, C.trim);
+    bx(5.4, 0.35, 5.4, 0, TY + 15.9, 0, C.trim);
+    cyl(0.07, 5.6, 0, TY + 16.25, 0, C.mast, 6);
+    // SỬA-4 forecourt garden: axis walk + parterre beds + pit trees
+    bx(3.6, 0.06, 2.1, 0, 0.02, FZ + 3.4, C.stone);
+    for (const sx of [-1, 1]) for (const bc of [15.5, 27.5]) {
+      const cx = sx * bc;
+      bx(9.6, 0.16, 1.7, cx, 0.06, FZ + 1.9, C.soil);
+      bx(10, 0.5, 0.28, cx, 0, FZ + 1.0, C.hedge);
+      bx(10, 0.5, 0.28, cx, 0, FZ + 2.8, C.hedge);
+      bx(0.28, 0.5, 1.7, cx - 4.86, 0, FZ + 1.9, C.hedge);
+      bx(0.28, 0.5, 1.7, cx + 4.86, 0, FZ + 1.9, C.hedge);
+      for (let k = 0; k < 6; k++) bx(0.7, 0.22, 0.5, cx - 4 + k * 1.6, 0.2, FZ + 1.9, C.flow[k % 3]);
+    }
+    for (const tx of [-21.5, -9, 9, 21.5]) {
+      bx(1.5, 0.1, 1.5, tx, 0.02, FZ + 1.9, C.soil);
+      cyl(0.2, 2.6, tx, 0.1, FZ + 1.9, C.trunk, 7);
+      sph(1.8, tx, 3.9, FZ + 1.9, C.leaf);
+      sph(1.3, tx + 0.5, 4.9, FZ + 1.6, C.leaf2);
+    }
+    const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
+    const mesh = B.mesh(mat);
+    if (!mesh) return null;
+    mesh.name = 'pt01-buu-dien';
+    const group = new T.Group();
+    group.name = 'pt01-buu-dien';
+    group.add(mesh);
+    if (typeof window !== 'undefined' && window.__pt01) window.__pt01.built = { tris: B.idx.length / 3, verts: B.v };
+    return { group, tris: B.idx.length / 3 };
+  } catch (e) {
+    return null; // contract: never throws
+  }
+}
