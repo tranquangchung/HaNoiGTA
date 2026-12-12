@@ -54,11 +54,16 @@ export const FOOTPRINT_WORLD = [
 // ---------------- palette + geometry writer (house_kit conventions) --------
 const C = {
   wallY: [0.76, 0.63, 0.35], wallYd: [0.62, 0.50, 0.28], red: [0.60, 0.15, 0.11],
-  redDk: [0.42, 0.10, 0.08], tile: [0.25, 0.22, 0.19], tileDk: [0.18, 0.16, 0.14],
-  tileLt: [0.33, 0.29, 0.25], stone: [0.62, 0.60, 0.55], stoneDk: [0.48, 0.46, 0.42],
+  redDk: [0.42, 0.10, 0.08], tile: [0.58, 0.27, 0.15], tileDk: [0.18, 0.16, 0.14],
+  tileLt: [0.78, 0.40, 0.20], stone: [0.62, 0.60, 0.55], stoneDk: [0.48, 0.46, 0.42],
   conc: [0.70, 0.68, 0.63], dark: [0.10, 0.09, 0.08], gold: [0.82, 0.63, 0.22],
   wood: [0.48, 0.27, 0.17], leaf: [0.27, 0.45, 0.22], leafDk: [0.20, 0.34, 0.17],
   lawn: [0.30, 0.45, 0.25],
+  // KT04: religious red-wood hall walls + terracotta tile (photos 2.jpg/3.jpg)
+  // NT v1 3/10: roof "toi xi" -> terracotta red-orange like that/w_3.jpg;
+  // gate "khop don son" -> white carved stone pylons like that/w_2.jpg.
+  wallR: [0.44, 0.19, 0.15], tileR: [0.70, 0.30, 0.15],
+  stoneLt: [0.80, 0.78, 0.73],
   trunk: [0.35, 0.26, 0.18], bronze: [0.36, 0.32, 0.22], water: [0.24, 0.40, 0.42],
 };
 function acc() { return { p: [], n: [], c: [], u: [] }; }
@@ -153,26 +158,39 @@ export function build(THREE, o) {
     if (!THREE || !THREE.BufferGeometry || !THREE.Float32BufferAttribute) return null;
     const A = acc();
     const W = 44.5, D = 19.4;              // local footprint (matches META)
-    // ---- perimeter wall: ochre plaster, dark tile coping, gate gap FRONT ----
+    // ---- perimeter wall: grey-white plaster (photo 2.jpg), dark tile coping,
+    // gate gap FRONT ----
     const wh = 2.8, wt = 0.45, gy = 4.2;   // wall h/thick, gate opening width
     for (const s of [-1, 1]) {             // side walls + coping
-      boxT(A, s * (W / 2 - wt / 2), 0, 0, wt, wh, D, C.wallY);
+      boxT(A, s * (W / 2 - wt / 2), 0, 0, wt, wh, D, C.conc);
       boxT(A, s * (W / 2 - wt / 2), wh, 0, wt + 0.24, 0.22, D + 0.24, C.tileDk);
     }
-    boxT(A, 0, 0, -D / 2 + wt / 2, W - 2 * wt, wh, wt, C.wallY);           // back wall
+    boxT(A, 0, 0, -D / 2 + wt / 2, W - 2 * wt, wh, wt, C.conc);           // back wall
     boxT(A, 0, wh, -D / 2 + wt / 2, W + 0.24, 0.22, wt + 0.24, C.tileDk);
     const segW = (W - 2 * wt - gy) / 2;                                     // front wall
     for (const s of [-1, 1]) {
-      boxT(A, s * (gy / 2 + segW / 2), 0, D / 2 - wt / 2, segW, wh, wt, C.wallY);
+      boxT(A, s * (gy / 2 + segW / 2), 0, D / 2 - wt / 2, segW, wh, wt, C.conc);
       boxT(A, s * (gy / 2 + segW / 2), wh, D / 2 - wt / 2, segW + 0.12, 0.22, wt + 0.24, C.tileDk);
     }
     boxT(A, 0, wh - 0.5, D / 2 - wt / 2, gy + 0.4, 0.5, wt, C.wallYd);      // gate lintel
-    // ---- gate house (đại môn) over the gap: two red posts, tiled roof ----
-    for (const s of [-1, 1])
-      boxT(A, s * (gy / 2 + 0.25), 0, 8.6, 0.38, 3.5, 0.38, C.red);
-    boxT(A, 0, 3.5, 8.6, gy + 1.8, 0.3, 2.1, C.redDk);
-    boxT(A, 0, 3.8, 8.6, gy + 1.0, 0.22, 1.5, C.wallYd);
-    hipT(A, gy + 2.8, 3.3, 1.3, 0, 4.02, 8.6, C.tile, C.tileDk);
+    // ---- gate house (đại môn) over the gap: NT v1 SAI "khop hop don son" ->
+    // that/w_2.jpg: tall WHITE STONE pylons (truc da trang) with carved relief
+    // panels + stepped cap ornaments, red banner board with gold trim across,
+    // terracotta roof. Pylons 5.6 m so the gate reads from outside the wall.
+    for (const s of [-1, 1]) {
+      const gx = s * (gy / 2 + 0.45);
+      boxT(A, gx, 0, 8.6, 1.05, 0.5, 1.05, C.stoneDk);            // pedestal
+      boxT(A, gx, 0.5, 8.6, 0.78, 4.3, 0.78, C.stoneLt);          // shaft
+      boxT(A, gx, 1.1, 8.6 + 0.40, 0.5, 2.6, 0.06, C.stone);      // relief panel front
+      boxT(A, gx, 1.1, 8.6 - 0.40, 0.5, 2.6, 0.06, C.stone);      // relief panel back
+      boxT(A, gx, 4.8, 8.6, 0.95, 0.28, 0.95, C.stoneDk);         // collar
+      ddOrn(A, gx, 5.08, 8.6, 0.7, s, C.stoneLt);                 // cap scroll
+      boxT(A, gx + s * 0.5, 5.08, 8.6, 0.2, 0.75, 0.2, C.stoneLt);// cap horn
+    }
+    boxT(A, 0, 4.35, 8.6, gy + 1.2, 0.55, 0.16, C.red);           // banner board
+    boxT(A, 0, 4.35, 8.6 + 0.09, gy + 0.9, 0.3, 0.05, C.gold);    // gold trim
+    boxT(A, 0, 4.9, 8.6, gy + 1.6, 0.24, 1.7, C.redDk);           // eave beam
+    hipT(A, gy + 2.8, 3.3, 1.25, 0, 5.14, 8.6, C.tileR, C.tileDk);
     // ---- court paving + steps inside the gate ----
     boxT(A, 0, 0, 0, W - 1.2, 0.12, D - 0.9, C.conc);
     for (let i = 0; i < 2; i++)
@@ -182,13 +200,20 @@ export function build(THREE, o) {
     for (const s of [-1, 1])
       boxT(A, s * 19.6, 0.12, 1.5, 3.0, 0.1, 7.0, C.lawn);
     boxT(A, 0, 0.12, 2.6, 2.6, 0.06, 9.6, C.stoneDk);
-    // ---- bronze incense burner (lư) + four trees ----
-    boxT(A, 0, 0.12, 6.1, 1.7, 0.9, 1.7, C.stoneDk);
-    boxT(A, 0, 1.02, 6.1, 2.1, 0.34, 2.1, C.bronze);
-    boxT(A, 0, 1.36, 6.1, 1.5, 0.16, 1.5, C.dark);
+    // ---- bronze incense burner (lư) + trees ----
+    // NT v1 SAI "san trong tron": burner + stone screen + elephant pair moved
+    // to the court centre axis (that/w_3.jpg: lu huong dat giua san, tuong da
+    // cham loc phia sau), trees raised so crowns clear the 2.8 m wall.
+    boxT(A, 0, 0.12, 5.6, 1.5, 0.5, 1.5, C.stoneDk);              // burner plinth
+    boxT(A, 0, 0.62, 5.6, 1.9, 0.8, 1.9, C.bronze);               // burner body
+    boxT(A, 0, 1.42, 5.6, 1.3, 0.18, 1.3, C.dark);                // lid rim
+    boxT(A, 0, 1.60, 5.6, 0.5, 0.35, 0.5, C.bronze);              // lid knob
+    boxT(A, 0, 0.12, 7.0, 4.6, 1.5, 0.28, C.stoneLt);             // carved screen
+    boxT(A, 0, 1.62, 7.0, 4.2, 0.22, 0.4, C.stone);               // screen cap
     for (const s of [-1, 1]) {
-      tree(A, s * 15.5, 6.2, 3.2);
-      tree(A, s * 20.2, -8.3, 2.0);
+      tree(A, s * 15.5, 6.2, 4.6);
+      tree(A, s * 20.2, -8.3, 3.4);
+      tree(A, s * 8.5, 7.6, 3.0);
     }
     // ---- hạ điện (front hall), z ≈ +2.2 ----
     hall(A, 0, 2.2, 0.12, 12.5, 5.0, 3.0, 0.5, false);
@@ -209,12 +234,45 @@ export function build(THREE, o) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1])
       boxT(A, 17.6 + sx * 2.2, 0.45, -4.6 + sz * 2.2, 0.34, 3.0, 0.34, C.red);
     boxT(A, 17.6, 3.45, -4.6, 5.4, 0.28, 5.4, C.redDk);
-    hipT(A, 6.2, 6.2, 1.5, 17.6, 3.73, -4.6, C.tile, C.tileDk);
+    hipT(A, 6.2, 6.2, 1.5, 17.6, 3.73, -4.6, C.tileR, C.tileDk);
     boxT(A, 17.6, 0.45, -4.6, 1.3, 0.4, 0.9, C.stoneDk);                    // stele base
     boxT(A, 17.6, 0.85, -4.6, 0.85, 1.9, 0.3, C.stone);                     // stele
     boxT(A, 17.6, 2.75, -4.6, 1.0, 0.22, 0.42, C.stoneDk);                  // stele cap
     // ---- west: subsidiary shrine ----
     hall(A, -17.6, -4.6, 0.12, 7.5, 5.0, 2.7, 0.4, false);
+    // ---- KT04: altar table, stone elephant pair, flag pole, column banners
+    // (photo 3.jpg: wood Hương án table in court, two crouching stone elephants
+    // flanking the burner, tall pole with gold+red flag, yellow banners on the
+    // hall front posts). RE-CUT on GH79 layout: hạ điện now stands on the old
+    // table/pole/banners spots, so props move to the east court + front-hall
+    // posts; all positions re-checked clear of paths, burner, lawn, trees.
+    boxT(A, 10.6, 0.12, 0.8, 3.4, 0.95, 1.2, C.wood);              // hương án table
+    boxT(A, 10.6, 1.07, 0.8, 3.7, 0.12, 1.4, C.dark);              // table top slab
+    for (const s of [-1, 1]) {                                     // stone elephants
+      // NT v1: elephants too dark/small to read -> C.stoneLt + bigger, flanking
+      // the burner axis like that/w_3.jpg (cặp voi đá trắng nằm trước chính điện)
+      boxT(A, s * 5.0, 0.12, 4.6, 1.9, 1.5, 2.6, C.stoneLt);       // body
+      boxT(A, s * 5.0, 1.35, 5.9, 1.15, 1.15, 0.9, C.stoneLt);     // head
+      boxT(A, s * 5.0, 0.12, 6.25, 0.3, 1.2, 0.3, C.stoneLt);      // trunk
+      boxT(A, s * 5.0, 1.5, 4.6, 1.5, 0.35, 2.0, C.stone);         // saddle cloth
+    }
+    for (const s of [-1, 1]) {                                     // cờ lọng poles
+      // NT v1 SAI "thieu co mau trang tri tren san": tiered ceremonial parasols
+      // (3 disc tiers red/gold) on 6.5 m poles, crowns above the wall line.
+      boxT(A, s * 13.5, 0.12, 4.2, 0.14, 6.4, 0.14, C.wood);
+      boxT(A, s * 13.5, 5.2, 4.2, 2.6, 0.12, 2.6, C.red);
+      boxT(A, s * 13.5, 5.7, 4.2, 2.0, 0.12, 2.0, C.gold);
+      boxT(A, s * 13.5, 6.2, 4.2, 1.4, 0.12, 1.4, C.red);
+      boxT(A, s * 13.5, 6.5, 4.2, 0.3, 0.5, 0.3, C.gold);          // finial
+    }
+    boxT(A, 12.8, 0.12, 3.6, 0.16, 9.0, 0.16, C.stoneDk);          // flag pole
+    q(A, [12.88, 8.9, 3.6], [14.68, 8.9, 3.6], [14.68, 7.6, 3.6],
+      [12.88, 7.6, 3.6], 0, 0, 1, C.gold);
+    q(A, [12.88, 8.45, 3.62], [14.68, 8.45, 3.62], [14.68, 7.95, 3.62],
+      [12.88, 7.95, 3.62], 0, 0, 1, C.red);
+    for (const s of [-1, 1])                                       // yellow banners
+      q(A, [s * 4.08 - 0.2, 1.5, 5.25], [s * 4.08 + 0.2, 1.5, 5.25],
+        [s * 4.08 + 0.2, 3.7, 5.25], [s * 4.08 - 0.2, 3.7, 5.25], 0, 0, 1, C.gold);
     return finish(A, THREE, o);
   } catch (e) { return null; }
 }
@@ -224,7 +282,7 @@ export function build(THREE, o) {
 function hall(A, cx, cz, yb, w, d, wallH, over, main) {
   boxT(A, cx, yb, cz, w + 0.7, 0.3, d + 0.7, C.stone);            // plinth
   const yw = yb + 0.3;
-  boxT(A, cx, yw, cz, w, wallH, d, C.wallY);                      // walls
+  boxT(A, cx, yw, cz, w, wallH, d, C.wallR);                      // walls
   boxT(A, cx, yw, cz + d / 2 + 0.04, w * 0.2, wallH * 0.72, 0.1, C.dark);   // door
   boxT(A, cx, yw + wallH * 0.72, cz + d / 2 + 0.04, w * 0.26, 0.16, 0.12, C.gold);
   for (const s of [-1, 1])                                        // wood windows
@@ -243,23 +301,30 @@ function hall(A, cx, cz, yb, w, d, wallH, over, main) {
     boxT(A, x, yw, z, 0.5, 0.18, 0.5, C.stoneDk);
     boxT(A, x, yw + 0.18, z, 0.32, wallH - 0.18, 0.32, C.red);
   }
+  if (main) {
+    // NT v1 SAI "thieu chi tiet cham lac mat tien": red vertical banner strips
+    // (quyến đỏ) flanking the door + gold frieze band, like that/w_3.jpg
+    for (const fx of [-0.34, -0.16, 0.16, 0.34])
+      boxT(A, cx + fx * w, yw + wallH * 0.22, cz + d / 2 + 0.06, 0.42, wallH * 0.6, 0.06, C.red);
+    boxT(A, cx, yw + wallH * 0.88, cz + d / 2 + 0.05, w * 0.86, 0.24, 0.08, C.gold);
+  }
   const yb2 = yw + wallH;
   boxT(A, cx, yb2, cz, w + 0.55, 0.34, d + 0.55, main ? C.redDk : C.wood); // beam band
   const ye = yb2 + 0.34;                                          // GH79 vì kèo
   viKeo(A, cx, ye, cz, w + over * 1.2, d + over * 1.2, C.wood);
   if (!main) {
     const rw = w + 1.7 + over * 2, rd = d + 1.7 + over * 2, rh = wallH * 0.5 + 1.0;
-    curbRoof(A, rw, rd, rh, cx, ye + 0.2, cz, C.tile, C.tileLt, C.stone, 0.16, 4);
+    curbRoof(A, rw, rd, rh, cx, ye + 0.2, cz, C.tileR, C.tileLt, C.stone, 0.16, 4);
     ddOrn(A, cx - rw * 0.46, ye + 0.2 + rh, cz, 0.5, -1, C.stone);
     ddOrn(A, cx + rw * 0.46, ye + 0.2 + rh, cz, 0.5, 1, C.stone);
     return;
   }
   // main hall: lower eave skirt, clerestory band, upper roof, gold finial
-  curbRoof(A, w + 3.0, d + 3.0, 1.15, cx, ye + 0.2, cz, C.tileLt, C.tile, C.stone, 0.12, 3);
-  boxT(A, cx, yb2 + 1.0, cz, w * 0.66, 0.75, d * 0.66, C.wallYd);
+  curbRoof(A, w + 3.0, d + 3.0, 1.15, cx, ye + 0.2, cz, C.tileR, C.tile, C.stone, 0.12, 3);
+  boxT(A, cx, yb2 + 1.0, cz, w * 0.66, 0.75, d * 0.66, C.wallR);
   boxT(A, cx, yb2 + 1.1, cz, w * 0.5, 0.5, d * 0.5, C.red);
   const uw = w + 1.0, uh = 1.95;
-  curbRoof(A, uw, d + 1.0, uh, cx, yb2 + 1.75, cz, C.tile, C.tileDk, C.stone, 0.2, 4);
+  curbRoof(A, uw, d + 1.0, uh, cx, yb2 + 1.75, cz, C.tileR, C.tileDk, C.stone, 0.2, 4);
   ddOrn(A, cx - uw * 0.46, yb2 + 1.75 + uh, cz, 0.8, -1, C.stone);
   ddOrn(A, cx + uw * 0.46, yb2 + 1.75 + uh, cz, 0.8, 1, C.stone);
   boxT(A, cx, yb2 + 3.55, cz, 0.3, 0.85, 0.3, C.gold);            // finial
