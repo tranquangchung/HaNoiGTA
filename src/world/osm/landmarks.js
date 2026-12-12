@@ -295,20 +295,28 @@ export function iconPois(pois) {
 // upswept đao tile roof, SUA3 moss colonies + waterline growth, SUA4 limb-and-
 // foliage tree (tree() below), SUA5 mirrored ghost on the lake (thapRuaGhost).
 function thapRua(P, W0, D0) {
-  // GA04: K=1.0 → footprint = OSM ring (4.6 x 6.2 m, faces 4-5 m per MO_TA 05.jpg);
-  // total ~7.6 m inside the 6-8 m of the photos (old K=1.35 + W-ratio tiers gave ~12 m).
+  // GZ09 (WAVE 85, HN chấm 5/10 — SAI "tỉ lệ thu nhỏ/thô kệch", SUA1): footprint stays
+  // the OSM ring (4.6 x 6.2 m — tiêu chí "đối tượng đúng toạ độ OSM"); HEIGHT moves to the
+  // photo band: MO_TA 032 + 033 both "cao ~10-12 m", facade 4-6 m/tầng (036/039/040) ->
+  // tiers 3.3/2.6/1.85 + mái 2 lớp = ~11.8 m (trước ~7.6 m). OSM tag h=16 = FINDING.
   const K = 1.0, W = W0 * K, D = D0 * K;
-  // GA04: weathered grey-white stucco (MO_TA 05 #C8C8C0..#A0A098, dòng 50 #A5A59D..#808080),
-  // warm-beige compromise with THAM_VAN SỬA; terracotta cornice band from photo 040.
-  const GREY = 0xc9c2ae, GREY2 = 0xb6ae9a, STAIN = 0x6e5f47, DARK = 0x2a2824, ROOF = 0x59392b, BRICK = 0x7d4a33;
+  // GZ09/SUA3 (HN SAI "khối màu phẳng, thiếu rêu phong cổ kính"): xám tro phong hóa theo
+  // MO_TA 039 #8C8C8C..#A9A9A9, 036 #8C8878/#5A5A4A, 033 #D3D3D3/#A9A9A9; chỉ ngang
+  // gạch đỏ 032 #8B4513; ngói âm dương 031 #4A3728 / 036 #3C3C30 (trước: beige ấm 0xc9c2ae).
+  const GREY = 0xa9a9a1, GREY2 = 0x8c8c86, LIME = 0xc0c0b0, STAIN = 0x5a5a4e,
+    DARK = 0x2a2824, ROOF = 0x4a3728, ROOF2 = 0x3c3c30, BRICK = 0x8b4513;
   // photo 040: three tiers + crowning pavilion, tier1 tallest with big central ogee arch
-  const tiers = [[W, D, 2.5], [W * 0.88, D * 0.86, 1.9], [W * 0.60, D * 0.58, 1.25]];
+  const tiers = [[W, D, 3.3], [W * 0.86, D * 0.84, 2.6], [W * 0.60, D * 0.58, 1.85]];
   let y = 0;
   tiers.forEach(([w, d, h], i) => {
     P.box(w, h, d, 0, y, 0, i === 1 ? GREY2 : GREY);
     P.box(w + 0.06, 0.9, d + 0.06, 0, y, 0, STAIN);                    // damp base stain
-    for (const k of [-0.34, -0.12, 0.14, 0.36])                        // rain streaks
-      for (const s2 of [-1, 1]) P.box(0.35, h * 0.8, 0.06, k * w, y + h * 0.15, s2 * (d / 2 + 0.01), STAIN);
+    for (const k of [-0.38, -0.19, -0.02, 0.17, 0.35]) {               // GZ09/SUA3: 5 vệt mưa + vệt rêu
+      for (const s2 of [-1, 1]) {
+        P.box(0.42, h * 0.86, 0.06, k * w, y + h * 0.12, s2 * (d / 2 + 0.01), STAIN);
+        P.box(0.3, 0.16, 0.07, k * w + 0.06, y + h * 0.9, s2 * (d / 2 + 0.015), C.moss); // vệt rêu chảy xuống chân mái
+      }
+    }
     const aw = w * 0.30, as = w * 0.16;                                // central + side arches
     if (i < 2) {                                                       // GA04: tier3 centre = moon-window, not arch
       P.arch(aw, h * 0.8, 0, y + 0.2, d / 2 + 0.02, DARK, 0, 1);
@@ -332,6 +340,13 @@ function thapRua(P, W0, D0) {
       P.box(mw, mh, 0.05, u * w, y + v * h, mx * (d / 2 + 0.02), mh2);
       P.box(0.05, mh * 0.8, mw * 0.7, mx * (w / 2 + 0.02), y + (v + 0.12) * h, u * d * 0.55, mh2);
     }
+    // GZ09/SUA3: vôi xi măng bong tróc thành mảng (MO_TA 036 "brick/xi măng pha vôi bong
+    // tróc rêu dày", 040 "xám trắng rêu phong") — mảng xám nhạt #C0C0B0 (032) dán sát
+    // tường, bố cục cố định, cùng bucket S nên +0 draw call.
+    for (const [u, v, pw, ph] of [[-0.22, 0.6, 0.95, 0.5], [0.31, 0.32, 0.72, 0.44], [0.04, 0.76, 0.55, 0.3]]) {
+      P.box(pw, ph, 0.04, u * w, y + v * h, d / 2 + 0.015, LIME);
+      P.box(0.04, ph * 0.8, pw * 0.7, -(w / 2 + 0.015), y + (v + 0.1) * h, u * d * 0.5, LIME);
+    }
     if (i < 2) {                                                       // terrace balustrade
       const yb = y + h + 0.35;
       const nw2 = Math.max(3, Math.round(w / 0.8)), nd2 = Math.max(3, Math.round(d / 0.8));
@@ -346,21 +361,36 @@ function thapRua(P, W0, D0) {
   // crowning pavilion: tile roof, curved dragon-back ridge + seated statue
   P.cyl(0.55, 0.55, 0.12, 12, 0, 0, 0, DARK).rotateX(Math.PI / 2)
     .translate(0, y - 0.35 - tiers[2][2] * 0.42, tiers[2][1] / 2 + 0.03); // GA04: dark moon-window (photo 040)
-  const rw = tiers[2][0] + 1.1, rd = tiers[2][1] + 1.1;
-  P.hip(rw, rd, 1.1, 0, y, 0, ROOF);                                   // PW09/SUA2 dark-brown tile, GA04 1.1 m
-  P.box(rw * 0.75, 0.28, 0.32, 0, y + 1.05, 0, ROOF);                  // ridge beam
-  for (const s2 of [-1, 1]) {                                          // dragon backs
-    const g = new T.TorusGeometry(0.85, 0.15, 5, 9, Math.PI * 0.85);
-    g.rotateY(Math.PI / 2); g.rotateZ(s2 * 0.5);
-    g.translate(s2 * rw * 0.36, y + 1.2, 0);
+  // GZ09/SUA2 (HN SAI "mái = khối hộp vuông vức, thiếu chi tiết nóc"; SUA "tạo hình lại
+  // mái + đầu dư/đầu hồi cho đúng kiến trúc cổ"): mái CHỒNG DIÊM 2 lớp theo MO_TA 032
+  // ("mái bằng tầng 1-2 + chồng diêm trên đỉnh") + 031 ("mái chồng diêm 2 tầng ngói vảy
+  // rồng nâu sẫm #4A3728, đầu hồi cong vút"): lớp skirt ngói #3C3C30 (036) nhô 0.75 m,
+  // lớp trên ngói #4A3728, sống mái + 2 đầu dư, 4 đao góc cong vút 1.7 m, 4 rồng đắp nóc
+  // hướng 4 phía (036 "rồng đắp nóc hướng 4 phía = chi tiết nhận diện"), bầu nóc.
+  const y0 = y;
+  const rw = tiers[2][0] + 1.5, rd = tiers[2][1] + 1.5;                // skirt: nhô 0.75 m/mặt
+  P.hip(rw, rd, 0.75, 0, y0, 0, ROOF2);
+  const uw = tiers[2][0] + 0.4, ud = tiers[2][1] + 0.4;
+  P.hip(uw, ud, 1.25, 0, y0 + 0.75, 0, ROOF);
+  P.box(uw * 0.82, 0.22, 0.3, 0, y0 + 1.92, 0, ROOF);                  // sống mái (ridge beam)
+  for (const s2 of [-1, 1])                                            // đầu dư: board dọc 2 đầu hồi
+    P.box(0.16, 0.8, 0.42, s2 * uw * 0.4, y0 + 1.5, 0, ROOF2);
+  for (let q = 0; q < 4; q++) {                                        // 4 rồng đắp nóc (uốn cuốn kiểu scroll)
+    const a = q * Math.PI / 2;
+    const g = new T.TorusGeometry(0.95, 0.16, 5, 9, Math.PI * 0.85);
+    g.rotateY(Math.PI / 2); g.rotateZ(0.5); g.rotateY(a);
+    g.translate(Math.sin(a) * uw * 0.33, y0 + 2.0, Math.cos(a) * ud * 0.33);
     P.put(g, ROOF);
   }
-  for (const sx of [-1, 1]) for (const sz of [-1, 1])                  // PW09/SUA2 upswept eave corners (đao)
-    P.horn(sx * rw * 0.42, y + 0.18, sz * rd * 0.42, ROOF);
-  for (const s2 of [-1, 1])                                            // PW09/SUA2 ridge-tip upturns
-    P.horn(s2 * rw * 0.4, y + 1.12, 0, ROOF);
-  P.cyl(0.16, 0.24, 0.6, 6, 0, y + 1.15, 0, STAIN);                    // finial
-  P.ico(0.2, 0, y + 1.62, 0, STAIN, 1, 1.2, 1);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {                // 4 đao góc cong vút (đầu hồi)
+    const g = new T.ConeGeometry(0.26, 1.7, 5);
+    g.rotateX(0.8); g.rotateY(Math.atan2(sx * rw, sz * rd));
+    g.translate(sx * rw * 0.45, y0 + 0.3, sz * rd * 0.45);
+    P.put(g, ROOF2);
+  }
+  P.cyl(0.13, 0.19, 0.42, 6, 0, y0 + 1.98, 0, STAIN);                  // cổ trời
+  P.ico(0.28, 0, y0 + 2.55, 0, STAIN, 1, 1.22, 1);                     // bầu nóc (thân)
+  P.ico(0.15, 0, y0 + 2.92, 0, STAIN, 1, 1.1, 1);                      // bầu nóc (ngọn) -> đỉnh ~11.8 m
   P.box(W + 0.5, 0.7, D + 0.5, 0, -0.62, 0, C.stoneDk);                // plinth to water
   for (let st = 0; st < 3; st++)                                       // GA04: front steps (photo 040)
     P.box(1.5 + st * 0.3, 0.22, 0.4 + st * 0.2, 0, -0.12 - st * 0.22, D / 2 + 0.35 + st * 0.18, C.stoneDk);
@@ -2543,6 +2573,39 @@ function tree(S, x, z, s, hex) {
   }
 }
 
+// GZ09/SUA4 (HN SAI "cây xanh dạng khối low-poly, không giống cổ thụ lớn quanh hồ"):
+// cây cổ thụ lớn — thân to thuôn 0.34->0.72 m, 4 rễ lộ mặt, 3 cành nặng, tán
+// nhiều lớp ~9-10 m qua (s=1) ba tông lá. Số liệu theo MO_TA 036/039 "cây đa/gạo thân
+// to tán rộng", 031 "cây bóng mát tán rậm", 040 "tán rộng gấp 2-3 lần thân tháp".
+// Đẩy vào bucket S dùng chung -> +0 draw call (cùng mesh với toàn bộ landmark).
+function oldTree(S, x, z, s, hex) {
+  const LEAF_D = C.leafC, LEAF_M = hex || C.leafA, LEAF_L = C.leafB;
+  const y0 = 0.6;                                    // mặt gò đảo (như island tufts)
+  const t = new T.CylinderGeometry(0.34 * s, 0.72 * s, 5.4 * s, 8);
+  t.translate(x, y0 + 2.7 * s, z); S.add(t, C.trunk);
+  for (let i = 0; i < 4; i++) {                       // rễ lộ mặt (cây đa)
+    const a = i * 1.571 + 0.4;
+    const r = new T.CylinderGeometry(0.1 * s, 0.3 * s, 1.5 * s, 5);
+    r.translate(0, 0.75 * s, 0); r.rotateZ(0.5); r.rotateY(a);
+    r.translate(x + Math.cos(a) * 0.55 * s, y0, z - Math.sin(a) * 0.55 * s);
+    S.add(r, C.trunk);
+  }
+  for (let i = 0; i < 3; i++) {                       // 3 cành chính đỡ tán
+    const a = i * 2.094 + 0.9, th = 0.7 + 0.1 * (i % 2), bl = (2.3 + 0.4 * (i % 2)) * s;
+    const br = new T.CylinderGeometry(0.12 * s, 0.26 * s, bl, 5);
+    br.translate(0, bl / 2, 0); br.rotateZ(th); br.rotateY(a);
+    br.translate(x, y0 + (3.6 + 0.3 * (i % 2)) * s, z);
+    S.add(br, C.trunk);
+  }
+  const c0 = new T.IcosahedronGeometry(3.0 * s, 1); c0.scale(1.25, 0.62, 1.25);
+  c0.translate(x, y0 + 6.5 * s, z); S.add(c0, LEAF_M);                  // tán chính ~7.5 m
+  for (const [dx, dz, rr, ty, hh] of [[2.5, 1.1, 1.9, 5.9, LEAF_D], [-2.3, -1.5, 1.75, 6.1, LEAF_L],
+    [0.4, -2.6, 1.6, 5.7, LEAF_D], [-1.1, 2.4, 1.5, 6.3, LEAF_L], [1.5, -0.6, 1.3, 7.2, LEAF_M]]) {
+    const c = new T.IcosahedronGeometry(rr * s, 1); c.scale(1.2, 0.6, 1.2);
+    c.translate(x + dx * s, y0 + ty * s, z + dz * s); S.add(c, hh);
+  }
+}
+
 // ---------- entry ----------
 import { cv03Park } from './parks/cv03.js'; // CV03: Ba Mau park rim (import hoisted; anchor kept outside Y10/Y12/Y14 hook windows)
 export function buildIcons(THREE, colliders, opt) {
@@ -2581,6 +2644,13 @@ export function buildIcons(THREE, colliders, opt) {
         g.translate(b.x0 + ux * (b.x1 - b.x0), 0.75, b.z0 + uz * (b.z1 - b.z0));
         S.add(g, hx);
       }
+      // GZ09/SUA4 (HN SAI "cây low-poly khối"): 2 cây cổ thụ lớn (cây đa/gạo, MO_TA 036/039
+      // "thân to tán rộng", 031 "tán rậm") đặt ở gò đảo, CÁCH THÁP ~8 m để tán không che
+      // thân tháp (cao 11.8 m > tán 6-8 m). Gò đảo vẫn chủ yếu trống như GA04 (ảnh 040/032).
+      // oldTree() ghi vào bucket S chung -> +0 draw call; KHÔNG collider (theo chính sách
+      // cây bờ hồ hf07_shores.js / ghế đá lakeside.js).
+      for (const [ux, uz, s] of [[0.24, 0.26, 0.9], [0.66, 0.18, 0.78]])
+        oldTree(S, b.x0 + ux * (b.x1 - b.x0), b.z0 + uz * (b.z1 - b.z0), s, C.leafA);
     }
     if (colliders) colliders.add([f.x - 6, 0, f.z - 6], [f.x + 6, 18, f.z + 6]);
   }
