@@ -58,7 +58,7 @@ import { buildParkFurniture } from './parks.js'; // Z12: trees/benches/paths in 
 import { makePlotsKit } from './plots.js'; // B02: JSON plot-fill dressing (yard/tree/alley_house), mirrors the decor kit lifecycle
 import { setStreetIndex, roadWidthAt } from './profiles.js';
 import { setRoadGraph } from './trunk_guard.js'; // TR01: trunk-on-carriageway guard
-import { buildHouseKit, houseKitReady, setKitNightU } from './house_kit_build.js'; // I01: kit houses on vacant street lots
+import { buildHouseKit, houseKitReady, setKitNightU, recentPruneAll, recentPruneKey } from './house_kit_build.js'; // I01: kit houses on vacant street lots ([PU05-fix2] + RECENT prune API)
 import { buildLotteApron, lottePodiumRing } from './lotte_apron.js'; // Z18: Lotte block apron + podium kit-ring
 import { buildStreetLamps } from './lamps.js';
 import { buildMainStreetLights } from './lamps_main.js'; // Z24: map-wide lamps + poles/cables
@@ -1202,7 +1202,8 @@ export async function buildOsmCity(THREE, opts) {
       const kitP = buildHouseKit(THREE, mats, data, tileCols, { key, lmRings, graph });
       if (booting) {
         const kit = await kitP;
-        if (kit && kit.meshes) for (const m of kit.meshes) built.group.add(m);
+        rec.kit = kit; // [PU05-fix2] keep for the canonical rebuild episode
+        if (kit && kit.meshes) for (const m of kit.meshes) { m.userData.pu05kit = true; built.group.add(m); }
         // HF05: the kit's merged per-tile geometry is NOT shared — register it for
         // unloadTile's dispose (rec.geos = built.geos below picks it up).
         if (kit && kit.geos) built.geos = built.geos.concat(kit.geos);
@@ -1215,7 +1216,9 @@ export async function buildOsmCity(THREE, opts) {
           const r0 = tiles.get(key);
           // stale (unloaded/reloaded/failed): cached geos stay shared, mesh GCs
           if (!r0 || r0.dead || !r0.loaded || !r0.group || r0.kitGen !== gen) return;
+          r0.kit = kit; // [PU05-fix2] keep for the canonical rebuild episode
           if (kit && kit.meshes) for (const m of kit.meshes) {
+            m.userData.pu05kit = true;
             if (lodOn) { // prepTile + lod.mark parity for a late attach
               m.castShadow = !(m.userData && m.userData.noCast);
               m.receiveShadow = true;
@@ -1269,9 +1272,101 @@ export async function buildOsmCity(THREE, opts) {
     if (mats.__street) mats.__street.release(key);
     if (mats.__decor) mats.__decor.release(key); // I02: instance buffers freed by the traverse above
     if (mats.__plots) mats.__plots.release(key); // B02: instance buffers freed by the traverse above; shared geos survive
-    rec.loaded = false; loadedKeys.delete(key); rec.group = null; rec.geos = null;
+    recentPruneKey(key); // [PU05-fix2] a dead tile must not leave Z06 seam entries behind
+    rec.kit = null; rec.loaded = false; loadedKeys.delete(key); rec.group = null; rec.geos = null;
+  }
+  // [PU05-fix2] kit determinism. The Z06 seam memory in house_kit_build.js (RECENT)
+  // accumulates in BUILD order: cold boot builds the 3x3 through nine concurrent
+  // loadTile calls (interleaved at their await points), a teleport round trip rebuilds
+  // in stream arrival order — the same resident set then yields different reroll/skip
+  // outcomes (~110-collider delta + ±1 run-to-run jitter; test31 reload-deterministic).
+  // Fix: a mass unload (>= 3 tiles in one streamTo call — the normalization ring flush
+  // or a teleport) arms a one-shot episode; at the next quiescence it prunes RECENT and
+  // rebuilds every resident kit in canonical tile-key order, so both paths converge on
+  // identical placements. Old kit meshes/geos/colliders are dropped per tile by
+  // identity (gate runs have lodOn=false, so no chunk re-parenting; osmlod=1 skips).
+  // kitPending is held > 0 for the WHOLE episode so QUIET gates can't sample mid-run.
+  let pu05Ep = false, pu05EpRun = false;
+  let pu05EpFires = 0, pu05EpTiles = 0, pu05EpDrop = 0; // [PU05] episode diagnostics (tileStats)
+  const pu05KeyCmp = (a, b) => {
+    const p = a.split(','), q = b.split(',');
+    return (+p[0] - +q[0]) || (+p[1] - +q[1]);
+  };
+  async function pu05Episode() {
+    if (pu05EpRun || lodOn) return;
+    pu05EpRun = true; kitPending++; pu05EpFires++;
+    try {
+      recentPruneAll();
+      const keys = Array.from(loadedKeys).sort(pu05KeyCmp);
+      pu05EpTiles = keys.length;
+      for (const key of keys) {
+        const rec = tiles.get(key);
+        if (!rec || !rec.loaded || rec.dead || rec.loading) continue;
+        const kit = rec.kit;
+        rec.kit = null;
+        if (kit) {
+          for (const m of kit.meshes || []) {
+            if (m.isInstancedMesh) m.dispose();
+            if (m.parent) m.parent.remove(m);
+          }
+          if (kit.geos && rec.geos) {
+            const ks = new Set(kit.geos);
+            rec.geos = rec.geos.filter((g) => !ks.has(g));
+            for (const g of kit.geos) g.dispose();
+          }
+          if (kit.cols && rec.cols) {
+            const kset = new Set(kit.cols);
+            // [PU05-fix2b] splice alone left the old kit colliders LIVE in the spatial
+            // hash and non-null in colliders.items (tileStats().colliders counts those,
+            // collision queries hash those) -> every episode leaked its whole kit set
+            // (~2416 items over 25 tiles; gate pu05t31a9 measured it as the +2386 delta).
+            // removeColliders is the unloadTile-proven removal (nulls items + clears cells).
+            const drop = rec.cols.filter((c) => kset.has(c));
+            pu05EpDrop += drop.length;
+            removeColliders(colliders, drop);
+            for (let x = rec.cols.length - 1; x >= 0; x--) if (kset.has(rec.cols[x])) rec.cols.splice(x, 1);
+          }
+        }
+        const cols = rec.cols || [];
+        rec.cols = cols;
+        const tc = Object.create(colliders);
+        tc.add = (a, b, poly) => {
+          const r0 = tiles.get(key);
+          if (!r0 || r0.dead || r0.cols !== cols) return null;
+          const it = colliders.add(a, b, poly); cols.push(it); return it;
+        };
+        const [data] = await Promise.all([get(rec.file), houseKitReady()]);
+        for (const r of data.roads || []) { // same road-width normalization loadTile applies pre-kit
+          if (RENDER_ONLY.has(r.cls) || r.cls === 'service' || r.cls === 'pedestrian' || r.pts.length < 2) continue;
+          const m = r.pts.length >> 1, a = r.pts[m - 1], b = r.pts[m];
+          const w = roadWidthAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+          if (w) r.width = w;
+        }
+        const kit2 = await buildHouseKit(THREE, mats, data, tc, { key, lmRings, graph });
+        if (rec.dead || !rec.loaded) continue; // unloaded mid-build: the wrapper nulled the adds
+        if (kit2 && kit2.meshes) for (const m of kit2.meshes) { m.userData.pu05kit = true; rec.group.add(m); }
+        if (kit2 && kit2.geos && rec.geos) rec.geos.push(...kit2.geos);
+        rec.kit = kit2;
+      }
+    } catch (e) {
+      console.warn('osm_city: pu05 kit episode failed', e && e.message);
+    } finally {
+      kitPending--; pu05EpRun = false;
+    }
   }
   let lastCI = null, lastCJ = null; // [qa17-stream] previous streamed tile (teleport burst)
+  // [PU05] BUGS.md test31: cold boot streams the LOAD_R window around the BOOT camera
+  // tile; when the camera attaches to the player it can sit in a DIFFERENT tile (spawn
+  // (136,1): boot cam (0,3,10) -> tile (0,0), attached cam (137,-4) -> tile (0,-1)).
+  // The boot window's far row then sits at dd=3 = UNLOAD_R, which never unloads
+  // (3 > 3 is false) and is never reloaded after a teleport round trip (3 > LOAD_R),
+  // so cold boot keeps 30 tiles/16723 colliders while the round trip settles at
+  // 25/14341 — both deterministic, both stable, but different. Fix: after the first
+  // camera-tile change (the boot->attach transition), keep unloading tiles outside
+  // the canonical LOAD_R window until every queued/inflight load has landed, so all
+  // states converge to the settled window. UNLOAD_R hysteresis is untouched for all
+  // later movement; only the one-time boot residue is normalized away.
+  let pu05Moved = false, pu05Norm = true;
   function streamTo(cx, cz) {
     const ci = Math.floor(cx / TILE), cj = Math.floor(cz / TILE);
     const want = [];
@@ -1291,13 +1386,17 @@ export async function buildOsmCity(THREE, opts) {
     // do not change — only how fast the backlog drains.
     const jump = lastCI === null ? 0 : Math.max(Math.abs(ci - lastCI), Math.abs(cj - lastCJ));
     lastCI = ci; lastCJ = cj;
+    if (jump > 0) pu05Moved = true; // [PU05] camera changed tile (boot->attach or a teleport)
+    if (jump >= 3) pu05Ep = true; // [PU05-fix3] teleport-scale jump arms the episode even when the far side loaded nothing: the gate tp-backs before the far window settles, so the pu05Un>=3 arm below never fires on the return leg and the reload keeps its inline (jittered) kits — gate pu05t31a9b measured -158 instead of the canonical -30; probe pu05aft9a BACK=14581=cold-30 proves the canonical rebuild is the target. Walking (jump=1/tick) never arms: UNLOAD_R hysteresis untouched.
     const burst = jump >= 3 || isWater(cx, cz);
     let budget = burst ? want.length : Math.max(2, 6 - inflight);
-    for (const w of want) { if (budget <= 0) break; budget--; loadTile(w.k); }
+    let pu05Left = 0; // [PU05] want-items the budget did not start this call
+    for (const w of want) { if (budget <= 0) { pu05Left++; continue; } budget--; loadTile(w.k); }
+    let pu05Un = 0; // [PU05-fix2] unloads this call — a mass unload arms the kit episode
     for (const k of Array.from(loadedKeys)) {
       const rec = tiles.get(k);
       const dd = Math.max(Math.abs(rec.i - ci), Math.abs(rec.j - cj));
-      if (dd > UNLOAD_R) { unloadTile(k); continue; }
+      if (dd > UNLOAD_R || (pu05Norm && pu05Moved && dd > LOAD_R)) { unloadTile(k); pu05Un++; continue; } // [PU05] ring flush
       // street dressing (signs, shopfronts, balconies, tanks) only on the 3x3 tiles
       // around the camera: it is most of the triangles and invisible from afar
       const near = dd <= 1;
@@ -1311,6 +1410,13 @@ export async function buildOsmCity(THREE, opts) {
           m.castShadow = near && m.userData.cast0;
         }
       }
+    }
+    // [PU05] normalization done once the camera has changed tile and every queued /
+    // inflight load has landed: resident set = canonical LOAD_R window, both states equal.
+    if (pu05Norm && pu05Moved && inflight === 0 && pu05Left === 0) { pu05Norm = false; pu05Ep = true; } // [PU05-fix2] norm completion also arms the episode: the full-fx boot block (3x3 at tile (0,0)) is a subset of the settled want window, so the ring flush unloads nothing and the pu05Un arm below would never fire on the cold path
+    if (pu05Un >= 3) pu05Ep = true; // [PU05-fix2] mass unload (ring flush / teleport) arms the episode
+    if (pu05Ep && !pu05EpRun && !pu05Norm && inflight === 0 && kitPending === 0 && pu05Left === 0) {
+      pu05Ep = false; pu05Episode(); // fire-and-forget; holds kitPending for the whole run
     }
   }
   // LOD off: the 3x3 near window is tile-granular (up to ~1 km at the corners),
@@ -1451,6 +1557,7 @@ export async function buildOsmCity(THREE, opts) {
     lod,
     setQuality(q) { lod.setLevel(q === 'auto' ? (lowfx ? 'low' : 'med') : q); lastStream = -99; },
     tileStats: () => ({ loaded: loadedKeys.size, total: tiles.size, loading: inflight,
+      pu05Moved, pu05Norm, pu05EpFires, pu05EpTiles, pu05EpDrop, // PU05: normalization + episode state (probe gate)
       colliders: colliders.items.reduce((n, it) => n + (it ? 1 : 0), 0),
       builds: buildMs.length, buildMsMax: Math.round(Math.max(0, ...buildMs)),
       buildMsAvg: buildMs.length ? Math.round(buildMs.reduce((a, b) => a + b, 0) / buildMs.length) : 0, kitPending,

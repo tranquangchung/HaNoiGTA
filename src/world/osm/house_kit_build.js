@@ -59,10 +59,24 @@ function recentClash(x, z, id) {
   }
   return false;
 }
-function recentAdd(x, z, id) {
+function recentAdd(x, z, id, tk) {
   const k = Math.floor(x / RCELL) + ':' + Math.floor(z / RCELL);
   let cell = RECENT.get(k); if (!cell) RECENT.set(k, cell = []);
-  cell.push({ x, z, id });
+  cell.push({ x, z, id, tk }); // [PU05] tag the tile key so unload can purge this tile's entries
+}
+// [PU05-fix2] RECENT accumulates in BUILD order ("World is static -> no prune" above
+// was the nondeterminism: cold boot and a teleport round trip build the same tiles
+// through different seam histories -> different Z06 reroll/skip outcomes). Purge on
+// tile unload + the canonical-order rebuild episode in index.js make the kit history
+// a pure function of the resident set, so both paths settle on identical colliders.
+export function recentPruneAll() { RECENT.clear(); }
+export function recentPruneKey(tk) {
+  if (!tk) return;
+  for (const [k, cell] of RECENT) {
+    const keep = cell.filter((r) => r.tk !== tk);
+    if (keep.length === cell.length) continue;
+    if (keep.length) RECENT.set(k, keep); else RECENT.delete(k);
+  }
 }
 
 export const stats = { tiles: 0, lots: 0, meshes: 0, colliders: 0 };
@@ -485,17 +499,19 @@ export async function buildHouseKit(THREE, mats, data, tileCols, ctx) {
       seen.add(dk);
       placed.push(bb);
       placedIds.push(pick.id);          // Z06: neighbour clash check
-      recentAdd(cx, cz, pick.id);       // Z06: cross-tile seam check
+      recentAdd(cx, cz, pick.id, key);  // Z06: cross-tile seam check ([PU05] tile-tagged)
       lots.push({ x: cx, z: cz, ry: c.ry, h: vr.h, id: pick.id, v: pick.v });
     }
     if (!lots.length) { stats.tiles++; return null; }
     // colliders (0.25 m inset like houses.js)
+    const kitCols = []; // [PU05-fix2] report the added items so a rebuild episode can drop them surgically
     for (let i = 0; i < lots.length; i++) {
       const L = lots[i];
       const vr = await varCache.get(L.id + '#' + L.v);
       const b = rectAABB(L.x, L.z, vr.w, vr.d, L.ry);
-      tileCols.add([b[0] + 0.25, 0, b[1] + 0.25], [b[2] - 0.25, L.h, b[3] - 0.25],
+      const it = tileCols.add([b[0] + 0.25, 0, b[1] + 0.25], [b[2] - 0.25, L.h, b[3] - 0.25],
         rectCorners(L.x, L.z, vr.w, vr.d, L.ry));
+      if (it) kitCols.push(it);
       stats.colliders++;
     }
     // group by (id, variant); I05 bake = one InstancedMesh per group
@@ -542,7 +558,7 @@ export async function buildHouseKit(THREE, mats, data, tileCols, ctx) {
       geos.push(merged);
     }
     stats.tiles++; stats.lots += lots.length; stats.meshes += meshes.length;
-    return { meshes, geos, count: lots.length, skipped, lots };
+    return { meshes, geos, count: lots.length, skipped, lots, cols: kitCols };
   } catch (e) {
     return null;
   }
