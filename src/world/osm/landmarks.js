@@ -206,6 +206,18 @@ export function setIconData(lm) {
   // footprint + 0.5 m margin (south 9.6 m blk stays: it is outside the wall).
   const bmt = [[-170.77, -816.27], [-153.84, -820.27], [-142.23, -771.13], [-159.16, -767.13]];
   HIDE.push({ ring: bmt, bb: ringBB(bmt) });
+  // PV09 (tho32, 2026-12-12): Chợ Hàng Da + Chợ Cửa Nam are now hand-built
+  // lmx modules, so setPlaces SKIPS their kit place buildings (lmxHit) and
+  // placeHide stops hiding the OSM tile stand-ins beneath — these exact OSM
+  // rings (way/28847036, way/704134615, live 2026-12-12; == landmarks.json
+  // places[10]/[54], closing point stripped) keep the stand-ins hidden, the
+  // same Y11 bach_ma pattern. (C) OpenStreetMap contributors, ODbL.
+  const hd = [[-669.4, -310.1], [-666.2, -316.2], [-633.6, -329.0], [-628.0, -326.8],
+    [-609.2, -278.8], [-612.1, -271.7], [-644.3, -258.6], [-650.6, -262.1]];
+  HIDE.push({ ring: hd, bb: ringBB(hd) });
+  const cn = [[-1128.2, 60.0], [-1127.5, 100.4], [-1119.8, 113.7], [-1098.1, 114.1],
+    [-1099.9, 62.5], [-1104.3, 50.2], [-1110.0, 50.1], [-1110.2, 59.0]];
+  HIDE.push({ ring: cn, bb: ringBB(cn) });
 }
 // true if an OSM building is replaced by an icon (centroid inside a modelled footprint)
 export function iconHide(b) {

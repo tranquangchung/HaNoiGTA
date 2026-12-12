@@ -57,6 +57,9 @@ export const ENTRIES = [
   // Y16 (fp3, 2026-12-11): Ga Hà Nội new build, landmarks.json ring anchor
   'ga_hanoi_station',
   'lan_ong_tu_thuoc',
+  // PV09 (tho32, 2026-12-12): real OSM market outlines — Hàng Da, Cửa Nam +
+  // the 19-12 book-market cafe node (node/2290037023); see file headers
+  'hang_da_market', 'cua_nam_market', 'book_market_19_12',
 ];
 
 function validMeta(M, id) {
