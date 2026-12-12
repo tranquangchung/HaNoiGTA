@@ -7,7 +7,8 @@
   "tanks sit at ridge t=0.28/0.72; the engine's own tank sits at ridge midpoint t=0.5 - never overlap",
   "roadMargin = tight carriageway half-width margin (m); items whose footprint centre falls inside it are skipped (roadSkipped counter)",
   "cylinder base geometry is r=0.42 h=0.85; per-instance scale adjusts to tank.r/tank.h",
-  "colors.cap = dark yin-yang tile greys; colors.tank = engine TANK_COLS parity (steel/grey/blue/black/rust)"
+  "colors.cap = dark yin-yang tile greys; colors.tank = engine TANK_COLS parity (steel/grey/blue/black/rust)",
+  "RJ09 (WAVE 56): dish = satellite dish (batang) on a short mast near the street eave (at=0.6, clear of solar at=0.35 and antenna at=0.8); base geo r=0.5 h=0.055 rotateX(-pi/2), per-instance scale dish.r/0.5; tilt = dish.tiltMin..tiltMax rad above horizontal facing the street (Euler YXZ pitch then yaw); colors.dish = black/dark greys/white (real OQ batang mix); mast reuses colors.antenna"
  ],
  "probs": {
   "party": 0.45,
@@ -15,11 +16,13 @@
   "tank": 0.3,
   "antenna": 0.18,
   "garden": 0.1,
-  "tin": 0.12
+  "tin": 0.12,
+  "dish": 0.3
  },
  "minW": {
   "solar": 2.6,
-  "garden": 2.2
+  "garden": 2.2,
+  "dish": 2.6
  },
  "cap": {
   "h": 0.16,
@@ -68,6 +71,13 @@
   "eave": 0.7,
   "sink": 0.04
  },
+ "dish": {
+  "r": 0.46,
+  "mastH": 0.55,
+  "at": 0.6,
+  "tiltMin": 0.5,
+  "tiltMax": 0.95
+ },
  "roadMargin": 0.5,
  "colors": {
   "cap": [
@@ -110,6 +120,13 @@
    11055286,
    10134700,
    12897488
+  ],
+  "dish": [
+   2040356,
+   2829873,
+   3816768,
+   5593179,
+   14210508
   ]
  }
 }

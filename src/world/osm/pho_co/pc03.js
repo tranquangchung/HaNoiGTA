@@ -14,7 +14,7 @@
 //   - solar heater (street slope), water tank (ridge t=0.28/0.72 — the engine's
 //     own tank sits at the ridge midpoint t=0.5, so no overlap), antenna pole,
 //     rooftop garden (back slope), tin sheet (back slope eave)
-// Items are boxes/cylinders on 2 InstancedMeshes sharing ctx.atlas.material()
+// Items are boxes/cylinders/dishes on 3 InstancedMeshes sharing ctx.atlas.material()
 // with ONE white atlas cell (PC03 = cell #3 in the wave ledger; tints come from
 // instanceColor). Geometry is UV-rewritten to the white cell centre + a white
 // vertex-color attribute (material has vertexColors:true; three multiplies
@@ -35,7 +35,7 @@
 //     un-jittered surface and rises above surface+0.06 (jy max).
 // No colliders: all content sits at y >= 3.2 m (rooftops; engine building
 // colliders already cover the solids; eave/awning overhang precedent PC02).
-// Draws: 2 (two InstancedMeshes). Area: circle covering the 9 OQ tiles.
+// Draws: 3 (box/cyl/dish InstancedMeshes; RJ09). Area: circle covering the 9 OQ tiles.
 // Web sources for the spec features were attempted and BLOCKED (see done.txt
 // attempt log); facts are grounded in the engine OQ canon (zones.js ZN00 tube
 // description, ZONES old_quarter poly, houses.js OQ roof geometry).
@@ -228,7 +228,7 @@ function stats() {
   if (!window.__phoco_pc03) {
     window.__phoco_pc03 = {
       gen: 0, done: false, phase: 'idle', tiles: 0, blds: 0, surv: 0,
-      gableB: 0, gableUnits: 0, capOnly: 0, box: 0, cyl: 0, minY: 0,
+      gableB: 0, gableUnits: 0, capOnly: 0, box: 0, cyl: 0, dish: 0, minY: 0,
       roadSkipped: 0, atlasCell: -1, errors: [], sample: [],
     };
   }
@@ -385,7 +385,8 @@ function decompose(b, roadHit, out) {
 
 // ---- rooftop features per gable unit ----
 // Independent rng stream (seed+':pc03:'+edge+':'+unit), FIXED consumption
-// order rP,rT,rS,rA,rG,rN,rTT,rC so stats stay stable across rebuilds.
+// order rP,rT,rS,rA,rG,rN,rTT,rC,rD so stats stay stable across rebuilds
+// (rD = RJ09 satellite-dish roll, appended LAST -> existing draws untouched).
 // Surface model (matches houses.js roofUnit geometry, WITHOUT its jy jitter):
 //   surfS(d) = street slope, d in [-0.5, half]:  H-0.15 .. ry
 //   surfB(d) = back slope,  d in [half, D]:      ry .. H-0.02
@@ -395,6 +396,7 @@ function decompose(b, roadHit, out) {
 function emitFeatures(seed, un, capOnly, K, out) {
   const fr0 = mulberry32((hash01(seed + ':pc03:' + un.e + ':' + un.u) * 2147483647) | 0);
   const rP = fr0(), rT = fr0(), rS = fr0(), rA = fr0(), rG = fr0(), rN = fr0(), rTT = fr0(), rC = fr0();
+  const rD = fr0(); // RJ09: drawn last, only the dish block consumes it
   const ax = un.ax, az = un.az, bx = un.bx, bz = un.bz;
   const nx = un.nx, nz = un.nz, H = un.H, D = un.D, w = un.w;
   const half = D / 2;
@@ -464,6 +466,22 @@ function emitFeatures(seed, un, capOnly, K, out) {
     const d = D - tn.eave;
     put(wx - nx * d, surfB(d) - tn.sink + tn.h / 2, wz - nz * d, tn.w, tn.h, tn.d, pick(K.colors.tin, 19));
   }
+  // 8) RJ09: satellite dish (batang) — short mast near the street eave
+  //    (at=0.6, between the solar band 0.35 and the antenna band 0.8), dish
+  //    disc tilted tiltMin..tiltMax above horizontal facing the street.
+  //    Tilt comes from rC (no extra draw); guard checked once for mast+dish.
+  if (rD < K.probs.dish && w >= K.minW.dish) {
+    const ds = K.dish;
+    const d = half * ds.at;
+    const x = wx - nx * d, z = wz - nz * d;
+    if (out.guard && out.guard(x, z)) out.roadSkipped++;
+    else {
+      const sy = surfS(d);
+      put(x, sy + ds.mastH / 2 - 0.06, z, 0.06, ds.mastH, 0.06, pick(K.colors.antenna, 3));
+      const tilt = ds.tiltMin + ((rC * 7.31) % 1) * (ds.tiltMax - ds.tiltMin);
+      out.dishes.push(x, sy + ds.mastH, z, yaw, tilt, ds.r / 0.5, pick(K.colors.dish, 5));
+    }
+  }
 }
 
 // ---- instanced fill ----
@@ -495,7 +513,7 @@ function build(ctx) {
   const S = stats();
   S.gen++; S.done = false; S.phase = 'loading';
   S.tiles = 0; S.blds = 0; S.surv = 0; S.gableB = 0; S.gableUnits = 0;
-  S.capOnly = 0; S.box = 0; S.cyl = 0; S.minY = 1e9; S.roadSkipped = 0;
+  S.capOnly = 0; S.box = 0; S.cyl = 0; S.dish = 0; S.minY = 1e9; S.roadSkipped = 0;
   S.sample = [];
   // SYNCHRONOUS: one WHITE atlas cell + base geos (registry captures `geos` by
   // reference at build time; late pushes would be missed — so allocate now).
@@ -504,11 +522,16 @@ function build(ctx) {
   const cell = ctx.atlas.alloc((gg, c) => { gg.fillStyle = '#ffffff'; gg.fillRect(0, 0, c, c); });
   S.atlasCell = cell ? cell.i : -1;
   const geos = [];
-  let boxGeo = null, cylGeo = null;
+  let boxGeo = null, cylGeo = null, dishGeo = null;
   if (cell) {
     boxGeo = new THREE.BoxGeometry(1, 1, 1);
     cylGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.85, 8); // tank base; per-instance scale -> tank.r/h
-    geos.push(boxGeo, cylGeo);
+    // RJ09: satellite-dish base — disc r=0.5 h=0.055, axis rotated to -Z
+    // (local +Z = inward per put() yaw convention, so the disc faces the
+    // street); per-instance scale -> dish.r/0.5, Euler YXZ(pitch=tilt, yaw).
+    dishGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.055, 14);
+    dishGeo.rotateX(-Math.PI / 2);
+    geos.push(boxGeo, cylGeo, dishGeo);
     for (const geo of geos) {
       const uv = geo.attributes.uv;
       const uc = (cell.u0 + cell.u1) / 2, vc = (cell.v0 + cell.v1) / 2;
@@ -520,7 +543,7 @@ function build(ctx) {
     }
   }
   const out = {
-    K: null, guard: null, boxes: [], cyls: [],
+    K: null, guard: null, boxes: [], cyls: [], dishes: [], // dishes: x,y,z,yaw,tilt,scale,hex (stride 7)
     blds: 0, surv: 0, gableB: 0, gableUnits: 0, capOnly: 0, roadSkipped: 0, minY: 1e9,
   };
   (async () => {
@@ -549,10 +572,36 @@ function build(ctx) {
         fillInstances(im2, out.cyls, 4, THREE, K.tank.r / 0.42, K.tank.h / 0.85, K.tank.r / 0.42);
         g.add(im2);
       }
+      // RJ09: dish IM — custom fill (pitch+yaw rotation, fillInstances is
+      // Y-axis-only): R = Ry(yaw)·Rx(tilt) maps the -Z disc normal to
+      // outward-street + tilt above horizontal (derivation in dishGeo comment).
+      const nDish = (out.dishes.length / 7) | 0;
+      if (nDish > 0 && dishGeo) {
+        const im3 = new THREE.InstancedMesh(dishGeo, mat, nDish);
+        im3.name = 'pc03-dish';
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+        const e3 = new THREE.Euler(0, 0, 0, 'YXZ');
+        const vP = new THREE.Vector3(), vS = new THREE.Vector3(), c3 = new THREE.Color();
+        for (let i = 0; i < nDish; i++) {
+          const o = i * 7;
+          vP.set(out.dishes[o], out.dishes[o + 1], out.dishes[o + 2]);
+          e3.set(out.dishes[o + 4], out.dishes[o + 3], 0);
+          q.setFromEuler(e3);
+          vS.setScalar(out.dishes[o + 5]);
+          m4.compose(vP, q, vS);
+          im3.setMatrixAt(i, m4);
+          c3.setHex(out.dishes[o + 6]);
+          im3.setColorAt(i, c3);
+        }
+        im3.instanceMatrix.needsUpdate = true;
+        if (im3.instanceColor) im3.instanceColor.needsUpdate = true;
+        im3.computeBoundingSphere();
+        g.add(im3);
+      }
       S.blds = out.blds; S.surv = out.surv; S.gableB = out.gableB;
       S.gableUnits = out.gableUnits; S.capOnly = out.capOnly;
       S.roadSkipped = out.roadSkipped; S.minY = out.minY;
-      S.box = nBox; S.cyl = nCyl;
+      S.box = nBox; S.cyl = nCyl; S.dish = nDish;
       // ~200 sample centres for the gate test's INDEPENDENT onRoad check.
       if (nBox > 0) {
         const step = Math.max(1, Math.floor(nBox / 200));
@@ -570,7 +619,7 @@ function build(ctx) {
       S.phase = 'error';
     }
   })();
-  return { group: g, cols: [], draws: 2, geos };
+  return { group: g, cols: [], draws: 3, geos }; // RJ09: box + cyl + dish (dish prob 0.3 -> present; conservative if 0)
 }
 
 // Area: circle around the 9 OQ tiles (x[-1000,500] z[-1500,0]); r=910 keeps
