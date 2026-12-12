@@ -72,6 +72,7 @@ import { create as createTrafficLights } from './traffic_lights.js'; // R02
 import { create as createPw10Shophouses } from './pw10_shophouses.js'; // PW10: OQ trade-street facade identity
 import { buildFarSkyline } from './far_skyline.js'; // E02: far-distance skyline
 import { buildWaterSurface } from './water_surface.js'; // [qa17-water]
+import { create as createAt06Cafe } from './at06_cafe.js'; // AT06: egg-coffee cafe, Nguyen Huu Huan
 import { chunkGroup, createLod } from './lod.js'; // perf: spatial chunks + distance LOD
 import { flattenBridgeJunctions, addBridgeDetail } from './bridge_detail.js'; // [n08]
 import { districtCivicPass } from './district_civic.js';
@@ -1573,6 +1574,10 @@ export async function buildOsmCity(THREE, opts) {
       const out = [];
       for (const [id, mk] of [['osmmap', createMinimap], ['osmsigns', createStreetSigns],
         ['pw10sh', createPw10Shophouses], ['osmtl', createTrafficLights]]) {
+        try { const a = mk(ctx); if (a) { a.id = a.id || id; out.push(a); } }
+        catch (e) { console.warn('[osm] addon off:', id, '-', e.message); }
+      }
+      for (const [id, mk] of [['at06cafe', createAt06Cafe]]) { // AT06
         try { const a = mk(ctx); if (a) { a.id = a.id || id; out.push(a); } }
         catch (e) { console.warn('[osm] addon off:', id, '-', e.message); }
       }

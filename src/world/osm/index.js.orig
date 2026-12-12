@@ -29,6 +29,7 @@ import { buildScenery, hideSceneryBuilding, nearestRingTo } from './scenery.js';
 import { setIconData, iconHide, iconPois, buildIcons } from './landmarks.js';
 import { buildMetro } from './metro.js';
 import { initPhoCo } from './pho_co/index.js'; // PC01 (WAVE 18): Old Quarter registry root — missing in v9 assembly, ReferenceError killed every OSM boot
+import { initAt02 } from './truc_bach/at02.js'; // AT02 (WAVE 25): Phở Cuốn Hương Mai, Phố Ngũ Xã — food-lane shopfront
 import { setPlaces, placeHide, buildPlaces } from './places.js';
 import { hf03SetSchools, hf03TakeSchools, hf03CivicExtra, hf03Colliders, hf03YardRings } from './hf03_schools.js'; // HF03: real primary schools around Hoan Kiem
 import { buildPs08Citadel } from './ps08_citadel.js'; // PS08 (WAVE 21): Thang Long Citadel detail — Doan Mon plaque, flag-tower kerbs, Kinh Thien ruin course
@@ -1469,6 +1470,7 @@ export async function buildOsmCity(THREE, opts) {
 
   let lastStream = -99;
   let phoCo = null; // PC01: set in the global block below, streamed from update()
+  let at02 = null; // AT02: fixed single shop, always registered (update() culls by distance)
   let booting = true, lastBuild = 0;
   const buildQ = [];
   function update(h, t, camPos) {
@@ -1484,6 +1486,7 @@ export async function buildOsmCity(THREE, opts) {
     lastStream = t;
     streamTo(camPos.x, camPos.z);
     if (phoCo) phoCo.update(camPos.x, camPos.z, t); // PC01: 400 m load / 550 m unload
+    if (at02) at02.update(camPos.x, camPos.z, t); // AT02: proximity toast + 600 m visibility
     group.updateMatrixWorld();
     lod.update(camPos.x, camPos.z);
     if (!lodOn) cullDetail(camPos.x, camPos.z);
@@ -1539,6 +1542,8 @@ export async function buildOsmCity(THREE, opts) {
     // PC01 (WAVE 18): Old Quarter registry root — NOT inside glob (dynamic, streamed)
     phoCo = initPhoCo({ THREE, colliders, isWater, groundY, removeColliders });
     group.add(phoCo.root);
+    at02 = initAt02({ THREE, colliders, isWater, groundY }); // AT02 (WAVE 25): Ngu Xa food lane
+    group.add(at02.root);
   }
 
   const lightsPoles = mp11SignalPoles(nodes, edges); // MP11 (WAVE 17)
