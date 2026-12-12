@@ -60,6 +60,7 @@ import { buildHouseKit, houseKitReady, setKitNightU } from './house_kit_build.js
 import { buildLotteApron, lottePodiumRing } from './lotte_apron.js'; // Z18: Lotte block apron + podium kit-ring
 import { buildStreetLamps } from './lamps.js';
 import { buildMainStreetLights } from './lamps_main.js'; // Z24: map-wide lamps + poles/cables
+import { buildPr11Cables } from './pr11_cables.js'; // PR11 (WAVE 20): tangled cable bundles on the 20 busiest streets
 import { driveNight, nightGlobes } from './night.js';
 import { createLookup } from './lookup.js';
 import { create as createMinimap } from './minimap.js';
@@ -1404,6 +1405,7 @@ export async function buildOsmCity(THREE, opts) {
     glob.add(buildIcons(THREE, colliders, { isWater, deckY: (x, z) => bridgeYAt(x, z) }));
     glob.add(buildPlaces(THREE, colliders));
     glob.add(buildStreetLamps(THREE, nearestRingTo(nav, -12, -206, 700, 30000)).group); // OQ + lake-ring lamps: 2 instanced meshes
+    glob.add(buildPr11Cables(THREE, { isWater, groundY, colliders }).group); // PR11: 4 instanced meshes (poles / cables / xfmr / cabinets)
     glob.add(buildPark(THREE)); // CV02: embankment, promenade, trees, benches, lamps, board
     glob.add(buildPark1(THREE)); // CV01: curbs, promenade, railing, trees, benches, board
     glob.add(buildParkCv04(THREE).group); // WAVE 8 CV04: Hồ Xã Đàn park furniture
