@@ -39,6 +39,14 @@
 //   red-orange frame NOT seen in photos), arched heads over upper bays + pilasters
 //   + ground-floor loggia column row (thamkhao .../TK3 arcade), gold parapet
 //   lettering canvas 'BƯU ĐIỆN HÀ NỘI' (#D4A830) = +1 draw. C.blue now unused.
+// GZ14 (WAVE 85, tham van v10 line 14 — 4/10 rework, photos frontage-0-km-stel/
+//   2.jpg + GA/05 + GA/076 + play-v10 lm-03): blue 'VNPT HA NOI' canvas
+//   lettering + logo disc on the parapet LEFT of the tower (photos 2.jpg/076;
+//   MO_TA 05 gold 'BUU DIEN HA NOI' = older era, superseded per reviewer),
+//   walls 0xf5f1e4 brighter off-white, 2x2 paned blue-framed windows in every
+//   bay (grid chia ô, SUA-4), white lattice rows on the centre screen, clock
+//   tower string courses + overhang cornice + stepped cap (SUA-3), denser
+//   4-sphere tree crowns (SUA-5). +0 draws — same merged mesh + sign plane.
 // Contract: landmarks_x/index.js — META + build(THREE, o) -> {group, tris};
 // every primitive merged into ONE vertex-coloured mesh (one draw call);
 // build never throws; all geometry literal (NaN-safe).
@@ -51,7 +59,7 @@ export const META = {
   ry: -1.6108,        // local +Z (front) -> world west, same yaw as the old frame() call
   width: 113.3,       // 112.49 ring long axis + margin
   depth: 41.6,        // 40.73 ring short axis + margin
-  height: 36.5,       // needle mast tip
+  height: 37.0,       // needle mast tip
   colH: 16,           // body+parapet; tower/clock sit above the collider box
 };
 
@@ -92,10 +100,10 @@ class Bkt {
 }
 
 const C = {
-  wall: 0xefe9da, trim: 0xf8f5ec, base: 0x9a9488, rust: 0x8d8578, glass: 0x2c3440,
+  wall: 0xf5f1e4, trim: 0xf8f5ec, base: 0x9a9488, rust: 0x8d8578, glass: 0x2a3d55,
   brown: 0x6b4a2e, brd: 0x3a2a1c, dark: 0x232830, stone: 0x9a958c, soil: 0x4a3628,
   hedge: 0x46703a, leaf: 0x4f7a3a, leaf2: 0x426832, trunk: 0x7a5a3a, clock: 0x101216,
-  white: 0xf4f2ea, mast: 0x9a9a94, blue: 0x2b4d8c,
+  white: 0xf4f2ea, mast: 0x9a9a94, blue: 0x2b4d8c, vblue: 0x2255aa,
   // GA07 (WAVE 66): clock frame light gray + BLACK dial (photos toa-nha-2.jpg,
   // frontage-0-km-stel/2.jpg); gold sign per MO_TA 05.jpg
   cframe: 0xd9d7cd, gold: 0xd4a830,
@@ -119,7 +127,7 @@ export function build(THREE, o) {
     bx(W + 0.9, 0.55, D + 0.9, 0, TOP, 0, C.trim);                 // main cornice
     bx(W + 0.2, 1.1, D + 0.2, 0, TOP + 0.55, 0, C.wall);           // parapet
     bx(W + 0.4, 0.18, D + 0.4, 0, TOP + 1.65, 0, C.trim);          // parapet cap
-    bx(26, 1.0, 0.16, 0, TOP + 0.75, FZ + 0.14, C.white);          // roofline sign band
+    bx(26, 1.0, 0.16, -19, TOP + 0.75, FZ + 0.14, C.white);        // sign band left of tower (photos 2.jpg/076)
     // GA07 SỬA-4: gold raised lettering on the parapet (MO_TA 05: 'BƯU ĐIỆN HÀ NỘI' #D4A830)
     let signMesh = null;
     if (typeof document !== 'undefined') {
@@ -127,27 +135,33 @@ export function build(THREE, o) {
       cv.width = 1024; cv.height = 96;
       const g2 = cv.getContext('2d');
       g2.clearRect(0, 0, 1024, 96);
-      g2.font = 'bold 68px sans-serif';
+      g2.font = 'bold 64px sans-serif';
       g2.textAlign = 'center'; g2.textBaseline = 'middle';
-      g2.lineWidth = 3; g2.strokeStyle = 'rgba(60,30,0,0.55)';
-      g2.strokeText('BƯU ĐIỆN HÀ NỘI', 512, 50);
-      g2.fillStyle = '#d4a830';
-      g2.fillText('BƯU ĐIỆN HÀ NỘI', 512, 50);
+      g2.fillStyle = '#005baa';                                    // GZ14 SUA-1: blue VNPT lettering
+      g2.fillText('VNPT HÀ NỘI', 560, 50);
+      g2.beginPath(); g2.arc(150, 48, 34, 0, Math.PI * 2); g2.fill(); // logo disc left of text
+      g2.strokeStyle = '#f4f2ea'; g2.lineWidth = 7;
+      g2.beginPath(); g2.arc(150, 48, 20, -0.6, 2.2); g2.stroke();   // white swirl (VNPT mark)
+      g2.beginPath(); g2.arc(150, 48, 9, 2.0, 4.6); g2.stroke();
       const tx = new T.CanvasTexture(cv);
       const sm = new T.MeshBasicMaterial({ map: tx, transparent: true });
       signMesh = new T.Mesh(new T.PlaneGeometry(24, 1.6), sm);
-      signMesh.position.set(0, TOP + 1.05, FZ + 0.26);
+      signMesh.position.set(-19, TOP + 1.05, FZ + 0.26);
       signMesh.name = 'pt01-sign';
     }
     // rectangular bay rhythm on front/back + sides, 3 upper floors + ground row
     const bay = (x, y0, zf, dir) => {
       bx(1.7, 2.3, 0.1, x, y0, zf + dir * 0.05, C.trim);
-      bx(1.4, 2.0, 0.08, x, y0 + 0.15, zf + dir * 0.1, C.glass);
+      bx(1.5, 2.1, 0.07, x, y0 + 0.1, zf + dir * 0.09, C.vblue);   // GZ14 SUA-4 blue frame
+      for (const ox of [-0.36, 0.36]) for (const oy of [-0.5, 0.5]) // 2x2 panes = grid
+        bx(0.62, 0.92, 0.06, x + ox, y0 + 0.69 + oy, zf + dir * 0.13, C.glass);
       bx(1.9, 0.14, 0.18, x, y0 - 0.12, zf + dir * 0.12, C.trim);
     };
     const bayX = (z, y0, xf, dir) => {
       bx(0.1, 2.3, 1.7, xf + dir * 0.05, y0, z, C.trim);
-      bx(0.08, 2.0, 1.4, xf + dir * 0.1, y0 + 0.15, z, C.glass);
+      bx(0.07, 2.1, 1.5, xf + dir * 0.09, y0 + 0.1, z, C.vblue);
+      for (const oz of [-0.36, 0.36]) for (const oy of [-0.5, 0.5])
+        bx(0.06, 0.92, 0.62, xf + dir * 0.13, y0 + 0.69 + oy, z + oz, C.glass);
       bx(0.18, 0.14, 1.9, xf + dir * 0.12, y0 - 0.12, z, C.trim);
     };
     const nb = 30, ns = 10;
@@ -214,6 +228,7 @@ export function build(THREE, o) {
     // central screen wall with vertical fins (photo 3 perforated centre bay)
     bx(15.6, 9.6, 0.12, 0, GH, FZ + 0.04, C.dark);
     for (let k = -3; k <= 3; k++) bx(0.35, 9.6, 0.24, k * 2.2, GH, FZ + 0.14, C.trim);
+    for (let k = 1; k <= 4; k++) bx(15.6, 0.22, 0.24, 0, GH + k * 1.92, FZ + 0.14, C.trim); // GZ14: lattice rows (photo 2.jpg)
     // entrance portico: podium + treads + square columns + lintel + brown portal
     bx(11, 0.9, 1.6, 0, 0, FZ + 0.8, C.base);
     bx(9.0, 0.3, 0.45, 0, 0.6, FZ + 1.82, C.stone);
@@ -227,8 +242,11 @@ export function build(THREE, o) {
     // central clock tower: shaft -> clock stage (4 black dials) -> clerestory -> mast
     const TY = TOP;
     bx(7.6, 9.2, 7.6, 0, TY, 0, C.wall);
+    bx(8.0, 0.22, 8.0, 0, TY + 3.0, 0, C.trim);                    // GZ14 SUA-3 string courses
+    bx(8.0, 0.22, 8.0, 0, TY + 6.1, 0, C.trim);
     bx(8.2, 0.3, 8.2, 0, TY + 9.2, 0, C.trim);
     bx(9.0, 4.6, 9.0, 0, TY + 9.5, 0, C.wall);
+    bx(10.2, 0.24, 10.2, 0, TY + 13.86, 0, C.trim);                // GZ14 overhang cornice
     bx(9.6, 0.3, 9.6, 0, TY + 14.1, 0, C.trim);
     const CY = TY + 11.8;                                          // dial centre height
     const face = (a) => {
@@ -249,7 +267,10 @@ export function build(THREE, o) {
     bx(6.4, 1.5, 6.4, 0, TY + 14.4, 0, C.wall);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(0.5, 1.5, 0.5, sx * 2.9, TY + 14.4, sz * 2.9, C.trim);
     bx(5.4, 0.35, 5.4, 0, TY + 15.9, 0, C.trim);
-    cyl(0.07, 5.6, 0, TY + 16.25, 0, C.mast, 6);
+    bx(4.2, 0.5, 4.2, 0, TY + 16.25, 0, C.wall);                   // GZ14 SUA-3 stepped cap
+    bx(3.0, 0.5, 3.0, 0, TY + 16.75, 0, C.trim);
+    bx(1.8, 0.5, 1.8, 0, TY + 17.25, 0, C.wall);
+    cyl(0.07, 4.6, 0, TY + 17.75, 0, C.mast, 6);
     // SỬA-4 forecourt garden: axis walk + parterre beds + pit trees
     bx(3.6, 0.06, 2.1, 0, 0.02, FZ + 3.4, C.stone);
     for (const sx of [-1, 1]) for (const bc of [15.5, 27.5]) {
@@ -264,8 +285,10 @@ export function build(THREE, o) {
     for (const tx of [-21.5, -9, 9, 21.5]) {
       bx(1.5, 0.1, 1.5, tx, 0.02, FZ + 1.9, C.soil);
       cyl(0.2, 2.6, tx, 0.1, FZ + 1.9, C.trunk, 7);
-      sph(1.8, tx, 3.9, FZ + 1.9, C.leaf);
-      sph(1.3, tx + 0.5, 4.9, FZ + 1.6, C.leaf2);
+      sph(1.9, tx, 3.9, FZ + 1.9, C.leaf);                         // GZ14 SUA-5 dense crown
+      sph(1.45, tx + 0.9, 4.5, FZ + 1.5, C.leaf2);
+      sph(1.35, tx - 0.9, 4.6, FZ + 2.3, C.leaf);
+      sph(1.15, tx + 0.2, 5.4, FZ + 1.8, C.leaf2);
     }
     const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
     const mesh = B.mesh(mat);
