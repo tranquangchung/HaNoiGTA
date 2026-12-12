@@ -88,6 +88,7 @@ import { create as createTrafficLights } from './traffic_lights.js'; // R02
 import { create as createPm02Junctions } from './pm02_junctions.js'; // PM02: static signals + zebras + one-way signs
 import { create as createPw10Shophouses } from './pw10_shophouses.js'; // PW10: OQ trade-street facade identity
 import { create as createPr12Signs } from './pr12_signs.js'; // PR12 (WAVE 20): shop signs round 2
+import { create as createGi03Signs } from './gi03_leduan_signs.js'; // GI03 (WAVE 50): Le Duan signboards + lamps + night glow
 import { buildFarSkyline } from './far_skyline.js'; // E02: far-distance skyline
 import { buildWaterSurface } from './water_surface.js'; // [qa17-water]
 import { create as createAt06Cafe } from './at06_cafe.js'; // AT06: egg-coffee cafe, Nguyen Huu Huan
@@ -1631,7 +1632,7 @@ export async function buildOsmCity(THREE, opts) {
     createAddons(ctx) {
       const out = [];
       for (const [id, mk] of [['osmmap', createMinimap], ['osmsigns', createStreetSigns],
-        ['pw10sh', createPw10Shophouses], ['pr12signs', createPr12Signs], ['ps05market', createPs05Market], ['pu12food', createPu12Food], ['osmtl', createTrafficLights], ['pm02j', createPm02Junctions]]) {
+        ['pw10sh', createPw10Shophouses], ['pr12signs', createPr12Signs], ['ps05market', createPs05Market], ['pu12food', createPu12Food], ['osmtl', createTrafficLights], ['pm02j', createPm02Junctions], ['gi03signs', createGi03Signs]]) {
         try { const a = mk(ctx); if (a) { a.id = a.id || id; out.push(a); } }
         catch (e) { console.warn('[osm] addon off:', id, '-', e.message); }
       }
