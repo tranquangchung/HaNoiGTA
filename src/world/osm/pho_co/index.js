@@ -223,3 +223,4 @@ import './pq05.js'; // PQ05 (WAVE 19): night mode - lamp pools, Hang Ma lanterns
 import './pq06.js'; // PQ06 (WAVE 19): Hoan Kiem north edge — junction buildings, Bo Ho bus stop, kiosks, ice-cream queue
 import './pq08.js'; // PQ08 WAVE 19 OQ-round-2: St Joseph cathedral forecourt — lemon tea + wayfinding plate
 import './pq09.js'; // PQ09 dawn wet market + food alley (WAVE 19)
+import './pr06.js'; // PR06 WAVE 20 Bach Ma front gate/red doors/incense smoke/steps (ported to int/v10)
