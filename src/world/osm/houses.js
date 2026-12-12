@@ -14,6 +14,9 @@ import { mulberry32 } from '../../core/00_const.js';
 import { buildShopfronts } from './shopfront.js';
 import { buildFlags } from './flags.js';
 import { profileAt, hexOf } from './profiles.js';
+import { segAllowed } from './zones.js'; // ZN00: shop-sign / shopfront rule gate
+import { createAccessIndex, alleyPlan } from './zone_alley_default.js'; // ZP01: alley_default access index + plan
+import { tubePlan } from './zone_tube.js'; // ZP02: tube-zone restyle plan (WAVE 16; also registers the handler via index.js)
 
 const FLOOR = 3.3;      // m per floor
 const SHOP_H = 3.2;     // ground-floor shopfront band
@@ -183,7 +186,12 @@ function houseMats(THREE, TX) {
 
 // ---------------- main entry ---------------------------------------------------
 
-export function buildHouseMeshes(THREE, mats, data, colliders, ctx) {
+// N05: the building loop is chunked + yielded so a dense tile (Old Quarter,
+// up to ~2000 houses) can be sliced across frames instead of one multi-second
+// synchronous block. RNG is per-building/per-unit seeded (mulberry32 of a ring
+// hash) and poi.take() consumes in building order, so any chunking produces
+// output identical to the one-shot loop. chunk <= 0 = one pass, no yields.
+export function* houseMeshesGen(THREE, mats, data, colliders, ctx, chunk = 0) {
   ctx = ctx || {};
   const buildings = (data && data.buildings) || [];
   if (!buildings.length) return [];
@@ -200,6 +208,7 @@ export function buildHouseMeshes(THREE, mats, data, colliders, ctx) {
   const D = 1;
   const uw = 3.6;
   const roadHit = roadIndex(data.roads || []);
+  const znAcc = createAccessIndex(data.roads || []); // ZP01: main/alley access grid (built once per tile, <=1 ms densest)
   // real shop / café / hotel names (OSM POIs of this tile) -> per-tile sign atlas
   const poi = poiSigns(data.pois || []);
   const sign2 = arr();
@@ -212,8 +221,23 @@ export function buildHouseMeshes(THREE, mats, data, colliders, ctx) {
     return k >= 0 ? -k - 1 : (ur() * 16) | 0;
   };
 
-  for (const b of buildings) {
-    buildOne(b, { THREE, mats, HM, body, sign, sign2, shop, trim, roof, tanks, oq, D, uw, colliders, roadHit, pickCell, poiUV: poi.uv, segs });
+  const S = { THREE, mats, HM, body, sign, sign2, shop, trim, roof, tanks, oq, D, uw, colliders, roadHit, znAcc, pickCell, poiUV: poi.uv, segs };
+  if (chunk > 0) {
+    // N05fix: TIME-BUDGET chunks (was: fixed count with post-hoc adaptation —
+    // the first hc=32 chunk of a dense tile ran unbounded and logged the
+    // 207-241 ms sliceMsMax). Each segment builds houses until ~24 ms of work
+    // has elapsed (>= 1 house per yield), so no segment can overshoot by more
+    // than a single buildOne. Yield position does not affect output (per-
+    // building seeded RNG). `chunk` stays as the on/off switch.
+    for (let i = 0; i < n; ) {
+      const t0 = performance.now();
+      let j = i;
+      do { buildOne(buildings[j], S); j++; } while (j < n && performance.now() - t0 < 24);
+      i = j;
+      if (i < n) yield 'h';
+    }
+  } else {
+    for (const b of buildings) buildOne(b, S);
   }
 
   const out = [];
@@ -233,6 +257,11 @@ export function buildHouseMeshes(THREE, mats, data, colliders, ctx) {
   };
   mk(body, mats.wall, false);   // walls cast shadow (as before)
   mk(roof, mats.roof, false);
+  // N05fix: the epilogue used to run as ONE atomic segment (all bucket merges +
+  // sign atlas + shopfront/flag dressing). Split it at stage boundaries so each
+  // merge/dressing stage lands in its own slice segment (tagged for tileStats
+  // .sliceTags). Guarded by chunk > 0: the sync drain never yields.
+  if (chunk > 0) yield 'h_wall';
   mk(sign, HM.sign, true, true);
   if (sign2.idx.length) {
     poi.remap(sign2);
@@ -243,6 +272,7 @@ export function buildHouseMeshes(THREE, mats, data, colliders, ctx) {
     // the tile's unload disposes geometries only: free the atlas with it
     out[out.length - 1].geometry.addEventListener('dispose', () => { tex.dispose(); m2.dispose(); });
   }
+  if (chunk > 0) yield 'h_sign';
   mk(shop, HM.shop, true, true);
   mk(trim, HM.trim, true, true);
   if (tanks.length) {
@@ -270,6 +300,7 @@ export function buildHouseMeshes(THREE, mats, data, colliders, ctx) {
     out.push(im);
   }
   // vertical hanging signs, lanterns, laundry, AC, plants (instanced, shared geometry)
+  if (chunk > 0) yield 'h_dress';
   if (segs.length) {
     try {
       const sf = buildShopfronts(THREE, segs, Math.floor(hash01(String(buildings[0].ring[0])) * 1e9));
@@ -290,6 +321,15 @@ export function buildHouseMeshes(THREE, mats, data, colliders, ctx) {
     } catch (e) { /* optional */ }
   }
   return out;
+}
+
+// N05: sync drain (chunk 0 = one pass, no yields) — identical output to the
+// old monolithic buildHouseMeshes; export name kept for compatibility.
+export function buildHouseMeshes(THREE, mats, data, colliders, ctx) {
+  const it = houseMeshesGen(THREE, mats, data, colliders, ctx, 0);
+  let r = it.next();
+  while (!r.done) r = it.next();
+  return r.value;
 }
 
 // Road-segment grid for one tile: roadHit(x, z) = point lies on/next to a street
@@ -441,12 +481,16 @@ function buildOne(b, S) {
   const area = ringArea(ring);
   const bb = ringBBox(ring);
   if (S.colliders && (bb[1] - bb[0]) > 1.5 && (bb[3] - bb[2]) > 1.5)
-    S.colliders.add([bb[0] + 0.25, 0, bb[2] + 0.25], [bb[1] - 0.25, h, bb[3] - 0.25]);
+    S.colliders.add([bb[0] + 0.25, 0, bb[2] + 0.25], [bb[1] - 0.25, h, bb[3] - 0.25], ring);
   const cx = (bb[0] + bb[1]) / 2, cz = (bb[2] + bb[3]) / 2;
-  const isOQ = inOQ(cx, cz);
+  const tp = b.forceStyle === 'tube' ? tubePlan(b) : null; // ZP02: tube-zone restyle plan (engine set forceStyle via TUBE_HANDLER.style)
+  const isOQ = inOQ(cx, cz) || !!tp; // ZP02: whole old_quarter zone gets the OQ look (tiled gables, PAINT_OQ, dense decor)
   const sacred = kind === 'temple' || kind === 'church' || kind === 'cathedral' || kind === 'shrine';
   const shed = kind === 'shed' || kind === 'garage' || kind === 'roof' || kind === 'hut';
-  const isBlock = !sacred && !shed && (area > BLOCK_AREA || (b.levels || 3) > 7);
+  // ZP01: alley_default consult — applies only to rule-'default' (unzoned) restyle-able houses.
+  const zp = b.rule === 'default' ? alleyPlan(b, S.znAcc) : null;
+  if (zp) b.zoned = true;
+  const isBlock = !sacred && !shed && !tp && (area > BLOCK_AREA || (b.levels || 3) > 7); // ZP02: tube rule = wall-to-wall rows, never a block
 
   const seed = hash01(ring[0][0].toFixed(1) + ',' + ring[0][1].toFixed(1) +
     ':' + h.toFixed(1) + ':' + kind + ':' + area.toFixed(0));
@@ -473,14 +517,18 @@ function buildOne(b, S) {
     const P = facing ? profileAt((p0[0] + p1[0]) / 2 + nx * 4, (p0[1] + p1[1]) / 2 + nz * 4) : null;
     const house = !isBlock && !sacred && !shed;
     const wr = P && P.house.width;
-    const uwE = !facing ? 6 : isBlock ? 5 : wr ? wr[0] + rng() * (wr[1] - wr[0]) : S.uw + rng() * 1.3;
+    const uwE = tp ? 3 + rng() * 2 // ZP02: tube rule 3-5 m narrow fronts, wall to wall
+      : !facing ? 6 : isBlock ? 5 : wr ? wr[0] + rng() * (wr[1] - wr[0]) : S.uw + rng() * 1.3;
     const nu = Math.max(1, Math.round(len / uwE));
     for (let u = 0; u < nu; u++) {
       const t0 = u / nu, t1 = (u + 1) / nu;
       const ur = mulberry32((hash01(seed + ':' + e + ':' + u) * 2147483647) | 0);
-      let floors = pickFloors(b, ur(), isOQ, isBlock, shed, sacred);
+      const r0 = ur(); // ZP01: capture pickFloors' single draw — remap reuses it (zero extra draws, order preserved)
+      let floors = pickFloors(b, r0, isOQ, isBlock, shed, sacred);
       const fr = P && P.house.floors;
       if (fr && house && !b.levels) floors = fr[0] + Math.floor(ur() * (fr[1] - fr[0] + 0.999));
+      if (zp) floors = zp.mode === 'remap' ? zp.floors[0] + ((r0 * 3) | 0) : Math.min(floors, zp.floors[1]); // ZP01: plan wins, after profile override
+      if (tp) floors = Math.max(2, Math.min(4, tp.floors + ((ur() * 3) | 0) - 1)); // ZP02: tube rule 2-4 storeys, roofline variety per unit
       const H = SHOP_H + (floors - 1) * FLOOR;
       if (H < minH) minH = H;
       if (H > maxH) maxH = H;
@@ -511,8 +559,8 @@ function buildOne(b, S) {
       continue;
     }
     unitWalls(S, u);
-    groundDecor(S, u, isOQ, isBlock, sacred, shed);
-    if (!isBlock && !sacred && !shed && S.segs) S.segs.push({ ax: u.ax, az: u.az, bx: u.bx, bz: u.bz, floors: u.floors, nx: u.nx, nz: u.nz, P: u.P });
+    groundDecor(S, u, isOQ, isBlock, sacred, shed, zp); // ZP01: zp scales board/vert/open sign thresholds
+    if (!isBlock && !sacred && !shed && S.segs && (!zp || !zp.quiet) && segAllowed((u.ax + u.bx) / 2, (u.az + u.bz) / 2)) S.segs.push({ ax: u.ax, az: u.az, bx: u.bx, bz: u.bz, floors: u.floors, nx: u.nx, nz: u.nz, P: u.P }); // ZN00: rule gate on street-facing segs; ZP01: quiet alley segs skipped
     upperDecor(S, u, isOQ);
     u.D = isBlock ? 0 : unitDepth(u, ring);
     if (u.D) unitBody(S, u, capY);
@@ -713,7 +761,7 @@ function shelfGoods(S, u, wx, wz, len) {
   }
 }
 
-function groundDecor(S, u, isOQ, isBlock, sacred, shed) {
+function groundDecor(S, u, isOQ, isBlock, sacred, shed, zp) { // ZP01: zp = alleyPlan result (null = untouched)
   const ur = u.ur;
   const wx = (u.ax + u.bx) / 2, wz = (u.az + u.bz) / 2;
   const len = u.w;
@@ -737,12 +785,13 @@ function groundDecor(S, u, isOQ, isBlock, sacred, shed) {
   }
   const r = ur();
   const P = u.P, sh = P ? P.shops : null;
-  const vert = sh ? (sh.signStyle === 'board-over-door' ? 0.04 : 0.36) : (isOQ ? 0.3 : 0.16) * S.D + 0.06;
-  const board = sh && sh.signStyle === 'hanging-vertical' ? 0.5 : 0.85;
+  const ss = zp && zp.signScale || 1.0; // ZP01: signScale — alleys 0.2 (few signs), main streets 1.0 (thresholds only; draw order untouched)
+  const vert = (sh ? (sh.signStyle === 'board-over-door' ? 0.04 : 0.36) : (isOQ ? 0.3 : 0.16) * S.D + 0.06) * ss;
+  const board = (sh && sh.signStyle === 'hanging-vertical' ? 0.5 : 0.85) * ss;
   const pAwn = sh ? sh.awning : (isOQ ? 0.55 : 0.32) * S.D + 0.15;
   const pPlant = P ? P.house.plants * 0.8 : 0.13 * S.D + 0.02;
   // daytime Old Quarter: nearly every ground floor is trading
-  const open = r < (sh ? Math.min(0.95, sh.open * (isOQ ? 1.35 : 1.1)) : (isOQ ? 0.8 : 0.5)) * (S.D < 1 ? 0.85 : 1);
+  const open = r < (sh ? Math.min(0.95, sh.open * (isOQ ? 1.35 : 1.1)) : (isOQ ? 0.8 : 0.5)) * (S.D < 1 ? 0.85 : 1) * ss; // ZP01
   const shut = !open && r < 0.85;
   if (open) {
     shopQuad(S.shop, u, wx, wz, len - 0.7, 0.15, 2.35, 0.06, [0.95, 0.95, 0.92]);

@@ -1,7 +1,7 @@
 // Street profiles of group C (format: profiles.js). Add one import per street:
 //   import hangDao from './hang-dao.js';
 //   export default [hangDao];
-// Only the owner of group C edits this file.
+// Only the Qwen worker owning group C edits this file.
 import phanDinhPhung from './phan-dinh-phung.js';
 import hungVuong from './hung-vuong.js';
 import dienBienPhu from './dien-bien-phu.js';
@@ -40,4 +40,6 @@ import nguXa from './ngu-xa.js';
 import kimMaThuong from './kim-ma-thuong.js';
 import kimHoa from './kim-hoa.js';
 import giangVanMinh from './giang-van-minh.js';
-export default [nguXa, hoeNhai, cuaBac, loDuc, hangChuoi, tonDucThang, kimMa, giangVo, doiCan, liuGiai, vanCao, thuyKhue, yenPhu, phungHung, lyNamDe, nguyenDu, quangTrung, tranHungDao, tranNhatDuat, lacLongQuan, buoi, tranVu, quanThanh, thanhNien, nguyenThaiHoc, leDuan, tranPhu, hoangDieu, dienBienPhu, phanDinhPhung, hungVuong, kimMaThuong, kimHoa, giangVanMinh];
+import khamThien from './kham-thien.js';
+import choKhamThien from './cho-kham-thien.js';
+export default [nguXa, hoeNhai, cuaBac, loDuc, hangChuoi, tonDucThang, kimMa, giangVo, doiCan, liuGiai, vanCao, thuyKhue, yenPhu, phungHung, lyNamDe, nguyenDu, quangTrung, tranHungDao, tranNhatDuat, lacLongQuan, buoi, tranVu, quanThanh, thanhNien, nguyenThaiHoc, leDuan, tranPhu, hoangDieu, dienBienPhu, phanDinhPhung, hungVuong, kimMaThuong, kimHoa, giangVanMinh, khamThien, choKhamThien];

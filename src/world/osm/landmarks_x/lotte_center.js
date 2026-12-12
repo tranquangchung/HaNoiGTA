@@ -32,6 +32,8 @@ const C = {
   white:   0xe3e6e4,  // crown band, parapets, canopy
   dark:    0x1a1e22,  // entrance portal, shadow gaps
   green:   0x46603f,  // podium planters
+  bronze:   0xb49b78, // WL23: beige/bronze core band (photo 2.jpg)
+  bronzeDk: 0x8f7a55, // WL23: thin secondary seam stripe
 };
 
 export const META = {
@@ -123,6 +125,16 @@ export function build(THREE, opts = {}) {
     const fz = TZ - 11 + j * 11;
     box(1.7, TH, 1.1, TX + TW / 2 + 0.5, TB, fz, C.fin);
     box(1.7, TH, 1.1, TX - TW / 2 - 0.5, TB, fz, C.fin);
+  }
+  // WL23 (photo 2.jpg): the real tower reads as blue-green glass with a wide
+  // beige/bronze vertical core band mid-facade on the LONG faces plus a thin
+  // secondary seam stripe; mullions stay light steel. Bands protrude 0.4 m
+  // from the glass, stay inside the META footprint (colliders untouched) and
+  // merge into the same single-material bucket (+0 draw calls after the
+  // landmarks_x mergeByMaterial collapse). Logo at top NOT added: brand mark.
+  for (const sz of [-1, 1]) {
+    box(9, TH, 0.6, TX + 6, TB, TZ + sz * (TD / 2 + 0.1), C.bronze);
+    box(2.2, TH, 0.5, TX - 26, TB, TZ + sz * (TD / 2 + 0.05), C.bronzeDk);
   }
 
   // serviced-apartment wing, low block on the deck's right side

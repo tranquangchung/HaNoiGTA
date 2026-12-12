@@ -8,7 +8,7 @@ const canvas = document.getElementById('game');
 const uiRoot = document.getElementById('ui');
 const qs = new URLSearchParams(location.search);
 // ?map=osm — real-Hanoi city streamed from OpenStreetMap tiles (see world/osm/index.js).
-// Coordinate-bound addons/missions are skipped in this mode (listed in the OSM notes).
+// Coordinate-bound addons/missions are skipped in this mode (listed in QWEN_DONE_osm.txt).
 const osmMode = qs.get('map') === 'osm';
 
 // low-FX mode: explicit ?lowfx=1, or coarse pointer / small screen / weak device
@@ -17,7 +17,7 @@ const lowfx = qs.has('lowfx')
   || Math.min(window.innerWidth, window.innerHeight) < 500
   || (navigator.deviceMemory !== undefined && navigator.deviceMemory < 4);
 
-const state = { started: false, paused: false, lang: 'vi', t: 0, dayT: 0.32, muted: false };
+const state = { started: false, paused: false, lang: 'vi', t: 0, dayT: 0.1, muted: false };
 const input = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0,
   mouseDx: 0, mouseDy: 0 };
 
@@ -31,7 +31,9 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(KIT.fogDay, 0.0013);
-const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2600);
+// PZ01 (B-CT1): near 0.1 -> 0.5 = 5x depth precision at distance (house
+// flicker/see-through). FPV restores near 0.1 per frame in core/30_player.js.
+const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 2600);
 camera.position.set(0, 3, 10);
 
 function resize() {
@@ -292,7 +294,7 @@ async function boot() {
     ctx.hud.showTitle(() => startGame()); }
   // missions run under ?map=osm too: they read city.pois (oq/turtle/tayLake/
   // longBien/baDinh/trainSt/lanterns/marketSpots + roads.rings), all derived
-  // from real OSM places in build.mjs — see the OSM notes for the rest
+  // from real OSM places in build.mjs — see QWEN_DONE_osm.txt for the rest
   if (mMis) ctx.missions = mMis.createMissions(ctx);
   if (mAudio) ctx.audio = mAudio.createAudio();
   if (mDemo) ctx.demo = mDemo.createDemo(ctx);
@@ -433,7 +435,7 @@ const H = 1 / 60;
 let acc = 0, last = performance.now();
 function step(h) {
   state.t += h;
-  state.dayT += h / TUN.dayLen;
+  state.dayT += h / TUN.dayLen * (state.dayT >= 0.5 ? TUN.nightSpeed : 1);
   // count whole days so the weather gets a running clock (its rain schedule
   // is rolled per day; a clock that wraps daily replays the same day forever)
   if (state.dayT >= 1) { state.dayT -= 1; state.dayN = (state.dayN || 0) + 1; }

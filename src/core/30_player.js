@@ -245,6 +245,14 @@ export function createPlayer(THREE, city, opts) {
         // auto-follow vehicle heading while driving, unless mouse used recently
         if (!state.onFoot && state.speed > 2.5 && this.t - this.lastMouseT > 2.0)
           this.yaw += angDiff(this.yaw, state.heading) * (1 - Math.exp(-1.7 * dt));
+        // PZ01 (B-CT1): near plane per mode. Chase/free camera never gets
+        // closer than 2.4 m to geometry (dist damps to 4.4/5.4 m), so near
+        // 0.5 buys 5x depth precision at distance (z-fight safe range grows
+        // 183 -> 409 m at epsilon 0.02). FPV keeps 0.1: the camera sits 42 cm
+        // ahead of the head and body radius is 0.35 m, so 0.5 would clip walls
+        // the player faces within ~0.9 m — a new see-through bug in alleys.
+        const wantNear = this.fpv ? 0.1 : 0.5;
+        if (cam.near !== wantNear) { cam.near = wantNear; cam.updateProjectionMatrix(); }
         if (this.fpv) {
           // first-person (batch 2026-12-09): camera at head + 42 cm forward,
           // look along yaw; pitch clamped to a sane eye range (orbit pitch
@@ -306,6 +314,24 @@ export function createPlayer(THREE, city, opts) {
   const loco = { yawRate: 0, accF: 0, prevSpd: 0, lean: 0, pitch: 0,
     landT: 0, landAmp: 0, yOff: 0, prevY: 0 };
   const LAND_DUR = 0.24;
+  const boxed = { x: 0, z: 0, t: 0, f: 0, b: 0, next: 0 };
+  const boxProbe = { x: 0, y: 0, z: 0, vx: 0, vz: 0 };
+  // no way out: less than 0.8 m of free movement in every direction
+  function isBoxedIn() {
+    const onBike = !state.onFoot && state.vehicle;
+    const n = onBike ? 2 : 12, r = onBike ? 0.55 : 0.35;
+    for (let i = 0; i < n; i++) {
+      const a = onBike ? state.heading + i * Math.PI : i / n * Math.PI * 2;
+      boxProbe.x = state.x; boxProbe.z = state.z; boxProbe.y = state.y;
+      for (let k = 0; k < 24; k++) {
+        boxProbe.vx = boxProbe.vz = 0;
+        boxProbe.x += Math.sin(a) * 0.08; boxProbe.z += Math.cos(a) * 0.08;
+        collideCircle(boxProbe, r);
+      }
+      if (Math.hypot(boxProbe.x - state.x, boxProbe.z - state.z) > 0.8) return false;
+    }
+    return true;
+  }
   function resetMotion() {   // teleports / mount / dismount / respawn
     loco.yawRate = 0; loco.accF = 0; loco.prevSpd = 0; loco.lean = 0; loco.pitch = 0;
     loco.landT = 0; loco.yOff = 0; loco.prevY = state.y;
@@ -318,7 +344,7 @@ export function createPlayer(THREE, city, opts) {
   // deck-follow (bridge fix, 2026-12-09): surface height under a point — 0
   // everywhere except the bridge corridors (city.groundY). Worlds without
   // groundY fall back to flat, so behaviour is unchanged there.
-  const groundAt = (x, z) => (city && typeof city.groundY === 'function') ? city.groundY(x, z) : 0;
+  const groundAt = (x, z, y0) => (city && typeof city.groundY === 'function') ? city.groundY(x, z, y0) : 0; // DR13: forwards caller height (y-gate)
 
   function attachVehicle(v) {
     state.vehicle = v;
@@ -327,7 +353,7 @@ export function createPlayer(THREE, city, opts) {
     if (pchar) { if (pchar.hat) pchar.hat.visible = true; }
     else ch.wearHelmet();
     state.vx = state.vz = state.vy = 0;
-    state.y = groundAt(state.x, state.z);   // deck-follow: mount at surface height
+    state.y = groundAt(state.x, state.z, state.y);   // DR13: mount forwards player height - no snap onto a deck above a grade crossing
     state.radius = v.dims.r;
     player.camera.dist = Math.max(player.camera.dist, 5.0);
     resetMotion();
@@ -347,7 +373,7 @@ export function createPlayer(THREE, city, opts) {
     state.radius = 0.35;
     v.state.occupied = false;
     state.vx = state.vz = state.vy = 0;
-    state.y = groundAt(state.x, state.z);   // deck-follow: dismount at surface height
+    state.y = groundAt(state.x, state.z, state.y);   // DR13: dismount forwards player height - same defect family as mount
     resetMotion();
     player.camera.snap = true;
   }
@@ -406,6 +432,7 @@ export function createPlayer(THREE, city, opts) {
     const v = state.vehicle;
     if (v) {
       v.state.x = x; v.state.z = z;
+      v.state.y = state.y;   // DR13: placed height - a stale y would close the deck's y-gate after teleport
       if (heading !== undefined) v.state.heading = state.heading;
       v.state.vx = v.state.vz = 0;
       v.state.speed = 0;
@@ -727,7 +754,7 @@ export function createPlayer(THREE, city, opts) {
         state.vy -= 16 * dt;
         state.y += state.vy * dt;
         // deck-follow: land on the surface underfoot (bridge decks), not 0
-        const gyl = groundAt(state.x, state.z);
+        const gyl = groundAt(state.x, state.z, state.y); // DR13: y-gate (falls >2.5 m above a deck pass through it - documented trade)
         if (state.y <= gyl) {
           // landing squash amplitude from impact speed (natural-movement)
           loco.landAmp = clamp(-state.vy / 9, 0.25, 1); loco.landT = LAND_DUR;
@@ -739,9 +766,9 @@ export function createPlayer(THREE, city, opts) {
       state.z += state.vz * dt;
       const hitInfo = { kind: 'wall', speed: 0, x: state.x, z: state.z };
       const hit = collideCircle(state, 0.35, hitInfo);
-      if (hit > 0) {
+      if (hit > 1.2) {
         state.vx *= 0.4; state.vz *= 0.4;
-        if (hit > 1.2) applyImpact(ctx, state, hitInfo);   // bump: sound + camera contract
+        applyImpact(ctx, state, hitInfo);   // bump: sound + camera contract
       }
       if (knock && state.speed > 3) knock.checkCircle(state.x, state.z, 0.5, state.speed);
 
@@ -799,7 +826,7 @@ export function createPlayer(THREE, city, opts) {
       // deck-follow (bridge fix): stay glued to the surface underfoot — walk
       // up ramps/decks, and step off edges (drop > 0.35 m) into a real fall
       if (state.onGround) {
-        const gy = groundAt(state.x, state.z);
+        const gy = groundAt(state.x, state.z, state.y); // DR13: y-gate walk-glue
         if (gy >= state.y) state.y = gy;
         else if (state.y - gy > 0.35) state.onGround = false;
         else state.y = gy;
@@ -953,6 +980,7 @@ export function createPlayer(THREE, city, opts) {
     // the water is not "falling in", so the net skips them.
     if (city && typeof city.waterAt === 'function' &&
         !(state.vehicle && state.vehicle.onWater) &&
+        !(city.roads && city.roads.onRoad && city.roads.onRoad(state.x, state.z)) &&
         city.waterAt(state.x, state.z, state.y)) {
       const sh = typeof city.shoreNear === 'function'
         ? city.shoreNear(state.x, state.z) : null;
@@ -1026,6 +1054,25 @@ export function createPlayer(THREE, city, opts) {
       if (state.onFoot && !state.dead) attackPose();
     }
     if (knock) knock.update(dt);
+
+    // boxed in by walls: pushing a key for a second without getting anywhere
+    // puts the player back on the nearest street
+    if (!apCmd && !state.dead && !(state.vehicle && state.vehicle.onWater)) {
+      const fwd = input.f, back = input.b;
+      const held = fwd || back || (state.onFoot && (input.left || input.right));
+      if (held && Math.hypot(state.x - boxed.x, state.z - boxed.z) < 0.4) {
+        boxed.t += dt; boxed.next -= dt;
+        if (fwd) boxed.f += dt;
+        if (back) boxed.b += dt;
+        if (boxed.t > 1 && boxed.next <= 0) {
+          boxed.next = 0.5;
+          if ((!state.onFoot && boxed.f > 0.8 && boxed.b > 0.8) || isBoxedIn()) {
+            const rp = city && city.roads && city.roads.nearest ? city.roads.nearest(state.x, state.z) : null;
+            if (rp && rp.d < 150) player.teleport(rp.x, rp.z);
+          }
+        }
+      } else if (held) { boxed.x = state.x; boxed.z = state.z; boxed.t = boxed.f = boxed.b = boxed.next = 0; }
+    }
 
     // first-person: hide the rider rig so the POV camera sits "in" the head
     group.visible = !player.camera.fpv;

@@ -1,6 +1,6 @@
 // Phố Hàng Khay — nhóm B phố 3. Data game: cls 2, ~171 m, chạy đông-tây
 // (x ≈ +45..-53, z ≈ +326..356), phía nam hồ Gươm trong khu Pháp. Ảnh thật:
-// KHÔNG tải được từ máy này (egress block, xem reference notes) — hồ sơ theo
+// KHÔNG tải được từ máy này (egress block, xem REF_NOTES_streetB.md) — hồ sơ theo
 // đặc trưng khu Pháp + vị trí trong game; đối chiếu bằng ảnh game 2 vòng.
 export default {
   name: 'Phố Hàng Khay',

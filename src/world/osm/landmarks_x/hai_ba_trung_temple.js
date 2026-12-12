@@ -47,6 +47,7 @@ const C = {
   tileLt: [0.33, 0.29, 0.25], stone: [0.62, 0.60, 0.55], stoneDk: [0.48, 0.46, 0.42],
   conc: [0.70, 0.68, 0.63], dark: [0.10, 0.09, 0.08], gold: [0.82, 0.63, 0.22],
   wood: [0.48, 0.27, 0.17], leaf: [0.27, 0.45, 0.22], leafDk: [0.20, 0.34, 0.17],
+  lawn: [0.30, 0.45, 0.25],
   trunk: [0.35, 0.26, 0.18], bronze: [0.36, 0.32, 0.22], water: [0.24, 0.40, 0.42],
 };
 function acc() { return { p: [], n: [], c: [], u: [] }; }
@@ -119,6 +120,11 @@ export function build(THREE, o) {
     boxT(A, 0, 0, 0, W - 1.2, 0.12, D - 0.9, C.conc);
     for (let i = 0; i < 2; i++)
       boxT(A, 0, 0, 7.4 - i * 0.65, gy + 1.0 - i * 0.3, 0.12, 0.65, C.stoneDk);
+    // Y08 realism: planted lawn strips along the side walls + darker flagstone
+    // processional axis gate -> hạ điện (real delta-temple courts = flags+green)
+    for (const s of [-1, 1])
+      boxT(A, s * 19.6, 0.12, 1.5, 3.0, 0.1, 7.0, C.lawn);
+    boxT(A, 0, 0.12, 2.6, 2.6, 0.06, 9.6, C.stoneDk);
     // ---- bronze incense burner (lư) + four trees ----
     boxT(A, 0, 0.12, 6.1, 1.7, 0.9, 1.7, C.stoneDk);
     boxT(A, 0, 1.02, 6.1, 2.1, 0.34, 2.1, C.bronze);
@@ -134,6 +140,12 @@ export function build(THREE, o) {
     boxT(A, 0, 0.97, -4.6, 16.2, 0.2, 5.8, C.stoneDk);
     for (let i = 0; i < 3; i++)
       boxT(A, 0, 0.12, -1.0 - i * 0.55, 4.4 - i * 0.4, 0.28, 0.55, C.stoneDk);
+    // Y08: stone balustrade flanking the podium steps (real temples have them)
+    for (const s of [-1, 1]) {
+      boxT(A, s * 5.6, 0.97, -1.62, 5.2, 0.14, 0.24, C.stoneDk);
+      for (let k = 0; k < 3; k++)
+        boxT(A, s * (3.5 + k * 2.0), 0.97, -1.62, 0.22, 0.62, 0.22, C.stone);
+    }
     hall(A, 0, -4.6, 1.17, 14.5, 5.6, 4.2, 1.0, true);
     // ---- east: bia shrine (stele pavilion) ----
     boxT(A, 17.6, 0, -4.6, 5.6, 0.45, 5.6, C.stone);

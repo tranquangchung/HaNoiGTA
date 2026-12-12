@@ -87,6 +87,7 @@ function full(p, d) {
 const CELL = 32;
 let names = [], grid = null;
 const lines = []; // [nameIdx, pts] of every named road polyline
+const DUAL = new Set(); // nameIdxs genuinely mapped as two parallel carriageways (Z08: per-street, censused once in setStreetIndex)
 
 export function setStreetIndex(json) {
   grid = new Map(); lines.length = 0;
@@ -117,6 +118,29 @@ export function setStreetIndex(json) {
       pts.push([x, z]);
     }
   }
+  // Z08: per-name dual-carriageway census. A street renders half-width only
+  // when the MAJORITY of samples along its own polylines actually find a
+  // parallel same-name partner 5-25 m away; the old per-point test flipped
+  // width at junctions/divergences, so one street showed two widths at once.
+  DUAL.clear();
+  const cen = new Map(); // ni -> [samples, fired], aggregated over ALL lines of the name
+  for (const [ni, pts] of lines) {
+    const p = BY_NAME.get(normName(names[ni] || ''));
+    if (!p || !p.roadWidth || p.roadWidth < 9) continue;
+    let acc = cen.get(ni);
+    if (!acc) cen.set(ni, (acc = [0, 0]));
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const ax = pts[i][0], az = pts[i][1], bx = pts[i + 1][0], bz = pts[i + 1][1];
+      const k = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 10));
+      for (let t = 0; t < k; t++) {
+        const x = ax + ((bx - ax) * (t + 0.5)) / k, z = az + ((bz - az) * (t + 0.5)) / k;
+        const best = bestSegAt(x, z);
+        acc[0]++;
+        if (best && best[4] === ni && dualFireAt(x, z, best)) acc[1]++;
+      }
+    }
+  }
+  for (const [ni, [n, fired]] of cen) if (n && fired >= n / 2) DUAL.add(ni);
 }
 
 function segD2(s, x, z) {
@@ -125,6 +149,35 @@ function segD2(s, x, z) {
   const t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L2));
   const px = s[0] + dx * t - x, pz = s[1] + dz * t - z;
   return px * px + pz * pz;
+}
+
+// nearest named-road segment within 3 m of (x,z), or null (same scan roadWidthAt uses)
+function bestSegAt(x, z) {
+  const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
+  let best = null, bd = 9;
+  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++)
+    for (const s of grid.get(i * 92821 + j) || []) {
+      const d = segD2(s, x, z);
+      if (d < bd) { bd = d; best = s; }
+    }
+  return best;
+}
+
+// is there a parallel same-name partner segment 5-25 m beside (x,z)?
+// exact copy of the old per-point dual-carriageway test; the setStreetIndex
+// census runs it once per street instead of per query point (Z08)
+function dualFireAt(x, z, best) {
+  const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
+  const ux = best[2] - best[0], uz = best[3] - best[1], L = Math.hypot(ux, uz) || 1;
+  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++)
+    for (const s of grid.get(i * 92821 + j) || []) {
+      const d = segD2(s, x, z);
+      if (s[4] !== best[4] || d < 25 || d >= 625) continue;
+      const vx = s[2] - s[0], vz = s[3] - s[1], l = Math.hypot(vx, vz) || 1;
+      const lat = Math.abs((s[0] - x) * uz - (s[1] - z) * ux) / L; // sideways distance
+      if (Math.abs(ux * vx + uz * vz) / (L * l) > 0.94 && lat > 5) return true;
+    }
+  return false;
 }
 
 // nearest named street within maxD metres -> its name (or null)
@@ -153,27 +206,33 @@ export function profileAt(x, z) {
 
 // Carriageway width (m) the street's profile gives the road through (x,z), or 0.
 // OSM ways carry a flat default; a street mapped as two one-way carriageways gets
-// half the width on each.
+// half the width on each. The dual verdict is per STREET (DUAL, censused once in
+// setStreetIndex by majority along the street's own polylines) so a street
+// renders one width along its whole length instead of flipping at junctions.
 export function roadWidthAt(x, z) {
   if (!grid) return 0;
-  const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL), near = [];
-  let best = null, bd = 9;
+  const best = bestSegAt(x, z);
+  const p = best && BY_NAME.get(normName(names[best[4]]));
+  if (!p || !p.roadWidth) return 0;
+  return Math.max(3, Math.min(14, DUAL.has(best[4]) && p.roadWidth >= 9 ? p.roadWidth / 2 : p.roadWidth));
+}
+
+// Nearest road at (x,z): [distance m, drawn width m]. Width follows index.js:
+// profiled streets get roadWidthAt (dual carriageways halved, clamped [3,14]),
+// everything else keeps the OSM default 5 the renderer draws. Used by the tree
+// planter to keep trunks off carriageways at junctions (Z05).
+export function roadAt(x, z) {
+  if (!grid) return [Infinity, 0];
+  const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
+  let best = null, bd = Infinity;
   for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++)
     for (const s of grid.get(i * 92821 + j) || []) {
       const d = segD2(s, x, z);
       if (d < bd) { bd = d; best = s; }
-      if (d < 625) near.push([s, d]);
     }
-  const p = best && BY_NAME.get(normName(names[best[4]]));
-  if (!p || !p.roadWidth) return 0;
-  const ux = best[2] - best[0], uz = best[3] - best[1], L = Math.hypot(ux, uz) || 1;
-  const dual = near.some(([s, d]) => {
-    if (s[4] !== best[4] || d < 25) return false;
-    const vx = s[2] - s[0], vz = s[3] - s[1], l = Math.hypot(vx, vz) || 1;
-    const lat = Math.abs((s[0] - x) * uz - (s[1] - z) * ux) / L; // sideways distance
-    return Math.abs(ux * vx + uz * vz) / (L * l) > 0.94 && lat > 5;
-  });
-  return Math.max(3, Math.min(14, dual && p.roadWidth >= 9 ? p.roadWidth / 2 : p.roadWidth));
+  if (!best) return [Infinity, 0];
+  const w = roadWidthAt((best[0] + best[2]) / 2, (best[1] + best[3]) / 2);
+  return [Math.sqrt(bd), w || 5];
 }
 
 // all street names / every road polyline of one name index (osm/lookup.js)
@@ -191,7 +250,7 @@ export function treeLines(min = 0.5) {
     // roadWidth the road keeps its OSM default width, so fall back to that
     const mid = pts[pts.length >> 1];
     const width = roadWidthAt(mid[0], mid[1]) || p.roadWidth || 10;
-    out.push({ pts, width, trees: p.street.trees });
+    out.push({ pts, width, trees: p.street.trees, name: names[ni] });
   }
   return out;
 }

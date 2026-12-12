@@ -162,7 +162,11 @@ export function buildProps(THREE, city, opts = {}) {
   group.add(noCast(lanMesh));
 
   // ================= street-lamp heads + additive night glow =================
-  const poles = (city && city.lightsPoles) || [];
+  // MP11: OSM lightsPoles are traffic-signal poles (5.4 m, drawn by 25_traffic),
+  // not street lamps -- skip this section there or 7.1 m lamp heads would float
+  // above them. OSM street lighting comes from buildStreetLamps/lamps_main.
+  const poles = (city && city.lightsPoles && city.group && city.group.name !== 'city-osm')
+    ? city.lightsPoles : [];
   const headGeo = new THREE.BoxGeometry(0.36, 0.15, 0.36);
   const headMat = new THREE.MeshStandardMaterial({
     color: 0x8a8f96, emissive: 0xffd9a0, emissiveIntensity: 0.4, roughness: 0.4, metalness: 0.4,

@@ -16,5 +16,5 @@ export default {
   },
   street: { trees: 0.7, wires: 0.35 },
   landmarks: ['Biệt thự tường bao cây xanh', 'Gần Hồ Gươm ở phía đông'],
-  notes: 'Phố kiểu Pháp: biệt thự 2-5 tầng màu kem cửa chớp, hàng cây xanh dày hai bên lề, shop cà phê/văn phòng thưa, ít dây điện.',
+  notes: 'Phố kiểu Pháp: biệt thự 2-5 tầng màu kem cửa chớp, hàng cây xanh dày hai bên lề, shop cà phê/văn phòng thưa, ít dây điện. PH37 (decor identity): phố biệt thự yên tĩnh — decor 68 mục (9 panel gốm mosaic lát lề, 4 ghế đá đầu phía đông hướng Hồ Gươm, 2 bus stop, biển hiệu muted thưa, chậu cây, xe máy lề, 3 quán nhỏ); house mix fr_villa 0.60 + gv 0.24 + md_tube 0.16.',
 };

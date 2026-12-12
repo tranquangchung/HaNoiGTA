@@ -1,155 +1,468 @@
 {
  "items": [
   {
-   "kind": "scooter",
+   "kind": "menu_board",
    "seg": 0,
-   "t": 0.4029,
-   "side": 1,
-   "off": 0.51,
-   "scale": 1.22,
-   "color": "#5a5d63"
+   "t": 0.289,
+   "side": -1,
+   "off": 0.44,
+   "scale": 1.09
   },
   {
-   "kind": "table",
+   "kind": "plant",
    "seg": 0,
-   "t": 0.212,
+   "t": 0.798,
    "side": -1,
-   "off": 1.06,
-   "yaw": 0.12,
-   "scale": 1.11
+   "off": 0.55,
+   "scale": 1.1
+  },
+  {
+   "kind": "sign",
+   "seg": 0,
+   "t": 0.399,
+   "side": -1,
+   "off": 0.22,
+   "y": 3.89,
+   "scale": 1.19,
+   "color": "#2f4a6a"
   },
   {
    "kind": "stool",
    "seg": 0,
-   "t": 0.2758,
+   "t": 0.588,
    "side": -1,
-   "off": 1.19,
-   "yaw": 0.07,
-   "scale": 0.99,
-   "color": "#c8453a"
-  },
-  {
-   "kind": "lantern",
-   "seg": 0,
-   "t": 0.2257,
-   "side": -1,
-   "off": 0.79,
-   "y": 3.6,
+   "off": 0.41,
    "scale": 1.02,
-   "color": "#c8453a"
+   "color": "#2f4a6a"
   },
   {
-   "kind": "menu_board",
+   "kind": "table",
    "seg": 0,
-   "t": 0.6249,
+   "t": 0.654,
    "side": -1,
-   "off": 1.4,
-   "yaw": -0.1,
-   "scale": 0.98
+   "off": 0.53
   },
   {
    "kind": "plant",
-   "seg": 2,
-   "t": 0.7711,
+   "seg": 0,
+   "t": 0.727,
    "side": 1,
-   "off": 0.93,
-   "scale": 0.9
+   "off": 0.49,
+   "scale": 0.96
   },
   {
-   "kind": "sign",
-   "seg": 2,
-   "t": 0.7463,
+   "kind": "stool",
+   "seg": 0,
+   "t": 0.569,
    "side": 1,
-   "off": 1.17,
-   "y": 4.5,
-   "yaw": 0.11,
-   "scale": 1.15,
-   "color": "#7a3a2a"
+   "off": 0.49,
+   "scale": 0.99,
+   "color": "#2f4a6a"
+  },
+  {
+   "kind": "menu_board",
+   "seg": 1,
+   "t": 0.19,
+   "side": -1,
+   "off": 0.37,
+   "scale": 1.1
+  },
+  {
+   "kind": "scooter",
+   "seg": 1,
+   "t": 0.891,
+   "side": -1,
+   "off": 1.12,
+   "scale": 0.96,
+   "color": "#8a2a1e"
+  },
+  {
+   "kind": "stool",
+   "seg": 1,
+   "t": 0.623,
+   "side": -1,
+   "off": 0.44,
+   "scale": 1.03,
+   "color": "#5a7a5a"
+  },
+  {
+   "kind": "table",
+   "seg": 1,
+   "t": 0.685,
+   "side": -1,
+   "off": 0.58
+  },
+  {
+   "kind": "plant",
+   "seg": 1,
+   "t": 0.507,
+   "side": 1,
+   "off": 0.4,
+   "scale": 1.14
+  },
+  {
+   "kind": "scooter",
+   "seg": 1,
+   "t": 0.881,
+   "side": 1,
+   "off": 0.96,
+   "scale": 1.01,
+   "color": "#8a2a1e"
+  },
+  {
+   "kind": "table",
+   "seg": 1,
+   "t": 0.628,
+   "side": 1,
+   "off": 0.8
+  },
+  {
+   "kind": "lantern",
+   "seg": 2,
+   "t": 0.573,
+   "side": -1,
+   "off": 0.29,
+   "y": 3.27,
+   "scale": 0.88,
+   "color": "#e8b23e"
   },
   {
    "kind": "menu_board",
    "seg": 2,
-   "t": 0.7491,
+   "t": 0.241,
    "side": -1,
-   "off": 1.24,
-   "yaw": 0.19,
+   "off": 0.28,
    "scale": 1.08
   },
   {
-   "kind": "table",
-   "seg": 3,
-   "t": 0.4227,
-   "side": 1,
-   "off": 1.44,
-   "yaw": 0.07,
-   "scale": 1.02
+   "kind": "scooter",
+   "seg": 2,
+   "t": 0.899,
+   "side": -1,
+   "off": 0.95,
+   "scale": 0.96,
+   "color": "#6a6a6a"
+  },
+  {
+   "kind": "sign",
+   "seg": 2,
+   "t": 0.207,
+   "side": -1,
+   "off": 0.1,
+   "y": 3.13,
+   "scale": 1.1,
+   "color": "#2f4a6a"
   },
   {
    "kind": "stool",
-   "seg": 3,
-   "t": 0.4086,
+   "seg": 2,
+   "t": 0.292,
+   "side": -1,
+   "off": 0.67,
+   "scale": 1.03,
+   "color": "#2f4a6a"
+  },
+  {
+   "kind": "scooter",
+   "seg": 2,
+   "t": 0.933,
    "side": 1,
-   "off": 0.4,
-   "yaw": -0.06,
-   "scale": 0.93,
-   "color": "#27ae60"
+   "off": 0.89,
+   "scale": 1.01,
+   "color": "#3a3d42"
+  },
+  {
+   "kind": "stool",
+   "seg": 2,
+   "t": 0.524,
+   "side": 1,
+   "off": 0.54,
+   "scale": 0.95,
+   "color": "#5a7a5a"
   },
   {
    "kind": "lantern",
    "seg": 3,
-   "t": 0.3859,
-   "side": 1,
-   "off": 1.14,
-   "y": 3.5,
+   "t": 0.825,
+   "side": -1,
+   "off": 0.34,
+   "y": 3.37,
    "scale": 0.91,
-   "color": "#d9453a"
+   "color": "#e8b23e"
+  },
+  {
+   "kind": "plant",
+   "seg": 3,
+   "t": 0.737,
+   "side": -1,
+   "off": 0.32,
+   "scale": 0.98
   },
   {
    "kind": "scooter",
-   "seg": 4,
-   "t": 0.3053,
+   "seg": 3,
+   "t": 0.953,
    "side": -1,
-   "off": 0.2,
-   "scale": 1.09,
-   "color": "#7a4a68"
+   "off": 0.84,
+   "scale": 0.96,
+   "color": "#8a2a1e"
   },
   {
-   "kind": "sign",
-   "seg": 4,
-   "t": 0.3128,
+   "kind": "table",
+   "seg": 3,
+   "t": 0.67,
    "side": -1,
-   "off": 1.44,
-   "y": 4.6,
-   "yaw": -0.12,
-   "scale": 1.19,
-   "color": "#3a5a3f"
+   "off": 0.52
   },
   {
-   "kind": "plant",
-   "seg": 6,
-   "t": 0.8911,
+   "kind": "menu_board",
+   "seg": 3,
+   "t": 0.195,
    "side": 1,
-   "off": 1.73,
-   "scale": 1.25
+   "off": 0.29,
+   "scale": 0.91
+  },
+  {
+   "kind": "scooter",
+   "seg": 3,
+   "t": 0.901,
+   "side": 1,
+   "off": 1.06,
+   "scale": 0.99,
+   "color": "#8a2a1e"
+  },
+  {
+   "kind": "sign",
+   "seg": 3,
+   "t": 0.375,
+   "side": 1,
+   "off": 0.28,
+   "y": 3.2,
+   "scale": 1.12,
+   "color": "#f0ead8"
+  },
+  {
+   "kind": "stool",
+   "seg": 3,
+   "t": 0.599,
+   "side": 1,
+   "off": 0.45,
+   "scale": 0.91,
+   "color": "#5a7a5a"
+  },
+  {
+   "kind": "table",
+   "seg": 4,
+   "t": 0.57,
+   "side": -1,
+   "off": 0.63
+  },
+  {
+   "kind": "plant",
+   "seg": 4,
+   "t": 0.552,
+   "side": 1,
+   "off": 0.5,
+   "scale": 1.12
+  },
+  {
+   "kind": "stool",
+   "seg": 4,
+   "t": 0.607,
+   "side": 1,
+   "off": 0.48,
+   "scale": 0.93,
+   "color": "#8a6b52"
+  },
+  {
+   "kind": "stool",
+   "seg": 5,
+   "t": 0.688,
+   "side": -1,
+   "off": 0.48,
+   "scale": 1.04,
+   "color": "#8a6b52"
+  },
+  {
+   "kind": "table",
+   "seg": 5,
+   "t": 0.431,
+   "side": -1,
+   "off": 0.63
+  },
+  {
+   "kind": "sign",
+   "seg": 5,
+   "t": 0.34,
+   "side": 1,
+   "off": 0.17,
+   "y": 3.77,
+   "scale": 0.98,
+   "color": "#5a7a5a"
   },
   {
    "kind": "plant",
    "seg": 6,
-   "t": 0.8175,
+   "t": 0.603,
    "side": -1,
-   "off": 1.61,
-   "scale": 1.16
+   "off": 0.4,
+   "scale": 1.07
+  },
+  {
+   "kind": "scooter",
+   "seg": 6,
+   "t": 0.942,
+   "side": -1,
+   "off": 0.85,
+   "color": "#8a2a1e"
   },
   {
    "kind": "sign",
    "seg": 6,
-   "t": 0.7524,
+   "t": 0.305,
    "side": -1,
-   "off": 1.55,
-   "y": 5.1,
-   "yaw": 0.1,
-   "scale": 1.12,
-   "color": "#5a4a2f"
+   "off": 0.27,
+   "y": 3.13,
+   "scale": 0.91,
+   "color": "#f0ead8"
+  },
+  {
+   "kind": "table",
+   "seg": 6,
+   "t": 0.689,
+   "side": -1,
+   "off": 0.67,
+   "yaw": -1.319
+  },
+  {
+   "kind": "menu_board",
+   "seg": 6,
+   "t": 0.279,
+   "side": 1,
+   "off": 0.3,
+   "scale": 1.08
+  },
+  {
+   "kind": "plant",
+   "seg": 6,
+   "t": 0.385,
+   "side": 1,
+   "off": 0.4,
+   "scale": 0.96
+  },
+  {
+   "kind": "scooter",
+   "seg": 6,
+   "t": 0.916,
+   "side": 1,
+   "off": 1.08,
+   "scale": 1.04,
+   "color": "#3a3d42"
+  },
+  {
+   "kind": "stool",
+   "seg": 6,
+   "t": 0.603,
+   "side": 1,
+   "off": 0.54,
+   "color": "#2f4a6a",
+   "yaw": -1.252
+  },
+  {
+   "kind": "table",
+   "seg": 6,
+   "t": 0.445,
+   "side": 1,
+   "off": 0.84,
+   "yaw": -1.18
+  },
+  {
+   "kind": "menu_board",
+   "seg": 7,
+   "t": 0.248,
+   "side": -1,
+   "off": 0.33,
+   "scale": 1.04
+  },
+  {
+   "kind": "plant",
+   "seg": 7,
+   "t": 0.745,
+   "side": -1,
+   "off": 0.49,
+   "scale": 1.1
+  },
+  {
+   "kind": "scooter",
+   "seg": 7,
+   "t": 0.909,
+   "side": -1,
+   "off": 1.14,
+   "color": "#8a2a1e"
+  },
+  {
+   "kind": "stool",
+   "seg": 7,
+   "t": 0.474,
+   "side": -1,
+   "off": 0.68,
+   "scale": 0.92,
+   "color": "#8a6b52",
+   "yaw": -1.219
+  },
+  {
+   "kind": "table",
+   "seg": 7,
+   "t": 0.352,
+   "side": -1,
+   "off": 0.67,
+   "yaw": -1.381
+  },
+  {
+   "kind": "lantern",
+   "seg": 7,
+   "t": 0.765,
+   "side": 1,
+   "off": 0.16,
+   "y": 3.5,
+   "scale": 0.86,
+   "color": "#f0ead8"
+  },
+  {
+   "kind": "plant",
+   "seg": 7,
+   "t": 0.579,
+   "side": 1,
+   "off": 0.4,
+   "scale": 1.08
+  },
+  {
+   "kind": "sign",
+   "seg": 7,
+   "t": 0.36,
+   "side": 1,
+   "off": 0.28,
+   "y": 3.45,
+   "scale": 1.08,
+   "color": "#8a6b52"
+  },
+  {
+   "kind": "stool",
+   "seg": 7,
+   "t": 0.767,
+   "side": 1,
+   "off": 0.52,
+   "scale": 0.97,
+   "color": "#5a7a5a",
+   "yaw": -1.132
+  },
+  {
+   "kind": "table",
+   "seg": 7,
+   "t": 0.682,
+   "side": 1,
+   "off": 0.52,
+   "yaw": -1.274
   }
  ]
 }

@@ -1,0 +1,190 @@
+{
+ "items": [
+  {
+   "kind": "book_pile",
+   "seg": 0,
+   "t": 0.4951,
+   "side": 1,
+   "off": 0.42,
+   "yaw": -0.16
+  },
+  {
+   "kind": "lantern",
+   "seg": 0,
+   "t": 0.5102,
+   "side": 1,
+   "off": 0.16,
+   "y": 2.79,
+   "color": "#e03127"
+  },
+  {
+   "kind": "lantern",
+   "seg": 0,
+   "t": 0.4968,
+   "side": -1,
+   "off": 0.32,
+   "y": 2.9,
+   "color": "#f5c242"
+  },
+  {
+   "kind": "scooter",
+   "seg": 1,
+   "t": 0.2563,
+   "side": 1,
+   "off": 1.56,
+   "yaw": -0.12,
+   "color": "#27ae60"
+  },
+  {
+   "kind": "crate",
+   "seg": 1,
+   "t": 0.7388,
+   "side": 1,
+   "off": 0.5,
+   "yaw": -0.08
+  },
+  {
+   "kind": "lantern",
+   "seg": 1,
+   "t": 0.5119,
+   "side": 1,
+   "off": 0.38,
+   "y": 2.98,
+   "color": "#d8452f"
+  },
+  {
+   "kind": "plant",
+   "seg": 1,
+   "t": 0.4925,
+   "side": -1,
+   "off": 0.68,
+   "yaw": -0.13
+  },
+  {
+   "kind": "lantern",
+   "seg": 1,
+   "t": 0.4905,
+   "side": -1,
+   "off": 0.41,
+   "y": 2.92,
+   "color": "#d8452f"
+  },
+  {
+   "kind": "book_pile",
+   "seg": 2,
+   "t": 0.2359,
+   "side": 1,
+   "off": 0.63,
+   "yaw": 0.03
+  },
+  {
+   "kind": "menu_board",
+   "seg": 2,
+   "t": 0.7379,
+   "side": 1,
+   "off": 0.75,
+   "yaw": 0.05
+  },
+  {
+   "kind": "lantern",
+   "seg": 2,
+   "t": 0.5038,
+   "side": 1,
+   "off": 0.28,
+   "y": 3.07,
+   "color": "#e03127"
+  },
+  {
+   "kind": "stool",
+   "seg": 2,
+   "t": 0.4979,
+   "side": -1,
+   "off": 1.04,
+   "yaw": 0.2
+  },
+  {
+   "kind": "lantern",
+   "seg": 2,
+   "t": 0.4998,
+   "side": -1,
+   "off": 0.36,
+   "y": 2.88,
+   "color": "#f5c242"
+  },
+  {
+   "kind": "stool",
+   "seg": 3,
+   "t": 0.2624,
+   "side": 1,
+   "off": 0.75,
+   "yaw": -0.14,
+   "color": "#8a6a3c"
+  },
+  {
+   "kind": "scooter",
+   "seg": 3,
+   "t": 0.7516,
+   "side": 1,
+   "off": 1.35,
+   "yaw": -0.11,
+   "color": "#2f6ea5"
+  },
+  {
+   "kind": "sign",
+   "seg": 3,
+   "t": 0.5056,
+   "side": 1,
+   "off": 0.13,
+   "y": 5.42
+  },
+  {
+   "kind": "plant",
+   "seg": 3,
+   "t": 0.5102,
+   "side": -1,
+   "off": 0.48,
+   "yaw": 0.06
+  },
+  {
+   "kind": "sign",
+   "seg": 3,
+   "t": 0.5061,
+   "side": -1,
+   "off": 0.1,
+   "y": 4.29
+  },
+  {
+   "kind": "book_pile",
+   "seg": 4,
+   "t": 0.51,
+   "side": 1,
+   "off": 0.58,
+   "yaw": -0.05
+  },
+  {
+   "kind": "sign",
+   "seg": 4,
+   "t": 0.5107,
+   "side": 1,
+   "off": 0.21,
+   "y": 5.05
+  },
+  {
+   "kind": "stool",
+   "seg": 4,
+   "t": 0.4907,
+   "side": -1,
+   "off": 0.9,
+   "yaw": -0.11,
+   "color": "#a85f38"
+  },
+  {
+   "kind": "sign",
+   "seg": 4,
+   "t": 0.5092,
+   "side": -1,
+   "off": 0.14,
+   "y": 4.69
+  }
+ ]
+}

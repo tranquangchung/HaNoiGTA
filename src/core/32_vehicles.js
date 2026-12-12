@@ -71,6 +71,20 @@ function normAABB(a) {
   return null;
 }
 
+// Nearest point of a footprint ring to (x,z): { x, z, inside }.
+function ringNearest(ring, x, z) {
+  let bx = x, bz = z, bd = Infinity, inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const ax = ring[j][0], az = ring[j][1], ex = ring[i][0] - ax, ez = ring[i][1] - az;
+    const L2 = ex * ex + ez * ez;
+    const t = L2 > 0 ? clamp(((x - ax) * ex + (z - az) * ez) / L2, 0, 1) : 0;
+    const px = ax + ex * t, pz = az + ez * t, d2 = (x - px) * (x - px) + (z - pz) * (z - pz);
+    if (d2 < bd) { bd = d2; bx = px; bz = pz; }
+    if ((ring[i][1] > z) !== (az > z) && x < (ax - ring[i][0]) * (z - ring[i][1]) / (az - ring[i][1]) + ring[i][0]) inside = !inside;
+  }
+  return { x: bx, z: bz, inside };
+}
+
 // Circle-vs-AABB pushout + bounce for a state {x,z,vx,vz}. Returns impact speed.
 // Optional `out` ({kind,x,z,speed}) is filled with the WORST hit so the caller
 // can classify wall (tall box, top >= 1.7 m) vs prop (pole/railing/kerb) and
@@ -85,19 +99,28 @@ export function collideCircle(st, radius, out) {
   // y (undefined) always block — back-compat for {x0..}/{minX..} shapes.
   const ey0 = st.y || 0, ey1 = ey0 + 1.7;
   let hit = 0;
+  // the carriageway is always passable: a building box must never block a road
+  const roads = _world.roads;
+  const onRoad = boxes.length > 0 && !!(roads && roads.onRoad && roads.onRoad(st.x, st.z));
   for (let i = 0; i < boxes.length; i++) {
     const b = normAABB(boxes[i]);
     if (!b) continue;
+    if (onRoad && b.x1 - b.x0 < 1000 && b.z1 - b.z0 < 1000) continue; // (map-edge walls stay solid)
     if (b.y0 !== undefined && b.y1 !== undefined &&
         (b.y1 < ey0 + 0.05 || b.y0 > ey1)) continue;
-    const cx = clamp(st.x, b.x0, b.x1), cz = clamp(st.z, b.z0, b.z1);
+    const poly = boxes[i].poly, near = poly ? ringNearest(poly, st.x, st.z) : null;
+    const cx = near ? near.x : clamp(st.x, b.x0, b.x1), cz = near ? near.z : clamp(st.z, b.z0, b.z1);
     let dx = st.x - cx, dz = st.z - cz;
     const d2 = dx * dx + dz * dz;
-    if (d2 >= radius * radius) continue;
+    if (near && near.inside) {
+      if (d2 > 9) continue;          // deep inside a footprint: let the player walk out
+    } else if (d2 >= radius * radius) continue;
     let d = Math.sqrt(d2), nx, nz;
-    if (d < 1e-4) { // centre inside the box: push along smallest penetration
+    if (near && near.inside && d >= 1e-4) { nx = -dx / d; nz = -dz / d; d = -d; }
+    else if (d < 1e-4) { // centre inside the box: push along smallest penetration
       const pl = st.x - b.x0, pr = b.x1 - st.x, pb = st.z - b.z0, pf = b.z1 - st.z;
       const m = Math.min(pl, pr, pb, pf);
+      if (m > 3 && b.x1 - b.x0 < 1000 && b.z1 - b.z0 < 1000) continue; // deep inside: no teleport pop
       nx = m === pl ? -1 : m === pr ? 1 : 0;
       nz = m === pb ? -1 : m === pf ? 1 : 0;
       d = 0;
@@ -106,15 +129,16 @@ export function collideCircle(st, radius, out) {
     st.z += nz * (radius - d);
     const vn = st.vx * nx + st.vz * nz;
     if (vn < 0) {
-      st.vx -= nx * vn * 1.35; // restitution 0.35
-      st.vz -= nz * vn * 1.35;
-      st.vx *= 0.82; st.vz *= 0.82; // speed loss on crash
+      // a real crash bounces and loses speed; light contact only slides along
+      const crash = vn < -1.5, rest = crash ? 1.35 : 1, keep = crash ? 0.82 : 1;
+      st.vx = (st.vx - nx * vn * rest) * keep;
+      st.vz = (st.vz - nz * vn * rest) * keep;
       const imp = -vn;
       if (imp > hit) {
         hit = imp;
         if (out) {
           out.kind = (b.y1 === undefined || b.y1 >= 1.7) ? 'wall' : 'prop';
-          out.x = st.x; out.z = st.z; out.speed = imp;
+          out.x = st.x; out.z = st.z; out.speed = imp; out.nx = nx; out.nz = nz;
         }
       }
     }
@@ -213,9 +237,17 @@ function buildVehicle(type, opts) {
 
     // speed-sensitive steering
     const sf = clamp(Math.abs(vl) / 5, 0, 1) * (1 - 0.32 * clamp(Math.abs(vl) / tun.v, 0, 1));
+    // nose against a wall: the bars can still be turned, and it swings along the wall
+    const wall = st._hit && st._hit.kind === 'wall' && Math.abs(vl) < 4 ? st._hit : null;
+    const sfw = wall && Math.abs(sr) > 0.1 ? Math.max(sf, 0.4) : sf;
+    if (wall && th > 0) {
+      const hx = Math.sin(st.heading), hz = Math.cos(st.heading);
+      const side = hz * wall.nx - hx * wall.nz;       // which way the wall runs
+      if (Math.abs(side) > 0.35) st.heading += (side > 0 ? 1 : -1) * (hx * wall.nx + hz * wall.nz < 0 ? 1.6 : 0) * dt;
+    }
     const drifting = br > 0.1 && Math.abs(sr) > 0.25 && Math.abs(vl) > 4;
     const steerK = tun.tr * (drifting ? 1.55 : 1);
-    st.heading += sr * steerK * sf * dt * (vl < -0.3 ? -1 : 1);
+    st.heading += sr * steerK * sfw * dt * (vl < -0.3 ? -1 : 1);
 
     // lateral grip: normal high, drifting low -> slide (drift feel)
     const gripK = drifting ? 1.3 : (type === 'cyclo' ? 8 : 6.5);
@@ -254,7 +286,9 @@ function buildVehicle(type, opts) {
     const bobA = Math.min(st.speed / 7, 1) * 0.02 + (th > 0 ? 0.004 : 0);
     // deck-follow (bridge fix): ride the surface under the wheels — 0 outside
     // the bridge corridors (city.groundY), so behaviour is unchanged elsewhere
-    const gy = (_world && typeof _world.groundY === 'function') ? _world.groundY(st.x, st.z) : 0;
+    // DR13: y-gate passes prev-frame wheel height st.y - passing UNDER a
+    // grade-crossing deck no longer snaps the vehicle up onto it
+    const gy = (_world && typeof _world.groundY === 'function') ? _world.groundY(st.x, st.z, st.y) : 0;
     st.y = gy + Math.abs(Math.sin(st.bobT * 3.1)) * bobA;
     const leanT = -sr * clamp(st.speed / tun.v, 0, 1) * (type === 'bus' ? 0.12 : 0.34);
     st.lean = damp(st.lean, leanT, 6, dt);
@@ -379,7 +413,7 @@ export function collideVehicleBodies(st, radius) {
   let worst = null;
   for (let i = 0; i < _live.length; i++) {
     const vs = _live[i].state;
-    if (vs === st || vs.occupied) continue;        // skip self + the ridden vehicle
+    if (vs === st || vs.occupied || (_live[i].group && !_live[i].group.visible)) continue;        // skip self + the ridden vehicle
     const rr = radius + (_live[i].dims ? _live[i].dims.r : 0.6);
     const dx = st.x - vs.x, dz = st.z - vs.z;
     const d2 = dx * dx + dz * dz;

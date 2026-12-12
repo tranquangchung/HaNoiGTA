@@ -148,6 +148,18 @@ function drawMuseum(P) {
     P.box(0.8, 1.6, 0.8, s * 5.5, 0, z1 + 7.5, C.stone);         // gate posts
   }
   for (const sx of [x0 - 8, x1 + 8]) P.box(0.6, 0.9, D + 16, sx, 0, 0, C.hedge); // side hedges
+
+  // Y15: garden grounds — ct-66 shows the villa swallowed by bare ground;
+  // 4 corner trees inside the hedge line + 2 flower beds flanking the steps.
+  // Canopy 0x466b33 / flowers 0xb03a2e are unique probe colours (grep-verified).
+  for (const sx of [-1, 1]) for (const zz of [z1 + 3.5, z0 - 3.5]) {
+    P.cyl(0.25, 0.35, 3.2, 6, sx * 20, 0, zz, C.door);
+    P.box(3.8, 3.4, 3.8, sx * 20, 3.2, zz, 0x466b33);
+  }
+  for (const sx of [-1, 1]) {
+    P.box(4.2, 0.5, 2.6, sx * 9, 0, z1 + 4.6, C.stone);
+    P.box(3.6, 0.4, 2.0, sx * 9, 0.5, z1 + 4.6, 0xb03a2e);
+  }
 }
 
 export const META = {

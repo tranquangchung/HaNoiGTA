@@ -25,6 +25,8 @@ const C = {
   white: [0.90, 0.88, 0.82], tile: [0.48, 0.26, 0.20], glass: [0.15, 0.20, 0.24],
   dark: [0.12, 0.11, 0.10], iron: [0.55, 0.56, 0.58], red: [0.68, 0.16, 0.12],
   yellow: [0.85, 0.65, 0.13], brick: [0.62, 0.50, 0.40],
+  // Y15 garden colours (unique floats — probe gate counts them per group)
+  tree: [0.27, 0.42, 0.20], trunkY: [0.35, 0.26, 0.18],
 };
 function acc() { return { p: [], n: [], c: [], u: [] }; }
 function q(A, p0, p1, p2, p3, nx, ny, nz, c) {
@@ -120,6 +122,24 @@ export function build(THREE, o) {
       boxT(A, fx, 0.25, 30, 0.3, 9.0, 0.3, C.iron);
       q(A, [fx + 0.15, 9.0, 30.1], [fx + 2.3, 8.65, 30.1], [fx + 2.3, 7.75, 30.1], [fx + 0.15, 8.1, 30.1], 0, 0, 1, C.red);
       q(A, [fx + 0.55, 8.62, 30.16], [fx + 1.05, 8.52, 30.16], [fx + 1.05, 8.1, 30.16], [fx + 0.55, 8.2, 30.16], 0, 0, 1, C.yellow);
+    }
+
+    // Y15: garden grounds — the compound read as one vast bare lawn (ct-39).
+    // Cross path behind + spur west of the villa, tree rows along both side
+    // walls, 2 gate-framing trees, 2 flower beds flanking the front path.
+    boxT(A, 0, 0.25, -20, 56, 0.06, 3, C.stone);
+    boxT(A, -20, 0.25, -6, 3, 0.06, 28, C.stone);
+    for (const sx of [-1, 1]) for (const tz of [-32, -16, 0, 16]) {
+      boxT(A, sx * 33, 0.25, tz, 0.5, 3.2, 0.5, C.trunkY);
+      boxT(A, sx * 33, 3.4, tz, 3.8, 3.4, 3.8, C.tree);
+    }
+    for (const sx of [-1, 1]) {
+      boxT(A, sx * 16, 0.25, 34, 0.5, 3.2, 0.5, C.trunkY);
+      boxT(A, sx * 16, 3.4, 34, 3.8, 3.4, 3.8, C.tree);
+    }
+    for (const sx of [-1, 1]) {
+      boxT(A, sx * 10, 0.25, 22, 3.4, 0.5, 10, C.stone);
+      boxT(A, sx * 10, 0.75, 22, 2.8, 0.4, 9.4, C.red);
     }
 
     const geo = finish(THREE, A);

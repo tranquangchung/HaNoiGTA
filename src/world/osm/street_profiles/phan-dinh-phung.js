@@ -19,7 +19,7 @@ export default {
     names: ['Cà phê Cây Si', 'Nhà sách Thăng Long', 'Văn phòng phẩm Kim Mã'],
     awning: 0.25, lanterns: 0.05, open: 0.35,
   },
-  street: { wires: 0.3, parkedScooters: 0.6, stools: 0.05, vendors: 0.05, trees: 1, lanternsAcross: false },
-  landmarks: ['Đền Quán Thánh ở phía tây bắc', 'Ga Long Biên ở phía đông nam'],
-  notes: 'Đại lộ hai hàng cây xanh to, lề rộng trồng cây, biệt thự/villa tường rào thấp pha văn phòng - đại sứ quán; ít biển treo, ít dây chằng chịt.',
+  street: { wires: 0.3, parkedScooters: 0.45, stools: 0.1, vendors: 0.05, trees: 1, lanternsAcross: false },
+  landmarks: ['Phố Cửa Bắc và khu tường thành ở phía tây', 'Hai hàng sấu già hai bên lề — đặc danh của phố'],
+  notes: 'Đại lộ hai hàng cây xanh to, lề rộng trồng cây, biệt thự/villa tường rào thấp pha văn phòng - đại sứ quán; ghế đá hai hàng sấu; ít biển treo, ít dây chằng chịt; không nhà ống clone.',
 };

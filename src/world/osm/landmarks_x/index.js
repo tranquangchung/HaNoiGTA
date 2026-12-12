@@ -42,13 +42,21 @@ export const ENTRIES = [
   'military_museum', 'my_dinh_stadium', 'national_convention_centre',
   'national_history_museum', 'quan_su_pagoda', 'tay_ho_pagoda',
   'thu_le_zoo_gate', 'university_of_pharmacy', 'vincom_ba_trieu', 'womens_museum',
-  'bach_khoa_gate', 'gantry_buoi_ring', 'gantry_dtd1_east', 'gantry_dtd1_west', 'gantry_dtd2_mid', 'gantry_dtd2_north', 'gantry_dtd2_south', 'mua_roi', 'o_quan_chuong', 'post_office_front', 'thong_nhat_gate_dao', 'thong_nhat_gate_quan_gio',
+  'bach_khoa_gate', 'gantry_buoi_ring', 'gantry_dtd1_east', 'gantry_dtd1_west', 'gantry_dtd2_mid', 'gantry_dtd2_north', 'gantry_dtd2_south', 'mua_roi', 'o_quan_chuong', 'post_office_front', 'thong_nhat_gate_dao', 'thong_nhat_gate_quan_gio', 'phung_hung_murals',
   // v5: K-lane + DONGXUAN/VANMIEU landmark files (2026-12-11, registered exactly once)
   'central_circus', 'dong_da_mound', 'dong_xuan_market', 'hai_ba_trung_temple', 'hang_day_stadium',
-  'kim_lien_pagoda', 'kim_ma_theatre', 'lieu_giai_29', 'long_bien_market', 'long_bien_station',
+  'kim_lien_pagoda', 'kim_ma_theatre', 'kim_ngan_dinh', 'lieu_giai_29', 'long_bien_market', 'long_bien_station',
   'ly_thuong_kiet_48', 'ma_may_87', 'mosaic_road', 'ngo_quyen_12', 'state_bank',
   'thuy_khue_10', 'ton_that_dam', 'train_street', 'trang_thi_31', 'trang_thi_40',
   'tuong_lenin', 'van_mieu',
+  // PY05 (sl2, WAVE 28, 2026-12-12): Bến xe Kim Mã — anchored on the OSM
+  // `transportation` building footprint at Kim Mã (see module header + done.txt)
+  'kim_ma_bus_station',
+  // Y08 (fp3, 2026-12-11): knowledge-based build, est. coords — see file header
+  'voi_phuc_temple',
+  // Y16 (fp3, 2026-12-11): Ga Hà Nội new build, landmarks.json ring anchor
+  'ga_hanoi_station',
+  'lan_ong_tu_thuoc',
 ];
 
 function validMeta(M, id) {
@@ -79,6 +87,67 @@ export async function landmarkMeta(id) {
   return m ? m.META : null;
 }
 
+// [n03] PERF: merge static geometry by material inside ONE landmark.
+// Multi-mesh builders (lotte_center: 74 meshes on 1 material) collapse to one
+// Mesh per material -> one draw call each. Buckets need >=2 parts and an
+// identical attribute-name/itemSize signature; anything else is left as-is.
+// Never throws: on any problem the original group is kept untouched.
+function mergeByMaterial(group, THREE) {
+  try {
+    if (!group || !THREE || !THREE.Matrix4) return;
+    group.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+    const sig = (g) => Object.keys(g.attributes).sort().map((k) => k + g.attributes[k].itemSize).join(',');
+    const buckets = new Map();
+    group.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) return;
+      if (!o.material || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      const key = o.material.uuid;
+      let b = buckets.get(key);
+      if (!b) { b = { mat: o.material, sig: sig(o.geometry), parts: [], cast: false, recv: false, bad: false }; buckets.set(key, b); }
+      if (b.sig !== sig(o.geometry)) { b.bad = true; return; }
+      b.parts.push(o);
+      if (o.castShadow) b.cast = true;
+      if (o.receiveShadow) b.recv = true;
+    });
+    for (const b of buckets.values()) {
+      if (b.bad || b.parts.length < 2) continue;
+      const geos = [];
+      let ok = true;
+      for (const m of b.parts) {
+        try {
+          let g = m.geometry;
+          if (g.index) g = g.toNonIndexed();
+          for (const k of Object.keys(g.attributes)) {
+            if (!(g.attributes[k].array instanceof Float32Array)) throw new Error('non-f32 ' + k);
+          }
+          g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+          geos.push(g);
+        } catch (e) { ok = false; break; }
+      }
+      if (!ok) continue;
+      try {
+        const out = new THREE.BufferGeometry();
+        for (const nm of Object.keys(geos[0].attributes)) {
+          let total = 0;
+          for (const g of geos) total += g.attributes[nm].count;
+          const size = geos[0].attributes[nm].itemSize;
+          const arr = new Float32Array(total * size);
+          let off = 0;
+          for (const g of geos) { arr.set(g.attributes[nm].array, off); off += g.attributes[nm].array.length; }
+          out.setAttribute(nm, new THREE.BufferAttribute(arr, size));
+        }
+        out.computeBoundingSphere();
+        const mesh = new THREE.Mesh(out, b.mat);
+        mesh.castShadow = b.cast;
+        mesh.receiveShadow = b.recv;
+        for (const m of b.parts) if (m.parent) m.parent.remove(m);
+        group.add(mesh);
+      } catch (e) { /* keep originals */ }
+    }
+  } catch (e) { /* keep group as-is */ }
+}
+
 function countTris(group) {
   let t = 0;
   if (group && typeof group.traverse === 'function')
@@ -97,6 +166,7 @@ export async function buildLandmarkX(id, THREE, o) {
   let r;
   try { r = m.build(THREE, o || {}); } catch (e) { return null; }
   if (!r || !r.group || typeof r.group.traverse !== 'function') return null;
+  mergeByMaterial(r.group, THREE); // [n03] one draw call per material
   const tris = Number.isFinite(r.tris) ? r.tris : countTris(r.group);
   return { group: r.group, tris, meta: m.META };
 }
@@ -128,7 +198,11 @@ export async function buildAllLandmarkX(THREE, o) {
     out.placed.push({
       id: M.id, name: M.name, x: M.x, z: M.z, ry,
       width: M.width, depth: M.depth, height: M.height, tris: r.tris,
-      collider: [[M.x - ex, 0, M.z - ez], [M.x + ex, ch, M.z + ez]],
+      collider: [[M.x - ex, 0, M.z - ez], [M.x + ex, ch, M.z + ez],
+        [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
+          const lx = a * M.width / 2, lz = b * M.depth / 2;
+          return [M.x + lx * Math.cos(ry) + lz * Math.sin(ry), M.z - lx * Math.sin(ry) + lz * Math.cos(ry)];
+        })],
     });
   }
   return out;

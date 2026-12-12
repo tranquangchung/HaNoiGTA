@@ -1248,6 +1248,605 @@
    "off": 0.41,
    "scale": 0.96,
    "color": "#4a6b52"
+  },
+  {
+   "kind": "ghe_da",
+   "seg": 5,
+   "t": 0.5,
+   "side": 1,
+   "off": 2.4
+  },
+  {
+   "kind": "ghe_da",
+   "seg": 23,
+   "t": 0.5,
+   "side": 1,
+   "off": 2.4
+  },
+  {
+   "kind": "ghe_da",
+   "seg": 41,
+   "t": 0.5,
+   "side": 1,
+   "off": 2.4
+  },
+  {
+   "kind": "ghe_da",
+   "seg": 59,
+   "t": 0.5,
+   "side": 1,
+   "off": 2.4
+  },
+  {
+   "kind": "ghe_da",
+   "seg": 77,
+   "t": 0.5,
+   "side": 1,
+   "off": 2.4
+  },
+  {
+   "kind": "ghe_da",
+   "seg": 13,
+   "t": 0.5,
+   "side": -1,
+   "off": 2.4,
+   "yaw": 4.53
+  },
+  {
+   "kind": "ghe_da",
+   "seg": 31,
+   "t": 0.5,
+   "side": -1,
+   "off": 2.4,
+   "yaw": 4.53
+  },
+  {
+   "kind": "ghe_da",
+   "seg": 49,
+   "t": 0.5,
+   "side": -1,
+   "off": 2.4,
+   "yaw": 4.53
+  },
+  {
+   "kind": "ghe_da",
+   "seg": 67,
+   "t": 0.5,
+   "side": -1,
+   "off": 2.4,
+   "yaw": 4.53
+  },
+  {
+   "kind": "ghe_da",
+   "seg": 83,
+   "t": 0.5,
+   "side": -1,
+   "off": 2.4,
+   "yaw": 4.88
+  },
+  {
+   "kind": "busstop",
+   "seg": 12,
+   "t": 0.5,
+   "side": -1,
+   "off": 2
+  },
+  {
+   "kind": "busstop",
+   "seg": 44,
+   "t": 0.5,
+   "side": -1,
+   "off": 2
+  },
+  {
+   "kind": "busstop",
+   "seg": 76,
+   "t": 0.5,
+   "side": -1,
+   "off": 2
+  },
+  {
+   "kind": "plant",
+   "seg": 2,
+   "t": 0.51,
+   "side": 1,
+   "off": 4.16,
+   "scale": 1.07
+  },
+  {
+   "kind": "plant",
+   "seg": 7,
+   "t": 0.33,
+   "side": -1,
+   "off": 4.34,
+   "scale": 1.03
+  },
+  {
+   "kind": "plant",
+   "seg": 16,
+   "t": 0.54,
+   "side": 1,
+   "off": 4.04,
+   "scale": 1.02
+  },
+  {
+   "kind": "plant",
+   "seg": 26,
+   "t": 0.55,
+   "side": -1,
+   "off": 4.36,
+   "scale": 1.07
+  },
+  {
+   "kind": "plant",
+   "seg": 34,
+   "t": 0.41,
+   "side": 1,
+   "off": 4.23,
+   "scale": 1
+  },
+  {
+   "kind": "plant",
+   "seg": 39,
+   "t": 0.38,
+   "side": -1,
+   "off": 4.21,
+   "scale": 1
+  },
+  {
+   "kind": "plant",
+   "seg": 47,
+   "t": 0.35,
+   "side": 1,
+   "off": 4.03,
+   "scale": 1.09
+  },
+  {
+   "kind": "plant",
+   "seg": 52,
+   "t": 0.45,
+   "side": -1,
+   "off": 4.16,
+   "scale": 1.11
+  },
+  {
+   "kind": "plant",
+   "seg": 60,
+   "t": 0.3,
+   "side": 1,
+   "off": 4.37,
+   "scale": 1.08
+  },
+  {
+   "kind": "plant",
+   "seg": 65,
+   "t": 0.55,
+   "side": -1,
+   "off": 4.24,
+   "scale": 1.1
+  },
+  {
+   "kind": "plant",
+   "seg": 72,
+   "t": 0.38,
+   "side": 1,
+   "off": 4.35,
+   "scale": 1.07
+  },
+  {
+   "kind": "plant",
+   "seg": 80,
+   "t": 0.62,
+   "side": -1,
+   "off": 4.01,
+   "scale": 1.09
+  },
+  {
+   "kind": "plant",
+   "seg": 85,
+   "t": 0.69,
+   "side": 1,
+   "off": 4.08,
+   "scale": 1
+  },
+  {
+   "kind": "plant",
+   "seg": 21,
+   "t": 0.55,
+   "side": 1,
+   "off": 4.1
+  },
+  {
+   "kind": "plant",
+   "seg": 58,
+   "t": 0.4,
+   "side": -1,
+   "off": 4.2
+  },
+  {
+   "kind": "plant",
+   "seg": 71,
+   "t": 0.3,
+   "side": -1,
+   "off": 4
+  },
+  {
+   "kind": "scooter",
+   "seg": 3,
+   "t": 0.67,
+   "side": 1,
+   "off": 0.78,
+   "color": "#8a5a4a"
+  },
+  {
+   "kind": "scooter",
+   "seg": 9,
+   "t": 0.35,
+   "side": -1,
+   "off": 0.83,
+   "color": "#8a5a4a"
+  },
+  {
+   "kind": "scooter",
+   "seg": 15,
+   "t": 0.32,
+   "side": 1,
+   "off": 0.79,
+   "color": "#8a5a4a"
+  },
+  {
+   "kind": "scooter",
+   "seg": 19,
+   "t": 0.64,
+   "side": -1,
+   "off": 0.71,
+   "color": "#3f4a5a"
+  },
+  {
+   "kind": "scooter",
+   "seg": 27,
+   "t": 0.4,
+   "side": 1,
+   "off": 0.88,
+   "color": "#3f4a5a"
+  },
+  {
+   "kind": "scooter",
+   "seg": 35,
+   "t": 0.48,
+   "side": -1,
+   "off": 0.71,
+   "color": "#3f4a5a"
+  },
+  {
+   "kind": "scooter",
+   "seg": 43,
+   "t": 0.54,
+   "side": 1,
+   "off": 0.61,
+   "color": "#5a6570"
+  },
+  {
+   "kind": "scooter",
+   "seg": 51,
+   "t": 0.57,
+   "side": -1,
+   "off": 0.68,
+   "color": "#3f4a5a"
+  },
+  {
+   "kind": "scooter",
+   "seg": 63,
+   "t": 0.47,
+   "side": 1,
+   "off": 0.7,
+   "color": "#6a6f5a"
+  },
+  {
+   "kind": "scooter",
+   "seg": 79,
+   "t": 0.43,
+   "side": -1,
+   "off": 0.71,
+   "color": "#3f4a5a"
+  },
+  {
+   "kind": "sign",
+   "seg": 4,
+   "t": 0.5,
+   "side": 1,
+   "off": 0.15,
+   "y": 4.36,
+   "color": "#4a8a58"
+  },
+  {
+   "kind": "sign",
+   "seg": 16,
+   "t": 0.5,
+   "side": 1,
+   "off": 0.15,
+   "y": 4.23,
+   "color": "#4a8a58"
+  },
+  {
+   "kind": "sign",
+   "seg": 28,
+   "t": 0.5,
+   "side": 1,
+   "off": 0.15,
+   "y": 4.27,
+   "color": "#c8c2b2"
+  },
+  {
+   "kind": "sign",
+   "seg": 40,
+   "t": 0.5,
+   "side": 1,
+   "off": 0.15,
+   "y": 4.4,
+   "color": "#c8c2b2"
+  },
+  {
+   "kind": "sign",
+   "seg": 52,
+   "t": 0.5,
+   "side": 1,
+   "off": 0.15,
+   "y": 4.44,
+   "color": "#8a6a3c"
+  },
+  {
+   "kind": "sign",
+   "seg": 64,
+   "t": 0.5,
+   "side": 1,
+   "off": 0.15,
+   "y": 4.37,
+   "color": "#c8c2b2"
+  },
+  {
+   "kind": "sign",
+   "seg": 76,
+   "t": 0.5,
+   "side": 1,
+   "off": 0.15,
+   "y": 4.36,
+   "color": "#2f6ea5"
+  },
+  {
+   "kind": "sign",
+   "seg": 10,
+   "t": 0.45,
+   "side": -1,
+   "off": 0.15,
+   "y": 4.57,
+   "color": "#2f6ea5"
+  },
+  {
+   "kind": "sign",
+   "seg": 22,
+   "t": 0.45,
+   "side": -1,
+   "off": 0.15,
+   "y": 4.55,
+   "color": "#4a8a58"
+  },
+  {
+   "kind": "sign",
+   "seg": 34,
+   "t": 0.45,
+   "side": -1,
+   "off": 0.15,
+   "y": 4.48,
+   "color": "#c8c2b2"
+  },
+  {
+   "kind": "sign",
+   "seg": 46,
+   "t": 0.45,
+   "side": -1,
+   "off": 0.15,
+   "y": 4.51,
+   "color": "#2f6ea5"
+  },
+  {
+   "kind": "sign",
+   "seg": 58,
+   "t": 0.45,
+   "side": -1,
+   "off": 0.15,
+   "y": 4.43,
+   "color": "#c8c2b2"
+  },
+  {
+   "kind": "sign",
+   "seg": 70,
+   "t": 0.45,
+   "side": -1,
+   "off": 0.15,
+   "y": 4.43,
+   "color": "#4a8a58"
+  },
+  {
+   "kind": "sign",
+   "seg": 82,
+   "t": 0.45,
+   "side": -1,
+   "off": 0.15,
+   "y": 4.56,
+   "color": "#8a6a3c"
+  },
+  {
+   "kind": "lantern",
+   "seg": 20,
+   "t": 0.35,
+   "side": 1,
+   "off": 0.1,
+   "y": 3.55,
+   "color": "#e8b23e"
+  },
+  {
+   "kind": "lantern",
+   "seg": 20,
+   "t": 0.65,
+   "side": 1,
+   "off": 0.1,
+   "y": 3.66,
+   "color": "#e8b23e"
+  },
+  {
+   "kind": "lantern",
+   "seg": 47,
+   "t": 0.35,
+   "side": -1,
+   "off": 0.1,
+   "y": 3.69,
+   "color": "#e8b23e"
+  },
+  {
+   "kind": "lantern",
+   "seg": 47,
+   "t": 0.65,
+   "side": -1,
+   "off": 0.1,
+   "y": 3.69,
+   "color": "#e8b23e"
+  },
+  {
+   "kind": "lantern",
+   "seg": 71,
+   "t": 0.35,
+   "side": 1,
+   "off": 0.1,
+   "y": 3.67,
+   "color": "#e8b23e"
+  },
+  {
+   "kind": "lantern",
+   "seg": 71,
+   "t": 0.65,
+   "side": 1,
+   "off": 0.1,
+   "y": 3.65,
+   "color": "#e8b23e"
+  },
+  {
+   "kind": "table",
+   "seg": 20,
+   "t": 0.5,
+   "side": 1,
+   "off": 1.5
+  },
+  {
+   "kind": "stool",
+   "seg": 20,
+   "t": 0.43,
+   "side": 1,
+   "off": 1.1,
+   "color": "#2f6ea5"
+  },
+  {
+   "kind": "stool",
+   "seg": 20,
+   "t": 0.57,
+   "side": 1,
+   "off": 1.9,
+   "color": "#8a6a3c"
+  },
+  {
+   "kind": "menu_board",
+   "seg": 20,
+   "t": 0.64,
+   "side": 1,
+   "off": 0.9
+  },
+  {
+   "kind": "table",
+   "seg": 47,
+   "t": 0.5,
+   "side": -1,
+   "off": 1.5
+  },
+  {
+   "kind": "stool",
+   "seg": 47,
+   "t": 0.43,
+   "side": -1,
+   "off": 1.1,
+   "color": "#8a6a3c"
+  },
+  {
+   "kind": "stool",
+   "seg": 47,
+   "t": 0.57,
+   "side": -1,
+   "off": 1.9,
+   "color": "#8a6a3c"
+  },
+  {
+   "kind": "menu_board",
+   "seg": 47,
+   "t": 0.64,
+   "side": -1,
+   "off": 0.9
+  },
+  {
+   "kind": "table",
+   "seg": 71,
+   "t": 0.5,
+   "side": 1,
+   "off": 1.5
+  },
+  {
+   "kind": "stool",
+   "seg": 71,
+   "t": 0.43,
+   "side": 1,
+   "off": 1.1,
+   "color": "#2f6ea5"
+  },
+  {
+   "kind": "stool",
+   "seg": 71,
+   "t": 0.57,
+   "side": 1,
+   "off": 1.9,
+   "color": "#8a6a3c"
+  },
+  {
+   "kind": "menu_board",
+   "seg": 71,
+   "t": 0.64,
+   "side": 1,
+   "off": 0.9
+  },
+  {
+   "kind": "hoa_bucket",
+   "seg": 10,
+   "t": 0.6,
+   "side": 1,
+   "off": 1
+  },
+  {
+   "kind": "hoa_bucket",
+   "seg": 39,
+   "t": 0.4,
+   "side": -1,
+   "off": 1
+  },
+  {
+   "kind": "hoa_bucket",
+   "seg": 66,
+   "t": 0.55,
+   "side": 1,
+   "off": 1
+  },
+  {
+   "kind": "crate",
+   "seg": 55,
+   "t": 0.45,
+   "side": 1,
+   "off": 3.8
   }
  ]
 }

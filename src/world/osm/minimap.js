@@ -1,7 +1,7 @@
 // minimap.js — "where am I in Hanoi" for ?map=osm (no-op on the hand-made city).
 // Loads assets/osm/streets.json (tools/osm/names.mjs) and provides:
 //  * a real street map as the HUD minimap / big-map base (hud.setMapBase):
-//    roads by class, lakes + Sông Hồng, parks, railway, street-name labels,
+//    roads by class, lakes + Sông Hồng, parks, railway, street-name + ward-name labels,
 //    landmark icons — pre-rendered into 256 px tiles per zoom level (LRU cache),
 //    so a frame only blits a handful of tiles;
 //  * the current street name under the minimap (nearest named street ≤ 15 m,
@@ -40,6 +40,98 @@ const ICON = {
   park: '#6cc070', gate: '#d9a441', beer: '#f6c34a',
   museum: '#4fc3c8', hospital: '#ff6b6b', school: '#8fa8ff', library: '#8fa8ff',
 };
+
+// MP14: ward-level locality names for the map labels (minimap + big map).
+// Real OSM data: place=neighbourhood|quarter|suburb nodes inside the map bbox,
+// deduplicated by name (best rank, nearest to the group centroid) — extracted
+// from the same Overpass cache that produced assets/osm/streets.json
+// (tools/osm/names.mjs LANDMARK_Q). [name, x, z] metres, same projection.
+// (c) OpenStreetMap contributors (ODbL).
+const WARDS = [
+  ['Ái Mộ', 1754, -1442],
+  ['An Dương', -1220, -2866],
+  ['An Xá', -120, -1654],
+  ['Ba Đình', -1670, -1187],
+  ['Bái Ân', -4723, -2771],
+  ['Bắc Cầu', 43, -4800],
+  ['Bồ Đề', 1429, -3157],
+  ['Cống Vị', -4545, -1031],
+  ['Cống Yên', -4586, -1881],
+  ['Cửa Nam', -176, 623],
+  ['Đại Yên', -3219, -909],
+  ['Đoài Môn', -4917, -1301],
+  ['Đống Đa', -3564, 1998],
+  ['Đồng Nhân', 1263, 1620],
+  ['Đường Hoa', -2538, -4634],
+  ['Gia Quất Hạ', 1747, -3031],
+  ['Gia Thượng', 1557, -3760],
+  ['Giảng Võ', -3699, 393],
+  ['Hai Bà Trưng', -45, 1532],
+  ['Hào Nam', -2835, 404],
+  ['Hoàn Kiếm', -188, -387],
+  ['Hoàng Cầu', -3154, 850],
+  ['Hoè Nhai', -489, -1473],
+  ['Hồ Khẩu', -4188, -2064],
+  ['Hồng Hà', -8, -2185],
+  ['Hữu Tiệp', -2593, -1104],
+  ['Kẻ Bưởi', -4521, -2566],
+  ['Kẻ Đáy', -4449, 2027],
+  ['Khu phố cổ', -256, -721],
+  ['Kim Liên', -1413, 1906],
+  ['Kim Mã Hạ', -2715, -267],
+  ['Kim Mã Thượng', -4154, -806],
+  ['Láng Hạ', -4570, 1638],
+  ['Liễu Giai', -3611, -924],
+  ['Linh Quang', -1695, 605],
+  ['Lương Yên', 942, 1928],
+  ['Mỹ Đức', -1481, 1319],
+  ['Nam Đồng', -2675, 1253],
+  ['Nghi Tàm', -2093, -3280],
+  ['Nghĩa Dũng', -937, -2390],
+  ['Ngọc Hà', -2583, -773],
+  ['Ngọc Khánh', -4139, -78],
+  ['Ngũ Xá', -1205, -1918],
+  ['Nhược Công', -3658, 732],
+  ['Ô Chợ Dừa', -2779, 636],
+  ['Phú Viên', 1727, -577],
+  ['Phúc Xá', -390, -1862],
+  ['Quan La', -4931, -4510],
+  ['Quan La Sở', -4540, -4122],
+  ['Quan Thổ', -2225, 1027],
+  ['Quảng Bá', -3064, -4127],
+  ['Quần Ngựa', -3951, -1274],
+  ['Tân Ấp', -663, -2092],
+  ['Tây Hồ', -2954, -3554],
+  ['Thạch Khối', -637, -1595],
+  ['Thanh Giám', -1671, 332],
+  ['Thịnh Hào', -2415, 572],
+  ['Thịnh Quang', -4053, 1984],
+  ['Thịnh Yên', 327, 1923],
+  ['Thổ Quan', -1939, 1236],
+  ['Thủ Lệ', -4894, -435],
+  ['Thụy Khuê', -3186, -1577],
+  ['Trích Sài', -4423, -2886],
+  ['Trung Kính Thượng', -4890, 1797],
+  ['Trung Phụng', -1456, 1539],
+  ['Tứ Liên', -1953, -4010],
+  ['Vạn Bảo', -2933, -1039],
+  ['Vạn Phúc', -2991, -501],
+  ['Văn Chương', -1967, 633],
+  ['Văn Miếu - Quốc Tử Giám', -1697, 1069],
+  ['Vân Hồ', -588, 2006],
+  ['Vĩnh Phúc (phía Đông)', -3588, -1292],
+  ['Vĩnh Phúc (phía Tây)', -4284, -1598],
+  ['Võng Thị', -4282, -2624],
+  ['Xã Đàn', -2352, 1484],
+  ['Xóm Phô', 1159, -3183],
+  ['Xuân Biểu', -2400, -535],
+  ['Xuân Tảo', -4756, -3496],
+  ['Yên Ninh', -861, -1618],
+  ['Yên Phụ', -1698, -2677],
+  ['Yên Thái', -4521, -2290],
+  ['Yên Thành', -828, -1473],
+  ['Yên Thế', -1274, 26],
+];
 
 export function create(ctx) {
   const city = ctx.city;
@@ -108,6 +200,7 @@ export function create(ctx) {
     api.data = j; api.ready = true;
     // place the minimap's labels now (one-off ~50 ms at load) instead of on the first drawn tile
     placeLabels(1);
+    placeWards(1); // MP14: ward names placed with the street labels
   }
   fetch('assets/osm/streets.json')
     .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
@@ -150,6 +243,7 @@ export function create(ctx) {
   // placement is global per zoom level so labels continue seamlessly across tiles.
   const measure = document.createElement('canvas').getContext('2d');
   const labelsByLevel = [];
+  const wardsByLevel = [];
   const charW = new Map(); // font|char -> px
   function fontPx(L) { return L <= 1 ? 20 : 19; }
   function cw(font, ch) {
@@ -250,6 +344,90 @@ export function create(ctx) {
     labelsByLevel[L] = placed;
     stats.labelMs[L] = Math.round(performance.now() - tL0);
     return placed;
+  }
+  // MP14: ward names — horizontal labels at OSM locality points, placed per zoom
+  // level against the street-label boxes of that level and against conservative
+  // landmark-label boxes (marks draw per frame on top of the tiles), so the three
+  // name layers (ward / street / lake) never overlap at any zoom.
+  function wardBoxes(L) {
+    const fp = fontPx(L);
+    const boxes = [];
+    for (const lb of labelsByLevel[L]) boxes.push(lb.b);
+    // conservative mark label boxes in screen px -> world m: minimap font is the
+    // worst case (fs 19, icon 30); at L>=3 the big map hides pri1/pri2 labels
+    // (drawMarks gating) so only pri 0 marks are seeded there
+    const fs0 = Math.max(19, fp), chW = fs0 * 0.62, halfH = 17;
+    const priOnly = LEVELS[L] < 0.2;
+    for (const m of marks) {
+      if (priOnly && m.pri !== 0) continue;
+      const txt = m.vi.length >= m.short.length ? m.vi : m.short;
+      const tw = txt.length * chW + 16;
+      const b = m.icon === 'lake'
+        ? [m.x - tw / 2, m.z - halfH, m.x + tw / 2, m.z + halfH]
+        : [m.x - 17, m.z - halfH, m.x + 19 + tw, m.z + halfH];
+      boxes.push(b);
+    }
+    return boxes;
+  }
+  function placeWards(L) {
+    if (!labelsByLevel[L]) placeLabels(L);
+    const ppm = LEVELS[L], fp = fontPx(L);
+    const font = '600 ' + fp + 'px ' + FONT;
+    const placed = [];
+    const GC = 160 / ppm;
+    const grid = new Map();
+    const gk = (i, j) => i * 100003 + j;
+    const boxesHit = (b) => {
+      const i0 = Math.floor(b[0] / GC), i1 = Math.floor(b[2] / GC), j0 = Math.floor(b[1] / GC), j1 = Math.floor(b[3] / GC);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const c = grid.get(gk(i, j));
+        if (c) for (const o of c) if (b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) return true;
+      }
+      return false;
+    };
+    const addBox = (b) => {
+      const i0 = Math.floor(b[0] / GC), i1 = Math.floor(b[2] / GC), j0 = Math.floor(b[1] / GC), j1 = Math.floor(b[3] / GC);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const k = gk(i, j);
+        let c = grid.get(k); if (!c) grid.set(k, c = []); c.push(b);
+      }
+    };
+    for (const b of wardBoxes(L)) addBox(b);
+    const hh = fp * 0.6 / ppm;
+    for (const [name, x, z] of WARDS) {
+      let tw = 0;
+      for (const ch of name) tw += cw(font, ch);
+      const half = tw / ppm / 2 + hh * 0.25;
+      const b = [x - half, z - hh, x + half, z + hh];
+      if (boxesHit(b)) continue;
+      addBox(b);
+      placed.push({ text: name, x, z, b });
+    }
+    wardsByLevel[L] = placed;
+    return placed;
+  }
+  // MP14: per-level grid of street + ward label boxes (world m). Landmark labels
+  // draw per frame on top of the tiles; they yield (icon-only) where they would
+  // overprint a street or ward name — no two text layers ever overlap.
+  const labelGrids = new Map();
+  function labelGrid(L) {
+    let G = labelGrids.get(L);
+    if (G) return G;
+    placeWards(L); // ensures labelsByLevel[L] + wardsByLevel[L] exist
+    const GC = 160 / LEVELS[L];
+    const grid = new Map();
+    const addBox = (b) => {
+      const i0 = Math.floor(b[0] / GC), i1 = Math.floor(b[2] / GC), j0 = Math.floor(b[1] / GC), j1 = Math.floor(b[3] / GC);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const k = i * 100003 + j;
+        let c = grid.get(k); if (!c) grid.set(k, c = []); c.push(b);
+      }
+    };
+    for (const lb of labelsByLevel[L]) addBox(lb.b);
+    for (const wl of wardsByLevel[L]) addBox(wl.b);
+    G = { GC, grid };
+    labelGrids.set(L, G);
+    return G;
   }
   function drawLabel(g, lb, ox, oz, ppm, font, fill) {
     const r = lb.r;
@@ -352,6 +530,22 @@ export function create(ctx) {
         drawLabel(g, lb, ox, oz, ppm, font, true);
       }
     }
+    // MP14: ward names (horizontal, cool grey) — placed against street + landmark
+    // label boxes, so ward/street/lake names never overlap at this zoom
+    const wlabels = wardsByLevel[L] || placeWards(L);
+    if (wlabels.length) {
+      g.font = '600 ' + fontPx(L) + 'px ' + FONT;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 4; g.strokeStyle = 'rgba(16,20,28,0.92)';
+      g.fillStyle = '#aab6cc';
+      for (const wl of wlabels) {
+        const b = wl.b;
+        if (b[2] < ox || b[0] > x1 || b[3] < oz || b[1] > z1) continue;
+        const sx = (wl.x - ox) * ppm, sy = (wl.z - oz) * ppm;
+        g.strokeText(wl.text, sx, sy);
+        g.fillText(wl.text, sx, sy);
+      }
+    }
     tiles.set(tileKey(L, i, j), rec);
     return rec;
   }
@@ -400,7 +594,7 @@ export function create(ctx) {
 
   // landmark icons + labels (per frame; ~40 entries, cheap). lbox reused, no allocations.
   const lbox = new Float32Array(64 * 4);
-  function drawMarks(g, px, pz, scale, w, h, big) {
+  function drawMarks(g, px, pz, scale, w, h, big, L) {
     const cx = w / 2, cy = h / 2;
     const isz = big ? Math.round(Math.max(22, w / 34)) : 30;
     const fs = big ? Math.round(Math.max(13, w / 52)) : 19;
@@ -423,6 +617,19 @@ export function create(ctx) {
         const bx0 = lake ? x - tw / 2 : x - isz / 2, bx1 = lake ? x + tw / 2 : x + isz / 2 + 4 + tw;
         const by0 = y - Math.max(isz, fs) / 2, by1 = y + Math.max(isz, fs) / 2;
         let clash = false;
+        // MP14: mark labels also clash against street/ward name boxes (world m) —
+        // they yield (icon-only, existing path below) instead of overprinting the
+        // baked tile text
+        if (!clash) {
+          const G = labelGrid(L), GC = G.GC;
+          const wx0 = px + (bx0 - cx) / scale, wx1 = px + (bx1 - cx) / scale;
+          const wz0 = pz + (by0 - cy) / scale, wz1 = pz + (by1 - cy) / scale;
+          const i0 = Math.floor(wx0 / GC), i1 = Math.floor(wx1 / GC), j0 = Math.floor(wz0 / GC), j1 = Math.floor(wz1 / GC);
+          for (let i = i0; i <= i1 && !clash; i++) for (let j = j0; j <= j1; j++) {
+            const c = G.grid.get(i * 100003 + j);
+            if (c) for (const o of c) if (wx0 < o[2] && wx1 > o[0] && wz0 < o[3] && wz1 > o[1]) { clash = true; break; }
+          }
+        }
         for (let q = 0; q < nb; q++) {
           const o = q * 4;
           if (bx0 < lbox[o + 2] && bx1 > lbox[o] && by0 < lbox[o + 3] && by1 > lbox[o + 1]) { clash = true; break; }
@@ -485,7 +692,7 @@ export function create(ctx) {
         renderTile(L, i, j).used = useClock; done = true;
       }
     }
-    drawMarks(g, px, pz, scale, w, h, big);
+    drawMarks(g, px, pz, scale, w, h, big, L);
     // attribution (ODbL) on the big map
     if (big) {
       g.font = '600 ' + Math.round(Math.max(11, w / 80)) + 'px ' + FONT;

@@ -1,15 +1,14 @@
 {
- "md_tube_01": 74,
- "md_tube_03": 106,
- "md_tube_04": 96,
- "md_tube_07": 82,
- "md_tube_09": 86,
- "md_tube_10": 99,
- "md_tube_11": 96,
- "md_tube_12": 83,
- "kt_block_01": 62,
- "kt_block_06": 55,
- "kt_block_07": 60,
- "alley_02": 49,
- "alley_03": 52
+ "fr_villa_01": 0.1,
+ "gv_01": 0.08,
+ "alley_01": 0.07,
+ "fr_villa_02": 0.1,
+ "gv_02": 0.08,
+ "alley_02": 0.07,
+ "fr_villa_03": 0.1,
+ "gv_03": 0.08,
+ "alley_03": 0.07,
+ "fr_villa_04": 0.1,
+ "gv_04": 0.08,
+ "alley_04": 0.07
 }

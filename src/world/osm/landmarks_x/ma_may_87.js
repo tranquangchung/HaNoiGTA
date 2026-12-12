@@ -9,7 +9,7 @@
 // this street — "87" itself is NOT in the data, so the address comes from the
 // task line and the slot is purely topological: an exhaustive rectangle-
 // overlap gap scan (4x12 and 5x16 m footprints vs every ring + road band,
-// gapscan.py) found ZERO clean 5x16 parcels and exactly one clean
+// /tmp/k15/gapscan.py) found ZERO clean 5x16 parcels and exactly one clean
 // 4x12 window, s 156..163 on the west side. Chosen: s=157.0, 10.5 m west of
 // the centreline -> centre (86.58,-682.94); clearances 1.50 m to the road
 // band edge and 1.80 m to the nearest block (h=16, bbox x[66.5,90.8]

@@ -1,6 +1,6 @@
 // shipper.js — SHIPPER GIỜ CAO ĐIỂM: a rush-hour bubble-tea delivery shift.
 // Press ; on a scooter/motor/car to clock in: 10 orders ("15 phút giờ cao
-// điểm" — one shift minute = 10 real seconds, the world clock at dayLen 480 s
+// điểm" — one shift minute = 10 real seconds, the world clock is TUN.dayLen
 // would make 15 in-game minutes ~5 real seconds, unplayable) from a fictional
 // trà sữa stand to customers around the block. Mid-route the customer may
 // " đổi địa chỉ" (marker jumps) or ask "để ở cổng giúp em" (deliver from a

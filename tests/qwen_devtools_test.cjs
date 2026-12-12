@@ -1,4 +1,4 @@
-// devtools_test.cjs — ?dev=1 addon: teleport Nhà thờ Lớn, free-fly, super-speed,
+// qwen_devtools_test.cjs — ?dev=1 addon: teleport Nhà thờ Lớn, free-fly, super-speed,
 // street search menu, big-map click TP, HUD FPS, menu nhiệm vụ J (nhảy cốt truyện
 // ch1m3 -> thắng ngay -> việc vặt 5 -> hủy) + smoke boot trên bản đồ thường.
 // Runs on server 160 via rtest.sh.

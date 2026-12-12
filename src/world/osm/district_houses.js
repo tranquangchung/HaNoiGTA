@@ -511,16 +511,18 @@ function mk(THREE, A, mat, noCast, detail, name) {
 // Entry point (index.js calls this once per tile, next to buildHouseMeshes).
 // Returns up to 3 merged meshes: shell (mats.wall, casts shadows, always
 // visible), deco (trim-like, detail) and inox (metal, detail).
-export function buildDistrictHouses(THREE, mats, data) {
+// N05: chunked generator (same per-building seeded RNG => identical output at
+// any chunk size); chunk <= 0 = one pass, no yields.
+export function* districtHousesGen(THREE, mats, data, chunk = 0) {
   const buildings = (data && data.buildings) || [];
   if (!buildings.length) return [];
   const roadHit = roadIndex(data.roads || []);
   const body = arr(), deco = arr(), inox = arr();
-  for (const b of buildings) {
+  const dhStep = (b) => {
     const plan = unitPlan(b, roadHit);
-    if (!plan) continue;
+    if (!plan) return;
     const type = classify(b, plan);
-    if (!type) continue;
+    if (!type) return;
     const dr = mulberry32((hash01(plan.seed + ':dh') * 2147483647) | 0);
     const baseA = tint(YELLOW_A[(dr() * YELLOW_A.length) | 0], 0.9 + dr() * 0.14);
     let tumU = null, tankU = null;
@@ -550,6 +552,19 @@ export function buildDistrictHouses(THREE, mats, data) {
       if (tumU && tumU !== tankU && rd() < 0.55) tum(deco, tumU, tumU.col, rd);
       if (tankU && tankU !== tumU && rd() < 0.6) inoxTank(inox, tankU, rd);
     }
+  };
+  if (chunk > 0) {
+    // N05fix: time-budget chunks (~24 ms/segment, >= 1 building per yield) —
+    // replaces the fixed-count loop whose first chunk ran unbounded.
+    for (let i = 0; i < buildings.length; ) {
+      const t0 = performance.now();
+      let j = i;
+      do { dhStep(buildings[j]); j++; } while (j < buildings.length && performance.now() - t0 < 24);
+      i = j;
+      if (i < buildings.length) yield 'd';
+    }
+  } else {
+    for (const b of buildings) dhStep(b);
   }
   const [mD, mI] = decoMats(THREE);
   const out = [];
@@ -560,4 +575,12 @@ export function buildDistrictHouses(THREE, mats, data) {
   const x = mk(THREE, inox, mI, true, true, 'dh-inox');
   if (x) out.push(x);
   return out;
+}
+
+// N05: sync drain (chunk 0) — identical output to the old monolithic builder.
+export function buildDistrictHouses(THREE, mats, data) {
+  const it = districtHousesGen(THREE, mats, data, 0);
+  let r = it.next();
+  while (!r.done) r = it.next();
+  return r.value;
 }

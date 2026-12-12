@@ -14,7 +14,7 @@
 //              horn(x,y,z,hex)           upturned roof corner
 
 const C = {
-  stone: 0xa59f90, stoneDk: 0x77726a, granite: 0xaaa69c, plaster: 0xc9bd98,
+  stone: 0xa59f90, stoneDk: 0x77726a, granite: 0xaaa69c, graniteA: 0x9a9488, plaster: 0xc9bd98,
   tile: 0x5b4e44, tileDk: 0x463c35, slate: 0x4c5056,
   red: 0xb02a1e, redDk: 0x7a1c14, gold: 0xd9a441,
   wood: 0x8a4a32, woodDk: 0x6b3826, lacquer: 0xb02a1e,
@@ -25,46 +25,151 @@ const C = {
 
 // ======================= models (local, front = +z) =======================
 
-// Chùa Một Cột: 3x3 m wooden pagoda on one stone pillar, in a square
-// lotus pond with stone rim and front stairs
+// Chùa Một Cột: open square pavilion (red posts + balustrade, no walls,
+// photo 1) on one weathered stone pillar with plinth, in a 24x24 m square
+// lotus pond; steep front stair over the water with carved teal parapet
+// panels; flared two-tier tile roof with white gable ornaments + ridge-end
+// curls. WL24: full precinct — landing + square bridge (cầu dẫn) over the
+// water to a front walkway, three-bay tile-roofed tam quan gate, square
+// open corridor (hành lang) around the pond, low plaster precinct wall,
+// garden trees; everything inside the Y01 44x44 m hide zone (local ±21 m).
 function motCot(P, W, D) {
-  // lotus pond: stone rim, jade water, front steps
-  P.box(W, 0.45, 0.6, 0, 0, D / 2 - 0.3, C.stone);            // rim front…
-  P.box(W, 0.45, 0.6, 0, 0, -D / 2 + 0.3, C.stone);           // …back…
-  P.box(0.6, 0.45, D - 1.2, -W / 2 + 0.3, 0, 0, C.stone);     // …sides
-  P.box(0.6, 0.45, D - 1.2, W / 2 - 0.3, 0, 0, C.stone);
-  P.box(W - 1.2, 0.2, D - 1.2, 0, 0.06, 0, C.water);          // pond water
-  for (let i = 0; i < 3; i++)                                  // front stairs
-    P.box(2.4 - i * 0.3, 0.16, 0.5, 0, 0.02 + i * 0.15, D / 2 + 0.6 - i * 0.45, C.stoneDk);
-  // the single pillar
-  P.cyl(0.58, 0.66, 4.1, 12, 0, 0.2, 0, C.granite);
-  P.box(3.7, 0.3, 3.7, 0, 4.3, 0, C.stoneDk);                 // platform on pillar
-  P.box(3.9, 0.14, 3.9, 0, 4.6, 0, C.stone);
-  // square wooden pagoda, red-brown wood
-  const y0 = 4.74;
-  P.box(3.0, 2.3, 3.0, 0, y0, 0, C.wood);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1])          // corner posts
-    P.box(0.26, 2.3, 0.26, sx * 1.5, y0, sz * 1.5, C.woodDk);
-  P.arch(0.9, 1.7, 0, y0 + 0.15, 1.52);                        // dark doorway front
-  P.box(0.8, 0.9, 0.1, -0.9, y0 + 0.8, 1.52, C.dark);          // lattice windows
-  P.box(0.8, 0.9, 0.1, 0.9, y0 + 0.8, 1.52, C.dark);
-  P.box(0.1, 0.9, 0.8, 1.52, y0 + 0.8, 0, C.dark);             // side windows
-  P.box(0.1, 0.9, 0.8, -1.52, y0 + 0.8, 0, C.dark);
-  P.box(3.4, 0.3, 3.4, 0, y0 + 2.3, 0, C.woodDk);              // eave beam
-  // curved dark tile roof: flared lower eave + upper cone + horns
-  const yr = y0 + 2.6;
-  P.hip(5.6, 5.6, 0.75, 0, yr, 0, C.tileDk);
-  P.hip(3.4, 3.4, 1.35, 0, yr + 0.55, 0, C.tile);
-  P.cyl(0.12, 0.3, 0.7, 8, 0, yr + 1.8, 0, C.tileDk);          // ridge cap
-  P.cyl(0.03, 0.1, 0.55, 6, 0, yr + 2.4, 0, C.gold);           // finial
+  // lotus pond: stone rim, jade water (WL24: 24x24 m, was W x D ~ 7 m)
+  P.box(24, 0.45, 0.6, 0, 0, 11.7, C.stone);
+  P.box(24, 0.45, 0.6, 0, 0, -11.7, C.stone);
+  P.box(0.6, 0.45, 22.8, -11.7, 0, 0, C.stone);
+  P.box(0.6, 0.45, 22.8, 11.7, 0, 0, C.stone);
+  P.box(22.8, 0.2, 22.8, 0, 0.06, 0, C.water);
+  // steep front stair over the water up to the platform (photo 1)
+  for (let i = 0; i < 12; i++)
+    P.box(1.8, 0.36, 0.44, 0, 0.15 + i * 0.36, D / 2 + 0.9 - i * 0.3, C.stoneDk);
+  for (const s of [-1, 1])
+    for (let i = 0; i < 4; i++) {                              // stepped parapets
+      P.box(0.24, 1.15, 1.0, s * 1.05, 0.3 + i * 1.06, D / 2 + 0.75 - i * 0.95, C.white);
+      P.box(0.28, 0.5, 0.6, s * 1.05, 0.55 + i * 1.06, D / 2 + 0.75 - i * 0.95, 0x3f7d6e);
+    }
+  // the single pillar: plinth in water, tapered shaft, carved neck band
+  P.cyl(0.82, 0.95, 0.5, 12, 0, 0.2, 0, C.stoneDk);
+  P.cyl(0.55, 0.72, 3.55, 12, 0, 0.7, 0, C.graniteA);            // WL24: weathered stone shaft
+  P.cyl(0.76, 0.76, 0.24, 12, 0, 4.25, 0, C.stone);
+  P.box(3.6, 0.3, 3.6, 0, 4.49, 0, C.stoneDk);                 // platform slab
+  for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) {     // carved panel band
+    P.box(0.66, 0.44, 0.07, i * 1.05, 4.02, s * 1.78, 0x3f7d6e);
+    P.box(0.07, 0.44, 0.66, s * 1.78, 4.02, i * 1.05, 0x3f7d6e);
+  }
+  // open pavilion: 8 red posts, low balustrade, dark floor + gold statue
+  const y0 = 4.79;
   for (const sx of [-1, 1]) for (const sz of [-1, 1])
-    P.horn(sx * 2.6, yr + 0.35, sz * 2.6, C.tileDk);            // upturned corners
+    P.box(0.24, 2.15, 0.24, sx * 1.42, y0, sz * 1.42, C.red);
+  for (const s of [-1, 1]) {
+    P.box(0.22, 2.15, 0.22, s * 1.42, y0, 0, C.red);
+    P.box(0.22, 2.15, 0.22, 0, y0, s * 1.42, C.red);
+  }
+  for (const s of [-1, 1]) P.box(0.1, 0.5, 3.0, s * 1.5, y0, 0, C.redDk);
+  P.box(3.0, 0.5, 0.1, 0, y0, -1.5, C.redDk);                  // back rail
+  for (const s of [-1, 1]) P.box(1.0, 0.5, 0.1, s * 1.0, y0, 1.5, C.redDk); // front gap
+  P.box(2.6, 0.12, 2.6, 0, y0, 0, C.woodDk);                   // floor
+  P.ico(0.34, 0, y0 + 0.62, 0, C.gold, 1, 1.5, 1);             // statue
+  P.box(3.3, 0.28, 3.3, 0, y0 + 2.15, 0, C.woodDk);            // eave beam ring
+  P.box(3.42, 0.1, 3.42, 0, y0 + 2.06, 0, C.gold);              // WL24: gold trim band (son thep)
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])          // hanging pots
+    P.box(0.16, 0.22, 0.16, sx * 1.62, y0 + 1.75, sz * 1.62, C.redDk);
+  // flared two-tier tile roof, white gable swirls, ridge-end curls, horns
+  const yr = y0 + 2.43;
+  P.hip(5.7, 5.7, 0.8, 0, yr, 0, C.tileDk);
+  P.hip(3.1, 3.1, 1.45, 0, yr + 0.62, 0, C.tile);
+  P.box(1.5, 0.22, 0.34, 0, yr + 1.95, 0, C.tileDk);           // ridge
+  for (const s of [-1, 1]) P.cyl(0.07, 0.12, 0.42, 6, s * 0.8, yr + 2.1, 0, C.tileDk);
+  for (const s of [-1, 1]) {
+    P.box(0.44, 0.62, 0.12, 0, yr + 0.85, s * 1.42, C.white);  // gable swirls
+    P.box(0.26, 0.4, 0.1, 0, yr + 1.45, s * 1.05, C.white);
+  }
+  P.cyl(0.03, 0.1, 0.55, 6, 0, yr + 2.2, 0, C.gold);           // finial
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    P.horn(sx * 2.65, yr + 0.32, sz * 2.65, C.tileDk);
+  // WL24 roof detail: tile-edge fascia on the lower eaves, rafter-end dots
+  // under the upper eaves, đầu dư curls at the main-ridge ends
+  for (const s of [-1, 1]) {
+    P.box(5.86, 0.16, 0.2, 0, yr + 0.02, s * 2.86, C.tile);
+    P.box(0.2, 0.16, 5.86, s * 2.86, yr + 0.02, 0, C.tile);
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    P.box(0.18, 0.14, 0.18, sx * 1.5, yr + 0.6, sz * 1.5, C.woodDk);
+  for (const s of [-1, 1]) P.box(0.18, 0.14, 0.18, s * 1.5, yr + 0.6, 0, C.woodDk);
+  for (const s of [-1, 1]) {
+    P.box(0.18, 0.14, 0.18, 0, yr + 0.6, s * 1.5, C.woodDk);
+    P.box(0.2, 0.34, 0.36, s * 0.8, yr + 2.0, 0, C.tileDk);      // đầu dư
+  }
+  // WL24: topiaries relocated to the enlarged front rim (were mid-pond)
+  for (const sx of [-1, 1]) {
+    P.cyl(0.08, 0.11, 0.5, 6, sx * 10.8, 0.45, 11.7, C.wood);
+    P.ico(0.55, sx * 10.8, 1.15, 11.7, C.leaf, 1, 1.2, 1);
+  }
+  // WL24 precinct: landing + square bridge over the lotus pond (cau dan)
+  P.box(3.2, 0.36, 1.4, 0, 0.15, 5.2, C.stoneDk);                 // landing at stair foot
+  P.box(2.6, 0.22, 6.9, 0, 0.29, 9.2, C.stoneDk);                 // deck z 5.75->12.65
+  for (const sx of [-1, 1]) {
+    P.box(0.18, 0.55, 6.9, sx * 1.25, 0.51, 9.2, C.white);        // parapets
+    for (const pz of [7.0, 9.2, 11.4])
+      P.box(0.22, 0.3, 1.5, sx * 1.25, 0.62, pz, C.water);        // teal panels
+    for (const pz of [6.5, 9.2, 11.9])
+      P.box(0.32, 0.6, 0.32, sx * 1.0, -0.31, pz, C.stoneDk);     // piers
+  }
+  P.box(3.0, 0.16, 6.4, 0, 0.02, 15.6, C.stone);                  // walkway bridge->gate
+  // WL24: tam quan (3-bay gate) on the front wall line, centre bay open
+  for (const px of [-4.4, -2.6, 2.6, 4.4])
+    P.box(0.28, 3.2, 0.28, px, 0, 20.5, C.red);
+  P.box(9.4, 0.3, 0.34, 0, 3.0, 20.5, C.redDk);                   // lintel
+  for (const sx of [-1, 1]) {
+    P.box(1.7, 2.3, 0.16, sx * 3.5, 0, 20.5, C.plaster);          // side screens
+    P.arch(0.8, 1.5, sx * 3.5, 0.1, 20.41, C.dark);               // moon-gate inset
+  }
+  P.box(0.9, 0.5, 0.1, 0, 2.45, 20.32, C.gold);                   // plaque
+  P.hip(4.8, 2.2, 1.0, 0, 3.32, 20.5, C.tileDk);                  // centre roof
+  for (const sx of [-1, 1]) P.hip(2.4, 2.0, 0.7, sx * 3.9, 3.02, 20.5, C.tileDk);
+  P.box(1.6, 0.24, 0.3, 0, 4.32, 20.5, C.tileDk);                 // ridge
+  for (const sx of [-1, 1]) P.horn(sx * 0.8, 4.42, 20.5, C.tileDk);
+  // WL24: square corridor (hanh lang) at +/-15.5, front opening for the bridge axis
+  for (const s of [-1, 1]) {
+    for (const cz of [-15.5, -10.33, -5.17, 0, 5.17, 10.33, 15.5])
+      P.box(0.22, 2.5, 0.22, s * 15.5, 0, cz, C.red);
+    P.box(1.5, 0.18, 31.6, s * 15.5, 2.5, 0, C.tileDk);           // side roofs
+    P.box(0.24, 0.14, 31.6, s * 15.5, 2.68, 0, C.tileDk);
+  }
+  for (const cx of [-10.33, -5.17, 0, 5.17, 10.33])
+    P.box(0.22, 2.5, 0.22, cx, 0, -15.5, C.red);
+  P.box(31.6, 0.18, 1.5, 0, 2.5, -15.5, C.tileDk);                // back roof
+  P.box(31.6, 0.14, 0.24, 0, 2.68, -15.5, C.tileDk);
+  for (const s of [-1, 1]) for (const cx of [3.2, 8.4, 13.6])
+    P.box(0.22, 2.5, 0.22, s * cx, 0, 15.5, C.red);
+  for (const s of [-1, 1]) {
+    P.box(13.3, 0.18, 1.5, s * 9.15, 2.5, 15.5, C.tileDk);        // front roofs
+    P.box(13.3, 0.14, 0.24, s * 9.15, 2.68, 15.5, C.tileDk);      // open at |x|<2.5
+  }
+  // WL24: low plaster precinct wall with tile copings
+  P.box(41.4, 1.1, 0.35, 0, 0, -20.5, C.plaster);
+  P.box(0.35, 1.1, 41.4, -20.5, 0, 0, C.plaster);
+  P.box(0.35, 1.1, 41.4, 20.5, 0, 0, C.plaster);
+  for (const s of [-1, 1]) P.box(18.2, 1.1, 0.35, s * 11.6, 0, 20.5, C.plaster);
+  P.box(41.4, 0.14, 0.55, 0, 1.1, -20.5, C.tileDk);
+  P.box(0.55, 0.14, 41.4, -20.5, 1.1, 0, C.tileDk);
+  P.box(0.55, 0.14, 41.4, 20.5, 1.1, 0, C.tileDk);
+  for (const s of [-1, 1]) P.box(18.2, 0.14, 0.55, s * 11.6, 1.1, 20.5, C.tileDk);
+  // WL24: garden trees (6) inside the wall
+  const TREES = [[-18, -18, 1.6, C.leaf], [18, -18, 1.5, C.green], [-18, 18, 1.5, C.green],
+    [18, 18, 1.6, C.leaf], [-5.5, 17.5, 1.3, C.leaf], [5.5, 17.5, 1.3, C.leaf]];
+  for (const [tx, tz, r, col] of TREES) {
+    P.cyl(0.18, 0.26, 2.2, 6, tx, 0, tz, C.wood);
+    P.ico(r, tx, 2.9, tz, col, 1, 1.15, 1);
+  }
 }
 
 // Khuê Văn Các: two-storey square pavilion, brick pillars below, red wood
 // storey with round 'sun' windows, double tile roof with horns
 function khueVanCac(P, W, D) {
-  P.box(W + 0.8, 0.7, D + 0.8, 0, 0, 0, C.stone);              // stone base
+  // WL19: two-step wider stone base (grounds the model at human scale)
+  P.box(W + 1.0, 0.35, D + 1.0, 0, 0, 0, C.stoneDk);
+  P.box(W + 0.8, 0.35, D + 0.8, 0, 0.35, 0, C.stone);
   P.box(W + 0.3, 0.18, D + 0.3, 0, 0.7, 0, C.stoneDk);
   const y1 = 0.88;
   P.box(W - 0.6, 3.1, D - 0.6, 0, y1, 0, 0xcfc9ba);             // solid grey-stone gate mass
@@ -72,8 +177,44 @@ function khueVanCac(P, W, D) {
     P.box(1.5, 2.0, 0.08, k * W * 0.26, y1 + 0.5, s * (D / 2 - 0.26), 0xbdb7a8);
     P.box(0.08, 2.0, 1.5, s * (W / 2 - 0.26), y1 + 0.5, k * D * 0.26, 0xbdb7a8);
   }
-  for (const s of [1, -1]) P.arch(2.3, 2.7, 0, y1, s * (D / 2 - 0.26), 0x2a2824);
+  // WL19: arched gate on ALL four faces with stone surround (jambs, lintel,
+  // keystone) — remark: dark hole lacked wall thickness + decor
+  for (const s of [1, -1]) {
+    P.arch(2.3, 2.7, 0, y1, s * (D / 2 - 0.26), 0x2a2824);
+    P.arch(2.3, 2.7, s * (W / 2 - 0.26), y1, 0, 0x2a2824, s);
+    for (const k of [-1, 1]) P.box(0.34, 2.6, 0.3, k * 1.32, y1, s * (D / 2 - 0.24), C.stoneDk);
+    P.box(3.0, 0.32, 0.3, 0, y1 + 2.62, s * (D / 2 - 0.24), C.stoneDk);
+    P.box(0.3, 0.4, 0.36, 0, y1 + 2.4, s * (D / 2 - 0.2), C.granite);
+    for (const k of [-1, 1]) P.box(0.3, 2.6, 0.34, s * (W / 2 - 0.24), y1, k * 1.32, C.stoneDk);
+    P.box(0.3, 0.32, 3.0, s * (W / 2 - 0.24), y1 + 2.62, 0, C.stoneDk);
+    P.box(0.36, 0.4, 0.3, s * (W / 2 - 0.2), y1 + 2.4, 0, C.granite);
+  }
   P.box(W + 0.5, 0.55, D + 0.5, 0, y1 + 3.1, 0, C.stone);       // lintel band
+  // WL19: red wood colonnade on stone feet + con-rung tie beams
+  const gx = W / 2 - 0.2, gz = D / 2 - 0.2;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    P.cyl(0.44, 0.5, 0.26, 8, sx * gx, y1, sz * gz, C.granite);
+    P.cyl(0.24, 0.28, 2.84, 8, sx * gx, y1 + 0.26, sz * gz, C.red);
+  }
+  P.box(W - 0.4, 0.26, 0.26, 0, 3.68, gz, C.redDk);
+  P.box(W - 0.4, 0.26, 0.26, 0, 3.68, -gz, C.redDk);
+  P.box(0.26, 0.26, D - 0.4, gx, 3.68, 0, C.redDk);
+  P.box(0.26, 0.26, D - 0.4, -gx, 3.68, 0, C.redDk);
+  // WL19: entrance steps at the four gate gaps + stone balustrade (lan can)
+  const bx = W / 2 + 0.03, bz = D / 2 + 0.03;
+  const segX = W / 2 - 2.09, segZ = D / 2 - 2.09;
+  for (const s of [1, -1]) {
+    P.box(2.8, 0.36, 0.5, 0, 0.35, s * (D / 2 + 0.6), C.stone);
+    P.box(0.5, 0.36, 2.8, s * (W / 2 + 0.6), 0.35, 0, C.stone);
+    P.box(segX, 0.1, 0.14, -(1.55 + segX / 2), 1.5, s * bz, C.granite);
+    P.box(segX, 0.1, 0.14, 1.55 + segX / 2, 1.5, s * bz, C.granite);
+    P.box(0.14, 0.1, segZ, s * bx, 1.5, -(1.55 + segZ / 2), C.granite);
+    P.box(0.14, 0.1, segZ, s * bx, 1.5, 1.55 + segZ / 2, C.granite);
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    P.box(0.13, 0.72, 0.13, sx * 1.55, 0.88, sz * bz, C.granite);
+    P.box(0.13, 0.72, 0.13, sx * bx, 0.88, sz * 1.55, C.granite);
+  }
   // upper storey: red wood
   const y2 = y1 + 3.65;
   P.box(W - 1.7, 3.0, D - 1.7, 0, y2, 0, C.red);
@@ -104,15 +245,45 @@ function khueVanCac(P, W, D) {
       g.rotateZ(bar); g.rotateY(Math.PI / 2); g.translate(s * xf, ym, 0);
     }
   }
-  // double tile roof with upturned horns
+  // WL19: upper-storey corner columns on the skirt + đầu-dư bracket stacks
+  const hx = (W - 1.7) / 2 + 0.06, hz = (D - 1.7) / 2 + 0.06;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    P.cyl(0.34, 0.38, 0.2, 8, sx * hx, 4.88, sz * hz, C.granite);
+    P.cyl(0.2, 0.23, 2.45, 8, sx * hx, 5.08, sz * hz, C.red);
+    P.box(0.54, 0.16, 0.54, sx * hx, 7.16, sz * hz, C.redDk);
+    P.box(0.86, 0.14, 0.3, sx * hx, 7.32, sz * hz, C.redDk);
+    P.box(0.3, 0.14, 0.86, sx * hx, 7.32, sz * hz, C.redDk);
+  }
+  // WL19: wood frame + couplet boards (câu đối) flanking each moon-window
+  for (const s of [1, -1]) {
+    P.box(2.7, 2.7, 0.1, 0, ym - 1.35, s * (zf - 0.03), C.redDk);
+    for (const k of [-1, 1]) {
+      P.box(0.42, 2.2, 0.1, k * 1.85, ym - 1.1, s * (zf + 0.04), C.lacquerDk);
+      P.box(0.26, 0.6, 0.05, k * 1.85, ym + 0.25, s * (zf + 0.1), C.gold);
+      P.box(0.26, 0.6, 0.05, k * 1.85, ym - 0.55, s * (zf + 0.1), C.gold);
+    }
+  }
+  for (const s of [1, -1]) {
+    P.box(0.1, 2.7, 2.7, s * (xf - 0.03), ym - 1.35, 0, C.redDk);
+    for (const k of [-1, 1]) {
+      P.box(0.1, 2.2, 0.42, s * (xf + 0.04), ym - 1.1, k * 1.85, C.lacquerDk);
+      P.box(0.05, 0.6, 0.26, s * (xf + 0.1), ym + 0.25, k * 1.85, C.gold);
+      P.box(0.05, 0.6, 0.26, s * (xf + 0.1), ym - 0.55, k * 1.85, C.gold);
+    }
+  }
+  // WL19: three clearly stacked tile tiers, cap block, taller horned eaves
   const y3 = y2 + 3.0;
   P.box(W - 1.3, 0.4, D - 1.3, 0, y3, 0, C.redDk);              // top beam
-  P.hip(W + 1.1, D + 1.1, 0.95, 0, y3 + 0.4, 0, C.tileDk);
-  P.hip(W - 2.2, D - 2.2, 1.5, 0, y3 + 1.1, 0, C.tile);
-  P.cyl(0.1, 0.26, 0.8, 8, 0, y3 + 2.5, 0, C.tileDk);
-  P.cyl(0.03, 0.1, 0.5, 6, 0, y3 + 3.2, 0, C.gold);             // gold finial
-  for (const sx of [-1, 1]) for (const sz of [-1, 1])
-    P.horn(sx * (W / 2 + 0.3), y3 + 0.8, sz * (D / 2 + 0.3), C.tileDk);
+  P.hip(W + 1.3, D + 1.3, 0.5, 0, y3 + 0.4, 0, C.tile);         // tier 1: eave skirt
+  P.hip(W - 0.2, D - 0.2, 1.3, 0, y3 + 0.85, 0, C.tile);        // tier 2: main roof
+  P.hip(W - 2.8, D - 2.8, 0.95, 0, y3 + 2.0, 0, C.tileDk);      // tier 3: cap
+  P.box(1.3, 0.22, 1.3, 0, y3 + 2.95, 0, C.tileDk);             // ridge cap block
+  P.cyl(0.09, 0.24, 0.75, 8, 0, y3 + 3.17, 0, C.tileDk);
+  P.cyl(0.03, 0.09, 0.5, 6, 0, y3 + 3.92, 0, C.gold);           // gold finial
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    P.horn(sx * (W / 2 + 0.42), y3 + 0.62, sz * (D / 2 + 0.42), C.tileDk);
+    P.horn(sx * (W / 2 - 0.3), y3 + 1.7, sz * (D / 2 - 0.3), C.tileDk);
+  }
 }
 
 // Đồn Môn: long grey-yellow gate wall with 5 arched passages (central
@@ -189,138 +360,258 @@ function gaHaNoi(P, W, D) {
   P.arch(4.2, 3.4, 0, 0, D / 2 + 0.1);                          // dark entry
 }
 
-// Phủ Chủ tịch: 3-storey bright yellow French palace, white columns and
-// window trims, central projecting pavilion with pediment, grey slate
-// mansard roof and a small dome
+// Phủ Chủ tịch: Italian-Renaissance French palace (WL02, THAM_VAN 1/10):
+// symmetric plan — tall central block + two lower side wings with corner
+// pavilions; rusticated stone base (tang de), yellow limewash walls, white
+// string courses + quoins, arched piano-nobile windows with aedicules,
+// classical column portico with BROKEN pediment at the centre, red tile hip
+// roofs; forecourt with lawn, crossing paths, oval pond, topiary and mango
+// trees (xoai per tu_lieu). Front = +z, origin = footprint centre.
 function phuChuTich(P, W, D) {
-  // Chairman's palace per photo: grey stone base, 3 cream floors of ribbon
-  // glass between piers with oval-lattice screens, flat roof with palm row,
-  // recessed central pavilion under a thin canopy, fountain lawn in front.
-  const CR = 0xe6dfcd, WH = 0xf2ede0, GL = 0x4a5258, ST = 0x8d8a80;
-  P.box(W, 2.8, D, 0, 0, 0, ST);                                 // rusticated stone base
-  P.box(W - 2.4, 1.5, 0.2, 0, 0.6, D / 2 + 0.03, 0x33383b);      // recessed loggia band
-  for (let k = 0; k < 8; k++) P.box(1.0, 1.1, 0.16, -W / 2 + 2.4 + k * (W - 4.8) / 7, 0.9, D / 2 + 0.05, GL);
-  P.box(W, 10.0, D, 0, 2.8, 0, CR);                              // cream slab, 3 floors
-  const zf = D / 2 + 0.04;
-  for (let f = 0; f < 3; f++) {
-    const y = 3.5 + f * 3.2;
-    P.box(W - 1.4, 1.6, 0.14, 0, y, zf, GL);                     // ribbon glazing
-    P.box(W + 0.2, 0.4, D + 0.2, 0, y + 1.6, 0, WH);             // spandrel band
-    P.box(W + 0.2, 0.4, D + 0.2, 0, y - 0.8, 0, WH);
+  const YL = C.yellow, WH = C.white, ST = C.stone, STK = C.stoneDk, GL = C.glass;
+  const wc = W * 0.40, ww = W * 0.30, cx = W / 2 - ww / 2;       // central + wing widths
+  P.box(W, 2.6, D, 0, 0, 0, ST);                                 // rusticated base
+  for (const jy of [0.85, 1.7]) P.box(W + 0.06, 0.07, D + 0.06, 0, jy, 0, STK);
+  for (const s of [-1, 1]) P.box(ww, 6.6, D, s * cx, 2.6, 0, YL); // wings, 2 storeys
+  P.box(wc, 9.9, D + 0.8, 0, 2.6, 0, YL);                        // central block, 3 storeys
+  for (const sy of [2.6, 5.9, 9.2]) P.box(W + 0.3, 0.32, D + 0.3, 0, sy, 0, WH);
+  P.box(wc + 0.9, 0.5, D + 1.7, 0, 12.5, 0, WH);                 // main cornice
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])            // quoins
+    P.box(0.55, 9.9, 0.55, sx * (wc / 2 - 0.2), 2.6, sz * (D / 2 + 0.2), WH);
+  const zf = D / 2 + 0.42;                                       // central front face
+  for (let i = 0; i < 7; i++) {                                  // arched piano nobile
+    const x = -wc / 2 + (i + 0.5) * wc / 7;
+    const aed = i === 3 || Math.abs(i - 3) === 2;                // aedicule bays
+    P.box(aed ? 2.0 : 1.7, aed ? 3.1 : 2.8, 0.14, x, 6.1, zf - 0.05, WH);
+    P.arch(aed ? 1.3 : 1.1, aed ? 2.5 : 2.2, x, 6.3, zf, GL);
+    P.box(1.25, 1.8, 0.12, x, 9.7, zf - 0.05, WH);               // 3rd-floor sill
+    P.box(1.0, 1.5, 0.1, x, 9.85, zf, GL);
   }
-  for (let i = 0; i <= 12; i++) {                                // piers + oval lattice screens
-    const x = -W / 2 + i * W / 12;
-    P.box(1.05, 9.9, 0.34, x, 2.8, zf + 0.06, CR);
-    for (let f = 0; f < 3; f++) for (const dy of [-0.55, 0.55])
-      P.ico(0.3, x, 3.5 + f * 3.2 + dy, zf + 0.2, 0x5c6167, 1, 1.7, 0.35);
+  P.box(7.6, 0.5, 1.6, 0, 0, zf + 0.6, ST);                      // portico platform
+  for (const s of [-1, 1]) for (const k of [1, 2])
+    P.cyl(0.26, 0.3, 8.5, 8, s * k * 1.6, 0.5, zf + 0.5, WH);    // classical columns
+  P.box(7.2, 0.5, 1.2, 0, 9.0, zf + 0.5, WH);                    // entablature
+  P.box(2.3, 0.42, 0.9, -2.3, 9.6, zf + 0.5, WH);                // broken pediment L
+  P.box(2.3, 0.42, 0.9, 2.3, 9.6, zf + 0.5, WH);                 // broken pediment R
+  P.box(1.1, 0.85, 0.8, 0, 9.7, zf + 0.5, WH);                   // central plaque
+  P.arch(2.4, 2.3, 0, 0.15, D / 2 + 0.02, C.dark);               // main gate arch
+  for (const s of [-1, 1]) {                                     // wing facades
+    for (let i = 0; i < 4; i++) {
+      const x = s * cx + (-ww / 2 + (i + 0.5) * ww / 4);
+      P.arch(1.0, 2.0, x, 3.1, D / 2 + 0.02, GL);
+      P.box(1.15, 1.6, 0.1, x, 6.4, D / 2 + 0.03, WH);
+      P.box(0.9, 1.3, 0.1, x, 6.55, D / 2 + 0.01, GL);
+    }
+    for (let i = 0; i < 3; i++) {
+      const z = -D / 2 + (i + 0.5) * D / 3;
+      P.box(0.1, 2.0, 1.0, s * (W / 2 + 0.02), 3.1, z, GL);      // outer side windows
+    }
   }
-  P.box(W + 0.6, 0.8, D + 0.6, 0, 12.8, 0, WH);                  // parapet band
-  for (let i = 0; i < 9; i++) {                                  // roof-top palm row
-    const x = -W / 2 + 2 + i * (W - 4) / 8;
-    P.cyl(0.07, 0.1, 1.1, 6, x, 13.6, D / 2 - 0.7, 0x7a6a4e);
-    P.ico(0.55, x, 14.8, D / 2 - 0.7, 0x4c7a3a, 1.3, 0.7, 1.3);
+  for (const s of [-1, 1]) {                                     // corner pavilions
+    P.box(3.4, 7.6, 3.4, s * (W / 2 - 1.7), 2.6, D / 2 - 1.5, YL);
+    P.hip(3.9, 3.9, 1.7, s * (W / 2 - 1.7), 10.2, D / 2 - 1.5, C.red);
+    P.cyl(0.05, 0.09, 1.3, 6, s * (W / 2 - 1.7), 11.9, D / 2 - 1.5, WH);
   }
-  const pw = W * 0.26;
-  P.box(pw, 2.4, D * 0.55, 0, 13.6, -D * 0.08, 0xd9d2c0);        // recessed pavilion
-  P.box(pw - 1.2, 1.3, 0.16, 0, 14.2, -D * 0.08 + D * 0.275 + 0.03, GL);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1])            // canopy columns
-    P.cyl(0.12, 0.14, 2.6, 6, sx * pw * 0.42, 13.6, -D * 0.08 + sz * D * 0.3, WH);
-  P.box(pw * 1.35, 0.35, D * 0.72, 0, 16.2, -D * 0.08, WH);      // thin flat canopy
-  P.cyl(0.05, 0.06, 2.2, 6, 0, 16.55, -D * 0.08, 0xb9b4a6);      // flag mast
-  P.box(1.1, 0.7, 0.06, 0.55, 18.3, -D * 0.08, 0xd8261c);        // flag
-  // forecourt set: lawn, fountain, conical topiary, hedge, flag poles
-  P.box(W * 1.25, 0.12, 16, 0, -0.06, D / 2 + 10, 0x6f9e4a);
-  P.cyl(2.6, 2.9, 0.6, 12, 0, 0, D / 2 + 9, 0x9aa0a6);
-  P.cyl(2.2, 2.2, 0.25, 12, 0, 0.5, D / 2 + 9, 0x7fb6c4);
-  P.cyl(0.1, 0.16, 4.5, 6, 0, 0.6, D / 2 + 9, 0xdfe8ea);
+  for (const s of [-1, 1]) P.hip(ww + 0.5, D + 0.5, 2.2, s * cx, 9.5, 0, C.red);
+  P.hip(wc + 0.7, D + 1.5, 2.8, 0, 13.0, 0, C.red);              // red tile hip roofs
+  P.cyl(0.06, 0.08, 2.6, 6, 0, 15.6, 0, 0xb9b4a6);               // flag mast at ridge
+  P.box(1.2, 0.75, 0.06, 0.6, 17.2, 0, 0xd8261c);
+  P.box(W * 1.3, 0.12, 18, 0, -0.06, D / 2 + 11, 0x6f9e4a);      // forecourt lawn
+  P.box(2.4, 0.14, 18, 0, -0.02, D / 2 + 11, 0xcac4b4);          // crossing paths
+  P.box(W * 1.3, 0.14, 2.4, 0, -0.02, D / 2 + 16.5, 0xcac4b4);
+  P.cyl(4.6, 4.9, 0.5, 16, -W * 0.33, 0, D / 2 + 11.5, ST);      // oval pond
+  P.cyl(4.1, 4.1, 0.3, 16, -W * 0.33, 0.34, D / 2 + 11.5, C.water);
   for (const s of [-1, 1]) for (let k = 0; k < 3; k++)
-    P.cyl(0.03, 0.75, 1.7, 8, s * (5 + k * 4.5), 0, D / 2 + 14.5, 0x3f6d33);
-  P.box(W * 0.55, 0.8, 0.6, 0, 0, D / 2 + 17, 0x3f6d33);
-  for (const s of [-1, 1]) { P.cyl(0.07, 0.09, 5.5, 6, s * W * 0.42, 0, D / 2 + 4, 0xb9b4a6); P.box(0.9, 0.6, 0.05, s * W * 0.42 + 0.45, 5.2, D / 2 + 4, 0xd8261c); }
+    P.cyl(0.03, 0.75, 1.7, 8, s * (6 + k * 4.5), 0, D / 2 + 14.2, 0x3f6d33);
+  for (const sx of [-1, 1]) for (const zz of [D / 2 + 5, D / 2 + 16]) { // mango trees
+    P.cyl(0.2, 0.3, 3.2, 6, sx * W * 0.55, 0, zz, 0x5a4632);
+    P.ico(2.6, sx * W * 0.55, 5.0, zz, 0x4f7040, 1.1, 0.95, 1.1);
+  }
 }
 
-// Quan thanh (Vietnamese temple): 3-arch tam quan gate at front, courtyard,
-// main hall with heavy curved dark tile roof, red columns, yellow walls
+// Quan Thanh (White Temple): limewash-white precinct on a stone base course,
+// two-storey tam quan with square carved stone columns + qilin finials,
+// wooden side doors, hoanh phi plaque + couplet boards, thin tile roofs with
+// ridge-end curls and upturned horns (WL05: THAM_VAN remarks 1/2/4, photos 1+3)
 function quanThanh(P, W, D) {
-  // courtyard wall with tile coping, gate gap in front
   const gw = Math.min(9, W * 0.36), wy = 2.3;
+  const LIME = C.white, PATCH = C.plaster, ST = C.stone, STD = C.stoneDk;
+  // courtyard wall: limewash over stone base, tile coping, pilasters, weather patches
   for (const s of [-1, 1]) {
     const segW = (W - gw) / 2;
-    P.box(segW, wy, 0.5, s * (gw / 2 + segW / 2), 0, D / 2 - 0.25, C.yellow);
+    P.box(segW, 0.5, 0.56, s * (gw / 2 + segW / 2), 0, D / 2 - 0.25, ST);
+    P.box(segW, wy - 0.5, 0.5, s * (gw / 2 + segW / 2), 0.5, D / 2 - 0.25, LIME);
     P.box(segW + 0.2, 0.3, 0.9, s * (gw / 2 + segW / 2), wy, D / 2 - 0.25, C.tileDk);
-    P.box(0.5, wy, D - 1, s * (W / 2 - 0.25), 0, 0, C.yellow);   // side walls
+    P.box(segW * 0.45, 1.0, 0.54, s * (gw / 2 + segW / 2), 0, D / 2 - 0.25, PATCH);
+    P.box(0.56, 0.5, D - 1, s * (W / 2 - 0.25), 0, 0, ST);        // side walls
+    P.box(0.5, wy - 0.5, D - 1, s * (W / 2 - 0.25), 0.5, 0, LIME);
     P.box(0.9, 0.3, D - 0.6, s * (W / 2 - 0.25), wy, 0, C.tileDk);
+    for (const t of [-0.28, 0, 0.28])
+      P.box(0.62, wy, 0.5, s * (W / 2 - 0.25), 0, t * D, PATCH);  // pilasters
   }
-  P.box(W, wy, 0.5, 0, 0, -D / 2 + 0.25, C.yellow);              // back wall
+  P.box(W, 0.5, 0.56, 0, 0, -D / 2 + 0.25, ST);                   // back wall
+  P.box(W, wy - 0.5, 0.5, 0, 0.5, -D / 2 + 0.25, LIME);
   P.box(W + 0.2, 0.3, 0.9, 0, wy, -D / 2 + 0.25, C.tileDk);
-  // tam quan: 3-arch gate house
-  const gz = D / 2 - 1.3, gh = 4.4;
-  P.box(gw, gh, 2.6, 0, 0, gz, C.yellow);
-  P.arch(1.9, 3.3, 0, 0, gz + 1.33);
-  P.arch(1.25, 2.7, -gw * 0.3, 0, gz + 1.33);
-  P.arch(1.25, 2.7, gw * 0.3, 0, gz + 1.33);
-  P.arch(1.9, 3.3, 0, 0, gz - 1.33);
-  P.box(gw + 0.5, 0.4, 3.0, 0, gh, gz, C.redDk);
-  P.hip(gw + 2.0, 4.2, 1.5, 0, gh + 0.4, gz, C.tileDk);          // gate roof
-  P.box(gw * 0.5, 0.26, 0.45, 0, gh + 1.8, gz, C.tile);
+  // tam quan lower storey: round-arch centre passage + boarded side bays
+  const gz = D / 2 - 1.3, gh = 3.7;
+  P.box(gw, gh, 2.6, 0, 0, gz, LIME);
+  P.arch(2.2, 3.2, 0, 0, gz + 1.33);
+  P.arch(2.2, 3.2, 0, 0, gz - 1.33);
+  for (const s of [-1, 1]) {                                      // wooden doors
+    P.box(1.5, 2.5, 0.16, s * gw * 0.3, 0, gz + 1.32, C.wood);
+    P.box(1.7, 0.14, 0.2, s * gw * 0.3, 2.5, gz + 1.32, C.woodDk);
+    P.box(0.1, 2.5, 0.2, s * gw * 0.3 - 0.75, 0, gz + 1.32, C.woodDk);
+    P.box(0.1, 2.5, 0.2, s * gw * 0.3 + 0.75, 0, gz + 1.32, C.woodDk);
+    P.box(0.34, 1.9, 0.1, s * 1.55, 1.0, gz + 1.36, 0x26221c);    // couplet boards
+    P.box(0.4, 2.0, 0.06, s * 1.55, 0.95, gz + 1.34, C.gold);
+  }
+  // square stone columns: plinth, shaft, carved panel, capital, qilin figure
+  for (const s of [-1, 1]) {
+    const cx = s * (gw / 2 + 0.45), cz = gz + 1.15;
+    P.box(1.0, 0.5, 1.0, cx, 0, cz, STD);
+    P.box(0.72, gh + 0.6, 0.72, cx, 0.5, cz, ST);
+    P.box(0.5, 1.7, 0.1, cx, 1.1, cz + 0.38, STD);
+    P.box(0.95, 0.3, 0.95, cx, gh + 0.8, cz, STD);
+    P.ico(0.3, cx, gh + 1.35, cz, ST, 1, 1.35, 1);
+    P.ico(0.16, cx, gh + 1.78, cz, ST, 1, 1.2, 1);
+  }
+  // carved frieze band + terrace rail between storeys
+  P.box(gw + 0.6, 0.45, 2.9, 0, gh, gz, PATCH);
+  P.box(gw + 0.6, 0.09, 0.12, 0, gh + 0.85, gz + 1.42, 0x6a7d52);
+  P.box(gw + 0.6, 0.09, 0.12, 0, gh + 0.5, gz + 1.42, 0x6a7d52);
+  // upper storey: central arch + niches, hoanh phi plaque on gold frame
+  const uy = gh + 0.45, tw = gw * 0.66;
+  P.box(tw, 2.5, 2.3, 0, uy, gz, LIME);
+  P.arch(1.4, 1.6, 0, uy + 0.5, gz + 1.17);
+  for (const s of [-1, 1]) P.arch(0.6, 0.9, s * tw * 0.3, uy + 0.6, gz + 1.17);
+  P.box(1.9, 0.95, 0.1, 0, uy + 1.35, gz + 1.18, C.gold);
+  P.box(1.7, 0.75, 0.14, 0, uy + 1.45, gz + 1.2, 0x26221c);
+  // roofs: thin hips, ridge with du-head curls, upturned corner horns
+  P.hip(gw + 1.8, 3.6, 0.6, 0, uy, gz, C.tileDk);                 // wing roof
+  P.hip(tw + 1.3, 3.1, 0.85, 0, uy + 2.5, gz, C.tile);            // tower roof
+  P.box(tw * 0.5, 0.22, 0.4, 0, uy + 3.3, gz, C.tileDk);          // ridge
+  for (const s of [-1, 1]) P.cyl(0.08, 0.14, 0.5, 6, s * tw * 0.25, uy + 3.45, gz, C.tileDk);
+  P.cyl(0.05, 0.11, 0.42, 6, 0, uy + 3.5, gz, C.gold);            // centre finial
   for (const sx of [-1, 1]) for (const sz of [-1, 1])
-    P.horn(sx * (gw / 2 + 0.8), gh + 0.7, gz + sz * 1.9, C.tileDk);
-  // main hall at the back: platform, yellow walls, red columns, heavy roof
+    P.horn(sx * (gw / 2 + 0.7), uy + 0.3, gz + sz * 1.6, C.tileDk);
+  // main hall at the back: platform, plaster walls on stone base, red columns,
+  // thinner two-hip tile roof with ridge curls + white gable swirls
   const hw = W * 0.56, hd = D * 0.36, hz = -D * 0.2;
   P.box(hw + 1.6, 0.85, hd + 1.6, 0, 0, hz, C.stone);
-  P.box(hw, 4.4, hd, 0, 0.85, hz, C.yellow);
+  P.box(hw + 0.2, 0.5, hd + 0.2, 0, 0.85, hz, ST);
+  P.box(hw, 3.9, hd, 0, 1.35, hz, PATCH);
   for (let k = 0; k < 6; k++) {
     const x = (k - 2.5) * (hw / 6.2);
     P.cyl(0.28, 0.32, 4.4, 8, x, 0.85, hz + hd / 2 + 0.35, C.red);
   }
   P.arch(1.6, 3.0, 0, 0.85, hz + hd / 2 + 0.04);                 // dark doorway
+  P.box(1.3, 0.65, 0.12, 0, 4.1, hz + hd / 2 + 0.08, 0x26221c);  // hall plaque
+  P.box(1.42, 0.78, 0.08, 0, 4.04, hz + hd / 2 + 0.06, C.gold);
   P.box(hw + 0.4, 0.4, hd + 0.4, 0, 5.25, hz, C.redDk);
-  const yr = 5.65;                                               // curved roof: two hips
-  P.hip(hw + 2.6, hd + 2.8, 1.05, 0, yr, hz, C.tileDk);
-  P.hip(hw + 0.6, hd + 0.8, 1.5, 0, yr + 0.85, hz, C.tile);
-  P.box(hw * 0.55, 0.3, 0.5, 0, yr + 2.25, hz, C.tileDk);        // ridge
-  P.cyl(0.05, 0.14, 0.6, 6, 0, yr + 2.5, hz, C.gold);
+  const yr = 5.65;                                               // two thin hips
+  P.hip(hw + 2.6, hd + 2.8, 0.7, 0, yr, hz, C.tileDk);
+  P.hip(hw + 0.6, hd + 0.8, 1.0, 0, yr + 0.6, hz, C.tile);
+  P.box(hw * 0.55, 0.26, 0.45, 0, yr + 1.55, hz, C.tileDk);      // ridge
+  for (const s of [-1, 1]) P.cyl(0.08, 0.14, 0.48, 6, s * hw * 0.27, yr + 1.7, hz, C.tileDk);
+  P.cyl(0.05, 0.14, 0.55, 6, 0, yr + 1.8, hz, C.gold);           // finial
+  for (const s of [-1, 1]) {
+    P.box(0.5, 0.7, 0.12, 0, yr + 0.35, hz + s * (hd / 2 + 0.5), C.white);  // swirls
+    P.box(0.3, 0.45, 0.1, 0, yr + 0.95, hz + s * (hd / 2 + 0.1), C.white);
+  }
   for (const sx of [-1, 1]) for (const sz of [-1, 1])
-    P.horn(sx * (hw / 2 + 1.1), yr + 0.45, hz + sz * (hd / 2 + 1.2), C.tileDk);
+    P.horn(sx * (hw / 2 + 1.1), yr + 0.35, hz + sz * (hd / 2 + 1.2), C.tileDk);
+  // Y07 grounds: paved court + centre path inside the wall, sidewalk ring
+  // outside, corner/side trees, bronze burner in the court (photo ct-10:
+  // bare lot + flat yellow slab -> needs precinct fabric)
+  P.box(W - 1.2, 0.1, D - 1.2, 0, 0, 0, 0xb8b2a4);
+  P.box(3.2, 0.12, D - 1.2, 0, 0.02, 0, 0xcac4b4);
+  for (const s of [-1, 1]) {
+    P.box(W + 5.6, 0.1, 2.4, 0, 0, s * (D / 2 + 1.4), 0xcac4b4);
+    P.box(2.4, 0.1, D + 5.2, s * (W / 2 + 1.4), 0, 0, 0xcac4b4);
+  }
+  const leafQ = [0x6f9c4c, 0x5c8a42, 0x86aa58, 0x4f8a3c];
+  let qi = 0;
+  for (const [tx, tz, sc] of [
+    [-W / 2 - 3.6, -D / 2 - 3.2, 1.5], [W / 2 + 3.6, -D / 2 - 3.2, 1.4],
+    [-W / 2 - 3.6, D / 2 + 3.4, 1.3], [W / 2 + 3.6, D / 2 + 3.4, 1.5],
+    [0, -D / 2 - 4.4, 1.6], [-W / 2 - 3.8, -2, 1.2], [W / 2 + 3.8, 2, 1.25]]) {
+    P.cyl(0.24 * sc, 0.36 * sc, 2.9 * sc, 7, tx, 0, tz, 0x6b4a32);
+    const c0 = leafQ[qi++ % 4];                                  // old-tree cluster:
+    P.ico(1.5 * sc, tx, 3.2 * sc, tz, c0, 1, 0.95, 1);           // main crown + two
+    P.ico(0.95 * sc, tx - 0.9 * sc, 2.7 * sc, tz + 0.35 * sc, leafQ[qi % 4], 1, 0.9, 1);
+    P.ico(0.75 * sc, tx + 0.85 * sc, 3.85 * sc, tz - 0.3 * sc, leafQ[(qi + 2) % 4], 1, 1.05, 1);
+  }
+  P.cyl(0.5, 0.62, 0.9, 8, 0, 0.1, D * 0.18, C.stoneDk);
+  P.cyl(0.62, 0.5, 0.18, 8, 0, 1.0, D * 0.18, 0x8a6a42);
 }
 
-// Metropole: 4-storey white French colonial hotel, dark GREEN shutter rows,
-// slate roof, iron awning over the entrance
+// Metropole (WL03): 4-storey white French colonial hotel. Facade block with
+// pilasters / floor mouldings / balcony railings + flat roof and parapet
+// (photo 1), white columned canopy with planters instead of the iron awning,
+// side + rear wings around the open inner court, rectangular blue pool with
+// deck, loungers and a thatched bar in the court (photo 3). All merged -> +0.
 function metropole(P, W, D) {
-  const h = 15.6;
-  P.box(W + 0.4, 1.0, D + 0.4, 0, 0, 0, C.grey);                // rusticated base
-  P.box(W, h, D, 0, 1.0, 0, 0xf1ede2);                          // white block
-  for (let f = 1; f < 4; f++)                                    // floor bands
-    P.box(W + 0.2, 0.22, D + 0.2, 0, 1.0 + f * 3.6, 0, C.white);
-  // dark green shutters: 4 floors x 7 bays front, 4 x 2 each side
-  const zf = D / 2 + 0.06, xf = W / 2 + 0.06;
-  for (let f = 0; f < 4; f++) for (let k = 0; k < 7; k++) {
-    const x = (k - 3) * (W / 7.6), y = 2.0 + f * 3.6;
-    P.box(1.05, 1.75, 0.16, x, y, zf, C.green);
-    P.box(1.25, 0.14, 0.22, x, y + 1.75, zf + 0.02, C.white);
-    if (f === 0 && k === 3) continue;                            // entrance bay
+  const wall = 0xf1ede2, hz = D / 2;
+  const wing = (cx, cz, ww, dd, hh, ry = 0) => {
+    P.box(ww + 0.4, 1.0, dd + 0.4, cx, 0, cz, C.grey, ry);                  // base
+    P.box(ww, hh, dd, cx, 1.0, cz, wall, ry);                               // block
+    for (let f = 1; f < 4; f++) P.box(ww + 0.2, 0.22, dd + 0.2, cx, 1.0 + f * 3.6, cz, C.white, ry);
+    P.box(ww + 0.5, 0.45, dd + 0.5, cx, 1.0 + hh - 0.45, cz, C.white, ry);  // cornice
+    P.box(ww + 0.7, 0.8, dd + 0.7, cx, 1.0 + hh, cz, C.white, ry);          // parapet
+    P.box(ww - 0.6, 0.2, dd - 0.6, cx, 1.0 + hh, cz, C.grey, ry);           // flat roof
+  };
+  // ---- front facade block: x -59..30, z 24..46.6, faces the forecourt ----
+  const fw = 89, fcx = -14.5, fd = 22.6, fcz = 35.3, fh = 15.6, zf = hz;
+  wing(fcx, fcz, fw, fd, fh);
+  for (let k = 0; k <= 7; k++)                                              // pilasters
+    P.box(0.9, fh - 0.2, 0.5, fcx + (k - 3.5) * (fw / 7.6), 1.0, zf + 0.2, C.white);
+  for (let f = 0; f < 4; f++) for (let k = 0; k < 7; k++) {                 // shutters+bays
+    const x = fcx + (k - 3) * (fw / 7.6), y = 2.0 + f * 3.6;
+    if (f === 0 && Math.abs(x) < 4) continue;                               // entrance bay
+    P.box(1.05, 1.75, 0.16, x, y, zf + 0.06, C.green);
+    P.box(1.25, 0.14, 0.22, x, y + 1.75, zf + 0.08, C.white);
+    if (f === 1) {                                                           // balcony rail
+      P.box(1.5, 0.72, 0.1, x, y - 0.82, zf + 0.25, C.white);
+      P.box(1.5, 0.08, 0.16, x, y - 0.1, zf + 0.25, C.white);
+    }
   }
-  for (const s of [-1, 1]) for (let f = 0; f < 4; f++) for (let k = 0; k < 2; k++) {
-    const z = (k - 0.5) * (D / 2.6), y = 2.0 + f * 3.6;
-    P.box(0.16, 1.75, 1.05, s * xf, y, z, C.green);
-  }
-  // slate mansard roof + dormers
-  P.box(W + 0.5, 0.4, D + 0.5, 0, h + 1.0, 0, C.white);
-  P.hip(W + 0.9, D + 0.9, 2.1, 0, h + 1.4, 0, C.slate);
-  for (let k = 0; k < 4; k++) {
-    const x = (k - 1.5) * (W / 4.6);
-    P.box(1.1, 1.0, 0.5, x, h + 1.6, D / 2 - 0.4, C.white);      // dormer
-    P.box(0.7, 0.7, 0.2, x, h + 1.75, D / 2 - 0.1, C.glass);
-  }
-  // entrance: dark doorway + iron awning on slender posts
+  for (let f = 0; f < 3; f++) for (let k = 0; k < 6; k++)                    // court-side wins
+    P.box(1.05, 1.75, 0.16, fcx + (k - 2.5) * (fw / 7.6), 2.0 + f * 3.6, fcz - fd / 2 - 0.06, C.green);
+  // entrance: arch, pediment crown, WHITE canopy on columns + planters on top
   P.arch(2.5, 3.3, 0, 1.0, zf + 0.02);
-  P.box(6.4, 0.14, 2.6, 0, 4.3, D / 2 + 1.3, C.dark);
-  P.box(6.6, 0.3, 0.2, 0, 4.44, D / 2 + 2.5, C.dark);            // valance
+  P.box(7.5, 1.5, 0.45, 0, 13.6, zf + 0.2, C.white);
+  P.box(6.0, 0.9, 0.4, 0, 15.1, zf + 0.15, C.white);
+  P.box(9.0, 0.35, 4.6, 0, 4.0, zf + 2.3, C.white);
+  for (const s of [-1, 1]) for (const cz2 of [zf + 1.0, zf + 4.0])
+    P.cyl(0.16, 0.2, 3.0, 6, s * 3.7, 1.0, cz2, C.white);
+  P.box(8.6, 0.5, 0.9, 0, 4.35, zf + 4.1, 0x4f8a3c);                        // canopy hedge
   for (const s of [-1, 1]) {
-    P.cyl(0.07, 0.07, 3.3, 6, s * 2.9, 1.0, D / 2 + 2.4, C.dark);
-    P.cyl(0.07, 0.07, 3.3, 6, s * 2.9, 1.0, D / 2 + 0.3, C.dark);
+    P.box(1.1, 0.55, 1.1, s * 3.4, 4.35, zf + 1.2, C.stoneDk);
+    P.ico(0.55, s * 3.4, 5.2, zf + 1.2, 0x4f8a3c);
   }
-  P.box(3.0, 0.5, 0.9, 0, 0.2, D / 2 + 0.7, C.stoneDk);          // step
+  P.box(3.4, 0.5, 0.9, 0, 0.2, zf + 0.7, C.stoneDk);                        // step
+  // ---- west wing (court side x=-43) + rear wing (court side z=-33) ----
+  wing(-51, -4.5, 16, 57, 12.6);
+  for (let f = 0; f < 3; f++) for (let k = 0; k < 8; k++)
+    P.box(0.16, 1.75, 1.05, -42.94, 2.0 + f * 3.6, -4.5 + (k - 3.5) * 7.0, C.green);
+  wing(-20.5, -39.8, 77, 13.6, 12.6);
+  for (let f = 0; f < 3; f++) for (let k = 0; k < 10; k++)
+    P.box(1.05, 1.75, 0.16, -20.5 + (k - 4.5) * 7.5, 2.0 + f * 3.6, -32.94, C.green);
+  // ---- SE service arm along the ring diagonal (17,-46)->(59,15) ----
+  wing(38.2, -15.75, 14, 74, 12.6, 0.594);
+  // ---- inner court: rectangular pool + deck + loungers + thatched bar ----
+  P.box(24, 0.16, 13, -8, 0, -5, C.stone);                                  // deck
+  P.box(20, 0.1, 9, -8, 0.16, -5, 0x3a7ca8);                                // blue water
+  P.box(0.7, 0.3, 1.9, 6, 0.16, -8, C.white);                               // loungers
+  P.box(0.7, 0.3, 1.9, 6, 0.16, -5.5, C.white);
+  P.box(3.6, 2.2, 2.8, -8, 0, 12, C.wood);                                  // bar hut
+  P.hip(4.4, 3.6, 1.2, -8, 2.2, 12, C.tile);
+  for (const [tx, tz] of [[-36, 16], [14, -26]]) {                          // court trees
+    P.cyl(0.25, 0.4, 4.2, 6, tx, 0, tz, 0x5a4330);
+    P.ico(2.4, tx, 5.4, tz, 0x4f8a3c, 1.15, 0.85, 1.15);
+    P.ico(1.7, tx + 1.5, 4.6, tz + 0.8, 0x4f8a3c);
+    P.ico(1.6, tx - 1.4, 4.8, tz - 0.7, 0x4f8a3c);
+  }
 }
 
 // Bảo tàng Lịch sử: ochre-yellow Indochine building with an octagonal

@@ -27,6 +27,9 @@ const C = {
   white: [0.90, 0.88, 0.82], stone: [0.66, 0.64, 0.60], tile: [0.48, 0.26, 0.20],
   dark: [0.13, 0.11, 0.10], iron: [0.55, 0.56, 0.58], red: [0.68, 0.16, 0.12],
   yellow: [0.85, 0.65, 0.13], green: [0.36, 0.44, 0.38],
+  // Y18 grounds: pavement + tree palette (photo ct-64 showed a blank plaza)
+  pave: [0.52, 0.50, 0.47], trunk: [0.40, 0.28, 0.19],
+  leaf: [0.31, 0.47, 0.23], leaf2: [0.40, 0.56, 0.27],
 };
 function acc() { return { p: [], n: [], c: [], u: [] }; }
 function q(A, p0, p1, p2, p3, nx, ny, nz, c) {
@@ -65,6 +68,12 @@ function hip(A, cx, y0, cz, w, d, rh, rf, ov, cT) {
   tri(A, [x1, y0, z1], [x1, y0, z0], [cx + rx, yr, cz], nx, nyx, 0, cT);
   tri(A, [x0, y0, z0], [x0, y0, z1], [cx - rx, yr, cz], -nx, nyx, 0, cT);
 }
+// Y18 street tree: trunk + 2 canopy boxes (30 tris), base at ground y0
+function tree(A, x, y0, z) {
+  boxT(A, x, y0, z, 0.5, 2.6, 0.5, C.trunk);
+  boxT(A, x, y0 + 2.6, z, 3.4, 2.4, 3.4, C.leaf);
+  boxT(A, x, y0 + 5.0, z, 2.2, 1.5, 2.2, C.leaf2);
+}
 let _km = null;
 function kitMat(THREE) {
   if (!_km) _km = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness:0.02, side: THREE.DoubleSide });
@@ -86,6 +95,13 @@ export function build(THREE, o) {
       boxT(A, sx * 8, 0, 39.4, 1.4, 2.4, 1.4, C.stone);
       boxT(A, sx * 8, 2.4, 39.4, 1.8, 0.3, 1.8, C.stone);
     }
+
+    // Y18 grounds (photo ct-64: plaza was bare white): gate->portico axis
+    // path, forecourt band, tree rows along the front and side fences
+    boxT(A, 0, 0.25, 20.5, 6, 0.06, 38, C.pave);
+    boxT(A, 0, 0.25, 3.5, 26, 0.06, 7, C.pave);
+    for (const tx of [-36, -26, -16, 16, 26, 36]) tree(A, tx, 0.25, 35.5);
+    for (const tz of [6, 22]) { tree(A, -41.5, 0.25, tz); tree(A, 41.5, 0.25, tz); }
 
     // main hall: stone plinth, ochre 3-storey body, white bands + cornice
     boxT(A, 0, 0.25, -8, 72, 0.6, 19, C.stone);

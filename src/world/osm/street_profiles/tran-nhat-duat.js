@@ -21,5 +21,5 @@ export default {
   },
   street: { wires: 0.3, parkedScooters: 0.5, stools: 0.1, vendors: 0.1, lanternsAcross: false },
   landmarks: ['Phố Ô Quan Chưởng giao ở đầu phía bắc', 'Phố Tạ Hiện ở phía tây'],
-  notes: 'Đại lộ mới: nhà 3-7 tầng xen biệt thự, hành lang cây xanh giữa đường; quán cà phê - nhà hàng; đường thoáng, xe hơi nhiều. Mặt cắt trong game (mid đoạn 172 m, (220,-716)): đại lộ nhiều làn + dải cây xanh giữa, hai bên là parcel trống rất rộng (artifact OSM), chỉ rìa đông nam có dải nhà; không thấy sông Hồng từ điểm này — bỏ landmark sông trong V1.',
+  notes: 'Đại lộ mới: nhà 3-7 tầng xen biệt thự, hành lang cây xanh giữa đường; quán cà phê - nhà hàng; đường thoáng, xe hơi nhiều. Mặt cắt trong game (mid đoạn 172 m, (220,-716)): đại lộ nhiều làn + dải cây xanh giữa, hai bên là parcel trống rất rộng (artifact OSM), chỉ rìa đông nam có dải nhà; không thấy sông Hồng từ điểm này — bỏ landmark sông trong V1. PH37 (hint "dyke road, bus, ceramic mosaic"): ghi nhận hint như danh tính đại lộ — 7 bus stop + ghế đá, 20 panel gốm mosaic tại stop/lối crossing, planting dày hai lề, biển nhà hàng/khách sạn thưa; không prop sông/bến (không thấy sông — field note ở trên). decor 121 mục; mix md_tube 0.54 + fr_villa 0.24 + gv 0.22.',
 };

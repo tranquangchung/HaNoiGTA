@@ -43,6 +43,10 @@
 // house_kit_build.js). Map data (c) OpenStreetMap contributors, ODbL.
 
 import { buildTemplate } from './house_kit/_index.js';
+import { lotAllowed } from './zones.js'; // ZN00: rule veto for alley_house fills
+import { hf03Blocked } from './hf03_schools.js'; // HF03: alley fills never stand in a school yard
+import { mergeTransformed } from './merge_geo.js'; // HF05: per-tile plots merge
+import { makeIdx, addTileRoads, ringOnRoad, rectPoly } from './road_clear_fix.js'; // TR02: alley-house road check (shared metric)
 
 const TILE = 500;            // = index.js TILE; tile key "i,j" covers [i*TILE,(i+1)*TILE) x [j*TILE,(j+1)*TILE)
 const ALLEY_RE = /^(oq_tube|fr_villa|kt_block|md_tube)_\d{2}$/; // house_kit families named in schema v1
@@ -146,6 +150,7 @@ function placeItems(THREE, items, byTile, stats) {
     if (!it || typeof it !== 'object') { stats.badshape++; continue; }
     const x = +it.x, z = +it.z;
     if (!(Number.isFinite(x) && Number.isFinite(z))) { stats.badshape++; continue; }
+    if (hf03Blocked(x, z)) { stats.hf03++; continue; } // HF03: school-yard veto (yards come from hf03_schools.json)
     const kind = it.kind;
     let group, entry;
     if (kind === 'yard') {
@@ -168,10 +173,11 @@ function placeItems(THREE, items, byTile, stats) {
       if (typeof tpl !== 'string' || !ALLEY_RE.test(tpl)) { stats.badshape++; continue; }
       const yaw = +it.yaw;
       if (!Number.isFinite(yaw)) { stats.badshape++; continue; }  // yaw REQUIRED for alley_house
+      if (!lotAllowed(x, z)) { stats.vetoed = (stats.vetoed || 0) + 1; continue; } // ZN00: rule veto for alley_house fills
       dummy.position.set(x, 0, z); dummy.rotation.set(0, yaw, 0);
       dummy.scale.set(1, 1, 1); dummy.updateMatrix();             // natural template size (see header)
       group = 'alley:' + tpl;
-      entry = { m: dummy.matrix.clone(), c: null };
+      entry = { m: dummy.matrix.clone(), c: null, r: [x, z, yaw, +it.w, +it.d] }; // TR02: footprint rect for the road check (w/d NaN => check skipped)
     } else { stats.badshape++; continue; }                        // unknown kind
     const key = Math.floor(x / TILE) + ',' + Math.floor(z / TILE);
     let cell = byTile.get(key);
@@ -188,7 +194,7 @@ export function makePlotsKit(THREE) {
     byTile: new Map(),  // "i,j" -> { group -> [{m, c}] }  group: 'yard' | 'tree0..3' | 'alley:<tpl>'
     ready: false,
     plotMeta: null,     // plot_list.json .plots (street/band metadata); optional, never blocks placement
-    stats: { items: 0, plots: 0, badshape: 0, http404: 0, alley: 0, alleySkipped: 0 },
+    stats: { items: 0, plots: 0, badshape: 0, http404: 0, alley: 0, alleySkipped: 0, hf03: 0 },
     lastErr: null,      // first skip reason detail (test/debug aid)
   };
   kit.preload = async () => {
@@ -218,18 +224,32 @@ export function makePlotsKit(THREE) {
     } catch (e) { if (!kit.lastErr) kit.lastErr = String((e && e.message) || e); /* broken JSON => no plots, never throws */ }
     kit.ready = true;
   };
-  kit.tile = (three, m, data, key) => {
+  kit.tile = (three, m, data, key, ctx) => {   // TR02: ctx carries roadSegs (graph index) + inLm for the alley-house road check
     const out = [];
     try {
       const cell = kit.byTile.get(key);
       if (!cell) return out;
-      const G = geos(three), col = new three.Color(), tmp = new three.Matrix4();
+      const G = geos(three), tmp = new three.Matrix4(), mp = [];
+      // TR02: this tile's road index once (tile roads + global graph segs) for the alley-house check
+      let roadIdxs = null;
+      if (data && data.roads) {
+        roadIdxs = [addTileRoads(makeIdx(), data.roads)];
+        if (ctx && ctx.roadSegs) roadIdxs.push(ctx.roadSegs);
+      } else if (ctx && ctx.roadSegs) roadIdxs = [ctx.roadSegs];
       for (const g of Object.keys(cell)) {
         const arr = cell[g];
         if (!arr || !arr.length) continue;
         if (g.slice(0, 6) === 'alley:') {
           const parts = alleyCache.get(g);
           if (!parts) continue;                       // template unresolved => skip this group
+          if (roadIdxs) {                             // TR02: alley houses standing on a carriageway are skipped at the source
+            const keep = arr.filter((e) => !e.r || !ringOnRoad(roadIdxs, rectPoly(e.r[0], e.r[1], e.r[3], e.r[4], e.r[2]), ctx && ctx.inLm).hit);
+            if (keep.length !== arr.length) {
+              kit.stats.alleyRoadSkip = (kit.stats.alleyRoadSkip || 0) + (arr.length - keep.length);
+              arr.length = 0; for (const e of keep) arr.push(e);
+              if (!arr.length) continue;
+            }
+          }
           for (const p of parts) {
             const im = new three.InstancedMesh(p.geo, p.mat, arr.length);
             im.name = 'osm-plots-alley';
@@ -244,24 +264,32 @@ export function makePlotsKit(THREE) {
             out.push(im);
           }
         } else {
+          // HF05: yard/tree groups bake into ONE per-tile merged mesh (was one
+          // IM per group). All groups share plotMat and are all-c-set or
+          // all-c-null, so mergeTransformed's color product matches the old
+          // instanceColor rendering exactly. Merged geo is per-tile => NOT
+          // shared: index.js's geos filter (built.geos) disposes it on unload.
           const geo = G[g];
           if (!geo) continue;
-          const im = new three.InstancedMesh(geo, plotMat(three), arr.length);
-          im.name = 'osm-plots-' + g;
-          im.castShadow = false; im.receiveShadow = false;
-          im.userData.noCast = true;
-          im.userData.shared = true;                  // module-cached geometry must survive tile unload
-          im.userData.plots = true;
-          im.userData.detail = true;
           for (let i = 0; i < arr.length; i++) {
-            im.setMatrixAt(i, arr[i].m);
-            if (arr[i].c !== null && arr[i].c !== undefined) im.setColorAt(i, col.setHex(arr[i].c));
+            const c = arr[i].c;
+            mp.push({ geo, m: arr[i].m, colorHex: (c === null || c === undefined) ? null : c });
           }
-          im.instanceMatrix.needsUpdate = true;
-          if (im.instanceColor) im.instanceColor.needsUpdate = true;
-          if (im.computeBoundingSphere) im.computeBoundingSphere();
-          out.push(im);
         }
+      }
+      if (mp.length) {
+        const merged = mergeTransformed(three, mp);
+        const im = new three.InstancedMesh(merged, plotMat(three), 1);
+        im.name = 'osm-plots';
+        im.castShadow = false; im.receiveShadow = false;
+        im.userData.noCast = true;
+        im.userData.plots = true;
+        im.userData.detail = true;                    // far tiles hide it like before
+        tmp.identity();
+        im.setMatrixAt(0, tmp);
+        im.instanceMatrix.needsUpdate = true;
+        if (im.computeBoundingSphere) im.computeBoundingSphere();
+        out.push(im);
       }
     } catch (e) { /* a broken tile must not break the city */ }
     return out;

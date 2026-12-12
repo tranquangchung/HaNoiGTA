@@ -1,5 +1,5 @@
 // Street profiles of group A (format: profiles.js). One import per street.
-// Only the owner of group A edits this file.
+// Only the Qwen worker owning group A edits this file.
 import HangDao from './hang-dao.js';
 import HangNgang from './hang-ngang.js';
 import HangDuong from './hang-duong.js';
@@ -13,6 +13,7 @@ import HangGai from './hang-gai.js';
 import HangBong from './hang-bong.js';
 import HangTrong from './hang-trong.js';
 import HangBe from './hang-be.js';
+import HangDau from './hang-dau.js';
 import HangChieu from './hang-chieu.js';
 import HangGiay from './hang-giay.js';
 import LuongVanCan from './luong-van-can.js';
@@ -59,6 +60,7 @@ export default [
   HangBong,
   HangTrong,
   HangBe,
+  HangDau,
   HangChieu,
   HangGiay,
   LuongVanCan,
