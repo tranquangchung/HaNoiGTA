@@ -51,6 +51,8 @@ import anDuong from './an-duong.js';
 import yenHoa from './yen-hoa.js';
 import vuMien from './vu-mien.js';
 import ngach37865ThuyKhue from './ngach-378-65-thuy-khue.js';
+import ngo140PhoNghiaDung from './ngo-140-pho-nghia-dung.js'; // LD54
+import ngo245DuongLacLongQuan from './ngo-245-duong-lac-long-quan.js'; // LE11
 
 export default [nguyenChiThanh, hoangHoaTham, auCo, voChiCong, laThanh, lang, langHa, xaDan,
   vanhDai1, vanhDai2, cauLongBien, cauChuongDuong, dePhuongTrach, deQuai, baiGiua, longBienXuanQuan,
@@ -60,4 +62,7 @@ export default [nguyenChiThanh, hoangHoaTham, auCo, voChiCong, laThanh, lang, la
   // Q21 (2026-12-11): thêm cuối mảng — khu Tây Hồ Nghi Tàm - Yên Phụ.
   // KQ17 (2026-12-12): thêm cuối mảng — ngõ 378/65 Đường Thuỵ Khuê (nhánh
   // cls 5 width 4; trước đây không có key → default roadWidth 7, trees 0.2).
-  anDuong, yenHoa, vuMien, ngach37865ThuyKhue];
+  anDuong, yenHoa, vuMien, ngach37865ThuyKhue,
+  // LD54 (2026-12-12): thêm cuối mảng — Ngõ 140 Phố Nghĩa Dũng.
+  // LE11 (2026-12-12): thêm cuối mảng — Ngõ 245 Đường Lạc Long Quân.
+  ngo140PhoNghiaDung, ngo245DuongLacLongQuan];
