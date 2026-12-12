@@ -23,6 +23,29 @@ function fallbackRoads() {
   return { nodes, edges, nearest: () => null, randomPoint: () => null, rings: [] };
 }
 
+// ---- PQ12 (WAVE 19): Old Quarter traffic realism ----
+// PQ12_OQ: bounding box of the 32 'oq'-district streets in street_profiles (derived
+// offline from assets/osm data; same-name roads elsewhere in the city excluded by a
+// 400 m centroid filter). An edge whose midpoint is inside is "in the quarter".
+const PQ12_OQ = { x0: -570, z0: -945, x1: 295, z1: -278 };
+// PQ12_TOURIST: anchors on the five tourist streets (decoded from street_profiles
+// names + roads half-metre delta encoding). The cyclo pool = nearest graph edge
+// within 40 m of each anchor.
+const PQ12_TOURIST = [
+  { s: 'ta_hien', x: -35.5, z: -654.0 }, { s: 'ta_hien', x: -73.0, z: -784.0 },
+  { s: 'ta_hien', x: -47.5, z: -567.0 },
+  { s: 'ma_may', x: 30.5, z: -802.0 }, { s: 'ma_may', x: 46.5, z: -800.5 },
+  { s: 'ma_may', x: 70.0, z: -793.0 }, { s: 'ma_may', x: 88.0, z: -770.0 },
+  { s: 'ma_may', x: 98.5, z: -670.0 }, { s: 'ma_may', x: 93.0, z: -555.5 },
+  { s: 'hang_buom', x: -257.5, z: -721.0 }, { s: 'hang_buom', x: -33.5, z: -797.5 },
+  { s: 'hang_buom', x: -9.5, z: -802.0 },
+  { s: 'hang_ma', x: -316.5, z: -894.0 }, { s: 'hang_ma', x: -417.0, z: -877.0 },
+  { s: 'hang_ma', x: -562.0, z: -858.0 }, { s: 'hang_ma', x: -662.0, z: -870.5 },
+  { s: 'hang_gai', x: -121.0, z: -387.0 }, { s: 'hang_gai', x: -172.0, z: -391.0 },
+  { s: 'hang_gai', x: -187.0, z: -388.5 }, { s: 'hang_gai', x: -198.0, z: -383.5 },
+  { s: 'hang_gai', x: -349.5, z: -278.0 },
+];
+
 export function buildTraffic(THREE, city, opts = {}) {
   const rng = mulberry32(opts.seed ?? 20261208);
   const group = new THREE.Group();
@@ -92,11 +115,35 @@ export function buildTraffic(THREE, city, opts = {}) {
     const A = nodes[e.a], B = nodes[e.b];
     const dx = B.x - A.x, dz = B.z - A.z;
     const len = Math.max(1e-3, Math.hypot(dx, dz));
-    return { a: e.a, b: e.b, kind: e.kind || 'street', w: e.w || 7, ax: A.x, az: A.z, ux: dx / len, uz: dz / len, len };
+    const mx = (A.x + B.x) / 2, mz = (A.z + B.z) / 2;   // PQ12: midpoint for the OQ test
+    // PQ12: oneway carried from the OSM graph (base dropped it; 3540/20380 edges are one-way)
+    return {
+      a: e.a, b: e.b, kind: e.kind || 'street', w: e.w || 7, oneway: e.oneway || 0,
+      ax: A.x, az: A.z, ux: dx / len, uz: dz / len, len,
+      oq: mx >= PQ12_OQ.x0 && mx <= PQ12_OQ.x1 && mz >= PQ12_OQ.z0 && mz <= PQ12_OQ.z1,
+    };
   });
   const adj = nodes.map(() => []);
   for (let i = 0; i < E.length; i++) { adj[E[i].a].push(i); adj[E[i].b].push(i); }
   const picker = makePicker(E, rng);   // Z10: width-class-weighted edge mix
+
+  // PQ12: cyclo pool — the edge nearest each tourist-street anchor (<40 m, deduped).
+  // Cyclos spawn here instead of a random picker edge; one-time build cost ~21×|E|.
+  const cycloPool = [];
+  {
+    const seen = new Set();
+    for (const an of PQ12_TOURIST) {
+      let best = -1, bd = 1600;                       // 40 m squared
+      for (let i = 0; i < E.length; i++) {
+        const e = E[i];
+        const mx = e.ax + e.ux * e.len * 0.5, mz = e.az + e.uz * e.len * 0.5;
+        const ddx = mx - an.x, ddz = mz - an.z;
+        const d2 = ddx * ddx + ddz * ddz;
+        if (d2 < bd) { bd = d2; best = i; }
+      }
+      if (best >= 0 && !seen.has(best)) { seen.add(best); cycloPool.push(best); }
+    }
+  }
 
   // ---- pois / vendor spots ----
   const pois = (city && city.pois) || {};
@@ -279,16 +326,18 @@ export function buildTraffic(THREE, city, opts = {}) {
 
   // ---- vehicle spawn ----
   const allV = [];
-  function spawn(kind) {
-    const ei = picker.pick();
-    const e = E[ei];
+  function spawn(kind, ei) {
+    const idx = ei !== undefined ? ei : picker.pick();
+    const e = E[idx];
     const base = TUN.veh[kind].v * (0.45 + 0.45 * rng());
     const lt = laneLat(e.w, rng);
+    const dr = rng();                            // PQ12: draw kept for oneway edges too (stream stability)
     const v = {
-      kind, edge: ei, dir: rng() < 0.5 ? 1 : -1, t: rng(), lat: lt, lat0: lt,
+      kind, edge: idx, dir: e.oneway ? 1 : (dr < 0.5 ? 1 : -1), t: rng(), lat: lt, lat0: lt,
       base, cur: base * 0.4, obey: rng() < 0.7, x: 0, z: 0, h: 0,
       cargo: 0, cargoIdx: 0, r2: false, r2Idx: 0,
-      st: 0, filt: 0, turn: 0, flt: 0,       // MP12: still-time, filter flag, mid-transition, held gutter lat
+      st: 0, filt: 0, turn: 0, flt: 0,           // MP12: still-time, filter flag, mid-transition, held gutter lat
+      hcd: 0,                                    // PQ12: per-vehicle horn cooldown
     };
     allV.push(v);
     return v;
@@ -304,7 +353,11 @@ export function buildTraffic(THREE, city, opts = {}) {
   }
   for (let i = 0; i < N_CAR; i++) cars.push(spawn('car'));
   for (let i = 0; i < N_BUS; i++) buses.push(spawn('bus'));
-  for (let i = 0; i < N_CYCLO; i++) cyclos.push(spawn('cyclo'));
+  // PQ12: cyclos spawn on the tourist-street pool (fallback: random edge, stub mode)
+  for (let i = 0; i < N_CYCLO; i++) {
+    const ce = cycloPool.length ? cycloPool[(rng() * cycloPool.length) | 0] : undefined;
+    cyclos.push(spawn('cyclo', ce));
+  }
 
   // ---- pedestrians ----
   const peds = [];
@@ -397,6 +450,7 @@ export function buildTraffic(THREE, city, opts = {}) {
   // ---- vehicle motion along road-graph edges ----
   function moveVehicle(v, dt, pp) {
     v.turn = 0;
+    if (v.hcd > 0) v.hcd -= dt;                  // PQ12: horn cooldown
     const e = E[v.edge];
     let px = e.ax + e.ux * e.len * v.t, pz = e.az + e.uz * e.len * v.t;
     // MP12 "ride right": world is x=east(+), z=south(+) (00_const.js:2), so the
@@ -407,6 +461,9 @@ export function buildTraffic(THREE, city, opts = {}) {
     px += e.uz * latE; pz -= e.ux * latE;
     v.x = px; v.z = pz;
     let target = v.base;
+    // PQ12: slower traffic inside the Old Quarter (narrow one-way streets, dense
+    // crowds, backpacker strip). Cyclos exempt: 6.5 m/s is their design speed.
+    if (e.oq && v.kind !== 'cyclo') target *= 0.55;
     let redStop = false;                       // MP12: halted at a red stop line
     // obey lights ~70%: stop at red, creep through amber
     if (v.obey && ((v.dir > 0 && v.t > 0.55) || (v.dir < 0 && v.t < 0.45))) {
@@ -486,10 +543,31 @@ export function buildTraffic(THREE, city, opts = {}) {
       let next = -1;
       if (list.length > 1) {
         const cand = [];
-        for (const ei of list) if (ei !== v.edge) cand.push(ei);
+        // PQ12: a one-way edge is enterable only from its a-end (dir +1 flow a->b)
+        for (const ei of list) if (ei !== v.edge && !(E[ei].oneway && nodeIdx === E[ei].b)) cand.push(ei);
+        // PQ12: cyclos prefer to stay inside the Old Quarter box at junctions
+        if (v.kind === 'cyclo' && cand.length > 1) {
+          let pref = 0;
+          for (const ei of cand) if (E[ei].oq) cand[pref++] = ei;
+          if (pref) cand.length = pref;
+        }
         if (cand.length) next = picker.pickFrom(cand);
       }
-      if (next < 0) { v.dir = -v.dir; v.t = nodeIdx === e2.b ? 1 : 0; v.turn = 1; break; }
+      if (next < 0) {
+        // PQ12: a U-turn on a one-way edge would mean wrong-way driving; on a
+        // one-way dead-end stub the vehicle relocates to a fresh edge instead.
+        if (e2.oneway) {
+          const ni2 = picker.pick();
+          const ne2 = E[ni2];
+          const dr2 = rng();
+          v.edge = ni2; v.dir = ne2.oneway ? 1 : (dr2 < 0.5 ? 1 : -1); v.t = rng();
+          v.lat = v.lat0 = laneLat(ne2.w, rng);
+          v.filt = 0; v.flt = 0; v.turn = 1;
+        } else {
+          v.dir = -v.dir; v.t = nodeIdx === e2.b ? 1 : 0; v.turn = 1;
+        }
+        break;
+      }
       const ne = E[next];
       v.edge = next;
       v.dir = ne.a === nodeIdx ? 1 : -1;
@@ -681,15 +759,34 @@ export function buildTraffic(THREE, city, opts = {}) {
       setInst(pedBody, i, p.x, bob, p.z, p.h);
       setInst(pedHead, i, p.x, bob, p.z, p.h);
     }
-    // honks: global throttle, max ~2/s
+    // honks: global throttle, max ~2/s. PQ12: junction-biased — a scooter within
+    // 16 m of the junction it is approaching honks (real Old Quarter behaviour);
+    // per-vehicle cooldown hcd keeps it from spamming; random ambient honk as
+    // fallback when no junction candidate is found in the sample.
     honkCd -= dt;
     if (honkCd <= 0 && rng() < 0.06) {
-      honkCd = 0.5 + rng() * 0.5;
-      const v = allV[(rng() * allV.length) | 0];
-      if (v && v.kind === 'scooter' && v.cur > 2.5) {
+      honkCd = 0.35 + rng() * 0.45;
+      let v = null;
+      const stride = Math.max(1, (allV.length / 48) | 0);
+      for (let i = (rng() * stride) | 0; i < allV.length; i += stride) {
+        const c = allV[i];
+        if (c.hcd > 0 || c.kind !== 'scooter' || c.cur <= 3.5) continue;
+        const ce = E[c.edge];
+        const dNode = c.dir > 0 ? (1 - c.t) * ce.len : c.t * ce.len;
+        if (dNode > 16) continue;
+        const nd = nodes[c.dir > 0 ? ce.b : ce.a];
+        if (!nd || nd.type !== 'j') continue;
+        v = c; break;
+      }
+      if (!v) {
+        const r0 = allV[(rng() * allV.length) | 0];
+        if (r0 && r0.kind === 'scooter' && r0.cur > 2.5) v = r0;
+      }
+      if (v) {
         if (audio && audio.horn) audio.horn('scooter');
         if (honkCb) honkCb('scooter', v.x, v.z);
         stats.honks++;
+        v.hcd = 2.5 + rng() * 3.5;              // PQ12: this scooter is done honking for a while
       }
     }
     // light state machine
