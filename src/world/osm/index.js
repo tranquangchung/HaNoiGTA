@@ -58,6 +58,7 @@ import { buildAllLandmarkX } from './landmarks_x/index.js';
 import './landmarks_x/pt02.js'; // PT02: Ho Chi Minh Museum consultation rebuild (self-registers into landmarks_x ENTRIES)
 import './landmarks_x/pt01_buu_dien.js'; // PT01: Bưu điện rebuild — self-registers ENTRIES; old stub gated off at landmarks.js postOffice call site (lead ruling 14)
 import './landmarks_x/pu07_trang_tien_plaza.js'; // PU07: Tràng Tiền Plaza rebuild — self-registers ENTRIES; old stub gated off at landmarks.js trangTienPlaza call site (lead ruling)
+import { pu06 } from './landmarks_x/PU06.js'; // PU06: Hoa Lo consultation overlay (additive, tile "-2,0" only)
 import { makeStreetKit } from './street.js';
 import { makeDecorKit } from './decor.js';
 import { hf04Wire } from './hf04_life.js'; // HF04: runtime pavement life merged into the decor kit
@@ -411,6 +412,7 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   for (const m of buildParkFurniture(THREE, data, ctx)) { group.add(m); meshes.push(m); } // Z12 park furniture (trees/benches/paths in OSM green parks; instanced + shared geo, no faceFront)
   yield 'plots';
   if (mats.__plots) for (const m of mats.__plots.tile(THREE, mats, data, ctx && ctx.key, ctx)) { group.add(m); meshes.push(m); } // B02 plot fills: yard/tree/alley_house instanced per tile, yaw baked in, no faceFront; TR02: ctx carries roadSegs for the alley-house road check
+  for (const m of pu06(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PU06: Hoa Lo consultation overlay (gate lettering, coils, HV poles, khu C/D + corridors, garden); additive meshes only, no colliders
   for (const m of ps09Square(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PS09: Ba Dinh square plaza + tree grid; tile-gated to "-4,-2"; 2 merged meshes (+2..3 draws), 0 colliders, noCast paving
   add(roadA, mats.road, true); add(paveA, mats.pave, true); add(railA, mats.rail, true);
   if (data.rail && data.rail.length) for (const m of buildRailway(THREE, data, ctx)) { group.add(m); meshes.push(m); }
