@@ -49,6 +49,7 @@ import { parkHide as cv12ParkHide, buildPark as buildPark12 } from './parks/cv12
 import { parkHide as parkHide13, buildPark as buildPark13 } from './parks/cv13.js'; // CV13 (fp3) WAVE 8: four flower gardens
 import { parkHide as parkHide14, buildPark as buildPark14 } from './parks/cv14.js'; // CV14 (fp7) WAVE 8: Vườn hoa Yersin
 import { buildPs04Cafes } from './ps04_cafes.js'; // PS04 (WAVE 21): cafe streets around St Joseph's Cathedral
+import { buildRF02DongXuan } from './rf02_dong_xuan.js'; // RF02 (WAVE 53): Dong Xuan market stalls + tarps + motorbike rows
 import { fixOverlaps } from './house_overlap_fix.js'; // Z04: worst-300 overlap fix list (drop/shrink)
 import { makeWaterHide } from './water_clear_fix.js'; // AU08
 import { buildRoadSegs, addAssetRoads, clearRoads, fixPlacesRings, makeIdx, depthIn } from './road_clear_fix.js'; // TR02: common road-clear check (a generated house must never land on a road)
@@ -1564,6 +1565,7 @@ export async function buildOsmCity(THREE, opts) {
     glob.add(buildPark13(THREE)); // CV13 (fp3) WAVE 8: four flower gardens
     glob.add(buildPark14(THREE)); // CV14 (fp7) WAVE 8: Vườn hoa Yersin flower garden
     glob.add(buildPs04Cafes(THREE, { isWater, groundY, colliders }).group); // PS04: Nhà Thờ + Nhà Chung cafe rows (5 IMs, map-wide static)
+    glob.add(buildRF02DongXuan(THREE, { isWater, groundY }).group); // RF02: Dong Xuan market surroundings (1 IM, map-wide static)
     glob.updateMatrixWorld(true);
     if (lodOn) {
       const ch = chunkGroup(THREE, glob, CHUNK * 1.6); // global merged passes span the whole map
