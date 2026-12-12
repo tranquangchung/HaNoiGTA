@@ -226,3 +226,4 @@ import './pq09.js'; // PQ09 dawn wet market + food alley (WAVE 19)
 import './pr06.js'; // PR06 WAVE 20 Bach Ma front gate/red doors/incense smoke/steps (ported to int/v10)
 import './pr07.js'; // PR07: Hang Ma lantern street (WAVE 20)
 import '../px01_signs.js'; // PX01 WAVE27 real shop signboards: Hang Gai / Hang Bong / Hang Trong
+import './pq03.js'; // PQ03 (WAVE 19): pavement clutter (stools, gas, barrels, pots, covers, racks)
