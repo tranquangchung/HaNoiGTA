@@ -14,6 +14,18 @@
 // colH and the OBB footprint are UNCHANGED), plaque kept + gold frame. Coords re-verified
 // against the landmarks.json oqc ring (ring centre (-31.45,-943.25) == META (-31.43,-943.22)).
 //
+// PV04 (WAVE 24, tho22, base play-v9 + PR05 applied — STACKED, apply after PR05): consultation
+// fix (score 3/10) per the real photos (stock/thamkhao/o-quan-chuong): the gate reads as
+// WEATHERED RED-BROWN BRICK, not the 1933 mustard repaint — palette re-based to dark red/brown
+// brick with grey mortar-joint courses on all four wall faces, per-course brick-tone jitter and
+// weathering stain patches; the tower roof becomes a CONCAVE CURVED tile roof (6 strips/side,
+// steep at the ridge sweeping to the eaves) with curve-following gable fins; upper storey gains
+// corner pilasters, an eaves band and 4 terrace columns; vertical couplet boards (câu đối) with
+// gold lips flank the central arch on BOTH faces beside the name plaque; the empty forecourt lot
+// is narrowed into a street canyon by 6 shop-house rows (3 per flank, contiguous, windows/doors/
+// awnings facing the gate) plus 4 more street trees. Still ONE merged vertex-coloured mesh =
+// one draw call; META untouched (houses <= 5.1 m, grounds-exceed-footprint precedent as Y11/PR05).
+//
 // LOCAL COORDS (landmarks_x contract): origin = footprint centre, +Z = front (east-ish),
 // Y up, ground y=0. Footprint = min-area OBB of the landmarks.json oqc ring (world metres):
 // 16.59 m (local X) x 8.01 m (local Z); world centre (-31.43, -943.22), ry = 1.7985 rad
@@ -38,20 +50,35 @@ export const META = {
 };
 
 const C = {
-  wall: 0xc9a24b,     // mustard-yellow ochre (the 1933 repaint)
-  wallDk: 0xb8923f,   // upper storey, slightly weathered
-  trim: 0xe6dcc0,     // cream cornices / arch dressing / string course
-  trimDk: 0xd8cba8,   // pilasters
-  stone: 0x8f8a80,    // plinth
+  // PV04: weathered red-brown brick palette per the consultation photos (the 1933 mustard
+  // repaint is superseded — the real gate reads as dark red/brown aged brick, grey mortar)
+  wall: 0x75463a,     // weathered red-brown brick body
+  wallDk: 0x66392e,   // upper storey / gable fins, more weathered
+  brick: 0x84503c,    // lighter brick tone (faded patches)
+  brickDk: 0x5c352a,  // darker brick tone (damp patches)
+  mortar: 0x9b9184,   // grey mortar joint courses
+  weather: 0x4e3128,  // weathering stain patches
+  trim: 0xd6cab0,     // weathered cream cornices / arch dressing / string course
+  trimDk: 0xc2b498,   // pilasters
+  stone: 0x7d766c,    // plinth
   pave: 0x9a958c,     // passage paving (flush)
   vault: 0x35302a,    // barrel-vault soffit (dark stone)
-  dark: 0x2e2822,     // window glass / plaque board
-  tile: 0x5a544c,     // grey-brown tile roof
-  tileDk: 0x45403a,   // ridge cap + horns
-  gold: 0xcfa63e,     // PR05: plaque frame lip + pole finials
+  dark: 0x2e2822,     // window glass / plaque board / couplet boards
+  tile: 0x4e4840,     // grey tile roof (photos: dark grey tiles)
+  tileDk: 0x3b3630,   // ridge cap + horns
+  gold: 0xcfa63e,     // PR05: plaque frame lip + pole finials; PV04: couplet lips
   flagRed: 0xd42a20,  // PR05: flag red
   flagYel: 0xf2d422,  // PR05: flag star yellow
   pole: 0xb9bdc2,     // PR05: steel flag poles
+  // PV04 forecourt shop-houses (street canyon flanks)
+  houseA: 0xb7a98c,   // cream plaster
+  houseB: 0xa8907a,   // ochre plaster
+  houseC: 0x8f6b52,   // brick
+  roofT: 0x4a443c,    // house tile roof / parapet slab
+  cloth: 0x8a3a2c,    // awning cloth
+  leaf: 0x5c8a42,     // tree canopy
+  leaf2: 0x6f9c4c,    // tree canopy light
+  trunk: 0x6b4a32,    // tree trunk
 };
 
 let T = null; // THREE, injected by build()
@@ -198,6 +225,47 @@ function starGeo(R, r) {
   return new T.ShapeGeometry(s);
 }
 
+// PV04: concave curved tile roof — ridge along X at y=yr, eaves at y=ye z=±zs; each slope is
+// N quad strips following y(t) = ye + (yr-ye) * t^pw (pw > 1 => steep at the ridge, sweeping
+// into the eaves), x-range inset by ins*t. Winding matches Parts.gable per slope side.
+function curvedGable(P, xe0, xe1, zs, ye, yr, ins, hex) {
+  const N = 6, pw = 1.55;
+  for (const sgn of [1, -1]) {
+    let pz = sgn * zs, py = ye, pr0 = xe0 + ins, pr1 = xe1 - ins;
+    for (let i = 1; i <= N; i++) {
+      const t = i / N;
+      const z = sgn * zs * (1 - t), y = ye + (yr - ye) * Math.pow(t, pw);
+      const r0 = xe0 + ins * t, r1 = xe1 - ins * t;
+      if (sgn > 0) P.quad([pr0, py, pz], [pr1, py, pz], [r1, y, z], [r0, y, z], hex);
+      else P.quad([pr1, py, pz], [pr0, py, pz], [r0, y, z], [r1, y, z], hex);
+      pz = z; py = y; pr0 = r0; pr1 = r1;
+    }
+  }
+}
+
+// PV04: horizontal mortar-joint courses on a wall face. `open` = ground-level openings
+// [{x0, x1, crown}]; a course at height y is split around every opening whose crown > y.
+// Each segment is a thin box proud of the face; zf = face z, sgn = +1 front / -1 back.
+function courses(P, y0, y1, step, x0, x1, open, zf, sgn) {
+  for (let y = y0; y <= y1 + 1e-6; y += step) {
+    let segs = [[x0, x1]];
+    for (const q of open) {
+      if (q.crown <= y) continue;
+      const next = [];
+      for (const [a, b] of segs) {
+        if (q.x1 <= a || q.x0 >= b) { next.push([a, b]); continue; }
+        if (q.x0 > a) next.push([a, q.x0]);
+        if (q.x1 < b) next.push([q.x1, b]);
+      }
+      segs = next;
+    }
+    for (const [a, b] of segs) {
+      if (b - a < 0.25) continue;
+      P.box(b - a, 0.05, 0.03, (a + b) / 2, y - 0.025, zf + sgn * 0.015, C.mortar);
+    }
+  }
+}
+
 // ---------- the model (local, front = +Z = east-ish, origin = OBB centre) ----------
 // Y11 forecourt: paved slab in front of the gate, brick wall stubs with tile
 // coping along both flanks (the real gate keeps wall remnants), corner trees
@@ -209,12 +277,32 @@ function drawGrounds(P) {
     P.box(0.6, 2.6, 14, s * 10.5, 0, 9, C.wallDk);    // wall stub
     P.box(0.9, 0.22, 14.3, s * 10.5, 2.6, 9, C.tileDk); // tile coping
     P.box(1.6, 0.7, 1.6, s * 6.5, 0, 8.5, C.stone);   // planter box
-    P.put(new T.IcosahedronGeometry(0.95, 1).translate(s * 6.5, 1.15, 8.5), 0x5c8a42);
+    P.put(new T.IcosahedronGeometry(0.95, 1).translate(s * 6.5, 1.15, 8.5), C.leaf);
   }
   for (const [tx, tz] of [[-12.5, 19], [12.5, 19], [-12.5, 7], [12.5, 7]]) {
-    P.put(new T.CylinderGeometry(0.22, 0.3, 2.6, 6).translate(tx, 1.3, tz), 0x6b4a32);
-    P.put(new T.IcosahedronGeometry(1.9, 1).translate(tx, 3.6, tz), 0x5c8a42);
-    P.put(new T.IcosahedronGeometry(1.2, 1).translate(tx + 0.8, 2.6, tz - 0.6), 0x6f9c4c);
+    P.put(new T.CylinderGeometry(0.22, 0.3, 2.6, 6).translate(tx, 1.3, tz), C.trunk);
+    P.put(new T.IcosahedronGeometry(1.9, 1).translate(tx, 3.6, tz), C.leaf);
+    P.put(new T.IcosahedronGeometry(1.2, 1).translate(tx + 0.8, 2.6, tz - 0.6), C.leaf2);
+  }
+  // PV04: shop-house rows (3 per flank, contiguous) narrow the open lot into a street
+  // canyon facing the gate — windows/doors/awnings on the -Z face, tile parapet slab on top.
+  const ROW = [[13.8, 16.5, 0, 4.4], [18.4, 18, 1, 4.9], [23, 16.5, 2, 4.4]];
+  for (const s of [-1, 1]) for (const [ax, hz, v, hh] of ROW) {
+    const hx = s * ax, w = 4.6, d = 5.4;
+    const wallHex = v === 0 ? C.houseA : v === 1 ? C.houseB : C.houseC;
+    P.box(w, hh, d, hx, 0, hz, wallHex);                       // body
+    P.box(w + 0.3, 0.18, d + 0.3, hx, hh, hz, C.roofT);        // parapet / tile slab
+    const fz = hz - d / 2 - 0.02;                              // gate-facing front
+    for (const wx of [-1.1, 1.1]) P.box(0.9, 1.1, 0.06, hx + wx, 2.5, fz, C.dark);
+    P.box(1.0, 2.0, 0.06, hx, 0, fz, C.dark);                  // door
+    if (v === 1) P.box(3.7, 0.06, 1.1, hx, 2.4, fz - 0.55, C.cloth); // awning
+    if (v === 2) P.box(1.6, 0.5, 0.5, hx, hh + 0.18, hz, C.stone);   // rooftop water tank
+  }
+  // PV04: four more street trees lining the canyon mouth
+  for (const [tx, tz] of [[-15.8, 12.8], [15.8, 12.8], [-21.5, 12.8], [21.5, 12.8]]) {
+    P.put(new T.CylinderGeometry(0.2, 0.28, 2.4, 6).translate(tx, 1.2, tz), C.trunk);
+    P.put(new T.IcosahedronGeometry(1.5, 1).translate(tx, 3.3, tz), C.leaf);
+    P.put(new T.IcosahedronGeometry(1.0, 1).translate(tx - 0.7, 2.4, tz + 0.5), C.leaf2);
   }
 }
 
@@ -264,6 +352,26 @@ function drawGate(P) {
     P.box(2.52, 0.63, 0.03, 0, 4.665, sz * 4.385, C.gold);
   }
 
+  // ---- PV04: grey mortar-joint courses on front/back faces (split around the 3 openings)
+  //      and on both side faces; weathering stain patches (3 brick tones, deterministic) ----
+  const OPEN = [
+    { x0: -1.9, x1: 1.9, crown: 4.3 },
+    { x0: -6.1, x1: -4.3, crown: 2.2 },
+    { x0: 4.3, x1: 6.1, crown: 2.2 },
+  ];
+  courses(P, 0.7, 5.2, 0.45, -8.3, 8.3, OPEN, HD, 1);
+  courses(P, 0.7, 5.2, 0.45, -8.3, 8.3, OPEN, -HD, -1);
+  for (const sx of [-1, 1])
+    for (let y = 0.7; y <= 5.2 + 1e-6; y += 0.45)
+      P.box(0.03, 0.05, 2 * HD - 2 * WT, sx * (HW + 0.015), y - 0.025, 0, C.mortar);
+  const WPATCH = [
+    [-7.4, 0.55, 1.1, 0.5, C.weather], [-6.6, 2.6, 0.7, 0.6, C.brick], [-3.4, 0.5, 0.9, 0.45, C.brickDk],
+    [-2.6, 3.4, 0.5, 0.7, C.weather], [3.2, 0.6, 0.6, 0.5, C.brick], [7.0, 1.8, 0.8, 0.6, C.weather],
+    [7.6, 3.6, 0.5, 0.5, C.brickDk], [-7.8, 4.2, 0.6, 0.4, C.brick], [5.0, 4.9, 0.8, 0.35, C.weather],
+  ];
+  for (const sz of [-1, 1]) for (const [wx, wy, ww, wh, hex] of WPATCH)
+    P.box(ww, wh, 0.02, wx, wy, sz * (HD + 0.01), hex);
+
   // ---- cornice + upper storey + windows ----
   P.box(17.0, 0.35, 8.4, 0, H1, 0, C.trim);               // y 5.4..5.75
   P.box(9.4, 2.3, 5.8, 0, 5.75, 0, C.wallDk);             // y 5.75..8.05
@@ -279,10 +387,27 @@ function drawGate(P) {
       P.box(0.07, 0.5, 0.07, x, 5.75, sz * 3.4, C.trimDk); // posts, y 5.75..6.25
   }
 
-  // ---- gable roof (ridge along X), ridge cap, gable ends, horns ----
-  P.gable(-5.5, 5.5, 3.6, 8.2, 0, 10.1, 0.2, C.tile);
-  P.quad([5.3, 8.05, 2.9], [5.3, 8.05, -2.9], [5.3, 10.05, 0], [5.3, 10.05, 0], C.wallDk);
-  P.quad([-5.3, 8.05, -2.9], [-5.3, 8.05, 2.9], [-5.3, 10.05, 0], [-5.3, 10.05, 0], C.wallDk);
+  // ---- PV04: vertical couplet boards (câu đối) + gold lips flanking the central arch,
+  //      both faces, beside the name plaque ----
+  for (const sz of [-1, 1]) for (const sx of [-1, 1]) {
+    P.box(0.45, 2.8, 0.08, sx * 3.5, 0.9, sz * 4.14, C.dark);
+    P.box(0.53, 2.88, 0.03, sx * 3.5, 0.86, sz * 4.195, C.gold);
+  }
+
+  // ---- PV04: upper-storey corner pilasters + eaves band + 4 terrace columns ----
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    P.box(0.34, 2.3, 0.34, sx * 4.75, 5.75, sz * 2.8, C.trimDk);
+  P.box(9.8, 0.22, 6.2, 0, 7.9, 0, C.trim);                 // eaves band y 7.9..8.12
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const col = new T.CylinderGeometry(0.12, 0.14, 1.7, 6);
+    col.translate(sx * 2.2, 6.6, sz * 3.15);                // terrace columns y 5.75..7.45
+    P.put(col, C.trimDk);
+  }
+
+  // ---- PV04: CONCAVE CURVED tile roof (ridge along X), ridge cap, curve-set gable fins, horns ----
+  curvedGable(P, -5.5, 5.5, 3.6, 8.2, 10.1, 0.2, C.tile);
+  P.quad([5.28, 8.05, 2.9], [5.28, 8.05, -2.9], [5.28, 10.08, 0], [5.28, 10.08, 0], C.wallDk);
+  P.quad([-5.28, 8.05, -2.9], [-5.28, 8.05, 2.9], [-5.28, 10.08, 0], [-5.28, 10.08, 0], C.wallDk);
   P.box(10.8, 0.26, 0.46, 0, 10.0, 0, C.tileDk);          // ridge cap, top 10.26
   P.horn(5.95, 10.15, 0, 'x', 1, C.tileDk);               // ridge-end horns (tips ~10.6)
   P.horn(-5.95, 10.15, 0, 'x', -1, C.tileDk);
