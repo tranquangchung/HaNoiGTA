@@ -395,15 +395,20 @@ function ngocSon(P, W, D) {
   // GA05: rebuild per GA photos (backlog_claims/GA05/GA05_PHIEU.md) —
   // brick court, red-wood frontage, green carved frieze, white-stucco
   // ridge with flaming pearl + gold fish-dragons (010/052/054/059).
+  // GY11 phase 2 (backlog_claims/GY11/GY11_PHIEU.md): porch eave roofs,
+  // son-red frontage + diamond lanterns, ridge bird, court couplet pillars.
   P.box(W, 0.6, D, 0, 0, 0, C.brick);                                 // sân gạch nung đỏ
   P.box(W * 0.5, 0.24, 1.1, 0, 0.6, D / 2 + 0.55, C.granite);         // bậc đá tiền
   P.box(W * 0.44, 0.24, 0.8, 0, 0.36, D / 2 + 1.3, C.granite);
   const hall = (z, w, d, h) => {
     P.box(w, h, d, 0, 0.6, z, C.plaster);                              // tường vữa kem phai
-    P.box(w - 0.5, h - 0.7, 0.14, 0, 0.95, z + d / 2 + 0.07, C.brick); // mặt gỗ đỏ-nung
+    P.box(w - 0.5, h - 0.7, 0.14, 0, 0.95, z + d / 2 + 0.07, C.lacquer); // mặt gỗ đỏ son tươi (GY11: 054/052)
     for (let i = 0; i <= 5; i++) P.cyl(0.2, 0.24, h - 0.3, 8, -w / 2 + (i * w) / 5, 0.6, z + d / 2 + 0.55, C.lacquer);
     for (let i = 0; i < 5; i++) P.box(w / 5 - 0.75, h - 1.2, 0.1, -w / 2 + (i + 0.5) * w / 5, 0.75, z + d / 2 + 0.02, C.dark);
+    P.gable(w + 1.4, 1.6, 0.8, 0, 0.6 + h - 2.3, z + d / 2 + 0.7, C.brick); // mái hiên thấp (GY11: 054/052 mái chồng)
+    for (const sx of [-1, 1]) P.ico(0.16, sx * w * 0.28, 0.6 + h - 1.75, z + d / 2 + 0.4, C.gold, 0.7, 1.2, 0.7); // đèn lồng kim cương (054)
     P.box(w - 0.3, 0.95, 0.16, 0, 0.6 + h - 1.25, z + d / 2 + 0.12, C.leafC);   // diềm chạm xanh rêu
+    P.box(0.9, 0.7, 0.1, 0, 0.6 + h - 1.1, z + d / 2 + 0.24, C.lacquerDk);   // phù điêu giữa đỏ son (GY11: 054)
     for (let i = 0; i < 4; i++) P.box(w / 5, 0.5, 0.08, -w / 2 + (i + 0.5) * (w - 1) / 3.6, 0.6 + h - 1.0, z + d / 2 + 0.22, C.white);
     P.box(w + 2.6, 0.25, d + 2.6, 0, 0.6 + h, z, C.brick);             // diềm mái
     P.gable(w + 2.2, d + 2.4, 3.2, 0, 0.6 + h + 0.2, z, C.brick);      // ngói đất nung phai
@@ -413,14 +418,16 @@ function ngocSon(P, W, D) {
       P.ico(0.3, sx * (w / 2 - 0.7), 0.6 + h + 3.8, z, C.gold, 1.6, 0.8, 0.8); // cá chim đầu ridge
       P.horn(sx * (w / 2 + 1.05), 0.6 + h + 3.35, z, C.white);         // đầu hồi cuộn rồng
     }
+    P.ico(0.2, -(w / 2 - 1.6), 0.6 + h + 3.7, z, C.leafA, 1.5, 1, 0.8); // chim xanh trên ridge (GY11: 052)
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.horn(sx * (w / 2 + 1.3), 0.6 + h + 0.5, z + sz * (d / 2 + 1.3), C.tileDk);
   };
   hall(D * 0.18, W * 0.72, D * 0.3, 4.2);
   hall(-D * 0.2, W * 0.62, D * 0.28, 4.8);
   const zf = D * 0.33;                                                 // trước điện chính
   for (const sx of [-1, 1]) {
-    P.box(0.34, 2.3, 0.12, sx * (W * 0.36 + 0.5), 0.6, zf + 0.7, C.white);      // trụ câu đối
-    P.box(0.1, 1.7, 0.06, sx * (W * 0.36 + 0.5), 0.9, zf + 0.78, C.dark);
+    P.box(0.36, 2.6, 0.36, sx * (W / 2 - 0.6), 0.6, zf + 1.0, C.white);      // trụ câu đối đá trắng ría sân (GY11: 054/052)
+    P.box(0.5, 0.16, 0.5, sx * (W / 2 - 0.6), 3.2, zf + 1.0, C.white);       // mũ đá đầu trụ
+    P.box(0.12, 1.9, 0.06, sx * (W / 2 - 0.6), 0.9, zf + 1.2, C.dark);       // vạch chữ Hán Nôm
     P.cyl(0.42, 0.3, 0.5, 8, sx * W * 0.2, 0.6, zf + 1.6, C.white);   // chậu sứ
     P.ico(0.55, sx * W * 0.2, 1.5, zf + 1.6, C.leafC, 1, 1.2, 1);     // tán quất
     P.ico(0.12, sx * W * 0.2 + 0.3, 1.6, zf + 1.8, C.gold);           // trái cam
@@ -468,7 +475,9 @@ function dinh(P, s) {
 }
 
 // Đắc Nguyệt lâu: two-storey GREY STONE gate tower at the island end of
-// cầu Thê Húc (photo-verified: stone, not the red-wood pavilion)
+// cầu Thê Húc (photo-verified: stone, not the red-wood pavilion).
+// GY11 phase 2 (10.jpg): white carved band, turquoise mural + moon window,
+// red plaque, white couplet pillars, white ridge dragons (no gold finial).
 function stoneGate(P, s) {
   const w = 7.2 * s, d = 5.2 * s;
   P.box(w, 0.5, d, 0, 0, 0, C.granite);                                // stylobate
@@ -476,15 +485,24 @@ function stoneGate(P, s) {
   for (const zf of [d / 2 + 0.02, -d / 2 - 0.02]) P.arch(2.5, 2.9, 0, 0.5, zf, 0x2a2824);
   for (const sx of [-1, 1]) for (const sz of [-1, 1])                  // corner pilasters
     P.box(0.55, 3.3, 0.55, sx * (w / 2 - 0.28), 0.5, sz * (d / 2 - 0.28), 0xa6a196);
-  P.box(w + 0.5, 0.35, d + 0.5, 0, 3.8, 0, C.stoneDk);                 // string course
+  for (const sx of [-1, 1]) {                                          // trụ đá trắng câu đối hai bên cửa (GY11: 10/054)
+    P.box(0.3, 2.7, 0.3, sx * (w / 2 + 0.4), 0.5, d / 2 + 0.1, C.white);
+    P.box(0.1, 2.0, 0.06, sx * (w / 2 + 0.4), 0.9, d / 2 + 0.28, C.dark);
+  }
+  P.box(w + 0.5, 0.35, d + 0.5, 0, 3.8, 0, C.white);                   // dải phù điêu trắng chạm mây (GY11: 10.jpg)
   P.box(w - 1.7, 2.5, d - 1.7, 0, 4.15, 0, 0xbdb8ac);                  // upper storey
-  for (const zf of [(d - 1.7) / 2 + 0.02, -(d - 1.7) / 2 - 0.02])
-    for (const x of [-1.15, 1.15]) P.arch(0.85, 1.55, x, 4.6, zf, 0x33302b);
+  for (const x of [-1.15, 1.15]) P.arch(0.85, 1.55, x, 4.6, -(d - 1.7) / 2 - 0.02, 0x33302b);
+  const zf2 = (d - 1.7) / 2 + 0.02;                                    // mặt trước tầng trên (GY11: 10.jpg)
+  P.box(w - 2.0, 1.5, 0.1, 0, 4.55, zf2, 0x8fb8c8);                    // bích họa rồng mây xanh lam
+  P.ico(0.42, 0, 5.3, zf2 + 0.06, 0x2a2824, 1, 1, 0.35);               // cửa tròn moon window tối
+  P.box(1.7, 0.5, 0.12, 0, 6.15, zf2 + 0.06, C.lacquer);               // biển hiệu đỏ chữ vàng
+  P.box(1.3, 0.14, 0.06, 0, 6.32, zf2 + 0.13, C.gold);
   P.hip(w + 0.6, d + 0.6, 1.5, 0, 6.65, 0, C.tile);                    // tile roof
   P.box(w - 1.2, 0.3, 0.35, 0, 8.0, 0, C.tileDk);                      // ridge
   for (const sx of [-1, 1]) for (const sz of [-1, 1])
     P.horn(sx * (w / 2 + 0.1), 6.85, sz * (d / 2 + 0.1), C.tileDk);
-  P.ico(0.26, 0, 8.35, 0, C.gold, 1, 1.3, 1);
+  for (const sx of [-1, 1]) P.horn(sx * (w / 2 - 0.6), 8.05, 0, C.white); // đầu hồi cuộn rồng trắng (GY11: 10.jpg)
+  P.ico(0.26, 0, 8.35, 0, C.white, 1, 1.3, 1);                         // nóc đắp trắng-vữa (KHÔNG vàng — 10.jpg)
 }
 
 // Tháp Bút on Núi Độc Tôn — fresh rebuild (PS19, WAVE 21): jagged boulder
