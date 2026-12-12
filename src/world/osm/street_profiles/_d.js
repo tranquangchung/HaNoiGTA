@@ -50,6 +50,7 @@ import nguyenHong from './nguyen-hong.js';
 import anDuong from './an-duong.js';
 import yenHoa from './yen-hoa.js';
 import vuMien from './vu-mien.js';
+import ngach37865ThuyKhue from './ngach-378-65-thuy-khue.js';
 
 export default [nguyenChiThanh, hoangHoaTham, auCo, voChiCong, laThanh, lang, langHa, xaDan,
   vanhDai1, vanhDai2, cauLongBien, cauChuongDuong, dePhuongTrach, deQuai, baiGiua, longBienXuanQuan,
@@ -57,4 +58,6 @@ export default [nguyenChiThanh, hoangHoaTham, auCo, voChiCong, laThanh, lang, la
   nghiTam, quangBa, trichSai, quangAn, dangThaiMai, nguyenDinhThi, nguyenHoangTon, bachDang,
   tranQuangKhai, lyThuongKiet, daoTan, hoangCau, thaiHa, haoNam, huynhThucKhang, nguyenHong,
   // Q21 (2026-12-11): thêm cuối mảng — khu Tây Hồ Nghi Tàm - Yên Phụ.
-  anDuong, yenHoa, vuMien];
+  // KQ17 (2026-12-12): thêm cuối mảng — ngõ 378/65 Đường Thuỵ Khuê (nhánh
+  // cls 5 width 4; trước đây không có key → default roadWidth 7, trees 0.2).
+  anDuong, yenHoa, vuMien, ngach37865ThuyKhue];
