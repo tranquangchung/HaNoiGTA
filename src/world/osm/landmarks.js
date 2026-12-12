@@ -1807,75 +1807,128 @@ function trangTienPlaza(P, W, D) {
   P.cyl(0.06, 0.06, 1.4, 6, cx, 33.7, cz, 0xd8d4c8);                   // finial
 }
 
-// Nhà Quốc hội: white-grey cube with a glass curtain wall and colonnade
+// Nhà Quốc hội: 13-storey off-white stone hall, dark glass ribbons between
+// white piers, flanked by two annex blocks on a paved Ba Dinh complex
 function quocHoi(P, W, D) {
-  // WL12 (THAM_VAN 3/10 + photos 2-3): stepped ivory massing with vertical
-  // fins + green-glass centre bay, gold star emblem, roof flag, flag-pole
-  // rows and metal fence on a paved Ba Dinh square with old-tree ring
-  // (was: bare blue-glass box on a podium, empty front).
-  const IV = 0xd8d2c4, FIN = 0xefece4, GLS = 0x39434d, GRN = 0x3f6f62;
-  const hC = 24, hS = 18, zC = D * 0.43, zS = D * 0.4;
-  P.box(W, 1.2, D, 0, 0, 0, 0xb9b6ae);                                // podium
-  P.box(W * 0.46, hC, D * 0.86, 0, 1.2, 0, IV);                       // centre block
-  for (const s of [-1, 1]) {
-    P.box(W * 0.26, hS, D * 0.8, s * W * 0.36, 1.2, 0, IV);           // side wings
-    P.box(W * 0.14, 13, D * 0.72, s * W * 0.42, 1.2, 0, IV);          // outer wings
+  // PT04 (BACKLOG score 2/10 fix list + photos stock/thamkhao/nha-quoc-hoi/
+  // 1-3.jpg): the real house is a wide, low 13-storey block clad in natural
+  // off-white/beige stone with white standing piers between horizontal dark
+  // glazing bands and a stepped roof terrace; the complex front carries an
+  // asphalt road, kerbs, walks, flag-pole rows, a perimeter fence, lawns and
+  // old trees, with lower annex blocks (Presidency Office, Government Guest
+  // House) flanking the hall. Was WL12: blue-grey box, 3 window bands, bare
+  // grass front (game shots stock/play-v6/lm-13-nha-quoc-hoi-1..3.jpg).
+  const ST = 0xe9e3d3, STP = 0xd8d1bf, FIN = 0xf5f1e5;               // stone / trim
+  const GLS = 0x18222e, GLS_D = 0x111a24;                            // dark blue glass
+  const ASPH = 0x3b3e41, WALK = 0xcac3b3, CURB = 0xbdb7a8, GRN = 0x4f7a3a;
+  const FL = 3.05, NF = 13, h13 = FL * NF;                           // 13 storeys = 39.65 m
+  const zM = -D * 0.10, dM = D * 0.50, zF = zM + dM / 2, zB = zM - dM / 2;
+  const rib = (w, d, x, y, z, hex) => P.box(w, 2.0, d, x, y, z, hex || GLS);
+  P.box(W * 0.98, 1.5, D * 0.62, 0, 0, zM, STP);                     // stone podium
+  P.box(W * 0.46, h13, dM, 0, 1.5, zM, ST);                          // main 13-floor hall
+  // one glass ribbon per storey on all four faces of the hall
+  for (let i = 0; i < NF; i++) {
+    const y = 1.5 + i * FL + 0.55;
+    rib(W * 0.452, 0.24, 0, y, zF - 0.05);
+    rib(W * 0.452, 0.24, 0, y, zB + 0.05);
+    for (const s of [-1, 1]) P.box(0.24, 2.0, dM * 0.94, s * (W * 0.23 + 0.05), y, zM);
   }
-  P.box(W * 0.3, 6, D * 0.5, 0, 1.2 + hC - 2, 0, GRN);                // green crown bay
-  P.box(W * 0.47, 1.0, D * 0.87, 0, 1.2 + hC, 0, FIN);                // centre cap
-  // vertical fins: centre zone at centre face, side zones at wing face
-  const fin = (x, h, z) => P.box(0.5, h, 0.45, x, 1.2, z, FIN);
-  for (let i = 0; i < 11; i++) fin((i - 5) * (W * 0.04), hC, zC + 0.25);
-  for (const s of [-1, 1]) for (let i = 0; i < 7; i++)
-    fin(s * (W * 0.26 + i * (W * 0.038)), hS, zS + 0.2);
-  for (const s of [-1, 1]) for (let i = 0; i < 9; i++)
-    P.box(0.45, hS, 0.5, s * (W * 0.49 - 0.05), 1.2, (i - 4) * (D * 0.08), FIN);
-  // recessed window bands
-  for (const y of [6, 12, 18]) P.box(W * 0.44, 2.0, 0.3, 0, 1.2 + y, zC - 0.1, GLS);
-  for (const s of [-1, 1]) for (const y of [6, 12])
-    P.box(W * 0.24, 2.0, 0.3, s * W * 0.36, 1.2 + y, zS + 0.1, GLS);
-  // gold five-point star emblem on a stone disc, centre facade
+  // white standing piers between the glazing bays, front + back
+  for (let i = 0; i <= 13; i++) {
+    const x = (i / 13 - 0.5) * W * 0.452;
+    P.box(0.85, h13, 0.44, x, 1.5, zF + 0.20, FIN);
+    P.box(0.85, h13, 0.36, x, 1.5, zB - 0.16, FIN);
+  }
+  for (const s of [-1, 1]) for (const e of [-1, 1])
+    P.box(0.44, h13, 0.85, s * (W * 0.23 + 0.18), 1.5, zM + e * (dM / 2 - 0.42), FIN);
+  // cornice, setback top volume with roof garden, mast + red flag
+  P.box(W * 0.47, 0.8, dM + 0.5, 0, 1.5 + h13, zM, FIN);
+  const zTs = zM + dM * 0.35;
+  P.box(W * 0.30, 2.4, dM * 0.7, 0, 1.5 + h13 + 0.8, zM, STP);
+  P.box(W * 0.29, 1.4, 0.2, 0, 1.5 + h13 + 1.3, zTs - 0.05);
+  P.box(W * 0.27, 0.35, dM * 0.58, 0, 1.5 + h13 + 3.2, zM, GRN);
+  P.cyl(0.1, 0.14, 8, 6, 0, 1.5 + h13 + 3.2, zM, 0xd8d8d2);
+  P.box(2.6, 1.6, 0.08, 1.35, 1.5 + h13 + 9.3, zM, 0xcc2222);
+  // annex blocks flanking the hall (8 storeys), glazed + pierced like the hall
+  for (const s of [-1, 1]) {
+    const xa = s * W * 0.35, wa = W * 0.20, da = dM * 0.90, za = zM - D * 0.02;
+    const zAf = za + da / 2, zAb = za - da / 2;
+    P.box(wa, FL * 8, da, xa, 1.5, za, ST);
+    for (let i = 0; i < 8; i++) {
+      const y = 1.5 + i * FL + 0.55;
+      rib(wa * 0.90, 0.22, xa, y, zAf - 0.05);
+      rib(wa * 0.90, 0.22, xa, y, zAb + 0.05);
+      P.box(0.22, 2.0, da * 0.88, xa + s * (wa / 2 + 0.05), y, za);
+    }
+    for (let i = 0; i <= 5; i++)
+      P.box(0.65, FL * 8, 0.36, xa + (i / 5 - 0.5) * wa * 0.88, 1.5, zAf + 0.14, FIN);
+    P.box(wa + 0.5, 0.7, da + 0.5, xa, 1.5 + FL * 8, za, FIN);
+  }
+  // centre entrance: dark glass portal, 4 white columns, entablature, steps
+  P.box(W * 0.13, 4.6, 0.45, 0, 1.5, zF + 0.28, GLS_D);
+  for (const x of [-0.048, -0.016, 0.016, 0.048])
+    P.cyl(0.40, 0.46, 4.6, 10, x * W, 1.5, zF + 0.62, FIN);
+  P.box(W * 0.15, 0.7, 1.1, 0, 1.5 + 4.6, zF + 0.45, FIN);
+  P.box(W * 0.17, 0.5, 1.2, 0, 1.0, zF + 0.95, WALK);
+  P.box(W * 0.19, 0.5, 1.8, 0, 0.5, zF + 1.25, WALK);
+  // gold five-point star emblem on a stone disc above the portal
   const sh = new T.Shape();
   for (let i = 0; i < 10; i++) {
-    const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.8 : 2.0;
+    const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.6 : 1.5;
     if (i) sh.lineTo(Math.cos(a) * r, Math.sin(a) * r); else sh.moveTo(Math.cos(a) * r, Math.sin(a) * r);
   }
-  const star = new T.ExtrudeGeometry(sh, { depth: 0.25, bevelEnabled: false });
-  star.translate(0, 15.5, zC + 0.15);
+  const star = new T.ExtrudeGeometry(sh, { depth: 0.22, bevelEnabled: false });
+  star.translate(0, 1.5 + 6.4, zF + 0.50);
   P.put(star, 0xd4af37);
-  const disc = new T.CylinderGeometry(2.5, 2.5, 0.18, 20);
-  disc.rotateX(Math.PI / 2); disc.translate(0, 15.5, zC + 0.08);
-  P.put(disc, 0xb9b6ae);
-  P.cyl(0.09, 0.12, 7, 6, 0, 1.2 + hC + 1, 0, 0xcfd9cf);              // roof flag
-  P.box(2.4, 1.5, 0.08, 1.25, 1.2 + hC + 6.2, 0, 0xcc2222);
-  // paved square in front + axis band + outer ring
-  P.box(W, 0.12, D * 0.5, 0, 0, D * 0.72, 0xcfc9bc);
-  P.box(W * 0.2, 0.14, D * 0.5, 0, 0.02, D * 0.72, 0xdad4c6);
-  P.box(W * 1.5, 0.1, 2.6, 0, 0, D * 0.98, 0xdad4c6);
-  // flag poles with red flags flanking the axis
-  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
-    const x = s * (W * 0.14 + i * W * 0.1);
-    P.cyl(0.09, 0.13, 9, 6, x, 0, D * 0.62, 0xd8d8d2);
-    P.box(1.6, 1.0, 0.06, x + 0.85, 7.8, D * 0.62, 0xcc2222);
+  const disc = new T.CylinderGeometry(1.9, 1.9, 0.16, 20);
+  disc.rotateX(Math.PI / 2); disc.translate(0, 1.5 + 6.4, zF + 0.40);
+  P.put(disc, STP);
+  // ---- grounds: paved plaza, asphalt road + kerbs + dashes, entrance walk
+  P.box(W * 1.00, 0.10, D * 0.74, 0, 0, D * 0.53, WALK);
+  P.box(W * 1.00, 0.10, D * 0.11, 0, 0.02, D * 0.635, ASPH);
+  P.box(W * 1.00, 0.20, 0.45, 0, 0.02, D * 0.575, CURB);
+  P.box(W * 1.00, 0.20, 0.45, 0, 0.02, D * 0.695, CURB);
+  for (let i = 0; i < 6; i++) P.box(2.2, 0.02, 0.18, (i - 2.5) * W * 0.16, 0.12, D * 0.635, 0xd9d4c8);
+  P.box(W * 0.30, 0.12, D * 0.40, 0, 0.02, D * 0.36, 0xdad4c6);
+  // flag-pole row with red flags between walk and road
+  for (let i = 0; i < 5; i++) {
+    const x = (i - 2) * W * 0.10;
+    P.cyl(0.08, 0.12, 10, 6, x, 0, D * 0.50, 0xd8d8d2);
+    P.box(1.7, 1.05, 0.06, x + 0.9, 8.5, D * 0.50, 0xcc2222);
   }
-  // metal fence along the square front edge: posts + two rails
-  for (let i = 0; i <= 16; i++) P.box(0.09, 1.1, 0.09, (-0.5 + i / 16) * W * 1.4, 0, D * 0.95, 0x8a8f8a);
-  P.box(W * 1.4, 0.07, 0.07, 0, 1.0, D * 0.95, 0x8a8f8a);
-  P.box(W * 1.4, 0.07, 0.07, 0, 0.55, D * 0.95, 0x8a8f8a);
-  // old-tree ring around the square + guard house at the right corner
+  // perimeter fence along the complex front: posts + two rails
+  for (let i = 0; i <= 18; i++) P.box(0.08, 1.15, 0.08, (i / 18 - 0.5) * W * 0.98, 0, D * 0.86, 0x8a8f8a);
+  P.box(W * 0.98, 0.06, 0.06, 0, 1.05, D * 0.86, 0x8a8f8a);
+  P.box(W * 0.98, 0.06, 0.06, 0, 0.60, D * 0.86, 0x8a8f8a);
+  // side lawns + old-tree ring + guard house (grounds no longer bare grass)
+  P.box(W * 0.14, 0.14, D * 0.26, -W * 0.40, 0.02, D * 0.36, GRN);
+  P.box(W * 0.14, 0.14, D * 0.26, W * 0.40, 0.02, D * 0.36, GRN);
   const leafQ = [0x5c8a42, 0x4f8a3c, 0x6f9c4c, 0x3f6d33];
   let qi = 0;
   for (const [tx, tz, sc] of [
-    [-(W / 2 + 5), D * 0.6, 1.5], [-(W / 2 - 6), D * 0.9, 1.3], [W / 2 - 6, D * 0.9, 1.3],
-    [W / 2 + 5, D * 0.6, 1.5], [-(W / 2 + 7), D * 0.2, 1.4], [W / 2 + 7, D * 0.2, 1.4],
-    [-W * 0.2, D * 1.02, 1.2], [W * 0.2, D * 1.02, 1.2]]) {
+    [-W * 0.46, D * 0.30, 1.4], [W * 0.46, D * 0.30, 1.4],
+    [-W * 0.46, D * 0.75, 1.3], [W * 0.46, D * 0.75, 1.3],
+    [-W * 0.20, D * 0.80, 1.2], [W * 0.20, D * 0.80, 1.2]]) {
     P.cyl(0.26 * sc, 0.4 * sc, 3.4 * sc, 7, tx, 0, tz, 0x6b4a32);
     P.ico(1.7 * sc, tx, 4.2 * sc, tz, leafQ[qi++ % 4], 1, 0.95, 1);
     P.ico(1.0 * sc, tx - 1.0 * sc, 3.5 * sc, tz + 0.4 * sc, leafQ[qi % 4], 1, 0.9, 1);
     P.ico(0.8 * sc, tx + 0.9 * sc, 5.0 * sc, tz - 0.3 * sc, leafQ[(qi + 2) % 4], 1, 1.05, 1);
   }
-  P.box(3.2, 2.6, 2.6, W * 0.42, 0, D * 0.88, IV);                    // guard house
-  P.box(3.8, 0.3, 3.2, W * 0.42, 2.6, D * 0.88, 0x8a8f8a);
+  P.box(3.0, 2.6, 2.4, W * 0.36, 0.12, D * 0.78, ST);                // guard house
+  P.box(3.6, 0.3, 3.0, W * 0.36, 2.72, D * 0.78, 0x8a8f8a);
+  // debug hook for the PT04 gate (pattern of __ps12 / __pr08)
+  if (typeof window !== 'undefined') {
+    let top = 0;
+    for (const [g] of P.list) {
+      g.computeBoundingBox();
+      if (g.boundingBox.max.y > top) top = g.boundingBox.max.y;
+    }
+    window.__pt04 = {
+      floors: NF, FL, hallTop: +(1.5 + h13 + 0.8).toFixed(2), top: +top.toFixed(2),
+      parts: P.list.length, W: +W.toFixed(1), D: +D.toFixed(1),
+      pal: [ST, STP, FIN, GLS, GLS_D, ASPH, WALK, GRN],
+    };
+  }
 }
 
 // Bảo tàng Hồ Chí Minh (HN08): cream 2-storey block, pink-granite pilasters,
@@ -2168,7 +2221,7 @@ export function buildIcons(THREE, colliders, opt) {
   if ((f = F('kinhThien'))) { const fr = frame(f, true, [0, 1]); kinhThien(P, fr.W, fr.D); P.place(S, fr); addCol('kinhThien', 3); }
   if ((f = F('trangTienPlaza'))) { const fr = frame(f, true, [-1, 0]); trangTienPlaza(P, fr.W, fr.D); P.place(S, fr); y14RoofCap(S, T, fr, 'ttp'); addCol('trangTienPlaza', 26); }
   y14Garden(S, T); // Y14: Ly Thai To flower garden at POI anchor
-  if ((f = F('quocHoi'))) { const fr = frame(f, true, [-1, 0]); quocHoi(P, fr.W, fr.D); P.place(S, fr); addCol('quocHoi', 36); }
+  if ((f = F('quocHoi'))) { const fr = frame(f, true, [-1, 0]); quocHoi(P, fr.W, fr.D); P.place(S, fr); addCol('quocHoi', 46); } // PT04: 13-floor hall ~42 m + crown
   if ((f = F('bthcm'))) {
     const fr = frame(f, true, [1, 0]); bthcm(P, fr.W, fr.D, S); P.place(S, fr); addCol('bthcm', 22);
     // TR01: courtyard trees, world-transformed (rotateY(fr.ry) + translate).
