@@ -9,6 +9,7 @@ import { mulberry32 } from '../../core/00_const.js';
 import { buildLakeside } from './lakeside.js';
 import { lakeShores } from './lake_shores.js';
 import { buildHF07Shores } from './hf07_shores.js'; // HF07: lake-shore furniture + leaning liễu/lộc vừng
+import { buildGX17WestBank } from './gx17_west_bank.js'; // GX17: bờ tây hồ Gươm — kè đá hộc + cây tán lớn (+2 draw)
 import { buildGX13Morning } from './gx13_morning.js'; // GX13: nhóm người tập TD buổi sáng, bờ bắc gần cầu Thê Húc (+1 draw)
 import { px04ShoreFix } from './px04_shore_fix.js'; // PX04: suppress shore furniture in water / inside buildings
 import { buildPS10WestLake } from './ps10_westlake.js'; // PS10: đê Thanh Niên causeway + Trần Quốc lotus/water edge
@@ -1060,6 +1061,11 @@ export function buildScenery({ THREE, TX, nav, colliders }) {
   // liễu / lộc vừng rows over the water at both lakes (+4 draw calls, own module)
   const hf = buildHF07Shores({ THREE: T, hkRing: lake, westRing: westRing(nav) });
   if (hf) out.add(hf);
+  // GX17 (WAVE 78): west bank (Pho Le Thai To) — rubble-stone revetment at the
+  // water edge + broad-canopy tree row (da/sau/gao) per the GA photo sheet;
+  // benches + Thap Rua reflection already covered (lakeside / thapRuaGhost)
+  const gx17 = buildGX17WestBank({ THREE: T, ring: lake });
+  if (gx17) out.add(gx17);
   // PX04 (WAVE 27): Hồ Gươm shore audit — drop the lamp standing in the lake at
   // the Ngọc Sơn neck and furniture inside the 6 drawn building footprints;
   // instance compaction only, +0 draw calls
