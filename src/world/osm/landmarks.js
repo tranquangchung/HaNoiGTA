@@ -1448,6 +1448,28 @@ function opera(P, W, D) {
   const YU = 0xe7d7a4, CW = 0xf2ecd9, GD = 0xc79a3a, RD = 0x7a1c14;  // PV05: upper cream wall, column ivory, gold, red frieze
   const H = Math.min(W, D) * 0.45, zf = D / 2, gh = H * 0.36, colH = H * 0.46, eY = gh + colH;  // ground floor / order / entablature (H keyed to the SHORT side: the 80x41 ring keeps its ~18 m silhouette when the facade runs on the long side)
   const pw = W * 0.23, lw = W - 2 * pw;
+  // GH35: side-wall massing per real photos GJ/06, 023, 05, 07 (round pilaster
+  // shafts with plinth + abacus over the old flat strips, alternating window
+  // pediments, string courses, rusticated base band, modillion cornice) — pure
+  // insertion before the auditorium boxes; Parts merge -> +0 draw calls.
+  for (const s of [-1, 1]) for (let i = 0; i < 12; i++) {
+    const z = -D * 0.46 + i * D * 0.07;
+    const wx = i > 4 && i < 8 ? W / 2 : W * 0.4;
+    const pz = z + D * 0.035;
+    P.cyl(0.26, 0.3, H * 0.66, 10, s * (wx + 0.12), 0.4, pz, T_);             // round pilaster shaft
+    P.box(0.62, 0.4, 1.0, s * (wx + 0.12), 0.4 + H * 0.66, pz, T_);           // capital abacus
+    P.box(0.5, 0.45, 0.85, s * (wx + 0.12), 0.0, pz, 0xcfc5ab);               // plinth
+    if (i > 2) {
+      if (i % 2) P.gable(2.0, 0.4, 0.5, s * (wx + 0.1), gh + 5.0, z, T_, Math.PI / 2);  // window pediment
+      else P.box(0.3, 0.35, 2.0, s * (wx + 0.1), gh + 5.0, z, T_);             // cornice hood
+    }
+  }
+  for (const s of [-1, 1]) {
+    P.box(0.14, 0.16, D * 0.92, s * (W * 0.4 + 0.03), gh - 0.1, 0, T_);        // string course mid-floor
+    P.box(0.14, 0.16, D * 0.92, s * (W * 0.4 + 0.03), gh * 1.9, 0, T_);        // string course upper
+    for (let k = 0; k < 3; k++) P.box(0.1, 0.12, D * 0.92, s * (W * 0.4 + 0.02), 0.35 + k * 0.35, 0, 0xb98d35);  // rusticated base
+    for (let i = 0; i < 14; i++) P.box(0.45, 0.28, 0.3, s * (W * 0.4 + 0.15), H * 0.86 - 0.35, -D * 0.45 + i * D * 0.069, T_);  // modillions
+  }
   // curved four-sided slate dome with stone lantern and spire (w = square side)
   const dome = (x, z, w, y, h) => {
     const pts = [[1, 0], [0.97, 0.2], [0.86, 0.45], [0.66, 0.7], [0.36, 0.9], [0.12, 1]]
