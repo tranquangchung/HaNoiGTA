@@ -115,6 +115,7 @@ export function buildGP12TQK({ THREE }) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'gp12-signs';
   mesh.userData.noCast = true; // signs never cast shadows (decor.js / far_skyline)
+  mesh.frustumCulled = false; // GP12: one merged mesh — stable +1 toggle delta (at06_cafe.js:74 precedent)
   const group = new THREE.Group();
   group.name = 'gp12-tqk';
   group.add(mesh);
