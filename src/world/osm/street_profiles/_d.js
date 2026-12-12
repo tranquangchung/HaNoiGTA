@@ -53,6 +53,9 @@ import vuMien from './vu-mien.js';
 import ngach37865ThuyKhue from './ngach-378-65-thuy-khue.js';
 import ngo140PhoNghiaDung from './ngo-140-pho-nghia-dung.js'; // LD54
 import ngo245DuongLacLongQuan from './ngo-245-duong-lac-long-quan.js'; // LE11
+// LD47 (2026-12-12): thêm cuối — Ngõ 12 Phố Nguyễn Phúc Lai (nhánh cls 5 từ Phố
+// Nguyễn Phúc Lai; thiếu key → default, scout chấm trống trải).
+import ngo12PhoNguyenPhucLai from './12-pho-nguyen-phuc-lai.js';
 
 export default [nguyenChiThanh, hoangHoaTham, auCo, voChiCong, laThanh, lang, langHa, xaDan,
   vanhDai1, vanhDai2, cauLongBien, cauChuongDuong, dePhuongTrach, deQuai, baiGiua, longBienXuanQuan,
@@ -65,4 +68,5 @@ export default [nguyenChiThanh, hoangHoaTham, auCo, voChiCong, laThanh, lang, la
   anDuong, yenHoa, vuMien, ngach37865ThuyKhue,
   // LD54 (2026-12-12): thêm cuối mảng — Ngõ 140 Phố Nghĩa Dũng.
   // LE11 (2026-12-12): thêm cuối mảng — Ngõ 245 Đường Lạc Long Quân.
-  ngo140PhoNghiaDung, ngo245DuongLacLongQuan];
+  // LD47 (2026-12-12): thêm cuối mảng — Ngõ 12 Phố Nguyễn Phúc Lai (w4).
+  ngo140PhoNghiaDung, ngo245DuongLacLongQuan, ngo12PhoNguyenPhucLai];
