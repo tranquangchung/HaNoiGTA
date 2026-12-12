@@ -94,6 +94,7 @@ import { buildAt13 } from './at13_quan_an_ngon.js'; // AT13 (WAVE 25): Quan An N
 import { applyTileZoning, applyFootprintClearance, setLandmarkRings } from './zones.js'; // ZN00: zoning engine (WAVE 14) + AU07 footprint clearance (WAVE 16)
 import { zoneVillaPass } from './zone_villa.js'; // ZN02: villa rule (embassy + french)
 import { zoneStatePass } from './zone_rules.js';
+import { qs07RoofPass } from './qs07_osm_roofs.js'; // QS07: OSM roof:shape caps (wave 46 audit)
 import { zoneKttDecorPass } from './zone_ktt_decor.js'; // ZP03: ktt cage balconies + courtyard trees
 import './zone_tube.js'; // ZP02: tube rule handler self-registers into the ZN00 engine (WAVE 16)
 import { ps09Square } from './ps09_square.js'; // PS09: Ba Dinh square exterior plaza (WAVE 21)
@@ -399,6 +400,7 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   zoneStatePass(THREE, group, meshes, bData, colliders); // state zones: offices, gardens, lawns
   districtCivicPass(THREE, group, meshes, bData, colliders, hf03Geos.length ? hf03Geos : null); // D2: villa / civic / tower district pass (+ HF03 extra)
   zoneVillaPass(THREE, group, meshes, bData, colliders); // ZN02: villa zones (embassy + french) before nhà ống
+  qs07RoofPass(THREE, group, meshes, bData); // QS07: pitched caps on OSM roof:shape buildings (1 draw/tile) before nhà ống
   const houses = (yield* houseMeshesGen(THREE, mats, bData, colliders, ctx, hc)) || [];
   for (const m of houses) { faceFront(m); group.add(m); meshes.push(m); }
   for (const m of (yield* districtHousesGen(THREE, mats, bData, hc)) || []) { group.add(m); meshes.push(m); } // Đợt 3 D1: district housing overlays
