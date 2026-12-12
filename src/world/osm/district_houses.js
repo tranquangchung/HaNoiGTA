@@ -118,7 +118,7 @@ function tint(hex, mul) {
 }
 
 // Road-proximity grid, identical to houses.js roadIndex (hw = width/2 + 2.5).
-function roadIndex(roads) {
+export function roadIndex(roads) {
   const CELL = 24, grid = new Map();
   const segs = [];
   for (const r of roads) {
@@ -169,7 +169,7 @@ function pickFloors(b, r, isOQ, isBlock, shed, sacred) {
 // same fMin rule for back walls. Returns the per-edge units the facade was
 // built from, or null when the building is not a D1 candidate.
 //   -> { units, isBlock, cx, cz, fMin, seed, area }
-function unitPlan(b, roadHit) {
+export function unitPlan(b, roadHit) {
   const ring = b.ring;
   if (!ring || ring.length < 4) return null;
   const h = Math.max(2.2, b.h || 10);
@@ -236,7 +236,7 @@ function unitPlan(b, roadHit) {
 }
 
 // D1 type from position + kind + levels + area (null = leave to houses.js).
-function classify(b, plan) {
+export function classify(b, plan) {
   const kind = b.kind || 'yes';
   if (SACRED.has(kind) || SHED.has(kind)) return null;
   const lv = Math.max(1, Math.round(b.levels || (b.h || 10) / 3.2));

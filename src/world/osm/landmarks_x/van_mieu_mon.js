@@ -199,6 +199,18 @@ export function build(THREE, o) {
       P.box(0.42, 2.6, 0.42, sx * (w / 2 - 0.2), 0.6, sz * (d / 2 - 0.2), C.stgDk);
       P.box(0.6, 0.18, 0.6, sx * (w / 2 - 0.2), 3.02, sz * (d / 2 - 0.2), C.stgDk); // capital
     }
+    // GG01 (THAM VAN line 9): stylised dragon relief on the two FRONT (+Z) stone
+    // pilasters — coiled body band + head under the capital. Merged into the same
+    // geometry via P.box => +0 draw calls. No reference photo in repo, so the
+    // dragon is abstract stone relief, not an invented figurative carving.
+    for (const sx of [-1, 1]) {
+      const px = sx * (w / 2 - 0.2), pz = d / 2 + 0.02;
+      for (let k = 0; k < 7; k++) {                             // coiled body band
+        P.box(0.16, 0.3, 0.07, px + (k % 2 ? 0.08 : -0.08) * sx, 0.85 + k * 0.3, pz, C.stgDk);
+      }
+      P.box(0.26, 0.34, 0.11, px, 2.95, pz, C.stgDk);           // head under capital
+      P.box(0.1, 0.1, 0.14, px + sx * 0.1, 2.86, pz, C.stgDk);  // snout
+    }
     P.box(1.1, 0.7, 0.08, -w / 2 + 1.4, 1.9, d / 2 + 0.05, C.plDk);  // weathering
     P.box(0.8, 0.5, 0.08, w / 2 - 1.2, 1.1, -d / 2 - 0.05, C.plDk);
     // arched openings + wood doors / lattice on BOTH faces (S2)

@@ -25,6 +25,7 @@ import { mulberry32 } from '../../core/00_const.js';
 import { makeTextures, makePBR } from '../21_textures.js';
 import { houseMeshesGen } from './houses.js';
 import { districtHousesGen } from './district_houses.js';
+import { vanmieuMassingGen } from './vanmieu_massing.js'; // GG01: van mieu corner weathering
 import { buildScenery, hideSceneryBuilding, nearestRingTo } from './scenery.js';
 import { setIconData, iconHide, iconPois, buildIcons } from './landmarks.js';
 import { buildMetro } from './metro.js';
@@ -407,6 +408,7 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   const houses = (yield* houseMeshesGen(THREE, mats, bData, colliders, ctx, hc)) || [];
   for (const m of houses) { faceFront(m); group.add(m); meshes.push(m); }
   for (const m of (yield* districtHousesGen(THREE, mats, bData, hc)) || []) { group.add(m); meshes.push(m); } // Đợt 3 D1: district housing overlays
+  for (const m of (yield* vanmieuMassingGen(THREE, bData, hc)) || []) { group.add(m); meshes.push(m); } // GG01 (WAVE 50a): van mieu corner weathering, <=2 draws
   yield 'street';
   if (mats.__street) { // N05fix2: delegate to the per-section generator (yields stA..stH reach runSlices)
     const stOut = yield* mats.__street.tileGen(THREE, mats, data, ctx && ctx.key);
