@@ -167,6 +167,12 @@ function boxHas(it, x, y, z, m) {
 // (huong F5 14:12Z muc (1),(3): head trong solid -> bo qua, khong teleport).
 // Box REL11 (city.colliders) giu nguyen, lam bu cho InstancedMesh (F5 muc (4)).
 const SR_MARGIN = 0.45;
+// [F8 v11fix 15:45Z] San ca cua nhan gioi han: camera phai cach diem head >= 0.65 m.
+// Ly do: mesh than player (buildCharacter) KHONG ten ma detector chinh thuc
+// (pz14_long.cjs:99) chi loai tru tiep h.object.name nen THAN BI TINH; hang
+// noi 0.33 m (helmet -0.20,0.30,-0.26 -> 0.33) + nguong ENCL 0.3 -> floor 0.65.
+// f8_camdbg1 15:35Z: 5 diem ENCL Lambert 0.284 = tu va vong co (camera keo ve 0.33).
+const SR_PERSONAL = 0.65;
 const SR_DIRS = new Float64Array([1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1]);
 let srHitOut = null;
 function srRayClear(sr, x, y, z) {
@@ -176,36 +182,74 @@ function srRayClear(sr, x, y, z) {
   }
   return true;
 }
-function camClearance(cols, sr, hx, hy, hz, dx, dy, dz) {
+// [F8] Ket qua clearance cho mot phuong huong (rx,ry,rz) tu head: buoc R
+// (ray head->cam, margin 0.45) + buoc C (replica detector 6 truc far 0.3, keo
+// toi 3 lan ve kMin). Tra ve k neu sach, null neu con bi chan o moi k.
+function srClearAt(sr, hx, hy, hz, rx, ry, rz, len, kMin) {
+  const o = srHitOut || (srHitOut = {});
+  let k = 1;
+  // head -> camera = (-rx, +ry, -rz)/len (camera O HAM sau dau: py=headY+dy*k);
+  // code cu dung -dy/len (tia chi xuong) = bug bo sot che ngai tren duong ray
+  if (sr.rayHit(hx, hy, hz, -rx / len, ry / len, -rz / len, len + 0.1, o) && o.t > 0.6) {
+    // solid qua gan (o.t < SR_MARGIN + SR_PERSONAL = 1.1 m): keo ve margin 0.45
+    // se dat camera < 0.65 -> floor day camera xuyen qua solid -> bao null, orbit
+    if ((o.t - SR_MARGIN) / len < kMin) return null;
+    k = Math.min(k, (o.t - SR_MARGIN) / len);
+  }
+  for (let i = 0; i < 3 && k > kMin; i++) {
+    if (srRayClear(sr, hx - rx * k, hy + ry * k, hz - rz * k)) break;
+    k = Math.max(kMin, k * 0.5);
+  }
+  return srRayClear(sr, hx - rx * k, hy + ry * k, hz - rz * k) ? k : null;
+}
+// [F8] Orbit fallback: khi khong k nao trong phuong huong goc sach (vi du
+// nguoi sat tuong 0.6 m - kep than vs tuong, f8_camdbg1 309.6,713.4 yaw=0),
+// xoay phuong huong quanh truc Y buoc +-22.5 do (toi da 180 do), k=1 truoc roi
+// kMin. Cache 1 s theo o 0.5 m + yaw 22.5 do de chi phi khung hinh gan 0 khi bi ket.
+let orbCache = null;
+function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t) {
   const len = Math.hypot(dx, dy, dz);
-  if (len < 0.5) return 1;
-  let camK = 1;
+  if (len < 0.5) return { k: 1, dx, dz };
+  const kMin = Math.min(1, SR_PERSONAL / len);
+  let k = 1;
   if (cols && typeof cols.query === 'function') {
     const boxes = cols.query(hx - dx / 2, hz - dz / 2, len / 2 + 1) || [];
     if (boxes.length) {
       const live = boxes.filter((it) => !boxHas(it, hx, hy, hz, 0.05));
       const N = 14;
       for (let i = 1; i <= N; i++) {
-        const t = i / N, x = hx - dx * t, y = hy + dy * t, z = hz - dz * t;
-        for (const it of live) if (boxHas(it, x, y, z, 0.35)) { camK = Math.max(0.25, (i - 1) / N); break; }
+        const tt = i / N, x = hx - dx * tt, y = hy + dy * tt, z = hz - dz * tt;
+        for (const it of live) if (boxHas(it, x, y, z, 0.35)) { k = Math.max(0.25, (i - 1) / N); break; }
       }
     }
   }
   if (sr && typeof sr.rayHit === 'function') {
-    const ux = -dx / len, uy = -dy / len, uz = -dz / len; // head -> camera
-    const o = srHitOut || (srHitOut = {});
-    // o.t > 0.6: hit sat head = head trong/gan solid (F5 muc (3)) -> bo qua R
-    if (sr.rayHit(hx, hy, hz, ux, uy, uz, len + 0.1, o) && o.t > 0.6) {
-      camK = Math.min(camK, Math.max(0.08, (o.t - SR_MARGIN) / len));
-    }
-    // Buoc C: toi da 3 lan keo ve (camK*0.5, san 0.08) cho 6 truc far 0.3 sach
-    for (let i = 0; i < 3 && camK > 0.08; i++) {
-      const cx = hx - dx * camK, cy = hy + dy * camK, cz = hz - dz * camK;
-      if (srRayClear(sr, cx, cy, cz)) break;
-      camK = Math.max(0.08, camK * 0.5);
+    const kk = srClearAt(sr, hx, hy, hz, dx, dy, dz, len, kMin);
+    if (kk !== null) k = Math.min(k, kk);
+    else {
+      // phuong huong goc bi grid chan o moi k -> orbit tim huong sach
+      const key = Math.round(hx * 2) + '|' + Math.round(hz * 2) +
+        '|' + Math.round(Math.atan2(dx, dz) / (Math.PI / 8));
+      let val;
+      if (orbCache && orbCache.key === key && t - orbCache.t < 1.0) val = orbCache.val;
+      else {
+        val = null;
+        for (let s = 1; s <= 8 && val === null; s++) {
+          for (const sg of [1, -1]) {
+            const a = sg * s * Math.PI / 8, ca = Math.cos(a), sa = Math.sin(a);
+            const rx = dx * ca + dz * sa, rz = dz * ca - dx * sa;
+            const kj = srClearAt(sr, hx, hy, hz, rx, dy, rz, len, kMin);
+            if (kj !== null) { val = { k: kj, dx: rx, dz: rz }; break; }
+          }
+        }
+        orbCache = { key, t, val };
+      }
+      if (val) { k = val.k; dx = val.dx; dz = val.dz; }
+      else k = kMin; // bat tai: giu camera ngoai vong can nhan (khong tu ENCL than)
     }
   }
-  return camK;
+  if (k < kMin) k = kMin;
+  return { k, dx, dz };
 }
 
 export function createPlayer(THREE, city, opts) {
@@ -340,8 +384,8 @@ export function createPlayer(THREE, city, opts) {
         // REL11 camera collision: pull the chase camera in front of walls / roofs
         // (roof clutter such as water tanks sits up to ~1.6 m above a collider top).
         // Before this the camera sat inside houses and roof tanks (choi_thu CLIP_IN_MESH).
-        const camK = camClearance(city && city.colliders, city && city.solidRay, state.x, headY, state.z, dx, dy, dz);
-        const px = state.x - dx * camK, py = headY + dy * camK, pz = state.z - dz * camK;
+        const cc = camClearance(city && city.colliders, city && city.solidRay, state.x, headY, state.z, dx, dy, dz, this.t);
+        const px = state.x - cc.dx * cc.k, py = headY + dy * cc.k, pz = state.z - cc.dz * cc.k;
         if (this.snap) {
           cam.position.set(px, py, pz);
           this.lookCur.set(state.x, headY - 0.1, state.z);
