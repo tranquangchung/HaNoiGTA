@@ -395,6 +395,21 @@ export function createPlayer(THREE, city, opts) {
           cam.position.x += (px - cam.position.x) * k;
           cam.position.y += (py - cam.position.y) * k;
           cam.position.z += (pz - cam.position.z) * k;
+          // [F8 Fix 3c] Post-smoothing clamp: vi tri camera that leu hon target
+          // (exp(-7dt)) nen khi re/duong huong no cat qua goc tuong - detector do
+          // vi tri THAT nen bao ENCL du target sach (walkvilla3 10/14, 9/10 obj
+          // zn02-villa mind 0.003-0.245; zn02-villa da nam trong grid solidray qua
+          // srAdd(rec.group) tile). Chay lai camClearance tren offset that: neu
+          // sach thi cc2.k=1, vi tri nguyen van; bi chan thi keo ve dau / orbit
+          // huong sach (orbCache 0.5m+22.5deg TTL 1s giu chi phi khung gan 0).
+          {
+            const vx = cam.position.x - state.x, vy = cam.position.y - headY, vz = cam.position.z - state.z;
+            if (vx * vx + vy * vy + vz * vz > 0.25) {
+              const cc2 = camClearance(city && city.colliders, city && city.solidRay,
+                state.x, headY, state.z, -vx, vy, -vz, this.t);
+              cam.position.set(state.x - cc2.dx * cc2.k, headY + vy * cc2.k, state.z - cc2.dz * cc2.k);
+            }
+          }
           const k2 = 1 - Math.exp(-12 * dt);
           this.lookCur.x += (state.x - this.lookCur.x) * k2;
           this.lookCur.y += (headY - 0.1 - this.lookCur.y) * k2;
