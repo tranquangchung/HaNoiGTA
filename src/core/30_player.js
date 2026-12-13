@@ -154,6 +154,19 @@ function inRing(ring, x, z) {
   }
   return c;
 }
+// pz13/F2 r4 (DP 11:16Z): no-respawn / no-bounce-decay zones. Zone B was a
+// collision-pinball trap (respawn (81.8,385.9) sat INSIDE it -> died x4 in r3)
+// and the NE sidewalk is a repeated zn02-villa wall-crash strip (3 deaths in
+// r3). Teleport fans (respawn safe-spot, stuck-breaker) must not land inside.
+const BAD_ZONES = [
+  [53, 341, 99, 388],     // zone B  (56-96, 344-385) + 3 m margin
+  [208, 418, 406, 515],   // NE sidewalk (211-403, 421-512) + 3 m margin
+];
+function badZone(x, z) {
+  for (const [x0, z0, x1, z1] of BAD_ZONES)
+    if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return true;
+  return false;
+}
 function boxHas(it, x, y, z, m) {
   if (y > it.maxy + 1.6 || y < it.miny - 0.5) return false;
   if (x < it.minx - m || x > it.maxx + m || z < it.minz - m || z > it.maxz + m) return false;
@@ -679,21 +692,28 @@ export function createPlayer(THREE, city, opts) {
         // collider-clear point (<= 10 m) and carry the vehicle along.
         {
           const hitC = (x, z) => !!(city && city.colliders &&
-            typeof city.colliders.query === 'function' && city.colliders.query(x, z, 1.0).length);
+            typeof city.colliders.query === 'function' && city.colliders.query(x, z, 1.5).length);
           const wetC = (x, z) => !!(city && typeof city.waterAt === 'function' &&
             city.waterAt(x, z, Math.max(state.y, 0.2)));
           if (hitC(state.x, state.z) || wetC(state.x, state.z)) {
-            for (const r of [3, 6, 10]) {
-              let done = false;
-              for (let a = 0; a < 16 && !done; a++) {
+            // r4: longer rings (a 3-10 m hop stayed inside zone B) and a
+            // zone-avoiding pass first; the any-dry fallback only fires when
+            // every candidate sits in a BAD_ZONES rect.
+            let fx = null, fz = null, ax = null, az = null;
+            for (const r of [6, 12, 18, 26]) {
+              for (let a = 0; a < 16; a++) {
                 const ang = (a * Math.PI) / 8;
                 const cx = state.x + Math.cos(ang) * r, cz = state.z + Math.sin(ang) * r;
-                if (!hitC(cx, cz) && !wetC(cx, cz)) {
-                  state.x = cx; state.z = cz; done = true;
-                  if (city && typeof city.groundY === 'function') state.y = city.groundY(cx, cz);
-                }
+                if (hitC(cx, cz) || wetC(cx, cz)) continue;
+                if (ax === null) { ax = cx; az = cz; }
+                if (!badZone(cx, cz) && fx === null) { fx = cx; fz = cz; }
               }
-              if (done) break;
+              if (fx !== null) break;
+            }
+            if (fx === null && ax !== null) { fx = ax; fz = az; }
+            if (fx !== null) {
+              state.x = fx; state.z = fz;
+              if (city && typeof city.groundY === 'function') state.y = city.groundY(fx, fz);
             }
           }
           const vR = state.vehicle;
@@ -1009,7 +1029,7 @@ export function createPlayer(THREE, city, opts) {
           const stuckNow = cmd.throttle > 0 && !v.onWater && !inWaterB &&
             (vs.speed || 0) < 1.5 &&
             city && city.colliders && typeof city.colliders.query === 'function' &&
-            city.colliders.query(state.x, state.z, 1.0).length > 0;
+            city.colliders.query(state.x, state.z, 1.5).length > 0;
           if (riding.bsx === undefined) { riding.bsx = state.x; riding.bsz = state.z; riding.bsT = 0; }
           if (Math.hypot(state.x - riding.bsx, state.z - riding.bsz) > 2) {
             riding.bsx = state.x; riding.bsz = state.z; riding.bsT = 0;   // making progress
@@ -1020,19 +1040,33 @@ export function createPlayer(THREE, city, opts) {
           }
           if (riding.bsT > 2.5) {
               riding.bsT = 0; riding.bsx = state.x; riding.bsz = state.z;
+              // r4: dryB/clearB ride at the SCOOTER's y so bridge-deck points
+              // stay dry (waterAt deck exemption needs y>deckY-0.4; y=0 made
+              // the whole huc deck "water" -> fan failed -> pinned on deck).
+              // Query radius 1.5 matches the physics probe (scooter r 0.55 +
+              // 0.8 margin = 1.35; 1.0 missed colliders that block movement).
               const dryB = (x, z) => !(city && typeof city.waterAt === 'function' &&
-                city.waterAt(x, z, 0));
-              const clearB = (x, z) => dryB(x, z) &&
-                (!city.colliders || city.colliders.query(x, z, 1.0).length === 0);
+                city.waterAt(x, z, Math.max(state.y, 0.2)));
+              const clearB = (x, z) => dryB(x, z) && !badZone(x, z) &&
+                (!city.colliders || city.colliders.query(x, z, 1.5).length === 0);
               const ha = Math.atan2(Math.cos(state.heading || 0), Math.sin(state.heading || 0));
               let tx = null, tz = null;
+              // r4 (DP 11:16Z): bounce BACK toward where we came from, not
+              // onward NE — start each ring at ha+PI.
               for (const r of [4, 8, 12, 16]) {
                 for (let a = 0; a < 32 && tx === null; a++) {
-                  const ang = ha + (a * Math.PI) / 16;
+                  const ang = ha + Math.PI + (a * Math.PI) / 16;
                   const cx = state.x + Math.cos(ang) * r, cz = state.z + Math.sin(ang) * r;
                   if (clearB(cx, cz)) { tx = cx; tz = cz; }
                 }
                 if (tx !== null) break;
+              }
+              if (tx === null) {
+                const gsF = (ctx && ctx.state) ||
+                  (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
+                if (gsF) gsF.stuckFails = (gsF.stuckFails || 0) + 1;
+                console.log('[stucknet] fan FAILED at', state.x.toFixed(1), state.z.toFixed(1),
+                  'fails', gsF ? gsF.stuckFails : '?');
               }
               if (tx !== null) {
                 vs.x = tx; vs.z = tz; vs.vx = vs.vz = 0; vs.speed = 0;
