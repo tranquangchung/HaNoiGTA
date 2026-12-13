@@ -715,6 +715,11 @@ export function create(ctx) {
 
   // ---------------- vòng đời nhiệm vụ ----------------
   let cur = null; // { def, st } — đang chơi
+  // FIX H2: snapshot bread của nhiệm vụ vừa succeed. Auto-deliver (<9m) gọi
+  // succeed() ngay khi cust cuối được giao → cur=null → info().bread biến mất
+  // đúng lúc bài test cần đọc cust[j].got. Giữ lại 1 snapshot để debug.info
+  // vẫn thấy được kết quả; nhiệm vụ mới bắt đầu sẽ xoá nó.
+  let lastBread = null;
   function cleanupMission() { setBeacon([]); clearProps(); }
   function failToIdle() { cur = null; phase = 'idle'; }
 
@@ -754,6 +759,7 @@ export function create(ctx) {
     // hủy job đang mở (nếu có) trước khi vào nhiệm vụ story
     try { if (ctx.missions && ctx.missions.cancel) ctx.missions.cancel(); } catch (e) { /* build cũ */ }
     cleanupMission();
+    lastBread = null; // FIX H2: nhiệm vụ mới → bỏ snapshot bread cũ
     phase = 'active';
     const st = { t: 0 };
     cur = { def, st };
@@ -1033,6 +1039,7 @@ export function create(ctx) {
     const def = cur.def;
     phase = 'post';
     cleanupMission();
+    if (def.type === 'bread') lastBread = cur.st; // FIX H2: giữ được kết quả giao bánh
     cur = null;
     if (save.done.indexOf(def.id) < 0) { save.done.push(def.id); persist(); }
     const finish = () => {
@@ -1491,7 +1498,8 @@ export function create(ctx) {
   const debug = {
     info() {
       const nx = nextMission();
-      const b = cur && cur.def.type === 'bread' ? cur.st : null;
+      // FIX H2: cur mất sau succeed → fallback snapshot để test đọc được cust.got
+      const b = cur && cur.def.type === 'bread' ? cur.st : lastBread;
       return {
         phase, introSeen: !!save.introSeen, done: save.done.slice(),
         next: nx ? nx.id : null,
