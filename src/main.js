@@ -20,6 +20,13 @@ const lowfx = qs.has('lowfx')
 const state = { started: false, paused: false, lang: 'vi', t: 0, dayT: 0.1, muted: false };
 const input = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0,
   mouseDx: 0, mouseDy: 0 };
+// F1 (v11fix pz11): quick-tap latch. A key pressed AND released between two
+// sim steps (paused capture harness, frame hitch, sub-frame tap) never reached
+// edge-triggered consumers (E mount/dismount, boats): keyup had already zeroed
+// the flag before any step() ran, so `enter && !prevEnter` stayed false forever
+// (player stuck on the story scooter, dismount dead). pressBuf remembers every
+// keydown until the next step() ORs it into that step's view, then clears it.
+const pressBuf = Object.create(null);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -105,8 +112,8 @@ const KEY = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'left', 
 window.addEventListener('keydown', (e) => {
   // addons get first look; returning true consumes the key
   for (const a of addons) if (a.key && a.key(e) === true) { e.preventDefault(); return; }
-  if (KEY[e.code]) { input[KEY[e.code]] = 1; e.preventDefault(); }
-  if (e.code === 'KeyK') input.jump = 1;
+  if (KEY[e.code]) { input[KEY[e.code]] = 1; pressBuf[KEY[e.code]] = 1; e.preventDefault(); }
+  if (e.code === 'KeyK') { input.jump = 1; pressBuf.jump = 1; }
   if (e.code === 'KeyT') { toggleShop(); e.preventDefault(); }
   if (e.code === 'Escape') {
     if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) { ctx.hud.shopClose(); return; }
@@ -448,6 +455,14 @@ function step(h) {
     i = { ...input };
     for (const k in tTouch) if (tTouch[k]) i[k] = tTouch[k];
   }
+  // F1: surface quick taps that landed since the previous step (see pressBuf).
+  // Copied so real input flags stay truthful for level consumers (f/b/run).
+  let tap = false;
+  for (const k in pressBuf) if (pressBuf[k]) { tap = true; break; }
+  if (tap) {
+    if (i === input) i = { ...input };
+    for (const k in pressBuf) if (pressBuf[k]) i[k] = 1;
+  }
   // weather phase is driven by dayT (0 sunrise .25 noon .5 sunset .75 midnight)
   if (ctx.weather) ctx.weather.update(h, ((state.dayN || 0) + state.dayT) * TUN.dayLen, state.dayT);
   if (ctx.traffic) ctx.traffic.update(h, ctx, ctx.player ? ctx.player.state : null);
@@ -471,6 +486,7 @@ function step(h) {
     const v = ctx.player.state.vehicle;
     if (v && ctx.audio) ctx.audio.engine(v.type, v.state ? v.state.speed : 0, i.f || 0);
   } else if (ctx.audio) ctx.audio.stopEngine();
+  if (tap) for (const k in pressBuf) pressBuf[k] = 0;   // F1: latch consumed
 }
 function frame(now) {
   requestAnimationFrame(frame);

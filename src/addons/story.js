@@ -80,6 +80,27 @@ export function create(ctx) {
   // ---------------- giải quyết địa danh lúc chạy ----------------
   // Thứ tự: city.pois (có cả ?map=osm) → LAYOUT → snap nút đường gần nhất.
   // Không hard-code toạ độ chỉ tồn tại trên một bản đồ.
+  // roads.nearest có HAI hình dạng tuỳ map: procedural {node, edge, t} và OSM
+  // {x, z, d, i} (OSM trả i===-1, d===1e9 khi không thấy cạnh nào). Code cũ chỉ
+  // đọc nr.node → trong OSM mode (bài test chạy ?map=osm) snap CHẾT: giver đặt
+  // vào toạ độ thô nằm trong footprints nhà, cách mạng đường 22 m → người chơi
+  // không bao giờ tới (GIVER_UNREACHABLE, pz11). Một hàm chung cho cả hai API.
+  function roadNear(x, z) {
+    const city = ctx.city || {}, R = city.roads;
+    if (!R || !R.nodes || !R.nodes.length || typeof R.nearest !== 'function') return null;
+    try {
+      const nr = R.nearest(x, z);
+      if (!nr) return null;
+      if (typeof nr.x === 'number' && typeof nr.z === 'number') {   // shape OSM
+        if (nr.i === -1 || !(nr.d < 1e8)) return null;
+        return { x: nr.x, z: nr.z, d: nr.d };
+      }
+      const n = typeof nr.node === 'number' ? R.nodes[nr.node] : nr.node;  // shape procedural
+      if (n && typeof n.x === 'number' && typeof n.z === 'number')
+        return { x: n.x, z: n.z, d: Math.hypot(n.x - x, n.z - z) };
+    } catch (e) { /* như chưa có đường */ }
+    return null;
+  }
   function resolveSpot(spot) {
     const city = ctx.city || {};
     const pois = city.pois || {};
@@ -99,15 +120,10 @@ export function create(ctx) {
       const b = pois.longBien || LAYOUT.longBien;
       p = { x: (b.x0 + b.x1) / 2, z: b.z, name: 'cầu Long Biên' };
     } else p = { x: oqc.x, z: oqc.z, name: String(spot) };
-    // snap về nút đường gần nhất nếu có đồ thị đường (cả hai map đều có)
-    const R = city.roads;
-    if (R && R.nodes && R.nodes.length && typeof R.nearest === 'function') {
-      try {
-        const nr = R.nearest(p.x, p.z);
-        const n = nr && (typeof nr.node === 'number' ? R.nodes[nr.node] : nr.node);
-        if (n && typeof n.x === 'number' && typeof n.z === 'number') { p.x = n.x; p.z = n.z; }
-      } catch (e) { /* giữ toạ độ chưa snap */ }
-    }
+    // snap về điểm đường gần nhất nếu có đồ thị đường (cả hai map đều có);
+    // chụp tối đa 60 m — snap xa hơn là toạ độ spot sai, giữ nguyên còn hơn.
+    const np = roadNear(p.x, p.z);
+    if (np && np.d <= 60) { p.x = np.x; p.z = np.z; }
     let y = 0;
     try { if (city.groundY) y = city.groundY(p.x, p.z) || 0; } catch (e) { y = 0; }
     return { x: p.x, z: p.z, y, name: p.name };
@@ -543,16 +559,13 @@ export function create(ctx) {
       ((en ? 'Find ' : 'Tìm ') + g.name + ' — ' + (en ? g.where.en : g.where.vi) +
         (en ? ' (Q to talk)' : ' (Q để nói chuyện)'));
   }
-  // khoảng cách tới nút đường gần nhất (0 nếu đồ thị không có → không chặn đặt chỗ)
+  // khoảng cách tới điểm đường gần nhất (0 nếu đồ thị không có → không chặn đặt
+  // chỗ). Trước đây đọc nr.node chỉ đúng shape procedural; OSM trả {x,z,d,i}
+  // nên hàm này luôn 0 → ưu tiên "đặt người chơi sát đường" của placeNearGiver
+  // chết lặng (F1 v11fix).
   function roadDist(x, z) {
-    const city = ctx.city || {}, R = city.roads;
-    if (!R || !R.nodes || !R.nodes.length || typeof R.nearest !== 'function') return 0;
-    try {
-      const nr = R.nearest(x, z);
-      const n = nr && (typeof nr.node === 'number' ? R.nodes[nr.node] : nr.node);
-      if (!n || typeof n.x !== 'number') return 0;
-      return Math.hypot(n.x - x, n.z - z);
-    } catch (e) { return 0; }
+    const np = roadNear(x, z);
+    return np ? np.d : 0;
   }
   // đặt người chơi ~60 m quanh giver, hướng mặt về giver; ưu tiên điểm khô + gần đường
   function placeNearGiver() {
@@ -563,16 +576,39 @@ export function create(ctx) {
     if (dist(g.x, g.z) < 60) return;   // đã đủ gần
     const city = ctx.city || {};
     const wet = (x, z) => { try { return !!(city.waterAt && city.waterAt(x, z)); } catch (e) { return false; } };
-    let any = null, onRoad = null;
-    for (let i = 0; i < 24 && !onRoad; i++) {
+    const CH = city.colliders;
+    const blocked = (x, z, r) => {           // có collider (nhà + đồ đường) chắn tại đây?
+      if (!CH || typeof CH.query !== 'function') return false;
+      try { return CH.query(x, z, r).length > 0; } catch (e) { return false; }
+    };
+    // LOS: sample từ điểm đặt tới giver (bước ~1 m, r=0.45); điểm nào kẹt
+    // nhà/đồ vật hoặc ngập nước → đường đi thẳng bị chắn. Người chơi (kể cả
+    // bot test đi thẳng) phải có lối thông tới giver, không chỉ "đứng gần".
+    const losClear = (x, z) => {
+      const L = Math.hypot(g.x - x, g.z - z), n = Math.max(2, Math.ceil(L));
+      for (let s = 1; s < n; s++) {
+        const t = s / n, sx = x + (g.x - x) * t, sz = z + (g.z - z) * t;
+        if (wet(sx, sz) || blocked(sx, sz, 0.45)) return false;
+      }
+      return true;
+    };
+    const cands = [];
+    for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
       const x = g.x + Math.sin(a) * 60, z = g.z + Math.cos(a) * 60;
       if (wet(x, z)) continue;
-      if (!any) any = { x, z };
-      if (roadDist(x, z) <= 14) onRoad = { x, z };
+      cands.push({ x, z, rd: roadDist(x, z), free: !blocked(x, z, 0.9), los: false });
     }
-    const p = onRoad || any;
-    if (!p) return;
+    if (!cands.length) return;
+    for (const c of cands) c.los = c.free && losClear(c.x, c.z);
+    // Ưu tiên: trống + thông LOS + sát đường → trống + thông LOS → … → hành vi cũ.
+    const p =
+      cands.find((c) => c.free && c.los && c.rd <= 14) ||
+      cands.find((c) => c.free && c.los) ||
+      cands.find((c) => c.free && c.rd <= 14) ||
+      cands.find((c) => c.rd <= 14) ||
+      cands.find((c) => c.free) ||
+      cands[0];
     const hd = Math.atan2(g.x - p.x, g.z - p.z);
     ctx.player.teleport(p.x, p.z, hd);
     // On foot camera.yaw NEVER follows state.heading (30_player.js:246 — auto-follow
@@ -684,14 +720,8 @@ export function create(ctx) {
 
   function snapPoint(x, z) {
     const city = ctx.city || {};
-    const R = city.roads;
-    if (R && R.nodes && R.nodes.length && typeof R.nearest === 'function') {
-      try {
-        const nr = R.nearest(x, z);
-        const n = nr && (typeof nr.node === 'number' ? R.nodes[nr.node] : nr.node);
-        if (n && typeof n.x === 'number' && typeof n.z === 'number') { x = n.x; z = n.z; }
-      } catch (e) { /* giữ nguyên */ }
-    }
+    const np = roadNear(x, z);
+    if (np && np.d <= 60) { x = np.x; z = np.z; }
     let y = 0;
     try { if (city.groundY) y = city.groundY(x, z) || 0; } catch (e) { y = 0; }
     return { x, z, y };
