@@ -1692,6 +1692,7 @@ export async function buildOsmCity(THREE, opts) {
       }
     }
     group.add(glob);
+    srAdd(glob); // [F8/F3] Fix 3a: osm-global (places/parks/scenery/icons/lamps/cables) truoc day BLIND voi solidray -> camera dat xuyen nha places khi walk (walkmstd2 214,788.3 osm-places 0.012m); microtask chay sau chunkGroup@1687, lod chi toggle visible (lod.js:157) nen khong stale; IM trong glob static tu boot
     group.add(buildFarSkyline(THREE, { isWater, groundY, colliders, roadCheck: (x, z, half) => nearRoad(x, z, half) })); // E02: past loaded tiles; AU10 roadCheck
     group.add(buildPs08Citadel(THREE, lmData)); // PS08 (WAVE 21): citadel detail on the OSM rings; static like E02; +<=3 draws, no colliders
     // PC01 (WAVE 18): Old Quarter registry root — NOT inside glob (dynamic, streamed)
