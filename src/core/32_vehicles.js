@@ -239,11 +239,21 @@ function buildVehicle(type, opts) {
     const sf = clamp(Math.abs(vl) / 5, 0, 1) * (1 - 0.32 * clamp(Math.abs(vl) / tun.v, 0, 1));
     // nose against a wall: the bars can still be turned, and it swings along the wall
     const wall = st._hit && st._hit.kind === 'wall' && Math.abs(vl) < 4 ? st._hit : null;
-    const sfw = wall && Math.abs(sr) > 0.1 ? Math.max(sf, 0.4) : sf;
+    if (wall) st._sfwF = 0.15; else st._sfwF = Math.max(0, (st._sfwF || 0) - dt);
+    const sfw = (st._sfwF > 0 || (wall && Math.abs(sr) > 0.1)) ? Math.max(sf, 0.4) : sf;
     if (wall && th > 0) {
       const hx = Math.sin(st.heading), hz = Math.cos(st.heading);
       const side = hz * wall.nx - hx * wall.nz;       // which way the wall runs
-      if (Math.abs(side) > 0.35) st.heading += (side > 0 ? 1 : -1) * (hx * wall.nx + hz * wall.nz < 0 ? 1.6 : 0) * dt;
+      if (Math.abs(vl) < 1.5) {
+        // C1b (DP 17:22Z): low-speed wall crawl -> drop |side| dead-zone gate; swing
+        // direction = sign(vt), stable per-wall-face hash when |vt| ~ 0 (F4 43e: a
+        // position hash flips every 0.5 m cell -> heading wobble instead of escape).
+        let dir = vt > 0.05 ? 1 : vt < -0.05 ? -1 : 0;
+        if (dir === 0) dir = ((((Math.round(wall.nx * 1e3) * 73856093) ^ (Math.round(wall.nz * 1e3) * 19349663)) >>> 0) % 2) ? 1 : -1;
+        st.heading += dir * (hx * wall.nx + hz * wall.nz < 0 ? 1.6 : 0) * dt;
+      } else if (Math.abs(side) > 0.35) {
+        st.heading += (side > 0 ? 1 : -1) * (hx * wall.nx + hz * wall.nz < 0 ? 1.6 : 0) * dt;
+      }
     }
     const drifting = br > 0.1 && Math.abs(sr) > 0.25 && Math.abs(vl) > 4;
     const steerK = tun.tr * (drifting ? 1.55 : 1);
