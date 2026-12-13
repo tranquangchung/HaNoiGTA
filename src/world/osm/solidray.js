@@ -138,8 +138,10 @@ export function createSolidRay(opts) {
     const n = Math.max(1, Math.ceil(far / (cell * 0.6)));
     const dt = far / n;
     seen.clear();
-    for (let i = 0; i < n; i++) {
-      const tt = (i + 0.5) * dt;
+    // i = 0..n (CA DAU CUOI): tia ngan (buoc C far 0.3) phai cham cell cua
+    // diem bat dau — sample giua duy nhat o far>>cell se sot cell ke sat.
+    for (let i = 0; i <= n; i++) {
+      const tt = i * dt;
       const key = ckey(Math.floor((ox + dx * tt) * inv), Math.floor((oz + dz * tt) * inv));
       if (seen.has(key)) continue;
       seen.add(key);
@@ -190,8 +192,8 @@ export function createSolidRay(opts) {
     seen.clear();
     const n = Math.max(1, Math.ceil(f / (cell * 0.6)));
     const dt = f / n;
-    for (let i = 0; i < n; i++) {
-      const tt = (i + 0.5) * dt;
+    for (let i = 0; i <= n; i++) { // ca dau cuoi (parity ray huong len)
+      const tt = i * dt;
       const key = ckey(Math.floor((x + dx * tt) * inv), Math.floor((z + dz * tt) * inv));
       if (seen.has(key)) continue;
       seen.add(key);
