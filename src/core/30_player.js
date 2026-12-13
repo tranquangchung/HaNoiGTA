@@ -161,6 +161,14 @@ function inRing(ring, x, z) {
 const BAD_ZONES = [
   [53, 341, 99, 388],     // zone B  (56-96, 344-385) + 3 m margin
   [208, 418, 406, 515],   // NE sidewalk (211-403, 421-512) + 3 m margin
+  // r5 (F1 for F2, DP 12:16Z): TAY wall-grind corridor from the r4 map —
+  // all 4 r4 stucks were scooter KeyW/KeyA here ((58,387),(78,404),(65,467),
+  // (60,492)); respawn/breaker must not drop the rider back in. Rings + hitC
+  // stay as-is (DP caveat); the breaker fan got a badZone-free fallback below
+  // so wider zones cannot hard-fail the escape (new STUCK).
+  [4, 339, 63, 399],      // TAY strip A (7-60, 342-396) + 3 m margin
+  [52, 447, 68, 470],     // TAY strip B (55-65, 450-467) + 3 m margin
+  [55, 384, 81, 495],     // TAY stuck corridor (58-78, 387-492) + 3 m margin
 ];
 function badZone(x, z) {
   for (const [x0, z0, x1, z1] of BAD_ZONES)
@@ -1006,7 +1014,29 @@ export function createPlayer(THREE, city, opts) {
         // gate-1 consequences: static crash (vs._hit surfaced by vehicle.update)
         // + ramming another real vehicle. applyImpact throttles + writes the
         // GH.state.impact camera contract, health loss, police heat and sound.
-        if (vs._hit) { applyImpact(ctx, state, vs._hit); vs._hit = null; }
+        // r5 (F1 for F2, DP 12:16Z): grind-damage suppression, CALLER-SIDE
+        // only — applyImpact core (32_vehicles.js) is shared with F4/F7, do
+        // NOT touch it. r4 evidence: push-out bounces report 11-17 m/s while
+        // the scooter sits at ~0 m/s against a wall (thrust = friction), so
+        // the 0.12 s throttle let repeated hits drain riders to 0 HP (7 r4
+        // deaths; bridge-end at spd 0.5 lost 42.9 HP; north cluster -22 HP).
+        // DP: suppress once the vehicle is slow (<2 m/s) AND contact has been
+        // continuous >0.5 s (grindT decays 1:1 between contact frames so a
+        // 1-frame bounce gap does not reset the clock). Real crashes (spd>=2)
+        // keep full damage; trains stay lethal; core applyImpact unchanged.
+        if (vs._hit) {
+          const h = vs._hit;
+          riding.grindT = (vs.speed || 0) < 2 ? (riding.grindT || 0) + dt : 0;
+          if (riding.grindT <= 0.5 || h.kind === 'train') applyImpact(ctx, state, h);
+          else {
+            const gsG = (ctx && ctx.state) ||
+              (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
+            if (gsG) gsG.grindSuppressed = (gsG.grindSuppressed || 0) + 1;
+          }
+          vs._hit = null;
+        } else {
+          riding.grindT = Math.max(0, (riding.grindT || 0) - dt);
+        }
         if (vhit) applyImpact(ctx, state, vhit);
         // pz13/F2 round 3 (2026-12-13): corner-pinball escape. The harness
         // steers straight at waypoints so it corner-cuts through building
@@ -1060,6 +1090,22 @@ export function createPlayer(THREE, city, opts) {
                   if (clearB(cx, cz)) { tx = cx; tz = cz; }
                 }
                 if (tx !== null) break;
+              }
+              if (tx === null) {
+                // r5: zone-aware pass failed (BAD_ZONES grew in r5) — retry
+                // ignoring badZone so a dry, collider-clear spot within 16 m
+                // always beats no escape at all (DP caveat: wider zones must
+                // not create new STUCK). Rings/hitC radii unchanged.
+                const dryC = (x, z) => dryB(x, z) &&
+                  (!city.colliders || city.colliders.query(x, z, 1.5).length === 0);
+                for (const r of [4, 8, 12, 16]) {
+                  for (let a = 0; a < 32 && tx === null; a++) {
+                    const ang = ha + Math.PI + (a * Math.PI) / 16;
+                    const cx = state.x + Math.cos(ang) * r, cz = state.z + Math.sin(ang) * r;
+                    if (dryC(cx, cz)) { tx = cx; tz = cz; }
+                  }
+                  if (tx !== null) break;
+                }
               }
               if (tx === null) {
                 const gsF = (ctx && ctx.state) ||
