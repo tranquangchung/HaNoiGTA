@@ -347,7 +347,26 @@ function faceFront(m) {
 // caller (sliceBuild/runSlices) can pause on; house/district builders take hc
 // (initial chunk size) and self-chunk + yield between chunks. hc = 0 = fully
 // synchronous single pass (boot path + compat wrapper below).
+// v11/F2 r9: set by buildOsmCity to its islGrid (dry-land carve-out grid for
+// isWater). Tile passes harvest kind=bridge deck rings into it: the Huc-bridge
+// deck is an OSM building footprint (kind=bridge, tile 0,-1) lying on the lake
+// ring, and the landmarks-islands carve-out masks only the first ~4 m of its
+// 50.7 m span, so 11 deck points still read isWater()=true and the water-net
+// can drown a rider standing on the deck (pz13). Boot tiles (3x3 around spawn)
+// are awaited before the ready-gate, so probe-visible isWater() is
+// deterministic; tiles streamed later top the grid up the same way.
+let islGridRef = null;
+
 function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
+  if (islGridRef) for (const b of data.buildings || []) { // v11/F2 r9: bridge-deck dry carve-out
+    if (!b || b.kind !== 'bridge' || !Array.isArray(b.ring)) continue;
+    let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
+    for (const p of b.ring) {
+      if (p[0] < minx) minx = p[0]; if (p[0] > maxx) maxx = p[0];
+      if (p[1] < minz) minz = p[1]; if (p[1] > maxz) maxz = p[1];
+    }
+    if (maxx > minx) gridAdd(islGridRef, 250, minx, minz, maxx, maxz, b.ring);
+  }
   const group = new THREE.Group();
   const meshes = [];
   const add = (A, mat, noCast) => {
@@ -802,6 +821,7 @@ export async function buildOsmCity(THREE, opts) {
     }
     if (maxx > minx) gridAdd(islGrid, 250, minx, minz, maxx, maxz, r);
   }
+  islGridRef = islGrid; // v11/F2 r9: tile passes push kind=bridge deck rings in here
   function isWater(x, z) {
     const cell = gridGet(wGrid, 250, x, z);
     if (!cell) return false;
