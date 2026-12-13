@@ -2,6 +2,8 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { registerHandler, makeTileIndex } from './zones.js';
 import { stateDecision, buildStateGeometry, inLang } from './zone_state.js';
+// REL11: mixed indexed/non-indexed parts made mergeGeometries() fail (choi_thu JS_ERRORS).
+const sameIndex = (gs) => (gs.some((q) => q.index) && gs.some((q) => !q.index) ? gs.map((q) => (q.index ? q.toNonIndexed() : q)) : gs);
 
 const GENERIC = { blk: 1, house: 1, yes: 1, detached: 1, terrace: 1, residential: 1 };
 const bbox = (r) => {
@@ -55,7 +57,7 @@ export function zoneStatePass(THREE, group, meshes, bData, colliders) {
     geos.push(g);
     if (d.action === 'restyle' && colliders && colliders.add) colliders.add([x0 + 0.3, 0, z0 + 0.3], [x1 - 0.3, d.levels * 3.2, z1 - 0.3], b.ring);
   }
-  const g = geos.length ? mergeGeometries(geos, false) : null;
+  const g = geos.length ? mergeGeometries(sameIndex(geos), false) : null;
   geos.forEach((q) => q.dispose());
   if (!g) return;
   if (!mat) mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });

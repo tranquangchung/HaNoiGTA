@@ -142,6 +142,38 @@ function poseCharacter(ch, o) {
 }
 
 // ---- createPlayer(THREE, city, opts) --------------------------------------
+
+// REL11: fraction (0.25..1) of the head->camera offset that stays clear of collider
+// boxes (AABB, or footprint polygon when given). Boxes containing the head itself
+// (arcades, eaves) are ignored so the camera never collapses under an awning.
+function inRing(ring, x, z) {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+  }
+  return c;
+}
+function boxHas(it, x, y, z, m) {
+  if (y > it.maxy + 1.6 || y < it.miny - 0.5) return false;
+  if (x < it.minx - m || x > it.maxx + m || z < it.minz - m || z > it.maxz + m) return false;
+  return it.poly ? inRing(it.poly, x, z) : true;
+}
+function camClearance(cols, hx, hy, hz, dx, dy, dz) {
+  if (!cols || typeof cols.query !== 'function') return 1;
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 0.5) return 1;
+  const boxes = cols.query(hx - dx / 2, hz - dz / 2, len / 2 + 1) || [];
+  if (!boxes.length) return 1;
+  const live = boxes.filter((it) => !boxHas(it, hx, hy, hz, 0.05));
+  const N = 14;
+  for (let i = 1; i <= N; i++) {
+    const t = i / N, x = hx - dx * t, y = hy + dy * t, z = hz - dz * t;
+    for (const it of live) if (boxHas(it, x, y, z, 0.35)) return Math.max(0.25, (i - 1) / N);
+  }
+  return 1;
+}
+
 export function createPlayer(THREE, city, opts) {
   opts = opts || {};
   const ch = buildCharacter(THREE);
@@ -271,7 +303,11 @@ export function createPlayer(THREE, city, opts) {
         const dx = Math.sin(this.yaw) * cp * this.dist;
         const dy = sp * this.dist;
         const dz = Math.cos(this.yaw) * cp * this.dist;
-        const px = state.x - dx, py = headY + dy, pz = state.z - dz;
+        // REL11 camera collision: pull the chase camera in front of walls / roofs
+        // (roof clutter such as water tanks sits up to ~1.6 m above a collider top).
+        // Before this the camera sat inside houses and roof tanks (choi_thu CLIP_IN_MESH).
+        const camK = camClearance(city && city.colliders, state.x, headY, state.z, dx, dy, dz);
+        const px = state.x - dx * camK, py = headY + dy * camK, pz = state.z - dz * camK;
         if (this.snap) {
           cam.position.set(px, py, pz);
           this.lookCur.set(state.x, headY - 0.1, state.z);

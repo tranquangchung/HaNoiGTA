@@ -32,6 +32,8 @@ const ZONES = [
   { id: 'ktt_thanh_cong', rule: 'ktt', poly: [[-3438, 645], [-3692, 1020], [-4186, 934], [-4100, 560]] },
   { id: 'west_lake', rule: 'lake_villa', poly: [[-3300, -4900], [-2300, -5000], [-2000, -3546], [-2700, -3300]] },
 ];
+// REL11: mixed indexed/non-indexed parts made mergeGeometries() fail (choi_thu JS_ERRORS).
+const sameIndex = (gs) => (gs.some((q) => q.index) && gs.some((q) => !q.index) ? gs.map((q) => (q.index ? q.toNonIndexed() : q)) : gs);
 
 function pip(x, z, poly) { // ray cast, even-odd (zones.json header: x east, z south, metres)
   let inside = false;
@@ -410,7 +412,7 @@ export function zoneVillaPass(THREE, group, meshes, bData, colliders) {
   }
   bData.buildings = keep;
   if (!n) return 0;
-  const merged = mergeGeometries(geos, false);
+  const merged = mergeGeometries(sameIndex(geos), false);
   for (const g of geos) g.dispose();
   if (!merged) return 0;
   const m = new THREE.Mesh(merged, getMat(THREE));
