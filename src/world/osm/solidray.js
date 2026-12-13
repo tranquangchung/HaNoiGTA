@@ -1,0 +1,245 @@
+// solidray.js — lưới XZ uniform tren tam giac the gioi cua mesh tinh (tile/landmark).
+// F8 cho F3 (v11fix, CLAUDE 14:05Z): phan doi cham nhanh cho co che chung
+// camera-vs-mesh (buoc R raycast + containment F5 14:12Z). KHONG import THREE:
+// doc truc tiep BufferGeometry attribute + matrixWorld (node smoke stub duoc).
+//
+// API:
+//   sr.addGroup(obj)                 index moi Mesh thuong duoi obj (idempotent per mesh)
+//   sr.removeGroup(obj)               danh dau mesh chet; query skip; compact thu hoi RAM
+//   sr.rayHit(ox,oy,oz,dx,dy,dz,far,out) -> true + out.{t,x,y,z,name} hit gan nhat
+//   sr.contains(x,y,z,far)            -> true neu diem nam trong solid (parity ray huong len)
+//   sr.stats                          {queries, queryNs, hits, buildMs, meshes, tris, cells}
+// Loai tru: InstancedMesh/Sprite/Points/Line (khong phai Mesh thuong) — nhom nay
+// duoc camCols boxes phu tri theo thiet ke F5 muc (4). Mat/meo/khong nam trong
+// tile group nen tu dong trung voi set ENCL probe (pz14_long.cjs:90-104).
+const nowMs = (typeof performance !== 'undefined' && performance.now)
+  ? () => performance.now() : () => Date.now();
+const ID3 = (me) => me[0] === 1 && me[5] === 1 && me[10] === 1 && me[15] === 1
+  && me[12] === 0 && me[13] === 0 && me[14] === 0 && me[1] === 0 && me[2] === 0
+  && me[3] === 0 && me[4] === 0 && me[6] === 0 && me[7] === 0 && me[8] === 0
+  && me[9] === 0 && me[11] === 0;
+
+export function createSolidRay(opts) {
+  opts = opts || {};
+  const cell = opts.cell > 0 ? opts.cell : 4;
+  const inv = 1 / cell;
+  const accept = typeof opts.accept === 'function' ? opts.accept : null;
+  const entries = [];        // {arr, idx, nv, nt, me, id3, box, name, dead, id}
+  const meshMap = new Map(); // mesh -> entry
+  const cellMap = new Map(); // "cx,cz" -> [id0, tri0, id1, tri1, ...]
+  const seen = new Set();    // dung lai qua cac query (clear moi lan)
+  const tmp9 = new Float64Array(9);
+  let deadTris = 0, liveTris = 0;
+  const stats = { queries: 0, queryMs: 0, hits: 0, buildMs: 0, meshes: 0, tris: 0, cells: 0 };
+  // key cell so (numeric nhanh hon string): world +/-16km, cell>=0.5 -> |c|<=32768
+  const ckey = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
+
+  // Toa do the gioi cua tam giac `tri` cua entry e -> tmp9 [x0,y0,z0,...]
+  function triWorld(e, tri, out) {
+    const b = tri * 3, a = e.arr, ix = e.idx, me = e.me, id3 = e.id3;
+    for (let k = 0; k < 3; k++) {
+      const vi = (ix ? ix[b + k] : b + k) * 3;
+      let x = a[vi], y = a[vi + 1], z = a[vi + 2];
+      if (!id3) {
+        const nx = me[0] * x + me[4] * y + me[8] * z + me[12];
+        const ny = me[1] * x + me[5] * y + me[9] * z + me[13];
+        const nz = me[2] * x + me[6] * y + me[10] * z + me[14];
+        x = nx; y = ny; z = nz;
+      }
+      out[k * 3] = x; out[k * 3 + 1] = y; out[k * 3 + 2] = z;
+    }
+  }
+
+  function indexMesh(mesh) {
+    const g = mesh.geometry;
+    const pos = g && g.attributes && g.attributes.position;
+    if (!pos || !pos.array || pos.itemSize !== 3) return; // chi ho tro vec3
+    const arr = pos.array;
+    const ix = g.index ? g.index.array : null;
+    const nv = pos.count, nt = ix ? (ix.length / 3) | 0 : (nv / 3) | 0;
+    if (nt <= 0) return;
+    const me = mesh.matrixWorld.elements;
+    const e = {
+      arr, idx: ix, nv, nt, me, id3: ID3(me), box: null, dead: false, id: entries.length,
+      name: mesh.name || (mesh.material && mesh.material.type) || 'mesh',
+    };
+    entries.push(e);
+    meshMap.set(mesh, e);
+    bucketEntry(e);
+    stats.meshes = meshMap.size;
+  }
+
+  // Chia nho toan bo tam giac cua entry vao cellMap + tinh box mesh
+  function bucketEntry(e) {
+    const inv2 = inv;
+    let minx = Infinity, miny = Infinity, minz = Infinity;
+    let maxx = -Infinity, maxy = -Infinity, maxz = -Infinity;
+    for (let tri = 0; tri < e.nt; tri++) {
+      triWorld(e, tri, tmp9);
+      let t0x = Infinity, t1x = -Infinity, t0z = Infinity, t1z = -Infinity;
+      for (let k = 0; k < 3; k++) {
+        const x = tmp9[k * 3], y = tmp9[k * 3 + 1], z = tmp9[k * 3 + 2];
+        if (x < minx) minx = x; if (x > maxx) maxx = x;
+        if (y < miny) miny = y; if (y > maxy) maxy = y;
+        if (z < minz) minz = z; if (z > maxz) maxz = z;
+        if (x < t0x) t0x = x; if (x > t1x) t1x = x;
+        if (z < t0z) t0z = z; if (z > t1z) t1z = z;
+      }
+      const cx0 = Math.floor(t0x * inv2), cx1 = Math.floor(t1x * inv2);
+      const cz0 = Math.floor(t0z * inv2), cz1 = Math.floor(t1z * inv2);
+      if ((cx1 - cx0 + 1) * (cz1 - cz0 + 1) > 4096) continue; // tam giac suy bien: bo qua
+      for (let cx = cx0; cx <= cx1; cx++) {
+        for (let cz = cz0; cz <= cz1; cz++) {
+          const key = ckey(cx, cz);
+          let refs = cellMap.get(key);
+          if (!refs) { refs = []; cellMap.set(key, refs); }
+          refs.push(e.id, tri);
+        }
+      }
+      liveTris++;
+    }
+    e.box = [minx, miny, minz, maxx, maxy, maxz];
+    stats.tris = liveTris;
+    stats.cells = cellMap.size;
+  }
+
+  // Thu hoi cellMap + mem cua entry chet (khi > 25% tris da chet)
+  function compact() {
+    cellMap.clear();
+    const keep = [];
+    for (const e of entries) if (!e.dead) keep.push(e);
+    entries.length = 0;
+    deadTris = 0; liveTris = 0;
+    for (const e of keep) { e.id = entries.length; entries.push(e); bucketEntry(e); }
+    stats.tris = liveTris;
+    stats.cells = cellMap.size;
+  }
+
+  function removeGroup(obj) {
+    if (!obj || !obj.traverse) return;
+    let killed = 0;
+    obj.traverse((o) => {
+      const e = meshMap.get(o);
+      if (!e || e.dead) return;
+      e.dead = true; deadTris += e.nt; killed += e.nt;
+      meshMap.delete(o);
+    });
+    stats.meshes = meshMap.size;
+    if (killed && deadTris * 4 > liveTris) compact();
+  }
+
+  // Ray gan nhat: di doan theo cell (buoc cell*0.6) + Möller–Trumbore
+  function rayHit(ox, oy, oz, dx, dy, dz, far, out) {
+    const t0 = nowMs();
+    const L = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (!(L > 0) || !(far > 0)) return false;
+    dx /= L; dy /= L; dz /= L;
+    let best = far, bestE = null;
+    const n = Math.max(1, Math.ceil(far / (cell * 0.6)));
+    const dt = far / n;
+    seen.clear();
+    for (let i = 0; i < n; i++) {
+      const tt = (i + 0.5) * dt;
+      const key = ckey(Math.floor((ox + dx * tt) * inv), Math.floor((oz + dz * tt) * inv));
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const refs = cellMap.get(key);
+      if (!refs) continue;
+      for (let r = 0; r < refs.length; r += 2) {
+        const e = entries[refs[r]];
+        if (e.dead) continue;
+        triWorld(e, refs[r + 1], tmp9);
+        const e1x = tmp9[3] - tmp9[0], e1y = tmp9[4] - tmp9[1], e1z = tmp9[5] - tmp9[2];
+        const e2x = tmp9[6] - tmp9[0], e2y = tmp9[7] - tmp9[1], e2z = tmp9[8] - tmp9[2];
+        const pvx = dy * e2z - dz * e2y, pvy = dz * e2x - dx * e2z, pvz = dx * e2y - dy * e2x;
+        const det = e1x * pvx + e1y * pvy + e1z * pvz;
+        if (det > -1e-12 && det < 1e-12) continue; // song song
+        const invd = 1 / det;
+        const tx = ox - tmp9[0], ty = oy - tmp9[1], tz = oz - tmp9[2];
+        const u = (tx * pvx + ty * pvy + tz * pvz) * invd;
+        if (u < -1e-9 || u > 1 + 1e-9) continue;
+        const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+        const v = (dx * qx + dy * qy + dz * qz) * invd;
+        if (v < -1e-9 || u + v > 1 + 1e-9) continue;
+        const t = (e2x * qx + e2y * qy + e2z * qz) * invd;
+        if (t < 1e-6 || t >= best) continue;
+        best = t; bestE = e;
+      }
+    }
+    stats.queries++; stats.queryMs += nowMs() - t0;
+    if (!bestE) return false;
+    if (out) {
+      out.t = best;
+      out.x = ox + dx * best; out.y = oy + dy * best; out.z = oz + dz * best;
+      out.name = bestE.name;
+    }
+    stats.hits++;
+    return true;
+  }
+
+  // Chua trong solid?: parity cua ray huong len. Direction LECH nhe (1e-4,1,7e-5)
+  // de tranh hit dung vao canh chung cua 2 tam giac (double-count pha parity).
+  // (x,z gan co dinh -> chi doi cell cot khi t lon; quay duong di cell theo t.)
+  function contains(x, y, z, far) {
+    const f = far > 0 ? far : 60;
+    const t0 = nowMs();
+    const JX = 1e-4, JZ = 7e-5;
+    const L = Math.sqrt(JX * JX + 1 + JZ * JZ);
+    const dx = JX / L, dy = 1 / L, dz = JZ / L;
+    let count = 0;
+    seen.clear();
+    const n = Math.max(1, Math.ceil(f / (cell * 0.6)));
+    const dt = f / n;
+    for (let i = 0; i < n; i++) {
+      const tt = (i + 0.5) * dt;
+      const key = ckey(Math.floor((x + dx * tt) * inv), Math.floor((z + dz * tt) * inv));
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const refs = cellMap.get(key);
+      if (!refs) continue;
+      for (let r = 0; r < refs.length; r += 2) {
+        const e = entries[refs[r]];
+        if (e.dead) continue;
+        triWorld(e, refs[r + 1], tmp9);
+        const e1x = tmp9[3] - tmp9[0], e1y = tmp9[4] - tmp9[1], e1z = tmp9[5] - tmp9[2];
+        const e2x = tmp9[6] - tmp9[0], e2y = tmp9[7] - tmp9[1], e2z = tmp9[8] - tmp9[2];
+        const pvx = dy * e2z - dz * e2y, pvy = dz * e2x - dx * e2z, pvz = dx * e2y - dy * e2x;
+        const det = e1x * pvx + e1y * pvy + e1z * pvz;
+        if (det > -1e-12 && det < 1e-12) continue;
+        const invd = 1 / det;
+        const tx = x - tmp9[0], ty = y - tmp9[1], tz = z - tmp9[2];
+        const u = (tx * pvx + ty * pvy + tz * pvz) * invd;
+        if (u < -1e-9 || u > 1 + 1e-9) continue;
+        const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+        const v = (dx * qx + dy * qy + dz * qz) * invd;
+        if (v < -1e-9 || u + v > 1 + 1e-9) continue;
+        const t = (e2x * qx + e2y * qy + e2z * qz) * invd;
+        if (t < 1e-9 || t > f) continue;
+        count++;
+      }
+    }
+    stats.queries++; stats.queryMs += nowMs() - t0;
+    return (count & 1) === 1;
+  }
+
+  return {
+    cell,
+    stats,
+    compact,
+    removeGroup,
+    rayHit,
+    contains,
+    addGroup(obj) {
+      if (!obj || !obj.traverse) return;
+      const t0 = nowMs();
+      obj.updateWorldMatrix(true, true);
+      obj.traverse((o) => {
+        if (!o.isMesh || o.isInstancedMesh) return;
+        if (meshMap.has(o)) return; // idempotent
+        if (accept && !accept(o)) return;
+        indexMesh(o);
+      });
+      stats.buildMs += nowMs() - t0;
+    },
+  };
+}

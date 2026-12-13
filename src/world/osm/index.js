@@ -21,6 +21,7 @@
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SpatialHash } from '../20_city.js';
+import { createSolidRay } from './solidray.js';
 import { mulberry32 } from '../../core/00_const.js';
 import { makeTextures, makePBR } from '../21_textures.js';
 import { houseMeshesGen } from './houses.js';
@@ -755,14 +756,26 @@ export async function buildOsmCity(THREE, opts) {
   group.name = 'city-osm';
   const colliders = new SpatialHash(24);
 
+  // [F8/F3 v11fix] Luoi tam giac XZ cho co che chung camera-vs-mesh (CLAUDE
+  // 14:02Z: khong loc ten/loai; InstancedMesh loai tru -> camCols boxes phu).
+  // srCell qua URL (?srCell=8) de probe A/B kich thuoc cell; srCell=0 = tat.
+  // srAdd: microtask — bucketing (~50ms/20k tris) khong goc nhac frame khi stream.
+  const solidRay = (() => {
+    let c = 4;
+    try { const m = /[?&]srCell=(\d*\.?\d+)/.exec(location.search); if (m) c = +m[1]; } catch (_) { /* node */ }
+    if (!(c > 0)) return { cell: 0, stats: { queries: 0, queryMs: 0, hits: 0, buildMs: 0, meshes: 0, tris: 0, cells: 0 }, addGroup() {}, removeGroup() {}, compact() {}, rayHit() { return false; }, contains() { return false; } };
+    return createSolidRay({ cell: c });
+  })();
+  const srAdd = (g) => { if (g) queueMicrotask(() => { try { solidRay.addGroup(g); } catch (e) { console.warn('osm_city: solidRay add failed', e && e.message); } }); };
+
   // I03: landmark group + world-AABB colliders. KNOWN-OBB ids (keangnam, ncc,
   // hanoi_museum, my_dinh, military_museum) sit west of the ground edge by
   // design — real coords, documented in landmarks_x/index.js ENTRIES.
-  if (lmx.group) group.add(lmx.group);
+  if (lmx.group) { group.add(lmx.group); srAdd(lmx.group); }
   for (const p of lmx.placed) colliders.add(p.collider[0], p.collider[1], p.collider[2]);
 
   // MP07: metro viaducts 2A (Cat Linh–Ha Dong) + T3 (Nhon–Hanoi), visual only.
-  { const mt = buildMetro(THREE); if (mt) group.add(mt.group); }
+  { const mt = buildMetro(THREE); if (mt) { group.add(mt.group); srAdd(mt.group); } }
 
   // ground plane (world bounds + margin)
   const wb = index.world || { x0: -5000, z0: -5200, x1: 1900, z1: 2100 };
@@ -1339,6 +1352,7 @@ export async function buildOsmCity(THREE, opts) {
             }
             r0.group.add(m);
           }
+          srAdd(r0.group); // [F8/F3] kit den sau (streaming): chi index cac mesh moi
           // HF05: same dispose registration as the boot path — r0.geos is the
           // live rec.geos array (the LOD filter above may have replaced it, so
           // read it through the record, not from built).
@@ -1360,6 +1374,7 @@ export async function buildOsmCity(THREE, opts) {
       rec.group = built.group; rec.geos = built.geos;
       built.group.userData.tileKey = key; // I02 test/debug: per-tile decor checks (i02_decor_test)
       group.add(rec.group);
+      srAdd(rec.group); // [F8/F3] index tile meshes (kit-boot + LotteApron da trong built.group)
       rec.loaded = true; loadedKeys.add(key);
       // I06: this tile's baked decor file may still be in flight — defer() pushes
       // the meshes in when it lands (guards: tile still loaded, decor not added yet)
@@ -1368,6 +1383,7 @@ export async function buildOsmCity(THREE, opts) {
         if (!r || !r.loaded || !r.group) return;
         if (r.group.children.some((c) => c.userData && c.userData.decor)) return;
         for (const m of ms) { m.visible = r.near !== false; r.group.add(m); }
+        srAdd(r.group); // [F8/F3] decor den sau: idempotent, chi mesh moi duoc index
       });
     } catch (e) {
       console.warn('osm_city: tile load failed', key, e && e.message);
@@ -1380,6 +1396,7 @@ export async function buildOsmCity(THREE, opts) {
     if (!rec || !rec.loaded) return;
     if (rec.group) {
       group.remove(rec.group);
+      solidRay.removeGroup(rec.group); // [F8/F3] danh dau chet truoc khi dispose geometry
       // instanced dressing owns per-tile instanceMatrix/instanceColor buffers
       rec.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
     }
@@ -1462,6 +1479,7 @@ export async function buildOsmCity(THREE, opts) {
         const kit2 = await buildHouseKit(THREE, mats, data, tc, { key, lmRings, graph });
         if (rec.dead || !rec.loaded) continue; // unloaded mid-build: the wrapper nulled the adds
         if (kit2 && kit2.meshes) for (const m of kit2.meshes) { m.userData.pu05kit = true; rec.group.add(m); }
+        if (kit2 && kit2.meshes) srAdd(rec.group); // [F8/F3] PU05 rebuild: index kit moi
         if (kit2 && kit2.geos && rec.geos) rec.geos.push(...kit2.geos);
         rec.kit = kit2;
       }
@@ -1690,6 +1708,7 @@ export async function buildOsmCity(THREE, opts) {
   const lightsPoles = mp11SignalPoles(nodes, edges); // MP11 (WAVE 17)
   return {
     group, colliders, mats,
+    solidRay, // [F8/F3] luoi tam giac XZ cho camera-vs-mesh (rayHit/contains/stats)
     liftStats, // [mp05] bridge lift-gate counters
     osm: createLookup({ lm: lmData, st: stData, nearest, groundY }), // place()/street() lookup
     roads: { nodes, edges, rings: d.rings || [], nearest, randomPoint, onRoad },
