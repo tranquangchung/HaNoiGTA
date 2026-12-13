@@ -773,9 +773,50 @@ export function create(ctx) {
     const P = def.params;
     st.heat = P.heat0; st.i = 0;
     const offs = [[-85, -55], [95, 35], [25, -125]];
+    // F1 (v11fix pz11): điểm giao bánh phải đi bộ TỚI NỔI — bài thử đi thẳng
+    // không tìm đường. Chọn candidate như placeNearGiver: không chìm trong
+    // collider nhà/đồ (CH.query — nhà phố cổ bake từ houses/plots, không có
+    // trong tile JSON), sát đường, và LOS thẳng từ vị trí người chơi (mỗi stop
+    // kiểm từ stop trước). Fallback: hành vi cũ dryPoint+snapPoint.
+    const CH = ctx.city ? ctx.city.colliders : null;
+    const blocked = (x, z, r) => {
+      if (!CH || typeof CH.query !== 'function') return false;
+      try { return CH.query(x, z, r).length > 0; } catch (e) { return false; }
+    };
+    let from = spot;
+    try { const ps = pst(); if (ps && typeof ps.x === 'number') from = { x: ps.x, z: ps.z }; }
+    catch (e) { /* giữ spot */ }
     st.stops = offs.map((o) => {
-      const d = dryPoint(spot.x + o[0], spot.z + o[1]);
-      return snapPoint(d.x, d.z);
+      const base = dryPoint(spot.x + o[0], spot.z + o[1]);
+      const cands = [];
+      for (let k = 0; k <= 16; k++) {
+        const a = ((k % 16) / 16) * Math.PI * 2, rr = k === 16 ? 0 : 14;
+        const d0 = dryPoint(base.x + Math.sin(a) * rr, base.z + Math.cos(a) * rr);
+        const s2 = snapPoint(d0.x, d0.z);
+        const np = roadNear(d0.x, d0.z);
+        cands.push({ x: s2.x, z: s2.z, rd: np ? np.d : 99, free: !blocked(s2.x, s2.z, 0.6), los: false });
+      }
+      for (const c of cands) {
+        if (!c.free) continue;
+        const L = Math.hypot(c.x - from.x, c.z - from.z), n = Math.max(2, Math.ceil(L / 0.5));
+        let ok = true;
+        for (let s = 1; s < n && ok; s++) {
+          const t = s / n;
+          if (blocked(from.x + (c.x - from.x) * t, from.z + (c.z - from.z) * t, 0.45)) ok = false;
+        }
+        c.los = ok;
+      }
+      const chain = [
+        ...cands.filter((c) => c.free && c.los && c.rd <= 14),
+        ...cands.filter((c) => c.free && c.los),
+        ...cands.filter((c) => c.free && c.rd <= 14),
+        ...cands.filter((c) => c.rd <= 14),
+        ...cands.filter((c) => c.free),
+        cands.slice(16),   // tâm (rr=0) — đúng hành vi cũ dryPoint+snapPoint
+      ];
+      const p = chain[0];
+      from = { x: p.x, z: p.z };
+      return p;
     });
     // story-split (2026-12-11): mỗi điểm giao có MỘT KHÁCH — NPC đứng chờ ngay
     // điểm đó (trước đây bánh "biến mất" ở beacon, người chơi không biết giao cho ai).
