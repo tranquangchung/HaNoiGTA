@@ -438,7 +438,9 @@ function emitFeatures(seed, un, capOnly, K, out) {
   }
   // 4) water tank — steel cylinder on the ridge at t=0.28/0.72 (engine's own
   //    tank sits at the ridge midpoint t=0.5; min separation 0.22*w >= 0.8 m).
-  if (rT < K.probs.tank) {
+  // REL11: no tank on low ridges (< 6 m): a chase/foot camera beside a 1-storey
+  //   house sat inside the tank (choi_thu pz11 CLIP_IN_MESH pc03-cyl d=0.21).
+  if (rT < K.probs.tank && ry >= 6) {
     const tk = K.tank;
     const t = rTT < 0.5 ? tk.ts[0] : tk.ts[1];
     const x = ax + (bx - ax) * t - nx * half, z = az + (bz - az) * t - nz * half;
