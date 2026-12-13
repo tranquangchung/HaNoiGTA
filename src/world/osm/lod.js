@@ -113,12 +113,13 @@ function isIdentity(m) {
 // Meshes whose geometry has dispose listeners (they free a per-tile texture with
 // it) or that are module-shared (userData.shared) are left alone. Returns
 // { added, removed } geometries so the tile's dispose list can be fixed up.
-export function chunkGroup(THREE, root, cell) {
+export function chunkGroup(THREE, root, cell, skip) {
   const added = [], removed = [];
   const list = [];
   root.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && m !== root) list.push(m); });
   for (const m of list) {
     if (m.userData.shared || !m.parent) continue;
+    if (skip && skip(m)) continue; // e.g. PU05 kit meshes: the rebuild episode removes them by identity
     const L = m.geometry && m.geometry._listeners;
     if (L && L.dispose && L.dispose.length) continue;
     const parts = chunkMesh(THREE, m, cell);

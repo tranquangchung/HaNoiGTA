@@ -1339,7 +1339,11 @@ export async function buildOsmCity(THREE, opts) {
           if (kit && kit.geos && r0.geos) r0.geos.push(...kit.geos);
         }, (e) => { kitPending--; console.warn('osm_city: kit attach failed', key, e && e.message); });
       }
-      const ch = lodOn ? chunkGroup(THREE, built.group, CHUNK) : { added: [], removed: [] };
+      // F6: chunk ALWAYS (not only ?osmlod=1) — tile-spanning merged meshes (zn02-villa,
+      // house merges) never frustum-cull, so every loaded tile costs its full triangle
+      // count each frame. 125 m cells restore frustum culling; kit meshes stay whole
+      // because the PU05 episode rebuilds them by identity (userData.pu05kit).
+      const ch = chunkGroup(THREE, built.group, CHUNK, (m) => !!(m.userData && m.userData.pu05kit));
       if (ch.removed.length) {
         const gone = new Set(ch.removed);
         built.geos = built.geos.filter((g) => !gone.has(g)).concat(ch.added);
@@ -1649,11 +1653,13 @@ export async function buildOsmCity(THREE, opts) {
     glob.add(buildPs04Cafes(THREE, { isWater, groundY, colliders }).group); // PS04: Nhà Thờ + Nhà Chung cafe rows (5 IMs, map-wide static)
     glob.add(buildRF02DongXuan(THREE, { isWater, groundY }).group); // RF02: Dong Xuan market surroundings (1 IM, map-wide static)
     glob.updateMatrixWorld(true);
-    if (lodOn) {
+    { // F6: chunk glob always (frustum culling for map-wide merges); distance culling stays opt-in
       const ch = chunkGroup(THREE, glob, CHUNK * 1.6); // global merged passes span the whole map
       for (const g of ch.removed) g.dispose();
-      lod.mark(glob, { noFar: true }); // landmarks stay on the skyline
-      lod.add('global', glob);
+      if (lodOn) {
+        lod.mark(glob, { noFar: true }); // landmarks stay on the skyline
+        lod.add('global', glob);
+      }
     }
     group.add(glob);
     group.add(buildFarSkyline(THREE, { isWater, groundY, colliders, roadCheck: (x, z, half) => nearRoad(x, z, half) })); // E02: past loaded tiles; AU10 roadCheck
