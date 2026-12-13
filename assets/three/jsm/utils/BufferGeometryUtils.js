@@ -106,6 +106,14 @@ function computeMikkTSpaceTangents( geometry, MikkTSpace, negateSign = true ) {
  */
 function mergeGeometries( geometries, useGroups = false ) {
 
+	// HaNoiGTA REL11: callers mix indexed and non-indexed parts (choi_thu JS_ERRORS);
+	// normalise to non-indexed instead of failing the whole batch.
+	if ( geometries.some( ( g ) => g.index !== null ) && geometries.some( ( g ) => g.index === null ) ) {
+
+		geometries = geometries.map( ( g ) => ( g.index !== null ? g.toNonIndexed() : g ) );
+
+	}
+
 	const isIndexed = geometries[ 0 ].index !== null;
 
 	const attributesUsed = new Set( Object.keys( geometries[ 0 ].attributes ) );
