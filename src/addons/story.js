@@ -1366,7 +1366,10 @@ export function create(ctx) {
       }
       return false;
     }
-    if (ctx.state && ctx.state.paused) return false;   // pause menu owns the keys; giver talk only while playing
+    // F1 (v11fix pz11): chỉ nhường phím cho PAUSE MENU (Escape), không dùng
+    // state.paused — dlg thoại và harness capture/step đặt paused=true extern;
+    // guard cũ nuốt luôn Q nói chuyện + E giao bánh → TALK_FAIL hiển nhiên.
+    if (ctx.state && ctx.state.pauseMenu) return false;
     // [E] giao bánh cho khách NPC (bread): đứng bộ gần khách < 13 m — nuốt phím trước
     // main.js (KeyE = lên/xuống xe) để không phải leo xe giữa chừng. Đang lái xe thì
     // trả false (E mặc định của main.js).

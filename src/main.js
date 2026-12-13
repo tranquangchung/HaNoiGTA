@@ -17,7 +17,12 @@ const lowfx = qs.has('lowfx')
   || Math.min(window.innerWidth, window.innerHeight) < 500
   || (navigator.deviceMemory !== undefined && navigator.deviceMemory < 4);
 
-const state = { started: false, paused: false, lang: 'vi', t: 0, dayT: 0.1, muted: false };
+// pauseMenu: true ONLY when the Escape pause menu owns the keys. state.paused
+// is also set by the story dialog and by external harnesses (capture/step
+// mode) — key handlers must not mistake those for the pause menu (F1 v11fix:
+// the pz11 harness runs paused, so a `paused` guard in story.js swallowed the
+// Q talk + bread-E keys → TALK_FAIL).
+const state = { started: false, paused: false, pauseMenu: false, lang: 'vi', t: 0, dayT: 0.1, muted: false };
 const input = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0,
   mouseDx: 0, mouseDy: 0 };
 // F1 (v11fix pz11): quick-tap latch. A key pressed AND released between two
@@ -118,6 +123,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) { ctx.hud.shopClose(); return; }
     camHalt(); if (ctx.hud) ctx.hud.pause(!state.paused), state.paused = !state.paused;
+    state.pauseMenu = state.paused;   // F1: menu only here — not for dialog/harness pauses
   }
   if (e.code === 'KeyM' && ctx.hud && ctx.hud.toggleBigMap) ctx.hud.toggleBigMap();
   if (e.code === 'KeyN' && ctx.audio) { state.muted = !state.muted; ctx.audio.setMuted(state.muted); }
