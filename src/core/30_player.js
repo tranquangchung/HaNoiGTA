@@ -1233,11 +1233,27 @@ export function createPlayer(THREE, city, opts) {
     // entities keep their momentum and cross. state.speed is synced from the
     // vehicle each frame while riding (see the v.update block above).
     const wSpd = state.speed || 0;
+    // r7/F1 (2026-12-13): effective-y. MP09 exempts "on deck" only when
+    // y > deckY - 0.4; a scooter teleported/rescued at y = 0 UNDER the
+    // footbridge deck fails that check, isWater() stays true, and the net
+    // re-fires every ~0.4 s with no cooldown (f1_hurt: 3x -10 water-net +
+    // 3x wall-slam = -94.8 hp -> DEAD ~20 s at the bridge foot). city.groundY
+    // without y0 returns the deck height anywhere on a bridge footprint and 0
+    // elsewhere, so the deck underfoot counts as dry ground regardless of the
+    // current y; open-water rescues are unchanged (deckY = 0 there).
+    const deckY = (city && typeof city.groundY === 'function')
+      ? (city.groundY(state.x, state.z) || 0) : 0;
+    const effY = Math.max(state.y || 0, deckY);
+    // r7/F1: 1 s cooldown via the r6 _waterT tag — insurance against any
+    // sub-second re-fire chain the effY fix does not model (r5's spd<2
+    // suppression failed because impact stamps rode 6-9.5 m/s; this gates
+    // the WATER-NET stamp only, not 32_vehicles impacts).
     if (city && typeof city.waterAt === 'function' &&
         !(state.vehicle && state.vehicle.onWater) &&
         wSpd < 1.5 &&
+        cam.t - (state._waterT === undefined ? -99 : state._waterT) > 1.0 &&
         !(city.roads && city.roads.onRoad && city.roads.onRoad(state.x, state.z)) &&
-        city.waterAt(state.x, state.z, state.y)) {
+        city.waterAt(state.x, state.z, effY)) {
       const sh = typeof city.shoreNear === 'function'
         ? city.shoreNear(state.x, state.z) : null;
       let nx = sh ? sh.x : state.x, nz = sh ? sh.z : state.z;
@@ -1289,7 +1305,13 @@ export function createPlayer(THREE, city, opts) {
           }
           return best;
         };
-        const dry = (x, z) => !city.waterAt(x, z, 0);
+        // r7/F1: deck-aware dryness — a fan candidate on the bridge deck is
+        // dry (MP09 exemption at deck height), so rescue can place the rider
+        // back ON the deck (T2 14:35Z (a): "dat xe tren deck y~1.8 hoac gan
+        // ramp") instead of the waterline sliver UNDER the deck that the
+        // harness immediately re-enters (T2 v1: 60 s throttle, spd 0 = STUCK).
+        const dry = (x, z) => !city.waterAt(x, z,
+          Math.max(0, (typeof city.groundY === 'function' ? city.groundY(x, z) : 0) || 0));
         const noCol = (x, z) => (!cq || cq(x, z, 0.8).length === 0);
         const clear = (x, z) => dry(x, z) && noCol(x, z) && trunkD2(x, z) >= TRUNK_R2;
         if (!clear(nx, nz)) {
@@ -1322,6 +1344,11 @@ export function createPlayer(THREE, city, opts) {
           nx = px; nz = pz;
         }
       }
+      // r7/F1: rescue writes the ground height under the landing point
+      // (deck height on a bridge footprint, 0 on open shore) instead of a
+      // hard 0 — keeps the MP09 exemption satisfied AT the rescue spot
+      // itself, so a deck landing never re-triggers the net next frame.
+      const rgy = Math.max(0, (typeof city.groundY === 'function' ? city.groundY(nx, nz) : 0) || 0);
       const v = state.vehicle;
       if (v) {
         // pz13/F2 (2026-12-13): keep the rider MOUNTED on the vehicle. The
@@ -1331,11 +1358,11 @@ export function createPlayer(THREE, city, opts) {
         // abandoned vehicle, remount taps (5 s cadence vs 2.4 m/s walk)
         // never re-caught it, and the run ended 700 m away jammed in
         // scenery — 130x STUCK in pz13. Riding on = steerable = recoverable.
-        v.state.x = nx; v.state.z = nz; v.state.y = 0;
+        v.state.x = nx; v.state.z = nz; v.state.y = rgy;
         v.state.vx = v.state.vz = 0; v.state.speed = 0;
         v.state.occupied = true;
-        if (v.group) v.group.position.set(nx, 0, nz);
-        state.x = nx; state.z = nz; state.y = 0;
+        if (v.group) v.group.position.set(nx, rgy, nz);
+        state.x = nx; state.z = nz; state.y = rgy;
         state.vx = state.vz = state.vy = 0;
         state.speed = 0;
       } else {
@@ -1343,7 +1370,7 @@ export function createPlayer(THREE, city, opts) {
         state.onFoot = true;
         if (pchar) { if (pchar.hat) pchar.hat.visible = false; }
         else ch.carryHelmet();
-        state.x = nx; state.z = nz; state.y = 0;
+        state.x = nx; state.z = nz; state.y = rgy;
         state.vx = state.vz = state.vy = 0;
         state.onGround = true;
         state.radius = 0.35;
