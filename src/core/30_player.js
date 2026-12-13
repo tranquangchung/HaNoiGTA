@@ -159,19 +159,141 @@ function boxHas(it, x, y, z, m) {
   if (x < it.minx - m || x > it.maxx + m || z < it.minz - m || z > it.maxz + m) return false;
   return it.poly ? inRing(it.poly, x, z) : true;
 }
-function camClearance(cols, hx, hy, hz, dx, dy, dz) {
-  if (!cols || typeof cols.query !== 'function') return 1;
-  const len = Math.hypot(dx, dy, dz);
-  if (len < 0.5) return 1;
-  const boxes = cols.query(hx - dx / 2, hz - dz / 2, len / 2 + 1) || [];
-  if (!boxes.length) return 1;
-  const live = boxes.filter((it) => !boxHas(it, hx, hy, hz, 0.05));
-  const N = 14;
-  for (let i = 1; i <= N; i++) {
-    const t = i / N, x = hx - dx * t, y = hy + dy * t, z = hz - dz * t;
-    for (const it of live) if (boxHas(it, x, y, z, 0.35)) return Math.max(0.25, (i - 1) / N);
+// [F8/F3 v11fix 14:57Z] Co che CHUNG camera-vs-mesh tren luoi tam giac
+// solidRay (khong loc ten/loai mesh — ruling CLAUDE 14:02Z). Buoc R: ray tu
+// head ve camera, cham mat dat can nhat -> keo camera truoc no (margin 0.45 >
+// nguong ENCL 0.3 cua detector pz14_long.cjs:92-104). Buoc C: lai detector
+// 6 truc far 0.65 (Fix 3e - margin probe cam_nhanh) tai vi tri camera cuoi — con mat gan thi keo ve sat head
+// (huong F5 14:12Z muc (1),(3): head trong solid -> bo qua, khong teleport).
+// Box REL11 (city.colliders) giu nguyen, lam bu cho InstancedMesh (F5 muc (4)).
+const SR_MARGIN = 0.45;
+// [F8 v11fix 15:45Z] San ca cua nhan gioi han: camera phai cach diem head >= 0.65 m.
+// Ly do: mesh than player (buildCharacter) KHONG ten ma detector chinh thuc
+// (pz14_long.cjs:99) chi loai tru tiep h.object.name nen THAN BI TINH; hang
+// noi 0.33 m (helmet -0.20,0.30,-0.26 -> 0.33) + nguong ENCL 0.3 -> floor 0.65.
+// f8_camdbg1 15:35Z: 5 diem ENCL Lambert 0.284 = tu va vong co (camera keo ve 0.33).
+const SR_PERSONAL = 0.65;
+// [F8 v11fix 17:1xZ Fix 3e] Nguong far cua buoc C: 0.3 (giong he so detector
+// chinh thuc) -> 0.65 = margin ENCL cua probe cam_nhanh (F5 muc (d); DP 15:05Z
+// "2 bang nay tieu chi encl=0"). Ly do: rest3 (32 diem tinh, stage 3c) con
+// 1 ENCL tai villa 19.1,363.1 - hit truc a=0 dist 0.309 (vuot far 0.3 dung
+// 9mm) + a=23/45 dist 0.279/0.295 (duong cheo ma 6 truc khong thay). Keo
+// camera den khi 6 truc >= 0.65 thi probe sach, detector chinh thuc (far 0.3)
+// cang chac chan sach. Chi phi khung: 0 ray moi (van 6 tia, far dai hon).
+const SR_FAR = 0.65;
+const SR_DIRS = new Float64Array([1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1]);
+let srHitOut = null;
+function srRayClear(sr, x, y, z) {
+  for (let i = 0; i < 6; i++) {
+    const o = srHitOut || (srHitOut = {});
+    if (sr.rayHit(x, y, z, SR_DIRS[i * 3], SR_DIRS[i * 3 + 1], SR_DIRS[i * 3 + 2], SR_FAR, o)) return false;
   }
-  return 1;
+  return true;
+}
+// [F8] Ket qua clearance cho mot phuong huong (rx,ry,rz) tu head: buoc R
+// (ray head->cam, margin 0.45) + buoc C (replica detector 6 truc far 0.65 (Fix 3e), keo
+// toi 3 lan ve kMin). Tra ve k neu sach, null neu con bi chan o moi k.
+function srClearAt(sr, hx, hy, hz, rx, ry, rz, len, kMin) {
+  const o = srHitOut || (srHitOut = {});
+  let k = 1;
+  // head -> camera = (-rx, +ry, -rz)/len (camera O HAM sau dau: py=headY+dy*k);
+  // code cu dung -dy/len (tia chi xuong) = bug bo sot che ngai tren duong ray
+  if (sr.rayHit(hx, hy, hz, -rx / len, ry / len, -rz / len, len + 0.1, o) && o.t > 0.6) {
+    // solid qua gan (o.t < SR_MARGIN + SR_PERSONAL = 1.1 m): keo ve margin 0.45
+    // se dat camera < 0.65 -> floor day camera xuyen qua solid -> bao null, orbit
+    if ((o.t - SR_MARGIN) / len < kMin) return null;
+    k = Math.min(k, (o.t - SR_MARGIN) / len);
+  }
+  for (let i = 0; i < 3 && k > kMin; i++) {
+    if (srRayClear(sr, hx - rx * k, hy + ry * k, hz - rz * k)) break;
+    k = Math.max(kMin, k * 0.5);
+  }
+  return srRayClear(sr, hx - rx * k, hy + ry * k, hz - rz * k) ? k : null;
+}
+// [F8 sm45 fix] Last resort khi orbit (srClearAt, SR_FAR 0.65) khong tim ra
+// huong nao: sm45 DANG LAI XE 508.7,289.2 dir 00-1 (F3 17:48Z msg/F8.txt:129-136):
+// kep player-tuong 0.58 < SR_PERSONAL 0.65, tuong phang chan MOI azimuth giu
+// camera trong vong 0.65 mat tuong -> orbit null -> fallback cu giu kMin theo
+// huong bi chan = camera NAM TRONG kep (ray nam hit tuong 0.13 < 0.3 = ENCL,
+// chuoi 4 commit khong xoa). Per F3: dung giu kMin theo huong bi chan - flip
+// sang nua thoang (o day = Bac; s=0 = 180 do) roi azimuth gan nhat theo vong
+// 22.5 do. Tieu chi nhe hon (0.65 qua chat cho kep nay): corridor head->cam
+// sach (chan neu solid cat truoc camera) + box 6 truc tai camera far SR_MARGIN
+// 0.45 (nguong ENCL cua detector va probe la 0.3 -> margin 0.15). Ket qua cache
+// cung orbit trong orbCache nen chi phi khung khi bi ket gan 0.
+function srLastResort(sr, hx, hy, hz, dx, dy, dz, len, kMin) {
+  const o = srHitOut || (srHitOut = {});
+  for (let s = 0; s <= 8; s++) {
+    for (const sg of (s === 0 ? [1] : [1, -1])) {
+      const a = Math.PI + sg * s * Math.PI / 8, ca = Math.cos(a), sa = Math.sin(a);
+      const rx = dx * ca + dz * sa, rz = dz * ca - dx * sa;
+      for (let kk = 1, i = 0; i < 4; i++, kk *= 0.5) {
+        const kj = Math.max(kMin, kk);
+        // corridor head->camera: solid cat duong truoc camera -> bo qua k nay
+        if (sr.rayHit(hx, hy, hz, -rx / len, dy / len, -rz / len, kj * len, o) &&
+            o.t < kj * len - 0.05) continue;
+        let ok = true;
+        for (let d = 0; d < 6; d++) {
+          if (sr.rayHit(hx - rx * kj, hy + dy * kj, hz - rz * kj,
+              SR_DIRS[d * 3], SR_DIRS[d * 3 + 1], SR_DIRS[d * 3 + 2], SR_MARGIN, o)) { ok = false; break; }
+        }
+        if (ok) return { k: kj, dx: rx, dz: rz };
+      }
+    }
+  }
+  return null;
+}
+// [F8] Orbit fallback: khi khong k nao trong phuong huong goc sach (vi du
+// nguoi sat tuong 0.6 m - kep than vs tuong, f8_camdbg1 309.6,713.4 yaw=0),
+// xoay phuong huong quanh truc Y buoc +-22.5 do (toi da 180 do), k=1 truoc roi
+// kMin. Cache 1 s theo o 0.5 m + yaw 22.5 do de chi phi khung hinh gan 0 khi bi ket.
+let orbCache = null;
+function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t) {
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 0.5) return { k: 1, dx, dz };
+  const kMin = Math.min(1, SR_PERSONAL / len);
+  let k = 1;
+  if (cols && typeof cols.query === 'function') {
+    const boxes = cols.query(hx - dx / 2, hz - dz / 2, len / 2 + 1) || [];
+    if (boxes.length) {
+      const live = boxes.filter((it) => !boxHas(it, hx, hy, hz, 0.05));
+      const N = 14;
+      for (let i = 1; i <= N; i++) {
+        const tt = i / N, x = hx - dx * tt, y = hy + dy * tt, z = hz - dz * tt;
+        for (const it of live) if (boxHas(it, x, y, z, 0.35)) { k = Math.max(0.25, (i - 1) / N); break; }
+      }
+    }
+  }
+  if (sr && typeof sr.rayHit === 'function') {
+    const kk = srClearAt(sr, hx, hy, hz, dx, dy, dz, len, kMin);
+    if (kk !== null) k = Math.min(k, kk);
+    else {
+      // phuong huong goc bi grid chan o moi k -> orbit tim huong sach
+      const key = Math.round(hx * 2) + '|' + Math.round(hz * 2) +
+        '|' + Math.round(Math.atan2(dx, dz) / (Math.PI / 8));
+      let val;
+      if (orbCache && orbCache.key === key && t - orbCache.t < 1.0) val = orbCache.val;
+      else {
+        val = null;
+        for (let s = 1; s <= 8 && val === null; s++) {
+          for (const sg of [1, -1]) {
+            const a = sg * s * Math.PI / 8, ca = Math.cos(a), sa = Math.sin(a);
+            const rx = dx * ca + dz * sa, rz = dz * ca - dx * sa;
+            const kj = srClearAt(sr, hx, hy, hz, rx, dy, rz, len, kMin);
+            if (kj !== null) { val = { k: kj, dx: rx, dz: rz }; break; }
+          }
+        }
+        // [F8 sm45 fix] orbit null (tuong phang) -> srLastResort: flip nua
+        // thoang truoc, roi azimuth gan nhat (chi tiet o tren srLastResort).
+        if (val === null) val = srLastResort(sr, hx, hy, hz, dx, dy, dz, len, kMin);
+        orbCache = { key, t, val };
+      }
+      if (val) { k = val.k; dx = val.dx; dz = val.dz; }
+      else k = kMin; // bat tai tuyet doi: san nhan 0.65 (than player khong trong grid)
+    }
+  }
+  if (k < kMin) k = kMin;
+  return { k, dx, dz };
 }
 
 export function createPlayer(THREE, city, opts) {
@@ -306,8 +428,8 @@ export function createPlayer(THREE, city, opts) {
         // REL11 camera collision: pull the chase camera in front of walls / roofs
         // (roof clutter such as water tanks sits up to ~1.6 m above a collider top).
         // Before this the camera sat inside houses and roof tanks (choi_thu CLIP_IN_MESH).
-        const camK = camClearance(city && city.colliders, state.x, headY, state.z, dx, dy, dz);
-        const px = state.x - dx * camK, py = headY + dy * camK, pz = state.z - dz * camK;
+        const cc = camClearance(city && city.colliders, city && city.solidRay, state.x, headY, state.z, dx, dy, dz, this.t);
+        const px = state.x - cc.dx * cc.k, py = headY + dy * cc.k, pz = state.z - cc.dz * cc.k;
         if (this.snap) {
           cam.position.set(px, py, pz);
           this.lookCur.set(state.x, headY - 0.1, state.z);
@@ -317,6 +439,10 @@ export function createPlayer(THREE, city, opts) {
           cam.position.x += (px - cam.position.x) * k;
           cam.position.y += (py - cam.position.y) * k;
           cam.position.z += (pz - cam.position.z) * k;
+          // [F8 Fix 3c->3d] post-smoothing clamp moved below the impact-shake
+          // block: shake applies up to 0.3 m of jitter AFTER this point, so
+          // clearing here left the detector (which samples the real camera)
+          // seeing walls again - walkvilla4 residual 5/14, mind 0.044-0.226.
           const k2 = 1 - Math.exp(-12 * dt);
           this.lookCur.x += (state.x - this.lookCur.x) * k2;
           this.lookCur.y += (headY - 0.1 - this.lookCur.y) * k2;
@@ -337,6 +463,22 @@ export function createPlayer(THREE, city, opts) {
           cam.lookAt(this.lookCur.x + jx, this.lookCur.y + jy, this.lookCur.z);
         } else {
           cam.lookAt(this.lookCur);
+        }
+        // [F8 Fix 3d] Post-shake clamp (Fix 3c moved here): impact shake adds
+        // up to shakeAmp (0.03-0.3 m) of jitter to cam.position AFTER the old
+        // clamp ran, pushing a cleared camera back into walls (walkvilla4
+        // residual 5/14 ENCL, all zn02-villa, mind 0.044-0.226 <= shakeAmp).
+        // The detector samples the real post-shake position, so clear THAT.
+        // Cost unchanged: still 2x camClearance per on-foot frame; the guard
+        // skips FPV/rest (offset <= 0.5 m from head); orbCache (0.5 m cell,
+        // 22.5 deg, TTL 1 s) keeps the orbit search cheap.
+        {
+          const vx = cam.position.x - state.x, vy = cam.position.y - headY, vz = cam.position.z - state.z;
+          if (vx * vx + vy * vy + vz * vz > 0.25) {
+            const cc2 = camClearance(city && city.colliders, city && city.solidRay,
+              state.x, headY, state.z, -vx, vy, -vz, this.t);
+            cam.position.set(state.x - cc2.dx * cc2.k, headY + vy * cc2.k, state.z - cc2.dz * cc2.k);
+          }
         }
         if (cam.position.y < 0.35) cam.position.y = 0.35;
       },
