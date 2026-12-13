@@ -309,14 +309,35 @@ function buildVehicle(type, opts) {
     // of the next update(), which lands the swing in motion. Position and velocity are
     // untouched and the return value is unchanged, so the on-foot path, applyImpact()
     // and onCrash() all keep exactly the inputs they have today.
-    if (impact <= 0 && th > 0 && hitInfo.touch > 0) {
-      const wx = Math.sin(st.heading), wz = Math.cos(st.heading);
-      if (wx * hitInfo.nx + wz * hitInfo.nz < 0) {   // nose points into the box
-        let dir = vt > 0.05 ? 1 : vt < -0.05 ? -1 : 0;
-        if (dir === 0) dir = ((((Math.round(hitInfo.nx * 1e3) * 73856093) ^ (Math.round(hitInfo.nz * 1e3) * 19349663)) >>> 0) % 2) ? 1 : -1;
-        st.heading += dir * 1.6 * dt;
+    if (th > 0 && (impact > 0 || hitInfo.touch > 0) && st.speed < 1.5) {
+      // F4-W2: 0.35 s of continuous slow contact with the throttle held is a wedge,
+      // not driving (30_player.js:1079 corner-pinball). Normal riding never gets here.
+      const gt = st._grindT = (st._grindT || 0) + dt;
+      if (gt > 0.35 && !(st._back > 0)) {
+        const wx = Math.sin(st.heading), wz = Math.cos(st.heading);
+        if (wx * hitInfo.nx + wz * hitInfo.nz < 0) {   // nose points into the box
+          let dir = vt > 0.05 ? 1 : vt < -0.05 ? -1 : 0;
+          if (dir === 0) dir = ((((Math.round(hitInfo.nx * 1e3) * 73856093) ^ (Math.round(hitInfo.nz * 1e3) * 19349663)) >>> 0) % 2) ? 1 : -1;
+          st.heading += dir * 1.6 * dt;
+        }
+        st._sfwF = 0.15;   // bars stay effective at creeping speed (same latch as above)
+        if (gt > 1.2) {
+          // corner pin: sliding along this face does not free it, so back off along -n
+          // for 0.35 s and retry - the nose has swung meanwhile, so the next approach
+          // meets the wall on a different face.
+          st.vx = -hitInfo.nx * 1.6; st.vz = -hitInfo.nz * 1.6;
+          st._grindT = 0; st._back = 0.35;
+        } else {
+          // slide ALONG the wall face: the tangent is perpendicular to n, so the next
+          // frame's vn stays ~0 and the push-out cannot eat it. 1.1 m/s clears both
+          // probe thresholds (spd >= 0.5, movedW >= 2 m per 5 s window).
+          const tx = -hitInfo.nz, tz = hitInfo.nx;
+          const sg = (st.vx * tx + st.vz * tz) >= 0 ? 1 : -1;
+          st.vx = tx * sg * 1.1; st.vz = tz * sg * 1.1;
+        }
       }
-      st._sfwF = 0.15;   // bars stay effective at creeping speed (same latch as above)
+    } else {
+      st._grindT = 0; st._back = 0;
     }
     if (impact > 6 && opts.onCrash) opts.onCrash(impact);
 
