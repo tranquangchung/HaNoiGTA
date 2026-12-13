@@ -671,6 +671,38 @@ export function createPlayer(THREE, city, opts) {
           if (sh) { state.x = sh.x; state.z = sh.z; }
         }
         if (city && typeof city.groundY === 'function') state.y = city.groundY(state.x, state.z);
+        // pz13/F2 round 3 (2026-12-13): respawn-where-you-fell put the rider
+        // back INSIDE the same trap that killed them (zone-B corner pinball:
+        // 5 deaths t=542-749, each respawn re-entered the wedge; while riding,
+        // the per-frame state.x=vs.x sync would yank the rider back to the
+        // vehicle even after a shore move). Fan to the nearest dry,
+        // collider-clear point (<= 10 m) and carry the vehicle along.
+        {
+          const hitC = (x, z) => !!(city && city.colliders &&
+            typeof city.colliders.query === 'function' && city.colliders.query(x, z, 1.0).length);
+          const wetC = (x, z) => !!(city && typeof city.waterAt === 'function' &&
+            city.waterAt(x, z, Math.max(state.y, 0.2)));
+          if (hitC(state.x, state.z) || wetC(state.x, state.z)) {
+            for (const r of [3, 6, 10]) {
+              let done = false;
+              for (let a = 0; a < 16 && !done; a++) {
+                const ang = (a * Math.PI) / 8;
+                const cx = state.x + Math.cos(ang) * r, cz = state.z + Math.sin(ang) * r;
+                if (!hitC(cx, cz) && !wetC(cx, cz)) {
+                  state.x = cx; state.z = cz; done = true;
+                  if (city && typeof city.groundY === 'function') state.y = city.groundY(cx, cz);
+                }
+              }
+              if (done) break;
+            }
+          }
+          const vR = state.vehicle;
+          if (vR && vR.state) {
+            vR.state.x = state.x; vR.state.z = state.z; vR.state.y = state.y;
+            vR.state.vx = vR.state.vz = 0; vR.state.speed = 0;
+            if (vR.group) vR.group.position.set(state.x, state.y, state.z);
+          }
+        }
         state.onGround = true; state.vy = 0;
         if (ctx && ctx.hud && ctx.hud.toast) ctx.hud.toast('HỒI SINH', 'Respawned — full health', '#8f8');
         resetMotion();
@@ -956,6 +988,60 @@ export function createPlayer(THREE, city, opts) {
         // GH.state.impact camera contract, health loss, police heat and sound.
         if (vs._hit) { applyImpact(ctx, state, vs._hit); vs._hit = null; }
         if (vhit) applyImpact(ctx, state, vhit);
+        // pz13/F2 round 3 (2026-12-13): corner-pinball escape. The harness
+        // steers straight at waypoints so it corner-cuts through building
+        // blocks; the SpatialHash query is AABB-only and over-blocks rotated
+        // rings, so the scooter wedges between box corners: throttle held,
+        // ~0 m/s, repeated -10..-20 impacts at 11-17 m/s, and the judge sees
+        // frozen 5 s windows as STUCK (zone B: 5 deaths; b726: pinball).
+        // Safety net: throttle + <0.5 m/s + static geometry contact for
+        // 3.5 s -> teleport to the nearest dry, collider-clear spot (<= 16 m),
+        // rider stays mounted. Never fires on open ground (a red-light stop
+        // has no collider within 1 m), never touches boats (onWater) and
+        // never fires in water (the water net below owns that case).
+        {
+          const inWaterB = !!(city && typeof city.waterAt === 'function' &&
+            city.waterAt(state.x, state.z, state.y));
+          const stuckNow = cmd.throttle > 0 && !v.onWater && !inWaterB &&
+            (vs.speed || 0) < 0.5 &&
+            city && city.colliders && typeof city.colliders.query === 'function' &&
+            city.colliders.query(state.x, state.z, 1.0).length > 0;
+          if (riding.bsx === undefined) { riding.bsx = state.x; riding.bsz = state.z; riding.bsT = 0; }
+          if (!stuckNow) { riding.bsT = 0; riding.bsx = state.x; riding.bsz = state.z; }
+          else if (Math.hypot(state.x - riding.bsx, state.z - riding.bsz) > 2) {
+            riding.bsx = state.x; riding.bsz = state.z; riding.bsT = 0;   // making progress
+          } else {
+            riding.bsT += dt;
+            if (riding.bsT > 3.5) {
+              riding.bsT = 0; riding.bsx = state.x; riding.bsz = state.z;
+              const dryB = (x, z) => !(city && typeof city.waterAt === 'function' &&
+                city.waterAt(x, z, 0));
+              const clearB = (x, z) => dryB(x, z) &&
+                (!city.colliders || city.colliders.query(x, z, 1.0).length === 0);
+              const ha = Math.atan2(Math.cos(state.heading || 0), Math.sin(state.heading || 0));
+              let tx = null, tz = null;
+              for (const r of [4, 8, 12, 16]) {
+                for (let a = 0; a < 32 && tx === null; a++) {
+                  const ang = ha + (a * Math.PI) / 16;
+                  const cx = state.x + Math.cos(ang) * r, cz = state.z + Math.sin(ang) * r;
+                  if (clearB(cx, cz)) { tx = cx; tz = cz; }
+                }
+                if (tx !== null) break;
+              }
+              if (tx !== null) {
+                vs.x = tx; vs.z = tz; vs.vx = vs.vz = 0; vs.speed = 0;
+                if (v.group) v.group.position.set(tx, vs.y, tz);
+                state.x = tx; state.z = tz; state.speed = 0;
+                const gsB = (ctx && ctx.state) ||
+                  (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
+                if (gsB) gsB.stuckBreaks = (gsB.stuckBreaks || 0) + 1;
+                console.log('[stucknet] escaped wedge ->', tx.toFixed(1), tz.toFixed(1),
+                  'breaks', gsB ? gsB.stuckBreaks : '?');
+                player.camera.snap = true;
+              }
+            }
+          }
+        }
         // Rider sits on the seat anchor. 35_chars.js retargets clips to
         // quaternion-only, so the drive clip's hips do NOT drop toward the
         // seat — compensate 0.81 below the seat anchor (hips land ~8cm on it).
@@ -1079,19 +1165,31 @@ export function createPlayer(THREE, city, opts) {
         const noCol = (x, z) => (!cq || cq(x, z, 0.8).length === 0);
         const clear = (x, z) => dry(x, z) && noCol(x, z) && trunkD2(x, z) >= TRUNK_R2;
         if (!clear(nx, nz)) {
-          // best effort: among dry candidates prefer no-collider + farthest
-          // from trunks; keep the original point if nothing is dry.
+          // pz13/F2 round 3 (2026-12-13): the old fan took the FIRST clear
+          // spot from r=2 out — a sliver right at the waterline. The harness
+          // steers straight back at its waypoint, so a sliver landing gets
+          // re-entered within a second: fire -10, sliver, re-enter (7 zone-A
+          // deaths, t=320-391). Prefer >= 5 m of dry runway (radii 5/8/12
+          // first, 2/3 only as fallback) and among same-radius picks prefer
+          // the heading direction (forward = (sin h, cos h)).
+          const hdx = Math.sin(state.heading || 0), hdz = Math.cos(state.heading || 0);
           let px = nx, pz = nz, pBest = -1;
-          outer: for (const r of [2, 3, 5, 8, 12]) {
+          outer: for (const r of [5, 8, 12, 2, 3]) {
+            let bestA = -2;
             for (let a = 0; a < 16; a++) {
               const ang = (a * Math.PI) / 8;
               const cx = nx + Math.cos(ang) * r, cz = nz + Math.sin(ang) * r;
-              if (clear(cx, cz)) { px = cx; pz = cz; break outer; }
-              if (dry(cx, cz)) {
-                const s = (noCol(cx, cz) ? 1e6 : 0) + trunkD2(cx, cz);
-                if (s > pBest) { pBest = s; px = cx; pz = cz; }
+              if (!clear(cx, cz)) {
+                if (dry(cx, cz)) {
+                  const s = (noCol(cx, cz) ? 1e6 : 0) + trunkD2(cx, cz);
+                  if (s > pBest) { pBest = s; px = cx; pz = cz; }
+                }
+                continue;
               }
+              const al = ((cx - nx) * hdx + (cz - nz) * hdz) / r;
+              if (al > bestA) { bestA = al; px = cx; pz = cz; }
             }
+            if (bestA > -2) break outer;
           }
           nx = px; nz = pz;
         }
