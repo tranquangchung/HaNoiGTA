@@ -591,18 +591,22 @@ export async function buildOsmCity(THREE, opts) {
   const lowfx = typeof location !== 'undefined' && new URLSearchParams(location.search).has('lowfx');
   const LOAD_R = lowfx ? 1 : 2, UNLOAD_R = lowfx ? 2 : 3;
   // [F4/pz14] "dispose ô xa": the UNLOAD_R hysteresis keeps one extra ring resident on top of
-  // the load window — 25 tiles at lowfx (window 9), 49 at full fx (window 25). Every resident
-  // tile adds its geometries, textures, scene objects and draw calls, and the ring never shrinks
-  // once the player has walked the map, so renderer.info grew with distance travelled while fps
-  // fell with it (pz14: geo +150%, tex +275%, ~3000 calls over 25 min). The extra ring starts
-  // at 500 m, where FogExp2(0.0013) has washed out ~34% of the silhouette and reaches ~50% at
-  // the 620 m cut and ~82% at 1 km, so it buys little visibility for 2.8x the resident set.
-  // Cap the resident set by WORLD DISTANCE too: a tile outside the
-  // load window survives while the camera is within KEEP_EDGE m of its box, so tiles ahead of
-  // the walk stay loaded and the ones left behind are disposed. Pure function of camera position
-  // (no wall clock) => the PU05 reload-determinism episode still sees the same resident set for
-  // the same path; tiles inside the LOAD_R window are never evicted by this rule.
-  const KEEP_EDGE = lowfx ? 620 : 1500;
+  // the load window — ceiling 5x5=25 tiles at lowfx (window 9), 7x7=49 at full fx (window 25);
+  // a 25-minute walk actually reaches ~12 and ~30-35, and the ring never shrinks afterwards, so
+  // renderer.info grew with distance travelled while fps fell with it (pz14: geo +150%, tex +275%,
+  // ~3000 calls over 25 min). The extra ring starts at 500 m, where FogExp2(0.0013) has washed
+  // out ~34% of the silhouette, ~50% at 620 m and ~82% at 1 km: it buys little visibility for
+  // up to 2.8x the resident set.
+  // Cap the resident set by WORLD DISTANCE too: a tile outside the load window survives only while
+  // the camera is within KEEP_EDGE m of its box, so tiles ahead of the walk stay loaded and the
+  // ones left behind are disposed. KEEP_EDGE is below the guaranteed minimum box distance of the
+  // first ring outside the window (dd == LOAD_R+1 => at least 500 m at lowfx, 1000 m at full fx),
+  // so the rule disposes exactly that ring and nothing closer: the player can never be inside or
+  // within 1 km of an evicted tile (no clip / no fall), and an evicted tile is outside `want`
+  // (dd > LOAD_R) so it is never reloaded until the camera moves => no thrash. Pure function of
+  // camera position (no wall clock) => the PU05 reload-determinism episode still sees the same
+  // resident set for the same path; tiles inside the LOAD_R window are never evicted by this rule.
+  const KEEP_EDGE = lowfx ? 620 : 900;
   const edgeDist = (rec, cx, cz) => {
     const dx = Math.max(rec.i * TILE - cx, 0, cx - (rec.i + 1) * TILE);
     const dz = Math.max(rec.j * TILE - cz, 0, cz - (rec.j + 1) * TILE);
