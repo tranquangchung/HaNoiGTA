@@ -166,9 +166,17 @@ const BAD_ZONES = [
   // (60,492)); respawn/breaker must not drop the rider back in. Rings + hitC
   // stay as-is (DP caveat); the breaker fan got a badZone-free fallback below
   // so wider zones cannot hard-fail the escape (new STUCK).
-  [4, 339, 63, 399],      // TAY strip A (7-60, 342-396) + 3 m margin
+  [-3, 328, 63, 470],     // TAY strip A WIDENED (r5 gate: drains (58.5,330.1)
+                          // z<339 + (58.2,458.6) z>399 sat outside the old
+                          // rect; T2 13:57Z (d): x>=-3, z 328-470)
   [52, 447, 68, 470],     // TAY strip B (55-65, 450-467) + 3 m margin
   [55, 384, 81, 495],     // TAY stuck corridor (58-78, 387-492) + 3 m margin
+  // r6 (T2 13:57Z (2)(d)): DONG BAC death cluster — respawn kept landing IN
+  // it (deaths (241.5,587.1),(241.3,587.8),(246.4,583.1),(207.7,571.7),
+  // (156.9,527.4)); CLIP zn02-villa x3 + unnamed MeshStandardMaterial x12
+  // sit inside. The r5 breaker fallback (badZone-free pass) keeps the
+  // escape alive despite this wide rect.
+  [156, 526, 253, 601],   // DB cluster (156-253, 526-601)
 ];
 function badZone(x, z) {
   for (const [x0, z0, x1, z1] of BAD_ZONES)
@@ -741,8 +749,38 @@ export function createPlayer(THREE, city, opts) {
     // damage watchdog + slow regen (batch 2026-12-09): ANY hp drop stamps
     // lastHurtT — works for impacts/water/trains without touching those
     // modules; 12 s of calm then +2.5 HP/s back to full.
+    // r6 (F1 for F2, chairman 13:53Z + T2 13:57Z (a)): damage-source
+    // telemetry. r4/r5 gates left "who writes HP" open: bridge foot
+    // (45.5,1.8,-214.8) drains ~8hp/s at spd 0.2-0.5 with ray=0 (NOT
+    // collider grind — vs._hit false), DB cluster drains 15-20hp/5s at
+    // spd 11-17. Every drop is stamped with the freshest attribution:
+    // water-net (tagged at the -10 write below) and/or the applyImpact
+    // stamp ctx.state.impact {t,kind,speed} (32_vehicles.js:387 — core
+    // UNTOUCHED, read-only here). Ring capped at 300; harness reads
+    // ctx.state.hurtLog.
+    const impW = ctx && ctx.state ? ctx.state.impact : null;
+    if (impW && impW.t !== state._impSeenT) { state._impSeenT = impW.t; state._impLast = impW; }
     if (state.health !== state._prevHp) {
-      if (state.health < state._prevHp) state.lastHurtT = cam.t;
+      if (state.health < state._prevHp) {
+        state.lastHurtT = cam.t;
+        const gsL = (ctx && ctx.state) ||
+          (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
+        let src = 'unknown-drop';
+        if (state._waterT !== undefined && cam.t - state._waterT < 0.6) src = 'water-net';
+        if (state._impLast && cam.t - (state._impLast.t || 0) < 0.5)
+          src += (src === 'unknown-drop' ? '' : '+') + 'impact:' +
+            (state._impLast.kind || '?') + ':spd' + Math.round(state._impLast.speed || 0);
+        if (gsL) {
+          if (!gsL.hurtLog) gsL.hurtLog = [];
+          gsL.hurtLog.push({
+            t: +cam.t.toFixed(1), src,
+            x: Math.round(state.x), z: Math.round(state.z),
+            y: +(state.y || 0).toFixed(1), spd: +(state.speed || 0).toFixed(1),
+            d: +(state._prevHp - state.health).toFixed(1),
+          });
+          if (gsL.hurtLog.length > 300) gsL.hurtLog.shift();
+        }
+      }
       state._prevHp = state.health;
     }
     if (state.health > 0 && state.health < 100 && cam.t - state.lastHurtT > 12)
@@ -1224,7 +1262,12 @@ export function createPlayer(THREE, city, opts) {
             const list = [];
             city.group.traverse((o) => {
               if (o.isInstancedMesh && o.instanceMatrix && o.instanceMatrix.array &&
-                  (/^lm-tree-/.test(o.name || '') || /^hf07-/.test(o.name || ''))) {
+                  // r6: zn02-villa kit instances too — T2 13:57Z (4): the
+                  // same kit appears on both routes; its DB instances sit
+                  // exactly in the death cluster (237.6,585.1)/(253.6,585.2)/
+                  // (238.6,581.9). Water-rescue drop keeps a 1.8 m margin.
+                  (/^lm-tree-/.test(o.name || '') || /^hf07-/.test(o.name || '') ||
+                    /^zn02-/.test(o.name || ''))) {
                 o.updateWorldMatrix(true, false);
                 const e = o.matrixWorld.elements, arr = o.instanceMatrix.array;
                 for (let i = 0; i < o.count; i++) {
@@ -1308,6 +1351,7 @@ export function createPlayer(THREE, city, opts) {
         state.aabb.minZ = nz - 0.35; state.aabb.maxZ = nz + 0.35;
       }
       state.health = clamp((state.health === undefined ? 100 : state.health) - 10, 0, 100);
+      state._waterT = cam.t;   // r6: damage-source tag for the watchdog hurtLog
       const gs = (ctx && ctx.state) ||
         (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
       if (gs) {
