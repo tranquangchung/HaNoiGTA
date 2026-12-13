@@ -777,17 +777,16 @@ export function create(ctx) {
     // drain 1.15). Thu gọn ~0.42x (3 chân ~209m ≈ 87s đi + overhead < heat0 150
     // = 130s) và chân ngắn cũng dễ có LOS thẳng qua khe ngõ cho fix D.
     const offs = [[-36, -23], [40, 15], [10, -53]];
-    // F1 (v11fix pz11) fix F: điểm giao phải đi bộ TỚI NỔI — bài thử đi thẳng
-    // không tìm đường. Probe f1_chain (v11fix/log/f1_chain.log): với offs mới,
-    // TỒN tại chuoi 3 chan LOS-thang-sach toan chan wide (pad 0.90 ≈ rộng 1.8m,
-    // tong ~163m < ngan sach heat). Ring cu fix D (±14m × 16) = 0 candidate LOS
-    // tu ca 3 base → rơi fallback → DELIVERY_FAIL. Chon lai: ring 24 huong ×
-    // R {10,20,30,45,60,75}; free = CH.query pad 0.6 (CH.query = ground truth —
-    // nhà phố cổ bake runtime từ houses/plots, không có trong tile JSON); LOS
-    // 2 do cham tu stop truoc (wide 0.90 truoc, tight 0.45 sau); stop1+ con kiem
-    // them tu 2 diem xac 8m (phủ lệch arriveR 7-9m khi người chơi dừng sớm);
-    // trong cung nhom uu tien gan nhat (heat). Fallback: it mau chan nhat →
-    // tam (hanh vi cu dryPoint+snapPoint).
+    // F1 (v11fix pz11) fix G: pz11d (fix F, 833dec52) — DELIVER0 got:true lần
+    // đầu, nhưng sort min-dPrev kéo stop0 lại gần người chơi 9m → stop1 cũng
+    // nằm trong bán kính auto-deliver/E (9-13m) → cust1 got mà không đi bộ
+    // (test skip 'already-got'); chân 2 chỉ LOS chuẩn từ stop1 — vị trí người
+    // chơi không đứng → kẹt không tới stop2, heat hết giữa chân → FAIL.
+    // Fix G: bỏ sort khoảng cách — về đúng thứ tự ring probe f1_chain đã xác
+    // minh (R tăng, hướng tăng; chuỗi wide 32.7/48.8/81.9m). Thêm 2 điểm rear
+    // (stop trước -8m, -3m theo hướng tiếp cận) ≈ vị trí thật khi auto-
+    // deliver bắn trong arriveR 7-9m: chân sau phải LOS-wide từ cả ba điểm.
+    // Tier: wide(3 điểm) > wide(exact) > tight > ít mẫu chặn > tâm (cũ).
     const CH = ctx.city ? ctx.city.colliders : null;
     const blocked = (x, z, r) => {
       if (!CH || typeof CH.query !== 'function') return false;
@@ -804,55 +803,49 @@ export function create(ctx) {
     let from = spot;
     try { const ps = pst(); if (ps && typeof ps.x === 'number') from = { x: ps.x, z: ps.z }; }
     catch (e) { /* giữ spot */ }
-    let appDir = null; // hướng tiếp cận vào stop trước — cho điểm khởi hành lệch
+    let appDir = null; // hướng đi vào stop trước — cho 2 điểm rear ≈ vị trí thật
     st.stops = offs.map((o) => {
       const base = dryPoint(spot.x + o[0], spot.z + o[1]);
-      const deps = [from];
-      if (appDir) {
-        deps.push({ x: from.x - appDir[0] * 8, z: from.z - appDir[1] * 8 });
-        deps.push({ x: from.x + appDir[1] * 8, z: from.z - appDir[0] * 8 });
-      }
+      const rears = appDir
+        ? [{ x: from.x - appDir[0] * 8, z: from.z - appDir[1] * 8 },
+           { x: from.x - appDir[0] * 3, z: from.z - appDir[1] * 3 }]
+        : [];
       const cands = [];
       for (const R of [10, 20, 30, 45, 60, 75]) {
         for (let k = 0; k < 24; k++) {
           const a = (k / 24) * Math.PI * 2;
           const d0 = dryPoint(base.x + Math.sin(a) * R, base.z + Math.cos(a) * R);
-          const c = { x: d0.x, z: d0.z, rd: 99, dPrev: 0, free: false, wide: false, tight: false, robust: false };
+          const c = { x: d0.x, z: d0.z, free: false, wide: false, rob: false, tight: false };
           c.free = !blocked(c.x, c.z, 0.6);
           cands.push(c);
         }
       }
       for (const c of cands) {
         if (!c.free) continue;
-        const np = roadNear(c.x, c.z);
-        c.rd = np ? np.d : 99;
-        c.dPrev = Math.hypot(c.x - from.x, c.z - from.z);
         c.wide = losClear(from, c, 0.9);
+        c.rob = c.wide && rears.every((q) => losClear(q, c, 0.9));
         c.tight = !c.wide && losClear(from, c, 0.45);
-        c.robust = c.wide && deps.length > 1
-          && losClear(deps[1], c, 0.9) && losClear(deps[2], c, 0.9);
       }
-      const byDist = (A, B) => (A.dPrev - B.dPrev) || (A.rd - B.rd);
-      let pool = cands.filter((c) => c.robust).sort(byDist);
-      if (!pool.length) pool = cands.filter((c) => c.wide).sort(byDist);
-      if (!pool.length) pool = cands.filter((c) => c.tight).sort(byDist);
-      if (!pool.length) {
-        pool = cands.filter((c) => c.free).map((c) => {
+      // Ring order = đúng thứ tự probe f1_chain đã xác minh — KHÔNG sort dist
+      let p = cands.find((c) => c.rob) || cands.find((c) => c.wide)
+        || cands.find((c) => c.tight) || null;
+      if (!p) {
+        let best = null, bestM = 1e9;
+        for (const c of cands) {
+          if (!c.free) continue;
           const L = Math.hypot(c.x - from.x, c.z - from.z), n = Math.max(2, Math.ceil(L / 0.5));
           let m = 0;
           for (let s = 1; s < n; s++) {
             const t = s / n;
             if (blocked(from.x + (c.x - from.x) * t, from.z + (c.z - from.z) * t, 0.45)) m++;
           }
-          c.blk = m;
-          return c;
-        }).sort((A, B) => (A.blk - B.blk) || byDist(A, B));
+          if (m < bestM) { bestM = m; best = c; }
+        }
+        p = best;
       }
-      let p;
-      if (pool.length) p = pool[0];
-      else {
+      if (!p) {
         const s2 = snapPoint(base.x, base.z); // tâm — đúng hành vi cũ
-        p = { x: s2.x, z: s2.z, rd: 99, dPrev: 0, blk: 0 };
+        p = { x: s2.x, z: s2.z };
       }
       const L0 = Math.hypot(p.x - from.x, p.z - from.z) || 1;
       appDir = [(p.x - from.x) / L0, (p.z - from.z) / L0];
