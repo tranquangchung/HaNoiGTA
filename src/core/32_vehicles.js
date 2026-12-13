@@ -99,6 +99,7 @@ export function collideCircle(st, radius, out) {
   // y (undefined) always block — back-compat for {x0..}/{minX..} shapes.
   const ey0 = st.y || 0, ey1 = ey0 + 1.7;
   let hit = 0;
+  let touch = 0;   // F4-W1: depth of a RESTING contact (pushed out, vn >= 0)
   // the carriageway is always passable: a building box must never block a road
   const roads = _world.roads;
   const onRoad = boxes.length > 0 && !!(roads && roads.onRoad && roads.onRoad(st.x, st.z));
@@ -139,6 +140,19 @@ export function collideCircle(st, radius, out) {
         if (out) {
           out.kind = (b.y1 === undefined || b.y1 >= 1.7) ? 'wall' : 'prop';
           out.x = st.x; out.z = st.z; out.speed = imp; out.nx = nx; out.nz = nz;
+        }
+      }
+    } else {
+      // F4-W1: resting contact - the box already pushed the rider out, so nothing is
+      // moving INTO it (vn >= 0) and no impact is recorded. Deepest one wins; speed = 0
+      // keeps every consequence path inert (applyImpact returns at speed <= 1.0).
+      const pen = radius - d;
+      if (pen > touch) {
+        touch = pen;
+        if (out) {
+          out.kind = (b.y1 === undefined || b.y1 >= 1.7) ? 'wall' : 'prop';
+          out.x = st.x; out.z = st.z; out.speed = 0; out.nx = nx; out.nz = nz;
+          out.touch = pen;
         }
       }
     }
@@ -286,6 +300,24 @@ function buildVehicle(type, opts) {
     const hitInfo = { kind: 'wall', speed: 0, x: st.x, z: st.z };
     const impact = collideCircle(st, def.r, hitInfo);
     st._hit = impact > 0 ? hitInfo : null;
+    // F4-W1 (wedge m272-487): a resting contact leaves impact == 0, so st._hit stays
+    // null and the wall-crawl in the steering block above never arms - the rider holds
+    // full throttle into the corner and creeps at 0.2-0.4 m/s (the probe's KET window).
+    // That block cannot see this contact: st._hit is consumed and nulled by
+    // 30_player.js at the end of the frame, and this frame's collision runs after it.
+    // So escape from here, where the contact is fresh. st.heading is re-read at the top
+    // of the next update(), which lands the swing in motion. Position and velocity are
+    // untouched and the return value is unchanged, so the on-foot path, applyImpact()
+    // and onCrash() all keep exactly the inputs they have today.
+    if (impact <= 0 && th > 0 && hitInfo.touch > 0) {
+      const wx = Math.sin(st.heading), wz = Math.cos(st.heading);
+      if (wx * hitInfo.nx + wz * hitInfo.nz < 0) {   // nose points into the box
+        let dir = vt > 0.05 ? 1 : vt < -0.05 ? -1 : 0;
+        if (dir === 0) dir = ((((Math.round(hitInfo.nx * 1e3) * 73856093) ^ (Math.round(hitInfo.nz * 1e3) * 19349663)) >>> 0) % 2) ? 1 : -1;
+        st.heading += dir * 1.6 * dt;
+      }
+      st._sfwF = 0.15;   // bars stay effective at creeping speed (same latch as above)
+    }
     if (impact > 6 && opts.onCrash) opts.onCrash(impact);
 
     // knockables (stools / fruit carts)
