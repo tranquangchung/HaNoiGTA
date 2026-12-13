@@ -1499,10 +1499,16 @@ export async function buildOsmCity(THREE, opts) {
     for (const k of Array.from(loadedKeys)) {
       const rec = tiles.get(k);
       const dd = Math.max(Math.abs(rec.i - ci), Math.abs(rec.j - cj));
-      // [F4] ring hysteresis (dd > UNLOAD_R) OR: outside the load window AND its box is farther
-      // than KEEP_EDGE m from the camera => dispose the far tile instead of keeping it resident.
-      if (dd > UNLOAD_R || (pu05Norm && pu05Moved && dd > LOAD_R)
-        || (dd > LOAD_R && edgeDist(rec, cx, cz) > KEEP_EDGE)) { unloadTile(k); pu05Un++; continue; } // [PU05] ring flush
+      // [F4] ring hysteresis (dd > UNLOAD_R), the one-shot boot->attach ring flush, OR: outside
+      // the load window AND its box farther than KEEP_EDGE m => dispose instead of keep resident.
+      // The distance rule is deliberately NOT counted in pu05Un: it fires a tile or two at a time
+      // while walking, and >= 3 unloads in one call arms the canonical kit episode (prune RECENT +
+      // rebuild every resident kit) — that would turn each tile crossing into a full-kit rebuild
+      // hitch, the opposite of the perf goal. Mass unloads (ring flush, teleport) still count, so
+      // the PU05 invariant "any mass unload => canonical rebuild" is untouched.
+      const ringOut = dd > UNLOAD_R || (pu05Norm && pu05Moved && dd > LOAD_R);
+      const farOut = !ringOut && dd > LOAD_R && edgeDist(rec, cx, cz) > KEEP_EDGE;
+      if (ringOut || farOut) { unloadTile(k); if (ringOut) pu05Un++; continue; } // [PU05] ring flush
       // street dressing (signs, shopfronts, balconies, tanks) only on the 3x3 tiles
       // around the camera: it is most of the triangles and invisible from afar
       const near = dd <= 1;
