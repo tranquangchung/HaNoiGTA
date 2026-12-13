@@ -590,6 +590,28 @@ export async function buildOsmCity(THREE, opts) {
   const rng = opts.rng || mulberry32(11);
   const lowfx = typeof location !== 'undefined' && new URLSearchParams(location.search).has('lowfx');
   const LOAD_R = lowfx ? 1 : 2, UNLOAD_R = lowfx ? 2 : 3;
+  // [F4/pz14] "dispose ô xa": the UNLOAD_R hysteresis keeps one extra ring resident on top of
+  // the load window — ceiling 5x5=25 tiles at lowfx (window 9), 7x7=49 at full fx (window 25);
+  // a 25-minute walk actually reaches ~12 and ~30-35, and the ring never shrinks afterwards, so
+  // renderer.info grew with distance travelled while fps fell with it (pz14: geo +150%, tex +275%,
+  // ~3000 calls over 25 min). The extra ring starts at 500 m, where FogExp2(0.0013) has washed
+  // out ~34% of the silhouette, ~50% at 620 m and ~82% at 1 km: it buys little visibility for
+  // up to 2.8x the resident set.
+  // Cap the resident set by WORLD DISTANCE too: a tile outside the load window survives only while
+  // the camera is within KEEP_EDGE m of its box, so tiles ahead of the walk stay loaded and the
+  // ones left behind are disposed. KEEP_EDGE is below the guaranteed minimum box distance of the
+  // first ring outside the window (dd == LOAD_R+1 => at least 500 m at lowfx, 1000 m at full fx),
+  // so the rule disposes exactly that ring and nothing closer: the player can never be inside or
+  // within 1 km of an evicted tile (no clip / no fall), and an evicted tile is outside `want`
+  // (dd > LOAD_R) so it is never reloaded until the camera moves => no thrash. Pure function of
+  // camera position (no wall clock) => the PU05 reload-determinism episode still sees the same
+  // resident set for the same path; tiles inside the LOAD_R window are never evicted by this rule.
+  const KEEP_EDGE = lowfx ? 620 : 900;
+  const edgeDist = (rec, cx, cz) => {
+    const dx = Math.max(rec.i * TILE - cx, 0, cx - (rec.i + 1) * TILE);
+    const dz = Math.max(rec.j * TILE - cz, 0, cz - (rec.j + 1) * TILE);
+    return Math.sqrt(dx * dx + dz * dz);
+  };
   const get = (f) => fetch('assets/osm/' + f).then((r) => {
     if (!r.ok) throw new Error('osm: cannot load ' + f + ' (HTTP ' + r.status + ')');
     return r.json();
@@ -1292,8 +1314,15 @@ export async function buildOsmCity(THREE, opts) {
         kitP.then((kit) => {
           kitPending--;
           const r0 = tiles.get(key);
-          // stale (unloaded/reloaded/failed): cached geos stay shared, mesh GCs
-          if (!r0 || r0.dead || !r0.loaded || !r0.group || r0.kitGen !== gen) return;
+          // stale (unloaded/reloaded/failed). HF05: the merged kit geometry is
+          // PER-TILE, not module-cached, so no one else can dispose it — free it
+          // here instead of leaking one geometry (+ its instance buffers) per
+          // orphaned kit build. A newer load for the same key builds its own kit.
+          if (!r0 || r0.dead || !r0.loaded || !r0.group || r0.kitGen !== gen) {
+            if (kit && kit.meshes) for (const m of kit.meshes) { if (m.isInstancedMesh) m.dispose(); }
+            if (kit && kit.geos) for (const g of kit.geos) g.dispose();
+            return;
+          }
           r0.kit = kit; // [PU05-fix2] keep for the canonical rebuild episode
           if (kit && kit.meshes) for (const m of kit.meshes) {
             m.userData.pu05kit = true;
@@ -1474,7 +1503,16 @@ export async function buildOsmCity(THREE, opts) {
     for (const k of Array.from(loadedKeys)) {
       const rec = tiles.get(k);
       const dd = Math.max(Math.abs(rec.i - ci), Math.abs(rec.j - cj));
-      if (dd > UNLOAD_R || (pu05Norm && pu05Moved && dd > LOAD_R)) { unloadTile(k); pu05Un++; continue; } // [PU05] ring flush
+      // [F4] ring hysteresis (dd > UNLOAD_R), the one-shot boot->attach ring flush, OR: outside
+      // the load window AND its box farther than KEEP_EDGE m => dispose instead of keep resident.
+      // The distance rule is deliberately NOT counted in pu05Un: it fires a tile or two at a time
+      // while walking, and >= 3 unloads in one call arms the canonical kit episode (prune RECENT +
+      // rebuild every resident kit) — that would turn each tile crossing into a full-kit rebuild
+      // hitch, the opposite of the perf goal. Mass unloads (ring flush, teleport) still count, so
+      // the PU05 invariant "any mass unload => canonical rebuild" is untouched.
+      const ringOut = dd > UNLOAD_R || (pu05Norm && pu05Moved && dd > LOAD_R);
+      const farOut = !ringOut && dd > LOAD_R && edgeDist(rec, cx, cz) > KEEP_EDGE;
+      if (ringOut || farOut) { unloadTile(k); if (ringOut) pu05Un++; continue; } // [PU05] ring flush
       // street dressing (signs, shopfronts, balconies, tanks) only on the 3x3 tiles
       // around the camera: it is most of the triangles and invisible from afar
       const near = dd <= 1;
