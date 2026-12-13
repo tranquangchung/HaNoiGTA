@@ -99,6 +99,7 @@ export function collideCircle(st, radius, out) {
   // y (undefined) always block — back-compat for {x0..}/{minX..} shapes.
   const ey0 = st.y || 0, ey1 = ey0 + 1.7;
   let hit = 0;
+  let touch = 0;   // F4-W1: depth of a RESTING contact (pushed out, vn >= 0)
   // the carriageway is always passable: a building box must never block a road
   const roads = _world.roads;
   const onRoad = boxes.length > 0 && !!(roads && roads.onRoad && roads.onRoad(st.x, st.z));
@@ -139,6 +140,19 @@ export function collideCircle(st, radius, out) {
         if (out) {
           out.kind = (b.y1 === undefined || b.y1 >= 1.7) ? 'wall' : 'prop';
           out.x = st.x; out.z = st.z; out.speed = imp; out.nx = nx; out.nz = nz;
+        }
+      }
+    } else {
+      // F4-W1: resting contact - the box already pushed the rider out, so nothing is
+      // moving INTO it (vn >= 0) and no impact is recorded. Deepest one wins; speed = 0
+      // keeps every consequence path inert (applyImpact returns at speed <= 1.0).
+      const pen = radius - d;
+      if (pen > touch) {
+        touch = pen;
+        if (out) {
+          out.kind = (b.y1 === undefined || b.y1 >= 1.7) ? 'wall' : 'prop';
+          out.x = st.x; out.z = st.z; out.speed = 0; out.nx = nx; out.nz = nz;
+          out.touch = pen;
         }
       }
     }
@@ -239,11 +253,21 @@ function buildVehicle(type, opts) {
     const sf = clamp(Math.abs(vl) / 5, 0, 1) * (1 - 0.32 * clamp(Math.abs(vl) / tun.v, 0, 1));
     // nose against a wall: the bars can still be turned, and it swings along the wall
     const wall = st._hit && st._hit.kind === 'wall' && Math.abs(vl) < 4 ? st._hit : null;
-    const sfw = wall && Math.abs(sr) > 0.1 ? Math.max(sf, 0.4) : sf;
+    if (wall) st._sfwF = 0.15; else st._sfwF = Math.max(0, (st._sfwF || 0) - dt);
+    const sfw = (st._sfwF > 0 || (wall && Math.abs(sr) > 0.1)) ? Math.max(sf, 0.4) : sf;
     if (wall && th > 0) {
       const hx = Math.sin(st.heading), hz = Math.cos(st.heading);
       const side = hz * wall.nx - hx * wall.nz;       // which way the wall runs
-      if (Math.abs(side) > 0.35) st.heading += (side > 0 ? 1 : -1) * (hx * wall.nx + hz * wall.nz < 0 ? 1.6 : 0) * dt;
+      if (Math.abs(vl) < 1.5) {
+        // C1b (DP 17:22Z): low-speed wall crawl -> drop |side| dead-zone gate; swing
+        // direction = sign(vt), stable per-wall-face hash when |vt| ~ 0 (F4 43e: a
+        // position hash flips every 0.5 m cell -> heading wobble instead of escape).
+        let dir = vt > 0.05 ? 1 : vt < -0.05 ? -1 : 0;
+        if (dir === 0) dir = ((((Math.round(wall.nx * 1e3) * 73856093) ^ (Math.round(wall.nz * 1e3) * 19349663)) >>> 0) % 2) ? 1 : -1;
+        st.heading += dir * (hx * wall.nx + hz * wall.nz < 0 ? 1.6 : 0) * dt;
+      } else if (Math.abs(side) > 0.35) {
+        st.heading += (side > 0 ? 1 : -1) * (hx * wall.nx + hz * wall.nz < 0 ? 1.6 : 0) * dt;
+      }
     }
     const drifting = br > 0.1 && Math.abs(sr) > 0.25 && Math.abs(vl) > 4;
     const steerK = tun.tr * (drifting ? 1.55 : 1);
@@ -276,6 +300,45 @@ function buildVehicle(type, opts) {
     const hitInfo = { kind: 'wall', speed: 0, x: st.x, z: st.z };
     const impact = collideCircle(st, def.r, hitInfo);
     st._hit = impact > 0 ? hitInfo : null;
+    // F4-W1 (wedge m272-487): a resting contact leaves impact == 0, so st._hit stays
+    // null and the wall-crawl in the steering block above never arms - the rider holds
+    // full throttle into the corner and creeps at 0.2-0.4 m/s (the probe's KET window).
+    // That block cannot see this contact: st._hit is consumed and nulled by
+    // 30_player.js at the end of the frame, and this frame's collision runs after it.
+    // So escape from here, where the contact is fresh. st.heading is re-read at the top
+    // of the next update(), which lands the swing in motion. Position and velocity are
+    // untouched and the return value is unchanged, so the on-foot path, applyImpact()
+    // and onCrash() all keep exactly the inputs they have today.
+    if (th > 0 && (impact > 0 || hitInfo.touch > 0) && st.speed < 1.5) {
+      // F4-W2: 0.35 s of continuous slow contact with the throttle held is a wedge,
+      // not driving (30_player.js:1079 corner-pinball). Normal riding never gets here.
+      const gt = st._grindT = (st._grindT || 0) + dt;
+      if (gt > 0.35 && !(st._back > 0)) {
+        const wx = Math.sin(st.heading), wz = Math.cos(st.heading);
+        if (wx * hitInfo.nx + wz * hitInfo.nz < 0) {   // nose points into the box
+          let dir = vt > 0.05 ? 1 : vt < -0.05 ? -1 : 0;
+          if (dir === 0) dir = ((((Math.round(hitInfo.nx * 1e3) * 73856093) ^ (Math.round(hitInfo.nz * 1e3) * 19349663)) >>> 0) % 2) ? 1 : -1;
+          st.heading += dir * 1.6 * dt;
+        }
+        st._sfwF = 0.15;   // bars stay effective at creeping speed (same latch as above)
+        if (gt > 1.2) {
+          // corner pin: sliding along this face does not free it, so back off along -n
+          // for 0.35 s and retry - the nose has swung meanwhile, so the next approach
+          // meets the wall on a different face.
+          st.vx = -hitInfo.nx * 1.6; st.vz = -hitInfo.nz * 1.6;
+          st._grindT = 0; st._back = 0.35;
+        } else {
+          // slide ALONG the wall face: the tangent is perpendicular to n, so the next
+          // frame's vn stays ~0 and the push-out cannot eat it. 1.1 m/s clears both
+          // probe thresholds (spd >= 0.5, movedW >= 2 m per 5 s window).
+          const tx = -hitInfo.nz, tz = hitInfo.nx;
+          const sg = (st.vx * tx + st.vz * tz) >= 0 ? 1 : -1;
+          st.vx = tx * sg * 1.1; st.vz = tz * sg * 1.1;
+        }
+      }
+    } else {
+      st._grindT = 0; st._back = 0;
+    }
     if (impact > 6 && opts.onCrash) opts.onCrash(impact);
 
     // knockables (stools / fruit carts)

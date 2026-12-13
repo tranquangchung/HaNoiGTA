@@ -348,7 +348,26 @@ function faceFront(m) {
 // caller (sliceBuild/runSlices) can pause on; house/district builders take hc
 // (initial chunk size) and self-chunk + yield between chunks. hc = 0 = fully
 // synchronous single pass (boot path + compat wrapper below).
+// v11/F2 r9: set by buildOsmCity to its islGrid (dry-land carve-out grid for
+// isWater). Tile passes harvest kind=bridge deck rings into it: the Huc-bridge
+// deck is an OSM building footprint (kind=bridge, tile 0,-1) lying on the lake
+// ring, and the landmarks-islands carve-out masks only the first ~4 m of its
+// 50.7 m span, so 11 deck points still read isWater()=true and the water-net
+// can drown a rider standing on the deck (pz13). Boot tiles (3x3 around spawn)
+// are awaited before the ready-gate, so probe-visible isWater() is
+// deterministic; tiles streamed later top the grid up the same way.
+let islGridRef = null;
+
 function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
+  if (islGridRef) for (const b of data.buildings || []) { // v11/F2 r9: bridge-deck dry carve-out
+    if (!b || b.kind !== 'bridge' || !Array.isArray(b.ring)) continue;
+    let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
+    for (const p of b.ring) {
+      if (p[0] < minx) minx = p[0]; if (p[0] > maxx) maxx = p[0];
+      if (p[1] < minz) minz = p[1]; if (p[1] > maxz) maxz = p[1];
+    }
+    if (maxx > minx) gridAdd(islGridRef, 250, minx, minz, maxx, maxz, b.ring);
+  }
   const group = new THREE.Group();
   const meshes = [];
   const add = (A, mat, noCast) => {
@@ -802,10 +821,30 @@ export async function buildOsmCity(THREE, opts) {
     }
     if (maxx > minx) gridAdd(wGrid, 250, minx, minz, maxx, maxz, w);
   }
+  // v11/F2: the Hoan Kiem islands are DRY land sitting inside the lake ring —
+  // without this carve-out isWater() is true on the island (lake ring #107
+  // fully contains isl0), so the water-net bleeds a rider standing on solid
+  // ground at the Huc-bridge island end. Islands come from landmarks.json
+  // top-level `islands` (same rings buildIcons draws as land).
+  const islGrid = new Map();
+  for (const r of (lmData && lmData.islands) || []) {
+    if (!Array.isArray(r) || !Array.isArray(r[0])) continue;
+    let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
+    for (const p of r) {
+      if (p[0] < minx) minx = p[0]; if (p[0] > maxx) maxx = p[0];
+      if (p[1] < minz) minz = p[1]; if (p[1] > maxz) maxz = p[1];
+    }
+    if (maxx > minx) gridAdd(islGrid, 250, minx, minz, maxx, maxz, r);
+  }
+  islGridRef = islGrid; // v11/F2 r9: tile passes push kind=bridge deck rings in here
   function isWater(x, z) {
     const cell = gridGet(wGrid, 250, x, z);
     if (!cell) return false;
-    for (const w of cell) if (ptInRing(x, z, w.ring)) return true;
+    for (const w of cell) if (ptInRing(x, z, w.ring)) {
+      const ic = gridGet(islGrid, 250, x, z);
+      if (ic) for (const r of ic) if (ptInRing(x, z, r)) return false; // dry island
+      return true;
+    }
     return false;
   }
 
@@ -927,11 +966,13 @@ export async function buildOsmCity(THREE, opts) {
     const nx = -(dz / L), nz = dx / L;
     const yAt = (t) => 0.55 + 2.4 * Math.sin(Math.PI * t) + 0.2; // walkway top
     const bow = L * 0.03;
+    const off = (t) => bow * Math.sin(Math.PI * t);               // F2: bowed centreline — walkway segs must follow the SAME arc the rail colliders use, else the s=-1 rail crosses the vehicle band mid-span and a throttled scooter crawls 0.4-0.9 m/s for 46 m (pz13 STUCK)
     for (let i = 0; i < 12; i++) {                                // walkable arch
       const t0 = i / 12, t1 = (i + 1) / 12;
+      const o0 = off(t0), o1 = off(t1);
       bridgeSegs.push({
-        ax: A[0] + dx * t0, az: A[1] + dz * t0,
-        bx: A[0] + dx * t1, bz: A[1] + dz * t1,
+        ax: A[0] + dx * t0 + nx * o0, az: A[1] + dz * t0 + nz * o0,
+        bx: A[0] + dx * t1 + nx * o1, bz: A[1] + dz * t1 + nz * o1,
         ay: yAt(t0), by: yAt(t1), w: 2.6,
       });
     }
@@ -1164,7 +1205,13 @@ export async function buildOsmCity(THREE, opts) {
     // nearest radius first, and the spot 1.5 m beyond it must be dry too so
     // the player is not left on a 0.5 m sliver. Water wider than 25 m keeps
     // the old behaviour (no dry spot within range).
-    if (isWater(bx, bz)) {
+    // F2/pz13 (2026-12-13): exactly ON the ring the crossing-number test is
+    // ambiguous — isWater(bx,bz) can return FALSE, which skipped the fan and
+    // handed back the input point itself (probe: shoreNear(81.03,-139.98) ->
+    // (81.0,-140.0), 0.03 m away; the water net re-fired every frame ->
+    // drown loop). Run the fan whenever the INPUT is water too, so a bail
+    // from a waterline point still lands dry.
+    if (isWater(x, z) || isWater(bx, bz)) {
       fan: for (const r of [1, 2, 3, 5, 8, 12, 18, 25]) {
         for (let a = 0; a < 16; a++) {
           const ang = (a * Math.PI) / 8;
