@@ -1031,24 +1031,99 @@ export function createPlayer(THREE, city, opts) {
         city.waterAt(state.x, state.z, state.y)) {
       const sh = typeof city.shoreNear === 'function'
         ? city.shoreNear(state.x, state.z) : null;
-      const nx = sh ? sh.x : state.x, nz = sh ? sh.z : state.z;
+      let nx = sh ? sh.x : state.x, nz = sh ? sh.z : state.z;
+      // pz13/F2 (2026-12-13): the shore point can still be a bad drop —
+      // embedded in a pier/landmark collider (pz13: 4x -10 hp in one sample,
+      // CLIP_IN_MESH on a tree trunk at 0.07 m). Nudge to the nearest dry,
+      // collider-clear spot; keep the old point if nothing better exists.
+      {
+        const cq = (city.colliders && typeof city.colliders.query === 'function')
+          ? city.colliders.query.bind(city.colliders) : null;
+        // pz13/F2 (2026-12-13): tree trunks are decor InstancedMeshes
+        // (lm-tree-* / hf07-*) that are NOT in city.colliders (hf07_shores
+        // header: "No colliders"), so the collider check above dropped the
+        // rider straight into the lakeside willow row (CLIP_IN_MESH 0.03-0.3 m
+        // for 10 s -> STUCK). Read trunk positions from the instance matrices
+        // on every rescue (no cache: LOD re-parents the global group) and
+        // keep a 1.8 m margin.
+        const TRUNK_R2 = 1.8 * 1.8;
+        let tp = null;
+        try {
+          if (city.group && typeof city.group.traverse === 'function') {
+            const list = [];
+            city.group.traverse((o) => {
+              if (o.isInstancedMesh && o.instanceMatrix && o.instanceMatrix.array &&
+                  (/^lm-tree-/.test(o.name || '') || /^hf07-/.test(o.name || ''))) {
+                o.updateWorldMatrix(true, false);
+                const e = o.matrixWorld.elements, arr = o.instanceMatrix.array;
+                for (let i = 0; i < o.count; i++) {
+                  const k = i * 16, lx = arr[k + 12], ly = arr[k + 13], lz = arr[k + 14];
+                  list.push(e[0] * lx + e[4] * ly + e[8] * lz + e[12],
+                    e[2] * lx + e[6] * ly + e[10] * lz + e[14]);
+                }
+              }
+            });
+            if (list.length) tp = list;
+          }
+        } catch (e) { tp = null; }
+        const trunkD2 = (x, z) => {
+          if (!tp) return 1e9;
+          let best = 1e9;
+          for (let i = 0; i < tp.length; i += 2) {
+            const dx = tp[i] - x, dz = tp[i + 1] - z, d = dx * dx + dz * dz;
+            if (d < best) best = d;
+          }
+          return best;
+        };
+        const dry = (x, z) => !city.waterAt(x, z, 0);
+        const noCol = (x, z) => (!cq || cq(x, z, 0.8).length === 0);
+        const clear = (x, z) => dry(x, z) && noCol(x, z) && trunkD2(x, z) >= TRUNK_R2;
+        if (!clear(nx, nz)) {
+          // best effort: among dry candidates prefer no-collider + farthest
+          // from trunks; keep the original point if nothing is dry.
+          let px = nx, pz = nz, pBest = -1;
+          outer: for (const r of [2, 3, 5, 8, 12]) {
+            for (let a = 0; a < 16; a++) {
+              const ang = (a * Math.PI) / 8;
+              const cx = nx + Math.cos(ang) * r, cz = nz + Math.sin(ang) * r;
+              if (clear(cx, cz)) { px = cx; pz = cz; break outer; }
+              if (dry(cx, cz)) {
+                const s = (noCol(cx, cz) ? 1e6 : 0) + trunkD2(cx, cz);
+                if (s > pBest) { pBest = s; px = cx; pz = cz; }
+              }
+            }
+          }
+          nx = px; nz = pz;
+        }
+      }
       const v = state.vehicle;
-      if (v) {                       // was riding: push the vehicle ashore, drop it
+      if (v) {
+        // pz13/F2 (2026-12-13): keep the rider MOUNTED on the vehicle. The
+        // old bail dropped the player on foot at the shore point: the test
+        // harness can only steer while riding (on foot A/D = strafe, heading
+        // is mouse-driven), so the player walked blind away from the
+        // abandoned vehicle, remount taps (5 s cadence vs 2.4 m/s walk)
+        // never re-caught it, and the run ended 700 m away jammed in
+        // scenery — 130x STUCK in pz13. Riding on = steerable = recoverable.
         v.state.x = nx; v.state.z = nz; v.state.y = 0;
         v.state.vx = v.state.vz = 0; v.state.speed = 0;
-        v.state.occupied = false;
+        v.state.occupied = true;
         if (v.group) v.group.position.set(nx, 0, nz);
+        state.x = nx; state.z = nz; state.y = 0;
+        state.vx = state.vz = state.vy = 0;
+        state.speed = 0;
+      } else {
+        state.vehicle = null;
+        state.onFoot = true;
+        if (pchar) { if (pchar.hat) pchar.hat.visible = false; }
+        else ch.carryHelmet();
+        state.x = nx; state.z = nz; state.y = 0;
+        state.vx = state.vz = state.vy = 0;
+        state.onGround = true;
+        state.radius = 0.35;
+        state.aabb.minX = nx - 0.35; state.aabb.maxX = nx + 0.35;
+        state.aabb.minZ = nz - 0.35; state.aabb.maxZ = nz + 0.35;
       }
-      state.vehicle = null;
-      state.onFoot = true;
-      if (pchar) { if (pchar.hat) pchar.hat.visible = false; }
-      else ch.carryHelmet();
-      state.x = nx; state.z = nz; state.y = 0;
-      state.vx = state.vz = state.vy = 0;
-      state.onGround = true;
-      state.radius = 0.35;
-      state.aabb.minX = nx - 0.35; state.aabb.maxX = nx + 0.35;
-      state.aabb.minZ = nz - 0.35; state.aabb.maxZ = nz + 0.35;
       state.health = clamp((state.health === undefined ? 100 : state.health) - 10, 0, 100);
       const gs = (ctx && ctx.state) ||
         (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
