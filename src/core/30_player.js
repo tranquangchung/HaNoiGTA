@@ -995,24 +995,30 @@ export function createPlayer(THREE, city, opts) {
         // ~0 m/s, repeated -10..-20 impacts at 11-17 m/s, and the judge sees
         // frozen 5 s windows as STUCK (zone B: 5 deaths; b726: pinball).
         // Safety net: throttle + <0.5 m/s + static geometry contact for
-        // 3.5 s -> teleport to the nearest dry, collider-clear spot (<= 16 m),
+        // 2.5 s -> teleport to the nearest dry, collider-clear spot (<= 16 m),
         // rider stays mounted. Never fires on open ground (a red-light stop
         // has no collider within 1 m), never touches boats (onWater) and
         // never fires in water (the water net below owns that case).
         {
           const inWaterB = !!(city && typeof city.waterAt === 'function' &&
             city.waterAt(state.x, state.z, state.y));
+          // f2 r4: gate 1.5 m/s — probe6b/T2 show wall-grind crawls at 0.7 m/s
+          // (thrust balances friction), a <0.5 gate misses them forever; the
+          // bounce no longer hard-resets the timer (decay instead) so a scooter
+          // micro-bouncing off a wall still accumulates toward the break.
           const stuckNow = cmd.throttle > 0 && !v.onWater && !inWaterB &&
-            (vs.speed || 0) < 0.5 &&
+            (vs.speed || 0) < 1.5 &&
             city && city.colliders && typeof city.colliders.query === 'function' &&
             city.colliders.query(state.x, state.z, 1.0).length > 0;
           if (riding.bsx === undefined) { riding.bsx = state.x; riding.bsz = state.z; riding.bsT = 0; }
-          if (!stuckNow) { riding.bsT = 0; riding.bsx = state.x; riding.bsz = state.z; }
-          else if (Math.hypot(state.x - riding.bsx, state.z - riding.bsz) > 2) {
+          if (Math.hypot(state.x - riding.bsx, state.z - riding.bsz) > 2) {
             riding.bsx = state.x; riding.bsz = state.z; riding.bsT = 0;   // making progress
-          } else {
+          } else if (stuckNow) {
             riding.bsT += dt;
-            if (riding.bsT > 3.5) {
+          } else {
+            riding.bsT = Math.max(0, riding.bsT - dt * 0.5);              // brief bounces decay
+          }
+          if (riding.bsT > 2.5) {
               riding.bsT = 0; riding.bsx = state.x; riding.bsz = state.z;
               const dryB = (x, z) => !(city && typeof city.waterAt === 'function' &&
                 city.waterAt(x, z, 0));
@@ -1039,7 +1045,6 @@ export function createPlayer(THREE, city, opts) {
                   'breaks', gsB ? gsB.stuckBreaks : '?');
                 player.camera.snap = true;
               }
-            }
           }
         }
         // Rider sits on the seat anchor. 35_chars.js retargets clips to
