@@ -912,11 +912,13 @@ export async function buildOsmCity(THREE, opts) {
     const nx = -(dz / L), nz = dx / L;
     const yAt = (t) => 0.55 + 2.4 * Math.sin(Math.PI * t) + 0.2; // walkway top
     const bow = L * 0.03;
+    const off = (t) => bow * Math.sin(Math.PI * t);               // F2: bowed centreline — walkway segs must follow the SAME arc the rail colliders use, else the s=-1 rail crosses the vehicle band mid-span and a throttled scooter crawls 0.4-0.9 m/s for 46 m (pz13 STUCK)
     for (let i = 0; i < 12; i++) {                                // walkable arch
       const t0 = i / 12, t1 = (i + 1) / 12;
+      const o0 = off(t0), o1 = off(t1);
       bridgeSegs.push({
-        ax: A[0] + dx * t0, az: A[1] + dz * t0,
-        bx: A[0] + dx * t1, bz: A[1] + dz * t1,
+        ax: A[0] + dx * t0 + nx * o0, az: A[1] + dz * t0 + nz * o0,
+        bx: A[0] + dx * t1 + nx * o1, bz: A[1] + dz * t1 + nz * o1,
         ay: yAt(t0), by: yAt(t1), w: 2.6,
       });
     }
