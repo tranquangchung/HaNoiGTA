@@ -163,7 +163,7 @@ function boxHas(it, x, y, z, m) {
 // solidRay (khong loc ten/loai mesh — ruling CLAUDE 14:02Z). Buoc R: ray tu
 // head ve camera, cham mat dat can nhat -> keo camera truoc no (margin 0.45 >
 // nguong ENCL 0.3 cua detector pz14_long.cjs:92-104). Buoc C: lai detector
-// 6 truc far 0.3 tai vi tri camera cuoi — con mat gan thi keo ve sat head
+// 6 truc far 0.65 (Fix 3e - margin probe cam_nhanh) tai vi tri camera cuoi — con mat gan thi keo ve sat head
 // (huong F5 14:12Z muc (1),(3): head trong solid -> bo qua, khong teleport).
 // Box REL11 (city.colliders) giu nguyen, lam bu cho InstancedMesh (F5 muc (4)).
 const SR_MARGIN = 0.45;
@@ -173,17 +173,25 @@ const SR_MARGIN = 0.45;
 // noi 0.33 m (helmet -0.20,0.30,-0.26 -> 0.33) + nguong ENCL 0.3 -> floor 0.65.
 // f8_camdbg1 15:35Z: 5 diem ENCL Lambert 0.284 = tu va vong co (camera keo ve 0.33).
 const SR_PERSONAL = 0.65;
+// [F8 v11fix 17:1xZ Fix 3e] Nguong far cua buoc C: 0.3 (giong he so detector
+// chinh thuc) -> 0.65 = margin ENCL cua probe cam_nhanh (F5 muc (d); DP 15:05Z
+// "2 bang nay tieu chi encl=0"). Ly do: rest3 (32 diem tinh, stage 3c) con
+// 1 ENCL tai villa 19.1,363.1 - hit truc a=0 dist 0.309 (vuot far 0.3 dung
+// 9mm) + a=23/45 dist 0.279/0.295 (duong cheo ma 6 truc khong thay). Keo
+// camera den khi 6 truc >= 0.65 thi probe sach, detector chinh thuc (far 0.3)
+// cang chac chan sach. Chi phi khung: 0 ray moi (van 6 tia, far dai hon).
+const SR_FAR = 0.65;
 const SR_DIRS = new Float64Array([1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1]);
 let srHitOut = null;
 function srRayClear(sr, x, y, z) {
   for (let i = 0; i < 6; i++) {
     const o = srHitOut || (srHitOut = {});
-    if (sr.rayHit(x, y, z, SR_DIRS[i * 3], SR_DIRS[i * 3 + 1], SR_DIRS[i * 3 + 2], 0.3, o)) return false;
+    if (sr.rayHit(x, y, z, SR_DIRS[i * 3], SR_DIRS[i * 3 + 1], SR_DIRS[i * 3 + 2], SR_FAR, o)) return false;
   }
   return true;
 }
 // [F8] Ket qua clearance cho mot phuong huong (rx,ry,rz) tu head: buoc R
-// (ray head->cam, margin 0.45) + buoc C (replica detector 6 truc far 0.3, keo
+// (ray head->cam, margin 0.45) + buoc C (replica detector 6 truc far 0.65 (Fix 3e), keo
 // toi 3 lan ve kMin). Tra ve k neu sach, null neu con bi chan o moi k.
 function srClearAt(sr, hx, hy, hz, rx, ry, rz, len, kMin) {
   const o = srHitOut || (srHitOut = {});
