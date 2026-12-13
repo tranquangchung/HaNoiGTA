@@ -210,6 +210,39 @@ function srClearAt(sr, hx, hy, hz, rx, ry, rz, len, kMin) {
   }
   return srRayClear(sr, hx - rx * k, hy + ry * k, hz - rz * k) ? k : null;
 }
+// [F8 sm45 fix] Last resort khi orbit (srClearAt, SR_FAR 0.65) khong tim ra
+// huong nao: sm45 DANG LAI XE 508.7,289.2 dir 00-1 (F3 17:48Z msg/F8.txt:129-136):
+// kep player-tuong 0.58 < SR_PERSONAL 0.65, tuong phang chan MOI azimuth giu
+// camera trong vong 0.65 mat tuong -> orbit null -> fallback cu giu kMin theo
+// huong bi chan = camera NAM TRONG kep (ray nam hit tuong 0.13 < 0.3 = ENCL,
+// chuoi 4 commit khong xoa). Per F3: dung giu kMin theo huong bi chan - flip
+// sang nua thoang (o day = Bac; s=0 = 180 do) roi azimuth gan nhat theo vong
+// 22.5 do. Tieu chi nhe hon (0.65 qua chat cho kep nay): corridor head->cam
+// sach (chan neu solid cat truoc camera) + box 6 truc tai camera far SR_MARGIN
+// 0.45 (nguong ENCL cua detector va probe la 0.3 -> margin 0.15). Ket qua cache
+// cung orbit trong orbCache nen chi phi khung khi bi ket gan 0.
+function srLastResort(sr, hx, hy, hz, dx, dy, dz, len, kMin) {
+  const o = srHitOut || (srHitOut = {});
+  for (let s = 0; s <= 8; s++) {
+    for (const sg of (s === 0 ? [1] : [1, -1])) {
+      const a = Math.PI + sg * s * Math.PI / 8, ca = Math.cos(a), sa = Math.sin(a);
+      const rx = dx * ca + dz * sa, rz = dz * ca - dx * sa;
+      for (let kk = 1, i = 0; i < 4; i++, kk *= 0.5) {
+        const kj = Math.max(kMin, kk);
+        // corridor head->camera: solid cat duong truoc camera -> bo qua k nay
+        if (sr.rayHit(hx, hy, hz, -rx / len, dy / len, -rz / len, kj * len, o) &&
+            o.t < kj * len - 0.05) continue;
+        let ok = true;
+        for (let d = 0; d < 6; d++) {
+          if (sr.rayHit(hx - rx * kj, hy + dy * kj, hz - rz * kj,
+              SR_DIRS[d * 3], SR_DIRS[d * 3 + 1], SR_DIRS[d * 3 + 2], SR_MARGIN, o)) { ok = false; break; }
+        }
+        if (ok) return { k: kj, dx: rx, dz: rz };
+      }
+    }
+  }
+  return null;
+}
 // [F8] Orbit fallback: khi khong k nao trong phuong huong goc sach (vi du
 // nguoi sat tuong 0.6 m - kep than vs tuong, f8_camdbg1 309.6,713.4 yaw=0),
 // xoay phuong huong quanh truc Y buoc +-22.5 do (toi da 180 do), k=1 truoc roi
@@ -250,10 +283,13 @@ function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t) {
             if (kj !== null) { val = { k: kj, dx: rx, dz: rz }; break; }
           }
         }
+        // [F8 sm45 fix] orbit null (tuong phang) -> srLastResort: flip nua
+        // thoang truoc, roi azimuth gan nhat (chi tiet o tren srLastResort).
+        if (val === null) val = srLastResort(sr, hx, hy, hz, dx, dy, dz, len, kMin);
         orbCache = { key, t, val };
       }
       if (val) { k = val.k; dx = val.dx; dz = val.dz; }
-      else k = kMin; // bat tai: giu camera ngoai vong can nhan (khong tu ENCL than)
+      else k = kMin; // bat tai tuyet doi: san nhan 0.65 (than player khong trong grid)
     }
   }
   if (k < kMin) k = kMin;
