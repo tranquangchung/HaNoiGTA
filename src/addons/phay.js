@@ -175,6 +175,14 @@ export function create(ctx) {
 
   // ---------------- input block (fuelsos-style, no pause) ----------------
   const MOVE_KEYS = ['f', 'b', 'left', 'right', 'run', 'brake', 'jump', 'enter', 'mouseDx', 'mouseDy'];
+  // FIX H: physical codes that mean "walk". Pressing one in the choose phase
+  // closes the modal (onDone fires, the mission talk continues) and lets the
+  // event through to core, so the movement applies on this very press. Without
+  // this the auto-deliver post screen traps the player: zeroInput() has already
+  // killed the held keys and the capture listener swallows every new press,
+  // while only Enter/Escape/digits close it (pz11 freeze: held=KeyW, input.f=0).
+  // ArrowUp/ArrowDown stay out — they navigate captions in the choose phase.
+  const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight']);
   function zeroInput() {
     const inp = ctx.input;
     if (!inp) return;
@@ -185,6 +193,10 @@ export function create(ctx) {
     if (!cur) return;
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;   // never steal typing
+    // FIX H: walk key during choose = player wants to move on — skip the post
+    // (Escape-equivalent: onDone still fires) and do NOT swallow, so main.js
+    // sees this keydown and the step already walks.
+    if (cur.phase === 'choose' && MOVE_CODES.has(e.code)) { closeModal(false); return; }
     e.preventDefault(); e.stopPropagation();                                // swallow: core + later addons stay blind
     if (e.repeat && e.code !== 'ArrowUp' && e.code !== 'ArrowDown') return;
     const n = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code];
