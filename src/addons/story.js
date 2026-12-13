@@ -1044,11 +1044,13 @@ export function create(ctx) {
     // Phây (addon song song) — luôn gọi có điều kiện; không có thì tự hiện thoại
     if (ctx.phay && ctx.phay.post) {
       try {
-        ctx.phay.post({
+        // FIX H: honour the return — post() returns false when there are no
+        // captions (no modal, onDone never fires); falling through to finish()
+        // keeps the mission talk alive instead of dead-ending in phase='post'.
+        if (ctx.phay.post({
           id: def.id, title: def.title, photo: null,
           captions: def.captions, onDone: finish,
-        });
-        return;
+        })) return;
       } catch (e) { /* rơi xuống finish */ }
     }
     finish();
