@@ -251,6 +251,30 @@ async function boot() {
       qs.has('demo') ? mod('./core/70_demo.js', 'demo') : Promise.resolve(null),
       mod('./world/27_props.js', 'props'), mod('./world/33_crowd.js', 'crowd'),
     ]);
+  // F7: start the character library (11M GLB + retarget) concurrently with the OSM
+  // build — its fetch/parse overlap buildOsmCity CPU time. Awaited at its original
+  // spot (before createPlayer, which spawns riders via getLib()).
+  const charLibP = (async () => {
+    const m = await mod('./world/35_chars.js', 'chars');
+    if (m) { try { await m.loadCharLib(THREE); } catch (e) { console.warn('charlib load failed', e); } }
+    return m;
+  })();
+  // F7: kick post-processing, mission-menu and the whole addon import chain
+  // concurrently with the OSM build. Fetch+eval overlap buildOsmCity CPU time,
+  // so each await below resolves as a microtask instead of opening a
+  // multi-second window in which rAF frames let tile streaming steal the boot
+  // critical path. Creates still run at the original spots, in the same order.
+  const postP = !lowfx
+    ? import('./fx/28_post.js').catch((e) => { console.warn('[main] post-processing off:', e.message); return null; })
+    : Promise.resolve(null);
+  const mmP = import('./ui/51_mmenu.js').catch((e) => { console.warn('[main] mission menu off:', e.message); return null; });
+  const osmOff = new Set(['boats', 'pursuit', 'metro', 'dressing', 'festival', 'life']);
+  const addP = import('./addons/index.js').then(async (mA) => {
+    const names = mA.ADDONS.filter((n) => !(osmMode && osmOff.has(n)));
+    const mods = await Promise.all(names.map((n) => import(`./addons/${n}.js`)
+      .catch((e) => { console.warn('[main] addon off:', n, '-', e.message); return null; })));
+    return { names, mods };
+  }).catch((e) => { console.warn('[main] addons off:', e.message); return null; });
   if (osmMode) {
     try {
       const mOsm = await import('./world/osm/index.js');
@@ -267,10 +291,8 @@ async function boot() {
   }
   // round 4: CC0 character library (Quaternius GLB + UAL retargeted anims).
   // Must load BEFORE crowd/player so they can spawn real characters via getLib().
-  const mChars = await mod('./world/35_chars.js', 'chars');
-  if (mChars) {
-    try { await mChars.loadCharLib(THREE); } catch (e) { console.warn('charlib load failed', e); }
-  }
+  // F7: kicked off with the OSM build above; await here (order unchanged).
+  const mChars = await charLibP;
   // pedestrians + motorbike swarm + sidewalk clutter (round-3 BỔ SUNG)
   if (mCrowd && ctx.city && !osmMode) {
     ctx.crowd = mCrowd.buildCrowd(THREE, ctx.city, {});
@@ -285,8 +307,8 @@ async function boot() {
   // post-processing (skipped on lowfx); failure degrades to direct rendering
   if (!lowfx) {
     try {
-      const mPost = await import('./fx/28_post.js');
-      ctx.post = mPost.buildPost(THREE, renderer, scene, camera);
+      const mPost = await postP;
+      if (mPost) ctx.post = mPost.buildPost(THREE, renderer, scene, camera);
     } catch (e) { console.warn('[main] post-processing off:', e.message); }
   }
   // traffic + player groups are world-space: without scene.add they never render
@@ -320,20 +342,23 @@ async function boot() {
   // mission menu (story batch 2026-12-09): DOM overlay, self-pausing; needs ctx.missions + hud
   // (pure DOM, no coordinates — also runs under ?map=osm)
   try {
-    const mMM = await import('./ui/51_mmenu.js');
+    const mMM = await mmP;
     if (mMM && mMM.createMissionMenu) ctx.mmenu = mMM.createMissionMenu(ctx);
   } catch (e) { console.warn('[main] mission menu off:', e.message); }
   try {
-    const mA = await import('./addons/index.js');
-    // coordinate-bound addons (hand-placed coords / hand-city layout) — off under ?map=osm
-    const osmOff = new Set(['boats', 'pursuit', 'metro', 'dressing', 'festival', 'life']);
-    for (const name of mA.ADDONS) {
-      if (osmMode && osmOff.has(name)) continue;
-      try {
-        const m = await import(`./addons/${name}.js`);
-        const a = m.create(ctx);
-        if (a) { a.id = a.id || name; addons.push(a); }
-      } catch (e) { console.warn('[main] addon off:', name, '-', e.message); }
+    // F7: the import chain (addons/index.js + every addon module) was kicked
+    // off with the OSM build above; create() still runs here in ADDONS order,
+    // and per-addon failures degrade exactly as before.
+    const mA = await addP;
+    if (mA) {
+      mA.mods.forEach((m, i) => {
+        const name = mA.names[i];
+        if (!m) return;
+        try {
+          const a = m.create(ctx);
+          if (a) { a.id = a.id || name; addons.push(a); }
+        } catch (e) { console.warn('[main] addon off:', name, '-', e.message); }
+      });
     }
   } catch (e) { console.warn('[main] addons off:', e.message); }
   // ?map=osm: the map's own UI addons (street minimap, street-name plates)

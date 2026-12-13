@@ -634,7 +634,13 @@ export async function buildOsmCity(THREE, opts) {
   setStreetIndex(stData); // street names -> per-street look profiles (profiles.js)
   setRoadGraph(graph); // TR01: feed the road graph to the trunk guard (strict w/2 test)
   setIconData(lmData); // real landmark footprints (tools/osm/landmarks.mjs)
-  const lmx = await buildAllLandmarkX(THREE, opts); // I03: hand-built landmarks hide the stand-ins under them
+  // F7: spawn point lets buildAllLandmarkX place far landmarks from META now and
+  // defer their GEOMETRY to idle slices (they are >300 m-culled at boot anyway).
+  const _sp = nav && nav.spawn;
+  const lmx = await buildAllLandmarkX(THREE, Object.assign({}, opts, {
+    spawnX: _sp && Number.isFinite(_sp.x) ? _sp.x : 0,
+    spawnZ: _sp && Number.isFinite(_sp.z) ? _sp.z : -260,
+  })); // I03: hand-built landmarks hide the stand-ins under them
   const lmxHit = (x, z) => lmx.placed.some((p) => {
     const c = p.collider;
     return x >= c[0][0] && x <= c[1][0] && z >= c[0][2] && z <= c[1][2];
@@ -1566,20 +1572,23 @@ export async function buildOsmCity(THREE, opts) {
   // [n03] landmarks_x: hard distance cull — hide lmx_* landmark groups beyond
   // LMX_R m (N03 task: cull landmarks beyond 300 m). Hysteresis band (show
   // < LMX_SHOW_R, hide > LMX_R) avoids per-frame flip-flop at the boundary.
-  // group.children order is aligned with lmx.placed (same success loop in
-  // buildAllLandmarkX); placed[i].x/z are world coords (lmx group sits at the
-  // osm root origin). Tradeoff: distant skyline silhouettes (>300 m) no
-  // longer render — N03 directive; colliders/physics unaffected.
+  // F7: cull reads placed[i].group (null until geometry is built — far landmark
+  // geometry is deferred to idle slices by buildAllLandmarkX/deferred());
+  // placed[i].x/z are world coords (lmx group sits at the osm root origin).
+  // Tradeoff: distant skyline silhouettes (>300 m) no longer render — N03
+  // directive; colliders/physics unaffected.
   const LMX_R = 300, LMX_SHOW_R = 260;
+  // F7: iterate placed[] via p.group (F7 defers far geometry, so group.children
+  // is no longer order-aligned with placed; p.group is null until built).
   function cullLandmarkX(cx, cz) {
     if (!lmx.group) return;
-    const ch = lmx.group.children, pl = lmx.placed;
-    const n = Math.min(ch.length, pl.length);
-    for (let i = 0; i < n; i++) {
-      const dx = pl[i].x - cx, dz = pl[i].z - cz;
+    for (const p of lmx.placed) {
+      const g = p.group;
+      if (!g) continue;
+      const dx = p.x - cx, dz = p.z - cz;
       const d2 = dx * dx + dz * dz;
-      if (ch[i].visible) { if (d2 > LMX_R * LMX_R) ch[i].visible = false; }
-      else if (d2 < LMX_SHOW_R * LMX_SHOW_R) ch[i].visible = true;
+      if (g.visible) { if (d2 > LMX_R * LMX_R) g.visible = false; }
+      else if (d2 < LMX_SHOW_R * LMX_SHOW_R) g.visible = true;
     }
   }
 
@@ -1606,6 +1615,7 @@ export async function buildOsmCity(THREE, opts) {
     lod.update(camPos.x, camPos.z);
     if (!lodOn) cullDetail(camPos.x, camPos.z);
     cullLandmarkX(camPos.x, camPos.z); // [n03] 300 m landmark cull
+    if (lmx.deferred) lmx.deferred(camPos.x, camPos.z, 30); // F7: build far landmark geometry in idle slices
     if (mats.__decor && mats.__decor.poolSync) mats.__decor.poolSync(camPos.x, camPos.z); // N04: pool membership = distance cull (both lod modes)
     if (mats.__street) mats.__street.tick(camPos.x, camPos.z, t);
     driveNight(nightU.winNight.value); // lamp globes follow the same night factor
