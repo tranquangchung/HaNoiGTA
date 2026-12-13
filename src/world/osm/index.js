@@ -787,10 +787,29 @@ export async function buildOsmCity(THREE, opts) {
     }
     if (maxx > minx) gridAdd(wGrid, 250, minx, minz, maxx, maxz, w);
   }
+  // v11/F2: the Hoan Kiem islands are DRY land sitting inside the lake ring —
+  // without this carve-out isWater() is true on the island (lake ring #107
+  // fully contains isl0), so the water-net bleeds a rider standing on solid
+  // ground at the Huc-bridge island end. Islands come from landmarks.json
+  // top-level `islands` (same rings buildIcons draws as land).
+  const islGrid = new Map();
+  for (const r of (lmData && lmData.islands) || []) {
+    if (!Array.isArray(r) || !Array.isArray(r[0])) continue;
+    let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
+    for (const p of r) {
+      if (p[0] < minx) minx = p[0]; if (p[0] > maxx) maxx = p[0];
+      if (p[1] < minz) minz = p[1]; if (p[1] > maxz) maxz = p[1];
+    }
+    if (maxx > minx) gridAdd(islGrid, 250, minx, minz, maxx, maxz, r);
+  }
   function isWater(x, z) {
     const cell = gridGet(wGrid, 250, x, z);
     if (!cell) return false;
-    for (const w of cell) if (ptInRing(x, z, w.ring)) return true;
+    for (const w of cell) if (ptInRing(x, z, w.ring)) {
+      const ic = gridGet(islGrid, 250, x, z);
+      if (ic) for (const r of ic) if (ptInRing(x, z, r)) return false; // dry island
+      return true;
+    }
     return false;
   }
 

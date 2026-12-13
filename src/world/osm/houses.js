@@ -481,7 +481,11 @@ function buildOne(b, S) {
   const kind = b.kind || 'yes';
   const area = ringArea(ring);
   const bb = ringBBox(ring);
-  if (S.colliders && (bb[1] - bb[0]) > 1.5 && (bb[3] - bb[2]) > 1.5)
+  // v11/F2 (F4 FINDING A): kind=bridge = the wooden HuongSon bridge way — the deck
+  // and railings come from landmarks.js; this tile collider was a solid 0..3m slab
+  // spanning the whole deck (only 1 such building in 4277 tiles; player stuck
+  // inside an invisible wall at the bridge end, y=1.8).
+  if (S.colliders && kind !== 'bridge' && (bb[1] - bb[0]) > 1.5 && (bb[3] - bb[2]) > 1.5)
     S.colliders.add([bb[0] + 0.25, 0, bb[2] + 0.25], [bb[1] - 0.25, h, bb[3] - 0.25], ring);
   const cx = (bb[0] + bb[1]) / 2, cz = (bb[2] + bb[3]) / 2;
   if (inGP12(cx, cz) && b.levels) b.gp12 = 1; // GP12: keep the exact OSM levels inside the corner window

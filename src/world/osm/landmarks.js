@@ -2355,7 +2355,27 @@ export function buildIcons(THREE, colliders, opt) {
   if ((f = F('ngocSon'))) {
     const fr = frame(f, true, [1, 0]);
     fr.y = 0.6; ngocSon(P, fr.W, fr.D); P.place(S, fr);
-    addCol('ngocSon', 10);
+    // v11/F2: the old full-ring collider (addCol 'ngocSon') stood as an invisible
+    // wall across the flat brick court — a scooter crossing the Huong Son bridge
+    // pinned on the ring edge east of the halls (pz13 stuck sample). Realigned to
+    // the two VISIBLE halls: court passable, hall walls solid. No hardcoded ids.
+    if (colliders) {
+      const cs = Math.cos(fr.ry), sn = Math.sin(fr.ry); // same transform as Parts.place
+      const hallCol = (lz, w, d) => { // local hall rect (front=+z) -> world poly collider
+        const hw = w / 2 + 0.25, hd = d / 2 + 0.25; // pad covers the lacquer facade
+        const poly = [];
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+        for (const [lx, lzz] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd], [-hw, -hd]]) {
+          const px = fr.x + lx * cs + lzz * sn, pz = fr.z - lx * sn + lzz * cs;
+          poly.push([Math.round(px * 100) / 100, Math.round(pz * 100) / 100]);
+          if (px < x0) x0 = px; if (px > x1) x1 = px;
+          if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
+        }
+        colliders.add([x0, 0, z0], [x1, 8, z1], poly);
+      };
+      hallCol(fr.D * 0.18, fr.W * 0.72, fr.D * 0.3);   // main hall (front, faces the bridge)
+      hallCol(-fr.D * 0.2, fr.W * 0.62, fr.D * 0.28);  // rear hall
+    }
     const isl = (LM.islands || []).find((r) => pip(f.x, f.z, r));
     if (isl) {
       const b = ringBB(isl);
