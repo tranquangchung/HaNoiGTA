@@ -757,7 +757,9 @@ export async function buildOsmCity(THREE, opts) {
   const colliders = new SpatialHash(24);
 
   // [F8/F3 v11fix] Luoi tam giac XZ cho co che chung camera-vs-mesh (CLAUDE
-  // 14:02Z: khong loc ten/loai; InstancedMesh loai tru -> camCols boxes phu).
+  // 14:02Z: khong loc ten/loai). [F8 Fix 2] InstancedMesh (kit + decor pool)
+  // duoc expand theo instance vao luoi trong solidray.addGroup -> het Class B
+  // sixSR=0 khi camera nam trong kit mesh.
   // srCell qua URL (?srCell=8) de probe A/B kich thuoc cell; srCell=0 = tat.
   // srAdd: microtask — bucketing (~50ms/20k tris) khong goc nhac frame khi stream.
   const solidRay = (() => {

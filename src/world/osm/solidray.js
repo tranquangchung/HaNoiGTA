@@ -9,9 +9,12 @@
 //   sr.rayHit(ox,oy,oz,dx,dy,dz,far,out) -> true + out.{t,x,y,z,name} hit gan nhat
 //   sr.contains(x,y,z,far)            -> true neu diem nam trong solid (parity ray huong len)
 //   sr.stats                          {queries, queryNs, hits, buildMs, meshes, tris, cells}
-// Loai tru: InstancedMesh/Sprite/Points/Line (khong phai Mesh thuong) — nhom nay
-// duoc camCols boxes phu tri theo thiet ke F5 muc (4). Mat/meo/khong nam trong
-// tile group nen tu dong trung voi set ENCL probe (pz14_long.cjs:90-104).
+// [F8 Fix 2 v11fix] InstancedMesh (kit house_kit_build + decor pool) duoc TRIEN
+// KHAI theo tung instance (matrixWorld * instanceMatrix[i]) vao luoi — truoc day
+// bi loai tru nen camera nam TRONG kit mesh ma sixSR=0 (Class B: -304,511 va
+// 190.8,626.7 f8_cam_rest1). Instance tinh sau build (cullDetail chi doi
+// visible, decor.js chi setMatrixAt luc build) nen expand 1 lan la du.
+// Van loai tru: Sprite/Points/Line (khong phai Mesh).
 const nowMs = (typeof performance !== 'undefined' && performance.now)
   ? () => performance.now() : () => Date.now();
 const ID3 = (me) => me[0] === 1 && me[5] === 1 && me[10] === 1 && me[15] === 1
@@ -69,6 +72,53 @@ export function createSolidRay(opts) {
     stats.meshes = meshMap.size;
   }
 
+  // c = a * b (4x4 cot-chinh); b doc tu instanceMatrix[i*16..] cua InstancedMesh
+  function mulM4(a, b, bo, o) {
+    for (let c = 0; c < 4; c++) {
+      const b0 = b[bo + c * 4], b1 = b[bo + c * 4 + 1], b2 = b[bo + c * 4 + 2], b3 = b[bo + c * 4 + 3];
+      o[c * 4] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3;
+      o[c * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3;
+      o[c * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
+      o[c * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
+    }
+  }
+
+  // [F8 Fix 2] Index InstancedMesh: moi instance -> 1 entry rieng (chung
+  // arr/idx geometry, me = matrixWorld * instanceMatrix[i]). grp lien ket cac
+  // entry anh em de removeGroup danh dau het. Chi index i < im.count (decor.js
+  // dat count=total luc build; capacity co the lon hon).
+  function indexInstanced(im) {
+    const g = im.geometry;
+    const pos = g && g.attributes && g.attributes.position;
+    if (!pos || !pos.array || pos.itemSize !== 3) return;
+    const iw = im.instanceMatrix && im.instanceMatrix.array;
+    const n = im.count;
+    if (!iw || !(n > 0)) return;
+    const arr = pos.array;
+    const ix = g.index ? g.index.array : null;
+    const nv = pos.count, nt = ix ? (ix.length / 3) | 0 : (nv / 3) | 0;
+    if (nt <= 0) return;
+    const base = im.matrixWorld.elements;
+    const name = im.name || (im.material && im.material.type) || 'im';
+    const grp = [];
+    for (let i = 0; i < n; i++) {
+      const cm = new Float64Array(16);
+      mulM4(base, iw, i * 16, cm);
+      const e = {
+        arr, idx: ix, nv, nt, me: cm, id3: ID3(cm), box: null, dead: false,
+        id: entries.length, name, grp: null,
+      };
+      entries.push(e);
+      grp.push(e);
+      bucketEntry(e);
+    }
+    if (grp.length) {
+      for (const e of grp) e.grp = grp;
+      meshMap.set(im, grp[0]);
+      stats.meshes = meshMap.size;
+    }
+  }
+
   // Chia nho toan bo tam giac cua entry vao cellMap + tinh box mesh
   function bucketEntry(e) {
     const inv2 = inv;
@@ -121,7 +171,8 @@ export function createSolidRay(opts) {
     obj.traverse((o) => {
       const e = meshMap.get(o);
       if (!e || e.dead) return;
-      e.dead = true; deadTris += e.nt; killed += e.nt;
+      const grp = e.grp || [e]; // [F8 Fix 2] IM: kill tat ca instance entries
+      for (const s of grp) if (!s.dead) { s.dead = true; deadTris += s.nt; killed += s.nt; }
       meshMap.delete(o);
     });
     stats.meshes = meshMap.size;
@@ -236,10 +287,11 @@ export function createSolidRay(opts) {
       const t0 = nowMs();
       obj.updateWorldMatrix(true, true);
       obj.traverse((o) => {
-        if (!o.isMesh || o.isInstancedMesh) return;
+        if (!o.isMesh) return;
         if (meshMap.has(o)) return; // idempotent
         if (accept && !accept(o)) return;
-        indexMesh(o);
+        if (o.isInstancedMesh) indexInstanced(o); // [F8 Fix 2] kit + decor pool
+        else indexMesh(o);
       });
       stats.buildMs += nowMs() - t0;
     },
