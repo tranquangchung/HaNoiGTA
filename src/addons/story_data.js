@@ -52,7 +52,10 @@ const CH1 = {
         vi: 'Giao 3 ổ bánh mì cho 3 khách ở phố cổ trước khi nguội — thanh "độ nóng" tụt dần theo giờ.',
         en: 'Deliver 3 banh mi to 3 customers in the Old Quarter before they go cold — the heat bar drains.',
       },
-      params: { count: 3, heat0: 100, drain: 1.15, arriveR: 9, arriveSpeed: 6 },
+      // F1 (v11fix pz11): heat0 100→150 — drain 1.15%/s cho ngân sách 87s sim,
+      // trong khi 3 chân giao (offs cũ ~465m, đi bộ 2.4 m/s) cần ~195s+: nhiệm
+      // vụ bất khả thi kể cả khi đường thông. 150 = 130s, khớp offs mới (~209m).
+      params: { count: 3, heat0: 150, drain: 1.15, arriveR: 9, arriveSpeed: 6 },
       success: [
         { sp: '', vi: 'Ba ổ bánh mì, ba khách, còn nóng hổi. 20k đầu tiên trong đời.' },
       ],

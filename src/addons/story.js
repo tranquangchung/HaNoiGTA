@@ -772,7 +772,11 @@ export function create(ctx) {
   function initBread(st, def, spot) {
     const P = def.params;
     st.heat = P.heat0; st.i = 0;
-    const offs = [[-85, -55], [95, 35], [25, -125]];
+    // F1 (v11fix pz11) fix E: offs cũ [-85,-55],[95,35],[25,-125] → 3 chân giao
+    // ~465m; đi bộ TUN.walk 2.4 m/s cần ~195s > ngân sách heat 87s (heat0 100 /
+    // drain 1.15). Thu gọn ~0.42x (3 chân ~209m ≈ 87s đi + overhead < heat0 150
+    // = 130s) và chân ngắn cũng dễ có LOS thẳng qua khe ngõ cho fix D.
+    const offs = [[-36, -23], [40, 15], [10, -53]];
     // F1 (v11fix pz11): điểm giao bánh phải đi bộ TỚI NỔI — bài thử đi thẳng
     // không tìm đường. Chọn candidate như placeNearGiver: không chìm trong
     // collider nhà/đồ (CH.query — nhà phố cổ bake từ houses/plots, không có
