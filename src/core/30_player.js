@@ -395,21 +395,10 @@ export function createPlayer(THREE, city, opts) {
           cam.position.x += (px - cam.position.x) * k;
           cam.position.y += (py - cam.position.y) * k;
           cam.position.z += (pz - cam.position.z) * k;
-          // [F8 Fix 3c] Post-smoothing clamp: vi tri camera that leu hon target
-          // (exp(-7dt)) nen khi re/duong huong no cat qua goc tuong - detector do
-          // vi tri THAT nen bao ENCL du target sach (walkvilla3 10/14, 9/10 obj
-          // zn02-villa mind 0.003-0.245; zn02-villa da nam trong grid solidray qua
-          // srAdd(rec.group) tile). Chay lai camClearance tren offset that: neu
-          // sach thi cc2.k=1, vi tri nguyen van; bi chan thi keo ve dau / orbit
-          // huong sach (orbCache 0.5m+22.5deg TTL 1s giu chi phi khung gan 0).
-          {
-            const vx = cam.position.x - state.x, vy = cam.position.y - headY, vz = cam.position.z - state.z;
-            if (vx * vx + vy * vy + vz * vz > 0.25) {
-              const cc2 = camClearance(city && city.colliders, city && city.solidRay,
-                state.x, headY, state.z, -vx, vy, -vz, this.t);
-              cam.position.set(state.x - cc2.dx * cc2.k, headY + vy * cc2.k, state.z - cc2.dz * cc2.k);
-            }
-          }
+          // [F8 Fix 3c->3d] post-smoothing clamp moved below the impact-shake
+          // block: shake applies up to 0.3 m of jitter AFTER this point, so
+          // clearing here left the detector (which samples the real camera)
+          // seeing walls again - walkvilla4 residual 5/14, mind 0.044-0.226.
           const k2 = 1 - Math.exp(-12 * dt);
           this.lookCur.x += (state.x - this.lookCur.x) * k2;
           this.lookCur.y += (headY - 0.1 - this.lookCur.y) * k2;
@@ -430,6 +419,22 @@ export function createPlayer(THREE, city, opts) {
           cam.lookAt(this.lookCur.x + jx, this.lookCur.y + jy, this.lookCur.z);
         } else {
           cam.lookAt(this.lookCur);
+        }
+        // [F8 Fix 3d] Post-shake clamp (Fix 3c moved here): impact shake adds
+        // up to shakeAmp (0.03-0.3 m) of jitter to cam.position AFTER the old
+        // clamp ran, pushing a cleared camera back into walls (walkvilla4
+        // residual 5/14 ENCL, all zn02-villa, mind 0.044-0.226 <= shakeAmp).
+        // The detector samples the real post-shake position, so clear THAT.
+        // Cost unchanged: still 2x camClearance per on-foot frame; the guard
+        // skips FPV/rest (offset <= 0.5 m from head); orbCache (0.5 m cell,
+        // 22.5 deg, TTL 1 s) keeps the orbit search cheap.
+        {
+          const vx = cam.position.x - state.x, vy = cam.position.y - headY, vz = cam.position.z - state.z;
+          if (vx * vx + vy * vy + vz * vz > 0.25) {
+            const cc2 = camClearance(city && city.colliders, city && city.solidRay,
+              state.x, headY, state.z, -vx, vy, -vz, this.t);
+            cam.position.set(state.x - cc2.dx * cc2.k, headY + vy * cc2.k, state.z - cc2.dz * cc2.k);
+          }
         }
         if (cam.position.y < 0.35) cam.position.y = 0.35;
       },
