@@ -1014,8 +1014,19 @@ export function createPlayer(THREE, city, opts) {
     }
     // boats (addons/boats.js) are vehicles with onWater = true: riding one on
     // the water is not "falling in", so the net skips them.
+    // pz13/F2 (2026-12-13): an entity MOVING through water is crossing it,
+    // not drowning. The net used to fire every frame on a scooter entering
+    // the lake at 28 m/s: shoreNear handed back a waterline point ~0.03 m
+    // from the input, the bail never moved it, -10 hp/frame -> death ->
+    // respawn in place -> softlock (BUGS.md test31 family; 177x STUCK in
+    // pz13). Bail out only for slow/stuck entities (< 1.5 m/s, under the
+    // 2.4 m/s walk speed so a player wading across is never caught); fast
+    // entities keep their momentum and cross. state.speed is synced from the
+    // vehicle each frame while riding (see the v.update block above).
+    const wSpd = state.speed || 0;
     if (city && typeof city.waterAt === 'function' &&
         !(state.vehicle && state.vehicle.onWater) &&
+        wSpd < 1.5 &&
         !(city.roads && city.roads.onRoad && city.roads.onRoad(state.x, state.z)) &&
         city.waterAt(state.x, state.z, state.y)) {
       const sh = typeof city.shoreNear === 'function'

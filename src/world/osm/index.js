@@ -1149,7 +1149,13 @@ export async function buildOsmCity(THREE, opts) {
     // nearest radius first, and the spot 1.5 m beyond it must be dry too so
     // the player is not left on a 0.5 m sliver. Water wider than 25 m keeps
     // the old behaviour (no dry spot within range).
-    if (isWater(bx, bz)) {
+    // F2/pz13 (2026-12-13): exactly ON the ring the crossing-number test is
+    // ambiguous — isWater(bx,bz) can return FALSE, which skipped the fan and
+    // handed back the input point itself (probe: shoreNear(81.03,-139.98) ->
+    // (81.0,-140.0), 0.03 m away; the water net re-fired every frame ->
+    // drown loop). Run the fan whenever the INPUT is water too, so a bail
+    // from a waterline point still lands dry.
+    if (isWater(x, z) || isWater(bx, bz)) {
       fan: for (const r of [1, 2, 3, 5, 8, 12, 18, 25]) {
         for (let a = 0; a < 16; a++) {
           const ang = (a * Math.PI) / 8;
