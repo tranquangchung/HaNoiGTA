@@ -181,6 +181,7 @@ export function buildRiverIsle({ THREE, mats, nav }) {
   try {
     const rnd = mulberry32(909);
     const b = new Bkt();
+    const dykeCells = []; // BUG#3 longbien-sunk: dyke footprints for the groundY height query
     // --- water rings intersecting the zone ---
     const rings = [];
     for (const w of nav.water || []) {
@@ -267,6 +268,7 @@ export function buildRiverIsle({ THREE, mats, nav }) {
       ], C.sandWet);
       // dyke on the islet, clear of the road corridor (R05 walk/willow zone)
       if (inIsle && dCorr(x, z) >= 16) {
+        dykeCells.push({ x: sx, z: sz, ux, uz, hw });
         quadQ(b, [ // front slope: y 0.07 at 4 m inland -> crest 1.2 at 15 m
           [sx - ux * 4 + px * hw, 0.07, sz - uz * 4 + pz * hw],
           [sx - ux * 15 + px * hw, 1.2, sz - uz * 15 + pz * hw],
@@ -325,6 +327,25 @@ export function buildRiverIsle({ THREE, mats, nav }) {
         boxQ(b, x, 2.9, z, len * 0.95, 0.18, wid * 0.98, 0, C.thatch);
       }
     }
+    // BUG#3 longbien-sunk: walkable height of the dyke as DRAWN (front slope
+    // 0.07@4m -> 1.2@15m, crest cap 1.22@15-20m, back slope -> 0.05@27m).
+    // The mesh is merged with no collider, so groundY had to know this profile
+    // or the player sank into it at Cau Long Bien (611,-1611).
+    const isleY = (x, z) => {
+      let best = 0;
+      for (const c of dykeCells) {
+        const dx = x - c.x, dz = z - c.z;
+        if (dx < -34 || dx > 34 || dz < -34 || dz > 34) continue;
+        const d = -(dx * c.ux + dz * c.uz);   // inland from the waterline
+        if (d < 4 || d > 27) continue;
+        const lat = dx * -c.uz + dz * c.ux;   // along-shore
+        if (lat < -c.hw || lat > c.hw) continue;
+        const y = d < 15 ? 0.07 + 1.13 * (d - 4) / 11 : d <= 20 ? 1.22 : 1.22 - 1.17 * (d - 20) / 7;
+        if (y > best) best = y;
+      }
+      return best;
+    };
+    if (nav) nav.isleY = isleY;
     if (b.empty) return null;
     const m = b.mesh(mats.solid, true);
     m.name = 'n09isle';
