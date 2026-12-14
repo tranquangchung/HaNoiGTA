@@ -794,7 +794,14 @@ export async function buildOsmCity(THREE, opts) {
     let c = 4;
     try { const m = /[?&]srCell=(\d*\.?\d+)/.exec(location.search); if (m) c = +m[1]; } catch (_) { /* node */ }
     if (!(c > 0)) return { cell: 0, stats: { queries: 0, queryMs: 0, hits: 0, buildMs: 0, meshes: 0, tris: 0, cells: 0 }, addGroup() {}, removeGroup() {}, compact() {}, rayHit() { return false; }, contains() { return false; } };
-    return createSolidRay({ cell: c });
+    // F3 bug#1 (chu tich 04:49Z, huong "an/day camera khoi tan cay"; F7 solid
+    // list 05:05Z): open-foliage meshes stay OUT of the solidRay grid. parity
+    // contains() on open leaf quads false-positives under canopies (corr=null
+    // all 12 ENCL samples; names gx17-trees / lm-tree-* / hf07-willow). Trees
+    // were never in city.colliders and were invisible to solidray pre-Fix-3a;
+    // this restores that for foliage only — places/houses/tiles keep indexing.
+    const NO_SR = /^(lm-tree-|gx17-trees$|hf07-willow$)/;
+    return createSolidRay({ cell: c, accept: (o) => !NO_SR.test(o.name || '') });
   })();
   const srAdd = (g) => { if (g) queueMicrotask(() => { try { solidRay.addGroup(g); } catch (e) { console.warn('osm_city: solidRay add failed', e && e.message); } }); };
 
