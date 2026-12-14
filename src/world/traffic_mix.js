@@ -1,6 +1,6 @@
 // traffic_mix.js — BACKLOG WAVE 6 Z10: "Traffic: empty big roads, vehicles
 // stuck or crossing houses". Evidence (offline, assets/osm/graph.json,
-// 20380 edges / 958 km, probe /tmp/z10-sb):
+// 20380 edges / 958 km, probe an offline script):
 //  * spawn was UNIFORM PER EDGE (25_traffic.js spawn + junction transition),
 //    so per-km density fell with edge length and every class got the same
 //    vehicle count: network mean 0.40 veh/km, w>=10 arterials BELOW average

@@ -8,7 +8,7 @@
 // drops the one OSM building inside a park ring (Music Garden, 9.6 m blk at
 // 515.7,537.8). The thin 29x3 m sliver south of Bắc Long Biên is hide-only
 // (no promenade furniture — too narrow). Rings/paths/boards generated offline
-// from the tile JSONs (/tmp/cv12/gen.cjs). No colliders (walkable, like CV02).
+// from the tile JSONs (an offline script). No colliders (walkable, like CV02).
 import { onCarriageway } from '../trunk_guard.js'; // TR01: trunk-on-carriageway guard
 
 function pip(x, z, ring) {
@@ -151,7 +151,7 @@ function inst(THREE, geo, mat, list) {
 
 // hash jitter for tree/crown variety (deterministic)
 const h1 = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
-// --- data (generated offline from tile JSONs; see /tmp/cv12/gen.cjs) ---
+// --- data (generated offline from tile JSONs; see an offline script) ---
 const HIDE_RINGS = [
   [[533.8,461],[594.4,446.9],[577.4,384.2],[575.5,381.3],[573.8,380.7],[570.5,382],[519.5,442.3],[517.9,446.5],[517.7,451.1],[519.1,455.5],[521.7,459.2],[525.5,461.8]], // coTan
   [[224.6,1636.8],[207,1639.9],[203.3,1633.4],[209.3,1608.2],[211.7,1592.1],[212.7,1571.4]], // thiSach

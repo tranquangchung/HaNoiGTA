@@ -1,6 +1,6 @@
 // cv01_data.js — CV01 Vườn bách thảo Hà Nội (Hanoi Botanical Gardens, WAVE 8):
 // ring/tree/bench data generated offline from the play-v4 tile JSONs (t_-5_-3,
-// t_-4_-3) on 2026-12-11 (script /tmp/CV01/gendata.cjs). Do not edit by hand.
+// t_-4_-3) on 2026-12-11 (script an offline script). Do not edit by hand.
 
 export const PARK_C = [-2205, -1254]; // cong_vien_osm.json centre (advisory only)
 

@@ -113,7 +113,7 @@ function offsetRing(ring, dist) {
 // ~1750). offsetRingShore below offsets along edge normals (miter, clamped at
 // 4d, bevelled at sharp corners) and repairs the rings against nav.water until
 // every band is dry, flip-free and free of sub-0.3 m segments:
-// wet=0 flips=0 minSeg>=0.44 on all five bands (probe /tmp/fp7/mp10/fix3h.log).
+// wet=0 flips=0 minSeg>=0.44 on all five bands (probe an offline script).
 // Deterministic — no RNG, identical output on every load.
 function shoreWaters(waterList) {
   return (waterList || []).filter((w) => w.ring && w.ring.length >= 3)

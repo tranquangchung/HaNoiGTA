@@ -6,7 +6,7 @@
 // building standing inside a park ring (Vườn Giám N, 9.6 m blk at -1822.8,81.5);
 // the 12.8 m blk on the neighbour Thai Hoc grass SE of Vườn Giám is NOT park
 // and stays. Rings/paths/boards generated offline from the tile JSONs
-// (/tmp/cv07/gen.cjs). No colliders (everything walkable, like CV02).
+// (an offline script). No colliders (everything walkable, like CV02).
 
 import { onCarriageway } from '../trunk_guard.js'; // TR01: trunk-on-carriageway guard
 
@@ -150,7 +150,7 @@ function inst(THREE, geo, mat, list) {
 
 // hash jitter for tree/crown variety (deterministic)
 const h1 = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
-// --- data (generated offline from tile JSONs; see /tmp/cv07/gen.cjs) ---
+// --- data (generated offline from tile JSONs; see an offline script) ---
 const HIDE_RINGS = [
   [[-2686.5,1379.1],[-2592.3,1431],[-2547.8,1346.1],[-2643,1299]], // vuon1-6
   [[-1700.6,-1495.1],[-1703.1,-1500],[-1798.6,-1500],[-1798.7,-1473.4],[-1796.7,-1454.3],[-1792.8,-1447.6],[-1785.5,-1444.6],[-1758.7,-1440.6],[-1720.4,-1433.6],[-1707.6,-1433.3],[-1702.3,-1439],[-1698.2,-1470.1],[-1698.2,-1484]], // maiXuanThuong

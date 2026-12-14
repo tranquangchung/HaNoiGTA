@@ -8,7 +8,7 @@
 // ~(877,1723)); the lawn itself is the base green sheet (data.green renders
 // it at y=0.035), so this file adds the garden furniture on top:
 // inner promenade, 3 radial paths to the entrances, 12 flower beds
-// (pip-verified inside the ring with 0.8 m corner margin, /tmp/fp7/cv14/
+// (pip-verified inside the ring with 0.8 m corner margin, an offline script
 // beds.py), tree row, benches, bollard lamps, low railing gapped at the
 // three entrances, and a name board at the west (main) entrance.
 // House suppression: probed 2026-12-11 — NO building centroid inside the
