@@ -386,19 +386,32 @@ function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
               }
             }
           }
-          // [F1 note DUYET 07:18Z] Refresh t o day xay ca khi duoc goi tu clamp
-          // (:567, adopt=false): chua phai bug (guard 1.5s + recheck ray/box van
-          // chan) nhung TTL song moi khi clamp lien tuc dung chung nghiem nay.
-          s.t = t;
-          return { k: Math.max(ks, kMin), dx: s.dx, dz: s.dz };
+          // [F4 fix cam-encl] Recheck bang contains() tai dung diem camera se
+          // duoc dat (endpoint theo caller: main dung dy, clamp dung vy).
+          // srClearAt (corridor + 6 truc 0.65 m) sot the tich bi boc > 0.65 m
+          // quanh endpoint -> sticky tra ve cam DAM trong luoi solid tai
+          // 77.7,612.7 (srIn=1..2 ENCL, A/B S1 12:47Z); orbit fallback baseline
+          // o day CLEAN. Reject -> khong refresh TTL, roi thang vao orbit.
+          const kS = Math.max(ks, kMin);
+          const inSolid = typeof sr.contains === 'function' &&
+            sr.contains(hx - s.dx * kS, hy + dy * kS, hz - s.dz * kS);
+          if (!inSolid) {
+            // [F1 note DUYET 07:18Z] Refresh t o day xay ca khi duoc goi tu clamp
+            // (:567, adopt=false): chua phai bug (guard 1.5s + recheck ray/box van
+            // chan) nhung TTL song moi khi clamp lien tuc dung chung nghiem nay.
+            s.t = t;
+            return { k: kS, dx: s.dx, dz: s.dz };
+          }
         }
         // [F1 camsnap v2] Huong sticky bi chan het (vs=null) -> tim huong sach
         // gan no (<=33.75 do) thay vi roi thang vao orbit tu desired (flip toi
         // da 180 do). Chi nhan ung vien da xac thuc trong -> khong Loi CLIP.
-        const alt = nearClean(sr, cols, hx, hy, hz, s, kMin, 3);
-        if (alt) {
-          if (adopt !== false) stickSol = { k: alt.k, dx: alt.dx, dy: alt.dy, dz: alt.dz, az: azWant, len: s.len, t };
-          return { k: alt.k, dx: alt.dx, dz: alt.dz };
+        if (vs === null) {
+          const alt = nearClean(sr, cols, hx, hy, hz, s, kMin, 3);
+          if (alt) {
+            if (adopt !== false) stickSol = { k: alt.k, dx: alt.dx, dy: alt.dy, dz: alt.dz, az: azWant, len: s.len, t };
+            return { k: alt.k, dx: alt.dx, dz: alt.dz };
+          }
         }
       }
       // phuong huong goc bi grid chan o moi k -> orbit tim huong sach
