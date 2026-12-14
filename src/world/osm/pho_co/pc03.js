@@ -440,7 +440,11 @@ function emitFeatures(seed, un, capOnly, K, out) {
   //    tank sits at the ridge midpoint t=0.5; min separation 0.22*w >= 0.8 m).
   // REL11: no tank on low ridges (< 6 m): a chase/foot camera beside a 1-storey
   //   house sat inside the tank (choi_thu pz11 CLIP_IN_MESH pc03-cyl d=0.21).
-  if (rT < K.probs.tank && ry >= 6) {
+  // CLAUDE 23:52Z method B (F7): pz11 CLIP recurred (fin2_pz11, 4x up-ray
+  //   d=010 pc03-cyl) -> raise the gate: drop the tank when ridge height minus
+  //   ground eye height < 7 m (eye ~1.6 m => require ry >= 8.6) so the camera
+  //   can never reach the tank volume. REL11's 6 m floor left 2-storey cases.
+  if (rT < K.probs.tank && ry >= 8.6) {
     const tk = K.tank;
     const t = rTT < 0.5 ? tk.ts[0] : tk.ts[1];
     const x = ax + (bx - ax) * t - nx * half, z = az + (bz - az) * t - nz * half;
