@@ -1826,10 +1826,25 @@ function longBien(G, S, pts, deckY, isWater, colliders) {
     if (colliders && (y0 > 0.5 || y1 > 0.5)) { // [mp05] truss railing colliders: keep
       const cnx = -p.uz, cnz = p.ux;            // vehicles/peds on the elevated deck
       for (const side of [-1, 1]) {
-        const ox = cnx * side * (HW - 0.3), oz = cnz * side * (HW - 0.3);
-        colliders.add(
-          [Math.min(p.x + ox, q.x + ox) - 0.6, Math.min(y0, y1) - 0.5, Math.min(p.z + oz, q.z + oz) - 0.6],
-          [Math.max(p.x + ox, q.x + ox) + 0.6, Math.max(y0, y1) + 1.5, Math.max(p.z + oz, q.z + oz) + 0.6]);
+        const off = side * (HW - 0.3);
+        // BUG#4 (Long Bien invisible wall): the bridge runs ~24 deg off-axis and the
+        // second drivable deck sits ~3.2 m off the landmark line, where roads.onRoad
+        // is false, so the small-box exemption never applies. A plain AABB of a
+        // diagonal ~7.5 m segment bulges ~3.4 m laterally and swallowed that deck
+        // (426 m of pushout wall, walk+drive). Hand collideCircle the exact slab
+        // footprint as a poly ring (same pattern as hucWalk in osm/index.js); the
+        // AABB now only serves as the broad-phase bound. ta/tb overlap the next
+        // sample so consecutive slabs leave no gap at the joints.
+        const ta = -0.3, tb = seg + 0.3, ring = [];
+        for (const [t, o] of [[ta, off - 0.6], [tb, off - 0.6], [tb, off + 0.6], [ta, off + 0.6]])
+          ring.push([p.x + p.ux * t + cnx * o, p.z + p.uz * t + cnz * o]);
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (const r of ring) {
+          if (r[0] < x0) x0 = r[0]; if (r[0] > x1) x1 = r[0];
+          if (r[1] < z0) z0 = r[1]; if (r[1] > z1) z1 = r[1];
+        }
+        colliders.add([x0, Math.min(y0, y1) - 0.5, z0],
+          [x1, Math.max(y0, y1) + 1.5, z1], ring);
       }
     }
     if (y0 < 6 || y1 < 6) { // land viaduct: girder + brick arch piers every 2 samples
