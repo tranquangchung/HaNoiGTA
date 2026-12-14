@@ -794,7 +794,15 @@ export async function buildOsmCity(THREE, opts) {
     let c = 4;
     try { const m = /[?&]srCell=(\d*\.?\d+)/.exec(location.search); if (m) c = +m[1]; } catch (_) { /* node */ }
     if (!(c > 0)) return { cell: 0, stats: { queries: 0, queryMs: 0, hits: 0, buildMs: 0, meshes: 0, tris: 0, cells: 0 }, addGroup() {}, removeGroup() {}, compact() {}, rayHit() { return false; }, contains() { return false; } };
-    return createSolidRay({ cell: c });
+    // F3 bug#1 (chu tich 04:49Z; F7 solid list 05:05Z): open-foliage meshes
+    // (gx17-trees / lm-tree-* / hf07-willow) are RAY-ONLY in the grid: parity
+    // contains() on open leaf quads false-positives under canopies (corr=null
+    // all 12 ENCL samples), but camera clearance (srClearAt/srRayClear, ruling
+    // CLAUDE 14:02Z: khong loc ten/loai) MUST still see trunks via rayHit —
+    // b281b6dd dropped them from the grid entirely and quick test f3_lt_c2
+    // showed the orbit then lands inside a trunk (enclClip=1, mind=0.001).
+    const NO_SR = /^(lm-tree-|gx17-trees$|hf07-willow$)/;
+    return createSolidRay({ cell: c, rayOnly: (o) => NO_SR.test(o.name || '') });
   })();
   const srAdd = (g) => { if (g) queueMicrotask(() => { try { solidRay.addGroup(g); } catch (e) { console.warn('osm_city: solidRay add failed', e && e.message); } }); };
 
