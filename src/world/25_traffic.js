@@ -403,8 +403,42 @@ export function buildTraffic(THREE, city, opts = {}) {
   const lb = pois.longBien || LAYOUT.longBien;
   const tSt = pois.trainSt || LAYOUT.trainSt;
   const TRAIN_LEN = 39;
+  // BUG#6 (Long Bien train floating in mid-air): the derived pois.longBien box
+  // keeps only x0/x1 plus the MIDPOINT of the bridge's z-extent (build.mjs:620),
+  // so the diagonal alignment collapses to a chord up to ~300 m off the real
+  // bridge road, and the constant y:7 floats above the deck (y_tau - y_ray = 7).
+  // Recover the true endpoints from the road graph: bridge=1 edges touching the
+  // box x0/x1, pair chosen by the build.mjs midpoint contract + river span.
+  // Then ride the deck surface via city.groundY - the same follower vehicles and
+  // peds already use - so y_tau - y_ray = 0 by construction. Legacy edges carry
+  // no bridge flag -> the box fallback keeps the straight chord; groundY still
+  // lifts the train onto the hand-city's 9 m deck instead of sinking into it.
+  function bridgeEnds(box) {
+    const roads = city && city.roads;
+    if (!roads || !roads.nodes || !roads.edges) return null;
+    const cA = [], cB = [];
+    for (const e of roads.edges) {
+      if (!e.bridge) continue;
+      for (const idx of [e.a, e.b]) {
+        const n = roads.nodes[idx];
+        if (!n) continue;
+        if (Math.abs(n.x - box.x0) <= 1.5) cA.push(n.z);
+        else if (Math.abs(n.x - box.x1) <= 1.5) cB.push(n.z);
+      }
+    }
+    let best = null;
+    for (const z0 of cA) for (const z1 of cB) {
+      if (Math.abs((z0 + z1) / 2 - box.z) > 10) continue; // midpoint contract
+      if (Math.abs(z0 - z1) < 50) continue;               // must span a river
+      if (!best || Math.abs(z0 - z1) > Math.abs(best[0] - best[1])) best = [z0, z1];
+    }
+    return best ? { x0: box.x0, z0: best[0], x1: box.x1, z1: best[1] } : null;
+  }
+  const lbFix = bridgeEnds(lb);
+  const lbP = lbFix || { x0: lb.x0, z0: lb.z, x1: lb.x1, z1: lb.z };
+  const lbY = (city && typeof city.groundY === 'function') ? (x, z) => city.groundY(x, z) : null;
   const trainDefs = [
-    { kind: 'longbien', x0: lb.x0, z0: lb.z, x1: lb.x1, z1: lb.z, y: 7, period: 50, dur: 16, off: 18 },
+    { kind: 'longbien', x0: lbP.x0, z0: lbP.z0, x1: lbP.x1, z1: lbP.z1, y: 7, yFn: lbY, period: 50, dur: 16, off: 18 },
     { kind: 'trainst', x0: tSt.x, z0: tSt.z0, x1: tSt.x, z1: tSt.z1, y: 0.35, period: 35, dur: 11, off: 6 },
   ];
   for (const d of trainDefs) {
@@ -809,8 +843,10 @@ export function buildTraffic(THREE, city, opts = {}) {
       const ph = mod(simT + d.off, d.period);
       if (ph < d.dur) {
         const k = (-TRAIN_LEN + d.travel * (ph / d.dur)) / d.len;
+        const tX = d.x0 + (d.x1 - d.x0) * k, tZ = d.z0 + (d.z1 - d.z0) * k;
+        const tY = d.yFn ? d.yFn(tX, tZ) : d.y; // BUG#6: ride the deck surface
         d.group.visible = true;
-        d.group.position.set(d.x0 + (d.x1 - d.x0) * k, d.y, d.z0 + (d.z1 - d.z0) * k);
+        d.group.position.set(tX, tY, tZ);
         d.group.rotation.y = d.h;
         // player-vs-train: LETHAL (user 2026-12-09 "tàu đâm không chết"). The
         // body spans ~+11 m ahead to ~−27 m behind the head point, so sample
@@ -818,7 +854,7 @@ export function buildTraffic(THREE, city, opts = {}) {
         if (pp) {
           const sh = Math.sin(d.h), ch2 = Math.cos(d.h);
           const gx = d.group.position.x, gz = d.group.position.z;
-          if (Math.abs(pp.y - d.y) < 3.4) {
+          if (Math.abs(pp.y - tY) < 3.4) {
             for (let s = 8; s >= -26; s -= 8.5) {
               const cx2 = gx + sh * s, cz2 = gz + ch2 * s;
               const dx2 = pp.x - cx2, dz2 = pp.z - cz2;
