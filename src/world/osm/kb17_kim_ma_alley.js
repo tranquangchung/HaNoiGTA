@@ -228,6 +228,9 @@ export function kb17KimMaAlley(THREE, data, key) {
       m1.position.set(ms[0] + Math.sin(mouth.f.ry) * 0.09, 2.35, ms[1] + Math.cos(mouth.f.ry) * 0.09);
       m1.rotation.y = mouth.f.ry + Math.PI;
       m1.name = 'kb17-ngach-sign'; m1.frustumCulled = false;
+      // F9 fix (uu tien 4, CLAUDE 06:13Z): canvas texture + material la moi per tile load;
+      // unloadTile dispose geometry -> hook dispose theo pattern houses.js:274 de khong leak GPU mem
+      m1.geometry.addEventListener('dispose', () => { tx1.dispose(); m1.material.dispose(); });
       out.push(m1);
       const cv2 = document.createElement('canvas');
       cv2.width = 256; cv2.height = 128;
@@ -242,6 +245,7 @@ export function kb17KimMaAlley(THREE, data, key) {
       m2.position.set(ms[0] + Math.sin(mouth.f.ry) * 0.09, 1.62, ms[1] + Math.cos(mouth.f.ry) * 0.09);
       m2.rotation.y = mouth.f.ry + Math.PI;
       m2.name = 'kb17-number-plate'; m2.frustumCulled = false;
+      m2.geometry.addEventListener('dispose', () => { tx2.dispose(); m2.material.dispose(); });
       out.push(m2);
     }
     return out;
