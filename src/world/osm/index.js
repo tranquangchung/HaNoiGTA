@@ -418,6 +418,7 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
     }
     flush();
   }
+  yield 0; // [F8-slice] cat diem sau vong roads (boot 266ms -> chia nho)
   // Z23: rail rendering moved to railway.js (buildRailway call after the add() line)
   const cCol = {};
   const colOf = (hex) => cCol[hex] || (cCol[hex] = tintCol(hex, 0, 1));
@@ -426,20 +427,27 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   // Nhà ống pass (houses.js): split walls into shopfront units, signs,
   // balconies, roofs; adds its own colliders. Landmark footprints are skipped
   // (scenery.js models them).
+  yield 0; // [F8-slice] sau vong water/green ring
   const waterHide = makeWaterHide(data.water); // AU08
   const bFil = (data.buildings || []).filter((b) => b.kind !== 'houseboat' && !waterHide(b) && !hideSceneryBuilding(b) && !iconHide(b) && !placeHide(b) && !parkHide1(b) && !parkHide(b) && !parkHide5(b) && !parkHide6(b) && !cv07ParkHide(b) && !cv09ParkHide(b) && !parkHide10(b) && !parkHide11(b) && !cv12ParkHide(b) && !parkHide13(b) && !parkHide14(b)); // N09: houseboats -> river_isle.js
   const bData = { ...data, buildings: clearRoads(fixOverlaps(bFil, ctx && ctx.key), data.roads, ctx).buildings }; // TR02: road-clear common check (shrink/shift/skip houses standing on a carriageway) AFTER Z04
+  yield 0; // [F8-slice] sau bFil+bData (fixOverlaps/clearRoads)
   const hf03Plots = hf03TakeSchools(bData); // HF03: pull real school plots out of the civic/house passes
   const hf03Geos = hf03CivicExtra(THREE, hf03Plots, data, ctx && ctx.key);
   if (hf03Plots.length) hf03Colliders(colliders, hf03Plots);
+  yield 0; // [F8-slice] sau hf03
   const zoning = applyTileZoning(bData, data); // ZN00: ONE zoning pass (annotate + global drop/lawn + handler actions) before civic/houses
   applyFootprintClearance(bData, data); // AU07: footprint-level road clearance (shrink-to-clear; deep-in-road drop) after the centroid pass
   for (const s of zoning.lawnSpots) { const lr = []; for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; lr.push([s.x + Math.cos(a) * s.r, s.z + Math.sin(a) * s.r]); } pushRing(greenA, lr, 0.04, colOf(GREEN_COL.park), THREE); } // ZN00 lawns reuse the green accumulator (no new materials/draw calls)
+  yield 0; // [F8-slice] sau zoning+clearance+lawns
   zoneKttDecorPass(THREE, group, meshes, bData, data); // ZP03: cage balconies + courtyard trees (after zoning, before civic pulls slabs out)
   yield 'civic';
   zoneStatePass(THREE, group, meshes, bData, colliders); // state zones: offices, gardens, lawns
+  yield 0; // [F8-slice] sau zoneStatePass (civic 425ms -> chia be)
   districtCivicPass(THREE, group, meshes, bData, colliders, hf03Geos.length ? hf03Geos : null); // D2: villa / civic / tower district pass (+ HF03 extra)
+  yield 0; // [F8-slice] sau districtCivicPass
   zoneVillaPass(THREE, group, meshes, bData, colliders); // ZN02: villa zones (embassy + french) before nhà ống
+  yield 0; // [F8-slice] sau zoneVillaPass
   qs07RoofPass(THREE, group, meshes, bData); // QS07: pitched caps on OSM roof:shape buildings (1 draw/tile) before nhà ống
   const houses = (yield* houseMeshesGen(THREE, mats, bData, colliders, ctx, hc)) || [];
   for (const m of houses) { faceFront(m); group.add(m); meshes.push(m); }
@@ -456,12 +464,15 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   for (const m of buildParkFurniture(THREE, data, ctx)) { group.add(m); meshes.push(m); } // Z12 park furniture (trees/benches/paths in OSM green parks; instanced + shared geo, no faceFront)
   yield 'plots';
   if (mats.__plots) for (const m of mats.__plots.tile(THREE, mats, data, ctx && ctx.key, ctx)) { group.add(m); meshes.push(m); } // B02 plot fills: yard/tree/alley_house instanced per tile, yaw baked in, no faceFront; TR02: ctx carries roadSegs for the alley-house road check
+  yield 0; // [F8-slice] sau __plots.tile (plots 121ms -> chia be)
   for (const m of pu06(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PU06: Hoa Lo consultation overlay (gate lettering, coils, HV poles, khu C/D + corridors, garden); additive meshes only, no colliders
   for (const m of ps09Square(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PS09: Ba Dinh square plaza + tree grid; tile-gated to "-4,-2"; 2 merged meshes (+2..3 draws), 0 colliders, noCast paving
   for (const m of qk09Dknt(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // QK09: DKNT square granite tiles + 2 fountains + 8 planters; tile-gated to "0,0"; 2 merged meshes (+2 draws), 0 colliders, noCast tiles
   for (const m of qu05Surround(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // QU05: lotus clusters + basin kerb computed from the tile's own OSM water[] rings; tiles "-4,-2"/"-5,-2" only; 1 merged mesh (+1 draw per tile), 0 colliders
+  yield 0; // [F8-slice] sau cluster overlay landmark
   add(roadA, mats.road, true); add(paveA, mats.pave, true); add(railA, mats.rail, true);
   if (data.rail && data.rail.length) for (const m of buildRailway(THREE, data, ctx)) { group.add(m); meshes.push(m); }
+  yield 0; // [F8-slice] sau add+buildRailway
   for (const m of pw02KinhThien(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PW02: Điện Kính Thiên (tile -3,-2 only)
   for (const m of qr03Dongxuan(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // QR03: Dong Xuan wholesale frontage (tile -1,-3 only); 4 merged meshes (+4 draws), 0 colliders
   for (const m of gy20Morning(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GY20: Dong Xuan morning market life (tile -1,-3 only); 2 merged meshes (+2 draws), 0 colliders
@@ -470,6 +481,7 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   for (const m of gx14NhtLife(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GX14: Nguyen Huy Tu street life (tile 1,3 only); 2 merged meshes (+2 draws), 0 colliders
   for (const m of kb17KimMaAlley(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // KB17: Kim Ma ngach 629/22 life (tile -10,0 only); 2 merged meshes + 2 canvas signs (+4 draws), 0 colliders
   for (const m of lb03Ngo62(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // LB03: ngo 62 Tran Quy Cap lane dressing (tile -3,0 only); 1 merged mesh + 1 plate quad (+2 draws), 0 colliders
+  yield 0; // [F8-slice] sau cluster landmark pw02..lb03
   add(waterA, mats.water, true); add(greenA, mats.green, true);
   // shared (module-cached) geometries must survive tile unloads
   return { group, geos: meshes.filter((m) => !m.userData.shared).map((m) => m.geometry) };
