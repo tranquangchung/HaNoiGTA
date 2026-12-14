@@ -27,6 +27,10 @@ export function createSolidRay(opts) {
   const cell = opts.cell > 0 ? opts.cell : 4;
   const inv = 1 / cell;
   const accept = typeof opts.accept === 'function' ? opts.accept : null;
+  // [F3 bug#1] rayOnly: entry van trong luoi cho rayHit (camera clearance
+  // theo ruling CLAUDE 14:02Z khong loc ten/loai) nhung contains() bo qua —
+  // parity ray len tren mesh MO (ta cay/leaf card) false-positive "trong".
+  const rayOnly = typeof opts.rayOnly === 'function' ? opts.rayOnly : null;
   const entries = [];        // {arr, idx, nv, nt, me, id3, box, name, dead, id}
   const meshMap = new Map(); // mesh -> entry
   const cellMap = new Map(); // "cx,cz" -> [id0, tri0, id1, tri1, ...]
@@ -53,7 +57,7 @@ export function createSolidRay(opts) {
     }
   }
 
-  function indexMesh(mesh) {
+  function indexMesh(mesh, ro) {
     const g = mesh.geometry;
     const pos = g && g.attributes && g.attributes.position;
     if (!pos || !pos.array || pos.itemSize !== 3) return; // chi ho tro vec3
@@ -64,7 +68,7 @@ export function createSolidRay(opts) {
     const me = mesh.matrixWorld.elements;
     const e = {
       arr, idx: ix, nv, nt, me, id3: ID3(me), box: null, dead: false, id: entries.length,
-      name: mesh.name || (mesh.material && mesh.material.type) || 'mesh',
+      name: mesh.name || (mesh.material && mesh.material.type) || 'mesh', rayOnly: !!ro,
     };
     entries.push(e);
     meshMap.set(mesh, e);
@@ -87,7 +91,7 @@ export function createSolidRay(opts) {
   // arr/idx geometry, me = matrixWorld * instanceMatrix[i]). grp lien ket cac
   // entry anh em de removeGroup danh dau het. Chi index i < im.count (decor.js
   // dat count=total luc build; capacity co the lon hon).
-  function indexInstanced(im) {
+  function indexInstanced(im, ro) {
     const g = im.geometry;
     const pos = g && g.attributes && g.attributes.position;
     if (!pos || !pos.array || pos.itemSize !== 3) return;
@@ -106,7 +110,7 @@ export function createSolidRay(opts) {
       mulM4(base, iw, i * 16, cm);
       const e = {
         arr, idx: ix, nv, nt, me: cm, id3: ID3(cm), box: null, dead: false,
-        id: entries.length, name, grp: null,
+        id: entries.length, name, grp: null, rayOnly: !!ro,
       };
       entries.push(e);
       grp.push(e);
@@ -252,7 +256,7 @@ export function createSolidRay(opts) {
       if (!refs) continue;
       for (let r = 0; r < refs.length; r += 2) {
         const e = entries[refs[r]];
-        if (e.dead) continue;
+        if (e.dead || e.rayOnly) continue; // [F3 bug#1] mesh MO: chi rayHit, khong parity
         triWorld(e, refs[r + 1], tmp9);
         const e1x = tmp9[3] - tmp9[0], e1y = tmp9[4] - tmp9[1], e1z = tmp9[5] - tmp9[2];
         const e2x = tmp9[6] - tmp9[0], e2y = tmp9[7] - tmp9[1], e2z = tmp9[8] - tmp9[2];
@@ -290,8 +294,9 @@ export function createSolidRay(opts) {
         if (!o.isMesh) return;
         if (meshMap.has(o)) return; // idempotent
         if (accept && !accept(o)) return;
-        if (o.isInstancedMesh) indexInstanced(o); // [F8 Fix 2] kit + decor pool
-        else indexMesh(o);
+        const ro = !!(rayOnly && rayOnly(o));
+        if (o.isInstancedMesh) indexInstanced(o, ro); // [F8 Fix 2] kit + decor pool
+        else indexMesh(o, ro);
       });
       stats.buildMs += nowMs() - t0;
     },
