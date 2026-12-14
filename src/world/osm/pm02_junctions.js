@@ -234,11 +234,11 @@ export function create(ctx) {
     g.dispose();
   }
   function quad(A, a, b, c, d, e) {           // flat Y-quad, 2 tris, n=(0,1,0)
-    const v = [a, b, c, e], t = [0, 1, 2, 0, 2, 3];
+    const v = [a, b, c, d], t = [0, 1, 2, 0, 2, 3];
     for (const k of t) {
       A.pos.push(v[k][0], v[k][1], v[k][2]);
       A.nrm.push(0, 1, 0);
-      A.col.push(d[0], d[1], d[2]);
+      A.col.push(e[0], e[1], e[2]);
     }
   }
 
