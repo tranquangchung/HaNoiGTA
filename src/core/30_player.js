@@ -386,6 +386,9 @@ function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
               }
             }
           }
+          // [F1 note DUYET 07:18Z] Refresh t o day xay ca khi duoc goi tu clamp
+          // (:567, adopt=false): chua phai bug (guard 1.5s + recheck ray/box van
+          // chan) nhung TTL song moi khi clamp lien tuc dung chung nghiem nay.
           s.t = t;
           return { k: Math.max(ks, kMin), dx: s.dx, dz: s.dz };
         }
