@@ -442,13 +442,13 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   yield 0; // [F8-slice] sau zoning+clearance+lawns
   zoneKttDecorPass(THREE, group, meshes, bData, data); // ZP03: cage balconies + courtyard trees (after zoning, before civic pulls slabs out)
   yield 'civic';
-  zoneStatePass(THREE, group, meshes, bData, colliders); // state zones: offices, gardens, lawns
+  yield* zoneStatePass(THREE, group, meshes, bData, colliders); // state zones: offices, gardens, lawns [F8-slice2: generator]
   yield 0; // [F8-slice] sau zoneStatePass (civic 425ms -> chia be)
-  districtCivicPass(THREE, group, meshes, bData, colliders, hf03Geos.length ? hf03Geos : null); // D2: villa / civic / tower district pass (+ HF03 extra)
+  yield* districtCivicPass(THREE, group, meshes, bData, colliders, hf03Geos.length ? hf03Geos : null); // D2: villa / civic / tower district pass (+ HF03 extra) [F8-slice2: generator]
   yield 0; // [F8-slice] sau districtCivicPass
-  zoneVillaPass(THREE, group, meshes, bData, colliders); // ZN02: villa zones (embassy + french) before nhà ống
+  yield* zoneVillaPass(THREE, group, meshes, bData, colliders); // ZN02: villa zones (embassy + french) before nhà ống [F8-slice2: generator]
   yield 0; // [F8-slice] sau zoneVillaPass
-  qs07RoofPass(THREE, group, meshes, bData); // QS07: pitched caps on OSM roof:shape buildings (1 draw/tile) before nhà ống
+  yield* qs07RoofPass(THREE, group, meshes, bData); // QS07: pitched caps on OSM roof:shape buildings (1 draw/tile) before nhà ống [F8-slice2: generator]
   const houses = (yield* houseMeshesGen(THREE, mats, bData, colliders, ctx, hc)) || [];
   for (const m of houses) { faceFront(m); group.add(m); meshes.push(m); }
   for (const m of (yield* districtHousesGen(THREE, mats, bData, hc)) || []) { group.add(m); meshes.push(m); } // Đợt 3 D1: district housing overlays
