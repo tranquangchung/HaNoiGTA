@@ -1588,6 +1588,31 @@ export async function buildOsmCity(THREE, opts) {
   // states converge to the settled window. UNLOAD_R hysteresis is untouched for all
   // later movement; only the one-time boot residue is normalized away.
   let pu05Moved = false, pu05Norm = true;
+  // [F11-jumpcut B] deferred unloads: a teleport used to dispose the whole ring
+  // in ONE streamTo call (row-7 pass0 dt=8283 ms single frame, dLoad -21,
+  // dCols -6042). Queue the tiles and drain UNLOAD_PER_FRAME per frame in
+  // update(); the quiescence checks below wait for the queue, so the kit
+  // episode never rebuilds a tile that is about to be disposed. A tile whose
+  // distance verdict changed while queued (camera moved back inside the
+  // window) is dropped from the queue and stays resident — no thrash.
+  const unloadQ = new Set();
+  const UNLOAD_PER_FRAME = 2;
+  let lastCX = 0, lastCZ = 0;
+  function drainUnloads() {
+    if (!unloadQ.size) return false;
+    let did = false, n = 0;
+    for (const k of Array.from(unloadQ)) {
+      if (n >= UNLOAD_PER_FRAME) break;
+      const rec = tiles.get(k);
+      if (!rec || !rec.loaded || rec.dead) { unloadQ.delete(k); continue; }
+      const dd = Math.max(Math.abs(rec.i - lastCI), Math.abs(rec.j - lastCJ));
+      const ringOut = dd > UNLOAD_R;
+      const farOut = !ringOut && dd > LOAD_R && edgeDist(rec, lastCX, lastCZ) > KEEP_EDGE;
+      unloadQ.delete(k);
+      if (ringOut || farOut) { unloadTile(k); did = true; n++; } // else: keep resident (camera moved back)
+    }
+    return did;
+  }
   function streamTo(cx, cz) {
     const ci = Math.floor(cx / TILE), cj = Math.floor(cz / TILE);
     const want = [];
@@ -1606,14 +1631,14 @@ export async function buildOsmCity(THREE, opts) {
     // LOAD_R/UNLOAD_R are untouched: resident tile count, draw calls and tris
     // do not change — only how fast the backlog drains.
     const jump = lastCI === null ? 0 : Math.max(Math.abs(ci - lastCI), Math.abs(cj - lastCJ));
-    lastCI = ci; lastCJ = cj;
+    lastCI = ci; lastCJ = cj; lastCX = cx; lastCZ = cz; // [F11-jumpcut] drain re-checks distance vs these
     if (jump > 0) pu05Moved = true; // [PU05] camera changed tile (boot->attach or a teleport)
     if (jump >= 3) pu05Ep = true; // [PU05-fix3] teleport-scale jump arms the episode even when the far side loaded nothing: the gate tp-backs before the far window settles, so the pu05Un>=3 arm below never fires on the return leg and the reload keeps its inline (jittered) kits — gate pu05t31a9b measured -158 instead of the canonical -30; probe pu05aft9a BACK=14581=cold-30 proves the canonical rebuild is the target. Walking (jump=1/tick) never arms: UNLOAD_R hysteresis untouched.
     const burst = jump >= 3 || isWater(cx, cz);
     let budget = burst ? want.length : Math.max(2, 6 - inflight);
     let pu05Left = 0; // [PU05] want-items the budget did not start this call
     for (const w of want) { if (budget <= 0) { pu05Left++; continue; } budget--; loadTile(w.k); }
-    let pu05Un = 0; // [PU05-fix2] unloads this call — a mass unload arms the kit episode
+    let pu05Un = 0; // [PU05-fix2] ring unloads queued this call — a mass unload arms the kit episode
     for (const k of Array.from(loadedKeys)) {
       const rec = tiles.get(k);
       const dd = Math.max(Math.abs(rec.i - ci), Math.abs(rec.j - cj));
@@ -1626,7 +1651,7 @@ export async function buildOsmCity(THREE, opts) {
       // the PU05 invariant "any mass unload => canonical rebuild" is untouched.
       const ringOut = dd > UNLOAD_R || (pu05Norm && pu05Moved && dd > LOAD_R);
       const farOut = !ringOut && dd > LOAD_R && edgeDist(rec, cx, cz) > KEEP_EDGE;
-      if (ringOut || farOut) { unloadTile(k); if (ringOut) pu05Un++; continue; } // [PU05] ring flush
+      if (ringOut || farOut) { unloadQ.add(k); if (ringOut) pu05Un++; continue; } // [F11-jumpcut] defer dispose to drainUnloads; pu05Un arming unchanged
       // street dressing (signs, shopfronts, balconies, tanks) only on the 3x3 tiles
       // around the camera: it is most of the triangles and invisible from afar
       const near = dd <= 1;
@@ -1659,13 +1684,13 @@ export async function buildOsmCity(THREE, opts) {
         if (dd > LOAD_R) over.push({ k, dd });
       }
       over.sort((a, b) => b.dd - a.dd);
-      for (let n = 0; n < excess && n < over.length; n++) unloadTile(over[n].k);
+      for (let n = 0; n < excess && n < over.length; n++) unloadQ.add(over[n].k); // [F11-jumpcut] cap trims defer too (still not counted in pu05Un)
     }
     // [PU05] normalization done once the camera has changed tile and every queued /
     // inflight load has landed: resident set = canonical LOAD_R window, both states equal.
-    if (pu05Norm && pu05Moved && inflight === 0 && pu05Left === 0) { pu05Norm = false; pu05Ep = true; } // [PU05-fix2] norm completion also arms the episode: the full-fx boot block (3x3 at tile (0,0)) is a subset of the settled want window, so the ring flush unloads nothing and the pu05Un arm below would never fire on the cold path
+    if (pu05Norm && pu05Moved && inflight === 0 && pu05Left === 0 && unloadQ.size === 0) { pu05Norm = false; pu05Ep = true; } // [PU05-fix2 + F11-jumpcut] norm completion also arms the episode: the full-fx boot block (3x3 at tile (0,0)) is a subset of the settled want window, so the ring flush unloads nothing and the pu05Un arm below would never fire on the cold path. unloadQ drain must finish first: norm must not complete over still-queued unloads
     if (pu05Un >= 3) pu05Ep = true; // [PU05-fix2] mass unload (ring flush / teleport) arms the episode
-    if (pu05Ep && !pu05EpRun && !pu05Norm && inflight === 0 && kitPending === 0 && pu05Left === 0) {
+    if (pu05Ep && !pu05EpRun && !pu05Norm && inflight === 0 && kitPending === 0 && pu05Left === 0 && unloadQ.size === 0) { // [F11-jumpcut] never rebuild kits over tiles still queued for dispose
       pu05Ep = false; pu05Episode(); // fire-and-forget; holds kitPending for the whole run
     }
   }
@@ -1726,7 +1751,8 @@ export async function buildOsmCity(THREE, opts) {
   let booting = true, lastBuild = 0;
   const buildQ = [];
   function update(h, t, camPos) {
-    if (buildQ.length) { // release one queued tile build per ~frame (real time)
+    const drained = drainUnloads(); // [F11-jumpcut B] deferred teleports: <=2 unloads/frame, every frame (not 0.35 s throttled)
+    if (buildQ.length && !drained) { // release one queued tile build per ~frame (real time); [F11-jumpcut] pause builds on an unload frame so the two sync costs never stack
       const now = performance.now();
       // [qa17-stream] 30 ms hitch guard stays for heavy tiles; right after a cheap
       // build (< 12 ms — water/bridge tiles) catch up at 16 ms ≈ one 60 fps frame
@@ -1851,6 +1877,7 @@ export async function buildOsmCity(THREE, opts) {
     },
     dispose() {
       for (const k of Array.from(loadedKeys)) unloadTile(k);
+      unloadQ.clear(); // [F11-jumpcut] teardown: no stale queue entries
       nightGlobes.length = 0; // lamps + lakeside globes die with the layer
     },
   };
