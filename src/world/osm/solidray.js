@@ -5,7 +5,9 @@
 //
 // API:
 //   sr.addGroup(obj)                 index moi Mesh thuong duoi obj (idempotent per mesh)
-//   sr.removeGroup(obj)               danh dau mesh chet; query skip; compact thu hoi RAM
+//   sr.removeGroup(obj)               danh dau mesh chet; query skip; tu dong
+//                                     rebuild incremental slice ~9ms thu hoi RAM
+//                                     [F11-jumpcut C] (compact sync van con qua API)
 //   sr.rayHit(ox,oy,oz,dx,dy,dz,far,out) -> true + out.{t,x,y,z,name} hit gan nhat
 //   sr.contains(x,y,z,far)            -> true neu diem nam trong solid (parity ray huong len)
 //   sr.stats                          {queries, queryNs, hits, buildMs, meshes, tris, cells}
@@ -27,9 +29,15 @@ export function createSolidRay(opts) {
   const cell = opts.cell > 0 ? opts.cell : 4;
   const inv = 1 / cell;
   const accept = typeof opts.accept === 'function' ? opts.accept : null;
-  const entries = [];        // {arr, idx, nv, nt, me, id3, box, name, dead, id}
+  // [F3 bug#1] rayOnly: entry van trong luoi cho rayHit (camera clearance
+  // theo ruling CLAUDE 14:02Z khong loc ten/loai) nhung contains() bo qua —
+  // parity ray len tren mesh MO (ta cay/leaf card) false-positive "trong".
+  const rayOnly = typeof opts.rayOnly === 'function' ? opts.rayOnly : null;
+  // [F11-jumpcut C] entries/cellMap = let: rebuild incremental swap 2 the
+  // nguyen tu (gen cu tiep tuc serve query trong luc rebuild - startRebuild).
+  let entries = [];        // {arr, idx, nv, nt, me, id3, box, name, dead, id}
   const meshMap = new Map(); // mesh -> entry
-  const cellMap = new Map(); // "cx,cz" -> [id0, tri0, id1, tri1, ...]
+  let cellMap = new Map(); // "cx,cz" -> [id0, tri0, id1, tri1, ...]
   const seen = new Set();    // dung lai qua cac query (clear moi lan)
   const tmp9 = new Float64Array(9);
   let deadTris = 0, liveTris = 0;
@@ -53,7 +61,7 @@ export function createSolidRay(opts) {
     }
   }
 
-  function indexMesh(mesh) {
+  function indexMesh(mesh, ro) {
     const g = mesh.geometry;
     const pos = g && g.attributes && g.attributes.position;
     if (!pos || !pos.array || pos.itemSize !== 3) return; // chi ho tro vec3
@@ -64,12 +72,12 @@ export function createSolidRay(opts) {
     const me = mesh.matrixWorld.elements;
     const e = {
       arr, idx: ix, nv, nt, me, id3: ID3(me), box: null, dead: false, id: entries.length,
-      name: mesh.name || (mesh.material && mesh.material.type) || 'mesh',
+      name: mesh.name || (mesh.material && mesh.material.type) || 'mesh', rayOnly: !!ro,
     };
     entries.push(e);
     meshMap.set(mesh, e);
-    bucketEntry(e);
-    stats.meshes = meshMap.size;
+    liveTris += bucketEntry(e, e.id, cellMap);
+    stats.meshes = meshMap.size; stats.tris = liveTris; stats.cells = cellMap.size;
   }
 
   // c = a * b (4x4 cot-chinh); b doc tu instanceMatrix[i*16..] cua InstancedMesh
@@ -87,7 +95,7 @@ export function createSolidRay(opts) {
   // arr/idx geometry, me = matrixWorld * instanceMatrix[i]). grp lien ket cac
   // entry anh em de removeGroup danh dau het. Chi index i < im.count (decor.js
   // dat count=total luc build; capacity co the lon hon).
-  function indexInstanced(im) {
+  function indexInstanced(im, ro) {
     const g = im.geometry;
     const pos = g && g.attributes && g.attributes.position;
     if (!pos || !pos.array || pos.itemSize !== 3) return;
@@ -106,12 +114,13 @@ export function createSolidRay(opts) {
       mulM4(base, iw, i * 16, cm);
       const e = {
         arr, idx: ix, nv, nt, me: cm, id3: ID3(cm), box: null, dead: false,
-        id: entries.length, name, grp: null,
+        id: entries.length, name, grp: null, rayOnly: !!ro,
       };
       entries.push(e);
       grp.push(e);
-      bucketEntry(e);
+      liveTris += bucketEntry(e, e.id, cellMap);
     }
+    stats.tris = liveTris; stats.cells = cellMap.size;
     if (grp.length) {
       for (const e of grp) e.grp = grp;
       meshMap.set(im, grp[0]);
@@ -119,11 +128,15 @@ export function createSolidRay(opts) {
     }
   }
 
-  // Chia nho toan bo tam giac cua entry vao cellMap + tinh box mesh
-  function bucketEntry(e) {
+  // Chia nho toan bo tam giac cua entry vao map + tinh box mesh.
+  // [F11-jumpcut C] (id, map) tham so -> rebuild incremental bucket vao gen
+  // moi khong cham cellMap global; tra ve so tri da bucket (ke toan liveTris
+  // o caller), khong tu cap nhat stats.
+  function bucketEntry(e, id, map) {
     const inv2 = inv;
     let minx = Infinity, miny = Infinity, minz = Infinity;
     let maxx = -Infinity, maxy = -Infinity, maxz = -Infinity;
+    let n = 0;
     for (let tri = 0; tri < e.nt; tri++) {
       triWorld(e, tri, tmp9);
       let t0x = Infinity, t1x = -Infinity, t0z = Infinity, t1z = -Infinity;
@@ -141,26 +154,32 @@ export function createSolidRay(opts) {
       for (let cx = cx0; cx <= cx1; cx++) {
         for (let cz = cz0; cz <= cz1; cz++) {
           const key = ckey(cx, cz);
-          let refs = cellMap.get(key);
-          if (!refs) { refs = []; cellMap.set(key, refs); }
-          refs.push(e.id, tri);
+          let refs = map.get(key);
+          if (!refs) { refs = []; map.set(key, refs); }
+          refs.push(id, tri);
         }
       }
-      liveTris++;
+      n++;
     }
     e.box = [minx, miny, minz, maxx, maxy, maxz];
-    stats.tris = liveTris;
-    stats.cells = cellMap.size;
+    return n;
   }
 
-  // Thu hoi cellMap + mem cua entry chet (khi > 25% tris da chet)
+  // Thu hoi toan phan dong bo (giu hanh vi cu qua API; 0 caller trong src
+  // sau [F11-jumpcut C] - duong sinh dong la startRebuild slice ~9ms).
   function compact() {
-    cellMap.clear();
-    const keep = [];
-    for (const e of entries) if (!e.dead) keep.push(e);
-    entries.length = 0;
-    deadTris = 0; liveTris = 0;
-    for (const e of keep) { e.id = entries.length; entries.push(e); bucketEntry(e); }
+    if (rbTimer) { clearTimeout(rbTimer); rbTimer = 0; }
+    rb = null;
+    const es = [], map = new Map();
+    let live = 0;
+    for (const e of entries) {
+      if (e.dead) continue;
+      es.push(e);
+      live += bucketEntry(e, es.length - 1, map);
+    }
+    entries = es; cellMap = map;
+    for (let i = 0; i < entries.length; i++) entries[i].id = i; // DUYET 2014(1): renumber tai swap
+    deadTris = 0; liveTris = live;
     stats.tris = liveTris;
     stats.cells = cellMap.size;
   }
@@ -176,7 +195,75 @@ export function createSolidRay(opts) {
       meshMap.delete(o);
     });
     stats.meshes = meshMap.size;
-    if (killed && deadTris * 4 > liveTris) compact();
+    // [F11-jumpcut C] compact dong bo 1.9s (F6FZ2 bvc3g9af0: bucketEntry
+    // 1908ms self, frame 4.7-5.5s) -> rebuild incremental co budget, chi
+    // start khi khong dang rebuild (compact storm het). DP ROUND 103(1).
+    if (killed && !rb && deadTris * 4 > liveTris) startRebuild();
+  }
+
+  // [F11-jumpcut C] Rebuild cellMap incremental + atomic swap (F6+F11, DP
+  // ROUND 103(1) 07:31Z phuong an (a)): slice ~9ms/lan qua setTimeout, gen cu
+  // serve query trong luc rebuild (rayHit/contains da skip e.dead; entry la
+  // object dung reference nen dead flip giua rebuild tu dong bi lo o gen moi).
+  const RB_BUDGET_MS = 9;
+  let rb = null;       // { es, map, cur } - null = khong rebuild
+  let rbTimer = 0;
+
+  function startRebuild() {
+    if (rb) return;
+    rb = { es: [], map: new Map(), cur: 0 };
+    rbSlice();
+  }
+
+  function rbSlice() {
+    rbTimer = 0;
+    const b = rb;
+    if (!b) return;
+    const t0 = nowMs();
+    // addGroup co the push them vao entries giua rebuild -> cur duoi
+    // entries.length moi slice, entry moi tu dong duoc pick up.
+    while (b.cur < entries.length) {
+      const e = entries[b.cur++];
+      if (e.dead) continue;
+      b.es.push(e);
+      bucketEntry(e, b.es.length - 1, b.map);
+      if (nowMs() - t0 > RB_BUDGET_MS) { rbTimer = setTimeout(rbSlice, 0); return; }
+    }
+    finishRebuild(b);
+  }
+
+  function finishRebuild(b) {
+    if (rbTimer) { clearTimeout(rbTimer); rbTimer = 0; }
+    if (rb !== b) return;
+    rb = null;
+    entries = b.es; cellMap = b.map; // swap nguyen tu (JS don tuyen trinh, giua 2 slice)
+    // [F11-jumpcut C] DUYET board 2014(1): e.id on dinh trong toan bo rebuild,
+    // CHI renumber tai swap duy nhat nay -> 2 the he entries[]/cellMap luon
+    // paired; map moi khong duoc query truoc swap (gen cu serve).
+    for (let i = 0; i < entries.length; i++) entries[i].id = i;
+    let live = 0, dead = 0;
+    for (const e of entries) { if (e.dead) dead += e.nt; else live += e.nt; }
+    deadTris = dead; liveTris = live;
+    stats.tris = liveTris;
+    stats.cells = cellMap.size;
+    // tombstone chet giua rebuild (chua kip copy) van con trong entries:
+    // query da skip nen chi ton scan - prune refs tai cho (array op re).
+    if (deadTris * 4 > liveTris) pruneDeadRefs();
+  }
+
+  // [F11-jumpcut C] Loc refs tro vao entry chet khoi cellMap tai cho - chi
+  // array op (khong triWorld), giu query scan nhanh giua 2 vong rebuild day du.
+  function pruneDeadRefs() {
+    for (const [key, refs] of cellMap) {
+      let w = 0;
+      for (let r = 0; r < refs.length; r += 2) {
+        if (!entries[refs[r]].dead) { refs[w++] = refs[r]; refs[w++] = refs[r + 1]; }
+      }
+      if (w !== refs.length) {
+        if (w === 0) cellMap.delete(key);
+        else refs.length = w;
+      }
+    }
   }
 
   // Ray gan nhat: di doan theo cell (buoc cell*0.6) + Möller–Trumbore
@@ -252,7 +339,7 @@ export function createSolidRay(opts) {
       if (!refs) continue;
       for (let r = 0; r < refs.length; r += 2) {
         const e = entries[refs[r]];
-        if (e.dead) continue;
+        if (e.dead || e.rayOnly) continue; // [F3 bug#1] mesh MO: chi rayHit, khong parity
         triWorld(e, refs[r + 1], tmp9);
         const e1x = tmp9[3] - tmp9[0], e1y = tmp9[4] - tmp9[1], e1z = tmp9[5] - tmp9[2];
         const e2x = tmp9[6] - tmp9[0], e2y = tmp9[7] - tmp9[1], e2z = tmp9[8] - tmp9[2];
@@ -290,8 +377,9 @@ export function createSolidRay(opts) {
         if (!o.isMesh) return;
         if (meshMap.has(o)) return; // idempotent
         if (accept && !accept(o)) return;
-        if (o.isInstancedMesh) indexInstanced(o); // [F8 Fix 2] kit + decor pool
-        else indexMesh(o);
+        const ro = !!(rayOnly && rayOnly(o));
+        if (o.isInstancedMesh) indexInstanced(o, ro); // [F8 Fix 2] kit + decor pool
+        else indexMesh(o, ro);
       });
       stats.buildMs += nowMs() - t0;
     },

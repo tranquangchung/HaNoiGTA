@@ -418,6 +418,7 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
     }
     flush();
   }
+  yield 0; // [F8-slice] cat diem sau vong roads (boot 266ms -> chia nho)
   // Z23: rail rendering moved to railway.js (buildRailway call after the add() line)
   const cCol = {};
   const colOf = (hex) => cCol[hex] || (cCol[hex] = tintCol(hex, 0, 1));
@@ -426,21 +427,28 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   // Nhà ống pass (houses.js): split walls into shopfront units, signs,
   // balconies, roofs; adds its own colliders. Landmark footprints are skipped
   // (scenery.js models them).
+  yield 0; // [F8-slice] sau vong water/green ring
   const waterHide = makeWaterHide(data.water); // AU08
   const bFil = (data.buildings || []).filter((b) => b.kind !== 'houseboat' && !waterHide(b) && !hideSceneryBuilding(b) && !iconHide(b) && !placeHide(b) && !parkHide1(b) && !parkHide(b) && !parkHide5(b) && !parkHide6(b) && !cv07ParkHide(b) && !cv09ParkHide(b) && !parkHide10(b) && !parkHide11(b) && !cv12ParkHide(b) && !parkHide13(b) && !parkHide14(b)); // N09: houseboats -> river_isle.js
   const bData = { ...data, buildings: clearRoads(fixOverlaps(bFil, ctx && ctx.key), data.roads, ctx).buildings }; // TR02: road-clear common check (shrink/shift/skip houses standing on a carriageway) AFTER Z04
+  yield 0; // [F8-slice] sau bFil+bData (fixOverlaps/clearRoads)
   const hf03Plots = hf03TakeSchools(bData); // HF03: pull real school plots out of the civic/house passes
   const hf03Geos = hf03CivicExtra(THREE, hf03Plots, data, ctx && ctx.key);
   if (hf03Plots.length) hf03Colliders(colliders, hf03Plots);
+  yield 0; // [F8-slice] sau hf03
   const zoning = applyTileZoning(bData, data); // ZN00: ONE zoning pass (annotate + global drop/lawn + handler actions) before civic/houses
   applyFootprintClearance(bData, data); // AU07: footprint-level road clearance (shrink-to-clear; deep-in-road drop) after the centroid pass
   for (const s of zoning.lawnSpots) { const lr = []; for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; lr.push([s.x + Math.cos(a) * s.r, s.z + Math.sin(a) * s.r]); } pushRing(greenA, lr, 0.04, colOf(GREEN_COL.park), THREE); } // ZN00 lawns reuse the green accumulator (no new materials/draw calls)
+  yield 0; // [F8-slice] sau zoning+clearance+lawns
   zoneKttDecorPass(THREE, group, meshes, bData, data); // ZP03: cage balconies + courtyard trees (after zoning, before civic pulls slabs out)
   yield 'civic';
-  zoneStatePass(THREE, group, meshes, bData, colliders); // state zones: offices, gardens, lawns
-  districtCivicPass(THREE, group, meshes, bData, colliders, hf03Geos.length ? hf03Geos : null); // D2: villa / civic / tower district pass (+ HF03 extra)
-  zoneVillaPass(THREE, group, meshes, bData, colliders); // ZN02: villa zones (embassy + french) before nhà ống
-  qs07RoofPass(THREE, group, meshes, bData); // QS07: pitched caps on OSM roof:shape buildings (1 draw/tile) before nhà ống
+  yield* zoneStatePass(THREE, group, meshes, bData, colliders); // state zones: offices, gardens, lawns [F8-slice2: generator]
+  yield 0; // [F8-slice] sau zoneStatePass (civic 425ms -> chia be)
+  yield* districtCivicPass(THREE, group, meshes, bData, colliders, hf03Geos.length ? hf03Geos : null); // D2: villa / civic / tower district pass (+ HF03 extra) [F8-slice2: generator]
+  yield 0; // [F8-slice] sau districtCivicPass
+  yield* zoneVillaPass(THREE, group, meshes, bData, colliders); // ZN02: villa zones (embassy + french) before nhà ống [F8-slice2: generator]
+  yield 0; // [F8-slice] sau zoneVillaPass
+  yield* qs07RoofPass(THREE, group, meshes, bData); // QS07: pitched caps on OSM roof:shape buildings (1 draw/tile) before nhà ống [F8-slice2: generator]
   const houses = (yield* houseMeshesGen(THREE, mats, bData, colliders, ctx, hc)) || [];
   for (const m of houses) { faceFront(m); group.add(m); meshes.push(m); }
   for (const m of (yield* districtHousesGen(THREE, mats, bData, hc)) || []) { group.add(m); meshes.push(m); } // Đợt 3 D1: district housing overlays
@@ -456,12 +464,15 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   for (const m of buildParkFurniture(THREE, data, ctx)) { group.add(m); meshes.push(m); } // Z12 park furniture (trees/benches/paths in OSM green parks; instanced + shared geo, no faceFront)
   yield 'plots';
   if (mats.__plots) for (const m of mats.__plots.tile(THREE, mats, data, ctx && ctx.key, ctx)) { group.add(m); meshes.push(m); } // B02 plot fills: yard/tree/alley_house instanced per tile, yaw baked in, no faceFront; TR02: ctx carries roadSegs for the alley-house road check
+  yield 0; // [F8-slice] sau __plots.tile (plots 121ms -> chia be)
   for (const m of pu06(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PU06: Hoa Lo consultation overlay (gate lettering, coils, HV poles, khu C/D + corridors, garden); additive meshes only, no colliders
   for (const m of ps09Square(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PS09: Ba Dinh square plaza + tree grid; tile-gated to "-4,-2"; 2 merged meshes (+2..3 draws), 0 colliders, noCast paving
   for (const m of qk09Dknt(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // QK09: DKNT square granite tiles + 2 fountains + 8 planters; tile-gated to "0,0"; 2 merged meshes (+2 draws), 0 colliders, noCast tiles
   for (const m of qu05Surround(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // QU05: lotus clusters + basin kerb computed from the tile's own OSM water[] rings; tiles "-4,-2"/"-5,-2" only; 1 merged mesh (+1 draw per tile), 0 colliders
+  yield 0; // [F8-slice] sau cluster overlay landmark
   add(roadA, mats.road, true); add(paveA, mats.pave, true); add(railA, mats.rail, true);
   if (data.rail && data.rail.length) for (const m of buildRailway(THREE, data, ctx)) { group.add(m); meshes.push(m); }
+  yield 0; // [F8-slice] sau add+buildRailway
   for (const m of pw02KinhThien(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PW02: Điện Kính Thiên (tile -3,-2 only)
   for (const m of qr03Dongxuan(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // QR03: Dong Xuan wholesale frontage (tile -1,-3 only); 4 merged meshes (+4 draws), 0 colliders
   for (const m of gy20Morning(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GY20: Dong Xuan morning market life (tile -1,-3 only); 2 merged meshes (+2 draws), 0 colliders
@@ -470,6 +481,7 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   for (const m of gx14NhtLife(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GX14: Nguyen Huy Tu street life (tile 1,3 only); 2 merged meshes (+2 draws), 0 colliders
   for (const m of kb17KimMaAlley(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // KB17: Kim Ma ngach 629/22 life (tile -10,0 only); 2 merged meshes + 2 canvas signs (+4 draws), 0 colliders
   for (const m of lb03Ngo62(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // LB03: ngo 62 Tran Quy Cap lane dressing (tile -3,0 only); 1 merged mesh + 1 plate quad (+2 draws), 0 colliders
+  yield 0; // [F8-slice] sau cluster landmark pw02..lb03
   add(waterA, mats.water, true); add(greenA, mats.green, true);
   // shared (module-cached) geometries must survive tile unloads
   return { group, geos: meshes.filter((m) => !m.userData.shared).map((m) => m.geometry) };
@@ -794,7 +806,15 @@ export async function buildOsmCity(THREE, opts) {
     let c = 4;
     try { const m = /[?&]srCell=(\d*\.?\d+)/.exec(location.search); if (m) c = +m[1]; } catch (_) { /* node */ }
     if (!(c > 0)) return { cell: 0, stats: { queries: 0, queryMs: 0, hits: 0, buildMs: 0, meshes: 0, tris: 0, cells: 0 }, addGroup() {}, removeGroup() {}, compact() {}, rayHit() { return false; }, contains() { return false; } };
-    return createSolidRay({ cell: c });
+    // F3 bug#1 (chu tich 04:49Z; F7 solid list 05:05Z): open-foliage meshes
+    // (gx17-trees / lm-tree-* / hf07-willow) are RAY-ONLY in the grid: parity
+    // contains() on open leaf quads false-positives under canopies (corr=null
+    // all 12 ENCL samples), but camera clearance (srClearAt/srRayClear, ruling
+    // CLAUDE 14:02Z: khong loc ten/loai) MUST still see trunks via rayHit —
+    // b281b6dd dropped them from the grid entirely and quick test f3_lt_c2
+    // showed the orbit then lands inside a trunk (enclClip=1, mind=0.001).
+    const NO_SR = /^(lm-tree-|gx17-trees$|hf07-willow$)/;
+    return createSolidRay({ cell: c, rayOnly: (o) => NO_SR.test(o.name || '') });
   })();
   const srAdd = (g) => { if (g) queueMicrotask(() => { try { solidRay.addGroup(g); } catch (e) { console.warn('osm_city: solidRay add failed', e && e.message); } }); };
 
@@ -1190,6 +1210,13 @@ export async function buildOsmCity(THREE, opts) {
     // deck (ramp climbs are incremental, gate stays open); consumers passing
     // UNDER a grade-crossing deck stay on the ground instead of snapping up.
     if (y !== null && (y0 === undefined || Math.abs(y0 - y) <= 2.5)) return y;
+    // BUG#3 longbien-sunk: the N09 islet dyke (river_isle.js) is drawn up to
+    // 1.22 m but merged with no collider, so the player sank into it at Cau
+    // Long Bien (611,-1611). Follow the drawn surface instead, same DR13 gate.
+    if (nav && typeof nav.isleY === 'function') {
+      const iy = nav.isleY(x, z);
+      if (iy > 0 && (y0 === undefined || Math.abs(y0 - iy) <= 2.5)) return iy;
+    }
     return 0;
   }
   function shoreNear(x, z) {
@@ -1561,6 +1588,31 @@ export async function buildOsmCity(THREE, opts) {
   // states converge to the settled window. UNLOAD_R hysteresis is untouched for all
   // later movement; only the one-time boot residue is normalized away.
   let pu05Moved = false, pu05Norm = true;
+  // [F11-jumpcut B] deferred unloads: a teleport used to dispose the whole ring
+  // in ONE streamTo call (row-7 pass0 dt=8283 ms single frame, dLoad -21,
+  // dCols -6042). Queue the tiles and drain UNLOAD_PER_FRAME per frame in
+  // update(); the quiescence checks below wait for the queue, so the kit
+  // episode never rebuilds a tile that is about to be disposed. A tile whose
+  // distance verdict changed while queued (camera moved back inside the
+  // window) is dropped from the queue and stays resident — no thrash.
+  const unloadQ = new Set();
+  const UNLOAD_PER_FRAME = 2;
+  let lastCX = 0, lastCZ = 0;
+  function drainUnloads() {
+    if (!unloadQ.size) return false;
+    let did = false, n = 0;
+    for (const k of Array.from(unloadQ)) {
+      if (n >= UNLOAD_PER_FRAME) break;
+      const rec = tiles.get(k);
+      if (!rec || !rec.loaded || rec.dead) { unloadQ.delete(k); continue; }
+      const dd = Math.max(Math.abs(rec.i - lastCI), Math.abs(rec.j - lastCJ));
+      const ringOut = dd > UNLOAD_R;
+      const farOut = !ringOut && dd > LOAD_R && edgeDist(rec, lastCX, lastCZ) > KEEP_EDGE;
+      unloadQ.delete(k);
+      if (ringOut || farOut) { unloadTile(k); did = true; n++; } // else: keep resident (camera moved back)
+    }
+    return did;
+  }
   function streamTo(cx, cz) {
     const ci = Math.floor(cx / TILE), cj = Math.floor(cz / TILE);
     const want = [];
@@ -1579,14 +1631,14 @@ export async function buildOsmCity(THREE, opts) {
     // LOAD_R/UNLOAD_R are untouched: resident tile count, draw calls and tris
     // do not change — only how fast the backlog drains.
     const jump = lastCI === null ? 0 : Math.max(Math.abs(ci - lastCI), Math.abs(cj - lastCJ));
-    lastCI = ci; lastCJ = cj;
+    lastCI = ci; lastCJ = cj; lastCX = cx; lastCZ = cz; // [F11-jumpcut] drain re-checks distance vs these
     if (jump > 0) pu05Moved = true; // [PU05] camera changed tile (boot->attach or a teleport)
     if (jump >= 3) pu05Ep = true; // [PU05-fix3] teleport-scale jump arms the episode even when the far side loaded nothing: the gate tp-backs before the far window settles, so the pu05Un>=3 arm below never fires on the return leg and the reload keeps its inline (jittered) kits — gate pu05t31a9b measured -158 instead of the canonical -30; probe pu05aft9a BACK=14581=cold-30 proves the canonical rebuild is the target. Walking (jump=1/tick) never arms: UNLOAD_R hysteresis untouched.
     const burst = jump >= 3 || isWater(cx, cz);
     let budget = burst ? want.length : Math.max(2, 6 - inflight);
     let pu05Left = 0; // [PU05] want-items the budget did not start this call
     for (const w of want) { if (budget <= 0) { pu05Left++; continue; } budget--; loadTile(w.k); }
-    let pu05Un = 0; // [PU05-fix2] unloads this call — a mass unload arms the kit episode
+    let pu05Un = 0; // [PU05-fix2] ring unloads queued this call — a mass unload arms the kit episode
     for (const k of Array.from(loadedKeys)) {
       const rec = tiles.get(k);
       const dd = Math.max(Math.abs(rec.i - ci), Math.abs(rec.j - cj));
@@ -1599,7 +1651,7 @@ export async function buildOsmCity(THREE, opts) {
       // the PU05 invariant "any mass unload => canonical rebuild" is untouched.
       const ringOut = dd > UNLOAD_R || (pu05Norm && pu05Moved && dd > LOAD_R);
       const farOut = !ringOut && dd > LOAD_R && edgeDist(rec, cx, cz) > KEEP_EDGE;
-      if (ringOut || farOut) { unloadTile(k); if (ringOut) pu05Un++; continue; } // [PU05] ring flush
+      if (ringOut || farOut) { unloadQ.add(k); if (ringOut) pu05Un++; continue; } // [F11-jumpcut] defer dispose to drainUnloads; pu05Un arming unchanged
       // street dressing (signs, shopfronts, balconies, tanks) only on the 3x3 tiles
       // around the camera: it is most of the triangles and invisible from afar
       const near = dd <= 1;
@@ -1614,11 +1666,31 @@ export async function buildOsmCity(THREE, opts) {
         }
       }
     }
+    // [F8/RET_CAP] deterministic resident cap (DU YET DP 06:16Z/06:19Z, row-7 rescue):
+    // UNLOAD_R hysteresis + farOut (TILE=500 => a ring-3 box is always >= 1000 m from the
+    // camera window > KEEP_EDGE 900 m) already keep the steady-state resident set at the
+    // LOAD_R window (25 tiles at full fx); this cap only fires on transient landings that
+    // outlive a camera move (tiles that entered loadedKeys after the window left them).
+    // Evict the farthest excess, never inside the window (F4 no-thrash invariant: an evicted
+    // tile is outside `want`, so it is not reloaded until the camera moves), farOut-style:
+    // NOT counted in pu05Un, so a cap trim never arms the kit episode.
+    const RET_CAP = 26;
+    if (loadedKeys.size > RET_CAP) {
+      const excess = loadedKeys.size - RET_CAP;
+      const over = [];
+      for (const k of loadedKeys) {
+        const rec = tiles.get(k);
+        const dd = Math.max(Math.abs(rec.i - ci), Math.abs(rec.j - cj));
+        if (dd > LOAD_R) over.push({ k, dd });
+      }
+      over.sort((a, b) => b.dd - a.dd);
+      for (let n = 0; n < excess && n < over.length; n++) unloadQ.add(over[n].k); // [F11-jumpcut] cap trims defer too (still not counted in pu05Un)
+    }
     // [PU05] normalization done once the camera has changed tile and every queued /
     // inflight load has landed: resident set = canonical LOAD_R window, both states equal.
-    if (pu05Norm && pu05Moved && inflight === 0 && pu05Left === 0) { pu05Norm = false; pu05Ep = true; } // [PU05-fix2] norm completion also arms the episode: the full-fx boot block (3x3 at tile (0,0)) is a subset of the settled want window, so the ring flush unloads nothing and the pu05Un arm below would never fire on the cold path
+    if (pu05Norm && pu05Moved && inflight === 0 && pu05Left === 0 && unloadQ.size === 0) { pu05Norm = false; pu05Ep = true; } // [PU05-fix2 + F11-jumpcut] norm completion also arms the episode: the full-fx boot block (3x3 at tile (0,0)) is a subset of the settled want window, so the ring flush unloads nothing and the pu05Un arm below would never fire on the cold path. unloadQ drain must finish first: norm must not complete over still-queued unloads
     if (pu05Un >= 3) pu05Ep = true; // [PU05-fix2] mass unload (ring flush / teleport) arms the episode
-    if (pu05Ep && !pu05EpRun && !pu05Norm && inflight === 0 && kitPending === 0 && pu05Left === 0) {
+    if (pu05Ep && !pu05EpRun && !pu05Norm && inflight === 0 && kitPending === 0 && pu05Left === 0 && unloadQ.size === 0) { // [F11-jumpcut] never rebuild kits over tiles still queued for dispose
       pu05Ep = false; pu05Episode(); // fire-and-forget; holds kitPending for the whole run
     }
   }
@@ -1679,7 +1751,8 @@ export async function buildOsmCity(THREE, opts) {
   let booting = true, lastBuild = 0;
   const buildQ = [];
   function update(h, t, camPos) {
-    if (buildQ.length) { // release one queued tile build per ~frame (real time)
+    const drained = drainUnloads(); // [F11-jumpcut B] deferred teleports: <=2 unloads/frame, every frame (not 0.35 s throttled)
+    if (buildQ.length && !drained) { // release one queued tile build per ~frame (real time); [F11-jumpcut] pause builds on an unload frame so the two sync costs never stack
       const now = performance.now();
       // [qa17-stream] 30 ms hitch guard stays for heavy tiles; right after a cheap
       // build (< 12 ms — water/bridge tiles) catch up at 16 ms ≈ one 60 fps frame
@@ -1804,6 +1877,7 @@ export async function buildOsmCity(THREE, opts) {
     },
     dispose() {
       for (const k of Array.from(loadedKeys)) unloadTile(k);
+      unloadQ.clear(); // [F11-jumpcut] teardown: no stale queue entries
       nightGlobes.length = 0; // lamps + lakeside globes die with the layer
     },
   };

@@ -216,7 +216,7 @@ export function create(ctx) {
   const M4 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0),
     S1 = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3(), Q = new THREE.Quaternion();
   function lin(hex, mul) {                    // R02 convention: sRGB -> linear
-    col.setHex(hex).convertSRGBToLinear();
+    col.setHex(hex);   // setHex already sRGB->linear (ColorManagement on); no double convert
     return mul === undefined ? [col.r, col.g, col.b] : [col.r * mul, col.g * mul, col.b * mul];
   }
   function powc(hex, mul) {                   // street.js rgb(): pow(c/255,2.2)*mul
@@ -234,11 +234,11 @@ export function create(ctx) {
     g.dispose();
   }
   function quad(A, a, b, c, d, e) {           // flat Y-quad, 2 tris, n=(0,1,0)
-    const v = [a, b, c, e], t = [0, 1, 2, 0, 2, 3];
+    const v = [a, b, c, d], t = [0, 1, 2, 0, 2, 3];
     for (const k of t) {
       A.pos.push(v[k][0], v[k][1], v[k][2]);
       A.nrm.push(0, 1, 0);
-      A.col.push(d[0], d[1], d[2]);
+      A.col.push(e[0], e[1], e[2]);
     }
   }
 
@@ -289,20 +289,20 @@ export function create(ctx) {
     M4.makeBasis(new THREE.Vector3(nz, 0, -nx), UP, new THREE.Vector3(nx, 0, nz));
     M4.setPosition(x + nx * 0.04, BOARD_Y, z + nz * 0.04);
     addPart(hw, gBoard, M4, lin(0x14569e));    // blue board — code NOT verified
-    addPart(hw, gArrow, M4, lin(0xf2f3ee));    // vs QCVN41; reported, not guessed
+    addPart(hw, gArrow, M4, lin(0xa1a29e));    // vs QCVN41; white darkened (BUG2 b), not guessed
   }
 
   // ---------- (3) zebra stripes + stop bars (street.js geometry) ----------
   for (const q of MARKS) {
     const x = q[0], z = q[1], dx = q[2], dz = q[3], hs = q[4], y = q[5];
     if (q[6] === 0) {                          // stripe: 5 per leg, t=4.6+k*0.95
-      const c = powc(0xd9dad0, q[7]);          // P.zebra, jittered
+      const c = powc(0x969791, q[7]);          // P.zebra darkened (BUG2 b): albedo ~0.30 lin < bloom thr 1.05
       const nx = -dz, nz = dx, hl = 0.23;
       const ax1 = x - dx * hl, az1 = z - dz * hl, ax2 = x + dx * hl, az2 = z + dz * hl;
       quad(mk, [ax1 - nx * hs, y, az1 - nz * hs], [ax2 - nx * hs, y, az2 - nz * hs],
         [ax2 + nx * hs, y, az2 + nz * hs], [ax1 + nx * hs, y, az1 + nz * hs], c);
     } else {                                   // stop bar: t=9.35, centre->right kerb
-      const c = powc(0xd3d4c9, q[7]);          // P.lineW
+      const c = powc(0x92928c, q[7]);          // P.lineW darkened (BUG2 b): < bloom thr 1.05
       const aX = q[8], rx = dz, rz = -dx;      // right of travel (-d), as street.js
       const b0 = [x - dx * aX, y, z - dz * aX], b1 = [x + dx * aX, y, z + dz * aX];
       quad(mk, b0, b1, [b1[0] + rx * hs, y, b1[2] + rz * hs],

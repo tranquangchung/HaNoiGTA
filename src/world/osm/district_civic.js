@@ -426,7 +426,7 @@ const FORCE_STYLES = { villa: 1, school: 1, frenchCivic: 1, soviet: 1, glass: 1,
 // Called from index.js buildTileMeshes between the bData filter and buildHouseMeshes:
 // pulls D2-matched buildings out of bData.buildings so the nhà ống pass skips them,
 // then merges per-style geometry into at most 3 meshes. Returns mesh count added.
-export function districtCivicPass(THREE, group, meshes, bData, colliders, extra) { // HF03: extra = merged geos (school yards)
+export function* districtCivicPass(THREE, group, meshes, bData, colliders, extra) { // HF03: extra = merged geos (school yards); [F8-slice2] generator: yield per building
   const list = bData.buildings;
   if ((!list || !list.length) && !(extra && extra.length)) return 0;
   const buckets = { villa: [], civic: [], tower: [] };
@@ -474,6 +474,7 @@ export function districtCivicPass(THREE, group, meshes, bData, colliders, extra)
     if (A.p.length) buckets[bk].push(finish(THREE, A));
     if (colliders && colliders.add) colliders.add([mnx + 0.3, 0, mnz + 0.3], [mxx - 0.3, ch, mxz - 0.3], r);
     n++;
+    yield 0; // [F8-slice2] sau moi toa nha: khong con buoc don nao oc nguyen
   }
   bData.buildings = keep;
   if (extra && extra.length) for (const g of extra) buckets.civic.push(g); // HF03: school geos join the civic bucket (+0 draws where a civic mesh exists)
@@ -481,6 +482,7 @@ export function districtCivicPass(THREE, group, meshes, bData, colliders, extra)
   if (!n && !buckets.civic.length) return 0;
   const mat = getMat(THREE);
   for (const k of ['villa', 'civic', 'tower']) {
+    yield 0; // [F8-slice2] truoc moi mergeGeometries cua bucket
     const geos = buckets[k];
     if (!geos.length) continue;
     const merged = mergeGeometries(geos, false);
