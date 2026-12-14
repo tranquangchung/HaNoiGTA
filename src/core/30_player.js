@@ -302,8 +302,17 @@ function srLastResort(sr, hx, hy, hz, dx, dy, dz, len, kMin) {
 // xoay phuong huong quanh truc Y buoc +-22.5 do (toi da 180 do), k=1 truoc roi
 // kMin. Cache 1 s theo o 0.5 m + yaw 22.5 do de chi phi khung hinh gan 0 khi bi ket.
 let orbCache = null;
-function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t) {
+// [F1 camsnap] Sticky solution cho vung orbit: key orbCache (o 0.5 m + yaw
+// 22.5 do) flip duoc khi jitter sat tuong -> orbit/lastResort tim lai va flip
+// azimuth toi da 180 do -> camera nhay 1.6-8.07 m moi frame (f9_chuoi1 q2/q3
+// snapDet, stuckBreaks 2->5). Giu lai nghiem sach gan nhat khi: con <1.5 s,
+// azimuth muon lech <45 do, van trong (srClearAt ray recheck + lay mau box
+// theo huong do). adopt=false tai cho clamp: offset cua no la k_prev*len (da
+// rut gon) -> adopt se nhan ket co lap va hut camera vao player.
+let stickSol = null;
+function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
   const len = Math.hypot(dx, dy, dz);
+  const azWant = Math.atan2(dx, dz);
   if (len < 0.5) return { k: 1, dx, dz };
   const kMin = Math.min(1, SR_PERSONAL / len);
   let k = 1;
@@ -322,6 +331,31 @@ function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t) {
     const kk = srClearAt(sr, hx, hy, hz, dx, dy, dz, len, kMin);
     if (kk !== null) k = Math.min(k, kk);
     else {
+      // [F1 camsnap] Sticky truoc: neu nghiem sach gan nhat con hop le va
+      // azimuth muon chua lech >45 do thi dung no thay vi tim lai orbit.
+      if (stickSol && t - stickSol.t < 1.5 && Math.abs(angDiff(azWant, stickSol.az)) < Math.PI / 4) {
+        const s = stickSol;
+        const vs = srClearAt(sr, hx, hy, hz, s.dx, s.dy, s.dz, s.len, kMin);
+        if (vs !== null) {
+          let ks = Math.min(s.k, vs);
+          if (cols && typeof cols.query === 'function') {
+            const bx = cols.query(hx - s.dx * ks / 2, hz - s.dz * ks / 2, (s.len * ks) / 2 + 1) || [];
+            const live = bx.filter((it) => !boxHas(it, hx, hy, hz, 0.05));
+            let hit = false;
+            for (let i = 1; i <= 14 && live.length && !hit; i++) {
+              const tt = (i / 14) * ks;
+              const qx = hx - s.dx * tt, qy = hy + s.dy * tt, qz = hz - s.dz * tt;
+              for (const it of live) if (boxHas(it, qx, qy, qz, 0.35)) {
+                ks = Math.min(ks, Math.max(0.25, ((i - 1) / 14) * ks));
+                hit = true;
+                break;
+              }
+            }
+          }
+          s.t = t;
+          return { k: Math.max(ks, kMin), dx: s.dx, dz: s.dz };
+        }
+      }
       // phuong huong goc bi grid chan o moi k -> orbit tim huong sach
       const key = Math.round(hx * 2) + '|' + Math.round(hz * 2) +
         '|' + Math.round(Math.atan2(dx, dz) / (Math.PI / 8));
@@ -347,6 +381,7 @@ function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t) {
     }
   }
   if (k < kMin) k = kMin;
+  if (adopt !== false) stickSol = { k, dx, dy, dz, az: azWant, len, t };
   return { k, dx, dz };
 }
 
@@ -530,7 +565,7 @@ export function createPlayer(THREE, city, opts) {
           const vx = cam.position.x - state.x, vy = cam.position.y - headY, vz = cam.position.z - state.z;
           if (vx * vx + vy * vy + vz * vz > 0.25) {
             const cc2 = camClearance(city && city.colliders, city && city.solidRay,
-              state.x, headY, state.z, -vx, vy, -vz, this.t);
+              state.x, headY, state.z, -vx, vy, -vz, this.t, false);
             cam.position.set(state.x - cc2.dx * cc2.k, headY + vy * cc2.k, state.z - cc2.dz * cc2.k);
           }
         }
