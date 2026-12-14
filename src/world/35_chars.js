@@ -459,7 +459,18 @@ function spawnChar(lib, tplIdx, opts) {
   char.setSpeed = function (speed) { char.speed = speed || 0; applyRate(); };
   char.update = function (dt) { mixer.update(dt); };
   char.dispose = function () {
-    inst.traverse((o) => { if (o.isSkinnedMesh) o.geometry.dispose(); });
+    // skelClone gives EVERY SkinnedMesh its OWN skeleton, and each skeleton
+    // uploads one bone DataTexture on first render (Skeleton.computeBoneTexture,
+    // three r170) — a GPU texture entry that only Skeleton.dispose() frees.
+    // Without this, every spawn/despawn cycle (events, nails, biahoi, dogthief,
+    // life, grab, ...) leaks one texture per skinned mesh, forever.
+    const skels = new Set();
+    inst.traverse((o) => {
+      if (!o.isSkinnedMesh) return;
+      if (o.skeleton) skels.add(o.skeleton);
+      o.geometry.dispose();
+    });
+    for (const s of skels) s.dispose();
   };
   if (opts.pose) char.setPose(opts.pose, 0);
   else char.setPose('stand', 0);
@@ -716,7 +727,19 @@ function CharRenderer(lib, parent) {
           e.char.update(dt);
           releaseSlot(e);
         } else {
-          if (e.char) { e.char.group.visible = false; parent.remove(e.char.group); }
+          if (e.char) {
+            // `was` guards the traverse below: this else-branch runs EVERY frame
+            // for every far entry, but the skeleton sweep must run only on the
+            // frame the char actually leaves the scene.
+            const was = e.char.group.parent === parent;
+            e.char.group.visible = false; parent.remove(e.char.group);
+            // far chars keep geometry/mixer for reuse, but their skeleton bone
+            // textures are freed here: otherwise every crowd entry that ever
+            // comes within FAR leaves one GPU texture per skinned mesh behind
+            // (bounded by total entries, still ~hundreds). Re-entry recomputes
+            // the bone texture on the next rendered frame automatically.
+            if (was) e.char.group.traverse((o) => { if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose(); });
+          }
           if (e.d2 > FAR2) { releaseSlot(e); continue; }
           ensureSlot(e);
           _e.set(0, e.heading, 0);

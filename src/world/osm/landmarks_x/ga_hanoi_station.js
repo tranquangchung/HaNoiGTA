@@ -18,18 +18,29 @@
 // HN05 (ngo-hanoi3, WAVE 11): cream palette, ground-floor arcade + pier
 //   rhythm on the town face, pilaster division, moulding sill/hood lines,
 //   lattice screen + gold name board, double-row forecourt trees.
-// WL08 (hunt-c, 2026-12-11, WAVE 13): THAM_VAN Ga Hà Nội 3/10 remaining
-//   remarks — (a) FILE WAS CORRUPT in play-v6 (whole module duplicated by a
-//   bad append at 15:32 => SyntaxError => loadLandmark catch => station not
-//   rendered at all); this file de-dups it (single module, HN05 half kept);
-//   (b) proportions: hall shortened 264 m -> 176 m visual length (ring 275 m
-//   kept = landmarks.json footprint rule; canopy/apron/plaza still fill it),
-//   wings raised to 3 storeys (~10 m), TALLER 4-storey central block (~15 m)
-//   protruding on the town face = stepped massing centre > wings per photos;
-//   (c) per-window hoods + sills on both upper bands (Indochine window
-//   frames), layered cornice + parapet balustrade on wings and centre.
-//   META height 11->16 / colH 10->13 follow the new geometry; ring footprint
-//   (width 26, depth 275) UNCHANGED. Still ONE merged geometry = 1 draw call.
+// WL08 (hunt-c, WAVE 13): de-dup (file was doubled => SyntaxError => station
+//   not rendered); hall 264->176 m visual; wings 3 storeys (~10 m), TALLER
+//   4-storey central block (~15 m) protruding on the town face; per-window
+//   hoods + sills; layered cornice + parapet balustrade. META height 16.
+// PV01 (leaktests, WAVE 24, 2026-12-12): CONSULTATION rebuild, score 2/10.
+//   SỬA items addressed (verbatim list in BACKLOG.md:511):
+//   (1) more phào/cột/cửa vòm: arched heads on the wing 2F window gallery
+//       (42 arcs), arched 2F windows + big arched portal with keystone on the
+//       central block, 4 free-standing columns + entablature portico, dentil
+//       course, extra string courses, impost blocks;
+//   (2) beige/khaki lime-stucco palette (stucco/stuccoLt/stuccoDk replace
+//       cream), per SỬA "vôi vữa ... vàng kem (beige/khaki)";
+//   (3) dark roof: roofDk decks on wing + central block (visible over the
+//       balustrades), dark end-wall caps, dark canopy slate;
+//   (4) surroundings: raised track-side PLATFORM with coping + safety line +
+//       west stairs + 3 hall doors, canopy ribs, 2 gable-roof sheds (phụ trợ)
+//       on the gravel apron, forecourt kiosk, 4 lamp standards, 4 extra trees;
+//   (5) lighting: opening palette lifted (dark 0.12->0.23), facade albedo up,
+//       bright lamp heads; SCENE light/shadow itself is engine-side — out of
+//       one-file scope, reason recorded in done.txt.
+//   Rails stay tile-data/Z23 (west, ~40 m out) + PS12 train loop (unmerged
+//   patch) — NOT duplicated here. Ring footprint + META UNCHANGED, still ONE
+//   merged geometry = 1 draw call. Census in group.userData.pv01.
 export const META = {
   id: 'ga_hanoi_station',
   name: 'Ga Hà Nội',
@@ -43,12 +54,13 @@ export const FOOTPRINT_WORLD = [
 
 // ---------------- palette + geometry writer (house_kit conventions) --------
 const C = {
-  cream: [0.82, 0.78, 0.68], creamDk: [0.70, 0.66, 0.56], ochre: [0.76, 0.62, 0.40],
-  tile: [0.26, 0.29, 0.27], tileDk: [0.20, 0.22, 0.21], dark: [0.12, 0.14, 0.16],
+  stucco: [0.84, 0.78, 0.62], stuccoLt: [0.91, 0.87, 0.75], stuccoDk: [0.71, 0.65, 0.50],
+  white: [0.93, 0.90, 0.82], roofDk: [0.15, 0.16, 0.17], roofDk2: [0.20, 0.22, 0.22],
+  dark: [0.23, 0.25, 0.28], darkDp: [0.17, 0.18, 0.21],
   stone: [0.66, 0.64, 0.60], stoneDk: [0.52, 0.50, 0.47], conc: [0.62, 0.60, 0.56],
-  gravel: [0.55, 0.53, 0.50], gold: [0.80, 0.65, 0.25], leaf: [0.27, 0.45, 0.22],
-  white: [0.88, 0.86, 0.80],
-  leafDk: [0.20, 0.34, 0.17], trunk: [0.35, 0.26, 0.18], red: [0.55, 0.16, 0.12],
+  gravel: [0.55, 0.53, 0.50], gold: [0.80, 0.65, 0.25], line: [0.85, 0.83, 0.72],
+  lamp: [0.95, 0.90, 0.65], leaf: [0.27, 0.45, 0.22], leafDk: [0.20, 0.34, 0.17],
+  trunk: [0.35, 0.26, 0.18],
 };
 function acc() { return { p: [], n: [], c: [], u: [] }; }
 function q(A, p0, p1, p2, p3, nx, ny, nz, c) {
@@ -80,138 +92,197 @@ function kitMat(THREE) {
   if (!_km) _km = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02, side: THREE.DoubleSide });
   return _km;
 }
-
-export function build(THREE, o) {
-  try {
-    if (!THREE || !THREE.BufferGeometry || !THREE.Float32BufferAttribute) return null;
-    const A = acc();
-
-    // ground: gravel apron on the track (west) side + concrete under hall
-    boxT(A, -22, 0, 0, 22, 0.1, 268, C.gravel);
-    boxT(A, 0, 0, 0, 26, 0.12, 268, C.conc);
-
-    // ---- wings: 3-storey cream hall, WL08 length 176 m (z ±88) ----
-    boxT(A, -1, 0.12, 0, 21, 9.9, 176, C.cream);            // wing volume, top 10.02
-    boxT(A, -1, 0.12, 0, 21.4, 1.1, 176.4, C.ochre);        // plinth band
-    // HN05: ground-floor arcade on the town face — recessed dark opening
-    // band + pier rhythm (thamkhao 2.jpg: row of large lit openings)
-    boxT(A, 9.62, 0.12, 0, 0.24, 3.1, 172, C.dark);
-    for (let z = -84; z <= 84; z += 8) boxT(A, 9.75, 0.12, z, 0.55, 3.3, 1.1, C.cream);
-    // window bands (storeys 2+3), sills, per-bay hoods, pilasters (WL08)
-    for (const sx of [-1, 1]) {
-      boxT(A, -1 + sx * 10.5, 3.9, 0, 0.35, 2.0, 168, C.dark);   // storey-2 band
-      boxT(A, -1 + sx * 10.5, 7.0, 0, 0.35, 2.0, 168, C.dark);   // storey-3 band
-      boxT(A, -1 + sx * 10.6, 3.72, 0, 0.5, 0.18, 170, C.creamDk); // sill
-      boxT(A, -1 + sx * 10.6, 6.82, 0, 0.5, 0.18, 170, C.creamDk); // sill
-      for (let z = -80; z <= 80; z += 8) {                         // per-bay hoods
-        boxT(A, -1 + sx * 10.78, 5.95, z, 0.56, 0.22, 2.6, C.creamDk);
-        boxT(A, -1 + sx * 10.78, 9.05, z, 0.56, 0.22, 2.6, C.creamDk);
-      }
-      for (let z = -84; z <= 84; z += 8)                           // pilasters
-        boxT(A, -1 + sx * 10.62, 3.4, z, 0.45, 6.6, 0.9, C.creamDk);
-    }
-    // WL08: layered cornice + parapet balustrade on the wing roofline
-    boxT(A, -1, 10.02, 0, 22.0, 0.45, 177.2, C.creamDk);      // fascia
-    boxT(A, -1, 10.47, 0, 22.6, 0.55, 177.8, C.white);        // main cornice
-    for (const px of [-11.9, 9.9]) {
-      boxT(A, px, 11.02, 0, 0.45, 0.75, 176, C.white);        // balustrade wall
-      boxT(A, px, 11.77, 0, 0.6, 0.12, 176.4, C.white);       // cap
-    }
-    // end walls with tile caps close the hall volume at N and S
-    for (const sz of [-1, 1]) {
-      boxT(A, -1, 0.12, sz * 88.6, 22.0, 9.9, 1.4, C.cream);
-      boxT(A, -1, 10.02, sz * 88.6, 22.4, 0.4, 1.8, C.tile);
-    }
-
-    // ---- central block: 4 storeys, protrudes on the town face (WL08) ----
-    boxT(A, 10.0, 0.12, 0, 7.0, 12.9, 26, C.cream);          // x 6.5..13.5, top 13.02
-    boxT(A, 10.0, 0.12, 0, 7.4, 1.1, 26.4, C.ochre);         // plinth
-    boxT(A, 13.62, 3.42, 0, 0.34, 0.28, 26, C.creamDk);      // string course
-    boxT(A, 13.62, 10.02, 0, 0.34, 0.28, 26, C.creamDk);     // string course
-    // storey-2 windows + hoods on the block face
-    for (const sz of [-1, 1]) {
-      boxT(A, 13.44, 3.9, sz * 6.0, 0.12, 2.0, 2.4, C.dark);
-      boxT(A, 13.52, 5.95, sz * 6.0, 0.34, 0.22, 3.0, C.creamDk);
-    }
-    // WL08/SỬA: bigger clear entrance — tall arched portal + frame + hood
-    boxT(A, 13.4, 0.12, 0, 0.4, 5.6, 7.0, C.dark);           // doorway
-    boxT(A, 13.4, 5.72, 0, 0.4, 0.6, 7.8, C.creamDk);        // arch lintel
-    for (const sz of [-1, 1])
-      boxT(A, 13.5, 0.12, sz * 4.2, 0.5, 6.2, 1.2, C.cream); // portal pilasters
-    boxT(A, 13.55, 6.32, 0, 0.6, 0.45, 8.6, C.white);        // portal hood
-    for (let i = 0; i < 3; i++)                              // entry steps east
-      boxT(A, 13.9 + i * 0.8, 0.12, 0, 0.8, 0.85 - i * 0.25, 9.0, C.stone);
-    // HN05 lattice screen (resized) carrying the gold-letter name board
-    boxT(A, 13.44, 6.9, 0, 0.12, 3.0, 19, C.dark);           // recess panel
-    for (let z = -8.8; z <= 8.8; z += 1.6) boxT(A, 13.54, 6.9, z, 0.1, 3.0, 0.12, C.cream);
-    for (const y of [6.9, 7.9, 8.9, 9.78]) boxT(A, 13.54, y, 0, 0.1, 0.12, 19, C.cream);
-    boxT(A, 13.62, 7.55, 0, 0.26, 1.5, 14, C.white);         // board panel
-    boxT(A, 13.68, 7.85, 0, 0.2, 0.9, 12, C.gold);           // lettering band
-    // storey-4 windows + hoods
-    for (const z of [-8, 0, 8]) {
-      boxT(A, 13.44, 10.35, z, 0.12, 1.9, 2.4, C.dark);
-      boxT(A, 13.52, 12.3, z, 0.34, 0.22, 3.0, C.creamDk);
-    }
-    // block cornice + parapet + gold finials (flat roofline per photo)
-    boxT(A, 10.0, 13.02, 0, 8.0, 0.5, 27.2, C.creamDk);
-    boxT(A, 10.0, 13.52, 0, 8.6, 0.6, 27.8, C.white);
-    boxT(A, 10.0, 14.12, 0, 8.0, 0.75, 26.8, C.white);       // parapet
-    boxT(A, 10.0, 14.87, 0, 8.4, 0.12, 27.2, C.white);       // cap
-    for (const sz of [-1, 1]) boxT(A, 10.0, 14.99, sz * 12.6, 0.5, 0.8, 0.5, C.gold);
-    // flanking piers step the massing block > piers > wings
-    for (const sz of [-1, 1]) {
-      boxT(A, 10.2, 0.12, sz * 14.4, 5.6, 11.6, 2.2, C.cream);
-      boxT(A, 10.2, 11.72, sz * 14.4, 6.0, 0.5, 2.6, C.creamDk);
-      boxT(A, 10.2, 12.22, sz * 14.4, 1.1, 0.9, 1.1, C.gold);
-    }
-
-    // platform canopy on the track (west) side: long slate slab on posts,
-    // abutting the hall wall (canopy outlasts the shortened hall = platforms)
-    boxT(A, -15.2, 5.0, 0, 6.4, 0.35, 252, C.tile);
-    boxT(A, -18.3, 4.6, 0, 0.3, 0.75, 252, C.tileDk);        // fascia
-    for (let z = -120; z <= 120; z += 20) {
-      boxT(A, -17.6, 0.12, z, 0.35, 4.9, 0.35, C.stoneDk);   // outer posts
-      boxT(A, -12.6, 0.12, z, 0.35, 4.9, 0.35, C.stoneDk);   // wall posts
-    }
-
-    // forecourt (east): plaza slab, two tree rows, planters, bollard lamps
-    boxT(A, 25, 0, 0, 24, 0.14, 200, C.conc);
-    boxT(A, 36.6, 0.14, 0, 0.8, 0.5, 200, C.stoneDk);        // kerb edge
-    for (let z = -80; z <= 80; z += 20) tree(A, 34, z, 3.6);
-    for (let z = -72; z <= 72; z += 24) tree(A, 35.5, z, 3.0); // HN05: 2nd row
-    for (const sz of [-1, 1]) {
-      boxT(A, 16.2, 0.14, sz * 9.5, 2.2, 0.65, 2.2, C.stone);   // planter
-      boxT(A, 16.2, 0.79, sz * 9.5, 1.7, 0.55, 1.7, C.leaf);    // shrub
-      boxT(A, 16.5, 0.14, sz * 50, 0.3, 3.4, 0.3, C.stoneDk);   // bollard
-      boxT(A, 16.5, 3.54, sz * 50, 0.7, 0.5, 0.7, C.gold);
-    }
-
-    const geo = finish(THREE, A);
-    const tris = geo.attributes.position.count / 3;
-    let group = null;
-    if (THREE.Mesh && THREE.Group) {
-      group = new THREE.Group();
-      group.name = META.id;
-      group.add(new THREE.Mesh(geo, (o && o.mats && o.mats.body) || kitMat(THREE)));
-    }
-    return { group, tris };
-  } catch (e) { return null; }
+// PV01 helpers --------------------------------------------------------------
+// semicircular arch head in facade plane x=xf, outward +sgn*X: dark fill fan
+// + stuccoLt trim band (cửa vòm, SỬA item 1)
+function arcHead(A, xf, ySpr, zc, r, sgn, segs, cFill, cBand) {
+  const rb = r + 0.22;
+  for (let i = 0; i < segs; i++) {
+    const a0 = (Math.PI * i) / segs, a1 = (Math.PI * (i + 1)) / segs;
+    const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+    tri(A, [xf, ySpr, zc], [xf, ySpr + r * s0, zc + r * c0], [xf, ySpr + r * s1, zc + r * c1], sgn, 0, 0, cFill);
+    q(A, [xf, ySpr + r * s0, zc + r * c0], [xf, ySpr + r * s1, zc + r * c1],
+      [xf, ySpr + rb * s1, zc + rb * c1], [xf, ySpr + rb * s0, zc + rb * c0], sgn, 0, 0, cBand);
+  }
 }
-
-function finish(THREE, A) {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(A.n, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(A.c, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(A.u, 2));
-  g.computeBoundingSphere();
-  return g;
+// column: plinth + shaft + echinus + abacus (cột, SỬA item 1)
+function colUnit(A, x, z, y0, h, w, cShaft, cCap) {
+  boxT(A, x, y0, z, w * 1.35, 0.22, w * 1.35, cCap);
+  boxT(A, x, y0 + 0.22, z, w, h - 0.52, w, cShaft);
+  boxT(A, x, y0 + h - 0.30, z, w * 1.30, 0.20, w * 1.30, cCap);
+  boxT(A, x, y0 + h - 0.10, z, w * 1.45, 0.10, w * 1.45, cCap);
 }
-
+// gable roof, ridge along Z, eaves at y, ridge y+hr, small overhang passed in w/d
+function gableZ(A, cx, y, cz, w, d, hr, cRoof, cGable) {
+  const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, yr = y + hr;
+  q(A, [x0, y, z0], [x0, y, z1], [cx, yr, z1], [cx, yr, z0], -hr, w / 2, 0, cRoof);
+  q(A, [cx, yr, z0], [cx, yr, z1], [x1, y, z1], [x1, y, z0], hr, w / 2, 0, cRoof);
+  tri(A, [x0, y, z0], [x1, y, z0], [cx, yr, z0], 0, 0, -1, cGable);
+  tri(A, [x1, y, z1], [x0, y, z1], [cx, yr, z1], 0, 0, 1, cGable);
+}
+// dentil course (phào) under a cornice: small blocks along Z at facade xf
+function dentilRow(A, xf, y, z0, z1, step, c) {
+  for (let z = z0; z <= z1 + 1e-6; z += step) boxT(A, xf, y, z, 0.30, 0.30, 0.36, c);
+}
+// forecourt lamp standard (SỬA item 5 mitigation: bright head)
+function lampPost(A, x, z) {
+  boxT(A, x, 0.14, z, 0.22, 3.40, 0.22, C.stoneDk);
+  boxT(A, x, 3.54, z, 0.50, 0.42, 0.50, C.lamp);
+  boxT(A, x, 3.96, z, 0.62, 0.12, 0.62, C.roofDk);
+}
 // forecourt shade tree (trunk + 2 canopy boxes), base at plaza top y=0.14
 function tree(A, x, z, s) {
   const y0 = 0.14, t = 2.6 * s / 3.2;
   boxT(A, x, y0, z, 0.5, t, 0.5, C.trunk);
   boxT(A, x, y0 + t, z, s, 1.3 * s / 3.2, s, C.leaf);
   boxT(A, x, y0 + t + 1.3 * s / 3.2, z, s * 0.7, 1.1 * s / 3.2, s * 0.7, C.leafDk);
+}
+
+export function build(THREE) {
+try {
+  const A = acc();
+  let arcs = 0, cols = 0, sheds = 0, lamps = 0, trees = 0;
+
+  // ---- ground: gravel apron (track side) + concrete under the hall ----
+  boxT(A, -29, 0, 0, 10, 0.10, 268, C.gravel);   // x -34..-24
+  boxT(A, 0, 0, 0, 26, 0.12, 268, C.conc);
+
+  // ---- main hall: 3 storeys, 176 m long (WL08 massing) ----
+  boxT(A, -1, 0.12, 0, 21, 9.9, 176, C.stucco);          // walls, top 10.02
+  boxT(A, -1, 0.12, 0, 21.4, 1.10, 176.4, C.stuccoDk);   // plinth
+  // town-face (+X) ground arcade: recessed dark band + piers + string course
+  boxT(A, 9.62, 0.12, 0, 0.24, 3.10, 172, C.dark);
+  for (let z = -84; z <= 84 + 1e-6; z += 8) boxT(A, 9.75, 0.12, z, 0.55, 3.30, 1.1, C.stuccoLt);
+  boxT(A, 9.70, 3.22, 0, 0.40, 0.30, 173, C.stuccoLt);
+  for (const sx of [-1, 1]) {
+    const xf = -1 + sx * 10.5;
+    boxT(A, xf, 3.90, 0, 0.35, 2.00, 168, C.dark);       // 2F window gallery
+    boxT(A, xf, 3.72, 0, 0.50, 0.18, 169, C.stuccoDk);   // 2F sill line
+    boxT(A, xf, 6.92, 0, 0.50, 0.18, 169, C.stuccoDk);   // 3F sill line
+    boxT(A, xf, 7.10, 0, 0.35, 2.00, 168, C.dark);       // 3F gallery 7.28..9.28
+    for (let z = -84; z <= 80 + 1e-6; z += 8) {
+      arcHead(A, -1 + sx * 10.70, 5.90, z, 0.95, sx, 5, C.dark, C.stuccoLt); arcs++;
+      boxT(A, -1 + sx * 10.78, 9.33, z, 0.56, 0.22, 2.6, C.stuccoDk);  // 3F hood
+      boxT(A, -1 + sx * 10.62, 3.40, z + 4, 0.45, 6.60, 0.9, C.stuccoLt); // pilaster between bays
+    }
+  }
+  // cornice stack + dark roof deck + parapet balustrades
+  boxT(A, -1, 10.02, 0, 22.0, 0.45, 177.2, C.stuccoDk);
+  boxT(A, -1, 10.47, 0, 22.6, 0.55, 177.8, C.white);
+  boxT(A, -1, 11.02, 0, 19.6, 0.30, 174.5, C.roofDk);   // flat dark roof, top 11.32
+  for (const sx of [-1, 1]) {
+    boxT(A, -1 + sx * 10.9, 11.02, 0, 0.45, 0.75, 176, C.stuccoLt);
+    boxT(A, -1 + sx * 10.9, 11.77, 0, 0.60, 0.12, 176.4, C.white);
+  }
+  for (const sz of [-1, 1]) {                            // end walls + dark caps
+    boxT(A, -1, 0.12, sz * 88.6, 22.0, 9.90, 1.4, C.stucco);
+    boxT(A, -1, 10.02, sz * 88.6, 22.4, 0.40, 1.8, C.roofDk2);
+    boxT(A, -1, 0.12, sz * 88.0, 21.4, 1.10, 0.6, C.stuccoDk);
+  }
+
+  // ---- central block: 4 storeys, protrudes east, carries portal + board ----
+  boxT(A, 10.0, 0.12, 0, 7.0, 12.90, 26, C.stucco);     // x 6.5..13.5, top 13.02
+  boxT(A, 10.0, 0.12, 0, 7.4, 1.10, 26.4, C.stuccoDk);  // plinth
+  boxT(A, 13.52, 3.22, 0, 0.34, 0.28, 26.2, C.stuccoLt);// string course 2F
+  for (const sz of [-1, 1]) {                            // 2F arched windows
+    boxT(A, 13.44, 3.90, sz * 6, 0.12, 1.60, 2.4, C.dark);
+    arcHead(A, 13.50, 5.50, sz * 6, 1.20, 1, 6, C.dark, C.stuccoLt); arcs++;
+    boxT(A, 13.52, 3.72, sz * 6, 0.34, 0.18, 3.0, C.stuccoDk);
+  }
+  for (const sz of [-1, 1]) {                            // 4F windows (rect + hood)
+    boxT(A, 13.44, 10.35, sz * 10.5, 0.12, 1.90, 2.2, C.dark);
+    boxT(A, 13.52, 10.17, sz * 10.5, 0.34, 0.18, 2.8, C.stuccoDk);
+    boxT(A, 13.52, 12.30, sz * 10.5, 0.34, 0.22, 2.8, C.stuccoDk);
+  }
+  // entry portal: stylobate + steps + arched opening + keystone + pilasters
+  boxT(A, 15.0, 0.12, 0, 3.2, 0.80, 10.4, C.conc);      // stylobate, top 0.92
+  for (let i = 0; i < 3; i++) boxT(A, 17.0 + i * 0.85, 0.12, 0, 0.85, 0.60 - i * 0.20, 8.0, C.stone);
+  boxT(A, 13.42, 0.92, 0, 0.36, 4.20, 5.9, C.dark);     // door y 0.92..5.12
+  arcHead(A, 13.60, 5.12, 0, 3.00, 1, 8, C.darkDp, C.stuccoLt); arcs++;
+  boxT(A, 13.66, 7.75, 0, 0.55, 0.85, 0.55, C.stuccoLt);// keystone
+  for (const sz of [-1, 1]) {
+    boxT(A, 13.64, 0.92, sz * 3.45, 0.42, 4.20, 0.90, C.stuccoLt);
+    boxT(A, 13.66, 5.12, sz * 3.45, 0.50, 0.26, 1.15, C.stuccoLt); // impost
+  }
+  // portico: 4 free-standing columns + entablature (cột + phào)
+  for (const zc of [-4.4, -1.7, 1.7, 4.4]) { colUnit(A, 15.6, zc, 0.92, 4.68, 0.8, C.stuccoLt, C.white); cols++; }
+  boxT(A, 15.6, 5.60, 0, 1.5, 0.42, 10.4, C.stuccoLt);  // architrave
+  boxT(A, 15.6, 6.02, 0, 1.8, 0.24, 10.8, C.white);     // cornice
+  boxT(A, 15.6, 6.26, 0, 0.35, 0.40, 10.4, C.stuccoLt); // parapet
+  // lattice screen + name board, raised clear of the portal arch
+  boxT(A, 13.44, 8.60, 0, 0.12, 2.80, 18.0, C.dark);
+  for (let z = -8.8; z <= 8.8 + 1e-6; z += 1.6) boxT(A, 13.54, 8.60, z, 0.10, 2.80, 0.12, C.stuccoLt);
+  for (const yy of [8.60, 9.50, 10.40, 11.28]) boxT(A, 13.54, yy, 0, 0.10, 0.12, 18.0, C.stuccoLt);
+  boxT(A, 13.62, 9.15, 0, 0.26, 1.50, 14.0, C.white);   // board panel
+  boxT(A, 13.68, 9.45, 0, 0.20, 0.90, 12.0, C.gold);    // gold letter band
+  // block cornice + dentils + dark deck + parapet + finials
+  boxT(A, 10.0, 13.02, 0, 8.0, 0.50, 27.2, C.stuccoDk);
+  boxT(A, 10.0, 13.52, 0, 8.6, 0.60, 27.8, C.white);
+  dentilRow(A, 13.66, 12.68, -12.5, 12.5, 1.25, C.stuccoLt);
+  boxT(A, 10.0, 14.12, 0, 8.0, 0.75, 26.8, C.white);
+  boxT(A, 10.0, 14.87, 0, 8.4, 0.12, 27.2, C.white);
+  boxT(A, 10.0, 14.99, 0, 7.2, 0.20, 25.0, C.roofDk);   // dark deck, top 15.19
+  for (const sz of [-1, 1]) boxT(A, 10.0, 14.99, sz * 12.6, 0.5, 0.80, 0.5, C.gold);
+  // flanking piers + gold finials
+  for (const sz of [-1, 1]) {
+    boxT(A, 10.2, 0.12, sz * 14.4, 5.6, 11.60, 2.2, C.stucco);
+    boxT(A, 10.2, 11.72, sz * 14.4, 6.0, 0.50, 2.6, C.stuccoDk);
+    boxT(A, 10.2, 12.22, sz * 14.4, 1.1, 0.90, 1.1, C.gold);
+  }
+
+  // ---- track side (-X): raised platform + canopy + sheds ----
+  boxT(A, -17.7, 0, 0, 12.6, 1.00, 252, C.conc);        // platform x -24..-11.4 (0.1 into wall)
+  boxT(A, -23.70, 1.00, 0, 0.60, 0.18, 252, C.stuccoLt);// coping
+  boxT(A, -22.90, 1.00, 0, 0.30, 0.05, 248, C.line);    // safety line
+  for (const sz of [-1, 1]) for (let i = 0; i < 3; i++) // west stairs z +-60
+    boxT(A, -24.4 - i * 0.8, 0, sz * 60, 0.80, 0.75 - i * 0.25, 5.0, C.stone);
+  for (const zc of [-40, 0, 40]) {                      // hall doors on west wall
+    boxT(A, -11.62, 1.00, zc, 0.30, 3.00, 2.2, C.dark);
+    boxT(A, -11.66, 4.00, zc, 0.42, 0.22, 2.8, C.stuccoLt);
+  }
+  boxT(A, -15.2, 5.00, 0, 6.4, 0.35, 252, C.roofDk2);   // canopy slab
+  boxT(A, -18.3, 4.60, 0, 0.30, 0.75, 252, C.roofDk);   // fascia
+  for (let z = -120; z <= 120 + 1e-6; z += 20) {
+    boxT(A, -17.6, 1.00, z, 0.35, 4.00, 0.35, C.stoneDk);
+    boxT(A, -12.6, 1.00, z, 0.35, 4.00, 0.35, C.stoneDk);
+    boxT(A, -15.2, 4.72, z, 6.0, 0.28, 0.25, C.roofDk); // rib under slab
+  }
+  for (const zc of [-100, 95]) {                        // gable sheds (phụ trợ)
+    boxT(A, -29, 0.10, zc, 6.0, 3.00, 8.0, C.stuccoDk);
+    gableZ(A, -29, 3.10, zc, 6.8, 8.8, 1.5, C.roofDk, C.stuccoDk); sheds++;
+    boxT(A, -25.95, 0.10, zc, 0.15, 2.20, 1.6, C.dark); // door, platform side
+  }
+
+  // ---- forecourt (+X): plaza, trees, planters, bollards, lamps, kiosk ----
+  boxT(A, 25, 0, 0, 24, 0.14, 200, C.conc);             // x 13..37
+  boxT(A, 36.6, 0.14, 0, 0.80, 0.50, 200, C.stoneDk);   // kerb
+  for (let z = -80; z <= 80 + 1e-6; z += 20) { tree(A, 34, z, 3.6); trees++; }
+  for (let z = -72; z <= 72 + 1e-6; z += 24) { tree(A, 35.5, z, 3.0); trees++; }
+  for (const sz of [-1, 1]) {
+    tree(A, 25, sz * 96, 3.4); tree(A, 19.5, sz * 7.5, 3.0); trees += 2;
+    boxT(A, 16.2, 0.14, sz * 9.5, 2.2, 0.65, 2.2, C.stone);   // planter
+    boxT(A, 16.2, 0.79, sz * 9.5, 1.7, 0.55, 1.7, C.leaf);
+    boxT(A, 16.5, 0.14, sz * 50, 0.30, 3.40, 0.30, C.stoneDk); // bollard
+    boxT(A, 16.5, 3.54, sz * 50, 0.70, 0.50, 0.70, C.gold);
+    lampPost(A, 18.5, sz * 36); lampPost(A, 18.5, sz * 72); lamps += 2;
+  }
+  boxT(A, 33, 0.14, -92, 2.6, 2.60, 2.6, C.stuccoDk);   // kiosk
+  boxT(A, 33, 2.74, -92, 3.2, 0.25, 3.2, C.roofDk);
+  boxT(A, 31.62, 1.10, -92, 0.16, 1.10, 1.8, C.dark);   // counter, west face
+
+  // ---- finish: ONE merged geometry = 1 draw call ----
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(A.n, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(A.c, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(A.u, 2));
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, kitMat(THREE));
+  mesh.name = 'ga-hanoi-mesh';
+  const group = new THREE.Group();
+  group.name = META.id;
+  group.add(mesh);
+  group.userData.pv01 = { arcs, cols, sheds, lamps, trees, doors: 3, verts: A.p.length / 3 };
+  return { group, tris: A.p.length / 9 };
+} catch (e) { return null; }
 }

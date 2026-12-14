@@ -14,7 +14,7 @@ export function makeTextures(THREE) {
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = opt.linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = opt.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-    t.anisotropy = 4;
+    t.anisotropy = 8; // KN24: 4 -> 8; oblique alley views keep ground/wall detail crisp
     cache.set(key, t);
     return t;
   }
@@ -150,24 +150,27 @@ export function makeTextures(THREE) {
   }, { linear: true });
 
   // ---- asphalt (tile = 8 m): noise, patches, cracks, one manhole ----
-  const road = tex('road', 256, 256, (g, W, H) => {
+  // KN24: 512 px + finer/softer speckle — at 256 px the 1-3 px grains read as
+  // coarse noise ("bề mặt đường nhám") in close-up alley views; doubling the
+  // resolution halves the apparent texel size. Pixel constants scaled ×2.
+  const road = tex('road', 512, 512, (g, W, H) => {
     const rng = mulberry32(909);
     g.fillStyle = '#43474d'; g.fillRect(0, 0, W, H);
-    speckle(g, W, H, 2600, rng, 0.09);
+    speckle(g, W, H, 6800, rng, 0.055);
     for (let k = 0; k < 5; k++) {                       // cold patches
-      const x = rng() * W, y = rng() * H, w = 24 + rng() * 60, h = 16 + rng() * 40;
+      const x = rng() * W, y = rng() * H, w = 48 + rng() * 120, h = 32 + rng() * 80;
       g.fillStyle = `rgba(46,49,54,${0.35 + rng() * 0.3})`;
       g.beginPath(); g.ellipse(x, y, w / 2, h / 2, rng() * 3, 0, 7); g.fill();
     }
     // no crack strokes: repeated tiles turn one crack into a black line
     // running down the middle of every road (checklist forbids it)
-    const mx = W * 0.32, my = H * 0.64, mr = 15;        // manhole cover
+    const mx = W * 0.32, my = H * 0.64, mr = 30;        // manhole cover
     g.fillStyle = '#4c4f55'; g.beginPath(); g.arc(mx, my, mr, 0, 7); g.fill();
-    g.strokeStyle = '#33363b'; g.lineWidth = 2.4; g.stroke();
+    g.strokeStyle = '#33363b'; g.lineWidth = 4.8; g.stroke();
     g.fillStyle = '#3a3d42';
     for (let a = 0; a < 8; a++) {
       const an = (a / 8) * 6.283;
-      g.fillRect(mx + Math.cos(an) * mr * 0.55 - 1.4, my + Math.sin(an) * mr * 0.55 - 1.4, 2.8, 2.8);
+      g.fillRect(mx + Math.cos(an) * mr * 0.55 - 2.8, my + Math.sin(an) * mr * 0.55 - 2.8, 5.6, 5.6);
     }
     g.fillStyle = 'rgba(120,124,130,0.25)';             // worn centre sheen
     g.fillRect(0, H * 0.42, W, H * 0.16);

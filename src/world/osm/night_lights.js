@@ -1,5 +1,7 @@
 // night_lights.js — HF06 (WAVE 15): night lighting for the four modelled
-// landmarks (Nhà hát Lớn, Tháp Rùa, Cột cờ, Cầu Long Biên). Emissive-only:
+// landmarks (Nhà hát Lớn, Tháp Rùa, Cột cờ, Cầu Long Biên) + GG03 (WAVE 50):
+// Khuê Văn Các (floodlit-pavilion read at night) + GY02 (WAVE 71): Cầu Thê Húc
+// shore-end lamp heads. Emissive-only:
 // NO real-time lights are added. All glow primitives merge into ONE warm mesh
 // + ONE cool mesh = +2 draw calls total. Both materials register with night.js
 // driveNight (0.04 day -> 1.69 night), the same mechanism as the street-lamp
@@ -116,10 +118,39 @@ function glowCotCo(L, T, fr) {
     put(bx(T, 0.55, 0.22, 0.55, sx * (W / 2 + 0.9), 0, sz * (W / 2 + 0.9)));   // ground spots
   }
   put(bx(T, W * 0.78 - 0.3, 0.2, W * 0.78 - 0.3, 0, 4.4, 0));   // cornice reveals
-  put(bx(T, W * 0.56 - 0.3, 0.2, W * 0.56 - 0.3, 0, 9.0, 0));
+  put(bx(T, 14.8, 0.2, 14.8, 0, 9.0, 0));               // GF05: frustum half-width at y9
   put(bx(T, W * 0.37 - 0.3, 0.2, W * 0.37 - 0.3, 0, 13.6, 0));
-  put(bx(T, 3.5, 0.16, 3.5, 0, 21.72, 0));              // kiosk rim under the disc
-  put(bx(T, 0.3, 0.34, 0.3, 0, 29.5, 0));               // pole beacon
+  put(bx(T, 6.0, 0.16, 6.0, 0, 29.55, 0));              // GF05: lantern-base rim
+  put(bx(T, 0.3, 0.34, 0.3, 0, 36.5, 0));               // GF05: pole beacon on the flag pole
+}
+
+// Khuê Văn Các (GG03, WAVE 50): floodlit-pavilion read at night — lit
+// moon-windows (4 faces), balcony rail line lights, eave rim, ground uplights
+// around the base, stone-lantern chamber glows, finial tip. Dims mirror landmarks2.js khueVanCac (y1 0.76
+// base top, y2 upper storey, ym window centre, y3 roof beam). Joins the warm
+// merge (+0 draw calls).
+function glowKhueVanCac(L, T, fr) {
+  const W = fr.W, D = fr.D;
+  const y2 = 0.76 + 2.95, ym = y2 + 1.12, y3 = y2 + 2.05;
+  const zf = (D - 2.3) / 2 + 0.04, xf = (W - 2.3) / 2 + 0.04;
+  const put = (g) => fput(L, g, fr);
+  for (const s of [-1, 1]) {
+    put(bx(T, 1.15, 1.15, 0.05, 0, ym - 0.575, s * (zf + 0.10)));  // moon-window glow N/S
+    put(bx(T, 0.05, 1.15, 1.15, s * (xf + 0.10), ym - 0.575, 0));  // moon-window glow E/W
+    put(bx(T, W - 1.3, 0.13, 0.13, 0, y2 + 0.60, s * (D - 1.5) / 2));   // balcony rail light N/S
+    put(bx(T, 0.13, 0.13, D - 1.3, s * (W - 1.5) / 2, y2 + 0.60, 0));   // balcony rail light E/W
+    put(bx(T, W + 1.5, 0.10, 0.10, 0, y3 + 0.32, s * ((D + 1.5) / 2 + 0.06))); // eave rim N/S
+    put(bx(T, 0.10, 0.10, D + 1.5, s * ((W + 1.5) / 2 + 0.06), y3 + 0.32, 0)); // eave rim E/W
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    put(bx(T, 0.5, 0.16, 0.5, sx * (W / 2 + 0.9), 0, sz * (D / 2 + 0.9)));    // ground uplights
+  // stone-lantern chamber glow: the grounds set has 2 lantern stubs at local
+  // (±4, z=7) (landmarks.js KVC set); photos GG/04 + GG/05 show dark stone
+  // lamps flanking the path — a warm band around the 0.85 chamber block reads
+  // as a lit đèn đá at night (box 0.94 wide = 4.5 cm lip, top clear of the roof)
+  for (const s of [-1, 1])
+    put(bx(T, 0.94, 0.28, 0.94, s * 4, 0.89, 7));
+  put(bx(T, 0.14, 0.35, 0.14, 0, y3 + 2.72, 0));                              // finial tip (gold spire y3+2.72..3.02)
 }
 
 // Cầu Long Biên: warm lamp-head glows on the existing L07 masts (same
@@ -170,15 +201,25 @@ function glowLongBien(warmL, coolL, T, pts, deckY, isWater) {
   }
 }
 
+// GY02 (WAVE 71): Cầu Thê Húc shore-end lamp posts. fr.huc = [[x,y,z],...]
+// head centres in absolute world coords (returned by landmarks.js theHuc()).
+// Small warm boxes merge into the shared warm mesh = +0 extra draw calls.
+function glowHucLamps(warm, T, heads) {
+  for (const [x, y, z] of heads) warm.push(bx(T, 0.26, 0.26, 0.26, x, y - 0.13, z));
+}
+
 // Build the glow group: <=2 merged meshes (+2 draw calls). fr = { opera,
-// thapRua, cotCo } landmark frames (or null); opt = { deckY, isWater } for
-// the bridge. Materials join night.js driveNight (E05: registered at build).
+// thapRua, cotCo, khueVanCac, huc } landmark frames (or null); opt = { deckY,
+// isWater } for the bridge. Materials join night.js driveNight (E05: registered
+// at build).
 export function buildNightGlow(THREE, LM, opt, fr) {
   fr = fr || {};
   const warm = [], cool = [];
   if (fr.opera) glowOpera(warm, THREE, fr.opera);
   if (fr.thapRua) glowThapRua(warm, THREE, fr.thapRua);
   if (fr.cotCo) glowCotCo(warm, THREE, fr.cotCo);
+  if (fr.khueVanCac) glowKhueVanCac(warm, THREE, fr.khueVanCac);
+  if (fr.huc && fr.huc.length) glowHucLamps(warm, THREE, fr.huc);
   if (LM && LM.longBien && LM.longBien.length > 1 && opt && opt.deckY && opt.isWater)
     glowLongBien(warm, cool, THREE, LM.longBien, opt.deckY, opt.isWater);
   const g = new THREE.Group();

@@ -35,7 +35,7 @@ export function create(ctx) {
   function addBox(w, h, d, x, y, z, hex) {
     const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
     g.translate(x, y, z);
-    col.setHex(hex).convertSRGBToLinear();
+    col.setHex(hex);   // setHex already sRGB->linear (ColorManagement on); no double convert
     const p = g.attributes.position.array, n = g.attributes.normal.array;
     for (let i = 0; i < p.length; i += 3) {
       VP.push(p[i], p[i + 1], p[i + 2]);

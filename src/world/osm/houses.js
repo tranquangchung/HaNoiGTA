@@ -23,6 +23,7 @@ const SHOP_H = 3.2;     // ground-floor shopfront band
 // Old Quarter (Phố cổ) extent: Hàng Đậu..Hàng Bông (z), Phùng Hưng..Trần Quang Khải (x)
 const OQ_BOX = { x0: -560, x1: 230, z0: -1130, z1: -240 };
 const inOQ = (x, z) => x > OQ_BOX.x0 && x < OQ_BOX.x1 && z > OQ_BOX.z0 && z < OQ_BOX.z1;
+const inGP12 = (x, z) => x >= -130 && x <= 300 && z >= -700 && z <= -545; // GP12: corner window Trần Quang Khải / Lương Ngọc Quyến (signs anchor to the same OSM buildings)
 const BLOCK_AREA = 600; // m² above which a footprint stays a plain block
 
 // Hanoi paints: imperial yellow, kem, pale green, pink, ivory, stained cement…
@@ -221,6 +222,7 @@ export function* houseMeshesGen(THREE, mats, data, colliders, ctx, chunk = 0) {
     return k >= 0 ? -k - 1 : (ur() * 16) | 0;
   };
 
+  if (chunk > 0) yield 0; // [F8-slice] cat sau prologue roadIndex/znAcc/poiSigns
   const S = { THREE, mats, HM, body, sign, sign2, shop, trim, roof, tanks, oq, D, uw, colliders, roadHit, znAcc, pickCell, poiUV: poi.uv, segs };
   if (chunk > 0) {
     // N05fix: TIME-BUDGET chunks (was: fixed count with post-hoc adaptation —
@@ -256,6 +258,7 @@ export function* houseMeshesGen(THREE, mats, data, colliders, ctx, chunk = 0) {
     out.push(m);
   };
   mk(body, mats.wall, false);   // walls cast shadow (as before)
+  if (chunk > 0) yield 0; // [F8-slice] cat sau merge body
   mk(roof, mats.roof, false);
   // N05fix: the epilogue used to run as ONE atomic segment (all bucket merges +
   // sign atlas + shopfront/flag dressing). Split it at stage boundaries so each
@@ -274,7 +277,9 @@ export function* houseMeshesGen(THREE, mats, data, colliders, ctx, chunk = 0) {
   }
   if (chunk > 0) yield 'h_sign';
   mk(shop, HM.shop, true, true);
+  if (chunk > 0) yield 0; // [F8-slice] cat sau merge shop (h_sign 180ms -> chia be)
   mk(trim, HM.trim, true, true);
+  if (chunk > 0) yield 0; // [F8-slice] cat sau merge trim
   if (tanks.length) {
     // Per-tile geometry so unloadTile's dispose path frees it; the white vertex
     // colour keeps instanceColor tinting on every three version.
@@ -311,6 +316,7 @@ export function* houseMeshesGen(THREE, mats, data, colliders, ctx, chunk = 0) {
         out.push(m);
       }
     } catch (e) { /* dressing is optional */ }
+    if (chunk > 0) yield 0; // [F8-slice] cat sau shopfronts, truoc flags (h_dress 111ms)
     try { // national flags, fabric lanterns, lantern strings across the street (own geometry)
       const fg = buildFlags(THREE, segs, Math.floor(hash01('f' + String(buildings[0].ring[0])) * 1e9));
       for (const m of fg.children.slice()) {
@@ -480,9 +486,14 @@ function buildOne(b, S) {
   const kind = b.kind || 'yes';
   const area = ringArea(ring);
   const bb = ringBBox(ring);
-  if (S.colliders && (bb[1] - bb[0]) > 1.5 && (bb[3] - bb[2]) > 1.5)
+  // v11/F2 (F4 FINDING A): kind=bridge = the wooden HuongSon bridge way — the deck
+  // and railings come from landmarks.js; this tile collider was a solid 0..3m slab
+  // spanning the whole deck (only 1 such building in 4277 tiles; player stuck
+  // inside an invisible wall at the bridge end, y=1.8).
+  if (S.colliders && kind !== 'bridge' && (bb[1] - bb[0]) > 1.5 && (bb[3] - bb[2]) > 1.5)
     S.colliders.add([bb[0] + 0.25, 0, bb[2] + 0.25], [bb[1] - 0.25, h, bb[3] - 0.25], ring);
   const cx = (bb[0] + bb[1]) / 2, cz = (bb[2] + bb[3]) / 2;
+  if (inGP12(cx, cz) && b.levels) b.gp12 = 1; // GP12: keep the exact OSM levels inside the corner window
   const tp = b.forceStyle === 'tube' ? tubePlan(b) : null; // ZP02: tube-zone restyle plan (engine set forceStyle via TUBE_HANDLER.style)
   const isOQ = inOQ(cx, cz) || !!tp; // ZP02: whole old_quarter zone gets the OQ look (tiled gables, PAINT_OQ, dense decor)
   const sacred = kind === 'temple' || kind === 'church' || kind === 'cathedral' || kind === 'shrine';
@@ -579,6 +590,7 @@ function pickFloors(b, r, isOQ, isBlock, shed, sacred) {
   if (shed) return 1;
   if (isBlock) return Math.max(2, Math.min(9, lv));
   if (sacred) return Math.max(2, Math.min(6, lv));
+  if (b.gp12 && b.levels) return Math.max(2, Math.min(9, Math.round(b.levels))); // GP12: exact OSM building:levels (3-5 storeys) in the corner window
   if (lv <= 2) return Math.max(1, Math.min(3, lv + (r < 0.25 ? 1 : 0)));
   if (isOQ) return 2 + ((r * 4) | 0);   // 2..5 floors, mixed heights per unit
   return 4 + ((r * 4) | 0);             // 4..7 floors, modern nhà ống

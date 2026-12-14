@@ -59,10 +59,24 @@ function recentClash(x, z, id) {
   }
   return false;
 }
-function recentAdd(x, z, id) {
+function recentAdd(x, z, id, tk) {
   const k = Math.floor(x / RCELL) + ':' + Math.floor(z / RCELL);
   let cell = RECENT.get(k); if (!cell) RECENT.set(k, cell = []);
-  cell.push({ x, z, id });
+  cell.push({ x, z, id, tk }); // [PU05] tag the tile key so unload can purge this tile's entries
+}
+// [PU05-fix2] RECENT accumulates in BUILD order ("World is static -> no prune" above
+// was the nondeterminism: cold boot and a teleport round trip build the same tiles
+// through different seam histories -> different Z06 reroll/skip outcomes). Purge on
+// tile unload + the canonical-order rebuild episode in index.js make the kit history
+// a pure function of the resident set, so both paths settle on identical colliders.
+export function recentPruneAll() { RECENT.clear(); }
+export function recentPruneKey(tk) {
+  if (!tk) return;
+  for (const [k, cell] of RECENT) {
+    const keep = cell.filter((r) => r.tk !== tk);
+    if (keep.length === cell.length) continue;
+    if (keep.length) RECENT.set(k, keep); else RECENT.delete(k);
+  }
 }
 
 export const stats = { tiles: 0, lots: 0, meshes: 0, colliders: 0 };
@@ -189,12 +203,59 @@ export function applyWinLight(m) {
   return m;
 }
 
+// LE33: kit walls bake to vertex-colour-only geometry (the bake pass strips
+// uv), so every facade reads as one flat monochrome slab at play distance —
+// the scout SAI on ngo 74 pho thanh cong ("vat lieu be mat nha thieu chi
+// tiet"). This pass adds ALU-only weathering inside the SAME shader: no
+// texture fetches, no new parts/meshes -> draw calls unchanged. Metre-scale
+// paint patches, vertical rain streaks per wall face, ground damp-rise and a
+// fine grain that fades out past ~40 m so it never moire. World position +
+// world normal only -> safe under the loader's ry rotation; no Math.random.
+function applyWallDetail(m) {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNor;')
+      .replace('#include <begin_vertex>', [
+        '#include <begin_vertex>',
+        'vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+        'vWNor = normalize(mat3(modelMatrix) * objectNormal);',
+      ].join('\n'));
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', [
+        '#include <common>',
+        'varying vec3 vWPos;',
+        'varying vec3 vWNor;',
+        'float l33h(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.23); return fract(p.x * p.y); }',
+      ].join('\n'))
+      .replace('#include <color_fragment>', [
+        '#include <color_fragment>',
+        'vec3 lwn = normalize(vWNor);',
+        'float lwall = 1.0 - step(0.7, abs(lwn.y));',
+        'vec3 ltan = normalize(cross(vec3(0.0, 1.0, 0.0), lwn) + vec3(0.0, 0.0, 1e-4));',
+        'float lhc = dot(vWPos, ltan);',
+        'float lpatch = (l33h(floor(vWPos.xz / 2.1) + vec2(floor(vWPos.y / 2.1) * 3.1, 7.7)) - 0.5) * 0.10;',
+        'float lstreak = (l33h(vec2(floor(lhc * 1.6), 5.0)) - 0.5) * 0.09',
+        '  * (0.35 + 0.65 * l33h(vec2(floor(lhc * 1.6), floor(vWPos.y * 0.35) + 9.0)));',
+        'float ldamp = smoothstep(1.6, 0.0, vWPos.y) * 0.13;',
+        'float lfade = 1.0 - smoothstep(18.0, 42.0, length(vViewPosition));',
+        'float lgrain = (l33h(floor(vWPos.xz * 14.0) + floor(vWPos.y * 14.0)) - 0.5) * 0.05 * lfade;',
+        'float lfx = 1.0 + lwall * (lpatch + lstreak + lgrain) - ldamp;',
+        'diffuseColor.rgb *= max(lfx, 0.72);',
+      ].join('\n'));
+  };
+  m.customProgramCacheKey = () => 'osm-kit-wallfx';
+  return m;
+}
+
 function bakeMaterial(THREE) {
   if (!bakeMat) {
     bakeMat = new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide,
     });
     applyWinLight(bakeMat);
+    applyWallDetail(bakeMat);
   }
   return bakeMat;
 }
@@ -277,13 +338,20 @@ function buildGrid(data, lmRings, tileKey, graph) {
   // JSON does not carry (~36% of vehicular edges in the west half are graph-only,
   // mostly service). Only segments near this tile's 500 m box are ingested; the
   // house rect must keep CLEAR from the carriageway edge like any tile road.
+  // PU04: bridge-flagged graph edges are ingested too. The Cầu Chương Dương deck
+  // is one graph bridge edge ((279.3,-745.8)->(1366.5,-1209.8)) while the tile
+  // JSON only carries unflagged service/primary fragments at the landings, so a
+  // kit house anchored on tile road t_2_-3#12 landed ON the south approach deck
+  // at ~(1336,-1202) and blocked the drivable south verge (test28 STUCK, full
+  // throttle 2 s -> 0.17 m/s). The 2D keep-out matches the tile-road behaviour
+  // above (buildGrid's data.roads loop already ingests tile bridge roads).
   if (graph) {
     const km = /^(-?\d+),(-?\d+)$/.exec(String(tileKey || ''));
     if (km) {
       const bx0 = +km[1] * 500, bx1 = bx0 + 500, bz0 = +km[2] * 500, bz1 = bz0 + 500;
       const nd = graph.nodes || [];
       for (const ge of graph.edges || []) {
-        if (ge.bridge || !CARR_CLS.has(ge.cls)) continue;
+        if (!CARR_CLS.has(ge.cls)) continue;
         const a = nd[ge.a], b = nd[ge.b];
         if (!a || !b) continue;
         const hw = (ge.w || 5) / 2, m = hw + CLEAR + 2;
@@ -478,17 +546,19 @@ export async function buildHouseKit(THREE, mats, data, tileCols, ctx) {
       seen.add(dk);
       placed.push(bb);
       placedIds.push(pick.id);          // Z06: neighbour clash check
-      recentAdd(cx, cz, pick.id);       // Z06: cross-tile seam check
+      recentAdd(cx, cz, pick.id, key);  // Z06: cross-tile seam check ([PU05] tile-tagged)
       lots.push({ x: cx, z: cz, ry: c.ry, h: vr.h, id: pick.id, v: pick.v });
     }
     if (!lots.length) { stats.tiles++; return null; }
     // colliders (0.25 m inset like houses.js)
+    const kitCols = []; // [PU05-fix2] report the added items so a rebuild episode can drop them surgically
     for (let i = 0; i < lots.length; i++) {
       const L = lots[i];
       const vr = await varCache.get(L.id + '#' + L.v);
       const b = rectAABB(L.x, L.z, vr.w, vr.d, L.ry);
-      tileCols.add([b[0] + 0.25, 0, b[1] + 0.25], [b[2] - 0.25, L.h, b[3] - 0.25],
+      const it = tileCols.add([b[0] + 0.25, 0, b[1] + 0.25], [b[2] - 0.25, L.h, b[3] - 0.25],
         rectCorners(L.x, L.z, vr.w, vr.d, L.ry));
+      if (it) kitCols.push(it);
       stats.colliders++;
     }
     // group by (id, variant); I05 bake = one InstancedMesh per group
@@ -535,7 +605,7 @@ export async function buildHouseKit(THREE, mats, data, tileCols, ctx) {
       geos.push(merged);
     }
     stats.tiles++; stats.lots += lots.length; stats.meshes += meshes.length;
-    return { meshes, geos, count: lots.length, skipped, lots };
+    return { meshes, geos, count: lots.length, skipped, lots, cols: kitCols };
   } catch (e) {
     return null;
   }

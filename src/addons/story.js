@@ -80,6 +80,27 @@ export function create(ctx) {
   // ---------------- giải quyết địa danh lúc chạy ----------------
   // Thứ tự: city.pois (có cả ?map=osm) → LAYOUT → snap nút đường gần nhất.
   // Không hard-code toạ độ chỉ tồn tại trên một bản đồ.
+  // roads.nearest có HAI hình dạng tuỳ map: procedural {node, edge, t} và OSM
+  // {x, z, d, i} (OSM trả i===-1, d===1e9 khi không thấy cạnh nào). Code cũ chỉ
+  // đọc nr.node → trong OSM mode (bài test chạy ?map=osm) snap CHẾT: giver đặt
+  // vào toạ độ thô nằm trong footprints nhà, cách mạng đường 22 m → người chơi
+  // không bao giờ tới (GIVER_UNREACHABLE, pz11). Một hàm chung cho cả hai API.
+  function roadNear(x, z) {
+    const city = ctx.city || {}, R = city.roads;
+    if (!R || !R.nodes || !R.nodes.length || typeof R.nearest !== 'function') return null;
+    try {
+      const nr = R.nearest(x, z);
+      if (!nr) return null;
+      if (typeof nr.x === 'number' && typeof nr.z === 'number') {   // shape OSM
+        if (nr.i === -1 || !(nr.d < 1e8)) return null;
+        return { x: nr.x, z: nr.z, d: nr.d };
+      }
+      const n = typeof nr.node === 'number' ? R.nodes[nr.node] : nr.node;  // shape procedural
+      if (n && typeof n.x === 'number' && typeof n.z === 'number')
+        return { x: n.x, z: n.z, d: Math.hypot(n.x - x, n.z - z) };
+    } catch (e) { /* như chưa có đường */ }
+    return null;
+  }
   function resolveSpot(spot) {
     const city = ctx.city || {};
     const pois = city.pois || {};
@@ -99,15 +120,10 @@ export function create(ctx) {
       const b = pois.longBien || LAYOUT.longBien;
       p = { x: (b.x0 + b.x1) / 2, z: b.z, name: 'cầu Long Biên' };
     } else p = { x: oqc.x, z: oqc.z, name: String(spot) };
-    // snap về nút đường gần nhất nếu có đồ thị đường (cả hai map đều có)
-    const R = city.roads;
-    if (R && R.nodes && R.nodes.length && typeof R.nearest === 'function') {
-      try {
-        const nr = R.nearest(p.x, p.z);
-        const n = nr && (typeof nr.node === 'number' ? R.nodes[nr.node] : nr.node);
-        if (n && typeof n.x === 'number' && typeof n.z === 'number') { p.x = n.x; p.z = n.z; }
-      } catch (e) { /* giữ toạ độ chưa snap */ }
-    }
+    // snap về điểm đường gần nhất nếu có đồ thị đường (cả hai map đều có);
+    // chụp tối đa 60 m — snap xa hơn là toạ độ spot sai, giữ nguyên còn hơn.
+    const np = roadNear(p.x, p.z);
+    if (np && np.d <= 60) { p.x = np.x; p.z = np.z; }
     let y = 0;
     try { if (city.groundY) y = city.groundY(p.x, p.z) || 0; } catch (e) { y = 0; }
     return { x: p.x, z: p.z, y, name: p.name };
@@ -543,16 +559,13 @@ export function create(ctx) {
       ((en ? 'Find ' : 'Tìm ') + g.name + ' — ' + (en ? g.where.en : g.where.vi) +
         (en ? ' (Q to talk)' : ' (Q để nói chuyện)'));
   }
-  // khoảng cách tới nút đường gần nhất (0 nếu đồ thị không có → không chặn đặt chỗ)
+  // khoảng cách tới điểm đường gần nhất (0 nếu đồ thị không có → không chặn đặt
+  // chỗ). Trước đây đọc nr.node chỉ đúng shape procedural; OSM trả {x,z,d,i}
+  // nên hàm này luôn 0 → ưu tiên "đặt người chơi sát đường" của placeNearGiver
+  // chết lặng (F1 v11fix).
   function roadDist(x, z) {
-    const city = ctx.city || {}, R = city.roads;
-    if (!R || !R.nodes || !R.nodes.length || typeof R.nearest !== 'function') return 0;
-    try {
-      const nr = R.nearest(x, z);
-      const n = nr && (typeof nr.node === 'number' ? R.nodes[nr.node] : nr.node);
-      if (!n || typeof n.x !== 'number') return 0;
-      return Math.hypot(n.x - x, n.z - z);
-    } catch (e) { return 0; }
+    const np = roadNear(x, z);
+    return np ? np.d : 0;
   }
   // đặt người chơi ~60 m quanh giver, hướng mặt về giver; ưu tiên điểm khô + gần đường
   function placeNearGiver() {
@@ -563,16 +576,39 @@ export function create(ctx) {
     if (dist(g.x, g.z) < 60) return;   // đã đủ gần
     const city = ctx.city || {};
     const wet = (x, z) => { try { return !!(city.waterAt && city.waterAt(x, z)); } catch (e) { return false; } };
-    let any = null, onRoad = null;
-    for (let i = 0; i < 24 && !onRoad; i++) {
+    const CH = city.colliders;
+    const blocked = (x, z, r) => {           // có collider (nhà + đồ đường) chắn tại đây?
+      if (!CH || typeof CH.query !== 'function') return false;
+      try { return CH.query(x, z, r).length > 0; } catch (e) { return false; }
+    };
+    // LOS: sample từ điểm đặt tới giver (bước ~1 m, r=0.45); điểm nào kẹt
+    // nhà/đồ vật hoặc ngập nước → đường đi thẳng bị chắn. Người chơi (kể cả
+    // bot test đi thẳng) phải có lối thông tới giver, không chỉ "đứng gần".
+    const losClear = (x, z) => {
+      const L = Math.hypot(g.x - x, g.z - z), n = Math.max(2, Math.ceil(L));
+      for (let s = 1; s < n; s++) {
+        const t = s / n, sx = x + (g.x - x) * t, sz = z + (g.z - z) * t;
+        if (wet(sx, sz) || blocked(sx, sz, 0.45)) return false;
+      }
+      return true;
+    };
+    const cands = [];
+    for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
       const x = g.x + Math.sin(a) * 60, z = g.z + Math.cos(a) * 60;
       if (wet(x, z)) continue;
-      if (!any) any = { x, z };
-      if (roadDist(x, z) <= 14) onRoad = { x, z };
+      cands.push({ x, z, rd: roadDist(x, z), free: !blocked(x, z, 0.9), los: false });
     }
-    const p = onRoad || any;
-    if (!p) return;
+    if (!cands.length) return;
+    for (const c of cands) c.los = c.free && losClear(c.x, c.z);
+    // Ưu tiên: trống + thông LOS + sát đường → trống + thông LOS → … → hành vi cũ.
+    const p =
+      cands.find((c) => c.free && c.los && c.rd <= 14) ||
+      cands.find((c) => c.free && c.los) ||
+      cands.find((c) => c.free && c.rd <= 14) ||
+      cands.find((c) => c.rd <= 14) ||
+      cands.find((c) => c.free) ||
+      cands[0];
     const hd = Math.atan2(g.x - p.x, g.z - p.z);
     ctx.player.teleport(p.x, p.z, hd);
     // On foot camera.yaw NEVER follows state.heading (30_player.js:246 — auto-follow
@@ -679,19 +715,18 @@ export function create(ctx) {
 
   // ---------------- vòng đời nhiệm vụ ----------------
   let cur = null; // { def, st } — đang chơi
+  // FIX H2: snapshot bread của nhiệm vụ vừa succeed. Auto-deliver (<9m) gọi
+  // succeed() ngay khi cust cuối được giao → cur=null → info().bread biến mất
+  // đúng lúc bài test cần đọc cust[j].got. Giữ lại 1 snapshot để debug.info
+  // vẫn thấy được kết quả; nhiệm vụ mới bắt đầu sẽ xoá nó.
+  let lastBread = null;
   function cleanupMission() { setBeacon([]); clearProps(); }
   function failToIdle() { cur = null; phase = 'idle'; }
 
   function snapPoint(x, z) {
     const city = ctx.city || {};
-    const R = city.roads;
-    if (R && R.nodes && R.nodes.length && typeof R.nearest === 'function') {
-      try {
-        const nr = R.nearest(x, z);
-        const n = nr && (typeof nr.node === 'number' ? R.nodes[nr.node] : nr.node);
-        if (n && typeof n.x === 'number' && typeof n.z === 'number') { x = n.x; z = n.z; }
-      } catch (e) { /* giữ nguyên */ }
-    }
+    const np = roadNear(x, z);
+    if (np && np.d <= 60) { x = np.x; z = np.z; }
     let y = 0;
     try { if (city.groundY) y = city.groundY(x, z) || 0; } catch (e) { y = 0; }
     return { x, z, y };
@@ -724,6 +759,7 @@ export function create(ctx) {
     // hủy job đang mở (nếu có) trước khi vào nhiệm vụ story
     try { if (ctx.missions && ctx.missions.cancel) ctx.missions.cancel(); } catch (e) { /* build cũ */ }
     cleanupMission();
+    lastBread = null; // FIX H2: nhiệm vụ mới → bỏ snapshot bread cũ
     phase = 'active';
     const st = { t: 0 };
     cur = { def, st };
@@ -742,10 +778,85 @@ export function create(ctx) {
   function initBread(st, def, spot) {
     const P = def.params;
     st.heat = P.heat0; st.i = 0;
-    const offs = [[-85, -55], [95, 35], [25, -125]];
+    // F1 (v11fix pz11) fix E: offs cũ [-85,-55],[95,35],[25,-125] → 3 chân giao
+    // ~465m; đi bộ TUN.walk 2.4 m/s cần ~195s > ngân sách heat 87s (heat0 100 /
+    // drain 1.15). Thu gọn ~0.42x (3 chân ~209m ≈ 87s đi + overhead < heat0 150
+    // = 130s) và chân ngắn cũng dễ có LOS thẳng qua khe ngõ cho fix D.
+    const offs = [[-36, -23], [40, 15], [10, -53]];
+    // F1 (v11fix pz11) fix G: pz11d (fix F, 833dec52) — DELIVER0 got:true lần
+    // đầu, nhưng sort min-dPrev kéo stop0 lại gần người chơi 9m → stop1 cũng
+    // nằm trong bán kính auto-deliver/E (9-13m) → cust1 got mà không đi bộ
+    // (test skip 'already-got'); chân 2 chỉ LOS chuẩn từ stop1 — vị trí người
+    // chơi không đứng → kẹt không tới stop2, heat hết giữa chân → FAIL.
+    // Fix G: bỏ sort khoảng cách — về đúng thứ tự ring probe f1_chain đã xác
+    // minh (R tăng, hướng tăng; chuỗi wide 32.7/48.8/81.9m). Thêm 2 điểm rear
+    // (stop trước -8m, -3m theo hướng tiếp cận) ≈ vị trí thật khi auto-
+    // deliver bắn trong arriveR 7-9m: chân sau phải LOS-wide từ cả ba điểm.
+    // Tier: wide(3 điểm) > wide(exact) > tight > ít mẫu chặn > tâm (cũ).
+    const CH = ctx.city ? ctx.city.colliders : null;
+    const blocked = (x, z, r) => {
+      if (!CH || typeof CH.query !== 'function') return false;
+      try { return CH.query(x, z, r).length > 0; } catch (e) { return false; }
+    };
+    const losClear = (a, b, r) => {
+      const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(2, Math.ceil(L / 0.5));
+      for (let s = 1; s < n; s++) {
+        const t = s / n;
+        if (blocked(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, r)) return false;
+      }
+      return true;
+    };
+    let from = spot;
+    try { const ps = pst(); if (ps && typeof ps.x === 'number') from = { x: ps.x, z: ps.z }; }
+    catch (e) { /* giữ spot */ }
+    let appDir = null; // hướng đi vào stop trước — cho 2 điểm rear ≈ vị trí thật
     st.stops = offs.map((o) => {
-      const d = dryPoint(spot.x + o[0], spot.z + o[1]);
-      return snapPoint(d.x, d.z);
+      const base = dryPoint(spot.x + o[0], spot.z + o[1]);
+      const rears = appDir
+        ? [{ x: from.x - appDir[0] * 8, z: from.z - appDir[1] * 8 },
+           { x: from.x - appDir[0] * 3, z: from.z - appDir[1] * 3 }]
+        : [];
+      const cands = [];
+      for (const R of [10, 20, 30, 45, 60, 75]) {
+        for (let k = 0; k < 24; k++) {
+          const a = (k / 24) * Math.PI * 2;
+          const d0 = dryPoint(base.x + Math.sin(a) * R, base.z + Math.cos(a) * R);
+          const c = { x: d0.x, z: d0.z, free: false, wide: false, rob: false, tight: false };
+          c.free = !blocked(c.x, c.z, 0.6);
+          cands.push(c);
+        }
+      }
+      for (const c of cands) {
+        if (!c.free) continue;
+        c.wide = losClear(from, c, 0.9);
+        c.rob = c.wide && rears.every((q) => losClear(q, c, 0.9));
+        c.tight = !c.wide && losClear(from, c, 0.45);
+      }
+      // Ring order = đúng thứ tự probe f1_chain đã xác minh — KHÔNG sort dist
+      let p = cands.find((c) => c.rob) || cands.find((c) => c.wide)
+        || cands.find((c) => c.tight) || null;
+      if (!p) {
+        let best = null, bestM = 1e9;
+        for (const c of cands) {
+          if (!c.free) continue;
+          const L = Math.hypot(c.x - from.x, c.z - from.z), n = Math.max(2, Math.ceil(L / 0.5));
+          let m = 0;
+          for (let s = 1; s < n; s++) {
+            const t = s / n;
+            if (blocked(from.x + (c.x - from.x) * t, from.z + (c.z - from.z) * t, 0.45)) m++;
+          }
+          if (m < bestM) { bestM = m; best = c; }
+        }
+        p = best;
+      }
+      if (!p) {
+        const s2 = snapPoint(base.x, base.z); // tâm — đúng hành vi cũ
+        p = { x: s2.x, z: s2.z };
+      }
+      const L0 = Math.hypot(p.x - from.x, p.z - from.z) || 1;
+      appDir = [(p.x - from.x) / L0, (p.z - from.z) / L0];
+      from = { x: p.x, z: p.z };
+      return p;
     });
     // story-split (2026-12-11): mỗi điểm giao có MỘT KHÁCH — NPC đứng chờ ngay
     // điểm đó (trước đây bánh "biến mất" ở beacon, người chơi không biết giao cho ai).
@@ -928,6 +1039,7 @@ export function create(ctx) {
     const def = cur.def;
     phase = 'post';
     cleanupMission();
+    if (def.type === 'bread') lastBread = cur.st; // FIX H2: giữ được kết quả giao bánh
     cur = null;
     if (save.done.indexOf(def.id) < 0) { save.done.push(def.id); persist(); }
     const finish = () => {
@@ -939,11 +1051,13 @@ export function create(ctx) {
     // Phây (addon song song) — luôn gọi có điều kiện; không có thì tự hiện thoại
     if (ctx.phay && ctx.phay.post) {
       try {
-        ctx.phay.post({
+        // FIX H: honour the return — post() returns false when there are no
+        // captions (no modal, onDone never fires); falling through to finish()
+        // keeps the mission talk alive instead of dead-ending in phase='post'.
+        if (ctx.phay.post({
           id: def.id, title: def.title, photo: null,
           captions: def.captions, onDone: finish,
-        });
-        return;
+        })) return;
       } catch (e) { /* rơi xuống finish */ }
     }
     finish();
@@ -1336,7 +1450,10 @@ export function create(ctx) {
       }
       return false;
     }
-    if (ctx.state && ctx.state.paused) return false;   // pause menu owns the keys; giver talk only while playing
+    // F1 (v11fix pz11): chỉ nhường phím cho PAUSE MENU (Escape), không dùng
+    // state.paused — dlg thoại và harness capture/step đặt paused=true extern;
+    // guard cũ nuốt luôn Q nói chuyện + E giao bánh → TALK_FAIL hiển nhiên.
+    if (ctx.state && ctx.state.pauseMenu) return false;
     // [E] giao bánh cho khách NPC (bread): đứng bộ gần khách < 13 m — nuốt phím trước
     // main.js (KeyE = lên/xuống xe) để không phải leo xe giữa chừng. Đang lái xe thì
     // trả false (E mặc định của main.js).
@@ -1381,7 +1498,8 @@ export function create(ctx) {
   const debug = {
     info() {
       const nx = nextMission();
-      const b = cur && cur.def.type === 'bread' ? cur.st : null;
+      // FIX H2: cur mất sau succeed → fallback snapshot để test đọc được cust.got
+      const b = cur && cur.def.type === 'bread' ? cur.st : lastBread;
       return {
         phase, introSeen: !!save.introSeen, done: save.done.slice(),
         next: nx ? nx.id : null,

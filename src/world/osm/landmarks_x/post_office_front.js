@@ -21,8 +21,11 @@
 //   further south the tree trunks eat the strip.
 //   NOTE: POI "0 km" (119.3,235.6) sits INSIDE the building block (behind the
 //   facade) — not placeable; the 0 KM stele goes at the south end of the band.
-//   No paving strip added (sidewalk renders already); decor/dinh-tien-hoang.json
-//   has no lamps/planters/bollards -> no duplication. Café furniture = decor's job.
+//   GA07 (WAVE 66): the band now carries its own 28 x 3.2 m light-tile paving
+//   slab (y 0..0.19, joints every 0.8 m) replacing the dark-stone look (THAM_VAN
+//   SỬA-3); post box recoloured orange-yellow (SỬA-2 + TK3); lamps got double
+//   arms (SỬA-4). decor/dinh-tien-hoang.json has no lamps/planters/bollards ->
+//   no duplication. Café furniture = decor's job.
 //
 // Contract: landmarks_x/index.js. META = { id, name, x, z, ry?, width, depth,
 // height, colH? }; build(THREE, o) -> { group, tris } | null. Local: +X = world
@@ -36,6 +39,9 @@ const C = {
   granite: 0x9a9a94, graniteLt: 0xb4b4ac, cream: 0xefe6cf, stone: 0xb0aca0,
   stoneDk: 0x8a867c, red: 0xb3282d, redDk: 0x8e1f24, gold: 0xd4af37,
   iron: 0x2e2e30, lampWarm: 0xffe9b0, soil: 0x4a3628,
+  // GA07 (WAVE 66): orange-yellow post box (THAM_VAN SỬA-2 + TK3), light square
+  // tile forecourt paving with joints (SỬA-3), poster paper on the box.
+  postBox: 0xd08018, postBoxDk: 0xb06a10, tile: 0xcfc6b2, joint: 0x9a9284, wht: 0xf4f2ea,
   leaf: 0x4f7a3a, flowerR: 0xd94f4f, flowerY: 0xe8c547, flowerP: 0xe08fb0,
 };
 
@@ -98,11 +104,12 @@ function drawFront(P) {
   // (2) red pillar post box (French-colonial column box), street side
   const BX = -8.5, BZ = 0.9;
   P.box(0.55, 0.15, 0.55, BX, 0, BZ, C.iron);
-  P.box(0.42, 1.35, 0.42, BX, 0.15, BZ, C.red);
+  P.box(0.42, 1.35, 0.42, BX, 0.15, BZ, C.postBox);
   P.box(0.46, 0.12, 0.46, BX, 1.05, BZ, C.gold);
   P.box(0.3, 0.06, 0.06, BX, 0.78, BZ + 0.23, C.iron); // mail slot
-  P.box(0.5, 0.1, 0.5, BX, 1.5, BZ, C.redDk);
-  P.box(0.34, 0.1, 0.34, BX, 1.6, BZ, C.redDk);
+  P.box(0.26, 0.36, 0.03, BX, 0.34, BZ + 0.225, C.wht); // poster paper (TK3)
+  P.box(0.5, 0.1, 0.5, BX, 1.5, BZ, C.postBoxDk);
+  P.box(0.34, 0.1, 0.34, BX, 1.6, BZ, C.postBoxDk);
   P.box(0.1, 0.18, 0.1, BX, 1.7, BZ, C.gold);
 
   // (3) planter beds, facade side (-z), 4 m long each
@@ -124,6 +131,12 @@ function drawFront(P) {
     P.box(0.14, 3.5, 0.14, lx, 0.35, 1.05, C.iron);
     P.box(0.35, 0.32, 0.35, lx, 3.85, 1.05, C.lampWarm);
     P.box(0.45, 0.08, 0.45, lx, 4.17, 1.05, C.iron);
+    // GA07 SỬA-4: double-arm colonial lamp (TK3 black post + hanging globes)
+    P.box(0.9, 0.05, 0.05, lx, 3.5, 1.05, C.iron);
+    for (const ax of [-0.4, 0.4]) {
+      P.box(0.14, 0.2, 0.14, lx + ax, 3.24, 1.05, C.lampWarm);
+      P.box(0.18, 0.04, 0.18, lx + ax, 3.44, 1.05, C.iron);
+    }
   }
 
   // (5) stone benches between the planter beds (gaps -2.5..-0.5 and 3.5..5.5)
@@ -162,6 +175,13 @@ export function build(THREE, o) {
     T = THREE;
     const P = new Parts();
     drawFront(P);
+    // GA07 SỬA-3: light square-tile forecourt paving. Raised walk top = 0.15
+    // (street.js pushOffRibbon); furniture lifted +0.19 onto a 0..0.19 slab with
+    // joint lines -> reads as sáng gạch vuông instead of dark stone.
+    for (const [g] of P.list) g.translate(0, 0.19, 0);
+    P.box(28, 0.19, 3.2, 0, 0, 0, C.tile);
+    for (let gx = -13.6; gx <= 13.61; gx += 0.8) P.box(0.03, 0.014, 3.2, gx, 0.19, 0, C.joint);
+    for (const gz of [-0.8, 0, 0.8]) P.box(28, 0.014, 0.03, 0, 0.19, gz, C.joint);
     const bkt = new Bkt();
     for (const [g, hex] of P.list) bkt.add(g, hex);
     const mat = new THREE.MeshStandardMaterial({

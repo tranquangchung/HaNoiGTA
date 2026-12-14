@@ -17,9 +17,21 @@ const lowfx = qs.has('lowfx')
   || Math.min(window.innerWidth, window.innerHeight) < 500
   || (navigator.deviceMemory !== undefined && navigator.deviceMemory < 4);
 
-const state = { started: false, paused: false, lang: 'vi', t: 0, dayT: 0.1, muted: false };
+// pauseMenu: true ONLY when the Escape pause menu owns the keys. state.paused
+// is also set by the story dialog and by external harnesses (capture/step
+// mode) — key handlers must not mistake those for the pause menu (F1 v11fix:
+// the pz11 harness runs paused, so a `paused` guard in story.js swallowed the
+// Q talk + bread-E keys → TALK_FAIL).
+const state = { started: false, paused: false, pauseMenu: false, lang: 'vi', t: 0, dayT: 0.1, muted: false };
 const input = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0,
   mouseDx: 0, mouseDy: 0 };
+// F1 (v11fix pz11): quick-tap latch. A key pressed AND released between two
+// sim steps (paused capture harness, frame hitch, sub-frame tap) never reached
+// edge-triggered consumers (E mount/dismount, boats): keyup had already zeroed
+// the flag before any step() ran, so `enter && !prevEnter` stayed false forever
+// (player stuck on the story scooter, dismount dead). pressBuf remembers every
+// keydown until the next step() ORs it into that step's view, then clears it.
+const pressBuf = Object.create(null);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -105,12 +117,13 @@ const KEY = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'left', 
 window.addEventListener('keydown', (e) => {
   // addons get first look; returning true consumes the key
   for (const a of addons) if (a.key && a.key(e) === true) { e.preventDefault(); return; }
-  if (KEY[e.code]) { input[KEY[e.code]] = 1; e.preventDefault(); }
-  if (e.code === 'KeyK') input.jump = 1;
+  if (KEY[e.code]) { input[KEY[e.code]] = 1; pressBuf[KEY[e.code]] = 1; e.preventDefault(); }
+  if (e.code === 'KeyK') { input.jump = 1; pressBuf.jump = 1; }
   if (e.code === 'KeyT') { toggleShop(); e.preventDefault(); }
   if (e.code === 'Escape') {
     if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) { ctx.hud.shopClose(); return; }
     camHalt(); if (ctx.hud) ctx.hud.pause(!state.paused), state.paused = !state.paused;
+    state.pauseMenu = state.paused;   // F1: menu only here — not for dialog/harness pauses
   }
   if (e.code === 'KeyM' && ctx.hud && ctx.hud.toggleBigMap) ctx.hud.toggleBigMap();
   if (e.code === 'KeyN' && ctx.audio) { state.muted = !state.muted; ctx.audio.setMuted(state.muted); }
@@ -238,6 +251,30 @@ async function boot() {
       qs.has('demo') ? mod('./core/70_demo.js', 'demo') : Promise.resolve(null),
       mod('./world/27_props.js', 'props'), mod('./world/33_crowd.js', 'crowd'),
     ]);
+  // F7: start the character library (11M GLB + retarget) concurrently with the OSM
+  // build — its fetch/parse overlap buildOsmCity CPU time. Awaited at its original
+  // spot (before createPlayer, which spawns riders via getLib()).
+  const charLibP = (async () => {
+    const m = await mod('./world/35_chars.js', 'chars');
+    if (m) { try { await m.loadCharLib(THREE); } catch (e) { console.warn('charlib load failed', e); } }
+    return m;
+  })();
+  // F7: kick post-processing, mission-menu and the whole addon import chain
+  // concurrently with the OSM build. Fetch+eval overlap buildOsmCity CPU time,
+  // so each await below resolves as a microtask instead of opening a
+  // multi-second window in which rAF frames let tile streaming steal the boot
+  // critical path. Creates still run at the original spots, in the same order.
+  const postP = !lowfx
+    ? import('./fx/28_post.js').catch((e) => { console.warn('[main] post-processing off:', e.message); return null; })
+    : Promise.resolve(null);
+  const mmP = import('./ui/51_mmenu.js').catch((e) => { console.warn('[main] mission menu off:', e.message); return null; });
+  const osmOff = new Set(['boats', 'pursuit', 'metro', 'dressing', 'festival', 'life']);
+  const addP = import('./addons/index.js').then(async (mA) => {
+    const names = mA.ADDONS.filter((n) => !(osmMode && osmOff.has(n)));
+    const mods = await Promise.all(names.map((n) => import(`./addons/${n}.js`)
+      .catch((e) => { console.warn('[main] addon off:', n, '-', e.message); return null; })));
+    return { names, mods };
+  }).catch((e) => { console.warn('[main] addons off:', e.message); return null; });
   if (osmMode) {
     try {
       const mOsm = await import('./world/osm/index.js');
@@ -254,10 +291,8 @@ async function boot() {
   }
   // round 4: CC0 character library (Quaternius GLB + UAL retargeted anims).
   // Must load BEFORE crowd/player so they can spawn real characters via getLib().
-  const mChars = await mod('./world/35_chars.js', 'chars');
-  if (mChars) {
-    try { await mChars.loadCharLib(THREE); } catch (e) { console.warn('charlib load failed', e); }
-  }
+  // F7: kicked off with the OSM build above; await here (order unchanged).
+  const mChars = await charLibP;
   // pedestrians + motorbike swarm + sidewalk clutter (round-3 BỔ SUNG)
   if (mCrowd && ctx.city && !osmMode) {
     ctx.crowd = mCrowd.buildCrowd(THREE, ctx.city, {});
@@ -272,8 +307,8 @@ async function boot() {
   // post-processing (skipped on lowfx); failure degrades to direct rendering
   if (!lowfx) {
     try {
-      const mPost = await import('./fx/28_post.js');
-      ctx.post = mPost.buildPost(THREE, renderer, scene, camera);
+      const mPost = await postP;
+      if (mPost) ctx.post = mPost.buildPost(THREE, renderer, scene, camera);
     } catch (e) { console.warn('[main] post-processing off:', e.message); }
   }
   // traffic + player groups are world-space: without scene.add they never render
@@ -307,20 +342,23 @@ async function boot() {
   // mission menu (story batch 2026-12-09): DOM overlay, self-pausing; needs ctx.missions + hud
   // (pure DOM, no coordinates — also runs under ?map=osm)
   try {
-    const mMM = await import('./ui/51_mmenu.js');
+    const mMM = await mmP;
     if (mMM && mMM.createMissionMenu) ctx.mmenu = mMM.createMissionMenu(ctx);
   } catch (e) { console.warn('[main] mission menu off:', e.message); }
   try {
-    const mA = await import('./addons/index.js');
-    // coordinate-bound addons (hand-placed coords / hand-city layout) — off under ?map=osm
-    const osmOff = new Set(['boats', 'pursuit', 'metro', 'dressing', 'festival', 'life']);
-    for (const name of mA.ADDONS) {
-      if (osmMode && osmOff.has(name)) continue;
-      try {
-        const m = await import(`./addons/${name}.js`);
-        const a = m.create(ctx);
-        if (a) { a.id = a.id || name; addons.push(a); }
-      } catch (e) { console.warn('[main] addon off:', name, '-', e.message); }
+    // F7: the import chain (addons/index.js + every addon module) was kicked
+    // off with the OSM build above; create() still runs here in ADDONS order,
+    // and per-addon failures degrade exactly as before.
+    const mA = await addP;
+    if (mA) {
+      mA.mods.forEach((m, i) => {
+        const name = mA.names[i];
+        if (!m) return;
+        try {
+          const a = m.create(ctx);
+          if (a) { a.id = a.id || name; addons.push(a); }
+        } catch (e) { console.warn('[main] addon off:', name, '-', e.message); }
+      });
     }
   } catch (e) { console.warn('[main] addons off:', e.message); }
   // ?map=osm: the map's own UI addons (street minimap, street-name plates)
@@ -448,6 +486,14 @@ function step(h) {
     i = { ...input };
     for (const k in tTouch) if (tTouch[k]) i[k] = tTouch[k];
   }
+  // F1: surface quick taps that landed since the previous step (see pressBuf).
+  // Copied so real input flags stay truthful for level consumers (f/b/run).
+  let tap = false;
+  for (const k in pressBuf) if (pressBuf[k]) { tap = true; break; }
+  if (tap) {
+    if (i === input) i = { ...input };
+    for (const k in pressBuf) if (pressBuf[k]) i[k] = 1;
+  }
   // weather phase is driven by dayT (0 sunrise .25 noon .5 sunset .75 midnight)
   if (ctx.weather) ctx.weather.update(h, ((state.dayN || 0) + state.dayT) * TUN.dayLen, state.dayT);
   if (ctx.traffic) ctx.traffic.update(h, ctx, ctx.player ? ctx.player.state : null);
@@ -471,6 +517,7 @@ function step(h) {
     const v = ctx.player.state.vehicle;
     if (v && ctx.audio) ctx.audio.engine(v.type, v.state ? v.state.speed : 0, i.f || 0);
   } else if (ctx.audio) ctx.audio.stopEngine();
+  if (tap) for (const k in pressBuf) pressBuf[k] = 0;   // F1: latch consumed
 }
 function frame(now) {
   requestAnimationFrame(frame);

@@ -26,6 +26,7 @@ export const ADDONS = [
   'mp',
   'boats',
   'ambience',
+  'oqsound',
   'roofs',
   'dressing',
   'vehdetail',

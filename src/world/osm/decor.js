@@ -41,18 +41,74 @@ import { stoneBench } from './decor_bench.js'; // PH20 Phan Đình Phùng unique
 import { buildPh22Props } from './ph22_props.js';
 import { gomStack } from './decor_gom.js'; // PH26 Nghi Tàm unique prop (gốm stack)
 import { mosaicPanel } from './decor_mosaic.js'; // PH37 unique prop (ceramic mosaic panel)
-import { streetNames, streetLines, normName, profileAt, hexOf } from './profiles.js';
+import { streetNames, streetLines, normName, profileAt, roadWidthAt, hexOf } from './profiles.js';
 import { buildPh16Props } from './ph16_props.js'; // PH16: book_stall + book_pile (Đinh Lễ bookshops)
 import { buildHf02Props } from './hf02_trade_props.js'; // HF02: old-quarter trade goods (5 street kinds)
 import { buildHf04Props } from './hf04_props.js'; // HF04: tea_stall/bike_row/pho_cart/lang_fence/guard_post
 import { buildPc09Props } from './pc09.js'; // PC09 WAVE 18: old-quarter craft props (4 street kinds) — FLAT path per lead ruling (pho_co/ is PC01's, not in pristine play-v7)
+import { buildAt12 } from './at12_breakfast.js'; // AT12 WAVE 25: Hang Ga / Hang Bong morning breakfast (gan_vendor/banh_cuon_stall/xoi_cart)
 import { registerGlobe } from './night.js';
+import { makeIdx, addSeg, depthIn } from './road_clear_fix.js'; // AU11: shared road grid for the ground-decor clear rule
 
 const TILE = 500;   // = index.js TILE; tile key "i,j" covers [i*TILE,(i+1)*TILE) x [j*TILE,(j+1)*TILE)
 const STEP = 15;    // max chord length (m) — decor_check.cjs resamples identically
-const KINDS = ['stool', 'table', 'lantern', 'sign', 'plant', 'scooter', 'crate', 'menu_board', 'busstop', 'vangma', 'flag_bundle', 'altar_stack', 'omai_stall', 'banyan', 'ladder', 'herb_cabinet', 'fabric_bolts', 'hoa_bucket', 'ghe_da', 'rail_xbar', 'rail_xsign', 'gom_stack', 'mosaic', 'book_stall', 'book_pile', 'stall', 'silver_display', 'tin_wares', 'wood_planks', 'toy_stand', 'fan_rack', 'tea_stall', 'bike_row', 'pho_cart', 'lang_fence', 'guard_post', 'tin_sheets', 'altar_censer', 'wood_lathe', 'herb_counter']; // book_stall/book_pile: PH16 Đinh Lễ; HF02 old-quarter trade goods; last 5: HF04 pavement life
+const KINDS = ['stool', 'table', 'lantern', 'sign', 'plant', 'scooter', 'crate', 'menu_board', 'busstop', 'vangma', 'flag_bundle', 'altar_stack', 'omai_stall', 'banyan', 'ladder', 'herb_cabinet', 'fabric_bolts', 'hoa_bucket', 'ghe_da', 'rail_xbar', 'rail_xsign', 'gom_stack', 'mosaic', 'book_stall', 'book_pile', 'stall', 'silver_display', 'tin_wares', 'wood_planks', 'toy_stand', 'fan_rack', 'tea_stall', 'bike_row', 'pho_cart', 'lang_fence', 'guard_post', 'tin_sheets', 'altar_censer', 'wood_lathe', 'herb_counter', 'gan_vendor', 'banh_cuon_stall', 'xoi_cart']; // book_stall/book_pile: PH16 Đinh Lễ; HF02 old-quarter trade goods; last 5: HF04 pavement life; last 3: AT12 breakfast
 const AIR = { lantern: 1, sign: 1 };                 // the only kinds whose y may be > 0
 const TINT = { stool: 1, scooter: 1, lantern: 1, sign: 1 }; // kinds item.color tints
+
+// --- AU11: ground decor standing on a wide (vehicle) carriageway ----------------
+// Root cause (trace-proven, BACKLOG AU11 cell 11): the bake places items on their
+// own street's profile chord (chordsOf: halfW = profile roadWidth/2), but the
+// RENDERED tile road at that spot can be much wider (index.js loadTile rewrites
+// width = roadWidthAt), so a "shoulder" position lands ON the carriageway — up to
+// the centreline. Code rule (no data list; self-heals committed AND future bakes):
+// when a road index is supplied, drop baked rows with y < 1.5 whose centre lies
+// > 0.3 m inside a carriageway of hw >= 3.3. Kept by design: narrow-alley
+// furniture (hw < 3.3 — placeItems puts it inside the lane on purpose),
+// pedestrian-street stalls (authentic street life), hanging rows (y >= 1.5:
+// lantern/sign strings over the road) and rail crossing furniture (sits on the
+// rail/road line by design). Same grid conventions as TR02 (road_clear_fix.js).
+export const AU11_HW_MIN = 3.3;    // = chordsOf narrow boundary (roadWidth 6.6)
+export const AU11_DEPTH_MIN = 0.3; // metres inside the carriageway edge
+export const AU11_GROUND_Y = 1.5;  // below = ground row, above = hanging/elevated
+const AU11_KEEP_KIND = { rail_xbar: 1, rail_xsign: 1 };
+
+// Wide non-pedestrian carriageway index built from the tile-road asset
+// (road_tile_segs.json: {cls:[names], segs:[[ax,az,bx,bz,hw,clsIdx]]}).
+// Asset-only on purpose: sim A/B (cell 11) showed graph segs include edges the
+// tile generator never renders — 120/928 drops were collateral (22 sidewalk
+// furniture on footways, 98 on unrendered ways), while the asset is derived
+// from the tile JSONs = render truth, 801/801 drops correct, 0 collateral.
+// Pure JS — offline-testable.
+export function decorRoadIdx(roadAsset) {
+  const idx = makeIdx();
+  const segs = (roadAsset && roadAsset.segs) || [];
+  const cls = (roadAsset && roadAsset.cls) || null;
+  for (const s of segs) {
+    if (!cls || s[4] < AU11_HW_MIN || cls[s[5]] === 'pedestrian') continue;
+    addSeg(idx, s[0], s[1], s[2], s[3], s[4], cls[s[5]]);
+  }
+  return idx;
+}
+
+// Drop ground rows on the wide carriageway from one baked cell (mutates cell).
+// Returns how many rows were dropped (kit.stats.roadDrop).
+export function clearGroundOnRoad(cell, idx) {
+  if (!cell || !idx || !idx.segs || !idx.segs.length) return 0;
+  let n = 0;
+  for (const kind of Object.keys(cell)) {
+    if (AU11_KEEP_KIND[kind]) continue;
+    const arr = cell[kind];
+    if (!Array.isArray(arr) || !arr.length) continue;
+    const keep = [];
+    for (const r of arr) {
+      if (r && r[1] < AU11_GROUND_Y && depthIn(idx, r[0], r[2]).d > AU11_DEPTH_MIN) { n++; continue; }
+      keep.push(r);
+    }
+    if (keep.length !== arr.length) cell[kind] = keep;
+  }
+  return n;
+}
 
 // --- prop geometry (low-poly, baked vertex colours; module-cached) ------------
 let GEO = null;
@@ -121,6 +177,7 @@ function geos(THREE) {
     ...buildHf02Props(THREE), // HF02: silver_display/tin_wares/wood_planks/toy_stand/fan_rack (ground, fixed palette)
     ...buildHf04Props(THREE), // HF04: tea_stall/bike_row/pho_cart/lang_fence/guard_post (ground, fixed palette)
     ...buildPc09Props(THREE), // PC09: tin_sheets/altar_censer/wood_lathe/herb_counter (ground, fixed palette)
+    ...buildAt12(THREE), // AT12: gan_vendor/banh_cuon_stall/xoi_cart (ground, fixed palette, hf04 conventions)
   };
   return GEO;
 }
@@ -170,7 +227,15 @@ export function chordsOf(w) { // one way -> its chords (arclength resample; prof
   for (let k = 0; k < n; k++) {
     const A = at((k * L) / n), Bp = at(((k + 1) * L) / n), len = L / n;
     const mx = (A[0] + Bp[0]) / 2, mz = (A[1] + Bp[1]) / 2;
-    const rw = (profileAt(mx, mz) || {}).roadWidth || 7; // merged profile at segment middle
+    // KL14 (12/12): street.js draws each road with w = r.width || 5, and
+    // index.js sets r.width = roadWidthAt(mid) only when truthy (roadWidthAt
+    // returns 0 when no road matches). chordsOf used profileAt(...).roadWidth
+    // || 7 instead: at the Ngõ 45A Phố Võng Thị scooters profileAt gives
+    // roadWidth 7 while roadWidthAt gives 0, so street.js drew the alley at
+    // w=5 (flat 0.03 paving) but decor baked ground items at y=0.15 outside
+    // halfW 3.5 -> the scooters floated over the paving. Mirror street.js
+    // exactly: same width source, same 5 m fallback.
+    const rw = roadWidthAt(mx, mz) || 5; // street.js: r.width || 5
     out.push({ a: A, b: Bp, dx: (Bp[0] - A[0]) / len, dz: (Bp[1] - A[1]) / len, len, halfW: rw / 2, narrow: rw < 6.6 });
   }
   return out;
@@ -211,14 +276,15 @@ export function placeItems(THREE, segs, items, byTile) { // I06: exported for th
 // delivered so tile() (sync, at build time) and defer() (async pop-in for a tile
 // that was already loaded) never double-add; release(key) clears the flag on
 // unload so a reload rebuilds (from cache — the fetch happens only once).
-export function makeDecorKit(THREE) {
+export function makeDecorKit(THREE, opts) {
+  const roadIdx = decorRoadIdx(opts && opts.roadAsset); // AU11: no asset => filter no-op
   const kit = {
     cache: new Map(), // "i,j" -> baked cell | null
     inflight: new Map(), // "i,j" -> Promise<cell|null>
     built: new Set(), // keys whose meshes were delivered to a group
     ready: false,
     placed: [], // kept for test/debug compatibility; empty under prebake (bake report lists slugs)
-    stats: { streets: 0, items: 0, skipped: 0, http404: 0, badshape: 0, nosegs: 0, tiles: 0, fetched: 0, misses: 0 },
+    stats: { streets: 0, items: 0, skipped: 0, http404: 0, badshape: 0, nosegs: 0, tiles: 0, fetched: 0, misses: 0, roadDrop: 0 },
     lastErr: null, // first skip reason detail (test/debug aid)
   };
   registerGlobe(decorLanMat(THREE)); // E05: build-time registration — dispose() empties nightGlobes, LANT survives
@@ -236,7 +302,7 @@ export function makeDecorKit(THREE) {
       : null))
       .then((d) => {
         let cell = null;
-        if (d && d.kinds && typeof d.kinds === 'object') { cell = d.kinds; kit.stats.tiles++; }
+        if (d && d.kinds && typeof d.kinds === 'object') { cell = d.kinds; kit.stats.tiles++; kit.stats.roadDrop += clearGroundOnRoad(cell, roadIdx); } // AU11
         else if (d !== null && d !== undefined) { kit.stats.badshape++; if (!kit.lastErr) kit.lastErr = key + ':badshape'; }
         else kit.stats.misses++;
         kit.stats.fetched++;

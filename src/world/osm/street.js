@@ -14,6 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { profileAt } from './profiles.js';
 import { parkedScooter } from './parked.js';
 import { decorateNgo } from './ngo.js';
+import { decorateNgoGates } from './ngo_gates.js'; // PY09: alley-mouth gates (merged into detA, +0 draws)
 import { inStatePoly } from './statezone.js'; // HF08: state-zone mask
 
 const TILE = 500;
@@ -1195,6 +1196,12 @@ function* decorateTileGen(THREE, mats, kit, data, key, liveKit, liveData) { // N
   yield 'stF2'; // N05fix2
   // --- F2. alley/ngõ samples (ngo.js; merges into detA — zero extra draw calls) ---
   decorateNgo(THREE, data, key, detA);
+  // PY09: ngo/ngach mouth gates matched to OSM footways. MP13 arg-shift: the
+  // `data` param here is the KEY STRING on the live tileGen path, so gates read
+  // the real tile JSON from liveData (same pattern as section G below). Merges
+  // into detA; only dense-mouth tiles place gates -> <=6 detMesh draws (WAVE 29
+  // +6 budget), see MIN_TILE_MOUTHS in ngo_gates.js.
+  decorateNgoGates(liveData || data, key, detA);
 
   // --- F3. N11 alley kerbs: low grey-stone edge on both sides of every narrow
   // lane (w < W_KERB). Pushed HERE — after wear/marks/poles/ngo have filled detA
@@ -1283,7 +1290,12 @@ function* decorateTileGen(THREE, mats, kit, data, key, liveKit, liveData) { // N
   const out = [];
   const walkMesh = meshFromArr(THREE, topA, mats.pave);
   if (walkMesh) { walkMesh.renderOrder = 1; out.push(walkMesh); }
-  const detMesh = meshFromArr(THREE, detA, kit.detMat);
+  // PY09: detMat must come from the REAL kit — on the shifted tileGen path the
+  // `kit` param holds tile data (no detMat -> undefined -> white default material,
+  // vertexColors ignored). gKit = liveKit || kit, so the sync decorateTile path
+  // (5-arg call, real kit in `kit`) is unchanged. No-op for tiles without detA
+  // content: meshFromArr returns null before touching the material.
+  const detMesh = meshFromArr(THREE, detA, gKit.detMat);
   if (detMesh) out.push(detMesh);
   if (wire.length) {
     const g = new THREE.BufferGeometry();
@@ -1422,7 +1434,9 @@ function furnitureGeos(THREE) {
 }
 
 // ---------- kit: static per-tile decor + dynamic sidewalk life ----------
-const SCOOT_COLORS = [0xb5453c, 0x3d6a96, 0x4a8a58, 0xc99a3e, 0x6d5590, 0x5a6068, 0xd8d4ca];
+// LF16: bỏ 0x6d5590 (tím) — hàng xe máy dựng ven đường không có xe tím;
+// cụm tím ở góc trái ảnh scout là hàng mp13-scooter trúng bucket tím này.
+const SCOOT_COLORS = [0xb5453c, 0x3d6a96, 0x4a8a58, 0xc99a3e, 0x5a6068, 0xd8d4ca, 0x9aa0a6];
 const STOOL_COLORS = [0xc8453a, 0x2f6ea5, 0xd9b23e];
 const SIGN_TYPES = [0, 1, 2, 5]; // Phở Bò / Bún Chả / Cà Phê / Trà Đá
 
@@ -1674,9 +1688,12 @@ export function makeStreetKit(THREE, mats, TX, opts = {}) {
           // anchor rendered ONE scooter and no row existed anywhere. Rows now
           // park nose-to-tail PARALLEL to the kerb/wall (the Hanoi boulevard
           // and OQ-lane way; geometry length runs along +x, ry=-a points the
-          // front wheel down the road), 0.8 m footprint, and only where the
-          // pavement still leaves >= 1 m to walk (spec). Alley mouths stay
-          // clear: anchor-level an.mo plus a per-bike 4 m nearMouth check.
+          // front wheel down the road). KW26: row pitch 1.95 m >= scooter
+          // geometry length 1.81 m (parked.js x -0.93..+0.88) — the old 0.85 m
+          // pitch interpenetrated every row map-wide; per-bike take/nearMouth
+          // guards still apply. Only where the pavement still leaves >= 1 m
+          // to walk (spec). Alley mouths stay clear: anchor-level an.mo plus
+          // a per-bike 4 m nearMouth check.
           if (an.mo) { mp13.mouth++; continue; }
           const shopRow = an.oq || an.svc || shopSt;
           const n = shopRow ? 3 + (Math.floor(h * 977) % 4) : 2 + (Math.floor(h * 977) % 3);
@@ -1687,11 +1704,14 @@ export function makeStreetKit(THREE, mats, TX, opts = {}) {
           if (freeBand < 1.0) { mp13.band++; continue; }
           let placed = 0;
           for (let k = 0; k < n; k++) {
-            const [x, z] = at((k - (n - 1) / 2) * 0.85, rowLat);
+            const [x, z] = at((k - (n - 1) / 2) * 1.95, rowLat);
             if (kit.nearMouth(x, z)) continue; // per-bike alley-mouth guard
-            if (!take(x, z, 0.8)) continue;    // row pitch 0.85 > 0.8: rows survive
+            if (!take(x, z, 0.8)) continue;    // row pitch 1.95 > 0.8: rows survive
+            // LF16: salt đặt k ĐẦU chuỗi — hash01 (FNV-1a) khuếch tán kém nếu
+            // ký tự đổi nằm sát cuối (lệch bucket ~1/255 nên cả hàng cùng màu);
+            // k ở đầu + id phía sau cho mỗi xe trong hàng mix màu như thật.
             put(lists.scooter, x, yAt(x, z), z, -a + (hash01(an.id + 's' + k) - 0.5) * 0.22,
-              pick(SCOOT_COLORS, hash01(an.id + 'c' + k)));
+              pick(SCOOT_COLORS, hash01('c' + k + an.id)));
             placed++;
           }
           if (placed) { mp13.rows++; mp13.bikes += placed; }

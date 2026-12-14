@@ -4,7 +4,7 @@
 // CHƯA đối chiếu ảnh thật.
 export default {
   name: 'Phố Nghi Tàm',
-  aliases: ['Đường Nghi Tàm'],
+  aliases: ['Đường Nghi Tàm', 'Ngách 310/43 Đường Nghi Tàm'],
   refs: [],
   roadWidth: 12,
   sidewalk: 3.5,

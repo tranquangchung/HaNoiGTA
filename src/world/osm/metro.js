@@ -1,5 +1,5 @@
 // MP07 — WAVE 17 metro viaducts: 2A Cat Linh–Ha Dong + T3 Nhon–Hanoi through the
-// map box on real alignments (offline-placed: /tmp/mp07/place.cjs -> metro_data.js).
+// map box on real alignments (offline-placed: an offline script -> metro_data.js).
 // Visual ONLY: no colliders, no mission hooks, noCast (shadow-pass draws stay 0,
 // total +2 draw calls). house_kit idiom (ga_hanoi_station.js): accumulator +
 // auto-winding quads + material singleton. One merged mesh per line.

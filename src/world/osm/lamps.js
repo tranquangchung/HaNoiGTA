@@ -15,7 +15,10 @@ const SPACING = 18; // m between lamps along a street
 const EDGE = 5;     // skip the first/last metres of a way (junctions)
 const H = 3.6;      // post height (m)
 const ARM = 0.55;   // arm reach over the carriageway (m)
-const MAX = 1400;   // instance cap (stride-sample if a district overflows)
+const MAX = 1800;   // instance cap (stride-sample if a district overflows);
+                    // 1400 -> 1800 for GG03: the temple pass alone needs ~408
+                    // spots (13 streets x both sides) and the earlier passes
+                    // already fill 1346 — 1400 would starve it after ~54.
 const R_WAY = 75;   // Q01: a named way joins the ring pass if it comes within this of the shore
 const R_SPOT = 55;  // Q01: ring-pass spots farther than this from the ring are dropped
 const PROM = 6.5;   // Q01: ...and so are spots hugging the shore closer than this
@@ -155,6 +158,82 @@ export function buildStreetLamps(THREE, ring) {
               const x = p[0] + nx * off, z = p[1] + nz * off;
               const dr = distRing(ring, x, z);
               if (inRing(ring, x, z) || dr < PROM || dr > R_SPOT) continue;
+              spots.push([x, z, Math.atan2(nz, -nx)]);
+            }
+          }
+          d += SPACING;
+        }
+      }
+    }
+  }
+
+  // ---- RD08 (WAVE 51) Đống Đa / Ba Đình arterial pass: Phố Khâm Thiên +
+  // Phố Giảng Võ. Names verified on OSM 2026-12-12 (maps.mail.ru census:
+  // Khâm Thiên highway=secondary x42 ways, Giảng Võ primary/secondary x16);
+  // both streets had ZERO lamps before (passes above cover districtLines('oq')
+  // + the lake ring only). Both sides at every step like the ring pass: these
+  // are 13-16 m carriageways. Spots join the same two instanced meshes
+  // (+0 draw calls). The OSM tree census for both streets came back EMPTY
+  // (0 natural=tree nodes within 50 m of the real geometry, 0 species tags),
+  // so no street-tree change rides along here.
+  {
+    const rdNames = streetNames();
+    for (const nm of ['Phố Khâm Thiên', 'Phố Giảng Võ']) {
+      const ni = rdNames.indexOf(nm);
+      if (ni < 0) continue; // street absent from data -> never invent
+      for (const pts of streetLines(ni)) {
+        if (spots.length >= MAX) continue;
+        let total = 0;
+        for (let i = 0; i + 1 < pts.length; i++)
+          total += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+        let d = EDGE;
+        while (d <= total - EDGE && spots.length < MAX) {
+          const p = atDist(pts, d);
+          if (p) {
+            const w = roadWidthAt(p[0], p[1]) || gridW(p[0], p[1]) || 7;
+            const off = w / 2 + 0.45;
+            for (const sd of [1, -1]) {
+              const nx = -p[3] * sd, nz = p[2] * sd;
+              const x = p[0] + nx * off, z = p[1] + nz * off;
+              if (ring && inRing(ring, x, z)) continue; // no lamps in water
+              spots.push([x, z, Math.atan2(nz, -nx)]);
+            }
+          }
+          d += SPACING;
+        }
+      }
+    }
+  }
+
+  // ---- GG03 (WAVE 50) Văn Miếu – Quốc Tử Giám corner: the temple-district
+  // streets had ZERO lamps (passes above = districtLines('oq') + lake ring +
+  // RD08 only; the q20 profiles state no explicit `district`, so districtLines
+  // misses them too). Names + geometry in-tree: street_profiles/
+  // q20_kham_thien_van_mieu.js (13 temple streets) and streets.json (all 13
+  // present, exact-name census 2026-12-12). Both sides at every step like the
+  // ring pass; spots join the same two instanced meshes (+0 draw calls).
+  {
+    const ggNames = streetNames();
+    for (const nm of ['Phố Quốc Tử Giám', 'Phố Văn Miếu', 'Phố Ngô Tất Tố', 'Phố Ngô Sỹ Liên',
+      'Phố Cao Bá Quát', 'Phố Nguyễn Khuyến', 'Phố Trần Quý Cáp', 'Phố Yên Thế',
+      'Phố Nguyễn Như Đổ', 'Phố Bích Câu', 'Phố Đặng Trần Côn', 'Phố Hồ Giám', 'Phố Phan Phu Tiên']) {
+      const ni = ggNames.indexOf(nm);
+      if (ni < 0) continue; // street absent from data -> never invent
+      for (const pts of streetLines(ni)) {
+        if (spots.length >= MAX) continue;
+        let total = 0;
+        for (let i = 0; i + 1 < pts.length; i++)
+          total += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+        let d = EDGE;
+        while (d <= total - EDGE && spots.length < MAX) {
+          const p = atDist(pts, d);
+          if (p) {
+            const w = roadWidthAt(p[0], p[1]) || gridW(p[0], p[1]) || 7;
+            const off = w / 2 + 0.45;
+            for (const sd of [1, -1]) {
+              const nx = -p[3] * sd, nz = p[2] * sd;
+              const x = p[0] + nx * off, z = p[1] + nz * off;
+              if (ring && inRing(ring, x, z)) continue; // no lamps in water
               spots.push([x, z, Math.atan2(nz, -nx)]);
             }
           }

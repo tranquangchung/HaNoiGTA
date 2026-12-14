@@ -1,17 +1,29 @@
 // voi_phuc_temple.js — WAVE 7 Y08 (fp3): Đền Voi Phục, Ba Đình.
+// KT23 (12/12): SỬA theo task — thêm hệ cây đa/cây đề quy mô lớn quanh khuôn
+// viên (16 cây bigTree, +0 draw vì merge mesh duy nhất) + hiệu vật liệu theo
+// ảnh thật den-voi-phuc/2.jpg: ngói đất nung đỏ nâu, tường hồ trắng xám.
 //
 // STATUS: KNOWLEDGE-BASED BUILD — est. coords. No OSM anchor exists (fp6 K24:
 // zero 'voi phuc' hits in landmarks.json / streets.json / nav.json 4765 POIs)
 // and no stock photos for this subject. Precedent: tay_ho_pagoda (S17).
-// SITE ESTIMATE: the real Đền Voi Phục (phố Voi Phục) sits just EAST of the
-// Thu Le park; the game's park forest belt spans x[-4959,-4642] z[-283,-137]
-// (marks in thu_le_zoo_gate.js header). Placed ~82 m east of the belt's east
-// edge, centred near the belt mid-z: x=-4560, z=-235 — in-bounds, and no other
-// landmark/module lives within 400 m (nearest: gantry_dtd1_west (-4565,176),
-// bach_mai_hospital (-4550,360)). ry=-π/2 turns the FRONT (+Z gate) to world
-// WEST, facing the park, matching the real street alignment.
+// SITE (Y08 est. → PU03 FIX, WAVE 23): the estimate x=-4560,z=-235 sat INSIDE
+// the t_-10_-1 lake water ring (lm29b 7x7 grid: 38/49 pts water; water surface
+// y=0.085 > base y0=0 — the temple stood mid-lake with no road to it). MOVED
+// 250 m east to x=-4310, z=-230: dry ground, 19.3 m clear of the lake bank
+// (nearest water vertex ≈ x=-4350), residential road (w 5.5 m) runs N-S 8.8 m
+// off the FRONT wall → gate faces road + lakeside shore; footprint fully inside
+// one tile (t_-9_-1); 0 tile buildings/greens/POIs under FOOTPRINT_WORLD.
+// Nearest other lmx = lotte_center 219 m — no footprint overlap (the old
+// "400 m clear" claim does NOT hold at the new site; no overlap does).
+// ry unchanged (-π/2): FRONT (+Z gate) faces world WEST, real-world alignment
+// (Đền Voi Phục, phố Voi Phục, East shore of Thu Le lake — knowledge base).
 // INTEGRATOR NOTE (K04/hai_ba_trung precedent): tile buildings under
 // FOOTPRINT_WORLD must be suppressed (iconHide-style) or the model z-fights.
+// (Verified at delivery: none under the new footprint.)
+// Sources: (1) real world — Đền Voi Phục beside Thu Le park/lake, Tây Hồ
+// (knowledge base; forest-belt coords cross-checked vs thu_le_zoo_gate.js).
+// (2) game data — assets/osm/t_-9_-1.json water rings + roads, offline 7x7
+// grid scan an offline script (water 0/49, margin 19.3, road 8.8 W).
 //
 // Layout (local space: origin = grounds centre, ground y=0, FRONT=+Z, Y up, m):
 // ochre perimeter wall 62x46 + FRONT gate house; flagstone spirit road
@@ -21,18 +33,20 @@
 export const META = {
   id: 'voi_phuc_temple',
   name: 'Đền Voi Phục',
-  x: -4560, z: -235, ry: -1.5708,
+  x: -4310, z: -230, ry: -1.5708,
   width: 62, depth: 46, height: 11,
 };
 export const FOOTPRINT_WORLD = [
-  [-4583, -204], [-4537, -204], [-4537, -266], [-4583, -266],
+  [-4333, -199], [-4287, -199], [-4287, -261], [-4333, -261],
 ];
 
 // ---------------- palette + geometry writer (house_kit conventions) --------
 const C = {
-  wallY: [0.76, 0.63, 0.35], wallYd: [0.62, 0.50, 0.28], red: [0.60, 0.15, 0.11],
-  redDk: [0.42, 0.10, 0.08], tile: [0.25, 0.22, 0.19], tileDk: [0.18, 0.16, 0.14],
-  tileLt: [0.33, 0.29, 0.25], stone: [0.62, 0.60, 0.55], stoneDk: [0.48, 0.46, 0.42],
+  // KT23: ảnh thật THAT/2 (den-voi-phuc/2.jpg) — mái ngói đất nung đỏ nâu,
+  // tường hồ trắng xám; trước game ngói xám đậm + tường vàng ôu (SAI task)
+  wallY: [0.80, 0.78, 0.72], wallYd: [0.66, 0.64, 0.58], red: [0.60, 0.15, 0.11],
+  redDk: [0.42, 0.10, 0.08], tile: [0.48, 0.24, 0.16], tileDk: [0.34, 0.16, 0.10],
+  tileLt: [0.55, 0.30, 0.20], stone: [0.62, 0.60, 0.55], stoneDk: [0.48, 0.46, 0.42],
   conc: [0.70, 0.68, 0.63], dark: [0.10, 0.09, 0.08], gold: [0.82, 0.63, 0.22],
   wood: [0.48, 0.27, 0.17], leaf: [0.27, 0.45, 0.22], leafDk: [0.20, 0.34, 0.17],
   trunk: [0.35, 0.26, 0.18], water: [0.24, 0.40, 0.42],
@@ -114,7 +128,15 @@ export function build(THREE, o) {
     // ---- tree-lined spirit road: two rows flanking the axis ----
     for (const s of [-1, 1]) for (const z of [17, 12, -2])
       tree(A, s * 6.5, z, 3.4);
-    tree(A, -26, 19, 3.8); tree(A, 26, 19, 3.6);          // front corner trees
+    // KT23: hệ cây xanh quy mô lớn (cây đa/cây đề) quanh khuôn viên — ảnh
+    // THAT/2+THAT/3: tán khổng lồ phủ sân; lm100-3: sân trước trống trơn.
+    // Tất cả merge vào MESH DUY NHẤT của module → +0 draw call.
+    bigTree(A, -26, 18, 6); bigTree(A, 26, 18, 6);        // front corners (thay cây nhỏ)
+    bigTree(A, -16, 18, 6); bigTree(A, 16, 18, 6);        // front-mid shade
+    for (const z of [-18, -8, 2]) bigTree(A, -26, z, 6);  // west row
+    bigTree(A, -27.5, 13, 5);                             // tây-nam: bóng hồ (né bờ đá)
+    for (const z of [-18, -2, 6, 14]) bigTree(A, 26, z, 6);  // east row (né điện phía đông)
+    for (const x of [-20, -12, 12, 20]) bigTree(A, x, -19.5, 4.5); // sau điện chính
     // ---- main hall (đền chính) on high stone podium, z ≈ -11 ----
     boxT(A, 0, 0.12, -11, 22, 1.3, 10, C.stone);
     boxT(A, 0, 1.42, -11, 21, 0.22, 9.2, C.stoneDk);
@@ -170,6 +192,18 @@ function tree(A, x, z, s) {
   boxT(A, x, 2.6 * s / 3.2, z, s, 1.3 * s / 3.2, s, C.leaf);
   boxT(A, x, (2.6 + 1.3) * s / 3.2, z, s * 0.7, 1.1 * s / 3.2, s * 0.7, C.leafDk);
   boxT(A, x + (x > 0 ? -0.9 : 0.9), 2.2 * s / 3.2, z - 0.8, s * 0.45, 0.9 * s / 3.2, s * 0.45, C.leafDk);
+}
+
+// KT23: cây bóng mát quy mô lớn (cây đa/cây đề): thân dày + 4 rễ trụ kiểu
+// cây đa + 3 tầng tán rộng (s = 6 → tán ~9 m rộng, ngọn ~9 m; s = 4.5 → ~7 m).
+function bigTree(A, x, z, s) {
+  const k = s / 3.2;
+  boxT(A, x, 0.12, z, 0.9, 2.4 * k, 0.9, C.trunk);                     // thân
+  for (const [rx, rz] of [[1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]])   // rễ trụ cây đa
+    boxT(A, x + rx, 0.12, z + rz, 0.4, 1.5 * k, 0.4, C.trunk);
+  boxT(A, x, 2.4 * k, z, s * 1.5, 0.9 * k, s * 1.5, C.leaf);           // tán dưới
+  boxT(A, x, 3.3 * k, z, s * 1.1, 0.8 * k, s * 1.1, C.leafDk);         // tán giữa
+  boxT(A, x, 4.1 * k, z, s * 0.6, 0.7 * k, s * 0.6, C.leaf);           // tán trên
 }
 
 function finish(A, THREE, o) {

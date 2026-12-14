@@ -47,3 +47,10 @@ export function fixOverlaps(blds, tileKey) {
 // t_-4_-4 (water category per module header). Pushed after the DATA literal so the patch stays
 // mergeable; runs at import time, before the first fixOverlaps call builds byHash.
 DATA["-4,-4"].push({ h: "9|-1611.3,-1712.9|-1624.7,-1726.0,-1598.0,-1699.8", a: "drop" });
+// AU02 (WAVE 25, re-cut on play-v9; cell x[-3246.75,-1558.5] z[-5108,-2712.67]): duplicate-footprint
+// blk at tile -5,-6 — 2669 m2 of its 2784 m2 (96%) sits inside a larger blk: drop the smaller.
+// Pushed after the DATA literal (AU06 pattern above); runs at import time, before the first
+// fixOverlaps call builds byHash. The AU02 water category needs NO index.js change on v9: AU08
+// makeWaterHide (water_clear_fix.js) already drops centroid-in-water buildings (superset rule).
+for (const e of [{ h: "7|-2042.8,-2987.8|-2083.2,-3022.2,-2002.5,-2953.5", a: "drop" }])
+  (DATA["-5,-6"] || (DATA["-5,-6"] = [])).push(e);

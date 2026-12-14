@@ -185,6 +185,7 @@ export function buildPost(THREE, renderer, scene, camera) {
   const clock = new THREE.Clock();
   function setSize(w2, h2) {
     const p2 = renderer.getPixelRatio();
+    composer.setPixelRatio(p2); // PZ02: refresh EffectComposer._pixelRatio after autoTune setPR (was stale since ctor)
     composer.setSize(w2, h2);
     grade.material.uniforms.uAspect.value = w2 / Math.max(1, h2);
     if (gtao) gtao.setSize(w2 * p2, h2 * p2);

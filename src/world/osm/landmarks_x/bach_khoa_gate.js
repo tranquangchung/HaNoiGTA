@@ -9,7 +9,19 @@
 // margin (index.js PlaneGeometry ends ~2478.8). No Bach Khoa feature exists in
 // landmarks.json, landmarks_x or the tile pois, so this is a NEW build (WAVE 5
 // "new landmarks: new file only"). Placement is CLAMPED 20 m inside the south
-// edge: x=-1091 (true lon projected), z=2058. KNOWN-OBB / I03-sync-deviation
+// edge: x=-1091 (true lon projected), z=2058 (SUPERSEDED — see PU02 below).
+// PU02 FIX (WAVE 23, fp6, 2026-12-12): BUGS.md test29 — the clamp position
+// (-1091,2058) stands fully in water (49/49 footprint grid points inside the
+// lake ring bbox [-1120,2000,-1000,2242], tile t_-3_4; water y=0.09 above
+// base y0). Relocated to (-1195,2120): the NEAREST position (121 m WSW) that
+// is dry AND clear of every road — an offline scan over tiles t_-3..-2 x
+// t_3..4 (water polygons + all road widths + building rings, 7x7/9x7
+// footprint grids) found no feasible spot closer; the N-S primary road
+// (w=13.2, x~-1160) and the lake corridor leave nothing between them and
+// the shore. At the new spot: water grid 0/49, nearest water vertex 85.1 m,
+// nearest road edge 3.0 m (footway), 0 footprint points inside buildings.
+// True-lon deviation grows from 0 to ~104 m E; KNOWN-OBB/I03-sync-deviation
+// precedent stands, gate still reads as the south-edge campus gate. KNOWN-OBB / I03-sync-deviation
 // precedent: deviation documented here + in done.txt; relocate is a user
 // level-design call. Sizes are knowledge-based estimates (wide concrete gate:
 // twin pylons, blue name panel with yellow lettering, fence walls, guard
@@ -25,7 +37,7 @@
 export const META = {
   id: 'bach_khoa_gate',
   name: 'Cổng trường Đại học Bách Khoa Hà Nội',
-  x: -1091, z: 2058, ry: 3.14,
+  x: -1195, z: 2120, ry: 3.14,
   width: 47, depth: 25, height: 11.4,
 };
 

@@ -6,7 +6,7 @@
 //  3. Vườn hoa Cửa Nam    (-958, 76)    39x29 m,  tile t_-2_0
 //  4. Vườn hoa Phùng Hưng (-705, -575)  26x66 m,  tile t_-2_-2
 // Ring data read offline from the tile JSONs (green/kind=park rings, see
-// /tmp/sl1/cv09/scan4.out). All feature coords validated offline against
+// an offline script). All feature coords validated offline against
 // those rings + road/building/POI/grass polylines from the same tiles:
 // trees/benches/boards >=2.5 m inside the ring, paths >=1.5-2 m, and
 // >=3 m from road centrelines (Vườn hoa Vạn Xuân / Cửa Nam loop roads hug

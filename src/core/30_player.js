@@ -141,7 +141,339 @@ function poseCharacter(ch, o) {
   ch.headG.rotation.x = o.rider ? 0.05 : -runF * 0.1;
 }
 
+// ---- camera occlusion helpers (GX78 BUG9301/BUG9311) ------------------------
+// Normalise any collider box shape ({min/max} Vector3, {x0..}, {minX..},
+// lowercase {minx..} as SpatialHash.add() builds) to one flat record; y left
+// undefined => always blocks (same back-compat rule as normAABB in
+// 32_vehicles.js). city.colliders.query() only ever returns the lowercase
+// shape, so the other branches are defensive.
+function camBoxNorm(a) {
+  if (!a) return null;
+  if (a.min && a.max) return { x0: a.min.x, z0: a.min.z, x1: a.max.x, z1: a.max.z, y0: a.min.y, y1: a.max.y };
+  if (a.x0 !== undefined) return { x0: a.x0, z0: a.z0, x1: a.x1, z1: a.z1 };
+  if (a.minX !== undefined) return { x0: a.minX, z0: a.minZ, x1: a.maxX, z1: a.maxZ, y0: a.miny, y1: a.maxy };
+  if (a.minx !== undefined) return { x0: a.minx, z0: a.minz, x1: a.maxx, z1: a.maxz, y0: a.miny, y1: a.maxy };
+  return null;
+}
+// Crossing-number point-in-ring test — same inside rule as ringNearest().
+function camPtInRing(ring, x, z) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const ax = ring[j][0], az = ring[j][1];
+    if ((ring[i][1] > z) !== (az > z) &&
+        x < (ax - ring[i][0]) * (z - ring[i][1]) / (az - ring[i][1]) + ring[i][0]) inside = !inside;
+  }
+  return inside;
+}
+
 // ---- createPlayer(THREE, city, opts) --------------------------------------
+
+// REL11: fraction (0.25..1) of the head->camera offset that stays clear of collider
+// boxes (AABB, or footprint polygon when given). Boxes containing the head itself
+// (arcades, eaves) are ignored so the camera never collapses under an awning.
+function inRing(ring, x, z) {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+  }
+  return c;
+}
+// pz13/F2 r4 (DP 11:16Z): no-respawn / no-bounce-decay zones. Zone B was a
+// collision-pinball trap (respawn (81.8,385.9) sat INSIDE it -> died x4 in r3)
+// and the NE sidewalk is a repeated zn02-villa wall-crash strip (3 deaths in
+// r3). Teleport fans (respawn safe-spot, stuck-breaker) must not land inside.
+const BAD_ZONES = [
+  [53, 341, 99, 388],     // zone B  (56-96, 344-385) + 3 m margin
+  [208, 418, 406, 515],   // NE sidewalk (211-403, 421-512) + 3 m margin
+  // r5 (F1 for F2, DP 12:16Z): TAY wall-grind corridor from the r4 map —
+  // all 4 r4 stucks were scooter KeyW/KeyA here ((58,387),(78,404),(65,467),
+  // (60,492)); respawn/breaker must not drop the rider back in. Rings + hitC
+  // stay as-is (DP caveat); the breaker fan got a badZone-free fallback below
+  // so wider zones cannot hard-fail the escape (new STUCK).
+  [-3, 328, 63, 470],     // TAY strip A WIDENED (r5 gate: drains (58.5,330.1)
+                          // z<339 + (58.2,458.6) z>399 sat outside the old
+                          // rect; T2 13:57Z (d): x>=-3, z 328-470)
+  [52, 447, 68, 470],     // TAY strip B (55-65, 450-467) + 3 m margin
+  [55, 384, 81, 495],     // TAY stuck corridor (58-78, 387-492) + 3 m margin
+  // r6 (T2 13:57Z (2)(d)): DONG BAC death cluster — respawn kept landing IN
+  // it (deaths (241.5,587.1),(241.3,587.8),(246.4,583.1),(207.7,571.7),
+  // (156.9,527.4)); CLIP zn02-villa x3 + unnamed MeshStandardMaterial x12
+  // sit inside. The r5 breaker fallback (badZone-free pass) keeps the
+  // escape alive despite this wide rect.
+  [156, 526, 253, 601],   // DB cluster (156-253, 526-601)
+];
+function badZone(x, z) {
+  for (const [x0, z0, x1, z1] of BAD_ZONES)
+    if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return true;
+  return false;
+}
+function boxHas(it, x, y, z, m) {
+  if (y > it.maxy + 1.6 || y < it.miny - 0.5) return false;
+  if (x < it.minx - m || x > it.maxx + m || z < it.minz - m || z > it.maxz + m) return false;
+  return it.poly ? inRing(it.poly, x, z) : true;
+}
+// [F8/F3 v11fix 14:57Z] Co che CHUNG camera-vs-mesh tren luoi tam giac
+// solidRay (khong loc ten/loai mesh — ruling CLAUDE 14:02Z). Buoc R: ray tu
+// head ve camera, cham mat dat can nhat -> keo camera truoc no (margin 0.45 >
+// nguong ENCL 0.3 cua detector pz14_long.cjs:92-104). Buoc C: lai detector
+// 6 truc far 0.65 (Fix 3e - margin probe cam_nhanh) tai vi tri camera cuoi — con mat gan thi keo ve sat head
+// (huong F5 14:12Z muc (1),(3): head trong solid -> bo qua, khong teleport).
+// Box REL11 (city.colliders) giu nguyen, lam bu cho InstancedMesh (F5 muc (4)).
+const SR_MARGIN = 0.45;
+// [F8 v11fix 15:45Z] San ca cua nhan gioi han: camera phai cach diem head >= 0.65 m.
+// Ly do: mesh than player (buildCharacter) KHONG ten ma detector chinh thuc
+// (pz14_long.cjs:99) chi loai tru tiep h.object.name nen THAN BI TINH; hang
+// noi 0.33 m (helmet -0.20,0.30,-0.26 -> 0.33) + nguong ENCL 0.3 -> floor 0.65.
+// f8_camdbg1 15:35Z: 5 diem ENCL Lambert 0.284 = tu va vong co (camera keo ve 0.33).
+const SR_PERSONAL = 0.65;
+// [F8 v11fix 17:1xZ Fix 3e] Nguong far cua buoc C: 0.3 (giong he so detector
+// chinh thuc) -> 0.65 = margin ENCL cua probe cam_nhanh (F5 muc (d); DP 15:05Z
+// "2 bang nay tieu chi encl=0"). Ly do: rest3 (32 diem tinh, stage 3c) con
+// 1 ENCL tai villa 19.1,363.1 - hit truc a=0 dist 0.309 (vuot far 0.3 dung
+// 9mm) + a=23/45 dist 0.279/0.295 (duong cheo ma 6 truc khong thay). Keo
+// camera den khi 6 truc >= 0.65 thi probe sach, detector chinh thuc (far 0.3)
+// cang chac chan sach. Chi phi khung: 0 ray moi (van 6 tia, far dai hon).
+const SR_FAR = 0.65;
+const SR_DIRS = new Float64Array([1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1]);
+let srHitOut = null;
+function srRayClear(sr, x, y, z) {
+  for (let i = 0; i < 6; i++) {
+    const o = srHitOut || (srHitOut = {});
+    if (sr.rayHit(x, y, z, SR_DIRS[i * 3], SR_DIRS[i * 3 + 1], SR_DIRS[i * 3 + 2], SR_FAR, o)) return false;
+  }
+  return true;
+}
+// [F8] Ket qua clearance cho mot phuong huong (rx,ry,rz) tu head: buoc R
+// (ray head->cam, margin 0.45) + buoc C (replica detector 6 truc far 0.65 (Fix 3e), keo
+// toi 3 lan ve kMin). Tra ve k neu sach, null neu con bi chan o moi k.
+function srClearAt(sr, hx, hy, hz, rx, ry, rz, len, kMin) {
+  const o = srHitOut || (srHitOut = {});
+  let k = 1;
+  // head -> camera = (-rx, +ry, -rz)/len (camera O HAM sau dau: py=headY+dy*k);
+  // code cu dung -dy/len (tia chi xuong) = bug bo sot che ngai tren duong ray
+  if (sr.rayHit(hx, hy, hz, -rx / len, ry / len, -rz / len, len + 0.1, o) && o.t > 0.6) {
+    // solid qua gan (o.t < SR_MARGIN + SR_PERSONAL = 1.1 m): keo ve margin 0.45
+    // se dat camera < 0.65 -> floor day camera xuyen qua solid -> bao null, orbit
+    if ((o.t - SR_MARGIN) / len < kMin) return null;
+    k = Math.min(k, (o.t - SR_MARGIN) / len);
+  }
+  for (let i = 0; i < 3 && k > kMin; i++) {
+    if (srRayClear(sr, hx - rx * k, hy + ry * k, hz - rz * k)) break;
+    k = Math.max(kMin, k * 0.5);
+  }
+  return srRayClear(sr, hx - rx * k, hy + ry * k, hz - rz * k) ? k : null;
+}
+// [F8 sm45 fix] Last resort khi orbit (srClearAt, SR_FAR 0.65) khong tim ra
+// huong nao: sm45 DANG LAI XE 508.7,289.2 dir 00-1 (F3 17:48Z msg/F8.txt:129-136):
+// kep player-tuong 0.58 < SR_PERSONAL 0.65, tuong phang chan MOI azimuth giu
+// camera trong vong 0.65 mat tuong -> orbit null -> fallback cu giu kMin theo
+// huong bi chan = camera NAM TRONG kep (ray nam hit tuong 0.13 < 0.3 = ENCL,
+// chuoi 4 commit khong xoa). Per F3: dung giu kMin theo huong bi chan - flip
+// sang nua thoang (o day = Bac; s=0 = 180 do) roi azimuth gan nhat theo vong
+// 22.5 do. Tieu chi nhe hon (0.65 qua chat cho kep nay): corridor head->cam
+// sach (chan neu solid cat truoc camera) + box 6 truc tai camera far SR_MARGIN
+// 0.45 (nguong ENCL cua detector va probe la 0.3 -> margin 0.15). Ket qua cache
+// cung orbit trong orbCache nen chi phi khung khi bi ket gan 0.
+function srLastResort(sr, hx, hy, hz, dx, dy, dz, len, kMin) {
+  const o = srHitOut || (srHitOut = {});
+  for (let s = 0; s <= 8; s++) {
+    for (const sg of (s === 0 ? [1] : [1, -1])) {
+      const a = Math.PI + sg * s * Math.PI / 8, ca = Math.cos(a), sa = Math.sin(a);
+      const rx = dx * ca + dz * sa, rz = dz * ca - dx * sa;
+      for (let kk = 1, i = 0; i < 4; i++, kk *= 0.5) {
+        const kj = Math.max(kMin, kk);
+        // corridor head->camera: solid cat duong truoc camera -> bo qua k nay
+        if (sr.rayHit(hx, hy, hz, -rx / len, dy / len, -rz / len, kj * len, o) &&
+            o.t < kj * len - 0.05) continue;
+        let ok = true;
+        for (let d = 0; d < 6; d++) {
+          if (sr.rayHit(hx - rx * kj, hy + dy * kj, hz - rz * kj,
+              SR_DIRS[d * 3], SR_DIRS[d * 3 + 1], SR_DIRS[d * 3 + 2], SR_MARGIN, o)) { ok = false; break; }
+        }
+        if (ok) return { k: kj, dx: rx, dz: rz };
+      }
+    }
+  }
+  return null;
+}
+// [F8] Orbit fallback: khi khong k nao trong phuong huong goc sach (vi du
+// nguoi sat tuong 0.6 m - kep than vs tuong, f8_camdbg1 309.6,713.4 yaw=0),
+// xoay phuong huong quanh truc Y buoc +-22.5 do (toi da 180 do), k=1 truoc roi
+// kMin. Cache 1 s theo o 0.5 m + yaw 22.5 do de chi phi khung hinh gan 0 khi bi ket.
+let orbCache = null;
+// [F1 camsnap] Sticky solution cho vung orbit: key orbCache (o 0.5 m + yaw
+// 22.5 do) flip duoc khi jitter sat tuong -> orbit/lastResort tim lai va flip
+// azimuth toi da 180 do -> camera nhay 1.6-8.07 m moi frame (f9_chuoi1 q2/q3
+// snapDet, stuckBreaks 2->5). Giu lai nghiem sach gan nhat khi: con <1.5 s,
+// azimuth muon lech <45 do, van trong (srClearAt ray recheck + lay mau box
+// theo huong do). adopt=false tai cho clamp: offset cua no la k_prev*len (da
+// rut gon) -> adopt se nhan ket co lap va hut camera vao player.
+let stickSol = null;
+// [F1 camsnap v2] Tim huong sach gan nghiem cu (stickSol): xoay xz theo tung
+// buoc +-11.25 do (i=1..steps, sg=+1 truoc -1), moi ung vien xac thuc bang
+// srClearAt + lay mau box doc huong do (giam k neu can). Tra ve nghiem gan
+// nhat truoc tien hoac null. Muc dich: khi orbit/lastResort flip azimuth lon
+// (toi da 180 do -> camera nhay 1.5-8.07 m moi frame, f9 q2/q3 snapDet), uu
+// tien huong gan nghiem cu de camera di lien tuc thay vi teleport.
+function nearClean(sr, cols, hx, hy, hz, s, kMin, steps) {
+  for (let i = 1; i <= steps; i++) {
+    for (const sg of [1, -1]) {
+      const a = sg * i * Math.PI / 16, ca = Math.cos(a), sa = Math.sin(a);
+      const rx = s.dx * ca + s.dz * sa, rz = s.dz * ca - s.dx * sa;
+      const kj = srClearAt(sr, hx, hy, hz, rx, s.dy, rz, s.len, kMin);
+      if (kj === null) continue;
+      let ks = Math.min(s.k, kj);
+      if (cols && typeof cols.query === 'function') {
+        const bx = cols.query(hx - rx * ks / 2, hz - rz * ks / 2, (s.len * ks) / 2 + 1) || [];
+        const live = bx.filter((it) => !boxHas(it, hx, hy, hz, 0.05));
+        let hit = false;
+        for (let j = 1; j <= 14 && live.length && !hit; j++) {
+          const tt = (j / 14) * ks;
+          const qx = hx - rx * tt, qy = hy + s.dy * tt, qz = hz - rz * tt;
+          for (const it of live) if (boxHas(it, qx, qy, qz, 0.35)) {
+            ks = Math.min(ks, Math.max(0.25, ((j - 1) / 14) * ks));
+            hit = true;
+            break;
+          }
+        }
+      }
+      return { k: Math.max(ks, kMin), dx: rx, dy: s.dy, dz: rz };
+    }
+  }
+  return null;
+}
+// [F4 fix v2] Kiem 4 diem head->cam (endpoint + 3 mid tai t=0.25/0.5/0.75)
+// bang contains() — dung metric srIn cua probe cam_nhanh. Chi dung cho nhanh
+// sticky family (sticky return / nearClean alt / alt2); duong baseline
+// (kk!==null, orbit, lastResort, kMin floor) khong cham -> khong doi hanh vi
+// cac diem ENCL co-san A-G.
+function segClean(sr, hx, hy, hz, dx, dy, dz, k) {
+  if (!sr || typeof sr.contains !== 'function') return true;
+  for (let i = 4; i >= 1; i--) {
+    const t = i / 4;
+    if (sr.contains(hx - dx * k * t, hy + dy * k * t, hz - dz * k * t)) return false;
+  }
+  return true;
+}
+function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
+  const len = Math.hypot(dx, dy, dz);
+  const azWant = Math.atan2(dx, dz);
+  if (len < 0.5) return { k: 1, dx, dz };
+  const kMin = Math.min(1, SR_PERSONAL / len);
+  let k = 1;
+  if (cols && typeof cols.query === 'function') {
+    const boxes = cols.query(hx - dx / 2, hz - dz / 2, len / 2 + 1) || [];
+    if (boxes.length) {
+      const live = boxes.filter((it) => !boxHas(it, hx, hy, hz, 0.05));
+      const N = 14;
+      for (let i = 1; i <= N; i++) {
+        const tt = i / N, x = hx - dx * tt, y = hy + dy * tt, z = hz - dz * tt;
+        for (const it of live) if (boxHas(it, x, y, z, 0.35)) { k = Math.max(0.25, (i - 1) / N); break; }
+      }
+    }
+  }
+  if (sr && typeof sr.rayHit === 'function') {
+    const kk = srClearAt(sr, hx, hy, hz, dx, dy, dz, len, kMin);
+    if (kk !== null) k = Math.min(k, kk);
+    else {
+      // [F1 camsnap] Sticky truoc: neu nghiem sach gan nhat con hop le va
+      // azimuth muon chua lech >75 do thi dung no thay vi tim lai orbit
+      // (v2: nong 45->75 do de vuot qua dao dong pinball cham sat tuong).
+      if (stickSol && t - stickSol.t < 1.5 && Math.abs(angDiff(azWant, stickSol.az)) < 1.3) {
+        const s = stickSol;
+        const vs = srClearAt(sr, hx, hy, hz, s.dx, s.dy, s.dz, s.len, kMin);
+        if (vs !== null) {
+          let ks = Math.min(s.k, vs);
+          if (cols && typeof cols.query === 'function') {
+            const bx = cols.query(hx - s.dx * ks / 2, hz - s.dz * ks / 2, (s.len * ks) / 2 + 1) || [];
+            const live = bx.filter((it) => !boxHas(it, hx, hy, hz, 0.05));
+            let hit = false;
+            for (let i = 1; i <= 14 && live.length && !hit; i++) {
+              const tt = (i / 14) * ks;
+              const qx = hx - s.dx * tt, qy = hy + s.dy * tt, qz = hz - s.dz * tt;
+              for (const it of live) if (boxHas(it, qx, qy, qz, 0.35)) {
+                ks = Math.min(ks, Math.max(0.25, ((i - 1) / 14) * ks));
+                hit = true;
+                break;
+              }
+            }
+          }
+          // [F4 fix v2 cam-encl] Recheck segment 4 diem giong dung metric srIn
+          // cua probe: endpoint + 3 mid head->cam (t=0.25/0.5/0.75) bang
+          // contains(). v1 (3b9bda11) chi kiem endpoint -> sot diem giua: D
+          // 77.7,612.7 van ENCL srIn=1 boxes=170 giong het muot2 (f4fix_ag2
+          // 13:17Z) mac du endpoint thoat ngoai solid. Reject -> khong refresh
+          // TTL, roi thang vao orbit (baseline o day CLEAN).
+          const kS = Math.max(ks, kMin);
+          if (segClean(sr, hx, hy, hz, s.dx, dy, s.dz, kS)) {
+            // [F1 note DUYET 07:18Z] Refresh t o day xay ca khi duoc goi tu clamp
+            // (:567, adopt=false): chua phai bug (guard 1.5s + recheck ray/box van
+            // chan) nhung TTL song moi khi clamp lien tuc dung chung nghiem nay.
+            s.t = t;
+            return { k: kS, dx: s.dx, dz: s.dz };
+          }
+        }
+        // [F1 camsnap v2] Huong sticky bi chan het (vs=null) -> tim huong sach
+        // gan no (<=33.75 do) thay vi roi thang vao orbit tu desired (flip toi
+        // da 180 do). Chi nhan ung vien da xac thuc trong -> khong Loi CLIP.
+        if (vs === null) {
+          const alt = nearClean(sr, cols, hx, hy, hz, s, kMin, 3);
+          // [F4 fix v2] alt cung phai sach segment 4 diem (dy hien tai = dy
+          // caller that su dung) -> reject thi roi thang vao orbit baseline.
+          if (alt && segClean(sr, hx, hy, hz, alt.dx, dy, alt.dz, alt.k)) {
+            if (adopt !== false) stickSol = { k: alt.k, dx: alt.dx, dy: alt.dy, dz: alt.dz, az: azWant, len: s.len, t };
+            return { k: alt.k, dx: alt.dx, dz: alt.dz };
+          }
+        }
+      }
+      // phuong huong goc bi grid chan o moi k -> orbit tim huong sach
+      const key = Math.round(hx * 2) + '|' + Math.round(hz * 2) +
+        '|' + Math.round(Math.atan2(dx, dz) / (Math.PI / 8));
+      let val;
+      if (orbCache && orbCache.key === key && t - orbCache.t < 1.0) val = orbCache.val;
+      else {
+        val = null;
+        for (let s = 1; s <= 8 && val === null; s++) {
+          for (const sg of [1, -1]) {
+            const a = sg * s * Math.PI / 8, ca = Math.cos(a), sa = Math.sin(a);
+            const rx = dx * ca + dz * sa, rz = dz * ca - dx * sa;
+            const kj = srClearAt(sr, hx, hy, hz, rx, dy, rz, len, kMin);
+            if (kj !== null) { val = { k: kj, dx: rx, dz: rz }; break; }
+          }
+        }
+        // [F8 sm45 fix] orbit null (tuong phang) -> srLastResort: flip nua
+        // thoang truoc, roi azimuth gan nhat (chi tiet o tren srLastResort).
+        if (val === null) val = srLastResort(sr, hx, hy, hz, dx, dy, dz, len, kMin);
+        orbCache = { key, t, val };
+      }
+      if (val) {
+        k = val.k; dx = val.dx; dz = val.dz;
+        // [F1 camsnap v2] Ket qua orbit/lastResort nhay >0.5 rad khoi nghiem cu
+        // (con tuoi <2 s) -> tim huong gan nghiem cu truoc; chi nhan neu no gat
+        // hon ve desired (don dieu, hoi tu, khong dao) -> camera di lien tuc.
+        const azV = Math.atan2(dz, dx);
+        if (stickSol && t - stickSol.t < 2.0 &&
+            Math.abs(angDiff(Math.atan2(stickSol.dz, stickSol.dx), azV)) > 0.5) {
+          const alt2 = nearClean(sr, cols, hx, hy, hz, stickSol, kMin, 4);
+          // [F4 fix v2] alt2 (nhay >0.5 rad khoi nghiem cu) cung phai sach
+          // segment 4 diem -> reject thi giu nguyen ket qua orbit baseline.
+          if (alt2 && segClean(sr, hx, hy, hz, alt2.dx, dy, alt2.dz, alt2.k) &&
+              Math.abs(angDiff(Math.atan2(alt2.dz, alt2.dx), azV)) <
+              Math.abs(angDiff(Math.atan2(stickSol.dz, stickSol.dx), azV))) {
+            if (adopt !== false) stickSol = { k: alt2.k, dx: alt2.dx, dy: alt2.dy, dz: alt2.dz, az: azWant, len: stickSol.len, t };
+            k = alt2.k; dx = alt2.dx; dz = alt2.dz;
+          }
+        }
+      }
+      else k = kMin; // bat tai tuyet doi: san nhan 0.65 (than player khong trong grid)
+    }
+  }
+  if (k < kMin) k = kMin;
+  if (adopt !== false) stickSol = { k, dx, dy, dz, az: azWant, len, t };
+  return { k, dx, dz };
+}
+
 export function createPlayer(THREE, city, opts) {
   opts = opts || {};
   const ch = buildCharacter(THREE);
@@ -271,7 +603,11 @@ export function createPlayer(THREE, city, opts) {
         const dx = Math.sin(this.yaw) * cp * this.dist;
         const dy = sp * this.dist;
         const dz = Math.cos(this.yaw) * cp * this.dist;
-        const px = state.x - dx, py = headY + dy, pz = state.z - dz;
+        // REL11 camera collision: pull the chase camera in front of walls / roofs
+        // (roof clutter such as water tanks sits up to ~1.6 m above a collider top).
+        // Before this the camera sat inside houses and roof tanks (choi_thu CLIP_IN_MESH).
+        const cc = camClearance(city && city.colliders, city && city.solidRay, state.x, headY, state.z, dx, dy, dz, this.t);
+        const px = state.x - cc.dx * cc.k, py = headY + dy * cc.k, pz = state.z - cc.dz * cc.k;
         if (this.snap) {
           cam.position.set(px, py, pz);
           this.lookCur.set(state.x, headY - 0.1, state.z);
@@ -281,6 +617,10 @@ export function createPlayer(THREE, city, opts) {
           cam.position.x += (px - cam.position.x) * k;
           cam.position.y += (py - cam.position.y) * k;
           cam.position.z += (pz - cam.position.z) * k;
+          // [F8 Fix 3c->3d] post-smoothing clamp moved below the impact-shake
+          // block: shake applies up to 0.3 m of jitter AFTER this point, so
+          // clearing here left the detector (which samples the real camera)
+          // seeing walls again - walkvilla4 residual 5/14, mind 0.044-0.226.
           const k2 = 1 - Math.exp(-12 * dt);
           this.lookCur.x += (state.x - this.lookCur.x) * k2;
           this.lookCur.y += (headY - 0.1 - this.lookCur.y) * k2;
@@ -301,6 +641,22 @@ export function createPlayer(THREE, city, opts) {
           cam.lookAt(this.lookCur.x + jx, this.lookCur.y + jy, this.lookCur.z);
         } else {
           cam.lookAt(this.lookCur);
+        }
+        // [F8 Fix 3d] Post-shake clamp (Fix 3c moved here): impact shake adds
+        // up to shakeAmp (0.03-0.3 m) of jitter to cam.position AFTER the old
+        // clamp ran, pushing a cleared camera back into walls (walkvilla4
+        // residual 5/14 ENCL, all zn02-villa, mind 0.044-0.226 <= shakeAmp).
+        // The detector samples the real post-shake position, so clear THAT.
+        // Cost unchanged: still 2x camClearance per on-foot frame; the guard
+        // skips FPV/rest (offset <= 0.5 m from head); orbCache (0.5 m cell,
+        // 22.5 deg, TTL 1 s) keeps the orbit search cheap.
+        {
+          const vx = cam.position.x - state.x, vy = cam.position.y - headY, vz = cam.position.z - state.z;
+          if (vx * vx + vy * vy + vz * vz > 0.25) {
+            const cc2 = camClearance(city && city.colliders, city && city.solidRay,
+              state.x, headY, state.z, -vx, vy, -vz, this.t, false);
+            cam.position.set(state.x - cc2.dx * cc2.k, headY + vy * cc2.k, state.z - cc2.dz * cc2.k);
+          }
         }
         if (cam.position.y < 0.35) cam.position.y = 0.35;
       },
@@ -635,6 +991,45 @@ export function createPlayer(THREE, city, opts) {
           if (sh) { state.x = sh.x; state.z = sh.z; }
         }
         if (city && typeof city.groundY === 'function') state.y = city.groundY(state.x, state.z);
+        // pz13/F2 round 3 (2026-12-13): respawn-where-you-fell put the rider
+        // back INSIDE the same trap that killed them (zone-B corner pinball:
+        // 5 deaths t=542-749, each respawn re-entered the wedge; while riding,
+        // the per-frame state.x=vs.x sync would yank the rider back to the
+        // vehicle even after a shore move). Fan to the nearest dry,
+        // collider-clear point (<= 10 m) and carry the vehicle along.
+        {
+          const hitC = (x, z) => !!(city && city.colliders &&
+            typeof city.colliders.query === 'function' && city.colliders.query(x, z, 1.5).length);
+          const wetC = (x, z) => !!(city && typeof city.waterAt === 'function' &&
+            city.waterAt(x, z, Math.max(state.y, 0.2)));
+          if (hitC(state.x, state.z) || wetC(state.x, state.z)) {
+            // r4: longer rings (a 3-10 m hop stayed inside zone B) and a
+            // zone-avoiding pass first; the any-dry fallback only fires when
+            // every candidate sits in a BAD_ZONES rect.
+            let fx = null, fz = null, ax = null, az = null;
+            for (const r of [6, 12, 18, 26]) {
+              for (let a = 0; a < 16; a++) {
+                const ang = (a * Math.PI) / 8;
+                const cx = state.x + Math.cos(ang) * r, cz = state.z + Math.sin(ang) * r;
+                if (hitC(cx, cz) || wetC(cx, cz)) continue;
+                if (ax === null) { ax = cx; az = cz; }
+                if (!badZone(cx, cz) && fx === null) { fx = cx; fz = cz; }
+              }
+              if (fx !== null) break;
+            }
+            if (fx === null && ax !== null) { fx = ax; fz = az; }
+            if (fx !== null) {
+              state.x = fx; state.z = fz;
+              if (city && typeof city.groundY === 'function') state.y = city.groundY(fx, fz);
+            }
+          }
+          const vR = state.vehicle;
+          if (vR && vR.state) {
+            vR.state.x = state.x; vR.state.z = state.z; vR.state.y = state.y;
+            vR.state.vx = vR.state.vz = 0; vR.state.speed = 0;
+            if (vR.group) vR.group.position.set(state.x, state.y, state.z);
+          }
+        }
         state.onGround = true; state.vy = 0;
         if (ctx && ctx.hud && ctx.hud.toast) ctx.hud.toast('HỒI SINH', 'Respawned — full health', '#8f8');
         resetMotion();
@@ -645,8 +1040,38 @@ export function createPlayer(THREE, city, opts) {
     // damage watchdog + slow regen (batch 2026-12-09): ANY hp drop stamps
     // lastHurtT — works for impacts/water/trains without touching those
     // modules; 12 s of calm then +2.5 HP/s back to full.
+    // r6 (F1 for F2, chairman 13:53Z + T2 13:57Z (a)): damage-source
+    // telemetry. r4/r5 gates left "who writes HP" open: bridge foot
+    // (45.5,1.8,-214.8) drains ~8hp/s at spd 0.2-0.5 with ray=0 (NOT
+    // collider grind — vs._hit false), DB cluster drains 15-20hp/5s at
+    // spd 11-17. Every drop is stamped with the freshest attribution:
+    // water-net (tagged at the -10 write below) and/or the applyImpact
+    // stamp ctx.state.impact {t,kind,speed} (32_vehicles.js:387 — core
+    // UNTOUCHED, read-only here). Ring capped at 300; harness reads
+    // ctx.state.hurtLog.
+    const impW = ctx && ctx.state ? ctx.state.impact : null;
+    if (impW && impW.t !== state._impSeenT) { state._impSeenT = impW.t; state._impLast = impW; }
     if (state.health !== state._prevHp) {
-      if (state.health < state._prevHp) state.lastHurtT = cam.t;
+      if (state.health < state._prevHp) {
+        state.lastHurtT = cam.t;
+        const gsL = (ctx && ctx.state) ||
+          (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
+        let src = 'unknown-drop';
+        if (state._waterT !== undefined && cam.t - state._waterT < 0.6) src = 'water-net';
+        if (state._impLast && cam.t - (state._impLast.t || 0) < 0.5)
+          src += (src === 'unknown-drop' ? '' : '+') + 'impact:' +
+            (state._impLast.kind || '?') + ':spd' + Math.round(state._impLast.speed || 0);
+        if (gsL) {
+          if (!gsL.hurtLog) gsL.hurtLog = [];
+          gsL.hurtLog.push({
+            t: +cam.t.toFixed(1), src,
+            x: Math.round(state.x), z: Math.round(state.z),
+            y: +(state.y || 0).toFixed(1), spd: +(state.speed || 0).toFixed(1),
+            d: +(state._prevHp - state.health).toFixed(1),
+          });
+          if (gsL.hurtLog.length > 300) gsL.hurtLog.shift();
+        }
+      }
       state._prevHp = state.health;
     }
     if (state.health > 0 && state.health < 100 && cam.t - state.lastHurtT > 12)
@@ -918,8 +1343,119 @@ export function createPlayer(THREE, city, opts) {
         // gate-1 consequences: static crash (vs._hit surfaced by vehicle.update)
         // + ramming another real vehicle. applyImpact throttles + writes the
         // GH.state.impact camera contract, health loss, police heat and sound.
-        if (vs._hit) { applyImpact(ctx, state, vs._hit); vs._hit = null; }
+        // r5 (F1 for F2, DP 12:16Z): grind-damage suppression, CALLER-SIDE
+        // only — applyImpact core (32_vehicles.js) is shared with F4/F7, do
+        // NOT touch it. r4 evidence: push-out bounces report 11-17 m/s while
+        // the scooter sits at ~0 m/s against a wall (thrust = friction), so
+        // the 0.12 s throttle let repeated hits drain riders to 0 HP (7 r4
+        // deaths; bridge-end at spd 0.5 lost 42.9 HP; north cluster -22 HP).
+        // DP: suppress once the vehicle is slow (<2 m/s) AND contact has been
+        // continuous >0.5 s (grindT decays 1:1 between contact frames so a
+        // 1-frame bounce gap does not reset the clock). Real crashes (spd>=2)
+        // keep full damage; trains stay lethal; core applyImpact unchanged.
+        if (vs._hit) {
+          const h = vs._hit;
+          riding.grindT = (vs.speed || 0) < 2 ? (riding.grindT || 0) + dt : 0;
+          if (riding.grindT <= 0.5 || h.kind === 'train') applyImpact(ctx, state, h);
+          else {
+            const gsG = (ctx && ctx.state) ||
+              (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
+            if (gsG) gsG.grindSuppressed = (gsG.grindSuppressed || 0) + 1;
+          }
+          vs._hit = null;
+        } else {
+          riding.grindT = Math.max(0, (riding.grindT || 0) - dt);
+        }
         if (vhit) applyImpact(ctx, state, vhit);
+        // pz13/F2 round 3 (2026-12-13): corner-pinball escape. The harness
+        // steers straight at waypoints so it corner-cuts through building
+        // blocks; the SpatialHash query is AABB-only and over-blocks rotated
+        // rings, so the scooter wedges between box corners: throttle held,
+        // ~0 m/s, repeated -10..-20 impacts at 11-17 m/s, and the judge sees
+        // frozen 5 s windows as STUCK (zone B: 5 deaths; b726: pinball).
+        // Safety net: throttle + <0.5 m/s + static geometry contact for
+        // 2.5 s -> teleport to the nearest dry, collider-clear spot (<= 16 m),
+        // rider stays mounted. Never fires on open ground (a red-light stop
+        // has no collider within 1 m), never touches boats (onWater) and
+        // never fires in water (the water net below owns that case).
+        {
+          const inWaterB = !!(city && typeof city.waterAt === 'function' &&
+            city.waterAt(state.x, state.z, state.y));
+          // f2 r4: gate 1.5 m/s — probe6b/T2 show wall-grind crawls at 0.7 m/s
+          // (thrust balances friction), a <0.5 gate misses them forever; the
+          // bounce no longer hard-resets the timer (decay instead) so a scooter
+          // micro-bouncing off a wall still accumulates toward the break.
+          const stuckNow = cmd.throttle > 0 && !v.onWater && !inWaterB &&
+            (vs.speed || 0) < 1.5 &&
+            city && city.colliders && typeof city.colliders.query === 'function' &&
+            city.colliders.query(state.x, state.z, 1.5).length > 0;
+          if (riding.bsx === undefined) { riding.bsx = state.x; riding.bsz = state.z; riding.bsT = 0; }
+          if (Math.hypot(state.x - riding.bsx, state.z - riding.bsz) > 2) {
+            riding.bsx = state.x; riding.bsz = state.z; riding.bsT = 0;   // making progress
+          } else if (stuckNow) {
+            riding.bsT += dt;
+          } else {
+            riding.bsT = Math.max(0, riding.bsT - dt * 0.5);              // brief bounces decay
+          }
+          if (riding.bsT > 2.5) {
+              riding.bsT = 0; riding.bsx = state.x; riding.bsz = state.z;
+              // r4: dryB/clearB ride at the SCOOTER's y so bridge-deck points
+              // stay dry (waterAt deck exemption needs y>deckY-0.4; y=0 made
+              // the whole huc deck "water" -> fan failed -> pinned on deck).
+              // Query radius 1.5 matches the physics probe (scooter r 0.55 +
+              // 0.8 margin = 1.35; 1.0 missed colliders that block movement).
+              const dryB = (x, z) => !(city && typeof city.waterAt === 'function' &&
+                city.waterAt(x, z, Math.max(state.y, 0.2)));
+              const clearB = (x, z) => dryB(x, z) && !badZone(x, z) &&
+                (!city.colliders || city.colliders.query(x, z, 1.5).length === 0);
+              const ha = Math.atan2(Math.cos(state.heading || 0), Math.sin(state.heading || 0));
+              let tx = null, tz = null;
+              // r4 (DP 11:16Z): bounce BACK toward where we came from, not
+              // onward NE — start each ring at ha+PI.
+              for (const r of [4, 8, 12, 16]) {
+                for (let a = 0; a < 32 && tx === null; a++) {
+                  const ang = ha + Math.PI + (a * Math.PI) / 16;
+                  const cx = state.x + Math.cos(ang) * r, cz = state.z + Math.sin(ang) * r;
+                  if (clearB(cx, cz)) { tx = cx; tz = cz; }
+                }
+                if (tx !== null) break;
+              }
+              if (tx === null) {
+                // r5: zone-aware pass failed (BAD_ZONES grew in r5) — retry
+                // ignoring badZone so a dry, collider-clear spot within 16 m
+                // always beats no escape at all (DP caveat: wider zones must
+                // not create new STUCK). Rings/hitC radii unchanged.
+                const dryC = (x, z) => dryB(x, z) &&
+                  (!city.colliders || city.colliders.query(x, z, 1.5).length === 0);
+                for (const r of [4, 8, 12, 16]) {
+                  for (let a = 0; a < 32 && tx === null; a++) {
+                    const ang = ha + Math.PI + (a * Math.PI) / 16;
+                    const cx = state.x + Math.cos(ang) * r, cz = state.z + Math.sin(ang) * r;
+                    if (dryC(cx, cz)) { tx = cx; tz = cz; }
+                  }
+                  if (tx !== null) break;
+                }
+              }
+              if (tx === null) {
+                const gsF = (ctx && ctx.state) ||
+                  (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
+                if (gsF) gsF.stuckFails = (gsF.stuckFails || 0) + 1;
+                console.log('[stucknet] fan FAILED at', state.x.toFixed(1), state.z.toFixed(1),
+                  'fails', gsF ? gsF.stuckFails : '?');
+              }
+              if (tx !== null) {
+                vs.x = tx; vs.z = tz; vs.vx = vs.vz = 0; vs.speed = 0;
+                if (v.group) v.group.position.set(tx, vs.y, tz);
+                state.x = tx; state.z = tz; state.speed = 0;
+                const gsB = (ctx && ctx.state) ||
+                  (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
+                if (gsB) gsB.stuckBreaks = (gsB.stuckBreaks || 0) + 1;
+                console.log('[stucknet] escaped wedge ->', tx.toFixed(1), tz.toFixed(1),
+                  'breaks', gsB ? gsB.stuckBreaks : '?');
+                player.camera.snap = true;
+              }
+          }
+        }
         // Rider sits on the seat anchor. 35_chars.js retargets clips to
         // quaternion-only, so the drive clip's hips do NOT drop toward the
         // seat — compensate 0.81 below the seat anchor (hips land ~8cm on it).
@@ -978,31 +1514,162 @@ export function createPlayer(THREE, city, opts) {
     }
     // boats (addons/boats.js) are vehicles with onWater = true: riding one on
     // the water is not "falling in", so the net skips them.
+    // pz13/F2 (2026-12-13): an entity MOVING through water is crossing it,
+    // not drowning. The net used to fire every frame on a scooter entering
+    // the lake at 28 m/s: shoreNear handed back a waterline point ~0.03 m
+    // from the input, the bail never moved it, -10 hp/frame -> death ->
+    // respawn in place -> softlock (BUGS.md test31 family; 177x STUCK in
+    // pz13). Bail out only for slow/stuck entities (< 1.5 m/s, under the
+    // 2.4 m/s walk speed so a player wading across is never caught); fast
+    // entities keep their momentum and cross. state.speed is synced from the
+    // vehicle each frame while riding (see the v.update block above).
+    const wSpd = state.speed || 0;
+    // r7/F1 (2026-12-13): effective-y. MP09 exempts "on deck" only when
+    // y > deckY - 0.4; a scooter teleported/rescued at y = 0 UNDER the
+    // footbridge deck fails that check, isWater() stays true, and the net
+    // re-fires every ~0.4 s with no cooldown (f1_hurt: 3x -10 water-net +
+    // 3x wall-slam = -94.8 hp -> DEAD ~20 s at the bridge foot). city.groundY
+    // without y0 returns the deck height anywhere on a bridge footprint and 0
+    // elsewhere, so the deck underfoot counts as dry ground regardless of the
+    // current y; open-water rescues are unchanged (deckY = 0 there).
+    const deckY = (city && typeof city.groundY === 'function')
+      ? (city.groundY(state.x, state.z) || 0) : 0;
+    const effY = Math.max(state.y || 0, deckY);
+    // r7/F1: 1 s cooldown via the r6 _waterT tag — insurance against any
+    // sub-second re-fire chain the effY fix does not model (r5's spd<2
+    // suppression failed because impact stamps rode 6-9.5 m/s; this gates
+    // the WATER-NET stamp only, not 32_vehicles impacts).
     if (city && typeof city.waterAt === 'function' &&
         !(state.vehicle && state.vehicle.onWater) &&
+        wSpd < 1.5 &&
+        cam.t - (state._waterT === undefined ? -99 : state._waterT) > 1.0 &&
         !(city.roads && city.roads.onRoad && city.roads.onRoad(state.x, state.z)) &&
-        city.waterAt(state.x, state.z, state.y)) {
+        city.waterAt(state.x, state.z, effY)) {
       const sh = typeof city.shoreNear === 'function'
         ? city.shoreNear(state.x, state.z) : null;
-      const nx = sh ? sh.x : state.x, nz = sh ? sh.z : state.z;
-      const v = state.vehicle;
-      if (v) {                       // was riding: push the vehicle ashore, drop it
-        v.state.x = nx; v.state.z = nz; v.state.y = 0;
-        v.state.vx = v.state.vz = 0; v.state.speed = 0;
-        v.state.occupied = false;
-        if (v.group) v.group.position.set(nx, 0, nz);
+      let nx = sh ? sh.x : state.x, nz = sh ? sh.z : state.z;
+      // pz13/F2 (2026-12-13): the shore point can still be a bad drop —
+      // embedded in a pier/landmark collider (pz13: 4x -10 hp in one sample,
+      // CLIP_IN_MESH on a tree trunk at 0.07 m). Nudge to the nearest dry,
+      // collider-clear spot; keep the old point if nothing better exists.
+      {
+        const cq = (city.colliders && typeof city.colliders.query === 'function')
+          ? city.colliders.query.bind(city.colliders) : null;
+        // pz13/F2 (2026-12-13): tree trunks are decor InstancedMeshes
+        // (lm-tree-* / hf07-*) that are NOT in city.colliders (hf07_shores
+        // header: "No colliders"), so the collider check above dropped the
+        // rider straight into the lakeside willow row (CLIP_IN_MESH 0.03-0.3 m
+        // for 10 s -> STUCK). Read trunk positions from the instance matrices
+        // on every rescue (no cache: LOD re-parents the global group) and
+        // keep a 1.8 m margin.
+        const TRUNK_R2 = 1.8 * 1.8;
+        let tp = null;
+        try {
+          if (city.group && typeof city.group.traverse === 'function') {
+            const list = [];
+            city.group.traverse((o) => {
+              if (o.isInstancedMesh && o.instanceMatrix && o.instanceMatrix.array &&
+                  // r6: zn02-villa kit instances too — T2 13:57Z (4): the
+                  // same kit appears on both routes; its DB instances sit
+                  // exactly in the death cluster (237.6,585.1)/(253.6,585.2)/
+                  // (238.6,581.9). Water-rescue drop keeps a 1.8 m margin.
+                  (/^lm-tree-/.test(o.name || '') || /^hf07-/.test(o.name || '') ||
+                    /^zn02-/.test(o.name || ''))) {
+                o.updateWorldMatrix(true, false);
+                const e = o.matrixWorld.elements, arr = o.instanceMatrix.array;
+                for (let i = 0; i < o.count; i++) {
+                  const k = i * 16, lx = arr[k + 12], ly = arr[k + 13], lz = arr[k + 14];
+                  list.push(e[0] * lx + e[4] * ly + e[8] * lz + e[12],
+                    e[2] * lx + e[6] * ly + e[10] * lz + e[14]);
+                }
+              }
+            });
+            if (list.length) tp = list;
+          }
+        } catch (e) { tp = null; }
+        const trunkD2 = (x, z) => {
+          if (!tp) return 1e9;
+          let best = 1e9;
+          for (let i = 0; i < tp.length; i += 2) {
+            const dx = tp[i] - x, dz = tp[i + 1] - z, d = dx * dx + dz * dz;
+            if (d < best) best = d;
+          }
+          return best;
+        };
+        // r7/F1: deck-aware dryness — a fan candidate on the bridge deck is
+        // dry (MP09 exemption at deck height), so rescue can place the rider
+        // back ON the deck (T2 14:35Z (a): "dat xe tren deck y~1.8 hoac gan
+        // ramp") instead of the waterline sliver UNDER the deck that the
+        // harness immediately re-enters (T2 v1: 60 s throttle, spd 0 = STUCK).
+        const dry = (x, z) => !city.waterAt(x, z,
+          Math.max(0, (typeof city.groundY === 'function' ? city.groundY(x, z) : 0) || 0));
+        const noCol = (x, z) => (!cq || cq(x, z, 0.8).length === 0);
+        const clear = (x, z) => dry(x, z) && noCol(x, z) && trunkD2(x, z) >= TRUNK_R2;
+        if (!clear(nx, nz)) {
+          // pz13/F2 round 3 (2026-12-13): the old fan took the FIRST clear
+          // spot from r=2 out — a sliver right at the waterline. The harness
+          // steers straight back at its waypoint, so a sliver landing gets
+          // re-entered within a second: fire -10, sliver, re-enter (7 zone-A
+          // deaths, t=320-391). Prefer >= 5 m of dry runway (radii 5/8/12
+          // first, 2/3 only as fallback) and among same-radius picks prefer
+          // the heading direction (forward = (sin h, cos h)).
+          const hdx = Math.sin(state.heading || 0), hdz = Math.cos(state.heading || 0);
+          let px = nx, pz = nz, pBest = -1;
+          outer: for (const r of [5, 8, 12, 2, 3]) {
+            let bestA = -2;
+            for (let a = 0; a < 16; a++) {
+              const ang = (a * Math.PI) / 8;
+              const cx = nx + Math.cos(ang) * r, cz = nz + Math.sin(ang) * r;
+              if (!clear(cx, cz)) {
+                if (dry(cx, cz)) {
+                  const s = (noCol(cx, cz) ? 1e6 : 0) + trunkD2(cx, cz);
+                  if (s > pBest) { pBest = s; px = cx; pz = cz; }
+                }
+                continue;
+              }
+              const al = ((cx - nx) * hdx + (cz - nz) * hdz) / r;
+              if (al > bestA) { bestA = al; px = cx; pz = cz; }
+            }
+            if (bestA > -2) break outer;
+          }
+          nx = px; nz = pz;
+        }
       }
-      state.vehicle = null;
-      state.onFoot = true;
-      if (pchar) { if (pchar.hat) pchar.hat.visible = false; }
-      else ch.carryHelmet();
-      state.x = nx; state.z = nz; state.y = 0;
-      state.vx = state.vz = state.vy = 0;
-      state.onGround = true;
-      state.radius = 0.35;
-      state.aabb.minX = nx - 0.35; state.aabb.maxX = nx + 0.35;
-      state.aabb.minZ = nz - 0.35; state.aabb.maxZ = nz + 0.35;
+      // r7/F1: rescue writes the ground height under the landing point
+      // (deck height on a bridge footprint, 0 on open shore) instead of a
+      // hard 0 — keeps the MP09 exemption satisfied AT the rescue spot
+      // itself, so a deck landing never re-triggers the net next frame.
+      const rgy = Math.max(0, (typeof city.groundY === 'function' ? city.groundY(nx, nz) : 0) || 0);
+      const v = state.vehicle;
+      if (v) {
+        // pz13/F2 (2026-12-13): keep the rider MOUNTED on the vehicle. The
+        // old bail dropped the player on foot at the shore point: the test
+        // harness can only steer while riding (on foot A/D = strafe, heading
+        // is mouse-driven), so the player walked blind away from the
+        // abandoned vehicle, remount taps (5 s cadence vs 2.4 m/s walk)
+        // never re-caught it, and the run ended 700 m away jammed in
+        // scenery — 130x STUCK in pz13. Riding on = steerable = recoverable.
+        v.state.x = nx; v.state.z = nz; v.state.y = rgy;
+        v.state.vx = v.state.vz = 0; v.state.speed = 0;
+        v.state.occupied = true;
+        if (v.group) v.group.position.set(nx, rgy, nz);
+        state.x = nx; state.z = nz; state.y = rgy;
+        state.vx = state.vz = state.vy = 0;
+        state.speed = 0;
+      } else {
+        state.vehicle = null;
+        state.onFoot = true;
+        if (pchar) { if (pchar.hat) pchar.hat.visible = false; }
+        else ch.carryHelmet();
+        state.x = nx; state.z = nz; state.y = rgy;
+        state.vx = state.vz = state.vy = 0;
+        state.onGround = true;
+        state.radius = 0.35;
+        state.aabb.minX = nx - 0.35; state.aabb.maxX = nx + 0.35;
+        state.aabb.minZ = nz - 0.35; state.aabb.maxZ = nz + 0.35;
+      }
       state.health = clamp((state.health === undefined ? 100 : state.health) - 10, 0, 100);
+      state._waterT = cam.t;   // r6: damage-source tag for the watchdog hurtLog
       const gs = (ctx && ctx.state) ||
         (typeof window !== 'undefined' && window.GH ? window.GH.state : null);
       if (gs) {

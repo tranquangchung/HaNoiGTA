@@ -9,8 +9,18 @@ import { mulberry32 } from '../../core/00_const.js';
 import { buildLakeside } from './lakeside.js';
 import { lakeShores } from './lake_shores.js';
 import { buildHF07Shores } from './hf07_shores.js'; // HF07: lake-shore furniture + leaning liễu/lộc vừng
+import { buildGX17WestBank } from './gx17_west_bank.js'; // GX17: bờ tây hồ Gươm — kè đá hộc + cây tán lớn (+2 draw)
+import { buildGX13Morning } from './gx13_morning.js'; // GX13: nhóm người tập TD buổi sáng, bờ bắc gần cầu Thê Húc (+1 draw)
+import { buildGX12EastShore } from './gx12_east_shore.js'; // GX12: east-bank đá hộc kè + morning exercise figures (+2 draws)
+import { px04ShoreFix } from './px04_shore_fix.js'; // PX04: suppress shore furniture in water / inside buildings
+import { buildPS10WestLake } from './ps10_westlake.js'; // PS10: đê Thanh Niên causeway + Trần Quốc lotus/water edge
+import { buildPX08Quangan } from './px08_quangan.js'; // PX08: Hồ Tây / Quảng An lakeside lamp rows (+2 draws)
+import { buildRG08LakeCafe } from './rg08_lakecafe.js'; // RG08: Phố Yên Phụ lakeside cafe frontage, OSM-matched (+1 draw)
+import { buildGP12TQK } from './gp12_tqk.js'; // GP12: corner Trần Quang Khải POI sign fascia, real OSM names (+1 draw)
 import { buildRiverbank } from './riverbank.js';
 import { buildRiverIsle } from './river_isle.js'; // N09: Red River bank + middle island
+import { buildRF07EastBank } from './longbien/rf07.js'; // RF07: Long Bien east bridgehead ke (+1 draw)
+import { buildTndBank } from './tnd_bank.js'; // GR06: P2 loi dao bo song TND (mo cau + diem nhin + den)
 import { treeLines, districtAt, roadAt, normName } from './profiles.js';
 import { onCarriageway } from './trunk_guard.js'; // TR01: trunk-on-carriageway guard
 
@@ -103,7 +113,7 @@ function offsetRing(ring, dist) {
 // ~1750). offsetRingShore below offsets along edge normals (miter, clamped at
 // 4d, bevelled at sharp corners) and repairs the rings against nav.water until
 // every band is dry, flip-free and free of sub-0.3 m segments:
-// wet=0 flips=0 minSeg>=0.44 on all five bands (probe /tmp/fp7/mp10/fix3h.log).
+// wet=0 flips=0 minSeg>=0.44 on all five bands (probe an offline script).
 // Deterministic — no RNG, identical output on every load.
 function shoreWaters(waterList) {
   return (waterList || []).filter((w) => w.ring && w.ring.length >= 3)
@@ -556,15 +566,22 @@ function treeGeos() {
     limb(0, 0.7, 0, 1.7, 0.05, 1.2, 0.45, 0.13), limb(0, 0.7, 0, -1.6, 0.05, -1.3, 0.42, 0.12),
   ]);
   const ctCan = crown([[0, 6.7, 0, 4.1, 1.8, 4.1, 1.4], [2.6, 6.0, 1.2, 2.0, 1.1, 2.0, 0.6], [-2.4, 6.2, -1.4, 2.1, 1.2, 2.1, 0.6], [0.6, 6.4, -2.4, 1.9, 1.0, 1.9, 0.5]], 20, 1.0);
-  // far versions: a handful of bigger leaf cards on a three-sided trunk
+  // far versions: a handful of bigger leaf cards on a three-sided trunk.
+  // KR22 (12/12, Phố Quảng An scout): at >=150 m the old far trunks (single
+  // seg-3 cylinder, r 0.22-0.4) shrank to sub-pixel and the lone canopy card
+  // read as a floating green blob — "cây xanh thiếu thân và cành lá". Thicken
+  // every far trunk (~1.6x base radius, seg 4) and give the leafy species a
+  // pair of short side limbs so trunk + branches stay readable at distance.
+  // Draw calls unchanged: same InstancedMesh count per cell LOD level.
+  const fbr = (x, y, z, dx, dy, dz) => limb(x, y, z, x + dx, y + dy, z + dz, 0.14, 0.06, 3);
   const far = {
-    trunk: limb(0, 0, 0, 0.1, 4.6, 0, 0.28, 0.14, 3), can: crown([[0, 5.3, 0, 2.5, 1.7, 2.5, 1]], 14, 1.7),
-    wTrunk: limb(0, 0, 0, 0.4, 4.2, 0, 0.36, 0.2, 3), wCan: crown([[0.2, 4.2, 0, 2, 2.2, 2, 1]], 14, 1.5),
-    banTrunk: limb(0, 0, 0, 0, 4.8, 0, 0.9, 0.4, 3), banCan: crown([[0, 6, 0, 3.6, 1.8, 3.6, 1]], 18, 2.1),
-    suTrunk: limb(0, 0, 0, 0.06, 5.0, 0, 0.24, 0.12, 3), suCan: crown([[0, 6.2, 0, 1.8, 2.4, 1.8, 1]], 14, 1.4),
-    lagTrunk: limb(0, 0, 0, 0.05, 4.2, 0, 0.22, 0.1, 3), lagCan: crown([[0, 5.1, 0, 1.6, 2.4, 1.6, 1]], 10, 1.2),
-    xcTrunk: limb(0, 0, 0, 0, 6.6, 0, 0.4, 0.1, 3), xcCan: crown([[0, 5.4, 0, 2.9, 0.9, 2.9, 1], [0, 6.9, 0, 1.5, 0.5, 1.5, 0.5]], 10, 1.4),
-    ctTrunk: limb(0, 0, 0, 0, 4.8, 0, 1.1, 0.4, 3), ctCan: crown([[0, 6.5, 0, 4.2, 2.0, 4.2, 1]], 12, 1.9),
+    trunk: mergeGeometries([limb(0, 0, 0, 0.1, 4.6, 0, 0.45, 0.22, 4), fbr(0.05, 2.6, 0, 0.9, 1.3, 0.4), fbr(0.05, 2.9, 0, -0.8, 1.2, -0.4)]), can: crown([[0, 5.3, 0, 2.5, 1.7, 2.5, 1]], 14, 1.7),
+    wTrunk: mergeGeometries([limb(0, 0, 0, 0.4, 4.2, 0, 0.55, 0.3, 4), fbr(0.2, 2.4, 0, 0.8, 1.1, 0.3)]), wCan: crown([[0.2, 4.2, 0, 2, 2.2, 2, 1]], 14, 1.5),
+    banTrunk: mergeGeometries([limb(0, 0, 0, 0, 4.8, 0, 1.3, 0.6, 4), fbr(0, 3.0, 0, 1.6, 1.4, 0.6), fbr(0, 3.2, 0, -1.5, 1.3, -0.6)]), banCan: crown([[0, 6, 0, 3.6, 1.8, 3.6, 1]], 18, 2.1),
+    suTrunk: mergeGeometries([limb(0, 0, 0, 0.06, 5.0, 0, 0.4, 0.2, 4), fbr(0.03, 2.8, 0, 0.7, 1.2, 0.3)]), suCan: crown([[0, 6.2, 0, 1.8, 2.4, 1.8, 1]], 14, 1.4),
+    lagTrunk: mergeGeometries([limb(0, 0, 0, 0.05, 4.2, 0, 0.38, 0.18, 4), fbr(0.02, 2.2, 0, 0.6, 1.1, 0.3)]), lagCan: crown([[0, 5.1, 0, 1.6, 2.4, 1.6, 1]], 10, 1.2),
+    xcTrunk: limb(0, 0, 0, 0, 6.6, 0, 0.6, 0.16, 4), xcCan: crown([[0, 5.4, 0, 2.9, 0.9, 2.9, 1], [0, 6.9, 0, 1.5, 0.5, 1.5, 0.5]], 10, 1.4),
+    ctTrunk: limb(0, 0, 0, 0, 4.8, 0, 1.5, 0.55, 4), ctCan: crown([[0, 6.5, 0, 4.2, 2.0, 4.2, 1]], 12, 1.9),
   };
   _treeGeos = { trunk, can, wTrunk, wCan, banTrunk, banCan, suTrunk, suCan, lagTrunk, lagCan, xcTrunk, xcCan, ctTrunk, ctCan, far };
   return _treeGeos;
@@ -674,9 +691,10 @@ class Trees {
       if (!c) cells.set(k, (c = { x: (i + 0.5) * CELL, z: (j + 0.5) * CELL, big: [], wil: [], ban: [], su: [], lag: [], xc: [], ct: [] }));
       c[kind].push(t);
     }
-    const mk = (par, c, geo, mat, list, useCol) => {
+    const mk = (par, c, geo, mat, list, useCol, kind) => {
       if (!list.length) return;
       const im = new T.InstancedMesh(geo, mat, list.length);
+      if (kind) im.name = 'lm-tree-' + kind; // PK11: species introspectable (QA + gates)
       list.forEach((t, i) => {
         q.setFromAxisAngle(up, t.r);
         pv.set(t.x - c.x, 0, t.z - c.z); sv.set(t.s, t.s, t.s);
@@ -694,7 +712,7 @@ class Trees {
       lod.position.set(c.x, 0, c.z);
       for (const [dist, K] of [[0, 'near'], [150, 'far']]) {
         const lv = new T.Group();
-        for (const kind of KINDS) mk(lv, c, M[K][kind], mats.treeM, c[kind], true);
+        for (const kind of KINDS) mk(lv, c, M[K][kind], mats.treeM, c[kind], true, kind);
         lod.addLevel(lv, dist);
       }
       lod.addLevel(new T.Group(), 1000);
@@ -793,8 +811,22 @@ const HF_STREETS = {
   'tran hung dao': { sp: 'sau', sc: 1.65, step: 10 },
   'ly thuong kiet': { sp: 'sau', sc: 1.55, step: 12 },
   'hoang dieu': { sp: 'xacu', sc: 1.5 },                 // tall buttressed xà cừ
+  'hang gai': { sp: 'xacu', sc: 1.6, step: 10 },         // GX84: ảnh 002/011 cổ thụ rễ nổi tán giao vòm — banyan bucket = buttressed base sẵn có
   'nguyen du': { sp: 'su', sc: 1.5 },                    // hoa sữa rows
   'quang trung': { sp: 'su', sc: 1.5 },
+  // PY07 (WAVE 28): street-level species rows — four boulevard streets whose
+  // documented kerb species were missing from the HF01 map (delivered by MP04
+  // WAVE 17 vs play-v7; that patch never reached play-v9 after the HF01-v7
+  // re-cut). Sources: WAVE 17 task text via MP04/done.txt + street_profiles
+  // (v9 trees: lang 0.45, lang ha 0.8, thanh nien 0.8, hoang hoa tham 0.5);
+  // scales = MP04's measured mature-boulevard sizes; step inherits the HF01
+  // defaults, so placement/counts are unchanged — species only. OSM
+  // natural=tree matching is impossible from this host (no network/cache);
+  // see PY07/done.txt for the fetch query + build-server recipe.
+  'lang': { sp: 'xc', sc: 1.6 },                // xà cừ — Đường Láng
+  'lang ha': { sp: 'xc', sc: 1.55 },             // xà cừ — Phố Láng Hạ
+  'thanh nien': { sp: 'lag', sc: 1.4 },          // bằng lăng — Đường Thanh Niên
+  'hoang hoa tham': { sp: 'su', sc: 1.4 },       // hoa sữa — Đường Hoàng Hoa Thám
 };
 function hashName(s) { // FNV-1a — stable species identity per street name
   let h = 2166136261;
@@ -835,7 +867,16 @@ function streetTrees(trees, rng, nav) {
     // HF01 rebase: the HF_STREETS boulevard map wins first (name folded via
     // normName); within 100 m of a lake ring alternate bằng lăng ('lag' — B02
     // retired the old 'bang' key) and phượng; otherwise B02's hash pool stands.
-    const hf = HF_STREETS[normName(name || '')];
+    // PK11 (WAVE 31): alleys never inherit the boulevard map. normName strips
+    // the ngõ/ngách/hem prefix, so 'Ngõ Lý Thường Kiệt' (streets.json idx 2001)
+    // collided with 'ly thuong kiet' and took the 1.55x/step-12 sấu override on
+    // a 93 m lane. Token test on the RAW name (not a prefix fold — 'Ngô 244 Phố
+    // Đội Cấn' must stay a street); alleys fall through to the same hash pool
+    // every other non-HF street uses. RNG-safe: each species adder consumes the
+    // same 2 rng draws + 1 caller draw, so re-speciesing an alley moves colour
+    // and size only — never the stream, the trunk count, or the draw budget.
+    const isAlley = /^(ngõ|ngách|ngach|hem)\s/i.test(String(name || '').trim());
+    const hf = isAlley ? undefined : HF_STREETS[normName(name || '')];
     const sp = hf ? hf.sp
       : lakes.length && nearLake(pts) ? (h % 2 ? 'lag' : 'phuong')
         : d === 'french' ? (h % 5 === 0 ? 'lag' : h % 5 === 3 ? 'xc' : 'su')
@@ -849,6 +890,13 @@ function streetTrees(trees, rng, nav) {
     // the row stands on (W_WALK top 0.15 / W_KERB 0.10 / alley strip 0.03)
     const pitY = width >= 8 ? 0.152 : width >= 6.6 ? 0.102 : 0.032;
     trees.row(pts, width / 2 + 1.5, step, (x, z) => {
+      // KM53 (ruling 12/12): a wide-boulevard row offset (w/2+1.5, e.g.
+      // Nguyễn Chí Thanh 24 m) can overshoot onto a parallel neighbour road —
+      // trunks then stand mid-carriageway (seen on Phố Chùa Láng). Skip any
+      // base that falls inside a road carriageway; own-sidewalk rows keep
+      // (their offset w/2+1.5 stays outside the w/2+1 test).
+      const rd = roadAt(x, z);
+      if (rd[0] < rd[1] / 2 + 1.0) return;
       const accent = sp === 'phuong' ? (j++ % 4) === 1 : (j++ % 11) === 5;
       // N11 pit yaw/size from a coord hash — NOT rng(). HF01 rebase note: the
       // hf step overrides change per-row tree counts, so rng consumption shifts
@@ -1030,8 +1078,58 @@ export function buildScenery({ THREE, TX, nav, colliders }) {
   // liễu / lộc vừng rows over the water at both lakes (+4 draw calls, own module)
   const hf = buildHF07Shores({ THREE: T, hkRing: lake, westRing: westRing(nav) });
   if (hf) out.add(hf);
+  // GX17 (WAVE 78): west bank (Pho Le Thai To) — rubble-stone revetment at the
+  // water edge + broad-canopy tree row (da/sau/gao) per the GA photo sheet;
+  // benches + Thap Rua reflection already covered (lakeside / thapRuaGhost)
+  const gx17 = buildGX17WestBank({ THREE: T, ring: lake });
+  if (gx17) out.add(gx17);
+  // GX12 (WAVE 75): Hồ Gươm east bank wave 2 — đá hộc rubble kè over the
+  // smooth revetment + blocky morning-exercise figures on the Lê Thái Tổ
+  // walk (+2 draw calls, own module; benches/trees already covered above)
+  const gx12 = buildGX12EastShore({ THREE: T, hkRing: lake });
+  if (gx12) out.add(gx12);
+  // PX04 (WAVE 27): Hồ Gươm shore audit — drop the lamp standing in the lake at
+  // the Ngọc Sơn neck and furniture inside the 6 drawn building footprints;
+  // instance compaction only, +0 draw calls
+  if (lake) out.userData.px04 = px04ShoreFix(T, out, lake);
+  // GX13 (WAVE 76): "góc bờ bắc hồ Gươm buổi sáng" — the only missing element
+  // of the task list (kè đá/ghế đá/cây/cầu/đền/tháp đã có ở lakeside+hf07+
+  // landmarks): a morning tai-chi / stretch group on the north-bank walk,
+  // blocky figures per the dispatch, one merged mesh = +1 draw call, no
+  // colliders. Wired after PX04 so the shore audit cannot drop the figures.
+  if (lake) {
+    const gm = buildGX13Morning({ THREE: T, hkRing: lake });
+    if (gm) out.add(gm);
+  }
+  // PS10 (WAVE 21): đê Thanh Niên causeway + approach palms + lotus pond +
+  // probe-corrected water edge at the Trấn Quốc notch (+1 draw call, own module)
+  const ps10 = buildPS10WestLake({ THREE: T, westRing: westRing(nav) });
+  if (ps10) out.add(ps10);
+  // PX08 (WAVE 27): lamp rows on the Quảng An / Tay Ho shore — the west_lake
+  // zone's 400 m band of the Hồ Tây loop. Ho Tay had no lamps before (lakeside
+  // is Hoan Kiem only; the lamps_main loop-road pass is dead code), and paths
+  // + shade trees are already covered by westShore / hf07 / parks.
+  const px = buildPX08Quangan({ THREE: T, nav });
+  if (px) out.add(px);
+  // RG08 (WAVE 54): cafe/restaurant frontage on the on-street run of Phố Yên
+  // Phụ — 13 OSM-named shops, tables/stools/parasols/signs/scooters (+1 draw)
+  const rg08 = buildRG08LakeCafe({ THREE: T });
+  if (rg08) out.add(rg08);
+  // GP12 (WAVE 65): dense uppercase OSM-name shopfront signs on the corner
+  // Trần Quang Khải / Lương Ngọc Quyến facades (+1 draw, one merged mesh)
+  const gp12 = buildGP12TQK({ THREE: T });
+  if (gp12) out.add(gp12);
   buildRiverbank(T, S, trees, nav, rng); // R05: sông Hồng kè + walk + Bãi Giữa scrub
+  buildTndBank(T, S, trees, nav, rng); // GR06: mo cau Long Bien + diem nhin + den TND (OSM toa do, +0 draws)
   streetTrees(trees, rng, nav);
+  // RF07 (WAVE 53): Long Bien EAST bridgehead ke — R05's river pick never
+  // selects this bank; frozen OSM-validated run, +1 draw (named mesh).
+  // Placed AFTER streetTrees on purpose: addWil/addBig draw from the shared
+  // rng (TR01 scale/yaw jitter), so this order keeps every baseline tree
+  // bit-identical; all 17 trunks verified against the live graph.json
+  // carriageway test (trunk_guard: 0 would be rejected).
+  const rf07 = buildRF07EastBank(T, mats, trees);
+  if (rf07) out.add(rf07);
 
   // N11: tree pits — one world-static InstancedMesh of dark soil squares
   // (+1 draw call total), at every street-tree trunk base laid by streetTrees

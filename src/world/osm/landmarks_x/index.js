@@ -43,12 +43,16 @@ export const ENTRIES = [
   'national_history_museum', 'quan_su_pagoda', 'tay_ho_pagoda',
   'thu_le_zoo_gate', 'university_of_pharmacy', 'vincom_ba_trieu', 'womens_museum',
   'bach_khoa_gate', 'gantry_buoi_ring', 'gantry_dtd1_east', 'gantry_dtd1_west', 'gantry_dtd2_mid', 'gantry_dtd2_north', 'gantry_dtd2_south', 'mua_roi', 'o_quan_chuong', 'post_office_front', 'thong_nhat_gate_dao', 'thong_nhat_gate_quan_gio', 'phung_hung_murals',
+  // GX11 (fp2, WAVE 75, 2026-12-12): corner street-furniture vignette at the
+  // Hàng Buồm star junction (streets.json road 8214 west end, OSM-anchored) —
+  // market stalls, vendor bicycle cart, drying rack, BTCT pole + wires.
+  'hang_buom_corner',
   // v5: K-lane + DONGXUAN/VANMIEU landmark files (2026-12-11, registered exactly once)
   'central_circus', 'dong_da_mound', 'dong_xuan_market', 'hai_ba_trung_temple', 'hang_day_stadium',
   'kim_lien_pagoda', 'kim_ma_theatre', 'kim_ngan_dinh', 'lieu_giai_29', 'long_bien_market', 'long_bien_station',
   'ly_thuong_kiet_48', 'ma_may_87', 'mosaic_road', 'ngo_quyen_12', 'state_bank',
   'thuy_khue_10', 'ton_that_dam', 'train_street', 'trang_thi_31', 'trang_thi_40',
-  'tuong_lenin', 'van_mieu',
+  'tuong_lenin', 'van_mieu', 'van_mieu_mon',
   // PY05 (sl2, WAVE 28, 2026-12-12): Bến xe Kim Mã — anchored on the OSM
   // `transportation` building footprint at Kim Mã (see module header + done.txt)
   'kim_ma_bus_station',
@@ -57,6 +61,16 @@ export const ENTRIES = [
   // Y16 (fp3, 2026-12-11): Ga Hà Nội new build, landmarks.json ring anchor
   'ga_hanoi_station',
   'lan_ong_tu_thuoc',
+  // PV09 (tho32, 2026-12-12): real OSM market outlines — Hàng Da, Cửa Nam +
+  // the 19-12 book-market cafe node (node/2290037023); see file headers
+  'hang_da_market', 'cua_nam_market', 'book_market_19_12',
+  // PV13 (tho37, 2026-12-12): Hội quán Phúc Kiến, Lãn Ông — hide ring authored in landmarks.js (Y11 precedent)
+  'phuc_kien_hall',
+  // PU08 (fp2, 2026-12-12): Chùa Một Cột rebuild — WAVE 23 consultation, replaces legacy motCot
+  'chua_mot_cot',
+  // GH20 (tho33, WAVE GH, 2026-12-12): Đền Quán Thánh 2/3 — Hồ Tây inlet
+  // wrapping the temple NW corner (OSM shore-anchored; see module header)
+  'den_quan_thanh_ho',
 ];
 
 function validMeta(M, id) {
@@ -172,38 +186,98 @@ export async function buildLandmarkX(id, THREE, o) {
 }
 
 // Build + place EVERY registered entry into one parent group.
-// -> { group, placed, skipped, tris }; placed[i].collider is a world-AABB
+// -> { group, placed, skipped, tris, deferred }; placed[i].collider is a world-AABB
 // [[minX,0,minZ],[maxX,colH,maxZ]] over the rotated footprint, ready for
 // landmarks.js addCol()-style collider lists.
+// F7 (boot perf): META is cheap and EVERY consumer of placed[] (colliders,
+// lmxHit, setPlaces) only needs it — geometry is the expensive part (build +
+// mergeByMaterial over thousands of small parts). Landmarks farther than
+// o.buildR (default 650 m) from the spawn point are placed immediately from
+// META, but their geometry is deferred: out.deferred(cx, cz, budgetMs) builds
+// one pending landmark per call, nearest-first, once per frame budget. They
+// are beyond the 300 m hard-cull anyway, so nothing visible changes at boot;
+// drain happens from osm update(). placed[i].group is null until built.
 export async function buildAllLandmarkX(THREE, o) {
-  const out = { group: null, placed: [], skipped: [], tris: 0 };
+  const out = { group: null, placed: [], skipped: [], tris: 0, deferred: null };
   if (!THREE || !THREE.Group) return out;
   const G = new THREE.Group();
   G.name = 'landmarks_x';
   out.group = G;
+  const sx = Number.isFinite(o && o.spawnX) ? o.spawnX : 0;
+  const sz = Number.isFinite(o && o.spawnZ) ? o.spawnZ : -260;
+  const BR = (Number.isFinite(o && o.buildR) ? o.buildR : 650);
+  // F7: warm every landmark module import concurrently — the sequential
+  // import->build chain paid a fetch round-trip between builds.
+  await Promise.all(ENTRIES.map((id) => loadLandmark(id)));
+  const pending = []; // far entries: { p, id, d2 }
   for (const id of ENTRIES.slice()) {
-    const r = await buildLandmarkX(id, THREE, o);
-    if (!r) { out.skipped.push(String(id)); continue; }
-    const M = r.meta;
+    const m = await loadLandmark(id);
+    if (!m || !THREE || !THREE.Group) { out.skipped.push(String(id)); continue; }
+    const M = m.META;
     const ry = Number.isFinite(M.ry) ? M.ry : 0;
-    r.group.name = 'lmx_' + M.id;
-    r.group.position.set(M.x, 0, M.z);
-    r.group.rotation.y = ry;
-    G.add(r.group);
-    out.tris += r.tris;
     const ch = Number.isFinite(M.colH) ? M.colH : M.height;
     const cos = Math.abs(Math.cos(ry)), sin = Math.abs(Math.sin(ry));
     const ex = M.width / 2 * cos + M.depth / 2 * sin;
     const ez = M.width / 2 * sin + M.depth / 2 * cos;
-    out.placed.push({
+    const dx = M.x - sx, dz = M.z - sz;
+    const p = {
       id: M.id, name: M.name, x: M.x, z: M.z, ry,
-      width: M.width, depth: M.depth, height: M.height, tris: r.tris,
+      width: M.width, depth: M.depth, height: M.height, tris: 0,
       collider: [[M.x - ex, 0, M.z - ez], [M.x + ex, ch, M.z + ez],
         [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
           const lx = a * M.width / 2, lz = b * M.depth / 2;
           return [M.x + lx * Math.cos(ry) + lz * Math.sin(ry), M.z - lx * Math.sin(ry) + lz * Math.cos(ry)];
         })],
-    });
+    };
+    if (dx * dx + dz * dz > BR * BR) { pending.push({ p, id, d2: dx * dx + dz * dz }); out.placed.push(p); continue; }
+    const r = await buildLandmarkX(id, THREE, o);
+    if (!r) { out.skipped.push(String(id)); continue; }
+    r.group.name = 'lmx_' + M.id;
+    r.group.position.set(M.x, 0, M.z);
+    r.group.rotation.y = ry;
+    G.add(r.group);
+    out.tris += r.tris;
+    p.tris = r.tris;
+    p.group = r.group;
+    out.placed.push(p);
+  }
+  if (pending.length) {
+    pending.sort((a, b) => a.d2 - b.d2); // nearest-to-spawn first
+    let last = -1e9;
+    // Build at most one pending landmark per call, and only one the player can
+    // actually see yet (<=400 m; the runtime cull hides >300 m anyway). Called
+    // fire-and-forget from osm update(); the 30 ms gap keeps it off the frame.
+    out.deferred = async (cx, cz, budgetMs) => {
+      const now = performance.now();
+      if (now - last < (Number.isFinite(budgetMs) ? budgetMs : 30)) return;
+      for (const it of pending) {
+        if (it.done) continue;
+        const ddx = it.p.x - cx, ddz = it.p.z - cz;
+        const d2 = ddx * ddx + ddz * ddz;
+        if (d2 > 400 * 400) continue;
+        last = now;
+        it.done = true;
+        const r = await buildLandmarkX(it.id, THREE, o);
+        if (!r) { out.skipped.push(String(it.id)); continue; }
+        r.group.name = 'lmx_' + it.p.id;
+        r.group.position.set(it.p.x, 0, it.p.z);
+        r.group.rotation.y = it.p.ry;
+        r.group.visible = d2 < 300 * 300;
+        // main.js shadowize() already ran at boot — apply its flags here so
+        // deferred geometry shades exactly like the rest of the city.
+        r.group.traverse((n) => {
+          if (n.isMesh || n.isPoints || n.isInstancedMesh) {
+            n.castShadow = !(n.userData && n.userData.noCast);
+            n.receiveShadow = true;
+          }
+        });
+        G.add(r.group);
+        out.tris += r.tris;
+        it.p.tris = r.tris;
+        it.p.group = r.group;
+        return;
+      }
+    };
   }
   return out;
 }

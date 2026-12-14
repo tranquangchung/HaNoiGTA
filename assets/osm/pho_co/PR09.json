@@ -1,0 +1,110 @@
+{
+ "id": "PR09",
+ "wave": 20,
+ "title": "Street vendors: 6 types walking slow loops on pavements",
+ "spec": "BACKLOG.md WAVE 20 PR09 — 6 types (shoulder pole, bicycle flower seller, banh mi cart, sugarcane press, fruit cart, sticky rice basket) walking slow loops on pavements.",
+ "base": "fixed play-v9 (read-only) + module src/world/osm/pho_co/pr09.js; wired by ONE appended line `import './pr09.js';` at the EOF of src/world/osm/pho_co/index.js (PC01 registry contract; v9 registry EOF = pc22 line + trailing NL, plain append)",
+ "types": [
+  {
+   "id": "quang",
+   "vi": "Gánh/quăng",
+   "en": "shoulder-pole vendor",
+   "goods": "seasonal food/household goods in two woven baskets",
+   "speed_ms": [
+    0.45,
+    0.75
+   ]
+  },
+  {
+   "id": "xeboahoa",
+   "vi": "Xe đạp bán hoa",
+   "en": "bicycle flower seller",
+   "goods": "cut flowers (red/pink/apricot) in a rear-rack basket",
+   "speed_ms": [
+    0.45,
+    0.75
+   ]
+  },
+  {
+   "id": "banhmi",
+   "vi": "Xe bánh mì",
+   "en": "banh mi cart",
+   "goods": "baguette sandwiches in a glass case under a canopy",
+   "speed_ms": [
+    0.45,
+    0.75
+   ]
+  },
+  {
+   "id": "mia",
+   "vi": "Xe ép mía",
+   "en": "sugarcane press cart",
+   "goods": "sugarcane stalks + hand press, juice in a jar",
+   "speed_ms": [
+    0.45,
+    0.75
+   ]
+  },
+  {
+   "id": "hoaqua",
+   "vi": "Xe hoa quả",
+   "en": "fruit cart",
+   "goods": "seasonal fruit mound on a flat tray, paper parasol",
+   "speed_ms": [
+    0.45,
+    0.75
+   ]
+  },
+  {
+   "id": "xoi",
+   "vi": "Gánh xôi",
+   "en": "sticky-rice basket",
+   "goods": "woven xôi basket with lid, sticky rice on leaves",
+   "speed_ms": [
+    0.45,
+    0.75
+   ]
+  }
+ ],
+ "placement": {
+  "district": "oq (Old Quarter, profiles.districtAt)",
+  "streets": "named street only (name does not start with Ngõ/Ngách/Hướng đi: tube alleys and ramp connectors host no vendors), length >= 60 m, sidewalk >= 1.2 m",
+  "band": "lateral offset halfW + max(0.75, min(sw-1.55, 1.2)) m from carriageway centre: 0.75 m clears onRoad()'s +0.5 m graph-edge buffer; on wide sidewalks the vendor moves out to leave >= 1 m clear pavement (WAVE 18 rule). Chord midpoints between 6 m samples are re-checked against the own-street carriageway (corner-cut rejection, rej.own). streetLines polylines diverge from graph.json at ramps/bridges, so the 389 graph edges within 18 m of any band sample are baked into pr09.js (delta-encoded decimetres, CORR_ENC); samples and walk midpoints within e.w/2 + 0.6 m of a baked edge are rejected (rej.graph) - mirrors onRoad()'s e.w/2 + 0.5 boundary with a 0.1 m safety margin.",
+  "loop": "t in [0.12, 0.88] of street length, 6 m samples; longest run of valid samples = walk loop; vendor shuttles s in [0, loopLen], pauses 1.2-2.8 s at ends",
+  "rejections": [
+   "water: ctx.isWater(x,z) plus 4 offsets at +-1.3 m",
+   "baked graph corridor: dist < e.w/2 + 0.6 m to any of 389 baked graph.json edges (onRoad authority; gate r2 root cause: bridge primary_link ramp 0.11 m off its streetLine chord)",
+   "crossing-street carriageway < halfW + r + 0.4 m (own street exempt)",
+   "Lăng band r < 245 m around (-1850.5, -880.5)",
+   "GAP < 8 m from an accepted loop of another street",
+   "loop run < 24 m"
+  ],
+  "cap": 26,
+  "determinism": "mulberry32 seeded on FNV-1a(street name) ^ side ^ index — same map, same vendors"
+ },
+ "render": {
+  "wiring": "registerPhoCo({ id:'PR09', area:{x:-250,z:-450,r:350} (Old Quarter district), build }) at module top level. Registry streams: build(ctx) when player within LOAD_R 400 m of the area edge, unload past UNLOAD_R 550 m, tick(t,x,z) while loaded (h derived internally from t deltas, clamped 0..0.5). build ctx = { THREE, colliders, isWater, groundY, atlas, load, id }.",
+  "draws": "one InstancedMesh per type (6 total, <= +6 draw calls), merged figure+prop geometry, vertex colours, MeshStandardMaterial vertexColors; handle.draws = IM count",
+  "cull": "per-instance scale-0 beyond 400 m; mesh.visible=false when no instance of that type is in range (unload-on-exit rule)",
+  "colliders": "none — moving vendors follow the traffic-ped precedent (25_traffic.js peds have no colliders); statichf04 props keep theirs. Documented decision.",
+  "gate": "window.__pr09 = { n, byType, rej, activeCount(), dump() }"
+ },
+ "facts_sources": {
+  "note": "Web verification BLOCKED from the build box at claim time (curl to en.wikipedia.org and vi.wikipedia.org timed out, rc=124, 2026-12-12) — same block recorded for PC06. Trades below are standard, well-documented Hanoi Old Quarter street vocations; source URLs listed for the record, re-verify when a networked box is available.",
+  "urls": [
+   "https://en.wikipedia.org/wiki/Street_food_in_Vietnam",
+   "https://vi.wikipedia.org/wiki/Gánh_hàng_rong",
+   "https://vietnamnews.vn/travel/ (banh mi carts, xe bánh mì)",
+   "https://en.wikipedia.org/wiki/B%C3%A1nh_m%C3%AC"
+  ],
+  "facts": [
+   "Gánh hàng rong (shoulder-pole vendor) is the iconic mobile Old Quarter trade: one pole (quăng), two baskets, walking fixed rounds past the same houses.",
+   "Bicycle flower sellers are seasonal (Tet, 8/3, 20/10) but exist year-round around Hoan Kiem lake and the Old Quarter.",
+   "Xe bánh mì is a push/pull cart with a glass case and canopy; banh mi is the national street sandwich (baguette, pâté, cold cuts, pickles, coriander).",
+   "Xe ép mía presses sugarcane juice on the spot; stalks lean against the cart; juice sold in a cup/jar.",
+   "Fruit carts (xe hoa quả) carry a seasonal fruit mound on a flat tray, often under a parasol.",
+   "Gánh xôi carries sticky rice in a woven basket with a conical lid, typically morning rounds.",
+   "Vendors keep to the pavement side, never the carriageway — reflected in the placement rejections above."
+  ]
+ }
+}

@@ -25,6 +25,8 @@
 // buildings[15] and buildings[16] sit under/around this model — both must be
 // suppressed (iconHide-style) or they z-fight. FOOTPRINT_WORLD below is the
 // rotated META rect for wiring.
+import { registerGlobe } from '../night.js'; // GE03 (WAVE 50 (c)): night glow list
+
 export const META = {
   id: 'long_bien_market',
   name: 'Chợ Long Biên',
@@ -84,6 +86,65 @@ function gableT(A, w, d, h, cx, y, cz, c, gableC, ridgeC, gx) {
   }
   if (ridgeC) boxT(A, cx, ay - 0.12, cz, w + 0.08, 0.24, 0.3, ridgeC);
 }
+// ---- GE03 (WAVE 50 (c)): name board + stall group signs + night glow ----
+// Verifiable real name: "Chợ Long Biên" (streets.json marks + OSM). Stall /
+// kiosk boards carry CATEGORY words only — no invented trade names (spec (c):
+// real names if verifiable, no fabrication). Canvas atlas + auto-shrinking
+// white text: px01_signs.js pattern (DejaVu Sans, VN diacritics).
+const SCELLS = [
+  'CHỢ LONG BIÊN', 'RAU QUẢ', 'THỊT', 'CÁ', 'GIA VỊ',
+  'TRÁI CÂY', 'THỊT GÀ', 'CÁ KHÔ',
+];
+const SCOLS = 4, SCW = 256, SCH = 64;
+const SROWS = Math.ceil(SCELLS.length / SCOLS);
+let _atlasS = null, _matS = null;
+function atlasS(T) {
+  if (typeof document === 'undefined') return null; // node guard
+  if (_atlasS) return _atlasS;
+  const cv = document.createElement('canvas');
+  cv.width = SCOLS * SCW; cv.height = SROWS * SCH;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#141a1e'; g.fillRect(0, 0, cv.width, cv.height);
+  for (let c = 0; c < SCELLS.length; c++) {
+    const x0 = (c % SCOLS) * SCW, y0 = Math.floor(c / SCOLS) * SCH;
+    g.fillStyle = c === 0 ? '#20262b' : '#2a3136';
+    g.fillRect(x0, y0, SCW, SCH);
+    g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 3;
+    g.strokeRect(x0 + 3, y0 + 3, SCW - 6, SCH - 6);
+    let fs = 34; g.font = 'bold ' + fs + 'px "DejaVu Sans", sans-serif';
+    const w = g.measureText(SCELLS[c]).width;
+    if (w > SCW - 20) {
+      fs = Math.max(12, Math.floor(fs * (SCW - 20) / w));
+      g.font = 'bold ' + fs + 'px "DejaVu Sans", sans-serif';
+    }
+    g.fillStyle = '#f4f1e6'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(SCELLS[c], x0 + SCW / 2, y0 + SCH / 2 + 1);
+  }
+  _atlasS = new T.CanvasTexture(cv);
+  _atlasS.colorSpace = T.SRGBColorSpace;
+  _atlasS.anisotropy = 4;
+  return _atlasS;
+}
+function signMat(T) {
+  if (!_matS) _matS = new T.MeshStandardMaterial({ map: _atlasS, roughness: 0.85, metalness: 0 });
+  return _matS;
+}
+// +Z-facing quad mapped to atlas cell `cell` (CanvasTexture flipY: row 0 = v top)
+function sq(S, cell, cx, cy, cz, w, h) {
+  const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2;
+  const u0 = (cell % SCOLS) / SCOLS, uw = 1 / SCOLS;
+  const vTop = 1 - Math.floor(cell / SCOLS) / SROWS, vh = 1 / SROWS;
+  const P = [[x0, y0, cz], [x1, y0, cz], [x1, y1, cz], [x0, y1, cz]];
+  const UV = [[u0, vTop - vh], [u0 + uw, vTop - vh], [u0 + uw, vTop], [u0, vTop]];
+  const t = [0, 1, 2, 0, 2, 3];
+  for (let i = 0; i < 6; i++) {
+    S.p.push(P[t[i]][0], P[t[i]][1], P[t[i]][2]);
+    S.n.push(0, 0, 1);
+    S.c.push(1, 1, 1);
+    S.u.push(UV[t[i]][0], UV[t[i]][1]);
+  }
+}
+
 let _km = null;
 function kitMat(THREE) {
   if (!_km) _km = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02, side: THREE.DoubleSide });
@@ -94,6 +155,8 @@ export function build(THREE, o) {
   try {
     if (!THREE || !THREE.BufferGeometry || !THREE.Float32BufferAttribute) return null;
     const A = acc();
+    const E = acc(); // GE03: emissive light fixtures (own mesh, nightGlobes)
+    const S = acc(); // GE03: atlas sign quads (own mesh)
     // ---- ground slab (whole district) ----
     boxT(A, 0, 0, -0.5, 60, 0.12, 46, C.conc);
     // ---- central hall: plinth, dark floor, post-and-knee-wall arcade ----
@@ -138,7 +201,8 @@ export function build(THREE, o) {
       boxT(A, s * 5, 0.12, 22.2, 2.2, 0.42, 0.55, C.wood);
     // ---- trees + lamps ----
     tree(A, -27.5, 19.5, 2.6); tree(A, 27.5, 19.5, 2.6); tree(A, -27.5, 6, 2.2);
-    lamp(A, -20, 10.5); lamp(A, 20, 10.5); lamp(A, -28, 17); lamp(A, 28, 17);
+    lamp(A, E, -20, 10.5); lamp(A, E, 20, 10.5);
+    lamp(A, E, -28, 17); lamp(A, E, 28, 17);
     // ---- rear yard (-Z): wall, two sheds, crates ----
     boxT(A, 0, 0.12, -23.3, 56, 1.9, 0.3, C.conc);
     boxT(A, 0, 2.02, -23.3, 56.4, 0.14, 0.5, C.concDk);
@@ -153,13 +217,26 @@ export function build(THREE, o) {
     const cr = [[-6, -17.5, 0], [-4.4, -18.2, 1], [-6.5, -19.3, 0], [5, -17.8, 1], [6.6, -18.6, 0], [4.8, -19.6, 1]];
     for (const [x, z, k] of cr)
       boxT(A, x, 0.12, z, 1.3, 1.1, 1.3, k ? C.woodDk : C.wood);
-    return finish(A, THREE, o);
+    // ---- GE03 (c): name board, stall/kiosk boards, night fixtures ----
+    sq(S, 0, 0, 7.17, 7.1, 9.8, 0.8);                  // CHỢ LONG BIÊN on portal
+    boxT(E, 0, 6.5, 7.05, 10.2, 0.12, 0.12, C.lamp);   // portal light strip
+    for (let i = 0; i < 7; i++) {
+      const x = -15 + i * 5;
+      sq(S, 1 + i, x, 2.2, 14.72, 3.4, 0.8);           // stall category board
+      boxT(E, x, 3.16, 13.7, 0.5, 0.1, 0.5, C.lamp);   // bulb under awning edge
+    }
+    const kit2 = [[-21, 21.2, 1], [-10.5, 21.8, 2], [10.5, 21.8, 3], [21, 21.2, 4]];
+    for (const [x, z, cell] of kit2) {
+      sq(S, cell, x, 1.6, z + 1.32, 1.8, 0.55);        // kiosk board
+      boxT(E, x, 2.68, z + 1.35, 0.3, 0.12, 0.3, C.lamp);
+    }
+    return finish(A, E, S, THREE, o);
   } catch (e) { return null; }
 }
 
-function lamp(A, x, z) {
+function lamp(A, E, x, z) {
   boxT(A, x, 0.12, z, 0.16, 4.1, 0.16, C.iron);
-  boxT(A, x, 4.22, z, 0.42, 0.5, 0.42, C.lamp);
+  boxT(E, x, 4.22, z, 0.42, 0.5, 0.42, C.lamp); // GE03: head moved to glow mesh
   boxT(A, x, 4.72, z, 0.52, 0.08, 0.52, C.iron);
 }
 function tree(A, x, z, s) {
@@ -168,7 +245,7 @@ function tree(A, x, z, s) {
   boxT(A, x, (2.6 + 1.3) * s / 3.2, z, s * 0.7, 1.1 * s / 3.2, s * 0.7, C.leafDk);
 }
 
-function finish(A, THREE, o) {
+function finish(A, E, S, THREE, o) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(A.n, 3));
@@ -181,6 +258,29 @@ function finish(A, THREE, o) {
     group = new THREE.Group();
     group.name = META.id;
     group.add(new THREE.Mesh(g, (o && o.mats && o.mats.body) || kitMat(THREE)));
+    // GE03: emissive fixture mesh (light heads/strips/bulbs) — nightGlobes glow
+    if (E && E.p.length) {
+      const eg = new THREE.BufferGeometry();
+      eg.setAttribute('position', new THREE.Float32BufferAttribute(E.p, 3));
+      eg.setAttribute('normal', new THREE.Float32BufferAttribute(E.n, 3));
+      eg.computeBoundingSphere();
+      const em = new THREE.MeshStandardMaterial({
+        color: 0xf3ead6, emissive: 0xffe2a0, emissiveIntensity: 0.04,
+        roughness: 0.4, metalness: 0, // same tone as lamps.js globe material
+      });
+      registerGlobe(em); // re-registered each build: unload empties nightGlobes
+      group.add(new THREE.Mesh(eg, em));
+    }
+    // GE03: atlas sign mesh (portal name + stall/kiosk category boards)
+    const texS = atlasS(THREE);
+    if (S && S.p.length && texS) {
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.Float32BufferAttribute(S.p, 3));
+      sg.setAttribute('normal', new THREE.Float32BufferAttribute(S.n, 3));
+      sg.setAttribute('uv', new THREE.Float32BufferAttribute(S.u, 2));
+      sg.computeBoundingSphere();
+      group.add(new THREE.Mesh(sg, signMat(THREE)));
+    }
   }
   return { group, tris };
 }

@@ -21,16 +21,24 @@
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SpatialHash } from '../20_city.js';
+import { createSolidRay } from './solidray.js';
 import { mulberry32 } from '../../core/00_const.js';
 import { makeTextures, makePBR } from '../21_textures.js';
 import { houseMeshesGen } from './houses.js';
 import { districtHousesGen } from './district_houses.js';
+import { vanmieuMassingGen } from './vanmieu_massing.js'; // GG01: van mieu corner weathering
+import { vanmieuStreetlifeGen } from './vanmieu_streetlife.js'; // GG02: QTG/Van Mieu street life
 import { buildScenery, hideSceneryBuilding, nearestRingTo } from './scenery.js';
 import { setIconData, iconHide, iconPois, buildIcons } from './landmarks.js';
 import { buildMetro } from './metro.js';
 import { initPhoCo } from './pho_co/index.js'; // PC01 (WAVE 18): Old Quarter registry root — missing in v9 assembly, ReferenceError killed every OSM boot
+import { buildAt07LakeCafes } from './at07_lake_cafes.js'; // AT07 (WAVE 25): balcony-cafe row on Dinh Tien Hoang / Dong Kinh Nghia Thuc side, lake-facing
+import { buildPl08PickupSpots } from './pl08_pickup_spots.js'; // PL08 (WAVE 32): taxi/Grab bike pickup spots — 8 busy corners
+import { buildPn02CycloStands } from './pn02_cyclo_stands.js'; // PN02 (WAVE 34): parked cyclo stands — 4 Hoan Kiem kerb clusters
+import { initAt02 } from './truc_bach/at02.js'; // AT02 (WAVE 25): Phở Cuốn Hương Mai, Phố Ngũ Xã — food-lane shopfront
 import { setPlaces, placeHide, buildPlaces } from './places.js';
 import { hf03SetSchools, hf03TakeSchools, hf03CivicExtra, hf03Colliders, hf03YardRings } from './hf03_schools.js'; // HF03: real primary schools around Hoan Kiem
+import { buildPs08Citadel } from './ps08_citadel.js'; // PS08 (WAVE 21): Thang Long Citadel detail — Doan Mon plaque, flag-tower kerbs, Kinh Thien ruin course
 import { parkHide, buildPark } from './parks/cv02.js'; // CV02 Indira Gandhi park grounds
 import { parkHide5, buildParks5 } from './parks/cv05.js'; // CV05 four gardens grounds
 import { parkHide1, buildPark1 } from './parks/cv01.js'; // CV01 Vườn bách thảo grounds
@@ -43,37 +51,74 @@ import { parkHide as parkHide11, buildPark as buildPark11 } from './parks/cv11.j
 import { parkHide as cv12ParkHide, buildPark as buildPark12 } from './parks/cv12.js'; // CV12: 4 hoa-vien parks (WAVE 8)
 import { parkHide as parkHide13, buildPark as buildPark13 } from './parks/cv13.js'; // CV13 (fp3) WAVE 8: four flower gardens
 import { parkHide as parkHide14, buildPark as buildPark14 } from './parks/cv14.js'; // CV14 (fp7) WAVE 8: Vườn hoa Yersin
+import { buildPs04Cafes } from './ps04_cafes.js'; // PS04 (WAVE 21): cafe streets around St Joseph's Cathedral
+import { buildRF02DongXuan } from './rf02_dong_xuan.js'; // RF02 (WAVE 53): Dong Xuan market stalls + tarps + motorbike rows
 import { fixOverlaps } from './house_overlap_fix.js'; // Z04: worst-300 overlap fix list (drop/shrink)
 import { makeWaterHide } from './water_clear_fix.js'; // AU08
-import { buildRoadSegs, addAssetRoads, clearRoads, fixPlacesRings } from './road_clear_fix.js'; // TR02: common road-clear check (a generated house must never land on a road)
+import { buildRoadSegs, addAssetRoads, clearRoads, fixPlacesRings, makeIdx, depthIn } from './road_clear_fix.js'; // TR02: common road-clear check (a generated house must never land on a road)
 import { buildRailway } from './railway.js'; // Z23: ballast + twin rails + sleepers + crossings
+import { pw02KinhThien } from './pw02_kinhthien.js'; // PW02 (WAVE 26): Điện Kính Thiên repair — gate shell + 9x5-bay hall + courtyard garden on the ruin platform
 import { buildAllLandmarkX } from './landmarks_x/index.js';
+import './landmarks_x/pt02.js'; // PT02: Ho Chi Minh Museum consultation rebuild (self-registers into landmarks_x ENTRIES)
+import './landmarks_x/pt01_buu_dien.js'; // PT01: Bưu điện rebuild — self-registers ENTRIES; old stub gated off at landmarks.js postOffice call site (lead ruling 14)
+import './landmarks_x/pu07_trang_tien_plaza.js'; // PU07: Tràng Tiền Plaza rebuild — self-registers ENTRIES; old stub gated off at landmarks.js trangTienPlaza call site (lead ruling)
+import { pu06 } from './landmarks_x/PU06.js'; // PU06: Hoa Lo consultation overlay (additive, tile "-2,0" only)
 import { makeStreetKit } from './street.js';
 import { makeDecorKit } from './decor.js';
 import { hf04Wire } from './hf04_life.js'; // HF04: runtime pavement life merged into the decor kit
+import { buildPt08 } from './pho_co/pt08.js'; // PT08 WAVE 22: Hàng Gai/Hàng Đào silk-strip props
+import { buildGp03 } from './pho_co/gp03.js'; // GP03 WAVE 65: Hàng Gai street-life band (signs, giàn phơi, sấu, flags)
+import { at12Wire } from './at12_breakfast.js'; // AT12: WAVE 25 Hang Ga / Hang Bong breakfast vendors (must run AFTER hf04Wire)
 import { buildParkFurniture } from './parks.js'; // Z12: trees/benches/paths in OSM green parks
 import { makePlotsKit } from './plots.js'; // B02: JSON plot-fill dressing (yard/tree/alley_house), mirrors the decor kit lifecycle
 import { setStreetIndex, roadWidthAt } from './profiles.js';
 import { setRoadGraph } from './trunk_guard.js'; // TR01: trunk-on-carriageway guard
-import { buildHouseKit, houseKitReady, setKitNightU } from './house_kit_build.js'; // I01: kit houses on vacant street lots
+import { buildHouseKit, houseKitReady, setKitNightU, recentPruneAll, recentPruneKey } from './house_kit_build.js'; // I01: kit houses on vacant street lots ([PU05-fix2] + RECENT prune API)
 import { buildLotteApron, lottePodiumRing } from './lotte_apron.js'; // Z18: Lotte block apron + podium kit-ring
 import { buildStreetLamps } from './lamps.js';
 import { buildMainStreetLights } from './lamps_main.js'; // Z24: map-wide lamps + poles/cables
+import { buildPr11Cables } from './pr11_cables.js'; // PR11 (WAVE 20): tangled cable bundles on the 20 busiest streets
+import { buildRg06CotCo } from './cot_co/rg06_kit.js'; // RG06 (WAVE 54): Cột Cờ area walls/gates/trees from live OSM
 import { driveNight, nightGlobes } from './night.js';
 import { createLookup } from './lookup.js';
 import { create as createMinimap } from './minimap.js';
 import { create as createStreetSigns } from './street_signs.js';
+import { create as createPs05Market } from './ps05_market.js'; // PS05 (WAVE 21): flower stalls + corner cafés
+import { create as createPu12Food } from './pu12_food.js'; // PU12: OQ street food stalls
 import { create as createTrafficLights } from './traffic_lights.js'; // R02
+import { create as createPm02Junctions } from './pm02_junctions.js'; // PM02: static signals + zebras + one-way signs
+import { create as createGx62Signs } from './gx62_signs.js'; // GX62: street-name + zebra signs (BUG9230)
+import { create as createPw10Shophouses } from './pw10_shophouses.js'; // PW10: OQ trade-street facade identity
+import { create as createPr12Signs } from './pr12_signs.js'; // PR12 (WAVE 20): shop signs round 2
+import { create as createGi03Signs } from './gi03_leduan_signs.js'; // GI03 (WAVE 50): Le Duan signboards + lamps + night glow
+import { create as createGq02VanMieu } from './gq02_vanmieu.js'; // GQ02 (WAVE 65): Văn Miếu district signs + wires
 import { buildFarSkyline } from './far_skyline.js'; // E02: far-distance skyline
 import { buildWaterSurface } from './water_surface.js'; // [qa17-water]
+import { create as createAt06Cafe } from './at06_cafe.js'; // AT06: egg-coffee cafe, Nguyen Huu Huan
 import { chunkGroup, createLod } from './lod.js'; // perf: spatial chunks + distance LOD
+import { createPy11Civics } from './py11_civic_names.js'; // PY11: real bank/post/police name boards
+import { createRh01Corner } from './rh01_corner/rh01_kite_lacquer.js'; // RH01: kite & lacquer corner shops (Hang Dieu / Hang Gai / Ngo Hang Hanh)
+import { createRl01Evening } from './rl01_evening/rl01_market_life.js'; // RL01: Hang Ngang/Hang Duong evening crowd + light strings
+import { createRp03Corner } from './rp03_corner/index.js'; // RP03: cafe/book/ATM frontage, Nguyen Huu Huan x Ly Thai To corner
 import { flattenBridgeJunctions, addBridgeDetail } from './bridge_detail.js'; // [n08]
 import { districtCivicPass } from './district_civic.js';
+import { buildAt13 } from './at13_quan_an_ngon.js'; // AT13 (WAVE 25): Quan An Ngon French-villa restaurant, Phan Dinh Phung
 import { applyTileZoning, applyFootprintClearance, setLandmarkRings } from './zones.js'; // ZN00: zoning engine (WAVE 14) + AU07 footprint clearance (WAVE 16)
 import { zoneVillaPass } from './zone_villa.js'; // ZN02: villa rule (embassy + french)
 import { zoneStatePass } from './zone_rules.js';
+import { qs07RoofPass } from './qs07_osm_roofs.js'; // QS07: OSM roof:shape caps (wave 46 audit)
 import { zoneKttDecorPass } from './zone_ktt_decor.js'; // ZP03: ktt cage balconies + courtyard trees
 import './zone_tube.js'; // ZP02: tube rule handler self-registers into the ZN00 engine (WAVE 16)
+import { ps09Square } from './ps09_square.js'; // PS09: Ba Dinh square exterior plaza (WAVE 21)
+import { qk09Dknt } from './qk09_dknt.js'; // QK09: Dong Kinh Nghia Thuc square tiles + fountains + planters (WAVE 40)
+import { qr03Dongxuan } from './dongxuan/qr03_stalls.js'; // QR03 (WAVE 45): Dong Xuan market wholesale frontage — sap stall rows, tarpaulins, push carts, sack stacks
+import { qu05Surround } from './qu05_surround.js'; // QU05: pagoda + HCM museum surroundings, lotus + basin kerb on outer OSM waters (WAVE 48)
+import { gy20Morning } from './dongxuan/gy20_morning.js'; // GY20 (WAVE 73): Dong Xuan morning market street life — kiosk row with tilted tarp roofs, stall clusters, delivery scooters, green bins (tile -1,-3 only)
+import { gj01OperaPlaza } from './gj01_opera_plaza.js'; // GJ01 (WAVE 50 corner): Nha hat Lon plaza wings (S9 gap) - paving/curbs/planters/benches/big trees
+import { gj02TrangTienLife } from './gj02_trang_tien_life.js'; // GJ02 (WAVE 50 corner): Trang Tien street life - scooters, stools, vendor carts, signs, poles+wires
+import { gx14NhtLife } from './gx14_nht_life.js'; // GX14 (WAVE 76): Nguyen Huy Tu street life on real OSM facades - drying racks, vendor/cargo bikes, fictional uppercase signs, lanterns, stools
+import { kb17KimMaAlley } from './kb17_kim_ma_alley.js'; // KB17: Ngách 629/22 Phố Kim Mã street life - paved shoulders + kerb + gutter, street trees, pots, variety props, mouth sign (tile -10,0 only)
+import { lb03Ngo62 } from './lb03_ngo62.js'; // LB03: Ngo 62 Tran Quy Cap lane dressing - narrow pavement + open drain, street trees, gate posts + plate 62, pots (tile -3,0 only)
 
 // ---- MP11 (WAVE 17): traffic-signal poles at real major junctions ----
 // 25_traffic.js consumes city.lightsPoles for its pole + lamp state machine and
@@ -309,7 +354,26 @@ function faceFront(m) {
 // caller (sliceBuild/runSlices) can pause on; house/district builders take hc
 // (initial chunk size) and self-chunk + yield between chunks. hc = 0 = fully
 // synchronous single pass (boot path + compat wrapper below).
+// v11/F2 r9: set by buildOsmCity to its islGrid (dry-land carve-out grid for
+// isWater). Tile passes harvest kind=bridge deck rings into it: the Huc-bridge
+// deck is an OSM building footprint (kind=bridge, tile 0,-1) lying on the lake
+// ring, and the landmarks-islands carve-out masks only the first ~4 m of its
+// 50.7 m span, so 11 deck points still read isWater()=true and the water-net
+// can drown a rider standing on the deck (pz13). Boot tiles (3x3 around spawn)
+// are awaited before the ready-gate, so probe-visible isWater() is
+// deterministic; tiles streamed later top the grid up the same way.
+let islGridRef = null;
+
 function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
+  if (islGridRef) for (const b of data.buildings || []) { // v11/F2 r9: bridge-deck dry carve-out
+    if (!b || b.kind !== 'bridge' || !Array.isArray(b.ring)) continue;
+    let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
+    for (const p of b.ring) {
+      if (p[0] < minx) minx = p[0]; if (p[0] > maxx) maxx = p[0];
+      if (p[1] < minz) minz = p[1]; if (p[1] > maxz) maxz = p[1];
+    }
+    if (maxx > minx) gridAdd(islGridRef, 250, minx, minz, maxx, maxz, b.ring);
+  }
   const group = new THREE.Group();
   const meshes = [];
   const add = (A, mat, noCast) => {
@@ -354,6 +418,7 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
     }
     flush();
   }
+  yield 0; // [F8-slice] cat diem sau vong roads (boot 266ms -> chia nho)
   // Z23: rail rendering moved to railway.js (buildRailway call after the add() line)
   const cCol = {};
   const colOf = (hex) => cCol[hex] || (cCol[hex] = tintCol(hex, 0, 1));
@@ -362,23 +427,33 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   // Nhà ống pass (houses.js): split walls into shopfront units, signs,
   // balconies, roofs; adds its own colliders. Landmark footprints are skipped
   // (scenery.js models them).
+  yield 0; // [F8-slice] sau vong water/green ring
   const waterHide = makeWaterHide(data.water); // AU08
   const bFil = (data.buildings || []).filter((b) => b.kind !== 'houseboat' && !waterHide(b) && !hideSceneryBuilding(b) && !iconHide(b) && !placeHide(b) && !parkHide1(b) && !parkHide(b) && !parkHide5(b) && !parkHide6(b) && !cv07ParkHide(b) && !cv09ParkHide(b) && !parkHide10(b) && !parkHide11(b) && !cv12ParkHide(b) && !parkHide13(b) && !parkHide14(b)); // N09: houseboats -> river_isle.js
   const bData = { ...data, buildings: clearRoads(fixOverlaps(bFil, ctx && ctx.key), data.roads, ctx).buildings }; // TR02: road-clear common check (shrink/shift/skip houses standing on a carriageway) AFTER Z04
+  yield 0; // [F8-slice] sau bFil+bData (fixOverlaps/clearRoads)
   const hf03Plots = hf03TakeSchools(bData); // HF03: pull real school plots out of the civic/house passes
   const hf03Geos = hf03CivicExtra(THREE, hf03Plots, data, ctx && ctx.key);
   if (hf03Plots.length) hf03Colliders(colliders, hf03Plots);
+  yield 0; // [F8-slice] sau hf03
   const zoning = applyTileZoning(bData, data); // ZN00: ONE zoning pass (annotate + global drop/lawn + handler actions) before civic/houses
   applyFootprintClearance(bData, data); // AU07: footprint-level road clearance (shrink-to-clear; deep-in-road drop) after the centroid pass
   for (const s of zoning.lawnSpots) { const lr = []; for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; lr.push([s.x + Math.cos(a) * s.r, s.z + Math.sin(a) * s.r]); } pushRing(greenA, lr, 0.04, colOf(GREEN_COL.park), THREE); } // ZN00 lawns reuse the green accumulator (no new materials/draw calls)
+  yield 0; // [F8-slice] sau zoning+clearance+lawns
   zoneKttDecorPass(THREE, group, meshes, bData, data); // ZP03: cage balconies + courtyard trees (after zoning, before civic pulls slabs out)
   yield 'civic';
-  zoneStatePass(THREE, group, meshes, bData, colliders); // state zones: offices, gardens, lawns
-  districtCivicPass(THREE, group, meshes, bData, colliders, hf03Geos.length ? hf03Geos : null); // D2: villa / civic / tower district pass (+ HF03 extra)
-  zoneVillaPass(THREE, group, meshes, bData, colliders); // ZN02: villa zones (embassy + french) before nhà ống
+  yield* zoneStatePass(THREE, group, meshes, bData, colliders); // state zones: offices, gardens, lawns [F8-slice2: generator]
+  yield 0; // [F8-slice] sau zoneStatePass (civic 425ms -> chia be)
+  yield* districtCivicPass(THREE, group, meshes, bData, colliders, hf03Geos.length ? hf03Geos : null); // D2: villa / civic / tower district pass (+ HF03 extra) [F8-slice2: generator]
+  yield 0; // [F8-slice] sau districtCivicPass
+  yield* zoneVillaPass(THREE, group, meshes, bData, colliders); // ZN02: villa zones (embassy + french) before nhà ống [F8-slice2: generator]
+  yield 0; // [F8-slice] sau zoneVillaPass
+  yield* qs07RoofPass(THREE, group, meshes, bData); // QS07: pitched caps on OSM roof:shape buildings (1 draw/tile) before nhà ống [F8-slice2: generator]
   const houses = (yield* houseMeshesGen(THREE, mats, bData, colliders, ctx, hc)) || [];
   for (const m of houses) { faceFront(m); group.add(m); meshes.push(m); }
   for (const m of (yield* districtHousesGen(THREE, mats, bData, hc)) || []) { group.add(m); meshes.push(m); } // Đợt 3 D1: district housing overlays
+  for (const m of (yield* vanmieuMassingGen(THREE, bData, hc)) || []) { group.add(m); meshes.push(m); } // GG01 (WAVE 50a): van mieu corner weathering, <=2 draws
+  for (const m of (yield* vanmieuStreetlifeGen(THREE, bData, hc)) || []) { group.add(m); meshes.push(m); } // GG02 (WAVE 50b): QTG/Van Mieu street life, <=3 draws
   yield 'street';
   if (mats.__street) { // N05fix2: delegate to the per-section generator (yields stA..stH reach runSlices)
     const stOut = yield* mats.__street.tileGen(THREE, mats, data, ctx && ctx.key);
@@ -389,8 +464,24 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   for (const m of buildParkFurniture(THREE, data, ctx)) { group.add(m); meshes.push(m); } // Z12 park furniture (trees/benches/paths in OSM green parks; instanced + shared geo, no faceFront)
   yield 'plots';
   if (mats.__plots) for (const m of mats.__plots.tile(THREE, mats, data, ctx && ctx.key, ctx)) { group.add(m); meshes.push(m); } // B02 plot fills: yard/tree/alley_house instanced per tile, yaw baked in, no faceFront; TR02: ctx carries roadSegs for the alley-house road check
+  yield 0; // [F8-slice] sau __plots.tile (plots 121ms -> chia be)
+  for (const m of pu06(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PU06: Hoa Lo consultation overlay (gate lettering, coils, HV poles, khu C/D + corridors, garden); additive meshes only, no colliders
+  for (const m of ps09Square(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PS09: Ba Dinh square plaza + tree grid; tile-gated to "-4,-2"; 2 merged meshes (+2..3 draws), 0 colliders, noCast paving
+  for (const m of qk09Dknt(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // QK09: DKNT square granite tiles + 2 fountains + 8 planters; tile-gated to "0,0"; 2 merged meshes (+2 draws), 0 colliders, noCast tiles
+  for (const m of qu05Surround(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // QU05: lotus clusters + basin kerb computed from the tile's own OSM water[] rings; tiles "-4,-2"/"-5,-2" only; 1 merged mesh (+1 draw per tile), 0 colliders
+  yield 0; // [F8-slice] sau cluster overlay landmark
   add(roadA, mats.road, true); add(paveA, mats.pave, true); add(railA, mats.rail, true);
   if (data.rail && data.rail.length) for (const m of buildRailway(THREE, data, ctx)) { group.add(m); meshes.push(m); }
+  yield 0; // [F8-slice] sau add+buildRailway
+  for (const m of pw02KinhThien(THREE, ctx && ctx.key)) { group.add(m); meshes.push(m); } // PW02: Điện Kính Thiên (tile -3,-2 only)
+  for (const m of qr03Dongxuan(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // QR03: Dong Xuan wholesale frontage (tile -1,-3 only); 4 merged meshes (+4 draws), 0 colliders
+  for (const m of gy20Morning(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GY20: Dong Xuan morning market life (tile -1,-3 only); 2 merged meshes (+2 draws), 0 colliders
+  for (const m of gj01OperaPlaza(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GJ01: opera plaza wings (tiles 1,0+1,1); <=2 merged meshes, 0 colliders
+  for (const m of gj02TrangTienLife(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GJ02: Trang Tien street life (tile 1,0); 4 merged meshes, 0 colliders
+  for (const m of gx14NhtLife(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GX14: Nguyen Huy Tu street life (tile 1,3 only); 2 merged meshes (+2 draws), 0 colliders
+  for (const m of kb17KimMaAlley(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // KB17: Kim Ma ngach 629/22 life (tile -10,0 only); 2 merged meshes + 2 canvas signs (+4 draws), 0 colliders
+  for (const m of lb03Ngo62(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // LB03: ngo 62 Tran Quy Cap lane dressing (tile -3,0 only); 1 merged mesh + 1 plate quad (+2 draws), 0 colliders
+  yield 0; // [F8-slice] sau cluster landmark pw02..lb03
   add(waterA, mats.water, true); add(greenA, mats.green, true);
   // shared (module-cached) geometries must survive tile unloads
   return { group, geos: meshes.filter((m) => !m.userData.shared).map((m) => m.geometry) };
@@ -540,6 +631,28 @@ export async function buildOsmCity(THREE, opts) {
   const rng = opts.rng || mulberry32(11);
   const lowfx = typeof location !== 'undefined' && new URLSearchParams(location.search).has('lowfx');
   const LOAD_R = lowfx ? 1 : 2, UNLOAD_R = lowfx ? 2 : 3;
+  // [F4/pz14] "dispose ô xa": the UNLOAD_R hysteresis keeps one extra ring resident on top of
+  // the load window — ceiling 5x5=25 tiles at lowfx (window 9), 7x7=49 at full fx (window 25);
+  // a 25-minute walk actually reaches ~12 and ~30-35, and the ring never shrinks afterwards, so
+  // renderer.info grew with distance travelled while fps fell with it (pz14: geo +150%, tex +275%,
+  // ~3000 calls over 25 min). The extra ring starts at 500 m, where FogExp2(0.0013) has washed
+  // out ~34% of the silhouette, ~50% at 620 m and ~82% at 1 km: it buys little visibility for
+  // up to 2.8x the resident set.
+  // Cap the resident set by WORLD DISTANCE too: a tile outside the load window survives only while
+  // the camera is within KEEP_EDGE m of its box, so tiles ahead of the walk stay loaded and the
+  // ones left behind are disposed. KEEP_EDGE is below the guaranteed minimum box distance of the
+  // first ring outside the window (dd == LOAD_R+1 => at least 500 m at lowfx, 1000 m at full fx),
+  // so the rule disposes exactly that ring and nothing closer: the player can never be inside or
+  // within 1 km of an evicted tile (no clip / no fall), and an evicted tile is outside `want`
+  // (dd > LOAD_R) so it is never reloaded until the camera moves => no thrash. Pure function of
+  // camera position (no wall clock) => the PU05 reload-determinism episode still sees the same
+  // resident set for the same path; tiles inside the LOAD_R window are never evicted by this rule.
+  const KEEP_EDGE = lowfx ? 620 : 900;
+  const edgeDist = (rec, cx, cz) => {
+    const dx = Math.max(rec.i * TILE - cx, 0, cx - (rec.i + 1) * TILE);
+    const dz = Math.max(rec.j * TILE - cz, 0, cz - (rec.j + 1) * TILE);
+    return Math.sqrt(dx * dx + dz * dz);
+  };
   const get = (f) => fetch('assets/osm/' + f).then((r) => {
     if (!r.ok) throw new Error('osm: cannot load ' + f + ' (HTTP ' + r.status + ')');
     return r.json();
@@ -556,10 +669,19 @@ export async function buildOsmCity(THREE, opts) {
   try { const ra = await fetch('assets/osm/road_tile_segs.json'); if (ra.ok) roadAsset = await ra.json(); } catch (e) { /* optional asset */ }
   const carrSegs = buildRoadSegs(graph);
   if (roadAsset) addAssetRoads(carrSegs, roadAsset);
+  // QA91 (B5): asset-only index so onRoad() can consult the OSM-truth curved network
+  // (graph.json chords alone miss bulging streets — see the fallback in onRoad below).
+  const roadAssetIdx = roadAsset ? addAssetRoads(makeIdx(), roadAsset) : null;
   setStreetIndex(stData); // street names -> per-street look profiles (profiles.js)
   setRoadGraph(graph); // TR01: feed the road graph to the trunk guard (strict w/2 test)
   setIconData(lmData); // real landmark footprints (tools/osm/landmarks.mjs)
-  const lmx = await buildAllLandmarkX(THREE, opts); // I03: hand-built landmarks hide the stand-ins under them
+  // F7: spawn point lets buildAllLandmarkX place far landmarks from META now and
+  // defer their GEOMETRY to idle slices (they are >300 m-culled at boot anyway).
+  const _sp = nav && nav.spawn;
+  const lmx = await buildAllLandmarkX(THREE, Object.assign({}, opts, {
+    spawnX: _sp && Number.isFinite(_sp.x) ? _sp.x : 0,
+    spawnZ: _sp && Number.isFinite(_sp.z) ? _sp.z : -260,
+  })); // I03: hand-built landmarks hide the stand-ins under them
   const lmxHit = (x, z) => lmx.placed.some((p) => {
     const c = p.collider;
     return x >= c[0][0] && x <= c[1][0] && z >= c[0][2] && z <= c[1][2];
@@ -674,14 +796,36 @@ export async function buildOsmCity(THREE, opts) {
   group.name = 'city-osm';
   const colliders = new SpatialHash(24);
 
+  // [F8/F3 v11fix] Luoi tam giac XZ cho co che chung camera-vs-mesh (CLAUDE
+  // 14:02Z: khong loc ten/loai). [F8 Fix 2] InstancedMesh (kit + decor pool)
+  // duoc expand theo instance vao luoi trong solidray.addGroup -> het Class B
+  // sixSR=0 khi camera nam trong kit mesh.
+  // srCell qua URL (?srCell=8) de probe A/B kich thuoc cell; srCell=0 = tat.
+  // srAdd: microtask — bucketing (~50ms/20k tris) khong goc nhac frame khi stream.
+  const solidRay = (() => {
+    let c = 4;
+    try { const m = /[?&]srCell=(\d*\.?\d+)/.exec(location.search); if (m) c = +m[1]; } catch (_) { /* node */ }
+    if (!(c > 0)) return { cell: 0, stats: { queries: 0, queryMs: 0, hits: 0, buildMs: 0, meshes: 0, tris: 0, cells: 0 }, addGroup() {}, removeGroup() {}, compact() {}, rayHit() { return false; }, contains() { return false; } };
+    // F3 bug#1 (chu tich 04:49Z; F7 solid list 05:05Z): open-foliage meshes
+    // (gx17-trees / lm-tree-* / hf07-willow) are RAY-ONLY in the grid: parity
+    // contains() on open leaf quads false-positives under canopies (corr=null
+    // all 12 ENCL samples), but camera clearance (srClearAt/srRayClear, ruling
+    // CLAUDE 14:02Z: khong loc ten/loai) MUST still see trunks via rayHit —
+    // b281b6dd dropped them from the grid entirely and quick test f3_lt_c2
+    // showed the orbit then lands inside a trunk (enclClip=1, mind=0.001).
+    const NO_SR = /^(lm-tree-|gx17-trees$|hf07-willow$)/;
+    return createSolidRay({ cell: c, rayOnly: (o) => NO_SR.test(o.name || '') });
+  })();
+  const srAdd = (g) => { if (g) queueMicrotask(() => { try { solidRay.addGroup(g); } catch (e) { console.warn('osm_city: solidRay add failed', e && e.message); } }); };
+
   // I03: landmark group + world-AABB colliders. KNOWN-OBB ids (keangnam, ncc,
   // hanoi_museum, my_dinh, military_museum) sit west of the ground edge by
   // design — real coords, documented in landmarks_x/index.js ENTRIES.
-  if (lmx.group) group.add(lmx.group);
+  if (lmx.group) { group.add(lmx.group); srAdd(lmx.group); }
   for (const p of lmx.placed) colliders.add(p.collider[0], p.collider[1], p.collider[2]);
 
   // MP07: metro viaducts 2A (Cat Linh–Ha Dong) + T3 (Nhon–Hanoi), visual only.
-  { const mt = buildMetro(THREE); if (mt) group.add(mt.group); }
+  { const mt = buildMetro(THREE); if (mt) { group.add(mt.group); srAdd(mt.group); } }
 
   // ground plane (world bounds + margin)
   const wb = index.world || { x0: -5000, z0: -5200, x1: 1900, z1: 2100 };
@@ -706,10 +850,30 @@ export async function buildOsmCity(THREE, opts) {
     }
     if (maxx > minx) gridAdd(wGrid, 250, minx, minz, maxx, maxz, w);
   }
+  // v11/F2: the Hoan Kiem islands are DRY land sitting inside the lake ring —
+  // without this carve-out isWater() is true on the island (lake ring #107
+  // fully contains isl0), so the water-net bleeds a rider standing on solid
+  // ground at the Huc-bridge island end. Islands come from landmarks.json
+  // top-level `islands` (same rings buildIcons draws as land).
+  const islGrid = new Map();
+  for (const r of (lmData && lmData.islands) || []) {
+    if (!Array.isArray(r) || !Array.isArray(r[0])) continue;
+    let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
+    for (const p of r) {
+      if (p[0] < minx) minx = p[0]; if (p[0] > maxx) maxx = p[0];
+      if (p[1] < minz) minz = p[1]; if (p[1] > maxz) maxz = p[1];
+    }
+    if (maxx > minx) gridAdd(islGrid, 250, minx, minz, maxx, maxz, r);
+  }
+  islGridRef = islGrid; // v11/F2 r9: tile passes push kind=bridge deck rings in here
   function isWater(x, z) {
     const cell = gridGet(wGrid, 250, x, z);
     if (!cell) return false;
-    for (const w of cell) if (ptInRing(x, z, w.ring)) return true;
+    for (const w of cell) if (ptInRing(x, z, w.ring)) {
+      const ic = gridGet(islGrid, 250, x, z);
+      if (ic) for (const r of ic) if (ptInRing(x, z, r)) return false; // dry island
+      return true;
+    }
     return false;
   }
 
@@ -831,11 +995,13 @@ export async function buildOsmCity(THREE, opts) {
     const nx = -(dz / L), nz = dx / L;
     const yAt = (t) => 0.55 + 2.4 * Math.sin(Math.PI * t) + 0.2; // walkway top
     const bow = L * 0.03;
+    const off = (t) => bow * Math.sin(Math.PI * t);               // F2: bowed centreline — walkway segs must follow the SAME arc the rail colliders use, else the s=-1 rail crosses the vehicle band mid-span and a throttled scooter crawls 0.4-0.9 m/s for 46 m (pz13 STUCK)
     for (let i = 0; i < 12; i++) {                                // walkable arch
       const t0 = i / 12, t1 = (i + 1) / 12;
+      const o0 = off(t0), o1 = off(t1);
       bridgeSegs.push({
-        ax: A[0] + dx * t0, az: A[1] + dz * t0,
-        bx: A[0] + dx * t1, bz: A[1] + dz * t1,
+        ax: A[0] + dx * t0 + nx * o0, az: A[1] + dz * t0 + nz * o0,
+        bx: A[0] + dx * t1 + nx * o1, bz: A[1] + dz * t1 + nz * o1,
         ay: yAt(t0), by: yAt(t1), w: 2.6,
       });
     }
@@ -996,6 +1162,13 @@ export async function buildOsmCity(THREE, opts) {
         if (segDist2(x, z, a.x, a.z, b.x, b.z).d2 < hw * hw) return true;
       }
     }
+    // QA91 (B5): graph.json stores several curving streets as ONE straight chord
+    // (ma-may edge (46.5,-800.4)-(91.8,-742.7): the drawn road bulges 16.3 m off it),
+    // so a pedestrian on the drawn carriageway reads off-road and loses the vehicle
+    // exemption. road_tile_segs.json (TR02 asset, fetched above) carries the OSM-truth
+    // curved network; consult it with the same +0.5 m kerb margin. OPTIONAL asset:
+    // without it the behaviour is unchanged.
+    if (roadAssetIdx && depthIn(roadAssetIdx, x, z).d >= -0.5) return true;
     return false;
   }
   const cumLen = [];
@@ -1037,6 +1210,13 @@ export async function buildOsmCity(THREE, opts) {
     // deck (ramp climbs are incremental, gate stays open); consumers passing
     // UNDER a grade-crossing deck stay on the ground instead of snapping up.
     if (y !== null && (y0 === undefined || Math.abs(y0 - y) <= 2.5)) return y;
+    // BUG#3 longbien-sunk: the N09 islet dyke (river_isle.js) is drawn up to
+    // 1.22 m but merged with no collider, so the player sank into it at Cau
+    // Long Bien (611,-1611). Follow the drawn surface instead, same DR13 gate.
+    if (nav && typeof nav.isleY === 'function') {
+      const iy = nav.isleY(x, z);
+      if (iy > 0 && (y0 === undefined || Math.abs(y0 - iy) <= 2.5)) return iy;
+    }
     return 0;
   }
   function shoreNear(x, z) {
@@ -1050,6 +1230,33 @@ export async function buildOsmCity(THREE, opts) {
           bd = r.d2;
           bx = ring[i][0] + (ring[i + 1][0] - ring[i][0]) * r.t;
           bz = ring[i][1] + (ring[i + 1][1] - ring[i][1]) * r.t;
+        }
+      }
+    }
+    // GT04 (BUGS.md L9): the point found above sits ON the waterline, and
+    // isWater() still counts it as water, so the player water net
+    // (30_player.js:981-1005) re-fires every step: -10 hp each time, the
+    // "push ashore" never leaves the water, death respawns back in the same
+    // spot -> drowning loop + softlock. Hand back a DRY point instead:
+    // nearest radius first, and the spot 1.5 m beyond it must be dry too so
+    // the player is not left on a 0.5 m sliver. Water wider than 25 m keeps
+    // the old behaviour (no dry spot within range).
+    // F2/pz13 (2026-12-13): exactly ON the ring the crossing-number test is
+    // ambiguous — isWater(bx,bz) can return FALSE, which skipped the fan and
+    // handed back the input point itself (probe: shoreNear(81.03,-139.98) ->
+    // (81.0,-140.0), 0.03 m away; the water net re-fired every frame ->
+    // drown loop). Run the fan whenever the INPUT is water too, so a bail
+    // from a waterline point still lands dry.
+    if (isWater(x, z) || isWater(bx, bz)) {
+      fan: for (const r of [1, 2, 3, 5, 8, 12, 18, 25]) {
+        for (let a = 0; a < 16; a++) {
+          const ang = (a * Math.PI) / 8;
+          const cx = bx + Math.cos(ang) * r, cz = bz + Math.sin(ang) * r;
+          if (!isWater(cx, cz) &&
+            !isWater(cx + Math.cos(ang) * 1.5, cz + Math.sin(ang) * 1.5)) {
+            bx = cx; bz = cz;
+            break fan;
+          }
         }
       }
     }
@@ -1081,16 +1288,21 @@ export async function buildOsmCity(THREE, opts) {
 
   const street = makeStreetKit(THREE, mats, TX, { lowfx, pois, lmRings: lmAllRings, mouths: mouthNodes }); // MP13 mouths
   group.add(street.life);
+  try { const civ = createPy11Civics(THREE); if (civ && civ.group) group.add(civ.group); } catch (e) { /* PY11 cosmetic */ }
+  try { const rh = createRh01Corner(THREE); if (rh && rh.group) group.add(rh.group); } catch (e) { /* RH01 cosmetic */ }
+  try { const rl = createRl01Evening(THREE); if (rl && rl.group) group.add(rl.group); } catch (e) { /* RL01 cosmetic */ }
+  try { const rp3 = createRp03Corner(THREE); if (rp3 && rp3.group) group.add(rp3.group); } catch (e) { /* RP03 cosmetic */ }
   // I02/I06 runtime decor builder: placement is prebaked offline (tools/
   // bake_decor_tiles.mjs -> assets/osm/decor_tiles/<i>_<j>.json), so preload is
   // free and each tile fetches its one decor file as it streams in. Tiles built
   // before their data arrives get a defer() push-in below (props-only, no
   // teardown); tiles built after read decor synchronously via the buildTileMeshes hook.
-  const decor = makeDecorKit(THREE);
+  const decor = makeDecorKit(THREE, { roadAsset }); // AU11: baked ground decor standing on a wide carriageway is cleared at load (tile-road asset = render truth)
   mats.__decor = decor;
   group.add(decor.poolGroup); // N04: cross-tile decor pool (one InstancedMesh per kind, distance-culled)
   decor.preload().catch(() => { /* prebake kit never rejects; safety only */ });
   hf04Wire(decor, stData); // HF04: tea stalls/bike rows/pho carts (oq+alleys), fences+guards around Lăng; no-op if stData missing
+  at12Wire(decor, stData); // AT12: morning breakfast vendors on Hang Ga / Hang Bông (gánh + bánh cuốn stall + xôi cart); no-op if stData missing
 
   // B02 runtime plot-fill builder: same fire-and-forget pattern as decor. When preload
   // completes, fills are added in place to already-loaded tiles (props-only pop-in, no
@@ -1195,7 +1407,8 @@ export async function buildOsmCity(THREE, opts) {
       const kitP = buildHouseKit(THREE, mats, data, tileCols, { key, lmRings, graph });
       if (booting) {
         const kit = await kitP;
-        if (kit && kit.meshes) for (const m of kit.meshes) built.group.add(m);
+        rec.kit = kit; // [PU05-fix2] keep for the canonical rebuild episode
+        if (kit && kit.meshes) for (const m of kit.meshes) { m.userData.pu05kit = true; built.group.add(m); }
         // HF05: the kit's merged per-tile geometry is NOT shared — register it for
         // unloadTile's dispose (rec.geos = built.geos below picks it up).
         if (kit && kit.geos) built.geos = built.geos.concat(kit.geos);
@@ -1206,9 +1419,18 @@ export async function buildOsmCity(THREE, opts) {
         kitP.then((kit) => {
           kitPending--;
           const r0 = tiles.get(key);
-          // stale (unloaded/reloaded/failed): cached geos stay shared, mesh GCs
-          if (!r0 || r0.dead || !r0.loaded || !r0.group || r0.kitGen !== gen) return;
+          // stale (unloaded/reloaded/failed). HF05: the merged kit geometry is
+          // PER-TILE, not module-cached, so no one else can dispose it — free it
+          // here instead of leaking one geometry (+ its instance buffers) per
+          // orphaned kit build. A newer load for the same key builds its own kit.
+          if (!r0 || r0.dead || !r0.loaded || !r0.group || r0.kitGen !== gen) {
+            if (kit && kit.meshes) for (const m of kit.meshes) { if (m.isInstancedMesh) m.dispose(); }
+            if (kit && kit.geos) for (const g of kit.geos) g.dispose();
+            return;
+          }
+          r0.kit = kit; // [PU05-fix2] keep for the canonical rebuild episode
           if (kit && kit.meshes) for (const m of kit.meshes) {
+            m.userData.pu05kit = true;
             if (lodOn) { // prepTile + lod.mark parity for a late attach
               m.castShadow = !(m.userData && m.userData.noCast);
               m.receiveShadow = true;
@@ -1216,13 +1438,18 @@ export async function buildOsmCity(THREE, opts) {
             }
             r0.group.add(m);
           }
+          srAdd(r0.group); // [F8/F3] kit den sau (streaming): chi index cac mesh moi
           // HF05: same dispose registration as the boot path — r0.geos is the
           // live rec.geos array (the LOD filter above may have replaced it, so
           // read it through the record, not from built).
           if (kit && kit.geos && r0.geos) r0.geos.push(...kit.geos);
         }, (e) => { kitPending--; console.warn('osm_city: kit attach failed', key, e && e.message); });
       }
-      const ch = lodOn ? chunkGroup(THREE, built.group, CHUNK) : { added: [], removed: [] };
+      // F6: chunk ALWAYS (not only ?osmlod=1) — tile-spanning merged meshes (zn02-villa,
+      // house merges) never frustum-cull, so every loaded tile costs its full triangle
+      // count each frame. 125 m cells restore frustum culling; kit meshes stay whole
+      // because the PU05 episode rebuilds them by identity (userData.pu05kit).
+      const ch = chunkGroup(THREE, built.group, CHUNK, (m) => !!(m.userData && m.userData.pu05kit));
       if (ch.removed.length) {
         const gone = new Set(ch.removed);
         built.geos = built.geos.filter((g) => !gone.has(g)).concat(ch.added);
@@ -1233,6 +1460,7 @@ export async function buildOsmCity(THREE, opts) {
       rec.group = built.group; rec.geos = built.geos;
       built.group.userData.tileKey = key; // I02 test/debug: per-tile decor checks (i02_decor_test)
       group.add(rec.group);
+      srAdd(rec.group); // [F8/F3] index tile meshes (kit-boot + LotteApron da trong built.group)
       rec.loaded = true; loadedKeys.add(key);
       // I06: this tile's baked decor file may still be in flight — defer() pushes
       // the meshes in when it lands (guards: tile still loaded, decor not added yet)
@@ -1241,6 +1469,7 @@ export async function buildOsmCity(THREE, opts) {
         if (!r || !r.loaded || !r.group) return;
         if (r.group.children.some((c) => c.userData && c.userData.decor)) return;
         for (const m of ms) { m.visible = r.near !== false; r.group.add(m); }
+        srAdd(r.group); // [F8/F3] decor den sau: idempotent, chi mesh moi duoc index
       });
     } catch (e) {
       console.warn('osm_city: tile load failed', key, e && e.message);
@@ -1253,6 +1482,7 @@ export async function buildOsmCity(THREE, opts) {
     if (!rec || !rec.loaded) return;
     if (rec.group) {
       group.remove(rec.group);
+      solidRay.removeGroup(rec.group); // [F8/F3] danh dau chet truoc khi dispose geometry
       // instanced dressing owns per-tile instanceMatrix/instanceColor buffers
       rec.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
     }
@@ -1262,9 +1492,127 @@ export async function buildOsmCity(THREE, opts) {
     if (mats.__street) mats.__street.release(key);
     if (mats.__decor) mats.__decor.release(key); // I02: instance buffers freed by the traverse above
     if (mats.__plots) mats.__plots.release(key); // B02: instance buffers freed by the traverse above; shared geos survive
-    rec.loaded = false; loadedKeys.delete(key); rec.group = null; rec.geos = null;
+    recentPruneKey(key); // [PU05-fix2] a dead tile must not leave Z06 seam entries behind
+    rec.kit = null; rec.loaded = false; loadedKeys.delete(key); rec.group = null; rec.geos = null;
+  }
+  // [PU05-fix2] kit determinism. The Z06 seam memory in house_kit_build.js (RECENT)
+  // accumulates in BUILD order: cold boot builds the 3x3 through nine concurrent
+  // loadTile calls (interleaved at their await points), a teleport round trip rebuilds
+  // in stream arrival order — the same resident set then yields different reroll/skip
+  // outcomes (~110-collider delta + ±1 run-to-run jitter; test31 reload-deterministic).
+  // Fix: a mass unload (>= 3 tiles in one streamTo call — the normalization ring flush
+  // or a teleport) arms a one-shot episode; at the next quiescence it prunes RECENT and
+  // rebuilds every resident kit in canonical tile-key order, so both paths converge on
+  // identical placements. Old kit meshes/geos/colliders are dropped per tile by
+  // identity (gate runs have lodOn=false, so no chunk re-parenting; osmlod=1 skips).
+  // kitPending is held > 0 for the WHOLE episode so QUIET gates can't sample mid-run.
+  let pu05Ep = false, pu05EpRun = false;
+  let pu05EpFires = 0, pu05EpTiles = 0, pu05EpDrop = 0; // [PU05] episode diagnostics (tileStats)
+  const pu05KeyCmp = (a, b) => {
+    const p = a.split(','), q = b.split(',');
+    return (+p[0] - +q[0]) || (+p[1] - +q[1]);
+  };
+  async function pu05Episode() {
+    if (pu05EpRun || lodOn) return;
+    pu05EpRun = true; kitPending++; pu05EpFires++;
+    try {
+      recentPruneAll();
+      const keys = Array.from(loadedKeys).sort(pu05KeyCmp);
+      pu05EpTiles = keys.length;
+      for (const key of keys) {
+        const rec = tiles.get(key);
+        if (!rec || !rec.loaded || rec.dead || rec.loading) continue;
+        const kit = rec.kit;
+        rec.kit = null;
+        if (kit) {
+          for (const m of kit.meshes || []) {
+            if (m.isInstancedMesh) m.dispose();
+            if (m.parent) m.parent.remove(m);
+          }
+          if (kit.geos && rec.geos) {
+            const ks = new Set(kit.geos);
+            rec.geos = rec.geos.filter((g) => !ks.has(g));
+            for (const g of kit.geos) g.dispose();
+          }
+          if (kit.cols && rec.cols) {
+            const kset = new Set(kit.cols);
+            // [PU05-fix2b] splice alone left the old kit colliders LIVE in the spatial
+            // hash and non-null in colliders.items (tileStats().colliders counts those,
+            // collision queries hash those) -> every episode leaked its whole kit set
+            // (~2416 items over 25 tiles; gate pu05t31a9 measured it as the +2386 delta).
+            // removeColliders is the unloadTile-proven removal (nulls items + clears cells).
+            const drop = rec.cols.filter((c) => kset.has(c));
+            pu05EpDrop += drop.length;
+            removeColliders(colliders, drop);
+            for (let x = rec.cols.length - 1; x >= 0; x--) if (kset.has(rec.cols[x])) rec.cols.splice(x, 1);
+          }
+        }
+        const cols = rec.cols || [];
+        rec.cols = cols;
+        const tc = Object.create(colliders);
+        tc.add = (a, b, poly) => {
+          const r0 = tiles.get(key);
+          if (!r0 || r0.dead || r0.cols !== cols) return null;
+          const it = colliders.add(a, b, poly); cols.push(it); return it;
+        };
+        const [data] = await Promise.all([get(rec.file), houseKitReady()]);
+        for (const r of data.roads || []) { // same road-width normalization loadTile applies pre-kit
+          if (RENDER_ONLY.has(r.cls) || r.cls === 'service' || r.cls === 'pedestrian' || r.pts.length < 2) continue;
+          const m = r.pts.length >> 1, a = r.pts[m - 1], b = r.pts[m];
+          const w = roadWidthAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+          if (w) r.width = w;
+        }
+        const kit2 = await buildHouseKit(THREE, mats, data, tc, { key, lmRings, graph });
+        if (rec.dead || !rec.loaded) continue; // unloaded mid-build: the wrapper nulled the adds
+        if (kit2 && kit2.meshes) for (const m of kit2.meshes) { m.userData.pu05kit = true; rec.group.add(m); }
+        if (kit2 && kit2.meshes) srAdd(rec.group); // [F8/F3] PU05 rebuild: index kit moi
+        if (kit2 && kit2.geos && rec.geos) rec.geos.push(...kit2.geos);
+        rec.kit = kit2;
+      }
+    } catch (e) {
+      console.warn('osm_city: pu05 kit episode failed', e && e.message);
+    } finally {
+      kitPending--; pu05EpRun = false;
+    }
   }
   let lastCI = null, lastCJ = null; // [qa17-stream] previous streamed tile (teleport burst)
+  // [PU05] BUGS.md test31: cold boot streams the LOAD_R window around the BOOT camera
+  // tile; when the camera attaches to the player it can sit in a DIFFERENT tile (spawn
+  // (136,1): boot cam (0,3,10) -> tile (0,0), attached cam (137,-4) -> tile (0,-1)).
+  // The boot window's far row then sits at dd=3 = UNLOAD_R, which never unloads
+  // (3 > 3 is false) and is never reloaded after a teleport round trip (3 > LOAD_R),
+  // so cold boot keeps 30 tiles/16723 colliders while the round trip settles at
+  // 25/14341 — both deterministic, both stable, but different. Fix: after the first
+  // camera-tile change (the boot->attach transition), keep unloading tiles outside
+  // the canonical LOAD_R window until every queued/inflight load has landed, so all
+  // states converge to the settled window. UNLOAD_R hysteresis is untouched for all
+  // later movement; only the one-time boot residue is normalized away.
+  let pu05Moved = false, pu05Norm = true;
+  // [F11-jumpcut B] deferred unloads: a teleport used to dispose the whole ring
+  // in ONE streamTo call (row-7 pass0 dt=8283 ms single frame, dLoad -21,
+  // dCols -6042). Queue the tiles and drain UNLOAD_PER_FRAME per frame in
+  // update(); the quiescence checks below wait for the queue, so the kit
+  // episode never rebuilds a tile that is about to be disposed. A tile whose
+  // distance verdict changed while queued (camera moved back inside the
+  // window) is dropped from the queue and stays resident — no thrash.
+  const unloadQ = new Set();
+  const UNLOAD_PER_FRAME = 2;
+  let lastCX = 0, lastCZ = 0;
+  function drainUnloads() {
+    if (!unloadQ.size) return false;
+    let did = false, n = 0;
+    for (const k of Array.from(unloadQ)) {
+      if (n >= UNLOAD_PER_FRAME) break;
+      const rec = tiles.get(k);
+      if (!rec || !rec.loaded || rec.dead) { unloadQ.delete(k); continue; }
+      const dd = Math.max(Math.abs(rec.i - lastCI), Math.abs(rec.j - lastCJ));
+      const ringOut = dd > UNLOAD_R;
+      const farOut = !ringOut && dd > LOAD_R && edgeDist(rec, lastCX, lastCZ) > KEEP_EDGE;
+      unloadQ.delete(k);
+      if (ringOut || farOut) { unloadTile(k); did = true; n++; } // else: keep resident (camera moved back)
+    }
+    return did;
+  }
   function streamTo(cx, cz) {
     const ci = Math.floor(cx / TILE), cj = Math.floor(cz / TILE);
     const want = [];
@@ -1283,14 +1631,27 @@ export async function buildOsmCity(THREE, opts) {
     // LOAD_R/UNLOAD_R are untouched: resident tile count, draw calls and tris
     // do not change — only how fast the backlog drains.
     const jump = lastCI === null ? 0 : Math.max(Math.abs(ci - lastCI), Math.abs(cj - lastCJ));
-    lastCI = ci; lastCJ = cj;
+    lastCI = ci; lastCJ = cj; lastCX = cx; lastCZ = cz; // [F11-jumpcut] drain re-checks distance vs these
+    if (jump > 0) pu05Moved = true; // [PU05] camera changed tile (boot->attach or a teleport)
+    if (jump >= 3) pu05Ep = true; // [PU05-fix3] teleport-scale jump arms the episode even when the far side loaded nothing: the gate tp-backs before the far window settles, so the pu05Un>=3 arm below never fires on the return leg and the reload keeps its inline (jittered) kits — gate pu05t31a9b measured -158 instead of the canonical -30; probe pu05aft9a BACK=14581=cold-30 proves the canonical rebuild is the target. Walking (jump=1/tick) never arms: UNLOAD_R hysteresis untouched.
     const burst = jump >= 3 || isWater(cx, cz);
     let budget = burst ? want.length : Math.max(2, 6 - inflight);
-    for (const w of want) { if (budget <= 0) break; budget--; loadTile(w.k); }
+    let pu05Left = 0; // [PU05] want-items the budget did not start this call
+    for (const w of want) { if (budget <= 0) { pu05Left++; continue; } budget--; loadTile(w.k); }
+    let pu05Un = 0; // [PU05-fix2] ring unloads queued this call — a mass unload arms the kit episode
     for (const k of Array.from(loadedKeys)) {
       const rec = tiles.get(k);
       const dd = Math.max(Math.abs(rec.i - ci), Math.abs(rec.j - cj));
-      if (dd > UNLOAD_R) { unloadTile(k); continue; }
+      // [F4] ring hysteresis (dd > UNLOAD_R), the one-shot boot->attach ring flush, OR: outside
+      // the load window AND its box farther than KEEP_EDGE m => dispose instead of keep resident.
+      // The distance rule is deliberately NOT counted in pu05Un: it fires a tile or two at a time
+      // while walking, and >= 3 unloads in one call arms the canonical kit episode (prune RECENT +
+      // rebuild every resident kit) — that would turn each tile crossing into a full-kit rebuild
+      // hitch, the opposite of the perf goal. Mass unloads (ring flush, teleport) still count, so
+      // the PU05 invariant "any mass unload => canonical rebuild" is untouched.
+      const ringOut = dd > UNLOAD_R || (pu05Norm && pu05Moved && dd > LOAD_R);
+      const farOut = !ringOut && dd > LOAD_R && edgeDist(rec, cx, cz) > KEEP_EDGE;
+      if (ringOut || farOut) { unloadQ.add(k); if (ringOut) pu05Un++; continue; } // [F11-jumpcut] defer dispose to drainUnloads; pu05Un arming unchanged
       // street dressing (signs, shopfronts, balconies, tanks) only on the 3x3 tiles
       // around the camera: it is most of the triangles and invisible from afar
       const near = dd <= 1;
@@ -1304,6 +1665,33 @@ export async function buildOsmCity(THREE, opts) {
           m.castShadow = near && m.userData.cast0;
         }
       }
+    }
+    // [F8/RET_CAP] deterministic resident cap (DU YET DP 06:16Z/06:19Z, row-7 rescue):
+    // UNLOAD_R hysteresis + farOut (TILE=500 => a ring-3 box is always >= 1000 m from the
+    // camera window > KEEP_EDGE 900 m) already keep the steady-state resident set at the
+    // LOAD_R window (25 tiles at full fx); this cap only fires on transient landings that
+    // outlive a camera move (tiles that entered loadedKeys after the window left them).
+    // Evict the farthest excess, never inside the window (F4 no-thrash invariant: an evicted
+    // tile is outside `want`, so it is not reloaded until the camera moves), farOut-style:
+    // NOT counted in pu05Un, so a cap trim never arms the kit episode.
+    const RET_CAP = 26;
+    if (loadedKeys.size > RET_CAP) {
+      const excess = loadedKeys.size - RET_CAP;
+      const over = [];
+      for (const k of loadedKeys) {
+        const rec = tiles.get(k);
+        const dd = Math.max(Math.abs(rec.i - ci), Math.abs(rec.j - cj));
+        if (dd > LOAD_R) over.push({ k, dd });
+      }
+      over.sort((a, b) => b.dd - a.dd);
+      for (let n = 0; n < excess && n < over.length; n++) unloadQ.add(over[n].k); // [F11-jumpcut] cap trims defer too (still not counted in pu05Un)
+    }
+    // [PU05] normalization done once the camera has changed tile and every queued /
+    // inflight load has landed: resident set = canonical LOAD_R window, both states equal.
+    if (pu05Norm && pu05Moved && inflight === 0 && pu05Left === 0 && unloadQ.size === 0) { pu05Norm = false; pu05Ep = true; } // [PU05-fix2 + F11-jumpcut] norm completion also arms the episode: the full-fx boot block (3x3 at tile (0,0)) is a subset of the settled want window, so the ring flush unloads nothing and the pu05Un arm below would never fire on the cold path. unloadQ drain must finish first: norm must not complete over still-queued unloads
+    if (pu05Un >= 3) pu05Ep = true; // [PU05-fix2] mass unload (ring flush / teleport) arms the episode
+    if (pu05Ep && !pu05EpRun && !pu05Norm && inflight === 0 && kitPending === 0 && pu05Left === 0 && unloadQ.size === 0) { // [F11-jumpcut] never rebuild kits over tiles still queued for dispose
+      pu05Ep = false; pu05Episode(); // fire-and-forget; holds kitPending for the whole run
     }
   }
   // LOD off: the 3x3 near window is tile-granular (up to ~1 km at the corners),
@@ -1337,29 +1725,34 @@ export async function buildOsmCity(THREE, opts) {
   // [n03] landmarks_x: hard distance cull — hide lmx_* landmark groups beyond
   // LMX_R m (N03 task: cull landmarks beyond 300 m). Hysteresis band (show
   // < LMX_SHOW_R, hide > LMX_R) avoids per-frame flip-flop at the boundary.
-  // group.children order is aligned with lmx.placed (same success loop in
-  // buildAllLandmarkX); placed[i].x/z are world coords (lmx group sits at the
-  // osm root origin). Tradeoff: distant skyline silhouettes (>300 m) no
-  // longer render — N03 directive; colliders/physics unaffected.
+  // F7: cull reads placed[i].group (null until geometry is built — far landmark
+  // geometry is deferred to idle slices by buildAllLandmarkX/deferred());
+  // placed[i].x/z are world coords (lmx group sits at the osm root origin).
+  // Tradeoff: distant skyline silhouettes (>300 m) no longer render — N03
+  // directive; colliders/physics unaffected.
   const LMX_R = 300, LMX_SHOW_R = 260;
+  // F7: iterate placed[] via p.group (F7 defers far geometry, so group.children
+  // is no longer order-aligned with placed; p.group is null until built).
   function cullLandmarkX(cx, cz) {
     if (!lmx.group) return;
-    const ch = lmx.group.children, pl = lmx.placed;
-    const n = Math.min(ch.length, pl.length);
-    for (let i = 0; i < n; i++) {
-      const dx = pl[i].x - cx, dz = pl[i].z - cz;
+    for (const p of lmx.placed) {
+      const g = p.group;
+      if (!g) continue;
+      const dx = p.x - cx, dz = p.z - cz;
       const d2 = dx * dx + dz * dz;
-      if (ch[i].visible) { if (d2 > LMX_R * LMX_R) ch[i].visible = false; }
-      else if (d2 < LMX_SHOW_R * LMX_SHOW_R) ch[i].visible = true;
+      if (g.visible) { if (d2 > LMX_R * LMX_R) g.visible = false; }
+      else if (d2 < LMX_SHOW_R * LMX_SHOW_R) g.visible = true;
     }
   }
 
   let lastStream = -99;
   let phoCo = null; // PC01: set in the global block below, streamed from update()
+  let at02 = null; // AT02: fixed single shop, always registered (update() culls by distance)
   let booting = true, lastBuild = 0;
   const buildQ = [];
   function update(h, t, camPos) {
-    if (buildQ.length) { // release one queued tile build per ~frame (real time)
+    const drained = drainUnloads(); // [F11-jumpcut B] deferred teleports: <=2 unloads/frame, every frame (not 0.35 s throttled)
+    if (buildQ.length && !drained) { // release one queued tile build per ~frame (real time); [F11-jumpcut] pause builds on an unload frame so the two sync costs never stack
       const now = performance.now();
       // [qa17-stream] 30 ms hitch guard stays for heavy tiles; right after a cheap
       // build (< 12 ms — water/bridge tiles) catch up at 16 ms ≈ one 60 fps frame
@@ -1371,10 +1764,12 @@ export async function buildOsmCity(THREE, opts) {
     lastStream = t;
     streamTo(camPos.x, camPos.z);
     if (phoCo) phoCo.update(camPos.x, camPos.z, t); // PC01: 400 m load / 550 m unload
+    if (at02) at02.update(camPos.x, camPos.z, t); // AT02: proximity toast + 600 m visibility
     group.updateMatrixWorld();
     lod.update(camPos.x, camPos.z);
     if (!lodOn) cullDetail(camPos.x, camPos.z);
     cullLandmarkX(camPos.x, camPos.z); // [n03] 300 m landmark cull
+    if (lmx.deferred) lmx.deferred(camPos.x, camPos.z, 30); // F7: build far landmark geometry in idle slices
     if (mats.__decor && mats.__decor.poolSync) mats.__decor.poolSync(camPos.x, camPos.z); // N04: pool membership = distance cull (both lod modes)
     if (mats.__street) mats.__street.tick(camPos.x, camPos.z, t);
     driveNight(nightU.winNight.value); // lamp globes follow the same night factor
@@ -1395,13 +1790,18 @@ export async function buildOsmCity(THREE, opts) {
     const glob = new THREE.Group();
     glob.name = 'osm-global';
     glob.add(buildPark09(THREE)); // CV09: 4 gardens — paths, beds, trees, benches, boards
+    glob.add(buildAt13(THREE, colliders)); // AT13 (WAVE 25): French-villa restaurant + garden terrace (static, 8 draws)
     glob.add(buildScenery({ THREE, TX, nav, colliders }));
     glob.add(buildIcons(THREE, colliders, { isWater, deckY: (x, z) => bridgeYAt(x, z) }));
     glob.add(buildPlaces(THREE, colliders));
     glob.add(buildStreetLamps(THREE, nearestRingTo(nav, -12, -206, 700, 30000)).group); // OQ + lake-ring lamps: 2 instanced meshes
+    glob.add(buildPr11Cables(THREE, { isWater, groundY, colliders }).group); // PR11: 4 instanced meshes (poles / cables / xfmr / cabinets)
+    glob.add(buildRg06CotCo(THREE, { isWater, groundY })); // RG06: 3 draws — walls mesh + trunk IM + canopy IM
     glob.add(buildPark(THREE)); // CV02: embankment, promenade, trees, benches, lamps, board
     glob.add(buildPark1(THREE)); // CV01: curbs, promenade, railing, trees, benches, board
     glob.add(buildParkCv04(THREE).group); // WAVE 8 CV04: Hồ Xã Đàn park furniture
+    glob.add(buildPt08(THREE).group); // PT08: silk strip — awnings, fabric, mannequins, lanterns
+    glob.add(buildGp03(THREE, { groundY }).group); // GP03 WAVE 65: sign band + giàn phơi + sấu + national flags
     glob.add(buildParks5(THREE)); // CV05: footpaths, trees, benches, lamps, railing, boards
     glob.add(buildPark6(THREE)); // CV06 (fp3) WAVE 8: four flower gardens
     glob.add(buildPark07(THREE)); // CV07: curb, promenade, entrance paths, trees, benches, lamps, boards
@@ -1410,23 +1810,38 @@ export async function buildOsmCity(THREE, opts) {
     glob.add(buildPark12(THREE)); // CV12: curb, promenade, entrance paths, trees, benches, lamps, boards
     glob.add(buildPark13(THREE)); // CV13 (fp3) WAVE 8: four flower gardens
     glob.add(buildPark14(THREE)); // CV14 (fp7) WAVE 8: Vườn hoa Yersin flower garden
+    glob.add(buildPs04Cafes(THREE, { isWater, groundY, colliders }).group); // PS04: Nhà Thờ + Nhà Chung cafe rows (5 IMs, map-wide static)
+    glob.add(buildRF02DongXuan(THREE, { isWater, groundY }).group); // RF02: Dong Xuan market surroundings (1 IM, map-wide static)
     glob.updateMatrixWorld(true);
-    if (lodOn) {
+    { // F6: chunk glob always (frustum culling for map-wide merges); distance culling stays opt-in
       const ch = chunkGroup(THREE, glob, CHUNK * 1.6); // global merged passes span the whole map
       for (const g of ch.removed) g.dispose();
-      lod.mark(glob, { noFar: true }); // landmarks stay on the skyline
-      lod.add('global', glob);
+      if (lodOn) {
+        lod.mark(glob, { noFar: true }); // landmarks stay on the skyline
+        lod.add('global', glob);
+      }
     }
     group.add(glob);
+    srAdd(glob); // [F8/F3] Fix 3a: osm-global (places/parks/scenery/icons/lamps/cables) truoc day BLIND voi solidray -> camera dat xuyen nha places khi walk (walkmstd2 214,788.3 osm-places 0.012m); microtask chay sau chunkGroup@1687, lod chi toggle visible (lod.js:157) nen khong stale; IM trong glob static tu boot
     group.add(buildFarSkyline(THREE, { isWater, groundY, colliders, roadCheck: (x, z, half) => nearRoad(x, z, half) })); // E02: past loaded tiles; AU10 roadCheck
+    group.add(buildPs08Citadel(THREE, lmData)); // PS08 (WAVE 21): citadel detail on the OSM rings; static like E02; +<=3 draws, no colliders
     // PC01 (WAVE 18): Old Quarter registry root — NOT inside glob (dynamic, streamed)
     phoCo = initPhoCo({ THREE, colliders, isWater, groundY, removeColliders });
     group.add(phoCo.root);
+    // AT07 (WAVE 25): static lake-side café balconies — merged, 3 draws, no colliders
+    group.add(buildAt07LakeCafes(THREE).group);
+    const pl08 = buildPl08PickupSpots(THREE); // PL08 (WAVE 32): pickup-spot kerb rows (static)
+    group.add(pl08.group);
+    const pn02 = buildPn02CycloStands(THREE); // PN02 (WAVE 34): parked cyclo rows (static)
+    group.add(pn02.group);
+    at02 = initAt02({ THREE, colliders, isWater, groundY }); // AT02 (WAVE 25): Ngu Xa food lane
+    group.add(at02.root);
   }
 
   const lightsPoles = mp11SignalPoles(nodes, edges); // MP11 (WAVE 17)
   return {
     group, colliders, mats,
+    solidRay, // [F8/F3] luoi tam giac XZ cho camera-vs-mesh (rayHit/contains/stats)
     liftStats, // [mp05] bridge lift-gate counters
     osm: createLookup({ lm: lmData, st: stData, nearest, groundY }), // place()/street() lookup
     roads: { nodes, edges, rings: d.rings || [], nearest, randomPoint, onRoad },
@@ -1440,6 +1855,7 @@ export async function buildOsmCity(THREE, opts) {
     lod,
     setQuality(q) { lod.setLevel(q === 'auto' ? (lowfx ? 'low' : 'med') : q); lastStream = -99; },
     tileStats: () => ({ loaded: loadedKeys.size, total: tiles.size, loading: inflight,
+      pu05Moved, pu05Norm, pu05EpFires, pu05EpTiles, pu05EpDrop, // PU05: normalization + episode state (probe gate)
       colliders: colliders.items.reduce((n, it) => n + (it ? 1 : 0), 0),
       builds: buildMs.length, buildMsMax: Math.round(Math.max(0, ...buildMs)),
       buildMsAvg: buildMs.length ? Math.round(buildMs.reduce((a, b) => a + b, 0) / buildMs.length) : 0, kitPending,
@@ -1449,7 +1865,11 @@ export async function buildOsmCity(THREE, opts) {
     createAddons(ctx) {
       const out = [];
       for (const [id, mk] of [['osmmap', createMinimap], ['osmsigns', createStreetSigns],
-        ['osmtl', createTrafficLights]]) {
+        ['pw10sh', createPw10Shophouses], ['pr12signs', createPr12Signs], ['ps05market', createPs05Market], ['pu12food', createPu12Food], ['osmtl', createTrafficLights], ['pm02j', createPm02Junctions], ['gi03signs', createGi03Signs], ['gq02vm', createGq02VanMieu], ['gx62signs', createGx62Signs]]) {
+        try { const a = mk(ctx); if (a) { a.id = a.id || id; out.push(a); } }
+        catch (e) { console.warn('[osm] addon off:', id, '-', e.message); }
+      }
+      for (const [id, mk] of [['at06cafe', createAt06Cafe]]) { // AT06
         try { const a = mk(ctx); if (a) { a.id = a.id || id; out.push(a); } }
         catch (e) { console.warn('[osm] addon off:', id, '-', e.message); }
       }
@@ -1457,6 +1877,7 @@ export async function buildOsmCity(THREE, opts) {
     },
     dispose() {
       for (const k of Array.from(loadedKeys)) unloadTile(k);
+      unloadQ.clear(); // [F11-jumpcut] teardown: no stale queue entries
       nightGlobes.length = 0; // lamps + lakeside globes die with the layer
     },
   };

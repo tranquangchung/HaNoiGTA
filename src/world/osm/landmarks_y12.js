@@ -11,7 +11,7 @@
 const G12 = {
   pave: 0xb0aa9c, paveB: 0x9f998c, curb: 0x77726a, path: 0xcac4b4,
   brick: 0x94503a, brickDk: 0x7d4433, lawn: 0x4f8a3c, lawnDk: 0x3f7a35,
-  trunk: 0x5a4330, leaf: 0x4f8a3c,
+  trunk: 0x4a3828, leaf: 0x4f8a3c, leafDk: 0x3f7331, leafLt: 0x5d9a46,
 };
 
 function y12Grounds(S, T, cx, cz, R) {
@@ -63,16 +63,41 @@ function y12Grounds(S, T, cx, cz, R) {
     const a = k * Math.PI / 2;
     box(3.0, 0.14, 5.3, Math.sin(a) * (R + 3.85), 0, Math.cos(a) * (R + 3.85), G12.path, a);
   }
-  // corner trees on the diagonals, just inside the fence
+  // PW07 SUA4: rope barrier around the tower foot (dây phân cách như thực
+  // tế), just outside the plinth and clear of the diagonal flower boxes.
+  const rr = R + 1.6, np = 16, tops = [];
+  for (let k = 0; k < np; k++) {
+    const a = k * 2 * Math.PI / np;
+    const x = Math.sin(a) * rr, z = Math.cos(a) * rr;
+    const post = new T.CylinderGeometry(0.05, 0.07, 0.9, 6);
+    post.translate(x, 0.45, z); put(post, 0x3c3f42);
+    const cap = new T.SphereGeometry(0.08, 6, 5);
+    cap.translate(x, 0.92, z); put(cap, 0x4a4e52);
+    tops.push([x, 0.82, z]);
+  }
+  for (let k = 0; k < np; k++) {
+    const [x1, y1, z1] = tops[k], [x2, , z2] = tops[(k + 1) % np];
+    const curve = new T.CatmullRomCurve3([
+      new T.Vector3(x1, y1, z1),
+      new T.Vector3((x1 + x2) / 2, y1 - 0.22, (z1 + z2) / 2),
+      new T.Vector3(x2, y1, z2),
+    ]);
+    put(new T.TubeGeometry(curve, 8, 0.03, 4), 0x8a8578);
+  }
+  // corner trees on the diagonals, just inside the fence — PW07 SUA4: fuller,
+  // irregular 3-tone canopies (detail-1 icosahedra) instead of 3 stiff blocks
   for (let k = 0; k < 4; k++) {
     const a = k * Math.PI / 2 + Math.PI / 4, rt = R + 5.0;
     const x = Math.sin(a) * rt, z = Math.cos(a) * rt;
-    const t = new T.CylinderGeometry(0.26, 0.46, 4.0, 6);
-    t.translate(x, 2.4, z); put(t, G12.trunk);
-    for (const [dx, dy, dz, r] of [[0, 4.9, 0, 2.3], [1.4, 4.2, 0.8, 1.7], [-1.3, 4.4, -0.8, 1.8]]) {
-      const g = new T.IcosahedronGeometry(r, 0);
-      g.scale(1.15, 0.85, 1.15);
-      g.translate(x + dx, 0.5 + dy, z + dz); put(g, G12.leaf);
+    const t = new T.CylinderGeometry(0.22, 0.42, 4.2, 7);
+    t.translate(x, 2.5, z); put(t, G12.trunk);
+    for (const [dx, dy, dz, r, hex] of [
+      [0, 5.1, 0, 2.3, G12.leaf], [1.5, 4.3, 0.9, 1.7, G12.leafDk], [-1.4, 4.5, -0.9, 1.8, G12.leaf],
+      [0.7, 5.9, -1.1, 1.4, G12.leafLt], [-0.9, 5.5, 1.2, 1.5, G12.leafDk], [0.1, 4.1, 1.7, 1.2, G12.leafLt],
+    ]) {
+      const g = new T.IcosahedronGeometry(r, 1);
+      g.scale(1.12, 0.82, 1.12);
+      g.translate(x + dx, 0.5 + dy, z + dz); put(g, hex);
     }
   }
   for (const [g, hex] of gs) {

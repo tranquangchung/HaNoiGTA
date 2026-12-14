@@ -32,6 +32,8 @@ const ZONES = [
   { id: 'ktt_thanh_cong', rule: 'ktt', poly: [[-3438, 645], [-3692, 1020], [-4186, 934], [-4100, 560]] },
   { id: 'west_lake', rule: 'lake_villa', poly: [[-3300, -4900], [-2300, -5000], [-2000, -3546], [-2700, -3300]] },
 ];
+// REL11: mixed indexed/non-indexed parts made mergeGeometries() fail (choi_thu JS_ERRORS).
+const sameIndex = (gs) => (gs.some((q) => q.index) && gs.some((q) => !q.index) ? gs.map((q) => (q.index ? q.toNonIndexed() : q)) : gs);
 
 function pip(x, z, poly) { // ray cast, even-odd (zones.json header: x east, z south, metres)
   let inside = false;
@@ -386,7 +388,7 @@ function getMat(THREE) {
 // Called from index.js right AFTER districtCivicPass, before houseMeshesGen:
 // same contract — matched buildings leave bData.buildings so the nhà ống pass
 // skips them; everything (villa + garden) merges into ONE mesh. Returns count.
-export function zoneVillaPass(THREE, group, meshes, bData, colliders) {
+export function* zoneVillaPass(THREE, group, meshes, bData, colliders) { // [F8-slice2] generator: yield per villa
   const list = bData.buildings;
   if (!list || !list.length) return 0;
   const geos = [];
@@ -407,10 +409,11 @@ export function zoneVillaPass(THREE, group, meshes, bData, colliders) {
     geos.push(finish(THREE, A));
     if (colliders && colliders.add) colliders.add([mnx + 0.3, 0, mnz + 0.3], [mxx - 0.3, built.ch, mxz - 0.3], r);
     n++;
+    yield 0; // [F8-slice2] sau buildVillaZn02 + garden cua moi can ho
   }
   bData.buildings = keep;
   if (!n) return 0;
-  const merged = mergeGeometries(geos, false);
+  const merged = mergeGeometries(sameIndex(geos), false);
   for (const g of geos) g.dispose();
   if (!merged) return 0;
   const m = new THREE.Mesh(merged, getMat(THREE));
