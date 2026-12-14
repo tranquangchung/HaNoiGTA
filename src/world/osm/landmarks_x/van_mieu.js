@@ -43,6 +43,9 @@ const C = {
   // tán cây dùng lại leafSau của GG02 (một palette lá cho cả quần thể).
   brick: [0.55, 0.27, 0.12], path: [0.63, 0.32, 0.18], hedge: [0.24, 0.40, 0.15],
   hedgeDk: [0.17, 0.30, 0.11], pot: [0.48, 0.24, 0.15],
+  // GZ08 (WAVE 85, HN 3/10): grey-white brick paving of the Kue Van Cac forecourt
+  // (anh GG/016, 023: len duong gach xanh nhat, khong phai gach do cua truc BAc).
+  pave: [0.60, 0.58, 0.53],
 };
 function acc() { return { p: [], n: [], c: [], u: [] }; }
 function q(A, p0, p1, p2, p3, nx, ny, nz, c) {
@@ -168,6 +171,19 @@ function hedge(A, cx, cz, w, d) {
   boxT(A, cx, 0, cz, w, 0.85, d, C.hedge);
   boxT(A, cx, 0.85, cz, w * 0.72, 0.18, Math.max(0.2, d - 0.2), C.hedgeDk);
 }
+// GZ08: round-trimmed ornamental shrub (anh GG/05, 08, 21: bụi tròn ~1 m đặt hai
+// bên lối đá, 2 tông xanh sáng/tối). r = bán kính phần tán.
+function bushT(A, THREE, cx, cz, r) {
+  boxT(A, cx, 0, cz, 0.14, 0.30, 0.14, C.trunk);
+  const a = new THREE.IcosahedronGeometry(r, 0);
+  a.scale(1, 0.84, 1);
+  a.translate(cx, 0.30 + r * 0.70, cz);
+  pushGeo(A, a, C.hedge);
+  const b = new THREE.IcosahedronGeometry(r * 0.60, 0);
+  b.scale(1, 0.80, 1);
+  b.translate(cx + r * 0.38, 0.30 + r * 1.12, cz - r * 0.30);
+  pushGeo(A, b, C.hedgeDk);
+}
 // openwork stone balustrade: sill + posts + top rail, open panels between (GG/02,03)
 function rail(A, cx, cz, len, axis) {
   const hor = axis !== 'z';
@@ -193,16 +209,28 @@ function finish(THREE, A) {
   g.computeBoundingSphere();
   return g;
 }
-// GG02: big old tree — trunk + root flare + 5-box clustered canopy (sấu/bàng/xà
-// cừ). s ≈ 2.2–2.6 => ~10–12 m tall, ~5–6 m crown. Deterministic offsets (no rng).
-const CAN = [[0, 0, 1.00, 1.00], [0.55, 0.20, 0.72, 0.80], [-0.52, 0.34, 0.66, 0.72],
-  [0.16, -0.55, 0.70, 0.76], [-0.44, -0.32, 0.62, 0.66]];
-function treeT(A, cx, cz, s, leaf) {
+// GG02: big old tree — trunk + root flare + canopy. GZ08 (WAVE 85, HN 3/10 SAI-5:
+// "cây xanh được tạo khối quá đơn giản") replaces the 5 axis-aligned boxes with
+// faceted icosahedron lobes in 3 deterministic tones (base / shade / sun), so the
+// crown reads as an irregular mass instead of a stack of boxes (anh GG/05, 08, 17,
+// 22: tan bang xe, khong deu, 2-3 sac xanh). s ≈ 2.2–2.6 => ~11–13 m tall, ~6 m
+// crown. No rng: every offset/rotation derives from the lobe table.
+const CAN = [
+  // [offX, offZ, radius, height, tone]  tone 0 = leaf, 1 = shade, 2 = sun
+  [0.00, 0.00, 1.02, 1.00, 0], [0.60, 0.22, 0.78, 0.82, 1], [-0.56, 0.34, 0.70, 0.74, 2],
+  [0.18, -0.58, 0.74, 0.78, 1], [-0.42, -0.36, 0.66, 0.68, 0], [0.10, 0.14, 1.24, 0.58, 2],
+];
+function treeT(A, THREE, cx, cz, s, leaf) {
+  const dk = [leaf[0] * 0.70, leaf[1] * 0.72, leaf[2] * 0.68];
+  const lt = [leaf[0] * 1.16, leaf[1] * 1.14, leaf[2] * 1.18];
   boxT(A, cx, 0, cz, 0.55 * s, 0.45, 0.55 * s, C.trunk);          // root flare
   boxT(A, cx, 0, cz, 0.34 * s, 3.1 * s, 0.34 * s, C.trunk);       // trunk
-  for (const [ox, oz, w, h] of CAN) {
-    boxT(A, cx + ox * s, (3.0 + h * 0.5) * s, cz + oz * s,
-      w * 1.5 * s, h * 1.2 * s, w * 1.4 * s, leaf);
+  for (const [ox, oz, r, h, tone] of CAN) {
+    const g = new THREE.IcosahedronGeometry(r * s, 0);
+    g.scale(1.12, 0.80 + h * 0.42, 1.06);
+    g.rotateY((ox * 7.3 + oz * 13.1) % 3.1416);
+    g.translate(cx + ox * s, (2.7 + h * 0.95) * s, cz + oz * s);
+    pushGeo(A, g, tone === 1 ? dk : (tone === 2 ? lt : leaf));
   }
 }
 // GG02: Giếng Thiên Quang — stone kerb (mossy), dark water pit, timber frame,
@@ -262,7 +290,7 @@ export function build(THREE, o) {
       [20, -60, 2.4, C.leafBang], [40, -60, 2.2, C.leafXa],
       [30, -95, 2.6, C.leafSau], [6, -24, 2.5, C.leafBang],
     ];
-    for (const [tx, tz, ts, tc] of TR) treeT(A, tx, tz, ts, tc);
+    for (const [tx, tz, ts, tc] of TR) treeT(A, THREE, tx, tz, ts, tc);
     wellT(A, -44.7, 109.1);
     // ---- GG04 (THAM_VAN 114-126): lòng quần thể theo ảnh thật GG/02-04 ----
     // (cây cổ thụ đã có từ GG02 treeT; GG04 thêm gạch vồ + lối gạch + tiện cảnh)
@@ -278,6 +306,22 @@ export function build(THREE, o) {
     for (const p of [[-31.6, 139.5], [-39.6, 139.5], [-16.8, 100], [-35.2, 100]]) bonsai(A, THREE, p[0], p[1]);
     rail(A, -26, 82, 17, 'x');                           // khung lan can vườn bia
     rail(A, -26, 118.5, 17, 'x');
+    // ---- GZ08 (WAVE 85, HN 3/10 SUA-4): tiền cảnh Khuê Văn Các theo ảnh thật ----
+    // Ảnh GG/05, 08, 16, 17, 21, 23: nền sân gạch xám trắng, bụi cảnh tỉa tròn đặt
+    // thành hàng hai bên, chậu cảnh men đặt ở góc bệ, đèn đá hai bên lối, hàng bụi
+    // thấp ôm hai bên dẫn lên cầu. Toạ độ = manifest lm-16-khue-van-cac:
+    // world (-1716.2, 25.15) -> local (13.8, 42.65) với META x=-1730.0, z=-17.5.
+    // Mọi khối nằm trong cùng acc của khuôn viên => +0 draw call.
+    const KX = 13.8, KZ = 42.65;
+    boxT(A, KX, 0.02, 55.6, 30, 0.08, 3.4, C.pave);      // trục sân phía trước (nam)
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]])
+      bushT(A, THREE, KX + sx * 9.5, KZ + sz * 7.5, 1.15);   // 4 bụi góc bệ
+    bushT(A, THREE, KX - 15, KZ, 0.9);                   // bụi hai bên trục ngang
+    bushT(A, THREE, KX + 15, KZ, 0.9);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]])
+      bonsai(A, THREE, KX + sx * 7.6, KZ + sz * 7.6);    // chậu cảnh men 4 góc bệ
+    for (const s of [-1, 1]) lantern(A, KX + s * 9.5, KZ - 13.5);   // đèn đá lối bắc
+    for (const s of [-1, 1]) hedge(A, KX + s * 2.6, KZ - 16.5, 0.7, 8); // bụi thấp dẫn lên cầu
     const geo = finish(THREE, A);
     const tris = geo.attributes.position.count / 3;
     let group = null;

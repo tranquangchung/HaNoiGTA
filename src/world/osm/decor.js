@@ -41,7 +41,7 @@ import { stoneBench } from './decor_bench.js'; // PH20 Phan Đình Phùng unique
 import { buildPh22Props } from './ph22_props.js';
 import { gomStack } from './decor_gom.js'; // PH26 Nghi Tàm unique prop (gốm stack)
 import { mosaicPanel } from './decor_mosaic.js'; // PH37 unique prop (ceramic mosaic panel)
-import { streetNames, streetLines, normName, profileAt, hexOf } from './profiles.js';
+import { streetNames, streetLines, normName, profileAt, roadWidthAt, hexOf } from './profiles.js';
 import { buildPh16Props } from './ph16_props.js'; // PH16: book_stall + book_pile (Đinh Lễ bookshops)
 import { buildHf02Props } from './hf02_trade_props.js'; // HF02: old-quarter trade goods (5 street kinds)
 import { buildHf04Props } from './hf04_props.js'; // HF04: tea_stall/bike_row/pho_cart/lang_fence/guard_post
@@ -227,7 +227,15 @@ export function chordsOf(w) { // one way -> its chords (arclength resample; prof
   for (let k = 0; k < n; k++) {
     const A = at((k * L) / n), Bp = at(((k + 1) * L) / n), len = L / n;
     const mx = (A[0] + Bp[0]) / 2, mz = (A[1] + Bp[1]) / 2;
-    const rw = (profileAt(mx, mz) || {}).roadWidth || 7; // merged profile at segment middle
+    // KL14 (12/12): street.js draws each road with w = r.width || 5, and
+    // index.js sets r.width = roadWidthAt(mid) only when truthy (roadWidthAt
+    // returns 0 when no road matches). chordsOf used profileAt(...).roadWidth
+    // || 7 instead: at the Ngõ 45A Phố Võng Thị scooters profileAt gives
+    // roadWidth 7 while roadWidthAt gives 0, so street.js drew the alley at
+    // w=5 (flat 0.03 paving) but decor baked ground items at y=0.15 outside
+    // halfW 3.5 -> the scooters floated over the paving. Mirror street.js
+    // exactly: same width source, same 5 m fallback.
+    const rw = roadWidthAt(mx, mz) || 5; // street.js: r.width || 5
     out.push({ a: A, b: Bp, dx: (Bp[0] - A[0]) / len, dz: (Bp[1] - A[1]) / len, len, halfW: rw / 2, narrow: rw < 6.6 });
   }
   return out;

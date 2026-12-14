@@ -20,6 +20,7 @@ import { buildGP12TQK } from './gp12_tqk.js'; // GP12: corner Trần Quang Khả
 import { buildRiverbank } from './riverbank.js';
 import { buildRiverIsle } from './river_isle.js'; // N09: Red River bank + middle island
 import { buildRF07EastBank } from './longbien/rf07.js'; // RF07: Long Bien east bridgehead ke (+1 draw)
+import { buildTndBank } from './tnd_bank.js'; // GR06: P2 loi dao bo song TND (mo cau + diem nhin + den)
 import { treeLines, districtAt, roadAt, normName } from './profiles.js';
 import { onCarriageway } from './trunk_guard.js'; // TR01: trunk-on-carriageway guard
 
@@ -565,15 +566,22 @@ function treeGeos() {
     limb(0, 0.7, 0, 1.7, 0.05, 1.2, 0.45, 0.13), limb(0, 0.7, 0, -1.6, 0.05, -1.3, 0.42, 0.12),
   ]);
   const ctCan = crown([[0, 6.7, 0, 4.1, 1.8, 4.1, 1.4], [2.6, 6.0, 1.2, 2.0, 1.1, 2.0, 0.6], [-2.4, 6.2, -1.4, 2.1, 1.2, 2.1, 0.6], [0.6, 6.4, -2.4, 1.9, 1.0, 1.9, 0.5]], 20, 1.0);
-  // far versions: a handful of bigger leaf cards on a three-sided trunk
+  // far versions: a handful of bigger leaf cards on a three-sided trunk.
+  // KR22 (12/12, Phố Quảng An scout): at >=150 m the old far trunks (single
+  // seg-3 cylinder, r 0.22-0.4) shrank to sub-pixel and the lone canopy card
+  // read as a floating green blob — "cây xanh thiếu thân và cành lá". Thicken
+  // every far trunk (~1.6x base radius, seg 4) and give the leafy species a
+  // pair of short side limbs so trunk + branches stay readable at distance.
+  // Draw calls unchanged: same InstancedMesh count per cell LOD level.
+  const fbr = (x, y, z, dx, dy, dz) => limb(x, y, z, x + dx, y + dy, z + dz, 0.14, 0.06, 3);
   const far = {
-    trunk: limb(0, 0, 0, 0.1, 4.6, 0, 0.28, 0.14, 3), can: crown([[0, 5.3, 0, 2.5, 1.7, 2.5, 1]], 14, 1.7),
-    wTrunk: limb(0, 0, 0, 0.4, 4.2, 0, 0.36, 0.2, 3), wCan: crown([[0.2, 4.2, 0, 2, 2.2, 2, 1]], 14, 1.5),
-    banTrunk: limb(0, 0, 0, 0, 4.8, 0, 0.9, 0.4, 3), banCan: crown([[0, 6, 0, 3.6, 1.8, 3.6, 1]], 18, 2.1),
-    suTrunk: limb(0, 0, 0, 0.06, 5.0, 0, 0.24, 0.12, 3), suCan: crown([[0, 6.2, 0, 1.8, 2.4, 1.8, 1]], 14, 1.4),
-    lagTrunk: limb(0, 0, 0, 0.05, 4.2, 0, 0.22, 0.1, 3), lagCan: crown([[0, 5.1, 0, 1.6, 2.4, 1.6, 1]], 10, 1.2),
-    xcTrunk: limb(0, 0, 0, 0, 6.6, 0, 0.4, 0.1, 3), xcCan: crown([[0, 5.4, 0, 2.9, 0.9, 2.9, 1], [0, 6.9, 0, 1.5, 0.5, 1.5, 0.5]], 10, 1.4),
-    ctTrunk: limb(0, 0, 0, 0, 4.8, 0, 1.1, 0.4, 3), ctCan: crown([[0, 6.5, 0, 4.2, 2.0, 4.2, 1]], 12, 1.9),
+    trunk: mergeGeometries([limb(0, 0, 0, 0.1, 4.6, 0, 0.45, 0.22, 4), fbr(0.05, 2.6, 0, 0.9, 1.3, 0.4), fbr(0.05, 2.9, 0, -0.8, 1.2, -0.4)]), can: crown([[0, 5.3, 0, 2.5, 1.7, 2.5, 1]], 14, 1.7),
+    wTrunk: mergeGeometries([limb(0, 0, 0, 0.4, 4.2, 0, 0.55, 0.3, 4), fbr(0.2, 2.4, 0, 0.8, 1.1, 0.3)]), wCan: crown([[0.2, 4.2, 0, 2, 2.2, 2, 1]], 14, 1.5),
+    banTrunk: mergeGeometries([limb(0, 0, 0, 0, 4.8, 0, 1.3, 0.6, 4), fbr(0, 3.0, 0, 1.6, 1.4, 0.6), fbr(0, 3.2, 0, -1.5, 1.3, -0.6)]), banCan: crown([[0, 6, 0, 3.6, 1.8, 3.6, 1]], 18, 2.1),
+    suTrunk: mergeGeometries([limb(0, 0, 0, 0.06, 5.0, 0, 0.4, 0.2, 4), fbr(0.03, 2.8, 0, 0.7, 1.2, 0.3)]), suCan: crown([[0, 6.2, 0, 1.8, 2.4, 1.8, 1]], 14, 1.4),
+    lagTrunk: mergeGeometries([limb(0, 0, 0, 0.05, 4.2, 0, 0.38, 0.18, 4), fbr(0.02, 2.2, 0, 0.6, 1.1, 0.3)]), lagCan: crown([[0, 5.1, 0, 1.6, 2.4, 1.6, 1]], 10, 1.2),
+    xcTrunk: limb(0, 0, 0, 0, 6.6, 0, 0.6, 0.16, 4), xcCan: crown([[0, 5.4, 0, 2.9, 0.9, 2.9, 1], [0, 6.9, 0, 1.5, 0.5, 1.5, 0.5]], 10, 1.4),
+    ctTrunk: limb(0, 0, 0, 0, 4.8, 0, 1.5, 0.55, 4), ctCan: crown([[0, 6.5, 0, 4.2, 2.0, 4.2, 1]], 12, 1.9),
   };
   _treeGeos = { trunk, can, wTrunk, wCan, banTrunk, banCan, suTrunk, suCan, lagTrunk, lagCan, xcTrunk, xcCan, ctTrunk, ctCan, far };
   return _treeGeos;
@@ -803,6 +811,7 @@ const HF_STREETS = {
   'tran hung dao': { sp: 'sau', sc: 1.65, step: 10 },
   'ly thuong kiet': { sp: 'sau', sc: 1.55, step: 12 },
   'hoang dieu': { sp: 'xacu', sc: 1.5 },                 // tall buttressed xà cừ
+  'hang gai': { sp: 'xacu', sc: 1.6, step: 10 },         // GX84: ảnh 002/011 cổ thụ rễ nổi tán giao vòm — banyan bucket = buttressed base sẵn có
   'nguyen du': { sp: 'su', sc: 1.5 },                    // hoa sữa rows
   'quang trung': { sp: 'su', sc: 1.5 },
   // PY07 (WAVE 28): street-level species rows — four boulevard streets whose
@@ -881,6 +890,13 @@ function streetTrees(trees, rng, nav) {
     // the row stands on (W_WALK top 0.15 / W_KERB 0.10 / alley strip 0.03)
     const pitY = width >= 8 ? 0.152 : width >= 6.6 ? 0.102 : 0.032;
     trees.row(pts, width / 2 + 1.5, step, (x, z) => {
+      // KM53 (ruling 12/12): a wide-boulevard row offset (w/2+1.5, e.g.
+      // Nguyễn Chí Thanh 24 m) can overshoot onto a parallel neighbour road —
+      // trunks then stand mid-carriageway (seen on Phố Chùa Láng). Skip any
+      // base that falls inside a road carriageway; own-sidewalk rows keep
+      // (their offset w/2+1.5 stays outside the w/2+1 test).
+      const rd = roadAt(x, z);
+      if (rd[0] < rd[1] / 2 + 1.0) return;
       const accent = sp === 'phuong' ? (j++ % 4) === 1 : (j++ % 11) === 5;
       // N11 pit yaw/size from a coord hash — NOT rng(). HF01 rebase note: the
       // hf step overrides change per-row tree counts, so rng consumption shifts
@@ -1104,6 +1120,7 @@ export function buildScenery({ THREE, TX, nav, colliders }) {
   const gp12 = buildGP12TQK({ THREE: T });
   if (gp12) out.add(gp12);
   buildRiverbank(T, S, trees, nav, rng); // R05: sông Hồng kè + walk + Bãi Giữa scrub
+  buildTndBank(T, S, trees, nav, rng); // GR06: mo cau Long Bien + diem nhin + den TND (OSM toa do, +0 draws)
   streetTrees(trees, rng, nav);
   // RF07 (WAVE 53): Long Bien EAST bridgehead ke — R05's river pick never
   // selects this bank; frozen OSM-validated run, +1 draw (named mesh).

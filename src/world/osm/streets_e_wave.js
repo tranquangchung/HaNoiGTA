@@ -113,4 +113,34 @@ export default [
   r('Phố Ngọc Hà', 'village', { roadWidth: 7, house: { floors: [2, 4] }, notes: 'Phố Ngọc Hà làng chuyển đô: nhà 2-4 tầng lẫn, shop nhỏ.' }),
   r('Ngõ Văn Chương', 'alley', { roadWidth: 3, notes: 'Ngõ Văn Chương: ngõ phố cổ 3 m, nhà ống 3-4 tầng sát nhau, phơi đồ ngang.' }),
   r('Phố Thành Công', 'outer', { roadWidth: 10, house: { floors: [4, 6] }, notes: 'Phố Thành Công: khu tập cũ chuyển đổi, nhà 4-6 tầng, shop vừa.' }),
+  // KR06 (2026-12-12): Ngõ 264 Đường Âu Cơ (Tây Hồ) — names[2292], roads[8511]
+  // cls 4, 3 vert (vert đầu outlier km-scale — data sẵn, KHÔNG sửa). Key
+  // normName '264 duong au co' chưa từng register (street_profiles/au-co.js là
+  // trục 'Đường Âu Cơ' key 'au co'; grep '264' toàn profiles = chỉ Ngọc Thụy)
+  // → treeLines p=null → 0 hàng cây; roadWidthAt → 0 → street.js w=5 default:
+  // nhà hộp phẳng đơn điệu, không sinh hoạt ven lề (scout 1/10: thiếu cây +
+  // vỉa hè, nhà đơn điệu). Preset 'alley' roadWidth 4 (tiền lệ KQ17 ngõ cls
+  // 4-5): w 4 < 5.5 KHÔNG vạch kẻ (đúng ngõ), sidewalk 1.5 → dải lề mòn hai
+  // bên; trees 0.55 ≥ 0.35 → row cây (mid (-1367.5,-2453.75) districtAt
+  // 'outer', h%7=0 → 'sau'); house floors 3-5 + balcony/shutters/ac/plants hết
+  // hộp phẳng; wires 0.8 + parkedScooters 0.5 + stools 0.25 → sinh hoạt ven
+  // lề. "Công trình 264 không thấy rõ" = FINDING: engine không có hệ biển số
+  // nhà/tên ngõ. Anchor cuối file trùng vị trí chèn KQ31 (cùng trước `];`).
+  r('Ngõ 264 Đường Âu Cơ', 'alley', { roadWidth: 4, sidewalk: 1.5,
+    house: { floors: [3, 5], weathering: 0.55, balcony: 0.3, shutters: 0.4, ac: 0.45, plants: 0.35 },
+    street: { trees: 0.55, wires: 0.8, parkedScooters: 0.5, stools: 0.25, vendors: 0.15 },
+    notes: 'Ngõ 264 Âu Cơ Tây Hồ: ngõ 4 m, lề mòn 1,5 m hai bên, cây xanh chạy dọc, nhà ống 3-5 tầng ban công cửa chớp, dây ngang thấp, xe máy + ghế nhựa ven lề.' }),
+  // KQ31 (2026-12-12, CORR): Đường Xuân Diệu (Tây Hồ) — names[2280], roads[9158]
+  // cls 3 ~2.9 km, KHÔNG tag width OSM. Base ĐÃ có row wave-E 'outer'
+  // roadWidth 10 (61712af3, 11/12) → w=10 ≥ 9: vạch kẻ + trees 0.5 row 'lag'
+  // đã render; ảnh scout 7/10 "thiếu vạch" nhiều khả năng build cũ (FINDING —
+  // chốt bằng gate A/B base-vs-mine). Patch = restyle theo DOISONG + chân
+  // dung Tây Hồ: 'french' roadWidth 12 (tiền lệ Nguyễn Ngọc Vũ cùng file),
+  // sidewalk 3, nhà 3-5 tầng palette vàng shutter 0.9, trees 0.6 (cùng row
+  // 'lag': districtAt french, h%5=0), street-life dày hơn. Last-wins trong
+  // wave-E (profiles.js:283-287) → row này đè row 'outer' cũ. _d.js:48-49:
+  // XD là việc wave-E, KHÔNG vào group-D.
+  r('Đường Xuân Diệu', 'french', { roadWidth: 12, house: { floors: [3, 5] },
+    street: { trees: 0.6, wires: 0.6, parkedScooters: 0.5, stools: 0.3, vendors: 0.2 },
+    notes: 'Đường Xuân Diệu Tây Hồ: đại lộ cây xanh hai bên (row lag xanh đậm trees 0.6), lộ 12 m vạch kẻ đầy đủ, nhà 3-5 tầng villa ban công, dây ngang + xe máy ven lề.' }),
 ];

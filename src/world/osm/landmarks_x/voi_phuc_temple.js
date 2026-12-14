@@ -1,4 +1,7 @@
 // voi_phuc_temple.js — WAVE 7 Y08 (fp3): Đền Voi Phục, Ba Đình.
+// KT23 (12/12): SỬA theo task — thêm hệ cây đa/cây đề quy mô lớn quanh khuôn
+// viên (16 cây bigTree, +0 draw vì merge mesh duy nhất) + hiệu vật liệu theo
+// ảnh thật den-voi-phuc/2.jpg: ngói đất nung đỏ nâu, tường hồ trắng xám.
 //
 // STATUS: KNOWLEDGE-BASED BUILD — est. coords. No OSM anchor exists (fp6 K24:
 // zero 'voi phuc' hits in landmarks.json / streets.json / nav.json 4765 POIs)
@@ -39,9 +42,11 @@ export const FOOTPRINT_WORLD = [
 
 // ---------------- palette + geometry writer (house_kit conventions) --------
 const C = {
-  wallY: [0.76, 0.63, 0.35], wallYd: [0.62, 0.50, 0.28], red: [0.60, 0.15, 0.11],
-  redDk: [0.42, 0.10, 0.08], tile: [0.25, 0.22, 0.19], tileDk: [0.18, 0.16, 0.14],
-  tileLt: [0.33, 0.29, 0.25], stone: [0.62, 0.60, 0.55], stoneDk: [0.48, 0.46, 0.42],
+  // KT23: ảnh thật THAT/2 (den-voi-phuc/2.jpg) — mái ngói đất nung đỏ nâu,
+  // tường hồ trắng xám; trước game ngói xám đậm + tường vàng ôu (SAI task)
+  wallY: [0.80, 0.78, 0.72], wallYd: [0.66, 0.64, 0.58], red: [0.60, 0.15, 0.11],
+  redDk: [0.42, 0.10, 0.08], tile: [0.48, 0.24, 0.16], tileDk: [0.34, 0.16, 0.10],
+  tileLt: [0.55, 0.30, 0.20], stone: [0.62, 0.60, 0.55], stoneDk: [0.48, 0.46, 0.42],
   conc: [0.70, 0.68, 0.63], dark: [0.10, 0.09, 0.08], gold: [0.82, 0.63, 0.22],
   wood: [0.48, 0.27, 0.17], leaf: [0.27, 0.45, 0.22], leafDk: [0.20, 0.34, 0.17],
   trunk: [0.35, 0.26, 0.18], water: [0.24, 0.40, 0.42],
@@ -123,7 +128,15 @@ export function build(THREE, o) {
     // ---- tree-lined spirit road: two rows flanking the axis ----
     for (const s of [-1, 1]) for (const z of [17, 12, -2])
       tree(A, s * 6.5, z, 3.4);
-    tree(A, -26, 19, 3.8); tree(A, 26, 19, 3.6);          // front corner trees
+    // KT23: hệ cây xanh quy mô lớn (cây đa/cây đề) quanh khuôn viên — ảnh
+    // THAT/2+THAT/3: tán khổng lồ phủ sân; lm100-3: sân trước trống trơn.
+    // Tất cả merge vào MESH DUY NHẤT của module → +0 draw call.
+    bigTree(A, -26, 18, 6); bigTree(A, 26, 18, 6);        // front corners (thay cây nhỏ)
+    bigTree(A, -16, 18, 6); bigTree(A, 16, 18, 6);        // front-mid shade
+    for (const z of [-18, -8, 2]) bigTree(A, -26, z, 6);  // west row
+    bigTree(A, -27.5, 13, 5);                             // tây-nam: bóng hồ (né bờ đá)
+    for (const z of [-18, -2, 6, 14]) bigTree(A, 26, z, 6);  // east row (né điện phía đông)
+    for (const x of [-20, -12, 12, 20]) bigTree(A, x, -19.5, 4.5); // sau điện chính
     // ---- main hall (đền chính) on high stone podium, z ≈ -11 ----
     boxT(A, 0, 0.12, -11, 22, 1.3, 10, C.stone);
     boxT(A, 0, 1.42, -11, 21, 0.22, 9.2, C.stoneDk);
@@ -179,6 +192,18 @@ function tree(A, x, z, s) {
   boxT(A, x, 2.6 * s / 3.2, z, s, 1.3 * s / 3.2, s, C.leaf);
   boxT(A, x, (2.6 + 1.3) * s / 3.2, z, s * 0.7, 1.1 * s / 3.2, s * 0.7, C.leafDk);
   boxT(A, x + (x > 0 ? -0.9 : 0.9), 2.2 * s / 3.2, z - 0.8, s * 0.45, 0.9 * s / 3.2, s * 0.45, C.leafDk);
+}
+
+// KT23: cây bóng mát quy mô lớn (cây đa/cây đề): thân dày + 4 rễ trụ kiểu
+// cây đa + 3 tầng tán rộng (s = 6 → tán ~9 m rộng, ngọn ~9 m; s = 4.5 → ~7 m).
+function bigTree(A, x, z, s) {
+  const k = s / 3.2;
+  boxT(A, x, 0.12, z, 0.9, 2.4 * k, 0.9, C.trunk);                     // thân
+  for (const [rx, rz] of [[1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]])   // rễ trụ cây đa
+    boxT(A, x + rx, 0.12, z + rz, 0.4, 1.5 * k, 0.4, C.trunk);
+  boxT(A, x, 2.4 * k, z, s * 1.5, 0.9 * k, s * 1.5, C.leaf);           // tán dưới
+  boxT(A, x, 3.3 * k, z, s * 1.1, 0.8 * k, s * 1.1, C.leafDk);         // tán giữa
+  boxT(A, x, 4.1 * k, z, s * 0.6, 0.7 * k, s * 0.6, C.leaf);           // tán trên
 }
 
 function finish(A, THREE, o) {

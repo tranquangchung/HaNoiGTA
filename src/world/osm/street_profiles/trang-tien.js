@@ -22,7 +22,11 @@ export default {
     awning: 0.3, lanterns: 0.05, open: 0.45,
   },
   // round 2: lề vòng 1 thiếu sinh hoạt (không xe đỗ/ghe hàng) → tăng stools+vendors
-  street: { wires: 0.35, parkedScooters: 0.6, stools: 0.25, vendors: 0.3, trees: 0.8 },
+  // KR37 (12/12): SAI-1 "cây xanh che khuất tầm nhìn công trình" — ảnh thật
+  // (stock/thamkhao/trang-tien/1.jpg) mat tien Trang Tien Plaza tho, cay chi
+  // o le duong; trees 0.8 -> 0.45 (sparse: scenery.js step 13 -> 19.5 m) de
+  // hang cay khong che nua mat tien ma van giu le cay cua khoi Paris.
+  street: { wires: 0.35, parkedScooters: 0.6, stools: 0.25, vendors: 0.3, trees: 0.45 },
   landmarks: [],
   notes: 'Trục nhánh khu Pháp: lộ rộng hơn phố nhỏ, block 3-5 tầng xen villa, '
     + 'lề cây + xe máy đỗ nhiều; biển hiệu trung bình, không dây điện chằng chịt.',

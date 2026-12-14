@@ -235,6 +235,7 @@ import './pq14.js'; // RL06 (WAVE 56): OQ street-servicing kit (bins, bags, coll
 import './pl05.js';
 import './rk02.js'; // RK02 (WAVE 57): Chua Mot Cot precinct tree grove — 50 OSM natural=tree nodes, 1 merged draw
 import '../pl10_tourist_signs.js'; // PL10 WAVE32 landmark tourist signs x15 (brown, VN+EN)
+import './rg07.js'; // RG07 (WAVE 54): Phố Huế bus-stop corridor — 5 real OSM stops, pole + route board, 2 draws/record
 import './re04.js'; // RE04 WAVE52 Nguyen Van To - Hang Cot - Chan Cam: 2 kit temples (Phap Bao Tang real ring + Phu Ung authored ring) + 11 OSM trees + 2 signs = 3 draws
 import './rm05.js'; // RM05 WAVE59 Hang Ma - Hang Thung: 3 kit temples at exact OSM rings missing from places (Hang Tre, Tho Nam, Vinh Tu) + 3 signs = 2 draws
 import './qs01_corners.js'; // QS01 (WAVE 46) OQ-round-18: Hang Phen/Vai/Dieu corner shop signs + awnings (2 draws)
@@ -242,3 +243,5 @@ import './gk02.js'; // GK02 WAVE50 Hang Trong: 137 shop-front props (tranh + old
 import './gp04.js'; // GP04 (WAVE 65) Hang Quat: 59 OSM tube houses (floors from photos, 0/398 OSM levels) + 18 OSM shop signs + flags + wires = 4 draws
 import './gp05_hang_bac.js'; // GP05 (WAVE 65) Hang Bac east corner: 21 real-name OSM shop signs + street-name board (2 draws)
 import './gd04.js'; // GD04 (WAVE 66) Ta Hien beer street photo layer: stools/tables/figures/signs (6 draws)
+import './rl07_critters.js'; // RL07 WAVE58 old-quarter birdcages on stands + pigeon flocks at the kerb
+import './gx08.js'; // GX08 (WAVE 73) Luong Ngoc Quyen beer-street night: stool/table clusters + bulb strings + lanterns + invented-name signs + awnings = 3 draws

@@ -321,3 +321,37 @@ for (const p of groupQ20) {
   if (!p || !p.name) continue;
   for (const n of [p.name, ...(p.aliases || [])]) BY_NAME.set(normName(n), p);
 }
+
+// ---- LF29: Ngach 12/2 Pho Dang Thai Mai alley quality pass, append-only ---
+// pane:9.2, 2026-12-12. ONE file registering the alley (streets.json names[2306],
+// roads[7496]+[8521], ~205 m, tile t_-6_-8). dang-thai-mai.js (via _d.js)
+// registered only the main Pho, so the alley fell to DEF.outer (real:false):
+// street.js:1647 sidewalk-life plan fell to the generic w<8 branch (no
+// sign/plant/gan/cart), MP13 shopSt false (no lanterns/awning/sign boards),
+// wires skipped (street.js:1018-1022), treeLines(0.35) skipped (BASE trees 0.2)
+// -> the scout errors "thieu cac chi tiet nho nhu bien so nha, den". Registered
+// after Q20 (Q20/LC02/LE55 pattern); normName key "ngach 12 2 pho dang thai mai"
+// unique (fold-search verified). Road widths stay baked (roadWidth 0).
+import groupLF29 from './street_profiles/lf29_ngach_12_2.js';
+for (const p of [groupLF29]) {
+  if (!p || !p.name) continue;
+  for (const n of [p.name, ...(p.aliases || [])]) BY_NAME.set(normName(n), p);
+}
+
+// LG32 (12/12): dang ky 'Ngach 275 Ngo Van Chuong' — additive, khong sua block cu.
+import groupLG32 from './street_profiles/lg32_ngach_275.js';
+for (const p of [groupLG32]) {
+  if (!p || !p.name) continue;
+  for (const n of [p.name, ...(p.aliases || [])]) BY_NAME.set(normName(n), p);
+}
+// ---- LI22: Ngõ 12 ngách 37 Đào Tấn alley profile, append-only registration ------
+// leaktests, 2026-12-12. ONE file for this alley (street_profiles/
+// li22_dao_tan_alley.js); appended last so the alley key can never
+// displace a parent-street key; offline normName collision check over
+// groups A-E + wave files + this block stayed clean ('12 ngach 37
+// dao tan' and '37 pho dao tan' are unique keys).
+import groupLI22 from './street_profiles/li22_dao_tan_alley.js';
+for (const p of [groupLI22]) {
+  if (!p || !p.name) continue;
+  for (const n of [p.name, ...(p.aliases || [])]) BY_NAME.set(normName(n), p);
+}

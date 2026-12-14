@@ -142,10 +142,32 @@ const C = {
   stone: 0x9d968a, stoneDk: 0x7d776b,
 };
 let _mats = null;
+// leaf-cluster sprite (alpha-tested), drawn once on a canvas — same builder as
+// scenery.js leafTex(); KQ28: park canopy was flat solid cards (vc, no map)
+function leafTex() {
+  if (typeof document === 'undefined') return null;
+  const N = 128, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const x = cv.getContext('2d');
+  let h = 7; const rnd = () => ((h = (h * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 150; i++) {
+    const a = rnd() * 6.283, d = Math.sqrt(rnd()) * 52, l = 165 + ((rnd() * 90) | 0);
+    x.save();
+    x.translate(64 + Math.cos(a) * d, 64 + Math.sin(a) * d); x.rotate(rnd() * 6.283);
+    x.fillStyle = `rgb(${l},${l},${(l * 0.82) | 0})`;
+    x.beginPath(); x.ellipse(0, 0, 9, 4, 0, 0, 6.283); x.fill();
+    x.restore();
+  }
+  const t = new T.CanvasTexture(cv);
+  t.colorSpace = T.SRGBColorSpace;
+  return t;
+}
 function makeMats() {
   if (_mats) return _mats;
   _mats = {
     vc: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0 }),
+    // canopy: leaf-sprite alpha-tested material (KQ28 bug #2 — solid vc cards
+    // read as crude broken blobs; matches scenery.js street-tree canopy)
+    canopy: new T.MeshStandardMaterial({ vertexColors: true, map: leafTex(), alphaTest: 0.45, side: T.DoubleSide, roughness: 0.92, metalness: 0 }),
     // canopy: plain white material, real green comes from per-instance setColorAt
     leaf: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0, flatShading: true }),
     trunk: new T.MeshStandardMaterial({ color: C.trunk, roughness: 0.95, metalness: 0 }),
@@ -193,7 +215,7 @@ function treeGeo() {
   // crown matches the street-tree look and keeps the same ~80-tri budget.
   const canopy = crownCards([
     [0, 3.3, 0, 1.7, 0.95, 1.7, 1], [0, 4.25, 0, 1.15, 0.8, 1.15, 0.65],
-  ], 26, 0.6);
+  ], 34, 0.6);
   _treeGeo = { trunk, canopy };
   return _treeGeo;
 }
@@ -333,7 +355,7 @@ export function buildParkFurniture(THREE, data, ctx) {
   const m1 = mkInst(tg.trunk, mats.trunk, trunkList, true); if (m1) { m1.name = 'osm-park-trunk'; out.push(m1); } // TR01: named for census
   // B02: vc material so the card crowns keep their baked inner shading (geo
   // vertex colour × per-instance tint); mats.leaf (flat white) is no longer used
-  const m2 = mkInst(tg.canopy, mats.vc, canopyList, true); if (m2) { m2.name = 'osm-park-canopy'; out.push(m2); }
+  const m2 = mkInst(tg.canopy, mats.canopy, canopyList, true); if (m2) { m2.name = 'osm-park-canopy'; out.push(m2); }
   const m3 = mkInst(benchGeoCached(), mats.vc, benchList, true); if (m3) { m3.name = 'osm-park-bench'; out.push(m3); }
   if (!pathB.empty) { const pm = pathB.mesh(mats.vc, true); pm.userData.park = true; out.push(pm); } // tile-local geo
   return out;

@@ -10,6 +10,7 @@ import HangBuom from './hang-buom.js';
 import HangMa from './hang-ma.js';
 import HangBo from './hang-bo.js';
 import HangGai from './hang-gai.js';
+import HangGa from './hang-ga.js';
 import HangBong from './hang-bong.js';
 import HangTrong from './hang-trong.js';
 import HangBe from './hang-be.js';
@@ -93,4 +94,5 @@ export default [
   NguyenSieu,
   NgoGach,
   HangKhoai,
+  HangGa,
 ];

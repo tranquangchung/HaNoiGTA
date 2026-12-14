@@ -26,6 +26,9 @@ export const META = {
 // NO beige anywhere (the 3/10 complaint was beige monolith walls).
 const C = {
   woodDk: [0.23, 0.13, 0.07], woodMd: [0.34, 0.20, 0.11],
+  // GH12 (part 3/3, fp7): near-black timber + weathered brown tile, per
+  // photos GF/044-046 + thamkhao/1 (timber reads almost black, tile brown-grey)
+  woodBlk: [0.13, 0.09, 0.07], tileBrn: [0.38, 0.24, 0.16],
   tileRed: [0.44, 0.12, 0.09], tileDk: [0.15, 0.10, 0.09],
   brick: [0.42, 0.21, 0.15],
   stone: [0.62, 0.60, 0.55], stoneDk: [0.45, 0.43, 0.40],
@@ -146,6 +149,56 @@ function roofCurve(A, cx, y0, cz, w, d, h, c, lift, rl) {
   if (half > 0.05) boxT(A, cx, y1 - 0.10, cz, 2 * half + 0.5, 0.32, 0.42, C.tileDk); // ridge cap
 }
 
+// GH12: single-tier gable roof (mái hồi tiền phong) — ridge along Z so the
+// bargeboard gable + medallion face front/back like photos GF/044-046 +
+// thamkhao/1; concave slopes (v^1.8), eave-corner kick, end-slope fans,
+// stone bargeboard triangle + two-ring octagon medallion, dragon-head finials.
+function roofGable(A, y0, hw, hd, rz, h, c) {
+  const NU = 6, NV = 3, p = 1.8, y1 = y0 + h, lift = 0.5;
+  for (const sx of [1, -1]) {                                  // main slopes +/-X
+    let prev = null;
+    for (let v = 0; v <= NV; v++) {
+      const t = Math.pow(v / NV, p);
+      const row = [];
+      for (let u = 0; u <= NU; u++) {
+        const uu = u / NU;
+        const kick = lift * Math.pow(Math.abs(2 * uu - 1), 3) * Math.pow(1 - t, 1.6);
+        const ex = sx * hw, ez = -hd + 2 * hd * uu;
+        const tx = 0, tz = -rz + 2 * rz * uu;
+        row.push([ex + (tx - ex) * t, y0 + (y1 - y0) * t + kick, ez + (tz - ez) * t]);
+      }
+      if (prev) for (let u = 0; u < NU; u++) {
+        const corner = (u === 0 || u === NU - 1);
+        qN(A, row[u], row[u + 1], prev[u + 1], prev[u], corner ? C.tileDk : (v === 0 ? shade(c, 0.82) : c));
+      }
+      prev = row;
+    }
+  }
+  for (const sz of [1, -1]) {                                  // end slopes (ridge end -> end eave)
+    const R = [0, y1, sz * rz];
+    const E = (x, y) => [x, y, sz * hd];
+    tri(A, R, E(-hw, y0 + lift), E(-hw * 0.45, y0 + 0.10));
+    tri(A, R, E(-hw * 0.45, y0 + 0.10), E(0, y0 + 0.06));
+    tri(A, R, E(0, y0 + 0.06), E(hw * 0.45, y0 + 0.10));
+    tri(A, R, E(hw * 0.45, y0 + 0.10), E(hw, y0 + lift));
+  }
+  for (const sz of [1, -1]) {                                  // bargeboard gable + medallion
+    const zg = sz * (hd - 0.15), B0 = [-1.6, y0 + 0.55, zg], B1 = [1.6, y0 + 0.55, zg], AP = [0, y1 + 0.30, zg];
+    q(A, B0, B1, AP, B0, 0, 0, sz, C.stone);
+    q(A, [B0[0], B0[1], zg - sz * 0.10], [B1[0], B1[1], zg - sz * 0.10], [AP[0], AP[1], zg - sz * 0.10], [AP[0], AP[1], zg - sz * 0.10], 0, 0, -sz, C.stoneDk);
+    const my = y0 + 1.15, mz = zg + sz * 0.06;
+    for (let k = 0; k < 8; k++) {
+      const a0 = k * Math.PI / 4, a1 = (k + 1) * Math.PI / 4;
+      tri(A, [0, my, mz], [Math.cos(a0) * 0.34, my + Math.sin(a0) * 0.34, mz], [Math.cos(a1) * 0.34, my + Math.sin(a1) * 0.34, mz], C.stone);
+      tri(A, [0, my, mz + sz * 0.03], [Math.cos(a0) * 0.24, my + Math.sin(a0) * 0.24, mz + sz * 0.03], [Math.cos(a1) * 0.24, my + Math.sin(a1) * 0.24, mz + sz * 0.03], C.dark);
+    }
+    dragonHead(A, 0, y1 + 0.22, zg, 0.8, sz);                  // gable apex finial
+  }
+  for (const sx of [1, -1]) for (const sz of [1, -1])          // eave-corner dragon heads
+    dragonHead(A, sx * hw, y0 + lift - 0.10, sz * hd, 0.7, sz);
+  boxT(A, 0, y1 - 0.08, 0, 0.42, 0.30, 2 * rz + 0.5, C.tileDk); // ridge cap (along Z)
+}
+
 // ---------------- feature builders -----------------------------------------
 // Stone dragon head at the stair-parapet foot (long môn) — abstract skull +
 // gold snout + horns; no real motif/text (no real people/brands rule).
@@ -219,7 +272,8 @@ export function build(THREE, o) {
     boxT(A, 0, 0.10, 0, 2.3, 0.5, 2.3, C.stoneDk);
     cyl(A, 0, 0.60, 0, 0.85, 1.4, C.stone, 10, 0.75);
     cyl(A, 0, 2.00, 0, 0.72, 1.25, C.stoneDk, 10, 0.66);
-    // ---- platform slab + white balustrade with teal panels ----
+    // ---- platform slab + dark-wood shrine railing (GH12: photos GF/044-046 +
+    // thamkhao/1 — pavilion railing is dark timber; white/teal stays on pond rim) ----
     boxT(A, 0, 3.25, 0, 4.6, 0.35, 4.6, C.stone);
     const BP = 3.60;
     const posts = [];
@@ -227,20 +281,20 @@ export function build(THREE, o) {
     posts.push([2.3, -1.15], [2.3, 1.15], [-2.3, -1.15], [-2.3, 1.15]);
     for (const [px, pz] of posts) {
       if (pz === 2.3 && px === 0) continue; // stair opening on +Z
-      boxT(A, px, BP, pz, 0.09, 0.72, 0.09, C.white);
+      boxT(A, px, BP, pz, 0.09, 0.72, 0.09, C.woodDk);
     }
-    for (const s of [1, -1]) { // rails + teal panels, +Z split for the stair
+    for (const s of [1, -1]) { // rails + dark panels, +Z split for the stair
       if (s === 1) {
         for (const sx of [1, -1]) {
-          boxT(A, sx * 1.55, BP + 0.62, 2.3, 1.5, 0.09, 0.13, C.white);
-          boxT(A, sx * 1.55, BP + 0.12, 2.3, 1.3, 0.44, 0.05, C.teal);
+          boxT(A, sx * 1.55, BP + 0.62, 2.3, 1.5, 0.09, 0.13, C.woodDk);
+          boxT(A, sx * 1.55, BP + 0.12, 2.3, 1.3, 0.44, 0.05, C.dark);
         }
       } else {
-        boxT(A, 0, BP + 0.62, -2.3, 4.6, 0.09, 0.13, C.white);
-        boxT(A, 0, BP + 0.12, -2.3, 4.3, 0.44, 0.05, C.teal);
+        boxT(A, 0, BP + 0.62, -2.3, 4.6, 0.09, 0.13, C.woodDk);
+        boxT(A, 0, BP + 0.12, -2.3, 4.3, 0.44, 0.05, C.dark);
       }
-      boxT(A, s * 2.3, BP + 0.62, 0, 0.13, 0.09, 4.6, C.white);
-      boxT(A, s * 2.3, BP + 0.12, 0, 0.05, 0.44, 4.3, C.teal);
+      boxT(A, s * 2.3, BP + 0.62, 0, 0.13, 0.09, 4.6, C.woodDk);
+      boxT(A, s * 2.3, BP + 0.12, 0, 0.05, 0.44, 4.3, C.dark);
     }
     // ---- steep stair (10 steps) + stepped white parapets ----
     for (let i = 0; i < 10; i++) {
@@ -265,20 +319,27 @@ export function build(THREE, o) {
     wallRun(A, -8.7, 14, 10.6, 0.6, 1.8);
     wallRun(A, 8.7, 14, 10.6, 0.6, 1.8);
     tamQuan(A, 0, 17.6);
+    // ---- GH12: dark X-braces pillar -> platform underside (GF/044-046 +
+    // thamkhao/1: "giáng chéo chữ X" tối màu); anchored on the pillar axis so
+    // GH11's pillar rebuild keeps them attached. q() quads (boxT is axis-aligned) ----
+    for (const s of [1, -1]) for (const off of [0.10, -0.10]) {
+      q(A, [s * 0.55, 2.10, off], [s * 1.75, 3.25, off], [s * 1.75, 3.05, off], [s * 0.55, 1.90, off], 0, 0, 1, C.woodBlk);
+      q(A, [off, 2.10, s * 0.55], [off, 3.25, s * 1.75], [off, 3.05, s * 1.75], [off, 1.90, s * 0.55], 1, 0, 0, C.woodBlk);
+    }
     // ---- wooden pavilion: 4 turned columns (cột gỗ) ----
     for (const sx of [1, -1]) for (const sz of [1, -1])
-      turnedPost(A, sx * 1.5, 3.60, sz * 1.5, 0.13, 2.45, C.woodDk);
+      turnedPost(A, sx * 1.5, 3.60, sz * 1.5, 0.13, 2.45, C.woodBlk);
     // ---- beam system (dầm con tiện): khan + architrave + brackets ----
     for (const s of [1, -1]) {
-      boxT(A, 0, 5.83, s * 1.5, 3.34, 0.22, 0.16, C.woodMd);
-      boxT(A, s * 1.5, 5.83, 0, 0.16, 0.22, 3.34, C.woodMd);
+      boxT(A, 0, 5.83, s * 1.5, 3.34, 0.22, 0.16, C.woodDk);
+      boxT(A, s * 1.5, 5.83, 0, 0.16, 0.22, 3.34, C.woodDk);
       boxT(A, 0, 5.45, s * 1.5, 3.2, 0.15, 0.12, C.woodDk);
       boxT(A, s * 1.5, 5.45, 0, 0.12, 0.15, 3.2, C.woodDk);
     }
     for (const sx of [1, -1]) for (const sz of [1, -1]) {
-      boxT(A, sx * 1.5, 5.60, sz * 1.5, 0.32, 0.10, 0.32, C.woodMd);
-      boxT(A, sx * 1.5, 5.70, sz * 1.5, 0.52, 0.09, 0.14, C.woodMd);
-      boxT(A, sx * 1.5, 5.70, sz * 1.5, 0.14, 0.09, 0.52, C.woodMd);
+      boxT(A, sx * 1.5, 5.60, sz * 1.5, 0.32, 0.10, 0.32, C.woodDk);
+      boxT(A, sx * 1.5, 5.70, sz * 1.5, 0.52, 0.09, 0.14, C.woodDk);
+      boxT(A, sx * 1.5, 5.70, sz * 1.5, 0.14, 0.09, 0.52, C.woodDk);
     }
     // turned struts (con tiện) under the eave overhang, 8 positions
     for (const [ux, uz] of [[1.4, 2.15], [-1.4, 2.15], [1.4, -2.15], [-1.4, -2.15], [2.15, 1.4], [-2.15, 1.4], [2.15, -1.4], [-2.15, -1.4]]) {
@@ -286,22 +347,19 @@ export function build(THREE, o) {
       cyl(A, ux, 5.84, uz, 0.075, 0.06, C.woodMd, 6);
       cyl(A, ux, 5.90, uz, 0.055, 0.05, C.woodDk, 6, 0.04);
     }
-    // soffit board (dark underside) + couplet plaques on the front columns
-    boxT(A, 0, 5.95, 0, 5.2, 0.08, 5.2, C.woodDk);
+    // soffit board (near-black underside, GH12) + couplet plaques on the front columns
+    boxT(A, 0, 5.95, 0, 5.2, 0.08, 5.2, C.woodBlk);
     couplet(A, -1.5, 5.40, 1.68);
     couplet(A, 1.5, 5.40, 1.68);
-    // ---- two-tier curved tile roof (mái cong vút): lower + clerestory + upper ----
-    roofCurve(A, 0, 6.03, 0, 5.6, 5.6, 1.9, C.tileRed, 0.55, 0);
-    boxT(A, 0, 6.30, 0, 2.7, 1.0, 2.7, C.woodDk);
-    for (const sx of [1, -1]) for (const sz of [1, -1]) boxT(A, sx * 1.3, 6.30, sz * 1.3, 0.12, 1.0, 0.12, C.woodMd);
-    for (const s of [1, -1]) {
-      q(A, [-0.9, 6.45, s * 1.36], [0.9, 6.45, s * 1.36], [0.9, 7.05, s * 1.36], [-0.9, 7.05, s * 1.36], 0, 0, s, C.dark);
-      q(A, [s * 1.36, 6.45, -0.9], [s * 1.36, 6.45, 0.9], [s * 1.36, 7.05, 0.9], [s * 1.36, 7.05, -0.9], s, 0, 0, C.dark);
-    }
-    roofCurve(A, 0, 7.25, 0, 3.8, 3.8, 1.7, C.tileRed, 0.6, 0);
-    cyl(A, 0, 8.90, 0, 0.14, 0.18, C.gold, 8);
-    cyl(A, 0, 9.08, 0, 0.10, 0.30, C.gold, 8, 0.04);
-    cyl(A, 0, 9.38, 0, 0.045, 0.22, C.gold, 6, 0);
+    // ---- GH12: single-tier gable tile roof (mái hồi tiền phong) — replaces the
+    // two-tier red roofCurve + clerestory; ridge along Z so gable + medallion
+    // face front/back per GF/044-046 + thamkhao/1 ----
+    roofGable(A, 6.03, 2.9, 3.1, 1.15, 2.05, C.tileBrn);
+    cyl(A, 0, 8.28, 0, 0.14, 0.18, C.gold, 8);
+    cyl(A, 0, 8.46, 0, 0.10, 0.30, C.gold, 8, 0.04);
+    cyl(A, 0, 8.76, 0, 0.045, 0.22, C.gold, 6, 0);
+    // garlands/banners under the front gable eave (GF/044 + thamkhao/1)
+    for (let i = -2; i <= 2; i++) boxT(A, i * 0.55, 5.55, 2.55, 0.10, 0.35, 0.10, i % 2 ? C.lotusFl : C.gold);
     // ---- greenery: tree ring outside the precinct walls ----
     const trees = [[-16.5, -16.5, 1.2], [-16.5, -6, 1.0], [-16.5, 16.5, 1.05], [16.5, -16.5, 1.1], [16.5, 6, 1.25], [16.5, 16.5, 1.0], [0, -16.8, 1.1], [-8, -16.6, 0.95], [8, -16.6, 1.05], [-8.5, 19, 1.0], [8.5, 19, 1.2], [0, 20, 0.9]];
     for (const [tx, tz, ts] of trees) tree(A, tx, tz, ts);

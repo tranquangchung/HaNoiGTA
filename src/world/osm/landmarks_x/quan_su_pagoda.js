@@ -17,20 +17,30 @@
 // Structure: turmeric wall + 3-tier tam quan gate; brick court with burner +
 // lion plinths + ancient trees; main hall on a stepped platform (red body, 3
 // door bays, couplet panels, tile roof); side ranges; low rear range.
+// GZ16 fidelity pass (WAVE 85, THAM VAN v10 2/10 + 3 real photos chua-quan-su/
+// 1-3.jpg + tu_lieu.txt, see backlog_claims/GZ16/GZ16_PHIEU.md): solid yellow
+// facade with 3 ARCHED openings + white trim, bell chamber with round bell
+// window (white + maroon rings), white name band + maroon HQ band, Quoc-ngu
+// couplet strips, red lanterns, gold ridge/eave trim + tile-end eave courses,
+// SQUARE main hall on an 11-step stair, hanh-lang column ranges east/west,
+// blob-canopy ancient trees, ochre potted shrubs, stone forecourt slab.
 export const META = {
   id: 'quan_su_pagoda',
   name: 'Chùa Quán Sứ',
   x: -735.8, z: 479.1, ry: 3.14,
-  width: 55, depth: 85, height: 11,
+  width: 55, depth: 85, height: 12,
 };
 
 // ---------------- palette + geometry writer (house_kit conventions) --------
+// GZ16: wall/tile re-tuned to the photos (mustart #DFA838, terracotta #A8502C).
 const C = {
-  wall: [0.80, 0.64, 0.30], tile: [0.47, 0.25, 0.17], ridge: [0.30, 0.16, 0.11],
-  red: [0.55, 0.16, 0.12], wood: [0.35, 0.22, 0.14], stone: [0.66, 0.64, 0.60],
-  cream: [0.78, 0.75, 0.68], bronze: [0.45, 0.36, 0.20], gold: [0.80, 0.65, 0.25],
-  dark: [0.15, 0.10, 0.08], white: [0.84, 0.82, 0.77], brick: [0.56, 0.31, 0.23],
-  green: [0.24, 0.42, 0.20], green2: [0.17, 0.33, 0.15], // ancient court trees
+  wall: [0.87, 0.66, 0.22], tile: [0.66, 0.31, 0.17], tileHi: [0.75, 0.38, 0.22],
+  ridge: [0.30, 0.16, 0.11], red: [0.55, 0.16, 0.12], wood: [0.35, 0.22, 0.14],
+  stone: [0.66, 0.64, 0.60], cream: [0.78, 0.75, 0.68], bronze: [0.45, 0.36, 0.20],
+  gold: [0.80, 0.65, 0.25], dark: [0.15, 0.10, 0.08], white: [0.93, 0.91, 0.86],
+  brick: [0.56, 0.31, 0.23], maroon: [0.43, 0.12, 0.11], lantern: [0.76, 0.23, 0.23],
+  green: [0.24, 0.42, 0.20], green2: [0.17, 0.33, 0.15], green3: [0.30, 0.50, 0.22],
+  pot: [0.85, 0.66, 0.24], paving: [0.60, 0.60, 0.58],
 };
 function acc() { return { p: [], n: [], c: [], u: [] }; }
 function q(A, p0, p1, p2, p3, nx, ny, nz, c) {
@@ -68,6 +78,54 @@ function gable(A, cx, y0, cz, w, d, rh, ov, cT, cR) {
   tri(A, [x1, y0, z1], [x1, y0, z0], [x1, yr, cz], 1, 0, 0, cR);
   tri(A, [x0, y0, z0], [x0, y0, z1], [x0, yr, cz], -1, 0, 0, cR);
 }
+// GZ16 free-form helpers: face-normal quad/tri + low-poly ellipsoid + rings.
+function qn(A, p0, p1, p2, p3, c) {
+  const ax = p1[0] - p0[0], ay = p1[1] - p0[1], az = p1[2] - p0[2];
+  const bx = p2[0] - p0[0], by = p2[1] - p0[1], bz = p2[2] - p0[2];
+  const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+  const L = Math.hypot(nx, ny, nz) || 1;
+  q(A, p0, p1, p2, p3, nx / L, ny / L, nz / L, c);
+}
+function tn(A, p0, p1, p2, c) {
+  const ax = p1[0] - p0[0], ay = p1[1] - p0[1], az = p1[2] - p0[2];
+  const bx = p2[0] - p0[0], by = p2[1] - p0[1], bz = p2[2] - p0[2];
+  const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+  const L = Math.hypot(nx, ny, nz) || 1;
+  tri(A, p0, p1, p2, nx / L, ny / L, nz / L, c);
+}
+// low-poly ellipsoid canopy: 8 segments x 3 rings, facets alternate cA/cB
+function blob(A, cx, cy, cz, r, h, cA, cB) {
+  const PHI = [0.5, 1.05, 1.6, 2.1], SEG = 8;
+  const pt = (pi, si) => {
+    const a = (si % SEG) / SEG * Math.PI * 2;
+    return [cx + r * Math.sin(PHI[pi]) * Math.cos(a), cy + h * Math.cos(PHI[pi]), cz + r * Math.sin(PHI[pi]) * Math.sin(a)];
+  };
+  for (let pi = 0; pi < 3; pi++) for (let si = 0; si < SEG; si++)
+    qn(A, pt(pi, si), pt(pi, si + 1), pt(pi + 1, si + 1), pt(pi + 1, si), (pi + si) % 2 ? cA : cB);
+  for (let si = 0; si < SEG; si++) {
+    tn(A, [cx, cy + h, cz], pt(0, si + 1), pt(0, si), cA);
+    tn(A, [cx, cy + h * Math.cos(PHI[3]), cz], pt(3, si), pt(3, si + 1), cB);
+  }
+}
+function ringF(A, cx, cy, cz, r0, r1, c) {
+  const SEG = 12;
+  for (let i = 0; i < SEG; i++) {
+    const a0 = i / SEG * Math.PI * 2, a1 = (i + 1) / SEG * Math.PI * 2;
+    qn(A, [cx + r0 * Math.cos(a0), cy + r0 * Math.sin(a0), cz], [cx + r1 * Math.cos(a0), cy + r1 * Math.sin(a0), cz],
+      [cx + r1 * Math.cos(a1), cy + r1 * Math.sin(a1), cz], [cx + r0 * Math.cos(a1), cy + r0 * Math.sin(a1), cz], c);
+  }
+}
+function disc(A, cx, cy, cz, r, c) {
+  const SEG = 12;
+  for (let i = 0; i < SEG; i++) {
+    const a0 = i / SEG * Math.PI * 2, a1 = (i + 1) / SEG * Math.PI * 2;
+    tn(A, [cx, cy, cz], [cx + r * Math.cos(a0), cy + r * Math.sin(a0), cz], [cx + r * Math.cos(a1), cy + r * Math.sin(a1), cz], c);
+  }
+}
+// row of tile-end blocks along an eave line (pan-tile read from ground)
+function eaveTiles(A, cx, w, y, z, c) {
+  for (let x = cx - w / 2; x <= cx + w / 2 + 0.01; x += 0.55) boxT(A, x, y, z, 0.22, 0.16, 0.26, c);
+}
 let _km = null;
 function kitMat(THREE) {
   if (!_km) _km = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness:0.02, side: THREE.DoubleSide });
@@ -84,35 +142,76 @@ export function build(THREE, o) {
     for (const sx of [-1, 1]) boxT(A, sx * 27.2, 0, 0, 0.6, 3.0, 85, C.wall);
     for (const sx of [-1, 1]) boxT(A, sx * 15.5, 0, 42.2, 24, 3.0, 0.6, C.wall);
 
-    // WL04: 3-tier tam quan north gate (ba tang mai) + central bell tower
-    // (lau chuong) with bronze bell + Quoc-ngu name plaque. Spans the 7 m wall
-    // opening at the gate line z~40, facing +Z (street). Tallest solid ~10.4 m.
+    // GZ16 tam quan (photos 1-2 + tu_lieu): SOLID mustard facade with 3 arched
+    // openings (white trim, dark spindle doors), bell chamber with round bell
+    // window (white + maroon rings, bronze bell), maroon HQ band + white name
+    // band, Quoc-ngu couplet strips, red lanterns, gold ridge/eave trim +
+    // upturned eave tips, 3 roof tiers, finial ~11.5 m. Openings: central
+    // x0 w3.4 ys2.4 r1.7; sides xc+-6.2 w2.2 ys2.0 r1.1.
     boxT(A, 0, 0, 40.2, 17.0, 0.4, 4.0, C.stone);                    // stylobate
-    for (const sx of [-1, 1]) {                                      // side bays
-      boxT(A, sx * 7.0, 0, 41.1, 0.6, 3.6, 0.6, C.red);
-      boxT(A, sx * 7.0, 0, 39.3, 0.6, 3.6, 0.6, C.red);
-      gable(A, sx * 7.0, 3.6, 40.2, 5.0, 3.4, 0.9, 0.55, C.tile, C.red);
+    for (const [px, pw] of [[-7.9, 1.2], [-3.4, 3.4], [3.4, 3.4], [7.9, 1.2]])
+      boxT(A, px, 0, 40.2, pw, 5.0, 0.6, C.wall);                    // facade piers
+    boxT(A, 0, 4.0, 40.2, 3.4, 1.0, 0.6, C.wall);                    // spandrels
+    for (const sx of [-1, 1]) boxT(A, sx * 6.2, 3.0, 40.2, 2.2, 2.0, 0.6, C.wall);
+    const archT = (cx, ys, w) => {                                   // white arch trim
+      const r0 = w / 2, r1 = w / 2 + 0.22, SEG = 10;
+      for (let i = 0; i < SEG; i++) {
+        const a0 = Math.PI - i / SEG * Math.PI, a1 = Math.PI - (i + 1) / SEG * Math.PI;
+        qn(A, [cx + r0 * Math.cos(a0), ys + r0 * Math.sin(a0), 40.52],
+          [cx + r1 * Math.cos(a0), ys + r1 * Math.sin(a0), 40.52],
+          [cx + r1 * Math.cos(a1), ys + r1 * Math.sin(a1), 40.52],
+          [cx + r0 * Math.cos(a1), ys + r0 * Math.sin(a1), 40.52], C.white);
+      }
+      for (const s of [-1, 1]) boxT(A, cx + s * (w / 2 + 0.11), 0, 40.52, 0.22, ys, 0.14, C.white);
+    };
+    archT(0, 2.4, 3.4); for (const sx of [-1, 1]) archT(sx * 6.2, 2.0, 2.2);
+    const door = (cx, w, ys) => {                                    // dark doors + spindles
+      q(A, [cx - w / 2 + 0.1, 0.1, 39.95], [cx + w / 2 - 0.1, 0.1, 39.95],
+        [cx + w / 2 - 0.1, ys, 39.95], [cx - w / 2 + 0.1, ys, 39.95], 0, 0, 1, C.dark);
+      for (let i = -2; i <= 2; i++) boxT(A, cx + i * (w - 0.5) / 5, 0.1, 39.9, 0.07, ys - 0.2, 0.06, C.wood);
+    };
+    door(0, 3.4, 2.4); for (const sx of [-1, 1]) door(sx * 6.2, 2.2, 2.0);
+    // bands: maroon HQ sign "TRỤ SỞ GIÁO HỘI PHẬT GIÁO VIỆT NAM / 73 QUAN SU"
+    boxT(A, 0, 3.95, 40.56, 6.6, 0.55, 0.12, C.maroon);
+    for (let i = -2; i <= 2; i++) boxT(A, i * 1.2, 4.1, 40.64, 0.8, 0.26, 0.05, C.gold);
+    // white name band "CHÙA QUÁN SỨ" (red lettering marks)
+    boxT(A, 0, 4.6, 40.56, 5.0, 0.42, 0.12, C.white);
+    for (let i = -1; i <= 1; i++) boxT(A, i * 1.1, 4.7, 40.64, 0.7, 0.22, 0.05, C.red);
+    // Quoc-ngu couplet strips (white + red text column) on the piers
+    for (const cx of [-4.35, 4.35, -8.0, 8.0]) {
+      boxT(A, cx, 0.7, 40.56, 0.5, 2.5, 0.1, C.white);
+      boxT(A, cx, 0.9, 40.63, 0.26, 2.1, 0.05, C.red);
     }
-    for (const sx of [-1, 1]) {                                      // central bay
-      boxT(A, sx * 2.9, 0, 41.2, 0.8, 4.4, 0.8, C.red);
-      boxT(A, sx * 2.9, 0, 39.2, 0.8, 4.4, 0.8, C.red);
+    // red lanterns under the tier-1 eave (photo 1: ~6 round red lanterns)
+    for (const cx of [-6.2, -3.0, 3.0, 6.2, -8.0, 8.0]) blob(A, cx, 4.35, 41.1, 0.2, 0.26, C.lantern, C.lantern);
+    // roof tier 1: wide gable + gold ridge/eave trim + upturned eave tips
+    gable(A, 0, 5.0, 40.2, 17.4, 4.6, 1.4, 0.9, C.tile, C.ridge);
+    boxT(A, 0, 6.32, 40.2, 17.8, 0.26, 0.42, C.gold);
+    for (const sz of [-1, 1]) {
+      boxT(A, 0, 4.9, 40.2 + sz * 3.05, 17.8, 0.16, 0.3, C.gold);
+      eaveTiles(A, 0, 17.4, 4.94, 40.2 + sz * 3.25, C.ridge);
+      for (const sx of [-1, 1]) boxT(A, sx * 9.0, 4.98, 40.2 + sz * 3.2, 0.5, 0.34, 0.34, C.gold);
     }
-    boxT(A, 0, 4.4, 41.2, 7.2, 0.5, 0.5, C.wood);                    // lintels
-    boxT(A, 0, 4.4, 39.2, 7.2, 0.5, 0.5, C.wood);
-    boxT(A, 0, 3.5, 41.5, 5.2, 1.0, 0.22, C.dark);                   // name plaque
-    boxT(A, 0, 3.66, 41.63, 4.6, 0.68, 0.08, C.gold);                // plaque inset
-    gable(A, 0, 4.6, 40.2, 10.0, 4.2, 1.3, 0.85, C.tile, C.ridge);   // roof tier 1
-    for (const sx of [-1, 1]) for (const sz of [-1, 1])              // bell-tower posts
-      boxT(A, sx * 2.1, 5.7, 40.2 + sz * 1.1, 0.34, 1.3, 0.34, C.red);
-    boxT(A, 0, 6.85, 40.2, 3.0, 0.24, 0.42, C.wood);                 // bell beam
-    boxT(A, 0, 6.4, 40.2, 0.46, 0.5, 0.46, C.bronze);                // bell yoke
-    boxT(A, 0, 5.9, 40.2, 1.0, 0.6, 1.0, C.bronze);                  // bell body
-    boxT(A, 0, 5.7, 40.2, 1.24, 0.22, 1.24, C.bronze);               // bell lip
-    gable(A, 0, 7.0, 40.2, 6.6, 3.3, 1.2, 0.7, C.tile, C.ridge);     // roof tier 2
-    boxT(A, 0, 8.2, 40.2, 1.6, 0.45, 1.6, C.red);                    // neck storey
-    gable(A, 0, 8.6, 40.2, 4.2, 2.3, 1.0, 0.55, C.tile, C.ridge);    // roof tier 3
-    boxT(A, 0, 9.6, 40.2, 0.42, 0.5, 0.42, C.gold);                  // finial
-    boxT(A, 0, 10.05, 40.2, 0.24, 0.32, 0.24, C.bronze);             // finial tip
+    // bell chamber: mustard posts + back/bottom/top bands, open front
+    for (const sx of [-1, 1]) boxT(A, sx * 1.9, 6.2, 40.6, 0.6, 2.2, 2.4, C.wall);
+    boxT(A, 0, 6.2, 39.5, 4.4, 2.2, 0.3, C.wall);
+    boxT(A, 0, 8.1, 40.6, 4.4, 0.3, 2.4, C.wall);
+    // round bell window: dark disc + maroon ring + white ring + bronze bell
+    disc(A, 0, 7.15, 41.79, 0.95, C.dark);
+    ringF(A, 0, 7.15, 41.81, 0.95, 1.15, C.maroon);
+    ringF(A, 0, 7.15, 41.83, 1.15, 1.35, C.white);
+    boxT(A, 0, 7.9, 40.6, 3.6, 0.2, 0.35, C.wood);                   // bell beam
+    boxT(A, 0, 7.5, 40.6, 0.4, 0.4, 0.4, C.bronze);                  // bell yoke
+    boxT(A, 0, 6.85, 40.6, 0.85, 0.65, 0.85, C.bronze);              // bell body
+    boxT(A, 0, 6.65, 40.6, 1.05, 0.2, 1.05, C.bronze);               // bell lip
+    // roofs tier 2 + tier 3 + finials (3-tier silhouette, photo 1)
+    gable(A, 0, 8.4, 40.6, 5.6, 3.2, 1.1, 0.7, C.tile, C.ridge);
+    boxT(A, 0, 9.42, 40.6, 5.8, 0.22, 0.36, C.gold);
+    boxT(A, 0, 9.5, 40.6, 1.4, 0.4, 1.4, C.red);                     // neck storey
+    gable(A, 0, 9.9, 40.6, 3.6, 2.0, 0.9, 0.5, C.tile, C.ridge);
+    boxT(A, 0, 10.72, 40.6, 3.8, 0.2, 0.3, C.gold);
+    boxT(A, 0, 10.8, 40.6, 0.36, 0.45, 0.36, C.gold);                // finial
+    boxT(A, 0, 11.25, 40.6, 0.22, 0.3, 0.22, C.bronze);              // finial tip
 
     // courtyard: bronze incense burner + 2 stone lion plinths
     boxT(A, 0, 0, 24, 2.2, 0.5, 2.2, C.stone);
@@ -123,26 +222,31 @@ export function build(THREE, o) {
       boxT(A, sx * 4.5, 1.2, 40, 0.7, 0.8, 0.7, C.stone);
     }
 
-    // main hall on a stepped stone platform: red body, 3 dark door bays,
-    // couplet panels flanking the doors, tile roof (WL04: buoc than / steps)
-    boxT(A, 0, 0, -5, 26, 1.2, 18, C.stone);
-    boxT(A, 0, 0.0, 6.6, 12.0, 0.4, 1.2, C.stone);   // 3-step stair up to hall
-    boxT(A, 0, 0.4, 5.4, 12.0, 0.4, 1.2, C.stone);
-    boxT(A, 0, 0.8, 4.2, 12.0, 0.4, 1.2, C.stone);
-    boxT(A, 0, 1.2, -5, 20, 4.5, 13, C.red);
-    for (const dx of [-3.5, 0, 3.5])
-      q(A, [dx - 1.4, 1.4, 1.55], [dx + 1.4, 1.4, 1.55], [dx + 1.4, 4.4, 1.55], [dx - 1.4, 4.4, 1.55], 0, 0, 1, C.dark);
+    // GZ16 main hall: SQUARE body (tu_lieu + SUA "chanh hinh vuong") on a
+    // 22x20 platform with an 11-step stair, red body, 3 dark door bays,
+    // couplet panels, tile roof with tile-end eave courses.
+    boxT(A, 0, 0, -5, 22, 1.65, 20, C.stone);
+    for (let k = 0; k < 11; k++) boxT(A, 0, 0, 9.2 - k * 0.36, 8.0, 0.15 * (k + 1), 0.36, C.stone);
+    boxT(A, 0, 1.65, -5, 16, 4.6, 16, C.red);
+    for (const dx of [-4, 0, 4])
+      q(A, [dx - 1.2, 1.85, 3.05], [dx + 1.2, 1.85, 3.05], [dx + 1.2, 4.9, 3.05], [dx - 1.2, 4.9, 3.05], 0, 0, 1, C.dark);
     for (const sx of [-1, 1]) {                       // doi (couplet) panels
-      boxT(A, sx * 5.2, 1.5, 1.62, 0.7, 3.0, 0.14, C.red);
-      boxT(A, sx * 5.2, 1.7, 1.71, 0.42, 2.6, 0.06, C.gold);
+      boxT(A, sx * 5.6, 1.9, 3.12, 0.7, 3.0, 0.14, C.red);
+      boxT(A, sx * 5.6, 2.1, 3.21, 0.42, 2.6, 0.06, C.gold);
     }
-    gable(A, 0, 5.7, -5, 20, 13, 2.8, 1.8, C.tile, C.wood);
-    boxT(A, 0, 8.5, -5, 21.5, 0.5, 0.7, C.ridge);
+    gable(A, 0, 6.25, -5, 16, 16, 2.6, 1.6, C.tile, C.wood);
+    boxT(A, 0, 8.8, -5, 17.2, 0.45, 0.6, C.ridge);
+    eaveTiles(A, 0, 16.6, 6.17, 4.6, C.ridge);
+    eaveTiles(A, 0, 16.6, 6.17, -14.6, C.ridge);
 
-    // flanking single-storey side buildings (white wall + tile roof cap)
+    // GZ16 hanh lang ranges east/west (photo 3: ochre square columns + dark
+    // beam + inward-shedding tile roof + white base band), replace WL04 boxes.
     for (const sx of [-1, 1]) {
-      boxT(A, sx * 20.5, 0, 8, 9, 3.2, 26, C.white);
-      boxT(A, sx * 20.5, 3.2, 8, 10, 0.4, 27, C.tile);
+      for (let z = -4; z <= 20; z += 3) boxT(A, sx * 17.5, 0, z, 0.45, 3.0, 0.45, C.wall);
+      boxT(A, sx * 17.5, 3.0, 8, 0.5, 0.35, 26, C.wood);
+      boxT(A, sx * 19.6, 0, 8, 0.5, 2.7, 26, C.wall);
+      boxT(A, sx * 19.3, 0.25, 8, 0.62, 0.55, 26, C.white);
+      qn(A, [sx * 17.2, 3.3, -5], [sx * 17.2, 3.3, 21], [sx * 20.0, 3.8, 21], [sx * 20.0, 3.8, -5], C.tile);
     }
 
     // WL04: LOW rear range (nha tho To / monk quarters) replaces the guessed
@@ -155,20 +259,32 @@ export function build(THREE, o) {
     gable(A, 0, 3.9, -31, 18.0, 8.0, 1.6, 1.2, C.tile, C.wood);   // tile roof
     boxT(A, 0, 5.5, -31, 19.0, 0.4, 0.6, C.ridge);           // ridge band
 
-    // WL04: brick-paved court (san gach rong) + six ANCIENT trees (cay co thu)
-    // so the temple reads low and glimpsed among green (THAM_VAN 2/10). Canopy
-    // = stacked gables (house-kit idiom); lot neighbours removed in t_-2_0.json.
-    // Tree top ~ 9.9 m < META.height.
+    // WL04: brick-paved court (san gach rong) + six ANCIENT trees (cay co thu).
+    // GZ16: canopies = low-poly blob ellipsoids (SAI: "khi khoi da giac tho
+    // keh"); lot neighbours removed in t_-2_0.json. Tree top ~ 8.3 m.
     boxT(A, 0, 0.02, -2, 52, 0.12, 78, C.brick);
     const tree = (tx, tz, s) => {
-      boxT(A, tx, 0, tz, 0.7 * s, 4.2 * s, 0.7 * s, C.wood);          // thick trunk
-      gable(A, tx, 3.4 * s, tz, 6.4 * s, 6.0 * s, 2.8 * s, 0.4, C.green, C.green2);
-      gable(A, tx, 5.6 * s, tz, 4.6 * s, 4.2 * s, 2.2 * s, 0.3, C.green2, C.green);
-      gable(A, tx, 7.4 * s, tz, 2.8 * s, 2.6 * s, 1.6 * s, 0.2, C.green, C.green2);
+      boxT(A, tx, 0, tz, 0.8 * s, 4.6 * s, 0.8 * s, C.wood);          // thick trunk
+      boxT(A, tx + 0.8 * s, 3.6 * s, tz, 1.2 * s, 0.4 * s, 0.4 * s, C.wood); // branch stub
+      blob(A, tx, 5.6 * s, tz, 3.5 * s, 1.7 * s, C.green, C.green2);
+      blob(A, tx + 1.5 * s, 7.0 * s, tz - 1.0 * s, 2.5 * s, 1.3 * s, C.green2, C.green3);
+      blob(A, tx - 1.3 * s, 6.8 * s, tz + 1.1 * s, 2.2 * s, 1.2 * s, C.green3, C.green);
     };
     tree(-11, 13, 1.0); tree(11, 13, 1.0);             // flank the front court
     tree(-16, 29, 1.1); tree(16, 29, 1.1);             // larger, near the gate
     tree(-13, -18, 0.95); tree(13, -18, 0.95);         // rear court flanks
+
+    // GZ16 potted ornamental shrubs (photo 1: ochre glazed pots, clipped
+    // round shrubs) front court + flanking the hall stair.
+    const pot = (px, pz) => {
+      boxT(A, px, 0, pz, 0.62, 0.5, 0.62, C.pot);
+      boxT(A, px, 0.5, pz, 0.74, 0.12, 0.74, C.pot);
+      blob(A, px, 0.95, pz, 0.5, 0.62, C.green3, C.green);
+    };
+    pot(-3.6, 36); pot(3.6, 36); pot(-7.0, 32); pot(7.0, 32);
+    pot(-5.6, 6.8); pot(5.6, 6.8);
+    // stone forecourt slab outside the gate (photo 1 foreground, #9A9A94)
+    boxT(A, 0, 0.01, 45.8, 20, 0.1, 6.4, C.paving);
 
     const geo = finish(THREE, A);
     const tris = geo.attributes.position.count / 3;

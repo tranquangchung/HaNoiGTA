@@ -85,6 +85,10 @@ const C = {
   wall: 0xe8e0cf, trim: 0xf6f2e8, stone: 0xcfc6b2, glass: 0x3d5a52, glassd: 0x22302c,
   dome: 0x2f3a40, dark: 0x2a2f33, ifloor: 0xd8d2c6, trunk: 0x7a5a3a,
   signs: [0x7a4a3a, 0x3a5a7a, 0x6a7a3a, 0x8a6a2a],
+  // KR37 (12/12): SAI-2/SAI-3 — vung kien sau hien hang sang (anh that: vung
+  // kien trang sang #D9CFBA, cua toi toi, ban che trang), mai dat xam mansard
+  // #4A4E52 + chu hieu vang #C8A24A (thamkhao trang-tien/1.jpg, /3.jpg).
+  archIn: 0xd9cfba, mansard: 0x4a4e52, gold: 0xc8a24a, canopy: 0xf2efe6,
 };
 
 export function build(THREE, o) {
@@ -106,9 +110,26 @@ export function build(THREE, o) {
     bx(W + 0.5, 0.2, D + 0.5, 0, TOP + 1.9, 0, C.trim);
     const nb = 29, ns = 8, SX = W / nb;
     for (let i = 0; i <= nb; i += 2) { const x = -W / 2 + i * SX; bx(0.5, 0.7, 0.3, x, TOP + 0.9, FZ + 0.2, C.trim); bx(0.5, 0.7, 0.3, x, TOP + 0.9, -FZ - 0.2, C.trim); }
+    // KR37 SAI-3: mai dat xam (mansard) 2 bac sau lam lan can bam trang +
+    // cua so tum trang (anh that trang-tien/1.jpg: mai dat xam #4A4E52,
+    // khong phai mai bang phang) — nhin loi tren duong chan tran trang.
+    bx(W - 1.0, 1.5, D - 1.0, 0, TOP + 0.9, 0, C.mansard);
+    bx(W - 5.0, 1.0, D - 5.0, 0, TOP + 2.2, 0, C.mansard);
+    for (let i = 0; i < 8; i++) {
+      const x = -W / 2 + 8 + i * 14;
+      if (Math.abs(x) < 8) continue;
+      for (const s of [1, -1]) {
+        bx(1.3, 1.0, 0.7, x, TOP + 2.4, s * (FZ - 1.7), C.trim);
+        bx(0.9, 0.7, 0.1, x, TOP + 2.5, s * (FZ - 1.32), C.dark);
+      }
+    }
     // ground arcade: arched openings (glass behind) + lintel band + keystone + pilasters
+    // KR37 SAI-2: vung kien sau hien hang SANG (anh that trang-tien/1.jpg: vung
+    // kien sang, cua ra vao toi, kinh trang tri hai ben) thay panel toi #22302c.
     const arch = (x, zf, dir) => {
-      bx(2.6, 3.9, 0.12, x, 0.5, zf + dir * 0.05, C.glassd);
+      bx(2.6, 3.9, 0.12, x, 0.5, zf + dir * 0.05, C.archIn);
+      bx(1.1, 2.6, 0.1, x, 0.5, zf + dir * 0.16, C.glassd);            // cua ra vao toi
+      for (const s of [-1, 1]) bx(0.62, 1.7, 0.08, x + s * 0.92, 1.1, zf + dir * 0.14, C.glass);
       bx(3.2, 0.5, 0.2, x, 4.0, zf + dir * 0.12, C.trim);
       bx(0.4, 0.7, 0.24, x, 4.3, zf + dir * 0.16, C.trim);
     };
@@ -116,12 +137,19 @@ export function build(THREE, o) {
       const x = -W / 2 + (i + 0.5) * SX;
       if (Math.abs(x) < 7.5) continue;
       arch(x, FZ, 1); arch(x, -FZ, -1);
-      bx(3.4, 0.7, 0.15, x, 4.62, FZ + 0.2, C.signs[i % 4]);   // shop sign band over lintel
+      bx(2.2, 0.45, 0.12, x, 4.66, FZ + 0.18, C.signs[i % 4]);  // bien hien cua hang nho
+      bx(2.2, 0.45, 0.12, x, 4.66, -FZ - 0.18, C.signs[i % 4]);
     }
+    // KR37 SAI-3: ban che (canopy) trang ngang day duong chan tro hai mat tien
+    bx(W + 0.6, 0.22, 1.7, 0, 4.98, FZ + 0.85, C.canopy);
+    bx(W + 0.6, 0.22, 1.7, 0, 4.98, -FZ - 0.85, C.canopy);
+    bx(W + 0.6, 0.3, 0.14, 0, 4.9, FZ + 1.7, C.trim);
+    bx(W + 0.6, 0.3, 0.14, 0, 4.9, -FZ - 1.7, C.trim);
     for (let i = 0; i <= nb; i++) { const x = -W / 2 + i * SX; bx(0.8, 4.7, 0.35, x, 0.4, FZ + 0.15, C.trim); bx(0.8, 4.7, 0.35, x, 0.4, -FZ - 0.15, C.trim); }
     for (let i = 0; i < ns; i++) {
       const z = -D / 2 + (i + 0.5) * (D / ns);
-      bx(0.12, 3.9, 2.6, W / 2 + 0.05, 0.5, z, C.glassd); bx(0.12, 3.9, 2.6, -W / 2 - 0.05, 0.5, z, C.glassd);
+      bx(0.12, 3.9, 2.6, W / 2 + 0.05, 0.5, z, C.archIn); bx(0.12, 3.9, 2.6, -W / 2 - 0.05, 0.5, z, C.archIn);
+      bx(0.1, 2.6, 1.1, W / 2 + 0.16, 0.5, z, C.glassd); bx(0.1, 2.6, 1.1, -W / 2 - 0.16, 0.5, z, C.glassd);
       bx(0.2, 0.5, 3.2, W / 2 + 0.12, 4.0, z, C.trim); bx(0.2, 0.5, 3.2, -W / 2 - 0.12, 4.0, z, C.trim);
     }
     // upper floors: tall glass bays in white frames + sills, front/back + sides
@@ -137,7 +165,15 @@ export function build(THREE, o) {
     };
     for (let i = 0; i < nb; i++) {
       const x = -W / 2 + (i + 0.5) * SX;
-      for (let f = 0; f < NF; f++) { const y0 = GF + f * UF + 0.35; if (Math.abs(x) > 7.5) { bay(x, y0, FZ, 1); bay(x, y0, -FZ, -1); } }
+      for (let f = 0; f < NF; f++) {
+        const y0 = GF + f * UF + 0.35;
+        if (Math.abs(x) > 7.5) {
+          bay(x, y0, FZ, 1); bay(x, y0, -FZ, -1);
+          // KR37 SAI-3: lan can bam (baluster) duoi cua so tang 2 — nhip
+          //Phap (anh trang-tien/1.jpg: dam lan can trang duong day tang 2)
+          if (f === 1) for (const s of [1, -1]) for (let k = -1; k <= 1; k++) bx(0.12, 0.55, 0.1, x + k * 0.9, y0 - 0.62, s * (FZ + 0.14), C.trim);
+        }
+      }
     }
     for (let i = 0; i < ns; i++) {
       const z = -D / 2 + (i + 0.5) * (D / ns);
@@ -150,8 +186,10 @@ export function build(THREE, o) {
     bx(11, 0.7, PD - 1.5, 0, TOP + 1.1, PZ, C.trim);
     bx(8, 0.8, PD - 4, 0, TOP + 1.8, PZ, C.trim);
     for (const s of [-1, 1]) cyl(0.7, 0.6, s * 4.6, TOP + 1.8, PZ, C.trim, 8);
-    bx(10.4, 1.5, 0.16, 0, TOP + 0.75, PF + 0.1, C.dark);          // fascia (blank sign)
-    bx(10.0, 1.1, 0.18, 0, TOP + 0.95, PF + 0.12, C.trim);
+    // KR37 SAI-3: chu hieu vang tren phan trang (anh that: 'TRANG TIEN PLAZA'
+    // chu vang #C8A24A tren nen trang) thay fascia toi trong.
+    bx(10.4, 1.5, 0.16, 0, TOP + 0.75, PF + 0.1, C.trim);
+    for (let k = 0; k < 7; k++) bx(0.85, 0.75, 0.12, (k - 3) * 1.35, TOP + 1.15, PF + 0.16, C.gold);
     bx(6.6, 1.0, 0.5, 0, 5.4, PF - 0.2, C.trim);                   // balcony slab over portal
     bx(6.6, 0.8, 0.12, 0, 6.4, PF + 0.02, C.trim);                 // balcony railing
     bx(5.0, 3.4, 0.12, 0, 0.6, PF - 0.05, C.glassd);               // portal glass

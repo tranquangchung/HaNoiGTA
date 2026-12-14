@@ -87,9 +87,11 @@ import { create as createPs05Market } from './ps05_market.js'; // PS05 (WAVE 21)
 import { create as createPu12Food } from './pu12_food.js'; // PU12: OQ street food stalls
 import { create as createTrafficLights } from './traffic_lights.js'; // R02
 import { create as createPm02Junctions } from './pm02_junctions.js'; // PM02: static signals + zebras + one-way signs
+import { create as createGx62Signs } from './gx62_signs.js'; // GX62: street-name + zebra signs (BUG9230)
 import { create as createPw10Shophouses } from './pw10_shophouses.js'; // PW10: OQ trade-street facade identity
 import { create as createPr12Signs } from './pr12_signs.js'; // PR12 (WAVE 20): shop signs round 2
 import { create as createGi03Signs } from './gi03_leduan_signs.js'; // GI03 (WAVE 50): Le Duan signboards + lamps + night glow
+import { create as createGq02VanMieu } from './gq02_vanmieu.js'; // GQ02 (WAVE 65): Văn Miếu district signs + wires
 import { buildFarSkyline } from './far_skyline.js'; // E02: far-distance skyline
 import { buildWaterSurface } from './water_surface.js'; // [qa17-water]
 import { create as createAt06Cafe } from './at06_cafe.js'; // AT06: egg-coffee cafe, Nguyen Huu Huan
@@ -97,6 +99,7 @@ import { chunkGroup, createLod } from './lod.js'; // perf: spatial chunks + dist
 import { createPy11Civics } from './py11_civic_names.js'; // PY11: real bank/post/police name boards
 import { createRh01Corner } from './rh01_corner/rh01_kite_lacquer.js'; // RH01: kite & lacquer corner shops (Hang Dieu / Hang Gai / Ngo Hang Hanh)
 import { createRl01Evening } from './rl01_evening/rl01_market_life.js'; // RL01: Hang Ngang/Hang Duong evening crowd + light strings
+import { createRp03Corner } from './rp03_corner/index.js'; // RP03: cafe/book/ATM frontage, Nguyen Huu Huan x Ly Thai To corner
 import { flattenBridgeJunctions, addBridgeDetail } from './bridge_detail.js'; // [n08]
 import { districtCivicPass } from './district_civic.js';
 import { buildAt13 } from './at13_quan_an_ngon.js'; // AT13 (WAVE 25): Quan An Ngon French-villa restaurant, Phan Dinh Phung
@@ -113,6 +116,9 @@ import { qu05Surround } from './qu05_surround.js'; // QU05: pagoda + HCM museum 
 import { gy20Morning } from './dongxuan/gy20_morning.js'; // GY20 (WAVE 73): Dong Xuan morning market street life — kiosk row with tilted tarp roofs, stall clusters, delivery scooters, green bins (tile -1,-3 only)
 import { gj01OperaPlaza } from './gj01_opera_plaza.js'; // GJ01 (WAVE 50 corner): Nha hat Lon plaza wings (S9 gap) - paving/curbs/planters/benches/big trees
 import { gj02TrangTienLife } from './gj02_trang_tien_life.js'; // GJ02 (WAVE 50 corner): Trang Tien street life - scooters, stools, vendor carts, signs, poles+wires
+import { gx14NhtLife } from './gx14_nht_life.js'; // GX14 (WAVE 76): Nguyen Huy Tu street life on real OSM facades - drying racks, vendor/cargo bikes, fictional uppercase signs, lanterns, stools
+import { kb17KimMaAlley } from './kb17_kim_ma_alley.js'; // KB17: Ngách 629/22 Phố Kim Mã street life - paved shoulders + kerb + gutter, street trees, pots, variety props, mouth sign (tile -10,0 only)
+import { lb03Ngo62 } from './lb03_ngo62.js'; // LB03: Ngo 62 Tran Quy Cap lane dressing - narrow pavement + open drain, street trees, gate posts + plate 62, pots (tile -3,0 only)
 
 // ---- MP11 (WAVE 17): traffic-signal poles at real major junctions ----
 // 25_traffic.js consumes city.lightsPoles for its pole + lamp state machine and
@@ -461,6 +467,9 @@ function* buildTileMeshesGen(THREE, mats, data, colliders, ctx, hc = 0) {
   for (const m of gy20Morning(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GY20: Dong Xuan morning market life (tile -1,-3 only); 2 merged meshes (+2 draws), 0 colliders
   for (const m of gj01OperaPlaza(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GJ01: opera plaza wings (tiles 1,0+1,1); <=2 merged meshes, 0 colliders
   for (const m of gj02TrangTienLife(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GJ02: Trang Tien street life (tile 1,0); 4 merged meshes, 0 colliders
+  for (const m of gx14NhtLife(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // GX14: Nguyen Huy Tu street life (tile 1,3 only); 2 merged meshes (+2 draws), 0 colliders
+  for (const m of kb17KimMaAlley(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // KB17: Kim Ma ngach 629/22 life (tile -10,0 only); 2 merged meshes + 2 canvas signs (+4 draws), 0 colliders
+  for (const m of lb03Ngo62(THREE, data, ctx && ctx.key)) { group.add(m); meshes.push(m); } // LB03: ngo 62 Tran Quy Cap lane dressing (tile -3,0 only); 1 merged mesh + 1 plate quad (+2 draws), 0 colliders
   add(waterA, mats.water, true); add(greenA, mats.green, true);
   // shared (module-cached) geometries must survive tile unloads
   return { group, geos: meshes.filter((m) => !m.userData.shared).map((m) => m.geometry) };
@@ -1255,6 +1264,7 @@ export async function buildOsmCity(THREE, opts) {
   try { const civ = createPy11Civics(THREE); if (civ && civ.group) group.add(civ.group); } catch (e) { /* PY11 cosmetic */ }
   try { const rh = createRh01Corner(THREE); if (rh && rh.group) group.add(rh.group); } catch (e) { /* RH01 cosmetic */ }
   try { const rl = createRl01Evening(THREE); if (rl && rl.group) group.add(rl.group); } catch (e) { /* RL01 cosmetic */ }
+  try { const rp3 = createRp03Corner(THREE); if (rp3 && rp3.group) group.add(rp3.group); } catch (e) { /* RP03 cosmetic */ }
   // I02/I06 runtime decor builder: placement is prebaked offline (tools/
   // bake_decor_tiles.mjs -> assets/osm/decor_tiles/<i>_<j>.json), so preload is
   // free and each tile fetches its one decor file as it streams in. Tiles built
@@ -1782,7 +1792,7 @@ export async function buildOsmCity(THREE, opts) {
     createAddons(ctx) {
       const out = [];
       for (const [id, mk] of [['osmmap', createMinimap], ['osmsigns', createStreetSigns],
-        ['pw10sh', createPw10Shophouses], ['pr12signs', createPr12Signs], ['ps05market', createPs05Market], ['pu12food', createPu12Food], ['osmtl', createTrafficLights], ['pm02j', createPm02Junctions], ['gi03signs', createGi03Signs]]) {
+        ['pw10sh', createPw10Shophouses], ['pr12signs', createPr12Signs], ['ps05market', createPs05Market], ['pu12food', createPu12Food], ['osmtl', createTrafficLights], ['pm02j', createPm02Junctions], ['gi03signs', createGi03Signs], ['gq02vm', createGq02VanMieu], ['gx62signs', createGx62Signs]]) {
         try { const a = mk(ctx); if (a) { a.id = a.id || id; out.push(a); } }
         catch (e) { console.warn('[osm] addon off:', id, '-', e.message); }
       }

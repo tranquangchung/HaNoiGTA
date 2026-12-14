@@ -206,6 +206,46 @@ function wall(THREE) {
   // 4 wire spans y 8.72..8.77 (clear of trees, gables<=6.9, tower hips y>=9.0)
   for (const sz of [-1, 1]) B(P, THREE, 103, 0.05, 0.05, 0, 8.72, sz * 6.0, WIRE);
   for (const sx of [-1, 1]) B(P, THREE, 0.05, 0.05, 12, sx * 51.5, 8.72, 0, WIRE);
+  // GH17 SUA-1 (WAVE 98): arched cell windows with DENSE iron bars on all four
+  // perimeter-wall faces + mảnh chai shard row on the cornice. Source: P1
+  // (stock/thamkhao/nha-tu-hoa-lo/1.jpg: dark stone arch ring + grille + glass),
+  // tu_lieu.txt ("tường đá cao 4 m ... trên cắm mảnh chai"), play-v10 lm-02-1..4
+  // (bare wall + small square holes = the 2/10 gap). Merged into pu06_stone => +0 draws.
+  const IRON = 0x26262a, SHARD = 0x9fbfa8, WW = 0.9, WH = 1.5, WY = 2.5, rA = WW / 2;
+  function winZ(xw, s) {
+    const zo = s * 16.49;
+    B(P, THREE, WW, WH, 0.06, xw, WY, s * 16.46, GLASS);
+    for (let i = 0; i < 7; i++) B(P, THREE, 0.04, WH, 0.05, xw - 0.39 + i * 0.13, WY, zo, IRON);
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI * (i + 0.5) / 6;
+      P.push({ g: new THREE.BoxGeometry(WW / 5, 0.12, 0.09).rotateZ(a - Math.PI / 2)
+        .translate(xw + rA * Math.cos(a), WY + WH + rA * Math.sin(a) * 0.7, zo), hex: STONE2 });
+    }
+  }
+  function winX(zw, s) {
+    const xo = s * 58.35;
+    B(P, THREE, 0.06, WH, WW, s * 58.32, WY, zw, GLASS);
+    for (let i = 0; i < 7; i++) B(P, THREE, 0.05, WH, 0.04, xo, WY, zw - 0.39 + i * 0.13, IRON);
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI * (i + 0.5) / 6;
+      P.push({ g: new THREE.BoxGeometry(0.09, 0.12, WW / 5).rotateX(Math.PI / 2 - a)
+        .translate(xo, WY + WH + rA * Math.sin(a) * 0.7, zw + rA * Math.cos(a)), hex: STONE2 });
+    }
+  }
+  for (let xw = -54; xw <= 54.01; xw += 4) if (Math.abs(xw) > 8) { winZ(xw, 1); winZ(xw, -1); }
+  for (let zw = -11.2; zw <= 11.21; zw += 3.2) { winX(zw, 1); winX(zw, -1); }
+  // mảnh chai: tilted glass shards on cornice top y5.5 (coils sit at 6.3, clear)
+  const shZ = new THREE.BoxGeometry(0.1, 0.3, 0.03).rotateX(0.4);
+  const shX = new THREE.BoxGeometry(0.03, 0.3, 0.1).rotateZ(0.4);
+  for (let xw = -52.5; xw <= 52.51; xw += 2.5) {
+    P.push({ g: shZ.clone().translate(xw, 5.65, 16.38), hex: SHARD });
+    P.push({ g: shZ.clone().translate(xw, 5.65, -16.38), hex: SHARD });
+  }
+  for (let zw = -10; zw <= 10.01; zw += 2.5) {
+    P.push({ g: shX.clone().translate(58.24, 5.65, zw), hex: SHARD });
+    P.push({ g: shX.clone().translate(-58.24, 5.65, zw), hex: SHARD });
+  }
+  shZ.dispose(); shX.dispose();
   return P;
 }
 

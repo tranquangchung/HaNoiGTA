@@ -141,6 +141,31 @@ function poseCharacter(ch, o) {
   ch.headG.rotation.x = o.rider ? 0.05 : -runF * 0.1;
 }
 
+// ---- camera occlusion helpers (GX78 BUG9301/BUG9311) ------------------------
+// Normalise any collider box shape ({min/max} Vector3, {x0..}, {minX..},
+// lowercase {minx..} as SpatialHash.add() builds) to one flat record; y left
+// undefined => always blocks (same back-compat rule as normAABB in
+// 32_vehicles.js). city.colliders.query() only ever returns the lowercase
+// shape, so the other branches are defensive.
+function camBoxNorm(a) {
+  if (!a) return null;
+  if (a.min && a.max) return { x0: a.min.x, z0: a.min.z, x1: a.max.x, z1: a.max.z, y0: a.min.y, y1: a.max.y };
+  if (a.x0 !== undefined) return { x0: a.x0, z0: a.z0, x1: a.x1, z1: a.z1 };
+  if (a.minX !== undefined) return { x0: a.minX, z0: a.minZ, x1: a.maxX, z1: a.maxZ, y0: a.miny, y1: a.maxy };
+  if (a.minx !== undefined) return { x0: a.minx, z0: a.minz, x1: a.maxx, z1: a.maxz, y0: a.miny, y1: a.maxy };
+  return null;
+}
+// Crossing-number point-in-ring test — same inside rule as ringNearest().
+function camPtInRing(ring, x, z) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const ax = ring[j][0], az = ring[j][1];
+    if ((ring[i][1] > z) !== (az > z) &&
+        x < (ax - ring[i][0]) * (z - ring[i][1]) / (az - ring[i][1]) + ring[i][0]) inside = !inside;
+  }
+  return inside;
+}
+
 // ---- createPlayer(THREE, city, opts) --------------------------------------
 
 // REL11: fraction (0.25..1) of the head->camera offset that stays clear of collider
