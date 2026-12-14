@@ -1162,5 +1162,24 @@ export function buildScenery({ THREE, TX, nav, colliders }) {
   if (gm) out.add(gm);
   out.add(trees.build(mats));
 
+  // F3 BUG#1 plan B (CLAUDE 04:39Z): lm-tree-* trunks become camera obstacles.
+  // They were visual-only, so camClearance (30_player.js) never saw them and
+  // the camera sat inside a trunk/canopy at -132,-163 (encl=1). Register one
+  // AABB per tree in city.colliders: half-extent = trunk base radius * scale
+  // + 0.5 m, top = trunk-top height * scale (radii from treeGeos near limbs:
+  // big .3 / wil .4 / ban 1.4 / su .26 / lag .24 / xc .5 / ct 1.8). Known
+  // side effects: trunk boxes also block collideCircle (on-foot/vehicle) and
+  // the rescue/stuck queries - intended, a trunk is solid. 0 draw calls.
+  if (colliders && typeof colliders.add === 'function') {
+    const TR = { big: [0.3, 3.4], wil: [0.4, 4.2], ban: [1.4, 4.6], su: [0.26, 4.8], lag: [0.24, 4.3], xc: [0.5, 7.2], ct: [1.8, 6.3] };
+    let n = 0;
+    for (const kind of Object.keys(TR)) for (const t of trees[kind]) {
+      const R = TR[kind][0] * t.s + 0.5, h = TR[kind][1] * t.s;
+      colliders.add([t.x - R, 0, t.z - R], [t.x + R, h, t.z + R]);
+      n++;
+    }
+    out.userData.trunkCols = n;
+  }
+
   return out;
 }
