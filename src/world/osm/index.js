@@ -1190,6 +1190,13 @@ export async function buildOsmCity(THREE, opts) {
     // deck (ramp climbs are incremental, gate stays open); consumers passing
     // UNDER a grade-crossing deck stay on the ground instead of snapping up.
     if (y !== null && (y0 === undefined || Math.abs(y0 - y) <= 2.5)) return y;
+    // BUG#3 longbien-sunk: the N09 islet dyke (river_isle.js) is drawn up to
+    // 1.22 m but merged with no collider, so the player sank into it at Cau
+    // Long Bien (611,-1611). Follow the drawn surface instead, same DR13 gate.
+    if (nav && typeof nav.isleY === 'function') {
+      const iy = nav.isleY(x, z);
+      if (iy > 0 && (y0 === undefined || Math.abs(y0 - iy) <= 2.5)) return iy;
+    }
     return 0;
   }
   function shoreNear(x, z) {
