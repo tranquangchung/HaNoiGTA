@@ -222,6 +222,7 @@ export function* houseMeshesGen(THREE, mats, data, colliders, ctx, chunk = 0) {
     return k >= 0 ? -k - 1 : (ur() * 16) | 0;
   };
 
+  if (chunk > 0) yield 0; // [F8-slice] cat sau prologue roadIndex/znAcc/poiSigns
   const S = { THREE, mats, HM, body, sign, sign2, shop, trim, roof, tanks, oq, D, uw, colliders, roadHit, znAcc, pickCell, poiUV: poi.uv, segs };
   if (chunk > 0) {
     // N05fix: TIME-BUDGET chunks (was: fixed count with post-hoc adaptation —
@@ -257,6 +258,7 @@ export function* houseMeshesGen(THREE, mats, data, colliders, ctx, chunk = 0) {
     out.push(m);
   };
   mk(body, mats.wall, false);   // walls cast shadow (as before)
+  if (chunk > 0) yield 0; // [F8-slice] cat sau merge body
   mk(roof, mats.roof, false);
   // N05fix: the epilogue used to run as ONE atomic segment (all bucket merges +
   // sign atlas + shopfront/flag dressing). Split it at stage boundaries so each
@@ -275,7 +277,9 @@ export function* houseMeshesGen(THREE, mats, data, colliders, ctx, chunk = 0) {
   }
   if (chunk > 0) yield 'h_sign';
   mk(shop, HM.shop, true, true);
+  if (chunk > 0) yield 0; // [F8-slice] cat sau merge shop (h_sign 180ms -> chia be)
   mk(trim, HM.trim, true, true);
+  if (chunk > 0) yield 0; // [F8-slice] cat sau merge trim
   if (tanks.length) {
     // Per-tile geometry so unloadTile's dispose path frees it; the white vertex
     // colour keeps instanceColor tinting on every three version.
@@ -312,6 +316,7 @@ export function* houseMeshesGen(THREE, mats, data, colliders, ctx, chunk = 0) {
         out.push(m);
       }
     } catch (e) { /* dressing is optional */ }
+    if (chunk > 0) yield 0; // [F8-slice] cat sau shopfronts, truoc flags (h_dress 111ms)
     try { // national flags, fabric lanterns, lantern strings across the street (own geometry)
       const fg = buildFlags(THREE, segs, Math.floor(hash01('f' + String(buildings[0].ring[0])) * 1e9));
       for (const m of fg.children.slice()) {

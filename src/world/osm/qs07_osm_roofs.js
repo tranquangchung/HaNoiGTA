@@ -182,7 +182,7 @@ function matchCap(b) {
 // Per-tile pass: ONE merged mesh (one draw) for every audited building present
 // in this tile's bData. Called from buildTileMeshes after zoneVillaPass and
 // BEFORE houseMeshesGen, so it sees exactly the buildings houses.js will draw.
-export function qs07RoofPass(THREE, group, meshes, bData) {
+export function* qs07RoofPass(THREE, group, meshes, bData) { // [F8-slice2] generator: yield per roof cap
   const list = (bData && bData.buildings) || [];
   if (!list.length) return 0;
   const geos = []; let n = 0;
@@ -203,6 +203,7 @@ export function qs07RoofPass(THREE, group, meshes, bData) {
     if (!capGeo(A, e, b.ring, H, kind)) continue;
     const g = finish(THREE, A); if (!g) continue;
     geos.push(g); n++;
+    yield 0; // [F8-slice2] sau capGeo + finish cua moi mai
   }
   if (!geos.length) return 0;
   let g = geos[0];

@@ -388,7 +388,7 @@ function getMat(THREE) {
 // Called from index.js right AFTER districtCivicPass, before houseMeshesGen:
 // same contract — matched buildings leave bData.buildings so the nhà ống pass
 // skips them; everything (villa + garden) merges into ONE mesh. Returns count.
-export function zoneVillaPass(THREE, group, meshes, bData, colliders) {
+export function* zoneVillaPass(THREE, group, meshes, bData, colliders) { // [F8-slice2] generator: yield per villa
   const list = bData.buildings;
   if (!list || !list.length) return 0;
   const geos = [];
@@ -409,6 +409,7 @@ export function zoneVillaPass(THREE, group, meshes, bData, colliders) {
     geos.push(finish(THREE, A));
     if (colliders && colliders.add) colliders.add([mnx + 0.3, 0, mnz + 0.3], [mxx - 0.3, built.ch, mxz - 0.3], r);
     n++;
+    yield 0; // [F8-slice2] sau buildVillaZn02 + garden cua moi can ho
   }
   bData.buildings = keep;
   if (!n) return 0;

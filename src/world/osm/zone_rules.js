@@ -34,7 +34,7 @@ registerHandler('lake_villa', {
 
 let mat = null;
 /** State zones: replaces tube houses with low yellow offices, villas and lawns (one mesh per tile). */
-export function zoneStatePass(THREE, group, meshes, bData, colliders) {
+export function* zoneStatePass(THREE, group, meshes, bData, colliders) { // [F8-slice2] generator: yield per pick
   const list = bData.buildings || [], keep = [], geos = [], picks = [];
   for (const b of list) {
     const d = stateDecision(b);
@@ -56,6 +56,7 @@ export function zoneStatePass(THREE, group, meshes, bData, colliders) {
     if (!g) continue;
     geos.push(g);
     if (d.action === 'restyle' && colliders && colliders.add) colliders.add([x0 + 0.3, 0, z0 + 0.3], [x1 - 0.3, d.levels * 3.2, z1 - 0.3], b.ring);
+    yield 0; // [F8-slice2] sau buildStateGeometry cua moi pick
   }
   const g = geos.length ? mergeGeometries(sameIndex(geos), false) : null;
   geos.forEach((q) => q.dispose());
