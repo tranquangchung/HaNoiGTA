@@ -343,7 +343,7 @@ function nearClean(sr, cols, hx, hy, hz, s, kMin, steps) {
   }
   return null;
 }
-function camClearanceInner(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
+function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
   const len = Math.hypot(dx, dy, dz);
   const azWant = Math.atan2(dx, dz);
   if (len < 0.5) return { k: 1, dx, dz };
@@ -443,35 +443,6 @@ function camClearanceInner(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
   if (k < kMin) k = kMin;
   if (adopt !== false) stickSol = { k, dx, dy, dz, az: azWant, len, t };
   return { k, dx, dz };
-}
-
-// [F1 camsnap v3] K-hysteresis cho radius chatter: A/B cung recipe (fix
-// cf816f45 snap=31 vs base 4bdf5244 snap=80, log f1_camsnap_fix/base co SHA
-// header) cho thay snap con lai sau v2 chu yeu la BAN KINH dao dong (dd
-// -3.2..+5.4 m giua cac event cham; azimuth on dinh |daz|<10 deg -> khong con
-// la orbit-flip): khi xe cham sat tuong, box-recheck hut k ve kMin (0.65 m =
-// SR_PERSONAL) roi tuong tam trong -> k no ve 1.0 (radius ~6 m) trong 1 frame.
-// Chua: hut gon tu do (an toan, KHONG gioi han - CLIP_IN_MESH detector uu
-// tien); phong ra cham toi da K_EXPAND_M_S va <= K_EXPAND_FRAME_M m moi frame
-// (freeze frame dt lon van duoi nguong 1.5 m cua probe). Mien gioi han: goi
-// post-shake clamp (adopt===false, :627) va frame player nhay vi tri >2 m
-// (stucknet escape / GH.player.teleport) -> giu nguyen hanh vi NET snap=true.
-const K_EXPAND_M_S = 3;
-const K_EXPAND_FRAME_M = 1.0;
-const kRate = { k: null, t: -1, hx: 0, hz: 0 };
-function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
-  const r = camClearanceInner(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt);
-  if (adopt === false) return r;
-  const len = Math.hypot(dx, dy, dz);
-  const dt = t - kRate.t;
-  const jumped = kRate.k !== null &&
-    (Math.abs(hx - kRate.hx) > 2 || Math.abs(hz - kRate.hz) > 2);
-  if (kRate.k !== null && len > 0 && dt > 0 && !jumped && r.k > kRate.k) {
-    const kMax = kRate.k + Math.min(K_EXPAND_M_S * dt, K_EXPAND_FRAME_M) / len;
-    if (r.k > kMax) r.k = kMax;
-  }
-  kRate.k = r.k; kRate.t = t; kRate.hx = hx; kRate.hz = hz;
-  return r;
 }
 
 export function createPlayer(THREE, city, opts) {
