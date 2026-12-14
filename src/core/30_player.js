@@ -343,6 +343,19 @@ function nearClean(sr, cols, hx, hy, hz, s, kMin, steps) {
   }
   return null;
 }
+// [F4 fix v2] Kiem 4 diem head->cam (endpoint + 3 mid tai t=0.25/0.5/0.75)
+// bang contains() — dung metric srIn cua probe cam_nhanh. Chi dung cho nhanh
+// sticky family (sticky return / nearClean alt / alt2); duong baseline
+// (kk!==null, orbit, lastResort, kMin floor) khong cham -> khong doi hanh vi
+// cac diem ENCL co-san A-G.
+function segClean(sr, hx, hy, hz, dx, dy, dz, k) {
+  if (!sr || typeof sr.contains !== 'function') return true;
+  for (let i = 4; i >= 1; i--) {
+    const t = i / 4;
+    if (sr.contains(hx - dx * k * t, hy + dy * k * t, hz - dz * k * t)) return false;
+  }
+  return true;
+}
 function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
   const len = Math.hypot(dx, dy, dz);
   const azWant = Math.atan2(dx, dz);
@@ -386,19 +399,32 @@ function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
               }
             }
           }
-          // [F1 note DUYET 07:18Z] Refresh t o day xay ca khi duoc goi tu clamp
-          // (:567, adopt=false): chua phai bug (guard 1.5s + recheck ray/box van
-          // chan) nhung TTL song moi khi clamp lien tuc dung chung nghiem nay.
-          s.t = t;
-          return { k: Math.max(ks, kMin), dx: s.dx, dz: s.dz };
+          // [F4 fix v2 cam-encl] Recheck segment 4 diem giong dung metric srIn
+          // cua probe: endpoint + 3 mid head->cam (t=0.25/0.5/0.75) bang
+          // contains(). v1 (3b9bda11) chi kiem endpoint -> sot diem giua: D
+          // 77.7,612.7 van ENCL srIn=1 boxes=170 giong het muot2 (f4fix_ag2
+          // 13:17Z) mac du endpoint thoat ngoai solid. Reject -> khong refresh
+          // TTL, roi thang vao orbit (baseline o day CLEAN).
+          const kS = Math.max(ks, kMin);
+          if (segClean(sr, hx, hy, hz, s.dx, dy, s.dz, kS)) {
+            // [F1 note DUYET 07:18Z] Refresh t o day xay ca khi duoc goi tu clamp
+            // (:567, adopt=false): chua phai bug (guard 1.5s + recheck ray/box van
+            // chan) nhung TTL song moi khi clamp lien tuc dung chung nghiem nay.
+            s.t = t;
+            return { k: kS, dx: s.dx, dz: s.dz };
+          }
         }
         // [F1 camsnap v2] Huong sticky bi chan het (vs=null) -> tim huong sach
         // gan no (<=33.75 do) thay vi roi thang vao orbit tu desired (flip toi
         // da 180 do). Chi nhan ung vien da xac thuc trong -> khong Loi CLIP.
-        const alt = nearClean(sr, cols, hx, hy, hz, s, kMin, 3);
-        if (alt) {
-          if (adopt !== false) stickSol = { k: alt.k, dx: alt.dx, dy: alt.dy, dz: alt.dz, az: azWant, len: s.len, t };
-          return { k: alt.k, dx: alt.dx, dz: alt.dz };
+        if (vs === null) {
+          const alt = nearClean(sr, cols, hx, hy, hz, s, kMin, 3);
+          // [F4 fix v2] alt cung phai sach segment 4 diem (dy hien tai = dy
+          // caller that su dung) -> reject thi roi thang vao orbit baseline.
+          if (alt && segClean(sr, hx, hy, hz, alt.dx, dy, alt.dz, alt.k)) {
+            if (adopt !== false) stickSol = { k: alt.k, dx: alt.dx, dy: alt.dy, dz: alt.dz, az: azWant, len: s.len, t };
+            return { k: alt.k, dx: alt.dx, dz: alt.dz };
+          }
         }
       }
       // phuong huong goc bi grid chan o moi k -> orbit tim huong sach
@@ -430,7 +456,10 @@ function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
         if (stickSol && t - stickSol.t < 2.0 &&
             Math.abs(angDiff(Math.atan2(stickSol.dz, stickSol.dx), azV)) > 0.5) {
           const alt2 = nearClean(sr, cols, hx, hy, hz, stickSol, kMin, 4);
-          if (alt2 && Math.abs(angDiff(Math.atan2(alt2.dz, alt2.dx), azV)) <
+          // [F4 fix v2] alt2 (nhay >0.5 rad khoi nghiem cu) cung phai sach
+          // segment 4 diem -> reject thi giu nguyen ket qua orbit baseline.
+          if (alt2 && segClean(sr, hx, hy, hz, alt2.dx, dy, alt2.dz, alt2.k) &&
+              Math.abs(angDiff(Math.atan2(alt2.dz, alt2.dx), azV)) <
               Math.abs(angDiff(Math.atan2(stickSol.dz, stickSol.dx), azV))) {
             if (adopt !== false) stickSol = { k: alt2.k, dx: alt2.dx, dy: alt2.dy, dz: alt2.dz, az: azWant, len: stickSol.len, t };
             k = alt2.k; dx = alt2.dx; dz = alt2.dz;
