@@ -216,7 +216,7 @@ export function create(ctx) {
   const M4 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0),
     S1 = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3(), Q = new THREE.Quaternion();
   function lin(hex, mul) {                    // R02 convention: sRGB -> linear
-    col.setHex(hex).convertSRGBToLinear();
+    col.setHex(hex);   // setHex already sRGB->linear (ColorManagement on); no double convert
     return mul === undefined ? [col.r, col.g, col.b] : [col.r * mul, col.g * mul, col.b * mul];
   }
   function powc(hex, mul) {                   // street.js rgb(): pow(c/255,2.2)*mul
