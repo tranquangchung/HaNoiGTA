@@ -254,8 +254,14 @@ export function createMissions(ctx) {
       let prev = {};
       try { prev = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); } catch (e) { /* ignore */ }
       if (ctx.player && ctx.player.state && typeof ctx.player.state.money === 'number') money = ctx.player.state.money;
+      // SAVE_KEY is shared with saveGame() (main.js): writing only money/done/lang/muted here
+      // silently drops the shop items, so a purchase is lost whenever a mission/race finishes
+      // before the next 10s autosave. Prefer the live player state, fall back to what is on disk.
+      const psv = (ctx.player && ctx.player.state) ? ctx.player.state : null;
       localStorage.setItem(SAVE_KEY, JSON.stringify({
         money, done: [...done], lang: prev.lang || 'vi', muted: !!prev.muted,
+        weapon: psv ? (psv.weapon || null) : (prev.weapon || null),
+        helmet: psv ? !!psv.helmet : !!prev.helmet,
       }));
     } catch (e) { /* ignore */ }
   }
