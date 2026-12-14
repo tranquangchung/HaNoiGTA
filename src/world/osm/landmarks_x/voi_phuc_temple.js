@@ -23,7 +23,7 @@
 // Sources: (1) real world — Đền Voi Phục beside Thu Le park/lake, Tây Hồ
 // (knowledge base; forest-belt coords cross-checked vs thu_le_zoo_gate.js).
 // (2) game data — assets/osm/t_-9_-1.json water rings + roads, offline 7x7
-// grid scan /tmp/sl2/pu03/scan3.py (water 0/49, margin 19.3, road 8.8 W).
+// grid scan an offline script (water 0/49, margin 19.3, road 8.8 W).
 //
 // Layout (local space: origin = grounds centre, ground y=0, FRONT=+Z, Y up, m):
 // ochre perimeter wall 62x46 + FRONT gate house; flagstone spirit road

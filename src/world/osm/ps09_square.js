@@ -23,7 +23,7 @@
 //   * assets/osm/t_-4_-2.json (base OSM data) — the plaza area is crossed by
 //     13 footway paths (all width 1.8 m) fanning out from the flagpole into a
 //     ~12 m grid. The layout below was computed OFFLINE against EVERY road
-//     segment of that tile (/tmp/ps09/layout.py, results in the claim's
+//     segment of that tile (an offline script, results in the claim's
 //     done.txt): flat elements stay BELOW the footway ribbon (y 0.045) so the
 //     existing paths render on top as inlaid lines; curbs are split into
 //     segments at every path crossing (no curb blocks a path); the 25 trees

@@ -6,7 +6,7 @@
 // it (t_-3_0); stand-in suppressed via the HIDE ring added in landmarks.js
 // (Y11 bach_ma pattern — see done.txt).
 //
-// OBB of the ring (min-area rect, /tmp/pv09/obb.py): 64.38 x 28.90 m, centre
+// OBB of the ring (min-area rect, an offline script): 64.38 x 28.90 m, centre
 // (-1113.67, 82.44); ring vertex centroid (-1114.02, 74.44) is inside the OBB
 // and inside the META collider AABB (lmxHit skips the kit place building).
 // Front (+Z) faces the primary road 22.9 m to the west (footway 17.3 m);

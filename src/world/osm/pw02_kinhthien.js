@@ -34,7 +34,7 @@
 //
 // BUDGET: 3 merged meshes -> +3 draw calls (cap +6). 0 colliders (hoang_thang
 // colH=0 precedent: single-AABB registry contract; precinct stays enterable).
-// Road check: /tmp/pw02/roadcheck.py vs tile t_-3_-2 (all neighbours footway
+// Road check: an offline script vs tile t_-3_-2 (all neighbours footway
 // w1.8): every feature edge_gap >= margin 0.6 + r; drops documented in done.txt.
 
 const TILE = 500;

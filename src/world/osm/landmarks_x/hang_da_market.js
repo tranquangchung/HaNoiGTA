@@ -7,7 +7,7 @@
 // this module replaces; tile blk is suppressed via the HIDE ring added in
 // landmarks.js, Y11 bach_ma pattern — see done.txt).
 //
-// OBB of the ring (min-area rect, /tmp/pv09/obb.py): 61.65 x 44.64 m, centre
+// OBB of the ring (min-area rect, an offline script): 61.65 x 44.64 m, centre
 // (-639.03,-293.77); ring vertex centroid (-642.53,-295.93) is inside the OBB
 // and inside the META collider AABB (lmxHit skips the kit place building).
 // Front (+Z) faces the living_street 23.4 m to the WNW (nearest road, tile

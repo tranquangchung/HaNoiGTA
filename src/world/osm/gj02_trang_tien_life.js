@@ -13,7 +13,7 @@
 //     "thật = bừa/chật/dày": xe máy đỗ kín mép đường, ghế nhựa + bàn café,
 //     xe hàng rong, cụm biển hiệu dọc phố, cột điện + dây điện chằng chịt,
 //     biển tên phố "PHỐ TRÀNG TIỀN" (tên thật — streets.json/OSM).
-//   - Toạ độ kiểm OSM 12/12/2026 (/tmp/gj01 osm5a): tim phố Tràng Tiền
+//   - Toạ độ kiểm OSM 12/12/2026 (an offline script osm5a): tim phố Tràng Tiền
 //     (536,469)->(595,456); hẻm dịch vụ (529,480)->(511,476); kem Tràng
 //     Tiền 35 (GJ03) tại (535.0,477.2) — mọi đồ đặt cách kiosk >= 5 m,
 //     KHÔNG trùng footprint.

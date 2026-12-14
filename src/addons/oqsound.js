@@ -22,7 +22,7 @@
 // pois.oqCenter; v8's osm pois block does not, hence the hardcoded constant).
 // Hand city -> ctx.city.pois.oqCenter (20_city.js:2236 = 599,-339). Core rect
 // +-279 soft-30 = the V9FIX geometry; it covers the 8 profiled streets nearest
-// the nav center (offline census /tmp/fp6/pr10/oq_census.json: Hang Chi 59 m,
+// the nav center (offline census an offline script: Hang Chi 59 m,
 // Hang Gai 117, Tam Thuong 142, Luong Van Can 167, Le Thai To 245, Gia Ngu
 // 249, Dinh Tien Hoang 265, Hang Bac 268); profiled 'oq'-district streets
 // outside the core get a 0.5 factor (Ma May 497, Dong Xuan 506, Hang Luoc
@@ -62,7 +62,7 @@ const norm = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]
 // Shop-kind tokens -> music style. Token list from the census over ALL 151
 // street_profiles shop kinds (cua hang 60, van phong 57, quan an 54, khach
 // san 28, quan ca phe 26, ca phe 24, tap hoa 21, nha hang 19, quan ao 13,
-// vai 7, tiệm vàng 6, ...): /tmp/fp6/pr10. First match wins; order matters
+// vai 7, tiệm vàng 6, ...): an offline script First match wins; order matters
 // (eatery before cafe so 'quán ăn' never falls through, 'ca phe' kept whole).
 const KIND_STYLE = [
   ['eatery', ['quan an', 'nha hang', 'pho', 'bun', 'banh', 'nem', 'cha ca', 'bia hoi']],

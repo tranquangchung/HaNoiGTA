@@ -21,9 +21,9 @@
 // done.txt). Never throws; offline-safe (no document/ShapeUtils use).
 // Sources: S1 photo 1.jpg (lake + kè + terrace + palm rows + proportions);
 // S2 assets/osm/streets.json water ring bbox (-2042,-1050)-(-1939,-974)
-// decoded offline (/tmp/pw03/probe_hood.py) -> lake overlaps engine water;
+// decoded offline (an offline script) -> lake overlaps engine water;
 // S3 assets/osm/landmarks.json nhaSan ring 11.45 x 5.37 m, front (0.447,0.894)
-// (/tmp/pw03/probe_rect.py) -> local frame and lake placement.
+// (an offline script) -> local frame and lake placement.
 export function buildNhaSanGrounds(THREE) {
   try {
     if (!THREE || !THREE.BufferGeometry || !THREE.Float32BufferAttribute) return null;

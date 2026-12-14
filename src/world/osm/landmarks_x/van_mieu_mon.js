@@ -1,6 +1,6 @@
 // van_mieu_mon.js — PW04 (WAVE 26) gate module; GG06 (WAVE 66, P3) REDO from
 // real photos: stock/anh_goc/GG/02,03,04.jpg + stock/thamkhao/van-mieu-mon/2,3.jpg
-// (PHIẾU ĐỐI CHIẾU /tmp/gg06/PHIEU_GG06.md). Supersedes the landmarks.js vanMieuMon
+// (PHIẾU ĐỐI CHIẾU an offline script). Supersedes the landmarks.js vanMieuMon
 // block (disabled there with the oqc precedent); this module owns the gate + forecourt.
 // Anchor: landmarks.json items.vanMieuMon ring (OSM-derived) south end (-1765.5, 128.7),
 // campus axis north-south -> ry=0, FRONT=+Z (south, street side). GG06 changes vs PW04:
