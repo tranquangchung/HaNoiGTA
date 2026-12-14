@@ -1641,6 +1641,26 @@ export async function buildOsmCity(THREE, opts) {
         }
       }
     }
+    // [F8/RET_CAP] deterministic resident cap (DU YET DP 06:16Z/06:19Z, row-7 rescue):
+    // UNLOAD_R hysteresis + farOut (TILE=500 => a ring-3 box is always >= 1000 m from the
+    // camera window > KEEP_EDGE 900 m) already keep the steady-state resident set at the
+    // LOAD_R window (25 tiles at full fx); this cap only fires on transient landings that
+    // outlive a camera move (tiles that entered loadedKeys after the window left them).
+    // Evict the farthest excess, never inside the window (F4 no-thrash invariant: an evicted
+    // tile is outside `want`, so it is not reloaded until the camera moves), farOut-style:
+    // NOT counted in pu05Un, so a cap trim never arms the kit episode.
+    const RET_CAP = 26;
+    if (loadedKeys.size > RET_CAP) {
+      const excess = loadedKeys.size - RET_CAP;
+      const over = [];
+      for (const k of loadedKeys) {
+        const rec = tiles.get(k);
+        const dd = Math.max(Math.abs(rec.i - ci), Math.abs(rec.j - cj));
+        if (dd > LOAD_R) over.push({ k, dd });
+      }
+      over.sort((a, b) => b.dd - a.dd);
+      for (let n = 0; n < excess && n < over.length; n++) unloadTile(over[n].k);
+    }
     // [PU05] normalization done once the camera has changed tile and every queued /
     // inflight load has landed: resident set = canonical LOAD_R window, both states equal.
     if (pu05Norm && pu05Moved && inflight === 0 && pu05Left === 0) { pu05Norm = false; pu05Ep = true; } // [PU05-fix2] norm completion also arms the episode: the full-fx boot block (3x3 at tile (0,0)) is a subset of the settled want window, so the ring flush unloads nothing and the pu05Un arm below would never fire on the cold path
