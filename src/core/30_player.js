@@ -310,6 +310,39 @@ let orbCache = null;
 // theo huong do). adopt=false tai cho clamp: offset cua no la k_prev*len (da
 // rut gon) -> adopt se nhan ket co lap va hut camera vao player.
 let stickSol = null;
+// [F1 camsnap v2] Tim huong sach gan nghiem cu (stickSol): xoay xz theo tung
+// buoc +-11.25 do (i=1..steps, sg=+1 truoc -1), moi ung vien xac thuc bang
+// srClearAt + lay mau box doc huong do (giam k neu can). Tra ve nghiem gan
+// nhat truoc tien hoac null. Muc dich: khi orbit/lastResort flip azimuth lon
+// (toi da 180 do -> camera nhay 1.5-8.07 m moi frame, f9 q2/q3 snapDet), uu
+// tien huong gan nghiem cu de camera di lien tuc thay vi teleport.
+function nearClean(sr, cols, hx, hy, hz, s, kMin, steps) {
+  for (let i = 1; i <= steps; i++) {
+    for (const sg of [1, -1]) {
+      const a = sg * i * Math.PI / 16, ca = Math.cos(a), sa = Math.sin(a);
+      const rx = s.dx * ca + s.dz * sa, rz = s.dz * ca - s.dx * sa;
+      const kj = srClearAt(sr, hx, hy, hz, rx, s.dy, rz, s.len, kMin);
+      if (kj === null) continue;
+      let ks = Math.min(s.k, kj);
+      if (cols && typeof cols.query === 'function') {
+        const bx = cols.query(hx - rx * ks / 2, hz - rz * ks / 2, (s.len * ks) / 2 + 1) || [];
+        const live = bx.filter((it) => !boxHas(it, hx, hy, hz, 0.05));
+        let hit = false;
+        for (let j = 1; j <= 14 && live.length && !hit; j++) {
+          const tt = (j / 14) * ks;
+          const qx = hx - rx * tt, qy = hy + s.dy * tt, qz = hz - rz * tt;
+          for (const it of live) if (boxHas(it, qx, qy, qz, 0.35)) {
+            ks = Math.min(ks, Math.max(0.25, ((j - 1) / 14) * ks));
+            hit = true;
+            break;
+          }
+        }
+      }
+      return { k: Math.max(ks, kMin), dx: rx, dy: s.dy, dz: rz };
+    }
+  }
+  return null;
+}
 function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
   const len = Math.hypot(dx, dy, dz);
   const azWant = Math.atan2(dx, dz);
@@ -332,8 +365,9 @@ function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
     if (kk !== null) k = Math.min(k, kk);
     else {
       // [F1 camsnap] Sticky truoc: neu nghiem sach gan nhat con hop le va
-      // azimuth muon chua lech >45 do thi dung no thay vi tim lai orbit.
-      if (stickSol && t - stickSol.t < 1.5 && Math.abs(angDiff(azWant, stickSol.az)) < Math.PI / 4) {
+      // azimuth muon chua lech >75 do thi dung no thay vi tim lai orbit
+      // (v2: nong 45->75 do de vuot qua dao dong pinball cham sat tuong).
+      if (stickSol && t - stickSol.t < 1.5 && Math.abs(angDiff(azWant, stickSol.az)) < 1.3) {
         const s = stickSol;
         const vs = srClearAt(sr, hx, hy, hz, s.dx, s.dy, s.dz, s.len, kMin);
         if (vs !== null) {
@@ -354,6 +388,14 @@ function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
           }
           s.t = t;
           return { k: Math.max(ks, kMin), dx: s.dx, dz: s.dz };
+        }
+        // [F1 camsnap v2] Huong sticky bi chan het (vs=null) -> tim huong sach
+        // gan no (<=33.75 do) thay vi roi thang vao orbit tu desired (flip toi
+        // da 180 do). Chi nhan ung vien da xac thuc trong -> khong Loi CLIP.
+        const alt = nearClean(sr, cols, hx, hy, hz, s, kMin, 3);
+        if (alt) {
+          if (adopt !== false) stickSol = { k: alt.k, dx: alt.dx, dy: alt.dy, dz: alt.dz, az: azWant, len: s.len, t };
+          return { k: alt.k, dx: alt.dx, dz: alt.dz };
         }
       }
       // phuong huong goc bi grid chan o moi k -> orbit tim huong sach
@@ -376,7 +418,22 @@ function camClearance(cols, sr, hx, hy, hz, dx, dy, dz, t, adopt) {
         if (val === null) val = srLastResort(sr, hx, hy, hz, dx, dy, dz, len, kMin);
         orbCache = { key, t, val };
       }
-      if (val) { k = val.k; dx = val.dx; dz = val.dz; }
+      if (val) {
+        k = val.k; dx = val.dx; dz = val.dz;
+        // [F1 camsnap v2] Ket qua orbit/lastResort nhay >0.5 rad khoi nghiem cu
+        // (con tuoi <2 s) -> tim huong gan nghiem cu truoc; chi nhan neu no gat
+        // hon ve desired (don dieu, hoi tu, khong dao) -> camera di lien tuc.
+        const azV = Math.atan2(dz, dx);
+        if (stickSol && t - stickSol.t < 2.0 &&
+            Math.abs(angDiff(Math.atan2(stickSol.dz, stickSol.dx), azV)) > 0.5) {
+          const alt2 = nearClean(sr, cols, hx, hy, hz, stickSol, kMin, 4);
+          if (alt2 && Math.abs(angDiff(Math.atan2(alt2.dz, alt2.dx), azV)) <
+              Math.abs(angDiff(Math.atan2(stickSol.dz, stickSol.dx), azV))) {
+            if (adopt !== false) stickSol = { k: alt2.k, dx: alt2.dx, dy: alt2.dy, dz: alt2.dz, az: azWant, len: stickSol.len, t };
+            k = alt2.k; dx = alt2.dx; dz = alt2.dz;
+          }
+        }
+      }
       else k = kMin; // bat tai tuyet doi: san nhan 0.65 (than player khong trong grid)
     }
   }
