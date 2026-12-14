@@ -167,6 +167,15 @@ export function create(ctx) {
       edgeYaw: Math.atan2(best.nx, best.nz),
     });
   }
+  // [F11 row5 BUG_DO_TIM] tile-manifest filter (ps05_market/pr12_signs pattern):
+  // assets/osm/index.json lists the 939 real tiles; a cell outside the map 404s in
+  // the console. Cached promise; if index.json is unreadable -> null -> fetch all.
+  let tileManifestP = null;
+  const tileManifest = () => (tileManifestP || (tileManifestP =
+    fetch('assets/osm/index.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((dd) => (dd && dd.tiles ? new Set(dd.tiles.map((t) => t.i + ',' + t.j)) : null))
+      .catch(() => null)));
   async function loadOutlines() {
     if (!segs.length) return;
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -178,7 +187,9 @@ export function create(ctx) {
     for (let i = Math.floor((x0 - 25) / 500); i <= Math.floor((x1 + 25) / 500); i++)
       for (let j = Math.floor((z0 - 25) / 500); j <= Math.floor((z1 + 25) / 500); j++)
         keys.push(i + ',' + j);
+    const mf = await tileManifest();
     for (const k of keys) {
+      if (mf && !mf.has(k)) continue;      // tile absent from the map: skip silently
       const [i, j] = k.split(',');
       try {
         const r = await fetch('assets/osm/t_' + i + '_' + j + '.json');

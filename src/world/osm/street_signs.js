@@ -238,11 +238,29 @@ export function create(ctx) {
   // synchronously while a tile's rings are still in flight.
   const ringCache = new Map();          // "i,j" -> ring[] | null (null = in flight)
   let ringsPending = false;             // B05b: a 3x3 fetch is still in flight
+  // [F11 row5 BUG_DO_TIM] tile-manifest filter — same pattern as ps05_market/pr12_signs:
+  // assets/osm/index.json lists the 939 real tiles; fetching a cell outside the map
+  // (e.g. t_4_-3.json near world x1=1818) 404s in the console. First call arms the
+  // manifest fetch and returns null (unknown) so no tile fetch races ahead of it.
+  // If index.json cannot be read we fall back to fetching everything (old behavior).
+  let tileManifest = null;
+  const hasTile = (k) => (tileManifest instanceof Set ? tileManifest.has(k) : tileManifest !== false);
   function ringsAt(cx, cz) {
     const i = Math.floor(cx / 500), j = Math.floor(cz / 500);
+    if (tileManifest !== true) {
+      if (tileManifest === null) {
+        tileManifest = false;
+        fetch('assets/osm/index.json')
+          .then((r) => (r.ok ? r.json() : null))
+          .then((dd) => { tileManifest = dd && dd.tiles ? new Set(dd.tiles.map((t) => t.i + ',' + t.j)) : true; })
+          .catch(() => { tileManifest = true; });
+      }
+      ringsPending = true; return null; // manifest not loaded yet: unknown
+    }
     let all = true;
     for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
       const key = (i + di) + ',' + (j + dj);
+      if (!hasTile(key)) continue;       // tile absent from the map: skip silently
       if (ringCache.has(key)) continue;
       all = false;
       ringCache.set(key, null);
