@@ -623,7 +623,9 @@ export function createMissions(ctx) {
       a.timer = a.timerMax = p.timer || 300;
       addTarget(taxiPickup.x, taxiPickup.z, KIT.uiGold);
     } else if (d.type === 'escape') {
-      a.data = {};
+      // Cot muc bustedCount cua 34_police.js tai thoi diem nhan nhiem vu. 'Tron cong an' chi
+      // that bai khi bi BAT moi; -1 = ctx.police khong co truong nay (cu phap an toan).
+      a.data = { bust0: (ctx.police && typeof ctx.police.bustedCount === 'number') ? ctx.police.bustedCount : -1 };
       a.timer = a.timerMax = p.dur || 60;
       setHeatNow(p.heat || 3);
       toast('Công báo đã thấy bạn! Sống sót ' + a.timerMax + ' giây.',
@@ -701,7 +703,18 @@ export function createMissions(ctx) {
       if (active && type === 'final') reassertHeat(active);
     } else if (type === 'race') updRace(a, dt);
     else if (type === 'taxi') updTaxi(a, dt);
-    else if (type === 'escape') { if (a.timer <= 0) finish(true); }
+    else if (type === 'escape') {
+      // Bi bat KHONG dat state.dead (34_police.js doBust: bustedCount++, mat 10% tien, dich vao
+      // node duong gan nhat, heat=0) nen stand-down chet o tren khong chan no. Before: duoc bat
+      // van song sot het dong ho va thang 450000, lai con duoc loi the (heat ve 0 = de song sot
+      // hon) -> nhiem vu 'tron cong an' thuong huong. Bat moi lan bustedCount tang = that bai.
+      const bc = ctx.police && typeof ctx.police.bustedCount === 'number' ? ctx.police.bustedCount : -1;
+      if (bc >= 0 && a.data.bust0 >= 0 && bc > a.data.bust0) {
+        toast('Bi cong an bat — nhiem vu tron that bai.',
+          'Arrested — escape failed.', KIT.uiRed);
+        finish(false);
+      } else if (a.timer <= 0) finish(true);
+    }
     else if (type === 'train') updTrain(a, dt);
     else if (type === 'lantern') updLantern(a, dt);
   }
