@@ -346,6 +346,12 @@ export function createPlayer(THREE, city, opts) {
     else ch.carryHelmet();
     state.radius = 0.35;
     v.state.occupied = false;
+    // Dismount must leave the vehicle at rest: an unridden vehicle is never
+    // stepped (only 30_player.js:882 calls v.update), so its vx/vz/speed would
+    // stay frozen and resume the moment the player re-mounts -> a ghost glide.
+    // Same reset as teleport (:410), death (:588) and the water net (:963).
+    v.state.vx = v.state.vz = 0;
+    v.state.speed = 0;
     state.vx = state.vz = state.vy = 0;
     state.y = groundAt(state.x, state.z);   // deck-follow: dismount at surface height
     resetMotion();
