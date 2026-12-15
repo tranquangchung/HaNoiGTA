@@ -777,10 +777,23 @@ export function createHUD(ctx) {
         ? act.vi + '  ·  Đèn: ' + (ld.count || 0) + '/' + ld.got.length
         : act.vi;
       el.mEn.textContent = act.en + '  ·  ' + fmtVND(act.reward);
-      const total = act.timerMax || 90;
-      const frac = clamp((act.timer || 0) / total, 0, 1);
+      // 2026-12-15 N7D (N7-MIS-8): nhiệm vụ lantern (m4 "Sưu tầm 10 đèn lồng", 250000đ;
+      // m12 "Thắp đèn đêm hội", 350000đ) KHÔNG có đồng hồ: nhánh 'lantern' trong start()
+      // (40_missions.js:629-636) không gán a.timer/a.timerMax, nên hai trường này đứng yên
+      // ở 0 (:563) còn `a.timer -= dt` (:688) lại kéo timer thành ÂM suốt nhiệm vụ.
+      // Hai dòng dưới đây thì `total = 0 || 90 = 90` và `frac = clamp(timer/90, 0, 1) = 0`
+      // => thanh đồng hồ vẽ rộng 0.0% + MÀU ĐỎ (frac < 0.25) xuyên suốt nhiệm vụ — đúng cái
+      // người chơi luôn hiểu là "sắp hết giờ / sắp thua", trên một nhiệm vụ không có giờ và
+      // không bao giờ thua vì giờ (updLantern :869-886 không đọc timer, không finish(false)).
+      // Đây là hai dòng ĐỌC .timer/.timerMax duy nhất nằm ngoài 40_missions.js.
+      // KHÔNG thêm giới hạn giờ: DEFS m4/m12 cũng không khai báo p.timer, và thêm một điều
+      // kiện thua là quyết định data/scope của chủ tịch. Ở đây chỉ hết hiện: không có giờ
+      // thì thanh đầy + màu thường; tiến độ thật đã có chữ "Đèn: n/N" ở trên (:780-781).
+      const hasTimer = act.timerMax > 0;
+      const total = hasTimer ? act.timerMax : 90;
+      const frac = hasTimer ? clamp((act.timer || 0) / total, 0, 1) : 1;
       el.mFill.style.width = (frac * 100).toFixed(1) + '%';
-      el.mFill.style.background = frac < 0.25
+      el.mFill.style.background = (hasTimer && frac < 0.25)
         ? hex(KIT.uiRed)
         : 'linear-gradient(90deg,' + hex(KIT.uiGold) + ',' + hex(KIT.uiGreen) + ')';
     } else {
