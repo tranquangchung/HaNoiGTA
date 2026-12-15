@@ -547,13 +547,20 @@ export function createMissions(ctx) {
       toast('Nhiệm vụ chưa mở khóa', 'Mission locked — ' + lockWhyEn(id), KIT.uiRed);
       return false;
     }
+    // V1I r18: re-selecting the mission that is ALREADY active must not charge the
+    // wager entry fee a second time. The menu lets status 'active' through to
+    // select() on purpose (51_mmenu.js:261-263, Enter/second-click = accept :277/:297)
+    // and start() deducts p.entry immediately below, so capture that case here,
+    // before `active` is replaced on the next lines.
+    const reSelect = !!(active && active.id === id);
     clearTargets();
     const d = DEFS[id];
     const p = d.p || {};
     active = { id, vi: d.vi, en: d.en, reward: d.reward, timer: 0, timerMax: 0, data: {} };
     const a = active;
     // wager races: entry fee is deducted up front, never refunded
-    if (p.entry > 0) {
+    // (skipped when the same mission is simply re-selected: the fee was already paid)
+    if (p.entry > 0 && !reSelect) {
       syncMoney();
       money = Math.max(0, money - p.entry);
       if (ctx.player && ctx.player.state) ctx.player.state.money = money;
