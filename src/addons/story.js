@@ -800,7 +800,13 @@ export function create(ctx) {
     const lake = (pois.lake && pois.lake.rx) ? pois.lake : LAYOUT.lake;
     st.pax = [];
     for (let i = 0; i < 5; i++) {
-      const a = 2.35 + i * (Math.PI * 2 / 5);
+      // fix(v1-mis): a = 2.35 + hệ số 1.16 chép nguyên từ resolveSpot('holuom') (story.js:72-73)
+      // => pax[0] nằm ĐÚNG lên chỗ người phát nhiệm vụ. Người chơi vừa dứt thoại intro còn đi bộ
+      // tại chỗ, updChain:1123-1131 chỉ hỏi dist < pickupR và tốc độ (không hỏi có xe) nên tự
+      // động "đón" khách 0 ngay frame đầu: bước đầu tiên của nhiệm vụ tự hoàn thành không cần
+      // thao tác nào (sim B7: stage=pickup->drop, beacon trùng giver d=0 m). Lệch cả vòng hồ
+      // 0.55 rad (~126 m) để lần đón đầu là một hành động thật; 5 khách vẫn cách đều cung 2π/5.
+      const a = 2.35 + 0.55 + i * (Math.PI * 2 / 5);
       const d = dryPoint(lake.x + Math.cos(a) * lake.rx * 1.16, lake.z + Math.sin(a) * lake.rz * 1.16);
       st.pax.push(snapPoint(d.x, d.z));
     }
