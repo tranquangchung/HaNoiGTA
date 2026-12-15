@@ -1000,6 +1000,13 @@ export function create(ctx) {
 
   function updPark(h) {
     const st = cur.st, P = cur.def.params;
+    // Dong :1010 yeu cau onScooter() nhung muc tieu (story_data.js:139-142) khong noi dieu nay.
+    // Dung trong ke tren chan = khong tien do, khong toast (vong for duoi day return truoc khi
+    // den dong kiem tra) -> nhiem vu km kien. Bao mot lan duy nhat, truoc vong cham-xe.
+    if (!st.noSeat && !onScooter() && dist(st.slot.x, st.slot.z) < P.slotR) {
+      st.noSeat = true;
+      toast('Phải đang ngồi trên xe máy mới đỗ được vào kẽ hở', 'You must be sitting on a scooter to park in the gap', '#ffd166');
+    }
     for (const sp of st.scootPos) {
       if (dist(sp.x, sp.z) < P.touchR) {
         if (st.hold > 0) toast('Chạm xe rồi! Giữ yên lại từ đầu...', 'You touched a scooter — hold from scratch...', '#ff4d6d');
