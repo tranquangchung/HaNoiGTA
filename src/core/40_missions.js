@@ -267,7 +267,19 @@ export function createMissions(ctx) {
       money = s.money || 0;
       done.clear();
       (s.done || []).forEach((id) => done.add(id));
+      // reload giua cuoc: tra lai phi cuoc cua nhiem vu chua hoan thanh (xem FEE_KEY o duoi)
+      const refunded = refundFee();
       if (ctx.player && ctx.player.state) ctx.player.state.money = money;
+      if (refunded > 0) {
+        // main.js:330 loadSave() runs AFTER missions.load() (:298) and overwrites
+        // player.state.money from THIS blob, so the refund has to be on disk immediately
+        // (an autosave is up to 10s away). Rewrite the same blob changing only `money`, so
+        // saveGame()'s weapon/helmet/lang/muted fields survive untouched.
+        s.money = money;
+        localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+        toast('Hoàn lại phí cược ' + fmtVND(refunded) + ' — nhiệm vụ chưa xong',
+          'Entry fee ' + fmtVND(refunded) + ' refunded — the mission was not finished', KIT.uiGold);
+      }
     } catch (e) { /* private mode etc. */ }
     syncStartBeacons(); // loaded save may have unlocked chapters 2-4
     return { money, done: [...done] };
@@ -287,6 +299,34 @@ export function createMissions(ctx) {
         helmet: psv ? !!psv.helmet : !!prev.helmet,
       }));
     } catch (e) { /* ignore */ }
+  }
+
+  // ---- wager entry fee (`hanoi36_fee`) ----
+  // start() commits the entry fee right away (#8 50000, #15 100000) but `active` is NOT
+  // persisted, so a reload mid-race destroyed the money with no mission left to show for it.
+  // The fee cannot ride along in `hanoi36_save`: main.js:412 saveGame() rewrites that shared
+  // blob every 10s (and on visibilitychange) from a fixed field list, dropping any extra key.
+  // Own key => one write at start(), one clear at finish() (win or lose), refund in load().
+  const FEE_KEY = 'hanoi36_fee';
+  function setFee(id, amt) {
+    try { localStorage.setItem(FEE_KEY, JSON.stringify({ id: id, amt: amt })); } catch (e) { /* ignore */ }
+  }
+  function clearFee() {
+    try { localStorage.removeItem(FEE_KEY); } catch (e) { /* ignore */ }
+  }
+  // returns the amount refunded (0 = nothing owed); the record is consumed even when the refund
+  // is refused, so a second load() cannot refund the same fee twice
+  function refundFee() {
+    try {
+      const raw = localStorage.getItem(FEE_KEY);
+      if (!raw) return 0;
+      clearFee();
+      const f = JSON.parse(raw);
+      if (!f || !(f.amt > 0) || done.has(f.id) || !DEFS[f.id]) return 0;
+      money = Math.max(0, money + f.amt);
+      if (ctx.player && ctx.player.state) ctx.player.state.money = money;
+      return f.amt;
+    } catch (e) { return 0; }
   }
 
   // ---- beacons (start pillars + active target pillars) ----
@@ -580,6 +620,7 @@ export function createMissions(ctx) {
     }
     clearTargets();
     active = null;
+    clearFee();   // cuoc da giai quyet (thang hoac thua) -> khong con phi cuoc nao no luc
     for (const cb of cbs) { try { cb({ id: a.id, win, reward, vi: a.vi, en: a.en }); } catch (e) { /* cb error */ } }
   }
 
@@ -602,6 +643,7 @@ export function createMissions(ctx) {
       money = Math.max(0, money - p.entry);
       if (ctx.player && ctx.player.state) ctx.player.state.money = money;
       save();
+      setFee(id, p.entry);   // reload giua cuoc -> load() hoan phi (active khong duoc luu)
       toast('Cược ' + fmtVND(p.entry) + ' — may rủi nha!',
         'Entry fee ' + fmtVND(p.entry) + ' paid — good luck!', KIT.uiGold);
     }
