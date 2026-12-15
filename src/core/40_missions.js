@@ -721,7 +721,7 @@ export function createMissions(ctx) {
       a.data = { bust0: (ctx.police && typeof ctx.police.bustedCount === 'number') ? ctx.police.bustedCount : -1 };
       a.timer = a.timerMax = p.dur || 60;
       setHeatNow(p.heat || 3);
-      toast('Công báo đã thấy bạn! Sống sót ' + a.timerMax + ' giây.',
+      toast('Công an đã thấy bạn! Sống sót ' + a.timerMax + ' giây.',
         'Police spotted you! Survive ' + a.timerMax + ' seconds.', KIT.uiRed);
     } else if (d.type === 'train') {
       a.data = { goalZ: trainSt.z1 - 6, warnT: 0 };
