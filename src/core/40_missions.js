@@ -822,7 +822,10 @@ export function createMissions(ctx) {
         addTarget(d.p.dest.x, d.p.dest.z, KIT.uiGreen, d.p.dest.y);
       }
     } else {
-      if (jerk > 8.5) data.fear = clamp(data.fear + (jerk - 8.5) * 0.028, 0, 1);
+      // 2026-12-15 N7D (N7-MIS-3): nguong 8.5 m/s^2 THAP HON chinh gia toc hop phap cua game
+      // (di bo 16-18, phanh full motor 9*2.4 + drag 0.18*28 = 26.6) nen di bo thuong cung mat nhiem vu.
+      // Nang 30 = tren moi gia toc hop phap, chi sot khi gay ra cham gat; gain *dt*60 giu dung ty le 60 fps cu.
+      if (jerk > 30) data.fear = clamp(data.fear + (jerk - 30) * 0.028 * dt * 60, 0, 1);
       else data.fear = clamp(data.fear - 0.035 * dt * 10, 0, 1);
       if (data.fear >= 1) { finish(false); return; }
       if (dist(d.p.dest.x, d.p.dest.z) < 13) {
@@ -845,7 +848,11 @@ export function createMissions(ctx) {
         if (dTrain < 34) { finish(false); return; }
       }
     }
-    if (pz() <= d5.goalZ + 6 || dist(trainSt.x, d5.goalZ) < 10) {
+    // 2026-12-15 N7D (N7-MIS-4): phep so sanh z trung khong canh bao x/strip -> cu xong ngay tu bat ky
+    // dau nao ma z <= vach dich (runtime: 590.8,-1519.2 = 539 m ve phia bac vach dich, +150000 o mau dau tien).
+    // Yeu cau phai dung TRONG hanh lang tau (inStrip, cung dinh nghia nhom tau dung de chan cham)
+    // hoac den gan den diem duoc danh dau.
+    if ((inStrip && pz() <= d5.goalZ + 6) || dist(trainSt.x, d5.goalZ) < 10) {
       finish(true, a.reward * (0.5 + 0.5 * clamp(a.timer / a.timerMax, 0, 1)));
       return;
     }
