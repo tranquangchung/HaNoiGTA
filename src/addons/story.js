@@ -457,7 +457,10 @@ export function create(ctx) {
   }
   function ensureGiver() {
     const def = nextMission();
-    if (!def || phase !== 'idle' || pDead()) { if (giverDef || beacons.length) removeGiver(); return; }
+    // fix(v1-beacon): bo dieu kien '|| beacons.length' — truoc sua, khi phase !== 'idle'
+    // ensureGiver() goi removeGiver() => setBeacon([]) xoa beacon nhiem vu moi frame ngay
+    // sau khi mission set (bread stop 0xffb347 bien mat, probe: BREAD_NO_BEACON i=0).
+    if (!def || phase !== 'idle' || pDead()) { if (giverDef) removeGiver(); return; }
     if (giverDef === def) return;
     removeGiver();
     giverDef = def;
