@@ -957,6 +957,26 @@ export function createMissions(ctx) {
       toast('Đã hoàn thành nhiệm vụ này', 'You have already completed this mission', KIT.uiGold);
       return false;
     }
+    // 2026-12-15 N7D (N7-MIS-5/6): bảng nhiệm vụ (51_mmenu.js open() :331) mở được ngay khi đang có
+    // nhiệm vụ chạy, mà select() ở đây không kiểm tra `active`. Hai lỗi thật, cả hai đều mất tiền:
+    //  (a) chọn thêm một dòng đang "available" -> start() ghi đè `active`: nhiệm vụ cũ mất IM LẶNG
+    //      (không toast, không onComplete, mất tiến độ + đồng hồ). Chính 51_mmenu.js:290 ghi
+    //      "hand over to the missions module (it toasts why on false)" nhưng select() trả true
+    //      và không nói gì -> người chơi không biết việc mình vừa mất.
+    //  (b) chọn TRÙNG dòng đang chạy -> start() chạy lại từ đầu, đồng hồ đảo về MAX. MIS-4 có
+    //      timerMax 45 s và tiền = reward*(0.5+0.5*timer/timerMax), nên sắp hết giờ chỉ cần mở
+    //      bảng chọn lại là được 45 s mới -> hồi sinh đồng hồ, vẫn ăn thưởng theo giờ còn lại.
+    // Chặn cả hai theo đúng mẫu storyBusy() ở trên. Không đổi start(): đường debug/story giữ nguyên.
+    if (active && active.id === id) {
+      toast('Nhiệm vụ này đang chạy — chờ hết giờ nếu muốn nhận lại',
+        'This mission is already running — wait for the timer to run out to take it again', KIT.uiGold);
+      return false;
+    }
+    if (active) {
+      toast('Đang làm: ' + active.vi + ' — hoàn thành trước khi nhận việc khác',
+        'Already working on: ' + active.en + ' — finish it before taking another job', KIT.uiGold);
+      return false;
+    }
     return start(id);
   }
   function onComplete(cb) { if (typeof cb === 'function') cbs.push(cb); }
