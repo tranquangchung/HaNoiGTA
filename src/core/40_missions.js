@@ -494,6 +494,21 @@ export function createMissions(ctx) {
     return out;
   }
 
+  // Diem sinh xe nam tren luoi duong. Truoc day setHeatNow() lay goc ngau nhien 60 m quanh player
+  // ma khong hoi luoi duong (34_police.js roadSpawnPoint() chi duong update() dung no) -> xe sinh
+  // ra co hoi nam giua khoi nha hoac mat nuoc, khong duong ma chay toi (V1D bao board 17:13Z).
+  // Snap ve node gan nhat trong ban 160 m; khong co luoi duong thi giu nguyen vi tri cu.
+  function snapToRoad(x, z) {
+    const nodes = (city.roads && city.roads.nodes) || null;
+    if (!nodes || !nodes.length) return { x, z };
+    let best = null, bestD = 160;
+    for (const nd of nodes) {
+      const d = Math.hypot(nd.x - x, nd.z - z);
+      if (d < bestD) { bestD = d; best = nd; }
+    }
+    return best ? { x: best.x, z: best.z } : { x, z };
+  }
+
   // set heat + spawn chasers around the player (escape / final missions)
   function setHeatNow(n) {
     if (ctx.player && ctx.player.state) ctx.player.state.heat = n;
@@ -502,7 +517,8 @@ export function createMissions(ctx) {
       if (ctx.police.spawnChaser) {
         for (let i = 0; i < n; i++) {
           const ang = rng() * Math.PI * 2;
-          ctx.police.spawnChaser(px() + Math.cos(ang) * 60, pz() + Math.sin(ang) * 60);
+          const sp = snapToRoad(px() + Math.cos(ang) * 60, pz() + Math.sin(ang) * 60);
+          ctx.police.spawnChaser(sp.x, sp.z);
         }
       }
     }
