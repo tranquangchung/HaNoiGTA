@@ -891,6 +891,17 @@ export function createPlayer(THREE, city, opts) {
         const vhit = collideVehicleBodies(vs, v.dims.r);
         state.x = vs.x; state.z = vs.z; state.y = vs.y;
         state.heading = vs.heading; state.speed = vs.speed;
+        // vx/vz are NOT derived from position, so they have to be copied here
+        // too. attachVehicle() zeroes them (:329) and nothing in this ride
+        // branch integrates them (the walk controller that owns them lives in
+        // the onFoot branch above), so they stay 0 for the entire ride.
+        // Readers that treat ps.vx/ps.vz as the real velocity - 34_police.js
+        // :231 -> chaserThink():159 lookahead target px + pvx*0.8,
+        // addons/bulky.js:277 debris spawn - therefore saw a rider standing
+        // still at 20 m/s and lost the whole 0.8 s intercept lead (~16 m).
+        // pursuit.js:171 and 33_crowd.js:805 already dodge it by preferring
+        // ps.vehicle.state.vx; addons/nails.js:446 carries a NOTE about this.
+        state.vx = vs.vx; state.vz = vs.vz;
         state.radius = v.dims.r;
         state.aabb.minX = vs.aabb.minX; state.aabb.maxX = vs.aabb.maxX;
         state.aabb.minZ = vs.aabb.minZ; state.aabb.maxZ = vs.aabb.maxZ;
