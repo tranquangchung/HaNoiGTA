@@ -766,8 +766,11 @@ export function create(ctx) {
     const hasLights = !!(tr && typeof tr.lightsAt === 'function');
     let list = cand.filter((c) => Math.hypot(c.x - center.x, c.z - center.z) < areaR);
     if (hasLights) {
+      // fix(v1-mis): lightsAt() trả null (không phải undefined) khi không có cột đèn nào trong
+      // bán kính (25_traffic.js:175), nên `!== undefined` luôn đúng => bộ lọc chết, mục tiêu
+      // không đèn vẫn được chọn vào "5 ngã tư". Dùng đúng phép kiểm truthy như redlight.js:98.
       list = list.filter((c) => {
-        try { return tr.lightsAt(c.x, c.z, 2) !== undefined; } catch (e) { return false; }
+        try { return !!tr.lightsAt(c.x, c.z, 2); } catch (e) { return false; }
       });
     }
     list.sort((a, b) =>
