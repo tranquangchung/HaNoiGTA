@@ -194,14 +194,37 @@ export function createMissions(ctx) {
         const r = 300 + (i % 3) * 160;
         return { x: Math.cos(a) * r, z: Math.sin(a) * r };
       });
-  // wider scatter for the 15-lantern festival mission
-  const lanternWide = (pois.lanterns && pois.lanterns.length >= 15)
-    ? pois.lanterns.slice(0, 15)
-    : Array.from({ length: 15 }, (_, i) => {
-        const a = (i / 15) * Math.PI * 2 + 0.7;
-        const r = 340 + (i % 4) * 130;
-        return { x: Math.cos(a) * r, z: Math.sin(a) * r };
-      });
+  // Wider scatter for the 15-lantern festival mission (#12).
+  // BUG (measured, /tmp/v1c3/lantern_pool.mjs): v1 ships exactly 10 real lanterns
+  // (20_city.js:2241), so the old `length >= 15` test always failed and threw the
+  // real ones away for a ring of 15 points around the ORIGIN. One of them,
+  // (-644,-344), is inside the West Lake ellipse (k=0.744 < 1): the shore
+  // colliders + the 30_player.js water safety net make it unreachable, so
+  // data.count could never reach 15 and #12 (350000 VND) was uncompletable.
+  // FIX: real lanterns first, then market spots, then a water-filtered ring as
+  // top-up — every point is a place the city actually built, and >= 30 m apart so
+  // one pickup cannot clear two beacons.
+  const landOk = (x, z) => (typeof city.waterAt === 'function' ? !city.waterAt(x, z) : true);
+  const lanternWide = (() => {
+    const out = [];
+    const add = (s) => {
+      if (out.length >= 15 || !s || !landOk(s.x, s.z)) return;
+      if (out.some((p) => Math.hypot(p.x - s.x, p.z - s.z) < 30)) return;
+      out.push({ x: s.x, z: s.z });
+    };
+    for (const s of (pois.lanterns || [])) add(s);
+    for (const s of marketSpots) add(s);
+    for (let k = 0; k < 4 && out.length < 15; k++) {
+      for (let i = 0; i < 15 && out.length < 15; i++) {
+        const a = (i / 15) * Math.PI * 2 + 0.7 + k * 0.13;
+        const r = 340 + k * 130;
+        add({ x: Math.cos(a) * r, z: Math.sin(a) * r });
+      }
+    }
+    // chi dat khi thanh pho khong co du du (cay gia): giong chan cu cua pickSpots
+    while (out.length < 15) out.push({ x: oq.x + out.length * 50, z: oq.z });
+    return out;
+  })();
   // race ring: prefer a city.roads ring near West Lake, else a circle on the lakeshore road
   let ring = null;
   const rings = (city.roads && city.roads.rings) || [];
