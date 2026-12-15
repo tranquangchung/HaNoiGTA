@@ -826,7 +826,9 @@ export function createMissions(ctx) {
         let pay, noteVi = '', noteEn = '';
         if (p.fresh) {
           const fresh = clamp(1 - el / 130 - i * 0.04, 0.3, 1);
-          pay = Math.round((45000 * fresh) / 1000) * 1000;
+          // FIX: rate phan tu suy ra tu d.reward/p.n (menu dang Quang cao d.reward),
+          // khong phai 45000 co dinh -> tong chi du >= khong vuot qua reward.
+          pay = Math.round(((d.reward / p.n) * fresh) / 1000) * 1000;
           noteVi = fresh > 0.75 ? ' (còn nóng!)' : fresh > 0.5 ? ' (âm ấm)' : ' (nguội rồi...)';
           noteEn = fresh > 0.75 ? ' (still hot!)' : fresh > 0.5 ? ' (warm)' : ' (gone cold...)';
         } else {
