@@ -355,9 +355,21 @@ export function create(ctx) {
     if (flat && ps.vehicle && ps.vehicle.state && !ps.onFoot) {
       const vs = ps.vehicle.state;
       wt += dt;
-      if (vs.speed > FLAT_V) vs.speed = FLAT_V;
+      // FLAT_V caps the bike's ACTUAL speed. `state.speed` is derived: 32_vehicles.js:230
+      // recomputes hypot(vx,vz) inside update() every frame and :228 integrates x/z from vx/vz,
+      // so the old `if (vs.speed > FLAT_V) vs.speed = FLAT_V` never slowed anything - it only
+      // made this frame's readers (HUD, main.js:467 engine audio, gfx.js:236) report 6.0 m/s
+      // while the scooter kept rolling at full throttle (measured BASE: spdMax 6.00 vs actMax
+      // 18.07, devMax 12.07 m/s, 38.51 m covered in 4 s where the cap allows <= 24 m). Scale the
+      // velocity instead and keep the derived fields consistent for the rest of the frame; the
+      // engine then re-accelerates against the cap every frame, i.e. "slows to a crawl".
+      if (vs.speed > FLAT_V) {
+        const k = FLAT_V / vs.speed;
+        vs.vx *= k; vs.vz *= k;
+        vs.speed = FLAT_V;
+        ps.speed = FLAT_V;
+      }
       if (vs.speed > 0.6) vs.heading += Math.sin(wt * 6.5) * 0.55 * dt;
-      if (ps.speed > FLAT_V) ps.speed = FLAT_V;
     }
     return r;
   };

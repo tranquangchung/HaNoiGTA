@@ -547,13 +547,20 @@ export function createMissions(ctx) {
       toast('Nhiệm vụ chưa mở khóa', 'Mission locked — ' + lockWhyEn(id), KIT.uiRed);
       return false;
     }
+    // V1I r18: re-selecting the mission that is ALREADY active must not charge the
+    // wager entry fee a second time. The menu lets status 'active' through to
+    // select() on purpose (51_mmenu.js:261-263, Enter/second-click = accept :277/:297)
+    // and start() deducts p.entry immediately below, so capture that case here,
+    // before `active` is replaced on the next lines.
+    const reSelect = !!(active && active.id === id);
     clearTargets();
     const d = DEFS[id];
     const p = d.p || {};
     active = { id, vi: d.vi, en: d.en, reward: d.reward, timer: 0, timerMax: 0, data: {} };
     const a = active;
     // wager races: entry fee is deducted up front, never refunded
-    if (p.entry > 0) {
+    // (skipped when the same mission is simply re-selected: the fee was already paid)
+    if (p.entry > 0 && !reSelect) {
       syncMoney();
       money = Math.max(0, money - p.entry);
       if (ctx.player && ctx.player.state) ctx.player.state.money = money;
@@ -815,7 +822,10 @@ export function createMissions(ctx) {
         addTarget(d.p.dest.x, d.p.dest.z, KIT.uiGreen, d.p.dest.y);
       }
     } else {
-      if (jerk > 8.5) data.fear = clamp(data.fear + (jerk - 8.5) * 0.028, 0, 1);
+      // 2026-12-15 N7D (N7-MIS-3): nguong 8.5 m/s^2 THAP HON chinh gia toc hop phap cua game
+      // (di bo 16-18, phanh full motor 9*2.4 + drag 0.18*28 = 26.6) nen di bo thuong cung mat nhiem vu.
+      // Nang 30 = tren moi gia toc hop phap, chi sot khi gay ra cham gat; gain *dt*60 giu dung ty le 60 fps cu.
+      if (jerk > 30) data.fear = clamp(data.fear + (jerk - 30) * 0.028 * dt * 60, 0, 1);
       else data.fear = clamp(data.fear - 0.035 * dt * 10, 0, 1);
       if (data.fear >= 1) { finish(false); return; }
       if (dist(d.p.dest.x, d.p.dest.z) < 13) {
@@ -838,7 +848,11 @@ export function createMissions(ctx) {
         if (dTrain < 34) { finish(false); return; }
       }
     }
-    if (pz() <= d5.goalZ + 6 || dist(trainSt.x, d5.goalZ) < 10) {
+    // 2026-12-15 N7D (N7-MIS-4): phep so sanh z trung khong canh bao x/strip -> cu xong ngay tu bat ky
+    // dau nao ma z <= vach dich (runtime: 590.8,-1519.2 = 539 m ve phia bac vach dich, +150000 o mau dau tien).
+    // Yeu cau phai dung TRONG hanh lang tau (inStrip, cung dinh nghia nhom tau dung de chan cham)
+    // hoac den gan den diem duoc danh dau.
+    if ((inStrip && pz() <= d5.goalZ + 6) || dist(trainSt.x, d5.goalZ) < 10) {
       finish(true, a.reward * (0.5 + 0.5 * clamp(a.timer / a.timerMax, 0, 1)));
       return;
     }
@@ -941,6 +955,26 @@ export function createMissions(ctx) {
     }
     if (done.has(id)) {
       toast('Đã hoàn thành nhiệm vụ này', 'You have already completed this mission', KIT.uiGold);
+      return false;
+    }
+    // 2026-12-15 N7D (N7-MIS-5/6): bảng nhiệm vụ (51_mmenu.js open() :331) mở được ngay khi đang có
+    // nhiệm vụ chạy, mà select() ở đây không kiểm tra `active`. Hai lỗi thật, cả hai đều mất tiền:
+    //  (a) chọn thêm một dòng đang "available" -> start() ghi đè `active`: nhiệm vụ cũ mất IM LẶNG
+    //      (không toast, không onComplete, mất tiến độ + đồng hồ). Chính 51_mmenu.js:290 ghi
+    //      "hand over to the missions module (it toasts why on false)" nhưng select() trả true
+    //      và không nói gì -> người chơi không biết việc mình vừa mất.
+    //  (b) chọn TRÙNG dòng đang chạy -> start() chạy lại từ đầu, đồng hồ đảo về MAX. MIS-4 có
+    //      timerMax 45 s và tiền = reward*(0.5+0.5*timer/timerMax), nên sắp hết giờ chỉ cần mở
+    //      bảng chọn lại là được 45 s mới -> hồi sinh đồng hồ, vẫn ăn thưởng theo giờ còn lại.
+    // Chặn cả hai theo đúng mẫu storyBusy() ở trên. Không đổi start(): đường debug/story giữ nguyên.
+    if (active && active.id === id) {
+      toast('Nhiệm vụ này đang chạy — chờ hết giờ nếu muốn nhận lại',
+        'This mission is already running — wait for the timer to run out to take it again', KIT.uiGold);
+      return false;
+    }
+    if (active) {
+      toast('Đang làm: ' + active.vi + ' — hoàn thành trước khi nhận việc khác',
+        'Already working on: ' + active.en + ' — finish it before taking another job', KIT.uiGold);
       return false;
     }
     return start(id);

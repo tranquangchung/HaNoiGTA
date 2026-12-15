@@ -392,9 +392,11 @@ export function collideVehicleBodies(st, radius) {
     if (vn < 0) {
       st.vx -= nx * vn * 1.4; st.vz -= nz * vn * 1.4;  // restitution ~0.4
       st.vx *= 0.7; st.vz *= 0.7;                      // crash speed loss
-      vs.vx = (vs.vx || 0) + nx * vn * 0.5;            // shove the other body too
-      vs.vz = (vs.vz || 0) + nz * vn * 0.5;
-      vs.speed = Math.hypot(vs.vx, vs.vz);
+      // No shove to `vs`: every body here is unridden (occupied ones are skipped
+      // above) and an unridden body is never stepped — only the ridden vehicle is
+      // integrated (30_player.js:882). Writing vx/vz/speed therefore moved nothing
+      // and only stored latent momentum that fired the moment the player mounted
+      // that vehicle later (ghost launch). Same rule as detachVehicle()/teleport.
     }
     if (!worst || rel > worst.speed)
       worst = { kind: 'vehicle', speed: Math.max(rel, 1.2), x: st.x, z: st.z };

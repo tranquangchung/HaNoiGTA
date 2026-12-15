@@ -125,7 +125,18 @@ export function createMissionMenu(ctx) {
     if (selIdx < 0 || selIdx >= list.length) selIdx = 0;
     const sid = list[selIdx] != null ? String(list[selIdx].id) : null;
     const stBefore = panel.scrollTop;   // keep scroll position across refreshes
-    const money = Number(ctx.missions && ctx.missions.money) || 0;
+    // 2026-12-15 N7D (N7-MIS-7): đọc ví bằng ĐÚNG SỐ THẬT của người chơi, giống hệt
+    // 50_hud.js:706-707. `missions.money` chỉ là bản mirror được làm mới trong load()/
+    // save()/finish()/start(cược) — còn mọi đường đổi tiền trong game đều ghi thẳng vào
+    // player.state.money và không gọi missions.save() (số dòng theo cây freeze):
+    // main.js:437 (mua hàng),
+    // collect.js:335 (addMoney), life.js:638, 34_police.js:200 (phạt 10%), grab.js:290.
+    // Hậu quả: sau khi mua đứt/trú tiền, dòng "Túi:" trên bảng nhiệm vụ (headerHtml :185)
+    // vẫn in số cũ trong khi HUD đã in số mới -> hai ví khác nhau trên cùng một màn hình,
+    // và số cũ có thể sai bao nhiêu tuỳ bao lâu chưa có nhiệm vụ nào kết thúc.
+    const psMoney = ctx.player && ctx.player.state ? ctx.player.state.money : null;
+    const money = (typeof psMoney === 'number') ? psMoney
+      : (Number(ctx.missions && ctx.missions.money) || 0);
     let h = headerHtml(money, prologueOf());
     const chs = chapterListOf();
     if (chs && chs.length) {
