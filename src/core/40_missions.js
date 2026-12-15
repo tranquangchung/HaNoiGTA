@@ -687,6 +687,12 @@ export function createMissions(ctx) {
     // beacon must NOT auto-start a mission. Beacons stay as location hints;
     // the only way to begin is ctx.mmissions.select(id) from the L menu.
     if (!active) return;
+    // Chet (30_player.js: health<=0 -> state.dead, dong bang 2.5 s roi respawn): dung dong ho
+    // nhiem vu va dung viec chong dich mucieu trong luc do. Truoc day mot nhiem vu tau 45 s
+    // mat 2.5 s ngay khi bi ban, va van lay duoc hang tai diem giao khi Dang chet
+    // (probe v11fix/probe/v1c_mis_sweep.mjs S6.1/S6.3).
+    const pst = ctx.player && ctx.player.state;
+    if (pst && pst.dead) return;
     const a = active;
     a.timer -= dt;
     const type = DEFS[a.id].type;
