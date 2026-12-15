@@ -1290,7 +1290,18 @@ export function create(ctx) {
     }
     if (phase === 'talk' && dlg) {
       if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { dlgAdvance(); return true; }
-      if (c === 'Escape') { dlgClose(false); return true; }
+      // fix(v1-mis): hop thoại CO lua chon bat buoc phai tra loi. Escape truoc day goi
+      // dlgClose(false) ngay lap tuc, khong doc dlg.closable (truong do ghi tai :389
+      // nhung khong no doc bao gio). taxiAskLeg() (:691-713) khong truyen after, chi
+      // onPick moi set st.waypoint va tat st.pickPhase => dong bang Escape o chiec
+      // chuyen 2/3 de lai pickPhase=false, waypoint=null, final=false: khong nhanh nao
+      // trong updTaxiMap (:1005-1030) con fire nua => nhiem vu mat duong hoan thanh,
+      // ton het P.time roi failMission(). Nuot Escape khi dang cho chon 1/2/3.
+      if (c === 'Escape') {
+        const mustPick = !!dlg.choices && dlg.choices.length > 0 && !dlg.closable;
+        if (!mustPick) dlgClose(false);
+        return true;
+      }
       if (dlg.choices && el.dCh.style.display === 'flex' && DIGIT[c] != null) {
         pickChoice(DIGIT[c]);
         return true;
