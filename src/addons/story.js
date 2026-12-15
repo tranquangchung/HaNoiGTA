@@ -715,10 +715,19 @@ export function create(ctx) {
   // ---- 3. park_gap: đỗ vào kẽ hai xe, không chạm, giữ yên ----
   function initParkGap(st, def, spot) {
     st.hold = 0;
+    const P = def.params || {};
     st.slot = snapPoint(spot.x, spot.z);
     const d = 0.6; // hướng hai xe đỗ (radian)
     const ux = Math.cos(d), uz = Math.sin(d);
-    const off = 2.0;
+    // fix(v1-mis): off la literal 2.0, khong lien quan gi den touchR 1.7 => mien an toan
+    // theo truc chi rong 2*(off - touchR) = 0.6 m (do that 0.56 m trong probe S14).
+    // updPark (:1033-1046) vet cham-xe TRUOC vong slot va return ngay voi st.hold = 0, nen
+    // nguoi choi phai dung cách tâm <= 0.3 m roi giu 1.5 s o toc do < 0.6 — khong lam duoc.
+    // Probe S1/S5/S13 khong thay vi ho tele CHINH XAC vao beacon (a = b = 0 => luon an toan).
+    // params.gap (1.0) truoc day là dead data, khong noi nao doc. Nay no là khoang cho nguoi
+    // choi moi ben: off = touchR + gap => bang truc = 2*gap = 2.0 m, con HINH hai xe va vi
+    // tri prop giu nguyen nhan (off = 1.0 + 1.0 = 2.0), chi bo rong mien an toan ra.
+    const off = (P.touchR || 1.7) + (P.gap == null ? 1.0 : P.gap);
     // fix(v1-mis): snapPoint() dop ve NODE duong gan nhat — 20_city.js:2203 nearest() tra ve
     // node gan nhat cua canh (khong phai diem chieu tren duong). resolveSpot() (:79-86) DA dop
     // spot ve chinh node do roi, nen slot +/- off (2.0 m) deu dop ve CUNG mot node: hai xe "do"
