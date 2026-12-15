@@ -1013,7 +1013,11 @@ export function create(ctx) {
     if (d > P.stopR * 2.2) { st.watch.stopT = 0; return; }
     const s = pSpd();
     const col = redState(tgt);
-    if (col === undefined) {
+    // fix(v1-mis): traffic.lightsAt() trả về null (KHÔNG phải undefined) khi không có cột đèn
+    // nào trong bán kính (25_traffic.js:169-176). So sánh === undefined làm nhánh dự phòng bên
+    // dưới không bao giờ chạy -> mục tiêu không đèn không cách nào hoàn thành được; ch1m4
+    // (redline5) không có đồng hồ nên nhiệm vụ kẹt vĩnh viễn. == null bắt cả hai giá trị.
+    if (col == null) {
       // dự phòng: map không có đèn → chỉ cần dừng đúng chỗ
       if (d < P.stopR && s < P.stopSpeed) {
         st.watch.stopT += h;
