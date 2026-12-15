@@ -930,6 +930,12 @@ export function create(ctx) {
   // ---------------- cập nhật theo nhiệm vụ ----------------
   function curUpd(h) {
     if (!cur || phase !== 'active') return;
+    // fix(v1-mis): Chết giữa nhiệm vụ (30_player.js:584-602 — health<=0 → dead, 2.5 s rồi tự
+    // hồi sinh) KHÔNG làm game pause, nên main.js:464 vẫn step addon. Trước sửa: đồng hồ
+    // ch1m2/ch1m5 vẫn chạy, hold kẽ đỗ xe tụt 1.5× và cả vạch đèn đỏ vẫn tính khi người
+    // chơi nằm bất động (sim B6.1: 299.95 s → 297.95 s sau 2 s chết). story.js đã quán
+    // chiếu "chết = đứng lại" ở ensureGiver/promptTick/placeNearGiver → curUpd phải vậy.
+    if (pDead()) return;
     cur.st.t += h;
     const t = cur.def.type;
     if (t === 'bread') updBread(h);
