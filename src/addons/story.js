@@ -881,11 +881,28 @@ export function create(ctx) {
     openTalk(def.fail, { closable: false, after: () => { phase = 'idle'; } });
   }
   // đứt chuỗi taxi_chain5: thử lại từ chính khách đó
+  // Prop cua khach chi duoc goi boi cleanupMission() khi CA chuoi ket. Vi drops[i]===pax[i+1]
+  // (diem tra khach i cung la diem don khach i+1) nen moi khach da don van dung cho den het 5
+  // cuoc -> tai diem tra luc nao cung co 2 prop trung nhau, va khach da xuong van con o do.
+  function npcGone(i) {
+    const st = cur && cur.st;
+    if (!st || !st.npcs || !st.npcs[i]) return;
+    dropProp(st.npcs[i]);
+    st.npcs[i] = null;
+  }
+  function npcBack(i) {   // chainBreak giu nguyen idx -> khach cu phai con quay ra cho lai
+    const st = cur && cur.st;
+    if (!st || !st.npcs || st.npcs[i] || !st.pax || !st.pax[i]) return;
+    st.npcs[i] = addProp(makeNpc(KIT.shirt[(i + 3) % KIT.shirt.length], i === 2),
+      st.pax[i].x, st.pax[i].z);
+  }
+
   function chainBreak(vi, en) {
     if (!cur || cur.def.type !== 'taxi_chain5') return;
     const st = cur.st;
     st.stage = 'pickup';
     st.over = 0; st.band = 0; st.moved = false; st.tLeg = 0; st.teaDone = false;
+    npcBack(st.idx);
     toast(vi, en || '', '#ff4d6d');
     chainBeacon();
   }
@@ -1146,6 +1163,7 @@ export function create(ctx) {
       if (dist(p.x, p.z) < P.pickupR && s < 9) {
         st.stage = 'drop';
         st.over = 0; st.tLeg = 0;
+        npcGone(st.idx);   // khach len xeo: prop cua ho bien di, khong con dung cho den het chuoi
         toast('Đón ' + q.name + ' — "' + q.vi + '"', 'Picked up ' + q.name, '#8aff6a');
         chainBeacon();
       }
