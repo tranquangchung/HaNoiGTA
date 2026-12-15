@@ -886,8 +886,12 @@ export function createMissions(ctx) {
     const home = rivals.reduce((n, r) => n + (r.fin ? 1 : 0), 0);
     if (d0.prog >= goal) { raceFinish(a, p, 1 + home, true); return; }
     if (home >= rivals.length || a.timer <= 0) { raceFinish(a, p, 0, false); return; }
-    if (d0.wrongT > 2.5) toast('Quay lại hướng đua!', 'Wrong way — turn around!', KIT.uiRed);
-    else if (d0.offT > 5) toast('Về đường đua!', 'Get back on the race road!', KIT.uiRed);
+    // Toast LAP LAI: wrongT/offT vuot nguong thi dieu kien dung nguyen nen toast() goi MOI
+    // frame. 50_hud.js:932 toast() tao 1 div moi (song 3.9 s, chi giu 4 gan nhat) => nam
+    // nguoc huong 12 s ~ 480 toast, day het stack (tien, ve dich, story) va tao node lien tuc.
+    // Throttle 6 s moi loai canh bao; nguong va thong bao khong doi.
+    if (d0.wrongT > 2.5 && t - (d0.wT != null ? d0.wT : -99) >= 6) { d0.wT = t; toast('Quay lại hướng đua!', 'Wrong way — turn around!', KIT.uiRed); }
+    else if (d0.offT > 5 && t - (d0.oT != null ? d0.oT : -99) >= 6) { d0.oT = t; toast('Về đường đua!', 'Get back on the race road!', KIT.uiRed); }
   }
 
   // rank-scaled purse for a story race (race fix req 3). pos 0 = "did not
