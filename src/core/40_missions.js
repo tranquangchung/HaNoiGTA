@@ -414,7 +414,12 @@ export function createMissions(ctx) {
       vi: 'Vượt phố tàu', en: 'Dash through Train Street',
       desc: 'Vượt phố tàu đúng lúc tàu về mà không bị đâm',
       p: { timer: 45 } },
-    4: { ch: 1, type: 'lantern', reward: 250000, start: { x: turtle.x, z: turtle.z + 34 },
+    // Beacons start must stay on dry land: the old turtle.z + 34 = (-30,184) sits in the
+    // middle of Hoan Kiem (k = 0.782 < 1; the islet exclusion radius is only L.turtle.r+2 = 24,
+    // 20_city.js:2348) so 30_player.js:605-607/:954-958 always pushed the player to the shore
+    // and the gold beacon could never be reached. DIALOG[4] gives the job at Turtle Tower, so
+    // plant it on the stone base 16 m off the tower axis (inside r=24, clear of the tower mesh).
+    4: { ch: 1, type: 'lantern', reward: 250000, start: { x: turtle.x, z: turtle.z - 16 },
       vi: 'Sưu tầm 10 đèn lồng', en: 'Collect 10 night lanterns',
       desc: 'Thắp 10 chiếc đèn lồng trước đêm hội',
       p: { n: 10, pts: 'narrow' } },
