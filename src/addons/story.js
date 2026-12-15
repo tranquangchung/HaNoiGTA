@@ -719,8 +719,14 @@ export function create(ctx) {
     const d = 0.6; // hướng hai xe đỗ (radian)
     const ux = Math.cos(d), uz = Math.sin(d);
     const off = 2.0;
-    const p1 = snapPoint(st.slot.x + ux * off, st.slot.z + uz * off);
-    const p2 = snapPoint(st.slot.x - ux * off, st.slot.z - uz * off);
+    // fix(v1-mis): snapPoint() dop ve NODE duong gan nhat — 20_city.js:2203 nearest() tra ve
+    // node gan nhat cua canh (khong phai diem chieu tren duong). resolveSpot() (:79-86) DA dop
+    // spot ve chinh node do roi, nen slot +/- off (2.0 m) deu dop ve CUNG mot node: hai xe "do"
+    // nam chung mot cho, ke hop mat, va st.scootPos = [N0, N0]. Dan dat nguoi chơi theo beacon
+    // (beacon dat dung slot) la nam trong touchR 1.7 => "Cham xe roi! Giu yen lai tu dau" chay
+    // lien tuc, hold khong bao gio tang. Chi slot moi can snap; hai xe lech dung off met.
+    const p1 = { x: st.slot.x + ux * off, z: st.slot.z + uz * off, y: st.slot.y };
+    const p2 = { x: st.slot.x - ux * off, z: st.slot.z - uz * off, y: st.slot.y };
     st.scootPos = [p1, p2];
     const s1 = makeParkedScooter(KIT.scooter[0]);
     const s2 = makeParkedScooter(KIT.scooter[4]);
