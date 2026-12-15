@@ -608,12 +608,31 @@ export function createPlayer(THREE, city, opts) {
         state.dead = false; state.health = 100;
         state.stamina = 100; state.staminaLock = false;   // full battery on respawn
         // respawn: died in water -> nearest shore; else where you fell (v1)
+        let shoreHit = false;
         if (city && typeof city.waterAt === 'function' &&
             city.waterAt(state.x, state.z, Math.max(state.y, 0.2))) {
           const sh = typeof city.shoreNear === 'function' ? city.shoreNear(state.x, state.z) : null;
-          if (sh) { state.x = sh.x; state.z = sh.z; }
+          if (sh) { state.x = sh.x; state.z = sh.z; shoreHit = true; }
         }
         if (city && typeof city.groundY === 'function') state.y = city.groundY(state.x, state.z);
+        // V1I r15 (DEATH_RIDE_SHORE_OVERWRITE): moving only the player is not enough
+        // while riding. This branch `return`s before the ride sync further down
+        // (`state.x = vs.x; state.z = vs.z; state.y = vs.y;`), so that sync runs on
+        // the NEXT frame and copies the vehicle's OLD position over the respawn
+        // point: the rider is teleported straight back onto the vehicle, still in
+        // the water, and the safety net at :954 fires a second time - -10 HP on top
+        // of the "full health" set above, a second water toast, and waterRespawns
+        // counting 2 for a single death. Carry the vehicle to the respawn point as
+        // well, exactly like that net does for a rider it pulls out of the water.
+        // Boats keep onWater = true and are exempt from that net, so leave them be.
+        if (shoreHit) {
+          const rv = state.vehicle;
+          if (rv && rv.state && !rv.onWater) {
+            rv.state.x = state.x; rv.state.z = state.z; rv.state.y = 0;
+            rv.state.vx = rv.state.vz = 0; rv.state.speed = 0;
+            if (rv.group) rv.group.position.set(state.x, 0, state.z);
+          }
+        }
         state.onGround = true; state.vy = 0;
         if (ctx && ctx.hud && ctx.hud.toast) ctx.hud.toast('HỒI SINH', 'Respawned — full health', '#8f8');
         resetMotion();
