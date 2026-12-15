@@ -377,17 +377,37 @@ export function createMissions(ctx) {
     return g;
   }
 
-  // gold start beacons: only for unlocked, not-done missions (locked ids get none)
+  // gold start beacons: only for unlocked, not-done missions (locked ids get none).
+  // Dong bo HAI chieu: cot cua nhiem vu da xong / bi khoa phai BI XOa, khong chi them.
+  // Bura cu (do luong): factory goi syncStartBeacons() luc tao the, khi do `done` con
+  // rong nen no dung cot cho chuong 1 (id 1-4); sau do main.js:298 goi load() nap save
+  // 14/15 nhiem vu da xong => 4 cot vang do van dung trong scene hon su so. markers()
+  // loc theo done nen la cham khong nhin thay, but 3D thi co: nguoi choi thay cot
+  // "bat dau tai day" cua nhiem vu minh da xong roi.
   function syncStartBeacons() {
     if (!beaconRoot) return;
     for (const idStr of Object.keys(DEFS)) {
       const id = +idStr;
-      if (done.has(id) || isLocked(id) || startBeacons[id]) continue;
+      const g = startBeacons[id];
+      if (done.has(id) || isLocked(id)) { if (g) dropStartBeacon(id); continue; }
+      if (g) continue;
       const d = DEFS[id];
-      const g = makeBeacon(KIT.uiGold, 26);
-      placeBeacon(g, d.start.x, d.start.z, d.start.y);
-      if (g) startBeacons[id] = g;
+      const ng = makeBeacon(KIT.uiGold, 26);
+      placeBeacon(ng, d.start.x, d.start.z, d.start.y);
+      if (ng) startBeacons[id] = ng;
     }
+  }
+
+  // An cot vang "start" cua nhiem vu VO HIEU LUC. markers() chi tra cot muc tieu khi
+  // active, nen cot 3D nay tai choi nguoi choi den cho khong phai di tim; rieng #5
+  // no nam DUNG vi tri cot muc tieu (ring.x, ring.z + ring.r) => hai cot chong nhieu lan.
+  // start() goi ham nay; finish(false) goi syncStartBeacons() de cot quay lai khi thu
+  // lai, finish(true) thi khong (id da nam trong done nen syncStartBeacons bo qua).
+  function dropStartBeacon(id) {
+    const g = startBeacons[id];
+    if (!g) return;
+    if (g.parent) g.parent.remove(g);
+    delete startBeacons[id];
   }
 
   // ---- rival scooters for the race (road-follow + rubber-band) ----
@@ -621,6 +641,8 @@ export function createMissions(ctx) {
     clearTargets();
     active = null;
     clearFee();   // cuoc da giai quyet (thang hoac thua) -> khong con phi cuoc nao no luc
+    syncStartBeacons(); // thua: start() da an cot vang -> tra lai cho lan thu lai
+    // (thang: khong tac dung, id da trong done nen syncStartBeacons() bo qua)
     for (const cb of cbs) { try { cb({ id: a.id, win, reward, vi: a.vi, en: a.en }); } catch (e) { /* cb error */ } }
   }
 
@@ -633,6 +655,7 @@ export function createMissions(ctx) {
       return false;
     }
     clearTargets();
+    dropStartBeacon(id);
     const d = DEFS[id];
     const p = d.p || {};
     active = { id, vi: d.vi, en: d.en, reward: d.reward, timer: 0, timerMax: 0, data: {} };
