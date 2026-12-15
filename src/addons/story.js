@@ -847,14 +847,18 @@ export function create(ctx) {
         after: () => { phase = 'idle'; },
       });
     };
-    // Phây (addon song song) — luôn gọi có điều kiện; không có thì tự hiện thoại
+    // Phây (addon song song) — luôn gọi có điều kiện; không có thì tự hiện thoại.
+    // fix(v1-mis): post() CÓ THỂ trả false (phay.js:370 req không phải object, :373 captions[]
+    // rỗng sau khi lọc). Trước đây return vô điều kiện => phase kẹt ở 'post', cur=null,
+    // giver=null: không phím nào cứu được, thoại kết nhiệm vụ không bao giờ hiện, nhiệm vụ
+    // kế tiếp không xuất hiện (sim B1: kẹt tới khi tải lại trang). Chỉ return khi thật sự
+    // đã nhận yêu cầu — khi đó onDone mới gọi finish().
     if (ctx.phay && ctx.phay.post) {
       try {
-        ctx.phay.post({
+        if (ctx.phay.post({
           id: def.id, title: def.title, photo: null,
           captions: def.captions, onDone: finish,
-        });
-        return;
+        })) return;
       } catch (e) { /* rơi xuống finish */ }
     }
     finish();
