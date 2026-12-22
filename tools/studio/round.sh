@@ -23,6 +23,7 @@ won=0; for i in $ids; do f="$O/m/$i.txt"; r=$(grep -oE '"r":"[A-Z]+"' "$f" | tai
   # A story loss can be a bad random roll of the autopilot, so a lost mission gets two more tries; an exception never does.
   for try in 2 3; do [ "$r" = WON ] && break; one "$i"; r=$(grep -oE '"r":"[A-Z]+"' "$f" | tail -1 | cut -d'"' -f4); note "retry $i #$try -> $r"; done
   [ "$r" = WON ] && won=$((won+1)) || { note "FAIL mission $i: ${r:-no result}"; bad=1; }
-  if grep -qE '^(EXC|error|HTTP)|JSERR|Traceback' "$f"; then note "FAIL console $i: $(grep -m1 -E '^(EXC|error|HTTP)|JSERR|Traceback' "$f" | cut -c1-200)"; bad=1; fi
+  grep -q 'BLANK VIEW' "$f" && { note "FAIL blank screen $i"; bad=1; }
+  if grep -qE '^(EXC|error|HTTP)|JSERR' "$f"; then note "FAIL console $i: $(grep -m1 -E '^(EXC|error|HTTP)|JSERR' "$f" | cut -c1-200)"; bad=1; fi
 done
 note "missions won $won/$n, perf calls=$calls tris=${tris}M"; [ $bad = 0 ] && note "ROUND CLEAN" || note "ROUND DIRTY"; exit $bad

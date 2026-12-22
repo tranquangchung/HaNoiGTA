@@ -1,0 +1,59 @@
+// Q2 real-play policies — ch8: m36 live (talk only), m37 đi giải quyết (stern ride),
+// m38 nhận việc Đại ca (talk only), m39 mang chó đi chơi (dog flee), m40 rải đinh (nails).
+// All ch8 choice dialogs are SHUFFLED at runtime → picks match by keyword, never index,
+// and every pick is clamped to dlg.ch.length-1 (a 2-choice dialog + index 2 = UILOOP).
+// Good/Bad intent: good picks keep viewers up / tension down / outrun the villagers;
+// bad picks drain viewers / spike tension / brake into the sandals → required fails.
+(() => {
+  const P = window.PILOT, pol = P.policy;
+  const mounted = () => { const s = GH.player.state; if (s.vehicle && !s.onFoot) return true; P.mount(); return false; };
+  const riding = () => { const s = GH.player.state; return !!(s.vehicle && !s.onFoot); };
+  const pickIdx = (dlg, re) => { const ch = (dlg && dlg.ch) || []; let i = ch.findIndex((t) => re.test(t)); return Math.max(0, Math.min(i < 0 ? 0 : i, ch.length - 1)); };
+  const firstPick = (dlg) => Math.min(0, ((dlg && dlg.ch) || []).length - 1);
+
+  pol.ch8_live = (c, o) => {
+    o.pick = (dlg) => o.bad
+      ? pickIdx(dlg, /có duyên|nước lã|chuyển trước|che đầu|kết thúc tại đây/)
+      : pickIdx(dlg, /collab|ngay live|niềm tin|đối chứng|tập sau/);
+    // no driving: viewers only drain while events fire on their own timer
+  };
+
+  pol.ch8_stern = (c, o) => {
+    o.pick = (dlg) => o.bad
+      ? pickIdx(dlg, /Cười toe toét|Rú ga vọt|Vượt ẩu/)
+      : pickIdx(dlg, /Giơ tay chào|Giảm đúng tốc độ|Dừng đúng đèn/);
+    if (!mounted()) return;
+    const b = P.beacons();
+    // good: under safeSpd 11 → tension decays; bad: 28 → tension hits 1 in ~8 s → fail
+    if (b.length) P.drive(b[0], o.bad ? 28 : 10, -1);
+  };
+
+  pol.ch8_deal = (c, o) => {
+    o.pick = (dlg) => o.bad ? pickIdx(dlg, /Từ chối/) : pickIdx(dlg, /Nhận việc/);
+    // talk only; declining re-asks up to maxDecline then fails
+  };
+
+  pol.ch8_dog = (c, o) => {
+    o.pick = (dlg) => o.bad ? pickIdx(dlg, /Phanh gấp/) : pickIdx(dlg, /Rú ga|Bóp còi/);
+    const s = c.st;
+    if (s.phase === 'meet') return; // choiceless talk — uiTick presses Enter
+    if (!mounted()) return;
+    const b = P.beacons();
+    // good: 16 outruns the villagers (7.7–9.2 m/s); bad: 6 gets caught every cycle → 3 misses → fail
+    if (b.length) P.drive(b[0], o.bad ? 6 : 16, -1);
+  };
+
+  pol.ch8_nails = (c, o) => {
+    o.pick = firstPick;
+    const s = c.st;
+    if (s.phase === 'walk') {
+      if (riding()) { P.tapE(); return; } // dismount, then walk to the shop on foot
+      const b = P.beacons();
+      if (b.length) P.drive(b[0], 3, 2);
+      return;
+    }
+    if (!mounted()) return;
+    const b = P.beacons();
+    if (b.length) P.drive(b[0], 12, 2); // scatter + leave phases: ride to each gold beacon
+  };
+})();
