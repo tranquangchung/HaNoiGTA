@@ -1,0 +1,621 @@
+// tools/story_ch3_smoke.mjs — smoke test cho src/addons/story_ch3.js (Chương 3).
+//
+// Chạy:  node tools/story_ch3_smoke.mjs      (từ ROOT, node v16)
+// Exit:  0 nếu mọi assert PASS; khác 0 nếu có FAIL.
+//
+// Cách làm: chép story_ch3.js ra thư mục tạm thành .mjs rồi import (node v16
+// không import .js ESM trực tiếp — xem tools/syntax.sh). K/THREE/ctx là đồ giả:
+//   - K giả đúng chữ ký theo CHUNG.md (px/pz/dist/speed/talk/toast/setBeacon/
+//     addProp/addMoney/persist/save/succeed/fail/isActive...).
+//   - talk giả phản chiếu khung thật: có người chơi + choices -> onPick(c,i);
+//     headless (không choices hoặc không người chơi) -> after() only.
+//   - khung giả chạy đúng thứ tự thật: st.t += h TRƯỚC khi gọi tick (điều phối
+//     lưu ý (a)), ctx.state.impact có giá trị cũ từ trước (lưu ý (b)).
+//   - đường bộ khớp hình học thật (src/world/20_city.js): vòng hồ Tây 24 nút
+//     ellipse 440x370 quanh (-560,-620); vòng hồ Gươm 28 nút ellipse 272x232;
+//     lưới phố cổ OQ 62m; lưới khu hiện đại; vuông Ba Đình.
+//
+// Mỗi nhiệm vụ: ít nhất 1 nhánh THẮNG và 1 nhánh THUA với assert chặt —
+// logic sai thì test phải FAIL. Toạ độ chỉ xuất hiện trong fake city của test.
+
+import fs from 'fs';
+import path from 'path';
+import os from 'os';
+import { pathToFileURL } from 'url';
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const SRC = path.join(ROOT, 'src', 'addons', 'story_ch3.js');
+
+// ---------------- import module chương 3 (đã chép ra .mjs) ----------------
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ch3_smoke_'));
+const modPath = path.join(tmpDir, 'story_ch3.mjs');
+fs.copyFileSync(SRC, modPath);
+const { CHAPTER, SPOTS, TYPES } = await import(pathToFileURL(modPath).href);
+
+// ---------------- theo dõi kết quả ----------------
+let nPass = 0, nFail = 0;
+function ok(cond, msg) {
+  if (cond) { nPass++; } else { nFail++; console.log('  FAIL: ' + msg); }
+}
+function section(name) { console.log('== ' + name); }
+
+// ---------------- three.js giả ----------------
+class V3 {
+  constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+  set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+}
+class Obj3D {
+  constructor() {
+    this.position = new V3(); this.rotation = new V3();
+    this.scale = new V3(1, 1, 1); this.children = [];
+  }
+  add(o) { this.children.push(o); return this; }
+}
+class Group extends Obj3D {}
+class Mesh extends Obj3D {
+  constructor(g, m) { super(); this.geometry = g; this.material = m; }
+}
+class Geo { dispose() {} }
+class Mat { constructor(p) { Object.assign(this, p || {}); } dispose() {} }
+const FakeTHREE = {
+  Group, Mesh,
+  BoxGeometry: Geo, CylinderGeometry: Geo, ConeGeometry: Geo, SphereGeometry: Geo,
+  MeshLambertMaterial: Mat,
+  Color: class { constructor(c) { this.c = c; } },
+};
+
+// ---------------- LAYOUT + city giả (khớp 00_const.js / 20_city.js) ----------------
+const LAYOUT = {
+  lake: { x: 0, z: 0, rx: 250, rz: 210 },
+  oq: { x0: 320, z0: -618, x1: 878, z1: -60 },
+  oqStreet: 62,
+  baDinh: { x: -620, z: 120, sq: 260 },
+  tayLake: { x: -560, z: -620, rx: 400, rz: 330 },
+  modern: { x0: 380, z0: 420, x1: 980, z1: 980 },
+  ring: { z: 760, x0: -200, x1: 1100 },
+};
+const POIS = {
+  modern: { x: 690, z: 700 },
+  tranQuoc: { x: -250, z: -430 },
+  tayHo: { x: -560, z: -620 },
+};
+
+function fakeCity() {
+  const nodes = [];
+  for (let k = 0; k < 24; k++) {           // vòng hồ Tây
+    const a = (k / 24) * Math.PI * 2;
+    nodes.push({ x: -560 + Math.cos(a) * 440, z: -620 + Math.sin(a) * 370 });
+  }
+  for (let k = 0; k < 28; k++) {           // vòng hồ Gươm
+    const a = (k / 28) * Math.PI * 2;
+    nodes.push({ x: Math.cos(a) * 272, z: Math.sin(a) * 232 });
+  }
+  for (let i = 0; i <= 9; i++)             // lưới phố cổ OQ
+    for (let j = 0; j <= 9; j++) nodes.push({ x: 320 + 62 * i, z: -60 - 62 * j });
+  for (const mx of [420, 540, 660, 780, 900])   // lưới khu hiện đại
+    for (const mz of [460, 580, 700, 820, 940]) nodes.push({ x: mx, z: mz });
+  for (const x of [-810, -620, -430])      // chu vi Ba Đình
+    for (const z of [-70, 120, 310]) nodes.push({ x, z });
+  const lightsPoles = [];
+  for (let i = 0; i <= 9; i++)             // cột đèn phố cổ: (320+62i, -60-62j+5.8)
+    for (let j = 0; j <= 9; j++) lightsPoles.push({ x: 320 + 62 * i, z: -60 - 62 * j + 5.8 });
+  lightsPoles.push({ x: 690, z: 465.8 }, { x: 752, z: 465.8 }); // mồi nhử ngoài hàng OQ
+  return { pois: POIS, roads: { nodes }, lightsPoles };
+}
+
+// ---------------- môi trường giả: weather / traffic / ctx ----------------
+function makeEnv() {
+  const env = {
+    city: fakeCity(),
+    clock: 0,                // đồng hồ đèn giao thông (giây)
+    raining: false,
+    rainCalls: [],           // mọi lệnh weather.forceRain(sec)
+    lightFn: () => 'green',  // kết quả traffic.lightsAt(x,z)
+    trafficExists: true,
+    playerPresent: true,     // true: có choices -> onPick; false: headless -> after()
+    pickIdx: 0,              // chỉ số lựa chọn "người chơi"
+  };
+  env.ctx = {
+    // cú va cũ từ trước khi nhiệm vụ bắt đầu (điều phối lưu ý (b))
+    state: { impact: { t: 5, speed: 30, x: 0, z: 0 } },
+    scene: { fog: { density: 0.0018 } },
+    weather: {
+      isRaining: () => env.raining,
+      forceRain: (sec) => { env.rainCalls.push(sec); env.raining = sec > 0; },
+    },
+    traffic: env.trafficExists ? { lightsAt: (x, z) => env.lightFn(x, z) } : undefined,
+    city: env.city,
+  };
+  return env;
+}
+
+// ---------------- K giả ----------------
+function makeK(env) {
+  const bot = { x: 0, z: 0, spd: 0 };
+  const K = {
+    ctx: env.ctx,
+    THREE: FakeTHREE,
+    KIT: { uiGold: 0xffd166, uiRed: 0xff4d6d, uiGreen: 0x8aff6a, shirt: [0xc0392b, 0x2980b9, 0x27ae60, 0xf39c12, 0x8e44ad, 0x16a085] },
+    LAYOUT,
+    clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)),
+    px: () => bot.x,
+    pz: () => bot.z,
+    dist: (x, z) => Math.hypot(bot.x - x, bot.z - z),
+    speed: () => bot.spd,
+    onScooter: () => true,
+    dead: () => false,
+    toasts: [],
+    toast: (vi, en, color) => { K.toasts.push({ vi: String(vi), en: String(en), color: String(color) }); },
+    resolveSpot: (name) => {
+      if (!SPOTS[name]) throw new Error('unknown spot: ' + name);
+      const s = SPOTS[name](env.city, LAYOUT);
+      return K.snapPoint(s.x, s.z);
+    },
+    snapPoint: (x, z) => {
+      let best = null, bd = Infinity;
+      for (const n of env.city.roads.nodes) {
+        const d = (n.x - x) * (n.x - x) + (n.z - z) * (n.z - z);
+        if (d < bd) { bd = d; best = n; }
+      }
+      return best ? { x: best.x, z: best.z } : { x, z };
+    },
+    dryPoint: (x, z) => ({ x, z }),
+    roadDist: () => 0,
+    beacons: [],
+    setBeacon: (list) => { K.beacons = list; },
+    props: [],
+    addProp: (obj, x, z) => { K.props.push({ obj, x, z }); return obj; },
+    dropProp: () => {},
+    makeNpc: (color, bag) => ({ npc: true, color, bag }),
+    makeParkedScooter: (color) => ({ scooter: true, color }),
+    makePoliceCar: () => ({ police: true }),
+    money: 0,
+    addMoney: (n) => { K.money += n; },
+    talkCalls: [],
+    talk: (lines, opts) => {
+      K.talkCalls.push({ lines, opts, hasChoices: !!(opts && opts.choices) });
+      if (opts && opts.choices && env.playerPresent) {
+        const idx = env.pickIdx;
+        opts.onPick(opts.choices[idx], idx);
+      } else if (opts && opts.after) {
+        opts.after();
+      }
+    },
+    hoso: () => {},
+    save: {},
+    persistCount: 0,
+    persist: () => { K.persistCount++; },
+    won: false, failed: false,
+    succeedCount: 0, failCount: 0,
+    preLines: null,
+    succeed: (pre) => { K.succeedCount++; K.won = true; K.preLines = pre || []; },
+    fail: () => { K.failCount++; K.failed = true; },
+    isActive: () => !K.won && !K.failed,
+  };
+  return { K, bot };
+}
+
+// ---------------- bộ chạy nhiệm vụ ----------------
+// Mô phỏng đúng thứ tự khung: st.t += h TRƯỚC tick (điều phối lưu ý (a)),
+// rồi script điều khiển xe, rồi TYPES.tick, rồi kiểm tra thắng/thua.
+function runMission(env, typeName, spotName, script, maxT) {
+  const def = CHAPTER.missions.find((m) => m.type === typeName);
+  if (!def) throw new Error('mission not found: ' + typeName);
+  const { K, bot } = makeK(env);
+  const spot = K.resolveSpot(spotName);
+  bot.x = spot.x; bot.z = spot.z;
+  const st = { t: 0 };
+  TYPES[typeName].init(st, def, spot, K);
+  let t = 0;
+  const h = 1 / 30;
+  while (!K.won && !K.failed && t < maxT) {
+    st.t += h;
+    env.clock += h;
+    script(st, K, bot, t, h, env);
+    TYPES[typeName].tick(h, st, def, K);
+    t += h;
+  }
+  const timedOut = !K.won && !K.failed;
+  if (TYPES[typeName].end) TYPES[typeName].end(st, def, K);
+  const hudVi = TYPES[typeName].hud(st, def, false);
+  const hudEn = TYPES[typeName].hud(st, def, true);
+  return { K, bot, st, def, t, timedOut, hudVi, hudEn };
+}
+
+function checkHud(r, label) {
+  ok(r.hudVi && typeof r.hudVi.prog === 'string' && r.hudVi.prog.length > 0,
+    label + ': hud VI prog không rỗng');
+  ok(r.hudVi && Number.isFinite(r.hudVi.bar) && r.hudVi.bar >= 0 && r.hudVi.bar <= 1,
+    label + ': hud VI bar trong [0,1]');
+  ok(r.hudEn && typeof r.hudEn.prog === 'string' && r.hudEn.prog.length > 0,
+    label + ': hud EN prog không rỗng');
+}
+
+function countToasts(K, needle) {
+  return K.toasts.filter((tt) => tt.vi.indexOf(needle) >= 0).length;
+}
+
+// chạy xe về waypoint hiện tại với tốc độ không đổi
+function followWps(getTarget, spd) {
+  return (st, K, bot, t, h) => {
+    const w = getTarget(st);
+    if (!w) { bot.spd = 0; return; }
+    const dx = w.x - bot.x, dz = w.z - bot.z;
+    const d = Math.hypot(dx, dz);
+    bot.spd = spd;
+    if (d > 1e-6) {
+      const step = Math.min(spd * h, d);
+      bot.x += (dx / d) * step;
+      bot.z += (dz / d) * step;
+    }
+  };
+}
+
+// ---------------- T0: cấu trúc CHAPTER/SPOTS/TYPES ----------------
+section('T0 — cấu trúc chương');
+{
+  ok(CHAPTER.id === 3, 'CHAPTER.id === 3');
+  ok(CHAPTER.missions.length === 5, 'đủ 5 nhiệm vụ');
+  const nums = CHAPTER.missions.map((m) => m.num);
+  ok(nums.join(',') === '11,12,13,14,15', 'num 11..15');
+  const ids = CHAPTER.missions.map((m) => m.id);
+  ok(ids.join(',') === 'ch3m11,ch3m12,ch3m13,ch3m14,ch3m15', 'id ch3m11..ch3m15');
+  ok(CHAPTER.missions.every((m) => m.type.indexOf('ch3_') === 0), 'type đều prefix ch3_');
+  ok(CHAPTER.missions.every((m) => TYPES[m.type] &&
+    typeof TYPES[m.type].init === 'function' &&
+    typeof TYPES[m.type].tick === 'function' &&
+    typeof TYPES[m.type].hud === 'function'), 'mỗi type có init/tick/hud');
+  ok(Object.keys(SPOTS).sort().join(',') === 'dcv,giangvo,kimma,thannien,vongho', 'đủ 5 SPOTS');
+  for (const name of Object.keys(SPOTS)) {
+    const s = SPOTS[name](fakeCity(), LAYOUT);
+    ok(Number.isFinite(s.x) && Number.isFinite(s.z), 'SPOTS.' + name + ' toạ độ hữu hạn');
+  }
+  for (const m of CHAPTER.missions) {
+    ok(!!m.giver && !!m.giver.spot && SPOTS[m.giver.spot], m.id + ': giver.spot ∈ SPOTS');
+    ok(Array.isArray(m.intro) && m.intro.length > 0 &&
+      m.intro.every((l) => l && typeof l.vi === 'string'), m.id + ': intro[{sp,vi}]');
+    ok(!!m.objective && typeof m.objective.vi === 'string' && typeof m.objective.en === 'string',
+      m.id + ': objective vi+en');
+    ok(Array.isArray(m.success) && m.success.length > 0, m.id + ': success[]');
+    ok(Array.isArray(m.fail) && m.fail.length > 0, m.id + ': fail[]');
+    ok(typeof m.joke === 'string' && m.joke.length > 0, m.id + ': joke');
+    ok(Array.isArray(m.captions) && m.captions.length === 3 &&
+      m.captions.every((c) => typeof c.text === 'string' && Array.isArray(c.comments) &&
+        c.comments.every((cc) => typeof cc.user === 'string' && typeof cc.text === 'string')),
+      m.id + ': captions[3] có .text + .comments[]');
+  }
+  const m13 = CHAPTER.missions.find((m) => m.num === 13);
+  ok(m13.hoso === true && typeof m13.hosoVi === 'string' && typeof m13.hosoEn === 'string',
+    'm13: hoso === true + hosoVi/hosoEn');
+  ok(CHAPTER.missions[0].reward === 80000, 'm11 reward 80000');
+  ok(CHAPTER.missions[1].reward === 50000, 'm12 reward 50000');
+  ok(m13.reward === 150000, 'm13 reward 150000');
+  ok(CHAPTER.missions[3].reward === undefined && CHAPTER.missions[4].reward === undefined,
+    'm14/m15 không có reward (khung phải guard)');
+  const src = fs.readFileSync(SRC, 'utf8');
+  ok(!/^\s*import\s/m.test(src) && src.indexOf('require(') < 0, 'addon không import/require gì');
+}
+
+// ---------------- m11 ch3_rush: T1 thắng mượt, T2 thắng va chạm, T3 hết giờ ----------------
+section('T1 — m11 chạy mượt tới đích: bo 60k, không toast va chạm');
+{
+  const env = makeEnv();
+  const dest = { x: -430, z: -70 };
+  const r = runMission(env, 'ch3_rush', 'kimma', (st, K, bot, t, h) => {
+    const dx = dest.x - bot.x, dz = dest.z - bot.z;
+    const d = Math.hypot(dx, dz);
+    bot.spd = 12;
+    if (d > 1e-6) { const step = Math.min(12 * h, d); bot.x += (dx / d) * step; bot.z += (dz / d) * step; }
+  }, 160);
+  ok(r.K.won, 'thắng (won)');
+  ok(r.K.failCount === 0 && r.K.succeedCount === 1, 'succeed đúng 1 lần');
+  ok(!r.timedOut, 'không hết giờ');
+  ok(r.K.money === 60000, 'bo = 60000 (panic thấp) — nhận ' + r.K.money);
+  ok(countToasts(r.K, 'Va chạm') === 0, 'không toast va chạm');
+  ok(countToasts(r.K, 'đang trên đường') === 0, 'không toast cảnh báo hoảng loạn');
+  ok(r.st.lastImp === 5, 'lastImp lấy mốc từ cú va cũ (điều phối lưu ý (b)) — nhận ' + r.st.lastImp);
+  ok(r.t < 150, 'thắng trước hạn 150s — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T1');
+}
+
+section('T2 — m11 vừa chạy vừa va chạm: panic lên 100, bo chỉ còn 15k');
+{
+  const env = makeEnv();
+  const dest = { x: -430, z: -70 };
+  let impT = 5;
+  const r = runMission(env, 'ch3_rush', 'kimma', (st, K, bot, t, h) => {
+    if (t > 0 && Math.floor(t / 2) !== Math.floor((t - h) / 2)) {
+      impT += 1;
+      env.ctx.state.impact = { t: impT, speed: 25, x: bot.x, z: bot.z };
+    }
+    const dx = dest.x - bot.x, dz = dest.z - bot.z;
+    const d = Math.hypot(dx, dz);
+    bot.spd = 12;
+    if (d > 1e-6) { const step = Math.min(12 * h, d); bot.x += (dx / d) * step; bot.z += (dz / d) * step; }
+  }, 160);
+  ok(r.K.won, 'vẫn thắng dù hoảng loạn');
+  ok(r.K.money === 15000, 'bo = 15000 (panic 100%) — nhận ' + r.K.money);
+  ok(countToasts(r.K, 'Va chạm') >= 10, 'nhiều toast va chạm — nhận ' + countToasts(r.K, 'Va chạm'));
+  ok(countToasts(r.K, 'đang trên đường') >= 1, 'có toast cảnh báo warn55');
+  ok(countToasts(r.K, 'ngừng hy vọng') >= 1, 'có toast cảnh báo warn85');
+  checkHud(r, 'T2');
+}
+
+section('T3 — m11 đứng yên cho hết giờ: thua, không bo');
+{
+  const env = makeEnv();
+  const r = runMission(env, 'ch3_rush', 'kimma', (st, K, bot) => { bot.spd = 0; }, 160);
+  ok(r.K.failed, 'thua (fail)');
+  ok(r.K.failCount === 1 && r.K.succeedCount === 0, 'fail đúng 1 lần');
+  ok(r.K.money === 0, 'không có tiền bo');
+  ok(r.st.lastImp === 5, 'lastImp không đổi khi không va');
+  ok(countToasts(r.K, 'đang trên đường') >= 1 && countToasts(r.K, 'ngừng hy vọng') >= 1,
+    'cả hai toast cảnh báo panic đều bắn');
+  ok(Math.abs(r.t - 150) < 0.5, 'thua đúng hạn 150s — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T3');
+}
+
+// ---------------- m12 ch3_flood: T4 dải tốc độ thắng, T5/T6 luật lỗi, T7 hết giờ ----------------
+section('T4 — m12 giữ dải 6–34 km/h qua đoạn ngập: thắng, mưa được trả về');
+{
+  const env = makeEnv();
+  const r = runMission(env, 'ch3_flood', 'giangvo', (st, K, bot, t, h) => {
+    bot.spd = 5;
+    bot.x += 5 * h; // đi thẳng đông theo z=700
+  }, 200);
+  ok(r.K.won, 'thắng (won)');
+  ok(r.K.failCount === 0 && r.K.succeedCount === 1, 'succeed đúng 1 lần');
+  ok(r.st.stalls === 0 && r.st.waves === 0, 'không lỗi chết máy/sóng');
+  ok(r.K.money === 0, 'nhiệm vụ này không trả tiền (reward do khung cộng)');
+  ok(JSON.stringify(env.rainCalls) === '[900,0]', 'forceRain(900) lúc đầu, forceRain(0) khi hết — nhận ' + JSON.stringify(env.rainCalls));
+  ok(env.raining === false, 'trời tạnh lại sau khi nhiệm vụ kết');
+  ok(r.K.props.length === 6, '6 đạo cụ (4 vũng + 2 hàng phở) — nhận ' + r.K.props.length);
+  ok(countToasts(r.K, '6–34 km/h') === 1, 'đúng 1 toast dải tốc độ');
+  ok(countToasts(r.K, 'Chết máy') === 0 && countToasts(r.K, 'sóng hất') === 0, 'không toast lỗi');
+  ok(r.t > 80 && r.t < 110, 'thắng sau ~91s — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T4');
+}
+
+section('T5 — m12 ga quá mạnh 3 lần: thua vì sóng, mưa vẫn được trả về');
+{
+  const env = makeEnv();
+  const r = runMission(env, 'ch3_flood', 'giangvo', (st, K, bot, t, h) => {
+    bot.spd = 12;
+    bot.x += 12 * h;
+  }, 60);
+  ok(r.K.failed, 'thua (fail)');
+  ok(r.K.failCount === 1 && r.K.succeedCount === 0, 'fail đúng 1 lần');
+  ok(r.st.waves === 3, 'đúng 3 lần tạo sóng — nhận ' + r.st.waves);
+  ok(r.st.stalls === 0, 'không chết máy');
+  ok(countToasts(r.K, 'sóng hất') === 3, '3 toast sóng — nhận ' + countToasts(r.K, 'sóng hất'));
+  ok(JSON.stringify(env.rainCalls) === '[900,0]', 'mưa được trả về khi thua');
+  ok(r.bot.x < 890, 'thua ngay trong đoạn ngập (chưa tới cuối) — x=' + r.bot.x.toFixed(0));
+  ok(r.t < 10, 'thua rất nhanh khi ga mạnh — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T5');
+}
+
+section('T6 — m12 chết máy 3 lần trong nước: thua, mưa vẫn được trả về');
+{
+  const env = makeEnv();
+  const r = runMission(env, 'ch3_flood', 'giangvo', (st, K, bot, t, h) => {
+    bot.spd = 0.5;
+    bot.x += 0.5 * h;
+  }, 60);
+  ok(r.K.failed, 'thua (fail)');
+  ok(r.K.failCount === 1, 'fail đúng 1 lần');
+  ok(r.st.stalls === 3, 'đúng 3 lần chết máy — nhận ' + r.st.stalls);
+  ok(countToasts(r.K, 'Chết máy') === 3, '3 toast chết máy');
+  ok(JSON.stringify(env.rainCalls) === '[900,0]', 'mưa được trả về khi thua');
+  ok(r.t > 20 && r.t < 30, 'thua sau khi vào ngập ~6s — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T6');
+}
+
+section('T7 — m12 đứng ngoài đoạn ngập cho hết giờ: thua, mưa được trả về');
+{
+  const env = makeEnv();
+  const r = runMission(env, 'ch3_flood', 'giangvo', (st, K, bot) => { bot.spd = 0; }, 430);
+  ok(r.K.failed, 'thua (fail)');
+  ok(Math.abs(r.t - 420) < 0.5, 'thua đúng hạn 420s — nhận ' + r.t.toFixed(1) + 's');
+  ok(JSON.stringify(env.rainCalls) === '[900,0]', 'mưa được trả về khi hết giờ');
+  checkHud(r, 'T7');
+}
+
+// ---------------- m13 ch3_wave: T8 toàn xanh, T9 vượt đèn, T10 dừng sai luật ----------------
+section('T8 — m13 toàn đèn xanh: vượt 9 cổng, thắng');
+{
+  const env = makeEnv(); // lightFn mặc định: 'green'
+  const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
+    bot.spd = 6;
+    bot.x += 6 * h;
+  }, 150);
+  ok(r.K.won, 'thắng (won)');
+  ok(r.K.failCount === 0 && r.K.succeedCount === 1, 'succeed đúng 1 lần');
+  ok(r.st.gates.length === 9, '9 cổng lấy từ lightsPoles (mồi nhử ngoài hàng bị lọc) — nhận ' + r.st.gates.length);
+  ok(r.st.gate === 9, 'đếm đủ 9/9 — nhận ' + r.st.gate);
+  ok(countToasts(r.K, 'Đèn ') === 9 && countToasts(r.K, '— XANH') === 9, '9 toast vượt đèn xanh');
+  ok(r.t > 85 && r.t < 100, 'thắng sau ~93s chạy thuần — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T8');
+}
+
+section('T9 — m13 vượt đèn đỏ: thua ngay cổng đầu tiên');
+{
+  const env = makeEnv();
+  env.lightFn = (x) => (Math.abs(x - 382) < 1 ? 'red' : 'green');
+  const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
+    bot.spd = 6;
+    bot.x += 6 * h;
+  }, 60);
+  ok(r.K.failed, 'thua (fail)');
+  ok(r.K.failCount === 1 && r.K.succeedCount === 0, 'fail đúng 1 lần');
+  ok(r.st.gate === 0, 'chưa cổng nào được tính');
+  ok(countToasts(r.K, 'Vượt đèn đỏ') === 1, 'có toast vượt đèn đỏ');
+  ok(Math.abs(r.t - 62 / 6) < 1, 'thua ngay khi vượt cổng 382 — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T9');
+}
+
+section('T10 — m13 dừng giữa đường khi không đèn đỏ: thua sau 2.5s dừng');
+{
+  const env = makeEnv(); // toàn xanh
+  let midOk = null;
+  const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
+    if (t < 12) { bot.spd = 0; return; }            // đứng yên lúc đầu: chưa "moved" thì không luật
+    if (t < 15) { bot.spd = 6; bot.x += 6 * h; return; } // nhích vài mét (chưa tới cổng nào)
+    bot.spd = 0;                                     // dừng giữa dòng, đèn xanh -> mất
+    if (midOk === null && t > 13) midOk = !K.failed;
+  }, 40);
+  ok(midOk === true, 'đứng yên 12s đầu vẫn chưa thua (chưa moved)');
+  ok(r.K.failed, 'thua (fail)');
+  ok(r.K.failCount === 1, 'fail đúng 1 lần');
+  ok(countToasts(r.K, 'Không đèn đỏ mà dừng') === 1, 'có toast dừng sai luật');
+  ok(r.t > 16 && r.t < 19, 'thua sau ~2.5s dừng — nhận ' + r.t.toFixed(1) + 's');
+  ok(r.st.moved === true, 'cờ moved đã bật');
+  checkHud(r, 'T10');
+}
+
+section('T11 — m13 đèn đổi màu theo pha: dừng đúng luật vẫn thắng, chậm hơn chạy thuần');
+{
+  const env = makeEnv();
+  // pha lệch nhau 3.7s/cổng: xanh 11s, vàng 3s, đỏ 12s trong chu kỳ 26s
+  env.lightFn = (x) => {
+    const i = Math.round((x - 382) / 62);
+    const tt = (env.clock + i * 3.7) % 26;
+    return tt < 11 ? 'green' : tt < 14 ? 'amber' : 'red';
+  };
+  const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
+    const g = st.gates[st.gate];
+    if (g && env.lightFn(g.x) === 'red') { bot.spd = 0; return; } // chỉ dừng khi đèn đỏ
+    bot.spd = 6;
+    bot.x += 6 * h;
+  }, 310);
+  ok(r.K.won, 'thắng dù gặp đèn đỏ');
+  ok(r.K.failCount === 0, 'không lần fail nào (đèn đỏ không bao giờ bị vượt)');
+  ok(r.st.gate === 9, 'đếm đủ 9/9');
+  ok(countToasts(r.K, 'Đèn ') === 9, '9 toast vượt cổng');
+  ok(r.t > 100, 'chậm hơn 93s chạy thuần => thực sự có chờ đèn — nhận ' + r.t.toFixed(1) + 's');
+  ok(r.t < 300, 'vẫn thắng trước hạn 300s — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T11');
+}
+
+section('T12 — m13 không có hệ thống đèn (traffic thiếu): cho qua, vẫn thắng');
+{
+  const env = makeEnv();
+  env.ctx.traffic = undefined; // gỡ hệ thống đèn (ctx.traffic bind lúc makeEnv, phải set lại)
+  const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
+    bot.spd = 6;
+    bot.x += 6 * h;
+  }, 120);
+  ok(r.K.won, 'thắng (won)');
+  ok(r.st.gate === 9, 'vượt đủ 9 cổng');
+  ok(countToasts(r.K, '— không đèn') === 9, '9 toast "không đèn"');
+  checkHud(r, 'T12');
+}
+
+// ---------------- m14 ch3_fog: T13 thắng + chọn người thương, T14 lạc đường ----------------
+section('T13 — m14 vòng hồ Tây trong sương: 4 chặng, chọn Nhi, sương trả về');
+{
+  const env = makeEnv();
+  const drive = followWps((s) => (s.wp <= 4 ? s.wps[s.wp] : null), 10);
+  let fogSeen = null;
+  const r = runMission(env, 'ch3_fog', 'thannien', (st, K, bot, t, h) => {
+    if (t > 2 && fogSeen === null) fogSeen = env.ctx.scene.fog.density;
+    drive(st, K, bot, t, h);
+  }, 350);
+  ok(r.K.won, 'thắng (won)');
+  ok(r.K.failCount === 0 && r.K.succeedCount === 1, 'succeed đúng 1 lần');
+  ok(r.st.wps.length === 5, '5 mốc (4 chặng + khép vòng) — nhận ' + r.st.wps.length);
+  ok(r.st.done === true, 'cờ done đã bật');
+  ok(r.K.talkCalls.length === 4, '4 lần thoại (3 chặng + final) — nhận ' + r.K.talkCalls.length);
+  ok(fogSeen === 0.02, 'sương dày 0.02 trong lúc chạy — nhận ' + fogSeen);
+  ok(env.ctx.scene.fog.density === 0.0018, 'mật độ sương trả về như cũ sau end');
+  ok(r.K.save.ch3 && r.K.save.ch3.love && r.K.save.ch3.love.who === 0 &&
+    r.K.save.ch3.love.name === 'Nhi', 'save.ch3.love = {who:0, name:Nhi}');
+  ok(r.K.persistCount === 1, 'persist đúng 1 lần khi chọn');
+  ok(r.K.props.length === 3, '3 NPC cô gái đứng chờ — nhận ' + r.K.props.length);
+  ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('người được chọn') >= 0,
+    'lời dẫn thắng nói về người được chọn');
+  ok(r.t > 150 && r.t < 300, 'vòng hồ ~2.1km ở 10 m/s — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T13');
+}
+
+section('T14 — m14 rời tuyến quá 15s trong sương: thua, sương vẫn trả về');
+{
+  const env = makeEnv();
+  const r = runMission(env, 'ch3_fog', 'thannien', (st, K, bot, t) => {
+    if (t === 0) { bot.x = 300; bot.z = 300; }  // ra ngoài tuyến hồ Tây hàng trăm mét
+    bot.spd = 0;
+  }, 30);
+  ok(r.K.failed, 'thua (fail)');
+  ok(r.K.failCount === 1 && r.K.succeedCount === 0, 'fail đúng 1 lần');
+  ok(r.st.done === true, 'cờ done đã bật trước khi fail');
+  ok(countToasts(r.K, 'Sương đặc quá') === 1, 'có toast cảnh báo lạc');
+  ok(r.K.talkCalls.length === 0, 'chưa chặng nào hoàn thành');
+  ok(env.ctx.scene.fog.density === 0.0018, 'mật độ sương trả về như cũ khi thua');
+  ok(Math.abs(r.t - 15) < 0.5, 'thua đúng 15s lạc — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T14');
+}
+
+// ---------------- m15 ch3_date: T15 nói chuyện giỏi, T16 chia tay, T17 headless ----------------
+section('T15 — m15 vòng hồ Gươm, trả lời hay: thắng, tình cảm cao, 2 kem');
+{
+  const env = makeEnv();
+  env.pickIdx = 0; // luôn chọn đáp án +12
+  const drive = followWps((s) => (s.i < s.wps.length ? s.wps[s.i] : null), 12);
+  const r = runMission(env, 'ch3_date', 'vongho', drive, 200);
+  ok(r.K.won, 'thắng (won)');
+  ok(r.K.failCount === 0 && r.K.succeedCount === 1, 'succeed đúng 1 lần');
+  ok(r.st.wps.length === 16, '16 mốc không trùng sau dedupe — nhận ' + r.st.wps.length);
+  ok(r.st.kem === 2, 'mua đủ 2 cây kem — nhận ' + r.st.kem);
+  ok(countToasts(r.K, 'Hai cây kem') === 2, '2 toast kem');
+  ok(r.K.props.length === 2, '2 xe kem — nhận ' + r.K.props.length);
+  ok(!r.K.save.ch3.breakup, 'không chia tay');
+  ok(typeof r.K.save.ch3.affection === 'number' && r.K.save.ch3.affection >= 55,
+    'tình cảm cuối >= 55 — nhận ' + r.K.save.ch3.affection);
+  ok(r.K.persistCount === 1, 'persist đúng 1 lần khi thắng');
+  ok(r.K.talkCalls.length >= 2, 'ít nhất 2 lần nói chuyện — nhận ' + r.K.talkCalls.length);
+  ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('vòng hồ') >= 0,
+    'lời dẫn thắng nói về vòng hồ');
+  checkHud(r, 'T15');
+}
+
+section('T16 — m15 trả lời tệ: tình cảm về 0 -> nhánh chia tay (vẫn succeed)');
+{
+  const env = makeEnv();
+  env.pickIdx = 2; // luôn chọn đáp án -15
+  // chạy 7.5 m/s: tới mốc kem đầu (wps[5], ~74s) trước khi câu trả lời tệ thứ 3
+  // (t=90s) kéo tình cảm về 0 — kem#2 (wps[11], ~107s) thì không kịp => đúng 1 kem
+  const drive = followWps((s) => (s.i < s.wps.length ? s.wps[s.i] : null), 7.5);
+  const r = runMission(env, 'ch3_date', 'vongho', drive, 200);
+  ok(r.K.won, 'chia tay vẫn là K.succeed (nhiệm vụ kết thúc bình thường)');
+  ok(r.K.failCount === 0, 'không fail');
+  ok(r.K.succeedCount === 1, 'succeed đúng 1 lần');
+  ok(r.K.save.ch3.breakup === true, 'save.ch3.breakup === true');
+  ok(r.K.save.ch3.affection === 0, 'save.ch3.affection === 0');
+  ok(r.st.kem === 1, 'chỉ mua được 1 kem trước khi chia tay — nhận ' + r.st.kem);
+  ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('dừng ở đây') >= 0,
+    'lời dẫn là màn chia tay');
+  ok(r.K.persistCount === 1, 'persist đúng 1 lần');
+  ok(r.t > 85 && r.t < 95, 'chia tay ở chặng ~90s — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T16');
+}
+
+section('T17 — m15 không có người chơi (headless): after() mặc định, vẫn thắng');
+{
+  const env = makeEnv();
+  env.playerPresent = false; // talk -> after() -> pick(null) -> đáp án giữa +7
+  const drive = followWps((s) => (s.i < s.wps.length ? s.wps[s.i] : null), 12);
+  const r = runMission(env, 'ch3_date', 'vongho', drive, 200);
+  ok(r.K.won, 'thắng (won)');
+  ok(!r.K.save.ch3.breakup, 'không chia tay');
+  ok(typeof r.K.save.ch3.affection === 'number' && r.K.save.ch3.affection > 0,
+    'tình cảm còn trên 0 — nhận ' + r.K.save.ch3.affection);
+  ok(r.st.kem === 2, 'đủ 2 kem');
+  ok(r.K.talkCalls.length >= 2, 'vẫn có ít nhất 2 lần thoại headless — nhận ' + r.K.talkCalls.length);
+  checkHud(r, 'T17');
+}
+
+// ---------------- tổng kết ----------------
+const total = nPass + nFail;
+console.log('');
+console.log('KẾT QUẢ: ' + nPass + '/' + total + ' assert PASS, ' + nFail + ' FAIL');
+fs.rmSync(tmpDir, { recursive: true, force: true });
+process.exitCode = nFail ? 1 : 0;
