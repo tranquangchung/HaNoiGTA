@@ -383,10 +383,177 @@ function endShip(st, def, K) {
   st.pts = [];
 }
 
+// ==================================================================
+// 28. BOM HÀNG — khách COD tắt máy. Hỏi 3 người hàng xóm quanh shop (tới
+// gần để hỏi), mỗi người chỉ một đầu mối; tới đủ đầu mối thì khách hiện
+// ra — đuổi theo bằng xe ôm, tới gần trong 7m khi đang cưỡi xe là bắt được.
+// Hết 5 phút (hoặc đuổi quá 120s) là để khách mất.
+// ==================================================================
+const NBR_TALKS = [
+  [
+    { sp: 'Bà bán xôi', vi: '"À, túi áo shop Lan hả? Hồi nãy có cô này đi qua, tay cầm cái túi, mặt thì... biết rồi đấy."' },
+    { sp: 'Bà bán xôi', vi: '"Nó đi về hướng bên hồ. Cháu cứ tới chỗ bà chỉ là biết tin tiếp."' },
+  ],
+  [
+    { sp: 'Cô hàng cơm', vi: '"Cô này hả? Tôi gặp nó lúc nãy — nghe điện thoại, giọng to: "Em không mua nữa đâu, tại..." Rồi nó đi thẳng hướng bên kia."' },
+    { sp: 'Cô hàng cơm', vi: '"Giờ gọi lại thì tắt máy. Tôi chỉ có thế thôi, cháu cứ theo beacon mà tìm."' },
+  ],
+  [
+    { sp: 'Ông bán hoa', vi: '"Khách bom hàng à? Nó hay ra quán cà phê chỗ này lắm — đi một vòng quanh đó như đang đợi ai."' },
+    { sp: 'Ông bán hoa', vi: '"Cháu đuổi thì bám đúng nó vào, đừng có đứng chờ ở đường khác nhé."' },
+  ],
+];
+const CLUE_TOASTS = [
+  ['Đầu mối 1/3: khách đi về hướng hồ — để lại chiếc túi áo shop, còn nguyên.', 'Clue 1/3: she headed toward the lake — left a shop bag behind.', '#8aff6a'],
+  ['Đầu mối 2/3: chỗ cô ấy nghe điện thoại — câu "em không mua nữa" nghe quen không?', 'Clue 2/3: where she took the call — "I\'m not buying anymore".', '#8aff6a'],
+  ['Đầu mối 3/3: quán cà phê. Khách đang đi một vòng quanh đây — bám beacon đỏ!', 'Clue 3/3: the café. She\'s looping around — follow the red beacon!', '#8aff6a'],
+];
+
+function initBom(st, def, spot, K) {
+  const P = def.params;
+  st.mine = []; st.timer = P.timer; st.asked = [false, false, false]; st.found = [false, false, false];
+  st.phase = 'hoi'; st.caught = false; st.chaseT = 0; st.hintT = 0; st.beacT = 0; st.cust = null; st.wps = [];
+  st.nbrs = []; st.clues = [];
+  // 3 người hàng xóm quanh shop (bà bán xôi callback, cô hàng cơm, ông bán hoa)
+  P.nbrAngles.forEach((a, i) => {
+    const d = K.dryPoint(spot.x + Math.cos(a) * P.nbrR, spot.z + Math.sin(a) * P.nbrR);
+    const g = person(K, K.KIT.shirt[(i * 2 + 1) % K.KIT.shirt.length], 1);
+    g.position.set(d.x, groundAt(K, d.x, d.z), d.z);
+    K.ctx.scene.add(g);
+    st.mine.push(g);
+    st.nbrs.push({ x: d.x, z: d.z, who: ['Bà bán xôi', 'Cô hàng cơm', 'Ông bán hoa'][i] });
+  });
+  // 3 đầu mối (offset quanh shop — không hard-code tọa độ tuyệt đối)
+  P.clueDxs.forEach((dx, i) => {
+    const d = K.dryPoint(spot.x + dx[0], spot.z + dx[1]);
+    const p = K.snapPoint(d.x, d.z);
+    st.clues.push({ x: p.x, z: p.z });
+  });
+  updateBeacon(st, K);
+}
+function updateBeacon(st, K) {
+  if (st.phase === 'duoi' && st.cust) {
+    K.setBeacon([{ x: st.cust.x, z: st.cust.z, color: K.KIT.uiRed, h: 16 }]);
+    return;
+  }
+  let best = -1, bd = Infinity;
+  for (let i = 0; i < st.nbrs.length; i++) {
+    if (st.asked[i]) continue;
+    const d = K.dist(st.nbrs[i].x, st.nbrs[i].z);
+    if (d < bd) { bd = d; best = i; }
+  }
+  if (best >= 0) { K.setBeacon([{ x: st.nbrs[best].x, z: st.nbrs[best].z, color: K.KIT.uiGold, h: 14 }]); return; }
+  for (let i = 0; i < st.clues.length; i++) {
+    if (st.asked[i] && !st.found[i]) { K.setBeacon([{ x: st.clues[i].x, z: st.clues[i].z, color: K.KIT.uiGreen, h: 14 }]); return; }
+  }
+}
+function askNbr(st, def, K, i) {
+  st.asked[i] = true;
+  K.talk(NBR_TALKS[i], {
+    after: () => K.toast('Hỏi ' + st.nbrs[i].who + ' xong — đầu mối ' + (i + 1) + '/3 hiện ra (beacon xanh).', 'Asked the ' + st.nbrs[i].who + ' — clue ' + (i + 1) + '/3 marked.', '#8aff6a'),
+  });
+}
+function startChase(st, def, K) {
+  st.phase = 'duoi';
+  st.chaseT = 0;
+  const c = st.clues[2];
+  st.wps = [0, 1, 2, 3].map((i) => {
+    const a = (i * Math.PI) / 2;
+    const d = K.dryPoint(c.x + Math.cos(a) * def.params.loopR, c.z + Math.sin(a) * def.params.loopR);
+    return K.snapPoint(d.x, d.z);
+  });
+  // khách xuất hiện ở waypoint đầu (cách đầu mối 35m) — không đứng sẵn trước mặt người chơi
+  st.cust = { x: st.wps[0].x, z: st.wps[0].z };
+  st.custWi = 1;
+  K.toast('Khách xuất hiện — đang đi một vòng quanh quán cà phê. Đuổi theo!', 'The customer is out — looping the café. Chase her!', '#ff4d6d');
+  updateBeacon(st, K);
+}
+function moveCustomer(st, P, h) {
+  const wp = st.wps[st.custWi];
+  const dx = wp.x - st.cust.x, dz = wp.z - st.cust.z;
+  const d = Math.hypot(dx, dz);
+  const step = P.custSpeed * h;
+  if (d <= step + 0.01) {
+    st.cust.x = wp.x; st.cust.z = wp.z;
+    st.custWi = (st.custWi + 1) % st.wps.length;
+  } else {
+    st.cust.x += (dx / d) * step;
+    st.cust.z += (dz / d) * step;
+  }
+}
+function catchCustomer(st, def, K) {
+  st.caught = true;
+  K.talk([
+    { sp: '', vi: 'Catch được. Cô khách đứng lại — trên người là chiếc áo y hệt áo shop Lan, nhưng là áo của shop đối thủ.' },
+    { sp: 'Khách bom hàng', vi: '"Em... em mua bên đó rẻ hơn 5 nghìn. Em xin lỗi anh."' },
+    { sp: 'Minh', vi: '5 nghìn với một lời xin lỗi — anh xin lời xin lỗi. Còn đơn hàng: em vẫn nhận nhé, áo shop mình mà em mặc áo khác thì phí.' },
+    { sp: 'Khách bom hàng', vi: '"Em nhận. Lần sau em không bom nữa đâu... chắc vậy."' },
+  ], { after: () => K.succeed() });
+}
+function tickBom(h, st, def, K) {
+  const P = def.params;
+  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
+  if (K.dead()) return;
+  if (st.caught) return;
+  st.timer -= h;
+  if (st.timer <= 0) { st.timer = 0; K.fail(); return; }
+  if (st.phase === 'duoi') {
+    st.chaseT += h;
+    if (st.chaseT >= P.chaseT) { K.fail(); return; }
+    moveCustomer(st, P, h);
+    const d = K.dist(st.cust.x, st.cust.z);
+    if (d <= P.catchR) {
+      if (K.onScooter()) { catchCustomer(st, def, K); return; }
+      if (st.hintT <= 0) {
+        st.hintT = 4;
+        K.toast('Đuổi khách phải đang cưỡi xe — tới gần trong ' + P.catchR + 'm mà đi bộ thì bám được mới lạ.', 'You need the bike to catch her — on foot she\'s too quick for you.', '#ffd166');
+      }
+    }
+  } else {
+    for (let i = 0; i < st.nbrs.length; i++) {
+      if (!st.asked[i] && K.dist(st.nbrs[i].x, st.nbrs[i].z) <= P.askR) { askNbr(st, def, K, i); return; }
+    }
+    for (let i = 0; i < st.clues.length; i++) {
+      if (st.asked[i] && !st.found[i] && K.dist(st.clues[i].x, st.clues[i].z) <= P.clueR) {
+        st.found[i] = true;
+        K.toast(CLUE_TOASTS[i][0], CLUE_TOASTS[i][1], CLUE_TOASTS[i][2]);
+        if (st.found.every(Boolean)) startChase(st, def, K);
+        return;
+      }
+    }
+  }
+  st.beacT -= h;
+  if (st.beacT <= 0) { st.beacT = P.beacT; updateBeacon(st, K); }
+}
+function hudBom(st, def, en) {
+  const P = def.params;
+  const t = Math.max(0, Math.ceil(st.timer));
+  const asked = st.asked.filter(Boolean).length;
+  const found = st.found.filter(Boolean).length;
+  return {
+    prog: st.phase === 'duoi'
+      ? (en
+        ? 'CHASE: catch her on the bike within ' + P.catchR + 'm — chase ' + Math.max(0, Math.ceil(P.chaseT - st.chaseT)) + 's | total ' + t + 's'
+        : 'ĐUỔI KHÁCH: bắt cô ấy khi đang cưỡi xe, trong ' + P.catchR + 'm — đuổi còn ' + Math.max(0, Math.ceil(P.chaseT - st.chaseT)) + 's | tổng còn ' + t + 's')
+      : (en
+        ? 'Ask neighbors ' + asked + '/3 — clues ' + found + '/3 — ' + t + 's left'
+        : 'Hỏi hàng xóm ' + asked + '/3 — đầu mối ' + found + '/3 — còn ' + t + 's'),
+    bar: Math.max(0, Math.min(1, st.timer / P.timer)),
+  };
+}
+function keyBom(e, st, def, K) {
+  return false;
+}
+function endBom(st, def, K) {
+  clearMine(st);
+  st.nbrs = []; st.clues = []; st.wps = []; st.cust = null;
+}
+
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
   ch6_live: { init: initLive, tick: tickLive, hud: hudLive, key: keyLive, end: endLive },
   ch6_ship: { init: initShip, tick: tickShip, hud: hudShip, key: keyShip, end: endShip },
+  ch6_bom: { init: initBom, tick: tickBom, hud: hudBom, key: keyBom, end: endBom },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -465,6 +632,44 @@ export const CHAPTER = {
         CAP('Shipper không sợ mưa, không sợ nắng. Chỉ sợ "5 phút nữa em xuống".', '@khach_hangdao', 'anh chờ 30 phút không cáu, chắc tại không có tiền đi đâu 😆'),
         CAP('Phố này có 7 cây bàng. Tôi biết cả 7.', '@ba_banxoi', 'xôi không cháu'),
         CAP('Giao 10 đơn, nhận 10 lời cảm ơn, 0 tiền bo.', '@lan_shop', 'em bo anh 1 cái like 👍'),
+      ],
+    },
+    {
+      id: 'ch6m28', num: 28, title: 'Bom hàng', type: 'ch6_bom', reward: 60000,
+      giver: {
+        name: 'Lan (shop áo Hàng Đào)', short: 'Lan',
+        where: { vi: 'Shop áo của Lan — phố Hàng Đào', en: "Lan's shirt shop — Hang Dao street" },
+        spot: 'hangdao',
+        objVi: 'Tìm Lan — shop áo Hàng Đào (Q để nói chuyện)',
+        objEn: 'Find Lan — Hang Dao shirt shop (Q to talk)',
+      },
+      intro: [
+        { sp: 'Lan', vi: 'Anh Minh ơi... có đơn bom hàng. Khách đặt 3 cái áo, bảo chờ COD, rồi tắt máy. Em live bán mà không live nổi với cái đơn đó đâu.' },
+        { sp: 'Minh', vi: 'Bom hàng thì phải tìm. Cả cái phố này biết hết — hỏi hàng xóm trước đi.' },
+        { sp: 'Lan', vi: 'Chỉ có anh làm được thôi anh. Em đóng cửa lúc 10 giờ — anh đến đúng giờ thì em mới đóng cửa cho yên tâm.' },
+      ],
+      objective: {
+        vi: 'Khách bom hàng: hỏi 3 người hàng xóm quanh shop (tới gần rồi dừng lại để hỏi — beacon vàng chỉ người chưa hỏi), mỗi người chỉ một đầu mối. Tới đầu mối có beacon xanh (trong 10m) để lấy tin tiếp. Hỏi đủ 3 người và tới đủ 3 đầu mối thì khách hiện ra: đuổi theo bằng xe ôm (beacon đỏ), tới gần trong 7m khi đang cưỡi xe là bắt được. Hết 5 phút, hoặc riêng vụ đuổi quá 2 phút mà hụt, là để khách mất.',
+        en: 'The COD customer went dark. Ask the 3 neighbors around the shop (walk up to each — the gold beacon marks who you haven\'t asked); each points to a clue. Reach the green-beacon clue points (within 10m). Ask all 3 and find all 3 clues and the customer appears: chase on the bike (red beacon), get within 7m while riding to catch her. Out of time (5 minutes), or out of chase time (2 minutes), and she\'s gone.',
+      },
+      params: {
+        timer: 300, chaseT: 120, askR: 6, clueR: 10, catchR: 7, custSpeed: 2.4, loopR: 35, beacT: 1,
+        nbrAngles: [0.4, 2.5, 4.4], nbrR: 10, clueDxs: [[-50, 30], [-20, -60], [35, -20]],
+      },
+      success: [
+        { sp: '', vi: 'Catch được. Cô khách đứng lại — trên người là chiếc áo y hệt áo shop Lan, nhưng là áo của shop đối thủ.' },
+        { sp: 'Lan', vi: 'Anh Minh ơi... em vừa live tin này nhé: "Shop mình vẫn sống vì khách quay lại." À mà đơn 3 áo kia vẫn chốt đấy nhé.' },
+        { sp: 'Minh', vi: 'Và vì 5 nghìn cũng đáng để đi một vòng.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Khách đi mất. Số điện thoại tắt máy từ bao giờ. Bom hàng đúng nghĩa.' },
+        { sp: 'Minh', vi: 'Thôi, đơn bom thì cho bom. Mai live hỏi lại: "Ai mua áo size M màu be không ạ?"' },
+      ],
+      joke: 'Đuổi được khách bom hàng. Không đuổi được cái giá 5 nghìn.',
+      captions: [
+        CAP('Đi tìm khách bom hàng như phim trinh thám. Kết phim: khách mặc áo shop khác 🕵️', '@lan_shop', 'ai mua áo size M màu be không ạ 🥲'),
+        CAP('Bom hàng là tội ác. Rẻ hơn 5 nghìn cũng vậy.', '@shop_doithu', '😏'),
+        CAP('Hôm nay hai người mặc áo giống nhau. Một người trả tiền.', '@khach_bom', 'em xin lỗi anh 🙏'),
       ],
     },
   ],
