@@ -194,14 +194,37 @@ export function createMissions(ctx) {
         const r = 300 + (i % 3) * 160;
         return { x: Math.cos(a) * r, z: Math.sin(a) * r };
       });
-  // wider scatter for the 15-lantern festival mission
-  const lanternWide = (pois.lanterns && pois.lanterns.length >= 15)
-    ? pois.lanterns.slice(0, 15)
-    : Array.from({ length: 15 }, (_, i) => {
-        const a = (i / 15) * Math.PI * 2 + 0.7;
-        const r = 340 + (i % 4) * 130;
-        return { x: Math.cos(a) * r, z: Math.sin(a) * r };
-      });
+  // Wider scatter for the 15-lantern festival mission (#12).
+  // BUG (measured, /tmp/v1c3/lantern_pool.mjs): v1 ships exactly 10 real lanterns
+  // (20_city.js:2241), so the old `length >= 15` test always failed and threw the
+  // real ones away for a ring of 15 points around the ORIGIN. One of them,
+  // (-644,-344), is inside the West Lake ellipse (k=0.744 < 1): the shore
+  // colliders + the 30_player.js water safety net make it unreachable, so
+  // data.count could never reach 15 and #12 (350000 VND) was uncompletable.
+  // FIX: real lanterns first, then market spots, then a water-filtered ring as
+  // top-up — every point is a place the city actually built, and >= 30 m apart so
+  // one pickup cannot clear two beacons.
+  const landOk = (x, z) => (typeof city.waterAt === 'function' ? !city.waterAt(x, z) : true);
+  const lanternWide = (() => {
+    const out = [];
+    const add = (s) => {
+      if (out.length >= 15 || !s || !landOk(s.x, s.z)) return;
+      if (out.some((p) => Math.hypot(p.x - s.x, p.z - s.z) < 30)) return;
+      out.push({ x: s.x, z: s.z });
+    };
+    for (const s of (pois.lanterns || [])) add(s);
+    for (const s of marketSpots) add(s);
+    for (let k = 0; k < 4 && out.length < 15; k++) {
+      for (let i = 0; i < 15 && out.length < 15; i++) {
+        const a = (i / 15) * Math.PI * 2 + 0.7 + k * 0.13;
+        const r = 340 + k * 130;
+        add({ x: Math.cos(a) * r, z: Math.sin(a) * r });
+      }
+    }
+    // chi dat khi thanh pho khong co du du (cay gia): giong chan cu cua pickSpots
+    while (out.length < 15) out.push({ x: oq.x + out.length * 50, z: oq.z });
+    return out;
+  })();
   // race ring: prefer a city.roads ring near West Lake, else a circle on the lakeshore road
   let ring = null;
   const rings = (city.roads && city.roads.rings) || [];
@@ -244,7 +267,19 @@ export function createMissions(ctx) {
       money = s.money || 0;
       done.clear();
       (s.done || []).forEach((id) => done.add(id));
+      // reload giua cuoc: tra lai phi cuoc cua nhiem vu chua hoan thanh (xem FEE_KEY o duoi)
+      const refunded = refundFee();
       if (ctx.player && ctx.player.state) ctx.player.state.money = money;
+      if (refunded > 0) {
+        // main.js:330 loadSave() runs AFTER missions.load() (:298) and overwrites
+        // player.state.money from THIS blob, so the refund has to be on disk immediately
+        // (an autosave is up to 10s away). Rewrite the same blob changing only `money`, so
+        // saveGame()'s weapon/helmet/lang/muted fields survive untouched.
+        s.money = money;
+        localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+        toast('Hoàn lại phí cược ' + fmtVND(refunded) + ' — nhiệm vụ chưa xong',
+          'Entry fee ' + fmtVND(refunded) + ' refunded — the mission was not finished', KIT.uiGold);
+      }
     } catch (e) { /* private mode etc. */ }
     syncStartBeacons(); // loaded save may have unlocked chapters 2-4
     return { money, done: [...done] };
@@ -264,6 +299,34 @@ export function createMissions(ctx) {
         helmet: psv ? !!psv.helmet : !!prev.helmet,
       }));
     } catch (e) { /* ignore */ }
+  }
+
+  // ---- wager entry fee (`hanoi36_fee`) ----
+  // start() commits the entry fee right away (#8 50000, #15 100000) but `active` is NOT
+  // persisted, so a reload mid-race destroyed the money with no mission left to show for it.
+  // The fee cannot ride along in `hanoi36_save`: main.js:412 saveGame() rewrites that shared
+  // blob every 10s (and on visibilitychange) from a fixed field list, dropping any extra key.
+  // Own key => one write at start(), one clear at finish() (win or lose), refund in load().
+  const FEE_KEY = 'hanoi36_fee';
+  function setFee(id, amt) {
+    try { localStorage.setItem(FEE_KEY, JSON.stringify({ id: id, amt: amt })); } catch (e) { /* ignore */ }
+  }
+  function clearFee() {
+    try { localStorage.removeItem(FEE_KEY); } catch (e) { /* ignore */ }
+  }
+  // returns the amount refunded (0 = nothing owed); the record is consumed even when the refund
+  // is refused, so a second load() cannot refund the same fee twice
+  function refundFee() {
+    try {
+      const raw = localStorage.getItem(FEE_KEY);
+      if (!raw) return 0;
+      clearFee();
+      const f = JSON.parse(raw);
+      if (!f || !(f.amt > 0) || done.has(f.id) || !DEFS[f.id]) return 0;
+      money = Math.max(0, money + f.amt);
+      if (ctx.player && ctx.player.state) ctx.player.state.money = money;
+      return f.amt;
+    } catch (e) { return 0; }
   }
 
   // ---- beacons (start pillars + active target pillars) ----
@@ -314,17 +377,37 @@ export function createMissions(ctx) {
     return g;
   }
 
-  // gold start beacons: only for unlocked, not-done missions (locked ids get none)
+  // gold start beacons: only for unlocked, not-done missions (locked ids get none).
+  // Dong bo HAI chieu: cot cua nhiem vu da xong / bi khoa phai BI XOa, khong chi them.
+  // Bura cu (do luong): factory goi syncStartBeacons() luc tao the, khi do `done` con
+  // rong nen no dung cot cho chuong 1 (id 1-4); sau do main.js:298 goi load() nap save
+  // 14/15 nhiem vu da xong => 4 cot vang do van dung trong scene hon su so. markers()
+  // loc theo done nen la cham khong nhin thay, but 3D thi co: nguoi choi thay cot
+  // "bat dau tai day" cua nhiem vu minh da xong roi.
   function syncStartBeacons() {
     if (!beaconRoot) return;
     for (const idStr of Object.keys(DEFS)) {
       const id = +idStr;
-      if (done.has(id) || isLocked(id) || startBeacons[id]) continue;
+      const g = startBeacons[id];
+      if (done.has(id) || isLocked(id)) { if (g) dropStartBeacon(id); continue; }
+      if (g) continue;
       const d = DEFS[id];
-      const g = makeBeacon(KIT.uiGold, 26);
-      placeBeacon(g, d.start.x, d.start.z, d.start.y);
-      if (g) startBeacons[id] = g;
+      const ng = makeBeacon(KIT.uiGold, 26);
+      placeBeacon(ng, d.start.x, d.start.z, d.start.y);
+      if (ng) startBeacons[id] = ng;
     }
+  }
+
+  // An cot vang "start" cua nhiem vu VO HIEU LUC. markers() chi tra cot muc tieu khi
+  // active, nen cot 3D nay tai choi nguoi choi den cho khong phai di tim; rieng #5
+  // no nam DUNG vi tri cot muc tieu (ring.x, ring.z + ring.r) => hai cot chong nhieu lan.
+  // start() goi ham nay; finish(false) goi syncStartBeacons() de cot quay lai khi thu
+  // lai, finish(true) thi khong (id da nam trong done nen syncStartBeacons bo qua).
+  function dropStartBeacon(id) {
+    const g = startBeacons[id];
+    if (!g) return;
+    if (g.parent) g.parent.remove(g);
+    delete startBeacons[id];
   }
 
   // ---- rival scooters for the race (road-follow + rubber-band) ----
@@ -391,7 +474,12 @@ export function createMissions(ctx) {
       vi: 'Vượt phố tàu', en: 'Dash through Train Street',
       desc: 'Vượt phố tàu đúng lúc tàu về mà không bị đâm',
       p: { timer: 45 } },
-    4: { ch: 1, type: 'lantern', reward: 250000, start: { x: turtle.x, z: turtle.z + 34 },
+    // Beacons start must stay on dry land: the old turtle.z + 34 = (-30,184) sits in the
+    // middle of Hoan Kiem (k = 0.782 < 1; the islet exclusion radius is only L.turtle.r+2 = 24,
+    // 20_city.js:2348) so 30_player.js:605-607/:954-958 always pushed the player to the shore
+    // and the gold beacon could never be reached. DIALOG[4] gives the job at Turtle Tower, so
+    // plant it on the stone base 16 m off the tower axis (inside r=24, clear of the tower mesh).
+    4: { ch: 1, type: 'lantern', reward: 250000, start: { x: turtle.x, z: turtle.z - 16 },
       vi: 'Sưu tầm 10 đèn lồng', en: 'Collect 10 night lanterns',
       desc: 'Thắp 10 chiếc đèn lồng trước đêm hội',
       p: { n: 10, pts: 'narrow' } },
@@ -494,6 +582,21 @@ export function createMissions(ctx) {
     return out;
   }
 
+  // Diem sinh xe nam tren luoi duong. Truoc day setHeatNow() lay goc ngau nhien 60 m quanh player
+  // ma khong hoi luoi duong (34_police.js roadSpawnPoint() chi duong update() dung no) -> xe sinh
+  // ra co hoi nam giua khoi nha hoac mat nuoc, khong duong ma chay toi (V1D bao board 17:13Z).
+  // Snap ve node gan nhat trong ban 160 m; khong co luoi duong thi giu nguyen vi tri cu.
+  function snapToRoad(x, z) {
+    const nodes = (city.roads && city.roads.nodes) || null;
+    if (!nodes || !nodes.length) return { x, z };
+    let best = null, bestD = 160;
+    for (const nd of nodes) {
+      const d = Math.hypot(nd.x - x, nd.z - z);
+      if (d < bestD) { bestD = d; best = nd; }
+    }
+    return best ? { x: best.x, z: best.z } : { x, z };
+  }
+
   // set heat + spawn chasers around the player (escape / final missions)
   function setHeatNow(n) {
     if (ctx.player && ctx.player.state) ctx.player.state.heat = n;
@@ -502,7 +605,8 @@ export function createMissions(ctx) {
       if (ctx.police.spawnChaser) {
         for (let i = 0; i < n; i++) {
           const ang = rng() * Math.PI * 2;
-          ctx.police.spawnChaser(px() + Math.cos(ang) * 60, pz() + Math.sin(ang) * 60);
+          const sp = snapToRoad(px() + Math.cos(ang) * 60, pz() + Math.sin(ang) * 60);
+          ctx.police.spawnChaser(sp.x, sp.z);
         }
       }
     }
@@ -536,6 +640,9 @@ export function createMissions(ctx) {
     }
     clearTargets();
     active = null;
+    clearFee();   // cuoc da giai quyet (thang hoac thua) -> khong con phi cuoc nao no luc
+    syncStartBeacons(); // thua: start() da an cot vang -> tra lai cho lan thu lai
+    // (thang: khong tac dung, id da trong done nen syncStartBeacons() bo qua)
     for (const cb of cbs) { try { cb({ id: a.id, win, reward, vi: a.vi, en: a.en }); } catch (e) { /* cb error */ } }
   }
 
@@ -554,6 +661,7 @@ export function createMissions(ctx) {
     // before `active` is replaced on the next lines.
     const reSelect = !!(active && active.id === id);
     clearTargets();
+    dropStartBeacon(id);
     const d = DEFS[id];
     const p = d.p || {};
     active = { id, vi: d.vi, en: d.en, reward: d.reward, timer: 0, timerMax: 0, data: {} };
@@ -565,6 +673,7 @@ export function createMissions(ctx) {
       money = Math.max(0, money - p.entry);
       if (ctx.player && ctx.player.state) ctx.player.state.money = money;
       save();
+      setFee(id, p.entry);   // reload giua cuoc -> load() hoan phi (active khong duoc luu)
       toast('Cược ' + fmtVND(p.entry) + ' — may rủi nha!',
         'Entry fee ' + fmtVND(p.entry) + ' paid — good luck!', KIT.uiGold);
     }
@@ -614,10 +723,12 @@ export function createMissions(ctx) {
       a.timer = a.timerMax = p.timer || 300;
       addTarget(taxiPickup.x, taxiPickup.z, KIT.uiGold);
     } else if (d.type === 'escape') {
-      a.data = {};
+      // Cot muc bustedCount cua 34_police.js tai thoi diem nhan nhiem vu. 'Tron cong an' chi
+      // that bai khi bi BAT moi; -1 = ctx.police khong co truong nay (cu phap an toan).
+      a.data = { bust0: (ctx.police && typeof ctx.police.bustedCount === 'number') ? ctx.police.bustedCount : -1 };
       a.timer = a.timerMax = p.dur || 60;
       setHeatNow(p.heat || 3);
-      toast('Công báo đã thấy bạn! Sống sót ' + a.timerMax + ' giây.',
+      toast('Công an đã thấy bạn! Sống sót ' + a.timerMax + ' giây.',
         'Police spotted you! Survive ' + a.timerMax + ' seconds.', KIT.uiRed);
     } else if (d.type === 'train') {
       a.data = { goalZ: trainSt.z1 - 6, warnT: 0 };
@@ -678,6 +789,12 @@ export function createMissions(ctx) {
     // beacon must NOT auto-start a mission. Beacons stay as location hints;
     // the only way to begin is ctx.mmissions.select(id) from the L menu.
     if (!active) return;
+    // Chet (30_player.js: health<=0 -> state.dead, dong bang 2.5 s roi respawn): dung dong ho
+    // nhiem vu va dung viec chong dich mucieu trong luc do. Truoc day mot nhiem vu tau 45 s
+    // mat 2.5 s ngay khi bi ban, va van lay duoc hang tai diem giao khi Dang chet
+    // (probe v11fix/probe/v1c_mis_sweep.mjs S6.1/S6.3).
+    const pst = ctx.player && ctx.player.state;
+    if (pst && pst.dead) return;
     const a = active;
     a.timer -= dt;
     const type = DEFS[a.id].type;
@@ -686,7 +803,18 @@ export function createMissions(ctx) {
       if (active && type === 'final') reassertHeat(active);
     } else if (type === 'race') updRace(a, dt);
     else if (type === 'taxi') updTaxi(a, dt);
-    else if (type === 'escape') { if (a.timer <= 0) finish(true); }
+    else if (type === 'escape') {
+      // Bi bat KHONG dat state.dead (34_police.js doBust: bustedCount++, mat 10% tien, dich vao
+      // node duong gan nhat, heat=0) nen stand-down chet o tren khong chan no. Before: duoc bat
+      // van song sot het dong ho va thang 450000, lai con duoc loi the (heat ve 0 = de song sot
+      // hon) -> nhiem vu 'tron cong an' thuong huong. Bat moi lan bustedCount tang = that bai.
+      const bc = ctx.police && typeof ctx.police.bustedCount === 'number' ? ctx.police.bustedCount : -1;
+      if (bc >= 0 && a.data.bust0 >= 0 && bc > a.data.bust0) {
+        toast('Bi cong an bat — nhiem vu tron that bai.',
+          'Arrested — escape failed.', KIT.uiRed);
+        finish(false);
+      } else if (a.timer <= 0) finish(true);
+    }
     else if (type === 'train') updTrain(a, dt);
     else if (type === 'lantern') updLantern(a, dt);
   }
@@ -705,7 +833,9 @@ export function createMissions(ctx) {
         let pay, noteVi = '', noteEn = '';
         if (p.fresh) {
           const fresh = clamp(1 - el / 130 - i * 0.04, 0.3, 1);
-          pay = Math.round((45000 * fresh) / 1000) * 1000;
+          // FIX: rate phan tu suy ra tu d.reward/p.n (menu dang Quang cao d.reward),
+          // khong phai 45000 co dinh -> tong chi du >= khong vuot qua reward.
+          pay = Math.round(((d.reward / p.n) * fresh) / 1000) * 1000;
           noteVi = fresh > 0.75 ? ' (còn nóng!)' : fresh > 0.5 ? ' (âm ấm)' : ' (nguội rồi...)';
           noteEn = fresh > 0.75 ? ' (still hot!)' : fresh > 0.5 ? ' (warm)' : ' (gone cold...)';
         } else {
@@ -765,8 +895,12 @@ export function createMissions(ctx) {
     const home = rivals.reduce((n, r) => n + (r.fin ? 1 : 0), 0);
     if (d0.prog >= goal) { raceFinish(a, p, 1 + home, true); return; }
     if (home >= rivals.length || a.timer <= 0) { raceFinish(a, p, 0, false); return; }
-    if (d0.wrongT > 2.5) toast('Quay lại hướng đua!', 'Wrong way — turn around!', KIT.uiRed);
-    else if (d0.offT > 5) toast('Về đường đua!', 'Get back on the race road!', KIT.uiRed);
+    // Toast LAP LAI: wrongT/offT vuot nguong thi dieu kien dung nguyen nen toast() goi MOI
+    // frame. 50_hud.js:932 toast() tao 1 div moi (song 3.9 s, chi giu 4 gan nhat) => nam
+    // nguoc huong 12 s ~ 480 toast, day het stack (tien, ve dich, story) va tao node lien tuc.
+    // Throttle 6 s moi loai canh bao; nguong va thong bao khong doi.
+    if (d0.wrongT > 2.5 && t - (d0.wT != null ? d0.wT : -99) >= 6) { d0.wT = t; toast('Quay lại hướng đua!', 'Wrong way — turn around!', KIT.uiRed); }
+    else if (d0.offT > 5 && t - (d0.oT != null ? d0.oT : -99) >= 6) { d0.oT = t; toast('Về đường đua!', 'Get back on the race road!', KIT.uiRed); }
   }
 
   // rank-scaled purse for a story race (race fix req 3). pos 0 = "did not

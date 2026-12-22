@@ -715,12 +715,27 @@ export function create(ctx) {
   // ---- 3. park_gap: đỗ vào kẽ hai xe, không chạm, giữ yên ----
   function initParkGap(st, def, spot) {
     st.hold = 0;
+    const P = def.params || {};
     st.slot = snapPoint(spot.x, spot.z);
     const d = 0.6; // hướng hai xe đỗ (radian)
     const ux = Math.cos(d), uz = Math.sin(d);
-    const off = 2.0;
-    const p1 = snapPoint(st.slot.x + ux * off, st.slot.z + uz * off);
-    const p2 = snapPoint(st.slot.x - ux * off, st.slot.z - uz * off);
+    // fix(v1-mis): off la literal 2.0, khong lien quan gi den touchR 1.7 => mien an toan
+    // theo truc chi rong 2*(off - touchR) = 0.6 m (do that 0.56 m trong probe S14).
+    // updPark (:1033-1046) vet cham-xe TRUOC vong slot va return ngay voi st.hold = 0, nen
+    // nguoi choi phai dung cách tâm <= 0.3 m roi giu 1.5 s o toc do < 0.6 — khong lam duoc.
+    // Probe S1/S5/S13 khong thay vi ho tele CHINH XAC vao beacon (a = b = 0 => luon an toan).
+    // params.gap (1.0) truoc day là dead data, khong noi nao doc. Nay no là khoang cho nguoi
+    // choi moi ben: off = touchR + gap => bang truc = 2*gap = 2.0 m, con HINH hai xe va vi
+    // tri prop giu nguyen nhan (off = 1.0 + 1.0 = 2.0), chi bo rong mien an toan ra.
+    const off = (P.touchR || 1.7) + (P.gap == null ? 1.0 : P.gap);
+    // fix(v1-mis): snapPoint() dop ve NODE duong gan nhat — 20_city.js:2203 nearest() tra ve
+    // node gan nhat cua canh (khong phai diem chieu tren duong). resolveSpot() (:79-86) DA dop
+    // spot ve chinh node do roi, nen slot +/- off (2.0 m) deu dop ve CUNG mot node: hai xe "do"
+    // nam chung mot cho, ke hop mat, va st.scootPos = [N0, N0]. Dan dat nguoi chơi theo beacon
+    // (beacon dat dung slot) la nam trong touchR 1.7 => "Cham xe roi! Giu yen lai tu dau" chay
+    // lien tuc, hold khong bao gio tang. Chi slot moi can snap; hai xe lech dung off met.
+    const p1 = { x: st.slot.x + ux * off, z: st.slot.z + uz * off, y: st.slot.y };
+    const p2 = { x: st.slot.x - ux * off, z: st.slot.z - uz * off, y: st.slot.y };
     st.scootPos = [p1, p2];
     const s1 = makeParkedScooter(KIT.scooter[0]);
     const s2 = makeParkedScooter(KIT.scooter[4]);
@@ -766,8 +781,11 @@ export function create(ctx) {
     const hasLights = !!(tr && typeof tr.lightsAt === 'function');
     let list = cand.filter((c) => Math.hypot(c.x - center.x, c.z - center.z) < areaR);
     if (hasLights) {
+      // fix(v1-mis): lightsAt() trả null (không phải undefined) khi không có cột đèn nào trong
+      // bán kính (25_traffic.js:175), nên `!== undefined` luôn đúng => bộ lọc chết, mục tiêu
+      // không đèn vẫn được chọn vào "5 ngã tư". Dùng đúng phép kiểm truthy như redlight.js:98.
       list = list.filter((c) => {
-        try { return tr.lightsAt(c.x, c.z, 2) !== undefined; } catch (e) { return false; }
+        try { return !!tr.lightsAt(c.x, c.z, 2); } catch (e) { return false; }
       });
     }
     list.sort((a, b) =>
@@ -797,7 +815,13 @@ export function create(ctx) {
     const lake = (pois.lake && pois.lake.rx) ? pois.lake : LAYOUT.lake;
     st.pax = [];
     for (let i = 0; i < 5; i++) {
-      const a = 2.35 + i * (Math.PI * 2 / 5);
+      // fix(v1-mis): a = 2.35 + hệ số 1.16 chép nguyên từ resolveSpot('holuom') (story.js:72-73)
+      // => pax[0] nằm ĐÚNG lên chỗ người phát nhiệm vụ. Người chơi vừa dứt thoại intro còn đi bộ
+      // tại chỗ, updChain:1123-1131 chỉ hỏi dist < pickupR và tốc độ (không hỏi có xe) nên tự
+      // động "đón" khách 0 ngay frame đầu: bước đầu tiên của nhiệm vụ tự hoàn thành không cần
+      // thao tác nào (sim B7: stage=pickup->drop, beacon trùng giver d=0 m). Lệch cả vòng hồ
+      // 0.55 rad (~126 m) để lần đón đầu là một hành động thật; 5 khách vẫn cách đều cung 2π/5.
+      const a = 2.35 + 0.55 + i * (Math.PI * 2 / 5);
       const d = dryPoint(lake.x + Math.cos(a) * lake.rx * 1.16, lake.z + Math.sin(a) * lake.rz * 1.16);
       st.pax.push(snapPoint(d.x, d.z));
     }
@@ -847,14 +871,18 @@ export function create(ctx) {
         after: () => { phase = 'idle'; },
       });
     };
-    // Phây (addon song song) — luôn gọi có điều kiện; không có thì tự hiện thoại
+    // Phây (addon song song) — luôn gọi có điều kiện; không có thì tự hiện thoại.
+    // fix(v1-mis): post() CÓ THỂ trả false (phay.js:370 req không phải object, :373 captions[]
+    // rỗng sau khi lọc). Trước đây return vô điều kiện => phase kẹt ở 'post', cur=null,
+    // giver=null: không phím nào cứu được, thoại kết nhiệm vụ không bao giờ hiện, nhiệm vụ
+    // kế tiếp không xuất hiện (sim B1: kẹt tới khi tải lại trang). Chỉ return khi thật sự
+    // đã nhận yêu cầu — khi đó onDone mới gọi finish().
     if (ctx.phay && ctx.phay.post) {
       try {
-        ctx.phay.post({
+        if (ctx.phay.post({
           id: def.id, title: def.title, photo: null,
           captions: def.captions, onDone: finish,
-        });
-        return;
+        })) return;
       } catch (e) { /* rơi xuống finish */ }
     }
     finish();
@@ -868,11 +896,28 @@ export function create(ctx) {
     openTalk(def.fail, { closable: false, after: () => { phase = 'idle'; } });
   }
   // đứt chuỗi taxi_chain5: thử lại từ chính khách đó
+  // Prop cua khach chi duoc goi boi cleanupMission() khi CA chuoi ket. Vi drops[i]===pax[i+1]
+  // (diem tra khach i cung la diem don khach i+1) nen moi khach da don van dung cho den het 5
+  // cuoc -> tai diem tra luc nao cung co 2 prop trung nhau, va khach da xuong van con o do.
+  function npcGone(i) {
+    const st = cur && cur.st;
+    if (!st || !st.npcs || !st.npcs[i]) return;
+    dropProp(st.npcs[i]);
+    st.npcs[i] = null;
+  }
+  function npcBack(i) {   // chainBreak giu nguyen idx -> khach cu phai con quay ra cho lai
+    const st = cur && cur.st;
+    if (!st || !st.npcs || st.npcs[i] || !st.pax || !st.pax[i]) return;
+    st.npcs[i] = addProp(makeNpc(KIT.shirt[(i + 3) % KIT.shirt.length], i === 2),
+      st.pax[i].x, st.pax[i].z);
+  }
+
   function chainBreak(vi, en) {
     if (!cur || cur.def.type !== 'taxi_chain5') return;
     const st = cur.st;
     st.stage = 'pickup';
     st.over = 0; st.band = 0; st.moved = false; st.tLeg = 0; st.teaDone = false;
+    npcBack(st.idx);
     toast(vi, en || '', '#ff4d6d');
     chainBeacon();
   }
@@ -923,6 +968,12 @@ export function create(ctx) {
   // ---------------- cập nhật theo nhiệm vụ ----------------
   function curUpd(h) {
     if (!cur || phase !== 'active') return;
+    // fix(v1-mis): Chết giữa nhiệm vụ (30_player.js:584-602 — health<=0 → dead, 2.5 s rồi tự
+    // hồi sinh) KHÔNG làm game pause, nên main.js:464 vẫn step addon. Trước sửa: đồng hồ
+    // ch1m2/ch1m5 vẫn chạy, hold kẽ đỗ xe tụt 1.5× và cả vạch đèn đỏ vẫn tính khi người
+    // chơi nằm bất động (sim B6.1: 299.95 s → 297.95 s sau 2 s chết). story.js đã quán
+    // chiếu "chết = đứng lại" ở ensureGiver/promptTick/placeNearGiver → curUpd phải vậy.
+    if (pDead()) return;
     cur.st.t += h;
     const t = cur.def.type;
     if (t === 'bread') updBread(h);
@@ -981,13 +1032,28 @@ export function create(ctx) {
 
   function updPark(h) {
     const st = cur.st, P = cur.def.params;
-    for (const sp of st.scootPos) {
-      if (dist(sp.x, sp.z) < P.touchR) {
-        if (st.hold > 0) toast('Chạm xe rồi! Giữ yên lại từ đầu...', 'You touched a scooter — hold from scratch...', '#ff4d6d');
-        st.hold = 0;
-        return;
-      }
+    // Dong kiem tra o cuoi ham yeu cau onScooter() nhung muc tieu (story_data.js:139-142) khong
+    // noi dieu nay. Dung trong ke tren chan = khong tien do, khong toast (vong duoi return truoc)
+    // -> nhiem vu km kien. Bao mot lan duy nhat, truoc vong cham-xe.
+    if (!st.noSeat && !onScooter() && dist(st.slot.x, st.slot.z) < P.slotR) {
+      st.noSeat = true;
+      toast('Phải đang ngồi trên xe máy mới đỗ được vào kẽ hở', 'You must be sitting on a scooter to park in the gap', '#ffd166');
     }
+    let touching = false;
+    for (const sp of st.scootPos) {
+      if (dist(sp.x, sp.z) < P.touchR) { touching = true; break; }
+    }
+    if (touching) {
+      // Truoc chi toast khi hold > 0: cham xe khi chua bat dau giu = im lang, nguoi choi khong
+      // biet minh da pha luuat "cham = thu lai". st.touched = 1 toast/van cham-xe (roi xe -> reset).
+      if (st.hold > 0 || !st.touched) {
+        st.touched = true;
+        toast('Chạm xe rồi! Giữ yên lại từ đầu...', 'You touched a scooter — hold from scratch...', '#ff4d6d');
+      }
+      st.hold = 0;
+      return;
+    }
+    st.touched = false;
     if (dist(st.slot.x, st.slot.z) < P.slotR && pSpd() < 0.6 && onScooter()) {
       st.hold += h;
       if (st.hold >= P.hold) succeed(cur.def.gag || []);
@@ -1009,7 +1075,11 @@ export function create(ctx) {
     if (d > P.stopR * 2.2) { st.watch.stopT = 0; return; }
     const s = pSpd();
     const col = redState(tgt);
-    if (col === undefined) {
+    // fix(v1-mis): traffic.lightsAt() trả về null (KHÔNG phải undefined) khi không có cột đèn
+    // nào trong bán kính (25_traffic.js:169-176). So sánh === undefined làm nhánh dự phòng bên
+    // dưới không bao giờ chạy -> mục tiêu không đèn không cách nào hoàn thành được; ch1m4
+    // (redline5) không có đồng hồ nên nhiệm vụ kẹt vĩnh viễn. == null bắt cả hai giá trị.
+    if (col == null) {
       // dự phòng: map không có đèn → chỉ cần dừng đúng chỗ
       if (d < P.stopR && s < P.stopSpeed) {
         st.watch.stopT += h;
@@ -1108,6 +1178,7 @@ export function create(ctx) {
       if (dist(p.x, p.z) < P.pickupR && s < 9) {
         st.stage = 'drop';
         st.over = 0; st.tLeg = 0;
+        npcGone(st.idx);   // khach len xeo: prop cua ho bien di, khong con dung cho den het chuoi
         toast('Đón ' + q.name + ' — "' + q.vi + '"', 'Picked up ' + q.name, '#8aff6a');
         chainBeacon();
       }
@@ -1219,7 +1290,18 @@ export function create(ctx) {
     }
     if (phase === 'talk' && dlg) {
       if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { dlgAdvance(); return true; }
-      if (c === 'Escape') { dlgClose(false); return true; }
+      // fix(v1-mis): hop thoại CO lua chon bat buoc phai tra loi. Escape truoc day goi
+      // dlgClose(false) ngay lap tuc, khong doc dlg.closable (truong do ghi tai :389
+      // nhung khong no doc bao gio). taxiAskLeg() (:691-713) khong truyen after, chi
+      // onPick moi set st.waypoint va tat st.pickPhase => dong bang Escape o chiec
+      // chuyen 2/3 de lai pickPhase=false, waypoint=null, final=false: khong nhanh nao
+      // trong updTaxiMap (:1005-1030) con fire nua => nhiem vu mat duong hoan thanh,
+      // ton het P.time roi failMission(). Nuot Escape khi dang cho chon 1/2/3.
+      if (c === 'Escape') {
+        const mustPick = !!dlg.choices && dlg.choices.length > 0 && !dlg.closable;
+        if (!mustPick) dlgClose(false);
+        return true;
+      }
       if (dlg.choices && el.dCh.style.display === 'flex' && DIGIT[c] != null) {
         pickChoice(DIGIT[c]);
         return true;

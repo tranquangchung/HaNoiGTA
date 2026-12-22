@@ -140,7 +140,10 @@ const CH1 = {
         vi: 'Đỗ xe vào khe giữa hai xe máy ở Hàng Mã: dừng yên trong kẽ hở 1,5 giây mà không chạm xe nào (chạm = thử lại).',
         en: 'Park in the gap between two scooters on Hang Ma: hold still inside for 1.5 s without touching either (touch = retry).',
       },
-      params: { hold: 1.5, slotR: 2.4, touchR: 1.7, gap: 1.0 },
+      // fix(v1-mis): touchR 1.7 -> 1.0. off (tu slot den moi xe) = touchR + gap (story.js)
+      // nen HINH hai xe giu nguyen (off = 2.0); chi mien an toan theo truc mo rong tu
+      // 2*(off-touchR) = 0.6 m len 2*gap = 2.0 m. gap truoc day khong noi nao doc (dead data).
+      params: { hold: 1.5, slotR: 2.4, touchR: 1.0, gap: 1.0 },
       // gag: đỗ xong không ra được xe (hiện bằng thoại + camera)
       gag: [
         { sp: 'Minh', vi: '...Ơ. Vào được rồi. Mà sao xe không nhích ra được?' },
