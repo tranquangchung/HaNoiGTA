@@ -121,7 +121,12 @@ function makeWorld(opts = {}) {
     dead: () => !!player.state.dead,
     isActive: () => W.active,
     toast: (vi, en, color) => { W.toasts.push({ vi, en: en || '', color }); },
-    resolveSpot: (name) => ({ x: -168.7, z: -515.1, name: String(name) }),
+    // like khung that (story.js resolveSpot): chay SPOTS[name] neu co, khong thi diem mac dinh
+    resolveSpot: (name) => {
+      const f = mod.SPOTS && mod.SPOTS[name];
+      if (f) { const p = f(city, LAYOUT); return { x: p.x, z: p.z, name: p.name }; }
+      return { x: -168.7, z: -515.1, name: String(name) };
+    },
     snapPoint: (x, z) => ({ x, z, y: 0 }),
     dryPoint: (x, z) => ({ x, z }),
     roadDist: () => 99,
@@ -265,6 +270,11 @@ const WANT = [
     giverName: 'Thợ Cường (tiệm độ xe Hồ Tây)', spot: 'garage',
     joke: 'dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
   },
+  {
+    id: 'ch7m35', num: 35, title: 'Trốn anh Phong 📒', type: 'ch7_escape', reward: 95000,
+    giverName: 'Tùng Bốc Đầu', spot: 'hoytay',
+    joke: '"Không được chạy!" Minh dừng hẳn, dắt bộ: "Em có chạy đâu, em đi bộ."',
+  },
 ];
 
 // ==================================================================
@@ -310,6 +320,14 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(!!m34 && m34.params.cpsTarget === 12 && m34.params.cpR === 15, 'm34 params: cpsTarget 12 + cpR 15');
   ok(!!m34 && m34.captions.some((c) => c.text === 'Wave 7 màu. Đi đêm không cần đèn đường.' && c.comments[0].text === 'cảm ơn anh'),
     'm34 caption verbatim theo KICH_BAN_50');
+  const m35 = C.missions.find((m) => m.num === 35);
+  ok(!!m35 && m35.hoso === true && !!m35.hosoVi && !!m35.hosoEn,
+    'm35: dat def.hoso=true + hosoVi/hosoEn (khung tu ghi so loai "story" khi succeed)');
+  ok(!!m35 && m35.goalSpot === 'phoco', 'm35 goalSpot === "phoco"');
+  ok(!!m35 && m35.params && m35.params.maxMiss === 3 && m35.params.visionR > 0 && m35.params.nPatrols >= 2,
+    'm35 params: maxMiss 3 + visionR > 0 + nPatrols >= 2');
+  ok(!!m35 && m35.captions.some((c) => c.text === "Cảnh sát nói 'không được chạy'. Tôi nghe lời." && c.comments[0].text === 'ngoan đấy 📒'),
+    'm35 caption verbatim theo KICH_BAN_50');
   // SPOTS.hoytay
   ok(typeof mod.SPOTS.hoytay === 'function', 'SPOTS.hoytay la ham');
   const W0 = makeWorld();
@@ -338,6 +356,21 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const s6 = mod.SPOTS.garage(W0d.city, W0d.LAYOUT);
   ok(Math.abs((s6.x - 0) - (s5.x - -560)) < 1e-9 && Math.abs((s6.z - 0) - (s5.z - -620)) < 1e-9,
     'garage suy ra tu pois.tayLake (khong hard-code — doi ho thi diem doi theo)');
+  // SPOTS.phoco
+  ok(typeof mod.SPOTS.phoco === 'function', 'SPOTS.phoco la ham');
+  const s7 = mod.SPOTS.phoco(W0.city, W0.LAYOUT);
+  ok(Number.isFinite(s7.x) && Number.isFinite(s7.z) && s7.name === 'Phố Cổ', 'phoco so lieu hop le + ten "Phố Cổ"');
+  ok(s7.x === W0.city.pois.oqCenter.x && s7.z === W0.city.pois.oqCenter.z, 'phoco uu tien pois.oqCenter');
+  const W0e = makeWorld();
+  delete W0e.city.pois.oqCenter;
+  const s8 = mod.SPOTS.phoco(W0e.city, W0e.LAYOUT);
+  ok(s8.x === (W0e.LAYOUT.oq.x0 + W0e.LAYOUT.oq.x1) / 2 && s8.z === (W0e.LAYOUT.oq.z0 + W0e.LAYOUT.oq.z1) / 2,
+    'phoco fallback ve tam LAYOUT.oq (khong hard-code)');
+  const W0f = makeWorld();
+  delete W0f.city.pois.oqCenter;
+  delete W0f.LAYOUT.oq;
+  const s9 = mod.SPOTS.phoco(W0f.city, W0f.LAYOUT);
+  ok(Number.isFinite(s9.x) && Number.isFinite(s9.z), 'phoco khong no khi thieu ca pois lan LAYOUT.oq');
 }
 
 // ==================================================================
@@ -769,7 +802,137 @@ section('10b. mission 34 — build toc do + bam duong: def doi theo build, roi x
 }
 
 // ==================================================================
-section('11. tai nguyen chung: geometry chi dispose noi kiem soat (LED m34), con lai nguyen vin');
+section('11. mission 35 — tron anh Phong: hanh lang + xean tuan + tuong ngo + den + so ghi');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.hoytay(W.city, W.LAYOUT);
+  const st = begin(W, 'ch7_escape', spot);
+  const P = W.def.params;
+  // init: dich den SPOTS.phoco, beacon xanh, 3 xe tuan + 6 tuong ngo qua addProp
+  ok(st.goal.x === W.city.pois.oqCenter.x && st.goal.z === W.city.pois.oqCenter.z,
+    'goal = SPOTS.phoco (pois.oqCenter) — khung resolveSpot that cung lay tu SPOTS');
+  ok(st.d0 > 400 && st.dGoal === st.d0, 'hanh lang Ho Tay -> Pho Co xa (>400m): ' + Math.round(st.d0) + ' m');
+  ok(W.beacons.length === 1 && W.beacons[0].x === st.goal.x && W.beacons[0].color === W.KIT.uiGreen,
+    'beacon xanh tai goal');
+  ok(st.pats.length === P.nPatrols && st.blocks.length === P.nBlocks, '3 xe tuan + 6 tuong ngo');
+  ok(W.props.length === P.nPatrols + P.nBlocks, '9 prop addProp (tuong + xe tuan) — khung tu don qua clearProps');
+  ok(st.miss === 0 && st.spotCool === P.spotCool && st.lightsT === 0 && st.lightsCd === 0 && !st.talking,
+    'init: 0 lan ghi so, spotCool khoi dau, den chua bat');
+  // xe tuan di qua lai theo hanh lang (khong hard-code huong)
+  const p0 = st.pats[0];
+  ticks(W, 10);
+  ok(p0.s !== 0 && Math.abs(p0.x - (p0.bx + st.ux * p0.s)) < 1e-9,
+    'xe tuan chay theo huong hanh lang (s khac 0, vi tri = base + u*s)');
+  ok(W.talks.length === 0 && W.result === null, 'nguoi choi o xa tuan => khong bi phat hien');
+  // WIN: cham goal
+  setRide(W, true);
+  driveTo(W, st.goal.x, st.goal.z, 12);
+  ticks(W, 1);
+  ok(W.result === 'win', 've toi Pho Co => WIN');
+  W.cur.end(W.st, W.def, W.K);
+  ok(st.pats.length === 0 && st.blocks.length === 0 && st.talking === false, 'end(): reset tuan/tuong');
+}
+{
+  // phat hien + chon cau: gan trunc tuan => hoi thoai 3 lua chon
+  const W = makeWorld();
+  const st = begin(W, 'ch7_escape', mod.SPOTS.hoytay(W.city, W.LAYOUT));
+  const P = W.def.params;
+  setRide(W, true);
+  const q = st.pats[0];
+  // Dat nguoi choi ngay truoc mat tuan (theo huong hanh lang) roi tick 1 lan.
+  // Tick dich tuan 0.75m vephia nguoi choi => van nam trong cone (10 - 0.75 < 22).
+  const caught = (ahead = 10) => {
+    const cx = q.bx + st.ux * q.s, cz = q.bz + st.uz * q.s;
+    driveTo(W, cx + st.ux * q.dir * ahead, cz + st.uz * q.dir * ahead, 0);
+    st.spotCool = 0; st.lightsT = 0;
+    ticks(W, 1);
+  };
+  caught();
+  ok(W.talks.length === 1 && W.talks[0].o.choices && W.talks[0].o.choices.length === 3
+    && W.talks[0].o.choices[0].vi.includes('Tắt đèn pha'),
+    'nam trong cone nhin => gap anh Phong, 3 lua chon (den san sang)');
+  closeTalk(W, 1); // cuoi tuoi => ghi so
+  ok(st.miss === 1, 'chon 1 (cuoi tuoi) => ghi so 1/3');
+  ok(W.talks.length === 1 && W.talks[0].lines[0].vi.includes('ghi sổ'), 'anh Phong rut so tay (hoi thoai ke)');
+  closeTalk(W); // after()
+  ok(W.result === null && st.spotCool === P.spotCool && hasToast(W, 'Bị anh Phong bắt quả tang! (1/3)'),
+    'after(): toast 1/3 + spotCool, choi tiep');
+  // chon 0 (tat den) khi den san sang => thoat, khong ghi so
+  caught();
+  ok(W.talks.length === 1, 'bi bat lan 2 => gap lai');
+  closeTalk(W, 0);
+  ok(st.miss === 1 && st.lightsT === P.lightsT && st.lightsCd === P.lightsCd && W.talks.length === 0,
+    'chon 0 (tat den) => thoat sach se, lightsT/lightsCd bat');
+  ok(hasToast(W, 'tắt đèn pha'), 'toast tat den');
+  // dang tat den => nam trong cone cung khong bi phat hien
+  st.spotCool = 0;
+  {
+    const cx = q.bx + st.ux * q.s, cz = q.bz + st.uz * q.s;
+    driveTo(W, cx + st.ux * q.dir * 10, cz + st.uz * q.dir * 10, 0);
+  }
+  ticks(W, 3);
+  ok(W.talks.length === 0 && W.result === null, 'dang tat den => tuan luot qua (khong hoi thoai moi)');
+  // chon 0 khi den chua het hoi => van bi ghi so (phuong an xau)
+  st.lightsT = 0; st.lightsCd = 5;
+  caught();
+  ok(W.talks.length === 1 && W.talks[0].o.choices[0].vi.includes('chưa hết hồi'),
+    'den chua het hoi => gap lai, lua chon 0 bao hoi dan');
+  closeTalk(W, 0);
+  ok(st.miss === 2, 'den chua het hoi ma chon 0 => ghi so 2/3');
+  closeTalk(W);
+  ok(W.result === null && hasToast(W, 'Bị anh Phong bắt quả tang! (2/3)'), 'toast 2/3');
+  // tuong che tam nhìn: dat tuan + nguoi choi thang hang QUA TUONG => hidden
+  const b2 = st.blocks[2];
+  q.dir = 1; q.s = 0;
+  q.bx = b2.x - st.ux * 10; q.bz = b2.z - st.uz * 10;
+  st.spotCool = 0; st.lightsT = 0;
+  driveTo(W, b2.x + st.ux * 10, b2.z + st.uz * 10, 0);
+  ticks(W, 1);
+  ok(W.talks.length === 0, 'tuong nam giua tuan va nguoi choi => khong nhin thay (segBlocked)');
+  // chon 2 (lem vao ngo) khi gan tuong => thoat, khong ghi so
+  q.bx = b2.x - st.ux * 14; q.bz = b2.z - st.uz * 14; q.s = 0;
+  st.spotCool = 0; st.lightsT = 0;
+  driveTo(W, b2.x + st.nx * 6, b2.z + st.nz * 6, 0);
+  ticks(W, 1);
+  ok(W.talks.length === 1, 'nam canh tuong (cach 6m < 8m) => bi phat hien');
+  closeTalk(W, 2);
+  ok(st.miss === 2 && W.talks.length === 0 && hasToast(W, 'lẹm vào ngõ'),
+    'gan tuong ma chon 2 => luon ngo thoat, khong ghi so');
+  // chon 2 khi XA tuong => ghi so
+  q.bx = st.ax + st.ux * 60; q.bz = st.az + st.uz * 60; q.s = 0; q.dir = 1;
+  caught();
+  ok(W.talks.length === 1, 'o xa muon tuong => gap lan nua');
+  closeTalk(W, 2);
+  ok(st.miss === 3, 'xa tuong ma chon 2 => ghi so 3/3');
+  closeTalk(W);
+  ok(W.result === 'lose' && !W.active, '3 lan ghi so => LOE (K.fail)');
+  W.cur.end(W.st, W.def, W.K);
+  ok(st.pats.length === 0 && st.blocks.length === 0, 'end() sau khi thua van reset');
+}
+{
+  // nhac len xe khi di bo + HUD
+  const W = makeWorld();
+  const st = begin(W, 'ch7_escape', mod.SPOTS.hoytay(W.city, W.LAYOUT));
+  setRide(W, false);
+  ticks(W, 3);
+  ok(hasToast(W, 'Phi xe từ Hồ Tây về Phố Cổ'), 'di bo giua duong => nhac phi xe (rideNag)');
+  const h1 = W.cur.hud(st, W.def, false);
+  ok(h1.prog.includes('Lẩn về Phố Cổ') && h1.prog.includes('bị bắt 0/3') && h1.bar > 0 && h1.bar < 1,
+    'hud vi: con duong + so lan ghi so + bar tien do (thuc te bar=' + h1.bar.toFixed(2) + ')');
+  st.lightsT = 3;
+  const h2 = W.cur.hud(st, W.def, false);
+  ok(h2.prog.includes('ĐANG TẮT đèn'), 'hud hien trang thai tat den');
+  const h3 = W.cur.hud(st, W.def, true);
+  ok(h3.prog.includes('Sneak home') && h3.prog.includes('LIGHTS OFF'), 'hud anh: LIGHTS OFF');
+  const nA = W.toasts.filter((t) => t.vi.includes('Phi xe')).length;
+  ticks(W, 4);
+  const nB = W.toasts.filter((t) => t.vi.includes('Phi xe')).length;
+  ok(nA === 1 && nB === nA, 'nag co cooldown 4s — khong spam (dung lai 1 lan)');
+  W.cur.end(W.st, W.def, W.K);
+}
+
+// ==================================================================
+section('12. tai nguyen chung: geometry chi dispose noi kiem soat (LED m34), con lai nguyen vin');
 {
   const badG = ALL_GEO.filter((g) => g.disposed > 0 && !g.__ledExempt);
   const badM = ALL_MAT.filter((m) => m.disposed > 0 && !m.__ledExempt);
