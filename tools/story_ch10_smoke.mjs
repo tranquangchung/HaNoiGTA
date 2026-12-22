@@ -626,6 +626,22 @@ function m47(opts) {
   ok(W.result === 'lose' && hasToast(W, 'Va chạm rồi'), 'impact.t doi => LOSE "Va chạm rồi"');
   W.cur.end(st, W.def, W.K);
 }
+{ // 3d-2. LOI #53: fault 'npc' = xe NPC dam vao minh => khong thua, nhung van
+  //       tieu thu moc lastImp (khong re-fire moi tick); fault 'player' (hoac
+  //       khong co field = backward compat, xem 3d) ke sau van bi phat.
+  const { W, st } = m47();
+  driveTo(W, -430, 120, 8);
+  W.ctx.state.impact = { t: 7, speed: 6, kind: 'vehicle', fault: 'npc' };
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(W.result === null && st.lastImp === 7, "impact fault 'npc' => KHONG thua, lastImp duoc tieu thu");
+  W.cur.tick(0.1, st, W.def, W.K);
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(W.result === null, "impact 'npc' cu khong re-fire cac tick ke sau (lastImp da cap nhat o nhanh excuse)");
+  W.ctx.state.impact = { t: 9, speed: 6, kind: 'vehicle', fault: 'player' };
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(W.result === 'lose' && hasToast(W, 'Va chạm rồi'), "impact fault 'player' sau do => VAN LOSE (excuse chi da cho fault 'npc')");
+  W.cur.end(st, W.def, W.K);
+}
 { // 3e. Tuột mũ giữa chừng
   const { W, st } = m47();
   W.player.state.helmet = false;
