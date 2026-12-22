@@ -1555,13 +1555,20 @@ export function buildCity(THREE, opts = {}) {
       colliders.add([px - 2.2, -1.5, bz - 8], [px + 2.2, 8.7, bz + 8]);
     }
     // railings as colliders (segments of 20)
+    // Q5-13: on the ramps the old band [ym-0.5, ym+1.5] floated 4 m above the
+    // ground (cars slid UNDER the ramp sides and got stuck beside the deck) and
+    // hung into the road at the ramp feet (phantom wall). Ramp segments now run
+    // from below ground to above the rail, so the slope sides are sealed wall to
+    // wall; the flat span keeps the old band (traffic passes under the truss).
     for (let x = 900; x < 1420; x += 20) {
       const ym = deckY(x + 10);
+      const ramp = x + 10 < 1000 || x + 10 > 1300;
+      const y0 = ramp ? -0.6 : ym - 0.5, y1 = ramp ? ym + 2.0 : ym + 1.5;
       for (const sz of [-1, 1]) {
         // Q5-11: last north segment stops at x=1414 — the east approach street
         // (x=1420) crosses the rail line there (roads.py edge 299).
         const x1 = sz > 0 && x === 1400 ? 1414 : x + 20;
-        colliders.add([x, ym - 0.5, bz + sz * 8.0 - 0.6], [x1, ym + 1.5, bz + sz * 8.0 + 0.6]);
+        colliders.add([x, y0, bz + sz * 8.0 - 0.6], [x1, y1, bz + sz * 8.0 + 0.6]);
       }
     }
     pois.longBien = { x0: L.longBien.x0, x1: L.longBien.x1, z: bz };

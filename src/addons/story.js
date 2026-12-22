@@ -82,7 +82,7 @@ export function create(ctx) {
   };
   const onScooter = () => { const s = pst(); return !s.onFoot && !!s.vehicle; };
   const dist = (x, z) => Math.hypot(px() - x, pz() - z);
-  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  const toast = (vi, en, col, opts) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col, opts); };
 
   // ---------------- giải quyết địa danh lúc chạy ----------------
   // Thứ tự: city.pois (có cả ?map=osm) → LAYOUT → snap nút đường gần nhất.
@@ -730,13 +730,66 @@ export function create(ctx) {
     return { x, z };
   }
   const lerpPt = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+  // item 15 (2026-12-22): waypoints must sit on a road the player can actually
+  // drive to. A raw lerp/detour midpoint can land in the river, inside a block
+  // or on an unreachable stretch. Snap the ideal point to the closest point of
+  // a road edge in the drivable component containing the origin node — edges
+  // include the bridges, so both river banks share one component.
+  let wpGraph = null, wpGraphFor = null;
+  function roadAdj() {
+    const R = ctx.city && ctx.city.roads;
+    if (!R || !R.nodes || !R.nodes.length) return null;
+    if (wpGraphFor === R) return wpGraph;
+    const idx = new Map();
+    const adj = R.nodes.map((n, i) => { idx.set(n, i); return []; });
+    for (const e of R.edges) { if (adj[e.a] && adj[e.b]) { adj[e.a].push(e.b); adj[e.b].push(e.a); } }
+    wpGraph = { adj, idx };
+    wpGraphFor = R;
+    return wpGraph;
+  }
+  function roadWaypoint(from, ideal) {
+    const R = ctx.city && ctx.city.roads;
+    const G = roadAdj();
+    if (!R || !G) return snapPoint(ideal.x, ideal.z);
+    try {
+      const nr = R.nearest(from.x, from.z);
+      const s = nr && nr.node ? G.idx.get(nr.node) : null;
+      if (s == null) return snapPoint(ideal.x, ideal.z);
+      const seen = new Uint8Array(R.nodes.length);
+      const stack = [s]; seen[s] = 1;
+      while (stack.length) {
+        const u = stack.pop();
+        const list = G.adj[u];
+        for (let i = 0; i < list.length; i++) { const v = list[i]; if (!seen[v]) { seen[v] = 1; stack.push(v); } }
+      }
+      let bp = null, bd = Infinity;
+      for (let i = 0; i < R.edges.length; i++) {
+        const e = R.edges[i];
+        if (!seen[e.a] || !seen[e.b]) continue;
+        const na = R.nodes[e.a], nb = R.nodes[e.b];
+        const dx = nb.x - na.x, dz = nb.z - na.z;
+        const L2 = dx * dx + dz * dz || 1;
+        let t = ((ideal.x - na.x) * dx + (ideal.z - na.z) * dz) / L2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const px = na.x + dx * t, pz = na.z + dz * t;
+        const d = (px - ideal.x) * (px - ideal.x) + (pz - ideal.z) * (pz - ideal.z);
+        if (d < bd) { bd = d; bp = { x: px, z: pz }; }
+      }
+      if (bp) {
+        let y = 0;
+        try { if (ctx.city.groundY) y = ctx.city.groundY(bp.x, bp.z) || 0; } catch (e) { y = 0; }
+        return { x: bp.x, z: bp.z, y };
+      }
+    } catch (e) { /* graph unusable — keep the old behaviour */ }
+    return snapPoint(ideal.x, ideal.z);
+  }
   function detourPoint(from, to, k) {
     const dx = to.x - from.x, dz = to.z - from.z;
     const len = Math.hypot(dx, dz) || 1;
     const mx = from.x + dx * 0.5, mz = from.z + dz * 0.5;
     const s = (k === 1 ? 1 : -1) * (k === 1 ? 150 : 210);
     const d = dryPoint(mx + (-dz / len) * s, mz + (dx / len) * s);
-    return snapPoint(d.x, d.z);
+    return roadWaypoint(from, d);
   }
 
   // ---------------- K — bộ đồ nghề giao cho chương (đúng danh sách trong CHUNG.md) ----------------
@@ -842,7 +895,8 @@ export function create(ctx) {
         const s2 = cur.st;
         const from = { x: px(), z: pz() };
         if (c && c.ok) {
-          s2.waypoint = lerpPt(from, s2.dest, 0.55);
+          // item 15 (2026-12-22): raw lerp could drop the point off-road — snap it
+          s2.waypoint = roadWaypoint(from, lerpPt(from, s2.dest, 0.55));
           toast('John: "Yes yes — this way!"', 'John: "Yes yes — this way!"', '#8aff6a');
         } else {
           s2.waypoint = detourPoint(from, s2.dest, (c && c.detour) || 1);
@@ -1219,7 +1273,8 @@ export function create(ctx) {
     // -> nhiem vu km kien. Bao mot lan duy nhat, truoc vong cham-xe.
     if (!st.noSeat && !onScooter() && dist(st.slot.x, st.slot.z) < P.slotR) {
       st.noSeat = true;
-      toast('Phải đang ngồi trên xe máy mới đỗ được vào kẽ hở', 'You must be sitting on a scooter to park in the gap', '#ffd166');
+      // item 14 (2026-12-22): tight-space hint -> corner stack
+      toast('Phải đang ngồi trên xe máy mới đỗ được vào kẽ hở', 'You must be sitting on a scooter to park in the gap', '#ffd166', { corner: true });
     }
     let touching = false;
     for (const sp of st.scootPos) {
@@ -1230,7 +1285,7 @@ export function create(ctx) {
       // biet minh da pha luuat "cham = thu lai". st.touched = 1 toast/van cham-xe (roi xe -> reset).
       if (st.hold > 0 || !st.touched) {
         st.touched = true;
-        toast('Chạm xe rồi! Giữ yên lại từ đầu...', 'You touched a scooter — hold from scratch...', '#ff4d6d');
+        toast('Chạm xe rồi! Giữ yên lại từ đầu...', 'You touched a scooter — hold from scratch...', '#ff4d6d', { corner: true });
       }
       st.hold = 0;
       return;

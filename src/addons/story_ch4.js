@@ -778,7 +778,11 @@ function initMarket(st, def, spot, K) {
   const ax = st.ax, az = st.az;
   // hai hàng sạp che tầm nhìn (không có collider trong K — sạp chặn sight, không chặn bước)
   st.stalls = [];
-  const fishSlot = { i: -2, row: 1 };
+  // item 16 (2026-12-22): sạp cá đặt về PHÍA ĐÔNG hành lang. Trước đây nó ở
+  // i:-2 (16 m về TÂY, sau điểm spawn) nên cú "vơ cá chống chế" theo thiết kế
+  // gần như không thể kịp trước lần bị nhìn đầu tiên. Giờ chỉ là một bước
+  // vòng nhỏ ngay trên đường đi.
+  const fishSlot = { i: 1, row: 1 };
   for (let i = -3; i <= 3; i++) {
     for (let r = 0; r < 2; r++) {
       if (i === fishSlot.i && r === fishSlot.row) continue; // chỗ sạp cá để trống
@@ -816,10 +820,15 @@ function initMarket(st, def, spot, K) {
     K.addProp(g, hx, hz);
     st.crowd.push({ g, x: hx, z: hz, tx: hx, tz: hz, spd: 0.9 + (i % 3) * 0.25 });
   }
-  // anh Phong tuần hành lang giữa chợ
+  // anh Phong tuần hành lang giữa chợ.
+  // item 16 (2026-12-22): anh bắt đầu ở ĐẦU PHÍA ĐÔNG và quét về TÂY vào chợ.
+  // Trước đây anh đứng ax-26 (sau lưng người chơi, phía TÂY) và đi hướng ĐÔNG
+  // với tốc độ 2.4 = đúng tốc độ đi bộ của người chơi => khoảng cách khóa ở
+  // ~26 m, ngoài tầm nhìn 19 m, đi thẳng một mạch không bao giờ bị phát hiện
+  // (đo trước: 0 lần vào tầm nhìn, thắng sau 21.7 s).
   const pg = K.makeNpc(K.KIT.police, false);
   pg.add(blk(K, 0x1c2740, 0.34, 0.12, 0.34, 0, 1.8, 0)); // mũ CSGT
-  K.addProp(pg, ax - 26, az);
+  K.addProp(pg, ax + 26, az);
   const coneGeo = new K.THREE.CircleGeometry(1, 18, -Math.PI / 2 - P.visionHalf, P.visionHalf * 2);
   const coneMat = new K.THREE.MeshBasicMaterial({
     color: K.KIT.uiRed, transparent: true, opacity: 0.16, depthWrite: false, side: K.THREE.DoubleSide,
@@ -829,7 +838,7 @@ function initMarket(st, def, spot, K) {
   cone.scale.set(P.visionR, P.visionR, 1);
   cone.position.y = 0.07;
   pg.add(cone);
-  st.phong = { g: pg, x: ax - 26, z: az, h: Math.PI / 2, dir: 1, pauseT: 0 };
+  st.phong = { g: pg, x: ax + 26, z: az, h: -Math.PI / 2, dir: -1, pauseT: 0 };
   // Lối ra phía đông — KHÔNG được trùng nút đường với chỗ người giao việc: snapPoint
   // của khung dop ve node gan nhat, ma spot (resolveSpot) cũng nằm trên node đó, nên
   // "phóng xe 46 m" có thể trả về đúng node của spot => nhận nhiệm vụ là thắng luôn.
@@ -899,6 +908,11 @@ function marketExcuse(K, st, def, i) {
     after: () => {
       if (st.miss >= P.maxMiss) { K.fail(); return; }
       st.spotCool = P.spotCool;
+      // item 16: sau khi ghi sổ, anh Phong quay đầu về PHÍA ĐÔNG (hướng lối ra).
+      // Người chơi vẫn đi thẳng cùng tốc độ thì ở lại trong tầm nhìn quay lưng
+      // của anh (khoảng cách ~12 m < 19 m) và bị bắt tiếp — chỉ nấp hoặc có
+      // cá mới thoát được chuỗi này.
+      st.phong.dir = 1;
       K.toast('Bị bắt quả tang! (' + st.miss + '/' + P.maxMiss + ')',
         'Busted! (' + st.miss + '/' + P.maxMiss + ')', '#ff4d6d');
     },
@@ -937,7 +951,10 @@ function tickMarket(h, st, def, K) {
     ph.pauseT -= h;
   } else {
     ph.x += ph.dir * P.patrolSpd * h;
-    if (ph.x > st.ax + 26) { ph.x = st.ax + 26; ph.dir = -1; ph.pauseT = 1.2; }
+    // item 16: cận đông kéo tới ax+38 để anh Phong bao được cả tiếp cận lối ra
+    // (lối ra ở ax+46..ax+62) — trước đây anh quay đầu ở ax+26, để nguyên
+    // cả phía đông là vùng an toàn cho người chơi kéo dài tới exit.
+    if (ph.x > st.ax + 38) { ph.x = st.ax + 38; ph.dir = -1; ph.pauseT = 1.2; }
     if (ph.x < st.ax - 26) { ph.x = st.ax - 26; ph.dir = 1; ph.pauseT = 1.2; }
     ph.h = ph.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
   }
@@ -963,6 +980,7 @@ function tickMarket(h, st, def, K) {
   // Tới lối ra phía đông — nhiệm vụ này là ĐI BỘ: ngồi trên xe tới đó thì không tính,
   // phải nhắc xuống xe (toast cooldown 3 s cho khỏi spam).
   st.dExit = dpt({ x: px, z: pz }, st.exit); // hud(st, def, en) không nhận K
+  st.dPhExit = dpt({ x: ph.x, z: ph.z }, st.exit); // item 16: cho cổng lối ra + hud
   if (st.dExit < P.exitR) {
     if (ridingOf(K)) {
       st.exitNag -= h;
@@ -973,16 +991,36 @@ function tickMarket(h, st, def, K) {
       }
       return;
     }
+    // item 16 (2026-12-22): cổng lối ra — anh Phong còn đứng gần exit (dưới
+    // exitGuardR) thì chưa thoát được. Bán kính 30 m > khoảng cách từ cận
+    // tuần tra ax+38 tới exit ngoài đời thật (24 m), nên anh luôn phải đi xa
+    // ra rồi mới mở cổng. Buộc mọi đường thắng có ít nhất một nhịp chờ/nấp
+    // trước khi tới exit, kể cả khi người chơi thắng bằng nước rút.
+    if (st.dPhExit < P.exitGuardR) {
+      st.exitNag -= h;
+      if (st.exitNag <= 0) {
+        st.exitNag = 3;
+        K.toast('Anh Phong còn chắn lối ra — chờ anh đi xa rồi mới thoát.',
+          'Officer Phong still guards the exit — wait until he moves away.', '#ffd166');
+      }
+      return;
+    }
     K.succeed();
     return;
   }
 }
 function hudMarket(st, def, en) {
   const d = Math.round(st.dExit || 0);
+  // item 16: sắp tới lối ra mà anh Phong còn chắn (cổng exitGuardR) => nói rõ
+  // lý do chưa thoát được, không để người chơi đứng im mà không hiểu.
+  // (KHÔNG dùng `|| 99`: dExit = 0 đúng lúc đứng trên lối ra lại thành 99.)
+  const dE = st.dExit == null ? 99 : st.dExit;
+  const dP = st.dPhExit == null ? 99 : st.dPhExit;
+  const guarded = dE < def.params.exitR + 8 && dP < def.params.exitGuardR;
   return {
     prog: en
-      ? 'Sneak through the market — exit ' + d + ' m, busted ' + st.miss + '/' + def.params.maxMiss + (st.hasFish ? ' — fish in hand' : ' — no fish yet')
-      : 'Lẻn qua chợ — lối ra còn ' + d + ' m, bị bắt ' + st.miss + '/' + def.params.maxMiss + (st.hasFish ? ' — đã có cá' : ' — chưa có cá'),
+      ? 'Sneak through the market — exit ' + d + ' m, busted ' + st.miss + '/' + def.params.maxMiss + (st.hasFish ? ' — fish in hand' : ' — no fish yet') + (guarded ? ' — Officer Phong guards the exit, wait' : '')
+      : 'Lẻn qua chợ — lối ra còn ' + d + ' m, bị bắt ' + st.miss + '/' + def.params.maxMiss + (st.hasFish ? ' — đã có cá' : ' — chưa có cá') + (guarded ? ' — chờ anh Phong ra xa lối ra' : ''),
     bar: 1 - st.miss / def.params.maxMiss,
   };
 }
@@ -1153,10 +1191,10 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Cháu biết rồi ạ. Cháu đi chợ mà.' },
       ],
       objective: {
-        vi: 'Đi bộ lẻn qua chợ Đồng Xuân, tránh tầm nhìn anh Phong. Sạp hàng và đám đông che được. Bị nhìn thẳng thì vơ một con cá và chống chế — sai 3 lần là thua.',
-        en: 'Sneak on foot through Dong Xuan market, out of anh Phong\'s line of sight. Stalls and crowds hide you. If seen head-on, grab a fish and talk your way out — 3 misses = lose.',
+        vi: 'Đi bộ lẻn qua chợ Đồng Xuân, tránh tầm nhìn anh Phong. Sạp hàng và đám đông che được. Bị nhìn thẳng thì vơ một con cá và chống chế — sai 3 lần là thua. Anh Phong hay chắn gần lối ra: tới nơi rồi thì chờ anh đi xa mới thoát được.',
+        en: 'Sneak on foot through Dong Xuan market, out of anh Phong\'s line of sight. Stalls and crowds hide you. If seen head-on, grab a fish and talk your way out — 3 misses = lose. He lingers near the exit — wait until he moves away before you slip out.',
       },
-      params: { visionR: 19, visionHalf: 0.62, patrolSpd: 2.4, maxMiss: 3, crowdR: 3.6, exitDx: 46, exitR: 9, stallR: 2.3, spotCool: 8, fishR: 2.4 },
+      params: { visionR: 19, visionHalf: 0.62, patrolSpd: 2.4, maxMiss: 3, crowdR: 3.6, exitDx: 46, exitR: 9, stallR: 2.3, spotCool: 8, fishR: 2.4, exitGuardR: 30 },
       success: [{ sp: '', vi: 'Lẻn qua chợ mà không bị nhận ra. Thúng quà tới sạp phía đông. Anh Phong? Không thấy gì cả.' }],
       fail: [{ sp: '', vi: 'Bị anh Phong bắt quả tang ba lần. "Ghi sổ nhé, em!" Thử lại — nhớ vơ con cá.' }],
       joke: 'Anh Phong đi ngang, Minh vơ vội con cá trên sạp: "Em đi chợ ạ." — Anh Phong nhìn con cá: "Cá này ươn." Rồi đi tiếp. Bà bán cá: "Cầm rồi thì trả tiền."',
