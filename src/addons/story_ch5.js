@@ -83,6 +83,14 @@ function shuffleArr(arr, rnd) {
 }
 const dong = (n) => Math.round(n / 1000) + 'k';
 const RIVAL_RED = 0xd53a3a; // áo M10 — phe đối thủ
+const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
+// nv25 — mỗi kiểu về nhà một bộ caption riêng (KICH_BAN #25, theo lựa chọn):
+// [0] xe ôm, [1] dắt bộ, [2] tự lái (bị bắt). def.captions gộp cả 3 bộ.
+const CAPS25 = [
+  CAP('Lần đầu ngồi sau xe ôm. Cả đời chở người, hôm nay được người chở 🥲', '@anh_xeom2', 'bo đi em'),
+  CAP('Hôm nay đi bộ 6 cây số. Sức khỏe là vàng.', '@me_Minh', '4 giờ sáng tập thể dục à con?'),
+  CAP('Hôm nay được mời đi uống trà ở phường ☕', '@anhPhong_CSKV', 'Mời đoàn mình di chuyển lên... phường.'),
+];
 
 // ------------------------------------------------------------------ SPOTS
 // V1 map không có bia hơi Tạ Hiện / sổ mơ thật — chọn điểm hợp lý trong
@@ -113,6 +121,15 @@ export const SPOTS = {
       return { x: oqc.x - 45, z: oqc.z - 20, name: 'sạp sổ mơ' };
     }
     return { x: -45, z: -20, name: 'sạp sổ mơ' };
+  },
+  // Nhà Minh — điểm cuối của nv25 (V1 map không có poi "nhà", nên lấy
+  // offset từ tâm Phố Cổ; resolveSpot sẽ snap về điểm đường gần nhất).
+  nhaminh: (city, LAYOUT) => {
+    const oqc = city && city.pois && city.pois.oqCenter;
+    if (oqc && typeof oqc.x === 'number') {
+      return { x: oqc.x + 85, z: oqc.z + 55, name: 'nhà Minh' };
+    }
+    return { x: 85, z: 55, name: 'nhà Minh' };
   },
 };
 
@@ -571,17 +588,299 @@ function hudLao(st, def, en) {
 }
 function endLao(st, def, K) { clearMine(st); st.op = null; st.table = null; }
 
+// ==================================================================
+// 25. VỀ NHÀ AN TOÀN — hết ca dzô, say không biết đường nữa. Nói chuyện
+// với Béo rồi chọn cách về: (1) gọi xe ôm — trả phí, nhàn nhất;
+// (2) dắt bộ — tỉnh rượu dần, phải đi hết các cột mốc; (3) tự lái — nhanh
+// nhất nhưng có chốt thổi nồng độ giữa đường: bị bắt là mất tiền, ghi sổ
+// 'drunk' cho anh Phong, mà vẫn phải về tới nhà mới xong nhiệm vụ.
+// ==================================================================
+function initHome(st, def, spot, K) {
+  st.mine = []; st.phase = 'ask'; st.asking = false; st.waitT = 0;
+  st.pick = null; st.optsNow = null; st.route = null;
+  st.startPt = { x: spot.x, z: spot.z };
+  st.routeT = 0; st.hintT = 0; st.wp = 0; st.caught = false; st.rideStep = 0;
+  st.wps = []; st.cp = null;
+  st.driver = null; st.ride = null; st.police = null; st.officer = null;
+  // Nhà Minh — offset từ tâm Phố Cổ, dryPoint + snapPoint để khỏi đứng giữa hồ
+  const h = SPOTS.nhaminh(K.ctx.city, K.LAYOUT);
+  const hd = K.dryPoint(h.x, h.z);
+  st.homePt = K.snapPoint(hd.x, hd.z);
+  K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 18 }]);
+}
+function askHome(st, def, K) {
+  st.asking = true;
+  st.optsNow = shuffleArr(def.params.choices, Math.random);
+  K.talk([
+    { sp: 'Béo', vi: 'Say tới mức này thì đừng mơ tự lái xe — chọn đi, về kiểu gì đây Minh?' },
+  ], { choices: st.optsNow, onPick: (c) => homePicked(st, def, K, c) });
+}
+function homePicked(st, def, K, c) {
+  if (!st.asking) return;
+  st.asking = false;
+  st.pick = c;
+  st.route = (c && c.route) || 'walk';
+  st.phase = st.route;
+  st.routeT = 0; st.hintT = 0; st.wp = 0; st.caught = false; st.rideStep = 0;
+  const s = st.startPt, hp = st.homePt;
+  if (st.route === 'om') {
+    // anh tài xe ôm + xe đỗ ngay đầu ngõ, chờ Minh ra tới
+    const dp = K.dryPoint(s.x + 4, s.z + 3);
+    st.driver = K.makeNpc(K.KIT.shirt[5]);
+    K.addProp(st.driver, dp.x, dp.z);
+    st.ride = K.makeParkedScooter(K.KIT.scooter[3]);
+    K.addProp(st.ride, dp.x + 1.4, dp.z + 0.9);
+    st.mine.push(st.driver, st.ride);
+    K.toast('Gọi xe ôm — anh tài đã dừng xe ngay đầu ngõ.', 'Xe om called — the driver waits at the alley corner.', '#ffd166');
+    K.setBeacon([{ x: dp.x, z: dp.z, color: K.KIT.uiGold, h: 16 }]);
+  } else if (st.route === 'walk') {
+    // 3 cột mốc trên đường về (30/55/80%) — bộ hết mới tới cửa nhà
+    st.wps = [0.3, 0.55, 0.8].map((f) => {
+      const d = K.dryPoint(s.x + (hp.x - s.x) * f, s.z + (hp.z - s.z) * f);
+      return K.snapPoint(d.x, d.z);
+    });
+    K.toast('Dắt bộ về — đi hết các cột mốc (beacon xanh) rồi về tới cửa nhà.', 'Walk home — hit every marker (green beacon).', '#8aff6a');
+    K.setBeacon([{ x: st.wps[0].x, z: st.wps[0].z, color: K.KIT.uiGreen, h: 16 }]);
+  } else {
+    // chốt thổi nồng độ giữa đường: xe CSGT + cảnh sát đứng chờ tại beacon đỏ
+    const c0 = K.dryPoint(s.x + (hp.x - s.x) * 0.5, s.z + (hp.z - s.z) * 0.5);
+    const cp = K.snapPoint(c0.x, c0.z);
+    st.cp = cp;
+    st.police = K.makePoliceCar();
+    K.addProp(st.police, cp.x, cp.z);
+    st.officer = K.makeNpc(K.KIT.police);
+    K.addProp(st.officer, cp.x + 2.4, cp.z + 1.6);
+    st.mine.push(st.police, st.officer);
+    K.toast('Tự lái về Nhà Minh — để ý beacon đỏ: chốt thổi nồng độ giữa đường.', 'Drive home — the red beacon marks the breathalyser checkpoint.', '#ff4d6d');
+    K.setBeacon([
+      { x: cp.x, z: cp.z, color: K.KIT.uiRed, h: 16 },
+      { x: hp.x, z: hp.z, color: K.KIT.uiGreen, h: 20 },
+    ]);
+  }
+}
+function tickHome(h, st, def, K) {
+  const P = def.params;
+  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
+  if (K.dead()) return;
+  if (st.phase === 'ask') {
+    st.waitT += h;
+    if (!st.asking && st.waitT >= P.askDelay) askHome(st, def, K);
+    return;
+  }
+  if (st.phase === 'om') {
+    st.routeT += h;
+    if (st.routeT >= P.timeCall) { K.fail(); return; } // anh tài không chờ vô hạn
+    if (st.driver && K.dist(st.driver.position.x, st.driver.position.z) <= P.omR) {
+      st.phase = 'board';
+      K.talk([
+        { sp: '', vi: 'Minh ra tới chỗ anh xe ôm. Anh ta nhìn Minh một cái, rồi nhìn cái xe của Minh:' },
+        { sp: 'Anh xe ôm', vi: 'Say thế này thì đừng mơ tự lái. Lên xe chú — về thẳng tới cửa nhà.' },
+      ], { after: () => {
+        st.phase = 'ride'; st.routeT = 0; st.rideStep = 0;
+        K.toast('Lên xe ôm — nhắm mắt, thuận chiều gió.', 'Hop on the xe om — hold on tight.', '#ffd166');
+        K.setBeacon([{ x: st.homePt.x, z: st.homePt.z, color: K.KIT.uiGreen, h: 20 }]);
+      } });
+    }
+    return;
+  }
+  if (st.phase === 'board') return; // đang nói chuyện với anh tài
+  if (st.phase === 'ride') {
+    st.routeT += h;
+    if (st.rideStep === 0 && st.routeT >= 3) {
+      st.rideStep = 1;
+      K.toast('Xe ôm len qua những con phố, đèn neon hết chỗ này đến chỗ khác...', 'The xe om weaves through streets of neon...', '#ffd166');
+    } else if (st.rideStep === 1 && st.routeT >= 6) {
+      st.rideStep = 2;
+      K.toast('Gió đêm thốc vào mặt — tỉnh được một nửa. Cảm ơn anh tài.', 'Night wind — half sober. Thanks, driver.', '#ffd166');
+    }
+    if (st.routeT >= P.rideT) {
+      st.phase = 'home';
+      // về tới cửa: player.teleport lo cả trường hợp đang cưỡi xe (resetMotion)
+      const pl = K.ctx.player;
+      if (pl && typeof pl.teleport === 'function') pl.teleport(st.homePt.x, st.homePt.z, 0);
+      K.talk([
+        { sp: '', vi: 'Xe ôm dừng trước cửa Nhà Minh. Anh tài quay sang:' },
+        { sp: 'Anh xe ôm', vi: 'Tới rồi. Đâu, ' + dong(P.omFee) + '. Uống quá mức thì cứ gọi — xe ôm chạy cả đêm.' },
+      ], { after: () => {
+        K.addMoney(-P.omFee);
+        K.toast('Trả tiền xe: ' + dong(P.omFee) + 'đ. Về đến nhà rồi.', 'Xe om fare paid — home safe.', '#8aff6a');
+        K.succeed(null, {
+          success: [
+            { sp: '', vi: 'Minh về tới nhà trên xe ôm anh tài — ' + dong(P.omFee) + ' tiền xe, nhưng người vẫn còn nguyên.' },
+            { sp: 'Anh xe ôm', vi: 'Lần sau uống quá mức thì cứ gọi tôi — xe ôm chạy cả đêm.' },
+          ],
+          joke: 'Về nhà bằng xe ôm: ' + dong(P.omFee) + ' một chuyến — rẻ hơn một đêm ghi sổ anh Phong.',
+          captions: [CAPS25[0]],
+        });
+      } });
+    }
+    return;
+  }
+  if (st.phase === 'walk') {
+    if (K.onScooter()) {
+      // dắt bộ mà còn ngồi trên xe thì chưa gọi là dắt bộ
+      st.hintT += h;
+      if (st.hintT >= 4) {
+        st.hintT = 0;
+        K.toast('Dắt bộ là bỏ xe lại mà bộ — xuống xe đã.', 'Walking means walking — dismount first.', '#ff4d6d');
+      }
+      return; // đồng bộ: ngồi trên xe thì chưa tính là đi bộ
+    }
+    st.hintT = 0;
+    st.routeT += h;
+    if (st.routeT >= P.timeWalk) { K.fail(); return; } // lạc mãi trong phố quen
+    // hết cột mốc + về tới cửa => Mẹ mở cửa, câu hài "Đi tập thể dục à con?"
+    if (st.wp >= st.wps.length && K.dist(st.homePt.x, st.homePt.z) <= P.homeR) {
+      st.phase = 'home';
+      K.setBeacon([]);
+      K.talk([
+        { sp: '', vi: '4 giờ sáng. Minh dắt bộ về tới cửa, cả người mùi nước đá và men bia. Mẹ mở cửa, nhìn từ đầu đến chân:' },
+        { sp: 'Mẹ', vi: 'Đi tập thể dục à con?' },
+        { sp: 'Minh', vi: 'Vâng mẹ... con tập thể dục... về.' },
+        { sp: 'Mẹ', vi: 'Tập thể dục kiểu gì mà 4 giờ sáng mới về. Vào nhà ngủ đi.' },
+      ], { after: () => {
+        K.succeed(null, {
+          success: [
+            { sp: '', vi: 'Minh vào nhà, ngủ thẳng cẳng. Sức khỏe là vàng — mà vàng quá thì để sáng mai tính.' },
+            { sp: 'Mẹ', vi: 'Lần sau tập thể dục... gọi cả nhà theo với.' },
+          ],
+          joke: 'Dắt bộ 6 cây số về nhà: sức khỏe là vàng, nhưng 4 giờ sáng thì... cứ để mẹ lo.',
+          captions: [CAPS25[1]],
+        });
+      } });
+      return;
+    }
+    if (st.wp < st.wps.length) {
+      const wp0 = st.wps[st.wp];
+      if (K.dist(wp0.x, wp0.z) <= P.wpR) {
+        st.wp++;
+        if (st.wp < st.wps.length) {
+          K.toast('Cột mốc ' + st.wp + '/' + st.wps.length + ' — còn ' + (st.wps.length - st.wp) + ', đi tiếp cho tỉnh.', 'Marker ' + st.wp + '/' + st.wps.length + ' — keep walking it off.', '#8aff6a');
+        } else {
+          K.toast('Hết cột mốc — nhà Minh ngay trước mắt rồi.', 'Last marker — home is right ahead.', '#8aff6a');
+        }
+        const nt = st.wp < st.wps.length ? st.wps[st.wp] : st.homePt;
+        K.setBeacon([{ x: nt.x, z: nt.z, color: K.KIT.uiGreen, h: st.wp < st.wps.length ? 16 : 20 }]);
+      }
+    }
+    return;
+  }
+  if (st.phase === 'drive') {
+    if (!K.onScooter()) {
+      st.hintT += h;
+      if (st.hintT >= 4) {
+        st.hintT = 0;
+        K.toast('Chọn tự lái mà đang đứng bộ thì chưa tự lái được — lấy xe đã.', 'You picked driving but you are on foot — get the scooter.', '#ff4d6d');
+      }
+      return; // bỏ xe thì đồng hồ tạm dừng — tha cho người say
+    }
+    st.hintT = 0;
+    st.routeT += h;
+    if (st.routeT >= P.timeDrive) { K.fail(); return; } // say tới mức lạc luôn
+    // tới chốt: thổi nồng độ, phạt, ghi sổ 'drunk' — nhưng vẫn cho về tiếp
+    if (!st.caught && st.cp && K.dist(st.cp.x, st.cp.z) <= P.cpR) {
+      st.caught = true;
+      K.addMoney(-P.fine);
+      K.hoso('Uống bia rồi mà vẫn tự lái xe về nhà', 'Drove myself home after drinking', 'drunk');
+      K.setBeacon([{ x: st.homePt.x, z: st.homePt.z, color: K.KIT.uiGreen, h: 20 }]);
+      K.talk([
+        { sp: '', vi: 'Chốt thổi nồng độ. Anh CSGT vẫy Minh lại gần, rồi đưa cái máy ra:' },
+        { sp: 'Anh CSGT', vi: 'Uống bia rồi mà vẫn tự lái? Thổi vào đây...' },
+        { sp: '', vi: 'Minh thổi. Máy kêu tít một tiếng. Anh CSGT im lặng ba giây:' },
+        { sp: 'Anh CSGT', vi: 'Mời đồng chí lên phường uống chén trà đã.' },
+      ], { after: () => {
+        K.toast('Bị chốt thổi nồng độ gọi: mất ' + dong(P.fine) + 'đ, ghi sổ anh Phong. Nhưng vẫn phải về tới nhà.', 'Caught at the breathalyser: fine ' + dong(P.fine) + 'k and a line in anh Phong\'s ledger — still heading home.', '#ff4d6d');
+      } });
+    }
+    // về tới cửa nhà thì xong — trót lọt hay bị bắt cũng phải về tới nhà
+    if (K.dist(st.homePt.x, st.homePt.z) <= P.homeR) {
+      st.phase = 'home';
+      K.setBeacon([]);
+      K.succeed(null, {
+        success: st.caught ? [
+          { sp: '', vi: 'Chốt thổi xong, Minh vẫn còn xe, vẫn còn người — chỉ có ví là nhẹ hơn ' + dong(P.fine) + 'đ.' },
+          { sp: '', vi: '(Anh Phong ghi sổ: "Uống bia rồi mà vẫn tự lái." — và mời một chén trà phường.)' },
+        ] : [
+          { sp: '', vi: 'Trơn tru qua hết cung đường — đêm nay không chốt nào gọi tên Minh.' },
+          { sp: '', vi: 'Minh gửi xe trước cửa Nhà Minh, tự nhủ: lần sau không bao giờ tự lái nữa.' },
+        ],
+        joke: st.caught
+          ? 'Tự lái sau khi dzô: hoặc trót lọt, hoặc một chén trà miễn phí ở phường.'
+          : 'Tự lái sau khi dzô mà trót lọt — đêm nay vận may ngồi sau xe mình.',
+        captions: [CAPS25[2]],
+      });
+    }
+    return;
+  }
+  if (st.phase === 'home') return; // đã succeed — chờ khung dọn dẹp
+}
+function hudHome(st, def, en) {
+  const P = def.params;
+  if (st.phase === 'om') {
+    const left = Math.ceil(Math.max(0, P.timeCall - st.routeT));
+    return {
+      prog: en
+        ? 'Call the xe om — find the driver (gold beacon, ' + left + 's left)'
+        : 'Gọi xe ôm — tìm anh tài (beacon vàng, còn ' + left + 's)',
+      bar: Math.max(0, 1 - st.routeT / P.timeCall),
+    };
+  }
+  if (st.phase === 'board') return { prog: en ? 'Talk to the driver...' : 'Đang nói chuyện với anh tài...', bar: 1 };
+  if (st.phase === 'ride') {
+    return {
+      prog: en ? 'Riding home on the xe om...' : 'Đang về trên xe ôm — nhắm mắt, thuận chiều gió...',
+      bar: Math.max(0, 1 - st.routeT / P.rideT),
+    };
+  }
+  if (st.phase === 'walk') {
+    const left = Math.ceil(Math.max(0, P.timeWalk - st.routeT));
+    return {
+      prog: en
+        ? 'Walk home: marker ' + Math.min(st.wp, st.wps.length) + '/' + st.wps.length + ' (' + left + 's left)'
+        : 'Dắt bộ về: cột mốc ' + Math.min(st.wp, st.wps.length) + '/' + st.wps.length + ' (còn ' + left + 's)',
+      bar: Math.max(0, 1 - st.routeT / P.timeWalk),
+    };
+  }
+  if (st.phase === 'drive') {
+    const left = Math.ceil(Math.max(0, P.timeDrive - st.routeT));
+    return {
+      prog: en
+        ? (st.caught ? 'Fine paid — drive home (green beacon)' : 'Drive home — mind the breathalyser checkpoint (' + left + 's left)')
+        : (st.caught ? 'Đã đóng phạt — cứ thế về nhà (beacon xanh)' : 'Tự lái về — để ý chốt thổi nồng độ (còn ' + left + 's)'),
+      bar: Math.max(0, 1 - st.routeT / P.timeDrive),
+    };
+  }
+  if (st.phase === 'home') return { prog: en ? 'Home.' : 'Về tới nhà.', bar: 1 };
+  return {
+    prog: en ? 'Too drunk to route — pick how to get home (Q to talk)' : 'Say không biết đường — chọn cách về nhà (Q để nói chuyện)',
+    bar: st.pick ? 1 : 0.4,
+  };
+}
+function keyHome(e, st, def, K) {
+  if (!e || e.repeat) return false;
+  // fallback số: nếu hộp thoại chọn đường bị đóng mất mà vẫn chờ chọn
+  if (st.phase === 'ask' && st.asking && Array.isArray(st.optsNow)) {
+    const d = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
+    if (d >= 0 && d < st.optsNow.length) { homePicked(st, def, K, st.optsNow[d]); return true; }
+  }
+  return false;
+}
+function endHome(st, def, K) {
+  clearMine(st);
+  st.driver = null; st.ride = null; st.police = null; st.officer = null;
+  st.wps = []; st.cp = null;
+}
+
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
   ch5_dzo: { init: initDzo, tick: tickDzo, hud: hudDzo, key: keyDzo, end: endDzo },
   ch5_bet: { init: initBet, tick: tickBet, hud: hudBet, key: keyBet, end: endBet },
   ch5_de: { init: initDe, tick: tickDe, hud: hudDe, key: keyDe, end: endDe },
   ch5_lao: { init: initLao, tick: tickLao, hud: hudLao, key: keyLao, end: endLao },
+  ch5_home: { init: initHome, tick: tickHome, hud: hudHome, key: keyHome, end: endHome },
 };
 
 // ------------------------------------------------------------------ CHAPTER
-const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
-
 export const CHAPTER = {
   id: 5,
   title: 'Chương 5 — Bia hơi & tệ nạn',
@@ -740,6 +1039,45 @@ export const CHAPTER = {
         CAP('Một hơi thuốc lào, thấy cả Hà Nội quay.', '@tung_bocdau', 'quay thế mới gọi là drift'),
         CAP('Tôi nằm mệt mỏi sau một ngày... nằm.', '@baTu_nuocche', 'dậy trả tiền điếu cày'),
       ],
+    },
+    {
+      id: 'ch5m25', num: 25, title: 'Về nhà an toàn', type: 'ch5_home', reward: 50000,
+      giver: {
+        name: 'Béo (bia hơi Tạ Hiện)', short: 'Béo',
+        where: { vi: 'Bia hơi Tạ Hiện, sau ca dzô', en: 'Ta Hien beer street, after the chugging session' },
+        spot: 'tahien',
+        objVi: 'Tìm Béo — bia hơi Tạ Hiện (Q để nói chuyện)',
+        objEn: 'Find Beo — Ta Hien beer street (Q to talk)',
+      },
+      intro: [
+        { sp: 'Béo', vi: 'Này Minh — nhìn mặt kìa. Say tới mức này rồi, về kiểu gì đây?' },
+        { sp: 'Minh', vi: 'Tự lái xe về. Nhanh... chắc là nhanh.' },
+        { sp: 'Béo', vi: 'Từ bia hơi Tạ Hiện về tới nhà mà không ghé phường — ca khó đó. Thôi, chọn đi cho tôi còn về.' },
+      ],
+      objective: {
+        vi: 'Hết ca dzô, say không biết đường nữa. Nói chuyện với Béo rồi chọn cách về: gọi xe ôm (trả phí, nhàn nhất), dắt bộ (tỉnh rượu dần, phải đi hết các cột mốc), hoặc tự lái — nhanh nhất nhưng có chốt thổi nồng độ giữa đường: bị bắt là mất tiền và ghi sổ anh Phong, mà vẫn phải về tới nhà mới xong nhiệm vụ.',
+        en: 'The chug session is over and you are too drunk to route. Talk to Beo and pick how to get home: call a xe om (paid, easiest), walk it off (sober up gradually — hit every marker), or drive yourself — fastest, but there is a breathalyser checkpoint en route: getting caught costs money and a line in anh Phong\'s ledger, and you still have to make it home.',
+      },
+      params: {
+        askDelay: 0.8, timeCall: 240, timeWalk: 360, timeDrive: 240,
+        rideT: 9, omR: 7, wpR: 12, cpR: 22, homeR: 14,
+        omFee: 30000, fine: 100000,
+        choices: [
+          { vi: 'Gọi xe ôm — trả phí, về tới nhà không cần tỉnh táo', route: 'om' },
+          { vi: 'Dắt bộ về — tỉnh rượu dần, sức khỏe là vàng', route: 'walk' },
+          { vi: 'Tự lái — nhanh nhất, nhưng có chốt thổi nồng độ', route: 'drive' },
+        ],
+      },
+      // fallback — mỗi kiểu về đều succeed bằng success/joke/captions riêng (xem tickHome)
+      success: [
+        { sp: '', vi: 'Minh về tới nhà an toàn — bằng cách nào thì cũng là về.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Nửa đêm qua, Minh vẫn chưa về tới nhà — có khi về nhầm phố nào đó rồi.' },
+        { sp: 'Béo', vi: 'Đã bảo là chọn xe ôm mà. Để tao gọi taxi nhé?' },
+      ],
+      joke: 'Về nhà an toàn: xe ôm tốn tiền, dắt bộ tốn sức, tự lái thì... tốn thêm một chén trà phường.',
+      captions: [CAPS25[0], CAPS25[1], CAPS25[2]],
     },
   ],
 };
