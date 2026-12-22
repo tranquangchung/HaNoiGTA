@@ -315,11 +315,15 @@ export function create(ctx) {
         }
       }
       if (!found) return null;
+      // LOI #47: chỉ reverse chuỗi node — trước đây pts.reverse() lật luôn điểm người
+      // chơi (push đầu mảng) xuống gần đích, vẽ thêm nét dest→player→dest cắt khối nhà
       const pts = [{ x: ax, z: az }];
       if (s !== t) {
-        for (let u = t; u >= 0 && u !== s; u = from[u]) pts.push({ x: N[u].x, z: N[u].z });
-        pts.push({ x: N[s].x, z: N[s].z });
-        pts.reverse();
+        const chain = [];
+        for (let u = t; u >= 0 && u !== s; u = from[u]) chain.push({ x: N[u].x, z: N[u].z });
+        chain.push({ x: N[s].x, z: N[s].z });
+        chain.reverse();
+        for (let i = 0; i < chain.length; i++) pts.push(chain[i]);
       }
       pts.push({ x: bx, z: bz });
       routeMs = performance.now() - t0;
@@ -2009,6 +2013,8 @@ export function create(ctx) {
         // LOI #40: đích + route hiện hành cho automated test (headless chạy được)
         dest: destOn ? { x: destX, z: destZ, label: destLabel, d: Math.round(destD), inView: destInView } : null,
         routeN, routeMs: Math.round(routeMs * 10) / 10,
+        // LOI #47: toạ độ tuyến (world, 0.1 m) để test kiểm tra tuyến bám đường phố
+        route: routePts ? routePts.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10]) : null,
         obj: phase === 'idle' && giverDef ? giverObjLine() : null,
         ending: !!save.ending,
         // thoại của hộp thoại cuối cùng đã mở (headless smoke đọc được nội dung)
