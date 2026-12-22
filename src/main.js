@@ -467,15 +467,120 @@ function step(h) {
     if (v && ctx.audio) ctx.audio.engine(v.type, v.state ? v.state.speed : 0, i.f || 0);
   } else if (ctx.audio) ctx.audio.stopEngine();
 }
+// ---------------- render interpolation (Q4 item 6) ----------------
+// Physics stays fixed 60 Hz; rendering interpolates between the last two
+// steps so 120/144 Hz displays and hitches stop strobing the player, the
+// ridden vehicle, police chasers and instanced traffic. Gaffer "Fix Your
+// Timestep": render at p0+(p1-p0)*alpha, alpha = leftover accumulator / H.
+// Headless harnesses (__step/__demoStep only, never frame()) never touch
+// this: traffic keeps renderAlpha=1 and the camera reads state.x/z because
+// rx/rz stay undefined there.
+const irp = [];
+const irpWant = [];
+const IRP_EMPTY = [];
+let irpVeh = null;
+function irpAdd(o) {
+  const e = {
+    o,
+    p0: new THREE.Vector3(), p1: new THREE.Vector3(),
+    q0: new THREE.Quaternion(), q1: new THREE.Quaternion(),
+  };
+  e.p0.copy(o.position); e.p1.copy(o.position);
+  e.q0.copy(o.quaternion); e.q1.copy(o.quaternion);
+  irp.push(e);
+}
+function irpSync() {
+  const pl = ctx.player;
+  if (!pl) return;
+  irpWant.length = 0;
+  if (pl.group) irpWant.push(pl.group);
+  const vs = (pl.state && !pl.state.onFoot && pl.state.vehicle) ? pl.state.vehicle : null;
+  if (vs && vs.group && vs.group.isObject3D) irpWant.push(vs.group);
+  const ch = (ctx.police && ctx.police._chasers) || IRP_EMPTY;
+  for (let i = 0; i < ch.length; i++) {
+    const g = ch[i] && ch[i].group;
+    if (g && g.isObject3D) irpWant.push(g);
+  }
+  irpVeh = null;
+  for (let i = irp.length - 1; i >= 0; i--) { // drop entries no longer wanted
+    const e = irp[i];
+    let keep = false;
+    for (let j = 0; j < irpWant.length; j++) {
+      if (irpWant[j] === e.o) {
+        keep = true;
+        if (vs && e.o === vs.group) irpVeh = e;
+        break;
+      }
+    }
+    if (!keep) irp.splice(i, 1);
+  }
+  for (let j = 0; j < irpWant.length; j++) { // add missing; p0=p1=current so
+    let found = false;                       // a fresh entry never smears
+    for (let i = 0; i < irp.length; i++) if (irp[i].o === irpWant[j]) { found = true; break; }
+    if (!found) irpAdd(irpWant[j]);
+  }
+}
+function irpRestore() { // undo last frame's interpolated write before substeps
+  for (let i = 0; i < irp.length; i++) {
+    const e = irp[i];
+    e.o.position.copy(e.p1); e.o.quaternion.copy(e.q1);
+  }
+}
+function irpSnapPrev() {
+  for (let i = 0; i < irp.length; i++) {
+    const e = irp[i];
+    e.p0.copy(e.o.position); e.q0.copy(e.o.quaternion);
+  }
+}
+function irpSnapCur() {
+  for (let i = 0; i < irp.length; i++) {
+    const e = irp[i];
+    e.p1.copy(e.o.position); e.q1.copy(e.o.quaternion);
+  }
+}
+function irpApply(a) {
+  for (let i = 0; i < irp.length; i++) {
+    const e = irp[i];
+    // teleport guard: max legit per-step motion is ~0.42 m (25 m/s vehicle);
+    // a >5 m jump is a teleport/respawn -> snap, never smear across the map
+    if (e.p0.distanceToSquared(e.p1) > 25) e.o.position.copy(e.p1);
+    else e.o.position.lerpVectors(e.p0, e.p1, a);
+    e.o.quaternion.slerpQuaternions(e.q0, e.q1, a);
+  }
+  const pl = ctx.player;
+  if (pl && pl.state) {
+    // camera reads rx/rz (30_player.js) so it rides the SAME smoothed anchor
+    // as the mesh: vehicle group while riding, body group on foot (both are
+    // written absolutely per step, so x/z equals physics state exactly)
+    const g = (irpVeh && !pl.state.onFoot) ? irpVeh.o : pl.group;
+    pl.state.rx = g.position.x;
+    pl.state.rz = g.position.z;
+  }
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (!state.paused) {
+    irpSync();
     acc += dt;
     let n = 0;
-    while (acc >= H && n < 4) { step(H); acc -= H; n++; }
-    if (n === 4) acc = 0;
+    while (acc >= H && n < 4) {
+      if (n === 0) irpRestore(); // objects still hold last frame's render pose
+      irpSnapPrev();             // p0 = physics pose before this substep
+      step(H);
+      acc -= H; n++;
+    }
+    // was `if (n === 4) acc = 0` -- overload frames threw the whole leftover
+    // away (probe 2026-12-22: 250 ms hitches simulated 2.32 s of 3.50 s wall,
+    // ratio 0.662). Now the debt is capped at one step and repaid next frame.
+    if (acc > H) acc = H;
+    if (n > 0) irpSnapCur();
+    const alpha = Math.min(1, acc / H);
+    irpApply(alpha);
+    if (ctx.traffic && ctx.traffic.write) {
+      ctx.traffic.write(ctx.player ? ctx.player.state : null, alpha);
+    }
   }
   if (ctx.freeCam && ctx.freeCam.p && ctx.freeCam.l) { // cinematic override for shots/capture
     camera.position.set(ctx.freeCam.p[0], ctx.freeCam.p[1], ctx.freeCam.p[2]);
