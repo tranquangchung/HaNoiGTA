@@ -344,20 +344,26 @@ export function setKnockables(k) { _knock = k; }
 export function liveVehicles() { return _live.slice(); }
 
 // ---- shared impact consequences -------------------------------------------
-// kind: 'ped' | 'vehicle' | 'wall' | 'prop'. ctx = GH (state/police/audio).
+// kind: 'ped' | 'vehicle' | 'wall' | 'prop' | 'train'. ctx = GH (state/police/audio).
 // ps = the PLAYER state (carries health). Throttled so one crash is not
 // triple-counted when several systems report the same hit in one frame.
+// fault: 'npc' | 'player' (LOI #53) — who caused the hit. Only the traffic-
+// stream site in 25_traffic.js ever sets 'npc' (an NPC closing on the player
+// faster than the player closes back); every other writer leaves info.fault
+// unset ⇒ 'player'. Recorded on state.impact for law missions to consume
+// (ch10 m47 excuses NPC-fault hits); camera/health/heat ignore it.
 export function applyImpact(ctx, ps, info) {
   if (!ctx || !info) return;
   const speed = info.speed || 0;
   if (speed <= 1.0) return;                 // brushing contact: no consequence
   const kind = info.kind || 'wall';
+  const fault = info.fault === 'npc' ? 'npc' : 'player';
   const st = ctx.state;
   const now = (st && typeof st.t === 'number') ? st.t : 0;
   if (st && now - (st._lastImpactT === undefined ? -9 : st._lastImpactT) < 0.12) return;
   if (st) st._lastImpactT = now;
   // camera-shake CONTRACT — the camera module consumes this; we never shake here
-  if (st) st.impact = { t: now, speed, x: info.x, z: info.z, kind };
+  if (st) st.impact = { t: now, speed, x: info.x, z: info.z, kind, fault };
   // train = instant death (user 2026-12-09: "tàu đâm không chết" — trains used
   // to have NO player collision; 25_traffic.js now reports kind:'train')
   // health loss on heavy impacts (player is the crasher; peds are the victims)
