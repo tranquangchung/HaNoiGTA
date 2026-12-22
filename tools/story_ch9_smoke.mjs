@@ -668,8 +668,17 @@ section('4. mission 44 — Người phản bội: WIN (đi bộ nấp sau quán,
   const P = W.def.params;
   ok(P.time === 150 && st.time === 150, 'time = 150s');
   ok(st.hold === 0 && st.seen === 0, 'hold/seen ban đầu = 0');
-  // q = spot+(34,18) = (553,-261); eave = NAM quán; Tùng Xích = BẮC quán
-  ok(st.q.x === 553 && st.q.z === -261, 'quán hẻm (dryPoint) = spot+(34,18)');
+  // q = snapPoint(dryPoint(spot+(34,18))): fake K mac dinh snapPoint là danh
+  // tính => q = (553,-261); thegioi co duong that thi q dat DUNG nút đường.
+  ok(st.q.x === 553 && st.q.z === -261, 'quán hẻm = snapPoint(dryPoint(spot+(34,18)))');
+  {
+    const Wn = makeWorld({ nodeSnap: true });
+    const sn = mod.SPOTS.nghelo(Wn.city, Wn.LAYOUT);
+    const stn = begin(Wn, 'ch9_listen', sn);
+    const near = Wn.city.roads.nodes.some((n) => n.x === stn.q.x && n.z === stn.q.z);
+    ok(near, 'ban do co duong: quán hẻm dat đúng một nút đường (city test reachable)');
+    Wn.cur.end(stn, Wn.def, Wn.K);
+  }
   ok(st.eave.z - st.q.z > 0 && st.tung.z - st.q.z < 0, 'điểm nghe ở NAM quán, Tùng Xích ở BẮC quán');
   ok(st.watches.length === 2, '2 tên canh đường tuần tra');
   ok(W.props.length === 4, 'NPC Lan + Tùng Xích + 2 tên canh (geometry mới => K.addProp)');

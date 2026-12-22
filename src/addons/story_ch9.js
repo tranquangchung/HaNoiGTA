@@ -850,9 +850,12 @@ export const TYPES = {
       st.cool = -99;  // global cooldown sau khi bị nhìn thấy (P.spotCool giây)
       st.gagT = -99;  // thoại điện thoại của Tùng Xích (mỗi 11 giây một câu)
       st.rideT = -99; // throttle toast "máy nổ to quá"
-      // Quán hẻm: bàn + mái che đỏ đặt bằng dryPoint; mái chắn tầm nhìn tên
-      // canh đường — geometry riêng → st.mine, end() dọn bằng clearMine.
-      const q = K.dryPoint(spot.x + 34, spot.z + 18);
+      // Quán hẻm: bàn + mái che đỏ đặt bằng dryPoint rồi SNAP về nút đường — đích
+      // phải tới được bằng đường thật (city test). Mọi geometry quanh quán (điểm
+      // nghe, Tùng Xích, vòng tuần tra) đều tương đối q nên snap không phá công
+      // thức chắn tầm nhìn. Geometry riêng → st.mine, end() dọn bằng clearMine.
+      const dp = K.dryPoint(spot.x + 34, spot.z + 18);
+      const q = K.snapPoint(dp.x, dp.z);
       st.q = q;
       const g = new K.THREE.Group();
       g.add(blk(K, 0x8a5a2b, 2.2, 0.1, 1.1, 0, 0.76, 0));        // mặt bàn
