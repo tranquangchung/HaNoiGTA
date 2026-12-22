@@ -502,10 +502,10 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Cứu được cái nào thì cái đó còn — mà không cứu kịp gì hết thì mất trắng, anh ơi.' },
       ],
       objective: {
-        vi: 'Cứu đúng MỘT trong ba thứ ở phố cổ trước khi hết 120 giây — chạm beacon của điểm đó là cứu được. Không cứu kịp gì là mất trắng.',
-        en: 'Save only ONE of three things in the Old Quarter before the 120 seconds run out — reach its beacon to save it. Save nothing and you lose everything.',
+        vi: 'Cứu đúng MỘT trong ba thứ ở phố cổ trước khi hết 150 giây — chạm beacon của điểm đó là cứu được. Không cứu kịp gì là mất trắng.',
+        en: 'Save only ONE of three things in the Old Quarter before the 150 seconds run out — reach its beacon to save it. Save nothing and you lose everything.',
       },
-      params: { time: 120, reachR: 6, pondR: 24 },
+      params: { time: 150, reachR: 6, pondR: 24 },
       success: [
         { sp: 'Béo', vi: 'Còn người còn của — nhưng cái nịt của em thì hết thật rồi anh.' },
       ],
@@ -536,11 +536,12 @@ export const SPOTS = {
   // quán nằm sâu hơn ~34 m so với điểm gặp của Lan.
   nghelo: areaSpot('oqCenter', -80, 60, 'quán hẻm', { x: 599, z: -339 }),
   // Lô đất "view hồ" hóa ra là ao cá — rìa đông khu đô thị mới
-  // (pois.modern {x:690,z:700}), trong dải đất san lấp, cách lõi ~90 m.
-  // Offset (90,0) rơi ĐÚNG nút đường trống (780,700); offset cũ (30,80) snap về
-  // nút (780,760) nằm TRONG collider tòa nhà (probe bản đồ thật) — điểm meet
-  // phải đứng trên đường trống.
-  lodat: areaSpot('modern', 90, 0, 'lô đất ven đô', { x: 690, z: 700 }),
+  // (pois.modern {x:690,z:700}), trong dải đất san lấp. Offset (90,-240) rơi
+  // ĐÚNG nút đường trống (780,460) trên trục ngang phía nam Phố Cổ. Vị trí cũ
+  // (780,700) nằm trong túi đất phía nam: cạnh duy nhất thoát khỏi túi,
+  // (780,580)→(780,460), xuyên qua collider tòa nhà 2636 (probe bản đồ thật)
+  // nên xe không bao giờ ra khỏi túi — điểm meet phải đứng trên đường trống.
+  lodat: areaSpot('modern', 90, -240, 'lô đất ven đô', { x: 690, z: 700 }),
 };
 
 // Lời thoại thành công của nhiệm vụ 45, theo thứ đã cứu được
@@ -998,11 +999,11 @@ export const TYPES = {
       st.beo = { x: spot.x + 1.5, z: spot.z - 1.0 };
       K.addProp(K.makeNpc(0xffb84d, null), st.beo.x, st.beo.z);
       // Ba điểm cứu nằm ở BA GÓC PHỐ CỔ (tọa độ tuyệt đối, snap về nút đường) —
-      // cách lô đất mỗi nơi gần km, 120 giây chỉ đủ cho MỘT điểm.
+      // cách lô đất từ vài trăm mét tới hơn km, 150 giây chỉ đủ cho MỘT điểm.
       const plan = [
         { kind: 'quan', label: 'quán nước', en: 'the drinks stand', x: 460, z: -300 },
         { kind: 'xe', label: 'cái xe', en: 'the scooter', x: 640, z: -460 },
-        { kind: 'lan', label: 'tình bạn với Lan', en: 'your friendship with Lan', x: 760, z: -140 },
+        { kind: 'lan', label: 'tình bạn với Lan', en: 'your friendship with Lan', x: 754, z: -122 },
       ];
       st.targets = plan.map((m) => {
         const p = K.snapPoint(m.x, m.z);
