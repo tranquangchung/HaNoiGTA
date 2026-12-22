@@ -1,0 +1,225 @@
+// tools/story_ch2_smoke.mjs — smoke test gameplay Chương 2 (mỗi nhiệm vụ một khối test).
+// Chạy: node tools/story_ch2_smoke.mjs   (node v16, không cần DOM)
+//
+// Cùng cách với story_frame_smoke.mjs: copy nguồn ra temp dạng .mjs, THREE mock,
+// ctx giả tất định (không roads/waterAt → toạ độ identity). Mỗi assert đều biết
+// FAIL khi logic sai (ví dụ: tick tự cộng st.t lại → assert t chỉ chạy một lần fail).
+// Chưa phủ: hud vẽ thật, thoại/choice DOM — cần trình duyệt.
+import assert from 'assert';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import path from 'path';
+import { fileURLToPath, pathToFileURL } from 'url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const FILES = [
+  ['src/addons/story.js', 'story.mjs'],
+  ['src/addons/story_data.js', 'story_data.mjs'],
+  ['src/addons/story_ch2.js', 'story_ch2.mjs'],
+  ['src/core/00_const.js', '00_const.mjs'],
+];
+
+const tmp = mkdtempSync(path.join(tmpdir(), 'story-ch2-smoke-'));
+let failed = 0;
+let passed = 0;
+
+try {
+  for (const [rel, out] of FILES) {
+    const src = readFileSync(path.join(ROOT, rel), 'utf8');
+    const fixed = src.replace(/from\s+'([^']+)'/g, (m, spec) => {
+      const base = path.basename(spec).replace(/\.js$/, '.mjs');
+      return "from './" + base + "'";
+    });
+    writeFileSync(path.join(tmp, out), fixed);
+  }
+
+  // ---- THREE mock (giống story_frame_smoke.mjs) ----
+  const threeCache = new Map();
+  function mockNode(name) {
+    const n = {
+      isMock: name,
+      position: {
+        x: 0, y: 0, z: 0,
+        set(x, y, z) { n.position.x = x; n.position.y = y; n.position.z = z; },
+      },
+      rotation: { x: 0, y: 0, z: 0 },
+      scale: { x: 1, y: 1, z: 1 },
+      children: [],
+      userData: {},
+      add(...cs) { for (const c of cs) n.children.push(c); return n; },
+      remove(c) { const i = n.children.indexOf(c); if (i >= 0) n.children.splice(i, 1); return n; },
+      traverse(cb) { cb(n); for (const c of n.children) { if (c && c.traverse) c.traverse(cb); } },
+      geometry: { dispose() {} },
+      material: { dispose() {} },
+    };
+    return n;
+  }
+  const THREE = new Proxy({ AdditiveBlending: 2, NormalBlending: 1, sRGBEncoding: 3001 }, {
+    get(t, k) {
+      if (k in t) return t[k];
+      if (typeof k === 'string' && /^[A-Z]/.test(k)) {
+        if (!threeCache.has(k)) threeCache.set(k, function MockCls() { return mockNode(k); });
+        return threeCache.get(k);
+      }
+      return undefined;
+    },
+  });
+
+  function makeCtx() {
+    const ctx = {
+      THREE,
+      scene: {
+        adds: [], removes: [],
+        add(o) { ctx.scene.adds.push(o); },
+        remove(o) { ctx.scene.removes.push(o); },
+      },
+      city: {
+        pois: {
+          oqCenter: { x: 599, z: -339 },
+          lake: { x: 0, z: 0, rx: 250, rz: 210 },
+          start: { x: 506, z: -60 },
+        },
+      },
+      player: {
+        state: { x: 506, z: -60, y: 0, heading: 0, onFoot: true, speed: 0, dead: false, vehicle: null, money: 0 },
+        camera: { yaw: 0 },
+      },
+      state: { paused: false, lang: 'vi', started: true },
+      hud: { toasts: [], toast(vi, en, col) { ctx.hud.toasts.push({ vi, en, col }); } },
+      hoso: { recs: [], add(sec, vi, en) { ctx.hoso.recs.push({ sec, vi, en }); } },
+      phay: { posts: [], post(req) { ctx.phay.posts.push(req); return true; } },
+      traffic: { lightsAt() { return null; } },
+    };
+    return ctx;
+  }
+
+  const { create } = await import(pathToFileURL(path.join(tmp, 'story.mjs')).href);
+  const ctx = makeCtx();
+  const api = create(ctx);
+  assert.ok(api, 'create(ctx) phải trả về api');
+  api.start();
+
+  const info = () => api.debug.info();
+  const lastPost = () => ctx.phay.posts[ctx.phay.posts.length - 1];
+  const finishPost = () => {
+    const p = lastPost();
+    assert.ok(p && typeof p.onDone === 'function', 'post phải có onDone');
+    p.onDone();
+  };
+  const toastCount = (vi) => ctx.hud.toasts.filter((t) => t.vi === vi).length;
+  function test(name, fn) {
+    try { fn(); passed++; console.log('PASS  ' + name); }
+    catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + (((e && e.stack) || e) + '').split('\n').slice(0, 5).join('\n      ')); }
+  }
+  // lên xe ở toạ độ cho trước (trước khi start để init đọc đúng tốc độ ban đầu)
+  function rideTo(x, z) {
+    ctx.player.state.x = x; ctx.player.state.z = z;
+    ctx.player.state.onFoot = false;
+    ctx.player.state.vehicle = { state: { speed: 0 } };
+  }
+  function onFootAt(x, z) {
+    ctx.player.state.x = x; ctx.player.state.z = z;
+    ctx.player.state.onFoot = true;
+    ctx.player.state.vehicle = null;
+    ctx.player.state.speed = 0;
+  }
+
+  // hàng Bồ trong ctx giả: oqCenter(599,-339) + (-70,+90) = (529,-249)
+  const HANG_BO = { x: 529, z: -249 };
+  // ch2m6 dest = hangbo + (dx,dz)=(150,-110) → (679,-359), không roads → identity
+  const M6_DEST = { x: 679, z: -359 };
+
+  // ================= m6 Hai tô phở (ch2_phobo) =================
+
+  test('m6 init: dest từ spot + params.dx/dz (không hard-code), beacon + 2 tô phở vào scene', () => {
+    api.debug.reset();
+    ctx.scene.adds.length = 0;
+    rideTo(HANG_BO.x, HANG_BO.z);
+    assert.strictEqual(api.debug.start('ch2m6'), true);
+    assert.strictEqual(info().phase, 'active');
+    assert.strictEqual(info().cur, 'ch2m6');
+    assert.strictEqual(api.debug.state().broth, 100, 'st.broth = params.broth0');
+    assert.strictEqual(ctx.scene.adds.length, 3, 'đúng 3 obj: beacon + 2 tô phở');
+    const near = (x, z) => ctx.scene.adds.filter((o) =>
+      o.position && Math.abs(o.position.x - x) < 0.01 && Math.abs(o.position.z - z) < 0.01).length;
+    assert.strictEqual(near(M6_DEST.x, M6_DEST.z), 2, 'beacon + tô 1 tại dest');
+    assert.strictEqual(near(M6_DEST.x + 2.2, M6_DEST.z + 1.1), 1, 'tô 2 lệch (2.2, 1.1) như thiết kế');
+  });
+
+  test('m6 chạy mượt: nước dùng không tụt, st.t chỉ khung cộng, đến nơi trên xe → thắng + tip 100000', () => {
+    api.debug.reset();
+    ctx.player.state.money = 0;
+    rideTo(HANG_BO.x, HANG_BO.z);
+    assert.strictEqual(api.debug.start('ch2m6'), true);
+    const dx = M6_DEST.x - HANG_BO.x, dz = M6_DEST.z - HANG_BO.z;
+    const len = Math.hypot(dx, dz);
+    let v = 0, ticks = 0;
+    while (info().phase === 'active' && ticks < 4000) {
+      v = Math.min(8, v + 0.1); // ga mượt: inst = 0.1/0.05 = 2 < accThresh 4.5
+      ctx.player.state.vehicle.state.speed = v;
+      const gap = Math.hypot(M6_DEST.x - ctx.player.state.x, M6_DEST.z - ctx.player.state.z);
+      const step = Math.min(v * 0.05, gap);
+      ctx.player.state.x += (dx / len) * step;
+      ctx.player.state.z += (dz / len) * step;
+      api.update(0.05);
+      ticks++;
+    }
+    assert.ok(ticks < 4000, 'phải tới nơi trong 4000 tick');
+    assert.strictEqual(info().phase, 'post', 'đến nơi trên xe → succeed');
+    assert.strictEqual(ctx.player.state.money, 100000, 'nước dùng còn 100% → tip = params.pay');
+    assert.strictEqual(lastPost().id, 'ch2m6');
+    finishPost();
+    assert.ok(info().done.indexOf('ch2m6') >= 0, 'thắng → vào done');
+    assert.strictEqual(info().phase, 'idle');
+  });
+
+  test('m6 xóc mạnh: nước dùng cạn → 0 → fail, không vào done, game không kẹt', () => {
+    api.debug.reset();
+    rideTo(HANG_BO.x, HANG_BO.z);
+    assert.strictEqual(api.debug.start('ch2m6'), true);
+    let hi = false, ticks = 0;
+    while (info().phase === 'active' && ticks < 3000) {
+      hi = !hi; // giật 0 ↔ 12 m/s mỗi tick → inst ±240 (clamp 25) → vượt ngưỡng liên tục
+      ctx.player.state.vehicle.state.speed = hi ? 12 : 0;
+      api.update(0.05);
+      ticks++;
+    }
+    assert.ok(ticks < 3000, 'xóc mạnh phải làm cạn nước dùng trong 3000 tick');
+    assert.strictEqual(info().cur, null);
+    assert.ok(info().done.indexOf('ch2m6') < 0, 'fail → KHÔNG vào done');
+    assert.strictEqual(info().phase, 'idle', 'headless: openTalk(fail, after) → idle ngay');
+    assert.ok(toastCount('Xóc quá tay — hai tô phở cạn sạch nước dùng.') > 0, 'phải có toast báo cạn nước dùng');
+    // game không kẹt
+    assert.strictEqual(api.debug.start('ch1m1'), true);
+    api.debug.reset();
+  });
+
+  test('m6 đến nơi khi ĐANG ĐI BỘ: không thắng, có toast nhắc; lên xe rồi → thắng', () => {
+    api.debug.reset();
+    ctx.player.state.money = 0;
+    onFootAt(M6_DEST.x, M6_DEST.z);
+    assert.strictEqual(api.debug.start('ch2m6'), true);
+    ctx.hud.toasts.length = 0;
+    for (let i = 0; i < 200 && info().phase === 'active'; i++) api.update(0.05);
+    assert.strictEqual(info().phase, 'active', 'đi bộ gần dest → KHÔNG được thắng');
+    const stt = api.debug.state();
+    assert.ok(Math.abs(stt.t - 10) < 0.02, 'st.t = 200×0.05 = 10 — khung cộng đúng MỘT lần (chương không cộng lại), thực tế ' + stt.t);
+    assert.ok(toastCount('Đến nơi rồi — nhưng đang đi bộ. Lên xe đã, kẻo phở nguội.') > 0,
+      'phải có toast nhắc khi đến nơi lúc đi bộ');
+    assert.strictEqual(stt.broth, 100, 'đi bộ → nước dùng không tụt');
+    // lên xe → thắng ngay tại chỗ
+    ctx.player.state.onFoot = false;
+    ctx.player.state.vehicle = { state: { speed: 0 } };
+    for (let i = 0; i < 10 && info().phase === 'active'; i++) api.update(0.05);
+    assert.strictEqual(info().phase, 'post', 'lên xe tại dest → succeed');
+    assert.strictEqual(ctx.player.state.money, 100000);
+    finishPost();
+    assert.strictEqual(info().phase, 'idle');
+  });
+
+  console.log('---');
+  console.log('KẾT QUẢ: ' + passed + ' pass, ' + failed + ' fail');
+  if (failed > 0) process.exitCode = 1;
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}

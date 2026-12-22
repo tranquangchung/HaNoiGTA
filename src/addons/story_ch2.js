@@ -360,4 +360,77 @@ export const SPOTS = {
 // Registry type của chương 2 — các nhiệm vụ 6..10 gắn vào đây
 // (mỗi type một commit, tiền tố ch2_). Khung đọc TYPES[def.type]:
 // init(st,def,spot,K) / tick(h,st,def,K) / hud(st,def,en) / key(e,st,def,K)? / end(st,def,K)?
-export const TYPES = {};
+// Lưu ý: khung (curUpd) đã tự cộng st.t mỗi tick — tick của chương KHÔNG cộng lại.
+
+// Hai tô phở đặt ở điểm trả hàng (khối đơn giản, dropProp của khung sẽ dispose).
+function addBowls(K, x, z) {
+  for (const o of [[0, 0], [2.2, 1.1]]) {
+    const g = new K.THREE.Group();
+    const bowl = new K.THREE.Mesh(
+      new K.THREE.CylinderGeometry(1.1, 0.7, 0.5, 12),
+      new K.THREE.MeshLambertMaterial({ color: 0xf5f0e6 })
+    );
+    bowl.position.y = 0.25;
+    g.add(bowl);
+    K.addProp(g, x + o[0], z + o[1]);
+  }
+}
+
+export const TYPES = {
+  // ---- m6 Hai tô phở: chở hai tô phở còn nóng — xóc quá tay là hết sạch nước dùng ----
+  // Nước dùng chỉ giảm khi đang chạy xe (đi bộ lấy xe là an toàn); gia tốc/giảm tốc vượt
+  // ngưỡng thì cạn theo mức độ. Giao đúng nơi: tiền tip = pay × % nước dùng còn lại.
+  ch2_phobo: {
+    init(st, def, spot, K) {
+      const P = def.params;
+      st.broth = P.broth0;
+      st.prevSpd = K.speed();
+      st.accSm = 0;
+      st.hintT = -99;
+      const d = K.dryPoint(spot.x + P.dx, spot.z + P.dz);
+      st.dest = K.snapPoint(d.x, d.z);
+      addBowls(K, st.dest.x, st.dest.z);
+      K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
+    },
+    tick(h, st, def, K) {
+      if (K.dead()) return;
+      const P = def.params;
+      // gia tốc làm mượt (EMA) — một nhịp phím vẫn xóc, lết ga từ tốn thì không
+      const sp = K.speed();
+      const inst = K.clamp((sp - st.prevSpd) / Math.max(h, 1e-4), -25, 25);
+      st.accSm += (inst - st.accSm) * Math.min(1, h * 10);
+      st.prevSpd = sp;
+      if (K.onScooter()) {
+        const over = Math.max(0, Math.abs(st.accSm) - (st.accSm > 0 ? P.accThresh : P.brakeThresh));
+        if (over > 0) st.broth -= over * (st.accSm > 0 ? P.kAccel : P.kBrake) * h;
+        if (st.broth <= 0) {
+          st.broth = 0;
+          K.toast('Xóc quá tay — hai tô phở cạn sạch nước dùng.',
+            'Too rough — the broth is all gone.', '#ff4d6d');
+          K.fail();
+          return;
+        }
+      }
+      if (K.dist(st.dest.x, st.dest.z) <= P.arriveR) {
+        if (K.onScooter()) {
+          const pct = Math.max(0, Math.round(st.broth));
+          const pay = Math.round(P.pay * Math.max(0, st.broth) / P.broth0);
+          K.addMoney(pay);
+          K.toast('Giao phở đúng giờ, còn nóng hổi. Tip: ' + pay + 'đ (nước dùng còn ' + pct + '%).',
+            'Delivered hot on time. Tip: ' + pay + ' (broth left ' + pct + '%).', '#8aff6a');
+          K.succeed();
+          return;
+        }
+        if (st.t - st.hintT > 4) {
+          st.hintT = st.t;
+          K.toast('Đến nơi rồi — nhưng đang đi bộ. Lên xe đã, kẻo phở nguội.',
+            'You are there — but on foot. Get on the scooter first.', '#ffd166');
+        }
+      }
+    },
+    hud(st, def) {
+      const p = Math.max(0, st.broth);
+      return { prog: 'Nước dùng ' + Math.round(p) + '%', bar: p / def.params.broth0 };
+    },
+  },
+};
