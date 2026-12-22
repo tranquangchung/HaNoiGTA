@@ -48,11 +48,14 @@ const _uiTick = P.uiTick;
 P.uiTick = (pick) => _uiTick.call(P, window.PICK || pick);
 
 // m41 flex — enter the ring only inside the golden window (sin(phase) >= 0.4,
-// ph in [0.4115, 2.7301] ≈ 2.32 s per 6.28 s cycle). GOOD creeps to a hold 9 m
-// off the ring, steps in only with >=1.6 s left and within 10.5 m (crossing
-// <=4.5 m lands before grey even with a traffic delay), and always backs out
-// of the lip below 7.4 m — a car nudging the scooter inward on grey was the
-// R4 turn-1 bust. BAD charges on grey and eats three busts.
+// ph in [0.4115, 2.7301] = 2.32 s per 6.28 s cycle). The window is SHORT: an
+// entry ordered from far away accelerates too slowly and crosses after grey
+// (the 569 s R4 win and the 610 s bust both died this way). So GOOD pre-
+// positions: waits ~10 m out, creeps to the lip (7.6 m) once green is within
+// 2.6 s, then dashes the <=1.6 m crossing at green start — lands well inside
+// the 2.32 s window. Backs out below 7 m (a car nudging the scooter inward on
+// grey busts it) and skips any window it cannot reach in time. BAD charges on
+// grey and eats three busts.
 pol.ch9_flex = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
@@ -62,11 +65,15 @@ pol.ch9_flex = (c, o) => {
   const rem = inWin ? HI - ph : (TAU - ph) + LO;
   const spot = st.spots[st.i], p = P.pos();
   const D = dist(p, spot), D0 = D || 1;
-  const hold = { x: spot.x + ((p.x - spot.x) / D0) * 9, z: spot.z + ((p.z - spot.z) / D0) * 9 };
-  if (o.bad) { P.drive(inWin ? hold : spot, 6, 2); return; }
-  if (D < 7.4) { P.drive(hold, 5, 1); return; }
-  if (inWin && rem >= 1.6 && D <= 10.5) { P.drive(spot, 5, 2); return; }
-  P.drive(hold, D > 14 ? 7 : 2.5, 1);
+  const ring = (d) => ({ x: spot.x + ((p.x - spot.x) / D0) * d, z: spot.z + ((p.z - spot.z) / D0) * d });
+  if (o.bad) { P.drive(inWin ? ring(9) : spot, 6, 2); return; }
+  if (inWin) {
+    if (D <= 9.5) { P.drive(spot, 6, 2); return; } // green + at the lip: short dash in
+    P.drive(ring(11), 7, 2); return;               // out of reach this window: bail
+  }
+  if (D < 7.0) { P.drive(ring(9.5), 5, 1); return; } // pushed inside the lip: retreat
+  if (rem < 2.6) { P.drive(ring(7.6), 3, 1); return; } // green imminent: creep to the lip
+  P.drive(ring(10), D > 16 ? 12 : 2.5, 1);            // wait ring ~10 m out; travel fast
 };
 
 // m42 land — ride to the table, hop off, walk in; dialogs answered by PICK.
