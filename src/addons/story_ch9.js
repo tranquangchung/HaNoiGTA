@@ -168,14 +168,17 @@ function cafeTable(K, x, y, z) {
 }
 
 // ------------------------------------------------------------------ chuỗi thoại 42
-// Soi sổ đỏ: 3 phương án xáo trộn, đúng một câu chỉ ra lỗi thật (quy hoạch là
-// ĐẤT AO nhưng sổ ghi "đất ở" — gậy cho lô đất mất trắng ở nhiệm vụ 45). Chọn
-// sai thì soi lại (không phạt). Xong → Tùng Xích chốt vốn: CẢ ba phương án đều
-// dẫn tới góp 5 triệu — kết truyện không đổi (KICH_BAN_50 nhiệm vụ 42).
+// Soi sổ đỏ: 3 TRANG × 3 phương án xáo trộn, mỗi trang giấu một lỗi thật (trang 1
+// là lỗi gốc: quy hoạch là ĐẤT AO nhưng sổ ghi "đất ở" — gậy cho lô đất mất trắng
+// ở nhiệm vụ 45). Soi ra lỗi thật ở ít nhất sodoNeed trang → Tùng Xích chốt vốn:
+// CẢ ba phương án góp đều dẫn tới góp 5 triệu — kết truyện không đổi (KICH_BAN_50
+// nhiệm vụ 42). Chọn sai trừ sodoPenalty giây; thiếu lỗi thì Tùng Xích quay sang
+// khách khác — THUA.
 function landAsk(st, def, K) {
   st.asking = true;
-  st.optsNow = shuffled(def.params.sodoOpts);
-  K.talk([{ sp: 'Chị Hằng', vi: 'Chào anh! Sổ đỏ từng lô đây, xem thoải mái. Nhưng mà... sổ thì phải nhìn kỹ mới rõ anh ạ.' }], {
+  const page = def.params.sodoPages[st.page];
+  st.optsNow = shuffled(page.opts);
+  K.talk([{ sp: 'Chị Hằng', vi: 'Trang ' + (st.page + 1) + ' — ' + page.title + '. Sổ thì phải nhìn kỹ mới rõ anh ạ.' }], {
     choices: st.optsNow,
     onPick: (c) => landReply(st, def, c, K),
   });
@@ -183,16 +186,26 @@ function landAsk(st, def, K) {
 function landReply(st, def, c, K) {
   if (!st.asking) return;
   st.asking = false;
+  const P = def.params;
   if (c && c.ok) {
-    st.foundSodo = true;
-    K.toast('Soi ra lỗi thật: quy hoạch là ĐẤT AO nhưng sổ ghi "đất ở"!',
-      'Found the real error: the zoning says FISH POND but the title says "residential land"!', '#8aff6a');
-    landPitch(st, def, K);
-    return;
+    st.found++;
+    K.toast('Soi ra một lỗi thật! (' + st.found + '/' + P.sodoPages.length + ')',
+      'Found a real error! (' + st.found + '/' + P.sodoPages.length + ')', '#8aff6a');
+  } else {
+    st.time -= P.sodoPenalty;
+    K.toast('Trang này chưa ra lỗi — mất ' + P.sodoPenalty + ' giây. Chị Hằng: "Anh lật trang kế tiếp nhé?"',
+      'Nothing on this page — lost ' + P.sodoPenalty + ' seconds. Ms. Hang: "Turn to the next page?"', '#ffd166');
   }
-  K.toast('Chưa soi ra lỗi gì — chị Hằng: "Hay là anh lật sang trang quy hoạch?"',
-    'No error found yet — Ms. Hang: "Maybe turn to the zoning page?"', '#ffd166');
-  landAsk(st, def, K);
+  st.page++;
+  if (st.page < P.sodoPages.length) { landAsk(st, def, K); return; }
+  if (st.found >= P.sodoNeed) {
+    st.foundSodo = true;
+    K.toast('Tổng kết: quy hoạch là ĐẤT AO nhưng sổ ghi "đất ở" — lỗi thật đây rồi!',
+      'Verdict: the zoning says FISH POND but the title says "residential land" — that\'s the real error!', '#8aff6a');
+    landPitch(st, def, K);
+  } else {
+    K.fail();
+  }
 }
 function landPitch(st, def, K) {
   st.phase = 'invest';
@@ -337,18 +350,31 @@ export const CHAPTER = {
         { sp: 'Tùng Xích', vi: 'Anh Minh! Chiều nay có lễ mở bán đất nền ven đô — lô góc sắp có metro, giá gốc chủ đầu tư, nhanh tay mới còn.' },
         { sp: 'Tùng Xích', vi: 'Trong đó đông lắm anh. Chen xuống tới bàn chị Hằng Sổ Đỏ, sổ đỏ từng lô có hết, soi tha hồ.' },
         { sp: 'Minh', vi: 'Đông mà ví em mới góp được một suất...' },
-        { sp: 'Tùng Xích', vi: 'Một suất cũng góp được! Chen qua đám đông đi, bàn chị Hằng nằm sâu trong lễ mở bán.' },
+        { sp: 'Tùng Xích', vi: 'Một suất cũng góp được! Tấp xe ven lề rồi chen BỘ vô — đám đông đông lắm, bàn chị Hằng nằm sâu trong lễ mở bán.' },
       ],
       objective: {
-        vi: 'Chen qua đám đông tới bàn chị Hằng Sổ Đỏ, rồi soi sổ đỏ — chọn đúng câu chỉ ra lỗi thật. Dù tìm ra hay không, Tùng Xích vẫn chốt cho Minh góp vốn 5 triệu: chọn câu trả lời nào cũng kết bằng một cú góp. Hết 150 giây mà chưa tới bàn được là hết suất — coi như thua.',
-        en: 'Push through the crowd to Ms. Hang\'s title table, then inspect the land title — pick the line that points out the real error. Found or not, Tung Xich still closes Minh\'s 5-million investment: every reply ends in a stake. Missing the 150-second window before reaching the table means losing your slot.',
+        vi: 'Tấp xe ven lề, chen BỘ qua đám đông tới bàn chị Hằng Sổ Đỏ (ngồi trên xe là không chen nổi), rồi soi 3 trang sổ đỏ — tìm được lỗi thật ở ít nhất 2/3 trang. Chọn sai mỗi câu mất 10 giây; thiếu lỗi thì Tùng Xích quay sang khách khác — thua. Soi đủ thì Tùng Xích chốt vốn 5 triệu: chọn câu trả lời nào cũng kết bằng một cú góp. Hết 150 giây mà chưa tới bàn được cũng là hết suất — thua.',
+        en: 'Park up and push through the crowd on FOOT to Ms. Hang\'s title table (on a scooter you cannot shove through), then inspect the 3 title pages — spot real errors on at least 2 of the 3. Every wrong pick costs 10 seconds; find too few errors and Tung Xich walks to the next customer — you lose. Find enough and he closes Minh\'s 5-million investment: every reply ends in a stake. Missing the 150-second window before reaching the table also loses the slot.',
       },
       params: {
-        time: 150, tableR: 3.5, crowd: 9, sep: 7, scripters: 3,
-        sodoOpts: [
-          { vi: 'Chỉ vào dòng quy hoạch: "Quy hoạch là đất ao, sao sổ ghi đất ở?"', ok: true },
-          { vi: 'Soi trang bìa, khen con dấu đỏ đẹp', ok: false },
-          { vi: 'Lật sổ thật nhanh cho kịp giờ', ok: false },
+        time: 150, tableR: 3.5, crowd: 12, sep: 5, scripters: 3,
+        sodoNeed: 2, sodoPenalty: 10,
+        sodoPages: [
+          { title: 'trang quy hoạch', opts: [
+            { vi: 'Chỉ vào dòng quy hoạch: "Quy hoạch là đất ao, sao sổ ghi đất ở?"', ok: true },
+            { vi: 'Soi trang bìa, khen con dấu đỏ đẹp', ok: false },
+            { vi: 'Lật sổ thật nhanh cho kịp giờ', ok: false },
+          ] },
+          { title: 'trang số thửa', opts: [
+            { vi: 'Số thửa trên sổ không khớp số trong biên bản mở bán', ok: true },
+            { vi: 'Ngửi trang giấy để biết sổ mới tinh', ok: false },
+            { vi: 'Soi con dấu thấy mực hơi mờ', ok: false },
+          ] },
+          { title: 'trang bản đồ', opts: [
+            { vi: 'Ranh lô đất đè lên mép ao cá trên bản đồ quy hoạch', ok: true },
+            { vi: 'Khen bản đồ vẽ nên đẹp quá', ok: false },
+            { vi: 'Gấp nhanh bản đồ khỏi phải xem', ok: false },
+          ] },
         ],
         pitchOpts: [
           { vi: 'Góp! Em ký ngay cho nhanh.', reply: { vi: 'Minh ký cái rẹt. 5 triệu ra đi, Tùng Xích bắt tay cái rầm.', en: 'Minh signs. 5 million changes hands, Tung Xich shakes his hand hard.' } },
@@ -361,7 +387,7 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Hy vọng sổ đỏ không "hồng" — 5 triệu này là em nhịn ba tháng ăn sáng đấy.' },
       ],
       fail: [
-        { sp: '', vi: 'Hết giờ, hết suất. Chị Hằng đóng sổ cái "kít" một tiếng; Tùng Xích: "Hôm sau có lô khác nhé anh." Không có lô nào cả.' },
+        { sp: '', vi: 'Hết giờ, hết suất — hoặc soi sổ không ra lỗi, Tùng Xích quay sang khách kế bên. Chị Hằng đóng sổ cái "kít" một tiếng; Tùng Xích: "Hôm sau có lô khác nhé anh." Không có lô nào cả.' },
       ],
       joke: '"Toàn khách thật em ạ." Một khách thật đang đọc nhầm kịch bản: "Ôi đất đẹp quá... (lật trang) ...cười to."',
       captions: [
@@ -475,10 +501,10 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Cứu được cái nào thì cái đó còn — mà không cứu kịp gì hết thì mất trắng, anh ơi.' },
       ],
       objective: {
-        vi: 'Lô đất là ao cá. Chạy tới MỘT trong ba điểm beacon vàng: quán nước, cái xe (đang bị thế chấp), hay tình bạn với Lan — chạm tới điểm nào là cứu được điểm đó, hai điểm còn lại mất trắng; lựa chọn ghi vào save (ch9.saved) và ảnh hưởng chương 10. Hết 120 giây mà chưa cứu được gì là MẤT TRẮNG — thua.',
-        en: 'The plot is a fish pond. Race to ONE of the three golden beacons: the drinks stand, the scooter (being repossessed), or your friendship with Lan — reaching a point saves it, the other two are lost for good; the choice is written to the save (ch9.saved) and affects chapter 10. Saving nothing before the 120 seconds run out means losing everything — you lose.',
+        vi: 'Lô đất là ao cá. Ba thứ cần cứu nằm ở BA NƠI trong phố cổ — quán nước, cái xe (đang bị thế chấp), tình bạn với Lan — chỉ đủ giờ cho MỘT. Chạm beacon nào là cứu được điểm đó, hai điểm còn lại mất trắng; lựa chọn ghi vào save (ch9.saved) và ảnh hưởng chương 10. Hết 120 giây mà chưa cứu được gì là MẤT TRẮNG — thua.',
+        en: 'The plot is a fish pond. The three things to save lie in THREE spots across the Old Quarter — the drinks stand, the scooter (being repossessed), your friendship with Lan — there is time for only ONE. Reaching a beacon saves it, the other two are lost for good; the choice is written to the save (ch9.saved) and affects chapter 10. Saving nothing before the 120 seconds run out means losing everything — you lose.',
       },
-      params: { time: 120, reachR: 6, sep: 40, pondR: 24 },
+      params: { time: 120, reachR: 6, pondR: 24 },
       success: [
         { sp: 'Béo', vi: 'Còn người còn của — nhưng cái nịt của em thì hết thật rồi anh.' },
       ],
@@ -607,13 +633,17 @@ export const TYPES = {
       st.phase = 'crowd';
       st.time = P.time;
       st.foundSodo = false;
+      st.found = 0; st.page = 0;
       st.npcCool = -99;
+      st.parkT = -99; // throttle toast "phải xuống xe"
       st.asking = false;
       // Tùng Xích đứng chờ ở điểm gặp (NPC geometry mới → K.addProp cho khung dọn)
       st.tung = { x: spot.x + 1.5, z: spot.z + 1.0 };
       K.addProp(K.makeNpc(0x3fa34d, null), st.tung.x, st.tung.z);
-      // Bàn bán + băng rôn + sổ đỏ: sâu hơn spot ~30 m, ép lên đất khô
-      const t = K.dryPoint(spot.x + 30, spot.z + 22);
+      // Bàn bán + băng rôn + sổ đỏ: sâu hơn spot ~30 m, ép lên đất khô rồi SNAP
+      // về nút đường — đích phải tới được bằng đường thật (city test).
+      const dp = K.dryPoint(spot.x + 30, spot.z + 22);
+      const t = K.snapPoint(dp.x, dp.z);
       st.table = t;
       const tg = new K.THREE.Group();
       tg.add(blk(K, 0x8a5a2b, 3.2, 0.12, 1.1, 0, 0.78, 0));        // mặt bàn
@@ -658,7 +688,7 @@ export const TYPES = {
       st.time -= h;
       if (st.time <= 0) { st.time = 0; K.fail(); return; }
       if (st.phase !== 'crowd') return;
-      // Chen đám đông: sát nhau là có toast gag, không phạt — mục tiêu là tới bàn
+      // Chen đám đông: sát nhau là có toast gag TRỪ GIỜ — đám đông là cản trở thật
       let near = null, nd = 2.2;
       for (const c of st.crowd) {
         const d = Math.hypot(c.x - K.px(), c.z - K.pz());
@@ -666,19 +696,27 @@ export const TYPES = {
       }
       if (near && st.t - st.npcCool > 2.5) {
         st.npcCool = st.t;
+        const pen = near.script ? 3 : 2;
+        st.time -= pen;
         if (near.script) {
-          K.toast('Có khách thật đang đọc nhầm kịch bản: "Ôi đất đẹp quá... (lật trang) ...cười to."',
-            'A real customer is reading the wrong script: "What a beautiful plot... (flips page) ...laughs out loud."', '#ffd166');
+          K.toast('Có khách thật đang đọc nhầm kịch bản: "Ôi đất đẹp quá... (lật trang) ...cười to." — chen qua mất ' + pen + ' giây.',
+            'A real customer is reading the wrong script: "What a beautiful plot... (flips page) ...laughs out loud." — pushing past costs ' + pen + 's.', '#ffd166');
         } else {
-          K.toast('Đám đông chen chật kín — cẩn thận kịch bản rơi đầy đất.',
-            'The crowd is packed tight — mind your scripts flying everywhere.', '#ffd166');
+          K.toast('Đám đông chen chật kín — đẩy lối ra được, nhưng mất ' + pen + ' giây.',
+            'The crowd is packed tight — you squeeze through, but it costs ' + pen + 's.', '#ffd166');
         }
       }
       if (K.dist(st.table.x, st.table.z) <= P.tableR) {
-        st.phase = 'sodo';
-        K.toast('Tới bàn chị Hằng Sổ Đỏ rồi — bắt đầu soi sổ.',
-          'Reached Ms. Hang\'s title table — start inspecting.', '#8aff6a');
-        landAsk(st, def, K);
+        if (!K.onScooter()) {
+          st.phase = 'sodo';
+          K.toast('Tới bàn chị Hằng Sổ Đỏ rồi — bắt đầu soi sổ.',
+            'Reached Ms. Hang\'s title table — start inspecting.', '#8aff6a');
+          landAsk(st, def, K);
+        } else if (st.t - st.parkT > 4) {
+          st.parkT = st.t;
+          K.toast('Ngồi trên xe thì chen không nổi — tấp lề, xuống xe rồi chen bộ tiếp.',
+            'On a scooter you can\'t push through — park up, get off, and push on foot.', '#ffd166');
+        }
       }
     },
     hud(st, def, en) {
@@ -692,8 +730,8 @@ export const TYPES = {
           : st.phase === 'sodo' ? 'Soi sổ đỏ — tìm lỗi thật'
             : 'Tùng Xích đang chốt vốn');
       const tail = en
-        ? ' · ' + t + 's left · error ' + (st.foundSodo ? 'found' : 'not yet')
-        : ' · ' + t + ' giây · lỗi ' + (st.foundSodo ? 'đã soi ra' : 'chưa soi ra');
+        ? ' · ' + t + 's left · errors found ' + st.found + '/' + P.sodoPages.length
+        : ' · ' + t + ' giây · lỗi đã soi ra ' + st.found + '/' + P.sodoPages.length;
       return { prog: where + tail, bar: Math.max(0, st.time / P.time) };
     },
     key(e, st, def, K) {
@@ -812,9 +850,12 @@ export const TYPES = {
       st.cool = -99;  // global cooldown sau khi bị nhìn thấy (P.spotCool giây)
       st.gagT = -99;  // thoại điện thoại của Tùng Xích (mỗi 11 giây một câu)
       st.rideT = -99; // throttle toast "máy nổ to quá"
-      // Quán hẻm: bàn + mái che đỏ đặt bằng dryPoint; mái chắn tầm nhìn tên
-      // canh đường — geometry riêng → st.mine, end() dọn bằng clearMine.
-      const q = K.dryPoint(spot.x + 34, spot.z + 18);
+      // Quán hẻm: bàn + mái che đỏ đặt bằng dryPoint rồi SNAP về nút đường — đích
+      // phải tới được bằng đường thật (city test). Mọi geometry quanh quán (điểm
+      // nghe, Tùng Xích, vòng tuần tra) đều tương đối q nên snap không phá công
+      // thức chắn tầm nhìn. Geometry riêng → st.mine, end() dọn bằng clearMine.
+      const dp = K.dryPoint(spot.x + 34, spot.z + 18);
+      const q = K.snapPoint(dp.x, dp.z);
       st.q = q;
       const g = new K.THREE.Group();
       g.add(blk(K, 0x8a5a2b, 2.2, 0.1, 1.1, 0, 0.76, 0));        // mặt bàn
@@ -955,16 +996,15 @@ export const TYPES = {
       // Béo đứng ở điểm gặp (geometry mới => K.addProp)
       st.beo = { x: spot.x + 1.5, z: spot.z - 1.0 };
       K.addProp(K.makeNpc(0xffb84d, null), st.beo.x, st.beo.z);
-      // Ba điểm cứu, rải quanh lô đất (đệm tối thiểu P.sep giữa các điểm)
-      const taken = [{ x: lot.x, z: lot.z }, st.beo];
+      // Ba điểm cứu nằm ở BA GÓC PHỐ CỔ (tọa độ tuyệt đối, snap về nút đường) —
+      // cách lô đất mỗi nơi gần km, 120 giây chỉ đủ cho MỘT điểm.
       const plan = [
-        { kind: 'quan', label: 'quán nước', en: 'the drinks stand', dx: -58, dz: 38 },
-        { kind: 'xe', label: 'cái xe', en: 'the scooter', dx: 52, dz: 30 },
-        { kind: 'lan', label: 'tình bạn với Lan', en: 'your friendship with Lan', dx: 8, dz: -62 },
+        { kind: 'quan', label: 'quán nước', en: 'the drinks stand', x: 460, z: -300 },
+        { kind: 'xe', label: 'cái xe', en: 'the scooter', x: 640, z: -460 },
+        { kind: 'lan', label: 'tình bạn với Lan', en: 'your friendship with Lan', x: 760, z: -140 },
       ];
       st.targets = plan.map((m) => {
-        const p = spreadPoint(lot.x + m.dx, lot.z + m.dz, P.sep, taken, K);
-        taken.push(p);
+        const p = K.snapPoint(m.x, m.z);
         if (m.kind === 'quan') {
           const g = new K.THREE.Group();
           g.add(blk(K, 0x8a5a2b, 1.6, 0.1, 0.9, 0, 0.75, 0));       // mặt bàn
@@ -983,8 +1023,8 @@ export const TYPES = {
         return { x: p.x, z: p.z, kind: m.kind, label: m.label, en: m.en };
       });
       K.setBeacon(st.targets.map((t) => ({ x: t.x, z: t.z, color: K.KIT.uiGold, h: 2.2 })));
-      K.toast('Lô đất là MỘT CÁI AO CÁ — giữa ao cắm biển "SẮP CÓ METRO". Ba beacon vàng: quán nước, cái xe, tình bạn với Lan. Chạm một cái là cứu được cái đó.',
-        'The plot is A FISH POND — with a "METRO COMING SOON" sign in the middle. Three golden beacons: the drinks stand, the scooter, your friendship with Lan. Reach one to save it.', '#ffd166');
+      K.toast('Lô đất là MỘT CÁI AO CÁ — giữa ao cắm biển "SẮP CÓ METRO". Ba beacon vàng nằm rải ở BA GÓC PHỐ CỔ: quán nước, cái xe, tình bạn với Lan — chỉ đủ giờ cho MỘT. Chạm cái nào là cứu được cái đó.',
+        'The plot is A FISH POND — with a "METRO COMING SOON" sign in the middle. Three golden beacons spread across THREE corners of the Old Quarter: the drinks stand, the scooter, your friendship with Lan — there is time for only ONE. Reach one to save it.', '#ffd166');
     },
     tick(h, st, def, K) {
       if (K.dead()) return;
@@ -998,7 +1038,7 @@ export const TYPES = {
       // Tới gần ao thì lộ diện tấm biển — một lần duy nhất
       if (!st.signTold && K.dist(st.lot.x, st.lot.z) <= P.pondR + 6) {
         st.signTold = true;
-        K.toast('Biển giữa ao: "SẮP CÓ METRO". Ao cá nhìn tao; tao nhìn lại ao cá.',
+        K.toast('Biển giữa ao: "SẮP CÓ METRO". Ao cá nhìn anh; anh nhìn lại ao cá.',
           'The sign in the pond: "METRO COMING SOON". The fish pond stares at him; he stares back at the fish pond.', '#ffd166');
       }
       // Điện thoại reo liên tục — thuần minh họa, không ảnh hưởng luật

@@ -236,10 +236,10 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(C.id === 10, 'CHAPTER.id === 10');
   ok(C.title === 'Chương 10 — Phi vụ cuối', 'title dung: ' + C.title);
   ok(C.quote === 'Đọc xong đề, em mới biết khả năng con người là có giới hạn.', 'quote dung');
-  // WANT phong truong: moi lan them nhiem vu 48-50 thi them 1 phan tu vao 3 mang nay
-  const wantIds = ['ch10m46', 'ch10m47'];
-  const wantTitles = ['Gom đội', 'Chặng Ba Đình'];
-  const wantTypes = ['ch10_team', 'ch10_lawful'];
+  // WANT phong truong: moi lan them nhiem vu 46-50 thi them 1 phan tu vao 3 mang nay
+  const wantIds = ['ch10m46', 'ch10m47', 'ch10m48', 'ch10m49', 'ch10m50'];
+  const wantTitles = ['Gom đội', 'Chặng Ba Đình', 'Giao hàng & flex', 'Ăn mừng Tạ Hiện', 'Không được chạy!'];
+  const wantTypes = ['ch10_team', 'ch10_lawful', 'ch10_drop', 'ch10_cheer', 'ch10_chase'];
   ok(Array.isArray(C.missions) && C.missions.length === wantIds.length, 'so nhiem vu da lam: ' + C.missions.length + '/' + wantIds.length);
   C.missions.forEach((m, i) => {
     ok(m.id === wantIds[i] && m.num === 46 + i && m.title === wantTitles[i] && m.type === wantTypes[i],
@@ -278,6 +278,46 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     c47[1].comments[0].user === '@daica_hangbac' && c47[1].comments[0].text === 'XÓA NGAY', 'caption 47-2 verbatim');
   ok(c47[2].text === 'Hôm nay anh Minh đi đúng luật, lạ lắm các bác ạ' &&
     c47[2].comments[0].user === '@anhPhong_CSKV' && c47[2].comments[0].text === '👀', 'caption 47-3 verbatim');
+  const j48 = C.missions.find((m) => m.num === 48).joke;
+  ok(j48 === 'anh Phong là người thả tim đầu tiên.', 'joke 48 verbatim');
+  const c48 = C.missions.find((m) => m.num === 48).captions;
+  ok(c48[0].text === '500 TRIỆU 💰 Đời là bể khổ, qua được bể khổ là... qua cầu Long Biên' &&
+    c48[0].comments.length === 1 && c48[0].comments[0].user === '@anhPhong_CSKV' &&
+    c48[0].comments[0].text === '❤️', 'caption 48-1 verbatim');
+  ok(c48[1].text === 'Từ ổ bánh mì 20k đến 500 triệu. Đừng bao giờ bỏ cuộc 🙏' &&
+    c48[1].comments.length === 2 &&
+    c48[1].comments[0].user === '@anhPhong_CSKV' && c48[1].comments[0].text === '❤️' &&
+    c48[1].comments[1].user === '@baTu_nuocche' && c48[1].comments[1].text === 'cháu xóa đi', 'caption 48-2 verbatim');
+  ok(c48[2].text === 'Tiền với tôi không còn là vấn đề 😎' &&
+    c48[2].comments.length === 2 &&
+    c48[2].comments[0].user === '@anhPhong_CSKV' && c48[2].comments[0].text === '❤️' &&
+    c48[2].comments[1].user === '@daica_hangbac' && c48[2].comments[1].text === 'mày điên à', 'caption 48-3 verbatim');
+  // joke + caption verbatim — nhiem vu 49 (nguyen van §49)
+  const j49 = C.missions.find((m) => m.num === 49).joke;
+  ok(j49 === '"Cảnh sát nói với tên cướp: Không được chạy!" Béo & Còi đã chạy từ ly thứ ba.', 'joke 49 verbatim');
+  const c49 = C.missions.find((m) => m.num === 49).captions;
+  ok(c49[0].text === 'Ăn mừng cùng anh em 🍻 (ảnh có anh Phong đứng ở góc)' &&
+    c49[0].comments.length === 1 && c49[0].comments[0].user === '@beo_tahien' &&
+    c49[0].comments[0].text === 'tao với Còi không liên quan nhé các bác 🙏', 'caption 49-1 verbatim');
+  ok(c49[1].text === 'Mãi keo 🍻' &&
+    c49[1].comments[0].user === '@anhPhong_CSKV' && c49[1].comments[0].text === 'keo thật. Không chạy được đâu.',
+    'caption 49-2 verbatim');
+  ok(c49[2].text === 'Tối nay ai trả tiền? Không phải tôi.' &&
+    c49[2].comments[0].user === '@chu_quan_tahien' && c49[2].comments[0].text === 'anh công an trả à?',
+    'caption 49-3 verbatim');
+  // joke + caption verbatim — nhiem vu 50 (nguyen van §50)
+  const j50 = C.missions.find((m) => m.num === 50).joke;
+  ok(j50 === '"Anh theo em từ chương 7 à?" — "Từ ổ bánh mì đầu tiên." Anh Phong giơ hồ sơ: dày bằng cuốn từ điển.', 'joke 50 verbatim');
+  const c50 = C.missions.find((m) => m.num === 50).captions;
+  ok(c50[0].text === 'Đã mời bạn Minh lên phường uống trà ☕' &&
+    c50[0].comments.length === 1 && c50[0].comments[0].user === '@baTu_nuocche' &&
+    c50[0].comments[0].text === 'bà biết ngay mà', 'caption 50-1 verbatim');
+  ok(c50[1].text === 'Không được chạy. Bạn Minh đã không chạy được.' &&
+    c50[1].comments[0].user === '@tung_bocdau' && c50[1].comments[0].text === 'tuyệt đối điện ảnh 😭',
+    'caption 50-2 verbatim');
+  ok(c50[2].text === 'Hồ sơ dày nhất năm 📒' &&
+    c50[2].comments[0].user === '@lan_shop' && c50[2].comments[0].text === 'em sẽ đi thăm anh',
+    'caption 50-3 verbatim');
   // SPOTS
   ok(typeof mod.SPOTS.hopmat === 'function', 'SPOTS.hopmat la factory');
   const W0 = makeWorld();
@@ -301,6 +341,32 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   delete W0e.city.pois.baDinh; delete W0e.LAYOUT.baDinh;
   const ts3 = mod.SPOTS.taptrung(W0e.city, W0e.LAYOUT);
   ok(ts3.x === -430 && ts3.z === 120, 'taptrung fallback mac dinh cho cung vi tri (ca 3 nguon hop nhat)');
+  ok(typeof mod.SPOTS.layhang === 'function', 'SPOTS.layhang la factory');
+  const W0f = makeWorld();
+  const ls = mod.SPOTS.layhang(W0f.city, W0f.LAYOUT);
+  ok(ls.x === 699 && ls.z === -299 && ls.name === 'điểm lấy hàng',
+    'SPOTS.layhang = pois.oqCenter(599,-339) lech (100,40) = (699,-299), snap that (692,-308)');
+  const W0g = makeWorld();
+  W0g.city.pois.oqCenter = { x: 600, z: -340 };
+  const ls2 = mod.SPOTS.layhang(W0g.city, W0g.LAYOUT);
+  ok(ls2.x === 700 && ls2.z === -300, 'SPOTS.layhang uu tien city.pois.oqCenter hon mac dinh');
+  const W0h = makeWorld();
+  delete W0h.city.pois.oqCenter;
+  const ls3 = mod.SPOTS.layhang(W0h.city, W0h.LAYOUT);
+  ok(ls3.x === 699 && ls3.z === -299, 'layhang fallback def = toa do pois.oqCenter (ca 3 nguon hop nhat)');
+  ok(typeof mod.SPOTS.quatien === 'function', 'SPOTS.quatien la factory');
+  const W0i = makeWorld();
+  const qs = mod.SPOTS.quatien(W0i.city, W0i.LAYOUT);
+  ok(qs.x === 560 && qs.z === -300 && qs.name === 'quán bia Tạ Hiện',
+    'SPOTS.quatien = pois.oqCenter(599,-339) lech (-39,39) = (560,-300), trung pois.trainCafes[0], snap that (568,-308)');
+  const W0j = makeWorld();
+  W0j.city.pois.oqCenter = { x: 600, z: -340 };
+  const qs2 = mod.SPOTS.quatien(W0j.city, W0j.LAYOUT);
+  ok(qs2.x === 561 && qs2.z === -301, 'SPOTS.quatien uu tien city.pois.oqCenter hon mac dinh');
+  const W0k = makeWorld();
+  delete W0k.city.pois.oqCenter;
+  const qs3 = mod.SPOTS.quatien(W0k.city, W0k.LAYOUT);
+  ok(qs3.x === 560 && qs3.z === -300, 'quatien fallback def = toa do pois.oqCenter (ca 3 nguon hop nhat)');
 }
 
 // ==================================================================
@@ -610,8 +676,429 @@ function m47(opts) {
   W.cur.end(st, W.def, W.K);
 }
 
+// 4 moc that cua nhiem vu 48 tren ban do: chan cau (900,-160) -> dau dan thep
+// (1000,-160) -> bo dong (1420,-160) -> cong kho (1420,-40). Params.cps la toa
+// do tuyen dung => smoke (snapPoint identity) thay cung toa do do.
+const M48_CPS = [[900, -160], [1000, -160], [1420, -160], [1420, -40]];
+
 // ==================================================================
-section('6. tai nguyen chung: shared geometry khong bi dispose');
+section('4. mission 48 — WIN: 4 moc theo thu tu, phong bì 500tr LA TIEN TRUYEN');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.layhang(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_drop', spot);
+  ok(st.time === 300 && st.i === 0 && st.won === false && st.posted === false,
+    'khoi dau: timer 300, 0/4 moc, chua won/posted');
+  ok(st.cps.length === 4 && st.cps.every((c, i) => c.x === M48_CPS[i][0] && c.z === M48_CPS[i][1]),
+    '4 moc = dung 4 nut that cua tuyen cau Long Bien');
+  ok(W.beacons.length === 1 && W.beacons[0].x === M48_CPS[0][0] && W.beacons[0].z === M48_CPS[0][1] &&
+    W.beacons[0].color === W.KIT.uiGreen && W.beacons[0].h === 16, 'beacon xanh dau tai chan cau (900,-160)');
+  ok(hasToast(W, 'Giao hàng'), 'init toast: 4 moc theo thu tu + nhac di xe may');
+  ok(!('reward' in W.def), 'def khong co reward => khung khong tu cong vao vi (500tr la tien truyen)');
+  // Di bo toi moc 0: khong tien trinh, chi goi y (throttle)
+  setRide(W, false);
+  driveTo(W, M48_CPS[0][0], M48_CPS[0][1], 0);
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(st.i === 0 && W.result === null && hasToast(W, 'Lên xe đã nhé'), 'toi moc khi di bo => khong tien trinh, chi toast goi y');
+  // Len xe: lan luot cham 4 moc
+  setRide(W, true);
+  for (let i = 0; i < 4; i++) {
+    driveTo(W, M48_CPS[i][0], M48_CPS[i][1], 12);
+    W.cur.tick(0.1, st, W.def, W.K);
+    ok(st.i === i + 1 && W.result === null, 'cham moc ' + (i + 1) + '/4 => tien trinh ' + (i + 1) + '/4');
+    if (i === 0) {
+      ok(hasToast(W, '(1/4) ' + W.def.params.cps[0].vi), 'toast moc 1/4: ten duong + "hang nguyen vat"');
+      const h1 = W.cur.hud(st, W.def, false);
+      const h1e = W.cur.hud(st, W.def, true);
+      ok(h1.prog.includes('Giao hàng 1/4') && h1e.prog.includes('Delivery 1/4') && h1.bar > 0.9,
+        'hud VI/EN: "Giao hàng 1/4" + bar thoi gian');
+    }
+    if (i < 3) ok(W.beacons.length === 1 && W.beacons[0].x === M48_CPS[i + 1][0] && W.beacons[0].z === M48_CPS[i + 1][1],
+      'beacon xanh chuyen den moc ' + (i + 2));
+  }
+  // Moc thu 4 => toast phong bì + thoại chọn caption (chua succeed)
+  ok(hasToast(W, 'phong bì 500 triệu') && hasToast(W, 'KHÔNG cộng vào ví thật'), 'toast phong bì: 500 trieu — tien truyen, khong cong vi');
+  ok(W.money === undefined, 'KHONG goi addMoney luc gan hang (phong bì chi la tien truyen)');
+  ok(st.won === true && W.result === null && W.talks.length === 1, 'du 4 moc => st.won, mo thoại chon caption (chua succeed)');
+  const t48 = W.talks[0];
+  ok(t48.lines[0].sp === 'Còi' && t48.lines[1].sp === 'Béo', 'hoi thoai thang: Còi roi Beo');
+  const capTexts = t48.o.choices.map((c) => c.vi).sort();
+  const wantTexts = W.def.captions.map((c) => c.text).sort();
+  ok(t48.o.choices.length === 3 && JSON.stringify(capTexts) === JSON.stringify(wantTexts),
+    '3 caption DAY du, xao tron (DOT2 bai hoc 2)');
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(W.talks.length === 1 && W.result === null, 'st.won => tick dung, khong doi ket qua');
+  const pick = 2;
+  const chosen = t48.o.choices[pick];
+  closeTalk(W, pick);
+  ok(W.result === 'win' && W.succeedPre === null, 'chon caption => WIN, succeed(pre=null)');
+  ok(W.succeedOpts && W.succeedOpts.captions.length === 1 && W.succeedOpts.captions[0].text === chosen.cap.text,
+    'opts.captions = [caption duoc chon] (hop dong DOT2)');
+  ok(W.succeedOpts.who === undefined, 'khong co opts.who — Minh tu dang Phây (khac 47 Beo, 50 anh Phong)');
+  ok(W.money === undefined, 'van khong cong vao vi sau khi thang');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0, 'end() sau WIN: don sach');
+}
+
+section('4b. mission 48 — duong headless: openTalk chi goi after => van WIN, chan succeed lap');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.layhang(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_drop', spot);
+  let nSucceed = 0;
+  const origSucceed = W.K.succeed;
+  W.K.succeed = (p, o) => { nSucceed++; origSucceed(p, o); };
+  setRide(W, true);
+  for (const [x, z] of M48_CPS) {
+    driveTo(W, x, z, 12);
+    W.cur.tick(0.1, st, W.def, W.K);
+  }
+  ok(st.won === true && W.result === null && W.talks.length === 1, 'du 4 moc => mo thoại chon caption');
+  const t = W.talks[0];
+  t.o.after(); // headless (test ban do that): khung chi goi after, khong co onPick
+  ok(W.result === 'win' && W.succeedPre === null && nSucceed === 1, 'after() => WIN (tuyen duoc chung minh thang duoc headless)');
+  ok(W.succeedOpts && W.succeedOpts.captions.length === 1 &&
+    W.succeedOpts.captions[0].text === t.o.choices[0].cap.text,
+    'after() mac dinh chon caption dau trong danh sach da xao tron');
+  ok(W.succeedOpts.who === undefined, 'duong after van khong co who (Minh tu dang)');
+  t.o.after(); // goi lan nua => st.posted chan
+  ok(nSucceed === 1, 'after() lan 2 => st.posted chan, khong succeed lan nua');
+  W.cur.end(st, W.def, W.K);
+}
+
+// ==================================================================
+section('5. mission 48 — LOSE va nhanh bien');
+{ // 5a. Het 300s => LOSE (tre hen)
+  const W = makeWorld();
+  const spot = mod.SPOTS.layhang(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_drop', spot);
+  st.time = 0.15;
+  ticks(W, 3);
+  ok(W.result === 'lose' && st.time === 0, 'het 300s => LOSE (tre hen), timer ve 0');
+  ok(W.money === undefined, 'thua => khong co phong bì, khong cong vao vi');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0, 'end() sau khi thua: van don sach');
+}
+{ // 5b. Den truoc moc: toi moc 3 khi moc dang la 0 => khong tinh; sau do dung thu tu van thang
+  const W = makeWorld();
+  const spot = mod.SPOTS.layhang(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_drop', spot);
+  setRide(W, true);
+  driveTo(W, M48_CPS[3][0], M48_CPS[3][1], 12);
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(st.i === 0 && W.result === null, 'nhay moc => khong tinh tien trinh (bat buoc theo thu tu)');
+  for (let i = 0; i < 4; i++) {
+    driveTo(W, M48_CPS[i][0], M48_CPS[i][1], 12);
+    W.cur.tick(0.1, st, W.def, W.K);
+  }
+  ok(st.i === 4 && st.won === true && W.result === null, 'cham dung thu tu sau do => du 4/4, mo thoại');
+  W.talks[0].o.after();
+  ok(W.result === 'win', 'after() => WIN');
+  W.cur.end(st, W.def, W.K);
+}
+{ // 5c. Chet giua chuyen => tick dung ngay
+  const W = makeWorld();
+  const spot = mod.SPOTS.layhang(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_drop', spot);
+  W.player.state.dead = true;
+  ticks(W, 10);
+  ok(W.result === null && st.time === 300, 'chết => tick dung ngay (khong pha luat, khong tru gio)');
+  W.cur.end(st, W.def, W.K);
+}
+
+// ==================================================================
+section('6. mission 49 — WIN: 4 ly theo nhịp, anh Phong bước vào quán, succeed thường');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.quatien(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_cheer', spot);
+  ok(st.time === 120 && st.clock === 0 && st.hold === 0 && st.ly === 0 && st.wasOn === null,
+    'khoi dau: timer 120, clock/hold/ly = 0, wasOn=null (ep dong bo beacon)');
+  ok(st.tx === spot.x && st.tz === spot.z, 'ban bia dat dung spot quatien');
+  ok(W.props.length === 3 && st.mine.length === 1,
+    '3 NPC hoi (Coi/Tung/Lan, K.addProp) + 1 ban bia shared geometry (st.mine)');
+  ok(W.beacons.length === 1 && W.beacons[0].x === spot.x && W.beacons[0].z === spot.z && W.beacons[0].h === 14,
+    '1 beacon tai ban bia, h=14');
+  ok(W.beacons[0].color === W.KIT.uiGold, 'beacon luc dau ma vang');
+  ok(hasToast(W, 'Ăn mừng Tạ Hiện'), 'init toast: luật dzô theo nhịp + 4 ly');
+  ok(!('reward' in W.def), 'def khong co reward (49 chi la an mung, khong tien)');
+  // Nhip nhac truc quan: beacon DO/XANH theo pha (22/12 lesson — nhin thay duoc)
+  W.cur.tick(0.1, st, W.def, W.K); // clock=0.1 => ph=0.0625, sai nhịp
+  ok(st.wasOn === false && W.beacons[0].color === W.KIT.uiRed && W.beacons[0].x === spot.x,
+    'sai nhịp => beacon DO (van nam tren ban bia)');
+  for (let i = 0; i < 3; i++) W.cur.tick(0.1, st, W.def, W.K); // clock=0.4 => ph=0.25, xanh
+  ok(st.wasOn === true && W.beacons[0].color === W.KIT.uiGreen, 'den nhịp => beacon XANH');
+  // Roi ban: hold = 0, khong ly nao duoc tinh
+  driveTo(W, spot.x + 30, spot.z);
+  for (let i = 0; i < 16; i++) W.cur.tick(0.1, st, W.def, W.K); // clock => 2.0
+  ok(st.hold === 0 && st.ly === 0 && W.result === null, 'roi ban => hold=0, khong tinh ly');
+  // Ve ban, giu im tu nhip xanh => ly 1 xong trong cua so nhip dau (clock ~2.6)
+  driveTo(W, spot.x, spot.z);
+  ticks(W, 9); // clock 2.1..2.9: xanh 8 tick lien ke (2.1..2.8), hold cham 0.6 tai 2.6
+  ok(st.ly === 1 && W.result === null, 'giữ im tu nhịp xanh => ly 1/4 (cạch)');
+  ok(hasToast(W, '🍻 Cạch! Dzô! (ly 1/4)') && hasToast(W, 'chờ nhịp xanh kế tiếp'),
+    'toast cạch ly 1/4 + goi y cho nhịp kế');
+  const hudV = W.cur.hud(st, W.def, false);
+  const hudE = W.cur.hud(st, W.def, true);
+  ok(hudV.prog.includes('Dzô 1/4') && hudV.prog.includes('còn') && hudV.bar > 0.9,
+    'hud VI: Dzô 1/4 + beat indicator + con so giay + bar');
+  ok(hudE.prog.includes('Glasses 1/4'), 'hud EN: Glasses 1/4');
+  ok(st.hold === 0, 'sau khi dzô xong ly 1, hold ve 0');
+  // Sai nhịp: hold tụt 2×/giay (0.6 -> 0.4 trong 1 tick off-beat), ly khong tang
+  st.hold = 0.6; st.clock = 0.1; // pha OFF
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(Math.abs(st.hold - 0.4) < 1e-9 && st.ly === 1 && W.result === null,
+    'sai nhịp => hold tut 2x, ly khong tang (tràn ly)');
+  // Đếm ngược đủ 4 ly => WIN (1 ly/1 chu ky 1.6s => ~4.2s nua, con 55 tick du trang)
+  ticks(W, 60);
+  ok(W.result === 'win' && st.ly === 4, 'du 4 ly => WIN (cheerWin)');
+  ok(W.props.length === 4 && W.props[3].userData.npc === true,
+    'anh Phong xuat hien NPC tai ban (prop thu 4)');
+  ok(hasToast(W, 'anh Phong bước vào quán'), 'toast: anh Phong bước vào quán (nguyen van §49)');
+  ok(!W.succeedPre && W.succeedOpts === null,
+    'K.succeed() Thuong — man Phay cua khung tu chon 3 caption (khong opts, giong 46)');
+  ok(W.money === undefined, 'khong addMoney (49 chi an mung)');
+  ok(st.time > 80 && st.time < 120, 'thang xong con nhieu gio (tong ~35s, nhiem vu nhip nho)');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0, 'end() sau WIN: don sach ban bia');
+}
+
+// ==================================================================
+section('6b. mission 49 — LOSE va nhanh bien');
+{ // 6a. Het 120s => LOSE (het gio ban)
+  const W = makeWorld();
+  const spot = mod.SPOTS.quatien(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_cheer', spot);
+  st.time = 0.15;
+  ticks(W, 3);
+  ok(W.result === 'lose' && st.time === 0, 'het 120s => LOSE (het gio ban), timer ve 0');
+  ok(W.money === undefined, 'thua => khong cong vao vi');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0, 'end() sau khi thua: van don sach');
+}
+{ // 6b. Chay vong xa ban (cach choi BAD=1) => 0 ly => het gio LOSE
+  const W = makeWorld();
+  const spot = mod.SPOTS.quatien(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_cheer', spot);
+  st.time = 11; // rut ngan de duyet nhanh (110 tick => fail, con chenh float)
+  for (let i = 0; i < 130 && !W.result; i++) {
+    driveTo(W, spot.x + 40 + (i % 5) * 10, spot.z + 30);
+    W.cur.tick(0.1, st, W.def, W.K);
+  }
+  ok(W.result === 'lose' && st.ly === 0,
+    'cuon khong den ban => 0 ly, het gio LOSE (play BAD=1 thang thuong)');
+  W.cur.end(st, W.def, W.K);
+}
+{ // 6c. Chet giua chuyen => tick dung ngay
+  const W = makeWorld();
+  const spot = mod.SPOTS.quatien(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_cheer', spot);
+  W.player.state.dead = true;
+  ticks(W, 10);
+  ok(W.result === null && st.time === 120 && st.clock === 0,
+    'chết => tick dung ngay (khong tru gio, khong chay clock)');
+  W.cur.end(st, W.def, W.K);
+}
+
+// ==================================================================
+// Nhiem vu 50: 10 chot beacon (vong 939m da probe ban do that) + pha gio tay.
+const M50_CPS = [
+  [506, -308], [506, -370], [568, -432], [630, -370], [630, -246],
+  [754, -246], [816, -184], [878, -184], [900, -160], [1000, -160],
+];
+const M50_CAP_TEXTS = [
+  'Đã mời bạn Minh lên phường uống trà ☕',
+  'Không được chạy. Bạn Minh đã không chạy được.',
+  'Hồ sơ dày nhất năm 📒',
+];
+section('7. mission 50 — WIN: 10 chot beacon + dung im giua cau, anh Phong dang ho (opts.who)');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.quatien(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_chase', spot);
+  ok(st.time === 300 && st.legT === 150 && st.i === 0 && st.leg === 0 && st.phase === 'chase' &&
+    st.won === false && st.hold === 0,
+    'khoi dau: dong ho 300, gio chang 150, i=0, leg=0, pha chase, hold=0');
+  ok(W.beacons.length === 1 && W.beacons[0].x === M50_CPS[0][0] && W.beacons[0].z === M50_CPS[0][1] &&
+    W.beacons[0].color === W.KIT.uiGreen && W.beacons[0].h === 16,
+    'beacon dau tai chot 0 (506,-308), xanh, h=16');
+  ok(W.props.length === 4 && W.props.every((p) => p.userData.police === true),
+    '4 xe (3 chot chan + xe anh Phong) qua K.addProp — geometry moi, khung tu don');
+  ok(W.props[3] && W.props[3].position.x === spot.x + 62 && W.props[3].position.z === spot.z,
+    'xe anh Phong khoi dau cach diem tu hop 62 m ve dong (pdx=62)');
+  ok(!('reward' in W.def), 'def khong co reward (50 chi la cuoi chuyen, khong tien)');
+  ok(hasToast(W, 'Rượt đuổi tối đa sao') && hasToast(W, 'Mọi lối đều có chốt chặn'),
+    'init toast: 10 chot + loi bi chan + pha gio tay');
+  // Di bo toi chot 0 => khong tinh chi, chi goi y len xe (cuoc ruot duoi bang xe)
+  setRide(W, false);
+  driveTo(W, M50_CPS[0][0], M50_CPS[0][1], 0);
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(st.i === 0 && W.result === null && hasToast(W, 'đang đi bộ'),
+    'toi chot 0 khi di bo => khong tinh tien trinh + toast len xe');
+  // Lan luot 10 chot theo thu tu: moi chot driveTo + 1 tick, beacon dien ke
+  setRide(W, true);
+  for (let i = 0; i < 10; i++) {
+    driveTo(W, M50_CPS[i][0], M50_CPS[i][1], 12);
+    W.cur.tick(0.1, st, W.def, W.K);
+    if (i < 9) {
+      ok(st.i === i + 1 && W.beacons.length === 1 &&
+        W.beacons[0].x === M50_CPS[i + 1][0] && W.beacons[0].z === M50_CPS[i + 1][1],
+        'chot ' + (i + 1) + '/10 => beacon chot ke tiep');
+    }
+    if (i === 5) {
+      ok(st.leg === 1 && st.legT === 150,
+        'vot chot 5 (st.i=6 = chot dau chang 1) => sang chang 1, dong ho chang dat lai 150');
+    }
+  }
+  ok(st.i === 10 && st.phase === 'raise' && W.beacons.length === 0,
+    'cham chot cuoi (1000,-160) => pha gio tay: het beacon');
+  ok(hasToast(W, 'DỪNG im giữa cầu'), 'toast: dung im giua cau, giơ tay');
+  // Dung im giua deck => hold 2.5s => chaseWin (thoai chon caption)
+  driveTo(W, 1150, -160, 0);
+  const hudV = W.cur.hud(st, W.def, false);
+  const hudE = W.cur.hud(st, W.def, true);
+  ok(hudV.prog.includes('Giơ tay') && hudV.prog.includes('2.5') && hudV.bar > 0.9,
+    'hud VI pha gio tay: giu im 0.0/2.5s + con so giay + bar');
+  ok(hudE.prog.includes('Hands up'), 'hud EN pha gio tay');
+  ticks(W, 24); // 2.4s chua du 2.5
+  ok(W.result === null && st.hold > 2.3 && st.hold < 2.5,
+    'giua cau 2.4s => chua win (hold ' + st.hold.toFixed(2) + ')');
+  ticks(W, 2); // => >= 2.5s => chaseWin
+  ok(st.won === true && W.result === null && W.talks.length === 1,
+    'hold >= 2.5s => mo thoại chon caption (chua win cho den khi chon)');
+  ok(W.talks[0].o.choices.length === 3, 'thoai co 3 lua chon caption (xao tron)');
+  const capTexts = W.talks[0].o.choices.map((c) => c.vi);
+  ok(M50_CAP_TEXTS.every((t) => capTexts.includes(t)), '3 caption dung noi dung §50');
+  ok(W.talks[0].lines.every((l) => l.sp === 'Anh Phong'), 'thoai mo bai do anh Phong noi');
+  const pick = capTexts.findIndex((t) => t === 'Không được chạy. Bạn Minh đã không chạy được.');
+  closeTalk(W, pick);
+  ok(W.result === 'win', 'chon caption => WIN (succeed)');
+  ok(W.succeedOpts && W.succeedOpts.captions.length === 1 &&
+    W.succeedOpts.captions[0].text === 'Không được chạy. Bạn Minh đã không chạy được.',
+    'succeedOpts.captions = caption duoc chon (hop dong DOT2)');
+  ok(W.succeedOpts.who && W.succeedOpts.who.av === '@anhPhong_CSKV' &&
+    W.succeedOpts.who.name === 'Anh Phong' && W.succeedOpts.who.col === 0x2f5fd0,
+    'succeedOpts.who = tai khoan anh Phong dang ho (47 la Béo)');
+  ok(W.money === undefined, 'khong addMoney (50 khong phong bi)');
+  ok(st.time > 250, 'con nhieu gio sau khi thang (duong dan chi ~4s sim)');
+  const tAfter = st.time;
+  for (let i = 0; i < 5; i++) W.cur.tick(0.1, st, W.def, W.K);
+  ok(st.time === tAfter && W.result === 'win', 'tick khi da won => khong tru gio (guard st.won)');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0, 'end() sau WIN: don sach (xe chot/xe Phong do khung clearProps)');
+}
+
+// ==================================================================
+section('7b. mission 50 — LOSE va nhanh bien');
+{ // 7a. Lac tuyen => drain x3 + toast; het dong ho chinh => LOSE (cach choi BAD=1)
+  const W = makeWorld();
+  const spot = mod.SPOTS.quatien(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_chase', spot);
+  st.time = 11; // rut ngan de duyet nhanh
+  setRide(W, true);
+  driveTo(W, 320, -60, 12); // phi ve phi khu vuc pho co — cach tuyen ~310m > 120
+  ticks(W, 30); // 3s sim => -9s (x3) => con ~2s
+  ok(st.time > 1.5 && st.time < 3, 'lac tuyen => drain x3 (11s con ' + st.time.toFixed(1) + ' sau 3s)');
+  ok(hasToast(W, 'Mọi lối đều có chốt chặn'), 'toast lac tuyen: moi loi deu bi chan');
+  ticks(W, 30);
+  ok(W.result === 'lose' && st.time === 0, 'het dong ho chinh khi lac tuyen => LOSE, timer ve 0');
+  ok(W.money === undefined, 'thua => khong cong vao vi');
+  W.cur.end(st, W.def, W.K);
+}
+{ // 7b. Bi xe chot chan bat (roi tuyen + gan xe) => chay lai tu chot dau chang + cooldown
+  const W = makeWorld();
+  const spot = mod.SPOTS.quatien(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_chase', spot);
+  setRide(W, true);
+  for (let i = 0; i < 3; i++) {
+    driveTo(W, M50_CPS[i][0], M50_CPS[i][1], 12);
+    W.cur.tick(0.1, st, W.def, W.K);
+  }
+  ok(st.i === 3 && st.leg === 0, 'vot 3 chot dau (van o chang 0)');
+  // Lai ngang den gan xe chot (444,-370): ~11m < catchR 20, offD ~54m > offR 25
+  driveTo(W, 452, -362, 12);
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(st.i === 0 && st.legT === 150 && W.result === null,
+    'bi chot chan bat => chay lai tu chot 0 (dau chang), gio chang 150');
+  ok(W.beacons.length === 1 && W.beacons[0].x === M50_CPS[0][0] && W.beacons[0].z === M50_CPS[0][1],
+    'beacon tro ve chot 0');
+  ok(hasToast(W, 'Bị xe chốt chặn bắt lại') && hasToast(W, 'Chạy lại từ "Rẽ ngoắt khỏi Tạ Hiện"'),
+    'toast bi bat + goi y chay lai tu chot');
+  const legT0 = st.legT;
+  ticks(W, 10); // 1s trong coolT (5s) => khong bi bat lien tuc
+  ok(W.result === null && st.i === 0 && Math.abs(st.legT - (legT0 - 1)) < 1e-9,
+    'trong coolT => khong bi bat lien tuc (nguoi dung co duong quay lai)');
+  W.cur.end(st, W.def, W.K);
+}
+{ // 7c. Het gio chang => chay lai tu chot dau chang
+  const W = makeWorld();
+  const spot = mod.SPOTS.quatien(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_chase', spot);
+  setRide(W, true);
+  driveTo(W, M50_CPS[0][0], M50_CPS[0][1], 12);
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(st.i === 1, 'chot 0 xong => i=1');
+  st.legT = 0.05; // ep het gio chang
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(st.i === 0 && st.legT === 150 && W.result === null && hasToast(W, 'Hết giờ chặng'),
+    'het gio chang => chay lai tu chot 0 + toast, KHONG thua luon');
+  W.cur.end(st, W.def, W.K);
+}
+{ // 7d. Vot qua cau (pha gio tay) => LOSE — "ruot duoi khong the thoat"
+  const W = makeWorld();
+  const spot = mod.SPOTS.quatien(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_chase', spot);
+  setRide(W, true);
+  for (let i = 0; i < 10; i++) {
+    driveTo(W, M50_CPS[i][0], M50_CPS[i][1], 12);
+    W.cur.tick(0.1, st, W.def, W.K);
+  }
+  ok(st.phase === 'raise', 'den pha gio tay');
+  driveTo(W, 1350, -160, 12); // VUOT CAU: 1350 > deckX1+20 = 1325
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(W.result === 'lose' && hasToast(W, 'Vượt cầu rồi'),
+    'vot qua cau => LOSE + toast CSGT buong (khong the thoat)');
+  W.cur.end(st, W.def, W.K);
+}
+{ // 7e. Headless after() => win voi caption dau + guard posted chong double-succeed
+  const W = makeWorld();
+  const spot = mod.SPOTS.quatien(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_chase', spot);
+  setRide(W, true);
+  for (let i = 0; i < 10; i++) {
+    driveTo(W, M50_CPS[i][0], M50_CPS[i][1], 12);
+    W.cur.tick(0.1, st, W.def, W.K);
+  }
+  driveTo(W, 1150, -160, 0);
+  ticks(W, 26);
+  ok(st.won === true && W.talks.length === 1 && W.talks[0].o.choices.length === 3,
+    'gio tay du 2.5s => mo choi chon caption');
+  W.talks[0].o.after(); // headless (test ban do that): after => caption dau trong thu tu xao tron
+  ok(W.result === 'win' && W.succeedOpts.captions.length === 1 &&
+    W.succeedOpts.captions[0].text === W.talks[0].o.choices[0].vi,
+    'after() => WIN voi caption dau tien cua danh sach (khong doi thu tu)');
+  const before = W.succeedOpts.captions[0].text;
+  W.talks[0].o.onPick(W.talks[0].o.choices[1]); // goi lai sau khi da post
+  ok(W.succeedOpts.captions[0].text === before, 'goi lai onPick sau khi da post => guard posted (khong doi caption)');
+  W.cur.end(st, W.def, W.K);
+}
+{ // 7f. Nhay chot => khong tinh; chet giua chuyen => tick dung ngay
+  const W = makeWorld();
+  const spot = mod.SPOTS.quatien(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_chase', spot);
+  setRide(W, true);
+  driveTo(W, M50_CPS[1][0], M50_CPS[1][1], 12); // nhay chot 0, toi thang chot 1
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(st.i === 0 && W.result === null, 'nhay chot => khong tinh tien trinh (bat buoc theo thu tu)');
+  W.player.state.dead = true;
+  const t0 = st.time;
+  ticks(W, 10);
+  ok(W.result === null && st.time === t0, 'chết => tick dung ngay (khong tru gio, khong pha luat)');
+  W.cur.end(st, W.def, W.K);
+}
+
+// ==================================================================
+section('8. tai nguyen chung: shared geometry khong bi dispose');
 {
   const badG = ALL_GEO.filter((g) => g.disposed > 0);
   const badM = ALL_MAT.filter((m) => m.disposed > 0);
