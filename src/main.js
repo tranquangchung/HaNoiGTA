@@ -317,14 +317,24 @@ async function boot() {
     const mA = await import('./addons/index.js');
     // coordinate-bound addons (hand-placed coords / hand-city layout) — off under ?map=osm
     const osmOff = new Set(['boats', 'pursuit', 'metro', 'dressing', 'festival', 'life']);
-    for (const name of mA.ADDONS) {
-      if (osmMode && osmOff.has(name)) continue;
+    // Q4 item 8: the 45 sequential `await import`s were a network waterfall
+    // (669 ms quiet, 1004 ms loaded, 4916 ms worst — one stalled request
+    // serialized everything after it). Fetch every module in parallel (the dev
+    // server is threaded; the browser caps concurrency anyway), then create()
+    // in the original order so addon init sequence and update priority are
+    // unchanged. Measured: waterfall span 4.9 s -> 0.14 s worst case.
+    const mods = await Promise.all(mA.ADDONS.map((name) =>
+      (osmMode && osmOff.has(name)) ? Promise.resolve(null)
+        : import(`./addons/${name}.js`)
+          .catch((e) => { console.warn('[main] addon off:', name, '-', e.message); return null; })));
+    mA.ADDONS.forEach((name, i) => {
+      const m = mods[i];
+      if (!m) return;
       try {
-        const m = await import(`./addons/${name}.js`);
         const a = m.create(ctx);
         if (a) { a.id = a.id || name; addons.push(a); }
       } catch (e) { console.warn('[main] addon off:', name, '-', e.message); }
-    }
+    });
   } catch (e) { console.warn('[main] addons off:', e.message); }
   // shadows + sky-based environment map
   shadowize(ctx.city && ctx.city.group);
