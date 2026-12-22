@@ -191,10 +191,10 @@ export const SPOTS = {
     const a = -0.55;
     return { x: lake.x + Math.cos(a) * lake.rx * 1.18, z: lake.z + Math.sin(a) * lake.rz * 1.18, name: 'nhà hàng tiệc cưới' };
   },
-  // Nhà cô Lan — đầu cầu Long Biên, phía này sông.
+  // Nhà bà — đầu cầu Long Biên, phía này sông (cả nhà sang bên kia phụ con Lan bán hàng).
   nhalan: (city, LAYOUT) => {
     const b = (city && city.pois && city.pois.longBien) || LAYOUT.longBien;
-    return { x: b.x0 - 80, z: b.z + 40, name: 'nhà cô Lan' };
+    return { x: b.x0 - 80, z: b.z + 40, name: 'nhà bà' };
   },
 };
 
@@ -497,7 +497,7 @@ function tickCake(h, st, def, K) {
       hole.cool = P.cool;
       st.stab = K.clamp(st.stab - P.loss, 0, 1);
       st.tiers++;
-      K.toast('Roàn! Một tầng bánh nghiêng theo!', 'Jolt! A cake tier slides along!', '#ff4d6d');
+      K.toast('Bịch! Một tầng bánh nghiêng theo!', 'Jolt! A cake tier slides along!', '#ff4d6d');
     }
   }
   const imp = K.ctx.state && K.ctx.state.impact;
@@ -600,8 +600,8 @@ function famFireBa(K, st) {
   const dp = K.dryPoint(wrong.x, wrong.z);
   st.wrong = K.snapPoint(dp.x, dp.z);
   K.setBeacon([{ x: st.wrong.x, z: st.wrong.z, color: 0xffb347, h: 18 }]);
-  K.toast('Bà Lan chỉ đường. Nghe có uy tín lắm...', 'Grandma Lan is giving directions. Sounds very authoritative...', '#ffd166');
-  K.talk([{ sp: 'Bà Lan', vi: 'Rẽ đây! Ngõ này thông ra đấy! Cô đi cả đời mà!' }], {});
+  K.toast('Bà chỉ đường. Nghe có uy tín lắm...', 'Grandma is giving directions. Sounds very authoritative...', '#ffd166');
+  K.talk([{ sp: 'Bà', vi: 'Rẽ đây! Ngõ này thông ra đấy! Bà đi cả đời mà!' }], {});
   st.stage = 'ba_wrong';
 }
 function famFireEm(K, st) {
@@ -667,7 +667,7 @@ function tickFamily(h, st, def, K) {
     const dw = dpt({ x: K.px(), z: K.pz() }, st.wrong);
     if (dw < P.wrongR || frac >= P.baSkipFrac || d < P.arriveR) {
       K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
-      K.talk([{ sp: 'Bà Lan', vi: 'Ơ... sao ra tận đây thế cháu? Thôi, qua cầu rồi hỏi Lan nó!' }], {});
+      K.talk([{ sp: 'Bà', vi: 'Ơ... sao ra tận đây thế cháu? Thôi, qua cầu rồi hỏi con Lan!' }], {});
       st.stage = 'em_wait';
       st.emT = st.t + 2;
     }
@@ -692,7 +692,7 @@ function tickFamily(h, st, def, K) {
     if (riding && dc < 13) {
       if (spd > 7.5) { famDogLeave(K, st, true); st.stage = 'cay_wait'; st.emT = st.t + 2; }
       else {
-        K.toast('Minh gọi "Lo! Lo!" — con chó ngồi im, vẫy đuôi.', 'Minh calls "Lo! Lo!" — the dog sits, tail wagging.', '#8aff6a');
+        K.toast('Minh gọi "Cún! Ngồi im!" — con chó ngồi im, vẫy đuôi.', 'Minh calls "Sit! Stay!" — the dog sits, tail wagging.', '#8aff6a');
         unprop(st.cat); st.cat = null;
         st.stage = 'cay_wait'; st.emT = st.t + 2;
       }
@@ -841,7 +841,7 @@ function grabFish(K, st) {
 }
 function marketSpotEncounter(K, st, def) {
   st.talking = true;
-  const lines = [{ sp: 'Anh Phong', vi: 'Ê. Thom Thom. Giờ này chợ đang tuần tra, đi một mình kiểu gì thế?' }];
+  const lines = [{ sp: 'Anh Phong', vi: 'Ê. Minh. Giờ này tao tuần tra trong chợ — em đi một mình kiểu gì thế?' }];
   lines.push(st.hasFish
     ? { sp: '', vi: '(Trên tay Minh có một con cá vừa vơ ở sạp.)' }
     : { sp: '', vi: '(Tay Minh trống trơn. Chỉ có mồ hôi.)' });
@@ -874,14 +874,14 @@ function marketExcuse(K, st, def, i) {
   }
   st.miss++;
   const bad =
-    i === 0 ? { sp: 'Anh Phong', vi: '"Trong tay anh có gì?" — Tay Minh trống trơn. Anh ghi sổ.' }
-      : i === 1 ? { sp: 'Anh Phong', vi: '"Đường ngắn? Trong chợ này trốn được gì ngoài tôi." — Anh ghi sổ.' }
+    i === 0 ? { sp: 'Anh Phong', vi: '"Trong tay em có gì thế?" — Tay Minh trống trơn. Anh ghi sổ.' }
+      : i === 1 ? { sp: 'Anh Phong', vi: '"Đường ngắn? Trong chợ này, trốn gì cũng lọt hết mắt tôi." — Anh ghi sổ.' }
         : { sp: 'Anh Phong', vi: '"Im lặng cũng là một câu trả lời." — Anh ghi sổ.' };
   K.talk([bad], {
     after: () => {
       if (st.miss >= P.maxMiss) { K.fail(); return; }
       st.spotCool = P.spotCool;
-      K.toast('Bị bắt lửng lơ! (' + st.miss + '/' + P.maxMiss + ')',
+      K.toast('Bị bắt quả tang! (' + st.miss + '/' + P.maxMiss + ')',
         'Busted! (' + st.miss + '/' + P.maxMiss + ')', '#ff4d6d');
     },
   });
@@ -1006,8 +1006,8 @@ export const CHAPTER = {
         objEn: 'Find the vendor — Dong Xuan market (Q to talk)',
       },
       intro: [
-        { sp: 'Cô bán hàng', vi: 'Tủ lạnh cũ ba mươi năm, cô bán lỗ cho em đó.' },
-        { sp: 'Cô bán hàng', vi: 'Nó nặng 80 cân — em chở chậm thôi, đừng rẽ gấp, đừng phanh gấp!' },
+        { sp: 'Cô bán hàng', vi: 'Tủ lạnh cũ ba mươi năm, cô bán lỗ cho cháu đó.' },
+        { sp: 'Cô bán hàng', vi: 'Nó nặng 80 cân — cháu chở chậm thôi, đừng rẽ gấp, đừng phanh gấp!' },
         { sp: 'Minh', vi: 'Dạ, con đi từ tốn!' },
       ],
       objective: {
@@ -1016,7 +1016,7 @@ export const CHAPTER = {
       },
       params: { tiltUp: 0.5, tiltBrake: 0.55, tiltKick: 0.3, tiltRec: 0.28, arriveR: 12 },
       success: [{ sp: '', vi: 'Tủ lạnh 80 cân tới Hàng Bồ còn nguyên không trầy. Cô bán hàng mừng như thấy cháu.' }],
-      fail: [{ sp: '', vi: 'Tủ lạnh đổ sì. Dây chằng là dây phơi quần áo, đứt thì đứt. Thử lại — từ từ thôi!' }],
+      fail: [{ sp: '', vi: 'Tủ lạnh đổ rồi. Dây chằng là dây phơi quần áo, đứt thì đứt. Thử lại — từ từ thôi!' }],
       joke: 'Tới nơi tủ còn nguyên. Mở ra: con mèo của cô bán hàng đã đi theo từ chợ.',
       captions: [
         CAP('Ship tủ lạnh tặng kèm mèo. Dịch vụ 5 sao ⭐', '@co_doxuan', 'con mèo về nhà mát mẻ lắm 🐈'),
@@ -1035,7 +1035,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Thương lái', vi: 'Hai con lợn giống, từ chợ Long Biên ra nhà hàng Hàng Da.' },
-        { sp: 'Thương lái', vi: 'Chúng nó biết đường về nhà lắm. Đợt quẫy tới là em mà chậm chân thì chúng nhảy.' },
+        { sp: 'Thương lái', vi: 'Chúng nó biết đường về nhà lắm. Đợt quẫy tới mà em chậm chân thì chúng nó nhảy mất.' },
         { sp: 'Minh', vi: 'Lợn mà phải giữ thế...' },
       ],
       objective: {
@@ -1063,8 +1063,8 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Thợ bánh', vi: 'Bánh cưới ba tầng — chở tới nhà hàng tiệc cưới, không được run!' },
-        { sp: 'Thợ bánh', vi: 'Một ổ gà cũng kể là... ba tầng thành một tầng.' },
-        { sp: 'Minh', vi: 'Con chạy chậm nhất có thể anh.' },
+        { sp: 'Thợ bánh', vi: 'Một ổ gà cũng đủ để... ba tầng thành một tầng.' },
+        { sp: 'Minh', vi: 'Em chạy chậm nhất có thể anh.' },
       ],
       objective: {
         vi: 'Chở bánh cưới ba tầng từ Hàng Bông tới nhà hàng tiệc cưới. Ổ gà nằm trên đường: qua nhanh là mất ổn định, qua chậm hoặc tránh thì không. Hết ổn định là ba tầng thành một.',
@@ -1082,26 +1082,26 @@ export const CHAPTER = {
     },
     {
       id: 'ch4m19', num: 19, title: 'Cả nhà 📒', type: 'ch4_family', reward: 60000, hoso: true,
-      hosoVi: 'Chở cả nhà cô Lan: 4 người, 1 chó, 2 bao gạo, 1 cây quất qua cầu Long Biên',
-      hosoEn: 'Carried Lan\'s whole family — 4 people, 1 dog, 2 rice bags, 1 kumquat tree over the Long Bien bridge',
+      hosoVi: 'Chở cả nhà bà qua cầu Long Biên: 4 người, 1 chó, 2 bao gạo, 1 cây quất',
+      hosoEn: 'Carried grandma\'s whole family — 4 people, 1 dog, 2 rice bags, 1 kumquat tree over the Long Bien bridge',
       giver: {
-        name: 'Cả nhà cô Lan', short: 'Nhà cô Lan',
+        name: 'Bà', short: 'Bà',
         where: { vi: 'Đầu cầu Long Biên, phía này sông', en: 'Long Bien bridge, near side' },
         spot: 'nhalan',
         objVi: 'Tìm cả nhà — đầu cầu Long Biên (Q để nói chuyện)',
         objEn: 'Find the family — Long Bien bridge (Q to talk)',
       },
       intro: [
-        { sp: 'Bà Lan', vi: 'Cháu ơi, cả nhà cô sang bên kia cầu thăm Lan nó. Cháu chở nổi không?' },
-        { sp: 'Bà Lan', vi: 'Bà, mẹ nó, em nó, con chó, hai bao gạo, một cây quất. Thiếu gì cũng không được nhé.' },
+        { sp: 'Bà', vi: 'Cháu ơi, cả nhà muốn sang bên kia cầu, phụ con Lan bán hàng bên đó. Cháu chở nổi không?' },
+        { sp: 'Bà', vi: 'Kèm cả con chó, hai bao gạo với một cây quất. Thiếu gì cũng không được nhé.' },
         { sp: 'Minh', vi: '...Dạ. Con chở bằng được.' },
       ],
       objective: {
-        vi: 'Chở cả nhà cô Lan qua cầu Long Biên. Mỗi người một hành vi: bà chỉ sai đường, em trai nghịch còi, chó đòi đuổi mèo, cây quất che tầm nhìn. Hết giờ là thua.',
-        en: 'Haul Lan\'s whole family over the Long Bien bridge. Each one has a bit: grandma misdirects, little brother works the horn, the dog wants to chase a cat, the kumquat tree blocks the view. Run out of time = lose.',
+        vi: 'Chở cả nhà bà qua cầu Long Biên. Mỗi người một hành vi: bà chỉ sai đường, em trai nghịch còi, chó đòi đuổi mèo, cây quất che tầm nhìn. Hết giờ là thua.',
+        en: 'Haul grandma\'s whole family over the Long Bien bridge. Each one has a bit: grandma misdirects, little brother works the horn, the dog wants to chase a cat, the kumquat tree blocks the view. Run out of time = lose.',
       },
       params: { time: 540, arriveR: 26, baFrac: 0.1, baSkipFrac: 0.24, wrongR: 14, choFrac: 0.55, leafT: 9 },
-      success: [{ sp: '', vi: 'Cả nhà cô Lan sang bên kia cầu an toàn. Lan chạy tới ôm cả nhà — và ôm luôn cả cây quất.' }],
+      success: [{ sp: '', vi: 'Cả nhà sang bên kia cầu an toàn. Lan chạy tới ôm cả nhà — và ôm luôn cả cây quất.' }],
       fail: [{ sp: '', vi: 'Giữa đường cả nhà xuống nghỉ quá lâu... Chưa tới nơi thì chưa ăn mừng. Thử lại!' }],
       joke: 'Tới nơi thiếu con chó. Nó về trước, bằng xe ôm khác.',
       captions: [
@@ -1130,7 +1130,7 @@ export const CHAPTER = {
       },
       params: { visionR: 19, visionHalf: 0.62, patrolSpd: 2.4, maxMiss: 3, crowdR: 3.6, exitDx: 46, exitR: 9, stallR: 2.3, spotCool: 8, fishR: 2.4 },
       success: [{ sp: '', vi: 'Lẻn qua chợ mà không bị nhận ra. Thúng quà tới sạp phía đông. Anh Phong? Không thấy gì cả.' }],
-      fail: [{ sp: '', vi: 'Bị anh Phong bắt quả tang ba lần. "Thằng nhóc, sổ tay này!" Thử lại — nhớ vơ con cá.' }],
+      fail: [{ sp: '', vi: 'Bị anh Phong bắt quả tang ba lần. "Thằng nhóc, ghi sổ nhé!" Thử lại — nhớ vơ con cá.' }],
       joke: 'Anh Phong đi ngang, Minh vơ vội con cá trên sạp: "Em đi chợ ạ." — Anh Phong nhìn con cá: "Cá này ươn." Rồi đi tiếp. Bà bán cá: "Cầm rồi thì trả tiền."',
       captions: [
         CAP('Hôm nay đi chợ, mua được con cá. Không biết vì sao mua.', '@ba_banca', 'con cá đấy 80k nhé cháu'),

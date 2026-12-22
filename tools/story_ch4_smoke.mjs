@@ -416,7 +416,7 @@ section('3. mission 18 — bánh cưới ba tầng: WIN + on ga chi anh huong kh
   driveTo(W, st.holes[1].x, st.holes[1].z, 10);
   W.cur.tick(0.1, st, W.def, W.K);
   ok(Math.abs(st.stab - 0.66) < 1e-9 && st.tiers === 1, 'qua on ga nhanh (spd 10): stab -0.34, 1 tầng nghiêng');
-  ok(hasToast(W, 'Roàn!'), 'toast roàn');
+  ok(hasToast(W, 'Bịch!'), 'toast bịch');
   // WIN
   driveTo(W, st.dest.x + 5, st.dest.z, 5);
   W.cur.tick(0.1, st, W.def, W.K);
@@ -507,10 +507,10 @@ section('4. mission 19 — cả nhà: WIN duong dài (4 hanh vi noi tiep)');
   // 1) bà chỉ sai đường
   st.prog = st.total * 0.12;
   W.cur.tick(0.1, st, W.def, W.K);
-  ok(st.stage === 'ba_wrong' && W.talks.length === 1, 'hanh vi 1: bà Lan chi duong sai (talk + beacon sai)');
+  ok(st.stage === 'ba_wrong' && W.talks.length === 1, 'hanh vi 1: ba chi duong sai (talk + beacon sai)');
   ok(W.beacons[0].color === 0xffb347 && st.wrong, 'beacon chuyen den diem sai cua bà');
   closeTalk(W);
-  ok(!W.ctx.state.paused, 'dong talk cua bà Lan');
+  ok(!W.ctx.state.paused, 'dong talk cua ba');
   // 2) em trai bấm còi — phải chạy chậm để nó ngồi im
   st.prog = st.total * 0.25;
   W.cur.tick(0.1, st, W.def, W.K);
@@ -525,10 +525,10 @@ section('4. mission 19 — cả nhà: WIN duong dài (4 hanh vi noi tiep)');
   ok(W.veh.honkCount > honks0, 'còi lap lai trong khi no');
   ticks(W, 25);
   ok(st.stage === 'cho' && st.cat && st.cat.parent === W.scene, 'hanh vi 3: chó thay mèo (cat prop xuat hien)');
-  // gọi "Lo!" — chạy chậm gần mèo => chó ngồi im, không mất
+  // gọi "Cún! Ngồi im!" — chạy chậm gần mèo => chó ngồi im, không mất
   driveTo(W, st.catPt.x, st.catPt.z, 5);
   W.cur.tick(0.1, st, W.def, W.K);
-  ok(st.cat === null && hasToast(W, 'Lo!'), 'goi Lo! gan mèo => chó im, mèo bien');
+  ok(st.cat === null && hasToast(W, 'Cún!'), 'goi Cun! gan mèo => chó im, mèo bien');
   ok(st.stage === 'cay_wait', '=> cay_wait');
   ticks(W, 25);
   ok(st.stage === 'cay' && st.leaf.visible === true, 'hanh vi 4: cay quat che tam nhìn (leaf visible)');
@@ -631,7 +631,7 @@ section('5b. mission 20 — anh Phong nhìn thấy: choices + che bang sạp/do 
   ok(W.talks.length === 1 && W.talks[0].lines[0].vi.includes('Tay Minh trống trơn'), 'choice 0 khong cá => loi chong che sai (ghi sổ)');
   closeTalk(W);
   ok(st.miss === 1 && W.result === null, 'miss = 1, chua thua');
-  ok(hasToast(W, 'Bị bắt lửng lơ! (1/3)'), 'toast busted (1/3)');
+  ok(hasToast(W, 'Bị bắt quả tang! (1/3)'), 'toast busted (1/3)');
   ok(st.spotCool === 8, 'sau khi bị bắt: spotCool = 8 (co thoi gian chay)');
   W.cur.end(st, W.def, W.K);
 
@@ -701,7 +701,7 @@ section('5c. mission 20 — LOE: 3 lan bi bắt');
       'lan ' + (k + 1) + ': miss ' + st.miss + '/3' + (k < 2 ? ', chua thua' : ', LOSE ngay'));
   }
   ok(W.result === 'lose' && st.miss === 3, '3 lan bi bắt => LOSE');
-  ok(hasToast(W, 'Bị bắt lửng lơ! (2/3)') || hasToast(W, 'Busted'), 'toast busted xuat hien');
+  ok(hasToast(W, 'Bị bắt quả tang! (2/3)'), 'toast busted xuat hien');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0, 'end() sau khi thua: don sach');
 }
