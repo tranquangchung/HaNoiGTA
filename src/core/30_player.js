@@ -692,6 +692,19 @@ export function createPlayer(THREE, city, opts) {
     }
     resetMotion();
     player.camera.snap = true;
+    // State teleported but mesh not: the mesh would render one full frame
+    // (the bust frame) far from state — up to ~140 m — before step() caught
+    // up, and the interp snap guard could only fix it on the NEXT frame
+    // (LOI #34, spin.py maxD 140.53). Write the same poses step() writes, so
+    // render always sees mesh and state agree.
+    if (player.group) {
+      player.group.position.set(state.x, state.y, state.z);
+      player.group.rotation.y = state.heading;
+    }
+    if (v && v.group) {
+      v.group.position.set(v.state.x, v.state.y, v.state.z);
+      v.group.rotation.y = v.state.heading;
+    }
   };
 
   // ---- rider arm IK (user 2026-12-09: "tay không chạm vào tay lái xe") ------
