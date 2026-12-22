@@ -450,14 +450,25 @@ section('3b. mission 18 — LOE (stab ve 0) + impact loss');
   }
   ok(W.result === 'lose' && st.stab === 0 && st.tiers === 3, '3 lan qua on ga nhanh => stab 0 => LOE (ba tang thanh mot)');
   W.cur.end(st, W.def, W.K);
-  // impact loss
+  // impact loss — SUA_Q3_V2 muc 44: event va chạm THẬT luôn kèm speed
+  // (applyImpact return sớm khi speed <= 1.0, không bao giờ ghi impact vô
+  // danh) nên W2 bơm impact đầy đủ trường như game ghi thật.
   const W2 = makeWorld();
   const st2 = begin(W2, 'ch4_cake', { x: 600, z: -300, name: 'diem test on ga' });
   setRide(W2, true);
-  W2.ctx.state.impact = { t: 3 };
+  W2.ctx.state.impact = { t: 3, speed: 9, x: 0, z: 0, kind: 'car' };
   W2.cur.tick(0.1, st2, W2.def, W2.K);
   ok(Math.abs(st2.stab - 0.85) < 1e-9, 'va cham: stab -0.15');
   W2.cur.end(st2, W2.def, W2.K);
+  // SUA_Q3_V2 muc 44: dead band — va chạm trong dải (1.0, minImp 1.5) là tiếp
+  // xúc tự do: tiêu thụ imp.t nhưng stab/tiers nguyên vẹn (semantics 934d6728).
+  const W2b = makeWorld();
+  const st2b = begin(W2b, 'ch4_cake', { x: 600, z: -300, name: 'diem test on ga' });
+  setRide(W2b, true);
+  W2b.ctx.state.impact = { t: 4, speed: 1.2, x: 0, z: 0, kind: 'car' };
+  W2b.cur.tick(0.1, st2b, W2b.def, W2b.K);
+  ok(st2b.stab === 1 && st2b.tiers === 0, 'va nhe < minImp: free graze, stab nguyen ven');
+  W2b.cur.end(st2b, W2b.def, W2b.K);
   // SUA_Q3_V1 muc 2: impact cu khong lam mat on dinh banh
   const W3 = makeWorld();
   W3.ctx.state.impact = { t: 9, speed: 9, x: 0, z: 0, kind: 'car' };
