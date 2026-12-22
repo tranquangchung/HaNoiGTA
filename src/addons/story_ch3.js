@@ -172,6 +172,11 @@ function loveMid(K) {
   const n = loveName(K);
   return n === 'Cô ấy' ? 'cô ấy' : n;
 }
+// dạng đầu câu: luôn viết hoa — "cô ấy" -> "Cô ấy" (SUA V2 mục 3)
+function loveCap(K) {
+  const n = loveMid(K);
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
 
 // ---- 14: lời thoại các chặng + màn chọn người thương ----
 const LEG_TALKS = [
@@ -192,7 +197,7 @@ const LEG_TALKS = [
 ];
 const FINALE_TALK = [
   { sp: '', vi: 'Sương thưa dần. Ba cô gái đứng chờ ở điểm hẹn — cùng một kiểu cười.' },
-  { sp: 'Giọng trong sương', vi: '"Alo... tới rồi à? Ba đứa bọn em thay nhau gọi chỉ đường cho anh đó. Giờ chọn đi: tối nay chở ai?"' },
+  { sp: 'Giọng trong sương', vi: '"Alo... tới rồi à? Ba đứa bọn em thay nhau gọi chỉ đường cho anh. Giờ chọn đi: tối nay chở ai?"' },
 ];
 const LOVE_NAMES = ['Nhi', 'Vy', 'Trang'];   // tên tự đặt (kịch bản không nêu) — xem báo cáo
 
@@ -681,7 +686,7 @@ export const TYPES = {
       st.fogOn = !!(sc && sc.fog);
       st.fog0 = st.fogOn ? sc.fog.density : null;
       K.setBeacon([{ x: st.wps[1].x, z: st.wps[1].z, color: K.KIT.uiGold, h: 14 }]);
-      K.toast('Giọng trong sương: "Vòng hồ nha anh. Chặng nào em chỉ chặng đó."',
+      K.toast('Giọng trong sương: "Vòng hồ nhé anh. Chặng nào em chỉ chặng đó."',
         'Fog voice: "Around the lake — each leg, I call the next."', '#ffd166');
     },
 
@@ -817,7 +822,7 @@ export const TYPES = {
             // Không đọc được ví (bal === null) thì vẫn tặng kem, không thu tiền.
             const bal = walletOf(K);
             if (bal !== null && bal < P.kemPrice) {
-              K.toast('Mở ví ra thì hơi nhẹ — chưa đủ tiền kem. ' + loveMid(K) + ' cười: "Không sao, tình cảm không cần kem cũng lên."',
+              K.toast('Mở ví ra thì hơi nhẹ — chưa đủ tiền kem. ' + loveCap(K) + ' cười: "Không sao, tình cảm không cần kem cũng lên."',
                 'Wallet says not enough for ice cream — she smiles: "No kem needed, affection still goes up."', '#ffd166');
             } else {
               if (bal !== null) K.addMoney(-P.kemPrice);
@@ -898,9 +903,9 @@ export const CHAPTER = {
         spot: 'kimma',
       },
       intro: [
-        { sp: 'Anh khách', vi: '8h30 họp! Chạy nhanh giúp anh với — trễ họp là anh bị sếp gọi lên phòng làm việc đầu tiên đó.' },
+        { sp: 'Anh khách', vi: '8h30 họp! Chạy nhanh giúp anh với — trễ họp là anh bị sếp gọi lên phòng làm việc đầu tiên.' },
         { sp: 'Anh khách', vi: 'Đường nào vắng thì đi, anh bo thêm. Trễ một tiếng là bay mất cái thưởng quý đó.' },
-        { sp: 'Minh', vi: 'Dạ. Anh ngồi vững — chỗ này là "vắng" nhất thành phố rồi đó.' },
+        { sp: 'Minh', vi: 'Dạ. Anh ngồi vững — chỗ này là "vắng" nhất thành phố rồi.' },
       ],
       objective: {
         vi: 'Chở khách tới công ty trước 8h30. Khách hoảng khi xe đứng yên hoặc va chạm, hết hoảng khi đi trơn tru — mức hoảng loạn quyết định tiền bo.',
@@ -938,7 +943,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Anh shipper', vi: 'Xe em chết máy giữa đoạn ngập rồi... Bao bún chả tới là hết giờ.' },
-        { sp: 'Anh shipper', vi: 'Đoạn đó em chạy bộ trần cũng quen, nhưng anh nhớ: nước sâu, ga nhẹ thôi — ga mạnh là tạo sóng, ướt cả hàng phở bên đường đó.' },
+        { sp: 'Anh shipper', vi: 'Đoạn này ngày nào em cũng lội, nhưng anh nhớ: nước sâu, ga nhẹ thôi — ga mạnh là tạo sóng, ướt cả hàng phở bên đường.' },
         { sp: 'Minh', vi: 'Chạy chậm mà chắc. Bao hàng để anh.' },
       ],
       objective: {
@@ -1049,7 +1054,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Cô ấy', vi: '"Đi một vòng hồ thôi nhé. Trên đường nói chuyện — anh mà kể chuyện hay thì hết vòng này em chưa muốn về đâu."' },
-        { sp: 'Cô ấy', vi: '"Mà nhớ mua giùm em 2 cây kem nha — giữa vòng hồ có xe kem đấy."' },
+        { sp: 'Cô ấy', vi: '"Mà nhớ mua giúp em 2 cây kem nhé — giữa vòng hồ có xe kem đấy."' },
         { sp: 'Minh', vi: '"Được. Một vòng hồ, hai cây kem, và... anh sẽ cố kể chuyện hay."' },
       ],
       objective: {

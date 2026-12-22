@@ -813,6 +813,11 @@ section('T13 — m14 vòng hồ Tây trong sương: 4 chặng, chọn Nhi, sươ
   ok(r.K.props.length === 3, '3 NPC cô gái đứng chờ — nhận ' + r.K.props.length);
   ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('người được chọn') >= 0,
     'lời dẫn thắng nói về người được chọn');
+  // SUA V2 mục 3: chữ nghĩa — "nhé" không phải "nha"; hết "đó" cuối câu
+  ok(countToasts(r.K, 'Vòng hồ nhé anh') === 1 && countToasts(r.K, 'Vòng hồ nha anh') === 0,
+    'T13: toast mở đầu dùng "nhé" không dùng "nha" (SUA V2 mục 3)');
+  ok(r.K.talkCalls.every((tc) => tc.lines.every((l) => String(l.vi).indexOf('cho anh đó') < 0)),
+    'T13: lời thoại (gồm FINALE) không còn "đó" cuối câu (SUA V2 mục 3)');
   ok(r.t > 150 && r.t < 300, 'vòng hồ ~2.1km ở 10 m/s — nhận ' + r.t.toFixed(1) + 's');
   checkHud(r, 'T13');
 }
@@ -975,6 +980,9 @@ section('T15c — m15: kem trừ tiền, gọi tên "Vy" đã chọn ở 14; kh�
   ok(r.st.kem === 1, 'T15c: chỉ mua được 1 kem (lần 2: 5000 < 10000 -> bỏ qua) — nhận ' + r.st.kem);
   ok(countToasts(r.K, 'Hai cây kem — Vy cười') === 1, 'T15c: toast kem gọi tên Vy');
   ok(countToasts(r.K, 'chưa đủ tiền kem') === 1, 'T15c: có toast báo không đủ tiền khi tới xe kem thứ 2');
+  const kemToast = r.K.toasts.find((tt) => tt.vi.indexOf('chưa đủ tiền kem') >= 0);
+  ok(!!kemToast && /kem\. \p{Lu}/u.test(kemToast.vi),
+    'T15c: sau "chưa đủ tiền kem." là chữ viết hoa (SUA V2 mục 3) — "' + (kemToast && kemToast.vi) + '"');
   ok(countToasts(r.K, 'Vy: "Đi một vòng hồ') === 1, 'T15c: toast mở đầu gọi tên Vy thay "Cô ấy"');
   ok(r.K.talkCalls.length > 0 && r.K.talkCalls.every((tc) => tc.lines[0].sp === 'Vy'),
     'T15c: mọi lần nói chuyện đều sp = "Vy" — nhận ' + r.K.talkCalls.length + ' lần');
@@ -985,6 +993,24 @@ section('T15c — m15: kem trừ tiền, gọi tên "Vy" đã chọn ở 14; kh�
     'T15c: lời dẫn thắng không còn nói "đủ hai cây kem" khi chỉ mua được 1');
   ok(!r.K.save.ch3.breakup && typeof r.K.save.ch3.affection === 'number', 'T15c: không chia tay, affection được lưu');
   checkHud(r, 'T15c');
+}
+
+// SUA V2 mục 3: ví dụ gốc — chưa chọn người thương ở 14 và không đủ tiền:
+// "chưa đủ tiền kem. cô ấy cười" phải thành "chưa đủ tiền kem. Cô ấy cười".
+section('T15d — m15 không đủ tiền + chưa chọn 14: "chưa đủ tiền kem. Cô ấy cười"');
+{
+  const env = makeEnv();
+  env.pickIdx = 0;
+  env.ctx.player = { state: { money: 5000 } };   // không đủ mua kem nào (10k)
+  const drive = followWps((s) => (s.i < s.wps.length ? s.wps[s.i] : null), 12);
+  const r = runMission(env, 'ch3_date', 'vongho', drive, 200);
+  ok(r.K.won && r.K.succeedCount === 1 && r.K.failCount === 0, 'T15d: vẫn thắng bình thường');
+  const kemToast = r.K.toasts.find((tt) => tt.vi.indexOf('chưa đủ tiền kem') >= 0);
+  ok(!!kemToast && kemToast.vi.indexOf('chưa đủ tiền kem. Cô ấy cười') >= 0,
+    'T15d: đầu câu sau dấu chấm viết hoa — "' + (kemToast && kemToast.vi) + '"');
+  ok(r.K.money === 0 && env.ctx.player.state.money === 5000,
+    'T15d: không mua kem nào, ví đứng yên — nhận ' + r.K.money + ' / ' + env.ctx.player.state.money);
+  checkHud(r, 'T15d');
 }
 
 // SUA mục 7: regression chữ nghĩa — xưng hô (cô gái/giọng sương: Minh="anh";
@@ -1035,8 +1061,8 @@ section('T18 — chữ nghĩa: xưng hô, câu viết lại, Trấn Quốc (SUA 
     'T18: Minh đáp giọng trong sương: "Anh chạy theo giọng em"');
   // 6) m12: câu shipper viết lại có nghĩa; Minh "Bao hàng để anh"
   const m12 = CHAPTER.missions.find((m) => m.num === 12);
-  const lShip = (m12.intro || []).find((l) => l && l.sp === 'Anh shipper' && l.vi.indexOf('chạy bộ trần') >= 0);
-  ok(!!lShip && lShip.vi.indexOf('nhưng anh nhớ') >= 0, 'T18: câu shipper viết lại có nghĩa ("nhưng anh nhớ")');
+  const lShip = (m12.intro || []).find((l) => l && l.sp === 'Anh shipper' && l.vi.indexOf('ngày nào em cũng lội') >= 0);
+  ok(!!lShip && lShip.vi.indexOf('nhưng anh nhớ') >= 0, 'T18: câu shipper viết lại có nghĩa ("ngày nào em cũng lội… nhưng anh nhớ")');
   const lMinh12 = (m12.intro || []).find((l) => l && l.sp === 'Minh');
   ok(!!lMinh12 && lMinh12.vi.indexOf('để anh') >= 0, 'T18: Minh m12 nói "Bao hàng để anh"');
   // 7) m11: khách xưng "anh" nhất quán, câu vô nghĩa cũ đã thay
@@ -1044,6 +1070,14 @@ section('T18 — chữ nghĩa: xưng hô, câu viết lại, Trấn Quốc (SUA 
   const khach = (m11.intro || []).filter((l) => l && l.sp === 'Anh khách');
   ok(khach.length === 2 && khach.every((l) => l.vi.indexOf('anh ') >= 0 || l.vi.indexOf('anh —') >= 0 || l.vi.indexOf('anh.') >= 0),
     'T18: khách m11 xưng/gọi nhất quán "anh"');
+  // 8) SUA V2 mục 3: hết từ miền Nam ("giùm", "nha"); sau dấu chấm phải viết hoa.
+  // capRe chỉ bắt dấu chấm ĐƠN + space + chữ thường; ellipsis ("Alo... tới")
+  // không bị bắt vì dấu chấm cuối có dấu chấm đứng trước nên [^.!?] không khớp.
+  ok(!viStrings.some((s) => /giùm|\bnha\b/.test(s)),
+    'T18: không còn "giùm"/"nha" miền Nam trong chữ Việt của chương');
+  const capRe = /[^.!?]\. \p{Ll}/u;
+  const capHits = viStrings.filter((s) => capRe.test(s));
+  ok(capHits.length === 0, 'T18: sau dấu chấm + space là chữ in hoa — vi phạm: ' + JSON.stringify(capHits));
 }
 
 // ---------------- tổng kết ----------------
