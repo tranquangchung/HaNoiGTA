@@ -255,6 +255,8 @@ function initStern(st, def, spot, K) {
   st.d0 = Math.max(1, dpt(spot, goal));
   st.dGoal = st.d0;
   K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
+  // Hành khách là prop thật: tickStern bám hắn vào đuôi xe mỗi tick.
+  st.tung = baldNpc(K); K.addProp(st.tung, K.px(), K.pz());
   K.toast('Tùng Xích đã ngồi sau xe — live vẫn đang chạy. Đi êm tới Hàng Buồm, giữ mặt nghiêm!', 'Tung Xich is on the back — the live is still running. Ride smooth to Hang Bo, keep a straight face!', '#ffd166');
 }
 function tickStern(h, st, def, K) {
@@ -262,6 +264,16 @@ function tickStern(h, st, def, K) {
   if (st.over) return;
   st.nagCd = (st.nagCd || 0) - h;
   if (rideNag(K, st, h, 'Chở Tùng Xích đi giải quyết — phải ngồi trên xe!', 'Drive Tung Xich to the showdown — get on the scooter!', P.nagCd)) return;
+  // Tùng Xích ngồi sau xe thật: prop bám đuôi xe mỗi tick — nhiệm vụ nói
+  // "đã ngồi sau xe" mà hình ảnh để trống là lỗi nội dung.
+  const ps = K.ctx && K.ctx.player ? K.ctx.player.state : null;
+  if (st.tung && ps && !ps.onFoot) {
+    const hd = ps.heading || 0;
+    let gy = 0;
+    try { gy = (K.ctx.city && K.ctx.city.groundY) ? K.ctx.city.groundY(ps.x, ps.z) || 0 : 0; } catch (e) { gy = 0; }
+    st.tung.position.set(ps.x - Math.sin(hd) * 0.85, gy + 0.45, ps.z - Math.cos(hd) * 0.85);
+    st.tung.rotation.y = hd;
+  }
   if (st.talking) return;
   const spd = K.speed();
   const steer = Math.abs(steerOf(K));
