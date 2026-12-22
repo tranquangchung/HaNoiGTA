@@ -32,19 +32,18 @@
     "three/addons/": "./assets/three/jsm/"
 } }
 </script>
-<!-- LOI #39(a): đăng ký service worker "retry proxy" (sw.js) càng sớm càng
-     tốt — các tài liệu tải SAU (kể cả auto-reload) được SW retry giúp ngay
-     trong worker, nên không còn taint module phải reload. Trang đầu có thể
-     chưa kịp có SW: lúc đó vẫn dùng retry URL bust + auto-reload như cũ.
-     Đăng ký lỗi (private mode, thiếu file…) thì bỏ qua — game chạy bình
-     thường, không depend vào SW. -->
+<!-- LOI #39 (MO LẠI): service worker retry proxy đã bỏ hẳn — đo mạng thật
+     SW làm tải chậm gấp 3 (chi tiết trong sw.js). Script này chỉ DỌN
+     registration SW cũ còn sót từ các bản deploy trước (sw.js hiện là stub
+     tự unregister — lớp thứ hai). Game không depend vào SW: recovery là
+     modulepreload + retry URL bust + auto-reload bên dưới. -->
 <script>
 (function () {
   try {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {
-        /* không đăng ký được: recovery vẫn có retry + auto-reload */
-      });
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        for (var i = 0; i < regs.length; i++) regs[i].unregister();
+      }).catch(function () { /* bỏ qua — game chạy bình thường không cần SW */ });
     }
   } catch (e) { /* trình duyệt không hỗ trợ: bỏ qua */ }
 })();
@@ -74,8 +73,8 @@
 <!-- LOI #39(b): tải song song các module chính ngay từ lúc parse HTML,
      không chờ import graph discover từng cấp. Lưu ý (đã đo bằng probe):
      522/treo một dependency CHUNG trong lúc preload sẽ "taint" URL đó cho
-     suốt tài liệu — SW retry (đăng ký ở head) chặn gần hết trường hợp này;
-     phần còn sót được auto-reload (dưới) xử lý. -->
+     suốt tài liệu — retry URL bust của importer không cứu nổi, chỉ reload
+     tài liệu mới sạch; auto-reload (dưới) là lớp xử lý trường hợp này. -->
 <link rel="modulepreload" href="./src/main.js">
 <link rel="modulepreload" href="./assets/three/build/three.module.js">
 <link rel="modulepreload" href="./assets/three/jsm/loaders/RGBELoader.js">
@@ -162,12 +161,10 @@
   // LOI #39(a): tự phục hồi cấp tài liệu. Nếu một dependency CHUNG của graph
   // module bị 522/treo, Chromium nhớ URL đó là lỗi trong suốt tuổi tài liệu —
   // retry bằng URL bust (?r=N) của file import không cứu nổi, chỉ reload trang
-  // mới re-fetch (đã đo thực tế). Service worker (sw.js, đăng ký trên head)
-  // retry ngay trong worker nên các tài liệu tải sau gần như không còn hỏng;
-  // auto-reload chỉ còn là lưới an toàn cho tài liệu ĐẦU TIÊN (SW chưa kịp
-  // active) và trường hợp SW không đăng ký được — vì vậy RCAP thấp vẫn đủ,
-  // 3 lần/tab, không lặp vô hạn khi mạng thật sự chết; nút "Thử lại" tay
-  // reset bộ đếm.
+  // mới re-fetch (đã đo thực tế). Service worker retry proxy đã bỏ (MO LẠI:
+  // chậm gấp 3 trên mạng thật — xem sw.js) nên auto-reload là lớp phục hồi
+  // CHÍNH cho taint cấp tài liệu: 3 lần/tab, không lặp vô hạn khi mạng thật
+  // sự chết; nút "Thử lại" tay reset bộ đếm.
   var RK = 'hnBootReloads', RCAP = 3;
   function reloads() { try { return parseInt(sessionStorage.getItem(RK), 10) || 0; } catch (e) { return 0; } }
   function autoReload(vi, en) {
