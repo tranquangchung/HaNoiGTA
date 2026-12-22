@@ -44,4 +44,25 @@ pol.ch5_home = (c, o) => {
   }
   // ride: driver takes 9s and drops you home; home: arrival dialogs advance themselves
 };
+
+// LOI #23: policy/ch9.js (loaded after this file on the QA base) wraps PILOT.uiTick as
+// `(pick) => _uiTick(window.PICK || pick)`, and window.PICK answers 0 for any dialog whose
+// choices lack .ok tags — ch5_home routes carry .route only, so EVERY "get home" question
+// was forced to optsNow[0]: flaky (R3 FAILED on 'Tu lai ve', R4 won only because the
+// shuffle put 'Goi xe om' first). Same defense as policy/ch8.js (LOI #17): wrap uiTick
+// here, one layer below ch9's wrapper, so ch5_home dialogs get this policy's own o.pick
+// (route === 'om', shuffle-proof). Other missions pass through untouched; with no ch9.js
+// loaded this is a no-op (o.pick already reaches uiTick).
+const _ui5 = P.uiTick;
+P.uiTick = (pick) => {
+  try {
+    const c = window.__cur && window.__cur();
+    const O = window.O;
+    if (c && c.def && c.def.type === 'ch5_home' && O && typeof O.pick === 'function') {
+      const u = P.ui();
+      if (u && u.dlg && u.dlg.ch && u.dlg.ch.length) return _ui5.call(P, O.pick);
+    }
+  } catch (e) { /* fall through to the passed-in pick */ }
+  return _ui5.call(P, pick);
+};
 })();
