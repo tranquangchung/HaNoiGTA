@@ -56,4 +56,27 @@
     const b = P.beacons();
     if (b.length) P.drive(b[0], 12, 2); // scatter + leave phases: ride to each gold beacon
   };
+
+  // LOI#17: policy/ch9.js is injected AFTER this file and wraps PILOT.uiTick as
+  // `(pick) => _uiTick(window.PICK || pick)`, and window.PICK returns 0 for any
+  // mission state without st.optsNow (a ch2/ch10-only field). Every ch8 dialog
+  // pick was therefore forced to option 1 — ch8m36 live won only when the
+  // shuffle happened to put the good line first (R2 FAILED 3/3; R3 flaky).
+  // Defend by wrapping uiTick HERE, one layer below ch9's wrapper, so this still
+  // sees every call: for ch8 missions with an open choice dialog, hand the
+  // original uiTick the policy's own o.pick (keyword-matched, shuffle-proof)
+  // instead of the hijacked argument. Non-ch8 missions pass through untouched;
+  // with no ch9.js loaded this is a no-op (o.pick already reaches uiTick).
+  const _ui8 = P.uiTick;
+  P.uiTick = (pick) => {
+    try {
+      const c = window.__cur && window.__cur();
+      const O = window.O;
+      if (c && c.def && /^ch8_/.test(String(c.def.type || '')) && O && typeof O.pick === 'function') {
+        const u = P.ui();
+        if (u && u.dlg && u.dlg.ch && u.dlg.ch.length) return _ui8.call(P, O.pick);
+      }
+    } catch (e) { /* fall through to the passed-in pick */ }
+    return _ui8.call(P, pick);
+  };
 })();
