@@ -155,7 +155,40 @@ pol.ch10_team = (c, o) => {
 // gives vn ~ 0.6 - free. Right ladder collapses to <5 -> 0.9, <16 -> 3
 // (flR9/flR6 gone). Base 12 -> 14 pays the pace back on open road (band
 // ladder + flank cap dominate near anything; maxSpd 18 keeps a 4 m margin).
-let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99, -99], m47a0 = -1, m47c0 = -1, m47cap = -1, m47tel = -99, m47r0 = -1, m47sq = 0;
+// Iteration 18 (spawn-zone guard): QA tree R12 killed m47 at 12 s three times
+// (deterministic, same seed): city Q5-11 unblocked the grid edges, so traffic
+// now crosses the spawn corridor the Q3 tree's blocked edges kept clear. TEL
+// cap3.0 flR3 ndSL6 ndSR10 s3.0 -> IMP vehicle v1.5 @-430,122: the left ladder
+// only caps <3 m, the right ladder gave cap 3 at ndR10, and a lateral car met
+// the crawler at vn 1.5 > 1.0 = lawFail. While still in the spawn-out (st.i 0,
+// first cp >100 m out) any car within 8 m of a flank probe drops the player to
+// the creep floor - at <=0.9 total speed vn <= 0.9 in every geometry (iter 12
+// doctrine), so the car passes free. Open road keeps the loose left ladder
+// (iter 12: symmetric caps crawled the policy for oncoming traffic 4-8 m away
+// in its own lane). Inert where the spawn flanks are clear; costs nothing
+// where the policy already sits at 0.9 (queue / sqz / rblk).
+// Iteration 19 (surge-window guard): the spawn gate fixed the QA spawn kill
+// (QA-mix run: spwn crawl held the d196->187 corridor through the exact R13
+// kill zone, cp1 at 54 s, zero IMP) but both trees then died the same new
+// way - marginal v1.0 contacts (rel 1.0-1.05, s_end 1.459 QA-mix @-446,-70
+// 70 s / 1.356 baseline @-809,-62 128 s), each one TEL sample after an rblk
+// cap. Mechanism: the cap ladder flickers 0.9 (band0/rblk/spwn) <-> 3-7.5
+// (flR3/crnr) frame to frame as rearD/ndS oscillate their thresholds; the
+// ramp lifts max past the 1.05 hard-brake floor in ~40 ms of any low-cap
+// release, the player surges 0.3 -> 1.4, and a flank or rear car still within
+// contact reach registers vn = |v| > 1.0 - a rear-end needs the player's own
+// speed alone, car speed never enters vn (25_traffic.js:544). TEL's 1 s
+// sampling cannot see the window. Fix = creep-floor holds: spawn (1.2 s past
+// the last occupied sample), corner zone (dCpMin < 26 with any flank < 14 m -
+// corY is a one-shot 2.5 s window (iter 14) and expired with cars still at
+// 5-13 m in both kills), and a rate-gated rear hold (a car closing >= 2 m/s
+// over the 0.25 s snapshot pins 0.9 for 1.5 s; a stopped queue car does not,
+// so the iter-11 4 s timeout still frees the player). Pace payback for the
+// added dead time (TEL: band0 + rblk + spwn = 62% of QA-mix samples): band1
+// 3 -> 4, band2 4.5 -> 6 (stopping distance from 4/6 m/s is ~1.2/2.7 m,
+// inside the next band's reach), base 14 -> 15 (the maxSpd 18 law keeps a
+// 3 m margin).
+let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99, -99], m47a0 = -1, m47c0 = -1, m47cap = -1, m47tel = -99, m47r0 = -1, m47sq = 0, m47sh = 0, m47zh = 0, m47rh = 0, m47rd0 = -1, m47rf = 0;
 const m47log = () => {
   const im = GH.state && GH.state.impact;
   if (im && im !== m47imp) {
@@ -192,7 +225,7 @@ pol.ch10_lawful = (c, o) => {
   // and the tick's own law fails on red && sp >= 4. (Under 1 m/s total speed a
   // rider takes free nudges in any geometry - but creeping through a red is
   // not playing the mission.)
-  let max = red ? 0 : 14; // base 12 -> 14 (iter 17): pace payback for the flR3 cap; maxSpd 18 is the law limit, band ladder + flank cap dominate near anything, hard brake covers the stop
+  let max = red ? 0 : 15; // base 14 -> 15 (iter 19): pace payback for the creep-floor holds; maxSpd 18 is the law limit, band ladder + flank cap dominate near anything, hard brake covers the stop
   let msrc = red ? 'red' : 'base';
   const cap = (v, tag) => { if (v < max) { max = v; msrc = tag; } };
   if (red) crawl('red');
@@ -201,7 +234,7 @@ pol.ch10_lawful = (c, o) => {
   const rx = Math.cos(p.h), rz = -Math.sin(p.h); // right vector (keep-right traffic)
   let shift = 0, bandHot = false;
   if (tr && tr.probe) {
-    const BANDS = [[7, 4, 0.9], [17, 5, 3], [32, 7, 4.5], [55, 13, 7], [85, 13, 8]]; // 0.9 creep floor (free contact); 3/4.5/7/8 ladder (iter 14); far band 85 m pre-empts base 12
+    const BANDS = [[7, 4, 0.9], [17, 5, 4], [32, 7, 6], [55, 13, 7], [85, 13, 8]]; // 0.9 creep floor (free contact); band1 3->4, band2 4.5->6 (iter 19): pace payback for the creep-floor holds, stopping distance from 4/6 m/s (~1.2/2.7 m) stays inside the next band's reach; far band 85 m pre-empts base
     let bandK = -1, b0held = false;
     for (let k = 0; k < BANDS.length; k++) {
       const on = tr.probe(p.x + fx * BANDS[k][0], p.z + fz * BANDS[k][0], BANDS[k][1]).n > 0;
@@ -234,6 +267,18 @@ pol.ch10_lawful = (c, o) => {
     // rider creeping <= 0.9 takes it free (push-out only - vn > 0, no bounce).
     // Hold the creep while slow with a car ~8 m behind, at most 4 s (timeout).
     const rearD = tr.probe(p.x - fx * 10, p.z - fz * 10, 4).nearest;
+    // Iteration 19 rear hold (header): rear-end vn = the player's own speed
+    // (car speed never enters vn), so a surge above 1.0 with a closing car in
+    // contact reach is a bust - both iter-19a kills ended one TEL sample after
+    // an rblk cap. Rate = how fast rearD closed over the 0.25 s snapshot (15
+    // frames, 60 Hz noise off): a car actually closing (>= 2 m/s) pins the
+    // creep floor for 1.5 s after it stops closing; a stopped queue car
+    // (rate ~ 0) does not arm, so rblk's 4 s timeout still frees the player.
+    const rRate = m47rd0 >= 0 ? (m47rd0 - rearD) / 0.25 : 0;
+    if (--m47rf <= 0) { m47rd0 = rearD; m47rf = 15; }
+    if (rearD < 8 && p.s < 5 && rRate >= 2) m47rh = 1.5;
+    else if (m47rh > 0) m47rh -= 1 / 60;
+    if (m47rh > 0) cap(0.9, 'rhold');
     if (rearD < 8 && p.s < 5) {
       if (m47r0 < 0) m47r0 = P.simT || 0;
       if ((P.simT || 0) - m47r0 < 4) { cap(0.9, 'rblk'); crawl('rear-block'); }
@@ -263,6 +308,25 @@ pol.ch10_lawful = (c, o) => {
   // and the 3.5 s still times the right-of-way. Approach cap 6 -> 7.5 (iter 13).
   let dCpMin = 1e9;
   for (let k = Math.max(0, st.i - 1); k <= st.i; k++) dCpMin = Math.min(dCpMin, dist(p, st.cps[k]));
+  // Spawn-zone guard (iteration 18, header): crawl-out past the taxi stand is
+  // crossfire - cars pull out / cross the corridor the player escapes through.
+  // Creep floor while any flank is occupied; the car passes at free contact.
+  // Iteration 19: condition-held - the floor survives 1.2 s past the last
+  // occupied sample so the ramp cannot lift max through the 1.05 hard-brake
+  // floor (surge window) while a car is still within contact reach.
+  if (st.i === 0 && dCpMin > 100 && ndS < 8) m47sh = 1.2;
+  else if (m47sh > 0) m47sh -= 1 / 60;
+  if (m47sh > 0) cap(0.9, 'spwn');
+  // Iteration 19 corner-zone creep (header): the cp-adjacent pockets are where
+  // both iter-19a kills were born (QA-mix @-446,-70 70 s, d9; baseline
+  // @-809,-62 128 s, d7). corY is a one-shot 2.5 s window (iter 14) and
+  // expired with cars still at 5-13 m on the flanks; flR3/crnr then ramp the
+  // player back to 3-7.5 and a crosser meets the surge at vn > 1.0. Hold the
+  // creep floor while any flank is < 14 m inside the 26 m corner window, plus
+  // 1.2 s after it clears. Clear corner approaches (ndS >= 16) cost nothing.
+  if (dCpMin < 26 && ndS < 14) m47zh = 1.2;
+  else if (m47zh > 0) m47zh -= 1 / 60;
+  if (m47zh > 0) cap(0.9, 'zone');
   if (dCpMin < 26) cap(7.5, 'crnr');
   if (dCpMin < 16) {
     if (bandHot || ndS < 24) { if (m47c0 < 0) m47c0 = P.simT || 0; } else m47c0 = -1;
