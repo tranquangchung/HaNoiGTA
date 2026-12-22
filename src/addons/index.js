@@ -9,6 +9,7 @@ export const ADDONS = [
   'gfx',
   'metro',
   'help',
+  'tips',          // onboarding — 60s đầu, mỗi lần một gợi ý, bấm đúng phím là tắt
   'settings',
   'feed',
   'radio',
