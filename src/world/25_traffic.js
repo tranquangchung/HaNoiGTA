@@ -492,9 +492,10 @@ export function buildTraffic(THREE, city, opts = {}) {
   let wpx = 0, wpz = 0, wall = false, ppNear = null;
   const isNearW = (x, z) => wall || ((x - wpx) * (x - wpx) + (z - wpz) * (z - wpz) < DRAW_R2);
   const isNearP = (x, z) => !ppNear || ((x - ppNear.x) * (x - ppNear.x) + (z - ppNear.z) * (z - ppNear.z) < DRAW_R2);
-  // applyImpact copies kind/speed/x/z into state.impact synchronously; the
-  // record itself is never retained, so one scratch serves both call sites.
-  const _imp = { kind: 'wall', speed: 0, x: 0, z: 0 };
+  // applyImpact copies kind/speed/x/z/fault into state.impact synchronously;
+  // the record itself is never retained, so one scratch serves both call
+  // sites — every site must therefore set ALL fields (stale-scratch hazard).
+  const _imp = { kind: 'wall', speed: 0, x: 0, z: 0, fault: 'player' };
   // instance colours are per-slot; compaction moves vehicles between slots, so
   // every written slot of a coloured pool re-stamps its colour each frame
   const setC = (mesh, slot, orig) => {
@@ -650,6 +651,19 @@ export function buildTraffic(THREE, city, opts = {}) {
         if (d < 1e-4) { nx = 0; nz = -1; d = 1e-4; } else { nx = dx / d; nz = dz / d; }
         pvs.x += nx * (rr - d); pvs.z += nz * (rr - d);   // push the player out
         const vn = pvs.vx * nx + pvs.vz * nz, rel = Math.abs(vn);
+        // LOI #53: attribute fault so law missions can excuse NPC aggression.
+        // NPC velocity is exact — moveVehicle integrates v.t along edge
+        // E[v.edge] at rate v.dir * v.cur, so the vector is (ux, uz)*dir*cur.
+        // n points NPC→player: vnpc > 0 = NPC closing on the player, -vn > 0 =
+        // player closing on the NPC. An NPC closing faster than the player
+        // closes back caused the hit ⇒ 'npc' (ch10 m47 excuses those). Every
+        // other case — player rear-ends a stream, head-on where the player
+        // closes harder, stopped NPC — keeps the conservative 'player'.
+        // Computed BEFORE the honk/brake block below: v.cur is still the
+        // pre-reaction speed there.
+        const ev = E[v.edge];
+        const vnpc = (ev.ux * v.dir * v.cur) * nx + (ev.uz * v.dir * v.cur) * nz;
+        _imp.fault = (vnpc >= 1.0 && vnpc > -vn + 0.5) ? 'npc' : 'player';
         if (vn < 0) {                                     // closing → bounce + slow
           pvs.vx -= nx * vn * 1.4; pvs.vz -= nz * vn * 1.4;
           pvs.vx *= 0.72; pvs.vz *= 0.72;
@@ -757,6 +771,7 @@ export function buildTraffic(THREE, city, opts = {}) {
               const dx2 = pp.x - cx2, dz2 = pp.z - cz2;
               if (dx2 * dx2 + dz2 * dz2 < 6.5) {
                 _imp.kind = 'train'; _imp.speed = 40; _imp.x = cx2; _imp.z = cz2;
+                _imp.fault = 'player';                    // shared scratch: never inherit the vehicle site's fault
                 applyImpact(ctx, pp, _imp);
                 break;
               }
