@@ -628,9 +628,12 @@ export const TYPES = {
         }
       }
     },
-    hud(st, def) {
+    hud(st, def, en) {
       const p = Math.max(0, st.broth);
-      return { prog: 'Nước dùng ' + Math.round(p) + '%', bar: p / def.params.broth0 };
+      return {
+        prog: (en ? 'Broth ' : 'Nước dùng ') + Math.round(p) + '%',
+        bar: p / def.params.broth0,
+      };
     },
   },
 
@@ -663,9 +666,9 @@ export const TYPES = {
       ghReply(st, def, opts[idx], K);
       return true;
     },
-    hud(st, def) {
+    hud(st, def, en) {
       const n = def.params.chairs0;
-      return { prog: 'Ghế ' + st.chairs + '/' + n, bar: st.chairs / n };
+      return { prog: (en ? 'Chairs ' : 'Ghế ') + st.chairs + '/' + n, bar: st.chairs / n };
     },
   },
 
@@ -722,11 +725,12 @@ export const TYPES = {
         st.hold = Math.max(0, st.hold - h * 1.5);
       }
     },
-    hud(st, def) {
+    hud(st, def, en) {
       const P = def.params;
+      const row = Math.min(st.row + 1, st.rows.length) + '/' + st.rows.length;
+      const t = Math.ceil(st.timeLeft) + 's';
       return {
-        prog: 'Hàng ' + Math.min(st.row + 1, st.rows.length) + '/' + st.rows.length +
-          ' · còn ' + Math.ceil(st.timeLeft) + 's',
+        prog: en ? 'Row ' + row + ' · ' + t + ' left' : 'Hàng ' + row + ' · còn ' + t,
         bar: Math.max(0, st.timeLeft) / P.time,
       };
     },
@@ -759,11 +763,13 @@ export const TYPES = {
       goatReply(st, def, opts[idx], K);
       return true;
     },
-    hud(st, def) {
+    hud(st, def, en) {
       const P = def.params;
+      const turn = Math.min(st.turn + 1, P.turns) + '/' + P.turns;
       return {
-        prog: 'Căng thẳng ' + Math.round(st.tension) + '% · lượt ' +
-          Math.min(st.turn + 1, P.turns) + '/' + P.turns,
+        prog: en
+          ? 'Tension ' + Math.round(st.tension) + '% · turn ' + turn
+          : 'Căng thẳng ' + Math.round(st.tension) + '% · lượt ' + turn,
         bar: Math.min(1, st.tension / P.max),
       };
     },
@@ -867,14 +873,15 @@ export const TYPES = {
         st.hold = Math.max(0, st.hold - h * 1.5);
       }
     },
-    hud(st, def) {
+    hud(st, def, en) {
       const P = def.params;
       const where = st.stage === 'shops'
-        ? 'quán ' + Math.min(st.shop + 1, st.shopPts.length) + '/' + st.shopPts.length
-        : 'về điểm họp';
+        ? (en ? 'cafe ' : 'quán ') + Math.min(st.shop + 1, st.shopPts.length) + '/' + st.shopPts.length
+        : (en ? 'to the meeting point' : 'về điểm họp');
+      const t = Math.ceil(st.timeLeft) + 's';
       return {
-        prog: 'Bạn ' + st.picked + '/' + P.total + ' · ' + where +
-          ' · còn ' + Math.ceil(st.timeLeft) + 's',
+        prog: (en ? 'Friends ' : 'Bạn ') + st.picked + '/' + P.total + ' · ' + where +
+          (en ? ' · ' + t + ' left' : ' · còn ' + t),
         bar: Math.max(0, st.timeLeft) / P.time,
       };
     },

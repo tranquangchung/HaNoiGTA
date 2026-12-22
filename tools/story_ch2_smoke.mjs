@@ -96,6 +96,7 @@ try {
   const { create } = await import(pathToFileURL(path.join(tmp, 'story.mjs')).href);
   const ctx = makeCtx();
   const { CHAPTERS, SPOTS: DATA_SPOTS } = await import(pathToFileURL(path.join(tmp, 'story_data.mjs')).href);
+  const { TYPES: T2 } = await import(pathToFileURL(path.join(tmp, 'story_ch2.mjs')).href);
   const mdef = (id) => CHAPTERS.reduce((acc, ch) => acc.concat(ch.missions), [])
     .find((m) => m.id === id);
   const def_askers = (id) => mdef(id).askers.length;
@@ -758,6 +759,42 @@ try {
     } finally {
       delete ctx.city.roads; // đồ thị giả chỉ cho test này
     }
+  });
+
+  // ================= SUA mục 6: HUD tiếng Anh cho cả 5 type =================
+
+  test('hud(m6..m10): en=true → prog tiếng Anh, en=false → tiếng Việt; bar như cũ', () => {
+    const hudOf = (id, st) => {
+      const def = mdef(id);
+      const T = T2[def.type];
+      assert.ok(T && typeof T.hud === 'function', id + ' phải có hud');
+      return { vi: T.hud(st, def, false), en: T.hud(st, def, true) };
+    };
+    const m6 = hudOf('ch2m6', { broth: 80 });
+    assert.strictEqual(m6.en.prog, 'Broth 80%');
+    assert.strictEqual(m6.vi.prog, 'Nước dùng 80%');
+    assert.strictEqual(m6.en.bar, m6.vi.bar);
+    const n7 = mdef('ch2m7').params.chairs0;
+    const m7 = hudOf('ch2m7', { chairs: 3 });
+    assert.strictEqual(m7.en.prog, 'Chairs 3/' + n7);
+    assert.strictEqual(m7.vi.prog, 'Ghế 3/' + n7);
+    assert.strictEqual(m7.en.bar, m7.vi.bar);
+    const m8 = hudOf('ch2m8', { row: 1, rows: [{}, {}, {}], timeLeft: 42.3 });
+    assert.strictEqual(m8.en.prog, 'Row 2/3 · 43s left');
+    assert.strictEqual(m8.vi.prog, 'Hàng 2/3 · còn 43s');
+    assert.ok(Math.abs(m8.en.bar - 42.3 / mdef('ch2m8').params.time) < 1e-9, 'bar = timeLeft/time');
+    const n9 = mdef('ch2m9').params.turns;
+    const m9 = hudOf('ch2m9', { tension: 47.6, turn: 2 });
+    assert.strictEqual(m9.en.prog, 'Tension 48% · turn 3/' + n9);
+    assert.strictEqual(m9.vi.prog, 'Căng thẳng 48% · lượt 3/' + n9);
+    const m10 = hudOf('ch2m10',
+      { stage: 'shops', picked: 6, shop: 2, shopPts: [{}, {}, {}, {}], timeLeft: 99.2 });
+    assert.strictEqual(m10.en.prog, 'Friends 6/10 · cafe 3/4 · 100s left');
+    assert.strictEqual(m10.vi.prog, 'Bạn 6/10 · quán 3/4 · còn 100s');
+    const meet = hudOf('ch2m10',
+      { stage: 'meet', picked: 10, shop: 4, shopPts: [{}, {}, {}, {}], timeLeft: 55 });
+    assert.strictEqual(meet.en.prog, 'Friends 10/10 · to the meeting point · 55s left');
+    assert.strictEqual(meet.vi.prog, 'Bạn 10/10 · về điểm họp · còn 55s');
   });
 
   console.log('---');
