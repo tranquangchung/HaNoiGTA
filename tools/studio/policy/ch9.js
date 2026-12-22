@@ -48,9 +48,12 @@ const _uiTick = P.uiTick;
 P.uiTick = (pick) => _uiTick.call(P, window.PICK || pick);
 
 // m41 flex — enter the ring only inside the golden window (sin(phase) >= 0.4).
-// The window lasts only HI-LO ≈ 2.32 s (wave 1.0 rad/s), so GOOD holds 16 m off
-// and charges when ≥1.9 s remain: the ~10 m run-in (≈1.3 s at 8 m/s) lands inside
-// the 6 m ring while it is still green. BAD charges in while grey, busted 3×.
+// The window lasts only HI-LO ≈ 2.32 s (wave 1.0 rad/s): GOOD holds 16 m off,
+// starts the ~10 m run-in (≈1.3 s at 8 m/s) while ≥1.5 s remain and LATCHES the
+// charge until the window closes — a pure rem gate would yank the scooter back
+// to the hold point mid-run-in (net-zero oscillation, 0 posts in 434 s).
+// BAD charges in while grey and gets busted three times.
+let flexCh = false;
 pol.ch9_flex = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
@@ -59,7 +62,9 @@ pol.ch9_flex = (c, o) => {
   const inWin = ph >= LO && ph <= HI;
   const rem = inWin ? HI - ph : (TAU - ph) + LO;
   const spot = st.spots[st.i], p = P.pos();
-  if (o.bad ? !inWin : (inWin && rem >= 1.9)) { P.drive(spot, 8, 2); return; }
+  const go = o.bad ? !inWin : (inWin && (rem >= 1.5 || flexCh));
+  flexCh = go && !o.bad;
+  if (go) { P.drive(spot, 8, 2); return; }
   const d = dist(p, spot) || 1;
   P.drive({ x: spot.x + ((p.x - spot.x) / d) * 16, z: spot.z + ((p.z - spot.z) / d) * 16 }, 6, 2);
 };
