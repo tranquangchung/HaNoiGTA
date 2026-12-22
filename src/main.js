@@ -397,7 +397,15 @@ async function boot() {
     libP = mChars.loadCharLib(THREE).catch((e) => { console.warn('charlib load failed', e); return null; });
     lib = await Promise.race([libP, new Promise((r) => setTimeout(() => r(null), 2000))]);
   }
-  if (!lib && libP) libP.then((l2) => { if (l2) upgradeChars(l2, mCrowd); });
+  if (!lib && libP) libP.then((l2) => {
+    if (l2) { upgradeChars(l2, mCrowd); return; }
+    // LOI #46: chuỗi retryLoad hỏng hết lần này lần khác -> đám đông hộp màu
+    // vĩnh viễn (không có gì bật lại). Thử lại nguyên thư viện đúng một lần,
+    // muộn 12 s, khi main thread đã thoát các khung parse GLB đầu.
+    setTimeout(() => {
+      mChars.loadCharLib(THREE).then((l3) => { if (l3) upgradeChars(l3, mCrowd); }, () => {});
+    }, 12000);
+  });
   lp(60, 'Đang dựng giao thông…', 'Building traffic…');
   // pedestrians + motorbike swarm + sidewalk clutter (round-3 BỔ SUNG)
   if (mCrowd && ctx.city && !osmMode) {
