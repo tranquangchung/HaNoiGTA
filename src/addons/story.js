@@ -2116,5 +2116,8 @@ export function create(ctx) {
   // (xe chết máy chắn lộ trình...) tự hủy, không làm kẹt người lái.
   const api = { key, start, update, frame, debug, nearGiver: () => nearGiverNow, isActive: () => !!cur, busy: () => phase === 'active' || phase === 'talk' };
   ctx.story = api;
+  // Q1C mục 5: hook native cho QA đọc trạng thái chuyện — bản đóng gói không
+  // còn file src riêng để Fetch interception cần tìm, hook này chạy thẳng.
+  try { window.__cur = () => cur; } catch (e) { /* không phải trình duyệt */ }
   return api;
 }

@@ -3,6 +3,18 @@
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { KIT, LAYOUT, TUN, mulberry32, clamp } from './core/00_const.js';
+// Q1C mục 4 (LOI #39): fetch wrapper — retry 522/treo cho mọi lời gọi fetch
+// của loader (HDR, GLB, texture). Cài trước boot() nên mọi fetch của game
+// đi qua lớp tự tải lại này.
+import './core/01_net.js';
+
+// Q1C mục 4: retry song song khi treo có thể dẫn tới hai thế hệ module cùng
+// chạy (attempt thứ nhất chậm nhưng vẫn sống — attempt ?r=N song song cũng
+// chạy). Thế hệ thứ hai không được tạo renderer thứ hai, đăng ký listener
+// lần nữa, hay gọi boot() lần nữa.
+const DUP = !!window.__hnMain;
+if (!DUP) window.__hnMain = 1;
+const addL = (t, ev, fn, opt) => { if (!DUP) t.addEventListener(ev, fn, opt); };
 
 const canvas = document.getElementById('game');
 const uiRoot = document.getElementById('ui');
@@ -27,13 +39,15 @@ const input = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter:
 const _icopy = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0,
   mouseDx: 0, mouseDy: 0 };
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const renderer = DUP ? null : new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+if (renderer) {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+}
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(KIT.fogDay, 0.0013);
@@ -50,7 +64,7 @@ function resize() {
 
 // ---- Environment: HDRI (Poly Haven CC0) through PMREM. The sky dome stays the VISIBLE
 // background (day/night cycle, sun disc, stars); dome-PMREM kept only as offline fallback. ----
-const pmrem = new THREE.PMREMGenerator(renderer);
+const pmrem = renderer ? new THREE.PMREMGenerator(renderer) : null;
 let envRT = null;
 function applyEnvIntensity() {
   const nk = ctx.night || 0;   // getter over weather.night() (defined below)
@@ -109,32 +123,92 @@ function shadowize(root) {
   });
 }
 
-// LOI #39(a): 1 lần thử + tối đa 3 thử lại, giãn 300/900/2700 ms. Chromium
-// nhớ lỗi fetch của một URL trong suốt tuổi tài liệu: retry cùng URL KHÔNG
-// re-fetch (đo thực tế — 0 request mạng mới). Nên các lần retry gắn ?r=N để
-// ép fetch mới; dependency tương đối không mang query nên module đã thành
-// công vẫn dùng chung module map, không nhân bản thể hiện.
-async function mod(path, tag) {
-  var last;
-  for (var i = 0; i < 4; i++) {
-    try { return await import(i === 0 ? path : path + (path.indexOf('?') < 0 ? '?' : '&') + 'r' + i); }
-    catch (e) {
-      last = e;
-      if (i < 3) {
-        console.warn('[main] module load fail, retry', i + 1, '-:', tag, '-', e.message);
-        await new Promise(function (r) { setTimeout(r, 300 * Math.pow(3, i)); });
+// upgradeChars — Q1C mục 3: nâng cấp trễ khi thư viện nhân vật đến muộn
+// (gọi từ boot() qua libP.then trong khối charLib phía dưới).
+// Crowd: bỏ đồ cũ + build lại với {lib} (33_crowd.js đọc opts.lib trước
+// getLib()). Player: setLook đọc lại getLib() tại thời điểm gọi
+// (30_player.js) — palette/trang phục giống hệt lúc tạo mới.
+// Police/fleet/addons giữ màu tự động đến khi tải lại trang — chấp nhận theo
+// Q1C ("có sẵn màu thay thế"); thư viện vẫn nằm trong bộ nhớ, lần tải lại
+// sau sẽ dùng hàng thật.
+function upgradeChars(lib, mCrowd) {
+  const run = () => {
+    try {
+      if (ctx.crowd && mCrowd && ctx.city) {
+        scene.remove(ctx.crowd.group);
+        ctx.crowd.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+        ctx.crowd = mCrowd.buildCrowd(THREE, ctx.city, { lib: lib });
+        scene.add(ctx.crowd.group);
+        shadowize(ctx.crowd.group);
       }
+      if (ctx.player && ctx.player.setLook) {
+        ctx.player.setLook({ tpl: 5,
+          palette: { skin: KIT.skin, shirt: KIT.shirt[1], pants: KIT.denim,
+            shoes: KIT.steelDark },
+          hatColor: KIT.line });
+      }
+    } catch (e) { console.warn('[main] charlib upgrade failed:', (e && e.message) || e); }
+  };
+  // chạy khi main thread rảnh, để không rớt frame ngay lúc người chơi vừa vào
+  if (window.requestIdleCallback) window.requestIdleCallback(run);
+  else setTimeout(run, 200);
+}
+
+// LOI #39(a): retry gắn bust ?r=N — Chromium nhớ lỗi fetch của một URL trong
+// suốt tuổi tài liệu: retry cùng URL KHÔNG re-fetch (đo thực tế — 0 request
+// mạng mới); dependency tương đối không mang query nên module đã thành công
+// vẫn dùng chung module map, không nhân bản thể hiện.
+// Q1C mục 4 (F2): retry SONG SONG khi treo — mỗi lần thử có cửa sổ 6 giây,
+// quá cửa mà chưa xong thì khởi động song song lần kế tiếp (retry nối tiếp
+// cứ đốt trọn cửa sổ vào một request đã chết). Cái nào resolve trước thì
+// thắng; reject nhanh (522) -> thử lại ngay sau 150 ms. Tối đa 3 lần thử
+// lại; tất cả thất bại -> warn 'module missing' + null (giữ hợp đồng cũ cho
+// missCore).
+function mod(path, tag) {
+  const HANG_MS = 6000, MAXR = 3;
+  const bust = (i) => (i === 0 ? path : path + (path.indexOf('?') < 0 ? '?' : '&') + 'r' + i);
+  return new Promise((resolve) => {
+    let settled = false, started = 0, pending = 0;
+    let hangTimer = null, nextTimer = null;
+    function win(v) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(hangTimer);
+      clearTimeout(nextTimer);
+      resolve(v);
     }
-  }
-  console.warn('[main] module missing:', tag, '-', last && last.message);
-  return null;
+    function attempt() {
+      const i = started++;
+      pending++;
+      let p;
+      try { p = Promise.resolve(import(bust(i))); } catch (e) { p = Promise.reject(e); }
+      if (i < MAXR) {
+        hangTimer = setTimeout(() => {
+          console.warn('[main] module load >6s, parallel retry', i + 1, '-:', tag);
+          attempt();
+        }, HANG_MS);
+      }
+      p.then((ns) => { win(ns); }, (err) => {
+        pending--;
+        if (settled) return;
+        if (pending > 0) return;                 // còn attempt khác đang chạy, chờ nó
+        if (started <= MAXR) {                   // còn lượt: thử lại ngay sau 150 ms
+          nextTimer = setTimeout(attempt, 150);
+          return;
+        }
+        console.warn('[main] module missing:', tag, '-', (err && err.message) || err);
+        win(null);
+      });
+    }
+    attempt();
+  });
 }
 
 // ---------------- input ----------------
 const KEY = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'left', ArrowLeft: 'left',
   KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', Space: 'brake',
   KeyE: 'enter', KeyJ: 'jump', KeyF: 'punch', KeyG: 'kick' };
-window.addEventListener('keydown', (e) => {
+addL(window, 'keydown', (e) => {
   // addons get first look; returning true consumes the key
   for (const a of addons) if (a.key && a.key(e) === true) { e.preventDefault(); return; }
   if (KEY[e.code]) { input[KEY[e.code]] = 1; e.preventDefault(); }
@@ -199,7 +273,7 @@ window.addEventListener('keydown', (e) => {
   // story batch 2026-12-09: L = mission menu (4 chapters, 15 missions, player picks)
   if (e.code === 'KeyL' && !e.repeat && ctx.mmenu) { ctx.mmenu.toggle(); e.preventDefault(); }
 });
-window.addEventListener('keyup', (e) => { if (KEY[e.code]) input[KEY[e.code]] = 0; if (e.code === 'KeyK') input.jump = 0; });
+addL(window, 'keyup', (e) => { if (KEY[e.code]) input[KEY[e.code]] = 0; if (e.code === 'KeyK') input.jump = 0; });
 // ---- mouse/camera input: pointer lock (FPS-style) + drag-orbit fallback ----
 const noLock = qs.has('nolock');   // test/dev hook: force drag-orbit only
 let drag = null;
@@ -207,7 +281,7 @@ const camLocked = () => document.pointerLockElement === canvas;
 function camHalt() {               // camera stops dead: no drag, no queued deltas
   drag = null; input.mouseDx = 0; input.mouseDy = 0;
 }
-canvas.addEventListener('pointerdown', (e) => {
+addL(canvas, 'pointerdown', (e) => {
   if (state.paused) return;
   drag = { x: e.clientX, y: e.clientY };
   // gate 1: clicking the canvas during play grabs the pointer, so orbiting
@@ -219,7 +293,7 @@ canvas.addEventListener('pointerdown', (e) => {
     } catch (e2) { /* denied: fallback */ }
   }
 });
-window.addEventListener('pointermove', (e) => {
+addL(window, 'pointermove', (e) => {
   if (state.paused) { camHalt(); return; }
   if (camLocked()) {
     // locked: raw movement deltas orbit WITHOUT a held button (pointer lock)
@@ -232,13 +306,13 @@ window.addEventListener('pointermove', (e) => {
   input.mouseDx += e.clientX - drag.x; input.mouseDy += e.clientY - drag.y;
   drag = { x: e.clientX, y: e.clientY };
 });
-window.addEventListener('pointerup', () => { drag = null; });
-window.addEventListener('pointercancel', () => { drag = null; });
+addL(window, 'pointerup', () => { drag = null; });
+addL(window, 'pointercancel', () => { drag = null; });
 // unlock (Escape / programmatic / lost) -> camera stops: clear drag AND deltas
-document.addEventListener('pointerlockchange', () => { if (!camLocked()) camHalt(); });
-document.addEventListener('pointerlockerror', () => { drag = null; });
-window.addEventListener('blur', camHalt);   // window lost focus -> camera stops
-canvas.addEventListener('wheel', (e) => { ctx.zoom = clamp((ctx.zoom || 1) * (e.deltaY > 0 ? 1.1 : 0.9), 0.6, 2.2); }, { passive: true });
+addL(document, 'pointerlockchange', () => { if (!camLocked()) camHalt(); });
+addL(document, 'pointerlockerror', () => { drag = null; });
+addL(window, 'blur', camHalt);   // window lost focus -> camera stops
+addL(canvas, 'wheel', (e) => { ctx.zoom = clamp((ctx.zoom || 1) * (e.deltaY > 0 ? 1.1 : 0.9), 0.6, 2.2); }, { passive: true });
 
 // ---------------- world modules ----------------
 const ctx = { THREE, scene, camera, renderer, state, input, zoom: 1,
@@ -255,8 +329,8 @@ Object.defineProperty(ctx, 'night', {
 });
 ctx.lowfx = lowfx;
 ctx.resize = () => resize();
-window.addEventListener('resize', resize);
-resize();
+addL(window, 'resize', resize);
+if (!DUP) resize();
 
 // loading-screen bridge (index.html defines window.__loader; Q1B mục 3).
 // Every call is optional — tests/smokes may load main.js without index.html.
@@ -278,7 +352,8 @@ async function boot() {
     ]);
   // core files missing (network/file error — mod() swallowed them): a white
   // screen is not an option, so fail the loader with a readable message + retry
-  const missCore = [!mCity && 'city', !mPlayer && 'player', !mHud && 'hud'].filter(Boolean);
+  const missCore = [!mCity && 'city', !mPlayer && 'player', !mHud && 'hud',
+    !mMis && 'missions'].filter(Boolean);
   if (missCore.length) {
     // LOI #39(a): nếu thiếu là do dependency chung bị Chromium đánh dấu lỗi
     // (bust URL không cứu nổi — chỉ reload tài liệu mới fetch lại), thử
@@ -312,11 +387,17 @@ async function boot() {
     scene.add(ctx.props.group);
   }
   // round 4: CC0 character library (Quaternius GLB + UAL retargeted anims).
-  // Must load BEFORE crowd/player so they can spawn real characters via getLib().
+  // Q1C mục 3: thư viện nhân vật (~11 MB) KHÔNG chặn màn hình chính — JS +
+  // bản đồ xong là bấm được ngay; crowd + player tạm dùng hình hộp màu palette
+  // thay thế. Thư viện đến trong 2 s thì getLib() tại lúc spawn đã có hàng;
+  // đến muộn hơn thì nâng cấp trễ qua upgradeChars() phía dưới.
   const mChars = await mod('./world/35_chars.js', 'chars');
+  let lib = null, libP = null;
   if (mChars) {
-    try { await mChars.loadCharLib(THREE); } catch (e) { console.warn('charlib load failed', e); }
+    libP = mChars.loadCharLib(THREE).catch((e) => { console.warn('charlib load failed', e); return null; });
+    lib = await Promise.race([libP, new Promise((r) => setTimeout(() => r(null), 2000))]);
   }
+  if (!lib && libP) libP.then((l2) => { if (l2) upgradeChars(l2, mCrowd); });
   lp(60, 'Đang dựng giao thông…', 'Building traffic…');
   // pedestrians + motorbike swarm + sidewalk clutter (round-3 BỔ SUNG)
   if (mCrowd && ctx.city && !osmMode) {
@@ -552,8 +633,8 @@ function saveGame() {
     }));
   } catch { /* private mode */ }
 }
-setInterval(() => { if (state.started) saveGame(); }, 10000);
-window.addEventListener('visibilitychange', () => { if (state.started) saveGame(); });
+if (!DUP) setInterval(() => { if (state.started) saveGame(); }, 10000);
+addL(window, 'visibilitychange', () => { if (state.started) saveGame(); });
 
 // ---------------- loop ----------------
 const H = 1 / 60;
@@ -778,9 +859,11 @@ function frame(now) {
   else renderer.render(scene, camera);
   if (ran) irpRestore();
 }
-requestAnimationFrame(frame);
+if (!DUP) requestAnimationFrame(frame);
 
 // ---------------- capture hook (gameplay.mp4) ----------------
+// Q1C: thế hệ DUP không được ghi đè hook của thế hệ đang chạy.
+if (!DUP) {
 window.__captureRaw = () => {
   if (ctx.post && ctx.post.enabled) ctx.post.render();
   else renderer.render(scene, camera);
@@ -809,9 +892,17 @@ window.__demoStep = (dt) => { // advance demo sim without rAF (capture mode)
   while (n-- > 0) step(H);
 };
 
+// Hook test native (Q1C mục 5): bản đóng gói không còn file riêng để lib.py
+// Fetch interception nối vào — mission.py/spin.py dùng thẳng ba hook dưới đây.
+// Khi chạy repo, bản lib.py chèn thêm sẽ trùng giá trị, vô hại.
+window.__step = step;
+window.__frame = frame;
+window.__render = () => { ctx.zoom = ctx.zoom; frame(performance.now()); };
+}
+
 // a boot() rejection (missing/corrupt core file, WebGL context failure) must
 // never leave a blank page: the loader shows the reason + a retry button
-boot().catch((e) => {
+if (!DUP) boot().catch((e) => {
   console.error('[main] boot failed:', e);
   lfail('Không vào được game — ' + ((e && e.message) || 'lỗi không xác định') + '. Thử lại giúp bạn nhé.',
     'The game failed to start — ' + ((e && e.message) || 'unknown error') + '. Please retry.');
