@@ -661,12 +661,146 @@ function endFaker(st, def, K) {
   st.desks = [];
 }
 
+// ==================================================================
+// 30. GÁNH TEAM — đế vương không chịu về nếu trận "Liên Minh Huyễn Hoặc"
+// chưa thắng. 12 hiệp, mỗi hiệp thanh nhịp vàng chạy 0,9–1,5 giây (ngẫu
+// nhiên) rồi mở đúng 0,32 giây: hiện "GANK!" là bấm SPACE. Cần 7/12 mạng.
+// Bấm sớm khi chưa mở hoặc trễ nhịp đều mất một mạng — bấm loạn là thua.
+// Từ hiệp 6: có bóng người đứng ở cửa (chưa ai dám nhìn lại).
+// ==================================================================
+const WIN_TALKS = [
+  { sp: '', vi: 'Hiệp cuối — thanh nhịp mở đúng 0,3 giây, Minh bấm cái "cạch". Màn hình hiện VICTORY. Cả quán net Hàng Bài đứng dậy vỗ tay như xem chung kết.' },
+  { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Đế vương không cần long ngai — cần team biết canh nhịp." — nhóc đứng dậy, thu đồ nhanh hơn cả 0/12.' },
+  { sp: 'Mẹ Lan', vi: 'VỀ NHÀ. CẢ HAI.' },
+  { sp: 'Minh', vi: 'Gánh team thành công. Bị mẹ người khác gánh về.' },
+];
+
+function nextLead(P) { return P.leadMin + Math.random() * P.leadVar; }
+// Kết thúc một hiệp: sang hiệp kế, hoặc chốt trận (win/lose) sau hiệp cuối.
+function advanceRound(st, def, K) {
+  const P = def.params;
+  if (st.round >= P.rounds) {
+    st.finished = true;
+    if (st.kills >= P.need) K.talk(WIN_TALKS, { after: () => K.succeed() });
+    else K.fail();
+    return;
+  }
+  st.round++;
+  st.phase = 'lead'; st.roundT = 0;
+  st.lead = nextLead(P);
+  if (st.barFill) { st.barFill.scale.x = 0.03; st.barFill.material = mat(K, K.KIT.uiGold); }
+  if (st.round === P.momRound && !st.mom) {
+    const mx = st.base.x + 8, mz = st.base.z + 8;
+    st.mom = person(K, 0x7a3a5a, 1);
+    st.mom.position.set(mx, groundAt(K, mx, mz), mz);
+    K.ctx.scene.add(st.mom);
+    st.mine.push(st.mom);
+    K.toast('(Có ai đó đứng ở cửa từ hiệp hai... chưa ai dám nhìn lại.)',
+      '(Someone has been standing at the door since the second half... nobody dares look back.)', '#ffd166');
+  }
+}
+function initTeam(st, def, spot, K) {
+  const P = def.params;
+  st.mine = []; st.round = 1; st.kills = 0; st.finished = false;
+  st.phase = 'lead'; st.roundT = 0; st.lead = nextLead(P); st.hintT = 0; st.mom = null;
+  const p0 = K.dryPoint(spot.x, spot.z);
+  st.base = { x: p0.x, z: p0.z };
+  const gy = groundAt(K, p0.x, p0.z);
+  // bàn chiến của đế vương + Minh: màn của nhóc sáng nhất (như mọi đế vương)
+  st.mine.push(blk(K, 0x5a3d2b, 3.4, 0.8, 1.3, p0.x, 0.4, p0.z));
+  st.mine.push(blk(K, 0xd8f4ff, 1.0, 0.66, 0.12, p0.x - 0.9, 1.15, p0.z - 0.4));
+  st.mine.push(blk(K, 0x223048, 1.0, 0.66, 0.12, p0.x + 0.9, 1.15, p0.z - 0.4));
+  st.mine.push(sphM(K, 0x9fd8ff, 1.4, p0.x - 0.9, 1.75, p0.z - 0.4));
+  st.op = person(K, K.KIT.shirt[4], 1); // đế vương
+  st.op.position.set(p0.x - 0.9, gy, p0.z + 1.1);
+  K.ctx.scene.add(st.op);
+  st.mine.push(st.op);
+  // thanh nhịp phía trên bàn chiến: nền tối + thanh vàng đầy dần, mở = xanh
+  st.barBg = blk(K, 0x223048, 3.2, 0.14, 0.14, p0.x, 2.2, p0.z - 0.4);
+  st.barFill = blk(K, K.KIT.uiGold, 3.1, 0.1, 0.1, p0.x, 2.2, p0.z - 0.4);
+  st.barFill.scale.x = 0.03;
+  st.mine.push(st.barBg); st.mine.push(st.barFill);
+  // 3 bàn khách phía sau — khán giả của trận chung kết
+  for (let i = 0; i < 3; i++) {
+    const dx = (i - 1) * 10;
+    const d = K.dryPoint(p0.x + dx, p0.z - 9);
+    st.mine.push(blk(K, 0x5a3d2b, 2.4, 0.8, 1.2, d.x, 0.4, d.z));
+    st.mine.push(blk(K, 0x223048, 1.0, 0.66, 0.12, d.x, 1.15, d.z - 0.35));
+    const g = person(K, K.KIT.shirt[(i + 1) % K.KIT.shirt.length], 1);
+    g.position.set(d.x, groundAt(K, d.x, d.z), d.z + 1.6);
+    st.mine.push(g);
+  }
+  // quầy net + cửa
+  st.mine.push(blk(K, 0x4a2f1d, 6, 1.1, 1.2, p0.x, 0.55, p0.z + 9));
+  for (const o of st.mine) K.ctx.scene.add(o);
+  K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 18 }]);
+}
+function tickTeam(h, st, def, K) {
+  const P = def.params;
+  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
+  if (K.dead()) return;
+  if (st.finished) return;
+  if (K.onScooter()) {
+    st.hintT -= h;
+    if (st.hintT <= 0) {
+      st.hintT = 4;
+      K.toast('Đang cưỡi xe thì chưa đánh được — tấp xe vào đã, đế vương nhìn đấy.', 'No gaming on the bike — park it, the Emperor is watching.', '#ffd166');
+    }
+    return;
+  }
+  st.roundT += h;
+  if (st.phase === 'lead') {
+    if (st.barFill) st.barFill.scale.x = K.clamp(st.roundT / st.lead, 0.03, 1);
+    if (st.roundT >= st.lead) {
+      st.phase = 'open'; st.roundT = 0;
+      if (st.barFill) { st.barFill.scale.x = 1; st.barFill.material = mat(K, K.KIT.uiGreen); }
+      K.toast('GANK!', 'GANK!', '#8aff6a');
+    }
+  } else if (st.roundT > P.win) {
+    // trễ nhịp: để tuột một mạng
+    K.toast('Trễ nhịp — để tuột một mạng. Đồng đội im lặng nhìn.', 'Missed the window — a kill slips away. The team says nothing.', '#ff4d6d');
+    advanceRound(st, def, K);
+  }
+}
+function keyTeam(e, st, def, K) {
+  if (!e || e.code !== 'Space' || e.repeat) return false;
+  if (K.dead()) return false;
+  if (st.finished) return false;
+  if (K.onScooter()) return false; // đang cưỡi: Space là phanh, nhả cho main.js
+  const P = def.params;
+  if (st.phase === 'open') {
+    st.kills++;
+    K.toast('Giết! ' + st.kills + '/' + P.rounds + ' mạng — đúng nhịp.', 'Kill! ' + st.kills + '/' + P.rounds + ' — on the beat.', '#8aff6a');
+    advanceRound(st, def, K);
+    return true;
+  }
+  // bấm sớm khi chưa mở — lao vào chết trước
+  K.toast('Quá tay — bấm trước nhịp, lao vào chết trước. Mất một mạng.', 'Too eager — pressed before the window, died on the engage. A kill lost.', '#ff4d6d');
+  advanceRound(st, def, K);
+  return true;
+}
+function hudTeam(st, def, en) {
+  const P = def.params;
+  const r = Math.min(st.round, P.rounds);
+  return {
+    prog: en
+      ? 'Round ' + r + '/' + P.rounds + ' — kills ' + st.kills + '/' + P.need + ' — SPACE when "GANK!" shows'
+      : 'Hiệp ' + r + '/' + P.rounds + ' — hạ mạng ' + st.kills + '/' + P.need + ' — SPACE khi hiện "GANK!"',
+    bar: st.phase === 'open' ? 1 : Math.min(1, Math.max(0, st.roundT / st.lead)),
+  };
+}
+function endTeam(st, def, K) {
+  clearMine(st);
+  st.op = null; st.barBg = null; st.barFill = null; st.mom = null; st.base = null;
+}
+
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
   ch6_live: { init: initLive, tick: tickLive, hud: hudLive, key: keyLive, end: endLive },
   ch6_ship: { init: initShip, tick: tickShip, hud: hudShip, key: keyShip, end: endShip },
   ch6_bom: { init: initBom, tick: tickBom, hud: hudBom, key: keyBom, end: endBom },
   ch6_faker: { init: initFaker, tick: tickFaker, hud: hudFaker, key: keyFaker, end: endFaker },
+  ch6_team: { init: initTeam, tick: tickTeam, hud: hudTeam, key: keyTeam, end: endTeam },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -817,6 +951,40 @@ export const CHAPTER = {
         CAP('Hôm nay gặp Faker Việt Nam. Faker có 6 cúp, em ấy có 6 lần bị report.', '@fakerVN', 'đế vương không chấp gà 👑'),
         CAP('Quán net Hàng Bài có một đế vương. Long ngai của em ấy là ghế nhựa.', '@fakerVN', 'ghế gaming nhé'),
         CAP('0/12 nhưng tự tin 100%. Thanh xuân là thế.', '@chu_quannet', 'trả tiền giờ đi đế vương'),
+      ],
+    },
+    {
+      id: 'ch6m30', num: 30, title: 'Gánh team', type: 'ch6_team', reward: 70000,
+      giver: {
+        name: 'Faker Việt Nam (em trai Lan)', short: 'Đế vương',
+        where: { vi: 'Quán net Hàng Bài', en: 'Net café, Hang Bai street' },
+        spot: 'hangbai',
+        objVi: 'Tìm đế vương — quán net Hàng Bài (Q để nói chuyện)',
+        objEn: 'Find the Emperor — Hang Bai net café (Q to talk)',
+      },
+      intro: [
+        { sp: 'Minh', vi: 'Thắng một trận thì easy — nhưng game gì đây?' },
+        { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Liên Minh Huyễn Hoặc. Hiệp nào hiện GANK! thì bấm SPACE. Anh gánh team — em feed 0/12 quen rồi."' },
+        { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Hạ 7 trên 12 mạng là thắng. Thắng thì đế vương về nhà — còn thua thì... thôi, anh biết rồi đấy."' },
+      ],
+      objective: {
+        vi: 'Gánh team "Liên Minh Huyễn Hoặc" giúp đế vương: 12 hiệp, mỗi hiệp thanh nhịp vàng chạy 0,9–1,5 giây rồi mở đúng 0,32 giây — hiện "GANK!" là bấm SPACE hạ mạng. Cần 7/12 mạng để thắng; bấm sớm khi chưa mở hoặc trễ nhịp đều mất một mạng. Đang cưỡi xe phải xuống xe đã.',
+        en: 'Carry the Emperor\'s "Liên Minh Huyễn Hoặc" team: 12 rounds, each with a gold rhythm bar filling for 0.9–1.5s then opening for exactly 0.32s — press SPACE when "GANK!" shows to score a kill. Need 7/12 kills to win; pressing early or missing the window both cost a kill. Dismount before you play.',
+      },
+      params: { rounds: 12, need: 7, win: 0.32, leadMin: 0.9, leadVar: 0.6, momRound: 6 },
+      success: [
+        { sp: '', vi: 'VICTORY sau hiệp thứ 12. Cả quán net Hàng Bài đứng dậy vỗ tay. Đế vương thu đồ về nhà — và bóng người ở cửa cũng bước lại.' },
+        { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Hôm nay cho anh thắng một trận. Mai tiếp — mà mai anh còn gánh nổi team này không thì chưa biết."' },
+      ],
+      fail: [
+        { sp: '', vi: 'Hết 12 hiệp mà chưa đủ 7 mạng. Đế vương gục mặt xuống bàn phím: "Thua rồi... ở lại quán net này luôn đấy."' },
+        { sp: 'Minh', vi: 'Gánh không nổi thật... Thôi, để lần sau vậy.' },
+      ],
+      joke: 'Canh nhịp 12 hiệp mới thắng được 7 mạng. Mẹ Lan chỉ cần đứng ở cửa là cả team im lặng.',
+      captions: [
+        CAP('Gánh team thành công. Bị mẹ người khác gánh về.', '@me_Lan', 'cả mày nữa à Minh 😤'),
+        CAP('Hôm nay tôi carry. Mẹ Lan carry tôi.', '@fakerVN', 'gà'),
+        CAP('Victory 🏆 (ảnh chụp màn hình, góc dưới có tay mẹ Lan)', '@lan_shop', 'anh về nhà em ăn mắng chung nhé'),
       ],
     },
   ],
