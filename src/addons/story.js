@@ -879,7 +879,11 @@ export function create(ctx) {
   function updateTaxiBeacon() {
     if (!cur || cur.def.type !== 'taxi_map') return;
     const st = cur.st;
-    const list = [{ x: st.dest.x, z: st.dest.z, color: KIT.uiGold, h: 30 }];
+    // item 19: the gold goal only shows on the final leg. Before that the single
+    // objective is the green pickup point or the cyan waypoint — charging at the
+    // bridge while John's turn points are still unpassed did nothing at all.
+    const list = [];
+    if (st.final) list.push({ x: st.dest.x, z: st.dest.z, color: KIT.uiGold, h: 30 });
     if (st.pickPhase) list.push({ x: st.pick.x, z: st.pick.z, color: 0x8aff6a, h: 14 });
     else if (st.waypoint && !st.final) list.push({ x: st.waypoint.x, z: st.waypoint.z, color: 0x38e1ff, h: 18 });
     setBeacon(list);
@@ -888,24 +892,27 @@ export function create(ctx) {
     if (!cur || cur.def.type !== 'taxi_map') return;
     const st = cur.st;
     const opts = (cur.def.choices && cur.def.choices[st.leg]) || [];
+    const onPick = (c) => {
+      if (!cur || cur.def.type !== 'taxi_map') return;
+      const s2 = cur.st;
+      const from = { x: px(), z: pz() };
+      if (c && c.ok) {
+        // item 15 (2026-12-22): raw lerp could drop the point off-road — snap it
+        s2.waypoint = roadWaypoint(from, lerpPt(from, s2.dest, 0.55));
+        toast('John: "Yes yes — this way!"', 'John: "Yes yes — this way!"', '#8aff6a');
+      } else {
+        s2.waypoint = detourPoint(from, s2.dest, (c && c.detour) || 1);
+        toast(cur.def.params.wrongToast || 'Đường xa thêm... John vẫn tự tin chỉ đường',
+          'A longer way... John still navigates with confidence', '#ff4d6d');
+      }
+      s2.pickPhase = false;
+      updateTaxiBeacon();
+    };
+    // headless (city test): openTalk không hiện hộp thoại — theo đúng chuẩn ch3 (:288)
+    // truyền `after` để tự trả lời (đường mặc định => waypoint vòng), ch1m2 không kẹt.
+    // Trong DOM after không bao giờ fired: hộp bắt buộc chỉ đóng qua pickChoice (silent).
     openTalk([{ sp: 'John', vi: 'John trải tấm bản đồ giấy 1998 ra, chỉ tay: "Where we go now, driver?"' }], {
-      choices: opts,
-      onPick: (c) => {
-        if (!cur || cur.def.type !== 'taxi_map') return;
-        const s2 = cur.st;
-        const from = { x: px(), z: pz() };
-        if (c && c.ok) {
-          // item 15 (2026-12-22): raw lerp could drop the point off-road — snap it
-          s2.waypoint = roadWaypoint(from, lerpPt(from, s2.dest, 0.55));
-          toast('John: "Yes yes — this way!"', 'John: "Yes yes — this way!"', '#8aff6a');
-        } else {
-          s2.waypoint = detourPoint(from, s2.dest, (c && c.detour) || 1);
-          toast(cur.def.params.wrongToast || 'Đường xa thêm... John vẫn tự tin chỉ đường',
-            'A longer way... John still navigates with confidence', '#ff4d6d');
-        }
-        s2.pickPhase = false;
-        updateTaxiBeacon();
-      },
+      choices: opts, onPick, after: () => onPick(null, 0),
     });
   }
 
@@ -1248,6 +1255,16 @@ export function create(ctx) {
     if (st.final) {
       if (dist(st.dest.x, st.dest.z) < P.destR) succeed();
       return;
+    }
+    // item 19: standing at the gold goal while turn points are still unpassed used
+    // to do nothing at all — the HUD now says why, rate-limited so it cannot spam.
+    if (dist(st.dest.x, st.dest.z) < P.destR) {
+      st.nagT = (st.nagT || 0) - h;
+      if (st.nagT <= 0) {
+        st.nagT = 8;
+        toast('Qua điểm xanh trước rồi hãy tới cầu',
+          'Pass the green waypoint first, then head to the bridge', '#38e1ff');
+      }
     }
     if (st.waypoint) {
       if (dist(st.waypoint.x, st.waypoint.z) < 16) {
