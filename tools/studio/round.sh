@@ -1,6 +1,6 @@
 #!/bin/bash
 # round.sh <out-dir> [jobs]: one full QA round. Exit 0 only if every check is clean.
-# Checks: unit smokes, real-map test, syntax, blocked roads, rendering budget, chaos, and every story mission won by the autopilot.
+# Checks: unit smokes, real-map test, syntax, blocked roads, rendering budget, chaos, and every story mission won by the autopilot — through the real frame() loop (fmode.js, 60/144 Hz) with the orientation/tilt scan (LOI #35).
 cd "$(dirname "$0")/../.." || exit 1
 O=$1; J=${2:-12}; mkdir -p "$O/m"; rm -f "$O"/*.log "$O"/m/*; export O; bad=0
 note(){ echo "$1"; echo "$1" >> "$O/summary.log"; }
@@ -26,6 +26,7 @@ won=0; for i in $ids; do f="$O/m/$i.txt"; r=$(grep -oE '"r":"[A-Z]+"' "$f" | tai
   for try in 2 3; do [ "$r" = WON ] && break; one "$i"; r=$(grep -oE '"r":"[A-Z]+"' "$f" | tail -1 | cut -d'"' -f4); note "retry $i #$try -> $r"; done
   [ "$r" = WON ] && won=$((won+1)) || { note "FAIL mission $i: ${r:-no result}"; bad=1; }
   grep -q 'BLANK VIEW' "$f" && { note "FAIL blank screen $i"; bad=1; }
+  grep -q 'FAIL orient' "$f" && { note "FAIL orient $i: $(grep -m1 'FAIL orient' "$f" | cut -c1-200)"; bad=1; }
   if grep -qE '^(EXC|error|HTTP)|JSERR' "$f"; then note "FAIL console $i: $(grep -m1 -E '^(EXC|error|HTTP)|JSERR' "$f" | cut -c1-200)"; bad=1; fi
 done
 note "missions won $won/$n, perf calls=$calls tris=${tris}M"; [ $bad = 0 ] && note "ROUND CLEAN" || note "ROUND DIRTY"; exit $bad
