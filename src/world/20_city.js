@@ -1481,14 +1481,20 @@ export function buildCity(THREE, opts = {}) {
     for (const off of [-7.4, 7.4]) {                                             // sidewalks + rails
       const sp = pts.map((p) => [p[0], bz + off]);
       walkG.push(T.ribbonUV(sp, 0.85, ys.map((y) => y + 0.14), 4));              // patched concrete walkway
-      const rp = pts.map((p) => [p[0], bz + off * 1.12]);
-      flatDS.push(T.ribbon(rp, 0.09, ys.map((y) => y + 1.05), KIT.steelRust));   // top rail
-      flatDS.push(T.ribbon(rp, 0.06, ys.map((y) => y + 0.62), KIT.steelRust));   // mid rail
+      // Q5-11: the north rail stops at x=1410 — the east approach street (x=1420)
+      // crosses the rail line at the bridge mouth and must not run into rails.
+      let rp = pts.map((p) => [p[0], bz + off * 1.12]);
+      if (off > 0) rp = rp.filter((p) => p[0] <= 1410);
+      const rys = ys.slice(0, rp.length);
+      flatDS.push(T.ribbon(rp, 0.09, rys.map((y) => y + 1.05), KIT.steelRust));   // top rail
+      flatDS.push(T.ribbon(rp, 0.06, rys.map((y) => y + 0.62), KIT.steelRust));   // mid rail
     }
     for (let x = 900.6; x <= 1419.4; x += 1.2) {                                 // railing posts every 1.2m
       const yy = deckY(x) + 0.14;
-      for (const sz of [-8.29, 8.29])
+      for (const sz of [-8.29, 8.29]) {
+        if (sz > 0 && x > 1410) continue;                                        // Q5-11: rail gap at street
         LI.rpost.push({ x, y: yy, z: bz + sz, sx: 0.07, sy: 0.98, sz: 0.07, c: 0x5a4636 });
+      }
     }
     for (const off of [-4.0, 4.0]) {                                             // lane dashes (flat span)
       const g = T.dashes([[1002, bz + off], [1298, bz + off]], KIT.line, 9.06, 3, 3.4, 0.14);
@@ -1551,8 +1557,12 @@ export function buildCity(THREE, opts = {}) {
     // railings as colliders (segments of 20)
     for (let x = 900; x < 1420; x += 20) {
       const ym = deckY(x + 10);
-      for (const sz of [-1, 1])
-        colliders.add([x, ym - 0.5, bz + sz * 8.0 - 0.6], [x + 20, ym + 1.5, bz + sz * 8.0 + 0.6]);
+      for (const sz of [-1, 1]) {
+        // Q5-11: last north segment stops at x=1414 — the east approach street
+        // (x=1420) crosses the rail line there (roads.py edge 299).
+        const x1 = sz > 0 && x === 1400 ? 1414 : x + 20;
+        colliders.add([x, ym - 0.5, bz + sz * 8.0 - 0.6], [x1, ym + 1.5, bz + sz * 8.0 + 0.6]);
+      }
     }
     pois.longBien = { x0: L.longBien.x0, x1: L.longBien.x1, z: bz };
     lightsPoles.push({ x: 905, z: bz + 9.5 }, { x: 1415, z: bz - 9.5 });
@@ -1678,6 +1688,9 @@ export function buildCity(THREE, opts = {}) {
       const wx0 = lerp(-203, px, t0), wz0 = lerp(-401, pz, t0);
       const wx1 = lerp(-203, px, t1), wz1 = lerp(-401, pz, t1);
       for (const side of [-1, 1]) {
+        // Q5-11: no water-wall at the causeway mouth (first strip pair) — the
+        // West Lake ring road runs through that junction (roads.py edge 210).
+        if (i === 0) continue;
         const ox = cpx * side * 7.5, oz = cpz * side * 7.5;
         waterCol(wx0 + ox - 1.2, wz0 + oz - 1.2, wx1 + ox + 1.2, wz1 + oz + 1.2, 1.3);
       }
@@ -1732,10 +1745,13 @@ export function buildCity(THREE, opts = {}) {
       [480, 520, 26, 24, 62], [600, 520, 30, 26, 88], [840, 520, 24, 22, 55],
       [480, 640, 28, 26, 74], [720, 640, 26, 24, 95], [840, 640, 22, 22, 48],
       [480, 880, 24, 22, 45], [600, 880, 30, 26, 70], [840, 880, 26, 24, 58],
-      // mid-rise infill so the district reads as a cluster, not 9 lone towers
-      [560, 520, 18, 16, 26], [660, 560, 20, 16, 34], [780, 560, 16, 14, 22],
-      [570, 700, 18, 16, 28], [660, 790, 22, 18, 38], [790, 760, 16, 14, 24],
-      [900, 640, 16, 14, 26], [900, 880, 16, 14, 22],
+      // mid-rise infill so the district reads as a cluster, not 9 lone towers.
+      // Q5-11: infill moved off the grid streets into block centres — the old
+      // spots put podiums on x=660/780/900 and z=700/760 roads (roads.py: 8
+      // edges blocked, traffic drove through houses). Same sizes, re-centred.
+      [560, 520, 18, 16, 26], [615, 560, 20, 16, 34], [720, 560, 16, 14, 22],
+      [600, 640, 18, 16, 28], [600, 790, 22, 18, 38], [840, 790, 16, 14, 24],
+      [840, 600, 16, 14, 26], [840, 840, 16, 14, 22],
     ];
     const lightGeos = [];
     towers.forEach((tw8, i) => {
@@ -1797,9 +1813,17 @@ export function buildCity(THREE, opts = {}) {
     roadG.push(T.ribbonUV(fp, 7.6, 7.52, 8));
     for (const off of [-8.2, 8.2])
       flatDS.push(T.ribbon(fp.map((p) => [p[0], rz + off]), 0.28, 8.35, KIT.concrete));
+    // Q5-11: hammerhead piers. The old single centre pillar stood in the middle
+    // of the ring-road carriageway (roads.py: 5 ring edges fully blocked). Now
+    // two shafts flank the asphalt (inner faces 6.2 m off the centreline, road
+    // half-width 4) and a cap beam carries the deck from above; the beam sits
+    // at y 6.45..7.05, above head height, so it needs no collider.
     for (let x = -20; x <= 920; x += 60) {
-      flat.push(T.box(2.8, 7.1, 3.6, x, 3.55, rz, KIT.concrete));
-      colliders.add([x - 1.8, 0, rz - 2.2], [x + 1.8, 7.2, rz + 2.2]);
+      for (const s of [-1, 1]) {
+        flat.push(T.box(2.4, 6.45, 2.4, x, 3.225, rz + s * 7.4, KIT.concrete));
+        colliders.add([x - 1.2, 0, rz + s * 7.4 - 1.2], [x + 1.2, 6.45, rz + s * 7.4 + 1.2]);
+      }
+      flat.push(T.box(2.4, 0.6, 17.2, x, 6.75, rz, KIT.concrete));
     }
     // curved ramps down at both ends
     function ramp(xz, y0, y1) {
@@ -2120,7 +2144,10 @@ export function buildCity(THREE, opts = {}) {
   E(oqN[0][9], a1e, 'arterial', 7);
   // Long Bien: OQ -> foot; ground link under ramp; truss deck (y 9); east approach
   const lbFoot = N(900, -160), a2s = N(1000, -160), lbE = N(1420, -160), lbApr = N(1420, -40);
-  E(rs[7], a2s, 'arterial', 7);                     // A2: ring -> bridge foot
+  // Q5-11: A2 stops 10 m short of the bridge foot. The deck corridor (groundY
+  // jumps 0 -> 9 m at z=-151.6) and the pier at (1000,-160) made the old last
+  // stretch undrivable; traffic reaches the ramp from the OQ street at lbFoot.
+  E(rs[7], N(1000, -150), 'arterial', 7);           // A2: ring -> bridge foot (shortened)
   E(oqN[2][9], lbFoot, 'street', 5);                // OQ -> bridge foot
   E(a2s, lbFoot, 'arterial', 7, { skip: true });    // under-ramp link (no ground ribbon)
   E(a2s, lbE, 'arterial', 7, { skip: true, y: 9 }); // truss deck drawn by longBien()
@@ -2130,7 +2157,9 @@ export function buildCity(THREE, opts = {}) {
   E(oqN[9][4], tsA, 'lane', 3);
   E(tsA, tsB, 'lane', 3, { skip: true });
   // Tran Quoc causeway link (causeway already drawn)
-  const tqS = N(-203, -401), tq = N(-250, -430);
+  // Q5-11: lane ends at (-240,-424) on the causeway beside the pagoda platform;
+  // the old endpoint (-250,-430) sat inside the pagoda tower collider.
+  const tqS = N(-203, -401), tq = N(-240, -424);
   E(tr[2], tqS, 'lane', 4);
   E(tqS, tq, 'lane', 4, { skip: true });
   // Cross-district connectors
@@ -2172,7 +2201,7 @@ export function buildCity(THREE, opts = {}) {
   for (const x of mxs) roadG.push(T.ribbonUV([[x, 452], [x, 948]], 2.5, Y_MODV, 8));
   // arterials A1 (x=878) and A2 (x=1000) with shoulders + centre dashes
   road([[878, -60], [878, 460]], 7, Y_ART, false, true);
-  road([[1000, 752], [1000, -160]], 7, Y_ART, false, true);
+  road([[1000, 752], [1000, -150]], 7, Y_ART, false, true);   // Q5-11: ends before the pier / corridor cliff
   for (const d of [T.dashes([[878, -46], [878, 446]], KIT.line, 0.06),
                    T.dashes([[1000, 748], [1000, -150]], KIT.line, 0.06),
                    T.dashes([[-612, 760], [1092, 760]], KIT.line, 0.045)])
