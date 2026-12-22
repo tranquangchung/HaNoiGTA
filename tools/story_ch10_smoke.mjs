@@ -236,10 +236,10 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(C.id === 10, 'CHAPTER.id === 10');
   ok(C.title === 'Chương 10 — Phi vụ cuối', 'title dung: ' + C.title);
   ok(C.quote === 'Đọc xong đề, em mới biết khả năng con người là có giới hạn.', 'quote dung');
-  // WANT phong truong: moi lan them nhiem vu 47-50 thi them 1 phan tu vao 3 mang nay
-  const wantIds = ['ch10m46'];
-  const wantTitles = ['Gom đội'];
-  const wantTypes = ['ch10_team'];
+  // WANT phong truong: moi lan them nhiem vu 48-50 thi them 1 phan tu vao 3 mang nay
+  const wantIds = ['ch10m46', 'ch10m47'];
+  const wantTitles = ['Gom đội', 'Chặng Ba Đình'];
+  const wantTypes = ['ch10_team', 'ch10_lawful'];
   ok(Array.isArray(C.missions) && C.missions.length === wantIds.length, 'so nhiem vu da lam: ' + C.missions.length + '/' + wantIds.length);
   C.missions.forEach((m, i) => {
     ok(m.id === wantIds[i] && m.num === 46 + i && m.title === wantTitles[i] && m.type === wantTypes[i],
@@ -268,6 +268,16 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     c46[1].comments[0].user === '@beo_tahien' && c46[1].comments[0].text === 'ai ăn hại', 'caption 46-2 verbatim');
   ok(c46[2].text === "Phi vụ 'Tuyệt đối điện ảnh' chính thức bắt đầu 🎬" &&
     c46[2].comments[0].user === '@tung_bocdau' && c46[2].comments[0].text === 'tên do tao đặt nhé', 'caption 46-3 verbatim');
+  // joke + caption verbatim — nhiem vu 47
+  const j47 = C.missions.find((m) => m.num === 47).joke;
+  ok(j47 === 'lần đầu đời dừng đèn vàng. Béo: "Anh ơi bình thường anh có thế đâu." Còi mở túi ra xem: mác "Lui Vuiton".', 'joke 47 verbatim');
+  const c47 = C.missions.find((m) => m.num === 47).captions;
+  ok(c47[0].text === 'Đang chở đồ hiệu cùng anh em 😎' &&
+    c47[0].comments[0].user === '@daica_hangbac' && c47[0].comments[0].text === 'XÓA', 'caption 47-1 verbatim');
+  ok(c47[1].text === 'Lui Vuiton chính hãng giá tốt, ib em 👜' &&
+    c47[1].comments[0].user === '@daica_hangbac' && c47[1].comments[0].text === 'XÓA NGAY', 'caption 47-2 verbatim');
+  ok(c47[2].text === 'Hôm nay anh Minh đi đúng luật, lạ lắm các bác ạ' &&
+    c47[2].comments[0].user === '@anhPhong_CSKV' && c47[2].comments[0].text === '👀', 'caption 47-3 verbatim');
   // SPOTS
   ok(typeof mod.SPOTS.hopmat === 'function', 'SPOTS.hopmat la factory');
   const W0 = makeWorld();
@@ -278,6 +288,19 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   W0b.city.pois.oqCenter = { x: 600, z: -340 };
   const hs2 = mod.SPOTS.hopmat(W0b.city, W0b.LAYOUT);
   ok(hs2.x === 540 && hs2.z === -380, 'SPOTS.hopmat uu tien city.pois.oqCenter hon mac dinh');
+  ok(typeof mod.SPOTS.taptrung === 'function', 'SPOTS.taptrung la factory');
+  const W0c = makeWorld();
+  const ts = mod.SPOTS.taptrung(W0c.city, W0c.LAYOUT);
+  ok(ts.x === -430 && ts.z === 120 && ts.name === 'điểm tập kết',
+    'SPOTS.taptrung = pois.baDinh(-620,120) lech (190,0) = nut vong dong (-430,120)');
+  const W0d = makeWorld();
+  delete W0d.city.pois.baDinh;
+  const ts2 = mod.SPOTS.taptrung(W0d.city, W0d.LAYOUT);
+  ok(ts2.x === -430 && ts2.z === 120, 'taptrung fallback LAYOUT.baDinh');
+  const W0e = makeWorld();
+  delete W0e.city.pois.baDinh; delete W0e.LAYOUT.baDinh;
+  const ts3 = mod.SPOTS.taptrung(W0e.city, W0e.LAYOUT);
+  ok(ts3.x === -430 && ts3.z === 120, 'taptrung fallback mac dinh cho cung vi tri (ca 3 nguon hop nhat)');
 }
 
 // ==================================================================
@@ -392,6 +415,199 @@ section('1c. mission 46 — LOSE (het 240s khong gom du nguoi)');
   ok(!W.K.save.ch10 || W.K.save.ch10.team !== true, 'thua => khong ghi ch10.team');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0, 'end() sau khi thua: van don sach');
+}
+
+// 6 nut vong Ba Dinh tren ban do that (pois.baDinh -620,120; spot tap ket -430,120
+// la nut giua canh dong). Offset trong def.params.cps tinh tu spot => 6 chot nay.
+const M47_CPS = [[-430, -70], [-620, -70], [-810, -70], [-810, 120], [-810, 310], [-620, 310]];
+
+// ==================================================================
+section('2. mission 47 — WIN dot du 6 chot chuan lut (chup caption cho Beo len Phay)');
+{
+  const W = makeWorld({ helmet: false });
+  const spot = mod.SPOTS.taptrung(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_lawful', spot);
+  ok(W.player.state.helmet === true && st.hadHelmet === false,
+    'init: tu dong dong mu (luat tang) + ghi nho trang thai cu de end() tra lai');
+  ok(st.time === 240 && st.i === 0 && st.won === false && st.posted === false && st.lastImp === 0,
+    'khoi dau: timer 240, 0/6 chot, baseline impact 0 (DOT2 bai hoc 3)');
+  ok(st.cps.length === 6 && st.cps.every((c, i) => c.x === M47_CPS[i][0] && c.z === M47_CPS[i][1]),
+    '6 chot = dung 6 nut vong Ba Dinh (snapPoint identity trong smoke)');
+  ok(W.beacons.length === 1 && W.beacons[0].x === M47_CPS[0][0] && W.beacons[0].z === M47_CPS[0][1] &&
+    W.beacons[0].color === W.KIT.uiGreen && W.beacons[0].h === 16, 'beacon xanh dau tai chot 0');
+  ok(hasToast(W, 'luật tuyệt đối'), 'init toast: nêu luật tuyệt đối + 6 chot xanh');
+  // Di bo 5s tai xua loc: khong vi pham ao, dong ho van chay
+  setRide(W, false);
+  ticks(W, 50);
+  ok(W.result === null && Math.abs(st.time - 235) < 1e-6, 'di bo 5s: khong pha luat ao, dong ho chay');
+  // Len xe, cham lan luot 6 chot voi toc do 12 m/s (< 18 = 65 km/h)
+  setRide(W, true);
+  for (let i = 0; i < 6; i++) {
+    driveTo(W, M47_CPS[i][0], M47_CPS[i][1], 12);
+    W.cur.tick(0.1, st, W.def, W.K);
+    ok(st.i === i + 1 && W.result === null, 'cham chot ' + (i + 1) + '/6 => tien trinh ' + (i + 1) + '/6');
+    if (i === 0) {
+      ok(hasToast(W, '(1/6) ' + W.def.params.cps[0].vi), 'toast chot 1/6: ten duong + "chuan lut"');
+      const h1 = W.cur.hud(st, W.def, false);
+      const h1e = W.cur.hud(st, W.def, true);
+      ok(h1.prog.includes('Đúng luật 1/6') && h1e.prog.includes('Lawful run 1/6') && h1.bar > 0.9,
+        'hud VI/EN: "Đúng luật 1/6" + bar thoi gian');
+    }
+    if (i < 5) {
+      ok(W.beacons.length === 1 && W.beacons[0].x === M47_CPS[i + 1][0] && W.beacons[0].z === M47_CPS[i + 1][1],
+        'beacon xanh chuyen den chot ' + (i + 2));
+    }
+    if (i === 4) {
+      ticks(W, 160); // dung yen tai chot 5 cho Còi làm trò (t >= 20s) truoc khi ve dich
+      ok(st.gagCoi === true && hasToast(W, 'Còi mở túi ra xem: mác "Lui Vuiton".'), 'gag Còi nguyen van sau 20s');
+    }
+  }
+  ok(!W.toasts.some((t) => t.color === '#ff4d6d'), 'toan bo chuyen chay: khong co toast vi pham (do) nao');
+  ok(st.won === true && W.result === null && W.talks.length === 1, 'chot thu 6 => st.won, mo thoại chon caption (chua succeed)');
+  const t47 = W.talks[0];
+  ok(t47.lines[0].sp === 'Béo' && t47.lines[1].sp === 'Còi', 'hoi thoai thang: Beo roi Còi');
+  const capTexts = t47.o.choices.map((c) => c.vi).sort();
+  const wantTexts = W.def.captions.map((c) => c.text).sort();
+  ok(t47.o.choices.length === 3 && JSON.stringify(capTexts) === JSON.stringify(wantTexts),
+    '3 caption DAY du, xao tron (DOT2 bai hoc 2)');
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(W.talks.length === 1 && W.result === null, 'st.won => tick khong pha luat nua, khong doi ket qua');
+  const pick = 1;
+  const chosen = t47.o.choices[pick];
+  closeTalk(W, pick);
+  ok(W.result === 'win' && W.succeedPre === null, 'chon caption => WIN, succeed(pre=null)');
+  ok(W.succeedOpts && W.succeedOpts.captions.length === 1 &&
+    W.succeedOpts.captions[0].text === chosen.cap.text &&
+    W.succeedOpts.captions[0].comments[0].user === chosen.cap.comments[0].user,
+    'opts.captions = [caption duoc chon] (hop dong DOT2)');
+  ok(W.succeedOpts.who && W.succeedOpts.who.av === '@beo_tahien' && W.succeedOpts.who.name === 'Béo' && W.succeedOpts.who.col === 0xffb84d,
+    'opts.who = tai khoan Beo (47 dang bang Béo, khong phai Minh)');
+  W.cur.end(st, W.def, W.K);
+  ok(W.player.state.helmet === false && st.mine.length === 0, 'end() sau WIN: tra lai helmet cu + don sach');
+}
+
+section('2b. mission 47 — duong headless: openTalk chi goi after => van WIN, chan succeed lap');
+{
+  const W = makeWorld({ helmet: true });
+  const spot = mod.SPOTS.taptrung(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_lawful', spot);
+  ok(st.hadHelmet === true, 'helmet:true => hadHelmet=true');
+  let nSucceed = 0;
+  const origSucceed = W.K.succeed;
+  W.K.succeed = (p, o) => { nSucceed++; origSucceed(p, o); };
+  for (const [x, z] of M47_CPS) {
+    driveTo(W, x, z, 12);
+    W.cur.tick(0.1, st, W.def, W.K);
+  }
+  ok(st.won === true && W.result === null && W.talks.length === 1, 'du 6 chot => mo thoại chon caption');
+  const t2 = W.talks[0];
+  t2.o.after(); // headless (test ban do that): khung chi goi after, khong co onPick
+  ok(W.result === 'win' && W.succeedPre === null && nSucceed === 1, 'after() => WIN (tuyen duoc chung minh thang duoc headless)');
+  ok(W.succeedOpts && W.succeedOpts.captions.length === 1 &&
+    W.succeedOpts.captions[0].text === t2.o.choices[0].cap.text,
+    'after() mac dinh chon caption dau trong danh sach da xao tron');
+  ok(W.succeedOpts.who && W.succeedOpts.who.name === 'Béo', 'duong after van dang bang tai khoan Beo');
+  t2.o.after(); // goi lan nua (DOM: pickChoice dong thoại im lang, after khong bao gio chay)
+  ok(nSucceed === 1, 'after() lan 2 => st.posted chan, khong succeed lan nua');
+  W.cur.end(st, W.def, W.K);
+  ok(W.player.state.helmet === true, 'end() tra lai helmet=true (trang thai cu)');
+}
+
+section('3. mission 47 — LOSE: tung vi pham la mot lan thua (moi nhanh, the gioi moi)');
+function m47(opts) {
+  const W = makeWorld(opts);
+  const spot = mod.SPOTS.taptrung(W.city, W.LAYOUT);
+  const st = begin(W, 'ch10_lawful', spot);
+  return { W, st };
+}
+{ // 3a. Vượt đèn đỏ khi đang chạy
+  const { W, st } = m47({ lights: () => 'red' });
+  driveTo(W, -430, 120, 10); // tai diem tap ket, 10 m/s >= runSpd 4
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(W.result === 'lose' && hasToast(W, 'Vượt đèn đỏ'), 'do ma van chay (>=4 m/s) => LOSE "Vượt đèn đỏ"');
+  W.cur.end(st, W.def, W.K);
+}
+{ // 3b. Dung dinh o do la hop le (khong pha luat)
+  const { W, st } = m47({ lights: () => 'red' });
+  driveTo(W, -430, 120, 0);
+  ticks(W, 60);
+  ok(W.result === null && st.i === 0 && Math.abs(st.time - 234) < 1e-6, 'do ma dung yen (<4 m/s) => hop le, dong ho chay');
+  W.cur.end(st, W.def, W.K);
+}
+{ // 3c. Vượt tốc độ: du 1s lien tuc moi thua; ve duoc han muc => reset
+  const { W, st } = m47();
+  driveTo(W, -430, 120, 25); // 25 m/s > maxSpd 18
+  ticks(W, 8);
+  ok(W.result === null, 'vượt tốc 0.8s (< overT 1.0s) => chua thua');
+  ticks(W, 4);
+  ok(W.result === 'lose' && hasToast(W, 'Vượt tốc độ'), 'vượt tốc >= 1s lien tuc => LOSE');
+  W.cur.end(st, W.def, W.K);
+}
+{
+  const { W, st } = m47();
+  driveTo(W, -430, 120, 25);
+  ticks(W, 6);
+  driveTo(W, -430, 120, 10); // ve duoi han muc => dong ho vuot reset
+  ticks(W, 30);
+  ok(W.result === null, 'vuot toc xong chay dung toc => reset over, khong thua');
+  W.cur.end(st, W.def, W.K);
+}
+{ // 3d. Va cham (impact.t doi gia tri so voi baseline)
+  const { W, st } = m47();
+  driveTo(W, -430, 120, 8);
+  W.ctx.state.impact.t = 7;
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(W.result === 'lose' && hasToast(W, 'Va chạm rồi'), 'impact.t doi => LOSE "Va chạm rồi"');
+  W.cur.end(st, W.def, W.K);
+}
+{ // 3e. Tuột mũ giữa chừng
+  const { W, st } = m47();
+  W.player.state.helmet = false;
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(W.result === 'lose' && hasToast(W, 'Tuột mũ'), 'mu tuot ra => LOSE "Tuột mũ"');
+  W.cur.end(st, W.def, W.K);
+  ok(W.player.state.helmet === false, 'end() sau khi thua: tra lai helmet=false (trang thai cu)');
+}
+{ // 3f. Chết giữa chừng: tick dung ngay
+  const { W, st } = m47();
+  W.player.state.dead = true;
+  ticks(W, 10);
+  ok(W.result === null && st.time === 240, 'chết => tick dung ngay (khong pha luat, khong tru gio)');
+  W.cur.end(st, W.def, W.K);
+}
+{ // 3g. Het gio
+  const { W, st } = m47({ helmet: true });
+  st.time = 0.15;
+  ticks(W, 3);
+  ok(W.result === 'lose' && st.time === 0, 'het 240s => LOSE, timer ve 0');
+  W.cur.end(st, W.def, W.K);
+  ok(W.player.state.helmet === true, 'end() sau khi thua: van tra lai helmet=true');
+}
+{ // 3h. Toi chot nhung dang di bo: khong tien trinh, chi goi y (throttle)
+  const { W, st } = m47();
+  setRide(W, false);
+  driveTo(W, M47_CPS[0][0], M47_CPS[0][1], 0);
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(st.i === 0 && W.result === null && hasToast(W, 'Lên xe đã'), 'toi chot khi di bo => khong tien trinh, chi toast goi y');
+  const nHint = W.toasts.filter((t) => t.vi.includes('Lên xe đã')).length;
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(W.toasts.filter((t) => t.vi.includes('Lên xe đã')).length === nHint, 'toast goi y bi throttle, khong lap lai moi tick');
+  setRide(W, true);
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(st.i === 1 && W.result === null, 'len xe lai => cham chot 1/6 binh thuong');
+  W.cur.end(st, W.def, W.K);
+}
+{ // 3i. Den vang: dung yen >= 1.2s => gag Beo nguyen van (mot lan), khong pha luat
+  const { W, st } = m47({ lights: () => 'amber' });
+  driveTo(W, -430, 120, 0);
+  ticks(W, 14);
+  ok(hasToast(W, 'Đèn vàng — giữ ga nhẹ'), 'den vang => toast "giu ga nhe"');
+  ok(hasToast(W, 'Béo: "Anh ơi bình thường anh có thế đâu."'), 'dung yen o den vang >= 1.2s => gag Beo nguyen van');
+  const nGag = W.toasts.filter((t) => t.vi.includes('bình thường anh có thế')).length;
+  ticks(W, 40);
+  ok(W.result === null && W.toasts.filter((t) => t.vi.includes('bình thường anh có thế')).length === nGag,
+    'gag chi mot lan; den vang khong pha luat (khong thua)');
+  W.cur.end(st, W.def, W.K);
 }
 
 // ==================================================================

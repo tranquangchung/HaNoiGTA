@@ -138,6 +138,50 @@ function areaSpot(key, dx, dz, label, def) {
   };
 }
 
+// ------------------------------------------------------------------ đèn giao thông (47)
+// lightsAt có thể trả null (không có cột đèn gần đó) => coi là "không có đèn",
+// không phán (quan điểm story_ch3.js + CHUNG.md: guard khi thiếu API).
+// Bán kính nhỏ: chỉ phán khi thực sự chạy qua cột đèn.
+function lightState(K, x, z, r) {
+  const tr = K.ctx && K.ctx.traffic;
+  if (!tr || typeof tr.lightsAt !== 'function') return null;
+  try {
+    const s = tr.lightsAt(x, z, r);
+    return s == null ? null : s;
+  } catch (e) { return null; }
+}
+// Mọi vi phạm đều có toast nêu rõ lý do rồi mới K.fail() (khung hiện def.fail).
+function lawFail(K, vi, en) {
+  K.toast(vi, en, '#ff4d6d');
+  K.fail();
+}
+// Tròn vẹn: người chơi chọn caption để Béo "lén đăng" (Đại ca cấm đăng).
+// Headless (test bản đồ thật): openTalk chỉ gọi after => mặc định chọn caption
+// đầu, tuyến vẫn chứng minh được là thắng được. Trong DOM: thoại có choices
+// mà closable:false là BẮT BUỘC trả lời (story.js nuốt Escape) => after không
+// bao giờ chạy — after chỉ là đường dự phòng headless.
+function lawWin(st, def, K) {
+  st.won = true;
+  const caps = shuffled(def.captions);
+  K.talk([
+    { sp: 'Béo', vi: 'Tròn vẹn — không một lỗi! Đại ca cấm đăng Phây, nhưng... anh chọn đi, em lén đăng một cái thôi.' },
+    { sp: 'Còi', vi: 'Túi "Lui Vuiton" còn nguyên. Chọn nhanh còn kịp chở vụ lớn ra kho bờ sông Hồng nhé!' },
+  ], {
+    choices: caps.map((c) => ({ vi: c.text, cap: c })),
+    onPick: (c) => lawPost(st, def, c && c.cap, K),
+    after: () => lawPost(st, def, caps[0], K),
+  });
+}
+function lawPost(st, def, cap, K) {
+  if (!st.won || st.posted) return;
+  st.posted = true;
+  // Hợp đồng DOT2: opts.captions = caption được chọn; opts.who = tài khoản Béo.
+  K.succeed(null, {
+    captions: cap ? [cap] : def.captions.slice(0, 1),
+    who: { av: '@beo_tahien', name: 'Béo', col: 0xffb84d },
+  });
+}
+
 // ------------------------------------------------------------------ chuỗi thoại 46 (gom đội)
 // Mỗi thành viên một "điều kiện" (joke gốc: Béo ăn trước, Còi ngồi sau Béo, Lan
 // hợp đồng, Tùng đặt tên phi vụ). Tới gần (dist <= talkR) => hỏi với 3 phương án
@@ -287,12 +331,68 @@ export const CHAPTER = {
         CAP('Phi vụ \'Tuyệt đối điện ảnh\' chính thức bắt đầu 🎬', '@tung_bocdau', 'tên do tao đặt nhé'),
       ],
     },
+    // ---- 47. Chặng Ba Đình — luật tuyệt đối: một lỗi là thua ----
+    {
+      id: 'ch10m47', num: 47, title: 'Chặng Ba Đình', type: 'ch10_lawful', hoso: false,
+      giver: {
+        name: 'Béo',
+        short: 'Béo',
+        where: { vi: 'Điểm tập kết — khu Ba Đình', en: 'Rally point — Ba Dinh area' },
+        objVi: 'Tìm Béo — điểm tập kết ở khu Ba Đình (Q để nói chuyện)',
+        objEn: 'Find Beo — the rally point in the Ba Dinh area (press Q to talk)',
+        spot: 'taptrung',
+      },
+      intro: [
+        { sp: 'Béo', vi: 'Ê anh — vụ cuối là chở 300 túi "Lui Vuiton" ra kho Long Biên, nhưng trước đã: chạy thử tuyến Ba Đình. Em với Còi ngồi sau làm trò.' },
+        { sp: 'Còi', vi: 'Luật chặng này là luật tuyệt đối anh nhé: đúng đèn, đúng tốc độ, đội mũ, không va chạm. Một lỗi là bị dừng kiểm tra — thua luôn.' },
+        { sp: 'Béo', vi: 'Đại ca nói tuyến này "không dành cho dân chơi xe" — mà chạy trọn vẹn không một lỗi thì mai mới dám chở hàng.' },
+        { sp: 'Còi', vi: 'Còn Phây thì Đại ca cấm đăng... nhưng anh em mình lén đăng một cái cũng được — anh chọn đi, em chụp màn hình.' },
+        { sp: 'Béo', vi: 'Sáu chốt beacon xanh theo thứ tự: Phan Đình Phùng rồi sang Hoàng Diệu. Hai trăm bốn mươi giây — lên xe đi anh!' },
+      ],
+      objective: {
+        vi: 'Chạy đúng luật tuyệt đối một vòng khu Ba Đình: chạm đủ 6 chốt beacon xanh theo thứ tự (Phan Đình Phùng → Hoàng Diệu), lúc nào cũng phải trên xe máy. Đúng đèn, tốc độ không vượt 65 km/h, luôn đội mũ, không va chạm — MỘT lỗi là bị dừng kiểm tra và thua; hết 240 giây cũng thua. Tròn vẹn thì được chọn caption để Béo lén đăng Phây.',
+        en: 'Ride one flawless legal lap of Ba Dinh: touch all 6 green beacons in order (Phan Dinh Phung → Hoang Dieu), staying on the scooter the whole way. Obey the lights, stay under 65 km/h, keep the helmet on, no collisions — ONE mistake means a police stop and a loss; running out the 240 seconds does too. Finish clean and you pick the caption Beo sneaks onto Phay.',
+      },
+      params: {
+        time: 240, maxSpd: 18, overT: 1.0, runSpd: 4, hitR: 10, minSep: 20,
+        stopSpd: 0.5, stopHold: 1.2, amberGap: 8, coiAt: 20, lightR: 3,
+        // 6 chốt trên vòng đường khu Ba Đình — mỗi chốt rơi ĐÚNG một nút đường thật
+        // (vòng -810..-430 x -70..310: 4 góc + 4 điểm giữa các cạnh, mỗi đoạn 190m).
+        // Offset tính từ spot tập kết (-430,120): cp0 là góc đông-bắc, chạy tây dọc
+        // Phan Đình Phùng rồi nam dọc Hoàng Diệu; cp5 là điểm giữa cạnh nam.
+        cps: [
+          { dx: 0, dz: -190, vi: 'Khúc đầu Phan Đình Phùng', en: 'First bend of Phan Dinh Phung' },
+          { dx: -190, dz: -190, vi: 'Giữa Phan Đình Phùng', en: 'Mid Phan Dinh Phung' },
+          { dx: -380, dz: -190, vi: 'Góc tây bắc — sang Hoàng Diệu', en: 'NW corner — onto Hoang Dieu' },
+          { dx: -380, dz: 0, vi: 'Giữa Hoàng Diệu', en: 'Mid Hoang Dieu' },
+          { dx: -380, dz: 190, vi: 'Góc tây nam', en: 'SW corner' },
+          { dx: -190, dz: 190, vi: 'Cột đích — về tập kết', en: 'Finish post — back to the rally point' },
+        ],
+      },
+      success: [
+        { sp: 'Béo', vi: 'Tròn vẹn — không một lỗi! Anh Minh mà đi đúng luật thì ôi, kinh khủng thật đấy.' },
+        { sp: 'Còi', vi: 'Túi "Lui Vuiton" nguyên vát. Giờ chỉ chờ ngày chở ra kho bờ sông Hồng thôi!' },
+      ],
+      fail: [
+        { sp: 'Béo', vi: 'Dừng kiểm tra rồi anh — một lỗi là hết cửa. Về điểm tập kết, chạy lại từ đầu nhé.' },
+      ],
+      joke: 'lần đầu đời dừng đèn vàng. Béo: "Anh ơi bình thường anh có thế đâu." Còi mở túi ra xem: mác "Lui Vuiton".',
+      captions: [
+        CAP('Đang chở đồ hiệu cùng anh em 😎', '@daica_hangbac', 'XÓA'),
+        CAP('Lui Vuiton chính hãng giá tốt, ib em 👜', '@daica_hangbac', 'XÓA NGAY'),
+        CAP('Hôm nay anh Minh đi đúng luật, lạ lắm các bác ạ', '@anhPhong_CSKV', '👀'),
+      ],
+    },
   ],
 };
 
 export const SPOTS = {
   // Điểm tụ họp: gốc phố Cổ, lệch tây-bắc từ tâm phố cổ (pois.oqCenter).
   hopmat: areaSpot('oqCenter', -60, -40, 'điểm tụ họp', { x: 599, z: -339 }),
+  // Điểm tập kết (47): phía đông tâm quảng trường Ba Đình (pois.baDinh -620,120);
+  // mặc định trùng đúng nút đường vòng đông (-430,120) — cp0 cách 190m. def là
+  // toạ độ pois.baDinh để cả 3 nguồn (pois/LAYOUT/def) cho cùng một kết quả.
+  taptrung: areaSpot('baDinh', 190, 0, 'điểm tập kết', { x: -620, z: 120 }),
 };
 
 export const TYPES = {
@@ -348,6 +448,108 @@ export const TYPES = {
     },
     end(st, def, K) {
       clearMine(st);
+    },
+  },
+  // ---- 47. Chặng Ba Đình — luật tuyệt đối: đèn, tốc độ, mũ, va chạm (một lỗi = thua)
+  // Béo & Còi "ngồi sau làm trò" = toast gag (không dựng NPC — họ đang trên xe).
+  ch10_lawful: {
+    init(t, def, spot, K) {
+      const P = def.params;
+      t.mine = [];
+      t.time = P.time;
+      t.i = 0;
+      t.won = false;
+      t.posted = false;
+      t.over = 0;      // thời gian vượt tốc độ liên tục
+      t.stopT = 0;     // thời gian dừng đứng yên ở đèn vàng (gag của Béo)
+      t.gagBeo = false;
+      t.gagCoi = false;
+      t.amberT = -99;  // throttle toast đèn vàng
+      t.hintT = -99;   // throttle toast "đang đi bộ"
+      const pl = K.ctx && K.ctx.player && K.ctx.player.state;
+      t.hadHelmet = !!(pl && pl.helmet);
+      if (pl) pl.helmet = true; // luật chặng: tự động lên mũ; tuột ra giữa chừng là thua
+      const imp = K.ctx && K.ctx.state && K.ctx.state.impact;
+      t.lastImp = imp ? imp.t : -1; // DOT2 bài học 3: ghi mốc ban đầu, không phạt va chạm từ trước
+      const taken = [];
+      // spreadPoint trả object {x,z} mới — giữ lại tên chốt (vi/en) cho toast tiến trình
+      t.cps = P.cps.map((c) => Object.assign(
+        spreadPoint(spot.x + c.dx, spot.z + c.dz, P.minSep, taken, K), { vi: c.vi, en: c.en }));
+      K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
+      K.toast('Chặng Ba Đình — luật tuyệt đối: đúng đèn, tốc độ dưới 65 km/h, luôn đội mũ, không va chạm. Một lỗi là bị dừng kiểm tra. Chạm đủ 6 chốt beacon xanh theo thứ tự nhé.',
+        'Ba Dinh run — absolute rules: obey the lights, under 65 km/h, helmet on, no collisions. One mistake means a police stop. Touch all 6 green beacons in order.', '#ffd166');
+    },
+    tick(h, st, def, K) {
+      if (K.dead()) return;
+      if (st.won) return; // thoại đang mở: luật không phán nữa (khung cũng pause đồng hồ)
+      const P = def.params;
+      st.time -= h;
+      if (st.time <= 0) { st.time = 0; K.fail(); return; }
+      // Mũ: tuột ra là thua (30_player.js: state.helmet là boolean tự nguyện)
+      const pl = K.ctx && K.ctx.player && K.ctx.player.state;
+      if (pl && pl.helmet === false) { lawFail(K, 'Tuột mũ rồi — bị dừng kiểm tra!', 'Helmet off — pulled over!'); return; }
+      // Va chạm: ctx.state.impact.t đổi giá trị = có va chạm mới (pattern baseline của ch4)
+      const imp = K.ctx && K.ctx.state && K.ctx.state.impact;
+      if (imp && imp.t !== st.lastImp) { lawFail(K, 'Va chạm rồi — bị dừng kiểm tra!', 'Crashed — pulled over!'); return; }
+      const sp = K.speed();
+      // Tốc độ: vượt 65 km/h (18 m/s) liên tục quá P.overT giây là thua; về dưới là khỏi phạt
+      if (sp > P.maxSpd) {
+        st.over += h;
+        if (st.over >= P.overT) { lawFail(K, 'Vượt tốc độ cho phép — bị dừng kiểm tra!', 'Speeding — pulled over!'); return; }
+      } else st.over = 0;
+      // Đèn: ĐỎ mà vẫn chạy (>= P.runSpd) là thua; dừng đúng luật (< runSpd) thì hợp lệ
+      const col = lightState(K, K.px(), K.pz(), P.lightR);
+      if (col === 'red' && sp >= P.runSpd) { lawFail(K, 'Vượt đèn đỏ — bị dừng kiểm tra!', 'Ran a red light — pulled over!'); return; }
+      if (col === 'amber') {
+        // Dừng đứng yên ở đèn vàng đủ lâu => gag Béo nguyên văn (một lần duy nhất)
+        if (sp <= P.stopSpd) {
+          st.stopT += h;
+          if (!st.gagBeo && st.stopT >= P.stopHold) {
+            st.gagBeo = true;
+            K.toast('Béo: "Anh ơi bình thường anh có thế đâu."', 'Beo: "Yo, this is not you, man."', '#ffd166');
+          }
+        } else st.stopT = 0;
+        if (st.t - st.amberT > P.amberGap) {
+          st.amberT = st.t;
+          K.toast('Đèn vàng — giữ ga nhẹ thôi, chưa cần vượt đâu.', 'Amber light — ease off the throttle, no need to rush.', '#ffd166');
+        }
+      } else st.stopT = 0;
+      // Gag Còi: mở túi ra xem mác (một lần, sau P.coiAt giây)
+      if (!st.gagCoi && st.t >= P.coiAt) {
+        st.gagCoi = true;
+        K.toast('Còi mở túi ra xem: mác "Lui Vuiton".', 'Coy opens the bag to check: a "Lui Vuiton" tag.', '#ffd166');
+      }
+      // Tiến trình: chốt chỉ tính khi ĐANG trên xe máy (DOT2 bài học 5);
+      // tụt xe giữa chừng = toast gợi ý (pattern ch2), không phạt, đồng hồ vẫn chạy.
+      const cp = st.cps[st.i];
+      if (!cp || K.dist(cp.x, cp.z) > P.hitR) return;
+      if (!K.onScooter()) {
+        if (st.t - st.hintT > 4) {
+          st.hintT = st.t;
+          K.toast('Tới chốt rồi — nhưng đang đi bộ. Lên xe đã, Béo đang chờ ngồi sau nhé.',
+            'At the checkpoint — but on foot. Get on the bike, Beo is waiting in the seat behind.', '#ffd166');
+        }
+        return;
+      }
+      st.i++;
+      if (st.i >= st.cps.length) { lawWin(st, def, K); return; }
+      K.toast('(' + st.i + '/' + P.cps.length + ') ' + cp.vi + ' — chuẩn luật!',
+        '(' + st.i + '/' + P.cps.length + ') ' + cp.en + ' — by the book!', '#8aff6a');
+      const nx = st.cps[st.i];
+      K.setBeacon([{ x: nx.x, z: nx.z, color: K.KIT.uiGreen, h: 16 }]);
+    },
+    hud(st, def, en) {
+      const P = def.params;
+      const n = Math.min(st.i, P.cps.length);
+      const t = Math.max(0, Math.ceil(st.time));
+      return en
+        ? { prog: 'Lawful run ' + n + '/' + P.cps.length + ' · ' + t + 's left', bar: Math.max(0, st.time / P.time) }
+        : { prog: 'Đúng luật ' + n + '/' + P.cps.length + ' · còn ' + t + ' giây', bar: Math.max(0, st.time / P.time) };
+    },
+    end(st, def, K) {
+      clearMine(st);
+      const pl = K.ctx && K.ctx.player && K.ctx.player.state;
+      if (pl && st.hadHelmet !== undefined) pl.helmet = st.hadHelmet; // khôi phục khi thắng lẫn thua
     },
   },
 };
