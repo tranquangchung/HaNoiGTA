@@ -428,6 +428,32 @@ function addFoodBags(K, x, z) {
   return K.addProp(tg, x + 2, z - 1);
 }
 
+// Fisher–Yates: mỗi lượt hỏi một hoán vị mới nên câu đúng không còn cố định
+// ở phương án 1. Các chỉ số (okIdx/badIdx/seatsIdx/worstIdx) nằm trên st là
+// vị trí trong mảng đã đảo (st.optsNow) — debug.state() chỉ copy số nguyên
+// thuỷ nên test đọc được chính xác vị trí câu đúng/không nên bấm.
+function shuffled(list) {
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = out[i]; out[i] = out[j]; out[j] = t;
+  }
+  return out;
+}
+
+// m7: một lượt xin ngồi — hỏi với phương án đã đảo thứ tự.
+function ghAsk(st, def, K) {
+  const a = def.askers[st.turn];
+  st.asking = true;
+  st.optsNow = shuffled(a.opts);
+  st.okIdx = st.optsNow.findIndex((o) => o && o.ok);
+  st.badIdx = st.optsNow.findIndex((o) => o && !o.ok);
+  K.talk([{ sp: a.who, vi: a.line.vi }], {
+    choices: st.optsNow,
+    onPick: (c) => ghReply(st, def, c, K),
+  });
+}
+
 // m7: xử lý một lượt xin ngồi — trả lời khéo (ok) giữ ghế; trả lời tệ mất
 // `cost` ghế, tụt hết ghế là hỏng. Gọi từ onPick (DOM) hoặc TYPES.key (headless).
 function ghReply(st, def, c, K) {
@@ -458,8 +484,18 @@ function ghReply(st, def, c, K) {
 function goatAsk(st, def, K) {
   const c = def.clashes[st.turn];
   st.asking = true;
+  st.optsNow = shuffled(c.opts);
+  st.okIdx = st.optsNow.findIndex((o) => o && o.ok);
+  st.badIdx = st.optsNow.findIndex((o) => o && !o.ok);
+  // vị trí phương án tệ nhất (add lớn nhất) — test dùng để cố ý kéo căng thẳng
+  let w = -1, wa = -1;
+  st.optsNow.forEach((o, i) => {
+    const add = (o && o.add) || 0;
+    if (add > wa) { wa = add; w = i; }
+  });
+  st.worstIdx = w;
   K.talk([{ sp: c.who, vi: c.line.vi }], {
-    choices: c.opts,
+    choices: st.optsNow,
     onPick: (o) => goatReply(st, def, o, K),
   });
 }
@@ -570,17 +606,12 @@ export const TYPES = {
     },
     tick(h, st, def, K) {
       if (K.dead() || st.asking || st.turn >= def.askers.length) return;
-      const a = def.askers[st.turn];
-      st.asking = true;
-      K.talk([{ sp: a.who, vi: a.line.vi }], {
-        choices: a.opts,
-        onPick: (c) => ghReply(st, def, c, K),
-      });
+      ghAsk(st, def, K);
     },
     key(e, st, def, K) {
       if (!st.asking) return false;
       const idx = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
-      const opts = def.askers[st.turn].opts;
+      const opts = st.optsNow;
       if (idx < 0 || idx >= opts.length) return false;
       ghReply(st, def, opts[idx], K);
       return true;
@@ -671,7 +702,7 @@ export const TYPES = {
     key(e, st, def, K) {
       if (!st.asking) return false;
       const idx = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
-      const opts = def.clashes[st.turn].opts;
+      const opts = st.optsNow;
       if (idx < 0 || idx >= opts.length) return false;
       goatReply(st, def, opts[idx], K);
       return true;

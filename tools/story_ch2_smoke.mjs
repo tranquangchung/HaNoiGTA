@@ -236,7 +236,7 @@ try {
     assert.ok(ctx.scene.adds.length >= 5, '4 ghế + 1 beacon (thực tế ' + ctx.scene.adds.length + ' obj)');
   });
 
-  test('m7 5 lượt trả lời khéo (Digit1) → thắng, +30000đ reward, done có ch2m7', () => {
+  test('m7 5 lượt trả lời khéo (bấm theo okIdx) → thắng, +30000đ reward, done có ch2m7', () => {
     api.debug.reset();
     ctx.player.state.money = 0;
     onFootAt(HANG_BO.x, HANG_BO.z);
@@ -248,7 +248,8 @@ try {
       if (s && s.asking) {
         assert.ok(s.turn < def_askers('ch2m7'), 'nhiều nhất ' + def_askers('ch2m7') + ' lượt');
         lastChairs = s.chairs;
-        api.key({ code: 'Digit1', repeat: false });
+        assert.ok(s.okIdx >= 0, 'mỗi lượt phải có đúng 1 phương án khéo');
+        api.key({ code: 'Digit' + (s.okIdx + 1), repeat: false });
       }
       guard++;
     }
@@ -260,7 +261,7 @@ try {
     assert.strictEqual(info().phase, 'idle');
   });
 
-  test('m7 trả lời tệ → mất ghế (rời scene); hết ghế → fail, không vào done', () => {
+  test('m7 trả lời tệ liên tục (bấm theo badIdx) → mất ghế (rời scene); hết ghế → fail, không vào done', () => {
     api.debug.reset();
     onFootAt(HANG_BO.x, HANG_BO.z);
     assert.strictEqual(api.debug.start('ch2m7'), true);
@@ -271,7 +272,8 @@ try {
       const s = api.debug.state();
       if (s && s.asking) {
         lastChairs = s.chairs;
-        api.key({ code: 'Digit2', repeat: false }); // mọi lượt đều cost 1
+        assert.ok(s.badIdx >= 0, 'mỗi lượt phải có phương án không-khéo');
+        api.key({ code: 'Digit' + (s.badIdx + 1), repeat: false });
       }
       guard++;
     }
@@ -282,6 +284,71 @@ try {
     assert.ok(lastChairs <= 1, 'ghế phải tụt dần (lượt cuối còn ' + lastChairs + ')');
     assert.ok(ctx.scene.removes.length >= 4, 'các ghế bị dropProp khỏi scene (' + ctx.scene.removes.length + ')');
     assert.ok(toastCount('Trả lời tệ — mất 1 ghế! Còn 3 ghế.') > 0, 'phải toast báo mất ghế');
+    api.debug.reset();
+  });
+
+  // stub Math.random bằng LCG có seed → hoán vị tất định, test không flaky
+  function withSeed(seed, fn) {
+    const orig = Math.random;
+    let s = (seed >>> 0) || 1;
+    Math.random = () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+    try { return fn(); } finally { Math.random = orig; }
+  }
+
+  test('m7/m9 đảo thứ tự lựa chọn: câu đúng xuất hiện ở cả 3 vị trí; luôn bấm 1 không chắc thắng', () => {
+    // chạy m9 nhiều lượt với seed cố định, thu okIdx → phải thấy đủ 0,1,2
+    const seen = new Set();
+    withSeed(20261222, () => {
+      for (let run = 0; run < 4; run++) {
+        api.debug.reset();
+        onFootAt(HANG_BO.x, HANG_BO.z);
+        assert.strictEqual(api.debug.start('ch2m9'), true);
+        let guard = 0;
+        while (info().phase === 'active' && guard < 300) {
+          api.update(0.05);
+          const s = api.debug.state();
+          if (s && s.asking) {
+            assert.ok(s.okIdx >= 0 && s.okIdx <= 2);
+            seen.add(s.okIdx);
+            api.key({ code: 'Digit1', repeat: false });
+          }
+          guard++;
+        }
+      }
+    });
+    assert.deepStrictEqual([...seen].sort(), [0, 1, 2],
+      'câu đúng phải nằm ở cả 3 vị trí (' + [...seen].sort().join(',') + ')');
+    // luôn bấm Digit1 ở m7: phải tồn tại seed mà có lượt okIdx ≠ 0, và lượt đó
+    // không thắng vẹn toàn (mất ghế) — tức "cứ bấm 1" không còn là công thức thắng
+    let caught = false;
+    for (let seed = 1; seed <= 40 && !caught; seed++) {
+      const r = withSeed(seed, () => {
+        api.debug.reset();
+        onFootAt(HANG_BO.x, HANG_BO.z);
+        assert.strictEqual(api.debug.start('ch2m7'), true);
+        let okMiss = false, minChairs = 4, guard = 0;
+        while (info().phase === 'active' && guard < 300) {
+          api.update(0.05);
+          const s = api.debug.state();
+          if (s && s.asking) {
+            if (s.okIdx !== 0) okMiss = true;
+            minChairs = Math.min(minChairs, s.chairs);
+            api.key({ code: 'Digit1', repeat: false });
+          }
+          guard++;
+        }
+        return { okMiss, minChairs };
+      });
+      if (r.okMiss) {
+        caught = true;
+        assert.ok(r.minChairs < 4,
+          'seed ' + seed + ': có lượt okIdx≠0 mà bấm Digit1 → phải mất ghế (min ' + r.minChairs + ')');
+      }
+    }
+    assert.ok(caught, '40 seed phải có ít nhất 1 seed mà Digit1 sai ở 1 lượt');
     api.debug.reset();
   });
 
@@ -358,9 +425,10 @@ try {
 
   // ================= m9 GOAT là ai? (ch2_goat) =================
 
-  // trả lời theo codes[turn] rồi dừng khi nhiệm vụ kết thúc; trả về lượt cuối
-  // và tension đọc được ở lần hỏi cuối (tension tại thời điểm hỏi, chưa += rise)
-  function goatRun(codes) {
+  // trả lời theo pick(s) rồi dừng khi nhiệm vụ kết thúc; trả về lượt cuối và
+  // tension đọc được ở lần hỏi cuối (tension tại thời điểm hỏi, chưa += rise).
+  // pick nhận state hiện tại (có okIdx/badIdx/worstIdx của hoán vị đã đảo).
+  function goatRun(pick) {
     let guard = 0, lastT = null, lastTurn = -1;
     while (info().phase === 'active' && guard < 300) {
       api.update(0.05);
@@ -368,12 +436,20 @@ try {
       if (s && s.asking) {
         lastT = s.tension;
         lastTurn = s.turn;
-        api.key({ code: codes[s.turn], repeat: false });
+        api.key({ code: pick(s), repeat: false });
       }
       guard++;
     }
     return { lastT, lastTurn };
   }
+  const pickOk = (s) => {
+    assert.ok(s.okIdx >= 0, 'mỗi lượt phải có phương án hòa giải');
+    return 'Digit' + (s.okIdx + 1);
+  };
+  const pickWorst = (s) => {
+    assert.ok(s.worstIdx >= 0, 'mỗi lượt phải có phương án tệ nhất');
+    return 'Digit' + (s.worstIdx + 1);
+  };
 
   test('m9 init: tension=35, turn=0; 2 fan + beacon vào scene; phím số khi chưa hỏi → không dùng', () => {
     api.debug.reset();
@@ -388,12 +464,12 @@ try {
     assert.strictEqual(ctx.scene.adds.length, 3, '2 fan + 1 beacon');
   });
 
-  test('m9 5 lượt hòa giải (Digit1) → thắng, không reward, done có ch2m9', () => {
+  test('m9 5 lượt hòa giải (bấm theo okIdx) → thắng, không reward, done có ch2m9', () => {
     api.debug.reset();
     ctx.player.state.money = 0;
     onFootAt(HANG_BO.x, HANG_BO.z);
     assert.strictEqual(api.debug.start('ch2m9'), true);
-    const r = goatRun(['Digit1', 'Digit1', 'Digit1', 'Digit1', 'Digit1']);
+    const r = goatRun(pickOk);
     assert.strictEqual(info().phase, 'post', '5 lượt → succeed');
     assert.strictEqual(r.lastTurn, 4, 'lượt hỏi cuối là turn index 4');
     assert.strictEqual(r.lastT, 7, 'tension tại lượt 5 = 7 (28→21→14→7)');
@@ -407,9 +483,9 @@ try {
     api.debug.reset();
     onFootAt(HANG_BO.x, HANG_BO.z);
     assert.strictEqual(api.debug.start('ch2m9'), true);
-    const r = goatRun(['Digit3', 'Digit3', 'Digit3', 'Digit3', 'Digit3']);
+    const r = goatRun(pickWorst);
     assert.strictEqual(r.lastTurn, 2, 'phải fail ngay ở lượt hỏi thứ 3 (index 2)');
-    assert.strictEqual(r.lastT, 83, 'tension lượt 3 = 83 (63→83), rồi +rise 8 +add 20 = 111 ≥ 100');
+    assert.strictEqual(r.lastT, 91, 'tension lượt 3 = 91 (63→91), rồi +rise 8 +add 20 = 119 ≥ 100');
     assert.strictEqual(info().cur, null);
     assert.strictEqual(info().phase, 'idle');
     assert.ok(info().done.indexOf('ch2m9') < 0, 'fail → KHÔNG vào done');
@@ -417,13 +493,13 @@ try {
     api.debug.reset();
   });
 
-  test('m9 xen kẽ tệ-khéo vẫn sống sót (3 tệ + 2 khéo) → thắng', () => {
+  test('m9 xen kẽ tệ-khéo vẫn sống sót (2 tệ + 3 khéo) → thắng', () => {
     api.debug.reset();
     onFootAt(HANG_BO.x, HANG_BO.z);
     assert.strictEqual(api.debug.start('ch2m9'), true);
-    // 63 → 56 → 84 → 77 → 85+12=97 < 100
-    const r = goatRun(['Digit3', 'Digit1', 'Digit3', 'Digit1', 'Digit2']);
-    assert.strictEqual(info().phase, 'post', '97% < max → còn sống sau lượt 5');
+    // tệ, khéo, tệ, khéo, khéo: 63 → 56 → 84 → 77 → 70 < 100
+    const r = goatRun((s) => (s.turn < 3 ? (s.turn % 2 === 0 ? pickWorst(s) : pickOk(s)) : pickOk(s)));
+    assert.strictEqual(info().phase, 'post', '70% < max → còn sống sau lượt 5');
     assert.strictEqual(r.lastTurn, 4);
     finishPost();
     assert.ok(info().done.indexOf('ch2m9') >= 0);
