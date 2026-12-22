@@ -16,7 +16,11 @@ export function create(ctx) {
   const PRESETS = {
     low:  { pr: Math.min(0.75, maxPR), post: false, gtao: false, shadow: 0,    shadowEvery: 0 },
     med:  { pr: Math.min(1.0, maxPR),  post: true,  gtao: false, shadow: 2048, shadowEvery: 2 },
-    high: { pr: maxPR,                 post: true,  gtao: true,  shadow: 4096, shadowEvery: 1 },
+    // perf/shadow: the sun drifts only as the camera moves, so refreshing the
+    // shadow map on every 2nd frame is visually identical (16 ms lag on a moving
+    // caster) and halves the shadow-pass cost on the default high/auto quality.
+    // Teleports and day-cycle skips are covered by the jump guard in frame().
+    high: { pr: maxPR,                 post: true,  gtao: true,  shadow: 4096, shadowEvery: 2 },
   };
   let quality = 'auto';
   try { const s = localStorage.getItem(SAVE_KEY); if (ORDER.includes(s)) quality = s; } catch { /* private mode */ }
@@ -25,6 +29,8 @@ export function create(ctx) {
   // ---- applied state ----
   let pr = renderer.getPixelRatio();
   let shadowEvery = 1, shadowTick = 0, shadowSize = 4096;
+  // last-frame sun/camera positions, for the shadow jump guard below
+  let lastSx = NaN, lastSy = NaN, lastSz = NaN, lastCx = NaN, lastCy = NaN, lastCz = NaN;
   const sun = () => (ctx.weather && ctx.weather.sun) || null;
 
   function setPR(p) {
@@ -52,7 +58,8 @@ export function create(ctx) {
   function apply() {
     const p = quality === 'auto' ? PRESETS.high : PRESETS[quality];
     setPR(p.pr); setShadow(p.shadow); setPost(p.post, p.gtao);
-    shadowEvery = p.shadowEvery || 1;
+    shadowEvery = p.shadowEvery > 0 ? p.shadowEvery : 1; // low has shadows off; never % 0
+    shadowTick = 0; // a preset switch must not inherit a stale tick
     autoLevel = 0;
   }
 
@@ -127,9 +134,22 @@ export function create(ctx) {
       const real = Math.min(0.25, (now - last) / 1000);
       last = now;
       if (quality === 'auto' && !ctx.state.paused && ctx.state.started) autoTune(real);
-      // shadow refresh budget: every frame, or every 2nd frame when degraded
+      // Shadow refresh budget: every frame, or every 2nd frame when degraded.
+      // Teleports and day-cycle skips move the light or the camera focus in a
+      // single step; a depth map built against the old light matrix would draw
+      // one frame of wrong shadows, so any jump forces an update.
+      const s = sun(), c = ctx.camera;
+      let jump = false;
+      if (s && c) {
+        const p = s.position, q = c.position;
+        const dS = (p.x - lastSx) ** 2 + (p.y - lastSy) ** 2 + (p.z - lastSz) ** 2;
+        const dC = (q.x - lastCx) ** 2 + (q.y - lastCy) ** 2 + (q.z - lastCz) ** 2;
+        lastSx = p.x; lastSy = p.y; lastSz = p.z;
+        lastCx = q.x; lastCy = q.y; lastCz = q.z;
+        jump = !(dS <= 1 && dC <= 4); // NaN on the first frame counts as a jump
+      }
       shadowTick = (shadowTick + 1) % shadowEvery;
-      renderer.shadowMap.needsUpdate = shadowTick === 0;
+      renderer.shadowMap.needsUpdate = jump || shadowTick === 0;
       if (showStats) {
         frames++; statT += real;
         if (statT >= 0.5) {
