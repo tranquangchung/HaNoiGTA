@@ -361,7 +361,7 @@ export function create(ctx) {
     }
     let j = '';
     if (job.on) {
-      j += '🥖 <b>BÁN BÁNH MÌ</b> · còn ' + job.stock + ' ổ · khách chờ ' + job.custs.length +
+      j += '<b>BÁN BÁNH MÌ</b> · còn ' + job.stock + ' ổ · khách chờ ' + job.custs.length +
         '<br><span style="opacity:.8">Hôm nay ' + fmtVND(S.today.earned) + ' (tip ' + fmtVND(S.today.tips) + ') · ' +
         S.today.served + ' ổ</span>';
       if (job.stock <= 0) j += '<br><span style="color:#ff9d5c">Hết bánh — về quầy Bánh mì 25 lấy thêm</span>';
@@ -369,7 +369,7 @@ export function create(ctx) {
     if (thief.on) {
       const pp = playerPos();
       const dist = Math.hypot(thief.x - pp.x, thief.z - pp.z);
-      j += (j ? '<br>' : '') + '<span style="color:#ff6b6b">🐕 <b>TRỘM CHÓ</b> · ' + Math.round(dist) + ' m · ' +
+      j += (j ? '<br>' : '') + '<span style="color:#ff6b6b"><b>TRỘM CHÓ</b> · ' + Math.round(dist) + ' m · ' +
         Math.max(0, Math.ceil(thief.timeLeft)) + 's</span>';
     }
     if (j !== jobHTML) {

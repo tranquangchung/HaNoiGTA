@@ -3,6 +3,7 @@
 // No top-level side effects: everything is built in mount(rootEl).
 
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
+import { noEmoji } from '../core/noemoji.js';
 
 const SAVE_KEY = 'hanoi36_save';
 const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
@@ -217,7 +218,9 @@ export function createHUD(ctx) {
     const tl = h('div', 'sh-tl', R);
     el.money = h('div', 'sh-panel', tl, '0₫'); el.money.id = 'sh-money';
     // clock (user 2026-12-09: "hiển thị thời gian... để biết tối sáng")
-    el.clock = h('div', 'sh-panel', tl, '☀ 12:00'); el.clock.id = 'sh-clock';
+    // LOI #25: placeholder was '☀ 12:00' — the ☀ rendered as tofu until the
+    // first clock update; ASCII day word matches the #19b clock format below.
+    el.clock = h('div', 'sh-panel', tl, 'NGÀY 12:00'); el.clock.id = 'sh-clock';
     const heatRow = h('div', 'sh-panel', tl); heatRow.id = 'sh-heat';
     el.heatLab = h('span', 'lab', heatRow, 'HEAT');
     el.stars = [];
@@ -993,7 +996,9 @@ export function createHUD(ctx) {
   }
   function toast(vi, en, color, opts) {
     if (!mounted || !el.toasts) return;
-    vi = vi != null ? String(vi) : '';
+    // LOI #25: strip emoji at display time — headless QA fonts render them as
+    // tofu boxes (wheelie/mission toasts). Data strings keep their emoji.
+    vi = noEmoji(vi); en = en != null ? noEmoji(en) : '';
     const corner = !!(opts && opts.corner);
     const box = corner ? el.toastsCorner : el.toasts;
     if (!box) return;
@@ -1004,7 +1009,7 @@ export function createHUD(ctx) {
     const t = h('div', 'sh-toast', box);
     t.dataset.vi = vi;
     h('div', 'vi', t, vi);
-    if (en) h('div', 'en', t, String(en));
+    if (en) h('div', 'en', t, en);
     if (color != null) {
       t.style.borderColor = hex(color);
       const viEl = t.firstChild;
