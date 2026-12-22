@@ -119,6 +119,68 @@ function gateBeacon(g, s, K) {
   return { x: g.x, z: g.z, color: c, h: 16 };
 }
 
+// sương: khung chưa có API => nhớ density gốc khi init, ghi đè mỗi tick trong
+// mission, trả lại khi end (weather chỉ damp dần nên ghi đè mỗi tick là thắng).
+function restoreFog(st, K) {
+  if (st.cleaned) return;
+  st.cleaned = true;
+  const sc = K.ctx.scene;
+  if (st.fogOn && sc && sc.fog && typeof st.fog0 === 'number') sc.fog.density = st.fog0;
+}
+
+// ---- 14: lời thoại các chặng + màn chọn người thương ----
+const LEG_TALKS = [
+  [
+    { sp: 'Giọng trong sương', vi: '"Anh chạy đúng hướng đó. Sương che mất số nhà, nhưng em biết anh ở đâu. Cứ thế mà chạy."' },
+    { sp: 'Minh', vi: '"Dạ. Chị đứng ở đâu để em còn... ơ thôi, sương này em không thấy gì hết luôn."' },
+    { sp: 'Giọng trong sương', vi: '"Không thấy thì nghe. Chặng còn xa — điện thoại để chế độ loa nhé."' },
+  ],
+  [
+    { sp: 'Giọng trong sương', vi: '"Anh biết vì sao hôm nay sương dày không? Vì thành phố cũng đang... giấu mặt. Che hết, rồi ai tới điểm hẹn người đó."' },
+    { sp: 'Minh', vi: '"Dạ. Tới điểm hẹn thì em thấy chị thôi."' },
+    { sp: 'Giọng trong sương', vi: '"Chưa chắc. Còn chặng nữa cơ mà."' },
+  ],
+  [
+    { sp: 'Giọng trong sương', vi: '"Chặng cuối rồi. Điểm hẹn cuối — chỗ nào sương mỏng nhất thì tới đó."' },
+    { sp: 'Minh', vi: '"Sương mỏng dày gì em cũng tới. Giọng chị phát trên loa xe này, nghe cả thành phố cũng phải vòng theo."' },
+  ],
+];
+const FINALE_TALK = [
+  { sp: '', vi: 'Sương thưa dần. Ba cô gái đứng chờ ở điểm hẹn — cùng một kiểu cười.' },
+  { sp: 'Giọng trong sương', vi: '"Alo... tới rồi à? Ba đứa bọn em thay nhau gọi chỉ đường cho anh đó. Giờ chọn đi: tối nay chở ai?"' },
+];
+const LOVE_NAMES = ['Nhi', 'Vy', 'Trang'];   // tên tự đặt (kịch bản không nêu) — xem báo cáo
+
+function fogFinale(st, K) {
+  const w = st.wps[4], tl = K.LAYOUT.tayLake;
+  let ix = tl.x - w.x, iz = tl.z - w.z;
+  const il = Math.hypot(ix, iz) || 1;
+  ix /= il; iz /= il;
+  for (let i = 0; i < 3; i++) {
+    const off = (i - 1) * 4.5;
+    K.addProp(K.makeNpc(K.KIT.shirt[i], false),
+      w.x + ix * 9 - iz * off, w.z + iz * 9 + ix * off);
+  }
+  const pick = (c, i) => {
+    if (st.picked) return;
+    st.picked = true;
+    const idx = Math.min(Math.max(i | 0, 0), 2);
+    K.save.ch3 = K.save.ch3 || {};
+    K.save.ch3.love = { who: idx, name: LOVE_NAMES[idx] };
+    K.persist();
+    K.succeed([{ sp: '', vi: 'Ba cô gái cùng cười — người được chọn bước lên sau xe. Sương tan đúng lúc.' }]);
+  };
+  K.talk(FINALE_TALK, {
+    choices: [
+      { vi: 'Giọng nói trong sương — người đã chỉ đường: Nhi.', en: 'The fog voice — the one who guided me: Nhi.' },
+      { vi: 'Cô mở đầu bằng tiếng cười: Vy.', en: 'The one who laughed first: Vy.' },
+      { vi: 'Im nhất mà chỉ đường chuẩn nhất: Trang.', en: 'The quietest one, best directions: Trang.' },
+    ],
+    onPick: pick,
+    after: () => pick(null, 0),   // headless không có onPick => mặc định Nhi
+  });
+}
+
 // ---------------- SPOTS: tên địa danh → toạ độ (khung tự snap về đường) ----------------
 export const SPOTS = {
   // Kim Mã (thay thế): đầu đại đường Ba Đình, góc tây bắc
@@ -131,6 +193,14 @@ export const SPOTS = {
   },
   // Đại Cồ Việt (thay thế): đầu hàng phố cổ j=1 (LAYOUT.oq), tuyến có 9 cột đèn
   dcv: (city, L) => ({ x: L.oq.x0 + 25, z: L.oq.z1 - L.oqStreet, name: 'Phố cổ — tuyến sóng xanh' }),
+  // Thanh Niên (thay thế): góc đường phía Tran Quoc — cổng hồ Tây
+  thannien: (city, L) => {
+    const pq = city && city.pois && city.pois.tranQuoc;
+    const tl = L.tayLake;
+    return pq
+      ? { x: pq.x, z: pq.z + 25, name: 'Đầu đường Thanh Niên — trong sương' }
+      : { x: tl.x + tl.rx + 20, z: tl.z, name: 'Hồ Tây — trong sương' };
+  },
 };
 
 // ---------------- TYPES ----------------
@@ -407,6 +477,92 @@ export const TYPES = {
         : { prog: 'Đèn ' + st.hudG + '/' + total + ' · còn ' + st.hudD + 'm · ' + lbl + tip, bar: (st.hudG - 1) / total };
     },
   },
+
+  // ---- 14. Giọng nói trong sương: sương dày, cô gái chỉ đường từng chặng ----
+  // Tuyến: 4 chặng quanh hồ Tây (Thanh Niên thay thế), mốc suy ra từ LAYOUT.tayLake
+  // rồi snapPoint kéo về nút đường gần nhất — không hard-code tọa độ.
+  // "Lạc" = cách MỌI đoạn của tuyến quá lostR trong lostHold giây (đo theo đoạn
+  // thẳng tới polyline; không dùng khoảng cách tới điểm vì các mốc cách nhau ~600m).
+  ch3_fog: {
+    init(st, def, spot, K) {
+      const P = def.params, tl = K.LAYOUT.tayLake;
+      const ringPt = (a) =>
+        K.snapPoint(tl.x + Math.cos(a) * tl.rx * 1.1, tl.z + Math.sin(a) * tl.rz * 1.12);
+      const a0 = 0.6;                                  // phía Tran Quoc — đầu đường Thanh Niên
+      st.wps = [ringPt(a0)];
+      for (let k = 1; k <= 4; k++) st.wps.push(ringPt(a0 + (k * TAU) / 4));
+      st.wp = 1; st.lostT = 0; st.warned = false;
+      st.done = false; st.picked = false; st.cleaned = false;
+      st.hudL = 0; st.hudD = 0;
+      const sc = K.ctx.scene;
+      st.fogOn = !!(sc && sc.fog);
+      st.fog0 = st.fogOn ? sc.fog.density : null;
+      K.setBeacon([{ x: st.wps[1].x, z: st.wps[1].z, color: K.KIT.uiGold, h: 14 }]);
+      K.toast('Giọng trong sương: "Vòng hồ nha anh. Chặng nào em chỉ chặng đó."',
+        'Fog voice: "Around the lake — each leg, I call the next."', '#ffd166');
+    },
+
+    tick(h, st, def, K) {
+      const P = def.params;
+      if (st.done) return;
+      if (st.fogOn && K.ctx.scene && K.ctx.scene.fog) K.ctx.scene.fog.density = P.fogDensity;
+      st.hudL = st.wp - 1;
+      if (st.wp > 4) return;
+      const w = st.wps[st.wp];
+      const d = K.dist(w.x, w.z);
+      st.hudD = Math.round(d);
+      // tới mốc chặng -> giọng nói chỉ đường chặng kế tiếp (dialogue tạm dừng game)
+      if (d < P.legR) {
+        const leg = st.wp;
+        st.wp++;
+        if (leg < 4) {
+          K.talk(LEG_TALKS[leg - 1], {
+            after: () => {
+              const nw = st.wps[st.wp];
+              if (nw) K.setBeacon([{ x: nw.x, z: nw.z, color: K.KIT.uiGold, h: 14 }]);
+            },
+          });
+        } else {
+          st.done = true;
+          fogFinale(st, K);
+        }
+        return;
+      }
+      // lạc đường? — khoảng cách gần nhất tới polyline của tuyến
+      const px = K.px(), pz = K.pz();
+      let dm = Infinity;
+      for (let i = 0; i < st.wps.length - 1; i++) {
+        const a = st.wps[i], b = st.wps[i + 1];
+        const dd = distSeg(px, pz, a.x, a.z, b.x, b.z);
+        if (dd < dm) dm = dd;
+      }
+      if (dm > P.lostR) {
+        st.lostT += h;
+        if (!st.warned && st.lostT > 6) {
+          st.warned = true;
+          K.toast('Sương đặc quá — bám lại tuyến hồ!',
+            'Thick fog — get back on the lake route!', '#ff4d6d');
+        }
+        if (st.lostT >= P.lostHold) {
+          st.done = true;
+          restoreFog(st, K);
+          K.fail();
+          return;
+        }
+      } else {
+        st.lostT = Math.max(0, st.lostT - h);
+      }
+    },
+
+    hud(st, def, en) {
+      const leg = Math.min((st.hudL || 0) + 1, 4);
+      return en
+        ? { prog: 'Leg ' + leg + '/4 · ' + (st.hudD || 0) + 'm · thick fog — follow the voice', bar: (st.hudL || 0) / 4 }
+        : { prog: 'Chặng ' + leg + '/4 · còn ' + (st.hudD || 0) + 'm · sương dày — theo giọng nói', bar: (st.hudL || 0) / 4 };
+    },
+
+    end(st, def, K) { restoreFog(st, K); },
+  },
 };
 
 // ---------------- CHAPTER ----------------
@@ -530,6 +686,42 @@ export const CHAPTER = {
         CAP('Đi hết tuyến không dừng đèn đỏ nào. Đúng luật 100%. Lần đầu trong đời 🟢', '@tung_bocdau', 'tuyệt đối điện ảnh 🎬'),
         CAP('Hôm nay thắng Tùng Bốc Đầu. Bằng cách đi đúng luật.', '@tung_bocdau', 'không tính'),
         CAP('Đèn xanh thì đi, đèn đỏ thì... tôi không biết, tôi không gặp.', '@anhPhong_CSKV', '👀'),
+      ],
+    },
+
+    // ---- 14. Giọng nói trong sương ----
+    {
+      id: 'ch3m14', num: 14, title: 'Giọng nói trong sương', type: 'ch3_fog', hoso: false,
+      giver: {
+        name: 'Béo',
+        short: 'Béo',
+        where: { vi: 'Góc đường phía Tran Quoc — đầu đường Thanh Niên', en: 'Corner near Tran Quoc — the Thanh Niên approach' },
+        objVi: 'Tìm Béo — đầu đường Thanh Niên (Q để nói chuyện)',
+        objEn: 'Find Beo — Thanh Niên street start (Q to talk)',
+        spot: 'thannien',
+      },
+      intro: [
+        { sp: 'Béo', vi: 'Anh sắp xếp hết rồi: sương hôm nay là sương đẹp nhất thành phố. Gặp cô ấy ở điểm hẹn cuối.' },
+        { sp: 'Béo', vi: 'Cô ấy chỉ đường qua điện thoại, từng chặng thôi. Giọng hay lắm — anh cứ chạy theo giọng đó.' },
+        { sp: 'Giọng trong sương', vi: '"Alo... anh chạy xe khách chứ ạ? Vòng hồ một mạch, chặng nào em chỉ chặng đó. Sương dày, anh đi chậm thôi."' },
+        { sp: 'Minh', vi: '"Dạ. Em chạy theo giọng chị."' },
+      ],
+      objective: {
+        vi: 'Lái xe quanh hồ theo giọng chỉ đường: tới đủ 4 mốc là gặp cô ấy. Lạc quá xa tuyến 15 giây là mất liên lạc — cuộc hẹn coi như tan.',
+        en: 'Ride around the lake following the voice: reach all 4 marks and you meet her. Stray too far off the route for 15 seconds and the call drops — the date is over.',
+      },
+      params: { legR: 30, lostR: 160, lostHold: 15, fogDensity: 0.02 },
+      success: [
+        { sp: '', vi: 'Trao số, chào Béo, và xe máy quay đầu ra khỏi sương — hôm nay sương tan đúng lúc.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Giữa sương, tín hiệu tắt cái "tút"... Thử lại nhé: bám sát tuyến hồ, đừng cắt vào trong.' },
+      ],
+      joke: 'Cô chỉ "rẽ phải" đúng chỗ đường một chiều. Hai người cùng đi sai, cùng cười, trao số.',
+      captions: [
+        CAP('Hôm nay lạc đường. Nhưng tìm được số điện thoại ❤️', '@nguoithuong', 'ai lạc đường thì tự biết 🙂'),
+        CAP('Sương mù Hà Nội đẹp lắm. Nhất là khi có người chỉ đường sai.', '@nguoithuong', 'em chỉ đúng mà 😤'),
+        CAP('Đường một chiều, tình cảm hai chiều 😌', '@beo_tahien', 'ôi giời ơi 🤮'),
       ],
     },
   ],
