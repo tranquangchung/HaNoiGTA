@@ -178,6 +178,12 @@ function closeTalk(W, pick) {
 }
 function hasToast(W, frag) { return W.toasts.some((t) => t.vi.includes(frag)); }
 const KEY = (code) => ({ code, repeat: false });
+// ghim Math.random de test dinh (kèo 95% thua / 5% thắng, shuffle kèo)
+function withRandom(v, fn) {
+  const orig = Math.random;
+  Math.random = () => v;
+  try { fn(); } finally { Math.random = orig; }
+}
 
 // ------------------------------------------------------------------ runner
 let pass = 0, fail = 0;
@@ -243,6 +249,13 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     ok(j21.captions[1].text === 'Mãi keo 🍻 (keo dính ví)' && j21.captions[1].comments[0].user === '@coi_hangbo', 'caption 21.2 verbatim');
     ok(j21.captions[2].text === 'Tôi không say. Tôi chỉ đang nhìn thế giới hơi nghiêng.' && j21.captions[2].comments[0].user === '@me_Minh', 'caption 21.3 verbatim');
   }
+  const j22 = byNum(22);
+  if (j22) {
+    ok(j22.joke === 'Kèo 9 chọi 1: cửa thắng 5%, cửa mặc áo 95%.', 'joke 22');
+    ok(j22.captions[0].text === 'Cá độ là xấu. Tôi biết vì tôi vừa thua 💸' && j22.captions[0].comments[0].user === '@cauberungdong' && j22.captions[0].comments[0].text === 'mặc đẹp đấy, mặc luôn đi', 'caption 22.1 verbatim');
+    ok(j22.captions[1].text === 'Hôm nay mặc áo mới. Không phải tôi chọn.' && j22.captions[1].comments[0].user === '@bin_metxi' && j22.captions[1].comments[0].text === 'chào mừng về đội 🐐', 'caption 22.2 verbatim');
+    ok(j22.captions[2].text === '5% thắng. Tôi tin vào 5%. 5% không tin tôi.' && j22.captions[2].comments[0].user === '@baTu_nuocche' && j22.captions[2].comments[0].text === 'bà bảo rồi', 'caption 22.3 verbatim');
+  }
   // SPOTS
   ok(typeof mod.SPOTS.tahien === 'function', 'SPOTS.tahien la ham');
   const W0 = makeWorld();
@@ -255,6 +268,14 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   // dinh: goi 2 lan => giong het
   const ts3 = mod.SPOTS.tahien(W0.city, W0.LAYOUT);
   ok(ts3.x === ts.x && ts3.z === ts.z && ts3.name === ts.name, 'tahien deterministic (2 lan goi giong nhau)');
+  // phoco: offset tu oqCenter, di chuyen theo no
+  ok(typeof mod.SPOTS.phoco === 'function', 'SPOTS.phoco la ham');
+  const ps = mod.SPOTS.phoco(W0.city, W0.LAYOUT);
+  ok(Number.isFinite(ps.x) && Number.isFinite(ps.z) && ps.name === 'góc Phố Cổ', 'phoco so lieu hop le + ten dung');
+  const W0c = makeWorld();
+  W0c.city.pois.oqCenter = { x: 100, z: 200 };
+  const ps2 = mod.SPOTS.phoco(W0c.city, W0c.LAYOUT);
+  ok(ps2.x === ps.x - (W0.city.pois.oqCenter.x - 100) && ps2.z === ps.z - (W0.city.pois.oqCenter.z - 200), 'phoco offset tu oqCenter (doi oqCenter => doi spot)');
 }
 
 // ==================================================================
@@ -345,6 +366,120 @@ section('1d. mission 21 — rang buoc: đang cưỡi xe / paused / dead / phim k
   ok(W4.cur.key({ code: 'Space', repeat: true }, st4, W4.def, W4.K) === false, 'Space repeat => false');
   ok(W4.cur.key(null, st4, W4.def, W4.K) === false, 'key(null) => false (khong nem)');
   W4.cur.end(st4, W4.def, W4.K);
+}
+
+// ==================================================================
+section('2. mission 22 — LOE 95%: thua kèo => ao M10 + vong Pho Co 4 cot moc');
+{
+  const W = makeWorld({ onFoot: true });
+  const spot = mod.SPOTS.phoco(W.city, W.LAYOUT);
+  const st = begin(W, 'ch5_bet', spot);
+  ok(st.phase === 'ask' && st.asking === false && st.mine.length === 3, 'trang thai dau: phase ask, 3 fan add scene');
+  ok(W.beacons.length === 1 && W.beacons[0].x === spot.x, 'beacon tai spot hoi fan');
+  withRandom(0.5, () => {
+    ticks(W, 9); // 0.9s >= askDelay 0.8 => mo hop thoai chon keo
+    ok(st.asking === true && st.phase === 'ask', 'het askDelay => asking, mo chon keo');
+    ok(W.talks.length === 1 && Array.isArray(W.talks[0].o.choices) && W.talks[0].o.choices.length === 3, 'K.talk voi 3 lua chon keo');
+    const viSet = st.optsNow.map((c) => c.vi).sort().join('|');
+    const defSet = W.def.params.bets.map((c) => c.vi).sort().join('|');
+    ok(viSet === defSet, 'optsNow la hoán vi day du 3 kèo (shuffle)');
+    const bet0 = st.optsNow[1];
+    closeTalk(W, 1); // chon keo so 2
+    ok(st.asking === false && st.phase === 'match' && st.pick === bet0, 'pick => phase match, dung kèo da chon');
+    ticks(W, 40); // 4.0s >= matchT 3.5 => ro ket qua (0.5 < 0.95 => THUA)
+  });
+  ok(W.result === null && st.phase === 'lap' && st.result === 'lose', 'random 0.5 < loseP 0.95 => THUA, phase lap');
+  ok(W.money === -50000, 'thua => mat stake 50k (W.money = -50000)');
+  ok(st.shirt && st.shirt.parent === W.player.group, 'ao M10 duoc gan vao nguoi Minh (player.group)');
+  ok(st.cps && st.cps.length === 4, '4 cot moc duoc sinh');
+  const oqc = W.city.pois.oqCenter;
+  ok(st.cps.every((c) => Math.abs(Math.hypot(c.x - oqc.x, c.z - oqc.z) - 90) < 0.01), 'cot moc nam tren vong ban kinh ringR=90 quanh tam Pho Co (offset, khong hard-code)');
+  ok(W.beacons.length === 1 && W.beacons[0].x === st.cps[0].x && W.beacons[0].z === st.cps[0].z, 'beacon do dan den cot moc 1');
+  ok(hasToast(W, 'Thua kèo') && hasToast(W, 'mặc áo phe kia'), 'toast thua keo + mặc áo');
+  // di het 4 cot moc
+  withRandom(0.5, () => {
+    for (let i = 0; i < 4 && !W.result; i++) {
+      driveTo(W, st.cps[i].x, st.cps[i].z);
+      ticks(W, 1);
+      if (i < 3) ok(st.cp === i + 1 && W.beacons[0].x === st.cps[i + 1].x, 'qua cot moc ' + (i + 1) + '/4 => beacon chuyen cot tiep');
+    }
+  });
+  ok(st.cp === 4 && st.phase === 'done', 'het 4 cot moc => phase done');
+  ok(W.props.length === 1 && W.props[0] === st.kid, 'Cậu bé Rung Động xuat hien qua K.addProp');
+  ok(W.talks.length === 1 && W.talks[0].lines.some((l) => l.sp === 'Cậu bé Rung Động' && l.vi === 'Siuuu...'), 'gag "Siuuu..." (giong buon) trong thoại');
+  ok(W.talks[0].lines.some((l) => l.vi === '(giọng buồn)'), 'nhan "(giọng buồn)"');
+  closeTalk(W, null); // after() => K.succeed()
+  ok(W.result === 'win' && W.succeedOpts === undefined, 'close talk => WIN, dung success/captions mac dinh cua def (phia thua)');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0 && st.shirt === null && st.shirt === null, 'end(): don sach (ao M10 + kid + fan)');
+  ok(st.kid === null, 'st.kid reset');
+}
+
+section('2b. mission 22 — THANG 5%: win ngay, khong mặc áo, success riêng');
+{
+  const W = makeWorld({ onFoot: true });
+  const st = begin(W, 'ch5_bet', mod.SPOTS.phoco(W.city, W.LAYOUT));
+  withRandom(0.99, () => {
+    ticks(W, 9);
+    closeTalk(W, 0);
+    ticks(W, 40); // 0.99 >= 0.95 => THANG
+  });
+  ok(W.result === 'win', 'random 0.99 => THẮNG 5% => succeed ngay');
+  ok(W.money === 50000, 'thắng => +50k');
+  ok(st.phase === 'done' && st.result === 'win' && st.shirt === null, 'thắng: phase done, khong co ao');
+  ok(W.succeedOpts && Array.isArray(W.succeedOpts.success) && W.succeedOpts.success.length === 2, 'thắng: success rieng qua K.succeed(null, opts)');
+  ok(W.succeedOpts && W.succeedOpts.captions === undefined, 'thắng: captions mac dinh (def)');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0, 'end() sau khi thắng: don sach');
+}
+
+section('2c. mission 22 — LOE vong: het lapT 150s khong du cot moc => fail');
+{
+  const W = makeWorld({ onFoot: true });
+  const st = begin(W, 'ch5_bet', mod.SPOTS.phoco(W.city, W.LAYOUT));
+  withRandom(0.5, () => {
+    ticks(W, 9);
+    closeTalk(W, 0);
+    ticks(W, 40); // => lap
+    ok(st.phase === 'lap', 'vao phase lap');
+    driveTo(W, 5000, 5000); // lac xa Pho Co
+    ticks(W, 1600); // 160s > 150s
+  });
+  ok(W.result === 'lose', 'het gio => LOSE (failMission)');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0 && st.shirt === null, 'end() sau khi thua vong: ao + fan sach');
+}
+
+section('2d. mission 22 — rang buoc: paused / key fallback / hud');
+{
+  // paused giua luc coi keo: matchT dung tich
+  const W = makeWorld({ onFoot: true });
+  const st = begin(W, 'ch5_bet', mod.SPOTS.phoco(W.city, W.LAYOUT));
+  withRandom(0.5, () => {
+    ticks(W, 9);
+    closeTalk(W, 0);
+    ticks(W, 10); // matchT = 1.0
+    ok(Math.abs(st.matchT - 1.0) < 1e-9, 'matchT chay deu khi khong paused');
+    W.ctx.state.paused = true;
+    ticks(W, 20);
+    ok(Math.abs(st.matchT - 1.0) < 1e-9, 'paused: tick return som, matchT = 1.0');
+    W.ctx.state.paused = false;
+  });
+  // key fallback so: asking ma hộp thoại bien mat => Digit chon duoc
+  st.phase = 'ask'; st.asking = true; st.optsNow = W.def.params.bets.slice(); st.pick = null;
+  ok(W.cur.key(KEY('Digit2'), st, W.def, W.K) === true, 'fallback Digit2 khi asking => true');
+  ok(st.phase === 'match' && st.pick === st.optsNow[1], 'fallback chon dung keo so 2');
+  st.phase = 'ask'; st.asking = false;
+  ok(W.cur.key(KEY('Digit1'), st, W.def, W.K) === false, 'khong asking => Digit tra false');
+  // hud theo phase
+  st.phase = 'lap'; st.lapT = 30; st.cp = 1; st.cps = [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 2, z: 0 }, { x: 3, z: 0 }];
+  const hudLap = W.cur.hud(st, W.def, false);
+  ok(hudLap.prog.includes('1/4') && hudLap.prog.includes('cột mốc') && Math.abs(hudLap.bar - (1 - 30 / 150)) < 1e-9, 'hud lap: prog 1/4 + bar con gio');
+  const hudLapEn = W.cur.hud(st, W.def, true);
+  ok(hudLapEn.prog.includes('1/4') && hudLapEn.prog.includes('markers'), 'hud lap EN');
+  st.phase = 'match'; st.matchT = 1;
+  ok(W.cur.hud(st, W.def, false).prog.includes('thắng 5% / thua 95%'), 'hud match: ty le 5/95');
+  W.cur.end(st, W.def, W.K);
 }
 
 // ==================================================================
