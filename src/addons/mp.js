@@ -4,7 +4,7 @@
 //   Enter  open chat (Enter sends, Esc cancels; every other key goes to the input)
 //   H      (riding) the existing horn is also sent to the room
 // Remote players: snapshot interpolation (~100 ms behind), short capped
-// extrapolation, each player's real character (duo's Minh/Lan, else a char-lib
+// extrapolation, each player's real character (Minh, else a char-lib
 // variant chosen by a hash of the NAME), a mesh-only clone of their vehicle in
 // its colour / garage paint, name tags that fade with distance, chat bubbles,
 // ride modes (metro = hidden, boat hull, Grab pillion), minimap dots.
@@ -30,7 +30,9 @@ const TAG_FADE0 = 60;          // name tags start fading here (m), gone at TAG_F
 const BUBBLE_S = 6;            // chat bubble lifetime (s)
 const SHARE_REWARD = 20000, SHARE_CD = 60000;   // co-op bounty per kind (₫, ms)
 const MODES = { metro: 1, 'boat:swan': 1, 'boat:canoe': 1, grab: 1, hidden: 1 };
-// duo.js looks (same templates/palettes), so a friend playing Lan looks like Lan
+// the protagonists' looks (same templates/palettes as the playable spawn).
+// Minh is the only playable character since LOI #31 removed duo.js; 'lan'
+// stays so snapshots from old duo-era peers still render.
 const LOOKS = {
   minh: { tpl: 5, palette: { skin: KIT.skin, shirt: KIT.shirt[1], pants: KIT.denim, shoes: KIT.steelDark }, hatColor: KIT.line },
   lan: { tpl: 6, palette: { skin: 0xE8B07E, shirt: 0x2B1D16, pants: 0x1B1B22, shoes: 0x8E1B1B }, hatColor: 0xC0392B },
@@ -216,8 +218,8 @@ export function create(ctx) {
     return s;
   }
 
-  // look: 'minh' | 'lan' -> duo's protagonist; otherwise a variant from the name
-  // hash (stable across reconnects, unlike the session id)
+  // look: 'minh' | 'lan' -> a protagonist look; otherwise a variant from the
+  // name hash (stable across reconnects, unlike the session id)
   function makeChar(p, look) {
     const lib = getLib();
     const h = hashStr(p.name || String(p.id));
@@ -508,7 +510,7 @@ export function create(ctx) {
         a.bubble.spr.material.opacity = Math.min(1, a.bubble.t / 0.8);
       }
       if (!a.root.visible) continue;
-      // character: rebuild when the look changes (duo switch Minh <-> Lan)
+      // character: rebuild when the look changes (a remote peer's look)
       if ((smp.k || '') !== a.look && !a.ch.fallback) {
         disposeChar(a.ch);
         a.ch = makeChar(p, smp.k || ''); a.look = smp.k || ''; a.pose = '';
@@ -716,8 +718,8 @@ export function create(ctx) {
     const r = (x) => Math.round((x || 0) * 100) / 100;
     // protocol-2 extras (an old server ignores unknown fields)
     const find = (id) => (ctx.addons || []).find((x) => x && x.id === id);
-    const duo = find('duo'), metro = find('metro');
-    const k = duo && LOOKS[duo.active] ? duo.active : '';
+    const metro = find('metro');
+    const k = 'minh';   // one playable protagonist since LOI #31 removed duo.js
     let m = '';
     if (metro && metro.ride) m = 'metro';
     else if (ctx.boats && ctx.boats.riding) m = MODES['boat:' + ctx.boats.riding] ? 'boat:' + ctx.boats.riding : 'boat:swan';

@@ -398,6 +398,12 @@ function startGame() {
       ctx.startVehicle = v;   // the player's own scooter (addons may dismount before start())
     }
   }
+  if (duoPose && ctx.player) {   // LOI #31: migrated duo save -> Minh's spot/health (teleport moves the attached bike along)
+    ctx.player.teleport(duoPose.x, duoPose.z, duoPose.heading);
+    ctx.player.state.health = duoPose.health;
+    ctx.player.state._prevHp = duoPose.health;
+    duoPose = null;
+  }
   if (qs.has('demo') && ctx.demo) ctx.demo.reset();
   for (const a of addons) if (a.start) a.start();
   // menu-only missions (user 2026-12-09): tell the player once that the L
@@ -446,13 +452,50 @@ function buyItem(item) {
 
 // ---------------- save ----------------
 const SAVE_KEY = 'hanoi36_save';
+const DUO_KEY = 'hanoi36_duo';       // legacy two-character save of duo.js (removed, LOI #31)
+let duoPose = null;                  // Minh's saved spot/health from a migrated duo save
+// One-time migration of removed duo.js saves: both wallets merge into Minh's
+// hanoi36_save EXACTLY ONCE (the key is deleted before anything else can
+// fail), then the game is Minh-only again. hanoi36_save never held positions,
+// so the duo record is the only copy of Minh's spot/health — startGame()
+// replays it. Corrupt duo data is dropped without touching money.
+function migrateDuoSave() {
+  let raw;
+  try { raw = localStorage.getItem(DUO_KEY); } catch { return null; }
+  if (raw == null) return null;
+  try { localStorage.removeItem(DUO_KEY); } catch { /* key stays; merge may repeat */ }
+  let sv = null;
+  try { sv = JSON.parse(raw) || null; } catch { return null; }
+  if (!sv || typeof sv !== 'object' || !sv.chars) return null;
+  const wallet = (c) => (c && Number.isFinite(c.money) && c.money > 0) ? Math.round(c.money) : 0;
+  const act = sv.active === 'lan' ? 'lan' : 'minh';
+  const oth = act === 'lan' ? 'minh' : 'lan';
+  // the ACTIVE wallet lives in hanoi36_save (duo.js rewrote both keys in step
+  // at every switch); the inactive wallet only exists in the duo record.
+  let main = {};
+  try { main = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null') || {}; } catch { main = {}; }
+  if (!main || typeof main !== 'object' || Array.isArray(main)) main = {};
+  const actMoney = Number.isFinite(main.money) ? Math.max(0, Math.round(main.money)) : wallet(sv.chars[act]);
+  const total = actMoney + wallet(sv.chars[oth]);
+  main.money = total;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(main)); } catch { /* private mode: loadSave still applies total */ }
+  const m = sv.chars.minh;
+  if (m && Number.isFinite(m.x) && Number.isFinite(m.z)) {
+    duoPose = { x: m.x, z: m.z, heading: Number.isFinite(m.heading) ? m.heading : 0,
+      health: (Number.isFinite(m.health) && m.health > 0) ? Math.min(100, Math.round(m.health)) : 100 };
+  }
+  return { money: total };
+}
 function loadSave() {
+  const mig = migrateDuoSave();      // LOI #31: Lan is no longer playable
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (s && ctx.player) {
-      ctx.player.state.money = s.money || 0; state.lang = s.lang || 'vi';
+      ctx.player.state.money = mig ? mig.money : (s.money || 0); state.lang = s.lang || 'vi';
       ctx.player.state.weapon = s.weapon || null;      // shop items persist
       ctx.player.state.helmet = !!s.helmet;
+    } else if (mig && ctx.player) {
+      ctx.player.state.money = mig.money;              // no main save: merged wallets still land
     }
     if (s && state.lang !== 'vi' && ctx.hud) ctx.hud.setLang(state.lang);
   } catch { /* fresh start */ }
