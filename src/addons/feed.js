@@ -41,6 +41,12 @@ const T = {
     ['Cuối cùng cũng bị tóm {area}. Lần sau đi chậm thôi em ơi 👮', 'Finally busted {area}. Slow down next time, kiddo 👮'],
     ['Vừa thấy một bạn bị mời về phường uống trà {area}. Không phải trà đá đâu 😬', 'Just saw someone "invited for tea" at the police station {area}. Not iced tea 😬'],
   ],
+  // LOI #57 (GOPY D 2026-12-22): crash reactions — a sudden speed kill while
+  // riding means somebody just hit something, and Hanoi always films it.
+  crash: [
+    ['Nghe RẦM một tiếng {area} — hình như có bạn vừa tông xe, ai cũng dừng cả lại xem 😳', 'Heard a huge CRASH {area} — looks like somebody just wrecked, everyone stopped to look 😳'],
+    ['Va chạm ở {area} loud cả tiếng kim khí. Các bác đi đứng thận trọng nhé 🙏', 'Metal crunching {area} — ride careful, folks 🙏'],
+  ],
   racewin: [
     ['VÔ ĐỊCH! Có người vừa thắng cuộc đua quanh hồ, bỏ xa cả hội đua đêm 🏆', 'CHAMPION! Someone just won the lake race and left the night riders in the dust 🏆'],
     ['Hội đua Hồ Tây xin bái phục, tay lái lụa thật sự 🙇', 'The West Lake racing crew bows down — silky-smooth handling 🙇'],
@@ -186,6 +192,7 @@ export function create(ctx) {
   // ---- event detectors (read-only on public ctx state) ----
   let init = false, prevStars = 0, maxStars = 0, prevBusted = 0, prevPhase = 'idle', prevDone = 0;
   let prevMoney = 0, prevRain = false, prevNight = false, peak = 0, peakT = 0, saveT = 0, camCd = 0;
+  let prevV = 0, crashCd = 0;   // LOI #57: crash detector (m/s, cooldown s)
   // feature addons that post their own (better) version of an event: skip ours
   const hasAddon = (id) => (ctx.addons || []).some((a) => a && a.id === id);
   const doneCount = () => {
@@ -212,6 +219,16 @@ export function create(ctx) {
     // speed camera: post the peak once the rider eases off a new record (>= 60 km/h)
     camCd -= h;
     const kmh = !p.onFoot && p.vehicle ? Math.abs(p.vehicle.state.speed || 0) * 3.6 : 0;
+    // tông xe (LOI #57 / GOPY D): losing ≥7 m/s in ONE frame is far beyond
+    // braking (~10 m/s² ⇒ ≤0.2 m/s per frame) — that is a crash. h ≥ 0.5
+    // skips stalled frames (tab refocus) that would look like a fake crash.
+    crashCd -= h;
+    const vs = !p.onFoot && p.vehicle ? Math.abs(p.vehicle.state.speed || 0) : 0;
+    if (crashCd <= 0 && h < 0.5 && prevV > 7 && prevV - vs >= 7) {
+      crashCd = 25;
+      ev = event('crash', {}) != null || ev;
+    }
+    prevV = vs;
     if (kmh >= 60 && kmh > record + 5 && kmh < 400) { if (kmh > peak) { peak = kmh; peakT = 0; } }
     if (peak > 0 && hasAddon('collect')) peak = 0;         // real speed cameras post instead
     if (peak > 0) {

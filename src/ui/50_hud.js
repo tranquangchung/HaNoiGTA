@@ -80,6 +80,12 @@ export function createHUD(ctx) {
   let curDead = null;
   let bigOn = false;
   let toastTimer = [];
+  // Phây board caches (LOI #57 / GOPY D 2026-12-22) — the board never rebuilds
+  // per frame; these four are the only state it keeps between ticks.
+  let curFeedVer = -1;        // feed.version at the last render
+  let curFeedNew = 0;         // newest post id rendered (drives the slide-in)
+  let curFeedVis = null;      // last board visibility (null = not computed yet)
+  let feedLikeT = 0;          // ticks since the last in-place like refresh
 
   const tState = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0 };
 
@@ -131,8 +137,12 @@ export function createHUD(ctx) {
       '#sh-map{display:block;width:180px;height:180px;border-radius:7px}',
       '#sh-spdwrap{position:absolute;right:14px;bottom:14px;padding:4px}',
       '#sh-spd{display:block;width:132px;height:132px}',
-      '#sh-mission{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);min-width:300px;max-width:520px;',
-      '  padding:9px 16px 11px;text-align:center}',
+      // LOI #57 (GOPY D 2026-12-22): the mission board moves INTO the top-left
+      // cluster (flex flow under TIỀN/NÓNG/MÁU/THỂ LỰC/race) — static, so no
+      // other element can overlap it at any resolution; the freed bottom-centre
+      // slot is reused by the bust-warning meter (#sh-bustwarn, LOI #58).
+      '#sh-mission{position:static;min-width:250px;max-width:320px;',
+      '  padding:8px 13px 10px;text-align:center}',
       '#sh-m-vi{font-size:16px;font-weight:800;color:#fff}',
       '#sh-m-en{font-size:11.5px;opacity:.82;margin-top:1px}',
       '#sh-m-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.14);margin-top:7px;overflow:hidden}',
@@ -146,7 +156,11 @@ export function createHUD(ctx) {
       '@keyframes sh-toast-in{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}',
       // item 14 (2026-12-22): corner stack (top-left) for police radio chatter
       // and tight-space hints — small, left-aligned, quick fade.
-      '#sh-toasts-corner{position:absolute;top:196px;left:12px;display:flex;flex-direction:column;',
+      // LOI #57 (GOPY D): the cluster grew (mission board moved in), so the
+      // stack starts at 330px — below the worst case (money 34 + clock 26 +
+      // heat 27 + hp 25 + stam 25 + race 25 + mission 98 + 6×6 gaps + 12
+      // top ≈ 308px) and above the Phây board top (~460px at 660px height).
+      '#sh-toasts-corner{position:absolute;top:330px;left:12px;display:flex;flex-direction:column;',
       '  gap:5px;align-items:flex-start;width:min(320px,44vw)}',
       '#sh-toasts-corner .sh-toast{text-align:left;padding:6px 12px;animation-name:sh-toast-in-l}',
       '#sh-toasts-corner .sh-toast .vi{font-size:12.5px}#sh-toasts-corner .sh-toast .en{font-size:10px}',
@@ -161,6 +175,30 @@ export function createHUD(ctx) {
       '#sh-phay .hd{font-size:10px;font-weight:800;letter-spacing:1px;color:#4f8cff}',
       '#sh-phay .vi{font-size:12.5px;font-weight:700;color:#fff;margin-top:2px}',
       '#sh-phay .en{font-size:10px;opacity:.8;margin-top:1px}',
+      // LOI #57 (GOPY D 2026-12-22): always-visible Phây board — bottom-left,
+      // ~320×186, newest 4 posts + follower count. Data from the feed addon;
+      // hidden while story/dialogue, menus, pause, phone, shop, big map, the
+      // mission-photo modal or the title own the screen. On coarse pointers the
+      // joystick owns bottom-left (top ≈ 158px from bottom) → board rides above.
+      '#sh-feed{position:absolute;left:12px;bottom:14px;width:320px;max-height:186px;',
+      '  display:none;overflow:hidden;pointer-events:none;z-index:20;text-align:left;padding:7px 10px 8px}',
+      '#sh-feed .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;',
+      '  font-size:10px;font-weight:800;letter-spacing:1.5px;color:#4f8cff;margin-bottom:5px}',
+      '#sh-feed .fol{font-weight:600;letter-spacing:.2px;color:#9ad0ff;opacity:.92;',
+      '  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '#sh-feed .rows{display:flex;flex-direction:column;gap:4px}',
+      '#sh-feed .rw{display:flex;gap:6px;align-items:flex-start;font-size:11.5px;line-height:1.34;',
+      '  border-top:1px solid rgba(255,255,255,.1);padding-top:4px}',
+      '#sh-feed .rw:first-child{border-top:none;padding-top:0}',
+      '#sh-feed .rw.new{animation:sh-feed-in .3s ease-out}',
+      '@keyframes sh-feed-in{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}',
+      '#sh-feed .av{flex:none;width:8px;height:8px;border-radius:50%;margin-top:4px}',
+      '#sh-feed .nm{flex:none;max-width:72px;font-weight:800;color:#fff;overflow:hidden;',
+      '  text-overflow:ellipsis;white-space:nowrap}',
+      '#sh-feed .tx{flex:1;min-width:0;color:#f4efe4;word-break:break-word;display:-webkit-box;',
+      '  -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+      '#sh-feed .lk{flex:none;font-size:10.5px;font-weight:700;color:#ff8fa3;margin-top:1px}',
+      '@media (pointer:coarse){#sh-feed{bottom:172px;width:288px}}',
       '.sh-tr{position:absolute;top:12px;right:206px;display:flex;gap:6px}',
       '.sh-icbtn{pointer-events:auto;cursor:pointer;padding:7px 11px;font-size:13px;font-weight:800;color:#ffd166;',
       '  background:rgba(8,14,30,.72);border:1px solid rgba(255,209,102,.35);border-radius:9px}',
@@ -276,8 +314,9 @@ export function createHUD(ctx) {
     el.spd = h('canvas', null, sw); el.spd.id = 'sh-spd';
     el.spd.width = 264; el.spd.height = 264; // CSS 132px
 
-    // bottom-center: mission panel
-    const mp = h('div', 'sh-panel', R); mp.id = 'sh-mission';
+    // LOI #57 (GOPY D): mission board joins the top-left cluster (below the
+    // race row) instead of bottom-centre — flex flow guarantees no overlap.
+    const mp = h('div', 'sh-panel', tl); mp.id = 'sh-mission';
     el.mVi = h('div', null, mp, '—'); el.mVi.id = 'sh-m-vi';
     el.mEn = h('div', null, mp, ''); el.mEn.id = 'sh-m-en';
     const bar = h('div', null, mp); bar.id = 'sh-m-bar';
@@ -293,6 +332,15 @@ export function createHUD(ctx) {
     el.phayHd = h('div', 'hd', el.phay, 'PHÂY — new post');
     el.phayVi = h('div', 'vi', el.phay, '');
     el.phayEn = h('div', 'en', el.phay, '');
+    // LOI #57 (GOPY D): always-visible Phây board, bottom-left (re-renders
+    // only when feed.version changes). Separate from the #sh-phay bottom-right
+    // notice panel (LOI #40, asserted by tools/studio/q2_loi40.py) — both stay.
+    const fb = h('div', 'sh-panel', R, ''); fb.id = 'sh-feed';
+    const fbhd = h('div', 'hd', fb);
+    h('span', null, fbhd, 'PHÂY');
+    el.feedFol = h('span', 'fol', fbhd, '');
+    el.feedRows = h('div', 'rows', fb);
+    el.feed = fb;
 
     // death overlay (user 2026-12-09: death now exists)
     el.dead = h('div', null, R); el.dead.id = 'sh-dead';
@@ -880,6 +928,10 @@ export function createHUD(ctx) {
       el.mEn.textContent = STR[lang === 'vi' ? 'en' : 'vi'].none;
       el.mFill.style.width = '0%';
     }
+    // LOI #57 (GOPY D): always-visible Phây board bottom-left (diff-cached) +
+    // story objective panel docked under the cluster (self-throttled)
+    updateFeedBoard();
+    dockStoryPanel();
     // speedo + minimap (minimap at ~30 fps is plenty)
     drawSpeedo(ps);
     mapTick++;
@@ -1055,6 +1107,118 @@ export function createHUD(ctx) {
     } catch (e) { /* story addon absent */ }
     return false;
   }
+  // LOI #57 (GOPY D 2026-12-22): story.js owns #st-panel with its own fixed
+  // CSS (bottom-left, left:12/bottom:16) — the very corner the Phây board now
+  // owns. Dock it under the top-left cluster instead: inline top = measured
+  // cluster bottom + 6 px. Re-checked every ~20 ticks and re-measured only
+  // when the cluster's visible-row signature changes — never per frame, so no
+  // layout thrash ("không làm giật"). story.js itself stays untouched.
+  let tlSig = null, stDockT = 0, stDocked = false;
+  function dockStoryPanel() {
+    const p = document.getElementById('st-panel');
+    const tlEl = document.querySelector('.sh-tl');
+    if (!p || !tlEl) return;
+    if (getComputedStyle(p).display === 'none') { stDocked = false; tlSig = null; return; }
+    // Dock the SAME tick the panel turns visible: story.js reveals #st-panel
+    // from its own CSS corner (bottom-left) and a plain throttle would let it
+    // flash over the Phây board for up to 20 ticks first (run 2 caught it in
+    // feed_idle). The child loop is style-only (no layout read); the rect is
+    // measured only when the cluster's visible rows change or every ~20 ticks
+    // — no per-frame layout thrash ("không làm giật").
+    let sig = '';
+    for (const c of tlEl.children) if (c.style.display !== 'none') sig += (c.id || c.className) + ';';
+    if (stDocked && sig === tlSig && --stDockT > 0) return;
+    stDockT = 20; tlSig = sig; stDocked = true;
+    p.style.bottom = 'auto';
+    p.style.top = Math.round(tlEl.getBoundingClientRect().bottom + 6) + 'px';
+  }
+  // ---- always-visible Phây board (LOI #57 / GOPY D, 2026-12-22) ----
+  // The feed addon owns the data (posts, likes); the HUD re-renders ONLY when
+  // feed.version changes and refreshes like-counts/followers in place every
+  // ~3 s (180 ticks) — never a per-frame DOM rebuild. Hidden while dialogue /
+  // story, menus, pause, phone, shop, big map, the mission-photo modal or the
+  // title own the screen ("chỉ ẩn khi có hội thoại, menu, tạm dừng").
+  function feedBoardHidden() {
+    if (titleOn || bigOn || shopOn) return true;
+    try {
+      if (el.pauseOv && el.pauseOv.style.display === 'flex') return true;   // pause menu (Esc)
+      if (ctx.state && ctx.state.paused === true) return true;
+      const s = ctx.story;
+      if (s && s.debug && typeof s.debug.info === 'function') {
+        const i = s.debug.info();
+        const phs = i && i.phase;
+        // LOI #57 (GOPY D): "chỉ ẩn khi có hội thoại, menu, tạm dừng" — the
+        // talk/post dialogs and the intro/card cinematics hide the board, but
+        // a RUNNING story mission is gameplay: its objective panel #st-panel
+        // docks under the top-left cluster (dockStoryPanel below), so the
+        // board stays visible while the mission runs.
+        if (phs === 'intro' || phs === 'card' || phs === 'talk' || phs === 'post') return true;
+      }
+      if (ctx.mmenu && ctx.mmenu.isOpen) return true;
+      const pho = (ctx.addons || []).find((a) => a && a.id === 'phone');
+      if (pho && pho.isOpen) return true;
+      // NOT ctx.phay.busy(): a Phây toast/panel is a notification, not a
+      // dialogue/menu/pause, and it lives bottom-RIGHT while the board is
+      // bottom-left — no overlap. (Run 1 hid the board here for 3.6 s after
+      // the welcome toast; GOPY D says the board is always visible.)
+    } catch (e) { /* addon absent */ }
+    return false;
+  }
+  const fmtFeedLikes = (n) => (n >= 1000 ? '+' + (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : '+' + n);
+  function feedFolText(posts) {
+    const f = ctx.feed;
+    let n = 1200;
+    for (const p of posts) n += f.likes(p);
+    return n.toLocaleString('vi-VN') + ' người theo dõi';
+  }
+  function feedRender() {
+    const f = ctx.feed;
+    if (!f || !el.feedRows) return;
+    const posts = f.posts.slice(0, 4);   // newest first (feed.js unshifts)
+    el.feedFol.textContent = feedFolText(posts);
+    el.feedRows.textContent = '';
+    if (!posts.length) {
+      const rw = h('div', 'rw', el.feedRows);
+      const av = h('span', 'av', rw); av.style.background = '#4f8cff';
+      h('span', 'nm', rw, 'Phây');
+      h('span', 'tx', rw, 'Yên ả — ra đường một vòng là có bài mới.');
+      return;
+    }
+    posts.forEach((p, i) => {
+      const rw = h('div', 'rw' + (i === 0 && p.id > curFeedNew ? ' new' : ''), el.feedRows);
+      const av = h('span', 'av', rw);
+      av.style.background = p.col || '#4f8cff';
+      h('span', 'nm', rw, String(p.user || '?').slice(0, 16));
+      h('span', 'tx', rw, noEmoji(String(p.vi || '')));
+      h('span', 'lk', rw, fmtFeedLikes(f.likes(p)));
+    });
+    curFeedNew = posts[0].id;
+  }
+  function feedRefresh() {   // in place — likes keep trickling, no DOM rebuild
+    const f = ctx.feed;
+    if (!f || !el.feedRows) return;
+    const rows = el.feedRows.children;
+    for (let i = 0; i < rows.length; i++) {
+      const p = f.posts[i];
+      if (!p) break;
+      const lk = rows[i].lastChild;
+      if (lk && lk.classList && lk.classList.contains('lk')) lk.textContent = fmtFeedLikes(f.likes(p));
+    }
+    el.feedFol.textContent = feedFolText(f.posts.slice(0, rows.length));
+  }
+  function updateFeedBoard() {
+    if (!el.feed || !ctx.feed) return;
+    const vis = !feedBoardHidden();
+    if (vis !== curFeedVis) {
+      curFeedVis = vis;
+      el.feed.style.display = vis ? 'block' : 'none';
+      if (vis) curFeedVer = -1;          // force a full render on show
+    }
+    if (!vis) return;
+    if (ctx.feed.version !== curFeedVer) { curFeedVer = ctx.feed.version; feedRender(); feedLikeT = 0; return; }
+    if (++feedLikeT >= 180) { feedLikeT = 0; feedRefresh(); }
+  }
+
   // LOI #40 item 5 (2026-12-22): Phây notices live in their own bottom-right panel
   // instead of the centre toast stack. Driving → one compact line (no EN) that
   // auto-hides quickly; on foot / idle → vi + EN for longer.

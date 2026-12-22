@@ -67,6 +67,7 @@ export function create(ctx) {
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && typeof s === 'object') Object.assign(S, s); } catch { /* private */ }
   if (!Array.isArray(S.pending)) S.pending = [];
   let dirty = false;
+  let feedPostAt = 0;   // LOI #57: Phây post cooldown for red-run clips
   function save() { dirty = false; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* private */ } }
 
   // ---- poles (same source as traffic) ----
@@ -261,6 +262,18 @@ export function create(ctx) {
     }
     if (isCam[i]) { queueFine(i); toast('📸 Tách! Camera đèn đỏ vừa chụp…', 'Click! The red-light camera got you…', '#ffca28'); }
     else if (!seen && !ch.on) toast('🚦 Vượt đèn đỏ! May mà không có camera…', 'Ran a red! Lucky there was no camera…', '#ffb74d');
+    // LOI #57 (GOPY D): residents film red-runners and post about it on Phây.
+    // 25 s cooldown keeps the board sane; feed.post is silent during story
+    // missions (the feed addon gates it) and rate-limits the new-post toast.
+    const fpn = Date.now();
+    if (ctx.feed && ctx.feed.post && fpn - feedPostAt > 25000) {
+      feedPostAt = fpn;
+      try {
+        ctx.feed.post('Vừa ghi hình được một pha vượt đèn đỏ giữa dòng xe — clip đang lan trên Phây, dân tình bàn tán lắm!',
+          'Caught a red-light run in traffic on camera — the clip is spreading on Phây and everyone is talking!',
+          'redrun');
+      } catch { /* rate limit */ }
+    }
     if (ch.on && ch.phase === 'run') {
       ch.n++;
       if (ch.n >= CH_GOAL) ch.phase = 'escape';
