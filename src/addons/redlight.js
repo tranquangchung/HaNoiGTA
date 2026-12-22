@@ -305,9 +305,10 @@ export function create(ctx) {
     if (ch.on) {
       const s = Math.max(0, Math.ceil(ch.t)), mm = (s / 60) | 0, ss = s % 60;
       const tm = mm + ':' + (ss < 10 ? '0' : '') + ss;
+      // LOI #19b: no 🚦//🚓 prefix — same tofu problem as the light glyph
       return setHud(ch.phase === 'run'
-        ? '🚦 Vượt đèn đỏ ' + ch.n + '/' + CH_GOAL + ' · ' + tm
-        : '🚓 Cắt đuôi CSGT! · ' + tm, '#ff5252');
+        ? 'Vượt đèn đỏ ' + ch.n + '/' + CH_GOAL + ' · ' + tm
+        : 'Cắt đuôi CSGT! · ' + tm, '#ff5252');
     }
     let best = -1, bd = HUD_R2;
     for (let k = 0; k < nNear; k++) {
@@ -316,9 +317,12 @@ export function create(ctx) {
     }
     if (best < 0 || cur[best] < 0) return setHud('', '');
     const r = remaining(best);
-    const lab = cur[best] === 2 ? '🔴 ' : cur[best] === 1 ? '🟡 ' : '🟢 ';
+    // LOI #19b: ASCII word instead of the 🔴/🟡/🟢 emoji — without an emoji font
+    // (headless Chromium, some phones) the glyph renders as a tofu box "▯" and the
+    // chip reads as garbage; the border/text colour already carries the hue.
+    const lab = cur[best] === 2 ? 'DO ' : cur[best] === 1 ? 'VANG ' : 'XANH ';
     const col = cur[best] === 2 ? '#ff5252' : cur[best] === 1 ? '#ffca28' : '#66bb6a';
-    setHud(lab + (r < 0 ? '--' : String(Math.ceil(r)).padStart(2, '0')) + (isCam[best] ? ' 📸' : ''), col);
+    setHud(lab + (r < 0 ? '--' : String(Math.ceil(r)).padStart(2, '0')) + (isCam[best] ? ' +CAM' : ''), col);
   }
 
   // item 2 (LOI#7): the countdown chip must not paint over full-screen UI — title
@@ -363,6 +367,7 @@ export function create(ctx) {
       started = true;
       setupPoles();
       hud = document.createElement('div');
+      hud.id = 'rl-chip';
       hud.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);display:none;padding:3px 10px;' +
         'font:bold 15px/1.3 system-ui,sans-serif;background:rgba(10,10,12,.72);border:2px solid #fff;border-radius:6px;' +
         'pointer-events:none;z-index:20;letter-spacing:.5px;font-variant-numeric:tabular-nums';
@@ -384,6 +389,16 @@ export function create(ctx) {
       // leaving the last countdown painted on top of them
       if (overlayShown()) return setHud('', '');
       hudTick();
+      // LOI #19a: the centre toast stack (#sh-toasts) is anchored at the SAME
+      // top:64px slot as this chip, and the chip lives on <body> above the #ui
+      // stacking context — while a toast/banner is up the chip painted straight
+      // over its text ("tìm biển ₫ trên bản đồ" → "tìm ▯11 trên bản đồ", R3
+      // shots ch6m28_1/ch6m26_1). While the stack has toasts, park the chip
+      // right below it; back in the 64px slot once the stack empties. (Hiding
+      // the chip instead would flicker: hint toasts fire constantly.)
+      const tb = document.getElementById('sh-toasts');
+      const top = (tb && tb.children.length) ? (64 + tb.offsetHeight + 8) : 64;
+      if (hud.style.top !== top + 'px') hud.style.top = top + 'px';
       if (dirty) save();
     },
     dispose() {

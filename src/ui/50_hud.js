@@ -717,7 +717,9 @@ export function createHUD(ctx) {
     const dayT = (ctx && ctx.state && typeof ctx.state.dayT === 'number') ? ctx.state.dayT : 0.25;
     const hrs = (6 + dayT * 24) % 24;
     const night = dayT > 0.52 && dayT < 0.98;
-    const clk = (night ? '🌙 ' : '☀ ') + String(Math.floor(hrs)).padStart(2, '0') +
+    // LOI #19b: ASCII day/night word — the 🌙/☀ emoji rendered as tofu boxes
+    // ("* 13:45") in every headless shot without an emoji font
+    const clk = (night ? 'DEM ' : 'NGAY ') + String(Math.floor(hrs)).padStart(2, '0') +
       ':' + String(Math.floor((hrs % 1) * 60)).padStart(2, '0');
     if (clk !== curClock) { curClock = clk; el.clock.textContent = clk; }
     // death overlay

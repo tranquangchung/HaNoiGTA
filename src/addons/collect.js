@@ -287,7 +287,9 @@ export function create(ctx) {
   let uiT = 0;
   function refreshPill() {
     let s = 'TEM ' + got.size + '/' + stamps.length;
-    if (trial) s += '\n⏱ ' + fmtTime(trial.time) + '  ' + (trial.idx - 1) + '/' + (trial.t.pts.length - 1);
+    // LOI #19b: ASCII "Time" instead of the ⏱ glyph — headless/some phones render
+    // it as a tofu box "▯" next to the checkpoint counter ("▯ 0:12  1/2")
+    if (trial) s += '\nTime ' + fmtTime(trial.time) + '  ' + (trial.idx - 1) + '/' + (trial.t.pts.length - 1);
     if (s !== pillText) { pillText = s; pill.textContent = s; }
   }
   refreshPill();
