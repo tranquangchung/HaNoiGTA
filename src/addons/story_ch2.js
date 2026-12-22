@@ -317,8 +317,8 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Để tao chở liền, tình bạn không tính tiền!' },
       ],
       objective: {
-        vi: 'Đón 10 bạn cũ ở 4 quán quanh hồ Gươm. Dừng yên ở mỗi quán để đón bạn (+ôm thêm đồ ăn). Xong cả 4 quán thì tới điểm họp. Hết giờ là hỏng.',
-        en: 'Pick up 10 old classmates at 4 cafes around Hoan Kiem lake. Stop still at each cafe to load them (plus food bags). After all 4, get to the meeting point. Out of time = fail.',
+        vi: 'Đón 10 bạn cũ ở 4 quán quanh hồ Gươm. Suốt nhiệm vụ phải ở trên xe — dừng yên ở mỗi quán để đón bạn (+ôm thêm đồ ăn), đi bộ là không đón được. Xong cả 4 quán thì tới điểm họp. Hết giờ là hỏng.',
+        en: 'Pick up 10 old classmates at 4 cafes around Hoan Kiem lake. Stay on the scooter the whole way — stop still at each cafe to load them (plus food bags); on foot nobody boards. After all 4, get to the meeting point. Out of time = fail.',
       },
       // time: giây chơi cho "1 giờ" giờ truyện (420s = 7 phút). total: bạn.
       // shopR: bán kính quán. pickupHold/pickupSpeed: dừng yên để đón.
@@ -742,6 +742,7 @@ export const TYPES = {
       st.shop = 0;
       st.picked = 0;
       st.hold = 0;
+      st.hintT = -99; // toast nhắc "lên xe" khi đi bộ tại quán/điểm họp (chống spam)
       st.shopPts = P.shops.map((s) => K.resolveSpot(s.spot));
       // mỗi quán: n người bạn (NPC) xếp hàng + một đống túi đồ ăn
       st.shopNpcs = st.shopPts.map((p, i) => {
@@ -770,14 +771,30 @@ export const TYPES = {
       }
       if (st.stage === 'meet') {
         if (K.dist(st.home.x, st.home.z) <= P.meetR && K.speed() <= P.meetSpeed) {
-          K.toast('Đủ ' + st.picked + ' đứa rồi — đồ ăn còn nguyên, xe vẫn êm!',
-            'All ' + st.picked + ' friends are here — food intact, ride smooth!', '#8aff6a');
-          K.succeed();
+          // phải còn ngồi xe — bạn học đã "lên xe" từ các quán, đi bộ không họp được
+          if (K.onScooter()) {
+            K.toast('Đủ ' + st.picked + ' đứa rồi — đồ ăn còn nguyên, xe vẫn êm!',
+              'All ' + st.picked + ' friends are here — food intact, ride smooth!', '#8aff6a');
+            K.succeed();
+          } else if (st.t - st.hintT > 4) {
+            st.hintT = st.t;
+            K.toast('Tới điểm họp rồi — nhưng đang đi bộ. Lên xe đã, lớp đang chờ!',
+              'At the meeting point — but on foot. Get on the scooter, the class is waiting!', '#ffd166');
+          }
         }
         return;
       }
       const s = st.shopPts[st.shop];
       if (K.dist(s.x, s.z) <= P.shopR && K.speed() <= P.pickupSpeed) {
+        if (!K.onScooter()) {
+          // đi bộ thì bạn học không "lên xe" được — chỉ nhắc, không tích hold
+          if (st.t - st.hintT > 4) {
+            st.hintT = st.t;
+            K.toast('Đến quán rồi — nhưng đang đi bộ. Lên xe đã, bạn học chờ lên xe kìa!',
+              'You are at the cafe — but on foot. Get on the scooter so friends can board!', '#ffd166');
+          }
+          return;
+        }
         st.hold += h;
         if (st.hold < P.pickupHold) return;
         for (const o of st.shopNpcs[st.shop]) K.dropProp(o);

@@ -597,10 +597,11 @@ try {
     let lastMeet = null, guard = 0;
     while (info().phase === 'active' && guard < 600) {
       const s = api.debug.state();
-      if (s && s.stage === 'shops') onFootAt(SHOP_PTS[s.shop].x, SHOP_PTS[s.shop].z);
+      // phải ở trên xe mới đón được bạn / họp mặt (SUA mục 4)
+      if (s && s.stage === 'shops') rideTo(SHOP_PTS[s.shop].x, SHOP_PTS[s.shop].z);
       else if (s && s.stage === 'meet') {
         if (!lastMeet) lastMeet = s;
-        onFootAt(HOME.x, HOME.z);
+        rideTo(HOME.x, HOME.z);
       }
       api.update(0.05);
       guard++;
@@ -617,7 +618,7 @@ try {
 
   test('m10 dừng quán chưa đủ hold rồi phóng đi → hold tụt, không đón ai', () => {
     api.debug.reset();
-    onFootAt(SHOP_PTS[0].x, SHOP_PTS[0].z);
+    rideTo(SHOP_PTS[0].x, SHOP_PTS[0].z);
     assert.strictEqual(api.debug.start('ch2m10'), true);
     for (let i = 0; i < 20; i++) api.update(0.05); // hold = 1.0 < pickupHold 1.2
     rideTo(SHOP_PTS[0].x, SHOP_PTS[0].z);
@@ -627,6 +628,52 @@ try {
     assert.strictEqual(s.hold, 0, 'hold phải về 0 khi thông tốc');
     assert.strictEqual(s.shop, 0, 'chưa đón quán nào');
     assert.strictEqual(s.picked, 0);
+    api.debug.reset();
+  });
+
+  test('m10 đến quán mà đi bộ → nhắc lên xe, không tích hold, không đón; lên xe là đón được', () => {
+    api.debug.reset();
+    ctx.hud.toasts.length = 0;
+    onFootAt(SHOP_PTS[0].x, SHOP_PTS[0].z);
+    assert.strictEqual(api.debug.start('ch2m10'), true);
+    for (let i = 0; i < 60; i++) api.update(0.05); // 3s đứng im tại quán, đi bộ
+    let s = api.debug.state();
+    assert.strictEqual(s.hold, 0, 'đi bộ không tích hold');
+    assert.strictEqual(s.picked, 0, 'đi bộ không đón được bạn nào');
+    assert.ok(toastCount('Đến quán rồi — nhưng đang đi bộ. Lên xe đã, bạn học chờ lên xe kìa!') >= 1,
+      'phải toast nhắc lên xe');
+    rideTo(SHOP_PTS[0].x, SHOP_PTS[0].z);
+    for (let i = 0; i < 40; i++) api.update(0.05); // 2s ≥ pickupHold 1.2
+    s = api.debug.state();
+    assert.strictEqual(s.picked, 3, 'lên xe rồi → đón quán đầu (3 bạn)');
+    assert.strictEqual(s.shop, 1);
+    api.debug.reset();
+  });
+
+  test('m10 về điểm họp mà đi bộ → không thắng, có toast nhắc; lên xe là thắng', () => {
+    api.debug.reset();
+    ctx.hud.toasts.length = 0;
+    rideTo(HOME.x, HOME.z);
+    assert.strictEqual(api.debug.start('ch2m10'), true);
+    let guard = 0;
+    while (info().phase === 'active' && guard < 600) {
+      const s = api.debug.state();
+      if (s && s.stage === 'meet') break;
+      rideTo(SHOP_PTS[s.shop].x, SHOP_PTS[s.shop].z);
+      api.update(0.05);
+      guard++;
+    }
+    assert.strictEqual(api.debug.state().stage, 'meet', 'xong 4 quán trên xe → stage meet');
+    onFootAt(HOME.x, HOME.z); // xuống xe đi bộ tới điểm họp
+    for (let i = 0; i < 60 && info().phase === 'active'; i++) api.update(0.05);
+    assert.strictEqual(info().phase, 'active', 'đi bộ tới điểm họp KHÔNG thắng');
+    assert.ok(toastCount('Tới điểm họp rồi — nhưng đang đi bộ. Lên xe đã, lớp đang chờ!') >= 1,
+      'phải toast nhắc lên xe');
+    rideTo(HOME.x, HOME.z); // lên xe lại
+    guard = 0;
+    while (info().phase === 'active' && guard < 100) { api.update(0.05); guard++; }
+    assert.strictEqual(info().phase, 'post', 'còn ngồi xe tới điểm họp → thắng');
+    finishPost();
     api.debug.reset();
   });
 
