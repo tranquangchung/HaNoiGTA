@@ -582,6 +582,172 @@ function endWheelie(st, def, K) {
   st.seg = 0; st.d = 0; st.bal = 0; st.liftNow = false;
 }
 
+// ==================================================================
+// 34. ĐỘ XE TRƯỚC GIẢI — chia 500k tiền độ ở tiệm giữa tốc độ / bám đường /
+// LED rồi chạy thử một vòng theo mốc vàng. "Độ" là chọn thoại lúc init
+// (phase 'choose' => 'ride'), tiệm ứng trước nên KHÔNG đụng tiền thật của
+// người chơi (không gọi K.addMoney). Chạy thử dùng lại lõi mốc (hitCp/
+// raceBeacon) nhưng không đối thủ, không đếm ngược — qua hết mốc là xong,
+// không có nhánh thua (theo KỊCH BẢN: nhiệm vụ hài, nhẹ).
+// Đèn LED là đạo cụ GẮN VÀO XE (veh.group): build 3 = 7 bóng nhiều màu,
+// build 1/2 = 3 bóng đơn sắc. Chọn build => đổi def.joke/captions sang bản
+// theo build (chiến thuật M32_ORIG: chụp + trả ở init kế; end() KHÔNG trả
+// def vì khung đọc def sau cleanupMission).
+// ==================================================================
+let M34_ORIG = null; // bản nguyên bản def.joke/captions của nhiệm vụ 34
+
+// LED7 — mảng màu viết thẳng: không phụ thuộc KIT.neon (KIT thật chỉ có 5
+// màu và fake KIT trong smoke test không có neon).
+const LED7 = [0xff4d6d, 0xff8a3d, 0xffd166, 0x8aff6a, 0x38e1ff, 0x3ad5d0, 0xc77dff];
+
+// Gỡ + dispose đạo cụ geometry MỚI (LED gắn trên xe — không nằm trong
+// st.mine/addProp nên end() phải tự gỡ khỏi xe và dispose).
+function unpropFresh(obj) {
+  if (!obj) return;
+  if (obj.parent) obj.parent.remove(obj);
+  obj.traverse((o) => {
+    if (o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose();
+    if (o.material && typeof o.material.dispose === 'function') o.material.dispose();
+  });
+}
+// Bộ đèn LED: n bóng Box nhỏ xếp dọc theo xe, MeshBasicMaterial => tự sáng.
+function ledRig(K, colors) {
+  const T = K.THREE;
+  const g = new T.Group();
+  const n = colors.length;
+  for (let i = 0; i < n; i++) {
+    const m = new T.Mesh(new T.BoxGeometry(0.12, 0.06, 0.3), new T.MeshBasicMaterial({ color: colors[i] }));
+    m.position.set(0, 0.24 + (i % 2) * 0.06, (i - (n - 1) / 2) * 0.34);
+    g.add(m);
+  }
+  g.userData.ledRig = true;
+  return g;
+}
+// Gắn LED vào xe hiện tại — gọi mỗi tick: xe chưa có thì thử lại sau, đổi
+// xe thì gắn lại (three tự gỡ khỏi parent cũ). Chỉ toast một lần đầu.
+function ledTryAttach(K, st) {
+  if (!st.led) return;
+  const v = vehOf(K);
+  if (!v || !v.group) return;
+  if (st.ledV === v.group && st.led.parent === v.group) return;
+  v.group.add(st.led);
+  st.ledV = v.group;
+  if (!st.ledDone) {
+    st.ledDone = true;
+    const b = TUNE_BUILDS[st.build] || TUNE_BUILDS[2];
+    K.toast(b.ledVi, b.ledEn, '#8aff6a');
+  }
+}
+// Đạo cụ tiệm độ xe: bàn máy + hộp đồ nghề + 2 xe để chờ (geometry mới =>
+// K.addProp an toàn, khung dispose khi kết thúc nhiệm vụ).
+function makeGarageProps(K, spot) {
+  const T = K.THREE;
+  const colors = (K.KIT && K.KIT.scooter && K.KIT.scooter.length) ? K.KIT.scooter : [0x3a7bd5, 0xd53a3a];
+  const bench = new T.Group();
+  const top = new T.Mesh(new T.BoxGeometry(2.4, 0.12, 1.0), new T.MeshLambertMaterial({ color: 0x8a6a4a }));
+  top.position.y = 0.86;
+  const legM = new T.MeshLambertMaterial({ color: 0x4a4f5a });
+  const l1 = new T.Mesh(new T.BoxGeometry(0.12, 0.8, 0.12), legM);
+  l1.position.set(-1.05, 0.4, 0);
+  const l2 = new T.Mesh(new T.BoxGeometry(0.12, 0.8, 0.12), new T.MeshLambertMaterial({ color: 0x4a4f5a }));
+  l2.position.set(1.05, 0.4, 0);
+  const toolbox = new T.Mesh(new T.BoxGeometry(0.5, 0.28, 0.3), new T.MeshLambertMaterial({ color: 0xc94a3e }));
+  toolbox.position.set(0.7, 1.06, 0.1);
+  bench.add(top, l1, l2, toolbox);
+  K.addProp(bench, (spot.x || 0) + 3.2, (spot.z || 0) + 2.2);
+  for (let i = 0; i < 2; i++) {
+    const p = K.makeParkedScooter(colors[(i + 3) % colors.length]);
+    K.addProp(p, (spot.x || 0) - 2.4 - i * 2.6, (spot.z || 0) + 1.4 + i * 1.1);
+  }
+}
+// Lộ trình chạy thử: lấy vòng Hồ Tây rồi lấy mỗi stride mốc => ~cpsTarget
+// mốc (24 node => stride 2 => 12 mốc trải hết một vòng ring).
+function tuneSetup(K, st, spot, def) {
+  const P = def.params;
+  const full = lakeCircuit(K, spot);
+  const stride = Math.max(1, Math.floor(full.length / Math.max(4, P.cpsTarget || 12)));
+  st.cps = full.filter((p, i) => i % stride === 0);
+  if (st.cps.length < 4) st.cps = full; // đường thật ít mốc => dùng hết
+  st.laps = 1;
+  st.cpR = P.cpR;
+  st.me = { x: K.px(), z: K.pz(), cp: 0, lap: 1 };
+  st.nagCd = 0;
+  st.beacCp = -1;
+  raceBeacon(K, st);
+}
+function applyTuneBuild(def, i) {
+  const b = TUNE_BUILDS[i] || TUNE_BUILDS[2];
+  def.joke = b.joke;
+  def.captions = b.captions;
+}
+function initTune(st, def, spot, K) {
+  if (!M34_ORIG) M34_ORIG = { j: def.joke, c: def.captions };
+  def.joke = M34_ORIG.j;
+  def.captions = M34_ORIG.c;
+  st.mine = [];
+  st.build = -1;
+  st.phase = 'choose';
+  st.led = null; st.ledV = null; st.ledDone = false;
+  makeGarageProps(K, spot);
+  K.talk([
+    { sp: 'Thợ Cường', vi: 'Minh đấy hả? Tùng gọi điện bảo mày độ xe trước giải. Ngồi xuống, anh tính bài này.' },
+    { sp: 'Thợ Cường', vi: 'Tiệm anh ứng trước 500k, khỏi cần bàn tiền. Mày muốn chia thế nào: tốc độ, bám đường, hay đèn LED?' },
+    { sp: 'Minh', vi: 'Cho em chia sao cho xe chạy ngon mà tối còn nổi bật nữa anh. Giải đêm đông tay đua lắm.' },
+  ], {
+    choices: TUNE_BUILDS.map((b) => ({ vi: b.choice })),
+    onPick: (c, i) => {
+      if (st.phase !== 'choose') return; // callback cũ, bỏ qua
+      st.build = i;
+      st.phase = 'ride';
+      applyTuneBuild(def, i);
+      st.led = ledRig(K, TUNE_BUILDS[i].led);
+      tuneSetup(K, st, spot, def);
+      ledTryAttach(K, st);
+      K.toast(TUNE_BUILDS[i].pickVi, TUNE_BUILDS[i].pickEn, '#ffd166');
+    },
+  });
+}
+function tickTune(h, st, def, K) {
+  if (st.phase !== 'ride') return; // chờ chọn cách chia tiền
+  if (K.ctx.state && K.ctx.state.paused) return;
+  ledTryAttach(K, st);
+  if (!ridingOf(K)) {
+    rideNag(K, st, h, 'Chạy thử xe độ — phải ngồi trên xe đã!', 'Test ride the tuned bike — get on the scooter first!');
+    return;
+  }
+  st.me.x = K.px(); st.me.z = K.pz();
+  if (hitCp(st.me, st.cps, st.cpR)) st.me.lap++;
+  raceBeacon(K, st);
+  if (st.me.lap > st.laps) {
+    K.succeed([TUNE_BUILDS[st.build].pre]);
+    return;
+  }
+  st.dLast = nextCpD(st, st.me);
+}
+function hudTune(st, def, en) {
+  if (st.phase !== 'ride' || !st.cps || !st.me) {
+    return {
+      prog: en ? 'Split the tuning money with Tho Cuong...' : 'Chọn cách chia tiền độ xe với thợ Cường...',
+      bar: -1,
+    };
+  }
+  const total = st.cps.length;
+  const done = Math.min(total, (st.me.lap - 1) * total + st.me.cp);
+  const b = TUNE_BUILDS[st.build] || TUNE_BUILDS[2];
+  return {
+    prog: en
+      ? 'Test ride (' + b.labelEn + ') — mark ' + done + '/' + total + ' — next mark ' + Math.round(st.dLast || 0) + ' m'
+      : 'Chạy thử xe độ (' + b.label + ') — mốc ' + done + '/' + total + ' — mốc kế tiếp ' + Math.round(st.dLast || 0) + ' m',
+    bar: Math.max(0, Math.min(1, done / total)),
+  };
+}
+function endTune(st, def, K) {
+  unpropFresh(st.led); // LED gắn trên xe thật => phải tự gỡ + dispose
+  st.led = null; st.ledV = null; st.ledDone = false;
+  st.build = -1;
+  st.phase = 'idle';
+}
+
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {
   // Hồ Tây — bờ đông, điểm hẹn của mấy tay đua (frame snap về node đường gần nhất).
@@ -599,6 +765,14 @@ export const SPOTS = {
     const sq = lay.sq || 260;
     return { x: t.x + sq * 0.3, z: t.z + sq * 0.3, name: 'Ba Đình' };
   },
+  // Tiệm độ xe Hồ Tây — bờ đông bắc, bám đường ring quanh hồ (frame snap về
+  // node đường gần nhất). Không có pois riêng cho tiệm => suy ra từ tayLake.
+  garage: (city, LAYOUT) => {
+    const p = city && city.pois && city.pois.tayLake;
+    const t = p || (LAYOUT && LAYOUT.tayLake) || { x: -560, z: -620, rx: 400, rz: 330 };
+    const a = 0.15;
+    return { x: t.x + Math.cos(a) * (t.rx + 15), z: t.z + Math.sin(a) * (t.rz + 15), name: 'Tiệm độ xe Hồ Tây' };
+  },
 };
 
 // ------------------------------------------------------------------ TYPES
@@ -606,10 +780,65 @@ export const TYPES = {
   ch7_tayrace: { init: initTayRace, tick: tickTayRace, hud: hudTayRace, key: () => false, end: endTayRace },
   ch7_bet: { init: initBet, tick: tickBet, hud: hudBet, key: () => false, end: endTayRace },
   ch7_wheelie: { init: initWheelie, tick: tickWheelie, hud: hudWheelie, key: () => false, end: endWheelie },
+  ch7_tune: { init: initTune, tick: tickTune, hud: hudTune, key: () => false, end: endTune },
 };
 
 // ------------------------------------------------------------------ CHAPTER
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
+
+// Ba cách chia 500k tiền độ xe (nhiệm vụ 34) — tiệm ứng trước nên chỉ là
+// chọn thoại + đạo cụ LED; joke/captions build 3 (LED 7 màu) verbatim theo
+// KỊCH BẢN, build 1/2 là biến thể song hành.
+const TUNE_BUILDS = [
+  {
+    label: 'bản tốc độ', labelEn: 'speed build',
+    choice: 'Tốc độ là trên hết — 350k tốc độ, 100k bám đường, 50k LED',
+    led: [LED7[0], LED7[0], LED7[0]],
+    ledVi: 'Đèn LED đã gắn lên xe — 3 bóng đỏ, đúng 10% ngân sách',
+    ledEn: 'LED rig mounted — three red lights, exactly the 10% budget',
+    pickVi: 'Chốt: tốc độ là trên hết. Thợ Cường đấu lại pô ngay.',
+    pickEn: 'Locked in: speed first. Tho Cuong refits the exhaust right away.',
+    pre: { sp: 'Thợ Cường', vi: 'Xe bốc hẳn. Cường đấm ngực: "tiền tốc độ không bao giờ lãng phí."' },
+    joke: 'Dồn hết vào tốc độ. Xe nhanh hơn thật, nhưng anh Phong vẫn thấy từ cách 2 cây số — nhờ tiếng pô.',
+    captions: [
+      CAP('Độ tốc độ xong, xe như muốn bay 🏁', '@hoi_hotay', 'chưa bay, nhưng pô thì kêu'),
+      CAP('Nhanh hơn 5%. Tự tin hơn 50%. Như tôi.', '@lan_shop', '🤡'),
+      CAP('Pô mới độ — cả bờ đông Hồ Tây nghe thấy từ đây 📢', '@tung_bocdau', 'pô to thế thì khỏi cần cảnh sát'),
+    ],
+  },
+  {
+    label: 'bản bám đường', labelEn: 'grip build',
+    choice: 'An toàn là chính — 100k tốc độ, 350k bám đường, 50k LED',
+    led: [LED7[4], LED7[4], LED7[4]],
+    ledVi: 'Đèn LED đã gắn lên xe — 3 bóng xanh, đỡ được một phần ngân sách',
+    ledEn: 'LED rig mounted — three blue lights, saving part of the budget',
+    pickVi: 'Chốt: an toàn là chính. Thợ Cường thay bộ lốp trước ngay.',
+    pickEn: 'Locked in: safety first. Tho Cuong fits a fresh front tire.',
+    pre: { sp: 'Thợ Cường', vi: 'Xe bám mặt đường như bị dán. Cường gật gù: "đi đêm dài là đúng bài này."' },
+    joke: 'Dồn hết vào bám đường. Xe vào cua không trượt, nhưng anh Phong vẫn thấy từ cách 2 cây số — vì Minh cứ ôm cua hoài trước mặt anh.',
+    captions: [
+      CAP('Độ bám đường xong, ôm cua không trượt một cái 🌀', '@hoi_hotay', 'chạy chậm thôi anh Minh ơi'),
+      CAP('Bám đường thì tốt, nhưng tốc độ thì không. Như tôi.', '@lan_shop', '🤡'),
+      CAP('Đường Hồ Tây đêm nay là của tôi 🌀', '@beo_tahien', 'đùa nhau à'),
+    ],
+  },
+  {
+    label: 'bản LED 7 màu', labelEn: 'LED build',
+    choice: 'LED 7 màu trước đã — 50k tốc độ, 50k bám đường, 400k LED',
+    led: LED7,
+    ledVi: 'Bảy bóng LED nhiều màu gắn kín xe — đi đêm không cần đèn đường!',
+    ledEn: 'Seven-color LED rig mounted — night rides need no streetlights!',
+    pickVi: 'Chốt: LED 7 màu trước đã. Thợ Cường gắn đèn kín xe.',
+    pickEn: 'Locked in: rainbow LEDs first. Tho Cuong wraps the whole bike in lights.',
+    pre: { sp: 'Thợ Cường', vi: 'Bảy bóng LED gắn kín gầm xe. Cường nhìn một lúc rồi nói: "tiền LED không bao giờ lãng phí."' },
+    joke: 'dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
+    captions: [
+      CAP('Xe mới độ, sáng nhất Hà Nội 🌈', '@anhPhong_CSKV', 'anh thấy rồi 👀'),
+      CAP('Không nhanh hơn, nhưng đẹp hơn. Như tôi.', '@lan_shop', '🤡'),
+      CAP('Wave 7 màu. Đi đêm không cần đèn đường.', '@dien_luc_HN', 'cảm ơn anh'),
+    ],
+  },
+];
 
 export const CHAPTER = {
   id: 7,
@@ -698,6 +927,34 @@ export const CHAPTER = {
         CAP('Nghệ thuật 🔥', '@anhPhong_CSKV', 'đẹp đấy em. Phạt 10% tài sản nhé 👏'),
         CAP('Bánh trước lên trời, tiền xuống đất.', '@tung_bocdau', 'tuyệt đối điện ảnh 🎬'),
         CAP('Hôm nay được công an vỗ tay.', '@anhPhong_CSKV', 'và ghi sổ'),
+      ],
+    },
+    {
+      id: 'ch7m34', num: 34, title: 'Độ xe trước giải', type: 'ch7_tune', reward: 85000,
+      giver: {
+        name: 'Thợ Cường (tiệm độ xe Hồ Tây)', short: 'Thợ Cường',
+        where: { vi: 'Hồ Tây, bờ đông bắc — tiệm độ xe bám đường ring quanh hồ', en: 'West Lake, northeast shore — the tuning shop on the ring road' },
+        spot: 'garage',
+        objVi: 'Tìm thợ Cường — tiệm độ xe Hồ Tây (Q để nói chuyện)',
+        objEn: 'Find Tho Cuong — West Lake tuning shop (Q to talk)',
+      },
+      intro: [
+        { sp: 'Thợ Cường', vi: 'Minh đấy hả? Tùng gọi điện bảo mày độ xe trước giải. Ngồi xuống, anh tính bài này.' },
+        { sp: 'Thợ Cường', vi: 'Tiệm anh ứng trước 500k, khỏi cần bàn tiền. Mày muốn chia thế nào: tốc độ, bám đường, hay đèn LED?' },
+        { sp: 'Minh', vi: 'Cho em chia sao cho xe chạy ngon mà tối còn nổi bật nữa anh. Giải đêm đông tay đua lắm.' },
+      ],
+      objective: {
+        vi: 'Nói chuyện với thợ Cường ở tiệm độ xe Hồ Tây rồi chọn cách chia 500k tiền độ (1: tốc độ, 2: bám đường, 3: LED 7 màu) — đèn LED sẽ được gắn lên xe. Sau đó chạy thử theo các cột mốc vàng, qua hết mốc là xong nhiệm vụ. Phải đang ngồi trên xe thì tiến độ mới tính.',
+        en: 'Talk to Tho Cuong at the West Lake tuning shop and pick how to split the 500k (1: speed, 2: grip, 3: rainbow LED) — the LED rig gets mounted on your scooter. Then take the test ride along the gold beacons; pass every mark to finish. Progress only counts while riding.',
+      },
+      params: { cpsTarget: 12, cpR: 15 },
+      success: [{ sp: '', vi: 'Xong vụ độ xe trước giải. Máy mượt, xe vào ga vọt — giải đua đêm đợi ở Hồ Tây.' }],
+      fail: [{ sp: '', vi: 'Chuyện ngoài dự tính lại xảy ra. Thợ Cường: "Xe vẫn độ, tiền vẫn ứng — thử lại nhé."' }],
+      joke: 'dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
+      captions: [
+        CAP('Xe mới độ, sáng nhất Hà Nội 🌈', '@anhPhong_CSKV', 'anh thấy rồi 👀'),
+        CAP('Không nhanh hơn, nhưng đẹp hơn. Như tôi.', '@lan_shop', '🤡'),
+        CAP('Wave 7 màu. Đi đêm không cần đèn đường.', '@dien_luc_HN', 'cảm ơn anh'),
       ],
     },
   ],

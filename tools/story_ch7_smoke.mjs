@@ -36,6 +36,10 @@ class Obj {
     if (i >= 0) { this.children.splice(i, 1); o.parent = null; }
     return this;
   }
+  traverse(cb) {
+    cb(this);
+    for (const c of this.children.slice()) c.traverse(cb);
+  }
 }
 class Group extends Obj {}
 class Mesh extends Obj {
@@ -178,6 +182,16 @@ function closeTalk(W, pick) {
   }
 }
 function hasToast(W, frag) { return W.toasts.some((t) => t.vi.includes(frag)); }
+// Bo qua viec dispose LED cua nhi vu m34 trong section 11 (end() co diet da dung dan):
+// goi TRUOC khi end() de lay danh sach part, roi danh dau __ledExempt sau khi end().
+function exemptLed(W) {
+  const parts = [];
+  if (W.st.led) W.st.led.traverse((p) => {
+    if (p.geometry) parts.push(p.geometry);
+    if (p.material) parts.push(p.material);
+  });
+  return parts;
+}
 // Fake ctx.wheelie — đúng hình API addon wheelie.js dùng trong nhiệm vụ 33:
 // active/lifted + stats.crashes (số cộng dồn, tăng mỗi cú úp) + debugCrash().
 function fakeWheelie(W) {
@@ -246,6 +260,11 @@ const WANT = [
     giverName: 'Tùng Bốc Đầu', spot: 'bodin',
     joke: 'Bốc đầu đẹp nhất đời đúng lúc anh Phong đi qua. Anh vỗ tay. Rồi lấy sổ ra.',
   },
+  {
+    id: 'ch7m34', num: 34, title: 'Độ xe trước giải', type: 'ch7_tune', reward: 85000,
+    giverName: 'Thợ Cường (tiệm độ xe Hồ Tây)', spot: 'garage',
+    joke: 'dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
+  },
 ];
 
 // ==================================================================
@@ -286,6 +305,11 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(!!m33 && Array.isArray(m33.params.need) && m33.params.need.join() === '120,180,260', 'm33 params.need = [120,180,260] — 3 doan dan dai');
   ok(!!m33 && m33.captions.some((c) => c.text === 'Bánh trước lên trời, tiền xuống đất.' && c.comments[0].text === 'tuyệt đối điện ảnh 🎬'),
     'm33 caption verbatim theo KICH_BAN_50');
+  const m34 = C.missions.find((m) => m.num === 34);
+  ok(!!m34 && !m34.hoso && !m34.hosoVi && !m34.hosoEn, 'm34: khong dat def.hoso — khong co loai hoso phu hop (streetrace/wheelie/dog/nails)');
+  ok(!!m34 && m34.params.cpsTarget === 12 && m34.params.cpR === 15, 'm34 params: cpsTarget 12 + cpR 15');
+  ok(!!m34 && m34.captions.some((c) => c.text === 'Wave 7 màu. Đi đêm không cần đèn đường.' && c.comments[0].text === 'cảm ơn anh'),
+    'm34 caption verbatim theo KICH_BAN_50');
   // SPOTS.hoytay
   ok(typeof mod.SPOTS.hoytay === 'function', 'SPOTS.hoytay la ham');
   const W0 = makeWorld();
@@ -304,6 +328,16 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   W0c.city.pois.baDinh = { x: 100, z: 200 };
   const s4 = mod.SPOTS.bodin(W0c.city, W0c.LAYOUT);
   ok(s4.x !== s3.x || s4.z !== s3.z, 'bodin uu tien pois.baDinh (doi pois thi diem doi theo)');
+  // SPOTS.garage
+  ok(typeof mod.SPOTS.garage === 'function', 'SPOTS.garage la ham');
+  const s5 = mod.SPOTS.garage(W0.city, W0.LAYOUT);
+  ok(Number.isFinite(s5.x) && Number.isFinite(s5.z) && s5.name === 'Tiệm độ xe Hồ Tây', 'garage so lieu hop le + ten "Tiệm độ xe Hồ Tây"');
+  ok(s5.x > -560, 'garage nam ben DONG ho (x > tam ho)');
+  ok(Math.hypot(s5.x - s1.x, s5.z - s1.z) > 20, 'garage khong trung diem hoytay (a 0.15 vs 0.38)');
+  const W0d = makeWorld({ tay: { x: 0, z: 0, rx: 400, rz: 330 } });
+  const s6 = mod.SPOTS.garage(W0d.city, W0d.LAYOUT);
+  ok(Math.abs((s6.x - 0) - (s5.x - -560)) < 1e-9 && Math.abs((s6.z - 0) - (s5.z - -620)) < 1e-9,
+    'garage suy ra tu pois.tayLake (khong hard-code — doi ho thi diem doi theo)');
 }
 
 // ==================================================================
@@ -633,12 +667,114 @@ section('9. mission 33 — KHONG co addon: thanh thang bang tu lam (steer 0 => v
 }
 
 // ==================================================================
-section('10. tai nguyen chung: shared geometry khong bi dispose');
+section('10. mission 34 — do xe: chon build => LED gan vao xe => chay thu het moc => WIN; end() gui LED + dispose');
 {
-  const badG = ALL_GEO.filter((g) => g.disposed > 0);
-  const badM = ALL_MAT.filter((m) => m.disposed > 0);
-  ok(badG.length === 0, 'khong geometry nao bi dispose (' + ALL_GEO.length + ' geometry, 0 dispose)');
-  ok(badM.length === 0, 'khong material nao bi dispose (' + ALL_MAT.length + ' material, 0 dispose)');
+  const W = makeWorld();
+  const spot = mod.SPOTS.garage(W.city, W.LAYOUT);
+  const st = begin(W, 'ch7_tune', spot);
+  ok(st.phase === 'choose' && st.build === -1, 'init: phase choose, build -1');
+  ok(W.props.length === 3, 'init: 3 dao cu tiem (ban may + 2 xe cho) qua K.addProp');
+  ok(W.talks.length === 1 && W.talks[0].o.choices && W.talks[0].o.choices.length === 3,
+    'init: hoi thoai 3 lua chon chia tien do xe');
+  const hud0 = W.cur.hud(W.st, W.def, false);
+  ok(hud0.prog.includes('Chọn cách chia tiền') && hud0.bar === -1, 'hud luc choose: bao chon build, bar -1');
+  ticks(W, 5);
+  ok(W.result === null && W.beacons.length === 0, 'chua chon build => tick khong chay, chua co beacon');
+  // chon LED qua closeTalk (dong hoi thoai => tra paused); onPick cu goi lan 2 => bo qua
+  const o = W.talks[0].o;
+  closeTalk(W, 2);
+  o.onPick(o.choices[0], 0);
+  ok(st.phase === 'ride' && st.build === 2, 'pick LED (2) => phase ride, build 2; onPick cu bi bo qua');
+  ok(Array.isArray(st.cps) && st.cps.length === 12, 'cps = 12 moc (24 node ring / stride 2), thuc te ' + (st.cps || []).length);
+  ok(W.beacons.length === 1, 'beacon moc tiep theo sau khi chot build');
+  ok(W.st.led && W.st.led.parent === W.veh.group, 'LED duoc gan vao xe (veh.group) ngay luc chon');
+  ok(W.st.led.children.length === 7, 'build LED = 7 bong');
+  ok(hasToast(W, 'Bảy bóng LED'), 'toast bao da gan LED 7 mau');
+  ok(W.def.joke === 'dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
+    'build LED giu nguyen joke verbatim theo KICH_BAN_50');
+  // doi xe => LED gan lai vao xe moi (khong con treo o xe cu)
+  const veh2 = { type: 'scooter', group: new FakeTHREE.Group(), honk() {}, honkCount: 0, state: W.veh.state };
+  W.player.state.vehicle = veh2; W.veh = veh2;
+  ticks(W, 1);
+  ok(st.led.parent === veh2.group, 'doi xe giua duong => LED duoc gan lai vao xe moi');
+  // chay het 12 moc => win
+  for (let i = 1; i <= 12 && !W.result; i++) {
+    const c = st.cps[i % st.cps.length];
+    driveTo(W, c.x, c.z, 12);
+    ticks(W, 1);
+    if (i === 3 && !W.result) ok(W.beacons.length === 1 && Math.abs(W.beacons[0].x - st.cps[4 % st.cps.length].x) < 1e-9,
+      'beacon nhay toi moc ke tiep sau khi qua moc');
+  }
+  ok(W.result === 'win', 'qua het 12 moc chay thu => WIN');
+  ok(Array.isArray(W.succeedPre) && W.succeedPre.length === 1 && W.succeedPre[0].sp === 'Thợ Cường',
+    'succeed pre = loi nhan xet theo build cua tho Cuong');
+  ok(!W.hoso, 'm34 khong ghi hoso (khong co loai phu hop trong hoso.js)');
+  const hud1 = W.cur.hud(W.st, W.def, false);
+  ok(hud1.prog.includes('LED 7 màu') && hud1.bar > 0, 'hud hien build + tien do');
+  // end() => LED go khoi xe + dispose (dao cu geometry MOC thuoc ve chuong, khong addProp)
+  const ledParts = [];
+  W.st.led.traverse((p) => { if (p.geometry) ledParts.push(p.geometry); if (p.material) ledParts.push(p.material); });
+  ok(ledParts.length === 14, 'LED 7 bong => 14 geometry/material de dispose, thuc te ' + ledParts.length);
+  W.cur.end(W.st, W.def, W.K);
+  ok(W.st.led === null && W.st.ledV === null, 'end(): LED duoc go khoi xe');
+  ok(ledParts.every((p) => p.disposed > 0), 'end(): toan bo geometry/material LED bi dispose');
+  ledParts.forEach((p) => { p.__ledExempt = true; }); // m34 co kiem soat viec dispose => exempt khoi section 11
+  ok(W.st.build === -1 && W.st.phase === 'idle', 'end(): tra build/phase');
+  ok(W.props.length === 3, 'end() khong cham dao cu addProp (khung tu don qua clearProps)');
+}
+
+// ==================================================================
+section('10b. mission 34 — build toc do + bam duong: def doi theo build, roi xe => nhac, init ke => tra def');
+{
+  // build 0 (toc do): joke/captions doi, end() KHONG tra def, init ke tra ban Nguyen
+  const W = makeWorld();
+  const spot = mod.SPOTS.garage(W.city, W.LAYOUT);
+  const st = begin(W, 'ch7_tune', spot);
+  const origJ = W.def.joke;
+  closeTalk(W, 0);
+  ok(st.build === 0 && W.def.joke !== origJ && W.def.joke.includes('tốc độ'), 'pick build 0 => def.joke ban toc do');
+  ok(W.st.led.children.length === 3, 'build 0 => 3 bong LED don sac');
+  // roi xe giua duong => nhac, tien do dong bang
+  setRide(W, false);
+  const c1 = st.cps[1];
+  driveTo(W, c1.x, c1.z, 12);
+  ticks(W, 3);
+  ok(hasToast(W, 'phải ngồi trên xe'), 'roi xe => nhac len xe');
+  ok(st.me.cp === 0, 'roi xe => khong tinh tien do');
+  setRide(W, true);
+  for (let i = 1; i <= 12 && !W.result; i++) {
+    const c = st.cps[i % st.cps.length];
+    driveTo(W, c.x, c.z, 12);
+    ticks(W, 1);
+  }
+  ok(W.result === 'win', 'build 0 cung win');
+  ok(W.def.joke !== origJ, 'end() KHONG tra def — khung doc joke/captions sau cleanupMission');
+  const exA = exemptLed(W);
+  W.cur.end(W.st, W.def, W.K);
+  exA.forEach((p) => { p.__ledExempt = true; });
+  const st2 = begin(W, 'ch7_tune', spot);
+  ok(W.def.joke === origJ, 'init luot choi ke => tra def.joke ban Nguyen (M34_ORIG)');
+  W.cur.end(W.st, W.def, W.K);
+  // build 1 (bam duong)
+  const W1 = makeWorld();
+  const st1 = begin(W1, 'ch7_tune', mod.SPOTS.garage(W1.city, W1.LAYOUT));
+  closeTalk(W1, 1);
+  ok(st1.build === 1 && W1.def.joke.includes('bám đường'), 'pick build 1 => ban bam duong');
+  ok(W1.st.led.children.length === 3 && W1.st.led.children.every((m) => m.material.color === 0x38e1ff),
+    'build 1 => 3 bong LED xanh');
+  ok(hasToast(W1, 'Chốt: an toàn là chính'), 'toast chot build 1');
+  const exB = exemptLed(W1);
+  W1.cur.end(W1.st, W1.def, W1.K);
+  exB.forEach((p) => { p.__ledExempt = true; });
+}
+
+// ==================================================================
+section('11. tai nguyen chung: geometry chi dispose noi kiem soat (LED m34), con lai nguyen vin');
+{
+  const badG = ALL_GEO.filter((g) => g.disposed > 0 && !g.__ledExempt);
+  const badM = ALL_MAT.filter((m) => m.disposed > 0 && !m.__ledExempt);
+  ok(badG.length === 0, 'khong geometry nao bi dispose ngoai LED m34 (' + ALL_GEO.length + ' geometry)');
+  ok(badM.length === 0, 'khong material nao bi dispose ngoai LED m34 (' + ALL_MAT.length + ' material)');
 }
 
 // ------------------------------------------------------------------ summary
