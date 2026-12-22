@@ -266,13 +266,43 @@ export const SPOTS = {
   },
   // Đại Cồ Việt (thay thế): đầu hàng phố cổ j=1 (LAYOUT.oq), tuyến có 9 cột đèn
   dcv: (city, L) => ({ x: L.oq.x0 + 25, z: L.oq.z1 - L.oqStreet, name: 'Phố cổ — tuyến sóng xanh' }),
-  // Thanh Niên (thay thế): góc đường phía Trấn Quốc — cổng hồ Tây
+  // Thanh Niên (thay thế): SUA V2 mục 1 — nút đường THOÁNG gần Trấn Quốc nhất.
+  // Bản cũ (pq.z + 25) bị khung snap theo cạnh tqS→tq kéo vào nút tq (-250,-430)
+  // nằm trong collider chùa Trấn Quốc -> story_city_test báo giver "nam TRONG
+  // building collider". Giờ duyệt chính đồ thị đường (city.roads.nodes): chọn
+  // nút gần pois.tranQuoc nhất mà không ngập nước (city.waterAt) và không nằm
+  // trong collider nhà (city.colliders.query, dải Y [groundY, groundY+1.7]
+  // giống collideCircle) — không hard-code tọa độ. Nút đường là điểm bất động
+  // của snapPoint nên giver đứng đúng nút đã chọn.
   thannien: (city, L) => {
-    const pq = city && city.pois && city.pois.tranQuoc;
     const tl = L.tayLake;
-    return pq
-      ? { x: pq.x, z: pq.z + 25, name: 'Đầu đường Thanh Niên — trong sương' }
-      : { x: tl.x + tl.rx + 20, z: tl.z, name: 'Hồ Tây — trong sương' };
+    const pq = (city && city.pois && city.pois.tranQuoc) || { x: tl.x + tl.rx + 20, z: tl.z };
+    const clear = (x, z) => {
+      try { if (city.waterAt && city.waterAt(x, z, 0)) return false; } catch (e) { /* không đọc được nước */ }
+      const col = city.colliders;
+      if (!col || typeof col.query !== 'function') return true;
+      try {
+        const gy = (city.groundY && city.groundY(x, z)) || 0;
+        // gọi NGUYÊN cả object (query là method của SpatialHash, cần this)
+        for (const b of col.query(x, z, 0) || []) {
+          const y0 = b.miny != null ? b.miny : b.y0;
+          const y1 = b.maxy != null ? b.maxy : b.y1;
+          if (y0 !== undefined && y1 !== undefined && (y1 < gy + 0.05 || y0 > gy + 1.7)) continue;
+          return false; // thân nhà chắn ngang tầm người [gy, gy+1.7]
+        }
+      } catch (e) { /* không đọc được collider -> coi như thoáng */ }
+      return true;
+    };
+    let best = null, bd = Infinity;
+    for (const n of (city && city.roads && city.roads.nodes) || []) {
+      const d = Math.hypot(n.x - pq.x, n.z - pq.z);
+      if (d >= bd) continue;
+      if (!clear(n.x, n.z)) continue;
+      bd = d; best = n;
+    }
+    return best
+      ? { x: best.x, z: best.z, name: 'Đầu đường Thanh Niên — trong sương' }
+      : { x: pq.x, z: pq.z + 25, name: 'Đầu đường Thanh Niên — trong sương' };
   },
   // Vòng hồ Gươm (Buổi hẹn đầu): mép hồ phía tây nam, khung snap về đường vành hồ
   vongho: (city, L) => {
