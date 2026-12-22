@@ -1,0 +1,88 @@
+// How a competent (and a careless) player rides the chapter 10 missions.
+// GOOD runs follow the mission rules; BAD runs (o.bad) break them on purpose.
+(() => {
+const P = window.PILOT, pol = P.policy;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const mounted = () => { const s = GH.player.state; if (s.vehicle && !s.onFoot) return true; P.mount(); return false; };
+let fledLan = false; // m46: Lan refuses once — step away past 10 m, then come back
+
+// farNode(pts): road node maximizing the min distance to pts — the BAD "run away" spot.
+const farNode = (pts) => {
+  const ns = GH.city.roads.nodes; let best = null, bd = -1;
+  for (const n of ns) { let m = 1e9; for (const p of pts) { const d = Math.hypot(n.x - p.x, n.z - p.z); if (d < m) m = d; } if (m > bd) { bd = m; best = n; } }
+  return best;
+};
+
+// m46 team — visit every member, answer each pitch correctly (PICK); Lan
+// sulks on the first yes: back off >10 m so the game re-arms, then re-ask.
+// BAD never approaches anybody and lets the clock run out.
+pol.ch10_team = (c, o) => {
+  const st = c.st;
+  if (st.asking) return;
+  if (!mounted()) return;
+  const p = P.pos(), pts = st.members;
+  if (o.bad) { P.drive(farNode(pts), 9, 3); return; }
+  const un = pts.filter((m) => !st.joined[m.key]);
+  if (!un.length) return;
+  un.sort((a, b) => dist(p, a) - dist(p, b));
+  const m0 = un[0], d = dist(p, m0);
+  if (st.lanMad && m0.key === 'lan' && !st.joined.lan) {
+    if (d < 14 && !fledLan) fledLan = true;
+    if (fledLan) {
+      if (d >= 25) fledLan = false; // far enough: head back for the re-ask
+      else { P.drive({ x: m0.x + 45, z: m0.z - 45 }, 9, 3); return; }
+    }
+  }
+  P.drive(m0, 8, 2);
+};
+
+// m47 lawful — crawl through red lights (probe ahead), otherwise ride at 12
+// (< maxSpd 18) around the six checkpoints. BAD guns it at 26 and speeds.
+pol.ch10_lawful = (c, o) => {
+  if (!mounted()) return;
+  const st = c.st;
+  if (st.won || st.i >= st.cps.length) return;
+  const p = P.pos();
+  if (o.bad) { P.drive(st.cps[st.i], 26, 2); return; }
+  let red = false;
+  const tr = GH.traffic;
+  if (tr && tr.lightsAt) {
+    const fx = Math.sin(p.h), fz = Math.cos(p.h);
+    for (const pr of [[0, 3], [10, 5], [22, 6], [36, 6]]) {
+      if (tr.lightsAt(p.x + fx * pr[0], p.z + fz * pr[0], pr[1]) === 'red') { red = true; break; }
+    }
+  }
+  P.drive(st.cps[st.i], red ? 2 : 12, 2);
+};
+
+// m48 drop — ride the four absolute checkpoints on the scooter; BAD loiters
+// far away until the clock dies.
+pol.ch10_drop = (c, o) => {
+  if (!mounted()) return;
+  const st = c.st;
+  if (st.won || st.i >= st.cps.length) return;
+  if (o.bad) { P.drive(farNode(st.cps), 9, 3); return; }
+  P.drive(st.cps[st.i], 12, 2);
+};
+
+// m49 cheer — loiter at the beer table (stopR 2 < talkR 4) and let the beat
+// hold stack up; BAD sits far away and misses every beat.
+pol.ch10_cheer = (c, o) => {
+  if (!mounted()) return;
+  const st = c.st;
+  if (o.bad) { P.drive(farNode([{ x: st.tx, z: st.tz }]), 9, 3); return; }
+  P.drive({ x: st.tx, z: st.tz }, 6, 2);
+};
+
+// m50 chase — ride the checkpoint run staying on route, then stop inside the
+// bridge deck zone when the phase turns 'raise'. BAD flees off corridor and
+// drains the clock (3x off-route).
+pol.ch10_chase = (c, o) => {
+  if (!mounted()) return;
+  const st = c.st;
+  if (st.phase === 'raise') { P.drive(st.cps[st.cps.length - 1], 4, 1); return; }
+  if (o.bad) { P.drive(farNode(st.cps), 10, 3); return; }
+  if (st.i >= st.cps.length) return;
+  P.drive(st.cps[st.i], 13, 2);
+};
+})();
