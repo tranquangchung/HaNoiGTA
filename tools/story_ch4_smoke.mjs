@@ -504,10 +504,13 @@ section('4. mission 19 — cả nhà: WIN duong dài (4 hanh vi noi tiep)');
   driveTo(W, spot.x, spot.z, 5);
   W.cur.tick(0.1, st, W.def, W.K);
   ok(st.stage === 'ba', ' chua toi baFrac: khong co hanh vi nao fire');
+  ok(W.cur.hud(st, W.def, true).prog.includes('grandma points the wrong way'), 'hud EN m19: ten giai doan ba tieng Anh');
+  ok(W.cur.hud(st, W.def, false).prog.includes('bà chỉ sai đường'), 'hud VI m19: van giu tieng Viet');
   // 1) bà chỉ sai đường
   st.prog = st.total * 0.12;
   W.cur.tick(0.1, st, W.def, W.K);
   ok(st.stage === 'ba_wrong' && W.talks.length === 1, 'hanh vi 1: ba chi duong sai (talk + beacon sai)');
+  ok(W.cur.hud(st, W.def, true).prog.includes("following grandma's (wrong) directions"), 'hud EN m19: ba_wrong name tieng Anh');
   ok(W.beacons[0].color === 0xffb347 && st.wrong, 'beacon chuyen den diem sai cua bà');
   closeTalk(W);
   ok(!W.ctx.state.paused, 'dong talk cua ba');

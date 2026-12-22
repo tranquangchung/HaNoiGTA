@@ -738,9 +738,11 @@ function tickFamily(h, st, def, K) {
 }
 function hudFamily(st, def, en) {
   const tl = Math.max(0, Math.round(st.time));
-  const names = { ba: 'bà chỉ sai đường', em: 'em trai bấm còi', cho: 'chó đòi đuổi mèo', cay: 'cây quất che tầm nhìn', done: 'cả nhà ngồi im' };
+  const names = en
+    ? { ba: 'grandma points the wrong way', em: 'little brother keeps honking', cho: 'the dog wants to chase a cat', cay: 'the kumquat tree blocks the view', done: 'everyone sits still' }
+    : { ba: 'bà chỉ sai đường', em: 'em trai bấm còi', cho: 'chó đòi đuổi mèo', cay: 'cây quất che tầm nhìn', done: 'cả nhà ngồi im' };
   let cur = names[st.stage] || '';
-  if (st.stage === 'ba_wrong') cur = 'đi theo chỉ dẫn (sai) của bà';
+  if (st.stage === 'ba_wrong') cur = en ? "following grandma's (wrong) directions" : 'đi theo chỉ dẫn (sai) của bà';
   if (st.stage === 'em_wait' || st.stage === 'cho_wait' || st.stage === 'cay_wait') cur = '...';
   return {
     prog: en
