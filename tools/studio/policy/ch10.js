@@ -39,23 +39,55 @@ pol.ch10_team = (c, o) => {
   P.drive(m0, 8, 2);
 };
 
-// m47 lawful — crawl through red lights (probe ahead), otherwise ride at 12
-// (< maxSpd 18) around the six checkpoints. BAD guns it at 26 and speeds.
+// m47 lawful — any impact closing faster than 1 m/s is an instant lawFail
+// ("Va chạm rồi — bị dừng kiểm tra!"), so the GOOD rider scans ahead and slows
+// for everything: traffic cars via GH.traffic.probe (FULL STOP when one sits
+// right ahead — cars part laterally around a stopped scooter and roll at
+// >= 0.4x base speed; closing > 1 m/s into them is a crash), crowd peds via
+// GH.crowd.walkers (positions recomputed from w.th/w.off or w.axis/w.s/w.fixed
+// exactly like 33_crowd.js; crawl under the 1.4 m/s run-over threshold) and
+// red lights via lightsAt (crawl < runSpd 4). Base 11 (< maxSpd 18).
+// BAD guns it at 26 and speeds.
+let m47stop = 0, m47last = -99;
 pol.ch10_lawful = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
   if (st.won || st.i >= st.cps.length) return;
   const p = P.pos();
   if (o.bad) { P.drive(st.cps[st.i], 26, 2); return; }
-  let red = false;
+  const fx = Math.sin(p.h), fz = Math.cos(p.h);
   const tr = GH.traffic;
+  let red = false;
   if (tr && tr.lightsAt) {
-    const fx = Math.sin(p.h), fz = Math.cos(p.h);
     for (const pr of [[0, 3], [10, 5], [22, 6], [36, 6]]) {
       if (tr.lightsAt(p.x + fx * pr[0], p.z + fz * pr[0], pr[1]) === 'red') { red = true; break; }
     }
   }
-  P.drive(st.cps[st.i], red ? 2 : 12, 2);
+  const near = (L, r) => !!(tr && tr.probe && tr.probe(p.x + fx * L, p.z + fz * L, r).nearest < r);
+  const carStop = near(9, 5.5);
+  if (carStop && p.s > 0.25) {
+    P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('KeyA', 0); P.hold('KeyD', 0); P.hold('Space', p.s > 2);
+    if (m47stop < 8 && (P.simT || 0) - m47last > 4) { m47stop++; m47last = P.simT || 0; P.trace.push('  m47 STOP car ' + p.x.toFixed(0) + ',' + p.z.toFixed(0) + ' s' + p.s.toFixed(1)); }
+    return;
+  }
+  let max = red ? 2 : 11;
+  if (near(18, 6)) max = Math.min(max, 5);
+  else if (near(30, 6)) max = Math.min(max, 8);
+  const cr = GH.crowd;
+  if (cr && cr.walkers) {
+    let pd = 1e9;
+    for (const w of cr.walkers) {
+      if (w.downT > 0) continue;
+      const wx = w.ring ? Math.cos(w.th) * (260 + w.off) : (w.axis === 'z' ? w.s : w.fixed);
+      const wz = w.ring ? Math.sin(w.th) * (220 + w.off) : (w.axis === 'z' ? w.fixed : w.s);
+      const dx = wx - p.x, dz = wz - p.z, d = Math.hypot(dx, dz);
+      if (d < pd && d < 13 && (dx * fx + dz * fz) / (d || 1) > 0.5) pd = d;
+    }
+    if (pd < 8) max = Math.min(max, 1.2);
+    else if (pd < 13) max = Math.min(max, 3);
+  }
+  if (carStop) { P.relAll(); return; } // stopped — wait for the car to part
+  P.drive(st.cps[st.i], max, 2);
 };
 
 // m48 drop — ride the four absolute checkpoints on the scooter; BAD loiters
