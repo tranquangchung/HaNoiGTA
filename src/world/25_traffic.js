@@ -325,7 +325,37 @@ export function buildTraffic(THREE, city, opts = {}) {
     } else {
       x = oq.x0 + rng() * (oq.x1 - oq.x0); z = oq.z0 + rng() * (oq.z1 - oq.z0);
     }
+    // LOI #33: keep vendors out of traffic lanes. Spot jitter can drop a vendor
+    // into a street corridor (marketSpot [760,-202] sits 6 m off the Old Quarter
+    // N-S lane; jitter of +-3 m can bring it to 2.2 m). Static vendors have no
+    // collider and peds never dodge them, so a clipping vehicle passes straight
+    // through the stall. Push any vendor closer than 4.9 m to a road edge back
+    // out to 5.3 m on the same side (kerb 3.5 m + wheel track clear; house
+    // fronts at 6.75 m). No rng() calls: the spawn stream stays bit-identical.
+    if (E && E.length) {
+      for (let pass = 0; pass < 3; pass++) {
+        let bd = Infinity, bdx = 0, bdz = 0;
+        for (let e = 0; e < E.length; e++) {
+          const ed = E[e];
+          let t = (x - ed.ax) * ed.ux + (z - ed.az) * ed.uz;
+          if (t < 0) t = 0; else if (t > ed.len) t = ed.len;
+          const dx = x - (ed.ax + ed.ux * t), dz = z - (ed.az + ed.uz * t);
+          const d2 = dx * dx + dz * dz;
+          if (d2 < bd) { bd = d2; bdx = dx; bdz = dz; }
+        }
+        const bdist = Math.sqrt(bd);
+        if (bdist >= 4.9) break;
+        if (bdist < 0.05) { x += 0.3; continue; }   // dead centre: nudge, re-resolve
+        x += (bdx / bdist) * (5.3 - bdist);
+        z += (bdz / bdist) * (5.3 - bdist);
+      }
+    }
     vendors.push({ x, z });
+    // LOI #33: physical presence for the stall (2.4 m wide, 2.1 m canopy/pole) so
+    // vehicles bounce off instead of clipping through.
+    if (city && city.colliders && typeof city.colliders.add === 'function') {
+      city.colliders.add([x - 1.2, 0, z - 1.2], [x + 1.2, 2.1, z + 1.2]);
+    }
     const h = rng() * TAU;
     setInst(venBody, i, x, 0, z, h);
     setInst(venHat, i, x, 0, z, h);
