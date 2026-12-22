@@ -98,6 +98,27 @@ function restoreRain(st, K) {
   if (st.rainForced && w && w.forceRain) w.forceRain(0);
 }
 
+// đèn giao thông: lightsAt() có thể trả null (không có cột đèn) => coi là không có đèn,
+// nhiệm vụ "sóng xanh" cho đi qua. Không có API đếm ngược nên không hiện số giây.
+function lightState(K, g, r) {
+  const tr = K.ctx && K.ctx.traffic;
+  if (!tr || typeof tr.lightsAt !== 'function') return null;
+  try {
+    const s = tr.lightsAt(g.x, g.z, r);
+    return s == null ? null : s;
+  } catch (e) { return null; }
+}
+function stateLabel(s) {
+  return s === 'green' ? 'XANH' : s === 'amber' ? 'VÀNG' : s === 'red' ? 'ĐỎ' : 'không đèn';
+}
+function stateLabelEn(s) {
+  return s === 'green' ? 'GREEN' : s === 'amber' ? 'AMBER' : s === 'red' ? 'RED' : 'no light';
+}
+function gateBeacon(g, s, K) {
+  const c = s === 'green' ? K.KIT.uiGreen : s === 'red' ? K.KIT.uiRed : K.KIT.uiGold;
+  return { x: g.x, z: g.z, color: c, h: 16 };
+}
+
 // ---------------- SPOTS: tên địa danh → toạ độ (khung tự snap về đường) ----------------
 export const SPOTS = {
   // Kim Mã (thay thế): đầu đại đường Ba Đình, góc tây bắc
@@ -108,6 +129,8 @@ export const SPOTS = {
       (L.modern.z0 + L.modern.z1) / 2;
     return { x: L.modern.x0 + 20, z: pz, name: 'Khu hiện đại — đoạn ngập' };
   },
+  // Đại Cồ Việt (thay thế): đầu hàng phố cổ j=1 (LAYOUT.oq), tuyến có 9 cột đèn
+  dcv: (city, L) => ({ x: L.oq.x0 + 25, z: L.oq.z1 - L.oqStreet, name: 'Phố cổ — tuyến sóng xanh' }),
 };
 
 // ---------------- TYPES ----------------
@@ -298,6 +321,92 @@ export const TYPES = {
 
     end(st, def, K) { restoreRain(st, K); },
   },
+
+  // ---- 13. Sóng xanh: tuyến nhiều đèn — chỉ được dừng khi đèn đỏ, không vượt đèn ----
+  // lightsAt() có thể trả null (không có cột đèn) => coi là không có đèn, cho qua (theo CHUNG).
+  // Khả thắng (tính toán, xem báo cáo): chu kỳ đèn 26s = xanh 11 + vàng 3 + đỏ 12;
+  // cổng cách nhau 62m, cần ~5 m/s là vượt trong 12.4s < 14s cửa sổ cho qua;
+  // xấu nhất 9 cổng đều đỏ, chờ ≤12s/cổng => tổng ≤220s < hạn 300s.
+  ch3_wave: {
+    init(st, def, spot, K) {
+      const P = def.params, L = K.LAYOUT;
+      const rowZ = L.oq.z1 - L.oqStreet;            // hàng phố cổ j=1 (Đại Cồ Việt thay thế)
+      const startX = L.oq.x0 + 25;
+      // cổng = cột đèn gần hàng này và phía đông điểm đầu, lấy từ city.lightsPoles;
+      // không có đủ cột thì rải lại theo oqStreet — không hard-code tọa độ
+      const poles = (K.ctx.city && K.ctx.city.lightsPoles) || [];
+      let gates = poles
+        .filter((p) => Math.abs(p.z - rowZ) < 12 && p.x > startX + 12 && p.x <= L.oq.x1 + 5)
+        .map((p) => ({ x: p.x, z: p.z }))
+        .sort((a, b) => a.x - b.x);
+      if (gates.length < 5) {
+        gates = [];
+        for (let x = L.oq.x0 + L.oqStreet; x <= L.oq.x1 + 1; x += L.oqStreet)
+          gates.push({ x, z: rowZ + 5.8 });
+      }
+      const start = K.snapPoint(startX, rowZ);
+      st.rowZ = rowZ; st.gates = gates; st.gate = 0;
+      st.prevPx = start.x; st.stopT = 0; st.moved = false;
+      st.hudG = 1; st.hudD = gates.length ? Math.max(0, Math.round(gates[0].x - start.x)) : 0; st.hudS = null;
+      if (gates.length) K.setBeacon([gateBeacon(gates[0], lightState(K, gates[0], P.checkR), K)]);
+      K.toast('Tùng Bốc Đầu: "Chạy hết tuyến mà không vượt đèn đỏ. Tao bao cafe."',
+        'Tung: "Ride the whole route without running a red. Coffee is on me."', '#ffd166');
+    },
+
+    tick(h, st, def, K) {
+      const P = def.params;
+      const px = K.px(), pz = K.pz(), spd = K.speed();
+      if (!st.moved && spd > 1) st.moved = true;
+      const g = st.gates[st.gate];
+
+      // vừa vượt qua vạch cổng theo hướng đông? xem đèn đúng lúc đó
+      if (g && st.prevPx < g.x && px >= g.x && Math.abs(pz - st.rowZ) < P.laneTol) {
+        const s = lightState(K, g, P.checkR);
+        if (s === 'red') {
+          K.toast('Vượt đèn đỏ! Tùng Bốc Đầu: "Không tính, không tính."',
+            'Ran a red light!', '#ff4d6d');
+          K.fail(); return;
+        }
+        st.gate++;
+        K.toast('Đèn ' + st.gate + '/' + st.gates.length + ' — ' + stateLabel(s),
+          'Light ' + st.gate + '/' + st.gates.length + ' — ' + stateLabelEn(s), '#8aff6a');
+        if (st.gate >= st.gates.length) { K.succeed(); return; }
+      }
+      st.prevPx = px;
+
+      // đèn của cổng kế tiếp: dẫn beacon, fed HUD và luật dừng
+      const ng = st.gates[st.gate];
+      const ns = ng ? lightState(K, ng, P.checkR) : null;
+      st.hudG = Math.min(st.gate + 1, st.gates.length);
+      st.hudS = ns;
+      st.hudD = ng ? Math.max(0, Math.round(ng.x - px)) : 0;
+      if (ng) K.setBeacon([gateBeacon(ng, ns, K)]);
+
+      // luật dừng: chỉ được đứng yên khi cổng kế tiếp đang đỏ (đợi qua đường),
+      // còn lại phải lăn bánh — dừng giữa dòng là mất
+      if (st.moved && spd < P.stopSpd && ns !== 'red') {
+        st.stopT += h;
+        if (st.stopT >= P.stopHold) {
+          K.toast('Không đèn đỏ mà dừng giữa đường? Tùng Bốc Đầu sặc cả cafe.',
+            'Stopped mid-route — no red light!', '#ff4d6d');
+          K.fail(); return;
+        }
+      } else {
+        st.stopT = Math.max(0, st.stopT - h * 1.5);
+      }
+
+      if (st.t >= P.time) { K.fail(); return; }
+    },
+
+    hud(st, def, en) {
+      const total = st.gates.length || 1;
+      const lbl = en ? stateLabelEn(st.hudS) : stateLabel(st.hudS);
+      const tip = en ? ' — stop only on red' : ' — chỉ dừng khi đèn đỏ';
+      return en
+        ? { prog: 'Light ' + st.hudG + '/' + total + ' · ' + st.hudD + 'm · ' + lbl + tip, bar: (st.hudG - 1) / total }
+        : { prog: 'Đèn ' + st.hudG + '/' + total + ' · còn ' + st.hudD + 'm · ' + lbl + tip, bar: (st.hudG - 1) / total };
+    },
+  },
 };
 
 // ---------------- CHAPTER ----------------
@@ -384,6 +493,43 @@ export const CHAPTER = {
         CAP('Xe máy hay ca nô? Cả hai 🚤', '@hangpho_giangvo', 'thằng nào vừa tạo sóng thần ở đây 😡'),
         CAP('Hà Nội không có biển. Hà Nội có Giảng Võ.', '@ai_hoi', '+1'),
         CAP('Xe chết máy 3 lần, tôi chết 1 lần.', '@tiemsua_xe', 'mai qua anh sửa, giá mùa mưa'),
+      ],
+    },
+
+    // ---- 13. Sóng xanh ----
+    {
+      id: 'ch3m13', num: 13, title: 'Sóng xanh', type: 'ch3_wave', hoso: true, reward: 150000,
+      hosoVi: 'Chạy hết tuyến phố cổ đúng luật đèn — không vượt đèn đỏ, không dừng giữa đường',
+      hosoEn: 'Rode the whole old-quarter route by the book — no red lights run, no stops mid-road',
+      giver: {
+        name: 'Tùng "Bốc Đầu"',
+        short: 'Tùng Bốc Đầu',
+        where: { vi: 'Đầu tuyến phố cổ — hàng cột đèn', en: 'Start of the old-quarter route — the signal-pole row' },
+        objVi: 'Tìm Tùng Bốc Đầu — đầu tuyến phố cổ (Q để nói chuyện)',
+        objEn: 'Find Tung Boc Dau — start of the old-quarter route (Q to talk)',
+        spot: 'dcv',
+      },
+      intro: [
+        { sp: 'Tùng Bốc Đầu', vi: 'Bốc Đầu tao thách đây: chạy hết tuyến phố cổ này — không vượt đèn đỏ, không dừng giữa chừng. Đèn đỏ thì dừng, thế thôi.' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Làm được thì tao công nhận mày là tay lái cứng. Không làm được thì bao cafe cả tuần.' },
+        { sp: 'Minh', vi: 'Cafe thì anh trả nhé. Nhưng tuyến này em chạy đúng luật từ đầu tới cuối.' },
+      ],
+      objective: {
+        vi: 'Chạy một mạch từ đầu tới cuối tuyến: chỉ được dừng khi gặp đèn đỏ — dừng giữa đường là thua, vượt đèn đỏ là thua, hết giờ cũng thua.',
+        en: 'Ride the whole route in one go: stopping is only allowed at red lights — stopping mid-route loses, running a red loses, running out of time also loses.',
+      },
+      params: { time: 300, stopSpd: 0.5, stopHold: 2.5, laneTol: 20, checkR: 8 },
+      success: [
+        { sp: '', vi: 'Tới đầu tuyến bên kia. Tùng Bốc Đầu nhìn theo từ đầu tới cuối, không nói câu nào — cầm ly cafe đi thẳng vào quán.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Đứt sóng xanh rồi... Thử lại nhé: gặp đỏ thì dừng chờ tới xanh, còn đừng dừng giữa dòng đèn.' },
+      ],
+      joke: 'Tùng Bốc Đầu thách cho vui. Minh làm được. Tùng: "Ừ... tao bảo đùa thôi mà."',
+      captions: [
+        CAP('Đi hết tuyến không dừng đèn đỏ nào. Đúng luật 100%. Lần đầu trong đời 🟢', '@tung_bocdau', 'tuyệt đối điện ảnh 🎬'),
+        CAP('Hôm nay thắng Tùng Bốc Đầu. Bằng cách đi đúng luật.', '@tung_bocdau', 'không tính'),
+        CAP('Đèn xanh thì đi, đèn đỏ thì... tôi không biết, tôi không gặp.', '@anhPhong_CSKV', '👀'),
       ],
     },
   ],
