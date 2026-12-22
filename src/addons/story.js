@@ -436,8 +436,12 @@ export function create(ctx) {
   // ---------------- hộp thoại (giver / nhiệm vụ / lựa chọn) ----------------
   // dlg = { lines, i, chars, full, choices, onDone, after, closable, wasPaused }
   let dlg = null;
+  // lần thoại cuối cùng đã mở (bản sao nông) — để smoke test headless đọc được
+  // nội dung thoại thắng/thua (debug.info().lastTalk), không đụng đường render.
+  let lastTalk = null;
   function openTalk(lines, opts) {
     opts = opts || {};
+    lastTalk = Array.isArray(lines) ? lines.slice() : [];
     if (!hasDom) { // headless: chạy thẳng callback
       if (opts.after) opts.after();
       return;
@@ -726,10 +730,16 @@ export function create(ctx) {
     setBeacon,
     talk: (lines, opts) => openTalk(lines, opts),
     addMoney: (n) => addMoneyGuard(n),
-    hoso: (vi, en) => {
-      try { if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('story', vi, en); } catch (e) { /* guard */ }
+    // kind: loại hồ sơ anh Phong (bảng kinds trong hoso.js: redlight, wheelie,
+    // streetrace, bust, dog, nails, overload, drunk, ...); mặc định 'story'.
+    hoso: (vi, en, kind) => {
+      try {
+        if (ctx.hoso && ctx.hoso.add) {
+          ctx.hoso.add(typeof kind === 'string' && kind ? kind : 'story', vi, en);
+        }
+      } catch (e) { /* guard */ }
     },
-    succeed: (pre) => succeed(pre),
+    succeed: (pre, opts) => succeed(pre, opts),
     fail: () => failMission(),
     isActive: () => !!cur,
     save, persist,
@@ -962,11 +972,36 @@ export function create(ctx) {
     return st.drops[st.idx];
   }
 
+  // ---- kết thúc game (KÍCH_BAN_50.md "Kết — Phòng giam") ----
+  // Thắng nhiệm vụ CUỐI của chương CUỐI và đủ 10 chương đã đăng ký → chạy
+  // story_ending.js MỘT LẦN (cờ save.ending ghi ngay trước khi chạy để crash
+  // cũng không chạy lại), xong chơi tự do. Ít hơn 10 chương: không bao giờ
+  // kích hoạt — truyện còn viết dở, không được cắt giữa chương.
+  function maybeEnding() {
+    if (save.ending) return;
+    if (CHAPTERS.length !== 10) return;
+    if (nextMission()) return;
+    save.ending = true;
+    persist();
+    try {
+      if (ctx.storyEnding && typeof ctx.storyEnding.run === 'function') {
+        ctx.storyEnding.run({ ctx, save, persist });
+      }
+    } catch (e) { /* kết lỗi không bao giờ được chặn chơi tự do */ }
+  }
+
   // ---- thành công / thất bại ----
   // pre: thoại chen vào trước (ví dụ gag "không ra được xe" của nhiệm vụ đỗ xe)
-  function succeed(pre) {
+  // opts (tùy chọn, chương tự chọn): { captions, who, success, joke } — ghi đè
+  // caption Phây, người đăng bài (nhiệm vụ 47 Béo lén đăng, 50 anh Phong đăng hộ),
+  // thoại thắng và joke theo lựa chọn của người chơi (nhiệm vụ 25 có 3 bộ riêng).
+  function succeed(pre, opts) {
     if (!cur || phase === 'post') return;
     const def = cur.def;
+    const o = (opts && typeof opts === 'object') ? opts : {};
+    const success = (Array.isArray(o.success) && o.success.length) ? o.success : def.success;
+    const joke = (typeof o.joke === 'string' && o.joke) ? o.joke : def.joke;
+    const captions = (Array.isArray(o.captions) && o.captions.length) ? o.captions : def.captions;
     phase = 'post';
     cleanupMission();
     cur = null;
@@ -983,10 +1018,10 @@ export function create(ctx) {
       }
     }
     const finish = () => {
-      openTalk((pre || []).concat(def.success, [{ sp: '', vi: def.joke }]), {
+      openTalk((pre || []).concat(success, [{ sp: '', vi: joke }]), {
         closable: false,
-        // hết thoại thắng: về idle rồi xét thẻ chương mới (ch1 xong → thẻ chương 2)
-        after: () => { phase = 'idle'; maybeCard(); },
+        // hết thoại thắng: về idle rồi xét kết (đủ 10 chương) / thẻ chương mới
+        after: () => { phase = 'idle'; maybeEnding(); maybeCard(); },
       });
     };
     // Phây (addon song song) — luôn gọi có điều kiện; không có thì tự hiện thoại.
@@ -997,10 +1032,9 @@ export function create(ctx) {
     // đã nhận yêu cầu — khi đó onDone mới gọi finish().
     if (ctx.phay && ctx.phay.post) {
       try {
-        if (ctx.phay.post({
-          id: def.id, title: def.title, photo: null,
-          captions: def.captions, onDone: finish,
-        })) return;
+        const req = { id: def.id, title: def.title, photo: null, captions, onDone: finish };
+        if (o.who && typeof o.who === 'object') req.who = o.who;
+        if (ctx.phay.post(req)) return;
       } catch (e) { /* rơi xuống finish */ }
     }
     finish();
@@ -1470,6 +1504,10 @@ export function create(ctx) {
     if (placePending && phase === 'idle') placeNearGiver();
     promptTick();
     if (phase === 'active') curUpd(h);
+    // Lưới an toàn cho kết: mở game với save đã xong HẾT nhiệm vụ của 10 chương
+    // (chương 7–10 được thêm sau khi save này đã chạy hết) → kích hoạt kết luôn,
+    // không đợi thắng thêm nhiệm vụ. Rẻ: chỉ quét khi đủ 10 chương và chưa kết.
+    if (!cur && phase === 'idle' && !save.ending && CHAPTERS.length === 10 && !nextMission()) maybeEnding();
   }
   function frame(dt) {
     if (!domBuilt) return;
@@ -1493,6 +1531,9 @@ export function create(ctx) {
         nearGiver: nearGiverNow,
         placePending, placed: placeDone,
         obj: phase === 'idle' && giverDef ? giverObjLine() : null,
+        ending: !!save.ending,
+        // thoại của hộp thoại cuối cùng đã mở (headless smoke đọc được nội dung)
+        lastTalk: lastTalk ? lastTalk.map((l) => (l && l.vi != null ? l.vi : String(l == null ? '' : l))).join(' | ') : null,
       };
     },
     // bản sao primitives của state nhiệm vụ hiện tại (bỏ Object3D/obj tham chiếu)
