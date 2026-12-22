@@ -62,11 +62,16 @@ pol.ch10_team = (c, o) => {
 // (cross cars ram creeping riders); corner approach (cp < 26 m) -> 5 with a
 // full-stop yield under 16 m when cars are near (bands hot or flank < 24 m,
 // 8 s cap); ped cone
-// crawl under the 1.4 m/s run-over threshold; base 10 (< maxSpd 18 law). A
+// crawl under the 1.4 m/s run-over threshold; base 8.5 (< maxSpd 18 law).
+// Iteration 9 ramp limiter: the cap falls instantly but rises at only
+// 2.5 m/s per second - iteration 8 went 5 -> 10.1 in 3 s right after a
+// stop-release and met a car 5 m ahead; a ramp keeps a released gap from
+// turning into a closing speed. TEL trace lines log the active cap + flank
+// distance (1.5 s throttle) so the next trace reads what the policy saw. A
 // fatal impact ends the run inside its own step, before the next policy tick —
 // so GH.state.impact is also read from a chained hud.toast hook: the mission's
 // fail toast fires in the same tick that wrote the impact. BAD guns it at 26.
-let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99], m47a0 = -1, m47c0 = -1;
+let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99], m47a0 = -1, m47c0 = -1, m47cap = -1, m47tel = -99;
 const m47log = () => {
   const im = GH.state && GH.state.impact;
   if (im && im !== m47imp) {
@@ -101,7 +106,7 @@ pol.ch10_lawful = (c, o) => {
   // Red light = FULL stop, not the old 2 m/s crawl: R5's m47 kill was a cross
   // car ramming the crawling player at an intersection (v2.0, 1 m moved in 3 s).
   // A stopped rider takes at most free <=1.0 nudges; a creeping one gets hit.
-  let max = red ? 0 : 10;
+  let max = red ? 0 : 8.5;
   if (red) crawl('red');
   // Presence-band ladder (header): nearest occupied band wins; the 0.6 s latch
   // bridges the inter-band gaps (11-13, 22-25, 39-42 m) where no sphere is held.
@@ -156,6 +161,13 @@ pol.ch10_lawful = (c, o) => {
     }
     if (pd < 8) max = Math.min(max, 1.0);
     else if (pd < 13) max = Math.min(max, 3);
+  }
+  // Ramp limiter: instant fall, 2.5 m/s-per-second rise (policy ticks at 1/60).
+  if (m47cap < 0 || max < m47cap) m47cap = max;
+  else if (max > m47cap) { max = m47cap + 2.5 / 60; m47cap = max; }
+  if (max < 8.4 && (P.simT || 0) - m47tel > 1.5) {
+    m47tel = P.simT || 0;
+    P.trace.push('  m47 TEL cap' + max.toFixed(1) + ' ndS' + ndS.toFixed(0) + ' s' + p.s.toFixed(1) + (red ? ' RED' : ''));
   }
   const tgt = st.cps[st.i];
   if (shift) P.drive({ x: tgt.x + rx * shift, z: tgt.z + rz * shift }, max, 2);
