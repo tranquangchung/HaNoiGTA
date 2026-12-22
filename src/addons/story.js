@@ -949,6 +949,19 @@ export function create(ctx) {
   // Toạ độ màn hình: forward camera = (sin yaw, cos yaw); screen-RIGHT = (-cos yaw, sin yaw)
   // (30_player.js di chuyển) → góc th = atan2(R, F), 0 = ngay trước mặt, dương = phải.
   // Canvas y dương xuống dưới → hướng vẽ = (sin th, -cos th); CSS rotate(+th) cùng chiều kim đồng hồ.
+  // LOI #45: live rect of the top-left HUD chip column (.sh-tl — NGÀY/NÓNG/MÁU…
+  // built in 50_hud.js), refreshed at most every 0.5 s: arrowTick runs every
+  // frame and a getBoundingClientRect per frame would force layout on this box.
+  let avRect = null, avAt = -1e9;
+  function chipColRect() {
+    const now = performance.now();
+    if (now - avAt < 500) return avRect;
+    avAt = now;
+    const c = hasDom ? document.querySelector('.sh-tl') : null;
+    const r = c ? c.getBoundingClientRect() : null;
+    avRect = (r && r.width) ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null;
+    return avRect;
+  }
   function showArrowTo(x, z, d) {
     const dx = x - px(), dz = z - pz();
     const cam = ctx.player && ctx.player.camera;
@@ -962,7 +975,19 @@ export function create(ctx) {
     const hw = Math.max(40, vw / 2 - m), hh = Math.max(40, vh / 2 - m);
     const sx = Math.sin(th), sy = -Math.cos(th);
     const t = Math.min(hw / Math.max(1e-6, Math.abs(sx)), hh / Math.max(1e-6, Math.abs(sy)));
-    const X = vw / 2 + sx * t, Y = vh / 2 + sy * t;
+    let X = vw / 2 + sx * t, Y = vh / 2 + sy * t;
+    // LOI #45: the edge clamp knows nothing about the top-left HUD chip column,
+    // so a giver in the top-left quadrant clamps the marker ONTO the chips
+    // (R23 shots ch6m28/ch10m50: arrow + "70m" over the NÓNG row, probe q45
+    // measured 4061/4101 px² pre-fix). Nudge out of the column along the
+    // clamped edge instead of hiding — the direction hint survives; the column
+    // rect is measured live (chipColRect, cached 0.5 s). Marker bbox ≈
+    // (X±46, Y-12..Y+30): 24px rotated glyph + distance label below it.
+    const av = chipColRect();
+    if (av && X - 46 < av.r + 6 && X + 46 > av.l - 6 && Y - 12 < av.b + 6 && Y + 30 > av.t - 6) {
+      if (Y <= m + 4) X = av.r + 52;   // clamped on top edge: slide right of column
+      else Y = av.b + 18;              // clamped on left edge: slide below column
+    }
     el.arrow.style.transform = 'translate(' + X.toFixed(1) + 'px,' + Y.toFixed(1) + 'px)';
     el.aG.style.transform = 'rotate(' + (th * 180 / Math.PI).toFixed(1) + 'deg)';
     el.aT.textContent = d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm';
