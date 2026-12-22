@@ -232,7 +232,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(C.id === 9, 'CHAPTER.id === 9');
   ok(C.title === 'Chương 9 — Đỉnh nóc kịch trần', 'title dung: ' + C.title);
   ok(C.quote === 'Bên ngoài đổ nát hoang sơ, bên trong nội thất tiện nghi bất ngờ.', 'quote dung');
-  ok(Array.isArray(C.missions) && C.missions.length === 1, '5 nhiem vu 41-45 (hien tai: ' + C.missions.length + ')');
+  ok(Array.isArray(C.missions) && C.missions.length === 2, '5 nhiem vu 41-45 (hien tai: ' + C.missions.length + ')');
   const wantIds = ['ch9m41', 'ch9m42', 'ch9m43', 'ch9m44', 'ch9m45'];
   const wantTitles = ['Flex', 'Đất nền ven đô', 'Sinh nhật người thương', 'Người phản bội', 'Mất trắng'];
   const wantTypes = ['ch9_flex', 'ch9_land', 'ch9_gift', 'ch9_listen', 'ch9_ruin'];
@@ -256,13 +256,22 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   // joke verbatim (chong drift so voi KICH_BAN_50)
   const j41 = C.missions.find((m) => m.num === 41).joke;
   ok(j41 === 'Flex ly cà phê trứng 80k. "Hôm qua anh còn nợ tôi 20k."', 'joke 41 verbatim');
+  const j42 = C.missions.find((m) => m.num === 42).joke;
+  ok(j42 === '"Toàn khách thật em ạ." Một khách thật đang đọc nhầm kịch bản: "Ôi đất đẹp quá... (lật trang) ...cười to."', 'joke 42 verbatim');
   // SPOTS
-  ok(['dangphay'].every((k) => typeof mod.SPOTS[k] === 'function'), 'SPOTS co dangphay');
+  ok(['dangphay', 'bandatsodo'].every((k) => typeof mod.SPOTS[k] === 'function'), 'SPOTS co dangphay + bandatsodo');
   const W0 = makeWorld();
   const ds = mod.SPOTS.dangphay(W0.city, W0.LAYOUT);
   const lk = W0.LAYOUT.lake;
   ok(Math.abs(ds.x - (lk.x + Math.cos(1.35) * lk.rx * 1.22)) < 1e-9 && Math.abs(ds.z - (lk.z + Math.sin(1.35) * lk.rz * 1.22)) < 1e-9,
     'SPOTS.dangphay = vong ho 1.22, khong hard-code');
+  const bs = mod.SPOTS.bandatsodo(W0.city, W0.LAYOUT);
+  ok(bs.x === 650 && bs.z === 680 && bs.name === 'lễ mở bán đất nền ven đô',
+    'SPOTS.bandatsodo = pois/LAYOUT.modern(690,700) lech (-40,-20)');
+  const W0b = makeWorld();
+  W0b.city.pois.modern = { x: 700, z: 800 };
+  const bs2 = mod.SPOTS.bandatsodo(W0b.city, W0b.LAYOUT);
+  ok(bs2.x === 660 && bs2.z === 780, 'SPOTS.bandatsodo uu tien city.pois.modern hon LAYOUT');
 }
 
 // ==================================================================
@@ -341,6 +350,83 @@ section('1b. mission 41 — LOE (bị bóc 3 lần) + camping khong post them');
   driveTo(W, st.spots[2].x, st.spots[2].z, 0);
   W.cur.tick(0.1, st, W.def, W.K);
   ok(W.result === 'lose' && st.bust === 3, 'boc 3 lan => LOSE');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0, 'end() sau khi thua: van don sach');
+}
+
+// ==================================================================
+section('2. mission 42 — dat nen ven do: WIN (chen doi, soi so, van gop von)');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.bandatsodo(W.city, W.LAYOUT);
+  const st = begin(W, 'ch9_land', spot);
+  ok(st.phase === 'crowd' && st.time === W.def.params.time && st.foundSodo === false, 'khoi dau: phase crowd, timer day, chua soi ra loi');
+  ok(st.crowd.length === 9 && st.crowd.filter((c) => c.script).length === 3, '9 nguoi doi, 3 nguoi doc kich ban');
+  let minSep = Infinity;
+  for (let i = 0; i < st.crowd.length; i++) {
+    for (let j = i + 1; j < st.crowd.length; j++) {
+      minSep = Math.min(minSep, Math.hypot(st.crowd[i].x - st.crowd[j].x, st.crowd[i].z - st.crowd[j].z));
+    }
+    ok(Math.hypot(st.crowd[i].x - st.table.x, st.crowd[i].z - st.table.z) >= 7 - 1e-6, 'nguoi doi ' + (i + 1) + ' cach ban >= 7 m');
+  }
+  ok(minSep >= 7 - 1e-6, 'cac nguoi doi cach nhau >= 7 m (min ' + minSep.toFixed(1) + ')');
+  ok(W.props.length === 11, '11 NPC (9 doi + Tung Xich + chi Hang) qua K.addProp');
+  ok(st.mine.length === 4 && st.mine.every((g) => g.parent === W.scene), 'ban hoi + 3 to kich ban trong st.mine');
+  ok(W.beacons.length === 1 && W.beacons[0].x === st.table.x && W.beacons[0].color === 0xffd166, 'beacon vang tro toi ban chi Hang');
+  // chen thuong => toast doi; roi xa cho het throttle 2.5s; chen nguoi doc kich ban => gag
+  const sc = st.crowd.find((c) => c.script);
+  const nc = st.crowd.find((c) => !c.script);
+  const park = { x: st.table.x + 60, z: st.table.z + 60 }; // cach moi nguoi doi >= 40 m
+  ok(st.crowd.every((q) => Math.hypot(q.x - park.x, q.z - park.z) > 5), 'park cach moi nguoi doi xa');
+  driveTo(W, nc.x + 1.0, nc.z, 0);
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(hasToast(W, 'chen chật kín'), 'chen thuong => toast doi, khong phat');
+  driveTo(W, park.x, park.z, 0);
+  ticks(W, 30);
+  driveTo(W, sc.x + 1.0, sc.z, 0);
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(hasToast(W, 'đọc nhầm kịch bản'), 'chen nguoi doc kich ban => toast gag');
+  // toi ban => phase sodo, mo hoi thoai chon (headless: st.asking + TYPES.key)
+  driveTo(W, st.table.x, st.table.z, 0);
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(st.phase === 'sodo' && st.asking && W.talks.length === 1 && W.talks[0].o.choices, 'toi ban => phase sodo, hoi thoai soi so mo');
+  const tBefore = st.time;
+  ticks(W, 30);
+  ok(st.time === tBefore, 'dong ho dung khi thoại đang mở (asking)');
+  // chon SAI => soi lai, khong phat, ket khong doi
+  const badIdx = st.optsNow.findIndex((o) => !o.ok);
+  closeTalk(W, badIdx);
+  ok(!st.foundSodo && hasToast(W, 'Chưa soi ra lỗi gì') && W.talks.length === 1 && st.asking, 'chon sai => soi lai (so le, khong phat)');
+  // chon DUNG => tim ra loi that (gao cho lo dat ao o 45) => chot von
+  const okIdx = st.optsNow.findIndex((o) => o.ok);
+  closeTalk(W, okIdx);
+  ok(st.foundSodo && hasToast(W, 'quy hoạch là ĐẤT AO') && st.phase === 'invest' && W.talks.length === 1,
+    'chon dung => loi that dat ao, Tung Xich mo chot von');
+  // CAC cau tra loi deu WIN: test duong TYPES.key (Digit(n) headless, vi tri sau xao tron)
+  const chipIdx = st.optsNow.findIndex((o) => o.reply && o.reply.vi.includes('góp chung'));
+  ok(chipIdx >= 0, 'cau "gop chung" co that trong phuong an da xao tron');
+  ok(W.cur.key({ code: 'Digit' + (chipIdx + 1) }, st, W.def, W.K) === true, 'TYPES.key Digit(n) xu ly chon von khi headless');
+  ok(W.result === 'win' && W.succeedOpts === null && !W.succeedPre, 'bat ky cau tra loi nao cung WIN (ket truyen khong doi), succeed() mac dinh');
+  ok(hasToast(W, '5 triệu anh em góp chung'), 'toast phan hoi ung voi cau chon cuoi');
+  const hudVi = W.cur.hud(st, W.def, false);
+  ok(hudVi.prog.includes('Tùng Xích đang chốt vốn') && hudVi.prog.includes('lỗi đã soi ra') && hudVi.bar > 0.5, 'hud VI: phase + loi da soi ra + bar thoi gian');
+  const hudEn = W.cur.hud(st, W.def, true);
+  ok(hudEn.prog.includes('Tung Xich is closing') && hudEn.prog.includes('error found'), 'hud EN du co ban');
+  const mineSnap = st.mine.slice();
+  W.cur.end(st, W.def, W.K);
+  ok(mineSnap.every((g) => g.parent === null) && st.mine.length === 0, 'end(): don sach ban hoi + giay kich ban');
+}
+
+// ==================================================================
+section('2b. mission 42 — LOE (het 150s khong toi duoc ban)');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.bandatsodo(W.city, W.LAYOUT);
+  const st = begin(W, 'ch9_land', spot);
+  st.time = 0.15;
+  ticks(W, 3);
+  ok(W.result === 'lose' && st.time === 0, 'het gio => LOSE (het suat), timer ve 0');
+  ok(W.cur.hud(st, W.def, false).bar === 0, 'hud bar ve 0 khi thua');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0, 'end() sau khi thua: van don sach');
 }

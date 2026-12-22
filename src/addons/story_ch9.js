@@ -140,6 +140,13 @@ function shuffled(list) {
   }
   return out;
 }
+// SPOTS kiểu khu vực thành phố: pois[key] → LAYOUT[key] → mặc định (chỉ fallback).
+function areaSpot(key, dx, dz, label, def) {
+  return (city, L) => {
+    const a = (city && city.pois && city.pois[key]) || (L && L[key]) || def;
+    return { x: a.x + dx, z: a.z + dz, name: label };
+  };
+}
 // Bàn cà phê + ly cà phê trứng (đạo cụ nhiệm vụ 41) — geometry chung, đặt tại (x,y,z).
 function cafeTable(K, x, y, z) {
   const g = new K.THREE.Group();
@@ -148,6 +155,55 @@ function cafeTable(K, x, y, z) {
   g.add(cylM(K, 0xfff3d6, 0.18, 0.14, 0.2, 0.84, 0.08));
   g.position.set(x, y, z);
   return g;
+}
+
+// ------------------------------------------------------------------ chuỗi thoại 42
+// Soi sổ đỏ: 3 phương án xáo trộn, đúng một câu chỉ ra lỗi thật (quy hoạch là
+// ĐẤT AO nhưng sổ ghi "đất ở" — gậy cho lô đất mất trắng ở nhiệm vụ 45). Chọn
+// sai thì soi lại (không phạt). Xong → Tùng Xích chốt vốn: CẢ ba phương án đều
+// dẫn tới góp 5 triệu — kết truyện không đổi (KICH_BAN_50 nhiệm vụ 42).
+function landAsk(st, def, K) {
+  st.asking = true;
+  st.optsNow = shuffled(def.params.sodoOpts);
+  K.talk([{ sp: 'Chị Hằng', vi: 'Chào anh! Sổ đỏ từng lô đây, xem thoải mái. Nhưng mà... sổ thì phải nhìn kỹ mới rõ anh ạ.' }], {
+    choices: st.optsNow,
+    onPick: (c) => landReply(st, def, c, K),
+  });
+}
+function landReply(st, def, c, K) {
+  if (!st.asking) return;
+  st.asking = false;
+  if (c && c.ok) {
+    st.foundSodo = true;
+    K.toast('Soi ra lỗi thật: quy hoạch là ĐẤT AO nhưng sổ ghi "đất ở"!',
+      'Found the real error: the zoning says FISH POND but the title says "residential land"!', '#8aff6a');
+    landPitch(st, def, K);
+    return;
+  }
+  K.toast('Chưa soi ra lỗi gì — chị Hằng: "Hay là anh lật sang trang quy hoạch?"',
+    'No error found yet — Ms. Hang: "Maybe turn to the zoning page?"', '#ffd166');
+  landAsk(st, def, K);
+}
+function landPitch(st, def, K) {
+  st.phase = 'invest';
+  st.asking = true;
+  st.optsNow = shuffled(def.params.pitchOpts);
+  K.talk([{
+    sp: 'Tùng Xích',
+    vi: st.foundSodo
+      ? 'Biết anh giỏi soi. Nhưng lỗi là lỗi cái sổ, đất vẫn đẹp — sắp có metro, sắp lên quận. Góp 5 triệu đi anh!'
+      : 'Anh soi một hồi cũng chẳng ra gì đâu. Đất này sắp có metro, sắp lên quận — góp 5 triệu đi anh!',
+  }], {
+    choices: st.optsNow,
+    onPick: (c) => landInvest(st, def, c, K),
+  });
+}
+function landInvest(st, def, c, K) {
+  if (!st.asking) return;
+  st.asking = false;
+  const r = (c && c.reply) || { vi: '...', en: '...' };
+  K.toast(r.vi, r.en, '#ffd166');
+  K.succeed();
 }
 
 export const CHAPTER = {
@@ -192,6 +248,56 @@ export const CHAPTER = {
         CAP('Không cần nhiều tiền. Chỉ cần nhiều... like.', '@lan_shop', 'like nhưng không tin'),
       ],
     },
+    // ---- 42. Đất nền ven đô ----
+    {
+      id: 'ch9m42', num: 42, title: 'Đất nền ven đô', type: 'ch9_land', hoso: false,
+      giver: {
+        name: 'Tùng Xích',
+        short: 'Tùng Xích',
+        where: { vi: 'Lễ mở bán đất nền ven đô', en: 'Suburban land-plot sales opening' },
+        objVi: 'Tìm Tùng Xích — lễ mở bán đất nền ven đô (Q để nói chuyện)',
+        objEn: 'Find Tung Xich — the suburban land-plot sales opening (press Q to talk)',
+        spot: 'bandatsodo',
+      },
+      intro: [
+        { sp: 'Tùng Xích', vi: 'Anh Minh! Chiều nay có lễ mở bán đất nền ven đô — lô góc sắp có metro, giá gốc chủ đầu tư, nhanh tay mới còn.' },
+        { sp: 'Tùng Xích', vi: 'Trong đó đông lắm anh. Chen xuống tới bàn chị Hằng Sổ Đỏ, sổ đỏ từng lô có hết, soi tha hồ.' },
+        { sp: 'Minh', vi: 'Đông mà ví em mới góp được một suất...' },
+        { sp: 'Tùng Xích', vi: 'Một suất cũng góp được! Chen qua đám đông đi, bàn chị Hằng nằm sâu trong lễ mở bán.' },
+      ],
+      objective: {
+        vi: 'Chen qua đám đông tới bàn chị Hằng Sổ Đỏ, rồi soi sổ đỏ — chọn đúng câu chỉ ra lỗi thật. Dù tìm ra hay không, Tùng Xích vẫn chốt cho Minh góp vốn 5 triệu: chọn câu trả lời nào cũng kết bằng một cú góp. Hết 150 giây mà chưa tới bàn được là hết suất — coi như thua.',
+        en: 'Push through the crowd to Ms. Hang\'s title table, then inspect the land title — pick the line that points out the real error. Found or not, Tung Xich still closes Minh\'s 5-million investment: every reply ends in a stake. Missing the 150-second window before reaching the table means losing your slot.',
+      },
+      params: {
+        time: 150, tableR: 3.5, crowd: 9, sep: 7, scripters: 3,
+        sodoOpts: [
+          { vi: 'Chỉ vào dòng quy hoạch: "Quy hoạch là đất ao, sao sổ ghi đất ở?"', ok: true },
+          { vi: 'Soi trang bìa, khen con dấu đỏ đẹp', ok: false },
+          { vi: 'Lật sổ thật nhanh cho kịp giờ', ok: false },
+        ],
+        pitchOpts: [
+          { vi: 'Góp! Em ký ngay cho nhanh.', reply: { vi: 'Minh ký cái rẹt. 5 triệu ra đi, Tùng Xích bắt tay cái rầm.', en: 'Minh signs. 5 million changes hands, Tung Xich shakes his hand hard.' } },
+          { vi: 'Em cần suy nghĩ thêm đã anh.', reply: { vi: 'Tùng Xích: "Suy nghĩ gì nữa, lô này người ta giữ chưa được một tiếng!" — nghĩ xong thì suất đã thuộc tên Minh.', en: 'Tung Xich: "What\'s there to think about, this plot has been held for barely an hour!" — by the time he thinks, the slot is under Minh\'s name.' } },
+          { vi: 'Em không góp đâu, tiền em còn việc khác.', reply: { vi: 'Tùng Xích: "5 triệu anh em góp chung, coi như đi chơi!" — tay Minh đã cầm bút tự bao giờ.', en: 'Tung Xich: "5 million, we chip in together — consider it a night out!" — somehow Minh\'s hand is already holding the pen.' } },
+        ],
+      },
+      success: [
+        { sp: 'Tùng Xích', vi: 'Ký xong suất đất rồi anh Minh! Sắp có metro, sắp lên quận — từ mai anh gọi khách tới mua đất nhé.' },
+        { sp: 'Minh', vi: 'Hy vọng sổ đỏ không "hồng" — 5 triệu này là em nhịn ba tháng ăn sáng đấy.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Hết giờ, hết suất. Chị Hằng đóng sổ cái "kít" một tiếng; Tùng Xích: "Hôm sau có lô khác nhé anh." Không có lô nào cả.' },
+      ],
+      joke: '"Toàn khách thật em ạ." Một khách thật đang đọc nhầm kịch bản: "Ôi đất đẹp quá... (lật trang) ...cười to."',
+      captions: [
+        CAP2('Chính thức thành chủ đất 🏡 sắp có metro, sắp lên quận',
+          { user: '@hang_sodo', text: 'sổ đỏ trao tay 🙏' },
+          { user: '@baTu_nuocche', text: 'sắp có là chưa có cháu ạ' }),
+        CAP('Đầu tư thông minh: mua đất trước khi có... đất.', '@tungxich_official', 'anh em mình phát tài 🤝'),
+        CAP('Sổ đỏ hơi hồng nhưng tâm hồn đỏ.', '@lan_shop', 'anh đừng mua 😭'),
+      ],
+    },
   ],
 };
 
@@ -199,6 +305,9 @@ export const SPOTS = {
   // Góc hồ Gươm nơi Béo chờ — bán kính 1.22 cùng hệ với 'holuom', góc 1.35 rad
   // (tránh các góc spot đã dùng của chương 2 và 'nhadahang').
   dangphay: lakeRing(1.35, 'góc hồ Gươm'),
+  // Lễ mở bán ven đô — rìa khu đô thị mới (pois.modern {x:690,z:700}), lệch về
+  // phía tây nam để tránh lõi khu; bàn bán nằm sâu hơn ~30 m so với điểm gặp.
+  bandatsodo: areaSpot('modern', -40, -20, 'lễ mở bán đất nền ven đô', { x: 690, z: 700 }),
 };
 
 export const TYPES = {
@@ -268,6 +377,115 @@ export const TYPES = {
         ? ' · good ' + st.good + '/' + P.good + ' · exposed ' + st.bust + '/' + P.bust
         : ' · tốt ' + st.good + '/' + P.good + ' · bị bóc ' + st.bust + '/' + P.bust;
       return { prog: head + tail, bar: timing };
+    },
+    end(st, def, K) {
+      clearMine(st);
+    },
+  },
+  // ---- 42. Đất nền ven đô — chen đám đông tới bàn, soi sổ đỏ, vẫn góp vốn ----
+  ch9_land: {
+    init(st, def, spot, K) {
+      const P = def.params;
+      st.mine = [];
+      st.phase = 'crowd';
+      st.time = P.time;
+      st.foundSodo = false;
+      st.npcCool = -99;
+      st.asking = false;
+      // Tùng Xích đứng chờ ở điểm gặp (NPC geometry mới → K.addProp cho khung dọn)
+      st.tung = { x: spot.x + 1.5, z: spot.z + 1.0 };
+      K.addProp(K.makeNpc(0x3fa34d, null), st.tung.x, st.tung.z);
+      // Bàn bán + băng rôn + sổ đỏ: sâu hơn spot ~30 m, ép lên đất khô
+      const t = K.dryPoint(spot.x + 30, spot.z + 22);
+      st.table = t;
+      const tg = new K.THREE.Group();
+      tg.add(blk(K, 0x8a5a2b, 3.2, 0.12, 1.1, 0, 0.78, 0));        // mặt bàn
+      tg.add(blk(K, 0x5a3a1b, 0.14, 0.78, 0.9, -1.4, 0.39, 0));    // chân trái
+      tg.add(blk(K, 0x5a3a1b, 0.14, 0.78, 0.9, 1.4, 0.39, 0));     // chân phải
+      tg.add(blk(K, 0xc22b3f, 0.4, 0.05, 0.3, -0.6, 0.87, 0.2));   // sổ đỏ
+      tg.add(blk(K, 0x5a3a1b, 0.1, 2.2, 0.1, -2.4, 1.1, -1.3));    // cột băng rôn
+      tg.add(blk(K, 0x5a3a1b, 0.1, 2.2, 0.1, 2.4, 1.1, -1.3));
+      tg.add(blk(K, 0xc22b3f, 5.0, 1.6, 0.06, 0, 2.4, -1.3));      // băng rôn
+      tg.position.set(t.x, groundAt(K, t.x, t.z), t.z);
+      placeMine(st, K, tg);
+      // Chị Hằng Sổ Đỏ ngồi sau bàn
+      st.hang = { x: t.x, z: t.z - 1.5 };
+      K.addProp(K.makeNpc(0xe75480, null), st.hang.x, st.hang.z);
+      K.setBeacon([{ x: t.x, z: t.z, color: K.KIT.uiGold, h: 2.4 }]);
+      // Đám đông: NPC rải quanh bàn (minSep P.sep, tránh điểm đã chiếm), 3 người cầm
+      // "kịch bản" — tờ giấy trắng đặt cạnh, chạm phải thì ra toast gag.
+      const taken = [
+        { x: spot.x, z: spot.z }, st.tung, { x: t.x, z: t.z }, st.hang,
+      ];
+      const cols = [0x4d96ff, 0xffb84d, 0x9b5de5, 0x00c2a8, 0xff7b9c, 0x6bd5ff];
+      const GA = 2.3999632297286;
+      st.crowd = [];
+      for (let i = 0; i < P.crowd; i++) {
+        const a = GA * i + 0.7;
+        const r = 7 + (i % 3) * 6;
+        const c = spreadPoint(t.x + Math.cos(a) * r, t.z + Math.sin(a) * r, P.sep, taken, K);
+        taken.push(c);
+        K.addProp(K.makeNpc(cols[i % cols.length], null), c.x, c.z);
+        const script = i < P.scripters;
+        st.crowd.push({ x: c.x, z: c.z, script });
+        if (script) {
+          placeMine(st, K, blk(K, 0xf5f0e6, 0.34, 0.02, 0.44,
+            c.x + 0.4, groundAt(K, c.x, c.z) + 1.02, c.z + 0.1));
+        }
+      }
+    },
+    tick(h, st, def, K) {
+      if (K.dead()) return;
+      if (st.asking) return; // thoại đang mở: đồng hồ đứng
+      const P = def.params;
+      st.time -= h;
+      if (st.time <= 0) { st.time = 0; K.fail(); return; }
+      if (st.phase !== 'crowd') return;
+      // Chen đám đông: sát nhau là có toast gag, không phạt — mục tiêu là tới bàn
+      let near = null, nd = 2.2;
+      for (const c of st.crowd) {
+        const d = Math.hypot(c.x - K.px(), c.z - K.pz());
+        if (d < nd) { nd = d; near = c; }
+      }
+      if (near && st.t - st.npcCool > 2.5) {
+        st.npcCool = st.t;
+        if (near.script) {
+          K.toast('Có khách thật đang đọc nhầm kịch bản: "Ôi đất đẹp quá... (lật trang) ...cười to."',
+            'A real customer is reading the wrong script: "What a beautiful plot... (flips page) ...laughs out loud."', '#ffd166');
+        } else {
+          K.toast('Đám đông chen chật kín — cẩn thận kịch bản rơi đầy đất.',
+            'The crowd is packed tight — mind your scripts flying everywhere.', '#ffd166');
+        }
+      }
+      if (K.dist(st.table.x, st.table.z) <= P.tableR) {
+        st.phase = 'sodo';
+        K.toast('Tới bàn chị Hằng Sổ Đỏ rồi — bắt đầu soi sổ.',
+          'Reached Ms. Hang\'s title table — start inspecting.', '#8aff6a');
+        landAsk(st, def, K);
+      }
+    },
+    hud(st, def, en) {
+      const P = def.params;
+      const t = Math.max(0, Math.ceil(st.time));
+      const where = en
+        ? (st.phase === 'crowd' ? 'Push through the crowd to Ms. Hang\'s table'
+          : st.phase === 'sodo' ? 'Inspect the land title — find the real error'
+            : 'Tung Xich is closing the investment')
+        : (st.phase === 'crowd' ? 'Chen đám đông tới bàn chị Hằng'
+          : st.phase === 'sodo' ? 'Soi sổ đỏ — tìm lỗi thật'
+            : 'Tùng Xích đang chốt vốn');
+      const tail = en
+        ? ' · ' + t + 's left · error ' + (st.foundSodo ? 'found' : 'not yet')
+        : ' · ' + t + ' giây · lỗi ' + (st.foundSodo ? 'đã soi ra' : 'chưa soi ra');
+      return { prog: where + tail, bar: Math.max(0, st.time / P.time) };
+    },
+    key(e, st, def, K) {
+      if (!st.asking) return false;
+      const n = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
+      if (n < 0 || !st.optsNow || !st.optsNow[n]) return false;
+      if (st.phase === 'sodo') landReply(st, def, st.optsNow[n], K);
+      else landInvest(st, def, st.optsNow[n], K);
+      return true;
     },
     end(st, def, K) {
       clearMine(st);
