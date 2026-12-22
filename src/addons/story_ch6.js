@@ -824,8 +824,8 @@ export const CHAPTER = {
         { sp: 'Lan', vi: 'Thôi anh — chọn câu trả lời bình luận sao cho người xem không bỏ đi là được.' },
       ],
       objective: {
-        vi: 'Đứng trước shop áo của Lan ở Hàng Đào (đang cưỡi xe thì xuống xe đã). Suốt buổi live, bình luận của người xem hiện ra — bấm phím 1/2/3 chọn câu trả lời thuyết phục nhất. Trả lời hay được tăng người xem, trả lời cụt lủn mất người xem — viewer về 0 là live thất bại, cứ thế mà thua. Sống sót tới hết thời lượng live là thắng. Đơn 11 giờ đêm tự nhiên đến.',
-        en: 'Stand at Lan\'s shirt shop on Hang Dao (dismount if riding). During the live, viewer comments pop up — press 1/2/3 to pick the most convincing reply. Good replies grow the viewer count, flat ones shrink it — at zero viewers the live flops. Survive the whole live to win. The 11 pm order arrives on its own.',
+        vi: 'Đứng trước shop áo của Lan ở Hàng Đào, sống sót hết buổi live là thắng. Bình luận hiện ra — bấm 1/2/3 chọn câu trả lời thuyết phục; người xem về 0 là live sập.',
+        en: 'Stand at Lan\'s shirt shop on Hang Dao and survive the whole live to win. Comments pop up — press 1/2/3 to pick convincing replies; at zero viewers the live flops.',
       },
       params: { dur: 150, cMin: 6.5, cMax: 10.5, vStart: 10, vGood: 5, vMid: 0, vBad: 8, firstOrder: 45, orderBoost: 10 },
       success: [
@@ -858,8 +858,8 @@ export const CHAPTER = {
         { sp: 'Lan', vi: 'Khó ở chỗ khách hay đổi địa chỉ lắm anh. Với cả... em ghi hết vào đây rồi, anh đọc kỹ nhé.' },
       ],
       objective: {
-        vi: 'Nhận 10 đơn của Lan, gộp theo 4 điểm giao trên vòng quanh Phố Cổ. Cưỡi xe ôm tới điểm có beacon đỏ — tới gần quá là khách đổi địa chỉ một lần, beacon sẽ nhảy đi chỗ khác; tới đúng điểm (trong 12m, đang cưỡi xe) là giao được. Hết 8 phút là hết đơn, coi như thua. Đi bộ không ai cấm, nhưng chậm quá thì hết giờ mà thôi.',
-        en: 'Deliver Lan\'s 10 orders to 4 drop points around the Old Quarter. Ride to the red beacon — get too close and the customer reroutes once, the beacon jumps elsewhere; reach the point (within 12m, on the bike) to deliver. Out of time (8 minutes) = out of orders = lose. Walking is allowed, just slow.',
+        vi: 'Ship 10 đơn của Lan tới 4 điểm giao quanh Phố Cổ trong 8 phút. Tới beacon đỏ khi đang cưỡi xe là giao được — tới gần quá là khách đổi địa chỉ.',
+        en: 'Deliver Lan\'s 10 orders to 4 drop points around the Old Quarter within 8 minutes. Ride up to a red beacon to deliver — get too close and the customer reroutes.',
       },
       params: {
         total: 10, counts: [3, 3, 2, 2], timer: 480, dropR: 12, rerouteR: 30, rerouteShift: 1.2,
@@ -892,12 +892,12 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Lan', vi: 'Anh Minh ơi... có đơn bom hàng. Khách đặt 3 cái áo, bảo chờ COD, rồi tắt máy. Em live bán mà không live nổi với cái đơn đó đâu.' },
-        { sp: 'Minh', vi: 'Bom hàng thì phải tìm. Cả cái phố này biết hết — hỏi hàng xóm trước đi.' },
+        { sp: 'Minh', vi: 'Bom hàng thì phải tìm. Cả cái phố này biết hết — tới gần rồi dừng lại mà hỏi, họ chỉ cho đầu mối.' },
         { sp: 'Lan', vi: 'Chỉ có anh làm được thôi anh. Em đóng cửa lúc 10 giờ — anh đến đúng giờ thì em mới đóng cửa cho yên tâm.' },
       ],
       objective: {
-        vi: 'Khách bom hàng: hỏi 3 người hàng xóm quanh shop (tới gần rồi dừng lại để hỏi — beacon vàng chỉ người chưa hỏi), mỗi người chỉ một đầu mối. Tới đầu mối có beacon xanh (trong 10m) để lấy tin tiếp. Hỏi đủ 3 người và tới đủ 3 đầu mối thì khách hiện ra: đuổi theo bằng xe ôm (beacon đỏ), tới gần trong 7m khi đang cưỡi xe là bắt được. Hết 5 phút, hoặc riêng vụ đuổi quá 2 phút mà hụt, là để khách mất.',
-        en: 'The COD customer went dark. Ask the 3 neighbors around the shop (walk up to each — the gold beacon marks who you haven\'t asked); each points to a clue. Reach the green-beacon clue points (within 10m). Ask all 3 and find all 3 clues and the customer appears: chase on the bike (red beacon), get within 7m while riding to catch her. Out of time (5 minutes), or out of chase time (2 minutes), and she\'s gone.',
+        vi: 'Vụ bom hàng: hỏi 3 người hàng xóm, mỗi người chỉ một đầu mối — tới beacon xanh lấy tin tiếp. Hỏi đủ thì đuổi khách bằng xe ôm (beacon đỏ) kẻo quá giờ.',
+        en: 'The order-bomber case: ask the 3 neighbours, each points to a lead — reach the blue beacon for the next clue. After all 3, chase the customer on a bike (red beacon) before time runs out.',
       },
       params: {
         timer: 300, chaseT: 120, askR: 6, clueR: 10, catchR: 7, custSpeed: 2.4, loopR: 35, beacT: 1,
@@ -934,8 +934,8 @@ export const CHAPTER = {
         { sp: 'Lan', vi: 'Nhanh giúp anh nhé — mẹ em sắp tới quán rồi. Tìm bằng cách nào cũng được, miễn là trước khi mẹ tới.' },
       ],
       objective: {
-        vi: 'Tới quán net Hàng Bài (beacon vàng — cách shop Hàng Đào vài trăm mét). Trong quán có 5 bàn: màn hình của em trai Lan sáng nhất, có nhóm phát sáng trên đầu. Tới gần từng bàn (trong 4.5m) để xác nhận: sai bàn thì mẹ Lan cắt ngắn 20 giây đường; tìm đúng bàn là gặp được đế vương. 90 giây mà chưa tìm được thì mẹ Lan tới trước.',
-        en: 'Reach the net café on Hang Bai (gold beacon — a few hundred metres from the Hang Dao shop). Five desks inside: Lan\'s brother\'s monitor is the brightest, with a glow above it. Walk up to each desk (within 4.5m) to check: a wrong desk shortens Mom\'s travel by 20s; the right desk is the Emperor himself. 90 seconds up and Mom walks in first.',
+        vi: 'Tìm em trai Lan ở quán net Hàng Bài: 5 bàn, tới gần từng bàn để xác nhận. Sai bàn thì mẹ Lan tới sớm 20 giây — tìm đúng trong 90 giây kẻo mẹ tới trước.',
+        en: 'Find Lan\'s brother at the Hang Bai internet café: five desks, walk up to each to check. A wrong desk brings Mom in 20 seconds sooner — find him within 90s.',
       },
       params: { momT: 90, wrongPenalty: 20, deskR: 4.5, desks: 5, deskGap: 10, hintAt: 40 },
       success: [
@@ -968,8 +968,8 @@ export const CHAPTER = {
         { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Hạ 7 trên 12 mạng là thắng. Thắng thì đế vương về nhà — còn thua thì... thôi, anh biết rồi đấy."' },
       ],
       objective: {
-        vi: 'Gánh team "Liên Minh Huyễn Hoặc" giúp đế vương: 12 hiệp, mỗi hiệp thanh nhịp vàng chạy 0,9–1,5 giây rồi mở đúng 0,32 giây — hiện "GANK!" là bấm SPACE hạ mạng. Cần 7/12 mạng để thắng; bấm sớm khi chưa mở hoặc trễ nhịp đều mất một mạng. Đang cưỡi xe phải xuống xe đã.',
-        en: 'Carry the Emperor\'s "Liên Minh Huyễn Hoặc" team: 12 rounds, each with a gold rhythm bar filling for 0.9–1.5s then opening for exactly 0.32s — press SPACE when "GANK!" shows to score a kill. Need 7/12 kills to win; pressing early or missing the window both cost a kill. Dismount before you play.',
+        vi: 'Gánh team "Liên Minh Huyễn Hoặc": 12 hiệp, thấy "GANK!" là bấm SPACE hạ mạng — cần 7/12 mạng. Bấm sớm khi nhịp chưa mở hoặc trễ đều mất mạng.',
+        en: 'Carry the "Liên Minh Huyễn Hoặc" team: 12 rounds — press SPACE on every "GANK!" to score a kill, and you need 7 of 12. Tapping early or missing the beat costs a kill.',
       },
       params: { rounds: 12, need: 7, win: 0.32, leadMin: 0.9, leadVar: 0.6, momRound: 6 },
       success: [

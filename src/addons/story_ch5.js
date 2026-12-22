@@ -903,8 +903,8 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Uống thì không sợ, chỉ sợ ví thôi.' },
       ],
       objective: {
-        vi: 'Ngồi vào bàn bia hơi Tạ Hiện. Khi chữ "DZÔ!" hiện lên, bấm SPACE để dzô. Dzô đủ 5 ly mà chưa gục là thắng. Bấm sớm khi chưa hô hoặc bỏ ly đều khiến thanh men tăng — men đầy là gục, mất cả bàn. Đang cưỡi xe phải xuống xe đã.',
-        en: 'Sit at the Ta Hien beer table. When "CHUG!" appears, press SPACE to chug. Finish 5 beers without passing out to win. Pressing early or letting a beer go flat grows the drunk bar — full bar = face down = whole table lost. Dismount first if riding.',
+        vi: 'Ngồi bàn bia hơi Tạ Hiện, dzô đủ 5 ly mà chưa gục là thắng. Thấy "DZÔ!" thì bấm SPACE — sớm hay bỏ ly đều tăng men, đầy men là gục.',
+        en: 'Sit at the Ta Hien beer table and down 5 pints without passing out. Hit SPACE when "CHUG!" shows — early taps or skipped glasses grow the drink meter.',
       },
       params: { cups: 5, lead: 1.0, win: 0.55, dDrink: 0.16, dNoTap: 0.1, dSlip: 0.14 },
       success: [
@@ -937,8 +937,8 @@ export const CHAPTER = {
         { sp: 'Hội fan', vi: '5% cũng là cơ hội! Thua thì chịu — nhưng mà thắng thì đổi đời!' },
       ],
       objective: {
-        vi: 'Chọn một kèo với hội fan ở góc Phố Cổ — kèo luôn có 95% thua. Thua là mất tiền, mặc áo phe đối thủ và đi qua 4 cột mốc (beacon đỏ) một vòng Phố Cổ trước khi hết giờ. Thắng 5% thì ăn tiền, thắng luôn, khỏi mặc áo.',
-        en: 'Pick a bet with the fans at the Old Quarter corner — the odds lose 95% of the time. Lose and you pay up, wear the rival shirt and pass 4 (red beacon) markers around the Old Quarter before time runs out. Win the 5% and you keep the cash — no shirt.',
+        vi: 'Chọn kèo với hội fan ở góc Phố Cổ — cửa thắng chỉ 5%. Thua là mất tiền, mặc áo phe đối thủ, qua đủ 4 cột mốc đỏ trước khi hết giờ.',
+        en: 'Pick a bet with the fans at the Old Quarter corner — only a 5% chance to win. Lose and you pay up, wear the rival shirt and hit all 4 red markers before time runs out.',
       },
       params: {
         stake: 50000, loseP: 0.95, askDelay: 0.8, matchT: 3.5,
@@ -979,8 +979,8 @@ export const CHAPTER = {
         { sp: 'Ông bán sổ mơ', vi: 'Xem với đánh khác gì nhau đâu, thời nào cũng thế.' },
       ],
       objective: {
-        vi: 'Ngủ một giấc ở sạp sổ mơ, mơ thấy mèo vàng và tra ra con số. Đánh lô — nhưng cứ đánh là cứ mất, số về không bao giờ khớp. Thua xong còn phải trả nốt nợ cho sạp đề, và Bà Tư nhất định có mặt để nhắc "Đã bảo rồi mà."',
-        en: 'Doze off at the dream-book stall, dream of the golden cat and look your number up. Play the lotto — but every bet loses, the draw never matches. Then pay off the tab at the lottery stall while Bà Tư makes sure to deliver her "I told you so."',
+        vi: 'Ngủ ở sạp sổ mơ, tra số mèo vàng rồi đánh lô — nhưng số về không bao giờ khớp. Thua xong vẫn phải trả nốt nợ sạp đề.',
+        en: 'Doze off at the dream-book stall and play the golden-cat number — the draw never matches. After losing you still must pay off the stall tab.',
       },
       params: {
         bet: 20000, dreamT: 0.8, drawT: 3.0, debtT: 1.2, result: '37',
@@ -1021,8 +1021,8 @@ export const CHAPTER = {
         { sp: 'Ông cụ', vi: 'Thế mới nói: đúng nhịp là sức, quá tay là say. Khi nào ông hô "RÍT!" thì rít.' },
       ],
       objective: {
-        vi: 'Rít điếu cày đúng nhịp ở quán nước Hàng Bồ để lấy sức chạy ca đêm. Khi chữ "RÍT!" hiện lên, bấm SPACE để rít. Rít đủ 4 điếu là xong. Bấm sớm khi chưa hô (quá tay) hoặc trôi nhịp (ông cụ ép rít bù) đều làm thanh say tăng — say đầy là lăn ra, tỉnh dậy trên ghế đá. Đang cưỡi xe phải xuống xe đã.',
-        en: 'Puff the water pipe on the beat at the Hang Bo tea stand to power the night shift. When "PUFF!" appears, press SPACE. Finish 4 pipes to win. Pressing early (overdoing) or drifting off beat (the old man makes you puff to make up for it) grows the dizzy bar — full bar = you drop, waking up on a stone bench. Dismount first if riding.',
+        vi: 'Rít điếu cày ở quán nước Hàng Bồ lấy sức chạy ca đêm: đủ 4 điếu là xong. Thấy "RÍT!" thì bấm SPACE — quá tay hay trôi nhịp đều tăng say, say đầy là lăn ra.',
+        en: 'Puff the water pipe at the Hang Bo tea stand to power the night shift: four puffs and you are done. Hit SPACE when "PUFF!" shows — rushing or drifting off beat grows the buzz.',
       },
       params: { pipes: 4, lead: 1.1, win: 0.22, dPuff: 0.12, dNoTap: 0.1, dSlip: 0.22 },
       success: [
@@ -1057,8 +1057,8 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Từ bia hơi Tạ Hiện về tới nhà mà không ghé phường — ca khó đó. Thôi, chọn đi cho tôi còn về.' },
       ],
       objective: {
-        vi: 'Hết ca dzô, say không biết đường nữa. Nói chuyện với Béo rồi chọn cách về: gọi xe ôm (trả phí, nhàn nhất), dắt bộ (tỉnh rượu dần, phải đi hết các cột mốc), hoặc tự lái — nhanh nhất nhưng có chốt thổi nồng độ giữa đường: bị bắt là mất tiền và ghi sổ anh Phong, mà vẫn phải về tới nhà mới xong nhiệm vụ.',
-        en: 'The chug session is over and you are too drunk to route. Talk to Beo and pick how to get home: call a xe om (paid, easiest), walk it off (sober up gradually — hit every marker), or drive yourself — fastest, but there is a breathalyser checkpoint en route: getting caught costs money and a line in anh Phong\'s ledger, and you still have to make it home.',
+        vi: 'Hết ca, say không biết đường: nói chuyện với Béo rồi chọn cách về nhà. Về tới nhà là xong nhiệm vụ — về kiểu gì cũng có giá.',
+        en: 'The shift is over and you are too drunk to route: talk to Beo and choose how to get home. Reaching home ends the mission — every ride home has its price.',
       },
       params: {
         askDelay: 0.8, timeCall: 240, timeWalk: 360, timeDrive: 240,

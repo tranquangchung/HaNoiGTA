@@ -230,7 +230,13 @@ ctx.resize = () => resize();
 window.addEventListener('resize', resize);
 resize();
 
+// loading-screen bridge (index.html defines window.__loader; Q1B mục 3).
+// Every call is optional — tests/smokes may load main.js without index.html.
+const lp = (p, vi, en) => { try { if (window.__loader && window.__loader.set) window.__loader.set(p, vi, en); } catch { /* loader absent */ } };
+const lfail = (vi, en) => { try { if (window.__loader && window.__loader.fail) window.__loader.fail(vi, en); } catch { /* loader absent */ } };
+
 async function boot() {
+  lp(6, 'Đang khởi động…', 'Starting…');
   const [mCity, mWeather, mTraffic, mPlayer, mVeh, mPolice, mMis, mHud, mAudio,
     mDemo, mProps, mCrowd] =
     await Promise.all([
@@ -242,6 +248,15 @@ async function boot() {
       qs.has('demo') ? mod('./core/70_demo.js', 'demo') : Promise.resolve(null),
       mod('./world/27_props.js', 'props'), mod('./world/33_crowd.js', 'crowd'),
     ]);
+  // core files missing (network/file error — mod() swallowed them): a white
+  // screen is not an option, so fail the loader with a readable message + retry
+  const missCore = [!mCity && 'city', !mPlayer && 'player', !mHud && 'hud'].filter(Boolean);
+  if (missCore.length) {
+    lfail('Thiếu file game chính: ' + missCore.join(', ') + ' — kiểm tra kết nối rồi thử lại.',
+      'Missing core game files: ' + missCore.join(', ') + ' — check your connection and retry.');
+    return;
+  }
+  lp(30, 'Đang dựng phố Hà Nội…', 'Building Hanoi…');
   if (osmMode) {
     try {
       const mOsm = await import('./world/osm_city.js');
@@ -250,6 +265,12 @@ async function boot() {
     } catch (e) { console.warn('[main] OSM city off:', e.message); }
   }
   if (!ctx.city && mCity) { ctx.city = mCity.buildCity(THREE, { rng: mulberry32(7) }); scene.add(ctx.city.group); }
+  if (!ctx.city) {
+    lfail('Không dựng được thành phố — thử lại giúp bạn nhé.',
+      'The city failed to build — please retry.');
+    return;
+  }
+  lp(45, 'Đang dựng nhân vật và xe cộ…', 'Placing citizens and vehicles…');
   if (mWeather) ctx.weather = mWeather.buildWeather(THREE, scene, { camera });
   if (mProps && ctx.city && !osmMode) {
     ctx.props = mProps.buildProps(THREE, ctx.city, {});
@@ -261,6 +282,7 @@ async function boot() {
   if (mChars) {
     try { await mChars.loadCharLib(THREE); } catch (e) { console.warn('charlib load failed', e); }
   }
+  lp(60, 'Đang dựng giao thông…', 'Building traffic…');
   // pedestrians + motorbike swarm + sidewalk clutter (round-3 BỔ SUNG)
   if (mCrowd && ctx.city && !osmMode) {
     ctx.crowd = mCrowd.buildCrowd(THREE, ctx.city, {});
@@ -293,6 +315,7 @@ async function boot() {
     if (ctx.city && mVeh.setVehicleWorld) mVeh.setVehicleWorld(ctx.city);
   }
   if (mPolice && ctx.city) ctx.police = mPolice.createPolice(THREE, ctx.city, {});
+  lp(75, 'Đang bật giao diện…', 'Waking the HUD…');
   if (mHud) { ctx.hud = mHud.createHUD(ctx); ctx.hud.mount(uiRoot);
     ctx.hud.showTitle(() => startGame()); }
   // missions run under ?map=osm too: they read city.pois (oq/turtle/tayLake/
@@ -313,6 +336,7 @@ async function boot() {
     const mMM = await import('./ui/51_mmenu.js');
     if (mMM && mMM.createMissionMenu) ctx.mmenu = mMM.createMissionMenu(ctx);
   } catch (e) { console.warn('[main] mission menu off:', e.message); }
+  lp(85, 'Đang nạp mô-đun bổ trợ…', 'Loading modules…');
   try {
     const mA = await import('./addons/index.js');
     // coordinate-bound addons (hand-placed coords / hand-city layout) — off under ?map=osm
@@ -346,6 +370,10 @@ async function boot() {
   loadSave();
   window.GH = ctx;
   window.ghStart = startGame;
+  lp(98, 'Sắp xong…', 'Almost there…');
+  // hide the loader BEFORE ready flips: harnesses (tools/studio/lib.py) poll
+  // window.ready and click immediately — a still-visible overlay would eat taps
+  try { if (window.__loader && window.__loader.done) window.__loader.done(); } catch { /* loader absent */ }
   window.ready = true;
 }
 
@@ -646,4 +674,10 @@ window.__demoStep = (dt) => { // advance demo sim without rAF (capture mode)
   while (n-- > 0) step(H);
 };
 
-boot();
+// a boot() rejection (missing/corrupt core file, WebGL context failure) must
+// never leave a blank page: the loader shows the reason + a retry button
+boot().catch((e) => {
+  console.error('[main] boot failed:', e);
+  lfail('Không vào được game — ' + ((e && e.message) || 'lỗi không xác định') + '. Thử lại giúp bạn nhé.',
+    'The game failed to start — ' + ((e && e.message) || 'unknown error') + '. Please retry.');
+});
