@@ -2,7 +2,7 @@
 // walk/run/jump, spring orbit camera, on-foot collision, enter/exit vehicles,
 // autopilot hook for demo mode.
 import { KIT, TUN, clamp, lerp, damp, angLerp } from './00_const.js';
-import { setVehicleWorld, setKnockables, vehiclesNear, createKnockables, collideCircle, applyImpact, collideVehicleBodies } from './32_vehicles.js';
+import { setVehicleWorld, setKnockables, vehiclesNear, createKnockables, collideCircle, applyImpact, collideVehicleBodies, liveVehicles } from './32_vehicles.js';
 import { getLib } from '../world/35_chars.js';
 
 const EMPTY_INPUT = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0,
@@ -206,6 +206,63 @@ export function createPlayer(THREE, city, opts) {
   // LOI #12: camera-boom obstacle boxes for characters/props (see update() below).
   // Module-scoped so the throttled scene scan reuses the same Box3.
   let propBlocks = [], _scanBox = null;
+  // LOI #29: static-occluder index for the camera boom. City walls have
+  // colliders, but visual-only geometry (corner posts, fences, tiles) and the
+  // parked-scooter fleet do not, so solidCam cannot see them and the boom
+  // used to lerp behind them (R9 ch6m28: screen fully black). A per-frame
+  // THREE raycast against city.group costs ~15 ms (30 k instanced bricks/
+  // tiles get sphere-tested one by one), so instead world-space AABBs of
+  // city+fleet+props are indexed into an 8 m grid and the boom is clamped
+  // with segment-vs-box tests (~50 µs/frame). The index holds ONLY static
+  // content: knocked stools and _live vehicles (they move) are skipped, and
+  // traffic AI vehicles are not indexed at all — a passing bus can still
+  // briefly hide the player, accepted residual; walls/corners were the
+  // reported bug. Rebuild is a safety net for story-spawned props: every 5 s.
+  const OCC_CELL = 8;
+  let occGrid = null, occGridT = -99, _occSeen = null;
+  const rebuildOcc = (tNow) => {
+    occGridT = tNow;
+    const cells = new Map();
+    const put = (b) => {
+      const cx0 = Math.floor(b.x0 / OCC_CELL), cx1 = Math.floor(b.x1 / OCC_CELL);
+      const cz0 = Math.floor(b.z0 / OCC_CELL), cz1 = Math.floor(b.z1 / OCC_CELL);
+      for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) {
+        const k = cx * 4096 + cz;
+        let a = cells.get(k);
+        if (!a) { a = []; cells.set(k, a); }
+        a.push(b);
+      }
+    };
+    const liveSet = new Set();
+    for (const v of liveVehicles()) if (v.group) liveSet.add(v.group);
+    const bb = new THREE.Box3(), m4 = new THREE.Matrix4();
+    const walk = (o) => {
+      if (liveSet.has(o)) return;                  // spawned/driven vehicles move
+      if (knock && o === knock.group) return;      // knocked stools move
+      if (o.isInstancedMesh) {
+        const g = o.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m4);
+          m4.premultiply(o.matrixWorld);
+          bb.copy(g.boundingBox).applyMatrix4(m4);
+          if (bb.isEmpty()) continue;
+          put({ x0: bb.min.x, x1: bb.max.x, y0: bb.min.y, y1: bb.max.y, z0: bb.min.z, z1: bb.max.z });
+        }
+      } else if (o.isMesh) {
+        bb.setFromObject(o);
+        if (!bb.isEmpty())
+          put({ x0: bb.min.x, x1: bb.max.x, y0: bb.min.y, y1: bb.max.y, z0: bb.min.z, z1: bb.max.z });
+      }
+      const cs = o.children;
+      for (let i = 0; i < cs.length; i++) walk(cs[i]);
+    };
+    walk(city && city.group || new THREE.Group());
+    const ghR = (typeof window !== 'undefined' && window.GH) || null;
+    if (ghR) { walk(ghR.fleet && ghR.fleet.group || new THREE.Group());
+      walk(ghR.props && ghR.props.group || new THREE.Group()); }
+    occGrid = cells;
+  };
 
   const player = {
     group, state, ch, pchar,
@@ -375,20 +432,116 @@ export function createPlayer(THREE, city, opts) {
             safe = Math.max(lo, 0.12); break;
           }
         }
+        // LOI #29 (occlusion-aware boom): solidCam only knows colliders and
+        // the nearby character boxes, but visual-only posts / wall ends /
+        // fences and the parked-scooter fleet have NO colliders — the boom
+        // used to lerp straight through them and park the camera on the far
+        // side of a wall end (R9 ch6m28: screen fully black behind a slab).
+        // Segment-vs-box tests against the static occGrid (rebuildOcc above)
+        // clamp the camera in front of the first blocker that really occludes.
+        if (!occGrid || this.t - occGridT > 5) rebuildOcc(this.t);
+        // first hit distance along o->e (e = end point) or -1; boxes that
+        // contain the segment start are ignored (the rider's own scooter sits
+        // under/around the head; a camera already inside a blocker must not
+        // clamp itself every frame).
+        const occFirst = (ox, oy, oz, ex, ey, ez) => {
+          if (!occGrid) return -1;
+          const vx = ex - ox, vy = ey - oy, vz = ez - oz;
+          const vl = Math.sqrt(vx * vx + vy * vy + vz * vz);
+          if (vl < 1e-4) return -1;
+          if (!_occSeen) _occSeen = new Set();
+          _occSeen.clear();
+          let best = -1;
+          const n = Math.max(2, Math.ceil(vl / (OCC_CELL * 0.25)));
+          for (let s = 0; s <= n; s++) {
+            const t = s / n;
+            // same numeric key formula as put(): cx * 4096 + cz
+            const k = Math.floor((ox + vx * t) / OCC_CELL) * 4096 +
+              Math.floor((oz + vz * t) / OCC_CELL);
+            const arr = occGrid.get(k);
+            if (!arr) continue;
+            for (let i = 0; i < arr.length; i++) {
+              const b = arr[i];
+              if (_occSeen.has(b)) continue;
+              _occSeen.add(b);
+              if (ox >= b.x0 && ox <= b.x1 && oy >= b.y0 && oy <= b.y1 &&
+                  oz >= b.z0 && oz <= b.z1) continue;
+              // slab test; t0/t1 are fractions of the segment. Divide by the
+              // FULL vector (vx,vy,vz), not the unit dir: unit-dir quotients
+              // are metres and comparing them against the 0..1 fractions
+              // made every real hit look like a miss (LOI #29 first attempt).
+              let t0 = 0, t1 = 1, miss = false;
+              if (Math.abs(vx) < 1e-9) { if (ox < b.x0 || ox > b.x1) miss = true; }
+              else {
+                let a = (b.x0 - ox) / vx, c = (b.x1 - ox) / vx;
+                if (a > c) { const tm = a; a = c; c = tm; }
+                if (a > t0) t0 = a; if (c < t1) t1 = c;
+                if (t0 > t1) miss = true;
+              }
+              if (!miss) {
+                if (Math.abs(vy) < 1e-9) { if (oy < b.y0 || oy > b.y1) miss = true; }
+                else {
+                  let a = (b.y0 - oy) / vy, c = (b.y1 - oy) / vy;
+                  if (a > c) { const tm = a; a = c; c = tm; }
+                  if (a > t0) t0 = a; if (c < t1) t1 = c;
+                  if (t0 > t1) miss = true;
+                }
+              }
+              if (!miss) {
+                if (Math.abs(vz) < 1e-9) { if (oz < b.z0 || oz > b.z1) miss = true; }
+                else {
+                  let a = (b.z0 - oz) / vz, c = (b.z1 - oz) / vz;
+                  if (a > c) { const tm = a; a = c; c = tm; }
+                  if (a > t0) t0 = a; if (c < t1) t1 = c;
+                  if (t0 > t1) miss = true;
+                }
+              }
+              if (miss || t1 < 0 || t0 > 1) continue;
+              const h = Math.max(t0, 0) * vl;
+              if (best < 0 || h < best) best = h;
+            }
+          }
+          return best;
+        };
+        {
+          const dOcc = occFirst(sx, headY, sz,
+            sx - dx, headY + dy, sz - dz);
+          if (dOcc >= 0) safe = Math.min(safe, clamp((dOcc - 0.25) / this.dist, 0.12, 1));
+        }
         const px = sx - dx * safe, py = headY + dy * safe, pz = sz - dz * safe;
         if (this.snap) {
           cam.position.set(px, py, pz);
           this.lookCur.set(sx, headY - 0.1, sz);
           this.snap = false;
         } else {
-          const k = 1 - Math.exp(-7 * dt);
-          cam.position.x += (px - cam.position.x) * k;
-          cam.position.y += (py - cam.position.y) * k;
-          cam.position.z += (pz - cam.position.z) * k;
-          const k2 = 1 - Math.exp(-12 * dt);
-          this.lookCur.x += (sx - this.lookCur.x) * k2;
-          this.lookCur.y += (headY - 0.1 - this.lookCur.y) * k2;
-          this.lookCur.z += (sz - this.lookCur.z) * k2;
+          // LOI #29 corner-cut guard: the exponential lerp below moves in a
+          // straight line and ignores solids mid-flight, so rounding a corner
+          // could slice the camera through a wall end. If the direct segment
+          // from the current position to the (already occlusion-clamped)
+          // target is blocked, jump to the target instead of sliding through.
+          let jump = false;
+          {
+            const tl = Math.sqrt((px - cam.position.x) ** 2 + (py - cam.position.y) ** 2 +
+              (pz - cam.position.z) ** 2);
+            const dTr = occFirst(cam.position.x, cam.position.y, cam.position.z, px, py, pz);
+            // a hit strictly between the endpoints means the straight lerp
+            // would cross a blocker; hits right at either end are ignored so
+            // an ordinary arrival next to a wall never triggers a snap.
+            jump = dTr > 0.05 && dTr < tl - 0.05;
+          }
+          if (jump) {
+            cam.position.set(px, py, pz);
+            this.lookCur.set(sx, headY - 0.1, sz);
+          } else {
+            const k = 1 - Math.exp(-7 * dt);
+            cam.position.x += (px - cam.position.x) * k;
+            cam.position.y += (py - cam.position.y) * k;
+            cam.position.z += (pz - cam.position.z) * k;
+            const k2 = 1 - Math.exp(-12 * dt);
+            this.lookCur.x += (sx - this.lookCur.x) * k2;
+            this.lookCur.y += (headY - 0.1 - this.lookCur.y) * k2;
+            this.lookCur.z += (sz - this.lookCur.z) * k2;
+          }
         }
         }   // end of fpv/else branch (batch 2026-12-09)
         if (this.shakeT > 0 && this.shakeDur > 0) {
