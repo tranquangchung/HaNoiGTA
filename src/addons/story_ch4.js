@@ -197,7 +197,7 @@ export const SPOTS = {
     const a = -0.55;
     return { x: lake.x + Math.cos(a) * lake.rx * 1.18, z: lake.z + Math.sin(a) * lake.rz * 1.18, name: 'nhà hàng tiệc cưới' };
   },
-  // Nhà bà — đầu cầu Long Biên, phía này sông (cả nhà sang bên kia phụ con Lan bán hàng).
+  // Nhà bà — đầu cầu Long Biên, phía này sông (cả nhà sang bên kia giúp con Lan bán hàng).
   nhalan: (city, LAYOUT) => {
     const b = (city && city.pois && city.pois.longBien) || LAYOUT.longBien;
     return { x: b.x0 - 80, z: b.z + 40, name: 'nhà bà' };
@@ -859,7 +859,7 @@ function grabFish(K, st) {
 }
 function marketSpotEncounter(K, st, def) {
   st.talking = true;
-  const lines = [{ sp: 'Anh Phong', vi: 'Ê. Minh. Giờ này tao tuần tra trong chợ — em đi một mình kiểu gì thế?' }];
+  const lines = [{ sp: 'Anh Phong', vi: 'Ê, Minh. Giờ này em làm gì trong chợ một mình thế?' }];
   lines.push(st.hasFish
     ? { sp: '', vi: '(Trên tay Minh có một con cá vừa vơ ở sạp.)' }
     : { sp: '', vi: '(Tay Minh trống trơn. Chỉ có mồ hôi.)' });
@@ -893,7 +893,7 @@ function marketExcuse(K, st, def, i) {
   st.miss++;
   const bad =
     i === 0 ? { sp: 'Anh Phong', vi: '"Trong tay em có gì thế?" — Tay Minh trống trơn. Anh ghi sổ.' }
-      : i === 1 ? { sp: 'Anh Phong', vi: '"Đường ngắn? Trong chợ này, trốn gì cũng lọt hết mắt tôi." — Anh ghi sổ.' }
+      : i === 1 ? { sp: 'Anh Phong', vi: '"Đường ngắn? Trong chợ này, không trốn được mắt anh đâu." — Anh ghi sổ.' }
         : { sp: 'Anh Phong', vi: '"Im lặng cũng là một câu trả lời." — Anh ghi sổ.' };
   K.talk([bad], {
     after: () => {
@@ -1034,16 +1034,16 @@ export const CHAPTER = {
         objEn: 'Find the vendor — Dong Xuan market (Q to talk)',
       },
       intro: [
-        { sp: 'Cô bán hàng', vi: 'Tủ lạnh cũ ba mươi năm, cô bán lỗ cho cháu đó.' },
+        { sp: 'Cô bán hàng', vi: 'Tủ lạnh cũ ba mươi năm, cô bán lỗ cho cháu đấy.' },
         { sp: 'Cô bán hàng', vi: 'Nó nặng 80 cân — cháu chở chậm thôi, đừng rẽ gấp, đừng phanh gấp!' },
-        { sp: 'Minh', vi: 'Dạ, con đi từ tốn!' },
+        { sp: 'Minh', vi: 'Dạ, cháu đi từ tốn!' },
       ],
       objective: {
         vi: 'Chở tủ lạnh 80 cân từ chợ Đồng Xuân tới Hàng Bồ. Rẽ gấp hoặc phanh gấp làm thanh nghiêng tăng; đi êm thì tự hồi. Đầy thanh là đổ, mất đơn.',
         en: 'Haul the 80 kg fridge from Dong Xuan market to Hang Bo. Sharp turns and hard braking grow the tilt bar; smooth riding recovers it. Full bar = tip over = order lost.',
       },
       params: { tiltUp: 0.5, tiltBrake: 0.55, tiltKick: 0.3, tiltRec: 0.28, arriveR: 12 },
-      success: [{ sp: '', vi: 'Tủ lạnh 80 cân tới Hàng Bồ còn nguyên không trầy. Cô bán hàng mừng như thấy cháu.' }],
+      success: [{ sp: '', vi: 'Tủ lạnh 80 cân tới Hàng Bồ còn nguyên không trầy. Cô bán hàng mừng như trẩy hội.' }],
       fail: [{ sp: '', vi: 'Tủ lạnh đổ rồi. Dây chằng là dây phơi quần áo, đứt thì đứt. Thử lại — từ từ thôi!' }],
       joke: 'Tới nơi tủ còn nguyên. Mở ra: con mèo của cô bán hàng đã đi theo từ chợ.',
       captions: [
@@ -1064,11 +1064,11 @@ export const CHAPTER = {
       intro: [
         { sp: 'Thương lái', vi: 'Hai con lợn giống, từ chợ Long Biên ra nhà hàng Hàng Da.' },
         { sp: 'Thương lái', vi: 'Chúng nó biết đường về nhà lắm. Đợt quẫy tới mà em chậm chân thì chúng nó nhảy mất.' },
-        { sp: 'Minh', vi: 'Lợn mà phải giữ thế...' },
+        { sp: 'Minh', vi: 'Dạ, em giữ chặt cả hai con.' },
       ],
       objective: {
-        vi: 'Chở 2 con lợn sống từ chợ Long Biên tới nhà hàng Hàng Da. Lợn quẫy theo đợt — khi quẫy, chạy chậm hoặc giữ thẳng lái để giữ. Lợn số 2 nhảy xuống theo kịch bản (vẫn thắng). Mất cả hai con là thua.',
-        en: 'Haul 2 live pigs from Long Bien market to the Hang Da restaurant. Pigs squirm in waves — when they do, slow down or hold straight. Pig #2 jumps down on schedule (you still win). Losing both = lose.',
+        vi: 'Chở 2 con lợn sống từ chợ Long Biên tới nhà hàng Hàng Da. Lợn quẫy theo đợt — khi quẫy, chạy chậm hoặc giữ thẳng lái để giữ. Mất cả hai con là thua.',
+        en: 'Haul 2 live pigs from Long Bien market to the Hang Da restaurant. Pigs squirm in waves — when they do, slow down or hold straight. Losing both = lose.',
       },
       params: { waveGap0: 4.5, waveGap1: 7.5, waveLen: 2.8, upRate: 0.5, recRate: 0.45, scriptFrac: 0.55, arriveR: 12 },
       success: [{ sp: '', vi: 'Giao lợn cho nhà hàng Hàng Da. Người ta trả công, Minh không dám nhìn thẳng vào con lợn còn lại.' }],
@@ -1092,7 +1092,7 @@ export const CHAPTER = {
       intro: [
         { sp: 'Thợ bánh', vi: 'Bánh cưới ba tầng — chở tới nhà hàng tiệc cưới, không được run!' },
         { sp: 'Thợ bánh', vi: 'Một ổ gà cũng đủ để... ba tầng thành một tầng.' },
-        { sp: 'Minh', vi: 'Em chạy chậm nhất có thể anh.' },
+        { sp: 'Minh', vi: 'Em sẽ chạy chậm nhất có thể anh ạ.' },
       ],
       objective: {
         vi: 'Chở bánh cưới ba tầng từ Hàng Bông tới nhà hàng tiệc cưới. Ổ gà nằm trên đường: qua nhanh là mất ổn định, qua chậm hoặc tránh thì không. Hết ổn định là ba tầng thành một.',
@@ -1120,9 +1120,9 @@ export const CHAPTER = {
         objEn: 'Find the family — Long Bien bridge (Q to talk)',
       },
       intro: [
-        { sp: 'Bà', vi: 'Cháu ơi, cả nhà muốn sang bên kia cầu, phụ con Lan bán hàng bên đó. Cháu chở nổi không?' },
+        { sp: 'Bà', vi: 'Cháu ơi, cả nhà muốn sang bên kia cầu, giúp con Lan bán hàng bên đó. Cháu chở nổi không?' },
         { sp: 'Bà', vi: 'Kèm cả con chó, hai bao gạo với một cây quất. Thiếu gì cũng không được nhé.' },
-        { sp: 'Minh', vi: '...Dạ. Con chở bằng được.' },
+        { sp: 'Minh', vi: '...Dạ. Cháu chở bằng được.' },
       ],
       objective: {
         vi: 'Chở cả nhà bà qua cầu Long Biên. Mỗi người một hành vi: bà chỉ sai đường, em trai nghịch còi, chó đòi đuổi mèo, cây quất che tầm nhìn. Hết giờ là thua.',
@@ -1150,7 +1150,7 @@ export const CHAPTER = {
       intro: [
         { sp: 'Bà bán quà', vi: 'Cháu giao thúng quà sang sạp phía đông chợ nhé.' },
         { sp: 'Bà bán quà', vi: 'Mà chú CSGT hôm qua ghi sổ thằng chở 4 người 1 chó... đang đi tuần trong chợ. Đi chợ thì phải có dáng đi chợ.' },
-        { sp: 'Minh', vi: 'Con biết rồi ạ. Con đi chợ mà.' },
+        { sp: 'Minh', vi: 'Cháu biết rồi ạ. Cháu đi chợ mà.' },
       ],
       objective: {
         vi: 'Đi bộ lẻn qua chợ Đồng Xuân, tránh tầm nhìn anh Phong. Sạp hàng và đám đông che được. Bị nhìn thẳng thì vơ một con cá và chống chế — sai 3 lần là thua.',
@@ -1158,7 +1158,7 @@ export const CHAPTER = {
       },
       params: { visionR: 19, visionHalf: 0.62, patrolSpd: 2.4, maxMiss: 3, crowdR: 3.6, exitDx: 46, exitR: 9, stallR: 2.3, spotCool: 8, fishR: 2.4 },
       success: [{ sp: '', vi: 'Lẻn qua chợ mà không bị nhận ra. Thúng quà tới sạp phía đông. Anh Phong? Không thấy gì cả.' }],
-      fail: [{ sp: '', vi: 'Bị anh Phong bắt quả tang ba lần. "Thằng nhóc, ghi sổ nhé!" Thử lại — nhớ vơ con cá.' }],
+      fail: [{ sp: '', vi: 'Bị anh Phong bắt quả tang ba lần. "Ghi sổ nhé, em!" Thử lại — nhớ vơ con cá.' }],
       joke: 'Anh Phong đi ngang, Minh vơ vội con cá trên sạp: "Em đi chợ ạ." — Anh Phong nhìn con cá: "Cá này ươn." Rồi đi tiếp. Bà bán cá: "Cầm rồi thì trả tiền."',
       captions: [
         CAP('Hôm nay đi chợ, mua được con cá. Không biết vì sao mua.', '@ba_banca', 'con cá đấy 80k nhé cháu'),
