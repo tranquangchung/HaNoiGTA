@@ -232,7 +232,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(C.id === 9, 'CHAPTER.id === 9');
   ok(C.title === 'Chương 9 — Đỉnh nóc kịch trần', 'title dung: ' + C.title);
   ok(C.quote === 'Bên ngoài đổ nát hoang sơ, bên trong nội thất tiện nghi bất ngờ.', 'quote dung');
-  ok(Array.isArray(C.missions) && C.missions.length === 3, '5 nhiem vu 41-45 (hien tai: ' + C.missions.length + ')');
+  ok(Array.isArray(C.missions) && C.missions.length === 4, '5 nhiem vu 41-45 (hien tai: ' + C.missions.length + ')');
   const wantIds = ['ch9m41', 'ch9m42', 'ch9m43', 'ch9m44', 'ch9m45'];
   const wantTitles = ['Flex', 'Đất nền ven đô', 'Sinh nhật người thương', 'Người phản bội', 'Mất trắng'];
   const wantTypes = ['ch9_flex', 'ch9_land', 'ch9_gift', 'ch9_listen', 'ch9_ruin'];
@@ -262,8 +262,13 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(j43 === 'mua túi "fake 1". Người thương lật đáy túi: "Lui Vuiton à anh?"', 'joke 43 verbatim');
   const c43 = C.missions.find((m) => m.num === 43).captions;
   ok(c43[0].comments[0].text === 'Lui Vuiton 🙂 (dỗi lần 1/3)', 'caption 43 giu nguyen "(doi lan 1/3)" trong comment');
+  const j44 = C.missions.find((m) => m.num === 44).joke;
+  ok(j44 === '"Anh em mình cứ phải sống tử tế"... rồi bấm chuyển khoản.', 'joke 44 verbatim');
+  const c44 = C.missions.find((m) => m.num === 44).captions;
+  ok(c44[0].comments[0].user === '@tungxich_official' && c44[0].comments[0].text === '(đã chặn bạn)',
+    'caption 44 giu nguyen "(da chan ban)" cua tungxich');
   // SPOTS
-  ok(['dangphay', 'bandatsodo', 'chuabinh'].every((k) => typeof mod.SPOTS[k] === 'function'), 'SPOTS co dangphay + bandatsodo + chuabinh');
+  ok(['dangphay', 'bandatsodo', 'chuabinh', 'nghelo'].every((k) => typeof mod.SPOTS[k] === 'function'), 'SPOTS co dangphay + bandatsodo + chuabinh + nghelo');
   const W0 = makeWorld();
   const ds = mod.SPOTS.dangphay(W0.city, W0.LAYOUT);
   const lk = W0.LAYOUT.lake;
@@ -283,6 +288,13 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   W0c.city.pois.oqCenter = { x: 600, z: -340 };
   const cs2 = mod.SPOTS.chuabinh(W0c.city, W0c.LAYOUT);
   ok(cs2.x === 700 && cs2.z === -370, 'SPOTS.chuabinh uu tien city.pois.oqCenter');
+  const ns = mod.SPOTS.nghelo(W0.city, W0.LAYOUT);
+  ok(ns.x === 519 && ns.z === -279 && ns.name === 'quán hẻm',
+    'SPOTS.nghelo = pois.oqCenter(599,-339) lech (-80,+60)');
+  const W0d = makeWorld();
+  W0d.city.pois.oqCenter = { x: 590, z: -330 };
+  const ns2 = mod.SPOTS.nghelo(W0d.city, W0d.LAYOUT);
+  ok(ns2.x === 510 && ns2.z === -270, 'SPOTS.nghelo uu tien city.pois.oqCenter');
 }
 
 // ==================================================================
@@ -587,6 +599,80 @@ section('3d. mission 43 — LOSE (hết 180s không mua được quà)');
   ok(W.cur.hud(st, W.def, false).bar === 0, 'hud bar về 0 khi thua');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0, 'end() sau khi thua: vẫn dọn sạch');
+}
+
+// ==================================================================
+section('4. mission 44 — Người phản bội: WIN (đi bộ nấp sau quán, nghe đủ 4s)');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.nghelo(W.city, W.LAYOUT);
+  const st = begin(W, 'ch9_listen', spot);
+  const P = W.def.params;
+  ok(P.time === 150 && st.time === 150, 'time = 150s');
+  ok(st.hold === 0 && st.seen === 0, 'hold/seen ban đầu = 0');
+  // q = spot+(34,18) = (553,-261); eave = NAM quán; Tùng Xích = BẮC quán
+  ok(st.q.x === 553 && st.q.z === -261, 'quán hẻm (dryPoint) = spot+(34,18)');
+  ok(st.eave.z - st.q.z > 0 && st.tung.z - st.q.z < 0, 'điểm nghe ở NAM quán, Tùng Xích ở BẮC quán');
+  ok(st.watches.length === 2, '2 tên canh đường tuần tra');
+  ok(W.props.length === 4, 'NPC Lan + Tùng Xích + 2 tên canh (geometry mới => K.addProp)');
+  ok(st.mine.length === 1, 'quán (shared geometry) nằm trong st.mine');
+  ok(W.beacons.length === 1 && W.beacons[0].color === W.KIT.uiGold, 'beacon vàng tại điểm nghe lén');
+  ok(hasToast(W, 'hai đứa tuần tra') || hasToast(W, 'tuần tra'), 'init toast nhắc tuần tra');
+  // trên xe tới điểm nghe => "máy to quá", hold không tăng
+  driveTo(W, st.eave.x, st.eave.z);
+  ticks(W, 5);
+  ok(hasToast(W, 'Tiếng máy xe nổ to quá'), 'trên xe tới điểm nghe => toast máy to, không nghe được');
+  ok(st.hold === 0, 'trên xe hold không tăng');
+  ok(hasToast(W, 'chị Hằng'), 'gag điện thoại Tùng Xích khi tới gần (26m)');
+  // xuống xe, đứng im sau quán => hold tăng, không bị thấy
+  setRide(W, false);
+  ticks(W, 30); // 3.0s
+  ok(st.hold > 2.9 && st.hold < 3.1, 'đi bộ giữ 3s => hold ~3.0 (thuc te ' + st.hold.toFixed(2) + ')');
+  ok(st.seen === 0, 'nấp sau quán 3s khong bi thấy (quán chắn tầm nhìn + ngoài góc nhìn)');
+  ticks(W, 15); // => hold >= 4
+  ok(W.result === 'win', 'giữ đủ 4s => WIN');
+  ok(W.succeedPre == null && W.succeedOpts == null, 'succeed không cần pre/opts');
+  ok(hasToast(W, '"Anh em mình cứ phải sống tử tế"... rồi bấm chuyển khoản.'), 'toast verbatim câu "sống tử tế"');
+  ok(hasToast(W, '50.000.000đ — tiền của chị Hằng'), 'toast chuyển khoản 50tr của chị Hằng');
+  const h = W.cur.hud(st, W.def, false);
+  ok(h.bar === 1, 'hud bar = hold/holdNeed = 1');
+  ok(h.prog.includes('giữ 4.0/4s') && h.prog.includes('bị thấy 0/3'), 'hud VI: giữ + bị thấy');
+  const hen = W.cur.hud(st, W.def, true);
+  ok(hen.prog.includes('hold 4.0/4s') && hen.prog.includes('seen 0/3'), 'hud EN: hold + seen');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0, 'end() sau khi WIN: dọn sạch st.mine');
+}
+
+section('4b. mission 44 — LOSE (bị tên canh đường nhìn thấy 3 lần)');
+{
+  const W = makeWorld({ onFoot: true });
+  const spot = mod.SPOTS.nghelo(W.city, W.LAYOUT);
+  const st = begin(W, 'ch9_listen', spot);
+  // đứng đúng tuyến tuần tra phía bắc, ngay tầm mắt tên đang đi tới
+  driveTo(W, st.q.x + 2, st.q.z - 8);
+  ticks(W, 1);
+  ok(st.seen === 1, 'lần đầu bị thấy => seen = 1');
+  ok(hasToast(W, 'Bị tên canh đường nhìn thấy! (1/3)'), 'toast đỏ seen 1/3');
+  ok(W.result == null, 'seen 1 chưa thua');
+  ticks(W, 120); // cooldown 6s + chu kỳ tuần tra (~9.1s/lượt) => seen 2
+  ok(st.seen >= 2, 'sau cooldown + tuần tra => seen >= 2 (thuc te ' + st.seen + ')');
+  ticks(W, 120); // lượt tuần tra kế tiếp => seen 3 => LOSE (~18.1s)
+  ok(W.result === 'lose' && st.seen === 3, 'bị thấy đủ 3 lần => LOSE');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0, 'end() sau khi thua: vẫn dọn sạch');
+}
+
+section('4c. mission 44 — LOSE (hết 150s không nghe được)');
+{
+  const W = makeWorld({ onFoot: true });
+  const spot = mod.SPOTS.nghelo(W.city, W.LAYOUT);
+  const st = begin(W, 'ch9_listen', spot);
+  st.time = 0.15;
+  ticks(W, 3);
+  ok(W.result === 'lose' && st.time === 0, 'hết giờ => LOSE, timer về 0');
+  ok(W.cur.hud(st, W.def, false).bar === 0, 'hud bar = 0 khi thua');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0, 'end() dọn sạch');
 }
 
 // ==================================================================
