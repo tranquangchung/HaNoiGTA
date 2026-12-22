@@ -69,9 +69,22 @@ function makeWorld(opts = {}) {
     },
     groundY: () => 0,
     waterAt: () => false,
+    // Mạng đường tối giản cho test ổ gà (SUA_Q3_V1 muc 3): chuỗi 11 node
+    // A(600,-300) -> M(626.3,-262.8) -> B(670,-250), dài ~91.09 m.
+    roads: (() => {
+      const A = { x: 600, z: -300 }, B = { x: 670, z: -250 }, M = { x: 626.3, z: -262.8 };
+      const nodes = [{ ...A, type: 'p' }];
+      for (const t of [0.2, 0.4, 0.6, 0.8]) nodes.push({ x: A.x + (M.x - A.x) * t, z: A.z + (M.z - A.z) * t, type: 'p' });
+      nodes.push({ ...M, type: 'p' });
+      for (const t of [0.2, 0.4, 0.6, 0.8]) nodes.push({ x: M.x + (B.x - M.x) * t, z: M.z + (B.z - M.z) * t, type: 'p' });
+      nodes.push({ ...B, type: 'p' });
+      const edges = [];
+      for (let i = 0; i < nodes.length - 1; i++) edges.push({ a: i, b: i + 1, kind: 'street', w: 7 });
+      return { nodes, edges };
+    })(),
   };
   const LAYOUT = {
-    lake: { x: 0, z: 0, rx: 250, rz: 210 },
+    lake: { x: 0, z: 0, rx: 250, rz: 210, ...(opts.lake || {}) },
     oq: { x0: 320, z0: -618, x1: 878, z1: -60 },
     river: { x0: 980, x1: 1320 },
     longBien: { z: -160, x0: 900, x1: 1420 },
@@ -383,10 +396,13 @@ section('2b. mission 17 — LOE (mat ca hai con)');
 section('3. mission 18 — bánh cưới ba tầng: WIN + on ga chi anh huong khi nhanh');
 {
   const W = makeWorld();
-  const spot = mod.SPOTS.hangbong(W.city, W.LAYOUT);
+  // Spot dat dung node A(600,-300) cua roads fixture. start/dest cung node
+  // => roadRoute null => fallback duong thang: section nay kiem co che on ga;
+  // con duong that + khoang cach >= 12 m de section 3c.
+  const spot = { x: 600, z: -300, name: 'diem test on ga' };
   const st = begin(W, 'ch4_cake', spot);
   ok(st.holes.length === 7, '7 on ga duoc dat lam prop');
-  ok(st.holes.every((h) => Number.isFinite(h.x) && Number.isFinite(h.z)), 'toa do on ga hop le (dry+snap)');
+  ok(st.holes.every((h) => Number.isFinite(h.x) && Number.isFinite(h.z)), 'toa do on ga hop le (dry, huong duong)');
   ok(W.beacons.length === 1, 'beacon den nha hàng');
   setRide(W, true);
   driveTo(W, spot.x, spot.z, 5);
@@ -412,7 +428,7 @@ section('3. mission 18 — bánh cưới ba tầng: WIN + on ga chi anh huong kh
 section('3b. mission 18 — LOE (stab ve 0) + impact loss');
 {
   const W = makeWorld();
-  const st = begin(W, 'ch4_cake', mod.SPOTS.hangbong(W.city, W.LAYOUT));
+  const st = begin(W, 'ch4_cake', { x: 600, z: -300, name: 'diem test on ga' });
   setRide(W, true);
   for (let k = 0; k < 3; k++) {
     st.holes[0].cool = 0;
@@ -424,7 +440,7 @@ section('3b. mission 18 — LOE (stab ve 0) + impact loss');
   W.cur.end(st, W.def, W.K);
   // impact loss
   const W2 = makeWorld();
-  const st2 = begin(W2, 'ch4_cake', mod.SPOTS.hangbong(W2.city, W2.LAYOUT));
+  const st2 = begin(W2, 'ch4_cake', { x: 600, z: -300, name: 'diem test on ga' });
   setRide(W2, true);
   W2.ctx.state.impact = { t: 3 };
   W2.cur.tick(0.1, st2, W2.def, W2.K);
@@ -441,6 +457,39 @@ section('3b. mission 18 — LOE (stab ve 0) + impact loss');
   W3.cur.tick(0.1, st3, W3.def, W3.K);
   ok(Math.abs(st3.stab - 0.85) < 1e-9 && st3.tiers === 1, 'impact MOI: stab -0.15, tiers +1');
   W3.cur.end(st3, W3.def, W3.K);
+}
+
+// ==================================================================
+section('3c. mission 18 — on ga theo duong that, cách nhau >= 12 m (SUA muc 3)');
+{
+  // World ri: ho be de nhadahang dung EXACT tai node B(670,-250); spot = A
+  // => duong di BFS qua toan chuoi 11 node (~91.09 m, re uon tai M).
+  const ang = -0.55, rx = 25, rz = 19;
+  const W = makeWorld({ lake: { x: 670 - Math.cos(ang) * rx * 1.18, z: -250 - Math.sin(ang) * rz * 1.18, rx, rz } });
+  const st = begin(W, 'ch4_cake', { x: 600, z: -300, name: 'A' });
+  ok(st.holes.length === 7, 'duong 91 m du dai de du 7 on ga >= 12 m (khong bi bo on)');
+  let minGap = Infinity;
+  for (let i = 0; i < st.holes.length; i++) {
+    for (let j = i + 1; j < st.holes.length; j++) {
+      minGap = Math.min(minGap, Math.hypot(st.holes[i].x - st.holes[j].x, st.holes[i].z - st.holes[j].z));
+    }
+  }
+  ok(minGap >= 12 - 1e-6, 'khong cap on ga nao gan hon 12 m (min gap = ' + minGap.toFixed(2) + ' m)');
+  // moi on ga nam sat mot doan duong trong roads (lech ngang lat = 2.6 m)
+  const dSeg = (p, a, b) => {
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const L2 = dx * dx + dz * dz || 1e-9;
+    let t = ((p.x - a.x) * dx + (p.z - a.z) * dz) / L2;
+    t = t < 0 ? 0 : (t > 1 ? 1 : t);
+    return Math.hypot(p.x - (a.x + dx * t), p.z - (a.z + dz * t));
+  };
+  const R = W.city.roads;
+  const worst = Math.max(...st.holes.map((h) => Math.min(...R.edges.map((e) => dSeg(h, R.nodes[e.a], R.nodes[e.b])))));
+  ok(worst <= 2.6 + 0.8, 'moi on ga nam tren duong that (on ga xa segment nhat = ' + worst.toFixed(2) + ' m)');
+  // loi snap node cu: nhieu on trung nhau tren cung mot node => lose tuc thi
+  const uniq = new Set(st.holes.map((h) => h.x.toFixed(3) + ',' + h.z.toFixed(3)));
+  ok(uniq.size === st.holes.length, 'khong co hai on ga trung nhau');
+  W.cur.end(st, W.def, W.K);
 }
 
 // ==================================================================

@@ -64,7 +64,6 @@ function clearMine(st) {
 
 // ------------------------------------------------------------------ toán học nhỏ
 function dpt(a, b) { return Math.hypot(b.x - a.x, b.z - a.z); }
-function lerpPt(a, b, t) { return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }; }
 // Point A→B vuông góc với AB, dài len (bên trái hoặc phải tuỳ dấu).
 function perpPt(a, b, len) {
   const dx = b.x - a.x, dz = b.z - a.z;
@@ -93,6 +92,45 @@ function groundAt(K, x, z) {
   let y = 0;
   try { if (K.ctx.city && K.ctx.city.groundY) y = K.ctx.city.groundY(x, z) || 0; } catch (e) { y = 0; }
   return y;
+}
+// Đường đi a→b theo mạng đường thật (city.roads): node gần nhất của mỗi đầu,
+// BFS theo edges, trả polyline các node ở giữa. Không roads / không tới được
+// => null — nơi gọi tự quyết định fallback (SUA_Q3_V1 muc 3).
+function roadRoute(K, a, b) {
+  const R = K.ctx.city && K.ctx.city.roads;
+  if (!R || !R.nodes || !R.nodes.length || !R.edges || !R.edges.length) return null;
+  let ia = -1, ib = -1, da = Infinity, db = Infinity;
+  for (let i = 0; i < R.nodes.length; i++) {
+    const n = R.nodes[i];
+    const na = dpt(a, n), nb = dpt(b, n);
+    if (na < da) { da = na; ia = i; }
+    if (nb < db) { db = nb; ib = i; }
+  }
+  if (ia < 0 || ib < 0 || ia === ib) return null;
+  const adj = new Map();
+  for (const e of R.edges) {
+    if (!adj.has(e.a)) adj.set(e.a, []);
+    if (!adj.has(e.b)) adj.set(e.b, []);
+    adj.get(e.a).push(e.b);
+    adj.get(e.b).push(e.a);
+  }
+  const prev = new Map();
+  const seen = new Set([ia]);
+  const q = [ia];
+  for (let qi = 0; qi < q.length; qi++) {
+    for (const nx of (adj.get(q[qi]) || [])) {
+      if (seen.has(nx)) continue;
+      seen.add(nx);
+      prev.set(nx, q[qi]);
+      if (nx === ib) {
+        const path = [];
+        for (let c = ib; c !== undefined; c = prev.get(c)) path.push({ x: R.nodes[c].x, z: R.nodes[c].z });
+        return path.reverse();
+      }
+      q.push(nx);
+    }
+  }
+  return null;
 }
 
 // ------------------------------------------------------------------ xe & hàng
@@ -402,22 +440,49 @@ function initCake(st, def, spot, K) {
   st.cargo = cab;
   st.parked = K.makeParkedScooter(K.KIT.scooter[2]);
   K.addProp(st.parked, p0.x + 1.4, p0.z + 0.4);
-  // ổ gà: xen kẽ hai bên lề — tránh được, nhưng qua nhanh là mất ổn định
+  // Ổ gà (SUA_Q3_V1 muc 3): đặt DỌC THEO ĐƯỜNG THẬT (city.roads) từ điểm
+  // nhận tới điểm đến, cùng một bên lề, cách nhau tối thiểu 12 m — luôn còn
+  // một làn tránh. KHÔNG snapPoint cho ổ gà: snap về node gần nhất làm mất
+  // offset ngang và dồn nhiều ổ chồng lên nhau (3 ổ cùng node = lose tức thì).
   st.holes = [];
-  for (let i = 0; i < P.holes; i++) {
-    const f = P.f0 + (P.f1 - P.f0) * (i / (P.holes - 1));
-    const base = lerpPt(st.start, st.dest, f);
-    const side = i % 2 ? 1 : -1;
-    const dx = st.dest.x - st.start.x, dz = st.dest.z - st.start.z;
-    const L = Math.hypot(dx, dz) || 1e-6;
-    const hx = base.x + (-dz / L) * P.lat * side;
-    const hz = base.z + (dx / L) * P.lat * side;
-    const dp = K.dryPoint(hx, hz);
-    const pt = K.snapPoint(dp.x, dp.z);
-    const hole = cylM(K, 0x23262c, 2.4, 0.1, pt.x, groundAt(K, pt.x, pt.z) + 0.03, pt.z);
-    K.ctx.scene.add(hole);
-    st.mine.push(hole);
-    st.holes.push({ x: pt.x, z: pt.z, cool: 0 });
+  const MIN_GAP = 12; // mét — khoảng cách tối thiểu giữa hai ổ gà
+  let route = roadRoute(K, st.start, st.dest);
+  if (!route || route.length < 2) route = [st.start, { x: st.dest.x, z: st.dest.z }];
+  const segs = [];
+  let total = 0;
+  for (let i = 0; i < route.length - 1; i++) {
+    const a = route[i], b = route[i + 1];
+    const L = dpt(a, b);
+    if (L <= 0) continue;
+    segs.push({ ax: a.x, az: a.z, dx: (b.x - a.x) / L, dz: (b.z - a.z) / L, len: L, s0: total });
+    total += L;
+  }
+  const at = (s) => {
+    // điểm trên polyline tại cung s, lệch P.lat sang MỘT phía vuông góc đoạn chứa nó
+    let g = segs[segs.length - 1];
+    for (const sg of segs) { if (s < sg.s0 + sg.len) { g = sg; break; } }
+    const t = K.clamp(s - g.s0, 0, g.len);
+    return K.dryPoint(g.ax + g.dx * t - g.dz * P.lat, g.az + g.dz * t + g.dx * P.lat);
+  };
+  if (total > 0) {
+    for (let i = 0; i < P.holes; i++) {
+      const f = P.f0 + (P.f1 - P.f0) * (i / (P.holes - 1));
+      let s = total * f;
+      // đẩy dịch về phía trước tới khi cách MỌI ổ đã đặt >= MIN_GAP
+      let guard = 0;
+      while (s < total && guard++ < 800) {
+        const p = at(s);
+        if (st.holes.every((h) => dpt(p, h) >= MIN_GAP)) break;
+        s += 0.25;
+      }
+      const pt = at(Math.min(s, total));
+      // hết tuyến mà vẫn sát ổ trước: bỏ ổ này — thà ít ổ còn hơn chồng ổ
+      if (st.holes.some((h) => dpt(pt, h) < MIN_GAP)) continue;
+      const hole = cylM(K, 0x23262c, 2.4, 0.1, pt.x, groundAt(K, pt.x, pt.z) + 0.03, pt.z);
+      K.ctx.scene.add(hole);
+      st.mine.push(hole);
+      st.holes.push({ x: pt.x, z: pt.z, cool: 0 });
+    }
   }
   K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 22 }]);
 }
