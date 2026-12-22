@@ -363,7 +363,7 @@ export function applyImpact(ctx, ps, info) {
   }
   // police heat rises on fast / reckless collisions (running someone over = worst)
   if (ctx.police && typeof ctx.police.addHeat === 'function' && speed > 5) {
-    ctx.police.addHeat(clamp((speed - 5) * (kind === 'ped' ? 0.12 : 0.05), 0.02, 0.7));
+    ctx.police.addHeat(clamp((speed - 5) * (kind === 'ped' ? 0.12 : 0.05), 0.02, 0.7), { ped: kind === 'ped' });
   }
   // crash sound (impact sounds only)
   if (ctx.audio && typeof ctx.audio.impact === 'function' && speed > 2) {

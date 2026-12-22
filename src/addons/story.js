@@ -726,6 +726,8 @@ export function create(ctx) {
   function cleanupMission() {
     // end() của type chương: dọn những gì nó tự tạo ngoài K.addProp.
     // Mọi đường kết thúc nhiệm vụ (thắng / thua / reset / start mission khác) đều qua đây.
+    // LOI #48: trả cảnh sát về mức thường (cổng mở trong startMission cho num<=2).
+    if (ctx.police) { ctx.police.heatCap = 3; ctx.police.chaseGate = null; }
     const T = cur && TYPES ? TYPES[cur.def.type] : null;
     if (T && typeof T.end === 'function') {
       try { T.end(cur.st, cur.def, K); } catch (e) { /* dọn dẹp không bao giờ được làm kẹt game */ }
@@ -876,6 +878,11 @@ export function create(ctx) {
     else if (def.type === 'taxi_chain5') initChain(st, def, spot);
     else { toast('Loại nhiệm vụ chưa hỗ trợ', 'Unsupported mission type', '#ff4d6d'); failToIdle(); return; }
     if (cur) toast('Nhiệm vụ: ' + plainTitle(def.title), 'Mission: ' + plainTitle(def.title), '#ffd166');
+    // LOI #48: nhiệm vụ 1–2 cho người mới — nhiệt tối đa 1 sao, không có xe
+    // cảnh sát đuổi trừ khi người chơi thực sự tông người (cleanupMission đóng cổng).
+    if (cur && def.num <= 2 && ctx.police) {
+      ctx.police.heatCap = 1; ctx.police.chaseGate = 'ped'; ctx.police.clear();
+    }
   }
 
   // ---- 1. bread: giao 3 bánh mì, thanh độ nóng tụt ----
