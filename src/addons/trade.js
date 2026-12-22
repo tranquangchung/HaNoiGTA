@@ -194,10 +194,20 @@ export function create(ctx) {
   }
 
   // ------------------------------------------------------------ pawn shop
+  // item 3 (2026-12-22): spontaneous trade toasts stay silent during story
+  // missions — no new gold-thief chase starts, an active chase freezes quietly
+  // (same pattern as events.js item 18), the night-gold warning and the morning
+  // pawn tick are deferred until the story ends. Shop-UI feedback the player
+  // triggers (buy/sell/pawn inside the panel) still toasts as usual.
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
   // fair value of one unit (what the pawnbroker appraises): market price or base x condition
   const fairUnit = (g, cond = 1) => (GOODS[g].market ? mktUnit(g) : GOODS[g].base * cond);
   const loanUnit = (g, cond) => r1k(fairUnit(g, cond) * PAWN.loan);
   function pawnDayTick() {
+    // item 3: defer the whole morning tick during a story mission — the expired-
+    // ticket toast must not interrupt, and forfeiting goods silently would be
+    // worse; the next tick (after the story) processes it.
+    if (storyOn()) return;
     // expired tickets -> forfeited into the shop's sale stock
     const keep = [];
     for (const t of S.tickets) {
@@ -619,6 +629,9 @@ export function create(ctx) {
   let rob = null;
   const goldQty = () => (S.inv.vang_sjc ? S.inv.vang_sjc.q : 0) + (S.inv.vang_nhan ? S.inv.vang_nhan.q : 0);
   function maybeRob() {
+    // item 3: no NEW thief while a story mission runs — the night stays unspoiled
+    // (S.robbedDay is not consumed, so the night can still produce a chase later)
+    if (storyOn()) return;
     const ps = pstate();
     if (!ps || ps.dead || rob || goldQty() <= 0) return;
     if ((ctx.night || 0) < 0.55) return;
@@ -647,6 +660,10 @@ export function create(ctx) {
   function updateRob(h) {
     const ps = pstate();
     if (!rob) return;
+    // item 3: quiet hold — a chase that was already running when the story
+    // mission started freezes (thug parked, timer stopped) instead of stealing
+    // gold or firing escape toasts mid-mission; it resumes when the story ends.
+    if (storyOn()) return;
     if (!ps || ps.dead || goldQty() <= 0) { endRob('none'); return; }
     rob.t += h;
     rob.sp = Math.min(15.5, rob.sp + 1.6 * h);       // scooter at full throttle can outrun him
@@ -1012,8 +1029,9 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
       endRob('none');
     }
     wasDead = !!(ps && ps.dead);
-    // gold-at-night warning once per evening
-    if (goldQty() > 0 && (ctx.night || 0) > 0.45 && S.warnDay !== S.day) {
+    // gold-at-night warning once per evening (item 3: deferred during a story
+    // mission — warnDay is not consumed, so the warning still comes after it)
+    if (goldQty() > 0 && (ctx.night || 0) > 0.45 && S.warnDay !== S.day && !storyOn()) {
       S.warnDay = S.day; dirty = true;
       toast('Trời tối — mang vàng đi đêm dễ bị cướp, đi ô tô an toàn hơn',
         'Night falls — carrying gold invites thieves; a car is safer', '#ffd24a');

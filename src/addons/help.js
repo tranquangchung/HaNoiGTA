@@ -146,6 +146,12 @@ export function create(ctx) {
     },
     update(h) {
       if (!ctx.state.started) return;
+      // item 3 (2026-12-22): feature-ad toasts stay silent during story missions
+      // and are NOT consumed — playT pauses too, so the tips spread over
+      // non-story playtime and show up after the story instead of interrupting.
+      let storyOn = false;
+      try { storyOn = !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { storyOn = false; }
+      if (storyOn) return;
       playT += h;
       for (const t of TIPS) {
         if (seen[t.id] || playT < t.at) continue;
