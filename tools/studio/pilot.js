@@ -76,6 +76,9 @@ const Pl = window.PILOT = { st, tap, hold, relAll, pos, drive, beacons, route, l
       else if (f.phase === 'idle' && f.giverPos) { const p = pos(), d = Math.hypot(p.x - f.giverPos.x, p.z - f.giverPos.z); if (f.nearGiver) { relAll(); tap('KeyQ'); } else if (veh() && d < 9) { hold('KeyW', 0); hold('KeyA', 0); hold('KeyD', 0); hold('Space', 1); if (p.s < 0.8) { hold('Space', 0); Pl.tapE(); } } else { hold('Space', 0); if (!veh() && d > 25) Pl.mount(); else drive(f.giverPos, 9, 2); } }
       if (!Pl.hooked) { Pl.hooked = true; const h = G().hud, t0 = h.toast; h.toast = function (vi, en, c) { Pl.trace.push('  [' + (Pl.simT || 0).toFixed(0) + 's] TOAST ' + vi); return t0.apply(this, arguments); }; }
       window.__step(1 / 60); sim += 1 / 60; o.sim = Pl.simT = sim;
+      // chunk knob (studio): hand control back mid-mission so the harness can
+      // snapshot short missions that would otherwise finish inside one call
+      if (o.chunk && sim >= o.chunk) return { r: 'MORE', sim };
       if (f.phase === 'active' && sim >= (Pl.nextT || 0)) { Pl.nextT = sim + 3; const p = pos(), b = beacons(), e = document.getElementById('st-panel'), s = D.state() || {}; delete s.type; Pl.trace.push(sim.toFixed(0) + 's (' + p.x.toFixed(0) + ',' + p.z.toFixed(0) + ') v' + p.s.toFixed(1) + (veh() ? '' : ' foot') + ' tgt ' + (b.length ? Math.min(...b.map((q) => Math.hypot(q.x - p.x, q.z - p.z))).toFixed(0) + 'm/' + b.length : '-') + ' ' + JSON.stringify(s, (k, v) => typeof v === 'number' ? +v.toFixed(2) : v).slice(0, 260)); }
       if (sim > (o.T || 600)) return { r: 'TIMEOUT', sim };
     }
