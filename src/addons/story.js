@@ -188,14 +188,256 @@ export function create(ctx) {
     return g;
   }
   const beacons = [];
-  function setBeacon(list) { // list: [{x,z,color,h}]
+  const beaconInfo = []; // LOI #40: thông tin song song {x,z,color,h,label,guide} — nguồn đích duy nhất của lớp dẫn đường
+  function setBeacon(list) { // list: [{x,z,color,h,label?,guide?}]
     for (const b of beacons) dropProp(b);
     beacons.length = 0;
+    beaconInfo.length = 0;
     for (const d of (list || [])) {
       const b = makeBeacon(d.color != null ? d.color : KIT.uiGold, d.h);
       addProp(b, d.x, d.z);
       beacons.push(b);
+      beaconInfo.push({
+        x: d.x, z: d.z, color: d.color != null ? d.color : KIT.uiGold, h: d.h,
+        label: d.label || '', guide: d.guide !== false,
+      });
     }
+  }
+
+  // ---------------- LOI #40 (2026-12-22): dẫn đường tới đích (Q2B.md) ----------------
+  // Mọi nhiệm vụ dùng CHUNG một nguồn đích: beaconInfo[0] (đặt qua setBeacon). Khung tự
+  // đọc và vẽ — sao nhấp nháy + tuyến đường theo đường phố thật trên minimap/bản đồ lớn,
+  // mark trên màn hình khi đích trong khung nhìn (tên + số mét), mũi tên mép màn hình khi
+  // ngoài khung — không cần sửa từng nhiệm vụ. Hai loại trừ có chủ đích:
+  //   • cảnh mù tìm đường (sương dày): fog.density > 0.008 → tắt dẫn đường
+  //   • type khai báo guideOff(st) → tắt theo giai đoạn (ch4_family 'ba_wrong' cố tình
+  //     chỉ sai đường làm trò cười — hook vá vào registry ở story_data.js, không đụng story_ch4.js)
+  let destOn = false, destX = 0, destZ = 0, destY = 0, destD = 0, destInView = false;
+  let destLabel = '', destColor = 0xffd166;
+  let routePts = null, routeN = 0, routeMs = 0;
+  let routePX = 1e9, routePZ = 1e9, routeDX = 1e9, routeDZ = 1e9, routeAt = -1e9;
+  let clock = 0;
+  const cssCol = (n) => '#' + ((n >>> 0) & 0xffffff).toString(16).padStart(6, '0');
+  const fmtDist = (d) => (d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m');
+  function fogBlind() {
+    try { return !!(ctx.scene && ctx.scene.fog && ctx.scene.fog.density > 0.008); } catch (e) { return false; }
+  }
+  function guideOff() {
+    try {
+      if (!cur || !TYPES) return false;
+      const T = TYPES[cur.def.type];
+      return !!(T && typeof T.guideOff === 'function' && T.guideOff(cur.st));
+    } catch (e) { return false; }
+  }
+  // tên phố gần đích nhất (fallback khi beacon không có label sẵn) — cache một lần
+  let nameCache = null;
+  function nearName(x, z) {
+    try {
+      if (!nameCache) {
+        nameCache = [];
+        const keys = ['hangbo', 'hangma', 'hangda', 'nguyenhuuhan', 'holuom', 'longbien'];
+        if (SPOTS) keys.push(...Object.keys(SPOTS));
+        for (const k of keys) {
+          try {
+            const s = resolveSpot(k);
+            if (s && s.name) nameCache.push({ x: s.x, z: s.z, name: s.name });
+          } catch (e) { /* spot lỗi → bỏ qua */ }
+        }
+      }
+      let best = '', bd = 350;
+      for (const n of nameCache) {
+        const d = Math.hypot(n.x - x, n.z - z);
+        if (d < bd) { bd = d; best = n.name; }
+      }
+      return best;
+    } catch (e) { return ''; }
+  }
+  // A* trên đồ thị đường thật (roadAdj) — buffer typed-array tái sử dụng, heap nhị phân,
+  // cap ~40k pop rồi rơi về tuyến thẳng. Gọi bị throttle ở destTick (đổi đích >0.5 m
+  // hoặc ≥0.4 s VÀ đã đi >16 m) → tối đa vài lần/giây, ms đo vào routeMs.
+  let rb = null;
+  function roadRoute(ax, az, bx, bz) {
+    const R = ctx.city && ctx.city.roads;
+    const G = roadAdj();
+    if (!R || !G || !R.nodes || !R.nodes.length) return null;
+    const t0 = performance.now();
+    try {
+      const N = R.nodes, n = N.length;
+      const sn = R.nearest(ax, az), tn = R.nearest(bx, bz);
+      const s = sn && sn.node != null ? (typeof sn.node === 'number' ? sn.node : G.idx.get(sn.node)) : null;
+      const t = tn && tn.node != null ? (typeof tn.node === 'number' ? tn.node : G.idx.get(tn.node)) : null;
+      if (s == null || t == null) return null;
+      if (!rb || rb.n !== n) {
+        rb = { n, g: new Float64Array(n), from: new Int32Array(n), closed: new Uint8Array(n),
+          heap: new Int32Array(n + 1), hf: new Float64Array(n + 1) };
+      }
+      const g = rb.g, from = rb.from, closed = rb.closed, heap = rb.heap, hf = rb.hf;
+      g.fill(1e18); closed.fill(0); from.fill(-1);
+      const tx = N[t].x, tz = N[t].z;
+      let hn = 0;
+      const hv = (i) => g[i] + Math.hypot(N[i].x - tx, N[i].z - tz);
+      const push = (i) => {
+        let k = ++hn; heap[k] = i; hf[k] = hv(i);
+        while (k > 1) {
+          const p = k >> 1; if (hf[p] <= hf[k]) break;
+          const ti = heap[p]; heap[p] = heap[k]; heap[k] = ti;
+          const tf = hf[p]; hf[p] = hf[k]; hf[k] = tf; k = p;
+        }
+      };
+      const pop = () => {
+        const top = heap[1];
+        heap[1] = heap[hn]; hf[1] = hf[hn]; hn--;
+        let k = 1;
+        for (;;) {
+          const l = k << 1, r = l + 1; let m = k;
+          if (l <= hn && hf[l] < hf[m]) m = l;
+          if (r <= hn && hf[r] < hf[m]) m = r;
+          if (m === k) break;
+          const ti = heap[m]; heap[m] = heap[k]; heap[k] = ti;
+          const tf = hf[m]; hf[m] = hf[k]; hf[k] = tf; k = m;
+        }
+        return top;
+      };
+      g[s] = 0; push(s);
+      let found = s === t, pops = 0;
+      while (hn > 0 && pops < 40000 && !found) {
+        const u = pop(); pops++;
+        if (closed[u]) continue;
+        closed[u] = 1;
+        if (u === t) { found = true; break; }
+        const list = G.adj[u], nu = N[u];
+        for (let i = 0; i < list.length; i++) {
+          const v = list[i];
+          if (closed[v]) continue;
+          const nv = N[v];
+          const ng = g[u] + Math.hypot(nv.x - nu.x, nv.z - nu.z);
+          if (ng < g[v]) { g[v] = ng; from[v] = u; push(v); }
+        }
+      }
+      if (!found) return null;
+      const pts = [{ x: ax, z: az }];
+      if (s !== t) {
+        for (let u = t; u >= 0 && u !== s; u = from[u]) pts.push({ x: N[u].x, z: N[u].z });
+        pts.push({ x: N[s].x, z: N[s].z });
+        pts.reverse();
+      }
+      pts.push({ x: bx, z: bz });
+      routeMs = performance.now() - t0;
+      return pts;
+    } catch (e) { routeMs = performance.now() - t0; return null; }
+  }
+  function destTick(h) {
+    clock += h;
+    destOn = false;
+    const live = (phase === 'active' && !!cur && !pDead()) ||
+      (phase === 'idle' && !!giverDef && !!giverSpot && !pDead());
+    if (!live) return hideDestLabel();
+    const b = beaconInfo[0];
+    if (!b || !b.guide || fogBlind() || guideOff()) return hideDestLabel();
+    destOn = true;
+    destX = b.x; destZ = b.z; destColor = b.color;
+    destD = dist(b.x, b.z);
+    destLabel = b.label || nearName(b.x, b.z);
+    try { if (ctx.city && ctx.city.groundY) destY = ctx.city.groundY(b.x, b.z) || 0; } catch (e) { destY = 0; }
+    // throttle: chỉ tính lại tuyến khi đích đổi, hoặc đã đi xa >16 m và cách tính trước ≥0.4 s
+    const moved = Math.hypot(px() - routePX, pz() - routePZ);
+    const dchg = Math.hypot(destX - routeDX, destZ - routeDZ) > 0.5;
+    if (!routePts || dchg || (moved > 16 && clock - routeAt > 0.4)) {
+      routePX = px(); routePZ = pz(); routeDX = destX; routeDZ = destZ; routeAt = clock;
+      const r = roadRoute(px(), pz(), destX, destZ);
+      routePts = r; routeN = r ? r.length : 0;
+      if (!r) routeMs = 0;
+    }
+    showDestLabel();
+  }
+  // ---- mark trên màn hình khi đích trong khung nhìn: tên + số mét ngay trên đích ----
+  let destV = null;
+  function showDestLabel() {
+    if (!hasDom || !el.dest || !ctx.camera) return hideDestLabelEl();
+    try {
+      const cam = ctx.camera;
+      const yaw = ctx.player && ctx.player.camera && typeof ctx.player.camera.yaw === 'number'
+        ? ctx.player.camera.yaw : (pst().heading || 0);
+      const F = (destX - cam.position.x) * Math.sin(yaw) + (destZ - cam.position.z) * Math.cos(yaw);
+      if (F < 0.5) { destInView = false; return hideDestLabelEl(); }   // sau lưng
+      if (!destV) destV = new THREE.Vector3();
+      destV.set(destX, destY + 4.2, destZ);
+      cam.updateMatrixWorld();
+      destV.project(cam);
+      const vw = window.innerWidth || 1280, vh = window.innerHeight || 720;
+      destInView = destV.z < 1 && Math.abs(destV.x) <= 0.9 && Math.abs(destV.y) <= 0.85;
+      if (!destInView) { destInView = false; return hideDestLabelEl(); }
+      el.dN.textContent = destLabel || '';
+      el.dM.textContent = fmtDist(destD);
+      el.dest.style.left = ((destV.x * 0.5 + 0.5) * vw).toFixed(0) + 'px';
+      el.dest.style.top = ((-destV.y * 0.5 + 0.5) * vh).toFixed(0) + 'px';
+      el.dest.style.display = 'block';
+    } catch (e) { hideDestLabelEl(); }
+  }
+  function hideDestLabelEl() { if (el.dest && el.dest.style.display !== 'none') el.dest.style.display = 'none'; }
+  function hideDestLabel() { destInView = false; hideDestLabelEl(); }
+  // ---- sao nhấp nháy + tuyến đường trên minimap và bản đồ lớn (lớp .storyDest luôn sáng) ----
+  function starPath(g, cx, cy, ro, ri) {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const r = i % 2 === 0 ? ro : ri;
+      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.closePath();
+  }
+  if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
+    const destLayer = (g, W2M, S, big) => {
+      if (!destOn) return;
+      // tuyến đường theo đường phố thật (giảm còn ≤64 đoạn để giữ ngân sách vẽ)
+      if (routePts && routePts.length > 1) {
+        const step = Math.max(1, Math.ceil(routePts.length / 64));
+        g.strokeStyle = 'rgba(255,209,102,0.9)';
+        g.lineWidth = big ? 3 : 2.2;
+        g.lineJoin = 'round'; g.lineCap = 'round';
+        g.beginPath();
+        const p0 = W2M(routePts[0].x, routePts[0].z);
+        g.moveTo(p0[0], p0[1]);
+        for (let i = step; i < routePts.length; i += step) {
+          const p = W2M(routePts[i].x, routePts[i].z);
+          g.lineTo(p[0], p[1]);
+        }
+        const pd = W2M(destX, destZ);
+        g.lineTo(pd[0], pd[1]);
+        g.stroke();
+      }
+      // sao nhấp nháy — khác hẳn kim cương/vuông/chữ nhật của các marker khác;
+      // ngoài khung → ghim vào mép (clamp), trong khung → to hơn
+      const blink = 0.55 + 0.45 * Math.sin(clock * 7);
+      let [mx, my] = W2M(destX, destZ);
+      const pad = big ? 16 : 12;
+      const cl = mx < pad || mx > S - pad || my < pad || my > S - pad;
+      mx = clamp(mx, pad, S - pad); my = clamp(my, pad, S - pad);
+      const r1 = (big ? S / 42 : 9) * (cl ? 0.8 : 1);
+      g.globalAlpha = blink * 0.85;                       // vòng pulse theo màu beacon
+      g.strokeStyle = cssCol(destColor);
+      g.lineWidth = big ? 3 : 2.4;
+      g.beginPath(); g.arc(mx, my, r1 * 1.55 + blink * 2.5, 0, Math.PI * 2); g.stroke();
+      g.globalAlpha = 0.6 + 0.4 * blink;                  // sao trắng + lõi màu beacon
+      starPath(g, mx, my, r1, r1 * 0.45);
+      g.fillStyle = '#ffffff'; g.fill();
+      g.lineWidth = big ? 2 : 1.4;
+      g.strokeStyle = 'rgba(0,0,0,0.9)'; g.stroke();
+      starPath(g, mx, my, r1 * 0.55, r1 * 0.25);
+      g.fillStyle = cssCol(destColor); g.fill();
+      g.globalAlpha = 1;
+      if (big && destLabel) {
+        g.font = '800 ' + Math.round(S / 48) + 'px system-ui';
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.85)';
+        g.strokeText(destLabel, mx + r1 * 1.6 + 5, my - r1);
+        g.fillStyle = '#ffd166';
+        g.fillText(destLabel, mx + r1 * 1.6 + 5, my - r1);
+      }
+    };
+    destLayer.storyDest = true; // HUD làm mờ marker không liên quan khi có story — lớp này giữ sáng
+    ctx.hud.addMapLayer(destLayer);
   }
 
   function makeNpc(shirtColor, bag) {
@@ -335,6 +577,12 @@ export function create(ctx) {
       '  pointer-events:none;text-align:center;font:900 clamp(30px,6vw,64px) system-ui;letter-spacing:2px;',
       '  text-shadow:0 2px 0 rgba(0,0,0,.85),0 0 28px currentColor}',
       '#st-cue small{display:block;font:800 clamp(12px,1.6vw,17px) system-ui;letter-spacing:4px;opacity:.82;margin-top:6px}',
+      // LOI #40: mark trên đích khi trong khung nhìn — tên + số mét
+      '#st-dest{position:absolute;z-index:22;display:none;pointer-events:none;transform:translate(-50%,-100%);',
+      '  text-align:center;font:800 13px system-ui;color:#fff;white-space:nowrap;',
+      '  text-shadow:0 1px 3px #000,0 0 10px rgba(0,0,0,.8)}',
+      '#st-dest b{display:block;color:#ffd166;font-size:14px}',
+      '#st-dest span{display:block;font-size:11.5px;opacity:.92}',
     ].join('\n');
     document.head.appendChild(st);
     const root = document.getElementById('ui') || document.body;
@@ -356,6 +604,10 @@ export function create(ctx) {
       '<div id="st-a-t"></div>'); el.arrow.id = 'st-arrow';
     el.aG = el.arrow.querySelector('#st-a-g');
     el.aT = el.arrow.querySelector('#st-a-t');
+    // LOI #40: mark tên + khoảng cách trên đích khi đích nằm trong khung nhìn
+    el.dest = elH('div', null, root, '<b id="st-d-n"></b><span id="st-d-m"></span>'); el.dest.id = 'st-dest';
+    el.dN = el.dest.querySelector('#st-d-n');
+    el.dM = el.dest.querySelector('#st-d-m');
     // hộp thoại
     el.dlg = elH('div', null, root); el.dlg.id = 'st-dlg';
     el.dSp = elH('div', null, el.dlg, ''); el.dSp.id = 'st-d-sp';
@@ -539,8 +791,21 @@ export function create(ctx) {
   let nearGiverNow = false;
   let placePending = false;  // hết intro nhà tù → đặt người chơi ~60 m quanh giver
   let placeDone = false;
+  // LOI #40 item 3: mark kim cương vàng nhỏ trên đầu người phát nhiệm vụ — người chơi mới
+  // thấy "Tìm Cô Tư" ngay khi bắt đầu, không phải dò ảnh chụp màn hình.
+  let giverMark = null, markT = 0;
+  function makeGiverMark() {
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.26),
+      new THREE.MeshBasicMaterial({
+        color: 0xffd166, transparent: true, opacity: 0.95,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+    m.position.y = 2.45;
+    return m;
+  }
   function removeGiver() {
     if (giverNpc) { dropProp(giverNpc); giverNpc = null; }
+    giverMark = null;   // con của giverNpc — dropProp đã dispose theo traverse
     setBeacon([]);
     giverDef = null; giverSpot = null;
     nearGiverNow = false;
@@ -559,7 +824,9 @@ export function create(ctx) {
     giverNpc = makeNpc(KIT.shirt[def.num % KIT.shirt.length], def.type === 'taxi_map');
     addProp(giverNpc, giverSpot.x, giverSpot.z);
     giverNpc.rotation.y = Math.atan2(px() - giverSpot.x, pz() - giverSpot.z);
-    setBeacon([{ x: giverSpot.x, z: giverSpot.z, color: KIT.uiGold, h: 22 }]);
+    giverMark = makeGiverMark();
+    giverNpc.add(giverMark);
+    setBeacon([{ x: giverSpot.x, z: giverSpot.z, color: KIT.uiGold, h: 22, label: 'Tìm ' + (def.giver.short || def.giver.name) }]);
   }
   function promptTick() {
     if (phase !== 'idle' || !giverDef || !giverSpot || !hasDom) {
@@ -682,14 +949,8 @@ export function create(ctx) {
   // Toạ độ màn hình: forward camera = (sin yaw, cos yaw); screen-RIGHT = (-cos yaw, sin yaw)
   // (30_player.js di chuyển) → góc th = atan2(R, F), 0 = ngay trước mặt, dương = phải.
   // Canvas y dương xuống dưới → hướng vẽ = (sin th, -cos th); CSS rotate(+th) cùng chiều kim đồng hồ.
-  function arrowTick() {
-    const hide = () => { if (el.arrow && el.arrow.style.display !== 'none') el.arrow.style.display = 'none'; };
-    if (!hasDom || !el.arrow) return hide();
-    if (phase !== 'idle' || !giverDef || !giverSpot || pDead()) return hide();
-    const g = giverSpot;
-    const dx = g.x - px(), dz = g.z - pz();
-    const d = Math.hypot(dx, dz);
-    if (d < 45) return hide();
+  function showArrowTo(x, z, d) {
+    const dx = x - px(), dz = z - pz();
     const cam = ctx.player && ctx.player.camera;
     const yaw = cam && typeof cam.yaw === 'number' ? cam.yaw : (pst().heading || 0);
     const cfx = Math.sin(yaw), cfz = Math.cos(yaw);
@@ -706,6 +967,18 @@ export function create(ctx) {
     el.aG.style.transform = 'rotate(' + (th * 180 / Math.PI).toFixed(1) + 'deg)';
     el.aT.textContent = d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm';
     el.arrow.style.display = 'block';
+  }
+  function arrowTick() {
+    const hide = () => { if (el.arrow && el.arrow.style.display !== 'none') el.arrow.style.display = 'none'; };
+    if (!hasDom || !el.arrow) return hide();
+    // LOI #40: mũi tên mép màn hình bám theo ĐÍCH hiện hành (destOn — cùng nguồn với
+    // sao/trên minimap): khi đích trong khung nhìn → ẩn (đã có mark #st-dest),
+    // ngoài khung → mũi tên + khoảng cách. Idle: đích = người phát nhiệm vụ.
+    if (!destOn) return hide();
+    if (destInView) return hide();
+    const minD = phase === 'idle' ? 45 : 25;
+    if (destD < minD) return hide();
+    return showArrowTo(destX, destZ, destD);
   }
 
   // ---------------- vòng đời nhiệm vụ ----------------
@@ -874,15 +1147,25 @@ export function create(ctx) {
   }
 
   // ---- 1. bread: giao 3 bánh mì, thanh độ nóng tụt ----
+  // LOI #40 item 2: mỗi khách có TÊN + TÊN PHỐ thật (params.customers ở story_data.js)
+  // → bảng nhiệm vụ trả lời đủ "giao cho ai — ở đâu — còn bao xa". Toạ độ stop vẫn
+  // tính từ spot của giver như cũ (không hard-code toạ độ).
+  function breadBeacon(st, i) {
+    const b = { x: st.stops[i].x, z: st.stops[i].z, color: 0xffb347, h: 18 };
+    const c = st.cust && st.cust[i];
+    if (c) b.label = 'Giao bánh cho ' + c.name + ' — phố ' + c.street;
+    return b;
+  }
   function initBread(st, def, spot) {
     const P = def.params;
     st.heat = P.heat0; st.i = 0;
+    st.cust = (P.customers || []).slice(0, 3);
     const offs = [[-85, -55], [95, 35], [25, -125]];
     st.stops = offs.map((o) => {
       const d = dryPoint(spot.x + o[0], spot.z + o[1]);
       return snapPoint(d.x, d.z);
     });
-    setBeacon([{ x: st.stops[0].x, z: st.stops[0].z, color: 0xffb347, h: 18 }]);
+    setBeacon([breadBeacon(st, 0)]);
   }
 
   // ---- 2. taxi_map: khách Tây + bản đồ 1998, 3 lượt chọn đường ----
@@ -902,9 +1185,10 @@ export function create(ctx) {
     // objective is the green pickup point or the cyan waypoint — charging at the
     // bridge while John's turn points are still unpassed did nothing at all.
     const list = [];
-    if (st.final) list.push({ x: st.dest.x, z: st.dest.z, color: KIT.uiGold, h: 30 });
-    if (st.pickPhase) list.push({ x: st.pick.x, z: st.pick.z, color: 0x8aff6a, h: 14 });
-    else if (st.waypoint && !st.final) list.push({ x: st.waypoint.x, z: st.waypoint.z, color: 0x38e1ff, h: 18 });
+    // LOI #40 item 2: label cho sao/trên map + mark màn hình — bảng nhiệm vụ tự nói rõ đích
+    if (st.final) list.push({ x: st.dest.x, z: st.dest.z, color: KIT.uiGold, h: 30, label: st.dest.name || '' });
+    if (st.pickPhase) list.push({ x: st.pick.x, z: st.pick.z, color: 0x8aff6a, h: 14, label: 'Đón John (khách Tây)' });
+    else if (st.waypoint && !st.final) list.push({ x: st.waypoint.x, z: st.waypoint.z, color: 0x38e1ff, h: 18, label: 'Điểm chỉ đường ' + (st.leg + 1) + '/' + P.legs });
     setBeacon(list);
   }
   function taxiAskLeg() {
@@ -1258,7 +1542,7 @@ export function create(ctx) {
         if (st.i >= st.stops.length) { succeed(); return; }
         toast('Giao ổ ' + st.i + '/3 xong — bánh còn nóng ' + Math.round(st.heat) + '%',
           'Delivered ' + st.i + '/3 — heat left ' + Math.round(st.heat) + '%', '#8aff6a');
-        setBeacon([{ x: st.stops[st.i].x, z: st.stops[st.i].z, color: 0xffb347, h: 18 }]);
+        setBeacon([breadBeacon(st, st.i)]);
       } else {
         // Q5.md item 6 (2026-12-22): the drop gate was silent — rolling through
         // the 9m zone at 13 m/s gave no feedback at all. Same 8s nudge as
@@ -1518,13 +1802,22 @@ export function create(ctx) {
       // dòng mục tiêu: tìm người phát nhiệm vụ kế tiếp (cùng panel góc dưới-trái)
       el.pTitle.textContent = plainTitle(giverDef.title);
       el.pObj.textContent = giverObjLine();
-      el.pProg.textContent = '';
+      // LOI #40 item 2: khi dẫn đường bật, thêm khoảng cách tới người phát nhiệm vụ
+      el.pProg.textContent = destOn ? fmtDist(destD) : '';
       el.pBar.style.display = 'none';
       return;
     }
     const def = cur.def, st = cur.st, P = def.params;
     el.pTitle.textContent = plainTitle(def.title);
-    el.pObj.textContent = en ? def.objective.en : def.objective.vi;
+    // LOI #40 item 2: bread — objective nói rõ đang giao CHO AI, Ở ĐÂU (tên khách +
+    // tên phố thật từ params.customers), bảng nhiệm vụ tự trả lời đủ, không cần mở map.
+    let pObj = en ? def.objective.en : def.objective.vi;
+    if (def.type === 'bread' && st.cust && st.cust[st.i]) {
+      const c = st.cust[st.i];
+      pObj = en ? 'Banh mi for ' + c.name + ' — ' + c.street + ' st.'
+        : 'Giao bánh cho ' + c.name + ' — phố ' + c.street;
+    }
+    el.pObj.textContent = pObj;
     let prog = '', bar = -1;
     // type của chương tự vẽ tiến độ qua hud(st, def, en) → {prog, bar}
     const T = TYPES ? TYPES[def.type] : null;
@@ -1536,7 +1829,8 @@ export function create(ctx) {
       bar = typeof r.bar === 'number' ? r.bar : -1;
     }
     else if (def.type === 'bread') {
-      prog = (en ? 'Delivered ' : 'Giao ') + st.i + '/3 — ' +
+      // LOI #40 item 2: progress theo dạng "(1/3)" của Q2B — số điểm ĐANG giao
+      prog = (en ? 'Bread ' : 'Giao ') + (st.i + 1) + '/3 — ' +
         (en ? 'heat ' : 'nóng ') + Math.round(st.heat) + '%';
       bar = st.heat / P.heat0;
     } else if (def.type === 'taxi_map') {
@@ -1558,6 +1852,8 @@ export function create(ctx) {
         Math.ceil(st.time) + 's';
       bar = st.time / P.time;
     }
+    // LOI #40 item 2: dòng tiến độ + khoảng cách còn lại tới đích (m) khi dẫn đường bật
+    if (prog && destOn) prog += ' · ' + fmtDist(destD);
     el.pProg.textContent = prog;
     if (bar >= 0) {
       el.pBar.style.display = 'block';
@@ -1650,7 +1946,17 @@ export function create(ctx) {
   function update(h) {
     if (!ready) return;   // main.js steps addons from page load, before start()
     ensureGiver();
+    // LOI #40: mark kim cương xoay + nhấp nhô trên đầu người phát nhiệm vụ
+    if (giverMark) {
+      markT += h;
+      giverMark.rotation.y += h * 2.4;
+      giverMark.position.y = 2.45 + Math.sin(markT * 3.1) * 0.12;
+    }
     if (placePending && phase === 'idle') placeNearGiver();
+    // LOI #40: dẫn đường tới đích (mark minimap/map lớn + route đường phố + mũi tên
+    // mép màn hình + mark #st-dest trong khung nhìn). Đặt ở đây (không phải frame)
+    // để debug.info().dest chạy được cả headless.
+    destTick(h);
     promptTick();
     if (phase === 'active') curUpd(h);
     // Lưới an toàn cho kết: mở game với save đã xong HẾT nhiệm vụ của 10 chương
@@ -1700,6 +2006,9 @@ export function create(ctx) {
         giverPos: giverSpot ? { x: giverSpot.x, z: giverSpot.z } : null,
         nearGiver: nearGiverNow,
         placePending, placed: placeDone,
+        // LOI #40: đích + route hiện hành cho automated test (headless chạy được)
+        dest: destOn ? { x: destX, z: destZ, label: destLabel, d: Math.round(destD), inView: destInView } : null,
+        routeN, routeMs: Math.round(routeMs * 10) / 10,
         obj: phase === 'idle' && giverDef ? giverObjLine() : null,
         ending: !!save.ending,
         // thoại của hộp thoại cuối cùng đã mở (headless smoke đọc được nội dung)
@@ -1715,6 +2024,8 @@ export function create(ctx) {
         if (v == null || typeof v !== 'object') o[k] = v;
       }
       if (cur.st.watch) o.watchT = cur.st.watch.stopT;
+      // LOI #40: toạ độ 3 điểm giao bánh (test Teleport tới từng đích để chụp màn hình)
+      if (cur.def.type === 'bread' && Array.isArray(cur.st.stops)) o.stops = cur.st.stops.map((p) => ({ x: Math.round(p.x), z: Math.round(p.z) }));
       return o;
     },
     // start thẳng nhiệm vụ (bỏ qua thoại giver) — id cụ thể ở MỌI chương, hoặc nhiệm vụ kế tiếp

@@ -133,7 +133,12 @@ export function create(ctx) {
     const reading = phone && phone.isOpen && phone.screen === 'feed';
     if (!reading && now - toastAt > 15000 && gs.started && ctx.hud && ctx.hud.toast) {
       toastAt = now;
-      ctx.hud.toast('📱 Phây: ' + u[0] + ' vừa đăng bài (I → 6)', 'Phây: new post (I → 6)', '#4f8cff');
+      // LOI #40 item 5 (2026-12-22): notify WITH the post itself (who + snippet),
+      // routed by hud to the bottom-right Phây panel ({phay:true}) instead of the
+      // centre toast stack; still 15s rate-limited, still suppressed while reading.
+      const snip = String(vi).replace(/\s+/g, ' ').trim();
+      const sn = snip.length > 46 ? snip.slice(0, 46) + '…' : snip;
+      ctx.hud.toast('Phây: ' + u[0] + ': “' + sn + '”', 'Phây: ' + u[0] + ' posted', '#4f8cff', { phay: true });
     }
     return p.id;
   }

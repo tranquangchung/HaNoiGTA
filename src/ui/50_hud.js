@@ -152,6 +152,15 @@ export function createHUD(ctx) {
       '#sh-toasts-corner .sh-toast .vi{font-size:12.5px}#sh-toasts-corner .sh-toast .en{font-size:10px}',
       '#sh-toasts-corner .sh-toast.bye{transform:translateX(-14px)}',
       '@keyframes sh-toast-in-l{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}',
+      // LOI #40 item 5 (2026-12-22): Phây new-post notices move OUT of the centre
+      // stack into a small panel bottom-right, sitting right above the fuel +
+      // speedometer cluster (spd top ≈ 14+4+132+4 = 154 px from bottom → 164 clears it)
+      // and clear of the top-right minimap. Self-padding: .sh-panel has none.
+      '#sh-phay{position:absolute;right:14px;bottom:164px;max-width:300px;display:none;',
+      '  pointer-events:none;z-index:21;text-align:left;padding:7px 12px}',
+      '#sh-phay .hd{font-size:10px;font-weight:800;letter-spacing:1px;color:#4f8cff}',
+      '#sh-phay .vi{font-size:12.5px;font-weight:700;color:#fff;margin-top:2px}',
+      '#sh-phay .en{font-size:10px;opacity:.8;margin-top:1px}',
       '.sh-tr{position:absolute;top:12px;right:206px;display:flex;gap:6px}',
       '.sh-icbtn{pointer-events:auto;cursor:pointer;padding:7px 11px;font-size:13px;font-weight:800;color:#ffd166;',
       '  background:rgba(8,14,30,.72);border:1px solid rgba(255,209,102,.35);border-radius:9px}',
@@ -279,6 +288,11 @@ export function createHUD(ctx) {
     el.mission = mp;
     // item 14 (2026-12-22): corner stack for police radio + tight-space hints
     el.toastsCorner = h('div', null, R); el.toastsCorner.id = 'sh-toasts-corner';
+    // LOI #40 item 5: Phây new-post panel bottom-right above the speedo cluster
+    el.phay = h('div', 'sh-panel', R, ''); el.phay.id = 'sh-phay';
+    el.phayHd = h('div', 'hd', el.phay, 'PHÂY — new post');
+    el.phayVi = h('div', 'vi', el.phay, '');
+    el.phayEn = h('div', 'en', el.phay, '');
 
     // death overlay (user 2026-12-09: death now exists)
     el.dead = h('div', null, R); el.dead.id = 'sh-dead';
@@ -578,6 +592,10 @@ export function createHUD(ctx) {
       }
     }
     // mission markers: diamonds (gold = start, green = target), lantern stars
+    // LOI #40: dim unrelated mission dots on the MINIMAP while a story mission
+    // runs so the destination star (story.js map layer) reads clearly; rivals stay bright.
+    const mDim = storyActive();
+    if (mDim) g.globalAlpha = 0.3;
     if (missions && missions.markers) {
       let nl = null, nd = Infinity;
       for (const m of missions.markers()) {
@@ -617,6 +635,7 @@ export function createHUD(ctx) {
         g.fillText(txt, lx, ly);
       }
     }
+    if (mDim) g.globalAlpha = 1;
     // rival dots (batch 2026-12-09): race rivals in orange, under the player arrow
     const rsv = raceState();
     if (rsv && rsv.rivals) {
@@ -844,8 +863,12 @@ export function createHUD(ctx) {
   const mapLayers = [];
   function addMapLayer(fn) { if (typeof fn === 'function') mapLayers.push(fn); }
   function drawMapLayers(g, W2M, S, big) {
+    // LOI #40: during a story mission the minimap dims unrelated layers; the
+    // story destination layer (flagged .storyDest) stays full brightness.
+    const dim = storyActive() && !big;
     for (const fn of mapLayers) {
       g.save();
+      if (dim && !fn.storyDest) g.globalAlpha = 0.3;
       try { fn(g, W2M, S, big); } catch (e) { /* a broken layer must not kill the HUD */ }
       g.restore();
     }
@@ -1005,11 +1028,36 @@ export function createHUD(ctx) {
     } catch (e) { /* story addon absent */ }
     return false;
   }
+  // LOI #40 item 5 (2026-12-22): Phây notices live in their own bottom-right panel
+  // instead of the centre toast stack. Driving → one compact line (no EN) that
+  // auto-hides quickly; on foot / idle → vi + EN for longer.
+  let phayT1 = null, phayT2 = null;
+  function phayHide() {
+    if (phayT1) { clearTimeout(phayT1); phayT1 = null; }
+    if (phayT2) { clearTimeout(phayT2); phayT2 = null; }
+    if (el.phay) el.phay.style.display = 'none';
+  }
+  function phayShow(vi, en, color) {
+    if (!mounted || !el.phay) return;
+    phayHide();
+    let drv = false;
+    try { drv = !!(ctx.player && ctx.player.state && !ctx.player.state.onFoot); } catch (e) { drv = false; }
+    el.phayVi.textContent = vi;
+    el.phayEn.textContent = (!drv && en) ? en : '';
+    el.phayEn.style.display = el.phayEn.textContent ? 'block' : 'none';
+    el.phay.style.borderColor = color != null ? hex(color) : '';
+    el.phay.style.display = 'block';
+    const life = drv ? 2600 : 3600;
+    phayT1 = setTimeout(phayHide, life);
+    toastTimer.push(phayT1);
+  }
   function toast(vi, en, color, opts) {
     if (!mounted || !el.toasts) return;
     // LOI #25: strip emoji at display time — headless QA fonts render them as
     // tofu boxes (wheelie/mission toasts). Data strings keep their emoji.
     vi = noEmoji(vi); en = en != null ? noEmoji(en) : '';
+    // LOI #40 item 5: Phây new-post toasts route to the bottom-right panel
+    if (opts && opts.phay) return phayShow(vi, en, color);
     const corner = !!(opts && opts.corner);
     const box = corner ? el.toastsCorner : el.toasts;
     if (!box) return;
