@@ -220,8 +220,27 @@ function colorOf(role, palette) {
 // unused attributes, and tag each primitive with a clothing role + vertex
 // colors painted from its flat material color. Recolor happens per instance
 // in spawnChar (clone geometry + repaint).
+// LOI #39(a): fetch có retry + timeout mỗi attempt (GLB blocking lúc boot,
+// 1 file 522 không được sập luôn loadCharLib).
+function retryLoad(fn, tag) {
+  return (async () => {
+    var last;
+    for (var i = 0; i < 4; i++) {
+      try {
+        return await Promise.race([fn(), new Promise((_, rej) =>
+          setTimeout(() => rej(new Error('timeout 20s ' + tag)), 20000))]);
+      } catch (e) {
+        last = e;
+        if (i < 3) { console.warn('[chars] load fail, retry', i + 1, '-:', tag, '-', e && e.message);
+          await new Promise((r) => setTimeout(r, 300 * Math.pow(3, i))); }
+      }
+    }
+    throw last;
+  })();
+}
+
 async function loadTemplate(THREE, loader, base, fam, name, material) {
-  const gltf = await loader.loadAsync(`${base}${fam}/${name}.glb`);
+  const gltf = await retryLoad(() => loader.loadAsync(`${base}${fam}/${name}.glb`), fam + '/' + name);
   const scene = gltf.scene;
   const meshes = [];
   scene.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); });
@@ -252,7 +271,7 @@ async function loadTemplate(THREE, loader, base, fam, name, material) {
 export async function loadCharLib(THREE, base = 'assets/characters/') {
   const loader = new GLTFLoader();
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const ualP = loader.loadAsync(`${base}ual/AnimationLibrary_Godot_Standard.gltf`);
+  const ualP = retryLoad(() => loader.loadAsync(`${base}ual/AnimationLibrary_Godot_Standard.gltf`), 'ual');
   const tplPs = [];
   for (const n of MEN) tplPs.push(loadTemplate(THREE, loader, base, 'men', n, material));
   for (const n of WOMEN) tplPs.push(loadTemplate(THREE, loader, base, 'women', n, material));
