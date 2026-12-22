@@ -421,15 +421,20 @@ export function create(ctx) {
 
   // ---------------- update ----------------
   let ft = 0, hintT = 0, lastAttack = 0;
+  // item 18 (story quiet): while a story mission is active the world-event addons
+  // must neither spawn nor make noise — running jobs freeze until the story ends.
+  // ctx.story.isActive() is true from startMission until the mission is cleaned up.
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
   const missionBusy = () => {
     try {
-      return !!(ctx.missions && ctx.missions.active) ||
+      return storyOn() ||
+        !!(ctx.missions && ctx.missions.active) ||
         !!(ctx.race && ctx.race.state && ctx.race.state.phase !== 'idle');
     } catch { return false; }
   };
 
   function update(h) {
-    if (ctx.state.paused) return;
+    if (ctx.state.paused || storyOn()) return;   // item 18: quiet hold — jobs, patches, stalls freeze
     cdT -= h;
     noMoneyT -= h;
     hintT -= h;
@@ -652,6 +657,10 @@ export function create(ctx) {
     if (e.code !== 'KeyX' || e.repeat) return false;
     if (!ctx.state.started || ctx.state.paused) return false;
     if (biz) { endBiz(false); return true; }
+    // item 18: no NEW nail business while a story mission runs (missionBusy/storyOn also
+    // blocks the ambient summoner in update). Placed before the job branch so a frozen
+    // job cannot spam distance toasts over the story HUD either.
+    if (storyOn()) { toast('Đang làm nhiệm vụ cốt truyện — việc bắt đinh/mở tiệm để sau', 'Story mission in progress — nail busts and stalls can wait', '#ffb74d'); return true; }
     if (job) {
       const pd = Math.hypot(ps.x - job.sc.x, ps.z - job.sc.z);
       toast('Tên rải đinh còn cách ' + Math.round(pd) + 'm — tóm nó lại!',

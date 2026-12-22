@@ -1635,7 +1635,9 @@ export function create(ctx) {
     },
   };
 
-  const api = { key, start, update, frame, debug, nearGiver: () => nearGiverNow };
+  // item 18: isActive is exposed so world-event addons (nails, dogthief, events,
+  // fuelsos, pursuit, feed) can stay quiet while a story mission runs.
+  const api = { key, start, update, frame, debug, nearGiver: () => nearGiverNow, isActive: () => !!cur };
   ctx.story = api;
   return api;
 }
