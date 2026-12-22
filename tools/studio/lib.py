@@ -7,7 +7,7 @@ async def patched(g, url):
         while True:
             d = await g.fq.get(); rid=d['requestId']
             b = await g.send('Fetch.getResponseBody', requestId=rid); t = base64.b64decode(b['body']).decode() if b.get('base64Encoded') else b['body']
-            if 'main.js' in d['request']['url']: t += '\nwindow.__step=step;window.__render=()=>{ctx.zoom=ctx.zoom;frame(performance.now());};'
+            if 'main.js' in d['request']['url']: t += '\nwindow.__step=step;window.__frame=frame;window.__render=()=>{ctx.zoom=ctx.zoom;frame(performance.now());};'
             else:
                 assert 'ctx.story = api;' in t; t = t.replace('ctx.story = api;','ctx.story = api; window.__cur=()=>cur;',1)
             await g.send('Fetch.fulfillRequest', requestId=rid, responseCode=200, responseHeaders=[{'name':'Content-Type','value':'text/javascript'}], body=base64.b64encode(t.encode()).decode())
