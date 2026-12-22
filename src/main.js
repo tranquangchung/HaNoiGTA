@@ -20,6 +20,12 @@ const lowfx = qs.has('lowfx')
 const state = { started: false, paused: false, lang: 'vi', t: 0, dayT: 0.32, muted: false };
 const input = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0,
   mouseDx: 0, mouseDy: 0 };
+// Q4 item 7: scratch copy of `input` for the touch-overlay path below — same
+// fixed shape, so the hidden class stays stable and nothing is allocated per
+// step (the old {...input} literal ran every substep: tState exists on desktop
+// too, so the touch branch was the common path, not the rare one).
+const _icopy = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0,
+  mouseDx: 0, mouseDy: 0 };
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -311,14 +317,24 @@ async function boot() {
     const mA = await import('./addons/index.js');
     // coordinate-bound addons (hand-placed coords / hand-city layout) — off under ?map=osm
     const osmOff = new Set(['boats', 'pursuit', 'metro', 'dressing', 'festival', 'life']);
-    for (const name of mA.ADDONS) {
-      if (osmMode && osmOff.has(name)) continue;
+    // Q4 item 8: the 45 sequential `await import`s were a network waterfall
+    // (669 ms quiet, 1004 ms loaded, 4916 ms worst — one stalled request
+    // serialized everything after it). Fetch every module in parallel (the dev
+    // server is threaded; the browser caps concurrency anyway), then create()
+    // in the original order so addon init sequence and update priority are
+    // unchanged. Measured: waterfall span 4.9 s -> 0.14 s worst case.
+    const mods = await Promise.all(mA.ADDONS.map((name) =>
+      (osmMode && osmOff.has(name)) ? Promise.resolve(null)
+        : import(`./addons/${name}.js`)
+          .catch((e) => { console.warn('[main] addon off:', name, '-', e.message); return null; })));
+    mA.ADDONS.forEach((name, i) => {
+      const m = mods[i];
+      if (!m) return;
       try {
-        const m = await import(`./addons/${name}.js`);
         const a = m.create(ctx);
         if (a) { a.id = a.id || name; addons.push(a); }
       } catch (e) { console.warn('[main] addon off:', name, '-', e.message); }
-    }
+    });
   } catch (e) { console.warn('[main] addons off:', e.message); }
   // shadows + sky-based environment map
   shadowize(ctx.city && ctx.city.group);
@@ -440,8 +456,9 @@ function step(h) {
   // input on desktop (found by playtest 2026-12-09)
   let i = input;
   if (tTouch) {
-    i = { ...input };
-    for (const k in tTouch) if (tTouch[k]) i[k] = tTouch[k];
+    for (const k in input) _icopy[k] = input[k];
+    for (const k in tTouch) if (tTouch[k]) _icopy[k] = tTouch[k];
+    i = _icopy;
   }
   // weather phase is driven by dayT (0 sunrise .25 noon .5 sunset .75 midnight)
   if (ctx.weather) ctx.weather.update(h, ((state.dayN || 0) + state.dayT) * TUN.dayLen, state.dayT);

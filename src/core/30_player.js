@@ -474,6 +474,10 @@ export function createPlayer(THREE, city, opts) {
   const _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qC = new THREE.Quaternion();
   const _vq = new THREE.Quaternion();
   let ikBones = null;   // cached rig refs {up:[L,R], mid:[L,R], hand:[L,R]}
+  // Q4 item 7: vehicle-command scratch — v.update() reads throttle/brake/
+  // steer/boost synchronously and never retains the object, so one reusable
+  // record replaces the per-frame literal in the ride branch below.
+  const _cmd = { throttle: 0, brake: 0, steer: 0, boost: false };
 
   function aimBone(bone, childObj, dirW) {
     // Rotate `bone` so its (bone -> childObj) world axis points along dirW,
@@ -933,18 +937,20 @@ export function createPlayer(THREE, city, opts) {
         else ch.carryHelmet();
       }
       else {
-        let cmd;
-        if (apCmd) cmd = { throttle: apCmd.throttle, steer: apCmd.steer, brake: apCmd.brake };
-        else cmd = {
-          throttle: input.f ? 1 : 0,
-          brake: (input.b || input.brake) ? 1 : 0,
+        if (apCmd) {
+          // boost stays falsy here: the old literal had no boost key at all
+          _cmd.throttle = apCmd.throttle; _cmd.steer = apCmd.steer;
+          _cmd.brake = apCmd.brake; _cmd.boost = false;
+        } else {
+          _cmd.throttle = input.f ? 1 : 0;
+          _cmd.brake = (input.b || input.brake) ? 1 : 0;
           // heading+ = screen-LEFT (forward=(sin h,cos h), cam behind looks
           // +Z, screen-right = −X). So input.left must drive steer +1 — the
           // old mapping mirrored the wheel (user report 2026-12-09).
-          steer: (input.left ? 1 : 0) - (input.right ? 1 : 0),
-          boost: !!input.run,   // nitro (batch 2026-12-09): Shift while riding
-        };
-        v.update(dt, cmd);
+          _cmd.steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+          _cmd.boost = !!input.run;   // nitro (batch 2026-12-09): Shift while riding
+        }
+        v.update(dt, _cmd);
         const vs = v.state;
         // vehicle-vs-vehicle (other REAL bodies): resolve before syncing to state
         const vhit = collideVehicleBodies(vs, v.dims.r);

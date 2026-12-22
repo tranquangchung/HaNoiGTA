@@ -579,14 +579,26 @@ export function buildCrowd(THREE, city, opts = {}) {
   const slotOf = (arr) => { const m = new Map(); arr.forEach((wi, k) => m.set(wi, k)); return m; };
   const hatM = slotOf(hatSlots), capM = slotOf(capSlots);
   const maskM = slotOf(maskSlots), dressM = slotOf(dressSlots);
+  // Q4 item 7: buckets are static after this build loop (nothing else ever
+  // adds a key), so cache the values as a plain array — the per-frame
+  // buckets.values() Map iterator was garbage every updateCrowd call.
   const buckets = new Map();
+  const bucketList = [];
   for (const w of walkers) {
     const key = (w.ring ? 'r' : w.axis) + '|' + Math.round((w.ring ? w.off : w.fixed) * 2);
-    if (!buckets.has(key)) buckets.set(key, []);
-    buckets.get(key).push(w);
+    let list = buckets.get(key);
+    if (!list) { list = []; buckets.set(key, list); bucketList.push(list); }
+    list.push(w);
   }
   const DYN = ['torso', 'head', 'legs', 'arms', 'dress', 'hat', 'cap', 'mask',
     'pole', 'basket', 'pwb', 'pww', 'sf', 'sw', 'rt', 'rh', 'hm'];
+  // Q4 item 7: CH is fixed per build (const CH = !!lib above), so pick the
+  // matrix-update list once instead of allocating the CH literal per frame.
+  const DYN_CH = ['pole', 'basket', 'pwb', 'pww', 'sf', 'sw'];
+  const dynUse = CH ? DYN_CH : DYN;
+  // Q4 item 7: scratch for the run-over applyImpact record (copied into
+  // state.impact synchronously by applyImpact; nothing retains it).
+  const _imp = { kind: 'ped', speed: 0, x: 0, z: 0 };
   // ---- NPC reactions (feat/npc-reactions) ------------------------------------
   // Walkers within 40 m of the player react like open-world pedestrians:
   //   dodge  - a vehicle (> 4 m/s) is about to run them over (ahead within
@@ -783,7 +795,8 @@ export function buildCrowd(THREE, city, opts = {}) {
   function updateCrowd(dt, ctx) {
     T += dt;
     // same-band neighbours too close: the trailing one eases off (no overlap)
-    for (const list of buckets.values()) {
+    for (let bi = 0; bi < bucketList.length; bi++) {
+      const list = bucketList[bi];
       for (let a = 0; a < list.length; a++) {
         const wa = list[a];
         wa.slow = 1;
@@ -899,7 +912,8 @@ export function buildCrowd(THREE, city, opts = {}) {
           w.kvx = fdx * fl + (rng() - 0.5) * 1.1;
           w.kvz = fdz * fl + (rng() - 0.5) * 1.1;
           wDown = true;
-          applyImpact(ctx, pst, { kind: 'ped', speed: pspd, x: x, z: z });
+          _imp.speed = pspd; _imp.x = x; _imp.z = z;
+          applyImpact(ctx, pst, _imp);
         }
       }
       const moving = w.kind !== 'stand' && !wDown && w.rk > 0.05;
@@ -1005,8 +1019,10 @@ export function buildCrowd(THREE, city, opts = {}) {
     }
     const bcam = ctx && ctx.camera ? ctx.camera.position : pp;
     updateBubbles(dt, bcam);
-    const dyn = CH ? ['pole', 'basket', 'pwb', 'pww', 'sf', 'sw'] : DYN;
-    for (const key of dyn) if (W[key]) W[key].instanceMatrix.needsUpdate = true;
+    for (let di = 0; di < dynUse.length; di++) {
+      const key = dynUse[di];
+      if (W[key]) W[key].instanceMatrix.needsUpdate = true;
+    }
   }
   updateCrowd(1 / 60, null);   // seed matrices before the first render
 

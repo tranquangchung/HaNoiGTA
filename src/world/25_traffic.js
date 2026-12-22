@@ -456,6 +456,15 @@ export function buildTraffic(THREE, city, opts = {}) {
   // dayT 0.47) with wide margin; at 350 m FogExp2 already hides ~19 % and a
   // scooter is a few pixels, so the cull edge is not visible in practice.
   const DRAW_R2 = 350 * 350;
+  // Q4 item 7: hoisted near-tests + impact scratch. The old isNear/isNearP
+  // closures were rebuilt every writeVehicles()/update() call (once per frame);
+  // these capture mutable state set at the top of each function instead.
+  let wpx = 0, wpz = 0, wall = false, ppNear = null;
+  const isNearW = (x, z) => wall || ((x - wpx) * (x - wpx) + (z - wpz) * (z - wpz) < DRAW_R2);
+  const isNearP = (x, z) => !ppNear || ((x - ppNear.x) * (x - ppNear.x) + (z - ppNear.z) * (z - ppNear.z) < DRAW_R2);
+  // applyImpact copies kind/speed/x/z into state.impact synchronously; the
+  // record itself is never retained, so one scratch serves both call sites.
+  const _imp = { kind: 'wall', speed: 0, x: 0, z: 0 };
   // instance colours are per-slot; compaction moves vehicles between slots, so
   // every written slot of a coloured pool re-stamps its colour each frame
   const setC = (mesh, slot, orig) => {
@@ -463,7 +472,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     if (cs) mesh.setColorAt(slot, cs[orig] || _white);
   };
   function writeVehicles(px, pz, all) {
-    const isNear = (x, z) => all || ((x - px) * (x - px) + (z - pz) * (z - pz) < DRAW_R2);
+    wpx = px; wpz = pz; wall = !!all;
     // item 6 render interpolation: A<1 (set by main.js write()) draws each
     // vehicle between the previous and current physics snapshot. Culling and
     // colour stamping stay on physics values; A=1 fast path is unchanged.
@@ -471,7 +480,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     let n = 0, nr = 0, nBoxN = 0, nBasN = 0, nMatN = 0, cN = 0, bN = 0, yN = 0;
     for (let i = 0; i < scooters.length; i++) {
       const v = scooters[i];
-      if (!isNear(v.x, v.z)) continue;
+      if (!isNearW(v.x, v.z)) continue;
       const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
       const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
       let ix = v.x, iz = v.z, ih = h;
@@ -505,7 +514,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     // InstancedMesh draws a contiguous prefix, they cannot keep old N_SCOOT+idx
     for (let i = 0; i < scooters.length; i++) {
       const v = scooters[i];
-      if (!v.r2 || !isNear(v.x, v.z)) continue;
+      if (!v.r2 || !isNearW(v.x, v.z)) continue;
       let ix = v.x, iz = v.z, ih = v.h;
       if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, v.h, A); }
       localOff(ix, iz, ih, 0, 0, -0.35);
@@ -515,7 +524,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     }
     for (let i = 0; i < cars.length; i++) {
       const v = cars[i];
-      if (!isNear(v.x, v.z)) continue;
+      if (!isNearW(v.x, v.z)) continue;
       const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
       const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
       let ix = v.x, iz = v.z, ih = h;
@@ -535,7 +544,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     }
     for (let i = 0; i < buses.length; i++) {
       const v = buses[i];
-      if (!isNear(v.x, v.z)) continue;
+      if (!isNearW(v.x, v.z)) continue;
       const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
       const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
       let ix = v.x, iz = v.z, ih = h;
@@ -547,7 +556,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     }
     for (let i = 0; i < cyclos.length; i++) {
       const v = cyclos[i];
-      if (!isNear(v.x, v.z)) continue;
+      if (!isNearW(v.x, v.z)) continue;
       const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
       const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
       let ix = v.x, iz = v.z, ih = h;
@@ -591,6 +600,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     if (ctx && typeof ctx.t === 'number') simT = ctx.t; else simT += dt;
     const audio = ctx && ctx.audio;
     const pp = playerPos || (ctx && ctx.playerPos) || null;
+    ppNear = pp;   // Q4 item 7: feeds the hoisted isNearP ped-cull test
     for (let i = 0; i < allV.length; i++) moveVehicle(allV[i], dt, pp);
     // --- player vehicle vs traffic stream: hard collision + reaction (gate 1) ---
     // traffic.update runs BEFORE player.update, so bouncing pp.vehicle.state here
@@ -624,7 +634,8 @@ export function buildTraffic(THREE, city, opts = {}) {
           if (honkCb) honkCb(v.kind, v.x, v.z);
           stats.honks++;
         }
-        applyImpact(ctx, pp, { kind: 'vehicle', speed: rel, x: pvs.x, z: pvs.z });
+        _imp.kind = 'vehicle'; _imp.speed = rel; _imp.x = pvs.x; _imp.z = pvs.z;
+        applyImpact(ctx, pp, _imp);
       }
     }
     writeVehicles(pp ? pp.x : 0, pp ? pp.z : 0, !pp);
@@ -633,7 +644,6 @@ export function buildTraffic(THREE, city, opts = {}) {
     // to the instance pools (compacted into slots [0..pn)) — same distance
     // cull as writeVehicles; far peds still flee/fall in sim so a punched ped
     // near the player is always correct.
-    const isNearP = (x, z) => !pp || ((x - pp.x) * (x - pp.x) + (z - pp.z) * (z - pp.z) < DRAW_R2);
     let pn = 0;
     for (let i = 0; i < N_PED; i++) {
       const p = peds[i];
@@ -716,7 +726,8 @@ export function buildTraffic(THREE, city, opts = {}) {
               const cx2 = gx + sh * s, cz2 = gz + ch2 * s;
               const dx2 = pp.x - cx2, dz2 = pp.z - cz2;
               if (dx2 * dx2 + dz2 * dz2 < 6.5) {
-                applyImpact(ctx, pp, { kind: 'train', speed: 40, x: cx2, z: cz2 });
+                _imp.kind = 'train'; _imp.speed = 40; _imp.x = cx2; _imp.z = cz2;
+                applyImpact(ctx, pp, _imp);
                 break;
               }
             }
