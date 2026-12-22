@@ -9,6 +9,7 @@
 // Enter/Space/Esc/chữ số chỉ bị "nuốt" khi UI cốt truyện (intro/hộp thoại/thẻ chương) đang mở.
 import { CHAPTERS, INTRO, SPOTS, TYPES } from './story_data.js';
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
+import { getLib } from '../world/35_chars.js';
 
 const KEY = 'KeyQ';
 const SAVE_KEY = 'hanoi36_story'; // riêng — không đụng hanoi36_save của 40_missions.js
@@ -466,6 +467,295 @@ export function create(ctx) {
       g.add(satchel);
     }
     return g;
+  }
+
+  // ---------------- hệ pax (LOI #56 / GOPY.md mục C): khách phải lên xe THẬT ----------------
+  // Một hàm chung cho MỌI nhiệm vụ chở người (taxi, chở khách, chở bạn, chở Béo/Còi,
+  // chở chó...): khách đứng ở điểm đón vẫy tay, xe dừng gần thì đi tới rồi trèo lên
+  // (climbT 1.05 s, trong khoảng GOPY 0.8–1.5 s), NGỒI SAU trên yên — là con của BODY
+  // xe nên nghiêng/pitch/nhấp nhô theo xe ("nghiêng và chạy cùng xe"), tới nơi xuống xe
+  // bước vào lề. Khách rời xe khi: tới nơi (alight có cb), nhiệm vụ kết (cleanupMission
+  // dispose hết), bị bắt (bustedCount tăng), chết (pDead), người chơi xuống xe quá lâu
+  // (offT > offMax, mặc định 25 s). Không bao giờ để sót người trên yên.
+  // Vòng đời rig quản lý bằng char.dispose() — KHÔNG qua addProp/dropProp vì dropProp
+  // dispose cả material (lib.material dùng chung sẽ chết theo một khách).
+  const paxes = [];
+  const _v3 = new THREE.Vector3();
+  // Cùng một body group với rider anchor của 30_player.js:650 — pax là con của BODY
+  // (xe nghiêng → pax nghiêng theo; driver anchor ride thẳng group nên không).
+  const vBodyOf = (v) => (v && v.group && v.group.children[0] && v.group.children[0].isObject3D)
+    ? v.group.children[0] : (v && v.group ? v.group : null);
+  const gyAt = (x, z) => {
+    let y = 0;
+    try { if (ctx.city && ctx.city.groundY) y = ctx.city.groundY(x, z) || 0; } catch (e) { y = 0; }
+    return y;
+  };
+  const shortAng = (a, b) => {
+    let d = (b - a) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  };
+  // seat anchor trong hệ local của body — đúng công thức rider 30_player.js:1249
+  // (seatLocal.y − 0.81, driver ở seatLocal.z + 0.10) lùi ra sau 0.48 m, mỗi slot
+  // tandem thêm 0.42 m. opts.seat {y,z} ghi đè cho visual lạ (chó ở giá để đồ).
+  // Tính vào p._sl tại chỗ (không cấp phát mới mỗi tick); veh đổi thì công thức đổi.
+  function paxSeatLocalOf(p) {
+    const o = p._sl || (p._sl = { x: 0, y: 0, z: 0 });
+    const sl = (p.veh && p.veh.seatLocal) || { x: 0, y: 0.60, z: -0.12 };
+    if (p.seat) { o.x = p.seat.x; o.y = p.seat.y; o.z = p.seat.z; return o; }
+    o.x = sl.x; o.y = sl.y - 0.81; o.z = sl.z + 0.10 - 0.48 - (p.slot || 0) * 0.42;
+    return o;
+  }
+
+  function paxSpawn(opts) {
+    opts = opts || {};
+    if (!ctx.scene) return null;               // headless không có scene: mission tự fallback
+    let char = null;
+    let grp = opts.custom || null;
+    const lib = getLib();
+    if (!grp && lib) {
+      try {
+        char = lib.spawn(opts.tpl != null ? opts.tpl : 2, {
+          palette: lib.randomColors(Math.random, opts.palette || undefined),
+          hat: opts.hat, hatColor: opts.hatColor, scale: opts.scale || 1, shadow: true,
+        });
+        grp = char.group;
+      } catch (e) { char = null; }
+    }
+    if (!grp) grp = makeNpc(opts.color != null ? opts.color : KIT.shirt[3], !!opts.satchel);
+    const x = opts.x || 0, z = opts.z || 0;
+    grp.position.set(x, gyAt(x, z), z);
+    grp.rotation.set(0, 0, 0);
+    ctx.scene.add(grp);
+    const p = {
+      st: 'wait',                              // wait -> toBike -> climb -> seat -> off -> idle
+                                              // (giveUp khi xe bỏ chạy: về 'home' rồi lại 'wait')
+      grp, char,
+      arm: char ? (char.group.getObjectByName('UpperArmR') || null) : null,
+      slot: opts.slot || 0,
+      seat: opts.seat || null,
+      custom: !!opts.custom,
+      wave: opts.wave !== false && !opts.custom,
+      waveT: Math.random() * 6,
+      waveK: 0,                                             // biên độ vẫy, mượt theo khoảng cách
+      offMax: opts.offMax != null ? opts.offMax : 25,
+      climbT: opts.climbT != null ? opts.climbT : 1.05,   // GOPY: trèo lên 0.8–1.5 s
+      home: { x, z },
+      name: opts.name || '',
+      veh: null, body: null, bust0: 0, offT: 0, t: 0, after: null,
+      gone: false,
+    };
+    p.board = (o) => {
+      o = o || {};
+      // 'wait': từ điểm đón vẫy tay. 'idle': đã xuống lề (offMax/bị bắt/... ) — người
+      // chơi quay lại gần xe thì đón tiếp, không cần teleport về điểm đón.
+      if (p.gone || (p.st !== 'wait' && p.st !== 'idle')) return false;
+      const v = pst().vehicle;
+      if (!v || !vBodyOf(v)) return false;
+      const hd = v.group.rotation.y;
+      const rx = -Math.cos(hd), rz = Math.sin(hd);          // phía bên phải người lái (grab.js)
+      const fx = Math.sin(hd), fz = Math.cos(hd);
+      p.bp = { x: v.group.position.x + rx * 1.0 - fx * 0.15, z: v.group.position.z + rz * 1.0 - fz * 0.15 };
+      p.st = 'toBike'; p.t = 0;
+      if (o.onSeated) p.onSeated = o.onSeated;
+      if (p.arm) { p.arm.rotation.z = 0; p.arm.rotation.x = 0; }   // hạ tay đang vẫy
+      if (p.char) p.char.setPose('walk', 0.2);
+      return true;
+    };
+    p.alight = (o) => {
+      o = o || {};
+      if (p.gone) return;
+      if (p.st === 'wait' || p.st === 'idle' || p.st === 'home') { if (o.after) o.after(); return; }
+      if (p.st === 'toBike' || p.st === 'climb') { giveUp(p); if (o.after) o.after(); return; }
+      if (p.st !== 'seat') { if (o.after) o.after(); return; }
+      const sl = paxSeatLocalOf(p);
+      const vb = p.body;
+      if (vb) { vb.updateWorldMatrix(true, false); vb.localToWorld(_v3.set(sl.x, sl.y, sl.z)); }
+      else _v3.set(p.grp.position.x, p.grp.position.y, p.grp.position.z);
+      const hd = (p.veh && p.veh.group) ? p.veh.group.rotation.y : 0;
+      const rx = -Math.cos(hd), rz = Math.sin(hd);
+      if (vb && p.grp.parent === vb) vb.remove(p.grp);
+      p.body = null; p.veh = null;
+      p.grp.position.set(_v3.x, gyAt(_v3.x, _v3.z), _v3.z);
+      p.grp.rotation.set(0, Math.atan2(rx, rz), 0);          // quay ra phía lề bên phải
+      p.st = 'off'; p.t = 0;
+      p.offTo = { x: p.grp.position.x + rx * 1.3, z: p.grp.position.z + rz * 1.3 };
+      if (p.char) p.char.setPose('walk', 0.15);
+      p.after = o.after || null;
+    };
+    p.respawn = (rx2, rz2) => {                               // chainBreak: khách quay lại điểm đón
+      if (p.gone) return;
+      if (p.body && p.grp.parent === p.body) p.body.remove(p.grp);
+      p.body = null; p.veh = null; p.after = null;
+      p.st = 'wait'; p.t = 0; p.offT = 0; p.waveT = 0; p.waveK = 0;
+      p.home = { x: rx2, z: rz2 };
+      p.grp.visible = true;
+      p.grp.position.set(rx2, gyAt(rx2, rz2), rz2);
+      p.grp.rotation.set(0, 0, 0);
+      if (p.char) p.char.setPose('stand', 0);
+    };
+    p.dispose = () => {
+      if (p.gone) return;
+      p.gone = true;
+      const i = paxes.indexOf(p);
+      if (i >= 0) paxes.splice(i, 1);
+      if (p.body && p.grp.parent === p.body) p.body.remove(p.grp);
+      if (p.grp.parent) p.grp.parent.remove(p.grp);
+      if (p.char) { try { p.char.dispose(); } catch (e) { /* geometry dispose lỗi không chặn cleanup */ } }
+      // custom visual (chó hộp...): chỉ gỡ khỏi scene — owner (chương) tự dispose geometry.
+    };
+    p.tick = (dt) => {
+      if (p.gone) return;
+      const v = pst().vehicle;
+      const g = p.grp;
+      if (p.st === 'wait') {
+        const dx = px() - g.position.x, dz = pz() - g.position.z;
+        const want = Math.atan2(dx, dz);
+        g.rotation.y += shortAng(g.rotation.y, want) * Math.min(1, dt * 4);
+        if (p.char) {
+          p.char.update(dt);
+          if (p.wave && p.arm) {
+            p.waveT += dt;
+            // chỉ vẫy khi người chơi đủ gần (≤ 12 m) — xa thì hạ tay từ từ cho nhẹ
+            const target = (dx * dx + dz * dz < 144) ? 1 : 0;
+            p.waveK += (target - p.waveK) * Math.min(1, dt * 3);
+            const k = p.waveK * Math.min(1, p.waveT / 0.4);
+            p.arm.rotation.z = -(2.05 + 0.4 * Math.sin(p.waveT * 6.5)) * k;
+            p.arm.rotation.x = -0.25 * k;
+          }
+        }
+        return;
+      }
+      if (p.st === 'toBike') {
+        p.t += dt;
+        if (v && (Math.hypot(v.group.position.x - p.bp.x, v.group.position.z - p.bp.z) > 7
+          || (v.state && v.state.speed > 4))) { giveUp(p); return; }
+        const dx = p.bp.x - g.position.x, dz = p.bp.z - g.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.22 && p.t < 6) {
+          const sp = Math.min(1.5 * dt, d);
+          g.position.x += (dx / d) * sp;
+          g.position.z += (dz / d) * sp;
+          g.position.y = gyAt(g.position.x, g.position.z);
+          g.rotation.y += shortAng(g.rotation.y, Math.atan2(dx, dz)) * Math.min(1, dt * 8);
+          if (p.char) { p.char.setSpeed(1.4); p.char.update(dt); }
+        } else {
+          p.st = 'climb'; p.t = 0;
+          p.from = { x: g.position.x, y: g.position.y, z: g.position.z };
+        }
+        return;
+      }
+      if (p.st === 'climb') {
+        p.t += dt;
+        if (!v || !vBodyOf(v)) { giveUp(p); return; }
+        const vb = vBodyOf(v);
+        if (Math.hypot(v.group.position.x - g.position.x, v.group.position.z - g.position.z) > 5) { giveUp(p); return; }
+        const sl = paxSeatLocalOf(p);
+        vb.updateWorldMatrix(true, false);
+        vb.localToWorld(_v3.set(sl.x, sl.y, sl.z));
+        const u = Math.min(1, p.t / p.climbT);
+        if (u < 1) {
+          const e = u * u * (3 - 2 * u);                       // smoothstep
+          g.position.x = p.from.x + (_v3.x - p.from.x) * e;
+          g.position.z = p.from.z + (_v3.z - p.from.z) * e;
+          g.position.y = p.from.y + (_v3.y - p.from.y) * e + Math.sin(Math.PI * u) * 0.3;
+          g.rotation.y += shortAng(g.rotation.y, v.group.rotation.y) * Math.min(1, dt * 6);
+          if (p.char) {
+            if (u > 0.5 && p.char.pose !== 'drive') p.char.setPose('drive', 0.4);
+            p.char.update(dt);
+          }
+        } else {
+          p.body = vb; p.veh = v;
+          vb.add(g);
+          g.position.set(sl.x, sl.y, sl.z);
+          g.rotation.set(0, 0, 0);
+          p.st = 'seat'; p.t = 0; p.offT = 0;
+          p.bust0 = (ctx.police && ctx.police.bustedCount) || 0;
+          if (p.char) { p.char.setPose('drive', 0); p.char.setSpeed(v.state ? v.state.speed : 0); p.char.update(dt); }
+          const cb = p.onSeated; p.onSeated = null;
+          if (cb) { try { cb(p); } catch (e) { /* mission cb lỗi không giết vòng pax */ } }
+        }
+        return;
+      }
+      if (p.st === 'seat') {
+        // rời xe khi: chết / bị bắt / xuống xe quá lâu — không để sót người trên yên
+        if (pDead()) { p.alight({}); return; }
+        if (ctx.police && ((ctx.police.bustedCount || 0) > p.bust0)) { p.alight({}); return; }
+        const vv = pst().vehicle;
+        if (!vv || !vBodyOf(vv)) { p.alight({}); return; }
+        if (vv !== p.veh) {
+          // người chơi đổi xe giữa chừng: pax chuyển thẳng sang xe mới (hiếm gặp, im lặng)
+          p.body = vBodyOf(vv); p.veh = vv;
+          p.body.add(g);
+          const sl = paxSeatLocalOf(p);
+          g.position.set(sl.x, sl.y, sl.z);
+          g.rotation.set(0, 0, 0);
+        }
+        if (onScooter()) p.offT = Math.max(0, p.offT - dt * 2);
+        else {
+          p.offT += dt;
+          if (p.offT > p.offMax) { p.alight({}); return; }
+        }
+        if (p.char) { p.char.setSpeed(vv.state ? vv.state.speed : 0); p.char.update(dt); }
+        return;
+      }
+      if (p.st === 'off') {
+        p.t += dt;
+        const dx = p.offTo.x - g.position.x, dz = p.offTo.z - g.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.15 && p.t < 3) {
+          const sp = Math.min(1.3 * dt, d);
+          g.position.x += (dx / d) * sp;
+          g.position.z += (dz / d) * sp;
+          g.position.y = gyAt(g.position.x, g.position.z);
+          g.rotation.y += shortAng(g.rotation.y, Math.atan2(dx, dz)) * Math.min(1, dt * 8);
+          if (p.char) { p.char.setSpeed(1.3); p.char.update(dt); }
+          else if (!p.custom) { /* primitive: trượt nhẹ, chấp nhận */ }
+          else g.position.y += Math.abs(Math.sin(p.t * 9)) * 0.12;   // chó hộp: nhảy tưng
+        } else {
+          p.st = 'idle';                                             // đã tới lề: đứng yên vĩnh viễn
+          if (p.char) p.char.setPose('stand', 0.3);
+          const cb = p.after; p.after = null;
+          if (cb) { try { cb(p); } catch (e) { /* cb mission lỗi không chặn pax */ } }
+        }
+        return;
+      }
+      if (p.st === 'home') {                                         // giveUp: quay về điểm đón
+        p.t += dt;
+        const dx = p.offTo.x - g.position.x, dz = p.offTo.z - g.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.2 && p.t < 12) {
+          const sp = Math.min(1.4 * dt, d);
+          g.position.x += (dx / d) * sp;
+          g.position.z += (dz / d) * sp;
+          g.position.y = gyAt(g.position.x, g.position.z);
+          g.rotation.y += shortAng(g.rotation.y, Math.atan2(dx, dz)) * Math.min(1, dt * 8);
+          if (p.char) { p.char.setSpeed(1.4); p.char.update(dt); }
+        } else {
+          if (d > 0.2) g.position.set(p.home.x, gyAt(p.home.x, p.home.z), p.home.z);  // quá lâu: về đúng điểm
+          p.st = 'wait'; p.t = 0;
+          if (p.char) p.char.setPose('stand', 0.3);
+        }
+        return;
+      }
+    };
+    paxes.push(p);
+    return p;
+  }
+  function giveUp(p) {
+    // xe bỏ chạy giữa lúc khách đang tới/trèo: khách quay bộ về điểm đón (home) vẫy lại,
+    // nhiệm vụ giữ nguyên — cổng đón trong mission tự kích hoạt lại khi khách về đến nơi.
+    p.grp.position.y = gyAt(p.grp.position.x, p.grp.position.z);     // climb giữa không trung: đáp xuống đất
+    p.st = 'home'; p.t = 0;
+    p.offTo = { x: p.home.x, z: p.home.z };
+    if (p.char) p.char.setPose('walk', 0.2);
+  }
+  function paxStep(dt) {
+    for (let i = paxes.length - 1; i >= 0; i--) {
+      const p = paxes[i];
+      try { p.tick(dt); } catch (e) { p.dispose(); }   // lỗi một khách không giết story loop
+    }
   }
 
   function makeParkedScooter(color) {
@@ -1021,6 +1311,8 @@ export function create(ctx) {
     if (T && typeof T.end === 'function') {
       try { T.end(cur.st, cur.def, K); } catch (e) { /* dọn dẹp không bao giờ được làm kẹt game */ }
     }
+    // LOI #56: không để sót người trên yên — mọi đường kết thúc nhiệm vụ dispose hết pax.
+    while (paxes.length) { try { paxes[paxes.length - 1].dispose(); } catch (e) { paxes.length--; } }
     setBeacon([]); clearProps();
   }
   function failToIdle() { cur = null; phase = 'idle'; }
@@ -1128,6 +1420,12 @@ export function create(ctx) {
     resolveSpot, snapPoint, dryPoint, roadDist,
     addProp, dropProp,
     makeNpc, makeParkedScooter, makePoliceCar,
+    // LOI #56 (GOPY.md mục C): hệ khách lên xe thật — xem paxSpawn phía trên.
+    // Chapter gọi K.pax({x,z,tpl,palette,name,slot,...}) => handle {board,alight,respawn,dispose,st}.
+    // Headless không scene: trả null, chapter phải tự fallback tiến trình thẳng.
+    pax: (opts) => paxSpawn(opts),
+    paxList: paxes,
+    paxCount: () => paxes.length,
     setBeacon,
     // K.cue: hiệu lệnh nhịp cỡ lớn giữa màn hình (vi, en, màu, giây). Headless: no-op.
     cue: (vi, en, col, secs) => cueShow(vi, en, col, secs),
@@ -1210,8 +1508,15 @@ export function create(ctx) {
     st.pickPhase = true; st.leg = 0; st.time = P.time; st.final = false; st.waypoint = null;
     st.pick = snapPoint(spot.x + 3, spot.z);
     st.dest = resolveSpot('longbien');
-    st.npc = makeNpc(0x7fd8ff, true);
-    addProp(st.npc, st.pick.x, st.pick.z);
+    // LOI #56 (GOPY.md mục C): John là rig nhân vật thật đứng ở điểm đón vẫy tay,
+    // tới nơi trèo lên sau xe người chơi. Headless không scene: pax trả null → giữ
+    // đường primitive cũ để mission không kẹt trong smoke test.
+    st.dropping = false;
+    st.h = paxSpawn({ x: st.pick.x, z: st.pick.z, tpl: 4, palette: { shirt: 0x7fd8ff }, satchel: true, name: 'John' });
+    if (!st.h) {
+      st.npc = makeNpc(0x7fd8ff, true);
+      addProp(st.npc, st.pick.x, st.pick.z);
+    }
     updateTaxiBeacon();
   }
   function updateTaxiBeacon() {
@@ -1352,7 +1657,7 @@ export function create(ctx) {
   function initChain(st, def, spot) {
     const P = def.params;
     st.time = P.time; st.idx = 0; st.stage = 'pickup';
-    st.over = 0; st.band = 0; st.moved = false; st.tLeg = 0; st.teaDone = false;
+    st.over = 0; st.band = 0; st.moved = false; st.tLeg = 0; st.teaDone = false; st.dropping = false;
     const city = ctx.city || {};
     const pois = city.pois || {};
     const lake = (pois.lake && pois.lake.rx) ? pois.lake : LAYOUT.lake;
@@ -1371,8 +1676,19 @@ export function create(ctx) {
     st.finalDrop = snapPoint(spot.x, spot.z);
     st.drops = [];
     for (let i = 0; i < 5; i++) st.drops.push(i < 4 ? st.pax[i + 1] : st.finalDrop);
+    // LOI #56 (GOPY.md mục C): 5 khách là rig thật đứng vẫy ở điểm đón, trèo lên sau
+    // xe người chơi. Headless không scene: pax trả null → giữ đường primitive cũ.
     st.npcs = [];
+    st.h = [];
+    const TPL = [3, 1, 6, 0, 4];   // 5 hình dạng khác nhau; cuối là "người kính đen" (suit)
     for (let i = 0; i < 5; i++) {
+      const hh = paxSpawn({
+        x: st.pax[i].x, z: st.pax[i].z, tpl: TPL[i],
+        palette: { shirt: KIT.shirt[(i + 3) % KIT.shirt.length] },
+        satchel: i === 2, name: (def.quirks && def.quirks[i] && def.quirks[i].name) || '',
+      });
+      st.h.push(hh);
+      if (hh) { st.npcs.push(null); continue; }
       const npc = makeNpc(KIT.shirt[(i + 3) % KIT.shirt.length], i === 2);
       addProp(npc, st.pax[i].x, st.pax[i].z);
       st.npcs.push(npc);
@@ -1495,10 +1811,46 @@ export function create(ctx) {
     if (!cur || cur.def.type !== 'taxi_chain5') return;
     const st = cur.st;
     st.stage = 'pickup';
-    st.over = 0; st.band = 0; st.moved = false; st.tLeg = 0; st.teaDone = false; st.nagT = 0;
-    npcBack(st.idx);
+    st.over = 0; st.band = 0; st.moved = false; st.tLeg = 0; st.teaDone = false; st.nagT = 0; st.dropping = false;
+    const hh = st.h && st.h[st.idx];
+    if (hh && !hh.gone) {
+      // LOI #56: khách đang ngồi thì xuống xe THẬT (bước vào lề), xong quay lại điểm đón
+      if (hh.st === 'seat') {
+        hh.alight({ after: () => { if (!hh.gone) hh.respawn(st.pax[st.idx].x, st.pax[st.idx].z); } });
+      } else {
+        hh.respawn(st.pax[st.idx].x, st.pax[st.idx].z);
+      }
+    } else {
+      npcBack(st.idx);
+    }
     toast(vi, en || '', '#ff4d6d');
     chainBeacon();
+  }
+
+  // LOI #56: tại điểm trả khách (drop/tea) — khách phải xuống xe thật, bước vào lề,
+  // xong cuốc mới kết. Không còn handle (headless/primitive): tiến trình thẳng như cũ.
+  function chainAlightDrop(stage) {
+    const st = cur.st;
+    const hh = st.h && st.h[st.idx];
+    if (!hh || hh.gone) { chainComplete(); return; }
+    if (st.dropping) return;                       // đang chờ khách bước vào lề
+    if (hh.st === 'seat') {
+      const idx = st.idx;
+      st.dropping = true;
+      hh.alight({
+        after: () => {
+          st.dropping = false;
+          if (!cur || cur.def.type !== 'taxi_chain5') return;
+          const s3 = cur.st;
+          if (s3.stage !== stage || s3.idx !== idx) return;   // break/fail giữa chừng: bỏ cb cũ
+          chainComplete();
+        },
+      });
+      return;
+    }
+    // khách đã bị bắt/chết/xuống lâu trước đó: coi như mất khách, phải đón lại
+    chainBreak('Khách đã xuống xe giữa cuộc — quay lại điểm đón để đón lại.',
+      'The passenger got off mid-ride — go back to the pickup point.');
   }
 
   // ---- redline5: xe CSGT (anh Phong) chạm nhẹ sau lần dừng thứ 5 ----
@@ -1595,14 +1947,49 @@ export function create(ctx) {
     st.time -= h;
     if (st.time <= 0) { st.time = 0; failMission(); return; }
     if (st.pickPhase) {
-      if (dist(st.pick.x, st.pick.z) < P.pickupR && pSpd() < 9) {
-        toast('John đã lên xe. Mở bản đồ giấy 1998 thôi...', 'John is in. Unfolding the 1998 paper map...', '#8aff6a');
-        taxiAskLeg();
+      const hh = st.h;
+      if (!hh || hh.gone) {   // headless fallback: cổng cũ, không đòi ngồi xe
+        if (dist(st.pick.x, st.pick.z) < P.pickupR && pSpd() < 9) {
+          toast('John đã lên xe. Mở bản đồ giấy 1998 thôi...', 'John is in. Unfolding the 1998 paper map...', '#8aff6a');
+          taxiAskLeg();
+        }
+        return;
+      }
+      if (hh.st === 'idle') hh.respawn(st.pick.x, st.pick.z);   // đã bị bắt/xuống lâu: về lại điểm đón
+      if (hh.st === 'wait' && dist(st.pick.x, st.pick.z) < P.pickupR && pSpd() < 9) {
+        if (onScooter()) {
+          // LOI #56: John đi tới rồi trèo lên (board), đã NGỒI im mới hỏi đường —
+          // openTalk pause sim nên không được mở thoại trước khi pax xong climb.
+          hh.board({
+            onSeated: () => {
+              if (!cur || cur.def.type !== 'taxi_map' || !cur.st.pickPhase) return;
+              toast('John đã lên xe. Mở bản đồ giấy 1998 thôi...', 'John is in. Unfolding the 1998 paper map...', '#8aff6a');
+              taxiAskLeg();
+            },
+          });
+        } else {
+          st.nagT = (st.nagT || 0) - h;
+          if (st.nagT <= 0) {
+            st.nagT = 8;
+            toast('John chờ bên xe — phải đang ngồi trên xe máy mới đón khách được',
+              'John waits by the bike — you must be on the scooter to pick him up', '#38e1ff');
+          }
+        }
       }
       return;
     }
     if (st.final) {
-      if (dist(st.dest.x, st.dest.z) < P.destR) succeed();
+      if (dist(st.dest.x, st.dest.z) < P.destR) {
+        const hh = st.h;
+        if (!st.dropping && hh && !hh.gone && hh.st === 'seat') {
+          st.dropping = true;
+          // LOI #56: John xuống xe, bước vào lề rồi mới kết cuốc
+          hh.alight({ after: () => { st.dropping = false; if (cur && cur.def.type === 'taxi_map') succeed(); } });
+          return;
+        }
+        if (st.dropping) return;
+        succeed();
+      }
       return;
     }
     // item 19: standing at the gold goal while turn points are still unpassed used
@@ -1788,7 +2175,33 @@ export function create(ctx) {
     if (st.stage === 'pickup') {
       const p = st.pax[st.idx];
       const inP = dist(p.x, p.z) < P.pickupR;
-      if (inP && s < 9) {
+      const hh = st.h && st.h[st.idx];
+      if (hh && !hh.gone) {
+        if (hh.st === 'idle') hh.respawn(p.x, p.z);   // bảo hiểm: khách đã xuống lề → về lại điểm đón
+        if (hh.st === 'wait' && inP && s < 9) {
+          if (onScooter()) {
+            // LOI #56: khách đi tới, trèo lên, NGỒI im mới chuyển stage — openTalk/pause
+            // không đụng được ở đây, nhưng quirk chỉ chạy khi stage drop/tea nên an toàn.
+            const idx = st.idx;
+            hh.board({
+              onSeated: () => {
+                if (!cur || cur.def.type !== 'taxi_chain5') return;
+                const s2 = cur.st;
+                if (s2.stage !== 'pickup' || s2.idx !== idx) return;
+                const q2 = cur.def.quirks[idx] || {};
+                s2.stage = 'drop';
+                s2.over = 0; s2.tLeg = 0; s2.nagT = 0;
+                toast('Đón ' + q2.name + ' — "' + q2.vi + '"', 'Picked up ' + q2.name, '#8aff6a');
+                chainBeacon();
+              },
+            });
+          } else chainNag(st, h,
+            'Phải đang ngồi trên xe máy mới đón được khách',
+            'You must be on the scooter to pick the passenger up');
+        }
+        return;
+      }
+      if (inP && s < 9) {   // headless/primitive fallback — cổng cũ nguyên văn
         st.stage = 'drop';
         st.over = 0; st.tLeg = 0; st.nagT = 0;
         npcGone(st.idx);   // khach len xeo: prop cua ho bien di, khong con dung cho den het chuoi
@@ -1801,7 +2214,7 @@ export function create(ctx) {
     }
     if (st.stage === 'tea') {
       const inT = dist(st.teaPt.x, st.teaPt.z) < P.teaR;
-      if (inT && s < 9) chainComplete();
+      if (inT && s < 9) chainAlightDrop('tea');   // LOI #56: khách xuống xe ở điểm trà sữa
       else if (inT) chainNag(st, h,
         'Đến điểm trà sữa mà chưa ghé được: xe còn chạy nhanh — giảm tốc lại',
         'At the milk-tea stop but cannot stop there yet: too fast — slow down');
@@ -1820,7 +2233,7 @@ export function create(ctx) {
           chainBeacon();
           return;
         }
-        chainComplete();
+        chainAlightDrop('drop');   // LOI #56: khách bước xuống, vào lề, rồi cuốc mới kết
       } else chainNag(st, h,
         'Đến đích rồi mà chưa trả được khách: xe còn chạy quá nhanh — giảm tốc lại',
         'At the drop-off but the passenger cannot get off yet: too fast — slow down');
@@ -1994,6 +2407,7 @@ export function create(ctx) {
     // để debug.info().dest chạy được cả headless.
     destTick(h);
     promptTick();
+    paxStep(h);   // LOI #56: bước pax chạy ở mọi phase active (trước curUpd để mission thấy st mới)
     if (phase === 'active') curUpd(h);
     // Lưới an toàn cho kết: mở game với save đã xong HẾT nhiệm vụ của 10 chương
     // (chương 7–10 được thêm sau khi save này đã chạy hết) → kích hoạt kết luôn,
@@ -2064,6 +2478,9 @@ export function create(ctx) {
       if (cur.st.watch) o.watchT = cur.st.watch.stopT;
       // LOI #40: toạ độ 3 điểm giao bánh (test Teleport tới từng đích để chụp màn hình)
       if (cur.def.type === 'bread' && Array.isArray(cur.st.stops)) o.stops = cur.st.stops.map((p) => ({ x: Math.round(p.x), z: Math.round(p.z) }));
+      // LOI #56: handle pax là object nên vòng trên bỏ qua — hiện lại trạng thái cho test
+      o.paxCount = paxes.length;
+      if (paxes.length) o.pax = paxes.map((p) => p.st);
       return o;
     },
     // start thẳng nhiệm vụ (bỏ qua thoại giver) — id cụ thể ở MỌI chương, hoặc nhiệm vụ kế tiếp
