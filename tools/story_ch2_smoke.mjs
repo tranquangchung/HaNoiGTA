@@ -356,6 +356,80 @@ try {
     api.debug.reset();
   });
 
+  // ================= m9 GOAT là ai? (ch2_goat) =================
+
+  // trả lời theo codes[turn] rồi dừng khi nhiệm vụ kết thúc; trả về lượt cuối
+  // và tension đọc được ở lần hỏi cuối (tension tại thời điểm hỏi, chưa += rise)
+  function goatRun(codes) {
+    let guard = 0, lastT = null, lastTurn = -1;
+    while (info().phase === 'active' && guard < 300) {
+      api.update(0.05);
+      const s = api.debug.state();
+      if (s && s.asking) {
+        lastT = s.tension;
+        lastTurn = s.turn;
+        api.key({ code: codes[s.turn], repeat: false });
+      }
+      guard++;
+    }
+    return { lastT, lastTurn };
+  }
+
+  test('m9 init: tension=35, turn=0; 2 fan + beacon vào scene; phím số khi chưa hỏi → không dùng', () => {
+    api.debug.reset();
+    ctx.scene.adds.length = 0;
+    onFootAt(HANG_BO.x, HANG_BO.z);
+    assert.strictEqual(api.debug.start('ch2m9'), true);
+    const st9 = api.debug.state();
+    assert.strictEqual(st9.tension, 35, 'tension = params.tension0');
+    assert.strictEqual(st9.turn, 0);
+    assert.strictEqual(st9.asking, false);
+    assert.strictEqual(api.key({ code: 'Digit1', repeat: false }), false);
+    assert.strictEqual(ctx.scene.adds.length, 3, '2 fan + 1 beacon');
+  });
+
+  test('m9 5 lượt hòa giải (Digit1) → thắng, không reward, done có ch2m9', () => {
+    api.debug.reset();
+    ctx.player.state.money = 0;
+    onFootAt(HANG_BO.x, HANG_BO.z);
+    assert.strictEqual(api.debug.start('ch2m9'), true);
+    const r = goatRun(['Digit1', 'Digit1', 'Digit1', 'Digit1', 'Digit1']);
+    assert.strictEqual(info().phase, 'post', '5 lượt → succeed');
+    assert.strictEqual(r.lastTurn, 4, 'lượt hỏi cuối là turn index 4');
+    assert.strictEqual(r.lastT, 7, 'tension tại lượt 5 = 7 (28→21→14→7)');
+    assert.strictEqual(ctx.player.state.money, 0, 'm9 không có reward');
+    finishPost();
+    assert.ok(info().done.indexOf('ch2m9') >= 0);
+    assert.strictEqual(info().phase, 'idle');
+  });
+
+  test('m9 trả lời tệ liên tục → tension vượt max ở lượt 3 → fail, không vào done', () => {
+    api.debug.reset();
+    onFootAt(HANG_BO.x, HANG_BO.z);
+    assert.strictEqual(api.debug.start('ch2m9'), true);
+    const r = goatRun(['Digit3', 'Digit3', 'Digit3', 'Digit3', 'Digit3']);
+    assert.strictEqual(r.lastTurn, 2, 'phải fail ngay ở lượt hỏi thứ 3 (index 2)');
+    assert.strictEqual(r.lastT, 83, 'tension lượt 3 = 83 (63→83), rồi +rise 8 +add 20 = 111 ≥ 100');
+    assert.strictEqual(info().cur, null);
+    assert.strictEqual(info().phase, 'idle');
+    assert.ok(info().done.indexOf('ch2m9') < 0, 'fail → KHÔNG vào done');
+    assert.ok(toastCount('Câu trả lời làm dây căng thêm 20%!') >= 1, 'phải toast báo căng thẳng tăng');
+    api.debug.reset();
+  });
+
+  test('m9 xen kẽ tệ-khéo vẫn sống sót (3 tệ + 2 khéo) → thắng', () => {
+    api.debug.reset();
+    onFootAt(HANG_BO.x, HANG_BO.z);
+    assert.strictEqual(api.debug.start('ch2m9'), true);
+    // 63 → 56 → 84 → 77 → 85+12=97 < 100
+    const r = goatRun(['Digit3', 'Digit1', 'Digit3', 'Digit1', 'Digit2']);
+    assert.strictEqual(info().phase, 'post', '97% < max → còn sống sau lượt 5');
+    assert.strictEqual(r.lastTurn, 4);
+    finishPost();
+    assert.ok(info().done.indexOf('ch2m9') >= 0);
+    assert.strictEqual(info().phase, 'idle');
+  });
+
   console.log('---');
   console.log('KẾT QUẢ: ' + passed + ' pass, ' + failed + ' fail');
   if (failed > 0) process.exitCode = 1;

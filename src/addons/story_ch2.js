@@ -436,6 +436,46 @@ function ghReply(st, def, c, K) {
   }
 }
 
+// m9: một lượt khiêu khích — hỏi (headless không hiện thoại nên chờ TYPES.key).
+function goatAsk(st, def, K) {
+  const c = def.clashes[st.turn];
+  st.asking = true;
+  K.talk([{ sp: c.who, vi: c.line.vi }], {
+    choices: c.opts,
+    onPick: (o) => goatReply(st, def, o, K),
+  });
+}
+
+// m9: trả lời — mỗi lượt khiêu khích tự tăng `rise`; ok thì hạ `goodCut`,
+// tệ thì cộng thêm `add`. Căng thẳng ≥ max là đánh nhau → hỏng.
+function goatReply(st, def, o, K) {
+  if (!st.asking) return;
+  const P = def.params;
+  st.asking = false;
+  st.tension += P.rise;
+  if (o && o.ok) {
+    st.tension = Math.max(0, st.tension - P.goodCut);
+    K.toast('Hòa giải kịp lúc — căng thẳng hạ ' + P.goodCut + '%.',
+      'Mediated in time — tension down ' + P.goodCut + '%.', '#8aff6a');
+  } else {
+    const add = (o && o.add) || 0;
+    st.tension += add;
+    K.toast('Câu trả lời làm dây căng thêm ' + add + '%!',
+      'That reply winds the tension up by ' + add + '%!', '#ff4d6d');
+  }
+  if (st.tension >= P.max) {
+    st.tension = P.max;
+    K.fail();
+    return;
+  }
+  st.turn++;
+  if (st.turn >= P.turns) {
+    K.toast('5 lượt khiêu khích qua hết — hai phe ngồi lại uống trà.',
+      'All 5 provocations passed — both sides sit back down for tea.', '#8aff6a');
+    K.succeed();
+  }
+}
+
 export const TYPES = {
   // ---- m6 Hai tô phở: chở hai tô phở còn nóng — xóc quá tay là hết sạch nước dùng ----
   // Nước dùng chỉ giảm khi đang chạy xe (đi bộ lấy xe là an toàn); gia tốc/giảm tốc vượt
@@ -587,6 +627,43 @@ export const TYPES = {
         prog: 'Hàng ' + Math.min(st.row + 1, st.rows.length) + '/' + st.rows.length +
           ' · còn ' + Math.ceil(st.timeLeft) + 's',
         bar: Math.max(0, st.timeLeft) / P.time,
+      };
+    },
+  },
+
+  // ---- m9 GOAT là ai?: 5 lượt khiêu khích, giữ thanh căng thẳng dưới max ----
+  // Cùng cơ chế hỏi-chọn với m7 (Digit1–3 qua TYPES.key khi headless). Mỗi lượt
+  // tension += rise; chọn ok thì −goodCut, tệ thì +add; tension ≥ max là đánh nhau.
+  ch2_goat: {
+    init(st, def, spot, K) {
+      st.tension = def.params.tension0;
+      st.turn = 0;
+      st.asking = false;
+      // hai fan ngồi hai bên bàn trà đối diện nhau
+      st.npcA = K.makeNpc(0xd9534f, false);
+      st.npcB = K.makeNpc(0x5b8def, false);
+      K.addProp(st.npcA, spot.x + 2.5, spot.z + 1);
+      K.addProp(st.npcB, spot.x + 4.5, spot.z + 3);
+      K.setBeacon([{ x: spot.x + 3.5, z: spot.z + 2, color: K.KIT.uiGold, h: 14 }]);
+    },
+    tick(h, st, def, K) {
+      if (K.dead() || st.asking || st.turn >= def.params.turns) return;
+      goatAsk(st, def, K);
+    },
+    key(e, st, def, K) {
+      if (!st.asking) return false;
+      const idx = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
+      const opts = def.clashes[st.turn].opts;
+      if (idx < 0 || idx >= opts.length) return false;
+      goatReply(st, def, opts[idx], K);
+      return true;
+    },
+    hud(st, def) {
+      const P = def.params;
+      return {
+        prog: 'Căng thẳng ' + Math.round(st.tension) + '% · lượt ' +
+          Math.min(st.turn + 1, P.turns) + '/' + P.turns,
+        bar: Math.min(1, st.tension / P.max),
       };
     },
   },
