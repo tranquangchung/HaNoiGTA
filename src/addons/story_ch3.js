@@ -151,6 +151,28 @@ function bikeGate(h, st, K) {
   return false;
 }
 
+// SUA mục 6: số dư ví — đọc theo đúng thứ tự ưu tiên của addMoneyGuard
+// (story.js): ctx.player.state / ctx.player / ctx.state. Không đọc được ví
+// (null) thì KHÔNG thu tiền: thà tặng kem còn hơn để ví âm.
+function walletOf(K) {
+  const c = (K && K.ctx) || {};
+  const objs = [c.player && c.player.state, c.player, c.state];
+  for (const o of objs) if (o && typeof o.money === 'number') return o.money;
+  return null;
+}
+
+// SUA mục 6: tên người thương đã chọn ở nhiệm vụ 14 (K.save.ch3.love.name);
+// chưa có (chưa qua 14, hoặc chơi lại 15 trước) thì dùng "Cô ấy".
+function loveName(K) {
+  const s = K && K.save && K.save.ch3;
+  return (s && s.love && s.love.name) || 'Cô ấy';
+}
+// dạng giữa câu: "Cô ấy" -> "cô ấy", còn tên riêng giữ nguyên (Nhi/Vy/Trang)
+function loveMid(K) {
+  const n = loveName(K);
+  return n === 'Cô ấy' ? 'cô ấy' : n;
+}
+
 // ---- 14: lời thoại các chặng + màn chọn người thương ----
 const LEG_TALKS = [
   [
@@ -709,7 +731,8 @@ export const TYPES = {
         K.addProp(makeIceCart(K), w.x + (ox / ol) * 7, w.z + (oz / ol) * 7);
       }
       K.setBeacon([{ x: wps[0].x, z: wps[0].z, color: K.KIT.uiGold, h: 12 }]);
-      K.toast('Cô ấy: "Đi một vòng hồ thôi nhé. Hôm nay trời đẹp — nói chuyện trên đường đi anh."', 'Her: "Just one loop around the lake. Nice day — talk to me on the way."', '#ffd166');
+      // SUA mục 6: gọi tên người thương đã chọn ở 14 (fallback "Cô ấy")
+      K.toast(loveName(K) + ': "Đi một vòng hồ thôi nhé. Hôm nay trời đẹp — nói chuyện trên đường đi anh."', 'Her: "Just one loop around the lake. Nice day — talk to me on the way."', '#ffd166');
     },
 
     tick(h, st, def, K) {
@@ -730,7 +753,7 @@ export const TYPES = {
         K.save.ch3.breakup = true;
         K.save.ch3.affection = 0;
         K.persist();
-        K.succeed([{ sp: '', vi: 'Giữa hồ, cô ấy nhìn ra mặt nước: "Mình dừng ở đây thôi." Xe lăn chậm lại — và cũng nhẹ hẳn.' }]);
+        K.succeed([{ sp: '', vi: 'Giữa hồ, ' + loveMid(K) + ' nhìn ra mặt nước: "Mình dừng ở đây thôi." Xe lăn chậm lại — và cũng nhẹ hẳn.' }]);
         return;
       }
       // tới mốc vòng hồ
@@ -740,18 +763,32 @@ export const TYPES = {
           st.i++;
           st.hudI = st.i;
           if (P.kemAt.indexOf(st.i - 1) >= 0 && st.kem < P.kemAt.length) {
-            st.kem++;
-            st.hudK = st.kem;
-            st.aff = K.clamp(st.aff + P.kemAff, 0, 100);
-            st.hudA = st.aff;
-            K.toast('Hai cây kem — cô ấy cười: "Em biết anh sẽ mua cả hai."', 'Two cones — she smiles: "I knew you would buy both."', '#ffd166');
+            // SUA mục 6: kem CÓ GIÁ — đủ tiền trong ví thì mua và trừ tiền
+            // (K.addMoney số âm); không đủ thì bỏ mua, ví không bao giờ âm.
+            // Không đọc được ví (bal === null) thì vẫn tặng kem, không thu tiền.
+            const bal = walletOf(K);
+            if (bal !== null && bal < P.kemPrice) {
+              K.toast('Mở ví ra thì hơi nhẹ — chưa đủ tiền kem. ' + loveMid(K) + ' cười: "Không sao, tình cảm không cần kem cũng lên."',
+                'Wallet says not enough for ice cream — she smiles: "No kem needed, affection still goes up."', '#ffd166');
+            } else {
+              if (bal !== null) K.addMoney(-P.kemPrice);
+              st.kem++;
+              st.hudK = st.kem;
+              st.aff = K.clamp(st.aff + P.kemAff, 0, 100);
+              st.hudA = st.aff;
+              K.toast('Hai cây kem — ' + loveMid(K) + ' cười: "Em biết anh sẽ mua cả hai."', 'Two cones — she smiles: "I knew you would buy both."', '#ffd166');
+            }
           }
           if (st.i >= st.wps.length) {
             st.done = true;
             K.save.ch3 = K.save.ch3 || {};
             K.save.ch3.affection = Math.round(st.aff);
             K.persist();
-            K.succeed([{ sp: '', vi: 'Đủ một vòng hồ, đủ hai cây kem. Cô ấy ngồi sau xe: "Lần sau lại đi nhé."' }]);
+            K.succeed([{
+              sp: '',
+              vi: 'Đủ một vòng hồ' + (st.kem >= P.kemAt.length ? ', đủ hai cây kem' : ', nhưng lỡ mất kem')
+                + '. ' + loveName(K) + ' ngồi sau xe: "Lần sau lại đi nhé."',
+            }]);
             return;
           }
           const nw = st.wps[st.i];
@@ -770,9 +807,9 @@ export const TYPES = {
           const ch = c && typeof c.d === 'number' ? c : set.choices[1];   // headless: mặc định đáp án giữa
           st.aff = K.clamp(st.aff + ch.d, 0, 100);
           st.hudA = st.aff;
-          K.toast('Cô ấy: "' + ch.rep + '"', 'Her: "' + ch.rep + '"', '#ffd166');
+          K.toast(loveName(K) + ': "' + ch.rep + '"', loveName(K) + ': "' + ch.rep + '"', '#ffd166');
         };
-        K.talk([{ sp: 'Cô ấy', vi: set.q }], {
+        K.talk([{ sp: loveName(K), vi: set.q }], {
           choices: set.choices,
           onPick: pick,
           after: () => pick(null),
@@ -970,7 +1007,9 @@ export const CHAPTER = {
         vi: 'Chở cô ấy một vòng hồ Gươm: trả lời chủ đề hay để giữ thanh tình cảm (về 0 là chia tay), ghé 2 xe kem giữa vòng. Không có thời hạn — cứ chạy chậm mà trò chuyện.',
         en: 'Ride her around Hoan Kiem lake: answer topics well to keep the affection bar up (hit 0 and it is a breakup), stop by both ice-cream carts on the loop. No time limit — cruise and talk.',
       },
-      params: { wps: 16, wpR: 34, kemAt: [5, 11], kemAff: 6, aff0: 60, affDecay: 0.3, moveSpeed: 3, topicEvery: 30 },
+      // SUA mục 6: kem có giá (2 cây/điểm, giá nhỏ) — trừ ví khi mua, hết tiền
+      // thì bỏ qua, không bao giờ để ví âm
+      params: { wps: 16, wpR: 34, kemAt: [5, 11], kemPrice: 10000, kemAff: 6, aff0: 60, affDecay: 0.3, moveSpeed: 3, topicEvery: 30 },
       success: [
         { sp: '', vi: 'Chuyến xe tới đích lúc nào không hay — tình cảm thì còn dài.' },
       ],
