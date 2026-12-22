@@ -287,6 +287,64 @@ try {
     api.debug.reset();
   });
 
+  test('m7 để cụ ngồi lượt đầu (seatsIdx) → lượt sau sai mất 2 ghế, hết ghế ở lượt 3', () => {
+    api.debug.reset();
+    onFootAt(HANG_BO.x, HANG_BO.z);
+    assert.strictEqual(api.debug.start('ch2m7'), true);
+    ctx.scene.removes.length = 0;
+    let guard = 0;
+    while (info().phase === 'active' && guard < 300) {
+      api.update(0.05);
+      const s = api.debug.state();
+      if (s && s.asking) {
+        assert.ok(s.seatsIdx >= 0 || s.turn > 0, 'lượt đầu phải có phương án "cụ cứ ngồi"');
+        // lượt 0: cho cụ ngồi; lượt sau: trả lời tệ → mỗi lượt mất 2 ghế
+        api.key({ code: 'Digit' + ((s.turn === 0 ? s.seatsIdx : s.badIdx) + 1), repeat: false });
+      }
+      guard++;
+    }
+    assert.ok(guard < 300, 'phải dừng trong 300 tick');
+    assert.strictEqual(info().phase, 'idle', 'headless: fail → idle ngay');
+    assert.ok(info().done.indexOf('ch2m7') < 0, 'fail → KHÔNG vào done');
+    // 4 ghế: lượt 0 −1 (cụ ngồi), lượt 1 −2, lượt 2 −2 → hết ghế ngay lượt hỏi 3
+    assert.ok(ctx.scene.removes.length >= 4, 'mất đủ 4 ghế (1+2+1, thực tế ' + ctx.scene.removes.length + ')');
+    assert.ok(toastCount('Cụ vừa ngồi xuống đã bấm gọi cả hội bạn già — mấy ghế còn lại nguy!') > 0,
+      'phải toast cảnh báo cụ gọi bạn già');
+    assert.ok(toastCount('Trả lời tệ — mất 2 ghế! Còn 1 ghế.') > 0, 'lượt sau sai phải mất 2 ghế');
+    api.debug.reset();
+  });
+
+  test('m7 từ chối thẳng lượt đầu (không cho cụ ngồi) → không bị phạt 2 ghế về sau', () => {
+    api.debug.reset();
+    ctx.hud.toasts.length = 0; // toast của test trước còn sót — xoá để đếm đúng
+    onFootAt(HANG_BO.x, HANG_BO.z);
+    assert.strictEqual(api.debug.start('ch2m7'), true);
+    let guard = 0;
+    while (info().phase === 'active' && guard < 300) {
+      api.update(0.05);
+      const s = api.debug.state();
+      if (s && s.asking) {
+        if (s.turn === 0) {
+          assert.ok(s.seatsIdx >= 0, 'lượt đầu phải có phương án "cụ cứ ngồi"');
+          const rude = [0, 1, 2].find((i) => i !== s.okIdx && i !== s.seatsIdx);
+          assert.ok(rude >= 0, 'phải còn 1 phương án tệ nhưng không cho cụ ngồi');
+          api.key({ code: 'Digit' + (rude + 1), repeat: false });
+        } else if (s.turn === 1) {
+          api.key({ code: 'Digit' + (s.badIdx + 1), repeat: false });
+          // 2 lượt đầu: mất 1+1 ghế; không được xuất hiện toast "mất 2 ghế"
+          assert.ok(toastCount('Trả lời tệ — mất 1 ghế! Còn 3 ghế.') > 0);
+          assert.ok(toastCount('Trả lời tệ — mất 1 ghế! Còn 2 ghế.') > 0);
+          assert.strictEqual(toastCount('Trả lời tệ — mất 2 ghế! Còn 1 ghế.'), 0,
+            'không cho cụ ngồi → không được phạt 2 ghế');
+          api.debug.reset();
+          return;
+        }
+      }
+      guard++;
+    }
+    assert.fail('không tới được lượt hỏi thứ 2');
+  });
+
   // stub Math.random bằng LCG có seed → hoán vị tất định, test không flaky
   function withSeed(seed, fn) {
     const orig = Math.random;

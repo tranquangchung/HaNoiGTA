@@ -101,19 +101,20 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Để con giữ, có ai xin ghế con từ chối khéo!' },
       ],
       objective: {
-        vi: 'Giữ 4 ghế nhựa cho Béo & Còi. Mỗi lượt có người tới xin ngồi — chọn câu trả lời khéo (1–3). Trả lời tệ là mất một ghế; mất hết 4 ghế là hỏng.',
-        en: 'Hold 4 plastic chairs for Beo & Coi. Each turn someone asks to sit — pick a diplomatic reply (1–3). A bad reply costs a chair; lose all 4 and you fail.',
+        vi: 'Giữ 4 ghế nhựa cho Béo & Còi. Mỗi lượt có người tới xin ngồi — chọn câu trả lời đủ khéo (1–3). Trả lời tệ là mất một ghế; lượt đầu mà để cụ già ngồi thì hội bạn già của cụ kéo theo — sai tiếp là mất 2 ghế. Giữ được ít nhất 1 ghế là thắng, mất hết là hỏng.',
+        en: 'Hold 4 plastic chairs for Beo & Coi. Each turn someone asks to sit — pick a diplomatic reply (1–3). A bad reply costs a chair; seat the grandpa on the first turn and his old friends pile in — bad replies after that cost 2 chairs. Keep at least 1 chair to win.',
       },
       params: { chairs0: 4 },
       // 5 lượt xin ngồi. Mỗi lựa chọn: ok=true là câu khéo (giữ ghế);
-      // câu tệ có cost = số ghế mất.
+      // câu tệ có cost = số ghế mất; seatsCu = "cụ cứ ngồi" — lượt đầu để
+      // cụ ngồi thì hội bạn già của cụ kéo tới, câu sai từ lượt sau mất 2 ghế.
       askers: [
         {
           who: 'Một cụ già',
           line: { vi: 'Cháu ơi, cho ông ngồi nhờ tí thôi cháu, đứng hơi mệt.', en: 'Kid, let me sit for a bit, my legs are tired.' },
           opts: [
             { vi: 'Dạ cụ cứ uống nước cháu mời, ghế này cháu giữ giúp bạn cháu — có gì cụ gọi cháu nhé!', en: 'Please, have some tea on me — these chairs are held for a friend, I will help you anything else!', ok: true },
-            { vi: 'Vâng, cụ cứ ngồi.', en: 'Sure, have a seat.', cost: 1 },
+            { vi: 'Vâng, cụ cứ ngồi.', en: 'Sure, have a seat.', cost: 1, seatsCu: true },
             { vi: 'Không được cụ, cháu đang giữ đấy.', en: 'No, they are taken.', cost: 1 },
           ],
         },
@@ -441,13 +442,16 @@ function shuffled(list) {
   return out;
 }
 
-// m7: một lượt xin ngồi — hỏi với phương án đã đảo thứ tự.
+// m7: một lượt xin ngồi — hỏi với phương án đã đảo thứ tự. seatsIdx = vị trí
+// phương án "cụ cứ ngồi" (nếu có) — để cụ ngồi lượt đầu thì hội bạn già của
+// cụ kéo theo, câu sai từ lượt sau mất 2 ghế.
 function ghAsk(st, def, K) {
   const a = def.askers[st.turn];
   st.asking = true;
   st.optsNow = shuffled(a.opts);
   st.okIdx = st.optsNow.findIndex((o) => o && o.ok);
   st.badIdx = st.optsNow.findIndex((o) => o && !o.ok);
+  st.seatsIdx = st.optsNow.findIndex((o) => o && o.seatsCu);
   K.talk([{ sp: a.who, vi: a.line.vi }], {
     choices: st.optsNow,
     onPick: (c) => ghReply(st, def, c, K),
@@ -462,11 +466,17 @@ function ghReply(st, def, c, K) {
   if (c && c.ok) {
     K.toast('Keo! Ghế vẫn nguyên.', 'Diplomacy — the chairs stay put.', '#8aff6a');
   } else {
-    const loss = (c && c.cost) || 1;
+    // để cụ ngồi lượt đầu → "cụ gọi cả hội bạn già": sai tiếp là mất 2 ghế
+    const loss = st.cuSeated ? Math.max((c && c.cost) || 1, 2) : (c && c.cost) || 1;
     st.chairs = Math.max(0, st.chairs - loss);
     for (let i = 0; i < loss && st.chairObjs.length; i++) K.dropProp(st.chairObjs.pop());
     K.toast('Trả lời tệ — mất ' + loss + ' ghế! Còn ' + st.chairs + ' ghế.',
       'Bad reply — lost ' + loss + ' chair(s)! ' + st.chairs + ' left.', '#ff4d6d');
+    if (c && c.seatsCu && st.turn === 0) {
+      st.cuSeated = true;
+      K.toast('Cụ vừa ngồi xuống đã bấm gọi cả hội bạn già — mấy ghế còn lại nguy!',
+        'The grandpa settled in and called all his old friends — the remaining chairs are in danger!', '#ffd166');
+    }
     if (st.chairs <= 0) {
       K.fail();
       return;
@@ -598,6 +608,7 @@ export const TYPES = {
       st.chairs = def.params.chairs0;
       st.turn = 0;
       st.asking = false;
+      st.cuSeated = false; // để cụ ngồi lượt đầu → sai tiếp mất 2 ghế
       st.chairObjs = [];
       for (const o of [[2.5, 2.5], [4.5, 2.5], [2.5, 4.5], [4.5, 4.5]]) {
         st.chairObjs.push(addChair(K, spot.x + o[0], spot.z + o[1]));
