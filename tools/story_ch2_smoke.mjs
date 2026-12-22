@@ -95,6 +95,9 @@ try {
 
   const { create } = await import(pathToFileURL(path.join(tmp, 'story.mjs')).href);
   const ctx = makeCtx();
+  const { CHAPTERS } = await import(pathToFileURL(path.join(tmp, 'story_data.mjs')).href);
+  const def_askers = (id) => CHAPTERS.reduce((acc, ch) => acc.concat(ch.missions), [])
+    .find((m) => m.id === id).askers.length;
   const api = create(ctx);
   assert.ok(api, 'create(ctx) phải trả về api');
   api.start();
@@ -215,6 +218,70 @@ try {
     assert.strictEqual(ctx.player.state.money, 100000);
     finishPost();
     assert.strictEqual(info().phase, 'idle');
+  });
+
+  // ================= m7 Giữ chỗ ghế nhựa (ch2_ghenhe) =================
+
+  test('m7 init: 4 ghế nhựa + beacon vào scene, st.chairs=4; phím số khi chưa hỏi → không dùng', () => {
+    api.debug.reset();
+    ctx.scene.adds.length = 0;
+    onFootAt(HANG_BO.x, HANG_BO.z);
+    assert.strictEqual(api.debug.start('ch2m7'), true);
+    const st7 = api.debug.state();
+    assert.strictEqual(st7.chairs, 4, 'st.chairs = params.chairs0');
+    assert.strictEqual(st7.turn, 0);
+    assert.strictEqual(st7.asking, false, 'chưa update lần nào → chưa hỏi');
+    assert.strictEqual(api.key({ code: 'Digit1', repeat: false }), false, 'không hỏi → phím không bị nuốt');
+    assert.ok(ctx.scene.adds.length >= 5, '4 ghế + 1 beacon (thực tế ' + ctx.scene.adds.length + ' obj)');
+  });
+
+  test('m7 5 lượt trả lời khéo (Digit1) → thắng, +30000đ reward, done có ch2m7', () => {
+    api.debug.reset();
+    ctx.player.state.money = 0;
+    onFootAt(HANG_BO.x, HANG_BO.z);
+    assert.strictEqual(api.debug.start('ch2m7'), true);
+    let lastChairs = 4, guard = 0;
+    while (info().phase === 'active' && guard < 300) {
+      api.update(0.05);
+      const s = api.debug.state();
+      if (s && s.asking) {
+        assert.ok(s.turn < def_askers('ch2m7'), 'nhiều nhất ' + def_askers('ch2m7') + ' lượt');
+        lastChairs = s.chairs;
+        api.key({ code: 'Digit1', repeat: false });
+      }
+      guard++;
+    }
+    assert.strictEqual(info().phase, 'post', '5 lượt vẹn toàn → succeed');
+    assert.strictEqual(lastChairs, 4, 'khéo → ghế không mất');
+    assert.strictEqual(ctx.player.state.money, 30000, 'def.reward = 30000');
+    finishPost();
+    assert.ok(info().done.indexOf('ch2m7') >= 0, 'thắng → vào done');
+    assert.strictEqual(info().phase, 'idle');
+  });
+
+  test('m7 trả lời tệ → mất ghế (rời scene); hết ghế → fail, không vào done', () => {
+    api.debug.reset();
+    onFootAt(HANG_BO.x, HANG_BO.z);
+    assert.strictEqual(api.debug.start('ch2m7'), true);
+    ctx.scene.removes.length = 0;
+    let lastChairs = 4, guard = 0;
+    while (info().phase === 'active' && guard < 300) {
+      api.update(0.05);
+      const s = api.debug.state();
+      if (s && s.asking) {
+        lastChairs = s.chairs;
+        api.key({ code: 'Digit2', repeat: false }); // mọi lượt đều cost 1
+      }
+      guard++;
+    }
+    assert.ok(guard < 300, 'phải dừng trong 300 tick');
+    assert.strictEqual(info().cur, null);
+    assert.ok(info().done.indexOf('ch2m7') < 0, 'fail → KHÔNG vào done');
+    assert.strictEqual(info().phase, 'idle', 'headless: fail → idle ngay');
+    assert.ok(lastChairs <= 1, 'ghế phải tụt dần (lượt cuối còn ' + lastChairs + ')');
+    assert.ok(ctx.scene.removes.length >= 4, 'các ghế bị dropProp khỏi scene (' + ctx.scene.removes.length + ')');
+    assert.ok(toastCount('Trả lời tệ — mất 1 ghế! Còn 3 ghế.') > 0, 'phải toast báo mất ghế');
+    api.debug.reset();
   });
 
   console.log('---');

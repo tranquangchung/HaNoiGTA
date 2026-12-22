@@ -376,6 +376,46 @@ function addBowls(K, x, z) {
   }
 }
 
+// Ghế nhựa cho trà đá — dùng chung geometry/material (dispose chỉ giải phóng
+// buffer GPU, three.js tự upload lại khi dùng tiếp nên dùng chung an toàn).
+let stoolGeo = null;
+let stoolMat = null;
+function addChair(K, x, z) {
+  if (!stoolGeo) {
+    stoolGeo = new K.THREE.BoxGeometry(0.5, 0.5, 0.5);
+    stoolMat = new K.THREE.MeshLambertMaterial({ color: 0x3d7dd8 });
+  }
+  const o = K.addProp(new K.THREE.Mesh(stoolGeo, stoolMat), x, z);
+  o.position.y += 0.25; // addProp đã đặt y = mặt đất; nâng lên nửa quả ghế
+  return o;
+}
+
+// m7: xử lý một lượt xin ngồi — trả lời khéo (ok) giữ ghế; trả lời tệ mất
+// `cost` ghế, tụt hết ghế là hỏng. Gọi từ onPick (DOM) hoặc TYPES.key (headless).
+function ghReply(st, def, c, K) {
+  if (!st.asking) return;
+  st.asking = false;
+  if (c && c.ok) {
+    K.toast('Keo! Ghế vẫn nguyên.', 'Diplomacy — the chairs stay put.', '#8aff6a');
+  } else {
+    const loss = (c && c.cost) || 1;
+    st.chairs = Math.max(0, st.chairs - loss);
+    for (let i = 0; i < loss && st.chairObjs.length; i++) K.dropProp(st.chairObjs.pop());
+    K.toast('Trả lời tệ — mất ' + loss + ' ghế! Còn ' + st.chairs + ' ghế.',
+      'Bad reply — lost ' + loss + ' chair(s)! ' + st.chairs + ' left.', '#ff4d6d');
+    if (st.chairs <= 0) {
+      K.fail();
+      return;
+    }
+  }
+  st.turn++;
+  if (st.turn >= def.askers.length) {
+    K.toast('Giữ xong ' + st.chairs + '/' + def.params.chairs0 + ' ghế — vẹn cả đôi đường.',
+      'Held ' + st.chairs + '/' + def.params.chairs0 + ' chairs — everyone stayed happy.', '#8aff6a');
+    K.succeed();
+  }
+}
+
 export const TYPES = {
   // ---- m6 Hai tô phở: chở hai tô phở còn nóng — xóc quá tay là hết sạch nước dùng ----
   // Nước dùng chỉ giảm khi đang chạy xe (đi bộ lấy xe là an toàn); gia tốc/giảm tốc vượt
@@ -431,6 +471,45 @@ export const TYPES = {
     hud(st, def) {
       const p = Math.max(0, st.broth);
       return { prog: 'Nước dùng ' + Math.round(p) + '%', bar: p / def.params.broth0 };
+    },
+  },
+
+  // ---- m7 Giữ chỗ ghế nhựa: 5 lượt xin ngồi, trả lời khéo bằng Digit1–3 ----
+  // Headless: K.talk có choices mà không có after → openTalk không hiện hộp
+  // thoại, st.asking giữ nguyên tới khi TYPES.key nhận Digit1–3. Trình duyệt:
+  // phase chuyển 'talk', phím số do khung xử lý (pickChoice → onPick), nên
+  // TYPES.key không chạy trùng.
+  ch2_ghenhe: {
+    init(st, def, spot, K) {
+      st.chairs = def.params.chairs0;
+      st.turn = 0;
+      st.asking = false;
+      st.chairObjs = [];
+      for (const o of [[2.5, 2.5], [4.5, 2.5], [2.5, 4.5], [4.5, 4.5]]) {
+        st.chairObjs.push(addChair(K, spot.x + o[0], spot.z + o[1]));
+      }
+      K.setBeacon([{ x: spot.x + 3.5, z: spot.z + 3.5, color: K.KIT.uiGold, h: 10 }]);
+    },
+    tick(h, st, def, K) {
+      if (K.dead() || st.asking || st.turn >= def.askers.length) return;
+      const a = def.askers[st.turn];
+      st.asking = true;
+      K.talk([{ sp: a.who, vi: a.line.vi }], {
+        choices: a.opts,
+        onPick: (c) => ghReply(st, def, c, K),
+      });
+    },
+    key(e, st, def, K) {
+      if (!st.asking) return false;
+      const idx = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
+      const opts = def.askers[st.turn].opts;
+      if (idx < 0 || idx >= opts.length) return false;
+      ghReply(st, def, opts[idx], K);
+      return true;
+    },
+    hud(st, def) {
+      const n = def.params.chairs0;
+      return { prog: 'Ghế ' + st.chairs + '/' + n, bar: st.chairs / n };
     },
   },
 };
