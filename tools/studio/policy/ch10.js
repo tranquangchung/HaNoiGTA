@@ -4,7 +4,7 @@
 const P = window.PILOT, pol = P.policy;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const mounted = () => { const s = GH.player.state; if (s.vehicle && !s.onFoot) return true; P.mount(); return false; };
-let fledLan = false; // m46: Lan refuses once — step away past 10 m, then come back
+let lanBack = false; // m46: Lan blocks the first yes — step past 10 m (tick re-arms st.at), then commit to the re-ask
 
 // farNode(pts): road node maximizing the min distance to pts — the BAD "run away" spot.
 const farNode = (pts) => {
@@ -26,12 +26,15 @@ pol.ch10_team = (c, o) => {
   if (!un.length) return;
   un.sort((a, b) => dist(p, a) - dist(p, b));
   const m0 = un[0], d = dist(p, m0);
-  if (st.lanMad && m0.key === 'lan' && !st.joined.lan) {
-    if (d < 14 && !fledLan) fledLan = true;
-    if (fledLan) {
-      if (d >= 25) fledLan = false; // far enough: head back for the re-ask
-      else { P.drive({ x: m0.x + 45, z: m0.z - 45 }, 9, 3); return; }
-    }
+  // Lan re-arm is ONE-WAY: once past 15 m (tick resets st.at.lan at >10 m) the
+  // policy commits to walking back — the old flee/approach oscillation (14↔25 m)
+  // never re-entered talkR=4, so asking stayed false and the clock ran out.
+  const lanM = pts.find((m) => m.key === 'lan'), dL = lanM ? dist(p, lanM) : d;
+  if (st.lanMad && lanM && !st.joined.lan) lanBack = lanBack || dL >= 15; else lanBack = false;
+  if (st.lanMad && m0.key === 'lan' && !st.joined.lan && !lanBack) {
+    const ux = dL > 0.5 ? (p.x - lanM.x) / dL : 1, uz = dL > 0.5 ? (p.z - lanM.z) / dL : 0;
+    P.drive({ x: lanM.x + ux * 40, z: lanM.z + uz * 40 }, 9, 3); // radially away: re-arm the ask
+    return;
   }
   P.drive(m0, 8, 2);
 };
