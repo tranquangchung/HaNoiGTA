@@ -153,6 +153,12 @@ function makeWorld(opts = {}) {
       g.userData = { parked: true };
       return g;
     },
+    // LOI #64: K.pax trả null — đúng contract headless của hệ pax (#56): không
+    // có scene/lib thật thì chương chạy tuyến cũ như trước, mọi call site đều
+    // có guard null ("bảo hiểm: handle biến mất → chạy như bản cũ"; riders
+    // filter((p) => p && ...) trong chính mission này). Rig pax thật được test
+    // qua smoke ch2/frame (story.js thật) + QA nhiệm vụ trong trình duyệt.
+    pax: () => null,
     makePoliceCar: () => new Group(),
     setBeacon: (list) => { W.beacons = list || []; },
     talk: (lines, o) => { W.talks.push({ lines: lines || [], o: o || {} }); ctx.state.paused = true; },
