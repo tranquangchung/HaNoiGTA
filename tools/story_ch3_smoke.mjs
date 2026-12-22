@@ -172,6 +172,12 @@ function makeK(env) {
     dropProp: () => {},
     makeNpc: (color, bag) => ({ npc: true, color, bag }),
     makeParkedScooter: (color) => ({ scooter: true, color }),
+    // LOI #64: K.pax trả null — đúng contract headless của hệ pax (#56): không
+    // có scene/lib thật thì chương chạy tuyến cũ như trước, mọi call site đều
+    // có guard null ("bảo hiểm: handle biến mất → chạy như bản cũ"; xem ghi chú
+    // rideFinish trong story_ch10.js). Rig pax thật được test qua smoke ch2/
+    // frame (story.js thật) + QA nhiệm vụ trong trình duyệt, không qua smoke này.
+    pax: () => null,
     makePoliceCar: () => ({ police: true }),
     money: 0,   // SUA mục 6: tổng delta addMoney trong nhiệm vụ
     addMoney: (n) => {
@@ -1083,7 +1089,9 @@ section('T15c — m15: kem trừ tiền, gọi tên "Vy" đã chọn ở 14; kh�
   ok(r.K.talkCalls.length > 0 && r.K.talkCalls.every((tc) => tc.lines[0].sp === 'Vy'),
     'T15c: mọi lần nói chuyện đều sp = "Vy" — nhận ' + r.K.talkCalls.length + ' lần');
   ok(countToasts(r.K, 'Vy: "') >= 2, 'T15c: toast chủ đề nói chuyện cũng gọi tên — nhận ' + countToasts(r.K, 'Vy: "'));
-  ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('Vy ngồi sau xe') >= 0,
+  // LOI #64: #56 đổi lời dẫn thắng — cô ấy alight xuống lề rồi thoại kết mới mở,
+  // nên văn bản là "bước xuống xe" thay "ngồi sau xe" (gọi tên vẫn như cũ).
+  ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('Vy bước xuống xe') >= 0,
     'T15c: lời dẫn thắng gọi tên Vy');
   ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('lỡ mất kem') >= 0,
     'T15c: lời dẫn thắng không còn nói "đủ hai cây kem" khi chỉ mua được 1');

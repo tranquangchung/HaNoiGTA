@@ -35,6 +35,15 @@ try {
     writeFileSync(path.join(tmp, out), fixed);
   }
 
+  // LOI #64: story.js giờ import ../world/35_chars.js (rig pax). Không chép trực
+  // tiếp file đó vào tmp được — import 'three' và three/addons/* của nó sẽ thành
+  // './three' (không đuôi) / './GLTFLoader.mjs'... không resolve được sau khi
+  // rewrite theo basename. Thay vào đó viết stub headless: getLib() = null đúng
+  // bằng hành vi thật khi chưa chạy loadCharLib; paxSpawn trong story.js có
+  // fallback makeNpc khi lib null (mission smoke không cần rig).
+  writeFileSync(path.join(tmp, '35_chars.mjs'),
+    'export function getLib() { return null; }\n');
+
   // ---- THREE mock (giống story_frame_smoke.mjs) ----
   const threeCache = new Map();
   function mockNode(name) {
