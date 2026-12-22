@@ -307,6 +307,69 @@ function hudStern(st, def, en) {
 }
 function endStern(st) { st.talking = false; st.over = true; }
 
+// ------------------------------------------------------------------ nhiệm vụ 38 — nhận việc Đại ca
+// Thuần hội thoại: hỏi nhận việc (trễ talkDelay giây để intro kịp đóng). Nhận -> succeed
+// kèm pre-talk verbatim ("Không hỏi, không mở, không chậm." / "Lái."). Từ chối -> Đại ca
+// hỏi lại với lời lẽ tăng dần; từ chối đủ maxDecline lần là mất cơ hội (fail, thử lại được).
+const DEAL_ACCEPT = [
+  { sp: 'Đại ca', vi: 'Tốt. Không hỏi, không mở, không chậm.' },
+  { sp: 'Minh', vi: 'Thế... thế em được làm gì ạ?' },
+  { sp: 'Đại ca', vi: 'Lái.' },
+];
+const DEAL_ASK_FIRST = [
+  { sp: 'Đại ca', vi: 'Vậy chứ? Nhận việc không?' },
+];
+const DEAL_ASK_2 = [
+  { sp: 'Đại ca', vi: 'Sao? Để anh hỏi lại cho rõ: tiền mặt, đúng giờ, không hỏi gì thừa.' },
+  { sp: 'Đại ca', vi: 'Cơ hội này anh chỉ mời một lần đâu. Nhận không?' },
+];
+const DEAL_ASK_3 = [
+  { sp: 'Đại ca', vi: 'Anh hỏi lần cuối: chỉ cần em biết lái xe và biết giữ mồm.' },
+  { sp: 'Đại ca', vi: 'Sáng mai xe đã sẵn sàng. Nhận hay không?' },
+];
+
+function initDeal(st, def, spot, K) {
+  const P = def.params;
+  st.declined = 0; st.talking = false; st.over = false;
+  st.talkT = P.talkDelay; st.asked = false;
+  K.toast('Khách kính đen đang chờ ở Hàng Bạc #5 — tiến đến nói chuyện...', 'The man in dark glasses waits at Hang Bac #5 — go talk to him...', '#ffd166');
+}
+function askDeal(st, def, K) {
+  const P = def.params;
+  st.talking = true;
+  const lines = st.declined <= 0 ? DEAL_ASK_FIRST : st.declined === 1 ? DEAL_ASK_2 : DEAL_ASK_3;
+  K.talk(lines, {
+    choices: shuffle([
+      { vi: 'Nhận việc', act: 'accept' },
+      { vi: 'Từ chối — để hôm khác', act: 'decline' },
+    ]),
+    onPick: (c) => {
+      st.talking = false;
+      if (c.act === 'accept') { st.over = true; K.succeed(DEAL_ACCEPT); return; }
+      st.declined++;
+      if (st.declined >= P.maxDecline) { st.over = true; K.fail(); return; }
+      K.toast('Đại ca chưa hài lòng — hỏi lại (' + st.declined + '/' + P.maxDecline + ')', 'The Big Brother is not satisfied — asking again (' + st.declined + '/' + P.maxDecline + ')', '#ffd166');
+      askDeal(st, def, K);
+    },
+  });
+}
+function tickDeal(h, st, def, K) {
+  if (st.over) return;
+  if (st.talking) return;
+  if (st.asked) return;
+  st.talkT -= h;
+  if (st.talkT <= 0) { st.asked = true; askDeal(st, def, K); }
+}
+function hudDeal(st, def, en) {
+  const P = def.params;
+  return {
+    prog: en ? 'Negotiating with the Big Brother — declined ' + (st.declined || 0) + '/' + P.maxDecline
+      : 'Thương lượng với Đại ca — từ chối ' + (st.declined || 0) + '/' + P.maxDecline,
+    bar: -1,
+  };
+}
+function endDeal(st) { st.talking = false; st.over = true; }
+
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {
   // Phố Cổ — điểm hẹn Tùng Xích (khung tự snap về nút đường gần nhất).
@@ -325,12 +388,20 @@ export const SPOTS = {
     const step = (LAYOUT && LAYOUT.oqStreet) || 62;
     return { x: lay.x0 + 6 * step, z: lay.z1 - 2 * step, name: 'Hàng Buồm' };
   },
+  // Hàng Bạc #5 — chỗ đứng của Đại ca (khách kính đen): ô 3 bước từ west × 4 bước
+  // từ north của ô Phố Cổ.
+  hangbac: (city, LAYOUT) => {
+    const lay = (LAYOUT && LAYOUT.oq) || { x0: 320, z1: -60 };
+    const step = (LAYOUT && LAYOUT.oqStreet) || 62;
+    return { x: lay.x0 + 3 * step, z: lay.z1 - 4 * step, name: 'Hàng Bạc #5' };
+  },
 };
 
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
   ch8_live: { init: initLive, tick: tickLive, hud: hudLive, key: () => false, end: endLive },
   ch8_stern: { init: initStern, tick: tickStern, hud: hudStern, key: () => false, end: endStern },
+  ch8_deal: { init: initDeal, tick: tickDeal, hud: hudDeal, key: () => false, end: endDeal },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -399,6 +470,37 @@ export const CHAPTER = {
         CAP('Đi giải quyết về. Đã giải quyết: 2 nồi lẩu.', '@tungxich_official', 'GIẢI QUYẾT XONG ✅ anh em một nhà 🙏'),
         CAP('Giang hồ bây giờ đánh nhau bằng... hóa đơn.', '@hoi_hangbuom', 'lần sau bọn tao trả'),
         CAP('Căng thẳng tột độ. Nước lẩu sôi.', '@beo_tahien', 'sao không rủ tao'),
+      ],
+    },
+    {
+      id: 'ch8m38', num: 38, title: 'Nhận việc Đại ca', type: 'ch8_deal', reward: 100000,
+      giver: {
+        name: 'Đại ca Hàng Bạc', short: 'Đại ca',
+        where: { vi: 'Hàng Bạc #5, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
+        objVi: 'Nói chuyện với Đại ca ở Hàng Bạc #5. Nhận việc là xong; từ chối thì anh ta hỏi lại — từ chối đủ 3 lần là mất cơ hội',
+        objEn: 'Talk to the Big Brother at Hang Bac #5. Accepting completes the mission; declining makes him ask again — three declines lose the chance',
+      },
+      intro: [
+        { sp: 'Khách kính đen', vi: 'Ngồi đi. Lần trước em bo anh 500k — lần này anh mời em một việc: có người cần gặp, có đồ cần chở.' },
+        { sp: 'Khách kính đen', vi: 'Nội quy chỉ ba câu. Em nghe cho hết đã rồi tính nhận hay không.' },
+        { sp: 'Minh', vi: '(Khách kính đen đẩy một phong bì qua mặt bàn — trên đó chỉ viết ba câu.)' },
+      ],
+      objective: {
+        vi: 'Nói chuyện với Đại ca ở #5 Hàng Bạc. Nhận việc là xong nhiệm vụ; từ chối thì Đại ca hỏi lại — từ chối đủ 3 lần là mất cơ hội (thất bại, thử lại được).',
+        en: 'Talk to the Big Brother at Hang Bac #5. Accepting completes the mission; declining makes him ask again — three declines lose the chance (fail, retryable).',
+      },
+      params: { maxDecline: 3, talkDelay: 1.2 },
+      success: [
+        { sp: '', vi: 'Nhận việc xong. Công việc mới chính thức: tài xế riêng của khách kính đen — lương thật, nội quy ba câu.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Từ chối ba lần liên tiếp, Đại ca gật đầu: "Thôi, để hôm khác." Khách kính đen bước đi không nhìn lại. Thử lại — lần này nghe cho hết đã!' },
+      ],
+      joke: '"Không hỏi, không mở, không chậm." — "Thế em được làm gì?" — "Lái."',
+      captions: [
+        CAP('Hôm nay được lên chức. Chức gì thì không được nói 🤫', '@daica_hangbac', 'xóa bài đi'),
+        CAP('Gặp lại người bo 500k. Lần này anh ấy không bo nữa.', '@daica_hangbac', 'lần này trả lương'),
+        CAP('Công việc mới: tài xế riêng. Sếp đeo kính cả ban đêm.', '@daica_hangbac', 'XÓA'),
       ],
     },
   ],

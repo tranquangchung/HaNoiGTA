@@ -230,6 +230,16 @@ const WANT = [
       ['Căng thẳng tột độ. Nước lẩu sôi.', '@beo_tahien', 'sao không rủ tao'],
     ],
   },
+  {
+    id: 'ch8m38', num: 38, title: 'Nhận việc Đại ca', type: 'ch8_deal', reward: 100000,
+    giverName: 'Đại ca Hàng Bạc', spot: 'hangbac',
+    joke: '"Không hỏi, không mở, không chậm." — "Thế em được làm gì?" — "Lái."',
+    captions: [
+      ['Hôm nay được lên chức. Chức gì thì không được nói 🤫', '@daica_hangbac', 'xóa bài đi'],
+      ['Gặp lại người bo 500k. Lần này anh ấy không bo nữa.', '@daica_hangbac', 'lần này trả lương'],
+      ['Công việc mới: tài xế riêng. Sếp đeo kính cả ban đêm.', '@daica_hangbac', 'XÓA'],
+    ],
+  },
 ];
 
 // ------------------------------------------------------------------ section 0: hợp đồng file
@@ -278,6 +288,9 @@ section('SPOTS (khong hard-code tọa độ — suy ra từ LAYOUT/pois)');
   ok(Math.abs(oq2.x - (L.oq.x0 + L.oq.x1) / 2) < 1e-6 && Math.abs(oq2.z - (L.oq.z0 + L.oq.z1) / 2) < 1e-6, 'oq: fallback tam LAYOUT.oq');
   const oq3 = mod.SPOTS.oq({}, {});
   ok(oq3.x === 0 && oq3.z === 0, 'oq: fallback {0,0}');
+  const hbd = mod.SPOTS.hangbac(city, L);
+  ok(hbd.x === L.oq.x0 + 3 * L.oqStreet && hbd.z === L.oq.z1 - 4 * L.oqStreet, 'hangbac: suy ra tu LAYOUT.oq + oqStreet (khong hard-code)');
+  ok(hbd.name === 'Hàng Bạc #5', 'hangbac: name');
 }
 
 // ------------------------------------------------------------------ m36: live nước thần kỳ
@@ -433,6 +446,67 @@ section('8. m37 ch8_stern — nag khi đi bộ + chon cau te lam fail tu onPick'
   closeTalk(W, worstT(W));
   ok(W.result === 'lose', 'm37: cau te + tension ca -> fail tu onPick');
   ok(st.tension === 1, 'm37: tension kep 1');
+}
+
+// ------------------------------------------------------------------ m38: nhận việc Đại ca
+function pickAct(W, act) {
+  const t = W.talks[W.talks.length - 1];
+  const i = t.o.choices.findIndex((c) => c.act === act);
+  if (i < 0) throw new Error('pickAct: khong tim thay lua chon ' + act);
+  return i;
+}
+section('9. m38 ch8_deal — init + hud + hoi nhan viec sau delay');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.hangbac(W.city, W.LAYOUT);
+  setRide(W, false);
+  const st = begin(W, 'ch8_deal', spot);
+  ok(W.result === null, 'm38: init khong ket thuc');
+  ok(st.declined === 0 && st.asked === false, 'm38: declined=0, asked=false');
+  ok(W.talks.length === 0, 'm38: chua hoi ngay (intro con mo)');
+  ticks(W, 13); // 1.3s > talkDelay 1.2
+  ok(W.talks.length === 1 && st.asked === true && st.talking === true, 'm38: hoi nhan viec sau talkDelay');
+  ok(W.talks[0].o.choices.length === 2, 'm38: 2 phuong an (nhan / tu choi)');
+  ok(W.talks[0].lines[0].sp === 'Đại ca', 'm38: loi hoi cua Dai ca');
+  const h = W.cur.hud(st, W.def, false);
+  ok(h && h.bar === -1 && h.prog.includes('0/3'), 'm38: hud bar -1 (an), prog 0/3');
+  const hEn = W.cur.hud(st, W.def, true);
+  ok(hEn.prog.includes('declined 0/3'), 'm38: hud en');
+}
+section('10. m38 ch8_deal — nhan viec -> WIN (pre-talk verbatim)');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.hangbac(W.city, W.LAYOUT);
+  setRide(W, false);
+  const st = begin(W, 'ch8_deal', spot);
+  ticks(W, 13);
+  closeTalk(W, pickAct(W, 'accept'));
+  ok(W.result === 'win', 'm38: nhan viec -> win');
+  ok(W.succeedPre && W.succeedPre.length === 3, 'm38: pre-talk 3 dong');
+  ok(W.succeedPre[0].vi === 'Tốt. Không hỏi, không mở, không chậm.', 'm38: pre dong 1 verbatim');
+  ok(W.succeedPre[2].vi === 'Lái.', 'm38: pre dong 3 = "Lái."');
+  ok(st.over === true, 'm38: over=true sau khi nhan');
+  mod.TYPES.ch8_deal.end(st, W.def, W.K);
+  ok(st.talking === false && st.over === true, 'm38: end() dat over/talking');
+}
+section('11. m38 ch8_deal — tu choi 3 lan -> LOSE (Dai ca hoi lai tang dan)');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.hangbac(W.city, W.LAYOUT);
+  setRide(W, false);
+  const st = begin(W, 'ch8_deal', spot);
+  ticks(W, 13);
+  closeTalk(W, pickAct(W, 'decline'));
+  ok(st.declined === 1 && W.result === null, 'm38: tu choi lan 1 chua thua');
+  ok(W.talks.length === 1 && st.talking === true, 'm38: Dai ca hoi lai ngay');
+  ok(W.talks[0].lines[0].vi.includes('hỏi lại cho rõ'), 'm38: loi hoi lai cap 2');
+  ok(hasToast(W, 'hỏi lại (1/3)'), 'm38: toast bao hoi lai 1/3');
+  closeTalk(W, pickAct(W, 'decline'));
+  ok(st.declined === 2, 'm38: tu choi lan 2');
+  ok(W.talks[0].lines[0].vi.includes('lần cuối'), 'm38: loi hoi lan cuoi');
+  closeTalk(W, pickAct(W, 'decline'));
+  ok(W.result === 'lose' && st.declined === 3, 'm38: tu choi du maxDecline -> LOSE');
+  ok(st.over === true, 'm38: over=true khi fail');
 }
 
 console.log('\n========================================');
