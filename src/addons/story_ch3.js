@@ -404,9 +404,11 @@ export const TYPES = {
           st.lowT += h;
           if (st.lowT >= P.stallHold) {
             st.lowT = -1.5; st.stalls++;
-            K.toast('Chết máy giữa dòng nước! (' + st.stalls + '/' + P.strikes + ')',
-              'Stalled in the middle of the water! (' + st.stalls + '/' + P.strikes + ')', '#ff4d6d');
-            if (st.stalls >= P.strikes) { restoreRain(st, K); K.fail(); return; }
+            // lỗi tính TỔNG (chết máy + sóng): đúng "Sai 3 lần là toi" (SUA mục 4)
+            const total = st.stalls + st.waves;
+            K.toast('Chết máy giữa dòng nước! (' + total + '/' + P.strikes + ')',
+              'Stalled in the middle of the water! (' + total + '/' + P.strikes + ')', '#ff4d6d');
+            if (total >= P.strikes) { restoreRain(st, K); K.fail(); return; }
           }
         } else if (st.lowT < 0) st.lowT = Math.min(0, st.lowT + h * 2);
         else st.lowT = 0;
@@ -415,9 +417,10 @@ export const TYPES = {
           st.hiT += h;
           if (st.hiT >= P.waveHold) {
             st.hiT = -1.2; st.waves++;
-            K.toast('Ga mạnh quá — sóng hất ướt cả hàng phở! (' + st.waves + '/' + P.strikes + ')',
-              'Full throttle — your wave soaks the pho stall! (' + st.waves + '/' + P.strikes + ')', '#ff4d6d');
-            if (st.waves >= P.strikes) { restoreRain(st, K); K.fail(); return; }
+            const total = st.stalls + st.waves; // lỗi tính TỔNG (SUA mục 4)
+            K.toast('Ga mạnh quá — sóng hất ướt cả hàng phở! (' + total + '/' + P.strikes + ')',
+              'Full throttle — your wave soaks the pho stall! (' + total + '/' + P.strikes + ')', '#ff4d6d');
+            if (total >= P.strikes) { restoreRain(st, K); K.fail(); return; }
           }
         } else if (st.hiT < 0) st.hiT = Math.min(0, st.hiT + h * 2);
         else st.hiT = 0;

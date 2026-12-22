@@ -457,6 +457,29 @@ section('T6 — m12 chết máy 3 lần trong nước: thua, mưa vẫn được
   checkHud(r, 'T6');
 }
 
+// SUA mục 4: luật cũ thua khi MỖI loại đủ 3 nhưng HUD cộng hai loại nên hiện "4/3".
+// Sửa: TỔNG 3 lỗi (chết máy + sóng) là thua. Bài này xen kẽ 2 loại: luật cũ
+// (2 chết máy + 1 sóng, không loại nào đủ 3) sẽ không thua -> test bắt được lỗi cũ.
+section('T6b — m12 lỗi xen kẽ (2 chết máy + 1 sóng = tổng 3): thua, toast hiện tổng n/3');
+{
+  const env = makeEnv();
+  const r = runMission(env, 'ch3_flood', 'giangvo', (st, K, bot, t, h) => {
+    const total = st.stalls + st.waves;
+    const wantStall = total % 2 === 0;   // xen kẽ: chết máy, sóng, chết máy...
+    bot.spd = wantStall ? 0.5 : 12;
+    bot.x += bot.spd * h;
+  }, 60);
+  ok(r.K.failed, 'thua khi TỔNG đủ 3 lỗi');
+  ok(r.K.failCount === 1, 'fail đúng 1 lần');
+  ok(r.st.stalls === 2 && r.st.waves === 1, '2 chết máy + 1 sóng — nhận ' + r.st.stalls + '+' + r.st.waves);
+  ok(countToasts(r.K, 'Chết máy') === 2 && countToasts(r.K, 'sóng hất') === 1,
+    '2 toast chết máy + 1 toast sóng');
+  ok(r.K.toasts.some((x) => x.vi.indexOf('(3/3)') >= 0), 'toast lỗi cuối hiện (3/3) — tổng, không phải 1/3 hay 2/3');
+  ok(!r.K.toasts.some((x) => x.vi.indexOf('(4/3)') >= 0), 'không bao giờ hiện quá 3/3');
+  ok(JSON.stringify(env.rainCalls) === '[900,0]', 'mưa được trả về khi thua');
+  checkHud(r, 'T6b');
+}
+
 section('T7 — m12 đứng ngoài đoạn ngập cho hết giờ: thua, mưa được trả về');
 {
   const env = makeEnv();
