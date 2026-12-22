@@ -374,7 +374,7 @@ export const CHAPTER = {
         { sp: 'Đại ca', vi: 'Là anh đây — khách kính đen ở Hàng Bạc. Vụ này là vụ cuối: chở 300 túi "Lui Vuiton" ra kho bờ sông Hồng — xong là sạch nợ 500 triệu.' },
         { sp: 'Minh', vi: 'Một mình em không chạy nổi anh. Phải gom thêm người — Béo, Còi, Tùng Bốc Đầu với Lan. Mà tụi này, mỗi đứa một nết.' },
         { sp: 'Đại ca', vi: 'Ừ. Mỗi đứa một "điều kiện" riêng của nó. Xin được thì vào hội, không xin được thì... đứng nhìn.' },
-        { sp: 'Minh', vi: 'Còn Lan... nếu chuyện cái lô đất ven đô hôm đó em xử không gọn thì chị ấy khó tính đấy.' },
+        { sp: 'Minh', vi: 'Còn Lan... nếu chuyện cái lô đất ven đô hôm đó em xử không gọn thì em ấy khó tính đấy.' },
         { sp: 'Đại ca', vi: 'Bốn phút, đủ bốn người. Đi bộ tới từng đứa, Q mà nói chuyện — chọn lời sao cho khớp cái "điều kiện" của tụi nó.' },
       ],
       objective: {
