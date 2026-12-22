@@ -331,12 +331,14 @@ export const TYPES = {
 
     hud(st, def, en) {
       const P = def.params;
-      const mm = String(Math.floor((st.t / P.time) * 30)).padStart(2, '0');
+      const mm = String(Math.floor(Math.min(1, st.t / P.time) * 30)).padStart(2, '0');
       const d = Math.round(st.hudD || 0);
       const panic = Math.round(st.hudP || 0);
+      // bar 0..1 theo hợp đồng — kẹp lại cho chắc khi st.t hơi vượt P.time
+      const bar = Math.max(0, Math.min(1, 1 - st.t / P.time));
       return en
-        ? { prog: '08:' + mm + ' · ' + d + 'm to office · panic ' + panic + '%', bar: 1 - st.t / P.time }
-        : { prog: '08:' + mm + ' · còn ' + d + 'm · hoảng loạn ' + panic + '%', bar: 1 - st.t / P.time };
+        ? { prog: '08:' + mm + ' · ' + d + 'm to office · panic ' + panic + '%', bar }
+        : { prog: '08:' + mm + ' · còn ' + d + 'm · hoảng loạn ' + panic + '%', bar };
     },
   },
 
