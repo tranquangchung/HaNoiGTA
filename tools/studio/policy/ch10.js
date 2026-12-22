@@ -59,10 +59,16 @@ pol.ch10_team = (c, o) => {
 // stopped vehicle in band A: creep 0.7 (free-contact speed + margin) and shift right to
 // slip past. Flanks (±8/±16 m) cap side-street/cross traffic: <5 m -> 1.2 (a
 // pull-out from near-standstill is free), <9 -> 3, <16 -> 6. Red = full stop
-// (cross cars ram creeping riders); corner approach (cp < 26 m) -> 5 with a
+// (cross cars ram creeping riders); corner approach (cp < 26 m) -> 6 with a
 // full-stop yield under 16 m when cars are near (bands hot or flank < 24 m,
-// 8 s cap); ped cone
+// 3.5 s cap); ped cone
 // crawl under the 1.4 m/s run-over threshold; base 8.5 (< maxSpd 18 law).
+// Iteration 10 (clock): iteration 9 ran the FULL 240 s with zero contacts and
+// zero busts - hp 100 - but timed out at 4/6, 138 m short of cp4. The safety
+// system is proven; the failure is dead time, so the waits shrink: corner
+// yield 8 s -> 3.5 s, stuck-vehicle hatch 7 s -> 4 s, cp approach cap 5 -> 6,
+// TEL throttle 1.5 -> 1.0 s + distance-to-cp on the line. Base stays 8.5:
+// the next run uses a 400-line trace buffer to measure where the clock goes.
 // Iteration 9 ramp limiter: the cap falls instantly but rises at only
 // 2.5 m/s per second - iteration 8 went 5 -> 10.1 in 3 s right after a
 // stop-release and met a car 5 m ahead; a ramp keeps a released gap from
@@ -101,7 +107,7 @@ pol.ch10_lawful = (c, o) => {
   }
   const nd = (x, z, r) => (tr && tr.probe ? tr.probe(x, z, r).nearest : 99);
   const crawl = (why) => {
-    if (m47car < 10 && (P.simT || 0) - m47last > 3) { m47car++; m47last = P.simT || 0; P.trace.push('  m47 CRAWL ' + why + ' ' + p.x.toFixed(0) + ',' + p.z.toFixed(0) + ' s' + p.s.toFixed(1)); }
+    if (m47car < 30 && (P.simT || 0) - m47last > 3) { m47car++; m47last = P.simT || 0; P.trace.push('  m47 CRAWL ' + why + ' ' + p.x.toFixed(0) + ',' + p.z.toFixed(0) + ' s' + p.s.toFixed(1)); }
   };
   // Red light = FULL stop, not the old 2 m/s crawl: R5's m47 kill was a cross
   // car ramming the crawling player at an intersection (v2.0, 1 m moved in 3 s).
@@ -125,10 +131,10 @@ pol.ch10_lawful = (c, o) => {
       crawl('band' + bandK);
       if (dist(p, st.cps[st.i]) > 30) shift = 2.3; // evasion shift; off at corners
       if (bandK === 0 && !red) {
-        // Stuck behind a stopped vehicle: after 7 s creep 0.7 (free-contact
+        // Stuck behind a stopped vehicle: after 4 s creep 0.7 (free-contact
         // speed + closing margin) and slip past on the right.
         if (m47a0 < 0) m47a0 = P.simT || 0;
-        else if ((P.simT || 0) - m47a0 > 7) { max = 0.7; shift = 2.3; }
+        else if ((P.simT || 0) - m47a0 > 4) { max = 0.7; shift = 2.3; }
       } else m47a0 = -1;
     } else m47a0 = -1;
     if (tr.probe(p.x - fx * 15, p.z - fz * 15, 1).nearest < 7) crawl('rear');
@@ -140,14 +146,16 @@ pol.ch10_lawful = (c, o) => {
   else if (ndS < 16) max = Math.min(max, 6);
   // Corner protocol: a crossed car owns the corner (iteration 7's cp0 kill was
   // a cross car at rel 2.0 mid-turn at 2-4 m/s). Full stop and yield when cars
-  // are near; 8 s hard cap so a waiting car cannot run the mission clock.
+  // are near; iteration 10 cut the hard cap 8 s -> 3.5 s (a crossing car passes
+  // in 2-3 s and the band/flank caps hold without the long wait - iteration 9
+  // proved that over a clean 240 s) and the approach cap 5 -> 6.
   let dCpMin = 1e9;
   for (let k = Math.max(0, st.i - 1); k <= st.i; k++) dCpMin = Math.min(dCpMin, dist(p, st.cps[k]));
-  if (dCpMin < 26) max = Math.min(max, 5);
+  if (dCpMin < 26) max = Math.min(max, 6);
   if (dCpMin < 16) {
     if (bandHot || ndS < 24) { if (m47c0 < 0) m47c0 = P.simT || 0; } else m47c0 = -1;
-    if (m47c0 >= 0 && (P.simT || 0) - m47c0 < 8) max = 0;
-    else if (m47c0 >= 0) crawl('corner8s');
+    if (m47c0 >= 0 && (P.simT || 0) - m47c0 < 3.5) max = 0;
+    else if (m47c0 >= 0) crawl('cornerY');
   } else m47c0 = -1;
   const cr = GH.crowd;
   if (cr && cr.walkers) {
@@ -165,9 +173,9 @@ pol.ch10_lawful = (c, o) => {
   // Ramp limiter: instant fall, 2.5 m/s-per-second rise (policy ticks at 1/60).
   if (m47cap < 0 || max < m47cap) m47cap = max;
   else if (max > m47cap) { max = m47cap + 2.5 / 60; m47cap = max; }
-  if (max < 8.4 && (P.simT || 0) - m47tel > 1.5) {
+  if (max < 8.4 && (P.simT || 0) - m47tel > 1.0) {
     m47tel = P.simT || 0;
-    P.trace.push('  m47 TEL cap' + max.toFixed(1) + ' ndS' + ndS.toFixed(0) + ' s' + p.s.toFixed(1) + (red ? ' RED' : ''));
+    P.trace.push('  m47 TEL cap' + max.toFixed(1) + ' ndS' + ndS.toFixed(0) + ' d' + dCpMin.toFixed(0) + ' s' + p.s.toFixed(1) + (red ? ' RED' : ''));
   }
   const tgt = st.cps[st.i];
   if (shift) P.drive({ x: tgt.x + rx * shift, z: tgt.z + rz * shift }, max, 2);
