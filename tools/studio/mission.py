@@ -1,4 +1,4 @@
-import asyncio, json, time, os, sys
+import asyncio, base64, json, time, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *
 MID=os.environ['MID'];
@@ -12,10 +12,27 @@ MID=os.environ['MID'];
 HZS=[int(x) for x in os.environ.get('FRAME_HZ','60,144').split(',') if x.strip()]
 FM=os.environ.get('FRAME','1')!='0'
 H=os.path.dirname(os.path.abspath(__file__))
+def _winshot(nm, ws):
+    """LOI #42: write the stashed win-moment dataURL as the terminal shot. The
+    blank-view check (same crop/threshold as snap()) guards against a cleared
+    drawing buffer; on any doubt return False so the caller falls back to the
+    normal snap path."""
+    try:
+        p=os.environ.get('OUT','.')+'/'+nm+'.jpg'
+        open(p,'wb').write(base64.b64decode(ws.split(',',1)[1]))
+        from PIL import Image
+        import statistics
+        im=Image.open(p).convert('L'); w,h=im.size
+        ok=statistics.pstdev(im.crop((int(w*.36),int(h*.48),int(w*.66),int(h*.85))).resize((38,24)).getdata())>=2
+        print(('WINSHOT ' if ok else 'WINSHOT BLANK -> snap fallback ')+nm)
+        return ok
+    except Exception as e:
+        print('WINSHOT ERR',nm,e)
+        return False
 async def run(g):
     await patched(g, os.environ['GAME'])
     # id|type per mission: type drives the orient-verdict exemption below
-    ALLT=json.loads(await g.js("import(new URL('src/addons/story_data.js',location.href).href).then(m=>JSON.stringify(m.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id+'|'+x.type))))"))
+    ALLT=json.loads(await g.js("JSON.stringify(window.__HN_STORY__.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id+'|'+x.type)))"))
     ALL=[a.split('|')[0] for a in ALLT]; TY=dict(a.split('|') for a in ALLT)
     prev=ALL[:ALL.index(MID)]; mx=os.environ.get('MAX','13')
     await g.js('window.__run=false; ghStart()'); await asyncio.sleep(.3)
@@ -34,17 +51,51 @@ async def run(g):
         hz=HZS[ALL.index(MID)%len(HZS)] if len(HZS)>1 else HZS[0]
         await g.js(open(H+'/fmode.js').read()); await g.js("FMODE(%d,%s)"%(hz,os.environ.get('SCAN','12')))
         print('FRAME hz=%d scan=%s mode=frame'%(hz,os.environ.get('SCAN','12')))
+        # LOI #42 win-frame capture: succeed() flips the story to phase='post',
+        # clears cur and opens the win talk INSIDE the last PILOT.play call, so a
+        # post-play snap renders the epilogue card, not the win action (V42b: _2
+        # was the court ledger card). The win moment exists only mid-call: ch10m50
+        # enters st.phase='raise' (chaseRaise, story_ch10.js — hands up mid-bridge)
+        # and the 2.5 s hold ends in succeed() before the call returns. Wrap the
+        # fake-clock __step: on the first 'raise' frame, render one real frame and
+        # stash the canvas as a dataURL in the same JS task (toDataURL is valid
+        # pre-composite even without preserveDrawingBuffer). The terminal shot
+        # writes that image; __snapRender's dt clamps to 0 so no sim advances.
+        # The .__fm marker must survive (pilot.js:66 skips its own Pl.frames).
+        await g.js("""(()=>{window.__winShot=null;const raw=window.__step;const w=(dt)=>{const r=raw(dt);
+if(!window.__winShot){const s=GH.story.debug.state();if(s&&s.phase==='raise'){window.__snapRender();window.__winShot=GH.renderer.domElement.toDataURL('image/jpeg',0.86);window.__renderOff();}}
+return r;};w.__fm=raw.__fm;window.__step=w;})()""")
     await g.js("window.O={id:'%s',T:900,wallMs:9000,max:%s,foot:%s,bad:%s,chunk:%s}"%(MID,mx,'true' if MID in('ch4m20',) else 'false','true' if os.environ.get('BAD') else 'false',os.environ.get('CHUNK','0')))
     ph=''; k=0; t0=time.time(); r='{}'
     while time.time()-t0 < float(os.environ.get('WALL','70')):
         r=await g.js("JSON.stringify(Object.assign(PILOT.play(O),{pos:PILOT.pos(),b:PILOT.beacons().length,rev:PILOT.st.crashes,hp:GH.player.state.health|0,money:GH.player.state.money,phase:GH.story.debug.info().phase,cur:GH.story.debug.info().cur,st:GH.story.debug.state(),hud:(document.querySelector('#st-panel')||{}).innerText}))")
         d=json.loads(r) if r and r[0]=='{' else {'r':r}
-        if d.get('cur') and k<2:
+        # LOI #42: a fast mission (e.g. ch10m50, WON at sim ~116s) can finish inside a
+        # single PILOT.play call; the post-play state read then reports cur=null (story
+        # already cleared it), so the mid-turn condition misses the finish frame and the
+        # run ends with exactly 1 shot. Also shoot on a terminal result (r != 'MORE':
+        # WON/FAILED/TIMEOUT/UILOOP) — the mandatory shot at the succeed() moment. Shots
+        # are not part of round.sh pass/fail, so no criterion is loosened.
+        # Refinement (V42 verify 22/12): under machine load the sim covered per 9s
+        # wallMs call shrinks and a mission can stretch to 3 calls (ch10m50 WON at
+        # call 3); two mid-turn shots then exhaust the k<2 cap and the terminal frame
+        # is missed again (_2 = mid 6/10). Reserve the terminal slot: at most ONE
+        # mid-turn shot, the terminal result always shoots. d.get('r') hardening
+        # (Q6 note, deferred to next harness edit) lands here. Shots stay ≤2.
+        # Win-frame capture (V42b lesson): on a terminal result prefer the in-play
+        # 'raise'-frame dataURL stashed by the __step wrapper above — that IS the
+        # succeed() moment; the post-play snap would only show the epilogue card.
+        dr=d.get('r')
+        if dr!='MORE' or (d.get('cur') and k<1):
             k+=1
-            if FM: await g.js('window.__snapRender()')   # render stub is on: one real frame for the shot
-            await snap(g,MID+'_%d'%k)
-            if FM: await g.js('window.__renderOff()')
-        if d['r']!='MORE': break
+            nm=MID+'_%d'%k
+            ws=(await g.js('window.__winShot||""')) if (FM and dr!='MORE') else ''
+            if FM and dr!='MORE' and not ws: print('NOWINSHOT',MID,'-> snap fallback')
+            if not (ws.startswith('data:image/jpeg') and _winshot(nm,ws)):
+                if FM: await g.js('window.__snapRender()')   # render stub is on: one real frame for the shot
+                await snap(g,nm)
+                if FM: await g.js('window.__renderOff()')
+        if dr!='MORE': break
     if os.environ.get('TRACE'): print(await g.js("PILOT.trace.slice(-%d).join('\\n')" % int(os.environ['TRACE'])))
     print(r[:1100]); print('LOG', (await g.js("PILOT.log.slice(-8).join('\\n')"))[:1500])
     if FM:
