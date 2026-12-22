@@ -633,8 +633,7 @@ async def run(g):
     global ALL, RMID
     await patched(g, URL)
     f = await ghstart(g)
-    ALL = json.loads(await g.js("import(new URL('src/addons/story_data.js',location.href).href)"
-                                ".then(m=>JSON.stringify(m.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id))))"))
+    ALL = json.loads(await g.js("JSON.stringify(window.__HN_STORY__.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id)))"))
     RMID = ALL[2] if 'ch1m3' not in ALL else 'ch1m3'
     print('chaos: %d missions, MID=%s RMID=%s (phase %s)' % (len(ALL), MID, RMID, f['phase']), flush=True)
     for fn in (s_die, s_bust, s_fuel, s_keys_mid, s_keys_dlg, s_mash,

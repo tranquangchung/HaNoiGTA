@@ -35,8 +35,7 @@ FRESH = os.environ.get('CAM_FRESH') == '1'
 BUDGET = float(os.environ.get('CAM_BUDGET', '1500'))
 PER = float(os.environ.get('CAM_PER', '180'))
 FOOT = {'ch4m20'}        # market run: on foot only (mission.py precedent)
-ALL_IDS = ("import(new URL('src/addons/story_data.js',location.href).href)"
-           ".then(m=>JSON.stringify(m.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id))))")
+ALL_IDS = "JSON.stringify(window.__HN_STORY__.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id)))"
 PLACE = """(()=>{const q=GH.story.debug.info();if(q.phase!=='idle'||!q.giverPos)return 'no';
   // mission.py precedent: start on a road node 45-140m from the giver (nearest first)
   // with the scooter, then let PILOT.play ride over and talk — the harness pattern
