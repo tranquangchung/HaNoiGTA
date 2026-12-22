@@ -338,6 +338,35 @@ export function create(ctx) {
     return ph === 'intro' || ph === 'card' || ph === 'talk';
   }
 
+  // LOI #19a: the centre toast stack (#sh-toasts) is anchored at the SAME
+  // top:64px slot as this chip, and the chip lives on <body> above the #ui
+  // stacking context — while a toast/banner is up the chip painted straight
+  // over its text ("tìm biển ₫ trên bản đồ" → "tìm ▯11 trên bản đồ", R3
+  // shots ch6m28_1/ch6m26_1). While the stack has toasts, park the chip
+  // right below it; back in the 64px slot once the stack empties. (Hiding
+  // the chip instead would flicker: hint toasts fire constantly.)
+  // LOI #7 (reopen): parking only inside the 0.25s text throttle below left a
+  // systematic overlap window — a toast inserted just after a tick (the
+  // mission-end reminder lands exactly there) kept the stale top over the
+  // fresh line until the next tick, and mission-end screenshots caught that
+  // window (R23 smoke ch1m1: chip "ĐỎ 02" over "Giao bánh cho chú Bình — phố
+  // Hàng Gai", 3756px² measured 30ms after insert). Park EVERY frame, and
+  // also on a childList MutationObserver: the observer callback runs as a
+  // microtask of the insertion task, so the correction lands before any
+  // paint or screenshot can see the gap — the per-frame pass alone still
+  // leaves a one-frame window, which a loaded machine stretches.
+  let tbObs = null;
+  function parkChip() {
+    if (!hud) return;
+    const tb = document.getElementById('sh-toasts');
+    if (tb && !tbObs) {
+      tbObs = new MutationObserver(parkChip);
+      tbObs.observe(tb, { childList: true });
+    }
+    const top = (tb && tb.children.length) ? (64 + tb.offsetHeight + 8) : 64;
+    if (hud.style.top !== top + 'px') hud.style.top = top + 'px';
+  }
+
   let started = false;
   const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
   const api = {
@@ -381,6 +410,7 @@ export function create(ctx) {
     },
     update(h) { if (ctx.state.started && !ctx.state.paused) step(h); },
     frame(dt) {
+      if (hud) parkChip();   // LOI #7 reopen: track the toast stack every frame
       hudT -= dt;
       if (hudT > 0) return;
       hudT = 0.25;
@@ -390,16 +420,6 @@ export function create(ctx) {
       // leaving the last countdown painted on top of them
       if (overlayShown()) return setHud('', '');
       hudTick();
-      // LOI #19a: the centre toast stack (#sh-toasts) is anchored at the SAME
-      // top:64px slot as this chip, and the chip lives on <body> above the #ui
-      // stacking context — while a toast/banner is up the chip painted straight
-      // over its text ("tìm biển ₫ trên bản đồ" → "tìm ▯11 trên bản đồ", R3
-      // shots ch6m28_1/ch6m26_1). While the stack has toasts, park the chip
-      // right below it; back in the 64px slot once the stack empties. (Hiding
-      // the chip instead would flicker: hint toasts fire constantly.)
-      const tb = document.getElementById('sh-toasts');
-      const top = (tb && tb.children.length) ? (64 + tb.offsetHeight + 8) : 64;
-      if (hud.style.top !== top + 'px') hud.style.top = top + 'px';
       if (dirty) save();
     },
     dispose() {
@@ -411,6 +431,7 @@ export function create(ctx) {
       if (camGeo) { camGeo.dispose(); lensGeo.dispose(); camMat.dispose(); lensMat.dispose(); }
       camMesh = lensMesh = camGeo = lensGeo = camMat = lensMat = null;
       if (hud) { hud.remove(); hud = null; }
+      if (tbObs) { tbObs.disconnect(); tbObs = null; }
       window.removeEventListener('beforeunload', save);
       N = 0; nNear = 0;
     },
