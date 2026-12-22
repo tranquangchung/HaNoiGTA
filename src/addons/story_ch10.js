@@ -780,8 +780,18 @@ export const TYPES = {
       const pl = K.ctx && K.ctx.player && K.ctx.player.state;
       if (pl && pl.helmet === false) { lawFail(K, 'Tuột mũ rồi — bị dừng kiểm tra!', 'Helmet off — pulled over!'); return; }
       // Va chạm: ctx.state.impact.t đổi giá trị = có va chạm mới (pattern baseline của ch4)
+      // LOI #53: impact mang fault 'npc' = xe NPC đâm vào mình (25_traffic.js so
+      // vận tốc xe NPC với vận tốc mình trên pháp tuyến va chạm — chỉ gọi là
+      // lỗi NPC khi xe NPC áp sát mình). Va chạm do lỗi NPC không làm thua
+      // chặng, nhưng vẫn phải tiêu thụ mốc lastImp để (a) impact 'npc' cũ
+      // không re-fire mỗi tick và (b) va chạm do mình gây ra sau đó vẫn bị
+      // phạt đúng. Fault mặc định là 'player' — mọi đường ghi impact khác
+      // (xe đỗ, tường, tàu, người đi bộ) giữ nguyên hành vi cũ.
       const imp = K.ctx && K.ctx.state && K.ctx.state.impact;
-      if (imp && imp.t !== st.lastImp) { lawFail(K, 'Va chạm rồi — bị dừng kiểm tra!', 'Crashed — pulled over!'); return; }
+      if (imp && imp.t !== st.lastImp) {
+        st.lastImp = imp.t;
+        if (imp.fault !== 'npc') { lawFail(K, 'Va chạm rồi — bị dừng kiểm tra!', 'Crashed — pulled over!'); return; }
+      }
       const sp = K.speed();
       // Tốc độ: vượt 65 km/h (18 m/s) liên tục quá P.overT giây là thua; về dưới là khỏi phạt
       if (sp > P.maxSpd) {
