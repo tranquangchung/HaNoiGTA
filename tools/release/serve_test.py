@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Phục vụ một bản đóng gói (dist) cho test studio: python3 tools/release/serve_test.py <dist> <repo> [port]
 
-Bản phát hành không chứa cây src/, nhưng mission.py (dòng 7) import trực tiếp
-src/addons/story_data.js từ trang game để lấy danh sách nhiệm vụ. Server này
-phục vụ dist làm gốc; request nào không tìm thấy trong dist và nằm dưới src/
-hoặc tools/ thì lấy từ cây repo. Game thật không bao giờ request các đường dẫn
-này nên bản đóng gói được giữ nguyên từng byte khi mang đi test.
+Bản phát hành không chứa cây src/. Trước đây mission.py import trực tiếp
+src/addons/story_data.js từ trang game; từ khi script đọc window.__HN_STORY__
+(hook gắn trong story_data.js) thì trang game không còn request đường dẫn
+src/ hoặc tools/ nào — fallback lấy từ cây repo dưới đây chỉ còn cho các
+probe vẫn import các đường dẫn đó, và bảo đảm bản đóng gói được giữ nguyên
+từng byte khi mang đi test.
 In ra dòng GAME=http://127.0.0.1:<port>/index.html rồi phục vụ đến khi bị hủy.
 """
 import functools, http.server, os, sys
