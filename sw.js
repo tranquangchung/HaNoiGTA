@@ -3,9 +3,10 @@
    bị lỗi (522, treo→abort), Chromium ghi nhớ URL đó là LỖI trong suốt tuổi
    tài liệu — import() lại cùng URL không re-fetch, và dependency chung thì
    không cứu nổi bằng cách bust URL (?r=N), chỉ reload tài liệu mới sạch.
-   Service worker ngồi giữa mọi request same-origin GET: lỗi mạng / 5xx được
-   thử lại ngay trong worker, nên module map của trang chỉ thấy response cuối
-   cùng — không còn taint, không cần reload. Đã kiểm chứng: modulepreload và
+   Service worker ngồi giữa mọi request same-origin GET (trừ 2 URL harness
+   QA — xem bypass trong fetch handler): lỗi mạng / 5xx được thử lại ngay
+   trong worker, nên module map của trang chỉ thấy response cuối cùng —
+   không còn taint, không cần reload. Đã kiểm chứng: modulepreload và
    import() đều đi qua fetch handler của SW (kể cả khi CDP bật
    setCacheDisabled).
    KHÔNG lưu cache: response trả thẳng như mạng thật, deploy mới không bao
@@ -29,6 +30,15 @@ self.addEventListener('fetch', function (e) {
   try { url = new URL(req.url); } catch (err) { return; }
   if (url.origin !== self.location.origin) return;     // cross-origin: không đụng
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;  // blob:/data:/…
+  // Bypass 2 URL harness QA: lib.py patched() dùng CDP Fetch interception ở
+  // Response stage với pattern *src/main.js* + *addons/story.js* để cài hook
+  // (__cur/__step/__frame). Nếu SW trả response thì interception cấp trang
+  // không thấy → hook không cài → mọi mission fail (R22 @ 38a80216: 50/50
+  // "window.__cur is not a function"). Khớp substring trên URL đầy đủ đúng
+  // nghĩa glob *X* — mọi URL harness sẽ chặn đều đi thẳng, không qua proxy.
+  // 2 file này lùi về lớp retry URL-bust sẵn có (entry index.html ×3 cho
+  // main.js, mod() ×4 cho story.js) + auto-reload; còn lại nguyên bảo vệ SW.
+  if (req.url.indexOf('src/main.js') !== -1 || req.url.indexOf('addons/story.js') !== -1) return;
   e.respondWith(proxy(req));
 });
 
