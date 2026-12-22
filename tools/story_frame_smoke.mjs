@@ -14,7 +14,7 @@
 // Chưa phủ (cần DOM — ghi "chưa chạy" trong BAO_CAO_Q1.md): panelTick vẽ hud,
 // intro nhà tù, hộp thoại/choice thật, load save cũ từ localStorage.
 import assert from 'assert';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -23,7 +23,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FILES = [
   ['src/addons/story.js', 'story.mjs'],
   ['src/addons/story_data.js', 'story_data.mjs'],
-  ['src/addons/story_ch2.js', 'story_ch2.mjs'],
+  // every chapter module, so registering a new chapter needs no edit here
+  ...readdirSync(path.join(ROOT, 'src/addons')).filter((f) => /^story_ch\d+\.js$/.test(f))
+    .map((f) => ['src/addons/' + f, f.replace(/\.js$/, '.mjs')]),
   ['src/core/00_const.js', '00_const.mjs'],
 ];
 
