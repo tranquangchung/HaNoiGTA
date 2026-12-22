@@ -95,7 +95,7 @@ try {
 
   const { create } = await import(pathToFileURL(path.join(tmp, 'story.mjs')).href);
   const ctx = makeCtx();
-  const { CHAPTERS } = await import(pathToFileURL(path.join(tmp, 'story_data.mjs')).href);
+  const { CHAPTERS, SPOTS: DATA_SPOTS } = await import(pathToFileURL(path.join(tmp, 'story_data.mjs')).href);
   const mdef = (id) => CHAPTERS.reduce((acc, ch) => acc.concat(ch.missions), [])
     .find((m) => m.id === id);
   const def_askers = (id) => mdef(id).askers.length;
@@ -428,6 +428,87 @@ try {
     finishPost();
     assert.ok(info().done.indexOf('ch2m9') >= 0);
     assert.strictEqual(info().phase, 'idle');
+  });
+
+  // ================= m10 Họp lớp! (ch2_hoplop) =================
+
+  // toạ độ quán lấy từ đúng registry SPOTS (lakeShop) trên hồ của fake ctx —
+  // không hard-code; điểm họp HOME = resolveSpot('holuom') built-in (góc 2.35 × 1.16)
+  const LAKE = ctx.city.pois.lake;
+  const SHOP_PTS = mdef('ch2m10').params.shops.map((s) => DATA_SPOTS[s.spot](ctx.city, null));
+  const HOME = {
+    x: LAKE.x + Math.cos(2.35) * LAKE.rx * 1.16,
+    z: LAKE.z + Math.sin(2.35) * LAKE.rz * 1.16,
+  };
+
+  test('m10 init: 10 bạn + 4 túi đồ + beacon vào scene; timeLeft=420, stage=shops', () => {
+    api.debug.reset();
+    ctx.scene.adds.length = 0;
+    onFootAt(HOME.x, HOME.z);
+    assert.strictEqual(api.debug.start('ch2m10'), true);
+    const st10 = api.debug.state();
+    assert.strictEqual(st10.timeLeft, 420, 'params.time = 420');
+    assert.strictEqual(st10.stage, 'shops');
+    assert.strictEqual(st10.shop, 0);
+    assert.strictEqual(st10.picked, 0);
+    assert.strictEqual(st10.hold, 0);
+    assert.strictEqual(ctx.scene.adds.length, 15, '10 NPC + 4 túi đồ ăn + 1 beacon');
+  });
+
+  test('m10 đón đủ 10 bạn ở 4 quán rồi về điểm họp → thắng, không reward', () => {
+    api.debug.reset();
+    ctx.player.state.money = 0;
+    onFootAt(HOME.x, HOME.z);
+    assert.strictEqual(api.debug.start('ch2m10'), true);
+    let lastMeet = null, guard = 0;
+    while (info().phase === 'active' && guard < 600) {
+      const s = api.debug.state();
+      if (s && s.stage === 'shops') onFootAt(SHOP_PTS[s.shop].x, SHOP_PTS[s.shop].z);
+      else if (s && s.stage === 'meet') {
+        if (!lastMeet) lastMeet = s;
+        onFootAt(HOME.x, HOME.z);
+      }
+      api.update(0.05);
+      guard++;
+    }
+    assert.ok(guard < 600, '4 quán × 1.2s + về điểm họp ≪ 420s');
+    assert.ok(lastMeet, 'phải đi qua stage meet với picked = 10');
+    assert.strictEqual(lastMeet.picked, 10, '3+3+2+2 = 10 bạn');
+    assert.strictEqual(info().phase, 'post', 'đến điểm họp → succeed');
+    assert.strictEqual(ctx.player.state.money, 0, 'm10 không có reward — tình bạn miễn phí');
+    finishPost();
+    assert.ok(info().done.indexOf('ch2m10') >= 0, 'thắng → vào done');
+    assert.strictEqual(info().phase, 'idle');
+  });
+
+  test('m10 dừng quán chưa đủ hold rồi phóng đi → hold tụt, không đón ai', () => {
+    api.debug.reset();
+    onFootAt(SHOP_PTS[0].x, SHOP_PTS[0].z);
+    assert.strictEqual(api.debug.start('ch2m10'), true);
+    for (let i = 0; i < 20; i++) api.update(0.05); // hold = 1.0 < pickupHold 1.2
+    rideTo(SHOP_PTS[0].x, SHOP_PTS[0].z);
+    ctx.player.state.vehicle.state.speed = 6; // > pickupSpeed 2.5 → hold tụt 1.5×
+    for (let i = 0; i < 40; i++) api.update(0.05);
+    const s = api.debug.state();
+    assert.strictEqual(s.hold, 0, 'hold phải về 0 khi thông tốc');
+    assert.strictEqual(s.shop, 0, 'chưa đón quán nào');
+    assert.strictEqual(s.picked, 0);
+    api.debug.reset();
+  });
+
+  test('m10 hết giờ (đứng im ở điểm họp khi chưa đón ai) → fail, không vào done', () => {
+    api.debug.reset();
+    onFootAt(HOME.x, HOME.z);
+    assert.strictEqual(api.debug.start('ch2m10'), true);
+    let guard = 0;
+    while (info().phase === 'active' && guard < 900) { api.update(0.5); guard++; } // 0.5×840 = 420s
+    assert.ok(guard < 900, 'phải hết giờ trong ~840 tick');
+    assert.strictEqual(info().cur, null);
+    assert.strictEqual(info().phase, 'idle', 'headless: fail → idle ngay');
+    assert.ok(info().done.indexOf('ch2m10') < 0, 'fail → KHÔNG vào done');
+    assert.ok(toastCount('Hết giờ! Lớp họp trước, thiếu 1 đứa — và mày vẫn còn ôm đống đồ ăn.') > 0,
+      'phải toast báo hết giờ');
+    api.debug.reset();
   });
 
   console.log('---');

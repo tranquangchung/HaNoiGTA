@@ -410,6 +410,24 @@ function addRowProps(K, r) {
   return objs;
 }
 
+// m10: ba túi đồ ăn giấy xếp mép quán — geometry/material dùng chung, một
+// Group = một prop để lúc đón bạn thì dropProp gọn cả đống túi.
+let bagGeo = null;
+let bagMat = null;
+function addFoodBags(K, x, z) {
+  if (!bagGeo) {
+    bagGeo = new K.THREE.BoxGeometry(0.45, 0.6, 0.35);
+    bagMat = new K.THREE.MeshLambertMaterial({ color: 0xc8a165 });
+  }
+  const tg = new K.THREE.Group();
+  for (let j = 0; j < 3; j++) {
+    const b = new K.THREE.Mesh(bagGeo, bagMat);
+    b.position.set(j * 0.55, 0.3, 0);
+    tg.add(b);
+  }
+  return K.addProp(tg, x + 2, z - 1);
+}
+
 // m7: xử lý một lượt xin ngồi — trả lời khéo (ok) giữ ghế; trả lời tệ mất
 // `cost` ghế, tụt hết ghế là hỏng. Gọi từ onPick (DOM) hoặc TYPES.key (headless).
 function ghReply(st, def, c, K) {
@@ -664,6 +682,91 @@ export const TYPES = {
         prog: 'Căng thẳng ' + Math.round(st.tension) + '% · lượt ' +
           Math.min(st.turn + 1, P.turns) + '/' + P.turns,
         bar: Math.min(1, st.tension / P.max),
+      };
+    },
+  },
+
+  // ---- m10 Họp lớp!: đón 10 bạn cũ ở 4 quán quanh hồ, rồi về điểm họp ----
+  // Dừng yên trong shopR với tốc độ ≤ pickupSpeed thì hold accum; đủ pickupHold
+  // giây là quán đó xong: bạn + túi đồ ăn biến mất (lên xe), beacon nhảy sang
+  // quán kế tiếp. Xong cả 4 quán → stage 'meet': về st.home (chỗ lớp trưởng,
+  // do khung set) trong meetR với tốc độ ≤ meetSpeed là thắng. Hết giờ là hỏng.
+  // Không thưởng tiền — "tình bạn thì có".
+  ch2_hoplop: {
+    init(st, def, spot, K) {
+      const P = def.params;
+      st.timeLeft = P.time;
+      st.stage = 'shops';
+      st.shop = 0;
+      st.picked = 0;
+      st.hold = 0;
+      st.shopPts = P.shops.map((s) => K.resolveSpot(s.spot));
+      // mỗi quán: n người bạn (NPC) xếp hàng + một đống túi đồ ăn
+      st.shopNpcs = st.shopPts.map((p, i) => {
+        const arr = [];
+        for (let j = 0; j < P.shops[i].n; j++) {
+          const npc = K.makeNpc(0x7fd8ff, false);
+          K.addProp(npc, p.x + 1 + j * 1.2, p.z + 1);
+          arr.push(npc);
+        }
+        return arr;
+      });
+      st.shopProps = st.shopPts.map((p) => addFoodBags(K, p.x, p.z));
+      K.setBeacon([{ x: st.shopPts[0].x, z: st.shopPts[0].z, color: K.KIT.uiGold, h: 30 }]);
+    },
+    tick(h, st, def, K) {
+      if (K.dead()) return;
+      const P = def.params;
+      st.timeLeft -= h;
+      if (st.timeLeft <= 0) {
+        st.timeLeft = 0;
+        K.toast('Hết giờ! Lớp họp trước, thiếu 1 đứa — và mày vẫn còn ôm đống đồ ăn.',
+          "Time's up! The reunion started without one person — and you're still holding the food.",
+          '#ff4d6d');
+        K.fail();
+        return;
+      }
+      if (st.stage === 'meet') {
+        if (K.dist(st.home.x, st.home.z) <= P.meetR && K.speed() <= P.meetSpeed) {
+          K.toast('Đủ ' + st.picked + ' đứa rồi — đồ ăn còn nguyên, xe vẫn êm!',
+            'All ' + st.picked + ' friends are here — food intact, ride smooth!', '#8aff6a');
+          K.succeed();
+        }
+        return;
+      }
+      const s = st.shopPts[st.shop];
+      if (K.dist(s.x, s.z) <= P.shopR && K.speed() <= P.pickupSpeed) {
+        st.hold += h;
+        if (st.hold < P.pickupHold) return;
+        for (const o of st.shopNpcs[st.shop]) K.dropProp(o);
+        K.dropProp(st.shopProps[st.shop]);
+        st.shopNpcs[st.shop] = [];
+        st.picked += P.shops[st.shop].n;
+        st.hold = 0;
+        st.shop++;
+        if (st.shop >= st.shopPts.length) {
+          st.stage = 'meet';
+          K.setBeacon([{ x: st.home.x, z: st.home.z, color: K.KIT.uiGold, h: 30 }]);
+          K.toast('Đủ ' + st.picked + '/' + P.total + ' đứa — giờ về điểm họp với lớp trưởng!',
+            'All ' + st.picked + '/' + P.total + ' aboard — head to the meeting point!', '#8aff6a');
+          return;
+        }
+        K.setBeacon([{ x: st.shopPts[st.shop].x, z: st.shopPts[st.shop].z, color: K.KIT.uiGold, h: 30 }]);
+        K.toast('Đón xong ' + st.picked + '/' + P.total + ' đứa — qua quán kế tiếp.',
+          st.picked + '/' + P.total + ' aboard — next cafe.', '#8aff6a');
+      } else {
+        st.hold = Math.max(0, st.hold - h * 1.5);
+      }
+    },
+    hud(st, def) {
+      const P = def.params;
+      const where = st.stage === 'shops'
+        ? 'quán ' + Math.min(st.shop + 1, st.shopPts.length) + '/' + st.shopPts.length
+        : 'về điểm họp';
+      return {
+        prog: 'Bạn ' + st.picked + '/' + P.total + ' · ' + where +
+          ' · còn ' + Math.ceil(st.timeLeft) + 's',
+        bar: Math.max(0, st.timeLeft) / P.time,
       };
     },
   },
