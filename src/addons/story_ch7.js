@@ -248,6 +248,18 @@ function initTayRace(st, def, spot, K) {
 }
 function tickTayRace(h, st, def, K) {
   if (K.ctx.state && K.ctx.state.paused) return;
+  // LOI #36 (R17 ch7m31 lượt 1 FAIL): va chạm tốc độ cao giữa race có thể hạ
+  // máu về 0 → GỤC 2.5 s; pDead gate của story.js đóng băng cả hai phía, nhưng
+  // sau hồi sinh người chơi bứt tốc từ 0 m/s trong khi đối thủ chạy 11–15.6
+  // m/s nên cán đích trước → K.fail() dù còn nguyên xe. Sát thương va chạm do
+  // traffic gây RA TRƯỚC death-check đầu player.update (25_traffic.js:559 chạy
+  // ở main.js:448, check ở 30_player.js:590 — cùng một substep) nên clamp
+  // trong addon không cứu nổi cú chạm ≥ máu đang có; mỗi cú tối đa 38 máu
+  // (32_vehicles.js:360). Trong lúc đua: máu không xuống dưới 40 — không cú
+  // chạm nào (trừ tàu, tuyến không chạy qua Hồ Tây) hạ nổi; thua chỉ còn do bị
+  // bỏ xa (chạy BAD 6 m/s vẫn thua đúng như thiết kế).
+  const ps = K.ctx.player && K.ctx.player.state;
+  if (ps && ps.health < 40) ps.health = 40;
   if (st.phase === 'count') {
     st.cd -= h;
     if (st.cd <= 0) { st.phase = 'race'; K.toast('Xuất phát!', 'GO!', '#8aff6a'); }
