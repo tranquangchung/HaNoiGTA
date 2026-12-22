@@ -70,7 +70,7 @@ async def run(g):
     await g.shot('q25_gauge')
     ck('1 fuel gauge visible after ghStart', diag['vis'] is True, diag)
     ck('1 gauge label: no emoji codepoints', tofu(diag['txt']) == '', 'tofu chars: ' + repr(tofu(diag['txt'])))
-    ck('1 gauge label: ASCII "N.LIEU" + liters', 'N.LIEU' in diag['txt'], diag['txt'])
+    ck('1 gauge label: "N.LIỆU" + liters (LOI #41 keeps diacritics)', 'N.LIỆU' in diag['txt'], diag['txt'])
     # ---- 2. toast (R12 ch7m33: "🏍️ BỐC ĐẦU!" banner tofu) ----
     await g.js("GH.hud.toast('🏍️ BỐC ĐẦU 3.2s · 45m · 12°','WHEELIE 3.2s','#ffd54a'); void 0")
     await asyncio.sleep(0.3)
