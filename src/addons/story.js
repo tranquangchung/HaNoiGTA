@@ -1180,7 +1180,7 @@ export function create(ctx) {
   }
   function updateTaxiBeacon() {
     if (!cur || cur.def.type !== 'taxi_map') return;
-    const st = cur.st;
+    const st = cur.st, P = cur.def.params;
     // item 19: the gold goal only shows on the final leg. Before that the single
     // objective is the green pickup point or the cyan waypoint — charging at the
     // bridge while John's turn points are still unpassed did nothing at all.
