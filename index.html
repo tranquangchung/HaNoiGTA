@@ -32,6 +32,23 @@
     "three/addons/": "./assets/three/jsm/"
 } }
 </script>
+<!-- LOI #39(a): đăng ký service worker "retry proxy" (sw.js) càng sớm càng
+     tốt — các tài liệu tải SAU (kể cả auto-reload) được SW retry giúp ngay
+     trong worker, nên không còn taint module phải reload. Trang đầu có thể
+     chưa kịp có SW: lúc đó vẫn dùng retry URL bust + auto-reload như cũ.
+     Đăng ký lỗi (private mode, thiếu file…) thì bỏ qua — game chạy bình
+     thường, không depend vào SW. -->
+<script>
+(function () {
+  try {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {
+        /* không đăng ký được: recovery vẫn có retry + auto-reload */
+      });
+    }
+  } catch (e) { /* trình duyệt không hỗ trợ: bỏ qua */ }
+})();
+</script>
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -54,6 +71,27 @@
     </div>
   </div>
 </div>
+<!-- LOI #39(b): tải song song các module chính ngay từ lúc parse HTML,
+     không chờ import graph discover từng cấp. Lưu ý (đã đo bằng probe):
+     522/treo một dependency CHUNG trong lúc preload sẽ "taint" URL đó cho
+     suốt tài liệu — SW retry (đăng ký ở head) chặn gần hết trường hợp này;
+     phần còn sót được auto-reload (dưới) xử lý. -->
+<link rel="modulepreload" href="./src/main.js">
+<link rel="modulepreload" href="./assets/three/build/three.module.js">
+<link rel="modulepreload" href="./assets/three/jsm/loaders/RGBELoader.js">
+<link rel="modulepreload" href="./src/core/00_const.js">
+<link rel="modulepreload" href="./src/world/20_city.js">
+<link rel="modulepreload" href="./src/world/26_weather.js">
+<link rel="modulepreload" href="./src/world/25_traffic.js">
+<link rel="modulepreload" href="./src/core/30_player.js">
+<link rel="modulepreload" href="./src/core/32_vehicles.js">
+<link rel="modulepreload" href="./src/core/34_police.js">
+<link rel="modulepreload" href="./src/core/40_missions.js">
+<link rel="modulepreload" href="./src/ui/50_hud.js">
+<link rel="modulepreload" href="./src/audio/60_audio.js">
+<link rel="modulepreload" href="./src/world/27_props.js">
+<link rel="modulepreload" href="./src/world/33_crowd.js">
+<link rel="modulepreload" href="./src/world/35_chars.js">
 <script>
 (function () {
   var load = document.getElementById('load');
@@ -63,19 +101,51 @@
   var msg = document.getElementById('load-msg');
   var msgEn = document.getElementById('load-msg-en');
   var failed = false, done = false;
-  var watchdog = setTimeout(function () {
-    if (!done && !failed) fail('Tải quá lâu — kết nối có thể đang chập chờn.',
-      'Loading is taking too long — the connection may be flaky.');
-  }, 60000);
+  // LOI #39(c): "quá lâu" = 20s KHÔNG có file nào mới xong (stall), không
+  // tính tổng thời gian. Mạng chậm nhưng đều thì cứ thế tải.
+  var TOTAL = 137;                       // đo thực tế: dry-run 0-injection = 137 file unique
+  var files = {};                        // URL thành công (đếm unique)
+  var fileCount = 0, milestone = 2;
+  var stall = setTimeout(stallFail, 20000);
+  function resetStall() { clearTimeout(stall); stall = setTimeout(stallFail, 20000); }
+  function stallFail() {
+    if (done || failed) return;
+    fail('Tải quá lâu — 20 giây qua không có file nào hoàn tất. Kiểm tra kết nối rồi thử lại.',
+      'Loading stalled — no file completed for 20 seconds. Check your connection and retry.');
+  }
+  function filePct() { return Math.min(96, Math.round(fileCount / TOTAL * 96)); }
+  function paint() {
+    if (done || failed) return;
+    fill.style.width = Math.max(2, Math.min(100, Math.max(milestone, filePct()))) + '%';
+    stat.textContent = statBase + ' — ' + fileCount + '/' + TOTAL + ' file';
+  }
+  var statBase = 'Đang tải…';
   function set(p, vi, en) {
     if (done || failed) return;
-    fill.style.width = Math.max(2, Math.min(100, p)) + '%';
-    if (vi) stat.textContent = vi + (en ? ' · ' + en : '');
+    milestone = Math.max(2, Math.min(100, p));
+    statBase = vi ? (vi + (en ? ' · ' + en : '')) : statBase;
+    resetStall();
+    paint();
+  }
+  // đếm resource hoàn tất thật (kể cả buffered — preload xong trước khi observer chạy)
+  if (window.PerformanceObserver) {
+    try {
+      new PerformanceObserver(function (list) {
+        list.getEntries().forEach(function (e) {
+          var ok = (typeof e.responseStatus === 'number')
+            ? (e.responseStatus >= 200 && e.responseStatus < 400)
+            : e.responseEnd > 0;
+          if (ok && !files[e.name]) { files[e.name] = 1; fileCount++; }
+        });
+        resetStall();
+        paint();
+      }).observe({ type: 'resource', buffered: true });
+    } catch (e) { /* không có PO: progress theo milestone, stall vẫn reset qua set() */ }
   }
   function fail(vi, en) {
     if (done || failed) return;
     failed = true;
-    clearTimeout(watchdog);
+    clearTimeout(stall);
     document.getElementById('load-bar').style.display = 'none';
     stat.style.display = 'none';
     err.style.display = 'block';
@@ -85,18 +155,43 @@
   function finish() {
     if (done || failed) return;
     done = true;
-    clearTimeout(watchdog);
+    clearTimeout(stall);
+    try { sessionStorage.removeItem(RK); } catch (e) { /* private mode */ }
     load.style.display = 'none';
   }
+  // LOI #39(a): tự phục hồi cấp tài liệu. Nếu một dependency CHUNG của graph
+  // module bị 522/treo, Chromium nhớ URL đó là lỗi trong suốt tuổi tài liệu —
+  // retry bằng URL bust (?r=N) của file import không cứu nổi, chỉ reload trang
+  // mới re-fetch (đã đo thực tế). Service worker (sw.js, đăng ký trên head)
+  // retry ngay trong worker nên các tài liệu tải sau gần như không còn hỏng;
+  // auto-reload chỉ còn là lưới an toàn cho tài liệu ĐẦU TIÊN (SW chưa kịp
+  // active) và trường hợp SW không đăng ký được — vì vậy RCAP thấp vẫn đủ,
+  // 3 lần/tab, không lặp vô hạn khi mạng thật sự chết; nút "Thử lại" tay
+  // reset bộ đếm.
+  var RK = 'hnBootReloads', RCAP = 3;
+  function reloads() { try { return parseInt(sessionStorage.getItem(RK), 10) || 0; } catch (e) { return 0; } }
+  function autoReload(vi, en) {
+    if (done || failed) return;
+    var n = reloads();
+    if (n >= RCAP) { fail(vi, en); return; }
+    try { sessionStorage.setItem(RK, String(n + 1)); } catch (e) { /* private mode */ }
+    set(2, 'Mạng yếu — tự tải lại lần ' + (n + 1) + '/' + RCAP + '…',
+      'Weak network — auto-reloading…');
+    setTimeout(function () { location.reload(); }, 1200);
+  }
   document.getElementById('load-retry').addEventListener('click', function () {
+    try { sessionStorage.removeItem(RK); } catch (e) { /* private mode */ }
     location.reload();
   });
-  window.__loader = { set: set, fail: fail, done: finish };
+  window.__loader = { set: set, fail: fail, done: finish, revive: autoReload };
   // module/resource load errors (404, offline, syntax) reach window via capture;
   // rejections from boot() reach unhandledrejection. Only before window.ready —
   // after the game runs, errors go to the console, never a full-screen takeover.
+  // LOI #39(a): resource error CHỈ còn là safety net. Modulepreload link lỗi
+  // (522) KHÔNG fail — entry import() bên dưới sẽ fetch lại toàn bộ từ đầu.
   window.addEventListener('error', function (e) {
     if (window.ready || done || failed) return;
+    if (e && e.target && e.target.tagName === 'LINK') return;   // modulepreload
     var where = e && (e.filename || (e.target && (e.target.src || e.target.href))) || '';
     fail('Không tải được mã game' + (where ? ' (' + where + ')' : '') + ' — kiểm tra kết nối mạng rồi thử lại.',
       'The game code failed to load' + (where ? ' (' + where + ')' : '') + ' — check your connection and retry.');
@@ -110,6 +205,32 @@
   });
 })();
 </script>
-<script type="module" src="./src/main.js"></script>
+<script>
+// LOI #39(a): entry point có retry — 1 lần thử + tối đa 3 lần thử lại,
+// giãn cách 300/900/2700 ms. Static import của main.js (three, RGBELoader,
+// 00_const) nằm chung graph này; 522 một file chỉ làm import() reject.
+(function () {
+  var tries = 0;
+  function attempt() {
+    // retry gắn ?r=N: Chromium không re-fetch URL từng lỗi trong cùng tài liệu
+    import('./src/main.js' + (tries > 0 ? '?r=' + tries : '')).catch(function (e) {
+      tries++;
+      if (tries > 3) {
+        // hết lượt thử cấp URL → revive(): auto-reload có giới hạn, hoặc màn
+        // fail nếu tab đã reload đủ RCAP lần (dependency chung bị taint thì
+        // bust URL không cứu được — chỉ reload mới fetch lại).
+        try { window.__loader.revive('Không tải được mã game sau 4 lần thử (' +
+          ((e && e.message) || 'lỗi mạng') + ') — kiểm tra kết nối rồi thử lại.',
+          'Game code failed to load after 4 attempts — check your connection and retry.'); } catch (_) {}
+        return;
+      }
+      try { window.__loader.set(2, 'Mạng yếu — thử lại lần ' + tries + '/3…',
+        'Flaky network — retry ' + tries + '/3…'); } catch (_) {}
+      setTimeout(attempt, 300 * Math.pow(3, tries - 1));   // 300 / 900 / 2700 ms
+    });
+  }
+  attempt();
+})();
+</script>
 </body>
 </html>
