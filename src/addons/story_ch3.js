@@ -431,11 +431,11 @@ export const TYPES = {
     end(st, def, K) { restoreRain(st, K); },
   },
 
-  // ---- 13. Sóng xanh: tuyến nhiều đèn — chỉ được dừng khi đèn đỏ, không vượt đèn ----
+  // ---- 13. Sóng xanh: chạy một mạch — không dừng hẳn quá ~1s, không vượt đèn ----
   // lightsAt() có thể trả null (không có cột đèn) => coi là không có đèn, cho qua (theo CHUNG).
-  // Khả thắng (tính toán, xem báo cáo): chu kỳ đèn 26s = xanh 11 + vàng 3 + đỏ 12;
-  // cổng cách nhau 62m, cần ~5 m/s là vượt trong 12.4s < 14s cửa sổ cho qua;
-  // xấu nhất 9 cổng đều đỏ, chờ ≤12s/cổng => tổng ≤220s < hạn 300s.
+  // Khả thắng (mô phỏng ở smoke test T11): chu kỳ 26s = xanh 11 + vàng 3 + đỏ 12,
+  // mỗi ngã có pha lệch riêng. Cổng cách nhau 62m; gặp đỏ thì nhả ga lăn chậm
+  // (giữ trên ngưỡng dừng) canh giờ, gặp xanh/vàng thì bấm ga — không bao giờ dừng hẳn.
   ch3_wave: {
     init(st, def, spot, K) {
       const P = def.params, L = K.LAYOUT;
@@ -458,8 +458,8 @@ export const TYPES = {
       st.prevPx = start.x; st.stopT = 0; st.moved = false;
       st.hudG = 1; st.hudD = gates.length ? Math.max(0, Math.round(gates[0].x - start.x)) : 0; st.hudS = null;
       if (gates.length) K.setBeacon([gateBeacon(gates[0], lightState(K, gates[0], P.checkR), K)]);
-      K.toast('Tùng Bốc Đầu: "Chạy hết tuyến mà không vượt đèn đỏ. Tao bao cafe."',
-        'Tung: "Ride the whole route without running a red. Coffee is on me."', '#ffd166');
+      K.toast('Tùng Bốc Đầu: "Sóng xanh: chạy một mạch, gặp xanh mới bấm ga — dừng quá một giây hay vượt đèn đỏ là thua. Tao bao cafe."',
+        'Tung: "Green wave: roll through, hit the gas only on green — a full stop over a second or a red light and you lose. Coffee is on me."', '#ffd166');
     },
 
     tick(h, st, def, K) {
@@ -491,13 +491,13 @@ export const TYPES = {
       st.hudD = ng ? Math.max(0, Math.round(ng.x - px)) : 0;
       if (ng) K.setBeacon([gateBeacon(ng, ns, K)]);
 
-      // luật dừng: chỉ được đứng yên khi cổng kế tiếp đang đỏ (đợi qua đường),
-      // còn lại phải lăn bánh — dừng giữa dòng là mất
-      if (st.moved && spd < P.stopSpd && ns !== 'red') {
+      // luật sóng xanh: đã lăn bánh thì dừng hẳn quá ~1 giây ở BẤT KỲ đâu là
+      // mất — kể cả lúc đèn đỏ. Gặp đỏ thì giảm tốc, canh giờ, không dừng.
+      if (st.moved && spd < P.stopSpd) {
         st.stopT += h;
         if (st.stopT >= P.stopHold) {
-          K.toast('Không đèn đỏ mà dừng giữa đường? Tùng Bốc Đầu sặc cả cafe.',
-            'Stopped mid-route — no red light!', '#ff4d6d');
+          K.toast('Lăn bánh rồi mà dừng hẳn giữa đường? Tùng Bốc Đầu: "Sóng xanh không có phanh!"',
+            'Came to a full stop mid-route — the green wave has no brakes!', '#ff4d6d');
           K.fail(); return;
         }
       } else {
@@ -510,7 +510,7 @@ export const TYPES = {
     hud(st, def, en) {
       const total = st.gates.length || 1;
       const lbl = en ? stateLabelEn(st.hudS) : stateLabel(st.hudS);
-      const tip = en ? ' — stop only on red' : ' — chỉ dừng khi đèn đỏ';
+      const tip = en ? ' — never stop, time it' : ' — đừng dừng, canh giờ mà chạy';
       return en
         ? { prog: 'Light ' + st.hudG + '/' + total + ' · ' + st.hudD + 'm · ' + lbl + tip, bar: (st.hudG - 1) / total }
         : { prog: 'Đèn ' + st.hudG + '/' + total + ' · còn ' + st.hudD + 'm · ' + lbl + tip, bar: (st.hudG - 1) / total };
@@ -816,20 +816,20 @@ export const CHAPTER = {
         spot: 'dcv',
       },
       intro: [
-        { sp: 'Tùng Bốc Đầu', vi: 'Bốc Đầu tao thách đây: chạy hết tuyến phố cổ này — không vượt đèn đỏ, không dừng giữa chừng. Đèn đỏ thì dừng, thế thôi.' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Bốc Đầu tao thách đây: chạy hết tuyến phố cổ này theo sóng xanh — gặp đèn xanh mới bấm ga, không dừng giữa chừng, không vượt đèn đỏ.' },
         { sp: 'Tùng Bốc Đầu', vi: 'Làm được thì tao công nhận mày là tay lái cứng. Không làm được thì bao cafe cả tuần.' },
-        { sp: 'Minh', vi: 'Cafe thì anh trả nhé. Nhưng tuyến này em chạy đúng luật từ đầu tới cuối.' },
+        { sp: 'Minh', vi: 'Cafe để tao trả. Nhưng tuyến này tao chạy đúng luật từ đầu tới cuối.' },
       ],
       objective: {
-        vi: 'Chạy một mạch từ đầu tới cuối tuyến: chỉ được dừng khi gặp đèn đỏ — dừng giữa đường là thua, vượt đèn đỏ là thua, hết giờ cũng thua.',
-        en: 'Ride the whole route in one go: stopping is only allowed at red lights — stopping mid-route loses, running a red loses, running out of time also loses.',
+        vi: 'Chạy một mạch từ đầu tới cuối tuyến theo sóng xanh: đã lăn bánh là không dừng hẳn quá một giây ở bất cứ đâu. Dừng là thua, vượt đèn đỏ là thua, hết giờ cũng thua — muốn gặp xanh thì canh tốc độ mà chạy.',
+        en: 'Ride the whole route on the green wave: once rolling, never come to a full stop for more than a second anywhere. Stopping loses, running a red loses, running out of time also loses — slow down and time it to catch the green.',
       },
-      params: { time: 300, stopSpd: 0.5, stopHold: 2.5, laneTol: 20, checkR: 8 },
+      params: { time: 300, stopSpd: 0.5, stopHold: 1.0, laneTol: 20, checkR: 8 },
       success: [
         { sp: '', vi: 'Tới đầu tuyến bên kia. Tùng Bốc Đầu nhìn theo từ đầu tới cuối, không nói câu nào — cầm ly cafe đi thẳng vào quán.' },
       ],
       fail: [
-        { sp: '', vi: 'Đứt sóng xanh rồi... Thử lại nhé: gặp đỏ thì dừng chờ tới xanh, còn đừng dừng giữa dòng đèn.' },
+        { sp: '', vi: 'Đứt sóng xanh rồi... Thử lại nhé: đã nhích xe thì đừng dừng hẳn — gặp đỏ thì giảm tốc, canh giờ tới xanh rồi mới bấm ga.' },
       ],
       joke: 'Tùng Bốc Đầu thách cho vui. Minh làm được. Tùng: "Ừ... tao bảo đùa thôi mà."',
       captions: [

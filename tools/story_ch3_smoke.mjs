@@ -453,46 +453,90 @@ section('T9 — m13 vượt đèn đỏ: thua ngay cổng đầu tiên');
   checkHud(r, 'T9');
 }
 
-section('T10 — m13 dừng giữa đường khi không đèn đỏ: thua sau 2.5s dừng');
+section('T10 — m13 luật sóng xanh mới: đã lăn bánh mà dừng hẳn ~1s là thua (kể cả khi đèn đỏ)');
 {
+  // T10a: dừng khi đèn xanh
   const env = makeEnv(); // toàn xanh
   let midOk = null;
   const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
-    if (t < 12) { bot.spd = 0; return; }            // đứng yên lúc đầu: chưa "moved" thì không luật
-    if (t < 15) { bot.spd = 6; bot.x += 6 * h; return; } // nhích vài mét (chưa tới cổng nào)
-    bot.spd = 0;                                     // dừng giữa dòng, đèn xanh -> mất
+    if (t < 12) { bot.spd = 0; return; }                   // đứng yên lúc đầu: chưa "moved" thì chưa có luật
+    if (t < 15) { bot.spd = 6; bot.x += 6 * h; return; }   // nhích 18m (cổng đầu ở 382, chưa tới)
+    bot.spd = 0;                                            // dừng giữa dòng, đèn xanh -> mất
     if (midOk === null && t > 13) midOk = !K.failed;
   }, 40);
   ok(midOk === true, 'đứng yên 12s đầu vẫn chưa thua (chưa moved)');
-  ok(r.K.failed, 'thua (fail)');
+  ok(r.K.failed, 'T10a: dừng khi đèn xanh -> thua (fail)');
   ok(r.K.failCount === 1, 'fail đúng 1 lần');
-  ok(countToasts(r.K, 'Không đèn đỏ mà dừng') === 1, 'có toast dừng sai luật');
-  ok(r.t > 16 && r.t < 19, 'thua sau ~2.5s dừng — nhận ' + r.t.toFixed(1) + 's');
+  ok(countToasts(r.K, 'Lăn bánh rồi mà dừng hẳn') === 1, 'có toast dừng sai luật sóng xanh');
+  ok(r.t > 15.5 && r.t < 17.2, 'T10a: thua sau ~1s dừng (stopHold 1.0) — nhận ' + r.t.toFixed(1) + 's');
   ok(r.st.moved === true, 'cờ moved đã bật');
-  checkHud(r, 'T10');
+  checkHud(r, 'T10a');
+
+  // T10b: dừng chờ đèn đỏ — luật cũ cho phép, luật mới vẫn thua (bỏ ngoại lệ)
+  const env2 = makeEnv();
+  env2.lightFn = () => 'red';
+  const r2 = runMission(env2, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
+    if (t < 12) { bot.spd = 0; return; }
+    if (t < 15) { bot.spd = 6; bot.x += 6 * h; return; }
+    bot.spd = 0;                                            // dừng chờ đèn đỏ -> vẫn mất
+  }, 40);
+  ok(r2.K.failed, 'T10b: dừng chờ đèn đỏ vẫn thua (không còn ngoại lệ đèn đỏ)');
+  ok(r2.K.failCount === 1, 'T10b: fail đúng 1 lần');
+  ok(countToasts(r2.K, 'Lăn bánh rồi mà dừng hẳn') === 1, 'T10b: có toast dừng sai luật');
+  ok(r2.t > 15.5 && r2.t < 17.2, 'T10b: thua sau ~1s dừng — nhận ' + r2.t.toFixed(1) + 's');
+  checkHud(r2, 'T10b');
 }
 
-section('T11 — m13 đèn đổi màu theo pha: dừng đúng luật vẫn thắng, chậm hơn chạy thuần');
+section('T11 — m13 người lái canh tốc độ theo chu kỳ đèn THẬT (25_traffic.js): thắng mà không dừng lần nào');
 {
   const env = makeEnv();
-  // pha lệch nhau 3.7s/cổng: xanh 11s, vàng 3s, đỏ 12s trong chu kỳ 26s
-  env.lightFn = (x) => {
-    const i = Math.round((x - 382) / 62);
-    const tt = (env.clock + i * 3.7) % 26;
-    return tt < 11 ? 'green' : tt < 14 ? 'amber' : 'red';
+  // chu kỳ thật của 25_traffic.js: ph = mod(clock + off, 26); green <11, amber <14, red >=14.
+  // Mỗi nút một lệch pha riêng (thật thì rng() — ở đây chọn mảng cố định cho tái lập được).
+  const OFF = [0, 9.1, 18.2, 4.4, 13.5, 22.6, 7.7, 16.8, 25.9];
+  const stateAt = (x, dt) => {
+    const i = Math.max(0, Math.min(8, Math.round((x - 382) / 62)));
+    const ph = (env.clock + dt + OFF[i]) % 26;
+    return ph < 11 ? 'green' : ph < 14 ? 'amber' : 'red';
   };
+  env.lightFn = (x) => stateAt(x, 0);
+  // Người lái canh giờ: không bao giờ dừng hẳn.
+  //  - thử các tốc độ 6 / 3 / 1.2 m/s; chọn tốc độ nhanh nhất mà ĐÚNG TICK vượt
+  //    vạch đèn không đỏ. Dự tính rời rạc theo từng tick (n = ceil(d/(c*h))) vì
+  //    code nhiệm vụ soi đèn ngay tick vượt vạch — dự tính liên tục sẽ lệch ở
+  //    biên mod 26 (vd: 47.6+4.4 % 26 = 25.999... là ĐỎ, dù trông như vừa xanh).
+  //  - mọi tốc độ đều đỏ => gần vạch thì lùi lại giữ ~30m, xa thì cứ nhích 0.8 m/s
+  //    chờ — lúc nào cũng còn lăn bánh, không dừng quá 1s.
+  let minSpd = 99, waitTicks = 0, redSeen = false;
   const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
     const g = st.gates[st.gate];
-    if (g && env.lightFn(g.x) === 'red') { bot.spd = 0; return; } // chỉ dừng khi đèn đỏ
-    bot.spd = 6;
-    bot.x += 6 * h;
+    if (!g) { bot.spd = 0; return; }
+    const d = g.x - bot.x;
+    if (env.lightFn(g.x) === 'red') redSeen = true;
+    const idx = Math.max(0, Math.min(8, Math.round((g.x - 382) / 62)));
+    let v = 0;
+    for (const c of [6, 3, 1.2]) {
+      const n = Math.max(1, Math.ceil(d / (c * h) - 1e-9)); // tick thứ vượt vạch
+      const ph = (env.clock + (n - 1) * h + OFF[idx]) % 26;
+      if (ph >= 0.05 && ph < 12.5) { v = c; break; }        // ≥0.05 né nhiễu biên mod
+    }
+    if (v === 0) {
+      waitTicks++;
+      if (d < 30) { bot.spd = 1.5; bot.x -= 1.5 * h; } // lùi lại giữ khoảng cách
+      else { bot.spd = 0.8; bot.x += 0.8 * h; }        // nhích chậm chờ đèn
+    } else {
+      bot.spd = v;
+      bot.x += v * h;
+    }
+    if (st.moved) minSpd = Math.min(minSpd, bot.spd);
   }, 310);
-  ok(r.K.won, 'thắng dù gặp đèn đỏ');
-  ok(r.K.failCount === 0, 'không lần fail nào (đèn đỏ không bao giờ bị vượt)');
-  ok(r.st.gate === 9, 'đếm đủ 9/9');
+  ok(r.K.won, 'thắng (won)');
+  ok(r.K.failCount === 0 && r.K.succeedCount === 1, 'không lần fail nào, succeed đúng 1 lần');
+  ok(r.st.gate === 9, 'đếm đủ 9/9 — nhận ' + r.st.gate);
   ok(countToasts(r.K, 'Đèn ') === 9, '9 toast vượt cổng');
-  ok(r.t > 100, 'chậm hơn 93s chạy thuần => thực sự có chờ đèn — nhận ' + r.t.toFixed(1) + 's');
-  ok(r.t < 300, 'vẫn thắng trước hạn 300s — nhận ' + r.t.toFixed(1) + 's');
+  ok(countToasts(r.K, 'Vượt đèn đỏ') === 0, 'không lần nào vượt đèn đỏ');
+  ok(redSeen, 'tuyến thực sự có đèn đỏ (thắng là do canh giờ, không phải toàn xanh)');
+  ok(minSpd >= 0.8, 'chưa bao giờ dừng hẳn (spd tối thiểu sau khi chạy ' + minSpd + ' m/s > stopSpd 0.5)');
+  ok(r.t > 90 && r.t < 295, 'thắng trong hạn 300s — nhận ' + r.t.toFixed(1) + 's (waitTicks=' + waitTicks + ')');
   checkHud(r, 'T11');
 }
 
