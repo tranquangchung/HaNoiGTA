@@ -42,15 +42,19 @@ pol.ch10_team = (c, o) => {
 // m47 lawful — any impact closing faster than 1 m/s is an instant lawFail
 // ("Va chạm rồi — bị dừng kiểm tra!"), and applyImpact IGNORES contacts at
 // <= 1.0 m/s. So the GOOD rider never brakes to a standstill (stopping in the
-// lane then restarting is how you get clipped): cars ahead/beside get a
-// 0.9 m/s nudge-crawl — free contact — plus tiered look-ahead caps, FLANK
-// probes for cross traffic at intersections (a car turning across your path
-// sits outside the forward cone until it is already in the lane — that was
-// the R4 bust at the cp0 intersection), an intersection cap near reached cps,
-// a ped cone crawl under the 1.4 m/s run-over threshold (walker positions
-// recomputed from w.th/w.off or w.axis/w.s/w.fixed like 33_crowd.js) and the
-// red-light crawl < 4. Base 11 (< maxSpd 18). A fatal impact ends the run
-// inside its own step, before the next policy tick — so GH.state.impact is
+// lane then restarting is how you get clipped): cars ahead get a 0.9 m/s
+// nudge-crawl — free contact — under CONTINUOUS nearest-distance speed
+// control. The old boolean forward probe (9 m ahead, r5.5) was blind to cars
+// closer than ~3.5 m (|9-d| < 5.5 needs d > 3.5): the R4 attempt-4 bust was
+// exactly such a car —IMP vehicle v3.0 two metres past the cp0 beacon. Now
+// the gap is sampled as a VALUE at 8 m and 18 m ahead (covers cars 1-24 m, no
+// blind spot) and speed is tiered down the gap; flanks (±8/±16 m) cap speed
+// for cross traffic at intersections instead of stopping (stopping in the
+// lane is how you get clipped from behind). Plus an intersection cap near
+// reached cps, a ped cone crawl under the 1.4 m/s run-over threshold (walker
+// positions recomputed from w.th/w.off or w.axis/w.s/w.fixed like 33_crowd.js)
+// and the red-light crawl < 4. Base 11 (< maxSpd 18). A fatal impact ends the
+// run inside its own step, before the next policy tick — so GH.state.impact is
 // also read from a chained hud.toast hook: the mission's fail toast fires in
 // the same tick that wrote the impact, and the hook always logs what was hit.
 // BAD guns it at 26 and speeds.
@@ -82,19 +86,26 @@ pol.ch10_lawful = (c, o) => {
       if (tr.lightsAt(p.x + fx * pr[0], p.z + fz * pr[0], pr[1]) === 'red') { red = true; break; }
     }
   }
-  const probe = (x, z, r) => !!(tr && tr.probe && tr.probe(x, z, r).nearest < r);
+  const nd = (x, z, r) => (tr && tr.probe ? tr.probe(x, z, r).nearest : 99);
   const crawl = (why) => {
     if (m47car < 10 && (P.simT || 0) - m47last > 3) { m47car++; m47last = P.simT || 0; P.trace.push('  m47 CRAWL ' + why + ' ' + p.x.toFixed(0) + ',' + p.z.toFixed(0) + ' s' + p.s.toFixed(1)); }
   };
-  let max = red ? 2 : 11;
-  if (probe(p.x + fx * 9, p.z + fz * 9, 5.5)) { max = 0.9; crawl('car'); } // nudge-crawl: contact <= 1.0 is free
-  else {
-    const rx = Math.cos(p.h), rz = -Math.sin(p.h); // flank vector
-    if (probe(p.x + rx * 8, p.z + rz * 8, 5) || probe(p.x - rx * 8, p.z - rz * 8, 5)) { max = 0.9; crawl('flank'); }
-    else if (probe(p.x + rx * 16, p.z + rz * 16, 6) || probe(p.x - rx * 16, p.z - rz * 16, 6)) max = Math.min(max, 5);
-    else if (probe(p.x + fx * 18, p.z + fz * 18, 6)) max = Math.min(max, 5);
-    else if (probe(p.x + fx * 30, p.z + fz * 30, 6)) max = Math.min(max, 8);
-  }
+  // Red light = FULL stop, not the old 2 m/s crawl: R5's m47 kill was a cross
+  // car ramming the crawling player at an intersection (v2.0, 1 m moved in 3 s).
+  // A stopped rider takes at most free <=1.0 nudges; a creeping one gets hit.
+  let max = red ? 0 : 11;
+  if (red) crawl('red');
+  // Continuous nearest-car speed control on two channels (see header).
+  const rx = Math.cos(p.h), rz = -Math.sin(p.h); // flank vector
+  const ndF = Math.min(nd(p.x + fx * 8, p.z + fz * 8, 7), nd(p.x + fx * 18, p.z + fz * 18, 6));
+  const ndS = Math.min(nd(p.x + rx * 8, p.z + rz * 8, 5), nd(p.x - rx * 8, p.z - rz * 8, 5),
+    nd(p.x + rx * 16, p.z + rz * 16, 6), nd(p.x - rx * 16, p.z - rz * 16, 6));
+  if (ndF < 5) { max = Math.min(max, 0.9); crawl('near'); } // nudge-crawl: contact <= 1.0 is free
+  else if (ndF < 9) max = Math.min(max, 2);
+  else if (ndF < 15) max = Math.min(max, 5);
+  else if (ndF < 24) max = Math.min(max, 8);
+  if (ndS < 5) max = Math.min(max, 3); // cross traffic alongside: slow and let it pass
+  else if (ndS < 12) max = Math.min(max, 6);
   for (let k = Math.max(0, st.i - 1); k <= st.i; k++) { // intersections: current/just-passed cp
     if (dist(p, st.cps[k]) < 22) { max = Math.min(max, 8); break; }
   }
