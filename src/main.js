@@ -264,7 +264,7 @@ async function boot() {
       scene.add(ctx.city.group);
     } catch (e) { console.warn('[main] OSM city off:', e.message); }
   }
-  if (!ctx.city && mCity) { ctx.city = mCity.buildCity(THREE, { rng: mulberry32(7) }); scene.add(ctx.city.group); }
+  if (!ctx.city && mCity) { ctx.city = mCity.buildCity(THREE, { rng: mulberry32(7), lowfx }); scene.add(ctx.city.group); }
   if (!ctx.city) {
     lfail('Không dựng được thành phố — thử lại giúp bạn nhé.',
       'The city failed to build — please retry.');
@@ -303,7 +303,11 @@ async function boot() {
   }
   // traffic + player groups are world-space: without scene.add they never render
   if (mTraffic && ctx.city) {
-    ctx.traffic = mTraffic.buildTraffic(THREE, ctx.city, {});
+    // lowfx: ~55% fewer ambient vehicles/peds (traffic is ~178k tris at the
+    // perf.py probe point) — the roads stay alive, the count drops
+    ctx.traffic = mTraffic.buildTraffic(THREE, ctx.city, lowfx
+      ? { scooters: 130, cars: 30, buses: 6, cyclos: 8, peds: 75, vendors: 14 }
+      : {});
     scene.add(ctx.traffic.group);
   }
   if (mPlayer && ctx.city) {
