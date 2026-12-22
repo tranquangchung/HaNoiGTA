@@ -77,6 +77,22 @@ export function create(ctx) {
       return { k: k === 'lan' ? 'lan' : 'minh', name, av: k === 'lan' ? '🏍️' : '🛵', col: k === 'lan' ? '#ff6fa8' : '#ffc857' };
     } catch { return { k: 'minh', name: 'Minh', av: '🛵', col: '#ffc857' }; }
   }
+  // req.who — nhiệm vụ cốt truyện chỉ định người ĐĂNG bài: nhiệm vụ 47 Béo lén
+  // đăng hộ Minh (Đại ca cấm), nhiệm vụ 50 anh Phong đăng hộ. Shape {av,name,col}
+  // (k tùy chọn); thiếu/không hợp lệ → hero() như cũ. wallHtml vốn đã chịu
+  // entry không có who nên tường cũ không ảnh hưởng.
+  function reqWho(req) {
+    try {
+      const w = req && req.who;
+      if (!w || typeof w !== 'object' || typeof w.name !== 'string' || !w.name) return hero();
+      return {
+        k: typeof w.k === 'string' && w.k ? w.k : 'guest',
+        name: w.name.slice(0, 24),
+        av: (typeof w.av === 'string' && w.av) || '📱',
+        col: (typeof w.col === 'string' && w.col) || '#9ad0ff',
+      };
+    } catch { return hero(); }
+  }
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ago = (t) => {
@@ -111,7 +127,7 @@ export function create(ctx) {
   const queue = [];
 
   function renderChoose() {
-    const req = cur.req, h = hero();
+    const req = cur.req, h = reqWho(req);
     const photo = validPhoto(req.photo)
       ? `<img src="${esc(req.photo)}" alt="" style="width:100%;max-height:300px;object-fit:cover;border-radius:12px;margin:8px 0;">`
       : `<div style="height:120px;border-radius:12px;margin:8px 0;display:flex;align-items:center;justify-content:center;` +
@@ -139,7 +155,7 @@ export function create(ctx) {
   }
 
   function renderPostedHead() {
-    const req = cur.req, h = hero(), c = cur.cap;
+    const req = cur.req, h = reqWho(req), c = cur.cap;
     const photo = validPhoto(req.photo)
       ? `<img src="${esc(req.photo)}" alt="" style="width:100%;max-height:260px;object-fit:cover;border-radius:12px;margin:8px 0;">`
       : '';
@@ -227,7 +243,7 @@ export function create(ctx) {
       id: 'ps' + Date.now().toString(36) + (seq++).toString(36),
       title: typeof req.title === 'string' ? req.title : '',
       photo: validPhoto(req.photo) ? req.photo : null,
-      capIdx: i, cap: cap.text, cmts, likes: cur.likes, t: Date.now(), who: hero(),
+      capIdx: i, cap: cap.text, cmts, likes: cur.likes, t: Date.now(), who: reqWho(req),
     };
     wall.push(cur.entry);
     if (wall.length > CAP_WALL) wall.splice(0, wall.length - CAP_WALL);
