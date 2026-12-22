@@ -7,7 +7,7 @@
 // Đèn giao thông chỉ ĐỌC qua ctx.traffic.lightsAt (redlight.js cũng đọc, không ghi gì).
 // Phím tương tác: Q (phím trống — xem audit phím trong redlight.js, 2026-12-09).
 // Enter/Space/Esc/chữ số chỉ bị "nuốt" khi UI cốt truyện (intro/hộp thoại/thẻ chương) đang mở.
-import { CHAPTERS, INTRO } from './story_data.js';
+import { CHAPTERS, INTRO, SPOTS, TYPES } from './story_data.js';
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 
 const KEY = 'KeyQ';
@@ -64,17 +64,31 @@ export function create(ctx) {
       x: (LAYOUT.oq.x0 + LAYOUT.oq.x1) / 2, z: (LAYOUT.oq.z0 + LAYOUT.oq.z1) / 2,
     };
     let p = null;
-    if (spot === 'hangbo') p = { x: oqc.x - 70, z: oqc.z + 90, name: 'trà đá Hàng Bồ' };
-    else if (spot === 'hangma') p = { x: oqc.x - 40, z: oqc.z - 120, name: 'Hàng Mã' };
-    else if (spot === 'hangda') p = { x: oqc.x + 100, z: oqc.z + 60, name: 'Hàng Da' };
-    else if (spot === 'nguyenhuuhan') p = { x: lake.x + lake.rx * 0.92, z: lake.z + 40, name: 'Nguyễn Hữu Huân' };
-    else if (spot === 'holuom') {
-      const a = 2.35; // bờ tây-nam hồ Gươm
-      p = { x: lake.x + Math.cos(a) * lake.rx * 1.16, z: lake.z + Math.sin(a) * lake.rz * 1.16, name: 'vòng hồ Gươm' };
-    } else if (spot === 'longbien') {
-      const b = pois.longBien || LAYOUT.longBien;
-      p = { x: (b.x0 + b.x1) / 2, z: b.z, name: 'cầu Long Biên' };
-    } else p = { x: oqc.x, z: oqc.z, name: String(spot) };
+    // SPOTS registry của các chương (story_chN.js): khung tự snap về đường ngay bên dưới.
+    // Tên do chương đặt phải duy nhất; chương nào ghi trùng tên thì chương sau ghi trước
+    // (registry gộp theo thứ tự CHAPTERS) — đặt tên tiền tố chương để tránh đụng.
+    const sf = (typeof spot === 'string' && SPOTS) ? SPOTS[spot] : null;
+    if (typeof sf === 'function') {
+      try {
+        const r = sf(city, LAYOUT);
+        if (r && typeof r.x === 'number' && typeof r.z === 'number') {
+          p = { x: r.x, z: r.z, name: r.name || String(spot) };
+        }
+      } catch (e) { /* SPOTS lỗi → rơi xuống tên built-in / tâm phố cổ */ }
+    }
+    if (!p) {
+      if (spot === 'hangbo') p = { x: oqc.x - 70, z: oqc.z + 90, name: 'trà đá Hàng Bồ' };
+      else if (spot === 'hangma') p = { x: oqc.x - 40, z: oqc.z - 120, name: 'Hàng Mã' };
+      else if (spot === 'hangda') p = { x: oqc.x + 100, z: oqc.z + 60, name: 'Hàng Da' };
+      else if (spot === 'nguyenhuuhan') p = { x: lake.x + lake.rx * 0.92, z: lake.z + 40, name: 'Nguyễn Hữu Huân' };
+      else if (spot === 'holuom') {
+        const a = 2.35; // bờ tây-nam hồ Gươm
+        p = { x: lake.x + Math.cos(a) * lake.rx * 1.16, z: lake.z + Math.sin(a) * lake.rz * 1.16, name: 'vòng hồ Gươm' };
+      } else if (spot === 'longbien') {
+        const b = pois.longBien || LAYOUT.longBien;
+        p = { x: (b.x0 + b.x1) / 2, z: b.z, name: 'cầu Long Biên' };
+      } else p = { x: oqc.x, z: oqc.z, name: String(spot) };
+    }
     // snap về nút đường gần nhất nếu có đồ thị đường (cả hai map đều có)
     const R = city.roads;
     if (R && R.nodes && R.nodes.length && typeof R.nearest === 'function') {
@@ -602,7 +616,15 @@ export function create(ctx) {
 
   // ---------------- vòng đời nhiệm vụ ----------------
   let cur = null; // { def, st } — đang chơi
-  function cleanupMission() { setBeacon([]); clearProps(); }
+  function cleanupMission() {
+    // end() của type chương: dọn những gì nó tự tạo ngoài K.addProp.
+    // Mọi đường kết thúc nhiệm vụ (thắng / thua / reset / start mission khác) đều qua đây.
+    const T = cur && TYPES ? TYPES[cur.def.type] : null;
+    if (T && typeof T.end === 'function') {
+      try { T.end(cur.st, cur.def, K); } catch (e) { /* dọn dẹp không bao giờ được làm kẹt game */ }
+    }
+    setBeacon([]); clearProps();
+  }
   function failToIdle() { cur = null; phase = 'idle'; }
 
   function snapPoint(x, z) {
@@ -642,6 +664,31 @@ export function create(ctx) {
     return snapPoint(d.x, d.z);
   }
 
+  // ---------------- K — bộ đồ nghề giao cho chương (đúng danh sách trong CHUNG.md) ----------------
+  // TYPES/SPOTS của story_chN.js chỉ tương tác với khung qua bundle này.
+  // Quy ước: mọi nơi gọi K.fail()/K.succeed() phải return ngay sau đó (chương tự giữ).
+  const K = {
+    ctx, THREE, KIT, LAYOUT, clamp,
+    px, pz, dist,
+    speed: pSpd,
+    onScooter,
+    dead: pDead,
+    toast,
+    resolveSpot, snapPoint, dryPoint, roadDist,
+    addProp, dropProp,
+    makeNpc, makeParkedScooter, makePoliceCar,
+    setBeacon,
+    talk: (lines, opts) => openTalk(lines, opts),
+    addMoney: (n) => addMoneyGuard(n),
+    hoso: (vi, en) => {
+      try { if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('story', vi, en); } catch (e) { /* guard */ }
+    },
+    succeed: (pre) => succeed(pre),
+    fail: () => failMission(),
+    isActive: () => !!cur,
+    save, persist,
+  };
+
   function startMission(def) {
     cleanupMission();
     phase = 'active';
@@ -649,7 +696,13 @@ export function create(ctx) {
     cur = { def, st };
     const spot = resolveSpot(def.giver.spot);
     st.home = spot;
-    if (def.type === 'bread') initBread(st, def, spot);
+    // Type của chương (tiền tố chN_) đi qua registry TYPES; 5 type Chương 1 giữ nguyên đường riêng.
+    const T = TYPES ? TYPES[def.type] : null;
+    if (T && typeof T.init === 'function') {
+      try { T.init(st, def, spot, K); }
+      catch (e) { toast('Nhiệm vụ lỗi: ' + def.type, 'Mission error: ' + def.type, '#ff4d6d'); failToIdle(); return; }
+    }
+    else if (def.type === 'bread') initBread(st, def, spot);
     else if (def.type === 'taxi_map') initTaxiMap(st, def, spot);
     else if (def.type === 'park_gap') initParkGap(st, def, spot);
     else if (def.type === 'redline5') initRedline(st, def, spot);
@@ -864,7 +917,18 @@ export function create(ctx) {
     phase = 'post';
     cleanupMission();
     cur = null;
-    if (save.done.indexOf(def.id) < 0) { save.done.push(def.id); persist(); }
+    const firstWin = save.done.indexOf(def.id) < 0;
+    if (firstWin) {
+      save.done.push(def.id); persist();
+      // def.reward: khung cộng TIỀN THƯỞNG một lần khi thắng lần đầu — chương không tự cộng.
+      if (typeof def.reward === 'number') addMoneyGuard(def.reward);
+      // 📒 def.hoso === true: khung ghi sổ anh Phong bằng hosoVi/hosoEn.
+      // (ch1m4 tự ghi qua hosoAdd trong updBump và không có hosoVi → không ghi trùng.)
+      if (def.hoso && def.hosoVi) {
+        try { if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('story', def.hosoVi, def.hosoEn || def.hosoVi); }
+        catch (e) { /* guard */ }
+      }
+    }
     const finish = () => {
       openTalk((pre || []).concat(def.success, [{ sp: '', vi: def.joke }]), {
         closable: false,
@@ -976,6 +1040,9 @@ export function create(ctx) {
     if (pDead()) return;
     cur.st.t += h;
     const t = cur.def.type;
+    // type của chương: tick do chính chương dẫn (nó tự gọi K.succeed/K.fail và return)
+    const T = TYPES ? TYPES[t] : null;
+    if (T && typeof T.tick === 'function') { T.tick(h, cur.st, cur.def, K); return; }
     if (t === 'bread') updBread(h);
     else if (t === 'taxi_map') updTaxiMap(h);
     else if (t === 'park_gap') updPark(h);
@@ -1222,7 +1289,16 @@ export function create(ctx) {
     el.pTitle.textContent = def.title;
     el.pObj.textContent = en ? def.objective.en : def.objective.vi;
     let prog = '', bar = -1;
-    if (def.type === 'bread') {
+    // type của chương tự vẽ tiến độ qua hud(st, def, en) → {prog, bar}
+    const T = TYPES ? TYPES[def.type] : null;
+    if (T && typeof T.hud === 'function') {
+      let r = null;
+      try { r = T.hud(st, def, en); } catch (e) { r = null; }
+      r = r || {};
+      prog = r.prog != null ? String(r.prog) : '';
+      bar = typeof r.bar === 'number' ? r.bar : -1;
+    }
+    else if (def.type === 'bread') {
       prog = (en ? 'Delivered ' : 'Giao ') + st.i + '/3 — ' +
         (en ? 'heat ' : 'nóng ') + Math.round(st.heat) + '%';
       bar = st.heat / P.heat0;
@@ -1309,6 +1385,15 @@ export function create(ctx) {
       return false;
     }
     if (ctx.state && ctx.state.paused) return false;   // pause menu owns the keys; giver talk only while playing
+    // phím riêng của type chương (chỉ khi nhiệm vụ đang active); trả true = đã dùng phím
+    if (phase === 'active' && cur) {
+      const T = TYPES ? TYPES[cur.def.type] : null;
+      if (T && typeof T.key === 'function') {
+        let used = false;
+        try { used = !!T.key(e, cur.st, cur.def, K); } catch (e2) { used = false; }
+        if (used) return true;
+      }
+    }
     if (c === KEY && !e.repeat && phase === 'idle' && nearGiverNow && giverDef) {
       talkToGiver();
       return true;

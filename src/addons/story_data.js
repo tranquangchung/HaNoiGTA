@@ -261,3 +261,13 @@ const CH1 = {
 };
 
 export const CHAPTERS = [CH1];
+
+// ---- registry hợp nhất các chương (story.js đọc, không import chương trực tiếp) ----
+// Mỗi chương là file story_chN.js xuất đúng 3 tên: CHAPTER, SPOTS, TYPES (giao ước CHUNG.md).
+// Thêm chương N sau này trong file này chỉ là:
+//   1) import { CHAPTER as CHN, SPOTS as SPOTS_N, TYPES as TYPES_N } from './story_chN.js';
+//   2) CHAPTERS = [CH1, ..., CHN]
+//   3) gộp SPOTS_N/ TYPES_N vào hai registry bên dưới
+// Tên spot và tên type phải duy nhất toàn game; type bắt buộc tiền tố `chN_`.
+export const SPOTS = {};
+export const TYPES = {};
