@@ -606,6 +606,12 @@ const FAR = 240, FAR2 = FAR * FAR;
 // family (beyond, castShadow=false): far pedestrians stop casting, the few
 // impostors inside the box keep their shadows, main-pass pixels unchanged.
 const SHADOW_R = 150, SHADOW_R2 = SHADOW_R * SHADOW_R;
+// perf/shadow: every near rig cast into the ±80 m sun box and a rig is ~6
+// skinned meshes, so the shadow pass submitted ~217 draws for pedestrians
+// alone (probe: 268 skinned parts within 80 m of the player at spawn). A
+// pedestrian shadow past RIG_SH is a few shadow texels; cap it with
+// hysteresis (×1.2 on re-entry) so pacing walkers do not flicker the flag.
+const RIG_SH = 45, RIG_SH2 = RIG_SH * RIG_SH;
 
 function CharRenderer(lib, parent) {
   const THREE = lib.THREE;
@@ -727,6 +733,12 @@ function CharRenderer(lib, parent) {
           if (e.char.pose !== e.pose) e.char.setPose(e.pose, 0.3);
           e.char.setSpeed(e.speed);
           e.char.update(dt);
+          const wasCast = e.shCast !== false;
+          const cast = e.d2 <= RIG_SH2 * (wasCast ? 1.44 : 1.0);
+          if (cast !== wasCast) {
+            e.shCast = cast;
+            e.char.group.traverse((o) => { if (o.isMesh) o.castShadow = cast; });
+          }
           releaseSlot(e);
         } else {
           if (e.char) { e.char.group.visible = false; parent.remove(e.char.group); }
