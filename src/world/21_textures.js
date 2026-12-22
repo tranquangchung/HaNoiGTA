@@ -355,23 +355,70 @@ export function makeTextures(THREE) {
 }
 
 // ---- CC0 PBR sets (Poly Haven 1k jpgs in assets/pbr/) — loaded lazily, shared per id.
-// Textures upload themselves when the image arrives; materials may be built before that.
+// LOI #51: a material must never sample a texture whose image has not decoded —
+// an empty texture reads as black, which is the black-road-over-slow-link bug.
+// set() therefore hands out a flat tone-correct color (PBR_FLAT below) and
+// attachTo(mat, tint, kinds) binds each map only once its jpg has decoded:
+// `tint` is the color multiplier the material used before this change, applied
+// when the albedo map lands so the loaded look is unchanged.
 const pbrCache = new Map();
+// Flat fallback albedos (sRGB hex): measured mean of each set's *_diff_1k.jpg
+// (in-browser canvas probe, see BAO_CAO_Q1.md #51). rusty_metal_sheet keeps the
+// site's own rust-brown: its diffuse was already dropped for being too dark.
+const PBR_FLAT = {
+  asphalt_proc: 0x737476,             // measured mean 115,116,118
+  brick_pavement_02: 0x3b3526,        // map mean 79,72,65 x tint c4b8a4 (linear)
+  wood_planks_dirt: 0x735b45,         // measured mean 115,91,69
+  rusty_metal_sheet: 0x9a5636,        // site rust-brown: photo mean 119,110,84 already dropped
+  rusty_corrugated_iron: 0x562717,    // measured mean 86,39,23
+  concrete_floor_damaged_01: 0x4f4335, // measured mean 79,67,53
+  worn_plaster_wall: 0x62471e,        // map mean 117,108,92 x tint d8ae62 (linear)
+};
 export function makePBR(THREE, base = 'assets/pbr') {
   const L = new THREE.TextureLoader();
+  const KINDS = ['map', 'normalMap', 'roughnessMap', 'aoMap'];
+  const SUF = { map: 'diff', normalMap: 'nor_gl', roughnessMap: 'rough', aoMap: 'ao' };
   function set(id) {
     if (pbrCache.has(id)) return pbrCache.get(id);
-    const s = {};
-    const kinds = [['map', 'diff'], ['normalMap', 'nor_gl'], ['roughnessMap', 'rough'], ['aoMap', 'ao']];
-    for (const [k, suf] of kinds) {
-      const t = L.load(`${base}/${id}/${id}_${suf}_1k.jpg`);
-      if (suf === 'diff') t.colorSpace = THREE.SRGBColorSpace;
+    const s = { id, flat: PBR_FLAT[id] === undefined ? 0x808080 : PBR_FLAT[id],
+                ready: false, loaded: {}, tex: {}, mats: [] };
+    pbrCache.set(id, s);
+    const url = `${base}/${id}/${id}_`;
+    const push = (k) => {
+      s.loaded[k] = true;
+      for (const m of s.mats) {
+        if (m.use.indexOf(k) < 0) continue;
+        m.mat[k] = s.tex[k];
+        if (k === 'map') m.mat.color.setHex(m.tint);
+        m.mat.needsUpdate = true;
+      }
+      s.ready = KINDS.every((k) => s.loaded[k]);
+    };
+    const settled = (t, k) => {
+      // decode() settles right after onload in practice; push on either path
+      const im = t.image;
+      if (im && im.decode) im.decode().then(() => push(k), () => push(k));
+      else push(k);
+    };
+    for (const k of KINDS) {
+      const t = L.load(`${url}${SUF[k]}_1k.jpg`,
+        (tt) => settled(tt, k), undefined,
+        // one retry (house style, cf. LOI #39(a)); a second miss leaves the
+        // kind unloaded forever and the material stays on its flat tone
+        () => setTimeout(() => L.load(`${url}${SUF[k]}_1k.jpg`, (tt) => settled(tt, k), undefined, () => {}), 700));
+      if (k === 'map') t.colorSpace = THREE.SRGBColorSpace;
       else t.colorSpace = THREE.NoColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = 4;
-      s[k] = t;
+      s.tex[k] = t;
     }
-    pbrCache.set(id, s);
+    s.attachTo = (mat, tint, kinds) => {
+      const use = kinds || KINDS;
+      const tx = tint === undefined ? 0xffffff : tint;
+      s.mats.push({ mat, tint: tx, use });
+      for (const k of use) if (s.loaded[k]) { mat[k] = s.tex[k]; if (k === 'map') mat.color.setHex(tx); }
+      mat.needsUpdate = true;
+    };
     return s;
   }
   return { set };

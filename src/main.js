@@ -112,6 +112,26 @@ function loadEnv() {
   new RGBELoader().load('assets/hdri/kloofendal_48d_partly_cloudy_1k.hdr', onOk, undefined, onErr);
 }
 
+// LOI #51: from boot until the day HDRI lands (or the dome fallback bakes) the
+// scene has no IBL, so midday reads dim on top of the unloaded PBR maps. A
+// hemisphere stand-in carries roughly HDR irradiance for the gap and fades out
+// the moment scene.environment appears, so the HDR is never double-lit. It is
+// its own light object because weather.update() rewrites hemi/sun intensity
+// every frame — a one-off hemi boost would be clobbered on the next tick.
+// Calibrated by the #51 slow-net luminance sweep (road strips x.32-.44/.56-.68,
+// y.70-.84): ratio lumA/lumB vs fully-loaded frame is 0.565 @ 0.85, 0.704 @ 1.8,
+// 0.781 @ 2.4 — 2.4 is the smallest step clearing the 0.60 gate with margin.
+const ENV_STAND_IN = 2.4;
+const envStandIn = new THREE.HemisphereLight(0xcfd9e2, 0x8a7a66, 0);
+scene.add(envStandIn);
+let standInFade = 1;
+function envStandInTick(dt) {
+  const want = scene.environment ? 0 : 1;
+  const rate = want > standInFade ? 4 : 0.9;   // in fast, out with gfx's env fade
+  standInFade += (want - standInFade) * Math.min(1, dt * rate);
+  envStandIn.intensity = ENV_STAND_IN * standInFade;
+}
+
 // shadow flags: everything casts/receives except things tagged userData.noCast (water, props, FX)
 function shadowize(root) {
   if (!root) return;
@@ -862,6 +882,7 @@ function frame(now) {
   // (shots freeze the sim; without this the shadow box lags one camera behind)
   if (ctx.weather) ctx.weather.update(0, ((state.dayN || 0) + state.dayT) * TUN.dayLen, state.dayT);
   applyEnvIntensity();
+  envStandInTick(dt);
   for (const a of addons) if (a.frame) a.frame(dt);
   if (ctx.post && ctx.post.enabled) ctx.post.render();
   else renderer.render(scene, camera);
