@@ -75,7 +75,18 @@ function domeEnvFallback() {
   scene.environment = rt.texture;
 }
 function loadEnv() {
-  new RGBELoader().load('assets/hdri/kloofendal_48d_partly_cloudy_1k.hdr', (hdr) => {
+  // LOI #39(a): HDRI có retry (2 lần thử lại, giãn 500/1000 ms) rồi mới rơi
+  // xuống dome fallback — 522 một file HDR không được sập luôn env map.
+  let envTry = 0;
+  const onErr = () => {
+    if (envTry < 2) {
+      envTry++;
+      setTimeout(() => {
+        new RGBELoader().load('assets/hdri/kloofendal_48d_partly_cloudy_1k.hdr', onOk, undefined, onErr);
+      }, 500 * envTry);
+    } else domeEnvFallback();
+  };
+  const onOk = (hdr) => {
     hdr.mapping = THREE.EquirectangularReflectionMapping;
     const rt = pmrem.fromEquirectangular(hdr);
     if (envRT) envRT.dispose();
@@ -83,7 +94,8 @@ function loadEnv() {
     hdr.dispose();
     scene.environment = rt.texture;
     applyEnvIntensity();
-  }, undefined, () => domeEnvFallback());
+  };
+  new RGBELoader().load('assets/hdri/kloofendal_48d_partly_cloudy_1k.hdr', onOk, undefined, onErr);
 }
 
 // shadow flags: everything casts/receives except things tagged userData.noCast (water, props, FX)
@@ -97,9 +109,25 @@ function shadowize(root) {
   });
 }
 
+// LOI #39(a): 1 lần thử + tối đa 3 thử lại, giãn 300/900/2700 ms. Chromium
+// nhớ lỗi fetch của một URL trong suốt tuổi tài liệu: retry cùng URL KHÔNG
+// re-fetch (đo thực tế — 0 request mạng mới). Nên các lần retry gắn ?r=N để
+// ép fetch mới; dependency tương đối không mang query nên module đã thành
+// công vẫn dùng chung module map, không nhân bản thể hiện.
 async function mod(path, tag) {
-  try { return await import(path); }
-  catch (e) { console.warn('[main] module missing:', tag, '-', e.message); return null; }
+  var last;
+  for (var i = 0; i < 4; i++) {
+    try { return await import(i === 0 ? path : path + (path.indexOf('?') < 0 ? '?' : '&') + 'r' + i); }
+    catch (e) {
+      last = e;
+      if (i < 3) {
+        console.warn('[main] module load fail, retry', i + 1, '-:', tag, '-', e.message);
+        await new Promise(function (r) { setTimeout(r, 300 * Math.pow(3, i)); });
+      }
+    }
+  }
+  console.warn('[main] module missing:', tag, '-', last && last.message);
+  return null;
 }
 
 // ---------------- input ----------------
@@ -252,8 +280,15 @@ async function boot() {
   // screen is not an option, so fail the loader with a readable message + retry
   const missCore = [!mCity && 'city', !mPlayer && 'player', !mHud && 'hud'].filter(Boolean);
   if (missCore.length) {
-    lfail('Thiếu file game chính: ' + missCore.join(', ') + ' — kiểm tra kết nối rồi thử lại.',
-      'Missing core game files: ' + missCore.join(', ') + ' — check your connection and retry.');
+    // LOI #39(a): nếu thiếu là do dependency chung bị Chromium đánh dấu lỗi
+    // (bust URL không cứu nổi — chỉ reload tài liệu mới fetch lại), thử
+    // auto-reload có giới hạn trước khi hiện màn fail.
+    const vi = 'Thiếu file game chính: ' + missCore.join(', ') + ' — kiểm tra kết nối rồi thử lại.';
+    const en = 'Missing core game files: ' + missCore.join(', ') + ' — check your connection and retry.';
+    try {
+      if (window.__loader && window.__loader.revive) { window.__loader.revive(vi, en); return; }
+    } catch { /* loader absent — rơi xuống lfail */ }
+    lfail(vi, en);
     return;
   }
   lp(30, 'Đang dựng phố Hà Nội…', 'Building Hanoi…');
@@ -290,15 +325,17 @@ async function boot() {
   }
   // round 4 §2: near-detail scooters with real CC0 riders around the lake
   if (!osmMode) try {
-    const mFleet = await import('./world/37_scootfleet.js');
-    ctx.fleet = mFleet.buildScootFleet(THREE, {});
-    scene.add(ctx.fleet.group);
+    const mFleet = await mod('./world/37_scootfleet.js', 'scootfleet');
+    if (mFleet) {
+      ctx.fleet = mFleet.buildScootFleet(THREE, {});
+      scene.add(ctx.fleet.group);
+    }
   } catch (e) { console.warn('[main] scooter fleet off:', e.message); }
   // post-processing (skipped on lowfx); failure degrades to direct rendering
   if (!lowfx) {
     try {
-      const mPost = await import('./fx/28_post.js');
-      ctx.post = mPost.buildPost(THREE, renderer, scene, camera);
+      const mPost = await mod('./fx/28_post.js', 'post');
+      if (mPost) ctx.post = mPost.buildPost(THREE, renderer, scene, camera);
     } catch (e) { console.warn('[main] post-processing off:', e.message); }
   }
   // traffic + player groups are world-space: without scene.add they never render
@@ -331,13 +368,13 @@ async function boot() {
   if (ctx.missions && ctx.missions.load) ctx.missions.load();
   // race mode (batch 2026-12-09): created last so player/hud/audio ctx are live
   if (!osmMode) try {
-    const mRace = await import('./core/38_race.js');
+    const mRace = await mod('./core/38_race.js', 'race');
     if (mRace && mRace.createRace) ctx.race = mRace.createRace(ctx);
   } catch (e) { console.warn('[main] race mode off:', e.message); }
   // mission menu (story batch 2026-12-09): DOM overlay, self-pausing; needs ctx.missions + hud
   // (pure DOM, no coordinates — also runs under ?map=osm)
   try {
-    const mMM = await import('./ui/51_mmenu.js');
+    const mMM = await mod('./ui/51_mmenu.js', 'mmenu');
     if (mMM && mMM.createMissionMenu) ctx.mmenu = mMM.createMissionMenu(ctx);
   } catch (e) { console.warn('[main] mission menu off:', e.message); }
   lp(85, 'Đang nạp mô-đun bổ trợ…', 'Loading modules…');
@@ -353,8 +390,7 @@ async function boot() {
     // unchanged. Measured: waterfall span 4.9 s -> 0.14 s worst case.
     const mods = await Promise.all(mA.ADDONS.map((name) =>
       (osmMode && osmOff.has(name)) ? Promise.resolve(null)
-        : import(`./addons/${name}.js`)
-          .catch((e) => { console.warn('[main] addon off:', name, '-', e.message); return null; })));
+        : mod(`./addons/${name}.js`, 'addon:' + name)));
     mA.ADDONS.forEach((name, i) => {
       const m = mods[i];
       if (!m) return;
@@ -363,6 +399,9 @@ async function boot() {
         if (a) { a.id = a.id || name; addons.push(a); }
       } catch (e) { console.warn('[main] addon off:', name, '-', e.message); }
     });
+    // LOI #39: nhịp cho stall watchdog — vòng create() addon là CPU thuần,
+    // không có resource nào hoàn tất để reset watchdog 20s.
+    lp(90, 'Đang chuẩn bị…', 'Preparing…');
   } catch (e) { console.warn('[main] addons off:', e.message); }
   // shadows + sky-based environment map
   shadowize(ctx.city && ctx.city.group);
