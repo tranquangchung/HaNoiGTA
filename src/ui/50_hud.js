@@ -783,7 +783,10 @@ export function createHUD(ctx) {
     // mission panel
     // item 14 (2026-12-22): while a story mission runs, hide the free-roam
     // board — the story's own bottom-left panel already carries the objective.
-    el.mission.style.display = storyActive() ? 'none' : '';
+    // item 3 (2026-12-22): also hide it while the story panel shows the idle
+    // "find the next giver" hint — one objective panel at a time; at narrow
+    // widths (390px) the two boards physically overlap (both bottom:16px).
+    el.mission.style.display = storyPanelShown() ? 'none' : '';
     const act = missions && missions.active;
     if (act) {
       const ld = act.data;
@@ -966,6 +969,22 @@ export function createHUD(ctx) {
       if (s && s.debug && typeof s.debug.info === 'function') {
         const ph = s.debug.info().phase;
         return ph === 'active' || ph === 'post';
+      }
+    } catch (e) { /* story addon absent */ }
+    return false;
+  }
+  // item 3 (2026-12-22): true whenever the story's own bottom-left panel is on
+  // screen — an active/post mission, or the idle "find the next giver" hint
+  // (story.js panelTick shows it for idle && giverDef && giverSpot). The
+  // free-roam board must yield to it so only ONE objective panel is visible.
+  function storyPanelShown() {
+    try {
+      const s = ctx.story;
+      if (s && s.debug && typeof s.debug.info === 'function') {
+        const i = s.debug.info();
+        const ph = i && i.phase;
+        if (ph === 'active' || ph === 'post') return true;
+        if (ph === 'idle' && i.giver && i.giverPos) return true;
       }
     } catch (e) { /* story addon absent */ }
     return false;

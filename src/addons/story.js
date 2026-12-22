@@ -269,7 +269,12 @@ export function create(ctx) {
     domBuilt = true;
     const st = document.createElement('style');
     st.textContent = [
-      '#st-panel{position:absolute;left:12px;bottom:16px;max-width:320px;z-index:21;',
+      // item 3 (2026-12-22): z-index 21 -> 46 and appended to <body> (see
+      // buildDom) so the radio station card (fixed bottom-left, z-index 45)
+      // never covers the panel — the story panel IS the one objective board
+      // while a mission runs; it must stay readable. #ui is a fixed-position
+      // stacking context: a z-index inside it loses to the card regardless.
+      '#st-panel{position:fixed;left:12px;bottom:16px;max-width:320px;z-index:46;',
       '  padding:9px 13px 10px;border-radius:11px;background:rgba(10,12,20,.82);',
       '  border:1px solid rgba(255,209,102,.4);color:#fff;font:500 12.5px system-ui;pointer-events:none;display:none}',
       '@media (pointer:coarse){#st-panel{bottom:176px}}',
@@ -321,8 +326,10 @@ export function create(ctx) {
     ].join('\n');
     document.head.appendChild(st);
     const root = document.getElementById('ui') || document.body;
-    // panel nhiệm vụ (dưới-trái)
-    el.panel = elH('div', null, root); el.panel.id = 'st-panel';
+    // panel nhiệm vụ (dưới-trái) — on <body>, not #ui: item 3 (2026-12-22),
+    // the panel must compete with the radio card (z 45) in the root stacking
+    // context, which a child of #ui can never do.
+    el.panel = elH('div', null, document.body); el.panel.id = 'st-panel';
     el.pTitle = elH('div', null, el.panel, ''); el.pTitle.id = 'st-p-title';
     el.pObj = elH('div', null, el.panel, ''); el.pObj.id = 'st-p-obj';
     el.pProg = elH('div', null, el.panel, ''); el.pProg.id = 'st-p-prog';

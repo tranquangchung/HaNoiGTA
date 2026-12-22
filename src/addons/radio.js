@@ -449,6 +449,7 @@ export function create(ctx) {
     return { title: s[0], artist: s[1] };
   }
   function showCard() {
+    if (storyPanelUp()) { card.style.opacity = '0'; card.style.transform = 'translateY(10px)'; cardT = 0; return; }
     const def = STATIONS[idx], np = nowPlaying();
     card.style.borderLeftColor = def.color;
     card.innerHTML = def.id === 'off'
@@ -478,6 +479,17 @@ export function create(ctx) {
   };
   const menuOpen = () => gs.paused || !!(ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) ||
     !!(ctx.mmenu && ctx.mmenu.isOpen);
+  // LOI #20: the story objective panel owns the bottom-left corner while it is up
+  // (idle hint, active or post phase); the station card lives in the same corner
+  // and would pop over it on every song change, so keep the card hidden meanwhile.
+  const storyPanelUp = () => {
+    try {
+      const i = ctx.story && ctx.story.debug && ctx.story.debug.info();
+      if (!i) return false;
+      if (i.phase === 'active' || i.phase === 'post') return true;
+      return !!(i.phase === 'idle' && i.giver && i.giverPos);
+    } catch { return false; }
+  };
 
   // keep playback in step with the game: start on mount, stop on dismount/death
   function sync() {
@@ -543,6 +555,9 @@ export function create(ctx) {
       if (cardT > 0) {
         cardT -= dt;
         if (cardT <= 0) { card.style.opacity = '0'; card.style.transform = 'translateY(10px)'; }
+      } else if (storyPanelUp() && card.style.opacity !== '0') {
+        // the story panel took the corner while the card was still up (LOI #20)
+        card.style.opacity = '0'; card.style.transform = 'translateY(10px)';
       }
     },
   };
