@@ -2,17 +2,8 @@ import asyncio, base64, json, os
 H=os.path.dirname(os.path.abspath(__file__))
 async def patched(g, url):
     """reload with main.js/story.js exposing test hooks; rAF gated"""
-    # LOI #39: bypass any registered service worker at the network level so the
-    # Fetch interception below always sees the real network response. A sw.js
-    # retry proxy otherwise answers before CDP Fetch (Response stage) and the
-    # hooks never install ("window.__cur is not a function"). No-op when no SW
-    # is registered; complements (does not conflict with) sw.js-side URL
-    # pass-through. Network.enable must precede setBypassServiceWorker: on
-    # Chromium 136.0.7103.25 (ms-playwright chromium-1169) the command is
-    # accepted but silently inert without the domain enabled — verified A/B
-    # (bypass on: origin body + ctrl=0; off/inert: SW-rewritten body + ctrl=1).
+    # SW đã bỏ (7e8f8909) — không cần setBypassServiceWorker; Network.enable giữ cho setCacheDisabled của play.py.
     await g.send('Network.enable')
-    await g.send('Network.setBypassServiceWorker', bypass=True)
     await g.send('Fetch.enable', patterns=[{'urlPattern':'*src/main.js*','requestStage':'Response'},{'urlPattern':'*addons/story.js*','requestStage':'Response'}])
     async def pump():
         while True:
