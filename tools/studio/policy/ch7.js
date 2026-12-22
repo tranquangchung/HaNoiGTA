@@ -16,6 +16,8 @@
   // (issue #31). Rivals themselves aim straight at the next cp, so race here
   // aims straight too with real keys, easing off when the heading error is big
   // so we do not plough into roadside props. P.drive stays for everything else.
+  // LOI#1: the harness default o.max=13 still loses 3/3 at rank 4/4, so the
+  // race speed is set HERE (22 m/s), not delegated to o.max.
   const raceDrive = (c, o) => {
     if (!mounted()) return;
     const b = P.beacons();
@@ -24,7 +26,40 @@
     let e = Math.atan2(t.x - p.x, t.z - p.z) - p.h;
     while (e > Math.PI) e -= Math.PI * 2;
     while (e < -Math.PI) e += Math.PI * 2;
-    const max = o.bad ? 6 : (o.max || 22);
+    // Crawl recovery: after a bend leaves the beacon behind, the heading-error
+    // brake below can hold the bike at ~6 m/s with the error stuck open for
+    // whole seconds (trace 2026-12-22: rank 1 at 91 s, crawling rank 4 at the
+    // end). No stuck-rev here meant losing the lap. Reverse out + swing the
+    // nose, same idiom as the wheelie policy below; BAD play keeps no recovery
+    // so careless speed still loses.
+    if (pol._rev > 0) {
+      pol._rev -= 1 / 60;
+      P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('Space', 0);
+      P.hold('KeyA', e < 0); P.hold('KeyD', e > 0);
+      return;
+    }
+    pol._slow = pol._slow || 0;
+    if (!o.bad && Math.abs(p.s) < 9 && Math.abs(e) > 1.0) pol._slow += 1 / 60; else pol._slow = 0;
+    if (pol._slow > 4) { pol._slow = 0; pol._rev = 1.5; P.trace.push('  RACE stuck-rev'); return; }
+    // Blocked recovery: a roadside prop (tree, pole, curb) or an NPC can hold
+    // the bike at ~0 while the nose still points at the beacon, so the heading
+    // error stays small and neither recovery above trips (trace q2r2_31:
+    // pinned 45 s at rank 4 while the rivals rode past). Measure displacement
+    // over a 2.5 s window instead — same idiom as P.drive's stuck check.
+    // BAD play keeps no recovery so careless speed still loses.
+    if (!o.bad && (c.st.cd || 0) <= 0) {
+      pol._sw = pol._sw || 0;
+      if (pol._sx === undefined) { pol._sx = p.x; pol._sz = p.z; }
+      pol._sw += 1 / 60;
+      if (pol._sw > 2.5) {
+        pol._sw = 0;
+        if (Math.hypot(p.x - pol._sx, p.z - pol._sz) < 2) {
+          pol._rev = 1.5; P.trace.push('  RACE blocked-rev'); return;
+        }
+        pol._sx = p.x; pol._sz = p.z;
+      }
+    }
+    const max = o.bad ? 6 : 22;
     const v = Math.abs(e) > 1.15 ? Math.min(max, 7) : max;
     P.hold('KeyA', e > 0.1); P.hold('KeyD', e < -0.1);
     P.hold('KeyW', p.s < v); P.hold('KeyS', p.s > v + 1.5); P.hold('Space', p.s > v + 4);

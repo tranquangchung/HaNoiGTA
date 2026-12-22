@@ -1080,11 +1080,12 @@ export const CHAPTER = {
       intro: [
         { sp: 'Tùng', vi: 'Minh! Đêm nay Hồ Tây mát lắm. Tao đứng đây từ chiều đấy.' },
         { sp: 'Tùng', vi: 'Một vòng, tao với mày, thêm hai tay đua nữa. Ai về nhất Hồ Tây đêm nay?' },
+        { sp: 'Tùng', vi: 'Qua mốc nào thì cột sáng nhảy tới mốc kế tiếp. Nhớ nữa: phải đang ngồi trên xe thì tiến độ mới tính đấy.' },
         { sp: 'Minh', vi: 'Đua thì đua. Nhưng nói trước: xe hôm nay của em đặc biệt khỏe.' },
       ],
       objective: {
-        vi: 'Đua một vòng Hồ Tây với Tùng Bốc Đầu và 2 tay đua. Đi đúng thứ tự các mốc vàng — qua mốc nào cột sáng nhảy tới mốc kế tiếp. Về nhất trước cả ba là thắng; để bất kỳ ai về trước là thua. Phải đang ngồi trên xe thì tiến độ mới tính.',
-        en: 'Race one lap of West Lake against Tung Boc Dau and 2 rivals. Pass the gold beacons in order — each one lights the next. Finish ahead of all three = win; if any rival finishes first = lose. Progress only counts while riding.',
+        vi: 'Đua một vòng Hồ Tây, đi đúng thứ tự các mốc vàng. Về nhất trước cả ba là thắng; để bất kỳ ai về trước là thua.',
+        en: 'Race one lap of West Lake, passing the gold beacons in order. Finish ahead of all three rivals = win; if any rival finishes first = lose.',
       },
       params: { laps: 1, cpR: 14, baseSpd: 13, skills: [1.0, 0.96, 0.92], cd: 3.2 },
       success: [{ sp: '', vi: 'Cán về nhất vòng Hồ Tây. Gió đêm Hồ Tây chưa bao giờ mát thế này.' }],
@@ -1108,11 +1109,12 @@ export const CHAPTER = {
       intro: [
         { sp: 'Tùng', vi: 'Minh! Đêm nay đua không cược thì chán. Tao ngồi chờ mày cả tiếng rồi đấy.' },
         { sp: 'Tùng', vi: 'Ván này đàng hoàng: một vòng Hồ Tây, chỉ hai đứa mình. Mất là mất thật, thắng là thắng thật.' },
+        { sp: 'Tùng', vi: 'Luật cũ: ba mức cược — mũ bảo hiểm của Lan, cái xe (chuộc 150k nếu thua), hay 60k tiền độ. Để tao cán đích trước là mất vụ cược.' },
         { sp: 'Minh', vi: 'Em không sợ. Nhưng nói trước: xe tối nay của em đặc biệt khỏe.' },
       ],
       objective: {
-        vi: 'Chọn mức cược với Tùng (1: mũ bảo hiểm — của Lan đấy; 2: cái xe, Tùng giữ hộ, thua chuộc 150k; 3: 60k tiền độ xe), rồi đua một vòng Hồ Tây chỉ với Tùng. Thắng hay thua cược đều hoàn thành nhiệm vụ — nhưng thua là mất đúng thứ đã cược. Phải đang ngồi trên xe thì tiến độ mới tính; để Tùng cán đích trước là thua cược.',
-        en: 'Pick a stake with Tung (1: helmet — it is Lan\'s; 2: the bike, Tung holds it, 150k redemption fee if you lose; 3: 60k tuning money), then race one lap of West Lake against Tung alone. You finish the mission win or lose — but losing costs exactly the stake. Progress only counts while riding; let Tung finish first = bet lost.',
+        vi: 'Chọn mức cược với Tùng rồi đua một vòng Hồ Tây chỉ với Tùng. Thắng hay thua cược đều hoàn thành nhiệm vụ — nhưng thua là mất đúng thứ đã cược.',
+        en: 'Pick a stake with Tung, then race one lap of West Lake against him alone. You finish the mission win or lose — but losing costs exactly the stake.',
       },
       params: { laps: 1, cpR: 14, baseSpd: 13, skills: [1.0], cd: 3.2, betMoney: 60000, bikeFee: 150000 },
       success: [{ sp: '', vi: 'Thắng ván cược Hồ Tây. Tùng sòng phẳng trả đủ — sòng ngoài trời không nói điêu.' }],
@@ -1136,11 +1138,13 @@ export const CHAPTER = {
       intro: [
         { sp: 'Tùng', vi: 'Minh! Đua xe ai chả biết. Bốc đầu mới là của diễn viên — mày học không?' },
         { sp: 'Tùng', vi: 'Ba đoạn, mỗi đoạn dài hơn đoạn trước. Úp xe là làm lại từ đầu đoạn đó, không thương lượng.' },
+        { sp: 'Tùng', vi: 'Phím nhé: khi đang bốc đầu thì W cho mũi xe lên, S hoặc Space hạ xuống, A/D cân bằng; tiếp đất an toàn là giữ thành tích, bấm / lại bất cứ lúc nào.' },
+        { sp: 'Tùng', vi: 'Không có addon bốc đầu thì cứ ga W, dùng A/D giữ thanh thăng bằng trên HUD.' },
         { sp: 'Minh', vi: 'Em tập mãi mới lên được bánh trước. Tối nay em xin pa-lô cả buổi.' },
       ],
       objective: {
-        vi: 'Bốc đầu (phím /) giữ bánh trước qua 3 đoạn dài dần: 120m, rồi 180m, rồi 260m. Đang bốc đầu thì W ga cho mũi xe lên, S/Space hạ xuống, A/D cân bằng — quá 60 độ là úp xe, làm lại từ đầu đoạn đó. Tiếp đất an toàn thì giữ thành tích, lúc nào cũng bấm / lại được. Xong cả 3 đoạn là thắng nhiệm vụ. (Không có addon bốc đầu thì cứ ga W, dùng A/D giữ thanh thăng bằng trên HUD.)',
-        en: 'Wheelie (/) through three ever-longer sections: 120m, then 180m, then 260m. While up, W lifts the nose, S/Space lowers it, A/D balances — past 60 degrees you flip and must redo that section. A safe landing keeps your progress; press / again any time. Finish all three sections = mission complete. (Without the wheelie addon: hold W and use A/D to hold the balance bar on the HUD.)',
+        vi: 'Bốc đầu (phím /) qua 3 đoạn dài dần: 120m, 180m, 260m. Quá 60 độ là úp xe, làm lại từ đầu đoạn đó.',
+        en: 'Wheelie (/) through three ever-longer sections: 120m, 180m, 260m. Past 60 degrees you flip and must redo that section.',
       },
       params: { need: [120, 180, 260], nagCd: 6 },
       success: [{ sp: '', vi: 'Xong cả ba đoạn bốc đầu. Tùng gật gù: "được đấy — đủ tư cách đứng hàng với anh rồi."' }],
@@ -1164,11 +1168,12 @@ export const CHAPTER = {
       intro: [
         { sp: 'Thợ Cường', vi: 'Minh đấy hả? Tùng gọi điện bảo mày độ xe trước giải. Ngồi xuống, anh tính bài này.' },
         { sp: 'Thợ Cường', vi: 'Tiệm anh ứng trước 500k, khỏi cần bàn tiền. Mày muốn chia thế nào: tốc độ, bám đường, hay đèn LED?' },
+        { sp: 'Thợ Cường', vi: 'Chia tốc độ, bám đường hay LED 7 màu cũng được — nhưng độ xong phải chạy thử hết mốc vàng đã, nhớ ngồi trên xe mà chạy.' },
         { sp: 'Minh', vi: 'Cho em chia sao cho xe chạy ngon mà tối còn nổi bật nữa anh. Giải đêm đông tay đua lắm.' },
       ],
       objective: {
-        vi: 'Nói chuyện với thợ Cường ở tiệm độ xe Hồ Tây rồi chọn cách chia 500k tiền độ (1: tốc độ, 2: bám đường, 3: LED 7 màu) — đèn LED sẽ được gắn lên xe. Sau đó chạy thử theo các cột mốc vàng, qua hết mốc là xong nhiệm vụ. Phải đang ngồi trên xe thì tiến độ mới tính.',
-        en: 'Talk to Tho Cuong at the West Lake tuning shop and pick how to split the 500k (1: speed, 2: grip, 3: rainbow LED) — the LED rig gets mounted on your scooter. Then take the test ride along the gold beacons; pass every mark to finish. Progress only counts while riding.',
+        vi: 'Chọn cách chia 500k tiền độ với thợ Cường, rồi chạy thử theo các cột mốc vàng. Qua hết mốc là xong nhiệm vụ.',
+        en: 'Pick how to split the 500k with Tho Cuong, then take the test ride along the gold beacons. Pass every mark to finish.',
       },
       params: { cpsTarget: 12, cpR: 15 },
       success: [{ sp: '', vi: 'Xong vụ độ xe trước giải. Máy mượt, xe vào ga vọt — giải đua đêm đợi ở Hồ Tây.' }],
@@ -1196,11 +1201,13 @@ export const CHAPTER = {
       intro: [
         { sp: 'Tùng', vi: 'Minh, tin xấu: anh Phong đang tuần dọc đường về Phố Cổ tối nay. Xe mới độ, không muốn lên sổ của anh ấy chứ?' },
         { sp: 'Minh', vi: 'Thì em đi chậm chậm, tắt đèn, luồn ngõ — về im lặng.' },
+        { sp: 'Tùng', vi: 'Xe tuần có tầm nhìn hình NAN: tường ngõ che được, đèn pha tắt được khi bị bắt gặp (có hồi nhiệt). Bị nhìn thẳng là phải chọn câu — tắt đèn hoặc lẹm vào ngõ.' },
+        { sp: 'Tùng', vi: 'Chú ý nữa: rú ga quá ~54 km/h thì trạm tuần để ý từ xa và từ mọi hướng — muốn lẩn thì chạy vừa phải.' },
         { sp: 'Tùng', vi: 'Đúng bài đó. Về tới Phố Cổ thì nhớ tin cho tao — giải mai bắt đầu sớm lắm.' },
       ],
       objective: {
-        vi: 'Phi xe từ Hồ Tây về Phố Cổ (cột mốc xanh) mà không bị anh Phong nhìn thấy. Xe tuần có tầm nhìn hình NAN — bức tường ngõ che được tầm nhìn, đèn pha thì tắt được khi bị bắt gặp (có hồi nhiệt). Bị nhìn thẳng là phải chọn câu: tắt đèn (khi đèn chưa hết hồi) hoặc lẹm vào gần ngõ là thoát, chọn câu khác là bị ghi sổ — 3 lần ghi sổ là nhiệm vụ thất bại. Chú ý: rú ga quá ~54 km/h thì trạm tuần để ý từ xa và từ mọi hướng — muốn lẩn thì chạy vừa phải.',
-        en: 'Ride from West Lake to the Old Quarter (green beacon) without being seen by anh Phong. Patrol cars have vision cones — alley walls block their sight, and when caught you can kill your headlight (it has a cooldown). Caught head-on you must pick an answer: lights off (when off cooldown) or diving into a nearby alley gets you clear; picking anything else is logged — 3 logs = mission failed. Careful: screaming past ~54 km/h makes the patrols notice you from far away and from every angle — ride at a sane speed to slip through.',
+        vi: 'Phi xe từ Hồ Tây về Phố Cổ (cột mốc xanh) mà không bị anh Phong nhìn thấy. Bị ghi sổ 3 lần là nhiệm vụ thất bại.',
+        en: 'Ride from West Lake to the Old Quarter (green beacon) without anh Phong seeing you. 3 logs in his notebook = mission failed.',
       },
       params: {
         visionR: 22, visionHalf: 0.62, patrolSpd: 7.5, span: 80, nPatrols: 3,
