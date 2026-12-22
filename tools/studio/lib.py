@@ -12,7 +12,7 @@ async def patched(g, url):
                 assert 'ctx.story = api;' in t; t = t.replace('ctx.story = api;','ctx.story = api; window.__cur=()=>cur;',1)
             await g.send('Fetch.fulfillRequest', requestId=rid, responseCode=200, responseHeaders=[{'name':'Content-Type','value':'text/javascript'}], body=base64.b64encode(t.encode()).decode())
     asyncio.create_task(pump())
-    await g.send('Page.addScriptToEvaluateOnNewDocument', source='(()=>{const r=window.requestAnimationFrame.bind(window);window.__run=true;const q=[];window.requestAnimationFrame=(f)=>{if(window.__run)return r(f);q.length=0;q.push(f);return 0;};window.__one=()=>{const f=q.pop();if(f)f(performance.now());};})();')
+    await g.send('Page.addScriptToEvaluateOnNewDocument', source='(()=>{const r=window.requestAnimationFrame.bind(window);window.__run=true;const q=[];window.requestAnimationFrame=(f)=>{if(window.__run)return r(f);q.push(f);return q.length;};window.__one=()=>{for(const f of q.splice(0))f(performance.now());};})();')
     await g.send('Page.navigate', url=url)
     await asyncio.sleep(1)
     assert await g.until('window.ready===true',90)
@@ -20,3 +20,7 @@ async def patched(g, url):
     for f in [H+'/pilot.js']+sorted(glob.glob(H+'/policy/*.js')): await g.js(open(f).read())
 async def snap(g, name):
     await g.js('window.__one()'); await g.js('window.__one()'); await asyncio.sleep(0.3); await g.shot(name)
+    from PIL import Image
+    import statistics
+    im = Image.open(os.environ.get('OUT', '.') + '/' + name + '.jpg').convert('L'); w, h = im.size
+    if statistics.pstdev(im.crop((int(w*.36), int(h*.48), int(w*.66), int(h*.85))).resize((38, 24)).getdata()) < 2: print('BLANK VIEW', name)
