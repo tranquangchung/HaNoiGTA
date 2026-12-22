@@ -277,9 +277,116 @@ function endLive(st, def, K) {
   st.optsNow = null; st.poolNow = null;
 }
 
+// ==================================================================
+// 27. TỰ SHIP ĐƠN — giao 10 đơn cho Lan, gộp theo 4 điểm giao trên vòng
+// quanh Phố Cổ (không dài quá 8 phút). Cưỡi xe tới beacon đỏ; cứ tới gần
+// là khách hay "đổi địa chỉ" một lần/điểm. Hết giờ là fail; đi bộ không
+// chết ai nhưng chậm quá thành thua.
+// ==================================================================
+const SHIP_LINES = [
+  ['Giao đơn. Khách: "Để ở cổng giúp em." — Em ơi, cổng nào? Cả dãy có 40 cái cổng.', 'Delivered. Customer: "Leave it at the gate." — Which gate? This block has 40 of them.'],
+  ['Giao đơn. Khách: "5 phút nữa em xuống." — 30 phút sau, khách vẫn đang "5 phút nữa".', 'Delivered. Customer: "5 more minutes." — 30 minutes later, still "5 more minutes".'],
+  ['Chỉ định: "Nhà có cây bàng, cửa xanh, hỏi bà bán xôi." — Cả phố này có 7 cây bàng.', 'Directions: "Starfruit tree, green door, ask the sticky-rice lady." — This street has 7 starfruit trees.'],
+  ['Giao xong. Khách: "Cảm ơn shipper nhiều!" — Lịch sự thế này chắc được tip chứ?', 'Delivered. Customer: "Thanks so much!" — That polite, right? Tip incoming?'],
+];
+
+function initShip(st, def, spot, K) {
+  const P = def.params;
+  const city = K.ctx.city;
+  const c = city && city.pois && city.pois.oqCenter && typeof city.pois.oqCenter.x === 'number'
+    ? city.pois.oqCenter : spot;
+  st.mine = []; st.timer = P.timer; st.delivered = 0; st.shipIdx = 0; st.hintT = 0; st.cx = c.x; st.cz = c.z;
+  st.pts = P.counts.map((n, i) => {
+    const a = P.ringAngles[i % P.ringAngles.length];
+    const r = P.ringRadii[i % P.ringRadii.length];
+    const d = K.dryPoint(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r);
+    const p = K.snapPoint(d.x, d.z);
+    const g = person(K, K.KIT.shirt[(i + 2) % K.KIT.shirt.length], 1);
+    g.position.set(p.x, groundAt(K, p.x, p.z), p.z);
+    K.ctx.scene.add(g);
+    st.mine.push(g);
+    return { x: p.x, z: p.z, a, r, orders: n, done: false, rerouted: false, person: g };
+  });
+  // chồng hàng đợi ở đầu shop
+  const p0 = K.dryPoint(spot.x + 3, spot.z + 3);
+  const pile = new K.THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    pile.add(blk(K, 0xc8a165, 0.5, 0.35, 0.4, (i % 2) * 0.55 - 0.27, 0.18 + Math.floor(i / 2) * 0.36, 0));
+  }
+  pile.position.set(p0.x, groundAt(K, p0.x, p0.z), p0.z);
+  K.ctx.scene.add(pile);
+  st.mine.push(pile);
+  setBeaconTo(st, K, 0);
+}
+function setBeaconTo(st, K, i) {
+  const pt = st.pts[i];
+  K.setBeacon([{ x: pt.x, z: pt.z, color: K.KIT.uiRed, h: 16 }]);
+}
+function shipDeliver(st, def, K, pt) {
+  pt.done = true;
+  st.delivered += pt.orders;
+  const ln = SHIP_LINES[st.shipIdx % SHIP_LINES.length];
+  st.shipIdx++;
+  K.toast('Giao ' + pt.orders + ' đơn. ' + ln[0], ln[1], '#8aff6a');
+  if (st.delivered >= def.params.total) { K.succeed(); return; }
+  const ni = st.pts.findIndex((q) => !q.done);
+  if (ni >= 0) setBeaconTo(st, K, ni);
+}
+function tickShip(h, st, def, K) {
+  const P = def.params;
+  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
+  if (K.dead()) return;
+  st.timer -= h;
+  if (st.timer <= 0) { st.timer = 0; K.fail(); return; }
+  st.hintT -= h;
+  const i = st.pts.findIndex((q) => !q.done);
+  if (i < 0) return;
+  const pt = st.pts[i];
+  const d = K.dist(pt.x, pt.z);
+  // khách đổi địa chỉ — đúng MỘT lần khi lần đầu tới gần
+  if (!pt.rerouted && d <= P.rerouteR) {
+    pt.rerouted = true;
+    const a2 = pt.a + P.rerouteShift;
+    const d2 = K.dryPoint(st.cx + Math.cos(a2) * pt.r, st.cz + Math.sin(a2) * pt.r);
+    const p2 = K.snapPoint(d2.x, d2.z);
+    pt.x = p2.x; pt.z = p2.z; pt.a = a2;
+    pt.person.position.set(pt.x, groundAt(K, pt.x, pt.z), pt.z);
+    K.setBeacon([{ x: pt.x, z: pt.z, color: K.KIT.uiRed, h: 16 }]);
+    K.toast('Khách vừa đổi địa chỉ — beacon đỏ nhảy đi chỗ khác.', 'Customer changed the address — the beacon moved.', '#ffd166');
+    return;
+  }
+  if (d <= P.dropR) {
+    if (K.onScooter()) { shipDeliver(st, def, K, pt); return; }
+    if (st.hintT <= 0) {
+      st.hintT = 4;
+      K.toast('Giao đơn phải đang cưỡi xe — đứng đây thì ôm đơn mà đi bộ.', 'Deliveries need the bike — on foot you\'ll be waiting all day.', '#ffd166');
+    }
+  }
+}
+function hudShip(st, def, en) {
+  const P = def.params;
+  const t = Math.max(0, Math.ceil(st.timer));
+  const i = st.pts ? st.pts.findIndex((q) => !q.done) : -1;
+  return {
+    prog: en
+      ? 'Orders: ' + st.delivered + '/' + P.total + ' — ' + t + 's left' + (i >= 0 ? ' — next stop: red beacon' : '')
+      : 'Đơn: ' + st.delivered + '/' + P.total + ' — còn ' + t + 's' + (i >= 0 ? ' — điểm giao tiếp theo: beacon đỏ' : ''),
+    bar: Math.max(0, Math.min(1, st.timer / P.timer)),
+  };
+}
+function keyShip(e, st, def, K) {
+  return false;
+}
+function endShip(st, def, K) {
+  clearMine(st);
+  if (st.pts) for (const pt of st.pts) pt.person = null;
+  st.pts = [];
+}
+
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
   ch6_live: { init: initLive, tick: tickLive, hud: hudLive, key: keyLive, end: endLive },
+  ch6_ship: { init: initShip, tick: tickShip, hud: hudShip, key: keyShip, end: endShip },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -320,6 +427,44 @@ export const CHAPTER = {
         CAP('Live 3 tiếng, 4 người xem, 3 người là mẹ tôi đăng nhập 3 máy.', '@lan_shop', 'mẹ anh mua 2 áo rồi 😂'),
         CAP('Chốt đơn cho em ơi 🔥 (chưa ai chốt)', '@khach_dem', 'ship không anh'),
         CAP('Bán hàng online dễ lắm. Khó là có người mua.', '@lan_shop', 'mai live tiếp'),
+      ],
+    },
+    {
+      id: 'ch6m27', num: 27, title: 'Tự ship đơn', type: 'ch6_ship', reward: 55000,
+      giver: {
+        name: 'Lan (shop áo Hàng Đào)', short: 'Lan',
+        where: { vi: 'Shop áo của Lan — phố Hàng Đào', en: "Lan's shirt shop — Hang Dao street" },
+        spot: 'hangdao',
+        objVi: 'Tìm Lan — shop áo Hàng Đào (Q để nói chuyện)',
+        objEn: 'Find Lan — Hang Dao shirt shop (Q to talk)',
+      },
+      intro: [
+        { sp: 'Lan', vi: 'Anh Minh ơi, live xong mà đơn em chốt được mấy cái là... mười đơn. Em chưa kịp ship nổi hết đâu.' },
+        { sp: 'Minh', vi: 'Thì để anh ship. Có gì khó?' },
+        { sp: 'Lan', vi: 'Khó ở chỗ khách hay đổi địa chỉ lắm anh. Với cả... em ghi hết vào đây rồi, anh đọc kỹ nhé.' },
+      ],
+      objective: {
+        vi: 'Nhận 10 đơn của Lan, gộp theo 4 điểm giao trên vòng quanh Phố Cổ. Cưỡi xe ôm tới điểm có beacon đỏ — tới gần quá là khách đổi địa chỉ một lần, beacon sẽ nhảy đi chỗ khác; tới đúng điểm (trong 12m, đang cưỡi xe) là giao được. Hết 8 phút là hết đơn, coi như thua. Đi bộ không ai cấm, nhưng chậm quá thì hết giờ mà thôi.',
+        en: 'Deliver Lan\'s 10 orders to 4 drop points around the Old Quarter. Ride to the red beacon — get too close and the customer reroutes once, the beacon jumps elsewhere; reach the point (within 12m, on the bike) to deliver. Out of time (8 minutes) = out of orders = lose. Walking is allowed, just slow.',
+      },
+      params: {
+        total: 10, counts: [3, 3, 2, 2], timer: 480, dropR: 12, rerouteR: 30, rerouteShift: 1.2,
+        ringAngles: [0.9, 2.2, 3.6, 5.0], ringRadii: [130, 120, 135, 115],
+      },
+      success: [
+        { sp: '', vi: 'Đơn thứ 10 được giao đúng lúc khách kịp xuống — sau 30 phút "5 phút nữa".' },
+        { sp: 'Lan', vi: 'Trời ơi, đủ cả! Anh shiper nhanh nhất Hàng Đào đấy. Thôi để em tính công... tính thì em không biết, em like anh một cái vậy.' },
+        { sp: 'Minh', vi: 'Like với bo tip gì cũng được — miễn là mai còn đơn.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Hết giờ. Đơn còn nguyên nằm trong chồng hàng, đơn thứ mười thì ai đó vẫn đang "5 phút nữa" từ sớm.' },
+        { sp: 'Lan', vi: 'Thôi anh, tại em gộp đơn làm gì cho lắm. Mai em tự ship, anh... đứng phụ em cầm hàng nhé.' },
+      ],
+      joke: 'Shipper không sợ mưa, không sợ nắng. Chỉ sợ "5 phút nữa em xuống".',
+      captions: [
+        CAP('Shipper không sợ mưa, không sợ nắng. Chỉ sợ "5 phút nữa em xuống".', '@khach_hangdao', 'anh chờ 30 phút không cáu, chắc tại không có tiền đi đâu 😆'),
+        CAP('Phố này có 7 cây bàng. Tôi biết cả 7.', '@ba_banxoi', 'xôi không cháu'),
+        CAP('Giao 10 đơn, nhận 10 lời cảm ơn, 0 tiền bo.', '@lan_shop', 'em bo anh 1 cái like 👍'),
       ],
     },
   ],

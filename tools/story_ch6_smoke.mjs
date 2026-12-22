@@ -229,8 +229,8 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(C.id === 6, 'CHAPTER.id === 6');
   ok(C.title === 'Chương 6 — Lan lên sóng', 'title dung: ' + C.title);
   ok(C.quote === 'Thành công mới chỉ dừng ở biển hiệu thôi anh ạ.', 'quote dung (KICH_BAN_50)');
-  const wantIds = ['ch6m26'];
-  const wantTitles = ['Live đầu tiên'];
+  const wantIds = ['ch6m26', 'ch6m27'];
+  const wantTitles = ['Live đầu tiên', 'Tự ship đơn'];
   ok(C.missions.length === wantIds.length, 'so nhiem vu hien tai: ' + C.missions.length + ' (mong ' + wantIds.length + ')');
   C.missions.forEach((m, i) => {
     const n = 26 + i;
@@ -264,6 +264,36 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     ok(j26.captions[2].text === 'Bán hàng online dễ lắm. Khó là có người mua.' &&
       j26.captions[2].comments[0].user === '@lan_shop' && j26.captions[2].comments[0].text === 'mai live tiếp', 'caption 26.3 verbatim');
     ok(j26.giver.spot === 'hangdao', 'mission 26 giver ở shop áo Lan — Hàng Đào');
+  }
+  const j27 = byNum(27);
+  if (j27) {
+    ok(j27.joke === 'Shipper không sợ mưa, không sợ nắng. Chỉ sợ "5 phút nữa em xuống".', 'joke 27');
+    ok(j27.captions[0].text === 'Shipper không sợ mưa, không sợ nắng. Chỉ sợ "5 phút nữa em xuống".' &&
+      j27.captions[0].comments[0].user === '@khach_hangdao' && j27.captions[0].comments[0].text === 'anh chờ 30 phút không cáu, chắc tại không có tiền đi đâu 😆', 'caption 27.1 verbatim');
+    ok(j27.captions[1].text === 'Phố này có 7 cây bàng. Tôi biết cả 7.' &&
+      j27.captions[1].comments[0].user === '@ba_banxoi' && j27.captions[1].comments[0].text === 'xôi không cháu', 'caption 27.2 verbatim');
+    ok(j27.captions[2].text === 'Giao 10 đơn, nhận 10 lời cảm ơn, 0 tiền bo.' &&
+      j27.captions[2].comments[0].user === '@lan_shop' && j27.captions[2].comments[0].text === 'em bo anh 1 cái like 👍', 'caption 27.3 verbatim');
+    ok(j27.giver.spot === 'hangdao', 'mission 27 giver cũng ở shop Lan (ship thay sau live)');
+    const P = j27.params;
+    ok(P.counts.reduce((a, b) => a + b, 0) === P.total && P.total === 10 && P.counts.length === 4, 'params: 10 đơn gộp 4 điểm giao [' + P.counts.join(',') + ']');
+    ok(P.ringAngles.length === 4 && P.ringRadii.length === 4, 'params: 4 góc + 4 bán kính vòng giao hàng');
+    // DOT2 #4: cac diem giao phai khac nhau va xa nguoi giao (khong trung lap khi snap)
+    const Wj = makeWorld();
+    const spotj = mod.SPOTS.hangdao(Wj.city, Wj.LAYOUT);
+    const oc = Wj.city.pois.oqCenter;
+    const ptsj = P.counts.map((n, i) => {
+      const a = P.ringAngles[i], r = P.ringRadii[i];
+      const d = Wj.K.dryPoint(oc.x + Math.cos(a) * r, oc.z + Math.sin(a) * r);
+      return Wj.K.snapPoint(d.x, d.z);
+    });
+    let minPair = Infinity, minGiver = Infinity;
+    for (let i = 0; i < ptsj.length; i++) {
+      minGiver = Math.min(minGiver, Math.hypot(ptsj[i].x - spotj.x, ptsj[i].z - spotj.z));
+      for (let j = i + 1; j < ptsj.length; j++) minPair = Math.min(minPair, Math.hypot(ptsj[i].x - ptsj[j].x, ptsj[i].z - ptsj[j].z));
+    }
+    ok(minPair >= 60, '4 diem giao song song toi thieu 60m (thuc te ' + minPair.toFixed(0) + 'm)');
+    ok(minGiver >= 60, 'moi diem giao cach giver toi thieu 60m (thuc te ' + minGiver.toFixed(0) + 'm)');
   }
   // SPOTS
   ok(typeof mod.SPOTS.hangdao === 'function', 'SPOTS.hangdao la ham');
@@ -401,6 +431,93 @@ section('1c. mission 26 — an toan (giu nguyen) + rang buoc: cuoi xe / paused /
   ok(st5.mine.length === 0, 'end(): st.mine rong');
   ok(W5.scene.children.length === before - 3, 'end(): go 3 prop khoi scene (san + 2 nguoi xem)');
   ok(st5.optsNow === null && st5.poolNow === null, 'end(): xoa optsNow/poolNow');
+}
+
+// ==================================================================
+section('2. mission 27 — tu ship don: cuoi xe, 4 diem (1 lan doi dia chi/diem) => WIN 10 don');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.hangdao(W.city, W.LAYOUT);
+  const st = begin(W, 'ch6_ship', spot);
+  const P = W.def.params;
+  ok(st.timer === P.timer && st.delivered === 0 && st.pts.length === 4, 'trang thai dau: timer=' + P.timer + ', 4 diem giao');
+  ok(st.mine.length === 5 && st.mine.every((o) => o.parent === W.scene), '4 khach hang + 1 chong hang add vao scene (st.mine = 5)');
+  ok(W.beacons.length === 1 && W.beacons[0].color === W.KIT.uiRed, 'beacon đỏ dau tai diem giao 1');
+  ok(W.beacons[0].x === st.pts[0].x && W.beacons[0].z === st.pts[0].z, 'beacon tro dung diem 1');
+  setRide(W, true); // đang cưỡi xe
+  let reroutes = 0;
+  for (let i = 0; i < 14 && !W.result; i++) {
+    const pt = st.pts.find((q) => !q.done);
+    if (!pt) break;
+    const wasRerouted = pt.rerouted;
+    driveTo(W, pt.x, pt.z);
+    ticks(W, 1);
+    if (pt.rerouted && !wasRerouted) reroutes++;
+  }
+  ok(reroutes === 4, 'khach doi dia chi dung 4 lan (1 lan/điểm) — reroutes=' + reroutes);
+  ok(W.result === 'win', 'du 10 don => WIN (result=' + W.result + ')');
+  ok(st.delivered === 10, 'delivered = 10');
+  ok(hasToast(W, '7 cây bàng'), 'toast variant "7 cây bàng" xuat hien');
+  ok(hasToast(W, 'Để ở cổng giúp em'), 'toast variant "de o cong" xuat hien');
+  ok(hasToast(W, 'đổi địa chỉ'), 'toast khach doi dia chi xuat hien');
+  ok(W.beacons.length === 1, 'beacon con 1 (diem cuoi)');
+  ok(st.timer > 400, 'thua thoi gian nhieu (' + st.timer.toFixed(0) + 's) — T4 khong qua 8 phut');
+}
+
+// ==================================================================
+section('2b. mission 27 — LOE: het 480s khong giao don => fail');
+{
+  const W = makeWorld();
+  const st = begin(W, 'ch6_ship', mod.SPOTS.hangdao(W.city, W.LAYOUT));
+  setRide(W, true);
+  ticks(W, 4801); // 480.1s > timer
+  ok(W.result === 'lose', 'het gio => LOSE');
+  ok(st.timer === 0, 'timer clamp 0');
+  ok(st.delivered === 0, 'khong don nao duoc giao');
+}
+
+// ==================================================================
+section('2c. mission 27 — rang buoc: xuong xe khong giao duoc / paused / dead / hud / end');
+{
+  // den dung diem ma xuong xe => khong giao, chi toast nhac
+  const W = makeWorld({ onFoot: true });
+  const st = begin(W, 'ch6_ship', mod.SPOTS.hangdao(W.city, W.LAYOUT));
+  const pt0 = st.pts[0];
+  driveTo(W, pt0.x, pt0.z);
+  ticks(W, 1); // reroute lan 1
+  const pt1 = st.pts[0];
+  driveTo(W, pt1.x, pt1.z);
+  ticks(W, 5);
+  ok(st.delivered === 0 && W.result === null, 'xuong xe => dung diem khong giao duoc');
+  ok(hasToast(W, 'phải đang cưỡi xe'), 'toast nhac "phai dang cuoi xe"');
+  // timer vẫn chạy khi đứng yên (không có "freeze" như nhiem vu live)
+  ok(st.timer < W.def.params.timer, 'timer vẫn chạy khi dừng yên — không có lợi thế đứng yên');
+  // paused => timer đứng
+  W.ctx.state.paused = true;
+  const tBefore = st.timer;
+  ticks(W, 41);
+  ok(st.timer === tBefore, 'paused => timer dung');
+  W.ctx.state.paused = false;
+  // dead => timer đứng
+  W.player.state.dead = true;
+  ticks(W, 41);
+  ok(st.timer === tBefore, 'dead => timer dung');
+  // key khong nuot phim
+  ok(W.cur.key(KEY('Space'), st, W.def, W.K) === false, 'key(Space) => false');
+  // hud
+  const W5 = makeWorld();
+  const st5 = begin(W5, 'ch6_ship', mod.SPOTS.hangdao(W5.city, W5.LAYOUT));
+  const hv = W5.cur.hud(st5, W5.def, false);
+  ok(hv.prog.includes('Đơn:') && hv.prog.includes('/10') && hv.prog.includes('beacon đỏ'), 'hud vi: don + beacon đỏ');
+  ok(W5.cur.hud(st5, W5.def, true).prog.includes('Orders:'), 'hud en: Orders');
+  ok(hv.bar === 1, 'bar = timer/timer = 1 luc dau');
+  st5.timer = 120;
+  ok(W5.cur.hud(st5, W5.def, false).bar === 0.25, 'bar giam theo thoi gian (0.25)');
+  // cleanup end()
+  const before = W5.scene.children.length;
+  W5.cur.end(st5, W5.def, W5.K);
+  ok(st5.mine.length === 0 && W5.scene.children.length === before - 5, 'end(): go 5 prop (4 khach + chong hang)');
+  ok(st5.pts.length === 0, 'end(): pts rong');
 }
 
 // ==================================================================
