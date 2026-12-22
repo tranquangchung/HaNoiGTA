@@ -285,8 +285,10 @@ section('T0 — cấu trúc chương');
       m.id + ': captions[3] có .text + .comments[]');
   }
   const m13 = CHAPTER.missions.find((m) => m.num === 13);
-  ok(m13.hoso === true && typeof m13.hosoVi === 'string' && typeof m13.hosoEn === 'string',
-    'm13: hoso === true + hosoVi/hosoEn');
+  // SUA_Q2_V1 mục 2: kịch bản không có 📒, sổ anh Phong chỉ ghi vi phạm =>
+  // không nhiệm vụ nào được bật hoso (m13 trước đây bật true — phải bị bắt lại)
+  ok(CHAPTER.missions.every((m) => m.hoso === false), 'không nhiệm vụ nào hoso: true (SUA mục 2)');
+  ok(m13.hosoVi === undefined && m13.hosoEn === undefined, 'm13: không còn hosoVi/hosoEn');
   ok(CHAPTER.missions[0].reward === 80000, 'm11 reward 80000');
   ok(CHAPTER.missions[1].reward === 50000, 'm12 reward 50000');
   ok(m13.reward === 150000, 'm13 reward 150000');

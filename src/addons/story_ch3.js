@@ -804,9 +804,8 @@ export const CHAPTER = {
 
     // ---- 13. Sóng xanh ----
     {
-      id: 'ch3m13', num: 13, title: 'Sóng xanh', type: 'ch3_wave', hoso: true, reward: 150000,
-      hosoVi: 'Chạy hết tuyến phố cổ đúng luật đèn — không vượt đèn đỏ, không dừng giữa đường',
-      hosoEn: 'Rode the whole old-quarter route by the book — no red lights run, no stops mid-road',
+      // không có 📒 trong kịch bản, sổ anh Phong chỉ ghi vi phạm => hoso: false
+      id: 'ch3m13', num: 13, title: 'Sóng xanh', type: 'ch3_wave', hoso: false, reward: 150000,
       giver: {
         name: 'Tùng "Bốc Đầu"',
         short: 'Tùng Bốc Đầu',
