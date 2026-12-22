@@ -203,6 +203,10 @@ export function createPlayer(THREE, city, opts) {
     if (city.group) city.group.add(knock.group); // world-space, rides with city
   }
 
+  // LOI #12: camera-boom obstacle boxes for characters/props (see update() below).
+  // Module-scoped so the throttled scene scan reuses the same Box3.
+  let propBlocks = [], _scanBox = null;
+
   const player = {
     group, state, ch, pchar,
     knockablesHit: [],
@@ -217,7 +221,7 @@ export function createPlayer(THREE, city, opts) {
     camera: {
       yaw: state.heading, pitch: 0.32, dist: 4.4,
       lookCur: new THREE.Vector3(0, 1.4, 0),
-      snap: true, lastMouseT: -99, t: 0,
+      snap: true, lastMouseT: -99, t: 0, propT: -99,
       fpv: false,                    // first-person view (V key, batch 2026-12-09)
       // gate-1 impact shake: transient offsets armed from state.impact, decay
       // to EXACTLY zero; this.yaw/this.pitch are never written by the shake,
@@ -245,9 +249,68 @@ export function createPlayer(THREE, city, opts) {
         // auto-follow vehicle heading while driving, unless mouse used recently
         if (!state.onFoot && state.speed > 2.5 && this.t - this.lastMouseT > 2.0)
           this.yaw += angDiff(this.yaw, state.heading) * (1 - Math.exp(-1.7 * dt));
+        // LOI #12: character bodies are NOT city colliders, so the old boom
+        // probe walked straight through NPCs — when a wall clamped the boom,
+        // the coarse clamp could park the camera inside a torso (ch9m41 full
+        // close-up in a seated NPC; ch10m46_1 half-sunk in a dark seated NPC).
+        // Collect vertical boxes for characters near the player every frame:
+        // the crowd registry covers walkers in both render modes, and in CH
+        // mode the CharRenderer entry list adds seated NPCs and riders on top.
+        const nb = [];
+        const gh = (typeof window !== 'undefined' && window.GH) || null;
+        const crw = gh && gh.crowd;
+        if (crw) {
+          const WL = crw.walkers || [];
+          for (let i = 0; i < WL.length; i++) {
+            const w = WL[i];
+            if (w.cx === undefined) continue;
+            const ax = w.cx - state.x, az = w.cz - state.z;
+            if (ax * ax + az * az > 100) continue;
+            const wy = w.y || 0;
+            nb.push({ x0: w.cx - 0.42, x1: w.cx + 0.42, z0: w.cz - 0.42,
+              z1: w.cz + 0.42, y0: wy, y1: wy + (w.h || 1.6) });
+          }
+          const EN = (crw.cr && crw.cr.entries) || [];
+          for (let i = 0; i < EN.length; i++) {
+            const e = EN[i];
+            const ax = e.x - state.x, az = e.z - state.z;
+            if (ax * ax + az * az > 100) continue;
+            nb.push({ x0: e.x - 0.42, x1: e.x + 0.42, z0: e.z - 0.42,
+              z1: e.z + 0.42, y0: e.y - 0.15, y1: e.y + 1.45 });
+          }
+        }
+        // Story-placed props (NPC figures, crates) live as small grounded
+        // top-level scene groups; rescan them at 2 Hz — too slow-moving to
+        // need every frame, too many to test per sample.
+        const scn = group.parent;
+        if (scn && this.t - this.propT > 0.5) {
+          this.propT = this.t;
+          propBlocks.length = 0;
+          const skip = [group, city && city.group, crw && crw.group,
+            gh && gh.props && gh.props.group, gh && gh.fleet && gh.fleet.group,
+            gh && gh.traffic && gh.traffic.group];
+          if (!_scanBox) _scanBox = new THREE.Box3();
+          for (let i = 0; i < scn.children.length; i++) {
+            const c = scn.children[i];
+            if (skip.indexOf(c) >= 0) continue;
+            _scanBox.setFromObject(c);
+            if (_scanBox.isEmpty()) continue;
+            const sx = _scanBox.max.x - _scanBox.min.x;
+            const sz = _scanBox.max.z - _scanBox.min.z;
+            // human-height, grounded, small footprint: props/NPCs, not
+            // buildings, decks or sky domes.
+            if (_scanBox.max.y > 2.6 || _scanBox.max.y < 0.4) continue;
+            if (_scanBox.min.y > 0.6 || sx > 3.5 || sz > 3.5) continue;
+            propBlocks.push({ x0: _scanBox.min.x - 0.1, x1: _scanBox.max.x + 0.1,
+              z0: _scanBox.min.z - 0.1, z1: _scanBox.max.z + 0.1,
+              y0: _scanBox.min.y, y1: _scanBox.max.y });
+          }
+        }
+        for (let i = 0; i < propBlocks.length; i++) nb.push(propBlocks[i]);
         // Q5-13: is (x,y,z) inside geometry? City colliders (y-aware) plus
         // anything below the walkable surface — city.groundY follows the Long
         // Bien / Thê Húc decks, so "under the surface" also means "under a deck".
+        // LOI #12: plus the nearby character/prop boxes collected above (nb).
         const solidCam = (x, y, z) => {
           if (y < groundAt(x, z) + 0.25) return true;
           if (city && city.colliders && typeof city.colliders.query === 'function') {
@@ -258,6 +321,11 @@ export function createPlayer(THREE, city, opts) {
                   (b.maxy < y - 0.02 || b.miny > y + 0.02)) continue;
               if (x >= b.minx && x <= b.maxx && z >= b.minz && z <= b.maxz) return true;
             }
+          }
+          for (let i = 0; i < nb.length; i++) {
+            const b = nb[i];
+            if (y >= b.y0 && y <= b.y1 && x >= b.x0 && x <= b.x1 &&
+                z >= b.z0 && z <= b.z1) return true;
           }
           return false;
         };
@@ -284,7 +352,18 @@ export function createPlayer(THREE, city, opts) {
         let safe = 1;
         for (let i = 1; i <= 6; i++) {
           if (solidCam(state.x - dx * (i / 6), headY + dy * (i / 6), state.z - dz * (i / 6))) {
-            safe = Math.max((i - 1) / 6, 0.12); break;
+            // LOI #12: bisect the clear/solid segment instead of snapping to
+            // the 1/6 grid — the old floor (0.12) parked the camera a fixed
+            // 0.53 m out even when the blocker surface was metres away, and
+            // inside torsos when it was close. 4 halvings resolve ~4.5 cm;
+            // the 0.12 floor only guards the degenerate blocker-at-head case.
+            let lo = (i - 1) / 6, hi = i / 6;
+            for (let k = 0; k < 4; k++) {
+              const mid = (lo + hi) / 2;
+              if (solidCam(state.x - dx * mid, headY + dy * mid, state.z - dz * mid)) hi = mid;
+              else lo = mid;
+            }
+            safe = Math.max(lo, 0.12); break;
           }
         }
         const px = state.x - dx * safe, py = headY + dy * safe, pz = state.z - dz * safe;
