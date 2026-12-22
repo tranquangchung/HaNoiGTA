@@ -57,7 +57,7 @@ const FakeTHREE = {
 };
 
 // ------------------------------------------------------------------ fake world + K
-// Fixture đường: vòng 24 node tròn bán kính 405 quanh (-560,-620) — cùng拓扑 với
+// Fixture đường: vòng 24 node tròn bán kính 405 quanh (-560,-620) — cùng topology với
 // Hồ Tây thật (ring r=405 trong city.roads.rings, pois.tayLake rx400/rz330).
 function lakeRoads(n = 24, R = 405, cx = -560, cz = -620) {
   const nodes = [];
@@ -178,6 +178,20 @@ function closeTalk(W, pick) {
   }
 }
 function hasToast(W, frag) { return W.toasts.some((t) => t.vi.includes(frag)); }
+// Fake ctx.wheelie — đúng hình API addon wheelie.js dùng trong nhiệm vụ 33:
+// active/lifted + stats.crashes (số cộng dồn, tăng mỗi cú úp) + debugCrash().
+function fakeWheelie(W) {
+  const w = {
+    active: false, angle: 0, angVel: 0, runT: 0, dist: 0, lifted: false,
+    stats: { crashes: 0 },
+    start() { this.active = true; },
+    cancel() { this.active = false; this.lifted = false; },
+    debugCrash() { this.stats.crashes++; this.active = false; this.lifted = false; },
+    debugSetAngle(a) { this.angle = a; },
+  };
+  W.ctx.wheelie = w;
+  return w;
+}
 function recorder() {
   const g = { arcs: [], texts: [], strokes: [] };
   g.beginPath = () => {};
@@ -227,6 +241,11 @@ const WANT = [
     giverName: 'Tùng Bốc Đầu', spot: 'hoytay',
     joke: 'Tùng thua mà vẫn đòi đua lại. "Mai không?" — "Mai. Để tao mua mũ mới trước."',
   },
+  {
+    id: 'ch7m33', num: 33, title: 'Học bốc đầu 📒', type: 'ch7_wheelie', reward: 90000,
+    giverName: 'Tùng Bốc Đầu', spot: 'bodin',
+    joke: 'Bốc đầu đẹp nhất đời đúng lúc anh Phong đi qua. Anh vỗ tay. Rồi lấy sổ ra.',
+  },
 ];
 
 // ==================================================================
@@ -262,6 +281,11 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const m32 = C.missions.find((m) => m.num === 32);
   ok(!!m32 && !m32.hoso && !m32.hosoVi && !m32.hosoEn, 'm32: khong dat def.hoso — tu ghi so loai "streetrace" trong code');
   ok(!!m32 && m32.params.betMoney === 60000 && m32.params.bikeFee === 150000, 'm32 params: betMoney 60k + bikeFee 150k');
+  const m33 = C.missions.find((m) => m.num === 33);
+  ok(!!m33 && !m33.hoso && !m33.hosoVi && !m33.hosoEn, 'm33: khong dat def.hoso — tu ghi so loai "wheelie" trong code');
+  ok(!!m33 && Array.isArray(m33.params.need) && m33.params.need.join() === '120,180,260', 'm33 params.need = [120,180,260] — 3 doan dan dai');
+  ok(!!m33 && m33.captions.some((c) => c.text === 'Bánh trước lên trời, tiền xuống đất.' && c.comments[0].text === 'tuyệt đối điện ảnh 🎬'),
+    'm33 caption verbatim theo KICH_BAN_50');
   // SPOTS.hoytay
   ok(typeof mod.SPOTS.hoytay === 'function', 'SPOTS.hoytay la ham');
   const W0 = makeWorld();
@@ -272,6 +296,14 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const s2 = mod.SPOTS.hoytay(W0b.city, W0b.LAYOUT);
   ok(Math.abs((s2.x - 0) - (s1.x - -560)) < 1e-9 && Math.abs((s2.z - 0) - (s1.z - -620)) < 1e-9,
     'hoytay suy ra tu pois.tayLake (khong hard-code — doi ho thi diem doi theo)');
+  // SPOTS.bodin
+  ok(typeof mod.SPOTS.bodin === 'function', 'SPOTS.bodin la ham');
+  const s3 = mod.SPOTS.bodin(W0.city, W0.LAYOUT);
+  ok(Number.isFinite(s3.x) && Number.isFinite(s3.z) && s3.name === 'Ba Đình', 'bodin so lieu hop le + ten "Ba Đình"');
+  const W0c = makeWorld();
+  W0c.city.pois.baDinh = { x: 100, z: 200 };
+  const s4 = mod.SPOTS.bodin(W0c.city, W0c.LAYOUT);
+  ok(s4.x !== s3.x || s4.z !== s3.z, 'bodin uu tien pois.baDinh (doi pois thi diem doi theo)');
 }
 
 // ==================================================================
@@ -519,7 +551,89 @@ section('7. mission 32 — LOSE ca 3 muc cuoc: VẪN win, mat dung thu cuoc, cla
 }
 
 // ==================================================================
-section('8. tai nguyen chung: shared geometry khong bi dispose');
+section('8. mission 33 — CO addon wheelie: 3 doan dan dai, up xe => lam lai doan, het banh => giu thanh tich');
+{
+  const W = makeWorld();
+  const w = fakeWheelie(W);
+  const st = begin(W, 'ch7_wheelie', 'bodin');
+  ok(st.hasW === true && st.seg === 0 && st.lastCr === 0, 'init: hasW=true, lastCr=0 (moc crashes hien tai)');
+  ok(hasToast(W, 'Bấm phím /'), 'init toast huong dan phim / + 60 do');
+  let hud = W.cur.hud(W.st, W.def, false);
+  ok(hud.prog.includes('Đoạn 1/3') && hud.prog.includes('120') && hud.bar === 0, 'hud dau: "Đoạn 1/3 — 0/120 m"');
+  driveTo(W, -542, 198, 12); // 1.2 m/tick
+  ticks(W, 5);
+  ok(hasToast(W, 'phím /'), 'chua bay => nhac "phím /"');
+  ok(W.st.d === 0, 'chua goc banh truoc => khong tinh tien do');
+  w.active = true; w.lifted = true;
+  ticks(W, 1); // hud doc st.liftNow do tick set => tick 1 roi moi doc
+  hud = W.cur.hud(W.st, W.def, false);
+  ok(hud.prog.includes('đang bốc đầu'), 'hud khi dang bay: "đang bốc đầu"');
+  ticks(W, 105); // 1.2 m/tick => qua doan 1 (120m) o tick 100
+  ok(W.st.seg === 1, 'vuot doan 1 (120m) => seg=1');
+  ok(hasToast(W, 'Xong đoạn 1!'), 'toast xong doan 1 bao truong doan sau 180m');
+  const dKeep = W.st.d;
+  ok(dKeep > 0 && dKeep < 20, 'doan 2 tinh dan tiep: d=' + dKeep.toFixed(1));
+  // Het banh an toan => GIU nguyen thanh tich
+  w.active = false; w.lifted = false;
+  ticks(W, 3);
+  ok(W.st.seg === 1 && W.st.d === dKeep, 'het banh an toan => giu nguyen thanh tich doan 2');
+  // Up xe => LAM LAI doan hien tai
+  w.active = true; w.lifted = true;
+  ticks(W, 3);
+  w.debugCrash();
+  ticks(W, 1);
+  ok(W.st.seg === 1 && W.st.d === 0, 'up xe => d ve 0, van o doan 2 (khong thua nhiem vu)');
+  ok(hasToast(W, 'Úp xe rồi'), 'toast "Úp xe rồi — làm lại từ đầu đoạn 2"');
+  // Chot 2 doan con lai => WIN (can 180+260=440m => 367 tick 1.2 m/tick)
+  w.active = true; w.lifted = true;
+  ticks(W, 400);
+  ok(W.result === 'win', 'het ca 3 doan => WIN');
+  ok(Array.isArray(W.succeedPre) && W.succeedPre.length === 0, 'succeed pre rong');
+  ok(W.hoso && W.hoso.length === 1 && W.hoso[0].kind === 'wheelie' && W.hoso[0].vi.includes('bốc đầu'), 'hoso dung 1 lan, loai wheelie');
+  W.cur.end(W.st, W.def, W.K);
+  ok(W.st.seg === 0 && W.st.d === 0 && W.props.length === 0, 'end() don dep');
+  // Roi xe giua duong => nhac, tien do dong bang
+  const W1b = makeWorld({ onFoot: true });
+  const w1b = fakeWheelie(W1b);
+  const st1b = begin(W1b, 'ch7_wheelie', 'bodin');
+  w1b.active = true; w1b.lifted = true;
+  ticks(W1b, 3);
+  ok(hasToast(W1b, 'phải ngồi trên xe'), 'roi xe => nhac len xe');
+  ok(st1b.d === 0, 'roi xe => tien do dong bang');
+  setRide(W1b, true);
+  driveTo(W1b, -542, 198, 12);
+  ticks(W1b, 10);
+  ok(st1b.d > 0, 'len xe lai => tinh dan tro lai');
+}
+
+// ==================================================================
+section('9. mission 33 — KHONG co addon: thanh thang bang tu lam (steer 0 => vuot moi doan, giu steer sai => roi)');
+{
+  const W = makeWorld(); // khong dat ctx.wheelie
+  const st = begin(W, 'ch7_wheelie', 'bodin');
+  ok(st.hasW === false, 'init: hasW=false (khong co ctx.wheelie)');
+  ok(hasToast(W, 'sân Ba Đình'), 'init toast huong dan che do thang bang');
+  const hud = W.cur.hud(W.st, W.def, false);
+  ok(hud.prog.includes('thăng bằng'), 'hud hien thanh thang bang');
+  driveTo(W, -542, 198, 20); // 2 m/tick
+  ticks(W, 65); // 130m => qua doan 1 (120m)
+  ok(W.st.seg === 1, 'steer=0 => vuot doan 1 ma khong tu roi (|bal| <= 0.752 < 1)');
+  ok(hasToast(W, 'Xong đoạn 1!'), 'toast xong doan 1 (che do fallback)');
+  // Giu steer sai huong => roi banh truoc => lam lai doan 2
+  W.veh.state.steer = 1;
+  ticks(W, 30);
+  ok(hasToast(W, 'Rơi bánh trước'), 'giu steer sai => roi banh truoc');
+  ok(W.st.seg === 1 && W.st.d < 20, 'roi => lam lai doan 2 (d ve nho, seg khong doi)');
+  W.veh.state.steer = 0;
+  ticks(W, 300); // can >= 180+260 = 440m => win
+  ok(W.result === 'win', 'thả steer => vuot het doan con lai => WIN');
+  ok(W.hoso && W.hoso.length === 1 && W.hoso[0].kind === 'wheelie', 'hoso loai wheelie (che do fallback)');
+  W.cur.end(W.st, W.def, W.K);
+  ok(W.st.seg === 0 && W.st.d === 0, 'end() don dep');
+}
+
+// ==================================================================
+section('10. tai nguyen chung: shared geometry khong bi dispose');
 {
   const badG = ALL_GEO.filter((g) => g.disposed > 0);
   const badM = ALL_MAT.filter((m) => m.disposed > 0);

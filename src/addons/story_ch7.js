@@ -459,6 +459,129 @@ function hudBet(st, def, en) {
   return hudTayRace(st, def, en);
 }
 
+// ==================================================================
+// 33. HỌC BỐC ĐẦU — giữ bánh trước qua 3 đoạn dài dần (120 → 180 → 260 m).
+// Dùng ctx.wheelie của addon wheelie.js (phím / bật tắt; stats.crashes đếm cú úp).
+// Addon có thể không load được (main.js catch) => fallback: tự làm thanh thăng bằng
+// (st.bal trôi theo sin theo giờ + người chơi cân bằng bằng A/D — steerOf).
+// Úp xe / rơi bánh trước => làm lại từ đầu đoạn đó; tiếp đất an toàn => giữ thành tích.
+// ==================================================================
+function wheelieOf(K) {
+  const w = K.ctx && K.ctx.wheelie;
+  if (!w || !w.stats || typeof w.stats.crashes !== 'number') return null;
+  return w;
+}
+function balBars(bal) {
+  const n = Math.min(5, Math.ceil(Math.abs(bal) * 5));
+  const dir = bal > 0.15 ? '→' : bal < -0.15 ? '←' : '·';
+  return '▮'.repeat(n) + '▯'.repeat(5 - n) + dir;
+}
+function initWheelie(st, def, spot, K) {
+  st.mine = [];
+  st.seg = 0;
+  st.d = 0;
+  st.bal = 0;
+  st.t0 = 0;
+  st.nagCd = 0;
+  st.liftNow = false;
+  const w = wheelieOf(K);
+  st.hasW = !!w;
+  // DOT2 bài 3: stats.crashes là số cộng dồn cả đời => ghi mốc gốc lúc init.
+  st.lastCr = w ? w.stats.crashes : 0;
+  if (!w) K.toast('Tập bốc đầu ở sân Ba Đình: giữ W ga, A/D cân bằng — rơi bánh trước là làm lại đoạn đó',
+    'Wheelie practice at Ba Dinh square: hold W, balance with A/D — dropping the front resets the section', '#ffd166');
+  else K.toast('Bấm phím / để bốc đầu — W ga lên, S hạ, A/D cân bằng. Quá 60 độ là úp!',
+    'Press / to wheelie — W lifts, S lowers, A/D balances. Past 60 degrees you flip!', '#ffd166');
+}
+function wheelieSectionDone(st, def, K) {
+  const P = def.params;
+  if (st.d < P.need[st.seg]) return false;
+  st.seg++;
+  st.d = 0;
+  if (st.seg >= P.need.length) {
+    K.hoso('Học bốc đầu — cả 3 đoạn dài dần, không úp xe',
+      'Learned to wheelie — three ever-longer sections, no flips', 'wheelie');
+    K.succeed([]);
+    return true;
+  }
+  K.toast('Xong đoạn ' + st.seg + '! Đoạn sau dài hơn: ' + P.need[st.seg] + ' m — bốc đầu tiếp!',
+    'Section ' + st.seg + ' done! Next is longer: ' + P.need[st.seg] + ' m — keep wheelieing!', '#ffd166');
+  return false;
+}
+function tickWheelie(h, st, def, K) {
+  const P = def.params;
+  const w = wheelieOf(K);
+  // Úp xe (addon wheelie báo crashes tăng) => làm lại từ đầu đoạn hiện tại.
+  if (w && w.stats.crashes > st.lastCr) {
+    st.lastCr = w.stats.crashes;
+    if (st.d > 0) {
+      st.d = 0;
+      K.toast('Úp xe rồi — làm lại từ đầu đoạn ' + (st.seg + 1) + '!',
+        'Flipped it! Redo section ' + (st.seg + 1) + ' from scratch', '#ff4d6d');
+    }
+  }
+  if (!ridingOf(K)) {
+    rideNag(K, st, h, 'Nhiệm vụ bốc đầu — phải ngồi trên xe đã!', 'Wheelie mission — get on the scooter first!');
+    return;
+  }
+  if (st.hasW && w) {
+    st.liftNow = !!(w.active && w.lifted);
+    if (st.liftNow) {
+      st.d += Math.abs(K.speed()) * h;
+    } else {
+      st.liftNow = false;
+      st.nagCd -= h;
+      if (st.nagCd <= 0) {
+        st.nagCd = P.nagCd;
+        K.toast('Nhấn phím / để bốc đầu — W ga lên, S hạ, A/D cân bằng',
+          'Press / to wheelie — W lifts, S lowers, A/D balances', '#7fd8ff');
+      }
+    }
+  } else {
+    // Fallback không có addon wheelie: thanh thăng bằng tự làm.
+    // Trôi tính từ st.t0 (đặt lại mỗi lần rơi). biên độ nguyên hàm = 0.30/1.7 + 0.18/0.9
+    // = 0.376 => |bal| <= 2 x 0.376 = 0.752 < 1 với steer=0: không bao giờ tự rơi —
+    // đường thắng tất yếu; giữ steer sai (1.8 >> 0.48) là rơi ngay — có luật thua thật.
+    st.liftNow = false;
+    const bt = st.t - (st.t0 || 0);
+    const drift = Math.sin(bt * 1.7) * 0.30 + Math.sin(bt * 0.9 + 1.3) * 0.18;
+    st.bal += (drift - steerOf(K) * 1.8) * h;
+    if (Math.abs(st.bal) > 1) {
+      st.bal = 0;
+      st.t0 = st.t;
+      if (st.d > 0) {
+        st.d = 0;
+        K.toast('Rơi bánh trước — làm lại từ đầu đoạn ' + (st.seg + 1) + '!',
+          'Dropped the front! Redo section ' + (st.seg + 1) + ' from scratch', '#ff4d6d');
+      }
+    } else if (Math.abs(K.speed()) > 3) {
+      st.d += Math.abs(K.speed()) * h;
+    }
+  }
+  wheelieSectionDone(st, def, K);
+}
+function hudWheelie(st, def, en) {
+  const P = def.params;
+  const need = P.need[Math.min(st.seg, P.need.length - 1)];
+  const d = Math.floor(st.d);
+  const where = (st.seg + 1) + '/' + P.need.length;
+  let prog;
+  if (st.hasW && st.liftNow) {
+    prog = en ? 'Section ' + where + ' — ' + d + '/' + need + ' m — WHEELIE UP, hold it!'
+      : 'Đoạn ' + where + ' — ' + d + '/' + need + ' m — đang bốc đầu, giữ tiếp!';
+  } else if (!st.hasW) {
+    prog = en ? 'Section ' + where + ' — ' + d + '/' + need + ' m · balance: ' + balBars(st.bal)
+      : 'Đoạn ' + where + ' — ' + d + '/' + need + ' m · thăng bằng: ' + balBars(st.bal);
+  } else {
+    prog = en ? 'Section ' + where + ' — ' + d + '/' + need + ' m (press / to wheelie)'
+      : 'Đoạn ' + where + ' — ' + d + '/' + need + ' m (nhấn / để bốc đầu)';
+  }
+  return { prog, bar: Math.min(1, Math.max(0, st.d / need)) };
+}
+function endWheelie(st, def, K) {
+  st.seg = 0; st.d = 0; st.bal = 0; st.liftNow = false;
+}
+
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {
   // Hồ Tây — bờ đông, điểm hẹn của mấy tay đua (frame snap về node đường gần nhất).
@@ -468,12 +591,21 @@ export const SPOTS = {
     const a = 0.38;
     return { x: t.x + Math.cos(a) * (t.rx + 15), z: t.z + Math.sin(a) * (t.rz + 15), name: 'Hồ Tây' };
   },
+  // Sân Ba Đình — mặt bằng rộng, ít xe, hợp tập bốc đầu (frame snap về node đường gần nhất).
+  bodin: (city, LAYOUT) => {
+    const lay = (LAYOUT && LAYOUT.baDinh) || { x: -620, z: 120, sq: 260 };
+    const p = city && city.pois && city.pois.baDinh;
+    const t = p && typeof p.x === 'number' ? p : lay;
+    const sq = lay.sq || 260;
+    return { x: t.x + sq * 0.3, z: t.z + sq * 0.3, name: 'Ba Đình' };
+  },
 };
 
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
   ch7_tayrace: { init: initTayRace, tick: tickTayRace, hud: hudTayRace, key: () => false, end: endTayRace },
   ch7_bet: { init: initBet, tick: tickBet, hud: hudBet, key: () => false, end: endTayRace },
+  ch7_wheelie: { init: initWheelie, tick: tickWheelie, hud: hudWheelie, key: () => false, end: endWheelie },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -538,6 +670,34 @@ export const CHAPTER = {
         CAP('Thắng ván cược Hồ Tây. Cược xong sòng phẳng, không ăn gian.', '@hoi_hotay', 'Tùng đòi đấu lại'),
         CAP('Nhìn mặt Tùng lúc thấy Minh cán đích trước.', '@tung_bocdau', 'mai tao lấy lại hết'),
         CAP('Đua có cược, cược có mũ. An toàn là trên hết 📒.', '@anhPhong_CSKV', 'xe đẹp, mũ đẹp'),
+      ],
+    },
+    {
+      id: 'ch7m33', num: 33, title: 'Học bốc đầu 📒', type: 'ch7_wheelie', reward: 90000,
+      giver: {
+        name: 'Tùng Bốc Đầu', short: 'Tùng',
+        where: { vi: 'Sân Ba Đình — bãi tập bốc đầu rộng nhất thành phố', en: 'Ba Dinh square — the widest wheelie practice ground in town' },
+        spot: 'bodin',
+        objVi: 'Tìm Tùng Bốc Đầu — sân Ba Đình (Q để nói chuyện)',
+        objEn: 'Find Tung Boc Dau — Ba Dinh square (Q to talk)',
+      },
+      intro: [
+        { sp: 'Tùng', vi: 'Minh! Đua xe ai chả biết. Bốc đầu mới là của diễn viên — mày học không?' },
+        { sp: 'Tùng', vi: 'Ba đoạn, mỗi đoạn dài hơn đoạn trước. Úp xe là làm lại từ đầu đoạn đó, không thương lượng.' },
+        { sp: 'Minh', vi: 'Em tập mãi mới lên được bánh trước. Tối nay em xin pa-lô cả buổi.' },
+      ],
+      objective: {
+        vi: 'Bốc đầu (phím /) giữ bánh trước qua 3 đoạn dài dần: 120m, rồi 180m, rồi 260m. Đang bốc đầu thì W ga cho mũi xe lên, S/Space hạ xuống, A/D cân bằng — quá 60 độ là úp xe, làm lại từ đầu đoạn đó. Tiếp đất an toàn thì giữ thành tích, lúc nào cũng bấm / lại được. Xong cả 3 đoạn là thắng nhiệm vụ. (Không có addon bốc đầu thì cứ ga W, dùng A/D giữ thanh thăng bằng trên HUD.)',
+        en: 'Wheelie (/) through three ever-longer sections: 120m, then 180m, then 260m. While up, W lifts the nose, S/Space lowers it, A/D balances — past 60 degrees you flip and must redo that section. A safe landing keeps your progress; press / again any time. Finish all three sections = mission complete. (Without the wheelie addon: hold W and use A/D to hold the balance bar on the HUD.)',
+      },
+      params: { need: [120, 180, 260], nagCd: 6 },
+      success: [{ sp: '', vi: 'Xong cả ba đoạn bốc đầu. Tùng gật gù: "được đấy — đủ tư cách đứng hàng với anh rồi."' }],
+      fail: [{ sp: '', vi: 'Chuyện ngoài dự tính lại xảy ra. Tùng: "Hôm khác tập tiếp." Thử lại — giữ ga đều, đừng quá 60 độ!' }],
+      joke: 'Bốc đầu đẹp nhất đời đúng lúc anh Phong đi qua. Anh vỗ tay. Rồi lấy sổ ra.',
+      captions: [
+        CAP('Nghệ thuật 🔥', '@anhPhong_CSKV', 'đẹp đấy em. Phạt 10% tài sản nhé 👏'),
+        CAP('Bánh trước lên trời, tiền xuống đất.', '@tung_bocdau', 'tuyệt đối điện ảnh 🎬'),
+        CAP('Hôm nay được công an vỗ tay.', '@anhPhong_CSKV', 'và ghi sổ'),
       ],
     },
   ],
