@@ -384,13 +384,68 @@ export const TYPES = {
       // SUA mục 5: đồng hồ nhiệm vụ chạy khi đang trên xe (st.mt); st.t vẫn
       // là thời gian thực do khung cộng, chỉ dùng cho nhịp nhắc khi xuống xe.
       st.mt = 0; st.wasOn = true; st.remindAt = -99;
-      K.setBeacon([{ x: dest.x, z: dest.z, color: K.KIT.uiGold, h: 26 }]);
+      // LOI #56 / GOPY mục C: anh khách (người phát nhiệm vụ) đứng ở điểm đón vẫy
+      // tay; đồng hồ 08:00 + thanh hoảng loạn chỉ chạy sau khi anh ấy thực sự NGỒI
+      // SAU trên yên. Không có rig (headless) thì giữ hành vi cũ: khách chỉ là text.
+      st.dropping = false;
+      st.pick = { x: spot.x, z: spot.z };
+      st.phase = 'pickup';
+      st.h = K.pax({ x: spot.x, z: spot.z, tpl: 4, palette: { shirt: 0x35507e }, name: 'khách' });
+      if (st.h) {
+        K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 18, label: 'Đón khách' }]);
+      } else {
+        st.phase = 'ride';
+        K.setBeacon([{ x: dest.x, z: dest.z, color: K.KIT.uiGold, h: 26 }]);
+      }
       K.toast('8h sáng — giờ cao điểm. Khách trễ họp rồi.',
         '8 AM rush hour — the client is already late.', '#ffd166');
     },
 
     tick(h, st, def, K) {
       const P = def.params;
+      // LOI #56: pha đón — khách chưa lên xe thì đồng hồ/hoảng loạn đóng băng,
+      // beacon chỉ vào điểm đón; lên xe chậm gần khách là anh ấy tự trèo lên.
+      if (st.phase === 'pickup') {
+        const hp = st.h;
+        if (!hp || hp.gone) {           // bảo hiểm: handle biến mất → chạy như bản cũ
+          st.phase = 'ride';
+          K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
+          return;
+        }
+        if (hp.st === 'wait' && K.dist(st.pick.x, st.pick.z) < 13 && K.speed() < 10 && K.onScooter()) {
+          hp.board({
+            onSeated: () => {
+              if (st.phase !== 'pickup') return;
+              st.phase = 'ride';
+              K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
+              K.toast('Anh khách đã lên xe sau — "Đi nhanh giúp anh! Bám chặt tay nắm nhé."',
+                'The client is on board — "Speed, please! Hold on tight to the handlebar."', '#8aff6a');
+            },
+          });
+        }
+        return;
+      }
+      // LOI #56: đồng hồ + hoảng loạn chỉ chạy khi khách ĐANG trên yên. Khách đang
+      // tới/trèo (toBike/climb) hoặc vừa bị bỏ lại ở lề (off/idle): đóng băng, gần
+      // xe + dừng lại thì đón tiếp tục (board từ 'idle' cũng được).
+      const hf = st.h;
+      if (hf && !hf.gone && hf.st !== 'seat') {
+        if (!st.dropping) {
+          if (hf.st === 'idle' && K.dist(hf.grp.position.x, hf.grp.position.z) < 13
+            && K.onScooter() && K.speed() < 10) hf.board({});
+          if (st.t - (st.remindAt === undefined ? -99 : st.remindAt) >= 8) {
+            st.remindAt = st.t;
+            const back = hf.st === 'wait' || hf.st === 'home';
+            K.toast(back
+              ? 'Anh khách còn ở điểm đón — quay lại đón anh ấy thì chạy tiếp mới được.'
+              : 'Khách chưa ngồi yên trên xe — dừng lại gần để khách lên xe đã.',
+            back
+              ? 'The client is still at the pickup point — go back and pick him up to continue.'
+              : 'The passenger is not seated yet — stop near him so he can get on.', '#ffd166');
+          }
+        }
+        return;
+      }
       if (!bikeGate(h, st, K)) return; // SUA mục 5: xuống xe là đóng băng
       const spd = K.speed();
 
@@ -427,18 +482,36 @@ export const TYPES = {
       const d = K.dist(st.dest.x, st.dest.z);
       st.hudD = d; st.hudP = st.panic;
       if (d < P.destR && spd < P.arriveSpeed) {
-        const tip = Math.round((P.tipBase * (1 - 0.75 * st.panic / 100)) / 1000) * 1000;
-        if (tip > 0) {
-          K.addMoney(tip);
-          K.toast('Tiền bo: +' + Math.round(tip / 1000) + 'k — hoảng loạn ' +
-            Math.round(st.panic) + '%',
-            'Tip: +' + Math.round(tip / 1000) + 'k — panic ' + Math.round(st.panic) + '%',
-            '#8aff6a');
-        } else {
-          K.toast('Khách xuống xe không nói lời nào. Không bo.',
-            'The client gets off without a word. No tip.', '#ff4d6d');
+        // LOI #56: tới nơi — khách xuống xe, bước vào lề RỒI mới tính bo + hiện kết.
+        // (Đồng hồ/hoảng loạn đã đóng băng từ lúc alight nên tiền bo chốt đúng lúc tới.)
+        const finish = () => {
+          const tip = Math.round((P.tipBase * (1 - 0.75 * st.panic / 100)) / 1000) * 1000;
+          if (tip > 0) {
+            K.addMoney(tip);
+            K.toast('Tiền bo: +' + Math.round(tip / 1000) + 'k — hoảng loạn ' +
+              Math.round(st.panic) + '%',
+              'Tip: +' + Math.round(tip / 1000) + 'k — panic ' + Math.round(st.panic) + '%',
+              '#8aff6a');
+          } else {
+            K.toast('Khách xuống xe không nói lời nào. Không bo.',
+              'The client gets off without a word. No tip.', '#ff4d6d');
+          }
+          K.succeed();
+        };
+        const hh = st.h;
+        if (!st.dropping && hh && !hh.gone && hh.st === 'seat') {
+          st.dropping = true;
+          hh.alight({
+            after: () => {
+              st.dropping = false;
+              if (st.phase !== 'ride') return;   // nhiệm vụ đã đổi/kết giữa chừng
+              finish();
+            },
+          });
+          return;
         }
-        K.succeed();
+        if (st.dropping) return;
+        finish();
         return;
       }
     },
@@ -831,6 +904,11 @@ export const TYPES = {
       st.hudA = P.aff0; st.hudK = 0; st.hudI = 0;
       // SUA mục 5: chỉ tính tiến độ khi đang trên xe
       st.mt = 0; st.wasOn = true; st.remindAt = -99;
+      // LOI #56 / GOPY mục C: cô ấy đứng ở điểm hẹn vẫy tay; vòng hồ + thanh tình
+      // cảm chỉ chạy sau khi thực sự lên xe sau. Không rig (headless) → hành vi cũ.
+      st.pick = { x: spot.x, z: spot.z };
+      st.phase = 'pickup';
+      st.h = K.pax({ x: spot.x, z: spot.z, tpl: 7, palette: { shirt: 0xf2a6c8 }, name: 'cô ấy' });
       // xe kem giữa vòng — tuyến bắt buộc đi qua, tới mốc là mua
       for (const k of P.kemAt) {
         const w = wps[k];
@@ -838,7 +916,8 @@ export const TYPES = {
         const ox = w.x - lk.x, oz = w.z - lk.z, ol = Math.hypot(ox, oz) || 1;
         K.addProp(makeIceCart(K), w.x + (ox / ol) * 7, w.z + (oz / ol) * 7);
       }
-      K.setBeacon([{ x: wps[0].x, z: wps[0].z, color: K.KIT.uiGold, h: 12 }]);
+      if (st.h) K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 14, label: 'Đón khách' }]);
+      else { st.phase = 'ride'; K.setBeacon([{ x: wps[0].x, z: wps[0].z, color: K.KIT.uiGold, h: 12 }]); }
       // SUA mục 6: gọi tên người thương đã chọn ở 14 (fallback "Cô ấy")
       K.toast(loveName(K) + ': "Đi một vòng hồ thôi nhé. Hôm nay trời đẹp — nói chuyện trên đường đi anh."', 'Her: "Just one loop around the lake. Nice day — talk to me on the way."', '#ffd166');
     },
@@ -846,6 +925,36 @@ export const TYPES = {
     tick(h, st, def, K) {
       const P = def.params;
       if (st.done) return;
+      // LOI #56: pha đón — cô ấy chưa lên xe thì vòng hồ/tình cảm/chủ đề đóng băng
+      if (st.phase === 'pickup') {
+        const hp = st.h;
+        if (!hp || hp.gone) {           // bảo hiểm: handle biến mất → chạy như bản cũ
+          st.phase = 'ride';
+          K.setBeacon([{ x: st.wps[0].x, z: st.wps[0].z, color: K.KIT.uiGold, h: 12 }]);
+          return;
+        }
+        if (hp.st === 'wait' && K.dist(st.pick.x, st.pick.z) < 13 && K.speed() < 10 && K.onScooter()) {
+          hp.board({
+            onSeated: () => {
+              if (st.phase !== 'pickup') return;
+              st.phase = 'ride';
+              K.setBeacon([{ x: st.wps[0].x, z: st.wps[0].z, color: K.KIT.uiGold, h: 12 }]);
+              K.toast(loveName(K) + ': "Ngồi ôm chặt nhé — gió ven hồ lớn lắm."',
+                'Her: "Hold on tight — the wind off the lake is strong."', '#ffd166');
+            },
+          });
+        }
+        return;
+      }
+      // LOI #56: tình cảm/mốc vòng hồ chỉ chạy khi cô ấy ĐANG ngồi sau. Vừa xuống
+      // lề (offMax...) thì đứng chờ ở đó; người chơi dừng gần + trên xe → lên tiếp.
+      const hf = st.h;
+      if (hf && !hf.gone && hf.st !== 'seat') {
+        if (hf.st === 'idle' && K.dist(hf.grp.position.x, hf.grp.position.z) < 13
+          && K.onScooter() && K.speed() < 10) hf.board({});
+        st.hudA = st.aff; st.hudK = st.kem; st.hudI = st.i;
+        return;
+      }
       if (!bikeGate(h, st, K)) return; // SUA mục 5: xuống xe là đóng băng
       const spd = K.speed();
       // tình cảm tụt dần khi cứ chạy mà không chịu nói chuyện
@@ -861,7 +970,12 @@ export const TYPES = {
         K.save.ch3.breakup = true;
         K.save.ch3.affection = 0;
         K.persist();
-        K.succeed([{ sp: '', vi: 'Giữa hồ, ' + loveMid(K) + ' nhìn ra mặt nước: "Mình dừng ở đây thôi." Xe lăn chậm lại — và cũng nhẹ hẳn.' }]);
+        // LOI #56: chia tay giữa vòng — cô ấy xuống xe tại chỗ, bước vào lề rồi mới
+        // hiện thoại kết (không rig headless: kết ngay như cũ).
+        const fin = () => K.succeed([{ sp: '', vi: 'Giữa hồ, ' + loveMid(K) + ' nhìn ra mặt nước: "Mình dừng ở đây thôi." Xe lăn chậm lại — và cũng nhẹ hẳn.' }]);
+        const hh = st.h;
+        if (hh && !hh.gone && hh.st === 'seat') hh.alight({ after: fin });
+        else fin();
         return;
       }
       // tới mốc vòng hồ
@@ -892,11 +1006,15 @@ export const TYPES = {
             K.save.ch3 = K.save.ch3 || {};
             K.save.ch3.affection = Math.round(st.aff);
             K.persist();
-            K.succeed([{
+            // LOI #56: đủ một vòng — cô ấy xuống xe, bước vào lề rồi mới hiện kết.
+            const fin = () => K.succeed([{
               sp: '',
               vi: 'Đủ một vòng hồ' + (st.kem >= P.kemAt.length ? ', đủ hai cây kem' : ', nhưng lỡ mất kem')
-                + '. ' + loveName(K) + ' ngồi sau xe: "Lần sau lại đi nhé."',
+                + '. ' + loveName(K) + ' bước xuống xe: "Lần sau lại đi nhé."',
             }]);
+            const hh = st.h;
+            if (hh && !hh.gone && hh.st === 'seat') hh.alight({ after: fin });
+            else fin();
             return;
           }
           const nw = st.wps[st.i];
