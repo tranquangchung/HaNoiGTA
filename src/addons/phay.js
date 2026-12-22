@@ -67,16 +67,8 @@ export function create(ctx) {
   const sndReply = () => { blip(523, 0.1, 'square', 0.07, 0); blip(784, 0.14, 'square', 0.07, 0.11); };
   const sndClose = () => blip(392, 0.08, 'sine', 0.06);
 
-  // the protagonist currently played in duo.js (Minh or Lan) — name + avatar
-  function hero() {
-    try {
-      const D = (ctx.addons || []).find((a) => a && a.id === 'duo');
-      const k = (D && D.active) || 'minh';
-      const r = (D && D.rec && D.rec[k]) || null;
-      const name = (r && typeof r.name === 'string' && r.name) || (k === 'lan' ? 'Lan' : 'Minh');
-      return { k: k === 'lan' ? 'lan' : 'minh', name, av: k === 'lan' ? '🏍️' : '🛵', col: k === 'lan' ? '#ff6fa8' : '#ffc857' };
-    } catch { return { k: 'minh', name: 'Minh', av: '🛵', col: '#ffc857' }; }
-  }
+  // the protagonist — Minh, the only playable character (LOI #31 removed duo.js)
+  function hero() { return { k: 'minh', name: 'Minh', av: '🛵', col: '#ffc857' }; }
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ago = (t) => {
