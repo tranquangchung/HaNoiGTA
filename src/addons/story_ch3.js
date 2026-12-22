@@ -177,17 +177,17 @@ function loveMid(K) {
 const LEG_TALKS = [
   [
     { sp: 'Giọng trong sương', vi: '"Anh chạy đúng hướng đó. Sương che mất số nhà, nhưng em biết anh ở đâu. Cứ thế mà chạy."' },
-    { sp: 'Minh', vi: '"Dạ. Chị đứng ở đâu để em còn... ơ thôi, sương này em không thấy gì hết luôn."' },
+    { sp: 'Minh', vi: '"Vâng. Em đứng ở đâu để anh còn... ơ thôi, sương này anh không thấy gì hết luôn."' },
     { sp: 'Giọng trong sương', vi: '"Không thấy thì nghe. Chặng còn xa — điện thoại để chế độ loa nhé."' },
   ],
   [
     { sp: 'Giọng trong sương', vi: '"Anh biết vì sao hôm nay sương dày không? Vì thành phố cũng đang... giấu mặt. Che hết, rồi ai tới điểm hẹn người đó."' },
-    { sp: 'Minh', vi: '"Dạ. Tới điểm hẹn thì em thấy chị thôi."' },
+    { sp: 'Minh', vi: '"Vâng. Tới điểm hẹn thì anh thấy em thôi."' },
     { sp: 'Giọng trong sương', vi: '"Chưa chắc. Còn chặng nữa cơ mà."' },
   ],
   [
     { sp: 'Giọng trong sương', vi: '"Chặng cuối rồi. Điểm hẹn cuối — chỗ nào sương mỏng nhất thì tới đó."' },
-    { sp: 'Minh', vi: '"Sương mỏng dày gì em cũng tới. Giọng chị phát trên loa xe này, nghe cả thành phố cũng phải vòng theo."' },
+    { sp: 'Minh', vi: '"Sương mỏng dày gì anh cũng tới. Giọng em phát trên loa xe này, nghe cả thành phố cũng phải vòng theo."' },
   ],
 ];
 const FINALE_TALK = [
@@ -202,8 +202,8 @@ const TOPIC_SETS = [
     q: '"Trên xe của anh, chuyện gì là vui nhất?"',
     choices: [
       { vi: '"Có anh khách Tây mở bản đồ giấy 1998 ra chỉ đường. Chỉ xong, cả xe cùng thuộc lòng."', d: 12, rep: 'Nghe là biết anh thành thật.' },
-      { vi: '"Được bo thì tối đó tôi ăn cái bánh mì ngon nhất đời."', d: 7, rep: 'Bánh mì mười nghìn mà ngon thật.' },
-      { vi: '"Vui nhất là lúc... hết ca. Còn giờ thì em kể chuyện khác nhé."', d: -15, rep: 'Vâng. Chuyện khác.' },
+      { vi: '"Được bo thì tối đó anh ăn cái bánh mì ngon nhất đời."', d: 7, rep: 'Bánh mì mười nghìn mà ngon thật.' },
+      { vi: '"Vui nhất là lúc... hết ca. Còn giờ thì anh kể chuyện khác nhé."', d: -15, rep: 'Vâng. Chuyện khác.' },
     ],
   },
   {
@@ -219,7 +219,7 @@ const TOPIC_SETS = [
     choices: [
       { vi: '"Hôm đầu hẹn, anh cố tình chạy chậm để còn hỏi đường em. Hỏi xong anh mới chịu về thẳng."', d: 12, rep: 'Cố tình lạc? Nghiệp vụ ghê.' },
       { vi: '"Nghiệp vụ. 45 phút tắc đường cũng mặt tỉnh như không."', d: 7, rep: 'Vậy mà em cũng tin anh.' },
-      { vi: '"Em chờ một lát, anh check đơn đã."', d: -15, rep: '...check đơn.' },
+      { vi: '"Đợi anh chút, anh check đơn đã."', d: -15, rep: '...check đơn.' },
     ],
   },
 ];
@@ -266,7 +266,7 @@ export const SPOTS = {
   },
   // Đại Cồ Việt (thay thế): đầu hàng phố cổ j=1 (LAYOUT.oq), tuyến có 9 cột đèn
   dcv: (city, L) => ({ x: L.oq.x0 + 25, z: L.oq.z1 - L.oqStreet, name: 'Phố cổ — tuyến sóng xanh' }),
-  // Thanh Niên (thay thế): góc đường phía Tran Quoc — cổng hồ Tây
+  // Thanh Niên (thay thế): góc đường phía Trấn Quốc — cổng hồ Tây
   thannien: (city, L) => {
     const pq = city && city.pois && city.pois.tranQuoc;
     const tl = L.tayLake;
@@ -622,7 +622,7 @@ export const TYPES = {
       const P = def.params, tl = K.LAYOUT.tayLake;
       const ringPt = (a) =>
         K.snapPoint(tl.x + Math.cos(a) * tl.rx * 1.1, tl.z + Math.sin(a) * tl.rz * 1.12);
-      const a0 = 0.6;                                  // phía Tran Quoc — đầu đường Thanh Niên
+      const a0 = 0.6;                                  // phía Trấn Quốc — đầu đường Thanh Niên
       st.wps = [ringPt(a0)];
       for (let k = 1; k <= 4; k++) st.wps.push(ringPt(a0 + (k * TAU) / 4));
       st.wp = 1; st.lostT = 0; st.warned = false;
@@ -849,9 +849,9 @@ export const CHAPTER = {
         spot: 'kimma',
       },
       intro: [
-        { sp: 'Anh khách', vi: '8h30 họp! Em chạy nhanh giúp anh — trễ họp là trễ cả sếp.' },
-        { sp: 'Anh khách', vi: 'Đường nào vắng thì đi, anh bo thêm. Anh mà trễ họp thì người nghỉ là anh đó.' },
-        { sp: 'Minh', vi: 'Dạ. Bác ngồi vững — chỗ này là "vắng" nhất thành phố rồi đó.' },
+        { sp: 'Anh khách', vi: '8h30 họp! Chạy nhanh giúp anh với — trễ họp là anh bị sếp gọi lên phòng làm việc đầu tiên đó.' },
+        { sp: 'Anh khách', vi: 'Đường nào vắng thì đi, anh bo thêm. Trễ một tiếng là bay mất cái thưởng quý đó.' },
+        { sp: 'Minh', vi: 'Dạ. Anh ngồi vững — chỗ này là "vắng" nhất thành phố rồi đó.' },
       ],
       objective: {
         vi: 'Chở khách tới công ty trước 8h30. Khách hoảng khi xe đứng yên hoặc va chạm, hết hoảng khi đi trơn tru — mức hoảng loạn quyết định tiền bo.',
@@ -889,8 +889,8 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Anh shipper', vi: 'Xe em chết máy giữa đoạn ngập rồi... Bao bún chả tới là hết giờ.' },
-        { sp: 'Anh shipper', vi: 'Anh chạy bộ trần được, nhưng nhớ: nước sâu, ga nhẹ thôi — ga mạnh là tạo sóng, ướt cả hàng phở bên đường đó.' },
-        { sp: 'Minh', vi: 'Chạy chậm mà chắc. Bao hàng để em.' },
+        { sp: 'Anh shipper', vi: 'Đoạn đó em chạy bộ trần cũng quen, nhưng anh nhớ: nước sâu, ga nhẹ thôi — ga mạnh là tạo sóng, ướt cả hàng phở bên đường đó.' },
+        { sp: 'Minh', vi: 'Chạy chậm mà chắc. Bao hàng để anh.' },
       ],
       objective: {
         vi: 'Lội hết đoạn ngập một mạch: phải băng qua cả 3 mốc chia đều trong làn nước — chạy phố song song lách qua là không tính. Giữ tốc độ trong dải cho phép — nhả ga quá thì chết máy, ga quá thì tạo sóng. Sai 3 lần là toi.',
@@ -957,16 +957,16 @@ export const CHAPTER = {
       giver: {
         name: 'Béo',
         short: 'Béo',
-        where: { vi: 'Góc đường phía Tran Quoc — đầu đường Thanh Niên', en: 'Corner near Tran Quoc — the Thanh Niên approach' },
+        where: { vi: 'Góc đường phía Trấn Quốc — đầu đường Thanh Niên', en: 'Corner near Tran Quoc — the Thanh Niên approach' },
         objVi: 'Tìm Béo — đầu đường Thanh Niên (Q để nói chuyện)',
         objEn: 'Find Beo — Thanh Niên street start (Q to talk)',
         spot: 'thannien',
       },
       intro: [
-        { sp: 'Béo', vi: 'Anh sắp xếp hết rồi: sương hôm nay là sương đẹp nhất thành phố. Gặp cô ấy ở điểm hẹn cuối.' },
-        { sp: 'Béo', vi: 'Cô ấy chỉ đường qua điện thoại, từng chặng thôi. Giọng hay lắm — anh cứ chạy theo giọng đó.' },
+        { sp: 'Béo', vi: 'Tao sắp xếp hết rồi: sương hôm nay là sương đẹp nhất thành phố. Mày gặp cô ấy ở điểm hẹn cuối.' },
+        { sp: 'Béo', vi: 'Cô ấy chỉ đường qua điện thoại, từng chặng thôi. Giọng hay lắm — mày cứ chạy theo giọng đó.' },
         { sp: 'Giọng trong sương', vi: '"Alo... anh chạy xe khách chứ ạ? Vòng hồ một mạch, chặng nào em chỉ chặng đó. Sương dày, anh đi chậm thôi."' },
-        { sp: 'Minh', vi: '"Dạ. Em chạy theo giọng chị."' },
+        { sp: 'Minh', vi: '"Vâng. Anh chạy theo giọng em."' },
       ],
       objective: {
         vi: 'Lái xe quanh hồ theo giọng chỉ đường: tới đủ 4 mốc là gặp cô ấy. Lạc quá xa tuyến 15 giây là mất liên lạc — cuộc hẹn coi như tan.',
@@ -999,8 +999,8 @@ export const CHAPTER = {
         spot: 'vongho',
       },
       intro: [
-        { sp: 'Cô ấy', vi: '"Đi một vòng hồ thôi nhé. Trên đường nói chuyện — anh mà chọn chủ đề hay thì giữ được cái thanh này lắm."' },
-        { sp: 'Cô ấy', vi: '"Mà nhớ giùm em 2 cây kem — giữa vòng hồ có xe kem đấy."' },
+        { sp: 'Cô ấy', vi: '"Đi một vòng hồ thôi nhé. Trên đường nói chuyện — anh mà kể chuyện hay thì hết vòng này em chưa muốn về đâu."' },
+        { sp: 'Cô ấy', vi: '"Mà nhớ mua giùm em 2 cây kem nha — giữa vòng hồ có xe kem đấy."' },
         { sp: 'Minh', vi: '"Được. Một vòng hồ, hai cây kem, và... anh sẽ cố kể chuyện hay."' },
       ],
       objective: {

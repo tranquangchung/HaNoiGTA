@@ -776,6 +776,11 @@ section('T13 — m14 vòng hồ Tây trong sương: 4 chặng, chọn Nhi, sươ
   ok(r.st.wps.length === 5, '5 mốc (4 chặng + khép vòng) — nhận ' + r.st.wps.length);
   ok(r.st.done === true, 'cờ done đã bật');
   ok(r.K.talkCalls.length === 4, '4 lần thoại (3 chặng + final) — nhận ' + r.K.talkCalls.length);
+  // SUA mục 7: lời các chặng trong sương — Minh xưng "anh", gọi giọng nói "em", không "chị"
+  ok(r.K.talkCalls.every((tc) => tc.lines.every((l) => l.sp !== 'Minh' || l.vi.indexOf('chị') < 0)),
+    'T13: Minh không gọi giọng trong sương là "chị" (SUA mục 7)');
+  ok(r.K.talkCalls.some((tc) => tc.lines.some((l) => l.sp === 'Minh' && l.vi.indexOf(' em ') >= 0)),
+    'T13: Minh gọi giọng trong sương là "em" (ít nhất 1 câu)');
   ok(fogSeen === 0.02, 'sương dày 0.02 trong lúc chạy — nhận ' + fogSeen);
   ok(env.ctx.scene.fog.density === 0.0018, 'mật độ sương trả về như cũ sau end');
   ok(r.K.save.ch3 && r.K.save.ch3.love && r.K.save.ch3.love.who === 0 &&
@@ -825,6 +830,10 @@ section('T15 — m15 vòng hồ Gươm, trả lời hay: thắng, tình cảm ca
     'tình cảm cuối >= 55 — nhận ' + r.K.save.ch3.affection);
   ok(r.K.persistCount === 1, 'persist đúng 1 lần khi thắng');
   ok(r.K.talkCalls.length >= 2, 'ít nhất 2 lần nói chuyện — nhận ' + r.K.talkCalls.length);
+  // SUA mục 7: các lựa chọn của Minh không tự xưng "Em ..." nữa
+  ok(r.K.talkCalls.every((tc) => !tc.opts || !tc.opts.choices ||
+    tc.opts.choices.every((c) => c.vi.indexOf('"Em ') < 0)),
+    'T15: lựa chọn trả lời không có câu Minh tự xưng "Em ..." (SUA mục 7)');
   ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('vòng hồ') >= 0,
     'lời dẫn thắng nói về vòng hồ');
   checkHud(r, 'T15');
@@ -952,6 +961,65 @@ section('T15c — m15: kem trừ tiền, gọi tên "Vy" đã chọn ở 14; kh�
     'T15c: lời dẫn thắng không còn nói "đủ hai cây kem" khi chỉ mua được 1');
   ok(!r.K.save.ch3.breakup && typeof r.K.save.ch3.affection === 'number', 'T15c: không chia tay, affection được lưu');
   checkHud(r, 'T15c');
+}
+
+// SUA mục 7: regression chữ nghĩa — xưng hô (cô gái/giọng sương: Minh="anh";
+// Béo = bạn: tao/mày), 3 câu vô nghĩa đã viết lại, "Trấn Quốc" có dấu.
+// Quét tĩnh toàn bộ chữ VIET trong CHAPTER (field .en giữ kiểu không dấu như cũ).
+section('T18 — chữ nghĩa: xưng hô, câu viết lại, Trấn Quốc (SUA mục 7)');
+{
+  const viStrings = [];
+  const push = (s) => { if (typeof s === 'string') viStrings.push(s); };
+  push(CHAPTER.title); push(CHAPTER.quote);
+  for (const m of CHAPTER.missions) {
+    push(m.title); push(m.joke);
+    push(m.giver && m.giver.name); push(m.giver && m.giver.short);
+    push(m.giver && m.giver.where && m.giver.where.vi);
+    push(m.giver && m.giver.objVi);
+    push(m.objective && m.objective.vi);
+    (m.intro || []).forEach((l) => { push(l && l.sp); push(l && l.vi); });
+    (m.success || []).forEach((l) => push(l && l.vi));
+    (m.fail || []).forEach((l) => push(l && l.vi));
+    (m.captions || []).forEach((c) => {
+      push(c && c.text);
+      (c.comments || []).forEach((cc) => push(cc && cc.text));
+    });
+  }
+  // 1) không còn "chị" đứng một mình ở bất cứ câu thoại nào ("chịu" không tính)
+  const chiRe = /chị(?![\p{L}])/u;
+  const chiHits = viStrings.filter((s) => chiRe.test(s));
+  ok(chiHits.length === 0, 'T18: không còn "chị" trong chữ Việt của chương — nhận ' + JSON.stringify(chiHits));
+  // 2) 3 câu vô nghĩa cũ đã biến mất
+  for (const old of ['người nghỉ là anh', 'chạy bộ trần được', 'giữ được cái thanh này']) {
+    ok(!viStrings.some((s) => s.indexOf(old) >= 0), 'T18: đã bỏ câu vô nghĩa cũ "' + old + '"');
+  }
+  // 3) Trấn Quốc có dấu trong vị trí m14
+  const m14 = CHAPTER.missions.find((m) => m.num === 14);
+  ok(m14.giver.where.vi.indexOf('Trấn Quốc') >= 0, 'T18: m14 giver.where.vi viết "Trấn Quốc"');
+  ok(!viStrings.some((s) => s.indexOf('Tran Quoc') >= 0), 'T18: chữ Việt không còn "Tran Quoc" không dấu');
+  // 4) Béo = bạn Minh: xưng "tao", gọi "mày"
+  const beoLines = (m14.intro || []).filter((l) => l && l.sp === 'Béo');
+  ok(beoLines.length === 2, 'T18: m14 có 2 câu của Béo — nhận ' + beoLines.length);
+  ok(beoLines.every((l) => /\btao\b|\bmày\b/i.test(l.vi)), 'T18: câu của Béo dùng tao/mày');
+  ok(beoLines.every((l) => !/^(Anh|anh) /.test(l.vi)), 'T18: Béo không gọi Minh là "anh"');
+  // 5) Minh xưng "anh", gọi "em" với cô gái (m15) và giọng trong sương (m14)
+  const m15 = CHAPTER.missions.find((m) => m.num === 15);
+  const minh15 = (m15.intro || []).filter((l) => l && l.sp === 'Minh');
+  ok(minh15.length === 1 && minh15[0].vi.indexOf('anh sẽ cố') >= 0, 'T18: Minh intro m15 xưng "anh"');
+  const minh14 = (m14.intro || []).filter((l) => l && l.sp === 'Minh');
+  ok(minh14.length === 1 && minh14[0].vi.indexOf('Anh chạy theo giọng em') >= 0,
+    'T18: Minh đáp giọng trong sương: "Anh chạy theo giọng em"');
+  // 6) m12: câu shipper viết lại có nghĩa; Minh "Bao hàng để anh"
+  const m12 = CHAPTER.missions.find((m) => m.num === 12);
+  const lShip = (m12.intro || []).find((l) => l && l.sp === 'Anh shipper' && l.vi.indexOf('chạy bộ trần') >= 0);
+  ok(!!lShip && lShip.vi.indexOf('nhưng anh nhớ') >= 0, 'T18: câu shipper viết lại có nghĩa ("nhưng anh nhớ")');
+  const lMinh12 = (m12.intro || []).find((l) => l && l.sp === 'Minh');
+  ok(!!lMinh12 && lMinh12.vi.indexOf('để anh') >= 0, 'T18: Minh m12 nói "Bao hàng để anh"');
+  // 7) m11: khách xưng "anh" nhất quán, câu vô nghĩa cũ đã thay
+  const m11 = CHAPTER.missions.find((m) => m.num === 11);
+  const khach = (m11.intro || []).filter((l) => l && l.sp === 'Anh khách');
+  ok(khach.length === 2 && khach.every((l) => l.vi.indexOf('anh ') >= 0 || l.vi.indexOf('anh —') >= 0 || l.vi.indexOf('anh.') >= 0),
+    'T18: khách m11 xưng/gọi nhất quán "anh"');
 }
 
 // ---------------- tổng kết ----------------
