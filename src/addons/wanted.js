@@ -28,7 +28,8 @@ export function create(ctx) {
   const police = ctx.police, player = ctx.player, city = ctx.city;
   if (!police || !player || !city) return null;
   const ps = player.state;
-  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // item 14 (2026-12-22): chase status lines are police-radio chatter — corner
+  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col, { corner: true }); };
   // Phây social feed (radio-phone addon): optional, guarded
   function feedPost(lines, vars, tag) {
     if (!(ctx.feed && ctx.feed.post)) return;

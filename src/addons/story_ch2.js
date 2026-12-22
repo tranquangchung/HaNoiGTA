@@ -96,13 +96,14 @@ export const CHAPTER = {
         spot: 'hangbo',
       },
       intro: [
-        { sp: 'Béo', vi: 'Ê Minh! Giữ giúp tao 4 cái ghế nhựa ở trà đá bà Tư, tối nay tụi tao với Còi xem bóng!' },
+        { sp: 'Béo', vi: 'Ê Minh! Giữ giúp tao 4 cái ghế nhựa ở trà đá bà Tư, tối nay tao với Còi xem bóng!' },
         { sp: 'Béo', vi: 'Nhớ giữ đủ 4 cái nhé — kiểu gì cũng có người lại xin chỗ, từ chối khéo vào!' },
+        { sp: 'Béo', vi: 'Đề phòng cụ già xin ngồi lượt đầu — cho ngồi một lần là hội bạn già của cụ kéo theo, mất ghế liền.' },
         { sp: 'Minh', vi: 'Để tao giữ, có ai xin ghế tao từ chối khéo!' },
       ],
       objective: {
-        vi: 'Giữ 4 ghế nhựa cho Béo & Còi. Mỗi lượt có người tới xin ngồi — chọn câu trả lời đủ khéo (1–3). Trả lời tệ là mất một ghế; lượt đầu mà để cụ già ngồi thì hội bạn già của cụ kéo theo — sai tiếp là mất 2 ghế. Giữ được ít nhất 1 ghế là thắng, mất hết là hỏng.',
-        en: 'Hold 4 plastic chairs for Beo & Coi. Each turn someone asks to sit — pick a diplomatic reply (1–3). A bad reply costs a chair; seat the grandpa on the first turn and his old friends pile in — bad replies after that cost 2 chairs. Keep at least 1 chair to win.',
+        vi: 'Giữ 4 ghế nhựa cho Béo & Còi: ai xin ngồi cũng chọn câu trả lời đủ khéo (1–3). Mất hết ghế là hỏng — giữ được 1 ghế là thắng.',
+        en: 'Hold 4 plastic chairs for Beo & Coi — whoever asks to sit gets a diplomatic reply (1–3). Lose every chair and the night is ruined; keep one to win.',
       },
       params: { chairs0: 4 },
       // 5 lượt xin ngồi. Mỗi lựa chọn: ok=true là câu khéo (giữ ghế);
@@ -129,7 +130,7 @@ export const CHAPTER = {
         },
         {
           who: 'Chị bán chè',
-          line: { vi: 'Em giữ ghế gì mà chắc, cho chị ngồi né nắng một lát.', en: 'What chairs? Let me hide from the sun for a bit.' },
+          line: { vi: 'Ghế nhựa gì mà chắc, cho chị ngồi né nắng một lát.', en: 'Plastic chairs? Let me hide from the sun for a bit.' },
           opts: [
             { vi: 'Dạ em xin lỗi chị, mấy cái ghế này giữ cả rồi. Chị muốn né nắng thì qua ghế đá bên này, em mời chị ly chè nhé!', en: 'Sorry — these chairs are all held. Take the stone bench in the shade, I will treat you to a sweet soup!', ok: true },
             { vi: 'Dạ trời thì nóng, chị cứ ngồi tạm ghế nào trống trống nhé.', en: 'It is hot — just sit at any empty chair.', cost: 1 },
@@ -146,11 +147,11 @@ export const CHAPTER = {
           ],
         },
         {
-          who: 'Tụi nhóc',
-          line: { vi: 'Chú ơi cho tụi con ngồi, tụi con ăn xong rồi ạ.', en: 'Uncle, can we sit? We finished eating!' },
+          who: 'Bọn nhóc',
+          line: { vi: 'Chú ơi cho bọn con ngồi, bọn con ăn xong rồi ạ.', en: 'Uncle, can we sit? We finished eating!' },
           opts: [
-            { vi: 'Tụi con qua ghế nhựa bên đường kia ngồi đi, chỗ đó trống cả — chú bao kem nhé!', en: 'Those chairs by the road are free — ice cream is on me!', ok: true },
-            { vi: 'Ừ tụi con ngồi đi, chắc bạn chú còn lâu mới tới.', en: 'Sure, sit down — my friend will be a while.', cost: 1 },
+            { vi: 'Bọn con qua ghế nhựa bên đường kia ngồi đi, chỗ đó trống cả — chú bao kem nhé!', en: 'Those chairs by the road are free — ice cream is on me!', ok: true },
+            { vi: 'Ừ bọn con ngồi đi, chắc bạn tao còn lâu mới tới.', en: 'Sure, sit down — my friend will be a while.', cost: 1 },
             { vi: 'Hết chỗ rồi, lớn cả rồi tự đứng được.', en: 'All taken — you are big enough to stand.', cost: 1 },
           ],
         },
@@ -225,7 +226,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Bà Tư', vi: 'Minh ơi lên đây bà kể: hai thằng bạn tranh nhau xem ai là GOAT, căng như dây đàn!' },
-        { sp: 'Bà Tư', vi: 'Mày nói khéo vào, đừng để nó đánh nhau ngay trước trà đá của bà.' },
+        { sp: 'Bà Tư', vi: 'Con nói khéo vào, đừng để chúng nó đánh nhau ngay trước trà đá của bà.' },
         { sp: 'Minh', vi: 'Dạ, con tiếp chuyện, con giữ hòa khí!' },
       ],
       objective: {
@@ -260,7 +261,7 @@ export const CHAPTER = {
           line: { vi: 'Cả hai đứng lên cùng lúc: "Nói lại lần nữa xem?"', en: 'Both stand up at once: "Say that again?"' },
           opts: [
             { vi: 'Khoan đã — trọng tài đâu rồi? Hay là cả hai anh cùng đi tìm trọng tài luôn!', en: 'Hold on — where is the referee? Maybe you two go find him together!', ok: true },
-            { vi: 'Không ai nói lại ai hết, im lặng đi.', en: 'Nobody repeat anything, just be quiet.', add: 12 },
+            { vi: 'Không ai nói lại nhau hết, im lặng đi.', en: 'Nobody repeat anything, just be quiet.', add: 12 },
             { vi: 'Cả hai im ngay, không thì tôi gọi công an.', en: 'Freeze, or I am calling the police.', add: 20 },
           ],
         },
@@ -313,12 +314,12 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Lớp trưởng', vi: 'Minh đúng là Minh! 10 năm rồi! Lớp mình họp lớp — mày làm xe ôm cả lớp nhé!' },
-        { sp: 'Lớp trưởng', vi: '10 đứa ở 4 quán quanh hồ, một giờ nữa họp ở đây. Chở hết nha — không ai trả tiền đâu, nhưng tình bạn thì có!' },
-        { sp: 'Minh', vi: 'Để tao chở liền, tình bạn không tính tiền!' },
+        { sp: 'Lớp trưởng', vi: '10 đứa ở 4 quán quanh hồ, một giờ nữa họp ở đây. Chở hết nhé — không ai trả tiền đâu, nhưng tình bạn thì có!' },
+        { sp: 'Minh', vi: 'Để tao chở ngay, tình bạn không tính tiền!' },
       ],
       objective: {
-        vi: 'Đón 10 bạn cũ ở 4 quán quanh hồ Gươm. Suốt nhiệm vụ phải ở trên xe — dừng yên ở mỗi quán để đón bạn (+ôm thêm đồ ăn), đi bộ là không đón được. Xong cả 4 quán thì tới điểm họp. Hết giờ là hỏng.',
-        en: 'Pick up 10 old classmates at 4 cafes around Hoan Kiem lake. Stay on the scooter the whole way — stop still at each cafe to load them (plus food bags); on foot nobody boards. After all 4, get to the meeting point. Out of time = fail.',
+        vi: 'Đón 10 bạn cũ ở 4 quán quanh hồ Gươm rồi tới điểm họp trước khi hết giờ. Phải ở trên xe, dừng yên ở mỗi quán để đón — đi bộ là không đón được.',
+        en: 'Pick up 10 classmates at 4 cafes around Hoan Kiem lake, then reach the meeting point before time runs out. Stay on the scooter and stop still at each cafe — on foot nobody boards.',
       },
       // time: giây chơi cho "1 giờ" giờ truyện (420s = 7 phút). total: bạn.
       // shopR: bán kính quán. pickupHold/pickupSpeed: dừng yên để đón.

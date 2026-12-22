@@ -2,7 +2,7 @@
 // walk/run/jump, spring orbit camera, on-foot collision, enter/exit vehicles,
 // autopilot hook for demo mode.
 import { KIT, TUN, clamp, lerp, damp, angLerp } from './00_const.js';
-import { setVehicleWorld, setKnockables, vehiclesNear, createKnockables, collideCircle, applyImpact, collideVehicleBodies } from './32_vehicles.js';
+import { setVehicleWorld, setKnockables, vehiclesNear, createKnockables, collideCircle, applyImpact, collideVehicleBodies, liveVehicles } from './32_vehicles.js';
 import { getLib } from '../world/35_chars.js';
 
 const EMPTY_INPUT = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0,
@@ -203,6 +203,67 @@ export function createPlayer(THREE, city, opts) {
     if (city.group) city.group.add(knock.group); // world-space, rides with city
   }
 
+  // LOI #12: camera-boom obstacle boxes for characters/props (see update() below).
+  // Module-scoped so the throttled scene scan reuses the same Box3.
+  let propBlocks = [], _scanBox = null;
+  // LOI #29: static-occluder index for the camera boom. City walls have
+  // colliders, but visual-only geometry (corner posts, fences, tiles) and the
+  // parked-scooter fleet do not, so solidCam cannot see them and the boom
+  // used to lerp behind them (R9 ch6m28: screen fully black). A per-frame
+  // THREE raycast against city.group costs ~15 ms (30 k instanced bricks/
+  // tiles get sphere-tested one by one), so instead world-space AABBs of
+  // city+fleet+props are indexed into an 8 m grid and the boom is clamped
+  // with segment-vs-box tests (~50 µs/frame). The index holds ONLY static
+  // content: knocked stools and _live vehicles (they move) are skipped, and
+  // traffic AI vehicles are not indexed at all — a passing bus can still
+  // briefly hide the player, accepted residual; walls/corners were the
+  // reported bug. Rebuild is a safety net for story-spawned props: every 5 s.
+  const OCC_CELL = 8;
+  let occGrid = null, occGridT = -99, _occSeen = null;
+  const rebuildOcc = (tNow) => {
+    occGridT = tNow;
+    const cells = new Map();
+    const put = (b) => {
+      const cx0 = Math.floor(b.x0 / OCC_CELL), cx1 = Math.floor(b.x1 / OCC_CELL);
+      const cz0 = Math.floor(b.z0 / OCC_CELL), cz1 = Math.floor(b.z1 / OCC_CELL);
+      for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) {
+        const k = cx * 4096 + cz;
+        let a = cells.get(k);
+        if (!a) { a = []; cells.set(k, a); }
+        a.push(b);
+      }
+    };
+    const liveSet = new Set();
+    for (const v of liveVehicles()) if (v.group) liveSet.add(v.group);
+    const bb = new THREE.Box3(), m4 = new THREE.Matrix4();
+    const walk = (o) => {
+      if (liveSet.has(o)) return;                  // spawned/driven vehicles move
+      if (knock && o === knock.group) return;      // knocked stools move
+      if (o.isInstancedMesh) {
+        const g = o.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m4);
+          m4.premultiply(o.matrixWorld);
+          bb.copy(g.boundingBox).applyMatrix4(m4);
+          if (bb.isEmpty()) continue;
+          put({ x0: bb.min.x, x1: bb.max.x, y0: bb.min.y, y1: bb.max.y, z0: bb.min.z, z1: bb.max.z });
+        }
+      } else if (o.isMesh) {
+        bb.setFromObject(o);
+        if (!bb.isEmpty())
+          put({ x0: bb.min.x, x1: bb.max.x, y0: bb.min.y, y1: bb.max.y, z0: bb.min.z, z1: bb.max.z });
+      }
+      const cs = o.children;
+      for (let i = 0; i < cs.length; i++) walk(cs[i]);
+    };
+    walk(city && city.group || new THREE.Group());
+    const ghR = (typeof window !== 'undefined' && window.GH) || null;
+    if (ghR) { walk(ghR.fleet && ghR.fleet.group || new THREE.Group());
+      walk(ghR.props && ghR.props.group || new THREE.Group()); }
+    occGrid = cells;
+  };
+
   const player = {
     group, state, ch, pchar,
     knockablesHit: [],
@@ -217,7 +278,7 @@ export function createPlayer(THREE, city, opts) {
     camera: {
       yaw: state.heading, pitch: 0.32, dist: 4.4,
       lookCur: new THREE.Vector3(0, 1.4, 0),
-      snap: true, lastMouseT: -99, t: 0,
+      snap: true, lastMouseT: -99, t: 0, propT: -99,
       fpv: false,                    // first-person view (V key, batch 2026-12-09)
       // gate-1 impact shake: transient offsets armed from state.impact, decay
       // to EXACTLY zero; this.yaw/this.pitch are never written by the shake,
@@ -245,6 +306,92 @@ export function createPlayer(THREE, city, opts) {
         // auto-follow vehicle heading while driving, unless mouse used recently
         if (!state.onFoot && state.speed > 2.5 && this.t - this.lastMouseT > 2.0)
           this.yaw += angDiff(this.yaw, state.heading) * (1 - Math.exp(-1.7 * dt));
+        // LOI #12: character bodies are NOT city colliders, so the old boom
+        // probe walked straight through NPCs — when a wall clamped the boom,
+        // the coarse clamp could park the camera inside a torso (ch9m41 full
+        // close-up in a seated NPC; ch10m46_1 half-sunk in a dark seated NPC).
+        // Collect vertical boxes for characters near the player every frame:
+        // the crowd registry covers walkers in both render modes, and in CH
+        // mode the CharRenderer entry list adds seated NPCs and riders on top.
+        const nb = [];
+        const gh = (typeof window !== 'undefined' && window.GH) || null;
+        const crw = gh && gh.crowd;
+        if (crw) {
+          const WL = crw.walkers || [];
+          for (let i = 0; i < WL.length; i++) {
+            const w = WL[i];
+            if (w.cx === undefined) continue;
+            const ax = w.cx - state.x, az = w.cz - state.z;
+            if (ax * ax + az * az > 100) continue;
+            const wy = w.y || 0;
+            nb.push({ x0: w.cx - 0.42, x1: w.cx + 0.42, z0: w.cz - 0.42,
+              z1: w.cz + 0.42, y0: wy, y1: wy + (w.h || 1.6) });
+          }
+          const EN = (crw.cr && crw.cr.entries) || [];
+          for (let i = 0; i < EN.length; i++) {
+            const e = EN[i];
+            const ax = e.x - state.x, az = e.z - state.z;
+            if (ax * ax + az * az > 100) continue;
+            nb.push({ x0: e.x - 0.42, x1: e.x + 0.42, z0: e.z - 0.42,
+              z1: e.z + 0.42, y0: e.y - 0.15, y1: e.y + 1.45 });
+          }
+        }
+        // Story-placed props (NPC figures, crates) live as small grounded
+        // top-level scene groups; rescan them at 2 Hz — too slow-moving to
+        // need every frame, too many to test per sample.
+        const scn = group.parent;
+        if (scn && this.t - this.propT > 0.5) {
+          this.propT = this.t;
+          propBlocks.length = 0;
+          const skip = [group, city && city.group, crw && crw.group,
+            gh && gh.props && gh.props.group, gh && gh.fleet && gh.fleet.group,
+            gh && gh.traffic && gh.traffic.group];
+          if (!_scanBox) _scanBox = new THREE.Box3();
+          for (let i = 0; i < scn.children.length; i++) {
+            const c = scn.children[i];
+            if (skip.indexOf(c) >= 0) continue;
+            _scanBox.setFromObject(c);
+            if (_scanBox.isEmpty()) continue;
+            const sx = _scanBox.max.x - _scanBox.min.x;
+            const sz = _scanBox.max.z - _scanBox.min.z;
+            // human-height, grounded, small footprint: props/NPCs, not
+            // buildings, decks or sky domes.
+            if (_scanBox.max.y > 2.6 || _scanBox.max.y < 0.4) continue;
+            if (_scanBox.min.y > 0.6 || sx > 3.5 || sz > 3.5) continue;
+            propBlocks.push({ x0: _scanBox.min.x - 0.1, x1: _scanBox.max.x + 0.1,
+              z0: _scanBox.min.z - 0.1, z1: _scanBox.max.z + 0.1,
+              y0: _scanBox.min.y, y1: _scanBox.max.y });
+          }
+        }
+        for (let i = 0; i < propBlocks.length; i++) nb.push(propBlocks[i]);
+        // Q5-13: is (x,y,z) inside geometry? City colliders (y-aware) plus
+        // anything below the walkable surface — city.groundY follows the Long
+        // Bien / Thê Húc decks, so "under the surface" also means "under a deck".
+        // LOI #12: plus the nearby character/prop boxes collected above (nb).
+        const solidCam = (x, y, z) => {
+          if (y < groundAt(x, z) + 0.25) return true;
+          if (city && city.colliders && typeof city.colliders.query === 'function') {
+            const bs = city.colliders.query(x, z, 0.2) || [];
+            for (let i = 0; i < bs.length; i++) {
+              const b = bs[i];
+              if (b.miny !== undefined && b.maxy !== undefined &&
+                  (b.maxy < y - 0.02 || b.miny > y + 0.02)) continue;
+              if (x >= b.minx && x <= b.maxx && z >= b.minz && z <= b.maxz) return true;
+            }
+          }
+          for (let i = 0; i < nb.length; i++) {
+            const b = nb[i];
+            if (y >= b.y0 && y <= b.y1 && x >= b.x0 && x <= b.x1 &&
+                z >= b.z0 && z <= b.z1) return true;
+          }
+          return false;
+        };
+        // Render interpolation (Q4 item 6): rx/rz are the smoothed anchor main.js
+        // irpApply() writes every frame (vehicle group while riding, body group
+        // on foot). Fall back to raw physics state when absent -- headless
+        // harnesses (__step/__demoStep) never run frame(), so rx/rz stay unset.
+        const sx = state.rx !== undefined ? state.rx : state.x;
+        const sz = state.rz !== undefined ? state.rz : state.z;
         if (this.fpv) {
           // first-person (batch 2026-12-09): camera at head + 42 cm forward,
           // look along yaw; pitch clamped to a sane eye range (orbit pitch
@@ -253,7 +400,7 @@ export function createPlayer(THREE, city, opts) {
           const p = clamp(this.pitch, 0.06, 0.55);
           const cpx = Math.cos(p), spx = Math.sin(p);
           const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-          cam.position.set(state.x + fx * 0.42, headY + 0.05, state.z + fz * 0.42);
+          cam.position.set(sx + fx * 0.42, headY + 0.05, sz + fz * 0.42);
           this.lookCur.set(cam.position.x + fx * cpx * 8, cam.position.y - spx * 8,
             cam.position.z + fz * cpx * 8);
         } else {
@@ -263,20 +410,144 @@ export function createPlayer(THREE, city, opts) {
         const dx = Math.sin(this.yaw) * cp * this.dist;
         const dy = sp * this.dist;
         const dz = Math.cos(this.yaw) * cp * this.dist;
-        const px = state.x - dx, py = headY + dy, pz = state.z - dz;
-        if (this.snap) {
+        // Q5-13: stop the boom before the first solid sample so the camera can
+        // never end up inside a wall / under a deck (black screens). Sampled
+        // from sx/sz so the clamp matches the anchor the camera renders from.
+        let safe = 1;
+        for (let i = 1; i <= 6; i++) {
+          if (solidCam(sx - dx * (i / 6), headY + dy * (i / 6), sz - dz * (i / 6))) {
+            // LOI #12: bisect the clear/solid segment instead of snapping to
+            // the 1/6 grid — the old floor (0.12) parked the camera a fixed
+            // 0.53 m out even when the blocker surface was metres away, and
+            // inside torsos when it was close. 4 halvings resolve ~4.5 cm;
+            // the 0.12 floor only guards the degenerate blocker-at-head case.
+            // Sampled from sx/sz (render-interp anchor) so the clamp matches
+            // the anchor the camera actually renders from (Q4 item 6).
+            let lo = (i - 1) / 6, hi = i / 6;
+            for (let k = 0; k < 4; k++) {
+              const mid = (lo + hi) / 2;
+              if (solidCam(sx - dx * mid, headY + dy * mid, sz - dz * mid)) hi = mid;
+              else lo = mid;
+            }
+            safe = Math.max(lo, 0.12); break;
+          }
+        }
+        // LOI #29 (occlusion-aware boom): solidCam only knows colliders and
+        // the nearby character boxes, but visual-only posts / wall ends /
+        // fences and the parked-scooter fleet have NO colliders — the boom
+        // used to lerp straight through them and park the camera on the far
+        // side of a wall end (R9 ch6m28: screen fully black behind a slab).
+        // Segment-vs-box tests against the static occGrid (rebuildOcc above)
+        // clamp the camera in front of the first blocker that really occludes.
+        if (!occGrid || this.t - occGridT > 5) rebuildOcc(this.t);
+        // first hit distance along o->e (e = end point) or -1; boxes that
+        // contain the segment start are ignored (the rider's own scooter sits
+        // under/around the head; a camera already inside a blocker must not
+        // clamp itself every frame).
+        const occFirst = (ox, oy, oz, ex, ey, ez) => {
+          if (!occGrid) return -1;
+          const vx = ex - ox, vy = ey - oy, vz = ez - oz;
+          const vl = Math.sqrt(vx * vx + vy * vy + vz * vz);
+          if (vl < 1e-4) return -1;
+          if (!_occSeen) _occSeen = new Set();
+          _occSeen.clear();
+          let best = -1;
+          const n = Math.max(2, Math.ceil(vl / (OCC_CELL * 0.25)));
+          for (let s = 0; s <= n; s++) {
+            const t = s / n;
+            // same numeric key formula as put(): cx * 4096 + cz
+            const k = Math.floor((ox + vx * t) / OCC_CELL) * 4096 +
+              Math.floor((oz + vz * t) / OCC_CELL);
+            const arr = occGrid.get(k);
+            if (!arr) continue;
+            for (let i = 0; i < arr.length; i++) {
+              const b = arr[i];
+              if (_occSeen.has(b)) continue;
+              _occSeen.add(b);
+              if (ox >= b.x0 && ox <= b.x1 && oy >= b.y0 && oy <= b.y1 &&
+                  oz >= b.z0 && oz <= b.z1) continue;
+              // slab test; t0/t1 are fractions of the segment. Divide by the
+              // FULL vector (vx,vy,vz), not the unit dir: unit-dir quotients
+              // are metres and comparing them against the 0..1 fractions
+              // made every real hit look like a miss (LOI #29 first attempt).
+              let t0 = 0, t1 = 1, miss = false;
+              if (Math.abs(vx) < 1e-9) { if (ox < b.x0 || ox > b.x1) miss = true; }
+              else {
+                let a = (b.x0 - ox) / vx, c = (b.x1 - ox) / vx;
+                if (a > c) { const tm = a; a = c; c = tm; }
+                if (a > t0) t0 = a; if (c < t1) t1 = c;
+                if (t0 > t1) miss = true;
+              }
+              if (!miss) {
+                if (Math.abs(vy) < 1e-9) { if (oy < b.y0 || oy > b.y1) miss = true; }
+                else {
+                  let a = (b.y0 - oy) / vy, c = (b.y1 - oy) / vy;
+                  if (a > c) { const tm = a; a = c; c = tm; }
+                  if (a > t0) t0 = a; if (c < t1) t1 = c;
+                  if (t0 > t1) miss = true;
+                }
+              }
+              if (!miss) {
+                if (Math.abs(vz) < 1e-9) { if (oz < b.z0 || oz > b.z1) miss = true; }
+                else {
+                  let a = (b.z0 - oz) / vz, c = (b.z1 - oz) / vz;
+                  if (a > c) { const tm = a; a = c; c = tm; }
+                  if (a > t0) t0 = a; if (c < t1) t1 = c;
+                  if (t0 > t1) miss = true;
+                }
+              }
+              if (miss || t1 < 0 || t0 > 1) continue;
+              const h = Math.max(t0, 0) * vl;
+              if (best < 0 || h < best) best = h;
+            }
+          }
+          return best;
+        };
+        {
+          const dOcc = occFirst(sx, headY, sz,
+            sx - dx, headY + dy, sz - dz);
+          if (dOcc >= 0) safe = Math.min(safe, clamp((dOcc - 0.25) / this.dist, 0.12, 1));
+        }
+        const px = sx - dx * safe, py = headY + dy * safe, pz = sz - dz * safe;
+        // LOI #29 catch-up: after a teleport/respawn — or any stretch where the
+        // camera simply was not updated (sim burst without a frame()) — the boom
+        // target can sit hundreds of metres away and the ~0.5-per-frame lerp
+        // leaves the player out of frame for seconds. Past 30 m of gap (normal
+        // boom gap stays < 10 m) snap straight to the target instead.
+        const gap = Math.hypot(cam.position.x - sx, cam.position.z - sz);
+        if (this.snap || gap > 30) {
           cam.position.set(px, py, pz);
-          this.lookCur.set(state.x, headY - 0.1, state.z);
+          this.lookCur.set(sx, headY - 0.1, sz);
           this.snap = false;
         } else {
-          const k = 1 - Math.exp(-7 * dt);
-          cam.position.x += (px - cam.position.x) * k;
-          cam.position.y += (py - cam.position.y) * k;
-          cam.position.z += (pz - cam.position.z) * k;
-          const k2 = 1 - Math.exp(-12 * dt);
-          this.lookCur.x += (state.x - this.lookCur.x) * k2;
-          this.lookCur.y += (headY - 0.1 - this.lookCur.y) * k2;
-          this.lookCur.z += (state.z - this.lookCur.z) * k2;
+          // LOI #29 corner-cut guard: the exponential lerp below moves in a
+          // straight line and ignores solids mid-flight, so rounding a corner
+          // could slice the camera through a wall end. If the direct segment
+          // from the current position to the (already occlusion-clamped)
+          // target is blocked, jump to the target instead of sliding through.
+          let jump = false;
+          {
+            const tl = Math.sqrt((px - cam.position.x) ** 2 + (py - cam.position.y) ** 2 +
+              (pz - cam.position.z) ** 2);
+            const dTr = occFirst(cam.position.x, cam.position.y, cam.position.z, px, py, pz);
+            // a hit strictly between the endpoints means the straight lerp
+            // would cross a blocker; hits right at either end are ignored so
+            // an ordinary arrival next to a wall never triggers a snap.
+            jump = dTr > 0.05 && dTr < tl - 0.05;
+          }
+          if (jump) {
+            cam.position.set(px, py, pz);
+            this.lookCur.set(sx, headY - 0.1, sz);
+          } else {
+            const k = 1 - Math.exp(-7 * dt);
+            cam.position.x += (px - cam.position.x) * k;
+            cam.position.y += (py - cam.position.y) * k;
+            cam.position.z += (pz - cam.position.z) * k;
+            const k2 = 1 - Math.exp(-12 * dt);
+            this.lookCur.x += (sx - this.lookCur.x) * k2;
+            this.lookCur.y += (headY - 0.1 - this.lookCur.y) * k2;
+            this.lookCur.z += (sz - this.lookCur.z) * k2;
+          }
         }
         }   // end of fpv/else branch (batch 2026-12-09)
         if (this.shakeT > 0 && this.shakeDur > 0) {
@@ -293,6 +564,15 @@ export function createPlayer(THREE, city, opts) {
           cam.lookAt(this.lookCur.x + jx, this.lookCur.y + jy, this.lookCur.z);
         } else {
           cam.lookAt(this.lookCur);
+        }
+        // Q5-13: smoothing can lag the clamped boom into a wall for a frame or
+        // two; walk the lagged position back toward the head until it is clear.
+        if (!this.fpv && solidCam(cam.position.x, cam.position.y, cam.position.z)) {
+          let cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
+          for (let i = 0; i < 10 && solidCam(cx, cy, cz); i++) {
+            cx = (cx + state.x) / 2; cy = (cy + headY + 0.3) / 2; cz = (cz + state.z) / 2;
+          }
+          cam.position.set(cx, cy, cz);
         }
         if (cam.position.y < 0.35) cam.position.y = 0.35;
       },
@@ -418,6 +698,19 @@ export function createPlayer(THREE, city, opts) {
     }
     resetMotion();
     player.camera.snap = true;
+    // State teleported but mesh not: the mesh would render one full frame
+    // (the bust frame) far from state — up to ~140 m — before step() caught
+    // up, and the interp snap guard could only fix it on the NEXT frame
+    // (LOI #34, spin.py maxD 140.53). Write the same poses step() writes, so
+    // render always sees mesh and state agree.
+    if (player.group) {
+      player.group.position.set(state.x, state.y, state.z);
+      player.group.rotation.y = state.heading;
+    }
+    if (v && v.group) {
+      v.group.position.set(v.state.x, v.state.y, v.state.z);
+      v.group.rotation.y = v.state.heading;
+    }
   };
 
   // ---- rider arm IK (user 2026-12-09: "tay không chạm vào tay lái xe") ------
@@ -434,6 +727,10 @@ export function createPlayer(THREE, city, opts) {
   const _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qC = new THREE.Quaternion();
   const _vq = new THREE.Quaternion();
   let ikBones = null;   // cached rig refs {up:[L,R], mid:[L,R], hand:[L,R]}
+  // Q4 item 7: vehicle-command scratch — v.update() reads throttle/brake/
+  // steer/boost synchronously and never retains the object, so one reusable
+  // record replaces the per-frame literal in the ride branch below.
+  const _cmd = { throttle: 0, brake: 0, steer: 0, boost: false };
 
   function aimBone(bone, childObj, dirW) {
     // Rotate `bone` so its (bone -> childObj) world axis points along dirW,
@@ -893,18 +1190,20 @@ export function createPlayer(THREE, city, opts) {
         else ch.carryHelmet();
       }
       else {
-        let cmd;
-        if (apCmd) cmd = { throttle: apCmd.throttle, steer: apCmd.steer, brake: apCmd.brake };
-        else cmd = {
-          throttle: input.f ? 1 : 0,
-          brake: (input.b || input.brake) ? 1 : 0,
+        if (apCmd) {
+          // boost stays falsy here: the old literal had no boost key at all
+          _cmd.throttle = apCmd.throttle; _cmd.steer = apCmd.steer;
+          _cmd.brake = apCmd.brake; _cmd.boost = false;
+        } else {
+          _cmd.throttle = input.f ? 1 : 0;
+          _cmd.brake = (input.b || input.brake) ? 1 : 0;
           // heading+ = screen-LEFT (forward=(sin h,cos h), cam behind looks
           // +Z, screen-right = −X). So input.left must drive steer +1 — the
           // old mapping mirrored the wheel (user report 2026-12-09).
-          steer: (input.left ? 1 : 0) - (input.right ? 1 : 0),
-          boost: !!input.run,   // nitro (batch 2026-12-09): Shift while riding
-        };
-        v.update(dt, cmd);
+          _cmd.steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+          _cmd.boost = !!input.run;   // nitro (batch 2026-12-09): Shift while riding
+        }
+        v.update(dt, _cmd);
         const vs = v.state;
         // vehicle-vs-vehicle (other REAL bodies): resolve before syncing to state
         const vhit = collideVehicleBodies(vs, v.dims.r);

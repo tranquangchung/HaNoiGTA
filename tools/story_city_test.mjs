@@ -209,6 +209,22 @@ function nodeDistMin(x, z) {
   }
   return bd;
 }
+// khoang cach den duong (doan thang), khong chi den dinh node — waypoint cua
+// story.js (roadWaypoint) chieu xuong giua doan duong nen cach node co the > 15m
+// nhung van nam tren mat duong, xe chay den duoc thoi.
+function segDistMin(x, z) {
+  let bd = Infinity;
+  for (const e of edges) {
+    const na = nodes[e.a], nb = nodes[e.b];
+    const dx = nb.x - na.x, dz = nb.z - na.z;
+    const L2 = dx * dx + dz * dz || 1;
+    let t = ((x - na.x) * dx + (z - na.z) * dz) / L2;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const d = Math.hypot(na.x + dx * t - x, na.z + dz * t - z);
+    if (d < bd) bd = d;
+  }
+  return bd;
+}
 function colliderHit(x, z) {
   // Giong semantics collideCircle (32_vehicles.js): thuc the chiem [groundY, groundY+1.7]
   // theo truc Y -> box khong trung khoang do se bi bo qua. Vi the cot chiu luc
@@ -229,13 +245,15 @@ function colliderHit(x, z) {
 function checkPoint(label, x, z) {
   const dry = !city.waterAt(x, z, 0);
   const nd = nodeDistMin(x, z);
+  const sd = segDistMin(x, z);
   const bldg = colliderHit(x, z) && !waterNear(x, z);
   const rim = colliderHit(x, z) && waterNear(x, z);
   if (!dry) FAIL(label + ': nam duoi nuoc (' + x.toFixed(1) + ',' + z.toFixed(1) + ')');
-  if (!(nd <= 15)) FAIL(label + ': cach node duong gan nhat ' + nd.toFixed(1) + 'm > 15m');
+  // hop le khi gan node HOAC nam tren doan duong (waypoint story.js chieu xuong segment)
+  if (!(nd <= 15 || sd <= 5)) FAIL(label + ': cach duong ' + nd.toFixed(1) + 'm (node) / ' + sd.toFixed(1) + 'm (segment) > 15m/5m');
   if (bldg) FAIL(label + ': nam TRONG building collider (' + x.toFixed(1) + ',' + z.toFixed(1) + ')');
   if (rim) WARN(label + ': nam tren rim bien (collider + nuoc gan) — co le hop le');
-  return { dry, nd, bldg, rim };
+  return { dry, nd, sd, bldg, rim };
 }
 
 // ---------------------------------------------------------------- Tao api story

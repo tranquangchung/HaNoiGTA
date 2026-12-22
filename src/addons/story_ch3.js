@@ -99,12 +99,14 @@ function restoreRain(st, K) {
 }
 
 // đèn giao thông: lightsAt() có thể trả null (không có cột đèn) => coi là không có đèn,
-// nhiệm vụ "sóng xanh" cho đi qua. Không có API đếm ngược nên không hiện số giây.
+// nhiệm vụ "sóng xanh" cho đi qua. Số giây còn lại của pha đèn: lightSeconds().
 function lightState(K, g, r) {
   const tr = K.ctx && K.ctx.traffic;
   if (!tr || typeof tr.lightsAt !== 'function') return null;
   try {
-    const s = tr.lightsAt(g.x, g.z, r);
+    // cổng nằm giữa lòng đường còn cột đèn đứng bên lề: soi đèn theo tọa độ
+    // cột (g.pz) nếu có, không thì theo tọa độ cổng
+    const s = tr.lightsAt(g.x, g.pz != null ? g.pz : g.z, r);
     return s == null ? null : s;
   } catch (e) { return null; }
 }
@@ -113,6 +115,34 @@ function stateLabel(s) {
 }
 function stateLabelEn(s) {
   return s === 'green' ? 'GREEN' : s === 'amber' ? 'AMBER' : s === 'red' ? 'RED' : 'no light';
+}
+// SUA mục 17: số giây còn lại của pha đèn ở cổng kế tiếp — HUD phải nói rõ
+// "còn mấy giây", không chỉ màu. Ưu tiên addon redlight.js (nó học pha thật
+// từ thế giới, light(i) trả [x, z, state 0..2, giây còn lại, camera]); addon
+// không có mặt (hoặc chưa học được cột nào gần cổng) thì tự canh: nhớ lúc đèn
+// đổi màu rồi trừ theo chu kỳ chuẩn của 25_traffic (xanh 11 / vàng 3 / đỏ 12).
+// Chưa canh được pha nào (đèn đổi màu quá nhanh, mất tín hiệu...) thì trả -1:
+// HUD chỉ hiện màu như cũ, không đoán mò.
+const LIGHT_DUR = { green: 11, amber: 3, red: 12 };
+function lightSeconds(K, st, g) {
+  if (!g) return -1;
+  const rl = ((K.ctx && K.ctx.addons) || []).find((a) => a && a.id === 'redlight');
+  if (rl && typeof rl.nearList === 'function' && typeof rl.light === 'function') {
+    try {
+      const gz = g.pz != null ? g.pz : g.z;
+      const list = rl.nearList() || [];
+      for (const i of list) {
+        const L = rl.light(i);
+        if (L && L[3] >= 0 && Math.abs(L[0] - g.x) < 15 && Math.abs(L[1] - gz) < 15) return L[3];
+      }
+    } catch (e) { /* redlight lỗi => rơi xuống tự canh */ }
+  }
+  const s = lightState(K, g, 8);
+  if (s == null || !(s in LIGHT_DUR)) return -1;
+  if (st.lsS !== s) { st.lsS = s; st.lsT0 = st.t; st.lsSeen = true; }
+  if (!st.lsSeen) return -1;
+  const r = LIGHT_DUR[s] - (st.t - (st.lsT0 || 0));
+  return r < 0 ? 0 : r;
 }
 function gateBeacon(g, s, K) {
   const c = s === 'green' ? K.KIT.uiGreen : s === 'red' ? K.KIT.uiRed : K.KIT.uiGold;
@@ -207,15 +237,15 @@ const TOPIC_SETS = [
     q: '"Trên xe của anh, chuyện gì là vui nhất?"',
     choices: [
       { vi: '"Có anh khách Tây mở bản đồ giấy 1998 ra chỉ đường. Chỉ xong, cả xe cùng thuộc lòng."', d: 12, rep: 'Nghe là biết anh thành thật.' },
-      { vi: '"Được bo thì tối đó anh ăn cái bánh mì ngon nhất đời."', d: 7, rep: 'Bánh mì mười nghìn mà ngon thật.' },
+      { vi: '"Được bo thì tối đó anh ăn ổ bánh mì ngon nhất đời."', d: 7, rep: 'Bánh mì mười nghìn mà ngon thật.' },
       { vi: '"Vui nhất là lúc... hết ca. Còn giờ thì anh kể chuyện khác nhé."', d: -15, rep: 'Vâng. Chuyện khác.' },
     ],
   },
   {
     q: '"Anh đã bao giờ nhìn hoàng hôn trên cầu Long Biên chưa?"',
     choices: [
-      { vi: '"Chưa. Nhưng chở khách đặc biệt thì cầu lại gần thôi — hôm nào rảnh anh dẫn em đi."', d: 12, rep: 'Nói trước nhé, là người đó đấy.' },
-      { vi: '"Đi đâu cũng được, miễn là có khách."', d: 7, rep: 'Anh trung thực quá trời.' },
+      { vi: '"Chưa. Nhưng chở khách đặc biệt thì phải gần nhau thôi — hôm nào rảnh anh dẫn em đi."', d: 12, rep: 'Nói trước nhé, là người đó đấy.' },
+      { vi: '"Đi đâu cũng được, miễn là có khách."', d: 7, rep: 'Anh trung thực quá đi được.' },
       { vi: '"Xa lắm. Mà đường về cầu tắc đường lắm."', d: -15, rep: 'Vâng. Tắc đường.' },
     ],
   },
@@ -223,7 +253,7 @@ const TOPIC_SETS = [
     q: '"Sao anh biết đường đến chỗ hẹn nhanh thế?"',
     choices: [
       { vi: '"Hôm đầu hẹn, anh cố tình chạy chậm để còn hỏi đường em. Hỏi xong anh mới chịu về thẳng."', d: 12, rep: 'Cố tình lạc? Nghiệp vụ ghê.' },
-      { vi: '"Nghiệp vụ. 45 phút tắc đường cũng mặt tỉnh như không."', d: 7, rep: 'Vậy mà em cũng tin anh.' },
+      { vi: '"Nghiệp vụ. 45 phút tắc đường cũng mặt tỉnh bơ."', d: 7, rep: 'Vậy mà em cũng tin anh.' },
       { vi: '"Đợi anh chút, anh check đơn đã."', d: -15, rep: '...check đơn.' },
     ],
   },
@@ -566,22 +596,30 @@ export const TYPES = {
       const rowZ = L.oq.z1 - L.oqStreet;            // hàng phố cổ j=1 (Đại Cồ Việt thay thế)
       const startX = L.oq.x0 + 25;
       // cổng = cột đèn gần hàng này và phía đông điểm đầu, lấy từ city.lightsPoles;
-      // không có đủ cột thì rải lại theo oqStreet — không hard-code tọa độ
+      // không có đủ cột thì rải lại theo oqStreet — không hard-code tọa độ.
+      // SUA mục 17: beacon/cổng đặt GIỮA LÒNG ĐƯỜNG (rowZ), không phải chân cột
+      // đèn bên lề bắc — mép lề hàng này có hàng xe đẩy chắn mất tuyến, dẫn
+      // beacon lên lề là xe khựng vào hàng xe ngay đầu tuyến (đo được bằng
+      // mission.py). Cột đèn thật vẫn lưu trong g.pz để soi đèn theo pz.
       const poles = (K.ctx.city && K.ctx.city.lightsPoles) || [];
       let gates = poles
         .filter((p) => Math.abs(p.z - rowZ) < 12 && p.x > startX + 12 && p.x <= L.oq.x1 + 5)
-        .map((p) => ({ x: p.x, z: p.z }))
+        .map((p) => ({ x: p.x, z: rowZ, pz: p.z }))
         .sort((a, b) => a.x - b.x);
       if (gates.length < 5) {
         gates = [];
         for (let x = L.oq.x0 + L.oqStreet; x <= L.oq.x1 + 1; x += L.oqStreet)
-          gates.push({ x, z: rowZ + 5.8 });
+          gates.push({ x, z: rowZ, pz: rowZ + 5.8 });
       }
       const start = K.snapPoint(startX, rowZ);
       st.rowZ = rowZ; st.gates = gates; st.gate = 0;
       st.prevPx = start.x; st.stopT = 0; st.moved = false;
       // SUA mục 5: đồng hồ nhiệm vụ chạy khi đang trên xe (st.mt)
       st.mt = 0; st.wasOn = true; st.remindAt = -99;
+      // SUA mục 17: graceT = cửa thứ tha vài giây đầu sau khi lăn bánh (va nhẹ
+      // chưa tính thua); hudSec = số giây pha đèn hiện trên HUD (-1 = chưa rõ);
+      // ls* = bộ tự canh pha đèn dự phòng khi không có addon redlight
+      st.graceT = 0; st.hudSec = -1; st.lsS = null; st.lsT0 = 0; st.lsSeen = false;
       st.hudG = 1; st.hudD = gates.length ? Math.max(0, Math.round(gates[0].x - start.x)) : 0; st.hudS = null;
       if (gates.length) K.setBeacon([gateBeacon(gates[0], lightState(K, gates[0], P.checkR), K)]);
       K.toast('Tùng Bốc Đầu: "Sóng xanh: chạy một mạch, gặp xanh mới bấm ga — dừng quá một giây, xuống xe hay vượt đèn đỏ là thua. Tao bao cafe."',
@@ -603,7 +641,10 @@ export const TYPES = {
       // lên xe lại: đồng bộ vạch cổng về vị trí hiện tại — KHÔNG để prevPx = null
       // (null < g.x ép về 0 => kích hoạt cổng giả ngay khi vừa vượt vạch)
       if (st.resyncPx) { st.prevPx = px; st.resyncPx = false; }
-      if (!st.moved && spd > 1) st.moved = true;
+      // SUA mục 17: vừa lăn bánh thì mở cửa thứ tha P.grace giây — va xe đẩy,
+      // đèn tắt, ai đó chặn đầu… chưa kịp thắng đã xử thua ngay là oan
+      if (!st.moved && spd > 1) { st.moved = true; st.graceT = P.grace || 0; }
+      if (st.graceT > 0) st.graceT = Math.max(0, st.graceT - h);
       const g = st.gates[st.gate];
 
       // vừa vượt qua vạch cổng theo hướng đông? xem đèn đúng lúc đó
@@ -626,12 +667,15 @@ export const TYPES = {
       const ns = ng ? lightState(K, ng, P.checkR) : null;
       st.hudG = Math.min(st.gate + 1, st.gates.length);
       st.hudS = ns;
+      st.hudSec = lightSeconds(K, st, ng); // SUA mục 17: -1 = chưa rõ, không hiện
       st.hudD = ng ? Math.max(0, Math.round(ng.x - px)) : 0;
       if (ng) K.setBeacon([gateBeacon(ng, ns, K)]);
 
       // luật sóng xanh: đã lăn bánh thì dừng hẳn quá ~1 giây ở BẤT KỲ đâu là
       // mất — kể cả lúc đèn đỏ. Gặp đỏ thì giảm tốc, canh giờ, không dừng.
-      if (st.moved && spd < P.stopSpd) {
+      // SUA mục 17: trừ cửa thứ tha P.grace giây đầu sau khi lăn bánh — mới
+      // lăn bánh mà va nhẹ rồi dừng lại chưa tính thua.
+      if (st.moved && spd < P.stopSpd && st.graceT <= 0) {
         st.stopT += h;
         if (st.stopT >= P.stopHold) {
           K.toast('Lăn bánh rồi mà dừng hẳn giữa đường? Tùng Bốc Đầu: "Sóng xanh không có phanh!"',
@@ -648,10 +692,20 @@ export const TYPES = {
     hud(st, def, en) {
       const total = st.gates.length || 1;
       const lbl = en ? stateLabelEn(st.hudS) : stateLabel(st.hudS);
+      // SUA mục 17: gắn thêm số giây của pha đèn — "ĐỎ (xanh sau 8s)" /
+      // "XANH (còn 6s)"; chưa canh được giây (hudSec < 0) thì chỉ hiện màu
+      const sec = st.hudSec;
+      let secTxt = '';
+      if (sec != null && sec >= 0) {
+        const n = Math.ceil(sec);
+        secTxt = st.hudS === 'red'
+          ? (en ? ' (green in ' + n + 's)' : ' (xanh sau ' + n + 's)')
+          : (en ? ' (' + n + 's left)' : ' (còn ' + n + 's)');
+      }
       const tip = en ? ' — never stop, time it' : ' — đừng dừng, canh giờ mà chạy';
       return en
-        ? { prog: 'Light ' + st.hudG + '/' + total + ' · ' + st.hudD + 'm · ' + lbl + tip, bar: (st.hudG - 1) / total }
-        : { prog: 'Đèn ' + st.hudG + '/' + total + ' · còn ' + st.hudD + 'm · ' + lbl + tip, bar: (st.hudG - 1) / total };
+        ? { prog: 'Light ' + st.hudG + '/' + total + ' · ' + st.hudD + 'm · ' + lbl + secTxt + tip, bar: (st.hudG - 1) / total }
+        : { prog: 'Đèn ' + st.hudG + '/' + total + ' · còn ' + st.hudD + 'm · ' + lbl + secTxt + tip, bar: (st.hudG - 1) / total };
     },
   },
 
@@ -903,7 +957,7 @@ export const CHAPTER = {
         spot: 'kimma',
       },
       intro: [
-        { sp: 'Anh khách', vi: '8h30 họp! Chạy nhanh giúp anh với — trễ họp là anh bị sếp gọi lên phòng làm việc đầu tiên.' },
+        { sp: 'Anh khách', vi: '8h30 họp! Chạy nhanh giúp anh với — trễ họp là anh bị sếp gọi lên hỏi tội ngay.' },
         { sp: 'Anh khách', vi: 'Đường nào vắng thì đi, anh bo thêm — nhưng nhớ giúp anh: đứng yên lâu hay va chạm là tôi hoảng ngay, đi trơn tru là hết hoảng.' },
         { sp: 'Minh', vi: 'Dạ. Anh ngồi vững — chỗ này là "vắng" nhất thành phố rồi.' },
       ],
@@ -942,7 +996,7 @@ export const CHAPTER = {
         spot: 'giangvo',
       },
       intro: [
-        { sp: 'Anh shipper', vi: 'Xe em chết máy giữa đoạn ngập rồi... Bao bún chả tới là hết giờ.' },
+        { sp: 'Anh shipper', vi: 'Xe em chết máy giữa đoạn ngập rồi... mà bún chả tới chậm là hết giờ.' },
         { sp: 'Anh shipper', vi: 'Đoạn này ngày nào em cũng lội, nhưng anh nhớ: nước sâu, ga nhẹ thôi — ga mạnh là tạo sóng, ướt cả hàng phở bên đường.' },
         { sp: 'Anh shipper', vi: 'Còn nhớ luật chứ: chạy phố song song lách qua là không tính, mốc chia đều trong làn nước; sai 3 lần là toi.' },
         { sp: 'Minh', vi: 'Chạy chậm mà chắc. Bao hàng để anh.' },
@@ -992,7 +1046,8 @@ export const CHAPTER = {
         vi: 'Chạy một mạch từ đầu tới cuối tuyến theo sóng xanh: không dừng, không xuống xe, không vượt đèn đỏ.',
         en: 'Ride the whole route on the green wave: no stopping, no dismounting, no running reds.',
       },
-      params: { time: 300, stopSpd: 0.5, stopHold: 1.0, laneTol: 20, checkR: 8 },
+      // SUA mục 17: grace = 8s cửa thứ tha sau khi lăn bánh (mặc định nếu thiếu)
+      params: { time: 300, stopSpd: 0.5, stopHold: 1.0, laneTol: 20, checkR: 8, grace: 8 },
       success: [
         { sp: '', vi: 'Tới đầu tuyến bên kia. Tùng Bốc Đầu nhìn theo từ đầu tới cuối, không nói câu nào — cầm ly cafe đi thẳng vào quán.' },
       ],

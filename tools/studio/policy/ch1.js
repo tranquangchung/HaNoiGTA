@@ -10,4 +10,26 @@ pol.taxi_chain5 = (c, o) => {
   P.drive(b, v, 2);
 };
 pol.ch3_flood = (c, o) => { if (!mounted()) return; P.drive(c.st.end, o.bad ? 14 : 5, 2); };
+// ch1m4 redline5: stop at the white line on red. A GREEN light scores nothing — must stop at every light.
+const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
+let stuck = 0, rev = 0, revS = false;
+pol.redline5 = (c, o) => {
+  if (!mounted()) return;
+  const s = c.st, t = s.targets && s.targets[s.i]; if (!t) return;
+  const p = P.pos();
+  if (o.bad) {
+    // Careless play: full throttle, no braking — crossing a red light at speed fails the mission.
+    // On green we cross anyway, u-turn and cross again until a red comes around. Stuck -> reverse.
+    if (Math.abs(p.s) < 0.6) stuck += 1 / 60; else stuck = 0;
+    if (stuck > 1.5) { stuck = 0; rev = 1; revS = Math.random() < 0.5; }
+    if (rev > 0) { rev -= 1 / 60; P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('KeyA', revS); P.hold('KeyD', !revS); return; }
+    const a = wrap(Math.atan2(t.x - p.x, t.z - p.z) - p.h);
+    P.hold('KeyW', 1); P.hold('KeyS', 0); P.hold('KeyA', a > 0.08); P.hold('KeyD', a < -0.08);
+    return;
+  }
+  // Good play: slow to 2.5 m/s from 45m out (under the 5 m/s red-run speed), stop 7m short of the
+  // line and hold still 0.8s — repeat at every light, green included.
+  const D = Math.hypot(t.x - p.x, t.z - p.z);
+  P.drive(t, D < 45 ? 2.5 : 9.5, 7);
+};
 })();

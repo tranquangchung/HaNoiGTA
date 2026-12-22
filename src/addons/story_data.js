@@ -15,6 +15,12 @@
 import { CHAPTER as CH2, SPOTS as SPOTS_CH2, TYPES as TYPES_CH2 } from './story_ch2.js';
 import { CHAPTER as CH3, SPOTS as SPOTS_CH3, TYPES as TYPES_CH3 } from './story_ch3.js';
 import { CHAPTER as CH4, SPOTS as SPOTS_CH4, TYPES as TYPES_CH4 } from './story_ch4.js';
+import { CHAPTER as CH5, SPOTS as SPOTS_CH5, TYPES as TYPES_CH5 } from './story_ch5.js';
+import { CHAPTER as CH6, SPOTS as SPOTS_CH6, TYPES as TYPES_CH6 } from './story_ch6.js';
+import { CHAPTER as CH7, SPOTS as SPOTS_CH7, TYPES as TYPES_CH7 } from './story_ch7.js';
+import { CHAPTER as CH8, SPOTS as SPOTS_CH8, TYPES as TYPES_CH8 } from './story_ch8.js';
+import { CHAPTER as CH9, SPOTS as SPOTS_CH9, TYPES as TYPES_CH9 } from './story_ch9.js';
+import { CHAPTER as CH10, SPOTS as SPOTS_CH10, TYPES as TYPES_CH10 } from './story_ch10.js';
 
 // ---- Mở đầu: phòng giam (nguyên văn) ----
 export const INTRO = {
@@ -51,14 +57,17 @@ const CH1 = {
       },
       intro: [
         { sp: 'Cô Tư', vi: 'Minh! Ba ổ bánh mì nóng đây. Giao cho ba khách trong phố cổ.' },
-        { sp: 'Cô Tư', vi: 'Bánh nguội là khách mất hết khiếu nại đó nghe.' },
-        { sp: 'Minh', vi: 'Dạ, con đi liền!' },
+        { sp: 'Cô Tư', vi: 'Bánh mà nguội là khách trả hàng hết đó.' },
+        { sp: 'Minh', vi: 'Dạ, con giao ngay đây!' },
       ],
       objective: {
         vi: 'Giao 3 ổ bánh mì cho 3 khách ở phố cổ trước khi nguội — thanh "độ nóng" tụt dần theo giờ.',
         en: 'Deliver 3 banh mi to 3 customers in the Old Quarter before they go cold — the heat bar drains.',
       },
-      params: { count: 3, heat0: 100, drain: 1.15, arriveR: 9, arriveSpeed: 6 },
+      // Q5.md item 6 (2026-12-22): drain 1.15 => 87s budget, but the near-optimal
+      // road route (pilot.js autopilot) won at sim 79.25s with ~9% heat left —
+      // impossible for a first-time player. 0.5 => 200s (~2.5x best route).
+      params: { count: 3, heat0: 100, drain: 0.5, arriveR: 9, arriveSpeed: 6 },
       success: [
         { sp: '', vi: 'Ba ổ bánh mì, ba khách, còn nóng hổi. 20k đầu tiên trong đời.' },
       ],
@@ -97,19 +106,19 @@ const CH1 = {
       // mỗi lượt: 3 lựa chọn, đúng một cái ok:true; cái sai thêm điểm vòng xa (runtime tự tính toạ độ)
       choices: [
         [
-          { vi: '"Đi thẳng hướng cầu, chú tài xế lo được."', en: '"Straight toward the bridge, driver knows."', ok: true },
+          { vi: '"Đi thẳng hướng cầu, em lo được anh."', en: '"Straight toward the bridge, leave it to me."', ok: true },
           { vi: '"Đi theo biển một chiều kia chắc tắt hơn!"', en: '"The one-way sign looks shorter!"', detour: 1 },
-          { vi: '"Vòng qua hồ Tây cho rộng đường."', en: '"Loop past West Lake for space."', detour: 2 },
+          { vi: '"Vòng qua hồ Tây cho thoáng đường."', en: '"Loop past West Lake for space."', detour: 2 },
         ],
         [
           { vi: '"OK man, bridge. Very fast!"', en: '"OK man, bridge. Very fast!"', ok: true },
-          { vi: '"Luồn theo con hẻm nhỏ, shortcut nhé."', en: '"Cut through the small lanes, shortcut."', detour: 1 },
-          { vi: '"Đi vòng theo bờ hồ, ngắm cảnh đã."', en: '"Circle the lake, enjoy the view."', detour: 2 },
+          { vi: '"Luồn theo hẻm nhỏ, shortcut nhé."', en: '"Cut through the small lanes, shortcut."', detour: 1 },
+          { vi: '"Đi vòng theo bờ hồ, ngắm cảnh cho đẹp."', en: '"Circle the lake, enjoy the view."', detour: 2 },
         ],
         [
           { vi: '"Gần rồi! Đi thẳng, cây cầu kia là thật."', en: '"Almost! Straight on, that bridge is real."', ok: true },
           { vi: '"Rẽ phải, đây là đường tắt... chắc vậy."', en: '"Turn right, this is the shortcut... probably."', detour: 1 },
-          { vi: '"Dừng đã, chụp lại bản đồ cái đã anh."', en: '"Stop first, let me re-photograph the map."', detour: 2 },
+          { vi: '"Khoan đã anh, cho em chụp lại bản đồ cái."', en: '"Stop first, let me re-photograph the map."', detour: 2 },
         ],
       ],
       success: [
@@ -139,7 +148,7 @@ const CH1 = {
       },
       intro: [
         { sp: 'Ông Tài', vi: 'Kẽ giữa hai chiếc xe máy này — đỗ vừa vào là tài.' },
-        { sp: 'Ông Tài', vi: 'Nhưng chạm phải xe nào thì cõng tiền bồi thường đó... à nhầm, tiền phạt đó.' },
+        { sp: 'Ông Tài', vi: 'Nhưng chạm phải xe nào thì đền tiền đó... à nhầm, tiền phạt đó.' },
         { sp: 'Minh', vi: 'Chắc... dễ mà anh?' },
       ],
       objective: {
@@ -181,7 +190,7 @@ const CH1 = {
         spot: 'hangda',
       },
       intro: [
-        { sp: 'Chú bảo vệ', vi: 'Nhóc, tài xế thực thụ là dừng đúng vạch khi đèn đỏ.' },
+        { sp: 'Chú bảo vệ', vi: 'Nhóc, muốn là dân chuyên thì dừng đúng vạch khi đèn đỏ.' },
         { sp: 'Chú bảo vệ', vi: 'Năm ngã tư quanh Hàng Da. Đèn đỏ mà cứ lao là gặp chuyện với CSGT đó.' },
       ],
       objective: {
@@ -239,10 +248,10 @@ const CH1 = {
       },
       // 5 khách + tính cách (thứ tự = thứ tự chuỗi)
       quirks: [
-        { key: 'sick', name: 'Cô gái say xe', vi: 'Đi nhẹ chân thôi, em say xe dữ lắm!', en: 'Drive gently, I get very motion-sick!' },
-        { key: 'late', name: 'Anh khách trễ giờ', vi: 'Nhanh giúp em, trễ cuộc họp mất!', en: 'Hurry, I will miss my meeting!' },
+        { key: 'sick', name: 'Cô gái say xe', vi: 'Đi nhẹ chân thôi, em say xe lắm đó!', en: 'Drive gently, I get motion-sick!' },
+        { key: 'late', name: 'Anh khách trễ giờ', vi: 'Nhanh giúp em, kẻo trễ họp mất!', en: 'Hurry, I will miss my meeting!' },
         { key: 'tea', name: 'Chị khách trà sữa', vi: 'Tới nơi rồi ghé mua giúp em ly trà sữa nhé!', en: 'After the drop, grab me a milk tea!' },
-        { key: 'chatty', name: 'Bác khách nói nhiều', vi: 'À mà hồi thời bao cấp cái chỗ này biết bao là kỷ niệm...', en: 'Back in the subsidy era, oh the memories...' },
+        { key: 'chatty', name: 'Bác khách nói nhiều', vi: 'À mà hồi thời bao cấp, chỗ này biết bao nhiêu kỷ niệm...', en: 'Back in the subsidy era, oh the memories...' },
         { key: 'mystery', name: 'Người đàn ông kính đen', vi: '(im lặng)', en: '(silent)' },
       ],
       // khách cuối — nguyên văn
@@ -266,7 +275,7 @@ const CH1 = {
   ],
 };
 
-export const CHAPTERS = [CH1, CH2, CH3, CH4];
+export const CHAPTERS = [CH1, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9, CH10];
 
 // ---- registry hợp nhất các chương (story.js đọc, không import chương trực tiếp) ----
 // Mỗi chương là file story_chN.js xuất đúng 3 tên: CHAPTER, SPOTS, TYPES (giao ước CHUNG.md).
@@ -275,5 +284,5 @@ export const CHAPTERS = [CH1, CH2, CH3, CH4];
 //   2) CHAPTERS = [CH1, ..., CHN]
 //   3) gộp SPOTS_N/ TYPES_N vào hai registry bên dưới
 // Tên spot và tên type phải duy nhất toàn game; type bắt buộc tiền tố `chN_`.
-export const SPOTS = { ...SPOTS_CH2, ...SPOTS_CH3, ...SPOTS_CH4 };
-export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4 };
+export const SPOTS = { ...SPOTS_CH2, ...SPOTS_CH3, ...SPOTS_CH4, ...SPOTS_CH5, ...SPOTS_CH6, ...SPOTS_CH7, ...SPOTS_CH8, ...SPOTS_CH9, ...SPOTS_CH10 };
+export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH6, ...TYPES_CH7, ...TYPES_CH8, ...TYPES_CH9, ...TYPES_CH10 };

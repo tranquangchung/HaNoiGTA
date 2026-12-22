@@ -139,9 +139,12 @@ export function create(ctx) {
   // ---------- instanced meshes ----------
   const group = new THREE.Group(); group.name = 'roofs';
   const meshes = [];
-  function build(list, geo, mat, cast, yIsBase) {
-    if (!list.length) return;
-    list.sort((a, b) => a.r - b.r);                     // rank order: quality = prefix
+  // perf: big roof batches are split into 512 m XZ cells so the frustum culler
+  // can reject whole blocks (the city-wide sphere used to keep every instance
+  // in main + shadow + AO). Rank order is preserved inside each cell, so the
+  // per-cell quality prefix stays statistically identical to the global one.
+  const ROOF_CELL = 512;
+  function addRoofMesh(list, geo, mat, cast, yIsBase, suffix) {
     const m = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((o, i) => {
       _e.set(0, o.ry, 0); _q.setFromEuler(_e);
@@ -152,7 +155,21 @@ export function create(ctx) {
     m.computeBoundingSphere();
     m.receiveShadow = true; m.castShadow = false;
     m.userData.cast = cast; m.userData.full = list.length;
+    m.name = 'roof' + suffix;
     group.add(m); meshes.push(m);
+  }
+  function build(list, geo, mat, cast, yIsBase) {
+    if (!list.length) return;
+    list.sort((a, b) => a.r - b.r);                     // rank order: quality = prefix
+    if (list.length < 512) { addRoofMesh(list, geo, mat, cast, yIsBase, ''); return; }
+    const cells = new Map();
+    for (const o of list) {
+      const k = ((o.x / ROOF_CELL) | 0) + ',' + ((o.z / ROOF_CELL) | 0);
+      let b = cells.get(k);
+      if (!b) cells.set(k, b = []);
+      b.push(o);
+    }
+    for (const [k, b] of cells) addRoofMesh(b, geo, mat, cast, yIsBase, '#' + k);
   }
   build(L.solar, solarGeo, matV, true, false);
   build(L.ant, antGeo, matV, false, false);

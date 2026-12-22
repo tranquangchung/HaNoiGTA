@@ -347,9 +347,141 @@ try {
     api.debug.reset();
   });
 
+  // ================= T11: K.hoso(vi, en, kind) — kind mặc định 'story' =================
+  test('T11 K.hoso: thiếu kind → "story"; kind hợp lệ → đúng kind; kind rỗng → "story"', () => {
+    api.debug.reset();
+    ctx.hoso.recs.length = 0;
+    TYPES.zzz_hoso = { init(st, def, spot, K) { K.hoso('vi A', 'en A'); K.hoso('vi B', 'en B', 'drunk'); K.hoso('vi C', 'en C', ''); }, end() {} };
+    const ch = { id: 96, title: 'F', quote: 'q', missions: [fakeMission('zzz_hoso', 'zzz_hoso', 'hangbo')] };
+    CHAPTERS.push(ch);
+    assert.strictEqual(api.debug.start('zzz_hoso'), true);
+    assert.deepStrictEqual(ctx.hoso.recs.map((r) => r.sec), ['story', 'drunk', 'story'], 'kind rỗng/thiếu → mặc định "story"');
+    assert.strictEqual(ctx.hoso.recs[1].vi, 'vi B');
+    assert.strictEqual(api.debug.fail(), true);
+    assert.strictEqual(info().phase, 'idle');
+    delete TYPES.zzz_hoso;
+    CHAPTERS.pop();
+    api.debug.reset();
+  });
+
+  // ================= T12: K.succeed(pre, opts) — ghi đè captions/who/success/joke =================
+  test('T12 K.succeed opts: captions/who/success/joke ghi đè req Phây + thoại; opts sai → fallback def', () => {
+    api.debug.reset();
+    const caps3 = [{ text: 'D1', comments: [] }, { text: 'D2', comments: [] }, { text: 'D3', comments: [] }];
+    TYPES.zzz_ovr = {
+      init() {},
+      tick(h, st, def, K) {
+        st.n = (st.n || 0) + 1;
+        if (st.n === 1) K.succeed(null, {
+          success: [{ sp: '', vi: 'OPT_SUC' }], joke: 'OPT_JOKE',
+          captions: [{ text: 'OPT_CAP', comments: [] }],
+          who: { name: 'Béo', av: '🍔', col: '#ff99aa' },
+        });
+      },
+      end() {},
+    };
+    TYPES.zzz_ovr2 = {
+      init() {},
+      tick(h, st, def, K) {
+        st.n = (st.n || 0) + 1;
+        if (st.n === 1) K.succeed(null, { captions: [], who: null, success: null, joke: 42 });
+      },
+      end() {},
+    };
+    const ch = {
+      id: 95, title: 'F', quote: 'q', missions: [
+        fakeMission('zzz_ovr', 'zzz_ovr', 'hangbo', { success: [{ sp: '', vi: 'DEF_SUC' }], joke: 'DEF_JOKE', captions: caps3 }),
+        fakeMission('zzz_ovr2', 'zzz_ovr2', 'hangbo', { success: [{ sp: '', vi: 'DEF_SUC2' }], joke: 'DEF_JOKE2', captions: caps3 }),
+      ],
+    };
+    CHAPTERS.push(ch);
+    // (a) opts đầy đủ →everything ghi đè
+    assert.strictEqual(api.debug.start('zzz_ovr'), true);
+    api.update(0.05);
+    assert.strictEqual(info().phase, 'post');
+    assert.strictEqual(lastPost().captions.length, 1, 'captions ghi đè phải đi vào req Phây');
+    assert.strictEqual(lastPost().captions[0].text, 'OPT_CAP');
+    assert.ok(lastPost().who && lastPost().who.name === 'Béo', 'who phải đi theo req Phây');
+    finishPost();   // onDone → finish() → openTalk (headless chạy thẳng after) → idle
+    assert.strictEqual(info().phase, 'idle');
+    const t = info().lastTalk || '';
+    assert.ok(t.indexOf('OPT_SUC') >= 0 && t.indexOf('OPT_JOKE') >= 0, 'thoại thắng dùng success/joke ghi đè');
+    assert.ok(t.indexOf('DEF_SUC') < 0 && t.indexOf('DEF_JOKE') < 0, 'không được dùng thoại mặc định của def');
+    // (b) opts rỗng/sai kiểu → fallback về def
+    assert.strictEqual(api.debug.start('zzz_ovr2'), true);
+    api.update(0.05);
+    assert.strictEqual(lastPost().captions.length, 3, 'captions rỗng → dùng captions của def');
+    assert.strictEqual(lastPost().who, undefined, 'who null → không đặt khóa who vào req');
+    finishPost();
+    assert.strictEqual(info().phase, 'idle');
+    const t2 = info().lastTalk || '';
+    assert.ok(t2.indexOf('DEF_SUC2') >= 0 && t2.indexOf('DEF_JOKE2') >= 0, 'thoại mặc định của def phải chạy');
+    delete TYPES.zzz_ovr; delete TYPES.zzz_ovr2;
+    CHAPTERS.pop();
+    api.debug.reset();
+  });
+
+  // ================= T13: wiring kết — đủ 10 chương + hết nhiệm vụ → storyEnding.run 1 lần =================
+  test('T13 kết: 10 chương + nextMission()=null → run đúng 1 lần (save.ending); 5 chương → không bao giờ', () => {
+    api.debug.reset();
+    const runs = { n: 0, last: null };
+    ctx.storyEnding = { run(a) { runs.n++; runs.last = a; } };
+    const realIds = [];
+    for (const c of CHAPTERS) for (const m of c.missions) realIds.push(m.id);
+    assert.ok(realIds.length >= 5, 'cần nhiệm vụ thật để mô phỏng save');
+    // mô phỏng "chưa đủ 10 chương": nếu đã đăng ký >=9 chương thật (sau khi merge base
+    // đủ 10 chương/50 nhiệm vụ) thì tạm cắt về 8 — phía dưới sẽ đẩy lên chương 9 rỗng +
+    // chương 10 có nhiệm vụ cuối giả. Các chương thật bị cắt được trả lại khi dọn, và done
+    // chứa id nhiệm vụ của chương bị cắt là vô hại (reconcileDone giữ id lạ).
+    const trimmed = CHAPTERS.length > 8 ? CHAPTERS.splice(8) : [];
+    const baseLen = CHAPTERS.length;   // số chương thật giữ lại cho mô phỏng
+    assert.ok(baseLen <= 8, 'mô phỏng T13 cần tối đa 8 chương thật (đã cắt phần thừa)');
+    // nhiệm vụ cuối "giả" để thắng — không phụ thuộc init của nhiệm vụ thật
+    TYPES.zzz_end = { init() {}, end() {} };
+    const fakes = [];
+    for (let i = baseLen + 1; i <= 9; i++) fakes.push({ id: i, title: 'Fake ' + i, quote: 'q', missions: [] });
+    const ch10 = { id: 10, title: 'Fake 10', quote: 'q', missions: [fakeMission('zzz_end', 'zzz_end', 'hangbo')] };
+    // (a) chưa đủ 10 chương: save xong hết nhiệm vụ thật → không chạy kết kể cả khi update
+    api.debug.load({ introSeen: true, done: realIds.slice() });
+    api.update(0.05);
+    assert.strictEqual(runs.n, 0, baseLen + ' chương (<10) thì không bao giờ kích hoạt kết');
+    assert.strictEqual(info().ending, false);
+    // (b) đủ 10 chương (chương thật + chương rỗng + 1 có nhiệm vụ cuối), xong nhiệm vụ cuối → run 1 lần
+    CHAPTERS.push(...fakes, ch10);
+    assert.strictEqual(CHAPTERS.length, 10);
+    assert.strictEqual(info().next, 'zzz_end', 'nhiệm vụ kế tiếp phải là nhiệm vụ cuối cùng');
+    assert.strictEqual(api.debug.complete('zzz_end'), true);
+    assert.strictEqual(info().phase, 'post');
+    finishPost();   // headless: after() chạy ngay → maybeEnding
+    assert.strictEqual(info().phase, 'idle');
+    assert.strictEqual(runs.n, 1, 'đủ 10 chương + hết nhiệm vụ → storyEnding.run đúng 1 lần');
+    assert.ok(runs.last && runs.last.ctx === ctx && typeof runs.last.persist === 'function', 'run nhận {ctx, save, persist}');
+    assert.strictEqual(info().ending, true, 'save.ending phải được ghi (nhớ để không chạy lại)');
+    // (c) không chạy lần 2 dù update tiếp (lưới an toàn sees save.ending)
+    api.update(0.05);
+    assert.strictEqual(runs.n, 1, 'save.ending đã ghi → không chạy lại');
+    // (d) baseLen+1 chương (< 10): thắng nốt nhiệm vụ cuối → vẫn không chạy, không ghi cờ
+    CHAPTERS.splice(baseLen);   // bỏ hết chương giả đã push → chỉ còn các chương thật
+    CHAPTERS.push({ id: baseLen + 1, title: 'Fake ' + (baseLen + 1), quote: 'q', missions: [fakeMission('zzz_end2', 'zzz_end', 'hangbo')] });
+    api.debug.load({ introSeen: true, done: realIds.slice() });
+    assert.strictEqual(CHAPTERS.length, baseLen + 1);
+    assert.strictEqual(info().next, 'zzz_end2');
+    assert.strictEqual(api.debug.complete('zzz_end2'), true);
+    finishPost();
+    assert.strictEqual(runs.n, 1, (baseLen + 1) + ' chương < 10 → thắng hết cũng không được chạy kết');
+    assert.strictEqual(info().ending, false, 'kết không chạy thì save.ending không được ghi');
+    // dọn: bỏ chương giả rồi trả lại các chương thật đã cắt tạm
+    CHAPTERS.splice(CHAPTERS.length - 1, 1);
+    CHAPTERS.push(...trimmed);
+    delete TYPES.zzz_end;
+    delete ctx.storyEnding;
+    api.debug.reset();
+  });
+
   // ================= T7: save cũ — phần localStorage không test được headless =================
   console.log('SKIP  T7 đường đọc localStorage lúc create() (save cũ thật): cần DOM — chưa chạy (logic đã phủ qua debug.load)');
   console.log('SKIP  T4 panelTick/hud vẽ + intro nhà tù + hộp thoại/choice DOM: chưa chạy (cần trình duyệt)');
+  console.log('SKIP  T13b ending THẬT (story_ending.js + đủ 10 chương): chưa chạy headless — cần trình duyệt; khung đã test với chương giả');
 
   // ---- tổng kết ----
   console.log('---');

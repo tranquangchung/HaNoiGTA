@@ -14,6 +14,18 @@ const KEY = 'KeyQ';
 const SAVE_KEY = 'hanoi36_story'; // riêng — không đụng hanoi36_save của 40_missions.js
 const hasDom = typeof document !== 'undefined';
 
+// LOI #19 R4: mission/chapter titles carry emoji (📒 in ch1m4/ch4m19, and other
+// chapters too) that render as tofu boxes "▯" on fonts without an emoji glyph —
+// "Gặp Tùng ở Hồ Tây ▯" (ch7m31 panel, R4 shots ch7m31_1/2). Strip symbol
+// codepoints from DISPLAYED titles only; the data strings stay untouched.
+// Ranges: pictographs/symbols/dingbats/arrows+math (2190–2BFF), emoji blocks
+// (1F000–1FAFF, covers flags), variation selector, ZWJ, keycap. Vietnamese
+// letters and punctuation (– — ' ' · ₫) are all outside these ranges.
+const EMOJI_RE = /[\u{1F000}-\u{1FAFF}\u{2190}-\u{2BFF}\u{FE0F}\u{200D}\u{20E3}]/gu;
+function plainTitle(s) {
+  return String(s == null ? '' : s).replace(EMOJI_RE, '').replace(/[ \t]{2,}/g, ' ').trim();
+}
+
 // Save cũ {introSeen, done} hoặc save bất kỳ: chương nào ĐÃ có nhiệm vụ hoàn thành thì
 // coi như đã hiện thẻ của chương đó — mở lại game không hiện lại thẻ chương cũ. Kết hợp
 // start(): save đã xong Chương 1 khi mở lại → maybeCard hiện thẻ Chương 2; save đang dở
@@ -82,7 +94,7 @@ export function create(ctx) {
   };
   const onScooter = () => { const s = pst(); return !s.onFoot && !!s.vehicle; };
   const dist = (x, z) => Math.hypot(px() - x, pz() - z);
-  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  const toast = (vi, en, col, opts) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col, opts); };
 
   // ---------------- giải quyết địa danh lúc chạy ----------------
   // Thứ tự: city.pois (có cả ?map=osm) → LAYOUT → snap nút đường gần nhất.
@@ -253,6 +265,7 @@ export function create(ctx) {
   // (cao hơn #sh-mission ở bottom:16px), intro/card phủ toàn màn hình. Không đụng HUD chính.
   const el = {};
   let domBuilt = false;
+  let cueT = 0, cueMax = 0; // K.cue: đồng hồ hiệu lệnh nhịp
   // ready: start() đã chạy. update() dùng cờ này thay domBuilt để smoke test headless
   // (không DOM) vẫn step được nhiệm vụ; trong game thật hành vi y hệt domBuilt.
   let ready = false;
@@ -268,7 +281,12 @@ export function create(ctx) {
     domBuilt = true;
     const st = document.createElement('style');
     st.textContent = [
-      '#st-panel{position:absolute;left:12px;bottom:16px;max-width:320px;z-index:21;',
+      // item 3 (2026-12-22): z-index 21 -> 46 and appended to <body> (see
+      // buildDom) so the radio station card (fixed bottom-left, z-index 45)
+      // never covers the panel — the story panel IS the one objective board
+      // while a mission runs; it must stay readable. #ui is a fixed-position
+      // stacking context: a z-index inside it loses to the card regardless.
+      '#st-panel{position:fixed;left:12px;bottom:16px;max-width:320px;z-index:46;',
       '  padding:9px 13px 10px;border-radius:11px;background:rgba(10,12,20,.82);',
       '  border:1px solid rgba(255,209,102,.4);color:#fff;font:500 12.5px system-ui;pointer-events:none;display:none}',
       '@media (pointer:coarse){#st-panel{bottom:176px}}',
@@ -312,11 +330,18 @@ export function create(ctx) {
       '  text-shadow:0 3px 0 #a8322a,0 8px 26px rgba(255,77,109,.4)}',
       '#st-c-qu{margin-top:16px;font:600 italic 16px system-ui;color:#dfe6f2;max-width:560px;line-height:1.5}',
       '#st-c-hint{margin-top:30px;font:600 12px system-ui;color:#8b93a5}',
+      // hiệu lệnh nhịp game cỡ lớn giữa màn hình (K.cue) — chữ nhỏ ở góc không đủ thấy nhịp
+      '#st-cue{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);z-index:24;display:none;',
+      '  pointer-events:none;text-align:center;font:900 clamp(30px,6vw,64px) system-ui;letter-spacing:2px;',
+      '  text-shadow:0 2px 0 rgba(0,0,0,.85),0 0 28px currentColor}',
+      '#st-cue small{display:block;font:800 clamp(12px,1.6vw,17px) system-ui;letter-spacing:4px;opacity:.82;margin-top:6px}',
     ].join('\n');
     document.head.appendChild(st);
     const root = document.getElementById('ui') || document.body;
-    // panel nhiệm vụ (dưới-trái)
-    el.panel = elH('div', null, root); el.panel.id = 'st-panel';
+    // panel nhiệm vụ (dưới-trái) — on <body>, not #ui: item 3 (2026-12-22),
+    // the panel must compete with the radio card (z 45) in the root stacking
+    // context, which a child of #ui can never do.
+    el.panel = elH('div', null, document.body); el.panel.id = 'st-panel';
     el.pTitle = elH('div', null, el.panel, ''); el.pTitle.id = 'st-p-title';
     el.pObj = elH('div', null, el.panel, ''); el.pObj.id = 'st-p-obj';
     el.pProg = elH('div', null, el.panel, ''); el.pProg.id = 'st-p-prog';
@@ -351,6 +376,8 @@ export function create(ctx) {
     el.cQu = elH('div', null, el.card, ''); el.cQu.id = 'st-c-qu';
     elH('div', null, el.card, 'Enter ▸').id = 'st-c-hint';
     el.card.addEventListener('click', () => closeCard());
+    // hiệu lệnh nhịp (K.cue): chữ lớn giữa màn hình, tự ẩn khi hết giờ hoặc nhiệm vụ kết
+    el.cue = elH('div', null, root); el.cue.id = 'st-cue';
   }
 
   // ---------------- intro nhà tù (lần đầu started) ----------------
@@ -418,7 +445,7 @@ export function create(ctx) {
       phase = 'idle';
       return;
     }
-    el.cTi.textContent = ch.title;
+    el.cTi.textContent = plainTitle(ch.title);
     el.cQu.textContent = '“' + ch.quote + '”';
     el.card.style.display = 'flex';
     el.card.style.opacity = '1';
@@ -436,8 +463,12 @@ export function create(ctx) {
   // ---------------- hộp thoại (giver / nhiệm vụ / lựa chọn) ----------------
   // dlg = { lines, i, chars, full, choices, onDone, after, closable, wasPaused }
   let dlg = null;
+  // lần thoại cuối cùng đã mở (bản sao nông) — để smoke test headless đọc được
+  // nội dung thoại thắng/thua (debug.info().lastTalk), không đụng đường render.
+  let lastTalk = null;
   function openTalk(lines, opts) {
     opts = opts || {};
+    lastTalk = Array.isArray(lines) ? lines.slice() : [];
     if (!hasDom) { // headless: chạy thẳng callback
       if (opts.after) opts.after();
       return;
@@ -544,6 +575,17 @@ export function create(ctx) {
       el.prompt.innerHTML = '<b>[Q]</b> Nói chuyện — ' + esc(g.name) +
         '<small>' + esc(ctx.state && ctx.state.lang === 'en' ? g.where.en : g.where.vi) + '</small>';
       el.prompt.style.display = 'block';
+    } else if (onScooter() && !pDead() && d < 15 && pSpd() < 2) {
+      // fix(v1-ux Q5-1): trước đây prompt chỉ hiện khi đi bộ (onFoot), nên người chơi
+      // đang cưỡi xe cạnh người phát nhiệm vụ chẳng thấy gì và không biết phải bấm E
+      // xuống xe để nói chuyện. Giờ: trên xe + gần giver + gần dừng (<2 m/s) →
+      // prompt "[E] Xuống xe để nói chuyện". nearGiverNow vẫn false nên phím Q
+      // vẫn thuộc về radio.js (chuyển đài khi đang lái xe) như cũ.
+      const g = giverDef.giver;
+      const en = !!(ctx.state && ctx.state.lang === 'en');
+      el.prompt.innerHTML = '<b>[E]</b> ' + (en ? 'Dismount to talk — ' : 'Xuống xe để nói chuyện — ') +
+        esc(g.name) + '<small>' + esc(en ? g.where.en : g.where.vi) + '</small>';
+      el.prompt.style.display = 'block';
     } else el.prompt.style.display = 'none';
   }
   function talkToGiver() {
@@ -561,9 +603,15 @@ export function create(ctx) {
     if (!giverDef || !giverDef.giver) return '';
     const g = giverDef.giver;
     const en = !!(ctx.state && ctx.state.lang === 'en');
-    return (en ? g.objEn : g.objVi) ||
+    let line = (en ? g.objEn : g.objVi) ||
       ((en ? 'Find ' : 'Tìm ') + g.name + ' — ' + (en ? g.where.en : g.where.vi) +
         (en ? ' (Q to talk)' : ' (Q để nói chuyện)'));
+    // fix(v1-ux Q5-1): khi đang cưỡi xe, dòng mục tiêu phải nhắc cả cách xuống xe
+    // (trước chỉ ghi "(Q để nói chuyện)" — Q không hoạt động khi đang lái).
+    if (onScooter() && dist(giverSpot ? giverSpot.x : 1e9, giverSpot ? giverSpot.z : 1e9) < 60) {
+      line += en ? ' · on bike: press E to dismount' : ' · đang trên xe: bấm E xuống xe';
+    }
+    return line;
   }
   // khoảng cách tới nút đường gần nhất (0 nếu đồ thị không có → không chặn đặt chỗ)
   function roadDist(x, z) {
@@ -701,13 +749,66 @@ export function create(ctx) {
     return { x, z };
   }
   const lerpPt = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+  // item 15 (2026-12-22): waypoints must sit on a road the player can actually
+  // drive to. A raw lerp/detour midpoint can land in the river, inside a block
+  // or on an unreachable stretch. Snap the ideal point to the closest point of
+  // a road edge in the drivable component containing the origin node — edges
+  // include the bridges, so both river banks share one component.
+  let wpGraph = null, wpGraphFor = null;
+  function roadAdj() {
+    const R = ctx.city && ctx.city.roads;
+    if (!R || !R.nodes || !R.nodes.length) return null;
+    if (wpGraphFor === R) return wpGraph;
+    const idx = new Map();
+    const adj = R.nodes.map((n, i) => { idx.set(n, i); return []; });
+    for (const e of R.edges) { if (adj[e.a] && adj[e.b]) { adj[e.a].push(e.b); adj[e.b].push(e.a); } }
+    wpGraph = { adj, idx };
+    wpGraphFor = R;
+    return wpGraph;
+  }
+  function roadWaypoint(from, ideal) {
+    const R = ctx.city && ctx.city.roads;
+    const G = roadAdj();
+    if (!R || !G) return snapPoint(ideal.x, ideal.z);
+    try {
+      const nr = R.nearest(from.x, from.z);
+      const s = nr && nr.node ? G.idx.get(nr.node) : null;
+      if (s == null) return snapPoint(ideal.x, ideal.z);
+      const seen = new Uint8Array(R.nodes.length);
+      const stack = [s]; seen[s] = 1;
+      while (stack.length) {
+        const u = stack.pop();
+        const list = G.adj[u];
+        for (let i = 0; i < list.length; i++) { const v = list[i]; if (!seen[v]) { seen[v] = 1; stack.push(v); } }
+      }
+      let bp = null, bd = Infinity;
+      for (let i = 0; i < R.edges.length; i++) {
+        const e = R.edges[i];
+        if (!seen[e.a] || !seen[e.b]) continue;
+        const na = R.nodes[e.a], nb = R.nodes[e.b];
+        const dx = nb.x - na.x, dz = nb.z - na.z;
+        const L2 = dx * dx + dz * dz || 1;
+        let t = ((ideal.x - na.x) * dx + (ideal.z - na.z) * dz) / L2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const px = na.x + dx * t, pz = na.z + dz * t;
+        const d = (px - ideal.x) * (px - ideal.x) + (pz - ideal.z) * (pz - ideal.z);
+        if (d < bd) { bd = d; bp = { x: px, z: pz }; }
+      }
+      if (bp) {
+        let y = 0;
+        try { if (ctx.city.groundY) y = ctx.city.groundY(bp.x, bp.z) || 0; } catch (e) { y = 0; }
+        return { x: bp.x, z: bp.z, y };
+      }
+    } catch (e) { /* graph unusable — keep the old behaviour */ }
+    return snapPoint(ideal.x, ideal.z);
+  }
   function detourPoint(from, to, k) {
     const dx = to.x - from.x, dz = to.z - from.z;
     const len = Math.hypot(dx, dz) || 1;
     const mx = from.x + dx * 0.5, mz = from.z + dz * 0.5;
     const s = (k === 1 ? 1 : -1) * (k === 1 ? 150 : 210);
     const d = dryPoint(mx + (-dz / len) * s, mz + (dx / len) * s);
-    return snapPoint(d.x, d.z);
+    return roadWaypoint(from, d);
   }
 
   // ---------------- K — bộ đồ nghề giao cho chương (đúng danh sách trong CHUNG.md) ----------------
@@ -724,12 +825,20 @@ export function create(ctx) {
     addProp, dropProp,
     makeNpc, makeParkedScooter, makePoliceCar,
     setBeacon,
+    // K.cue: hiệu lệnh nhịp cỡ lớn giữa màn hình (vi, en, màu, giây). Headless: no-op.
+    cue: (vi, en, col, secs) => cueShow(vi, en, col, secs),
     talk: (lines, opts) => openTalk(lines, opts),
     addMoney: (n) => addMoneyGuard(n),
-    hoso: (vi, en) => {
-      try { if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('story', vi, en); } catch (e) { /* guard */ }
+    // kind: loại hồ sơ anh Phong (bảng kinds trong hoso.js: redlight, wheelie,
+    // streetrace, bust, dog, nails, overload, drunk, ...); mặc định 'story'.
+    hoso: (vi, en, kind) => {
+      try {
+        if (ctx.hoso && ctx.hoso.add) {
+          ctx.hoso.add(typeof kind === 'string' && kind ? kind : 'story', vi, en);
+        }
+      } catch (e) { /* guard */ }
     },
-    succeed: (pre) => succeed(pre),
+    succeed: (pre, opts) => succeed(pre, opts),
     fail: () => failMission(),
     isActive: () => !!cur,
     save, persist,
@@ -761,7 +870,7 @@ export function create(ctx) {
     else if (def.type === 'redline5') initRedline(st, def, spot);
     else if (def.type === 'taxi_chain5') initChain(st, def, spot);
     else { toast('Loại nhiệm vụ chưa hỗ trợ', 'Unsupported mission type', '#ff4d6d'); failToIdle(); return; }
-    if (cur) toast('Nhiệm vụ: ' + def.title, 'Mission: ' + def.title, '#ffd166');
+    if (cur) toast('Nhiệm vụ: ' + plainTitle(def.title), 'Mission: ' + plainTitle(def.title), '#ffd166');
   }
 
   // ---- 1. bread: giao 3 bánh mì, thanh độ nóng tụt ----
@@ -789,7 +898,11 @@ export function create(ctx) {
   function updateTaxiBeacon() {
     if (!cur || cur.def.type !== 'taxi_map') return;
     const st = cur.st;
-    const list = [{ x: st.dest.x, z: st.dest.z, color: KIT.uiGold, h: 30 }];
+    // item 19: the gold goal only shows on the final leg. Before that the single
+    // objective is the green pickup point or the cyan waypoint — charging at the
+    // bridge while John's turn points are still unpassed did nothing at all.
+    const list = [];
+    if (st.final) list.push({ x: st.dest.x, z: st.dest.z, color: KIT.uiGold, h: 30 });
     if (st.pickPhase) list.push({ x: st.pick.x, z: st.pick.z, color: 0x8aff6a, h: 14 });
     else if (st.waypoint && !st.final) list.push({ x: st.waypoint.x, z: st.waypoint.z, color: 0x38e1ff, h: 18 });
     setBeacon(list);
@@ -798,23 +911,27 @@ export function create(ctx) {
     if (!cur || cur.def.type !== 'taxi_map') return;
     const st = cur.st;
     const opts = (cur.def.choices && cur.def.choices[st.leg]) || [];
+    const onPick = (c) => {
+      if (!cur || cur.def.type !== 'taxi_map') return;
+      const s2 = cur.st;
+      const from = { x: px(), z: pz() };
+      if (c && c.ok) {
+        // item 15 (2026-12-22): raw lerp could drop the point off-road — snap it
+        s2.waypoint = roadWaypoint(from, lerpPt(from, s2.dest, 0.55));
+        toast('John: "Yes yes — this way!"', 'John: "Yes yes — this way!"', '#8aff6a');
+      } else {
+        s2.waypoint = detourPoint(from, s2.dest, (c && c.detour) || 1);
+        toast(cur.def.params.wrongToast || 'Đường xa thêm... John vẫn tự tin chỉ đường',
+          'A longer way... John still navigates with confidence', '#ff4d6d');
+      }
+      s2.pickPhase = false;
+      updateTaxiBeacon();
+    };
+    // headless (city test): openTalk không hiện hộp thoại — theo đúng chuẩn ch3 (:288)
+    // truyền `after` để tự trả lời (đường mặc định => waypoint vòng), ch1m2 không kẹt.
+    // Trong DOM after không bao giờ fired: hộp bắt buộc chỉ đóng qua pickChoice (silent).
     openTalk([{ sp: 'John', vi: 'John trải tấm bản đồ giấy 1998 ra, chỉ tay: "Where we go now, driver?"' }], {
-      choices: opts,
-      onPick: (c) => {
-        if (!cur || cur.def.type !== 'taxi_map') return;
-        const s2 = cur.st;
-        const from = { x: px(), z: pz() };
-        if (c && c.ok) {
-          s2.waypoint = lerpPt(from, s2.dest, 0.55);
-          toast('John: "Yes yes — this way!"', 'John: "Yes yes — this way!"', '#8aff6a');
-        } else {
-          s2.waypoint = detourPoint(from, s2.dest, (c && c.detour) || 1);
-          toast(cur.def.params.wrongToast || 'Đường xa thêm... John vẫn tự tin chỉ đường',
-            'A longer way... John still navigates with confidence', '#ff4d6d');
-        }
-        s2.pickPhase = false;
-        updateTaxiBeacon();
-      },
+      choices: opts, onPick, after: () => onPick(null, 0),
     });
   }
 
@@ -962,11 +1079,36 @@ export function create(ctx) {
     return st.drops[st.idx];
   }
 
+  // ---- kết thúc game (KÍCH_BAN_50.md "Kết — Phòng giam") ----
+  // Thắng nhiệm vụ CUỐI của chương CUỐI và đủ 10 chương đã đăng ký → chạy
+  // story_ending.js MỘT LẦN (cờ save.ending ghi ngay trước khi chạy để crash
+  // cũng không chạy lại), xong chơi tự do. Ít hơn 10 chương: không bao giờ
+  // kích hoạt — truyện còn viết dở, không được cắt giữa chương.
+  function maybeEnding() {
+    if (save.ending) return;
+    if (CHAPTERS.length !== 10) return;
+    if (nextMission()) return;
+    save.ending = true;
+    persist();
+    try {
+      if (ctx.storyEnding && typeof ctx.storyEnding.run === 'function') {
+        ctx.storyEnding.run({ ctx, save, persist });
+      }
+    } catch (e) { /* kết lỗi không bao giờ được chặn chơi tự do */ }
+  }
+
   // ---- thành công / thất bại ----
   // pre: thoại chen vào trước (ví dụ gag "không ra được xe" của nhiệm vụ đỗ xe)
-  function succeed(pre) {
+  // opts (tùy chọn, chương tự chọn): { captions, who, success, joke } — ghi đè
+  // caption Phây, người đăng bài (nhiệm vụ 47 Béo lén đăng, 50 anh Phong đăng hộ),
+  // thoại thắng và joke theo lựa chọn của người chơi (nhiệm vụ 25 có 3 bộ riêng).
+  function succeed(pre, opts) {
     if (!cur || phase === 'post') return;
     const def = cur.def;
+    const o = (opts && typeof opts === 'object') ? opts : {};
+    const success = (Array.isArray(o.success) && o.success.length) ? o.success : def.success;
+    const joke = (typeof o.joke === 'string' && o.joke) ? o.joke : def.joke;
+    const captions = (Array.isArray(o.captions) && o.captions.length) ? o.captions : def.captions;
     phase = 'post';
     cleanupMission();
     cur = null;
@@ -983,10 +1125,10 @@ export function create(ctx) {
       }
     }
     const finish = () => {
-      openTalk((pre || []).concat(def.success, [{ sp: '', vi: def.joke }]), {
+      openTalk((pre || []).concat(success, [{ sp: '', vi: joke }]), {
         closable: false,
-        // hết thoại thắng: về idle rồi xét thẻ chương mới (ch1 xong → thẻ chương 2)
-        after: () => { phase = 'idle'; maybeCard(); },
+        // hết thoại thắng: về idle rồi xét kết (đủ 10 chương) / thẻ chương mới
+        after: () => { phase = 'idle'; maybeEnding(); maybeCard(); },
       });
     };
     // Phây (addon song song) — luôn gọi có điều kiện; không có thì tự hiện thoại.
@@ -997,10 +1139,9 @@ export function create(ctx) {
     // đã nhận yêu cầu — khi đó onDone mới gọi finish().
     if (ctx.phay && ctx.phay.post) {
       try {
-        if (ctx.phay.post({
-          id: def.id, title: def.title, photo: null,
-          captions: def.captions, onDone: finish,
-        })) return;
+        const req = { id: def.id, title: def.title, photo: null, captions, onDone: finish };
+        if (o.who && typeof o.who === 'object') req.who = o.who;
+        if (ctx.phay.post(req)) return;
       } catch (e) { /* rơi xuống finish */ }
     }
     finish();
@@ -1034,7 +1175,7 @@ export function create(ctx) {
     if (!cur || cur.def.type !== 'taxi_chain5') return;
     const st = cur.st;
     st.stage = 'pickup';
-    st.over = 0; st.band = 0; st.moved = false; st.tLeg = 0; st.teaDone = false;
+    st.over = 0; st.band = 0; st.moved = false; st.tLeg = 0; st.teaDone = false; st.nagT = 0;
     npcBack(st.idx);
     toast(vi, en || '', '#ff4d6d');
     chainBeacon();
@@ -1110,12 +1251,22 @@ export function create(ctx) {
     if (st.heat <= 0) { st.heat = 0; failMission(); return; }
     const stop = st.stops[st.i];
     if (!stop) return;
-    if (dist(stop.x, stop.z) < P.arriveR && pSpd() < P.arriveSpeed) {
-      st.i++;
-      if (st.i >= st.stops.length) { succeed(); return; }
-      toast('Giao ổ ' + st.i + '/3 xong — bánh còn nóng ' + Math.round(st.heat) + '%',
-        'Delivered ' + st.i + '/3 — heat left ' + Math.round(st.heat) + '%', '#8aff6a');
-      setBeacon([{ x: st.stops[st.i].x, z: st.stops[st.i].z, color: 0xffb347, h: 18 }]);
+    if (dist(stop.x, stop.z) < P.arriveR) {
+      if (pSpd() < P.arriveSpeed) {
+        st.i++;
+        st.nagT = 0;
+        if (st.i >= st.stops.length) { succeed(); return; }
+        toast('Giao ổ ' + st.i + '/3 xong — bánh còn nóng ' + Math.round(st.heat) + '%',
+          'Delivered ' + st.i + '/3 — heat left ' + Math.round(st.heat) + '%', '#8aff6a');
+        setBeacon([{ x: st.stops[st.i].x, z: st.stops[st.i].z, color: 0xffb347, h: 18 }]);
+      } else {
+        // Q5.md item 6 (2026-12-22): the drop gate was silent — rolling through
+        // the 9m zone at 13 m/s gave no feedback at all. Same 8s nudge as
+        // chainNag (item 4), reused here.
+        chainNag(st, h,
+          'Đến điểm giao bánh mà chưa giao được: xe còn chạy nhanh — giảm tốc lại',
+          'At the delivery stop but the bread cannot be handed over yet: too fast — slow down');
+      }
     }
   }
 
@@ -1133,6 +1284,16 @@ export function create(ctx) {
     if (st.final) {
       if (dist(st.dest.x, st.dest.z) < P.destR) succeed();
       return;
+    }
+    // item 19: standing at the gold goal while turn points are still unpassed used
+    // to do nothing at all — the HUD now says why, rate-limited so it cannot spam.
+    if (dist(st.dest.x, st.dest.z) < P.destR) {
+      st.nagT = (st.nagT || 0) - h;
+      if (st.nagT <= 0) {
+        st.nagT = 8;
+        toast('Qua điểm xanh trước rồi hãy tới cầu',
+          'Pass the green waypoint first, then head to the bridge', '#38e1ff');
+      }
     }
     if (st.waypoint) {
       if (dist(st.waypoint.x, st.waypoint.z) < 16) {
@@ -1158,7 +1319,8 @@ export function create(ctx) {
     // -> nhiem vu km kien. Bao mot lan duy nhat, truoc vong cham-xe.
     if (!st.noSeat && !onScooter() && dist(st.slot.x, st.slot.z) < P.slotR) {
       st.noSeat = true;
-      toast('Phải đang ngồi trên xe máy mới đỗ được vào kẽ hở', 'You must be sitting on a scooter to park in the gap', '#ffd166');
+      // item 14 (2026-12-22): tight-space hint -> corner stack
+      toast('Phải đang ngồi trên xe máy mới đỗ được vào kẽ hở', 'You must be sitting on a scooter to park in the gap', '#ffd166', { corner: true });
     }
     let touching = false;
     for (const sp of st.scootPos) {
@@ -1169,7 +1331,7 @@ export function create(ctx) {
       // biet minh da pha luuat "cham = thu lai". st.touched = 1 toast/van cham-xe (roi xe -> reset).
       if (st.hold > 0 || !st.touched) {
         st.touched = true;
-        toast('Chạm xe rồi! Giữ yên lại từ đầu...', 'You touched a scooter — hold from scratch...', '#ff4d6d');
+        toast('Chạm xe rồi! Giữ yên lại từ đầu...', 'You touched a scooter — hold from scratch...', '#ff4d6d', { corner: true });
       }
       st.hold = 0;
       return;
@@ -1251,11 +1413,20 @@ export function create(ctx) {
     }
     st.idx++;
     st.stage = 'pickup';
-    st.over = 0; st.tLeg = 0;
+    st.over = 0; st.tLeg = 0; st.nagT = 0;
     const q2 = cur.def.quirks[st.idx];
     toast('Xong cuốc ' + st.idx + '/5. Khách kế tiếp: ' + q2.name,
       'Ride ' + st.idx + '/5 done. Next passenger: ' + q2.name, '#8aff6a');
     chainBeacon();
+  }
+
+  // Q5.md item 4: mọi cổng pickup/tea/drop đều đòi s < 9, nhưng chạy thẳng qua
+  // vùng đích với tốc độ quá lớn trước đây KHÔNG nói gì cả — người chơi đứng
+  // ngay trong vòng tròn mà không hiểu vì sao khách chưa lên/xuất. Nudge có
+  // nhịp 8 s, cùng tiền lệ với nag của taxi_map (updTaxiMap).
+  function chainNag(st, h, vi, en) {
+    st.nagT = (st.nagT || 0) - h;
+    if (st.nagT <= 0) { st.nagT = 8; toast(vi, en, '#38e1ff'); }
   }
 
   function updChain(h) {
@@ -1296,31 +1467,43 @@ export function create(ctx) {
     }
     if (st.stage === 'pickup') {
       const p = st.pax[st.idx];
-      if (dist(p.x, p.z) < P.pickupR && s < 9) {
+      const inP = dist(p.x, p.z) < P.pickupR;
+      if (inP && s < 9) {
         st.stage = 'drop';
-        st.over = 0; st.tLeg = 0;
+        st.over = 0; st.tLeg = 0; st.nagT = 0;
         npcGone(st.idx);   // khach len xeo: prop cua ho bien di, khong con dung cho den het chuoi
         toast('Đón ' + q.name + ' — "' + q.vi + '"', 'Picked up ' + q.name, '#8aff6a');
         chainBeacon();
-      }
+      } else if (inP) chainNag(st, h,
+        'Đến điểm đón mà chưa đón được khách: xe còn chạy nhanh — giảm tốc lại',
+        'At the pickup point but the passenger cannot board yet: too fast — slow down');
       return;
     }
     if (st.stage === 'tea') {
-      if (dist(st.teaPt.x, st.teaPt.z) < P.teaR && s < 9) chainComplete();
+      const inT = dist(st.teaPt.x, st.teaPt.z) < P.teaR;
+      if (inT && s < 9) chainComplete();
+      else if (inT) chainNag(st, h,
+        'Đến điểm trà sữa mà chưa ghé được: xe còn chạy nhanh — giảm tốc lại',
+        'At the milk-tea stop but cannot stop there yet: too fast — slow down');
       return;
     }
     // stage 'drop'
     const dpt = st.drops[st.idx];
-    if (dist(dpt.x, dpt.z) < P.dropR && s < 9) {
-      if (q.key === 'tea' && !st.teaDone) {
-        st.teaDone = true;
-        st.stage = 'tea';
-        toast('Chị khách trà sữa: "Ghé mua giúp em ly trà sữa nhé!"',
-          'Milk-tea passenger: "Grab me a milk tea on the way!"', '#ffd166');
-        chainBeacon();
-        return;
-      }
-      chainComplete();
+    if (dist(dpt.x, dpt.z) < P.dropR) {
+      if (s < 9) {
+        if (q.key === 'tea' && !st.teaDone) {
+          st.teaDone = true;
+          st.stage = 'tea';
+          st.nagT = 0;
+          toast('Chị khách trà sữa: "Ghé mua giúp em ly trà sữa nhé!"',
+            'Milk-tea passenger: "Grab me a milk tea on the way!"', '#ffd166');
+          chainBeacon();
+          return;
+        }
+        chainComplete();
+      } else chainNag(st, h,
+        'Đến đích rồi mà chưa trả được khách: xe còn chạy quá nhanh — giảm tốc lại',
+        'At the drop-off but the passenger cannot get off yet: too fast — slow down');
     }
   }
 
@@ -1333,14 +1516,14 @@ export function create(ctx) {
     const en = !!(ctx.state && ctx.state.lang === 'en');
     if (give) {
       // dòng mục tiêu: tìm người phát nhiệm vụ kế tiếp (cùng panel góc dưới-trái)
-      el.pTitle.textContent = giverDef.title;
+      el.pTitle.textContent = plainTitle(giverDef.title);
       el.pObj.textContent = giverObjLine();
       el.pProg.textContent = '';
       el.pBar.style.display = 'none';
       return;
     }
     const def = cur.def, st = cur.st, P = def.params;
-    el.pTitle.textContent = def.title;
+    el.pTitle.textContent = plainTitle(def.title);
     el.pObj.textContent = en ? def.objective.en : def.objective.vi;
     let prog = '', bar = -1;
     // type của chương tự vẽ tiến độ qua hud(st, def, en) → {prog, bar}
@@ -1470,12 +1653,37 @@ export function create(ctx) {
     if (placePending && phase === 'idle') placeNearGiver();
     promptTick();
     if (phase === 'active') curUpd(h);
+    // Lưới an toàn cho kết: mở game với save đã xong HẾT nhiệm vụ của 10 chương
+    // (chương 7–10 được thêm sau khi save này đã chạy hết) → kích hoạt kết luôn,
+    // không đợi thắng thêm nhiệm vụ. Rẻ: chỉ quét khi đủ 10 chương và chưa kết.
+    if (!cur && phase === 'idle' && !save.ending && CHAPTERS.length === 10 && !nextMission()) maybeEnding();
   }
+  // ---------------- K.cue: hiệu lệnh nhịp lớn giữa màn hình ----------------
+  // Chương gọi lúc cửa sổ nhịp mở ('open'): chữ to + màu nổi, tự mờ dần rồi ẩn.
+  // Headless (smoke test không DOM): no-op — không ảnh hưởng logic thắng/thua.
+  function cueShow(vi, en, col, secs) {
+    if (!hasDom || !domBuilt || !el.cue) return;
+    cueMax = cueT = secs > 0 ? secs : 0.8;
+    el.cue.innerHTML = String(vi == null ? '' : vi) +
+      (en ? '<small>' + String(en) + '</small>' : '');
+    el.cue.style.color = col || '#ffd166';
+    el.cue.style.opacity = '1';
+    el.cue.style.display = 'block';
+  }
+  function cueTick(dt) {
+    if (!domBuilt || !el.cue || el.cue.style.display === 'none') return;
+    cueT -= dt;
+    if (cueT <= 0 || !cur) { el.cue.style.display = 'none'; return; }
+    const k = cueT / (cueMax || 1);
+    el.cue.style.opacity = k < 0.35 ? (k / 0.35).toFixed(2) : '1';
+  }
+
   function frame(dt) {
     if (!domBuilt) return;
     typeTick(dt);
     panelTick();
     arrowTick();
+    cueTick(dt);
   }
 
   // ---------------- API test/debug: GH.story.debug ----------------
@@ -1493,6 +1701,9 @@ export function create(ctx) {
         nearGiver: nearGiverNow,
         placePending, placed: placeDone,
         obj: phase === 'idle' && giverDef ? giverObjLine() : null,
+        ending: !!save.ending,
+        // thoại của hộp thoại cuối cùng đã mở (headless smoke đọc được nội dung)
+        lastTalk: lastTalk ? lastTalk.map((l) => (l && l.vi != null ? l.vi : String(l == null ? '' : l))).join(' | ') : null,
       };
     },
     // bản sao primitives của state nhiệm vụ hiện tại (bỏ Object3D/obj tham chiếu)
@@ -1563,7 +1774,11 @@ export function create(ctx) {
     },
   };
 
-  const api = { key, start, update, frame, debug, nearGiver: () => nearGiverNow };
+  // item 18: isActive is exposed so world-event addons (nails, dogthief, events,
+  // fuelsos, pursuit, feed) can stay quiet while a story mission runs.
+  // busy(): cho events.js biết đang giữa nhiệm vụ truyện — sự kiện đường phố
+  // (xe chết máy chắn lộ trình...) tự hủy, không làm kẹt người lái.
+  const api = { key, start, update, frame, debug, nearGiver: () => nearGiverNow, isActive: () => !!cur, busy: () => phase === 'active' || phase === 'talk' };
   ctx.story = api;
   return api;
 }
