@@ -6,8 +6,8 @@
 // - Key 9 (X belongs to nails): dry + stopped shows the
 //   prompt "Hết xăng! [9] Đăng Phây cầu cứu". 9 opens a small phone-style
 //   panel (bottom-right, ~300x420, Phây look) where the player picks 1 of 3
-//   funny captions (keys 1/2/3). The post is written BY the current duo.js
-//   protagonist (Minh or Lan — name + avatar colour), first person, self-
+//   funny captions (keys 1/2/3). The post is written BY the protagonist
+//   Minh (name + avatar colour), first person, self-
 //   mocking, with the area name, a comic selfie line and "Vừa xong"; likes
 //   tick up and netizens reply TO the character by name; then "Em đang tới,
 //   3 phút!" and a real
@@ -36,7 +36,7 @@ const USERS = [   // fictional netizens (panel comments)
   ['Hiệp Sĩ Đường Phố', '💪', '#ff5f5f'], ['Bà Láng Xế', '👵', '#c59cff'],
   ['Shipper 5 Sao', '📦', '#ffc857'], ['Thánh Soi Camera', '📸', '#ffd54a'],
 ];
-// the post is written BY the protagonist (Minh/Lan from duo.js), first person,
+// the post is written BY the protagonist (Minh), first person,
 // self-mocking; the player picks 1 of 3 captions with keys 1/2/3
 const CAPTIONS = [
   ['Ai cứu em với, xe hết xăng giữa {area}, hứa không quên đổ xăng nữa 😭',
@@ -48,7 +48,6 @@ const CAPTIONS = [
 ];
 const SELFFIE = {
   minh: ['[ảnh: Minh ngồi bệt cạnh xe, mặt đau khổ]', '[photo: Minh slumped beside the bike, face of despair]'],
-  lan: ['[ảnh: Lan chống nạnh đứng cạnh xe, mắt nhìn trời thương]', '[photo: Lan hands on hips beside the bike, eyes on the merciful sky]'],
 };
 // comment thread: [userIdx, text] — netizens reply TO the protagonist by name
 const THREAD = [
@@ -381,16 +380,8 @@ export function create(ctx) {
     const tank = F2.tankOf(ps.vehicle);
     return !!tank && F2.fuelOf(ps.vehicle) <= 0 && Math.abs(ps.vehicle.state.speed || 0) < 0.5;
   }
-  // the protagonist currently played in duo.js (Minh or Lan) — name + avatar
-  function hero() {
-    try {
-      const D = (ctx.addons || []).find((a) => a && a.id === 'duo');
-      const k = (D && D.active) || 'minh';
-      const r = (D && D.rec && D.rec[k]) || null;
-      const name = (r && typeof r.name === 'string' && r.name) || (k === 'lan' ? 'Lan' : 'Minh');
-      return { k: k === 'lan' ? 'lan' : 'minh', name, av: k === 'lan' ? '🏍️' : '🛵', col: k === 'lan' ? '#ff6fa8' : '#ffc857' };
-    } catch { return { k: 'minh', name: 'Minh', av: '🛵', col: '#ffc857' }; }
-  }
+  // the protagonist — Minh, the only playable character (LOI #31 removed duo.js)
+  function hero() { return { k: 'minh', name: 'Minh', av: '🛵', col: '#ffc857' }; }
   function renderChoose() {
     if (!elChoose) return;
     elChoose.textContent = '';

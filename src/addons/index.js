@@ -5,7 +5,6 @@ export const ADDONS = [
   'perf',
   'achieve',     // "Thành tựu" achievements, ` toggles the list
   'boats',
-  'duo',
   'gfx',
   'metro',
   'help',
