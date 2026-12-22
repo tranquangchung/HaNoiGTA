@@ -78,6 +78,24 @@ pol.ch10_team = (c, o) => {
 // it passes (repel + lateral steer slip past) or 4 s burn - a queued car must
 // not eat the clock. Cruise 8.5 is untouched: iteration 9's clean 240 s had no
 // rear busts, the passing geometry works there.
+// Iteration 12 (creep doctrine + hard brake): the impact law is fully
+// decoded - 25_traffic.js:544 projects the PLAYER velocity on the contact
+// normal and applyImpact (32_vehicles.js:346) ignores speed <= 1.0, and
+// |vn| <= |v| always, so a rider under 1.0 m/s total speed cannot bust in
+// ANY geometry. The full-stop caps were a proxy for that, paid for in dead
+// time: iteration 11 logged 93/177 TEL samples at cap0 and had 3/6 cps with
+// 47 s left. Now band0/1, rear-block, corner-yield and the stuck-car hatch
+// creep 0.9 instead of 0 (the 0.72 bounce damping keeps post-contact speed
+// under ~0.9 too); red stays a FULL stop - that one is the tick's own law
+// (red && sp >= 4). The pilot's KeyS hysteresis brakes only above v+1.5,
+// leaving a 0-1.5 m/s coast band with no brake authority - iteration 11 died
+// there at vn 1.04, R7's v1.1 the same family - so every slow command
+// (max <= 1.05) also gets a hard brake after drive(): KeyW off, Space on
+// above 0.5 (hold() is exposed on PILOT; m50's manual brake proves it).
+// Flank caps split by side: right keeps the pull-out ladder, left (the
+// oncoming lane) only caps under 3 m - the symmetric ladder crawled the
+// policy for oncoming traffic 4-8 m away in its own lane. TEL logs ndSL/ndSR
+// separately now.
 // Iteration 9 ramp limiter: the cap falls instantly but rises at only
 // 2.5 m/s per second - iteration 8 went 5 -> 10.1 in 3 s right after a
 // stop-release and met a car 5 m ahead; a ramp keeps a released gap from
@@ -119,8 +137,10 @@ pol.ch10_lawful = (c, o) => {
     if (m47car < 30 && (P.simT || 0) - m47last > 3) { m47car++; m47last = P.simT || 0; P.trace.push('  m47 CRAWL ' + why + ' ' + p.x.toFixed(0) + ',' + p.z.toFixed(0) + ' s' + p.s.toFixed(1)); }
   };
   // Red light = FULL stop, not the old 2 m/s crawl: R5's m47 kill was a cross
-  // car ramming the crawling player at an intersection (v2.0, 1 m moved in 3 s).
-  // A stopped rider takes at most free <=1.0 nudges; a creeping one gets hit.
+  // car ramming the crawling player at an intersection (v2.0, 1 m moved in 3 s),
+  // and the tick's own law fails on red && sp >= 4. (Under 1 m/s total speed a
+  // rider takes free nudges in any geometry - but creeping through a red is
+  // not playing the mission.)
   let max = red ? 0 : 8.5;
   if (red) crawl('red');
   // Presence-band ladder (header): nearest occupied band wins; the 0.6 s latch
@@ -128,7 +148,7 @@ pol.ch10_lawful = (c, o) => {
   const rx = Math.cos(p.h), rz = -Math.sin(p.h); // right vector (keep-right traffic)
   let shift = 0, bandHot = false;
   if (tr && tr.probe) {
-    const BANDS = [[7, 4, 0], [17, 5, 0], [32, 7, 2.5], [55, 13, 5]];
+    const BANDS = [[7, 4, 0.9], [17, 5, 0.9], [32, 7, 2.5], [55, 13, 5]]; // 0.9 = creep floor: free contact (iteration 12)
     let bandK = -1;
     for (let k = 0; k < BANDS.length; k++) {
       const on = tr.probe(p.x + fx * BANDS[k][0], p.z + fz * BANDS[k][0], BANDS[k][1]).n > 0;
@@ -140,38 +160,43 @@ pol.ch10_lawful = (c, o) => {
       crawl('band' + bandK);
       if (dist(p, st.cps[st.i]) > 30) shift = 2.3; // evasion shift; off at corners
       if (bandK === 0 && !red) {
-        // Stuck behind a stopped vehicle: after 4 s creep 0.7 (free-contact
-        // speed + closing margin) and slip past on the right.
+        // Stuck behind a stopped vehicle: after 4 s creep 0.9 (under the 1.0
+        // free-contact line) and slip past on the right.
         if (m47a0 < 0) m47a0 = P.simT || 0;
-        else if ((P.simT || 0) - m47a0 > 4) { max = 0.7; shift = 2.3; }
+        else if ((P.simT || 0) - m47a0 > 4) { max = Math.min(max, 0.9); shift = 2.3; }
       } else m47a0 = -1;
     } else m47a0 = -1;
     if (tr.probe(p.x - fx * 15, p.z - fz * 15, 1).nearest < 7) crawl('rear');
-    // Rear-block: a car closing from behind rams a bust at any player speed
-    // > 1.0 (vn is the player's own normal velocity); stopped = free. Hold at
-    // 0 while slow with a car ~8 m behind, at most 4 s (queued-car timeout).
+    // Rear-block: a car closing from behind rams a bust above |vn| 1.0; a
+    // rider creeping <= 0.9 takes it free (push-out only - vn > 0, no bounce).
+    // Hold the creep while slow with a car ~8 m behind, at most 4 s (timeout).
     const rearD = tr.probe(p.x - fx * 10, p.z - fz * 10, 4).nearest;
     if (rearD < 8 && p.s < 5) {
       if (m47r0 < 0) m47r0 = P.simT || 0;
-      if ((P.simT || 0) - m47r0 < 4) { max = 0; crawl('rear-block'); }
+      if ((P.simT || 0) - m47r0 < 4) { max = Math.min(max, 0.9); crawl('rear-block'); }
     } else m47r0 = -1;
   }
-  const ndS = Math.min(nd(p.x + rx * 8, p.z + rz * 8, 5), nd(p.x - rx * 8, p.z - rz * 8, 5),
-    nd(p.x + rx * 16, p.z + rz * 16, 6), nd(p.x - rx * 16, p.z - rz * 16, 6));
-  if (ndS < 5) max = Math.min(max, 1.2); // alongside / side-street mouth: near-free crawl
-  else if (ndS < 9) max = Math.min(max, 3);
-  else if (ndS < 16) max = Math.min(max, 6);
+  const ndL = Math.min(nd(p.x - rx * 8, p.z - rz * 8, 5), nd(p.x - rx * 16, p.z - rz * 16, 6));
+  const ndR = Math.min(nd(p.x + rx * 8, p.z + rz * 8, 5), nd(p.x + rx * 16, p.z + rz * 16, 6));
+  const ndS = Math.min(ndL, ndR);
+  // Right = kerb / side-street mouths: pull-out risk keeps the full ladder.
+  // Left = the oncoming lane: normal flow, 4 m+ off-centre, only a near-touch
+  // matters (iteration 12 - the symmetric ladder crawled the policy for it).
+  if (ndR < 5) max = Math.min(max, 1.2); // alongside / side-street mouth: near-free crawl
+  else if (ndR < 9) max = Math.min(max, 3);
+  else if (ndR < 16) max = Math.min(max, 6);
+  if (ndL < 3) max = Math.min(max, 1.2);
   // Corner protocol: a crossed car owns the corner (iteration 7's cp0 kill was
-  // a cross car at rel 2.0 mid-turn at 2-4 m/s). Full stop and yield when cars
-  // are near; iteration 10 cut the hard cap 8 s -> 3.5 s (a crossing car passes
-  // in 2-3 s and the band/flank caps hold without the long wait - iteration 9
-  // proved that over a clean 240 s) and the approach cap 5 -> 6.
+  // a cross car at rel 2.0 mid-turn at 2-4 m/s). Yield when cars are near;
+  // iteration 10 cut the window 8 s -> 3.5 s, iteration 12 creeps 0.9 through
+  // it instead of a full stop - a crossing car at rel <= 0.9 is a free nudge,
+  // and the 3.5 s still times the right-of-way. Approach cap 5 -> 6 (iter 10).
   let dCpMin = 1e9;
   for (let k = Math.max(0, st.i - 1); k <= st.i; k++) dCpMin = Math.min(dCpMin, dist(p, st.cps[k]));
   if (dCpMin < 26) max = Math.min(max, 6);
   if (dCpMin < 16) {
     if (bandHot || ndS < 24) { if (m47c0 < 0) m47c0 = P.simT || 0; } else m47c0 = -1;
-    if (m47c0 >= 0 && (P.simT || 0) - m47c0 < 3.5) max = 0;
+    if (m47c0 >= 0 && (P.simT || 0) - m47c0 < 3.5) max = Math.min(max, 0.9);
     else if (m47c0 >= 0) crawl('cornerY');
   } else m47c0 = -1;
   const cr = GH.crowd;
@@ -192,11 +217,17 @@ pol.ch10_lawful = (c, o) => {
   else if (max > m47cap) { max = m47cap + 2.5 / 60; m47cap = max; }
   if (max < 8.4 && (P.simT || 0) - m47tel > 1.0) {
     m47tel = P.simT || 0;
-    P.trace.push('  m47 TEL cap' + max.toFixed(1) + ' ndS' + ndS.toFixed(0) + ' d' + dCpMin.toFixed(0) + ' s' + p.s.toFixed(1) + (red ? ' RED' : ''));
+    P.trace.push('  m47 TEL cap' + max.toFixed(1) + ' ndSL' + ndL.toFixed(0) + ' ndSR' + ndR.toFixed(0) + ' d' + dCpMin.toFixed(0) + ' s' + p.s.toFixed(1) + (red ? ' RED' : ''));
   }
   const tgt = st.cps[st.i];
   if (shift) P.drive({ x: tgt.x + rx * shift, z: tgt.z + rz * shift }, max, 2);
   else P.drive(tgt, max, 2);
+  // Hard brake under every slow command (iteration 12): the pilot only brakes
+  // above v+1.5, so cap0/creep stops coasted through 1.5 -> 1.0 unbraked
+  // (iteration 11's vn 1.04 kill; R10's v1.4 mid-route is the same family).
+  // KeyW off avoids a throttle/brake fight; steering set by drive() survives
+  // (m50's manual brake proves the hold-after-drive pattern).
+  if (max <= 1.05 && p.s > 0.5) { P.hold('KeyW', 0); P.hold('Space', 1); }
 };
 
 // m48 drop — ride the four absolute checkpoints on the scooter; BAD loiters
