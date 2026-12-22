@@ -7,32 +7,63 @@
 // Đèn giao thông chỉ ĐỌC qua ctx.traffic.lightsAt (redlight.js cũng đọc, không ghi gì).
 // Phím tương tác: Q (phím trống — xem audit phím trong redlight.js, 2026-12-09).
 // Enter/Space/Esc/chữ số chỉ bị "nuốt" khi UI cốt truyện (intro/hộp thoại/thẻ chương) đang mở.
-import { CHAPTERS, INTRO } from './story_data.js';
+import { CHAPTERS, INTRO, SPOTS, TYPES } from './story_data.js';
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 
 const KEY = 'KeyQ';
 const SAVE_KEY = 'hanoi36_story'; // riêng — không đụng hanoi36_save của 40_missions.js
 const hasDom = typeof document !== 'undefined';
 
+// Save cũ {introSeen, done} hoặc save bất kỳ: chương nào ĐÃ có nhiệm vụ hoàn thành thì
+// coi như đã hiện thẻ của chương đó — mở lại game không hiện lại thẻ chương cũ. Kết hợp
+// start(): save đã xong Chương 1 khi mở lại → maybeCard hiện thẻ Chương 2; save đang dở
+// Chương 1 → không hiện lại thẻ Chương 1. PHẢI mutate save tại chỗ (K.save giữ tham chiếu).
+function reconcileDone(save) {
+  if (!Array.isArray(save.done)) save.done = [];
+  if (!Array.isArray(save.cardSeen)) save.cardSeen = [];
+  for (const id of save.done) {
+    for (const ch of CHAPTERS) {
+      if (ch && ch.missions && ch.missions.some((m) => m.id === id)) {
+        if (save.cardSeen.indexOf(ch.id) < 0) save.cardSeen.push(ch.id);
+        break;
+      }
+    }
+  }
+  return save;
+}
+
 export function create(ctx) {
   const THREE = ctx.THREE;
   if (!THREE) return null;
 
   // ---------------- save ----------------
-  let save = { introSeen: false, done: [] };
+  // Save cũ {introSeen, done} đọc tiếp được: thiếu field nào thì giữ default của field đó.
+  let save = { introSeen: false, done: [], cardSeen: [] };
   try {
     const raw = hasDom ? localStorage.getItem(SAVE_KEY) : null;
     if (raw) { const o = JSON.parse(raw); if (o && typeof o === 'object') save = Object.assign(save, o); }
   } catch (e) { /* save mới */ }
-  if (!Array.isArray(save.done)) save.done = [];
+  reconcileDone(save);
   const persist = () => { try { if (hasDom) localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
 
   // ---------------- phase & chương ----------------
   // idle | intro | card | talk | active | post
   let phase = 'idle';
-  const CH = CHAPTERS[0];
+  // Nhiều chương: nhiệm vụ kế tiếp lấy theo thứ tự CHAPTERS (story_data.js gộp các chương).
+  const chapterOf = (m) => {
+    for (const ch of CHAPTERS) if (ch && ch.missions && ch.missions.indexOf(m) >= 0) return ch;
+    return null;
+  };
+  const allMissions = () => {
+    const out = [];
+    for (const ch of CHAPTERS) if (ch && ch.missions) for (const m of ch.missions) out.push(m);
+    return out;
+  };
   const nextMission = () => {
-    for (const m of CH.missions) if (save.done.indexOf(m.id) < 0) return m;
+    for (const ch of CHAPTERS) {
+      if (!ch || !ch.missions) continue;
+      for (const m of ch.missions) if (save.done.indexOf(m.id) < 0) return m;
+    }
     return null;
   };
 
@@ -64,17 +95,31 @@ export function create(ctx) {
       x: (LAYOUT.oq.x0 + LAYOUT.oq.x1) / 2, z: (LAYOUT.oq.z0 + LAYOUT.oq.z1) / 2,
     };
     let p = null;
-    if (spot === 'hangbo') p = { x: oqc.x - 70, z: oqc.z + 90, name: 'trà đá Hàng Bồ' };
-    else if (spot === 'hangma') p = { x: oqc.x - 40, z: oqc.z - 120, name: 'Hàng Mã' };
-    else if (spot === 'hangda') p = { x: oqc.x + 100, z: oqc.z + 60, name: 'Hàng Da' };
-    else if (spot === 'nguyenhuuhan') p = { x: lake.x + lake.rx * 0.92, z: lake.z + 40, name: 'Nguyễn Hữu Huân' };
-    else if (spot === 'holuom') {
-      const a = 2.35; // bờ tây-nam hồ Gươm
-      p = { x: lake.x + Math.cos(a) * lake.rx * 1.16, z: lake.z + Math.sin(a) * lake.rz * 1.16, name: 'vòng hồ Gươm' };
-    } else if (spot === 'longbien') {
-      const b = pois.longBien || LAYOUT.longBien;
-      p = { x: (b.x0 + b.x1) / 2, z: b.z, name: 'cầu Long Biên' };
-    } else p = { x: oqc.x, z: oqc.z, name: String(spot) };
+    // SPOTS registry của các chương (story_chN.js): khung tự snap về đường ngay bên dưới.
+    // Tên do chương đặt phải duy nhất; chương nào ghi trùng tên thì chương sau ghi trước
+    // (registry gộp theo thứ tự CHAPTERS) — đặt tên tiền tố chương để tránh đụng.
+    const sf = (typeof spot === 'string' && SPOTS) ? SPOTS[spot] : null;
+    if (typeof sf === 'function') {
+      try {
+        const r = sf(city, LAYOUT);
+        if (r && typeof r.x === 'number' && typeof r.z === 'number') {
+          p = { x: r.x, z: r.z, name: r.name || String(spot) };
+        }
+      } catch (e) { /* SPOTS lỗi → rơi xuống tên built-in / tâm phố cổ */ }
+    }
+    if (!p) {
+      if (spot === 'hangbo') p = { x: oqc.x - 70, z: oqc.z + 90, name: 'trà đá Hàng Bồ' };
+      else if (spot === 'hangma') p = { x: oqc.x - 40, z: oqc.z - 120, name: 'Hàng Mã' };
+      else if (spot === 'hangda') p = { x: oqc.x + 100, z: oqc.z + 60, name: 'Hàng Da' };
+      else if (spot === 'nguyenhuuhan') p = { x: lake.x + lake.rx * 0.92, z: lake.z + 40, name: 'Nguyễn Hữu Huân' };
+      else if (spot === 'holuom') {
+        const a = 2.35; // bờ tây-nam hồ Gươm
+        p = { x: lake.x + Math.cos(a) * lake.rx * 1.16, z: lake.z + Math.sin(a) * lake.rz * 1.16, name: 'vòng hồ Gươm' };
+      } else if (spot === 'longbien') {
+        const b = pois.longBien || LAYOUT.longBien;
+        p = { x: (b.x0 + b.x1) / 2, z: b.z, name: 'cầu Long Biên' };
+      } else p = { x: oqc.x, z: oqc.z, name: String(spot) };
+    }
     // snap về nút đường gần nhất nếu có đồ thị đường (cả hai map đều có)
     const R = city.roads;
     if (R && R.nodes && R.nodes.length && typeof R.nearest === 'function') {
@@ -208,6 +253,9 @@ export function create(ctx) {
   // (cao hơn #sh-mission ở bottom:16px), intro/card phủ toàn màn hình. Không đụng HUD chính.
   const el = {};
   let domBuilt = false;
+  // ready: start() đã chạy. update() dùng cờ này thay domBuilt để smoke test headless
+  // (không DOM) vẫn step được nhiệm vụ; trong game thật hành vi y hệt domBuilt.
+  let ready = false;
   function elH(tag, cls, parent, html) {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -341,7 +389,8 @@ export function create(ctx) {
     }
     intro = null;
     placePending = true;   // hết cảnh nhà tù: đặt người chơi gần người phát việc (~60 m)
-    showCard();
+    phase = 'idle';        // maybeCard có thể nâng lên 'card' nếu chương kế tiếp chưa hiện thẻ
+    maybeCard();
   }
   function skipIntro() {
     save.introSeen = true; persist();
@@ -352,14 +401,25 @@ export function create(ctx) {
   }
 
   // ---------------- thẻ chương (title + quote) ----------------
-  function showCard() {
+  // Hiện khi người chơi VÀO chương mới: nhiệm vụ kế tiếp thuộc chương chưa hiện
+  // (save.cardSeen). Chương đã hiện rồi thì bỏ qua — chơi lại không bị chặn lại thẻ cũ.
+  function maybeCard() {
+    const m = nextMission();
+    if (!m) return;
+    const ch = chapterOf(m);
+    if (!ch) return;
+    if (save.cardSeen.indexOf(ch.id) >= 0) return;
+    save.cardSeen.push(ch.id); persist();
+    showCard(ch);
+  }
+  function showCard(ch) {
     phase = 'card';
     if (!hasDom) { // headless: không UI, bỏ qua thẻ
       phase = 'idle';
       return;
     }
-    el.cTi.textContent = CH.title;
-    el.cQu.textContent = '“' + CH.quote + '”';
+    el.cTi.textContent = ch.title;
+    el.cQu.textContent = '“' + ch.quote + '”';
     el.card.style.display = 'flex';
     el.card.style.opacity = '1';
     cardTimer = 6.5; // tự đóng sau 6.5s nếu người chơi không bấm
@@ -602,7 +662,15 @@ export function create(ctx) {
 
   // ---------------- vòng đời nhiệm vụ ----------------
   let cur = null; // { def, st } — đang chơi
-  function cleanupMission() { setBeacon([]); clearProps(); }
+  function cleanupMission() {
+    // end() của type chương: dọn những gì nó tự tạo ngoài K.addProp.
+    // Mọi đường kết thúc nhiệm vụ (thắng / thua / reset / start mission khác) đều qua đây.
+    const T = cur && TYPES ? TYPES[cur.def.type] : null;
+    if (T && typeof T.end === 'function') {
+      try { T.end(cur.st, cur.def, K); } catch (e) { /* dọn dẹp không bao giờ được làm kẹt game */ }
+    }
+    setBeacon([]); clearProps();
+  }
   function failToIdle() { cur = null; phase = 'idle'; }
 
   function snapPoint(x, z) {
@@ -642,6 +710,31 @@ export function create(ctx) {
     return snapPoint(d.x, d.z);
   }
 
+  // ---------------- K — bộ đồ nghề giao cho chương (đúng danh sách trong CHUNG.md) ----------------
+  // TYPES/SPOTS của story_chN.js chỉ tương tác với khung qua bundle này.
+  // Quy ước: mọi nơi gọi K.fail()/K.succeed() phải return ngay sau đó (chương tự giữ).
+  const K = {
+    ctx, THREE, KIT, LAYOUT, clamp,
+    px, pz, dist,
+    speed: pSpd,
+    onScooter,
+    dead: pDead,
+    toast,
+    resolveSpot, snapPoint, dryPoint, roadDist,
+    addProp, dropProp,
+    makeNpc, makeParkedScooter, makePoliceCar,
+    setBeacon,
+    talk: (lines, opts) => openTalk(lines, opts),
+    addMoney: (n) => addMoneyGuard(n),
+    hoso: (vi, en) => {
+      try { if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('story', vi, en); } catch (e) { /* guard */ }
+    },
+    succeed: (pre) => succeed(pre),
+    fail: () => failMission(),
+    isActive: () => !!cur,
+    save, persist,
+  };
+
   function startMission(def) {
     cleanupMission();
     phase = 'active';
@@ -649,7 +742,20 @@ export function create(ctx) {
     cur = { def, st };
     const spot = resolveSpot(def.giver.spot);
     st.home = spot;
-    if (def.type === 'bread') initBread(st, def, spot);
+    // Type của chương (tiền tố chN_) đi qua registry TYPES; 5 type Chương 1 giữ nguyên đường riêng.
+    const T = TYPES ? TYPES[def.type] : null;
+    if (T && typeof T.init === 'function') {
+      try { T.init(st, def, spot, K); }
+      catch (e) {
+        // init ném lỗi: dọn đạo cụ/beacon/T.end TRƯỚC khi bỏ cur — nếu không, thứ tạo
+        // nửa chừng vẫn còn sót trong cảnh và nhiệm vụ sau phải dọn hộ.
+        toast('Nhiệm vụ lỗi: ' + def.type, 'Mission error: ' + def.type, '#ff4d6d');
+        cleanupMission();
+        failToIdle();
+        return;
+      }
+    }
+    else if (def.type === 'bread') initBread(st, def, spot);
     else if (def.type === 'taxi_map') initTaxiMap(st, def, spot);
     else if (def.type === 'park_gap') initParkGap(st, def, spot);
     else if (def.type === 'redline5') initRedline(st, def, spot);
@@ -864,11 +970,23 @@ export function create(ctx) {
     phase = 'post';
     cleanupMission();
     cur = null;
-    if (save.done.indexOf(def.id) < 0) { save.done.push(def.id); persist(); }
+    const firstWin = save.done.indexOf(def.id) < 0;
+    if (firstWin) {
+      save.done.push(def.id); persist();
+      // def.reward: khung cộng TIỀN THƯỞNG một lần khi thắng lần đầu — chương không tự cộng.
+      if (typeof def.reward === 'number') addMoneyGuard(def.reward);
+      // 📒 def.hoso === true: khung ghi sổ anh Phong bằng hosoVi/hosoEn.
+      // (ch1m4 tự ghi qua hosoAdd trong updBump và không có hosoVi → không ghi trùng.)
+      if (def.hoso && def.hosoVi) {
+        try { if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('story', def.hosoVi, def.hosoEn || def.hosoVi); }
+        catch (e) { /* guard */ }
+      }
+    }
     const finish = () => {
       openTalk((pre || []).concat(def.success, [{ sp: '', vi: def.joke }]), {
         closable: false,
-        after: () => { phase = 'idle'; },
+        // hết thoại thắng: về idle rồi xét thẻ chương mới (ch1 xong → thẻ chương 2)
+        after: () => { phase = 'idle'; maybeCard(); },
       });
     };
     // Phây (addon song song) — luôn gọi có điều kiện; không có thì tự hiện thoại.
@@ -976,6 +1094,9 @@ export function create(ctx) {
     if (pDead()) return;
     cur.st.t += h;
     const t = cur.def.type;
+    // type của chương: tick do chính chương dẫn (nó tự gọi K.succeed/K.fail và return)
+    const T = TYPES ? TYPES[t] : null;
+    if (T && typeof T.tick === 'function') { T.tick(h, cur.st, cur.def, K); return; }
     if (t === 'bread') updBread(h);
     else if (t === 'taxi_map') updTaxiMap(h);
     else if (t === 'park_gap') updPark(h);
@@ -1222,7 +1343,16 @@ export function create(ctx) {
     el.pTitle.textContent = def.title;
     el.pObj.textContent = en ? def.objective.en : def.objective.vi;
     let prog = '', bar = -1;
-    if (def.type === 'bread') {
+    // type của chương tự vẽ tiến độ qua hud(st, def, en) → {prog, bar}
+    const T = TYPES ? TYPES[def.type] : null;
+    if (T && typeof T.hud === 'function') {
+      let r = null;
+      try { r = T.hud(st, def, en); } catch (e) { r = null; }
+      r = r || {};
+      prog = r.prog != null ? String(r.prog) : '';
+      bar = typeof r.bar === 'number' ? r.bar : -1;
+    }
+    else if (def.type === 'bread') {
       prog = (en ? 'Delivered ' : 'Giao ') + st.i + '/3 — ' +
         (en ? 'heat ' : 'nóng ') + Math.round(st.heat) + '%';
       bar = st.heat / P.heat0;
@@ -1309,6 +1439,15 @@ export function create(ctx) {
       return false;
     }
     if (ctx.state && ctx.state.paused) return false;   // pause menu owns the keys; giver talk only while playing
+    // phím riêng của type chương (chỉ khi nhiệm vụ đang active); trả true = đã dùng phím
+    if (phase === 'active' && cur) {
+      const T = TYPES ? TYPES[cur.def.type] : null;
+      if (T && typeof T.key === 'function') {
+        let used = false;
+        try { used = !!T.key(e, cur.st, cur.def, K); } catch (e2) { used = false; }
+        if (used) return true;
+      }
+    }
     if (c === KEY && !e.repeat && phase === 'idle' && nearGiverNow && giverDef) {
       talkToGiver();
       return true;
@@ -1319,10 +1458,14 @@ export function create(ctx) {
   // ---------------- hook addon ----------------
   function start() {
     buildDom();
+    ready = true;
+    // IntroSeen: mở lại game với save đã xong chương trước → hiện thẻ chương kế tiếp
+    // (save cũ không có cardSeen đã được reconcileDone đánh dấu lúc load).
     if (!save.introSeen) runIntro();
+    else maybeCard();
   }
   function update(h) {
-    if (!domBuilt) return;   // main.js steps addons from page load, before start()/buildDom()
+    if (!ready) return;   // main.js steps addons from page load, before start()
     ensureGiver();
     if (placePending && phase === 'idle') placeNearGiver();
     promptTick();
@@ -1341,6 +1484,8 @@ export function create(ctx) {
       const nx = nextMission();
       return {
         phase, introSeen: !!save.introSeen, done: save.done.slice(),
+        cardSeen: save.cardSeen.slice(),
+        chKeys: Object.keys(save).filter((k) => k !== 'introSeen' && k !== 'done' && k !== 'cardSeen'),
         next: nx ? nx.id : null,
         cur: cur ? cur.def.id : null,
         giver: giverDef ? giverDef.id : null,
@@ -1361,9 +1506,9 @@ export function create(ctx) {
       if (cur.st.watch) o.watchT = cur.st.watch.stopT;
       return o;
     },
-    // start thẳng nhiệm vụ (bỏ qua thoại giver) — id cụ thể hoặc nhiệm vụ kế tiếp
+    // start thẳng nhiệm vụ (bỏ qua thoại giver) — id cụ thể ở MỌI chương, hoặc nhiệm vụ kế tiếp
     start(id) {
-      const m = id ? CH.missions.find((x) => x.id === id) : nextMission();
+      const m = id ? allMissions().find((x) => x.id === id) : nextMission();
       if (!m) return false;
       if (phase === 'intro') skipIntro();
       else if (phase === 'card') closeCard();
@@ -1376,7 +1521,7 @@ export function create(ctx) {
     complete(id) {
       if (phase === 'intro') skipIntro();
       else if (phase === 'card') closeCard();
-      const m = id ? CH.missions.find((x) => x.id === id) : (cur ? cur.def : nextMission());
+      const m = id ? allMissions().find((x) => x.id === id) : (cur ? cur.def : nextMission());
       if (!m) return false;
       if (dlg) dlgClose(true);
       if (!cur || cur.def.id !== m.id) {
@@ -1393,12 +1538,27 @@ export function create(ctx) {
     },
     fail() { if (cur) { failMission(); return true; } return false; },
     reset() {
-      save.done = []; save.introSeen = false; persist();
+      save.done = []; save.introSeen = false; save.cardSeen = [];
+      // Xóa luôn tiến độ riêng của chương (save.ch2, save.ch3, cờ kiểu ch3.breakup...).
+      // Giữ NGUYÊN object save — K.save đang giữ tham chiếu object này, chỉ xóa field.
+      for (const k of Object.keys(save)) {
+        if (k !== 'introSeen' && k !== 'done' && k !== 'cardSeen') delete save[k];
+      }
+      persist();
       if (cur) { cleanupMission(); cur = null; }
       if (dlg) dlgClose(true);
       removeGiver();
       placePending = false; placeDone = false;
       phase = 'idle';
+      return true;
+    },
+    // Seam test: thay save bằng shape cho trước (mô phỏng save cũ khi mở game — đường
+    // localStorage chỉ chạy có DOM). Mutate tại chỗ + reconcileDone giống lúc load.
+    load(o) {
+      for (const k of Object.keys(save)) delete save[k];
+      Object.assign(save, { introSeen: false, done: [], cardSeen: [] }, o || {});
+      reconcileDone(save);
+      persist();
       return true;
     },
   };
