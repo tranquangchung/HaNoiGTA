@@ -509,7 +509,13 @@ export function createPlayer(THREE, city, opts) {
           if (dOcc >= 0) safe = Math.min(safe, clamp((dOcc - 0.25) / this.dist, 0.12, 1));
         }
         const px = sx - dx * safe, py = headY + dy * safe, pz = sz - dz * safe;
-        if (this.snap) {
+        // LOI #29 catch-up: after a teleport/respawn — or any stretch where the
+        // camera simply was not updated (sim burst without a frame()) — the boom
+        // target can sit hundreds of metres away and the ~0.5-per-frame lerp
+        // leaves the player out of frame for seconds. Past 30 m of gap (normal
+        // boom gap stays < 10 m) snap straight to the target instead.
+        const gap = Math.hypot(cam.position.x - sx, cam.position.z - sz);
+        if (this.snap || gap > 30) {
           cam.position.set(px, py, pz);
           this.lookCur.set(sx, headY - 0.1, sz);
           this.snap = false;
