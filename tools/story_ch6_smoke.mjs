@@ -229,8 +229,8 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(C.id === 6, 'CHAPTER.id === 6');
   ok(C.title === 'Chương 6 — Lan lên sóng', 'title dung: ' + C.title);
   ok(C.quote === 'Thành công mới chỉ dừng ở biển hiệu thôi anh ạ.', 'quote dung (KICH_BAN_50)');
-  const wantIds = ['ch6m26', 'ch6m27', 'ch6m28'];
-  const wantTitles = ['Live đầu tiên', 'Tự ship đơn', 'Bom hàng'];
+  const wantIds = ['ch6m26', 'ch6m27', 'ch6m28', 'ch6m29'];
+  const wantTitles = ['Live đầu tiên', 'Tự ship đơn', 'Bom hàng', 'Faker Việt Nam'];
   ok(C.missions.length === wantIds.length, 'so nhiem vu hien tai: ' + C.missions.length + ' (mong ' + wantIds.length + ')');
   C.missions.forEach((m, i) => {
     const n = 26 + i;
@@ -330,6 +330,36 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     }
     ok(Math.abs(minNbr8 - P8.nbrR) < 1, '3 hang xom cach giver deu ~' + P8.nbrR + 'm, khong trung nhau (min ' + minNbr8.toFixed(1) + ')');
   }
+  const j29 = byNum(29);
+  if (j29) {
+    ok(j29.joke === 'Đế vương đúng là phải có long ngai — mà long ngai của cậu ta là ghế nhựa quán net.', 'joke 29');
+    ok(j29.captions[0].text === 'Hôm nay gặp Faker Việt Nam. Faker có 6 cúp, em ấy có 6 lần bị report.' &&
+      j29.captions[0].comments[0].user === '@fakerVN' && j29.captions[0].comments[0].text === 'đế vương không chấp gà 👑', 'caption 29.1 verbatim');
+    ok(j29.captions[1].text === 'Quán net Hàng Bài có một đế vương. Long ngai của em ấy là ghế nhựa.' &&
+      j29.captions[1].comments[0].user === '@fakerVN' && j29.captions[1].comments[0].text === 'ghế gaming nhé', 'caption 29.2 verbatim');
+    ok(j29.captions[2].text === '0/12 nhưng tự tin 100%. Thanh xuân là thế.' &&
+      j29.captions[2].comments[0].user === '@chu_quannet' && j29.captions[2].comments[0].text === 'trả tiền giờ đi đế vương', 'caption 29.3 verbatim');
+    ok(j29.giver.spot === 'hangdao', 'mission 29 giver ở shop Lan (canh dat o quan net Hang Bai)');
+    const P9 = j29.params;
+    ok(P9.momT === 90 && P9.wrongPenalty === 20 && P9.desks === 5 && P9.deskGap === 10 && P9.deskR === 4.5,
+      'params: 90s / sai ban -20s / 5 ban cach nhau 10m / ban kiem 4.5m');
+    ok(P9.deskR * 2 < P9.deskGap, 'ban kinh 4.5m < nua khoang cach ban => khong the dung giua 2 ban de check ca 2');
+    ok(P9.wrongPenalty * (P9.desks - 1) >= P9.momT - 15 && P9.wrongPenalty * P9.desks < P9.momT * 2,
+      'brute force 4 ban sai (-80s) an het 90s, nhung van co lo vong 9.5s cho duong di thuan');
+    // DOT2 #4: dai ban cach deu deskGap, xa giver Hang Dao
+    const W9 = makeWorld();
+    const sp9 = mod.SPOTS.hangbai(W9.city, W9.LAYOUT);
+    const giv9 = mod.SPOTS.hangdao(W9.city, W9.LAYOUT);
+    const d9 = [];
+    for (let i = 0; i < P9.desks; i++) d9.push(W9.K.dryPoint(sp9.x + (i - (P9.desks - 1) / 2) * P9.deskGap, sp9.z));
+    let minPair9 = Infinity, minGiv9 = Infinity;
+    for (let i = 0; i < d9.length; i++) {
+      minGiv9 = Math.min(minGiv9, Math.hypot(d9[i].x - giv9.x, d9[i].z - giv9.z));
+      for (let j = i + 1; j < d9.length; j++) minPair9 = Math.min(minPair9, Math.hypot(d9[i].x - d9[j].x, d9[i].z - d9[j].z));
+    }
+    ok(minPair9 === P9.deskGap, '5 ban cach deu dung ' + P9.deskGap + 'm (thuc te ' + minPair9 + 'm)');
+    ok(minGiv9 > 150, 'dai ban xa giver Hang Dao (>150m, thuc te ' + minGiv9.toFixed(0) + 'm)');
+  }
   // SPOTS
   ok(typeof mod.SPOTS.hangdao === 'function', 'SPOTS.hangdao la ham');
   const W0 = makeWorld();
@@ -348,6 +378,23 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   W0c.city.pois.oqCenter = null;
   const hs4 = mod.SPOTS.hangdao(W0c.city, W0c.LAYOUT);
   ok(Number.isFinite(hs4.x) && Number.isFinite(hs4.z), 'hangdao co fallback khi thieu oqCenter');
+  // hangbai (quan net — canh nhiem vu 29)
+  ok(typeof mod.SPOTS.hangbai === 'function', 'SPOTS.hangbai la ham');
+  const hb = mod.SPOTS.hangbai(W0.city, W0.LAYOUT);
+  ok(Number.isFinite(hb.x) && Number.isFinite(hb.z) && hb.name === 'quán net Hàng Bài', 'hangbai so lieu hop le + ten dung');
+  ok(hb.x === W0.city.pois.oqCenter.x - 90 && hb.z === W0.city.pois.oqCenter.z - 100, 'hangbai offset -90/-100 tu oqCenter (khong hard-code)');
+  const W0d = makeWorld();
+  W0d.city.pois.oqCenter = { x: 100, z: 200 };
+  const hb2 = mod.SPOTS.hangbai(W0d.city, W0d.LAYOUT);
+  ok(hb2.x === hb.x - (W0.city.pois.oqCenter.x - 100) && hb2.z === hb.z - (W0.city.pois.oqCenter.z - 200), 'hangbai offset tu oqCenter (doi oqCenter => doi spot)');
+  const hb3 = mod.SPOTS.hangbai(W0.city, W0.LAYOUT);
+  ok(hb3.x === hb.x && hb3.z === hb.z && hb3.name === hb.name, 'hangbai deterministic');
+  const W0e = makeWorld();
+  W0e.city.pois.oqCenter = null;
+  const hb4 = mod.SPOTS.hangbai(W0e.city, W0e.LAYOUT);
+  ok(Number.isFinite(hb4.x) && Number.isFinite(hb4.z), 'hangbai co fallback khi thieu oqCenter');
+  const hd0 = mod.SPOTS.hangdao(W0.city, W0.LAYOUT);
+  ok(Math.hypot(hb.x - hd0.x, hb.z - hd0.z) > 100, 'hangbai xa hangdao >100m (thuc te ' + Math.hypot(hb.x - hd0.x, hb.z - hd0.z).toFixed(0) + 'm)');
   // hangdao khong trung vet voi cac spot khac (khong can thiet o day — chi kiem ten khac rong)
   ok(hs.name !== 'góc Phố Cổ' && hs.name !== 'sạp sổ mơ', 'hangdao ten khac ten spot ch5 (khong trung lap)');
 }
@@ -670,6 +717,112 @@ section('3c. mission 28 — rang buoc: het 5 phut / bo xe gan khach / paused / d
   W3.cur.end(st3, W3.def, W3.K);
   ok(st3.mine.length === 0 && W3.scene.children.length === before - 3, 'end(): go 3 hang xom');
   ok(st3.nbrs.length === 0 && st3.clues.length === 0 && st3.cust === null, 'end(): xoa trang thai duoi');
+}
+
+// ==================================================================
+section('4. mission 29 — brute force 4 ban sai => WIN suot (momT ~9.5s con lai)');
+{
+  const W = makeWorld();
+  let st = null;
+  withRandom(0.999999, () => { st = begin(W, 'ch6_faker', mod.SPOTS.hangdao(W.city, W.LAYOUT)); });
+  const P = W.def.params;
+  ok(st.momT === P.momT && st.desks.length === 5 && st.bro === 4, 'trang thai dau: momT=90, 5 ban, random dinh => de vuong o ban 4');
+  ok(st.net.x === 509 && st.net.z === -439, 'init bo qua spot giver (Hang Dao) tu resolve quan net Hang Bai (509,-439)');
+  ok(st.mine.length === 17 && st.mine.every((o) => o.parent === W.scene), '5 ban (15 prop) + glow + quay = 17 prop add vao scene');
+  ok(st.desks.filter((d) => d.bro).length === 1 && st.desks[4].bro === true, 'dung 1 ban de vuong (ban 4)');
+  ok(Math.abs(st.desks[4].x - st.desks[3].x - P.deskGap) < 0.001, 'ban ke canh cach dung ' + P.deskGap + 'm');
+  ok(W.beacons.length === 1 && W.beacons[0].color === W.KIT.uiGold && W.beacons[0].z === st.net.z + 12, 'beacon vang dan toi quan net (phia truoc dai ban)');
+  for (const i of [0, 1, 2, 3]) {
+    driveTo(W, st.desks[i].x, st.desks[i].z);
+    ticks(W, 1);
+    ok(W.ctx.state.paused === true && W.talks.length > 0, 'ban sai ' + i + ' => mo hoi thoai game thu');
+    closeTalk(W);
+  }
+  ok(st.wrong === 4 && st.checked.slice(0, 4).every(Boolean), 'wrong = 4, checked 4 ban dau');
+  ok(st.momT > 0 && st.momT < 10, 'sau 4 lan -20s chi con ' + st.momT.toFixed(1) + 's — brute force la doi song');
+  ok(hasToast(W, 'Sai bàn'), 'toast "sai ban"');
+  ok(hasToast(W, 'Mẹ Lan sắp tới'), 'hint toast khi momT <= 40 xuat hien trong qua trinh dem');
+  driveTo(W, st.desks[4].x, st.desks[4].z);
+  ticks(W, 1);
+  ok(W.ctx.state.paused === true, 'den man hinh sang nhat => mo hoi thoai voi de vuong');
+  ok(W.talks[W.talks.length - 1].lines.some((l) => l.vi.includes('long ngai')), 'thoai co cau "De vuong phai co long ngai"');
+  closeTalk(W);
+  ok(W.result === 'win' && st.foundBro === true, 'gap duoc de vuong => WIN');
+  ok(st.momT > 0, 'thang truoc khi me Lan toi (momT=' + st.momT.toFixed(1) + 's)');
+  ok(W.succeedOpts === undefined, 'succeed() khong opts — dung captions/joke cua def');
+}
+
+// ==================================================================
+section('4b. mission 29 — di thang tim man hinh sang nhat => WIN lan dau + hint 1 lan');
+{
+  const W = makeWorld();
+  let st = null;
+  withRandom(0.999999, () => { st = begin(W, 'ch6_faker', mod.SPOTS.hangdao(W.city, W.LAYOUT)); });
+  // hint: nguoi choi nam cach xa ban => chi toast, khong mo hoi thoai
+  st.momT = W.def.params.hintAt + 0.05;
+  ticks(W, 1);
+  ok(hasToast(W, 'Mẹ Lan sắp tới') && st.hinted === true, 'momT<=40 => toast hint "me Lan sap toi"');
+  const nHint = W.toasts.filter((t) => t.vi.includes('Mẹ Lan sắp tới')).length;
+  ticks(W, 10);
+  ok(W.toasts.filter((t) => t.vi.includes('Mẹ Lan sắp tới')).length === nHint, 'hint chi mot lan');
+  ok(W.result === null && st.checked.every((c) => !c), 'chua tiep can ban nao => chua viec gi');
+  // di thang den ban de vuong
+  driveTo(W, st.desks[4].x, st.desks[4].z);
+  ticks(W, 1);
+  ok(W.ctx.state.paused === true, 'tiep can ban sang nhat => mo hoi thoai');
+  closeTalk(W);
+  ok(W.result === 'win', 'tim dung lan dau => WIN');
+  ok(st.wrong === 0 && st.momT > 35, 'khong sai ban, con nhieu gio (' + st.momT.toFixed(1) + 's)');
+}
+
+// ==================================================================
+section('4c. mission 29 — rang buoc: 90s dung yen => LOSE / paused / dead / key / hud / end');
+{
+  // dung yen => me Lan toi truoc
+  const W = makeWorld();
+  const st = begin(W, 'ch6_faker', mod.SPOTS.hangdao(W.city, W.LAYOUT));
+  ticks(W, 901);
+  ok(W.result === 'lose' && st.momT === 0, 'dung yen 90s => LOSE, momT clamp 0');
+  ok(st.checked.every((c) => !c) && st.foundBro === false, 'dung yen khong tu tien trien');
+  ok(hasToast(W, 'Mẹ Lan sắp tới'), 'hint toast xuat hien trong qua trinh dem');
+
+  // 1 ban sai roi dung yen => van LOSE khi het gio
+  // (ghim random: bro phai khac ban 0, neu khong "1 lan sai" that ra la ban thang)
+  const W2 = makeWorld();
+  let st2 = null;
+  withRandom(0.999999, () => { st2 = begin(W2, 'ch6_faker', mod.SPOTS.hangdao(W2.city, W2.LAYOUT)); });
+  driveTo(W2, st2.desks[0].x, st2.desks[0].z);
+  ticks(W2, 1);
+  closeTalk(W2);
+  const tB = st2.momT;
+  ok(tB < W2.def.params.momT - 19, 'sai ban 1 lan => momT -20s (con ' + tB.toFixed(1) + 's)');
+  W2.ctx.state.paused = true;
+  ticks(W2, 41);
+  ok(st2.momT === tB, 'paused => momT dung');
+  W2.ctx.state.paused = false;
+  W2.player.state.dead = true;
+  ticks(W2, 41);
+  ok(st2.momT === tB, 'dead => momT dung');
+  W2.player.state.dead = false;
+  ticks(W2, 1000);
+  ok(W2.result === 'lose' && st2.momT === 0, 'sai ban xong dung yen => LOSE khi het gio');
+
+  // key khong nuot phim
+  const W3 = makeWorld();
+  const st3 = begin(W3, 'ch6_faker', mod.SPOTS.hangdao(W3.city, W3.LAYOUT));
+  ok(W3.cur.key(KEY('Space'), st3, W3.def, W3.K) === false, 'key(Space) => false');
+  // hud
+  const hv = W3.cur.hud(st3, W3.def, false);
+  ok(hv.prog.includes('Tìm em trai Lan') && hv.prog.includes('màn hình sáng nhất') && hv.prog.includes('mẹ Lan còn 90s') && hv.prog.includes('sai bàn −20s'), 'hud vi luc dau');
+  ok(W3.cur.hud(st3, W3.def, true).prog.includes('Find Lan\'s brother') && W3.cur.hud(st3, W3.def, true).prog.includes('brightest screen'), 'hud en luc dau');
+  ok(hv.bar === 1, 'bar = 1 luc dau');
+  st3.momT = 45;
+  ok(W3.cur.hud(st3, W3.def, false).bar === 0.5, 'bar theo momT (0.5)');
+  // cleanup end()
+  const before = W3.scene.children.length;
+  W3.cur.end(st3, W3.def, W3.K);
+  ok(st3.mine.length === 0 && W3.scene.children.length === before - 17, 'end(): go 17 prop (5 ban + glow + quay)');
+  ok(st3.desks.length === 0, 'end(): desks rong');
 }
 
 // ==================================================================

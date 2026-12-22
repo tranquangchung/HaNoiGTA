@@ -97,6 +97,14 @@ export const SPOTS = {
     }
     return { x: 120, z: -60, name: 'shop áo Lan — Hàng Đào' };
   },
+  // Quán net Hàng Bài — phía tây bắc Phố Cổ, ngược hướng shop Hàng Đào.
+  hangbai: (city, LAYOUT) => {
+    const oqc = city && city.pois && city.pois.oqCenter;
+    if (oqc && typeof oqc.x === 'number') {
+      return { x: oqc.x - 90, z: oqc.z - 100, name: 'quán net Hàng Bài' };
+    }
+    return { x: 20, z: -120, name: 'quán net Hàng Bài' };
+  },
 };
 
 // ==================================================================
@@ -549,11 +557,116 @@ function endBom(st, def, K) {
   st.nbrs = []; st.clues = []; st.wps = []; st.cust = null;
 }
 
+// ==================================================================
+// 29. FAKER VIỆT NAM — tìm em trai Lan trốn học ở quán net Hàng Bài trước
+// khi mẹ Lan tới. Trong quán có 5 bàn, màn hình của nhóc sáng nhất (nhóm
+// phát sáng trên đầu). Tới gần từng bàn để xác nhận: sai bàn thì mẹ Lan
+// "cắt đường" 20 giây; đồng hồ 90 giây về 0 là mẹ tới trước.
+// ==================================================================
+// Game thủ bàn bên không chỉ điểm — đế vương hay đổi chỗ, chỉ có màn hình
+// sáng nhất là không biết nói dối.
+const WRONG_TALKS = [
+  [
+    { sp: 'Game thủ bàn bên', vi: '"Đế vương á? Không biết — nó hay đổi chỗ lắm."' },
+    { sp: 'Game thủ bàn bên', vi: '"Nhưng màn hình của nó thì sáng nhất quán. Nhìn cái đó là tìm ra."' },
+  ],
+  [
+    { sp: 'Game thủ bàn bên', vi: '"Không phải. Em đang boss, anh tìm đâu ra thì tìm."' },
+    { sp: 'Game thủ bàn bên', vi: '"Đừng đứng chắn màn hình em — em report cho shop chủ đấy."' },
+  ],
+];
+const BRO_TALKS = [
+  { sp: '', vi: 'Bàn sáng nhất quán net Hàng Bài: một thiếu niên ngả người trên ghế nhựa, màn hình hiện 0/12. Bên cạnh là chồng mì tôm đã ăn xong.' },
+  { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Đế vương phải có long ngai, mấy con gà biết gì." — em ấy không thèm đứng lên, chỉ gõ phím cái "cạch".' },
+  { sp: 'Minh', vi: 'Em trai Lan... chị em sắp theo dõi em kìa. Về thôi em?' },
+  { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Về thì được. Nhưng thắng với anh một trận cái đã. Thua thì ở lại luôn — cả đời luôn."' },
+];
+
+function initFaker(st, def, spot, K) {
+  const P = def.params;
+  st.mine = []; st.momT = P.momT; st.wrong = 0; st.hinted = false; st.foundBro = false;
+  st.checked = []; st.desks = [];
+  for (let i = 0; i < P.desks; i++) st.checked.push(false);
+  // Cảnh ở quán net Hàng Bài, còn init nhận spot CỦA NGƯỜI GIAO (Hàng Đào)
+  // => tự resolve 'hangbai' (KHÔNG dùng tọa độ tuyệt đối).
+  let net = null;
+  try { net = K.resolveSpot('hangbai'); } catch (e) { net = null; }
+  if (!net || !Number.isFinite(net.x) || !Number.isFinite(net.z)) net = spot;
+  st.net = { x: net.x, z: net.z };
+  st.bro = Math.floor(Math.random() * P.desks);
+  for (let i = 0; i < P.desks; i++) {
+    const dx = (i - (P.desks - 1) / 2) * P.deskGap;
+    const d = K.dryPoint(st.net.x + dx, st.net.z);
+    const isBro = i === st.bro;
+    // bàn + màn hình (màn đế vương sáng nhất) + ghế nhựa + game thủ
+    st.mine.push(blk(K, 0x5a3d2b, 2.4, 0.8, 1.2, d.x, 0.4, d.z));
+    st.mine.push(blk(K, isBro ? 0xd8f4ff : 0x223048, 1.0, 0.66, 0.12, d.x, 1.15, d.z - 0.35));
+    if (isBro) st.mine.push(sphM(K, 0x9fd8ff, 1.4, d.x, 1.75, d.z - 0.35));
+    const g = person(K, K.KIT.shirt[(i + 2) % K.KIT.shirt.length], 1);
+    g.position.set(d.x, groundAt(K, d.x, d.z), d.z + 1.6);
+    st.mine.push(g);
+    st.desks.push({ x: d.x, z: d.z, bro: isBro });
+  }
+  // quầy net phía sau dãy bàn
+  st.mine.push(blk(K, 0x4a2f1d, 6, 1.1, 1.2, st.net.x, 0.55, st.net.z - 10));
+  for (const o of st.mine) K.ctx.scene.add(o);
+  // beacon vàng dẫn tới quán net (phía trước dãy bàn, không chỉ vào bàn nào)
+  K.setBeacon([{ x: st.net.x, z: st.net.z + 12, color: K.KIT.uiGold, h: 14 }]);
+}
+function tickFaker(h, st, def, K) {
+  const P = def.params;
+  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
+  if (K.dead()) return;
+  if (st.foundBro) return;
+  st.momT -= h;
+  if (st.momT <= 0) { st.momT = 0; K.fail(); return; }
+  if (!st.hinted && st.momT <= P.hintAt) {
+    st.hinted = true;
+    K.toast('Mẹ Lan sắp tới — màn hình nào sáng nhất thì là đế vương. Sai bàn: mẹ Lan bớt được ' + P.wrongPenalty + ' giây đường.',
+      'Mom is almost here — the brightest screen is the Emperor. Wrong desk: Mom gets ' + P.wrongPenalty + 's closer.', '#ffd166');
+  }
+  for (let i = 0; i < st.desks.length; i++) {
+    if (st.checked[i] || K.dist(st.desks[i].x, st.desks[i].z) > P.deskR) continue;
+    st.checked[i] = true;
+    if (st.desks[i].bro) {
+      st.foundBro = true;
+      K.talk(BRO_TALKS, { after: () => K.succeed() });
+    } else {
+      const wt = WRONG_TALKS[st.wrong % WRONG_TALKS.length];
+      st.wrong++;
+      st.momT = Math.max(0, st.momT - P.wrongPenalty);
+      K.talk(wt, {
+        after: () => K.toast('Sai bàn! Mẹ Lan còn ' + Math.ceil(st.momT) + 's đường.',
+          'Wrong desk! Mom is ' + Math.ceil(st.momT) + 's away.', '#ffd166'),
+      });
+    }
+    return;
+  }
+}
+function hudFaker(st, def, en) {
+  const P = def.params;
+  const t = Math.max(0, Math.ceil(st.momT));
+  return {
+    prog: en
+      ? 'Find Lan\'s brother — brightest screen — Mom in ' + t + 's (wrong desk −' + P.wrongPenalty + 's)'
+      : 'Tìm em trai Lan — màn hình sáng nhất — mẹ Lan còn ' + t + 's (sai bàn −' + P.wrongPenalty + 's)',
+    bar: Math.max(0, Math.min(1, st.momT / P.momT)),
+  };
+}
+function keyFaker(e, st, def, K) {
+  return false;
+}
+function endFaker(st, def, K) {
+  clearMine(st);
+  st.desks = [];
+}
+
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
   ch6_live: { init: initLive, tick: tickLive, hud: hudLive, key: keyLive, end: endLive },
   ch6_ship: { init: initShip, tick: tickShip, hud: hudShip, key: keyShip, end: endShip },
   ch6_bom: { init: initBom, tick: tickBom, hud: hudBom, key: keyBom, end: endBom },
+  ch6_faker: { init: initFaker, tick: tickFaker, hud: hudFaker, key: keyFaker, end: endFaker },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -670,6 +783,40 @@ export const CHAPTER = {
         CAP('Đi tìm khách bom hàng như phim trinh thám. Kết phim: khách mặc áo shop khác 🕵️', '@lan_shop', 'ai mua áo size M màu be không ạ 🥲'),
         CAP('Bom hàng là tội ác. Rẻ hơn 5 nghìn cũng vậy.', '@shop_doithu', '😏'),
         CAP('Hôm nay hai người mặc áo giống nhau. Một người trả tiền.', '@khach_bom', 'em xin lỗi anh 🙏'),
+      ],
+    },
+    {
+      id: 'ch6m29', num: 29, title: 'Faker Việt Nam', type: 'ch6_faker', reward: 65000,
+      giver: {
+        name: 'Lan (shop áo Hàng Đào)', short: 'Lan',
+        where: { vi: 'Shop áo của Lan — phố Hàng Đào', en: "Lan's shirt shop — Hang Dao street" },
+        spot: 'hangdao',
+        objVi: 'Tìm Lan — shop áo Hàng Đào (Q để nói chuyện)',
+        objEn: 'Find Lan — Hang Dao shirt shop (Q to talk)',
+      },
+      intro: [
+        { sp: 'Lan', vi: 'Anh Minh ơi... em trai em trốn học nữa. Nó bảo là ở quán net Hàng Bài — đúng cái quán có bảng hiệu bị rơi một chữ ấy.' },
+        { sp: 'Minh', vi: 'Quán net thì anh vào tìm — nhưng mà mẹ em mà biết thì anh khó xử lắm.' },
+        { sp: 'Lan', vi: 'Nhanh giúp anh nhé — mẹ em sắp tới quán rồi. Tìm bằng cách nào cũng được, miễn là trước khi mẹ tới.' },
+      ],
+      objective: {
+        vi: 'Tới quán net Hàng Bài (beacon vàng — cách shop Hàng Đào vài trăm mét). Trong quán có 5 bàn: màn hình của em trai Lan sáng nhất, có nhóm phát sáng trên đầu. Tới gần từng bàn (trong 4.5m) để xác nhận: sai bàn thì mẹ Lan cắt ngắn 20 giây đường; tìm đúng bàn là gặp được đế vương. 90 giây mà chưa tìm được thì mẹ Lan tới trước.',
+        en: 'Reach the net café on Hang Bai (gold beacon — a few hundred metres from the Hang Dao shop). Five desks inside: Lan\'s brother\'s monitor is the brightest, with a glow above it. Walk up to each desk (within 4.5m) to check: a wrong desk shortens Mom\'s travel by 20s; the right desk is the Emperor himself. 90 seconds up and Mom walks in first.',
+      },
+      params: { momT: 90, wrongPenalty: 20, deskR: 4.5, desks: 5, deskGap: 10, hintAt: 40 },
+      success: [
+        { sp: '', vi: 'Đế vương đã nằm trong tay — long ngai là ghế nhựa, 0/12, tự tin 100%.' },
+        { sp: 'Minh', vi: 'Em trai Lan... 0/12 mà气场 như 6 cúp. Thôi, thắng một trận thì có gì khó.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Cửa quán net bật ra: mẹ Lan đứng ở đó, tay cầm cái túi shop áo. Đế vương biến mất sau lưng bà ấy nhanh hơn cả 0/12.' },
+        { sp: 'Minh', vi: 'Anh tới chậm một bước... thôi, để lần sau. May mà chưa ai nhận ra anh.' },
+      ],
+      joke: 'Đế vương đúng là phải có long ngai — mà long ngai của cậu ta là ghế nhựa quán net.',
+      captions: [
+        CAP('Hôm nay gặp Faker Việt Nam. Faker có 6 cúp, em ấy có 6 lần bị report.', '@fakerVN', 'đế vương không chấp gà 👑'),
+        CAP('Quán net Hàng Bài có một đế vương. Long ngai của em ấy là ghế nhựa.', '@fakerVN', 'ghế gaming nhé'),
+        CAP('0/12 nhưng tự tin 100%. Thanh xuân là thế.', '@chu_quannet', 'trả tiền giờ đi đế vương'),
       ],
     },
   ],
