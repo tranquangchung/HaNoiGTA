@@ -373,6 +373,101 @@ function hudPigs(st, def, en) {
   };
 }
 
+// ==================================================================
+// 18. BÁNH CƯỚI BA TẦNG — ổ gà đặt làm prop trên đường; qua nhanh mất ổn định.
+// ==================================================================
+function initCake(st, def, spot, K) {
+  const P = def.params;
+  st.mine = []; st.stab = 1; st.tiers = 0; st.lastImp = -1;
+  st.start = { x: spot.x, z: spot.z };
+  const ds = SPOTS.nhadahang(K.ctx.city, K.LAYOUT);
+  const dd = K.dryPoint(ds.x, ds.z);
+  st.dest = K.snapPoint(dd.x, dd.z);
+  // bánh: 3 tầng trắng + hoa hồng trên đỉnh
+  const cab = new K.THREE.Group();
+  const t1 = cylM(K, 0xfffdf5, 1.0, 0.34, 0, 0.17, 0);
+  const t2 = cylM(K, 0xfffdf5, 0.72, 0.3, 0, 0.49, 0);
+  const t3 = cylM(K, 0xfffdf5, 0.48, 0.26, 0, 0.77, 0);
+  cab.add(t1, t2, t3);
+  cab.add(sphM(K, 0xf2a7b3, 0.14, 0, 0.97, 0));
+  st.tierMeshes = [t1, t2, t3];
+  const p0 = K.dryPoint(spot.x + 4, spot.z + 2);
+  cab.position.set(p0.x, groundAt(K, p0.x, p0.z), p0.z);
+  K.ctx.scene.add(cab);
+  st.mine.push(cab);
+  st.cargo = cab;
+  st.parked = K.makeParkedScooter(K.KIT.scooter[2]);
+  K.addProp(st.parked, p0.x + 1.4, p0.z + 0.4);
+  // ổ gà: xen kẽ hai bên lề — tránh được, nhưng qua nhanh là mất ổn định
+  st.holes = [];
+  for (let i = 0; i < P.holes; i++) {
+    const f = P.f0 + (P.f1 - P.f0) * (i / (P.holes - 1));
+    const base = lerpPt(st.start, st.dest, f);
+    const side = i % 2 ? 1 : -1;
+    const dx = st.dest.x - st.start.x, dz = st.dest.z - st.start.z;
+    const L = Math.hypot(dx, dz) || 1e-6;
+    const hx = base.x + (-dz / L) * P.lat * side;
+    const hz = base.z + (dx / L) * P.lat * side;
+    const dp = K.dryPoint(hx, hz);
+    const pt = K.snapPoint(dp.x, dp.z);
+    const hole = cylM(K, 0x23262c, 2.4, 0.1, pt.x, groundAt(K, pt.x, pt.z) + 0.03, pt.z);
+    K.ctx.scene.add(hole);
+    st.mine.push(hole);
+    st.holes.push({ x: pt.x, z: pt.z, cool: 0 });
+  }
+  K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 22 }]);
+}
+function tickCake(h, st, def, K) {
+  const P = def.params;
+  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
+  st.t += h;
+  ridePlace(K, st, st.cargo, 0, 0.5, -1.05);
+  const spd = Math.abs(K.speed());
+  for (const hole of st.holes) {
+    hole.cool -= h;
+    if (hole.cool <= 0 && spd > P.fastSpd && dpt({ x: K.px(), z: K.pz() }, hole) < P.hitR) {
+      hole.cool = P.cool;
+      st.stab = K.clamp(st.stab - P.loss, 0, 1);
+      st.tiers++;
+      K.toast('Roàn! Một tầng bánh nghiêng theo!', 'Jolt! A cake tier slides along!', '#ff4d6d');
+    }
+  }
+  const imp = K.ctx.state && K.ctx.state.impact;
+  if (imp && imp.t !== st.lastImp) {
+    st.lastImp = imp.t;
+    st.stab = K.clamp(st.stab - P.impactLoss, 0, 1);
+    st.tiers++;
+  }
+  // bánh nghiêng dần theo mức stab
+  if (st.cargo && st.tierMeshes) {
+    const w = Math.sin(st.t * 7) * 0.06 * (1 - st.stab);
+    st.cargo.rotation.z = w + st.tiers * 0.1;
+    if (st.tierMeshes[2]) st.tierMeshes[2].position.x = st.tiers * 0.05;
+    if (st.tierMeshes[1]) st.tierMeshes[1].position.x = st.tiers * 0.03;
+  }
+  if (st.stab <= 0) {
+    if (st.tierMeshes) {
+      st.tierMeshes[1].position.y = 0.2; st.tierMeshes[2].position.y = 0.1;
+      st.tierMeshes[1].rotation.z = 0.5; st.tierMeshes[2].rotation.z = -0.6;
+    }
+    K.fail();
+    return;
+  }
+  const d = dpt({ x: K.px(), z: K.pz() }, st.dest);
+  if (K.onScooter() && d < P.arriveR) {
+    K.succeed();
+    return;
+  }
+}
+function hudCake(st, def, en) {
+  return {
+    prog: en
+      ? 'Wedding cake stability: ' + Math.round(st.stab * 100) + '%'
+      : 'Ổn định bánh cưới: ' + Math.round(st.stab * 100) + '%',
+    bar: st.stab,
+  };
+}
+
 // ------------------------------------------------------------------ end chung
 function endRide(st, def, K) {
   rideDetach(K, st); // gỡ hàng khỏi xe (nếu đang gắn)
@@ -385,6 +480,7 @@ function endRide(st, def, K) {
 export const TYPES = {
   ch4_fridge: { init: initFridge, tick: tickFridge, hud: hudFridge, key: () => false, end: endRide },
   ch4_pigs: { init: initPigs, tick: tickPigs, hud: hudPigs, key: () => false, end: endRide },
+  ch4_cake: { init: initCake, tick: tickCake, hud: hudCake, key: () => false, end: endRide },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -449,6 +545,34 @@ export const CHAPTER = {
         CAP('Hôm nay bị một con lợn chỉ đường. Không biết nên buồn hay vui.', '@cho_longbien', 'con đấy năm nào cũng tự về 🐷'),
         CAP('Giao 2 con lợn. Tới nơi 1 con. Con kia về trước.', '@chu_hang_lon', 'trừ tiền 1 con nhé'),
         CAP('Bạn tôi ngồi sau xe kêu suốt đường. Lần này là lợn.', '@beo_tahien', 'ý mày là sao 😡'),
+      ],
+    },
+    {
+      id: 'ch4m18', num: 18, title: 'Bánh cưới ba tầng', type: 'ch4_cake', reward: 90000,
+      giver: {
+        name: 'Thợ bánh (phố Hàng Bông)', short: 'Thợ bánh',
+        where: { vi: 'Tiệm bánh, phía nam phố cổ', en: 'Bakery, south Old Quarter' },
+        spot: 'hangbong',
+        objVi: 'Tìm thợ bánh — phố Hàng Bông (Q để nói chuyện)',
+        objEn: 'Find the baker — Hang Bong street (Q to talk)',
+      },
+      intro: [
+        { sp: 'Thợ bánh', vi: 'Bánh cưới ba tầng — chở tới nhà hàng tiệc cưới, không được run!' },
+        { sp: 'Thợ bánh', vi: 'Một ổ gà cũng kể là... ba tầng thành một tầng.' },
+        { sp: 'Minh', vi: 'Con chạy chậm nhất có thể anh.' },
+      ],
+      objective: {
+        vi: 'Chở bánh cưới ba tầng từ Hàng Bông tới nhà hàng tiệc cưới. Ổ gà nằm trên đường: qua nhanh là mất ổn định, qua chậm hoặc tránh thì không. Hết ổn định là ba tầng thành một.',
+        en: 'Haul the 3-tier wedding cake from Hang Bong to the banquet hall. Potholes sit on the road: passing fast loses stability, passing slow or avoiding does not. Stability gone = tiers collapsed.',
+      },
+      params: { holes: 7, f0: 0.16, f1: 0.88, lat: 2.6, hitR: 1.9, fastSpd: 7, loss: 0.34, impactLoss: 0.15, cool: 2.5, arriveR: 12 },
+      success: [{ sp: '', vi: 'Bánh cưới ba tầng tới nơi, ba tầng còn đủ. Cô dâu sẽ không biết chuyện ổ gà.' }],
+      fail: [{ sp: '', vi: 'Tầng thứ ba đã lăn. Ba tầng thành một đống xốp. Thử lại — đi chậm, tránh ổ gà!' }],
+      joke: 'Tới nơi bánh còn nguyên. Cô dâu cắt, con dao gãy: bánh bằng xốp, bánh thật ở trong bếp.',
+      captions: [
+        CAP('Chở bánh cưới cẩn thận như chở người yêu. Hóa ra là bánh xốp 🥲', '@codau_2026', 'em xin lỗi anh shipper ạ 😂'),
+        CAP('Chúc 2 bạn trăm năm hạnh phúc. Bánh của 2 bạn sống được trăm năm.', '@chure_2026', 'cảm ơn anh 🙏'),
+        CAP('Tôi vừa tránh 47 ổ gà để chở 1 cục xốp.', '@ai_hoi', 'ít nhất xốp không vỡ'),
       ],
     }
   ],
