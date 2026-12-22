@@ -1,6 +1,7 @@
 """Headless playtest driver: serves this repo, opens the game in Chromium (software GL, no GPU) and runs a scenario.
   python3 tools/studio/play.py tools/studio/perf.py              # CPU ms per system + draw calls / triangles
   MID=ch1m1 python3 tools/studio/play.py tools/studio/mission.py # an autopilot plays one story mission with real keys
+  BAD=1 MID=... mission.py                                       # same mission played carelessly: it should lose
 Env: CHROME (binary), OUT (dir for screenshots and profiles, default a temp dir), WALL (s), MAX (cruise m/s)."""
 import asyncio, base64, json, os, subprocess, sys, tempfile, importlib.util, time
 import glob, socketserver, threading, http.server, functools, shutil

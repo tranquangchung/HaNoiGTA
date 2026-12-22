@@ -1,9 +1,10 @@
 import asyncio, json, time, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *
-MID=os.environ['MID']; ALL=os.environ.get('ALL','ch1m1,ch1m2,ch1m3,ch1m4,ch1m5,ch2m6,ch2m7,ch2m8,ch2m9,ch2m10,ch3m11,ch3m12,ch3m13,ch3m14,ch3m15,ch4m16,ch4m17,ch4m18,ch4m19,ch4m20').split(',')
+MID=os.environ['MID'];
 async def run(g):
     await patched(g, os.environ['GAME'])
+    ALL=json.loads(await g.js("import(new URL('src/addons/story_data.js',location.href).href).then(m=>JSON.stringify(m.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id))))"))
     prev=ALL[:ALL.index(MID)]; mx=os.environ.get('MAX','13')
     await g.js('window.__run=false; ghStart()'); await asyncio.sleep(.3)
     await g.js("while(GH.story.debug.info().phase==='intro'){PILOT.frames(.5);PILOT.tap('Enter')}")
@@ -12,7 +13,7 @@ async def run(g):
     # start ~60 m along the road from the giver, then ride there like a player
     print(MID,'giver',gp['giver'],gp['giverPos'])
     await g.js("(()=>{const q=GH.story.debug.info().giverPos,R=GH.city.roads,n=R.nodes.filter(n=>{const d=Math.hypot(n.x-q.x,n.z-q.z);return d>45&&d<140}).sort((a,b)=>Math.hypot(a.x-q.x,a.z-q.z)-Math.hypot(b.x-q.x,b.z-q.z))[0];const v=GH.player.state.vehicle;v.state.x=n.x;v.state.z=n.z;v.state.speed=0;v.state.vx=v.state.vz=0;GH.player.state.x=n.x;GH.player.state.z=n.z;})()")
-    await g.js("window.O={id:'%s',T:900,wallMs:9000,max:%s,foot:%s}"%(MID,mx,'true' if MID in('ch4m20',) else 'false'))
+    await g.js("window.O={id:'%s',T:900,wallMs:9000,max:%s,foot:%s,bad:%s}"%(MID,mx,'true' if MID in('ch4m20',) else 'false','true' if os.environ.get('BAD') else 'false'))
     ph=''; k=0; t0=time.time(); r='{}'
     while time.time()-t0 < float(os.environ.get('WALL','70')):
         r=await g.js("JSON.stringify(Object.assign(PILOT.play(O),{pos:PILOT.pos(),b:PILOT.beacons().length,rev:PILOT.st.crashes,hp:GH.player.state.health|0,money:GH.player.state.money,phase:GH.story.debug.info().phase,cur:GH.story.debug.info().cur,st:GH.story.debug.state(),hud:(document.querySelector('#st-panel')||{}).innerText}))")

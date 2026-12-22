@@ -10,11 +10,14 @@ let adj = null;
 function route(a, b) {
   const R = G().city.roads, N = R.nodes;
   if (!adj) { adj = N.map(() => []); for (const e of R.edges) { const L = Math.hypot(N[e.a].x - N[e.b].x, N[e.a].z - N[e.b].z); adj[e.a].push([e.b, L]); adj[e.b].push([e.a, L]); } }
-  const nn = (p) => { let bi = 0, bd = 1e9; N.forEach((n, i) => { const d = Math.hypot(n.x - p.x, n.z - p.z); if (d < bd && adj[i].length) { bd = d; bi = i; } }); return bi; };
-  const s = nn(a), t = nn(b), D = N.map(() => 1e9), P = N.map(() => -1), Q = new Set([s]); D[s] = 0;
-  while (Q.size) { let u = -1; for (const q of Q) if (u < 0 || D[q] < D[u]) u = q; Q.delete(u); if (u === t) break; for (const [v, w] of adj[u]) if (D[u] + w < D[v]) { D[v] = D[u] + w; P[v] = u; Q.add(v); } }
+  const ne = (p) => { let o = null, bd = 1e9; for (const e of R.edges) { const A = N[e.a], B = N[e.b], dx = B.x - A.x, dz = B.z - A.z, t = Math.max(0, Math.min(1, ((p.x - A.x) * dx + (p.z - A.z) * dz) / (dx * dx + dz * dz || 1))), q = { x: A.x + dx * t, z: A.z + dz * t }, d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; o = { e, q, d }; } } return o; };
+  const sa = ne(a), sb = ne(b), D = N.map(() => 1e9), P = N.map(() => -1), Q = new Set(), len = (u, q) => Math.hypot(N[u].x - q.x, N[u].z - q.z);
+  if (sa.e === sb.e) return [sa.q, sb.q, { x: b.x, z: b.z }];
+  for (const u of [sa.e.a, sa.e.b]) { D[u] = len(u, sa.q); Q.add(u); }
+  while (Q.size) { let u = -1; for (const q of Q) if (u < 0 || D[q] < D[u]) u = q; Q.delete(u); for (const [v, w] of adj[u]) if (D[u] + w < D[v]) { D[v] = D[u] + w; P[v] = u; Q.add(v); } }
+  const t = D[sb.e.a] + len(sb.e.a, sb.q) < D[sb.e.b] + len(sb.e.b, sb.q) ? sb.e.a : sb.e.b;
   let r = []; for (let u = t; u >= 0; u = P[u]) r.unshift({ x: N[u].x, z: N[u].z });
-  if (r.length > 1) { const d01 = Math.hypot(r[1].x - r[0].x, r[1].z - r[0].z), da = Math.hypot(r[1].x - a.x, r[1].z - a.z); if (da < d01 + 3) r.shift(); }
+  if (sa.d > 2) r.unshift(sa.q); r.push(sb.q);
   r.push({ x: b.x, z: b.z }); return r;
 }
 const beacons = () => { const o = []; G().scene.traverse((n) => { if (n.userData && n.userData.pulse) o.push(n); }); return o.map((n) => ({ x: n.position.x, z: n.position.z })); };
@@ -30,13 +33,13 @@ function drive(t, max, stopR) {
   st.seg = bi; if (bd > 25) st.tgt = null;
   const ahead = (L) => { let i = bi, x = Y[i].x + (Y[i + 1].x - Y[i].x) * bt, z = Y[i].z + (Y[i + 1].z - Y[i].z) * bt; while (i < Y.length - 1) { const d = Math.hypot(Y[i + 1].x - x, Y[i + 1].z - z); if (d >= L) return { x: x + (Y[i + 1].x - x) * L / d, z: z + (Y[i + 1].z - z) * L / d }; L -= d; x = Y[i + 1].x; z = Y[i + 1].z; i++; } return { x, z }; };
   const w = ahead(4 + p.s * 0.55), a = wrap(Math.atan2(w.x - p.x, w.z - p.z) - p.h);
-  let v = max; const f1 = ahead(8 + p.s * 1.1), a1 = Math.abs(wrap(Math.atan2(f1.x - p.x, f1.z - p.z) - p.h)); if (Math.abs(a) > 0.9) v = 3; else if (a1 > 0.35) v = Math.min(v, Math.max(5, 9 - a1 * 3));
+  let v = max; const f1 = ahead(8 + p.s * 1.1), a1 = Math.abs(wrap(Math.atan2(f1.x - p.x, f1.z - p.z) - p.h)); if (Math.abs(a) > 0.9) v = 3; else if (a1 > 0.3) v = Math.min(v, Math.max(5, 15 - a1 * 12));
   if (D < 25) v = Math.min(v, 2 + D * 0.3); if (D < (stopR || 3)) v = 0;
   if (!veh()) { if (st.yawFix == null) calibrateFoot(); // on foot: camera-relative; aim the camera at the target
     const cam = G().player.camera; cam.yaw = st.yawFix != null ? Math.atan2(w.x - p.x, w.z - p.z) + st.yawFix : cam.yaw; hold('KeyW', D > (stopR || 1.5)); hold('KeyA', 0); hold('KeyD', 0); hold('ShiftLeft', max > 3); return D; }
   if (st.rev > 0) { st.rev -= 1 / 60; hold('KeyW', 0); hold('KeyS', 1); hold('KeyA', st.revS); hold('KeyD', !st.revS); if (st.rev <= 0) { st.tgt = null; } return D; }
   hold('KeyS', p.s > v + 1.5); hold('KeyW', p.s < v); hold('KeyA', a > 0.05); hold('KeyD', a < -0.05); hold('Space', p.s > v + 4);
-  if (v > 1 && Math.abs(p.s) < 0.6) { st.stuck += 1 / 60; if (st.stuck > 1.5) { st.stuck = 0; st.rev = 1.2; st.revS = Math.random() < 0.5; st.crashes++; } } else st.stuck = 0;
+  if (v > 1 && Math.abs(p.s) < 0.6) { st.stuck += 1 / 60; if (st.stuck > 1.5) { st.stuck = 0; st.rev = 1.2; st.revS = Math.random() < 0.5; st.crashes++; Pl.trace.push('  STUCK at ' + p.x.toFixed(1) + ',' + p.z.toFixed(1) + ' by ' + (G().city.colliders.query(p.x, p.z, 1.5) || []).slice(0, 3).map((c) => JSON.stringify(c).slice(0, 170)).join(' ')); } } else st.stuck = 0;
   return D;
 }
 function calibrateFoot() { // find yaw offset: hold W, see where we go
@@ -77,4 +80,5 @@ const Pl = window.PILOT = { st, tap, hold, relAll, pos, drive, beacons, route, l
   },
   policy: { _(c, o) { const p = pos(), b = beacons(); if (!b.length) { relAll(); return; } if (!veh() && !o.foot) { Pl.mount(); return; } b.sort((m, n) => Math.hypot(m.x - p.x, m.z - p.z) - Math.hypot(n.x - p.x, n.z - p.z)); drive(st.lock && b.find((q) => Math.hypot(q.x - st.lock.x, q.z - st.lock.z) < 1) || (st.lock = b[0]), o.max || 11, 2); } },
 };
+// Per-mission skill lives in policy/*.js: PILOT.policy['<type>'] = (cur, o) => {...}; cur = {def, st}, o.bad = play carelessly.
 })();

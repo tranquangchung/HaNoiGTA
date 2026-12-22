@@ -16,6 +16,7 @@ async def patched(g, url):
     await g.send('Page.navigate', url=url)
     await asyncio.sleep(1)
     assert await g.until('window.ready===true',90)
-    await g.js(open(H+'/pilot.js').read())
+    import glob
+    for f in [H+'/pilot.js']+sorted(glob.glob(H+'/policy/*.js')): await g.js(open(f).read())
 async def snap(g, name):
     await g.js('window.__one()'); await g.js('window.__one()'); await asyncio.sleep(0.3); await g.shot(name)
