@@ -131,6 +131,12 @@ pol.ch10_team = (c, o) => {
 // 10 -> 12 (law maxSpd 18 far away); band ladder 3/4.5/7/8 + far band 85 m;
 // ramp 2.5 -> 4; corner-yield window 3.5 -> 2.5 s. Mission parameters
 // (hitR/time/maxSpd) are untouched - this is policy pacing only.
+// Iteration 15 (safety): both iter-14 playtests are bit-identical (the tree
+// is deterministic - traffic/city seeded) and die the same way at 12 s:
+// flL/flR cap 1.2 sat in the deadband between the hard brake (<=1.05) and the
+// pilot's brake (v+1.5), so a car 2 m off the flank met the player coasting at
+// 2.4 (IMP v1.2, spawn family). Flank caps 1.2 -> 0.9 (the proven creep floor,
+// hard-brake covered, free contact in every geometry).
 let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99], m47a0 = -1, m47c0 = -1, m47cap = -1, m47tel = -99, m47r0 = -1, m47sq = 0;
 const m47log = () => {
   const im = GH.state && GH.state.impact;
@@ -229,10 +235,10 @@ pol.ch10_lawful = (c, o) => {
   // Right = kerb / side-street mouths: pull-out risk keeps the full ladder.
   // Left = the oncoming lane: normal flow, 4 m+ off-centre, only a near-touch
   // matters (iteration 12 - the symmetric ladder crawled the policy for it).
-  if (ndR < 5) cap(1.2, 'flR'); // alongside / side-street mouth: near-free crawl
+  if (ndR < 5) cap(0.9, 'flR'); // alongside / side-street mouth: creep floor (iter 15: 1.2 sat in the deadband - hard brake covers <=1.05, pilot brakes at v+1.5, so a 1.2 cap let the player coast to 2.7 past a car 2 m away; both iter-14 runs died v1.2 @spawn that way)
   else if (ndR < 9) cap(3, 'flR9');
   else if (ndR < 16) cap(6, 'flR6');
-  if (ndL < 3) cap(1.2, 'flL');
+  if (ndL < 3) cap(0.9, 'flL'); // oncoming lane within 3 m: same creep floor (iter 15)
   // Corner protocol: a crossed car owns the corner (iteration 7's cp0 kill was
   // a cross car at rel 2.0 mid-turn at 2-4 m/s). Yield when cars are near;
   // iteration 10 cut the window 8 s -> 3.5 s, iteration 12 creeps 0.9 through
