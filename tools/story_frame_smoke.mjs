@@ -1,0 +1,358 @@
+// tools/story_frame_smoke.mjs — smoke test KHUNG story (Part A: multi-chapter + K/TYPES/SPOTS).
+// Chạy: node tools/story_frame_smoke.mjs   (node v16, không cần DOM)
+//
+// Cách chạy:
+//   1. Copy 4 file nguồn ra thư mục temp dưới dạng .mjs, rewrite import specifier
+//      thành file phẳng theo basename (cùng cách tools/syntax.sh).
+//   2. ctx giả: THREE mock (Proxy trả class instance có position/add/traverse/dispose),
+//      scene/player/city.pois/hud/hoso/phay là recorder. city KHÔNG có roads/waterAt
+//      → resolveSpot/snapPoint/dryPoint là identity → toạ độ tất định.
+//   3. Không DOM → đường headless: openTalk chạy thẳng after(), showCard no-op
+//      (nhưng cardSeen vẫn được ghi), intro nhà tù no-op.
+//   4. Mọi assert đều BIẾT FAIL khi logic sai — ví dụ: nếu khung không tra SPOTS
+//      registry thì spot về fallback built-in (599,-339) thay vì (123,456) → fail.
+// Chưa phủ (cần DOM — ghi "chưa chạy" trong BAO_CAO_Q1.md): panelTick vẽ hud,
+// intro nhà tù, hộp thoại/choice thật, load save cũ từ localStorage.
+import assert from 'assert';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import path from 'path';
+import { fileURLToPath, pathToFileURL } from 'url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const FILES = [
+  ['src/addons/story.js', 'story.mjs'],
+  ['src/addons/story_data.js', 'story_data.mjs'],
+  ['src/addons/story_ch2.js', 'story_ch2.mjs'],
+  ['src/core/00_const.js', '00_const.mjs'],
+];
+
+const tmp = mkdtempSync(path.join(tmpdir(), 'story-frame-smoke-'));
+let failed = 0;
+let passed = 0;
+
+try {
+  // ---- copy + rewrite imports ----
+  for (const [rel, out] of FILES) {
+    const src = readFileSync(path.join(ROOT, rel), 'utf8');
+    const fixed = src.replace(/from\s+'([^']+)'/g, (m, spec) => {
+      const base = path.basename(spec).replace(/\.js$/, '.mjs');
+      return "from './" + base + "'";
+    });
+    writeFileSync(path.join(tmp, out), fixed);
+  }
+
+  // ---- THREE mock: class bất kỳ → mock node (position/rotation/add/traverse/dispose) ----
+  const threeCache = new Map();
+  function mockNode(name) {
+    const n = {
+      isMock: name,
+      position: {
+        x: 0, y: 0, z: 0,
+        set(x, y, z) { n.position.x = x; n.position.y = y; n.position.z = z; },
+      },
+      rotation: { x: 0, y: 0, z: 0 },
+      scale: { x: 1, y: 1, z: 1 },
+      children: [],
+      userData: {},
+      add(...cs) { for (const c of cs) n.children.push(c); return n; },
+      remove(c) { const i = n.children.indexOf(c); if (i >= 0) n.children.splice(i, 1); return n; },
+      traverse(cb) { cb(n); for (const c of n.children) { if (c && c.traverse) c.traverse(cb); } },
+      geometry: { dispose() {} },
+      material: { dispose() {} },
+    };
+    return n;
+  }
+  const THREE = new Proxy({ AdditiveBlending: 2, NormalBlending: 1, sRGBEncoding: 3001 }, {
+    get(t, k) {
+      if (k in t) return t[k];
+      if (typeof k === 'string' && /^[A-Z]/.test(k)) {
+        if (!threeCache.has(k)) threeCache.set(k, function MockCls() { return mockNode(k); });
+        return threeCache.get(k);
+      }
+      return undefined;
+    },
+  });
+
+  // ---- ctx giả (headless). money CHỈ đặt ở player.state — addMoneyGuard quét
+  // [ctx.player, ctx.state, ctx.player.state] theo thứ tự, field đầu tiên là number. ----
+  function makeCtx() {
+    const ctx = {
+      THREE,
+      scene: {
+        adds: [], removes: [],
+        add(o) { ctx.scene.adds.push(o); },
+        remove(o) { ctx.scene.removes.push(o); },
+      },
+      city: {
+        // cột đèn quanh Hàng Da cho redline5 (pickLights): tâm hangda = (699,-279),
+        // areaR 320, minSep 70 → trải dọc trục x khoảng cách 100 là đủ 5 mục tiêu.
+        lightsPoles: [-200, -100, 0, 100, 200].map((dx) => ({ x: 699 + dx, z: -279 })),
+        pois: {
+          oqCenter: { x: 599, z: -339 },
+          lake: { x: 0, z: 0, rx: 250, rz: 210 },
+          marketSpots: [
+            { x: 10, z: 10 }, { x: 20, z: 20 }, { x: 30, z: 30 },
+            { x: 40, z: 40 }, { x: 50, z: 50 }, { x: 60, z: 60 },
+          ],
+          start: { x: 506, z: -60 },
+        },
+      },
+      player: {
+        state: { x: 506, z: -60, y: 0, heading: 0, onFoot: true, speed: 0, dead: false, vehicle: null, money: 0 },
+        camera: { yaw: 0 },
+      },
+      state: { paused: false, lang: 'vi', started: true },
+      hud: { toasts: [], toast(vi, en, col) { ctx.hud.toasts.push({ vi, en, col }); } },
+      hoso: { recs: [], add(sec, vi, en) { ctx.hoso.recs.push({ sec, vi, en }); } },
+      phay: { posts: [], post(req) { ctx.phay.posts.push(req); return true; } },
+      // lightsAt truthy — pickLights chỉ giữ mục tiêu CÓ đèn đỏ (đúng thực tế game)
+      traffic: { lightsAt() { return { red: true }; } },
+    };
+    return ctx;
+  }
+
+  const { create } = await import(pathToFileURL(path.join(tmp, 'story.mjs')).href);
+  const DATA = await import(pathToFileURL(path.join(tmp, 'story_data.mjs')).href);
+  const { CHAPTERS, TYPES, SPOTS } = DATA;
+
+  const ctx = makeCtx();
+  const api = create(ctx);
+  assert.ok(api, 'create(ctx) phải trả về api (ctx.THREE mock hợp lệ)');
+  api.start(); // ready=true; intro headless no-op
+
+  // ---- helpers ----
+  const info = () => api.debug.info();
+  const lastPost = () => ctx.phay.posts[ctx.phay.posts.length - 1];
+  const finishPost = () => {
+    const p = lastPost();
+    assert.ok(p && typeof p.onDone === 'function', 'post phải có onDone để về idle');
+    p.onDone();
+  };
+  const toastCount = (vi) => ctx.hud.toasts.filter((t) => t.vi === vi).length;
+
+  function test(name, fn) {
+    try { fn(); passed++; console.log('PASS  ' + name); }
+    catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + (((e && e.stack) || e) + '').split('\n').slice(0, 5).join('\n      ')); }
+  }
+
+  // fake chapter dựng từ mission giả (id duy nhất, không đụng chương thật)
+  const fakeMission = (id, type, spot, extra) => Object.assign({
+    id, num: 90 + id.length, title: 'Fake ' + id, type, hoso: false,
+    giver: { name: 'Z', short: 'Z', where: { vi: 'x', en: 'x' }, objVi: 'x', objEn: 'x', spot },
+    intro: [], objective: { vi: 'x', en: 'x' }, params: {},
+    success: [{ sp: '', vi: 'ok' }], fail: [{ sp: '', vi: 'no' }],
+    joke: 'j', captions: [{ text: 'cap', comments: [] }],
+  }, extra || {});
+
+  // ================= T1: vòng đời ch1m1 qua debug =================
+  test('T1 ch1m1: debug.start → active → complete → Phây post → onDone → idle + done + card 1', () => {
+    api.debug.reset();
+    assert.strictEqual(api.debug.start('ch1m1'), true);
+    assert.strictEqual(info().phase, 'active');
+    assert.strictEqual(info().cur, 'ch1m1');
+    assert.strictEqual(api.debug.state().heat, 100, 'initBread: st.heat = params.heat0');
+    assert.strictEqual(api.debug.complete('ch1m1'), true);
+    assert.strictEqual(info().phase, 'post');
+    assert.strictEqual(ctx.phay.posts.length, 1);
+    assert.strictEqual(lastPost().id, 'ch1m1');
+    assert.strictEqual(lastPost().captions.length, 3, '3 caption nguyên văn kịch bản');
+    finishPost();
+    assert.strictEqual(info().phase, 'idle');
+    assert.deepStrictEqual(info().done, ['ch1m1']);
+    assert.deepStrictEqual(info().cardSeen, [1], 'headless: thẻ chương 1 ghi nhận khi thắng đầu tiên');
+  });
+
+  // ================= T2: type lạ → graceful, game không kẹt =================
+  test('T2 type lạ (zzz_unknown): start=false, toast rõ ràng, game vẫn chạy', () => {
+    const ch = { id: 99, title: 'Fake', quote: 'q', missions: [fakeMission('zzz_unknown', 'zzz_unknown', 'hangbo')] };
+    CHAPTERS.push(ch);
+    const before = toastCount('Loại nhiệm vụ chưa hỗ trợ');
+    assert.strictEqual(api.debug.start('zzz_unknown'), false, 'debug.start phải trả false');
+    assert.strictEqual(info().phase, 'idle');
+    assert.strictEqual(info().cur, null);
+    assert.strictEqual(toastCount('Loại nhiệm vụ chưa hỗ trợ'), before + 1, 'phải toast "Loại nhiệm vụ chưa hỗ trợ"');
+    // game không kẹt: nhiệm vụ thật vẫn start được ngay sau đó
+    assert.strictEqual(api.debug.start('ch1m1'), true);
+    api.debug.reset();
+    CHAPTERS.pop();
+  });
+
+  // ================= T3: K toolkit + SPOTS/TYPES registry =================
+  test('T3 K/registry: SPOTS được tra, TYPES init/tick/key/end nối đúng, addMoney+reward, hud DOM-only', () => {
+    api.debug.reset();
+    const rec = { init: 0, tick: 0, keyZ: 0, keyQ: 0, end: 0, hud: 0, spot: null };
+    TYPES.zzz_fake = {
+      init(st, def, spot, K) { rec.init++; rec.spot = spot; st.n = 0; K.toast('init-zzz', 'init-zzz'); },
+      tick(h, st, def, K) { rec.tick++; st.n++; if (st.n === 5) { K.addMoney(123); K.succeed(); } },
+      hud() { rec.hud++; return { prog: 'zzz', bar: 0.5 }; },
+      key(e, st, def, K) {
+        if (e.code === 'KeyZ') { rec.keyZ++; return true; }
+        if (e.code === 'KeyQ') rec.keyQ++;
+        return false;
+      },
+      end(st, def, K) { rec.end++; },
+    };
+    SPOTS.zzz_spot = () => ({ x: 123, z: 456, name: 'zzz-spot' });
+    const ch = { id: 98, title: 'Fake2', quote: 'q', missions: [fakeMission('zzz_fm', 'zzz_fake', 'zzz_spot', { reward: 777 })] };
+    CHAPTERS.push(ch);
+
+    const money0 = ctx.player.state.money;
+    assert.strictEqual(api.debug.start('zzz_fm'), true);
+    assert.strictEqual(rec.init, 1, 'T.init phải được gọi từ startMission');
+    assert.strictEqual(rec.spot && rec.spot.x, 123, 'SPOTS registry được tra (x=123, không phải fallback 599)');
+    assert.strictEqual(rec.spot.z, 456);
+    // key routing: active + TYPES.key trả true = tiêu thụ phím
+    assert.strictEqual(api.key({ code: 'KeyZ', repeat: false }), true, 'KeyZ phải được TYPES.key tiêu thụ');
+    assert.strictEqual(rec.keyZ, 1);
+    assert.strictEqual(api.key({ code: 'KeyQ', repeat: false }), false, 'KeyQ không tiêu thụ khi đang active');
+    assert.strictEqual(rec.keyQ, 1, 'TYPES.key vẫn NHẬN KeyQ (routing đúng thứ tự)');
+    // tick đủ 5 lần → K.addMoney(123) + K.succeed() trong T.tick
+    const posts0 = ctx.phay.posts.length;
+    for (let i = 0; i < 5; i++) api.update(0.05);
+    assert.strictEqual(rec.tick, 5, 'T.tick chạy đúng 5 lần qua curUpd');
+    assert.strictEqual(rec.end, 1, 'T.end chạy trong cleanupMission khi succeed');
+    assert.strictEqual(ctx.player.state.money, money0 + 123 + 777, 'K.addMoney(123) + def.reward 777 (khung cộng 1 lần)');
+    assert.strictEqual(info().phase, 'post');
+    assert.strictEqual(ctx.phay.posts.length, posts0 + 1);
+    assert.strictEqual(lastPost().id, 'zzz_fm');
+    assert.strictEqual(rec.hud, 0, 'hud chỉ chạy qua panelTick (DOM) — headless không gọi');
+    finishPost();
+    assert.strictEqual(info().phase, 'idle');
+    // dọn registry giả
+    CHAPTERS.pop();
+    delete TYPES.zzz_fake;
+    delete SPOTS.zzz_spot;
+    api.debug.reset();
+  });
+
+  // ================= T5: chạy trọn Chương 1 → sang Chương 2 =================
+  test('T5 trọn ch1 (m1..m5): redline5 hoso đúng 1 lần; next = ch2m6; cardSeen [1,2]', () => {
+    api.debug.reset();
+    ctx.hoso.recs.length = 0;
+    // m1..m3: complete → post → onDone
+    for (const id of ['ch1m1', 'ch1m2', 'ch1m3']) {
+      assert.strictEqual(api.debug.complete(id), true, id + ': complete');
+      assert.strictEqual(info().phase, 'post', id + ': phải vào post');
+      assert.strictEqual(lastPost().id, id, id + ': post đúng nhiệm vụ');
+      finishPost();
+      assert.strictEqual(info().phase, 'idle', id + ': onDone → idle');
+    }
+    // m4 redline5: complete → chuỗi anh Phong (xe CSGT chạm) → tick tới khi post
+    assert.strictEqual(api.debug.complete('ch1m4'), true);
+    assert.strictEqual(info().cur, 'ch1m4');
+    assert.strictEqual(info().phase, 'active');
+    for (let i = 0; i < 100 && info().phase !== 'post'; i++) api.update(0.1);
+    assert.strictEqual(info().phase, 'post', 'redline5: bump → thoại → succeed phải tự chạy qua tick');
+    assert.strictEqual(ctx.hoso.recs.length, 1, 'hoso.add đúng 1 lần (không ghi trùng)');
+    assert.strictEqual(ctx.hoso.recs[0].sec, 'story');
+    assert.strictEqual(lastPost().id, 'ch1m4');
+    finishPost();
+    // m5: complete → thẻ chương 2
+    assert.strictEqual(api.debug.complete('ch1m5'), true);
+    finishPost();
+    assert.deepStrictEqual(info().done, ['ch1m1', 'ch1m2', 'ch1m3', 'ch1m4', 'ch1m5']);
+    assert.strictEqual(info().next, 'ch2m6', 'nhiệm vụ kế tiếp phải là ch2m6 (Chương 2)');
+    assert.ok(info().cardSeen.indexOf(1) >= 0, 'cardSeen phải có chương 1');
+    assert.ok(info().cardSeen.indexOf(2) >= 0, 'cardSeen phải có chương 2');
+    assert.strictEqual(info().phase, 'idle');
+  });
+
+  // ================= T6: ch2m6 với TYPES còn rỗng → graceful =================
+  test('T6 ch2m6 chưa có type: graceful (không crash, không kẹt); implement xong thì start được', () => {
+    const before = toastCount('Loại nhiệm vụ chưa hỗ trợ');
+    const r = api.debug.start('ch2m6');
+    if (!TYPES.ch2_phobo) {
+      // thời điểm này Chương 2 chưa implement → phải từ chối mềm
+      assert.strictEqual(r, false, 'type chưa implement → debug.start false');
+      assert.strictEqual(info().phase, 'idle');
+      assert.strictEqual(info().cur, null);
+      assert.ok(toastCount('Loại nhiệm vụ chưa hỗ trợ') > before, 'phải toast loại nhiệm vụ chưa hỗ trợ');
+    } else {
+      // sau khi implement (bước Part B) → phải start được, rồi dọn về idle
+      assert.strictEqual(r, true, 'ch2_phobo đã implement → start phải thành công');
+      assert.strictEqual(api.debug.fail(), true);
+      assert.strictEqual(info().phase, 'idle');
+    }
+    api.debug.reset();
+    assert.strictEqual(api.debug.start('ch1m1'), true, 'hệ thống vẫn chạy sau T6');
+    api.debug.complete('ch1m1');
+    finishPost();
+    assert.strictEqual(info().phase, 'idle');
+  });
+
+  // ================= T8: SUA_KHUNG 1 — init ném lỗi phải dọn dẹp =================
+  test('T8 (SUA 1) init ném lỗi: cleanupMission chạy — prop/beacon bị gỡ, T.end được gọi, game không kẹt', () => {
+    api.debug.reset();
+    const rec = { end: 0, prop: null };
+    TYPES.zzz_boom = {
+      init(st, def, spot, K) {
+        rec.prop = K.makeNpc(0x123456, false);
+        K.addProp(rec.prop, 1, 2);
+        K.setBeacon([{ x: 3, z: 4, color: 0xff0000, h: 10 }]);
+        throw new Error('zzz boom');
+      },
+      end() { rec.end++; },
+    };
+    const ch = { id: 97, title: 'F', quote: 'q', missions: [fakeMission('zzz_boom', 'zzz_boom', 'hangbo')] };
+    CHAPTERS.push(ch);
+    const beforeToast = toastCount('Nhiệm vụ lỗi: zzz_boom');
+    const adds0 = ctx.scene.adds.length, removes0 = ctx.scene.removes.length;
+    assert.strictEqual(api.debug.start('zzz_boom'), false, 'init lỗi → start false');
+    assert.strictEqual(info().phase, 'idle');
+    assert.strictEqual(info().cur, null);
+    assert.ok(toastCount('Nhiệm vụ lỗi: zzz_boom') > beforeToast, 'phải toast "Nhiệm vụ lỗi: ..."');
+    assert.strictEqual(rec.end, 1, 'T.end phải được gọi trong cleanupMission khi init ném lỗi');
+    assert.strictEqual(ctx.scene.adds.length - adds0, 2, 'init đã thêm 1 prop + 1 beacon vào scene');
+    assert.strictEqual(ctx.scene.removes.length - removes0, 2, 'cả prop lẫn beacon phải bị gỡ khỏi scene');
+    assert.ok(ctx.scene.removes.indexOf(rec.prop) >= 0, 'prop tạo nửa chừng phải nằm trong danh sách gỡ');
+    delete TYPES.zzz_boom;
+    CHAPTERS.pop();
+    // game không kẹt: nhiệm vụ thật vẫn chạy được ngay sau đó
+    assert.strictEqual(api.debug.start('ch1m1'), true);
+    api.debug.reset();
+  });
+
+  // ================= T9: SUA_KHUNG 2 — reset xóa tiến độ riêng của chương =================
+  test('T9 (SUA 2) debug.reset xóa khóa chương (save.ch2...) — giữ nguyên object save', () => {
+    api.debug.reset();
+    api.debug.load({ introSeen: true, done: ['ch1m1'], ch2: { breakup: true } });
+    assert.deepStrictEqual(info().chKeys, ['ch2'], 'load xong phải thấy khóa tiến độ chương');
+    api.debug.reset();
+    assert.deepStrictEqual(info().chKeys, [], 'reset phải xóa mọi khóa ngoài introSeen/done/cardSeen');
+    assert.deepStrictEqual(info().done, []);
+    assert.strictEqual(info().introSeen, false);
+    assert.deepStrictEqual(info().cardSeen, [], 'reset cũng xóa cardSeen');
+  });
+
+  // ================= T10: SUA_KHUNG 3 — save cũ khi mở lại game =================
+  test('T10 (SUA 3) save cũ xong ch1 → mở lại hiện thẻ ch2; save đang dở ch1 → không hiện lại thẻ ch1', () => {
+    // (a) save cũ HOÀN TOÀN không có cardSeen, đã xong cả ch1:
+    //     reconcile lúc load đánh dấu chương 1 đã đọc → start() (mở lại) hiện thẻ chương 2.
+    api.debug.load({ introSeen: true, done: ['ch1m1', 'ch1m2', 'ch1m3', 'ch1m4', 'ch1m5'] });
+    assert.deepStrictEqual(info().cardSeen, [1], 'reconcile: chương có nhiệm vụ đã xong phải được đánh dấu đã đọc');
+    api.start(); // mở lại game
+    assert.ok(info().cardSeen.indexOf(2) >= 0, 'mở lại với save xong ch1 phải hiện thẻ Chương 2');
+    assert.strictEqual(info().next, 'ch2m6');
+    assert.strictEqual(info().phase, 'idle', 'headless: showCard không giữ phase');
+    // (b) save cũ đang DỞ ch1: không được hiện lại thẻ Chương 1
+    api.debug.load({ introSeen: true, done: ['ch1m1', 'ch1m2'] });
+    assert.deepStrictEqual(info().cardSeen, [1]);
+    api.start();
+    assert.deepStrictEqual(info().cardSeen, [1], 'đang dở ch1: không được thêm thẻ mới (ch1 đã đọc)');
+    assert.strictEqual(info().next, 'ch1m3');
+    assert.strictEqual(info().phase, 'idle');
+    api.debug.reset();
+  });
+
+  // ================= T7: save cũ — phần localStorage không test được headless =================
+  console.log('SKIP  T7 đường đọc localStorage lúc create() (save cũ thật): cần DOM — chưa chạy (logic đã phủ qua debug.load)');
+  console.log('SKIP  T4 panelTick/hud vẽ + intro nhà tù + hộp thoại/choice DOM: chưa chạy (cần trình duyệt)');
+
+  // ---- tổng kết ----
+  console.log('---');
+  console.log('KẾT QUẢ: ' + passed + ' pass, ' + failed + ' fail');
+  if (failed > 0) process.exitCode = 1;
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}

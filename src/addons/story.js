@@ -14,6 +14,24 @@ const KEY = 'KeyQ';
 const SAVE_KEY = 'hanoi36_story'; // riêng — không đụng hanoi36_save của 40_missions.js
 const hasDom = typeof document !== 'undefined';
 
+// Save cũ {introSeen, done} hoặc save bất kỳ: chương nào ĐÃ có nhiệm vụ hoàn thành thì
+// coi như đã hiện thẻ của chương đó — mở lại game không hiện lại thẻ chương cũ. Kết hợp
+// start(): save đã xong Chương 1 khi mở lại → maybeCard hiện thẻ Chương 2; save đang dở
+// Chương 1 → không hiện lại thẻ Chương 1. PHẢI mutate save tại chỗ (K.save giữ tham chiếu).
+function reconcileDone(save) {
+  if (!Array.isArray(save.done)) save.done = [];
+  if (!Array.isArray(save.cardSeen)) save.cardSeen = [];
+  for (const id of save.done) {
+    for (const ch of CHAPTERS) {
+      if (ch && ch.missions && ch.missions.some((m) => m.id === id)) {
+        if (save.cardSeen.indexOf(ch.id) < 0) save.cardSeen.push(ch.id);
+        break;
+      }
+    }
+  }
+  return save;
+}
+
 export function create(ctx) {
   const THREE = ctx.THREE;
   if (!THREE) return null;
@@ -25,8 +43,7 @@ export function create(ctx) {
     const raw = hasDom ? localStorage.getItem(SAVE_KEY) : null;
     if (raw) { const o = JSON.parse(raw); if (o && typeof o === 'object') save = Object.assign(save, o); }
   } catch (e) { /* save mới */ }
-  if (!Array.isArray(save.done)) save.done = [];
-  if (!Array.isArray(save.cardSeen)) save.cardSeen = [];
+  reconcileDone(save);
   const persist = () => { try { if (hasDom) localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
 
   // ---------------- phase & chương ----------------
@@ -236,6 +253,9 @@ export function create(ctx) {
   // (cao hơn #sh-mission ở bottom:16px), intro/card phủ toàn màn hình. Không đụng HUD chính.
   const el = {};
   let domBuilt = false;
+  // ready: start() đã chạy. update() dùng cờ này thay domBuilt để smoke test headless
+  // (không DOM) vẫn step được nhiệm vụ; trong game thật hành vi y hệt domBuilt.
+  let ready = false;
   function elH(tag, cls, parent, html) {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -726,7 +746,14 @@ export function create(ctx) {
     const T = TYPES ? TYPES[def.type] : null;
     if (T && typeof T.init === 'function') {
       try { T.init(st, def, spot, K); }
-      catch (e) { toast('Nhiệm vụ lỗi: ' + def.type, 'Mission error: ' + def.type, '#ff4d6d'); failToIdle(); return; }
+      catch (e) {
+        // init ném lỗi: dọn đạo cụ/beacon/T.end TRƯỚC khi bỏ cur — nếu không, thứ tạo
+        // nửa chừng vẫn còn sót trong cảnh và nhiệm vụ sau phải dọn hộ.
+        toast('Nhiệm vụ lỗi: ' + def.type, 'Mission error: ' + def.type, '#ff4d6d');
+        cleanupMission();
+        failToIdle();
+        return;
+      }
     }
     else if (def.type === 'bread') initBread(st, def, spot);
     else if (def.type === 'taxi_map') initTaxiMap(st, def, spot);
@@ -1431,10 +1458,14 @@ export function create(ctx) {
   // ---------------- hook addon ----------------
   function start() {
     buildDom();
+    ready = true;
+    // IntroSeen: mở lại game với save đã xong chương trước → hiện thẻ chương kế tiếp
+    // (save cũ không có cardSeen đã được reconcileDone đánh dấu lúc load).
     if (!save.introSeen) runIntro();
+    else maybeCard();
   }
   function update(h) {
-    if (!domBuilt) return;   // main.js steps addons from page load, before start()/buildDom()
+    if (!ready) return;   // main.js steps addons from page load, before start()
     ensureGiver();
     if (placePending && phase === 'idle') placeNearGiver();
     promptTick();
@@ -1453,6 +1484,8 @@ export function create(ctx) {
       const nx = nextMission();
       return {
         phase, introSeen: !!save.introSeen, done: save.done.slice(),
+        cardSeen: save.cardSeen.slice(),
+        chKeys: Object.keys(save).filter((k) => k !== 'introSeen' && k !== 'done' && k !== 'cardSeen'),
         next: nx ? nx.id : null,
         cur: cur ? cur.def.id : null,
         giver: giverDef ? giverDef.id : null,
@@ -1505,12 +1538,27 @@ export function create(ctx) {
     },
     fail() { if (cur) { failMission(); return true; } return false; },
     reset() {
-      save.done = []; save.introSeen = false; save.cardSeen = []; persist();
+      save.done = []; save.introSeen = false; save.cardSeen = [];
+      // Xóa luôn tiến độ riêng của chương (save.ch2, save.ch3, cờ kiểu ch3.breakup...).
+      // Giữ NGUYÊN object save — K.save đang giữ tham chiếu object này, chỉ xóa field.
+      for (const k of Object.keys(save)) {
+        if (k !== 'introSeen' && k !== 'done' && k !== 'cardSeen') delete save[k];
+      }
+      persist();
       if (cur) { cleanupMission(); cur = null; }
       if (dlg) dlgClose(true);
       removeGiver();
       placePending = false; placeDone = false;
       phase = 'idle';
+      return true;
+    },
+    // Seam test: thay save bằng shape cho trước (mô phỏng save cũ khi mở game — đường
+    // localStorage chỉ chạy có DOM). Mutate tại chỗ + reconcileDone giống lúc load.
+    load(o) {
+      for (const k of Object.keys(save)) delete save[k];
+      Object.assign(save, { introSeen: false, done: [], cardSeen: [] }, o || {});
+      reconcileDone(save);
+      persist();
       return true;
     },
   };

@@ -1,0 +1,363 @@
+// story_ch2.js — Chương 2 — Ăn uống & vỉa hè (nhiệm vụ 6–10).
+// Nguồn: KICH_BAN_50.md — MỌI DÒNG KỊCH BẢN CHỐT ĐỂ NGUYÊN VĂN (joke, caption).
+// Phần còn lại (lời thoại mở đầu, lựa chọn, params, thưởng) do Q1 viết theo
+// CHUNG.md: ngắn, cùng giọng, không đưa người thật vào.
+//
+// Giao ước (xem comment cuối story_data.js): file này xuất đúng 3 tên
+// CHAPTER, SPOTS, TYPES. story.js KHÔNG import file này trực tiếp —
+// story_data.js gộp registry rồi khung đọc.
+//
+// Toạ độ: KHÔNG hard-code — spot đi qua city.pois → LAYOUT → snap đường
+// (resolveSpot của khung). SPOTS dưới đây tính theo elipse hồ Gươm
+// (city.pois.lake → LAYOUT.lake fallback), cùng hệ số 1.22 với 'holuom'.
+
+// caption helper — cùng shape với CAP bên story_data.js
+const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
+// caption 2 comment (nhiệm vụ 9)
+const CAP2 = (text, c1, c2) => ({ text, comments: [c1, c2] });
+// caption không comment (nhiệm vụ 10: "0 bình luận, 12 người đã xem")
+const CAP0 = (text) => ({ text, comments: [] });
+
+// 4 quán của nhiệm vụ 10 — rải quanh hồ Gươm, mỗi quán một góc hồ.
+// Góc cách đều ~90° để cung chạy phủ 4 bờ; bán kính 1.22 (ngoài bờ,
+// khung sẽ snap về đường gần nhất khi có đồ thị đường).
+function lakeShop(a, label) {
+  return (city, L) => {
+    const lake = (city && city.pois && city.pois.lake && city.pois.lake.rx)
+      ? city.pois.lake
+      : (L && L.lake) || { x: 0, z: 0, rx: 250, rz: 210 };
+    return {
+      x: lake.x + Math.cos(a) * lake.rx * 1.22,
+      z: lake.z + Math.sin(a) * lake.rz * 1.22,
+      name: label,
+    };
+  };
+}
+
+export const CHAPTER = {
+  id: 2,
+  title: 'Chương 2 — Ăn uống & vỉa hè',
+  quote: 'Tiên học lễ, hậu học... ăn.',
+  missions: [
+    // ---- 6. Hai tô phở ----
+    {
+      id: 'ch2m6', num: 6, title: 'Hai tô phở', type: 'ch2_phobo', hoso: false,
+      giver: {
+        name: 'Cô Hạnh (quán phở Hàng Bồ)',
+        short: 'Cô Hạnh',
+        where: { vi: 'Quán phở đầu Hàng Bồ, phố cổ', en: 'Pho shop, Hang Bo st., Old Quarter' },
+        objVi: 'Tìm Cô Hạnh — quán phở đầu Hàng Bồ (Q để nói chuyện)',
+        objEn: 'Find Ms. Hanh — the pho shop on Hang Bo (press Q to talk)',
+        spot: 'hangbo',
+      },
+      intro: [
+        { sp: 'Cô Hạnh', vi: 'Minh ơi! 2 tô phở bò đây, nóng hổi. Chở lên bàn mạt chược tầng 4 giùm cô!' },
+        { sp: 'Cô Hạnh', vi: 'Đi êm thôi con. Phanh gấp, rồ ga mạnh hay ổ gà là nước dùng tràn đó!' },
+        { sp: 'Minh', vi: 'Dạ, con giữ đứng vững, chắc ăn!' },
+      ],
+      objective: {
+        vi: 'Chở 2 tô phở tới bàn mạt chược. Lái êm tay: nước dùng vơi theo ga/phanh gấp — hết nước dùng là hỏng.',
+        en: 'Deliver 2 bowls of pho to the mahjong table. Drive smooth: hard throttle or hard braking spills the broth — run dry and you fail.',
+      },
+      // broth0: nước dùng ban đầu (%). acc/brakeThresh: ngưỡng gia tốc/giảm tốc
+      // êm tay (m/s²) — dưới ngưỡng không tràn. kAccel/kBrake: % tràn mỗi
+      // (m/s²) vượt ngưỡng. pay: tiền công nếu nước dùng còn nguyên 100%
+      // (thưởng theo % nước dùng, cộng thẳng vào tiền — không dùng def.reward).
+      params: {
+        broth0: 100, accThresh: 4.5, brakeThresh: 6.0, kAccel: 1.1, kBrake: 1.5,
+        arriveR: 8, pay: 100000, dx: 150, dz: -110,
+      },
+      success: [
+        { sp: 'Cô Hạnh', vi: 'Ừ, phở còn nóng... mà sao quần mày có mùi thế này?' },
+      ],
+      fail: [
+        { sp: '', vi: 'Nước dùng tràn hết tô. Bàn mạt chược dính sạch, cô Hạnh thở dài.' },
+      ],
+      joke: 'Tới nơi còn nửa tô. "Ơ phở hôm nay nhạt thế?" — nửa kia đang trên quần Minh.',
+      captions: [
+        CAP('Quần hôm nay thơm mùi phở. Ai thuê quần nấu nước dùng không.',
+          '@quanpho_dauphoi', 'tính tiền nửa nồi nhé'),
+        CAP('Ship phở cẩn thận như ship vàng. Vàng thì không bị đổ.',
+          '@hoimatchuoc_t4', 'nước dùng còn ít hơn nước mắt tôi lúc ù hụt 😭'),
+        CAP('Đã giao: 2 tô phở. Đã mất: nửa tô, 1 cái quần, chút liêm sỉ.',
+          '@lan_shop', 'em có quần thanh lý nè 😂'),
+      ],
+    },
+    // ---- 7. Giữ chỗ ghế nhựa ----
+    {
+      id: 'ch2m7', num: 7, title: 'Giữ chỗ ghế nhựa', type: 'ch2_ghenhe', hoso: false,
+      reward: 30000,
+      giver: {
+        name: 'Béo (bạn thân)',
+        short: 'Béo',
+        where: { vi: 'Trà đá Hàng Bồ, phố cổ', en: 'Iced-tea stall, Hang Bo st., Old Quarter' },
+        objVi: 'Tìm Béo — trà đá Hàng Bồ (Q để nói chuyện)',
+        objEn: 'Find Beo — the iced-tea stall on Hang Bo (press Q to talk)',
+        spot: 'hangbo',
+      },
+      intro: [
+        { sp: 'Béo', vi: 'Ê Minh! Giữ giúp tao 4 cái ghế nhựa ở trà đá bà Tư, tối nay tụi tao với Còi xem bóng!' },
+        { sp: 'Béo', vi: 'Mà chắc gì hai đứa tao chịu đến... giữ cho kỹ nhé!' },
+        { sp: 'Minh', vi: 'Để con giữ, có ai xin ghế con từ chối khéo!' },
+      ],
+      objective: {
+        vi: 'Giữ 4 ghế nhựa cho Béo & Còi. Mỗi lượt có người tới xin ngồi — chọn câu trả lời khéo (1–3). Trả lời tệ là mất một ghế; mất hết 4 ghế là hỏng.',
+        en: 'Hold 4 plastic chairs for Beo & Coi. Each turn someone asks to sit — pick a diplomatic reply (1–3). A bad reply costs a chair; lose all 4 and you fail.',
+      },
+      params: { chairs0: 4 },
+      // 5 lượt xin ngồi. Mỗi lựa chọn: ok=true là câu khéo (giữ ghế);
+      // câu tệ có cost = số ghế mất.
+      askers: [
+        {
+          who: 'Một cụ già',
+          line: { vi: 'Cháu ơi, cho ông ngồi nhờ tí thôi cháu, đứng hơi mệt.', en: 'Kid, let me sit for a bit, my legs are tired.' },
+          opts: [
+            { vi: 'Dạ cụ cứ uống nước cháu mời, ghế này cháu giữ giúp bạn cháu — có gì cụ gọi cháu nhé!', en: 'Please, have some tea on me — these chairs are held for a friend, I will help you anything else!', ok: true },
+            { vi: 'Vâng, cụ cứ ngồi.', en: 'Sure, have a seat.', cost: 1 },
+            { vi: 'Không được cụ, cháu đang giữ đấy.', en: 'No, they are taken.', cost: 1 },
+          ],
+        },
+        {
+          who: 'Anh shipper',
+          line: { vi: 'Cho tôi ngồi cái, chờ đơn 5 phút thôi.', en: 'Let me sit here, I only wait 5 minutes for an order.' },
+          opts: [
+            { vi: 'Anh chờ giúp em ở gốc cây bên kia nhé, đơn mới em gọi ngay ạ!', en: 'Wait at the tree over there, sir — I will call you the moment an order drops!', ok: true },
+            { vi: 'Ngồi đi anh.', en: 'Sit down.', cost: 1 },
+            { vi: 'Em cũng đang chờ đơn, anh tự tìm chỗ khác đi.', en: 'I am waiting too — find another spot.', cost: 1 },
+          ],
+        },
+        {
+          who: 'Chị bán chè',
+          line: { vi: 'Em giữ ghế gì mà chắc, cho chị ngồi né nắng một lát.', en: 'What chairs? Let me hide from the sun for a bit.' },
+          opts: [
+            { vi: 'Dạ chị qua đây, em kê thêm ghế đá cho chị nè!', en: 'Sure — I will pull up the stone bench for you!', ok: true },
+            { vi: 'Chị ngồi đại đi.', en: 'Just sit anywhere.', cost: 1 },
+            { vi: 'Không chị, em giữ hết rồi.', en: 'No, they are all taken.', cost: 1 },
+          ],
+        },
+        {
+          who: 'Ông hóng gió',
+          line: { vi: 'Ghế đẹp thế này, ông ngồi một lát thôi cháu.', en: 'Nice chairs — let an old man sit a while.' },
+          opts: [
+            { vi: 'Dạ ông cứ ngồi, cháu đổi ông ngồi còn cháu đứng hóng gió cùng cho vui!', en: 'Sit, uncle — I will stand and enjoy the breeze with you!', ok: true },
+            { vi: 'Vâng, ông ngồi.', en: 'Okay, sit down.', cost: 1 },
+            { vi: 'Cháu giữ cho bạn cháu rồi ông.', en: 'They are held, sorry.', cost: 1 },
+          ],
+        },
+        {
+          who: 'Tụi nhóc',
+          line: { vi: 'Chú ơi cho tụi con ngồi, tụi con ăn xong rồi ạ.', en: 'Uncle, can we sit? We finished eating!' },
+          opts: [
+            { vi: 'Tụi con qua ghế nhựa ven đường kia kìa, chú mua cho kem nhé!', en: 'Those chairs by the road are free — and ice cream is on me!', ok: true },
+            { vi: 'Ừ ngồi đi.', en: 'Yeah, sit down.', cost: 1 },
+            { vi: 'Xùy, lớn mà còn xin ghế.', en: 'Big kids asking for chairs.', cost: 1 },
+          ],
+        },
+      ],
+      success: [
+        { sp: 'Bà Tư', vi: 'Béo với Còi bảo tối nay xem chỗ khác rồi. Còn ghế... giữ nguyên đó con, giỏi!' },
+      ],
+      fail: [
+        { sp: '', vi: 'Mất hết ghế. Cụ già gọi cả hội bạn già tới ngồi chật cứng — còn mày thì đứng.' },
+      ],
+      joke: 'Cụ bảo "ngồi tí thôi cháu", ba tiếng sau cụ gọi cả hội bạn già. Béo & Còi không bao giờ đến.',
+      captions: [
+        CAP('Một điều nhịn, chín điều... mất ghế.',
+          '@beo_tahien', 'ơ hôm nay à, tao tưởng mai 😅'),
+        CAP('Giữ ghế 3 tiếng cho 2 thằng bạn. Bạn bè là để... chờ.',
+          '@coi_hangbo', 'mày giữ ghế nào thế'),
+        CAP('Hôm nay quen thêm 6 cụ. Mất 4 cái ghế.',
+          '@cuThanh_hangbo', 'cháu ngoan lắm, mai lại giữ cho ông nhé'),
+      ],
+    },
+    // ---- 8. Trật tự đô thị! ----
+    {
+      id: 'ch2m8', num: 8, title: 'Trật tự đô thị!', type: 'ch2_tratttu', hoso: false,
+      reward: 50000,
+      giver: {
+        name: 'Bà Tư (trà đá Hàng Bồ)',
+        short: 'Bà Tư',
+        where: { vi: 'Trà đá Hàng Bồ, phố cổ', en: 'Iced-tea stall, Hang Bo st., Old Quarter' },
+        objVi: 'Tìm bà Tư — trà đá Hàng Bồ (Q để nói chuyện)',
+        objEn: 'Find Mrs. Tu — the iced-tea stall on Hang Bo (press Q to talk)',
+        spot: 'hangbo',
+      },
+      intro: [
+        { sp: 'Bà Tư', vi: 'Minh ơi! Đoàn đi qua Hàng Bồ kìa, còn 60 giây nữa là tới!' },
+        { sp: 'Bà Tư', vi: 'Giúp bà dọn gọn bàn ghế ba hàng này vào trong với con!' },
+        { sp: 'Minh', vi: 'Dạ con lấy xe phát liền!' },
+      ],
+      objective: {
+        vi: 'Trong 60 giây, dừng yên ở mỗi hàng bàn ghế ven Hàng Bồ và giữ xe để dọn gọn vào trong (3 hàng). Hết giờ là hỏng.',
+        en: 'In 60 seconds, stop still at each of the 3 rows of tables & chairs on Hang Bo and hold to push them in. Time up = fail.',
+      },
+      // time: giây. rowR: bán kính hàng (m). holdNeed: giây dừng yên để dọn
+      // xong 1 hàng. speedCap: m/s tối đa khi dọn. offs: 3 hàng tính theo
+      // Spot giver (x,z) — khung dryPoint+snapPoint lại sau.
+      params: { time: 60, rowR: 8, holdNeed: 2.0, speedCap: 2.5, offs: [[-60, 0], [10, -70], [80, -30]] },
+      success: [
+        { sp: 'Bà Tư', vi: 'Xong! Ba hàng ghế nằm im re. Đoàn vừa đi qua, chẳng ai phải dừng lại.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Hết giờ! Đoàn vẫn chưa qua được — mai dọn tiếp vậy.' },
+      ],
+      joke: 'Dọn vào, đoàn đi qua. Dọn ra, đoàn quay lại. 4 lần. Cả phố tập thể dục.',
+      captions: [
+        CAP('Gym miễn phí ở Hàng Bồ, 4 hiệp, mỗi hiệp 30 cái ghế 🏋️',
+          '@baTu_nuocche', 'mai tập tiếp nhé cháu'),
+        CAP('Hôm nay chạy nhanh hơn cả lúc đua xe.',
+          '@tung_bocdau', 'chưa chắc'),
+        CAP('Vỉa hè là của chung. Ghế là của bà Tư.',
+          '@baTu_nuocche', 'đúng rồi'),
+      ],
+    },
+    // ---- 9. GOAT là ai? ----
+    {
+      id: 'ch2m9', num: 9, title: 'GOAT là ai?', type: 'ch2_goat', hoso: false,
+      giver: {
+        name: 'Bà Tư (trà đá Hàng Bồ)',
+        short: 'Bà Tư',
+        where: { vi: 'Trà đá Hàng Bồ, phố cổ', en: 'Iced-tea stall, Hang Bo st., Old Quarter' },
+        objVi: 'Tìm bà Tư — trà đá Hàng Bồ (Q để nói chuyện)',
+        objEn: 'Find Mrs. Tu — the iced-tea stall on Hang Bo (press Q to talk)',
+        spot: 'hangbo',
+      },
+      intro: [
+        { sp: 'Bà Tư', vi: 'Minh ơi lên đây bà kể: hai thằng bạn tranh nhau xem ai là GOAT, căng như dây đàn!' },
+        { sp: 'Bà Tư', vi: 'Mày nói khéo vào, đừng để nó đánh nhau ngay trước trà đá của bà.' },
+        { sp: 'Minh', vi: 'Dạ, con tiếp chuyện, con giữ hòa khí!' },
+      ],
+      objective: {
+        vi: 'Qua 5 lượt khiêu khích — mỗi lượt chọn câu hòa giải (1–3) để giữ thanh căng thẳng dưới 100%. Kịp lúc nó đứng dậy là hỏng.',
+        en: 'Survive 5 provocations — pick a mediating line each turn (1–3) and keep the tension bar under 100%. Let them stand up and you fail.',
+      },
+      // tension0: mức đầu. rise: cộng thêm mỗi lượt (khiêu khích tự tăng).
+      // goodCut: trừ khi chọn đúng. max: ngưỡng đánh nhau. add đặt trên
+      // từng lựa chọn tệ.
+      params: { tension0: 35, rise: 8, goodCut: 15, max: 100, turns: 5 },
+      clashes: [
+        {
+          who: 'Fan Rô',
+          line: { vi: 'Rô 1000 bàn! M10 có bằng gì?', en: 'Ro has 1000 goals! What does M10 even have?' },
+          opts: [
+            { vi: 'Hai anh đều GOAT theo cách riêng — bà Tư pha trà hết rồi, ngồi xuống bình luận nhé!', en: 'You are both GOATs in your own way — tea is ready, sit down and debate!', ok: true },
+            { vi: 'Đúng rồi, Rô là nhất!', en: 'True, Ro is the best!', add: 12 },
+            { vi: 'M10 mới là số 1, hai anh cãi tiếp đi.', en: 'M10 is number one — keep arguing.', add: 20 },
+          ],
+        },
+        {
+          who: 'Fan M10',
+          line: { vi: 'Anh nói vậy là anh ghét tôi!', en: 'Saying that means you hate me!' },
+          opts: [
+            { vi: 'Ghét gì được, tranh bóng đá thôi mà — trà đá nguội mất!', en: 'Hate you for what? It is just football — the tea will go cold!', ok: true },
+            { vi: 'Tôi chỉ nói sự thật.', en: 'I just speak the truth.', add: 20 },
+            { vi: 'Hai anh cãi tiếp đi, tôi pha trà.', en: 'Keep arguing, I will make tea.', add: 12 },
+          ],
+        },
+        {
+          who: 'Hai phe',
+          line: { vi: 'Cả hai đứng lên cùng lúc: "Nói lại lần nữa xem?"', en: 'Both stand up at once: "Say that again?"' },
+          opts: [
+            { vi: 'Khoan đã — trọng tài đâu rồi? Hay là cả hai anh cùng đi tìm trọng tài luôn!', en: 'Hold on — where is the referee? Maybe you two go find him together!', ok: true },
+            { vi: 'Không ai nói lại ai hết, im lặng đi.', en: 'Nobody repeat anything, just be quiet.', add: 12 },
+            { vi: 'Cả hai im ngay, không thì tôi gọi công an.', en: 'Freeze, or I am calling the police.', add: 20 },
+          ],
+        },
+        {
+          who: 'Fan Rô',
+          line: { vi: '(đứng lên) Anh định làm gì?', en: '(standing up) What are you gonna do?' },
+          opts: [
+            { vi: 'Ngồi xuống! SIUUU hay 🐐 gì cũng phải trả tiền trà đã!', en: 'Sit down! SIUUU or 🐐, the tea bill comes first!', ok: true },
+            { vi: 'Ngồi xuống ngay!', en: 'Sit down, now!', add: 12 },
+            { vi: 'Đánh nhau thì đừng tại trà đá bà Tư.', en: 'If you fight, do it somewhere else.', add: 20 },
+          ],
+        },
+        {
+          who: 'Hai phe',
+          line: { vi: 'Cả hai cùng nhìn mày — trọng tài cuối cùng là mày.', en: 'Both look at you — the final referee is you.' },
+          opts: [
+            { vi: 'GOAT hôm nay là bà Tư — 30 năm bán trà đá không nghỉ ngày nào!', en: 'Today the GOAT is Mrs. Tu — 30 years of selling iced tea, not a single day off!', ok: true },
+            { vi: 'Tôi trung lập. Tôi thích... trọng tài.', en: 'I am neutral. I like... the referee.', add: 12 },
+            { vi: 'Rô thắng, hết chuyện rồi.', en: 'Ro wins, case closed.', add: 20 },
+          ],
+        },
+      ],
+      success: [
+        { sp: 'Bà Tư', vi: 'Xong! Hai phe hết căng, cùng đồng thanh: GOAT là bà Tư.' },
+      ],
+      fail: [
+        { sp: 'Bà Tư', vi: 'Đánh nhau rồi! Trà đá đổ, cái TV chịu đòn theo. Bà Tư than dài.' },
+      ],
+      joke: 'Hai phe chỉ đoàn kết đúng một lần: cùng chửi trọng tài.',
+      captions: [
+        CAP2('Hòa giải thành công 2 phe GOAT. Nobel Hòa bình đâu??',
+          { user: '@cauberungdong', text: 'Rô 1000 bàn SIUUU' },
+          { user: '@bin_metxi', text: 'ai hỏi 🐐' }),
+        CAP('Tôi trung lập. Tôi thích... trọng tài.',
+          '@cauberungdong + @bin_metxi', '😡😡'),
+        CAP('GOAT là bà Tư, 30 năm bán trà đá không nghỉ ngày nào.',
+          '@baTu_nuocche', '❤️'),
+      ],
+    },
+    // ---- 10. Họp lớp ----
+    {
+      id: 'ch2m10', num: 10, title: 'Họp lớp', type: 'ch2_hoplop', hoso: false,
+      giver: {
+        name: 'Lớp trưởng 12A',
+        short: 'Lớp trưởng',
+        where: { vi: 'Vòng hồ Gươm', en: 'Around Hoan Kiem lake' },
+        objVi: 'Tìm Lớp trưởng — vòng hồ Gươm (Q để nói chuyện)',
+        objEn: 'Find the class president — around Hoan Kiem lake (press Q to talk)',
+        spot: 'holuom',
+      },
+      intro: [
+        { sp: 'Lớp trưởng', vi: 'Minh đúng là Minh! 10 năm rồi! Lớp mình họp lớp — mày làm xe ôm cả lớp nhé!' },
+        { sp: 'Lớp trưởng', vi: '10 đứa ở 4 quán quanh hồ, một giờ nữa họp ở đây. Chở hết nha — không ai trả tiền đâu, nhưng tình bạn thì có!' },
+        { sp: 'Minh', vi: 'Dạ để con chở liền, tình bạn không tính tiền!' },
+      ],
+      objective: {
+        vi: 'Đón 10 bạn cũ ở 4 quán quanh hồ Gươm. Dừng yên ở mỗi quán để đón bạn (+ôm thêm đồ ăn). Xong cả 4 quán thì tới điểm họp. Hết giờ là hỏng.',
+        en: 'Pick up 10 old classmates at 4 cafes around Hoan Kiem lake. Stop still at each cafe to load them (plus food bags). After all 4, get to the meeting point. Out of time = fail.',
+      },
+      // time: giây chơi cho "1 giờ" giờ truyện (420s = 7 phút). total: bạn.
+      // shopR: bán kính quán. pickupHold/pickupSpeed: dừng yên để đón.
+      // meetR/meetSpeed: điều kiện tới điểm họp. shops: 4 quán + số bạn.
+      params: {
+        time: 420, total: 10, shopR: 10, pickupHold: 1.2, pickupSpeed: 2.5,
+        meetR: 12, meetSpeed: 3.0,
+        shops: [
+          { spot: 'hoplop_q1', n: 3 }, { spot: 'hoplop_q2', n: 3 },
+          { spot: 'hoplop_q3', n: 2 }, { spot: 'hoplop_q4', n: 2 },
+        ],
+      },
+      success: [
+        { sp: 'Lớp trưởng', vi: 'Đủ 10 đứa! ...À mà sao mày ôm 6 túi đồ ăn thế? "Ủa mày mở quán à?"' },
+      ],
+      fail: [
+        { sp: '', vi: 'Hết giờ! Lớp họp trước, thiếu 1 đứa — và mày vẫn còn ôm đống đồ ăn.' },
+      ],
+      joke: 'Tới quán cuối ôm 6 túi đồ ăn. Lớp trưởng: "Ủa mày mở quán à?" Không ai trả tiền.',
+      captions: [
+        CAP('Họp lớp vui lắm. Chỉ có ví tôi là không vui.',
+          '@loptruong_12A', 'lần sau mày lại chở nhé 🥰'),
+        CAP('10 năm gặp lại: đứa thành giám đốc, đứa thành mẹ bỉm, tôi thành xe ôm của cả lớp.',
+          '@beo_tahien', 'tao vẫn thế'),
+        CAP0('Ai còn nợ tôi tiền bánh tráng trộn thì chuyển khoản nhé 🙏'),
+      ],
+    },
+  ],
+};
+
+// Registry spot của chương 2 (story.js resolveSpot tra bảng này trước,
+// rồi mới tới tên built-in; toạ độ trả về còn được snap về đường gần nhất).
+export const SPOTS = {
+  hoplop_q1: lakeShop(0.6, 'quán sách hồ Gươm'),
+  hoplop_q2: lakeShop(2.17, 'quán chè hồ Gươm'),
+  hoplop_q3: lakeShop(3.74, 'quán phở hồ Gươm'),
+  hoplop_q4: lakeShop(5.31, 'quán cafe hồ Gươm'),
+};
+
+// Registry type của chương 2 — các nhiệm vụ 6..10 gắn vào đây
+// (mỗi type một commit, tiền tố ch2_). Khung đọc TYPES[def.type]:
+// init(st,def,spot,K) / tick(h,st,def,K) / hud(st,def,en) / key(e,st,def,K)? / end(st,def,K)?
+export const TYPES = {};

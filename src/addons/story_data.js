@@ -10,6 +10,10 @@
 //             objective{vi,en}, type, params, success[], fail[], joke,
 //             captions[{text, comments[{user,text}]}], hoso }
 
+// Điểm ghép chương: mỗi chương là 1 file story_chN.js xuất CHAPTER/SPOTS/TYPES
+// (giao ước CHUNG.md). Story.js chỉ đọc story_data.js, không import chương.
+import { CHAPTER as CH2, SPOTS as SPOTS_CH2, TYPES as TYPES_CH2 } from './story_ch2.js';
+
 // ---- Mở đầu: phòng giam (nguyên văn) ----
 export const INTRO = {
   place: { vi: 'Phòng giam', en: 'The cell' },
@@ -260,7 +264,7 @@ const CH1 = {
   ],
 };
 
-export const CHAPTERS = [CH1];
+export const CHAPTERS = [CH1, CH2];
 
 // ---- registry hợp nhất các chương (story.js đọc, không import chương trực tiếp) ----
 // Mỗi chương là file story_chN.js xuất đúng 3 tên: CHAPTER, SPOTS, TYPES (giao ước CHUNG.md).
@@ -269,5 +273,5 @@ export const CHAPTERS = [CH1];
 //   2) CHAPTERS = [CH1, ..., CHN]
 //   3) gộp SPOTS_N/ TYPES_N vào hai registry bên dưới
 // Tên spot và tên type phải duy nhất toàn game; type bắt buộc tiền tố `chN_`.
-export const SPOTS = {};
-export const TYPES = {};
+export const SPOTS = { ...SPOTS_CH2 };
+export const TYPES = { ...TYPES_CH2 };
