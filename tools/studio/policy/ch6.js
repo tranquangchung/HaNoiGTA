@@ -48,4 +48,26 @@ pol.ch6_team = (c, o) => {
   if (o.bad) { P.tap('Space'); return; } // careless: mash Space — every round counts as "too early", zero kills
   if (s.phase === 'open') P.tap('Space'); // tap exactly on the "GANK!" cue (0.32s window = 19 sim steps)
 };
+
+// LOI #22: policy/ch9.js (loaded after this file on the QA base) wraps PILOT.uiTick as
+// `(pick) => _uiTick(window.PICK || pick)`, and window.PICK answers 0 for any dialog whose
+// choices lack .ok tags — ch6_live comments carry .vi only, so EVERY live question was
+// forced to option 1 (R1-R5: 32/32 picks ">>1", viewers drifting down, live dying; the
+// ch6_live pick above never even reached uiTick). Same defense as policy/ch8.js (LOI #17):
+// wrap uiTick here, one layer below ch9's wrapper, so for ch6_live with an open choice
+// dialog the original uiTick gets this policy's own o.pick (poolNow[0] = the good line,
+// shuffle-proof). Other missions pass through untouched; with no ch9.js loaded this is a
+// no-op (o.pick already reaches uiTick).
+const _ui6 = P.uiTick;
+P.uiTick = (pick) => {
+  try {
+    const c = window.__cur && window.__cur();
+    const O = window.O;
+    if (c && c.def && c.def.type === 'ch6_live' && O && typeof O.pick === 'function') {
+      const u = P.ui();
+      if (u && u.dlg && u.dlg.ch && u.dlg.ch.length) return _ui6.call(P, O.pick);
+    }
+  } catch (e) { /* fall through to the passed-in pick */ }
+  return _ui6.call(P, pick);
+};
 })();
