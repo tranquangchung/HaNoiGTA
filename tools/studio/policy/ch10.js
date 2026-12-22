@@ -39,31 +39,32 @@ pol.ch10_team = (c, o) => {
   P.drive(m0, 8, 2);
 };
 
-// m47 lawful — any impact closing faster than 1 m/s is an instant lawFail
-// ("Va chạm rồi — bị dừng kiểm tra!"), and applyImpact IGNORES contacts at
-// <= 1.0 m/s. So the GOOD rider never brakes to a standstill (stopping in the
-// lane then restarting is how you get clipped): cars ahead get a 0.9 m/s
-// nudge-crawl — free contact — under a TRUE-GAP car-following curve. The old
-// boolean forward probe (9 m ahead, r5.5) was blind to cars closer than ~3.5 m;
-// the value probes at 8/18 m (299c7be7) were still ambiguous: |8-d| read a car
-// 2-3 m ahead as 5-6 m — a FASTER tier than a car at 4 m — so speed inverted at
-// close range (attempt 6: spawn car, closing 1.5, dead at 9 s with no crawl
-// trace ever firing). traffic.probe's nearest is the global min distance from
-// the probe point (r is not a cutoff), so probing from 20 m ahead yields the
-// true gap = 20 - nearest for any car 0-20 m ahead; v = 0.8 + (gap-3)*0.6 keeps
-// the stopping distance below the gap at every point (a≈3.5 m/s² + lag), so
-// even a sudden cut-in cannot produce a >1.0 closing contact. A rear probe
-// traces cars 8-15 m behind. Flanks (±8/±16 m) cap speed for cross traffic at
-// intersections instead of stopping (stopping in the lane is how you get
-// clipped from behind). Plus an intersection cap near
-// reached cps, a ped cone crawl under the 1.4 m/s run-over threshold (walker
-// positions recomputed from w.th/w.off or w.axis/w.s/w.fixed like 33_crowd.js)
-// and the red-light crawl < 4. Base 11 (< maxSpd 18). A fatal impact ends the
-// run inside its own step, before the next policy tick — so GH.state.impact is
-// also read from a chained hud.toast hook: the mission's fail toast fires in
-// the same tick that wrote the impact, and the hook always logs what was hit.
-// BAD guns it at 26 and speeds.
-let m47imp = null, m47car = 0, m47last = -99, m47hook = 0;
+// m47 lawful — any impact with OUR normal velocity > 1.0 m/s is an instant
+// lawFail ("Va chạm rồi — bị dừng kiểm tra!"): applyImpact (32_vehicles.js:346)
+// ignores contacts at speed <= 1.0, and that speed is the player's own velocity
+// along the car->player axis — a stopped rider takes free nudges from any car
+// speed, a rider moving >= 2 gets "checked" even when a car rams them. Traffic
+// base speeds are TUN.veh.v x 0.45-0.9 = 12.6-25.2 m/s (00_const.js:53), so an
+// oncoming closing speed reaches ~36 and braking alone cannot stop in time from
+// cruise. Iteration 7 = forward presence-band ladder: probe().n counts vehicles
+// within r of a forward point — presence is unambiguous (a car behind never
+// enters a small forward sphere; nearest-distance mirrored cars across the
+// probe point and inverted speed at close range, killing attempts 4-6). Bands
+// 7/17/32/55 m ahead -> caps 0/0/2.5/5, 0.6 s latch covers the inter-band
+// gaps. While any band is held the drive target shifts 2.3 m RIGHT: oncoming
+// traffic keeps right (latE = lat*dir, 25_traffic.js:390) and the repel at
+// :404-417 pushes cars further out within 6 m, so they pass on our left with
+// 4 m+ separation (contact radius 1.65 m) — the shift only works at speed, so
+// it is disabled within 30 m of a cp (corner = sidewalk). Stuck >7 s behind a
+// stopped vehicle in band A: creep 0.9 (free-contact speed) and shift right to
+// slip past. Flanks (±8/±16 m) cap side-street/cross traffic: <5 m -> 1.2 (a
+// pull-out from near-standstill is free), <9 -> 3, <16 -> 6. Red = full stop
+// (cross cars ram creeping riders); corner approach (cp < 26 m) -> 5; ped cone
+// crawl under the 1.4 m/s run-over threshold; base 10 (< maxSpd 18 law). A
+// fatal impact ends the run inside its own step, before the next policy tick —
+// so GH.state.impact is also read from a chained hud.toast hook: the mission's
+// fail toast fires in the same tick that wrote the impact. BAD guns it at 26.
+let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99], m47a0 = -1;
 const m47log = () => {
   const im = GH.state && GH.state.impact;
   if (im && im !== m47imp) {
@@ -98,24 +99,39 @@ pol.ch10_lawful = (c, o) => {
   // Red light = FULL stop, not the old 2 m/s crawl: R5's m47 kill was a cross
   // car ramming the crawling player at an intersection (v2.0, 1 m moved in 3 s).
   // A stopped rider takes at most free <=1.0 nudges; a creeping one gets hit.
-  let max = red ? 0 : 11;
+  let max = red ? 0 : 10;
   if (red) crawl('red');
-  // True-gap car-following forward + flank caps (see header for the geometry).
-  const rx = Math.cos(p.h), rz = -Math.sin(p.h); // flank vector
-  let gapF = 99;
+  // Presence-band ladder (header): nearest occupied band wins; the 0.6 s latch
+  // bridges the inter-band gaps (11-13, 22-25, 39-42 m) where no sphere is held.
+  const rx = Math.cos(p.h), rz = -Math.sin(p.h); // right vector (keep-right traffic)
+  let shift = 0;
   if (tr && tr.probe) {
-    const pf = tr.probe(p.x + fx * 20, p.z + fz * 20, 1).nearest;
-    if (pf < 20) gapF = Math.max(0, 20 - pf);
+    const BANDS = [[7, 4, 0], [17, 5, 0], [32, 7, 2.5], [55, 13, 5]];
+    let bandK = -1;
+    for (let k = 0; k < BANDS.length; k++) {
+      const on = tr.probe(p.x + fx * BANDS[k][0], p.z + fz * BANDS[k][0], BANDS[k][1]).n > 0;
+      if (on) { m47band[k] = P.simT || 0; if (bandK < 0) bandK = k; }
+      if (on || (P.simT || 0) - m47band[k] < 0.6) max = Math.min(max, BANDS[k][2]);
+    }
+    if (bandK >= 0) {
+      crawl('band' + bandK);
+      if (dist(p, st.cps[st.i]) > 30) shift = 2.3; // evasion shift; off at corners
+      if (bandK === 0 && !red) {
+        // Stuck behind a stopped vehicle: after 7 s creep 0.9 (free-contact
+        // speed) and slip past on the right.
+        if (m47a0 < 0) m47a0 = P.simT || 0;
+        else if ((P.simT || 0) - m47a0 > 7) { max = 0.9; shift = 2.3; }
+      } else m47a0 = -1;
+    } else m47a0 = -1;
     if (tr.probe(p.x - fx * 15, p.z - fz * 15, 1).nearest < 7) crawl('rear');
   }
-  if (gapF < 99) max = Math.min(max, Math.max(0.8, 0.8 + (gapF - 3) * 0.6));
-  if (gapF < 8) crawl('gap' + gapF.toFixed(0));
   const ndS = Math.min(nd(p.x + rx * 8, p.z + rz * 8, 5), nd(p.x - rx * 8, p.z - rz * 8, 5),
     nd(p.x + rx * 16, p.z + rz * 16, 6), nd(p.x - rx * 16, p.z - rz * 16, 6));
-  if (ndS < 5) max = Math.min(max, 3); // cross traffic alongside: slow and let it pass
-  else if (ndS < 12) max = Math.min(max, 6);
-  for (let k = Math.max(0, st.i - 1); k <= st.i; k++) { // intersections: current/just-passed cp
-    if (dist(p, st.cps[k]) < 22) { max = Math.min(max, 8); break; }
+  if (ndS < 5) max = Math.min(max, 1.2); // alongside / side-street mouth: near-free crawl
+  else if (ndS < 9) max = Math.min(max, 3);
+  else if (ndS < 16) max = Math.min(max, 6);
+  for (let k = Math.max(0, st.i - 1); k <= st.i; k++) { // corner approach: slow scan
+    if (dist(p, st.cps[k]) < 26) { max = Math.min(max, 5); break; }
   }
   const cr = GH.crowd;
   if (cr && cr.walkers) {
@@ -130,7 +146,9 @@ pol.ch10_lawful = (c, o) => {
     if (pd < 8) max = Math.min(max, 1.0);
     else if (pd < 13) max = Math.min(max, 3);
   }
-  P.drive(st.cps[st.i], max, 2);
+  const tgt = st.cps[st.i];
+  if (shift) P.drive({ x: tgt.x + rx * shift, z: tgt.z + rz * shift }, max, 2);
+  else P.drive(tgt, max, 2);
 };
 
 // m48 drop — ride the four absolute checkpoints on the scooter; BAD loiters
