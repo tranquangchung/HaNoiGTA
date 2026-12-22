@@ -305,14 +305,24 @@ export function createHUD(ctx) {
     applyMuteUI();
     // gate-2 fix: main.js's fixed-step loop never ticks the HUD, so the
     // minimap/speedo canvases stayed blank all session. Drive update() from
-    // our own rAF loop instead (update is cheap and idempotent).
+    // our own loop instead (update is cheap and idempotent).
+    // LOI #29: the QA harness gates rAF into a ONE-slot queue (lib.py) and
+    // steps frames with __one(); a self-re-registering rAF loop here would
+    // own that slot forever, starving main.js frame() — camera.update and
+    // render then never run during mission runs and QA shots catch a stale
+    // or cleared canvas ("player-less" frames). Under the gate (__run===false)
+    // schedule with setTimeout so the slot stays reserved for frame();
+    // real browsers (no gate, __run undefined) keep the rAF path unchanged.
+    const loop = () => {
+      if (window.__run === false) setTimeout(tick, 16); else requestAnimationFrame(tick);
+    };
     const tick = () => {
-      requestAnimationFrame(tick);
+      loop();
       if (!mounted) return;
       update(ctx.player ? ctx.player.state : null, ctx.missions, null);
       if (bigOn) drawBigMap();
     };
-    requestAnimationFrame(tick);
+    loop();
   }
 
   // ---- pause menu ----
