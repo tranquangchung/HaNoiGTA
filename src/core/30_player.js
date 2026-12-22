@@ -8,6 +8,10 @@ import { getLib } from '../world/35_chars.js';
 const EMPTY_INPUT = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0,
   enter: 0, mouseDx: 0, mouseDy: 0 };
 
+// swap-in for quaternion._onChangeCallback around quaternion-driven writes:
+// silences three.js's automatic rotation.x/y/z re-derivation (see main.js irp)
+const NO_SYNC = () => {};
+
 function angDiff(a, b) {
   let d = (b - a) % (Math.PI * 2);
   if (d > Math.PI) d -= Math.PI * 2;
@@ -1245,7 +1249,17 @@ export function createPlayer(THREE, city, opts) {
           poseCharacter(ch, { phase: 0, amp: 0, runF: 0, air: false, t: cam.t, rider: true });
         }
         group.position.copy(_seatP);
-        vb.getWorldQuaternion(group.quaternion);
+        // getWorldQuaternion writes the group's OWN quaternion, firing
+        // onQuaternionChange -> rotation.setFromQuaternion: past 90 degrees of
+        // body yaw that re-derives rotation.x/y/z as x = z = PI (same trap
+        // main.js irpRestore documents). While mounted the group is
+        // quaternion-driven and its Euler is vestigial, so suppress the
+        // callback -- a poisoned Euler fed irpAdopt/r1 and mirrored every
+        // rotation.y write stacked on top of it (LOI #35 rider-mesh mirror).
+        const gq = group.quaternion, gcb = gq._onChangeCallback;
+        gq._onChangeCallback = NO_SYNC;
+        vb.getWorldQuaternion(gq);
+        gq._onChangeCallback = gcb;
         group.scale.set(1, 1, 1);
         // torso lean drivers: smoothed longitudinal accel (forward on gas,
         // back on brake) and extra roll into the turn on top of the bike's

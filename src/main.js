@@ -527,6 +527,9 @@ function step(h) {
 const irp = [];
 const irpWant = [];
 const IRP_EMPTY = [];
+// swap-in for quaternion._onChangeCallback: silences three.js's automatic
+// rotation.x/y/z re-derivation around render-only quaternion writes
+const IRP_NOOP = () => {};
 let irpVeh = null;
 function irpAdd(o) {
   const e = {
@@ -574,11 +577,20 @@ function irpSync() {
 // renderer ever sees the interpolated one. Restore through Euler, never the
 // quaternion: writing a quaternion makes three.js re-derive rotation.x/y/z,
 // and past 90 degrees of yaw that yields x = z = PI. Vehicles then write only
-// rotation.y on top of it and tumble end over end.
+// rotation.y on top of it and tumble end over end. The Euler copy re-derives
+// the quaternion through onRotationChange, but that only approximates the
+// pose while rotation.x/y/z lag it (the rider group is quaternion-driven
+// while mounted, its Euler left stale), so q1 is written straight after with
+// the callback suppressed: the restored pose is then exactly what step() left,
+// and irpSnapPrev can never capture a re-derived one as the next q0.
 function irpRestore() {
   for (let i = 0; i < irp.length; i++) {
     const e = irp[i];
     e.o.position.copy(e.p1); e.o.rotation.copy(e.r1);
+    const q = e.o.quaternion, cb = q._onChangeCallback;
+    q._onChangeCallback = IRP_NOOP;
+    q.copy(e.q1);
+    q._onChangeCallback = cb;
   }
 }
 function irpAdopt() { // a pose written between frames (respawn, mount) snaps
@@ -609,8 +621,17 @@ function irpApply(a) {
     if (e.p0.distanceToSquared(e.p1) > 25) e.o.position.copy(e.p1);
     else e.o.position.lerpVectors(e.p0, e.p1, a);
     // same for heading: > ~57 degrees in one 1/60 s step is a respawn, not a turn
-    if (Math.abs(e.q0.dot(e.q1)) < 0.88) e.o.quaternion.copy(e.q1);
-    else e.o.quaternion.slerpQuaternions(e.q0, e.q1, a);
+    // The interpolation is render-only (irpRestore rewrites the exact pose at
+    // frame end), and the quaternion write fires onQuaternionChange, which
+    // re-derives rotation.x/y/z -- x = z = PI past 90 degrees of yaw. Suppress
+    // the callback so nothing in the render window (addons, camera, QA probes)
+    // ever sees a poisoned Euler: one that survived to the next frame would be
+    // laundered into r1 by irpAdopt and mirror every rotation.y write on top.
+    const q = e.o.quaternion, qcb = q._onChangeCallback;
+    q._onChangeCallback = IRP_NOOP;
+    if (Math.abs(e.q0.dot(e.q1)) < 0.88) q.copy(e.q1);
+    else q.slerpQuaternions(e.q0, e.q1, a);
+    q._onChangeCallback = qcb;
   }
   const pl = ctx.player;
   if (pl && pl.state) {
@@ -632,7 +653,12 @@ function frame(now) {
   // the camera anchor (rx/rz) smeared along and streaming storms behind it.
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
-  if (!state.paused) {
+  // `ran` snapshots the pause state: a story beat can flip state.paused to
+  // true mid-step (dialog), and irpRestore used to re-check it at frame end --
+  // the interpolated pose then stranded on the mesh and irpAdopt laundered it
+  // into r1 next frame. Apply and restore must pair on the same frame.
+  const ran = !state.paused;
+  if (ran) {
     irpSync();
     irpAdopt();
     acc += dt;
@@ -668,7 +694,7 @@ function frame(now) {
   for (const a of addons) if (a.frame) a.frame(dt);
   if (ctx.post && ctx.post.enabled) ctx.post.render();
   else renderer.render(scene, camera);
-  if (!state.paused) irpRestore();
+  if (ran) irpRestore();
 }
 requestAnimationFrame(frame);
 
