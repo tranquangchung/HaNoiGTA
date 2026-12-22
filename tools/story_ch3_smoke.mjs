@@ -774,6 +774,12 @@ section('T13 — m14 vòng hồ Tây trong sương: 4 chặng, chọn Nhi, sươ
   ok(r.K.won, 'thắng (won)');
   ok(r.K.failCount === 0 && r.K.succeedCount === 1, 'succeed đúng 1 lần');
   ok(r.st.wps.length === 5, '5 mốc (4 chặng + khép vòng) — nhận ' + r.st.wps.length);
+  // SUA mục 8: polyline kiểm "lạc" gồm mốc giữa im lặng (5 mốc chặng + 4 giữa)
+  ok(r.st.line && r.st.line.length === 9,
+    'T13: polyline lạc = 9 điểm (5 mốc + 4 giữa) — nhận ' + (r.st.line ? r.st.line.length : 'undefined'));
+  ok(r.st.line && r.st.line[0] === r.st.wps[0] && r.st.line[2] === r.st.wps[1] &&
+    r.st.line[4] === r.st.wps[2] && r.st.line[6] === r.st.wps[3] && r.st.line[8] === r.st.wps[4],
+    'T13: mốc chặng ở chỉ số chẵn, mốc giữa xen kẽ (SUA mục 8)');
   ok(r.st.done === true, 'cờ done đã bật');
   ok(r.K.talkCalls.length === 4, '4 lần thoại (3 chặng + final) — nhận ' + r.K.talkCalls.length);
   // SUA mục 7: lời các chặng trong sương — Minh xưng "anh", gọi giọng nói "em", không "chị"

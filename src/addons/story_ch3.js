@@ -617,6 +617,10 @@ export const TYPES = {
   // rồi snapPoint kéo về nút đường gần nhất — không hard-code tọa độ.
   // "Lạc" = cách MỌI đoạn của tuyến quá lostR trong lostHold giây (đo theo đoạn
   // thẳng tới polyline; không dùng khoảng cách tới điểm vì các mốc cách nhau ~600m).
+  // SUA mục 8: polyline kiểm lạc gồm 5 mốc chặng + 4 mốc giữa (im lặng). Chỉ với
+  // 4 mốc, khoảng cách lớn nhất từ đường vành hồ tới polyline ~143m (lostR 160 —
+  // dư 17m là quá sát); thêm mốc giữa còn ~41m. Số đo trên bản đồ mặc định:
+  // tools/story_ch3_geo14.mjs.
   ch3_fog: {
     init(st, def, spot, K) {
       const P = def.params, tl = K.LAYOUT.tayLake;
@@ -625,6 +629,13 @@ export const TYPES = {
       const a0 = 0.6;                                  // phía Trấn Quốc — đầu đường Thanh Niên
       st.wps = [ringPt(a0)];
       for (let k = 1; k <= 4; k++) st.wps.push(ringPt(a0 + (k * TAU) / 4));
+      // mốc giữa: xen kẽ giữa hai mốc chặng (mỗi 45°) — không phải điểm đến,
+      // không kích hoạt thoại/chặng, chỉ cho polyline bám sát vành hồ.
+      st.line = [st.wps[0]];
+      for (let k = 1; k <= 4; k++) {
+        st.line.push(ringPt(a0 + ((k - 1) * TAU) / 4 + TAU / 8));
+        st.line.push(st.wps[k]);
+      }
       st.wp = 1; st.lostT = 0; st.warned = false;
       st.done = false; st.picked = false; st.cleaned = false;
       st.hudL = 0; st.hudD = 0;
@@ -662,11 +673,11 @@ export const TYPES = {
         }
         return;
       }
-      // lạc đường? — khoảng cách gần nhất tới polyline của tuyến
+      // lạc đường? — khoảng cách gần nhất tới polyline của tuyến (kèm mốc giữa)
       const px = K.px(), pz = K.pz();
       let dm = Infinity;
-      for (let i = 0; i < st.wps.length - 1; i++) {
-        const a = st.wps[i], b = st.wps[i + 1];
+      for (let i = 0; i < st.line.length - 1; i++) {
+        const a = st.line[i], b = st.line[i + 1];
         const dd = distSeg(px, pz, a.x, a.z, b.x, b.z);
         if (dd < dm) dm = dd;
       }
