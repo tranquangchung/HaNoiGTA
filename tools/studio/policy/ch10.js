@@ -147,6 +147,14 @@ pol.ch10_team = (c, o) => {
 // scatterer itself is a visual mesh, no physics). Also extends m47band to 5
 // slots (the band4 latch read undefined -> NaN-compare-false before its first
 // hit). Mission parameters (hitR/time/maxSpd) untouched - policy pacing only.
+// Iteration 17 (right-flank pull-out): iter-16 ran clean of nails (nl never
+// fired) but died at 152 s on the x=-810 leg: a car 16 m off the RIGHT flank
+// (kerb / side-street mouth side) pulled out while the player crossed at 12;
+// cap 6 (flR6) braked it to 6.7 and the lateral graze still registered vn 1.3.
+// A lateral graze scales with speed (vn ~ 0.19 x s here), so cap 3 at contact
+// gives vn ~ 0.6 - free. Right ladder collapses to <5 -> 0.9, <16 -> 3
+// (flR9/flR6 gone). Base 12 -> 14 pays the pace back on open road (band
+// ladder + flank cap dominate near anything; maxSpd 18 keeps a 4 m margin).
 let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99, -99], m47a0 = -1, m47c0 = -1, m47cap = -1, m47tel = -99, m47r0 = -1, m47sq = 0;
 const m47log = () => {
   const im = GH.state && GH.state.impact;
@@ -184,7 +192,7 @@ pol.ch10_lawful = (c, o) => {
   // and the tick's own law fails on red && sp >= 4. (Under 1 m/s total speed a
   // rider takes free nudges in any geometry - but creeping through a red is
   // not playing the mission.)
-  let max = red ? 0 : 12; // base 10 -> 12 (iter 14): maxSpd 18 is the law limit, the hard brake + band ladder cover the stop
+  let max = red ? 0 : 14; // base 12 -> 14 (iter 17): pace payback for the flR3 cap; maxSpd 18 is the law limit, band ladder + flank cap dominate near anything, hard brake covers the stop
   let msrc = red ? 'red' : 'base';
   const cap = (v, tag) => { if (v < max) { max = v; msrc = tag; } };
   if (red) crawl('red');
@@ -246,8 +254,7 @@ pol.ch10_lawful = (c, o) => {
   // Left = the oncoming lane: normal flow, 4 m+ off-centre, only a near-touch
   // matters (iteration 12 - the symmetric ladder crawled the policy for it).
   if (ndR < 5) cap(0.9, 'flR'); // alongside / side-street mouth: creep floor (iter 15: 1.2 sat in the deadband - hard brake covers <=1.05, pilot brakes at v+1.5, so a 1.2 cap let the player coast to 2.7 past a car 2 m away; both iter-14 runs died v1.2 @spawn that way)
-  else if (ndR < 9) cap(3, 'flR9');
-  else if (ndR < 16) cap(6, 'flR6');
+  else if (ndR < 16) cap(3, 'flR3'); // iter 17: was <9->3 + <16->6; a pull-out at 16 m met the player at 6.7 and grazed vn 1.3 (iter-16 kill @-810,91). Lateral graze vn scales with speed: cap 3 -> vn ~0.6, free.
   if (ndL < 3) cap(0.9, 'flL'); // oncoming lane within 3 m: same creep floor (iter 15)
   // Corner protocol: a crossed car owns the corner (iteration 7's cp0 kill was
   // a cross car at rel 2.0 mid-turn at 2-4 m/s). Yield when cars are near;
