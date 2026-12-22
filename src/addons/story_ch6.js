@@ -578,7 +578,7 @@ const WRONG_TALKS = [
 const BRO_TALKS = [
   { sp: '', vi: 'Bàn sáng nhất quán net Hàng Bài: một thiếu niên ngả người trên ghế nhựa, màn hình hiện 0/12. Bên cạnh là chồng mì tôm đã ăn xong.' },
   { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Đế vương phải có long ngai, mấy con gà biết gì." — em ấy không thèm đứng lên, chỉ gõ phím cái "cạch".' },
-  { sp: 'Minh', vi: 'Em trai Lan... chị em sắp theo dõi em kìa. Về thôi em?' },
+  { sp: 'Minh', vi: 'Em trai Lan... mẹ em sắp tới nơi rồi kìa. Về thôi em?' },
   { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Về thì được. Nhưng thắng với anh một trận cái đã. Thua thì ở lại luôn — cả đời luôn."' },
 ];
 
