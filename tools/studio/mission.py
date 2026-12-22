@@ -15,7 +15,7 @@ H=os.path.dirname(os.path.abspath(__file__))
 async def run(g):
     await patched(g, os.environ['GAME'])
     # id|type per mission: type drives the orient-verdict exemption below
-    ALLT=json.loads(await g.js("import(new URL('src/addons/story_data.js',location.href).href).then(m=>JSON.stringify(m.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id+'|'+x.type))))"))
+    ALLT=json.loads(await g.js("JSON.stringify(window.__HN_STORY__.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id+'|'+x.type)))"))
     ALL=[a.split('|')[0] for a in ALLT]; TY=dict(a.split('|') for a in ALLT)
     prev=ALL[:ALL.index(MID)]; mx=os.environ.get('MAX','13')
     await g.js('window.__run=false; ghStart()'); await asyncio.sleep(.3)
