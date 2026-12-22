@@ -56,15 +56,17 @@ pol.ch10_team = (c, o) => {
 // :404-417 pushes cars further out within 6 m, so they pass on our left with
 // 4 m+ separation (contact radius 1.65 m) — the shift only works at speed, so
 // it is disabled within 30 m of a cp (corner = sidewalk). Stuck >7 s behind a
-// stopped vehicle in band A: creep 0.9 (free-contact speed) and shift right to
+// stopped vehicle in band A: creep 0.7 (free-contact speed + margin) and shift right to
 // slip past. Flanks (±8/±16 m) cap side-street/cross traffic: <5 m -> 1.2 (a
 // pull-out from near-standstill is free), <9 -> 3, <16 -> 6. Red = full stop
-// (cross cars ram creeping riders); corner approach (cp < 26 m) -> 5; ped cone
+// (cross cars ram creeping riders); corner approach (cp < 26 m) -> 5 with a
+// full-stop yield under 16 m when cars are near (bands hot or flank < 24 m,
+// 8 s cap); ped cone
 // crawl under the 1.4 m/s run-over threshold; base 10 (< maxSpd 18 law). A
 // fatal impact ends the run inside its own step, before the next policy tick —
 // so GH.state.impact is also read from a chained hud.toast hook: the mission's
 // fail toast fires in the same tick that wrote the impact. BAD guns it at 26.
-let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99], m47a0 = -1;
+let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99], m47a0 = -1, m47c0 = -1;
 const m47log = () => {
   const im = GH.state && GH.state.impact;
   if (im && im !== m47imp) {
@@ -104,23 +106,24 @@ pol.ch10_lawful = (c, o) => {
   // Presence-band ladder (header): nearest occupied band wins; the 0.6 s latch
   // bridges the inter-band gaps (11-13, 22-25, 39-42 m) where no sphere is held.
   const rx = Math.cos(p.h), rz = -Math.sin(p.h); // right vector (keep-right traffic)
-  let shift = 0;
+  let shift = 0, bandHot = false;
   if (tr && tr.probe) {
     const BANDS = [[7, 4, 0], [17, 5, 0], [32, 7, 2.5], [55, 13, 5]];
     let bandK = -1;
     for (let k = 0; k < BANDS.length; k++) {
       const on = tr.probe(p.x + fx * BANDS[k][0], p.z + fz * BANDS[k][0], BANDS[k][1]).n > 0;
       if (on) { m47band[k] = P.simT || 0; if (bandK < 0) bandK = k; }
-      if (on || (P.simT || 0) - m47band[k] < 0.6) max = Math.min(max, BANDS[k][2]);
+      const held = on || (P.simT || 0) - m47band[k] < 0.6;
+      if (held) { max = Math.min(max, BANDS[k][2]); if (k < 2) bandHot = true; }
     }
     if (bandK >= 0) {
       crawl('band' + bandK);
       if (dist(p, st.cps[st.i]) > 30) shift = 2.3; // evasion shift; off at corners
       if (bandK === 0 && !red) {
-        // Stuck behind a stopped vehicle: after 7 s creep 0.9 (free-contact
-        // speed) and slip past on the right.
+        // Stuck behind a stopped vehicle: after 7 s creep 0.7 (free-contact
+        // speed + closing margin) and slip past on the right.
         if (m47a0 < 0) m47a0 = P.simT || 0;
-        else if ((P.simT || 0) - m47a0 > 7) { max = 0.9; shift = 2.3; }
+        else if ((P.simT || 0) - m47a0 > 7) { max = 0.7; shift = 2.3; }
       } else m47a0 = -1;
     } else m47a0 = -1;
     if (tr.probe(p.x - fx * 15, p.z - fz * 15, 1).nearest < 7) crawl('rear');
@@ -130,9 +133,17 @@ pol.ch10_lawful = (c, o) => {
   if (ndS < 5) max = Math.min(max, 1.2); // alongside / side-street mouth: near-free crawl
   else if (ndS < 9) max = Math.min(max, 3);
   else if (ndS < 16) max = Math.min(max, 6);
-  for (let k = Math.max(0, st.i - 1); k <= st.i; k++) { // corner approach: slow scan
-    if (dist(p, st.cps[k]) < 26) { max = Math.min(max, 5); break; }
-  }
+  // Corner protocol: a crossed car owns the corner (iteration 7's cp0 kill was
+  // a cross car at rel 2.0 mid-turn at 2-4 m/s). Full stop and yield when cars
+  // are near; 8 s hard cap so a waiting car cannot run the mission clock.
+  let dCpMin = 1e9;
+  for (let k = Math.max(0, st.i - 1); k <= st.i; k++) dCpMin = Math.min(dCpMin, dist(p, st.cps[k]));
+  if (dCpMin < 26) max = Math.min(max, 5);
+  if (dCpMin < 16) {
+    if (bandHot || ndS < 24) { if (m47c0 < 0) m47c0 = P.simT || 0; } else m47c0 = -1;
+    if (m47c0 >= 0 && (P.simT || 0) - m47c0 < 8) max = 0;
+    else if (m47c0 >= 0) crawl('corner8s');
+  } else m47c0 = -1;
   const cr = GH.crowd;
   if (cr && cr.walkers) {
     let pd = 1e9;
