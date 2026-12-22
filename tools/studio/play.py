@@ -10,11 +10,13 @@ import aiohttp
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 CH = os.environ.get('CHROME') or (sorted(glob.glob(os.path.expanduser('~/.cache/ms-playwright/chromium-*/chrome-linux/chrome'))) or ['chromium'])[-1]
 OUT = os.environ.get('OUT') or tempfile.mkdtemp(prefix='studio-')
-os.makedirs(OUT, exist_ok=True)
+os.makedirs(OUT, exist_ok=True); os.environ['OUT'] = OUT
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
-class Srv(socketserver.ThreadingMixIn, http.server.HTTPServer): daemon_threads = True
+class Srv(socketserver.ThreadingMixIn, http.server.HTTPServer): 
+    daemon_threads = True
+    def handle_error(self, *a): pass   # the browser closing mid-download is not a failure
 if not os.environ.get('GAME'):
     srv = Srv(('127.0.0.1', 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
