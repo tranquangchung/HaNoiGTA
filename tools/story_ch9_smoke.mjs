@@ -748,18 +748,22 @@ section('5. mission 45 — Mất trắng: WIN cứu QUAN (save ch9.saved=quan)')
   const spot = mod.SPOTS.lodat(W.city, W.LAYOUT);
   const st = begin(W, 'ch9_ruin', spot);
   const P = W.def.params;
-  ok(P.time === 120 && P.reachR === 6 && P.sep === 40 && P.pondR === 24, 'params time/reachR/sep/pondR');
+  ok(P.time === 120 && P.reachR === 6 && P.sep === undefined && P.pondR === 24, 'params time/reachR/pondR (khong con sep)');
   ok(spot.x === 780 && spot.z === 700, 'spot lodat = (780,700)');
   ok(st.time === 120 && st.signTold === false && st.mine.length === 2, 'init: timer 120 + ao ca & quan trong st.mine');
   ok(st.targets.length === 3 && st.targets.map((t) => t.kind).join(',') === 'quan,xe,lan', '3 diem cuu: quan, xe, lan');
   ok(st.lot.x === 780 && st.lot.z === 700, 'ao ca dung tai spot gap Béo');
-  const pts = [spot, ...st.targets];
-  let minSep = Infinity;
-  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
-    minSep = Math.min(minSep, Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z));
+  // Ba diem cuu nam o BA GOC PHO CO (fake K: snapPoint danh tinh => tọa độ tuyệt đối)
+  const OQ = W.LAYOUT.oq;
+  const inOQ = (p) => p.x >= OQ.x0 && p.x <= OQ.x1 && p.z >= OQ.z0 && p.z <= OQ.z1;
+  for (const t of st.targets) {
+    ok(inOQ(t) && Math.hypot(t.x - 780, t.z - 700) > 200,
+      'diem cuu ' + t.kind + ' nam trong Pho Co, cach lo dat > 200m (thuc te ' + Math.hypot(t.x - 780, t.z - 700).toFixed(0) + 'm)');
   }
-  ok(minSep >= 40, 'cac diem euong nhau >= 40m (thuc te ' + minSep.toFixed(1) + ')');
-  for (const t of st.targets) ok(Math.hypot(t.x - 780, t.z - 700) > 30, 'diem cuu ' + t.kind + ' nam ngoai ao ca');
+  for (let i = 0; i < st.targets.length; i++) for (let j = i + 1; j < st.targets.length; j++) {
+    const a = st.targets[i], b = st.targets[j];
+    ok(Math.hypot(a.x - b.x, a.z - b.z) > 200, 'hai diem cuu ' + a.kind + '/' + b.kind + ' cach nhau > 200m');
+  }
   ok(W.props.length === 4, 'NPC Beo + chu quan + Lan + xe (geometry moi => K.addProp)');
   ok(W.beacons.length === 3 && W.beacons.every((b) => b.color === W.KIT.uiGold), '3 beacon vang tai 3 diem cuu');
   ok(hasToast(W, 'MỘT CÁI AO CÁ'), 'init toast: lo dat la ao ca + 3 beacon vang');

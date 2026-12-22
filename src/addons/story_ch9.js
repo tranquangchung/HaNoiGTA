@@ -501,10 +501,10 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Cứu được cái nào thì cái đó còn — mà không cứu kịp gì hết thì mất trắng, anh ơi.' },
       ],
       objective: {
-        vi: 'Lô đất là ao cá. Chạy tới MỘT trong ba điểm beacon vàng: quán nước, cái xe (đang bị thế chấp), hay tình bạn với Lan — chạm tới điểm nào là cứu được điểm đó, hai điểm còn lại mất trắng; lựa chọn ghi vào save (ch9.saved) và ảnh hưởng chương 10. Hết 120 giây mà chưa cứu được gì là MẤT TRẮNG — thua.',
-        en: 'The plot is a fish pond. Race to ONE of the three golden beacons: the drinks stand, the scooter (being repossessed), or your friendship with Lan — reaching a point saves it, the other two are lost for good; the choice is written to the save (ch9.saved) and affects chapter 10. Saving nothing before the 120 seconds run out means losing everything — you lose.',
+        vi: 'Lô đất là ao cá. Ba thứ cần cứu nằm ở BA NƠI trong phố cổ — quán nước, cái xe (đang bị thế chấp), tình bạn với Lan — chỉ đủ giờ cho MỘT. Chạm beacon nào là cứu được điểm đó, hai điểm còn lại mất trắng; lựa chọn ghi vào save (ch9.saved) và ảnh hưởng chương 10. Hết 120 giây mà chưa cứu được gì là MẤT TRẮNG — thua.',
+        en: 'The plot is a fish pond. The three things to save lie in THREE spots across the Old Quarter — the drinks stand, the scooter (being repossessed), your friendship with Lan — there is time for only ONE. Reaching a beacon saves it, the other two are lost for good; the choice is written to the save (ch9.saved) and affects chapter 10. Saving nothing before the 120 seconds run out means losing everything — you lose.',
       },
-      params: { time: 120, reachR: 6, sep: 40, pondR: 24 },
+      params: { time: 120, reachR: 6, pondR: 24 },
       success: [
         { sp: 'Béo', vi: 'Còn người còn của — nhưng cái nịt của em thì hết thật rồi anh.' },
       ],
@@ -996,16 +996,15 @@ export const TYPES = {
       // Béo đứng ở điểm gặp (geometry mới => K.addProp)
       st.beo = { x: spot.x + 1.5, z: spot.z - 1.0 };
       K.addProp(K.makeNpc(0xffb84d, null), st.beo.x, st.beo.z);
-      // Ba điểm cứu, rải quanh lô đất (đệm tối thiểu P.sep giữa các điểm)
-      const taken = [{ x: lot.x, z: lot.z }, st.beo];
+      // Ba điểm cứu nằm ở BA GÓC PHỐ CỔ (tọa độ tuyệt đối, snap về nút đường) —
+      // cách lô đất mỗi nơi gần km, 120 giây chỉ đủ cho MỘT điểm.
       const plan = [
-        { kind: 'quan', label: 'quán nước', en: 'the drinks stand', dx: -58, dz: 38 },
-        { kind: 'xe', label: 'cái xe', en: 'the scooter', dx: 52, dz: 30 },
-        { kind: 'lan', label: 'tình bạn với Lan', en: 'your friendship with Lan', dx: 8, dz: -62 },
+        { kind: 'quan', label: 'quán nước', en: 'the drinks stand', x: 460, z: -300 },
+        { kind: 'xe', label: 'cái xe', en: 'the scooter', x: 640, z: -460 },
+        { kind: 'lan', label: 'tình bạn với Lan', en: 'your friendship with Lan', x: 760, z: -140 },
       ];
       st.targets = plan.map((m) => {
-        const p = spreadPoint(lot.x + m.dx, lot.z + m.dz, P.sep, taken, K);
-        taken.push(p);
+        const p = K.snapPoint(m.x, m.z);
         if (m.kind === 'quan') {
           const g = new K.THREE.Group();
           g.add(blk(K, 0x8a5a2b, 1.6, 0.1, 0.9, 0, 0.75, 0));       // mặt bàn
@@ -1024,8 +1023,8 @@ export const TYPES = {
         return { x: p.x, z: p.z, kind: m.kind, label: m.label, en: m.en };
       });
       K.setBeacon(st.targets.map((t) => ({ x: t.x, z: t.z, color: K.KIT.uiGold, h: 2.2 })));
-      K.toast('Lô đất là MỘT CÁI AO CÁ — giữa ao cắm biển "SẮP CÓ METRO". Ba beacon vàng: quán nước, cái xe, tình bạn với Lan. Chạm một cái là cứu được cái đó.',
-        'The plot is A FISH POND — with a "METRO COMING SOON" sign in the middle. Three golden beacons: the drinks stand, the scooter, your friendship with Lan. Reach one to save it.', '#ffd166');
+      K.toast('Lô đất là MỘT CÁI AO CÁ — giữa ao cắm biển "SẮP CÓ METRO". Ba beacon vàng nằm rải ở BA GÓC PHỐ CỔ: quán nước, cái xe, tình bạn với Lan — chỉ đủ giờ cho MỘT. Chạm cái nào là cứu được cái đó.',
+        'The plot is A FISH POND — with a "METRO COMING SOON" sign in the middle. Three golden beacons spread across THREE corners of the Old Quarter: the drinks stand, the scooter, your friendship with Lan — there is time for only ONE. Reach one to save it.', '#ffd166');
     },
     tick(h, st, def, K) {
       if (K.dead()) return;
@@ -1039,7 +1038,7 @@ export const TYPES = {
       // Tới gần ao thì lộ diện tấm biển — một lần duy nhất
       if (!st.signTold && K.dist(st.lot.x, st.lot.z) <= P.pondR + 6) {
         st.signTold = true;
-        K.toast('Biển giữa ao: "SẮP CÓ METRO". Ao cá nhìn tao; tao nhìn lại ao cá.',
+        K.toast('Biển giữa ao: "SẮP CÓ METRO". Ao cá nhìn anh; anh nhìn lại ao cá.',
           'The sign in the pond: "METRO COMING SOON". The fish pond stares at him; he stares back at the fish pond.', '#ffd166');
       }
       // Điện thoại reo liên tục — thuần minh họa, không ảnh hưởng luật
