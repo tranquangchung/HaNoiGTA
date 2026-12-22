@@ -548,6 +548,17 @@ export function create(ctx) {
       el.prompt.innerHTML = '<b>[Q]</b> Nói chuyện — ' + esc(g.name) +
         '<small>' + esc(ctx.state && ctx.state.lang === 'en' ? g.where.en : g.where.vi) + '</small>';
       el.prompt.style.display = 'block';
+    } else if (onScooter() && !pDead() && d < 15 && pSpd() < 2) {
+      // fix(v1-ux Q5-1): trước đây prompt chỉ hiện khi đi bộ (onFoot), nên người chơi
+      // đang cưỡi xe cạnh người phát nhiệm vụ chẳng thấy gì và không biết phải bấm E
+      // xuống xe để nói chuyện. Giờ: trên xe + gần giver + gần dừng (<2 m/s) →
+      // prompt "[E] Xuống xe để nói chuyện". nearGiverNow vẫn false nên phím Q
+      // vẫn thuộc về radio.js (chuyển đài khi đang lái xe) như cũ.
+      const g = giverDef.giver;
+      const en = !!(ctx.state && ctx.state.lang === 'en');
+      el.prompt.innerHTML = '<b>[E]</b> ' + (en ? 'Dismount to talk — ' : 'Xuống xe để nói chuyện — ') +
+        esc(g.name) + '<small>' + esc(en ? g.where.en : g.where.vi) + '</small>';
+      el.prompt.style.display = 'block';
     } else el.prompt.style.display = 'none';
   }
   function talkToGiver() {
@@ -565,9 +576,15 @@ export function create(ctx) {
     if (!giverDef || !giverDef.giver) return '';
     const g = giverDef.giver;
     const en = !!(ctx.state && ctx.state.lang === 'en');
-    return (en ? g.objEn : g.objVi) ||
+    let line = (en ? g.objEn : g.objVi) ||
       ((en ? 'Find ' : 'Tìm ') + g.name + ' — ' + (en ? g.where.en : g.where.vi) +
         (en ? ' (Q to talk)' : ' (Q để nói chuyện)'));
+    // fix(v1-ux Q5-1): khi đang cưỡi xe, dòng mục tiêu phải nhắc cả cách xuống xe
+    // (trước chỉ ghi "(Q để nói chuyện)" — Q không hoạt động khi đang lái).
+    if (onScooter() && dist(giverSpot ? giverSpot.x : 1e9, giverSpot ? giverSpot.z : 1e9) < 60) {
+      line += en ? ' · on bike: press E to dismount' : ' · đang trên xe: bấm E xuống xe';
+    }
+    return line;
   }
   // khoảng cách tới nút đường gần nhất (0 nếu đồ thị không có → không chặn đặt chỗ)
   function roadDist(x, z) {
