@@ -151,6 +151,34 @@ const FINALE_TALK = [
 ];
 const LOVE_NAMES = ['Nhi', 'Vy', 'Trang'];   // tên tự đặt (kịch bản không nêu) — xem báo cáo
 
+// ---- 15: các bộ chủ đề nói chuyện — chạy vòng vòng, mỗi ~30s một lần, chọn 1/3 ----
+const TOPIC_SETS = [
+  {
+    q: '"Trên xe của anh, chuyện gì là vui nhất?"',
+    choices: [
+      { vi: '"Có anh khách Tây mở bản đồ giấy 1998 ra chỉ đường. Chỉ xong, cả xe cùng thuộc lòng."', d: 12, rep: 'Nghe là biết anh thành thật.' },
+      { vi: '"Được bo thì tối đó tôi ăn cái bánh mì ngon nhất đời."', d: 7, rep: 'Bánh mì mười nghìn mà ngon thật.' },
+      { vi: '"Vui nhất là lúc... hết ca. Còn giờ thì em kể chuyện khác nhé."', d: -15, rep: 'Vâng. Chuyện khác.' },
+    ],
+  },
+  {
+    q: '"Anh đã bao giờ nhìn hoàng hôn trên cầu Long Biên chưa?"',
+    choices: [
+      { vi: '"Chưa. Nhưng chở khách đặc biệt thì cầu lại gần thôi — hôm nào rảnh anh dẫn em đi."', d: 12, rep: 'Nói trước nhé, là người đó đấy.' },
+      { vi: '"Đi đâu cũng được, miễn là có khách."', d: 7, rep: 'Anh trung thực quá trời.' },
+      { vi: '"Xa lắm. Mà đường về cầu tắc đường lắm."', d: -15, rep: 'Vâng. Tắc đường.' },
+    ],
+  },
+  {
+    q: '"Sao anh biết đường đến chỗ hẹn nhanh thế?"',
+    choices: [
+      { vi: '"Hôm đầu hẹn, anh cố tình chạy chậm để còn hỏi đường em. Hỏi xong anh mới chịu về thẳng."', d: 12, rep: 'Cố tình lạc? Nghiệp vụ ghê.' },
+      { vi: '"Nghiệp vụ. 45 phút tắc đường cũng mặt tỉnh như không."', d: 7, rep: 'Vậy mà em cũng tin anh.' },
+      { vi: '"Em chờ một lát, anh check đơn đã."', d: -15, rep: '...check đơn.' },
+    ],
+  },
+];
+
 function fogFinale(st, K) {
   const w = st.wps[4], tl = K.LAYOUT.tayLake;
   let ix = tl.x - w.x, iz = tl.z - w.z;
@@ -200,6 +228,15 @@ export const SPOTS = {
     return pq
       ? { x: pq.x, z: pq.z + 25, name: 'Đầu đường Thanh Niên — trong sương' }
       : { x: tl.x + tl.rx + 20, z: tl.z, name: 'Hồ Tây — trong sương' };
+  },
+  // Vòng hồ Gươm (Buổi hẹn đầu): mép hồ phía tây nam, khung snap về đường vành hồ
+  vongho: (city, L) => {
+    const a = 2.2;
+    return {
+      x: L.lake.x + Math.cos(a) * L.lake.rx * 1.16,
+      z: L.lake.z + Math.sin(a) * L.lake.rz * 1.16,
+      name: 'Vòng hồ Gươm — điểm hẹn',
+    };
   },
 };
 
@@ -563,6 +600,117 @@ export const TYPES = {
 
     end(st, def, K) { restoreFog(st, K); },
   },
+
+  ch3_date: {
+    init(st, def, spot, K) {
+      const P = def.params, lk = K.LAYOUT.lake;
+      const a0 = Math.atan2((spot.z - lk.z) / (lk.rz * 1.11), (spot.x - lk.x) / (lk.rx * 1.09));
+      // 16 mốc vành hồ Gươm; snapPoint đưa về nút đường gần nhất nên có thể
+      // trùng nhau -> bỏ mốc trùng (tránh hai mốc liên tiếp cùng một chỗ)
+      const wps = [];
+      for (let k = 0; k < P.wps; k++) {
+        const a = a0 + ((k + 1) * TAU) / P.wps;
+        const w = K.snapPoint(lk.x + Math.cos(a) * lk.rx * 1.09, lk.z + Math.sin(a) * lk.rz * 1.11);
+        if (!w) continue;
+        if (wps.some((q) => Math.hypot(w.x - q.x, w.z - q.z) < 2)) continue;
+        wps.push(w);
+      }
+      if (!wps.length) wps.push(K.snapPoint(lk.x + lk.rx * 1.09, lk.z) || { x: lk.x + lk.rx, z: lk.z });
+      st.wps = wps;
+      st.i = 0;
+      st.aff = P.aff0;
+      st.kem = 0;
+      st.evT = 0;
+      st.evIdx = 0;
+      st.done = false;
+      st.hudA = P.aff0; st.hudK = 0; st.hudI = 0;
+      // xe kem giữa vòng — tuyến bắt buộc đi qua, tới mốc là mua
+      for (const k of P.kemAt) {
+        const w = wps[k];
+        if (!w) continue;
+        const ox = w.x - lk.x, oz = w.z - lk.z, ol = Math.hypot(ox, oz) || 1;
+        K.addProp(makeIceCart(K), w.x + (ox / ol) * 7, w.z + (oz / ol) * 7);
+      }
+      K.setBeacon([{ x: wps[0].x, z: wps[0].z, color: K.KIT.uiGold, h: 12 }]);
+      K.toast('Cô ấy: "Đi một vòng hồ thôi nhé. Hôm nay trời đẹp — nói chuyện trên đường đi anh."', 'Her: "Just one loop around the lake. Nice day — talk to me on the way."', '#ffd166');
+    },
+
+    tick(h, st, def, K) {
+      const P = def.params;
+      if (st.done) return;
+      const spd = K.speed();
+      // tình cảm tụt dần khi cứ chạy mà không chịu nói chuyện
+      if (spd > P.moveSpeed) {
+        st.aff = K.clamp(st.aff - P.affDecay * h, 0, 100);
+        st.evT += h;
+      }
+      st.hudA = st.aff; st.hudK = st.kem; st.hudI = st.i;
+      // tình cảm về 0: sang nhánh chia tay — vẫn kết thúc nhiệm vụ bình thường
+      if (st.aff <= 0) {
+        st.done = true;
+        K.save.ch3 = K.save.ch3 || {};
+        K.save.ch3.breakup = true;
+        K.save.ch3.affection = 0;
+        K.persist();
+        K.succeed([{ sp: '', vi: 'Giữa hồ, cô ấy nhìn ra mặt nước: "Mình dừng ở đây thôi." Xe lăn chậm lại — và cũng nhẹ hẳn.' }]);
+        return;
+      }
+      // tới mốc vòng hồ
+      if (st.i < st.wps.length) {
+        const w = st.wps[st.i];
+        if (K.dist(w.x, w.z) < P.wpR) {
+          st.i++;
+          st.hudI = st.i;
+          if (P.kemAt.indexOf(st.i - 1) >= 0 && st.kem < P.kemAt.length) {
+            st.kem++;
+            st.hudK = st.kem;
+            st.aff = K.clamp(st.aff + P.kemAff, 0, 100);
+            st.hudA = st.aff;
+            K.toast('Hai cây kem — cô ấy cười: "Em biết anh sẽ mua cả hai."', 'Two cones — she smiles: "I knew you would buy both."', '#ffd166');
+          }
+          if (st.i >= st.wps.length) {
+            st.done = true;
+            K.save.ch3 = K.save.ch3 || {};
+            K.save.ch3.affection = Math.round(st.aff);
+            K.persist();
+            K.succeed([{ sp: '', vi: 'Đủ một vòng hồ, đủ hai cây kem. Cô ấy ngồi sau xe: "Lần sau lại đi nhé."' }]);
+            return;
+          }
+          const nw = st.wps[st.i];
+          K.setBeacon([{ x: nw.x, z: nw.z, color: K.KIT.uiGold, h: 12 }]);
+        }
+      }
+      // cứ ~30s chạy tới là cô ấy đưa một chủ đề — chọn 1/3 để giữ tình cảm
+      if (st.i < st.wps.length && spd > P.moveSpeed && st.evT >= P.topicEvery) {
+        st.evT = 0;
+        const set = TOPIC_SETS[st.evIdx % TOPIC_SETS.length];
+        st.evIdx++;
+        let fired = false;
+        const pick = (c) => {
+          if (fired) return;
+          fired = true;
+          const ch = c && typeof c.d === 'number' ? c : set.choices[1];   // headless: mặc định đáp án giữa
+          st.aff = K.clamp(st.aff + ch.d, 0, 100);
+          st.hudA = st.aff;
+          K.toast('Cô ấy: "' + ch.rep + '"', 'Her: "' + ch.rep + '"', '#ffd166');
+        };
+        K.talk([{ sp: 'Cô ấy', vi: set.q }], {
+          choices: set.choices,
+          onPick: pick,
+          after: () => pick(null),
+        });
+      }
+    },
+
+    hud(st, def, en) {
+      const tot = (st.wps && st.wps.length) || def.params.wps;
+      const aff = Math.round(st.hudA || 0);
+      const kem = (st.hudK || 0) + '/' + def.params.kemAt.length;
+      return en
+        ? { prog: 'Date · lake loop ' + (st.hudI || 0) + '/' + tot + ' · ice cream ' + kem + ' · affection ' + aff + '%', bar: aff / 100 }
+        : { prog: 'Hẹn hò · vòng hồ ' + (st.hudI || 0) + '/' + tot + ' · kem ' + kem + ' · tình cảm ' + aff + '%', bar: aff / 100 };
+    },
+  },
 };
 
 // ---------------- CHAPTER ----------------
@@ -722,6 +870,41 @@ export const CHAPTER = {
         CAP('Hôm nay lạc đường. Nhưng tìm được số điện thoại ❤️', '@nguoithuong', 'ai lạc đường thì tự biết 🙂'),
         CAP('Sương mù Hà Nội đẹp lắm. Nhất là khi có người chỉ đường sai.', '@nguoithuong', 'em chỉ đúng mà 😤'),
         CAP('Đường một chiều, tình cảm hai chiều 😌', '@beo_tahien', 'ôi giời ơi 🤮'),
+      ],
+    },
+
+    // ---- 15. Buổi hẹn đầu ----
+    {
+      id: 'ch3m15', num: 15, title: 'Buổi hẹn đầu', type: 'ch3_date', hoso: false,
+      giver: {
+        name: 'Cô ấy',
+        short: 'Cô ấy',
+        where: { vi: 'Ven hồ Gươm — điểm hẹn', en: 'Hoan Kiem lakefront — the date spot' },
+        objVi: 'Tìm cô ấy — điểm hẹn ven hồ Gươm (Q để nói chuyện)',
+        objEn: 'Find her — the Hoan Kiem lakefront date spot (Q to talk)',
+        spot: 'vongho',
+      },
+      intro: [
+        { sp: 'Cô ấy', vi: '"Đi một vòng hồ thôi nhé. Trên đường nói chuyện — anh mà chọn chủ đề hay thì giữ được cái thanh này lắm."' },
+        { sp: 'Cô ấy', vi: '"Mà nhớ giùm em 2 cây kem — giữa vòng hồ có xe kem đấy."' },
+        { sp: 'Minh', vi: '"Được. Một vòng hồ, hai cây kem, và... anh sẽ cố kể chuyện hay."' },
+      ],
+      objective: {
+        vi: 'Chở cô ấy một vòng hồ Gươm: trả lời chủ đề hay để giữ thanh tình cảm (về 0 là chia tay), ghé 2 xe kem giữa vòng. Không có thời hạn — cứ chạy chậm mà trò chuyện.',
+        en: 'Ride her around Hoan Kiem lake: answer topics well to keep the affection bar up (hit 0 and it is a breakup), stop by both ice-cream carts on the loop. No time limit — cruise and talk.',
+      },
+      params: { wps: 16, wpR: 34, kemAt: [5, 11], kemAff: 6, aff0: 60, affDecay: 0.3, moveSpeed: 3, topicEvery: 30 },
+      success: [
+        { sp: '', vi: 'Chuyến xe tới đích lúc nào không hay — tình cảm thì còn dài.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Nhiệm vụ này không thua — tình cảm về 0 là sang nhánh chia tay.' },
+      ],
+      joke: 'Mua 2 cây kem, tiền vừa đủ. "Anh không ăn à?" — "Anh... không thích kem." (Minh rất thích kem.)',
+      captions: [
+        { text: 'Hôm nay mới biết mình không thích kem 🍦', comments: [ { user: '@nguoithuong', text: 'hôm nay có người không thích kem 🙂' }, { user: '@beo_tahien', text: 'thằng này mê kem nhất lớp' } ] },
+        CAP('Buổi hẹn đầu: 1 vòng hồ, 2 cây kem, 0 đồng còn lại.', '@nguoithuong', 'lần sau em mời 🥰'),
+        CAP('Có người hỏi tôi thích gì. Tôi nói tôi thích... im lặng.', '@nguoithuong', 'anh nói nhiều nhất hồ Gươm luôn đó'),
       ],
     },
   ],
