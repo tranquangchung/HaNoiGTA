@@ -301,12 +301,12 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const ns2 = mod.SPOTS.nghelo(W0d.city, W0d.LAYOUT);
   ok(ns2.x === 510 && ns2.z === -270, 'SPOTS.nghelo uu tien city.pois.oqCenter');
   const ls = mod.SPOTS.lodat(W0.city, W0.LAYOUT);
-  ok(ls.x === 780 && ls.z === 700 && ls.name === 'lô đất ven đô',
-    'SPOTS.lodat = pois/LAYOUT.modern(690,700) lech (90,0)');
+  ok(ls.x === 780 && ls.z === 460 && ls.name === 'lô đất ven đô',
+    'SPOTS.lodat = pois/LAYOUT.modern(690,700) lech (90,-240)');
   const W0e = makeWorld();
   W0e.city.pois.modern = { x: 700, z: 800 };
   const ls2 = mod.SPOTS.lodat(W0e.city, W0e.LAYOUT);
-  ok(ls2.x === 790 && ls2.z === 800, 'SPOTS.lodat uu tien city.pois.modern hon LAYOUT');
+  ok(ls2.x === 790 && ls2.z === 560, 'SPOTS.lodat uu tien city.pois.modern hon LAYOUT');
 }
 
 // ==================================================================
@@ -748,17 +748,17 @@ section('5. mission 45 — Mất trắng: WIN cứu QUAN (save ch9.saved=quan)')
   const spot = mod.SPOTS.lodat(W.city, W.LAYOUT);
   const st = begin(W, 'ch9_ruin', spot);
   const P = W.def.params;
-  ok(P.time === 120 && P.reachR === 6 && P.sep === undefined && P.pondR === 24, 'params time/reachR/pondR (khong con sep)');
-  ok(spot.x === 780 && spot.z === 700, 'spot lodat = (780,700)');
-  ok(st.time === 120 && st.signTold === false && st.mine.length === 2, 'init: timer 120 + ao ca & quan trong st.mine');
+  ok(P.time === 150 && P.reachR === 6 && P.sep === undefined && P.pondR === 24, 'params time/reachR/pondR (khong con sep)');
+  ok(spot.x === 780 && spot.z === 460, 'spot lodat = (780,460)');
+  ok(st.time === 150 && st.signTold === false && st.mine.length === 2, 'init: timer 150 + ao ca & quan trong st.mine');
   ok(st.targets.length === 3 && st.targets.map((t) => t.kind).join(',') === 'quan,xe,lan', '3 diem cuu: quan, xe, lan');
-  ok(st.lot.x === 780 && st.lot.z === 700, 'ao ca dung tai spot gap Béo');
+  ok(st.lot.x === 780 && st.lot.z === 460, 'ao ca dung tai spot gap Béo');
   // Ba diem cuu nam o BA GOC PHO CO (fake K: snapPoint danh tinh => tọa độ tuyệt đối)
   const OQ = W.LAYOUT.oq;
   const inOQ = (p) => p.x >= OQ.x0 && p.x <= OQ.x1 && p.z >= OQ.z0 && p.z <= OQ.z1;
   for (const t of st.targets) {
-    ok(inOQ(t) && Math.hypot(t.x - 780, t.z - 700) > 200,
-      'diem cuu ' + t.kind + ' nam trong Pho Co, cach lo dat > 200m (thuc te ' + Math.hypot(t.x - 780, t.z - 700).toFixed(0) + 'm)');
+    ok(inOQ(t) && Math.hypot(t.x - spot.x, t.z - spot.z) > 200,
+      'diem cuu ' + t.kind + ' nam trong Pho Co, cach lo dat > 200m (thuc te ' + Math.hypot(t.x - spot.x, t.z - spot.z).toFixed(0) + 'm)');
   }
   for (let i = 0; i < st.targets.length; i++) for (let j = i + 1; j < st.targets.length; j++) {
     const a = st.targets[i], b = st.targets[j];
@@ -798,6 +798,7 @@ section('5b. mission 45 — WIN cứu TÌNH BẠN với LAN (ch9.saved=lan, ản
   const spot = mod.SPOTS.lodat(W.city, W.LAYOUT);
   const st = begin(W, 'ch9_ruin', spot);
   const tl = st.targets.find((t) => t.kind === 'lan');
+  ok(tl.x === 754 && tl.z === -122, 'diem cuu lan dung nut duong trong (754,-122)');
   driveTo(W, tl.x, tl.z);
   ticks(W, 1);
   ok(W.result === 'win' && W.K.save.ch9.saved === 'lan', 'cham Lan => save ch9.saved = "lan"');
@@ -819,7 +820,7 @@ section('5c. mission 45 — WIN cứu CÁI XE (ch9.saved=xe)');
   W.cur.end(st, W.def, W.K);
 }
 
-section('5d. mission 45 — LOSE (hết 120s không cứu được gì: MẤT TRẮNG)');
+section('5d. mission 45 — LOSE (hết 150s không cứu được gì: MẤT TRẮNG)');
 {
   const W = makeWorld();
   const spot = mod.SPOTS.lodat(W.city, W.LAYOUT);
