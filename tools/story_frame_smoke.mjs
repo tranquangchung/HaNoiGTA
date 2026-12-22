@@ -429,8 +429,13 @@ try {
     const realIds = [];
     for (const c of CHAPTERS) for (const m of c.missions) realIds.push(m.id);
     assert.ok(realIds.length >= 5, 'cần nhiệm vụ thật để mô phỏng save');
-    const baseLen = CHAPTERS.length;   // số chương thật đang đăng ký — test chạy được với mọi số chương
-    assert.ok(baseLen + 1 < 10, 'T13 cần tối đa 8 chương thật đang đăng ký');
+    // mô phỏng "chưa đủ 10 chương": nếu đã đăng ký >=9 chương thật (sau khi merge base
+    // đủ 10 chương/50 nhiệm vụ) thì tạm cắt về 8 — phía dưới sẽ đẩy lên chương 9 rỗng +
+    // chương 10 có nhiệm vụ cuối giả. Các chương thật bị cắt được trả lại khi dọn, và done
+    // chứa id nhiệm vụ của chương bị cắt là vô hại (reconcileDone giữ id lạ).
+    const trimmed = CHAPTERS.length > 8 ? CHAPTERS.splice(8) : [];
+    const baseLen = CHAPTERS.length;   // số chương thật giữ lại cho mô phỏng
+    assert.ok(baseLen <= 8, 'mô phỏng T13 cần tối đa 8 chương thật (đã cắt phần thừa)');
     // nhiệm vụ cuối "giả" để thắng — không phụ thuộc init của nhiệm vụ thật
     TYPES.zzz_end = { init() {}, end() {} };
     const fakes = [];
@@ -465,8 +470,9 @@ try {
     finishPost();
     assert.strictEqual(runs.n, 1, (baseLen + 1) + ' chương < 10 → thắng hết cũng không được chạy kết');
     assert.strictEqual(info().ending, false, 'kết không chạy thì save.ending không được ghi');
-    // dọn
+    // dọn: bỏ chương giả rồi trả lại các chương thật đã cắt tạm
     CHAPTERS.splice(CHAPTERS.length - 1, 1);
+    CHAPTERS.push(...trimmed);
     delete TYPES.zzz_end;
     delete ctx.storyEnding;
     api.debug.reset();
@@ -475,7 +481,7 @@ try {
   // ================= T7: save cũ — phần localStorage không test được headless =================
   console.log('SKIP  T7 đường đọc localStorage lúc create() (save cũ thật): cần DOM — chưa chạy (logic đã phủ qua debug.load)');
   console.log('SKIP  T4 panelTick/hud vẽ + intro nhà tù + hộp thoại/choice DOM: chưa chạy (cần trình duyệt)');
-  console.log('SKIP  T13b ending THẬT (story_ending.js + đủ 10 chương): chưa chạy — chương 7–10 chưa viết; khung đã test với chương giả');
+  console.log('SKIP  T13b ending THẬT (story_ending.js + đủ 10 chương): chưa chạy headless — cần trình duyệt; khung đã test với chương giả');
 
   // ---- tổng kết ----
   console.log('---');

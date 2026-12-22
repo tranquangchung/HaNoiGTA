@@ -421,7 +421,7 @@ function dePicked(st, def, K, c) {
   st.pick = c;
   st.phase = 'draw';
   st.waitT = 0;
-  K.toast('Đánh ' + ((c && c.num) || '?') + ' — ' + dong(def.params.bet) + 'k... chờ về số.', 'Bet ' + ((c && c.num) || '?') + ' — waiting for the draw.', '#ffd166');
+  K.toast('Đánh ' + ((c && c.num) || '?') + ' — ' + dong(def.params.bet) + '... chờ về số.', 'Bet ' + ((c && c.num) || '?') + ' — waiting for the draw.', '#ffd166');
 }
 function tickDe(h, st, def, K) {
   const P = def.params;
@@ -439,7 +439,7 @@ function tickDe(h, st, def, K) {
     if (st.pick && st.pick.num === '73') {
       K.toast('Về 37! Minh đánh 73 — đảo số mà cũng đảo ngược chiều.', 'Draw: 37! Minh bet 73 — mirrored the wrong way.', '#ff4d6d');
     } else {
-      K.toast('Về ' + P.result + '. Trúng gì đâu — mất trắng ' + dong(P.bet) + 'k.', 'Draw: ' + P.result + '. Nothing won — ' + dong(P.bet) + 'k gone.', '#ff4d6d');
+      K.toast('Về ' + P.result + '. Trúng gì đâu — mất trắng ' + dong(P.bet) + '.', 'Draw: ' + P.result + '. Nothing won — ' + dong(P.bet) + ' gone.', '#ff4d6d');
     }
     return;
   }
@@ -453,11 +453,11 @@ function tickDe(h, st, def, K) {
       { sp: '', vi: 'Minh vừa về tới ngõ thì gặp Bà Tư đứng chống nạnh trước cửa.' },
       { sp: 'Bà Tư', vi: 'Nghe tin mày đánh đề chưa?' },
       { sp: 'Bà Tư', vi: 'Đã bảo rồi mà.' },
-      { sp: 'Minh', vi: 'Con mất ' + dong(P.bet) + 'k rồi Bà Tư ơi. Sạp đề bắt trả nốt mới chịu.' },
+      { sp: 'Minh', vi: 'Con mất ' + dong(P.bet) + ' rồi Bà Tư ơi. Sạp đề bắt trả nốt mới chịu.' },
       { sp: 'Bà Tư', vi: 'Trả đi. Lần sau còn đánh nữa thì Bà Tư khóa ví của mày thật đấy.' },
     ], { after: () => {
       K.addMoney(-P.bet);
-      K.toast('Trả nốt nợ sạp đề: ' + dong(P.bet) + 'kđ. Ví nhẹ hơn, tâm hồn nặng hơn.', 'Debt paid. Wallet lighter, soul heavier.', '#ffd166');
+      K.toast('Trả nốt nợ sạp đề: ' + dong(P.bet) + 'đ. Ví nhẹ hơn, tâm hồn nặng hơn.', 'Debt paid. Wallet lighter, soul heavier.', '#ffd166');
       K.succeed();
     } });
     return;
@@ -791,7 +791,7 @@ function tickHome(h, st, def, K) {
         { sp: '', vi: 'Minh thổi. Máy kêu tít một tiếng. Anh CSGT im lặng ba giây:' },
         { sp: 'Anh CSGT', vi: 'Mời đồng chí lên phường uống chén trà đã.' },
       ], { after: () => {
-        K.toast('Bị chốt thổi nồng độ gọi: mất ' + dong(P.fine) + 'đ, ghi sổ anh Phong. Nhưng vẫn phải về tới nhà.', 'Caught at the breathalyser: fine ' + dong(P.fine) + 'k and a line in anh Phong\'s ledger — still heading home.', '#ff4d6d');
+        K.toast('Bị chốt thổi nồng độ gọi: mất ' + dong(P.fine) + 'đ, ghi sổ anh Phong. Nhưng vẫn phải về tới nhà.', 'Caught at the breathalyser: fine ' + dong(P.fine) + ' and a line in anh Phong\'s ledger — still heading home.', '#ff4d6d');
       } });
     }
     // về tới cửa nhà thì xong — trót lọt hay bị bắt cũng phải về tới nhà
