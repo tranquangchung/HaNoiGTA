@@ -569,6 +569,154 @@ function hudDog(st, def, en) {
 }
 function endDog(st) { st.talking = false; st.over = true; }
 
+// ------------------------------------------------------------------ m40: rải đinh 📒
+// Tiệm vá xe đối thủ "ông Ba" ở spot 'va' (trục lộ Phố Cổ). Tuyến: điểm hẹn (hangbac)
+// -> 4 điểm rải đinh dọc đường -> điểm cuối là trước tiệm. Rải xong phi thẳng về điểm
+// hẹn; ra tới đầu ngõ tự cán sợi đinh của mình (kịch bản cố định, không fail) rồi DẮT BỘ xe
+// tới tiệm vá. Không có nhánh thua theo thiết kế (như m33/m34 ch7) — ghi vào báo cáo.
+// Props dựng hình khối mới qua K.THREE (quy ước như m39); hình khối vay mượn từ
+// dogthief.js / nails.js, KHÔNG import.
+function nailStripProp(K) {
+  const T = K.THREE;
+  const g = new T.Group();
+  const stripM = new T.MeshLambertMaterial({ color: 0x3a3f44 });
+  const glintM = new T.MeshLambertMaterial({ color: 0xd8dce2, emissive: 0x9aa4b0, emissiveIntensity: 0.8 });
+  boxIn(g, T, stripM, 1.1, 0.03, 0.3, 0, 0.02, 0);
+  boxIn(g, T, glintM, 0.07, 0.05, 0.07, -0.3, 0.06, 0.05);
+  boxIn(g, T, glintM, 0.07, 0.05, 0.07, 0.1, 0.06, -0.06);
+  boxIn(g, T, glintM, 0.07, 0.05, 0.07, 0.4, 0.06, 0.02);
+  return g;
+}
+function shopStallProp(K) {
+  const T = K.THREE;
+  const g = new T.Group();
+  const woodM = new T.MeshLambertMaterial({ color: 0x7a5230 });
+  const roofM = new T.MeshLambertMaterial({ color: 0xb5453c });
+  const goldM = new T.MeshLambertMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.25 });
+  const tireM = new T.MeshLambertMaterial({ color: 0x202326 });
+  boxIn(g, T, woodM, 1.6, 0.9, 0.7, 0, 0.45, 0);           // quầy vá
+  boxIn(g, T, woodM, 0.08, 2.05, 0.08, -1.0, 1.02, 0.62);  // cột mái
+  boxIn(g, T, woodM, 0.08, 2.05, 0.08, 1.0, 1.02, 0.62);   // cột mái
+  boxIn(g, T, roofM, 2.3, 0.1, 1.6, 0, 2.1, 0.15);         // mái che
+  boxIn(g, T, goldM, 1.5, 0.45, 0.08, 0, 1.62, 0.44);      // biển "vá xe"
+  for (const sx of [-1.05, 1.05]) {                        // lốp xếp bên quầy
+    const tire = new T.Mesh(new T.CylinderGeometry(0.35, 0.35, 0.16, 14), tireM);
+    tire.position.set(sx, 0.35, -0.4); tire.rotation.z = Math.PI / 2; g.add(tire);
+  }
+  return g;
+}
+function initNails(st, def, spot, K) {
+  const P = def.params;
+  st.phase = 'scatter'; st.i = 0; st.over = false; st.nagCd = 0;
+  if (!st.home) st.home = { x: spot.x, z: spot.z };
+  const va = K.resolveSpot('va');
+  // Trước tiệm ("trước tiệm nó"): 6 m từ nút va về phía điểm hẹn
+  const dx = st.home.x - va.x, dz = st.home.z - va.z;
+  const d = Math.max(1, Math.hypot(dx, dz));
+  st.hx = va.x + (dx / d) * 6; st.hz = va.z + (dz / d) * 6;
+  st.shop = K.addProp(shopStallProp(K), st.hx, st.hz);
+  st.shop.rotation.y = Math.atan2(-dx, -dz); // quay mặt ra đường (về phía điểm hẹn)
+  st.stops = [];
+  for (let i = 0; i < P.fractions.length; i++) {
+    const f = P.fractions[i];
+    const fx = st.home.x + (st.hx - st.home.x) * f;
+    const fz = st.home.z + (st.hz - st.home.z) * f;
+    const dp = K.dryPoint(fx, fz);
+    const p = K.snapPoint(dp.x, dp.z);
+    st.stops.push({ x: p.x, z: p.z });
+  }
+  st.heading = Math.atan2(st.hx - st.home.x, st.hz - st.home.z);
+  // Khoảng cách cho HUD — tick cập nhật lại mỗi giây; hud(st,def,en) không có K.
+  st.dStop = K.dist(st.stops[0].x, st.stops[0].z);
+  st.dHome = K.dist(st.home.x, st.home.z);
+  st.dShop = K.dist(st.hx, st.hz);
+  K.setBeacon([{ x: st.stops[0].x, z: st.stops[0].z, color: K.KIT.uiGold, h: 14 }]);
+  K.toast('Rải đinh trước tiệm vá ông Ba — 4 điểm dọc đường. Điểm đầu tiên đang đánh dấu, phi tới!',
+    'Scatter nails in front of Ong Ba\'s repair shop — 4 spots along the way. First one is marked, ride!', '#ffd166');
+}
+function tickNails(h, st, def, K) {
+  const P = def.params;
+  if (st.over) return;
+  if (st.phase === 'scatter') {
+    const s = st.stops[st.i];
+    st.dStop = K.dist(s.x, s.z);
+    if (st.dStop < P.stopR) {
+      const g = K.addProp(nailStripProp(K), s.x, s.z);
+      g.rotation.y = st.heading + (st.i % 2 ? 0.3 : -0.3);
+      st.i++;
+      if (st.i >= st.stops.length) {
+        st.phase = 'leave';
+        st.dl0 = Math.max(1, K.dist(st.home.x, st.home.z));
+        K.setBeacon([{ x: st.home.x, z: st.home.z, color: K.KIT.uiGold, h: 14 }]);
+        K.toast('Rải xong 4/4! Giờ thì đi thẳng về điểm hẹn — đừng dừng lại, đừng quay lại.',
+          'All 4 spots down! Now ride straight back to the meeting point — no stopping, no looking back.', '#8aff6a');
+      } else {
+        K.toast('Rải xong mố ' + st.i + '/4.', 'Nail strip down — ' + st.i + '/4.', '#8aff6a');
+        K.setBeacon([{ x: st.stops[st.i].x, z: st.stops[st.i].z, color: K.KIT.uiGold, h: 14 }]);
+      }
+    }
+    return;
+  }
+  if (st.phase === 'leave') {
+    st.dHome = K.dist(st.home.x, st.home.z);
+    if (rideNag(K, st, h, 'Rải xong rồi thì phi xe về — đừng để chân xuống!',
+      'Nails are down — ride back, feet stay up!', P.nagCd)) return;
+    if (st.dHome < P.leaveR) {
+      st.phase = 'walk';
+      st.dw0 = Math.max(1, K.dist(st.hx, st.hz));
+      K.setBeacon([{ x: st.hx, z: st.hz, color: K.KIT.uiRed, h: 14 }]);
+      K.toast('Ra tới đầu ngõ thì có sợi đinh lăn ra từ túi áo mình... XẸP! — cán đúng sợi của mình.',
+        'At the alley mouth a nail rolls out of your own pocket... PSSH! — you just ran over YOUR nail.', '#ff4d6d');
+    }
+    return;
+  }
+  if (st.phase === 'walk') {
+    // Ngược với rideNag: giai đoạn này phải DẮT BỘ — còn lái xe thì nag bắt xuống.
+    st.dShop = K.dist(st.hx, st.hz);
+    if (ridingOf(K)) {
+      st.nagCd = (st.nagCd || 0) - h;
+      if (st.nagCd <= 0) {
+        st.nagCd = P.nagCd;
+        K.toast('Xe xẹp bánh — xuống dắt bộ đã!', 'Flat tire — get off and walk the bike!', '#ffd166');
+      }
+      return;
+    }
+    if (st.dShop < P.walkR) {
+      st.over = true;
+      K.hoso('Tự rải tự cán — dắt bộ xe tới tiệm vá ông Ba',
+        'Scattered your own nails and ran over one — walked the bike into Ong Ba\'s shop', 'nails');
+      K.succeed([]);
+    }
+  }
+}
+function hudNails(st, def, en) {
+  const P = def.params;
+  const n = P.fractions.length;
+  if (st.phase === 'scatter') {
+    const d = Math.round(st.dStop || 0);
+    return {
+      prog: en ? 'Scatter nails — spot ' + (st.i + 1) + '/' + n + ', ' + d + ' m'
+        : 'Rải đinh — mố ' + (st.i + 1) + '/' + n + ', còn ' + d + ' m',
+      bar: st.i / n * 0.8,
+    };
+  }
+  if (st.phase === 'leave') {
+    const dh = Math.round(st.dHome || 0);
+    return {
+      prog: en ? 'Nails down 4/4 — ride out, ' + dh + ' m to the alley mouth'
+        : 'Rải xong 4/4 — phi thẳng về, còn ' + dh + ' m ra đầu ngõ',
+      bar: 0.8 + 0.1 * Math.max(0, Math.min(1, 1 - (st.dHome || 0) / Math.max(1, st.dl0 || 1))),
+    };
+  }
+  const dw = Math.round(st.dShop || 0);
+  return {
+    prog: en ? 'FLAT TIRE — walk the bike to the shop, ' + dw + ' m'
+      : 'XẾP BANH — dắt bộ xe tới tiệm vá, còn ' + dw + ' m',
+    bar: 0.9 + 0.1 * Math.max(0, Math.min(1, 1 - (st.dShop || 0) / Math.max(1, st.dw0 || 1))),
+  };
+}
+function endNails(st) { st.over = true; }
+
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {
   // Phố Cổ — điểm hẹn Tùng Xích (khung tự snap về nút đường gần nhất).
@@ -606,6 +754,13 @@ export const SPOTS = {
     else { x = 680; z = 480; }
     return { x, z, name: 'Làng Ven Đô' };
   },
+  // Tiệm vá xe ông Ba (m40) — ô 5 bước từ west × 5 bước từ north của ô Phố Cổ,
+  // cùng trục lộ với Hàng Bạc; không có POI tiệm vá nên suy từ LAYOUT.oq.
+  va: (city, LAYOUT) => {
+    const lay = (LAYOUT && LAYOUT.oq) || { x0: 320, z1: -60 };
+    const step = (LAYOUT && LAYOUT.oqStreet) || 62;
+    return { x: lay.x0 + 5 * step, z: lay.z1 - 5 * step, name: 'Tiệm vá ông Ba' };
+  },
 };
 
 // ------------------------------------------------------------------ TYPES
@@ -614,6 +769,7 @@ export const TYPES = {
   ch8_stern: { init: initStern, tick: tickStern, hud: hudStern, key: () => false, end: endStern },
   ch8_deal: { init: initDeal, tick: tickDeal, hud: hudDeal, key: () => false, end: endDeal },
   ch8_dog: { init: initDog, tick: tickDog, hud: hudDog, key: () => false, end: endDog },
+  ch8_nails: { init: initNails, tick: tickNails, hud: hudNails, key: () => false, end: endNails },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -744,6 +900,37 @@ export const CHAPTER = {
         CAP('Hôm nay dắt chó đi dạo. Kèm 30 người dắt dép đi theo.', '@lang_vietHung', 'con chó còn vẫy chào bọn tôi 🐕'),
         CAP('Bạn mới của tôi thích đi xe máy hơn cả Béo.', '@beo_tahien', '😡'),
         CAP('Đã trả chó về. Chó không muốn về.', '@chu_cho', 'lần sau mang nó đi tiếp đi, nhà tôi được ngủ'),
+      ],
+    },
+    {
+      id: 'ch8m40', num: 40, title: 'Rải đinh 📒', type: 'ch8_nails', reward: 95000,
+      giver: {
+        name: 'Đại ca Hàng Bạc', short: 'Đại ca',
+        where: { vi: 'Hàng Bạc #5, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
+        objVi: 'Rải đinh 4 điểm dọc đường tới tiệm vá ông Ba, phi thẳng về điểm hẹn — rồi tự cán đúng sợi đinh của mình và dắt bộ xe tới tiệm vá',
+        objEn: 'Scatter nails at 4 spots on the way to Ong Ba\'s repair shop, ride straight back — then run over your own nail and walk the bike into the shop',
+      },
+      intro: [
+        { sp: 'Đại ca', vi: 'Việc hôm nay: tiệm vá xe của thằng đối thủ, ở đầu con ngõ tối kia.' },
+        { sp: 'Đại ca', vi: 'Rải đinh trước tiệm nó, rồi biến mất. Rải xong thì đi thẳng — đừng dừng lại.' },
+        { sp: 'Minh', vi: 'Sao anh lại bảo đừng dừng lại ạ?' },
+      ],
+      objective: {
+        vi: 'Rải đinh ở 4 điểm dọc đường tới tiệm vá ông Ba (beacon vàng), rải xong phi thẳng về điểm hẹn — đừng dừng lại. Đến đầu ngõ tự nhiên cán đúng sợi đinh mình rải; xe xẹp thì xuống dắt bộ tới tiệm vá, để ông Ba vá "giá đặc biệt".',
+        en: 'Scatter nails at 4 spots on the way to Ong Ba\'s repair shop (gold beacon), then ride straight back to the meeting point — no stopping. At the alley mouth you run over a nail YOU scattered; flat tire, so walk the bike into the shop for the "special price" patch.',
+      },
+      params: { fractions: [0.35, 0.6, 0.85, 1.0], stopR: 10, leaveR: 12, walkR: 12, nagCd: 5 },
+      success: [
+        { sp: '', vi: 'Ông Ba vá xe với nụ cười chiến thắng: "Giá đặc biệt cho người quen — gấp đôi!" Sợi đinh trong túi áo Minh vẫn chưa hết lạnh.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Chuyện ngoài dự tính lại xảy ra — nhiệm vụ dang dở. Thử lại: rải đủ 4 điểm, phi thẳng về điểm hẹn, rồi dắt bộ tới tiệm vá ông Ba.' },
+      ],
+      joke: 'về nhà tự cán đinh của chính mình. Tiệm vá gần nhất là tiệm vừa bị rải.',
+      captions: [
+        CAP('Luật quả táo không chừa một ai 🍎', '@tiemva_ongBa', 'vá cho cháu giá đặc biệt: gấp đôi 😏'),
+        CAP('Hôm nay đi bộ. Lý do: kỹ thuật.', '@anhPhong_CSKV', '📒'),
+        CAP('Gieo gió gặt bão. Gieo đinh gặt... đinh.', '@baTu_nuocche', 'đúng rồi'),
       ],
     },
   ],

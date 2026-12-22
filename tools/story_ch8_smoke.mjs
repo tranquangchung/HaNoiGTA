@@ -250,6 +250,16 @@ const WANT = [
       ['Đã trả chó về. Chó không muốn về.', '@chu_cho', 'lần sau mang nó đi tiếp đi, nhà tôi được ngủ'],
     ],
   },
+  {
+    id: 'ch8m40', num: 40, title: 'Rải đinh 📒', type: 'ch8_nails', reward: 95000,
+    giverName: 'Đại ca Hàng Bạc', spot: 'hangbac',
+    joke: 'về nhà tự cán đinh của chính mình. Tiệm vá gần nhất là tiệm vừa bị rải.',
+    captions: [
+      ['Luật quả táo không chừa một ai 🍎', '@tiemva_ongBa', 'vá cho cháu giá đặc biệt: gấp đôi 😏'],
+      ['Hôm nay đi bộ. Lý do: kỹ thuật.', '@anhPhong_CSKV', '📒'],
+      ['Gieo gió gặt bão. Gieo đinh gặt... đinh.', '@baTu_nuocche', 'đúng rồi'],
+    ],
+  },
 ];
 
 // ------------------------------------------------------------------ section 0: hợp đồng file
@@ -308,6 +318,11 @@ section('SPOTS (khong hard-code tọa độ — suy ra từ LAYOUT/pois)');
   ok(lg2.x === 690 && lg2.z === 700, 'lang: fallback pois.modern');
   const lg3 = mod.SPOTS.lang({}, {});
   ok(lg3.x === 680 && lg3.z === 480, 'lang: fallback literal');
+  const va = mod.SPOTS.va(city, L);
+  ok(va.x === L.oq.x0 + 5 * L.oqStreet && va.z === L.oq.z1 - 5 * L.oqStreet, 'va: suy ra tu LAYOUT.oq + oqStreet (khong hard-code)');
+  ok(va.name === 'Tiệm vá ông Ba', 'va: name');
+  const va2 = mod.SPOTS.va({}, {});
+  ok(va2.x === 630 && va2.z === -370, 'va: fallback literal 320+5*62, -60-5*62');
 }
 
 // ------------------------------------------------------------------ m36: live nước thần kỳ
@@ -634,6 +649,99 @@ section('16. m39 ch8_dog — xuong xe giua flight -> nag, cún di theo xe');
   ticks(W, 1);
   ok(W.result === null, 'm39: len lai xe -> choi tiep');
   ok(st.dog && Math.abs(st.dog.position.x - W.player.state.x) < 1e-6 && Math.abs(st.dog.position.z - W.player.state.z) < 1e-6, 'm39: cún di theo xe');
+}
+
+// ------------------------------------------------------------------ m40: rải đinh
+const VA = { x: 630, z: -370 }; // va = oq.x0+5*62, oq.z1-5*62 (fixture)
+const STALL = (() => {
+  const dx = HBAC.x - VA.x, dz = HBAC.z - VA.z;
+  const d = Math.hypot(dx, dz);
+  return { x: VA.x + (dx / d) * 6, z: VA.z + (dz / d) * 6 }; // trước tiệm, 6 m về phía điểm hẹn
+})();
+const STOPS_EXP = [0.35, 0.6, 0.85, 1.0].map((f) => ({
+  x: HBAC.x + (STALL.x - HBAC.x) * f,
+  z: HBAC.z + (STALL.z - HBAC.z) * f,
+}));
+function nailsStart(W) {
+  setRide(W, true);
+  return begin(W, 'ch8_nails', mod.SPOTS.hangbac(W.city, W.LAYOUT));
+}
+function nailsScatter4(W, st) {
+  for (let i = 0; i < 4; i++) {
+    driveTo(W, st.stops[i].x, st.stops[i].z, 0);
+    ticks(W, 1);
+  }
+}
+section('17. m40 ch8_nails — init + hud + stops + tiệm vá');
+{
+  const W = makeWorld();
+  const st = nailsStart(W);
+  ok(W.result === null, 'm40: init khong ket thuc');
+  ok(st.phase === 'scatter' && st.i === 0, 'm40: phase scatter, i=0');
+  ok(W.props.length === 1, 'm40: 1 prop luc init (tiem vai)');
+  ok(Math.abs(st.hx - STALL.x) < 0.5 && Math.abs(st.hz - STALL.z) < 0.5, 'm40: mat tien = va + 6m ve diem hen');
+  for (let i = 0; i < 4; i++) {
+    ok(Math.abs(st.stops[i].x - STOPS_EXP[i].x) < 0.5 && Math.abs(st.stops[i].z - STOPS_EXP[i].z) < 0.5,
+      'm40: mố ' + (i + 1) + ' = fractions[' + i + '] tren tuyen hen->tiem');
+  }
+  ok(W.beacons.length === 1 && Math.abs(W.beacons[0].x - st.stops[0].x) < 0.01, 'm40: beacon toi mố 1');
+  const h = W.cur.hud(st, W.def, false);
+  ok(h && h.bar === 0 && h.prog.includes('1/4'), 'm40: hud mố 1/4, bar 0');
+  const hEn = W.cur.hud(st, W.def, true);
+  ok(hEn.prog.includes('spot 1/4'), 'm40: hud en');
+  ok(W.hoso === undefined, 'm40: khong ghi ho so luc init');
+  mod.TYPES.ch8_nails.end(st, W.def, W.K);
+  ok(st.over === true, 'm40: end() dat over');
+}
+section('18. m40 ch8_nails — rải 4 mố -> leave -> cán đinh -> dắt bộ WIN + hoso nails');
+{
+  const W = makeWorld();
+  const st = nailsStart(W);
+  nailsScatter4(W, st);
+  ok(st.phase === 'leave', 'm40: het 4 mố -> phase leave');
+  ok(W.props.length === 5, 'm40: 5 props (tiem + 4 mố đinh)');
+  ok(hasToast(W, 'Rải xong mố 1/4') && hasToast(W, 'Rải xong mố 3/4'), 'm40: toast tung mố');
+  ok(hasToast(W, 'Rải xong 4/4'), 'm40: toast xong 4/4');
+  ok(Math.abs(W.beacons[0].x - HBAC.x) < 0.01 && Math.abs(W.beacons[0].z - HBAC.z) < 0.01, 'm40: beacon ve diem hen');
+  ok(!W.toasts.some((t) => t.vi.includes('đừng để chân xuống')), 'm40: đang lái -> khong nag');
+  const hl = W.cur.hud(st, W.def, false);
+  ok(hl && hl.bar >= 0.8 && hl.prog.includes('4/4'), 'm40: hud leave bar >= 0.8, prog 4/4');
+  // leave: phi về điểm hẹn -> cán đinh của mình (kịch bản cố định)
+  driveTo(W, HBAC.x, HBAC.z, 0);
+  ticks(W, 1);
+  ok(st.phase === 'walk', 'm40: toi dau ngo -> can đinh -> phase walk');
+  ok(hasToast(W, 'XẸP'), 'm40: toast cán đúng sợi đinh của mình');
+  ok(Math.abs(W.beacons[0].x - st.hx) < 0.01 && Math.abs(W.beacons[0].z - st.hz) < 0.01, 'm40: beacon ve tiem vá');
+  // walk: còn lái xe -> nag
+  ticks(W, 2);
+  ok(hasToast(W, 'Xe xẹp bánh — xuống dắt bộ đã!'), 'm40: walk khi con lai xe -> nag');
+  ok(W.result === null, 'm40: chua xong khi con lai xe');
+  // xuống xe, dắt bộ tới tiệm -> WIN
+  setRide(W, false);
+  driveTo(W, st.hx, st.hz, 0);
+  ticks(W, 1);
+  ok(W.result === 'win', 'm40: dat toi tiem khi dang bot -> WIN');
+  ok(W.hoso && W.hoso.length === 1 && W.hoso[0].kind === 'nails', 'm40: K.hoso kind nails');
+  ok(W.succeedPre && W.succeedPre.length === 0, 'm40: succeed([])');
+  const hw = W.cur.hud(st, W.def, false);
+  ok(hw && hw.bar >= 0.9 && hw.prog.includes('XẾP BANH'), 'm40: hud walk bar >= 0.9');
+}
+section('19. m40 ch8_nails — đi bộ: scatter không nag, leave có nag');
+{
+  const W = makeWorld();
+  setRide(W, false);
+  const st = begin(W, 'ch8_nails', mod.SPOTS.hangbac(W.city, W.LAYOUT));
+  nailsScatter4(W, st);
+  ok(st.phase === 'leave', 'm40: di bo van cai du 4 mố (scatter khong yeu cau lai xe)');
+  ok(!W.toasts.some((t) => t.vi.includes('đừng để chân xuống')), 'm40: scatter khong nag');
+  driveTo(W, HBAC.x, HBAC.z, 0);
+  ticks(W, 3);
+  ok(st.phase === 'leave', 'm40: leave khi di bo -> chua can đinh');
+  ok(hasToast(W, 'Rải xong rồi thì phi xe về'), 'm40: nag yeu cau len xe');
+  ok(st.nagCd > 0, 'm40: cooldown nag du dat');
+  setRide(W, true);
+  ticks(W, 1);
+  ok(st.phase === 'walk', 'm40: len lai xe -> toi dau ngo -> can đinh -> walk');
 }
 
 console.log('\n========================================');
