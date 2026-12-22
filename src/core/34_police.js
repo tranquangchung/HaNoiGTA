@@ -46,11 +46,18 @@ export function createPolice(THREE, city, opts) {
     get heat() { return heat; },
     // round (not floor): heat decays continuously, so floor(2.99)=2 would
     // silently drop the top star the moment heat slips below 3.0
-    get stars() { return clamp(Math.round(heat), 0, 3); },
+    get stars() { return clamp(Math.round(heat), 0, police.heatCap); },
     bustedCount: 0,
     // search phase hook (addons/wanted.js): when set to {x, z}, chasers hunt
     // that point instead of homing on the player, who is out of their sight.
     searchAt: null,
+    // LOI #48: story missions 1–2 (new players) lower both via story.js:
+    // heatCap clamps every heat rise (stars = round(heat) can never exceed it);
+    // chaseGate 'ped' blocks chaser spawns unless the player really ran someone
+    // over in the last 30 s (pedT = sim time of the last ped ram).
+    heatCap: 3,
+    chaseGate: null,
+    pedT: -1e9,
   };
 
   function buildChaser(x, z, heading) {
@@ -121,21 +128,22 @@ export function createPolice(THREE, city, opts) {
 
   function clear() {
     for (const c of chasers) if (c.mode !== 'out') { c.mode = 'out'; c.mt = 0; }
-    heat = 0; loseT = 0; bustT = 0; police.searchAt = null;
+    heat = 0; loseT = 0; bustT = 0; police.searchAt = null; police.pedT = -1e9;
   }
   police.clear = clear;
 
   police.setHeat = function (n) {
-    heat = clamp(n, 0, 3);
+    heat = clamp(n, 0, police.heatCap);
     if (heat <= 0) clear();
   };
 
   // addHeat(n) — bump heat by n (collision / recklessness consequence). Clamped
   // 0..3; update() spawns chasers up to `stars` and syncs ps.heat from it, so a
   // single fast crash or running a pedestrian over escalates the wanted level.
-  police.addHeat = function (n) {
+  police.addHeat = function (n, o) {
     if (!n) return;
-    heat = clamp(heat + n, 0, 3);
+    heat = clamp(heat + n, 0, police.heatCap);
+    if (o && o.ped) police.pedT = t;   // LOI #48: a real ped ram unlocks the chase gate
   };
 
   // pick a road node 45..90 m from the player to spawn a chaser
@@ -219,7 +227,7 @@ export function createPolice(THREE, city, opts) {
   // to raise it; "you ran a red right next to a patrol car" needs exactly this.
   // Purely additive: nothing in core calls it, so with no callers the behaviour
   // of this module is unchanged.
-  police.addHeat = function (n) { heat = clamp(heat + (n || 0), 0, 3); };
+  police.addHeat = function (n, o) { heat = clamp(heat + (n || 0), 0, police.heatCap); if (o && o.ped) police.pedT = t; };
 
   police.update = function (dt, ctx, playerState) {
     t += dt;
@@ -238,22 +246,23 @@ export function createPolice(THREE, city, opts) {
     const vt = ps.vehicle && ps.vehicle.type && TUN.veh[ps.vehicle.type]
       ? TUN.veh[ps.vehicle.type] : null;
     const hs = vt ? vt.v * 0.85 : TUN.heatSpeed;
-    if (speed > hs) heat = clamp(heat + 0.22 * dt, 0, 3);
+    if (speed > hs) heat = clamp(heat + 0.22 * dt, 0, police.heatCap);
     redCd = Math.max(0, redCd - dt);
     bumpCd = Math.max(0, bumpCd - dt);
     const light = ctx.traffic && ctx.traffic.lightsAt ? ctx.traffic.lightsAt(px, pz, 6) : null;
     if (light === 'red' && speed > 4) {
       redT += dt;
-      if (redT > 0.35 && redCd <= 0) { heat = clamp(heat + 0.9, 0, 3); redCd = 6; redT = 0; }
+      if (redT > 0.35 && redCd <= 0) { heat = clamp(heat + 0.9, 0, police.heatCap); redCd = 6; redT = 0; }
     } else redT = Math.max(0, redT - dt * 2);
-    if (speed < hs * 0.6) heat = clamp(heat - 0.035 * dt, 0, 3);
+    if (speed < hs * 0.6) heat = clamp(heat - 0.035 * dt, 0, police.heatCap);
     ps.heat = heat;
 
     // ---- spawn chasers up to star count ----
     const stars = police.stars;
     spawnCd = Math.max(0, spawnCd - dt);
     const active = chasers.filter((c) => c.mode !== 'out').length;
-    if (stars > 0 && active < stars && spawnCd <= 0) {
+    if (stars > 0 && active < stars && spawnCd <= 0 &&
+        (police.chaseGate !== 'ped' || t - police.pedT < 30)) {   // LOI #48
       const p = roadSpawnPoint(px, pz);
       spawnChaser(p.x, p.z);
       spawnCd = 2.5;
@@ -339,7 +348,7 @@ export function createPolice(THREE, city, opts) {
             ps.vehicle.group.position.z += nz * 0.6;
           }
           ps.x += nx * 0.6; ps.z += nz * 0.6;
-          heat = clamp(heat + 0.35, 0, 3);
+          heat = clamp(heat + 0.35, 0, police.heatCap);
           ps.heat = heat;
           bumpCd = 3;
           c.speed *= 0.5;
