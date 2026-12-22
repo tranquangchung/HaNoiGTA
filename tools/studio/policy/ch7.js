@@ -60,7 +60,8 @@
     if (pol._low > 2.5) { pol._low = 0; pol._rev = 1.3; pol._revS = Math.random() < 0.5; P.trace.push('  WHL stuck-rev'); return; }
     const a = w.angle, av = w.angVel, proj = a + av * 0.25;
     P.hold('KeyS', proj > 0.85 && av > 0);
-    P.hold('KeyW', a < 0.35 && av < 0.6);
+    // wide lift band: narrow L3 window starved the throttle and the scooter sawed in place
+    P.hold('KeyW', a < 0.5 && av < 0.9);
     P.hold('KeyA', 0); P.hold('KeyD', 0);
   };
 
