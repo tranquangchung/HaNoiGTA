@@ -240,6 +240,139 @@ function hudFridge(st, def, en) {
   };
 }
 
+// ==================================================================
+// 17. HAI CON LỢN — lợn quẫy theo đợt; khi quẫy phải đi chậm/giữ thẳng.
+// Lợn số 2 nhảy xuống theo kịch bản (vẫn thắng). Mất cả hai = thua.
+// ==================================================================
+function makePig(K) {
+  const g = new K.THREE.Group();
+  g.add(blk(K, 0xf2a7b3, 0.5, 0.4, 0.72, 0, 0.3, 0));
+  g.add(sphM(K, 0xf2a7b3, 0.3, 0, 0.4, 0.42));
+  g.add(blk(K, 0xe88fa0, 0.16, 0.12, 0.06, 0, 0.36, 0.56));
+  g.add(blk(K, 0xe88fa0, 0.09, 0.16, 0.05, -0.16, 0.56, 0.4));
+  g.add(blk(K, 0xe88fa0, 0.09, 0.16, 0.05, 0.16, 0.56, 0.4));
+  for (const sx of [-0.16, 0.16]) for (const sz of [-0.24, 0.24]) g.add(blk(K, 0xd97f90, 0.09, 0.2, 0.09, sx, 0.1, sz));
+  g.add(cylM(K, 0xe88fa0, 0.05, 0.16, 0, 0.44, -0.38));
+  return g;
+}
+function initPigs(st, def, spot, K) {
+  const P = def.params;
+  st.mine = []; st.alive = 2; st.onBoard = [true, true]; st.s = [0, 0];
+  st.wave = false; st.waveT = P.waveGap0; st.waveLeft = 0;
+  st.prog = 0; st.scriptDone = false; st.walkers = []; st.lastImp = -1;
+  st.start = { x: spot.x, z: spot.z };
+  st.dest = K.resolveSpot('hangda');
+  st.total = Math.max(1, dpt(st.start, st.dest));
+  const rack = new K.THREE.Group();
+  st.pigs = [makePig(K), makePig(K)];
+  st.pigs[0].position.set(-0.27, 0, 0);
+  st.pigs[1].position.set(0.27, 0, 0);
+  rack.add(st.pigs[0], st.pigs[1]);
+  const p0 = K.dryPoint(spot.x + 4, spot.z + 2);
+  rack.position.set(p0.x, groundAt(K, p0.x, p0.z), p0.z);
+  K.ctx.scene.add(rack);
+  st.mine.push(rack);
+  st.cargo = rack;
+  st.parked = K.makeParkedScooter(K.KIT.scooter[1]);
+  K.addProp(st.parked, p0.x + 1.4, p0.z + 0.4);
+  K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 22 }]);
+}
+function pigJump(K, st, i, scripted) {
+  if (!st.onBoard[i]) return;
+  st.onBoard[i] = false;
+  st.alive--;
+  const pig = st.pigs[i];
+  if (pig.parent !== K.ctx.scene) {
+    let wx = pig.position.x, wz = pig.position.z;
+    if (st.rideV && st.rideV.state && st.cargo) {
+      // pig là con của rack, rack gắn vào xe — cộng cả offset của rack
+      const w = localToWorld(st.rideV.state,
+        st.cargo.position.x + pig.position.x, st.cargo.position.z + pig.position.z);
+      wx = w.x; wz = w.z;
+    }
+    if (pig.parent) pig.parent.remove(pig);
+    K.ctx.scene.add(pig);
+    pig.position.set(wx, 0, wz);
+    pig.rotation.set(0, 0, 0);
+  }
+  // đi bộ về hướng chợ (điểm xuất phát)
+  const dx = st.start.x - pig.position.x, dz = st.start.z - pig.position.z;
+  const L = Math.hypot(dx, dz) || 1e-6;
+  st.walkers.push({ g: pig, t: 0, dx: dx / L, dz: dz / L });
+  if (scripted) {
+    K.toast('Lợn số 2 nhảy xuống xe, chậm rãi đi về hướng chợ. Nó thuộc đường hơn Minh.',
+      'Pig #2 hops off and ambles back toward the market. It knows the way better than Minh.', '#ffd166');
+  } else {
+    K.toast('Con lợn số ' + (i + 1) + ' quẫy đứt dây, nhảy xuống xe!',
+      'Pig #' + (i + 1) + ' broke loose and jumped off!', '#ff4d6d');
+  }
+  if (st.alive <= 0) { K.fail(); return; }
+}
+function tickPigs(h, st, def, K) {
+  const P = def.params;
+  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
+  st.t += h;
+  ridePlace(K, st, st.cargo, 0, 0.55, -1.05);
+  const spd = Math.abs(K.speed());
+  const steer = Math.abs(steerOf(K));
+  // lợn vẫn quẫy kể cả khi đi bộ — nhưng tại xe đỗ thì đứng yên: chỉ tính khi đang cưỡi
+  const riding = K.onScooter();
+  if (riding) st.prog += spd * h;
+  if (st.wave) {
+    st.waveLeft -= h;
+    const bad = riding && (spd > 8.5 || steer > 0.3);
+    for (let i = 0; i < 2; i++) {
+      if (!st.onBoard[i]) continue;
+      st.s[i] = K.clamp(st.s[i] + (bad ? P.upRate * (0.85 + 0.3 * i) : -P.recRate) * h, 0, 1);
+      st.pigs[i].rotation.z = Math.sin(st.t * 22 + i * 2) * 0.35 * (0.25 + st.s[i]);
+      if (st.s[i] >= 1) { pigJump(K, st, i, false); if (st.alive <= 0) return; }
+    }
+    if (st.waveLeft <= 0 && st.alive > 0) {
+      st.wave = false;
+      st.waveT = P.waveGap0 + Math.random() * (P.waveGap1 - P.waveGap0);
+      for (let i = 0; i < 2; i++) if (st.onBoard[i]) st.pigs[i].rotation.z = 0;
+    }
+  } else {
+    st.waveT -= h;
+    if (st.waveT <= 0 && st.alive > 0 && riding) {
+      st.wave = true;
+      st.waveLeft = P.waveLen;
+      K.toast('Hai con lợn bắt đầu quẫy! Chạy chậm hoặc giữ thẳng lái!',
+        'The pigs start squirming! Slow down or hold the line straight!', '#ffd166');
+    }
+  }
+  // lợn số 2 nhảy theo kịch bản — vẫn thắng
+  if (!st.scriptDone && riding && st.onBoard[0] && st.onBoard[1] && st.prog / st.total >= P.scriptFrac) {
+    st.scriptDone = true;
+    pigJump(K, st, 1, true);
+    if (st.alive <= 0) return;
+  }
+  // lợn đã nhảy: đi bộ dần về chợ
+  for (let i = st.walkers.length - 1; i >= 0; i--) {
+    const w = st.walkers[i];
+    w.t += h;
+    w.g.position.x += w.dx * 1.7 * h;
+    w.g.position.z += w.dz * 1.7 * h;
+    w.g.rotation.y = Math.atan2(w.dx, w.dz);
+    if (w.t > 8) { unprop(w.g); st.walkers.splice(i, 1); }
+  }
+  const d = dpt({ x: K.px(), z: K.pz() }, st.dest);
+  if (riding && st.alive >= 1 && d < P.arriveR) {
+    K.succeed();
+    return;
+  }
+}
+function hudPigs(st, def, en) {
+  let mx = 0;
+  for (let i = 0; i < 2; i++) if (st.onBoard[i] && st.s[i] > mx) mx = st.s[i];
+  return {
+    prog: en
+      ? 'Pigs on board: ' + st.alive + '/2' + (st.wave ? ' — SQUIRMING! Slow down / hold straight!' : '')
+      : 'Lợn trên xe: ' + st.alive + '/2' + (st.wave ? ' — ĐANG QUẪY! Chậm lại / giữ thẳng!' : ''),
+    bar: st.wave ? 1 - mx : -1,
+  };
+}
+
 // ------------------------------------------------------------------ end chung
 function endRide(st, def, K) {
   rideDetach(K, st); // gỡ hàng khỏi xe (nếu đang gắn)
@@ -251,6 +384,7 @@ function endRide(st, def, K) {
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
   ch4_fridge: { init: initFridge, tick: tickFridge, hud: hudFridge, key: () => false, end: endRide },
+  ch4_pigs: { init: initPigs, tick: tickPigs, hud: hudPigs, key: () => false, end: endRide },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -287,6 +421,34 @@ export const CHAPTER = {
         CAP('Ship tủ lạnh tặng kèm mèo. Dịch vụ 5 sao ⭐', '@co_doxuan', 'con mèo về nhà mát mẻ lắm 🐈'),
         CAP('Tủ lạnh 80 cân, dây chằng là dây phơi quần áo. Tôi tin vào số phận.', '@co_doxuan', 'dây đó của cô 20 năm rồi đấy'),
         CAP('Mở tủ lạnh ra thấy... một con mèo. Không phải meme.', '@ai_hoi', 'có cả mèo trong tủ lạnh nhà tôi'),
+      ],
+    },
+    {
+      id: 'ch4m17', num: 17, title: 'Hai con lợn', type: 'ch4_pigs', reward: 70000,
+      giver: {
+        name: 'Thương lái lợn (chợ Long Biên)', short: 'Thương lái',
+        where: { vi: 'Chợ Long Biên, đầu cầu phía này sông', en: 'Long Bien market, near side of the bridge' },
+        spot: 'longbien',
+        objVi: 'Tìm thương lái — chợ Long Biên (Q để nói chuyện)',
+        objEn: 'Find the pig trader — Long Bien market (Q to talk)',
+      },
+      intro: [
+        { sp: 'Thương lái', vi: 'Hai con lợn giống, từ chợ Long Biên ra nhà hàng Hàng Da.' },
+        { sp: 'Thương lái', vi: 'Chúng nó biết đường về nhà lắm. Đợt quẫy tới là em mà chậm chân thì chúng nhảy.' },
+        { sp: 'Minh', vi: 'Lợn mà phải giữ thế...' },
+      ],
+      objective: {
+        vi: 'Chở 2 con lợn sống từ chợ Long Biên tới nhà hàng Hàng Da. Lợn quẫy theo đợt — khi quẫy, chạy chậm hoặc giữ thẳng lái để giữ. Lợn số 2 nhảy xuống theo kịch bản (vẫn thắng). Mất cả hai con là thua.',
+        en: 'Haul 2 live pigs from Long Bien market to the Hang Da restaurant. Pigs squirm in waves — when they do, slow down or hold straight. Pig #2 jumps down on schedule (you still win). Losing both = lose.',
+      },
+      params: { waveGap0: 4.5, waveGap1: 7.5, waveLen: 2.8, upRate: 0.5, recRate: 0.45, scriptFrac: 0.55, arriveR: 12 },
+      success: [{ sp: '', vi: 'Giao lợn cho nhà hàng Hàng Da. Người ta trả công, Minh không dám nhìn thẳng vào con lợn còn lại.' }],
+      fail: [{ sp: '', vi: 'Cả hai con lợn đều đã về nhà. Thử lại — đợt quẫy tới sớm lắm!' }],
+      joke: 'Lợn số 2 nhảy xuống, tự đi về chợ. Nó thuộc đường hơn Minh.',
+      captions: [
+        CAP('Hôm nay bị một con lợn chỉ đường. Không biết nên buồn hay vui.', '@cho_longbien', 'con đấy năm nào cũng tự về 🐷'),
+        CAP('Giao 2 con lợn. Tới nơi 1 con. Con kia về trước.', '@chu_hang_lon', 'trừ tiền 1 con nhé'),
+        CAP('Bạn tôi ngồi sau xe kêu suốt đường. Lần này là lợn.', '@beo_tahien', 'ý mày là sao 😡'),
       ],
     }
   ],
