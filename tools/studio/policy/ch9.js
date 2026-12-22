@@ -52,10 +52,11 @@ P.uiTick = (pick) => _uiTick.call(P, window.PICK || pick);
 // entry ordered from far away accelerates too slowly and crosses after grey
 // (the 569 s R4 win and the 610 s bust both died this way). So GOOD pre-
 // positions: waits ~10 m out, creeps to the lip (7.6 m) once green is within
-// 2.6 s, then dashes the <=1.6 m crossing at green start — lands well inside
-// the 2.32 s window. Backs out below 7 m (a car nudging the scooter inward on
-// grey busts it) and skips any window it cannot reach in time. BAD charges on
-// grey and eats three busts.
+// 2.6 s, then dashes the <=1.6 m crossing at green start — but ONLY while
+// >1.0 s of green remains (a dash ordered at rem<1 lands after grey = bust;
+// the 463 s win burned 2 of 3 busts that way). Backs out below 7 m (a car
+// nudging the scooter inward on grey busts it) and skips any window it cannot
+// reach in time. BAD charges on grey and eats three busts.
 pol.ch9_flex = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
@@ -68,8 +69,8 @@ pol.ch9_flex = (c, o) => {
   const ring = (d) => ({ x: spot.x + ((p.x - spot.x) / D0) * d, z: spot.z + ((p.z - spot.z) / D0) * d });
   if (o.bad) { P.drive(inWin ? ring(9) : spot, 6, 2); return; }
   if (inWin) {
-    if (D <= 9.5) { P.drive(spot, 6, 2); return; } // green + at the lip: short dash in
-    P.drive(ring(11), 7, 2); return;               // out of reach this window: bail
+    if (D <= 9.5 && rem > 1.0) { P.drive(spot, 6, 2); return; } // green + at the lip + window open: dash in
+    P.drive(ring(11), 7, 2); return;               // unreachable OR window closing: bail/hold out
   }
   if (D < 7.0) { P.drive(ring(9.5), 5, 1); return; } // pushed inside the lip: retreat
   if (rem < 2.6) { P.drive(ring(7.6), 3, 1); return; } // green imminent: creep to the lip

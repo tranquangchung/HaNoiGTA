@@ -43,14 +43,19 @@ pol.ch10_team = (c, o) => {
 // ("Va chạm rồi — bị dừng kiểm tra!"), and applyImpact IGNORES contacts at
 // <= 1.0 m/s. So the GOOD rider never brakes to a standstill (stopping in the
 // lane then restarting is how you get clipped): cars ahead get a 0.9 m/s
-// nudge-crawl — free contact — under CONTINUOUS nearest-distance speed
-// control. The old boolean forward probe (9 m ahead, r5.5) was blind to cars
-// closer than ~3.5 m (|9-d| < 5.5 needs d > 3.5): the R4 attempt-4 bust was
-// exactly such a car —IMP vehicle v3.0 two metres past the cp0 beacon. Now
-// the gap is sampled as a VALUE at 8 m and 18 m ahead (covers cars 1-24 m, no
-// blind spot) and speed is tiered down the gap; flanks (±8/±16 m) cap speed
-// for cross traffic at intersections instead of stopping (stopping in the
-// lane is how you get clipped from behind). Plus an intersection cap near
+// nudge-crawl — free contact — under a TRUE-GAP car-following curve. The old
+// boolean forward probe (9 m ahead, r5.5) was blind to cars closer than ~3.5 m;
+// the value probes at 8/18 m (299c7be7) were still ambiguous: |8-d| read a car
+// 2-3 m ahead as 5-6 m — a FASTER tier than a car at 4 m — so speed inverted at
+// close range (attempt 6: spawn car, closing 1.5, dead at 9 s with no crawl
+// trace ever firing). traffic.probe's nearest is the global min distance from
+// the probe point (r is not a cutoff), so probing from 20 m ahead yields the
+// true gap = 20 - nearest for any car 0-20 m ahead; v = 0.8 + (gap-3)*0.6 keeps
+// the stopping distance below the gap at every point (a≈3.5 m/s² + lag), so
+// even a sudden cut-in cannot produce a >1.0 closing contact. A rear probe
+// traces cars 8-15 m behind. Flanks (±8/±16 m) cap speed for cross traffic at
+// intersections instead of stopping (stopping in the lane is how you get
+// clipped from behind). Plus an intersection cap near
 // reached cps, a ped cone crawl under the 1.4 m/s run-over threshold (walker
 // positions recomputed from w.th/w.off or w.axis/w.s/w.fixed like 33_crowd.js)
 // and the red-light crawl < 4. Base 11 (< maxSpd 18). A fatal impact ends the
@@ -95,15 +100,18 @@ pol.ch10_lawful = (c, o) => {
   // A stopped rider takes at most free <=1.0 nudges; a creeping one gets hit.
   let max = red ? 0 : 11;
   if (red) crawl('red');
-  // Continuous nearest-car speed control on two channels (see header).
+  // True-gap car-following forward + flank caps (see header for the geometry).
   const rx = Math.cos(p.h), rz = -Math.sin(p.h); // flank vector
-  const ndF = Math.min(nd(p.x + fx * 8, p.z + fz * 8, 7), nd(p.x + fx * 18, p.z + fz * 18, 6));
+  let gapF = 99;
+  if (tr && tr.probe) {
+    const pf = tr.probe(p.x + fx * 20, p.z + fz * 20, 1).nearest;
+    if (pf < 20) gapF = Math.max(0, 20 - pf);
+    if (tr.probe(p.x - fx * 15, p.z - fz * 15, 1).nearest < 7) crawl('rear');
+  }
+  if (gapF < 99) max = Math.min(max, Math.max(0.8, 0.8 + (gapF - 3) * 0.6));
+  if (gapF < 8) crawl('gap' + gapF.toFixed(0));
   const ndS = Math.min(nd(p.x + rx * 8, p.z + rz * 8, 5), nd(p.x - rx * 8, p.z - rz * 8, 5),
     nd(p.x + rx * 16, p.z + rz * 16, 6), nd(p.x - rx * 16, p.z - rz * 16, 6));
-  if (ndF < 5) { max = Math.min(max, 0.9); crawl('near'); } // nudge-crawl: contact <= 1.0 is free
-  else if (ndF < 9) max = Math.min(max, 2);
-  else if (ndF < 15) max = Math.min(max, 5);
-  else if (ndF < 24) max = Math.min(max, 8);
   if (ndS < 5) max = Math.min(max, 3); // cross traffic alongside: slow and let it pass
   else if (ndS < 12) max = Math.min(max, 6);
   for (let k = Math.max(0, st.i - 1); k <= st.i; k++) { // intersections: current/just-passed cp
