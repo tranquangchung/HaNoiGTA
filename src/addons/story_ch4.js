@@ -164,7 +164,10 @@ export const SPOTS = {
 // 16. TỦ LẠNH CŨ — thanh nghiêng: rẽ gấp/phanh gấp làm tăng, đi êm tự hồi.
 // ==================================================================
 function initFridge(st, def, spot, K) {
-  st.tilt = 0; st.tilted = false; st.lastImp = -1; st.warnT = 0; st.mine = [];
+  st.tilt = 0; st.tilted = false; st.warnT = 0; st.mine = [];
+  // SUA_Q3_V1 muc 2: baseline = cú va cũ (nếu có) từ trước khi nhận nhiệm vụ —
+  // không được tính thành va chạm mới ngay tick đầu tiên (pattern bulky.js).
+  st.lastImp = (K.ctx.state && K.ctx.state.impact) ? K.ctx.state.impact.t : -1;
   st.dest = K.resolveSpot('hangbo');
   // Tủ lạnh 80 cân: khối xám + tay nắm + dây chằng "dây phơi quần áo".
   const cab = new K.THREE.Group();
@@ -376,7 +379,10 @@ function hudPigs(st, def, en) {
 // ==================================================================
 function initCake(st, def, spot, K) {
   const P = def.params;
-  st.mine = []; st.stab = 1; st.tiers = 0; st.lastImp = -1;
+  st.mine = []; st.stab = 1; st.tiers = 0;
+  // SUA_Q3_V1 muc 2: baseline = cú va cũ (nếu có) từ trước khi nhận nhiệm vụ —
+  // không được tính thành va chạm mới ngay tick đầu tiên (pattern bulky.js).
+  st.lastImp = (K.ctx.state && K.ctx.state.impact) ? K.ctx.state.impact.t : -1;
   st.start = { x: spot.x, z: spot.z };
   const ds = SPOTS.nhadahang(K.ctx.city, K.LAYOUT);
   const dd = K.dryPoint(ds.x, ds.z);

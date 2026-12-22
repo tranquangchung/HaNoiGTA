@@ -314,6 +314,17 @@ section('1b. mission 16 — LOE (tilt day) + khong thang khi duoi chan + impact 
   const n2 = W3.toasts.filter((t) => t.vi.includes('Cú va!')).length;
   ok(n2 === n1, 'cung impact.t: kick chi MOT lan');
   W3.cur.end(st3, W3.def, W3.K);
+  // SUA_Q3_V1 muc 2: impact CU (tu truoc khi begin) khong duoc tinh
+  const W4 = makeWorld();
+  W4.ctx.state.impact = { t: 7, speed: 9, x: 0, z: 0, kind: 'car' };
+  const st4 = begin(W4, 'ch4_fridge', mod.SPOTS.doxuan(W4.city, W4.LAYOUT));
+  setRide(W4, true);
+  W4.cur.tick(0.1, st4, W4.def, W4.K);
+  ok(st4.tilt === 0 && !hasToast(W4, 'Cú va!'), 'impact CU truoc khi begin: khong bi tinh (tilt 0, khong toast)');
+  W4.ctx.state.impact = { t: 8, speed: 9, x: 0, z: 0, kind: 'car' };
+  W4.cur.tick(0.1, st4, W4.def, W4.K);
+  ok(st4.tilt > 0.2 && hasToast(W4, 'Cú va!'), 'impact MOI (t khac baseline): van bi tinh');
+  W4.cur.end(st4, W4.def, W4.K);
 }
 
 // ==================================================================
@@ -419,6 +430,17 @@ section('3b. mission 18 — LOE (stab ve 0) + impact loss');
   W2.cur.tick(0.1, st2, W2.def, W2.K);
   ok(Math.abs(st2.stab - 0.85) < 1e-9, 'va cham: stab -0.15');
   W2.cur.end(st2, W2.def, W2.K);
+  // SUA_Q3_V1 muc 2: impact cu khong lam mat on dinh banh
+  const W3 = makeWorld();
+  W3.ctx.state.impact = { t: 9, speed: 9, x: 0, z: 0, kind: 'car' };
+  const st3 = begin(W3, 'ch4_cake', mod.SPOTS.hangbong(W3.city, W3.LAYOUT));
+  setRide(W3, true);
+  W3.cur.tick(0.1, st3, W3.def, W3.K);
+  ok(st3.stab === 1 && st3.tiers === 0, 'impact CU truoc khi begin: stab nguyen ven, khong mat tier');
+  W3.ctx.state.impact = { t: 10, speed: 9, x: 0, z: 0, kind: 'car' };
+  W3.cur.tick(0.1, st3, W3.def, W3.K);
+  ok(Math.abs(st3.stab - 0.85) < 1e-9 && st3.tiers === 1, 'impact MOI: stab -0.15, tiers +1');
+  W3.cur.end(st3, W3.def, W3.K);
 }
 
 // ==================================================================
