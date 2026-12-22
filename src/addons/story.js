@@ -2551,6 +2551,8 @@ export function create(ctx) {
   ctx.story = api;
   // Q1C mục 5: hook native cho QA đọc trạng thái chuyện — bản đóng gói không
   // còn file src riêng để Fetch interception cần tìm, hook này chạy thẳng.
-  try { window.__cur = () => cur; } catch (e) { /* không phải trình duyệt */ }
+  // LOI #68: thêm __pax (registry hành khách) — trước đây chỉ lib.py chèn khi
+  // chạy repo, nên spin.py trên bản dist crash ở window.__pax (thiếu hook).
+  try { window.__cur = () => cur; window.__pax = () => paxes; } catch (e) { /* không phải trình duyệt */ }
   return api;
 }
