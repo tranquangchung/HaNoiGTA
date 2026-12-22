@@ -19,20 +19,34 @@ export function create(ctx) {
   if (!THREE) return null;
 
   // ---------------- save ----------------
-  let save = { introSeen: false, done: [] };
+  // Save cũ {introSeen, done} đọc tiếp được: thiếu field nào thì giữ default của field đó.
+  let save = { introSeen: false, done: [], cardSeen: [] };
   try {
     const raw = hasDom ? localStorage.getItem(SAVE_KEY) : null;
     if (raw) { const o = JSON.parse(raw); if (o && typeof o === 'object') save = Object.assign(save, o); }
   } catch (e) { /* save mới */ }
   if (!Array.isArray(save.done)) save.done = [];
+  if (!Array.isArray(save.cardSeen)) save.cardSeen = [];
   const persist = () => { try { if (hasDom) localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
 
   // ---------------- phase & chương ----------------
   // idle | intro | card | talk | active | post
   let phase = 'idle';
-  const CH = CHAPTERS[0];
+  // Nhiều chương: nhiệm vụ kế tiếp lấy theo thứ tự CHAPTERS (story_data.js gộp các chương).
+  const chapterOf = (m) => {
+    for (const ch of CHAPTERS) if (ch && ch.missions && ch.missions.indexOf(m) >= 0) return ch;
+    return null;
+  };
+  const allMissions = () => {
+    const out = [];
+    for (const ch of CHAPTERS) if (ch && ch.missions) for (const m of ch.missions) out.push(m);
+    return out;
+  };
   const nextMission = () => {
-    for (const m of CH.missions) if (save.done.indexOf(m.id) < 0) return m;
+    for (const ch of CHAPTERS) {
+      if (!ch || !ch.missions) continue;
+      for (const m of ch.missions) if (save.done.indexOf(m.id) < 0) return m;
+    }
     return null;
   };
 
@@ -355,7 +369,8 @@ export function create(ctx) {
     }
     intro = null;
     placePending = true;   // hết cảnh nhà tù: đặt người chơi gần người phát việc (~60 m)
-    showCard();
+    phase = 'idle';        // maybeCard có thể nâng lên 'card' nếu chương kế tiếp chưa hiện thẻ
+    maybeCard();
   }
   function skipIntro() {
     save.introSeen = true; persist();
@@ -366,14 +381,25 @@ export function create(ctx) {
   }
 
   // ---------------- thẻ chương (title + quote) ----------------
-  function showCard() {
+  // Hiện khi người chơi VÀO chương mới: nhiệm vụ kế tiếp thuộc chương chưa hiện
+  // (save.cardSeen). Chương đã hiện rồi thì bỏ qua — chơi lại không bị chặn lại thẻ cũ.
+  function maybeCard() {
+    const m = nextMission();
+    if (!m) return;
+    const ch = chapterOf(m);
+    if (!ch) return;
+    if (save.cardSeen.indexOf(ch.id) >= 0) return;
+    save.cardSeen.push(ch.id); persist();
+    showCard(ch);
+  }
+  function showCard(ch) {
     phase = 'card';
     if (!hasDom) { // headless: không UI, bỏ qua thẻ
       phase = 'idle';
       return;
     }
-    el.cTi.textContent = CH.title;
-    el.cQu.textContent = '“' + CH.quote + '”';
+    el.cTi.textContent = ch.title;
+    el.cQu.textContent = '“' + ch.quote + '”';
     el.card.style.display = 'flex';
     el.card.style.opacity = '1';
     cardTimer = 6.5; // tự đóng sau 6.5s nếu người chơi không bấm
@@ -932,7 +958,8 @@ export function create(ctx) {
     const finish = () => {
       openTalk((pre || []).concat(def.success, [{ sp: '', vi: def.joke }]), {
         closable: false,
-        after: () => { phase = 'idle'; },
+        // hết thoại thắng: về idle rồi xét thẻ chương mới (ch1 xong → thẻ chương 2)
+        after: () => { phase = 'idle'; maybeCard(); },
       });
     };
     // Phây (addon song song) — luôn gọi có điều kiện; không có thì tự hiện thoại.
@@ -1446,9 +1473,9 @@ export function create(ctx) {
       if (cur.st.watch) o.watchT = cur.st.watch.stopT;
       return o;
     },
-    // start thẳng nhiệm vụ (bỏ qua thoại giver) — id cụ thể hoặc nhiệm vụ kế tiếp
+    // start thẳng nhiệm vụ (bỏ qua thoại giver) — id cụ thể ở MỌI chương, hoặc nhiệm vụ kế tiếp
     start(id) {
-      const m = id ? CH.missions.find((x) => x.id === id) : nextMission();
+      const m = id ? allMissions().find((x) => x.id === id) : nextMission();
       if (!m) return false;
       if (phase === 'intro') skipIntro();
       else if (phase === 'card') closeCard();
@@ -1461,7 +1488,7 @@ export function create(ctx) {
     complete(id) {
       if (phase === 'intro') skipIntro();
       else if (phase === 'card') closeCard();
-      const m = id ? CH.missions.find((x) => x.id === id) : (cur ? cur.def : nextMission());
+      const m = id ? allMissions().find((x) => x.id === id) : (cur ? cur.def : nextMission());
       if (!m) return false;
       if (dlg) dlgClose(true);
       if (!cur || cur.def.id !== m.id) {
@@ -1478,7 +1505,7 @@ export function create(ctx) {
     },
     fail() { if (cur) { failMission(); return true; } return false; },
     reset() {
-      save.done = []; save.introSeen = false; persist();
+      save.done = []; save.introSeen = false; save.cardSeen = []; persist();
       if (cur) { cleanupMission(); cur = null; }
       if (dlg) dlgClose(true);
       removeGiver();
