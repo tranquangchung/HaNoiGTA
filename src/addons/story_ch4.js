@@ -185,7 +185,6 @@ function initFridge(st, def, spot, K) {
 function tickFridge(h, st, def, K) {
   const P = def.params;
   if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
-  st.t += h;
   ridePlace(K, st, st.cargo, 0, 0.5, -1.05);
   const v = vehOf(K);
   if (v && v.state) {
@@ -311,7 +310,6 @@ function pigJump(K, st, i, scripted) {
 function tickPigs(h, st, def, K) {
   const P = def.params;
   if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
-  st.t += h;
   ridePlace(K, st, st.cargo, 0, 0.55, -1.05);
   const spd = Math.abs(K.speed());
   const steer = Math.abs(steerOf(K));
@@ -420,7 +418,6 @@ function initCake(st, def, spot, K) {
 function tickCake(h, st, def, K) {
   const P = def.params;
   if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
-  st.t += h;
   ridePlace(K, st, st.cargo, 0, 0.5, -1.05);
   const spd = Math.abs(K.speed());
   for (const hole of st.holes) {
@@ -585,7 +582,6 @@ function famDogLeave(K, st, toCat) {
 function tickFamily(h, st, def, K) {
   const P = def.params;
   if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
-  st.t += h;
   st.time -= h;
   if (st.time <= 0) { K.fail(); return; }
   ridePlace(K, st, st.cargo, 0, 0.5, -1.05);
@@ -822,7 +818,6 @@ function marketExcuse(K, st, def, i) {
 function tickMarket(h, st, def, K) {
   const P = def.params;
   if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
-  st.t += h;
   st.spotCool -= h;
   const px = K.px(), pz = K.pz();
   // đám đông lang thang

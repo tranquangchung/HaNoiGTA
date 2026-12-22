@@ -185,7 +185,12 @@ const defOf = (type) => mod.CHAPTER.missions.find((m) => m.type === type);
 function begin(W, type, spot) {
   const def = defOf(type);
   const st = { t: 0 };
-  W.def = def; W.st = st; W.cur = mod.TYPES[type];
+  W.def = def; W.st = st;
+  // Khung that (story.js curUpd) tu cong st.t += h TRUOC khi goi tick —
+  // module khong tu cong st.t nua (SUA_Q3_V1 muc 1); test phai gia lap
+  // dung dieu do de timing cua tick giong trong game that.
+  const raw = mod.TYPES[type];
+  W.cur = { ...raw, tick: (h, s, d, k) => { s.t += h; return raw.tick(h, s, d, k); } };
   W.cur.init(st, def, spot, W.K);
   return st;
 }
