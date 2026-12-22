@@ -67,7 +67,20 @@ const CH1 = {
       // Q5.md item 6 (2026-12-22): drain 1.15 => 87s budget, but the near-optimal
       // road route (pilot.js autopilot) won at sim 79.25s with ~9% heat left —
       // impossible for a first-time player. 0.5 => 200s (~2.5x best route).
-      params: { count: 3, heat0: 100, drain: 0.5, arriveR: 9, arriveSpeed: 6 },
+      // LOI #40 item 4 (2026-12-22): user asked to DOUBLE the timer for mission 1
+      // only: drain 0.5 => 0.25 (~400s). Other missions keep their timers.
+      // LOI #40 item 2: customers get real names + real Old Quarter streets (the
+      // same streets trade_data.js ships: Hang Dao / Hang Gai / Hang Ma) so the
+      // mission board can say WHO + WHERE; stop coords are still computed from
+      // the giver spot in story.js — nothing hard-coded here.
+      params: {
+        count: 3, heat0: 100, drain: 0.25, arriveR: 9, arriveSpeed: 6,
+        customers: [
+          { name: 'cô Hồng', street: 'Hàng Đào' },
+          { name: 'chú Bình', street: 'Hàng Gai' },
+          { name: 'bác Sen', street: 'Hàng Mã' },
+        ],
+      },
       success: [
         { sp: '', vi: 'Ba ổ bánh mì, ba khách, còn nóng hổi. 20k đầu tiên trong đời.' },
       ],
@@ -286,3 +299,11 @@ export const CHAPTERS = [CH1, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9, CH10];
 // Tên spot và tên type phải duy nhất toàn game; type bắt buộc tiền tố `chN_`.
 export const SPOTS = { ...SPOTS_CH2, ...SPOTS_CH3, ...SPOTS_CH4, ...SPOTS_CH5, ...SPOTS_CH6, ...SPOTS_CH7, ...SPOTS_CH8, ...SPOTS_CH9, ...SPOTS_CH10 };
 export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH6, ...TYPES_CH7, ...TYPES_CH8, ...TYPES_CH9, ...TYPES_CH10 };
+
+// LOI #40 item 1 (2026-12-22): ngoại lệ dẫn đường — ch4 famFireBa có stage
+// 'ba_wrong' CỐ Ý để người chơi đi tìm (bà bán nhầm bánh), nên mark/route phải
+// tắt trong đúng stage đó. Patch tại đây để KHÔNG sửa story_ch4.js (file của Q4).
+// story.js đọc qua TYPES[cur.def.type].guideOff?.(cur.st) trong destTick().
+if (TYPES.ch4_family && typeof TYPES.ch4_family.guideOff === 'undefined') {
+  TYPES.ch4_family.guideOff = (st) => st && st.stage === 'ba_wrong';
+}
