@@ -13,6 +13,7 @@
 // GHI ch10.team khi gom đủ đội (46). Mỗi lần ghi kèm K.persist().
 // Nhiệm vụ 47 đăng Phây bằng tài khoản Béo, 50 bằng tài khoản anh Phong, còn 48
 // Minh tự đăng (không opts.who) — hợp đồng mở rộng opts của K.succeed theo DOT2.
+// 49 thì K.succeed() thường: màn Phây của khung chính là giao diện chọn 1 trong 3 caption.
 
 // ------------------------------------------------------------------ caption helpers
 // Cùng shape với CAP bên story_data.js (khung đọc def.captions khi lên Phây).
@@ -207,6 +208,27 @@ function dropPost(st, def, cap, K) {
   if (!st.won || st.posted) return;
   st.posted = true;
   K.succeed(null, { captions: cap ? [cap] : def.captions.slice(0, 1) });
+}
+
+// ------------------------------------------------------------------ 49 ăn mừng theo nhịp
+// Nhịp mượn cửa sổ pha của judgeDzo bên biahoi.js: ph = (clock % beat)/beat,
+// ĐÚNG nhịp khi |ph-0.5| <= good. Màu beacon nhấp theo nhịp (xanh = dzô, đỏ =
+// chờ) — bài học CHOI_THAT 22/12: nhịp phải thấy rõ trên màn hình, không chỉ
+// trong chữ nhỏ ở góc. Đứng trong talkR quanh bàn và dzô khi xanh; sai nhịp
+// hoặc rời bàn là ly đó tính lại. Đủ lyNeed ly thì anh Phong bước vào quán
+// (nguyên văn kịch bản) => K.succeed() THƯỜNG: màn Phây của khung là giao diện
+// chọn 1 trong 3 caption (def.captions), không cần thoại chọn trước, không who.
+function beatOn(st, P) {
+  const ph = (st.clock % P.beat) / P.beat;
+  return Math.abs(ph - 0.5) <= P.good;
+}
+function cheerWin(st, def, K) {
+  // Anh Phong bước vào quán ở ly thứ tư (nguyên văn kịch bản §49). Màu áo xanh
+  // cảnh sát — chưa có màu chốt từ trước trong các chương, chọn ở đây.
+  st.phong = K.addProp(K.makeNpc(0x2f5fd0, null), st.tx + 4.5, st.tz - 3.5);
+  K.toast('🚶 Ly thứ tư — anh Phong bước vào quán, cả bàn im re.',
+    '🚶 Glass four — Officer Phong walks in, and the whole table goes quiet.', '#ffd166');
+  K.succeed();
 }
 
 // ------------------------------------------------------------------ chuỗi thoại 46 (gom đội)
@@ -462,6 +484,42 @@ export const CHAPTER = {
           { user: '@anhPhong_CSKV', text: '❤️' }, { user: '@daica_hangbac', text: 'mày điên à' }),
       ],
     },
+    // ---- 49. Ăn mừng Tạ Hiện — dzô theo nhịp, ly thứ tư anh Phong bước vào
+    {
+      id: 'ch10m49', num: 49, title: 'Ăn mừng Tạ Hiện', type: 'ch10_cheer', hoso: false,
+      giver: {
+        name: 'Béo', short: 'Béo',
+        where: { vi: 'Quán bia — góc phố Tạ Hiện', en: 'Beer stall — Ta Hien street corner' },
+        objVi: 'Tìm Béo — quán bia Tạ Hiện (Q để nói chuyện)',
+        objEn: 'Find Beo — the Ta Hien beer stall (press Q to talk)',
+        spot: 'quatien',
+      },
+      intro: [
+        { sp: 'Béo', vi: 'Anh Minh! Vụ cuối xong rồi — cả hội qua quán bia Tạ Hiện ăn mừng. Em chốt bàn to nhất góc phố rồi, qua luôn nhé.' },
+        { sp: 'Còi', vi: 'Quán này có luật: dzô theo nhịp. Đúng nhịp là cạch một cái; sai nhịp là tràn ly, tính lại. Beacon bật xanh khi tới nhịp — để ý nó.' },
+        { sp: 'Minh', vi: 'Bốn ly đúng nhịp chứ gì? Em chạy xe qua cả nghìn vụ phố xá, tay không run.' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Chốt — ăn mừng phải điện ảnh như cả phi vụ, cả bàn dzô một nhịp.' },
+        { sp: 'Béo', vi: 'Đủ rồi đủ rồi — bốn ly, mỗi ly đúng nhịp, xong là ăn mừng. Dzô đây, ly đã rót sẵn.' },
+      ],
+      objective: {
+        vi: 'Ăn mừng cùng cả hội ở Tạ Hiện, dzô theo nhịp: đứng trong 4 mét quanh bàn và nhìn beacon — bật XANH là tới nhịp, đứng im để cạch một ly; sai nhịp hoặc rời bàn là ly đó tính lại. Dzô đủ 4 ly là xong, còn 120 giây. Ly thứ tư anh Phong bước vào quán.',
+        en: 'Celebrate with the crew at Ta Hien, drink to the rhythm: stand within 4m of the table and watch the beacon — GREEN means on-beat, hold there to clink a glass; off-beat or stepping away restarts that glass. Four glasses finishes it, 120 seconds left. On the fourth glass, Officer Phong walks in.',
+      },
+      params: { time: 120, talkR: 4, beat: 1.6, good: 0.28, holdNeed: 0.6, lyNeed: 4 },
+      success: [
+        { sp: 'Tùng Bốc Đầu', vi: 'Bốn ly liên tiếp đúng nhịp — tuyệt đối điện ảnh.' },
+        { sp: 'Béo', vi: 'Ly thứ tư xong rồi anh Minh mà — ơ kìa… cái người đứng ở cửa quán nhìn tụi mình kìa?' },
+      ],
+      fail: [
+        { sp: 'Béo', vi: 'Hết giờ bàn rồi anh Minh — chủ quán tưởng ăn mừng cả đêm. Về bàn, dzô lại từ ly đầu nhé.' },
+      ],
+      joke: '"Cảnh sát nói với tên cướp: Không được chạy!" Béo & Còi đã chạy từ ly thứ ba.',
+      captions: [
+        CAP('Ăn mừng cùng anh em 🍻 (ảnh có anh Phong đứng ở góc)', '@beo_tahien', 'tao với Còi không liên quan nhé các bác 🙏'),
+        CAP('Mãi keo 🍻', '@anhPhong_CSKV', 'keo thật. Không chạy được đâu.'),
+        CAP('Tối nay ai trả tiền? Không phải tôi.', '@chu_quan_tahien', 'anh công an trả à?'),
+      ],
+    },
   ],
 };
 
@@ -476,6 +534,11 @@ export const SPOTS = {
   // (100,40) => (699,-299); resolveSpot snap về nút đường thật (692,-308) — đã
   // probe bản đồ thật. def trùng toạ độ pois.oqCenter => cả 3 nguồn một kết quả.
   layhang: areaSpot('oqCenter', 100, 40, 'điểm lấy hàng', { x: 599, z: -339 }),
+  // Quán bia Tạ Hiện (49): góc tây tâm phố cổ (pois.oqCenter 599,-339), offset
+  // (-39,+39) => (560,-300) — đúng toạ độ quán bia Tạ Hiện đầu tiên trong
+  // pois.trainCafes; resolveSpot snap về nút đường thật (568,-308) — đã probe
+  // bản đồ thật. def trùng toạ độ pois.oqCenter => cả 3 nguồn một kết quả.
+  quatien: areaSpot('oqCenter', -39, 39, 'quán bia Tạ Hiện', { x: 599, z: -339 }),
 };
 
 export const TYPES = {
@@ -683,6 +746,71 @@ export const TYPES = {
       return en
         ? { prog: 'Delivery ' + n + '/' + P.cps.length + ' · ' + t + 's left', bar: Math.max(0, st.time / P.time) }
         : { prog: 'Giao hàng ' + n + '/' + P.cps.length + ' · còn ' + t + ' giây', bar: Math.max(0, st.time / P.time) };
+    },
+    end(st, def, K) {
+      clearMine(st);
+    },
+  },
+  // ---- 49. Ăn mừng Tạ Hiện — dzô theo nhịp: beacon nhấp XANH/ĐỎ theo pha;
+  // đứng trong talkR quanh bàn, tới nhịp thì giữ im để cạch ly; sai nhịp (hold
+  // tụt 2×) hoặc rời bàn (hold về 0) là ly đó tính lại. Đủ 4 ly => anh Phong
+  // bước vào + K.succeed() thường (màn Phây của khung chọn caption, như 46).
+  ch10_cheer: {
+    init(t, def, spot, K) {
+      const P = def.params;
+      t.mine = [];
+      t.time = P.time;
+      t.clock = 0;
+      t.hold = 0;
+      t.ly = 0;
+      t.wasOn = null; // lần tick đầu ép đồng bộ màu beacon theo nhịp
+      t.tx = spot.x;
+      t.tz = spot.z;
+      // Bàn bia: geometry chung (SH) => track st.mine, KHÔNG K.addProp. Hội
+      // nhóm: NPC geometry mới mỗi lần => K.addProp cho khung dọn (cleanupMission).
+      const gy = groundAt(K, spot.x, spot.z);
+      placeMine(t, K, cylM(K, 0x8a5a2b, 1.5, 0.85, spot.x, gy + 0.43, spot.z));
+      const crew = [
+        { color: 0x4dd0e1, dx: 6, dz: 4 },   // Còi
+        { color: 0x7a4adf, dx: -6, dz: 3 },  // Tùng Bốc Đầu
+        { color: 0xe75480, dx: -2, dz: -6 }, // Lan
+      ];
+      for (const m of crew) K.addProp(K.makeNpc(m.color, null), spot.x + m.dx, spot.z + m.dz);
+      K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 14 }]);
+      K.toast('Ăn mừng Tạ Hiện — đứng quanh bàn, nhìn beacon: bật XANH là tới nhịp, đứng im để dzô; sai nhịp là tràn ly, rời bàn là tính lại. Dzô đủ 4 ly nhé, cả hội đang chờ.',
+        'Ta Hien celebration — stand around the table and watch the beacon: it glows GREEN when you should drink; off-beat spills the glass, stepping away restarts it. Four glasses to finish.', '#ffd166');
+    },
+    tick(h, st, def, K) {
+      if (K.dead()) return;
+      const P = def.params;
+      st.time -= h;
+      if (st.time <= 0) { st.time = 0; K.fail(); return; }
+      st.clock += h;
+      const on = beatOn(st, P);
+      if (on !== st.wasOn) {
+        // màu beacon nhấp theo nhịp — nhịp phải thấy rõ trên màn hình (CHOI_THAT)
+        st.wasOn = on;
+        K.setBeacon([{ x: st.tx, z: st.tz, color: on ? K.KIT.uiGreen : K.KIT.uiRed, h: 14 }]);
+      }
+      if (K.dist(st.tx, st.tz) > P.talkR) { st.hold = 0; return; } // rời bàn: ly đó tính lại
+      if (!on) { st.hold = Math.max(0, st.hold - 2 * h); return; } // sai nhịp: tràn ly, tụt tiến độ
+      st.hold += h;
+      if (st.hold < P.holdNeed) return;
+      st.hold = 0;
+      st.ly++;
+      if (st.ly >= P.lyNeed) { cheerWin(st, def, K); return; }
+      K.toast('🍻 Cạch! Dzô! (ly ' + st.ly + '/' + P.lyNeed + ') — chờ nhịp xanh kế tiếp.',
+        '🍻 Clink! Down it! (glass ' + st.ly + '/' + P.lyNeed + ') — wait for the next green beat.', '#8aff6a');
+    },
+    hud(st, def, en) {
+      const P = def.params;
+      const t = Math.max(0, Math.ceil(st.time));
+      const beat = beatOn(st, P)
+        ? (en ? 'GREEN BEAT — DZÔ!' : 'Nhịp XANH — DZÔ!')
+        : (en ? 'wait for the beat...' : 'chờ nhịp…');
+      return en
+        ? { prog: 'Glasses ' + st.ly + '/' + P.lyNeed + ' · ' + beat + ' · ' + t + 's left', bar: Math.max(0, st.time / P.time) }
+        : { prog: 'Dzô ' + st.ly + '/' + P.lyNeed + ' · ' + beat + ' · còn ' + t + ' giây', bar: Math.max(0, st.time / P.time) };
     },
     end(st, def, K) {
       clearMine(st);
