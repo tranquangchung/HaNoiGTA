@@ -456,6 +456,42 @@ export const CHAPTER = {
         CAP("Hôm nay mới hiểu chữ 'tử tế' có hai nghĩa.", '@lan_shop', 'em bảo rồi mà 😢'),
       ],
     },
+    // ---- 45. Mất trắng ----
+    {
+      id: 'ch9m45', num: 45, title: 'Mất trắng', type: 'ch9_ruin', hoso: false,
+      giver: {
+        name: 'Béo',
+        short: 'Béo',
+        where: { vi: 'Lô đất ven đô — chỗ Tùng Xích mở bán', en: 'The suburban plot — where Tung Xich held the sales opening' },
+        objVi: 'Tìm Béo — lô đất ven đô (Q để nói chuyện)',
+        objEn: 'Find Beo — the suburban plot (press Q to talk)',
+        spot: 'lodat',
+      },
+      intro: [
+        { sp: 'Béo', vi: 'Anh Minh! Lô đất của Tùng Xích kìa... mà sao lại là một cái AO CÁ?!' },
+        { sp: 'Minh', vi: 'Giữa ao còn cắm biển "SẮP CÓ METRO" nữa. Suất đất, sổ đỏ, cả 5 triệu của em — nằm hết dưới ao rồi.' },
+        { sp: 'Béo', vi: 'Không chỉ 5 triệu của anh! Tiền quán, tiền em, cả cái xe em mới thế chấp — tụi em gói hết vào đây.' },
+        { sp: 'Béo', vi: 'Điện thoại reo liên tục. Nhưng anh chỉ kịp chạy cứu MỘT thứ trước khi mọi thứ sập: quán nước, cái xe, hay tình bạn với Lan.' },
+        { sp: 'Béo', vi: 'Cứu được cái nào thì cái đó còn — mà không cứu kịp gì hết thì mất trắng, anh ơi.' },
+      ],
+      objective: {
+        vi: 'Lô đất là ao cá. Chạy tới MỘT trong ba điểm beacon vàng: quán nước, cái xe (đang bị thế chấp), hay tình bạn với Lan — chạm tới điểm nào là cứu được điểm đó, hai điểm còn lại mất trắng; lựa chọn ghi vào save (ch9.saved) và ảnh hưởng chương 10. Hết 120 giây mà chưa cứu được gì là MẤT TRẮNG — thua.',
+        en: 'The plot is a fish pond. Race to ONE of the three golden beacons: the drinks stand, the scooter (being repossessed), or your friendship with Lan — reaching a point saves it, the other two are lost for good; the choice is written to the save (ch9.saved) and affects chapter 10. Saving nothing before the 120 seconds run out means losing everything — you lose.',
+      },
+      params: { time: 120, reachR: 6, sep: 40, pondR: 24 },
+      success: [
+        { sp: 'Béo', vi: 'Còn người còn của — nhưng cái nịt của em thì hết thật rồi anh.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Hết giờ — lô đất là ao cá, suất đất là chuyện cười. Quán, xe, tình bạn: MẤT TRẮNG cả ba.' },
+      ],
+      joke: 'cứ làm đi, rồi còn... cái nịt. Mà cái nịt cũng đang thế chấp.',
+      captions: [
+        CAP('Chủ đất có view hồ. Hồ có cá. Cá có metro.', '@hang_sodo', '(tài khoản không còn tồn tại)'),
+        CAP('Còn đúng cái nịt. Cái nịt cũng đang thế chấp.', '@daica_hangbac', 'nợ anh 500 triệu nhé em'),
+        CAP('Sắp có metro. Sắp có tiền. Sắp có... gì nữa nhỉ.', '@baTu_nuocche', 'sắp có trà, ra đây bà rót'),
+      ],
+    },
   ],
 };
 
@@ -472,7 +508,21 @@ export const SPOTS = {
   // Quán hẻm nơi Tùng Xích gọi điện — tây nam phố cổ (pois.oqCenter {x:599,z:-339}),
   // quán nằm sâu hơn ~34 m so với điểm gặp của Lan.
   nghelo: areaSpot('oqCenter', -80, 60, 'quán hẻm', { x: 599, z: -339 }),
+  // Lô đất "view hồ" hóa ra là ao cá — rìa đông bắc khu đô thị mới
+  // (pois.modern {x:690,z:700}), trong dải đất san lấp, cách lõi ~85 m.
+  lodat: areaSpot('modern', 30, 80, 'lô đất ven đô', { x: 690, z: 700 }),
 };
+
+// Lời thoại thành công của nhiệm vụ 45, theo thứ đã cứu được
+function rescuePre(kind) {
+  if (kind === 'quan') {
+    return [{ sp: 'Béo', vi: 'Quán còn nguyên! Bộ bàn ghế, ấm trà, với cả chỗ ngồi quen của tụi mình — còn hai thứ kia thì... thôi, không dám nghĩ.' }];
+  }
+  if (kind === 'xe') {
+    return [{ sp: 'Béo', vi: 'Cái xe còn nguyên — chưa kịp bị siết! Anh nhanh hơn cả mấy cuộc gọi nhỡ đó.' }];
+  }
+  return [{ sp: 'Lan', vi: 'Anh tới trước cả tin nhắn cuối của em. Được rồi — tình bạn này tụi mình giữ nhé.' }];
+}
 
 export const TYPES = {
   // ---- 41. Flex — đăng bài quanh hồ đúng "giờ vàng", sai nhịp là bị bóc ----
@@ -875,6 +925,107 @@ export const TYPES = {
         : 'Nghe lén · đi bộ sau quán · giữ ' + st.hold.toFixed(1) + '/' + P.holdNeed + 's';
       const tail = en ? ' · seen ' + st.seen + '/' + P.seeMax : ' · bị thấy ' + st.seen + '/' + P.seeMax;
       return { prog: head + tail + ' · ' + t + 's', bar: Math.min(1, st.hold / P.holdNeed) };
+    },
+    end(st, def, K) {
+      clearMine(st);
+    },
+  },
+
+  // ---- 45. Mất trắng — lô đất hóa ao cá; chạy cứu MỘT trong ba thứ ----
+  ch9_ruin: {
+    init(st, def, spot, K) {
+      const P = def.params;
+      st.mine = [];
+      st.time = P.time;
+      st.signTold = false;
+      st.gagT = -99;
+      // Ao cá + biển "SẮP CÓ METRO" giữa ao — geometry chung => st.mine
+      const lot = K.dryPoint(spot.x, spot.z);
+      st.lot = lot;
+      const pond = new K.THREE.Group();
+      pond.add(cylM(K, 0x2a6fb0, P.pondR * 2, 0.3, 0, 0.15, 0));    // mặt nước
+      pond.add(cylM(K, 0x8a5a2b, P.pondR * 0.4, 0.7, 0, 0.35, 0));  // gò đất giữa ao
+      pond.add(blk(K, 0x5a3a1b, 0.12, 2.4, 0.12, 0, 1.55, 0));      // cột biển
+      pond.add(blk(K, K.KIT.uiGold, 2.0, 0.9, 0.08, 0, 2.75, 0));   // tấm biển
+      pond.position.set(lot.x, groundAt(K, lot.x, lot.z), lot.z);
+      placeMine(st, K, pond);
+      // Béo đứng ở điểm gặp (geometry mới => K.addProp)
+      st.beo = { x: spot.x + 1.5, z: spot.z - 1.0 };
+      K.addProp(K.makeNpc(0xffb84d, null), st.beo.x, st.beo.z);
+      // Ba điểm cứu, rải quanh lô đất (đệm tối thiểu P.sep giữa các điểm)
+      const taken = [{ x: lot.x, z: lot.z }, st.beo];
+      const plan = [
+        { kind: 'quan', label: 'quán nước', en: 'the drinks stand', dx: -58, dz: 38 },
+        { kind: 'xe', label: 'cái xe', en: 'the scooter', dx: 52, dz: 30 },
+        { kind: 'lan', label: 'tình bạn với Lan', en: 'your friendship with Lan', dx: 8, dz: -62 },
+      ];
+      st.targets = plan.map((m) => {
+        const p = spreadPoint(lot.x + m.dx, lot.z + m.dz, P.sep, taken, K);
+        taken.push(p);
+        if (m.kind === 'quan') {
+          const g = new K.THREE.Group();
+          g.add(blk(K, 0x8a5a2b, 1.6, 0.1, 0.9, 0, 0.75, 0));       // mặt bàn
+          g.add(blk(K, 0x5a3a1b, 0.12, 0.75, 0.8, -0.6, 0.38, 0));  // chân trái
+          g.add(blk(K, 0x5a3a1b, 0.12, 0.75, 0.8, 0.6, 0.38, 0));   // chân phải
+          g.add(blk(K, 0x5a3a1b, 0.09, 2.2, 0.09, 0, 1.1, 0));      // cột dù
+          g.add(blk(K, 0xd53a3a, 2.6, 0.08, 2.6, 0, 2.2, 0));       // ô dù đỏ
+          g.position.set(p.x, groundAt(K, p.x, p.z), p.z);
+          placeMine(st, K, g);
+          K.addProp(K.makeNpc(0xe07b39, null), p.x + 1.3, p.z + 1.3); // chủ quán
+        } else if (m.kind === 'xe') {
+          K.addProp(K.makeParkedScooter(0x3a7bd5), p.x, p.z);        // chiếc xe thế chấp
+        } else {
+          K.addProp(K.makeNpc(0xe75480, null), p.x, p.z);            // Lan chờ
+        }
+        return { x: p.x, z: p.z, kind: m.kind, label: m.label, en: m.en };
+      });
+      K.setBeacon(st.targets.map((t) => ({ x: t.x, z: t.z, color: K.KIT.uiGold, h: 2.2 })));
+      K.toast('Lô đất là MỘT CÁI AO CÁ — giữa ao cắm biển "SẮP CÓ METRO". Ba beacon vàng: quán nước, cái xe, tình bạn với Lan. Chạm một cái là cứu được cái đó.',
+        'The plot is A FISH POND — with a "METRO COMING SOON" sign in the middle. Three golden beacons: the drinks stand, the scooter, your friendship with Lan. Reach one to save it.', '#ffd166');
+    },
+    tick(h, st, def, K) {
+      if (K.dead()) return;
+      const P = def.params;
+      st.time -= h;
+      if (st.time <= 0) {
+        st.time = 0;
+        K.fail();
+        return;
+      }
+      // Tới gần ao thì lộ diện tấm biển — một lần duy nhất
+      if (!st.signTold && K.dist(st.lot.x, st.lot.z) <= P.pondR + 6) {
+        st.signTold = true;
+        K.toast('Biển giữa ao: "SẮP CÓ METRO". Ao cá nhìn tao; tao nhìn lại ao cá.',
+          'The sign in the pond: "METRO COMING SOON". The fish pond stares at him; he stares back at the fish pond.', '#ffd166');
+      }
+      // Điện thoại reo liên tục — thuần minh họa, không ảnh hưởng luật
+      if (st.t - st.gagT > 14) {
+        st.gagT = st.t;
+        K.toast('📞 Điện thoại reo liên tục — Béo, Đại ca, Lan... nhưng tới lượt nghe thì cứu được ai đâu.',
+          '📞 The phone keeps ringing — Beo, Dai ca, Lan... but by the time he answers, who can he still save?', '#ffd166');
+      }
+      // Chạm điểm cứu nào => cứu điểm đó; hai điểm còn lại mất trắng
+      for (const t of st.targets) {
+        if (K.dist(t.x, t.z) > P.reachR) continue;
+        K.save.ch9 = K.save.ch9 || {};
+        K.save.ch9.saved = t.kind;
+        K.persist();
+        const lost = st.targets.filter((o) => o !== t);
+        K.toast('CỨU được ' + t.label + '! Còn mất: ' + lost.map((o) => o.label).join(', ') + ' — mất trắng.',
+          'SAVED ' + t.en + '! Lost for good: ' + lost.map((o) => o.en).join(', ') + '.', '#8aff6a');
+        K.succeed(rescuePre(t.kind));
+        return;
+      }
+    },
+    hud(st, def, en) {
+      const P = def.params;
+      const t = Math.max(0, Math.ceil(st.time));
+      return {
+        prog: en
+          ? 'The plot: fish pond · reach ONE beacon to save · ' + t + 's'
+          : 'Lô đất: ao cá · chạm MỘT beacon để cứu · ' + t + 's',
+        bar: Math.max(0, st.time / P.time),
+      };
     },
     end(st, def, K) {
       clearMine(st);

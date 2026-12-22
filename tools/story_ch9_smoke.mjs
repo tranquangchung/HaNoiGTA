@@ -232,7 +232,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(C.id === 9, 'CHAPTER.id === 9');
   ok(C.title === 'Chương 9 — Đỉnh nóc kịch trần', 'title dung: ' + C.title);
   ok(C.quote === 'Bên ngoài đổ nát hoang sơ, bên trong nội thất tiện nghi bất ngờ.', 'quote dung');
-  ok(Array.isArray(C.missions) && C.missions.length === 4, '5 nhiem vu 41-45 (hien tai: ' + C.missions.length + ')');
+  ok(Array.isArray(C.missions) && C.missions.length === 5, '5 nhiem vu 41-45 (hien tai: ' + C.missions.length + ')');
   const wantIds = ['ch9m41', 'ch9m42', 'ch9m43', 'ch9m44', 'ch9m45'];
   const wantTitles = ['Flex', 'Đất nền ven đô', 'Sinh nhật người thương', 'Người phản bội', 'Mất trắng'];
   const wantTypes = ['ch9_flex', 'ch9_land', 'ch9_gift', 'ch9_listen', 'ch9_ruin'];
@@ -267,8 +267,13 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const c44 = C.missions.find((m) => m.num === 44).captions;
   ok(c44[0].comments[0].user === '@tungxich_official' && c44[0].comments[0].text === '(đã chặn bạn)',
     'caption 44 giu nguyen "(da chan ban)" cua tungxich');
+  const j45 = C.missions.find((m) => m.num === 45).joke;
+  ok(j45 === 'cứ làm đi, rồi còn... cái nịt. Mà cái nịt cũng đang thế chấp.', 'joke 45 verbatim');
+  const c45 = C.missions.find((m) => m.num === 45).captions;
+  ok(c45[0].comments[0].user === '@hang_sodo' && c45[0].comments[0].text === '(tài khoản không còn tồn tại)',
+    'caption 45 giu nguyen "(tai khoan khong con ton tai)" cua hang_sodo');
   // SPOTS
-  ok(['dangphay', 'bandatsodo', 'chuabinh', 'nghelo'].every((k) => typeof mod.SPOTS[k] === 'function'), 'SPOTS co dangphay + bandatsodo + chuabinh + nghelo');
+  ok(['dangphay', 'bandatsodo', 'chuabinh', 'nghelo', 'lodat'].every((k) => typeof mod.SPOTS[k] === 'function'), 'SPOTS co dangphay + bandatsodo + chuabinh + nghelo + lodat');
   const W0 = makeWorld();
   const ds = mod.SPOTS.dangphay(W0.city, W0.LAYOUT);
   const lk = W0.LAYOUT.lake;
@@ -295,6 +300,13 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   W0d.city.pois.oqCenter = { x: 590, z: -330 };
   const ns2 = mod.SPOTS.nghelo(W0d.city, W0d.LAYOUT);
   ok(ns2.x === 510 && ns2.z === -270, 'SPOTS.nghelo uu tien city.pois.oqCenter');
+  const ls = mod.SPOTS.lodat(W0.city, W0.LAYOUT);
+  ok(ls.x === 720 && ls.z === 780 && ls.name === 'lô đất ven đô',
+    'SPOTS.lodat = pois/LAYOUT.modern(690,700) lech (30,+80)');
+  const W0e = makeWorld();
+  W0e.city.pois.modern = { x: 700, z: 800 };
+  const ls2 = mod.SPOTS.lodat(W0e.city, W0e.LAYOUT);
+  ok(ls2.x === 730 && ls2.z === 880, 'SPOTS.lodat uu tien city.pois.modern hon LAYOUT');
 }
 
 // ==================================================================
@@ -673,6 +685,93 @@ section('4c. mission 44 — LOSE (hết 150s không nghe được)');
   ok(W.cur.hud(st, W.def, false).bar === 0, 'hud bar = 0 khi thua');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0, 'end() dọn sạch');
+}
+
+section('5. mission 45 — Mất trắng: WIN cứu QUAN (save ch9.saved=quan)');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.lodat(W.city, W.LAYOUT);
+  const st = begin(W, 'ch9_ruin', spot);
+  const P = W.def.params;
+  ok(P.time === 120 && P.reachR === 6 && P.sep === 40 && P.pondR === 24, 'params time/reachR/sep/pondR');
+  ok(spot.x === 720 && spot.z === 780, 'spot lodat = (720,780)');
+  ok(st.time === 120 && st.signTold === false && st.mine.length === 2, 'init: timer 120 + ao ca & quan trong st.mine');
+  ok(st.targets.length === 3 && st.targets.map((t) => t.kind).join(',') === 'quan,xe,lan', '3 diem cuu: quan, xe, lan');
+  ok(st.lot.x === 720 && st.lot.z === 780, 'ao ca dung tai spot gap Béo');
+  const pts = [spot, ...st.targets];
+  let minSep = Infinity;
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+    minSep = Math.min(minSep, Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z));
+  }
+  ok(minSep >= 40, 'cac diem euong nhau >= 40m (thuc te ' + minSep.toFixed(1) + ')');
+  for (const t of st.targets) ok(Math.hypot(t.x - 720, t.z - 780) > 30, 'diem cuu ' + t.kind + ' nam ngoai ao ca');
+  ok(W.props.length === 4, 'NPC Beo + chu quan + Lan + xe (geometry moi => K.addProp)');
+  ok(W.beacons.length === 3 && W.beacons.every((b) => b.color === W.KIT.uiGold), '3 beacon vang tai 3 diem cuu');
+  ok(hasToast(W, 'MỘT CÁI AO CÁ'), 'init toast: lo dat la ao ca + 3 beacon vang');
+  // tới gần ao => lộ biển "SẮP CÓ METRO" một lần
+  driveTo(W, st.lot.x, st.lot.z);
+  ticks(W, 2);
+  ok(st.signTold === true && hasToast(W, 'SẮP CÓ METRO'), 'toi gan ao => toast bien giua ao');
+  ok(hasToast(W, 'Điện thoại reo liên tục'), 'gag dien thoai reo lien tuc');
+  ok(W.result == null, 'chua cham diem cuu nao => chua WIN');
+  // chạm điểm quán => cứu quán, hai điểm còn lại mất trắng
+  const tq = st.targets.find((t) => t.kind === 'quan');
+  driveTo(W, tq.x, tq.z);
+  ticks(W, 1);
+  ok(W.result === 'win', 'cham diem quan nuoc => WIN');
+  ok(W.K.save.ch9 && W.K.save.ch9.saved === 'quan', 'ghi save ch9.saved = "quan"');
+  ok((W.persistCount || 0) >= 1, 'K.persist() sau khi ghi save');
+  ok(hasToast(W, 'CỨU được quán nước!'), 'toast xanh CỨU được quán nước');
+  ok(hasToast(W, 'cái xe, tình bạn với Lan — mất trắng'), 'toast: hai thứ còn lại mất trắng');
+  ok(W.succeedPre && W.succeedPre[0].sp === 'Béo' && W.succeedPre[0].vi.includes('Quán còn nguyên'), 'pre success cua quan (loi Beo)');
+  ok(W.succeedOpts == null, 'mission 45 succeed khong can opts');
+  const h = W.cur.hud(st, W.def, false);
+  ok(h.prog.includes('ao cá') && h.prog.includes('MỘT beacon'), 'hud VI: ao ca + MỘT beacon');
+  const hen = W.cur.hud(st, W.def, true);
+  ok(hen.prog.includes('fish pond') && hen.prog.includes('ONE beacon'), 'hud EN: fish pond + ONE beacon');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0, 'end() sau khi WIN: dọn sạch st.mine');
+}
+
+section('5b. mission 45 — WIN cứu TÌNH BẠN với LAN (ch9.saved=lan, ảnh hưởng ch10)');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.lodat(W.city, W.LAYOUT);
+  const st = begin(W, 'ch9_ruin', spot);
+  const tl = st.targets.find((t) => t.kind === 'lan');
+  driveTo(W, tl.x, tl.z);
+  ticks(W, 1);
+  ok(W.result === 'win' && W.K.save.ch9.saved === 'lan', 'cham Lan => save ch9.saved = "lan"');
+  ok(W.succeedPre[0].sp === 'Lan' && W.succeedPre[0].vi.includes('tình bạn này tụi mình giữ'), 'pre success cua lan (loi Lan)');
+  ok(hasToast(W, 'CỨU được tình bạn với Lan!'), 'toast CỨU được tình bạn với Lan');
+  W.cur.end(st, W.def, W.K);
+}
+
+section('5c. mission 45 — WIN cứu CÁI XE (ch9.saved=xe)');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.lodat(W.city, W.LAYOUT);
+  const st = begin(W, 'ch9_ruin', spot);
+  const tx = st.targets.find((t) => t.kind === 'xe');
+  driveTo(W, tx.x, tx.z);
+  ticks(W, 1);
+  ok(W.result === 'win' && W.K.save.ch9.saved === 'xe', 'cham cai xe => save ch9.saved = "xe"');
+  ok(W.succeedPre[0].sp === 'Béo' && W.succeedPre[0].vi.includes('Cái xe còn nguyên'), 'pre success cua xe (loi Beo)');
+  W.cur.end(st, W.def, W.K);
+}
+
+section('5d. mission 45 — LOSE (hết 120s không cứu được gì: MẤT TRẮNG)');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.lodat(W.city, W.LAYOUT);
+  const st = begin(W, 'ch9_ruin', spot);
+  st.time = 0.15;
+  ticks(W, 3);
+  ok(W.result === 'lose' && st.time === 0, 'hết giờ => LOSE (mất trắng)');
+  ok(W.cur.hud(st, W.def, false).bar === 0, 'hud bar = 0 khi thua');
+  ok(!W.K.save.ch9 || W.K.save.ch9.saved == null, 'thua => khong ghi ch9.saved');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0, 'end() sau khi thua: dọn sạch');
 }
 
 // ==================================================================
