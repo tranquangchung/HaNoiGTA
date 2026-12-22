@@ -1,7 +1,19 @@
 import asyncio, json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *
+# LOI #26: the perf gate must measure ONE fixed scene, not a random one. Several
+# addons place scenery with unseeded Math.random (nails.js shuffles stall spots at
+# init, ambT init, scatter drop offsets), so drawn counts swung run to run
+# (nails drawn 0/0/20/0/20/44 across rounds R1-R6, calls 416..485 vs budget 450).
+# Fix: replace Math.random with a seeded mulberry32 (same generator 33_crowd.js
+# already uses) via addScriptToEvaluateOnNewDocument BEFORE lib.py's rAF-gate
+# script, so it runs before any page script and the whole build is deterministic.
+# Harness-only: game code shipped to players is untouched. Override with SEED=<n>.
+SEED = int(os.environ.get('SEED', '20261222'))
 async def run(g):
+    await g.send('Page.addScriptToEvaluateOnNewDocument', source=(
+        '(()=>{let a=%d>>>0;Math.random=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);'
+        't=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};})();' % SEED))
     await patched(g, os.environ['GAME'])
     await g.js("window.__run=false; ghStart(); while(GH.story.debug.info().phase==='intro'){PILOT.frames(.5);PILOT.tap('Enter')}")
     # pin the measurement point: story spawn (pois.start, fixed in code), camera
