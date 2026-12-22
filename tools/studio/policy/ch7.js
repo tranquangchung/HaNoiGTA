@@ -41,6 +41,24 @@
     pol._slow = pol._slow || 0;
     if (!o.bad && Math.abs(p.s) < 9 && Math.abs(e) > 1.0) pol._slow += 1 / 60; else pol._slow = 0;
     if (pol._slow > 4) { pol._slow = 0; pol._rev = 1.5; P.trace.push('  RACE stuck-rev'); return; }
+    // Blocked recovery: a roadside prop (tree, pole, curb) or an NPC can hold
+    // the bike at ~0 while the nose still points at the beacon, so the heading
+    // error stays small and neither recovery above trips (trace q2r2_31:
+    // pinned 45 s at rank 4 while the rivals rode past). Measure displacement
+    // over a 2.5 s window instead — same idiom as P.drive's stuck check.
+    // BAD play keeps no recovery so careless speed still loses.
+    if (!o.bad && (c.st.cd || 0) <= 0) {
+      pol._sw = pol._sw || 0;
+      if (pol._sx === undefined) { pol._sx = p.x; pol._sz = p.z; }
+      pol._sw += 1 / 60;
+      if (pol._sw > 2.5) {
+        pol._sw = 0;
+        if (Math.hypot(p.x - pol._sx, p.z - pol._sz) < 2) {
+          pol._rev = 1.5; P.trace.push('  RACE blocked-rev'); return;
+        }
+        pol._sx = p.x; pol._sz = p.z;
+      }
+    }
     const max = o.bad ? 6 : 22;
     const v = Math.abs(e) > 1.15 ? Math.min(max, 7) : max;
     P.hold('KeyA', e > 0.1); P.hold('KeyD', e < -0.1);
