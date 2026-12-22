@@ -822,7 +822,9 @@ export function buildCity(THREE, opts = {}) {
     for (let i = 0; i < 5; i++) {
       const c = new THREE.ConeGeometry(0.17, 0.7, 5);
       c.translate((rng() - 0.5) * 0.55, 0.33, (rng() - 0.5) * 0.55);
-      gs.push(c);
+      // lowfx: keep 2 of the 5 cones (50 -> 20 tris/instance, ~2541 instances);
+      // the rng draws stay in the loop so the seed stream is identical
+      if (!opts.lowfx || i < 2) gs.push(c);
     }
     return T.paint(mergeGeometries(gs, false), 0xffffff);
   })();
@@ -2048,6 +2050,12 @@ export function buildCity(THREE, opts = {}) {
     }
     return out.length ? out : null;
   };
+  // lowfx: drop two clutter layers outright and halve the sandbar crop —
+  // awning posts are 7 cm cylinders (awnings read fine without them at street
+  // distance), rooftop tanks and half the crop clumps are distant scenery.
+  // ~103k tris at the perf.py probe point; filtering happens AFTER the district
+  // builders ran, so the rng stream is untouched. Disclosed in BAO_CAO_Q4.md.
+  const keepLI = (list, thin) => (!opts.lowfx ? list : thin ? list.filter((_, i) => (i & 1) === 0) : []);
   const insts = [
     mkInst('facade', facadeGeo, facadeMat, LI.facade),
     mkInst('band', T.unitBox, T.vmatLit, LI.band),
@@ -2069,14 +2077,14 @@ export function buildCity(THREE, opts = {}) {
     mkInst('willC', treeGeo.wCan, T.vmat, LI.willC),
     mkInst('roofC', roofGeo, roofCMat, LI.roofC),
     mkInst('roofT', roofGeo, T.vmat, LI.roofT),
-    mkInst('tank', T.unitCyl, tankMat, LI.tank),
+    mkInst('tank', T.unitCyl, tankMat, keepLI(LI.tank)),
     mkInst('shop', T.unitBox, shopMat, LI.shop),
     mkInst('goods', T.unitBox, goodsMat, LI.goods),
-    mkInst('awPost', T.unitCyl, awPostMat, LI.awPost),
+    mkInst('awPost', T.unitCyl, awPostMat, keepLI(LI.awPost)),
     mkInst('kapokT', kapokTrunkGeo, T.vmat, LI.kapokT),
     mkInst('kapokF', kapokFoliGeo, leafMat, LI.kapokF),
     mkInst('rpost', T.unitCyl, T.vmat, LI.rpost),
-    mkInst('crop', cropGeo, T.vmat, LI.crop),
+    mkInst('crop', cropGeo, T.vmat, keepLI(LI.crop, true)),
   ];
   // rusted steel (Long Bien truss, rails): CC0 rusty_metal_sheet PBR
   const rustMat = new THREE.MeshStandardMaterial({

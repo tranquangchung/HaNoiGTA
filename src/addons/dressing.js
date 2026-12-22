@@ -181,7 +181,7 @@ export function create(ctx) {
   const _ax = new THREE.Vector3(1, 0, 0), _d = new THREE.Vector3();
   function layer(name, geo, mat, o = {}) {
     const L = { name, geo, mat, radius: o.radius || 120, color: !!o.color, uv: !!o.uv, points: !!o.points,
-      cast: !!o.cast, mirror: !!o.mirror, nightOnly: !!o.nightOnly, ground: !!o.ground,
+      cast: !!o.cast, mirror: !!o.mirror, nightOnly: !!o.nightOnly, ground: !!o.ground, dens: o.dens || 1,
       m: [], c: [], u: [], k: [], r: [], mesh: null, n: 0, vis: 0 };
     layers.push(L);
     return L;
@@ -284,7 +284,7 @@ export function create(ctx) {
     const rc = Math.ceil(L.radius / CS) + 1;
     const ccx = Math.floor((px - GX0) / CS), ccz = Math.floor((pz - GZ0) / CS);
     const lim = (L.radius + CS * 0.75) * (L.radius + CS * 0.75);
-    const st = L.stride, D = L.dst.array, M = L.M, R = L.R;
+    const st = L.stride, D = L.dst.array, M = L.M, R = L.R, dd = dens * L.dens;
     const DC = L.dstC ? L.dstC.array : null, DU = L.dstU ? L.dstU.array : null;
     let n = 0;
     for (let cz = ccz - rc; cz <= ccz + rc; cz++) {
@@ -295,7 +295,7 @@ export function create(ctx) {
         if (mx * mx + mz * mz > lim) continue;
         const c = cz * NCX + cx;
         for (let i = L.start[c], e = L.start[c + 1]; i < e; i++) {
-          if (R[i] >= dens) continue;
+          if (R[i] >= dd) continue;
           const so = i * st, d = n * st;
           for (let q = 0; q < st; q++) D[d + q] = M[so + q];
           if (DC) { DC[n * 3] = L.C[i * 3]; DC[n * 3 + 1] = L.C[i * 3 + 1]; DC[n * 3 + 2] = L.C[i * 3 + 2]; }
@@ -595,14 +595,21 @@ export function create(ctx) {
   // ===================== layers =====================
   const L_cable = layer('cable', cableGeo, matCable, { radius: 150 });
   const L_knot = layer('knot', knotGeo, matV, { radius: 130 });
-  const L_bike = layer('scooter', scooterGeo, matV, { radius: 140, color: true, ground: true });
-  const L_helm = layer('helmet', helmetGeo, matPlastic, { radius: 80, color: true });
+  // parked scooters are the single heaviest dressing layer (~208k tris at the
+  // perf.py probe point, 537 inst x 388): under lowfx the rank threshold drops
+  // to 0.5*0.32=0.16, keeping ~1/5 of the rows (the kerb rows at rankBase 0.2
+  // thin out first) — disclosed in BAO_CAO_Q4.md. Helmets carry their bike's
+  // rank, so both layers clear the same threshold together — a helmet never
+  // outlives its bike.
+  const BIKE_DENS = ctx.lowfx ? 0.32 : 1;
+  const L_bike = layer('scooter', scooterGeo, matV, { radius: 140, color: true, ground: true, dens: BIKE_DENS });
+  const L_helm = layer('helmet', helmetGeo, matPlastic, { radius: 80, color: true, dens: BIKE_DENS });
   const L_stool = layer('stool', stoolGeo, matPlastic, { radius: 100, color: true, ground: true });
   const L_table = layer('table', tableGeo, matPlastic, { radius: 100, color: true, ground: true });
   const L_qg = layer('quanggánh', qgGeo, matV, { radius: 110, ground: true });
   const L_cart = layer('cart', cartGeo, matV, { radius: 130, color: true, ground: true });
   const L_plant = layer('plant', plantGeo, matV, { radius: 90, color: true, ground: true });
-  const L_ac = layer('ac', acGeo, matV, { radius: 120 });
+  const L_ac = layer('ac', acGeo, matV, { radius: 120, dens: ctx.lowfx ? 0.5 : 1 });
   const L_laundry = layer('laundry', laundryGeo, matV, { radius: 110, color: true });
   const L_shut = layer('shutter', shutterGeo, matShutter, { radius: 120, color: true });
   const L_sign = layer('sign', signGeo, matSign, { radius: 180, uv: true });
@@ -671,12 +678,21 @@ export function create(ctx) {
     }
     o.visible = false;
   });
-  function addHelmet(x, z, ry) {
+  // rank ties the helmet's survival to its bike's (same threshold -> they appear
+  // and disappear together, no floating helmets when a layer thins)
+  function addHelmet(x, z, ry, rank) {
     const onSeat = r01() < 0.7;
     const lx = onSeat ? 0 : (r01() < 0.5 ? -0.29 : 0.29), ly = onSeat ? 1.08 : 1.3, lz = onSeat ? -0.3 + (r01() - 0.5) * 0.2 : 0.5;
     const c = Math.cos(ry), s = Math.sin(ry);
-    addT(L_helm, x + lx * c + lz * s, ly, z - lx * s + lz * c, ry + r01() * TAU, 1, 1, 1, pick(HELM_COLS), null,
-      onSeat ? (r01() - 0.5) * 0.4 : 0.5, 0);
+    // draw order matches the pre-tie build exactly (ry, colour, tilt, then the
+    // rank draw pushM used to make) so the rng stream — and every later
+    // placement in the world — is byte-identical; the drawn value is used only
+    // when no rank is given
+    const ry2 = ry + r01() * TAU;
+    const col = pick(HELM_COLS);
+    const rx = onSeat ? (r01() - 0.5) * 0.4 : 0.5;
+    const hr = rng();
+    addT(L_helm, x + lx * c + lz * s, ly, z - lx * s + lz * c, ry2, 1, 1, 1, col, rank == null ? hr : rank, rx, 0);
   }
   // a row of parked bikes from (x0,z0) along the unit direction (dx,dz); bikes side by side
   // perpendicular=false -> bike axis along the row (parallel parking at the kerb)
@@ -689,7 +705,7 @@ export function create(ctx) {
     solid.push(['bike', x, z, 0.30, 0.80, ry, 1.1]);
     addT(L_bike, x, 0.03, z, ry, 1, 1, 1, col, rank, 0, (r01() - 0.5) * 0.06);
     logG(L_bike, x + ex, z + ez, 0.36); logG(L_bike, x - ex, z - ez, 0.36);
-    if (r01() < 0.32) addHelmet(x, z, ry);
+    if (r01() < 0.32) addHelmet(x, z, ry, rank);
     return true;
   }
   // a row of bikes standing side by side along (dx,dz), each perpendicular to the row
