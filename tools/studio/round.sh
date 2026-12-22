@@ -1,6 +1,6 @@
 #!/bin/bash
 # round.sh <out-dir> [jobs]: one full QA round. Exit 0 only if every check is clean.
-# Checks: unit smokes, real-map test, syntax, blocked roads, rendering budget, chaos, and every story mission won by the autopilot — through the real frame() loop (fmode.js, 60/144 Hz) with the orientation/tilt scan (LOI #35).
+# Checks: unit smokes, real-map test, syntax, blocked roads, rendering budget, chaos, and every story mission won by the autopilot — through the real frame() loop (fmode.js, 60/144 Hz) with the orientation/tilt scan (LOI #35). Cuối vòng: đóng gói bản phát hành từ HEAD (build.sh) rồi spot-check chính bản đó — mỗi chương 1 nhiệm vụ + spin 30/60/144 Hz, serve từ dist bằng serve_test.py.
 cd "$(dirname "$0")/../.." || exit 1
 O=$1; J=${2:-12}; mkdir -p "$O/m"; rm -f "$O"/*.log "$O"/m/*; export O; bad=0
 note(){ echo "$1"; echo "$1" >> "$O/summary.log"; }
@@ -29,4 +29,32 @@ won=0; for i in $ids; do f="$O/m/$i.txt"; r=$(grep -oE '"r":"[A-Z]+"' "$f" | tai
   grep -q 'FAIL orient' "$f" && { note "FAIL orient $i: $(grep -m1 'FAIL orient' "$f" | cut -c1-200)"; bad=1; }
   if grep -qE '^(EXC|error|HTTP)|JSERR' "$f"; then note "FAIL console $i: $(grep -m1 -E '^(EXC|error|HTTP)|JSERR' "$f" | cut -c1-200)"; bad=1; fi
 done
+# ---- Q1C: đóng gói bản phát hành từ HEAD rồi spot-check trên chính bản đóng gói ----
+rm -rf "$O/dist" "$O/dm" "$O/dshots"; mkdir -p "$O/dist" "$O/dm"
+if bash tools/release/build.sh "$O/dist" > "$O/build.log" 2>&1; then
+  python3 tools/release/serve_test.py "$O/dist" . 0 > "$O/dist-server.log" 2>&1 &
+  SPID=$!; sleep 1
+  GURL=$(sed -n 's/^GAME=//p' "$O/dist-server.log" | head -1); export GURL
+  if [ -z "$GURL" ]; then kill $SPID 2>/dev/null; note "FAIL dist: serve_test không in dòng GAME"; bad=1; else
+    dids=$(node --no-warnings --experimental-loader ./tools/three_loader.mjs --input-type=module -e "import('./src/addons/story_data.js').then(m=>console.log(m.CHAPTERS.map(c=>c.missions[0].id).join('\n')))" 2>/dev/null)
+    dn=$(echo "$dids" | wc -l); [ "$dn" = 10 ] || { note "FAIL dist: mong 10 chương, thấy $dn"; bad=1; }
+    oned(){ GAME=$GURL MID=$1 WALL=150 TRACE=60 OUT=$O/dshots timeout 230 python3 tools/studio/play.py tools/studio/mission.py > "$O/dm/$1.txt" 2>&1; }; export -f oned
+    echo "$dids" | xargs -P "$J" -I{} bash -c 'oned {}'
+    dwon=0; for i in $dids; do f="$O/dm/$i.txt"; r=$(grep -oE '"r":"[A-Z]+"' "$f" | tail -1 | cut -d'"' -f4)
+      for try in 2 3; do [ "$r" = WON ] && break; oned "$i"; r=$(grep -oE '"r":"[A-Z]+"' "$f" | tail -1 | cut -d'"' -f4); note "retry dist $i #$try -> $r"; done
+      [ "$r" = WON ] && dwon=$((dwon+1)) || { note "FAIL dist mission $i: ${r:-no result}"; bad=1; }
+      grep -q 'BLANK VIEW' "$f" && { note "FAIL dist blank $i"; bad=1; }
+      grep -q 'FAIL orient' "$f" && { note "FAIL dist orient $i: $(grep -m1 'FAIL orient' "$f" | cut -c1-200)"; bad=1; }
+      if grep -qE '^(EXC|error|HTTP)|JSERR' "$f"; then note "FAIL dist console $i: $(grep -m1 -E '^(EXC|error|HTTP)|JSERR' "$f" | cut -c1-200)"; bad=1; fi
+    done
+    spids=""
+    for h in 30 60 144; do (HZ=$h GAME=$GURL OUT=$O/dspin$h timeout 180 python3 tools/studio/play.py tools/studio/spin.py > "$O/dspin$h.log" 2>&1) & spids="$spids $!"; done
+    wait $spids
+    for h in 30 60 144; do grep -q "PASS spin" "$O/dspin$h.log" || { note "FAIL dist spin ${h}Hz"; bad=1; }; done
+    note "dist won $dwon/$dn mission + spin 30/60/144 trên build $(sed -n 's/^BUILD_OK .*commit=\([0-9a-f]*\).*/\1/p' "$O/build.log")"
+    kill $SPID 2>/dev/null
+  fi
+else
+  note "FAIL build: $(tail -1 "$O/build.log")"; bad=1
+fi
 note "missions won $won/$n, perf calls=$calls tris=${tris}M"; [ $bad = 0 ] && note "ROUND CLEAN" || note "ROUND DIRTY"; exit $bad
