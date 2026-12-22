@@ -101,7 +101,7 @@ function makeWorld(opts = {}) {
   };
   const player = {
     group: new Group(),
-    state: { x: opts.px ?? -168.7, z: opts.pz ?? -515.1, heading: 0, speed: opts.vspeed ?? 0, onFoot: !!opts.onFoot, vehicle: opts.noVeh ? null : veh, dead: false },
+    state: { x: opts.px ?? -168.7, z: opts.pz ?? -515.1, heading: 0, speed: opts.vspeed ?? 0, onFoot: !!opts.onFoot, vehicle: opts.noVeh ? null : veh, dead: false, money: opts.money ?? 0 },
   };
   const ctx = { THREE: FakeTHREE, scene, city, player, state: { paused: false, lang: 'vi', impact: null } };
   if (opts.hud) ctx.hud = { layers: [], addMapLayer(fn) { this.layers.push(fn); } };
@@ -222,6 +222,11 @@ const WANT = [
     giverName: 'Tùng Bốc Đầu', spot: 'hoytay',
     joke: 'Minh thắng. Tùng đòi đua lại. Lại thắng. "Mày ăn gì sáng nay?" — "Nửa ổ bánh mì."',
   },
+  {
+    id: 'ch7m32', num: 32, title: 'Ván cược mũ bảo hiểm', type: 'ch7_bet', reward: 100000,
+    giverName: 'Tùng Bốc Đầu', spot: 'hoytay',
+    joke: 'Tùng thua mà vẫn đòi đua lại. "Mai không?" — "Mai. Để tao mua mũ mới trước."',
+  },
 ];
 
 // ==================================================================
@@ -254,6 +259,9 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   });
   const m31 = C.missions.find((m) => m.num === 31);
   ok(!m31.hoso && !m31.hosoVi && !m31.hosoEn, 'm31: khong dat def.hoso — tu ghi so loai "streetrace" trong code');
+  const m32 = C.missions.find((m) => m.num === 32);
+  ok(!!m32 && !m32.hoso && !m32.hosoVi && !m32.hosoEn, 'm32: khong dat def.hoso — tu ghi so loai "streetrace" trong code');
+  ok(!!m32 && m32.params.betMoney === 60000 && m32.params.bikeFee === 150000, 'm32 params: betMoney 60k + bikeFee 150k');
   // SPOTS.hoytay
   ok(typeof mod.SPOTS.hoytay === 'function', 'SPOTS.hoytay la ham');
   const W0 = makeWorld();
@@ -391,7 +399,127 @@ section('4. mission 31 — roi xe giua duong: van bi nhac, cuoc dua van chay, du
 }
 
 // ==================================================================
-section('5. tai nguyen chung: shared geometry khong bi dispose');
+section('5. mission 32 — chon cuoc: phase bet, 3 lua chon, pick => đua 1 vs Tung');
+{
+  const W = makeWorld({ money: 200000 });
+  const spot = mod.SPOTS.hoytay(W.city, W.LAYOUT);
+  const st = begin(W, 'ch7_bet', spot);
+  ok(st.phase === 'bet' && !st.cps, 'init => phase bet, chua co duong đua');
+  const hudB = W.cur.hud(st, W.def, false);
+  ok(hudB.prog.includes('Chọn mức cược') && hudB.bar === -1, 'hud luc cho cuoc: "Chọn mức cược..." bar -1');
+  ticks(W, 5);
+  ok(W.result === null && st.phase === 'bet', 'chua chon cuoc => tick dung, khong the thang/thua');
+  ok(W.talks.length === 1 && W.talks[0].o.choices && W.talks[0].o.choices.length === 3, 'init mo hoi thoai 3 lua chon cuoc');
+  const cv = W.talks[0].o.choices.map((c) => c.vi);
+  ok(cv[0].includes('mũ bảo hiểm') && cv[1].includes('150k') && cv[2].includes('60k'),
+    '3 muc cuoc: mũ / xe (chuộc 150k) / 60k tien (thuc te: ' + cv.join(' | ') + ')');
+  closeTalk(W, 0);
+  ok(st.bet === 0 && st.phase === 'count', 'pick mũ => bet=0, phase count');
+  ok(st.rivals.length === 1 && st.rivals[0].name === 'Tùng Bốc Đầu', 'chi 1 doi thu: Tung Boc Dau');
+  ok(st.cps && st.cps.length === 24, 'cuoc xong => circuit 24 moc tu duong ring');
+  ok(W.props.length === 1 && W.props[0].userData.raceRival, '1 xe doi thu duoc addProp');
+  ok(raceStart(W), 'het cd => phase race');
+  ok(W.result === null, 'chua ai ve truoc khi nguoi choi dong yen');
+  W.cur.end(st, W.def, W.K);
+}
+
+// ==================================================================
+section('6. mission 32 — WIN: succeed, def nguyen ban, hoso streetrace, khong mat tien');
+{
+  const W = makeWorld({ money: 200000 });
+  const spot = mod.SPOTS.hoytay(W.city, W.LAYOUT);
+  const st = begin(W, 'ch7_bet', spot);
+  closeTalk(W, 2); // cược 60k
+  ok(raceStart(W), 'vao phase race');
+  const N = st.cps.length;
+  for (let i = 1; i <= N; i++) {
+    const c = st.cps[i % N];
+    driveTo(W, c.x, c.z, 20);
+    W.cur.tick(0.1, st, W.def, W.K);
+    if (W.result) break;
+  }
+  ok(W.result === 'win', 've nhat => WIN (thang cuoc)');
+  ok(Array.isArray(W.succeedPre), 'succeed pre = []');
+  ok(W.hoso && W.hoso.length === 1 && W.hoso[0].kind === 'streetrace' && W.hoso[0].vi.includes('thắng'),
+    'hoso 1 lan loai streetrace, noi dung THANG');
+  ok(W.money === undefined, 'thang cuoc: khong mat tien (addMoney khong duoc goi)');
+  ok(!W.K.save.ch7, 'thang cuoc: khong ghi co save ch7');
+  ok(W.def.joke === WANT[1].joke, 'thang cuoc: def.joke nguyen ban (khong bi doi)');
+  W.cur.end(st, W.def, W.K);
+  ok(st.rivals.length === 0, 'end() sach');
+}
+
+// ==================================================================
+section('7. mission 32 — LOSE ca 3 muc cuoc: VẪN win, mat dung thu cuoc, clamp tien, def doi theo');
+{
+  const Ws = makeWorld();
+  const spot = mod.SPOTS.hoytay(Ws.city, Ws.LAYOUT);
+  function loseRun(money, pick) {
+    const W = makeWorld({ money });
+    const st = begin(W, 'ch7_bet', spot);
+    closeTalk(W, pick);
+    raceStart(W);
+    ticks(W, 2600); // ~260s: du de Tung (<= 21.6 m/s, vong ~2545m) ve nhat
+    return { W, st };
+  }
+  // (a) thua cuoc mũ — thoại verbatim theo KICH_BAN_50
+  {
+    const { W, st } = loseRun(200000, 0);
+    ok(W.result === 'win', 'thua cuoc MU => van WIN (nhiem vu luon hoan thanh)');
+    ok(W.K.save.ch7 && W.K.save.ch7.lostHelmet === true, 'save: lostHelmet');
+    ok(W.money === undefined, 'thua mu: khong tru tien');
+    ok(W.def.joke === 'Minh thua cái mũ. Cái mũ là của Lan.', 'joke verbatim KICH_BAN: "Minh thua cái mũ. Cái mũ là của Lan."');
+    ok(W.def.captions[0].text === 'Mất mũ bảo hiểm. Không sao, mai mua mũ mới. (mũ của Lan)', 'caption verbatim KICH_BAN (mũ của Lan)');
+    ok(W.hoso && W.hoso.length === 1 && W.hoso[0].kind === 'streetrace' && W.hoso[0].vi.includes('thua'),
+      'hoso 1 lan streetrace, noi dung THUA');
+    ok(st.lost === true, 'st.lost = true');
+    W.cur.end(st, W.def, W.K);
+  }
+  // (b) thua cuoc xe — Tùng giữ hộ, chuộc 150k
+  {
+    const { W, st } = loseRun(200000, 1);
+    ok(W.result === 'win', 'thua cuoc XE => van WIN');
+    ok(W.K.save.ch7.lostBike === true, 'save: lostBike');
+    ok(W.money === -150000, 'thua xe: mat dung 150k (thuc te ' + W.money + ')');
+    ok(hasToast(W, 'giữ hộ'), 'pick xe => toast "Tùng giữ hộ cái xe..."');
+    ok(W.def.joke.includes('150k') && W.def.joke.includes('chuộc'), 'joke ban thua xe noi toi chuộc 150k');
+    W.cur.end(st, W.def, W.K);
+  }
+  // (c) thua cuoc tien — du tien
+  {
+    const { W, st } = loseRun(200000, 2);
+    ok(W.result === 'win', 'thua cuoc TIEN => van WIN');
+    ok(W.K.save.ch7.lostMoney === true, 'save: lostMoney');
+    ok(W.money === -60000, 'thua tien: mat dung 60k (thuc te ' + W.money + ')');
+    ok(W.def.joke.includes('60k'), 'joke ban thua tien');
+    W.cur.end(st, W.def, W.K);
+  }
+  // (d) thua cuoc tien — khong du tien => clamp theo so du
+  {
+    const { W } = loseRun(30000, 2);
+    ok(W.money === -30000, 'chi co 30k => chi mat 30k (clamp, khong duoc am tai chinh): ' + W.money);
+    ok(W.K.save.ch7.lostMoney === true, 'save van danh dau da cuoc');
+    W.cur.end(W.st, W.def, W.K);
+  }
+  // (e) thua cuoc tien — 0 dong => khong goi addMoney
+  {
+    const { W } = loseRun(0, 2);
+    ok(W.money === undefined, '0 dong => khong goi addMoney (khong co gi de mat)');
+    W.cur.end(W.st, W.def, W.K);
+  }
+  // (f) init ke sau khi thua => def duoc tra ve nguyen ban (M32_ORIG)
+  {
+    const W = makeWorld();
+    begin(W, 'ch7_bet', spot);
+    ok(W.def.joke === WANT[1].joke, 'init sau khi thua: def.joke duoc tra ve nguyen ban');
+    ok(W.def.captions[0].text.includes('Thắng ván cược'), 'init sau khi thua: captions ve ban nguyen ban');
+    ok(W.def.success[0].vi.includes('Thắng ván cược'), 'init sau khi thua: success ve ban nguyen ban');
+    W.cur.end(W.st, W.def, W.K);
+  }
+}
+
+// ==================================================================
+section('8. tai nguyen chung: shared geometry khong bi dispose');
 {
   const badG = ALL_GEO.filter((g) => g.disposed > 0);
   const badM = ALL_MAT.filter((m) => m.disposed > 0);

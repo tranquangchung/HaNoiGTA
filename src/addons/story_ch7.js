@@ -302,6 +302,163 @@ function endTayRace(st, def, K) {
   st.rivals = [];
 }
 
+// ==================================================================
+// 32. VÁN CƯỢC MŨ BẢO HIỂM — chọn cược (mũ/xe/tiền) rồi đua riêng Tùng.
+// Thắng hay thua cược VẪN hoàn thành nhiệm vụ (Q2.md); thua là mất đúng thứ đã cược.
+// Không lấy xe thật của người chơi:bet xe = Tùng "giữ hộ", thua thì chuộc 150k (clamp
+// theo tiền đang có). Cờ lưu trong K.save.ch7 (lostHelmet/lostBike/lostMoney).
+// Thua cược => đổi def.success/joke/captions sang bản thua TRƯỚC khi K.succeed: khung
+// đọc def tại thời điểm succeed NHƯNG cleanupMission() (=> end()) chạy TRƯỚC khi đọc
+// (story.js:967-1006) nên end() KHÔNG được trả def về bản gốc — init của lượt chơi kế
+// mới trả (M32_ORIG chụp bản nguyên bản ở lần init đầu).
+// ==================================================================
+let M32_ORIG = null; // bản nguyên bản def.success/joke/captions của nhiệm vụ 32
+
+function betLossText(st, def) {
+  const P = def.params;
+  if (st.bet === 1) { // xe — giữ hộ, chuộc
+    return {
+      success: [{ sp: '', vi: 'Thua ván cược. Cái xe bị Tùng "giữ hộ" tới sáng, sáng ra đòi ' + Math.round(P.bikeFee / 1000) + 'k tiền chuộc.' }],
+      joke: 'Minh thua cái xe. Tùng đi xe mất, gửi lại tin nhắn: "' + Math.round(P.bikeFee / 1000) + 'k chuộc, trả ngay đấy."',
+      captions: [
+        CAP('Thua cược, mất xe. Tùng giữ hộ một đêm, chuộc ' + Math.round(P.bikeFee / 1000) + 'k.', '@tung_bocdau', 'xe đẹp, giữ hộ đúng giá'),
+        CAP('Hôm nay đi taxi. Lý do: cái xe đang bị giữ làm tin.', '@anhPhong_CSKV', '📒'),
+        CAP('Cược gì được nấy. Tôi cược cái xe, mất cái xe.', '@lan_shop', 'sao không cược cái mũ'),
+      ],
+    };
+  }
+  if (st.bet === 2) { // tiền
+    return {
+      success: [{ sp: '', vi: 'Thua ván cược. ' + Math.round(P.betMoney / 1000) + 'k tiền độ xe bay mất — Tùng đếm ngay bên Hồ Tây.' }],
+      joke: 'Minh thua ' + Math.round(P.betMoney / 1000) + 'k. "Đua lại mai không?" — "Có, nhưng thôi không cược tiền nữa."',
+      captions: [
+        CAP('Thua ' + Math.round(P.betMoney / 1000) + 'k ngay Hồ Tây. Sòng bạc ngoài trời không hoàn tiền.', '@tung_bocdau', 'cảm ơn tài trợ'),
+        CAP('Tiền độ xe bay mất. Xe vẫn Led 7 màu — đỡ được một phần.', '@dien_luc_HN', 'coi like'),
+        CAP('Hôm nay đi bộ. Lý do: thể thao, và vì mất ' + Math.round(P.betMoney / 1000) + 'k.', '@anhPhong_CSKV', '📒'),
+      ],
+    };
+  }
+  // mũ — verbatim theo KICH_BAN_50 (mũ của Lan)
+  return {
+    success: [{ sp: '', vi: 'Thua ván cược. Cái mũ đi luôn — sòng bạc Hồ Tây không nói điêu.' }],
+    joke: 'Minh thua cái mũ. Cái mũ là của Lan.',
+    captions: [
+      CAP('Mất mũ bảo hiểm. Không sao, mai mua mũ mới. (mũ của Lan)', '@lan_shop', 'MŨ CỦA EM ĐÂU 😡'),
+      CAP('Thắng không kiêu, thua thì... mượn mũ.', '@tung_bocdau', 'mũ đẹp, cảm ơn'),
+      CAP('Hôm nay đi không mũ. Lý do: thể thao.', '@anhPhong_CSKV', '👀'),
+    ],
+  };
+}
+function resolveBetLoss(st, def, K) {
+  st.lost = true;
+  const ch7 = (K.save.ch7 = K.save.ch7 || {});
+  const ps = K.ctx.player && K.ctx.player.state;
+  const money = ps && typeof ps.money === 'number' ? ps.money : 0;
+  const P = def.params;
+  if (st.bet === 1) {
+    ch7.lostBike = true;
+    const fee = Math.min(P.bikeFee, Math.max(0, money));
+    if (fee > 0) K.addMoney(-fee);
+    st.fee = fee;
+  } else if (st.bet === 2) {
+    ch7.lostMoney = true;
+    const amt = Math.min(P.betMoney, Math.max(0, money));
+    if (amt > 0) K.addMoney(-amt);
+    st.paid = amt;
+  } else {
+    ch7.lostHelmet = true;
+  }
+  K.persist();
+  // Đổi thoại kết + caption sang bản thua để khung đọc tại lúc succeed
+  const L = betLossText(st, def);
+  def.success = L.success;
+  def.joke = L.joke;
+  def.captions = L.captions;
+}
+function finishBet(won, st, def, K) {
+  st.phase = 'done';
+  st.rank = raceRank(st);
+  st.dLast = nextCpD(st, st.me);
+  if (!won) resolveBetLoss(st, def, K);
+  if (won) {
+    K.hoso('Ván cược Hồ Tây — thắng Tùng Bốc Đầu, giữ nguyên phần đã cược',
+      'West Lake bet race — beat Tung Boc Dau, stake kept', 'streetrace');
+  } else {
+    K.hoso('Ván cược Hồ Tây — thua, mất đúng thứ đã cược',
+      'West Lake bet race — lost, paid exactly the stake', 'streetrace');
+  }
+  K.succeed([]);
+}
+function initBet(st, def, spot, K) {
+  if (!M32_ORIG) M32_ORIG = { s: def.success, j: def.joke, c: def.captions };
+  def.success = M32_ORIG.s;
+  def.joke = M32_ORIG.j;
+  def.captions = M32_ORIG.c;
+  st.mine = [];
+  st.bet = -1;
+  st.lost = false;
+  st.phase = 'bet';
+  K.talk([
+    { sp: 'Tùng', vi: 'Minh! Đua mà không cược thì chán. Hôm nay tao chuẩn bị sẵn mức cược rồi.' },
+    { sp: 'Tùng', vi: 'Mày chọn đi. Cái nào cũng được. Thắng thì mày lấy của tao. Thua thì... mất đúng cái mày đã cược.' },
+    { sp: 'Minh', vi: 'Cược thì cược. Nhưng để coi xe tối nay của em ra sao.' },
+  ], {
+    choices: [
+      { vi: 'Cược cái mũ bảo hiểm' },
+      { vi: 'Cược cái xe — Tùng giữ hộ, thua chuộc 150k' },
+      { vi: 'Cược 60k tiền độ xe' },
+    ],
+    onPick: (c, i) => {
+      if (st.phase !== 'bet') return; // callback cũ, bỏ qua
+      st.bet = i;
+      st.phase = 'count';
+      raceSetup(K, st, spot, {
+        params: def.params,
+        names: ['Tùng Bốc Đầu'],
+        colors: [0x3d6a96],
+      });
+      RACE_MAP = { rivals: st.rivals.map((r) => ({ x: r.x, z: r.z, name: r.name })) };
+      if (i === 1) K.toast('Tùng giữ hộ cái xe — thắng thì trả, thua thì chuộc 150k', 'Tung holds the bike — win it back, or pay 150k', '#ffd166');
+    },
+  });
+}
+function tickBet(h, st, def, K) {
+  if (st.phase === 'bet' || st.phase === 'done') return; // chờ chọn cược / đã chốt
+  if (K.ctx.state && K.ctx.state.paused) return;
+  if (st.phase === 'count') {
+    st.cd -= h;
+    if (st.cd <= 0) { st.phase = 'race'; K.toast('Xuất phát!', 'GO!', '#8aff6a'); }
+    return;
+  }
+  if (st.phase !== 'race') return;
+  // Rời xe giữa chừng: chỉ nhắc — cuộc đua vẫn chạy, đứng yên là thua cược thật.
+  rideNag(K, st, h, 'Đua cược — phải ngồi trên xe đã!', 'Bet race — get on the scooter!');
+  const pKey = st.me.lap * 1000 + st.me.cp;
+  let rivalDone = null;
+  for (const r of st.rivals) {
+    if (rivalStep(K, st, r, h, pKey) && !rivalDone) rivalDone = r;
+  }
+  syncRaceMap(st);
+  if (ridingOf(K)) {
+    st.me.x = K.px(); st.me.z = K.pz();
+    if (hitCp(st.me, st.cps, st.cpR)) st.me.lap++;
+    raceBeacon(K, st);
+    if (st.me.lap > st.laps) { finishBet(true, st, def, K); return; }
+  }
+  st.rank = raceRank(st);
+  st.dLast = nextCpD(st, st.me);
+  if (rivalDone) { finishBet(false, st, def, K); return; }
+}
+function hudBet(st, def, en) {
+  if (!st.cps) {
+    return {
+      prog: en ? 'Choose your stake with Tung...' : 'Chọn mức cược với Tùng...',
+      bar: -1,
+    };
+  }
+  return hudTayRace(st, def, en);
+}
+
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {
   // Hồ Tây — bờ đông, điểm hẹn của mấy tay đua (frame snap về node đường gần nhất).
@@ -316,6 +473,7 @@ export const SPOTS = {
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
   ch7_tayrace: { init: initTayRace, tick: tickTayRace, hud: hudTayRace, key: () => false, end: endTayRace },
+  ch7_bet: { init: initBet, tick: tickBet, hud: hudBet, key: () => false, end: endTayRace },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -352,6 +510,34 @@ export const CHAPTER = {
         CAP('Hôm nay gáy Tùng Bốc Đầu 2 lần 🐓', '@hoi_hotay', 'lần đầu thấy Tùng bị gáy'),
         CAP('Bí quyết thắng đua: nửa ổ bánh mì.', '@tung_bocdau', 'mai tao ăn cả ổ'),
         CAP('Hồ Tây đêm nay đẹp lắm. Nhất là lúc tôi về nhất.', '@anhPhong_CSKV', 'đua đêm 📒'),
+      ],
+    },
+    {
+      id: 'ch7m32', num: 32, title: 'Ván cược mũ bảo hiểm', type: 'ch7_bet', reward: 100000,
+      giver: {
+        name: 'Tùng Bốc Đầu', short: 'Tùng',
+        where: { vi: 'Hồ Tây, bờ đông — sòng cược của mấy tay đua', en: 'West Lake, east shore — the racers betting spot' },
+        spot: 'hoytay',
+        objVi: 'Tìm Tùng Bốc Đầu — Hồ Tây (Q để nói chuyện)',
+        objEn: 'Find Tung Boc Dau — West Lake (Q to talk)',
+      },
+      intro: [
+        { sp: 'Tùng', vi: 'Minh! Đêm nay đua không cược thì chán. Tao ngồi chờ mày cả tiếng rồi đấy.' },
+        { sp: 'Tùng', vi: 'Ván này đàng hoàng: một vòng Hồ Tây, chỉ hai đứa mình. Mất là mất thật, thắng là thắng thật.' },
+        { sp: 'Minh', vi: 'Em không sợ. Nhưng nói trước: xe tối nay của em đặc biệt khỏe.' },
+      ],
+      objective: {
+        vi: 'Chọn mức cược với Tùng (1: mũ bảo hiểm — của Lan đấy; 2: cái xe, Tùng giữ hộ, thua chuộc 150k; 3: 60k tiền độ xe), rồi đua một vòng Hồ Tây chỉ với Tùng. Thắng hay thua cược đều hoàn thành nhiệm vụ — nhưng thua là mất đúng thứ đã cược. Phải đang ngồi trên xe thì tiến độ mới tính; để Tùng cán đích trước là thua cược.',
+        en: 'Pick a stake with Tung (1: helmet — it is Lan\'s; 2: the bike, Tung holds it, 150k redemption fee if you lose; 3: 60k tuning money), then race one lap of West Lake against Tung alone. You finish the mission win or lose — but losing costs exactly the stake. Progress only counts while riding; let Tung finish first = bet lost.',
+      },
+      params: { laps: 1, cpR: 14, baseSpd: 18, skills: [1.0], cd: 3.2, betMoney: 60000, bikeFee: 150000 },
+      success: [{ sp: '', vi: 'Thắng ván cược Hồ Tây. Tùng sòng phẳng trả đủ — sòng ngoài trời không nói điêu.' }],
+      fail: [{ sp: '', vi: 'Có chuyện ngoài dự tính với cuộc đua. Tùng: "Thôi, mai đua lại." Thử lại — giữ ga đều, đừng để Tùng vượt!' }],
+      joke: 'Tùng thua mà vẫn đòi đua lại. "Mai không?" — "Mai. Để tao mua mũ mới trước."',
+      captions: [
+        CAP('Thắng ván cược Hồ Tây. Cược xong sòng phẳng, không ăn gian.', '@hoi_hotay', 'Tùng đòi đấu lại'),
+        CAP('Nhìn mặt Tùng lúc thấy Minh cán đích trước.', '@tung_bocdau', 'mai tao lấy lại hết'),
+        CAP('Đua có cược, cược có mũ. An toàn là trên hết 📒.', '@anhPhong_CSKV', 'xe đẹp, mũ đẹp'),
       ],
     },
   ],
