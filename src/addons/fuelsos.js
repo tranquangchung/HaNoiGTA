@@ -70,7 +70,10 @@ export function create(ctx) {
   const { THREE } = ctx;
   const player = ctx.player, ps = player.state, city = ctx.city, R = city && city.roads;
   if (!R || !R.nodes || !R.nodes.length) return null;
-  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // item 18 (story quiet): story missions get the HUD to themselves — no new
+  // fuel-SOS sessions, no prompt, and any running session goes silent (no toasts).
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
+  const toast = (vi, en, col) => { if (storyOn()) return; if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
   const rnd = (n) => Math.floor(Math.random() * n);
   const pick = (a) => a[rnd(a.length)];
 
@@ -627,11 +630,12 @@ export function create(ctx) {
     if (fT < 0.2) return;
     fT = 0;
     if (!prompt) return;
-    prompt.style.display = S.phase === 'idle' && dryStopped() ? 'block' : 'none';
+    prompt.style.display = S.phase === 'idle' && !storyOn() && dryStopped() ? 'block' : 'none';
   }
   function key(e) {
     if (S.phase === 'idle') {
       if (e.code !== KEY || e.repeat) return false;
+      if (storyOn()) return true;   // item 18: no new fuel-SOS session during a story mission
       if (!dryStopped()) return false;
       audioInit();
       return openChoose();

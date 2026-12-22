@@ -610,6 +610,32 @@ section('T8 — m13 toàn đèn xanh: vượt 9 cổng, thắng');
   checkHud(r, 'T8');
 }
 
+// SUA mục 17: trước đây beacon/cổng đặt đúng chân cột đèn (lề phía bắc của hàng
+// phố cổ j=1) — mép lề này có hàng xe đẩy chắn, dẫn beacon lên lề là xe khựng
+// vào hàng xe ngay đầu tuyến (đo bằng mission.py: kẹt ở (394.2,-117.3), thua
+// luật dừng sau 0.7s). Cổng giờ đặt giữa lòng đường rowZ; cột đèn thật giữ ở
+// g.pz để soi đèn theo pz (checkR=8 vẫn dư cho độ lệch 5.8m).
+section('T8b — m13 SUA mục 17: cổng/beacon giữa lòng đường (rowZ), soi đèn vẫn theo cột (pz)');
+{
+  const env = makeEnv();
+  // chỉ cột đèn (z=-116.2) mới đỏ; nếu code soi đèn theo tọa độ cổng (z=-122)
+  // thì sẽ thấy xanh và cho qua -> test bắt được regression
+  env.lightFn = (x, z) => (Math.abs(z + 116.2) < 0.5 ? 'red' : 'green');
+  const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
+    bot.spd = 6;
+    bot.x += 6 * h;
+  }, 30);
+  const rowZ = -122;
+  ok(r.st.gates.length === 9, '9 cổng — nhận ' + r.st.gates.length);
+  ok(r.st.gates.every((g) => g.z === rowZ), 'mọi cổng đặt giữa lòng đường rowZ=-122 (không phải chân cột bên lề)');
+  ok(r.st.gates.every((g) => Math.abs(g.pz + 116.2) < 1e-9), 'tọa độ cột đèn pz=-116.2 vẫn được nhớ để soi đèn');
+  ok(r.K.beacons.length === 1 && Math.abs(r.K.beacons[0].z - rowZ) < 1e-9,
+    'beacon cũng giữa lòng đường — nhận z=' + (r.K.beacons[0] && r.K.beacons[0].z));
+  ok(r.K.failed && r.st.gate === 0, 'đèn đỏ tại CỘT vẫn cho vượt cổng là thua (soi đèn theo pz chứ không theo z của cổng)');
+  ok(countToasts(r.K, 'Vượt đèn đỏ') === 1, 'có toast vượt đèn đỏ');
+  checkHud(r, 'T8b');
+}
+
 section('T9 — m13 vượt đèn đỏ: thua ngay cổng đầu tiên');
 {
   const env = makeEnv();
@@ -626,37 +652,45 @@ section('T9 — m13 vượt đèn đỏ: thua ngay cổng đầu tiên');
   checkHud(r, 'T9');
 }
 
-section('T10 — m13 luật sóng xanh mới: đã lăn bánh mà dừng hẳn ~1s là thua (kể cả khi đèn đỏ)');
+// SUA mục 17: luật dừng hẳn vẫn đánh giá sau cửa thứ tha P.grace=8s kể từ lúc
+// lăn bánh (mới lăn bánh mà va nhẹ rồi dừng chưa tính thua) — nên thời điểm
+// thua dịch từ ~16s sang ~21s trong kịch bản này (moved t=12, grace tới t=20).
+section('T10 — m13 luật sóng xanh: đã lăn bánh mà dừng hẳn ~1s là thua (kể cả khi đèn đỏ; 8s đầu sau lăn bánh được tha)');
 {
   // T10a: dừng khi đèn xanh
   const env = makeEnv(); // toàn xanh
-  let midOk = null;
+  let midOk = null, cap19 = null;
   const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
     if (t < 12) { bot.spd = 0; return; }                   // đứng yên lúc đầu: chưa "moved" thì chưa có luật
     if (t < 15) { bot.spd = 6; bot.x += 6 * h; return; }   // nhích 18m (cổng đầu ở 382, chưa tới)
-    bot.spd = 0;                                            // dừng giữa dòng, đèn xanh -> mất
+    bot.spd = 0;                                            // dừng giữa dòng, đèn xanh -> mất (sau grace)
     if (midOk === null && t > 13) midOk = !K.failed;
+    if (cap19 === null && t >= 19) cap19 = { failed: K.failed, graceT: st.graceT, stopT: st.stopT };
   }, 40);
   ok(midOk === true, 'đứng yên 12s đầu vẫn chưa thua (chưa moved)');
+  ok(cap19 && cap19.failed === false, 'SUA mục 17: dừng từ t=15, tới t=19 vẫn chưa thua (trong grace 8s từ t=12)');
+  ok(cap19 && cap19.graceT > 0.9 && cap19.stopT === 0,
+    'SUA mục 17: lúc t=19 grace còn ~1s và stopT chưa tích — nhận graceT=' + (cap19 && cap19.graceT.toFixed(3)));
   ok(r.K.failed, 'T10a: dừng khi đèn xanh -> thua (fail)');
   ok(r.K.failCount === 1, 'fail đúng 1 lần');
   ok(countToasts(r.K, 'Lăn bánh rồi mà dừng hẳn') === 1, 'có toast dừng sai luật sóng xanh');
-  ok(r.t > 15.5 && r.t < 17.2, 'T10a: thua sau ~1s dừng (stopHold 1.0) — nhận ' + r.t.toFixed(1) + 's');
+  ok(r.t > 20.8 && r.t < 21.5, 'T10a: thua sau khi grace hết + ~1s dừng (stopHold 1.0) — nhận ' + r.t.toFixed(1) + 's');
   ok(r.st.moved === true, 'cờ moved đã bật');
   checkHud(r, 'T10a');
 
-  // T10b: dừng chờ đèn đỏ — luật cũ cho phép, luật mới vẫn thua (bỏ ngoại lệ)
+  // T10b: dừng chờ đèn đỏ — luật cũ cho phép, luật mới vẫn thua (bỏ ngoại lệ),
+  // nhưng cũng phải qua cửa grace như mọi trường hợp dừng khác
   const env2 = makeEnv();
   env2.lightFn = () => 'red';
   const r2 = runMission(env2, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
     if (t < 12) { bot.spd = 0; return; }
     if (t < 15) { bot.spd = 6; bot.x += 6 * h; return; }
-    bot.spd = 0;                                            // dừng chờ đèn đỏ -> vẫn mất
+    bot.spd = 0;                                            // dừng chờ đèn đỏ -> vẫn mất (sau grace)
   }, 40);
   ok(r2.K.failed, 'T10b: dừng chờ đèn đỏ vẫn thua (không còn ngoại lệ đèn đỏ)');
   ok(r2.K.failCount === 1, 'T10b: fail đúng 1 lần');
   ok(countToasts(r2.K, 'Lăn bánh rồi mà dừng hẳn') === 1, 'T10b: có toast dừng sai luật');
-  ok(r2.t > 15.5 && r2.t < 17.2, 'T10b: thua sau ~1s dừng — nhận ' + r2.t.toFixed(1) + 's');
+  ok(r2.t > 20.8 && r2.t < 21.5, 'T10b: thua sau grace hết + ~1s dừng — nhận ' + r2.t.toFixed(1) + 's');
   checkHud(r2, 'T10b');
 }
 
@@ -724,6 +758,12 @@ section('T12 — m13 không có hệ thống đèn (traffic thiếu): cho qua, v
   ok(r.K.won, 'thắng (won)');
   ok(r.st.gate === 9, 'vượt đủ 9 cổng');
   ok(countToasts(r.K, '— không đèn') === 9, '9 toast "không đèn"');
+  // SUA mục 17: không có đèn thì không có gì để đếm — HUD không được đoán giây
+  ok(r.st.hudSec === -1, 'T12: hudSec = -1 (không đèn -> không đoán giây)');
+  ok(r.hudVi.prog.indexOf('xanh sau') < 0 && r.hudVi.prog.indexOf('(còn') < 0,
+    'T12: HUD VI không hiện số giây — nhận ' + r.hudVi.prog);
+  ok(r.hudEn.prog.indexOf('green in') < 0 && r.hudEn.prog.indexOf('s left') < 0,
+    'T12: HUD EN không hiện số giây — nhận ' + r.hudEn.prog);
   checkHud(r, 'T12');
 }
 
@@ -777,6 +817,62 @@ section('T10d — m13 xuống xe trước khi lăn bánh: đóng băng như cũ,
   ok(r.K.won && r.K.failCount === 0, 'T10d: lên xe lại rồi chạy hết tuyến -> thắng, không fail');
   ok(r.st.gate === 9, 'T10d: vượt đủ 9 cổng — nhận ' + r.st.gate);
   checkHud(r, 'T10d');
+}
+
+// SUA mục 17: "mới lăn bánh mà va nhẹ thì chưa tính thua" — dừng hẳn trong
+// cửa grace 8s đầu sau khi lăn bánh không kích hoạt luật dừng; hết grace mà
+// vẫn dừng thì thua như T10a.
+section('T10e — m13 SUA mục 17: dừng vì va nhẹ ngay khi mới lăn bánh (trong grace) không thua, chạy tiếp vẫn thắng');
+{
+  const env = makeEnv();
+  let cap = null;
+  const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
+    if (t < 1) { bot.spd = 0; return; }
+    if (t < 2) { bot.spd = 6; bot.x += 6 * h; return; }    // lăn bánh t≈1 -> grace tới t≈9
+    if (t < 6) { bot.spd = 0; return; }                     // "va nhẹ" rồi dừng 4s — vẫn trong grace
+    if (cap === null && t >= 8) cap = { failed: K.failed, stopT: st.stopT, graceT: st.graceT };
+    bot.spd = 6; bot.x += 6 * h;
+  }, 150);
+  ok(cap && cap.failed === false, 'T10e: dừng 4s ngay sau lăn bánh (trong grace 8s) -> KHÔNG thua');
+  ok(cap && cap.stopT === 0, 'T10e: stopT không tích trong grace — nhận ' + (cap && cap.stopT));
+  ok(cap && cap.graceT > 0.9, 'T10e: tới t=8 grace vẫn còn — nhận ' + (cap && cap.graceT.toFixed(3)) + 's');
+  ok(r.K.won && r.K.failCount === 0, 'T10e: chạy tiếp vẫn thắng, không fail');
+  ok(r.st.gate === 9, 'T10e: vượt đủ 9 cổng');
+  checkHud(r, 'T10e');
+}
+
+// SUA mục 17: "chỉ báo đèn sắp tới phải nói rõ còn mấy giây" — HUD phải gắn
+// số giây vào màu đèn. Ưu tiên addon redlight (đã học pha thật); không có thì
+// tự canh theo chu kỳ chuẩn; không có đèn gì thì không đoán (hudSec=-1).
+section('T10f — m13 SUA mục 17: HUD báo số giây đèn (redlight ưu tiên, tự canh dự phòng, không đoán khi mù đèn)');
+{
+  // (i) có addon redlight: lấy thẳng số giây nó đã học (7.4 -> ceil 8)
+  const env = makeEnv();
+  env.lightFn = (x) => (Math.abs(x - 506) < 1 ? 'red' : 'green');
+  env.ctx.addons = [{ id: 'redlight', nearList: () => [0], light: () => [506, -116.2, 2, 7.4, 0] }];
+  const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
+    bot.spd = 6;
+    bot.x += 6 * h;
+  }, 30);
+  ok(Math.abs(r.st.hudSec - 7.4) < 1e-9, 'T10f-i: hudSec = 7.4 đọc thẳng từ redlight — nhận ' + r.st.hudSec);
+  ok(r.hudVi.prog.indexOf('xanh sau 8s') >= 0, 'T10f-i: HUD VI có "xanh sau 8s" (ceil 7.4) — nhận ' + r.hudVi.prog);
+  ok(r.hudEn.prog.indexOf('green in 8s') >= 0, 'T10f-i: HUD EN có "green in 8s" — nhận ' + r.hudEn.prog);
+  checkHud(r, 'T10f-i');
+
+  // (ii) không có redlight: tự canh — đèn đổi màu thì recalibrate theo pha mới
+  const env2 = makeEnv();
+  env2.lightFn = (x) => (env2.clock < 5 ? 'green' : 'red'); // toàn tuyến đổi xanh->đỏ lúc clock=5
+  let s1 = null, s2 = null;
+  const r2 = runMission(env2, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
+    bot.spd = 6;
+    bot.x += 6 * h;
+    if (s1 === null && t > 3) s1 = st.hudSec;  // tự canh từ tick đầu: 11s xanh trừ đi
+    if (s2 === null && t > 6) s2 = st.hudSec;  // đã đổi đỏ: canh lại từ 12s
+  }, 9);
+  ok(s1 !== null && s1 > 7 && s1 <= 11, 'T10f-ii: tự canh pha xanh còn ' + (s1 && s1.toFixed(2)) + 's (≤11)');
+  ok(s2 !== null && s2 > 10 && s2 <= 12, 'T10f-ii: đổi sang đỏ thì tự canh lại còn ' + (s2 && s2.toFixed(2)) + 's (>10)');
+  ok(r2.hudVi.prog.indexOf('xanh sau') >= 0, 'T10f-ii: lúc đỏ HUD VI nói "xanh sau Ns" — nhận ' + r2.hudVi.prog);
+  checkHud(r2, 'T10f-ii');
 }
 
 // ---------------- m14 ch3_fog: T13 thắng + chọn người thương, T14 lạc đường ----------------
