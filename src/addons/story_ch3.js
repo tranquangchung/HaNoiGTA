@@ -34,10 +34,80 @@ function distSeg(px, pz, ax, az, bx, bz) {
   return Math.hypot(px - qx, pz - qz);
 }
 
+// ---------------- Đạo cụ: khối three.js đơn giản, dùng chung geometry/material ----------------
+const _geoCache = {};
+function G(K, name, make) {
+  if (!_geoCache[name]) _geoCache[name] = make(K.THREE);
+  return _geoCache[name];
+}
+const _matCache = {};
+function M(K, key, color, extra) {
+  const k = key + '|' + color + '|' + (extra ? JSON.stringify(extra) : '');
+  if (!_matCache[k]) {
+    _matCache[k] = new K.THREE.MeshLambertMaterial(
+      Object.assign({ color }, extra ? { transparent: true, opacity: extra.opacity } : {}));
+  }
+  return _matCache[k];
+}
+// khối hộp (đơn vị) đã scale + dịch trong group đạo cụ
+function box(K, color, sx, sy, sz, x, y, z, opacity) {
+  const m = new K.THREE.Mesh(G(K, 'box', (T) => new T.BoxGeometry(1, 1, 1)),
+    M(K, 'lam' + (opacity != null ? '|t' : ''), color, opacity != null ? { opacity } : null));
+  m.scale.set(sx, sy, sz);
+  m.position.set(x, y, z);
+  return m;
+}
+// vũng nước ngập (phi bản mỏng, trong suốt)
+function makePuddle(K, len, wid) {
+  const g = new K.THREE.Group();
+  g.add(box(K, 0x3a7ca5, len, 0.1, wid, 0, 0.07, 0, 0.55));
+  return g;
+}
+// hàng phở bên đường: thân quầy + mui + nồi nước dùng
+function makePhoStall(K) {
+  const g = new K.THREE.Group();
+  g.add(box(K, 0x8a5a33, 2.4, 1.1, 1.3, 0, 0.55, 0));
+  g.add(box(K, 0xc0392b, 2.9, 0.08, 1.8, 0, 1.42, 0));
+  g.add(box(K, 0xd9d9d9, 0.5, 0.35, 0.5, -0.7, 1.27, 0));
+  return g;
+}
+// xe kem: thùng + cột + ống kem + bóng kem
+function makeIceCart(K) {
+  const g = new K.THREE.Group();
+  g.add(box(K, 0xe8e4d8, 1.6, 1.0, 0.9, 0, 0.5, 0));
+  g.add(box(K, 0xff8fb1, 1.7, 0.12, 1.0, 0, 1.06, 0));
+  const pole = new K.THREE.Mesh(G(K, 'cyl', (T) => new T.CylinderGeometry(0.5, 0.5, 1, 8)),
+    M(K, 'lam', 0x9a9a9a));
+  pole.scale.set(0.08, 1.6, 0.08); pole.position.set(0, 1.8, 0);
+  g.add(pole);
+  const cone = new K.THREE.Mesh(G(K, 'cone', (T) => new T.ConeGeometry(0.5, 1, 8)),
+    M(K, 'lam', 0xd9a05b));
+  cone.scale.set(0.3, 0.4, 0.3); cone.position.set(0, 2.6, 0); cone.rotation.x = Math.PI;
+  g.add(cone);
+  const scoop = new K.THREE.Mesh(G(K, 'sph', (T) => new T.SphereGeometry(0.5, 8, 6)),
+    M(K, 'lam', 0xfff3e0));
+  scoop.scale.set(0.34, 0.3, 0.34); scoop.position.set(0, 2.85, 0);
+  g.add(scoop);
+  return g;
+}
+// trả mưa về như cũ: forceRain(0) = forceUntil <= lastT => hu ngay, lịch trời tự nhiên chạy tiếp
+function restoreRain(st, K) {
+  if (st.cleaned) return;
+  st.cleaned = true;
+  const w = K.ctx.weather;
+  if (st.rainForced && w && w.forceRain) w.forceRain(0);
+}
+
 // ---------------- SPOTS: tên địa danh → toạ độ (khung tự snap về đường) ----------------
 export const SPOTS = {
   // Kim Mã (thay thế): đầu đại đường Ba Đình, góc tây bắc
   kimma: (city, L) => ({ x: L.baDinh.x - 170, z: L.baDinh.z - 170, name: 'Đại đường Ba Đình' }),
+  // Giảng Võ (thay thế): đầu hàng đường ngang khu hiện đại — đoạn ngập
+  giangvo: (city, L) => {
+    const pz = (city && city.pois && city.pois.modern && city.pois.modern.z) ||
+      (L.modern.z0 + L.modern.z1) / 2;
+    return { x: L.modern.x0 + 20, z: pz, name: 'Khu hiện đại — đoạn ngập' };
+  },
 };
 
 // ---------------- TYPES ----------------
@@ -66,6 +136,8 @@ export const TYPES = {
       st.start = { x: start.x, z: start.z };
       st.dest = { x: dest.x, z: dest.z };
       st.panic = P.panic0;
+      st.hudD = Math.hypot(dest.x - start.x, dest.z - start.z); // hud() không nhận K → tick nhét sẵn
+      st.hudP = P.panic0;
       st.lastImp = (K.ctx.state && K.ctx.state.impact && K.ctx.state.impact.t) || 0;
       st.impT = -99; // thời điểm (st.t) của va chạm gần nhất
       st.warn55 = false; st.warn85 = false;
@@ -109,6 +181,7 @@ export const TYPES = {
 
       // tới nơi
       const d = K.dist(st.dest.x, st.dest.z);
+      st.hudD = d; st.hudP = st.panic;
       if (d < P.destR && spd < P.arriveSpeed) {
         const tip = Math.round((P.tipBase * (1 - 0.75 * st.panic / 100)) / 1000) * 1000;
         if (tip > 0) {
@@ -129,12 +202,101 @@ export const TYPES = {
     hud(st, def, en) {
       const P = def.params;
       const mm = String(Math.floor((st.t / P.time) * 30)).padStart(2, '0');
-      const d = Math.round(K.dist(st.dest.x, st.dest.z));
-      const panic = Math.round(st.panic);
+      const d = Math.round(st.hudD || 0);
+      const panic = Math.round(st.hudP || 0);
       return en
         ? { prog: '08:' + mm + ' · ' + d + 'm to office · panic ' + panic + '%', bar: 1 - st.t / P.time }
         : { prog: '08:' + mm + ' · còn ' + d + 'm · hoảng loạn ' + panic + '%', bar: 1 - st.t / P.time };
     },
+  },
+
+  // ---- 12. Ét o ét ngày mưa: lội đoạn ngập, giữ tốc độ trong dải ----
+  // quá chậm → chết máy, quá nhanh → tạo sóng; mỗi loại 3 lần là thua.
+  // Mưa: bật bằng API thời tiết có sẵn (forceRain), trả lại như cũ trong end.
+  ch3_flood: {
+    init(st, def, spot, K) {
+      const P = def.params, L = K.LAYOUT;
+      const pois = (K.ctx.city && K.ctx.city.pois) || {};
+      const rowZ = (pois.modern && pois.modern.z) || (L.modern.z0 + L.modern.z1) / 2;
+      st.rowZ = rowZ;
+      st.zx0 = L.modern.x0 + P.zonePad0;
+      st.zx1 = L.modern.x1 - P.zonePad1;
+      st.stalls = 0; st.waves = 0; st.lowT = 0; st.hiT = 0;
+      st.warned = false; st.cleaned = false; st.rainForced = false;
+      st.end = K.snapPoint(L.modern.x1 - 60, rowZ);
+      st.hudP = 0;
+      // bật mưa nếu trời đang không mưa (đang mưa rồi thì giữ nguyên, end không đụng)
+      const w = K.ctx.weather;
+      if (w && w.forceRain && w.isRaining && !w.isRaining()) {
+        w.forceRain(P.rainSec);
+        st.rainForced = true;
+      }
+      // đạo cụ: 4 vũng nước trải dọc đoạn ngập + 2 hàng phở bên đường
+      const seg = (st.zx1 - st.zx0) / 4;
+      for (let i = 0; i < 4; i++) K.addProp(makePuddle(K, seg - 6, 10), st.zx0 + (i + 0.5) * seg, rowZ);
+      K.addProp(makePhoStall(K), st.zx0 + 45, rowZ - 10);
+      K.addProp(makePhoStall(K), st.zx1 - 55, rowZ + 10);
+      K.setBeacon([{ x: st.end.x, z: st.end.z, color: K.KIT.uiGold, h: 22 }]);
+      K.toast('Mưa rồi — đoạn ngập trước mặt. Ga nhẹ, giữ đều trong dải tốc độ.',
+        'Rain is on — flooded stretch ahead. Feather the throttle, hold the speed band.', '#ffd166');
+    },
+
+    tick(h, st, def, K) {
+      const P = def.params;
+      const px = K.px(), pz = K.pz(), spd = K.speed();
+      st.hudP = K.clamp((px - st.zx0) / (st.zx1 - st.zx0), 0, 1);
+      if (st.t >= P.time) { restoreRain(st, K); K.fail(); return; }
+
+      if (!st.warned && px > st.zx0 - 20 && Math.abs(pz - st.rowZ) < 45) {
+        st.warned = true;
+        K.toast('Nước ngập tới nút dừng xe — dải tốc độ cho phép: ' +
+          kmh(P.minSpd) + '–' + kmh(P.maxSpd) + ' km/h.',
+          'Water up to the kickstand — allowed band: ' +
+          kmh(P.minSpd) + '–' + kmh(P.maxSpd) + ' km/h.', '#ffd166');
+      }
+
+      const inZone = px > st.zx0 && px < st.zx1 && Math.abs(pz - st.rowZ) < P.laneTol;
+      if (inZone) {
+        // chết máy: quá chậm
+        if (spd < P.minSpd) {
+          st.lowT += h;
+          if (st.lowT >= P.stallHold) {
+            st.lowT = -1.5; st.stalls++;
+            K.toast('Chết máy giữa dòng nước! (' + st.stalls + '/' + P.strikes + ')',
+              'Stalled in the middle of the water! (' + st.stalls + '/' + P.strikes + ')', '#ff4d6d');
+            if (st.stalls >= P.strikes) { restoreRain(st, K); K.fail(); return; }
+          }
+        } else if (st.lowT < 0) st.lowT = Math.min(0, st.lowT + h * 2);
+        else st.lowT = 0;
+        // tạo sóng: quá nhanh
+        if (spd > P.maxSpd) {
+          st.hiT += h;
+          if (st.hiT >= P.waveHold) {
+            st.hiT = -1.2; st.waves++;
+            K.toast('Ga mạnh quá — sóng hất ướt cả hàng phở! (' + st.waves + '/' + P.strikes + ')',
+              'Full throttle — your wave soaks the pho stall! (' + st.waves + '/' + P.strikes + ')', '#ff4d6d');
+            if (st.waves >= P.strikes) { restoreRain(st, K); K.fail(); return; }
+          }
+        } else if (st.hiT < 0) st.hiT = Math.min(0, st.hiT + h * 2);
+        else st.hiT = 0;
+      } else { st.lowT = Math.max(0, st.lowT); st.hiT = Math.max(0, st.hiT); }
+
+      // tới điểm cuối đoạn ngập
+      const d = K.dist(st.end.x, st.end.z);
+      if (d < P.endR && spd < P.arriveSpeed) { restoreRain(st, K); K.succeed(); return; }
+    },
+
+    hud(st, def, en) {
+      const P = def.params;
+      const prog = st.hudP || 0;
+      const strikes = st.stalls + st.waves;
+      const band = kmh(P.minSpd) + '–' + kmh(P.maxSpd) + ' km/h';
+      return en
+        ? { prog: 'Flooded stretch · keep ' + band + ' · ' + Math.round(prog * 100) + '% · mistakes ' + strikes + '/' + P.strikes, bar: prog }
+        : { prog: 'Đoạn ngập · giữ ' + band + ' · ' + Math.round(prog * 100) + '% · lỗi ' + strikes + '/' + P.strikes, bar: prog };
+    },
+
+    end(st, def, K) { restoreRain(st, K); },
   },
 };
 
@@ -183,6 +345,45 @@ export const CHAPTER = {
         CAP('Luồn lách như ninja 🥷', '@nhanvien_kimma', 'tới nơi sếp còn chưa tới 😎'),
         CAP('Kim Mã 8h sáng: 3 cây số, 45 phút, 1 khách khóc.', '@nhanvien_kimma', 'em không khóc, em đổ mồ hôi mắt'),
         CAP('Đi làm là đi... trên đường.', '@sep_tong', 'ai cho em nghỉ họp?'),
+      ],
+    },
+
+    // ---- 12. Ét o ét ngày mưa ----
+    {
+      id: 'ch3m12', num: 12, title: 'Ét o ét ngày mưa', type: 'ch3_flood', hoso: false, reward: 50000,
+      giver: {
+        name: 'Anh shipper (bao bún chả)',
+        short: 'Anh shipper',
+        where: { vi: 'Cuối hàng đường khu hiện đại, đoạn đang ngập', en: 'End of the modern-district street, the flooded stretch' },
+        objVi: 'Tìm anh shipper — đầu hàng đường khu hiện đại (Q để nói chuyện)',
+        objEn: 'Find the shipper — start of the modern-district street (Q to talk)',
+        spot: 'giangvo',
+      },
+      intro: [
+        { sp: 'Anh shipper', vi: 'Xe em chết máy giữa đoạn ngập rồi... Bao bún chả tới là hết giờ.' },
+        { sp: 'Anh shipper', vi: 'Anh chạy bộ trần được, nhưng nhớ: nước sâu, ga nhẹ thôi — ga mạnh là tạo sóng, ướt cả hàng phở bên đường đó.' },
+        { sp: 'Minh', vi: 'Chạy chậm mà chắc. Bao hàng để em.' },
+      ],
+      objective: {
+        vi: 'Lội hết đoạn ngập một mạch: giữ tốc độ trong dải cho phép — nhả ga quá thì chết máy, ga quá thì tạo sóng. Sai 3 lần là toi.',
+        en: 'Ride the flooded stretch in one go: keep the speed in the band — too slow stalls, too fast makes waves. 3 mistakes and you are done.',
+      },
+      params: {
+        minSpd: 1.8, maxSpd: 9.5, stallHold: 0.9, waveHold: 0.45, strikes: 3,
+        zonePad0: 50, zonePad1: 90, laneTol: 22, endR: 26, arriveSpeed: 10,
+        time: 420, rainSec: 900,
+      },
+      success: [
+        { sp: '', vi: 'Bún chả giao đúng giờ, còn nóng. Riêng mình thì ướt như mới vớt ra.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Trượt ngã giữa dòng... Thử lại nhé: vào nước thì ga nhẹ, giữ tốc độ trong dải mới an toàn.' },
+      ],
+      joke: 'Sóng của Minh hất ướt cả hàng phở. Cống rãnh cứ đòi sóng sánh với đại dương, và hôm nay cống thắng.',
+      captions: [
+        CAP('Xe máy hay ca nô? Cả hai 🚤', '@hangpho_giangvo', 'thằng nào vừa tạo sóng thần ở đây 😡'),
+        CAP('Hà Nội không có biển. Hà Nội có Giảng Võ.', '@ai_hoi', '+1'),
+        CAP('Xe chết máy 3 lần, tôi chết 1 lần.', '@tiemsua_xe', 'mai qua anh sửa, giá mùa mưa'),
       ],
     },
   ],
