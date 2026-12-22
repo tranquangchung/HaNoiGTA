@@ -42,22 +42,35 @@ pol.ch10_team = (c, o) => {
 // m47 lawful — any impact closing faster than 1 m/s is an instant lawFail
 // ("Va chạm rồi — bị dừng kiểm tra!"), and applyImpact IGNORES contacts at
 // <= 1.0 m/s. So the GOOD rider never brakes to a standstill (stopping in the
-// lane then restarting is how you get clipped): a car right ahead gets a
-// 0.9 m/s nudge-crawl — free contact — plus tiered look-ahead caps for cars
-// farther up, a ped cone crawl under the 1.4 m/s run-over threshold (walker
-// positions recomputed from w.th/w.off or w.axis/w.s/w.fixed like 33_crowd.js)
-// and the red-light crawl < 4. Base 11 (< maxSpd 18). GH.state.impact is
-// logged on every change so a failure trace says exactly what was hit.
+// lane then restarting is how you get clipped): cars ahead/beside get a
+// 0.9 m/s nudge-crawl — free contact — plus tiered look-ahead caps, FLANK
+// probes for cross traffic at intersections (a car turning across your path
+// sits outside the forward cone until it is already in the lane — that was
+// the R4 bust at the cp0 intersection), an intersection cap near reached cps,
+// a ped cone crawl under the 1.4 m/s run-over threshold (walker positions
+// recomputed from w.th/w.off or w.axis/w.s/w.fixed like 33_crowd.js) and the
+// red-light crawl < 4. Base 11 (< maxSpd 18). A fatal impact ends the run
+// inside its own step, before the next policy tick — so GH.state.impact is
+// also read from a chained hud.toast hook: the mission's fail toast fires in
+// the same tick that wrote the impact, and the hook always logs what was hit.
 // BAD guns it at 26 and speeds.
-let m47imp = null, m47car = 0, m47last = -99;
+let m47imp = null, m47car = 0, m47last = -99, m47hook = 0;
+const m47log = () => {
+  const im = GH.state && GH.state.impact;
+  if (im && im !== m47imp) {
+    m47imp = im;
+    P.trace.push('  m47 IMP ' + im.kind + ' v' + im.speed.toFixed(1) + ' @' + im.x.toFixed(0) + ',' + im.z.toFixed(0) + ' ' + (P.simT || 0).toFixed(0) + 's');
+  }
+};
 pol.ch10_lawful = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
-  const gs = GH.state;
-  if (gs && gs.impact && gs.impact !== m47imp) {
-    m47imp = gs.impact;
-    P.trace.push('  m47 IMP ' + m47imp.kind + ' v' + m47imp.speed.toFixed(1) + ' @' + m47imp.x.toFixed(0) + ',' + m47imp.z.toFixed(0) + ' ' + (P.simT || 0).toFixed(0) + 's');
+  if (!m47hook && GH.hud && GH.hud.toast) {
+    m47hook = 1;
+    const h = GH.hud, t0 = h.toast;
+    h.toast = function () { m47log(); return t0.apply(h, arguments); };
   }
+  m47log();
   if (st.won || st.i >= st.cps.length) return;
   const p = P.pos();
   if (o.bad) { P.drive(st.cps[st.i], 26, 2); return; }
@@ -69,13 +82,22 @@ pol.ch10_lawful = (c, o) => {
       if (tr.lightsAt(p.x + fx * pr[0], p.z + fz * pr[0], pr[1]) === 'red') { red = true; break; }
     }
   }
-  const near = (L, r) => !!(tr && tr.probe && tr.probe(p.x + fx * L, p.z + fz * L, r).nearest < r);
+  const probe = (x, z, r) => !!(tr && tr.probe && tr.probe(x, z, r).nearest < r);
+  const crawl = (why) => {
+    if (m47car < 10 && (P.simT || 0) - m47last > 3) { m47car++; m47last = P.simT || 0; P.trace.push('  m47 CRAWL ' + why + ' ' + p.x.toFixed(0) + ',' + p.z.toFixed(0) + ' s' + p.s.toFixed(1)); }
+  };
   let max = red ? 2 : 11;
-  if (near(9, 5.5)) { // car right ahead: nudge-crawl (contact <= 1.0 m/s is free)
-    max = 0.9;
-    if (m47car < 8 && (P.simT || 0) - m47last > 4) { m47car++; m47last = P.simT || 0; P.trace.push('  m47 CRAWL car ' + p.x.toFixed(0) + ',' + p.z.toFixed(0) + ' s' + p.s.toFixed(1)); }
-  } else if (near(18, 6)) max = Math.min(max, 5);
-  else if (near(30, 6)) max = Math.min(max, 8);
+  if (probe(p.x + fx * 9, p.z + fz * 9, 5.5)) { max = 0.9; crawl('car'); } // nudge-crawl: contact <= 1.0 is free
+  else {
+    const rx = Math.cos(p.h), rz = -Math.sin(p.h); // flank vector
+    if (probe(p.x + rx * 8, p.z + rz * 8, 5) || probe(p.x - rx * 8, p.z - rz * 8, 5)) { max = 0.9; crawl('flank'); }
+    else if (probe(p.x + rx * 16, p.z + rz * 16, 6) || probe(p.x - rx * 16, p.z - rz * 16, 6)) max = Math.min(max, 5);
+    else if (probe(p.x + fx * 18, p.z + fz * 18, 6)) max = Math.min(max, 5);
+    else if (probe(p.x + fx * 30, p.z + fz * 30, 6)) max = Math.min(max, 8);
+  }
+  for (let k = Math.max(0, st.i - 1); k <= st.i; k++) { // intersections: current/just-passed cp
+    if (dist(p, st.cps[k]) < 22) { max = Math.min(max, 8); break; }
+  }
   const cr = GH.crowd;
   if (cr && cr.walkers) {
     let pd = 1e9;
