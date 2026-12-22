@@ -14,6 +14,18 @@ const KEY = 'KeyQ';
 const SAVE_KEY = 'hanoi36_story'; // riêng — không đụng hanoi36_save của 40_missions.js
 const hasDom = typeof document !== 'undefined';
 
+// LOI #19 R4: mission/chapter titles carry emoji (📒 in ch1m4/ch4m19, and other
+// chapters too) that render as tofu boxes "▯" on fonts without an emoji glyph —
+// "Gặp Tùng ở Hồ Tây ▯" (ch7m31 panel, R4 shots ch7m31_1/2). Strip symbol
+// codepoints from DISPLAYED titles only; the data strings stay untouched.
+// Ranges: pictographs/symbols/dingbats/arrows+math (2190–2BFF), emoji blocks
+// (1F000–1FAFF, covers flags), variation selector, ZWJ, keycap. Vietnamese
+// letters and punctuation (– — ' ' · ₫) are all outside these ranges.
+const EMOJI_RE = /[\u{1F000}-\u{1FAFF}\u{2190}-\u{2BFF}\u{FE0F}\u{200D}\u{20E3}]/gu;
+function plainTitle(s) {
+  return String(s == null ? '' : s).replace(EMOJI_RE, '').replace(/[ \t]{2,}/g, ' ').trim();
+}
+
 // Save cũ {introSeen, done} hoặc save bất kỳ: chương nào ĐÃ có nhiệm vụ hoàn thành thì
 // coi như đã hiện thẻ của chương đó — mở lại game không hiện lại thẻ chương cũ. Kết hợp
 // start(): save đã xong Chương 1 khi mở lại → maybeCard hiện thẻ Chương 2; save đang dở
@@ -433,7 +445,7 @@ export function create(ctx) {
       phase = 'idle';
       return;
     }
-    el.cTi.textContent = ch.title;
+    el.cTi.textContent = plainTitle(ch.title);
     el.cQu.textContent = '“' + ch.quote + '”';
     el.card.style.display = 'flex';
     el.card.style.opacity = '1';
@@ -858,7 +870,7 @@ export function create(ctx) {
     else if (def.type === 'redline5') initRedline(st, def, spot);
     else if (def.type === 'taxi_chain5') initChain(st, def, spot);
     else { toast('Loại nhiệm vụ chưa hỗ trợ', 'Unsupported mission type', '#ff4d6d'); failToIdle(); return; }
-    if (cur) toast('Nhiệm vụ: ' + def.title, 'Mission: ' + def.title, '#ffd166');
+    if (cur) toast('Nhiệm vụ: ' + plainTitle(def.title), 'Mission: ' + plainTitle(def.title), '#ffd166');
   }
 
   // ---- 1. bread: giao 3 bánh mì, thanh độ nóng tụt ----
@@ -1473,14 +1485,14 @@ export function create(ctx) {
     const en = !!(ctx.state && ctx.state.lang === 'en');
     if (give) {
       // dòng mục tiêu: tìm người phát nhiệm vụ kế tiếp (cùng panel góc dưới-trái)
-      el.pTitle.textContent = giverDef.title;
+      el.pTitle.textContent = plainTitle(giverDef.title);
       el.pObj.textContent = giverObjLine();
       el.pProg.textContent = '';
       el.pBar.style.display = 'none';
       return;
     }
     const def = cur.def, st = cur.st, P = def.params;
-    el.pTitle.textContent = def.title;
+    el.pTitle.textContent = plainTitle(def.title);
     el.pObj.textContent = en ? def.objective.en : def.objective.vi;
     let prog = '', bar = -1;
     // type của chương tự vẽ tiến độ qua hud(st, def, en) → {prog, bar}
