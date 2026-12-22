@@ -434,8 +434,12 @@ export function create(ctx) {
   }
 
   // ---- on-screen station card ----
+  // LOI #57 (GOPY D 2026-12-22): the FM card moves from bottom-left to the
+  // right side, under the minimap (which ends ≈204px) — bottom-left now hosts
+  // the always-visible Phây board, and #sh-phay (bottom-right) starts ≈164px
+  // from the bottom, so the 214px anchor clears both at every QA resolution.
   const card = document.createElement('div');
-  card.style.cssText = 'position:fixed;left:14px;bottom:18px;z-index:45;pointer-events:none;opacity:0;' +
+  card.style.cssText = 'position:fixed;top:214px;right:14px;z-index:45;pointer-events:none;opacity:0;' +
     'transform:translateY(10px);transition:opacity .45s,transform .45s;min-width:220px;max-width:min(340px,80vw);' +
     'padding:9px 14px 10px;border-radius:12px;background:rgba(10,12,20,.78);backdrop-filter:blur(6px);' +
     'border-left:4px solid #b59cff;color:#eee;font:500 12px/1.35 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)';
