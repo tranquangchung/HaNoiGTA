@@ -26,6 +26,21 @@
     let e = Math.atan2(t.x - p.x, t.z - p.z) - p.h;
     while (e > Math.PI) e -= Math.PI * 2;
     while (e < -Math.PI) e += Math.PI * 2;
+    // Crawl recovery: after a bend leaves the beacon behind, the heading-error
+    // brake below can hold the bike at ~6 m/s with the error stuck open for
+    // whole seconds (trace 2026-12-22: rank 1 at 91 s, crawling rank 4 at the
+    // end). No stuck-rev here meant losing the lap. Reverse out + swing the
+    // nose, same idiom as the wheelie policy below; BAD play keeps no recovery
+    // so careless speed still loses.
+    if (pol._rev > 0) {
+      pol._rev -= 1 / 60;
+      P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('Space', 0);
+      P.hold('KeyA', e < 0); P.hold('KeyD', e > 0);
+      return;
+    }
+    pol._slow = pol._slow || 0;
+    if (!o.bad && Math.abs(p.s) < 9 && Math.abs(e) > 1.0) pol._slow += 1 / 60; else pol._slow = 0;
+    if (pol._slow > 4) { pol._slow = 0; pol._rev = 1.5; P.trace.push('  RACE stuck-rev'); return; }
     const max = o.bad ? 6 : 22;
     const v = Math.abs(e) > 1.15 ? Math.min(max, 7) : max;
     P.hold('KeyA', e > 0.1); P.hold('KeyD', e < -0.1);
