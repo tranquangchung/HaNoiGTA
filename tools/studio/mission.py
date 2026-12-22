@@ -19,4 +19,5 @@ async def run(g):
         d=json.loads(r) if r and r[0]=='{' else {'r':r}
         if d.get('cur') and k<2: k+=1; await snap(g,MID+'_%d'%k)
         if d['r']!='MORE': break
+    if os.environ.get('TRACE'): print(await g.js("PILOT.trace.slice(-%d).join('\\n')" % int(os.environ['TRACE'])))
     print(r[:1100]); print('LOG', (await g.js("PILOT.log.slice(-8).join('\\n')"))[:1500])
