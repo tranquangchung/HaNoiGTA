@@ -65,6 +65,9 @@ const Pl = window.PILOT = { st, tap, hold, relAll, pos, drive, beacons, route, l
       const f = D.info();
       if (f.done.indexOf(o.id) >= 0 && f.phase === 'idle') return { r: 'WON', sim };
       if (o.seen && f.phase === 'idle' && !f.cur) return { r: 'FAILED', sim };
+      // dialogs opened by init() are visible before the policy's first frame:
+      // let the policy register o.pick on this frame so picks are never random
+      if (o.pick == null && Pl.ui().dlg) { const c = window.__cur(); if (c) (Pl.policy[c.def.type] || Pl.policy._)(c, o); }
       if (Pl.uiTick(o.pick || (() => Math.floor(Math.random() * 3)))) { relAll(); if (n > 200000) return { r: 'UILOOP', sim }; continue; }
       if (f.phase === 'intro') { Pl.frames(0.5); tap('Enter'); continue; }
       if (f.phase === 'card') { tap('Enter'); continue; }
