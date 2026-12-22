@@ -1,6 +1,7 @@
 """Headless playtest driver: serves this repo, opens the game in Chromium (software GL, no GPU) and runs a scenario.
   python3 tools/studio/play.py tools/studio/perf.py              # CPU ms per system + draw calls / triangles
   MID=ch1m1 python3 tools/studio/play.py tools/studio/mission.py # an autopilot plays one story mission with real keys
+  BAD=1 MID=... mission.py                                       # same mission played carelessly: it should lose
 Env: CHROME (binary), OUT (dir for screenshots and profiles, default a temp dir), WALL (s), MAX (cruise m/s)."""
 import asyncio, base64, json, os, subprocess, sys, tempfile, importlib.util, time
 import glob, socketserver, threading, http.server, functools, shutil
@@ -9,11 +10,13 @@ import aiohttp
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 CH = os.environ.get('CHROME') or (sorted(glob.glob(os.path.expanduser('~/.cache/ms-playwright/chromium-*/chrome-linux/chrome'))) or ['chromium'])[-1]
 OUT = os.environ.get('OUT') or tempfile.mkdtemp(prefix='studio-')
-os.makedirs(OUT, exist_ok=True)
+os.makedirs(OUT, exist_ok=True); os.environ['OUT'] = OUT
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
-class Srv(socketserver.ThreadingMixIn, http.server.HTTPServer): daemon_threads = True
+class Srv(socketserver.ThreadingMixIn, http.server.HTTPServer): 
+    daemon_threads = True
+    def handle_error(self, *a): pass   # the browser closing mid-download is not a failure
 if not os.environ.get('GAME'):
     srv = Srv(('127.0.0.1', 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
