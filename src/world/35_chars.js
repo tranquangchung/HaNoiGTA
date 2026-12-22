@@ -222,13 +222,17 @@ function colorOf(role, palette) {
 // in spawnChar (clone geometry + repaint).
 // LOI #39(a): fetch có retry + timeout mỗi attempt (GLB blocking lúc boot,
 // 1 file 522 không được sập luôn loadCharLib).
+// LOI #46: 20 s quá ngắn — wrapper 01_net tự cần tới 4 attempt × 6 s ≈ 24.6 s
+// và lệnh fetch .bin của UAL chỉ được phát sau khi main thread dừng chặn vì
+// parse 9 GLB template (đo được: trễ 7-15 s lúc máy bận) ⇒ timer 20 s giết
+// wrapper giữa chừng retry. Nâng lên 30 s cho wrapper chạy hết lượt của nó.
 function retryLoad(fn, tag) {
   return (async () => {
     var last;
     for (var i = 0; i < 4; i++) {
       try {
         return await Promise.race([fn(), new Promise((_, rej) =>
-          setTimeout(() => rej(new Error('timeout 20s ' + tag)), 20000))]);
+          setTimeout(() => rej(new Error('timeout 30s ' + tag)), 30000))]);
       } catch (e) {
         last = e;
         if (i < 3) { console.warn('[chars] load fail, retry', i + 1, '-:', tag, '-', e && e.message);
