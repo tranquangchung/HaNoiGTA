@@ -265,16 +265,19 @@ export function buildCity(THREE, opts = {}) {
   const pWood = PBR.set('wood_planks_dirt'), pRust = PBR.set('rusty_metal_sheet');
   const pCorr = PBR.set('rusty_corrugated_iron'), pConc = PBR.set('concrete_floor_damaged_01');
   const pPlas = PBR.set('worn_plaster_wall');
-  // road + sidewalk PBR materials (wet-road night hook mutates roadMat)
+  // road + sidewalk PBR materials (wet-road night hook mutates roadMat).
+  // LOI #51: no map in the constructor — attachTo() binds each map only once
+  // its jpg has decoded, so until then the surfaces show a flat tone-correct
+  // color instead of sampling an empty texture (the black-road bug).
   const roadMat = new THREE.MeshStandardMaterial({
-    map: pAsph.map, normalMap: pAsph.normalMap, roughnessMap: pAsph.roughnessMap,
-    aoMap: pAsph.aoMap, roughness: 1.0, metalness: 0.0,
+    color: pAsph.flat, roughness: 1.0, metalness: 0.0,
   });
+  pAsph.attachTo(roadMat, 0xffffff);
   const paveMat = new THREE.MeshStandardMaterial({
-    map: pPave.map, normalMap: pPave.normalMap, roughnessMap: pPave.roughnessMap,
-    aoMap: pPave.aoMap, roughness: 1.0, metalness: 0.0,
-    color: 0xc4b8a4,   // light warm tint: brick_pavement_02 map is dark, needs lift to read as stone
+    color: pPave.flat, roughness: 1.0, metalness: 0.0,
   });
+  // light warm tint once the map lands: brick_pavement_02 map is dark, needs lift to read as stone
+  pPave.attachTo(paveMat, 0xc4b8a4);
   const group = new THREE.Group();
   group.name = 'city';
   const colliders = new SpatialHash(opts.cell || 24);
@@ -2020,18 +2023,18 @@ export function buildCity(THREE, opts = {}) {
   };
   const stripC = (l) => l.map(({ c, ...r }) => r);
   const roofCMat = new THREE.MeshStandardMaterial({   // rusty corrugated iron roofs
-    map: pCorr.map, normalMap: pCorr.normalMap, roughnessMap: pCorr.roughnessMap,
-    vertexColors: true, roughness: 0.9, metalness: 0.25,
+    color: pCorr.flat, vertexColors: true, roughness: 0.9, metalness: 0.25,
   });
+  pCorr.attachTo(roofCMat, 0xffffff, ['map', 'normalMap', 'roughnessMap']);
   const tankMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85 });
   const shopMat = new THREE.MeshStandardMaterial({    // open shopfront: shelves + goods inside
     map: TX.shopfront, vertexColors: true, color: 0xffffff,
     emissive: 0xffffff, emissiveMap: TX.shopfront, emissiveIntensity: 0.75, roughness: 0.9,
   });
   const goodsMat = new THREE.MeshStandardMaterial({   // wooden crates / goods outside shops
-    map: pWood.map, normalMap: pWood.normalMap, roughnessMap: pWood.roughnessMap,
-    vertexColors: true, roughness: 0.95, metalness: 0.0,
+    color: pWood.flat, vertexColors: true, roughness: 0.95, metalness: 0.0,
   });
+  pWood.attachTo(goodsMat, 0xffffff, ['map', 'normalMap', 'roughnessMap']);
   const awPostMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.6 });
   const leafMat = new THREE.MeshStandardMaterial({    // kapok alpha-card foliage
     map: TX.leafCard, alphaTest: 0.45, side: THREE.DoubleSide,
@@ -2120,10 +2123,11 @@ export function buildCity(THREE, opts = {}) {
   // rusted steel (Long Bien truss, rails): CC0 rusty_metal_sheet PBR
   const rustMat = new THREE.MeshStandardMaterial({
     // the rusty_metal_sheet photo is too dark at truss-member scale (reads
-    // black); flat rust-brown tint + bump map carries the material instead
-    map: null, normalMap: pRust.normalMap, roughnessMap: pRust.roughnessMap,
-    color: 0x9a5636, vertexColors: true, roughness: 0.85, metalness: 0.25,
+    // black); flat rust-brown tint + bump map carries the material instead.
+    // LOI #51: bump/rough bind on decode like every other PBR set.
+    color: pRust.flat, vertexColors: true, roughness: 0.85, metalness: 0.25,
   });
+  pRust.attachTo(rustMat, 0x9a5636, ['normalMap', 'roughnessMap']);
   let bayI = 0;
   for (const b of [LI.bayA, LI.bayB]) {
     if (!b) continue;
@@ -2598,11 +2602,12 @@ export function buildCity(THREE, opts = {}) {
   wetShader(paveMat, 'wet-pave', 0.60, 0.45);  // sidewalks: wet sheen + fewer, smaller puddles
   meshUV(roadG, roadMat);   // CC0 asphalt_02 PBR — exported so weather can wet it at night
   meshUV(walkG, paveMat);   // CC0 brick_pavement_02: ~25cm faded pavers
-  meshUV(plasG, new THREE.MeshStandardMaterial({   // Turtle Tower: aged plaster PBR
-    map: pPlas.map, normalMap: pPlas.normalMap, roughnessMap: pPlas.roughnessMap,
-    aoMap: pPlas.aoMap, roughness: 0.95, metalness: 0.0,
-    color: 0xd8ae62,   // round-4 §3: "tường vàng rêu" — mossy yellow-ochre walls
-  }));
+  const plasMat = new THREE.MeshStandardMaterial({   // Turtle Tower: aged plaster PBR
+    color: pPlas.flat, roughness: 0.95, metalness: 0.0,
+  });
+  // round-4 §3: "tường vàng rêu" — mossy yellow-ochre walls (tint once map lands)
+  pPlas.attachTo(plasMat, 0xd8ae62);
+  meshUV(plasG, plasMat);
 
   function update(dt, t, camPos) {                 // animate lake / Tay / river water
     void dt; void camPos;
