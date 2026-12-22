@@ -11,8 +11,8 @@
 // (geometry mới mỗi lần) thì dùng K.addProp cho khung quản lý.
 // Save xuyên chương (DOT2): chương 10 chỉ ĐỌC ch9.saved ('lan' => Lan dễ mời);
 // GHI ch10.team khi gom đủ đội (46). Mỗi lần ghi kèm K.persist().
-// Nhiệm vụ 47 đăng Phây bằng tài khoản Béo, 50 bằng tài khoản anh Phong
-// (opts.who của K.succeed theo hợp đồng mở rộng DOT2).
+// Nhiệm vụ 47 đăng Phây bằng tài khoản Béo, 50 bằng tài khoản anh Phong, còn 48
+// Minh tự đăng (không opts.who) — hợp đồng mở rộng opts của K.succeed theo DOT2.
 
 // ------------------------------------------------------------------ caption helpers
 // Cùng shape với CAP bên story_data.js (khung đọc def.captions khi lên Phây).
@@ -180,6 +180,33 @@ function lawPost(st, def, cap, K) {
     captions: cap ? [cap] : def.captions.slice(0, 1),
     who: { av: '@beo_tahien', name: 'Béo', col: 0xffb84d },
   });
+}
+
+// ------------------------------------------------------------------ phong bì 48
+// Giao xong: toast phong bì 500 triệu — TIỀN TRUYỆN, KHÔNG cộng vào ví thật
+// (Q3.md: không def.reward, không addMoney; khung tự cộng def.reward khi thắng
+// lần đầu nên def 48 buộc phải không có reward). Rồi "Minh luôn tự đăng Phây
+// khoe (người chơi chỉ chọn caption)": thoại choices => K.succeed(pre,
+// {captions:[chosen]}) — KHÔNG có opts.who (khác 47 Béo đăng, 50 anh Phong đăng).
+// Headless (test bản đồ thật): openTalk chỉ gọi after => mặc định caption đầu.
+function dropWin(st, def, K) {
+  st.won = true;
+  K.toast('📩 Nhận phong bì 500 triệu — tiền truyện, KHÔNG cộng vào ví thật.',
+    '📩 The 500-million envelope — story money, NOT added to your wallet.', '#ffd166');
+  const caps = shuffled(def.captions);
+  K.talk([
+    { sp: 'Còi', vi: 'Đủ 300 túi, nguyên vát! Bên kho ký nhận xong đưa phong bì đây — đúng vụ cuối.' },
+    { sp: 'Béo', vi: 'Đăng Phây khoe đi anh — chọn caption đi, em chụp màn hình.' },
+  ], {
+    choices: caps.map((c) => ({ vi: c.text, cap: c })),
+    onPick: (c) => dropPost(st, def, c && c.cap, K),
+    after: () => dropPost(st, def, caps[0], K),
+  });
+}
+function dropPost(st, def, cap, K) {
+  if (!st.won || st.posted) return;
+  st.posted = true;
+  K.succeed(null, { captions: cap ? [cap] : def.captions.slice(0, 1) });
 }
 
 // ------------------------------------------------------------------ chuỗi thoại 46 (gom đội)
@@ -383,6 +410,58 @@ export const CHAPTER = {
         CAP('Hôm nay anh Minh đi đúng luật, lạ lắm các bác ạ', '@anhPhong_CSKV', '👀'),
       ],
     },
+    // ---- 48. Giao hàng & flex — 500 triệu là tiền truyện, KHÔNG cộng vào ví ----
+    {
+      id: 'ch10m48', num: 48, title: 'Giao hàng & flex', type: 'ch10_drop', hoso: false,
+      giver: {
+        name: 'Đại ca',
+        short: 'Đại ca',
+        where: { vi: 'Điểm lấy hàng — phía đông phố Cổ', en: 'Pickup point — east Old Quarter' },
+        objVi: 'Tìm Đại ca — điểm lấy hàng ở phía đông phố Cổ (Q để nói chuyện)',
+        objEn: 'Find Dai ca — the pickup point in the east Old Quarter (press Q to talk)',
+        spot: 'layhang',
+      },
+      intro: [
+        { sp: 'Đại ca', vi: 'Anh Minh — đúng giờ. 300 túi "Lui Vuiton" đây, ký nhận đi: chở qua cầu Long Biên, ra kho bờ đông sông Hồng.' },
+        { sp: 'Minh', vi: 'Dạ, vụ cuối rồi anh. Cầu dài nhất thành phố — nhưng xe em tải được, anh yên tâm.' },
+        { sp: 'Béo', vi: 'Em với Còi ngồi sau ôm hàng đây anh. Vụ này xong là sạch nợ 500 triệu — kể cả công em chạy xe nhé.' },
+        { sp: 'Còi', vi: 'Bên kho nhận hàng xong là đưa phong bì ngay. Xong vụ này thì đăng Phây khoe anh Minh một cái nhé.' },
+        { sp: 'Đại ca', vi: 'Ba trăm giây, bốn mốc beacon xanh theo thứ tự: chân cầu, đầu dàn thép, bờ đông, rồi cổng kho. Hàng nguyên vát, đúng giờ — xong.' },
+      ],
+      objective: {
+        vi: 'Chở 300 túi "Lui Vuiton" qua cầu Long Biên tới kho bờ đông sông Hồng: chạm đủ 4 mốc beacon xanh theo thứ tự (chân cầu → đầu dàn thép → bờ đông → cổng kho), lúc nào cũng phải trên xe máy. Hết 300 giây là trễ hẹn — thua. Giao đúng hẹn thì nhận phong bì 500 triệu (tiền truyện, không cộng vào ví) và chọn caption để Minh tự đăng Phây.',
+        en: 'Haul 300 "Lui Vuiton" bags across the Long Bien bridge to the east-bank depot: touch all 4 green markers in order (bridge foot → steel truss start → east bank → depot gate), staying on the scooter the whole way. 300 seconds — late means you lose. Deliver on time, get the 500-million envelope (story money, not added to your wallet), and pick the caption Minh posts to Phay himself.',
+      },
+      params: {
+        time: 300, hitR: 10,
+        // Tuyến thật, mỗi mốc là MỘT nút đường đã probe bản đồ thật: điểm lấy
+        // hàng (692,-308) → chân cầu (900,-160) → đầu dàn thép (1000,-160, sàn
+        // cầu 9m) → bờ đông (1420,-160) → cổng kho (1420,-40). Đồ thị không có
+        // nút nào giữa hai đầu cầu nên KHÔNG thể đặt beacon giữa cầu (checkPoint
+        // của test cũng coi giữa cầu là NGẬP khi đo ở y=0) — see smoke 4.
+        cps: [
+          { x: 900, z: -160, vi: 'Chân cầu Long Biên — lên dốc', en: 'Long Bien bridge foot — up the ramp' },
+          { x: 1000, z: -160, vi: 'Đầu dàn thép — giữ ga đều', en: 'Steel truss start — keep the throttle steady' },
+          { x: 1420, z: -160, vi: 'Bờ đông sông Hồng — xuống dốc', en: 'East bank — down the ramp' },
+          { x: 1420, z: -40, vi: 'Cổng kho bờ sông Hồng — giao hàng', en: 'East-bank depot gate — deliver' },
+        ],
+      },
+      success: [
+        { sp: 'Còi', vi: 'Giao đúng hẹn, hàng nguyên vát. Phong bì 500 triệu sạch nợ — vụ cuối tròn vẹn.' },
+        { sp: 'Béo', vi: 'Từ ổ bánh mì 20k đến phong bì 500 triệu — mai này làm giàu nhớ anh em nhé.' },
+      ],
+      fail: [
+        { sp: 'Đại ca', vi: 'Trễ hẹn rồi anh Minh — hàng trễ là mất vụ. Còn nguyên thì quay lại điểm lấy hàng, chạy lại nhé.' },
+      ],
+      joke: 'anh Phong là người thả tim đầu tiên.',
+      captions: [
+        CAP('500 TRIỆU 💰 Đời là bể khổ, qua được bể khổ là... qua cầu Long Biên', '@anhPhong_CSKV', '❤️'),
+        CAP2('Từ ổ bánh mì 20k đến 500 triệu. Đừng bao giờ bỏ cuộc 🙏',
+          { user: '@anhPhong_CSKV', text: '❤️' }, { user: '@baTu_nuocche', text: 'cháu xóa đi' }),
+        CAP2('Tiền với tôi không còn là vấn đề 😎',
+          { user: '@anhPhong_CSKV', text: '❤️' }, { user: '@daica_hangbac', text: 'mày điên à' }),
+      ],
+    },
   ],
 };
 
@@ -393,6 +472,10 @@ export const SPOTS = {
   // mặc định trùng đúng nút đường vòng đông (-430,120) — cp0 cách 190m. def là
   // toạ độ pois.baDinh để cả 3 nguồn (pois/LAYOUT/def) cho cùng một kết quả.
   taptrung: areaSpot('baDinh', 190, 0, 'điểm tập kết', { x: -620, z: 120 }),
+  // Điểm lấy hàng (48): phía đông tâm phố cổ (pois.oqCenter 599,-339), offset
+  // (100,40) => (699,-299); resolveSpot snap về nút đường thật (692,-308) — đã
+  // probe bản đồ thật. def trùng toạ độ pois.oqCenter => cả 3 nguồn một kết quả.
+  layhang: areaSpot('oqCenter', 100, 40, 'điểm lấy hàng', { x: 599, z: -339 }),
 };
 
 export const TYPES = {
@@ -550,6 +633,59 @@ export const TYPES = {
       clearMine(st);
       const pl = K.ctx && K.ctx.player && K.ctx.player.state;
       if (pl && st.hadHelmet !== undefined) pl.helmet = st.hadHelmet; // khôi phục khi thắng lẫn thua
+    },
+  },
+  // ---- 48. Giao hàng & flex — chở hàng qua cầu Long Biên, phong bì 500 triệu là
+  // tiền truyện (KHÔNG def.reward, KHÔNG addMoney). Mốc là toạ độ NÚT THẬT của bản
+  // đồ (params.cps xé ra trực tiếp, không snap — chúng đã đúng nút); đi bộ tới
+  // mốc chỉ bị gợi ý lên xe (pattern 47), hết 300s là trễ hẹn => thua.
+  ch10_drop: {
+    init(t, def, spot, K) {
+      const P = def.params;
+      t.mine = [];
+      t.time = P.time;
+      t.i = 0;
+      t.won = false;
+      t.posted = false;
+      t.hintT = -99; // throttle toast "đang đi bộ"
+      t.cps = P.cps.map((c) => ({ x: c.x, z: c.z, vi: c.vi, en: c.en }));
+      K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
+      K.toast('Giao hàng: 300 túi "Lui Vuiton" — chạm 4 mốc beacon xanh theo thứ tự: chân cầu Long Biên, đầu dàn thép, bờ đông, rồi cổng kho. Hàng nặng, phải chở bằng xe máy nhé.',
+        'Delivery: 300 "Lui Vuiton" bags — touch the 4 green markers in order: Long Bien bridge foot, steel truss start, east bank, then the depot gate. Heavy cargo — ride the bike.', '#ffd166');
+    },
+    tick(h, st, def, K) {
+      if (K.dead()) return;
+      if (st.won) return; // thoại đang mở: không phán nữa (khung cũng pause đồng hồ)
+      const P = def.params;
+      st.time -= h;
+      if (st.time <= 0) { st.time = 0; K.fail(); return; }
+      const cp = st.cps[st.i];
+      if (!cp || K.dist(cp.x, cp.z) > P.hitR) return;
+      if (!K.onScooter()) {
+        if (st.t - st.hintT > 4) {
+          st.hintT = st.t;
+          K.toast('Tới mốc rồi — nhưng đang đi bộ mà chở 300 túi? Lên xe đã nhé.',
+            'At the marker — but on foot with 300 bags? Get on the bike first.', '#ffd166');
+        }
+        return;
+      }
+      st.i++;
+      if (st.i >= st.cps.length) { dropWin(st, def, K); return; }
+      K.toast('(' + st.i + '/' + P.cps.length + ') ' + cp.vi + ': hàng nguyên vát!',
+        '(' + st.i + '/' + P.cps.length + ') ' + cp.en + ': cargo intact!', '#8aff6a');
+      const nx = st.cps[st.i];
+      K.setBeacon([{ x: nx.x, z: nx.z, color: K.KIT.uiGreen, h: 16 }]);
+    },
+    hud(st, def, en) {
+      const P = def.params;
+      const n = Math.min(st.i, P.cps.length);
+      const t = Math.max(0, Math.ceil(st.time));
+      return en
+        ? { prog: 'Delivery ' + n + '/' + P.cps.length + ' · ' + t + 's left', bar: Math.max(0, st.time / P.time) }
+        : { prog: 'Giao hàng ' + n + '/' + P.cps.length + ' · còn ' + t + ' giây', bar: Math.max(0, st.time / P.time) };
+    },
+    end(st, def, K) {
+      clearMine(st);
     },
   },
 };
