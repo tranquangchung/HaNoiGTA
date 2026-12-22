@@ -41,4 +41,5 @@ export const ADDONS = [
   'hoso',        // hồ sơ anh Phong — violation ledger (localStorage)
   'phay',        // Phây post screen — mission-end captions + wall
   'story',       // story framework — Chapter 1 pilot (prison intro + 5 missions)
+  'story_ending',// finale — prison cell court + Phây-wall credits (Q1.md mục D)
 ];

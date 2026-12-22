@@ -429,18 +429,19 @@ try {
     const realIds = [];
     for (const c of CHAPTERS) for (const m of c.missions) realIds.push(m.id);
     assert.ok(realIds.length >= 5, 'cần nhiệm vụ thật để mô phỏng save');
+    const baseLen = CHAPTERS.length;   // số chương thật đang đăng ký — test chạy được với mọi số chương
+    assert.ok(baseLen + 1 < 10, 'T13 cần tối đa 8 chương thật đang đăng ký');
     // nhiệm vụ cuối "giả" để thắng — không phụ thuộc init của nhiệm vụ thật
     TYPES.zzz_end = { init() {}, end() {} };
     const fakes = [];
-    for (let i = 5; i <= 9; i++) fakes.push({ id: i, title: 'Fake ' + i, quote: 'q', missions: [] });
+    for (let i = baseLen + 1; i <= 9; i++) fakes.push({ id: i, title: 'Fake ' + i, quote: 'q', missions: [] });
     const ch10 = { id: 10, title: 'Fake 10', quote: 'q', missions: [fakeMission('zzz_end', 'zzz_end', 'hangbo')] };
-    // (a) mới 4 chương: save xong hết nhiệm vụ thật → không chạy kết kể cả khi update
+    // (a) chưa đủ 10 chương: save xong hết nhiệm vụ thật → không chạy kết kể cả khi update
     api.debug.load({ introSeen: true, done: realIds.slice() });
     api.update(0.05);
-    assert.strictEqual(runs.n, 0, '4 chương thì không bao giờ kích hoạt kết');
+    assert.strictEqual(runs.n, 0, baseLen + ' chương (<10) thì không bao giờ kích hoạt kết');
     assert.strictEqual(info().ending, false);
-    // (b) đủ 10 chương (4 thật + 5 rỗng + 1 có nhiệm vụ cuối), xong nhiệm vụ cuối → run 1 lần
-    const baseLen = CHAPTERS.length;   // chỉ chương thật — để (d) cắt đúng phần đã push
+    // (b) đủ 10 chương (chương thật + chương rỗng + 1 có nhiệm vụ cuối), xong nhiệm vụ cuối → run 1 lần
     CHAPTERS.push(...fakes, ch10);
     assert.strictEqual(CHAPTERS.length, 10);
     assert.strictEqual(info().next, 'zzz_end', 'nhiệm vụ kế tiếp phải là nhiệm vụ cuối cùng');
@@ -454,15 +455,15 @@ try {
     // (c) không chạy lần 2 dù update tiếp (lưới an toàn sees save.ending)
     api.update(0.05);
     assert.strictEqual(runs.n, 1, 'save.ending đã ghi → không chạy lại');
-    // (d) 5 chương (< 10): thắng nốt nhiệm vụ cuối → vẫn không chạy, không ghi cờ
-    CHAPTERS.splice(baseLen);   // bỏ hết chương giả đã push (5 rỗng + ch10) → còn 4 chương thật
-    CHAPTERS.push({ id: 5, title: 'Fake 5', quote: 'q', missions: [fakeMission('zzz_end2', 'zzz_end', 'hangbo')] });
+    // (d) baseLen+1 chương (< 10): thắng nốt nhiệm vụ cuối → vẫn không chạy, không ghi cờ
+    CHAPTERS.splice(baseLen);   // bỏ hết chương giả đã push → chỉ còn các chương thật
+    CHAPTERS.push({ id: baseLen + 1, title: 'Fake ' + (baseLen + 1), quote: 'q', missions: [fakeMission('zzz_end2', 'zzz_end', 'hangbo')] });
     api.debug.load({ introSeen: true, done: realIds.slice() });
-    assert.strictEqual(CHAPTERS.length, 5);
+    assert.strictEqual(CHAPTERS.length, baseLen + 1);
     assert.strictEqual(info().next, 'zzz_end2');
     assert.strictEqual(api.debug.complete('zzz_end2'), true);
     finishPost();
-    assert.strictEqual(runs.n, 1, '5 chương < 10 → thắng hết cũng không được chạy kết');
+    assert.strictEqual(runs.n, 1, (baseLen + 1) + ' chương < 10 → thắng hết cũng không được chạy kết');
     assert.strictEqual(info().ending, false, 'kết không chạy thì save.ending không được ghi');
     // dọn
     CHAPTERS.splice(CHAPTERS.length - 1, 1);

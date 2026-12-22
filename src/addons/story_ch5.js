@@ -186,6 +186,7 @@ function tickDzo(h, st, def, K) {
     if (st.roundT >= P.lead) {
       st.round = 'open'; st.roundT = 0;
       K.toast('DZÔ!', 'CHUG!', '#8aff6a');
+      if (K.cue) K.cue('DZÔ!', 'CHUG!', '#8aff6a', P.win + 0.25);
     }
   } else if (st.round === 'open') {
     if (st.roundT > P.win) {
@@ -545,6 +546,7 @@ function tickLao(h, st, def, K) {
     if (st.roundT >= P.lead) {
       st.round = 'open'; st.roundT = 0;
       K.toast('RÍT!', 'PUFF!', '#8aff6a');
+      if (K.cue) K.cue('RÍT!', 'PUFF!', '#8aff6a', P.win + 0.25);
     }
   } else if (st.round === 'open') {
     if (st.roundT > P.win) {
