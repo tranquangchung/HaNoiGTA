@@ -632,7 +632,11 @@ function CharRenderer(lib, parent) {
     if (!mesh) {
       mesh = new THREE.InstancedMesh(bakePose(lib, e.tpl, e.pose, e.hat), lib.material, CAP);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.frustumCulled = false;
+      // perf: impostor batches ARE frustum-culled — update() recomputes the
+      // instance bounding sphere after every matrix write (positions move each
+      // frame), so the cull is exact. Was frustumCulled=false, which drew
+      // every impostor within FAR in main + shadow + AO even behind the camera.
+      mesh.frustumCulled = true;
       mesh.castShadow = sh;          // far family: outside the shadow box, never cast
       mesh.count = 0;
       mesh.visible = false;   // perf/drawcalls: an empty batch still costs a draw per pass
@@ -741,7 +745,10 @@ function CharRenderer(lib, parent) {
         }
       }
       for (const c of combos.values())
-        for (const m of c.meshes) if (m.count > 0) m.instanceMatrix.needsUpdate = true;
+        for (const m of c.meshes) if (m.count > 0) {
+          m.instanceMatrix.needsUpdate = true;
+          m.computeBoundingSphere();   // instances moved: keep the cull sphere exact
+        }
     },
     stats() {
       let near = 0, built = 0, imp = 0, drawn = 0;

@@ -65,6 +65,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.frustumCulled = false;
     if (colors) {
+      m.userData.cols = colors;            // kept for the distance-cull rewrite
       for (let i = 0; i < count; i++) m.setColorAt(i, colors[i] || _white);
       m.instanceColor.needsUpdate = true;
     }
@@ -444,68 +445,111 @@ export function buildTraffic(THREE, city, opts = {}) {
     }
   }
   // ---- per-frame instance matrix writes ----
-  function writeVehicles() {
+  // Distance cull: a vehicle farther than DRAW_R from the player is not written
+  // at all; near vehicles are compacted into slots [0..count) so GPU vertex
+  // work (main + shadow + AO passes) follows the player instead of the whole
+  // city. DRAW_R covers the ±80 m shadow box + low-sun overhang (~37 m at
+  // dayT 0.47) with wide margin; at 350 m FogExp2 already hides ~19 % and a
+  // scooter is a few pixels, so the cull edge is not visible in practice.
+  const DRAW_R2 = 350 * 350;
+  // instance colours are per-slot; compaction moves vehicles between slots, so
+  // every written slot of a coloured pool re-stamps its colour each frame
+  const setC = (mesh, slot, orig) => {
+    const cs = mesh.userData.cols;
+    if (cs) mesh.setColorAt(slot, cs[orig] || _white);
+  };
+  function writeVehicles(px, pz, all) {
+    const isNear = (x, z) => all || ((x - px) * (x - px) + (z - pz) * (z - pz) < DRAW_R2);
+    let n = 0, nr = 0, nBoxN = 0, nBasN = 0, nMatN = 0, cN = 0, bN = 0, yN = 0;
     for (let i = 0; i < scooters.length; i++) {
-      const v = scooters[i], e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
+      const v = scooters[i];
+      if (!isNear(v.x, v.z)) continue;
+      const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
       const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
       localOff(v.x, v.z, h, 0, 0, 0.62);
-      setInst(scWheels, i * 2, _lo[0], 0.3, _lo[2], h);
+      setInst(scWheels, n * 2, _lo[0], 0.3, _lo[2], h);
       localOff(v.x, v.z, h, 0, 0, -0.62);
-      setInst(scWheels, i * 2 + 1, _lo[0], 0.3, _lo[2], h);
-      setInst(scBody, i, v.x, 0, v.z, h);
-      setInst(scTorso, i, v.x, 0, v.z, h);
-      setInst(scHead, i, v.x, 0, v.z, h);
+      setInst(scWheels, n * 2 + 1, _lo[0], 0.3, _lo[2], h);
+      setInst(scBody, n, v.x, 0, v.z, h); setC(scBody, n, i);
+      setInst(scTorso, n, v.x, 0, v.z, h); setC(scTorso, n, i);
+      setInst(scHead, n, v.x, 0, v.z, h); setC(scHead, n, i);
       localOff(v.x, v.z, h, 0, 0, 0.55);
-      setInst(scLight, i, _lo[0], 0.74, _lo[2], h);
-      if (v.r2) {
-        localOff(v.x, v.z, h, 0, 0, -0.35);
-        setInst(scTorso, N_SCOOT + v.r2Idx, _lo[0], 0, _lo[2], h);
-        setInst(scHead, N_SCOOT + v.r2Idx, _lo[0], 0, _lo[2], h);
-      }
+      setInst(scLight, n, _lo[0], 0.74, _lo[2], h);
       if (v.cargo === 1) {
         localOff(v.x, v.z, h, 0, 0, -0.72);
-        setInst(cargoBox, v.cargoIdx, _lo[0], 0.6, _lo[2], h);
+        setInst(cargoBox, nBoxN, _lo[0], 0.6, _lo[2], h); setC(cargoBox, nBoxN, v.cargoIdx);
+        nBoxN++;
       } else if (v.cargo === 2) {
         localOff(v.x, v.z, h, 0, 0, -0.72);
-        setInst(cargoBasket, v.cargoIdx, _lo[0], 0.62, _lo[2], h);
-        setInst(cargoFlower, v.cargoIdx, _lo[0], 0.62, _lo[2], h);
+        setInst(cargoBasket, nBasN, _lo[0], 0.62, _lo[2], h);
+        setInst(cargoFlower, nBasN, _lo[0], 0.62, _lo[2], h); setC(cargoFlower, nBasN, v.cargoIdx);
+        nBasN++;
       } else if (v.cargo === 3) {
         localOff(v.x, v.z, h, 0, 0, -0.78);
-        setInst(cargoMatt, v.cargoIdx, _lo[0], 0.72, _lo[2], h);
+        setInst(cargoMatt, nMatN, _lo[0], 0.72, _lo[2], h); setC(cargoMatt, nMatN, v.cargoIdx);
+        nMatN++;
       }
+      n++;
+    }
+    // r2 (pillion) torsos/heads pack right after the scooter slots: an
+    // InstancedMesh draws a contiguous prefix, they cannot keep old N_SCOOT+idx
+    for (let i = 0; i < scooters.length; i++) {
+      const v = scooters[i];
+      if (!v.r2 || !isNear(v.x, v.z)) continue;
+      localOff(v.x, v.z, v.h, 0, 0, -0.35);
+      setInst(scTorso, n + nr, _lo[0], 0, _lo[2], v.h); setC(scTorso, n + nr, N_SCOOT + v.r2Idx);
+      setInst(scHead, n + nr, _lo[0], 0, _lo[2], v.h); setC(scHead, n + nr, N_SCOOT + v.r2Idx);
+      nr++;
     }
     for (let i = 0; i < cars.length; i++) {
-      const v = cars[i], e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
+      const v = cars[i];
+      if (!isNear(v.x, v.z)) continue;
+      const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
       v.h = Math.atan2(e.ux * fd, e.uz * fd);
-      setInst(carBody, i, v.x, 0, v.z, v.h);
-      setInst(carCabin, i, v.x, 0, v.z, v.h);
-      setInst(carSkirt, i, v.x, 0, v.z, v.h);
+      setInst(carBody, cN, v.x, 0, v.z, v.h); setC(carBody, cN, i);
+      setInst(carCabin, cN, v.x, 0, v.z, v.h);
+      setInst(carSkirt, cN, v.x, 0, v.z, v.h);
       localOff(v.x, v.z, v.h, -0.55, 0.62, 1.81);
-      setInst(carHead, i * 2, _lo[0], _lo[1], _lo[2], v.h);
+      setInst(carHead, cN * 2, _lo[0], _lo[1], _lo[2], v.h);
       localOff(v.x, v.z, v.h, 0.55, 0.62, 1.81);
-      setInst(carHead, i * 2 + 1, _lo[0], _lo[1], _lo[2], v.h);
+      setInst(carHead, cN * 2 + 1, _lo[0], _lo[1], _lo[2], v.h);
       localOff(v.x, v.z, v.h, -0.6, 0.66, -1.81);
-      setInst(carTail, i * 2, _lo[0], _lo[1], _lo[2], v.h);
+      setInst(carTail, cN * 2, _lo[0], _lo[1], _lo[2], v.h);
       localOff(v.x, v.z, v.h, 0.6, 0.66, -1.81);
-      setInst(carTail, i * 2 + 1, _lo[0], _lo[1], _lo[2], v.h);
+      setInst(carTail, cN * 2 + 1, _lo[0], _lo[1], _lo[2], v.h);
+      cN++;
     }
     for (let i = 0; i < buses.length; i++) {
-      const v = buses[i], e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
+      const v = buses[i];
+      if (!isNear(v.x, v.z)) continue;
+      const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
       v.h = Math.atan2(e.ux * fd, e.uz * fd);
-      setInst(busBody, i, v.x, 0, v.z, v.h);
-      setInst(busWin, i, v.x, 0, v.z, v.h);
-      setInst(busSkirt, i, v.x, 0, v.z, v.h);
+      setInst(busBody, bN, v.x, 0, v.z, v.h); setC(busBody, bN, i);
+      setInst(busWin, bN, v.x, 0, v.z, v.h);
+      setInst(busSkirt, bN, v.x, 0, v.z, v.h);
+      bN++;
     }
     for (let i = 0; i < cyclos.length; i++) {
-      const v = cyclos[i], e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
+      const v = cyclos[i];
+      if (!isNear(v.x, v.z)) continue;
+      const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
       const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
-      setInst(cySeat, i, v.x, 0, v.z, h);
-      setInst(cyHood, i, v.x, 0, v.z, h);
+      setInst(cySeat, yN, v.x, 0, v.z, h); setC(cySeat, yN, i);
+      setInst(cyHood, yN, v.x, 0, v.z, h); setC(cyHood, yN, i);
       localOff(v.x, v.z, h, 0, 0, 0.72);
-      setInst(cyWheels, i * 2, _lo[0], 0.33, _lo[2], h);
+      setInst(cyWheels, yN * 2, _lo[0], 0.33, _lo[2], h);
       localOff(v.x, v.z, h, 0, 0, -0.62);
-      setInst(cyWheels, i * 2 + 1, _lo[0], 0.33, _lo[2], h);
+      setInst(cyWheels, yN * 2 + 1, _lo[0], 0.33, _lo[2], h);
+      yN++;
     }
+    scWheels.count = n * 2; scBody.count = n; scLight.count = n;
+    scTorso.count = n + nr; scHead.count = n + nr;
+    cargoBox.count = nBoxN; cargoBasket.count = nBasN;
+    cargoFlower.count = nBasN; cargoMatt.count = nMatN;
+    carBody.count = cN; carCabin.count = cN; carSkirt.count = cN;
+    carHead.count = cN * 2; carTail.count = cN * 2;
+    busBody.count = bN; busWin.count = bN; busSkirt.count = bN;
+    cySeat.count = yN; cyHood.count = yN; cyWheels.count = yN * 2;
   }
 
   // ---- state ----
@@ -559,15 +603,24 @@ export function buildTraffic(THREE, city, opts = {}) {
         applyImpact(ctx, pp, { kind: 'vehicle', speed: rel, x: pvs.x, z: pvs.z });
       }
     }
-    writeVehicles();
-    // pedestrians: stroll between pre-generated targets, pause at kerbs
+    writeVehicles(pp ? pp.x : 0, pp ? pp.z : 0, !pp);
+    // pedestrians: stroll between pre-generated targets, pause at kerbs.
+    // All peds simulate, but only ones within DRAW_R of the player are written
+    // to the instance pools (compacted into slots [0..pn)) — same distance
+    // cull as writeVehicles; far peds still flee/fall in sim so a punched ped
+    // near the player is always correct.
+    const isNearP = (x, z) => !pp || ((x - pp.x) * (x - pp.x) + (z - pp.z) * (z - pp.z) < DRAW_R2);
+    let pn = 0;
     for (let i = 0; i < N_PED; i++) {
       const p = peds[i];
       if (p.down > 0) {                       // knocked down (punched/kicked):
         p.down -= dt;                         // sink below kerb, lie still
         const sy = p.down > 0 ? -0.72 : 0;
-        setInst(pedBody, i, p.x, sy, p.z, p.h);
-        setInst(pedHead, i, p.x, sy, p.z, p.h);
+        if (isNearP(p.x, p.z)) {
+          setInst(pedBody, pn, p.x, sy, p.z, p.h); setC(pedBody, pn, i);
+          setInst(pedHead, pn, p.x, sy, p.z, p.h); setC(pedHead, pn, i);
+          pn++;
+        }
         continue;
       }
       let moving = false;
@@ -592,9 +645,13 @@ export function buildTraffic(THREE, city, opts = {}) {
         }
       }
       const bob = moving ? Math.sin(simT * 7 + p.phase) * 0.03 : 0;
-      setInst(pedBody, i, p.x, bob, p.z, p.h);
-      setInst(pedHead, i, p.x, bob, p.z, p.h);
+      if (isNearP(p.x, p.z)) {
+        setInst(pedBody, pn, p.x, bob, p.z, p.h); setC(pedBody, pn, i);
+        setInst(pedHead, pn, p.x, bob, p.z, p.h); setC(pedHead, pn, i);
+        pn++;
+      }
     }
+    pedBody.count = pn; pedHead.count = pn;
     // honks: global throttle, max ~2/s
     honkCd -= dt;
     if (honkCd <= 0 && rng() < 0.06) {
@@ -645,7 +702,10 @@ export function buildTraffic(THREE, city, opts = {}) {
       } else d.group.visible = false;
       d.prevPh = ph;
     }
-    for (const m of dynMeshes) m.instanceMatrix.needsUpdate = true;
+    for (const m of dynMeshes) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.userData.cols && m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
   }
 
   // initial placement so the first frame is not a stack at the origin
@@ -655,7 +715,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     v.z = e.az + e.uz * e.len * v.t - e.ux * latE;
     v.h = Math.atan2(e.ux * fd, e.uz * fd);
   }
-  writeVehicles();
+  writeVehicles(0, 0, true);   // no player yet: place everything
   for (let i = 0; i < N_PED; i++) {
     setInst(pedBody, i, peds[i].x, 0, peds[i].z, peds[i].h);
     setInst(pedHead, i, peds[i].x, 0, peds[i].z, peds[i].h);

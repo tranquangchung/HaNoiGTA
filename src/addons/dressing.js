@@ -659,15 +659,12 @@ export function create(ctx) {
     0x1e1f22, 0xe8e6e0, 0x9b1d22, 0x2c4f8a, 0xa9adb2, 0x7a2238, 0xe0c9a8];
   const HELM_COLS = [0xf2f2ee, 0xd02a2a, 0xf0c020, 0xf28ab8, 0x2a5ab8, 0x1a1a1a, 0x7ad0e0, 0x8a5a2a];
   // existing low-poly parked bikes from 20_city.js: upgrade them to the detailed
-  // model (same transforms + colours) and hide the old mesh
-  let upgradedBikes = 0, bikeMeshFound = false;
+  // model (same transforms + colours) and hide the old mesh(es). LI.motor may be
+  // cell-split into LI.motor#cx,cz (perf), so match by name prefix, not one mesh.
+  let upgradedBikes = 0;
   city.group.traverse((o) => {
-    if (!o.isInstancedMesh || bikeMeshFound || !o.instanceColor || o.count < 50) return;
-    o.geometry.computeBoundingBox();
-    const bb = o.geometry.boundingBox;
-    const sx = bb.max.x - bb.min.x, sy = bb.max.y - bb.min.y, sz = bb.max.z - bb.min.z;
-    if (Math.abs(sx - 0.66) > 0.03 || Math.abs(sy - 1.09) > 0.05 || Math.abs(sz - 1.5) > 0.05) return;
-    bikeMeshFound = true;
+    if (!o.isInstancedMesh || !o.instanceColor) return;
+    if (o.name !== 'LI.motor' && !o.name.startsWith('LI.motor#')) return;
     for (let i = 0; i < o.count; i++) {
       o.getMatrixAt(i, _m); _m.decompose(_p, _q, _s);
       o.getColorAt(i, _c);
