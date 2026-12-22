@@ -2,8 +2,9 @@
 // Heat 0..3 stars: raised by speeding (> TUN.heatSpeed), running red lights,
 // crashing into police. Chasers pursue along city.roads with lookahead, ram
 // you. Lose them by getting >120 m away for 6 s or crossing Long Bien bridge.
-// Busted at 3 stars (chaser within 1.2 m for 2 s): flash, -10% money, heat
-// reset, respawn at nearest road. No gore, no weapons.
+// Bust: a chaser holds within 1.2 m for 2 s at min(3, heatCap) stars (3 as
+// before; story missions 1–2 are capped at 1 — LOI #50): flash, -10% money,
+// heat reset, respawn at nearest road. No gore, no weapons.
 import { KIT, LAYOUT, TUN, clamp, damp } from './00_const.js';
 import { collideCircle } from './32_vehicles.js';
 import { getLib } from '../world/35_chars.js';
@@ -357,8 +358,14 @@ export function createPolice(THREE, city, opts) {
       }
     }
 
-    // ---- busted check (3 stars, chaser within 1.2 m for 2 s) ----
-    if (stars >= 3 && minDist < 1.2) {
+    // ---- busted check (chaser within 1.2 m for 2 s) ----
+    // Star threshold scales with heatCap (LOI #50): free roam / missions 3+
+    // keep the default cap 3 ⇒ bust at 3 stars as before; story missions 1–2
+    // clamp heat to cap 1, so a fixed 3-star demand made bustT never
+    // accumulate ⇒ arrest impossible and the LOI #48 ped-gate consequence
+    // moot. The max(1,·) guard keeps a hypothetical cap 0 bust-free.
+    const bustStars = Math.min(3, Math.max(1, police.heatCap));
+    if (stars >= bustStars && minDist < 1.2) {
       bustT += dt;
       if (bustT >= 2) doBust(ps);
     } else bustT = Math.max(0, bustT - dt * 2);
