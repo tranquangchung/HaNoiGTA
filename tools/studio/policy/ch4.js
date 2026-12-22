@@ -63,6 +63,13 @@ pol.ch4_family = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
   if (o.bad) { P.drive(farNode([st.dest]), 9, 3); return; }
+  // LOI #67: famGate freezes the clock until all three family members are
+  // seated (board needs onScooter + speed<10 + dist<13) and the gold beacon
+  // sits at the pickup spot until famIn -- then it switches to dest. Follow
+  // the beacon while the gate is closed so the family can climb on; after
+  // famIn the drive to dest continues as before. Headless: famIn never flips
+  // but the beacon already tracks dest, so this stays correct.
+  if (!st.famIn) { const b = P.beacons(); if (b.length) { P.drive(b[0], 6.5, 2); return; } }
   P.drive(st.dest, 6.5, 2);
 };
 })();
