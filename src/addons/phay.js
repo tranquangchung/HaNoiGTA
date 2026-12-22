@@ -16,6 +16,7 @@
 // key (same pattern as 51_mmenu.js) so neither core nor later addons (story
 // included) see them. post() while a modal is already open -> FIFO queue; each
 // entry opens in turn and fires its own onDone.
+import { noEmoji } from '../core/noemoji.js';
 const SAVE_KEY = 'hanoi36_phay';
 const CAP_WALL = 50;                     // wall entries kept (photos are the fat part)
 const COMMENT_GAP = 0.8;                 // seconds between comment pops
@@ -68,7 +69,8 @@ export function create(ctx) {
   const sndClose = () => blip(392, 0.08, 'sine', 0.06);
 
   // the protagonist — Minh, the only playable character (LOI #31 removed duo.js)
-  function hero() { return { k: 'minh', name: 'Minh', av: '🛵', col: '#ffc857' }; }
+  // LOI #25: avatar is chrome text (no central stripper) — plain initial
+  function hero() { return { k: 'minh', name: 'Minh', av: 'M', col: '#ffc857' }; }
   // req.who — nhiệm vụ cốt truyện chỉ định người ĐĂNG bài: nhiệm vụ 47 Béo lén
   // đăng hộ Minh (Đại ca cấm), nhiệm vụ 50 anh Phong đăng hộ. Shape {av,name,col}
   // (k tùy chọn); thiếu/không hợp lệ → hero() như cũ. wallHtml vốn đã chịu
@@ -123,7 +125,7 @@ export function create(ctx) {
     const photo = validPhoto(req.photo)
       ? `<img src="${esc(req.photo)}" alt="" style="width:100%;max-height:300px;object-fit:cover;border-radius:12px;margin:8px 0;">`
       : `<div style="height:120px;border-radius:12px;margin:8px 0;display:flex;align-items:center;justify-content:center;` +
-        `font-size:34px;background:linear-gradient(135deg,#2b3a55,#1b2436);">📷</div>`;
+        `font-size:34px;background:linear-gradient(135deg,#2b3a55,#1b2436);"></div>`;
     const caps = req.captions.map((c, i) =>
       `<button class="ps-cap" data-i="${i}" style="display:block;width:100%;text-align:left;margin:6px 0;padding:9px 11px;` +
       `border-radius:12px;cursor:pointer;font:13px/1.45 system-ui,sans-serif;color:${i === cur.sel ? '#0d0e12' : '#e8e9ee'};` +
@@ -133,7 +135,7 @@ export function create(ctx) {
     card.innerHTML =
       `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">` +
       `<span style="font-size:20px;">${h.av}</span><b style="color:${h.col};">${esc(h.name)}</b>` +
-      `<span style="color:#8b8fa3;">đang dùng Phây 📱</span></div>` +
+      `<span style="color:#8b8fa3;">đang dùng Phây</span></div>` +
       (req.title ? `<div style="font-size:15px;font-weight:700;margin:4px 0 2px;">${esc(req.title)}</div>` : '') +
       photo + caps +
       `<div style="color:#8b8fa3;font-size:11px;margin-top:10px;text-align:center;">` +
@@ -154,7 +156,7 @@ export function create(ctx) {
     card.innerHTML =
       `<div style="display:flex;align-items:center;gap:8px;">` +
       `<span style="font-size:20px;">${h.av}</span><b style="color:${h.col};">${esc(h.name)}</b>` +
-      `<span style="color:#8b8fa3;font-size:11px;">vừa xong · 🇻🇳</span></div>` +
+      `<span style="color:#8b8fa3;font-size:11px;">vừa xong</span></div>` +
       (req.title ? `<div style="font-size:14px;font-weight:700;margin-top:4px;">${esc(req.title)}</div>` : '') +
       photo +
       `<div style="margin:8px 0;padding:10px 12px;background:#1d1f27;border:1px solid #2c2f3a;border-radius:12px;">${esc(c.text)}</div>` +
@@ -163,14 +165,15 @@ export function create(ctx) {
       `<div style="text-align:center;margin-top:10px;">` +
       `<button id="ps-done" style="display:none;padding:7px 22px;border-radius:12px;cursor:pointer;` +
       `font:13px system-ui,sans-serif;color:#0d0e12;background:linear-gradient(135deg,#4f8cff,#7aa5ff);` +
-      `border:1px solid #4f8cff;">Đóng ✔</button></div>` +
+      `border:1px solid #4f8cff;">Đóng</button></div>` +
       `<div style="color:#8b8fa3;font-size:11px;margin-top:8px;text-align:center;">Enter / Esc để đóng</div>`;
     document.getElementById('ps-done').addEventListener('click', () => { if (cur && cur.phase === 'posted') closeModal(true); });
     renderLikes();
   }
   function renderLikes() {
     const el = document.getElementById('ps-likes');
-    if (el && cur) el.textContent = `👍 ${cur.likes.u}   ❤️ ${cur.likes.h}   😆 ${cur.likes.f}`;
+    // LOI #25: reaction words as ASCII so headless QA fonts show them
+    if (el && cur) el.textContent = `+1 ${cur.likes.u}   <3 ${cur.likes.h}   :D ${cur.likes.f}`;
   }
   function addComment(c) {
     const box = document.getElementById('ps-cmts');
@@ -310,11 +313,12 @@ export function create(ctx) {
   function wallHtml(api) {
     const E = api.esc || esc;
     let h = tabsHtml();
-    if (!wall.length) h += `<div class="ph-hint">Chưa có bài nào — chạy nghề đã, bài vở tự đăng 📱</div>`;
+    if (!wall.length) h += `<div class="ph-hint">Chưa có bài nào — chạy nghề đã, bài vở tự đăng</div>`;
     for (let i = wall.length - 1; i >= 0; i--) {                            // newest first
-      const e = wall[i], w = e.who || { av: '🛵', name: 'Minh', col: '#ffc857' };
+      const e = wall[i], w = e.who || { av: 'M', name: 'Minh', col: '#ffc857' };
       h += `<div class="ph-post" style="margin:8px 0;padding:10px 12px;background:#17181d;border:1px solid #23252e;border-radius:12px;">` +
-        `<div class="who"><span class="av">${E(w.av)}</span> <b style="color:${E(w.col)};">${E(w.name)}</b>` +
+        // old saved wall entries carry 🛵 avatars — strip at display time
+        `<div class="who"><span class="av">${E(noEmoji(w.av))}</span> <b style="color:${E(w.col)};">${E(w.name)}</b>` +
         `<span class="when" style="color:#8b8fa3;font-size:11px;"> · ${ago(e.t)}</span></div>` +
         (e.title ? `<div style="font-weight:700;margin:4px 0 2px;">${E(e.title)}</div>` : '') +
         (validPhoto(e.photo) ? `<img src="${E(e.photo)}" alt="" style="width:100%;max-height:200px;object-fit:cover;border-radius:10px;margin:4px 0;">` : '') +
@@ -322,7 +326,7 @@ export function create(ctx) {
         (Array.isArray(e.cmts) ? e.cmts.map((c) =>
           `<div style="margin:4px 0;padding:5px 8px;background:#131419;border-radius:8px;font-size:12px;">` +
           `<b style="color:#4f8cff;">${E(c.user)}</b> ${E(c.text)}</div>`).join('') : '') +
-        `<div class="meta" style="color:#8b8fa3;font-size:11px;margin-top:4px;">👍 ${e.likes ? e.likes.u : 0} · ❤️ ${e.likes ? e.likes.h : 0} · 😆 ${e.likes ? e.likes.f : 0}</div></div>`;
+        `<div class="meta" style="color:#8b8fa3;font-size:11px;margin-top:4px;">+1 ${e.likes ? e.likes.u : 0} · &lt;3 ${e.likes ? e.likes.h : 0} · :D ${e.likes ? e.likes.f : 0}</div></div>`;
     }
     return h;
   }
@@ -331,18 +335,19 @@ export function create(ctx) {
     const H = ctx.hoso;
     let h = tabsHtml();
     if (!H || typeof H.count !== 'function') {
-      return h + `<div class="ph-hint">Hồ sơ chưa sẵn sàng — addon hoso.js chưa được nạp ⚠️</div>`;
+      return h + `<div class="ph-hint">Hồ sơ chưa sẵn sàng — addon hoso.js chưa được nạp</div>`;
     }
     const kinds = Array.isArray(H.kinds) && H.kinds.length ? H.kinds : HOSO_FALLBACK;
-    h += `<div class="ph-card">📒 <b>Hồ sơ anh Phong</b> — anh ghi lại hết đồ cậu làm ngoài đường</div>`;
+    h += `<div class="ph-card"><b>Hồ sơ anh Phong</b> — anh ghi lại hết đồ cậu làm ngoài đường</div>`;
     for (const k of kinds) {
       const kind = Array.isArray(k) ? k[0] : k, vi = (Array.isArray(k) && k[1]) || kind, en = (Array.isArray(k) && k[2]) || '';
       const n = H.count(kind);
       h += `<div class="ph-row" style="display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-bottom:1px solid #23252e;">` +
-        `<span>${E(vi)} <span style="color:#8b8fa3;font-size:11px;">(${E(en)})</span></span><b>${n}</b></div>`;
+        // hoso KINDS labels carry emoji (data) — strip when shown on the wall
+        `<span>${E(noEmoji(vi))} <span style="color:#8b8fa3;font-size:11px;">(${E(noEmoji(en))})</span></span><b>${n}</b></div>`;
     }
     h += `<div class="ph-row" style="display:flex;justify-content:space-between;padding:8px 10px;"><span><b>Tổng cộng</b></span><b>${H.count()}</b></div>` +
-      `<div class="ph-hint">Cuối game tòa án đọc hồ sơ này — cư xử cho tử tế vào nhé 🙏</div>`;
+      `<div class="ph-hint">Cuối game tòa án đọc hồ sơ này — cư xử cho tử tế vào nhé</div>`;
     return h;
   }
   function buildPage() {

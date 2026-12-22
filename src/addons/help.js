@@ -3,6 +3,7 @@
 // may add rows through an optional `help` array on its hook object (see the
 // contract in addons/index.js). Rows are collected each time the overlay opens,
 // so new addons show up without touching this file.
+import { noEmoji } from '../core/noemoji.js';
 // First-run onboarding tips moved to tips.js (Q1B mục 2): one hint at a time,
 // dismiss-on-do, 60s window — the old timer toasts here broke "one at a time".
 
@@ -63,14 +64,16 @@ export function create(ctx) {
     const en = lang() === 'en';
     el('h2', null, panel, en ? 'Controls · Điều khiển' : 'Điều khiển · Controls');
     for (const g of collect()) {
-      el('h3', null, panel, en ? g.title[1] : g.title[0]);
+      // LOI #25: addon help titles/rows carry emoji (🆘🍺📸…) that render as tofu
+      // in headless QA fonts — strip at display time, kbd keys (arrows) untouched.
+      el('h3', null, panel, noEmoji(en ? g.title[1] : g.title[0]));
       const tb = el('table', null, panel);
       for (const r of g.rows) {
         const tr = el('tr', null, tb);
         const k = el('td', 'k', tr);
         el('kbd', null, k, r.key);
-        el('td', 'vi', tr, en ? (r.en || r.vi || '') : (r.vi || r.en || ''));
-        el('td', 'en', tr, en ? (r.vi || '') : (r.en || ''));
+        el('td', 'vi', tr, noEmoji(en ? (r.en || r.vi || '') : (r.vi || r.en || '')));
+        el('td', 'en', tr, noEmoji(en ? (r.vi || '') : (r.en || '')));
       }
     }
     const bar = el('div', 'bar', panel);

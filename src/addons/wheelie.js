@@ -192,7 +192,8 @@ export function create(ctx) {
   }
   function refreshMeter() {
     if (!mTxt || !active) return;
-    mTxt.textContent = `🏍️ BỐC ĐẦU ${fmt(runT)}s · ${Math.round(dist)}m · ${(angle * 57.2958).toFixed(0)}°`;
+    // LOI #25: custom meter DOM, no central stripper — plain text label
+    mTxt.textContent = `BỐC ĐẦU ${fmt(runT)}s · ${Math.round(dist)}m · ${(angle * 57.2958).toFixed(0)}°`;
     const p = Math.min(100, (angle / CRASH_ANG) * 100);
     mFill.style.width = p.toFixed(0) + '%';
     mFill.style.background = p > 76 ? '#ff5f5f' : p > 48 ? '#ffd166' : '#7dffa8';

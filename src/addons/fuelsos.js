@@ -221,20 +221,20 @@ export function create(ctx) {
     document.head.appendChild(st);
     prompt = document.createElement('div');
     prompt.id = 'fs-prompt';
-    prompt.textContent = '⛽ Hết xăng! [9] Đăng Phây cầu cứu';
+    prompt.textContent = 'Hết xăng! [9] Đăng Phây cầu cứu';
     root.appendChild(prompt);
     panel = document.createElement('div');
     panel.id = 'fs-root';
     panel.innerHTML =
-      '<div class="fs-head"><div class="fs-av" id="fs-av">🛵</div><div><div class="fs-nm" id="fs-nm">…</div>' +
+      '<div class="fs-head"><div class="fs-av" id="fs-av">M</div><div><div class="fs-nm" id="fs-nm">…</div>' +
       '<div class="fs-ts">Phây · Vừa xong</div></div></div>' +
       '<div class="fs-post" id="fs-po"><div class="fs-body"><span id="fs-bd"></span>' +
       '<div class="fs-en" id="fs-en"></div><div class="fs-self" id="fs-sf"></div></div>' +
       '<div class="fs-loc" id="fs-loc"></div></div>' +
       '<div class="fs-choose" id="fs-ch"></div>' +
-      '<div class="fs-likes" id="fs-lk"><span id="fs-lu">👍 0</span><span id="fs-lh">❤️ 0</span><span id="fs-lf">😆 0</span></div>' +
+      '<div class="fs-likes" id="fs-lk"><span id="fs-lu">+1 0</span><span id="fs-lh">&lt;3 0</span><span id="fs-lf">:D 0</span></div>' +
       '<div class="fs-cmts" id="fs-cmts"></div>' +
-      '<div class="fs-reply" id="fs-rp"><b>💬 Em đang tới, 3 phút!</b><div class="fs-st" id="fs-st"></div></div>';
+      '<div class="fs-reply" id="fs-rp"><b>Em đang tới, 3 phút!</b><div class="fs-st" id="fs-st"></div></div>';
     root.appendChild(panel);
     elAv = panel.querySelector('#fs-av'); elName = panel.querySelector('#fs-nm');
     elBody = panel.querySelector('#fs-bd'); elEn = panel.querySelector('#fs-en');
@@ -247,9 +247,9 @@ export function create(ctx) {
   }
   function renderLikes() {
     if (!elLikes) return;
-    elLikes[0].textContent = '👍 ' + S.likes.u;
-    elLikes[1].textContent = '❤️ ' + S.likes.h;
-    elLikes[2].textContent = '😆 ' + S.likes.f;
+    elLikes[0].textContent = '+1 ' + S.likes.u;
+    elLikes[1].textContent = '<3 ' + S.likes.h;
+    elLikes[2].textContent = ':D ' + S.likes.f;
   }
   function renderComment(i) {
     if (!elCmts) return;
@@ -381,7 +381,7 @@ export function create(ctx) {
     return !!tank && F2.fuelOf(ps.vehicle) <= 0 && Math.abs(ps.vehicle.state.speed || 0) < 0.5;
   }
   // the protagonist — Minh, the only playable character (LOI #31 removed duo.js)
-  function hero() { return { k: 'minh', name: 'Minh', av: '🛵', col: '#ffc857' }; }
+  function hero() { return { k: 'minh', name: 'Minh', av: 'M', col: '#ffc857' }; }
   function renderChoose() {
     if (!elChoose) return;
     elChoose.textContent = '';
@@ -426,7 +426,7 @@ export function create(ctx) {
     elBody.textContent = tpl[0].replace(/\{area\}/g, S.area[0]);
     elEn.textContent = tpl[1].replace(/\{area\}/g, S.area[1]);
     elSelf.textContent = SELFFIE[S.hero.k][0];
-    elLoc.textContent = '📍 ' + S.area[0];
+    elLoc.textContent = S.area[0];
     elCmts.textContent = '';
     elReply.style.display = 'none';
     elStatus.textContent = '';
@@ -439,9 +439,9 @@ export function create(ctx) {
   function statusText() {
     if (!elStatus) return;
     if (S.phase === 'driving' && S.resc) {
-      elStatus.textContent = '🛵 Hiệp sĩ cách ' + Math.max(1, Math.round(S.dist)) + ' m';
-    } else if (S.phase === 'pouring') elStatus.textContent = '⛽ Đang tiếp xăng…';
-    else if (S.phase === 'leaving') elStatus.textContent = '✅ Xăng đầy rồi, hiệp sĩ đi đây!';
+      elStatus.textContent = 'Hiệp sĩ cách ' + Math.max(1, Math.round(S.dist)) + ' m';
+    } else if (S.phase === 'pouring') elStatus.textContent = 'Đang tiếp xăng…';
+    else if (S.phase === 'leaving') elStatus.textContent = 'Xăng đầy rồi, hiệp sĩ đi đây!';
   }
   function showReply() {
     if (!elReply) return;
