@@ -533,9 +533,10 @@ function irpAdd(o) {
     o,
     p0: new THREE.Vector3(), p1: new THREE.Vector3(),
     q0: new THREE.Quaternion(), q1: new THREE.Quaternion(),
+    r1: new THREE.Euler(),
   };
   e.p0.copy(o.position); e.p1.copy(o.position);
-  e.q0.copy(o.quaternion); e.q1.copy(o.quaternion);
+  e.q0.copy(o.quaternion); e.q1.copy(o.quaternion); e.r1.copy(o.rotation);
   irp.push(e);
 }
 function irpSync() {
@@ -569,10 +570,23 @@ function irpSync() {
     if (!found) irpAdd(irpWant[j]);
   }
 }
-function irpRestore() { // undo last frame's interpolated write before substeps
+// Put the physics pose back right after rendering, so nothing outside the
+// renderer ever sees the interpolated one. Restore through Euler, never the
+// quaternion: writing a quaternion makes three.js re-derive rotation.x/y/z,
+// and past 90 degrees of yaw that yields x = z = PI. Vehicles then write only
+// rotation.y on top of it and tumble end over end.
+function irpRestore() {
   for (let i = 0; i < irp.length; i++) {
     const e = irp[i];
-    e.o.position.copy(e.p1); e.o.quaternion.copy(e.q1);
+    e.o.position.copy(e.p1); e.o.rotation.copy(e.r1);
+  }
+}
+function irpAdopt() { // a pose written between frames (respawn, mount) snaps
+  for (let i = 0; i < irp.length; i++) {
+    const e = irp[i], o = e.o;
+    if (o.position.equals(e.p1) && o.rotation.equals(e.r1)) continue;
+    e.p0.copy(o.position); e.p1.copy(o.position);
+    e.q0.copy(o.quaternion); e.q1.copy(o.quaternion); e.r1.copy(o.rotation);
   }
 }
 function irpSnapPrev() {
@@ -584,7 +598,7 @@ function irpSnapPrev() {
 function irpSnapCur() {
   for (let i = 0; i < irp.length; i++) {
     const e = irp[i];
-    e.p1.copy(e.o.position); e.q1.copy(e.o.quaternion);
+    e.p1.copy(e.o.position); e.q1.copy(e.o.quaternion); e.r1.copy(e.o.rotation);
   }
 }
 function irpApply(a) {
@@ -594,7 +608,9 @@ function irpApply(a) {
     // a >5 m jump is a teleport/respawn -> snap, never smear across the map
     if (e.p0.distanceToSquared(e.p1) > 25) e.o.position.copy(e.p1);
     else e.o.position.lerpVectors(e.p0, e.p1, a);
-    e.o.quaternion.slerpQuaternions(e.q0, e.q1, a);
+    // same for heading: > ~57 degrees in one 1/60 s step is a respawn, not a turn
+    if (Math.abs(e.q0.dot(e.q1)) < 0.88) e.o.quaternion.copy(e.q1);
+    else e.o.quaternion.slerpQuaternions(e.q0, e.q1, a);
   }
   const pl = ctx.player;
   if (pl && pl.state) {
@@ -612,10 +628,10 @@ function frame(now) {
   last = now;
   if (!state.paused) {
     irpSync();
+    irpAdopt();
     acc += dt;
     let n = 0;
     while (acc >= H && n < 4) {
-      if (n === 0) irpRestore(); // objects still hold last frame's render pose
       irpSnapPrev();             // p0 = physics pose before this substep
       step(H);
       acc -= H; n++;
@@ -646,6 +662,7 @@ function frame(now) {
   for (const a of addons) if (a.frame) a.frame(dt);
   if (ctx.post && ctx.post.enabled) ctx.post.render();
   else renderer.render(scene, camera);
+  if (!state.paused) irpRestore();
 }
 requestAnimationFrame(frame);
 
