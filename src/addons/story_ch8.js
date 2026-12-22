@@ -370,6 +370,205 @@ function hudDeal(st, def, en) {
 }
 function endDeal(st) { st.talking = false; st.over = true; }
 
+// ------------------------------------------------------------------ nhiệm vụ 39 — Mang chó đi chơi 📒
+// Mượn con chó hay sủa của đối thủ ở làng ven đô (rìa phía bắc khu đô thị mới — bản đồ
+// không có POI Việt Hưng, xem báo cáo). Ba pha: 'go' — đạp xe tới giữa làng (beacon xanh);
+// 'meet' — ông Cho chủ chó vui vẻ cho mượn (hội thoại); 'flee' — cún ngồi sau xe, dân làng
+// cầm gậy dép đuổi theo; bị bắt thì mở hội thoại 3 lựa chọn (2 thoát: đuổi dân làng ra xa,
+// 1 phanh gấp: dép trúng xe = cún hoảng + miss). Miss đủ maxMiss là hỏng việc (fail).
+// Thắng: chở chó tới cổng làng (cách tâm làng gateD mét, hướng về chỗ Đại ca) khi đang
+// ngồi trên xe — gọi K.hoso(vi, en, 'dog') rồi mới succeed.
+// Đạo cụ dựng hình fresh qua K.THREE rồi addProp — mượn thước đo hình khối từ dogthief.js
+// (chó/dép/gậy/người) chứ KHÔNG import và không kích hoạt nhiệm vụ của nó.
+const VILL_SHIRTS = [0xb5453c, 0x33507a, 0x3ad5a0, 0xc49a6c, 0x80868e];
+
+function boxIn(g, T, mat, sx, sy, sz, x, y, z) {
+  const m = new T.Mesh(new T.BoxGeometry(sx, sy, sz), mat);
+  m.position.set(x, y, z); g.add(m);
+  return m;
+}
+function dogProp(K) {
+  const T = K.THREE;
+  const fur = new T.MeshLambertMaterial({ color: 0xa57130 });
+  const dark = new T.MeshLambertMaterial({ color: 0x6d4520 });
+  const g = new T.Group();
+  boxIn(g, T, fur, 0.26, 0.24, 0.5, 0, 0.3, 0);            // thân
+  boxIn(g, T, dark, 0.2, 0.18, 0.2, 0, 0.46, 0.28);        // đầu
+  boxIn(g, T, dark, 0.06, 0.1, 0.04, -0.07, 0.58, 0.28);   // tai
+  boxIn(g, T, dark, 0.06, 0.1, 0.04, 0.07, 0.58, 0.28);
+  boxIn(g, T, fur, 0.05, 0.05, 0.22, 0, 0.4, -0.3);        // đuôi
+  boxIn(g, T, dark, 0.07, 0.18, 0.07, -0.09, 0.09, 0.16);  // chân
+  boxIn(g, T, dark, 0.07, 0.18, 0.07, 0.09, 0.09, 0.16);
+  boxIn(g, T, dark, 0.07, 0.18, 0.07, -0.09, 0.09, -0.16);
+  boxIn(g, T, dark, 0.07, 0.18, 0.07, 0.09, 0.09, -0.16);
+  return g;
+}
+function villagerProp(K, shirt) {
+  const T = K.THREE;
+  const skin = new T.MeshLambertMaterial({ color: 0xd99a5b });
+  const dark = new T.MeshLambertMaterial({ color: 0x202326 });
+  const top = new T.MeshLambertMaterial({ color: shirt });
+  const stickM = new T.MeshLambertMaterial({ color: 0x7a5230 });
+  const sandalM = new T.MeshLambertMaterial({ color: 0x2f6db5 });
+  const g = new T.Group();
+  boxIn(g, T, dark, 0.3, 0.8, 0.2, 0, 0.4, 0);             // chân
+  boxIn(g, T, top, 0.4, 0.55, 0.24, 0, 1.08, 0);           // áo
+  const head = new T.Mesh(new T.SphereGeometry(0.11, 10, 8), skin);
+  head.position.set(0, 1.5, 0); g.add(head);
+  const stick = boxIn(g, T, stickM, 0.05, 1.1, 0.05, 0.3, 1.05, 0.1); // gậy
+  stick.rotation.x = -0.5;
+  boxIn(g, T, sandalM, 0.13, 0.05, 0.3, -0.28, 0.95, 0.05); // dép trong tay
+  return g;
+}
+function ownerProp(K) {
+  // ông Cho (chủ chó): người làng + nón lá (hình trụ thuôn)
+  const T = K.THREE;
+  const g = villagerProp(K, 0x6d4520);
+  const hat = new T.Mesh(new T.CylinderGeometry(0.02, 0.3, 0.14, 10), new T.MeshLambertMaterial({ color: 0xc49a6c }));
+  hat.position.set(0, 1.63, 0); g.add(hat);
+  return g;
+}
+function gateProp(K) {
+  const T = K.THREE;
+  const wood = new T.MeshLambertMaterial({ color: 0x7a5230 });
+  const gold = new T.MeshLambertMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.4 });
+  const g = new T.Group();
+  boxIn(g, T, wood, 0.5, 3, 0.5, -2.2, 1.5, 0);            // cột trái
+  boxIn(g, T, wood, 0.5, 3, 0.5, 2.2, 1.5, 0);             // cột phải
+  boxIn(g, T, wood, 4.9, 0.4, 0.6, 0, 3.1, 0);             // beams
+  boxIn(g, T, gold, 2, 0.8, 0.1, 0, 2.35, 0.36);           // biển "Cổng làng"
+  return g;
+}
+
+function initDog(st, def, spot, K) {
+  const P = def.params;
+  st.phase = 'go'; st.miss = 0; st.cool = 0; st.talking = false; st.over = false;
+  st.nagCd = 0;
+  if (!st.home) st.home = { x: spot.x, z: spot.z }; // khung thật đã đặt st.home = spot người giao
+  const lang = K.resolveSpot('lang');
+  st.cx = lang.x; st.cz = lang.z;
+  st.dGoal = Math.max(1, K.dist(lang.x, lang.z));
+  K.setBeacon([{ x: lang.x, z: lang.z, color: K.KIT.uiGreen, h: 16 }]);
+  st.dog = K.addProp(dogProp(K), lang.x + 2, lang.z + 2);
+  st.owner = K.addProp(ownerProp(K), lang.x - 1.5, lang.z + 1);
+  st.vills = [];
+  for (let i = 0; i < P.nVill; i++) {
+    const a = (i / P.nVill) * Math.PI * 2;
+    const r = 30 + (i % 2) * 12;
+    const x = lang.x + Math.cos(a) * r, z = lang.z + Math.sin(a) * r;
+    const g = K.addProp(villagerProp(K, VILL_SHIRTS[i % VILL_SHIRTS.length]), x, z);
+    st.vills.push({ x, z, g, k: 0.9 + i * 0.06 });
+  }
+  K.toast('Đại ca muốn con chó của thằng đối thủ "đi chơi" một hôm — tới làng ven đô đã (beacon xanh)!',
+    'Big Brother wants the rival\'s dog for a "joyride" — ride to the fringe village (green beacon)!', '#ffd166');
+}
+function startFlee(st, def, K) {
+  const P = def.params;
+  st.phase = 'flee';
+  const dx = st.home.x - st.cx, dz = st.home.z - st.cz;
+  const d = Math.max(1, Math.hypot(dx, dz));
+  st.gx = st.cx + (dx / d) * P.gateD;
+  st.gz = st.cz + (dz / d) * P.gateD;
+  st.dg0 = Math.max(1, Math.hypot(st.gx - K.px(), st.gz - K.pz()));
+  st.gate = K.addProp(gateProp(K), st.gx, st.gz);
+  K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
+  K.toast('Cún đã lên xe — cả làng đuổi theo kìa, dép bay tung! Ra tới cổng làng!',
+    'The pup is on the bike — the whole village chases, sandals flying! Reach the village gate!', '#ff4d6d');
+}
+function ownerMeet(st, def, K) {
+  st.phase = 'meet'; st.talking = true;
+  K.talk([
+    { sp: 'Ông Cho (chủ chó)', vi: 'Ơ — con chó biết sủa của thằng đối thủ! Chú tìm nó cả ngày đấy.' },
+    { sp: 'Ông Cho', vi: 'Muốn cho nó đi chơi một hôm à? Chú cho đấy — trả nó nguyên vẹn nhé, nó sợ dép lắm.' },
+    { sp: 'Minh', vi: 'Dạ, bọn cháu sẽ trả nó an toàn ngay ạ.' },
+  ], { after: () => { st.talking = false; startFlee(st, def, K); } });
+}
+function dogCaught(st, def, K) {
+  const P = def.params;
+  st.talking = true;
+  K.talk([
+    { sp: '', vi: 'Một ông làng cầm dép chắn đầu xe! (suýt dính ' + st.miss + '/' + P.maxMiss + ' lần) — Chọn nước đi:' },
+  ], {
+    choices: shuffle([
+      { vi: 'Rú ga phi thẳng — dép bay vọt qua!', tone: 'good', act: 'escape' },
+      { vi: 'Bóp còi inh ỏi, rẽ gấp thoát ra', tone: 'good', act: 'escape' },
+      { vi: 'Phanh gấp — dép trúng vào xe!', tone: 'bad', act: 'hit' },
+    ]),
+    onPick: (c) => {
+      st.talking = false;
+      if (c.act === 'hit') {
+        st.miss++;
+        st.cool = 2;
+        K.toast('Dép trúng vào xe, cún con hoảng! (' + st.miss + '/' + P.maxMiss + ')',
+          'A sandal hit the bike — the pup is panicked! (' + st.miss + '/' + P.maxMiss + ')', '#ff4d6d');
+        if (st.miss >= P.maxMiss) { st.over = true; K.fail(); return; }
+        return;
+      }
+      st.cool = P.cool;
+      for (const v of st.vills) {
+        const vx = v.x - K.px(), vz = v.z - K.pz();
+        const vd = Math.max(0.001, Math.hypot(vx, vz));
+        v.x += (vx / vd) * P.pushD; v.z += (vz / vd) * P.pushD;
+        v.g.position.set(v.x, 0, v.z);
+      }
+      K.toast('Thoát rồi — phi tiếp!', 'Escaped — keep riding!', '#8aff6a');
+    },
+  });
+}
+function tickDog(h, st, def, K) {
+  const P = def.params;
+  if (st.over) return;
+  st.cool = Math.max(0, (st.cool || 0) - h);
+  if (st.talking) return;
+  if (st.phase === 'go') {
+    st.dGoal = K.dist(st.cx, st.cz);
+    if (st.dGoal < P.goR) ownerMeet(st, def, K);
+    return;
+  }
+  if (st.phase !== 'flee') return;
+  if (rideNag(K, st, h, 'Cún đang ngồi sau xe — phải ngồi lái chứ!', 'The pup is riding behind — get on the bike!', P.nagCd)) return;
+  if (st.dog) st.dog.position.set(K.px(), 0, K.pz());
+  st.dGoal = K.dist(st.gx, st.gz);
+  if (st.dGoal < P.goalR) {
+    st.over = true;
+    K.hoso('Đi chơi cùng cún làng — trả chó an toàn, xe không sứt gì',
+      'Joyride with the village pup — dog returned safe, bike unscratched', 'dog');
+    K.succeed([]);
+    return;
+  }
+  if (st.cool > 0) return;
+  for (const v of st.vills) {
+    const dx = K.px() - v.x, dz = K.pz() - v.z;
+    const d = Math.hypot(dx, dz);
+    if (d < P.catchR) { dogCaught(st, def, K); return; }
+    if (d > 0.001) {
+      const s = P.villSpd * v.k * h;
+      v.x += (dx / d) * s; v.z += (dz / d) * s;
+      v.g.position.set(v.x, 0, v.z);
+      v.g.rotation.y = Math.atan2(dx, dz);
+    }
+  }
+}
+function hudDog(st, def, en) {
+  const P = def.params;
+  if (st.phase === 'go') {
+    return {
+      prog: en ? 'Fringe village — borrow the dog — ' + Math.round(st.dGoal || 0) + ' m'
+        : 'Làng ven đô — đi mượn chó — còn ' + Math.round(st.dGoal || 0) + ' m',
+      bar: -1,
+    };
+  }
+  if (st.phase === 'meet') {
+    return { prog: en ? 'Talking with the dog owner...' : 'Đang nói chuyện với chủ chó...', bar: -1 };
+  }
+  return {
+    prog: en ? 'Fleeing with the pup — gate ' + Math.round(st.dGoal || 0) + ' m (dép suýt dính ' + (st.miss || 0) + '/' + P.maxMiss + ')'
+      : 'Gánh cún thoát làng — còn ' + Math.round(st.dGoal || 0) + ' m tới cổng (dép suýt dính ' + (st.miss || 0) + '/' + P.maxMiss + ')',
+    bar: Math.max(0, Math.min(1, 1 - (st.dGoal || 0) / Math.max(1, st.dg0 || 1))),
+  };
+}
+function endDog(st) { st.talking = false; st.over = true; }
+
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {
   // Phố Cổ — điểm hẹn Tùng Xích (khung tự snap về nút đường gần nhất).
@@ -395,6 +594,18 @@ export const SPOTS = {
     const step = (LAYOUT && LAYOUT.oqStreet) || 62;
     return { x: lay.x0 + 3 * step, z: lay.z1 - 4 * step, name: 'Hàng Bạc #5' };
   },
+  // Làng ven đô — chỗ mượn chó (m39). Bản đồ không có POI Việt Hưng nên lấy rìa phía bắc
+  // của khu đô thị mới (LAYOUT.modern) làm "vùng ven" phù hợp nhất; ghi vào báo cáo.
+  lang: (city, LAYOUT) => {
+    const lay = LAYOUT && LAYOUT.modern;
+    const p = city && city.pois && city.pois.modern;
+    let x, z;
+    if (lay && typeof lay.x0 === 'number' && typeof lay.z0 === 'number') {
+      x = (lay.x0 + lay.x1) / 2; z = lay.z0 + 60;
+    } else if (p && typeof p.x === 'number' && typeof p.z === 'number') { x = p.x; z = p.z; }
+    else { x = 680; z = 480; }
+    return { x, z, name: 'Làng Ven Đô' };
+  },
 };
 
 // ------------------------------------------------------------------ TYPES
@@ -402,6 +613,7 @@ export const TYPES = {
   ch8_live: { init: initLive, tick: tickLive, hud: hudLive, key: () => false, end: endLive },
   ch8_stern: { init: initStern, tick: tickStern, hud: hudStern, key: () => false, end: endStern },
   ch8_deal: { init: initDeal, tick: tickDeal, hud: hudDeal, key: () => false, end: endDeal },
+  ch8_dog: { init: initDog, tick: tickDog, hud: hudDog, key: () => false, end: endDog },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -501,6 +713,37 @@ export const CHAPTER = {
         CAP('Hôm nay được lên chức. Chức gì thì không được nói 🤫', '@daica_hangbac', 'xóa bài đi'),
         CAP('Gặp lại người bo 500k. Lần này anh ấy không bo nữa.', '@daica_hangbac', 'lần này trả lương'),
         CAP('Công việc mới: tài xế riêng. Sếp đeo kính cả ban đêm.', '@daica_hangbac', 'XÓA'),
+      ],
+    },
+    {
+      id: 'ch8m39', num: 39, title: 'Mang chó đi chơi 📒', type: 'ch8_dog', reward: 110000,
+      giver: {
+        name: 'Đại ca Hàng Bạc', short: 'Đại ca',
+        where: { vi: 'Hàng Bạc #5, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
+        objVi: 'Mượn con chó hay sủa của thằng đối thủ ở làng ven đô, chở nó chạy khỏi dân làng cầm dép và ra tới cổng làng — chó phải an toàn',
+        objEn: 'Borrow the rival\'s yappy dog in the fringe village, ride it out past sandal-wielding villagers and reach the village gate — the pup must stay safe',
+      },
+      intro: [
+        { sp: 'Đại ca', vi: 'Thằng đối thủ có con chó sủa cả ngày. Đại ca muốn nó đi chơi một hôm — cho nó nếm mùi xe máy.' },
+        { sp: 'Đại ca', vi: 'Nó ở con làng ven đô phía khu đô thị mới. Mượn chó thì dễ, nhưng dân làng ở đó cầm gậy cầm dép — xe về nguyên vẹn, chó về nguyên vẹn, đấy là nội quy.' },
+        { sp: 'Minh', vi: 'Chó... biết đi xe máy chứ anh?' },
+      ],
+      objective: {
+        vi: 'Đạp xe tới làng ven đô mượn con chó (beacon xanh). Chở nó ra cổng làng mà không để dân làng dép đuổi kịp ba lần — mỗi lần suýt dính là cún hoảng; đủ ba lần là hỏng việc (thất bại, thử lại được).',
+        en: 'Ride to the fringe village and borrow the dog (green beacon). Carry it to the village gate without the villagers catching you three times — each near-miss panics the pup; three and the job is blown (fail, retryable).',
+      },
+      params: { goR: 22, gateD: 170, goalR: 12, villSpd: 8.5, nVill: 4, catchR: 3.2, cool: 6, maxMiss: 3, nagCd: 5, pushD: 22 },
+      success: [
+        { sp: '', vi: 'Cún con "đi chơi" xong — sủa cả đường về như chỉ huy. Chó nguyên vẹn, xe nguyên vẹn, Đại ca gật đầu hài lòng.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Cún con hoảng thật — sủa loạn, cào cửa xe đòi xuống. Đại ca thở dài: "Thôi, trả nó về." Hỏng việc rồi — thử lại, nhớ giữ khoảng cách với dép!' },
+      ],
+      joke: 'con chó cực thích đi xe máy, sủa cả làng như chỉ huy. Trả về, nó đứng ở cổng đòi đi tiếp.',
+      captions: [
+        CAP('Hôm nay dắt chó đi dạo. Kèm 30 người dắt dép đi theo.', '@lang_vietHung', 'con chó còn vẫy chào bọn tôi 🐕'),
+        CAP('Bạn mới của tôi thích đi xe máy hơn cả Béo.', '@beo_tahien', '😡'),
+        CAP('Đã trả chó về. Chó không muốn về.', '@chu_cho', 'lần sau mang nó đi tiếp đi, nhà tôi được ngủ'),
       ],
     },
   ],
