@@ -200,6 +200,113 @@ function hudLive(st, def, en) {
 }
 function endLive(st) { st.talking = false; st.over = true; }
 
+// ------------------------------------------------------------------ nhiệm vụ 37 — giữ mặt nghiêm
+// Căng 0..1: tụt khi đi êm (relax/s), tăng khi chạy quá tốc độ (spdK trên mỗi m/s
+// vượt safeSpd) và khi bẻ lái (strK). >= 1 là phá công -> fail. 3 sự kiện chọn câu
+// gắn theo CỬA tiến độ (prog >= gates[i]) — chịu được người chơi nhanh/chậm khác thường.
+const STERN_EVENTS = [
+  {
+    id: 'fan',
+    lines: [
+      { sp: 'Fan', vi: '"A! Anh Tùng Xích! Anh Minh! Cho em xin chữ ký với!"' },
+      { sp: 'Tùng Xích', vi: '(thì thầm) "Shhh — đang đi giải quyết. Mặt nghiêm, mặt nghiêm."' },
+    ],
+    choices: [
+      { tone: 'good', dt: -0.3, vi: '"Giơ tay chào nhanh 2 giây rồi lại quay mặt nghiêm như đá"' },
+      { tone: 'meh', dt: 0.05, vi: '"Cho fan chụp ảnh lưu niệm — kèm creation pose của Tùng Xích"' },
+      { tone: 'bad', dt: 0.3, vi: '"Cười toe toét vẫy chào fan — Tùng Xích phía sau phải che mặt"' },
+    ],
+  },
+  {
+    id: 'phong',
+    lines: [
+      { sp: 'Đường phố', vi: 'Xe tuần của anh Phong chạy ngang, đèn nháy nhịp đều đều.' },
+      { sp: 'Minh', vi: '(Tùng Xích phía sau: "Lái êm thôi, đừng làm trò gì nhé")' },
+    ],
+    choices: [
+      { tone: 'good', dt: -0.3, vi: '"Giảm đúng tốc độ, mặt nghiêm như đang đi làm"' },
+      { tone: 'meh', dt: 0.1, vi: '"Đi chậm lại nhưng vẫn lẹm qua một nhịp đèn"' },
+      { tone: 'bad', dt: 0.35, vi: '"Rú ga vọt — live quay lại hết, Tùng Xích toát mồ hôi hột"' },
+    ],
+  },
+  {
+    id: 'den',
+    lines: [
+      { sp: 'Đèn đỏ', vi: 'Đèn chuyển đỏ ngay trước mắt — có xe sau muốn vượt.' },
+    ],
+    choices: [
+      { tone: 'good', dt: -0.3, vi: '"Dừng đúng đèn, mặt nghiêm như đang chờ bạn già"' },
+      { tone: 'meh', dt: 0.1, vi: '"Nhả ga qua đèn — nhanh nhưng mất mặt"' },
+      { tone: 'bad', dt: 0.3, vi: '"Vượt ẩu ngay trước camera live — comment: "giang hồ gì mà không biết đèn""' },
+    ],
+  },
+];
+const STERN_REACT = {
+  good: { vi: '😐 Tùng Xích gật đầu: "Được. Đó là mặt nghiêm."', en: 'Tung Xich nods: "Good. That is the straight face."' },
+  meh: { vi: '😑 Tùng Xích thở dài: "Thôi... được."', en: 'Tung Xich sighs: "Well... fine."' },
+  bad: { vi: '😱 Tùng Xích: "Cái gì vậy! Live quay hết đấy!"', en: 'Tung Xich: "What was that! The live saw everything!"' },
+};
+
+function initStern(st, def, spot, K) {
+  const P = def.params;
+  st.tension = 0; st.evIdx = 0; st.talking = false; st.over = false; st.warned = false; st.nagCd = 0;
+  const goal = K.resolveSpot('hangbuom');
+  st.gx = goal.x; st.gz = goal.z;
+  st.d0 = Math.max(1, dpt(spot, goal));
+  st.dGoal = st.d0;
+  K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
+  K.toast('Tùng Xích đã ngồi sau xe — live vẫn đang chạy. Đi êm tới Hàng Buồm, giữ mặt nghiêm!', 'Tung Xich is on the back — the live is still running. Ride smooth to Hang Bo, keep a straight face!', '#ffd166');
+}
+function tickStern(h, st, def, K) {
+  const P = def.params;
+  if (st.over) return;
+  st.nagCd = (st.nagCd || 0) - h;
+  if (rideNag(K, st, h, 'Chở Tùng Xích đi giải quyết — phải ngồi trên xe!', 'Drive Tung Xich to the showdown — get on the scooter!', P.nagCd)) return;
+  if (st.talking) return;
+  const spd = K.speed();
+  const steer = Math.abs(steerOf(K));
+  if (spd > P.safeSpd) st.tension += (spd - P.safeSpd) * P.spdK * h + steer * P.strK * h;
+  else st.tension -= P.relax * h;
+  st.tension = Math.max(0, Math.min(1, st.tension));
+  if (st.tension > P.warnT && !st.warned) {
+    st.warned = true;
+    K.toast('Mặt bắt đầu nhão ra — giảm ga, đừng bẻ lái vội!', 'Your face is cracking — ease off, no jerky steering!', '#ff4d6d');
+  }
+  if (st.tension < P.warnT - 0.15) st.warned = false;
+  if (st.tension >= 1) { st.over = true; K.fail(); return; }
+  const dGoal = K.dist(st.gx, st.gz);
+  st.dGoal = dGoal;
+  const prog = 1 - Math.min(1, dGoal / st.d0);
+  if (st.evIdx < P.gates.length && prog >= P.gates[st.evIdx]) {
+    const ev = STERN_EVENTS[st.evIdx];
+    st.evIdx++;
+    st.talking = true;
+    const choices = shuffle(ev.choices.slice());
+    K.talk(ev.lines, {
+      choices,
+      onPick: (c) => {
+        st.talking = false;
+        st.tension = Math.max(0, Math.min(1, st.tension + c.dt));
+        const r = STERN_REACT[c.tone] || STERN_REACT.meh;
+        K.toast(r.vi, r.en, c.tone === 'good' ? '#8aff6a' : c.tone === 'bad' ? '#ff4d6d' : '#ffd166');
+        if (st.tension >= 1) { st.over = true; K.fail(); return; }
+      },
+    });
+    return;
+  }
+  if (dGoal < P.goalR) { st.over = true; K.succeed(); return; }
+}
+function hudStern(st, def, en) {
+  const m = Math.max(0, Math.round(st.dGoal || 0));
+  const pct = Math.round((st.tension || 0) * 100);
+  return {
+    prog: en ? 'Escorting Tung Xich — ' + m + ' m left · tension ' + pct + '%'
+      : 'Chở Tùng Xích đi giải quyết — còn ' + m + ' m · căng: ' + pct + '%',
+    bar: Math.max(0, Math.min(1, st.tension || 0)),
+  };
+}
+function endStern(st) { st.talking = false; st.over = true; }
+
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {
   // Phố Cổ — điểm hẹn Tùng Xích (khung tự snap về nút đường gần nhất).
@@ -211,11 +318,19 @@ export const SPOTS = {
     if (!t) t = { x: 0, z: 0 };
     return { x: t.x, z: t.z, name: 'Phố Cổ' };
   },
+  // Hàng Buồm — điểm cuối tuyến "giải quyết" của m37. Ô chợ Phố Cổ: LAYOUT.oq +
+  // bước ô oqStreet; giao lộ 6 bước từ mép phía đông × 2 bước từ mép phía bắc.
+  hangbuom: (city, LAYOUT) => {
+    const lay = (LAYOUT && LAYOUT.oq) || { x0: 320, z1: -60 };
+    const step = (LAYOUT && LAYOUT.oqStreet) || 62;
+    return { x: lay.x0 + 6 * step, z: lay.z1 - 2 * step, name: 'Hàng Buồm' };
+  },
 };
 
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
   ch8_live: { init: initLive, tick: tickLive, hud: hudLive, key: () => false, end: endLive },
+  ch8_stern: { init: initStern, tick: tickStern, hud: hudStern, key: () => false, end: endStern },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -253,6 +368,37 @@ export const CHAPTER = {
         CAP('Collab với giang hồ mạng 200k follow. Tóc chưa mọc nhưng follow thì mọc 📈', '@tungxich_official', 'nhớ bấm theo dõi 🙏'),
         CAP('Khoa học chứng minh: nước mọc tóc làm mọc... đơn hàng.', '@khach_hoi', 'em mua 3 chai'),
         CAP('Đầu anh Tùng sáng hơn xe LED của tôi.', '@tungxich_official', 'xóa đi em'),
+      ],
+    },
+    {
+      id: 'ch8m37', num: 37, title: 'Đi giải quyết', type: 'ch8_stern', reward: 90000,
+      giver: {
+        name: 'Tùng Xích (giang hồ mạng)', short: 'Tùng Xích',
+        where: { vi: 'Góc Phố Cổ', en: 'Old Quarter corner' }, spot: 'oq',
+        objVi: 'Chở Tùng Xích tới Hàng Buồm mà không được mất mặt',
+        objEn: 'Drive Tung Xich to Hang Bo without losing your face',
+      },
+      intro: [
+        { sp: 'Tùng Xích', vi: 'Hội Hàng Buồm rủ tôi đi "giải quyết" — cần người giữ mặt! Suốt đường live vẫn đang chạy đấy.' },
+        { sp: 'Tùng Xích', vi: 'Em giữ mặt nghiêm, lái êm thôi — ga quá hoặc bẻ lái vội là thanh căng đầy, mà đầy thì toang.' },
+        { sp: 'Minh', vi: 'Giải quyết... cái gì vậy anh?' },
+      ],
+      objective: {
+        vi: 'Chở Tùng Xích tới Hàng Buồm (cột mốc) mà không được mất mặt: thanh căng 0–100% — tăng khi chạy quá tốc độ hoặc bẻ lái, giảm khi đi êm. Có 3 sự kiện chọn câu dọc đường; căng tới 100% là thất bại.',
+        en: 'Drive Tung Xich to Hang Bo without breaking: tension 0–100% — rises when speeding or jerking the steering, falls when smooth. 3 choice events en route; tension at 100% = fail.',
+      },
+      params: { goalR: 16, safeSpd: 11, spdK: 0.006, strK: 0.05, relax: 0.045, warnT: 0.7, gates: [0.25, 0.55, 0.85], nagCd: 5 },
+      success: [
+        { sp: '', vi: 'Giải quyết xong chuyện hội Hàng Buồm — hóa ra chỉ là hóa đơn nhầm. Căng thẳng kết thúc bằng cảnh hai bên tranh nhau trả tiền lẩu.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Giữ mặt không nổi nữa — Tùng Xích phá lên cười giữa live: "Thôi thôi, về lại đi đồng chí." Thử lại — đi đều ga, giữ mặt nghiêm hơn!' },
+      ],
+      joke: 'căng như dây đàn. Kết thúc: hai bên tranh nhau trả tiền lẩu.',
+      captions: [
+        CAP('Đi giải quyết về. Đã giải quyết: 2 nồi lẩu.', '@tungxich_official', 'GIẢI QUYẾT XONG ✅ anh em một nhà 🙏'),
+        CAP('Giang hồ bây giờ đánh nhau bằng... hóa đơn.', '@hoi_hangbuom', 'lần sau bọn tao trả'),
+        CAP('Căng thẳng tột độ. Nước lẩu sôi.', '@beo_tahien', 'sao không rủ tao'),
       ],
     },
   ],

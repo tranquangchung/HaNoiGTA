@@ -161,13 +161,23 @@ function closeTalk(W, pick) {
     t.o.onPick(t.o.choices[pick], pick);
   } else if (t.o && t.o.after) { t.o.after(); }
 }
+function pickVal(c) { return c.delta != null ? c.delta : (c.dt != null ? c.dt : 0); }
 function bestPick(W) {
   const t = W.talks[W.talks.length - 1];
-  return t.o.choices.reduce((bi, c, i) => (c.delta > t.o.choices[bi].delta ? i : bi), 0);
+  return t.o.choices.reduce((bi, c, i) => (pickVal(c) > pickVal(t.o.choices[bi]) ? i : bi), 0);
 }
 function worstPick(W) {
   const t = W.talks[W.talks.length - 1];
-  return t.o.choices.reduce((bi, c, i) => (c.delta < t.o.choices[bi].delta ? i : bi), 0);
+  return t.o.choices.reduce((bi, c, i) => (pickVal(c) < pickVal(t.o.choices[bi]) ? i : bi), 0);
+}
+// su kien theo THANH CANG (m37): tot = dt am nhat, te = dt duong lon nhat
+function bestT(W) {
+  const t = W.talks[W.talks.length - 1];
+  return t.o.choices.reduce((bi, c, i) => (pickVal(c) < pickVal(t.o.choices[bi]) ? i : bi), 0);
+}
+function worstT(W) {
+  const t = W.talks[W.talks.length - 1];
+  return t.o.choices.reduce((bi, c, i) => (pickVal(c) > pickVal(t.o.choices[bi]) ? i : bi), 0);
 }
 function hasToast(W, frag) { return W.toasts.some((t) => t.vi.includes(frag)); }
 
@@ -208,6 +218,16 @@ const WANT = [
       ['Collab với giang hồ mạng 200k follow. Tóc chưa mọc nhưng follow thì mọc 📈', '@tungxich_official', 'nhớ bấm theo dõi 🙏'],
       ['Khoa học chứng minh: nước mọc tóc làm mọc... đơn hàng.', '@khach_hoi', 'em mua 3 chai'],
       ['Đầu anh Tùng sáng hơn xe LED của tôi.', '@tungxich_official', 'xóa đi em'],
+    ],
+  },
+  {
+    id: 'ch8m37', num: 37, title: 'Đi giải quyết', type: 'ch8_stern', reward: 90000,
+    giverName: 'Tùng Xích (giang hồ mạng)', spot: 'oq',
+    joke: 'căng như dây đàn. Kết thúc: hai bên tranh nhau trả tiền lẩu.',
+    captions: [
+      ['Đi giải quyết về. Đã giải quyết: 2 nồi lẩu.', '@tungxich_official', 'GIẢI QUYẾT XONG ✅ anh em một nhà 🙏'],
+      ['Giang hồ bây giờ đánh nhau bằng... hóa đơn.', '@hoi_hangbuom', 'lần sau bọn tao trả'],
+      ['Căng thẳng tột độ. Nước lẩu sôi.', '@beo_tahien', 'sao không rủ tao'],
     ],
   },
 ];
@@ -331,6 +351,88 @@ section('4. m36 ch8_live — dispose tai nguyen');
   for (const g of geos) g.dispose();
   for (const m of mats) m.dispose();
   ok(geos.length > 0 && mats.length > 0 && ALL_GEO.length >= before, 'm36: prop co geometry/material dispose duoc');
+}
+
+// ------------------------------------------------------------------ m37: giữ mặt nghiêm
+const OQ = { x: 599, z: -339 };
+const HB = { x: 692, z: -184 }; // hangbuom = oq.x0+6*62, oq.z1-2*62
+function sternAt(W, f) {
+  driveTo(W, OQ.x + (HB.x - OQ.x) * f, OQ.z + (HB.z - OQ.z) * f, 0);
+}
+section('5. m37 ch8_stern — init + hud + beacon');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.oq(W.city, W.LAYOUT);
+  setRide(W, true);
+  const st = begin(W, 'ch8_stern', spot);
+  ok(W.result === null, 'm37: init khong ket thuc');
+  ok(st.tension === 0 && st.evIdx === 0, 'm37: tension=0, evIdx=0');
+  ok(W.beacons.length === 1 && W.beacons[0].x === HB.x && W.beacons[0].z === HB.z, 'm37: beacon toi hangbuom');
+  ok(Math.abs(st.d0 - Math.hypot(HB.x - OQ.x, HB.z - OQ.z)) < 0.01, 'm37: d0 ~ 180.7 m');
+  const h = W.cur.hud(st, W.def, false);
+  ok(h && h.prog.includes('181 m') && h.bar === 0, 'm37: hud co khoang cach + bar 0');
+  ok(W.hoso === undefined, 'm37: khong ghi ho so');
+}
+section('6. m37 ch8_stern — 3 su kien theo cong, den goal -> WIN');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.oq(W.city, W.LAYOUT);
+  setRide(W, true);
+  const st = begin(W, 'ch8_stern', spot);
+  sternAt(W, 0.26); ticks(W, 1);
+  ok(W.talks.length === 1 && st.evIdx === 1, 'm37: su kien 1 o cong 0.25');
+  closeTalk(W, bestT(W));
+  ok(st.talking === false && st.tension === 0, 'm37: chon cau tot -> tension 0');
+  sternAt(W, 0.56); ticks(W, 1);
+  ok(W.talks.length === 1 && st.evIdx === 2, 'm37: su kien 2 o cong 0.55');
+  closeTalk(W, bestT(W));
+  sternAt(W, 0.86); ticks(W, 1);
+  ok(W.talks.length === 1 && st.evIdx === 3, 'm37: su kien 3 o cong 0.85');
+  closeTalk(W, bestT(W));
+  ok(W.result === null, 'm37: chua xong sau 3 su kien');
+  driveTo(W, HB.x, HB.z, 0); ticks(W, 1);
+  ok(W.result === 'win', 'm37: den goal -> WIN');
+  mod.TYPES.ch8_stern.end(st, W.def, W.K);
+  ok(st.over === true && st.talking === false, 'm37: end() dat over/talking');
+}
+section('7. m37 ch8_stern — qua toc do + lai vo -> mat mat (LOSE)');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.oq(W.city, W.LAYOUT);
+  setRide(W, true);
+  const st = begin(W, 'ch8_stern', spot);
+  driveTo(W, OQ.x, OQ.z, 45);
+  W.veh.state.steer = 1;
+  ticks(W, 5);
+  ok(st.tension > 0, 'm37: chay qua toc do + be lai -> tension tang');
+  ticks(W, 35); // ~40 tick * 0.0254/tick -> vuot 0.7 roi day len 1
+  ok(hasToast(W, 'Mặt bắt đầu nhão'), 'm37: toast canh bao khi tension > 0.7');
+  ticks(W, 10);
+  ok(W.result === 'lose' && st.tension === 1, 'm37: tension day -> LOSE');
+  // đi êm thì tension tụt về 0
+  const W2 = makeWorld();
+  setRide(W2, true);
+  const st2 = begin(W2, 'ch8_stern', mod.SPOTS.oq(W2.city, W2.LAYOUT));
+  st2.tension = 0.2;
+  driveTo(W2, OQ.x, OQ.z, 0);
+  ticks(W2, 60); // relax 0.045/s * 6s = 0.27 > 0.2
+  ok(st2.tension === 0, 'm37: di em -> tension ve 0 (relax)');
+}
+section('8. m37 ch8_stern — nag khi đi bộ + chon cau te lam fail tu onPick');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.oq(W.city, W.LAYOUT);
+  setRide(W, false);
+  const st = begin(W, 'ch8_stern', spot);
+  ticks(W, 3);
+  ok(hasToast(W, 'phải ngồi trên xe'), 'm37: nag khi xuong xe');
+  setRide(W, true);
+  sternAt(W, 0.26); ticks(W, 1);
+  ok(W.talks.length === 1, 'm37: su kien fire');
+  st.tension = 0.8;
+  closeTalk(W, worstT(W));
+  ok(W.result === 'lose', 'm37: cau te + tension ca -> fail tu onPick');
+  ok(st.tension === 1, 'm37: tension kep 1');
 }
 
 console.log('\n========================================');
