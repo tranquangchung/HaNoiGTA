@@ -727,38 +727,56 @@ section('T12 — m13 không có hệ thống đèn (traffic thiếu): cho qua, v
   checkHud(r, 'T12');
 }
 
-// SUA mục 5: xuống xe 8s sau khi đã lăn bánh qua cổng 1 -> stopT đóng băng,
-// không thua. Lên xe lại mà vẫn đứng yên thì luật "dừng quá 1s" vẫn áp dụng
-// (nhất quán với luật nhiệm vụ: đã lăn bánh là không dừng).
-section('T10c — m13 xuống xe sau cổng 1: luật dừng đóng băng; lên xe lại đứng yên vẫn thua');
+// SUA V2 mục 2: đã lăn bánh mà xuống xe = THUA NGAY cùng khung hình (check
+// trước bikeGate) — hết cách lách bằng cách xuống xe chờ đèn xanh rồi lên lại.
+section('T10c — m13 xuống xe sau khi đã lăn bánh: thua ngay, không phải toast luật dừng');
+{
+  const env = makeEnv();
+  let tOff = 0, pre = null;
+  const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
+    if (pre) return;
+    bot.spd = 6; bot.x += 6 * h;                       // vượt cổng 382 lúc t≈10.33s (đèn xanh)
+    if (bot.x >= 383) { pre = { t, mt: st.mt, gate: st.gate, moved: st.moved }; env.onFoot = true; }
+  }, 30);
+  ok(pre && pre.moved === true, 'T10c: tiền đề — đã lăn bánh qua cổng 1 trước khi xuống xe');
+  ok(r.K.failed && r.K.failCount === 1 && r.K.succeedCount === 0, 'T10c: xuống xe khi đang lăn bánh -> thua, fail đúng 1 lần');
+  ok(pre && Math.abs(r.t - (pre.t + 1 / 30)) < 1e-9,
+    'T10c: thua ngay khung hình xuống xe (không có cửa sổ tha) — t=' + r.t.toFixed(3));
+  ok(countToasts(r.K, 'xuống xe giữa tuyến') === 1, 'T10c: đúng 1 toast vi phạm "xuống xe giữa tuyến"');
+  ok(countToasts(r.K, 'Lăn bánh rồi mà dừng hẳn') === 0, 'T10c: không toast luật dừng hẳn (thua vì xuống xe, không phải vì dừng)');
+  ok(countToasts(r.K, 'quay lại xe') === 0, 'T10c: không toast nhắc quay lại xe (bikeGate không kịp xử lý)');
+  ok(pre && r.st.gate === pre.gate && pre.gate === 1, 'T10c: vẫn ở cổng 1/9 lúc xuống xe — nhận ' + r.st.gate);
+  checkHud(r, 'T10c');
+}
+
+// SUA V2 mục 2 (tương thích ngược): xuống xe khi CHƯA lăn bánh vẫn là đóng
+// băng như cũ (bikeGate) — không thua; lên xe lại rồi chạy thì vẫn thắng.
+section('T10d — m13 xuống xe trước khi lăn bánh: đóng băng như cũ, lên xe lại vẫn thắng');
 {
   const env = makeEnv();
   let phase = 0, tOff = 0, mtAtOff = 0;
   let cap = null;
   const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
     if (phase === 0) {
-      bot.spd = 6; bot.x += 6 * h;                       // vượt cổng 382 lúc t≈10.33s (đèn xanh)
-      if (bot.x >= 383) { mtAtOff = st.mt; tOff = t; bot.spd = 0; env.onFoot = true; phase = 1; }
+      bot.spd = 0;                                       // chưa lăn bánh: st.moved vẫn false
+      if (t >= 3) { mtAtOff = st.mt; tOff = t; env.onFoot = true; phase = 1; }
       return;
     }
     if (phase === 1) {
       if (t >= tOff + 8) {
-        cap = { failed: K.failed, stopT: st.stopT, gate: st.gate, mt: st.mt, remind: countToasts(K, 'quay lại xe') };
-        env.onFoot = false; bot.spd = 0; phase = 2;
+        cap = { failed: K.failed, mt: st.mt, remind: countToasts(K, 'quay lại xe') };
+        env.onFoot = false; phase = 2;
       }
       return;
     }
-    bot.spd = 0;   // lên xe lại nhưng đứng yên -> stopT tích lại, thua sau ~1s
-  }, 30);
-  ok(cap && cap.failed === false, 'T10c: 8s xuống xe sau khi đã lăn bánh -> KHÔNG thua (luật dừng đóng băng)');
-  ok(cap && cap.stopT === 0, 'T10c: stopT đóng băng tại 0 — nhận ' + (cap && cap.stopT));
-  ok(cap && cap.gate === 1, 'T10c: vẫn ở cổng 1/9, resync không kích hoạt cổng giả — nhận ' + (cap && cap.gate));
-  ok(cap && cap.mt === mtAtOff && mtAtOff > 9, 'T10c: đồng hồ nhiệm vụ đóng băng khi xuống xe — ' + mtAtOff.toFixed(2) + 's');
-  ok(cap && cap.remind >= 1, 'T10c: có toast nhắc quay lại xe — nhận ' + (cap && cap.remind));
-  ok(r.K.failed && r.K.failCount === 1 && r.K.succeedCount === 0, 'T10c: lên xe lại mà đứng yên > 1s -> thua (luật sóng xanh vẫn áp dụng)');
-  ok(countToasts(r.K, 'Lăn bánh rồi mà dừng hẳn') === 1, 'T10c: đúng 1 toast vi phạm luật dừng');
-  ok(r.t > 18.5 && r.t < 21.5, 'T10c: thua ~1s sau khi lên xe lại — nhận ' + r.t.toFixed(1) + 's');
-  checkHud(r, 'T10c');
+    bot.spd = 6; bot.x += 6 * h;
+  }, 120);
+  ok(cap && cap.failed === false, 'T10d: xuống xe khi chưa lăn bánh -> KHÔNG thua (đóng băng như cũ)');
+  ok(cap && cap.mt === mtAtOff && mtAtOff >= 3, 'T10d: đồng hồ nhiệm vụ đóng băng khi xuống xe — ' + mtAtOff.toFixed(2) + 's');
+  ok(cap && cap.remind >= 1, 'T10d: có toast nhắc quay lại xe — nhận ' + (cap && cap.remind));
+  ok(r.K.won && r.K.failCount === 0, 'T10d: lên xe lại rồi chạy hết tuyến -> thắng, không fail');
+  ok(r.st.gate === 9, 'T10d: vượt đủ 9 cổng — nhận ' + r.st.gate);
+  checkHud(r, 'T10d');
 }
 
 // ---------------- m14 ch3_fog: T13 thắng + chọn người thương, T14 lạc đường ----------------

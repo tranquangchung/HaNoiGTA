@@ -579,12 +579,20 @@ export const TYPES = {
       st.mt = 0; st.wasOn = true; st.remindAt = -99;
       st.hudG = 1; st.hudD = gates.length ? Math.max(0, Math.round(gates[0].x - start.x)) : 0; st.hudS = null;
       if (gates.length) K.setBeacon([gateBeacon(gates[0], lightState(K, gates[0], P.checkR), K)]);
-      K.toast('Tùng Bốc Đầu: "Sóng xanh: chạy một mạch, gặp xanh mới bấm ga — dừng quá một giây hay vượt đèn đỏ là thua. Tao bao cafe."',
-        'Tung: "Green wave: roll through, hit the gas only on green — a full stop over a second or a red light and you lose. Coffee is on me."', '#ffd166');
+      K.toast('Tùng Bốc Đầu: "Sóng xanh: chạy một mạch, gặp xanh mới bấm ga — dừng quá một giây, xuống xe hay vượt đèn đỏ là thua. Tao bao cafe."',
+        'Tung: "Green wave: roll through, hit the gas only on green — a full stop over a second, getting off the bike, or a red light and you lose. Coffee is on me."', '#ffd166');
     },
 
     tick(h, st, def, K) {
       const P = def.params;
+      // SUA V2 mục 2: đã lăn bánh mà xuống xe = THUA NGAY (check trước
+      // bikeGate) — hết lách bằng cách xuống xe chờ đèn xanh rồi lên lại.
+      // Xuống xe khi chưa lăn bánh vẫn là đóng băng như cũ (bikeGate).
+      if (st.moved && !(K.onScooter && K.onScooter())) {
+        K.toast('Lăn bánh mà xuống xe giữa tuyến? Tùng Bốc Đầu: "Sóng xanh không đợi, cũng không cho xuống xe!"',
+          'Dismounted while rolling — the green wave waits for no one!', '#ff4d6d');
+        K.fail(); return;
+      }
       if (!bikeGate(h, st, K)) return; // SUA mục 5: xuống xe là đóng băng
       const px = K.px(), pz = K.pz(), spd = K.speed();
       // lên xe lại: đồng bộ vạch cổng về vị trí hiện tại — KHÔNG để prevPx = null
@@ -969,20 +977,20 @@ export const CHAPTER = {
         spot: 'dcv',
       },
       intro: [
-        { sp: 'Tùng Bốc Đầu', vi: 'Bốc Đầu tao thách đây: chạy hết tuyến phố cổ này theo sóng xanh — gặp đèn xanh mới bấm ga, không dừng giữa chừng, không vượt đèn đỏ.' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Bốc Đầu tao thách đây: chạy hết tuyến phố cổ này theo sóng xanh — gặp đèn xanh mới bấm ga, không dừng giữa chừng, không xuống xe, không vượt đèn đỏ.' },
         { sp: 'Tùng Bốc Đầu', vi: 'Làm được thì tao công nhận mày là tay lái cứng. Không làm được thì bao cafe cả tuần.' },
         { sp: 'Minh', vi: 'Cafe để tao trả. Nhưng tuyến này tao chạy đúng luật từ đầu tới cuối.' },
       ],
       objective: {
-        vi: 'Chạy một mạch từ đầu tới cuối tuyến theo sóng xanh: đã lăn bánh là không dừng hẳn quá một giây ở bất cứ đâu. Dừng là thua, vượt đèn đỏ là thua, hết giờ cũng thua — muốn gặp xanh thì canh tốc độ mà chạy.',
-        en: 'Ride the whole route on the green wave: once rolling, never come to a full stop for more than a second anywhere. Stopping loses, running a red loses, running out of time also loses — slow down and time it to catch the green.',
+        vi: 'Chạy một mạch từ đầu tới cuối tuyến theo sóng xanh: đã lăn bánh là không dừng hẳn quá một giây ở bất cứ đâu và không được xuống xe. Dừng là thua, xuống xe là thua, vượt đèn đỏ là thua, hết giờ cũng thua — muốn gặp xanh thì canh tốc độ mà chạy.',
+        en: 'Ride the whole route on the green wave: once rolling, never come to a full stop for more than a second anywhere, and never get off the bike. Stopping loses, dismounting loses, running a red loses, running out of time also loses — slow down and time it to catch the green.',
       },
       params: { time: 300, stopSpd: 0.5, stopHold: 1.0, laneTol: 20, checkR: 8 },
       success: [
         { sp: '', vi: 'Tới đầu tuyến bên kia. Tùng Bốc Đầu nhìn theo từ đầu tới cuối, không nói câu nào — cầm ly cafe đi thẳng vào quán.' },
       ],
       fail: [
-        { sp: '', vi: 'Đứt sóng xanh rồi... Thử lại nhé: đã nhích xe thì đừng dừng hẳn — gặp đỏ thì giảm tốc, canh giờ tới xanh rồi mới bấm ga.' },
+        { sp: '', vi: 'Đứt sóng xanh rồi... Thử lại nhé: đã nhích xe thì đừng dừng hẳn, cũng đừng xuống xe — gặp đỏ thì giảm tốc, canh giờ tới xanh rồi mới bấm ga.' },
       ],
       joke: 'Tùng Bốc Đầu thách cho vui. Minh làm được. Tùng: "Ừ... tao bảo đùa thôi mà."',
       captions: [
