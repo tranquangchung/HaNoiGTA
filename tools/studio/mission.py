@@ -66,8 +66,8 @@ async def run(g):
 if(!window.__winShot){const s=GH.story.debug.state();if(s&&s.phase==='raise'){window.__snapRender();window.__winShot=GH.renderer.domElement.toDataURL('image/jpeg',0.86);window.__renderOff();}}
 return r;};w.__fm=raw.__fm;window.__step=w;})()""")
     await g.js("window.O={id:'%s',T:900,wallMs:9000,max:%s,foot:%s,bad:%s,chunk:%s}"%(MID,mx,'true' if MID in('ch4m20',) else 'false','true' if os.environ.get('BAD') else 'false',os.environ.get('CHUNK','0')))
-    ph=''; k=0; t0=time.time(); r='{}'
-    while time.time()-t0 < float(os.environ.get('WALL','70')):
+    ph=''; k=0; t0=time.time(); r='{}'; WALL=float(os.environ.get('WALL','70'))
+    while time.time()-t0 < WALL:
         r=await g.js("JSON.stringify(Object.assign(PILOT.play(O),{pos:PILOT.pos(),b:PILOT.beacons().length,rev:PILOT.st.crashes,hp:GH.player.state.health|0,money:GH.player.state.money,phase:GH.story.debug.info().phase,cur:GH.story.debug.info().cur,st:GH.story.debug.state(),hud:(document.querySelector('#st-panel')||{}).innerText}))")
         d=json.loads(r) if r and r[0]=='{' else {'r':r}
         # LOI #42: a fast mission (e.g. ch10m50, WON at sim ~116s) can finish inside a
@@ -96,6 +96,25 @@ return r;};w.__fm=raw.__fm;window.__step=w;})()""")
                 await snap(g,nm)
                 if FM: await g.js('window.__renderOff()')
         if dr!='MORE': break
+    # LOI #62: verdict token. CAT_WALL = the wall budget cut the attempt before
+    # the mission ended — sim rate is proportional to CPU, so a loaded machine
+    # cannot cover a long mission's sim budget (params.time, the game clock) in
+    # a fixed 150 s of wall time. That is DISTINCT from a real mission loss:
+    # FAILED/TIMEOUT/UILOOP come from PILOT.play itself (game clock expiry, sim
+    # cap, UI loop). round.sh reads this token for summary.log and LOI lines;
+    # an outer `timeout` kill leaves no VERDICT line and round.sh falls back to
+    # RC=124 -> CAT_WALL. Ships with per-mission WALL scaling in round.sh
+    # (WALL = max(150, params.time*1.5+30)), retry-log retention and the
+    # CAT_WALL-vs-THUA split USER asked for on 22/12; no game law or clock
+    # is touched — params.time (the in-game deadline) is the only budget read.
+    try:
+        j=json.loads(r) if r[:1]=='{' else {'r':r}
+    except Exception:
+        j={'r':r[:60]}
+    _dr,_sim=j.get('r'),j.get('sim') or 0
+    if _dr=='MORE': print('VERDICT CAT_WALL sim=%.1f wall=%.0f'%(_sim,time.time()-t0))
+    elif _dr in ('WON','FAILED','TIMEOUT','UILOOP'): print('VERDICT %s sim=%.1f'%(_dr,_sim))
+    else: print('VERDICT EXC %s'%str(_dr)[:60])
     if os.environ.get('TRACE'): print(await g.js("PILOT.trace.slice(-%d).join('\\n')" % int(os.environ['TRACE'])))
     print(r[:1100]); print('LOG', (await g.js("PILOT.log.slice(-8).join('\\n')"))[:1500])
     if FM:
