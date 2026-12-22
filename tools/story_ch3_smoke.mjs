@@ -114,6 +114,7 @@ function makeEnv() {
     trafficExists: true,
     playerPresent: true,     // true: có choices -> onPick; false: headless -> after()
     pickIdx: 0,              // chỉ số lựa chọn "người chơi"
+    onFoot: false,           // SUA mục 5: true = người chơi đang xuống xe
   };
   env.ctx = {
     // cú va cũ từ trước khi nhiệm vụ bắt đầu (điều phối lưu ý (b))
@@ -142,7 +143,7 @@ function makeK(env) {
     pz: () => bot.z,
     dist: (x, z) => Math.hypot(bot.x - x, bot.z - z),
     speed: () => bot.spd,
-    onScooter: () => true,
+    onScooter: () => !env.onFoot,   // SUA mục 5
     dead: () => false,
     toasts: [],
     toast: (vi, en, color) => { K.toasts.push({ vi: String(vi), en: String(en), color: String(color) }); },
@@ -357,6 +358,49 @@ section('T3 — m11 đứng yên cho hết giờ: thua, không bo');
   checkHud(r, 'T3');
 }
 
+// SUA mục 5: m11 chỉ tính tiến độ khi ĐANG TRÊN XE — xuống xe thì panic và
+// đồng hồ (st.mt) đóng băng, không thắng dù nằm trong bán kính đích, có nhắc.
+section('T1c — m11 xuống xe giữa đường: panic/đồng hồ đóng băng, không thắng khi ở gần đích, lên xe lại mới thắng');
+{
+  const env = makeEnv();
+  const dest = { x: -430, z: -70 };
+  let phase = 0;            // 0: trên xe (đứng yên 3s + chạy 5s); 1: xuống xe 12s; 2: lên xe lại
+  let panicAtOff = 0, mtAtOff = 0;
+  let cap = null;           // đo ngay khi xong pha xuống xe (trước tick lên xe lại)
+  const r = runMission(env, 'ch3_rush', 'kimma', (st, K, bot, t, h) => {
+    if (phase === 0) {
+      if (t < 3) { bot.spd = 0; return; }               // đứng yên: panic 25 -> 52
+      bot.spd = 8;                                       // chạy trơn: panic 52 -> 22
+      const dx = dest.x - bot.x, dz = dest.z - bot.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 1e-6) { const s = Math.min(8 * h, d); bot.x += (dx / d) * s; bot.z += (dz / d) * s; }
+      if (t >= 8) {
+        panicAtOff = st.panic; mtAtOff = st.mt;
+        bot.x = -435; bot.z = -70; bot.spd = 0;          // dịch chuyển vào sát đích (d=5m)
+        env.onFoot = true; phase = 1;
+      }
+      return;
+    }
+    if (phase === 1) {
+      if (t >= 20) {
+        cap = { won: K.won, panic: st.panic, mt: st.mt, remind: countToasts(K, 'quay lại xe') };
+        env.onFoot = false; bot.spd = 2; phase = 2;
+      }
+      return;
+    }
+    bot.spd = 2;   // lên xe lại, dừng ngay sát đích -> tiếp tục tính và thắng
+  }, 40);
+  ok(cap && cap.won === false, 'T1c: 12s xuống xe ngay trong bán kính đích (d=5m < destR 26) nhưng KHÔNG thắng');
+  ok(cap && cap.panic === panicAtOff, 'T1c: panic đóng băng khi xuống xe — ' + panicAtOff.toFixed(3) + ' -> ' + (cap && cap.panic.toFixed(3)));
+  ok(cap && cap.mt === mtAtOff && mtAtOff < 9, 'T1c: đồng hồ nhiệm vụ (st.mt) đóng băng khi xuống xe — ' + mtAtOff.toFixed(2) + 's');
+  ok(cap && cap.remind >= 1, 'T1c: có toast nhắc quay lại xe — nhận ' + (cap && cap.remind));
+  ok(r.K.won && r.K.succeedCount === 1 && r.K.failCount === 0, 'T1c: lên xe lại thì thắng');
+  const wantTip = Math.round((60000 * (1 - 0.75 * panicAtOff / 100)) / 1000) * 1000;
+  ok(r.K.money === wantTip && wantTip > 15000, 'T1c: bo tính theo panic đóng băng (' + wantTip + ') — nhận ' + r.K.money);
+  ok(r.t > 19 && r.t < 22, 'T1c: thắng sau ~20s thực (8s trên xe + 12s xuống + 1 tick) — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T1c');
+}
+
 // ---------------- m12 ch3_flood: T4 dải tốc độ thắng, T5/T6 luật lỗi, T7 hết giờ ----------------
 section('T4 — m12 giữ dải 6–34 km/h qua đoạn ngập: thắng, mưa được trả về');
 {
@@ -488,6 +532,57 @@ section('T7 — m12 đứng ngoài đoạn ngập cho hết giờ: thua, mưa đ
   ok(Math.abs(r.t - 420) < 0.5, 'thua đúng hạn 420s — nhận ' + r.t.toFixed(1) + 's');
   ok(JSON.stringify(env.rainCalls) === '[900,0]', 'mưa được trả về khi hết giờ');
   checkHud(r, 'T7');
+}
+
+// SUA mục 5 + resync: xuống xe GIỮA làn nước (đứng yên trong zone) thì không
+// bị chết máy; lên xe lại ở vị trí ĐÃ QUA VẠCH mốc thì prevPx phải đồng bộ —
+// không bị hiểu là "vừa vượt mốc". Thiếu resync: cpIdx nhảy 1->2 ngay tick đầu.
+section('T4c — m12 xuống xe trong làn nước: không chết máy, lên xe lại không bị tính mốc giả (resync)');
+{
+  const env = makeEnv();
+  let phase = 0;        // 0: chạy trong làn tới 655; 1: xuống xe 8s (dời tới 665, qua vạch 660); 2: lui về 650; 3: chạy đông -> thắng
+  let tOff = 0, mtAtOff = 0;
+  let cap = null, cap2 = null;
+  const r = runMission(env, 'ch3_flood', 'giangvo', (st, K, bot, t, h) => {
+    if (phase === 0) {
+      bot.z = 700; bot.spd = 6; bot.x += 6 * h;
+      if (bot.x >= 655) {
+        mtAtOff = st.mt; tOff = t;
+        bot.x = 665; bot.spd = 0; env.onFoot = true; phase = 1;
+      }
+      return;
+    }
+    if (phase === 1) {
+      if (t >= tOff + 8) {
+        cap = {
+          won: K.won, failed: K.failed, stalls: st.stalls, waves: st.waves,
+          lowT: st.lowT, mt: st.mt, cp: st.cpIdx, remind: countToasts(K, 'quay lại xe'),
+        };
+        env.onFoot = false; phase = 2;
+      }
+      return;
+    }
+    if (phase === 2) {
+      if (cap2 === null) cap2 = { cp: st.cpIdx, stalls: st.stalls, waves: st.waves };
+      bot.z = 700; bot.spd = 6; bot.x -= 6 * h;   // lùi qua vạch 660
+      if (bot.x <= 650) phase = 3;
+      return;
+    }
+    bot.z = 700; bot.spd = 6; bot.x += 6 * h;     // đông: vượt 660 (moc 2), 775 (moc 3) rồi tới đích
+  }, 150);
+  ok(cap && cap.won === false && cap.failed === false, 'T4c: 8s xuống xe đứng yên trong làn -> không thắng cũng không thua');
+  ok(cap && cap.stalls === 0 && cap.waves === 0 && cap.lowT === 0, 'T4c: không tích lỗi chết máy/sóng khi xuống xe — nhận stalls ' + (cap && cap.stalls) + ', lowT ' + (cap && cap.lowT));
+  ok(cap && cap.mt === mtAtOff, 'T4c: đồng hồ nhiệm vụ đóng băng khi xuống xe');
+  ok(cap && cap.cp === 1 && cap.remind >= 1, 'T4c: mốc vẫn là 1/3 (chưa vượt 660 khi xuống xe) + có toast nhắc — nhận cp ' + (cap && cap.cp) + ', remind ' + (cap && cap.remind));
+  ok(cap2 && cap2.cp === 1, 'T4c: lên xe lại tại vạch 665 (đã qua mốc 660) -> resync, KHÔNG bị tính mốc giả: cpIdx vẫn 1 — nhận ' + (cap2 && cap2.cp));
+  ok(r.K.won && r.K.succeedCount === 1 && r.K.failCount === 0, 'T4c: lội đủ 3 mốc rồi mới thắng');
+  ok(r.st.cpIdx === 3 && cap2 && cap2.stalls === 0 && cap2.waves === 0, 'T4c: cpIdx 3, không lỗi nào trong cả mission');
+  ok(countToasts(r.K, 'Mốc lội nước') === 3, 'T4c: đúng 3 toast mốc (660 chỉ tính 1 lần sau khi lội lại) — nhận ' + countToasts(r.K, 'Mốc lội nước'));
+  ok(countToasts(r.K, 'Chưa lội hết') === 0, 'T4c: không chạm đích khi thiếu mốc nên không có toast nhắc đích');
+  ok(JSON.stringify(env.rainCalls) === '[900,0]', 'T4c: mưa được trả về khi thắng');
+  ok(r.t > 80 && r.t < 100, 'T4c: toàn bộ hành trình ~87s — nhận ' + r.t.toFixed(1) + 's');
+  ok(r.st.mt < r.t - 5, 'T4c: st.mt (' + r.st.mt.toFixed(1) + ') < st.t (' + r.t.toFixed(1) + ') — 8s xuống xe không tính vào đồng hồ nhiệm vụ');
+  checkHud(r, 'T4c');
 }
 
 // ---------------- m13 ch3_wave: T8 toàn xanh, T9 vượt đèn, T10 dừng sai luật ----------------
@@ -624,6 +719,40 @@ section('T12 — m13 không có hệ thống đèn (traffic thiếu): cho qua, v
   checkHud(r, 'T12');
 }
 
+// SUA mục 5: xuống xe 8s sau khi đã lăn bánh qua cổng 1 -> stopT đóng băng,
+// không thua. Lên xe lại mà vẫn đứng yên thì luật "dừng quá 1s" vẫn áp dụng
+// (nhất quán với luật nhiệm vụ: đã lăn bánh là không dừng).
+section('T10c — m13 xuống xe sau cổng 1: luật dừng đóng băng; lên xe lại đứng yên vẫn thua');
+{
+  const env = makeEnv();
+  let phase = 0, tOff = 0, mtAtOff = 0;
+  let cap = null;
+  const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
+    if (phase === 0) {
+      bot.spd = 6; bot.x += 6 * h;                       // vượt cổng 382 lúc t≈10.33s (đèn xanh)
+      if (bot.x >= 383) { mtAtOff = st.mt; tOff = t; bot.spd = 0; env.onFoot = true; phase = 1; }
+      return;
+    }
+    if (phase === 1) {
+      if (t >= tOff + 8) {
+        cap = { failed: K.failed, stopT: st.stopT, gate: st.gate, mt: st.mt, remind: countToasts(K, 'quay lại xe') };
+        env.onFoot = false; bot.spd = 0; phase = 2;
+      }
+      return;
+    }
+    bot.spd = 0;   // lên xe lại nhưng đứng yên -> stopT tích lại, thua sau ~1s
+  }, 30);
+  ok(cap && cap.failed === false, 'T10c: 8s xuống xe sau khi đã lăn bánh -> KHÔNG thua (luật dừng đóng băng)');
+  ok(cap && cap.stopT === 0, 'T10c: stopT đóng băng tại 0 — nhận ' + (cap && cap.stopT));
+  ok(cap && cap.gate === 1, 'T10c: vẫn ở cổng 1/9, resync không kích hoạt cổng giả — nhận ' + (cap && cap.gate));
+  ok(cap && cap.mt === mtAtOff && mtAtOff > 9, 'T10c: đồng hồ nhiệm vụ đóng băng khi xuống xe — ' + mtAtOff.toFixed(2) + 's');
+  ok(cap && cap.remind >= 1, 'T10c: có toast nhắc quay lại xe — nhận ' + (cap && cap.remind));
+  ok(r.K.failed && r.K.failCount === 1 && r.K.succeedCount === 0, 'T10c: lên xe lại mà đứng yên > 1s -> thua (luật sóng xanh vẫn áp dụng)');
+  ok(countToasts(r.K, 'Lăn bánh rồi mà dừng hẳn') === 1, 'T10c: đúng 1 toast vi phạm luật dừng');
+  ok(r.t > 18.5 && r.t < 21.5, 'T10c: thua ~1s sau khi lên xe lại — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T10c');
+}
+
 // ---------------- m14 ch3_fog: T13 thắng + chọn người thương, T14 lạc đường ----------------
 section('T13 — m14 vòng hồ Tây trong sương: 4 chặng, chọn Nhi, sương trả về');
 {
@@ -725,6 +854,64 @@ section('T17 — m15 không có người chơi (headless): after() mặc định
   ok(r.st.kem === 2, 'đủ 2 kem');
   ok(r.K.talkCalls.length >= 2, 'vẫn có ít nhất 2 lần thoại headless — nhận ' + r.K.talkCalls.length);
   checkHud(r, 'T17');
+}
+
+// SUA mục 5: m15 xuống xe thì tình cảm/evT/đồng hồ đóng băng, không tính tới
+// mốc dù "đứng" ngay tại mốc cuối. Sau đó nhét st.i=15 (mô phỏng đã chạy hết
+// vòng) — không gate thì win ngay khi xuống xe + aff tụt tiếp 8s.
+section('T15b — m15 xuống xe: aff/đồng hồ đóng băng, không win; lên xe lại tại mốc cuối thì xong');
+{
+  const env = makeEnv();
+  let phase = 0;
+  let affAtOff = 0, mtAtOff = 0, evTAtOff = 0;
+  let cap = null, cap2 = null;
+  const r = runMission(env, 'ch3_date', 'vongho', (st, K, bot, t, h) => {
+    if (phase === 0) {
+      const w = st.wps[0];                                // chạy về mốc đầu (cách ~113m) 3s ở 7.5 m/s
+      const dx = w.x - bot.x, dz = w.z - bot.z;
+      const d = Math.hypot(dx, dz);
+      bot.spd = 7.5;
+      if (d > 1e-6) { const s = Math.min(7.5 * h, d); bot.x += (dx / d) * s; bot.z += (dz / d) * s; }
+      if (t >= 3) {
+        affAtOff = st.aff; mtAtOff = st.mt; evTAtOff = st.evT;
+        env.onFoot = true; phase = 1;
+      }
+      return;
+    }
+    if (phase === 1) {
+      if (cap === null) cap = { won: K.won, aff: st.aff, i: st.i };
+      // phẫu thuật: đặt xe vào mốc cuối, bỏ qua các mốc trước (st.i = 15)
+      bot.x = st.wps[15].x; bot.z = st.wps[15].z; bot.spd = 7.5; st.i = 15;
+      if (t >= 11) {
+        cap2 = {
+          won: K.won, aff: st.aff, mt: st.mt, evT: st.evT, i: st.i,
+          remind: countToasts(K, 'quay lại xe'),
+        };
+        env.onFoot = false; phase = 2;
+      }
+      return;
+    }
+    bot.spd = 2;   // lên xe lại, dừng ngay tại mốc cuối -> tick đầu: đủ 16 mốc, xong
+  }, 30);
+  ok(cap && cap.won === false, 'T15b: xuống xe ngay tại mốc cuối (st.i=15) -> KHÔNG win, không thành chia tay');
+  ok(cap && cap.i === 0, 'T15b: lúc xuống xe vẫn chưa qua mốc nào (i=0) — nhận ' + (cap && cap.i));
+  ok(cap2 && cap2.won === false, 'T15b: 8s xuống xe -> vẫn chưa win');
+  ok(cap2 && cap2.aff === affAtOff && affAtOff > 55 && affAtOff < 60,
+    'T15b: tình cảm đóng băng khi xuống xe (không tụt tiếp) — ' + affAtOff.toFixed(3) + ' -> ' + (cap2 && cap2.aff.toFixed(3)));
+  ok(cap2 && cap2.mt === mtAtOff && cap2.evT === evTAtOff, 'T15b: đồng hồ nhiệm vụ + evT đóng băng — mt ' + mtAtOff.toFixed(2) + ', evT ' + evTAtOff.toFixed(2));
+  ok(cap2 && cap2.remind >= 1, 'T15b: có toast nhắc quay lại xe — nhận ' + (cap2 && cap2.remind));
+  ok(r.K.won && r.K.succeedCount === 1 && r.K.failCount === 0, 'T15b: lên xe lại tại mốc cuối -> đủ vòng hồ, thắng');
+  ok(r.K.save.ch3 && r.K.save.ch3.affection === Math.round(affAtOff),
+    'T15b: affection lưu theo aff đóng băng — kỳ vọng ' + Math.round(affAtOff) + ', nhận ' + (r.K.save.ch3 && r.K.save.ch3.affection));
+  ok(r.K.save.ch3 && !r.K.save.ch3.breakup, 'T15b: không chia tay');
+  ok(r.K.persistCount === 1, 'T15b: persist đúng 1 lần khi thắng');
+  ok(r.st.kem === 0, 'T15b: không mua kem (bỏ qua mốc 5/11) — nhận ' + r.st.kem);
+  ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('vòng hồ') >= 0,
+    'T15b: lời dẫn thắng vẫn nói về vòng hồ');
+  ok(r.K.talkCalls.length === 0, 'T15b: không có lần thoại nào (evT chỉ 3s < 30s, lên xe lại chạy chậm)');
+  ok(r.t > 11 && r.t < 14, 'T15b: win ngay khi lên xe lại — nhận ' + r.t.toFixed(1) + 's');
+  ok(r.st.mt < 5, 'T15b: st.mt (' + r.st.mt.toFixed(2) + 's) chỉ tính phần đang trên xe (~3s), st.t ~' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T15b');
 }
 
 // ---------------- tổng kết ----------------

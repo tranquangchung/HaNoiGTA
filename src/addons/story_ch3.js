@@ -128,6 +128,29 @@ function restoreFog(st, K) {
   if (st.fogOn && sc && sc.fog && typeof st.fog0 === 'number') sc.fog.density = st.fog0;
 }
 
+// SUA mục 5: nhiệm vụ 11/12/13/15 chỉ tính tiến độ và tới đích khi ĐANG
+// ĐI XE (K.onScooter()). Xuống xe: đóng băng toàn bộ (không cộng tiến độ,
+// không tính lỗi/va chạm, đồng hồ hết giờ st.mt dừng chạy), cứ >= 6s thì
+// nhắc quay lại xe. Lên xe lại: đặt st.resyncPx để type đang dùng vạch
+//.prevPx (m12 mốc nước, m13 cổng đèn) đồng bộ lại vị trí, tránh đếm nhầm.
+// Cách dùng: đầu tick gọi `if (!bikeGate(h, st, K)) return;`
+function bikeGate(h, st, K) {
+  const on = !!(K.onScooter && K.onScooter());
+  st.mt = (st.mt || 0) + (on ? h : 0);
+  if (on) {
+    if (st.wasOn === false) st.resyncPx = true;
+    st.wasOn = true;
+    return true;
+  }
+  if (st.t - (st.remindAt === undefined ? -99 : st.remindAt) >= 6) {
+    st.remindAt = st.t;
+    K.toast('Đang xuống xe à? Tuyến này phải chạy hết trên xe — quay lại xe đi mới tiếp tục được.',
+      'Off the scooter? This route has to be ridden all the way — get back on to continue.', '#ffd166');
+  }
+  st.wasOn = false;
+  return false;
+}
+
 // ---- 14: lời thoại các chặng + màn chọn người thương ----
 const LEG_TALKS = [
   [
@@ -269,8 +292,11 @@ export const TYPES = {
       st.hudD = Math.hypot(dest.x - start.x, dest.z - start.z); // hud() không nhận K → tick nhét sẵn
       st.hudP = P.panic0;
       st.lastImp = (K.ctx.state && K.ctx.state.impact && K.ctx.state.impact.t) || 0;
-      st.impT = -99; // thời điểm (st.t) của va chạm gần nhất
+      st.impT = -99; // thời điểm (st.mt) của va chạm gần nhất
       st.warn55 = false; st.warn85 = false;
+      // SUA mục 5: đồng hồ nhiệm vụ chạy khi đang trên xe (st.mt); st.t vẫn
+      // là thời gian thực do khung cộng, chỉ dùng cho nhịp nhắc khi xuống xe.
+      st.mt = 0; st.wasOn = true; st.remindAt = -99;
       K.setBeacon([{ x: dest.x, z: dest.z, color: K.KIT.uiGold, h: 26 }]);
       K.toast('8h sáng — giờ cao điểm. Khách trễ họp rồi.',
         '8 AM rush hour — the client is already late.', '#ffd166');
@@ -278,13 +304,14 @@ export const TYPES = {
 
     tick(h, st, def, K) {
       const P = def.params;
+      if (!bikeGate(h, st, K)) return; // SUA mục 5: xuống xe là đóng băng
       const spd = K.speed();
 
       // va chạm: ctx.state.impact.t đổi giá trị = một cú va chạm mới
       const imp = K.ctx.state && K.ctx.state.impact;
       if (imp && imp.t !== st.lastImp) {
         st.lastImp = imp.t;
-        st.impT = st.t;
+        st.impT = st.mt;
         st.panic = K.clamp(st.panic + P.panicHit, 0, 100);
         K.toast('Va chạm! Anh khách bám chặt lấy tay nắm...',
           'Impact! The client grabs the handlebar...', '#ff4d6d');
@@ -292,7 +319,7 @@ export const TYPES = {
 
       // thanh hoảng loạn: đứng yên thì tăng, đi trơn tru thì giảm
       if (spd < 1) st.panic = K.clamp(st.panic + P.panicIdle * h, 0, 100);
-      else if (spd >= P.smoothSpeed && st.t - st.impT > P.smoothGrace)
+      else if (spd >= P.smoothSpeed && st.mt - st.impT > P.smoothGrace)
         st.panic = K.clamp(st.panic - P.panicSmooth * h, 0, 100);
 
       if (!st.warn55 && st.panic >= 55) {
@@ -306,8 +333,8 @@ export const TYPES = {
           'The client has stopped believing in the next kilometre.', '#ff4d6d');
       }
 
-      // đồng hồ trong nhiệm vụ: 08:00 → 08:30 ánh xạ với P.time
-      if (st.t >= P.time) { K.fail(); return; }
+      // đồng hồ trong nhiệm vụ: 08:00 → 08:30 ánh xạ với P.time (chỉ chạy khi trên xe)
+      if (st.mt >= P.time) { K.fail(); return; }
 
       // tới nơi
       const d = K.dist(st.dest.x, st.dest.z);
@@ -331,11 +358,12 @@ export const TYPES = {
 
     hud(st, def, en) {
       const P = def.params;
-      const mm = String(Math.floor(Math.min(1, st.t / P.time) * 30)).padStart(2, '0');
+      const mt = st.mt || 0; // SUA mục 5: đồng hồ hiển thị theo thời gian trên xe
+      const mm = String(Math.floor(Math.min(1, mt / P.time) * 30)).padStart(2, '0');
       const d = Math.round(st.hudD || 0);
       const panic = Math.round(st.hudP || 0);
-      // bar 0..1 theo hợp đồng — kẹp lại cho chắc khi st.t hơi vượt P.time
-      const bar = Math.max(0, Math.min(1, 1 - st.t / P.time));
+      // bar 0..1 theo hợp đồng — kẹp lại cho chắc khi mt hơi vượt P.time
+      const bar = Math.max(0, Math.min(1, 1 - mt / P.time));
       return en
         ? { prog: '08:' + mm + ' · ' + d + 'm to office · panic ' + panic + '%', bar }
         : { prog: '08:' + mm + ' · còn ' + d + 'm · hoảng loạn ' + panic + '%', bar };
@@ -363,6 +391,8 @@ export const TYPES = {
       st.cps = [];
       for (let i = 1; i <= P.cpN; i++) st.cps.push(st.zx0 + (i / (P.cpN + 1)) * (st.zx1 - st.zx0));
       st.cpIdx = 0; st.prevPx = null; st.endHinted = false;
+      // SUA mục 5: đồng hồ nhiệm vụ chạy khi đang trên xe (st.mt)
+      st.mt = 0; st.wasOn = true; st.remindAt = -99;
       // bật mưa nếu trời đang không mưa (đang mưa rồi thì giữ nguyên, end không đụng)
       const w = K.ctx.weather;
       if (w && w.forceRain && w.isRaining && !w.isRaining()) {
@@ -385,9 +415,10 @@ export const TYPES = {
 
     tick(h, st, def, K) {
       const P = def.params;
+      if (!bikeGate(h, st, K)) return; // SUA mục 5: xuống xe là đóng băng
       const px = K.px(), pz = K.pz(), spd = K.speed();
       st.hudP = K.clamp((px - st.zx0) / (st.zx1 - st.zx0), 0, 1);
-      if (st.t >= P.time) { restoreRain(st, K); K.fail(); return; }
+      if (st.mt >= P.time) { restoreRain(st, K); K.fail(); return; }
 
       if (!st.warned && px > st.zx0 - 20 && Math.abs(pz - st.rowZ) < 45) {
         st.warned = true;
@@ -428,7 +459,8 @@ export const TYPES = {
 
       // mốc lội nước: chỉ tính khi băng qua vạch MÀ đang ở trong làn
       // (|pz - rowZ| < laneTol). Chạy song song ngoài làn sẽ không đếm mốc nào.
-      if (st.prevPx === null) st.prevPx = px;
+      // Lên xe lại (SUA mục 5): đồng bộ vạch về vị trí hiện tại, không đếm nhầm.
+      if (st.prevPx === null || st.resyncPx) { st.prevPx = px; st.resyncPx = false; }
       if (st.cpIdx < st.cps.length && st.prevPx < st.cps[st.cpIdx] && px >= st.cps[st.cpIdx] &&
         Math.abs(pz - st.rowZ) < P.laneTol) {
         st.cpIdx++;
@@ -491,6 +523,8 @@ export const TYPES = {
       const start = K.snapPoint(startX, rowZ);
       st.rowZ = rowZ; st.gates = gates; st.gate = 0;
       st.prevPx = start.x; st.stopT = 0; st.moved = false;
+      // SUA mục 5: đồng hồ nhiệm vụ chạy khi đang trên xe (st.mt)
+      st.mt = 0; st.wasOn = true; st.remindAt = -99;
       st.hudG = 1; st.hudD = gates.length ? Math.max(0, Math.round(gates[0].x - start.x)) : 0; st.hudS = null;
       if (gates.length) K.setBeacon([gateBeacon(gates[0], lightState(K, gates[0], P.checkR), K)]);
       K.toast('Tùng Bốc Đầu: "Sóng xanh: chạy một mạch, gặp xanh mới bấm ga — dừng quá một giây hay vượt đèn đỏ là thua. Tao bao cafe."',
@@ -499,7 +533,11 @@ export const TYPES = {
 
     tick(h, st, def, K) {
       const P = def.params;
+      if (!bikeGate(h, st, K)) return; // SUA mục 5: xuống xe là đóng băng
       const px = K.px(), pz = K.pz(), spd = K.speed();
+      // lên xe lại: đồng bộ vạch cổng về vị trí hiện tại — KHÔNG để prevPx = null
+      // (null < g.x ép về 0 => kích hoạt cổng giả ngay khi vừa vượt vạch)
+      if (st.resyncPx) { st.prevPx = px; st.resyncPx = false; }
       if (!st.moved && spd > 1) st.moved = true;
       const g = st.gates[st.gate];
 
@@ -539,7 +577,7 @@ export const TYPES = {
         st.stopT = Math.max(0, st.stopT - h * 1.5);
       }
 
-      if (st.t >= P.time) { K.fail(); return; }
+      if (st.mt >= P.time) { K.fail(); return; }
     },
 
     hud(st, def, en) {
@@ -661,6 +699,8 @@ export const TYPES = {
       st.evIdx = 0;
       st.done = false;
       st.hudA = P.aff0; st.hudK = 0; st.hudI = 0;
+      // SUA mục 5: chỉ tính tiến độ khi đang trên xe
+      st.mt = 0; st.wasOn = true; st.remindAt = -99;
       // xe kem giữa vòng — tuyến bắt buộc đi qua, tới mốc là mua
       for (const k of P.kemAt) {
         const w = wps[k];
@@ -675,6 +715,7 @@ export const TYPES = {
     tick(h, st, def, K) {
       const P = def.params;
       if (st.done) return;
+      if (!bikeGate(h, st, K)) return; // SUA mục 5: xuống xe là đóng băng
       const spd = K.speed();
       // tình cảm tụt dần khi cứ chạy mà không chịu nói chuyện
       if (spd > P.moveSpeed) {
