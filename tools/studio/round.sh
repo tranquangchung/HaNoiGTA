@@ -11,6 +11,8 @@ wait
 while read -r rc n; do [ "$rc" = 0 ] || { note "FAIL unit $n"; bad=1; }; done < "$O/unit.log"
 OUT=$O/roads timeout 90 python3 tools/studio/play.py tools/studio/roads.py > "$O/roads.log" 2>&1
 grep -q 'fully blocked: 0 ' "$O/roads.log" || { note "FAIL roads $(head -1 "$O/roads.log")"; bad=1; }
+for h in 30 60 144; do (HZ=$h OUT=$O/spin$h timeout 180 python3 tools/studio/play.py tools/studio/spin.py > "$O/spin$h.log" 2>&1) & done; wait
+for h in 30 60 144; do grep -q "PASS spin" "$O/spin$h.log" || { note "FAIL spin ${h}Hz (vehicle mesh vs heading in the real frame loop)"; bad=1; }; done
 OUT=$O/perf timeout 90 python3 tools/studio/play.py tools/studio/perf.py > "$O/perf.log" 2>&1
 read -r calls tris < <(grep -m1 'pass full' "$O/perf.log" | sed -E 's/.* ([0-9]+) calls \/ ([0-9.]+)M.*/\1 \2/')
 awk -v c="${calls:-9999}" -v t="${tris:-99}" 'BEGIN{exit !(c<=450 && t<=2.0)}' || { note "FAIL perf calls=$calls tris=${tris}M (budget 450 / 2.0M)"; bad=1; }
