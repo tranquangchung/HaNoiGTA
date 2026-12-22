@@ -232,7 +232,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(C.id === 9, 'CHAPTER.id === 9');
   ok(C.title === 'Chương 9 — Đỉnh nóc kịch trần', 'title dung: ' + C.title);
   ok(C.quote === 'Bên ngoài đổ nát hoang sơ, bên trong nội thất tiện nghi bất ngờ.', 'quote dung');
-  ok(Array.isArray(C.missions) && C.missions.length === 2, '5 nhiem vu 41-45 (hien tai: ' + C.missions.length + ')');
+  ok(Array.isArray(C.missions) && C.missions.length === 3, '5 nhiem vu 41-45 (hien tai: ' + C.missions.length + ')');
   const wantIds = ['ch9m41', 'ch9m42', 'ch9m43', 'ch9m44', 'ch9m45'];
   const wantTitles = ['Flex', 'Đất nền ven đô', 'Sinh nhật người thương', 'Người phản bội', 'Mất trắng'];
   const wantTypes = ['ch9_flex', 'ch9_land', 'ch9_gift', 'ch9_listen', 'ch9_ruin'];
@@ -258,8 +258,12 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(j41 === 'Flex ly cà phê trứng 80k. "Hôm qua anh còn nợ tôi 20k."', 'joke 41 verbatim');
   const j42 = C.missions.find((m) => m.num === 42).joke;
   ok(j42 === '"Toàn khách thật em ạ." Một khách thật đang đọc nhầm kịch bản: "Ôi đất đẹp quá... (lật trang) ...cười to."', 'joke 42 verbatim');
+  const j43 = C.missions.find((m) => m.num === 43).joke;
+  ok(j43 === 'mua túi "fake 1". Người thương lật đáy túi: "Lui Vuiton à anh?"', 'joke 43 verbatim');
+  const c43 = C.missions.find((m) => m.num === 43).captions;
+  ok(c43[0].comments[0].text === 'Lui Vuiton 🙂 (dỗi lần 1/3)', 'caption 43 giu nguyen "(doi lan 1/3)" trong comment');
   // SPOTS
-  ok(['dangphay', 'bandatsodo'].every((k) => typeof mod.SPOTS[k] === 'function'), 'SPOTS co dangphay + bandatsodo');
+  ok(['dangphay', 'bandatsodo', 'chuabinh'].every((k) => typeof mod.SPOTS[k] === 'function'), 'SPOTS co dangphay + bandatsodo + chuabinh');
   const W0 = makeWorld();
   const ds = mod.SPOTS.dangphay(W0.city, W0.LAYOUT);
   const lk = W0.LAYOUT.lake;
@@ -272,6 +276,13 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   W0b.city.pois.modern = { x: 700, z: 800 };
   const bs2 = mod.SPOTS.bandatsodo(W0b.city, W0b.LAYOUT);
   ok(bs2.x === 660 && bs2.z === 780, 'SPOTS.bandatsodo uu tien city.pois.modern hon LAYOUT');
+  const cs = mod.SPOTS.chuabinh(W0.city, W0.LAYOUT);
+  ok(cs.x === 699 && cs.z === -369 && cs.name === 'khu quà sinh nhật',
+    'SPOTS.chuabinh = pois.oqCenter(599,-339) lech (100,-30)');
+  const W0c = makeWorld();
+  W0c.city.pois.oqCenter = { x: 600, z: -340 };
+  const cs2 = mod.SPOTS.chuabinh(W0c.city, W0c.LAYOUT);
+  ok(cs2.x === 700 && cs2.z === -370, 'SPOTS.chuabinh uu tien city.pois.oqCenter');
 }
 
 // ==================================================================
@@ -429,6 +440,153 @@ section('2b. mission 42 — LOE (het 150s khong toi duoc ban)');
   ok(W.cur.hud(st, W.def, false).bar === 0, 'hud bar ve 0 khi thua');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0, 'end() sau khi thua: van don sach');
+}
+
+// ==================================================================
+section('3. mission 43 — sinh nhật người thương (Nhi): WIN đường auth + vào lại saep được');
+{
+  const W = makeWorld({ save: { ch3: { love: { who: 0, name: 'Nhi' }, affection: 5 } } });
+  const spot = mod.SPOTS.chuabinh(W.city, W.LAYOUT);
+  const st = begin(W, 'ch9_gift', spot);
+  ok(st.target === 'Nhi' && st.forLan === false && st.sulk === 0 && st.time === 180,
+    'con yeu => nguoi nhan Nhi, sulk 0, timer 180');
+  ok(hasToast(W, 'sinh nhật Nhi'), 'init toast bao sinh nhật người nhận');
+  ok(st.stalls.length === 3 && st.stalls.map((s) => s.kind).join(',') === 'auth,fake,re', '3 sạp: auth, fake, rẻ');
+  let minSep = Infinity;
+  for (let i = 0; i < 3; i++) {
+    for (let j = i + 1; j < 3; j++) {
+      minSep = Math.min(minSep, Math.hypot(st.stalls[i].x - st.stalls[j].x, st.stalls[i].z - st.stalls[j].z));
+    }
+  }
+  ok(minSep >= 26 - 1e-6, 'các sạp cách nhau >= 26 m (min ' + minSep.toFixed(1) + ')');
+  ok(W.beacons.length === 3 && W.beacons.every((b) => b.color === 0xffd166), '3 beacon vàng chỉ 3 sạp');
+  ok(W.props.length === 4, '4 NPC (Béo + 3 chủ sạp) qua K.addProp');
+  ok(st.mine.length === 3 && st.mine.every((g) => g.parent === W.scene), '3 bàn sạp trong st.mine');
+  // tới sạp auth => mở lời mời mua; đồng hồ đứng khi thoại đang mở
+  driveTo(W, st.stalls[0].x, st.stalls[0].z, 0);
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(st.asking && W.talks.length === 1 && W.talks[0].o.choices.length === 2, 'tới sạp => mở lời mời 2 lựa chọn (xáo trộn)');
+  ok(hasToast(W, '8.000.000đ'), 'toast giá sạp auth');
+  const tBefore = st.time;
+  ticks(W, 30);
+  ok(st.time === tBefore, 'đồng hồ đứng khi thoại đang mở (asking)');
+  // "để suy nghĩ" => đóng thoại; đứng nguyên không mở lại; rời ra rồi vào lại => mở lại
+  const noIdx = st.optsNow.findIndex((o) => !o.ok);
+  closeTalk(W, noIdx);
+  ok(!st.asking && hasToast(W, 'Chưa mua') && W.result === null, 'chọn "suy nghĩ" => chưa mua, không phạt');
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(W.talks.length === 0, 'đứng nguyên trong sạp => không mở lại (edge-triggered, DOT2 luận 5)');
+  driveTo(W, spot.x + 60, spot.z, 0);
+  W.cur.tick(0.1, st, W.def, W.K);
+  driveTo(W, st.stalls[0].x, st.stalls[0].z, 0);
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(W.talks.length === 1 && st.asking, 'rời ra vào lại => mở lại lời mời mua');
+  // chọn "Mua ngay!" qua TYPES.key (vị trí sau xáo trộn) => WIN auth, không dỗi
+  const okIdx = st.optsNow.findIndex((o) => o.ok);
+  ok(W.cur.key({ code: 'Digit' + (okIdx + 1) }, st, W.def, W.K) === true, 'TYPES.key Digit(n) xử lý mua khi headless');
+  ok(W.result === 'win' && W.succeedOpts === null, 'mua auth => WIN, succeed() mặc định (không opts)');
+  ok(Array.isArray(W.succeedPre) && W.succeedPre[0].sp === 'Nhi' && W.succeedPre[0].vi.includes('Auth thật'),
+    'pre lines: Nhi phản hồi đúng đường auth');
+  ok(hasToast(W, 'Đúng sở thích'), 'toast vui rõ mặt');
+  ok(!W.K.save.ch9 && W.persistCount === undefined, 'đường auth không chạm save, không persist');
+  ok(W.K.save.ch3.affection === 5, 'không chia tay: affection nguyên vẹn');
+  const hudVi = W.cur.hud(st, W.def, false);
+  ok(hudVi.prog.includes('Quà cho Nhi') && hudVi.prog.includes('dỗi 0/3'), 'hud VI: người nhận + dỗi 0/3');
+  const hudEn = W.cur.hud(st, W.def, true);
+  ok(hudEn.prog.includes('Gift for Nhi') && hudEn.prog.includes('sulk 0/3'), 'hud EN đủ cơ bản');
+  const mineSnap = st.mine.slice();
+  W.cur.end(st, W.def, W.K);
+  ok(mineSnap.every((g) => g.parent === null) && st.mine.length === 0, 'end(): dọn sạch 3 bàn sạp');
+}
+
+section('3b. mission 43 — đã chia tay ở 15 => quà biếu LAN (2 lượt fake, không chia tay lại)');
+{
+  const W = makeWorld({ save: { ch3: { breakup: true, affection: 0 } } });
+  const spot = mod.SPOTS.chuabinh(W.city, W.LAYOUT);
+  const st = begin(W, 'ch9_gift', spot);
+  ok(st.target === 'Lan' && st.forLan === true, 'ch3.breakup => đối tượng là LAN');
+  ok(hasToast(W, 'sinh nhật LAN'), 'init toast báo sinh nhật LAN');
+  const fake = st.stalls.find((s) => s.kind === 'fake');
+  driveTo(W, fake.x, fake.z, 0);
+  W.cur.tick(0.1, st, W.def, W.K);
+  closeTalk(W, st.optsNow.findIndex((o) => o.ok));
+  ok(W.result === 'win' && st.sulk === 1 && W.K.save.ch9.sulk === 1 && W.persistCount >= 1,
+    'fake => dỗi 1/3 ghi vào save + persist');
+  ok(hasToast(W, 'Lan lật đáy túi') && hasToast(W, 'DỖI (1/3)'), 'toast dỗi gọi rõ tên Lan');
+  ok(Array.isArray(W.succeedPre) && W.succeedPre[0].sp === 'Lan' && W.succeedPre[0].vi.includes('Mình là bạn'),
+    'pre lines: Lan giận nhưng vẫn nhận quà');
+  ok(W.toasts.filter((t) => t.vi.includes('CHIA TAY THẬT rồi')).length === 0,
+    'đã chia tay từ trước => không báo chia tay lại');
+  // lượt 2: cùng một world = sulk tích luỹ qua các lượt chơi
+  W.result = null; W.active = true; W.talks.length = 0;
+  const st2 = begin(W, 'ch9_gift', spot);
+  ok(st2.sulk === 1, 'lượt 2 đọc sulk tích luỹ từ save');
+  const fake2 = st2.stalls.find((s) => s.kind === 'fake');
+  driveTo(W, fake2.x, fake2.z, 0);
+  W.cur.tick(0.1, st2, W.def, W.K);
+  ok(W.cur.key({ code: 'Digit' + (st2.optsNow.findIndex((o) => o.ok) + 1) }, st2, W.def, W.K) === true,
+    'lượt 2 mua qua TYPES.key');
+  ok(W.result === 'win' && st2.sulk === 2 && W.K.save.ch9.sulk === 2, 'fake Lan nữa => dỗi 2/3, vẫn WIN');
+  ok(W.toasts.filter((t) => t.vi.includes('CHIA TAY THẬT rồi')).length === 0, 'chưa đủ 3 => không chia tay');
+  const mineSnap = st2.mine.slice();
+  W.cur.end(st2, W.def, W.K);
+  ok(mineSnap.every((g) => g.parent === null), 'end() lượt 2 dọn sạch');
+}
+
+section('3c. mission 43 — người thương: dỗi đủ 3 => CHIA TAY thật (ch3.breakup) nhưng vẫn WIN');
+{
+  const W = makeWorld({ save: { ch3: { love: { who: 1, name: 'Vy' }, affection: 5 } } });
+  const spot = mod.SPOTS.chuabinh(W.city, W.LAYOUT);
+  const atFake = (st) => {
+    const f = st.stalls.find((s) => s.kind === 'fake');
+    driveTo(W, f.x, f.z, 0);
+    W.cur.tick(0.1, st, W.def, W.K);
+  };
+  // lượt 1: fake => 1/3
+  const st = begin(W, 'ch9_gift', spot);
+  ok(st.target === 'Vy' && st.sulk === 0, 'người thương Vy, sulk bắt đầu 0');
+  atFake(st);
+  closeTalk(W, st.optsNow.findIndex((o) => o.ok));
+  ok(W.result === 'win' && st.sulk === 1 && W.K.save.ch9.sulk === 1, 'fake Vy => dỗi 1/3, vẫn WIN');
+  W.cur.end(st, W.def, W.K);
+  // lượt 2 => 2/3
+  W.result = null; W.active = true; W.talks.length = 0;
+  const st2 = begin(W, 'ch9_gift', spot);
+  atFake(st2);
+  closeTalk(W, st2.optsNow.findIndex((o) => o.ok));
+  ok(st2.sulk === 2 && W.K.save.ch9.sulk === 2, 'fake Vy nữa => dỗi 2/3');
+  W.cur.end(st2, W.def, W.K);
+  // lượt 3 => đủ 3 => CHIA TAY thật + affection về 0 + vẫn WIN ("truyện đi tiếp")
+  W.result = null; W.active = true; W.talks.length = 0;
+  const st3 = begin(W, 'ch9_gift', spot);
+  atFake(st3);
+  ok(W.cur.key({ code: 'Digit' + (st3.optsNow.findIndex((o) => o.ok) + 1) }, st3, W.def, W.K) === true,
+    'lượt 3 mua qua TYPES.key');
+  ok(W.result === 'win', 'dỗi đủ 3 => vẫn WIN: truyện đi tiếp');
+  ok(st3.sulk === 3 && W.K.save.ch9.sulk === 3, 'sulk chạm 3/3 trong save');
+  ok(W.K.save.ch3.breakup === true && W.K.save.ch3.affection === 0,
+    'ch3.breakup=true, affection=0 (đúng key nhiệm vụ 15 của chương 3)');
+  ok(hasToast(W, 'CHIA TAY THẬT rồi') && hasToast(W, 'truyện vẫn đi tiếp'),
+    'toast chia tay thật + truyện vẫn đi tiếp');
+  // lượt 4 (sau chia tay): mặc định đổi sang quà biếu Lan
+  W.result = null; W.active = true; W.talks.length = 0;
+  const st4 = begin(W, 'ch9_gift', spot);
+  ok(st4.target === 'Lan' && st4.forLan === true && st4.sulk === 3,
+    'sau chia tay: lượt sau mặc định là LAN, sulk giữ 3');
+  W.cur.end(st4, W.def, W.K);
+}
+
+section('3d. mission 43 — LOSE (hết 180s không mua được quà)');
+{
+  const W = makeWorld();
+  const spot = mod.SPOTS.chuabinh(W.city, W.LAYOUT);
+  const st = begin(W, 'ch9_gift', spot);
+  st.time = 0.15;
+  ticks(W, 3);
+  ok(W.result === 'lose' && st.time === 0, 'hết giờ => LOSE (sinh nhật trôi qua), timer về 0');
+  ok(W.cur.hud(st, W.def, false).bar === 0, 'hud bar về 0 khi thua');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0, 'end() sau khi thua: vẫn dọn sạch');
 }
 
 // ==================================================================

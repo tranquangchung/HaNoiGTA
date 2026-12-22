@@ -206,6 +206,70 @@ function landInvest(st, def, c, K) {
   K.succeed();
 }
 
+// ------------------------------------------------------------------ chuỗi thoại 43
+// Mỗi lượt chơi chỉ MUA MỘT quà. Tới sạp (cạnh mép, st.at đánh chặn) → lời mời
+// mua với 2 lựa chọn xáo trộn. Auth thì vừa lòng; fake/rẻ thì dỗi — dỗi tích luỹ
+// vào ch9.sulk (persist giữa các lượt), đủ 3 là CHIA TAY THẬT (ch3.breakup) nhưng
+// nhiệm vụ vẫn THÀNH CÔNG: "truyện đi tiếp" (Q3.md nhiệm vụ 43).
+function giftAsk(st, def, s, K) {
+  st.asking = true;
+  st.buy = s;
+  st.optsNow = shuffled(def.params.giftOpts);
+  K.talk([{ sp: 'Chủ sạp', vi: s.pitch }], {
+    choices: st.optsNow,
+    onPick: (c) => giftPick(st, def, c, K),
+  });
+}
+function giftPick(st, def, c, K) {
+  if (!st.asking) return;
+  st.asking = false;
+  if (c && c.ok) { giftBuy(st, def, K); return; }
+  K.toast('Chưa mua — sạp vẫn đó, beacon vàng vẫn sáng. Nghĩ kỹ rồi quay lại.',
+    'Not buying yet — the stall is still there, golden beacon still lit. Think it over, then come back.', '#ffd166');
+}
+function giftBuy(st, def, K) {
+  const s = st.buy;
+  const P = def.params;
+  const tgt = st.target;
+  if (s.kind === 'auth') {
+    K.toast('Đúng sở thích! ' + tgt + ' vui rõ mặt — không dỗi, không cằn nhằn.',
+      'Right on! ' + tgt + ' is visibly happy — no sulking, no nagging.', '#8aff6a');
+    K.succeed([{
+      sp: tgt,
+      vi: st.forLan
+        ? 'Quà đẹp lắm, cảm ơn anh nhé. Sinh nhật này vui hơn hẳn.'
+        : 'Auth thật! Đúng món em thích nhất — cảm ơn anh nhé.',
+    }]);
+    return;
+  }
+  // fake hoặc rẻ: dỗi tích luỹ
+  if (!K.save.ch9) K.save.ch9 = {};
+  K.save.ch9.sulk = Math.min(P.sulkMax, (K.save.ch9.sulk || 0) + 1);
+  st.sulk = K.save.ch9.sulk;
+  K.persist();
+  const line = s.kind === 'fake'
+    ? tgt + ' lật đáy túi: "Lui Vuiton à anh?" — DỖI (' + st.sulk + '/' + P.sulkMax + ')'
+    : tgt + ' nhìn cái túi 80 nghìn, thở dài — DỖI (' + st.sulk + '/' + P.sulkMax + ')';
+  const lineEn = s.kind === 'fake'
+    ? tgt + ' flips the bag: "Is this a Lui Vuiton?" — SULKS (' + st.sulk + '/' + P.sulkMax + ')'
+    : tgt + ' stares at the 80k bag and sighs — SULKS (' + st.sulk + '/' + P.sulkMax + ')';
+  K.toast(line, lineEn, '#ff4d6d');
+  if (!K.save.ch3) K.save.ch3 = {};
+  if (st.sulk >= P.sulkMax && !K.save.ch3.breakup) {
+    K.save.ch3.breakup = true;
+    K.save.ch3.affection = 0;
+    K.persist();
+    K.toast('Dỗi đủ ' + P.sulkMax + ' — CHIA TAY THẬT rồi. Nhưng truyện vẫn đi tiếp: quà đã biếu, mai vẫn phải chạy xe.',
+      'Three sulks — a real BREAKUP. But the story still moves on: gift given, tomorrow still needs riding.', '#ff4d6d');
+  }
+  K.succeed([{
+    sp: tgt,
+    vi: s.kind === 'fake'
+      ? (st.forLan ? 'Mình là bạn mà anh nạt bạn thế à? Nhận quà, nhưng mà giận đấy.' : 'Em nhận quà... mà cái mác "Lui Vuiton" này, anh giải thích đi.')
+      : (st.forLan ? '80 nghìn cũng là tình cảm... mà tình cảm rẻ quá anh ơi.' : '80 nghìn... anh tiết kiệm quá mức rồi.'),
+  }]);
+}
+
 export const CHAPTER = {
   id: 9,
   title: 'Chương 9 — Đỉnh nóc kịch trần',
@@ -298,6 +362,53 @@ export const CHAPTER = {
         CAP('Sổ đỏ hơi hồng nhưng tâm hồn đỏ.', '@lan_shop', 'anh đừng mua 😭'),
       ],
     },
+    // ---- 43. Sinh nhật người thương ----
+    {
+      id: 'ch9m43', num: 43, title: 'Sinh nhật người thương', type: 'ch9_gift', hoso: false,
+      giver: {
+        name: 'Béo',
+        short: 'Béo',
+        where: { vi: 'Khu quà sinh nhật, phố cổ', en: 'Birthday gift stalls, Old Quarter' },
+        objVi: 'Tìm Béo — khu quà sinh nhật, phố cổ (Q để nói chuyện)',
+        objEn: 'Find Beo — the birthday gift stalls, Old Quarter (press Q to talk)',
+        spot: 'chuabinh',
+      },
+      intro: [
+        { sp: 'Béo', vi: 'Anh Minh! Sinh nhật người thương rồi — tôi làm đầu mối, sở thích nắm rõ như lòng bàn tay: mê túi hiệu.' },
+        { sp: 'Béo', vi: 'Quanh đây có ba sạp: hàng auth chuẩn 8 triệu, "fake 1" 300 nghìn, với túi rẻ 80 nghìn. Beacon vàng chỉ cả ba.' },
+        { sp: 'Minh', vi: '"Fake 1" nghĩa là giả 100% đúng không?' },
+        { sp: 'Béo', vi: 'Nghĩa là mác "Lui Vuiton" đấy. Auth thì chuẩn không cần chỉnh; fake hay rẻ là người ta dỗi đó.' },
+        { sp: 'Béo', vi: 'Dỗi ba lần là chia tay như chơi — với cả chuyện cũ nữa, dỗi tích luỹ hết đó. Nhanh lên, 180 giây thôi.' },
+      ],
+      objective: {
+        vi: 'Mua quà sinh nhật ở một trong ba sạp: auth 8 triệu, "fake 1" 300 nghìn, rẻ 80 nghìn. Tới sạp nào sạp đó mở lời; mua auth là vừa lòng, fake hoặc rẻ là dỗi — dỗi tích luỹ vào save (ch9.sulk), đủ 3 là chia tay thật nhưng truyện vẫn đi tiếp. Hết 180 giây là sinh nhật trôi qua — coi như thua.',
+        en: 'Buy a birthday gift at one of three stalls: authentic 8 million, "fake 1" 300k, or cheap 80k. Reaching a stall opens its deal; authentic pleases, fake or cheap sulks — sulks accumulate in the save (ch9.sulk), three of them break up for real but the story still moves on. Letting the 180 seconds run out means the birthday passes — you lose.',
+      },
+      params: {
+        time: 180, stallR: 3.5, sulkMax: 3, sep: 26,
+        stalls: [
+          { kind: 'auth', price: '8.000.000đ', col: 0xffd166, pitch: 'Túi hàng auth chính hãng — từng đường kim mũi chỉ, phiếu bảo hành đầy đủ!' },
+          { kind: 'fake', price: '300.000đ', col: 0xc0c0c0, pitch: 'Túi "fake 1" bản cao nhất thị trường — mác đầy đủ, soi không bể đâu!' },
+          { kind: 're', price: '80.000đ', col: 0x9aa0a6, pitch: 'Túi rẻ nhất hôm nay! 80 nghìn, giá nào cũng bán, mua hai tính một!' },
+        ],
+        giftOpts: [
+          { vi: 'Mua ngay!', ok: true },
+          { vi: 'Để tôi suy nghĩ đã', ok: false },
+        ],
+      },
+      success: [
+        { sp: '', vi: 'Quà đã tới tay người nhận — dư âm vui hay dỗi là tại cú chọn của anh.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Hết giờ — sinh nhật trôi qua, quà không mua, tin nhắn không trả lời. Béo: "Chơi kiểu gì vậy anh?"' },
+      ],
+      joke: 'mua túi "fake 1". Người thương lật đáy túi: "Lui Vuiton à anh?"',
+      captions: [
+        CAP('Tặng em chiếc túi hiệu nhân ngày sinh nhật 👜❤️', '@nguoithuong', 'Lui Vuiton 🙂 (dỗi lần 1/3)'),
+        CAP('Món quà không quan trọng, quan trọng là tấm lòng.', '@nguoithuong', 'tấm lòng cũng fake à anh'),
+        CAP('Hàng hiệu, chuẩn auth, bao check.', '@nguoithuong', 'check rồi 🙂'),
+      ],
+    },
   ],
 };
 
@@ -308,6 +419,9 @@ export const SPOTS = {
   // Lễ mở bán ven đô — rìa khu đô thị mới (pois.modern {x:690,z:700}), lệch về
   // phía tây nam để tránh lõi khu; bàn bán nằm sâu hơn ~30 m so với điểm gặp.
   bandatsodo: areaSpot('modern', -40, -20, 'lễ mở bán đất nền ven đô', { x: 690, z: 700 }),
+  // Khu quà sinh nhật — rìa đông nam phố cổ (pois.oqCenter {x:599,z:-339}),
+  // ba sạp quà rải quanh điểm gặp của Béo.
+  chuabinh: areaSpot('oqCenter', 100, -30, 'khu quà sinh nhật', { x: 599, z: -339 }),
 };
 
 export const TYPES = {
@@ -485,6 +599,98 @@ export const TYPES = {
       if (n < 0 || !st.optsNow || !st.optsNow[n]) return false;
       if (st.phase === 'sodo') landReply(st, def, st.optsNow[n], K);
       else landInvest(st, def, st.optsNow[n], K);
+      return true;
+    },
+    end(st, def, K) {
+      clearMine(st);
+    },
+  },
+  // ---- 43. Sinh nhật người thương — một quà mỗi lượt, dỗi tích luỹ ----
+  ch9_gift: {
+    init(st, def, spot, K) {
+      const P = def.params;
+      st.mine = [];
+      st.time = P.time;
+      st.asking = false;
+      st.at = -1; // sạp người chơi đang đứng (−1 = không sạp nào)
+      st.sulk = (K.save && K.save.ch9 && K.save.ch9.sulk) || 0;
+      // Người nhận: còn yêu (ch3.love) thì là người thương; đã chia tay (nhiệm
+      // vụ 15) hoặc chưa rõ thì quà biếu Lan. Intro của khung là TĨNH (chạy trước
+      // init) nên tên người nhận phải tiết lộ qua toast/hud ở đây.
+      const sv = (K.save && K.save.ch3) || {};
+      st.target = (!sv.breakup && sv.love && sv.love.name) ? sv.love.name : 'Lan';
+      st.forLan = st.target === 'Lan';
+      K.toast(st.forLan
+        ? 'Chuyện tình cảm đã chấm — hôm nay sinh nhật LAN: quà biếu Lan.'
+        : 'Hôm nay sinh nhật ' + st.target + ' — mua quà ở các sạp vàng.',
+      st.forLan
+        ? 'That romance is over — today is LAN\'s birthday: a gift for her.'
+        : 'Today is ' + st.target + '\'s birthday — buy a gift at the golden stalls.', '#ffd166');
+      // Béo đầu mối đứng chờ ở điểm gặp (NPC geometry mới → K.addProp cho khung dọn)
+      st.beo = { x: spot.x + 1.5, z: spot.z - 1.0 };
+      K.addProp(K.makeNpc(0xffb84d, null), st.beo.x, st.beo.z);
+      // Ba sạp quà rải quanh điểm gặp (minSep P.sep, tránh điểm đã chiếm):
+      // mặt bàn + biển bảng màu + chiếc túi đặt trên bàn + chủ sạp đứng sau.
+      const taken = [{ x: spot.x, z: spot.z }, st.beo];
+      const GA = 2.3999632297286;
+      const sellCols = [0xe07b39, 0xc084fc, 0x7a8a99];
+      st.stalls = P.stalls.map((s, i) => {
+        const a = GA * i + 0.4;
+        const r = 16 + i * 9;
+        const p = spreadPoint(spot.x + Math.cos(a) * r, spot.z + Math.sin(a) * r, P.sep, taken, K);
+        taken.push(p);
+        const g = new K.THREE.Group();
+        g.add(blk(K, 0x8a5a2b, 1.7, 0.1, 0.9, 0, 0.76, 0));        // mặt bàn
+        g.add(blk(K, 0x5a3a1b, 0.12, 0.76, 0.8, -0.65, 0.38, 0));  // chân trái
+        g.add(blk(K, 0x5a3a1b, 0.12, 0.76, 0.8, 0.65, 0.38, 0));   // chân phải
+        g.add(blk(K, 0x5a3a1b, 0.08, 1.9, 0.08, 0, 0.95, -0.55));  // cột biển
+        g.add(blk(K, s.col, 1.5, 0.7, 0.05, 0, 1.75, -0.55));      // biển bảng
+        g.add(sphM(K, s.kind === 'auth' ? 0xe75480 : s.kind === 'fake' ? 0xc084fc : 0x9aa0a6, 0.5, 0.3, 0.95, 0.1)); // túi
+        g.position.set(p.x, groundAt(K, p.x, p.z), p.z);
+        placeMine(st, K, g);
+        const sl = { x: p.x - 0.2, z: p.z - 1.3 };
+        K.addProp(K.makeNpc(sellCols[i % sellCols.length], null), sl.x, sl.z);
+        return { x: p.x, z: p.z, kind: s.kind, price: s.price, pitch: s.pitch, told: false };
+      });
+      K.setBeacon(st.stalls.map((s) => ({ x: s.x, z: s.z, color: K.KIT.uiGold, h: 2.2 })));
+    },
+    tick(h, st, def, K) {
+      if (K.dead()) return;
+      if (st.asking) return; // thoại đang mở: đồng hồ đứng
+      const P = def.params;
+      st.time -= h;
+      if (st.time <= 0) { st.time = 0; K.fail(); return; }
+      // Cạnh mép: vào sạp thì mở lời mời; ra khỏi bán kính thì cho vào lại được
+      let at = -1;
+      for (let i = 0; i < st.stalls.length; i++) {
+        if (K.dist(st.stalls[i].x, st.stalls[i].z) <= P.stallR) { at = i; break; }
+      }
+      if (at >= 0 && at !== st.at) {
+        st.at = at;
+        const s = st.stalls[at];
+        if (!s.told) {
+          s.told = true;
+          K.toast('Sạp ' + (at + 1) + ' — ' + s.price + ': ' + s.pitch,
+            'Stall ' + (at + 1) + ' — ' + s.price + ': ' + s.pitch, '#ffd166');
+        }
+        giftAsk(st, def, s, K);
+      } else if (at < 0) {
+        st.at = -1;
+      }
+    },
+    hud(st, def, en) {
+      const P = def.params;
+      const t = Math.max(0, Math.ceil(st.time));
+      const head = en
+        ? 'Gift for ' + st.target + ' · sulk ' + (st.sulk || 0) + '/' + P.sulkMax
+        : 'Quà cho ' + st.target + ' · dỗi ' + (st.sulk || 0) + '/' + P.sulkMax;
+      return { prog: head + ' · ' + t + 's', bar: Math.max(0, st.time / P.time) };
+    },
+    key(e, st, def, K) {
+      if (!st.asking) return false;
+      const n = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
+      if (n < 0 || !st.optsNow || !st.optsNow[n]) return false;
+      giftPick(st, def, st.optsNow[n], K);
       return true;
     },
     end(st, def, K) {
