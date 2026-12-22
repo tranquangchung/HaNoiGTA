@@ -65,6 +65,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.frustumCulled = false;
     if (colors) {
+      m.userData.cols = colors;            // kept for the distance-cull rewrite
       for (let i = 0; i < count; i++) m.setColorAt(i, colors[i] || _white);
       m.instanceColor.needsUpdate = true;
     }
@@ -324,7 +325,37 @@ export function buildTraffic(THREE, city, opts = {}) {
     } else {
       x = oq.x0 + rng() * (oq.x1 - oq.x0); z = oq.z0 + rng() * (oq.z1 - oq.z0);
     }
+    // LOI #33: keep vendors out of traffic lanes. Spot jitter can drop a vendor
+    // into a street corridor (marketSpot [760,-202] sits 6 m off the Old Quarter
+    // N-S lane; jitter of +-3 m can bring it to 2.2 m). Static vendors have no
+    // collider and peds never dodge them, so a clipping vehicle passes straight
+    // through the stall. Push any vendor closer than 4.9 m to a road edge back
+    // out to 5.3 m on the same side (kerb 3.5 m + wheel track clear; house
+    // fronts at 6.75 m). No rng() calls: the spawn stream stays bit-identical.
+    if (E && E.length) {
+      for (let pass = 0; pass < 3; pass++) {
+        let bd = Infinity, bdx = 0, bdz = 0;
+        for (let e = 0; e < E.length; e++) {
+          const ed = E[e];
+          let t = (x - ed.ax) * ed.ux + (z - ed.az) * ed.uz;
+          if (t < 0) t = 0; else if (t > ed.len) t = ed.len;
+          const dx = x - (ed.ax + ed.ux * t), dz = z - (ed.az + ed.uz * t);
+          const d2 = dx * dx + dz * dz;
+          if (d2 < bd) { bd = d2; bdx = dx; bdz = dz; }
+        }
+        const bdist = Math.sqrt(bd);
+        if (bdist >= 4.9) break;
+        if (bdist < 0.05) { x += 0.3; continue; }   // dead centre: nudge, re-resolve
+        x += (bdx / bdist) * (5.3 - bdist);
+        z += (bdz / bdist) * (5.3 - bdist);
+      }
+    }
     vendors.push({ x, z });
+    // LOI #33: physical presence for the stall (2.4 m wide, 2.1 m canopy/pole) so
+    // vehicles bounce off instead of clipping through.
+    if (city && city.colliders && typeof city.colliders.add === 'function') {
+      city.colliders.add([x - 1.2, 0, z - 1.2], [x + 1.2, 2.1, z + 1.2]);
+    }
     const h = rng() * TAU;
     setInst(venBody, i, x, 0, z, h);
     setInst(venHat, i, x, 0, z, h);
@@ -385,6 +416,10 @@ export function buildTraffic(THREE, city, opts = {}) {
 
   // ---- vehicle motion along road-graph edges ----
   function moveVehicle(v, dt, pp) {
+    // interpolation snapshot (item 6): pre-step pose; v.h is from the previous
+    // writeVehicles (heading derives from edge tangent + dir, changes only at
+    // junction transitions, so this spans the turn correctly)
+    v.px = v.x; v.pz = v.z; v.ph = v.h;
     const e = E[v.edge];
     let px = e.ax + e.ux * e.len * v.t, pz = e.az + e.uz * e.len * v.t;
     const latE = v.lat * v.dir;
@@ -444,68 +479,134 @@ export function buildTraffic(THREE, city, opts = {}) {
     }
   }
   // ---- per-frame instance matrix writes ----
-  function writeVehicles() {
+  // Distance cull: a vehicle farther than DRAW_R from the player is not written
+  // at all; near vehicles are compacted into slots [0..count) so GPU vertex
+  // work (main + shadow + AO passes) follows the player instead of the whole
+  // city. DRAW_R covers the ±80 m shadow box + low-sun overhang (~37 m at
+  // dayT 0.47) with wide margin; at 350 m FogExp2 already hides ~19 % and a
+  // scooter is a few pixels, so the cull edge is not visible in practice.
+  const DRAW_R2 = 350 * 350;
+  // Q4 item 7: hoisted near-tests + impact scratch. The old isNear/isNearP
+  // closures were rebuilt every writeVehicles()/update() call (once per frame);
+  // these capture mutable state set at the top of each function instead.
+  let wpx = 0, wpz = 0, wall = false, ppNear = null;
+  const isNearW = (x, z) => wall || ((x - wpx) * (x - wpx) + (z - wpz) * (z - wpz) < DRAW_R2);
+  const isNearP = (x, z) => !ppNear || ((x - ppNear.x) * (x - ppNear.x) + (z - ppNear.z) * (z - ppNear.z) < DRAW_R2);
+  // applyImpact copies kind/speed/x/z into state.impact synchronously; the
+  // record itself is never retained, so one scratch serves both call sites.
+  const _imp = { kind: 'wall', speed: 0, x: 0, z: 0 };
+  // instance colours are per-slot; compaction moves vehicles between slots, so
+  // every written slot of a coloured pool re-stamps its colour each frame
+  const setC = (mesh, slot, orig) => {
+    const cs = mesh.userData.cols;
+    if (cs) mesh.setColorAt(slot, cs[orig] || _white);
+  };
+  function writeVehicles(px, pz, all) {
+    wpx = px; wpz = pz; wall = !!all;
+    // item 6 render interpolation: A<1 (set by main.js write()) draws each
+    // vehicle between the previous and current physics snapshot. Culling and
+    // colour stamping stay on physics values; A=1 fast path is unchanged.
+    const A = renderAlpha, interp = A < 0.999;
+    let n = 0, nr = 0, nBoxN = 0, nBasN = 0, nMatN = 0, cN = 0, bN = 0, yN = 0;
     for (let i = 0; i < scooters.length; i++) {
-      const v = scooters[i], e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
+      const v = scooters[i];
+      if (!isNearW(v.x, v.z)) continue;
+      const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
       const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
-      localOff(v.x, v.z, h, 0, 0, 0.62);
-      setInst(scWheels, i * 2, _lo[0], 0.3, _lo[2], h);
-      localOff(v.x, v.z, h, 0, 0, -0.62);
-      setInst(scWheels, i * 2 + 1, _lo[0], 0.3, _lo[2], h);
-      setInst(scBody, i, v.x, 0, v.z, h);
-      setInst(scTorso, i, v.x, 0, v.z, h);
-      setInst(scHead, i, v.x, 0, v.z, h);
-      localOff(v.x, v.z, h, 0, 0, 0.55);
-      setInst(scLight, i, _lo[0], 0.74, _lo[2], h);
-      if (v.r2) {
-        localOff(v.x, v.z, h, 0, 0, -0.35);
-        setInst(scTorso, N_SCOOT + v.r2Idx, _lo[0], 0, _lo[2], h);
-        setInst(scHead, N_SCOOT + v.r2Idx, _lo[0], 0, _lo[2], h);
-      }
+      let ix = v.x, iz = v.z, ih = h;
+      if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, h, A); }
+      localOff(ix, iz, ih, 0, 0, 0.62);
+      setInst(scWheels, n * 2, _lo[0], 0.3, _lo[2], ih);
+      localOff(ix, iz, ih, 0, 0, -0.62);
+      setInst(scWheels, n * 2 + 1, _lo[0], 0.3, _lo[2], ih);
+      setInst(scBody, n, ix, 0, iz, ih); setC(scBody, n, i);
+      setInst(scTorso, n, ix, 0, iz, ih); setC(scTorso, n, i);
+      setInst(scHead, n, ix, 0, iz, ih); setC(scHead, n, i);
+      localOff(ix, iz, ih, 0, 0, 0.55);
+      setInst(scLight, n, _lo[0], 0.74, _lo[2], ih);
       if (v.cargo === 1) {
-        localOff(v.x, v.z, h, 0, 0, -0.72);
-        setInst(cargoBox, v.cargoIdx, _lo[0], 0.6, _lo[2], h);
+        localOff(ix, iz, ih, 0, 0, -0.72);
+        setInst(cargoBox, nBoxN, _lo[0], 0.6, _lo[2], ih); setC(cargoBox, nBoxN, v.cargoIdx);
+        nBoxN++;
       } else if (v.cargo === 2) {
-        localOff(v.x, v.z, h, 0, 0, -0.72);
-        setInst(cargoBasket, v.cargoIdx, _lo[0], 0.62, _lo[2], h);
-        setInst(cargoFlower, v.cargoIdx, _lo[0], 0.62, _lo[2], h);
+        localOff(ix, iz, ih, 0, 0, -0.72);
+        setInst(cargoBasket, nBasN, _lo[0], 0.62, _lo[2], ih);
+        setInst(cargoFlower, nBasN, _lo[0], 0.62, _lo[2], ih); setC(cargoFlower, nBasN, v.cargoIdx);
+        nBasN++;
       } else if (v.cargo === 3) {
-        localOff(v.x, v.z, h, 0, 0, -0.78);
-        setInst(cargoMatt, v.cargoIdx, _lo[0], 0.72, _lo[2], h);
+        localOff(ix, iz, ih, 0, 0, -0.78);
+        setInst(cargoMatt, nMatN, _lo[0], 0.72, _lo[2], ih); setC(cargoMatt, nMatN, v.cargoIdx);
+        nMatN++;
       }
+      n++;
+    }
+    // r2 (pillion) torsos/heads pack right after the scooter slots: an
+    // InstancedMesh draws a contiguous prefix, they cannot keep old N_SCOOT+idx
+    for (let i = 0; i < scooters.length; i++) {
+      const v = scooters[i];
+      if (!v.r2 || !isNearW(v.x, v.z)) continue;
+      let ix = v.x, iz = v.z, ih = v.h;
+      if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, v.h, A); }
+      localOff(ix, iz, ih, 0, 0, -0.35);
+      setInst(scTorso, n + nr, _lo[0], 0, _lo[2], ih); setC(scTorso, n + nr, N_SCOOT + v.r2Idx);
+      setInst(scHead, n + nr, _lo[0], 0, _lo[2], ih); setC(scHead, n + nr, N_SCOOT + v.r2Idx);
+      nr++;
     }
     for (let i = 0; i < cars.length; i++) {
-      const v = cars[i], e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
-      v.h = Math.atan2(e.ux * fd, e.uz * fd);
-      setInst(carBody, i, v.x, 0, v.z, v.h);
-      setInst(carCabin, i, v.x, 0, v.z, v.h);
-      setInst(carSkirt, i, v.x, 0, v.z, v.h);
-      localOff(v.x, v.z, v.h, -0.55, 0.62, 1.81);
-      setInst(carHead, i * 2, _lo[0], _lo[1], _lo[2], v.h);
-      localOff(v.x, v.z, v.h, 0.55, 0.62, 1.81);
-      setInst(carHead, i * 2 + 1, _lo[0], _lo[1], _lo[2], v.h);
-      localOff(v.x, v.z, v.h, -0.6, 0.66, -1.81);
-      setInst(carTail, i * 2, _lo[0], _lo[1], _lo[2], v.h);
-      localOff(v.x, v.z, v.h, 0.6, 0.66, -1.81);
-      setInst(carTail, i * 2 + 1, _lo[0], _lo[1], _lo[2], v.h);
+      const v = cars[i];
+      if (!isNearW(v.x, v.z)) continue;
+      const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
+      const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
+      let ix = v.x, iz = v.z, ih = h;
+      if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, h, A); }
+      setInst(carBody, cN, ix, 0, iz, ih); setC(carBody, cN, i);
+      setInst(carCabin, cN, ix, 0, iz, ih);
+      setInst(carSkirt, cN, ix, 0, iz, ih);
+      localOff(ix, iz, ih, -0.55, 0.62, 1.81);
+      setInst(carHead, cN * 2, _lo[0], _lo[1], _lo[2], ih);
+      localOff(ix, iz, ih, 0.55, 0.62, 1.81);
+      setInst(carHead, cN * 2 + 1, _lo[0], _lo[1], _lo[2], ih);
+      localOff(ix, iz, ih, -0.6, 0.66, -1.81);
+      setInst(carTail, cN * 2, _lo[0], _lo[1], _lo[2], ih);
+      localOff(ix, iz, ih, 0.6, 0.66, -1.81);
+      setInst(carTail, cN * 2 + 1, _lo[0], _lo[1], _lo[2], ih);
+      cN++;
     }
     for (let i = 0; i < buses.length; i++) {
-      const v = buses[i], e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
-      v.h = Math.atan2(e.ux * fd, e.uz * fd);
-      setInst(busBody, i, v.x, 0, v.z, v.h);
-      setInst(busWin, i, v.x, 0, v.z, v.h);
-      setInst(busSkirt, i, v.x, 0, v.z, v.h);
+      const v = buses[i];
+      if (!isNearW(v.x, v.z)) continue;
+      const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
+      const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
+      let ix = v.x, iz = v.z, ih = h;
+      if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, h, A); }
+      setInst(busBody, bN, ix, 0, iz, ih); setC(busBody, bN, i);
+      setInst(busWin, bN, ix, 0, iz, ih);
+      setInst(busSkirt, bN, ix, 0, iz, ih);
+      bN++;
     }
     for (let i = 0; i < cyclos.length; i++) {
-      const v = cyclos[i], e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
+      const v = cyclos[i];
+      if (!isNearW(v.x, v.z)) continue;
+      const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
       const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
-      setInst(cySeat, i, v.x, 0, v.z, h);
-      setInst(cyHood, i, v.x, 0, v.z, h);
-      localOff(v.x, v.z, h, 0, 0, 0.72);
-      setInst(cyWheels, i * 2, _lo[0], 0.33, _lo[2], h);
-      localOff(v.x, v.z, h, 0, 0, -0.62);
-      setInst(cyWheels, i * 2 + 1, _lo[0], 0.33, _lo[2], h);
+      let ix = v.x, iz = v.z, ih = h;
+      if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, h, A); }
+      setInst(cySeat, yN, ix, 0, iz, ih); setC(cySeat, yN, i);
+      setInst(cyHood, yN, ix, 0, iz, ih); setC(cyHood, yN, i);
+      localOff(ix, iz, ih, 0, 0, 0.72);
+      setInst(cyWheels, yN * 2, _lo[0], 0.33, _lo[2], ih);
+      localOff(ix, iz, ih, 0, 0, -0.62);
+      setInst(cyWheels, yN * 2 + 1, _lo[0], 0.33, _lo[2], ih);
+      yN++;
     }
+    scWheels.count = n * 2; scBody.count = n; scLight.count = n;
+    scTorso.count = n + nr; scHead.count = n + nr;
+    cargoBox.count = nBoxN; cargoBasket.count = nBasN;
+    cargoFlower.count = nBasN; cargoMatt.count = nMatN;
+    carBody.count = cN; carCabin.count = cN; carSkirt.count = cN;
+    carHead.count = cN * 2; carTail.count = cN * 2;
+    busBody.count = bN; busWin.count = bN; busSkirt.count = bN;
+    cySeat.count = yN; cyHood.count = yN; cyWheels.count = yN * 2;
   }
 
   // ---- state ----
@@ -513,6 +614,12 @@ export function buildTraffic(THREE, city, opts = {}) {
   let honkCd = 1;
   let honkCb = null;
   let vehHitCd = 0;
+  // Render interpolation (Q4 item 6): main.js frame() calls write(pp, alpha)
+  // with alpha = leftover-accumulator / H so instanced vehicles slide between
+  // the last two physics steps on high-refresh displays. Default 1 keeps the
+  // headless harnesses (__step only) bit-identical: writeVehicles takes the
+  // fast path and never reads the px/pz/ph snapshots.
+  let renderAlpha = 1;
   const stats = {
     scooters: N_SCOOT, cars: N_CAR, buses: N_BUS, cyclos: N_CYCLO,
     peds: N_PED, vendors: N_VEND, junctions: P, honks: 0,
@@ -523,6 +630,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     if (ctx && typeof ctx.t === 'number') simT = ctx.t; else simT += dt;
     const audio = ctx && ctx.audio;
     const pp = playerPos || (ctx && ctx.playerPos) || null;
+    ppNear = pp;   // Q4 item 7: feeds the hoisted isNearP ped-cull test
     for (let i = 0; i < allV.length; i++) moveVehicle(allV[i], dt, pp);
     // --- player vehicle vs traffic stream: hard collision + reaction (gate 1) ---
     // traffic.update runs BEFORE player.update, so bouncing pp.vehicle.state here
@@ -556,18 +664,27 @@ export function buildTraffic(THREE, city, opts = {}) {
           if (honkCb) honkCb(v.kind, v.x, v.z);
           stats.honks++;
         }
-        applyImpact(ctx, pp, { kind: 'vehicle', speed: rel, x: pvs.x, z: pvs.z });
+        _imp.kind = 'vehicle'; _imp.speed = rel; _imp.x = pvs.x; _imp.z = pvs.z;
+        applyImpact(ctx, pp, _imp);
       }
     }
-    writeVehicles();
-    // pedestrians: stroll between pre-generated targets, pause at kerbs
+    writeVehicles(pp ? pp.x : 0, pp ? pp.z : 0, !pp);
+    // pedestrians: stroll between pre-generated targets, pause at kerbs.
+    // All peds simulate, but only ones within DRAW_R of the player are written
+    // to the instance pools (compacted into slots [0..pn)) — same distance
+    // cull as writeVehicles; far peds still flee/fall in sim so a punched ped
+    // near the player is always correct.
+    let pn = 0;
     for (let i = 0; i < N_PED; i++) {
       const p = peds[i];
       if (p.down > 0) {                       // knocked down (punched/kicked):
         p.down -= dt;                         // sink below kerb, lie still
         const sy = p.down > 0 ? -0.72 : 0;
-        setInst(pedBody, i, p.x, sy, p.z, p.h);
-        setInst(pedHead, i, p.x, sy, p.z, p.h);
+        if (isNearP(p.x, p.z)) {
+          setInst(pedBody, pn, p.x, sy, p.z, p.h); setC(pedBody, pn, i);
+          setInst(pedHead, pn, p.x, sy, p.z, p.h); setC(pedHead, pn, i);
+          pn++;
+        }
         continue;
       }
       let moving = false;
@@ -592,9 +709,13 @@ export function buildTraffic(THREE, city, opts = {}) {
         }
       }
       const bob = moving ? Math.sin(simT * 7 + p.phase) * 0.03 : 0;
-      setInst(pedBody, i, p.x, bob, p.z, p.h);
-      setInst(pedHead, i, p.x, bob, p.z, p.h);
+      if (isNearP(p.x, p.z)) {
+        setInst(pedBody, pn, p.x, bob, p.z, p.h); setC(pedBody, pn, i);
+        setInst(pedHead, pn, p.x, bob, p.z, p.h); setC(pedHead, pn, i);
+        pn++;
+      }
     }
+    pedBody.count = pn; pedHead.count = pn;
     // honks: global throttle, max ~2/s
     honkCd -= dt;
     if (honkCd <= 0 && rng() < 0.06) {
@@ -635,7 +756,8 @@ export function buildTraffic(THREE, city, opts = {}) {
               const cx2 = gx + sh * s, cz2 = gz + ch2 * s;
               const dx2 = pp.x - cx2, dz2 = pp.z - cz2;
               if (dx2 * dx2 + dz2 * dz2 < 6.5) {
-                applyImpact(ctx, pp, { kind: 'train', speed: 40, x: cx2, z: cz2 });
+                _imp.kind = 'train'; _imp.speed = 40; _imp.x = cx2; _imp.z = cz2;
+                applyImpact(ctx, pp, _imp);
                 break;
               }
             }
@@ -645,7 +767,10 @@ export function buildTraffic(THREE, city, opts = {}) {
       } else d.group.visible = false;
       d.prevPh = ph;
     }
-    for (const m of dynMeshes) m.instanceMatrix.needsUpdate = true;
+    for (const m of dynMeshes) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.userData.cols && m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
   }
 
   // initial placement so the first frame is not a stack at the origin
@@ -654,8 +779,11 @@ export function buildTraffic(THREE, city, opts = {}) {
     v.x = e.ax + e.ux * e.len * v.t + e.uz * latE;
     v.z = e.az + e.uz * e.len * v.t - e.ux * latE;
     v.h = Math.atan2(e.ux * fd, e.uz * fd);
+    // interpolation snapshots (item 6): the very first frame can run with n=0
+    // substeps at 144 Hz, and then write() would read undefined px/pz/ph -> NaN
+    v.px = v.x; v.pz = v.z; v.ph = v.h;
   }
-  writeVehicles();
+  writeVehicles(0, 0, true);   // no player yet: place everything
   for (let i = 0; i < N_PED; i++) {
     setInst(pedBody, i, peds[i].x, 0, peds[i].z, peds[i].h);
     setInst(pedHead, i, peds[i].x, 0, peds[i].z, peds[i].h);
@@ -689,6 +817,20 @@ export function buildTraffic(THREE, city, opts = {}) {
 
   return {
     group, update, lightsAt, trainState,
+    // item 6: render-time matrix write with interpolation alpha. main.js
+    // frame() calls this every rendered frame (including zero-step frames) so
+    // instanced traffic slides between physics steps. update() keeps its own
+    // writeVehicles call for headless flows; the stale-alpha intermediate write
+    // there is harmless because this one overwrites it before the GPU reads.
+    write(pp, alpha) {
+      renderAlpha = alpha;
+      writeVehicles(pp ? pp.x : 0, pp ? pp.z : 0, !pp);
+      for (let mi = 0; mi < dynMeshes.length; mi++) {
+        const m = dynMeshes[mi];
+        m.instanceMatrix.needsUpdate = true;
+        if (m.userData.cols && m.instanceColor) m.instanceColor.needsUpdate = true;
+      }
+    },
     peds, vendors, hitPed,          // melee + shop (2026-12-09 user features)
     honkHook(cb) { honkCb = cb; },
     honkAt(x, z, r) {                 // player horn (batch 2026-12-09): peds flee, traffic honks back
