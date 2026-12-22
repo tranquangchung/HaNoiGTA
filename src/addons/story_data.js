@@ -16,8 +16,11 @@ import { CHAPTER as CH2, SPOTS as SPOTS_CH2, TYPES as TYPES_CH2 } from './story_
 import { CHAPTER as CH3, SPOTS as SPOTS_CH3, TYPES as TYPES_CH3 } from './story_ch3.js';
 import { CHAPTER as CH4, SPOTS as SPOTS_CH4, TYPES as TYPES_CH4 } from './story_ch4.js';
 import { CHAPTER as CH5, SPOTS as SPOTS_CH5, TYPES as TYPES_CH5 } from './story_ch5.js';
+import { CHAPTER as CH6, SPOTS as SPOTS_CH6, TYPES as TYPES_CH6 } from './story_ch6.js';
 import { CHAPTER as CH7, SPOTS as SPOTS_CH7, TYPES as TYPES_CH7 } from './story_ch7.js';
+import { CHAPTER as CH8, SPOTS as SPOTS_CH8, TYPES as TYPES_CH8 } from './story_ch8.js';
 import { CHAPTER as CH9, SPOTS as SPOTS_CH9, TYPES as TYPES_CH9 } from './story_ch9.js';
+import { CHAPTER as CH10, SPOTS as SPOTS_CH10, TYPES as TYPES_CH10 } from './story_ch10.js';
 
 // ---- Mở đầu: phòng giam (nguyên văn) ----
 export const INTRO = {
@@ -269,7 +272,7 @@ const CH1 = {
   ],
 };
 
-export const CHAPTERS = [CH1, CH2, CH3, CH4, CH5, CH7, CH9];
+export const CHAPTERS = [CH1, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9, CH10];
 
 // ---- registry hợp nhất các chương (story.js đọc, không import chương trực tiếp) ----
 // Mỗi chương là file story_chN.js xuất đúng 3 tên: CHAPTER, SPOTS, TYPES (giao ước CHUNG.md).
@@ -278,5 +281,5 @@ export const CHAPTERS = [CH1, CH2, CH3, CH4, CH5, CH7, CH9];
 //   2) CHAPTERS = [CH1, ..., CHN]
 //   3) gộp SPOTS_N/ TYPES_N vào hai registry bên dưới
 // Tên spot và tên type phải duy nhất toàn game; type bắt buộc tiền tố `chN_`.
-export const SPOTS = { ...SPOTS_CH2, ...SPOTS_CH3, ...SPOTS_CH4, ...SPOTS_CH5, ...SPOTS_CH7, ...SPOTS_CH9 };
-export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH7, ...TYPES_CH9 };
+export const SPOTS = { ...SPOTS_CH2, ...SPOTS_CH3, ...SPOTS_CH4, ...SPOTS_CH5, ...SPOTS_CH6, ...SPOTS_CH7, ...SPOTS_CH8, ...SPOTS_CH9, ...SPOTS_CH10 };
+export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH6, ...TYPES_CH7, ...TYPES_CH8, ...TYPES_CH9, ...TYPES_CH10 };
