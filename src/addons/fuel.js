@@ -239,9 +239,11 @@ export function create(ctx) {
     const root = document.getElementById('sh-root') || document.getElementById('ui') || document.body;
     const st = document.createElement('style');
     st.textContent =
-      '#fu-gauge{position:absolute;right:166px;bottom:14px;width:34px;height:132px;padding:6px 5px;' +
+      '#fu-gauge{position:absolute;right:166px;bottom:14px;width:44px;height:132px;padding:6px 5px;' +
       'display:none;flex-direction:column;align-items:center;gap:4px;box-sizing:border-box;font:700 10px system-ui;color:#fff}' +
-      '#fu-gauge .ic{font-size:13px;line-height:1}' +
+      // LOI #25: 'N.LIEU' label instead of the ⛽ emoji — headless QA fonts have
+      // no emoji glyphs, so the icon rendered as a tofu box in 12/12 R10 shots.
+      '#fu-gauge .ic{font-size:8px;line-height:1;letter-spacing:.3px;white-space:nowrap}' +
       '#fu-bar{flex:1;width:10px;border-radius:5px;background:rgba(255,255,255,.14);position:relative;overflow:hidden}' +
       '#fu-fill{position:absolute;left:0;right:0;bottom:0;height:100%;border-radius:5px;background:#39d98a}' +
       '#fu-gauge.low #fu-fill{background:#ff5544}' +
@@ -250,7 +252,7 @@ export function create(ctx) {
     document.head.appendChild(st);
     gauge = document.createElement('div');
     gauge.id = 'fu-gauge'; gauge.className = 'sh-panel';
-    gauge.innerHTML = '<span class="ic">⛽</span><div id="fu-bar"><div id="fu-fill"></div></div><span id="fu-txt">0</span>';
+    gauge.innerHTML = '<span class="ic">N.LIEU</span><div id="fu-bar"><div id="fu-fill"></div></div><span id="fu-txt">0</span>';
     root.appendChild(gauge);
     gFill = gauge.querySelector('#fu-fill');
     gTxt = gauge.querySelector('#fu-txt');

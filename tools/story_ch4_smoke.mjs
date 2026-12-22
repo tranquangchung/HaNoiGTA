@@ -599,12 +599,22 @@ section('5. mission 20 — tron trong chợ: WIN di bo ra loí + vơ cá');
   const st = begin(W, 'ch4_market', spot);
   ok(st.stalls.length === 14, '14sap (13 + sạp cá)');
   ok(st.crowd.length === 7, '7 nguoi trong do doc');
-  ok(st.phong.x === 326 && st.phong.z === -330, 'anh Phong dau chay (ax-26)');
+  ok(st.phong.x === 378 && st.phong.z === -330 && st.phong.dir === -1 && Math.abs(st.phong.h + Math.PI / 2) < 1e-9,
+    'anh Phong dau chay o DONG (ax+26), huong tay vao giua chợ (item 16)');
   ok(st.exit.x === 398 && st.exit.z === -330, 'loí ra = ax+46');
   ok(W.beacons[0].color === 0x8aff6a, 'beacon xanh toi loí ra');
+  ok(st.fishPt.x > spot.x + 4 && Math.abs(st.fishPt.z - spot.z) > 3,
+    'sap ca nam ve PHIA dong duong di (ax+8, item 16)');
+  // item 16: exit gate — tới lối ra mà anh Phong còn gần (< exitGuardR=30) thì chưa thoát
   driveTo(W, 398, -330, 0);
   W.cur.tick(0.05, st, W.def, W.K);
-  ok(W.result === 'win', 'den loí ra < 9m => WIN');
+  ok(W.result === null, 'den loí ra ma anh Phong con gan => CHUA thang (exit gate, item 16)');
+  ok(hasToast(W, 'Anh Phong còn chắn lối ra'), 'toast bao cho cho lai o loi ra (item 16)');
+  ok(W.cur.hud(st, W.def, false).prog.includes('chờ anh Phong ra xa lối ra'),
+    'hud noi ro ly do chua thoat duoc (item 16)');
+  st.phong.x = 300; // anh đi xa rồi
+  W.cur.tick(0.05, st, W.def, W.K);
+  ok(W.result === 'win', 'anh Phong ra xa hon 30m => den loí ra < 9m => WIN');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0 && st.fish.parent === null, 'end(): sạp + cá don sach');
   // vơ cá bang phim E
@@ -721,6 +731,33 @@ section('5c. mission 20 — LOE: 3 lan bi bắt');
   ok(st.mine.length === 0, 'end() sau khi thua: don sach');
 }
 
+section('5e. mission 20 — item 16: vao giua chợ bi phát hien dau tien + miss => Phong quay dau + can tuần tra ax+38');
+{
+  // a) voi vi tri MAC DINH (Phong o phia dong, mat vao giua chợ): nguoi chơi
+  //    buoc vao huong nhìn cua anh => gap lai trong vai va gi, KHONG the di thang
+  const W = makeWorld({ onFoot: true });
+  const st = begin(W, 'ch4_market', mod.SPOTS.doxuan(W.city, W.LAYOUT));
+  for (const c of st.crowd) { c.x = 500; c.z = -500; } // keo do doc di xa => khong che giup
+  driveTo(W, 366, -330, 0); // 12 m ve TAY Phong, dung tren truc nhìn cua anh
+  st.spotCool = 0;
+  W.cur.tick(0.05, st, W.def, W.K);
+  ok(W.talks.length === 1 && st.talking === true, 'mac dinh: di vao truc nhìn Phong => bi bắt gap (item 16)');
+  closeTalk(W, 2); // im lang => sai
+  closeTalk(W);
+  ok(st.miss === 1 && W.result === null, 'miss 1/3, chua thua');
+  ok(st.phong.dir === 1, 'sau khi bi bắt, Phong quay dau ve PHIA DONG (huong loi ra) (item 16)');
+  W.cur.end(st, W.def, W.K);
+
+  // b) can tuần tra phia dong = ax+38 (truoc day ax+26): anh bao hut ca tiếp cận lối ra
+  const W2 = makeWorld({ onFoot: true });
+  const st2 = begin(W2, 'ch4_market', mod.SPOTS.doxuan(W2.city, W2.LAYOUT));
+  st2.phong.x = 391; st2.phong.dir = 1; st2.phong.pauseT = 0; st2.spotCool = 99;
+  W2.cur.tick(0.05, st2, W2.def, W2.K);
+  ok(st2.phong.x === 390 && st2.phong.dir === -1 && st2.phong.pauseT > 0,
+    'quay dau tai can dong ax+38=390 (item 16)');
+  W2.cur.end(st2, W2.def, W2.K);
+}
+
 section('5d. mission 20 — SUA_Q3_V2: lối ra phải đi bộ (ngồi xe không tính) + exit khong trung node cua nguoi giao');
 {
   // a) Ngồi xe tới đúng lối ra: KHÔNG thắng, có nhắc xuống xe (cooldown 3 s, không spam).
@@ -735,6 +772,7 @@ section('5d. mission 20 — SUA_Q3_V2: lối ra phải đi bộ (ngồi xe khôn
   ok(W.toasts.filter((t) => t.vi.includes('Xuống xe rồi mới tính')).length === 1, 'nag cooldown 3 s => khong spam');
   ok(W.result === null, 'van chua thang khi con ngoi xe');
   setRide(W, false); // xuong xe: onFoot = true
+  st.phong.x = 300; // item 16: anh Phong di xa loi ra => cong mo (test nay khong lien quan gate)
   W.cur.tick(0.05, st, W.def, W.K);
   ok(W.result === 'win', 'xuong xe tai luoi ra => WIN');
   W.cur.end(st, W.def, W.K);

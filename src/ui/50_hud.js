@@ -3,6 +3,7 @@
 // No top-level side effects: everything is built in mount(rootEl).
 
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
+import { noEmoji } from '../core/noemoji.js';
 
 const SAVE_KEY = 'hanoi36_save';
 const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
@@ -143,6 +144,14 @@ export function createHUD(ctx) {
       '.sh-toast .vi{font-size:15px;font-weight:800}.sh-toast .en{font-size:11px;opacity:.8;margin-top:1px}',
       '.sh-toast.bye{opacity:0;transform:translateY(-14px)}',
       '@keyframes sh-toast-in{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}',
+      // item 14 (2026-12-22): corner stack (top-left) for police radio chatter
+      // and tight-space hints — small, left-aligned, quick fade.
+      '#sh-toasts-corner{position:absolute;top:196px;left:12px;display:flex;flex-direction:column;',
+      '  gap:5px;align-items:flex-start;width:min(320px,44vw)}',
+      '#sh-toasts-corner .sh-toast{text-align:left;padding:6px 12px;animation-name:sh-toast-in-l}',
+      '#sh-toasts-corner .sh-toast .vi{font-size:12.5px}#sh-toasts-corner .sh-toast .en{font-size:10px}',
+      '#sh-toasts-corner .sh-toast.bye{transform:translateX(-14px)}',
+      '@keyframes sh-toast-in-l{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}',
       '.sh-tr{position:absolute;top:12px;right:206px;display:flex;gap:6px}',
       '.sh-icbtn{pointer-events:auto;cursor:pointer;padding:7px 11px;font-size:13px;font-weight:800;color:#ffd166;',
       '  background:rgba(8,14,30,.72);border:1px solid rgba(255,209,102,.35);border-radius:9px}',
@@ -209,7 +218,9 @@ export function createHUD(ctx) {
     const tl = h('div', 'sh-tl', R);
     el.money = h('div', 'sh-panel', tl, '0₫'); el.money.id = 'sh-money';
     // clock (user 2026-12-09: "hiển thị thời gian... để biết tối sáng")
-    el.clock = h('div', 'sh-panel', tl, '☀ 12:00'); el.clock.id = 'sh-clock';
+    // LOI #25: placeholder was '☀ 12:00' — the ☀ rendered as tofu until the
+    // first clock update; ASCII day word matches the #19b clock format below.
+    el.clock = h('div', 'sh-panel', tl, 'NGÀY 12:00'); el.clock.id = 'sh-clock';
     const heatRow = h('div', 'sh-panel', tl); heatRow.id = 'sh-heat';
     el.heatLab = h('span', 'lab', heatRow, 'HEAT');
     el.stars = [];
@@ -265,6 +276,9 @@ export function createHUD(ctx) {
 
     // toasts
     el.toasts = h('div', null, R); el.toasts.id = 'sh-toasts';
+    el.mission = mp;
+    // item 14 (2026-12-22): corner stack for police radio + tight-space hints
+    el.toastsCorner = h('div', null, R); el.toastsCorner.id = 'sh-toasts-corner';
 
     // death overlay (user 2026-12-09: death now exists)
     el.dead = h('div', null, R); el.dead.id = 'sh-dead';
@@ -291,14 +305,24 @@ export function createHUD(ctx) {
     applyMuteUI();
     // gate-2 fix: main.js's fixed-step loop never ticks the HUD, so the
     // minimap/speedo canvases stayed blank all session. Drive update() from
-    // our own rAF loop instead (update is cheap and idempotent).
+    // our own loop instead (update is cheap and idempotent).
+    // LOI #29: the QA harness gates rAF into a ONE-slot queue (lib.py) and
+    // steps frames with __one(); a self-re-registering rAF loop here would
+    // own that slot forever, starving main.js frame() — camera.update and
+    // render then never run during mission runs and QA shots catch a stale
+    // or cleared canvas ("player-less" frames). Under the gate (__run===false)
+    // schedule with setTimeout so the slot stays reserved for frame();
+    // real browsers (no gate, __run undefined) keep the rAF path unchanged.
+    const loop = () => {
+      if (window.__run === false) setTimeout(tick, 16); else requestAnimationFrame(tick);
+    };
     const tick = () => {
-      requestAnimationFrame(tick);
+      loop();
       if (!mounted) return;
       update(ctx.player ? ctx.player.state : null, ctx.missions, null);
       if (bigOn) drawBigMap();
     };
-    requestAnimationFrame(tick);
+    loop();
   }
 
   // ---- pause menu ----
@@ -706,7 +730,10 @@ export function createHUD(ctx) {
     const dayT = (ctx && ctx.state && typeof ctx.state.dayT === 'number') ? ctx.state.dayT : 0.25;
     const hrs = (6 + dayT * 24) % 24;
     const night = dayT > 0.52 && dayT < 0.98;
-    const clk = (night ? '🌙 ' : '☀ ') + String(Math.floor(hrs)).padStart(2, '0') +
+    // LOI #19b: day/night word — the 🌙/☀ emoji rendered as tofu boxes in every
+    // headless shot without an emoji font; LOI #30 restores the diacritics
+    // (ĐÊM/NGÀY) — letters are not tofu, only emoji-range codepoints were
+    const clk = (night ? 'ĐÊM ' : 'NGÀY ') + String(Math.floor(hrs)).padStart(2, '0') +
       ':' + String(Math.floor((hrs % 1) * 60)).padStart(2, '0');
     if (clk !== curClock) { curClock = clk; el.clock.textContent = clk; }
     // death overlay
@@ -770,6 +797,12 @@ export function createHUD(ctx) {
       }
     }
     // mission panel
+    // item 14 (2026-12-22): while a story mission runs, hide the free-roam
+    // board — the story's own bottom-left panel already carries the objective.
+    // item 3 (2026-12-22): also hide it while the story panel shows the idle
+    // "find the next giver" hint — one objective panel at a time; at narrow
+    // widths (390px) the two boards physically overlap (both bottom:16px).
+    el.mission.style.display = storyPanelShown() ? 'none' : '';
     const act = missions && missions.active;
     if (act) {
       const ld = act.data;
@@ -942,20 +975,63 @@ export function createHUD(ctx) {
   }
 
   // ---- toasts ----
-  function toast(vi, en, color) {
+  // item 14 (2026-12-22): toast discipline. During a story mission the center
+  // stack holds at most ONE short toast (a new one replaces the old); identical
+  // text never stacks (it refreshes in place); police radio chatter and
+  // tight-space hints pass {corner:true} and land in a small top-left stack.
+  function storyActive() {
+    try {
+      const s = ctx.story;
+      if (s && s.debug && typeof s.debug.info === 'function') {
+        const ph = s.debug.info().phase;
+        return ph === 'active' || ph === 'post';
+      }
+    } catch (e) { /* story addon absent */ }
+    return false;
+  }
+  // item 3 (2026-12-22): true whenever the story's own bottom-left panel is on
+  // screen — an active/post mission, or the idle "find the next giver" hint
+  // (story.js panelTick shows it for idle && giverDef && giverSpot). The
+  // free-roam board must yield to it so only ONE objective panel is visible.
+  function storyPanelShown() {
+    try {
+      const s = ctx.story;
+      if (s && s.debug && typeof s.debug.info === 'function') {
+        const i = s.debug.info();
+        const ph = i && i.phase;
+        if (ph === 'active' || ph === 'post') return true;
+        if (ph === 'idle' && i.giver && i.giverPos) return true;
+      }
+    } catch (e) { /* story addon absent */ }
+    return false;
+  }
+  function toast(vi, en, color, opts) {
     if (!mounted || !el.toasts) return;
-    const t = h('div', 'sh-toast', el.toasts);
-    h('div', 'vi', t, vi != null ? String(vi) : '');
-    if (en) h('div', 'en', t, String(en));
+    // LOI #25: strip emoji at display time — headless QA fonts render them as
+    // tofu boxes (wheelie/mission toasts). Data strings keep their emoji.
+    vi = noEmoji(vi); en = en != null ? noEmoji(en) : '';
+    const corner = !!(opts && opts.corner);
+    const box = corner ? el.toastsCorner : el.toasts;
+    if (!box) return;
+    for (let i = box.children.length - 1; i >= 0; i--) {
+      const c = box.children[i];
+      if (c && c.dataset && c.dataset.vi === vi) box.removeChild(c);
+    }
+    const t = h('div', 'sh-toast', box);
+    t.dataset.vi = vi;
+    h('div', 'vi', t, vi);
+    if (en) h('div', 'en', t, en);
     if (color != null) {
       t.style.borderColor = hex(color);
       const viEl = t.firstChild;
       if (viEl) viEl.style.color = hex(color);
     }
-    const id1 = setTimeout(() => t.classList.add('bye'), 3200);
-    const id2 = setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, 3900);
+    const life = corner ? 2400 : 3200; // corner hints fade faster
+    const id1 = setTimeout(() => t.classList.add('bye'), life);
+    const id2 = setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, life + 700);
     toastTimer.push(id1, id2);
-    while (el.toasts.children.length > 4) el.toasts.removeChild(el.toasts.firstChild);
+    const cap = corner ? 2 : (storyActive() ? 1 : 4);
+    while (box.children.length > cap) box.removeChild(box.firstChild);
   }
 
   // ---- language / pause / title / visibility ----

@@ -598,24 +598,42 @@ const CAP = 40;                     // impostor instances per combo mesh
 // pixel or two there and mostly lost in the fog, but it still cost a full
 // baked character (~3-4k triangles) in the main pass, the shadow pass and AO.
 const FAR = 240, FAR2 = FAR * FAR;
+// perf/shadow: the sun's shadow box is ±80 m around the player, so an
+// impostor farther than ~150 m (80/sin(sun elevation), margin for low sun)
+// can never land a shadow in it — yet the batches are frustumCulled=false and
+// used to draw EVERY far instance into the shadow map every update. Each
+// combo is split into a shadow family (within SHADOW_R, casts) and a far
+// family (beyond, castShadow=false): far pedestrians stop casting, the few
+// impostors inside the box keep their shadows, main-pass pixels unchanged.
+const SHADOW_R = 150, SHADOW_R2 = SHADOW_R * SHADOW_R;
+// perf/shadow: every near rig cast into the ±80 m sun box and a rig is ~6
+// skinned meshes, so the shadow pass submitted ~217 draws for pedestrians
+// alone (probe: 268 skinned parts within 80 m of the player at spawn). A
+// pedestrian shadow past RIG_SH is a few shadow texels; cap it with
+// hysteresis (×1.2 on re-entry) so pacing walkers do not flicker the flag.
+const RIG_SH = 45, RIG_SH2 = RIG_SH * RIG_SH;
 
 function CharRenderer(lib, parent) {
   const THREE = lib.THREE;
   const entries = [];
   const combos = new Map();
+  // Q4 item 7: flat mirror of every combo mesh — update() walks this instead
+  // of combos.values() (a Map iterator allocated per frame). Meshes are only
+  // ever added here (ensureSlot), never removed, so the list stays exact.
+  const flatMeshes = [];
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(),
     _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
   let selTimer = 0;
 
-  function comboKey(e) { return e.tpl + '|' + e.pose + '|' + (e.hat || 0); }
+  function comboKey(e, sh) { return e.tpl + '|' + e.pose + '|' + (e.hat || 0) + (sh ? '|s' : '|f'); }
 
   // Slots are kept dense: mesh.count == number of live instances, so empty
   // capacity is never drawn (it used to draw all CAP instances, scaled to 0).
-  function ensureSlot(e) {
-    const key = comboKey(e);
+  function ensureSlot(e, sh) {
+    const key = comboKey(e, sh);
     if (e.slot) {
       if (e.slot[0].userData.key === key) return;
-      releaseSlot(e);                // pose/hat changed: move to the right bake
+      releaseSlot(e);                // pose/hat/family changed: move to the right bake
     }
     let c = combos.get(key);
     if (!c) { c = { meshes: [] }; combos.set(key, c); }
@@ -624,14 +642,20 @@ function CharRenderer(lib, parent) {
     if (!mesh) {
       mesh = new THREE.InstancedMesh(bakePose(lib, e.tpl, e.pose, e.hat), lib.material, CAP);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.frustumCulled = false;
-      mesh.castShadow = true;
+      // perf: impostor batches ARE frustum-culled — update() recomputes the
+      // instance bounding sphere after every matrix write (positions move each
+      // frame), so the cull is exact. Was frustumCulled=false, which drew
+      // every impostor within FAR in main + shadow + AO even behind the camera.
+      mesh.frustumCulled = true;
+      mesh.castShadow = sh;          // far family: outside the shadow box, never cast
       mesh.count = 0;
       mesh.visible = false;   // perf/drawcalls: an empty batch still costs a draw per pass
       mesh.userData.owners = [];
       mesh.userData.key = key;
+      mesh.userData.shadow = sh;
       parent.add(mesh);
       c.meshes.push(mesh);
+      flatMeshes.push(mesh);
     }
     const owners = mesh.userData.owners;
     e.slot = [mesh, owners.length];
@@ -657,10 +681,15 @@ function CharRenderer(lib, parent) {
     e.slot = null;
   }
 
+  // Q4 item 7: hoisted comparator + in-place sort — select() ran every 0.2 s
+  // and the old slice().sort(closure) allocated a full array copy + a new
+  // closure each time. Nothing outside CharRenderer reads `entries` order
+  // (all loops are order-independent; walkers hold direct entry refs).
+  const byD2 = (a, b) => a.d2 - b.d2;
   function select(maxNear) {
-    const order = entries.slice().sort((a, b) => a.d2 - b.d2);
-    if (!order.length) return;
-    const thresh = order[Math.min(maxNear, order.length) - 1].d2;
+    entries.sort(byD2);
+    if (!entries.length) return;
+    const thresh = entries[Math.min(maxNear, entries.length) - 1].d2;
     let nearCount = 0;
     for (const e of entries) {
       // full skinned rigs only within FAR: the "nearest 40" may be 700 m away
@@ -714,11 +743,21 @@ function CharRenderer(lib, parent) {
           if (e.char.pose !== e.pose) e.char.setPose(e.pose, 0.3);
           e.char.setSpeed(e.speed);
           e.char.update(dt);
+          const wasCast = e.shCast !== false;
+          const cast = e.d2 <= RIG_SH2 * (wasCast ? 1.44 : 1.0);
+          if (cast !== wasCast) {
+            e.shCast = cast;
+            e.char.group.traverse((o) => { if (o.isMesh) o.castShadow = cast; });
+          }
           releaseSlot(e);
         } else {
           if (e.char) { e.char.group.visible = false; parent.remove(e.char.group); }
           if (e.d2 > FAR2) { releaseSlot(e); continue; }
-          ensureSlot(e);
+          // shadow family with hysteresis so a walker pacing the 150 m line
+          // does not shuffle slots every frame
+          const wasSh = !!(e.slot && e.slot[0].userData.shadow);
+          const sh = wasSh ? e.d2 <= SHADOW_R2 * 1.7 : e.d2 <= SHADOW_R2;
+          ensureSlot(e, sh);
           _e.set(0, e.heading, 0);
           _q.setFromEuler(_e);
           _v.set(e.x, e.y, e.z);
@@ -727,8 +766,13 @@ function CharRenderer(lib, parent) {
           e.slot[0].setMatrixAt(e.slot[1], _m4);
         }
       }
-      for (const c of combos.values())
-        for (const m of c.meshes) if (m.count > 0) m.instanceMatrix.needsUpdate = true;
+      for (let fi = 0; fi < flatMeshes.length; fi++) {
+        const m = flatMeshes[fi];
+        if (m.count > 0) {
+          m.instanceMatrix.needsUpdate = true;
+          m.computeBoundingSphere();   // instances moved: keep the cull sphere exact
+        }
+      }
     },
     stats() {
       let near = 0, built = 0, imp = 0, drawn = 0;

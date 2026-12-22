@@ -4,6 +4,8 @@
 // OutputPass (ACES + sRGB) -> SMAAPass.
 // EffectComposer renders into a HalfFloat buffer by default, so emissive colours
 // multiplied above 1.0 survive to the bloom threshold. Skipped entirely on ?lowfx=1.
+// The composer buffers carry a DepthTexture that GTAOPass reuses, so AO costs a
+// handful of fullscreen passes instead of a second whole-scene render.
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -129,13 +131,43 @@ export function buildPost(THREE, renderer, scene, camera) {
   const w = window.innerWidth, h = window.innerHeight;
   const pr = renderer.getPixelRatio();
 
-  const composer = new EffectComposer(renderer);
+  // The composer buffers carry a DepthTexture so GTAOPass can reuse the depth the
+  // main pass already wrote instead of re-rendering the whole scene for its own
+  // depth/normal pre-pass (that second scene render used to double draw calls and
+  // triangles every frame). No normal texture is given, so GTAOPass reconstructs
+  // normals from depth in-shader (NORMAL_VECTOR_TYPE = 0).
+  // DepthTexture's ctor signature is (width, height, type, ..., format) — passing a
+  // format third silently yields an invalid GL texture type and an incomplete FBO.
+  // Set format/type as properties like GTAOPass's own internal target does
+  // (DepthStencilFormat + 248 is the combo proven on this renderer); .x sampling
+  // still reads linear depth.
+  const depthTex = new THREE.DepthTexture(w * pr, h * pr);
+  depthTex.format = THREE.DepthStencilFormat;
+  depthTex.type = THREE.UnsignedInt248Type;
+  const composer = new EffectComposer(renderer,
+    new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, depthTexture: depthTex }));
+  // EffectComposer derives _width/_height from the RT it is handed; with a custom
+  // device-pixel RT that would double-scale every setSize() on pr > 1 displays.
+  // Report CSS pixels instead, exactly like the default-RT path.
+  composer._width = w;
+  composer._height = h;
   composer.addPass(new RenderPass(scene, camera));
 
   // contact shadows: darken wall bases, under vehicles, eaves overhangs
   let gtao = null;
   try {
     gtao = new GTAOPass(scene, camera, w, h);
+    // Point GTAOPass at the composer's shared depth buffer: _renderGBuffer goes
+    // false and its whole-scene pre-pass is skipped. r170's setGBuffer() still
+    // dereferences this.normalRenderTarget unconditionally even on this path (an
+    // upstream bug), so hand it a shell over the shared depth texture first; the
+    // render target the constructor built for the pre-pass is never rendered to
+    // and is dropped. Side effect of the shared depth: everything the main pass
+    // draws (including PROP_LAYER props, previously excluded from the pre-pass)
+    // now contributes to AO — at radius 0.6 m that is a marginal, more correct
+    // contact darkening.
+    gtao.normalRenderTarget = { depthTexture: depthTex, dispose() {}, setSize() {} };
+    gtao.setGBuffer(depthTex, undefined);
     gtao.output = GTAOPass.OUTPUT.Default;
     gtao.blendIntensity = 0.9;
     gtao.updateGtaoMaterial({
@@ -143,21 +175,6 @@ export function buildPost(THREE, renderer, scene, camera) {
       samples: 16, distanceFallOff: 1.0, screenSpaceRadius: false,
     });
     gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, rings: 2, samples: 16 });
-    // GTAO's normal/depth pre-pass draws EVERY mesh with its override material, so
-    // the sky dome (depthWrite:false in the real pass) wrote depth at 1500 m and got
-    // ambient occlusion on its flat 24x12 facets -> straight dark diagonal bands
-    // across the sky. Rain streaks / additive glow quads leaked AO noise the same
-    // way. Hide everything that does not write depth (plus points/lines, as
-    // upstream) during that pre-pass; restoreVisibility() puts it all back.
-    if (gtao._visibilityCache) {
-      gtao.overrideVisibility = function () {
-        const cache = this._visibilityCache;
-        this.scene.traverse((o) => {
-          cache.set(o, o.visible);
-          if (o.isPoints || o.isLine || (o.material && o.material.depthWrite === false)) o.visible = false;
-        });
-      };
-    }
     composer.addPass(gtao);
   } catch (e) { console.warn('[post] GTAO off:', e.message); }
 
@@ -177,10 +194,22 @@ export function buildPost(THREE, renderer, scene, camera) {
   }
   composer.addPass(grade);
 
-  composer.addPass(new OutputPass());
+  const output = new OutputPass();
+  composer.addPass(output);
 
   const smaa = new SMAAPass(w * pr, h * pr);
   composer.addPass(smaa);   // last pass renders to screen
+
+  // Fullscreen quads must never write depth: the grade pass renders into
+  // renderTarget1, whose depth attachment is the DepthTexture GTAOPass samples.
+  // RenderPass clears and rewrites it every frame before GTAO runs, so stray
+  // writes would be transient — but the GTAO/bloom materials already ship with
+  // depthTest/depthWrite off while these three default to on; turning them off
+  // removes the trap entirely (identical pixels: the quads always passed anyway).
+  for (const m of [grade.material, output.material, smaa.materialEdges, smaa.materialWeights, smaa.materialBlend]) {
+    m.depthTest = false;
+    m.depthWrite = false;
+  }
 
   const clock = new THREE.Clock();
   function setSize(w2, h2) {
@@ -197,6 +226,13 @@ export function buildPost(THREE, renderer, scene, camera) {
     render() {
       grade.material.uniforms.uTime.value = clock.getElapsedTime();
       composer.render();
+      // Pin the buffer roles for the next frame: RenderPass draws into readBuffer,
+      // and that must stay renderTarget1 — the buffer owning the DepthTexture
+      // GTAOPass reads. The chain swaps an even number of buffers per frame, but
+      // pinning keeps the invariant when perf.js disables GTAO (odd swap count
+      // would otherwise alternate the buffers and stale the depth).
+      composer.readBuffer = composer.renderTarget1;
+      composer.writeBuffer = composer.renderTarget2;
     },
     setSize,
   };

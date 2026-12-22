@@ -241,7 +241,14 @@ function buildVehicle(type, opts) {
     }
 
     // collisions vs city colliders (surface worst hit for consequence wiring)
-    const hitInfo = { kind: 'wall', speed: 0, x: st.x, z: st.z };
+    // Q4 item 7: per-vehicle scratch — collideCircle fills hitInfo as an out
+    // param and st._hit is consumed + nulled the same frame (30_player.js ride
+    // branch), so a fresh literal every update was pure garbage. kind is never
+    // rewritten; a stale _hit (unconsumed) now sees speed 0 from a later
+    // brush-free update, which applyImpact's speed<=1.0 guard ignores.
+    if (!st._hitInfo) st._hitInfo = { kind: 'wall', speed: 0, x: 0, z: 0 };
+    const hitInfo = st._hitInfo;
+    hitInfo.speed = 0; hitInfo.x = st.x; hitInfo.z = st.z;
     const impact = collideCircle(st, def.r, hitInfo);
     st._hit = impact > 0 ? hitInfo : null;
     if (impact > 6 && opts.onCrash) opts.onCrash(impact);
@@ -375,6 +382,10 @@ export function applyImpact(ctx, ps, info) {
 // vehicles in _live (spawned cars/bikes). Circle-vs-circle pushout + bounce.
 // Returns the worst impact {kind:'vehicle',speed,x,z} or null. The traffic
 // stream (lightweight records) is handled separately in 25_traffic.js.
+// Q4 item 7: single shared return record — the one caller (30_player.js ride
+// branch) consumes it synchronously via applyImpact, which copies the fields
+// into state.impact; nothing retains the object across frames.
+const _worst = { kind: 'vehicle', speed: 0, x: 0, z: 0 };
 export function collideVehicleBodies(st, radius) {
   let worst = null;
   for (let i = 0; i < _live.length; i++) {
@@ -398,8 +409,10 @@ export function collideVehicleBodies(st, radius) {
       // and only stored latent momentum that fired the moment the player mounted
       // that vehicle later (ghost launch). Same rule as detachVehicle()/teleport.
     }
-    if (!worst || rel > worst.speed)
-      worst = { kind: 'vehicle', speed: Math.max(rel, 1.2), x: st.x, z: st.z };
+    if (!worst || rel > worst.speed) {
+      _worst.speed = Math.max(rel, 1.2); _worst.x = st.x; _worst.z = st.z;
+      worst = _worst;
+    }
   }
   return worst;
 }

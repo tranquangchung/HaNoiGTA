@@ -107,10 +107,15 @@ export function create(ctx) {
     return ['trong phố', 'in town'];
   }
 
+  // item 18 (story quiet): a story mission owns the screen — no Phây posts of any
+  // kind while it runs (internal event templates, addon posts via ctx.feed.post,
+  // and the "new post" toast all funnel through add()).
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
   const lastTag = new Map();
   let lastAny = 0, toastAt = 0, lastExternal = 0;
   const listeners = [];
   function add(vi, en, tag, user, base) {
+    if (storyOn()) return null;
     const now = Date.now();
     if (now - lastAny < GLOBAL_GAP) return null;
     if (now - (lastTag.get(tag) || 0) < TAG_GAP) return null;

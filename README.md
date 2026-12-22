@@ -32,7 +32,6 @@ Add `?demo=1` to the URL to start the scripted autopilot demo.
 | Camera | drag to orbit, wheel to zoom |
 | Help: every key, including add-on keys | F1 |
 | FPS overlay / graphics preset (auto, low, med, high) | F3 / F4 |
-| Switch protagonist (Minh / Lan) | C |
 | Radio station (while riding) | Q |
 | Phone (Phây, Grab, forecast, achievements, ...) | I |
 | Shop / food stall / garage (when near one) | B |
@@ -66,7 +65,7 @@ Each feature is an add-on in `src/addons/`, listed in `src/addons/index.js`. The
   puppets at Hoàn Kiếm and a weekend walking street; Tết, Mid-Autumn and National Day decorations with fireworks;
   a positional soundscape of traffic, horns, street life, birds, cicadas, frogs and rain. Pedestrians dodge vehicles,
   react to the horn and flee fights.
-- **Getting around** (`duo`, `metro`, `boats`, `grab`, `fuel`): two protagonists, Minh and Lan; the elevated Cát Linh
+- **Getting around** (`metro`, `boats`, `grab`, `fuel`): the elevated Cát Linh
   metro (8,000₫); swan pedal boats on Hồ Tây and a speedboat on the Red River; Grab motorbike taxis from the phone;
   fuel and Petrolimex stations.
 - **Money and trade** (`trade`, `life`, `garage`): gold, silver and diamonds at Hàng Bạc with moving prices, craft

@@ -84,7 +84,62 @@ const Pl = window.PILOT = { st, tap, hold, relAll, pos, drive, beacons, route, l
     }
     return { r: 'MORE', sim };
   },
-  policy: { _(c, o) { const p = pos(), b = beacons(); if (!b.length) { relAll(); return; } if (!veh() && !o.foot) { Pl.mount(); return; } b.sort((m, n) => Math.hypot(m.x - p.x, m.z - p.z) - Math.hypot(n.x - p.x, n.z - p.z)); drive(st.lock && b.find((q) => Math.hypot(q.x - st.lock.x, q.z - st.lock.z) < 1) || (st.lock = b[0]), o.max || 11, 2); } },
+  policy: { _(c, o) { const p = pos(), b = beacons(); if (!b.length) { relAll(); return; } if (!veh() && !o.foot) { Pl.mount(); return; } b.sort((m, n) => Math.hypot(m.x - p.x, m.z - p.z) - Math.hypot(n.x - p.x, n.z - p.z)); drive(st.lock && b.find((q) => Math.hypot(q.x - st.lock.x, q.z - st.lock.z) < 1) || (st.lock = b[0]), o.max || 11, 2); },
+    // ch3_wave (Sóng xanh): a full stop >1s after rolling = fail (stopHold 1.0, decays
+    // 1.5x while moving), crossing on red = fail, dismount = fail. No route graph here —
+    // the mission is one straight row: pure pursuit along the centerline. Green (or amber
+    // with time to clear): straight-line pursuit, capped at 7 m/s inside 40m of the gate
+    // so a phase flip never finds us fast AND close. Red / non-committable amber:
+    // see-saw hover around an anchor 10m before the line — bleed speed, then alternate
+    // forward (W ~1.15) and reverse (S ~0.9) bursts: |v| dips under 0.5 only for ~0.15s
+    // transitions (stopT sawtooth stays ~0.2, far below 1.0) and drift is bounded ±0.5m
+    // around the anchor, so the line is never reached whatever speed the flip happened at.
+    ch3_wave(c, o) {
+      const S = c.st || {}, p = pos(), v = Math.abs(p.s || 0);
+      if (!veh()) { relAll(); if (!S.moved) Pl.mount(); return; }
+      const b = beacons(); if (!b.length) { relAll(); return; }
+      b.sort((m, n) => Math.hypot(m.x - p.x, m.z - p.z) - Math.hypot(n.x - p.x, n.z - p.z));
+      const gates = S.gates || [], g = gates[S.gate || 0];
+      const rowZ = S.rowZ != null ? S.rowZ : (g && g.z != null ? g.z : p.z);
+      if (g && g.x > p.x + 0.5) {
+        let s = 'green';
+        try { s = G().traffic.lightsAt(g.x, g.pz != null ? g.pz : g.z, 8) || 'green'; } catch (e) {}
+        const dx = g.x - p.x, cap = dx < 40 ? 7 : (o.max || 13);
+        if (s === 'red' || (s === 'amber' && dx > Math.min(v, cap) * 2.0)) {
+          const err = p.x - (g.x - 10);
+          const a = wrap(Math.atan2(Math.max(dx, 1), rowZ - p.z) - p.h);
+          hold('KeyA', a > 0.06); hold('KeyD', a < -0.06);
+          if (v > 1.6) { hold('KeyW', 0); hold('KeyS', 1); }            // bleed entry speed
+          else if (err < 0) { hold('KeyW', v < 1.2); hold('KeyS', 0); } // forward toward anchor
+          else { hold('KeyW', 0); hold('KeyS', v < 0.9); }              // brake/reverse back
+          return;
+        }
+        hold('KeyW', v < cap); hold('KeyS', 0);
+        const la = Math.min(b[0].x, p.x + 5 + v * 0.5);
+        const a = wrap(Math.atan2(la - p.x, rowZ - p.z) - p.h);
+        hold('KeyA', a > 0.06); hold('KeyD', a < -0.06);
+        return;
+      }
+      relAll();
+    },
+    // ch1m5 (taxi_chain5): passenger quirks only bite while riding. The 476s
+    // stall (/tmp/q5_1m5_b1): policy _ cruised the 247m leg at 13 m/s, the sick
+    // passenger (slowCap 9) broke the chain ~45m in, forever. Cap cruise at
+    // slowCap-2 for the whole leg. Zone gates all need s<9; drive()'s D<25 rule
+    // already bleeds below 9 by ~23m, so approach needs no extra cap — and the
+    // gate fires at D<10 before the 2..3 m/s chatty band can accumulate.
+    taxi_chain5(c, o) {
+      const S = c.st || {}, p = pos(), b = beacons();
+      if (!b.length) { relAll(); return; }
+      if (!veh() && !o.foot) { Pl.mount(); return; }
+      const P = (c.def && c.def.params) || {};
+      const q = ((c.def && c.def.quirks) || [])[S.idx] || {};
+      let max = o.max || 11;
+      if ((S.stage === 'drop' || S.stage === 'tea') && q.key === 'sick')
+        max = Math.min(max, (P.slowCap != null ? P.slowCap : 9) - 2);
+      b.sort((m, n) => Math.hypot(m.x - p.x, m.z - p.z) - Math.hypot(n.x - p.z, n.z - p.z));
+      drive(b[0], max, 2);
+    } },
 };
 // Per-mission skill lives in policy/*.js: PILOT.policy['<type>'] = (cur, o) => {...}; cur = {def, st}, o.bad = play carelessly.
 })();

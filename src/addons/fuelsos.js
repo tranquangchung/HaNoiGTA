@@ -6,8 +6,8 @@
 // - Key 9 (X belongs to nails): dry + stopped shows the
 //   prompt "Hết xăng! [9] Đăng Phây cầu cứu". 9 opens a small phone-style
 //   panel (bottom-right, ~300x420, Phây look) where the player picks 1 of 3
-//   funny captions (keys 1/2/3). The post is written BY the current duo.js
-//   protagonist (Minh or Lan — name + avatar colour), first person, self-
+//   funny captions (keys 1/2/3). The post is written BY the protagonist
+//   Minh (name + avatar colour), first person, self-
 //   mocking, with the area name, a comic selfie line and "Vừa xong"; likes
 //   tick up and netizens reply TO the character by name; then "Em đang tới,
 //   3 phút!" and a real
@@ -36,7 +36,7 @@ const USERS = [   // fictional netizens (panel comments)
   ['Hiệp Sĩ Đường Phố', '💪', '#ff5f5f'], ['Bà Láng Xế', '👵', '#c59cff'],
   ['Shipper 5 Sao', '📦', '#ffc857'], ['Thánh Soi Camera', '📸', '#ffd54a'],
 ];
-// the post is written BY the protagonist (Minh/Lan from duo.js), first person,
+// the post is written BY the protagonist (Minh), first person,
 // self-mocking; the player picks 1 of 3 captions with keys 1/2/3
 const CAPTIONS = [
   ['Ai cứu em với, xe hết xăng giữa {area}, hứa không quên đổ xăng nữa 😭',
@@ -48,7 +48,6 @@ const CAPTIONS = [
 ];
 const SELFFIE = {
   minh: ['[ảnh: Minh ngồi bệt cạnh xe, mặt đau khổ]', '[photo: Minh slumped beside the bike, face of despair]'],
-  lan: ['[ảnh: Lan chống nạnh đứng cạnh xe, mắt nhìn trời thương]', '[photo: Lan hands on hips beside the bike, eyes on the merciful sky]'],
 };
 // comment thread: [userIdx, text] — netizens reply TO the protagonist by name
 const THREAD = [
@@ -70,7 +69,10 @@ export function create(ctx) {
   const { THREE } = ctx;
   const player = ctx.player, ps = player.state, city = ctx.city, R = city && city.roads;
   if (!R || !R.nodes || !R.nodes.length) return null;
-  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // item 18 (story quiet): story missions get the HUD to themselves — no new
+  // fuel-SOS sessions, no prompt, and any running session goes silent (no toasts).
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
+  const toast = (vi, en, col) => { if (storyOn()) return; if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
   const rnd = (n) => Math.floor(Math.random() * n);
   const pick = (a) => a[rnd(a.length)];
 
@@ -219,20 +221,20 @@ export function create(ctx) {
     document.head.appendChild(st);
     prompt = document.createElement('div');
     prompt.id = 'fs-prompt';
-    prompt.textContent = '⛽ Hết xăng! [9] Đăng Phây cầu cứu';
+    prompt.textContent = 'Hết xăng! [9] Đăng Phây cầu cứu';
     root.appendChild(prompt);
     panel = document.createElement('div');
     panel.id = 'fs-root';
     panel.innerHTML =
-      '<div class="fs-head"><div class="fs-av" id="fs-av">🛵</div><div><div class="fs-nm" id="fs-nm">…</div>' +
+      '<div class="fs-head"><div class="fs-av" id="fs-av">M</div><div><div class="fs-nm" id="fs-nm">…</div>' +
       '<div class="fs-ts">Phây · Vừa xong</div></div></div>' +
       '<div class="fs-post" id="fs-po"><div class="fs-body"><span id="fs-bd"></span>' +
       '<div class="fs-en" id="fs-en"></div><div class="fs-self" id="fs-sf"></div></div>' +
       '<div class="fs-loc" id="fs-loc"></div></div>' +
       '<div class="fs-choose" id="fs-ch"></div>' +
-      '<div class="fs-likes" id="fs-lk"><span id="fs-lu">👍 0</span><span id="fs-lh">❤️ 0</span><span id="fs-lf">😆 0</span></div>' +
+      '<div class="fs-likes" id="fs-lk"><span id="fs-lu">+1 0</span><span id="fs-lh">&lt;3 0</span><span id="fs-lf">:D 0</span></div>' +
       '<div class="fs-cmts" id="fs-cmts"></div>' +
-      '<div class="fs-reply" id="fs-rp"><b>💬 Em đang tới, 3 phút!</b><div class="fs-st" id="fs-st"></div></div>';
+      '<div class="fs-reply" id="fs-rp"><b>Em đang tới, 3 phút!</b><div class="fs-st" id="fs-st"></div></div>';
     root.appendChild(panel);
     elAv = panel.querySelector('#fs-av'); elName = panel.querySelector('#fs-nm');
     elBody = panel.querySelector('#fs-bd'); elEn = panel.querySelector('#fs-en');
@@ -245,9 +247,9 @@ export function create(ctx) {
   }
   function renderLikes() {
     if (!elLikes) return;
-    elLikes[0].textContent = '👍 ' + S.likes.u;
-    elLikes[1].textContent = '❤️ ' + S.likes.h;
-    elLikes[2].textContent = '😆 ' + S.likes.f;
+    elLikes[0].textContent = '+1 ' + S.likes.u;
+    elLikes[1].textContent = '<3 ' + S.likes.h;
+    elLikes[2].textContent = ':D ' + S.likes.f;
   }
   function renderComment(i) {
     if (!elCmts) return;
@@ -378,16 +380,8 @@ export function create(ctx) {
     const tank = F2.tankOf(ps.vehicle);
     return !!tank && F2.fuelOf(ps.vehicle) <= 0 && Math.abs(ps.vehicle.state.speed || 0) < 0.5;
   }
-  // the protagonist currently played in duo.js (Minh or Lan) — name + avatar
-  function hero() {
-    try {
-      const D = (ctx.addons || []).find((a) => a && a.id === 'duo');
-      const k = (D && D.active) || 'minh';
-      const r = (D && D.rec && D.rec[k]) || null;
-      const name = (r && typeof r.name === 'string' && r.name) || (k === 'lan' ? 'Lan' : 'Minh');
-      return { k: k === 'lan' ? 'lan' : 'minh', name, av: k === 'lan' ? '🏍️' : '🛵', col: k === 'lan' ? '#ff6fa8' : '#ffc857' };
-    } catch { return { k: 'minh', name: 'Minh', av: '🛵', col: '#ffc857' }; }
-  }
+  // the protagonist — Minh, the only playable character (LOI #31 removed duo.js)
+  function hero() { return { k: 'minh', name: 'Minh', av: 'M', col: '#ffc857' }; }
   function renderChoose() {
     if (!elChoose) return;
     elChoose.textContent = '';
@@ -432,7 +426,7 @@ export function create(ctx) {
     elBody.textContent = tpl[0].replace(/\{area\}/g, S.area[0]);
     elEn.textContent = tpl[1].replace(/\{area\}/g, S.area[1]);
     elSelf.textContent = SELFFIE[S.hero.k][0];
-    elLoc.textContent = '📍 ' + S.area[0];
+    elLoc.textContent = S.area[0];
     elCmts.textContent = '';
     elReply.style.display = 'none';
     elStatus.textContent = '';
@@ -445,9 +439,9 @@ export function create(ctx) {
   function statusText() {
     if (!elStatus) return;
     if (S.phase === 'driving' && S.resc) {
-      elStatus.textContent = '🛵 Hiệp sĩ cách ' + Math.max(1, Math.round(S.dist)) + ' m';
-    } else if (S.phase === 'pouring') elStatus.textContent = '⛽ Đang tiếp xăng…';
-    else if (S.phase === 'leaving') elStatus.textContent = '✅ Xăng đầy rồi, hiệp sĩ đi đây!';
+      elStatus.textContent = 'Hiệp sĩ cách ' + Math.max(1, Math.round(S.dist)) + ' m';
+    } else if (S.phase === 'pouring') elStatus.textContent = 'Đang tiếp xăng…';
+    else if (S.phase === 'leaving') elStatus.textContent = 'Xăng đầy rồi, hiệp sĩ đi đây!';
   }
   function showReply() {
     if (!elReply) return;
@@ -627,11 +621,12 @@ export function create(ctx) {
     if (fT < 0.2) return;
     fT = 0;
     if (!prompt) return;
-    prompt.style.display = S.phase === 'idle' && dryStopped() ? 'block' : 'none';
+    prompt.style.display = S.phase === 'idle' && !storyOn() && dryStopped() ? 'block' : 'none';
   }
   function key(e) {
     if (S.phase === 'idle') {
       if (e.code !== KEY || e.repeat) return false;
+      if (storyOn()) return true;   // item 18: no new fuel-SOS session during a story mission
       if (!dryStopped()) return false;
       audioInit();
       return openChoose();

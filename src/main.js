@@ -20,6 +20,12 @@ const lowfx = qs.has('lowfx')
 const state = { started: false, paused: false, lang: 'vi', t: 0, dayT: 0.32, muted: false };
 const input = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0,
   mouseDx: 0, mouseDy: 0 };
+// Q4 item 7: scratch copy of `input` for the touch-overlay path below — same
+// fixed shape, so the hidden class stays stable and nothing is allocated per
+// step (the old {...input} literal ran every substep: tState exists on desktop
+// too, so the touch branch was the common path, not the rare one).
+const _icopy = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0,
+  mouseDx: 0, mouseDy: 0 };
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -224,7 +230,13 @@ ctx.resize = () => resize();
 window.addEventListener('resize', resize);
 resize();
 
+// loading-screen bridge (index.html defines window.__loader; Q1B mục 3).
+// Every call is optional — tests/smokes may load main.js without index.html.
+const lp = (p, vi, en) => { try { if (window.__loader && window.__loader.set) window.__loader.set(p, vi, en); } catch { /* loader absent */ } };
+const lfail = (vi, en) => { try { if (window.__loader && window.__loader.fail) window.__loader.fail(vi, en); } catch { /* loader absent */ } };
+
 async function boot() {
+  lp(6, 'Đang khởi động…', 'Starting…');
   const [mCity, mWeather, mTraffic, mPlayer, mVeh, mPolice, mMis, mHud, mAudio,
     mDemo, mProps, mCrowd] =
     await Promise.all([
@@ -236,6 +248,15 @@ async function boot() {
       qs.has('demo') ? mod('./core/70_demo.js', 'demo') : Promise.resolve(null),
       mod('./world/27_props.js', 'props'), mod('./world/33_crowd.js', 'crowd'),
     ]);
+  // core files missing (network/file error — mod() swallowed them): a white
+  // screen is not an option, so fail the loader with a readable message + retry
+  const missCore = [!mCity && 'city', !mPlayer && 'player', !mHud && 'hud'].filter(Boolean);
+  if (missCore.length) {
+    lfail('Thiếu file game chính: ' + missCore.join(', ') + ' — kiểm tra kết nối rồi thử lại.',
+      'Missing core game files: ' + missCore.join(', ') + ' — check your connection and retry.');
+    return;
+  }
+  lp(30, 'Đang dựng phố Hà Nội…', 'Building Hanoi…');
   if (osmMode) {
     try {
       const mOsm = await import('./world/osm_city.js');
@@ -243,7 +264,13 @@ async function boot() {
       scene.add(ctx.city.group);
     } catch (e) { console.warn('[main] OSM city off:', e.message); }
   }
-  if (!ctx.city && mCity) { ctx.city = mCity.buildCity(THREE, { rng: mulberry32(7) }); scene.add(ctx.city.group); }
+  if (!ctx.city && mCity) { ctx.city = mCity.buildCity(THREE, { rng: mulberry32(7), lowfx }); scene.add(ctx.city.group); }
+  if (!ctx.city) {
+    lfail('Không dựng được thành phố — thử lại giúp bạn nhé.',
+      'The city failed to build — please retry.');
+    return;
+  }
+  lp(45, 'Đang dựng nhân vật và xe cộ…', 'Placing citizens and vehicles…');
   if (mWeather) ctx.weather = mWeather.buildWeather(THREE, scene, { camera });
   if (mProps && ctx.city && !osmMode) {
     ctx.props = mProps.buildProps(THREE, ctx.city, {});
@@ -255,6 +282,7 @@ async function boot() {
   if (mChars) {
     try { await mChars.loadCharLib(THREE); } catch (e) { console.warn('charlib load failed', e); }
   }
+  lp(60, 'Đang dựng giao thông…', 'Building traffic…');
   // pedestrians + motorbike swarm + sidewalk clutter (round-3 BỔ SUNG)
   if (mCrowd && ctx.city && !osmMode) {
     ctx.crowd = mCrowd.buildCrowd(THREE, ctx.city, {});
@@ -275,7 +303,11 @@ async function boot() {
   }
   // traffic + player groups are world-space: without scene.add they never render
   if (mTraffic && ctx.city) {
-    ctx.traffic = mTraffic.buildTraffic(THREE, ctx.city, {});
+    // lowfx: ~55% fewer ambient vehicles/peds (traffic is ~178k tris at the
+    // perf.py probe point) — the roads stay alive, the count drops
+    ctx.traffic = mTraffic.buildTraffic(THREE, ctx.city, lowfx
+      ? { scooters: 130, cars: 30, buses: 6, cyclos: 8, peds: 75, vendors: 14 }
+      : {});
     scene.add(ctx.traffic.group);
   }
   if (mPlayer && ctx.city) {
@@ -287,6 +319,7 @@ async function boot() {
     if (ctx.city && mVeh.setVehicleWorld) mVeh.setVehicleWorld(ctx.city);
   }
   if (mPolice && ctx.city) ctx.police = mPolice.createPolice(THREE, ctx.city, {});
+  lp(75, 'Đang bật giao diện…', 'Waking the HUD…');
   if (mHud) { ctx.hud = mHud.createHUD(ctx); ctx.hud.mount(uiRoot);
     ctx.hud.showTitle(() => startGame()); }
   // missions run under ?map=osm too: they read city.pois (oq/turtle/tayLake/
@@ -307,18 +340,29 @@ async function boot() {
     const mMM = await import('./ui/51_mmenu.js');
     if (mMM && mMM.createMissionMenu) ctx.mmenu = mMM.createMissionMenu(ctx);
   } catch (e) { console.warn('[main] mission menu off:', e.message); }
+  lp(85, 'Đang nạp mô-đun bổ trợ…', 'Loading modules…');
   try {
     const mA = await import('./addons/index.js');
     // coordinate-bound addons (hand-placed coords / hand-city layout) — off under ?map=osm
     const osmOff = new Set(['boats', 'pursuit', 'metro', 'dressing', 'festival', 'life']);
-    for (const name of mA.ADDONS) {
-      if (osmMode && osmOff.has(name)) continue;
+    // Q4 item 8: the 45 sequential `await import`s were a network waterfall
+    // (669 ms quiet, 1004 ms loaded, 4916 ms worst — one stalled request
+    // serialized everything after it). Fetch every module in parallel (the dev
+    // server is threaded; the browser caps concurrency anyway), then create()
+    // in the original order so addon init sequence and update priority are
+    // unchanged. Measured: waterfall span 4.9 s -> 0.14 s worst case.
+    const mods = await Promise.all(mA.ADDONS.map((name) =>
+      (osmMode && osmOff.has(name)) ? Promise.resolve(null)
+        : import(`./addons/${name}.js`)
+          .catch((e) => { console.warn('[main] addon off:', name, '-', e.message); return null; })));
+    mA.ADDONS.forEach((name, i) => {
+      const m = mods[i];
+      if (!m) return;
       try {
-        const m = await import(`./addons/${name}.js`);
         const a = m.create(ctx);
         if (a) { a.id = a.id || name; addons.push(a); }
       } catch (e) { console.warn('[main] addon off:', name, '-', e.message); }
-    }
+    });
   } catch (e) { console.warn('[main] addons off:', e.message); }
   // shadows + sky-based environment map
   shadowize(ctx.city && ctx.city.group);
@@ -330,6 +374,10 @@ async function boot() {
   loadSave();
   window.GH = ctx;
   window.ghStart = startGame;
+  lp(98, 'Sắp xong…', 'Almost there…');
+  // hide the loader BEFORE ready flips: harnesses (tools/studio/lib.py) poll
+  // window.ready and click immediately — a still-visible overlay would eat taps
+  try { if (window.__loader && window.__loader.done) window.__loader.done(); } catch { /* loader absent */ }
   window.ready = true;
 }
 
@@ -349,6 +397,12 @@ function startGame() {
       ctx.player.attachVehicle(v);
       ctx.startVehicle = v;   // the player's own scooter (addons may dismount before start())
     }
+  }
+  if (duoPose && ctx.player) {   // LOI #31: migrated duo save -> Minh's spot/health (teleport moves the attached bike along)
+    ctx.player.teleport(duoPose.x, duoPose.z, duoPose.heading);
+    ctx.player.state.health = duoPose.health;
+    ctx.player.state._prevHp = duoPose.health;
+    duoPose = null;
   }
   if (qs.has('demo') && ctx.demo) ctx.demo.reset();
   for (const a of addons) if (a.start) a.start();
@@ -398,13 +452,50 @@ function buyItem(item) {
 
 // ---------------- save ----------------
 const SAVE_KEY = 'hanoi36_save';
+const DUO_KEY = 'hanoi36_duo';       // legacy two-character save of duo.js (removed, LOI #31)
+let duoPose = null;                  // Minh's saved spot/health from a migrated duo save
+// One-time migration of removed duo.js saves: both wallets merge into Minh's
+// hanoi36_save EXACTLY ONCE (the key is deleted before anything else can
+// fail), then the game is Minh-only again. hanoi36_save never held positions,
+// so the duo record is the only copy of Minh's spot/health — startGame()
+// replays it. Corrupt duo data is dropped without touching money.
+function migrateDuoSave() {
+  let raw;
+  try { raw = localStorage.getItem(DUO_KEY); } catch { return null; }
+  if (raw == null) return null;
+  try { localStorage.removeItem(DUO_KEY); } catch { /* key stays; merge may repeat */ }
+  let sv = null;
+  try { sv = JSON.parse(raw) || null; } catch { return null; }
+  if (!sv || typeof sv !== 'object' || !sv.chars) return null;
+  const wallet = (c) => (c && Number.isFinite(c.money) && c.money > 0) ? Math.round(c.money) : 0;
+  const act = sv.active === 'lan' ? 'lan' : 'minh';
+  const oth = act === 'lan' ? 'minh' : 'lan';
+  // the ACTIVE wallet lives in hanoi36_save (duo.js rewrote both keys in step
+  // at every switch); the inactive wallet only exists in the duo record.
+  let main = {};
+  try { main = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null') || {}; } catch { main = {}; }
+  if (!main || typeof main !== 'object' || Array.isArray(main)) main = {};
+  const actMoney = Number.isFinite(main.money) ? Math.max(0, Math.round(main.money)) : wallet(sv.chars[act]);
+  const total = actMoney + wallet(sv.chars[oth]);
+  main.money = total;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(main)); } catch { /* private mode: loadSave still applies total */ }
+  const m = sv.chars.minh;
+  if (m && Number.isFinite(m.x) && Number.isFinite(m.z)) {
+    duoPose = { x: m.x, z: m.z, heading: Number.isFinite(m.heading) ? m.heading : 0,
+      health: (Number.isFinite(m.health) && m.health > 0) ? Math.min(100, Math.round(m.health)) : 100 };
+  }
+  return { money: total };
+}
 function loadSave() {
+  const mig = migrateDuoSave();      // LOI #31: Lan is no longer playable
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (s && ctx.player) {
-      ctx.player.state.money = s.money || 0; state.lang = s.lang || 'vi';
+      ctx.player.state.money = mig ? mig.money : (s.money || 0); state.lang = s.lang || 'vi';
       ctx.player.state.weapon = s.weapon || null;      // shop items persist
       ctx.player.state.helmet = !!s.helmet;
+    } else if (mig && ctx.player) {
+      ctx.player.state.money = mig.money;              // no main save: merged wallets still land
     }
     if (s && state.lang !== 'vi' && ctx.hud) ctx.hud.setLang(state.lang);
   } catch { /* fresh start */ }
@@ -440,8 +531,9 @@ function step(h) {
   // input on desktop (found by playtest 2026-12-09)
   let i = input;
   if (tTouch) {
-    i = { ...input };
-    for (const k in tTouch) if (tTouch[k]) i[k] = tTouch[k];
+    for (const k in input) _icopy[k] = input[k];
+    for (const k in tTouch) if (tTouch[k]) _icopy[k] = tTouch[k];
+    i = _icopy;
   }
   // weather phase is driven by dayT (0 sunrise .25 noon .5 sunset .75 midnight)
   if (ctx.weather) ctx.weather.update(h, ((state.dayN || 0) + state.dayT) * TUN.dayLen, state.dayT);
@@ -467,15 +559,142 @@ function step(h) {
     if (v && ctx.audio) ctx.audio.engine(v.type, v.state ? v.state.speed : 0, i.f || 0);
   } else if (ctx.audio) ctx.audio.stopEngine();
 }
+// ---------------- render interpolation (Q4 item 6) ----------------
+// Physics stays fixed 60 Hz; rendering interpolates between the last two
+// steps so 120/144 Hz displays and hitches stop strobing the player, the
+// ridden vehicle, police chasers and instanced traffic. Gaffer "Fix Your
+// Timestep": render at p0+(p1-p0)*alpha, alpha = leftover accumulator / H.
+// Headless harnesses (__step/__demoStep only, never frame()) never touch
+// this: traffic keeps renderAlpha=1 and the camera reads state.x/z because
+// rx/rz stay undefined there.
+const irp = [];
+const irpWant = [];
+const IRP_EMPTY = [];
+let irpVeh = null;
+function irpAdd(o) {
+  const e = {
+    o,
+    p0: new THREE.Vector3(), p1: new THREE.Vector3(),
+    q0: new THREE.Quaternion(), q1: new THREE.Quaternion(),
+    r1: new THREE.Euler(),
+  };
+  e.p0.copy(o.position); e.p1.copy(o.position);
+  e.q0.copy(o.quaternion); e.q1.copy(o.quaternion); e.r1.copy(o.rotation);
+  irp.push(e);
+}
+function irpSync() {
+  const pl = ctx.player;
+  if (!pl) return;
+  irpWant.length = 0;
+  if (pl.group) irpWant.push(pl.group);
+  const vs = (pl.state && !pl.state.onFoot && pl.state.vehicle) ? pl.state.vehicle : null;
+  if (vs && vs.group && vs.group.isObject3D) irpWant.push(vs.group);
+  const ch = (ctx.police && ctx.police._chasers) || IRP_EMPTY;
+  for (let i = 0; i < ch.length; i++) {
+    const g = ch[i] && ch[i].group;
+    if (g && g.isObject3D) irpWant.push(g);
+  }
+  irpVeh = null;
+  for (let i = irp.length - 1; i >= 0; i--) { // drop entries no longer wanted
+    const e = irp[i];
+    let keep = false;
+    for (let j = 0; j < irpWant.length; j++) {
+      if (irpWant[j] === e.o) {
+        keep = true;
+        if (vs && e.o === vs.group) irpVeh = e;
+        break;
+      }
+    }
+    if (!keep) irp.splice(i, 1);
+  }
+  for (let j = 0; j < irpWant.length; j++) { // add missing; p0=p1=current so
+    let found = false;                       // a fresh entry never smears
+    for (let i = 0; i < irp.length; i++) if (irp[i].o === irpWant[j]) { found = true; break; }
+    if (!found) irpAdd(irpWant[j]);
+  }
+}
+// Put the physics pose back right after rendering, so nothing outside the
+// renderer ever sees the interpolated one. Restore through Euler, never the
+// quaternion: writing a quaternion makes three.js re-derive rotation.x/y/z,
+// and past 90 degrees of yaw that yields x = z = PI. Vehicles then write only
+// rotation.y on top of it and tumble end over end.
+function irpRestore() {
+  for (let i = 0; i < irp.length; i++) {
+    const e = irp[i];
+    e.o.position.copy(e.p1); e.o.rotation.copy(e.r1);
+  }
+}
+function irpAdopt() { // a pose written between frames (respawn, mount) snaps
+  for (let i = 0; i < irp.length; i++) {
+    const e = irp[i], o = e.o;
+    if (o.position.equals(e.p1) && o.rotation.equals(e.r1)) continue;
+    e.p0.copy(o.position); e.p1.copy(o.position);
+    e.q0.copy(o.quaternion); e.q1.copy(o.quaternion); e.r1.copy(o.rotation);
+  }
+}
+function irpSnapPrev() {
+  for (let i = 0; i < irp.length; i++) {
+    const e = irp[i];
+    e.p0.copy(e.o.position); e.q0.copy(e.o.quaternion);
+  }
+}
+function irpSnapCur() {
+  for (let i = 0; i < irp.length; i++) {
+    const e = irp[i];
+    e.p1.copy(e.o.position); e.q1.copy(e.o.quaternion); e.r1.copy(e.o.rotation);
+  }
+}
+function irpApply(a) {
+  for (let i = 0; i < irp.length; i++) {
+    const e = irp[i];
+    // teleport guard: max legit per-step motion is ~0.42 m (25 m/s vehicle);
+    // a >5 m jump is a teleport/respawn -> snap, never smear across the map
+    if (e.p0.distanceToSquared(e.p1) > 25) e.o.position.copy(e.p1);
+    else e.o.position.lerpVectors(e.p0, e.p1, a);
+    // same for heading: > ~57 degrees in one 1/60 s step is a respawn, not a turn
+    if (Math.abs(e.q0.dot(e.q1)) < 0.88) e.o.quaternion.copy(e.q1);
+    else e.o.quaternion.slerpQuaternions(e.q0, e.q1, a);
+  }
+  const pl = ctx.player;
+  if (pl && pl.state) {
+    // camera reads rx/rz (30_player.js) so it rides the SAME smoothed anchor
+    // as the mesh: vehicle group while riding, body group on foot (both are
+    // written absolutely per step, so x/z equals physics state exactly)
+    const g = (irpVeh && !pl.state.onFoot) ? irpVeh.o : pl.group;
+    pl.state.rx = g.position.x;
+    pl.state.rz = g.position.z;
+  }
+}
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
+  // dt >= 0 always: `now` may come from a different timebase than the previous
+  // call (test harnesses drive frame() with a fake clock that drifts against
+  // the real rAF clock). A backward jump made dt negative and `acc` negative,
+  // freezing substeps while irpApply(alpha<0) extrapolated meshes BACKWARDS --
+  // LOI #34: vehicle mesh 8-18 m from state for ~1 s after a bust/crash, with
+  // the camera anchor (rx/rz) smeared along and streaming storms behind it.
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
   if (!state.paused) {
+    irpSync();
+    irpAdopt();
     acc += dt;
     let n = 0;
-    while (acc >= H && n < 4) { step(H); acc -= H; n++; }
-    if (n === 4) acc = 0;
+    while (acc >= H && n < 4) {
+      irpSnapPrev();             // p0 = physics pose before this substep
+      step(H);
+      acc -= H; n++;
+    }
+    // was `if (n === 4) acc = 0` -- overload frames threw the whole leftover
+    // away (probe 2026-12-22: 250 ms hitches simulated 2.32 s of 3.50 s wall,
+    // ratio 0.662). Now the debt is capped at one step and repaid next frame.
+    if (acc > H) acc = H;
+    if (n > 0) irpSnapCur();
+    const alpha = Math.min(1, acc / H);
+    irpApply(alpha);
+    if (ctx.traffic && ctx.traffic.write) {
+      ctx.traffic.write(ctx.player ? ctx.player.state : null, alpha);
+    }
   }
   if (ctx.freeCam && ctx.freeCam.p && ctx.freeCam.l) { // cinematic override for shots/capture
     camera.position.set(ctx.freeCam.p[0], ctx.freeCam.p[1], ctx.freeCam.p[2]);
@@ -492,6 +711,7 @@ function frame(now) {
   for (const a of addons) if (a.frame) a.frame(dt);
   if (ctx.post && ctx.post.enabled) ctx.post.render();
   else renderer.render(scene, camera);
+  if (!state.paused) irpRestore();
 }
 requestAnimationFrame(frame);
 
@@ -524,4 +744,10 @@ window.__demoStep = (dt) => { // advance demo sim without rAF (capture mode)
   while (n-- > 0) step(H);
 };
 
-boot();
+// a boot() rejection (missing/corrupt core file, WebGL context failure) must
+// never leave a blank page: the loader shows the reason + a retry button
+boot().catch((e) => {
+  console.error('[main] boot failed:', e);
+  lfail('Không vào được game — ' + ((e && e.message) || 'lỗi không xác định') + '. Thử lại giúp bạn nhé.',
+    'The game failed to start — ' + ((e && e.message) || 'unknown error') + '. Please retry.');
+});

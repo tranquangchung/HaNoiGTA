@@ -1,10 +1,11 @@
-// help.js — controls / help overlay (F1 or the "?" button next to pause) and
-// first-run onboarding tips.
+// help.js — controls / help overlay (F1 or the "?" button next to pause).
 // Data-driven: the core controls from main.js are listed here; every addon
 // may add rows through an optional `help` array on its hook object (see the
 // contract in addons/index.js). Rows are collected each time the overlay opens,
 // so new addons show up without touching this file.
-const SEEN_KEY = 'hanoi36_help';
+import { noEmoji } from '../core/noemoji.js';
+// First-run onboarding tips moved to tips.js (Q1B mục 2): one hint at a time,
+// dismiss-on-do, 60s window — the old timer toasts here broke "one at a time".
 
 const CORE = [
   { key: 'W A S D / ↑ ↓ ← →', vi: 'Đi bộ / lái xe', en: 'Walk / drive' },
@@ -28,23 +29,8 @@ const CORE = [
   { key: 'F1', vi: 'Bảng điều khiển này', en: 'This help screen' },
 ];
 
-const TIPS = [
-  { id: 'move', at: 6, vi: 'Mẹo: W/A/S/D để lái, Shift để tăng tốc. Nhấn F1 xem toàn bộ phím.',
-    en: 'Tip: W/A/S/D to ride, Shift to boost. Press F1 for all controls.' },
-  { id: 'missions', at: 45, vi: 'Mẹo: Nhấn L để mở bảng nhiệm vụ và kiếm tiền.',
-    en: 'Tip: Press L to open the mission board and earn money.' },
-  { id: 'onfoot', at: 100, vi: 'Mẹo: E để xuống xe hoặc lên một chiếc xe gần đó.',
-    en: 'Tip: E to get off, or to hop onto a nearby vehicle.' },
-  { id: 'map', at: 170, vi: 'Mẹo: M mở bản đồ lớn · Esc → Cài đặt để chỉnh chuột, âm lượng.',
-    en: 'Tip: M opens the big map · Esc → Settings for mouse and volume.' },
-];
-
 export function create(ctx) {
   let ov = null, panel = null, wasPaused = false;
-  let seen = {};
-  try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {}; } catch { seen = {}; }
-  const saveSeen = () => { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch { /* private mode */ } };
-  let playT = 0;
   const lang = () => (ctx.hud && ctx.hud.lang === 'en' ? 'en' : 'vi');
 
   // the HUD's Resume button calls ctx.setPaused if present; main.js never
@@ -78,14 +64,16 @@ export function create(ctx) {
     const en = lang() === 'en';
     el('h2', null, panel, en ? 'Controls · Điều khiển' : 'Điều khiển · Controls');
     for (const g of collect()) {
-      el('h3', null, panel, en ? g.title[1] : g.title[0]);
+      // LOI #25: addon help titles/rows carry emoji (🆘🍺📸…) that render as tofu
+      // in headless QA fonts — strip at display time, kbd keys (arrows) untouched.
+      el('h3', null, panel, noEmoji(en ? g.title[1] : g.title[0]));
       const tb = el('table', null, panel);
       for (const r of g.rows) {
         const tr = el('tr', null, tb);
         const k = el('td', 'k', tr);
         el('kbd', null, k, r.key);
-        el('td', 'vi', tr, en ? (r.en || r.vi || '') : (r.vi || r.en || ''));
-        el('td', 'en', tr, en ? (r.vi || '') : (r.en || ''));
+        el('td', 'vi', tr, noEmoji(en ? (r.en || r.vi || '') : (r.vi || r.en || '')));
+        el('td', 'en', tr, noEmoji(en ? (r.vi || '') : (r.en || '')));
       }
     }
     const bar = el('div', 'bar', panel);
@@ -143,16 +131,6 @@ export function create(ctx) {
       if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return false;
       open();
       return true;
-    },
-    update(h) {
-      if (!ctx.state.started) return;
-      playT += h;
-      for (const t of TIPS) {
-        if (seen[t.id] || playT < t.at) continue;
-        seen[t.id] = 1; saveSeen();
-        if (ctx.hud && ctx.hud.toast) ctx.hud.toast(t.vi, t.en, '#9ad0ff');
-        break;                             // at most one tip per step
-      }
     },
   };
 }

@@ -176,7 +176,11 @@ export function create(ctx) {
   const stats = { spawned: 0, done: 0, failed: 0, timeout: 0, cancelled: 0 };
   let lastAttack = 0;
 
-  const missionBusy = () => !!(ctx.missions && ctx.missions.active) ||
+  // item 18 (story quiet): while a story mission is active no new street events spawn,
+  // and a running event freezes quietly (it is NOT cancelled — see update()).
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
+  const missionBusy = () => storyOn() ||
+    !!(ctx.missions && ctx.missions.active) ||
     !!(ctx.race && ctx.race.state && ctx.race.state.phase && ctx.race.state.phase !== 'idle');
   const busy = () => missionBusy() || ps.dead;
 
@@ -528,6 +532,10 @@ export function create(ctx) {
     if (walk.on && walk.rend) stepWalking(h);
 
     if (ev) {
+      // LOI #15: a running street event CANCELS when a story mission starts (Q3
+      // fix 1285f26c). An earlier freeze (return before this line) hid that path,
+      // kept e.t frozen and left physical obstacles (stalled cars) blocking story
+      // routes; missionBusy() already covers storyOn(), so no freeze is needed.
       if (missionBusy()) { end('cancel', 'Sự kiện đường phố bị hủy (đang làm nhiệm vụ)', 'Street event cancelled (mission running)'); return; }
       if (ps.dead) return;
       const e = ev;

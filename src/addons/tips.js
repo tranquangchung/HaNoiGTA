@@ -1,0 +1,137 @@
+// tips.js — onboarding (Q1B mục 2): 60 giây đầu dạy 4 phím nền tảng, mỗi lần
+// một gợi ý: W A S D đi lại · E lên/xuống xe · Q nói chuyện · M bản đồ.
+// Gợi ý biến mất khi người chơi bấm đúng phím (dismiss-on-do); nếu không bấm
+// thì tự tắt sau HOLD_S — đã thấy là không hiện lại (localStorage, có guard
+// cho private mode). Hết cửa sổ 60 giây mà chưa hiện tới đâu thì bỏ luôn,
+// không hiện lại. Không đè UI nhiệm vụ: khi story (intro/card/dlg/prompt/cue),
+// pause menu, help, bản đồ lớn hay shop đang mở thì gợi ý bị ẩn và đồng hồ
+// tạm dừng (playT chỉ chạy khi không có UI nào che).
+// help.js trước đây bắn 4 toast mẹo theo đồng hồ — đã bỏ; hệ gợi ý duy nhất
+// là module này để đúng luật "mỗi lần một gợi ý".
+const STORE = 'hanoi36_tips';
+const WINDOW_S = 60;   // cửa sổ onboarding: 60 giây chơi đầu
+const HOLD_S = 10;     // không bấm phím thì tự tắt sau 10s (vẫn tính là đã thấy)
+const GAP_S = 3;       // nghỉ giữa 2 gợi ý liên tiếp
+
+const HINTS = [
+  { id: 'move', at: 4,
+    codes: ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'],
+    vi: 'Nhấn W A S D để đi bộ · Shift chạy nhanh.',
+    en: 'Press W A S D to walk — Shift to run.' },
+  { id: 'ride', at: 16, codes: ['KeyE'],
+    vi: 'Đứng gần xe thì nhấn E để lên — nhấn E nữa để xuống.',
+    en: 'Stand near a vehicle and press E to ride — press E again to get off.' },
+  { id: 'talk', at: 28, codes: ['KeyQ'],
+    vi: 'Nhấn Q để nói chuyện với người phát nhiệm vụ truyện.',
+    en: 'Press Q to talk to a story mission giver.' },
+  { id: 'map', at: 40, codes: ['KeyM'],
+    vi: 'Nhấn M để mở bản đồ lớn.',
+    en: 'Press M to open the big map.' },
+];
+
+// UI đang mở = không được đè lên (đó là UI nhiệm vụ/menu, xem story.js :272-317
+// và 50_hud.js, 51_mmenu.js, help.js). che() = getComputedStyle vẫn chạy cho
+// phần tử absolute/fixed, khác offsetParent (null với position:fixed).
+const BUSY = ['st-intro', 'st-card', 'st-dlg', 'st-prompt', 'st-cue',
+  'mm-root', 'hp-ov', 'sh-bigmap'];
+
+const CSS = `#tp-tip{position:absolute;left:50%;bottom:210px;transform:translateX(-50%);z-index:25;display:none;pointer-events:none;
+background:rgba(10,16,32,.88);border:1px solid rgba(154,208,255,.55);border-radius:10px;padding:8px 14px;
+color:#eaf4ff;font:600 14px system-ui;max-width:min(440px,92vw);text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.45)}
+#tp-tip .en{opacity:.6;font-size:12px;margin-top:3px}
+@media (pointer:coarse){#tp-tip{bottom:330px}}`;
+
+export function create(ctx) {
+  let done = {};
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE) || '{}') || {};
+    if (raw && raw.done && typeof raw.done === 'object') done = raw.done;
+  } catch { done = {}; }
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ v: 1, done })); } catch { /* private mode */ } };
+  const allDone = () => HINTS.every((h) => done[h.id]);
+
+  let el = null;
+  // idx bỏ qua các hint đã done từ phiên trước (save một phần: không hiện lại)
+  let idx = 0; while (idx < HINTS.length && done[HINTS[idx].id]) idx++;
+  let playT = 0, showT = 0, busyT = 0, nextAt = idx < HINTS.length ? HINTS[idx].at : Infinity;
+  let cur = null;          // gợi ý đang chờ bấm phím (ẩn khi UI che, vẫn giữ cur)
+  let busy = false;        // cache kiểm tra UI, làm mới mỗi 0.2s
+
+  function ensureEl() {
+    if (el) return el;
+    const st = document.createElement('style'); st.textContent = CSS;
+    document.head.appendChild(st);
+    el = document.createElement('div'); el.id = 'tp-tip';
+    (document.getElementById('ui') || document.body).appendChild(el);
+    return el;
+  }
+  function uiBusy() {
+    if (ctx.state.paused || !ctx.state.started) return true;
+    for (const id of BUSY) {
+      const n = document.getElementById(id);
+      if (n && getComputedStyle(n).display !== 'none') return true;
+    }
+    return false;
+  }
+  function showTip(h) {
+    cur = h; showT = 0;
+    const node = ensureEl();
+    const en = ctx.hud && ctx.hud.lang === 'en';
+    node.textContent = '';
+    const a = document.createElement('div'); a.className = 'vi';
+    a.textContent = en ? (h.en || h.vi) : h.vi;
+    const b = document.createElement('div'); b.className = 'en';
+    b.textContent = en ? h.vi : (h.en || '');
+    node.appendChild(a); node.appendChild(b);
+    node.style.display = 'block';
+  }
+  function finish() {                    // đã thấy (bấm đúng phím hoặc hết giờ giữ)
+    if (!cur) return;
+    done[cur.id] = 1; save();
+    cur = null; showT = 0;
+    if (el) el.style.display = 'none';
+    // con trỏ = số hint đã complete liên tiếp từ đầu (bấm lộn thứ tự cũng tự nhảy)
+    let i = 0; while (i < HINTS.length && done[HINTS[i].id]) i++;
+    idx = i;
+    nextAt = playT + GAP_S;
+    if (allDone()) for (const h of HINTS) done[h.id] = 1;   // dọn key thừa
+  }
+  function expire() {                    // hết cửa sổ 60s: phần chưa hiện bỏ luôn
+    for (const h of HINTS) done[h.id] = 1;
+    save();
+    if (el) el.style.display = 'none';
+    cur = null;
+  }
+
+  return {
+    id: 'tips',
+    key(e) {
+      // không bao giờ nuốt phím — dismiss-on-do chỉ là tác dụng phụ
+      if (e.repeat || !cur || !ctx.state.started || ctx.state.paused) return false;
+      if (cur.codes.indexOf(e.code) >= 0) finish();
+      return false;
+    },
+    update(h) {
+      if (!ctx.state.started || allDone()) return;
+      busyT += h;
+      if (busyT >= 0.2) { busyT = 0; busy = uiBusy(); }
+      if (busy) {                        // UI nhiệm vụ/menu đang mở: ẩn + pause đồng hồ
+        if (el && cur) el.style.display = 'none';
+        return;
+      }
+      playT += h;
+      if (playT >= WINDOW_S) { expire(); return; }
+      if (cur) {
+        if (el) el.style.display = 'block';   // UI đóng lại: hiện tiếp
+        showT += h;
+        if (showT >= HOLD_S) finish();        // không bấm phím: tự tắt, không hiện lại
+        return;
+      }
+      if (idx < HINTS.length && playT >= Math.max(nextAt, HINTS[idx].at)) showTip(HINTS[idx]);
+    },
+    debug: {
+      get playT() { return playT; }, get cur() { return cur; },
+      get done() { return done; }, HINTS, STORE,
+    },
+  };
+}
