@@ -575,7 +575,9 @@ export function create(ctx) {
       else _v3.set(p.grp.position.x, p.grp.position.y, p.grp.position.z);
       const hd = (p.veh && p.veh.group) ? p.veh.group.rotation.y : 0;
       const rx = -Math.cos(hd), rz = Math.sin(hd);
-      if (vb && p.grp.parent === vb) vb.remove(p.grp);
+      // LOI #56: re-parent to the scene, not into nowhere — the pax must stay
+      // visible while walking off to the curb (GOPY C: "tới nơi xuống xe đi vào lề").
+      if (vb && p.grp.parent === vb) { vb.remove(p.grp); ctx.scene.add(p.grp); }
       p.body = null; p.veh = null;
       p.grp.position.set(_v3.x, gyAt(_v3.x, _v3.z), _v3.z);
       p.grp.rotation.set(0, Math.atan2(rx, rz), 0);          // quay ra phía lề bên phải
@@ -586,7 +588,8 @@ export function create(ctx) {
     };
     p.respawn = (rx2, rz2) => {                               // chainBreak: khách quay lại điểm đón
       if (p.gone) return;
-      if (p.body && p.grp.parent === p.body) p.body.remove(p.grp);
+      // LOI #56: same scene re-parent as alight() so a respawned pax is visible.
+      if (p.body && p.grp.parent === p.body) { p.body.remove(p.grp); ctx.scene.add(p.grp); }
       p.body = null; p.veh = null; p.after = null;
       p.st = 'wait'; p.t = 0; p.offT = 0; p.waveT = 0; p.waveK = 0;
       p.home = { x: rx2, z: rz2 };
