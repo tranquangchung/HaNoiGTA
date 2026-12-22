@@ -667,7 +667,13 @@ function irpApply(a) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
+  // dt >= 0 always: `now` may come from a different timebase than the previous
+  // call (test harnesses drive frame() with a fake clock that drifts against
+  // the real rAF clock). A backward jump made dt negative and `acc` negative,
+  // freezing substeps while irpApply(alpha<0) extrapolated meshes BACKWARDS --
+  // LOI #34: vehicle mesh 8-18 m from state for ~1 s after a bust/crash, with
+  // the camera anchor (rx/rz) smeared along and streaming storms behind it.
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
   if (!state.paused) {
     irpSync();
