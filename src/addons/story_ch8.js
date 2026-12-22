@@ -805,8 +805,8 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Giữ người xem bằng nước... thần kỳ? Được, thử xem tóc anh còn mọc không đã.' },
       ],
       objective: {
-        vi: 'Giữ thanh người xem trên 0% qua 5 sự kiện live — mỗi sự kiện chọn 1 câu trả lời; người xem tụt về 0 là thất bại. Vượt qua 5 sự kiện là xong.',
-        en: 'Keep the viewer bar above 0% through 5 live events — pick one answer each; viewers at 0% means fail. Clear all 5 events to win.',
+        vi: 'Giữ thanh người xem trên 0% qua 5 sự kiện live, mỗi sự kiện chọn 1 câu trả lời. Người xem tụt về 0 là thất bại; vượt qua 5 sự kiện là xong.',
+        en: 'Keep the viewer bar above 0% through 5 live events, picking one answer each. Viewers at 0% means fail; clear all 5 events to win.',
       },
       params: { events: 5, firstCd: 8, eventCd: 15, drain: 1.1, start: 55, max: 100 },
       success: [
@@ -833,11 +833,12 @@ export const CHAPTER = {
       intro: [
         { sp: 'Tùng Xích', vi: 'Hội Hàng Buồm rủ tôi đi "giải quyết" — cần người giữ mặt! Suốt đường live vẫn đang chạy đấy.' },
         { sp: 'Tùng Xích', vi: 'Em giữ mặt nghiêm, lái êm thôi — ga quá hoặc bẻ lái vội là thanh căng đầy, mà đầy thì toang.' },
+        { sp: 'Tùng Xích', vi: 'Thanh căng tăng khi chạy quá tốc độ hoặc bẻ lái vội, giảm khi đi êm. Dọc đường có 3 sự kiện chọn câu — nhớ giữ mặt nghiêm.' },
         { sp: 'Minh', vi: 'Giải quyết... cái gì vậy anh?' },
       ],
       objective: {
-        vi: 'Chở Tùng Xích tới Hàng Buồm (cột mốc) mà không được mất mặt: thanh căng 0–100% — tăng khi chạy quá tốc độ hoặc bẻ lái, giảm khi đi êm. Có 3 sự kiện chọn câu dọc đường; căng tới 100% là thất bại.',
-        en: 'Drive Tung Xich to Hang Bo without breaking: tension 0–100% — rises when speeding or jerking the steering, falls when smooth. 3 choice events en route; tension at 100% = fail.',
+        vi: 'Chở Tùng Xích tới Hàng Buồm (cột mốc) mà không được mất mặt. Thanh căng đầy 100% là thất bại.',
+        en: 'Drive Tung Xich to Hang Bo (beacon) without losing your face. Tension at 100% = fail.',
       },
       params: { goalR: 16, safeSpd: 11, spdK: 0.006, strK: 0.05, relax: 0.045, warnT: 0.7, gates: [0.25, 0.55, 0.85], nagCd: 5 },
       success: [
@@ -858,8 +859,8 @@ export const CHAPTER = {
       giver: {
         name: 'Đại ca Hàng Bạc', short: 'Đại ca',
         where: { vi: 'Hàng Bạc #5, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
-        objVi: 'Nói chuyện với Đại ca ở Hàng Bạc #5. Nhận việc là xong; từ chối thì anh ta hỏi lại — từ chối đủ 3 lần là mất cơ hội',
-        objEn: 'Talk to the Big Brother at Hang Bac #5. Accepting completes the mission; declining makes him ask again — three declines lose the chance',
+        objVi: 'Nói chuyện với Đại ca ở Hàng Bạc #5 — nhận việc là xong nhiệm vụ',
+        objEn: 'Talk to the Big Brother at Hang Bac #5 — accepting completes the mission',
       },
       intro: [
         { sp: 'Khách kính đen', vi: 'Ngồi đi. Lần trước em bo anh 500k — lần này anh mời em một việc: có người cần gặp, có đồ cần chở.' },
@@ -867,8 +868,8 @@ export const CHAPTER = {
         { sp: 'Minh', vi: '(Khách kính đen đẩy một phong bì qua mặt bàn — trên đó chỉ viết ba câu.)' },
       ],
       objective: {
-        vi: 'Nói chuyện với Đại ca ở #5 Hàng Bạc. Nhận việc là xong nhiệm vụ; từ chối thì Đại ca hỏi lại — từ chối đủ 3 lần là mất cơ hội (thất bại, thử lại được).',
-        en: 'Talk to the Big Brother at Hang Bac #5. Accepting completes the mission; declining makes him ask again — three declines lose the chance (fail, retryable).',
+        vi: 'Nói chuyện với Đại ca ở #5 Hàng Bạc. Nhận việc là xong nhiệm vụ; từ chối đủ 3 lần là mất cơ hội.',
+        en: 'Talk to the Big Brother at Hang Bac #5. Accepting completes the mission; three declines lose the chance.',
       },
       params: { maxDecline: 3, talkDelay: 1.2 },
       success: [
@@ -889,17 +890,18 @@ export const CHAPTER = {
       giver: {
         name: 'Đại ca Hàng Bạc', short: 'Đại ca',
         where: { vi: 'Hàng Bạc #5, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
-        objVi: 'Mượn con chó hay sủa của thằng đối thủ ở làng ven đô, chở nó chạy khỏi dân làng cầm dép và ra tới cổng làng — chó phải an toàn',
-        objEn: 'Borrow the rival\'s yappy dog in the fringe village, ride it out past sandal-wielding villagers and reach the village gate — the pup must stay safe',
+        objVi: 'Mượn con chó ở làng ven đô và chở nó ra cổng làng an toàn',
+        objEn: 'Borrow the dog in the fringe village and ride it out to the village gate safely',
       },
       intro: [
         { sp: 'Đại ca', vi: 'Thằng đối thủ có con chó sủa cả ngày. Đại ca muốn nó đi chơi một hôm — cho nó nếm mùi xe máy.' },
         { sp: 'Đại ca', vi: 'Nó ở con làng ven đô phía khu đô thị mới. Mượn chó thì dễ, nhưng dân làng ở đó cầm gậy cầm dép — xe về nguyên vẹn, chó về nguyên vẹn, đấy là nội quy.' },
+        { sp: 'Đại ca', vi: 'Mỗi lần dép suýt dính là cún hoảng một phen; đủ ba lần là hỏng việc thật đó — thất bại thì thử lại được.' },
         { sp: 'Minh', vi: 'Chó... biết đi xe máy chứ anh?' },
       ],
       objective: {
-        vi: 'Đạp xe tới làng ven đô mượn con chó (beacon xanh). Chở nó ra cổng làng mà không để dân làng dép đuổi kịp ba lần — mỗi lần suýt dính là cún hoảng; đủ ba lần là hỏng việc (thất bại, thử lại được).',
-        en: 'Ride to the fringe village and borrow the dog (green beacon). Carry it to the village gate without the villagers catching you three times — each near-miss panics the pup; three and the job is blown (fail, retryable).',
+        vi: 'Đạp xe tới làng ven đô mượn con chó, chở nó ra cổng làng an toàn. Để dân làng dép đuổi kịp ba lần là hỏng việc.',
+        en: 'Ride to the fringe village, borrow the dog and carry it to the village gate. Let the sandal-wielding villagers catch you three times and the job is blown.',
       },
       params: { goR: 22, gateD: 170, goalR: 12, villSpd: 8.5, nVill: 4, catchR: 3.2, cool: 6, maxMiss: 3, nagCd: 5, pushD: 22 },
       success: [
@@ -920,13 +922,15 @@ export const CHAPTER = {
       giver: {
         name: 'Đại ca Hàng Bạc', short: 'Đại ca',
         where: { vi: 'Hàng Bạc #5, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
-        objVi: 'Rải đinh 4 điểm dọc đường tới tiệm vá ông Ba, phi thẳng về điểm hẹn — rồi tự cán đúng sợi đinh của mình và dắt bộ xe tới tiệm vá',
-        objEn: 'Scatter nails at 4 spots on the way to Ong Ba\'s repair shop, ride straight back — then run over your own nail and walk the bike into the shop',
+        objVi: 'Rải đinh 4 điểm dọc đường, phi thẳng về điểm hẹn rồi dắt bộ xe tới tiệm vá',
+        objEn: 'Scatter nails at 4 spots, ride straight back, then walk the bike into the repair shop',
       },
       intro: [
         { sp: 'Đại ca', vi: 'Việc hôm nay: tiệm vá xe của thằng đối thủ, ở đầu con ngõ tối kia.' },
         { sp: 'Đại ca', vi: 'Rải đinh trước tiệm nó, rồi biến mất. Rải xong thì đi thẳng — đừng dừng lại.' },
         { sp: 'Minh', vi: 'Sao anh lại bảo đừng dừng lại ạ?' },
+        { sp: 'Đại ca', vi: 'Điểm rải là beacon vàng; rải xong mố cuối thì đi thẳng, đừng dừng lại cũng đừng quay lại.' },
+        { sp: 'Đại ca', vi: 'Còn đầu ngõ... tự nhiên xe xẹp là chuyện của mình rồi, dắt bộ vào tiệm ông Ba vá "giá đặc biệt" nhé.' },
       ],
       objective: {
         vi: 'Rải đinh ở 4 điểm dọc đường tới tiệm vá ông Ba (beacon vàng), rải xong phi thẳng về điểm hẹn — đừng dừng lại. Đến đầu ngõ tự nhiên cán đúng sợi đinh mình rải; xe xẹp thì xuống dắt bộ tới tiệm vá, để ông Ba vá "giá đặc biệt".',

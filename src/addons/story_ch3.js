@@ -905,11 +905,12 @@ export const CHAPTER = {
       intro: [
         { sp: 'Anh khách', vi: '8h30 họp! Chạy nhanh giúp anh với — trễ họp là anh bị sếp gọi lên phòng làm việc đầu tiên.' },
         { sp: 'Anh khách', vi: 'Đường nào vắng thì đi, anh bo thêm. Trễ một tiếng là bay mất cái thưởng quý đó.' },
+        { sp: 'Anh khách', vi: 'À, nhớ giùm tôi: đứng yên lâu hay va chạm là tôi hoảng ngay; đi trơn tru thì tôi hết hoảng, bo cũng dày hơn.' },
         { sp: 'Minh', vi: 'Dạ. Anh ngồi vững — chỗ này là "vắng" nhất thành phố rồi.' },
       ],
       objective: {
-        vi: 'Chở khách tới công ty trước 8h30. Khách hoảng khi xe đứng yên hoặc va chạm, hết hoảng khi đi trơn tru — mức hoảng loạn quyết định tiền bo.',
-        en: 'Get the client to the office before 8:30. He panics when you stand still or crash, calms when you ride smooth — his panic decides your tip.',
+        vi: 'Chở khách tới công ty trước 8h30. Đi trơn tru để khách hết hoảng — mức hoảng của khách quyết định tiền bo.',
+        en: 'Get the client to the office before 8:30. Ride smooth so he calms down — his panic decides your tip.',
       },
       params: {
         time: 150, destR: 26, arriveSpeed: 14,
@@ -944,11 +945,12 @@ export const CHAPTER = {
       intro: [
         { sp: 'Anh shipper', vi: 'Xe em chết máy giữa đoạn ngập rồi... Bao bún chả tới là hết giờ.' },
         { sp: 'Anh shipper', vi: 'Đoạn này ngày nào em cũng lội, nhưng anh nhớ: nước sâu, ga nhẹ thôi — ga mạnh là tạo sóng, ướt cả hàng phở bên đường.' },
+        { sp: 'Anh shipper', vi: 'Còn nhớ luật chứ: chạy phố song song lách qua là không tính, mốc chia đều trong làn nước; sai 3 lần là toi.' },
         { sp: 'Minh', vi: 'Chạy chậm mà chắc. Bao hàng để anh.' },
       ],
       objective: {
-        vi: 'Lội hết đoạn ngập một mạch: phải băng qua cả 3 mốc chia đều trong làn nước — chạy phố song song lách qua là không tính. Giữ tốc độ trong dải cho phép — nhả ga quá thì chết máy, ga quá thì tạo sóng. Sai 3 lần là toi.',
-        en: 'Ride the flooded stretch in one go: cross all 3 evenly spaced checkpoints in the water lane — skipping along the parallel street does not count. Keep the speed in the band — too slow stalls, too fast makes waves. 3 mistakes and you are done.',
+        vi: 'Lội hết đoạn ngập một mạch, băng qua cả 3 mốc chia đều trong làn nước. Giữ tốc độ trong dải cho phép — sai 3 lần là toi.',
+        en: 'Ride the flooded stretch in one go, crossing all 3 evenly spaced marks in the water lane. Keep the speed in the band — 3 mistakes and you are done.',
       },
       params: {
         minSpd: 1.8, maxSpd: 9.5, stallHold: 0.9, waveHold: 0.45, strikes: 3, cpN: 3,
@@ -984,11 +986,12 @@ export const CHAPTER = {
       intro: [
         { sp: 'Tùng Bốc Đầu', vi: 'Bốc Đầu tao thách đây: chạy hết tuyến phố cổ này theo sóng xanh — gặp đèn xanh mới bấm ga, không dừng giữa chừng, không xuống xe, không vượt đèn đỏ.' },
         { sp: 'Tùng Bốc Đầu', vi: 'Làm được thì tao công nhận mày là tay lái cứng. Không làm được thì bao cafe cả tuần.' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Luật rõ: đã lăn bánh là không dừng hẳn quá một giây ở bất cứ đâu, hết giờ cũng thua. Canh tốc độ để gặp xanh mà chạy.' },
         { sp: 'Minh', vi: 'Cafe để tao trả. Nhưng tuyến này tao chạy đúng luật từ đầu tới cuối.' },
       ],
       objective: {
-        vi: 'Chạy một mạch từ đầu tới cuối tuyến theo sóng xanh: đã lăn bánh là không dừng hẳn quá một giây ở bất cứ đâu và không được xuống xe. Dừng là thua, xuống xe là thua, vượt đèn đỏ là thua, hết giờ cũng thua — muốn gặp xanh thì canh tốc độ mà chạy.',
-        en: 'Ride the whole route on the green wave: once rolling, never come to a full stop for more than a second anywhere, and never get off the bike. Stopping loses, dismounting loses, running a red loses, running out of time also loses — slow down and time it to catch the green.',
+        vi: 'Chạy một mạch từ đầu tới cuối tuyến theo sóng xanh: không dừng, không xuống xe, không vượt đèn đỏ.',
+        en: 'Ride the whole route on the green wave: no stopping, no dismounting, no running reds.',
       },
       params: { time: 300, stopSpd: 0.5, stopHold: 1.0, laneTol: 20, checkR: 8 },
       success: [
@@ -1055,11 +1058,12 @@ export const CHAPTER = {
       intro: [
         { sp: 'Cô ấy', vi: '"Đi một vòng hồ thôi nhé. Trên đường nói chuyện — anh mà kể chuyện hay thì hết vòng này em chưa muốn về đâu."' },
         { sp: 'Cô ấy', vi: '"Mà nhớ mua giúp em 2 cây kem nhé — giữa vòng hồ có xe kem đấy."' },
+        { sp: 'Cô ấy', vi: '"Không có thời hạn gì đâu, cứ chạy chậm mà trò chuyện. Nhưng chủ đề hay thì thanh tình cảm mới lên nhé."' },
         { sp: 'Minh', vi: '"Được. Một vòng hồ, hai cây kem, và... anh sẽ cố kể chuyện hay."' },
       ],
       objective: {
-        vi: 'Chở cô ấy một vòng hồ Gươm: trả lời chủ đề hay để giữ thanh tình cảm (về 0 là chia tay), ghé 2 xe kem giữa vòng. Không có thời hạn — cứ chạy chậm mà trò chuyện.',
-        en: 'Ride her around Hoan Kiem lake: answer topics well to keep the affection bar up (hit 0 and it is a breakup), stop by both ice-cream carts on the loop. No time limit — cruise and talk.',
+        vi: 'Chở cô ấy một vòng hồ Gươm, ghé 2 xe kem giữa vòng. Trả lời chủ đề hay để giữ thanh tình cảm — về 0 là chia tay.',
+        en: 'Ride her around Hoan Kiem lake and stop by both ice-cream carts. Answer topics well to keep the affection bar up — hit 0 and it is a breakup.',
       },
       // SUA mục 6: kem có giá (2 cây/điểm, giá nhỏ) — trừ ví khi mua, hết tiền
       // thì bỏ qua, không bao giờ để ví âm
