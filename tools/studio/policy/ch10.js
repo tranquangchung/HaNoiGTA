@@ -77,15 +77,26 @@ pol.ch10_cheer = (c, o) => {
   P.drive({ x: st.tx, z: st.tz }, 6, 2);
 };
 
-// m50 chase — ride the checkpoint run staying on route, then stop inside the
-// bridge deck zone when the phase turns 'raise'. BAD flees off corridor and
-// drains the clock (3x off-route).
+// m50 chase — ride the checkpoint run staying on route. On the last cp the
+// phase turns 'raise': creep fully inside the deck zone (x >= 995, contact can
+// land at x ~ 990) then HARD stop — the win needs speed < 0.6 held 2.5 s, but
+// drive()'s v-curve keeps a scooter circling at 1-3 m/s near its target, so
+// raise needs manual braking (KeyS/Space) and a full release once stopped.
+// Coast past x 1325 is an instant lawFail, hence the slow final approach.
+// BAD is checked first (flees even in raise: hold never fills, clock drains,
+// 3x off-route — BAD can never win).
 pol.ch10_chase = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
-  if (st.phase === 'raise') { P.drive(st.cps[st.cps.length - 1], 4, 1); return; }
   if (o.bad) { P.drive(farNode(st.cps), 10, 3); return; }
+  if (st.phase === 'raise') {
+    const p = P.pos();
+    if (p.x < 1002) { P.drive({ x: 1008, z: -160 }, 5, 1); return; } // creep into the deck
+    if (p.s > 0.3) { P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('KeyA', 0); P.hold('KeyD', 0); P.hold('Space', p.s > 2); return; }
+    P.relAll();
+    return;
+  }
   if (st.i >= st.cps.length) return;
-  P.drive(st.cps[st.i], 13, 2);
+  P.drive(st.cps[st.i], st.i === st.cps.length - 1 ? 7 : 13, 2);
 };
 })();
