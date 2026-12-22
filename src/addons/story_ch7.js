@@ -782,6 +782,7 @@ function alleyProp(K) {
 function initEscape(st, def, spot, K) {
   const P = def.params;
   st.miss = 0; st.talking = false;
+  st.spd = 0; st.lpx = null; st.lpz = null;
   st.spotCool = P.spotCool; st.lightsT = 0; st.lightsCd = 0; st.nagCd = 0;
   st.ax = spot.x; st.az = spot.z;
   const g0 = K.resolveSpot(def.goalSpot);
@@ -887,6 +888,12 @@ function tickEscape(h, st, def, K) {
   if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
   st.spotCool -= h; st.lightsT -= h; st.lightsCd -= h;
   const px = K.px(), pz = K.pz();
+  // Tốc độ xe làm mượt: rú ga quá P.spotSpd thì trạm tuần để ý từ xa hơn —
+  // chạy rùa gre thì cone NAN hẹp vẫn lẩn được, còn xe bốc thì bị nhìn cả góc rộng lẫn tầm gần.
+  const spNow = Math.hypot(px - (st.lpx == null ? px : st.lpx), pz - (st.lpz == null ? pz : st.lpz)) / Math.max(h, 1e-6);
+  st.spd = st.spd == null ? spNow : st.spd * 0.85 + spNow * 0.15;
+  st.lpx = px; st.lpz = pz;
+  const hot = st.spd > P.spotSpd;
   // Xe tuần chạy qua lại quanh trạm (theo hành lang start -> goal).
   for (const p of st.pats) {
     p.s += p.dir * P.patrolSpd * h;
@@ -900,17 +907,31 @@ function tickEscape(h, st, def, K) {
   }
   // Bị xe tuần nhìn thấy? (cone NAN + tường ngõ che + đèn tắt thì lẩn được)
   if (st.spotCool <= 0 && st.lightsT <= 0 && !st.talking) {
+    const vR = hot ? P.visionR + P.spotR : P.visionR;
+    const vH = hot ? P.visionHalf + P.spotHalf : P.visionHalf;
     for (const p of st.pats) {
       const dx = px - p.x, dz = pz - p.z;
       const d = Math.hypot(dx, dz);
-      if (d >= P.visionR) continue;
+      // Xe rú ga, trạm tuần sát bên: bị thấy từ mọi hướng (quá gần để lẩn).
+      if (hot && d < P.spotRing) { escapeEncounter(K, st, def); return; }
+      if (d >= vR) continue;
       const dot = (dx * Math.sin(p.h) + dz * Math.cos(p.h)) / (d || 1e-6);
-      if (Math.acos(K.clamp(dot, -1, 1)) >= P.visionHalf) continue;
+      if (Math.acos(K.clamp(dot, -1, 1)) >= vH) continue;
       let hidden = false;
       for (const b of st.blocks) {
         if (segBlk(p.x, p.z, px, pz, [b])) { hidden = true; break; }
       }
       if (!hidden) { escapeEncounter(K, st, def); return; }
+    }
+  }
+  // Đài radio: xe rú ga quá nhanh thì trạm tuần đọc biển số là chặn đầu —
+  // đường bộ quanh co lệch khỏi hành lang thẳng, cone nhìn không với tới hết.
+  if (hot) {
+    st.radarT = (st.radarT == null ? P.radarFirst : st.radarT) - h;
+    if (st.radarT <= 0 && st.spotCool <= 0 && st.lightsT <= 0 && !st.talking) {
+      st.radarT = P.radarT;
+      escapeEncounter(K, st, def);
+      return;
     }
   }
   // Tới Phố Cổ là xong. Đi bộ giữa đường thì nhắc (nhiệm vụ là phi xe về).
@@ -1178,11 +1199,12 @@ export const CHAPTER = {
         { sp: 'Tùng', vi: 'Đúng bài đó. Về tới Phố Cổ thì nhớ tin cho tao — giải mai bắt đầu sớm lắm.' },
       ],
       objective: {
-        vi: 'Phi xe từ Hồ Tây về Phố Cổ (cột mốc xanh) mà không bị anh Phong nhìn thấy. Xe tuần có tầm nhìn hình NAN — bức tường ngõ che được tầm nhìn, đèn pha thì tắt được khi bị bắt gặp (có hồi nhiệt). Bị nhìn thẳng là phải chọn câu: tắt đèn (khi đèn chưa hết hồi) hoặc lẹm vào gần ngõ là thoát, chọn câu khác là bị ghi sổ — 3 lần ghi sổ là nhiệm vụ thất bại.',
-        en: 'Ride from West Lake to the Old Quarter (green beacon) without being seen by anh Phong. Patrol cars have vision cones — alley walls block their sight, and when caught you can kill your headlight (it has a cooldown). Caught head-on you must pick an answer: lights off (when off cooldown) or diving into a nearby alley gets you clear; picking anything else is logged — 3 logs = mission failed.',
+        vi: 'Phi xe từ Hồ Tây về Phố Cổ (cột mốc xanh) mà không bị anh Phong nhìn thấy. Xe tuần có tầm nhìn hình NAN — bức tường ngõ che được tầm nhìn, đèn pha thì tắt được khi bị bắt gặp (có hồi nhiệt). Bị nhìn thẳng là phải chọn câu: tắt đèn (khi đèn chưa hết hồi) hoặc lẹm vào gần ngõ là thoát, chọn câu khác là bị ghi sổ — 3 lần ghi sổ là nhiệm vụ thất bại. Chú ý: rú ga quá ~54 km/h thì trạm tuần để ý từ xa và từ mọi hướng — muốn lẩn thì chạy vừa phải.',
+        en: 'Ride from West Lake to the Old Quarter (green beacon) without being seen by anh Phong. Patrol cars have vision cones — alley walls block their sight, and when caught you can kill your headlight (it has a cooldown). Caught head-on you must pick an answer: lights off (when off cooldown) or diving into a nearby alley gets you clear; picking anything else is logged — 3 logs = mission failed. Careful: screaming past ~54 km/h makes the patrols notice you from far away and from every angle — ride at a sane speed to slip through.',
       },
       params: {
         visionR: 22, visionHalf: 0.62, patrolSpd: 7.5, span: 80, nPatrols: 3,
+        spotSpd: 15, spotR: 16, spotHalf: 0.5, spotRing: 14, radarFirst: 6, radarT: 12,
         nBlocks: 6, latB: 15, latP: 13, blockR: 5, alleyR: 3, maxMiss: 3,
         goalR: 14, nagD: 120, lightsT: 8, lightsCd: 16, spotCool: 5,
       },
