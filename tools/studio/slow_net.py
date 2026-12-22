@@ -36,7 +36,7 @@ TMO = float(os.environ.get('TIMEOUT', '150'))
 RATE_522 = float(os.environ.get('RATE_522', '0.02'))
 RATE_HANG = float(os.environ.get('RATE_HANG', '0.01'))
 DELAY = 0.2          # LOI #39(e): 200 ms per file
-HOLD = 6.0           # hang injection: hold then abort (retryable)
+HOLD = float(os.environ.get('SLOWNET_HOLD', '6.0'))   # hang injection: hold then abort (retryable); SLOWNET_HOLD overrides for long-hang stress runs
 
 
 class Inj(http.server.SimpleHTTPRequestHandler):
@@ -192,6 +192,12 @@ async def one_run(i):
                         why = 'loader fail screen: ' + str(e)[:200]
                         break
                     await asyncio.sleep(1.0)
+                if ok:
+                    # Q1C: missions became a core module — ready implies GH.missions
+                    mv = await g.js('!!(window.GH && window.GH.missions)')
+                    if mv is not True:
+                        ok = False
+                        why = 'GH.missions missing after ready'
                 if not ok and not why:
                     why = 'timeout %gs waiting window.ready' % TMO
                     h = await g.js('location.href + " | " + document.readyState')
@@ -232,6 +238,12 @@ async def main():
         ok, why, ready_s, _x, log, clogs = await one_run(i)
         kinds, retried, uniq = stats(log)
         retry_warns = [l for l in clogs if 'retry' in l or 'thử lại' in l]
+        # Q1C: a 'module missing' warn means mod() exhausted all retries — the
+        # run must fail even if window.ready became true (degraded core).
+        miss = [l for l in clogs if 'module missing' in l]
+        if ok and miss:
+            ok = False
+            why = 'module missing despite ready: ' + miss[0][:120]
         if ok:
             npass += 1
         tot_retried += len(retried)
