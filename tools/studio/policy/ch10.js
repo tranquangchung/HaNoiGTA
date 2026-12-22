@@ -69,6 +69,15 @@ pol.ch10_team = (c, o) => {
 // yield 8 s -> 3.5 s, stuck-vehicle hatch 7 s -> 4 s, cp approach cap 5 -> 6,
 // TEL throttle 1.5 -> 1.0 s + distance-to-cp on the line. Base stays 8.5:
 // the next run uses a 400-line trace buffer to measure where the clock goes.
+// Iteration 11 (rear-block): iteration 10's run died at the SPAWN, 9 s in,
+// IMP v2.2 - the rear probe had logged a car there at s0.0; the player then
+// accelerated toward cp0 and a car caught up from behind-left (oblique ~51 deg,
+// vn = the PLAYER's own normal velocity, so any rear touch at s > 1 busts -
+// R6 died the same way, v3.2 @-429,120 9 s). A stopped rider takes free <=1.0
+// nudges: hold at 0 while slow (< 5 m/s) with a car within ~8 m behind, until
+// it passes (repel + lateral steer slip past) or 4 s burn - a queued car must
+// not eat the clock. Cruise 8.5 is untouched: iteration 9's clean 240 s had no
+// rear busts, the passing geometry works there.
 // Iteration 9 ramp limiter: the cap falls instantly but rises at only
 // 2.5 m/s per second - iteration 8 went 5 -> 10.1 in 3 s right after a
 // stop-release and met a car 5 m ahead; a ramp keeps a released gap from
@@ -77,7 +86,7 @@ pol.ch10_team = (c, o) => {
 // fatal impact ends the run inside its own step, before the next policy tick —
 // so GH.state.impact is also read from a chained hud.toast hook: the mission's
 // fail toast fires in the same tick that wrote the impact. BAD guns it at 26.
-let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99], m47a0 = -1, m47c0 = -1, m47cap = -1, m47tel = -99;
+let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99], m47a0 = -1, m47c0 = -1, m47cap = -1, m47tel = -99, m47r0 = -1;
 const m47log = () => {
   const im = GH.state && GH.state.impact;
   if (im && im !== m47imp) {
@@ -138,6 +147,14 @@ pol.ch10_lawful = (c, o) => {
       } else m47a0 = -1;
     } else m47a0 = -1;
     if (tr.probe(p.x - fx * 15, p.z - fz * 15, 1).nearest < 7) crawl('rear');
+    // Rear-block: a car closing from behind rams a bust at any player speed
+    // > 1.0 (vn is the player's own normal velocity); stopped = free. Hold at
+    // 0 while slow with a car ~8 m behind, at most 4 s (queued-car timeout).
+    const rearD = tr.probe(p.x - fx * 10, p.z - fz * 10, 4).nearest;
+    if (rearD < 8 && p.s < 5) {
+      if (m47r0 < 0) m47r0 = P.simT || 0;
+      if ((P.simT || 0) - m47r0 < 4) { max = 0; crawl('rear-block'); }
+    } else m47r0 = -1;
   }
   const ndS = Math.min(nd(p.x + rx * 8, p.z + rz * 8, 5), nd(p.x - rx * 8, p.z - rz * 8, 5),
     nd(p.x + rx * 16, p.z + rz * 16, 6), nd(p.x - rx * 16, p.z - rz * 16, 6));
