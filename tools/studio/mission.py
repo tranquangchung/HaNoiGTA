@@ -13,7 +13,7 @@ async def run(g):
     # start ~60 m along the road from the giver, then ride there like a player
     print(MID,'giver',gp['giver'],gp['giverPos'])
     await g.js("(()=>{const q=GH.story.debug.info().giverPos,R=GH.city.roads,n=R.nodes.filter(n=>{const d=Math.hypot(n.x-q.x,n.z-q.z);return d>45&&d<140}).sort((a,b)=>Math.hypot(a.x-q.x,a.z-q.z)-Math.hypot(b.x-q.x,b.z-q.z))[0];const v=GH.player.state.vehicle;v.state.x=n.x;v.state.z=n.z;v.state.speed=0;v.state.vx=v.state.vz=0;GH.player.state.x=n.x;GH.player.state.z=n.z;})()")
-    await g.js("window.O={id:'%s',T:900,wallMs:9000,max:%s,foot:%s,bad:%s}"%(MID,mx,'true' if MID in('ch4m20',) else 'false','true' if os.environ.get('BAD') else 'false'))
+    await g.js("window.O={id:'%s',T:900,wallMs:9000,max:%s,foot:%s,bad:%s,chunk:%s}"%(MID,mx,'true' if MID in('ch4m20',) else 'false','true' if os.environ.get('BAD') else 'false',os.environ.get('CHUNK','0')))
     ph=''; k=0; t0=time.time(); r='{}'
     while time.time()-t0 < float(os.environ.get('WALL','70')):
         r=await g.js("JSON.stringify(Object.assign(PILOT.play(O),{pos:PILOT.pos(),b:PILOT.beacons().length,rev:PILOT.st.crashes,hp:GH.player.state.health|0,money:GH.player.state.money,phase:GH.story.debug.info().phase,cur:GH.story.debug.info().cur,st:GH.story.debug.state(),hud:(document.querySelector('#st-panel')||{}).innerText}))")
