@@ -301,12 +301,12 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const ns2 = mod.SPOTS.nghelo(W0d.city, W0d.LAYOUT);
   ok(ns2.x === 510 && ns2.z === -270, 'SPOTS.nghelo uu tien city.pois.oqCenter');
   const ls = mod.SPOTS.lodat(W0.city, W0.LAYOUT);
-  ok(ls.x === 720 && ls.z === 780 && ls.name === 'lô đất ven đô',
-    'SPOTS.lodat = pois/LAYOUT.modern(690,700) lech (30,+80)');
+  ok(ls.x === 780 && ls.z === 700 && ls.name === 'lô đất ven đô',
+    'SPOTS.lodat = pois/LAYOUT.modern(690,700) lech (90,0)');
   const W0e = makeWorld();
   W0e.city.pois.modern = { x: 700, z: 800 };
   const ls2 = mod.SPOTS.lodat(W0e.city, W0e.LAYOUT);
-  ok(ls2.x === 730 && ls2.z === 880, 'SPOTS.lodat uu tien city.pois.modern hon LAYOUT');
+  ok(ls2.x === 790 && ls2.z === 800, 'SPOTS.lodat uu tien city.pois.modern hon LAYOUT');
 }
 
 // ==================================================================
@@ -694,17 +694,17 @@ section('5. mission 45 — Mất trắng: WIN cứu QUAN (save ch9.saved=quan)')
   const st = begin(W, 'ch9_ruin', spot);
   const P = W.def.params;
   ok(P.time === 120 && P.reachR === 6 && P.sep === 40 && P.pondR === 24, 'params time/reachR/sep/pondR');
-  ok(spot.x === 720 && spot.z === 780, 'spot lodat = (720,780)');
+  ok(spot.x === 780 && spot.z === 700, 'spot lodat = (780,700)');
   ok(st.time === 120 && st.signTold === false && st.mine.length === 2, 'init: timer 120 + ao ca & quan trong st.mine');
   ok(st.targets.length === 3 && st.targets.map((t) => t.kind).join(',') === 'quan,xe,lan', '3 diem cuu: quan, xe, lan');
-  ok(st.lot.x === 720 && st.lot.z === 780, 'ao ca dung tai spot gap Béo');
+  ok(st.lot.x === 780 && st.lot.z === 700, 'ao ca dung tai spot gap Béo');
   const pts = [spot, ...st.targets];
   let minSep = Infinity;
   for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
     minSep = Math.min(minSep, Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z));
   }
   ok(minSep >= 40, 'cac diem euong nhau >= 40m (thuc te ' + minSep.toFixed(1) + ')');
-  for (const t of st.targets) ok(Math.hypot(t.x - 720, t.z - 780) > 30, 'diem cuu ' + t.kind + ' nam ngoai ao ca');
+  for (const t of st.targets) ok(Math.hypot(t.x - 780, t.z - 700) > 30, 'diem cuu ' + t.kind + ' nam ngoai ao ca');
   ok(W.props.length === 4, 'NPC Beo + chu quan + Lan + xe (geometry moi => K.addProp)');
   ok(W.beacons.length === 3 && W.beacons.every((b) => b.color === W.KIT.uiGold), '3 beacon vang tai 3 diem cuu');
   ok(hasToast(W, 'MỘT CÁI AO CÁ'), 'init toast: lo dat la ao ca + 3 beacon vang');

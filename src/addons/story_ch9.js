@@ -508,9 +508,12 @@ export const SPOTS = {
   // Quán hẻm nơi Tùng Xích gọi điện — tây nam phố cổ (pois.oqCenter {x:599,z:-339}),
   // quán nằm sâu hơn ~34 m so với điểm gặp của Lan.
   nghelo: areaSpot('oqCenter', -80, 60, 'quán hẻm', { x: 599, z: -339 }),
-  // Lô đất "view hồ" hóa ra là ao cá — rìa đông bắc khu đô thị mới
-  // (pois.modern {x:690,z:700}), trong dải đất san lấp, cách lõi ~85 m.
-  lodat: areaSpot('modern', 30, 80, 'lô đất ven đô', { x: 690, z: 700 }),
+  // Lô đất "view hồ" hóa ra là ao cá — rìa đông khu đô thị mới
+  // (pois.modern {x:690,z:700}), trong dải đất san lấp, cách lõi ~90 m.
+  // Offset (90,0) rơi ĐÚNG nút đường trống (780,700); offset cũ (30,80) snap về
+  // nút (780,760) nằm TRONG collider tòa nhà (probe bản đồ thật) — điểm meet
+  // phải đứng trên đường trống.
+  lodat: areaSpot('modern', 90, 0, 'lô đất ven đô', { x: 690, z: 700 }),
 };
 
 // Lời thoại thành công của nhiệm vụ 45, theo thứ đã cứu được
