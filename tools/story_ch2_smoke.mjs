@@ -96,8 +96,9 @@ try {
   const { create } = await import(pathToFileURL(path.join(tmp, 'story.mjs')).href);
   const ctx = makeCtx();
   const { CHAPTERS } = await import(pathToFileURL(path.join(tmp, 'story_data.mjs')).href);
-  const def_askers = (id) => CHAPTERS.reduce((acc, ch) => acc.concat(ch.missions), [])
-    .find((m) => m.id === id).askers.length;
+  const mdef = (id) => CHAPTERS.reduce((acc, ch) => acc.concat(ch.missions), [])
+    .find((m) => m.id === id);
+  const def_askers = (id) => mdef(id).askers.length;
   const api = create(ctx);
   assert.ok(api, 'create(ctx) phải trả về api');
   api.start();
@@ -281,6 +282,77 @@ try {
     assert.ok(lastChairs <= 1, 'ghế phải tụt dần (lượt cuối còn ' + lastChairs + ')');
     assert.ok(ctx.scene.removes.length >= 4, 'các ghế bị dropProp khỏi scene (' + ctx.scene.removes.length + ')');
     assert.ok(toastCount('Trả lời tệ — mất 1 ghế! Còn 3 ghế.') > 0, 'phải toast báo mất ghế');
+    api.debug.reset();
+  });
+
+  // ================= m8 Trật tự đô thị! (ch2_tratttu) =================
+
+  const M8_ROWS = mdef('ch2m8').params.offs.map((o) => ({ x: HANG_BO.x + o[0], z: HANG_BO.z + o[1] }));
+
+  test('m8 init: 3 hàng bàn ghế (15 prop) + beacon, timeLeft=60, hold=0', () => {
+    api.debug.reset();
+    ctx.scene.adds.length = 0;
+    onFootAt(HANG_BO.x, HANG_BO.z);
+    assert.strictEqual(api.debug.start('ch2m8'), true);
+    const st8 = api.debug.state();
+    assert.strictEqual(st8.timeLeft, 60);
+    assert.strictEqual(st8.row, 0);
+    assert.strictEqual(st8.hold, 0);
+    // mỗi hàng: 1 Group bàn + 4 ghế = 5 prop; 3 hàng + 1 beacon = 16
+    assert.strictEqual(ctx.scene.adds.length, 16, 'đúng 16 obj (' + ctx.scene.adds.length + ')');
+  });
+
+  test('m8 dừng yên ở mỗi hàng đủ holdNeed → dọn cả 3 hàng → thắng +50000đ, done có ch2m8', () => {
+    api.debug.reset();
+    ctx.player.state.money = 0;
+    ctx.scene.removes.length = 0;
+    assert.strictEqual(api.debug.start('ch2m8'), true);
+    let guard = 0;
+    while (info().phase === 'active' && guard < 400) {
+      const s = api.debug.state();
+      if (!s) break;
+      onFootAt(M8_ROWS[s.row].x, M8_ROWS[s.row].z); // dừng yên tại hàng hiện tại
+      api.update(0.05);
+      guard++;
+    }
+    assert.ok(guard < 400, 'phải dọn xong 3 hàng trong 400 tick');
+    assert.strictEqual(info().phase, 'post', 'cả 3 hàng → succeed');
+    assert.strictEqual(ctx.player.state.money, 50000, 'def.reward = 50000');
+    assert.ok(ctx.scene.removes.length >= 15, '15 prop bàn ghế bị dropProp (' + ctx.scene.removes.length + ')');
+    finishPost();
+    assert.ok(info().done.indexOf('ch2m8') >= 0);
+    assert.strictEqual(info().phase, 'idle');
+  });
+
+  test('m8 chạy nhanh qua hàng (speed > speedCap) → hold tụt về 0, không hàng nào xong', () => {
+    api.debug.reset();
+    assert.strictEqual(api.debug.start('ch2m8'), true);
+    onFootAt(M8_ROWS[0].x, M8_ROWS[0].z);
+    for (let i = 0; i < 30; i++) api.update(0.05); // đứng yên → hold = 1.5
+    assert.ok(Math.abs(api.debug.state().hold - 1.5) < 0.02, 'hold đã tích lũy 1.5s');
+    // bật xe, lao qua với tốc độ 6 m/s > speedCap 2.5 → hold phải tụt về 0
+    rideTo(M8_ROWS[0].x, M8_ROWS[0].z);
+    ctx.player.state.vehicle.state.speed = 6;
+    for (let i = 0; i < 40; i++) api.update(0.05);
+    const s = api.debug.state();
+    assert.strictEqual(s.hold, 0, 'hold tụt về 0 khi thông tốc độ');
+    assert.strictEqual(s.row, 0, 'không hàng nào được dọn');
+    assert.ok(s.timeLeft < 57, 'đồng hồ vẫn chạy (' + s.timeLeft + ')');
+    api.debug.reset();
+  });
+
+  test('m8 hết giờ (không dọn) → fail, không vào done, game không kẹt', () => {
+    api.debug.reset();
+    onFootAt(506, -60); // đứng xa mọi hàng
+    assert.strictEqual(api.debug.start('ch2m8'), true);
+    let guard = 0;
+    while (info().phase === 'active' && guard < 1400) { api.update(0.05); guard++; }
+    assert.ok(guard < 1400, '60s = 1200 tick, phải hết giờ trong 1400');
+    assert.strictEqual(info().cur, null);
+    assert.strictEqual(info().phase, 'idle');
+    assert.ok(info().done.indexOf('ch2m8') < 0, 'fail → KHÔNG vào done');
+    assert.ok(toastCount('Hết giờ! Bàn ghế vẫn còn nằm giữa đường.') > 0, 'phải có toast hết giờ');
+    assert.strictEqual(api.debug.start('ch1m1'), true);
     api.debug.reset();
   });
 

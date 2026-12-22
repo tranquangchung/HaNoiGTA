@@ -390,6 +390,26 @@ function addChair(K, x, z) {
   return o;
 }
 
+// Bàn gỗ cho m8 — geometry/material dùng chung, một Group = một prop để dropProp gọn.
+let tableGeo = null;
+let tableMat = null;
+function addRowProps(K, r) {
+  if (!tableGeo) {
+    tableGeo = new K.THREE.BoxGeometry(1.1, 0.75, 0.7);
+    tableMat = new K.THREE.MeshLambertMaterial({ color: 0x8a5a33 });
+  }
+  const objs = [];
+  const tg = new K.THREE.Group();
+  for (const o of [-1.4, 0, 1.4]) {
+    const t = new K.THREE.Mesh(tableGeo, tableMat);
+    t.position.set(o, 0.375, 0);
+    tg.add(t);
+  }
+  objs.push(K.addProp(tg, r.x, r.z));
+  for (const o of [-2.2, -0.6, 1.0, 2.4]) objs.push(addChair(K, r.x + o, r.z + 1.1));
+  return objs;
+}
+
 // m7: xử lý một lượt xin ngồi — trả lời khéo (ok) giữ ghế; trả lời tệ mất
 // `cost` ghế, tụt hết ghế là hỏng. Gọi từ onPick (DOM) hoặc TYPES.key (headless).
 function ghReply(st, def, c, K) {
@@ -510,6 +530,64 @@ export const TYPES = {
     hud(st, def) {
       const n = def.params.chairs0;
       return { prog: 'Ghế ' + st.chairs + '/' + n, bar: st.chairs / n };
+    },
+  },
+
+  // ---- m8 Trật tự đô thị!: 60 giây dọn gọn 3 hàng bàn ghế ven Hàng Bồ ----
+  // Dừng yên trong bán kính rowR với tốc độ ≤ speedCap thì hold accum; đủ
+  // holdNeed giây là hàng đó "vào trong" (props bị drop). Rời chỗ/thông tốc
+  // độ thì hold tụt 1.5×. Hết giờ là hỏng.
+  ch2_tratttu: {
+    init(st, def, spot, K) {
+      const P = def.params;
+      st.timeLeft = P.time;
+      st.row = 0;
+      st.hold = 0;
+      st.rows = P.offs.map((o) => {
+        const d = K.dryPoint(spot.x + o[0], spot.z + o[1]);
+        return K.snapPoint(d.x, d.z);
+      });
+      st.rowProps = st.rows.map((r) => addRowProps(K, r));
+      K.setBeacon([{ x: st.rows[0].x, z: st.rows[0].z, color: K.KIT.uiGold, h: 22 }]);
+    },
+    tick(h, st, def, K) {
+      if (K.dead()) return;
+      const P = def.params;
+      st.timeLeft -= h;
+      if (st.timeLeft <= 0) {
+        st.timeLeft = 0;
+        K.toast('Hết giờ! Bàn ghế vẫn còn nằm giữa đường.',
+          "Time's up! The tables are still blocking the street.", '#ff4d6d');
+        K.fail();
+        return;
+      }
+      const r = st.rows[st.row];
+      if (K.dist(r.x, r.z) <= P.rowR && K.speed() <= P.speedCap) {
+        st.hold += h;
+        if (st.hold < P.holdNeed) return;
+        for (const o of st.rowProps[st.row]) K.dropProp(o);
+        st.hold = 0;
+        st.row++;
+        if (st.row >= st.rows.length) {
+          K.toast('Cả ba hàng bàn ghế đã vào trong — đường thoáng sạch!',
+            'All three rows are tucked in — the street is clear!', '#8aff6a');
+          K.succeed();
+          return;
+        }
+        K.setBeacon([{ x: st.rows[st.row].x, z: st.rows[st.row].z, color: K.KIT.uiGold, h: 22 }]);
+        K.toast('Xong hàng ' + st.row + '/' + st.rows.length + ' — bàn ghế đã vào trong.',
+          'Row ' + st.row + '/' + st.rows.length + ' done — tables tucked in.', '#8aff6a');
+      } else {
+        st.hold = Math.max(0, st.hold - h * 1.5);
+      }
+    },
+    hud(st, def) {
+      const P = def.params;
+      return {
+        prog: 'Hàng ' + Math.min(st.row + 1, st.rows.length) + '/' + st.rows.length +
+          ' · còn ' + Math.ceil(st.timeLeft) + 's',
+        bar: Math.max(0, st.timeLeft) / P.time,
+      };
     },
   },
 };
