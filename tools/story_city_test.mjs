@@ -336,7 +336,11 @@ for (const { ch, m } of missions) {
 
   // -- driver: xe may + teleport theo beacon, bat phase ket thuc
   if (api.debug.info().phase !== 'active') api.debug.start(id); // start lai sach se
-  const veh = { state: { speed: 0 } };
+  // Real group, so cargo that rides on the vehicle is attached and must be detached again.
+  const veh = { state: { speed: 0, x: pState.x, y: 0, z: pState.z, heading: 0, steer: 0, brake: 0 }, group: new THREE.Group() };
+  let carried = 0;
+  const vehAdd = veh.group.add.bind(veh.group);
+  veh.group.add = (...o) => { carried += o.length; return vehAdd(...o); };
   prevVehicle = veh;
   pState.onFoot = false; pState.vehicle = veh; pState.speed = 0;
   const H = 1 / 25;
@@ -387,11 +391,15 @@ for (const { ch, m } of missions) {
   // -- scene tra ve dung trang cu
   const finalCount = countDesc(scene);
   ok(finalCount === baseCount, id + ': scene con ' + finalCount + ' object (base ' + baseCount + ') — con prop son');
-  const removedSet = new Set(removes);
-  const leftover = adds.slice(firstMark).filter((o) => !removedSet.has(o));
+  // Ask the scene graph, not the remove() log: parent.remove(obj) bypasses the proxy.
+  const inScene = (o) => { for (let p = o; p; p = p.parent) if (p === realScene) return true; return false; };
+  const leftover = adds.slice(firstMark).filter(inScene);
   ok(leftover.length === 0, id + ': ' + leftover.length + ' object add trong mission khong bi remove');
   // -- khong con gui vao vehicle
   ok(pState.vehicle === prevVehicle, id + ': story.js doi vehicle object');
+  ok(veh.group.children.length === 0, id + ': con ' + veh.group.children.length + ' object dinh tren xe');
+  row.carried = carried;
+  console.log('    ' + id + ': da gan len xe ' + carried + ' object, con lai ' + veh.group.children.length);
   pState.onFoot = true; pState.vehicle = null; pState.speed = 0;
 
   // -- route: Dijkstra giua giver va targets
