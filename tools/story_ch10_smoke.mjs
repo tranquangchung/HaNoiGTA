@@ -495,8 +495,8 @@ section('2. mission 47 — WIN dot du 6 chot chuan lut (chup caption cho Beo len
   const st = begin(W, 'ch10_lawful', spot);
   ok(W.player.state.helmet === true && st.hadHelmet === false,
     'init: tu dong dong mu (luat tang) + ghi nho trang thai cu de end() tra lai');
-  ok(st.time === 240 && st.i === 0 && st.won === false && st.posted === false && st.lastImp === 0,
-    'khoi dau: timer 240, 0/6 chot, baseline impact 0 (DOT2 bai hoc 3)');
+  ok(st.time === 300 && st.i === 0 && st.won === false && st.posted === false && st.lastImp === 0,
+    'khoi dau: timer 300, 0/6 chot, baseline impact 0 (DOT2 bai hoc 3)');
   ok(st.cps.length === 6 && st.cps.every((c, i) => c.x === M47_CPS[i][0] && c.z === M47_CPS[i][1]),
     '6 chot = dung 6 nut vong Ba Dinh (snapPoint identity trong smoke)');
   ok(W.beacons.length === 1 && W.beacons[0].x === M47_CPS[0][0] && W.beacons[0].z === M47_CPS[0][1] &&
@@ -505,7 +505,7 @@ section('2. mission 47 — WIN dot du 6 chot chuan lut (chup caption cho Beo len
   // Di bo 5s tai xua loc: khong vi pham ao, dong ho van chay
   setRide(W, false);
   ticks(W, 50);
-  ok(W.result === null && Math.abs(st.time - 235) < 1e-6, 'di bo 5s: khong pha luat ao, dong ho chay');
+  ok(W.result === null && Math.abs(st.time - 295) < 1e-6, 'di bo 5s: khong pha luat ao, dong ho chay');
   // Len xe, cham lan luot 6 chot voi toc do 12 m/s (< 18 = 65 km/h)
   setRide(W, true);
   for (let i = 0; i < 6; i++) {
@@ -597,7 +597,7 @@ function m47(opts) {
   const { W, st } = m47({ lights: () => 'red' });
   driveTo(W, -430, 120, 0);
   ticks(W, 60);
-  ok(W.result === null && st.i === 0 && Math.abs(st.time - 234) < 1e-6, 'do ma dung yen (<4 m/s) => hop le, dong ho chay');
+  ok(W.result === null && st.i === 0 && Math.abs(st.time - 294) < 1e-6, 'do ma dung yen (<4 m/s) => hop le, dong ho chay');
   W.cur.end(st, W.def, W.K);
 }
 { // 3c. Vượt tốc độ: du 1s lien tuc moi thua; ve duoc han muc => reset
@@ -638,14 +638,14 @@ function m47(opts) {
   const { W, st } = m47();
   W.player.state.dead = true;
   ticks(W, 10);
-  ok(W.result === null && st.time === 240, 'chết => tick dung ngay (khong pha luat, khong tru gio)');
+  ok(W.result === null && st.time === 300, 'chết => tick dung ngay (khong pha luat, khong tru gio)');
   W.cur.end(st, W.def, W.K);
 }
 { // 3g. Het gio
   const { W, st } = m47({ helmet: true });
   st.time = 0.15;
   ticks(W, 3);
-  ok(W.result === 'lose' && st.time === 0, 'het 240s => LOSE, timer ve 0');
+  ok(W.result === 'lose' && st.time === 0, 'het 300s => LOSE, timer ve 0');
   W.cur.end(st, W.def, W.K);
   ok(W.player.state.helmet === true, 'end() sau khi thua: van tra lai helmet=true');
 }

@@ -472,14 +472,16 @@ export const CHAPTER = {
         { sp: 'Còi', vi: 'Luật chặng này là luật tuyệt đối anh nhé: đúng đèn, đúng tốc độ, đội mũ, không va chạm. Một lỗi là bị dừng kiểm tra — thua luôn.' },
         { sp: 'Béo', vi: 'Đại ca nói tuyến này "không dành cho dân chơi xe" — mà chạy trọn vẹn không một lỗi thì mai mới dám chở hàng.' },
         { sp: 'Còi', vi: 'Còn Phây thì Đại ca cấm đăng... nhưng anh em mình lén đăng một cái cũng được — anh chọn đi, em chụp màn hình.' },
-        { sp: 'Béo', vi: 'Sáu chốt beacon xanh theo thứ tự: Phan Đình Phùng rồi sang Hoàng Diệu. Hai trăm bốn mươi giây — lên xe đi anh!' },
+        { sp: 'Béo', vi: 'Sáu chốt beacon xanh theo thứ tự: Phan Đình Phùng rồi sang Hoàng Diệu. Ba trăm giây — lên xe đi anh!' },
       ],
       objective: {
         vi: 'Chạy một vòng luật tuyệt đối khu Ba Đình: chạm đủ 6 chốt beacon xanh theo thứ tự. Sai đèn, quá tốc độ, va chạm hay bỏ mũ — một lỗi là thua.',
         en: 'Ride one flawless legal lap of Ba Dinh, touching all 6 green beacons in order. Run a light, speed, crash or lose the helmet — ONE mistake and you\'re stopped.',
       },
       params: {
-        time: 240, maxSpd: 18, overT: 1.0, runSpd: 4, hitR: 10, minSep: 20,
+        // time 300s (recalibrate từ 240, 22/12): vòng 6cp ~1140m — pace đúng luật
+        // an toàn đo được 3.8-4.5 m/s ⇒ hoàn thành 257-297s; 240s rơi vào họ clock-fail R17-R24.
+        time: 300, maxSpd: 18, overT: 1.0, runSpd: 4, hitR: 10, minSep: 20,
         stopSpd: 0.5, stopHold: 1.2, amberGap: 8, coiAt: 20, lightR: 3,
         // 6 chốt trên vòng đường khu Ba Đình — mỗi chốt rơi ĐÚNG một nút đường thật
         // (vòng -810..-430 x -70..310: 4 góc + 4 điểm giữa các cạnh, mỗi đoạn 190m).
