@@ -245,6 +245,22 @@ export function createPlayer(THREE, city, opts) {
         // auto-follow vehicle heading while driving, unless mouse used recently
         if (!state.onFoot && state.speed > 2.5 && this.t - this.lastMouseT > 2.0)
           this.yaw += angDiff(this.yaw, state.heading) * (1 - Math.exp(-1.7 * dt));
+        // Q5-13: is (x,y,z) inside geometry? City colliders (y-aware) plus
+        // anything below the walkable surface — city.groundY follows the Long
+        // Bien / Thê Húc decks, so "under the surface" also means "under a deck".
+        const solidCam = (x, y, z) => {
+          if (y < groundAt(x, z) + 0.25) return true;
+          if (city && city.colliders && typeof city.colliders.query === 'function') {
+            const bs = city.colliders.query(x, z, 0.2) || [];
+            for (let i = 0; i < bs.length; i++) {
+              const b = bs[i];
+              if (b.miny !== undefined && b.maxy !== undefined &&
+                  (b.maxy < y - 0.02 || b.miny > y + 0.02)) continue;
+              if (x >= b.minx && x <= b.maxx && z >= b.minz && z <= b.maxz) return true;
+            }
+          }
+          return false;
+        };
         if (this.fpv) {
           // first-person (batch 2026-12-09): camera at head + 42 cm forward,
           // look along yaw; pitch clamped to a sane eye range (orbit pitch
@@ -263,7 +279,15 @@ export function createPlayer(THREE, city, opts) {
         const dx = Math.sin(this.yaw) * cp * this.dist;
         const dy = sp * this.dist;
         const dz = Math.cos(this.yaw) * cp * this.dist;
-        const px = state.x - dx, py = headY + dy, pz = state.z - dz;
+        // Q5-13: stop the boom before the first solid sample so the camera can
+        // never end up inside a wall / under a deck (black screens).
+        let safe = 1;
+        for (let i = 1; i <= 6; i++) {
+          if (solidCam(state.x - dx * (i / 6), headY + dy * (i / 6), state.z - dz * (i / 6))) {
+            safe = Math.max((i - 1) / 6, 0.12); break;
+          }
+        }
+        const px = state.x - dx * safe, py = headY + dy * safe, pz = state.z - dz * safe;
         if (this.snap) {
           cam.position.set(px, py, pz);
           this.lookCur.set(state.x, headY - 0.1, state.z);
@@ -293,6 +317,15 @@ export function createPlayer(THREE, city, opts) {
           cam.lookAt(this.lookCur.x + jx, this.lookCur.y + jy, this.lookCur.z);
         } else {
           cam.lookAt(this.lookCur);
+        }
+        // Q5-13: smoothing can lag the clamped boom into a wall for a frame or
+        // two; walk the lagged position back toward the head until it is clear.
+        if (!this.fpv && solidCam(cam.position.x, cam.position.y, cam.position.z)) {
+          let cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
+          for (let i = 0; i < 10 && solidCam(cx, cy, cz); i++) {
+            cx = (cx + state.x) / 2; cy = (cy + headY + 0.3) / 2; cz = (cz + state.z) / 2;
+          }
+          cam.position.set(cx, cy, cz);
         }
         if (cam.position.y < 0.35) cam.position.y = 0.35;
       },
