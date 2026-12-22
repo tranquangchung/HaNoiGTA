@@ -256,6 +256,12 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     ok(j22.captions[1].text === 'Hôm nay mặc áo mới. Không phải tôi chọn.' && j22.captions[1].comments[0].user === '@bin_metxi' && j22.captions[1].comments[0].text === 'chào mừng về đội 🐐', 'caption 22.2 verbatim');
     ok(j22.captions[2].text === '5% thắng. Tôi tin vào 5%. 5% không tin tôi.' && j22.captions[2].comments[0].user === '@baTu_nuocche' && j22.captions[2].comments[0].text === 'bà bảo rồi', 'caption 22.3 verbatim');
   }
+  const j23 = byNum(23);
+  if (j23) {
+    ok(j23.captions[0].text === 'Đánh đề là sai. Nhất là đánh ngược.' && j23.captions[0].comments[0].user === '@baTu_nuocche' && j23.captions[0].comments[0].text === 'đánh đề thì về đề, không về thì về nhà', 'caption 23.1 verbatim');
+    ok(j23.captions[1].text === 'Mơ thấy mèo. Sáng ra mất tiền. Mèo có lỗi.' && j23.captions[1].comments[0].user === '@co_doxuan' && j23.captions[1].comments[0].text === 'mèo nhà cô à?', 'caption 23.2 verbatim');
+    ok(j23.captions[2].text === 'Con số may mắn của tôi là con số tôi không đánh.' && j23.captions[2].comments[0].user === '@beo_tahien' && j23.captions[2].comments[0].text === 'mai cho tao số', 'caption 23.3 verbatim');
+  }
   // SPOTS
   ok(typeof mod.SPOTS.tahien === 'function', 'SPOTS.tahien la ham');
   const W0 = makeWorld();
@@ -276,6 +282,14 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   W0c.city.pois.oqCenter = { x: 100, z: 200 };
   const ps2 = mod.SPOTS.phoco(W0c.city, W0c.LAYOUT);
   ok(ps2.x === ps.x - (W0.city.pois.oqCenter.x - 100) && ps2.z === ps.z - (W0.city.pois.oqCenter.z - 200), 'phoco offset tu oqCenter (doi oqCenter => doi spot)');
+  // sode: cung offset tu oqCenter
+  ok(typeof mod.SPOTS.sode === 'function', 'SPOTS.sode la ham');
+  const ds = mod.SPOTS.sode(W0.city, W0.LAYOUT);
+  ok(Number.isFinite(ds.x) && Number.isFinite(ds.z) && ds.name === 'sạp sổ mơ', 'sode so lieu hop le + ten dung');
+  const W0d = makeWorld();
+  W0d.city.pois.oqCenter = { x: 100, z: 200 };
+  const ds2 = mod.SPOTS.sode(W0d.city, W0d.LAYOUT);
+  ok(ds2.x === ds.x - (W0.city.pois.oqCenter.x - 100) && ds2.z === ds.z - (W0.city.pois.oqCenter.z - 200), 'sode offset tu oqCenter (doi oqCenter => doi spot)');
 }
 
 // ==================================================================
@@ -480,6 +494,96 @@ section('2d. mission 22 — rang buoc: paused / key fallback / hud');
   st.phase = 'match'; st.matchT = 1;
   ok(W.cur.hud(st, W.def, false).prog.includes('thắng 5% / thua 95%'), 'hud match: ty le 5/95');
   W.cur.end(st, W.def, W.K);
+}
+
+// ==================================================================
+section('3. mission 23 — so mo: giac mo meo vang => chon 73 => ve 37 => tra no => WIN');
+{
+  const W = makeWorld({ onFoot: true });
+  const spot = mod.SPOTS.sode(W.city, W.LAYOUT);
+  const st = begin(W, 'ch5_de', spot);
+  ok(st.phase === 'dream' && st.asking === false, 'trang thai dau: phase dream, chua hoi');
+  ok(st.mine.length === 2 && st.stall.parent === W.scene && st.cat.parent === W.scene, 'sap so mo + meo vang add vao scene (st.mine = 2)');
+  ok(st.stall.children.length === 3 && st.cat.children.length === 5, 'sap co 3 khoi (than + bia + trang), meo co 5 khoi (than + dau + 2 tai + duoi)');
+  ok(W.beacons.length === 1 && W.beacons[0].x === spot.x, 'beacon tai spot ong ban so mo');
+  withRandom(0.5, () => {
+    ticks(W, 9); // 0.9s >= dreamT 0.8 => mo thoại giac mo + chon so
+    ok(st.asking === true && st.phase === 'dream', 'het dreamT => mo thoại giac mo');
+    ok(W.talks.length === 1 && Array.isArray(W.talks[0].o.choices) && W.talks[0].o.choices.length === 3, 'K.talk voi 3 lua chon con so');
+    ok(W.talks[0].lines.some((l) => l.sp === 'Mèo vàng (trong mơ)'), 'giong meo vang trong giac mo');
+    ok(W.talks[0].lines.some((l) => l.vi.includes('số 73')), 'so 73 hien trong thoại tra so');
+    const pick73 = st.optsNow.find((c) => c.num === '73');
+    closeTalk(W, st.optsNow.indexOf(pick73)); // chon 73 — theo so mo
+    ok(st.phase === 'draw' && st.pick === pick73, 'pick 73 => phase draw');
+    ok(hasToast(W, 'chờ về số'), 'toast dat cuoc');
+    ticks(W, 35); // 3.5s >= drawT 3.0 => ve so
+  });
+  ok(st.phase === 'debt', 'het drawT => phase debt (danh so nao cung thua)');
+  ok(hasToast(W, 'Về 37') && hasToast(W, 'đảo ngược chiều'), 'toast ve 37 + gag dao nguoc 73/37');
+  ok(W.player.state.money === 500000, 'chua mat tien cho den khi tra no');
+  ticks(W, 15); // >= debtT 1.2 => Ba Tu xuat hien + thoại
+  ok(W.props.length === 1 && W.props[0] === st.ba, 'Ba Tu xuat hien qua K.addProp');
+  ok(W.talks.length === 1 && W.talks[0].lines.some((l) => l.sp === 'Bà Tư' && l.vi === 'Đã bảo rồi mà.'), 'Ba Tu: "Đã bảo rồi mà."');
+  closeTalk(W, null); // after => tra no + succeed
+  ok(W.result === 'win', 'tra no xong => WIN (luon thua cung complete)');
+  ok(W.player.state.money === 480000, 'tra no 20k => con 480k');
+  ok(W.succeedOpts === undefined, 'dung success/captions mac dinh cua def');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0 && st.ba === null && st.cat === null && st.stall === null, 'end(): don sach sap + meo + Ba Tu');
+}
+
+section('3b. mission 23 — so khong phai 73 cung thua + rang buoc (paused/dead/fallback/hud)');
+{
+  const W = makeWorld({ onFoot: true });
+  const st = begin(W, 'ch5_de', mod.SPOTS.sode(W.city, W.LAYOUT));
+  withRandom(0.9, () => {
+    ticks(W, 9);
+    const pick21 = st.optsNow.find((c) => c.num === '21');
+    closeTalk(W, st.optsNow.indexOf(pick21));
+    ok(st.pick === pick21 && st.phase === 'draw', 'chon 21 => phase draw');
+    ticks(W, 35);
+  });
+  ok(hasToast(W, 'Trúng gì đâu') && !hasToast(W, 'đảo ngược chiều'), 'so 21 => van thua, khong co gag 73/37');
+  ok(st.phase === 'debt', 'van vao phase debt');
+  W.cur.end(st, W.def, W.K);
+  // paused giua luc cho ve so: waitT dung tich
+  const W2 = makeWorld({ onFoot: true });
+  const st2 = begin(W2, 'ch5_de', mod.SPOTS.sode(W2.city, W2.LAYOUT));
+  withRandom(0.5, () => {
+    ticks(W2, 9);
+    closeTalk(W2, 0);
+    ticks(W2, 10); // drawT = 1.0
+    ok(Math.abs(st2.waitT - 1.0) < 1e-9, 'waitT chay deu khi khong paused (1.0)');
+    W2.ctx.state.paused = true;
+    ticks(W2, 20);
+    ok(Math.abs(st2.waitT - 1.0) < 1e-9, 'paused: tick return som, waitT dung 1.0');
+    W2.ctx.state.paused = false;
+  });
+  // dead: tick khong chay
+  const W3 = makeWorld({ onFoot: true });
+  const st3 = begin(W3, 'ch5_de', mod.SPOTS.sode(W3.city, W3.LAYOUT));
+  W3.player.state.dead = true;
+  ticks(W3, 20);
+  ok(st3.waitT === 0 && st3.phase === 'dream', 'dead: tick return som');
+  W3.cur.end(st3, W3.def, W3.K);
+  // key fallback so: asking ma hop thoai bien mat => Digit chon duoc
+  st2.phase = 'dream'; st2.asking = true; st2.optsNow = W2.def.params.choices.slice(); st2.pick = null;
+  ok(W2.cur.key({ code: 'Digit2', repeat: true }, st2, W2.def, W2.K) === false, 'Digit repeat => false');
+  ok(W2.cur.key(KEY('Digit3'), st2, W2.def, W2.K) === true, 'fallback Digit3 khi asking => true');
+  ok(st2.phase === 'draw' && st2.pick === st2.optsNow[2], 'fallback chon dung so thu 3');
+  st2.asking = false;
+  ok(W2.cur.key(KEY('Digit1'), st2, W2.def, W2.K) === false, 'khong asking => Digit tra false');
+  ok(W2.cur.key(KEY('KeyQ'), st2, W2.def, W2.K) === false, 'KeyQ => false');
+  // hud theo phase
+  st2.pick = { num: '73' }; st2.waitT = 1.0;
+  const hudD = W2.cur.hud(st2, W2.def, false);
+  ok(hudD.prog.includes('73') && hudD.prog.includes('Chờ về số') && Math.abs(hudD.bar - (1 - 1.0 / 3.0)) < 1e-9, 'hud draw: prog + bar');
+  ok(W2.cur.hud(st2, W2.def, true).prog.includes('Waiting for the draw'), 'hud draw EN');
+  st2.phase = 'debt';
+  ok(W2.cur.hud(st2, W2.def, false).prog.includes('Bà Tư'), 'hud debt: Ba Tu');
+  st2.phase = 'dream'; st2.asking = false; st2.waitT = 0;
+  ok(W2.cur.hud(st2, W2.def, false).prog.includes('sạp sổ mơ'), 'hud dream mac dinh');
+  W2.cur.end(st2, W2.def, W2.K);
 }
 
 // ==================================================================

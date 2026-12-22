@@ -106,6 +106,14 @@ export const SPOTS = {
     }
     return { x: 0, z: 0, name: 'góc Phố Cổ' };
   },
+  // Sạp sổ mơ — chỗ ông bán sổ mơ ngồi, gần Phố Cổ (offset từ tâm phố cổ).
+  sode: (city, LAYOUT) => {
+    const oqc = city && city.pois && city.pois.oqCenter;
+    if (oqc && typeof oqc.x === 'number') {
+      return { x: oqc.x - 45, z: oqc.z - 20, name: 'sạp sổ mơ' };
+    }
+    return { x: -45, z: -20, name: 'sạp sổ mơ' };
+  },
 };
 
 // ==================================================================
@@ -345,10 +353,136 @@ function endBet(st, def, K) {
   st.shirt = null; st.kid = null; st.cps = [];
 }
 
+// ==================================================================
+// 23. GIẤC MƠ SỐ ĐỀ — ngủ gục ở sạp sổ mơ, mơ thấy mèo vàng, tra sổ ra
+// số 73, đánh lô — nhưng luôn thua (về 37, đảo ngược 73). Thua xong trả
+// nốt nợ sạp đề; Bà Tư đứng chờ để nhắc "Đã bảo rồi mà." rồi mới cho qua.
+// ==================================================================
+function initDe(st, def, spot, K) {
+  st.mine = []; st.spot = { x: spot.x, z: spot.z };
+  st.phase = 'dream'; st.asking = false; st.waitT = 0;
+  st.pick = null; st.optsNow = null; st.ba = null;
+  const p0 = K.dryPoint(spot.x + 2, spot.z + 1.5);
+  const gy = groundAt(K, p0.x, p0.z);
+  // sạp gỗ + cuốn sổ mơ mở (bìa + trang giấy)
+  const stall = new K.THREE.Group();
+  stall.add(blk(K, 0x9c6b3f, 1.3, 0.85, 0.8, 0, 0.425, 0));
+  stall.add(blk(K, 0x7a4a2a, 0.5, 0.05, 0.36, 0.15, 0.88, 0));
+  stall.add(blk(K, 0xf5f0e0, 0.44, 0.05, 0.3, 0.15, 0.93, 0));
+  stall.position.set(p0.x, gy, p0.z);
+  K.ctx.scene.add(stall);
+  st.mine.push(stall);
+  st.stall = stall;
+  // mèo vàng — mèo trong mơ, hay là mèo thật?
+  const cat = new K.THREE.Group();
+  cat.add(blk(K, 0xd9a441, 0.46, 0.2, 0.2, 0, 0.12, 0));
+  cat.add(sphM(K, 0xd9a441, 0.22, 0.2, 0.26, 0));
+  cat.add(blk(K, 0xd9a441, 0.05, 0.09, 0.04, 0.24, 0.4, 0.05));
+  cat.add(blk(K, 0xd9a441, 0.05, 0.09, 0.04, 0.24, 0.4, -0.05));
+  cat.add(cylM(K, 0xc8933a, 0.045, 0.26, -0.26, 0.2, 0));
+  const cx = p0.x + 1.1, cz = p0.z + 0.6;
+  cat.position.set(cx, groundAt(K, cx, cz), cz);
+  K.ctx.scene.add(cat);
+  st.mine.push(cat);
+  st.cat = cat;
+  K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 18 }]);
+}
+function askDe(st, def, K) {
+  st.asking = true;
+  st.optsNow = shuffleArr(def.params.choices, Math.random);
+  K.talk([
+    { sp: '', vi: 'Minh gục đầu xuống sạp sổ mơ và thiếp đi. Trong mơ: một con mèo vàng ngồi trên cuốn sổ, nhìn thẳng vào Minh...' },
+    { sp: 'Mèo vàng (trong mơ)', vi: 'Con số của mày nằm ngay trong cuốn sổ này đấy.' },
+    { sp: '', vi: 'Minh tỉnh dậy. Cuốn sổ mơ đang mở — trang "mèo": số 73.' },
+    { sp: 'Ông bán sổ mơ', vi: 'Uống nước đã rồi tính. Đánh con số nào đây, Minh?' },
+  ], { choices: st.optsNow, onPick: (c) => dePicked(st, def, K, c) });
+}
+function dePicked(st, def, K, c) {
+  if (!st.asking) return;
+  st.asking = false;
+  st.pick = c;
+  st.phase = 'draw';
+  st.waitT = 0;
+  K.toast('Đánh ' + ((c && c.num) || '?') + ' — ' + dong(def.params.bet) + 'k... chờ về số.', 'Bet ' + ((c && c.num) || '?') + ' — waiting for the draw.', '#ffd166');
+}
+function tickDe(h, st, def, K) {
+  const P = def.params;
+  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
+  if (K.dead()) return;
+  st.waitT += h;
+  if (st.phase === 'dream') {
+    if (!st.asking && st.waitT >= P.dreamT) askDe(st, def, K);
+    return;
+  }
+  if (st.phase === 'draw') {
+    if (st.waitT < P.drawT) return;
+    // LUÔN THUA: số về không bao giờ khớp số đã đánh — về 37
+    st.phase = 'debt'; st.waitT = 0;
+    if (st.pick && st.pick.num === '73') {
+      K.toast('Về 37! Minh đánh 73 — đảo số mà cũng đảo ngược chiều.', 'Draw: 37! Minh bet 73 — mirrored the wrong way.', '#ff4d6d');
+    } else {
+      K.toast('Về ' + P.result + '. Trúng gì đâu — mất trắng ' + dong(P.bet) + 'k.', 'Draw: ' + P.result + '. Nothing won — ' + dong(P.bet) + 'k gone.', '#ff4d6d');
+    }
+    return;
+  }
+  if (st.phase === 'debt') {
+    if (st.waitT < P.debtT) return;
+    st.phase = 'done';
+    st.ba = K.makeNpc(K.KIT.shirt[3]);
+    K.addProp(st.ba, st.spot.x - 2, st.spot.z + 2);
+    st.mine.push(st.ba);
+    K.talk([
+      { sp: '', vi: 'Minh vừa về tới ngõ thì gặp Bà Tư đứng chống nạnh trước cửa.' },
+      { sp: 'Bà Tư', vi: 'Nghe tin mày đánh đề chưa?' },
+      { sp: 'Bà Tư', vi: 'Đã bảo rồi mà.' },
+      { sp: 'Minh', vi: 'Con mất ' + dong(P.bet) + 'k rồi Bà Tư ơi. Sạp đề bắt trả nốt mới chịu.' },
+      { sp: 'Bà Tư', vi: 'Trả đi. Lần sau còn đánh nữa thì Bà Tư khóa ví của mày thật đấy.' },
+    ], { after: () => {
+      K.addMoney(-P.bet);
+      K.toast('Trả nốt nợ sạp đề: ' + dong(P.bet) + 'kđ. Ví nhẹ hơn, tâm hồn nặng hơn.', 'Debt paid. Wallet lighter, soul heavier.', '#ffd166');
+      K.succeed();
+    } });
+    return;
+  }
+}
+function hudDe(st, def, en) {
+  const P = def.params;
+  if (st.phase === 'draw') {
+    const left = Math.ceil(Math.max(0, P.drawT - st.waitT));
+    return {
+      prog: en
+        ? 'Waiting for the draw... Minh bet ' + (st.pick ? st.pick.num : '?') + ' (' + left + 's)'
+        : 'Chờ về số... Minh đã đánh ' + (st.pick ? st.pick.num : '?') + ' (còn ' + left + 's)',
+      bar: Math.max(0, 1 - st.waitT / P.drawT),
+    };
+  }
+  if (st.phase === 'debt') {
+    return { prog: en ? 'Pay the debt — Bà Tư is waiting' : 'Trả nợ — Bà Tư đang đợi', bar: 0.5 };
+  }
+  if (st.phase === 'done') {
+    return { prog: en ? 'Dream over.' : 'Hết một giấc mơ.', bar: 1 };
+  }
+  return { prog: en ? 'Dozing off at the dream-book stall...' : 'Gục gà ngủ gật ở sạp sổ mơ...', bar: 0.4 };
+}
+function keyDe(e, st, def, K) {
+  if (!e || e.repeat) return false;
+  // fallback số: nếu hộp thoại chọn số bị đóng mất mà vẫn đang chờ chọn
+  if (st.phase === 'dream' && st.asking && Array.isArray(st.optsNow)) {
+    const d = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
+    if (d >= 0 && d < st.optsNow.length) { dePicked(st, def, K, st.optsNow[d]); return true; }
+  }
+  return false;
+}
+function endDe(st, def, K) {
+  clearMine(st);
+  st.ba = null; st.cat = null; st.stall = null;
+}
+
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
   ch5_dzo: { init: initDzo, tick: tickDzo, hud: hudDzo, key: keyDzo, end: endDzo },
   ch5_bet: { init: initBet, tick: tickBet, hud: hudBet, key: keyBet, end: endBet },
+  ch5_de: { init: initDe, tick: tickDe, hud: hudDe, key: keyDe, end: endDe },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -433,6 +567,48 @@ export const CHAPTER = {
         CAP('Cá độ là xấu. Tôi biết vì tôi vừa thua 💸', '@cauberungdong', 'mặc đẹp đấy, mặc luôn đi'),
         CAP('Hôm nay mặc áo mới. Không phải tôi chọn.', '@bin_metxi', 'chào mừng về đội 🐐'),
         CAP('5% thắng. Tôi tin vào 5%. 5% không tin tôi.', '@baTu_nuocche', 'bà bảo rồi'),
+      ],
+    },
+    {
+      id: 'ch5m23', num: 23, title: 'Giấc mơ số đề', type: 'ch5_de', reward: 25000,
+      giver: {
+        name: 'Ông bán sổ mơ (gần Phố Cổ)', short: 'Ông sổ mơ',
+        where: { vi: 'Sạp sổ mơ nhỏ ở gần Phố Cổ', en: 'Small dream-book stall near the Old Quarter' },
+        spot: 'sode',
+        objVi: 'Tìm ông bán sổ mơ — sạp sổ mơ gần Phố Cổ (Q để nói chuyện)',
+        objEn: 'Find the dream-book seller — stall near the Old Quarter (Q to talk)',
+      },
+      intro: [
+        { sp: 'Ông bán sổ mơ', vi: 'Sổ mơ đây, minh! Mơ thấy gì tra ra ngay — số bao chuẩn.' },
+        { sp: 'Minh', vi: 'Cháu... cháu chỉ xem thử thôi đấy.' },
+        { sp: 'Ông bán sổ mơ', vi: 'Xem với đánh khác gì nhau đâu, thời nào cũng thế.' },
+      ],
+      objective: {
+        vi: 'Ngủ một giấc ở sạp sổ mơ, mơ thấy mèo vàng và tra ra con số. Đánh lô — nhưng cứ đánh là cứ mất, số về không bao giờ khớp. Thua xong còn phải trả nốt nợ cho sạp đề, và Bà Tư nhất định có mặt để nhắc "Đã bảo rồi mà."',
+        en: 'Doze off at the dream-book stall, dream of the golden cat and look your number up. Play the lotto — but every bet loses, the draw never matches. Then pay off the tab at the lottery stall while Bà Tư makes sure to deliver her "I told you so."',
+      },
+      params: {
+        bet: 20000, dreamT: 0.8, drawT: 3.0, debtT: 1.2, result: '37',
+        choices: [
+          { vi: 'Đánh 73 — số trong sổ mơ', num: '73' },
+          { vi: 'Đánh 21 — số Béo vừa huýt sáo', num: '21' },
+          { vi: 'Đánh 08 — số tự nhiên, không cần sổ', num: '08' },
+        ],
+      },
+      success: [
+        { sp: '', vi: 'Minh trả nốt khoản nợ cho sạp đề. Bà Tư đứng cạnh, nhìn cái ví trống trơn của Minh.' },
+        { sp: 'Bà Tư', vi: 'Đã bảo rồi mà. Lần sau nhớ nhé.' },
+        { sp: 'Minh', vi: 'Vâng... mà sổ mơ bảo 73 mà Bà Tư.' },
+        { sp: 'Bà Tư', vi: 'Sổ mơ nó biết gì đâu. Về nhà.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Đề về 37 — quy luật rồi. Nợ thì phải trả, Bà Tư đã bảo mà.' },
+      ],
+      joke: 'Mơ thấy mèo, tra ra 73, về 37. Mèo trong mơ chắc cũng lắc đầu.',
+      captions: [
+        CAP('Đánh đề là sai. Nhất là đánh ngược.', '@baTu_nuocche', 'đánh đề thì về đề, không về thì về nhà'),
+        CAP('Mơ thấy mèo. Sáng ra mất tiền. Mèo có lỗi.', '@co_doxuan', 'mèo nhà cô à?'),
+        CAP('Con số may mắn của tôi là con số tôi không đánh.', '@beo_tahien', 'mai cho tao số'),
       ],
     },
   ],
