@@ -39,23 +39,57 @@ pol.ch10_team = (c, o) => {
   P.drive(m0, 8, 2);
 };
 
-// m47 lawful — crawl through red lights (probe ahead), otherwise ride at 12
-// (< maxSpd 18) around the six checkpoints. BAD guns it at 26 and speeds.
+// m47 lawful — any impact closing faster than 1 m/s is an instant lawFail
+// ("Va chạm rồi — bị dừng kiểm tra!"), and applyImpact IGNORES contacts at
+// <= 1.0 m/s. So the GOOD rider never brakes to a standstill (stopping in the
+// lane then restarting is how you get clipped): a car right ahead gets a
+// 0.9 m/s nudge-crawl — free contact — plus tiered look-ahead caps for cars
+// farther up, a ped cone crawl under the 1.4 m/s run-over threshold (walker
+// positions recomputed from w.th/w.off or w.axis/w.s/w.fixed like 33_crowd.js)
+// and the red-light crawl < 4. Base 11 (< maxSpd 18). GH.state.impact is
+// logged on every change so a failure trace says exactly what was hit.
+// BAD guns it at 26 and speeds.
+let m47imp = null, m47car = 0, m47last = -99;
 pol.ch10_lawful = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
+  const gs = GH.state;
+  if (gs && gs.impact && gs.impact !== m47imp) {
+    m47imp = gs.impact;
+    P.trace.push('  m47 IMP ' + m47imp.kind + ' v' + m47imp.speed.toFixed(1) + ' @' + m47imp.x.toFixed(0) + ',' + m47imp.z.toFixed(0) + ' ' + (P.simT || 0).toFixed(0) + 's');
+  }
   if (st.won || st.i >= st.cps.length) return;
   const p = P.pos();
   if (o.bad) { P.drive(st.cps[st.i], 26, 2); return; }
-  let red = false;
+  const fx = Math.sin(p.h), fz = Math.cos(p.h);
   const tr = GH.traffic;
+  let red = false;
   if (tr && tr.lightsAt) {
-    const fx = Math.sin(p.h), fz = Math.cos(p.h);
     for (const pr of [[0, 3], [10, 5], [22, 6], [36, 6]]) {
       if (tr.lightsAt(p.x + fx * pr[0], p.z + fz * pr[0], pr[1]) === 'red') { red = true; break; }
     }
   }
-  P.drive(st.cps[st.i], red ? 2 : 12, 2);
+  const near = (L, r) => !!(tr && tr.probe && tr.probe(p.x + fx * L, p.z + fz * L, r).nearest < r);
+  let max = red ? 2 : 11;
+  if (near(9, 5.5)) { // car right ahead: nudge-crawl (contact <= 1.0 m/s is free)
+    max = 0.9;
+    if (m47car < 8 && (P.simT || 0) - m47last > 4) { m47car++; m47last = P.simT || 0; P.trace.push('  m47 CRAWL car ' + p.x.toFixed(0) + ',' + p.z.toFixed(0) + ' s' + p.s.toFixed(1)); }
+  } else if (near(18, 6)) max = Math.min(max, 5);
+  else if (near(30, 6)) max = Math.min(max, 8);
+  const cr = GH.crowd;
+  if (cr && cr.walkers) {
+    let pd = 1e9;
+    for (const w of cr.walkers) {
+      if (w.downT > 0) continue;
+      const wx = w.ring ? Math.cos(w.th) * (260 + w.off) : (w.axis === 'z' ? w.s : w.fixed);
+      const wz = w.ring ? Math.sin(w.th) * (220 + w.off) : (w.axis === 'z' ? w.fixed : w.s);
+      const dx = wx - p.x, dz = wz - p.z, d = Math.hypot(dx, dz);
+      if (d < pd && d < 13 && (dx * fx + dz * fz) / (d || 1) > 0.5) pd = d;
+    }
+    if (pd < 8) max = Math.min(max, 1.0);
+    else if (pd < 13) max = Math.min(max, 3);
+  }
+  P.drive(st.cps[st.i], max, 2);
 };
 
 // m48 drop — ride the four absolute checkpoints on the scooter; BAD loiters
@@ -77,15 +111,26 @@ pol.ch10_cheer = (c, o) => {
   P.drive({ x: st.tx, z: st.tz }, 6, 2);
 };
 
-// m50 chase — ride the checkpoint run staying on route, then stop inside the
-// bridge deck zone when the phase turns 'raise'. BAD flees off corridor and
-// drains the clock (3x off-route).
+// m50 chase — ride the checkpoint run staying on route. On the last cp the
+// phase turns 'raise': creep fully inside the deck zone (x >= 995, contact can
+// land at x ~ 990) then HARD stop — the win needs speed < 0.6 held 2.5 s, but
+// drive()'s v-curve keeps a scooter circling at 1-3 m/s near its target, so
+// raise needs manual braking (KeyS/Space) and a full release once stopped.
+// Coast past x 1325 is an instant lawFail, hence the slow final approach.
+// BAD is checked first (flees even in raise: hold never fills, clock drains,
+// 3x off-route — BAD can never win).
 pol.ch10_chase = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
-  if (st.phase === 'raise') { P.drive(st.cps[st.cps.length - 1], 4, 1); return; }
   if (o.bad) { P.drive(farNode(st.cps), 10, 3); return; }
+  if (st.phase === 'raise') {
+    const p = P.pos();
+    if (p.x < 1002) { P.drive({ x: 1008, z: -160 }, 5, 1); return; } // creep into the deck
+    if (p.s > 0.3) { P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('KeyA', 0); P.hold('KeyD', 0); P.hold('Space', p.s > 2); return; }
+    P.relAll();
+    return;
+  }
   if (st.i >= st.cps.length) return;
-  P.drive(st.cps[st.i], 13, 2);
+  P.drive(st.cps[st.i], st.i === st.cps.length - 1 ? 7 : 13, 2);
 };
 })();
