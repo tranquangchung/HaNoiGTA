@@ -606,6 +606,12 @@ const FAR = 240, FAR2 = FAR * FAR;
 // family (beyond, castShadow=false): far pedestrians stop casting, the few
 // impostors inside the box keep their shadows, main-pass pixels unchanged.
 const SHADOW_R = 150, SHADOW_R2 = SHADOW_R * SHADOW_R;
+// perf/shadow: every near rig cast into the ±80 m sun box and a rig is ~6
+// skinned meshes, so the shadow pass submitted ~217 draws for pedestrians
+// alone (probe: 268 skinned parts within 80 m of the player at spawn). A
+// pedestrian shadow past RIG_SH is a few shadow texels; cap it with
+// hysteresis (×1.2 on re-entry) so pacing walkers do not flicker the flag.
+const RIG_SH = 45, RIG_SH2 = RIG_SH * RIG_SH;
 
 function CharRenderer(lib, parent) {
   const THREE = lib.THREE;
@@ -632,7 +638,11 @@ function CharRenderer(lib, parent) {
     if (!mesh) {
       mesh = new THREE.InstancedMesh(bakePose(lib, e.tpl, e.pose, e.hat), lib.material, CAP);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.frustumCulled = false;
+      // perf: impostor batches ARE frustum-culled — update() recomputes the
+      // instance bounding sphere after every matrix write (positions move each
+      // frame), so the cull is exact. Was frustumCulled=false, which drew
+      // every impostor within FAR in main + shadow + AO even behind the camera.
+      mesh.frustumCulled = true;
       mesh.castShadow = sh;          // far family: outside the shadow box, never cast
       mesh.count = 0;
       mesh.visible = false;   // perf/drawcalls: an empty batch still costs a draw per pass
@@ -723,6 +733,12 @@ function CharRenderer(lib, parent) {
           if (e.char.pose !== e.pose) e.char.setPose(e.pose, 0.3);
           e.char.setSpeed(e.speed);
           e.char.update(dt);
+          const wasCast = e.shCast !== false;
+          const cast = e.d2 <= RIG_SH2 * (wasCast ? 1.44 : 1.0);
+          if (cast !== wasCast) {
+            e.shCast = cast;
+            e.char.group.traverse((o) => { if (o.isMesh) o.castShadow = cast; });
+          }
           releaseSlot(e);
         } else {
           if (e.char) { e.char.group.visible = false; parent.remove(e.char.group); }
@@ -741,7 +757,10 @@ function CharRenderer(lib, parent) {
         }
       }
       for (const c of combos.values())
-        for (const m of c.meshes) if (m.count > 0) m.instanceMatrix.needsUpdate = true;
+        for (const m of c.meshes) if (m.count > 0) {
+          m.instanceMatrix.needsUpdate = true;
+          m.computeBoundingSphere();   // instances moved: keep the cull sphere exact
+        }
     },
     stats() {
       let near = 0, built = 0, imp = 0, drawn = 0;

@@ -66,18 +66,9 @@ export function create(ctx) {
   const group = new THREE.Group();
   group.name = 'dressing';
   camera.layers.enable(PROP_LAYER);
-  // ...and the GTAO normal/depth pre-pass skips them too: centimetre-scale
-  // props add nothing visible to the AO but would double their draw calls
-  const gtao = ctx.post && ctx.post.gtao;
-  if (gtao && typeof gtao.render === 'function' && !gtao.__dressingWrapped) {
-    const orig = gtao.render;
-    gtao.render = function (renderer, writeBuffer, readBuffer, deltaTime, maskActive) {
-      camera.layers.disable(PROP_LAYER);
-      try { return orig.call(this, renderer, writeBuffer, readBuffer, deltaTime, maskActive); }
-      finally { camera.layers.enable(PROP_LAYER); }
-    };
-    gtao.__dressingWrapped = true;
-  }
+  // (The old GTAO pre-pass wrapper that hid props from the AO depth render is
+  // gone: 28_post.js now feeds GTAOPass the main pass's DepthTexture, so there
+  // is no second scene render to skip.)
   ctx.scene.add(group);
 
   // ===================== placement validity =====================
@@ -659,15 +650,12 @@ export function create(ctx) {
     0x1e1f22, 0xe8e6e0, 0x9b1d22, 0x2c4f8a, 0xa9adb2, 0x7a2238, 0xe0c9a8];
   const HELM_COLS = [0xf2f2ee, 0xd02a2a, 0xf0c020, 0xf28ab8, 0x2a5ab8, 0x1a1a1a, 0x7ad0e0, 0x8a5a2a];
   // existing low-poly parked bikes from 20_city.js: upgrade them to the detailed
-  // model (same transforms + colours) and hide the old mesh
-  let upgradedBikes = 0, bikeMeshFound = false;
+  // model (same transforms + colours) and hide the old mesh(es). LI.motor may be
+  // cell-split into LI.motor#cx,cz (perf), so match by name prefix, not one mesh.
+  let upgradedBikes = 0;
   city.group.traverse((o) => {
-    if (!o.isInstancedMesh || bikeMeshFound || !o.instanceColor || o.count < 50) return;
-    o.geometry.computeBoundingBox();
-    const bb = o.geometry.boundingBox;
-    const sx = bb.max.x - bb.min.x, sy = bb.max.y - bb.min.y, sz = bb.max.z - bb.min.z;
-    if (Math.abs(sx - 0.66) > 0.03 || Math.abs(sy - 1.09) > 0.05 || Math.abs(sz - 1.5) > 0.05) return;
-    bikeMeshFound = true;
+    if (!o.isInstancedMesh || !o.instanceColor) return;
+    if (o.name !== 'LI.motor' && !o.name.startsWith('LI.motor#')) return;
     for (let i = 0; i < o.count; i++) {
       o.getMatrixAt(i, _m); _m.decompose(_p, _q, _s);
       o.getColorAt(i, _c);

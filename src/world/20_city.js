@@ -2040,21 +2040,55 @@ export function buildCity(THREE, opts = {}) {
   // wall caps, planters, stools, crates, thin posts out of the shadow map.
   // Their shadows are at or below one shadow texel; the big casters (walls,
   // roofs, tanks, trees, poles, carts, motors, shops) keep casting.
-  const NOCAST_LI = new Set(['band', 'cap', 'plant', 'sleeper', 'stool', 'goods', 'awPost', 'rpost', 'crop']);
+  const NOCAST_LI = new Set(['band', 'capSlp', 'plant', 'stool', 'goods', 'awPost', 'rpost', 'crop']);
+  // perf: big batches are split into 512 m XZ cells, one InstancedMesh each,
+  // with frustumCulled=true + an explicit per-cell bounding sphere. makeInst
+  // disables culling (one city-wide mesh can never be rejected), so a big
+  // batch used to draw EVERY instance in main + shadow + AO regardless of
+  // view. Cells keep the culler honest: only blocks the camera (or the sun
+  // box) actually sees are submitted. Small batches stay single-mesh — the
+  // extra draws would cost more than the triangles they save.
+  const LI_CELL = 512;
   const mkInst = (name, geo, mat, list) => {
-    const m = T.makeInst(geo, mat, list);
-    if (m) { m.name = 'LI.' + name; if (NOCAST_LI.has(name)) m.userData.noCast = true; }
-    return m;
+    if (!list || !list.length) return null;
+    const tag = (m) => {
+      m.name = 'LI.' + name;
+      if (NOCAST_LI.has(name)) m.userData.noCast = true;
+      return m;
+    };
+    if (list.length < 128) {
+      const m0 = T.makeInst(geo, mat, list);
+      return m0 ? tag(m0) : null;
+    }
+    const cells = new Map();
+    for (const it of list) {
+      const k = ((it.x / LI_CELL) | 0) + ',' + ((it.z / LI_CELL) | 0);
+      let b = cells.get(k);
+      if (!b) cells.set(k, b = []);
+      b.push(it);
+    }
+    const out = [];
+    for (const [k, b] of cells) {
+      const m = T.makeInst(geo, mat, b);
+      if (!m) continue;
+      tag(m);
+      m.name += '#' + k;
+      m.frustumCulled = true;
+      m.computeBoundingSphere();
+      out.push(m);
+    }
+    return out.length ? out : null;
   };
   const insts = [
     mkInst('facade', facadeGeo, facadeMat, LI.facade),
     mkInst('band', T.unitBox, T.vmatLit, LI.band),
-    mkInst('parapet', T.unitBox, T.vmat, LI.parapet),
-    mkInst('cap', T.unitBox, T.vmat, LI.cap),
-    mkInst('balcony', T.unitBox, T.vmat, LI.balcony),
+    // perf/drawcalls: static street items that share (geometry, material,
+    // shadow class) go in ONE batch per 512 m cell instead of one batch per
+    // kind — unit-box casters (parapet+balcony+awning) and unit-box no-cast
+    // clutter (cap+sleeper). Fewer cells = fewer draws in main and shadow.
+    mkInst('paraBal', T.unitBox, T.vmat, LI.parapet.concat(LI.balcony, LI.awning)),
+    mkInst('capSlp', T.unitBox, T.vmat, LI.cap.concat(LI.sleeper)),
     mkInst('plant', T.unitBox, T.vmat, LI.plant),
-    mkInst('awning', T.unitBox, T.vmat, LI.awning),
-    mkInst('sleeper', T.unitBox, T.vmat, LI.sleeper),
     mkInst('cartBody', cartGeo.body, T.vmat, stripC(LI.cart)),
     mkInst('cartCan', cartGeo.can, T.vmat, LI.cart),   // canopy keeps its awning tint
     mkInst('motor', motorGeo, T.vmat, LI.motor),
@@ -2090,7 +2124,11 @@ export function buildCity(THREE, opts = {}) {
     if (m) m.name = 'LI.bay' + (++bayI);
     insts.push(m);
   }
-  for (const m of insts) if (m) group.add(m);
+  for (const m of insts) {
+    if (!m) continue;
+    if (Array.isArray(m)) for (const mm of m) group.add(mm);
+    else group.add(m);
+  }
   if (wirePts.length) {                       // tangled OQ + train-street wires as one draw
     const wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.Float32BufferAttribute(wirePts, 3));
