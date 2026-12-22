@@ -253,6 +253,7 @@ export function create(ctx) {
   // (cao hơn #sh-mission ở bottom:16px), intro/card phủ toàn màn hình. Không đụng HUD chính.
   const el = {};
   let domBuilt = false;
+  let cueT = 0, cueMax = 0; // K.cue: đồng hồ hiệu lệnh nhịp
   // ready: start() đã chạy. update() dùng cờ này thay domBuilt để smoke test headless
   // (không DOM) vẫn step được nhiệm vụ; trong game thật hành vi y hệt domBuilt.
   let ready = false;
@@ -312,6 +313,11 @@ export function create(ctx) {
       '  text-shadow:0 3px 0 #a8322a,0 8px 26px rgba(255,77,109,.4)}',
       '#st-c-qu{margin-top:16px;font:600 italic 16px system-ui;color:#dfe6f2;max-width:560px;line-height:1.5}',
       '#st-c-hint{margin-top:30px;font:600 12px system-ui;color:#8b93a5}',
+      // hiệu lệnh nhịp game cỡ lớn giữa màn hình (K.cue) — chữ nhỏ ở góc không đủ thấy nhịp
+      '#st-cue{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);z-index:24;display:none;',
+      '  pointer-events:none;text-align:center;font:900 clamp(30px,6vw,64px) system-ui;letter-spacing:2px;',
+      '  text-shadow:0 2px 0 rgba(0,0,0,.85),0 0 28px currentColor}',
+      '#st-cue small{display:block;font:800 clamp(12px,1.6vw,17px) system-ui;letter-spacing:4px;opacity:.82;margin-top:6px}',
     ].join('\n');
     document.head.appendChild(st);
     const root = document.getElementById('ui') || document.body;
@@ -351,6 +357,8 @@ export function create(ctx) {
     el.cQu = elH('div', null, el.card, ''); el.cQu.id = 'st-c-qu';
     elH('div', null, el.card, 'Enter ▸').id = 'st-c-hint';
     el.card.addEventListener('click', () => closeCard());
+    // hiệu lệnh nhịp (K.cue): chữ lớn giữa màn hình, tự ẩn khi hết giờ hoặc nhiệm vụ kết
+    el.cue = elH('div', null, root); el.cue.id = 'st-cue';
   }
 
   // ---------------- intro nhà tù (lần đầu started) ----------------
@@ -728,6 +736,8 @@ export function create(ctx) {
     addProp, dropProp,
     makeNpc, makeParkedScooter, makePoliceCar,
     setBeacon,
+    // K.cue: hiệu lệnh nhịp cỡ lớn giữa màn hình (vi, en, màu, giây). Headless: no-op.
+    cue: (vi, en, col, secs) => cueShow(vi, en, col, secs),
     talk: (lines, opts) => openTalk(lines, opts),
     addMoney: (n) => addMoneyGuard(n),
     // kind: loại hồ sơ anh Phong (bảng kinds trong hoso.js: redlight, wheelie,
@@ -1509,11 +1519,32 @@ export function create(ctx) {
     // không đợi thắng thêm nhiệm vụ. Rẻ: chỉ quét khi đủ 10 chương và chưa kết.
     if (!cur && phase === 'idle' && !save.ending && CHAPTERS.length === 10 && !nextMission()) maybeEnding();
   }
+  // ---------------- K.cue: hiệu lệnh nhịp lớn giữa màn hình ----------------
+  // Chương gọi lúc cửa sổ nhịp mở ('open'): chữ to + màu nổi, tự mờ dần rồi ẩn.
+  // Headless (smoke test không DOM): no-op — không ảnh hưởng logic thắng/thua.
+  function cueShow(vi, en, col, secs) {
+    if (!hasDom || !domBuilt || !el.cue) return;
+    cueMax = cueT = secs > 0 ? secs : 0.8;
+    el.cue.innerHTML = String(vi == null ? '' : vi) +
+      (en ? '<small>' + String(en) + '</small>' : '');
+    el.cue.style.color = col || '#ffd166';
+    el.cue.style.opacity = '1';
+    el.cue.style.display = 'block';
+  }
+  function cueTick(dt) {
+    if (!domBuilt || !el.cue || el.cue.style.display === 'none') return;
+    cueT -= dt;
+    if (cueT <= 0 || !cur) { el.cue.style.display = 'none'; return; }
+    const k = cueT / (cueMax || 1);
+    el.cue.style.opacity = k < 0.35 ? (k / 0.35).toFixed(2) : '1';
+  }
+
   function frame(dt) {
     if (!domBuilt) return;
     typeTick(dt);
     panelTick();
     arrowTick();
+    cueTick(dt);
   }
 
   // ---------------- API test/debug: GH.story.debug ----------------
