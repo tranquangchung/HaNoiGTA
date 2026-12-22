@@ -262,6 +262,15 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     ok(j23.captions[1].text === 'Mơ thấy mèo. Sáng ra mất tiền. Mèo có lỗi.' && j23.captions[1].comments[0].user === '@co_doxuan' && j23.captions[1].comments[0].text === 'mèo nhà cô à?', 'caption 23.2 verbatim');
     ok(j23.captions[2].text === 'Con số may mắn của tôi là con số tôi không đánh.' && j23.captions[2].comments[0].user === '@beo_tahien' && j23.captions[2].comments[0].text === 'mai cho tao số', 'caption 23.3 verbatim');
   }
+  const j24 = byNum(24);
+  if (j24) {
+    ok(j24.joke === 'Thuốc lào: đúng nhịp là sức, quá tay là ghế đá.', 'joke 24');
+    // KICH_BAN_50: "(ảnh mờ, nghiêng 45 độ)" là chỉ dẫn ảnh — text caption chỉ là "Chill 😵‍💫"
+    ok(j24.captions[0].text === 'Chill 😵‍💫' && j24.captions[0].comments[0].user === '@ongCuu_ngo5' && j24.captions[0].comments[0].text === 'thanh niên yếu thế, ông rít 10 điếu', 'caption 24.1 verbatim');
+    ok(j24.captions[1].text === 'Một hơi thuốc lào, thấy cả Hà Nội quay.' && j24.captions[1].comments[0].user === '@tung_bocdau' && j24.captions[1].comments[0].text === 'quay thế mới gọi là drift', 'caption 24.2 verbatim');
+    ok(j24.captions[2].text === 'Tôi nằm mệt mỏi sau một ngày... nằm.' && j24.captions[2].comments[0].user === '@baTu_nuocche' && j24.captions[2].comments[0].text === 'dậy trả tiền điếu cày', 'caption 24.3 verbatim');
+    ok(j24.giver.spot === 'hangbo', 'mission 24 dung spot built-in hangbo (quian nuoc Hang Bo)');
+  }
   // SPOTS
   ok(typeof mod.SPOTS.tahien === 'function', 'SPOTS.tahien la ham');
   const W0 = makeWorld();
@@ -584,6 +593,97 @@ section('3b. mission 23 — so khong phai 73 cung thua + rang buoc (paused/dead/
   st2.phase = 'dream'; st2.asking = false; st2.waitT = 0;
   ok(W2.cur.hud(st2, W2.def, false).prog.includes('sạp sổ mơ'), 'hud dream mac dinh');
   W2.cur.end(st2, W2.def, W2.K);
+}
+
+// ==================================================================
+section('4. mission 24 — thuan lao: rit dung nhip 4 diau => WIN');
+{
+  const W = makeWorld({ onFoot: true });
+  const spot = W.K.resolveSpot('hangbo');
+  const st = begin(W, 'ch5_lao', spot);
+  ok(st.pipes === 0 && st.sick === 0 && st.round === 'lead', 'trang thai dau: 0 diau, 0 say, round lead');
+  ok(st.mine.length === 2 && st.table.parent === W.scene && st.op.parent === W.scene, 'ban nuoc + ong cu add vao scene (st.mine = 2)');
+  ok(st.table.children.length === 5, 'bo ban co 5 khoi (mat + chan + ong + bat + binh nuoc)');
+  ok(Math.abs(st.table.children[2].rotation.z - Math.PI / 2) < 1e-9, 'ong dieu cay nam ngang (rotation.z = PI/2)');
+  ok(W.beacons.length === 1 && W.beacons[0].x === spot.x, 'beacon tai spot ong cu');
+  // round lead -> open (hien "RÍT!") sau P.lead giay
+  ticks(W, 12); // 1.2s >= lead 1.1
+  ok(st.round === 'open' && hasToast(W, 'RÍT!'), 'het lead => round open + toast RÍT!');
+  // 4 lan rit dung nhip => WIN
+  for (let i = 0; i < 4 && !W.result; i++) {
+    if (st.round !== 'open') { st.round = 'open'; st.roundT = 0; }
+    const used = W.cur.key(KEY('Space'), st, W.def, W.K);
+    ok(used === true, 'key Space trong open => true (nuot phim)');
+    if (st.round !== 'open') ticks(W, 12); // cho cua so moi mo
+  }
+  ok(W.result === 'win', 'rit du 4 diau => WIN');
+  ok(Math.abs(st.sick - 0.48) < 1e-9, '4 diau sach => say 0.48 (duoi 1.0 — truc tuyen win)');
+  ok(hasToast(W, 'Điếu 4/4'), 'toast diau 4/4');
+  const hud = W.cur.hud(st, W.def, false);
+  ok(hud.prog.includes('Điếu: 4/4') && hud.prog.includes('say: 48%') && Math.abs(hud.bar - 0.52) < 1e-9, 'hud VI: prog + bar = 1 - say');
+  ok(W.cur.hud(st, W.def, true).prog.includes('Pipes: 4/4'), 'hud EN co tieng Anh');
+  const tb = st.table, op = st.op;
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0 && tb.parent === null && op.parent === null, 'end(): ban + ong cu goi khoi scene');
+  ok(st.op === null && st.table === null, 'end(): st.op/st.table reset');
+}
+
+section('4b. mission 24 — LOE: bam som (qua tay) lien tuc => say day => lan ra');
+{
+  const W = makeWorld({ onFoot: true });
+  const st = begin(W, 'ch5_lao', W.K.resolveSpot('hangbo'));
+  let presses = 0;
+  while (!W.result && presses < 20) { W.cur.key(KEY('Space'), st, W.def, W.K); presses++; }
+  ok(W.result === 'lose', 'bam som 5 lan (0.22/lan) => say >= 1 => LOSE (sau ' + presses + ' lan)');
+  ok(presses === 5, 'dung 5 lan bam (4*0.22=0.88 chua lan ra, lan 5 => 1.10)');
+  ok(hasToast(W, 'Quá tay'), 'toast qua tay');
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0, 'end() sau khi thua: don sach');
+}
+
+section('4c. mission 24 — LOE: troi nhip (khong bam) lien tuc => say day');
+{
+  const W = makeWorld({ onFoot: true });
+  const st = begin(W, 'ch5_lao', W.K.resolveSpot('hangbo'));
+  ticks(W, 220); // ~22s: moi round lead(1.1)+open(0.23) => ~15 lan troi nhip > 10
+  ok(W.result === 'lose' && st.pipes === 0, 'troi nhip lien tuc => say day => LOSE, khong diau nao duoc tinh');
+  ok(st.sick >= 1, 'say >= 1 (' + st.sick.toFixed(2) + ')');
+  W.cur.end(st, W.def, W.K);
+}
+
+section('4d. mission 24 — rang buoc: dang cuoi xe / paused / dead / phim khac / hud mac dinh');
+{
+  // đang cưỡi: tick => toast nhắc xuống xe (cooldown), round KHÔNG chạy; key Space => false
+  const W = makeWorld({});
+  const st = begin(W, 'ch5_lao', W.K.resolveSpot('hangbo'));
+  ticks(W, 30);
+  ok(st.roundT === 0 && st.round === 'lead', 'dang cuoi xe: round dung tich (khong chay)');
+  ok(W.toasts.filter((t) => t.vi.includes('bỏ xe xuống đã')).length === 1, 'toast nhac xuong xe co cooldown (1 lan/4s)');
+  ok(W.cur.key(KEY('Space'), st, W.def, W.K) === false, 'dang cuoi xe: Space tra false (main.js con cho phanh)');
+  W.cur.end(st, W.def, W.K);
+  // paused: tick khong chay round
+  const W2 = makeWorld({ onFoot: true });
+  const st2 = begin(W2, 'ch5_lao', W2.K.resolveSpot('hangbo'));
+  W2.ctx.state.paused = true;
+  ticks(W2, 20);
+  ok(st2.roundT === 0, 'paused: tick return som, roundT = 0');
+  W2.ctx.state.paused = false;
+  // dead: tick khong chay
+  const W3 = makeWorld({ onFoot: true });
+  const st3 = begin(W3, 'ch5_lao', W3.K.resolveSpot('hangbo'));
+  W3.player.state.dead = true;
+  ticks(W3, 20);
+  ok(st3.roundT === 0 && st3.sick === 0, 'dead: tick return som');
+  W3.cur.end(st3, W3.def, W3.K);
+  // phim khac Space / repeat => false (khong nuot)
+  const W4 = makeWorld({ onFoot: true });
+  const st4 = begin(W4, 'ch5_lao', W4.K.resolveSpot('hangbo'));
+  ok(W4.cur.key(KEY('KeyE'), st4, W4.def, W4.K) === false, 'KeyE => false');
+  ok(W4.cur.key({ code: 'Space', repeat: true }, st4, W4.def, W4.K) === false, 'Space repeat => false');
+  ok(W4.cur.key(null, st4, W4.def, W4.K) === false, 'key(null) => false (khong nem)');
+  const hud0 = W4.cur.hud(st4, W4.def, false);
+  ok(hud0.prog.includes('Điếu: 0/4') && hud0.prog.includes('say: 0%') && hud0.bar === 1, 'hud mac dinh: 0/4 + say 0% + bar 1');
+  W4.cur.end(st4, W4.def, W4.K);
 }
 
 // ==================================================================
