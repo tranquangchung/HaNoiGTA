@@ -532,9 +532,10 @@ export function create(ctx) {
     if (walk.on && walk.rend) stepWalking(h);
 
     if (ev) {
-      // item 18: story missions freeze a running event quietly instead of cancelling
-      // it with a toast — the event resumes (timers keep running) once the story ends.
-      if (storyOn()) { lastAttack = ps.attackT || 0; return; }
+      // LOI #15: a running street event CANCELS when a story mission starts (Q3
+      // fix 1285f26c). An earlier freeze (return before this line) hid that path,
+      // kept e.t frozen and left physical obstacles (stalled cars) blocking story
+      // routes; missionBusy() already covers storyOn(), so no freeze is needed.
       if (missionBusy()) { end('cancel', 'Sự kiện đường phố bị hủy (đang làm nhiệm vụ)', 'Street event cancelled (mission running)'); return; }
       if (ps.dead) return;
       const e = ev;

@@ -59,7 +59,7 @@ async def run(g):
     moved = (post['thief'] and pre['thief'] and (abs(post['thief']['x']-pre['thief']['x'])+abs(post['thief']['z']-pre['thief']['z']) > 1)) or \
             (post['job'] and pre['job'] and (abs(post['job']['x']-pre['job']['x'])+abs(post['job']['z']-pre['job']['z']) > 1))
     ck('B chase/job frozen 12s', not moved, 'thief %s->%s job %s->%s' % (pre['thief'], post['thief'], pre['job'], post['job']))
-    ck('B event still active (frozen, not cancelled)', post['ev'] is True)
+    ck('B running event cancelled when story starts (LOI #15)', post['ev'] is False and pre['ev'] is False)
     ck('B story still active after window', post['on'] is True)
     bad = [t for t in post['T'] if any(mk in t for mk in MARK)]
     ck('B no world-event toasts', not bad, bad[:4])
@@ -71,13 +71,14 @@ async def run(g):
     await g.js('GH.story.debug.reset(); void 0'); await asyncio.sleep(0.6)
     c = json.loads(await g.js("""JSON.stringify((()=>{
       const f=GH.feed.post('Bài test quiet18 C','probe18c');
+      const s=GH.events.debugSpawn('crash');
       window.__T.length=0; GH.pursuit.forceLevel=4;
       for(let i=0;i<180;i++)__step(1/60);
-      return {feed:f,heli:!!GH.pursuit.heli,radio:GH.pursuit.lastRadio&&GH.pursuit.lastRadio.vi,ev:!!GH.events.active,T:window.__T.slice()};
+      return {feed:f,spawn:s,heli:!!GH.pursuit.heli,radio:GH.pursuit.lastRadio&&GH.pursuit.lastRadio.vi,ev:!!GH.events.active,T:window.__T.slice()};
     })())"""))
     print('C1', json.dumps(c)[:400])
     ck('C feed post lands again', bool(c['feed']))
-    ck('C event survived the freeze', c['ev'] is True)
+    ck('C event spawns again after reset', c['spawn'] is not None)
     ck('C heli takes off again', c['heli'] is True)
     ck('C radio chatter returns', any('📻' in t for t in c['T']), (c['radio'] or '')[:80])
     t1 = json.loads(await g.js("JSON.stringify(GH.dogthief.thief)"))
