@@ -44,7 +44,16 @@ async def run(g):
             if FM: await g.js('window.__snapRender()')   # render stub is on: one real frame for the shot
             await snap(g,MID+'_%d'%k)
             if FM: await g.js('window.__renderOff()')
-        if d['r']!='MORE': break
+        if d['r']!='MORE':
+            # LOI #42: on the terminal chunk K.succeed()/K.fail() has already run,
+            # so cur is null and the snap above can never capture the win/fail
+            # frame (#33 needs exactly that frame). Take one mandatory evidence
+            # shot of the terminal frame, MID_END.jpg. Screenshot only: the
+            # pass/fail criteria in round.sh are untouched.
+            if FM: await g.js('window.__snapRender()')
+            await snap(g,MID+'_END')
+            if FM: await g.js('window.__renderOff()')
+            break
     if os.environ.get('TRACE'): print(await g.js("PILOT.trace.slice(-%d).join('\\n')" % int(os.environ['TRACE'])))
     print(r[:1100]); print('LOG', (await g.js("PILOT.log.slice(-8).join('\\n')"))[:1500])
     if FM:
