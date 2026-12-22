@@ -321,6 +321,18 @@ export function create(ctx) {
     setHud(lab + (r < 0 ? '--' : String(Math.ceil(r)).padStart(2, '0')) + (isCam[best] ? ' 📸' : ''), col);
   }
 
+  // item 2 (LOI#7): the countdown chip must not paint over full-screen UI — title
+  // screen, pause menu (self-pauses; story dialogs set state.paused too, story.js:452)
+  // and the story intro/card (those deliberately do NOT pause). Before the fix the
+  // chip sat on top of toasts and overlays (ảnh 39).
+  function overlayShown() {
+    if (!ctx.state || !ctx.state.started) return true;   // title screen
+    if (ctx.state.paused) return true;                   // pause menu / hộp thoại
+    const st = ctx.story;
+    const ph = st && st.debug && st.debug.info ? st.debug.info().phase : null;
+    return ph === 'intro' || ph === 'card' || ph === 'talk';
+  }
+
   let started = false;
   const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
   const api = {
@@ -367,7 +379,10 @@ export function create(ctx) {
       if (hudT > 0) return;
       hudT = 0.25;
       applyQuality();
-      if (!ctx.state.started || !hud) return;
+      if (!hud) return;
+      // item 2 (LOI#7): hide the chip over title/pause/intro/card/dialog instead of
+      // leaving the last countdown painted on top of them
+      if (overlayShown()) return setHud('', '');
       hudTick();
       if (dirty) save();
     },
