@@ -245,6 +245,12 @@ export function createPlayer(THREE, city, opts) {
         // auto-follow vehicle heading while driving, unless mouse used recently
         if (!state.onFoot && state.speed > 2.5 && this.t - this.lastMouseT > 2.0)
           this.yaw += angDiff(this.yaw, state.heading) * (1 - Math.exp(-1.7 * dt));
+        // Render interpolation (Q4 item 6): rx/rz are the smoothed anchor main.js
+        // irpApply() writes every frame (vehicle group while riding, body group
+        // on foot). Fall back to raw physics state when absent -- headless
+        // harnesses (__step/__demoStep) never run frame(), so rx/rz stay unset.
+        const sx = state.rx !== undefined ? state.rx : state.x;
+        const sz = state.rz !== undefined ? state.rz : state.z;
         if (this.fpv) {
           // first-person (batch 2026-12-09): camera at head + 42 cm forward,
           // look along yaw; pitch clamped to a sane eye range (orbit pitch
@@ -253,7 +259,7 @@ export function createPlayer(THREE, city, opts) {
           const p = clamp(this.pitch, 0.06, 0.55);
           const cpx = Math.cos(p), spx = Math.sin(p);
           const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-          cam.position.set(state.x + fx * 0.42, headY + 0.05, state.z + fz * 0.42);
+          cam.position.set(sx + fx * 0.42, headY + 0.05, sz + fz * 0.42);
           this.lookCur.set(cam.position.x + fx * cpx * 8, cam.position.y - spx * 8,
             cam.position.z + fz * cpx * 8);
         } else {
@@ -263,10 +269,10 @@ export function createPlayer(THREE, city, opts) {
         const dx = Math.sin(this.yaw) * cp * this.dist;
         const dy = sp * this.dist;
         const dz = Math.cos(this.yaw) * cp * this.dist;
-        const px = state.x - dx, py = headY + dy, pz = state.z - dz;
+        const px = sx - dx, py = headY + dy, pz = sz - dz;
         if (this.snap) {
           cam.position.set(px, py, pz);
-          this.lookCur.set(state.x, headY - 0.1, state.z);
+          this.lookCur.set(sx, headY - 0.1, sz);
           this.snap = false;
         } else {
           const k = 1 - Math.exp(-7 * dt);
@@ -274,9 +280,9 @@ export function createPlayer(THREE, city, opts) {
           cam.position.y += (py - cam.position.y) * k;
           cam.position.z += (pz - cam.position.z) * k;
           const k2 = 1 - Math.exp(-12 * dt);
-          this.lookCur.x += (state.x - this.lookCur.x) * k2;
+          this.lookCur.x += (sx - this.lookCur.x) * k2;
           this.lookCur.y += (headY - 0.1 - this.lookCur.y) * k2;
-          this.lookCur.z += (state.z - this.lookCur.z) * k2;
+          this.lookCur.z += (sz - this.lookCur.z) * k2;
         }
         }   // end of fpv/else branch (batch 2026-12-09)
         if (this.shakeT > 0 && this.shakeDur > 0) {
