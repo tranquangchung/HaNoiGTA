@@ -121,6 +121,24 @@ const Pl = window.PILOT = { st, tap, hold, relAll, pos, drive, beacons, route, l
         return;
       }
       relAll();
+    },
+    // ch1m5 (taxi_chain5): passenger quirks only bite while riding. The 476s
+    // stall (/tmp/q5_1m5_b1): policy _ cruised the 247m leg at 13 m/s, the sick
+    // passenger (slowCap 9) broke the chain ~45m in, forever. Cap cruise at
+    // slowCap-2 for the whole leg. Zone gates all need s<9; drive()'s D<25 rule
+    // already bleeds below 9 by ~23m, so approach needs no extra cap — and the
+    // gate fires at D<10 before the 2..3 m/s chatty band can accumulate.
+    taxi_chain5(c, o) {
+      const S = c.st || {}, p = pos(), b = beacons();
+      if (!b.length) { relAll(); return; }
+      if (!veh() && !o.foot) { Pl.mount(); return; }
+      const P = (c.def && c.def.params) || {};
+      const q = ((c.def && c.def.quirks) || [])[S.idx] || {};
+      let max = o.max || 11;
+      if ((S.stage === 'drop' || S.stage === 'tea') && q.key === 'sick')
+        max = Math.min(max, (P.slowCap != null ? P.slowCap : 9) - 2);
+      b.sort((m, n) => Math.hypot(m.x - p.x, m.z - p.z) - Math.hypot(n.x - p.z, n.z - p.z));
+      drive(b[0], max, 2);
     } },
 };
 // Per-mission skill lives in policy/*.js: PILOT.policy['<type>'] = (cur, o) => {...}; cur = {def, st}, o.bad = play carelessly.
