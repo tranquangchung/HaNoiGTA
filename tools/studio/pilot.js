@@ -61,7 +61,9 @@ const Pl = window.PILOT = { st, tap, hold, relAll, pos, drive, beacons, route, l
     const D = G().story.debug, t0 = performance.now(); o = o || {};
     let sim = o.sim || 0; let n = 0;
     while (performance.now() - t0 < (o.wallMs || 20000)) {
-      if (++n % 30 === 0) Pl.frames(0.5);
+      // frame mode (fmode.js): frame() already runs addons.frame every fake
+      // frame — the 30-tick Pl.frames(0.5) top-up would double-advance them
+      if (++n % 30 === 0 && !(window.__step && window.__step.__fm)) Pl.frames(0.5);
       const f = D.info();
       if (f.done.indexOf(o.id) >= 0 && f.phase === 'idle') return { r: 'WON', sim };
       if (o.seen && f.phase === 'idle' && !f.cur) return { r: 'FAILED', sim };
