@@ -98,11 +98,12 @@ export const CHAPTER = {
       intro: [
         { sp: 'Béo', vi: 'Ê Minh! Giữ giúp tao 4 cái ghế nhựa ở trà đá bà Tư, tối nay tụi tao với Còi xem bóng!' },
         { sp: 'Béo', vi: 'Nhớ giữ đủ 4 cái nhé — kiểu gì cũng có người lại xin chỗ, từ chối khéo vào!' },
+        { sp: 'Béo', vi: 'Đề phòng cụ già xin ngồi lượt đầu — cho ngồi một lần là hội bạn già của cụ kéo theo, mất ghế liền.' },
         { sp: 'Minh', vi: 'Để tao giữ, có ai xin ghế tao từ chối khéo!' },
       ],
       objective: {
-        vi: 'Giữ 4 ghế nhựa cho Béo & Còi. Mỗi lượt có người tới xin ngồi — chọn câu trả lời đủ khéo (1–3). Trả lời tệ là mất một ghế; lượt đầu mà để cụ già ngồi thì hội bạn già của cụ kéo theo — sai tiếp là mất 2 ghế. Giữ được ít nhất 1 ghế là thắng, mất hết là hỏng.',
-        en: 'Hold 4 plastic chairs for Beo & Coi. Each turn someone asks to sit — pick a diplomatic reply (1–3). A bad reply costs a chair; seat the grandpa on the first turn and his old friends pile in — bad replies after that cost 2 chairs. Keep at least 1 chair to win.',
+        vi: 'Giữ 4 ghế nhựa cho Béo & Còi: ai xin ngồi cũng chọn câu trả lời đủ khéo (1–3). Mất hết ghế là hỏng — giữ được 1 ghế là thắng.',
+        en: 'Hold 4 plastic chairs for Beo & Coi — whoever asks to sit gets a diplomatic reply (1–3). Lose every chair and the night is ruined; keep one to win.',
       },
       params: { chairs0: 4 },
       // 5 lượt xin ngồi. Mỗi lựa chọn: ok=true là câu khéo (giữ ghế);
@@ -317,8 +318,8 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Để tao chở liền, tình bạn không tính tiền!' },
       ],
       objective: {
-        vi: 'Đón 10 bạn cũ ở 4 quán quanh hồ Gươm. Suốt nhiệm vụ phải ở trên xe — dừng yên ở mỗi quán để đón bạn (+ôm thêm đồ ăn), đi bộ là không đón được. Xong cả 4 quán thì tới điểm họp. Hết giờ là hỏng.',
-        en: 'Pick up 10 old classmates at 4 cafes around Hoan Kiem lake. Stay on the scooter the whole way — stop still at each cafe to load them (plus food bags); on foot nobody boards. After all 4, get to the meeting point. Out of time = fail.',
+        vi: 'Đón 10 bạn cũ ở 4 quán quanh hồ Gươm rồi tới điểm họp trước khi hết giờ. Phải ở trên xe, dừng yên ở mỗi quán để đón — đi bộ là không đón được.',
+        en: 'Pick up 10 classmates at 4 cafes around Hoan Kiem lake, then reach the meeting point before time runs out. Stay on the scooter and stop still at each cafe — on foot nobody boards.',
       },
       // time: giây chơi cho "1 giờ" giờ truyện (420s = 7 phút). total: bạn.
       // shopR: bán kính quán. pickupHold/pickupSpeed: dừng yên để đón.
