@@ -509,6 +509,11 @@ export function createHUD(ctx) {
 
   // ---- minimap ----
   const VIEW = 250; // metres from player to map edge
+  // GOPY #54 (LOI #54): minimap xoay kiểu GTA — hướng đi luôn chỉ LÊN trên màn hình,
+  // toàn bộ bản đồ xoay quanh người chơi. mapRot = góc nhìn đã làm mượt (rad);
+  // lastW2M = ánh xạ world→map của frame gần nhất (hook test mapXY).
+  let mapRot = null;
+  let lastW2M = null;
   // objective marker: lantern = glowing 5-point star, start = gold diamond, else green diamond
   function drawMarker(g, m, mx, my, s2) {
     g.save();
@@ -545,21 +550,38 @@ export function createHUD(ctx) {
     const S = cv.width, c = S / 2;
     const scale = S / (VIEW * 2);
     const px = ps ? ps.x : 0, pz = ps ? ps.z : 0;
-    const W2M = (wx, wz) => [c + (wx - px) * scale, c + (wz - pz) * scale];
+    // GOPY #54: góc xoay = hướng nhìn (camera khi lái/đi bộ, heading khi thiếu camera).
+    // Nội suy cung ngắn nhất qua ±180° (không giật), snap khi đã khớp ⇒ đứng yên không rung.
+    const cam0 = ctx.player && ctx.player.camera;
+    const hh = (cam0 && typeof cam0.yaw === 'number') ? cam0.yaw
+      : (ps ? (ps.heading || 0) : 0);
+    if (mapRot === null) mapRot = hh;
+    else {
+      const dd = Math.atan2(Math.sin(hh - mapRot), Math.cos(hh - mapRot));
+      mapRot = Math.abs(dd) < 2e-3 ? hh : mapRot + dd * 0.22;
+    }
+    // forward thế giới = (sin h, cos h); sau khi xoay theo th = h + π thì forward
+    // chạm (0,−1) = trên màn hình. Bắc thật = world −z ⇒ chữ N chạy quanh viền.
+    const th = mapRot + Math.PI, ct = Math.cos(th), sth = Math.sin(th);
+    const W2M = (wx, wz) => {
+      const dx = (wx - px) * scale, dz = (wz - pz) * scale;
+      return [c + dx * ct - dz * sth, c + dx * sth + dz * ct];
+    };
+    lastW2M = W2M;
     g.clearRect(0, 0, S, S);
     // backdrop
     g.fillStyle = 'rgba(10,17,34,0.92)';
     g.fillRect(0, 0, S, S);
-    // water bodies for context
+    // water bodies for context (ellipse xoay theo th để hồ không "đứng" khi map xoay)
     const pois = (ctx.city && ctx.city.pois) || {};
     const tay = pois.tayLake || LAYOUT.tayLake;
     const lk = pois.lake || LAYOUT.lake;
     g.fillStyle = 'rgba(46,111,106,0.75)';
     g.beginPath();
-    g.ellipse(...W2M(tay.x, tay.z), tay.rx * scale, tay.rz * scale, 0, 0, Math.PI * 2);
+    g.ellipse(...W2M(tay.x, tay.z), tay.rx * scale, tay.rz * scale, th, 0, Math.PI * 2);
     g.fill();
     g.beginPath();
-    g.ellipse(...W2M(lk.x, lk.z), lk.rx * scale, lk.rz * scale, 0, 0, Math.PI * 2);
+    g.ellipse(...W2M(lk.x, lk.z), lk.rx * scale, lk.rz * scale, th, 0, Math.PI * 2);
     g.fill();
     // roads
     const roads = ctx.city && ctx.city.roads;
@@ -612,11 +634,12 @@ export function createHUD(ctx) {
       // edge arrow + distance to the nearest uncollected lantern
       if (nl) {
         const a = Math.atan2(nl.z - pz, nl.x - px);
+        const as = a + th;                 // GOPY #54: hướng trên map đã xoay
         const r = c - 20;
-        const ax = c + Math.cos(a) * r, ay = c + Math.sin(a) * r;
+        const ax = c + Math.cos(as) * r, ay = c + Math.sin(as) * r;
         g.save();
         g.translate(ax, ay);
-        g.rotate(a);
+        g.rotate(as);
         g.fillStyle = hex(KIT.lantern);
         g.strokeStyle = 'rgba(0,0,0,0.85)';
         g.lineWidth = 2;
@@ -624,8 +647,8 @@ export function createHUD(ctx) {
         g.moveTo(11, 0); g.lineTo(-7, -8); g.lineTo(-3, 0); g.lineTo(-7, 8); g.closePath();
         g.fill(); g.stroke();
         g.restore();
-        const lx = clamp(c + Math.cos(a) * (r - 22), 22, S - 22);
-        const ly = clamp(c + Math.sin(a) * (r - 22), 12, S - 12);
+        const lx = clamp(c + Math.cos(as) * (r - 22), 22, S - 22);
+        const ly = clamp(c + Math.sin(as) * (r - 22), 12, S - 12);
         g.font = 'bold ' + Math.round(S / 16) + 'px sans-serif';
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.85)';
@@ -651,11 +674,9 @@ export function createHUD(ctx) {
       }
     }
     drawMapLayers(g, W2M, S, false);
-    // player arrow (heading h -> forward (sin h, cos h); screen up = -z)
-    const hh = ps ? (ps.heading || 0) : 0;
+    // player arrow — GOPY #54: trên map đã xoay, hướng đi luôn chỉ LÊN (không rotate)
     g.save();
     g.translate(c, c);
-    g.rotate(Math.PI - hh);
     g.fillStyle = '#ffffff';
     g.strokeStyle = 'rgba(0,0,0,0.9)';
     g.lineWidth = 2.5;
@@ -664,14 +685,20 @@ export function createHUD(ctx) {
     g.closePath();
     g.fill(); g.stroke();
     g.restore();
-    // north tick
+    // north tick — GOPY #54: chữ N chạy quanh viền theo hướng Bắc thật
+    // (Bắc = world −z ⇒ góc viền = mapRot + π/2; quay mặt về Bắc thì N ở trên)
+    const na = mapRot + Math.PI / 2;
+    const ncx = c + Math.cos(na) * (c - 16), ncy = c + Math.sin(na) * (c - 16);
     g.fillStyle = 'rgba(255,255,255,0.9)';
     g.font = '700 17px system-ui';
-    g.textAlign = 'center';
-    g.fillText('N', c, 20);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('N', ncx, ncy);
     g.strokeStyle = 'rgba(255,255,255,0.55)';
     g.lineWidth = 2;
-    g.beginPath(); g.moveTo(c, 24); g.lineTo(c, 32); g.stroke();
+    g.beginPath();
+    g.moveTo(c + Math.cos(na) * (c - 27), c + Math.sin(na) * (c - 27));
+    g.lineTo(c + Math.cos(na) * (c - 35), c + Math.sin(na) * (c - 35));
+    g.stroke();
     // frame
     g.strokeStyle = 'rgba(255,209,102,0.4)';
     g.lineWidth = 2;
@@ -1144,6 +1171,12 @@ export function createHUD(ctx) {
     toggleBigMap, addMapLayer,
     shopOpen, shopClose, shopIsOpen,
     photoToggle, photoIsOn,
+    // GOPY #54: hook test tự động — góc xoay map hiện hành + world→minimap
+    mapRotDeg() { return mapRot === null ? null : Math.round((mapRot * 180 / Math.PI) * 10) / 10; },
+    mapXY(wx, wz) {
+      const p = lastW2M ? lastW2M(wx, wz) : null;
+      return p ? [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10] : null;
+    },
     get lang() { return lang; },
     get touchState() { return tState; },
     get muted() { return muted; },
