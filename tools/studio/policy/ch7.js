@@ -60,7 +60,13 @@
       }
     }
     const max = o.bad ? 6 : 22;
-    const v = Math.abs(e) > 1.15 ? Math.min(max, 7) : max;
+    // LOI#21: flat 22 m/s until |e|>1.15 arrived at bends already at ~81 km/h —
+    // R2 ended with HP 27, R3 with HP 0 (crash mid-race, won only because the
+    // respawn made it). Taper the target speed with heading error instead:
+    // full speed while near-straight (|e|<=0.2), down to the 7 m/s corner
+    // floor by |e|>=1.13, so bends are taken at 7–17 m/s. BAD play keeps the
+    // flat 6 m/s (no taper, no recovery) so careless speed still loses.
+    const v = o.bad ? max : Math.max(7, max - Math.max(0, Math.abs(e) - 0.2) * 16);
     P.hold('KeyA', e > 0.1); P.hold('KeyD', e < -0.1);
     P.hold('KeyW', p.s < v); P.hold('KeyS', p.s > v + 1.5); P.hold('Space', p.s > v + 4);
   };
