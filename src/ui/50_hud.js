@@ -78,6 +78,7 @@ export function createHUD(ctx) {
   let curRcKey = '';   // results card content key
   let curClock = '';
   let curDead = null;
+  let curBustId = -1, curBustVis = null, curBustWarn = null, curBustW = -1, bustSkipId = -1;
   let bigOn = false;
   let toastTimer = [];
   // Phây board caches (LOI #57 / GOPY D 2026-12-22) — the board never rebuilds
@@ -349,6 +350,36 @@ export function createHUD(ctx) {
     dVi.style.cssText = 'font:900 44px system-ui;color:#ff4433;text-shadow:0 2px 10px #000;letter-spacing:2px';
     const dEn = h('div', null, el.dead, 'You went down — respawning…');
     dEn.style.cssText = 'font:600 15px system-ui;color:#ffdddd;margin-top:6px;text-shadow:0 1px 4px #000';
+
+    // GOPY E (#58): arrest screen — "BỊ BẮT" for ~4 s: the real violations,
+    // the star-scaled fine, what is left in the wallet and whether the running
+    // mission survives. Enter skips once, auto-hide at 4.2 s; pointer-events
+    // none so gameplay keys keep flowing underneath.
+    el.bust = h('div', null, R); el.bust.id = 'sh-bust';
+    el.bust.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(8,8,26,.66);pointer-events:none;z-index:42;text-align:center';
+    const bVi = h('div', null, el.bust, 'BỊ BẮT');
+    bVi.style.cssText = 'font:900 46px system-ui;color:#ff3344;text-shadow:0 2px 12px #000;letter-spacing:3px';
+    const bEn = h('div', null, el.bust, 'BUSTED — the police caught up with you');
+    bEn.style.cssText = 'font:600 14px system-ui;color:#ffd7d7;margin-top:4px;text-shadow:0 1px 4px #000';
+    el.bustLines = h('div', null, el.bust, '');
+    el.bustLines.style.cssText = 'font:600 15px system-ui;color:#fff;margin-top:10px;text-shadow:0 1px 4px #000;line-height:1.55';
+    // "ĐANG BỊ BẮT" meter — fills while a chaser holds the 2 s arrest window.
+    el.bustWarn = h('div', null, R); el.bustWarn.id = 'sh-bustwarn';
+    el.bustWarn.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:132px;display:none;flex-direction:column;align-items:center;pointer-events:none;z-index:21';
+    const bwT = h('div', null, el.bustWarn, 'ĐANG BỊ BẮT');
+    bwT.style.cssText = 'font:800 13px system-ui;color:#ff6b6b;text-shadow:0 1px 3px #000;letter-spacing:1px';
+    const bwTr = h('div', null, el.bustWarn, '');
+    bwTr.style.cssText = 'width:220px;height:7px;margin-top:4px;background:rgba(0,0,0,.55);border:1px solid #7a1f1f;border-radius:4px;overflow:hidden';
+    el.bustWarnFill = h('div', null, bwTr, '');
+    el.bustWarnFill.style.cssText = 'width:0%;height:100%;background:linear-gradient(90deg,#ff9d4d,#ff3344)';
+    // Enter skips the arrest screen once (capture phase: beats dialogue keys
+    // that would otherwise swallow the first Enter).
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || el.bust.style.display !== 'flex') return;
+      const lb = ctx.police && ctx.police.lastBust;
+      bustSkipId = lb ? lb.id : bustSkipId;
+      e.preventDefault(); e.stopPropagation();
+    }, true);
 
     // shop panel (user 2026-12-09: "có tiền thì mua được gì")
     el.shop = h('div', null, R); el.shop.id = 'sh-shop';
@@ -835,6 +866,35 @@ export function createHUD(ctx) {
     if (dead !== curDead) {
       curDead = dead;
       el.dead.style.display = dead ? 'flex' : 'none';
+    }
+    // GOPY E (#58): arrest overlay + "ĐANG BỊ BẮT" meter. Diff-cached —
+    // lastBust is written once per bust and the meter width only moves when
+    // the rounded percent changes, so there is no per-frame DOM rebuild.
+    const pol = ctx.police || null;
+    const lb = pol ? pol.lastBust : null;
+    if (lb && lb.id !== curBustId) {
+      curBustId = lb.id;
+      el.bustLines.textContent = '';
+      for (const s of lb.vi) {
+        const d = document.createElement('div');
+        d.textContent = s;
+        el.bustLines.appendChild(d);
+      }
+    }
+    const bustVis = !!(lb && lb.id !== bustSkipId && Date.now() - lb.at < 4200);
+    if (bustVis !== curBustVis) {
+      curBustVis = bustVis;
+      el.bust.style.display = bustVis ? 'flex' : 'none';
+    }
+    const prog = (pol && pol.bustProg) ? pol.bustProg : 0;
+    const warn = !bustVis && prog > 0.02 && prog < 1;
+    if (warn !== curBustWarn) {
+      curBustWarn = warn;
+      el.bustWarn.style.display = warn ? 'flex' : 'none';
+    }
+    if (warn) {
+      const w = Math.round(prog * 100);
+      if (w !== curBustW) { curBustW = w; el.bustWarnFill.style.width = w + '%'; }
     }
     const heat = ps ? clamp(Math.round(ps.heat || 0), 0, 3) : 0;
     el.stars.forEach((s, i) => s.classList.toggle('on', i < heat));
