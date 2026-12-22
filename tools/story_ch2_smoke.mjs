@@ -640,7 +640,7 @@ try {
     assert.strictEqual(info().cur, null);
     assert.strictEqual(info().phase, 'idle', 'headless: fail → idle ngay');
     assert.ok(info().done.indexOf('ch2m10') < 0, 'fail → KHÔNG vào done');
-    assert.ok(toastCount('Hết giờ! Lớp họp trước, thiếu 1 đứa — và mày vẫn còn ôm đống đồ ăn.') > 0,
+    assert.ok(toastCount('Hết giờ! Lớp họp trước, thiếu 1 đứa — và Minh vẫn còn ôm đống đồ ăn.') > 0,
       'phải toast báo hết giờ');
     api.debug.reset();
   });
