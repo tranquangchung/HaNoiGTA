@@ -12,7 +12,14 @@ async def patched(g, url):
                 assert 'ctx.story = api;' in t; t = t.replace('ctx.story = api;','ctx.story = api; window.__cur=()=>cur;',1)
             await g.send('Fetch.fulfillRequest', requestId=rid, responseCode=200, responseHeaders=[{'name':'Content-Type','value':'text/javascript'}], body=base64.b64encode(t.encode()).decode())
     asyncio.create_task(pump())
-    await g.send('Page.addScriptToEvaluateOnNewDocument', source='(()=>{const r=window.requestAnimationFrame.bind(window);window.__run=true;const q=[];window.requestAnimationFrame=(f)=>{if(window.__run)return r(f);q.push(f);return q.length;};window.__one=()=>{for(const f of q.splice(0))f(performance.now());};})();')
+    # PERF_FREEZE=1 installs the gate with __run=false: no real rAF frames run
+    # while the page loads. frame() is registered at main.js module top level
+    # and steps the whole sim per frame, so the load-speed-dependent number of
+    # load frames shifted every unseeded Math.random offset — the same seed
+    # built different worlds on a fresh boot vs a re-navigation. Opt-in; every
+    # other scenario keeps the byte-identical old behaviour.
+    gate = '(()=>{const r=window.requestAnimationFrame.bind(window);window.__run=%s;const q=[];window.requestAnimationFrame=(f)=>{if(window.__run)return r(f);q.push(f);return q.length;};window.__one=()=>{for(const f of q.splice(0))f(performance.now());};})();' % ('false' if os.environ.get('PERF_FREEZE') else 'true')
+    await g.send('Page.addScriptToEvaluateOnNewDocument', source=gate)
     await g.send('Page.navigate', url=url)
     await asyncio.sleep(1)
     assert await g.until('window.ready===true',90)
