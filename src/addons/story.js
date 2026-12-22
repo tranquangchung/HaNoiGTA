@@ -1175,7 +1175,7 @@ export function create(ctx) {
     if (!cur || cur.def.type !== 'taxi_chain5') return;
     const st = cur.st;
     st.stage = 'pickup';
-    st.over = 0; st.band = 0; st.moved = false; st.tLeg = 0; st.teaDone = false;
+    st.over = 0; st.band = 0; st.moved = false; st.tLeg = 0; st.teaDone = false; st.nagT = 0;
     npcBack(st.idx);
     toast(vi, en || '', '#ff4d6d');
     chainBeacon();
@@ -1403,11 +1403,20 @@ export function create(ctx) {
     }
     st.idx++;
     st.stage = 'pickup';
-    st.over = 0; st.tLeg = 0;
+    st.over = 0; st.tLeg = 0; st.nagT = 0;
     const q2 = cur.def.quirks[st.idx];
     toast('Xong cuốc ' + st.idx + '/5. Khách kế tiếp: ' + q2.name,
       'Ride ' + st.idx + '/5 done. Next passenger: ' + q2.name, '#8aff6a');
     chainBeacon();
+  }
+
+  // Q5.md item 4: mọi cổng pickup/tea/drop đều đòi s < 9, nhưng chạy thẳng qua
+  // vùng đích với tốc độ quá lớn trước đây KHÔNG nói gì cả — người chơi đứng
+  // ngay trong vòng tròn mà không hiểu vì sao khách chưa lên/xuất. Nudge có
+  // nhịp 8 s, cùng tiền lệ với nag của taxi_map (updTaxiMap).
+  function chainNag(st, h, vi, en) {
+    st.nagT = (st.nagT || 0) - h;
+    if (st.nagT <= 0) { st.nagT = 8; toast(vi, en, '#38e1ff'); }
   }
 
   function updChain(h) {
@@ -1448,31 +1457,43 @@ export function create(ctx) {
     }
     if (st.stage === 'pickup') {
       const p = st.pax[st.idx];
-      if (dist(p.x, p.z) < P.pickupR && s < 9) {
+      const inP = dist(p.x, p.z) < P.pickupR;
+      if (inP && s < 9) {
         st.stage = 'drop';
-        st.over = 0; st.tLeg = 0;
+        st.over = 0; st.tLeg = 0; st.nagT = 0;
         npcGone(st.idx);   // khach len xeo: prop cua ho bien di, khong con dung cho den het chuoi
         toast('Đón ' + q.name + ' — "' + q.vi + '"', 'Picked up ' + q.name, '#8aff6a');
         chainBeacon();
-      }
+      } else if (inP) chainNag(st, h,
+        'Đến điểm đón mà chưa đón được khách: xe còn chạy nhanh — giảm tốc lại',
+        'At the pickup point but the passenger cannot board yet: too fast — slow down');
       return;
     }
     if (st.stage === 'tea') {
-      if (dist(st.teaPt.x, st.teaPt.z) < P.teaR && s < 9) chainComplete();
+      const inT = dist(st.teaPt.x, st.teaPt.z) < P.teaR;
+      if (inT && s < 9) chainComplete();
+      else if (inT) chainNag(st, h,
+        'Đến điểm trà sữa mà chưa ghé được: xe còn chạy nhanh — giảm tốc lại',
+        'At the milk-tea stop but cannot stop there yet: too fast — slow down');
       return;
     }
     // stage 'drop'
     const dpt = st.drops[st.idx];
-    if (dist(dpt.x, dpt.z) < P.dropR && s < 9) {
-      if (q.key === 'tea' && !st.teaDone) {
-        st.teaDone = true;
-        st.stage = 'tea';
-        toast('Chị khách trà sữa: "Ghé mua giúp em ly trà sữa nhé!"',
-          'Milk-tea passenger: "Grab me a milk tea on the way!"', '#ffd166');
-        chainBeacon();
-        return;
-      }
-      chainComplete();
+    if (dist(dpt.x, dpt.z) < P.dropR) {
+      if (s < 9) {
+        if (q.key === 'tea' && !st.teaDone) {
+          st.teaDone = true;
+          st.stage = 'tea';
+          st.nagT = 0;
+          toast('Chị khách trà sữa: "Ghé mua giúp em ly trà sữa nhé!"',
+            'Milk-tea passenger: "Grab me a milk tea on the way!"', '#ffd166');
+          chainBeacon();
+          return;
+        }
+        chainComplete();
+      } else chainNag(st, h,
+        'Đến đích rồi mà chưa trả được khách: xe còn chạy quá nhanh — giảm tốc lại',
+        'At the drop-off but the passenger cannot get off yet: too fast — slow down');
     }
   }
 
