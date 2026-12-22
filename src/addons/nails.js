@@ -422,7 +422,8 @@ export function create(ctx) {
   // ---------------- update ----------------
   let ft = 0, hintT = 0, lastAttack = 0;
   // item 18 (story quiet): while a story mission is active the world-event addons
-  // must neither spawn nor make noise — running jobs freeze until the story ends.
+  // must neither spawn nor make noise — stalls/business freeze; a job that is live
+  // at the story-start edge is CANCELLED instead of frozen (LOI #21, see wasStoryOn).
   // ctx.story.isActive() is true from startMission until the mission is cleaned up.
   const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
   const missionBusy = () => {
@@ -432,9 +433,23 @@ export function create(ctx) {
         !!(ctx.race && ctx.race.state && ctx.race.state.phase !== 'idle');
     } catch { return false; }
   };
+  // LOI #21 (Q2 decision 22/12): a job that is LIVE when a story mission starts is
+  // CANCELLED, not frozen — the parked scooter/driver sits mid-race as a physical
+  // hazard (R6/R7 evidence: straight-line crashes + rescue fees driving straight
+  // through the frozen scatterer). Freeze #15 still applies to jobs that have NOT
+  // spawned yet: nothing new summons while a story runs. The cancel is silent: no
+  // reward, no toast, no escapes stat. Live nail patches go with it — inert during
+  // the story but red ghost dots on the race minimap otherwise.
+  let wasStoryOn = false;
 
   function update(h) {
-    if (ctx.state.paused || storyOn()) return;   // item 18: quiet hold — jobs, patches, stalls freeze
+    const on = storyOn();
+    if (on && !wasStoryOn) {
+      if (job) clearJob();
+      if (patches.some((p) => p.live)) clearPatches();
+    }
+    wasStoryOn = on;
+    if (ctx.state.paused || on) return;   // item 18: quiet hold — patches, stalls, business freeze
     cdT -= h;
     noMoneyT -= h;
     hintT -= h;
@@ -700,6 +715,7 @@ export function create(ctx) {
       clearJob();
       if (biz) { for (const c of biz.custs) disposePerson(c.p); biz = null; }
       flat = false; repairT = 0; noMoneyT = 0; cdT = 0;
+      wasStoryOn = false;
       ambT = AMBIENT_MIN + Math.random() * (AMBIENT_MAX - AMBIENT_MIN);
       clearPatches();
     },
