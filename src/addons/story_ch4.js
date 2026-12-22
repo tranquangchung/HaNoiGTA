@@ -683,6 +683,228 @@ function hudFamily(st, def, en) {
   };
 }
 
+// ==================================================================
+// 20. TRỐN TRONG CHỢ — đi bộ lẫn vào chợ Đồng Xuân; anh Phong tuần tra,
+// tầm nhìn hình NAN; sạp + đám đông che; bị nhìn thẳng thì chọn câu chống chế.
+// ==================================================================
+function makeStall(K, color) {
+  const g = new K.THREE.Group();
+  g.add(blk(K, 0x9a6b3f, 3.6, 1.1, 2.6, 0, 0.55, 0));
+  g.add(blk(K, color, 3.9, 0.12, 3.0, 0, 2.2, 0));
+  g.add(blk(K, 0x6b4a2b, 0.12, 2.2, 0.12, -1.7, 1.1, -1.2));
+  g.add(blk(K, 0x6b4a2b, 0.12, 2.2, 0.12, 1.7, 1.1, 1.2));
+  return g;
+}
+function initMarket(st, def, spot, K) {
+  const P = def.params;
+  st.mine = []; st.miss = 0; st.hasFish = false; st.talking = false;
+  st.spotCool = 3; st.phongLeave = 0;
+  st.ax = spot.x; st.az = spot.z;
+  const ax = st.ax, az = st.az;
+  // hai hàng sạp che tầm nhìn (không có collider trong K — sạp chặn sight, không chặn bước)
+  st.stalls = [];
+  const fishSlot = { i: -2, row: 1 };
+  for (let i = -3; i <= 3; i++) {
+    for (let r = 0; r < 2; r++) {
+      if (i === fishSlot.i && r === fishSlot.row) continue; // chỗ sạp cá để trống
+      const x = ax + i * 8;
+      const z = az + (r ? 5.5 : -5.5);
+      const dp = K.dryPoint(x, z);
+      const stall = makeStall(K, K.KIT.shirt[((i + 3) + r * 2) % K.KIT.shirt.length]);
+      stall.position.set(dp.x, groundAt(K, dp.x, dp.z), dp.z);
+      K.ctx.scene.add(stall);
+      st.mine.push(stall);
+      st.stalls.push({ x: dp.x, z: dp.z, r: P.stallR });
+    }
+  }
+  // sạp cá + con cá (vũ khí chống chế)
+  const fd = K.dryPoint(ax + fishSlot.i * 8, az + 5.5);
+  const fishStall = makeStall(K, 0x7fa8c9);
+  fishStall.position.set(fd.x, groundAt(K, fd.x, fd.z), fd.z);
+  K.ctx.scene.add(fishStall);
+  st.mine.push(fishStall);
+  st.stalls.push({ x: fd.x, z: fd.z, r: P.stallR });
+  const fish = new K.THREE.Group();
+  fish.add(blk(K, 0x7fa8c9, 0.55, 0.14, 0.24, 0, 0, 0));
+  fish.add(blk(K, 0x5f88a9, 0.14, 0.1, 0.2, -0.32, 0, 0));
+  fish.position.set(fd.x, groundAt(K, fd.x, fd.z) + 1.25, fd.z);
+  K.ctx.scene.add(fish);
+  st.mine.push(fish);
+  st.fish = fish;
+  st.fishPt = { x: fd.x, z: fd.z };
+  // đám đông đi chợ — đứng gần là lẫn vào
+  st.crowd = [];
+  for (let i = 0; i < 7; i++) {
+    const hx = ax - 20 + i * 6.5 + (i % 2 ? 2 : -2);
+    const hz = az + ((i % 3) - 1) * 4;
+    const g = K.makeNpc(K.KIT.shirt[i % K.KIT.shirt.length], i % 3 === 0);
+    K.addProp(g, hx, hz);
+    st.crowd.push({ g, x: hx, z: hz, tx: hx, tz: hz, spd: 0.9 + (i % 3) * 0.25 });
+  }
+  // anh Phong tuần hành lang giữa chợ
+  const pg = K.makeNpc(K.KIT.police, false);
+  pg.add(blk(K, 0x1c2740, 0.34, 0.12, 0.34, 0, 1.8, 0)); // mũ CSGT
+  K.addProp(pg, ax - 26, az);
+  const coneGeo = new K.THREE.CircleGeometry(1, 18, -Math.PI / 2 - P.visionHalf, P.visionHalf * 2);
+  const coneMat = new K.THREE.MeshBasicMaterial({
+    color: K.KIT.uiRed, transparent: true, opacity: 0.16, depthWrite: false, side: K.THREE.DoubleSide,
+  });
+  const cone = new K.THREE.Mesh(coneGeo, coneMat);
+  cone.rotation.x = -Math.PI / 2;
+  cone.scale.set(P.visionR, P.visionR, 1);
+  cone.position.y = 0.07;
+  pg.add(cone);
+  st.phong = { g: pg, x: ax - 26, z: az, h: Math.PI / 2, dir: 1, pauseT: 0 };
+  // lối ra phía đông
+  const ed = K.dryPoint(ax + P.exitDx, az);
+  st.exit = K.snapPoint(ed.x, ed.z);
+  K.setBeacon([{ x: st.exit.x, z: st.exit.z, color: K.KIT.uiGreen, h: 16 }]);
+}
+function grabFish(K, st) {
+  st.hasFish = true;
+  unprop(st.fish);
+  const pg = K.ctx.player && K.ctx.player.group;
+  if (pg) {
+    pg.add(st.fish);
+    st.fish.position.set(0.34, 1.0, 0.4);
+    st.fish.rotation.set(0, 0.4, 0.5);
+  }
+  K.toast('Minh vơ vội con cá trên sạp: "Em đi chợ ạ!"',
+    'Minh grabs a fish off the stall: "I\'m just shopping!"', '#8aff6a');
+}
+function marketSpotEncounter(K, st, def) {
+  st.talking = true;
+  const lines = [{ sp: 'Anh Phong', vi: 'Ê. Thom Thom. Giờ này chợ đang tuần tra, đi một mình kiểu gì thế?' }];
+  lines.push(st.hasFish
+    ? { sp: '', vi: '(Trên tay Minh có một con cá vừa vơ ở sạp.)' }
+    : { sp: '', vi: '(Tay Minh trống trơn. Chỉ có mồ hôi.)' });
+  const c1 = st.hasFish
+    ? 'Giơ con cá lên: "Em đi chợ ạ!"'
+    : 'Giơ tay trống không lên: "Em đi chợ ạ!"';
+  K.talk(lines, {
+    choices: [
+      { vi: c1 },
+      { vi: '"Em... em đi đường ngắn."' },
+      { vi: 'Im lặng, bước tiếp thật nhanh.' },
+    ],
+    onPick: (c, i) => { st.talking = false; marketExcuse(K, st, def, i); },
+  });
+}
+function marketExcuse(K, st, def, i) {
+  const P = def.params;
+  if (i === 0 && st.hasFish) {
+    K.talk([
+      { sp: 'Anh Phong', vi: '(Anh nhìn con cá trên tay Minh, mặt không đổi.) "Cá này ươn."' },
+      { sp: '', vi: 'Rồi anh đi tiếp.' },
+      { sp: 'Bà bán cá', vi: '"Cầm rồi thì trả tiền nhé cháu!"' },
+    ], {
+      after: () => {
+        st.spotCool = P.spotCool;
+        st.phongLeave = 6; // anh Phong bỏ đi, không tuần tra 6s
+      },
+    });
+    return;
+  }
+  st.miss++;
+  const bad =
+    i === 0 ? { sp: 'Anh Phong', vi: '"Trong tay anh có gì?" — Tay Minh trống trơn. Anh ghi sổ.' }
+      : i === 1 ? { sp: 'Anh Phong', vi: '"Đường ngắn? Trong chợ này trốn được gì ngoài tôi." — Anh ghi sổ.' }
+        : { sp: 'Anh Phong', vi: '"Im lặng cũng là một câu trả lời." — Anh ghi sổ.' };
+  K.talk([bad], {
+    after: () => {
+      if (st.miss >= P.maxMiss) { K.fail(); return; }
+      st.spotCool = P.spotCool;
+      K.toast('Bị bắt lửng lơ! (' + st.miss + '/' + P.maxMiss + ')',
+        'Busted! (' + st.miss + '/' + P.maxMiss + ')', '#ff4d6d');
+    },
+  });
+}
+function tickMarket(h, st, def, K) {
+  const P = def.params;
+  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
+  st.t += h;
+  st.spotCool -= h;
+  const px = K.px(), pz = K.pz();
+  // đám đông lang thang
+  for (const c of st.crowd) {
+    const dx = c.tx - c.x, dz = c.tz - c.z;
+    const L = Math.hypot(dx, dz);
+    if (L < 0.5) {
+      c.tx = st.ax - 24 + Math.random() * 48;
+      c.tz = st.az - 10 + Math.random() * 20;
+    } else {
+      c.x += (dx / L) * c.spd * h;
+      c.z += (dz / L) * c.spd * h;
+      c.g.rotation.y = Math.atan2(dx, dz);
+    }
+    c.g.position.x = c.x; c.g.position.z = c.z;
+  }
+  // anh Phong tuần tra / bỏ đi
+  const ph = st.phong;
+  if (st.phongLeave > 0) {
+    st.phongLeave -= h;
+    const dx = ph.x - px, dz = ph.z - pz;
+    const L = Math.hypot(dx, dz) || 1e-6;
+    ph.x += (dx / L) * 2 * h;
+    ph.z += (dz / L) * 2 * h;
+    ph.h = Math.atan2(dx, dz);
+    if (st.phongLeave <= 0) ph.dir = ph.x > st.ax ? -1 : 1;
+  } else if (ph.pauseT > 0) {
+    ph.pauseT -= h;
+  } else {
+    ph.x += ph.dir * P.patrolSpd * h;
+    if (ph.x > st.ax + 26) { ph.x = st.ax + 26; ph.dir = -1; ph.pauseT = 1.2; }
+    if (ph.x < st.ax - 26) { ph.x = st.ax - 26; ph.dir = 1; ph.pauseT = 1.2; }
+    ph.h = ph.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+  }
+  ph.g.position.x = ph.x; ph.g.position.z = ph.z;
+  ph.g.rotation.y = ph.h;
+  // vơ cá khi tới sạp (hoặc bấm E)
+  if (!st.hasFish && dpt({ x: px, z: pz }, st.fishPt) < P.fishR) grabFish(K, st);
+  // anh Phong nhìn thấy?
+  if (st.spotCool <= 0 && !st.talking && st.phongLeave <= 0) {
+    const dx = px - ph.x, dz = pz - ph.z;
+    const d = Math.hypot(dx, dz);
+    if (d < P.visionR) {
+      const dot = (dx * Math.sin(ph.h) + dz * Math.cos(ph.h)) / (d || 1e-6);
+      const ang = Math.acos(K.clamp(dot, -1, 1));
+      let hidden = false;
+      for (const c of st.crowd) {
+        if (dpt({ x: c.x, z: c.z }, { x: px, z: pz }) < P.crowdR) { hidden = true; break; }
+      }
+      if (!hidden && segBlocked(ph.x, ph.z, px, pz, st.stalls)) hidden = true;
+      if (!hidden && ang < P.visionHalf) marketSpotEncounter(K, st, def);
+    }
+  }
+  // tới lối ra phía đông
+  st.dExit = dpt({ x: px, z: pz }, st.exit); // hud(st, def, en) không nhận K
+  if (st.dExit < P.exitR) {
+    K.succeed();
+    return;
+  }
+}
+function hudMarket(st, def, en) {
+  const d = Math.round(st.dExit || 0);
+  return {
+    prog: en
+      ? 'Sneak through the market — exit ' + d + ' m, busted ' + st.miss + '/' + def.params.maxMiss + (st.hasFish ? ' — fish in hand' : ' — no fish yet')
+      : 'Lẻn qua chợ — lối ra còn ' + d + ' m, bị bắt ' + st.miss + '/' + def.params.maxMiss + (st.hasFish ? ' — đã có cá' : ' — chưa có cá'),
+    bar: 1 - st.miss / def.params.maxMiss,
+  };
+}
+function keyMarket(e, st, def, K) {
+  const P = def.params;
+  if (e && e.code === 'KeyE' && !st.hasFish && dpt({ x: K.px(), z: K.pz() }, st.fishPt) < P.fishR + 0.8) {
+    grabFish(K, st);
+    return true;
+  }
+  return false;
+}
+function endMarket(st, def, K) {
+  if (st.hasFish && st.fish && st.fish.parent) st.fish.parent.remove(st.fish); // gỡ khỏi tay player
+  clearMine(st);
+}
+
 // ------------------------------------------------------------------ end chung
 function endRide(st, def, K) {
   rideDetach(K, st); // gỡ hàng khỏi xe (nếu đang gắn)
@@ -697,6 +919,7 @@ export const TYPES = {
   ch4_pigs: { init: initPigs, tick: tickPigs, hud: hudPigs, key: () => false, end: endRide },
   ch4_cake: { init: initCake, tick: tickCake, hud: hudCake, key: () => false, end: endRide },
   ch4_family: { init: initFamily, tick: tickFamily, hud: hudFamily, key: () => false, end: endRide },
+  ch4_market: { init: initMarket, tick: tickMarket, hud: hudMarket, key: keyMarket, end: endMarket },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -820,6 +1043,34 @@ export const CHAPTER = {
         CAP('Chó tự về bằng xe ôm khác. Nó còn trả tiền.', '@xeom_longbien', 'con chó bo 10k'),
         CAP('Bà chỉ đường, em trai bấm còi, chó chỉ huy. Tôi chỉ là tài xế.', '@anhPhong_CSKV', 'và là người bị ghi sổ 📒'),
       ],
-    }
+    },
+    {
+      id: 'ch4m20', num: 20, title: 'Trốn trong chợ', type: 'ch4_market', reward: 45000,
+      giver: {
+        name: 'Bà bán quà (chợ Đồng Xuân)', short: 'Bà bán quà',
+        where: { vi: 'Chợ Đồng Xuân, sạp quà cửa tây', en: 'Dong Xuan market, snack stall at the west gate' },
+        spot: 'doxuan',
+        objVi: 'Tìm bà bán quà — chợ Đồng Xuân (Q để nói chuyện)',
+        objEn: 'Find the snack vendor — Dong Xuan market (Q to talk)',
+      },
+      intro: [
+        { sp: 'Bà bán quà', vi: 'Cháu giao thúng quà sang sạp phía đông chợ nhé.' },
+        { sp: 'Bà bán quà', vi: 'Mà chú CSGT hôm qua ghi sổ thằng chở 4 người 1 chó... đang đi tuần trong chợ. Đi chợ thì phải có dáng đi chợ.' },
+        { sp: 'Minh', vi: 'Con biết rồi ạ. Con đi chợ mà.' },
+      ],
+      objective: {
+        vi: 'Đi bộ lẻn qua chợ Đồng Xuân, tránh tầm nhìn anh Phong. Sạp hàng và đám đông che được. Bị nhìn thẳng thì vơ một con cá và chống chế — sai 3 lần là thua.',
+        en: 'Sneak on foot through Dong Xuan market, out of anh Phong\'s line of sight. Stalls and crowds hide you. If seen head-on, grab a fish and talk your way out — 3 misses = lose.',
+      },
+      params: { visionR: 19, visionHalf: 0.62, patrolSpd: 2.4, maxMiss: 3, crowdR: 3.6, exitDx: 46, exitR: 9, stallR: 2.3, spotCool: 8, fishR: 2.4 },
+      success: [{ sp: '', vi: 'Lẻn qua chợ mà không bị nhận ra. Thúng quà tới sạp phía đông. Anh Phong? Không thấy gì cả.' }],
+      fail: [{ sp: '', vi: 'Bị anh Phong bắt quả tang ba lần. "Thằng nhóc, sổ tay này!" Thử lại — nhớ vơ con cá.' }],
+      joke: 'Anh Phong đi ngang, Minh vơ vội con cá trên sạp: "Em đi chợ ạ." — Anh Phong nhìn con cá: "Cá này ươn." Rồi đi tiếp. Bà bán cá: "Cầm rồi thì trả tiền."',
+      captions: [
+        CAP('Hôm nay đi chợ, mua được con cá. Không biết vì sao mua.', '@ba_banca', 'con cá đấy 80k nhé cháu'),
+        CAP('Mẹo đi chợ: thấy người quen thì cầm ngay một con cá.', '@anhPhong_CSKV', 'cá ươn'),
+        CAP('Tối nay ăn cá. Cá hơi ươn nhưng tâm hồn tươi.', '@me_Minh', 'con mua cá ở đâu mà mùi thế'),
+      ],
+    },
   ],
 };
