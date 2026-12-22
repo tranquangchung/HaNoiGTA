@@ -427,6 +427,7 @@ function initCake(st, def, spot, K) {
   // SUA_Q3_V1 muc 2: baseline = cú va cũ (nếu có) từ trước khi nhận nhiệm vụ —
   // không được tính thành va chạm mới ngay tick đầu tiên (pattern bulky.js).
   st.lastImp = (K.ctx.state && K.ctx.state.impact) ? K.ctx.state.impact.t : -1;
+  st.cleanT = 0; // SUA_Q3_V2 muc 38: đồng hồ chạy sạch —stab hồi sau regenT giây (xem tickCake)
   st.start = { x: spot.x, z: spot.z };
   const ds = SPOTS.nhadahang(K.ctx.city, K.LAYOUT);
   const dd = K.dryPoint(ds.x, ds.z);
@@ -503,14 +504,20 @@ function tickCake(h, st, def, K) {
       hole.cool = P.cool;
       st.stab = K.clamp(st.stab - P.loss, 0, 1);
       st.tiers++;
+      st.cleanT = 0; // SUA_Q3_V2 muc 38: trúng ổ gà = không còn sạch, hồi lại từ đầu
       K.toast('Bịch! Một tầng bánh nghiêng theo!', 'Jolt! A cake tier slides along!', '#ff4d6d');
     }
   }
   const imp = K.ctx.state && K.ctx.state.impact;
   if (imp && imp.t !== st.lastImp) {
-    st.lastImp = imp.t;
-    st.stab = K.clamp(st.stab - P.impactLoss, 0, 1);
-    st.tiers++;
+    st.lastImp = imp.t; // luôn tiêu thụ kể cả va nhẹ — không thì cùng một sự kiện bị đếm lại mỗi tick
+    // SUA_Q3_V2 muc 38: chỉ va chạm >= minImp mới trừ stab (va nhẹ = tiếp xúc
+    // tự do); va mạnh thì cleanT về 0, giai đoạn sạch tính lại từ đầu.
+    if (imp.speed >= P.minImp) {
+      st.stab = K.clamp(st.stab - P.impactLoss, 0, 1);
+      st.tiers++;
+      st.cleanT = 0;
+    }
   }
   // bánh nghiêng dần theo mức stab
   if (st.cargo && st.tierMeshes) {
@@ -527,6 +534,12 @@ function tickCake(h, st, def, K) {
     K.fail();
     return;
   }
+  // SUA_Q3_V2 muc 38: chạy sạch >= regenT(6) giây thì stab hồi chậm
+  // (regen 0.025 mỗi giây) — cứu va chạm lẻ tẻ, không cứu chuỗi ram bất
+  // cẩn (xem ghi chú params ch4_cake). Đặt SAU phép thử fail để cú sập tại
+  // 0 vẫn là fail tức thì, không được hồi cho sống lại.
+  st.cleanT += h;
+  if (st.cleanT >= P.regenT) st.stab = K.clamp(st.stab + P.regen * h, 0, 1);
   const d = dpt({ x: K.px(), z: K.pz() }, st.dest);
   if (K.onScooter() && d < P.arriveR) {
     K.succeed();
@@ -1136,7 +1149,18 @@ export const CHAPTER = {
         vi: 'Chở bánh cưới ba tầng tới nhà hàng tiệc cưới, giữ sao cho bánh không run. Qua ổ gà nhanh là mất ổn định — ổn định về không là bánh tan.',
         en: 'Deliver the 3-tier wedding cake to the banquet hall without shaking it. Fast over a pothole and the cake loses stability — at zero it collapses.',
       },
-      params: { holes: 7, f0: 0.16, f1: 0.88, lat: 2.6, hitR: 1.9, fastSpd: 7, loss: 0.34, impactLoss: 0.15, cool: 2.5, arriveR: 12 },
+      // SUA_Q3_V2 muc 38 (LOI): va chạm dưới minImp chỉ là tiếp xúc tự do
+      // (không trừ stab); chạy sạch regenT giây thì stab hồi chậm regen mỗi
+      // giây. Gốc lỗi R18 lượt 1: xe sau dồn ép, từng chạm 1.5-2.4 m/s đều
+      // trừ 0.15 mà stab không hồi → mất 75% rồi fail. Nhiệm vụ không có hạn
+      // giờ nên hồi chậm sau giai đoạn sạch là hợp lý cho cả hai bên chơi.
+      // Hiệu chỉnh regen 0.05/4s -> 0.025/6s: chạy ẩu liên tục (bằng chứng
+      // BAD gate: 9 lần ram >= minImp trong 45s, hp 18) được hồi ~+0.6 và
+      // sống sót đến đích với stab 0.25 — hồi phải cứu cho va chạm lẻ tẻ,
+      // không được absorb nguyên chuỗi ram bất cẩn. Với 0.025/6s: chuỗi ram
+      // dày (sự kiện < 6s một lần) gần như không được hồi -> sập; đi sạch
+      // thật thì mỗi quãng sạch >= 6s vẫn hồi +0.15 trở lên.
+      params: { holes: 7, f0: 0.16, f1: 0.88, lat: 2.6, hitR: 1.9, fastSpd: 7, loss: 0.34, impactLoss: 0.15, cool: 2.5, arriveR: 12, minImp: 1.5, regen: 0.025, regenT: 6 },
       success: [{ sp: '', vi: 'Bánh cưới ba tầng tới nơi, ba tầng còn đủ. Cô dâu sẽ không biết chuyện ổ gà.' }],
       fail: [{ sp: '', vi: 'Tầng thứ ba đã lăn. Ba tầng thành một đống xốp. Thử lại — đi chậm, tránh ổ gà!' }],
       joke: 'Tới nơi bánh còn nguyên. Cô dâu cắt, con dao gãy: bánh bằng xốp, bánh thật ở trong bếp.',

@@ -21,22 +21,40 @@ pol.ch4_pigs = (c, o) => {
   P.drive(st.dest, 7, 2);
 };
 
-// m18 — cake holes only bite above fastSpd(7): GOOD stays ≤6.5, BAD hole-hops at 20.
-// The corridor carries live traffic and every ram costs impactLoss 0.15 (stability
-// never regens) — so GOOD also probes traffic within 12 m and caps speed to keep
-// contact under the 1.0 m/s impact threshold (a careful rider follows the car ahead).
+// m18 — cake holes only bite above fastSpd(7): GOOD stays ≤6.5; BAD sprints
+// at dest and rams the live corridor traffic (see the branch note below).
+// The corridor carries live traffic — GOOD probes 16 m and yields: a car within
+// 9 m gets a TRUE stop-and-yield (command -1, real speed ~0.5, contacts free at
+// any geometry), 9-16 m caps at 2.5. See the #38 note inside for the R18 root cause.
 pol.ch4_cake = (c, o) => {
   if (!mounted()) return;
   const st = c.st, p = P.pos();
   if (o.bad) {
-    let h = null, bd = 1e9;
-    for (const ho of st.holes) { if (ho.cool > 0) continue; const d = dist(p, ho); if (d < bd) { bd = d; h = ho; } }
-    P.drive(h || st.dest, 20, 1);
+    // Careless sprint: straight at dest, 20 m/s. Holes are crossed EN ROUTE at
+    // sprint speed (the only regime where they bite - fastSpd 7); never target
+    // one directly: drive()'s approach decay (v = 2 + D*0.3, v = 0 inside
+    // stopR) makes a hole-targeted run crawl under 7 before contact, and at
+    // D<1 it parks with all keys released (the STUCK guard needs v>1) - that
+    // is the R18 gate artifact: a BAD run sitting at one spot for 800 sim s
+    // until TIMEOUT. The careless player's real drain is the live corridor
+    // traffic: every ram >= minImp(1.5) costs 0.15 stability and resets the
+    // regen clock, so the cake collapses long before dest.
+    P.drive(st.dest, 20, 1);
     return;
   }
+  // #38 (LOI, R18): the corridor traffic rams from behind; every ram at
+  // 1.5-2.4 m/s cost 0.15 stability with no regen and the run died at ~50 s.
+  // Root cause of the old "creep 1.0": drive()'s brake hysteresis (+1.5 m/s)
+  // holds KeyS only while p.s > v+1.5, so a commanded 1.0 never dropped below
+  // ~1.8 - above the 1.0 free-contact floor, so rams counted. Now: any car
+  // within 9 m gets a TRUE stop-and-yield (command -1: KeyS holds until
+  // p.s <= 0.5, KeyW never fires - real speed ~0.5, contacts are free at any
+  // geometry); 9-16 m caps at 2.5 (the game-side minImp 1.5 + slow regen cover
+  // the rest); the probe window widens 12 -> 16 m so the stop arms before contact.
   let v = 6.5;
-  const pr = (GH.traffic && GH.traffic.probe) ? GH.traffic.probe(p.x, p.z, 12) : { n: 0, nearest: 99 };
-  if (pr.n > 0) { if (pr.nearest < 6) v = 1.0; else if (pr.nearest < 9) v = Math.min(v, 3.0); }
+  const pr = (GH.traffic && GH.traffic.probe) ? GH.traffic.probe(p.x, p.z, 16) : { n: 0, nearest: 99 };
+  if (pr.n > 0 && pr.nearest < 9) { P.drive(st.dest, -1, 2); return; }
+  if (pr.n > 0 && pr.nearest < 16) v = Math.min(v, 2.5);
   P.drive(st.dest, v, 2);
 };
 
