@@ -121,6 +121,16 @@ pol.ch10_team = (c, o) => {
 // fatal impact ends the run inside its own step, before the next policy tick —
 // so GH.state.impact is also read from a chained hud.toast hook: the mission's
 // fail toast fires in the same tick that wrote the impact. BAD guns it at 26.
+// Iteration 14 (pace, not safety - the doctrine is 2 clean runs / 492 s):
+// iter 13 reached 5/6 at 246 s with zero contacts; TEL attributed the dead
+// time to (a) sqz = 0 of 192 samples - the squeeze timer keyed on the
+// instantaneous bandK === 0 and reset on every latch gap, (b) 31 'base'
+// samples = the 2.5 m/s/s ramp climbing 0.9 -> 10 (~3.6 s hidden per episode),
+// (c) band1's 0.9 creep for cars 12-17 m ahead that need no full creep.
+// Changes: squeeze timer on the latched band0 hold, threshold 2.0 s; base
+// 10 -> 12 (law maxSpd 18 far away); band ladder 3/4.5/7/8 + far band 85 m;
+// ramp 2.5 -> 4; corner-yield window 3.5 -> 2.5 s. Mission parameters
+// (hitR/time/maxSpd) are untouched - this is policy pacing only.
 let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99], m47a0 = -1, m47c0 = -1, m47cap = -1, m47tel = -99, m47r0 = -1, m47sq = 0;
 const m47log = () => {
   const im = GH.state && GH.state.impact;
@@ -158,7 +168,7 @@ pol.ch10_lawful = (c, o) => {
   // and the tick's own law fails on red && sp >= 4. (Under 1 m/s total speed a
   // rider takes free nudges in any geometry - but creeping through a red is
   // not playing the mission.)
-  let max = red ? 0 : 10; // base 8.5 -> 10 (iter 13): the hard brake covers the stop
+  let max = red ? 0 : 12; // base 10 -> 12 (iter 14): maxSpd 18 is the law limit, the hard brake + band ladder cover the stop
   let msrc = red ? 'red' : 'base';
   const cap = (v, tag) => { if (v < max) { max = v; msrc = tag; } };
   if (red) crawl('red');
@@ -167,29 +177,33 @@ pol.ch10_lawful = (c, o) => {
   const rx = Math.cos(p.h), rz = -Math.sin(p.h); // right vector (keep-right traffic)
   let shift = 0, bandHot = false;
   if (tr && tr.probe) {
-    const BANDS = [[7, 4, 0.9], [17, 5, 0.9], [32, 7, 4], [55, 13, 6.5]]; // 0.9 creep floor (free contact); 4/6.5 queue escape (iter 13)
-    let bandK = -1;
+    const BANDS = [[7, 4, 0.9], [17, 5, 3], [32, 7, 4.5], [55, 13, 7], [85, 13, 8]]; // 0.9 creep floor (free contact); 3/4.5/7/8 ladder (iter 14); far band 85 m pre-empts base 12
+    let bandK = -1, b0held = false;
     for (let k = 0; k < BANDS.length; k++) {
       const on = tr.probe(p.x + fx * BANDS[k][0], p.z + fz * BANDS[k][0], BANDS[k][1]).n > 0;
       if (on) { m47band[k] = P.simT || 0; if (bandK < 0) bandK = k; }
       const held = on || (P.simT || 0) - m47band[k] < 0.6;
       if (held) { cap(BANDS[k][2], 'band' + k); if (k < 2) bandHot = true; }
+      if (k === 0) b0held = held;
     }
     if (bandK >= 0) {
       crawl('band' + bandK);
       if (dist(p, st.cps[st.i]) > 30) shift = 2.3; // evasion shift; off at corners
-      if (bandK === 0 && !red) {
-        // Squeeze pass (iteration 13): band A held >2.5 s means a stopped or
-        // crawl-speed car (a 15 m/s car clears the 7 m sphere in <1 s). Creep
-        // 0.9 toward the lateral waypoint chosen below; give up after 9 s if
-        // boxed in and just wait for the car to move (free contact either way).
-        if (m47a0 < 0) m47a0 = P.simT || 0;
-        else {
-          const held = (P.simT || 0) - m47a0;
-          if (held > 2.5 && m47sq !== -1) { cap(0.9, 'sqz'); m47sq = 1; }
-          if (held > 9) m47sq = -1;
-        }
-      } else { m47a0 = -1; m47sq = 0; }
+    }
+    // Squeeze pass (iteration 14): the timer now runs on the LATCHED band0 hold
+    // (on || latch < 0.6 s), not on the instantaneous bandK === 0 — iter 13's
+    // timer reset on every inter-frame gap of an intermittently occupied band,
+    // so sqz never fired (TEL: 0 samples in 192). Band A held >2.0 s means a
+    // stopped or crawl-speed car (a 15 m/s car clears the 7 m sphere in <1 s).
+    // Creep 0.9 toward the lateral waypoint chosen below; give up after 9 s if
+    // boxed in and just wait for the car to move (free contact either way).
+    if (b0held && !red) {
+      if (m47a0 < 0) m47a0 = P.simT || 0;
+      else {
+        const held = (P.simT || 0) - m47a0;
+        if (held > 2.0 && m47sq !== -1) { cap(0.9, 'sqz'); m47sq = 1; }
+        if (held > 9) m47sq = -1;
+      }
     } else { m47a0 = -1; m47sq = 0; }
     if (tr.probe(p.x - fx * 15, p.z - fz * 15, 1).nearest < 7) crawl('rear');
     // Rear-block: a car closing from behind rams a bust above |vn| 1.0; a
@@ -229,7 +243,7 @@ pol.ch10_lawful = (c, o) => {
   if (dCpMin < 26) cap(7.5, 'crnr');
   if (dCpMin < 16) {
     if (bandHot || ndS < 24) { if (m47c0 < 0) m47c0 = P.simT || 0; } else m47c0 = -1;
-    if (m47c0 >= 0 && (P.simT || 0) - m47c0 < 3.5) cap(0.9, 'corY');
+    if (m47c0 >= 0 && (P.simT || 0) - m47c0 < 2.5) cap(0.9, 'corY'); // 3.5 -> 2.5 s (iter 14)
     else if (m47c0 >= 0) crawl('cornerY');
   } else m47c0 = -1;
   const cr = GH.crowd;
@@ -245,9 +259,12 @@ pol.ch10_lawful = (c, o) => {
     if (pd < 8) cap(1.0, 'ped');
     else if (pd < 13) cap(3, 'ped');
   }
-  // Ramp limiter: instant fall, 2.5 m/s-per-second rise (policy ticks at 1/60).
+  // Ramp limiter: instant fall, 4 m/s-per-second rise (iter 14, was 2.5 — the
+  // TEL showed 31 'base' samples climbing 0.9 -> 10 at 2.5, ~3.6 s of hidden
+  // time per episode; 4 still keeps a released gap from becoming a closing
+  // speed against anything inside the 17 m band). Policy ticks at 1/60.
   if (m47cap < 0 || max < m47cap) m47cap = max;
-  else if (max > m47cap) { max = m47cap + 2.5 / 60; m47cap = max; }
+  else if (max > m47cap) { max = m47cap + 4 / 60; m47cap = max; }
   if (max < 9.9 && (P.simT || 0) - m47tel > 1.0) {
     m47tel = P.simT || 0;
     P.trace.push('  m47 TEL cap' + max.toFixed(1) + ' ' + msrc + ' ndSL' + ndL.toFixed(0) + ' ndSR' + ndR.toFixed(0) + ' d' + dCpMin.toFixed(0) + ' s' + p.s.toFixed(1) + (red ? ' RED' : ''));
