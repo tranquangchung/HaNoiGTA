@@ -182,6 +182,50 @@ function lawFail(K, vi, en) {
   K.toast(vi, en, '#ff4d6d');
   K.fail();
 }
+
+// LOI #56 (GOPY mục C): Béo & Còi là hành khách rig THẬT ngồi sau xe ở chặng
+// 47/48 — đứng chờ ở điểm tập kết vẫy tay, người chơi dừng gần thì đi tới trèo
+// lên yên sau (Béo slot 0 trước, Còi slot 1 sau, phân biệt áo + scale), nghiêng
+// mình chạy cùng xe, tới nơi alight bước vào lề rồi mới mở thoại kết. Headless
+// (không scene) => K.pax trả null => giữ nguyên hành vi cũ (chỉ thoại gag).
+function spawnCrew(st, spot, K) {
+  st.beo = K.pax({ x: spot.x, z: spot.z, tpl: 4, scale: 1.12, palette: { shirt: 0xffb84d }, slot: 0, name: 'Béo' });
+  st.coi = K.pax({ x: spot.x + 1.3, z: spot.z + 0.6, tpl: 4, scale: 0.94, palette: { shirt: 0x4dd0e1 }, slot: 1, name: 'Còi' });
+  return !!(st.beo || st.coi);
+}
+// Cổng đón: đóng băng đồng hồ + luật cho tới khi CẢ HAI ngồi yên vị trên xe.
+// Trả true khi sẵn sàng (hoặc headless) — onReady chạy MỘT lần khi đủ cặp.
+// Pax đang trèo lên / vừa xuống (toBike/climb/off/home) thì im lặng chờ, không nag.
+function crewGate(h, st, K, nagVi, nagEn, onReady) {
+  if (!st.beo && !st.coi) return true; // headless: nhiệm vụ chạy như cũ
+  const seated = (p) => p && !p.gone && p.st === 'seat';
+  if (seated(st.beo) && seated(st.coi)) {
+    if (!st.crewIn) { st.crewIn = true; if (onReady) onReady(); }
+    return true;
+  }
+  let moving = false;
+  for (const p of [st.beo, st.coi]) {
+    if (!p || p.gone) continue;
+    if (p.st === 'toBike' || p.st === 'climb' || p.st === 'off' || p.st === 'home') { moving = true; continue; }
+    if ((p.st === 'wait' || p.st === 'idle')
+      && K.onScooter() && K.speed() < 10
+      && K.dist(p.grp.position.x, p.grp.position.z) < 13) p.board({});
+  }
+  if (!moving) {
+    st.crewNag = (st.crewNag == null ? 6 : st.crewNag) - h;
+    if (st.crewNag <= 0) { st.crewNag = 6; K.toast(nagVi, nagEn, '#ffd166'); }
+  }
+  return false;
+}
+// Win có hành khách: cho cả hai alight xuống lề, mở thoại kết khi người cuối
+// đứng yên (đếm ngược). Không ai còn trên yên (headless hoặc đã alight trước
+// đó vì người chơi xuống xe) => fin() ngay như cũ.
+function rideFinish(K, st, fin) {
+  const riders = [st.beo, st.coi].filter((p) => p && !p.gone && p.st === 'seat');
+  if (!riders.length) { fin(); return; }
+  let n = riders.length;
+  for (const p of riders) p.alight({ after: () => { if (--n <= 0) fin(); } });
+}
 // Tròn vẹn: người chơi chọn caption để Béo "lén đăng" (Đại ca cấm đăng).
 // Headless (test bản đồ thật): openTalk chỉ gọi after => mặc định chọn caption
 // đầu, tuyến vẫn chứng minh được là thắng được. Trong DOM: thoại có choices
@@ -189,14 +233,17 @@ function lawFail(K, vi, en) {
 // bao giờ chạy — after chỉ là đường dự phòng headless.
 function lawWin(st, def, K) {
   st.won = true;
-  const caps = shuffled(def.captions);
-  K.talk([
-    { sp: 'Béo', vi: 'Tròn vẹn — không một lỗi! Đại ca cấm đăng Phây, nhưng... anh chọn đi, em lén đăng một cái thôi.' },
-    { sp: 'Còi', vi: 'Túi "Lui Vuiton" còn nguyên. Chọn nhanh còn kịp chở vụ lớn ra kho bờ sông Hồng nhé!' },
-  ], {
-    choices: caps.map((c) => ({ vi: c.text, cap: c })),
-    onPick: (c) => lawPost(st, def, c && c.cap, K),
-    after: () => lawPost(st, def, caps[0], K),
+  // LOI #56: Béo & Còi xuống xe, bước vào lề rồi mới mở thoại kết
+  rideFinish(K, st, () => {
+    const caps = shuffled(def.captions);
+    K.talk([
+      { sp: 'Béo', vi: 'Tròn vẹn — không một lỗi! Đại ca cấm đăng Phây, nhưng... anh chọn đi, em lén đăng một cái thôi.' },
+      { sp: 'Còi', vi: 'Túi "Lui Vuiton" còn nguyên. Chọn nhanh còn kịp chở vụ lớn ra kho bờ sông Hồng nhé!' },
+    ], {
+      choices: caps.map((c) => ({ vi: c.text, cap: c })),
+      onPick: (c) => lawPost(st, def, c && c.cap, K),
+      after: () => lawPost(st, def, caps[0], K),
+    });
   });
 }
 function lawPost(st, def, cap, K) {
@@ -218,16 +265,19 @@ function lawPost(st, def, cap, K) {
 // Headless (test bản đồ thật): openTalk chỉ gọi after => mặc định caption đầu.
 function dropWin(st, def, K) {
   st.won = true;
-  K.toast('📩 Nhận phong bì 500 triệu — tiền truyện, KHÔNG cộng vào ví thật.',
-    '📩 The 500-million envelope — story money, NOT added to your wallet.', '#ffd166');
-  const caps = shuffled(def.captions);
-  K.talk([
-    { sp: 'Còi', vi: 'Đủ 300 túi, nguyên vát! Bên kho ký nhận xong đưa phong bì đây — đúng vụ cuối.' },
-    { sp: 'Béo', vi: 'Đăng Phây khoe đi anh — chọn caption đi, em chụp màn hình.' },
-  ], {
-    choices: caps.map((c) => ({ vi: c.text, cap: c })),
-    onPick: (c) => dropPost(st, def, c && c.cap, K),
-    after: () => dropPost(st, def, caps[0], K),
+  // LOI #56: Béo & Còi xuống xe, bước vào lề rồi mới mở thoại kết
+  rideFinish(K, st, () => {
+    K.toast('📩 Nhận phong bì 500 triệu — tiền truyện, KHÔNG cộng vào ví thật.',
+      '📩 The 500-million envelope — story money, NOT added to your wallet.', '#ffd166');
+    const caps = shuffled(def.captions);
+    K.talk([
+      { sp: 'Còi', vi: 'Đủ 300 túi, nguyên vát! Bên kho ký nhận xong đưa phong bì đây — đúng vụ cuối.' },
+      { sp: 'Béo', vi: 'Đăng Phây khoe đi anh — chọn caption đi, em chụp màn hình.' },
+    ], {
+      choices: caps.map((c) => ({ vi: c.text, cap: c })),
+      onPick: (c) => dropPost(st, def, c && c.cap, K),
+      after: () => dropPost(st, def, caps[0], K),
+    });
   });
 }
 function dropPost(st, def, cap, K) {
@@ -742,7 +792,9 @@ export const TYPES = {
     },
   },
   // ---- 47. Chặng Ba Đình — luật tuyệt đối: đèn, tốc độ, mũ, va chạm (một lỗi = thua)
-  // Béo & Còi "ngồi sau làm trò" = toast gag (không dựng NPC — họ đang trên xe).
+  // LOI #56: Béo & Còi là pax rig thật ngồi sau xe (đón ở điểm tập kết, đồng hồ
+  // đóng băng tới khi cả hai ngồi yên vị); gag đi đường của họ vẫn là toast.
+  // Headless => không pax, nhiệm vụ chạy đúng hành vi cũ.
   ch10_lawful: {
     init(t, def, spot, K) {
       const P = def.params;
@@ -766,13 +818,30 @@ export const TYPES = {
       // spreadPoint trả object {x,z} mới — giữ lại tên chốt (vi/en) cho toast tiến trình
       t.cps = P.cps.map((c) => Object.assign(
         spreadPoint(spot.x + c.dx, spot.z + c.dz, P.minSep, taken, K), { vi: c.vi, en: c.en }));
-      K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
+      // LOI #56: beacon đón vàng ở điểm tập kết; đủ cặp mới về chốt 1 (crewGate)
+      t.crewIn = false;
+      t.crewNag = null;
+      if (spawnCrew(t, spot, K)) {
+        K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 16, label: 'Đón Béo & Còi' }]);
+        K.toast('Béo & Còi chờ ở điểm đón — dừng xe gần để hai đứa trèo lên sau xe đã nhé.',
+          'Beo and Coy wait at the pickup — stop close so they climb on behind you.', '#ffd166');
+      } else {
+        K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
+      }
       K.toast('Chặng Ba Đình — luật tuyệt đối: đúng đèn, tốc độ dưới 65 km/h, luôn đội mũ, không va chạm. Một lỗi là bị dừng kiểm tra. Chạm đủ 6 chốt beacon xanh theo thứ tự nhé.',
         'Ba Dinh run — absolute rules: obey the lights, under 65 km/h, helmet on, no collisions. One mistake means a police stop. Touch all 6 green beacons in order.', '#ffd166');
     },
     tick(h, st, def, K) {
       if (K.dead()) return;
       if (st.won) return; // thoại đang mở: luật không phán nữa (khung cũng pause đồng hồ)
+      // LOI #56: đóng băng đồng hồ + luật cho tới khi Béo & Còi ngồi sau đủ
+      if (!crewGate(h, st, K,
+        'Béo & Còi chưa ngồi sau — dừng gần xe để hai đứa trèo lên đã!',
+        'Beo and Coy are not aboard yet — stop close so they climb on!',
+        () => {
+          K.setBeacon([{ x: st.cps[0].x, z: st.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
+          K.toast('Béo & Còi đã ngồi sau — xuất phát!', 'Beo and Coy are aboard — roll out!', '#8aff6a');
+        })) return;
       const P = def.params;
       st.time -= h;
       if (st.time <= 0) { st.time = 0; K.fail(); return; }
@@ -827,8 +896,8 @@ export const TYPES = {
       if (!K.onScooter()) {
         if (st.t - st.hintT > 4) {
           st.hintT = st.t;
-          K.toast('Tới chốt rồi — nhưng đang đi bộ. Lên xe đã, Béo đang chờ ngồi sau nhé.',
-            'At the checkpoint — but on foot. Get on the bike, Beo is waiting in the seat behind.', '#ffd166');
+          K.toast('Tới chốt rồi — nhưng đang đi bộ. Lên xe để chạy tiếp, Béo & Còi đang chờ bạn đấy.',
+            'At the checkpoint — but on foot. Get on the bike, Beo and Coy are waiting for you to roll on.', '#ffd166');
         }
         return;
       }
@@ -867,13 +936,32 @@ export const TYPES = {
       t.posted = false;
       t.hintT = -99; // throttle toast "đang đi bộ"
       t.cps = P.cps.map((c) => ({ x: c.x, z: c.z, vi: c.vi, en: c.en }));
-      K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
+      // LOI #56: Béo & Còi ngồi sau ôm hàng — beacon đón vàng trước, đủ cặp mới
+      // về mốc 1 (crewGate). Headless => beacon mốc 1 như cũ.
+      t.crewIn = false;
+      t.crewNag = null;
+      if (spawnCrew(t, spot, K)) {
+        K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 16, label: 'Đón Béo & Còi' }]);
+        K.toast('Béo & Còi chờ ngồi sau ôm hàng — dừng gần để hai đứa trèo lên xe đã nhé.',
+          'Beo and Coy wait to ride with the cargo — stop close so they climb on first.', '#ffd166');
+      } else {
+        K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
+      }
       K.toast('Giao hàng: 300 túi "Lui Vuiton" — chạm 4 mốc beacon xanh theo thứ tự: chân cầu Long Biên, đầu dàn thép, bờ đông, rồi cổng kho. Hàng nặng, phải chở bằng xe máy nhé.',
         'Delivery: 300 "Lui Vuiton" bags — touch the 4 green markers in order: Long Bien bridge foot, steel truss start, east bank, then the depot gate. Heavy cargo — ride the bike.', '#ffd166');
     },
     tick(h, st, def, K) {
       if (K.dead()) return;
       if (st.won) return; // thoại đang mở: không phán nữa (khung cũng pause đồng hồ)
+      // LOI #56: đóng băng đồng hồ 300s cho tới khi Béo & Còi ngồi sau đủ
+      if (!crewGate(h, st, K,
+        'Béo & Còi chưa lên xe sau — dừng gần để hai đứa trèo lên ôm hàng đã!',
+        'Beo and Coy are not aboard — stop close so they climb on with the cargo!',
+        () => {
+          K.setBeacon([{ x: st.cps[0].x, z: st.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
+          K.toast('Đủ phi vụ rồi — 300 túi nguyên vát, chạm 4 mốc theo thứ tự nhé.',
+            'Crew complete — 300 bags intact, touch the 4 markers in order.', '#8aff6a');
+        })) return;
       const P = def.params;
       st.time -= h;
       if (st.time <= 0) { st.time = 0; K.fail(); return; }
