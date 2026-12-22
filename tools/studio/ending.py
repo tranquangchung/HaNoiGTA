@@ -11,14 +11,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *
 
 MODE = os.environ.get('ENDING', 'watch')
-ALL_IDS = "import(new URL('src/addons/story_data.js',location.href).href).then(m=>JSON.stringify(m.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id))))"
+ALL_IDS = "JSON.stringify(window.__HN_STORY__.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id)))"
 
 async def info(g):
     return json.loads(await g.js("JSON.stringify(GH.storyEnding.debug.info())"))
 
 async def run(g):
     await patched(g, os.environ['GAME'])
-    n = await g.js("import(new URL('src/addons/story_data.js',location.href).href).then(m=>m.CHAPTERS.length)")
+    n = await g.js("window.__HN_STORY__.CHAPTERS.length")
     assert n == 10, 'ending gate needs 10 chapters, story_data.js has %s' % n
     ids = json.loads(await g.js(ALL_IDS))
     print('missions:', len(ids), 'mode:', MODE)

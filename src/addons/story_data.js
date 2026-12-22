@@ -307,3 +307,12 @@ export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, .
 if (TYPES.ch4_family && typeof TYPES.ch4_family.guideOff === 'undefined') {
   TYPES.ch4_family.guideOff = (st) => st && st.stage === 'ba_wrong';
 }
+
+// Q1 (DOT2): hook cho script studio — bản đóng gói (bundle) không còn phát
+// riêng src/addons/story_data.js nên mission/ending/campaign/chaos.py đọc
+// danh sách từ window.__HN_STORY__ thay vì import. Guard typeof window giữ
+// cho smoke test (round.sh + tools/story_*_smoke.mjs) import file này trong
+// node. Hook chạy lúc module được đánh giá (boot), trước khi GH.story tồn tại.
+if (typeof window !== 'undefined') {
+  window.__HN_STORY__ = { INTRO: INTRO, CHAPTERS: CHAPTERS, SPOTS: SPOTS, TYPES: TYPES };
+}
