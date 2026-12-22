@@ -20,6 +20,12 @@ const lowfx = qs.has('lowfx')
 const state = { started: false, paused: false, lang: 'vi', t: 0, dayT: 0.32, muted: false };
 const input = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0,
   mouseDx: 0, mouseDy: 0 };
+// Q4 item 7: scratch copy of `input` for the touch-overlay path below — same
+// fixed shape, so the hidden class stays stable and nothing is allocated per
+// step (the old {...input} literal ran every substep: tState exists on desktop
+// too, so the touch branch was the common path, not the rare one).
+const _icopy = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0,
+  mouseDx: 0, mouseDy: 0 };
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -440,8 +446,9 @@ function step(h) {
   // input on desktop (found by playtest 2026-12-09)
   let i = input;
   if (tTouch) {
-    i = { ...input };
-    for (const k in tTouch) if (tTouch[k]) i[k] = tTouch[k];
+    for (const k in input) _icopy[k] = input[k];
+    for (const k in tTouch) if (tTouch[k]) _icopy[k] = tTouch[k];
+    i = _icopy;
   }
   // weather phase is driven by dayT (0 sunrise .25 noon .5 sunset .75 midnight)
   if (ctx.weather) ctx.weather.update(h, ((state.dayN || 0) + state.dayT) * TUN.dayLen, state.dayT);

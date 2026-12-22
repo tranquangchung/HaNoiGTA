@@ -617,6 +617,10 @@ function CharRenderer(lib, parent) {
   const THREE = lib.THREE;
   const entries = [];
   const combos = new Map();
+  // Q4 item 7: flat mirror of every combo mesh — update() walks this instead
+  // of combos.values() (a Map iterator allocated per frame). Meshes are only
+  // ever added here (ensureSlot), never removed, so the list stays exact.
+  const flatMeshes = [];
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(),
     _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
   let selTimer = 0;
@@ -651,6 +655,7 @@ function CharRenderer(lib, parent) {
       mesh.userData.shadow = sh;
       parent.add(mesh);
       c.meshes.push(mesh);
+      flatMeshes.push(mesh);
     }
     const owners = mesh.userData.owners;
     e.slot = [mesh, owners.length];
@@ -676,10 +681,15 @@ function CharRenderer(lib, parent) {
     e.slot = null;
   }
 
+  // Q4 item 7: hoisted comparator + in-place sort — select() ran every 0.2 s
+  // and the old slice().sort(closure) allocated a full array copy + a new
+  // closure each time. Nothing outside CharRenderer reads `entries` order
+  // (all loops are order-independent; walkers hold direct entry refs).
+  const byD2 = (a, b) => a.d2 - b.d2;
   function select(maxNear) {
-    const order = entries.slice().sort((a, b) => a.d2 - b.d2);
-    if (!order.length) return;
-    const thresh = order[Math.min(maxNear, order.length) - 1].d2;
+    entries.sort(byD2);
+    if (!entries.length) return;
+    const thresh = entries[Math.min(maxNear, entries.length) - 1].d2;
     let nearCount = 0;
     for (const e of entries) {
       // full skinned rigs only within FAR: the "nearest 40" may be 700 m away
@@ -756,11 +766,13 @@ function CharRenderer(lib, parent) {
           e.slot[0].setMatrixAt(e.slot[1], _m4);
         }
       }
-      for (const c of combos.values())
-        for (const m of c.meshes) if (m.count > 0) {
+      for (let fi = 0; fi < flatMeshes.length; fi++) {
+        const m = flatMeshes[fi];
+        if (m.count > 0) {
           m.instanceMatrix.needsUpdate = true;
           m.computeBoundingSphere();   // instances moved: keep the cull sphere exact
         }
+      }
     },
     stats() {
       let near = 0, built = 0, imp = 0, drawn = 0;
