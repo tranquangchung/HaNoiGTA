@@ -933,8 +933,8 @@ export const CHAPTER = {
         { sp: 'Đại ca', vi: 'Còn đầu ngõ... tự nhiên xe xẹp là chuyện của mình rồi, dắt bộ vào tiệm ông Ba vá "giá đặc biệt" nhé.' },
       ],
       objective: {
-        vi: 'Rải đinh ở 4 điểm dọc đường tới tiệm vá ông Ba (beacon vàng), rải xong phi thẳng về điểm hẹn — đừng dừng lại. Đến đầu ngõ tự nhiên cán đúng sợi đinh mình rải; xe xẹp thì xuống dắt bộ tới tiệm vá, để ông Ba vá "giá đặc biệt".',
-        en: 'Scatter nails at 4 spots on the way to Ong Ba\'s repair shop (gold beacon), then ride straight back to the meeting point — no stopping. At the alley mouth you run over a nail YOU scattered; flat tire, so walk the bike into the shop for the "special price" patch.',
+        vi: 'Rải đinh ở 4 điểm dọc đường, rồi phi thẳng về điểm hẹn — đừng dừng lại. Cán đúng sợi đinh của mình rồi dắt bộ xe tới tiệm vá.',
+        en: 'Scatter nails at 4 spots, then ride straight back to the meeting point — no stopping. Run over your own nail and walk the bike into the shop.',
       },
       params: { fractions: [0.35, 0.6, 0.85, 1.0], stopR: 10, leaveR: 12, walkR: 12, nagCd: 5 },
       success: [
