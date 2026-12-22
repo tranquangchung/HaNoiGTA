@@ -455,8 +455,23 @@ export function createAudio() {
     applyVolumes();
   }
 
+  // GOPY E (#58): arrest siren — two-tone square-wave wail in alternating
+  // pairs (720/520 Hz), ducking the mix so it cuts through. volMul lets the
+  // caller sit it under a busier mix; muted audio stays silent.
+  function siren(volMul) {
+    if (!ac || _muted) return;
+    const vm = volMul == null ? 1 : volMul;
+    const t0 = ac.currentTime + 0.01;
+    duck(0.55, 1.5);
+    for (let i = 0; i < 5; i++) {
+      const tp = t0 + i * 0.34;
+      beep(tp, 720, 0.16, 0.11 * vm, 'square');
+      beep(tp + 0.17, 520, 0.16, 0.10 * vm, 'square');
+    }
+  }
+
   return {
-    start, engine, stopEngine, horn, honk, bell, ambience, music, setMuted, impact, setVolume,
+    start, engine, stopEngine, horn, honk, bell, ambience, music, setMuted, impact, setVolume, siren,
     get volumes() { return { ...vol }; },
     get muted() { return _muted; },
     get running() { return started; },

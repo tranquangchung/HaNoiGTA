@@ -120,11 +120,15 @@ export function create(ctx) {
   const lastTag = new Map();
   let lastAny = 0, toastAt = 0, lastExternal = 0;
   const listeners = [];
-  function add(vi, en, tag, user, base) {
-    if (storyOn()) return null;
+  function add(vi, en, tag, user, base, force) {
+    // GOPY E (#58): force bypasses the story-quiet and rate gates — the bust
+    // line ("BỊ BẮT" consequences) must land even mid-mission and immediately.
     const now = Date.now();
-    if (now - lastAny < GLOBAL_GAP) return null;
-    if (now - (lastTag.get(tag) || 0) < TAG_GAP) return null;
+    if (!force) {
+      if (storyOn()) return null;
+      if (now - lastAny < GLOBAL_GAP) return null;
+      if (now - (lastTag.get(tag) || 0) < TAG_GAP) return null;
+    }
     lastAny = now; lastTag.set(tag, now);
     const u = user || USERS[rnd(USERS.length)];
     const p = { id: nextId++, user: u[0], av: u[1], col: u[2], vi, en, tag, at: now,
@@ -170,6 +174,19 @@ export function create(ctx) {
         lastExternal = Date.now();
         return add(vi, en, tg);
       } catch (e) { console.warn('[feed] post failed', e); return null; }
+    },
+    postForce(vi, en, tag) {
+      // GOPY E (#58): same guards as post() but bypasses story-quiet and the
+      // tag/global gaps — for consequences the player must see (arrest).
+      try {
+        if (vi == null || (typeof vi !== 'string' && typeof vi !== 'number')) return null;
+        const v = String(vi).replace(/\s+/g, ' ').trim().slice(0, 220);
+        if (!v) return null;
+        const e = en == null ? '' : String(en).replace(/\s+/g, ' ').trim().slice(0, 220);
+        const tg = (typeof tag === 'string' ? tag.toLowerCase().replace(/[^a-z0-9_-]/g, '') : '').slice(0, 20) || 'misc';
+        lastExternal = Date.now();
+        return add(v, e, tg, null, null, true);
+      } catch (e2) { console.warn('[feed] postForce failed', e2); return null; }
     },
     get posts() { return posts; },
     get unread() { return unread; },
@@ -240,7 +257,9 @@ export function create(ctx) {
       } else if (camCd > 0 && kmh < peak * 0.8) peak = 0;
     }
     // police
-    if (busted > prevBusted) { ev = event('busted', {}) != null || ev; maxStars = 0; }
+    // GOPY E (#58): the generic "busted" template is retired — doBust posts
+    // the detailed line itself (fine + violations) via GH.feed.postForce.
+    if (busted > prevBusted) { maxStars = 0; }
     else if (stars >= 2 && prevStars < 2) ev = event('chase', { stars }) != null || ev;
     else if (stars === 0 && prevStars > 0 && maxStars >= 1) {
       if (!hasAddon('wanted')) ev = event('escape', {}) != null || ev;   // wanted.js posts its own getaway

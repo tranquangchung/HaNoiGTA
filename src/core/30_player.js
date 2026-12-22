@@ -941,6 +941,15 @@ export function createPlayer(THREE, city, opts) {
       }
       return;   // frozen while down: no movement, no melee, no water net
     }
+    // GOPY E (#58): unpaid fine — the police hold the vehicle for 5 s
+    // ("bị giữ xe thêm 5 giây"). Movement frozen while the hold ticks down.
+    if (state.bustHold > 0) {
+      state.bustHold = Math.max(0, state.bustHold - dt);
+      state.speed = 0;
+      const rv = state.vehicle;
+      if (rv && rv.state) { rv.state.speed = 0; rv.state.vx = 0; rv.state.vz = 0; }
+      return;   // held: no movement, no melee
+    }
     // damage watchdog + slow regen (batch 2026-12-09): ANY hp drop stamps
     // lastHurtT — works for impacts/water/trains without touching those
     // modules; 12 s of calm then +2.5 HP/s back to full.
