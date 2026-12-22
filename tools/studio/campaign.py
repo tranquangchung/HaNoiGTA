@@ -1,0 +1,326 @@
+"""campaign.py — seamless full-story run (Q1B item 4).
+
+From a BLANK save: prison-cell intro → missions 1→50 in order → the ending
+cinematic, in ONE play.py session. After every mission the harness samples leak
+metrics (scene object count, renderer geometries/textures/programs, DOM nodes,
+addon count, JS heap, localStorage bytes) — they must not creep upward.
+
+Missions are played with real keys (PILOT: dialog Enters, real CDP keys for
+card/pause); as scene setup the player + scooter are teleported to a road node
+45-140m from the giver and PILOT rides over to talk — the exact mission.py
+precedent that wins 50/50 in the QA rounds. A mission the autopilot cannot win
+inside its budget is finished with debug.complete and counted ASSISTED — the
+campaign still has to reach the ending and stay leak-free, which is what this
+item measures.
+
+The run may be SPLIT across play.py invocations through the REAL save (Q1B
+allows it): every mission writes the game's own localStorage save to CAMSAVE
+(default /tmp/hanoi_campaign_save.json); the next run seeds that exact save and
+continues. CAM_FRESH=1 forces a blank start, CAM_BUDGET=<s> caps the mission
+phase (default 1500), CAM_PER=<s> caps ONE MISSION in wall seconds (default
+180 — the sim runs ~8× faster than wall, so this also bounds long missions;
+ch6m26 ~157s sim, ch10m50 ~114s sim, ch7m31 ~200s sim need it),
+CAMSAVE=<path> moves the checkpoint file.
+
+Run:  timeout 240 python3 tools/studio/play.py tools/studio/campaign.py
+Env:  GAME (url), OUT (screenshots), CAM_FRESH, CAM_BUDGET, CAM_PER, CAMSAVE.
+"""
+import json, math, os, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib import *  # H, patched, snap — importing patched marks this module self-navigating
+
+URL = os.environ['GAME']
+SAVEF = os.environ.get('CAMSAVE', '/tmp/hanoi_campaign_save.json')
+FRESH = os.environ.get('CAM_FRESH') == '1'
+BUDGET = float(os.environ.get('CAM_BUDGET', '1500'))
+PER = float(os.environ.get('CAM_PER', '180'))
+FOOT = {'ch4m20'}        # market run: on foot only (mission.py precedent)
+ALL_IDS = ("import(new URL('src/addons/story_data.js',location.href).href)"
+           ".then(m=>JSON.stringify(m.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id))))")
+PLACE = """(()=>{const q=GH.story.debug.info();if(q.phase!=='idle'||!q.giverPos)return 'no';
+  // mission.py precedent: start on a road node 45-140m from the giver (nearest first)
+  // with the scooter, then let PILOT.play ride over and talk — the harness pattern
+  // that wins 50/50 in the QA rounds. Teleporting ON FOOT next to the giver instead
+  // strands the scooter and every drive mission dies on its timer.
+  // GOTCHA (smoke 2026-12-21): the node filter needs the GIVER coords — info()
+  // itself has no player x/z, so `info().x` is undefined → NaN distances → no
+  // node in range → 'no' forever. mission.py reads info().giverPos for this.
+  const g=q.giverPos,R=GH.city.roads,n=R.nodes.filter(n=>{const d=Math.hypot(n.x-g.x,n.z-g.z);return d>45&&d<140})
+    .sort((a,b)=>Math.hypot(a.x-g.x,a.z-g.z)-Math.hypot(b.x-g.x,b.z-g.z))[0];
+  if(!n)return 'no';
+  const v=GH.player.state.vehicle;
+  if(v){v.state.x=n.x;v.state.z=n.z;v.state.speed=0;v.state.vx=v.state.vz=0;}
+  GH.player.state.x=n.x;GH.player.state.z=n.z;
+  for(let i=0;i<25;i++)__step(1/60);return 'placed';})()"""
+LEAKJS = """(()=>{let n=0;GH.scene.traverse(()=>n++);const ri=GH.renderer&&GH.renderer.info;
+  let ls=0;try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
+    if(k&&k.indexOf('hanoi36')===0)ls+=k.length+(localStorage.getItem(k)||'').length;}}catch(e){}
+  return JSON.stringify({objs:n,geo:ri?ri.memory.geometries:-1,tex:ri?ri.memory.textures:-1,
+    prog:ri&&ri.programs?ri.programs.length:-1,dom:document.getElementsByTagName('*').length,
+    addons:GH.addons.length,heap:(performance.memory&&performance.memory.usedJSHeapSize)||-1,ls:ls});})()"""
+T0 = time.time()
+ALL = []
+R = []          # (name, ok)
+LEAK = []       # (tag, metrics)
+WON = ASSIST = 0
+
+def res(name, ok, note=''):
+    R.append((name, bool(ok)))
+    print(('PASS ' if ok else 'FAIL ') + name + ((' — ' + str(note)) if note else '')
+          + ' [t+%ds]' % (time.time() - T0), flush=True)
+
+async def J(g, code):
+    v = await g.js(code)
+    try: return json.loads(v)
+    except Exception: return v
+
+async def step(g, n=30): await g.js('for(let i=0;i<%d;i++)__step(1/60);1' % n)
+
+async def info(g): return json.loads(await g.js('JSON.stringify(GH.story.debug.info())'))
+
+async def leak(g, tag):
+    m = json.loads(await g.js(LEAKJS))
+    LEAK.append((tag, m))
+    return m
+
+async def unpause(g):
+    """Real-key unpause — a batch that ends inside a dialog leaves paused=true
+    (openTalk pauses, dlgClose restores), and addon keys bail while paused."""
+    for _ in range(3):
+        if not await J(g, 'GH.state.paused===true'): return True
+        await g.key('Escape', 0.04); await step(g, 5)
+    return not await J(g, 'GH.state.paused===true')
+
+async def settle(g, tries=40):
+    """Real keys through talk/post/card overlays until idle. A mission QUESTION
+    dialog (choices open) is left alone: PILOT.play answers it with the policy
+    pick — blind Digit1s here answered live/home questions before the policy
+    could (LOI #22/#23 class of wrong answers)."""
+    for i in range(tries):
+        f = await info(g)
+        if f['phase'] == 'idle': return f
+        if f['phase'] in ('talk', 'post'):
+            dlg = await J(g, '(()=>{const u=PILOT.ui();if(!u||!u.dlg)return"none";'
+                             'return (u.dlg.ch&&u.dlg.ch.length)?"choice":"cap"})()')
+            if dlg == 'choice': return f            # question — PILOT.play + window.O.pick
+            await g.key('Enter', 0.025)
+            if dlg == 'none' and i % 7 == 6: await g.js('PILOT.tap("Digit1");1')   # hidden-dialog fallback
+        elif f['phase'] == 'card':
+            await g.key('Enter', 0.03)
+        elif f['phase'] == 'intro':
+            await g.js('PILOT.frames(0.5);PILOT.tap("Enter");1')
+        await step(g, 4)
+    return await info(g)
+
+async def checkpoint(g):
+    """Persist the game's OWN save (localStorage) so a later run resumes exactly."""
+    sv = await g.js("localStorage.getItem('hanoi36_story')")
+    ms = await g.js("localStorage.getItem('hanoi36_save')")
+    if sv:
+        with open(SAVEF, 'w') as f:
+            f.write(json.dumps({'story': sv, 'save': ms}))
+
+async def seed(g):
+    ck = json.load(open(SAVEF))
+    parts = ["localStorage.setItem('hanoi36_story',%s)" % json.dumps(ck['story'])]
+    if ck.get('save'): parts.append("localStorage.setItem('hanoi36_save',%s)" % json.dumps(ck['save']))
+    await g.send('Page.addScriptToEvaluateOnNewDocument',
+                 source='(()=>{try{%s}catch(e){}})()' % ';'.join(parts))
+
+CLEAR = """(()=>{try{const d=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
+  if(k&&k.indexOf('hanoi36')===0)d.push(k);}for(const k of d)localStorage.removeItem(k);}catch(e){}})()"""
+
+def creep():
+    """Memory/scene-object metrics must not increase over the campaign."""
+    bad = []
+    base = LEAK[0][1]
+    tol = {'objs': 120, 'geo': 300, 'tex': 300, 'prog': 60, 'dom': 80, 'ls': 40000}
+    for k, t in tol.items():
+        if base.get(k, -1) < 0: continue
+        run, streak, worst = base[k], 0, 0
+        for _, m in LEAK[1:]:
+            if m[k] > run: streak += 1; run = m[k]
+            else: streak = 0
+            worst = max(worst, streak)
+        if run - base[k] > t or (k in ('objs', 'geo', 'tex', 'prog') and worst >= 18):
+            bad.append('%s %s→%s (+%s, streak %s)' % (k, base[k], run, run - base[k], worst))
+    h = [m.get('heap', -1) for _, m in LEAK]
+    if base.get('heap', -1) > 0 and max(h) > base['heap'] * 1.6 + 24e6:
+        bad.append('heap %.0fMB→%.0fMB' % (base['heap'] / 1e6, max(h) / 1e6))
+    return bad
+
+# ---------------------------------------------------------------- mission play
+async def play_mid(g, mid):
+    """One mission: giver talk via real keys + PILOT.play batches; fall back to
+    debug.complete (ASSISTED) when the autopilot cannot win within PER seconds."""
+    global WON, ASSIST
+    mark = len(g.logs)
+    f = await settle(g)
+    await unpause(g)
+    await g.js('GH.police.setHeat(0);GH.player.state.health=100;1')
+    if f['next'] != mid:
+        res(mid, False, 'order broken: next=%s want %s (phase %s)' % (f['next'], mid, f['phase']))
+        return False
+    # Persistent mission options (mission.py pattern): the SAME object every batch,
+    # so a policy's window.O.pick reaches PILOT.play's o.pick (ch2_ghenhe/goat,
+    # ch5_home, ch6_live) and per-mission state (ch6_faker o.leg/o.lx) survives
+    # between calls. A fresh literal per batch reset both → random picks.
+    await g.js('window.O={id:%s,T:900,wallMs:%d,max:13,foot:%s,bad:false};PILOT.trace.length=0;1'
+               % (json.dumps(mid), int(PER * 1000), 'true' if mid in FOOT else 'false'))
+    how, note, t_m = None, '', time.time()
+    while time.time() - t_m < PER:
+        f = await info(g)
+        if mid in f['done']: how, note = 'WON', note or 'already done'; break
+        cur = await J(g, '(()=>{const c=window.__cur&&window.__cur();return !!(c&&c.def)})()')
+        if cur:
+            pass                       # mission active or dialog open — play drives/answers
+        elif f['phase'] != 'idle':
+            f = await settle(g, 15)    # intro / card / fail cap before the giver
+            if mid in f['done']: how, note = 'WON', note or 'done during settle'; break
+            if f['phase'] == 'idle':   # settled to the giver — place & ride over
+                pl = await g.js(PLACE)
+                if pl == 'no': await step(g, 90); continue
+            # still 'talk' with a question open: fall through — play answers it
+        else:
+            pl = await g.js(PLACE)     # road-node start, mission.py precedent
+            if pl == 'no':             # giver not spawned yet
+                await step(g, 90); continue
+        r = await g.js('PILOT.play(window.O)')
+        if not isinstance(r, dict):
+            note = 'play JSERR: %s' % str(r)[:90]; break
+        sim = r.get('sim', 0)
+        if r.get('r') == 'WON': how, note = 'WON', 'sim %.0fs' % sim; break
+        if r.get('r') == 'FAILED':
+            tail = await g.js('(PILOT.trace||[]).slice(-3).join(" ~ ").slice(0,220)')
+            note = 'FAILED (sim %.0fs) %s; retrying' % (sim, tail)
+            await g.js('PILOT.trace.length=0;1')
+            await unpause(g); await settle(g, 12); continue
+        if r.get('r') == 'UILOOP':
+            note = 'UILOOP sim %.0fs' % sim; break
+        note = note or ('autopilot %s' % r.get('r'))   # MORE/TIMEOUT: keep batching
+    if how is None:
+        tail = await g.js('(PILOT.trace||[]).slice(-3).join(" ~ ").slice(0,220)')
+        await g.js('GH.story.debug.complete(%s);1' % json.dumps(mid))
+        ASSIST += 1
+        how, note = 'ASSISTED', (note or 'no progress') + ' → debug.complete; trace: %s' % (tail or '-')
+    else:
+        WON += 1
+    f = await settle(g, 30)                    # win dialog / phây / chapter card
+    await unpause(g)
+    await step(g, 20)
+    await leak(g, mid)
+    e = [l for l in g.logs[mark:] if l.startswith('EXC')]
+    ok = f['phase'] in ('idle', 'card') and mid in f['done'] and not e
+    res('%s %s' % (mid, how), ok, (note + ' | ' if note else '') + ('EXC: ' + e[0][:120] if e else '')
+        + 'phase %s' % f['phase'])
+    return ok
+
+# ---------------------------------------------------------------- ending
+async def play_ending(g):
+    seen, t_e = [], time.time()
+    i = await J(g, "JSON.stringify(GH.storyEnding.debug.info())")
+    if not isinstance(i, dict) or not i.get('active'):
+        for _ in range(20):                    # maybeEnding fires on the last succeed
+            await step(g, 30)
+            i = await J(g, "JSON.stringify(GH.storyEnding.debug.info())")
+            if isinstance(i, dict) and i.get('active'): break
+    while time.time() - t_e < 90:
+        i = await J(g, "JSON.stringify(GH.storyEnding.debug.info())")
+        if not isinstance(i, dict) or not i.get('active'): break
+        if i.get('stage') not in seen:
+            seen.append(i.get('stage'))
+            await snap(g, 'camp_end_%02d_%s' % (len(seen), i.get('stage')))
+            if i.get('kind') == 'credits':     # the Phây wall scrolls itself
+                for _ in range(10):
+                    await g.js('for(let k=0;k<180;k++)PILOT.frames(1/30);1')
+                    i2 = await J(g, "JSON.stringify(GH.storyEnding.debug.info())")
+                    if not (isinstance(i2, dict) and i2.get('active')): break
+                continue
+        await g.key('Enter', 0.03)
+        await step(g, 3)
+    fin = await J(g, "JSON.stringify(GH.storyEnding.debug.info())")
+    sv = await info(g)
+    dom = await J(g, "JSON.stringify({disp:(document.querySelector('#se-root')||{style:{}}).style.display,"
+                     "paused:GH.state.paused,active:GH.storyEnding.active})")
+    await g.js('GH.police.setHeat(0);GH.player.state.health=100;1')
+    p0 = json.loads(await g.js('JSON.stringify(PILOT.pos())'))
+    await g.js("PILOT.hold('KeyW',true);for(let i=0;i<120;i++)__step(1/60);PILOT.hold('KeyW',false);void 0")
+    p1 = json.loads(await g.js('JSON.stringify(PILOT.pos())'))
+    moved = math.hypot(p1['x'] - p0['x'], p1['z'] - p0['z'])
+    await leak(g, 'after-ending')
+    await snap(g, 'camp_end_99_freeroam')
+    ok = (isinstance(fin, dict) and fin.get('done') and not fin.get('active')
+          and not fin.get('skipped') and sv['ending'] is True
+          and dom['disp'] == 'none' and not dom['paused'] and not dom['active']
+          and moved > 1.0)
+    res('cảnh kết 1→50', ok, 'stages %s, free-roam %.1fm, save.ending=%s overlay=%s paused=%s'
+        % (seen, moved, sv['ending'], dom['disp'], dom['paused']))
+
+# ---------------------------------------------------------------- driver
+async def run(g):
+    global ALL
+    resumed = (not FRESH) and os.path.exists(SAVEF)
+    await (seed(g) if resumed else g.send('Page.addScriptToEvaluateOnNewDocument', source=CLEAR))
+    await patched(g, URL)
+    ALL = json.loads(await g.js(ALL_IDS))
+    await g.js('window.__run=false;if(window.ghStart)ghStart();1')
+    await step(g, 40)
+    f = await info(g)
+    if resumed:
+        res('nối tiếp save thật', bool(f['done']) or f['ending'] is True,
+            'done=%s next=%s ending=%s (checkpoint %s)' % (len(f['done']), f['next'], f['ending'], SAVEF))
+    else:
+        vis = await J(g, "(()=>{const e=document.getElementById('st-intro');"
+                         "return e?getComputedStyle(e).display+'/'+(document.getElementById('st-in-place')||{}).textContent:'gone'})()")
+        res('save trắng → màn phòng giam', f['phase'] == 'intro' and str(vis).startswith('flex/Phòng giam'),
+            'phase=%s #st-intro=%s' % (f['phase'], vis))
+        await snap(g, 'camp_00_prison')
+        for _ in range(30):
+            if f['phase'] != 'intro': break
+            await g.js('PILOT.frames(0.5);PILOT.tap("Enter");1'); await step(g, 5)
+            f = await info(g)
+        res('intro kết thúc', f['phase'] != 'intro' and f['introSeen'] is True, 'phase=%s introSeen=%s' % (f['phase'], f['introSeen']))
+    await step(g, 90)                          # wait for the first giver to spawn
+    await leak(g, 'base')
+    cards0 = len(f.get('cardSeen') or [])
+    n = len(ALL)
+    for mid in ALL:
+        f = await info(g)
+        if mid in f['done']: continue
+        if time.time() - T0 > BUDGET:
+            await checkpoint(g)
+            done = len((await info(g))['done'])
+            print('CHECKPOINT %d/%d saved to %s — chạy lại campaign.py để tiếp' % (done, n, SAVEF), flush=True)
+            print('CAMPAIGN SPLIT (không phải lỗi) — save thật đã lưu', flush=True)
+            return
+        if not await play_mid(g, mid):
+            await checkpoint(g)
+            if sum(1 for _, ok in R if not ok): sys.exit(1)
+            return
+        f = await info(g)
+        if len(f.get('cardSeen') or []) > cards0:
+            cards0 = len(f['cardSeen'])
+            await snap(g, 'camp_card_%d' % cards0)
+        await checkpoint(g)
+    fin = await info(g)
+    if fin['ending'] is True and not await J(g, "GH.storyEnding.debug.info().active===true"):
+        res('cảnh kết đã chạy', fin['done'] and len(fin['done']) == n,
+            'save.ending=true — kết chạy ở phiên trước (save thật nối tiếp)')
+    else:
+        await play_ending(g)
+    bad = creep()
+    res('không tràn bộ nhớ/object', not bad,
+        ('; '.join(bad) if bad else '%d mẫu: ' % len(LEAK)) + (
+        '' if bad else 'objs %s→%s geo %s→%s dom %s→%s heap %s→%sMB'
+        % (LEAK[0][1]['objs'], LEAK[-1][1]['objs'], LEAK[0][1]['geo'], LEAK[-1][1]['geo'],
+           LEAK[0][1]['dom'], LEAK[-1][1]['dom'],
+           round(LEAK[0][1]['heap'] / 1e6), round(LEAK[-1][1]['heap'] / 1e6))))
+    await checkpoint(g)
+    nok = sum(1 for _, ok in R if ok)
+    print('---')
+    if nok == len(R) and len(fin['done']) == n:
+        print('CAMPAIGN PASS — %d/%d nhiệm vụ (WON %d, ASSISTED %d) + kết, %d mẫu chống tràn, %.0fs'
+              % (n, n, WON, ASSIST, len(LEAK), time.time() - T0), flush=True)
+    else:
+        print('CAMPAIGN INCOMPLETE — %d/%d pass' % (nok, len(R)), flush=True)
+        sys.exit(1)

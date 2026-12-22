@@ -529,6 +529,27 @@ export function buildCrowd(THREE, city, opts = {}) {
   }
   for (let k = 0; k < sign.length; k++) setInst(W.sign, k, sign[k].x, 0, sign[k].z, sign[k].h);
 
+  // LOI #33: sidewalk clutter was visual-only - instanced meshes outside
+  // city.colliders, so vehicles and peds passed through the foam boxes, plant
+  // pots and A-frame signs lining the Old Quarter kerbs. Register a tight box
+  // per piece (foam 0.68 m, pot+plant 0.52 m, sign board 0.60 x 0.52 m;
+  // rotations ignored - sub-0.35 m half-extents, AABB is close enough).
+  // No rng() calls: spawn stream unchanged.
+  if (city && city.colliders && typeof city.colliders.add === 'function') {
+    for (let k = 0; k < foam.length; k++) {
+      city.colliders.add([foam[k].x - 0.34, 0, foam[k].z - 0.34],
+        [foam[k].x + 0.34, 0.36, foam[k].z + 0.34]);
+    }
+    for (let k = 0; k < pot.length; k++) {
+      city.colliders.add([pot[k].x - 0.26, 0, pot[k].z - 0.26],
+        [pot[k].x + 0.26, 0.78, pot[k].z + 0.26]);
+    }
+    for (let k = 0; k < sign.length; k++) {
+      city.colliders.add([sign[k].x - 0.30, 0, sign[k].z - 0.26],
+        [sign[k].x + 0.30, 0.76, sign[k].z + 0.26]);
+    }
+  }
+
   // ---- motorbike swarm: rectangle loops through the hot district ----
   const LOOPS = [
     [506, -184, 630, -246], [568, -246, 692, -308],
@@ -673,8 +694,11 @@ export function buildCrowd(THREE, city, opts = {}) {
       } else w.rk = 0;                                          // stand-ins cower
       w.lt = 0; w.lft = 0;
     }
-    // dodge: a fast vehicle is about to plough through
-    if (!trig && RF.riding && RF.spd > 4 && w.rs !== 3 && w.rs !== 1) {
+    // dodge: a vehicle is about to plough through. LOI #33: threshold lowered
+    // 4 -> 1.5 m/s so crawling traffic (market street, queue creep) still makes
+    // peds step aside; the look-ahead 6 + spd*0.15 still leaves 4+ s of reaction
+    // at 1.5 m/s. Peds walled in on both sides stay put (see blocked comment).
+    if (!trig && RF.riding && RF.spd > 1.5 && w.rs !== 3 && w.rs !== 1) {
       const ivx = RF.vx / RF.spd, ivz = RF.vz / RF.spd;
       const along = dxp * ivx + dzp * ivz;                     // metres ahead of the vehicle
       const lat = dxp * ivz - dzp * ivx;                         // signed distance off the path
