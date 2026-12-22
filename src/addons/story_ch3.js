@@ -958,8 +958,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Anh khách', vi: '8h30 họp! Chạy nhanh giúp anh với — trễ họp là anh bị sếp gọi lên phòng làm việc đầu tiên.' },
-        { sp: 'Anh khách', vi: 'Đường nào vắng thì đi, anh bo thêm. Trễ một tiếng là bay mất cái thưởng quý đó.' },
-        { sp: 'Anh khách', vi: 'À, nhớ giùm tôi: đứng yên lâu hay va chạm là tôi hoảng ngay; đi trơn tru thì tôi hết hoảng, bo cũng dày hơn.' },
+        { sp: 'Anh khách', vi: 'Đường nào vắng thì đi, anh bo thêm — nhưng nhớ giúp anh: đứng yên lâu hay va chạm là tôi hoảng ngay, đi trơn tru là hết hoảng.' },
         { sp: 'Minh', vi: 'Dạ. Anh ngồi vững — chỗ này là "vắng" nhất thành phố rồi.' },
       ],
       objective: {

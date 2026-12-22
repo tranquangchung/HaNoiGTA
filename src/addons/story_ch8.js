@@ -832,8 +832,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Tùng Xích', vi: 'Hội Hàng Buồm rủ tôi đi "giải quyết" — cần người giữ mặt! Suốt đường live vẫn đang chạy đấy.' },
-        { sp: 'Tùng Xích', vi: 'Em giữ mặt nghiêm, lái êm thôi — ga quá hoặc bẻ lái vội là thanh căng đầy, mà đầy thì toang.' },
-        { sp: 'Tùng Xích', vi: 'Thanh căng tăng khi chạy quá tốc độ hoặc bẻ lái vội, giảm khi đi êm. Dọc đường có 3 sự kiện chọn câu — nhớ giữ mặt nghiêm.' },
+        { sp: 'Tùng Xích', vi: 'Em giữ mặt nghiêm, lái êm thôi — ga quá hoặc bẻ lái vội là thanh căng đầy, mà đầy thì toang. Dọc đường còn có 3 sự kiện chọn câu.' },
         { sp: 'Minh', vi: 'Giải quyết... cái gì vậy anh?' },
       ],
       objective: {
@@ -895,8 +894,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Đại ca', vi: 'Thằng đối thủ có con chó sủa cả ngày. Đại ca muốn nó đi chơi một hôm — cho nó nếm mùi xe máy.' },
-        { sp: 'Đại ca', vi: 'Nó ở con làng ven đô phía khu đô thị mới. Mượn chó thì dễ, nhưng dân làng ở đó cầm gậy cầm dép — xe về nguyên vẹn, chó về nguyên vẹn, đấy là nội quy.' },
-        { sp: 'Đại ca', vi: 'Mỗi lần dép suýt dính là cún hoảng một phen; đủ ba lần là hỏng việc thật đó — thất bại thì thử lại được.' },
+        { sp: 'Đại ca', vi: 'Nó ở con làng ven đô phía khu đô thị mới. Mượn chó thì dễ, nhưng dân làng ở đó cầm gậy cầm dép — suýt bị dép đuổi là cún hoảng một phen, đủ ba lần là hỏng việc.' },
         { sp: 'Minh', vi: 'Chó... biết đi xe máy chứ anh?' },
       ],
       objective: {
@@ -926,11 +924,9 @@ export const CHAPTER = {
         objEn: 'Scatter nails at 4 spots, ride straight back, then walk the bike into the repair shop',
       },
       intro: [
-        { sp: 'Đại ca', vi: 'Việc hôm nay: tiệm vá xe của thằng đối thủ, ở đầu con ngõ tối kia.' },
-        { sp: 'Đại ca', vi: 'Rải đinh trước tiệm nó, rồi biến mất. Rải xong thì đi thẳng — đừng dừng lại.' },
+        { sp: 'Đại ca', vi: 'Việc hôm nay: tiệm vá xe của thằng đối thủ, ở đầu con ngõ tối kia. Rải đinh trước tiệm nó rồi biến mất — điểm rải là beacon vàng, rải xong thì đi thẳng, đừng dừng lại.' },
         { sp: 'Minh', vi: 'Sao anh lại bảo đừng dừng lại ạ?' },
-        { sp: 'Đại ca', vi: 'Điểm rải là beacon vàng; rải xong mố cuối thì đi thẳng, đừng dừng lại cũng đừng quay lại.' },
-        { sp: 'Đại ca', vi: 'Còn đầu ngõ... tự nhiên xe xẹp là chuyện của mình rồi, dắt bộ vào tiệm ông Ba vá "giá đặc biệt" nhé.' },
+        { sp: 'Đại ca', vi: 'Cán phải sợi đinh của mình thì khó đường về. Còn đầu ngõ... tự nhiên xe xẹp là chuyện của mình rồi, dắt bộ vào tiệm ông Ba vá "giá đặc biệt" nhé.' },
       ],
       objective: {
         vi: 'Rải đinh ở 4 điểm dọc đường, rồi phi thẳng về điểm hẹn — đừng dừng lại. Cán đúng sợi đinh của mình rồi dắt bộ xe tới tiệm vá.',
