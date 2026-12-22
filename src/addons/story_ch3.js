@@ -237,15 +237,15 @@ const TOPIC_SETS = [
     q: '"Trên xe của anh, chuyện gì là vui nhất?"',
     choices: [
       { vi: '"Có anh khách Tây mở bản đồ giấy 1998 ra chỉ đường. Chỉ xong, cả xe cùng thuộc lòng."', d: 12, rep: 'Nghe là biết anh thành thật.' },
-      { vi: '"Được bo thì tối đó anh ăn cái bánh mì ngon nhất đời."', d: 7, rep: 'Bánh mì mười nghìn mà ngon thật.' },
+      { vi: '"Được bo thì tối đó anh ăn ổ bánh mì ngon nhất đời."', d: 7, rep: 'Bánh mì mười nghìn mà ngon thật.' },
       { vi: '"Vui nhất là lúc... hết ca. Còn giờ thì anh kể chuyện khác nhé."', d: -15, rep: 'Vâng. Chuyện khác.' },
     ],
   },
   {
     q: '"Anh đã bao giờ nhìn hoàng hôn trên cầu Long Biên chưa?"',
     choices: [
-      { vi: '"Chưa. Nhưng chở khách đặc biệt thì cầu lại gần thôi — hôm nào rảnh anh dẫn em đi."', d: 12, rep: 'Nói trước nhé, là người đó đấy.' },
-      { vi: '"Đi đâu cũng được, miễn là có khách."', d: 7, rep: 'Anh trung thực quá trời.' },
+      { vi: '"Chưa. Nhưng chở khách đặc biệt thì phải gần nhau thôi — hôm nào rảnh anh dẫn em đi."', d: 12, rep: 'Nói trước nhé, là người đó đấy.' },
+      { vi: '"Đi đâu cũng được, miễn là có khách."', d: 7, rep: 'Anh trung thực quá đi được.' },
       { vi: '"Xa lắm. Mà đường về cầu tắc đường lắm."', d: -15, rep: 'Vâng. Tắc đường.' },
     ],
   },
@@ -253,7 +253,7 @@ const TOPIC_SETS = [
     q: '"Sao anh biết đường đến chỗ hẹn nhanh thế?"',
     choices: [
       { vi: '"Hôm đầu hẹn, anh cố tình chạy chậm để còn hỏi đường em. Hỏi xong anh mới chịu về thẳng."', d: 12, rep: 'Cố tình lạc? Nghiệp vụ ghê.' },
-      { vi: '"Nghiệp vụ. 45 phút tắc đường cũng mặt tỉnh như không."', d: 7, rep: 'Vậy mà em cũng tin anh.' },
+      { vi: '"Nghiệp vụ. 45 phút tắc đường cũng mặt tỉnh bơ."', d: 7, rep: 'Vậy mà em cũng tin anh.' },
       { vi: '"Đợi anh chút, anh check đơn đã."', d: -15, rep: '...check đơn.' },
     ],
   },
@@ -957,8 +957,8 @@ export const CHAPTER = {
         spot: 'kimma',
       },
       intro: [
-        { sp: 'Anh khách', vi: '8h30 họp! Chạy nhanh giúp anh với — trễ họp là anh bị sếp gọi lên phòng làm việc đầu tiên.' },
-        { sp: 'Anh khách', vi: 'Đường nào vắng thì đi, anh bo thêm. Trễ một tiếng là bay mất cái thưởng quý đó.' },
+        { sp: 'Anh khách', vi: '8h30 họp! Chạy nhanh giúp anh với — trễ họp là anh bị sếp gọi lên hỏi tội ngay.' },
+        { sp: 'Anh khách', vi: 'Đường nào vắng thì đi, anh bo thêm. Trễ một tiếng là bay mất cái thưởng đó.' },
         { sp: 'Minh', vi: 'Dạ. Anh ngồi vững — chỗ này là "vắng" nhất thành phố rồi.' },
       ],
       objective: {
@@ -996,7 +996,7 @@ export const CHAPTER = {
         spot: 'giangvo',
       },
       intro: [
-        { sp: 'Anh shipper', vi: 'Xe em chết máy giữa đoạn ngập rồi... Bao bún chả tới là hết giờ.' },
+        { sp: 'Anh shipper', vi: 'Xe em chết máy giữa đoạn ngập rồi... mà bún chả tới chậm là hết giờ.' },
         { sp: 'Anh shipper', vi: 'Đoạn này ngày nào em cũng lội, nhưng anh nhớ: nước sâu, ga nhẹ thôi — ga mạnh là tạo sóng, ướt cả hàng phở bên đường.' },
         { sp: 'Minh', vi: 'Chạy chậm mà chắc. Bao hàng để anh.' },
       ],
