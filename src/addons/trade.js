@@ -1016,6 +1016,11 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
 
   // ------------------------------------------------------------ hooks
   let hintKey = '', wasDead = false, pulse = 0;
+  // LOI #6: the one-shot trading onboarding toast must not fire mid story-mission
+  // (it competes with the objective panel and the story banner). Same rule as the
+  // gold-at-night warning below: the hint is DEFERRED while a story is active and
+  // S.hinted is only consumed when the toast actually goes out.
+  let hintT = -1;   // <0 idle; >0 seconds left; 0 = ready, waiting for the story to end
   function update(h) {
     if (!ctx.state.started) return;
     const ps = pstate();
@@ -1035,6 +1040,12 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
       S.warnDay = S.day; dirty = true;
       toast('Trời tối — mang vàng đi đêm dễ bị cướp, đi ô tô an toàn hơn',
         'Night falls — carrying gold invites thieves; a car is safer', '#ffd24a');
+    }
+    if (hintT > 0) hintT = Math.max(0, hintT - h);   // clamp: the tick that empties the countdown must land ON 0, not past it into negative (a negative hintT would fall through both branches and the hint would never go out)
+    else if (hintT >= 0 && !storyOn()) {
+      hintT = -1; S.hinted = true; dirty = true;
+      toast('Buôn bán phố nghề: tìm biển ₫ trên bản đồ, B mở tiệm, U xem túi hàng',
+        'Trading: find ₫ shops on the map, B to trade, U for your bag', '#ffd24a');
     }
     saveT += h;
     if (dirty && saveT > 5) save();
@@ -1078,11 +1089,7 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
   function start() {
     lastDayT = ctx.state.dayT || 0;
     if (S.pawnDay !== S.day) pawnDayTick();
-    if (!S.hinted) {
-      S.hinted = true; dirty = true;
-      setTimeout(() => toast('Buôn bán phố nghề: tìm biển ₫ trên bản đồ, B mở tiệm, U xem túi hàng',
-        'Trading: find ₫ shops on the map, B to trade, U for your bag', '#ffd24a'), 4500);
-    }
+    if (!S.hinted && hintT < 0) hintT = 4.5;
   }
 
   // ------------------------------------------------------------ API (tests / other addons)
