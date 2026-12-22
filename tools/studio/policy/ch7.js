@@ -16,6 +16,8 @@
   // (issue #31). Rivals themselves aim straight at the next cp, so race here
   // aims straight too with real keys, easing off when the heading error is big
   // so we do not plough into roadside props. P.drive stays for everything else.
+  // LOI#1: the harness default o.max=13 still loses 3/3 at rank 4/4, so the
+  // race speed is set HERE (22 m/s), not delegated to o.max.
   const raceDrive = (c, o) => {
     if (!mounted()) return;
     const b = P.beacons();
@@ -24,7 +26,7 @@
     let e = Math.atan2(t.x - p.x, t.z - p.z) - p.h;
     while (e > Math.PI) e -= Math.PI * 2;
     while (e < -Math.PI) e += Math.PI * 2;
-    const max = o.bad ? 6 : (o.max || 22);
+    const max = o.bad ? 6 : 22;
     const v = Math.abs(e) > 1.15 ? Math.min(max, 7) : max;
     P.hold('KeyA', e > 0.1); P.hold('KeyD', e < -0.1);
     P.hold('KeyW', p.s < v); P.hold('KeyS', p.s > v + 1.5); P.hold('Space', p.s > v + 4);
