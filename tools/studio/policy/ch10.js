@@ -419,6 +419,13 @@ pol.ch10_drop = (c, o) => {
   const st = c.st;
   if (st.won || st.i >= st.cps.length) return;
   if (o.bad) { P.drive(farNode(st.cps), 9, 3); return; }
+  // LOI #67: crewGate freezes the 300 s clock until Beo & Coy are both seated
+  // (board needs onScooter + speed<10 + dist<13) and the gold beacon sits at
+  // the assembly spot until crewIn -- then it switches to cps[0]. Follow the
+  // beacon while the gate is closed so the crew can climb on. Headless:
+  // crewIn never flips but the beacon already tracks the cps, so this stays
+  // correct.
+  if (!st.crewIn) { const b = P.beacons(); if (b.length) { P.drive(b[0], 12, 2); return; } }
   P.drive(st.cps[st.i], 12, 2);
 };
 
