@@ -429,6 +429,42 @@ function addFoodBags(K, x, z) {
   return K.addProp(tg, x + 2, z - 1);
 }
 
+// snapPoint đẩy điểm về node đường gần nhất — đồ thị đường thưa thì nhiều
+// điểm ý định cùng rơi vào một node (hàng bàn ghế / quán họp lớp chồng lên
+// nhau, có khi nằm ngay chỗ người giao). spreadPoint: nếu node của điểm ý
+// định đã cách đủ xa mọi điểm trong taken thì giữ nguyên; không thì quét
+// xoắn ốc vàng quanh điểm ý định và chốt node đầu tiên cách taken tối thiểu
+// minSep; đồ thị quá thưa không cho điểm nào đủ xa thì chốt node có sep lớn
+// nhất. taken là mảng {x,z} các điểm đã chốt — caller push điểm được nhận.
+function spreadPoint(x, z, minSep, taken, K) {
+  const sepOf = (c) => {
+    let sep = Infinity;
+    for (let j = 0; j < taken.length; j++) {
+      const d = Math.hypot(c.x - taken[j].x, c.z - taken[j].z);
+      if (d < sep) sep = d;
+    }
+    return sep;
+  };
+  const first = K.snapPoint(x, z);
+  const firstSep = sepOf(first);
+  if (firstSep >= minSep) return first;
+  const GA = 2.3999632297286; // golden angle (rad)
+  let best = first;
+  let bestSep = firstSep;
+  for (let ring = 1; ring <= 8; ring++) {
+    const r = minSep * ring * 1.5; // vòng ngoài đủ xa để nhảy khỏi cell Voronoi
+    const n = 8 + ring * 4;
+    for (let i = 0; i < n; i++) {
+      const a = GA * (ring * n + i);
+      const c = K.snapPoint(x + Math.cos(a) * r, z + Math.sin(a) * r);
+      const sep = sepOf(c);
+      if (sep >= minSep) return c;
+      if (sep > bestSep) { bestSep = sep; best = c; }
+    }
+  }
+  return best;
+}
+
 // Fisher–Yates: mỗi lượt hỏi một hoán vị mới nên câu đúng không còn cố định
 // ở phương án 1. Các chỉ số (okIdx/badIdx/seatsIdx/worstIdx) nằm trên st là
 // vị trí trong mảng đã đảo (st.optsNow) — debug.state() chỉ copy số nguyên
@@ -643,9 +679,14 @@ export const TYPES = {
       st.timeLeft = P.time;
       st.row = 0;
       st.hold = 0;
+      // 3 hàng cách nhau ≥ 2×rowR và cách chỗ bà Tư — đồ thị đường thưa thì
+      // nhiều điểm ý định cùng rơi vào một node, spreadPoint dồn chúng ra
+      const taken = [{ x: spot.x, z: spot.z }];
       st.rows = P.offs.map((o) => {
         const d = K.dryPoint(spot.x + o[0], spot.z + o[1]);
-        return K.snapPoint(d.x, d.z);
+        const p = spreadPoint(d.x, d.z, P.rowR * 2, taken, K);
+        taken.push(p);
+        return p;
       });
       st.rowProps = st.rows.map((r) => addRowProps(K, r));
       K.setBeacon([{ x: st.rows[0].x, z: st.rows[0].z, color: K.KIT.uiGold, h: 22 }]);
@@ -743,7 +784,16 @@ export const TYPES = {
       st.picked = 0;
       st.hold = 0;
       st.hintT = -99; // toast nhắc "lên xe" khi đi bộ tại quán/điểm họp (chống spam)
-      st.shopPts = P.shops.map((s) => K.resolveSpot(s.spot));
+      // 4 quán cách nhau ≥ meetR+shopR và cách chỗ lớp trưởng (spot cũng là
+      // điểm họp) — đồ thị đường thưa thì nhiều quán cùng rơi vào một node,
+      // spreadPoint dồn chúng ra
+      const taken = [{ x: spot.x, z: spot.z }];
+      st.shopPts = P.shops.map((s) => {
+        const p0 = K.resolveSpot(s.spot);
+        const p = spreadPoint(p0.x, p0.z, P.meetR + P.shopR, taken, K);
+        taken.push(p);
+        return p;
+      });
       // mỗi quán: n người bạn (NPC) xếp hàng + một đống túi đồ ăn
       st.shopNpcs = st.shopPts.map((p, i) => {
         const arr = [];

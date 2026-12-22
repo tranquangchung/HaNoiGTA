@@ -692,6 +692,74 @@ try {
     api.debug.reset();
   });
 
+  // ================= SUA mục 5: đồ thị đường thưa — điểm không dồn vào một node =================
+
+  test('m8 & m10 trên đồ thị đường thưa (lưới 140m): điểm tách biệt, cách chỗ người giao, vẫn snap về node', () => {
+    // đồ thị giả thưa: lưới 140m — map thật dày nên snapPoint tìm node sát điểm
+    // ý định, còn đồ thị thưa thì nhiều điểm ý định cùng rơi vào một node
+    // (hàng bàn / quán chồng lên nhau, kể cả nằm ngay chỗ người giao).
+    const nodes = [];
+    for (const x of [-280, -140, 0, 140, 280, 420, 560]) {
+      for (const z of [-280, -140, 0, 140]) nodes.push({ x, z });
+    }
+    const nearest = (x, z) => {
+      let bi = 0, bd = Infinity;
+      for (let i = 0; i < nodes.length; i++) {
+        const d = Math.hypot(nodes[i].x - x, nodes[i].z - z);
+        if (d < bd) { bd = d; bi = i; }
+      }
+      return { node: bi };
+    };
+    const snapOf = (x, z) => nodes[nearest(x, z).node];
+    const onGrid = (p) => nodes.some((n) => Math.abs(n.x - p.x) < 1e-9 && Math.abs(n.z - p.z) < 1e-9);
+    ctx.city.roads = { nodes, nearest };
+    try {
+      // ---- m8: 3 hàng bàn ghế (addRowProps: 1 bàn + 4 ghế/hàng → anchor 0, 5, 10) ----
+      const P8 = mdef('ch2m8').params;
+      api.debug.reset();
+      ctx.scene.adds.length = 0;
+      rideTo(HANG_BO.x, HANG_BO.z);
+      assert.strictEqual(api.debug.start('ch2m8'), true);
+      const giver8 = snapOf(HANG_BO.x, HANG_BO.z);
+      const rows = [0, 5, 10].map((i) => ({ x: ctx.scene.adds[i].position.x, z: ctx.scene.adds[i].position.z }));
+      assert.ok(onGrid(giver8) && rows.every(onGrid), 'mọi điểm phải snap về node đường (không phải toạ độ ý định)');
+      for (const r of rows) {
+        assert.ok(Math.hypot(r.x - giver8.x, r.z - giver8.z) >= P8.rowR * 2,
+          'hàng phải cách chỗ bà Tư ≥ 2×rowR');
+      }
+      for (let i = 0; i < 3; i++) {
+        for (let j = i + 1; j < 3; j++) {
+          assert.ok(Math.hypot(rows[i].x - rows[j].x, rows[i].z - rows[j].z) >= P8.rowR * 2,
+            'hàng ' + i + ' và hàng ' + j + ' không được trùng nhau');
+        }
+      }
+      api.debug.reset();
+
+      // ---- m10: 4 quán (NPC đầu mỗi quán ở adds 0, 3, 6, 8 — lệch (+1,+1) so với điểm quán) ----
+      const P10 = mdef('ch2m10').params;
+      ctx.scene.adds.length = 0;
+      rideTo(HOME.x, HOME.z);
+      assert.strictEqual(api.debug.start('ch2m10'), true);
+      const giver10 = snapOf(HOME.x, HOME.z);
+      const minSep = P10.meetR + P10.shopR;
+      const shops = [0, 3, 6, 8].map((i) => ({ x: ctx.scene.adds[i].position.x - 1, z: ctx.scene.adds[i].position.z - 1 }));
+      assert.ok(onGrid(giver10) && shops.every(onGrid), 'điểm quán phải snap về node đường');
+      for (const s of shops) {
+        assert.ok(Math.hypot(s.x - giver10.x, s.z - giver10.z) >= minSep,
+          'quán phải cách chỗ lớp trưởng (điểm họp) ≥ meetR+shopR');
+      }
+      for (let i = 0; i < 4; i++) {
+        for (let j = i + 1; j < 4; j++) {
+          assert.ok(Math.hypot(shops[i].x - shops[j].x, shops[i].z - shops[j].z) >= minSep,
+            'quán ' + i + ' và quán ' + j + ' không được trùng nhau');
+        }
+      }
+      api.debug.reset();
+    } finally {
+      delete ctx.city.roads; // đồ thị giả chỉ cho test này
+    }
+  });
+
   console.log('---');
   console.log('KẾT QUẢ: ' + passed + ' pass, ' + failed + ' fail');
   if (failed > 0) process.exitCode = 1;
