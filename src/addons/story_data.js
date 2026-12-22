@@ -58,7 +58,10 @@ const CH1 = {
         vi: 'Giao 3 ổ bánh mì cho 3 khách ở phố cổ trước khi nguội — thanh "độ nóng" tụt dần theo giờ.',
         en: 'Deliver 3 banh mi to 3 customers in the Old Quarter before they go cold — the heat bar drains.',
       },
-      params: { count: 3, heat0: 100, drain: 1.15, arriveR: 9, arriveSpeed: 6 },
+      // Q5.md item 6 (2026-12-22): drain 1.15 => 87s budget, but the near-optimal
+      // road route (pilot.js autopilot) won at sim 79.25s with ~9% heat left —
+      // impossible for a first-time player. 0.5 => 200s (~2.5x best route).
+      params: { count: 3, heat0: 100, drain: 0.5, arriveR: 9, arriveSpeed: 6 },
       success: [
         { sp: '', vi: 'Ba ổ bánh mì, ba khách, còn nóng hổi. 20k đầu tiên trong đời.' },
       ],

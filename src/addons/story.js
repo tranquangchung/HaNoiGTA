@@ -1207,12 +1207,22 @@ export function create(ctx) {
     if (st.heat <= 0) { st.heat = 0; failMission(); return; }
     const stop = st.stops[st.i];
     if (!stop) return;
-    if (dist(stop.x, stop.z) < P.arriveR && pSpd() < P.arriveSpeed) {
-      st.i++;
-      if (st.i >= st.stops.length) { succeed(); return; }
-      toast('Giao ổ ' + st.i + '/3 xong — bánh còn nóng ' + Math.round(st.heat) + '%',
-        'Delivered ' + st.i + '/3 — heat left ' + Math.round(st.heat) + '%', '#8aff6a');
-      setBeacon([{ x: st.stops[st.i].x, z: st.stops[st.i].z, color: 0xffb347, h: 18 }]);
+    if (dist(stop.x, stop.z) < P.arriveR) {
+      if (pSpd() < P.arriveSpeed) {
+        st.i++;
+        st.nagT = 0;
+        if (st.i >= st.stops.length) { succeed(); return; }
+        toast('Giao ổ ' + st.i + '/3 xong — bánh còn nóng ' + Math.round(st.heat) + '%',
+          'Delivered ' + st.i + '/3 — heat left ' + Math.round(st.heat) + '%', '#8aff6a');
+        setBeacon([{ x: st.stops[st.i].x, z: st.stops[st.i].z, color: 0xffb347, h: 18 }]);
+      } else {
+        // Q5.md item 6 (2026-12-22): the drop gate was silent — rolling through
+        // the 9m zone at 13 m/s gave no feedback at all. Same 8s nudge as
+        // chainNag (item 4), reused here.
+        chainNag(st, h,
+          'Đến điểm giao bánh mà chưa giao được: xe còn chạy nhanh — giảm tốc lại',
+          'At the delivery stop but the bread cannot be handed over yet: too fast — slow down');
+      }
     }
   }
 
