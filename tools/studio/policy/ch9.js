@@ -47,8 +47,12 @@ window.PICK = () => {
 const _uiTick = P.uiTick;
 P.uiTick = (pick) => _uiTick.call(P, window.PICK || pick);
 
-// m41 flex — enter the ring only inside the golden window (sin(phase) >= 0.4);
-// BAD charges in while grey and gets busted three times.
+// m41 flex — enter the ring only inside the golden window (sin(phase) >= 0.4).
+// The window lasts only HI-LO ≈ 2.32 s (wave 1.0 rad/s): GOOD parks 9 m off the
+// ring (hold stopR 1 keeps it ≥8 m out) and steps in when ≥1.6 s remain and it
+// is within 12 m — a 3 m step-in lands inside well before grey, while charging
+// from far off overshoots the window and gets busted (three busts = fail).
+// BAD steps in on grey and eats three busts.
 pol.ch9_flex = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
@@ -57,9 +61,9 @@ pol.ch9_flex = (c, o) => {
   const inWin = ph >= LO && ph <= HI;
   const rem = inWin ? HI - ph : (TAU - ph) + LO;
   const spot = st.spots[st.i], p = P.pos();
-  if (o.bad ? !inWin : (inWin && rem >= 3.0)) { P.drive(spot, 7, 2); return; }
-  const d = dist(p, spot) || 1;
-  P.drive({ x: spot.x + ((p.x - spot.x) / d) * 13, z: spot.z + ((p.z - spot.z) / d) * 13 }, 6, 3);
+  const D = dist(p, spot);
+  if (o.bad ? !inWin : (inWin && rem >= 1.6 && D < 12)) { P.drive(spot, 6, 2); return; }
+  P.drive({ x: spot.x + ((p.x - spot.x) / (D || 1)) * 9, z: spot.z + ((p.z - spot.z) / (D || 1)) * 9 }, 5, 1);
 };
 
 // m42 land — ride to the table, hop off, walk in; dialogs answered by PICK.

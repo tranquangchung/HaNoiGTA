@@ -1105,8 +1105,8 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Dạ, em giữ chặt cả hai con.' },
       ],
       objective: {
-        vi: 'Chở 2 con lợn sống từ chợ Long Biên tới nhà hàng Hàng Da. Lợn quẫy theo đợt — khi quẫy, chạy chậm hoặc giữ thẳng lái để giữ. Mất cả hai con là thua.',
-        en: 'Haul 2 live pigs from Long Bien market to the Hang Da restaurant. Pigs squirm in waves — when they do, slow down or hold straight. Losing both = lose.',
+        vi: 'Chở 2 con lợn sống từ chợ Long Biên tới nhà hàng Hàng Da. Lợn quẫy thì chạy chậm lại — mất cả hai con lợn là thua.',
+        en: 'Haul 2 live pigs from Long Bien market to the Hang Da restaurant. Slow down when the pigs squirm — losing both loses the job.',
       },
       params: { waveGap0: 4.5, waveGap1: 7.5, waveLen: 2.8, upRate: 0.5, recRate: 0.45, scriptFrac: 0.55, arriveR: 12 },
       success: [{ sp: '', vi: 'Giao lợn cho nhà hàng Hàng Da. Người ta trả công, Minh không dám nhìn thẳng vào con lợn còn lại.' }],
@@ -1133,8 +1133,8 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Em sẽ chạy chậm nhất có thể anh ạ.' },
       ],
       objective: {
-        vi: 'Chở bánh cưới ba tầng từ Hàng Bông tới nhà hàng tiệc cưới. Ổ gà nằm trên đường: qua nhanh là mất ổn định, qua chậm hoặc tránh thì không. Hết ổn định là ba tầng thành một.',
-        en: 'Haul the 3-tier wedding cake from Hang Bong to the banquet hall. Potholes sit on the road: passing fast loses stability, passing slow or avoiding does not. Stability gone = tiers collapsed.',
+        vi: 'Chở bánh cưới ba tầng tới nhà hàng tiệc cưới, giữ sao cho bánh không run. Qua ổ gà nhanh là mất ổn định — ổn định về không là bánh tan.',
+        en: 'Deliver the 3-tier wedding cake to the banquet hall without shaking it. Fast over a pothole and the cake loses stability — at zero it collapses.',
       },
       params: { holes: 7, f0: 0.16, f1: 0.88, lat: 2.6, hitR: 1.9, fastSpd: 7, loss: 0.34, impactLoss: 0.15, cool: 2.5, arriveR: 12 },
       success: [{ sp: '', vi: 'Bánh cưới ba tầng tới nơi, ba tầng còn đủ. Cô dâu sẽ không biết chuyện ổ gà.' }],
@@ -1160,11 +1160,12 @@ export const CHAPTER = {
       intro: [
         { sp: 'Bà', vi: 'Cháu ơi, cả nhà muốn sang bên kia cầu, giúp con Lan bán hàng bên đó. Cháu chở nổi không?' },
         { sp: 'Bà', vi: 'Kèm cả con chó, hai bao gạo với một cây quất. Thiếu gì cũng không được nhé.' },
+        { sp: 'Bà', vi: 'Cả nhà này lắm chuyện lắm cháu: chỉ đường ổng hay sai, thằng nhỏ cứ bấm còi, con chó đòi đuổi mèo, cây quất lại che kín mắt. Cháu nhớ giữ xe êm, dỗ từng đứa và giữ đúng đường nhé.' },
         { sp: 'Minh', vi: '...Dạ. Cháu chở bằng được.' },
       ],
       objective: {
-        vi: 'Chở cả nhà bà qua cầu Long Biên. Mỗi người một hành vi: bà chỉ sai đường, em trai nghịch còi, chó đòi đuổi mèo, cây quất che tầm nhìn. Hết giờ là thua.',
-        en: 'Haul grandma\'s whole family over the Long Bien bridge. Each one has a bit: grandma misdirects, little brother works the horn, the dog wants to chase a cat, the kumquat tree blocks the view. Run out of time = lose.',
+        vi: 'Chở cả nhà bà sang bên kia cầu Long Biên kẻo hết giờ. Mỗi người một quậy: giữ xe êm, dỗ từng đứa, đừng để mọi chuyện bể.',
+        en: 'Get grandma\'s whole family across the Long Bien bridge before time runs out. Each member causes a bit of chaos — keep the ride smooth and them calm.',
       },
       params: { time: 540, arriveR: 26, baFrac: 0.1, baSkipFrac: 0.24, wrongR: 14, choFrac: 0.55, leafT: 9 },
       success: [{ sp: '', vi: 'Cả nhà sang bên kia cầu an toàn. Lan chạy tới ôm cả nhà — và ôm luôn cả cây quất.' }],

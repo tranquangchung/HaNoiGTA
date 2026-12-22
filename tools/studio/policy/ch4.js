@@ -21,7 +21,10 @@ pol.ch4_pigs = (c, o) => {
   P.drive(st.dest, 7, 2);
 };
 
-// m18 — cake holes only bite above fastSpd(7): GOOD stays at 6.5, BAD hole-hops at 20.
+// m18 — cake holes only bite above fastSpd(7): GOOD stays ≤6.5, BAD hole-hops at 20.
+// The corridor carries live traffic and every ram costs impactLoss 0.15 (stability
+// never regens) — so GOOD also probes traffic within 12 m and caps speed to keep
+// contact under the 1.0 m/s impact threshold (a careful rider follows the car ahead).
 pol.ch4_cake = (c, o) => {
   if (!mounted()) return;
   const st = c.st, p = P.pos();
@@ -31,7 +34,10 @@ pol.ch4_cake = (c, o) => {
     P.drive(h || st.dest, 20, 1);
     return;
   }
-  P.drive(st.dest, 6.5, 2);
+  let v = 6.5;
+  const pr = (GH.traffic && GH.traffic.probe) ? GH.traffic.probe(p.x, p.z, 12) : { n: 0, nearest: 99 };
+  if (pr.n > 0) { if (pr.nearest < 6) v = 1.0; else if (pr.nearest < 9) v = Math.min(v, 3.0); }
+  P.drive(st.dest, v, 2);
 };
 
 // m19 — family ride: GOOD never exceeds 7 (calms the dog); BAD rides away to timeout.

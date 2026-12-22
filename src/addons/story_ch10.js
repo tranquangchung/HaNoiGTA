@@ -378,8 +378,8 @@ export const CHAPTER = {
         { sp: 'Đại ca', vi: 'Bốn phút, đủ bốn người. Đi bộ tới từng đứa, Q mà nói chuyện — chọn lời sao cho khớp cái "điều kiện" của tụi nó.' },
       ],
       objective: {
-        vi: 'Gom đủ 4 người vào đội: đi bộ tới từng người có beacon vàng (Béo, Còi, Tùng Bốc Đầu, Lan), chọn đúng lời mời theo "điều kiện" riêng của từng đứa. Chọn sai thì mời lại; đúng lời mà Lan chưa hết giận chuyện lô đất ven đô (save ch9.saved không phải "lan") thì phải ra xa rồi mời lần nữa. Hết 240 giây là tan hội.',
-        en: 'Recruit all 4 to the team: walk up to each golden-beacon person (Beo, Coy, Tung Boc Dau, Lan) and pick the invitation line matching their personal condition. A wrong pick means re-asking; and if Lan is still mad about the land plot (save ch9.saved is not "lan"), even the right line takes two rounds. 240 seconds and the team breaks up.',
+        vi: 'Gom đủ 4 người vào đội: đi Bộ tới từng người có beacon vàng và chọn lời mời khớp "điều kiện" của từng đứa. Chọn sai là mời lại; 240 giây là tan hội.',
+        en: 'Recruit all 4 teammates: walk up to each golden-beacon person and pick the invitation line matching their condition. Wrong picks mean re-asking; 240 seconds and the team breaks up.',
       },
       params: {
         time: 240, sep: 40, talkR: 4,
@@ -475,8 +475,8 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Sáu chốt beacon xanh theo thứ tự: Phan Đình Phùng rồi sang Hoàng Diệu. Hai trăm bốn mươi giây — lên xe đi anh!' },
       ],
       objective: {
-        vi: 'Chạy đúng luật tuyệt đối một vòng khu Ba Đình: chạm đủ 6 chốt beacon xanh theo thứ tự (Phan Đình Phùng → Hoàng Diệu), lúc nào cũng phải trên xe máy. Đúng đèn, tốc độ không vượt 65 km/h, luôn đội mũ, không va chạm — MỘT lỗi là bị dừng kiểm tra và thua; hết 240 giây cũng thua. Tròn vẹn thì được chọn caption để Béo lén đăng Phây.',
-        en: 'Ride one flawless legal lap of Ba Dinh: touch all 6 green beacons in order (Phan Dinh Phung → Hoang Dieu), staying on the scooter the whole way. Obey the lights, stay under 65 km/h, keep the helmet on, no collisions — ONE mistake means a police stop and a loss; running out the 240 seconds does too. Finish clean and you pick the caption Beo sneaks onto Phay.',
+        vi: 'Chạy một vòng luật tuyệt đối khu Ba Đình: chạm đủ 6 chốt beacon xanh theo thứ tự. Sai đèn, quá tốc độ, va chạm hay bỏ mũ — một lỗi là thua.',
+        en: 'Ride one flawless legal lap of Ba Dinh, touching all 6 green beacons in order. Run a light, speed, crash or lose the helmet — ONE mistake and you\'re stopped.',
       },
       params: {
         time: 240, maxSpd: 18, overT: 1.0, runSpd: 4, hitR: 10, minSep: 20,
@@ -527,8 +527,8 @@ export const CHAPTER = {
         { sp: 'Đại ca', vi: 'Ba trăm giây, bốn mốc beacon xanh theo thứ tự: chân cầu, đầu dàn thép, bờ đông, rồi cổng kho. Hàng nguyên vát, đúng giờ — xong.' },
       ],
       objective: {
-        vi: 'Chở 300 túi "Lui Vuiton" qua cầu Long Biên tới kho bờ đông sông Hồng: chạm đủ 4 mốc beacon xanh theo thứ tự (chân cầu → đầu dàn thép → bờ đông → cổng kho), lúc nào cũng phải trên xe máy. Hết 300 giây là trễ hẹn — thua. Giao đúng hẹn thì nhận phong bì 500 triệu (tiền truyện, không cộng vào ví) và chọn caption để Minh tự đăng Phây.',
-        en: 'Haul 300 "Lui Vuiton" bags across the Long Bien bridge to the east-bank depot: touch all 4 green markers in order (bridge foot → steel truss start → east bank → depot gate), staying on the scooter the whole way. 300 seconds — late means you lose. Deliver on time, get the 500-million envelope (story money, not added to your wallet), and pick the caption Minh posts to Phay himself.',
+        vi: 'Chở 300 túi "Lui Vuiton" qua cầu Long Biên tới kho bờ đông: chạm đủ 4 mốc beacon xanh theo thứ tự. 300 giây — trễ hẹn là mất vụ.',
+        en: 'Haul 300 bags across the Long Bien bridge to the east-bank depot, touching all 4 green markers in order. 300 seconds — late means the job is lost.',
       },
       params: {
         time: 300, hitR: 10,
@@ -578,8 +578,8 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Đủ rồi đủ rồi — bốn ly, mỗi ly đúng nhịp, xong là ăn mừng. Dzô đây, ly đã rót sẵn.' },
       ],
       objective: {
-        vi: 'Ăn mừng cùng cả hội ở Tạ Hiện, dzô theo nhịp: đứng trong 4 mét quanh bàn và nhìn beacon — bật XANH là tới nhịp, đứng im để cạch một ly; sai nhịp hoặc rời bàn là ly đó tính lại. Dzô đủ 4 ly là xong, còn 120 giây. Ly thứ tư anh Phong bước vào quán.',
-        en: 'Celebrate with the crew at Ta Hien, drink to the rhythm: stand within 4m of the table and watch the beacon — GREEN means on-beat, hold there to clink a glass; off-beat or stepping away restarts that glass. Four glasses finishes it, 120 seconds left. On the fourth glass, Officer Phong walks in.',
+        vi: 'Ăn mừng ở Tạ Hiện: đứng trong 4 mét quanh bàn, nhìn beacon — bật XANH là đứng im cạch một ly. Đủ 4 ly đúng nhịp trong 120 giây là xong.',
+        en: 'Celebrate at Ta Hien: stand within 4m of the table and watch the beacon — hold still when it turns GREEN to clink a glass. Four on-beat glasses inside 120 seconds wins it.',
       },
       params: { time: 120, talkR: 4, beat: 1.6, good: 0.28, holdNeed: 0.6, lyNeed: 4 },
       success: [
@@ -617,10 +617,11 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Tuyến chạy: Tạ Hiện, luồn hết Phố Cổ, ra cầu Long Biên — chạm beacon xanh theo thứ tự. Nhớ kỹ: mọi lối đều có chốt chặn, đi lạc tuyến là đồng hồ chạy gấp ba lần.' },
         { sp: 'Tùng Bốc Đầu', vi: 'Anh Minh — điện ảnh đúng nghĩa là dừng giữa cầu, giơ tay. Chạy tiếp là hết phim đấy!' },
         { sp: 'Béo', vi: 'Ba trăm giây, mười chốt beacon. Xe nó đang lên ga sau lưng rồi — dzô!' },
+        { sp: 'Béo', vi: 'Mỗi chặng một trăm năm mươi giây; lạc tuyến hay bị xe chốt chặn bắt là chạy lại từ đầu chặng — giữ xe an toàn anh nhé.' },
       ],
       objective: {
-        vi: 'Bị CSGT rượt đuổi: chạm đủ 10 chốt beacon xanh theo thứ tự — từ Tạ Hiện luồn qua Phố Cổ rồi ra cầu Long Biên, luôn phải ở trên xe máy. Mọi lối đều có chốt chặn: rời tuyến quá 120 mét là đồng hồ chính chạy gấp 3 lần; hết giờ mỗi chặng (150 giây) hoặc bị xe chốt chặn bắt là chạy lại từ chốt đầu chặng. Chạm chốt cuối ở đầu dàn thép thì đừng phi tiếp: DỪNG im giữa cầu 2.5 giây để giơ tay — vượt qua cầu là thua. Hết 300 giây là bị bắt.',
-        en: 'The police are chasing you: touch all 10 green beacons in order — from Ta Hien through the Old Quarter out to Long Bien bridge, staying on the scooter. Every way out is blocked: straying more than 120m from the route triples the clock; running out a leg\'s 150 seconds or getting nabbed by a checkpoint car restarts the leg from its first post. At the last post, on the steel truss, do NOT keep riding: STOP still mid-bridge (2.5 seconds) to raise your hands — crossing the bridge means you lose. 300 seconds and you are caught.',
+        vi: 'Chạy trốn CSGT: chạm đủ 10 chốt beacon xanh theo thứ tự từ Tạ Hiện ra cầu Long Biên. Tới chốt cuối thì DỪNG lại giơ tay — phi vượt cầu là thua.',
+        en: 'Flee the CSGT: touch all 10 green beacons in order from Ta Hien out to the Long Bien bridge. At the last post, STOP and raise your hands — riding across the bridge loses it.',
       },
       params: {
         time: 300, legTime: 150, legStarts: [0, 6],

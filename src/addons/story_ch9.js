@@ -317,8 +317,8 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Chuẩn! Ba bài tốt là xong. Bị bóc ba lần thì anh khỏi cần đăng nữa.' },
       ],
       objective: {
-        vi: 'Đăng 3 bài quanh hồ Gươm: tới vòng sáng đang chỉ, VÀO VÒNG đúng lúc beacon XANH để đăng. Vào vòng lúc chưa xanh là bị bóc. Tốt 3/3 thì thắng; bị bóc 3 lần là thua. Beacon xanh = giờ vàng đang mở.',
-        en: 'Post 3 photos around Hoan Kiem Lake: reach the marked ring and step in exactly while the beacon is GREEN. Entering before green gets you exposed. 3 good posts win; 3 exposures lose. A green beacon means the golden window is open.',
+        vi: 'Đăng 3 bài quanh hồ Gươm: bước vào vòng sáng đúng lúc beacon chuyển XANH. Vào sớm là bị bóc phốt — bị bóc 3 lần là thua.',
+        en: 'Post 3 photos around Hoan Kiem Lake: step into a light ring exactly when its beacon turns GREEN. Walk in too early and you get exposed — 3 exposures and you\'re done.',
       },
       params: { good: 3, bust: 3, spotR: 6, greenLo: 0.7, wave: 1.0, sep: 45, angles: [0.35, 2.444, 4.538] },
       success: [
@@ -350,11 +350,12 @@ export const CHAPTER = {
         { sp: 'Tùng Xích', vi: 'Anh Minh! Chiều nay có lễ mở bán đất nền ven đô — lô góc sắp có metro, giá gốc chủ đầu tư, nhanh tay mới còn.' },
         { sp: 'Tùng Xích', vi: 'Trong đó đông lắm anh. Chen xuống tới bàn chị Hằng Sổ Đỏ, sổ đỏ từng lô có hết, soi tha hồ.' },
         { sp: 'Minh', vi: 'Đông mà ví em mới góp được một suất...' },
-        { sp: 'Tùng Xích', vi: 'Một suất cũng góp được! Tấp xe ven lề rồi chen BỘ vô — đám đông đông lắm, bàn chị Hằng nằm sâu trong lễ mở bán.' },
+        { sp: 'Tùng Xích', vi: 'Một suất cũng góp được! Tấp xe ven lề rồi chen Bộ vô — đám đông đông lắm, bàn chị Hằng nằm sâu trong lễ mở bán.' },
+        { sp: 'Tùng Xích', vi: 'Sổ đỏ chị Hằng nằm trên bàn đó. Mỗi trang soi tìm lỗi thật — cần ít nhất hai trên ba trang, mà chọn sai là trừ giờ đó anh.' },
       ],
       objective: {
-        vi: 'Tấp xe ven lề, chen BỘ qua đám đông tới bàn chị Hằng Sổ Đỏ (ngồi trên xe là không chen nổi), rồi soi 3 trang sổ đỏ — tìm được lỗi thật ở ít nhất 2/3 trang. Chọn sai mỗi câu mất 10 giây; thiếu lỗi thì Tùng Xích quay sang khách khác — thua. Soi đủ thì Tùng Xích chốt vốn 5 triệu: chọn câu trả lời nào cũng kết bằng một cú góp. Hết 150 giây mà chưa tới bàn được cũng là hết suất — thua.',
-        en: 'Park up and push through the crowd on FOOT to Ms. Hang\'s title table (on a scooter you cannot shove through), then inspect the 3 title pages — spot real errors on at least 2 of the 3. Every wrong pick costs 10 seconds; find too few errors and Tung Xich walks to the next customer — you lose. Find enough and he closes Minh\'s 5-million investment: every reply ends in a stake. Missing the 150-second window before reaching the table also loses the slot.',
+        vi: 'Tấp xe, chen Bộ qua đám đông tới bàn chị Hằng, soi sổ đỏ tìm lỗi thật ở ít nhất 2/3 trang. Chọn sai trừ giờ; quá 150 giây là mất suất.',
+        en: 'Park up, push through the crowd on FOOT to Ms. Hang\'s title table and spot real errors on at least 2 of 3 pages. Wrong picks cost time; miss the 150-second window and the slot is gone.',
       },
       params: {
         time: 150, tableR: 3.5, crowd: 12, sep: 5, scripters: 3,
@@ -417,8 +418,8 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Dỗi ba lần là chia tay như chơi — với cả chuyện cũ nữa, dỗi tích luỹ hết đó. Nhanh lên, 180 giây thôi.' },
       ],
       objective: {
-        vi: 'Mua quà sinh nhật ở một trong ba sạp: auth 8 triệu, "fake 1" 300 nghìn, rẻ 80 nghìn. Tới sạp nào sạp đó mở lời; mua auth là vừa lòng, fake hoặc rẻ là dỗi — dỗi tích luỹ vào save (ch9.sulk), đủ 3 là chia tay thật nhưng truyện vẫn đi tiếp. Hết 180 giây là sinh nhật trôi qua — coi như thua.',
-        en: 'Buy a birthday gift at one of three stalls: authentic 8 million, "fake 1" 300k, or cheap 80k. Reaching a stall opens its deal; authentic pleases, fake or cheap sulks — sulks accumulate in the save (ch9.sulk), three of them break up for real but the story still moves on. Letting the 180 seconds run out means the birthday passes — you lose.',
+        vi: 'Mua quà sinh nhật ở một trong ba sạp: hàng auth, "fake 1" hay đồ rẻ. Auth thì người ta vui; fake hay rẻ là dỗi — dỗi tích luỹ là chia tay.',
+        en: 'Buy a birthday gift at one of the three stalls. The authentic bag pleases her; fake or cheap makes her sulk — and sulks pile up across chapters.',
       },
       params: {
         time: 180, stallR: 3.5, sulkMax: 3, sep: 26,
@@ -463,8 +464,8 @@ export const CHAPTER = {
         { sp: 'Lan', vi: 'Anh đi bộ đấy — lên xe là máy nổ to tiếng là toang. Quanh quán có hai đứa canh đường, bị nhìn thấy ba lần là anh khỏi cần nghe nữa.' },
       ],
       objective: {
-        vi: 'Đi BỘ tới quán hẻm, nấp sau quán để nghe lén cuộc gọi của Tùng Xích: đứng trong bán kính 2.5 m đủ 4 giây, quán chắn giữa tên canh đường và mình là an toàn. lên xe máy là máy to tiếng — không nghe được. Bị tên canh đường nhìn thấy 3 lần là thua; hết 150 giây là thua.',
-        en: 'Walk to the alley eatery and hide behind it to eavesdrop on Tung Xich\'s call: stand within 2.5 m for 4 solid seconds — the stall blocks the lookouts\' sight when you stay behind it. On a scooter the engine is too loud — no eavesdropping. Three sightings by the lookouts and you lose; 150 seconds running out and you lose.',
+        vi: 'Đi Bộ tới quán hẻm, nấp sau quán nghe lén cuộc gọi của Tùng Xích. Bị tên canh đường nhìn 3 lần hoặc hết 150 giây là toang.',
+        en: 'Walk to the alley eatery and hide behind it to eavesdrop on Tung Xich\'s call. Three sightings by the lookouts, or 150 seconds gone, and it\'s over.',
       },
       params: {
         time: 150, eaveR: 2.5, holdNeed: 4, seeMax: 3, visionR: 14, halfFov: 0.6, spotCool: 6, stallR: 5, patrolSpd: 2.2,
@@ -501,8 +502,8 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Cứu được cái nào thì cái đó còn — mà không cứu kịp gì hết thì mất trắng, anh ơi.' },
       ],
       objective: {
-        vi: 'Lô đất là ao cá. Ba thứ cần cứu nằm ở BA NƠI trong phố cổ — quán nước, cái xe (đang bị thế chấp), tình bạn với Lan — chỉ đủ giờ cho MỘT. Chạm beacon nào là cứu được điểm đó, hai điểm còn lại mất trắng; lựa chọn ghi vào save (ch9.saved) và ảnh hưởng chương 10. Hết 120 giây mà chưa cứu được gì là MẤT TRẮNG — thua.',
-        en: 'The plot is a fish pond. The three things to save lie in THREE spots across the Old Quarter — the drinks stand, the scooter (being repossessed), your friendship with Lan — there is time for only ONE. Reaching a beacon saves it, the other two are lost for good; the choice is written to the save (ch9.saved) and affects chapter 10. Saving nothing before the 120 seconds run out means losing everything — you lose.',
+        vi: 'Cứu đúng MỘT trong ba thứ ở phố cổ trước khi hết 120 giây — chạm beacon của điểm đó là cứu được. Không cứu kịp gì là mất trắng.',
+        en: 'Save only ONE of three things in the Old Quarter before the 120 seconds run out — reach its beacon to save it. Save nothing and you lose everything.',
       },
       params: { time: 120, reachR: 6, pondR: 24 },
       success: [
