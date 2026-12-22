@@ -878,7 +878,7 @@ function marketSpotEncounter(K, st, def) {
   K.talk(lines, {
     choices: [
       { vi: c1 },
-      { vi: '"Em... em đi đường ngắn."' },
+      { vi: '"Em... em mua ít quà."' },
       { vi: 'Im lặng, bước tiếp thật nhanh.' },
     ],
     onPick: (c, i) => { st.talking = false; marketExcuse(K, st, def, i); },
@@ -902,7 +902,7 @@ function marketExcuse(K, st, def, i) {
   st.miss++;
   const bad =
     i === 0 ? { sp: 'Anh Phong', vi: '"Trong tay em có gì thế?" — Tay Minh trống trơn. Anh ghi sổ.' }
-      : i === 1 ? { sp: 'Anh Phong', vi: '"Đường ngắn? Trong chợ này, không trốn được mắt anh đâu." — Anh ghi sổ.' }
+      : i === 1 ? { sp: 'Anh Phong', vi: '"Mua quà? Trong chợ này, không trốn được mắt anh đâu." — Anh ghi sổ.' }
         : { sp: 'Anh Phong', vi: '"Im lặng cũng là một câu trả lời." — Anh ghi sổ.' };
   K.talk([bad], {
     after: () => {

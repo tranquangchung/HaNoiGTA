@@ -57,14 +57,17 @@ const CH1 = {
       },
       intro: [
         { sp: 'Cô Tư', vi: 'Minh! Ba ổ bánh mì nóng đây. Giao cho ba khách trong phố cổ.' },
-        { sp: 'Cô Tư', vi: 'Bánh nguội là khách mất hết khiếu nại đó nghe.' },
-        { sp: 'Minh', vi: 'Dạ, con đi liền!' },
+        { sp: 'Cô Tư', vi: 'Bánh mà nguội là khách trả hàng hết đó.' },
+        { sp: 'Minh', vi: 'Dạ, con giao ngay đây!' },
       ],
       objective: {
         vi: 'Giao 3 ổ bánh mì cho 3 khách ở phố cổ trước khi nguội — thanh "độ nóng" tụt dần theo giờ.',
         en: 'Deliver 3 banh mi to 3 customers in the Old Quarter before they go cold — the heat bar drains.',
       },
-      params: { count: 3, heat0: 100, drain: 1.15, arriveR: 9, arriveSpeed: 6 },
+      // Q5.md item 6 (2026-12-22): drain 1.15 => 87s budget, but the near-optimal
+      // road route (pilot.js autopilot) won at sim 79.25s with ~9% heat left —
+      // impossible for a first-time player. 0.5 => 200s (~2.5x best route).
+      params: { count: 3, heat0: 100, drain: 0.5, arriveR: 9, arriveSpeed: 6 },
       success: [
         { sp: '', vi: 'Ba ổ bánh mì, ba khách, còn nóng hổi. 20k đầu tiên trong đời.' },
       ],
@@ -103,19 +106,19 @@ const CH1 = {
       // mỗi lượt: 3 lựa chọn, đúng một cái ok:true; cái sai thêm điểm vòng xa (runtime tự tính toạ độ)
       choices: [
         [
-          { vi: '"Đi thẳng hướng cầu, chú tài xế lo được."', en: '"Straight toward the bridge, driver knows."', ok: true },
+          { vi: '"Đi thẳng hướng cầu, em lo được anh."', en: '"Straight toward the bridge, leave it to me."', ok: true },
           { vi: '"Đi theo biển một chiều kia chắc tắt hơn!"', en: '"The one-way sign looks shorter!"', detour: 1 },
-          { vi: '"Vòng qua hồ Tây cho rộng đường."', en: '"Loop past West Lake for space."', detour: 2 },
+          { vi: '"Vòng qua hồ Tây cho thoáng đường."', en: '"Loop past West Lake for space."', detour: 2 },
         ],
         [
           { vi: '"OK man, bridge. Very fast!"', en: '"OK man, bridge. Very fast!"', ok: true },
-          { vi: '"Luồn theo con hẻm nhỏ, shortcut nhé."', en: '"Cut through the small lanes, shortcut."', detour: 1 },
-          { vi: '"Đi vòng theo bờ hồ, ngắm cảnh đã."', en: '"Circle the lake, enjoy the view."', detour: 2 },
+          { vi: '"Luồn theo hẻm nhỏ, shortcut nhé."', en: '"Cut through the small lanes, shortcut."', detour: 1 },
+          { vi: '"Đi vòng theo bờ hồ, ngắm cảnh cho đẹp."', en: '"Circle the lake, enjoy the view."', detour: 2 },
         ],
         [
           { vi: '"Gần rồi! Đi thẳng, cây cầu kia là thật."', en: '"Almost! Straight on, that bridge is real."', ok: true },
           { vi: '"Rẽ phải, đây là đường tắt... chắc vậy."', en: '"Turn right, this is the shortcut... probably."', detour: 1 },
-          { vi: '"Dừng đã, chụp lại bản đồ cái đã anh."', en: '"Stop first, let me re-photograph the map."', detour: 2 },
+          { vi: '"Khoan đã anh, cho em chụp lại bản đồ cái."', en: '"Stop first, let me re-photograph the map."', detour: 2 },
         ],
       ],
       success: [
@@ -145,7 +148,7 @@ const CH1 = {
       },
       intro: [
         { sp: 'Ông Tài', vi: 'Kẽ giữa hai chiếc xe máy này — đỗ vừa vào là tài.' },
-        { sp: 'Ông Tài', vi: 'Nhưng chạm phải xe nào thì cõng tiền bồi thường đó... à nhầm, tiền phạt đó.' },
+        { sp: 'Ông Tài', vi: 'Nhưng chạm phải xe nào thì đền tiền đó... à nhầm, tiền phạt đó.' },
         { sp: 'Minh', vi: 'Chắc... dễ mà anh?' },
       ],
       objective: {
@@ -187,7 +190,7 @@ const CH1 = {
         spot: 'hangda',
       },
       intro: [
-        { sp: 'Chú bảo vệ', vi: 'Nhóc, tài xế thực thụ là dừng đúng vạch khi đèn đỏ.' },
+        { sp: 'Chú bảo vệ', vi: 'Nhóc, muốn là dân chuyên thì dừng đúng vạch khi đèn đỏ.' },
         { sp: 'Chú bảo vệ', vi: 'Năm ngã tư quanh Hàng Da. Đèn đỏ mà cứ lao là gặp chuyện với CSGT đó.' },
       ],
       objective: {
@@ -245,10 +248,10 @@ const CH1 = {
       },
       // 5 khách + tính cách (thứ tự = thứ tự chuỗi)
       quirks: [
-        { key: 'sick', name: 'Cô gái say xe', vi: 'Đi nhẹ chân thôi, em say xe dữ lắm!', en: 'Drive gently, I get very motion-sick!' },
-        { key: 'late', name: 'Anh khách trễ giờ', vi: 'Nhanh giúp em, trễ cuộc họp mất!', en: 'Hurry, I will miss my meeting!' },
+        { key: 'sick', name: 'Cô gái say xe', vi: 'Đi nhẹ chân thôi, em say xe lắm đó!', en: 'Drive gently, I get motion-sick!' },
+        { key: 'late', name: 'Anh khách trễ giờ', vi: 'Nhanh giúp em, kẻo trễ họp mất!', en: 'Hurry, I will miss my meeting!' },
         { key: 'tea', name: 'Chị khách trà sữa', vi: 'Tới nơi rồi ghé mua giúp em ly trà sữa nhé!', en: 'After the drop, grab me a milk tea!' },
-        { key: 'chatty', name: 'Bác khách nói nhiều', vi: 'À mà hồi thời bao cấp cái chỗ này biết bao là kỷ niệm...', en: 'Back in the subsidy era, oh the memories...' },
+        { key: 'chatty', name: 'Bác khách nói nhiều', vi: 'À mà hồi thời bao cấp, chỗ này biết bao nhiêu kỷ niệm...', en: 'Back in the subsidy era, oh the memories...' },
         { key: 'mystery', name: 'Người đàn ông kính đen', vi: '(im lặng)', en: '(silent)' },
       ],
       // khách cuối — nguyên văn
