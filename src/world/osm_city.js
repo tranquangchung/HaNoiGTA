@@ -245,9 +245,10 @@ export async function buildOsmCity(THREE, opts) {
   const PBR = makePBR(THREE);
   const pAsph = PBR.set('asphalt_proc'), pPave = PBR.set('brick_pavement_02');
   const DS = THREE.DoubleSide;
+  // LOI #51: flat tone until each jpg decodes; attachTo binds maps on load
   const mats = {
-    road: new THREE.MeshStandardMaterial({ map: pAsph.map, normalMap: pAsph.normalMap, roughnessMap: pAsph.roughnessMap, aoMap: pAsph.aoMap, roughness: 1, metalness: 0, side: DS }),
-    pave: new THREE.MeshStandardMaterial({ map: pPave.map, normalMap: pPave.normalMap, roughnessMap: pPave.roughnessMap, aoMap: pPave.aoMap, roughness: 1, metalness: 0, color: 0xc4b8a4, side: DS }),
+    road: new THREE.MeshStandardMaterial({ color: pAsph.flat, roughness: 1, metalness: 0, side: DS }),
+    pave: new THREE.MeshStandardMaterial({ color: pPave.flat, roughness: 1, metalness: 0, side: DS }),
     wall: new THREE.MeshStandardMaterial({ map: TX.facadeAtlas, vertexColors: true, roughness: 1, metalness: 0, side: DS }),
     roof: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: DS }),
     water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16, metalness: 0.05, side: DS }),
@@ -256,6 +257,8 @@ export async function buildOsmCity(THREE, opts) {
     concrete: new THREE.MeshStandardMaterial({ color: 0x9a958c, roughness: 0.9, metalness: 0 }),
     ground: new THREE.MeshStandardMaterial({ color: 0x6f7d5a, roughness: 0.96, metalness: 0 }),
   };
+  pAsph.attachTo(mats.road, 0xffffff);
+  pPave.attachTo(mats.pave, 0xc4b8a4);   // warm lift: the paver map is dark
   const shopMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.8, metalness: 0 });
   const group = new THREE.Group();
   group.name = 'city-osm';
