@@ -6,11 +6,12 @@
 # emoji font headless and render as tofu boxes "▯" (ch4m17_1 "▯ 02").
 # Desired behaviour: (a) while a centre toast/banner is up the chip parks right
 # BELOW the toast stack (never overlapping it) and returns to its 64px slot once
-# the stack empties; (b) the chip label is pure ASCII so it renders anywhere.
+# the stack empties; (b) the chip label carries no emoji codepoints (tofu),
+# while Vietnamese diacritics (ĐỎ/VÀNG — LOI #30) render fine in QA fonts.
 # Assertions describe the DESIRED behaviour: pre-fix run shows FAILs (bug evidence),
 # post-fix run shows all PASS.
 # Run: OUT=/tmp/q19 SIZE=1280,800 timeout 90 python3 tools/studio/play.py tools/studio/q19_chip.py
-import asyncio, json, os, sys
+import asyncio, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *
 def ck(name, ok, extra=''):
@@ -33,7 +34,7 @@ TICK = "(()=>{for(let k=0;k<6;k++)window.__rl.frame(0.3);return window.__rl.hudT
 CHIP = ("(()=>{const e=document.getElementById('rl-chip');if(!e)return JSON.stringify(null);"
         "const st=getComputedStyle(e);if(st.display==='none')return JSON.stringify(null);"
         "const r=e.getBoundingClientRect();"
-        "return JSON.stringify({txt:e.textContent,nonAscii:/[^\\x00-\\x7F]/.test(e.textContent),"
+        "return JSON.stringify({txt:e.textContent,tofu:/[\\u{2200}-\\u{2BFF}\\u{1F000}-\\u{1FAFF}\\u{FE0F}\\u{200D}\\u{20E3}]/u.test(e.textContent),"
         "top:parseFloat(e.style.top)||64,x:Math.round(r.x),y:Math.round(r.y),"
         "w:Math.round(r.width),h:Math.round(r.height)});})()")
 TOASTS = ("(()=>{const b=document.getElementById('sh-toasts');if(!b)return JSON.stringify([]);"
@@ -85,7 +86,11 @@ async def run(g):
     c2 = await J(g, CHIP, 'CHIP2')
     ts2 = await J(g, TOASTS, 'TOASTS2') or []
     ck('C chip visible again after banner faded', c2 is not None, {'chip': c2})
-    ck('C chip label pure ASCII', c2 is not None and not c2['nonAscii'], {'txt': (c2 or {}).get('txt')})
+    ck('C chip label: no tofu codepoints (diacritics allowed, LOI #30)',
+       c2 is not None and not c2['tofu'], {'txt': (c2 or {}).get('txt')})
+    # LOI #30: the hue words keep their Vietnamese diacritics (ĐỎ/VÀNG; XANH needs none)
+    ck('D chip label uses diacritic hue words', bool(re.match(r'^(ĐỎ|VÀNG|XANH) ', (c2 or {}).get('txt') or '')),
+       {'txt': (c2 or {}).get('txt')})
     if not ts2:
         ck('C chip back in the 64px slot', bool(c2) and c2['top'] <= 64, {'top': (c2 or {}).get('top')})
     else:

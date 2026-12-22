@@ -317,10 +317,11 @@ export function create(ctx) {
     }
     if (best < 0 || cur[best] < 0) return setHud('', '');
     const r = remaining(best);
-    // LOI #19b: ASCII word instead of the 🔴/🟡/🟢 emoji — without an emoji font
-    // (headless Chromium, some phones) the glyph renders as a tofu box "▯" and the
-    // chip reads as garbage; the border/text colour already carries the hue.
-    const lab = cur[best] === 2 ? 'DO ' : cur[best] === 1 ? 'VANG ' : 'XANH ';
+    // LOI #19b: word instead of the 🔴/🟡/🟢 emoji — without an emoji font
+    // the glyph renders as a tofu box "▯"; the border/text colour carries hue.
+    // LOI #30: Vietnamese diacritics restored (ĐỎ/VÀNG) — letters are not tofu;
+    // only emoji-range codepoints were (see src/core/noemoji.js).
+    const lab = cur[best] === 2 ? 'ĐỎ ' : cur[best] === 1 ? 'VÀNG ' : 'XANH ';
     const col = cur[best] === 2 ? '#ff5252' : cur[best] === 1 ? '#ffca28' : '#66bb6a';
     setHud(lab + (r < 0 ? '--' : String(Math.ceil(r)).padStart(2, '0')) + (isCam[best] ? ' +CAM' : ''), col);
   }

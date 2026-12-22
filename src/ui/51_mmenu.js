@@ -166,7 +166,7 @@ export function createMissionMenu(ctx) {
     const need = Number(ch && ch.need) || 0;
     const lockTxt = unlocked
       ? (need > 0 ? '<span class="mm-chl">(' + need + ' nhiệm vụ)</span>' : '')
-      : '<span class="mm-chl">🔒 cần ' + need + ' nhiệm vụ</span>';
+      : '<span class="mm-chl">Cần ' + need + ' nhiệm vụ</span>';
     let h = '<div class="mm-ch"><div class="mm-chh"><span class="mm-cht">'
       + (n != null ? 'CHƯƠNG ' + n + ' · ' : '') + esc((ch && ch.vi) || 'NHIỆM VỤ')
       + '</span>' + lockTxt + '</div>';
@@ -189,7 +189,7 @@ export function createMissionMenu(ctx) {
   // ---- mission rows ----
   const ICON = {
     done: ['✔', '#66bb6a'], active: ['▶', '#ffd54a'],
-    available: ['○', '#cfd8dc'], locked: ['🔒', '#78909c'],
+    available: ['○', '#cfd8dc'], locked: ['✕', '#78909c'],
   };
 
   function rowHtml(m, chLocked, sel) {
@@ -230,8 +230,8 @@ export function createMissionMenu(ctx) {
       const done = (m && m.doneIds) || [];
       const open = typeof done.indexOf === 'function' && done.indexOf(5) >= 0;
       race = open
-        ? '<div class="hint" style="color:#8bc34a">✅ Đua tự do (phím R): ĐÃ MỞ — 2 vòng hồ Gươm</div>'
-        : '<div class="hint">🔒 Đua tự do (phím R): khóa — hoàn thành NV5 "Đua xe hồ Tây" để mở</div>';
+        ? '<div class="hint" style="color:#8bc34a">Đua tự do (phím R): ĐÃ MỞ — 2 vòng hồ Gươm</div>'
+        : '<div class="hint">Đua tự do (phím R): khóa — hoàn thành NV5 "Đua xe hồ Tây" để mở</div>';
     } catch (e) { race = ''; }
     return '<div class="mm-foot">↑↓ chọn · Enter nhận nhiệm vụ · L/Esc đóng'
       + '<div class="hint">Cột mốc vàng trong thế giới chỉ báo vị trí — phải chọn ở đây thì nhiệm vụ mới bắt đầu</div>'

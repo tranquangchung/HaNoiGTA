@@ -453,8 +453,9 @@ export function create(ctx) {
     const def = STATIONS[idx], np = nowPlaying();
     card.style.borderLeftColor = def.color;
     card.innerHTML = def.id === 'off'
-      ? '<div style="font-size:10px;letter-spacing:2px;opacity:.6">📻 RADIO</div><div style="font-size:16px;font-weight:800">Tắt radio</div><div style="opacity:.6;font-size:11px">Radio off — Q để bật</div>'
-      : `<div style="font-size:10px;letter-spacing:2px;opacity:.65">📻 FM ${esc(def.freq)}</div>` +
+      // LOI #25: always-visible chrome card — 📻 rendered as a tofu box in QA
+      ? '<div style="font-size:10px;letter-spacing:2px;opacity:.6">RADIO</div><div style="font-size:16px;font-weight:800">Tắt radio</div><div style="opacity:.6;font-size:11px">Radio off — Q để bật</div>'
+      : `<div style="font-size:10px;letter-spacing:2px;opacity:.65">FM ${esc(def.freq)}</div>` +
         `<div style="font-size:16px;font-weight:800;color:${def.color}">${esc(def.vi)}</div>` +
         `<div style="opacity:.6;font-size:10.5px;margin-bottom:3px">${esc(def.en)}</div>` +
         `<div>♪ ${esc(np.title)}</div><div style="opacity:.7;font-size:11px">${esc(np.artist)}</div>`;
