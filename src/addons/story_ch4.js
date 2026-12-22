@@ -138,6 +138,12 @@ function vehOf(K) {
   const ps = K.ctx.player && K.ctx.player.state;
   return ps && ps.vehicle ? ps.vehicle : null;
 }
+// Đang ngồi trên xe? (cùng công thức onScooter() trong story.js — ps.vehicle && !ps.onFoot;
+// api của K không lộ onScooter nên tự đọc state như vehOf.)
+function ridingOf(K) {
+  const ps = K.ctx && K.ctx.player && K.ctx.player.state;
+  return !!(ps && ps.vehicle && !ps.onFoot);
+}
 function steerOf(K) {
   const v = vehOf(K);
   return v && v.state ? v.state.steer || 0 : 0;
@@ -767,7 +773,7 @@ function makeStall(K, color) {
 function initMarket(st, def, spot, K) {
   const P = def.params;
   st.mine = []; st.miss = 0; st.hasFish = false; st.talking = false;
-  st.spotCool = 3; st.phongLeave = 0;
+  st.spotCool = 3; st.phongLeave = 0; st.exitNag = 0;
   st.ax = spot.x; st.az = spot.z;
   const ax = st.ax, az = st.az;
   // hai hàng sạp che tầm nhìn (không có collider trong K — sạp chặn sight, không chặn bước)
@@ -824,9 +830,19 @@ function initMarket(st, def, spot, K) {
   cone.position.y = 0.07;
   pg.add(cone);
   st.phong = { g: pg, x: ax - 26, z: az, h: Math.PI / 2, dir: 1, pauseT: 0 };
-  // lối ra phía đông
-  const ed = K.dryPoint(ax + P.exitDx, az);
+  // Lối ra phía đông — KHÔNG được trùng nút đường với chỗ người giao việc: snapPoint
+  // của khung dop ve node gan nhat, ma spot (resolveSpot) cũng nằm trên node đó, nên
+  // "phóng xe 46 m" có thể trả về đúng node của spot => nhận nhiệm vụ là thắng luôn.
+  // Đẩy dần về phía đông (10 bước × 10 m) tới khi điểm dop KHÁC node của spot.
+  // Không có roads thì snapPoint là danh tính (identity) nên không bao giờ trùng.
+  const gs = K.snapPoint(ax, az);
+  let ex = ax + P.exitDx;
+  let ed = K.dryPoint(ex, az);
   st.exit = K.snapPoint(ed.x, ed.z);
+  for (let k = 0; k < 10 && st.exit.x === gs.x && st.exit.z === gs.z; k++) {
+    ed = K.dryPoint(ax + P.exitDx + (k + 1) * 10, az);
+    st.exit = K.snapPoint(ed.x, ed.z);
+  }
   K.setBeacon([{ x: st.exit.x, z: st.exit.z, color: K.KIT.uiGreen, h: 16 }]);
 }
 function grabFish(K, st) {
@@ -944,9 +960,19 @@ function tickMarket(h, st, def, K) {
       if (!hidden && ang < P.visionHalf) marketSpotEncounter(K, st, def);
     }
   }
-  // tới lối ra phía đông
+  // Tới lối ra phía đông — nhiệm vụ này là ĐI BỘ: ngồi trên xe tới đó thì không tính,
+  // phải nhắc xuống xe (toast cooldown 3 s cho khỏi spam).
   st.dExit = dpt({ x: px, z: pz }, st.exit); // hud(st, def, en) không nhận K
   if (st.dExit < P.exitR) {
+    if (ridingOf(K)) {
+      st.exitNag -= h;
+      if (st.exitNag <= 0) {
+        st.exitNag = 3;
+        K.toast('Đang ngồi trên xe — nhiệm vụ này phải đi bộ. Xuống xe rồi mới tính tới lối ra.',
+          'You\'re still on the scooter — this mission is on foot. Step off to count the exit.', '#ffd166');
+      }
+      return;
+    }
     K.succeed();
     return;
   }

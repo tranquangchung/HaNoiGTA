@@ -71,7 +71,8 @@ function makeWorld(opts = {}) {
     waterAt: () => false,
     // Mạng đường tối giản cho test ổ gà (SUA_Q3_V1 muc 3): chuỗi 11 node
     // A(600,-300) -> M(626.3,-262.8) -> B(670,-250), dài ~91.09 m.
-    roads: (() => {
+    // opts.roads cho phép thay (SUA_Q3_V2 muc 1: test lối ra phải dop node khac node cua spot).
+    roads: opts.roads || (() => {
       const A = { x: 600, z: -300 }, B = { x: 670, z: -250 }, M = { x: 626.3, z: -262.8 };
       const nodes = [{ ...A, type: 'p' }];
       for (const t of [0.2, 0.4, 0.6, 0.8]) nodes.push({ x: A.x + (M.x - A.x) * t, z: A.z + (M.z - A.z) * t, type: 'p' });
@@ -123,7 +124,18 @@ function makeWorld(opts = {}) {
     isActive: () => W.active,
     toast: (vi, en, color) => { W.toasts.push({ vi, en: en || '', color }); },
     resolveSpot: (name) => SPOT_MAP[name] || { x: 599, z: -339, name: String(name) },
-    snapPoint: (x, z) => ({ x, z, y: 0 }),
+    // Mac dinh: danh tính. opts.nodeSnap: giong story.js:608 — dop ve node gan nhat
+    // cua city.roads, dung cho test "loí ra khong trung node cua nguoi giao" (SUA_Q3_V2 muc 1).
+    snapPoint: opts.nodeSnap
+      ? (x, z) => {
+          let bx = x, bz = z, bd = Infinity;
+          for (const n of city.roads.nodes) {
+            const d = Math.hypot(n.x - x, n.z - z);
+            if (d < bd) { bd = d; bx = n.x; bz = n.z; }
+          }
+          return { x: bx, z: bz, y: 0 };
+        }
+      : (x, z) => ({ x, z, y: 0 }),
     dryPoint: (x, z) => ({ x, z }),
     roadDist: () => 99,
     addProp: (obj, x, z) => { obj.position.set(x || 0, 0, z || 0); scene.add(obj); W.props.push(obj); return obj; },
@@ -707,6 +719,54 @@ section('5c. mission 20 — LOE: 3 lan bi bắt');
   ok(hasToast(W, 'Bị bắt quả tang! (2/3)'), 'toast busted xuat hien');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0, 'end() sau khi thua: don sach');
+}
+
+section('5d. mission 20 — SUA_Q3_V2: lối ra phải đi bộ (ngồi xe không tính) + exit khong trung node cua nguoi giao');
+{
+  // a) Ngồi xe tới đúng lối ra: KHÔNG thắng, có nhắc xuống xe (cooldown 3 s, không spam).
+  const W = makeWorld({}); // mặc định: đang cưỡi xe (onFoot=false + vehicle)
+  const st = begin(W, 'ch4_market', mod.SPOTS.doxuan(W.city, W.LAYOUT));
+  ok(!W.player.state.onFoot && !!W.player.state.vehicle, 'the gioi test mac dinh: dang ngoi xe');
+  driveTo(W, st.exit.x, st.exit.z, 0);
+  W.cur.tick(0.05, st, W.def, W.K);
+  ok(W.result === null, 'ngoi xe toi luoi ra => khong tinh (chua thang)');
+  ok(hasToast(W, 'Xuống xe rồi mới tính tới lối ra'), 'toast nhac xuong xe');
+  for (let i = 0; i < 20; i++) W.cur.tick(0.05, st, W.def, W.K); // +1 s trong cooldown
+  ok(W.toasts.filter((t) => t.vi.includes('Xuống xe rồi mới tính')).length === 1, 'nag cooldown 3 s => khong spam');
+  ok(W.result === null, 'van chua thang khi con ngoi xe');
+  setRide(W, false); // xuong xe: onFoot = true
+  W.cur.tick(0.05, st, W.def, W.K);
+  ok(W.result === 'win', 'xuong xe tai luoi ra => WIN');
+  W.cur.end(st, W.def, W.K);
+
+  // b) snapPoint thuc te dop ve node gan nhat: candidate 46 m ve dong trung dung node
+  //    cua spot (khoang cách node > 46 m) => module phải đẩy tới khi khác node.
+  //    roads: W(240) — spot(352) — E(470) cung truc z=-330; spacing 112-118 m.
+  const WR = makeWorld({
+    onFoot: true,
+    nodeSnap: true,
+    roads: {
+      nodes: [
+        { x: 240, z: -330, type: 'p' },
+        { x: 352, z: -330, type: 'p' }, // dung vi tri spot — resolveSpot dat nguoi giao tren node
+        { x: 470, z: -330, type: 'p' },
+      ],
+      edges: [
+        { a: 0, b: 1, kind: 'street', w: 7 },
+        { a: 1, b: 2, kind: 'street', w: 7 },
+      ],
+    },
+  });
+  const spot = mod.SPOTS.doxuan(WR.city, WR.LAYOUT);
+  const stR = begin(WR, 'ch4_market', spot);
+  // 398 dop ve node 352 (trung spot) => day: 408 van 352, 418 => 470
+  ok(stR.exit.x === 470 && stR.exit.z === -330, 'exit bi day ve dong toi node khac (470,-330)');
+  ok(stR.exit.x !== spot.x || stR.exit.z !== spot.z, 'exit != cho nguoi giao (khac node)');
+  ok(WR.beacons.length === 1 && WR.beacons[0].x === 470 && WR.beacons[0].z === -330, 'beacon nam o exit moi');
+  driveTo(WR, 470, -330, 0);
+  WR.cur.tick(0.05, stR, WR.def, WR.K);
+  ok(WR.result === 'win', 'di bo toi exit da day => WIN van hoat dong');
+  WR.cur.end(stR, WR.def, WR.K);
 }
 
 // ==================================================================
