@@ -56,7 +56,9 @@ P.uiTick = (pick) => _uiTick.call(P, window.PICK || pick);
 // >1.0 s of green remains (a dash ordered at rem<1 lands after grey = bust;
 // the 463 s win burned 2 of 3 busts that way). Backs out below 7 m (a car
 // nudging the scooter inward on grey busts it) and skips any window it cannot
-// reach in time. BAD charges on grey and eats three busts.
+// reach in time. The dash gate is ETA-aware: fe4fc69d's fixed rem>1.0 still
+// bust 1/3 at R7 (a slow dash from the 8-11 m creep lands after grey).
+// BAD charges on grey and eats three busts.
 pol.ch9_flex = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
@@ -69,12 +71,17 @@ pol.ch9_flex = (c, o) => {
   const ring = (d) => ({ x: spot.x + ((p.x - spot.x) / D0) * d, z: spot.z + ((p.z - spot.z) / D0) * d });
   if (o.bad) { P.drive(inWin ? ring(9) : spot, 6, 2); return; }
   if (inWin) {
-    if (D <= 9.5 && rem > 1.0) { P.drive(spot, 6, 2); return; } // green + at the lip + window open: dash in
-    P.drive(ring(11), 7, 2); return;               // unreachable OR window closing: bail/hold out
+    // Bust = entering spotR 6 while not green, judged once per entry (the
+    // crossing event in story_ch9.js). Dash only when the crossing completes
+    // inside the remaining window: eta uses the real speed, +0.35 s reaction
+    // lag, +0.25 s margin. A fixed rem gate lets slow/blocked dashes bust.
+    const eta = (D - 6) / Math.max(p.s, 5.5) + 0.35;
+    if (D <= 12 && p.s >= 2.5 && rem > eta + 0.25) { P.drive(spot, 6, 2); return; }
+    P.drive(ring(12), 8, 2); return;               // unreachable OR window closing: bail/hold out
   }
-  if (D < 7.0) { P.drive(ring(9.5), 5, 1); return; } // pushed inside the lip: retreat
-  if (rem < 2.6) { P.drive(ring(7.6), 3, 1); return; } // green imminent: creep to the lip
-  P.drive(ring(10), D > 16 ? 12 : 2.5, 1);            // wait ring ~10 m out; travel fast
+  if (D < 7.5) { P.drive(ring(10), 6, 1); return; } // pushed inside the lip: retreat
+  if (rem < 3.2 && D <= 15) { P.drive(ring(8), 3.2, 1); return; } // green imminent: roll to the ring
+  P.drive(ring(11), D > 18 ? 12 : 3, 1);            // wait ring ~11 m out; travel fast
 };
 
 // m42 land — ride to the table, hop off, walk in; dialogs answered by PICK.
