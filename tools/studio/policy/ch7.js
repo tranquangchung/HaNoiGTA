@@ -11,11 +11,23 @@
   const pickIdx = (dlg, re) => { const ch = (dlg && dlg.ch) || []; let i = ch.findIndex((t) => re.test(t)); return Math.max(0, Math.min(i < 0 ? 0 : i, ch.length - 1)); };
   const firstPick = (dlg) => Math.min(0, ((dlg && dlg.ch) || []).length - 1);
 
+  // Race driving: P.drive's corner rule (v = max(5, 15 - a1*12)) settles near
+  // 6 m/s on the winding lakeside ring — too slow to ever catch the rivals
+  // (issue #31). Rivals themselves aim straight at the next cp, so race here
+  // aims straight too with real keys, easing off when the heading error is big
+  // so we do not plough into roadside props. P.drive stays for everything else.
   const raceDrive = (c, o) => {
     if (!mounted()) return;
     const b = P.beacons();
     if (!b.length) return;
-    P.drive(b[0], o.bad ? 6 : (o.max || 22), -1);
+    const p = P.pos(), t = b[0];
+    let e = Math.atan2(t.x - p.x, t.z - p.z) - p.h;
+    while (e > Math.PI) e -= Math.PI * 2;
+    while (e < -Math.PI) e += Math.PI * 2;
+    const max = o.bad ? 6 : (o.max || 22);
+    const v = Math.abs(e) > 1.15 ? Math.min(max, 7) : max;
+    P.hold('KeyA', e > 0.1); P.hold('KeyD', e < -0.1);
+    P.hold('KeyW', p.s < v); P.hold('KeyS', p.s > v + 1.5); P.hold('Space', p.s > v + 4);
   };
 
   pol.ch7_tayrace = (c, o) => {
