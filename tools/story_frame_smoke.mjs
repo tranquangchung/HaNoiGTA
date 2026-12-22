@@ -44,6 +44,15 @@ try {
     writeFileSync(path.join(tmp, out), fixed);
   }
 
+  // LOI #64: story.js giờ import ../world/35_chars.js (rig pax). Không chép trực
+  // tiếp file đó vào tmp được — import 'three' và three/addons/* của nó sẽ thành
+  // './three' (không đuôi) / './GLTFLoader.mjs'... không resolve được sau khi
+  // rewrite theo basename. Thay vào đó viết stub headless: getLib() = null đúng
+  // bằng hành vi thật khi chưa chạy loadCharLib; paxSpawn trong story.js có
+  // fallback makeNpc khi lib null (mission smoke không cần rig).
+  writeFileSync(path.join(tmp, '35_chars.mjs'),
+    'export function getLib() { return null; }\n');
+
   // ---- THREE mock: class bất kỳ → mock node (position/rotation/add/traverse/dispose) ----
   const threeCache = new Map();
   function mockNode(name) {
@@ -53,7 +62,12 @@ try {
         x: 0, y: 0, z: 0,
         set(x, y, z) { n.position.x = x; n.position.y = y; n.position.z = z; },
       },
-      rotation: { x: 0, y: 0, z: 0 },
+      rotation: {
+        x: 0, y: 0, z: 0,
+        // LOI #64: story.js paxSpawn/alight gọi grp.rotation.set(...) — mock
+        // cần set() giống rotation thật của THREE (Euler).
+        set(x, y, z) { n.rotation.x = x; n.rotation.y = y; n.rotation.z = z; },
+      },
       scale: { x: 1, y: 1, z: 1 },
       children: [],
       userData: {},
