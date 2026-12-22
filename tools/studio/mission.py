@@ -39,7 +39,13 @@ async def run(g):
     while time.time()-t0 < float(os.environ.get('WALL','70')):
         r=await g.js("JSON.stringify(Object.assign(PILOT.play(O),{pos:PILOT.pos(),b:PILOT.beacons().length,rev:PILOT.st.crashes,hp:GH.player.state.health|0,money:GH.player.state.money,phase:GH.story.debug.info().phase,cur:GH.story.debug.info().cur,st:GH.story.debug.state(),hud:(document.querySelector('#st-panel')||{}).innerText}))")
         d=json.loads(r) if r and r[0]=='{' else {'r':r}
-        if d.get('cur') and k<2:
+        # LOI #42: a fast mission (e.g. ch10m50, WON at sim ~116s) can finish inside a
+        # single PILOT.play call; the post-play state read then reports cur=null (story
+        # already cleared it), so the mid-turn condition misses the finish frame and the
+        # run ends with exactly 1 shot. Also shoot on a terminal result (r != 'MORE':
+        # WON/FAILED/TIMEOUT/UILOOP) — the mandatory shot at the succeed() moment. Shots
+        # are not part of round.sh pass/fail, so no criterion is loosened.
+        if (d.get('cur') or d['r'] != 'MORE') and k<2:
             k+=1
             if FM: await g.js('window.__snapRender()')   # render stub is on: one real frame for the shot
             await snap(g,MID+'_%d'%k)
