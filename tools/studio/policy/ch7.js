@@ -1,0 +1,73 @@
+// Q2 real-play policies — ch7: m31 tay đua (race), m32 ván cược (bet race), m33 bốc đầu
+// (wheelie), m34 độ xe (tune ride), m35 trốn anh Phong (patrol escape).
+// All policies drive via PILOT (real keys, real routing); no state edits, no teleports.
+// Wheelie control law validated offline (/tmp/wheelie_sim.mjs): predictive bang-bang
+// S when a+0.25*av > 0.85 && av > 0, W when a < 0.35 && av < 0.6 → 0 crashes / 0 lands
+// over 2400 simulated s with input dropout + angle noise. Custom stuck recovery because
+// the law never steers (drive()'s built-in recovery is inside drive() only).
+(() => {
+  const P = window.PILOT, pol = P.policy;
+  const mounted = () => { const s = GH.player.state; if (s.vehicle && !s.onFoot) return true; P.mount(); return false; };
+  const pickIdx = (dlg, re) => { const ch = (dlg && dlg.ch) || []; let i = ch.findIndex((t) => re.test(t)); return Math.max(0, Math.min(i < 0 ? 0 : i, ch.length - 1)); };
+  const firstPick = (dlg) => Math.min(0, ((dlg && dlg.ch) || []).length - 1);
+
+  const raceDrive = (c, o) => {
+    if (!mounted()) return;
+    const b = P.beacons();
+    if (!b.length) return;
+    P.drive(b[0], o.bad ? 6 : (o.max || 22), -1);
+  };
+
+  pol.ch7_tayrace = (c, o) => {
+    raceDrive(c, o);
+    const s = c.st;
+    pol._rN = (pol._rN || 0) + 1;
+    if (pol._rN % 60 === 0 && s.me) {
+      const rs = (s.rivals || []).map((r) => (r.name || '?').split(' ')[0] + ' cp' + r.cp + ' L' + r.lap + ' ' + (r.speed || 0).toFixed(1)).join('; ');
+      P.trace.push('  RACE ' + s.phase + ' cd' + (s.cd || 0).toFixed(1) + ' me cp' + s.me.cp + ' L' + s.me.lap + ' rank' + (s.rank || '-') + ' | ' + rs);
+    }
+  };
+
+  pol.ch7_bet = (c, o) => { o.pick = firstPick; raceDrive(c, o); };
+
+  pol.ch7_wheelie = (c, o) => {
+    if (!mounted()) return;
+    const w = GH.wheelie, s = c.st, p = P.pos();
+    pol._wN = (pol._wN || 0) + 1;
+    if (pol._wN % 60 === 0) P.trace.push('  WHL seg' + (s ? s.seg : '?') + ' d' + Math.round((s && s.d) || 0) + ' a' + (w ? w.angle.toFixed(2) : '-') + ' v' + p.s.toFixed(1) + (w ? (w.active ? (w.lifted ? ' UP' : ' dn') : ' off') : ' NO-ADDON'));
+    if (!w) { const b = P.beacons(); if (b.length) P.drive(b[0], 8, 2); return; }
+    pol._low = pol._low || 0; pol._rev = pol._rev || 0;
+    if (pol._rev > 0) { // stuck recovery: reverse + steer only once the run has ended
+      pol._rev -= 1 / 60;
+      P.hold('KeyW', 0); P.hold('KeyS', 1);
+      if (!w.active) { P.hold('KeyA', pol._revS); P.hold('KeyD', !pol._revS); } else { P.hold('KeyA', 0); P.hold('KeyD', 0); }
+      return;
+    }
+    if (!w.active) { P.relAll(); P.tap('Slash'); pol._low = 0; return; }
+    if (p.s < 1.5) pol._low += 1 / 60; else pol._low = 0;
+    if (pol._low > 2.5) { pol._low = 0; pol._rev = 1.3; pol._revS = Math.random() < 0.5; P.trace.push('  WHL stuck-rev'); return; }
+    const a = w.angle, av = w.angVel, proj = a + av * 0.25;
+    P.hold('KeyS', proj > 0.85 && av > 0);
+    P.hold('KeyW', a < 0.35 && av < 0.6);
+    P.hold('KeyA', 0); P.hold('KeyD', 0);
+  };
+
+  pol.ch7_tune = (c, o) => {
+    o.pick = firstPick;
+    if (!mounted()) return;
+    const b = P.beacons();
+    if (b.length) P.drive(b[0], 14, -1);
+  };
+
+  pol.ch7_escape = (c, o) => {
+    const s = c.st;
+    o.pick = (dlg) => {
+      if (o.bad) return pickIdx(dlg, /Cười tươi/); // always the bad excuse → miss++
+      if (s && s.lightsCd <= 0) return pickIdx(dlg, /Tắt đèn/); // good: headlights off
+      return pickIdx(dlg, /Đạp hết ga/); // cooldown: gamble on the alley (good near a block)
+    };
+    if (!mounted()) return;
+    const b = P.beacons();
+    if (b.length) P.drive(b[0], o.bad ? 26 : 13, -1);
+  };
+})();
