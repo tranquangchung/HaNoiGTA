@@ -194,7 +194,7 @@ export function create(ctx) {
     const seen = !!(opts && opts.witnessed);
     if (n > 0 && !seen && !witnessed()) { stats.blocked++; return; }
     if (n > 0) { stats.passed++; report(ps.x, ps.z); }
-    return origAdd.call(this, n);
+    return origAdd.call(this, n, opts);   // forward opts (LOI #48: ped flag)
   };
 
   function inAlley(x, z) {
