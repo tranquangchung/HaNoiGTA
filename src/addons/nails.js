@@ -8,6 +8,7 @@
 // trip on the nails instead (traffic.peds is exposed) and honk for the comedy.
 // State: localStorage hanoi36_nails {busts, escapes, patches, stallRuns, profit}.
 import { getLib } from '../world/35_chars.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SAVE_KEY = 'hanoi36_nails';
 const PATCH_COST = 30000;       // vá xe price
@@ -199,22 +200,47 @@ export function create(ctx) {
   const signTex = makeSignTexture();
   const signMat = new THREE.MeshBasicMaterial({ map: signTex });
 
+  // LOI #28: the 9 static parts of a stall (4 poles, roof, roof trim, counter,
+  // 2 tyres) are merged ONCE into a single vertex-coloured template geometry,
+  // so each stall draws its statics in 1 call instead of 9 (saves up to 24
+  // calls with all 3 stalls in frustum). Vertex colour = the old material
+  // colour, and applyMatrix4 bakes scale into positions AND normals, so
+  // shading is unchanged. Each stall keeps its own Mesh → per-stall frustum
+  // culling is preserved. The sign stays separate (it bobs per frame) and so
+  // does the owner (charLib animation). NOTE: three's generateUUID draws
+  // Math.random per Object3D/Geometry/Material, so ANY change in object count
+  // shifts the seeded PRNG stream and moves stall placement — per-seed call
+  // counts are only comparable within one code version (frozen 5-seed worst:
+  // unmerged 435 → merged 429, budget 450).
+  const stallGeo = (() => {
+    const gs = [];
+    const add = (geo, mat, sx, sy, sz, x, y, z) => {
+      const gg = geo.clone().applyMatrix4(new THREE.Matrix4().compose(
+        new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz)));
+      const n = gg.attributes.position.count, c = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { c[i * 3] = mat.color.r; c[i * 3 + 1] = mat.color.g; c[i * 3 + 2] = mat.color.b; }
+      gg.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      gs.push(gg);
+    };
+    for (const lx of [-0.95, 0.95]) for (const lz of [-0.6, 0.6]) add(cyl, M.wood, 0.09, 2.2, 0.09, lx, 1.1, lz);
+    add(box, M.roof, 2.5, 0.1, 1.9, 0, 2.28, 0);
+    add(box, M.roof2, 2.5, 0.11, 0.6, 0, 2.3, 0);
+    add(box, M.wood, 1.9, 0.8, 0.55, 0, 0.4, 0.35);
+    // decorative tyre stack
+    add(cyl, M.dark, 0.6, 0.16, 0.6, -1.25, 0.08, 0.2);
+    add(cyl, M.dark, 0.6, 0.16, 0.6, -1.25, 0.24, 0.2);
+    return mergeGeometries(gs, false);
+  })();
+  const stallMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+
   function makeStall(spot) {
     const g = new THREE.Group();
     g.position.set(spot.sx, 0, spot.sz);
     g.rotation.y = spot.heading;
-    for (const lx of [-0.95, 0.95]) for (const lz of [-0.6, 0.6]) {
-      part(g, cyl, M.wood, 0.09, 2.2, 0.09, lx, 1.1, lz);
-    }
-    part(g, box, M.roof, 2.5, 0.1, 1.9, 0, 2.28, 0);
-    part(g, box, M.roof2, 2.5, 0.11, 0.6, 0, 2.3, 0);
-    part(g, box, M.wood, 1.9, 0.8, 0.55, 0, 0.4, 0.35);
+    g.add(new THREE.Mesh(stallGeo, stallMat));
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.64), signMat);
     sign.position.set(0, 1.85, 0.62);
     g.add(sign);
-    // decorative tyre stack
-    part(g, cyl, M.dark, 0.6, 0.16, 0.6, -1.25, 0.08, 0.2);
-    part(g, cyl, M.dark, 0.6, 0.16, 0.6, -1.25, 0.24, 0.2);
     root.add(g);
     const owner = spawnPerson('stand', { shirt: 0x2f6db5 });
     owner.group.position.set(0.65, 0, -0.15);
