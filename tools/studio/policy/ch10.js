@@ -40,18 +40,24 @@ pol.ch10_team = (c, o) => {
 };
 
 // m47 lawful — any impact closing faster than 1 m/s is an instant lawFail
-// ("Va chạm rồi — bị dừng kiểm tra!"), so the GOOD rider scans ahead and slows
-// for everything: traffic cars via GH.traffic.probe (FULL STOP when one sits
-// right ahead — cars part laterally around a stopped scooter and roll at
-// >= 0.4x base speed; closing > 1 m/s into them is a crash), crowd peds via
-// GH.crowd.walkers (positions recomputed from w.th/w.off or w.axis/w.s/w.fixed
-// exactly like 33_crowd.js; crawl under the 1.4 m/s run-over threshold) and
-// red lights via lightsAt (crawl < runSpd 4). Base 11 (< maxSpd 18).
+// ("Va chạm rồi — bị dừng kiểm tra!"), and applyImpact IGNORES contacts at
+// <= 1.0 m/s. So the GOOD rider never brakes to a standstill (stopping in the
+// lane then restarting is how you get clipped): a car right ahead gets a
+// 0.9 m/s nudge-crawl — free contact — plus tiered look-ahead caps for cars
+// farther up, a ped cone crawl under the 1.4 m/s run-over threshold (walker
+// positions recomputed from w.th/w.off or w.axis/w.s/w.fixed like 33_crowd.js)
+// and the red-light crawl < 4. Base 11 (< maxSpd 18). GH.state.impact is
+// logged on every change so a failure trace says exactly what was hit.
 // BAD guns it at 26 and speeds.
-let m47stop = 0, m47last = -99;
+let m47imp = null, m47car = 0, m47last = -99;
 pol.ch10_lawful = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
+  const gs = GH.state;
+  if (gs && gs.impact && gs.impact !== m47imp) {
+    m47imp = gs.impact;
+    P.trace.push('  m47 IMP ' + m47imp.kind + ' v' + m47imp.speed.toFixed(1) + ' @' + m47imp.x.toFixed(0) + ',' + m47imp.z.toFixed(0) + ' ' + (P.simT || 0).toFixed(0) + 's');
+  }
   if (st.won || st.i >= st.cps.length) return;
   const p = P.pos();
   if (o.bad) { P.drive(st.cps[st.i], 26, 2); return; }
@@ -64,14 +70,11 @@ pol.ch10_lawful = (c, o) => {
     }
   }
   const near = (L, r) => !!(tr && tr.probe && tr.probe(p.x + fx * L, p.z + fz * L, r).nearest < r);
-  const carStop = near(9, 5.5);
-  if (carStop && p.s > 0.25) {
-    P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('KeyA', 0); P.hold('KeyD', 0); P.hold('Space', p.s > 2);
-    if (m47stop < 8 && (P.simT || 0) - m47last > 4) { m47stop++; m47last = P.simT || 0; P.trace.push('  m47 STOP car ' + p.x.toFixed(0) + ',' + p.z.toFixed(0) + ' s' + p.s.toFixed(1)); }
-    return;
-  }
   let max = red ? 2 : 11;
-  if (near(18, 6)) max = Math.min(max, 5);
+  if (near(9, 5.5)) { // car right ahead: nudge-crawl (contact <= 1.0 m/s is free)
+    max = 0.9;
+    if (m47car < 8 && (P.simT || 0) - m47last > 4) { m47car++; m47last = P.simT || 0; P.trace.push('  m47 CRAWL car ' + p.x.toFixed(0) + ',' + p.z.toFixed(0) + ' s' + p.s.toFixed(1)); }
+  } else if (near(18, 6)) max = Math.min(max, 5);
   else if (near(30, 6)) max = Math.min(max, 8);
   const cr = GH.crowd;
   if (cr && cr.walkers) {
@@ -83,10 +86,9 @@ pol.ch10_lawful = (c, o) => {
       const dx = wx - p.x, dz = wz - p.z, d = Math.hypot(dx, dz);
       if (d < pd && d < 13 && (dx * fx + dz * fz) / (d || 1) > 0.5) pd = d;
     }
-    if (pd < 8) max = Math.min(max, 1.2);
+    if (pd < 8) max = Math.min(max, 1.0);
     else if (pd < 13) max = Math.min(max, 3);
   }
-  if (carStop) { P.relAll(); return; } // stopped — wait for the car to part
   P.drive(st.cps[st.i], max, 2);
 };
 
