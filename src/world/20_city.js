@@ -2028,34 +2028,45 @@ export function buildCity(THREE, opts = {}) {
     map: TX.leafCard, alphaTest: 0.45, side: THREE.DoubleSide,
     vertexColors: true, roughness: 0.9, metalness: 0.0,
   });
+  // perf/shadow: batches are named (the perf tool's group table reads them)
+  // and small street clutter is tagged noCast — shadowize() then keeps ties,
+  // wall caps, planters, stools, crates, thin posts out of the shadow map.
+  // Their shadows are at or below one shadow texel; the big casters (walls,
+  // roofs, tanks, trees, poles, carts, motors, shops) keep casting.
+  const NOCAST_LI = new Set(['band', 'cap', 'plant', 'sleeper', 'stool', 'goods', 'awPost', 'rpost', 'crop']);
+  const mkInst = (name, geo, mat, list) => {
+    const m = T.makeInst(geo, mat, list);
+    if (m) { m.name = 'LI.' + name; if (NOCAST_LI.has(name)) m.userData.noCast = true; }
+    return m;
+  };
   const insts = [
-    T.makeInst(facadeGeo, facadeMat, LI.facade),
-    T.makeInst(T.unitBox, T.vmatLit, LI.band),
-    T.makeInst(T.unitBox, T.vmat, LI.parapet),
-    T.makeInst(T.unitBox, T.vmat, LI.cap),
-    T.makeInst(T.unitBox, T.vmat, LI.balcony),
-    T.makeInst(T.unitBox, T.vmat, LI.plant),
-    T.makeInst(T.unitBox, T.vmat, LI.awning),
-    T.makeInst(T.unitBox, T.vmat, LI.sleeper),
-    T.makeInst(cartGeo.body, T.vmat, stripC(LI.cart)),
-    T.makeInst(cartGeo.can, T.vmat, LI.cart),   // canopy keeps its awning tint
-    T.makeInst(motorGeo, T.vmat, LI.motor),
-    T.makeInst(stoolGeo, T.vmat, LI.stool),
-    T.makeInst(wpoleGeo, T.vmat, LI.wpole),
-    T.makeInst(treeGeo.roundTrunk, T.vmat, LI.treeT),
-    T.makeInst(treeGeo.roundCan, T.vmat, LI.treeC),
-    T.makeInst(treeGeo.wTrunk, T.vmat, LI.willT),
-    T.makeInst(treeGeo.wCan, T.vmat, LI.willC),
-    T.makeInst(roofGeo, roofCMat, LI.roofC),
-    T.makeInst(roofGeo, T.vmat, LI.roofT),
-    T.makeInst(T.unitCyl, tankMat, LI.tank),
-    T.makeInst(T.unitBox, shopMat, LI.shop),
-    T.makeInst(T.unitBox, goodsMat, LI.goods),
-    T.makeInst(T.unitCyl, awPostMat, LI.awPost),
-    T.makeInst(kapokTrunkGeo, T.vmat, LI.kapokT),
-    T.makeInst(kapokFoliGeo, leafMat, LI.kapokF),
-    T.makeInst(T.unitCyl, T.vmat, LI.rpost),
-    T.makeInst(cropGeo, T.vmat, LI.crop),
+    mkInst('facade', facadeGeo, facadeMat, LI.facade),
+    mkInst('band', T.unitBox, T.vmatLit, LI.band),
+    mkInst('parapet', T.unitBox, T.vmat, LI.parapet),
+    mkInst('cap', T.unitBox, T.vmat, LI.cap),
+    mkInst('balcony', T.unitBox, T.vmat, LI.balcony),
+    mkInst('plant', T.unitBox, T.vmat, LI.plant),
+    mkInst('awning', T.unitBox, T.vmat, LI.awning),
+    mkInst('sleeper', T.unitBox, T.vmat, LI.sleeper),
+    mkInst('cartBody', cartGeo.body, T.vmat, stripC(LI.cart)),
+    mkInst('cartCan', cartGeo.can, T.vmat, LI.cart),   // canopy keeps its awning tint
+    mkInst('motor', motorGeo, T.vmat, LI.motor),
+    mkInst('stool', stoolGeo, T.vmat, LI.stool),
+    mkInst('wpole', wpoleGeo, T.vmat, LI.wpole),
+    mkInst('treeT', treeGeo.roundTrunk, T.vmat, LI.treeT),
+    mkInst('treeC', treeGeo.roundCan, T.vmat, LI.treeC),
+    mkInst('willT', treeGeo.wTrunk, T.vmat, LI.willT),
+    mkInst('willC', treeGeo.wCan, T.vmat, LI.willC),
+    mkInst('roofC', roofGeo, roofCMat, LI.roofC),
+    mkInst('roofT', roofGeo, T.vmat, LI.roofT),
+    mkInst('tank', T.unitCyl, tankMat, LI.tank),
+    mkInst('shop', T.unitBox, shopMat, LI.shop),
+    mkInst('goods', T.unitBox, goodsMat, LI.goods),
+    mkInst('awPost', T.unitCyl, awPostMat, LI.awPost),
+    mkInst('kapokT', kapokTrunkGeo, T.vmat, LI.kapokT),
+    mkInst('kapokF', kapokFoliGeo, leafMat, LI.kapokF),
+    mkInst('rpost', T.unitCyl, T.vmat, LI.rpost),
+    mkInst('crop', cropGeo, T.vmat, LI.crop),
   ];
   // rusted steel (Long Bien truss, rails): CC0 rusty_metal_sheet PBR
   const rustMat = new THREE.MeshStandardMaterial({
@@ -2064,10 +2075,13 @@ export function buildCity(THREE, opts = {}) {
     map: null, normalMap: pRust.normalMap, roughnessMap: pRust.roughnessMap,
     color: 0x9a5636, vertexColors: true, roughness: 0.85, metalness: 0.25,
   });
+  let bayI = 0;
   for (const b of [LI.bayA, LI.bayB]) {
     if (!b) continue;
     T.paint(b.geo, 0xffffff);                 // the rust map carries the colour now
-    insts.push(T.makeInst(b.geo, rustMat, b.list));
+    const m = T.makeInst(b.geo, rustMat, b.list);
+    if (m) m.name = 'LI.bay' + (++bayI);
+    insts.push(m);
   }
   for (const m of insts) if (m) group.add(m);
   if (wirePts.length) {                       // tangled OQ + train-street wires as one draw

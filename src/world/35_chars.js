@@ -598,6 +598,14 @@ const CAP = 40;                     // impostor instances per combo mesh
 // pixel or two there and mostly lost in the fog, but it still cost a full
 // baked character (~3-4k triangles) in the main pass, the shadow pass and AO.
 const FAR = 240, FAR2 = FAR * FAR;
+// perf/shadow: the sun's shadow box is ±80 m around the player, so an
+// impostor farther than ~150 m (80/sin(sun elevation), margin for low sun)
+// can never land a shadow in it — yet the batches are frustumCulled=false and
+// used to draw EVERY far instance into the shadow map every update. Each
+// combo is split into a shadow family (within SHADOW_R, casts) and a far
+// family (beyond, castShadow=false): far pedestrians stop casting, the few
+// impostors inside the box keep their shadows, main-pass pixels unchanged.
+const SHADOW_R = 150, SHADOW_R2 = SHADOW_R * SHADOW_R;
 
 function CharRenderer(lib, parent) {
   const THREE = lib.THREE;
@@ -607,15 +615,15 @@ function CharRenderer(lib, parent) {
     _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
   let selTimer = 0;
 
-  function comboKey(e) { return e.tpl + '|' + e.pose + '|' + (e.hat || 0); }
+  function comboKey(e, sh) { return e.tpl + '|' + e.pose + '|' + (e.hat || 0) + (sh ? '|s' : '|f'); }
 
   // Slots are kept dense: mesh.count == number of live instances, so empty
   // capacity is never drawn (it used to draw all CAP instances, scaled to 0).
-  function ensureSlot(e) {
-    const key = comboKey(e);
+  function ensureSlot(e, sh) {
+    const key = comboKey(e, sh);
     if (e.slot) {
       if (e.slot[0].userData.key === key) return;
-      releaseSlot(e);                // pose/hat changed: move to the right bake
+      releaseSlot(e);                // pose/hat/family changed: move to the right bake
     }
     let c = combos.get(key);
     if (!c) { c = { meshes: [] }; combos.set(key, c); }
@@ -625,11 +633,12 @@ function CharRenderer(lib, parent) {
       mesh = new THREE.InstancedMesh(bakePose(lib, e.tpl, e.pose, e.hat), lib.material, CAP);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
-      mesh.castShadow = true;
+      mesh.castShadow = sh;          // far family: outside the shadow box, never cast
       mesh.count = 0;
       mesh.visible = false;   // perf/drawcalls: an empty batch still costs a draw per pass
       mesh.userData.owners = [];
       mesh.userData.key = key;
+      mesh.userData.shadow = sh;
       parent.add(mesh);
       c.meshes.push(mesh);
     }
@@ -718,7 +727,11 @@ function CharRenderer(lib, parent) {
         } else {
           if (e.char) { e.char.group.visible = false; parent.remove(e.char.group); }
           if (e.d2 > FAR2) { releaseSlot(e); continue; }
-          ensureSlot(e);
+          // shadow family with hysteresis so a walker pacing the 150 m line
+          // does not shuffle slots every frame
+          const wasSh = !!(e.slot && e.slot[0].userData.shadow);
+          const sh = wasSh ? e.d2 <= SHADOW_R2 * 1.7 : e.d2 <= SHADOW_R2;
+          ensureSlot(e, sh);
           _e.set(0, e.heading, 0);
           _q.setFromEuler(_e);
           _v.set(e.x, e.y, e.z);
