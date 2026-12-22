@@ -66,18 +66,9 @@ export function create(ctx) {
   const group = new THREE.Group();
   group.name = 'dressing';
   camera.layers.enable(PROP_LAYER);
-  // ...and the GTAO normal/depth pre-pass skips them too: centimetre-scale
-  // props add nothing visible to the AO but would double their draw calls
-  const gtao = ctx.post && ctx.post.gtao;
-  if (gtao && typeof gtao.render === 'function' && !gtao.__dressingWrapped) {
-    const orig = gtao.render;
-    gtao.render = function (renderer, writeBuffer, readBuffer, deltaTime, maskActive) {
-      camera.layers.disable(PROP_LAYER);
-      try { return orig.call(this, renderer, writeBuffer, readBuffer, deltaTime, maskActive); }
-      finally { camera.layers.enable(PROP_LAYER); }
-    };
-    gtao.__dressingWrapped = true;
-  }
+  // (The old GTAO pre-pass wrapper that hid props from the AO depth render is
+  // gone: 28_post.js now feeds GTAOPass the main pass's DepthTexture, so there
+  // is no second scene render to skip.)
   ctx.scene.add(group);
 
   // ===================== placement validity =====================
