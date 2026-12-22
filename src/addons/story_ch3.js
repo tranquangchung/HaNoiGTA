@@ -357,6 +357,12 @@ export const TYPES = {
       st.warned = false; st.cleaned = false; st.rainForced = false;
       st.end = K.snapPoint(L.modern.x1 - 60, rowZ);
       st.hudP = 0;
+      // mốc lội nước chia đều đoạn ngập (mặc định 3 mốc 25/50/75%):
+      // phải băng qua TỪNG mốc khi ở trong làn nước mới được tính —
+      // chạy phố song song ngoài làn lách tới đích là không thắng (SUA mục 3).
+      st.cps = [];
+      for (let i = 1; i <= P.cpN; i++) st.cps.push(st.zx0 + (i / (P.cpN + 1)) * (st.zx1 - st.zx0));
+      st.cpIdx = 0; st.prevPx = null; st.endHinted = false;
       // bật mưa nếu trời đang không mưa (đang mưa rồi thì giữ nguyên, end không đụng)
       const w = K.ctx.weather;
       if (w && w.forceRain && w.isRaining && !w.isRaining()) {
@@ -368,9 +374,13 @@ export const TYPES = {
       for (let i = 0; i < 4; i++) K.addProp(makePuddle(K, seg - 6, 10), st.zx0 + (i + 0.5) * seg, rowZ);
       K.addProp(makePhoStall(K), st.zx0 + 45, rowZ - 10);
       K.addProp(makePhoStall(K), st.zx1 - 55, rowZ + 10);
-      K.setBeacon([{ x: st.end.x, z: st.end.z, color: K.KIT.uiGold, h: 22 }]);
-      K.toast('Mưa rồi — đoạn ngập trước mặt. Ga nhẹ, giữ đều trong dải tốc độ.',
-        'Rain is on — flooded stretch ahead. Feather the throttle, hold the speed band.', '#ffd166');
+      K.setBeacon([
+        { x: st.end.x, z: st.end.z, color: K.KIT.uiGold, h: 22 },
+      ].concat(st.cps.map((cx) => ({ x: cx, z: rowZ, color: K.KIT.uiGreen, h: 10 }))));
+      K.toast('Mưa rồi — đoạn ngập trước mặt, phải qua đủ ' + st.cps.length +
+        ' mốc trong làn nước. Ga nhẹ, giữ đều trong dải tốc độ.',
+        'Rain is on — flooded stretch ahead with ' + st.cps.length +
+        ' checkpoints to cross in the lane. Feather the throttle, hold the speed band.', '#ffd166');
     },
 
     tick(h, st, def, K) {
@@ -413,19 +423,41 @@ export const TYPES = {
         else st.hiT = 0;
       } else { st.lowT = Math.max(0, st.lowT); st.hiT = Math.max(0, st.hiT); }
 
-      // tới điểm cuối đoạn ngập
+      // mốc lội nước: chỉ tính khi băng qua vạch MÀ đang ở trong làn
+      // (|pz - rowZ| < laneTol). Chạy song song ngoài làn sẽ không đếm mốc nào.
+      if (st.prevPx === null) st.prevPx = px;
+      if (st.cpIdx < st.cps.length && st.prevPx < st.cps[st.cpIdx] && px >= st.cps[st.cpIdx] &&
+        Math.abs(pz - st.rowZ) < P.laneTol) {
+        st.cpIdx++;
+        K.toast('Mốc lội nước ' + st.cpIdx + '/' + st.cps.length + ' — qua được rồi.',
+          'Water checkpoint ' + st.cpIdx + '/' + st.cps.length + ' — through it.', '#ffd166');
+      }
+      st.prevPx = px;
+
+      // tới điểm cuối đoạn ngập: chưa qua đủ mốc thì chưa thắng, nhắc quay lại lội qua làn
       const d = K.dist(st.end.x, st.end.z);
-      if (d < P.endR && spd < P.arriveSpeed) { restoreRain(st, K); K.succeed(); return; }
+      if (d < P.endR && spd < P.arriveSpeed) {
+        if (st.cpIdx >= st.cps.length) { restoreRain(st, K); K.succeed(); return; }
+        if (!st.endHinted) {
+          st.endHinted = true;
+          K.toast('Chưa lội hết đoạn ngập — phải qua đủ ' + st.cps.length +
+            ' mốc trong làn nước rồi mới tính. Quay lại lội qua làn đi!',
+            'Not through the flood yet — cross all ' + st.cps.length +
+            ' water-lane checkpoints first. Turn back and ride through the lane!', '#ff4d6d');
+        }
+      }
     },
 
     hud(st, def, en) {
       const P = def.params;
       const prog = st.hudP || 0;
       const strikes = st.stalls + st.waves;
+      const cpN = st.cps ? st.cps.length : P.cpN;
+      const cp = st.cpIdx || 0;
       const band = kmh(P.minSpd) + '–' + kmh(P.maxSpd) + ' km/h';
       return en
-        ? { prog: 'Flooded stretch · keep ' + band + ' · ' + Math.round(prog * 100) + '% · mistakes ' + strikes + '/' + P.strikes, bar: prog }
-        : { prog: 'Đoạn ngập · giữ ' + band + ' · ' + Math.round(prog * 100) + '% · lỗi ' + strikes + '/' + P.strikes, bar: prog };
+        ? { prog: 'Flooded stretch · checkpoints ' + cp + '/' + cpN + ' · keep ' + band + ' · ' + Math.round(prog * 100) + '% · mistakes ' + strikes + '/' + P.strikes, bar: prog }
+        : { prog: 'Đoạn ngập · mốc ' + cp + '/' + cpN + ' · giữ ' + band + ' · ' + Math.round(prog * 100) + '% · lỗi ' + strikes + '/' + P.strikes, bar: prog };
     },
 
     end(st, def, K) { restoreRain(st, K); },
@@ -780,11 +812,11 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Chạy chậm mà chắc. Bao hàng để em.' },
       ],
       objective: {
-        vi: 'Lội hết đoạn ngập một mạch: giữ tốc độ trong dải cho phép — nhả ga quá thì chết máy, ga quá thì tạo sóng. Sai 3 lần là toi.',
-        en: 'Ride the flooded stretch in one go: keep the speed in the band — too slow stalls, too fast makes waves. 3 mistakes and you are done.',
+        vi: 'Lội hết đoạn ngập một mạch: phải băng qua cả 3 mốc chia đều trong làn nước — chạy phố song song lách qua là không tính. Giữ tốc độ trong dải cho phép — nhả ga quá thì chết máy, ga quá thì tạo sóng. Sai 3 lần là toi.',
+        en: 'Ride the flooded stretch in one go: cross all 3 evenly spaced checkpoints in the water lane — skipping along the parallel street does not count. Keep the speed in the band — too slow stalls, too fast makes waves. 3 mistakes and you are done.',
       },
       params: {
-        minSpd: 1.8, maxSpd: 9.5, stallHold: 0.9, waveHold: 0.45, strikes: 3,
+        minSpd: 1.8, maxSpd: 9.5, stallHold: 0.9, waveHold: 0.45, strikes: 3, cpN: 3,
         zonePad0: 50, zonePad1: 90, laneTol: 22, endR: 26, arriveSpeed: 10,
         time: 420, rainSec: 900,
       },

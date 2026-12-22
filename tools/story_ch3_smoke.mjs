@@ -374,8 +374,53 @@ section('T4 — m12 giữ dải 6–34 km/h qua đoạn ngập: thắng, mưa đ
   ok(r.K.props.length === 6, '6 đạo cụ (4 vũng + 2 hàng phở) — nhận ' + r.K.props.length);
   ok(countToasts(r.K, '6–34 km/h') === 1, 'đúng 1 toast dải tốc độ');
   ok(countToasts(r.K, 'Chết máy') === 0 && countToasts(r.K, 'sóng hất') === 0, 'không toast lỗi');
+  ok(r.st.cpIdx === 3, 'lội qua đủ 3 mốc trong làn — nhận ' + r.st.cpIdx);
+  ok(countToasts(r.K, 'Mốc lội nước') === 3, '3 toast mốc — nhận ' + countToasts(r.K, 'Mốc lội nước'));
+  ok(r.K.beacons.length === 4, '4 beacon (đích + 3 mốc) — nhận ' + r.K.beacons.length);
   ok(r.t > 80 && r.t < 110, 'thắng sau ~91s — nhận ' + r.t.toFixed(1) + 's');
   checkHud(r, 'T4');
+}
+
+// SUA mục 3: chạy phố song song tới end là thắng mà không lội nước => SỬA:
+// phải băng qua cả 3 mốc TRONG làn (|pz-rowZ| < laneTol) mới được thắng.
+section('T4b — m12 lách qua bằng phố song song: đích mà thiếu mốc thì không thắng, phải lội lại');
+{
+  const env = makeEnv();
+  let phase = 0;        // 0: song song ngoài làn -> đích; 1: quay lại đầu đoạn ngập; 2: lội qua đích
+  let endCheck = null;  // đo ngay sau tick chạm đích lần đầu (khi chưa có mốc nào)
+  const r = runMission(env, 'ch3_flood', 'giangvo', (st, K, bot, t, h) => {
+    if (phase === 0) {
+      bot.z = 740;      // phố song song: ngoài làn (|740-700| = 40 > laneTol 22)
+      bot.spd = 6;
+      bot.x += 6 * h;
+      if (bot.x >= 894) { bot.x = 900; bot.z = 700; phase = 1; } // chạm đích từ bên hông
+    } else if (phase === 1) {
+      if (endCheck === null) {
+        // tick vừa rồi đã chấm điểm đích khi bot ở (900,700): ghi lại kết quả
+        endCheck = { won: K.won, hint: countToasts(K, 'Chưa lội hết'), cps: st.cpIdx };
+      }
+      bot.z = 700;
+      bot.spd = 5;
+      bot.x -= 5 * h;   // quay lại đầu đoạn ngập
+      if (bot.x <= 425) phase = 2;
+    } else {
+      bot.z = 700;
+      bot.spd = 5;
+      bot.x += 5 * h;   // lội qua làn, qua đủ 3 mốc rồi mới tới đích
+    }
+  }, 400);
+  ok(endCheck !== null, 'đã chạm đích bằng đường song song');
+  ok(endCheck && endCheck.won === false, 'chạm đích mà thiếu mốc: KHÔNG thắng');
+  ok(endCheck && endCheck.cps === 0, 'lái song song không tính mốc nào — nhận ' + (endCheck && endCheck.cps));
+  ok(endCheck && endCheck.hint === 1, 'đúng 1 toast nhắc quay lại — nhận ' + (endCheck && endCheck.hint));
+  ok(countToasts(r.K, 'Chưa lội hết') === 1, 'chỉ nhắc 1 lần dù tới đích nhiều lần');
+  ok(r.K.won, 'cuối cùng thắng sau khi lội qua đủ mốc');
+  ok(r.K.succeedCount === 1, 'succeed đúng 1 lần');
+  ok(r.K.failCount === 0, 'không thua trên đường quay lại lội');
+  ok(r.st.cpIdx === 3, 'đủ 3 mốc trước khi thắng — nhận ' + r.st.cpIdx);
+  ok(JSON.stringify(env.rainCalls) === '[900,0]', 'mưa được trả về khi thắng');
+  ok(r.t > 240 && r.t < 300, 'toàn bộ hành trình ~270s — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T4b');
 }
 
 section('T5 — m12 ga quá mạnh 3 lần: thua vì sóng, mưa vẫn được trả về');
