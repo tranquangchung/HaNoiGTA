@@ -137,7 +137,17 @@ pol.ch10_team = (c, o) => {
 // pilot's brake (v+1.5), so a car 2 m off the flank met the player coasting at
 // 2.4 (IMP v1.2, spawn family). Flank caps 1.2 -> 0.9 (the proven creep floor,
 // hard-brake covered, free contact in every geometry).
-let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99], m47a0 = -1, m47c0 = -1, m47cap = -1, m47tel = -99, m47r0 = -1, m47sq = 0;
+// Iteration 16 (nails): iter-15 ran the full 246 s clean (zero contacts, 5/6)
+// but ate a dropped patch at 150 s - flat (FLAT_V 6.0 + wobble) cost ~15-20 s
+// of the ~30 s clock shortfall (4.35 vs 4.75 m/s needed). Patches are drawn on
+// the road, so the policy dodges them like a real player would: patchList scan
+// (16 m forward cone), 3.5 m lane-change waypoint to the flank with more
+// clearance, cap 5.5/4 by range, creep-turn under 3.5 m when still aligned;
+// skipped once flat (nails.js:485 - patches only bite when !flat; the
+// scatterer itself is a visual mesh, no physics). Also extends m47band to 5
+// slots (the band4 latch read undefined -> NaN-compare-false before its first
+// hit). Mission parameters (hitR/time/maxSpd) untouched - policy pacing only.
+let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99, -99], m47a0 = -1, m47c0 = -1, m47cap = -1, m47tel = -99, m47r0 = -1, m47sq = 0;
 const m47log = () => {
   const im = GH.state && GH.state.impact;
   if (im && im !== m47imp) {
@@ -252,6 +262,35 @@ pol.ch10_lawful = (c, o) => {
     if (m47c0 >= 0 && (P.simT || 0) - m47c0 < 2.5) cap(0.9, 'corY'); // 3.5 -> 2.5 s (iter 14)
     else if (m47c0 >= 0) crawl('cornerY');
   } else m47c0 = -1;
+  // Nail-patch avoidance (iteration 16, header): the scooter turns on a
+  // 2.2-3.7 m radius at pace (tr 2.4, sf peaks at vl >= 5), so a 3.5 m
+  // lane-change detour seen 16 m out completes with margin - stop-and-creep
+  // cannot (0.9 m/s rotates the heading only ~25 deg/s and the creep walks
+  // into the 1.7 m ring). Tiered by range; side = away from the patch,
+  // flipped when a car owns that flank within 5 m.
+  let nailD = -1, nailSide = 0, nailOff = 0;
+  const nl = GH.nails;
+  if (nl && nl.patchList && !nl.flat) {
+    const pl = nl.patchList;
+    for (let i = 0; i < pl.length; i++) {
+      const dx = pl[i].x - p.x, dz = pl[i].z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 16 || (nailD >= 0 && d >= nailD)) continue;
+      if ((dx * fx + dz * fz) / (d || 1) < 0.1) continue; // ahead of the nose only
+      nailD = d; nailSide = dx * rx + dz * rz;
+    }
+  }
+  if (nailD >= 0 && !red) {
+    let away = nailSide >= 0 ? -1 : 1;
+    if (away < 0 && nd(p.x - rx * 8, p.z - rz * 8, 5) < 5) away = 1;
+    else if (away > 0 && nd(p.x + rx * 8, p.z + rz * 8, 5) < 5) away = -1;
+    if (nailD < 3.5 && Math.abs(nailSide) < 2.2) { cap(0.9, 'nailS'); crawl('nail-stop'); nailOff = away * 9; }
+    else {
+      nailOff = away * 3.5;
+      if (nailD < 9) cap(4, 'nailC');
+      else cap(5.5, 'nail');
+    }
+  }
   const cr = GH.crowd;
   if (cr && cr.walkers) {
     let pd = 1e9;
@@ -273,10 +312,11 @@ pol.ch10_lawful = (c, o) => {
   else if (max > m47cap) { max = m47cap + 4 / 60; m47cap = max; }
   if (max < 9.9 && (P.simT || 0) - m47tel > 1.0) {
     m47tel = P.simT || 0;
-    P.trace.push('  m47 TEL cap' + max.toFixed(1) + ' ' + msrc + ' ndSL' + ndL.toFixed(0) + ' ndSR' + ndR.toFixed(0) + ' d' + dCpMin.toFixed(0) + ' s' + p.s.toFixed(1) + (red ? ' RED' : ''));
+    P.trace.push('  m47 TEL cap' + max.toFixed(1) + ' ' + msrc + ' ndSL' + ndL.toFixed(0) + ' ndSR' + ndR.toFixed(0) + ' d' + dCpMin.toFixed(0) + ' s' + p.s.toFixed(1) + (nailD >= 0 ? ' nl' + nailD.toFixed(1) + 'o' + nailOff.toFixed(1) : '') + (red ? ' RED' : ''));
   }
   const tgt = st.cps[st.i];
-  if (sqSide) P.drive({ x: p.x + fx * 12 + rx * sqSide * 3.5, z: p.z + fz * 12 + rz * sqSide * 3.5 }, max, 2);
+  if (nailOff) P.drive({ x: p.x + fx * 12 + rx * nailOff, z: p.z + fz * 12 + rz * nailOff }, max, 2);
+  else if (sqSide) P.drive({ x: p.x + fx * 12 + rx * sqSide * 3.5, z: p.z + fz * 12 + rz * sqSide * 3.5 }, max, 2);
   else if (shift) P.drive({ x: tgt.x + rx * shift, z: tgt.z + rz * shift }, max, 2);
   else P.drive(tgt, max, 2);
   // Hard brake under every slow command (iteration 12): the pilot only brakes
