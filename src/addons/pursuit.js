@@ -88,7 +88,7 @@ export function create(ctx) {
   const ps = player.state;
   const R = city.roads;
   const wanted = () => (ctx.addons || []).find((a) => a && a.id === 'wanted') || null;
-  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  const toast = (vi, en, col, opts) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col, opts); };
   const stats = { roadblocks: 0, spiked: 0, carHits: 0, helis: 0, heliEscapes: 0, chatter: 0 };
 
   // ---------------- radio chatter ----------------
@@ -98,7 +98,8 @@ export function create(ctx) {
     chatT = CHATTER_GAP;
     lastRadio = { vi, en, t: ctx.state.t };
     stats.chatter++;
-    toast('📻 ' + vi, '📻 ' + en, '#9ad0ff');
+    // item 14 (2026-12-22): police radio chatter goes to the corner stack
+    toast('📻 ' + vi, '📻 ' + en, '#9ad0ff', { corner: true });
     return true;
   }
   function describe(d) {

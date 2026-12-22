@@ -82,7 +82,7 @@ export function create(ctx) {
   };
   const onScooter = () => { const s = pst(); return !s.onFoot && !!s.vehicle; };
   const dist = (x, z) => Math.hypot(px() - x, pz() - z);
-  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  const toast = (vi, en, col, opts) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col, opts); };
 
   // ---------------- giải quyết địa danh lúc chạy ----------------
   // Thứ tự: city.pois (có cả ?map=osm) → LAYOUT → snap nút đường gần nhất.
@@ -1175,7 +1175,8 @@ export function create(ctx) {
     // -> nhiem vu km kien. Bao mot lan duy nhat, truoc vong cham-xe.
     if (!st.noSeat && !onScooter() && dist(st.slot.x, st.slot.z) < P.slotR) {
       st.noSeat = true;
-      toast('Phải đang ngồi trên xe máy mới đỗ được vào kẽ hở', 'You must be sitting on a scooter to park in the gap', '#ffd166');
+      // item 14 (2026-12-22): tight-space hint -> corner stack
+      toast('Phải đang ngồi trên xe máy mới đỗ được vào kẽ hở', 'You must be sitting on a scooter to park in the gap', '#ffd166', { corner: true });
     }
     let touching = false;
     for (const sp of st.scootPos) {
@@ -1186,7 +1187,7 @@ export function create(ctx) {
       // biet minh da pha luuat "cham = thu lai". st.touched = 1 toast/van cham-xe (roi xe -> reset).
       if (st.hold > 0 || !st.touched) {
         st.touched = true;
-        toast('Chạm xe rồi! Giữ yên lại từ đầu...', 'You touched a scooter — hold from scratch...', '#ff4d6d');
+        toast('Chạm xe rồi! Giữ yên lại từ đầu...', 'You touched a scooter — hold from scratch...', '#ff4d6d', { corner: true });
       }
       st.hold = 0;
       return;

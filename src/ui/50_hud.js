@@ -143,6 +143,14 @@ export function createHUD(ctx) {
       '.sh-toast .vi{font-size:15px;font-weight:800}.sh-toast .en{font-size:11px;opacity:.8;margin-top:1px}',
       '.sh-toast.bye{opacity:0;transform:translateY(-14px)}',
       '@keyframes sh-toast-in{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}',
+      // item 14 (2026-12-22): corner stack (top-left) for police radio chatter
+      // and tight-space hints — small, left-aligned, quick fade.
+      '#sh-toasts-corner{position:absolute;top:196px;left:12px;display:flex;flex-direction:column;',
+      '  gap:5px;align-items:flex-start;width:min(320px,44vw)}',
+      '#sh-toasts-corner .sh-toast{text-align:left;padding:6px 12px;animation-name:sh-toast-in-l}',
+      '#sh-toasts-corner .sh-toast .vi{font-size:12.5px}#sh-toasts-corner .sh-toast .en{font-size:10px}',
+      '#sh-toasts-corner .sh-toast.bye{transform:translateX(-14px)}',
+      '@keyframes sh-toast-in-l{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}',
       '.sh-tr{position:absolute;top:12px;right:206px;display:flex;gap:6px}',
       '.sh-icbtn{pointer-events:auto;cursor:pointer;padding:7px 11px;font-size:13px;font-weight:800;color:#ffd166;',
       '  background:rgba(8,14,30,.72);border:1px solid rgba(255,209,102,.35);border-radius:9px}',
@@ -265,6 +273,9 @@ export function createHUD(ctx) {
 
     // toasts
     el.toasts = h('div', null, R); el.toasts.id = 'sh-toasts';
+    el.mission = mp;
+    // item 14 (2026-12-22): corner stack for police radio + tight-space hints
+    el.toastsCorner = h('div', null, R); el.toastsCorner.id = 'sh-toasts-corner';
 
     // death overlay (user 2026-12-09: death now exists)
     el.dead = h('div', null, R); el.dead.id = 'sh-dead';
@@ -770,6 +781,9 @@ export function createHUD(ctx) {
       }
     }
     // mission panel
+    // item 14 (2026-12-22): while a story mission runs, hide the free-roam
+    // board — the story's own bottom-left panel already carries the objective.
+    el.mission.style.display = storyActive() ? 'none' : '';
     const act = missions && missions.active;
     if (act) {
       const ld = act.data;
@@ -942,20 +956,45 @@ export function createHUD(ctx) {
   }
 
   // ---- toasts ----
-  function toast(vi, en, color) {
+  // item 14 (2026-12-22): toast discipline. During a story mission the center
+  // stack holds at most ONE short toast (a new one replaces the old); identical
+  // text never stacks (it refreshes in place); police radio chatter and
+  // tight-space hints pass {corner:true} and land in a small top-left stack.
+  function storyActive() {
+    try {
+      const s = ctx.story;
+      if (s && s.debug && typeof s.debug.info === 'function') {
+        const ph = s.debug.info().phase;
+        return ph === 'active' || ph === 'post';
+      }
+    } catch (e) { /* story addon absent */ }
+    return false;
+  }
+  function toast(vi, en, color, opts) {
     if (!mounted || !el.toasts) return;
-    const t = h('div', 'sh-toast', el.toasts);
-    h('div', 'vi', t, vi != null ? String(vi) : '');
+    vi = vi != null ? String(vi) : '';
+    const corner = !!(opts && opts.corner);
+    const box = corner ? el.toastsCorner : el.toasts;
+    if (!box) return;
+    for (let i = box.children.length - 1; i >= 0; i--) {
+      const c = box.children[i];
+      if (c && c.dataset && c.dataset.vi === vi) box.removeChild(c);
+    }
+    const t = h('div', 'sh-toast', box);
+    t.dataset.vi = vi;
+    h('div', 'vi', t, vi);
     if (en) h('div', 'en', t, String(en));
     if (color != null) {
       t.style.borderColor = hex(color);
       const viEl = t.firstChild;
       if (viEl) viEl.style.color = hex(color);
     }
-    const id1 = setTimeout(() => t.classList.add('bye'), 3200);
-    const id2 = setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, 3900);
+    const life = corner ? 2400 : 3200; // corner hints fade faster
+    const id1 = setTimeout(() => t.classList.add('bye'), life);
+    const id2 = setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, life + 700);
     toastTimer.push(id1, id2);
-    while (el.toasts.children.length > 4) el.toasts.removeChild(el.toasts.firstChild);
+    const cap = corner ? 2 : (storyActive() ? 1 : 4);
+    while (box.children.length > cap) box.removeChild(box.firstChild);
   }
 
   // ---- language / pause / title / visibility ----
