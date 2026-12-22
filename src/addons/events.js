@@ -177,7 +177,8 @@ export function create(ctx) {
   let lastAttack = 0;
 
   const missionBusy = () => !!(ctx.missions && ctx.missions.active) ||
-    !!(ctx.race && ctx.race.state && ctx.race.state.phase && ctx.race.state.phase !== 'idle');
+    !!(ctx.race && ctx.race.state && ctx.race.state.phase && ctx.race.state.phase !== 'idle') ||
+    !!(ctx.story && ctx.story.busy && ctx.story.busy());   // nhiệm vụ truyện cũng "busy" — header ở trên đã nói vậy
   const busy = () => missionBusy() || ps.dead;
 
   function end(result, msgVi, msgEn) {

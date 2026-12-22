@@ -1563,7 +1563,9 @@ export function create(ctx) {
     },
   };
 
-  const api = { key, start, update, frame, debug, nearGiver: () => nearGiverNow };
+  // busy(): cho events.js biết đang giữa nhiệm vụ truyện — sự kiện đường phố
+  // (xe chết máy chắn lộ trình...) tự hủy, không làm kẹt người lái.
+  const api = { key, start, update, frame, debug, nearGiver: () => nearGiverNow, busy: () => phase === 'active' || phase === 'talk' };
   ctx.story = api;
   return api;
 }
