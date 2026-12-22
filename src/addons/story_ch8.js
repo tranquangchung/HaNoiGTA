@@ -60,8 +60,9 @@ function baldNpc(K) {
   const T = K.THREE;
   const g = new T.Group();
   const skin = new T.MeshLambertMaterial({ color: (K.KIT && K.KIT.skin) || 0xe8b48c });
-  const head = new T.Mesh(new T.SphereGeometry(0.26, 12, 10), skin);
-  head.position.set(0, 1.62, 0); g.add(head);
+  // Đầu hói nhưng không được to hơn thân: tỉ lệ đầu/thân ~0.75 như makeNpc của khung.
+  const head = new T.Mesh(new T.SphereGeometry(0.16, 12, 10), skin);
+  head.position.set(0, 1.56, 0); g.add(head);
   const torso = new T.Mesh(new T.BoxGeometry(0.42, 0.6, 0.26), new T.MeshLambertMaterial({ color: 0x3ad5a0 }));
   torso.position.set(0, 1.1, 0); g.add(torso);
   const legs = new T.Mesh(new T.BoxGeometry(0.3, 0.8, 0.24), new T.MeshLambertMaterial({ color: 0x33507a }));
