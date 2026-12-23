@@ -155,6 +155,7 @@ export function create(ctx) {
     m.computeBoundingSphere();
     m.receiveShadow = true; m.castShadow = false;
     m.userData.cast = cast; m.userData.full = list.length;
+    m.userData.thin = { k: 330, low: 0.4, lodR: 70 };   // 39_trim.js: one batch, simpler far shape
     m.name = 'roof' + suffix;
     group.add(m); meshes.push(m);
   }
@@ -189,8 +190,10 @@ export function create(ctx) {
   function applyTier(t) {
     lastTier = t;
     const frac = t === 0 ? 0.4 : t === 1 ? 0.75 : 1;
+    for (const m of meshes) m.userData.keep = frac;
     for (const m of meshes) {
-      m.count = Math.max(1, Math.round(m.userData.full * frac));
+      m.userData.keep = frac;
+      if (!(ctx.trim && ctx.trim.refresh(m))) m.count = Math.max(1, Math.round(m.userData.full * frac));
       m.castShadow = t === 2 && m.userData.cast;
     }
     if (ctx.renderer && ctx.renderer.shadowMap) ctx.renderer.shadowMap.needsUpdate = true;

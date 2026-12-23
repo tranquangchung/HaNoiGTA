@@ -16,6 +16,7 @@
 // carts, stool+table clusters, tree trunks, lamp poles) get static AABB
 // colliders registered ONCE at start() in city.colliders (no per-frame cost);
 // see buildPropColliders() for the passability / crowd-route rules.
+import { createTrim, decimate } from '../world/39_trim.js';
 import { mulberry32, LAYOUT } from '../core/00_const.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -181,7 +182,7 @@ export function create(ctx) {
   const _ax = new THREE.Vector3(1, 0, 0), _d = new THREE.Vector3();
   function layer(name, geo, mat, o = {}) {
     const L = { name, geo, mat, radius: o.radius || 120, color: !!o.color, uv: !!o.uv, points: !!o.points,
-      cast: !!o.cast, mirror: !!o.mirror, nightOnly: !!o.nightOnly, ground: !!o.ground, dens: o.dens || 1,
+      cast: !!o.cast, low: o.low || 0, lowR: o.lowR || 40, mirror: !!o.mirror, nightOnly: !!o.nightOnly, ground: !!o.ground, dens: o.dens || 1,
       m: [], c: [], u: [], k: [], r: [], mesh: null, n: 0, vis: 0 };
     layers.push(L);
     return L;
@@ -279,6 +280,16 @@ export function create(ctx) {
     if (!L.mirror) L.mesh.layers.set(PROP_LAYER);
     L.mesh.visible = false;
     group.add(L.mesh);
+    // far half of the layer: same material, a low-polygon copy of the prop
+    if (L.low) {
+      const F = L.far = new THREE.InstancedMesh(decimate(L.geo, L.low), L.mat, cap);
+      F.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (L.C) { F.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); F.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+      F.count = 0; F.visible = false; F.castShadow = L.cast; F.receiveShadow = true;
+      F.boundingSphere = L.sphere; F.name = L.mesh.name + '_far';
+      F.userData.noCast = !L.cast; F.layers.mask = L.mesh.layers.mask;
+      group.add(F);
+    }
   }
   function repack(L, px, pz, dens) {
     const rc = Math.ceil(L.radius / CS) + 1;
@@ -286,7 +297,8 @@ export function create(ctx) {
     const lim = (L.radius + CS * 0.75) * (L.radius + CS * 0.75);
     const st = L.stride, D = L.dst.array, M = L.M, R = L.R, dd = dens * L.dens;
     const DC = L.dstC ? L.dstC.array : null, DU = L.dstU ? L.dstU.array : null;
-    let n = 0;
+    const F = L.far, FD = F ? F.instanceMatrix.array : null, FC = F && DC ? F.instanceColor.array : null, r2 = L.lowR * L.lowR;
+    let n = 0, nf = 0;
     for (let cz = ccz - rc; cz <= ccz + rc; cz++) {
       if (cz < 0 || cz >= NCZ) continue;
       for (let cx = ccx - rc; cx <= ccx + rc; cx++) {
@@ -297,6 +309,13 @@ export function create(ctx) {
         for (let i = L.start[c], e = L.start[c + 1]; i < e; i++) {
           if (R[i] >= dd) continue;
           const so = i * st, d = n * st;
+          if (F && (M[so + 12] - px) ** 2 + (M[so + 14] - pz) ** 2 > r2) {
+            const fd = nf * 16;
+            for (let q = 0; q < 16; q++) FD[fd + q] = M[so + q];
+            if (FC) { FC[nf * 3] = L.C[i * 3]; FC[nf * 3 + 1] = L.C[i * 3 + 1]; FC[nf * 3 + 2] = L.C[i * 3 + 2]; }
+            nf++;
+            continue;
+          }
           for (let q = 0; q < st; q++) D[d + q] = M[so + q];
           if (DC) { DC[n * 3] = L.C[i * 3]; DC[n * 3 + 1] = L.C[i * 3 + 1]; DC[n * 3 + 2] = L.C[i * 3 + 2]; }
           if (DU) { const u = i * 4, v = n * 4; DU[v] = L.U[u]; DU[v + 1] = L.U[u + 1]; DU[v + 2] = L.U[u + 2]; DU[v + 3] = L.U[u + 3]; }
@@ -304,7 +323,12 @@ export function create(ctx) {
         }
       }
     }
-    L.vis = n;
+    L.vis = n + nf; L.nNear = n; L.nFar = nf;
+    if (nf > 0) {
+      F.instanceMatrix.clearUpdateRanges(); F.instanceMatrix.addUpdateRange(0, nf * 16); F.instanceMatrix.needsUpdate = true;
+      if (FC) { F.instanceColor.clearUpdateRanges(); F.instanceColor.addUpdateRange(0, nf * 3); F.instanceColor.needsUpdate = true; }
+    }
+    if (F) F.count = nf;
     if (n > 0) {
       L.dst.clearUpdateRanges(); L.dst.addUpdateRange(0, n * st); L.dst.needsUpdate = true;
       if (L.dstC) { L.dstC.clearUpdateRanges(); L.dstC.addUpdateRange(0, n * 3); L.dstC.needsUpdate = true; }
@@ -594,7 +618,7 @@ export function create(ctx) {
 
   // ===================== layers =====================
   const L_cable = layer('cable', cableGeo, matCable, { radius: 150 });
-  const L_knot = layer('knot', knotGeo, matV, { radius: 130 });
+  const L_knot = layer('knot', knotGeo, matV, { radius: 130, low: 0.17, lowR: 34 });
   // parked scooters are the single heaviest dressing layer (~208k tris at the
   // perf.py probe point, 537 inst x 388): under lowfx the rank threshold drops
   // to 0.5*0.32=0.16, keeping ~1/5 of the rows (the kerb rows at rankBase 0.2
@@ -602,18 +626,18 @@ export function create(ctx) {
   // rank, so both layers clear the same threshold together — a helmet never
   // outlives its bike.
   const BIKE_DENS = ctx.lowfx ? 0.32 : 1;
-  const L_bike = layer('scooter', scooterGeo, matV, { radius: 140, color: true, ground: true, dens: BIKE_DENS });
+  const L_bike = layer('scooter', scooterGeo, matV, { radius: 140, color: true, ground: true, dens: BIKE_DENS, low: 0.19, lowR: 36 });
   const L_helm = layer('helmet', helmetGeo, matPlastic, { radius: 80, color: true, dens: BIKE_DENS });
   const L_stool = layer('stool', stoolGeo, matPlastic, { radius: 100, color: true, ground: true });
   const L_table = layer('table', tableGeo, matPlastic, { radius: 100, color: true, ground: true });
-  const L_qg = layer('quanggánh', qgGeo, matV, { radius: 110, ground: true });
+  const L_qg = layer('quanggánh', qgGeo, matV, { radius: 110, ground: true, low: 0.1, lowR: 36 });
   const L_cart = layer('cart', cartGeo, matV, { radius: 130, color: true, ground: true });
-  const L_plant = layer('plant', plantGeo, matV, { radius: 90, color: true, ground: true });
-  const L_ac = layer('ac', acGeo, matV, { radius: 120, dens: ctx.lowfx ? 0.5 : 1 });
-  const L_laundry = layer('laundry', laundryGeo, matV, { radius: 110, color: true });
+  const L_plant = layer('plant', plantGeo, matV, { radius: 90, color: true, ground: true, low: 0.1, lowR: 36 });
+  const L_ac = layer('ac', acGeo, matV, { radius: 120, dens: ctx.lowfx ? 0.5 : 1, low: 0.16, lowR: 40 });
+  const L_laundry = layer('laundry', laundryGeo, matV, { radius: 110, color: true, low: 0.14, lowR: 40 });
   const L_shut = layer('shutter', shutterGeo, matShutter, { radius: 120, color: true });
   const L_sign = layer('sign', signGeo, matSign, { radius: 180, uv: true });
-  const L_tree = layer('tree', treeGeo, matV, { radius: 330, color: true, cast: true, ground: true });
+  const L_tree = layer('tree', treeGeo, matV, { radius: 330, color: true, cast: true, ground: true, low: 0.95, lowR: 75 });
   const L_lamp = layer('lamp', lampPoleGeo, matV, { radius: 330, ground: true });
   const L_head = layer('lamphead', lampHeadGeo, matLampHead, { radius: 330 });
   const L_glow = layer('glow', new THREE.BufferGeometry(), matGlow, { radius: 480, mirror: true, points: true, nightOnly: true });
@@ -1146,6 +1170,7 @@ export function create(ctx) {
     if (ctx.lowfx) d = Math.min(d, 0.5);
     return d;
   }
+  const trim = ctx.trim = createTrim(ctx);   // distance trimming for the whole scene, driven from frame()
   let lastCX = -1e9, lastCZ = -1e9, lastDens = -1, enabled = true, dens = densityNow();
   let lastNight = -1;
   function refresh(force) {
@@ -1158,14 +1183,18 @@ export function create(ctx) {
   }
   function applyVis() {
     const nk = ctx.night || 0;
-    for (const L of layers) L.mesh.visible = enabled && L.vis > 0 && (!L.nightOnly || nk > 0.03);
+    for (const L of layers) {
+      L.mesh.visible = enabled && L.nNear > 0 && (!L.nightOnly || nk > 0.03);
+      if (L.far) L.far.visible = enabled && L.nFar > 0;
+    }
   }
 
   return {
     id: 'dressing',
     help: [],
     start() { buildPropColliders(); refresh(true); },
-    frame() {
+    frame(dt) {
+      trim.frame(dt);
       dens = densityNow();   // two compares; a preset change applies on the next frame
       refresh(false);
       const nk = ctx.night || 0;
@@ -1190,7 +1219,7 @@ export function create(ctx) {
       for (const L of layers) o[L.name] = [L.total, L.vis];
       return o;
     },
-    drawLayers() { return layers.filter((L) => L.mesh.visible).length; },
+    drawLayers() { return layers.filter((L) => L.vis > 0 && (L.mesh.visible || (L.far && L.far.visible))).length; },
     groundPoints() {
       const out = [];
       for (let i = 0; i < groundLog.length; i += 4)
