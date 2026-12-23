@@ -19,14 +19,15 @@ awk -v c="${calls:-9999}" -v t="${tris:-99}" 'BEGIN{exit !(c<=450 && t<=2.0)}' |
 # Side checks run next to chaos.py: worst draw calls over 9 places x 4 directions
 # (perf.py only sees the spawn view), passengers boarding, busted screen, HUD layout.
 for i in 0 1 2; do (PART=$i/3 OUT=$O/views timeout 200 python3 tools/studio/play.py tools/studio/views.py > "$O/views$i.log" 2>&1) & done
-(OUT=$O/pax timeout 280 python3 tools/studio/play.py tools/studio/pax.py > "$O/pax.log" 2>&1) &
+for i in ab 0/5 1/5 2/5 3/5 4/5; do (PAX_PART=$i OUT=$O/pax timeout 300 python3 tools/studio/play.py tools/studio/pax.py > "$O/pax-${i%/*}.log" 2>&1) & done
 (SIZE=1280,660 OUT=$O/bust timeout 200 python3 tools/studio/play.py tools/studio/bust58_test.py > "$O/bust.log" 2>&1) &
 (SIZE=1280,660 OUT=$O/hud timeout 200 python3 tools/studio/play.py tools/studio/hud57_test.py > "$O/hud.log" 2>&1) &
 if [ -f tools/studio/chaos.py ]; then OUT=$O/chaos timeout 280 python3 tools/studio/play.py tools/studio/chaos.py > "$O/chaos.log" 2>&1; grep -qE 'FAIL|Traceback|JSERR' "$O/chaos.log" && { note "FAIL chaos: $(grep -m2 FAIL "$O/chaos.log" | tr '\n' ' ')"; bad=1; }; else note "FAIL chaos.py missing"; bad=1; fi
 wait
 nv=$(cat "$O"/views?.log | grep -c '^VIEW'); wv=$(grep -h '^VIEW' "$O"/views?.log | grep -oE '[0-9]+/[0-9.]+\(' | cut -d/ -f1 | sort -n | tail -1)
 [ "$nv" = 9 ] && [ "${wv:-9999}" -le 900 ] || { note "FAIL views places=$nv/9 worst=$wv calls (budget 900)"; bad=1; }
-grep -q '^PASS pax' "$O/pax.log" || { note "FAIL pax $(grep -m1 BAD "$O/pax.log" | cut -c1-160)"; bad=1; }
+np=$(grep -l '^PASS pax' "$O"/pax-*.log | wc -l); nc=$(cat "$O"/pax-*.log | grep -c '^C ')
+[ "$np" = 6 ] && [ "$nc" = 9 ] || { note "FAIL pax parts=$np/6 missions=$nc/9 $(grep -hm1 BAD "$O"/pax-*.log | cut -c1-160)"; bad=1; }
 grep -q '== bust58: 33/33 PASS' "$O/bust.log" || { note "FAIL bust58"; bad=1; }
 grep -q '== hud57: 49/49 PASS' "$O/hud.log" || { note "FAIL hud57"; bad=1; }
 # LOI #62 (USER 22/12): WALL follows each mission's sim budget (params.time =
