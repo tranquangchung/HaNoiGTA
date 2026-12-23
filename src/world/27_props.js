@@ -164,7 +164,8 @@ export function buildProps(THREE, city, opts = {}) {
   group.add(noCast(lanMesh));
 
   // ================= street-lamp heads + additive night glow =================
-  const poles = (city && city.lightsPoles) || [];
+  // a lamp head needs a pole under it: power poles only (dressing.js brings its own lamps)
+  const poles = ((city && city.lightsPoles) || []).filter((p) => p.wp);
   const headGeo = new THREE.BoxGeometry(0.36, 0.15, 0.36);
   const headMat = new THREE.MeshStandardMaterial({
     color: 0x8a8f96, emissive: 0xffd9a0, emissiveIntensity: 0.4, roughness: 0.4, metalness: 0.4,

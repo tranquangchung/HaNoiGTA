@@ -196,9 +196,10 @@ export function create(ctx) {
     const sign = makeLabel(512, 128);
     drawLabel(sign, d.vi, null, null, '#' + d.color.toString(16).padStart(6, '0'));
     const sm = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65),
-      new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true, side: THREE.DoubleSide }));
+      new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true }));
     sm.position.set(0, 2.75, 1.16);
     g.add(sm);
+    const back = sm.clone(); back.rotation.y = Math.PI; back.position.z -= 0.02; g.add(back);   // readable from behind
     // vendor (baked static pose: one draw call, no mixer)
     if (lib && lib.bake) {
       try {

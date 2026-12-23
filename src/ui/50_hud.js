@@ -417,6 +417,11 @@ export function createHUD(ctx) {
     el.pTitle = h('h2', null, card, 'TẠM DỪNG');
     el.pResume = h('button', 'sh-btn primary', card, 'Tiếp tục');
     el.pRestart = h('button', 'sh-btn', card, 'Chơi lại nhiệm vụ');
+    el.pQuit = h('button', 'sh-btn', card, 'Bỏ nhiệm vụ đang làm');
+    el.pQuit.addEventListener('click', () => {
+      pause(false); if (ctx.setPaused) ctx.setPaused(false);
+      if (ctx.story && ctx.story.giveUp) ctx.story.giveUp();
+    });
     const rowL = h('div', 'sh-row', card);
     el.pLangVi = h('button', 'sh-btn', rowL, 'Tiếng Việt');
     el.pLangEn = h('button', 'sh-btn', rowL, 'English');
@@ -776,7 +781,8 @@ export function createHUD(ctx) {
     g.strokeRect(1, 1, S - 2, S - 2);
   }
 
-  // ---- speedometer ----
+  // ---- speedometer (only while riding) ----
+  let spdOn = true;
   function drawSpeedo(ps) {
     const cv = el.spd;
     if (!cv) return;
@@ -985,7 +991,9 @@ export function createHUD(ctx) {
     updateFeedBoard();
     dockStoryPanel();
     // speedo + minimap (minimap at ~30 fps is plenty)
-    drawSpeedo(ps);
+    const ride = !(ps && ps.onFoot);
+    if (ride !== spdOn) { spdOn = ride; el.spd.parentNode.style.visibility = ride ? '' : 'hidden'; }
+    if (ride) drawSpeedo(ps);
     mapTick++;
     if (mapTick % 2 === 0) drawMinimap(ps, missions);
   }
@@ -1217,10 +1225,12 @@ export function createHUD(ctx) {
     return false;
   }
   const fmtFeedLikes = (n) => (n >= 1000 ? '+' + (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : '+' + n);
+  let folShown = 0;
   function feedFolText(posts) {
     const f = ctx.feed;
     let n = 1200;
     for (const p of posts) n += f.likes(p);
+    n = folShown = Math.max(folShown, n);       // old posts drop off the board, followers stay
     return n.toLocaleString('vi-VN') + ' người theo dõi';
   }
   function feedRender() {
@@ -1322,6 +1332,11 @@ export function createHUD(ctx) {
   function pause(open) {
     if (!el.pauseOv) return;
     el.pauseOv.style.display = open ? 'flex' : 'none';
+    if (open && el.pQuit) {
+      el.pQuit.textContent = lang === 'en' ? 'Give up this mission' : 'Bỏ nhiệm vụ đang làm';
+      el.pQuit.style.display = ctx.story && ctx.story.isActive && ctx.story.isActive() ? '' : 'none';
+      el.pRestart.style.display = ctx.missions && ctx.missions.active ? '' : 'none';
+    }
     if (open) savePrefs();
   }
   function showTitle(onStart) {

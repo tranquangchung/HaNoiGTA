@@ -190,6 +190,13 @@ function retargetSwing(THREE, ualScene, ourScene, srcClip, revMap) {
       else w.copy(o.quaternion);
     }
   }
+  // The idle clip is a wide fighting stance that reads as a frozen stride: draw
+  // the legs most of the way back to the straight rest pose.
+  if (srcClip.name === 'Idle_Loop') for (const o of outNodes) {
+    if (!/^(UpperLeg|LowerLeg|Foot)/.test(o.name)) continue;
+    const arr = outVals.get(o);
+    for (let i = 0; i < arr.length; i += 4) qt.fromArray(arr, i).slerp(o.quaternion, 0.8).toArray(arr, i);
+  }
   const tracks = [];
   for (const o of outNodes) {
     tracks.push(new THREE.QuaternionKeyframeTrack(

@@ -136,6 +136,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     const stride = Math.max(1, Math.ceil(js.length / 48));
     for (let i = 0; i < js.length; i += stride) poles.push({ x: nodes[js[i]].x, z: nodes[js[i]].z });
   }
+  if (poles.some((p) => p.sig)) poles = poles.filter((p) => !p.lampOnly);
   const P = poles.length;
   // where the heads stand: every corner of the junction (pole.sig, set by the
   // city), or the pole itself. All heads of one pole show the same phase.
@@ -390,15 +391,71 @@ export function buildTraffic(THREE, city, opts = {}) {
   for (let i = 0; i < N_CYCLO; i++) cyclos.push(spawn('cyclo'));
 
   // ---- pedestrians ----
+  // They keep to the pavement: along one side of a street to its corner, then
+  // over to the next street. (They used to walk in a straight line across town,
+  // through houses and down the middle of the road.)
+  const offRoad = city && city.offRoad;
+  const rows = E.map(() => [null, null]);
+  function kerbRow(i, s) {              // both ends of the pavement on side s of edge i
+    if (rows[i][s]) return rows[i][s];
+    const e = E[i], sg = s ? 1 : -1, P = (t, o) => [e.ax + e.ux * t - e.uz * o * sg, e.az + e.uz * t + e.ux * o * sg];
+    let o = e.w / 2 + 1.2;
+    if (offRoad) for (o = 2; o < 14 && offRoad(...P(e.len / 2, o)) < 0.9; o += 0.4);
+    const end = (from, dir) => {
+      let t = from;
+      if (offRoad) for (let k = 0; k < 40 && Math.abs(t - from) < e.len / 2 - 1 && offRoad(...P(t, o)) < 0.8; k++) t += dir * 0.5;
+      return P(t, o);
+    };
+    return (rows[i][s] = [end(0, 1), end(e.len, -1)]);
+  }
+  const walkable = E.map((e) => e.len > 12 && !(Math.abs(e.ax - LAYOUT.trainSt.x) < 14 && e.az > -990 && e.az < -690));
+  const walkE = E.map((e, i) => i).filter((i) => walkable[i]);
+  function nextTarget(p) {
+    if (p.lost) {                         // ran off somewhere: back to the nearest street
+      p.lost = false;
+      let bd = 1e18;
+      for (const i of walkE) {
+        const e = E[i], t = clamp((p.x - e.ax) * e.ux + (p.z - e.az) * e.uz, 0, e.len);
+        const dx = e.ax + e.ux * t - p.x, dz = e.az + e.uz * t - p.z, d = dx * dx + dz * dz;
+        if (d < bd) { bd = d; p.e = i; p.s = dx * e.uz - dz * e.ux > 0 ? 1 : 0; }
+      }
+      p.end = rng() < 0.5 ? 0 : 1;
+    } else if (p.hop) p.hop = false;      // over the crossing: now down this street
+    else {
+      const node = p.end ? E[p.e].b : E[p.e].a, A = adj[node];
+      let i = p.e;
+      for (let k = 0; k < 6; k++) { const c = A[(rng() * A.length) | 0]; if (walkable[c] && (c !== p.e || k > 3)) { i = c; break; } }
+      const from = E[i].a === node ? 0 : 1;
+      if (i === p.e) p.end = 1 - from;    // dead end: back again
+      else {
+        let bs = 0, bd = 1e18;            // the nearer pavement of the new street
+        for (let s = 0; s < 2; s++) { const q = kerbRow(i, s)[from], d = (q[0] - p.x) ** 2 + (q[1] - p.z) ** 2; if (d < bd) { bd = d; bs = s; } }
+        if (rng() < 0.35) bs = 1 - bs;
+        p.e = i; p.s = bs; p.end = 1 - from; p.hop = true;
+        const q = kerbRow(i, bs)[from];
+        p.tx = q[0]; p.tz = q[1];
+        return;
+      }
+    }
+    const q = kerbRow(p.e, p.s)[p.end];
+    p.tx = q[0]; p.tz = q[1];
+  }
   const peds = [];
   for (let i = 0; i < N_PED; i++) {
     const p0 = ptPool[(rng() * ptPool.length) | 0];
     const t0 = ptPool[(rng() * ptPool.length) | 0];
     peds.push({
+      e: 0, s: 0, end: 0, hop: false, lost: true, mv: 0, rig: false,
       x: p0.x + (rng() - 0.5) * 10, z: p0.z + (rng() - 0.5) * 10,
       tx: t0.x, tz: t0.z, speed: 0.8 + rng() * 0.9, wait: rng() * 2,
       phase: rng() * TAU, h: rng() * TAU,
     });
+  }
+
+  if (walkE.length) for (const p of peds) {      // start somewhere along a pavement
+    nextTarget(p);
+    const r = kerbRow(p.e, p.s), t = rng();
+    p.x = r[0][0] + (r[1][0] - r[0][0]) * t; p.z = r[0][1] + (r[1][1] - r[0][1]) * t;
   }
 
   // ---- street vendors (static) ----
@@ -609,8 +666,9 @@ export function buildTraffic(THREE, city, opts = {}) {
       localOff(ix, iz, ih, 0, 0, -0.62);
       setInst(scWheels, n * 2 + 1, _lo[0], 0.3, _lo[2], ih);
       setInst(scBody, n, ix, 0, iz, ih); setC(scBody, n, i);
-      setInst(scTorso, n, ix, 0, iz, ih); setC(scTorso, n, i);
-      setInst(scHead, n, ix, 0, iz, ih); setC(scHead, n, i);
+      const ty = v.rig ? -60 : 0;               // a real figure rides this one (33_crowd.js)
+      setInst(scTorso, n, ix, ty, iz, ih); setC(scTorso, n, i);
+      setInst(scHead, n, ix, ty, iz, ih); setC(scHead, n, i);
       localOff(ix, iz, ih, 0, 0, 0.55);
       setInst(scLight, n, _lo[0], 0.74, _lo[2], ih);
       if (v.cargo === 1) {
@@ -637,8 +695,8 @@ export function buildTraffic(THREE, city, opts = {}) {
       let ix = v.x, iz = v.z, ih = v.h;
       if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, v.h, A); }
       localOff(ix, iz, ih, 0, 0, -0.35);
-      setInst(scTorso, n + nr, _lo[0], 0, _lo[2], ih); setC(scTorso, n + nr, N_SCOOT + v.r2Idx);
-      setInst(scHead, n + nr, _lo[0], 0, _lo[2], ih); setC(scHead, n + nr, N_SCOOT + v.r2Idx);
+      setInst(scTorso, n + nr, _lo[0], v.rig2 ? -60 : 0, _lo[2], ih); setC(scTorso, n + nr, N_SCOOT + v.r2Idx);
+      setInst(scHead, n + nr, _lo[0], v.rig2 ? -60 : 0, _lo[2], ih); setC(scHead, n + nr, N_SCOOT + v.r2Idx);
       nr++;
     }
     for (let i = 0; i < cars.length; i++) {
@@ -782,7 +840,8 @@ export function buildTraffic(THREE, city, opts = {}) {
       const p = peds[i];
       if (p.down > 0) {                       // knocked down (punched/kicked):
         p.down -= dt;                         // sink below kerb, lie still
-        const sy = p.down > 0 ? -0.72 : 0;
+        p.mv = 0;
+        const sy = p.rig ? -60 : p.down > 0 ? -0.72 : 0;
         if (isNearP(p.x, p.z)) {
           setInst(pedBody, pn, p.x, sy, p.z, p.h); setC(pedBody, pn, i);
           setInst(pedHead, pn, p.x, sy, p.z, p.h); setC(pedHead, pn, i);
@@ -791,14 +850,14 @@ export function buildTraffic(THREE, city, opts = {}) {
         continue;
       }
       let moving = false;
-      if (p.wait > 0) p.wait -= dt;
+      if (p.lost && !(p.flee > 0) && walkE.length) nextTarget(p);
+      if (p.wait > 0 && !(p.flee > 0)) p.wait -= dt;
       else {
         const dx = p.tx - p.x, dz = p.tz - p.z;
         const d = Math.hypot(dx, dz);
         if (d < 0.8) {
-          p.wait = 0.8 + rng() * 3.2;
-          const np = ptPool[(rng() * ptPool.length) | 0];
-          p.tx = np.x; p.tz = np.z;
+          if (!p.hop) p.wait = 0.8 + rng() * 3.2;
+          nextTarget(p);
         } else {
           let sp = p.speed * (p.flee > 0 ? 2.6 : 1);   // a punched ped BOLTS
           if (p.flee > 0) p.flee -= dt;
@@ -808,10 +867,11 @@ export function buildTraffic(THREE, city, opts = {}) {
           if (Math.abs(p.x - LAYOUT.trainSt.x) < 6 && p.z > -985 && p.z < -695) sp *= 2.5;
           p.x += dx / d * sp * dt; p.z += dz / d * sp * dt;
           p.h = angLerp(p.h, Math.atan2(dx, dz), clamp(dt * 6, 0, 1));
-          moving = true;
+          moving = true; p.mv = sp;
         }
       }
-      const bob = moving ? Math.sin(simT * 7 + p.phase) * 0.03 : 0;
+      if (!moving) p.mv = 0;
+      const bob = p.rig ? -60 : moving ? Math.sin(simT * 7 + p.phase) * 0.03 : 0;   // rig: drawn by 33_crowd.js
       if (isNearP(p.x, p.z)) {
         setInst(pedBody, pn, p.x, bob, p.z, p.h); setC(pedBody, pn, i);
         setInst(pedHead, pn, p.x, bob, p.z, p.h); setC(pedHead, pn, i);
@@ -910,11 +970,31 @@ export function buildTraffic(THREE, city, opts = {}) {
     const dx = p.x - px, dz = p.z - pz;
     const d = Math.hypot(dx, dz) || 1;
     p.tx = p.x + (dx / d) * 30; p.tz = p.z + (dz / d) * 30;   // flee far away
-    p.flee = 4 + (power || 1);
+    p.flee = 4 + (power || 1); p.lost = true;
     return true;
   }
 
+  // on or beside the rails: the nearest street corner well away from them
+  function offRails(x, z) {
+    const gap = (px, pz) => {
+      let m = 1e9;
+      for (const d of trainDefs) {
+        const dx = d.x1 - d.x0, dz = d.z1 - d.z0, t = clamp(((px - d.x0) * dx + (pz - d.z0) * dz) / (d.len * d.len), 0, 1);
+        m = Math.min(m, Math.hypot(d.x0 + dx * t - px, d.z0 + dz * t - pz));
+      }
+      return m;
+    };
+    if (gap(x, z) > 9) return null;
+    let best = null, bd = 1e18;
+    for (const e of E) for (const i of [e.a, e.b]) {
+      const n = nodes[i], d2 = (n.x - x) ** 2 + (n.z - z) ** 2;
+      if (d2 < bd && gap(n.x, n.z) > 14) { bd = d2; best = n; }
+    }
+    return best && { x: best.x, z: best.z };
+  }
+
   return {
+    offRails, scooters,
     group, update, lightsAt, lightLeft, lightPair, trainState,
     // item 6: render-time matrix write with interpolation alpha. main.js
     // frame() calls this every rendered frame (including zero-step frames) so
@@ -942,7 +1022,7 @@ export function buildTraffic(THREE, city, opts = {}) {
         if (d < R) {
           const inv = 1 / (d || 1);   // same flee semantics as hitPed: far target + countdown
           p.tx = p.x + dx * inv * 30; p.tz = p.z + dz * inv * 30;
-          p.flee = 2.5 + (1 - d / R) * 1.5;   // 2.5 s far -> 4 s right next to the horn
+          p.lost = true; p.flee = 2.5 + (1 - d / R) * 1.5;   // 2.5 s far -> 4 s right next to the horn
           n++;
         }
       }

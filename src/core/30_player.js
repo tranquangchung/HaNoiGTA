@@ -939,6 +939,9 @@ export function createPlayer(THREE, city, opts) {
           const sh = typeof city.shoreNear === 'function' ? city.shoreNear(state.x, state.z) : null;
           if (sh) { state.x = sh.x; state.z = sh.z; shoreHit = true; }
         }
+        // killed on the railway: not back in front of the next train
+        const rail = !shoreHit && ctx && ctx.traffic && ctx.traffic.offRails ? ctx.traffic.offRails(state.x, state.z) : null;
+        if (rail) { state.x = rail.x; state.z = rail.z; shoreHit = true; }
         if (city && typeof city.groundY === 'function') state.y = city.groundY(state.x, state.z);
         // V1I r15 (DEATH_RIDE_SHORE_OVERWRITE): moving only the player is not enough
         // while riding. This branch `return`s before the ride sync further down
@@ -1216,6 +1219,11 @@ export function createPlayer(THREE, city, opts) {
       if (enterNow && !prevEnter) {
         const near = vehiclesNear(state.x, state.z, 2.5);
         if (near.length) attachVehicle(near[0]);
+        else {
+          const dr = ctx && ctx.addons && ctx.addons.find((a) => a.id === 'dressing');
+          if (dr && dr.nearScooter && dr.nearScooter(state.x, state.z, 2) && ctx.hud && ctx.hud.toast)
+            ctx.hud.toast('Xe này của người ta, khoá cổ rồi. Xe của bạn có chấm trên bản đồ.', 'Somebody else\'s bike, and it is locked. Your own ride is on the map.', '#ffb74d');
+        }
       }
       prevEnter = enterNow;
     } else {
@@ -1230,10 +1238,11 @@ export function createPlayer(THREE, city, opts) {
         if (apCmd) {
           // boost stays falsy here: the old literal had no boost key at all
           _cmd.throttle = apCmd.throttle; _cmd.steer = apCmd.steer;
-          _cmd.brake = apCmd.brake; _cmd.boost = false;
+          _cmd.brake = apCmd.brake; _cmd.boost = false; _cmd.hold = false;
         } else {
           _cmd.throttle = input.f ? 1 : 0;
           _cmd.brake = (input.b || input.brake) ? 1 : 0;
+          _cmd.hold = !!input.brake && !input.b;
           // heading+ = screen-LEFT (forward=(sin h,cos h), cam behind looks
           // +Z, screen-right = −X). So input.left must drive steer +1 — the
           // old mapping mirrored the wheel (user report 2026-12-09).

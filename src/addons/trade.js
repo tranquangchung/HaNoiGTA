@@ -309,7 +309,7 @@ export function create(ctx) {
   const armGeo = new THREE.BoxGeometry(0.08, 0.08, 2.3);
   const lanGeo = new THREE.SphereGeometry(0.3, 14, 10);
   const capGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.08, 10);
-  const boardGeo = new THREE.PlaneGeometry(1.6, 0.4);
+  const boardGeo = new THREE.BoxGeometry(1.6, 0.4, 0.02);
   const ringGeo = new THREE.RingGeometry(2.3, 2.7, 40);
   ringGeo.rotateX(-Math.PI / 2);
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b2420, roughness: 0.7, metalness: 0.3 });

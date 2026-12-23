@@ -1073,7 +1073,7 @@ export function create(ctx) {
     dlg = {
       lines: lines || [], i: 0, chars: 0, full: '',
       choices: opts.choices || null, onPick: opts.onPick || null,
-      after: opts.after || null, closable: !!opts.closable,
+      after: opts.after || null, cancel: opts.cancel || null, closable: !!opts.closable,
       wasPaused: !!(ctx.state && ctx.state.paused),
     };
     if (ctx.state) ctx.state.paused = true;
@@ -1115,13 +1115,14 @@ export function create(ctx) {
     dlgClose(true);
     if (pick) pick(c, i);
   }
-  function dlgClose(silent) {
+  function dlgClose(silent, esc) {
     if (!dlg) return;
     const d = dlg;
     dlg = null;
     if (el.dlg) el.dlg.style.display = 'none';
     if (ctx.state) ctx.state.paused = d.wasPaused;
     if (phase === 'talk') phase = cur ? 'active' : 'idle';
+    if (esc && d.cancel) { d.cancel(); return; }
     if (!silent && d.after) d.after();
   }
   function esc(s) {
@@ -1155,6 +1156,19 @@ export function create(ctx) {
     nearGiverNow = false;
     if (el.prompt) el.prompt.style.display = 'none';
   }
+  // spots snap to road nodes, the middle of a crossing: stand on the pavement beside it
+  function kerb(p) {
+    const c = ctx.city || {};
+    if (!p || typeof c.offRoad !== 'function' || c.offRoad(p.x, p.z) > 0.8) return p;
+    for (let r = 3; r <= 11; r += 0.5) for (let k = 0; k < 16; k++) {
+      const x = p.x + Math.cos((k + 0.5) * Math.PI / 8) * r, z = p.z + Math.sin((k + 0.5) * Math.PI / 8) * r;
+      if (c.offRoad(x, z) < 1.6 || (c.waterAt && c.waterAt(x, z))) continue;
+      const near = c.colliders && c.colliders.query ? c.colliders.query(x, z, 0.8) : null;
+      if (near && near.length) continue;
+      return Object.assign({}, p, { x, z });
+    }
+    return p;
+  }
   function ensureGiver() {
     const def = nextMission();
     // fix(v1-beacon): bo dieu kien '|| beacons.length' — truoc sua, khi phase !== 'idle'
@@ -1164,7 +1178,7 @@ export function create(ctx) {
     if (giverDef === def) return;
     removeGiver();
     giverDef = def;
-    giverSpot = resolveSpot(def.giver.spot);
+    giverSpot = kerb(resolveSpot(def.giver.spot));
     giverNpc = makeNpc(KIT.shirt[def.num % KIT.shirt.length], def.type === 'taxi_map');
     addProp(giverNpc, giverSpot.x, giverSpot.z);
     giverNpc.rotation.y = Math.atan2(px() - giverSpot.x, pz() - giverSpot.z);
@@ -1203,7 +1217,7 @@ export function create(ctx) {
     if (!giverDef) return;
     const def = giverDef;
     removeGiver();
-    openTalk(def.intro, { after: () => startMission(def) });
+    openTalk(def.intro, { after: () => startMission(def), cancel: () => {} });   // Esc = not now: the giver stays
   }
 
   // ---------------- tìm người phát việc (bug 2026-12-11: "không tìm thấy Cô Tư") ----
@@ -2436,7 +2450,7 @@ export function create(ctx) {
       // ton het P.time roi failMission(). Nuot Escape khi dang cho chon 1/2/3.
       if (c === 'Escape') {
         const mustPick = !!dlg.choices && dlg.choices.length > 0 && !dlg.closable;
-        if (!mustPick) dlgClose(false);
+        if (!mustPick) dlgClose(false, true);
         return true;
       }
       if (dlg.choices && el.dCh.style.display === 'flex' && DIGIT[c] != null) {
@@ -2623,7 +2637,8 @@ export function create(ctx) {
   // fuelsos, pursuit, feed) can stay quiet while a story mission runs.
   // busy(): cho events.js biết đang giữa nhiệm vụ truyện — sự kiện đường phố
   // (xe chết máy chắn lộ trình...) tự hủy, không làm kẹt người lái.
-  const api = { key, start, update, frame, debug, nearGiver: () => nearGiverNow, isActive: () => !!cur, busy: () => phase === 'active' || phase === 'talk' };
+  const api = { key, start, update, frame, debug, nearGiver: () => nearGiverNow, isActive: () => !!cur, busy: () => phase === 'active' || phase === 'talk',
+    giveUp() { if (phase === 'active') failMission(); } };
   ctx.story = api;
   // Q1C mục 5: hook native cho QA đọc trạng thái chuyện — bản đóng gói không
   // còn file src riêng để Fetch interception cần tìm, hook này chạy thẳng.

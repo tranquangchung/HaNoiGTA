@@ -12,7 +12,7 @@ async def run(g):
       const inRoad=(x,z)=>{let m=1e9,w=null;for(const e of E){const a=N[e.a],b=N[e.b],dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz;if(l<1)continue;
         const t=((x-a.x)*dx+(z-a.z)*dz)/l;if(t<0||t>1)continue;const d=Math.hypot(a.x+dx*t-x,a.z+dz*t-z)-half(e);if(d<m){m=d;w=e}}return [m,w]};
       const P=[];GH.scene.traverse(o=>{const m=/^LI\\.(wpole)/.exec(o.name);if(m&&o.isInstancedMesh){const a=o.instanceMatrix.array;for(let i=0;i<o.instanceMatrix.count;i++)P.push([m[1],a[i*16+12],a[i*16+14]])}});
-      for(const p of GH.city.lightsPoles){if(p.sig)for(const s of p.sig)P.push(['signal',s.x,s.z]);else P.push(['signal0',p.x,p.z])}
+      for(const p of GH.city.lightsPoles){if(p.lampOnly)continue;if(p.sig)for(const s of p.sig)P.push(['signal',s.x,s.z]);else P.push(['signal0',p.x,p.z])}
       for(const [k,x,z] of GH.addons.find(a=>a.id==='dressing').groundPoints())if(k==='lamp')P.push([k,x,z]);
       const out={};for(const [k,x,z] of P){const o=out[k]=out[k]||{n:0,bad:0,eg:[]},[d,e]=inRoad(x,z);o.n++;if(d<.15){o.bad++;if(o.eg.length<6)o.eg.push([+x.toFixed(1),+z.toFixed(1),+d.toFixed(2),e.kind,e.w])}}
       return JSON.stringify(out)})()"""))
