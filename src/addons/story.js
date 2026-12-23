@@ -376,7 +376,10 @@ export function create(ctx) {
     const tb = document.getElementById('sh-toasts');
     if (tb && tb.children.length) {
       const r = visRect(tb);
-      if (r && (!band || r.bottom > band.bottom)) band = r;   // chip park dưới toast
+      // union, không chọn "bottom lớn hơn": khi có toast thì chip park NGAY DƯỚI
+      // toast, chọn 1 ô sẽ bỏ sót khoảng giữa 2 ô — nhãn đè lên toast mà không né.
+      if (r) band = band ? { left: Math.min(band.left, r.left), right: Math.max(band.right, r.right),
+        top: Math.min(band.top, r.top), bottom: Math.max(band.bottom, r.bottom) } : r;
     }
     let ach = null;
     const ac = document.getElementById('ach');
