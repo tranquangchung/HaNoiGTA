@@ -126,8 +126,15 @@ async def run(g):
     ck('A0b feed board appears after boot', born)
     await frames(g)                        # story.frame reveals #st-panel (giver hint)
     await asyncio.sleep(.4)                # HUD self-tick docks it + renders the board
-    ids = await J(g, "(async()=>{const m=await import('/src/addons/story_data.js');const o=[];"
-                     "for(const c of m.CHAPTERS)for(const x of (c.missions||[]))o.push(x.id);return o;})()", 'IDS')
+    # GOPY (Q5) mục 5: bản đóng gói (GAME=url) không phục vụ /src — import module
+    # đó 404 => ids=None => 8 mục sau trượt. Liệt kê nhiệm vụ ngay trong trang bằng
+    # debug API (chạy giống nhau trên src lẫn bundle): load done=[] đọc next,
+    # accumulate, lặp tới khi hết nhiệm vụ. Không phụ thuộc cấu trúc module.
+    # ending:true trong từng lần load là bắt buộc: done đủ 50 mà thiếu cờ này thì
+    # story.frame bắn maybeEnding() (story.js:2418) — ending cinematic chiếm
+    # màn hình và ẩn bảng Phây, làm hỏng cả chạy sau đó (đo 23/12: 38/49).
+    ids = await J(g, "(()=>{const done=[];for(let i=0;i<80;i++){GH.story.debug.load({introSeen:true,ending:true,done:done.slice()});"
+                     "const nx=GH.story.debug.info().next;if(!nx||done.indexOf(nx)>=0)break;done.push(nx);}return done;})()", 'IDS')
     ck('A0 story mission list readable', isinstance(ids, list) and len(ids) >= 20,
        len(ids) if isinstance(ids, list) else ids)
 
