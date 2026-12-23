@@ -57,10 +57,24 @@ LEAKJS = """(()=>{let n=0;GH.scene.traverse(()=>n++);const ri=GH.renderer&&GH.re
   return JSON.stringify({objs:n,geo:ri?ri.memory.geometries:-1,tex:ri?ri.memory.textures:-1,
     prog:ri&&ri.programs?ri.programs.length:-1,dom:document.getElementsByTagName('*').length,
     addons:GH.addons.length,heap:(performance.memory&&performance.memory.usedJSHeapSize)||-1,ls:ls});})()"""
+# LOI #66 counter-test: clone N plain meshes sharing the first Mesh found in the
+# scene (constructor reuse => no new geometry/texture => only objs moves), parked
+# far below the map so nothing renders or despawns them. They persist for the
+# whole session: every mission sample stays >= +N over base and creep() must FAIL.
+PROOFJS = """((n)=>{let p=null;GH.scene.traverse(o=>{if(!p&&o.type==='Mesh'&&o.geometry&&o.material)p=o});
+  if(!p)return -1;for(let i=0;i<n;i++){const m=new p.constructor(p.geometry,p.material);
+  m.position.set(9000+i,-60,9000);GH.scene.add(m);}return n})(%d)"""
 T0 = time.time()
 ALL = []
 R = []          # (name, ok)
 LEAK = []       # (tag, metrics)
+# LOI #66 (quyết định 23/12): creep() tolerances — GIỮ NGUYÊN 120/300/300.
+# leak(win=True) tái dùng TOL['objs'] làm ngưỡng cửa sổ objs sau nhiệm vụ.
+TOL = {'objs': 120, 'geo': 300, 'tex': 300, 'prog': 60, 'dom': 80, 'ls': 40000}
+# Phép thử chứng minh LOI #66: CAM_PROOF_OBJS=N giữ lại N mesh vĩnh viễn sau
+# mỗi nhiệm vụ — creep() vẫn phải báo FAIL objs (cửa sổ min không lọc được
+# vật bền vững). Mặc định 0 = tắt.
+PROOF = int(os.environ.get('CAM_PROOF_OBJS', '0'))
 WON = ASSIST = 0
 
 def res(name, ok, note=''):
@@ -77,8 +91,38 @@ async def step(g, n=30): await g.js('for(let i=0;i<%d;i++)__step(1/60);1' % n)
 
 async def info(g): return json.loads(await g.js('JSON.stringify(GH.story.debug.info())'))
 
-async def leak(g, tag):
+async def leak(g, tag, win=False):
+    """One scene/GPU sample. win=True on post-mission samples (LOI #66): live
+    open-world traffic — a nail-scatterer job (scooter + driver rig, escapes at
+    JOB_TIME=75s), changing traffic/pedestrian density — moves objs by hundreds
+    of nodes and is NOT a leak. If the first sample is already within objs
+    tolerance of base it is recorded as-is (quiet world, nothing to exclude).
+    Otherwise the world keeps stepping — unpaused, story idle, so the game's own
+    event clocks run — in 0.5s chunks and the LOWEST-objs sample is recorded,
+    exiting as soon as it is within tolerance. The 360s cap bounds every event
+    clock: a fresh job can spawn at most cdT 22s + ambT 165s into the window and
+    lives JOB_TIME=75s; a stall biz lasts BIZ_TIME=45s; nail strips are pooled
+    (visibility-toggled, zero obj cost). Persistent growth is NOT filtered — it
+    never comes down within the cap, so creep() still fails on it (CAM_PROOF_OBJS
+    proves exactly that). creep()'s tolerances are untouched: the window only
+    decides WHICH sample is recorded. The OBJWIN line makes every windowed
+    sample greppable in the run log."""
     m = json.loads(await g.js(LEAKJS))
+    if win and LEAK:
+        b = LEAK[0][1].get('objs', -1)
+        if b > 0 and m['objs'] > b + TOL['objs']:
+            first, best, n = m['objs'], m, 0
+            while n < 720 and best['objs'] > b + TOL['objs']:
+                await step(g, 30)
+                n += 1
+                m2 = json.loads(await g.js(LEAKJS))
+                if m2['objs'] < best['objs']: best = m2
+            clean = best['objs'] <= b + TOL['objs']
+            print('OBJWIN %s objs %s→min %s qua %s mẫu 0.5s (%.0fs sim) — %s'
+                  % (tag, first, best['objs'], n + 1, (n + 1) * 0.5,
+                     'đã về trong dung sai' if clean else
+                     'VẪN CAO sau cap — ghi mức thấp nhất'), flush=True)
+            m = best
     LEAK.append((tag, m))
     return m
 
@@ -180,11 +224,12 @@ CLEAR = """(()=>{try{const d=[];for(let i=0;i<localStorage.length;i++){const k=l
   if(k&&k.indexOf('hanoi36')===0)d.push(k);}for(const k of d)localStorage.removeItem(k);}catch(e){}})()"""
 
 def creep():
-    """Memory/scene-object metrics must not increase over the campaign."""
+    """Memory/scene-object metrics must not increase over the campaign.
+    Post-mission objs samples are min-windowed by leak(win=True) (LOI #66) —
+    the tolerances and streak rules below are UNCHANGED per the 23/12 call."""
     bad = []
     base = LEAK[0][1]
-    tol = {'objs': 120, 'geo': 300, 'tex': 300, 'prog': 60, 'dom': 80, 'ls': 40000}
-    for k, t in tol.items():
+    for k, t in TOL.items():
         if base.get(k, -1) < 0: continue
         run, streak, worst = base[k], 0, 0
         for _, m in LEAK[1:]:
@@ -257,7 +302,10 @@ async def play_mid(g, mid):
     f = await settle(g, 30)                    # win dialog / phây / chapter card
     await unpause(g)
     await step(g, 20)
-    await leak(g, mid)
+    if PROOF > 0:
+        pr = await g.js(PROOFJS % PROOF)
+        print('PROOF +%s mesh bền vững trước leak(%s) [t+%ds]' % (pr, mid, time.time() - T0), flush=True)
+    await leak(g, mid, win=True)
     e = [l for l in g.logs[mark:] if l.startswith('EXC')]
     ok = f['phase'] in ('idle', 'card') and mid in f['done'] and not e
     res('%s %s' % (mid, how), ok, (note + ' | ' if note else '') + ('EXC: ' + e[0][:120] if e else '')
@@ -296,7 +344,7 @@ async def play_ending(g):
     await g.js("PILOT.hold('KeyW',true);for(let i=0;i<120;i++)__step(1/60);PILOT.hold('KeyW',false);void 0")
     p1 = json.loads(await g.js('JSON.stringify(PILOT.pos())'))
     moved = math.hypot(p1['x'] - p0['x'], p1['z'] - p0['z'])
-    await leak(g, 'after-ending')
+    await leak(g, 'after-ending', win=True)
     await snap(g, 'camp_end_99_freeroam')
     ok = (isinstance(fin, dict) and fin.get('done') and not fin.get('active')
           and not fin.get('skipped') and sv['ending'] is True
