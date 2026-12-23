@@ -143,7 +143,7 @@ export function create(ctx) {
     if (txt === hudText && col === hudCol) return;
     hudText = txt; hudCol = col;
     hud.style.display = txt ? 'block' : 'none';
-    if (txt) { hud.textContent = txt; hud.style.borderColor = col; hud.style.color = col; }
+    if (txt) { hud.textContent = txt; hud.style.borderColor = col; hud.style.color = col; parkChip(); }
   }
 
   const ps = () => (ctx.player && ctx.player.state) || null;
@@ -405,7 +405,7 @@ export function create(ctx) {
   // leaves a one-frame window, which a loaded machine stretches.
   let tbObs = null;
   function parkChip() {
-    if (!hud) return;
+    if (!hud || hud.style.display === 'none') return;   // hidden: no layout read per frame
     const tb = document.getElementById('sh-toasts');
     if (tb && !tbObs) {
       tbObs = new MutationObserver(parkChip);

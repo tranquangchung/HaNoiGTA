@@ -85,6 +85,7 @@ export function buildProps(THREE, city, opts = {}) {
     const mesh = new THREE.InstancedMesh(signGeo, signMats[v], list.length);
     list.forEach((p, i) => put(mesh, i, p[0], p[1], p[2], p[3]));
     mesh.instanceMatrix.needsUpdate = true;
+    mesh.userData.thin = { k: 420 };   // static: 39_trim.js batches and culls it
     group.add(noCast(mesh));
   });
 
@@ -133,6 +134,7 @@ export function buildProps(THREE, city, opts = {}) {
   const acMesh = new THREE.InstancedMesh(acGeo, acMat, acList.length);
   acList.forEach((p, i) => put(acMesh, i, p[0], p[1], p[2], p[3]));
   acMesh.instanceMatrix.needsUpdate = true;
+  acMesh.userData.thin = { k: 420 };
   group.add(noCast(acMesh));
 
   // ================= lanterns (visible by day, emissive at night) =================
