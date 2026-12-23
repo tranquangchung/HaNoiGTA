@@ -16,7 +16,19 @@ for h in 30 60 144; do grep -q "PASS spin" "$O/spin$h.log" || { note "FAIL spin 
 OUT=$O/perf timeout 90 python3 tools/studio/play.py tools/studio/perf.py > "$O/perf.log" 2>&1
 read -r calls tris < <(grep -m1 'pass full' "$O/perf.log" | sed -E 's/.* ([0-9]+) calls \/ ([0-9.]+)M.*/\1 \2/')
 awk -v c="${calls:-9999}" -v t="${tris:-99}" 'BEGIN{exit !(c<=450 && t<=2.0)}' || { note "FAIL perf calls=$calls tris=${tris}M (budget 450 / 2.0M)"; bad=1; }
+# Side checks run next to chaos.py: worst draw calls over 9 places x 4 directions
+# (perf.py only sees the spawn view), passengers boarding, busted screen, HUD layout.
+for i in 0 1 2; do (PART=$i/3 OUT=$O/views timeout 200 python3 tools/studio/play.py tools/studio/views.py > "$O/views$i.log" 2>&1) & done
+(OUT=$O/pax timeout 280 python3 tools/studio/play.py tools/studio/pax.py > "$O/pax.log" 2>&1) &
+(SIZE=1280,660 OUT=$O/bust timeout 200 python3 tools/studio/play.py tools/studio/bust58_test.py > "$O/bust.log" 2>&1) &
+(SIZE=1280,660 OUT=$O/hud timeout 200 python3 tools/studio/play.py tools/studio/hud57_test.py > "$O/hud.log" 2>&1) &
 if [ -f tools/studio/chaos.py ]; then OUT=$O/chaos timeout 280 python3 tools/studio/play.py tools/studio/chaos.py > "$O/chaos.log" 2>&1; grep -qE 'FAIL|Traceback|JSERR' "$O/chaos.log" && { note "FAIL chaos: $(grep -m2 FAIL "$O/chaos.log" | tr '\n' ' ')"; bad=1; }; else note "FAIL chaos.py missing"; bad=1; fi
+wait
+nv=$(cat "$O"/views?.log | grep -c '^VIEW'); wv=$(grep -h '^VIEW' "$O"/views?.log | grep -oE '[0-9]+/[0-9.]+\(' | cut -d/ -f1 | sort -n | tail -1)
+[ "$nv" = 9 ] && [ "${wv:-9999}" -le 900 ] || { note "FAIL views places=$nv/9 worst=$wv calls (budget 900)"; bad=1; }
+grep -q '^PASS pax' "$O/pax.log" || { note "FAIL pax $(grep -m1 BAD "$O/pax.log" | cut -c1-160)"; bad=1; }
+grep -q '== bust58: 33/33 PASS' "$O/bust.log" || { note "FAIL bust58"; bad=1; }
+grep -q '== hud57: 49/49 PASS' "$O/hud.log" || { note "FAIL hud57"; bad=1; }
 # LOI #62 (USER 22/12): WALL follows each mission's sim budget (params.time =
 # the game clock) instead of a fixed 150 s — the sim rate is proportional to
 # CPU, so under round load a 420-600 s clock mission cannot finish in 150 s of
@@ -75,4 +87,4 @@ if bash tools/release/build.sh "$O/dist" > "$O/build.log" 2>&1; then
 else
   note "FAIL build: $(tail -1 "$O/build.log")"; bad=1
 fi
-note "missions won $won/$n, perf calls=$calls tris=${tris}M"; [ $bad = 0 ] && note "ROUND CLEAN" || note "ROUND DIRTY"; exit $bad
+note "missions won $won/$n, perf calls=$calls tris=${tris}M, worst view $wv calls"; [ $bad = 0 ] && note "ROUND CLEAN" || note "ROUND DIRTY"; exit $bad

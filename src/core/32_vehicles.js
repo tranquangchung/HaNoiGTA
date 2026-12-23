@@ -530,15 +530,37 @@ export function createKnockables(THREE, city, opts) {
   const items = [];
   const FRUIT = [0xff8c42, 0xd23c3c, 0x8aff6a, 0xffd166, 0xc77dff, 0x38e1ff];
 
-  function cloneMats(root) {
-    const mats = [];
-    root.traverse((o) => {
-      if (o.isMesh && mats.indexOf(o.material) < 0) {
-        o.material = o.material.clone();
-        mats.push(o.material);
+  // perf/drawcalls: a stool was 5 meshes and a cart 11, each its own draw even
+  // when a few pixels tall. Bake every prop into ONE vertex-coloured mesh; the
+  // material stays per item because the topple fade animates its opacity.
+  function fuse(root) {
+    root.updateMatrixWorld(true);
+    const inv = new _T.Matrix4().copy(root.matrixWorld).invert();
+    const pos = [], nor = [], col = [], idx = [];
+    const v = new _T.Vector3(), mx = new _T.Matrix4(), nm = new _T.Matrix3();
+    let shadow = false;
+    for (const o of root.children.slice()) {
+      const g = o.geometry, P = g.attributes.position, N = g.attributes.normal;
+      const base = pos.length / 3, c = o.material.color;
+      mx.multiplyMatrices(inv, o.matrixWorld); nm.getNormalMatrix(mx);
+      for (let i = 0; i < P.count; i++) {
+        v.fromBufferAttribute(P, i).applyMatrix4(mx); pos.push(v.x, v.y, v.z);
+        v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
+        col.push(c.r, c.g, c.b);
       }
-    });
-    return mats;
+      for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i));
+      shadow = shadow || o.castShadow;
+      root.remove(o); g.dispose();
+    }
+    const geo = new _T.BufferGeometry();
+    geo.setAttribute('position', new _T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new _T.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('color', new _T.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    const mesh = new _T.Mesh(geo, new _T.MeshLambertMaterial({ vertexColors: true }));
+    mesh.castShadow = shadow;
+    root.add(mesh);
+    return [mesh.material];
   }
   function setOpacity(it, v) {
     for (const m of it.mats) {
@@ -558,7 +580,7 @@ export function createKnockables(THREE, city, opts) {
     g.position.set(x, 0, z);
     g.rotation.y = (i * 2.399) % (Math.PI * 2);
     group.add(g);
-    items.push({ x, z, r: 0.22, kind: 'stool', group: g, mats: cloneMats(g),
+    items.push({ x, z, r: 0.22, kind: 'stool', group: g, mats: fuse(g),
       state: 'up', t: 0, vx: 0, vz: 0, ax: 0, ay: 0, az: 1, av: 0, ang: 0, wait: 0 });
   }
   function addCart(x, z, i) {
@@ -583,7 +605,7 @@ export function createKnockables(THREE, city, opts) {
     g.position.set(x, 0, z);
     g.rotation.y = (i * 1.618) % (Math.PI * 2);
     group.add(g);
-    items.push({ x, z, r: 0.75, kind: 'cart', group: g, mats: cloneMats(g),
+    items.push({ x, z, r: 0.75, kind: 'cart', group: g, mats: fuse(g),
       state: 'up', t: 0, vx: 0, vz: 0, ax: 0, ay: 0, az: 1, av: 0, ang: 0, wait: 0 });
   }
 
@@ -613,8 +635,11 @@ export function createKnockables(THREE, city, opts) {
         if (dx * dx + dz * dz < rr * rr) topple(it, -dx, -dz, impact);
       }
     },
-    update(dt) {
+    update(dt, px, pz) {
       for (const it of items) {
+        // a 0.3 m stool is sub-pixel past ~100 m: skip its draws entirely
+        if (px !== undefined && it.state === 'up')
+          it.group.visible = (it.x - px) * (it.x - px) + (it.z - pz) * (it.z - pz) < 110 * 110;
         if (it.state === 'fall') {
           it.t += dt;
           it.group.position.x += it.vx * dt;

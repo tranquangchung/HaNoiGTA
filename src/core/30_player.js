@@ -1396,7 +1396,7 @@ export function createPlayer(THREE, city, opts) {
       state.attackT = Math.max(0, state.attackT - dt);
       if (state.onFoot && !state.dead) attackPose();
     }
-    if (knock) knock.update(dt);
+    if (knock) knock.update(dt, state.x, state.z);
 
     // first-person: hide the rider rig so the POV camera sits "in" the head
     group.visible = !player.camera.fpv;

@@ -334,12 +334,26 @@ function mergeParts(meshes, parts, material) {
   if (meshes.length < 2) return false;
   const m0 = meshes[0], bones = m0.skeleton && m0.skeleton.bones;
   if (!bones) return false;
+  // The exporter gives every body part its own parent node and its own skin, so
+  // "same parent / same bone order" never held and every rig stayed at ~10
+  // draws. Attached skinning cancels the mesh node transform, so what must match is, per bone, the inverse
+  // bind matrix; a different bone order is only an index remap.
+  const eq = (a, b) => { for (let i = 0; i < 16; i++) if (Math.abs(a.elements[i] - b.elements[i]) > 2e-3) return false; return true; };
+  const slotOf = new Map(bones.map((b, i) => [b, i]));
+  const inv0 = m0.skeleton.boneInverses, remaps = [];
   for (const m of meshes) {
-    if (!m.skeleton || m.skeleton.bones.length !== bones.length || m.parent !== m0.parent) return false;
-    for (let i = 0; i < bones.length; i++) if (m.skeleton.bones[i] !== bones[i]) return false;
-    if (!m.bindMatrix.equals(m0.bindMatrix) || !m.matrix.equals(m0.matrix)) return false;
+    if (!m.skeleton || !eq(m.bindMatrix, m0.bindMatrix)) return false;
     if (!!m.geometry.index !== !!m0.geometry.index) return false;
+    const map = m.skeleton.bones.map((b) => slotOf.get(b));
+    for (let i = 0; i < map.length; i++)
+      if (map[i] === undefined || !eq(m.skeleton.boneInverses[i], inv0[map[i]])) return false;
+    remaps.push(map.every((v, i) => v === i) ? null : map);
   }
+  meshes.forEach((m, k) => {
+    const map = remaps[k], a = m.geometry.attributes.skinIndex;
+    if (!map) return;
+    for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) a.setComponent(i, c, map[a.getComponent(i, c)] || 0);
+  });
   const geo = BGU.mergeGeometries(meshes.map((m) => m.geometry), false);
   if (!geo) return false;
   let start = 0;
