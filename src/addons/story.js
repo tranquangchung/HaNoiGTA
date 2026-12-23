@@ -659,6 +659,18 @@ export function create(ctx) {
       if (p.gone) return;
       const v = pst().vehicle;
       const g = p.grp;
+      // the driver died and came back somewhere else (off the rails, out of the
+      // lake): the passengers wait beside them, not where the accident was
+      if (p.lostT > 0 && !pDead() && (p.st === 'idle' || p.st === 'off')) {
+        p.lostT += dt;
+        if (p.lostT > 1) {
+          p.lostT = 0;
+          if (dist(g.position.x, g.position.z) > 12) {
+            const k = paxes.indexOf(p) * 1.1, h = pst().heading || 0;
+            p.respawn(px() - Math.sin(h) * (2 + k) + Math.cos(h) * 1.6, pz() - Math.cos(h) * (2 + k) - Math.sin(h) * 1.6);
+          }
+        }
+      }
       if (p.st === 'wait') {
         const dx = px() - g.position.x, dz = pz() - g.position.z;
         const want = Math.atan2(dx, dz);
@@ -730,7 +742,7 @@ export function create(ctx) {
       }
       if (p.st === 'seat') {
         // rời xe khi: chết / bị bắt / xuống xe quá lâu — không để sót người trên yên
-        if (pDead()) { p.alight({}); return; }
+        if (pDead()) { p.alight({}); p.lostT = 0.01; return; }
         if (ctx.police && ((ctx.police.bustedCount || 0) > p.bust0)) { p.alight({}); return; }
         const vv = pst().vehicle;
         if (!vv || !vBodyOf(vv)) { p.alight({}); return; }
