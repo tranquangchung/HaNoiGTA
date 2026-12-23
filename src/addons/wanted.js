@@ -264,7 +264,8 @@ export function create(ctx) {
     const outside = Math.hypot(ps.x - lastX, ps.z - lastZ) > radius;
     const k = (alleyRes ? 3 : 1) * (outside ? 1.6 : 1);
     const nh = police.heat - DECAY * k * h;
-    if (nh <= 0.02) { police.setHeat(0); ps.heat = 0; endWanted(true); return; }
+    // below half a point the HUD shows 0 stars: the hunt ends with the last star
+    if (nh <= 0.02 || (police.stars > 0 && nh < 0.5)) { police.setHeat(0); ps.heat = 0; endWanted(true); return; }
     police.setHeat(nh);
     ps.heat = nh;
   }

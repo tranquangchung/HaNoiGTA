@@ -209,6 +209,15 @@ export function createPolice(THREE, city, opts) {
     c.targetSpeed = (distP < 3.5 && c.speed < 9)
       ? clamp(distP * 1.3 + 0.6, 1.0, 4.5)
       : clamp(distP * 0.85, 5, 26);
+    // The turning circle has a fixed ~2.3 m radius at low speed, so a target
+    // inside it was orbited forever. Up close, slow to what the arc to the
+    // target allows and let the bike pivot (c.pivot) until it points at it.
+    const goalD = Math.hypot(gx - c.x, gz - c.z), off = Math.abs(d);
+    c.pivot = goalD < 12;
+    if (c.pivot && off > 0.3) {
+      const arc = goalD / (2 * (off > Math.PI / 2 ? 1 : Math.sin(off)));
+      c.targetSpeed = Math.min(c.targetSpeed, Math.max(0.4, arc * 1.2));
+    }
   }
 
   // GOPY E (#58): arrest now has visible consequences — the "BỊ BẮT" screen
@@ -321,6 +330,8 @@ export function createPolice(THREE, city, opts) {
     const stars = police.stars;
     spawnCd = Math.max(0, spawnCd - dt);
     const active = chasers.filter((c) => c.mode !== 'out').length;
+    // the last star went out: nobody keeps hunting a player who shows 0 stars
+    if (stars === 0 && active > 0) { clear(); ps.heat = 0; }
     if (stars > 0 && active < stars && spawnCd <= 0 &&
         (police.chaseGate !== 'ped' || t - police.pedT < 30)) {   // LOI #48
       const p = roadSpawnPoint(px, pz);
@@ -378,7 +389,7 @@ export function createPolice(THREE, city, opts) {
           c.steer = 0;
           c.speed = Math.min(1.2, distH * 1.5);
         }
-        const sf = clamp(c.speed / 6, 0, 1);
+        const sf = Math.max(clamp(c.speed / 6, 0, 1), c.pivot && distH >= 1.4 ? 0.7 : 0);
         c.heading += c.steer * 2.6 * sf * dt;
         if (c.speed < c.targetSpeed) c.speed = Math.min(c.targetSpeed, c.speed + 7 * dt);
         else c.speed = Math.max(c.targetSpeed, c.speed - 10 * dt);
