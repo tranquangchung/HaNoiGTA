@@ -81,7 +81,7 @@ if (renderer) {
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(KIT.fogDay, 0.0013);
-const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1800)   /* the haze has swallowed everything by 1.8 km */;
+const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2600);
 camera.position.set(0, 3, 10);
 
 // ---------------- frame pacing ----------------
