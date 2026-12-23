@@ -542,7 +542,7 @@ function startGame() {
     ctx.player.teleport(p.x, p.z, p.heading);
     if (ctx.vehicleTypes) {
       const v = ctx.vehicleTypes.scooter({ x: p.x + 1.2, z: p.z, heading: p.heading });
-      ctx.player.attachVehicle(v);
+      ctx.player.attachVehicle(v, { keepCam: true });   // LOI #70: spawn mount keeps the init orbit view (perf gate calibrated against it)
       ctx.startVehicle = v;   // the player's own scooter (addons may dismount before start())
     }
   }

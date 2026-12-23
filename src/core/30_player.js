@@ -604,7 +604,7 @@ export function createPlayer(THREE, city, opts) {
   // groundY fall back to flat, so behaviour is unchanged there.
   const groundAt = (x, z) => (city && typeof city.groundY === 'function') ? city.groundY(x, z) : 0;
 
-  function attachVehicle(v) {
+  function attachVehicle(v, opts) {
     state.vehicle = v;
     v.state.occupied = true;
     state.onFoot = false;
@@ -619,8 +619,14 @@ export function createPlayer(THREE, city, opts) {
     // xe là camera ra sau đầu xe nhìn tới; snap để không bay qua. Trước đây
     // attach giữ nguyên góc orbit cũ, hay đứng trước đầu xe nên không thấy
     // khách. Chuột/auto-follow (:311) điều khiển lại bình thường ngay sau đó.
-    player.camera.yaw = v.state.heading;
-    player.camera.snap = true;
+    // keepCam (LOI #70): startGame's spawn mount passes { keepCam: true } and
+    // keeps the init orbit yaw — the perf gate budget was calibrated against
+    // that spawn view, and it is the look the public build ships. Gameplay
+    // mounts (KeyE, boats, phone, race, missions) keep the polish.
+    if (!(opts && opts.keepCam)) {
+      player.camera.yaw = v.state.heading;
+      player.camera.snap = true;
+    }
     resetMotion();
   }
   function detachVehicle() {
