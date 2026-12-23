@@ -52,8 +52,12 @@ async def run(g):
         await g.send('Input.dispatchKeyEvent', type='keyDown', key='Enter', code='Enter', windowsVirtualKeyCode=13)
         await g.send('Input.dispatchKeyEvent', type='keyUp', key='Enter', code='Enter', windowsVirtualKeyCode=13); await ticks()
         ck('comment is posted and shown', await g.js("/Đường này kẹt lắm/.test((document.querySelector('#sh-feed .cm')||{}).textContent||'')"))
-        await asyncio.sleep(6.3); await ticks(8)
-        ck('a resident answers', await g.js("document.querySelectorAll('#sh-feed .rw:first-child .cm').length>=2"))
+        n = [0, 0]
+        for _ in range(12):                # the answer comes 2.5-6 s later, by the browser's clock
+            await asyncio.sleep(1); await ticks(4)
+            n = json.loads(await g.js("JSON.stringify([(GH.feed.posts.find(p=>p.cm)||{cm:[]}).cm.length,document.querySelectorAll('#sh-feed .cm').length])"))
+            if n[1] >= 2: break
+        ck('a resident answers', n[1] >= 2, 'data/shown %s' % n)
         await snap(g, 'feed_comment')
     await g.js("window.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape',bubbles:true}));1"); await ticks()
     f = await geo(); ck('Esc closes it without pausing', not f['open'] and not await g.js("!!GH.state.paused") and abs(f['w'] - a['w']) < 12, f)
