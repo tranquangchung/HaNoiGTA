@@ -1,4 +1,9 @@
-// 28_post.js — post-processing chain (realism pass):
+// 28_post.js — post-processing, two chains behind one object:
+//   lean (Auto and Medium): scene -> small bloom (starts at 1/4 size) -> one combined
+//     pass (bloom + grade + ACES + sRGB) -> FXAA. About 2.1 screens of pixels.
+//   full (High only), the chain described below. About 13 screens of pixels.
+// Both read the same uniforms, so gfx.js drives them without knowing which one runs.
+// Full chain:
 // RenderPass -> GTAOPass (contact shadows) -> UnrealBloomPass (light, high threshold) ->
 // ShaderPass (cinematic grade: cool shadows / warm highlights + vignette + film grain) ->
 // OutputPass (ACES + sRGB) -> SMAAPass.
@@ -13,6 +18,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 // Grade pass. Besides the base look (vignette, split-tone, grain) it carries the
 // gfx addon's per-frame effects; every extra is behind a uniform-driven branch,
@@ -127,6 +133,127 @@ const GradeShader = {
     }`,
 };
 
+// ---------------- lean chain shaders ----------------
+const QUAD_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+// bright parts of the scene at 1/4 size: 4 bilinear reads cover the 4x4 block
+const BRIGHT_FS = `uniform sampler2D tDiffuse; uniform vec2 uPx; uniform float uThr; varying vec2 vUv;
+  vec3 b(vec2 o){ vec3 c = min(texture2D(tDiffuse, vUv + o * uPx).rgb, vec3(24.0));
+    return c * smoothstep(uThr, uThr + 0.01, dot(c, vec3(0.2126, 0.7152, 0.0722))); }
+  void main(){ gl_FragColor = vec4((b(vec2(-1.0)) + b(vec2(1.0, -1.0)) + b(vec2(-1.0, 1.0)) + b(vec2(1.0))) * 0.25, 1.0); }`;
+const DOWN_FS = `uniform sampler2D tDiffuse; uniform vec2 uPx; varying vec2 vUv;
+  void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb * 4.0;
+    c += texture2D(tDiffuse, vUv - uPx).rgb + texture2D(tDiffuse, vUv + uPx).rgb
+       + texture2D(tDiffuse, vUv + vec2(uPx.x, -uPx.y)).rgb + texture2D(tDiffuse, vUv + vec2(-uPx.x, uPx.y)).rgb;
+    gl_FragColor = vec4(c / 8.0, 1.0); }`;
+// tent blur of the next smaller level, plus this level times its weight
+const UP_FS = `uniform sampler2D tDiffuse; uniform sampler2D tHere; uniform vec2 uPx; uniform float uW; uniform float uWs; varying vec2 vUv;
+  void main(){ vec2 h = uPx; vec3 c = texture2D(tDiffuse, vUv + vec2(-2.0 * h.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(2.0 * h.x, 0.0)).rgb
+       + texture2D(tDiffuse, vUv + vec2(0.0, -2.0 * h.y)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, 2.0 * h.y)).rgb
+       + 2.0 * (texture2D(tDiffuse, vUv + vec2(-h.x, h.y)).rgb + texture2D(tDiffuse, vUv + h).rgb
+              + texture2D(tDiffuse, vUv + vec2(h.x, -h.y)).rgb + texture2D(tDiffuse, vUv - h).rgb);
+    gl_FragColor = vec4(c / 12.0 * uWs + texture2D(tHere, vUv).rgb * uW, 1.0); }`;
+// FXAA: 5 reads everywhere, 4 more on edges only. Alpha carries the brightness.
+const FXAA_FS = `uniform sampler2D tDiffuse; uniform vec2 uPx; varying vec2 vUv;
+  void main(){
+    vec4 m = texture2D(tDiffuse, vUv);
+    float nw = texture2D(tDiffuse, vUv + vec2(-0.5, -0.5) * uPx).a, ne = texture2D(tDiffuse, vUv + vec2(0.5, -0.5) * uPx).a;
+    float sw = texture2D(tDiffuse, vUv + vec2(-0.5, 0.5) * uPx).a, se = texture2D(tDiffuse, vUv + vec2(0.5, 0.5) * uPx).a;
+    float lo = min(m.a, min(min(nw, ne), min(sw, se))), hi = max(m.a, max(max(nw, ne), max(sw, se)));
+    if (hi - lo < max(0.04, hi * 0.11)) { gl_FragColor = vec4(m.rgb, 1.0); return; }
+    vec2 dir = vec2((sw + se) - (nw + ne), (nw + sw) - (ne + se));
+    float red = max((nw + ne + sw + se) * 0.03125, 0.0078125);
+    dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + red), -8.0, 8.0) * uPx;
+    vec3 a = 0.5 * (texture2D(tDiffuse, vUv - dir / 6.0).rgb + texture2D(tDiffuse, vUv + dir / 6.0).rgb);
+    vec4 e0 = texture2D(tDiffuse, vUv - dir * 0.5), e1 = texture2D(tDiffuse, vUv + dir * 0.5);
+    vec3 b = a * 0.5 + 0.25 * (e0.rgb + e1.rgb);
+    float lb = 0.25 * (e0.a + e1.a) + 0.5 * m.a;
+    gl_FragColor = vec4(lb < lo || lb > hi ? a : b, 1.0);
+  }`;
+
+function buildLean(THREE, renderer, scene, camera, w, h, pr, gradeU, bloom) {
+  const HF = { type: THREE.HalfFloatType, depthBuffer: false };
+  const main = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType });
+  const ldr = new THREE.WebGLRenderTarget(w * pr, h * pr, { depthBuffer: false });
+  const LEVELS = 5, down = [], up = [];
+  for (let i = 0; i < LEVELS; i++) {
+    down.push(new THREE.WebGLRenderTarget(1, 1, HF));
+    if (i < LEVELS - 1) up.push(new THREE.WebGLRenderTarget(1, 1, HF));
+  }
+  const mk = (name, fragmentShader, uniforms) => new THREE.ShaderMaterial({ name, vertexShader: QUAD_VS, fragmentShader,
+    uniforms, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending });
+  const V2 = () => ({ value: new THREE.Vector2() }), N = () => ({ value: null });
+  const bright = mk('LeanBright', BRIGHT_FS, { tDiffuse: N(), uPx: V2(), uThr: { value: 1 } });
+  const dn = mk('LeanDown', DOWN_FS, { tDiffuse: N(), uPx: V2() });
+  const upM = mk('LeanUp', UP_FS, { tDiffuse: N(), tHere: N(), uPx: V2(), uW: { value: 1 }, uWs: { value: 1 } });
+  const fxaa = mk('LeanFXAA', FXAA_FS, { tDiffuse: N(), uPx: V2() });
+  // combined pass = the grade shader (same uniform objects) with bloom added in
+  // front and the output transform behind it; speed blur takes 4 steps, not 6
+  const rep = (s, a, b) => { if (s.indexOf(a) < 0) console.warn('[post] lean shader patch missed:', a); return s.replace(a, b); };
+  let fs = GradeShader.fragmentShader;
+  fs = rep(fs, 'varying vec2 vUv;', `varying vec2 vUv; uniform sampler2D tBloom; uniform float uBloom;
+    #include <tonemapping_pars_fragment>`);
+  fs = rep(fs, 'i < 6; i++', 'i < 4; i++');
+  fs = rep(fs, 'float(i) / 5.0', 'float(i) / 3.0');
+  fs = rep(fs, 'acc / 6.0', 'acc / 4.0');
+  fs = rep(fs, '// god rays', 'if (uBloom > 0.0) c.rgb += texture2D(tBloom, vUv).rgb * uBloom;\n      // god rays');
+  fs = rep(fs, 'gl_FragColor = c;', `// brightness for FXAA without the grain, or the grain itself would count as edges
+      float a = sqrt(l / (l + 0.6));
+      gl_FragColor = vec4(sRGBTransferOETF(vec4(ACESFilmicToneMapping(max(c.rgb, 0.0)), 1.0)).rgb, a);`);
+  const comb = mk('LeanCombine', fs, Object.assign({}, gradeU, { tDiffuse: { value: main.texture }, tBloom: { value: up[0].texture },
+    uBloom: { value: 0 }, toneMappingExposure: { value: 1 } }));
+  const quad = new FullScreenQuad(comb);
+  const pass = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); quad.render(renderer); };
+
+  function setSize(pw, ph) {
+    pw = Math.max(1, Math.floor(pw)); ph = Math.max(1, Math.floor(ph));
+    main.setSize(pw, ph); ldr.setSize(pw, ph);
+    fxaa.uniforms.uPx.value.set(1 / pw, 1 / ph); bright.uniforms.uPx.value.set(1 / pw, 1 / ph);
+    let a = pw / 4, b = ph / 4;
+    for (let i = 0; i < LEVELS; i++) {
+      const x = Math.max(1, Math.round(a)), y = Math.max(1, Math.round(b));
+      down[i].setSize(x, y); if (up[i]) up[i].setSize(x, y);
+      a /= 2; b /= 2;
+    }
+  }
+  setSize(w * pr, h * pr);
+
+  const F = [1.0, 0.8, 0.6, 0.4, 0.2];   // per-level weights of UnrealBloomPass
+  return {
+    setSize, bloomOn: true,
+    free() { for (const t of [main, ldr, ...down, ...up]) t.dispose(); },
+    render() {
+      const auto = renderer.autoClear;
+      renderer.autoClear = true;
+      renderer.setRenderTarget(main);
+      renderer.render(scene, camera);
+      renderer.autoClear = false;          // every quad covers its whole target
+      comb.uniforms.uBloom.value = this.bloomOn ? bloom.strength : 0;
+      if (this.bloomOn) {
+        const wt = (i) => F[i] + (1.2 - 2 * F[i]) * bloom.radius;
+        bright.uniforms.tDiffuse.value = main.texture; bright.uniforms.uThr.value = bloom.threshold;
+        pass(bright, down[0]);
+        for (let i = 1; i < LEVELS; i++) {
+          dn.uniforms.tDiffuse.value = down[i - 1].texture;
+          dn.uniforms.uPx.value.set(1 / down[i - 1].width, 1 / down[i - 1].height);
+          pass(dn, down[i]);
+        }
+        for (let i = LEVELS - 2; i >= 0; i--) {
+          const src = i === LEVELS - 2 ? down[LEVELS - 1] : up[i + 1], u = upM.uniforms;
+          u.tDiffuse.value = src.texture; u.tHere.value = down[i].texture;
+          u.uPx.value.set(0.5 / src.width, 0.5 / src.height);
+          u.uW.value = wt(i); u.uWs.value = i === LEVELS - 2 ? wt(LEVELS - 1) : 1;
+          pass(upM, up[i]);
+        }
+      }
+      comb.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
+      pass(comb, ldr);
+      fxaa.uniforms.tDiffuse.value = ldr.texture;
+      pass(fxaa, null);
+      renderer.autoClear = auto;
+    },
+  };
+}
+
 export function buildPost(THREE, renderer, scene, camera) {
   const w = window.innerWidth, h = window.innerHeight;
   const pr = renderer.getPixelRatio();
@@ -211,20 +338,42 @@ export function buildPost(THREE, renderer, scene, camera) {
     m.depthWrite = false;
   }
 
+  // Ambient occlusion works at half size: it is blurred by its own denoiser anyway,
+  // and that denoiser alone read the depth buffer ~180 times per pixel.
+  function aoSize(pw, ph) { if (gtao) gtao.setSize(Math.ceil(pw / 2), Math.ceil(ph / 2)); }
+  aoSize(w * pr, h * pr);
+  const lean = buildLean(THREE, renderer, scene, camera, w, h, pr, grade.material.uniforms, bloom);
+  let mode = 'lean';
+
   const clock = new THREE.Clock();
   function setSize(w2, h2) {
     const p2 = renderer.getPixelRatio();
     composer.setSize(w2, h2);
     grade.material.uniforms.uAspect.value = w2 / Math.max(1, h2);
-    if (gtao) gtao.setSize(w2 * p2, h2 * p2);
+    aoSize(w2 * p2, h2 * p2);
+    lean.setSize(w2 * p2, h2 * p2);
     smaa.setSize(w2 * p2, h2 * p2);
   }
 
   return {
     enabled: true,
-    composer, bloom, grade, gtao,
+    composer, bloom, grade, gtao, lean,
+    get mode() { return mode; },
+    // 'lean' | 'full'. The chain that goes idle gives its GPU memory back; three.js
+    // allocates a target again on its next use.
+    setMode(m) {
+      if (m === mode) return;
+      mode = m;
+      if (m === 'full') lean.free();
+      else {
+        composer.renderTarget1.dispose(); composer.renderTarget2.dispose();
+        for (const t of [bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical,
+          smaa.edgesRT, smaa.weightsRT, gtao && gtao.gtaoRenderTarget, gtao && gtao.pdRenderTarget]) if (t) t.dispose();
+      }
+    },
     render() {
       grade.material.uniforms.uTime.value = clock.getElapsedTime();
+      if (mode === 'lean') { lean.render(); return; }
       composer.render();
       // Pin the buffer roles for the next frame: RenderPass draws into readBuffer,
       // and that must stay renderTarget1 — the buffer owning the DepthTexture
