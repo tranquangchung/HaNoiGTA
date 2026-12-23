@@ -37,10 +37,32 @@ export function buildWeather(THREE, scene, opts = {}) {
   scene.add(sun, sun.target, hemi);
   // place the sun at focus + dir * DIST so the ±60 m shadow box hugs the player
   const SUN_DIST = 220;
+  // half = half the box size, ahead = how far the box centre sits in front of the
+  // camera (what is behind the camera needs no crisp shadows). perf.js sets both.
+  const box = { half: 80, ahead: 0 };
+  const sunDir = new THREE.Vector3(0.5, 0.8, 0.3);
+  const _lx = new THREE.Vector3(), _ly = new THREE.Vector3();
+  function setShadowBox(half, ahead) {
+    box.half = half; box.ahead = ahead;
+    const sc = sun.shadow.camera;
+    sc.left = sc.bottom = -half; sc.right = sc.top = half;
+    sc.updateProjectionMatrix();
+  }
   function placeSun(fx, fz, dx, dy, dz) {
-    const inv = SUN_DIST / Math.sqrt(dx * dx + dy * dy + dz * dz);
-    sun.target.position.set(fx, 0, fz);
-    sun.position.set(fx + dx * inv, dy * inv, fz + dz * inv);
+    sunDir.set(dx, dy, dz).normalize();
+    let fy = 0;
+    if (box.ahead && opts.camera) {
+      const e = opts.camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1;
+      fx -= e[8] / l * box.ahead; fz -= e[10] / l * box.ahead;
+      // move the box in whole shadow texels, or shadow edges crawl while driving
+      const tx = 2 * box.half / sun.shadow.mapSize.x;
+      _lx.set(sunDir.z, 0, -sunDir.x).normalize(); _ly.crossVectors(sunDir, _lx);
+      const a = fx * _lx.x + fz * _lx.z, b = fx * _ly.x + fz * _ly.z;
+      const da = Math.round(a / tx) * tx - a, db = Math.round(b / tx) * tx - b;
+      fx += _lx.x * da + _ly.x * db; fy = _ly.y * db; fz += _lx.z * da + _ly.z * db;
+    }
+    sun.target.position.set(fx, fy, fz);
+    sun.position.set(fx + sunDir.x * SUN_DIST, fy + sunDir.y * SUN_DIST, fz + sunDir.z * SUN_DIST);
   }
 
   // ---- sky dome (gradient shader) ----
@@ -56,7 +78,8 @@ export function buildWeather(THREE, scene, opts = {}) {
       uDusk: { value: 0 },
     },
     vertexShader: `varying vec3 vP;
-      void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position.z = gl_Position.w; }`,   // exactly on the far plane, see renderOrder below
     fragmentShader: `uniform vec3 uTop; uniform vec3 uBot; uniform vec3 uSunDir;
       uniform float uNight; uniform float uTime; uniform float uDusk; varying vec3 vP;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -118,7 +141,9 @@ export function buildWeather(THREE, scene, opts = {}) {
       }`,
   });
   const sky = new THREE.Mesh(skyGeo, skyMat);
-  sky.frustumCulled = false; sky.renderOrder = -10;
+  // drawn after the other solid objects: the cloud/star shader then only runs on
+  // pixels where the sky is really visible, not behind every house
+  sky.frustumCulled = false; sky.renderOrder = 1000;
   scene.add(sky);
 
   // ---- fog (colour + density follow the cycle / rain) ----
@@ -383,9 +408,7 @@ export function buildWeather(THREE, scene, opts = {}) {
       sun.intensity = 0.34;
       sun.color.copy(wMoon);
     }
-    _v.copy(sun.position);
-    if (cam) _v.sub(cam);
-    skyMat.uniforms.uSunDir.value.copy(_v.normalize());
+    skyMat.uniforms.uSunDir.value.copy(sunDir);
     hemi.intensity = 0.52 + day * 0.28;
     hemi.color.copy(_ct).lerp(wMoon, nightK * 0.85);
     hemi.groundColor.copy(gDay).lerp(gNight, nightK);
@@ -455,7 +478,7 @@ export function buildWeather(THREE, scene, opts = {}) {
     forceRain(sec = 60) { rain.forceUntil = lastT + sec; },
     rainAt,
     get dayLen() { return dayLen; },
-    sun, hemi, sky, neon: neonMesh, lanterns: lanMesh,
+    sun, sunDir, setShadowBox, hemi, sky, neon: neonMesh, lanterns: lanMesh,
     get dusk() { return skyMat.uniforms.uDusk.value; },
     get intensity() { return rain.intensity; },
     get wet() { return rain.wet; },

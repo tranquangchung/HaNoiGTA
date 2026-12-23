@@ -24,7 +24,7 @@ export function create(ctx) {
   function tier() {
     if (!ctx.post || !ctx.post.enabled) return 0;
     const perf = ctx.addons && ctx.addons.find((a) => a.id === 'perf');
-    if (perf) return (perf.quality === 'high' || (perf.quality === 'auto' && perf.autoLevel === 0)) ? 2 : 1;
+    if (perf) return perf.quality === 'high' ? 2 : 1;
     return ctx.post.gtao && ctx.post.gtao.enabled ? 2 : 1;
   }
 
@@ -282,7 +282,7 @@ export function create(ctx) {
       // sun on screen (day sun only — at night the light is the moon)
       let rays = 0, flare = 0;
       if (w && w.sun && elev > -0.02) {
-        _v.copy(w.sun.position).sub(camera.position).normalize();
+        _v.copy(w.sunDir);
         camera.getWorldDirection(_f);
         const front = _v.dot(_f);
         if (front > 0.05) {
