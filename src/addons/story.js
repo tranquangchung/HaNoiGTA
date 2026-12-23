@@ -357,6 +357,36 @@ export function create(ctx) {
   }
   // ---- mark trên màn hình khi đích trong khung nhìn: tên + số mét ngay trên đích ----
   let destV = null;
+  // GOPY (Q5) mục 3: mark đích không được đè — cũng không bị che — bởi các ô UI
+  // cố định ở giữa màn: dải chip đèn giao thông + toast (trên), ô gợi ý onboarding
+  // (dưới), popup thành tựu (giữa, phủ gần hết màn nên chỉ còn cách ẩn mark).
+  // getBoundingClientRect mỗi frame sẽ thrash layout => cache 0.3 s một lần.
+  let zoneAt = -9, zoneCache = null;
+  function visRect(n) {
+    if (!n) return null;
+    const s = getComputedStyle(n);
+    if (s.display === 'none' || s.visibility === 'hidden') return null;
+    const r = n.getBoundingClientRect();
+    return (r.width > 1 && r.height > 1) ? r : null;
+  }
+  function destZones() {
+    if (zoneCache && clock - zoneAt < 0.3) return zoneCache;
+    zoneAt = clock;
+    let band = visRect(document.getElementById('rl-chip'));
+    const tb = document.getElementById('sh-toasts');
+    if (tb && tb.children.length) {
+      const r = visRect(tb);
+      // union, không chọn "bottom lớn hơn": khi có toast thì chip park NGAY DƯỚI
+      // toast, chọn 1 ô sẽ bỏ sót khoảng giữa 2 ô — nhãn đè lên toast mà không né.
+      if (r) band = band ? { left: Math.min(band.left, r.left), right: Math.max(band.right, r.right),
+        top: Math.min(band.top, r.top), bottom: Math.max(band.bottom, r.bottom) } : r;
+    }
+    let ach = null;
+    const ac = document.getElementById('ach');
+    if (ac && getComputedStyle(ac).display !== 'none') ach = visRect(ac.querySelector('.pn'));
+    zoneCache = { band, tip: visRect(document.getElementById('tp-tip')), ach };
+    return zoneCache;
+  }
   function showDestLabel() {
     if (!hasDom || !el.dest || !ctx.camera) return hideDestLabelEl();
     try {
@@ -374,8 +404,20 @@ export function create(ctx) {
       if (!destInView) { destInView = false; return hideDestLabelEl(); }
       el.dN.textContent = destLabel || '';
       el.dM.textContent = fmtDist(destD);
-      el.dest.style.left = ((destV.x * 0.5 + 0.5) * vw).toFixed(0) + 'px';
-      el.dest.style.top = ((-destV.y * 0.5 + 0.5) * vh).toFixed(0) + 'px';
+      // GOPY (Q5) mục 3: né các ô UI cố định — nhãn gắn translate(-50%,-100%) tại
+      // (lx,ly) nên rect = [lx±HW, ly-LH..ly]; ước lượng kích thước cố định để
+      // không đọc offsetHeight mỗi frame. Đè dải trên => đẩy xuống, đè ô gợi ý
+      // => đẩy lên, popup thành tựu phủ => ẩn mark (hiện lại khi popup đóng).
+      let lx = (destV.x * 0.5 + 0.5) * vw;
+      let ly = (-destV.y * 0.5 + 0.5) * vh;
+      const z = destZones();
+      const HW = 90, LH = 42;
+      const hit = (r) => r && lx + HW > r.left && lx - HW < r.right && ly > r.top && ly - LH < r.bottom;
+      if (hit(z.ach)) { destInView = false; return hideDestLabelEl(); }   // mark ẩn => minimap nhận lại kim chỉ
+      if (hit(z.band)) ly = z.band.bottom + LH + 4;
+      else if (hit(z.tip)) ly = z.tip.top - 4;
+      el.dest.style.left = lx.toFixed(0) + 'px';
+      el.dest.style.top = ly.toFixed(0) + 'px';
       el.dest.style.display = 'block';
     } catch (e) { hideDestLabelEl(); }
   }

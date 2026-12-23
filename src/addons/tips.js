@@ -14,10 +14,14 @@ const HOLD_S = 10;     // không bấm phím thì tự tắt sau 10s (vẫn tín
 const GAP_S = 3;       // nghỉ giữa 2 gợi ý liên tiếp
 
 const HINTS = [
+  // GOPY (Q5) mục 2: đang ngồi trên xe thì bản "đi bộ" vô nghĩa — kèm bản lái
+  // xe, update() tự đổi chữ khi trạng thái lên/xuống xe đổi (cùng bộ phím).
   { id: 'move', at: 4,
     codes: ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'],
     vi: 'Nhấn W A S D để đi bộ · Shift chạy nhanh.',
-    en: 'Press W A S D to walk — Shift to run.' },
+    en: 'Press W A S D to walk — Shift to run.',
+    viR: 'Nhấn W A S D để lái xe · Shift nitro · Space phanh.',
+    enR: 'Press W A S D to drive — Shift nitro, Space to brake.' },
   { id: 'ride', at: 16, codes: ['KeyE'],
     vi: 'Đứng gần xe thì nhấn E để lên — nhấn E nữa để xuống.',
     en: 'Stand near a vehicle and press E to ride — press E again to get off.' },
@@ -32,8 +36,10 @@ const HINTS = [
 // UI đang mở = không được đè lên (đó là UI nhiệm vụ/menu, xem story.js :272-317
 // và 50_hud.js, 51_mmenu.js, help.js). che() = getComputedStyle vẫn chạy cho
 // phần tử absolute/fixed, khác offsetParent (null với position:fixed).
+// GOPY (Q5) mục 1: thêm màn BỊ BẮT (sh-bust) — dòng "Enter để qua" của nó
+// đè lên ô gợi ý, nên khi màn này hiện thì ẩn gợi ý + pause đồng hồ như menu.
 const BUSY = ['st-intro', 'st-card', 'st-dlg', 'st-prompt', 'st-cue',
-  'mm-root', 'hp-ov', 'sh-bigmap'];
+  'mm-root', 'hp-ov', 'sh-bigmap', 'sh-bust'];
 
 const CSS = `#tp-tip{position:absolute;left:50%;bottom:210px;transform:translateX(-50%);z-index:25;display:none;pointer-events:none;
 background:rgba(10,16,32,.88);border:1px solid rgba(154,208,255,.55);border-radius:10px;padding:8px 14px;
@@ -56,6 +62,8 @@ export function create(ctx) {
   let playT = 0, showT = 0, busyT = 0, nextAt = idx < HINTS.length ? HINTS[idx].at : Infinity;
   let cur = null;          // gợi ý đang chờ bấm phím (ẩn khi UI che, vẫn giữ cur)
   let busy = false;        // cache kiểm tra UI, làm mới mỗi 0.2s
+  const riding = () => !!(ctx.player && ctx.player.state && ctx.player.state.vehicle);
+  let curRide = false;     // GOPY (Q5) mục 2: hint move đang hiện dạng đi bộ hay lái xe
 
   function ensureEl() {
     if (el) return el;
@@ -73,17 +81,25 @@ export function create(ctx) {
     }
     return false;
   }
+  function renderTip() {                 // GOPY (Q5) mục 2: chữ theo dạng đi bộ/lái xe
+    if (!el || !cur) return;
+    const en = ctx.hud && ctx.hud.lang === 'en';
+    const ride = curRide && !!cur.viR;
+    const vi = ride ? cur.viR : cur.vi;
+    const en2 = ride ? (cur.enR || cur.viR) : (cur.en || cur.vi);
+    el.textContent = '';
+    const a = document.createElement('div'); a.className = 'vi';
+    a.textContent = en ? en2 : vi;
+    const b = document.createElement('div'); b.className = 'en';
+    b.textContent = en ? vi : en2;
+    el.appendChild(a); el.appendChild(b);
+  }
   function showTip(h) {
     cur = h; showT = 0;
-    const node = ensureEl();
-    const en = ctx.hud && ctx.hud.lang === 'en';
-    node.textContent = '';
-    const a = document.createElement('div'); a.className = 'vi';
-    a.textContent = en ? (h.en || h.vi) : h.vi;
-    const b = document.createElement('div'); b.className = 'en';
-    b.textContent = en ? h.vi : (h.en || '');
-    node.appendChild(a); node.appendChild(b);
-    node.style.display = 'block';
+    curRide = riding() && !!h.viR;
+    ensureEl();
+    renderTip();
+    el.style.display = 'block';
   }
   function finish() {                    // đã thấy (bấm đúng phím hoặc hết giờ giữ)
     if (!cur) return;
@@ -115,6 +131,11 @@ export function create(ctx) {
       if (!ctx.state.started || allDone()) return;
       busyT += h;
       if (busyT >= 0.2) { busyT = 0; busy = uiBusy(); }
+      // GOPY (Q5) mục 2: trạng thái lên/xuống xe đổi thì đổi luôn chữ của hint move
+      if (cur && cur.viR) {
+        const r = riding();
+        if (r !== curRide) { curRide = r; renderTip(); }
+      }
       if (busy) {                        // UI nhiệm vụ/menu đang mở: ẩn + pause đồng hồ
         if (el && cur) el.style.display = 'none';
         return;
