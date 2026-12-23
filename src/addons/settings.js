@@ -6,7 +6,8 @@
 // the perf addon (its own key hanoi36_gfx); language by the HUD.
 const SAVE_KEY = 'hanoi36_settings';
 const DEF = { sens: 1, invertY: false, fov: 62, vol: { master: 1, music: 1, sfx: 1 } };
-const QUAL = [['auto', 'Tự động', 'Auto'], ['low', 'Thấp', 'Low'], ['med', 'Trung bình', 'Medium'], ['high', 'Cao', 'High']];
+const QUAL = [['auto', 'Tự động (mát máy)', 'Auto (cool)'], ['low', 'Thấp', 'Low'], ['med', 'Trung bình', 'Medium'], ['high', 'Cao (nóng máy)', 'High (runs hot)']];
+const FPS = [[60, '60 hình/giây', '60 fps'], [30, '30 hình/giây (tiết kiệm pin)', '30 fps (saves battery)'], [0, 'Theo màn hình', 'Match screen']];
 
 function load() {
   let s = null;
@@ -114,6 +115,14 @@ export function create(ctx) {
           try { localStorage.setItem('hanoi36_gfx', q); } catch { /* private mode */ }   // same key F4 uses
           render();
         };
+      }
+      if (typeof perf.setFps === 'function') {
+        const fr = el('div', 'row', panel); fr.id = 'st-fps'; fr.style.marginTop = '6px';
+        for (const [n, vi, en] of FPS) {
+          const b = el('button', perf.fps === n ? 'on' : null, fr, T(vi, en));
+          b.dataset.fps = n;
+          b.onclick = () => { perf.setFps(n); render(); };
+        }
       }
     }
     el('h3', null, panel, T('Ngôn ngữ', 'Language'));
