@@ -9,7 +9,7 @@
 # Dùng:  bash tools/release/build.sh <thư-mục-ra>
 #   <thư-mục-ra> phải tồn tại và TRỐNG (script từ chối ghi đè chỗ có sẵn đồ).
 # Tuỳ chọn: HN_TOTAL=<số> — ghi đè TOTAL trong index.html (mặc định: đếm số
-#   file trong bản phát hành; sau khi đo thực tế ở test Q1C mục 5 nên đặt số
+#   file tải khi vào game, không tính bản đồ thật osm và bầu trời tối/đêm; sau khi đo thực tế ở test Q1C mục 5 nên đặt số
 #   file tải thật khi vào game).
 set -euo pipefail
 
@@ -53,7 +53,7 @@ cp -a "$STAGE/sw.js" "$OUT/sw.js"   # stub tự unregister: dọn SW cũ của t
 
 # 3) sửa index.html: bỏ importmap, khối modulepreload -> 1 preload bundle,
 #    entry trỏ vào bundle băm, cập nhật TOTAL cho tiến trình tải
-TOTAL="${HN_TOTAL:-$(find "$OUT" -type f ! -name index.html ! -name _headers | wc -l)}"
+TOTAL="${HN_TOTAL:-$(find "$OUT" -type f ! -name index.html ! -name _headers ! -name sw.js ! -name CREDITS.md ! -path '*/assets/osm/*' ! -name 'venice*' ! -name 'shanghai*' | wc -l)}"
 python3 - "$STAGE/index.html" "$OUT/index.html" "$BNAME" "$TOTAL" <<'PYEOF'
 import re, sys
 src_html, dst_html, bname, total = sys.argv[1:5]
