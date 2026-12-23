@@ -37,18 +37,21 @@ PER = float(os.environ.get('CAM_PER', '180'))
 FOOT = {'ch4m20'}        # market run: on foot only (mission.py precedent)
 ALL_IDS = "JSON.stringify(window.__HN_STORY__.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id)))"
 PLACE = """(()=>{const q=GH.story.debug.info();if(q.phase!=='idle'||!q.giverPos)return 'no';
-  // mission.py precedent: start on a road node 45-140m from the giver (nearest first)
+  // mission.py precedent: start on a road node 45-260m from the giver (nearest first)
   // with the scooter, then let PILOT.play ride over and talk — the harness pattern
   // that wins 50/50 in the QA rounds. Teleporting ON FOOT next to the giver instead
   // strands the scooter and every drive mission dies on its timer.
   // GOTCHA (smoke 2026-12-21): the node filter needs the GIVER coords — info()
   // itself has no player x/z, so `info().x` is undefined → NaN distances → no
   // node in range → 'no' forever. mission.py reads info().giverPos for this.
-  const g=q.giverPos,R=GH.city.roads,n=R.nodes.filter(n=>{const d=Math.hypot(n.x-g.x,n.z-g.z);return d>45&&d<140})
+  const g=q.giverPos,R=GH.city.roads,n=R.nodes.filter(n=>{const d=Math.hypot(n.x-g.x,n.z-g.z);return d>45&&d<260})
     .sort((a,b)=>Math.hypot(a.x-g.x,a.z-g.z)-Math.hypot(b.x-g.x,b.z-g.z))[0];
   if(!n)return 'no';
   const v=GH.player.state.vehicle;
   if(v){v.state.x=n.x;v.state.z=n.z;v.state.speed=0;v.state.vx=v.state.vz=0;}
+  // a mission can end on foot beside the scooter: bring it along, or the pilot walks
+  // a straight line back to it across the lake for the rest of the budget
+  else{const w=GH.startVehicle;if(w){w.state.x=n.x+1.2;w.state.z=n.z;w.state.speed=0;w.state.vx=w.state.vz=0;}}
   GH.player.state.x=n.x;GH.player.state.z=n.z;
   for(let i=0;i<25;i++)__step(1/60);return 'placed';})()"""
 # LOI #66 (quyết định Q6 23/12): objs đếm theo nhóm cha cấp 1 của scene và LOẠI

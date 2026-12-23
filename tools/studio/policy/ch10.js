@@ -234,6 +234,8 @@ pol.ch10_lawful = (c, o) => {
   m47log();
   if (st.won || st.i >= st.cps.length) return;
   const p = P.pos();
+  // The law clock is frozen until Beo & Coy are seated: wait at their beacon.
+  if (!st.crewIn && st.beo) { const b = P.beacons(); if (b.length) { P.drive(b[0], 9, 2); return; } }
   if (o.bad) { P.drive(st.cps[st.i], 26, 2); return; }
   const fx = Math.sin(p.h), fz = Math.cos(p.h);
   const tr = GH.traffic;

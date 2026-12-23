@@ -166,6 +166,9 @@ export function createHUD(ctx) {
       '#sh-toasts-corner .sh-toast{text-align:left;padding:6px 12px;animation-name:sh-toast-in-l}',
       '#sh-toasts-corner .sh-toast .vi{font-size:12.5px}#sh-toasts-corner .sh-toast .en{font-size:10px}',
       '#sh-toasts-corner .sh-toast.bye{transform:translateX(-14px)}',
+      // Short windows: the stack would land on the Phây board, so it moves beside
+      // the mission board (right edge 360px) instead.
+      '@media (max-height:650px){#sh-toasts-corner{top:270px;left:372px;width:min(240px,30vw)}}',
       '@keyframes sh-toast-in-l{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}',
       // LOI #40 item 5 (2026-12-22): Phây new-post notices move OUT of the centre
       // stack into a small panel bottom-right, sitting right above the fuel +
