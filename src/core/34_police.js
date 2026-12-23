@@ -362,9 +362,19 @@ export function createPolice(THREE, city, opts) {
         else chaserThink(c, dt, px, pz, pvx, pvz);
         const distH = Math.hypot(px - c.x, pz - c.z);
         if (distH < 1.4) {
-          // bust hover: snap onto the player and creep so the 2 s window
-          // can complete instead of oscillating around them
-          c.heading = Math.atan2(px - c.x, pz - c.z);
+          // bust hover: turn onto the player and creep so the 2 s window
+          // can complete instead of oscillating around them. The heading
+          // turn is rate-limited (~4 rad/s, shortest path) so the render
+          // slerp never lags a one-step snap (LOI #69); the bust check
+          // below only uses stars + distance, so the bust still fires.
+          if (distH > 1e-4) {
+            const want = Math.atan2(px - c.x, pz - c.z);
+            let dh = want - c.heading;
+            while (dh > Math.PI) dh -= 2 * Math.PI;
+            while (dh < -Math.PI) dh += 2 * Math.PI;
+            const maxTurn = 4 * dt;
+            c.heading += dh > maxTurn ? maxTurn : (dh < -maxTurn ? -maxTurn : dh);
+          }
           c.steer = 0;
           c.speed = Math.min(1.2, distH * 1.5);
         }
