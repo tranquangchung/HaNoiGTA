@@ -90,17 +90,21 @@ export function createAudio() {
       const nzG = mkGain(0.16, g);
       osc.connect(oscG); sub.connect(subG); nz.connect(nf); nf.connect(nzG);
       osc.start(); sub.start(); nz.start();
-      eng = { g, osc, oscG, sub, subG, nz, nf, nzG };
+      eng = { off: false, at: undefined, g, osc, oscG, sub, subG, nz, nf, nzG };
     }
     if (type !== engType) {
-      engType = type;
+      engType = type; eng.off = false; eng.at = undefined;
       eng.osc.type = P.wave;
       eng.nf.frequency.setTargetAtTime(P.nf, now(), 0.1);
       eng.nf.Q.setTargetAtTime(P.q, now(), 0.1);
     }
+    // called every physics step; the ramps below last 50-80 ms, so 25 updates a
+    // second sound the same and spare the audio thread hundreds of events
+    const t = now();
+    if (eng.at !== undefined && t - eng.at < 0.04 && t >= eng.at) return;
+    eng.at = t;
     const sp = clamp01(Math.abs(speed) / P.v);
     const th = clamp01(throttle || 0);
-    const t = now();
     const f = P.f0 * (1 + sp * 2.4) + th * 10 + Math.sin(t * 31) * 1.2;
     eng.osc.frequency.setTargetAtTime(f, t, 0.05);
     eng.sub.frequency.setTargetAtTime(f * P.sub, t, 0.05);
@@ -112,7 +116,8 @@ export function createAudio() {
   const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
   function stopEngine() {
-    if (!eng) return;
+    if (!eng || eng.off) return;
+    eng.off = true; eng.at = undefined;
     eng.g.gain.setTargetAtTime(0, now(), 0.12);
     engType = null;
   }

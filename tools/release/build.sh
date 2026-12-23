@@ -9,7 +9,7 @@
 # Dùng:  bash tools/release/build.sh <thư-mục-ra>
 #   <thư-mục-ra> phải tồn tại và TRỐNG (script từ chối ghi đè chỗ có sẵn đồ).
 # Tuỳ chọn: HN_TOTAL=<số> — ghi đè TOTAL trong index.html (mặc định: đếm số
-#   file trong bản phát hành; sau khi đo thực tế ở test Q1C mục 5 nên đặt số
+#   file tải khi vào game, không tính bản đồ thật osm và bầu trời tối/đêm; sau khi đo thực tế ở test Q1C mục 5 nên đặt số
 #   file tải thật khi vào game).
 set -euo pipefail
 
@@ -42,12 +42,18 @@ cp -a "$BUNDLE" "$OUT/$BNAME"
 # 2) tài sản game cần chạy (bỏ assets/three — đã gộp vào bundle; cũng không
 #    copy tools/, server/, README.md, src/ — chỉ dành cho dev)
 mkdir -p "$OUT/assets"
-tar -C "$STAGE" --exclude='assets/three' -cf - assets | tar -x -C "$OUT"
+#    assets/lite (tools/release/lite_assets.py) replaces the full-size textures,
+#    characters and sky maps: those sources stay in the repo, not in the release.
+#    The sky maps keep their old address, so the page needs no change for them.
+tar -C "$STAGE" --exclude='assets/three' --exclude='assets/pbr' --exclude='assets/characters' \
+  --exclude='assets/hdri' --exclude='assets/lite/hdri' -cf - assets | tar -x -C "$OUT"
+mkdir -p "$OUT/assets/hdri"
+cp -a "$STAGE"/assets/lite/hdri/*.hdr "$OUT/assets/hdri/"
 cp -a "$STAGE/sw.js" "$OUT/sw.js"   # stub tự unregister: dọn SW cũ của trình duyệt đã cài
 
 # 3) sửa index.html: bỏ importmap, khối modulepreload -> 1 preload bundle,
 #    entry trỏ vào bundle băm, cập nhật TOTAL cho tiến trình tải
-TOTAL="${HN_TOTAL:-$(find "$OUT" -type f ! -name index.html ! -name _headers | wc -l)}"
+TOTAL="${HN_TOTAL:-$(find "$OUT" -type f ! -name index.html ! -name _headers ! -name sw.js ! -name CREDITS.md ! -path '*/assets/osm/*' ! -name 'venice*' ! -name 'shanghai*' | wc -l)}"
 python3 - "$STAGE/index.html" "$OUT/index.html" "$BNAME" "$TOTAL" <<'PYEOF'
 import re, sys
 src_html, dst_html, bname, total = sys.argv[1:5]
@@ -68,10 +74,10 @@ print('index.html: bỏ importmap, preload -> 1, entry+TOTAL -> ' + bname + ' (T
 PYEOF
 
 # 4) _headers cho bản phát hành: bundle có mã băm -> immutable 1 năm;
-#    phần còn lại giữ như repo (asset không băm -> max-age=3600)
+#    phần còn lại giữ như repo (asset không băm -> 1 ngày, sau đó dùng bản cũ trong lúc hỏi lại server)
 cat > "$OUT/_headers" <<'EOF'
 /assets/*
-  Cache-Control: public, max-age=3600
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
 /game.*.js
   Cache-Control: public, max-age=31536000, immutable
