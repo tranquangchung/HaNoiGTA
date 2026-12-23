@@ -614,6 +614,13 @@ export function createPlayer(THREE, city, opts) {
     state.y = groundAt(state.x, state.z);   // deck-follow: mount at surface height
     state.radius = v.dims.r;
     player.camera.dist = Math.max(player.camera.dist, 5.0);
+    // GOPY 23/12 (polish): vừa lên xe, máy quay phải ra sau xe ~1s để thấy
+    // người/pax — orbit (:411) đặt camera sau anchor theo yaw, nên yaw = hướng
+    // xe là camera ra sau đầu xe nhìn tới; snap để không bay qua. Trước đây
+    // attach giữ nguyên góc orbit cũ, hay đứng trước đầu xe nên không thấy
+    // khách. Chuột/auto-follow (:311) điều khiển lại bình thường ngay sau đó.
+    player.camera.yaw = v.state.heading;
+    player.camera.snap = true;
     resetMotion();
   }
   function detachVehicle() {
