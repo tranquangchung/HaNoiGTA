@@ -1097,7 +1097,7 @@ export function buildCity(THREE, opts = {}) {
   }
 
   // ================= OLD QUARTER =================
-  flat.push(T.box(600, 0.06, 560, 610, 0.0, -360, KIT.roadOld));   // pavement patch x310..910 z-640..-80
+  flat.push(T.box(600, 0.06, 560, 610, -0.05, -360, KIT.roadOld));   // 5 cm under its tiles: 2 mm apart they flickered through; pavement patch x310..910 z-640..-80
   tiledPatch(600, 560, 610, -360, 0.032, 4);                       // tiled sidewalk over the OQ field
   const OQX = [], OQZ = [];
   for (let i = 0; i <= 9; i++) OQX.push(320 + 62 * i);
@@ -1735,7 +1735,7 @@ export function buildCity(THREE, opts = {}) {
   // ================= MODERN DISTRICT (glass towers) =================
   const towerMeshes = [];
   (function modern() {
-    flat.push(T.box(620, 0.05, 580, 690, -0.005, 700, KIT.sidewalk)); // district pavement top 0.020 (ring asphalt 0.03 clears it)
+    flat.push(T.box(620, 0.05, 580, 690, -0.055, 700, KIT.sidewalk)); // (sunk 5 cm, same reason) district pavement top 0.020 (ring asphalt 0.03 clears it)
     tiledPatch(620, 580, 690, 700, 0.022, 4);                        // tiled sidewalk over it
     function windowTex(seedN) {
       const cv = document.createElement('canvas');

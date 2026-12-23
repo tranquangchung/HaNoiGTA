@@ -1027,7 +1027,7 @@ export function buildCrowd(THREE, city, opts = {}) {
     // near-camera skinned selection + clip stepping (CharRenderer)
     if (CH) {
       const cp = ctx && ctx.camera ? ctx.camera.position : (pp || null);
-      cr.update(dt, cp ? cp.x : 0, cp ? cp.z : 0);
+      cr.update(dt, cp ? cp.x : 0, cp ? cp.z : 0, 0, ctx && ctx.camera);
       // knocked-down walkers: tip the near skinned rig onto its back (the
       // CharRenderer only writes position + yaw, so pitch is ours to set)
       for (let k = 0; k < walkers.length; k++) {
@@ -1049,6 +1049,8 @@ export function buildCrowd(THREE, city, opts = {}) {
     }
   }
   updateCrowd(1 / 60, null);   // seed matrices before the first render
+  // static props: 39_trim.js draws them only where they are more than a pixel or two
+  for (const k of ['bench', 'pkF', 'pkW', 'foam', 'pot', 'plant', 'sign']) if (W[k]) W[k].userData.thin = { k: 420 };
 
   const debug = {
     near(x, z, r) {

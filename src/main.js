@@ -39,9 +39,39 @@ const input = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter:
 const _icopy = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0,
   mouseDx: 0, mouseDy: 0 };
 
-const renderer = DUP ? null : new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// The saved graphics choice decides two things that cannot change after the
+// context exists. MSAA on the canvas only pays off when the scene is drawn
+// straight to it (Low / lowfx); with post-processing the canvas receives one
+// full-screen quad and the post chain does the edge smoothing. And only High
+// asks a two-GPU laptop for its big, hot card.
+let gfxSaved = null;
+try { gfxSaved = localStorage.getItem('hanoi36_gfx'); } catch { /* private mode */ }
+// Shadow lookup, same 4x4 filter as three's PCFSoft but with two early outs:
+// surfaces that face away from the sun get no light anyway, and where the four
+// corners and the centre of the filter agree the other 11 reads change nothing.
+// Only pixels on a shadow edge still pay for all 16 reads.
+{
+  const C = THREE.ShaderChunk;
+  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(
+    /(uv -= f \* texelSize;)\s*shadow = \(([\s\S]*?)\) \* \( 1\.0 \/ 9\.0 \);/,
+    `$1
+      float probe = texture2DCompare( shadowMap, uv, shadowCoord.z )
+        + texture2DCompare( shadowMap, uv + vec2( -dx, -dy ), shadowCoord.z )
+        + texture2DCompare( shadowMap, uv + vec2( 2.0 * dx, -dy ), shadowCoord.z )
+        + texture2DCompare( shadowMap, uv + vec2( -dx, 2.0 * dy ), shadowCoord.z )
+        + texture2DCompare( shadowMap, uv + 2.0 * texelSize, shadowCoord.z );
+      if ( probe < 0.5 ) shadow = 0.0;
+      else if ( probe > 4.5 ) shadow = 1.0;
+      else shadow = ($2) * ( 1.0 / 9.0 );`);
+  C.lights_fragment_begin = C.lights_fragment_begin.replace(
+    '( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]',
+    '( directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 ) ? getShadow( directionalShadowMap[ i ]');
+}
+
+const renderer = DUP ? null : new THREE.WebGLRenderer({ canvas, antialias: lowfx || gfxSaved === 'low',
+  powerPreference: gfxSaved === 'high' ? 'high-performance' : 'default' });
 if (renderer) {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, gfxSaved === 'high' ? 1.5 : 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
@@ -51,8 +81,61 @@ if (renderer) {
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(KIT.fogDay, 0.0013);
-const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2600);
+const camera = new THREE.PerspectiveCamera(62, 1, 0.2, 2600);
 camera.position.set(0, 3, 10);
+
+// ---------------- frame pacing ----------------
+// A 144 Hz screen must not make the graphics card draw 144 pictures a second.
+// The loop picks a whole divisor of the screen's own rate (144 -> 72, 120 -> 60,
+// 60 and 75 stay), so every picture stays on screen equally long: a fixed 60 fps
+// timer on a 144 Hz screen would judder. The physics accumulator in frame() sees
+// the real elapsed time either way.
+//   fps      what the player asked for: 60, 30 (battery) or 0 = every screen refresh
+//   away     window not focused: 20 fps
+//   force    draw the next frame no matter what (resize, tab shown again)
+//   wake     until this time a paused scene is redrawn at 30 fps (menu clicks, garage preview)
+const pace = { fps: 60, away: false, force: true, wake: 0, n: 1, period: 1000 / 60, drawn: 0,
+  tick: -1, run: -1e9, draw: -1e9, d: new Float64Array(31), s: new Float64Array(31), i: 0, c: 0, key: '' };
+function paceDue(now) {
+  // screen period = median gap between browser ticks (they keep coming when we skip)
+  const gap = now - pace.tick; pace.tick = now;
+  if (gap > 1 && gap < 60) {
+    pace.d[pace.i] = gap; pace.i = (pace.i + 1) % 31;
+    if (++pace.c >= 31 && pace.c % 15 === 0) { pace.s.set(pace.d); pace.s.sort(); pace.period = pace.s[15]; }
+  }
+  const idle = !state.started || state.paused;
+  let want = pace.fps;
+  if (idle) want = want ? Math.min(want, 30) : 30;      // menus: enough for typed text and fades
+  if (pace.away) want = want ? Math.min(want, 20) : 20;
+  pace.n = want ? Math.max(1, Math.floor(1000 / pace.period / (want * 0.9))) : 1;
+  // half a period of tolerance: ticks jitter, and a late one must not cost a whole extra tick
+  // (a clock that jumps back, since < 0, must not freeze the game)
+  const since = now - pace.run;
+  if (!pace.force && since >= 0 && since < (pace.n - 0.5) * pace.period) return false;
+  pace.run = now;
+  return true;
+}
+const _pq = new THREE.Quaternion(), _pp = new THREE.Vector3();
+let _pfov = 0;
+// Does the GPU have to draw this frame? A paused scene is a still picture, and
+// the title card hides the city completely; the canvas keeps the last image.
+function paceDraw(now) {
+  if (window.__run === false) return true;               // test harness steps frames by hand
+  if (document.hidden) return false;
+  const key = (state.started ? 1 : 0) + (state.paused ? 2 : 0);
+  if (key !== pace.key) { pace.key = key; pace.wake = now + 400; }
+  let every = 0;
+  if (!state.started) every = 500;
+  else if (state.paused) {
+    const moved = _pp.distanceToSquared(camera.position) > 1e-6 || Math.abs(_pq.dot(camera.quaternion)) < 0.999999 || _pfov !== camera.fov;
+    every = moved || now < pace.wake ? 0 : 500;
+  }
+  const since = now - pace.draw;
+  if (!pace.force && since >= 0 && since < every - 4) return false;
+  pace.force = false; pace.draw = now;
+  _pp.copy(camera.position); _pq.copy(camera.quaternion); _pfov = camera.fov;
+  return true;
+}
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -60,6 +143,7 @@ function resize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   if (ctx.post) ctx.post.setSize(w, h);
+  pace.force = true;   // resizing clears the canvas: redraw at once, even while paused
 }
 
 // ---- Environment: HDRI (Poly Haven CC0) through PMREM. The sky dome stays the VISIBLE
@@ -338,7 +422,7 @@ addL(canvas, 'wheel', (e) => { ctx.zoom = clamp((ctx.zoom || 1) * (e.deltaY > 0 
 const ctx = { THREE, scene, camera, renderer, state, input, zoom: 1,
   city: null, traffic: null, weather: null, player: null, police: null,
   missions: null, hud: null, audio: null, demo: null, props: null, post: null,
-  race: null, mmenu: null, addons: null };
+  race: null, mmenu: null, addons: null, pace, gpuTimer: null };
 // addons (src/addons/): self-contained features with a small hook API —
 //   create(ctx) -> { key(e)?, start()?, update(h)?, frame(dt)? }
 const addons = [];
@@ -350,6 +434,11 @@ Object.defineProperty(ctx, 'night', {
 ctx.lowfx = lowfx;
 ctx.resize = () => resize();
 addL(window, 'resize', resize);
+addL(window, 'blur', () => { pace.away = true; });
+addL(window, 'focus', () => { pace.away = false; pace.force = true; });
+addL(document, 'visibilitychange', () => { pace.force = true; });
+for (const ev of ['pointerdown', 'keydown', 'wheel', 'input'])   // anything a menu may answer with a new picture
+  addL(window, ev, () => { pace.away = false; pace.wake = performance.now() + 400; }, { passive: true, capture: true });
 if (!DUP) resize();
 
 // loading-screen bridge (index.html defines window.__loader; Q1B mục 3).
@@ -834,8 +923,12 @@ function irpApply(a) {
     pl.state.rz = g.position.z;
   }
 }
+function loop(now) {
+  requestAnimationFrame(loop);
+  // window.__run === false: the test harness hands out ticks one by one, each must count
+  if (window.__run === false || paceDue(now)) frame(now);
+}
 function frame(now) {
-  requestAnimationFrame(frame);
   // dt >= 0 always: `now` may come from a different timebase than the previous
   // call (test harnesses drive frame() with a fake clock that drifts against
   // the real rAF clock). A backward jump made dt negative and `acc` negative,
@@ -884,11 +977,16 @@ function frame(now) {
   applyEnvIntensity();
   envStandInTick(dt);
   for (const a of addons) if (a.frame) a.frame(dt);
-  if (ctx.post && ctx.post.enabled) ctx.post.render();
-  else renderer.render(scene, camera);
+  if (paceDraw(now)) {
+    pace.drawn++;
+    if (ctx.gpuTimer) ctx.gpuTimer.begin();
+    if (ctx.post && ctx.post.enabled) ctx.post.render();
+    else renderer.render(scene, camera);
+    if (ctx.gpuTimer) ctx.gpuTimer.end();
+  }
   if (ran) irpRestore();
 }
-if (!DUP) requestAnimationFrame(frame);
+if (!DUP) requestAnimationFrame(loop);
 
 // ---------------- capture hook (gameplay.mp4) ----------------
 // Q1C: thế hệ DUP không được ghi đè hook của thế hệ đang chạy.
@@ -926,6 +1024,7 @@ window.__demoStep = (dt) => { // advance demo sim without rAF (capture mode)
 // Khi chạy repo, bản lib.py chèn thêm sẽ trùng giá trị, vô hại.
 window.__step = step;
 window.__frame = frame;
+window.__loop = loop;   // the paced browser loop (tools/studio/gpucost.py)
 window.__render = () => { ctx.zoom = ctx.zoom; frame(performance.now()); };
 }
 

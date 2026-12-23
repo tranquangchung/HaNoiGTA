@@ -175,7 +175,7 @@ export function create(ctx) {
     sleepers.count = k;
     sleepers.instanceMatrix.needsUpdate = true;
   }
-  sleepers.receiveShadow = true; sleepers.userData.noCast = true;
+  sleepers.receiveShadow = true; sleepers.userData.noCast = true; sleepers.name = 'sleepers'; sleepers.userData.thin = { k: 420 };
   group.add(sleepers);
 
   // ---------------- pillars: validated positions, instanced ----------------

@@ -354,7 +354,8 @@ export function makeTextures(THREE) {
   return { facadeAtlas, facadeRough, road, walk, rust, waterN, glow, sign, SIGN_DEFS, leafCard, shopfront };
 }
 
-// ---- CC0 PBR sets (Poly Haven 1k jpgs in assets/pbr/) — loaded lazily, shared per id.
+// ---- CC0 PBR sets (Poly Haven; the game loads the WebP copies in assets/lite/pbr/,
+// built by tools/release/lite_assets.py) — loaded when first attached, shared per id.
 // LOI #51: a material must never sample a texture whose image has not decoded —
 // an empty texture reads as black, which is the black-road-over-slow-link bug.
 // set() therefore hands out a flat tone-correct color (PBR_FLAT below) and
@@ -374,16 +375,18 @@ const PBR_FLAT = {
   concrete_floor_damaged_01: 0x4f4335, // measured mean 79,67,53
   worn_plaster_wall: 0x62471e,        // map mean 117,108,92 x tint d8ae62 (linear)
 };
-export function makePBR(THREE, base = 'assets/pbr') {
+export function makePBR(THREE, base = 'assets/lite/pbr') {
   const L = new THREE.TextureLoader();
   const KINDS = ['map', 'normalMap', 'roughnessMap', 'aoMap'];
-  const SUF = { map: 'diff', normalMap: 'nor_gl', roughnessMap: 'rough', aoMap: 'ao' };
+  // occlusion (red) and roughness (green) share one texture
+  const SUF = { map: 'diff', normalMap: 'nor', roughnessMap: 'orm', aoMap: 'orm' };
   function set(id) {
     if (pbrCache.has(id)) return pbrCache.get(id);
     const s = { id, flat: PBR_FLAT[id] === undefined ? 0x808080 : PBR_FLAT[id],
                 ready: false, loaded: {}, tex: {}, mats: [] };
     pbrCache.set(id, s);
-    const url = `${base}/${id}/${id}_`;
+    const url = `${base}/${id}_`;
+    const files = {};
     const push = (k) => {
       s.loaded[k] = true;
       for (const m of s.mats) {
@@ -394,28 +397,39 @@ export function makePBR(THREE, base = 'assets/pbr') {
       }
       s.ready = KINDS.every((k) => s.loaded[k]);
     };
-    const settled = (t, k) => {
-      // decode() settles right after onload in practice; push on either path
-      const im = t.image;
-      if (im && im.decode) im.decode().then(() => push(k), () => push(k));
-      else push(k);
+    // fetch a kind the first time some material asks for it
+    const need = (k) => {
+      if (s.tex[k]) return;
+      const suf = SUF[k];
+      if (files[suf]) { s.tex[k] = files[suf].t; files[suf].kinds.push(k); if (files[suf].done) push(k); return; }
+      const f = files[suf] = { kinds: [k], done: false, t: null };
+      const settled = (tt) => {
+        // decode() settles right after onload in practice; push on either path
+        const go = () => {
+          f.done = true;
+          if (tt !== f.t) { f.t = tt; setup(tt, k); for (const q of f.kinds) s.tex[q] = tt; }   // the retry's texture
+          for (const q of f.kinds) push(q);
+        };
+        const im = tt.image;
+        if (im && im.decode) im.decode().then(go, go);
+        else go();
+      };
+      // one retry (house style, cf. LOI #39(a)); a second miss leaves the
+      // kind unloaded forever and the material stays on its flat tone
+      f.t = s.tex[k] = L.load(`${url}${suf}.webp`, settled, undefined,
+        () => setTimeout(() => L.load(`${url}${suf}.webp`, settled, undefined, () => {}), 700));
+      setup(f.t, k);
     };
-    for (const k of KINDS) {
-      const t = L.load(`${url}${SUF[k]}_1k.jpg`,
-        (tt) => settled(tt, k), undefined,
-        // one retry (house style, cf. LOI #39(a)); a second miss leaves the
-        // kind unloaded forever and the material stays on its flat tone
-        () => setTimeout(() => L.load(`${url}${SUF[k]}_1k.jpg`, (tt) => settled(tt, k), undefined, () => {}), 700));
-      if (k === 'map') t.colorSpace = THREE.SRGBColorSpace;
-      else t.colorSpace = THREE.NoColorSpace;
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = 4;
-      s.tex[k] = t;
-    }
+    const setup = (tt, k) => {
+      tt.colorSpace = k === 'map' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      tt.wrapS = tt.wrapT = THREE.RepeatWrapping;
+      tt.anisotropy = 4;
+    };
     s.attachTo = (mat, tint, kinds) => {
       const use = kinds || KINDS;
       const tx = tint === undefined ? 0xffffff : tint;
       s.mats.push({ mat, tint: tx, use });
+      for (const k of use) need(k);
       for (const k of use) if (s.loaded[k]) { mat[k] = s.tex[k]; if (k === 'map') mat.color.setHex(tx); }
       mat.needsUpdate = true;
     };

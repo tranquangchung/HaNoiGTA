@@ -224,16 +224,20 @@ export function createPlayer(THREE, city, opts) {
   // reported bug. Rebuild is a safety net for story-spawned props: every 5 s.
   const OCC_CELL = 8;
   let occGrid = null, occGridT = -99, _occSeen = null;
+  // The city's own instance batches (~30 k boxes) never move, so they are
+  // indexed once into occFixed; re-indexing them every 5 s was a long hitch.
+  const occFixed = new Map(), occDone = new WeakSet();
   const rebuildOcc = (tNow) => {
     occGridT = tNow;
     const cells = new Map();
+    let into = cells;
     const put = (b) => {
       const cx0 = Math.floor(b.x0 / OCC_CELL), cx1 = Math.floor(b.x1 / OCC_CELL);
       const cz0 = Math.floor(b.z0 / OCC_CELL), cz1 = Math.floor(b.z1 / OCC_CELL);
       for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) {
         const k = cx * 4096 + cz;
-        let a = cells.get(k);
-        if (!a) { a = []; cells.set(k, a); }
+        let a = into.get(k);
+        if (!a) { a = []; into.set(k, a); }
         a.push(b);
       }
     };
@@ -246,6 +250,10 @@ export function createPlayer(THREE, city, opts) {
       if (o.isInstancedMesh) {
         const g = o.geometry;
         if (!g.boundingBox) g.computeBoundingBox();
+        const fixed = o.name.startsWith('LI.');
+        if (fixed && occDone.has(o)) return;
+        if (o.userData.trimmed) return;            // 39_trim.js: a view of batches already indexed
+        if (fixed) { occDone.add(o); into = occFixed; }
         for (let i = 0; i < o.count; i++) {
           o.getMatrixAt(i, m4);
           m4.premultiply(o.matrixWorld);
@@ -253,6 +261,7 @@ export function createPlayer(THREE, city, opts) {
           if (bb.isEmpty()) continue;
           put({ x0: bb.min.x, x1: bb.max.x, y0: bb.min.y, y1: bb.max.y, z0: bb.min.z, z1: bb.max.z });
         }
+        into = cells;
       } else if (o.isMesh) {
         bb.setFromObject(o);
         if (!bb.isEmpty())
@@ -462,7 +471,8 @@ export function createPlayer(THREE, city, opts) {
             // same numeric key formula as put(): cx * 4096 + cz
             const k = Math.floor((ox + vx * t) / OCC_CELL) * 4096 +
               Math.floor((oz + vz * t) / OCC_CELL);
-            const arr = occGrid.get(k);
+            for (let g = 0; g < 2; g++) {
+            const arr = (g ? occFixed : occGrid).get(k);
             if (!arr) continue;
             for (let i = 0; i < arr.length; i++) {
               const b = arr[i];
@@ -503,6 +513,7 @@ export function createPlayer(THREE, city, opts) {
               if (miss || t1 < 0 || t0 > 1) continue;
               const h = Math.max(t0, 0) * vl;
               if (best < 0 || h < best) best = h;
+            }
             }
           }
           return best;
