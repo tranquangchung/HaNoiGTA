@@ -51,16 +51,63 @@ PLACE = """(()=>{const q=GH.story.debug.info();if(q.phase!=='idle'||!q.giverPos)
   if(v){v.state.x=n.x;v.state.z=n.z;v.state.speed=0;v.state.vx=v.state.vz=0;}
   GH.player.state.x=n.x;GH.player.state.z=n.z;
   for(let i=0;i<25;i++)__step(1/60);return 'placed';})()"""
-LEAKJS = """(()=>{let n=0;GH.scene.traverse(()=>n++);const ri=GH.renderer&&GH.renderer.info;
+# LOI #66 (quyết định Q6 23/12): objs đếm theo nhóm cha cấp 1 của scene và LOẠI
+# các nhóm world-streaming (EXCL_GROUPS). Sự kiện streaming cỡ +170 (population
+# city/crowd) rơi vào nhiệm vụ KHÁC nhau mỗi run và có thể sống lâu hơn cap cửa
+# sổ 360s ⇒ min-vs-fixed-base không absorb nổi (ver51 sạch: m49 min vẫn +174
+# qua hết cap, rc=1 vì variance ambient). leak = residue trong nhóm còn lại;
+# objsAll giữ tổng thô và parts giữ bản đồ từng nhóm để chẩn đoán. PROOF
+# (CAM_PROOF_OBJS) add mesh con TRỰC TIẾP của GH.scene, không tên ⇒ rơi vào
+# bucket '~Mesh' — không bao giờ nằm trong EXCL_GROUPS ⇒ counter-test vẫn hiệu lực.
+# Vòng 2 (quyết định Q6 23/12, sau ver53): thêm 'life' và 'festival-trungthu' —
+# cả hai là world pool có chặn theo thiết kế, không phải leak:
+#   life (src/addons/life.js:40 root.name='life'): visual khách hàng bánh mì được
+#   POOL — getCust = custPool.pop() || newCustVisual() (:585), releaseCust =
+#   visible=false + push lại pool (:589), đồng thời bị chặn bởi TUNE.jobMaxCust=3
+#   (life_data.js:21, :626) ⇒ kích thước pool = peak đồng thời, có chặn; tên trộm
+#   chó = MỘT rig build lazy một lần (buildThief ~:700-720), endThief chỉ
+#   visible=false giữ lại dùng; hình cổ vũ (cheer) = build lazy một lần (:717-739).
+#   festival-trungthu (src/addons/festival.js:237): bag trang trí đèn Trung Thu
+#   Old Quarter (star instanced + wire), theo district, biến mất khi rời khu.
+# Bằng chứng ver53 (clean trên cd8336e9, /tmp/qa/q666_ver53.txt): OBJGRP m47
+# "festival-trungthu +270, life +230"; life phẳng +230 qua cửa sổ m48-m50
+# (min 3152/3152/3143 vs base 2926 = plateau một phát, heap PASS); trừ
+# life+festival khỏi min → 2922/2922/2922/2913 quanh base 2926, tất cả trong tol
+# 120 ⇒ sau khi loại, kỳ vọng RC=0. KHÔNG loại trước traffic/nails/bia-hoi
+# (chỉ thị Q6): sau này nếu tăng thì OBJGRP gọi tên, xử lý lượt đó rồi mới tính.
+EXCL_GROUPS = ['city', 'crowd', 'life', 'festival-trungthu']
+LEAKJS = ("""((EX)=>{let n=1,x=0;const parts={};
+  for(const ch of GH.scene.children){let c=0;ch.traverse(()=>c++);
+    const k=ch.name?ch.name:'~'+ch.type;parts[k]=(parts[k]||0)+c;
+    if(EX.indexOf(k)>=0)x+=c;else n+=c;}
+  const ri=GH.renderer&&GH.renderer.info;
   let ls=0;try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
     if(k&&k.indexOf('hanoi36')===0)ls+=k.length+(localStorage.getItem(k)||'').length;}}catch(e){}
-  return JSON.stringify({objs:n,geo:ri?ri.memory.geometries:-1,tex:ri?ri.memory.textures:-1,
-    prog:ri&&ri.programs?ri.programs.length:-1,dom:document.getElementsByTagName('*').length,
-    addons:GH.addons.length,heap:(performance.memory&&performance.memory.usedJSHeapSize)||-1,ls:ls});})()"""
+  return JSON.stringify({objs:n,objsAll:n+x,parts:parts,geo:ri?ri.memory.geometries:-1,
+    tex:ri?ri.memory.textures:-1,prog:ri&&ri.programs?ri.programs.length:-1,
+    dom:document.getElementsByTagName('*').length,addons:GH.addons.length,
+    heap:(performance.memory&&performance.memory.usedJSHeapSize)||-1,ls:ls});})(%s)"""
+          % json.dumps(EXCL_GROUPS))
+# LOI #66 counter-test: clone N plain meshes sharing the first Mesh found in the
+# scene (constructor reuse => no new geometry/texture => only objs moves), parked
+# far below the map so nothing renders or despawns them. They persist for the
+# whole session: every mission sample stays >= +N over base and creep() must FAIL.
+# Clones là con trực tiếp của GH.scene ⇒ nhóm '~Mesh' — ngoài EXCL_GROUPS nên
+# objs injected luôn được tính (ver52: +448 ≈ 3×150, FAIL đúng thiết kế).
+PROOFJS = """((n)=>{let p=null;GH.scene.traverse(o=>{if(!p&&o.type==='Mesh'&&o.geometry&&o.material)p=o});
+  if(!p)return -1;for(let i=0;i<n;i++){const m=new p.constructor(p.geometry,p.material);
+  m.position.set(9000+i,-60,9000);GH.scene.add(m);}return n})(%d)"""
 T0 = time.time()
 ALL = []
 R = []          # (name, ok)
 LEAK = []       # (tag, metrics)
+# LOI #66 (quyết định 23/12): creep() tolerances — GIỮ NGUYÊN 120/300/300.
+# leak(win=True) tái dùng TOL['objs'] làm ngưỡng cửa sổ objs sau nhiệm vụ.
+TOL = {'objs': 120, 'geo': 300, 'tex': 300, 'prog': 60, 'dom': 80, 'ls': 40000}
+# Phép thử chứng minh LOI #66: CAM_PROOF_OBJS=N giữ lại N mesh vĩnh viễn sau
+# mỗi nhiệm vụ — creep() vẫn phải báo FAIL objs (cửa sổ min không lọc được
+# vật bền vững). Mặc định 0 = tắt.
+PROOF = int(os.environ.get('CAM_PROOF_OBJS', '0'))
 WON = ASSIST = 0
 
 def res(name, ok, note=''):
@@ -77,8 +124,51 @@ async def step(g, n=30): await g.js('for(let i=0;i<%d;i++)__step(1/60);1' % n)
 
 async def info(g): return json.loads(await g.js('JSON.stringify(GH.story.debug.info())'))
 
-async def leak(g, tag):
-    m = json.loads(await g.js(LEAKJS))
+async def leak(g, tag, win=False, pre=None):
+    """One scene/GPU sample. pre= hands warm()'s settled plateau sample over as
+    the base (LOI #66 follow-up) so the base is not re-sampled at a transient
+    moment. win=True on post-mission samples (LOI #66): live
+    open-world traffic — a nail-scatterer job (scooter + driver rig, escapes at
+    JOB_TIME=75s), changing traffic/pedestrian density — moves objs by hundreds
+    of nodes and is NOT a leak. If the first sample is already within objs
+    tolerance of base it is recorded as-is (quiet world, nothing to exclude).
+    Otherwise the world keeps stepping — unpaused, story idle, so the game's own
+    event clocks run — in 0.5s chunks and the LOWEST-objs sample is recorded,
+    exiting as soon as it is within tolerance. The 360s cap bounds every event
+    clock: a fresh job can spawn at most cdT 22s + ambT 165s into the window and
+    lives JOB_TIME=75s; a stall biz lasts BIZ_TIME=45s; nail strips are pooled
+    (visibility-toggled, zero obj cost). objs here is already the group-filtered
+    residue (EXCL_GROUPS, Q6 ruling 23/12): world-streaming groups leave the
+    count entirely, so their churn no longer needs absorbing. Persistent growth
+    in the RESIDUE groups is NOT filtered — it never comes down within the cap,
+    so creep() still fails on it (CAM_PROOF_OBJS proves exactly that). creep()'s
+    tolerances are untouched: the window only decides WHICH sample is recorded.
+    The OBJWIN line makes every windowed sample greppable in the run log; a
+    cap-hit also prints OBJGRP (per-group delta vs base) for the next iteration."""
+    m = pre if pre is not None else json.loads(await g.js(LEAKJS))
+    if win and LEAK:
+        b = LEAK[0][1].get('objs', -1)
+        if b > 0 and m['objs'] > b + TOL['objs']:
+            first, first_all, best, n = m['objs'], m.get('objsAll', -1), m, 0
+            while n < 720 and best['objs'] > b + TOL['objs']:
+                await step(g, 30)
+                n += 1
+                m2 = json.loads(await g.js(LEAKJS))
+                if m2['objs'] < best['objs']: best = m2
+            clean = best['objs'] <= b + TOL['objs']
+            print('OBJWIN %s objs %s→min %s (objsAll %s→%s) qua %s mẫu 0.5s (%.0fs sim) — %s'
+                  % (tag, first, best['objs'], first_all, best.get('objsAll', -1),
+                     n + 1, (n + 1) * 0.5,
+                     'đã về trong dung sai' if clean else
+                     'VẪN CAO sau cap — ghi mức thấp nhất'), flush=True)
+            if not clean:   # LOI #66: nhóm nào còn tăng sau cap — chẩn đoán lớp sau
+                bp, mp = LEAK[0][1].get('parts', {}), best.get('parts', {})
+                d = sorted(((mp.get(k, 0) - bp.get(k, 0), k) for k in set(bp) | set(mp)),
+                           reverse=True)
+                print('OBJGRP %s Δ nhóm so với base (top tăng): %s'
+                      % (tag, ', '.join('%s %+d' % (k, v) for v, k in d[:6] if v > 0)
+                         or '(không nhóm nào tăng)'), flush=True)
+            m = best
     LEAK.append((tag, m))
     return m
 
@@ -131,6 +221,32 @@ async def warm(g):
           % (pts, m0['geo'], m1['geo'], m0['tex'], m1['tex'], m0['prog'], m1['prog'],
              m0['objs'], m2['objs'], m1['objs'],
              m0['heap'] / 1e6, m2['heap'] / 1e6, m1['heap'] / 1e6), flush=True)
+    # LOI #66 (23/12 follow-up): ambient fill-in ramp. The open-world population
+    # keeps growing for minutes of sim after boot — traffic/ped spawners push
+    # objs up ~+300-400 nodes over the first ~5 sim-minutes (23/12 clean run:
+    # objs 7100 at this settle, but the first mission's sample ~2 sim-minutes
+    # later reads 7486; Q3's cold probe shows the same ramp — base 6977 at t+9s
+    # vs m50 8118 later). A base sampled mid-ramp undercounts the steady state,
+    # so every mission reads as objs "growth" (+476 in that run; m46's min alone
+    # +298 over base). Settle to the plateau: step 360 s of sim in 10 s chunks
+    # (logging every 30 s), then record the quietest of the last 9 samples (90 s
+    # tail — shaves transient spikes without reaching back into the ramp).
+    # Measurement correctness only: TOL, streak rules, the heap multiplier and
+    # creep() are untouched, and CAM_PROOF_OBJS=150 still fails — kept meshes
+    # never come down within the settle, so the base cannot absorb them.
+    hist = []
+    for k in range(36):
+        await step(g, 600)
+        mk = json.loads(await g.js(LEAKJS))
+        hist.append(mk)
+        if k % 3 == 2:
+            print('SETTLE t+%ds objs %s geo %s heap %.0fMB'
+                  % ((k + 1) * 10, mk['objs'], mk['geo'], mk['heap'] / 1e6), flush=True)
+    m1 = min(hist[-9:], key=lambda s: s['objs'])
+    print('SETTLE base objs %s→%s (objsAll %s→%s, min of last 9 of 36 samples, plateau)'
+          % (hist[0]['objs'], m1['objs'], hist[0].get('objsAll', -1), m1.get('objsAll', -1)),
+          flush=True)
+    return m1
 
 async def unpause(g):
     """Real-key unpause — a batch that ends inside a dialog leaves paused=true
@@ -180,11 +296,12 @@ CLEAR = """(()=>{try{const d=[];for(let i=0;i<localStorage.length;i++){const k=l
   if(k&&k.indexOf('hanoi36')===0)d.push(k);}for(const k of d)localStorage.removeItem(k);}catch(e){}})()"""
 
 def creep():
-    """Memory/scene-object metrics must not increase over the campaign."""
+    """Memory/scene-object metrics must not increase over the campaign.
+    Post-mission objs samples are min-windowed by leak(win=True) (LOI #66) —
+    the tolerances and streak rules below are UNCHANGED per the 23/12 call."""
     bad = []
     base = LEAK[0][1]
-    tol = {'objs': 120, 'geo': 300, 'tex': 300, 'prog': 60, 'dom': 80, 'ls': 40000}
-    for k, t in tol.items():
+    for k, t in TOL.items():
         if base.get(k, -1) < 0: continue
         run, streak, worst = base[k], 0, 0
         for _, m in LEAK[1:]:
@@ -257,7 +374,10 @@ async def play_mid(g, mid):
     f = await settle(g, 30)                    # win dialog / phây / chapter card
     await unpause(g)
     await step(g, 20)
-    await leak(g, mid)
+    if PROOF > 0:
+        pr = await g.js(PROOFJS % PROOF)
+        print('PROOF +%s mesh bền vững trước leak(%s) [t+%ds]' % (pr, mid, time.time() - T0), flush=True)
+    await leak(g, mid, win=True)
     e = [l for l in g.logs[mark:] if l.startswith('EXC')]
     ok = f['phase'] in ('idle', 'card') and mid in f['done'] and not e
     res('%s %s' % (mid, how), ok, (note + ' | ' if note else '') + ('EXC: ' + e[0][:120] if e else '')
@@ -296,7 +416,7 @@ async def play_ending(g):
     await g.js("PILOT.hold('KeyW',true);for(let i=0;i<120;i++)__step(1/60);PILOT.hold('KeyW',false);void 0")
     p1 = json.loads(await g.js('JSON.stringify(PILOT.pos())'))
     moved = math.hypot(p1['x'] - p0['x'], p1['z'] - p0['z'])
-    await leak(g, 'after-ending')
+    await leak(g, 'after-ending', win=True)
     await snap(g, 'camp_end_99_freeroam')
     ok = (isinstance(fin, dict) and fin.get('done') and not fin.get('active')
           and not fin.get('skipped') and sv['ending'] is True
@@ -330,8 +450,8 @@ async def run(g):
             f = await info(g)
         res('intro kết thúc', f['phase'] != 'intro' and f['introSeen'] is True, 'phase=%s introSeen=%s' % (f['phase'], f['introSeen']))
     await step(g, 90)                          # wait for the first giver to spawn
-    await warm(g)                              # LOI #66: warm GPU upload state before the base sample
-    await leak(g, 'base')
+    base = await warm(g)                       # LOI #66: warm GPU + settle the ambient ramp before the base sample
+    await leak(g, 'base', pre=base)
     cards0 = len(f.get('cardSeen') or [])
     n = len(ALL)
     for mid in ALL:
