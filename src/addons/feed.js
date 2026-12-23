@@ -79,6 +79,9 @@ const T = {
   ],
 };
 
+const REPLIES = ['Chuẩn luôn bạn ơi!', 'Haha đọc mà cười xỉu', 'Hôm nào cà phê kể tiếp nhé', 'Bạn ở gần đấy à?', 'Mình cũng thấy y như vậy',
+  'Công nhận, Hà Nội chỗ nào cũng có chuyện', 'Đi đường cẩn thận nha bạn', 'Ai có clip không cho xin với'];
+
 export function create(ctx) {
   const gs = ctx.state;
   let posts = [], unread = 0, nextId = 1, record = 0, version = 0;
@@ -200,6 +203,15 @@ export function create(ctx) {
       if (!p) return false;
       p.liked = !p.liked; version++; saveDue = true;
       return p.liked;
+    },
+    comment(id, text) {   // the player's own comment; a resident answers a little later
+      const p = posts.find((x) => x.id === id);
+      const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, 140);
+      if (!p || !t) return false;
+      const put = (u, c) => { p.cm = (p.cm || []).concat([{ u, c }]).slice(-12); p.cmt = (p.cmt | 0) + 1; version++; saveDue = true; };
+      put('Bạn', t);
+      setTimeout(() => { if (posts.includes(p)) put(USERS[rnd(USERS.length)][0], REPLIES[rnd(REPLIES.length)]); }, 2500 + rnd(3500));
+      return true;
     },
     markRead() { if (unread) { unread = 0; saveDue = true; } },
     onPost(cb) { if (typeof cb === 'function') listeners.push(cb); },

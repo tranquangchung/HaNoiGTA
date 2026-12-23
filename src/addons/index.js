@@ -11,6 +11,7 @@ export const ADDONS = [
   'tips',          // onboarding — 60s đầu, mỗi lần một gợi ý, bấm đúng phím là tắt
   'settings',
   'feed',
+  'feedui',      // Phây board: open (C), resize, like, comment
   'radio',
   'phone',
   'grab',

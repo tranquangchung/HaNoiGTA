@@ -176,19 +176,19 @@ export function createHUD(ctx) {
       // mission-photo modal or the title own the screen. On coarse pointers the
       // joystick owns bottom-left (top ≈ 158px from bottom) → board rides above.
       '#sh-feed{position:absolute;left:12px;bottom:14px;width:320px;max-height:186px;',
-      '  display:none;overflow:hidden;pointer-events:none;z-index:20;text-align:left;padding:7px 10px 8px}',
+      '  display:none;overflow:hidden;pointer-events:auto;cursor:pointer;z-index:20;text-align:left;padding:7px 10px 8px}',
       '#sh-feed .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;',
       '  font-size:10px;font-weight:800;letter-spacing:1.5px;color:#4f8cff;margin-bottom:5px}',
       '#sh-feed .fol{font-weight:600;letter-spacing:.2px;color:#9ad0ff;opacity:.92;',
       '  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '#sh-feed .rows{display:flex;flex-direction:column;gap:4px}',
-      '#sh-feed .rw{display:flex;gap:6px;align-items:flex-start;font-size:11.5px;line-height:1.34;',
+      '#sh-feed .rw{display:flex;gap:6px;align-items:flex-start;font-size:var(--fs,13px);line-height:1.34;',
       '  border-top:1px solid rgba(255,255,255,.1);padding-top:4px}',
       '#sh-feed .rw:first-child{border-top:none;padding-top:0}',
       '#sh-feed .rw.new{animation:sh-feed-in .3s ease-out}',
       '@keyframes sh-feed-in{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}',
       '#sh-feed .av{flex:none;width:8px;height:8px;border-radius:50%;margin-top:4px}',
-      '#sh-feed .nm{flex:none;max-width:72px;font-weight:800;color:#fff;overflow:hidden;',
+      '#sh-feed .nm{flex:none;max-width:84px;font-weight:800;color:#fff;overflow:hidden;',
       '  text-overflow:ellipsis;white-space:nowrap}',
       '#sh-feed .tx{flex:1;min-width:0;color:#f4efe4;word-break:break-word;display:-webkit-box;',
       '  -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
@@ -328,6 +328,7 @@ export function createHUD(ctx) {
     const fb = h('div', 'sh-panel', R, ''); fb.id = 'sh-feed';
     const fbhd = h('div', 'hd', fb);
     h('span', null, fbhd, 'PHÂY');
+    el.feedHd = fbhd;
     el.feedFol = h('span', 'fol', fbhd, '');
     el.feedRows = h('div', 'rows', fb);
     el.feed = fb;
@@ -1223,7 +1224,10 @@ export function createHUD(ctx) {
   function feedRender() {
     const f = ctx.feed;
     if (!f || !el.feedRows) return;
-    const posts = f.posts.slice(0, 4);   // newest first (feed.js unshifts)
+    const open = el.feed.classList.contains('open');
+    if (open && el.feed.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;   // typing a comment
+    const keepY = el.feedRows.scrollTop;
+    const posts = f.posts.slice(0, open ? 40 : 14);   // newest first (feed.js unshifts)
     el.feedFol.textContent = feedFolText(posts);
     el.feedRows.textContent = '';
     if (!posts.length) {
@@ -1240,7 +1244,13 @@ export function createHUD(ctx) {
       h('span', 'nm', rw, String(p.user || '?').slice(0, 16));
       h('span', 'tx', rw, noEmoji(String(p.vi || '')));
       h('span', 'lk', rw, fmtFeedLikes(f.likes(p)));
+      if (open && ctx.feedUi) ctx.feedUi.row(rw, p);
     });
+    if (open) el.feedRows.scrollTop = keepY;
+    else {                                         // compact: only rows that fit whole
+      const lim = el.feed.getBoundingClientRect().bottom - 6;
+      while (el.feedRows.children.length > 1 && el.feedRows.lastChild.getBoundingClientRect().bottom > lim) el.feedRows.lastChild.remove();
+    }
     curFeedNew = posts[0].id;
   }
   function feedRefresh() {   // in place — likes keep trickling, no DOM rebuild
@@ -1250,7 +1260,7 @@ export function createHUD(ctx) {
     for (let i = 0; i < rows.length; i++) {
       const p = f.posts[i];
       if (!p) break;
-      const lk = rows[i].lastChild;
+      const lk = rows[i].querySelector('.lk');
       if (lk && lk.classList && lk.classList.contains('lk')) lk.textContent = fmtFeedLikes(f.likes(p));
     }
     el.feedFol.textContent = feedFolText(f.posts.slice(0, rows.length));
@@ -1260,11 +1270,12 @@ export function createHUD(ctx) {
     const vis = !feedBoardHidden();
     if (vis !== curFeedVis) {
       curFeedVis = vis;
-      el.feed.style.display = vis ? 'block' : 'none';
+      el.feed.style.display = vis ? (el.feed.classList.contains('open') ? 'flex' : 'block') : 'none';
       if (vis) curFeedVer = -1;          // force a full render on show
     }
     if (!vis) return;
     if (ctx.feed.version !== curFeedVer) { curFeedVer = ctx.feed.version; feedRender(); feedLikeT = 0; return; }
+    if (el.feed.dataset.dirty) { delete el.feed.dataset.dirty; feedRender(); return; }
     if (++feedLikeT >= 180) { feedLikeT = 0; feedRefresh(); }
   }
 

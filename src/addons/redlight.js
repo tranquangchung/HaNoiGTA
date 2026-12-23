@@ -72,7 +72,7 @@ export function create(ctx) {
 
   // ---- poles (same source as traffic) ----
   let N = 0, PX = null, PZ = null, cur = null, t0 = null, lastRun = null, isCam = null;
-  let near = null, nNear = 0;
+  let near = null, nNear = 0, SIG = [];   // SIG[i] = where the heads of light i stand
   let camMesh = null, lensMesh = null, camGeo = null, lensGeo = null, camMat = null, lensMat = null;
 
   function setupPoles() {
@@ -102,6 +102,7 @@ export function create(ctx) {
     cur = new Int8Array(N).fill(-1); t0 = new Float64Array(N).fill(NaN);
     lastRun = new Float64Array(N).fill(-1e9); isCam = new Uint8Array(N); near = new Int32Array(N);
     let nc = 0;
+    SIG = keep.map((p) => p.sig || [{ x: p.x, z: p.z, ry: 0 }]);
     for (let i = 0; i < N; i++) { PX[i] = keep[i].x; PZ[i] = keep[i].z; if (i % CAM_EVERY === 0) { isCam[i] = 1; nc++; } }
     if (!nc || !ctx.scene) return;
     // camera boxes on top of the poles: 1 draw call (+1 for the red lens unless Low)
@@ -329,7 +330,9 @@ export function create(ctx) {
     setHud('', '');
   }
 
-  // ---- countdown board: one box hung under the nearest signal head ----
+  // ---- countdown boards: one box under every head of the nearest junction ----
+  const bM = new THREE.Matrix4();
+  let bAt = -1;
   let board = null, bCv = null, bTex = null, bKey = '';
   function boardTick() {
     const p = ps();
@@ -342,13 +345,23 @@ export function create(ctx) {
     if (!board) {
       bCv = document.createElement('canvas'); bCv.width = 128; bCv.height = 96;
       bTex = new THREE.CanvasTexture(bCv); bTex.colorSpace = THREE.SRGBColorSpace;
-      board = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.54, 0.72), new THREE.MeshBasicMaterial({ map: bTex }));
+      board = new THREE.InstancedMesh(new THREE.BoxGeometry(0.72, 0.54, 0.72), new THREE.MeshBasicMaterial({ map: bTex }), 8);
+      board.frustumCulled = false;
       board.name = 'light-countdown';
       ctx.scene.add(board);
     }
     board.visible = true;
-    const gy = ctx.city && ctx.city.groundY ? ctx.city.groundY(PX[best], PZ[best]) || 0 : 0;
-    board.position.set(PX[best], 2.78 + gy, PZ[best]);
+    if (best !== bAt) {
+      bAt = best;
+      const hs = SIG[best];
+      board.count = Math.min(8, hs.length);
+      for (let k = 0; k < board.count; k++) {
+        const gy = ctx.city && ctx.city.groundY ? ctx.city.groundY(hs[k].x, hs[k].z) || 0 : 0;
+        bM.makeRotationY(hs[k].ry || 0); bM.setPosition(hs[k].x, 2.78 + gy, hs[k].z);
+        board.setMatrixAt(k, bM);
+      }
+      board.instanceMatrix.needsUpdate = true;
+    }
     const left = remaining(best), txt = left < 0 ? '--' : String(Math.ceil(left)).padStart(2, '0');
     const key = txt + cur[best];
     if (key === bKey) return;
