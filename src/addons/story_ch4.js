@@ -702,6 +702,16 @@ function famGate(h, st, K, onReady) {
     if (!st.famIn) { st.famIn = true; if (onReady) onReady(); }
     return true;
   }
+  // they got off on the way (the driver was knocked down or arrested): the gold
+  // beam goes back to them until everybody is on again
+  const left = ps.find((p) => !p.gone && (p.st === 'idle' || p.st === 'wait'));
+  if (left) {
+    const q = left.grp.position;
+    if (st.famIn || (st.famAt && Math.hypot(q.x - st.famAt.x, q.z - st.famAt.z) > 4)) {
+      st.famIn = false; st.famAt = { x: q.x, z: q.z };
+      K.setBeacon([{ x: q.x, z: q.z, color: K.KIT.uiGold, h: 16, label: 'Chở cả nhà' }]);
+    }
+  }
   let moving = false;
   for (const p of ps) {
     if (!p || p.gone) continue;
@@ -724,7 +734,10 @@ function tickFamily(h, st, def, K) {
   const P = def.params;
   if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
   if (st.fin) { ridePlace(K, st, st.cargo, 0, 0.5, -1.05); return; } // khách đang xuống, chờ kết
-  if (!famGate(h, st, K, () => { K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]); })) return;
+  if (!famGate(h, st, K, () => {
+    const to = st.stage === 'ba_wrong' && st.wrong ? st.wrong : st.dest;
+    K.setBeacon([{ x: to.x, z: to.z, color: K.KIT.uiGold, h: 26 }]);
+  })) return;
   st.time -= h;
   if (st.time <= 0) { K.fail(); return; }
   ridePlace(K, st, st.cargo, 0, 0.5, -1.05);
