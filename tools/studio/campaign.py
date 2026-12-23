@@ -59,7 +59,23 @@ PLACE = """(()=>{const q=GH.story.debug.info();if(q.phase!=='idle'||!q.giverPos)
 # objsAll giữ tổng thô và parts giữ bản đồ từng nhóm để chẩn đoán. PROOF
 # (CAM_PROOF_OBJS) add mesh con TRỰC TIẾP của GH.scene, không tên ⇒ rơi vào
 # bucket '~Mesh' — không bao giờ nằm trong EXCL_GROUPS ⇒ counter-test vẫn hiệu lực.
-EXCL_GROUPS = ['city', 'crowd']
+# Vòng 2 (quyết định Q6 23/12, sau ver53): thêm 'life' và 'festival-trungthu' —
+# cả hai là world pool có chặn theo thiết kế, không phải leak:
+#   life (src/addons/life.js:40 root.name='life'): visual khách hàng bánh mì được
+#   POOL — getCust = custPool.pop() || newCustVisual() (:585), releaseCust =
+#   visible=false + push lại pool (:589), đồng thời bị chặn bởi TUNE.jobMaxCust=3
+#   (life_data.js:21, :626) ⇒ kích thước pool = peak đồng thời, có chặn; tên trộm
+#   chó = MỘT rig build lazy một lần (buildThief ~:700-720), endThief chỉ
+#   visible=false giữ lại dùng; hình cổ vũ (cheer) = build lazy một lần (:717-739).
+#   festival-trungthu (src/addons/festival.js:237): bag trang trí đèn Trung Thu
+#   Old Quarter (star instanced + wire), theo district, biến mất khi rời khu.
+# Bằng chứng ver53 (clean trên cd8336e9, /tmp/qa/q666_ver53.txt): OBJGRP m47
+# "festival-trungthu +270, life +230"; life phẳng +230 qua cửa sổ m48-m50
+# (min 3152/3152/3143 vs base 2926 = plateau một phát, heap PASS); trừ
+# life+festival khỏi min → 2922/2922/2922/2913 quanh base 2926, tất cả trong tol
+# 120 ⇒ sau khi loại, kỳ vọng RC=0. KHÔNG loại trước traffic/nails/bia-hoi
+# (chỉ thị Q6): sau này nếu tăng thì OBJGRP gọi tên, xử lý lượt đó rồi mới tính.
+EXCL_GROUPS = ['city', 'crowd', 'life', 'festival-trungthu']
 LEAKJS = ("""((EX)=>{let n=1,x=0;const parts={};
   for(const ch of GH.scene.children){let c=0;ch.traverse(()=>c++);
     const k=ch.name?ch.name:'~'+ch.type;parts[k]=(parts[k]||0)+c;
