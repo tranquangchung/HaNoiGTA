@@ -107,8 +107,26 @@ function tools(THREE) {
     g.translate(x, y, z);
     return paint(g, hex);
   }
+  // Cut a polyline into steps of 20 m at most. A 574 m street made of two huge
+  // thin triangles lost depth precision in some frames: half the asphalt sank
+  // under the pavement tiles and the street blinked.
+  function shortSteps(pts, ws, ys) {
+    const P = [], W = [], Y = [], w = (i) => (typeof ws === 'number' ? ws : ws[i]), y = (i) => (typeof ys === 'number' ? ys : ys[i]);
+    for (let i = 0; i < pts.length; i++) {
+      P.push(pts[i]); W.push(w(i)); Y.push(y(i));
+      if (i === pts.length - 1) break;
+      const a = pts[i], b = pts[i + 1], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 20);
+      for (let k = 1; k < n; k++) {
+        const t = k / n;
+        P.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        W.push(w(i) + (w(i + 1) - w(i)) * t); Y.push(y(i) + (y(i + 1) - y(i)) * t);
+      }
+    }
+    return { pts: P, ws: W, ys: Y };
+  }
   // flat ribbon along polyline in XZ. pts=[[x,z]..], ws=halfWidth (num|arr), ys=y (num|arr)
   function ribbon(pts, ws, ys, hex) {
+    ({ pts, ws, ys } = shortSteps(pts, ws, ys));
     const n = pts.length;
     const W = (i) => (typeof ws === 'number' ? ws : ws[i]);
     const Y = (i) => (typeof ys === 'number' ? ys : ys[i]);
@@ -138,6 +156,7 @@ function tools(THREE) {
   }
   // UV ribbon for textured roads/sidewalks: u = metres/tile across, v = metres/tile along
   function ribbonUV(pts, ws, ys, tile) {
+    ({ pts, ws, ys } = shortSteps(pts, ws, ys));
     const n = pts.length;
     const W = (i) => (typeof ws === 'number' ? ws : ws[i]);
     const Y = (i) => (typeof ys === 'number' ? ys : ys[i]);
@@ -391,8 +410,8 @@ export function buildCity(THREE, opts = {}) {
       const x0 = cx + Math.cos(a0) * rx, z0 = cz + Math.sin(a0) * rz;
       const x1 = cx + Math.cos(a1) * rx, z1 = cz + Math.sin(a1) * rz;
       flatDS.push(quadWall(x0, z0, x1, z1, 0.06, -0.7));
-      aliasCol(colliders.add([Math.min(x0, x1) - 0.6, -1, Math.min(z0, z1) - 0.6],
-                    [Math.max(x0, x1) + 0.6, 0.8, Math.max(z0, z1) + 0.6]));
+      // no collider here: the box around a 30 m slanted chord was an invisible
+      // wall up to 9 m inland; the fine shoreRing() below keeps people dry
     }
   }
 
@@ -1086,7 +1105,7 @@ export function buildCity(THREE, opts = {}) {
 
   // textured ground patch: plane over a plain slab, uv scaled so tiles are `tile` metres
   function tiledPatch(w, d, cx, cz, y, tile) {
-    const pg = new THREE.PlaneGeometry(w, d);
+    const pg = new THREE.PlaneGeometry(w, d, Math.ceil(w / 20), Math.ceil(d / 20));
     pg.rotateX(-Math.PI / 2);
     const uv = pg.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (w / tile), uv.getY(i) * (d / tile));
@@ -1243,7 +1262,7 @@ export function buildCity(THREE, opts = {}) {
   const PX = -2.1;
   function addPole(x, z) {
     LI.wpole.push({ x, y: 0, z, ry: rng() * TAU });
-    lightsPoles.push({ x, z });
+    lightsPoles.push({ x, z, wp: true });      // wp: a real power pole stands here
   }
   for (let j = 0; j <= 9; j++) {
     const zs = OQZ[j];
@@ -1817,7 +1836,7 @@ export function buildCity(THREE, opts = {}) {
     const rz = L.ring.z;
     const gp = [];
     for (let x = L.ring.x0; x <= L.ring.x1; x += 20) gp.push([x, rz]);
-    roadG.push(T.ribbonUV(gp, 8, 0.03, 8));
+    roadG.push(T.ribbonUV(gp, 8, 0.038, 8));     // 16 mm over the district tiles: 8 mm flickered from afar
     for (const off of [-10.5, 10.5])
       walkG.push(T.ribbonUV(gp.map((p) => [p[0], rz + off]), 2.1, 0.05, 4));
     // elevated flyover x -40..940 at y 7.5
@@ -1829,15 +1848,15 @@ export function buildCity(THREE, opts = {}) {
       flatDS.push(T.ribbon(fp.map((p) => [p[0], rz + off]), 0.28, 8.35, KIT.concrete));
     // Q5-11: hammerhead piers. The old single centre pillar stood in the middle
     // of the ring-road carriageway (roads.py: 5 ring edges fully blocked). Now
-    // two shafts flank the asphalt (inner faces 6.2 m off the centreline, road
-    // half-width 4) and a cap beam carries the deck from above; the beam sits
+    // two shafts flank the asphalt (inner faces 8.8 m off the centreline, the
+    // asphalt is 8 m each side) and a cap beam carries the deck from above; the beam sits
     // at y 6.45..7.05, above head height, so it needs no collider.
     for (let x = -20; x <= 920; x += 60) {
       for (const s of [-1, 1]) {
-        flat.push(T.box(2.4, 6.45, 2.4, x, 3.225, rz + s * 7.4, KIT.concrete));
-        colliders.add([x - 1.2, 0, rz + s * 7.4 - 1.2], [x + 1.2, 6.45, rz + s * 7.4 + 1.2]);
+        flat.push(T.box(2.4, 6.45, 2.4, x, 3.225, rz + s * 10, KIT.concrete));
+        colliders.add([x - 1.2, 0, rz + s * 10 - 1.2], [x + 1.2, 6.45, rz + s * 10 + 1.2]);
       }
-      flat.push(T.box(2.4, 0.6, 17.2, x, 6.75, rz, KIT.concrete));
+      flat.push(T.box(2.4, 0.6, 22.4, x, 6.75, rz, KIT.concrete));
     }
     // curved ramps down at both ends
     function ramp(xz, y0, y1) {
@@ -1857,7 +1876,8 @@ export function buildCity(THREE, opts = {}) {
         flatDS.push(T.ribbon(rp, 0.22, rpy, KIT.concrete));
       }
       for (let i = 1; i < n - 1; i++) {
-        if (ys[i] > 2.2) {
+        // a pier every 20 m or so, never on the ring road, its pavement or A2
+        if (ys[i] > 2.6 && i % 5 === 0 && Math.abs(xz[i][1] - rz) > 14 && Math.abs(xz[i][0] - 1000) > 10) {
           flat.push(T.box(2.2, ys[i] - 0.3, 2.6, xz[i][0], (ys[i] - 0.3) / 2, xz[i][1], KIT.concrete));
           colliders.add([xz[i][0] - 1.4, 0, xz[i][1] - 1.6], [xz[i][0] + 1.4, ys[i], xz[i][1] + 1.6]);
         }
@@ -1871,8 +1891,29 @@ export function buildCity(THREE, opts = {}) {
       // runs up them), the piers above keep their colliders; just delete.
     }
     const smooth01 = (t) => t * t * (3 - 2 * t);
-    ramp([[-200, 760], [-172, 776], [-134, 790], [-94, 792], [-58, 780], [-40, 760]], 0.03, 7.5);
-    ramp([[940, 760], [958, 742], [992, 728], [1032, 726], [1070, 738], [1100, 760]], 7.5, 0.03);
+    // The slip ramps leave the deck in line with it, swing south over the
+    // pavement and come down on the grass beside the ring road: their feet used
+    // to lie across the carriageway, where traffic drove through them.
+    const slip = [[0, 0], [22, 1.5], [44, 7], [66, 15], [88, 22], [110, 25], [132, 26], [154, 26], [176, 26], [198, 26]];
+    const curve = new THREE.CatmullRomCurve3(slip.map((p) => new THREE.Vector3(p[0], 0, p[1]))).getPoints(48);
+    for (const [x0, s] of [[-40, -1], [940, 1]]) {
+      const xz = curve.map((p) => [x0 + s * p.x, rz + p.z]);
+      if (s > 0) ramp(xz, 7.5, 0.05); else ramp(xz.slice().reverse(), 0.05, 7.5);
+      const yAt = (i) => lerp(7.5, 0.05, smooth01(i / 48));
+      for (let i = 0; i < 48; i++) {                    // earth fill under the low end
+        const h = yAt(i + 1) - 0.3, a = xz[i], b = xz[i + 1];
+        if (yAt(i) > 2.6 || h < 0.1) continue;
+        const cx = (a[0] + b[0]) / 2, cz = (a[1] + b[1]) / 2, w = Math.abs(b[0] - a[0]) + 0.05;
+        flat.push(T.box(w, h, 9.2, cx, h / 2, cz, KIT.concrete));
+        colliders.add([cx - w / 2, 0, cz - 4.6], [cx + w / 2, yAt(i) + 0.8, cz + 4.6]);
+      }
+      const foot = xz[48];                              // closed to traffic
+      for (const o of [-3, 0, 3]) flat.push(T.box(0.5, 0.9, 2.6, foot[0] - s * 1, 0.45, foot[1] + o, o ? 0xd8d4c8 : 0xc8452f));
+      colliders.add([foot[0] - s * 1 - 0.3, 0, foot[1] - 4.4], [foot[0] - s * 1 + 0.3, 1.2, foot[1] + 4.4]);
+    }
+    // the ring road ends here: red and white blocks across the asphalt
+    for (let k = -3; k <= 3; k++) flat.push(T.box(0.7, 0.95, 2.2, 1106, 0.47, rz + k * 2.4, k % 2 ? 0xd8d4c8 : 0xc8452f));
+    colliders.add([1105.6, 0, rz - 8.4], [1106.4, 1.2, rz + 8.4]);
     lightsPoles.push({ x: -200, z: 748 }, { x: 1100, z: 748 }, { x: 380, z: 772 }, { x: 700, z: 772 });
   })();
 
@@ -2263,7 +2304,7 @@ export function buildCity(THREE, opts = {}) {
   road(P(tr), 6, Y_ST, true, true);
   road(P([bdC[0], bdM[0], bdC[1], bdM[1], bdC[2], bdM[2], bdC[3], bdM[3]]), 5.5, Y_ST, true, true);
   // ring road west segment (matches ringRoad(): asphalt y 0.03, sidewalks +-10.5)
-  roadG.push(T.ribbonUV([[-620, 760], [-200, 760]], 8, 0.03, 8));
+  roadG.push(T.ribbonUV([[-620, 760], [-200, 760]], 8, 0.038, 8));
   for (const off of [-10.5, 10.5])
     walkG.push(T.ribbonUV([[-620, 760 + off], [-200, 760 + off]], 2.1, 0.05, 4));
   // Old Quarter lattice (sidewalk patch 0.03 is the ground; no margins)
@@ -2367,7 +2408,7 @@ export function buildCity(THREE, opts = {}) {
     pole.cx = n.x; pole.cz = n.z; pole.dx = main.ux; pole.dz = main.uz;
     signals.push(pole);
   }
-  // lights at a plain bend or a street end: one post, moved off the roadway
+  // metres past the edge of the nearest carriageway (< 0 = on it)
   const offRoad = (x, z) => {
     let m = 1e9;
     for (const e of edges) {
@@ -2379,15 +2420,9 @@ export function buildCity(THREE, opts = {}) {
     }
     return m;
   };
-  for (const p of lightsPoles) {
-    if (p.sig || offRoad(p.x, p.z) > 0.5) continue;
-    let best = null;
-    for (let r = 1; r < 16 && !best; r += 0.5) for (let k = 0; k < 16 && !best; k++) {
-      const x = p.x + Math.cos(k * TAU / 16) * r, z = p.z + Math.sin(k * TAU / 16) * r;
-      if (offRoad(x, z) > 0.7) best = { x, z, ry: 0 };
-    }
-    if (best) p.sig = [best];
-  }
+  // the rest stand where no roads cross (lake promenade, plain bends, street
+  // ends): they are street lamps, not signals
+  for (const p of lightsPoles) if (!p.sig) p.lampOnly = true;
   for (const e of edges) {
     if (e.y || (e.kind === 'arterial') || halfW(e) < 2) continue;   // arterials are dashed above, lanes too narrow
     const a = nodes[e.a], b = nodes[e.b], len = Math.hypot(b.x - a.x, b.z - a.z);
@@ -2640,7 +2675,19 @@ export function buildCity(THREE, opts = {}) {
     for (let k = 0; k < n; k++) {
       const a0 = (k / n) * TAU, a1 = ((k + 1) / n) * TAU, am = (a0 + a1) / 2;
       const mx = cx + Math.cos(am) * rx, mz = cz + Math.sin(am) * rz;
-      if (distToPolyline(mx, mz, crossPts) < D) continue;
+      const far = distToPolyline(mx, mz, crossPts);
+      if (far < D) continue;
+      // a 13 m slanted chord makes a box that reaches 5 m up the bank, a wall
+      // nobody can see: away from the crossing cut it into short pieces
+      const cut = far > D + 15 ? 6 : 1;
+      if (cut > 1) {
+        for (let q = 0; q < cut; q++) {
+          const b0 = a0 + (a1 - a0) * q / cut, b1 = a0 + (a1 - a0) * (q + 1) / cut;
+          const ax = cx + Math.cos(b0) * rx, az = cz + Math.sin(b0) * rz, bx = cx + Math.cos(b1) * rx, bz = cz + Math.sin(b1) * rz;
+          waterCol(Math.min(ax, bx) - 0.8, Math.min(az, bz) - 0.8, Math.max(ax, bx) + 0.8, Math.max(az, bz) + 0.8, 1.5);
+        }
+        continue;
+      }
       const x0 = cx + Math.cos(a0) * rx, z0 = cz + Math.sin(a0) * rz;
       const x1 = cx + Math.cos(a1) * rx, z1 = cz + Math.sin(a1) * rz;
       waterCol(Math.min(x0, x1) - 0.8, Math.min(z0, z1) - 0.8,
@@ -2734,6 +2781,6 @@ export function buildCity(THREE, opts = {}) {
     }
   }
 
-  return { group, colliders, roads, pois, lightsPoles, roadMat, shopMat, oqFaces, roofSpots, nightU,
+  return { group, colliders, roads, pois, offRoad, lightsPoles, roadMat, shopMat, oqFaces, roofSpots, nightU,
            waterAt, shoreNear, groundY, update };
 }

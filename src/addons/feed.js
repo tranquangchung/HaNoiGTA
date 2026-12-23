@@ -45,7 +45,7 @@ const T = {
   // riding means somebody just hit something, and Hanoi always films it.
   crash: [
     ['Nghe RẦM một tiếng {area} — hình như có bạn vừa tông xe, ai cũng dừng cả lại xem 😳', 'Heard a huge CRASH {area} — looks like somebody just wrecked, everyone stopped to look 😳'],
-    ['Va chạm ở {area} loud cả tiếng kim khí. Các bác đi đứng thận trọng nhé 🙏', 'Metal crunching {area} — ride careful, folks 🙏'],
+    ['Va chạm {area}, tiếng sắt thép nghe chói tai. Các bác đi đứng thận trọng nhé 🙏', 'Metal crunching {area} — ride careful, folks 🙏'],
   ],
   racewin: [
     ['VÔ ĐỊCH! Có người vừa thắng cuộc đua quanh hồ, bỏ xa cả hội đua đêm 🏆', 'CHAMPION! Someone just won the lake race and left the night riders in the dust 🏆'],
@@ -102,7 +102,9 @@ export function create(ctx) {
   window.addEventListener('pagehide', () => { if (saveDue) save(); });
 
   const rnd = (n) => Math.floor(Math.random() * n);
-  const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? String(v[k]) : m));
+  // {area} brings its own preposition ("ở phố cổ", "in the Old Quarter")
+  const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? String(v[k]) : m))
+    .replace(/ở (ở|trên|quanh|bên|trong) /g, '$1 ').replace(/qua (ở|trên|quanh|trong) /g, 'qua ').replace(/(through|past) (in|on|around|by) /g, '$1 ');
   const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
   function area() {
     const p = ctx.player && ctx.player.state;

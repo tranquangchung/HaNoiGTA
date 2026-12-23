@@ -206,6 +206,7 @@ function buildVehicle(type, opts) {
     else if (th < 0) vl += tun.a * 0.5 * th * dt;
     if (br > 0) {
       if (vl > 0.4) vl -= tun.a * 2.4 * br * dt;
+      else if (cmd.hold) vl = vl > 0 ? 0 : Math.min(0, vl + tun.a * 2.4 * br * dt);   // Space only stops the bike
       else vl -= tun.a * 0.45 * br * dt;           // slow reverse
     }
     vl -= vl * 0.18 * dt;                          // rolling drag

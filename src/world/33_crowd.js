@@ -116,7 +116,7 @@ export function buildCrowd(THREE, city, opts = {}) {
   ]);
   const maskGeo = new THREE.BoxGeometry(0.13, 0.09, 0.04); maskGeo.translate(0, 1.44, 0.10);
   const vendPoleGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.9, 6);
-  vendPoleGeo.rotateZ(Math.PI / 2); vendPoleGeo.translate(0, 1.38, 0);
+  vendPoleGeo.rotateX(Math.PI / 2); vendPoleGeo.translate(0, 1.38, 0);
   const vendBasketGeo = new THREE.CylinderGeometry(0.24, 0.18, 0.24, 10);
   // motorbike silhouette (used by swarm, parked rows and bike-pushers)
   const bikeBodyGeo = mergeGeos([
@@ -374,7 +374,7 @@ export function buildCrowd(THREE, city, opts = {}) {
       w.e = cr.add({
         tpl: w.tpl, scale: clamp(w.sc, 0.85, 1.1),
         pose: w.kind === 'stand' ? 'stand' : w.kind === 'jog' ? 'jog'
-          : w.kind === 'push' ? 'push' : 'walk',
+          : 'walk',      // 'push' walks beside the bike; the Push clip shoves a crate
         hat: w.hat === 1 ? 1 : w.hat === 2 ? 2 : 0, hatColor: w.hatC,
         mask: !!w.mask, palette: w.pal,
       });
@@ -404,7 +404,7 @@ export function buildCrowd(THREE, city, opts = {}) {
     addInst('mask', maskGeo, maskSlots.length, colArr(maskSlots.length, () => 0xd9d9d2));
   }
   addInst('pole', vendPoleGeo, nVend, colArr(nVend, () => 0x8a6f4a));
-  addInst('basket', vendBasketGeo, nVend, colArr(nVend, () => 0xb09a6a));
+  addInst('basket', vendBasketGeo, nVend * 2, colArr(nVend * 2, () => 0xb09a6a));
   addInst('pwb', bikeBodyGeo, nPush, colArr(nPush, () => pick(SCOOT)));
   addInst('pww', bikeWheelGeo, nPush, colArr(nPush, () => 0x24262a));
 
@@ -477,17 +477,23 @@ export function buildCrowd(THREE, city, opts = {}) {
 
   // ---- parked motorbikes filling the north sidewalks (checklist: >=10) ----
   const PARK = [];
+  // on the pavement (the kerb is at 3.5 m), never across a side lane or its zebra
   for (let x = 424; x < 664; x += 2.9)
-    PARK.push({ x: x + (rng() - 0.5) * 0.5, z: -250.6 + (rng() - 0.5) * 0.5,
+    PARK.push({ x: x + (rng() - 0.5) * 0.5, z: -252.3 + (rng() - 0.5) * 0.5,
       h: Math.PI / 2 + (rng() - 0.5) * 0.25 });
   for (let x = 470; x < 610; x += 2.9)
-    PARK.push({ x: x + (rng() - 0.5) * 0.5, z: -312.6 + (rng() - 0.5) * 0.5,
+    PARK.push({ x: x + (rng() - 0.5) * 0.5, z: -314.3 + (rng() - 0.5) * 0.5,
       h: Math.PI / 2 + (rng() - 0.5) * 0.25 });
   // south sidewalk row: shot 01's right half was bare pavement, so the
   // >=10-parked-bikes-in-frame count needs a second row by the shop line
   for (let x = 566; x < 668; x += 2.9)
     PARK.push({ x: x + (rng() - 0.5) * 0.5, z: -239.9 + (rng() - 0.5) * 0.4,
       h: -Math.PI / 2 + (rng() - 0.5) * 0.25 });
+  for (let k = PARK.length - 1; k >= 0; k--) {
+    let d = 1e9;
+    for (let i = 0; i <= 9; i++) d = Math.min(d, Math.abs(PARK[k].x - LAYOUT.oq.x0 - i * LAYOUT.oqStreet));
+    if (d < 4.2) PARK.splice(k, 1);
+  }
   N.parked = PARK.length;
   addInst('pkF', bikeBodyGeo, N.parked, colArr(N.parked, () => pick(SCOOT)));
   addInst('pkW', bikeWheelGeo, N.parked, colArr(N.parked, () => 0x24262a));
@@ -571,6 +577,64 @@ export function buildCrowd(THREE, city, opts = {}) {
     SW.push({ li, u: rng() * loopPer(LOOPS[li]), dir: rng() < 0.85 ? 1 : -1,
       speed: 6.5 + rng() * 3, lane: 1.2 + rng() * 0.8,
       riders: rng() < 0.5 ? 2 : 1, x: 0, z: 0 });
+  }
+  // real figures for the traffic scooters next to the camera: 25_traffic.js draws
+  // its riders as a capsule and a ball, fine from afar and silly from 3 m
+  const RIDERS = [], RIDE_R2 = 34 * 34;
+  if (CH) for (let i = 0; i < 16; i++) RIDERS.push({ v: null, two: false, e: cr.add({
+    tpl: (rng() * lib.count) | 0, pose: 'drive', hat: 2, hatColor: pick(HELM),
+    palette: lib.randomColors(rng, { shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN) }), scale: 0.95, x: 1e6, z: 1e6 }) });
+  const STROLL = [];
+  if (CH) for (let i = 0; i < 14; i++) STROLL.push({ v: null, e: cr.add({
+    tpl: (rng() * lib.count) | 0, pose: 'walk', hat: rng() < 0.25 ? 1 : 0, hatColor: pick(HELM),
+    palette: lib.randomColors(rng, { shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN) }), scale: 0.9 + rng() * 0.15, x: 1e6, z: 1e6 }) });
+  function strollAlong(list, d2, scan) {
+    for (const r of STROLL) if (r.v && d2(r.v) > RIDE_R2 * 1.3) { r.v.rig = false; r.v = null; cr.set(r.e, 1e6, 0, 1e6, 0, 0); }
+    if (scan) {
+      const near = [];
+      for (const p of list) { const d = d2(p); if (!p.rig && d < RIDE_R2) near.push([d, p]); }
+      near.sort((a, b) => a[0] - b[0]);
+      for (const [, p] of near) { const r = STROLL.find((q) => !q.v); if (!r) break; r.v = p; p.rig = true; }
+    }
+    for (const r of STROLL) if (r.v) {
+      const p = r.v, down = p.down > 0;
+      r.fall = clamp((r.fall || 0) + (down ? dtNow * 4 : -dtNow * 2), 0, 1);
+      cr.setPose(r.e, p.mv > 2.4 ? 'jog' : p.mv > 0.1 ? 'walk' : 'stand');
+      cr.set(r.e, p.x, 0, p.z, p.h, p.mv);
+    }
+  }
+  let rideT = 0, dtNow = 0;
+  const free = (r) => { if (r.v) { if (r.two) r.v.rig2 = false; else r.v.rig = false; r.v = null; cr.set(r.e, 1e6, 0, 1e6, 0, 0); } };
+  function rideAlong(traffic, cp, dt) {
+    const sc = traffic && traffic.scooters;
+    if (!sc) return;
+    const d2 = (v) => (v.x - cp.x) ** 2 + (v.z - cp.z) ** 2;
+    const shown = traffic.group.visible !== false;
+    dtNow = dt;
+    if (shown && traffic.peds) strollAlong(traffic.peds, d2, rideT - dt <= 0);
+    for (const r of RIDERS) if (r.v && (!shown || d2(r.v) > RIDE_R2 * 1.3)) free(r);
+    rideT -= dt;
+    if (shown && rideT <= 0) {
+      rideT = 0.2;
+      const near = [];
+      for (const v of sc) { const d = d2(v); if (d < RIDE_R2) near.push([d, v]); }
+      near.sort((a, b) => a[0] - b[0]);
+      for (const [d, v] of near) for (const two of v.r2 ? [false, true] : [false]) {
+        if (two ? v.rig2 : v.rig) continue;
+        let r = RIDERS.find((q) => !q.v);
+        if (!r) {                                       // take the farthest one if this is clearly nearer
+          for (const q of RIDERS) if (!r || d2(q.v) > d2(r.v)) r = q;
+          if (d2(r.v) < d * 1.5) break;
+          free(r);
+        }
+        r.v = v; r.two = two;
+        if (two) v.rig2 = true; else v.rig = true;
+      }
+    }
+    for (const r of RIDERS) if (r.v) {
+      const v = r.v, h = v.h || 0, lz = r.two ? -0.42 : 0.05;
+      cr.set(r.e, v.x + Math.sin(h) * lz, RIDER_Y, v.z + Math.cos(h) * lz, h, v.speed || v.v || 0);
+    }
   }
   let nRide = 0;
   for (const b of SW) nRide += b.riders;
@@ -987,9 +1051,14 @@ export function buildCrowd(THREE, city, opts = {}) {
       if (w.mask) put(W.mask, maskM.get(i), x, bob, z, 0, h, s);
       }
       if (w.kind === 'vend') {
-        put(W.pole, vI, x, 1.38 * pS + pB, z, Math.sin(T * 0.9 + w.ph) * 0.06, h, pS);
-        put(W.basket, vI, x + Math.sin(h) * 0.85 * pS, 0.75 * pS + pB,
-          z + Math.cos(h) * 0.85 * pS, 0, h, pS);
+        // pole along the walk, a basket at each end (the pole shape already sits
+        // at shoulder height); all of it drops when the vendor is knocked down
+        put(W.pole, vI, x, wDown ? pB - 1.3 * pS : pB, z, 0, h, pS);
+        for (let q = 0; q < 2; q++) {
+          const o = (q ? -0.85 : 0.85) * pS;
+          put(W.basket, vI * 2 + q, x + Math.sin(h) * o, wDown ? 0.12 * pS + pB : 0.75 * pS + pB + (moving ? Math.sin(w.ph * 2 + q) * 0.02 : 0),
+            z + Math.cos(h) * o, 0, h, pS);
+        }
         vI++;
       }
       if (w.kind === 'push') {
@@ -1027,7 +1096,13 @@ export function buildCrowd(THREE, city, opts = {}) {
     // near-camera skinned selection + clip stepping (CharRenderer)
     if (CH) {
       const cp = ctx && ctx.camera ? ctx.camera.position : (pp || null);
-      cr.update(dt, cp ? cp.x : 0, cp ? cp.z : 0, 0, ctx && ctx.camera);
+      if (cp) rideAlong(ctx.traffic, cp, dt);
+      cr.update(dt, cp ? cp.x : 0, cp ? cp.z : 0, 40 + RIDERS.length + STROLL.length, ctx && ctx.camera);
+      for (const r of STROLL) if ((r.fall > 0 || r.tilted) && r.e.char) {
+        const g = r.e.char.group;
+        if (g.rotation.order !== 'YXZ') g.rotation.order = 'YXZ';
+        g.rotation.x = -(r.fall || 0) * 1.45; r.tilted = r.fall > 0;
+      }
       // knocked-down walkers: tip the near skinned rig onto its back (the
       // CharRenderer only writes position + yaw, so pitch is ours to set)
       for (let k = 0; k < walkers.length; k++) {

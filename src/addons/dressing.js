@@ -1253,5 +1253,10 @@ export function create(ctx) {
       return out;
     },
     roadDist,
+    nearScooter(x, z, r) {
+      const M = L_bike.M;
+      for (let i = 0; i < M.length; i += 16) if ((M[i + 12] - x) ** 2 + (M[i + 14] - z) ** 2 < r * r) return true;
+      return false;
+    },
   };
 }

@@ -103,6 +103,8 @@ export function create(ctx) {
     lastRun = new Float64Array(N).fill(-1e9); isCam = new Uint8Array(N); legal = new Uint8Array(N); near = new Int32Array(N);
     let nc = 0;
     SIG = keep.map((p) => p.sig || [{ x: p.x, z: p.z, ry: 0 }]);
+    // the camera sits on a pole that exists: the power pole, else the first signal post
+    const camAt = keep.map((p) => (!p.wp && p.sig ? p.sig[0] : p));
     for (let i = 0; i < N; i++) { PX[i] = keep[i].x; PZ[i] = keep[i].z; if (i % CAM_EVERY === 0) { isCam[i] = 1; nc++; } }
     if (!nc || !ctx.scene) return;
     // camera boxes on top of the poles: 1 draw call (+1 for the red lens unless Low)
@@ -117,10 +119,10 @@ export function create(ctx) {
     for (let i = 0; i < N; i++) {
       if (!isCam[i]) continue;
       const yaw = Math.atan2(-PX[i], -PZ[i]);          // roughly faces town centre: just variety
-      m.makeRotationY(yaw); m.setPosition(PX[i], 5.52, PZ[i]);
+      m.makeRotationY(yaw); m.setPosition(camAt[i].x, 5.52, camAt[i].z);
       camMesh.setMatrixAt(k, m);
       const s = Math.sin(yaw), c = Math.cos(yaw);
-      m.makeRotationY(yaw); m.setPosition(PX[i] + s * 0.26, 5.52, PZ[i] + c * 0.26);
+      m.makeRotationY(yaw); m.setPosition(camAt[i].x + s * 0.26, 5.52, camAt[i].z + c * 0.26);
       lensMesh.setMatrixAt(k, m);
       k++;
     }

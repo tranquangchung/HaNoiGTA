@@ -668,7 +668,7 @@ function toggleShop() {
     if (dx * dx + dz * dz < 16) { near = true; break; }        // within 4 m
   }
   if (!near) {
-    if (ctx.hud.toast) ctx.hud.toast('Không có hàng gần đây', 'No vendor nearby — walk up to a street stall');
+    if (ctx.hud.toast) ctx.hud.toast('Không có hàng ăn gần đây (chợ và tiệm thì bấm B)', 'No food stall nearby (markets and shops: press B)');
     return;
   }
   ctx.hud.shopOpen(SHOP_ITEMS, buyItem);
