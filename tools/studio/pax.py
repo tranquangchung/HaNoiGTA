@@ -154,161 +154,176 @@ async def run(g):
             await g.js('window.__render()')
             await asyncio.sleep(dt)
 
-    # ---- Part A: spawn/cleanup sweep over every wired passenger mission ----
-    for mid, n in MIDS:
-        r = await js(JS_A.replace('@MID@', json.dumps(mid)), 'A:' + mid)
-        if r is None: continue
+    # PAX_PART splits the slow run over browsers: 'ab' = parts A+B only,
+    # 'i/n' = part C for every n-th mission; unset = everything in one page.
+    part = os.environ.get('PAX_PART', '')
+    ci, cn = map(int, part.split('/')) if '/' in part else (0, 1)
+    async def part_ab():
+        # ---- Part A: spawn/cleanup sweep over every wired passenger mission ----
+        for mid, n in MIDS:
+            r = await js(JS_A.replace('@MID@', json.dumps(mid)), 'A:' + mid)
+            if r is None: continue
+            s = r['s']; P = s['pax']
+            ck = {'start': r['ok'] is True, 'count': s['count'] == n,
+                  'wait': all(p['st'] == 'wait' for p in P),
+                  'rig': all(p['rig'] or p['custom'] for p in P),
+                  'ground': all(p['ground'] for p in P),
+                  'scene': all(p['inScene'] for p in P),
+                  'cleanup': r['after'] == 0}
+            bads = [k for k, v in ck.items() if not v]
+            print('A', mid, 'want', n, json.dumps(ck), 'OK' if not bads else 'BAD ' + ','.join(bads))
+            if bads: bad('A:' + mid + ':' + ','.join(bads) + ' ' + json.dumps(s)[:400])
+
+        # ---- Part B: ch4m19 full boarding cycle ----
+        r = await js(JS_B0.replace('@MID@', '"ch4m19"'), 'B0')
+        if r is None or r.get('err') or not r['ok']:
+            bad('B0 ' + str(r)[:200]); print('FAIL pax', '; '.join(fails)); return
+        print('B0 ch4m19 started, 3 pax at', r['at'])
+
+        # The game starts already riding, so mount() alone never mounts anything.
+        # Get off, look the wrong way, get on: that is the case B1cam checks.
+        r = await js("(()=>{const P=window.PAXT,s=GH.player.state;if(!s.onFoot){P.stop(4);P.hold('KeyE',true);P.step(.2);P.hold('KeyE',false);P.step(.2)}"
+                     "const off=!!s.onFoot;GH.player.camera.yaw+=2.5;const riding=off&&P.mount();return JSON.stringify({off,riding})})()", 'B1')
+        if not (r and r['riding']): bad('B1 mount failed ' + str(r)[:120]); print('FAIL pax', '; '.join(fails)); return
+        print('B1 mounted')
+
+        # B1cam: right after mounting the camera must sit BEHIND the vehicle (GOPY
+        # 23/12: ~1s from behind so the pax are visible; attachVehicle now snaps
+        # yaw = heading). PAXT.step drives __step (physics only) — the camera
+        # update lives in frame() (main.js:878). Settle with window.__render():
+        # the old __one() pump is a no-op here (empty rAF queue, probe 23/12) and
+        # left rx/rz at the spawn anchor, measuring a camera 318m away.
+        await settle()
+        r = await js("(()=>{const v=GH.player.state.vehicle,p=v.state,c=GH.camera,h=p.heading;"
+                     "const dx=c.position.x-p.x,dz=c.position.z-p.z;"
+                     "return JSON.stringify({fwd:+(dx*Math.sin(h)+dz*Math.cos(h)).toFixed(2),side:+(-dx*Math.cos(h)+dz*Math.sin(h)).toFixed(2)})})()", 'B1cam')
+        if r:
+            ck = {'behind': r['fwd'] < -1.0, 'near-axis': abs(r['side']) < 2.5}
+            bads = [k for k, v in ck.items() if not v]
+            print('B1cam', 'fwd', r['fwd'], 'side', r['side'], json.dumps(ck))
+            if bads: bad('B1cam:' + ','.join(bads) + ' ' + json.dumps(r))
+        else: bad('B1cam no result')
+        await snap(g, 'paxcam-mount')
+
+        r = await js(JS_BOARD, 'B2')
+        if not (r and r['seated']): bad('B2 board failed ' + str(r)[:400]); print('FAIL pax', '; '.join(fails)); return
         s = r['s']; P = s['pax']
-        ck = {'start': r['ok'] is True, 'count': s['count'] == n,
-              'wait': all(p['st'] == 'wait' for p in P),
-              'rig': all(p['rig'] or p['custom'] for p in P),
-              'ground': all(p['ground'] for p in P),
-              'scene': all(p['inScene'] for p in P),
-              'cleanup': r['after'] == 0}
+        slots = sorted(P, key=lambda p: p['slot'])
+        byname = {p['name']: p for p in P}
+        zB, zM, zE = byname['Bà']['slz'], byname['Mẹ']['slz'], byname['Em trai']['slz']
+        vhz = next((p['vhz'] for p in P if p['vhz']), None)
+        # GOPY 23/12 seating: Em trai front:true sits AHEAD of the driver anchor
+        # (largest slz); Bà/Mẹ stay tandem behind. 'no-float' is the counter-proof
+        # for the old bug (slot 2 parked Em at z -1.34, floating past the scooter
+        # tail hz 0.82): every anchor must stay within hz + 0.15 of the body.
+        ck = {'count': s['count'] == 3, 'seat': all(p['st'] == 'seat' for p in P),
+              'onBody': all(p['onBody'] for p in P), 'body0': all(p['body0'] for p in P),
+              'anchor': all(p['anchorD'] is not None and p['anchorD'] < 0.001 for p in P),
+              'rig': all(p['rig'] for p in P),
+              'slots': [p['slot'] for p in slots] == [0, 1, 2],
+              'front': byname['Em trai']['front'] is True and zE > zB > zM,
+              'rear-gap': (zB - zM) >= 0.39,
+              'no-float': vhz is not None and all(abs(p['slz']) <= vhz + 0.15 for p in P)}
         bads = [k for k, v in ck.items() if not v]
-        print('A', mid, 'want', n, json.dumps(ck), 'OK' if not bads else 'BAD ' + ','.join(bads))
-        if bads: bad('A:' + mid + ':' + ','.join(bads) + ' ' + json.dumps(s)[:400])
+        print('B2 seated', json.dumps(ck), 'slots', [p['slot'] for p in slots],
+              'slz', {p['name']: p['slz'] for p in P}, 'vhz', vhz)
+        if bads: bad('B2:' + ','.join(bads) + ' ' + json.dumps(s)[:400])
 
-    # ---- Part B: ch4m19 full boarding cycle ----
-    r = await js(JS_B0.replace('@MID@', '"ch4m19"'), 'B0')
-    if r is None or r.get('err') or not r['ok']:
-        bad('B0 ' + str(r)[:200]); print('FAIL pax', '; '.join(fails)); return
-    print('B0 ch4m19 started, 3 pax at', r['at'])
+        r = await js(JS_SPIN, 'B3')
+        if r:
+            s = r['s']
+            if r['crashed']:
+                # crash dismount: pax must alight immediately (exit-path behaviour), not stay on the bike
+                print('B3 CRASH-DISMOUNT — checking pax alighted, remounting')
+                if any(p['st'] == 'seat' for p in s['pax']): bad('B3 crash left pax seated ' + json.dumps(s)[:300])
+                riding = await js("(()=>{const riding=window.PAXT.mount();return JSON.stringify({riding})})()", 'B3m')
+                if not (riding and riding['riding']): bad('B3 remount failed'); print('FAIL pax', '; '.join(fails)); return
+                rr = await js(JS_BOARD, 'B3b')
+                if not (rr and rr['seated']): bad('B3 reboard failed ' + str(rr)[:300])
+            else:
+                ck = {'moved': r['moved'] > 3, 'turned': r['dh'] > 0.2,
+                      'seat': all(p['st'] == 'seat' for p in s['pax']),
+                      'onBody': all(p['onBody'] for p in s['pax']),
+                      'anchor': all(p['anchorD'] is not None and p['anchorD'] < 0.05 for p in s['pax'])}
+                bads = [k for k, v in ck.items() if not v]
+                print('B3 spin moved', r['moved'], 'dh', r['dh'], json.dumps(ck))
+                if bads: bad('B3:' + ','.join(bads) + ' ' + json.dumps(s)[:400])
+        else: bad('B3 spin no result')
 
-    r = await js("(()=>{const riding=window.PAXT.mount();return JSON.stringify({riding})})()", 'B1')
-    if not (r and r['riding']): bad('B1 mount failed ' + str(r)[:120]); print('FAIL pax', '; '.join(fails)); return
-    print('B1 mounted')
-
-    # B1cam: right after mounting the camera must sit BEHIND the vehicle (GOPY
-    # 23/12: ~1s from behind so the pax are visible; attachVehicle now snaps
-    # yaw = heading). PAXT.step drives __step (physics only) — the camera
-    # update lives in frame() (main.js:878). Settle with window.__render():
-    # the old __one() pump is a no-op here (empty rAF queue, probe 23/12) and
-    # left rx/rz at the spawn anchor, measuring a camera 318m away.
-    await settle()
-    r = await js("(()=>{const v=GH.player.state.vehicle,p=v.state,c=GH.camera,h=p.heading;"
-                 "const dx=c.position.x-p.x,dz=c.position.z-p.z;"
-                 "return JSON.stringify({fwd:+(dx*Math.sin(h)+dz*Math.cos(h)).toFixed(2),side:+(-dx*Math.cos(h)+dz*Math.sin(h)).toFixed(2)})})()", 'B1cam')
-    if r:
-        ck = {'behind': r['fwd'] < -1.0, 'near-axis': abs(r['side']) < 2.5}
-        bads = [k for k, v in ck.items() if not v]
-        print('B1cam', 'fwd', r['fwd'], 'side', r['side'], json.dumps(ck))
-        if bads: bad('B1cam:' + ','.join(bads) + ' ' + json.dumps(r))
-    else: bad('B1cam no result')
-    await snap(g, 'paxcam-mount')
-
-    r = await js(JS_BOARD, 'B2')
-    if not (r and r['seated']): bad('B2 board failed ' + str(r)[:400]); print('FAIL pax', '; '.join(fails)); return
-    s = r['s']; P = s['pax']
-    slots = sorted(P, key=lambda p: p['slot'])
-    byname = {p['name']: p for p in P}
-    zB, zM, zE = byname['Bà']['slz'], byname['Mẹ']['slz'], byname['Em trai']['slz']
-    vhz = next((p['vhz'] for p in P if p['vhz']), None)
-    # GOPY 23/12 seating: Em trai front:true sits AHEAD of the driver anchor
-    # (largest slz); Bà/Mẹ stay tandem behind. 'no-float' is the counter-proof
-    # for the old bug (slot 2 parked Em at z -1.34, floating past the scooter
-    # tail hz 0.82): every anchor must stay within hz + 0.15 of the body.
-    ck = {'count': s['count'] == 3, 'seat': all(p['st'] == 'seat' for p in P),
-          'onBody': all(p['onBody'] for p in P), 'body0': all(p['body0'] for p in P),
-          'anchor': all(p['anchorD'] is not None and p['anchorD'] < 0.001 for p in P),
-          'rig': all(p['rig'] for p in P),
-          'slots': [p['slot'] for p in slots] == [0, 1, 2],
-          'front': byname['Em trai']['front'] is True and zE > zB > zM,
-          'rear-gap': (zB - zM) >= 0.39,
-          'no-float': vhz is not None and all(abs(p['slz']) <= vhz + 0.15 for p in P)}
-    bads = [k for k, v in ck.items() if not v]
-    print('B2 seated', json.dumps(ck), 'slots', [p['slot'] for p in slots],
-          'slz', {p['name']: p['slz'] for p in P}, 'vhz', vhz)
-    if bads: bad('B2:' + ','.join(bads) + ' ' + json.dumps(s)[:400])
-
-    r = await js(JS_SPIN, 'B3')
-    if r:
-        s = r['s']
-        if r['crashed']:
-            # crash dismount: pax must alight immediately (exit-path behaviour), not stay on the bike
-            print('B3 CRASH-DISMOUNT — checking pax alighted, remounting')
-            if any(p['st'] == 'seat' for p in s['pax']): bad('B3 crash left pax seated ' + json.dumps(s)[:300])
-            riding = await js("(()=>{const riding=window.PAXT.mount();return JSON.stringify({riding})})()", 'B3m')
-            if not (riding and riding['riding']): bad('B3 remount failed'); print('FAIL pax', '; '.join(fails)); return
-            rr = await js(JS_BOARD, 'B3b')
-            if not (rr and rr['seated']): bad('B3 reboard failed ' + str(rr)[:300])
-        else:
-            ck = {'moved': r['moved'] > 3, 'turned': r['dh'] > 0.2,
-                  'seat': all(p['st'] == 'seat' for p in s['pax']),
-                  'onBody': all(p['onBody'] for p in s['pax']),
-                  'anchor': all(p['anchorD'] is not None and p['anchorD'] < 0.05 for p in s['pax'])}
+        r = await js(JS_ALIGHT, 'B4')
+        if r:
+            ck = {'braked': 0 <= r['sp'] < 4,
+                  'off-now': r['im']['st'] == 'off' and not r['im']['onBody'],
+                  'walking': r['w']['st'] != 'seat' and not r['w']['onBody'],
+                  'visible': r['w']['inScene'] is True,
+                  'reboard': r['re'] is True and all(p['st'] == 'seat' and p['onBody'] for p in r['s']['pax'])}
             bads = [k for k, v in ck.items() if not v]
-            print('B3 spin moved', r['moved'], 'dh', r['dh'], json.dumps(ck))
-            if bads: bad('B3:' + ','.join(bads) + ' ' + json.dumps(s)[:400])
-    else: bad('B3 spin no result')
+            print('B4 alight/reboard sp', r['sp'], r['im']['st'], '->', r['w']['st'], '-> re', r['re'], json.dumps(ck))
+            if bads: bad('B4:' + ','.join(bads) + ' ' + json.dumps(r)[:400])
+        else: bad('B4 alight no result')
 
-    r = await js(JS_ALIGHT, 'B4')
-    if r:
-        ck = {'braked': 0 <= r['sp'] < 4,
-              'off-now': r['im']['st'] == 'off' and not r['im']['onBody'],
-              'walking': r['w']['st'] != 'seat' and not r['w']['onBody'],
-              'visible': r['w']['inScene'] is True,
-              'reboard': r['re'] is True and all(p['st'] == 'seat' and p['onBody'] for p in r['s']['pax'])}
-        bads = [k for k, v in ck.items() if not v]
-        print('B4 alight/reboard sp', r['sp'], r['im']['st'], '->', r['w']['st'], '-> re', r['re'], json.dumps(ck))
-        if bads: bad('B4:' + ','.join(bads) + ' ' + json.dumps(r)[:400])
-    else: bad('B4 alight no result')
-
-    r = await js(JS_DISMOUNT, 'B5')
-    if r:
-        ck = {'dismounted': r['riding'] is False, 'no-seat': all(p['st'] != 'seat' for p in r['pax'])}
-        bads = [k for k, v in ck.items() if not v]
-        print('B5 dismount', json.dumps(ck), [p['st'] for p in r['pax']])
-        if bads: bad('B5:' + ','.join(bads) + ' ' + json.dumps(r)[:300])
-    else: bad('B5 dismount no result')
-
-    r = await js(JS_OFFMAX, 'B6')
-    if r:
-        if not (r.get('riding') and r.get('seated')):
-            bad('B6 remount/reboard failed ' + str(r)[:200])
-        else:
-            om = r['offmax']; ck = {'no-seat': all(p['st'] != 'seat' for p in om['pax'])}
+        r = await js(JS_DISMOUNT, 'B5')
+        if r:
+            ck = {'dismounted': r['riding'] is False, 'no-seat': all(p['st'] != 'seat' for p in r['pax'])}
             bads = [k for k, v in ck.items() if not v]
-            print('B6 offMax 27s', json.dumps(ck), [p['st'] for p in om['pax']])
-            if bads: bad('B6:' + ','.join(bads) + ' ' + json.dumps(om)[:300])
-    else: bad('B6 offmax no result')
+            print('B5 dismount', json.dumps(ck), [p['st'] for p in r['pax']])
+            if bads: bad('B5:' + ','.join(bads) + ' ' + json.dumps(r)[:300])
+        else: bad('B5 dismount no result')
 
-    # re-seat through the gate for the death/bust exits
-    r = await js(JS_BOARD, 'B7')
-    if not (r and r['seated']): bad('B7 reseat failed ' + str(r)[:200])
+        r = await js(JS_OFFMAX, 'B6')
+        if r:
+            if not (r.get('riding') and r.get('seated')):
+                bad('B6 remount/reboard failed ' + str(r)[:200])
+            else:
+                om = r['offmax']; ck = {'no-seat': all(p['st'] != 'seat' for p in om['pax'])}
+                bads = [k for k, v in ck.items() if not v]
+                print('B6 offMax 27s', json.dumps(ck), [p['st'] for p in om['pax']])
+                if bads: bad('B6:' + ','.join(bads) + ' ' + json.dumps(om)[:300])
+        else: bad('B6 offmax no result')
 
-    r = await js(JS_DEATH, 'B8')
-    if r:
-        ok = r['count'] == 0 or all(p['st'] != 'seat' for p in r['pax'])
-        print('B8 death', 'OK' if ok else 'BAD', 'count', r['count'], [p['st'] for p in r['pax']], 'phase', r['phase'])
-        if not ok: bad('B8 death left pax seated ' + json.dumps(r)[:300])
-    else: bad('B8 death no result')
+        # re-seat through the gate for the death/bust exits
+        r = await js(JS_BOARD, 'B7')
+        if not (r and r['seated']): bad('B7 reseat failed ' + str(r)[:200])
 
-    # re-seat again (mission may have survived death) for the bust exit
-    r = await js("(()=>{const c=!!window.__cur();if(!c)return JSON.stringify({skip:true});const ok=window.PAXT.waitSeat(10);return JSON.stringify({ok,count:window.__pax().length})})()", 'B9')
-    if r and not r.get('skip'):
-        if not r['ok']: bad('B9 reseat for bust failed ' + str(r)[:200])
-        r = await js(JS_BUST, 'B9b')
+        r = await js(JS_DEATH, 'B8')
         if r:
             ok = r['count'] == 0 or all(p['st'] != 'seat' for p in r['pax'])
-            print('B9 bust', 'OK' if ok else 'BAD', 'count', r['count'], [p['st'] for p in r['pax']], 'phase', r['phase'])
-            if not ok: bad('B9 bust left pax seated ' + json.dumps(r)[:300])
-        else: bad('B9 bust no result')
-    elif r and r.get('skip'):
-        print('B9 bust skipped — mission already ended by death exit (pax registry empty is itself the pass condition)')
+            print('B8 death', 'OK' if ok else 'BAD', 'count', r['count'], [p['st'] for p in r['pax']], 'phase', r['phase'])
+            if not ok: bad('B8 death left pax seated ' + json.dumps(r)[:300])
+        else: bad('B8 death no result')
 
-    r = await js(JS_CLEAN, 'B10')
-    if r:
-        print('B10 cleanup', r)
-        if r['count'] != 0: bad('B10 cleanup left ' + str(r['count']) + ' pax')
-    else: bad('B10 cleanup no result')
+        # re-seat again (mission may have survived death) for the bust exit
+        r = await js("(()=>{const c=!!window.__cur();if(!c)return JSON.stringify({skip:true});const ok=window.PAXT.waitSeat(10);return JSON.stringify({ok,count:window.__pax().length})})()", 'B9')
+        if r and not r.get('skip'):
+            if not r['ok']: bad('B9 reseat for bust failed ' + str(r)[:200])
+            r = await js(JS_BUST, 'B9b')
+            if r:
+                ok = r['count'] == 0 or all(p['st'] != 'seat' for p in r['pax'])
+                print('B9 bust', 'OK' if ok else 'BAD', 'count', r['count'], [p['st'] for p in r['pax']], 'phase', r['phase'])
+                if not ok: bad('B9 bust left pax seated ' + json.dumps(r)[:300])
+            else: bad('B9 bust no result')
+        elif r and r.get('skip'):
+            print('B9 bust skipped — mission already ended by death exit (pax registry empty is itself the pass condition)')
+
+        r = await js(JS_CLEAN, 'B10')
+        if r:
+            print('B10 cleanup', r)
+            if r['count'] != 0: bad('B10 cleanup left ' + str(r['count']) + ' pax')
+        else: bad('B10 cleanup no result')
+
+        return True
+
+    if '/' not in part:
+        if not await part_ab(): return   # part_ab printed its own FAIL line
+    if part == 'ab':
+        print('FAIL pax ' + '; '.join(fails) if fails else 'PASS pax'); return
 
     # ---- Part C: side-view photo for every passenger mission (GOPY 23/12) ----
     # Photos land in $OUT/paxside-<mid>.jpg; each must be self-viewed. ch4m19
     # is the acceptance shot: all 3 riders touching their seats (Bà/Mẹ tandem
     # behind the driver, Em trai up front). settle() drives whole frames via
     # window.__render() so the side-view rig actually lands before the shot.
-    for mid, n in MIDS:
+    for mid, n in MIDS[ci::cn]:
         r = await js(JS_C0.replace('@MID@', json.dumps(mid)), 'C0:' + mid)
         if r is None or r.get('err') or not r['ok']:
             bad('C0:' + mid + ' ' + str(r)[:200]); continue
