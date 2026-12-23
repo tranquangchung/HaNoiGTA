@@ -85,7 +85,8 @@ export function create(ctx) {
   function add(k, n) { if (!(n > 0)) return; S.c[k] = get(k) + n; dirty = true; }
   function setMax(k, v) { if (Number.isFinite(v) && v > get(k)) { S.c[k] = v; dirty = true; } }
 
-  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // corner stack: a medal must not cover the road ahead or the traffic lights
+  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col, { corner: true }); };
 
   // ---------------------------------------------------------------- chime
   let own = null;   // private AudioContext only when the game's is not exposed
