@@ -520,6 +520,11 @@ export function buildCrowd(THREE, city, opts = {}) {
     sign.push({ x: HOT.x0 + 10 + rng() * (HOT.x1 - HOT.x0 - 20),
       z: OQZ(j) - 5.1 - rng() * 0.3, h: (rng() - 0.5) * 0.6 });
   }
+  // never in the mouth of a side lane (2.6 m wide): shift it to the lane's edge
+  for (const p of [...foam, ...pot, ...sign]) for (let i = 0; i <= 9; i++) {
+    const d = p.x - LAYOUT.oq.x0 - i * LAYOUT.oqStreet;
+    if (Math.abs(d) < 2.3) p.x += (d < 0 ? -2.3 : 2.3) - d;
+  }
   addInst('foam', foamGeo, foam.length,
     colArr(foam.length, () => pick([0xdfe3e0, 0xcfd6d2, 0xe8e4da])));
   addInst('pot', potGeo, pot.length,
