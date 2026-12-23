@@ -499,11 +499,15 @@ export function create(ctx) {
   // seat anchor trong hệ local của body — đúng công thức rider 30_player.js:1249
   // (seatLocal.y − 0.81, driver ở seatLocal.z + 0.10) lùi ra sau 0.48 m, mỗi slot
   // tandem thêm 0.42 m. opts.seat {y,z} ghi đè cho visual lạ (chó ở giá để đồ).
+  // opts.front: người nhỏ ngồi TRƯỚC người lái (GOPY 23/12, ch4m19 "Em trai"):
+  // cùng chiều cao anchor với driver (y = seatLocal.y − 0.81), z trước hông driver
+  // 0.20 m (sl.z + 0.30 thay vì tandem lùi sau) — slot không còn áp dụng.
   // Tính vào p._sl tại chỗ (không cấp phát mới mỗi tick); veh đổi thì công thức đổi.
   function paxSeatLocalOf(p) {
     const o = p._sl || (p._sl = { x: 0, y: 0, z: 0 });
     const sl = (p.veh && p.veh.seatLocal) || { x: 0, y: 0.60, z: -0.12 };
     if (p.seat) { o.x = p.seat.x; o.y = p.seat.y; o.z = p.seat.z; return o; }
+    if (p.front) { o.x = sl.x; o.y = sl.y - 0.81; o.z = sl.z + 0.30; return o; }
     o.x = sl.x; o.y = sl.y - 0.81; o.z = sl.z + 0.10 - 0.48 - (p.slot || 0) * 0.42;
     return o;
   }
@@ -534,6 +538,7 @@ export function create(ctx) {
       grp, char,
       arm: char ? (char.group.getObjectByName('UpperArmR') || null) : null,
       slot: opts.slot || 0,
+      front: !!opts.front,                       // GOPY 23/12: ngồi trước người lái
       seat: opts.seat || null,
       custom: !!opts.custom,
       wave: opts.wave !== false && !opts.custom,
