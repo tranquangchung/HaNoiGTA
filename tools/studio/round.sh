@@ -17,14 +17,32 @@ OUT=$O/perf timeout 90 python3 tools/studio/play.py tools/studio/perf.py > "$O/p
 read -r calls tris < <(grep -m1 'pass full' "$O/perf.log" | sed -E 's/.* ([0-9]+) calls \/ ([0-9.]+)M.*/\1 \2/')
 awk -v c="${calls:-9999}" -v t="${tris:-99}" 'BEGIN{exit !(c<=450 && t<=2.0)}' || { note "FAIL perf calls=$calls tris=${tris}M (budget 450 / 2.0M)"; bad=1; }
 if [ -f tools/studio/chaos.py ]; then OUT=$O/chaos timeout 280 python3 tools/studio/play.py tools/studio/chaos.py > "$O/chaos.log" 2>&1; grep -qE 'FAIL|Traceback|JSERR' "$O/chaos.log" && { note "FAIL chaos: $(grep -m2 FAIL "$O/chaos.log" | tr '\n' ' ')"; bad=1; }; else note "FAIL chaos.py missing"; bad=1; fi
-one(){ MID=$1 WALL=150 TRACE=60 OUT=$O/shots timeout 230 python3 tools/studio/play.py tools/studio/mission.py > "$O/m/$1.txt" 2>&1; }; export -f one
-ids=$(node --no-warnings --experimental-loader ./tools/three_loader.mjs --input-type=module -e "import('./src/addons/story_data.js').then(m=>console.log(m.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id)).join('\n')))" 2>/dev/null)
+# LOI #62 (USER 22/12): WALL follows each mission's sim budget (params.time =
+# the game clock) instead of a fixed 150 s — the sim rate is proportional to
+# CPU, so under round load a 420-600 s clock mission cannot finish in 150 s of
+# wall time (R31 ch2m10, R34 ch1m5). Formula: max(150, time*1.5+30); missions
+# without params.time keep 150. The outer timeout gives 80 s of slack for the
+# verdict/TRACE/orient prints; one() appends RC= so verdict() can still tell
+# CAT_WALL when the outer timeout kills the run.
+DEFS=$(node --no-warnings --experimental-loader ./tools/three_loader.mjs --input-type=module -e "import('./src/addons/story_data.js').then(m=>console.log(m.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id+'|'+((x.params&&x.params.time)||0))).join('\n')))" 2>/dev/null); export DEFS
+wall(){ local t w; t=$(printf '%s\n' "$DEFS" | awk -F'|' -v i="$1" '$1==i{print $2; exit}'); case "$t" in ''|0) echo 150;; *) w=$(awk -v t="$t" 'BEGIN{w=int(t*1.5+30); if(w<150)w=150; print w}'); echo "$w";; esac; }
+one(){ local w; w=$(wall "$1"); MID=$1 WALL=$w TRACE=60 OUT=$O/shots timeout $((w+80)) python3 tools/studio/play.py tools/studio/mission.py > "$O/m/$1.txt" 2>&1; echo "RC=$?" >> "$O/m/$1.txt"; }; export -f one wall
+ids=$(printf '%s\n' "$DEFS" | cut -d'|' -f1)
 n=$(echo "$ids" | wc -l); [ "$n" = 50 ] || { note "FAIL only $n of 50 missions registered"; bad=1; }
 echo "$ids" | xargs -P "$J" -I{} bash -c 'one {}'
-won=0; for i in $ids; do f="$O/m/$i.txt"; r=$(grep -oE '"r":"[A-Z]+"' "$f" | tail -1 | cut -d'"' -f4)
+# LOI #62: verdict token — WON/FAILED/TIMEOUT/UILOOP are real mission results
+# from PILOT.play; CAT_WALL means the harness wall budget cut the attempt (see
+# mission.py). A retry preserves the previous attempt's log as <mid>.tryN.txt
+# instead of overwriting it (R34 ch1m5 data-loss lesson: retry must not bury
+# attempt 1).
+verdict(){ local v rc; v=$(grep -oE '^VERDICT [A-Z_]+' "$1" | tail -1 | cut -d' ' -f2)
+  if [ -z "$v" ]; then rc=$(grep -m1 '^RC=' "$1" | cut -d= -f2); [ "$rc" = 124 ] && v=CAT_WALL; fi
+  if [ -z "$v" ]; then v=$(grep -oE '"r":"[A-Z]+"' "$1" | tail -1 | cut -d'"' -f4); fi
+  echo "${v:-NORESULT}"; }
+won=0; for i in $ids; do f="$O/m/$i.txt"; r=$(verdict "$f")
   # A story loss can be a bad random roll of the autopilot, so a lost mission gets two more tries; an exception never does.
-  for try in 2 3; do [ "$r" = WON ] && break; one "$i"; r=$(grep -oE '"r":"[A-Z]+"' "$f" | tail -1 | cut -d'"' -f4); note "retry $i #$try -> $r"; done
-  [ "$r" = WON ] && won=$((won+1)) || { note "FAIL mission $i: ${r:-no result}"; bad=1; }
+  for try in 2 3; do [ "$r" = WON ] && break; cp -f "$f" "$O/m/$i.try$((try-1)).txt"; one "$i"; r=$(verdict "$f"); note "retry $i #$try -> $r"; done
+  [ "$r" = WON ] && won=$((won+1)) || { note "FAIL mission $i: $r"; bad=1; }
   grep -q 'BLANK VIEW' "$f" && { note "FAIL blank screen $i"; bad=1; }
   grep -q 'FAIL orient' "$f" && { note "FAIL orient $i: $(grep -m1 'FAIL orient' "$f" | cut -c1-200)"; bad=1; }
   if grep -qE '^(EXC|error|HTTP)|JSERR' "$f"; then note "FAIL console $i: $(grep -m1 -E '^(EXC|error|HTTP)|JSERR' "$f" | cut -c1-200)"; bad=1; fi
@@ -38,11 +56,11 @@ if bash tools/release/build.sh "$O/dist" > "$O/build.log" 2>&1; then
   if [ -z "$GURL" ]; then kill $SPID 2>/dev/null; note "FAIL dist: serve_test không in dòng GAME"; bad=1; else
     dids=$(node --no-warnings --experimental-loader ./tools/three_loader.mjs --input-type=module -e "import('./src/addons/story_data.js').then(m=>console.log(m.CHAPTERS.map(c=>c.missions[0].id).join('\n')))" 2>/dev/null)
     dn=$(echo "$dids" | wc -l); [ "$dn" = 10 ] || { note "FAIL dist: mong 10 chương, thấy $dn"; bad=1; }
-    oned(){ GAME=$GURL MID=$1 WALL=150 TRACE=60 OUT=$O/dshots timeout 230 python3 tools/studio/play.py tools/studio/mission.py > "$O/dm/$1.txt" 2>&1; }; export -f oned
+    oned(){ local w; w=$(wall "$1"); GAME=$GURL MID=$1 WALL=$w TRACE=60 OUT=$O/dshots timeout $((w+80)) python3 tools/studio/play.py tools/studio/mission.py > "$O/dm/$1.txt" 2>&1; echo "RC=$?" >> "$O/dm/$1.txt"; }; export -f oned
     echo "$dids" | xargs -P "$J" -I{} bash -c 'oned {}'
-    dwon=0; for i in $dids; do f="$O/dm/$i.txt"; r=$(grep -oE '"r":"[A-Z]+"' "$f" | tail -1 | cut -d'"' -f4)
-      for try in 2 3; do [ "$r" = WON ] && break; oned "$i"; r=$(grep -oE '"r":"[A-Z]+"' "$f" | tail -1 | cut -d'"' -f4); note "retry dist $i #$try -> $r"; done
-      [ "$r" = WON ] && dwon=$((dwon+1)) || { note "FAIL dist mission $i: ${r:-no result}"; bad=1; }
+    dwon=0; for i in $dids; do f="$O/dm/$i.txt"; r=$(verdict "$f")
+      for try in 2 3; do [ "$r" = WON ] && break; cp -f "$f" "$O/dm/$i.try$((try-1)).txt"; oned "$i"; r=$(verdict "$f"); note "retry dist $i #$try -> $r"; done
+      [ "$r" = WON ] && dwon=$((dwon+1)) || { note "FAIL dist mission $i: $r"; bad=1; }
       grep -q 'BLANK VIEW' "$f" && { note "FAIL dist blank $i"; bad=1; }
       grep -q 'FAIL orient' "$f" && { note "FAIL dist orient $i: $(grep -m1 'FAIL orient' "$f" | cut -c1-200)"; bad=1; }
       if grep -qE '^(EXC|error|HTTP)|JSERR' "$f"; then note "FAIL dist console $i: $(grep -m1 -E '^(EXC|error|HTTP)|JSERR' "$f" | cut -c1-200)"; bad=1; fi

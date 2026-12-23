@@ -11,7 +11,8 @@ async def patched(g, url):
             b = await g.send('Fetch.getResponseBody', requestId=rid); t = base64.b64decode(b['body']).decode() if b.get('base64Encoded') else b['body']
             if 'main.js' in d['request']['url']: t += '\nwindow.__step=step;window.__frame=frame;window.__render=()=>{ctx.zoom=ctx.zoom;frame(performance.now());};'
             else:
-                assert 'ctx.story = api;' in t; t = t.replace('ctx.story = api;','ctx.story = api; window.__cur=()=>cur;',1)
+                # LOI #56: window.__pax() exposes the pax registry for tools/studio/pax.py (test hook only)
+                assert 'ctx.story = api;' in t; t = t.replace('ctx.story = api;','ctx.story = api; window.__cur=()=>cur; window.__pax=()=>paxes;',1)
             await g.send('Fetch.fulfillRequest', requestId=rid, responseCode=200, responseHeaders=[{'name':'Content-Type','value':'text/javascript'}], body=base64.b64encode(t.encode()).decode())
     asyncio.create_task(pump())
     # PERF_FREEZE=1 installs the gate with __run=false: no real rAF frames run

@@ -153,6 +153,13 @@ function makeWorld(opts = {}) {
       g.userData = { parked: true };
       return g;
     },
+    // LOI #64: K.pax trả null — đúng contract headless của hệ pax (#56): không
+    // có scene/lib thật thì chương chạy tuyến cũ như trước, mọi call site đều
+    // có guard null ("bảo hiểm: handle biến mất → chạy như bản cũ"; rideFinish
+    // filter((p) => p && ...) — "headless ... => fin() ngay như cũ"). Rig pax
+    // thật được test qua smoke ch2/frame (story.js thật) + QA nhiệm vụ trong
+    // trình duyệt, không qua smoke này.
+    pax: () => null,
     makePoliceCar: () => {
       const g = new Group();
       g.add(new Mesh(new Geo(), new Mat({ color: 0x2a3a6a })));
@@ -670,10 +677,12 @@ function m47(opts) {
   setRide(W, false);
   driveTo(W, M47_CPS[0][0], M47_CPS[0][1], 0);
   W.cur.tick(0.1, st, W.def, W.K);
-  ok(st.i === 0 && W.result === null && hasToast(W, 'Lên xe đã'), 'toi chot khi di bo => khong tien trinh, chi toast goi y');
-  const nHint = W.toasts.filter((t) => t.vi.includes('Lên xe đã')).length;
+  // LOI #64: #56 doi van ban toast di bo cua chot 47 ("Len xe de chay tiep, Beo &
+  // Coy Dang cho ban day") — smoke giu nguyen y dinh: khong tien trinh, chi goi y.
+  ok(st.i === 0 && W.result === null && hasToast(W, 'Lên xe để chạy tiếp'), 'toi chot khi di bo => khong tien trinh, chi toast goi y');
+  const nHint = W.toasts.filter((t) => t.vi.includes('Lên xe để chạy tiếp')).length;
   W.cur.tick(0.1, st, W.def, W.K);
-  ok(W.toasts.filter((t) => t.vi.includes('Lên xe đã')).length === nHint, 'toast goi y bi throttle, khong lap lai moi tick');
+  ok(W.toasts.filter((t) => t.vi.includes('Lên xe để chạy tiếp')).length === nHint, 'toast goi y bi throttle, khong lap lai moi tick');
   setRide(W, true);
   W.cur.tick(0.1, st, W.def, W.K);
   ok(st.i === 1 && W.result === null, 'len xe lai => cham chot 1/6 binh thuong');
