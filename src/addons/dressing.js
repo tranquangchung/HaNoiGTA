@@ -232,6 +232,14 @@ export function create(ctx) {
     L.C = L.color ? new Float32Array(n * 3) : null;
     L.U = L.uv ? new Float32Array(n * 4) : null;
     L.R = new Float32Array(n);
+    // how far an instance can reach out of its chunk
+    let reach = 0;
+    if (!L.points) {
+      L.geo.computeBoundingSphere();
+      const s = L.geo.boundingSphere, gr = s.radius + s.center.length();
+      for (let i = 0; i < n * 16; i += 16) reach = Math.max(reach, gr * Math.max(Math.hypot(L.m[i], L.m[i + 1], L.m[i + 2]), Math.hypot(L.m[i + 4], L.m[i + 5], L.m[i + 6]), Math.hypot(L.m[i + 8], L.m[i + 9], L.m[i + 10])));
+    }
+    L.reach = reach + CS * 0.71;
     L.start = new Int32Array(NCH + 1);
     const cnt = new Int32Array(NCH);
     for (let ii = 0; ii < n; ii++) {
@@ -291,6 +299,7 @@ export function create(ctx) {
       group.add(F);
     }
   }
+  const _near = [], _sorted = [], byNear = (a, b) => a.d - b.d, CAST_R2 = 170 * 170;
   function repack(L, px, pz, dens) {
     const rc = Math.ceil(L.radius / CS) + 1;
     const ccx = Math.floor((px - GX0) / CS), ccz = Math.floor((pz - GZ0) / CS);
@@ -298,14 +307,30 @@ export function create(ctx) {
     const st = L.stride, D = L.dst.array, M = L.M, R = L.R, dd = dens * L.dens;
     const DC = L.dstC ? L.dstC.array : null, DU = L.dstU ? L.dstU.array : null;
     const F = L.far, FD = F ? F.instanceMatrix.array : null, FC = F && DC ? F.instanceColor.array : null, r2 = L.lowR * L.lowR;
-    let n = 0, nf = 0;
+    let n = 0, nf = 0, nq = 0;
+    // chunks in view, nearest first (hidden props are then rejected before
+    // shading). Shadow casters stay all round: they shade the picture from
+    // behind. Mirrored layers too: the water looks the other way.
     for (let cz = ccz - rc; cz <= ccz + rc; cz++) {
       if (cz < 0 || cz >= NCZ) continue;
       for (let cx = ccx - rc; cx <= ccx + rc; cx++) {
         if (cx < 0 || cx >= NCX) continue;
         const mx = GX0 + (cx + 0.5) * CS - px, mz = GZ0 + (cz + 0.5) * CS - pz;
-        if (mx * mx + mz * mz > lim) continue;
+        const d2 = mx * mx + mz * mz;
+        if (d2 > lim) continue;
         const c = cz * NCX + cx;
+        if (L.start[c] === L.start[c + 1]) continue;
+        if (!L.mirror && !(L.cast && d2 < CAST_R2) && !trim.sees(px + mx, pz + mz, L.reach)) continue;
+        const q = _near[nq] || (_near[nq] = { c: 0, d: 0 });
+        q.c = c; q.d = d2; nq++;
+      }
+    }
+    _sorted.length = nq;
+    for (let i = 0; i < nq; i++) _sorted[i] = _near[i];
+    _sorted.sort(byNear);
+    {
+      for (let k = 0; k < nq; k++) {
+        const c = _sorted[k].c;
         for (let i = L.start[c], e = L.start[c + 1]; i < e; i++) {
           if (R[i] >= dd) continue;
           const so = i * st, d = n * st;
@@ -1173,6 +1198,7 @@ export function create(ctx) {
   const trim = ctx.trim = createTrim(ctx);   // distance trimming for the whole scene, driven from frame()
   let lastCX = -1e9, lastCZ = -1e9, lastDens = -1, enabled = true, dens = densityNow();
   let lastNight = -1;
+  trim.onView(() => refresh(true));
   function refresh(force) {
     const px = camera.position.x, pz = camera.position.z;
     const cx = Math.floor(px / (CS / 2)), cz = Math.floor(pz / (CS / 2));   // half-chunk hysteresis-free step

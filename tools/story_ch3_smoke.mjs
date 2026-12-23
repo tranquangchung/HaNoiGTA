@@ -875,8 +875,8 @@ section('T10f — m13 SUA mục 17: HUD báo số giây đèn (redlight ưu tiê
     if (s1 === null && t > 3) s1 = st.hudSec;  // tự canh từ tick đầu: 11s xanh trừ đi
     if (s2 === null && t > 6) s2 = st.hudSec;  // đã đổi đỏ: canh lại từ 12s
   }, 9);
-  ok(s1 !== null && s1 > 7 && s1 <= 11, 'T10f-ii: tự canh pha xanh còn ' + (s1 && s1.toFixed(2)) + 's (≤11)');
-  ok(s2 !== null && s2 > 10 && s2 <= 12, 'T10f-ii: đổi sang đỏ thì tự canh lại còn ' + (s2 && s2.toFixed(2)) + 's (>10)');
+  ok(s1 !== null && s1 > 7 && s1 <= 10, 'T10f-ii: tự canh pha xanh còn ' + (s1 && s1.toFixed(2)) + 's (≤10)');
+  ok(s2 !== null && s2 > 10 && s2 <= 13, 'T10f-ii: đổi sang đỏ thì tự canh lại còn ' + (s2 && s2.toFixed(2)) + 's (>10)');
   ok(r2.hudVi.prog.indexOf('xanh sau') >= 0, 'T10f-ii: lúc đỏ HUD VI nói "xanh sau Ns" — nhận ' + r2.hudVi.prog);
   checkHud(r2, 'T10f-ii');
 }

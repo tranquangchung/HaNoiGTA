@@ -3,9 +3,10 @@
 import { KIT, LAYOUT, TUN, mulberry32, clamp, angLerp, damp } from '../core/00_const.js';
 import { applyImpact } from '../core/32_vehicles.js';
 
-const LAMP_ON = [0xff3a2a, 0xffb020, 0x3aff6e]; // red / amber / green
+const LAMP_ON = [0xff0a12, 0xffb020, 0x3aff6e]; // red / amber / green
 const LAMP_OFF = 0x15171c;
-const LIGHT_CYCLE = 26;   // s: green 11, amber 3, red 12
+// s: green 10, amber 3, red 13. Two equal halves, so crossing roads alternate exactly.
+const LIGHT_CYCLE = 26, GREEN = 10, AMBER = 3;
 const mod = (a, n) => ((a % n) + n) % n;
 
 // Minimal road graph used when city.roads is missing (standalone / stub safety).
@@ -147,63 +148,120 @@ export function buildTraffic(THREE, city, opts = {}) {
     }
   }
   const NH = heads.length;
-  const junctions = poles.map((p) => ({ x: p.x, z: p.z, off: rng() * LIGHT_CYCLE, st: 'green' }));
+  const junctions = poles.map((p) => ({ x: p.x, z: p.z, cx: p.cx === undefined ? p.x : p.cx, cz: p.cz === undefined ? p.z : p.cz,
+    dx: p.dx === undefined ? 0 : p.dx, dz: p.dz === undefined ? 1 : p.dz, off: rng() * LIGHT_CYCLE, st: ['', ''] }));
   const poleGeo = new THREE.CylinderGeometry(0.07, 0.1, 5.4, 6, 1, true);
   // signal head: a four-sided housing round the pole, so it reads from every
-  // approach. One lamp instance = the same colour on all four faces.
+  // approach. One lamp instance = the two opposite faces that look along one road.
   const HEAD_Y = 3.95, LAMP_DY = 0.54;
-  const fourFaces = (make) => mergeGeos([0, 1, 2, 3].map((k) => make().rotateY(k * Math.PI / 2)));
   const plateGeo = mergeGeos([
     new THREE.BoxGeometry(0.62, 1.74, 0.62),
     new THREE.BoxGeometry(0.78, 0.06, 0.78).translate(0, 0.9, 0),     // cap
   ]);
-  const lampGeo = fourFaces(() => new THREE.CircleGeometry(0.21, 9).translate(0, 0, 0.325));
+  const lampGeo = mergeGeos([0, 1].map((k) => new THREE.CircleGeometry(0.21, 9).translate(0, 0, 0.325).rotateY(k * Math.PI)));
   const poleMesh = inst(poleGeo, lam(KIT.pole), NH);
   const plateMesh = inst(plateGeo, lam(0x23262c), NH);
-  const lampCols = new Array(NH * 3).fill(null).map(() => new THREE.Color(LAMP_OFF));
+  poleMesh.userData.thin = plateMesh.userData.thin = { k: 420 };   // 39_trim.js: only what the camera can see
+  const lampCols = new Array(NH * 6).fill(null).map(() => new THREE.Color(LAMP_OFF));
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   lampMat.color.multiplyScalar(1.8);   // >1 → signal lamps bloom at night
-  const lampMesh = inst(lampGeo, lampMat, NH * 3, lampCols);
+  const lampMesh = inst(lampGeo, lampMat, NH * 6, lampCols);
+  lampMesh.userData.noCast = true;      // flat discs on the housing, whose shadow covers theirs
   for (let j = 0; j < NH; j++) {
     const { x: px, z: pz, ry } = heads[j];
     setInst(poleMesh, j, px, 2.7, pz, 0);
     setInst(plateMesh, j, px, HEAD_Y, pz, ry);
-    for (let k = 0; k < 3; k++) setInst(lampMesh, j * 3 + k, px, HEAD_Y + (1 - k) * LAMP_DY, pz, ry);   // red, amber, green
   }
-  function setLamp(j, which, on) {
+  // the two face pairs of a head: ry (road the post was aligned to) and across it
+  const faceAxis = heads.map(() => 0);
+  headOf.forEach((l, j) => { for (const i of l) { const J = junctions[j], ry = heads[i].ry || 0, ux = Math.sin(ry), uz = Math.cos(ry);
+    faceAxis[i] = Math.abs(ux * J.dx + uz * J.dz) >= Math.abs(ux * J.dz - uz * J.dx) ? 0 : 1; } });
+  function setLamp(j, axis, which, on) {
     _c.setHex(on ? LAMP_ON[which] : LAMP_OFF);
-    for (const i of headOf[j]) lampMesh.setColorAt(i * 3 + which, _c);
+    for (const i of headOf[j]) lampCols[i * 6 + axis * 3 + which].copy(_c);
   }
-  function junctionStateAt(t, off) {
-    const ph = mod(t + off, LIGHT_CYCLE);
-    return ph < 11 ? 'green' : ph < 14 ? 'amber' : 'red';
+  // Only the lamps in view and within 450 m (under one pixel) are submitted.
+  // The city has thousands; a street view shows about a tenth of them.
+  let lampTrim = null;
+  function packLamps() {
+    const v = lampTrim && lampTrim.view;
+    let n = 0;
+    for (let j = 0; j < NH; j++) {
+      const { x, z, ry } = heads[j];
+      if (v && v.x < 1e8 && ((x - v.x) ** 2 + (z - v.z) ** 2 > 450 * 450 || !lampTrim.sees(x, z, 1))) continue;
+      for (let k = 0; k < 6; k++, n++) {      // red, amber, green of axis 0, then of axis 1
+        setInst(lampMesh, n, x, HEAD_Y + (1 - k % 3) * LAMP_DY, z, (ry || 0) + ((k > 2 ? 1 : 0) === faceAxis[j] ? 0 : Math.PI / 2));
+        lampMesh.setColorAt(n, lampCols[j * 6 + k]);
+      }
+    }
+    lampMesh.count = n;
+    lampMesh.instanceMatrix.needsUpdate = lampMesh.instanceColor.needsUpdate = true;
   }
-  for (let j = 0; j < P; j++) {
-    junctions[j].st = junctionStateAt(0, junctions[j].off);
-    const st = junctions[j].st;
-    setLamp(j, 0, st === 'red'); setLamp(j, 1, st === 'amber'); setLamp(j, 2, st === 'green');
+  function phaseAt(t, off, axis) { return mod(t + off + axis * LIGHT_CYCLE / 2, LIGHT_CYCLE); }
+  // sets both lights of junction j for time t; true when one of them switched
+  function setJunction(j, t) {
+    const J = junctions[j];
+    let changed = false;
+    for (let a = 0; a < 2; a++) {
+      const ph = phaseAt(t, J.off, a), st = ph < GREEN ? 'green' : ph < GREEN + AMBER ? 'amber' : 'red';
+      if (st === J.st[a]) continue;
+      J.st[a] = st; changed = true;
+      setLamp(j, a, 0, st === 'red'); setLamp(j, a, 1, st === 'amber'); setLamp(j, a, 2, st === 'green');
+    }
+    return changed;
   }
-  lampMesh.instanceColor.needsUpdate = true;
+  for (let j = 0; j < P; j++) setJunction(j, 0);
+  packLamps();
   group.add(poleMesh, plateMesh, lampMesh);
 
-  function lightsAt(x, z, r = 6) {
+  // Crossing roads take turns: while one shows green or amber, the other is red.
+  // Axis 0 = the road along junction.(dx, dz), axis 1 = the road across it.
+  function nearestLight(x, z, r) {
     let best = -1, bd = r * r;
     for (let j = 0; j < P; j++) {
       const J = junctions[j], dx = J.x - x, dz = J.z - z, d2 = dx * dx + dz * dz;
       if (d2 < bd) { bd = d2; best = j; }
     }
-    return best < 0 ? null : junctions[best].st;
+    return best;
   }
+  const axisOf = (J, ux, uz) => (Math.abs(ux * J.dx + uz * J.dz) >= Math.abs(ux * J.dz - uz * J.dx) ? 0 : 1);
+  // The light the player faces: the road they came in on, kept while they are
+  // inside the junction so that turning there does not swap their light.
+  let plX = NaN, plZ = NaN, plJ = -1, plAxis = 0;
+  function playerAxis(j) {
+    if (j === plJ) return plAxis;
+    const J = junctions[j];
+    return plX === plX ? axisOf(J, plX - J.cx, plZ - J.cz) : 0;
+  }
+  function trackPlayer(p) {
+    if (!p) return;
+    plX = p.x; plZ = p.z;
+    const near = (j, r) => (junctions[j].cx - p.x) ** 2 + (junctions[j].cz - p.z) ** 2 < r * r;
+    if (plJ >= 0 && near(plJ, 14)) return;
+    plJ = -1;
+    for (let j = 0; j < P; j++) if (near(j, 13)) { plAxis = playerAxis(j); plJ = j; return; }
+  }
+  // (ux, uz) = direction of travel; without it the answer is for the player
+  function lightsAt(x, z, r = 6, ux, uz) {
+    const j = nearestLight(x, z, r);
+    if (j < 0) return null;
+    return junctions[j].st[ux === undefined ? playerAxis(j) : axisOf(junctions[j], ux, uz)];
+  }
+  const phaseLeft = (j, axis) => {
+    const ph = phaseAt(simT, junctions[j].off, axis);
+    return (ph < GREEN ? GREEN : ph < GREEN + AMBER ? GREEN + AMBER : LIGHT_CYCLE) - ph;
+  };
   // seconds until the light nearest (x, z) switches; -1 when there is none
   function lightLeft(x, z, r = 6) {
-    let best = -1, bd = r * r;
-    for (let j = 0; j < P; j++) {
-      const dx = junctions[j].x - x, dz = junctions[j].z - z, d2 = dx * dx + dz * dz;
-      if (d2 < bd) { bd = d2; best = j; }
-    }
-    if (best < 0) return -1;
-    const ph = mod(simT + junctions[best].off, LIGHT_CYCLE);
-    return (ph < 11 ? 11 : ph < 14 ? 14 : LIGHT_CYCLE) - ph;
+    const j = nearestLight(x, z, r);
+    return j < 0 ? -1 : phaseLeft(j, playerAxis(j));
+  }
+  // both roads of the junction nearest (x, z), for the countdown boards
+  function lightPair(x, z, r = 6) {
+    const j = nearestLight(x, z, r);
+    if (j < 0) return null;
+    const J = junctions[j];
+    return { st: J.st, left: [phaseLeft(j, 0), phaseLeft(j, 1)], axisOf: (ux, uz) => axisOf(J, ux, uz) };
   }
   // ---- vehicle + ped + vendor counts ----
   const TAU = Math.PI * 2;
@@ -460,9 +518,9 @@ export function buildTraffic(THREE, city, opts = {}) {
     if (v.obey && ((v.dir > 0 && v.t > 0.55) || (v.dir < 0 && v.t < 0.45))) {
       const nd = nodes[v.dir > 0 ? e.b : e.a];
       if (nd.type === 'j') {
-        const st = lightsAt(nd.x, nd.z, 30);
+        const st = lightsAt(nd.x, nd.z, 30, e.ux, e.uz);
         const dNode = v.dir > 0 ? (1 - v.t) * e.len : v.t * e.len;
-        if (st === 'red') target = dNode < 18 ? 0 : target * 0.5;
+        if (st === 'red' && dNode > 6) target = dNode < 18 ? 0 : target * 0.5;   // already in the junction: clear it
         else if (st === 'amber') target *= 0.35;
       }
     }
@@ -657,6 +715,7 @@ export function buildTraffic(THREE, city, opts = {}) {
   };
 
   function update(dt, ctx, playerPos) {
+    if (!lampTrim && ctx && ctx.trim) { lampTrim = ctx.trim; lampTrim.onView(packLamps); }
     dt = clamp(dt, 0, 0.1);
     if (ctx && typeof ctx.t === 'number') simT = ctx.t; else simT += dt;
     const audio = ctx && ctx.audio;
@@ -772,15 +831,10 @@ export function buildTraffic(THREE, city, opts = {}) {
       }
     }
     // light state machine
-    for (let j = 0; j < P; j++) {
-      const J = junctions[j];
-      const st = junctionStateAt(simT, J.off);
-      if (st !== J.st) {
-        J.st = st;
-        setLamp(j, 0, st === 'red'); setLamp(j, 1, st === 'amber'); setLamp(j, 2, st === 'green');
-        lampMesh.instanceColor.needsUpdate = true;
-      }
-    }
+    let switched = false;
+    for (let j = 0; j < P; j++) if (setJunction(j, simT)) switched = true;
+    if (switched) packLamps();
+    trackPlayer(playerPos);
     // trains
     for (const d of trainDefs) {
       const ph = mod(simT + d.off, d.period);
@@ -861,7 +915,7 @@ export function buildTraffic(THREE, city, opts = {}) {
   }
 
   return {
-    group, update, lightsAt, lightLeft, trainState,
+    group, update, lightsAt, lightLeft, lightPair, trainState,
     // item 6: render-time matrix write with interpolation alpha. main.js
     // frame() calls this every rendered frame (including zero-step frames) so
     // instanced traffic slides between physics steps. update() keeps its own
