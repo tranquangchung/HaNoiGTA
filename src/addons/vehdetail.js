@@ -181,19 +181,24 @@ export function create(ctx) {
       c[9].geometry.parameters && c[9].geometry.parameters.depth === 3.6;
     if (!ok) { console.warn('[vehdetail] traffic layout not recognised — traffic decoration off'); return null; }
     const mk = (mesh, r) => {
-      const n = mesh.count;
-      return { mesh, n, r, init: false, ox: new Float32Array(n), oz: new Float32Array(n), oh: new Float32Array(n),
+      const n = mesh.instanceMatrix.count;   // capacity: count follows the player
+      return { mesh, n, r, live: 0, init: false, ox: new Float32Array(n), oz: new Float32Array(n), oh: new Float32Array(n),
         spd: new Float32Array(n), acc: new Float32Array(n), yaw: new Float32Array(n), ang: new Float32Array(n),
         brakeT: new Float32Array(n), indT: new Float32Array(n), indS: new Int8Array(n) };
     };
     return { group: tr.group, sets: [mk(c[1], 0.3), mk(c[9], 0.33), mk(c[14], 0.5), mk(c[17], 0.33)],
-      torso: c[2], head: c[3], nScoot: c[1].count };
+      torso: c[2], head: c[3] };
   }
   function estimate(S, h) {
     const a = S.mesh.instanceMatrix.array, kS = Math.min(1, 6 * h), kA = Math.min(1, 4 * h), kY = Math.min(1, 4 * h);
-    for (let i = 0; i < S.n; i++) {
+    // traffic packs the vehicles near the player into slots [0..count); slots past
+    // that keep the matrix of a vehicle that is no longer drawn, and decorating
+    // those left bare tyres standing around the city
+    const was = S.live;
+    S.live = Math.min(S.n, S.mesh.count);
+    for (let i = 0; i < S.live; i++) {
       const o = i * 16, x = a[o + 12], z = a[o + 14], hd = Math.atan2(a[o + 8], a[o + 10]);
-      if (!S.init) { S.ox[i] = x; S.oz[i] = z; S.oh[i] = hd; continue; }
+      if (!S.init || i >= was) { S.ox[i] = x; S.oz[i] = z; S.oh[i] = hd; S.spd[i] = S.acc[i] = S.yaw[i] = S.brakeT[i] = S.indT[i] = 0; continue; }
       let v = Math.hypot(x - S.ox[i], z - S.oz[i]) / h;
       if (v > 40) v = S.spd[i];                       // edge switch / respawn jump
       const s0 = S.spd[i], s1 = s0 + (v - s0) * kS;
@@ -478,7 +483,7 @@ export function create(ctx) {
     const trafficOn = T && T.group.visible !== false;
     if (trafficOn) for (let s = 0; s < 4; s++) {
       const S = T.sets[s]; if (!S.init) continue;
-      for (let i = 0; i < S.n; i++) consider(s, i, S.ox[i], S.oz[i]);
+      for (let i = 0; i < Math.min(S.live, S.mesh.count); i++) consider(s, i, S.ox[i], S.oz[i]);
     }
     liveT -= dt;
     if (liveT <= 0) { liveT = 0.5; live = liveVehicles(); }
@@ -575,10 +580,10 @@ export function create(ctx) {
     write(sb, o);
     write(T.torso.instanceMatrix.array, o);
     write(T.head.instanceMatrix.array, o);
-    const pj = T.nScoot + i;   // pillion rides at N+i when present (0.35 m behind)
-    if (pj < T.torso.count) {
+    // pillions are packed right after the scooter slots, in no fixed relation to i
+    for (let pj = T.sets[0].mesh.count; pj < T.torso.count; pj++) {
       const ta = T.torso.instanceMatrix.array, po = pj * 16;
-      if (Math.hypot(ta[po + 12] - B[0], ta[po + 14] - B[2]) < 0.6) { write(ta, po); write(T.head.instanceMatrix.array, po); }
+      if (Math.hypot(ta[po + 12] - B[0], ta[po + 14] - B[2]) < 0.6) { write(ta, po); write(T.head.instanceMatrix.array, po); break; }
     }
   }
 

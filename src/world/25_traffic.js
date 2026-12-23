@@ -138,8 +138,16 @@ export function buildTraffic(THREE, city, opts = {}) {
   const P = poles.length;
   const junctions = poles.map((p) => ({ x: p.x, z: p.z, off: rng() * LIGHT_CYCLE, st: 'green' }));
   const poleGeo = new THREE.CylinderGeometry(0.07, 0.1, 5.4, 8);
-  const plateGeo = new THREE.BoxGeometry(0.36, 1.05, 0.1);
-  const lampGeo = new THREE.SphereGeometry(0.17, 10, 8);
+  // signal head: a four-sided housing round the pole, so it reads from every
+  // approach. One lamp instance = the same colour on all four faces.
+  const HEAD_Y = 3.95, LAMP_DY = 0.54;
+  const fourFaces = (make) => mergeGeos([0, 1, 2, 3].map((k) => make().rotateY(k * Math.PI / 2)));
+  const plateGeo = mergeGeos([
+    new THREE.BoxGeometry(0.62, 1.74, 0.62),
+    ...[-1, 0, 1].map((r) => fourFaces(() =>
+      new THREE.BoxGeometry(0.46, 0.05, 0.2).translate(0, r * LAMP_DY + 0.25, 0.4))),   // visors
+  ]);
+  const lampGeo = fourFaces(() => new THREE.CircleGeometry(0.21, 14).translate(0, 0, 0.325));
   const poleMesh = inst(poleGeo, lam(KIT.pole), P);
   const plateMesh = inst(plateGeo, lam(0x23262c), P);
   const lampCols = new Array(P * 3).fill(null).map(() => new THREE.Color(LAMP_OFF));
@@ -149,7 +157,8 @@ export function buildTraffic(THREE, city, opts = {}) {
   for (let j = 0; j < P; j++) {
     const px = poles[j].x, pz = poles[j].z;
     setInst(poleMesh, j, px, 2.7, pz, 0);
-    setInst(plateMesh, j, px, 4.6, pz - 0.2, 0);
+    setInst(plateMesh, j, px, HEAD_Y, pz, 0);
+    for (let k = 0; k < 3; k++) setInst(lampMesh, j * 3 + k, px, HEAD_Y + (1 - k) * LAMP_DY, pz, 0);   // red, amber, green
   }
   function setLamp(j, which, on) {
     _c.setHex(on ? LAMP_ON[which] : LAMP_OFF);
@@ -174,6 +183,17 @@ export function buildTraffic(THREE, city, opts = {}) {
       if (d2 < bd) { bd = d2; best = j; }
     }
     return best < 0 ? null : junctions[best].st;
+  }
+  // seconds until the light nearest (x, z) switches; -1 when there is none
+  function lightLeft(x, z, r = 6) {
+    let best = -1, bd = r * r;
+    for (let j = 0; j < P; j++) {
+      const dx = junctions[j].x - x, dz = junctions[j].z - z, d2 = dx * dx + dz * dz;
+      if (d2 < bd) { bd = d2; best = j; }
+    }
+    if (best < 0) return -1;
+    const ph = mod(simT + junctions[best].off, LIGHT_CYCLE);
+    return (ph < 11 ? 11 : ph < 14 ? 14 : LIGHT_CYCLE) - ph;
   }
   // ---- vehicle + ped + vendor counts ----
   const TAU = Math.PI * 2;
@@ -831,7 +851,7 @@ export function buildTraffic(THREE, city, opts = {}) {
   }
 
   return {
-    group, update, lightsAt, trainState,
+    group, update, lightsAt, lightLeft, trainState,
     // item 6: render-time matrix write with interpolation alpha. main.js
     // frame() calls this every rendered frame (including zero-step frames) so
     // instanced traffic slides between physics steps. update() keeps its own

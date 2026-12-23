@@ -21,7 +21,7 @@ const ST = { green: 0, amber: 1, red: 2 };
 const RUN_R2 = 9 * 9;                // player within 9 m of a red pole = ran it
 const SEEN_R2 = 60 * 60;             // a patrol this close watched the red run
 const NEAR_R2 = 220 * 220;           // poles we track phases for
-const HUD_R2 = 45 * 45;              // countdown chip shows when this close
+const BOARD_R2 = 110 * 110;          // nearest light this close shows its countdown board
 const CAM_EVERY = 3;                 // every 3rd light pole carries a camera
 const FINE = 400000;
 const CH_GOAL = 5, CH_TIME = 180, CH_REWARD = 500000;
@@ -167,6 +167,7 @@ export function create(ctx) {
     }
   }
   function remaining(i) {
+    if (ctx.traffic && ctx.traffic.lightLeft) return ctx.traffic.lightLeft(PX[i], PZ[i], 0.6);
     if (!(t0[i] === t0[i])) return -1;              // NaN: not learned yet
     const tr = ctx.traffic;
     const r = DUR[cur[i]] - (tr.time - t0[i]);
@@ -323,20 +324,41 @@ export function create(ctx) {
         ? 'Vượt đèn đỏ ' + ch.n + '/' + CH_GOAL + ' · ' + tm
         : 'Cắt đuôi CSGT! · ' + tm, '#ff5252');
     }
-    let best = -1, bd = HUD_R2;
-    for (let k = 0; k < nNear; k++) {
+    // the light itself (lamps + countdown board on the pole) tells the state now;
+    // the chip only carries the challenge progress
+    setHud('', '');
+  }
+
+  // ---- countdown board: one box hung under the nearest signal head ----
+  let board = null, bCv = null, bTex = null, bKey = '';
+  function boardTick() {
+    const p = ps();
+    let best = -1, bd = BOARD_R2;
+    if (p) for (let k = 0; k < nNear; k++) {
       const i = near[k], dx = PX[i] - p.x, dz = PZ[i] - p.z, d2 = dx * dx + dz * dz;
       if (d2 < bd) { bd = d2; best = i; }
     }
-    if (best < 0 || cur[best] < 0) return setHud('', '');
-    const r = remaining(best);
-    // LOI #19b: word instead of the 🔴/🟡/🟢 emoji — without an emoji font
-    // the glyph renders as a tofu box "▯"; the border/text colour carries hue.
-    // LOI #30: Vietnamese diacritics restored (ĐỎ/VÀNG) — letters are not tofu;
-    // only emoji-range codepoints were (see src/core/noemoji.js).
-    const lab = cur[best] === 2 ? 'ĐỎ ' : cur[best] === 1 ? 'VÀNG ' : 'XANH ';
-    const col = cur[best] === 2 ? '#ff5252' : cur[best] === 1 ? '#ffca28' : '#66bb6a';
-    setHud(lab + (r < 0 ? '--' : String(Math.ceil(r)).padStart(2, '0')) + (isCam[best] ? ' +CAM' : ''), col);
+    if (best < 0 || cur[best] < 0) { if (board) board.visible = false; return; }
+    if (!board) {
+      bCv = document.createElement('canvas'); bCv.width = 128; bCv.height = 96;
+      bTex = new THREE.CanvasTexture(bCv); bTex.colorSpace = THREE.SRGBColorSpace;
+      board = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.54, 0.72), new THREE.MeshBasicMaterial({ map: bTex }));
+      board.name = 'light-countdown';
+      ctx.scene.add(board);
+    }
+    board.visible = true;
+    const gy = ctx.city && ctx.city.groundY ? ctx.city.groundY(PX[best], PZ[best]) || 0 : 0;
+    board.position.set(PX[best], 2.78 + gy, PZ[best]);
+    const left = remaining(best), txt = left < 0 ? '--' : String(Math.ceil(left)).padStart(2, '0');
+    const key = txt + cur[best];
+    if (key === bKey) return;
+    bKey = key;
+    const g = bCv.getContext('2d');
+    g.fillStyle = '#0b0c0e'; g.fillRect(0, 0, 128, 96);
+    g.fillStyle = cur[best] === 2 ? '#ff4a3d' : cur[best] === 1 ? '#ffc21f' : '#3dff86';
+    g.font = 'bold 84px "Courier New", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(txt, 64, 52);
+    bTex.needsUpdate = true;
   }
 
   // item 2 (LOI#7): the countdown chip must not paint over full-screen UI — title
@@ -428,6 +450,7 @@ export function create(ctx) {
       if (hudT > 0) return;
       hudT = 0.25;
       applyQuality();
+      boardTick();
       if (!hud) return;
       // item 2 (LOI#7): hide the chip over title/pause/intro/card/dialog instead of
       // leaving the last countdown painted on top of them
@@ -443,6 +466,7 @@ export function create(ctx) {
       if (lensMesh) { ctx.scene.remove(lensMesh); lensMesh.dispose(); }
       if (camGeo) { camGeo.dispose(); lensGeo.dispose(); camMat.dispose(); lensMat.dispose(); }
       camMesh = lensMesh = camGeo = lensGeo = camMat = lensMat = null;
+      if (board) { ctx.scene.remove(board); board.geometry.dispose(); board.material.dispose(); bTex.dispose(); board = bCv = bTex = null; bKey = ''; }
       if (hud) { hud.remove(); hud = null; }
       if (tbObs) { tbObs.disconnect(); tbObs = null; }
       window.removeEventListener('beforeunload', save);
