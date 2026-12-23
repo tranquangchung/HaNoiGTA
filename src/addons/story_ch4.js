@@ -571,15 +571,17 @@ function initFamily(st, def, spot, K) {
   st.total = Math.max(1, dpt(st.start, st.dest));
   const p0 = K.dryPoint(spot.x + 4, spot.z + 2);
   // LOI #56 (GOPY mục C): bà/mẹ/em là pax rig THẬT — đứng chờ ở điểm đón vẫy
-  // tay, người chơi dừng gần thì đi tới trèo lên yên sau (Bà slot 0, Mẹ slot 1,
-  // Em slot 2), nghiêng mình chạy cùng xe, tới nơi alight bước vào lề rồi mới mở
+  // tay, người chơi dừng gần thì đi tới trèo lên xe (Bà slot 0, Mẹ slot 1 tandem
+  // sau; Em trai front:true ngồi trước người lái — GOPY 23/12: slot 2 cũ neo ở
+  // z −1.34 lơ lửng sau đuôi xe, vượt cả hàng gạo), nghiêng mình chạy cùng xe,
+  // tới nơi alight bước vào lề rồi mới mở
   // màn kết. Headless => K.pax trả null => giữ nguyên đường cũ (người hộp nằm
   // trong cluster hàng, không cổng đón). Hàng (gạo, quất, cún) vẫn là cargo
   // attach vào xe như các mission ch4 khác — con chó có kịch bản nhảy xuống
   // đuổi mèo gắn với cluster nên giữ nguyên; ca "chở chó" đầy đủ là ch8m39.
   st.baP = K.pax({ x: p0.x - 1.2, z: p0.z - 0.6, tpl: 7, scale: 0.92, palette: { shirt: 0x8a8f99 }, slot: 0, name: 'Bà' });
   st.meP = K.pax({ x: p0.x + 0.4, z: p0.z - 1.2, tpl: 7, palette: { shirt: 0x7fd8ff }, slot: 1, name: 'Mẹ' });
-  st.emP = K.pax({ x: p0.x - 0.6, z: p0.z + 1.2, tpl: 4, scale: 0.76, palette: { shirt: 0x8aff6a }, slot: 2, name: 'Em trai' });
+  st.emP = K.pax({ x: p0.x - 0.6, z: p0.z + 1.2, tpl: 4, scale: 0.76, palette: { shirt: 0x8aff6a }, slot: 2, front: true, name: 'Em trai' });
   const hasPax = !!(st.baP || st.meP || st.emP);
   st.famIn = false; st.famNag = null;
   // cả nhà + hàng hóa, một group duy nhất để attach vào xe
@@ -629,8 +631,8 @@ function initFamily(st, def, spot, K) {
   if (hasPax) {
     // LOI #56: beacon đón ở điểm tập kết; cả nhà đủ yên vị mới về đích (famGate)
     K.setBeacon([{ x: p0.x, z: p0.z, color: K.KIT.uiGold, h: 16, label: 'Chở cả nhà' }]);
-    K.toast('Cả nhà chờ ở điểm đón — dừng xe gần để bà, mẹ và em trai trèo lên sau, rồi mới chở gạo, cây quất và cún qua cầu nhé.',
-      'The family waits at the pickup — stop close so grandma, mom and little brother climb on, then haul the rice, the kumquat tree and the pup across the bridge.', '#ffd166');
+    K.toast('Cả nhà chờ ở điểm đón — dừng xe gần để bà, mẹ trèo lên sau và em trai ngồi trước, rồi mới chở gạo, cây quất và cún qua cầu nhé.',
+      'The family waits at the pickup — stop close so grandma and mom climb on behind while little brother rides up front, then haul the rice, the kumquat tree and the pup across the bridge.', '#ffd166');
   } else {
     K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
   }
@@ -648,7 +650,7 @@ function famFireEm(K, st) {
   st.stage = 'em'; st.honk = true; st.calm = 0; st.honkRep = 0; st.emT = st.t;
   const v = vehOf(K);
   if (v && v.honk) { try { v.honk(); } catch (e) { /* headless */ } }
-  K.toast('Em trai ngồi sau ôm chặt lấy xe, bấm còi liên tục! Chạy chậm lại để nó ngồi im.',
+  K.toast('Em trai ngồi trước ôm chặt lấy ghi đông, bấm còi liên tục! Chạy chậm lại để nó ngồi im.',
     'Little brother is honking nonstop! Slow down to calm him.', '#ffd166');
 }
 function famFireCho(K, st) {
@@ -712,7 +714,7 @@ function famGate(h, st, K, onReady) {
     st.famNag = (st.famNag == null ? 6 : st.famNag) - h;
     if (st.famNag <= 0) {
       st.famNag = 6;
-      K.toast('Cả nhà chờ lên xe — dừng gần để bà, mẹ và em trai trèo lên sau nhé.',
+      K.toast('Cả nhà chờ lên xe — dừng gần để bà, mẹ trèo lên sau và em trai ngồi trước nhé.',
         'The family waits to board — stop close so grandma, mom and little brother climb on.', '#ffd166');
     }
   }
