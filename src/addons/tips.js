@@ -41,10 +41,12 @@ const HINTS = [
 const BUSY = ['st-intro', 'st-card', 'st-dlg', 'st-prompt', 'st-cue',
   'mm-root', 'hp-ov', 'sh-bigmap', 'sh-bust'];
 
-const CSS = `#tp-tip{position:absolute;left:50%;bottom:210px;transform:translateX(-50%);z-index:25;display:none;pointer-events:none;
+const CSS = `#tp-tip{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:25;display:none;pointer-events:none;
 background:rgba(10,16,32,.88);border:1px solid rgba(154,208,255,.55);border-radius:10px;padding:8px 14px;
 color:#eaf4ff;font:600 14px system-ui;max-width:min(440px,92vw);text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.45)}
 #tp-tip .en{opacity:.6;font-size:12px;margin-top:3px}
+/* narrow windows: the feed board and speedometer reach the centre, so sit above them */
+@media (max-width:1180px){#tp-tip{bottom:210px}}
 @media (pointer:coarse){#tp-tip{bottom:330px}}`;
 
 export function create(ctx) {

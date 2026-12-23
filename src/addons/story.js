@@ -1306,6 +1306,21 @@ export function create(ctx) {
     avRect = (r && r.width) ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null;
     return avRect;
   }
+  // the other fixed boxes the edge marker must stay clear of (same 0.5 s cache rule)
+  const EDGE_BOXES = ['sh-toasts', 'sh-toasts-corner', 'sh-mapwrap', 'sh-spdwrap', 'sh-feed', 'tp-tip'];
+  let ebRects = [], ebAt = -1e9;
+  function edgeBoxes() {
+    const now = performance.now();
+    if (now - ebAt < 500) return ebRects;
+    ebAt = now; ebRects = [];
+    for (const id of EDGE_BOXES) {
+      const n = document.getElementById(id);
+      if (!n || (id.startsWith('sh-toasts') && !n.children.length)) continue;
+      const r = visRect(n);
+      if (r) ebRects.push(r);
+    }
+    return ebRects;
+  }
   function showArrowTo(x, z, d) {
     const dx = x - px(), dz = z - pz();
     const cam = ctx.player && ctx.player.camera;
@@ -1331,6 +1346,20 @@ export function create(ctx) {
     if (av && X - 46 < av.r + 6 && X + 46 > av.l - 6 && Y - 12 < av.b + 6 && Y + 30 > av.t - 6) {
       if (Y <= m + 4) X = av.r + 52;   // clamped on top edge: slide right of column
       else Y = av.b + 18;              // clamped on left edge: slide below column
+    }
+    // Same for the other boxes: take the shortest slide that clears the box,
+    // stays on screen and does not land on another one.
+    const boxes = edgeBoxes();
+    const over = (px_, py_, r) => px_ - 46 < r.right + 4 && px_ + 46 > r.left - 4 && py_ - 14 < r.bottom + 4 && py_ + 32 > r.top - 4;
+    const clear = (px_, py_) => px_ > 48 && px_ < vw - 48 && py_ > 16 && py_ < vh - 36 && !boxes.some((r) => over(px_, py_, r)) &&
+      !(av && over(px_, py_, { left: av.l, right: av.r, top: av.t, bottom: av.b }));
+    if (boxes.some((r) => over(X, Y, r))) {
+      let bx = X, by = Y, bd = Infinity;
+      for (const r of boxes) for (const [cx, cy] of [[r.left - 52, Y], [r.right + 52, Y], [X, r.top - 43], [X, r.bottom + 20]]) {
+        const dd = Math.hypot(cx - X, cy - Y);
+        if (dd < bd && clear(cx, cy)) { bd = dd; bx = cx; by = cy; }
+      }
+      X = bx; Y = by;
     }
     el.arrow.style.transform = 'translate(' + X.toFixed(1) + 'px,' + Y.toFixed(1) + 'px)';
     el.aG.style.transform = 'rotate(' + (th * 180 / Math.PI).toFixed(1) + 'deg)';
