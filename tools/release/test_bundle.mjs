@@ -181,7 +181,7 @@ async function main() {
   await import(pathToFileURL(realOut).href);
   const BR = globalThis.__HN_BUNDLE;
   await t('real: sweep __req tất cả module trừ src/main.js', () => {
-    assert.strictEqual(BR.keys.length, 99, 'keys = 77 src + 21 jsm + three');
+    assert.strictEqual(BR.keys.length, 100, 'keys = 78 src + 21 jsm + three');
     const fails = [];
     for (const k of BR.keys) {
       if (k === 'src/main.js') continue;
