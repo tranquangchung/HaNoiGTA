@@ -251,22 +251,51 @@ const STERN_REACT = {
 function initStern(st, def, spot, K) {
   const P = def.params;
   st.tension = 0; st.evIdx = 0; st.talking = false; st.over = false; st.warned = false; st.nagCd = 0;
+  st.phase = 'pickup';
+  st.pick = { x: spot.x, z: spot.z };
   const goal = K.resolveSpot('hangbuom');
   st.gx = goal.x; st.gz = goal.z;
   st.d0 = Math.max(1, dpt(spot, goal));
   st.dGoal = st.d0;
-  K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
-  // Hành khách là prop thật: tickStern bám hắn vào đuôi xe mỗi tick.
-  st.tung = baldNpc(K); K.addProp(st.tung, K.px(), K.pz());
-  K.toast('Tùng Xích đã ngồi sau xe — live vẫn đang chạy. Đi êm tới Hàng Buồm, giữ mặt nghiêm!', 'Tung Xich is on the back — the live is still running. Ride smooth to Hang Bo, keep a straight face!', '#ffd166');
+  // LOI #56 (GOPY mục C): Tùng Xích là hành khách thật — đứng ở điểm đón (chính chỗ
+  // anh ấy giao nhiệm vụ), xe dừng gần thì đi tới trèo lên yên sau. Áo teal 0x3ad5a0
+  // + quần 0x33507a giữ nhận diện như prop cũ (lib không có option cạo đầu).
+  // Headless (không scene) -> prop cũ bám đuôi xe như trước.
+  st.h = K.pax({ x: spot.x, z: spot.z, tpl: 2, palette: { shirt: 0x3ad5a0, pants: 0x33507a }, name: 'Tùng Xích' });
+  if (st.h) {
+    K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 16, label: 'Đón Tùng Xích' }]);
+  } else {
+    st.phase = 'ride';
+    st.tung = baldNpc(K); K.addProp(st.tung, K.px(), K.pz());
+    K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
+  }
+  K.toast('Tùng Xích chờ ở điểm đón — dừng xe gần để anh ấy trèo lên sau. Live vẫn đang chạy, đi êm tới Hàng Buồm, giữ mặt nghiêm!', 'Tung Xich waits at the pickup — stop close so he climbs on the back. The live is still running. Ride smooth to Hang Bo, keep a straight face!', '#ffd166');
 }
 function tickStern(h, st, def, K) {
   const P = def.params;
   if (st.over) return;
   st.nagCd = (st.nagCd || 0) - h;
   if (rideNag(K, st, h, 'Chở Tùng Xích đi giải quyết — phải ngồi trên xe!', 'Drive Tung Xich to the showdown — get on the scooter!', P.nagCd)) return;
-  // Tùng Xích ngồi sau xe thật: prop bám đuôi xe mỗi tick — nhiệm vụ nói
-  // "đã ngồi sau xe" mà hình ảnh để trống là lỗi nội dung.
+  // LOI #56: Tùng Xích chưa ngồi sau (chưa đón / xuống lề vì offMax / bị bắt) ->
+  // đóng băng tension + sự kiện; người chơi quay lại gần xe thì đón tiếp.
+  const hh = st.h;
+  if (hh && !hh.gone && hh.st !== 'seat') {
+    if (hh.st === 'idle' && K.onScooter() && K.speed() < 10
+      && K.dist(hh.grp.position.x, hh.grp.position.z) < 13) hh.board({});
+    if (st.phase === 'pickup' && K.onScooter() && K.speed() < 10
+      && K.dist(st.pick.x, st.pick.z) < 13) {
+      hh.board({
+        onSeated: () => {
+          if (st.phase !== 'pickup') return;
+          st.phase = 'ride';
+          K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
+          K.toast('Tùng Xích đã ngồi sau xe — live vẫn đang chạy. Đi êm tới Hàng Buồm, giữ mặt nghiêm!', 'Tung Xich is on the back — the live is still running. Ride smooth to Hang Bo, keep a straight face!', '#ffd166');
+        },
+      });
+    }
+    return;
+  }
+  // Headless / không rig: prop cũ bám đuôi xe mỗi tick.
   const ps = K.ctx && K.ctx.player ? K.ctx.player.state : null;
   if (st.tung && ps && !ps.onFoot) {
     const hd = ps.heading || 0;
@@ -307,7 +336,16 @@ function tickStern(h, st, def, K) {
     });
     return;
   }
-  if (dGoal < P.goalR) { st.over = true; K.succeed(); return; }
+  if (dGoal < P.goalR) {
+    st.over = true;
+    // LOI #56: Tùng Xích xuống xe, bước vào lề rồi nhiệm vụ mới kết — không để
+    // hắn bay lơ lửng trên yên khi lên bảng thành công.
+    if (hh && !hh.gone && hh.st === 'seat') {
+      hh.alight({ after: () => K.succeed() });
+      return;
+    }
+    K.succeed();
+  }
 }
 function hudStern(st, def, en) {
   const m = Math.max(0, Math.round(st.dGoal || 0));
@@ -462,7 +500,13 @@ function initDog(st, def, spot, K) {
   st.cx = lang.x; st.cz = lang.z;
   st.dGoal = Math.max(1, K.dist(lang.x, lang.z));
   K.setBeacon([{ x: lang.x, z: lang.z, color: K.KIT.uiGreen, h: 16 }]);
-  st.dog = K.addProp(dogProp(K), lang.x + 2, lang.z + 2);
+  // LOI #56 (GOPY mục C): cún là hành khách — visual hộp do chương tự dựng (chó
+  // không có rig người), ngồi trên giá để đồ phía sau yên (seat override). Đứng
+  // chờ ở làng; hết nói chuyện với ông Cho thì tới xe trèo lên. Headless (không
+  // scene) -> prop cũ + glue bám chân người chơi trong tickDog.
+  const dogG = dogProp(K);
+  st.h = K.pax({ x: lang.x + 2, z: lang.z + 2, custom: dogG, seat: { x: 0, y: 0.48, z: -0.70 }, name: 'cún' });
+  if (!st.h) st.dog = K.addProp(dogG, lang.x + 2, lang.z + 2);
   st.owner = K.addProp(ownerProp(K), lang.x - 1.5, lang.z + 1);
   st.vills = [];
   for (let i = 0; i < P.nVill; i++) {
@@ -485,6 +529,9 @@ function startFlee(st, def, K) {
   st.dg0 = Math.max(1, Math.hypot(st.gx - K.px(), st.gz - K.pz()));
   st.gate = K.addProp(gateProp(K), st.gx, st.gz);
   K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
+  // LOI #56: cún tự chạy tới xe trèo lên giá để đồ; nếu người chơi chưa ngồi lái
+  // hoặc bỏ lại thì gate trong tickDog đón lại (kèm nhắc mỗi P.nagCd giây).
+  if (st.h) st.h.board({});
   K.toast('Cún đã lên xe — cả làng đuổi theo kìa, dép bay tung! Ra tới cổng làng!',
     'The pup is on the bike — the whole village chases, sandals flying! Reach the village gate!', '#ff4d6d');
 }
@@ -540,13 +587,39 @@ function tickDog(h, st, def, K) {
   }
   if (st.phase !== 'flee') return;
   if (rideNag(K, st, h, 'Cún đang ngồi sau xe — phải ngồi lái chứ!', 'The pup is riding behind — get on the bike!', P.nagCd)) return;
-  if (st.dog) st.dog.position.set(K.px(), 0, K.pz());
+  // LOI #56: cún chưa ngồi sau (bỏ lại trong làng / xuống lề) -> đóng băng cuộc
+  // đuổi, nhắc đường quay lại; gần xe + đi chậm thì đón tiếp.
+  const dh = st.h;
+  if (dh && !dh.gone && dh.st !== 'seat') {
+    if (dh.st === 'idle' || dh.st === 'wait' || dh.st === 'home') {
+      if (K.onScooter() && K.speed() < 10
+        && K.dist(dh.grp.position.x, dh.grp.position.z) < 13) dh.board({});
+      else {
+        st.dogNag = (st.dogNag || 0) - h;
+        if (st.dogNag <= 0) {
+          st.dogNag = P.nagCd || 5;
+          K.toast('Cún chưa ngồi sau xe — quay lại làng đón nó đã!',
+            'The pup is not on the bike yet — go back and get him!', '#ffd166');
+        }
+      }
+    }
+    return;
+  }
+  if (st.dog) st.dog.position.set(K.px(), 0, K.pz());   // headless: prop cũ bám chân
   st.dGoal = K.dist(st.gx, st.gz);
   if (st.dGoal < P.goalR) {
     st.over = true;
-    K.hoso('Đi chơi cùng cún làng — trả chó an toàn, xe không sứt gì',
-      'Joyride with the village pup — dog returned safe, bike unscratched', 'dog');
-    K.succeed([]);
+    // LOI #56: cún nhảy xuống cổng, chạy bộ vào lề rồi mới kết — "trả nó nguyên vẹn".
+    const fin = () => {
+      K.hoso('Đi chơi cùng cún làng — trả chó an toàn, xe không sứt gì',
+        'Joyride with the village pup — dog returned safe, bike unscratched', 'dog');
+      K.succeed([]);
+    };
+    if (dh && !dh.gone && dh.st === 'seat') {
+      dh.alight({ after: fin });
+      return;
+    }
+    fin();
     return;
   }
   if (st.cool > 0) return;
@@ -580,7 +653,20 @@ function hudDog(st, def, en) {
     bar: Math.max(0, Math.min(1, 1 - (st.dGoal || 0) / Math.max(1, st.dg0 || 1))),
   };
 }
-function endDog(st) { st.talking = false; st.over = true; }
+function endDog(st) {
+  st.talking = false; st.over = true;
+  // LOI #56: visual chó do chương tự dựng — pax.dispose() chỉ gỡ mesh khỏi scene,
+  // nên dispose geometry/material tại đây. T.end chạy TRƯỚC khi cleanupMission
+  // dispose pax trong cùng một tác vụ đồng bộ, không có frame render nào ở giữa.
+  const g = st.h && !st.h.gone ? st.h.grp : null;
+  if (g && g.traverse) {
+    g.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      const m = o.material;
+      if (m) (Array.isArray(m) ? m : [m]).forEach((mm) => mm.dispose());
+    });
+  }
+}
 
 // ------------------------------------------------------------------ m40: rải đinh 📒
 // Tiệm vá xe đối thủ "ông Ba" ở spot 'va' (trục lộ Phố Cổ). Tuyến: điểm hẹn (hangbac)

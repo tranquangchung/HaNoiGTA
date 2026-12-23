@@ -188,12 +188,39 @@ pol.ch10_team = (c, o) => {
 // 3 -> 4, band2 4.5 -> 6 (stopping distance from 4/6 m/s is ~1.2/2.7 m,
 // inside the next band's reach), base 14 -> 15 (the maxSpd 18 law keeps a
 // 3 m margin).
-let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99, -99], m47a0 = -1, m47c0 = -1, m47cap = -1, m47tel = -99, m47r0 = -1, m47sq = 0, m47sh = 0, m47zh = 0, m47rh = 0, m47rd0 = -1, m47rf = 0;
+// Iteration 22 (pace - rear-hold retirement, LOI #53 follow-up): the #53
+// tally (21/24 WON on base 34417b79) put its three clock-expiry losses at
+// 5/6 cps, 63-80 m short, with ZERO contacts (lastImp -1 in all 24 logs -
+// the npc-fault excuse never had to fire). TEL attribution over the tails:
+// rhold was the largest slow-sample tag - 33-50% of the last-30 sub-9.9
+// samples in the failed runs, every one with band0 clear (cap() keeps the
+// FIRST 0.9 tag, so an rhold-tagged sample has no car within 7 m ahead):
+// dead time bought from a closing car BEHIND, road ahead open. The iter-11/19
+// rear doctrine predates #53. Its bust - a rear-end registering vn = the
+// player's own speed > 1.0 - is now excused: 25_traffic.js points n
+// NPC->player, so vn = player speed (>= 0, separating) and vnpc = NPC speed
+// (12-25 m/s) always satisfies vnpc >= 1.0 > -vn + 0.5 => fault 'npc' =>
+// m47 excuses it; vn <= 1.0 never writes state.impact at all (applyImpact
+// speed guard); the bounce/slow branch needs vn < 0 (player closing on the
+// NPC), a geometry a rear car cannot produce; health only drains above vn 5
+// (helmet x0.6) and the traffic repel held zero contacts in 24 runs. Worse,
+// the hold cannot free itself: crawling at 0.9 keeps its own trigger
+// (p.s < 5) true while a 12+ m/s NPC re-enters the 8 m sphere in ~0.5 s -
+// inside the 1.5 s latch - so it re-arms every 0.25 s snapshot (b3r3 sat at
+// s0.2-0.5 to the clock, d80). rhold + rblk removed outright (rblk never
+// won a TEL sample in the 24 logs); the crawl('rear') tracer stays. Front
+// ladder, sqz, flanks, corners, spawn and zone holds are player-fault
+// geometries (closing on the NPC = vn < 0, fault 'player', still a bust) and
+// stay exactly as they were.
+let m47imp = null, m47car = 0, m47last = -99, m47hook = 0, m47band = [-99, -99, -99, -99, -99], m47a0 = -1, m47c0 = -1, m47cap = -1, m47tel = -99, m47sq = 0, m47sh = 0, m47zh = 0;
 const m47log = () => {
   const im = GH.state && GH.state.impact;
   if (im && im !== m47imp) {
     m47imp = im;
-    P.trace.push('  m47 IMP ' + im.kind + ' v' + im.speed.toFixed(1) + ' @' + im.x.toFixed(0) + ',' + im.z.toFixed(0) + ' ' + (P.simT || 0).toFixed(0) + 's');
+    // fault= on the trace line makes the LOI #53 excuse self-evident in logs
+    // (32_vehicles.js records it on state.impact; non-traffic writers default
+    // it to 'player').
+    P.trace.push('  m47 IMP ' + im.kind + ' v' + im.speed.toFixed(1) + ' fault=' + (im.fault || 'player') + ' @' + im.x.toFixed(0) + ',' + im.z.toFixed(0) + ' ' + (P.simT || 0).toFixed(0) + 's');
   }
 };
 pol.ch10_lawful = (c, o) => {
@@ -263,26 +290,11 @@ pol.ch10_lawful = (c, o) => {
       }
     } else { m47a0 = -1; m47sq = 0; }
     if (tr.probe(p.x - fx * 15, p.z - fz * 15, 1).nearest < 7) crawl('rear');
-    // Rear-block: a car closing from behind rams a bust above |vn| 1.0; a
-    // rider creeping <= 0.9 takes it free (push-out only - vn > 0, no bounce).
-    // Hold the creep while slow with a car ~8 m behind, at most 4 s (timeout).
-    const rearD = tr.probe(p.x - fx * 10, p.z - fz * 10, 4).nearest;
-    // Iteration 19 rear hold (header): rear-end vn = the player's own speed
-    // (car speed never enters vn), so a surge above 1.0 with a closing car in
-    // contact reach is a bust - both iter-19a kills ended one TEL sample after
-    // an rblk cap. Rate = how fast rearD closed over the 0.25 s snapshot (15
-    // frames, 60 Hz noise off): a car actually closing (>= 2 m/s) pins the
-    // creep floor for 1.5 s after it stops closing; a stopped queue car
-    // (rate ~ 0) does not arm, so rblk's 4 s timeout still frees the player.
-    const rRate = m47rd0 >= 0 ? (m47rd0 - rearD) / 0.25 : 0;
-    if (--m47rf <= 0) { m47rd0 = rearD; m47rf = 15; }
-    if (rearD < 8 && p.s < 5 && rRate >= 2) m47rh = 1.5;
-    else if (m47rh > 0) m47rh -= 1 / 60;
-    if (m47rh > 0) cap(0.9, 'rhold');
-    if (rearD < 8 && p.s < 5) {
-      if (m47r0 < 0) m47r0 = P.simT || 0;
-      if ((P.simT || 0) - m47r0 < 4) { cap(0.9, 'rblk'); crawl('rear-block'); }
-    } else m47r0 = -1;
+    // Iteration 22: the rhold/rblk rear-hold family is retired (header) -
+    // post-#53 every rear contact by a moving NPC carries fault 'npc' and
+    // m47 excuses it, and the rate-gated hold could not free itself while
+    // the crawl it caused kept its own trigger (p.s < 5) true. The crawl
+    // tracer above still logs rear presence for the next trace read.
   }
   const ndL = Math.min(nd(p.x - rx * 8, p.z - rz * 8, 5), nd(p.x - rx * 16, p.z - rz * 16, 6));
   const ndR = Math.min(nd(p.x + rx * 8, p.z + rz * 8, 5), nd(p.x + rx * 16, p.z + rz * 16, 6));
@@ -407,6 +419,13 @@ pol.ch10_drop = (c, o) => {
   const st = c.st;
   if (st.won || st.i >= st.cps.length) return;
   if (o.bad) { P.drive(farNode(st.cps), 9, 3); return; }
+  // LOI #67: crewGate freezes the 300 s clock until Beo & Coy are both seated
+  // (board needs onScooter + speed<10 + dist<13) and the gold beacon sits at
+  // the assembly spot until crewIn -- then it switches to cps[0]. Follow the
+  // beacon while the gate is closed so the crew can climb on. Headless:
+  // crewIn never flips but the beacon already tracks the cps, so this stays
+  // correct.
+  if (!st.crewIn) { const b = P.beacons(); if (b.length) { P.drive(b[0], 12, 2); return; } }
   P.drive(st.cps[st.i], 12, 2);
 };
 

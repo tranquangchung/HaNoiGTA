@@ -38,6 +38,21 @@
       P.hold('KeyA', e < 0); P.hold('KeyD', e > 0);
       return;
     }
+    // Consecutive-block escalation (LOI #60: R31 9122cad1 + cf758ace newtip,
+    // ch7m31 FAILED sim 204-206 rank 4/4, pinned ~45 s at cp17/cp18
+    // (-588..-608, -990..-992), blocked-rev x7-10 while the kinematic rivals
+    // rode on to cp24): reverse + straight re-aim alone loops forever when a
+    // collider sits on the beacon chord. On the 2nd consecutive block, hand
+    // the leg to road routing (P.drive: Dijkstra over city.roads + pure
+    // pursuit — the same graph lakeCircuit builds the ring from) for ~4.5 s
+    // so we arc around the blocker, then resume straight race-aim. The
+    // countdown only ticks after the 1.5 s reverse above finishes.
+    if (pol._rt > 0) {
+      pol._rt -= 1 / 60;
+      P.drive(t, 13, 2);
+      if (pol._rt <= 0) { pol._blkN = 0; P.trace.push('  RACE route-done'); }
+      return;
+    }
     pol._slow = pol._slow || 0;
     if (!o.bad && Math.abs(p.s) < 9 && Math.abs(e) > 1.0) pol._slow += 1 / 60; else pol._slow = 0;
     if (pol._slow > 4) { pol._slow = 0; pol._rev = 1.5; P.trace.push('  RACE stuck-rev'); return; }
@@ -54,9 +69,17 @@
       if (pol._sw > 2.5) {
         pol._sw = 0;
         if (Math.hypot(p.x - pol._sx, p.z - pol._sz) < 2) {
-          pol._rev = 1.5; P.trace.push('  RACE blocked-rev'); return;
+          pol._blkN = (pol._blkN || 0) + 1;
+          pol._rev = 1.5;
+          P.trace.push('  RACE blocked-rev' + (pol._blkN > 1 ? '#' + pol._blkN : ''));
+          if (pol._blkN >= 2) {
+            pol._rt = 4.5;
+            const col = (GH.city.colliders.query(p.x, p.z, 2.5) || []).slice(0, 2).map((q) => JSON.stringify(q).slice(0, 90)).join(' ');
+            P.trace.push('  RACE route-esc blkN' + pol._blkN + ' at ' + p.x.toFixed(0) + ',' + p.z.toFixed(0) + ' | ' + col);
+          }
+          return;
         }
-        pol._sx = p.x; pol._sz = p.z;
+        pol._sx = p.x; pol._sz = p.z; pol._blkN = 0;
       }
     }
     const max = o.bad ? 6 : 22;

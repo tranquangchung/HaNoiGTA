@@ -38,6 +38,20 @@
     const s = c.st;
     if (s.phase === 'meet') return; // choiceless talk — uiTick presses Enter
     if (!mounted()) return;
+    // LOI #67: while the pup is unseated in flee phase tickDog freezes the
+    // chase (dGoal/villagers/completion) and its re-board gate needs the
+    // rider within 13 m of the dog -- but the gate beacon points at the
+    // village exit ~170 m away. The pup only boards at startFlee if the bike
+    // stays within 7 m of the boarding point and under 4 m/s while it walks
+    // up (1.5 m/s, 6 s budget); riding off makes it give up, walk home and
+    // stick the mission (the beacon keeps pointing away from it). So chase
+    // the pup itself and hold beside it until it climbs on, then ride for
+    // the beacon. Headless: st.h is null (static prop dog) -> beacon branch.
+    if (s.phase === 'flee' && s.h && !s.h.gone && s.h.st !== 'seat') {
+      const d = s.h.grp.position;
+      P.drive({ x: d.x, z: d.z }, 8, 2);
+      return;
+    }
     const b = P.beacons();
     // good: 16 outruns the villagers (7.7–9.2 m/s); bad: 6 gets caught every cycle → 3 misses → fail
     if (b.length) P.drive(b[0], o.bad ? 6 : 16, -1);

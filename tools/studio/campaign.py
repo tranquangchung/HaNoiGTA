@@ -82,6 +82,56 @@ async def leak(g, tag):
     LEAK.append((tag, m))
     return m
 
+WARM_STEP = 225   # m — grid spacing; at y=400 the frustum ground footprint is ~480m tall, so consecutive points overlap
+WARM_CHUNK = 20   # grid points per g.js call — keeps each synchronous render task far under the CDP 90s timeout
+
+async def warm(g):
+    """LOI #66: warm the GPU before the base sample is taken. three.js uploads a
+    geometry/texture on first frustum entry (all content is built at load — there
+    is no lazy build), so the t+9s base at spawn only counts what happened to be
+    in view at spawn; the first mission into a district then "leaks" the
+    district's one-time upload (~+800 geo / ~+600 tex) before plateauing. Sweep
+    an overhead camera over the whole map so renderer.info.memory reflects the
+    steady state before leak('base') — measurement correctness only: creep() and
+    every gate number (tolerances, streaks, heap multiplier) are untouched.
+    The camera alone moves (freeCam override + __render hook); the player is
+    never teleported, so no giver-proximity trigger fires. The WARM diagnostic
+    line is print-only and never enters LEAK — LEAK[0] must stay the 'base'
+    sample creep() compares against."""
+    if not await J(g, 'typeof window.__render==="function"'):
+        res('warm base (hook __render)', False, 'thiếu hook __render — không warm được GPU')
+        return
+    pts = await J(g, """(()=>{const R=GH.city&&GH.city.roads;if(!R||!R.nodes||R.nodes.length<8)return -1;
+      let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
+      for(const n of R.nodes){if(n.x<x0)x0=n.x;if(n.x>x1)x1=n.x;if(n.z<z0)z0=n.z;if(n.z>z1)z1=n.z;}
+      const out=[];for(let x=x0-300;x<=x1+300;x+=%d)for(let z=z0-300;z<=z1+300;z+=%d)
+        out.push([Math.round(x),Math.round(z)]);
+      window.__warmPts=out;window.__warmI=0;return out.length})()""" % (WARM_STEP, WARM_STEP))
+    if not isinstance(pts, int) or pts < 1:
+        res('warm base (grid road nodes)', False, 'không đọc được road nodes — không warm được GPU')
+        return
+    m0 = json.loads(await g.js(LEAKJS))
+    done = 0
+    while done < pts:
+        done = await J(g, """(()=>{let i=0;const pts=window.__warmPts;
+      while(window.__warmI<pts.length&&i<%d){const p=pts[window.__warmI++];
+        GH.freeCam={p:[p[0],400,p[1]+30],l:[p[0],0,p[1]]};
+        __render();__render();i++}
+      return window.__warmI})()""" % WARM_CHUNK)
+    await g.js('GH.freeCam=null;for(let i=0;i<3;i++)__render();1')
+    m2 = json.loads(await g.js(LEAKJS))
+    # CharRenderer keeps ~40 skinned rigs attached to the NEAREST walkers to the
+    # camera (35_chars.js select(), re-picked on a 0.2 s sim tick) — an overhead
+    # sweep detaches them all, so objs sits ~3000 nodes low right after the
+    # restore. Settle under the player camera first: without this the base is
+    # artificially low and every mission reads as an objs leak.
+    await step(g, 120)
+    m1 = json.loads(await g.js(LEAKJS))
+    print('WARM pts=%s geo %s→%s tex %s→%s prog %s→%s objs %s→%s→%s heap %.0fMB→%.0fMB→%.0fMB'
+          % (pts, m0['geo'], m1['geo'], m0['tex'], m1['tex'], m0['prog'], m1['prog'],
+             m0['objs'], m2['objs'], m1['objs'],
+             m0['heap'] / 1e6, m2['heap'] / 1e6, m1['heap'] / 1e6), flush=True)
+
 async def unpause(g):
     """Real-key unpause — a batch that ends inside a dialog leaves paused=true
     (openTalk pauses, dlgClose restores), and addon keys bail while paused."""
@@ -280,6 +330,7 @@ async def run(g):
             f = await info(g)
         res('intro kết thúc', f['phase'] != 'intro' and f['introSeen'] is True, 'phase=%s introSeen=%s' % (f['phase'], f['introSeen']))
     await step(g, 90)                          # wait for the first giver to spawn
+    await warm(g)                              # LOI #66: warm GPU upload state before the base sample
     await leak(g, 'base')
     cards0 = len(f.get('cardSeen') or [])
     n = len(ALL)

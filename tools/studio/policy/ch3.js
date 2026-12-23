@@ -135,10 +135,21 @@
     else { P.hold('KeyW', 0); P.hold('KeyS', v < 0.9); }
   };
 
+  // m15 target is phase-aware (LOI #65): #56 added a physical pickup phase — the
+  // beacon sits at the date spot and the ring/affection stay frozen until she
+  // boards (story_ch3.js tick). Driving s.wps[s.i] first (always set at init)
+  // orbited the first lake waypoint ~110 m from the pickup beacon forever (R36
+  // ch3m15 attempt 1: CAT_WALL sim=440.8, phase frozen at 'pickup'). Same shape
+  // as ch1.js taxi_map (pickPhase ? s.pick : ...): pickup -> beacon b[0], ride ->
+  // the ring waypoint as before. P.drive's D<25 bleed (v <= 2 + 0.3*D) is already
+  // under the boarding gate's speed<10 well inside the 13 m radius; a schema
+  // without st.phase (pre-#56 tree) keeps the old behaviour unchanged.
   pol.ch3_date = (c, o) => {
     o.pick = (dlg) => Math.min(0, ((dlg && dlg.ch) || []).length - 1);
     if (!mounted()) return;
     const s = c.st, b = P.beacons();
-    P.drive((s.wps && s.wps[s.i]) || b[0] || P.pos(), 10, -1);
+    const t = s.phase === 'pickup' ? (b[0] || s.pick || P.pos())
+      : ((s.wps && s.wps[s.i]) || b[0] || P.pos());
+    P.drive(t, 10, -1);
   };
 })();
