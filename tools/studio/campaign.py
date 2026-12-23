@@ -51,16 +51,33 @@ PLACE = """(()=>{const q=GH.story.debug.info();if(q.phase!=='idle'||!q.giverPos)
   if(v){v.state.x=n.x;v.state.z=n.z;v.state.speed=0;v.state.vx=v.state.vz=0;}
   GH.player.state.x=n.x;GH.player.state.z=n.z;
   for(let i=0;i<25;i++)__step(1/60);return 'placed';})()"""
-LEAKJS = """(()=>{let n=0;GH.scene.traverse(()=>n++);const ri=GH.renderer&&GH.renderer.info;
+# LOI #66 (quyết định Q6 23/12): objs đếm theo nhóm cha cấp 1 của scene và LOẠI
+# các nhóm world-streaming (EXCL_GROUPS). Sự kiện streaming cỡ +170 (population
+# city/crowd) rơi vào nhiệm vụ KHÁC nhau mỗi run và có thể sống lâu hơn cap cửa
+# sổ 360s ⇒ min-vs-fixed-base không absorb nổi (ver51 sạch: m49 min vẫn +174
+# qua hết cap, rc=1 vì variance ambient). leak = residue trong nhóm còn lại;
+# objsAll giữ tổng thô và parts giữ bản đồ từng nhóm để chẩn đoán. PROOF
+# (CAM_PROOF_OBJS) add mesh con TRỰC TIẾP của GH.scene, không tên ⇒ rơi vào
+# bucket '~Mesh' — không bao giờ nằm trong EXCL_GROUPS ⇒ counter-test vẫn hiệu lực.
+EXCL_GROUPS = ['city', 'crowd']
+LEAKJS = ("""((EX)=>{let n=1,x=0;const parts={};
+  for(const ch of GH.scene.children){let c=0;ch.traverse(()=>c++);
+    const k=ch.name?ch.name:'~'+ch.type;parts[k]=(parts[k]||0)+c;
+    if(EX.indexOf(k)>=0)x+=c;else n+=c;}
+  const ri=GH.renderer&&GH.renderer.info;
   let ls=0;try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
     if(k&&k.indexOf('hanoi36')===0)ls+=k.length+(localStorage.getItem(k)||'').length;}}catch(e){}
-  return JSON.stringify({objs:n,geo:ri?ri.memory.geometries:-1,tex:ri?ri.memory.textures:-1,
-    prog:ri&&ri.programs?ri.programs.length:-1,dom:document.getElementsByTagName('*').length,
-    addons:GH.addons.length,heap:(performance.memory&&performance.memory.usedJSHeapSize)||-1,ls:ls});})()"""
+  return JSON.stringify({objs:n,objsAll:n+x,parts:parts,geo:ri?ri.memory.geometries:-1,
+    tex:ri?ri.memory.textures:-1,prog:ri&&ri.programs?ri.programs.length:-1,
+    dom:document.getElementsByTagName('*').length,addons:GH.addons.length,
+    heap:(performance.memory&&performance.memory.usedJSHeapSize)||-1,ls:ls});})(%s)"""
+          % json.dumps(EXCL_GROUPS))
 # LOI #66 counter-test: clone N plain meshes sharing the first Mesh found in the
 # scene (constructor reuse => no new geometry/texture => only objs moves), parked
 # far below the map so nothing renders or despawns them. They persist for the
 # whole session: every mission sample stays >= +N over base and creep() must FAIL.
+# Clones là con trực tiếp của GH.scene ⇒ nhóm '~Mesh' — ngoài EXCL_GROUPS nên
+# objs injected luôn được tính (ver52: +448 ≈ 3×150, FAIL đúng thiết kế).
 PROOFJS = """((n)=>{let p=null;GH.scene.traverse(o=>{if(!p&&o.type==='Mesh'&&o.geometry&&o.material)p=o});
   if(!p)return -1;for(let i=0;i<n;i++){const m=new p.constructor(p.geometry,p.material);
   m.position.set(9000+i,-60,9000);GH.scene.add(m);}return n})(%d)"""
@@ -104,26 +121,37 @@ async def leak(g, tag, win=False, pre=None):
     exiting as soon as it is within tolerance. The 360s cap bounds every event
     clock: a fresh job can spawn at most cdT 22s + ambT 165s into the window and
     lives JOB_TIME=75s; a stall biz lasts BIZ_TIME=45s; nail strips are pooled
-    (visibility-toggled, zero obj cost). Persistent growth is NOT filtered — it
-    never comes down within the cap, so creep() still fails on it (CAM_PROOF_OBJS
-    proves exactly that). creep()'s tolerances are untouched: the window only
-    decides WHICH sample is recorded. The OBJWIN line makes every windowed
-    sample greppable in the run log."""
+    (visibility-toggled, zero obj cost). objs here is already the group-filtered
+    residue (EXCL_GROUPS, Q6 ruling 23/12): world-streaming groups leave the
+    count entirely, so their churn no longer needs absorbing. Persistent growth
+    in the RESIDUE groups is NOT filtered — it never comes down within the cap,
+    so creep() still fails on it (CAM_PROOF_OBJS proves exactly that). creep()'s
+    tolerances are untouched: the window only decides WHICH sample is recorded.
+    The OBJWIN line makes every windowed sample greppable in the run log; a
+    cap-hit also prints OBJGRP (per-group delta vs base) for the next iteration."""
     m = pre if pre is not None else json.loads(await g.js(LEAKJS))
     if win and LEAK:
         b = LEAK[0][1].get('objs', -1)
         if b > 0 and m['objs'] > b + TOL['objs']:
-            first, best, n = m['objs'], m, 0
+            first, first_all, best, n = m['objs'], m.get('objsAll', -1), m, 0
             while n < 720 and best['objs'] > b + TOL['objs']:
                 await step(g, 30)
                 n += 1
                 m2 = json.loads(await g.js(LEAKJS))
                 if m2['objs'] < best['objs']: best = m2
             clean = best['objs'] <= b + TOL['objs']
-            print('OBJWIN %s objs %s→min %s qua %s mẫu 0.5s (%.0fs sim) — %s'
-                  % (tag, first, best['objs'], n + 1, (n + 1) * 0.5,
+            print('OBJWIN %s objs %s→min %s (objsAll %s→%s) qua %s mẫu 0.5s (%.0fs sim) — %s'
+                  % (tag, first, best['objs'], first_all, best.get('objsAll', -1),
+                     n + 1, (n + 1) * 0.5,
                      'đã về trong dung sai' if clean else
                      'VẪN CAO sau cap — ghi mức thấp nhất'), flush=True)
+            if not clean:   # LOI #66: nhóm nào còn tăng sau cap — chẩn đoán lớp sau
+                bp, mp = LEAK[0][1].get('parts', {}), best.get('parts', {})
+                d = sorted(((mp.get(k, 0) - bp.get(k, 0), k) for k in set(bp) | set(mp)),
+                           reverse=True)
+                print('OBJGRP %s Δ nhóm so với base (top tăng): %s'
+                      % (tag, ', '.join('%s %+d' % (k, v) for v, k in d[:6] if v > 0)
+                         or '(không nhóm nào tăng)'), flush=True)
             m = best
     LEAK.append((tag, m))
     return m
@@ -199,8 +227,9 @@ async def warm(g):
             print('SETTLE t+%ds objs %s geo %s heap %.0fMB'
                   % ((k + 1) * 10, mk['objs'], mk['geo'], mk['heap'] / 1e6), flush=True)
     m1 = min(hist[-9:], key=lambda s: s['objs'])
-    print('SETTLE base objs %s→%s (min of last 9 of 36 samples, plateau)'
-          % (hist[0]['objs'], m1['objs']), flush=True)
+    print('SETTLE base objs %s→%s (objsAll %s→%s, min of last 9 of 36 samples, plateau)'
+          % (hist[0]['objs'], m1['objs'], hist[0].get('objsAll', -1), m1.get('objsAll', -1)),
+          flush=True)
     return m1
 
 async def unpause(g):
