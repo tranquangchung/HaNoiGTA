@@ -13,6 +13,7 @@ const CORE = [
   { key: 'Space', vi: 'Phanh (khi đi xe)', en: 'Brake (riding)' },
   { key: 'J / K', vi: 'Nhảy', en: 'Jump' },
   { key: 'E', vi: 'Lên / xuống xe', en: 'Enter / exit vehicle' },
+  { key: 'Q', vi: 'Nói chuyện / nhận nhiệm vụ (đứng gần người có cột sáng vàng) · đổi kênh radio khi đi xe', en: 'Talk / take a mission (near the person under the gold beam) · next radio station while riding' },
   { key: 'F', vi: 'Đấm', en: 'Punch' },
   { key: 'G', vi: 'Đá', en: 'Kick' },
   { key: 'H', vi: 'Bấm còi (khi đi xe)', en: 'Horn (riding)' },
@@ -29,6 +30,16 @@ const CORE = [
   { key: 'F1', vi: 'Bảng điều khiển này', en: 'This help screen' },
 ];
 
+// how to play, above the key list; also opens by itself the first time
+const HOW = [
+  ['Đi theo cột sáng vàng và mũi tên trên bản đồ để tới người giao nhiệm vụ.', 'Follow the gold beam and the marker on the map to the person with the mission.'],
+  ['Tới nơi thì bấm Q để nói chuyện. Việc cần làm luôn ghi ở góc trên bên trái.', 'Press Q there to talk. What to do next is always written at the top left.'],
+  ['Bấm E để lên hoặc xuống xe. Quên việc đang làm thì bấm L.', 'Press E to get on or off a vehicle. Lost track of your task? Press L.'],
+  ['Đừng vượt đèn đỏ hay đâm người: công an sẽ đuổi. Có sao thì chạy xa và trốn tới khi hết sao.', 'Do not run red lights or hit people: the police will chase you. If you have stars, get away and hide until they are gone.'],
+  ['Xong một nhiệm vụ là mở nhiệm vụ kế tiếp. Có 50 nhiệm vụ, tự lưu.', 'Each mission unlocks the next. There are 50, saved automatically.'],
+];
+const SEEN = 'hanoi36_guide';
+
 export function create(ctx) {
   let ov = null, panel = null, wasPaused = false;
   const lang = () => (ctx.hud && ctx.hud.lang === 'en' ? 'en' : 'vi');
@@ -40,9 +51,10 @@ export function create(ctx) {
   const css = `#hp-ov{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);font-family:system-ui,sans-serif}
 #hp-p{width:min(760px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:rgba(10,16,32,.95);color:#eee;border:1px solid rgba(255,209,102,.45);border-radius:12px;padding:16px 18px}
 #hp-p h2{margin:0 0 4px;color:#ffd166;font-size:20px}#hp-p h3{margin:14px 0 4px;color:#ffd166;font-size:14px;text-transform:uppercase;letter-spacing:.05em}
+#hp-p ol{margin:6px 0 0;padding-left:22px;font-size:14px;line-height:1.55}
 #hp-p table{width:100%;border-collapse:collapse;font-size:13px}#hp-p td{padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.07);vertical-align:top}
 #hp-p td.k{white-space:nowrap;width:1%}#hp-p kbd{display:inline-block;background:#222a3d;border:1px solid #556;border-bottom-width:2px;border-radius:5px;padding:1px 6px;font:600 12px system-ui;color:#fff}
-#hp-p td.en{opacity:.65}#hp-p .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+#hp-p td.en{opacity:.65}#hp-p .bar{position:sticky;bottom:-16px;padding:10px 0;background:rgba(10,16,32,.96);display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 #hp-p button{font:600 13px system-ui;color:#eee;background:#2a3147;border:1px solid #556;border-radius:7px;padding:7px 12px;cursor:pointer}
 #hp-p button:hover{border-color:#ffd166}@media (max-width:560px){#hp-p td.en{display:none}}`;
 
@@ -63,6 +75,9 @@ export function create(ctx) {
     panel.textContent = '';
     const en = lang() === 'en';
     el('h2', null, panel, en ? 'Controls · Điều khiển' : 'Điều khiển · Controls');
+    el('h3', null, panel, en ? 'How to play' : 'Cách chơi');
+    const ol = el('ol', null, panel);
+    for (const r of HOW) el('li', null, ol, en ? r[1] : r[0]);
     for (const g of collect()) {
       // LOI #25: addon help titles/rows carry emoji (🆘🍺📸…) that render as tofu
       // in headless QA fonts — strip at display time, kbd keys (arrows) untouched.
@@ -103,11 +118,16 @@ export function create(ctx) {
   const isOpen = () => !!(ov && ov.style.display === 'flex');
 
   // "?" button beside the HUD pause button (DOM injection, no 50_hud.js edit)
+  let btn = null, btnLang = '', first = false;
+  function label() { const l = lang(); if (btn && l !== btnLang) { btnLang = l; btn.textContent = l === 'en' ? '? Help' : '? Hướng dẫn'; } }
+  // first visit: the guide opens once, as soon as the opening scenes are over
+  const startBtn = document.querySelector('#sh-title .primary');
+  if (startBtn) startBtn.addEventListener('click', () => { try { first = !localStorage.getItem(SEEN); } catch { /* private */ } });
   (function addButton() {
     const tr = document.querySelector('.sh-tr');
     if (!tr) return;
     const b = document.createElement('button');
-    b.className = 'sh-icbtn'; b.id = 'hp-btn'; b.textContent = '?'; b.title = 'F1';
+    b.className = 'sh-icbtn'; b.id = 'hp-btn'; b.title = 'F1'; b.style.whiteSpace = 'nowrap'; btn = b; label();
     b.addEventListener('click', () => { if (ctx.state.started) open(); });
     tr.insertBefore(b, tr.lastChild);   // before the pause button
     // the HUD pause button only shows the menu; make it pause the sim as well
@@ -120,6 +140,15 @@ export function create(ctx) {
     open, close,
     get isOpen() { return isOpen(); },
     collect,
+    frame() {
+      label();
+      if (!first || !ctx.state.started || ctx.state.paused) return;
+      const s = ctx.story, ph = s && s.debug && s.debug.info ? s.debug.info().phase : null;
+      if (ph === 'intro' || ph === 'card' || ph === 'talk' || ph === 'dialog') return;
+      first = false;
+      try { localStorage.setItem(SEEN, '1'); } catch { /* private */ }
+      open();
+    },
     key(e) {
       if (isOpen()) {
         if (e.code === 'Escape' || e.code === 'F1') { close(); return true; }

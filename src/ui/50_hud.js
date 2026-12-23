@@ -39,10 +39,12 @@ const STR = {
   },
 };
 const CONTROLS = {
-  vi: [['W / ↑', 'Ga (accelerate)'], ['S / ↓', 'Phanh / lùi (brake)'], ['A D / ← →', 'Lái (steer)'],
-    ['Space', 'Nhún (jump)'], ['E', 'Lên/xuống xe (enter/exit)'], ['Esc', 'Tạm dừng (pause)']],
-  en: [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake / reverse'], ['A D / ← →', 'Steer'],
-    ['Space', 'Jump'], ['E', 'Enter / exit vehicle'], ['Esc', 'Pause']],
+  vi: [['W A S D / ↑ ↓ ← →', 'Đi bộ / lái xe'], ['Chuột', 'Nhìn xung quanh'], ['Shift', 'Chạy nhanh / tăng tốc'], ['Space', 'Phanh xe'],
+    ['E', 'Lên / xuống xe'], ['Q', 'Nói chuyện, nhận nhiệm vụ'], ['L', 'Xem nhiệm vụ'], ['M', 'Bản đồ lớn'],
+    ['C', 'Mở to bảng Phây'], ['Esc', 'Tạm dừng'], ['F1', 'Cách chơi và tất cả các phím']],
+  en: [['W A S D / ↑ ↓ ← →', 'Walk / drive'], ['Mouse', 'Look around'], ['Shift', 'Sprint / nitro'], ['Space', 'Brake'],
+    ['E', 'Get on / off a vehicle'], ['Q', 'Talk, take a mission'], ['L', 'Mission board'], ['M', 'Big map'],
+    ['C', 'Enlarge the Phây board'], ['Esc', 'Pause'], ['F1', 'How to play and all keys']],
 };
 
 export function createHUD(ctx) {

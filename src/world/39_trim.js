@@ -131,6 +131,7 @@ function lowOf(g, spec) {
   }
   return decimate(g, spec.low);
 }
+const byQ = (a, b) => (a.q || 0) - (b.q || 0);
 class Batch {
   constructor(list, spec) {
     const src0 = list[0], g = src0.geometry;
@@ -196,6 +197,7 @@ class Batch {
   // angle to keep, or wide = everything around the camera
   update(v, force) {
     let dirty = force;
+    this.vx = v.x; this.vz = v.z;
     const L2 = this.spec.lodR || 0;
     for (const e of this.cells) {
       const dx = Math.max(e.x0 - v.x, 0, v.x - e.x1), dz = Math.max(e.z0 - v.z, 0, v.z - e.z1);
@@ -216,6 +218,10 @@ class Batch {
     if (this.far) this.fill(this.far, 2, keep === undefined ? 2 : keep);
   }
   fill(m, st, keep) {
+    // nearest cells first: what they hide is then rejected before it is shaded
+    const vx = this.vx, vz = this.vz;
+    for (const e of this.cells) if (e.on === st) e.q = ((e.x0 + e.x1) / 2 - vx) ** 2 + ((e.z0 + e.z1) / 2 - vz) ** 2;
+    this.cells.sort(byQ);
     const M = this.M, C = this.C, D = m.instanceMatrix.array, DC = C ? m.instanceColor.array : null;
     let n = 0, x0 = FULL, x1 = -FULL, y0 = FULL, y1 = -FULL, z0 = FULL, z1 = -FULL, r = 0;
     for (const e of this.cells) {
@@ -250,11 +256,35 @@ const LI = {
 };
 
 const RIG_FAR = 240, RIG_LOW = 14, RIG_CAST = 55;
+// Draw order. three.js sorts solid things by material id, so the ground was
+// shaded first and then painted over by every house. Houses go first, the wide
+// ground sheets last and in their old order (some are coplanar and rely on it).
+// Same picture, fewer pixels shaded twice.
+const FIRST = /^(trim\.)?LI\.(facade|shop|roofC)/;
+function drawRank(o) {
+  const u = o.userData;
+  if (u.drawRank !== undefined) return u.drawRank;
+  let r = 1;
+  const g = o.geometry;
+  if (FIRST.test(o.name)) r = 0;
+  else if (g && g.attributes.position && !o.isInstancedMesh && !o.isSkinnedMesh && !o.isBatchedMesh) {
+    if (!g.boundingBox) g.computeBoundingBox();
+    const b = g.boundingBox;
+    if (b.max.x - b.min.x > 300 && b.max.z - b.min.z > 300 && b.max.y - b.min.y < 12) r = 2;
+  }
+  return (u.drawRank = r);
+}
+export function opaqueOrder(a, b) {
+  return a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || drawRank(a.object) - drawRank(b.object) ||
+    a.material.id - b.material.id || a.z - b.z || a.id - b.id;
+}
+
 export function createTrim(ctx) {
   const { scene, camera } = ctx;
+  if (ctx.renderer && ctx.renderer.setOpaqueSort) ctx.renderer.setOpaqueSort(opaqueOrder);
   const batches = [], view = { x: FULL, z: FULL, fx: 0, fz: 1, cos: 0, sin: 1, wide: true, wide0: null };
   let small = [], rigs = [], dyn = [], found = null, scanT = 0, tickT = 0, ready = false, tx = FULL, tz = FULL;
-  const kinds = new WeakMap();
+  const kinds = new WeakMap(), onView = [];
 
   // A mesh gets its own view of a shared material when another draw kind uses
   // that material too. The view inherits every property live (Object.create),
@@ -331,6 +361,13 @@ export function createTrim(ctx) {
     Object.assign(view, { x, z, fx, fz, wide: wide || half > 1.45, cos: Math.cos(half), sin: Math.sin(half) });
     view.wide0 = wide;
     for (const b of batches) b.update(view, false);
+    for (const f of onView) f(view);
+  }
+  // is a circle on the ground inside the (widened) view wedge?
+  function sees(x, z, r) {
+    if (view.wide) return true;
+    const cx = x - view.x, cz = z - view.z;
+    return Math.abs(cx * view.fz - cz * view.fx) * view.cos - (cx * view.fx + cz * view.fz) * view.sin < r;
   }
   // Dynamic batches upload only their live prefix, and an empty one is skipped.
   function prefix(o) {
@@ -380,6 +417,8 @@ export function createTrim(ctx) {
     for (let i = 0; i < rigs.length; i++) rigTick(rigs[i], px, py, pz, self);
   }
   return {
+    view, sees,
+    onView(f) { onView.push(f); },       // called while rendering, when the wedge moved
     frame(dt) {
       if (!ctx.state.started) return;
       scanT -= dt; tickT -= dt;

@@ -120,10 +120,10 @@ function stateLabelEn(s) {
 // "còn mấy giây", không chỉ màu. Ưu tiên addon redlight.js (nó học pha thật
 // từ thế giới, light(i) trả [x, z, state 0..2, giây còn lại, camera]); addon
 // không có mặt (hoặc chưa học được cột nào gần cổng) thì tự canh: nhớ lúc đèn
-// đổi màu rồi trừ theo chu kỳ chuẩn của 25_traffic (xanh 11 / vàng 3 / đỏ 12).
+// đổi màu rồi trừ theo chu kỳ chuẩn của 25_traffic (xanh 10 / vàng 3 / đỏ 13).
 // Chưa canh được pha nào (đèn đổi màu quá nhanh, mất tín hiệu...) thì trả -1:
 // HUD chỉ hiện màu như cũ, không đoán mò.
-const LIGHT_DUR = { green: 11, amber: 3, red: 12 };
+const LIGHT_DUR = { green: 10, amber: 3, red: 13 };
 function lightSeconds(K, st, g) {
   if (!g) return -1;
   const rl = ((K.ctx && K.ctx.addons) || []).find((a) => a && a.id === 'redlight');
@@ -660,7 +660,7 @@ export const TYPES = {
 
   // ---- 13. Sóng xanh: chạy một mạch — không dừng hẳn quá ~1s, không vượt đèn ----
   // lightsAt() có thể trả null (không có cột đèn) => coi là không có đèn, cho qua (theo CHUNG).
-  // Khả thắng (mô phỏng ở smoke test T11): chu kỳ 26s = xanh 11 + vàng 3 + đỏ 12,
+  // Khả thắng (mô phỏng ở smoke test T11): chu kỳ 26s = xanh 10 + vàng 3 + đỏ 13,
   // mỗi ngã có pha lệch riêng. Cổng cách nhau 62m; gặp đỏ thì nhả ga lăn chậm
   // (giữ trên ngưỡng dừng) canh giờ, gặp xanh/vàng thì bấm ga — không bao giờ dừng hẳn.
   ch3_wave: {

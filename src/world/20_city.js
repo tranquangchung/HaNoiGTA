@@ -1239,25 +1239,27 @@ export function buildCity(THREE, opts = {}) {
     ];
     return mergeGeometries(gs, false);
   })();
+  // the crossing lanes are 2.6 m wide: the corner poles stand on the pavement beside them
+  const PX = -2.1;
   function addPole(x, z) {
     LI.wpole.push({ x, y: 0, z, ry: rng() * TAU });
     lightsPoles.push({ x, z });
   }
   for (let j = 0; j <= 9; j++) {
     const zs = OQZ[j];
-    for (let i = 0; i <= 9; i++) addPole(OQX[i], zs + 5.8);            // intersection poles (south side)
+    for (let i = 0; i <= 9; i++) addPole(OQX[i] + (i === 9 && j === 0 ? PX - 2.6 : PX), zs + 5.8);   // intersection poles, south side (one steps clear of the avenue)
     for (let i = 0; i < 9; i++) {
       const xc = OQX[i] + 31;
       LI.wpole.push({ x: xc, y: 0, z: zs + 5.8, ry: rng() * TAU });     // block-center poles, south
       LI.wpole.push({ x: xc, y: 0, z: zs - 5.8, ry: rng() * TAU });     // north side
       // south chain wires: intersection -> center -> next intersection
-      T.wire(wirePts, OQX[i], zs + 5.8, xc, zs + 5.8, 6.3, 0.9);
-      T.wire(wirePts, OQX[i], zs + 5.3, xc, zs + 5.3, 5.9, 1.1);
-      T.wire(wirePts, xc, zs + 5.8, OQX[i + 1], zs + 5.8, 6.3, 0.9);
-      T.wire(wirePts, xc, zs + 6.3, OQX[i + 1], zs + 6.3, 5.9, 1.2);
+      T.wire(wirePts, OQX[i] + PX, zs + 5.8, xc, zs + 5.8, 6.3, 0.9);
+      T.wire(wirePts, OQX[i] + PX, zs + 5.3, xc, zs + 5.3, 5.9, 1.1);
+      T.wire(wirePts, xc, zs + 5.8, OQX[i + 1] + PX, zs + 5.8, 6.3, 0.9);
+      T.wire(wirePts, xc, zs + 6.3, OQX[i + 1] + PX, zs + 6.3, 5.9, 1.2);
       // tangled diagonal drops from north-center pole across the street
-      T.wire(wirePts, xc, zs - 5.8, OQX[i], zs + 5.8, 6.1, 1.4);
-      T.wire(wirePts, xc, zs - 5.8, OQX[i + 1], zs + 5.8, 5.7, 1.6);
+      T.wire(wirePts, xc, zs - 5.8, OQX[i] + PX, zs + 5.8, 6.1, 1.4);
+      T.wire(wirePts, xc, zs - 5.8, OQX[i + 1] + PX, zs + 5.8, 5.7, 1.6);
     }
   }
   // street-level life: food carts, plastic stools, parked motorbikes
@@ -2359,7 +2361,32 @@ export function buildCity(THREE, opts = {}) {
     }
     if (posts.length < 2) continue;
     pole.sig = posts;
+    // centre and main road (the widest arm): the crossing road gets the opposite light
+    let main = A[0];
+    for (const r of A) if (r.hw > main.hw) main = r;
+    pole.cx = n.x; pole.cz = n.z; pole.dx = main.ux; pole.dz = main.uz;
     signals.push(pole);
+  }
+  // lights at a plain bend or a street end: one post, moved off the roadway
+  const offRoad = (x, z) => {
+    let m = 1e9;
+    for (const e of edges) {
+      if (e.y) continue;
+      const a = nodes[e.a], b = nodes[e.b], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+      if (l2 < 1) continue;
+      const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / l2));
+      m = Math.min(m, Math.hypot(a.x + dx * t - x, a.z + dz * t - z) - halfW(e));
+    }
+    return m;
+  };
+  for (const p of lightsPoles) {
+    if (p.sig || offRoad(p.x, p.z) > 0.5) continue;
+    let best = null;
+    for (let r = 1; r < 16 && !best; r += 0.5) for (let k = 0; k < 16 && !best; k++) {
+      const x = p.x + Math.cos(k * TAU / 16) * r, z = p.z + Math.sin(k * TAU / 16) * r;
+      if (offRoad(x, z) > 0.7) best = { x, z, ry: 0 };
+    }
+    if (best) p.sig = [best];
   }
   for (const e of edges) {
     if (e.y || (e.kind === 'arterial') || halfW(e) < 2) continue;   // arterials are dashed above, lanes too narrow

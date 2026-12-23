@@ -2,8 +2,8 @@
 // lights (world/25_traffic.js), red-light cameras that mail a "phạt nguội" fine
 // a little later, and a cheeky challenge "vượt 5 đèn đỏ không bị bắt".
 //
-// The core already owns the lights: poles + lamps, the green 11 s / amber 3 s /
-// red 12 s cycle, NPC traffic stopping at red, and a base heat bump when the
+// The core already owns the lights: poles + lamps, the green 10 s / amber 3 s /
+// red 13 s cycle, NPC traffic stopping at red, and a base heat bump when the
 // player runs a red. This addon only reads ctx.traffic.lightsAt / .time; the
 // per-junction phase offset is private there, so it is learned by watching
 // each nearby light change state once (countdown appears after that).
@@ -16,7 +16,7 @@
 // Saves in localStorage 'hanoi36_redlight'.
 
 const SAVE_KEY = 'hanoi36_redlight';
-const DUR = [11, 3, 12];             // green, amber, red (must match 25_traffic LIGHT_CYCLE)
+const DUR = [10, 3, 13];             // green, amber, red (must match 25_traffic LIGHT_CYCLE)
 const ST = { green: 0, amber: 1, red: 2 };
 const RUN_R2 = 9 * 9;                // player within 9 m of a red pole = ran it
 const SEEN_R2 = 60 * 60;             // a patrol this close watched the red run
@@ -71,7 +71,7 @@ export function create(ctx) {
   function save() { dirty = false; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* private */ } }
 
   // ---- poles (same source as traffic) ----
-  let N = 0, PX = null, PZ = null, cur = null, t0 = null, lastRun = null, isCam = null;
+  let N = 0, PX = null, PZ = null, cur = null, t0 = null, lastRun = null, isCam = null, legal = null;
   let near = null, nNear = 0, SIG = [];   // SIG[i] = where the heads of light i stand
   let camMesh = null, lensMesh = null, camGeo = null, lensGeo = null, camMat = null, lensMat = null;
 
@@ -100,7 +100,7 @@ export function create(ctx) {
     N = keep.length;
     PX = new Float32Array(N); PZ = new Float32Array(N);
     cur = new Int8Array(N).fill(-1); t0 = new Float64Array(N).fill(NaN);
-    lastRun = new Float64Array(N).fill(-1e9); isCam = new Uint8Array(N); near = new Int32Array(N);
+    lastRun = new Float64Array(N).fill(-1e9); isCam = new Uint8Array(N); legal = new Uint8Array(N); near = new Int32Array(N);
     let nc = 0;
     SIG = keep.map((p) => p.sig || [{ x: p.x, z: p.z, ry: 0 }]);
     for (let i = 0; i < N; i++) { PX[i] = keep[i].x; PZ[i] = keep[i].z; if (i % CAM_EVERY === 0) { isCam[i] = 1; nc++; } }
@@ -291,10 +291,11 @@ export function create(ctx) {
     // red-run detection
     if (!p.dead && !p.onFoot && p.vehicle && (p.speed || 0) > 4) {
       for (let k = 0; k < nNear; k++) {
-        const i = near[k];
-        if (cur[i] !== 2 || gt - lastRun[i] < 10) continue;
-        const dx = PX[i] - p.x, dz = PZ[i] - p.z;
-        if (dx * dx + dz * dz < RUN_R2) { lastRun[i] = gt; onRedRun(i); break; }
+        const i = near[k], dx = PX[i] - p.x, dz = PZ[i] - p.z, inside = dx * dx + dz * dz < RUN_R2;
+        // rode in on green or amber: a light that turns red behind you is no offence
+        if (!inside) { legal[i] = 0; continue; }
+        if (cur[i] !== 2) { legal[i] = 1; continue; }
+        if (!legal[i] && gt - lastRun[i] >= 10) { lastRun[i] = gt; onRedRun(i); break; }
       }
     }
     // pending camera fines tick in game time
@@ -334,6 +335,12 @@ export function create(ctx) {
   const bM = new THREE.Matrix4();
   let bAt = -1;
   let board = null, bCv = null, bTex = null, bKey = '';
+  // left half of the picture on the +z/-z faces, right half on +x/-x: one road each
+  function boardGeo() {
+    const g = new THREE.BoxGeometry(0.72, 0.54, 0.72), uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.5 + (i < 8 ? 0.5 : 0));
+    return g;
+  }
   function boardTick() {
     const p = ps();
     let best = -1, bd = BOARD_R2;
@@ -343,34 +350,38 @@ export function create(ctx) {
     }
     if (best < 0 || cur[best] < 0) { if (board) board.visible = false; return; }
     if (!board) {
-      bCv = document.createElement('canvas'); bCv.width = 128; bCv.height = 96;
+      bCv = document.createElement('canvas'); bCv.width = 256; bCv.height = 96;
       bTex = new THREE.CanvasTexture(bCv); bTex.colorSpace = THREE.SRGBColorSpace;
-      board = new THREE.InstancedMesh(new THREE.BoxGeometry(0.72, 0.54, 0.72), new THREE.MeshBasicMaterial({ map: bTex }), 8);
+      board = new THREE.InstancedMesh(boardGeo(), new THREE.MeshBasicMaterial({ map: bTex }), 8);
       board.frustumCulled = false;
       board.name = 'light-countdown';
       ctx.scene.add(board);
     }
     board.visible = true;
+    const two = ctx.traffic.lightPair(PX[best], PZ[best], 0.6);
     if (best !== bAt) {
       bAt = best;
       const hs = SIG[best];
       board.count = Math.min(8, hs.length);
       for (let k = 0; k < board.count; k++) {
         const gy = ctx.city && ctx.city.groundY ? ctx.city.groundY(hs[k].x, hs[k].z) || 0 : 0;
-        bM.makeRotationY(hs[k].ry || 0); bM.setPosition(hs[k].x, 2.78 + gy, hs[k].z);
+        const ry = hs[k].ry || 0;
+        bM.makeRotationY(ry + (two.axisOf(Math.sin(ry), Math.cos(ry)) ? Math.PI / 2 : 0)); bM.setPosition(hs[k].x, 2.78 + gy, hs[k].z);
         board.setMatrixAt(k, bM);
       }
       board.instanceMatrix.needsUpdate = true;
     }
-    const left = remaining(best), txt = left < 0 ? '--' : String(Math.ceil(left)).padStart(2, '0');
-    const key = txt + cur[best];
+    const txt = two.left.map((s) => String(Math.ceil(s)).padStart(2, '0'));
+    const key = txt.join() + two.st.join();
     if (key === bKey) return;
     bKey = key;
     const g = bCv.getContext('2d');
-    g.fillStyle = '#0b0c0e'; g.fillRect(0, 0, 128, 96);
-    g.fillStyle = cur[best] === 2 ? '#ff4a3d' : cur[best] === 1 ? '#ffc21f' : '#3dff86';
+    g.fillStyle = '#0b0c0e'; g.fillRect(0, 0, 256, 96);
     g.font = 'bold 84px "Courier New", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(txt, 64, 52);
+    for (let a = 0; a < 2; a++) {
+      g.fillStyle = two.st[a] === 'red' ? '#ff4a3d' : two.st[a] === 'amber' ? '#ffc21f' : '#3dff86';
+      g.fillText(txt[a], 64 + a * 128, 52);
+    }
     bTex.needsUpdate = true;
   }
 
