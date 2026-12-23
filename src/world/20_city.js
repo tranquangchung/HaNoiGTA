@@ -2289,14 +2289,97 @@ export function buildCity(THREE, opts = {}) {
   road(P([oqN[9][4], tsA]), 3, Y_LANE, false, false);   // train-street spur, grass part
   road(P([tr[2], tqS]), 4, Y_LANE, false, false);       // Tran Quoc approach
   // junction plates: asphalt square over every degree>=3 node (hides same-y crossings)
+  const gridN = new Set(mdN.flat());
+  for (const x of mxs) for (const z of [460, 580, 700, 820, 940]) gridN.add(N(x, z));
   function plateAt(i) {
     let mw = 0;
     for (const e of edges) if (e.a === i || e.b === i) mw = Math.max(mw, e.w);
-    const h = mw / 2 + 3.5;
+    // the two square grids get a tight plate, so their corners stay pavement
+    const h = i < 100 ? 3.6 : gridN.has(i) ? 3 : mw / 2 + 3.5;
     roadG.push(T.ribbonUV([[nodes[i].x - h, nodes[i].z], [nodes[i].x + h, nodes[i].z]], h, Y_PLATE, 8));
   }
   for (let i = 0; i < nodes.length; i++) if (deg[i] >= 3 || i < 100) plateAt(i);
   plateAt(rs[0]); // ring west end meets the Ba Dinh connector over the sidewalks
+
+  // ---- painted markings + signal corners, both read off the graph ----
+  // Every edge gets a centre line, every junction arm a zebra and a stop line;
+  // signals: one post per corner of each junction that has a light.
+  const paintP = [], paintI = [], signals = [];
+  function quad(cx, cz, ux, uz, hl, hw) {          // centre, unit direction, half length, half width
+    const b = paintP.length / 3, vx = -uz, vz = ux;
+    for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]])
+      paintP.push(cx + ux * hl * a + vx * hw * c, 0.064, cz + uz * hl * a + vz * hw * c);
+    paintI.push(b, b + 2, b + 1, b, b + 3, b + 2);
+  }
+  // drawn half width of an edge (the lattice and the ring road are not e.w / 2)
+  const halfW = (e) => (e.a < 100 && e.b < 100 ? (e.kind === 'lane' ? 1.3 : 3.5) : e.kind === 'arterial' && e.skip ? 8 : e.w / 2);
+  const arms = nodes.map(() => []);
+  for (const e of edges) {
+    if (e.y) continue;
+    const a = nodes[e.a], b = nodes[e.b], len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len < 6) continue;
+    const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len, hw = halfW(e);
+    arms[e.a].push({ ux, uz, hw, len, e }); arms[e.b].push({ ux: -ux, uz: -uz, hw, len, e });
+  }
+  const cut = new Map();                           // edge -> metres of junction at each end
+  for (let i = 0; i < nodes.length; i++) {
+    const A = arms[i], n = nodes[i];
+    if (A.length < 3) continue;
+    let pole = null, pd = 15 * 15;
+    for (const p of lightsPoles) {
+      const d2 = (p.x - n.x) ** 2 + (p.z - n.z) ** 2;
+      if (d2 < pd && !p.sig) { pd = d2; pole = p; }
+    }
+    for (const r of A) {
+      let cross = 0;
+      for (const o of A) if (o !== r && Math.abs(o.ux * r.uz - o.uz * r.ux) > 0.35) cross = Math.max(cross, o.hw);
+      const s0 = cross + 0.7, zl = r.hw > 2 ? 2.4 : 1.6, end = s0 + zl + 1.3;
+      if (end > r.len * 0.45) continue;
+      cut.set(r.e, Object.assign(cut.get(r.e) || {}, { [i === r.e.a ? 'a' : 'b']: end }));
+      const n2 = Math.max(2, Math.floor((r.hw * 2 - 0.4) / 1.0));
+      const mx = n.x + r.ux * (s0 + zl / 2), mz = n.z + r.uz * (s0 + zl / 2);
+      for (let k = 0; k < n2; k++) {
+        const o = (k - (n2 - 1) / 2) * 1.0;
+        quad(mx - r.uz * o, mz + r.ux * o, r.ux, r.uz, zl / 2, 0.25);
+      }
+      if (pole && r.hw > 2) {                      // stop line over the incoming (right-hand) half
+        const s = s0 + zl + 0.8, o = r.hw / 2;
+        quad(n.x + r.ux * s + r.uz * o, n.z + r.uz * s - r.ux * o, -r.uz, r.ux, o - 0.2, 0.18);
+      }
+    }
+    if (!pole) continue;
+    A.sort((p, q) => Math.atan2(p.uz, p.ux) - Math.atan2(q.uz, q.ux));
+    const posts = [];
+    for (let k = 0; k < A.length; k++) {
+      const p = A[k], q = A[(k + 1) % A.length];
+      const sn = p.ux * q.uz - p.uz * q.ux;
+      if (sn < 0.35) continue;                     // no corner on a straight side
+      posts.push({ x: n.x + (p.ux * (q.hw + 0.8) + q.ux * (p.hw + 0.8)) / sn,
+                   z: n.z + (p.uz * (q.hw + 0.8) + q.uz * (p.hw + 0.8)) / sn, ry: Math.atan2(p.ux, p.uz) });
+    }
+    if (posts.length < 2) continue;
+    pole.sig = posts;
+    signals.push(pole);
+  }
+  for (const e of edges) {
+    if (e.y || (e.kind === 'arterial') || halfW(e) < 2) continue;   // arterials are dashed above, lanes too narrow
+    const a = nodes[e.a], b = nodes[e.b], len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len < 6) continue;
+    const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len, c = cut.get(e) || {};
+    for (let s = (c.a || 0) + 1.6; s + 1.4 < len - (c.b || 0); s += 6) quad(a.x + ux * s, a.z + uz * s, ux, uz, 1.4, 0.08);
+  }
+  {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(paintP, 3));
+    const nor = new Float32Array(paintP.length);
+    for (let i = 1; i < nor.length; i += 3) nor[i] = 1;
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setIndex(paintI);
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xd9d6cc, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    m.name = 'road-paint'; m.receiveShadow = true; m.userData.noCast = true;
+    group.add(m);
+  }
 
   const roads = {
     nodes, edges,

@@ -136,33 +136,43 @@ export function buildTraffic(THREE, city, opts = {}) {
     for (let i = 0; i < js.length; i += stride) poles.push({ x: nodes[js[i]].x, z: nodes[js[i]].z });
   }
   const P = poles.length;
+  // where the heads stand: every corner of the junction (pole.sig, set by the
+  // city), or the pole itself. All heads of one pole show the same phase.
+  const heads = [], headOf = [];
+  for (let j = 0; j < P; j++) {
+    headOf.push([]);
+    for (const s of poles[j].sig || [{ x: poles[j].x, z: poles[j].z, ry: 0 }]) {
+      headOf[j].push(heads.length);
+      heads.push(s);
+    }
+  }
+  const NH = heads.length;
   const junctions = poles.map((p) => ({ x: p.x, z: p.z, off: rng() * LIGHT_CYCLE, st: 'green' }));
-  const poleGeo = new THREE.CylinderGeometry(0.07, 0.1, 5.4, 8);
+  const poleGeo = new THREE.CylinderGeometry(0.07, 0.1, 5.4, 6, 1, true);
   // signal head: a four-sided housing round the pole, so it reads from every
   // approach. One lamp instance = the same colour on all four faces.
   const HEAD_Y = 3.95, LAMP_DY = 0.54;
   const fourFaces = (make) => mergeGeos([0, 1, 2, 3].map((k) => make().rotateY(k * Math.PI / 2)));
   const plateGeo = mergeGeos([
     new THREE.BoxGeometry(0.62, 1.74, 0.62),
-    ...[-1, 0, 1].map((r) => fourFaces(() =>
-      new THREE.BoxGeometry(0.46, 0.05, 0.2).translate(0, r * LAMP_DY + 0.25, 0.4))),   // visors
+    new THREE.BoxGeometry(0.78, 0.06, 0.78).translate(0, 0.9, 0),     // cap
   ]);
-  const lampGeo = fourFaces(() => new THREE.CircleGeometry(0.21, 14).translate(0, 0, 0.325));
-  const poleMesh = inst(poleGeo, lam(KIT.pole), P);
-  const plateMesh = inst(plateGeo, lam(0x23262c), P);
-  const lampCols = new Array(P * 3).fill(null).map(() => new THREE.Color(LAMP_OFF));
+  const lampGeo = fourFaces(() => new THREE.CircleGeometry(0.21, 9).translate(0, 0, 0.325));
+  const poleMesh = inst(poleGeo, lam(KIT.pole), NH);
+  const plateMesh = inst(plateGeo, lam(0x23262c), NH);
+  const lampCols = new Array(NH * 3).fill(null).map(() => new THREE.Color(LAMP_OFF));
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   lampMat.color.multiplyScalar(1.8);   // >1 → signal lamps bloom at night
-  const lampMesh = inst(lampGeo, lampMat, P * 3, lampCols);
-  for (let j = 0; j < P; j++) {
-    const px = poles[j].x, pz = poles[j].z;
+  const lampMesh = inst(lampGeo, lampMat, NH * 3, lampCols);
+  for (let j = 0; j < NH; j++) {
+    const { x: px, z: pz, ry } = heads[j];
     setInst(poleMesh, j, px, 2.7, pz, 0);
-    setInst(plateMesh, j, px, HEAD_Y, pz, 0);
-    for (let k = 0; k < 3; k++) setInst(lampMesh, j * 3 + k, px, HEAD_Y + (1 - k) * LAMP_DY, pz, 0);   // red, amber, green
+    setInst(plateMesh, j, px, HEAD_Y, pz, ry);
+    for (let k = 0; k < 3; k++) setInst(lampMesh, j * 3 + k, px, HEAD_Y + (1 - k) * LAMP_DY, pz, ry);   // red, amber, green
   }
   function setLamp(j, which, on) {
     _c.setHex(on ? LAMP_ON[which] : LAMP_OFF);
-    lampMesh.setColorAt(j * 3 + which, _c);
+    for (const i of headOf[j]) lampMesh.setColorAt(i * 3 + which, _c);
   }
   function junctionStateAt(t, off) {
     const ph = mod(t + off, LIGHT_CYCLE);
@@ -301,7 +311,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     const e = E[ei];
     const base = TUN.veh[kind].v * (0.45 + 0.45 * rng());
     const v = {
-      kind, edge: ei, dir: rng() < 0.5 ? 1 : -1, t: rng(), lat: e.w * 0.22 * (0.7 + 0.6 * rng()),
+      kind, edge: ei, dir: rng() < 0.5 ? 1 : -1, t: rng(), lat: -e.w * 0.22 * (0.7 + 0.6 * rng()),
       base, cur: base * 0.4, obey: rng() < 0.7, x: 0, z: 0, h: 0,
       cargo: 0, cargoIdx: 0, r2: false, r2Idx: 0,
     };
@@ -495,7 +505,7 @@ export function buildTraffic(THREE, city, opts = {}) {
       v.dir = ne.a === nodeIdx ? 1 : -1;
       const frac = clamp(over / ne.len, 0, 1);
       v.t = v.dir > 0 ? frac : 1 - frac;
-      v.lat = ne.w * 0.22 * (0.7 + 0.6 * rng());
+      v.lat = -ne.w * 0.22 * (0.7 + 0.6 * rng());
     }
   }
   // ---- per-frame instance matrix writes ----

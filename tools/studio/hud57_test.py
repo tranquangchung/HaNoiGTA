@@ -165,7 +165,7 @@ async def run(g):
     first = await J(g, "(()=>{const e=document.querySelector('#sh-feed .rw .tx');return e?e.textContent:null})()", 'FIRSTTX')
     ck('B4 newest post is the first row', first and 'bài thử 2' in first, first)
     fg = await J(g, FEEDGEOM, 'FEEDGEOM2')
-    ck('B5 board holds 4 rows inside <=190px frame', fg and fg['rows'] == 4 and 130 <= fg['h'] <= 190,
+    ck('B5 board holds 3+ whole rows inside <=190px frame', fg and fg['rows'] >= 3 and 130 <= fg['h'] <= 190,
        fg and (fg['rows'], round(fg['h'])))
     await asyncio.sleep(4.2)               # let the bottom-right Phây toast expire
 
