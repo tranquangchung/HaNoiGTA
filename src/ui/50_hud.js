@@ -170,15 +170,6 @@ export function createHUD(ctx) {
       // the mission board (right edge 360px) instead.
       '@media (max-height:650px){#sh-toasts-corner{top:270px;left:372px;width:min(240px,30vw)}}',
       '@keyframes sh-toast-in-l{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}',
-      // LOI #40 item 5 (2026-12-22): Phây new-post notices move OUT of the centre
-      // stack into a small panel bottom-right, sitting right above the fuel +
-      // speedometer cluster (spd top ≈ 14+4+132+4 = 154 px from bottom → 164 clears it)
-      // and clear of the top-right minimap. Self-padding: .sh-panel has none.
-      '#sh-phay{position:absolute;right:14px;bottom:164px;max-width:300px;display:none;',
-      '  pointer-events:none;z-index:21;text-align:left;padding:7px 12px}',
-      '#sh-phay .hd{font-size:10px;font-weight:800;letter-spacing:1px;color:#4f8cff}',
-      '#sh-phay .vi{font-size:12.5px;font-weight:700;color:#fff;margin-top:2px}',
-      '#sh-phay .en{font-size:10px;opacity:.8;margin-top:1px}',
       // LOI #57 (GOPY D 2026-12-22): always-visible Phây board — bottom-left,
       // ~320×186, newest 4 posts + follower count. Data from the feed addon;
       // hidden while story/dialogue, menus, pause, phone, shop, big map, the
@@ -331,13 +322,8 @@ export function createHUD(ctx) {
     el.mission = mp;
     // item 14 (2026-12-22): corner stack for police radio + tight-space hints
     el.toastsCorner = h('div', null, R); el.toastsCorner.id = 'sh-toasts-corner';
-    // LOI #40 item 5: Phây new-post panel bottom-right above the speedo cluster
-    el.phay = h('div', 'sh-panel', R, ''); el.phay.id = 'sh-phay';
-    el.phayHd = h('div', 'hd', el.phay, 'PHÂY — new post');
-    el.phayVi = h('div', 'vi', el.phay, '');
-    el.phayEn = h('div', 'en', el.phay, '');
     // LOI #57 (GOPY D): always-visible Phây board, bottom-left (re-renders
-    // only when feed.version changes). Separate from the #sh-phay bottom-right
+    // only when feed.version changes). Separate from the old bottom-right
     // notice panel (LOI #40, asserted by tools/studio/q2_loi40.py) — both stay.
     const fb = h('div', 'sh-panel', R, ''); fb.id = 'sh-feed';
     const fbhd = h('div', 'hd', fb);
@@ -1282,36 +1268,13 @@ export function createHUD(ctx) {
     if (++feedLikeT >= 180) { feedLikeT = 0; feedRefresh(); }
   }
 
-  // LOI #40 item 5 (2026-12-22): Phây notices live in their own bottom-right panel
-  // instead of the centre toast stack. Driving → one compact line (no EN) that
-  // auto-hides quickly; on foot / idle → vi + EN for longer.
-  let phayT1 = null, phayT2 = null;
-  function phayHide() {
-    if (phayT1) { clearTimeout(phayT1); phayT1 = null; }
-    if (phayT2) { clearTimeout(phayT2); phayT2 = null; }
-    if (el.phay) el.phay.style.display = 'none';
-  }
-  function phayShow(vi, en, color) {
-    if (!mounted || !el.phay) return;
-    phayHide();
-    let drv = false;
-    try { drv = !!(ctx.player && ctx.player.state && !ctx.player.state.onFoot); } catch (e) { drv = false; }
-    el.phayVi.textContent = vi;
-    el.phayEn.textContent = (!drv && en) ? en : '';
-    el.phayEn.style.display = el.phayEn.textContent ? 'block' : 'none';
-    el.phay.style.borderColor = color != null ? hex(color) : '';
-    el.phay.style.display = 'block';
-    const life = drv ? 2600 : 3600;
-    phayT1 = setTimeout(phayHide, life);
-    toastTimer.push(phayT1);
-  }
   function toast(vi, en, color, opts) {
     if (!mounted || !el.toasts) return;
     // LOI #25: strip emoji at display time — headless QA fonts render them as
     // tofu boxes (wheelie/mission toasts). Data strings keep their emoji.
     vi = noEmoji(vi); en = en != null ? noEmoji(en) : '';
-    // LOI #40 item 5: Phây new-post toasts route to the bottom-right panel
-    if (opts && opts.phay) return phayShow(vi, en, color);
+    // Phây posts already show on the always-visible bottom-left board
+    if (opts && opts.phay) return;
     const corner = !!(opts && opts.corner);
     const box = corner ? el.toastsCorner : el.toasts;
     if (!box) return;
