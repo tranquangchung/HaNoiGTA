@@ -91,8 +91,10 @@ async def step(g, n=30): await g.js('for(let i=0;i<%d;i++)__step(1/60);1' % n)
 
 async def info(g): return json.loads(await g.js('JSON.stringify(GH.story.debug.info())'))
 
-async def leak(g, tag, win=False):
-    """One scene/GPU sample. win=True on post-mission samples (LOI #66): live
+async def leak(g, tag, win=False, pre=None):
+    """One scene/GPU sample. pre= hands warm()'s settled plateau sample over as
+    the base (LOI #66 follow-up) so the base is not re-sampled at a transient
+    moment. win=True on post-mission samples (LOI #66): live
     open-world traffic — a nail-scatterer job (scooter + driver rig, escapes at
     JOB_TIME=75s), changing traffic/pedestrian density — moves objs by hundreds
     of nodes and is NOT a leak. If the first sample is already within objs
@@ -107,7 +109,7 @@ async def leak(g, tag, win=False):
     proves exactly that). creep()'s tolerances are untouched: the window only
     decides WHICH sample is recorded. The OBJWIN line makes every windowed
     sample greppable in the run log."""
-    m = json.loads(await g.js(LEAKJS))
+    m = pre if pre is not None else json.loads(await g.js(LEAKJS))
     if win and LEAK:
         b = LEAK[0][1].get('objs', -1)
         if b > 0 and m['objs'] > b + TOL['objs']:
@@ -175,6 +177,31 @@ async def warm(g):
           % (pts, m0['geo'], m1['geo'], m0['tex'], m1['tex'], m0['prog'], m1['prog'],
              m0['objs'], m2['objs'], m1['objs'],
              m0['heap'] / 1e6, m2['heap'] / 1e6, m1['heap'] / 1e6), flush=True)
+    # LOI #66 (23/12 follow-up): ambient fill-in ramp. The open-world population
+    # keeps growing for minutes of sim after boot — traffic/ped spawners push
+    # objs up ~+300-400 nodes over the first ~5 sim-minutes (23/12 clean run:
+    # objs 7100 at this settle, but the first mission's sample ~2 sim-minutes
+    # later reads 7486; Q3's cold probe shows the same ramp — base 6977 at t+9s
+    # vs m50 8118 later). A base sampled mid-ramp undercounts the steady state,
+    # so every mission reads as objs "growth" (+476 in that run; m46's min alone
+    # +298 over base). Settle to the plateau: step 360 s of sim in 10 s chunks
+    # (logging every 30 s), then record the quietest of the last 9 samples (90 s
+    # tail — shaves transient spikes without reaching back into the ramp).
+    # Measurement correctness only: TOL, streak rules, the heap multiplier and
+    # creep() are untouched, and CAM_PROOF_OBJS=150 still fails — kept meshes
+    # never come down within the settle, so the base cannot absorb them.
+    hist = []
+    for k in range(36):
+        await step(g, 600)
+        mk = json.loads(await g.js(LEAKJS))
+        hist.append(mk)
+        if k % 3 == 2:
+            print('SETTLE t+%ds objs %s geo %s heap %.0fMB'
+                  % ((k + 1) * 10, mk['objs'], mk['geo'], mk['heap'] / 1e6), flush=True)
+    m1 = min(hist[-9:], key=lambda s: s['objs'])
+    print('SETTLE base objs %s→%s (min of last 9 of 36 samples, plateau)'
+          % (hist[0]['objs'], m1['objs']), flush=True)
+    return m1
 
 async def unpause(g):
     """Real-key unpause — a batch that ends inside a dialog leaves paused=true
@@ -378,8 +405,8 @@ async def run(g):
             f = await info(g)
         res('intro kết thúc', f['phase'] != 'intro' and f['introSeen'] is True, 'phase=%s introSeen=%s' % (f['phase'], f['introSeen']))
     await step(g, 90)                          # wait for the first giver to spawn
-    await warm(g)                              # LOI #66: warm GPU upload state before the base sample
-    await leak(g, 'base')
+    base = await warm(g)                       # LOI #66: warm GPU + settle the ambient ramp before the base sample
+    await leak(g, 'base', pre=base)
     cards0 = len(f.get('cardSeen') or [])
     n = len(ALL)
     for mid in ALL:
