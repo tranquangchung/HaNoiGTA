@@ -434,6 +434,7 @@ export function create(ctx) {
   function buildTrail() {          // once, at load: it stays in the scene for good
     if (!ctx.scene || !THREE || !THREE.InstancedMesh || !THREE.BufferGeometry) return;
     const geo = new THREE.BufferGeometry();      // a flat chevron pointing to +z
+    if (typeof geo.setAttribute !== 'function') return;   // bare three stub (unit tests)
     geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.75, 0.8, 0, -0.2, 0.8, 0, -0.75, 0, 0, 0.2, -0.8, 0, -0.75, -0.8, 0, -0.2], 3));
     geo.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]);
     trail = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }), TRAIL_N);
