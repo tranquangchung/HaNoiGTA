@@ -310,8 +310,8 @@ export function create(ctx) {
     e.paid = puppetPaidDay === day;
     e.mx = STAGE.x; e.mz = STAGE.z;
     startPuppetAudio();
-    toast('MÚA RỐI NƯỚC bên hồ Gươm — đứng xem 20 giây',
-      'Water puppet show on Hoàn Kiếm lake — watch for 20 s', '#ffd54a');
+    toast('MÚA RỐI NƯỚC trên hồ Gươm — tới chấm vàng trên bản đồ nhỏ, đứng xem 20 giây',
+      'Water puppets on Hoàn Kiếm lake — go to the yellow dot on the minimap, watch for 20 s', '#ffd54a');
     return e;
   }
   // procedural drum (trống) + flute (sáo) loop, own small audio graph
@@ -491,7 +491,8 @@ export function create(ctx) {
   function updPuppet(e, h) {
     const hr = hourOf(ctx.state.dayT);
     const d = Math.hypot(ps.x - STAGE.x, ps.z - STAGE.z);
-    if (!e.forced && (hr < 19 || hr >= 22)) { end('cancel', 'Buổi múa rối đã kết thúc', 'The puppet show is over'); return; }
+    // somebody already watching sees it to the end
+    if (!e.forced && (hr < 19 || hr >= 22) && !(d < 40 && !e.paid && e.watch > 0)) { end('cancel', 'Buổi múa rối đã kết thúc', 'The puppet show is over'); return; }
     if (d > 450) { end('cancel'); return; }
     if (!au) startPuppetAudio();   // the game audio may start after the show
     tickPuppetAudio();

@@ -1045,26 +1045,35 @@ export function createHUD(ctx) {
     // the sheet follows the player but stops at the edges of the town
     const mx0 = clamp(px, -650, 650), mz0 = clamp(pz, -330, 330);
     const W2M = (wx, wz) => [c + (wx - mx0) * scale, c + (wz - mz0) * scale];
-    // names never print over each other: try right, left, below, above, else drop
-    const taken = [];
-    g.strokeText = () => {};                    // the outline comes with the moved name below
-    g.fillText = function (txt, x, y, w) {
+    // names wait until every road, dot and badge is down, then each takes the first
+    // free spot around its dot (the story goal chooses first); no room: dropped
+    const P2 = CanvasRenderingContext2D.prototype, taken = [], names = [];
+    const badge = (x, y, r) => taken.push([x - r, y - r, x + r, y + r]);
+    g.strokeText = () => {};                    // the outline comes with the placed name
+    g.fillText = function (txt, x, y) {
       const t = String(txt);
-      if (t.length < 3) { taken.push([x - 7, y - 8, x + 7, y + 8]); return CanvasRenderingContext2D.prototype.fillText.apply(this, arguments); }
-      const m = this.measureText(t), tw = m.width, th = (parseFloat(this.font.match(/([\d.]+)px/)[1]) || 12) * 0.62;
-      const cx = this.textAlign === 'center' ? x - tw / 2 : x;
-      const at = [[cx, y], [cx - tw - S / 45, y], [cx - tw / 2, y + th * 2.6], [cx - tw / 2, y - th * 2.6], [cx, y + th * 2.6], [cx, y - th * 2.6]];
-      for (const [ax, ay] of at) {
-        const r = [ax - 2, ay - th, ax + tw + 2, ay + th];
-        if (r[0] < 0 || r[2] > S || taken.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
-        taken.push(r);
-        const al = this.textAlign; this.textAlign = 'left';
-        this.save(); this.lineWidth = 3; this.strokeStyle = 'rgba(8,13,28,0.9)';
-        CanvasRenderingContext2D.prototype.strokeText.call(this, t, ax, ay); this.restore();
-        CanvasRenderingContext2D.prototype.fillText.call(this, t, ax, ay);
-        this.textAlign = al;
-        return;
+      if (t.length < 3) { badge(x, y, S / 48); return P2.fillText.apply(this, arguments); }
+      names.push({ t, x: this.textAlign === 'center' ? x : x - S / 90, y, col: this.fillStyle, goal: !!g.goalName });
+    };
+    const placeNames = () => {
+      names.sort((a, b) => b.goal - a.goal);
+      g.save(); g.globalAlpha = 1; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      for (const n of names) {
+        const px1 = Math.max(11 * dpr, S / 52) * (n.goal ? 1.15 : 1), th = px1 * 0.62, gap = S / (n.goal ? 22 : 60);
+        g.font = (n.goal ? '800 ' : '700 ') + Math.round(px1) + 'px system-ui';
+        const tw = g.measureText(n.t).width;
+        const at = [];
+        for (const k of [1, 2]) for (const dy of [0, th + gap, -th - gap]) at.push([n.x + gap * k, n.y + dy * k], [n.x - gap * k - tw, n.y + dy * k], [n.x - tw / 2, n.y + (dy || th + gap) * k]);
+        for (const [ax, ay] of at) {
+          const r = [ax - 3, ay - th, ax + tw + 3, ay + th];
+          if (r[0] < 2 || r[2] > S - 2 || r[1] < 2 || r[3] > S - 2 || taken.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
+          taken.push(r);
+          g.lineWidth = px1 * 0.35; g.strokeStyle = 'rgba(8,13,28,0.95)'; P2.strokeText.call(g, n.t, ax, ay);
+          g.fillStyle = n.col; P2.fillText.call(g, n.t, ax, ay);
+          break;
+        }
       }
+      g.restore();
     };
     g.clearRect(0, 0, S, S);
     g.fillStyle = 'rgba(10,17,34,0.95)';
@@ -1140,6 +1149,8 @@ export function createHUD(ctx) {
       }
     }
     drawMapLayers(g, W2M, S, true);
+    badge(...W2M(px, pz), S / 24);              // the player's arrow
+    placeNames();
     delete g.fillText; delete g.strokeText;
     // player arrow
     const hh = ps ? (ps.heading || 0) : 0;
