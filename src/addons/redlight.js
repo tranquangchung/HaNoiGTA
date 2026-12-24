@@ -180,8 +180,7 @@ export function create(ctx) {
   // ---- fines ----
   function queueFine(i) {
     const [vi, en] = area(PX[i], PZ[i]);
-    const plate = '29' + 'ABCDEFGHKLMN'[(Math.random() * 12) | 0] + (1 + ((Math.random() * 9) | 0)) + '-' +
-      String(100 + ((Math.random() * 900) | 0)) + '.' + String(10 + ((Math.random() * 90) | 0));
+    const plate = '29H1-365.24';             // the player's own number: a new one each time read as somebody else's fine
     S.pending.push({ left: 20 + Math.random() * 20, amt: FINE, plate, vi, en });
     dirty = true;
   }
@@ -192,7 +191,7 @@ export function create(ctx) {
     if (p) p.money = have - paid;
     S.fines++; S.paid += paid; dirty = true;
     const c = pick(CMTS);
-    toast('📱 Thông báo phạt nguội: xe ' + f.plate + ' vượt đèn đỏ ' + f.vi + '. Phạt ' + fmt(f.amt) + (paid < f.amt ? ' (nợ ' + fmt(f.amt - paid) + ')' : ''),
+    toast('📱 Phạt nguội: lúc nãy xe của bạn (' + f.plate + ') vượt đèn đỏ ' + f.vi + '. Phạt ' + fmt(f.amt) + (paid < f.amt ? ' (nợ ' + fmt(f.amt - paid) + ')' : ''),
       'Traffic camera fine: ' + f.plate + ' ran a red ' + f.en + '. Fine ' + fmt(f.amt), '#ff5252');
     post(clip('📸 Phạt nguội: xe ' + f.plate + ' vượt đèn đỏ ' + f.vi + ', phạt ' + fmt(f.amt) + '. 💬 ' + c[0]),
       clip('📸 Camera fine: ' + f.plate + ' ran a red ' + f.en + ', ' + fmt(f.amt) + '. 💬 ' + c[1]), 'redcam');
