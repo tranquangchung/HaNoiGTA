@@ -610,12 +610,10 @@ export function create(ctx) {
         g.font = '800 ' + Math.round(S / 48) + 'px system-ui';
         g.textAlign = 'left'; g.textBaseline = 'middle';
         g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.85)';
-        // straight through the prototype: the goal's name is never the one dropped for lack of room
-        const P2 = CanvasRenderingContext2D.prototype, tw = g.measureText(destLabel).width;
-        const lx = mx + r1 * 1.6 + 5 + tw > S - 4 ? mx - r1 * 1.6 - 5 - tw : mx + r1 * 1.6 + 5;
-        P2.strokeText.call(g, destLabel, lx, my - r1);
         g.fillStyle = '#ffd166';
-        P2.fillText.call(g, destLabel, lx, my - r1);
+        g.goalName = true;                                // the big map places this name first
+        g.fillText(destLabel, mx, my);
+        g.goalName = false;
       }
     };
     destLayer.storyDest = true; // HUD làm mờ marker không liên quan khi có story — lớp này giữ sáng
@@ -1440,7 +1438,7 @@ export function create(ctx) {
       g.beginPath();
       g.moveTo(mx, my - r); g.lineTo(mx + r, my); g.lineTo(mx, my + r); g.lineTo(mx - r, my);
       g.closePath(); g.fill(); g.stroke();
-      if (big && giverDef && giverDef.giver) {
+      if (big && !destOn && giverDef && giverDef.giver) {   // the goal's own name already says who
         const nm = giverDef.giver.short || giverDef.giver.name;
         g.font = '700 ' + Math.round(S / 55) + 'px system-ui';
         g.textAlign = 'left'; g.textBaseline = 'middle';
