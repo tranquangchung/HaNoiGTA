@@ -252,6 +252,10 @@ export function create(ctx) {
     return false;
   }
 
+  function redAhead(i, p) {
+    const v = p.vehicle.state, l = Math.hypot(v.vx, v.vz);
+    return l < 0.5 || ctx.traffic.lightsAt(PX[i], PZ[i], 0.6, v.vx / l, v.vz / l) === 'red';
+  }
   function onRedRun(i) {
     const p = ps();
     if (ctx.police && ctx.police.heatCap === 0) {    // first job (story.js): a word of warning, no fine
@@ -300,6 +304,8 @@ export function create(ctx) {
         // rode in on green or amber: a light that turns red behind you is no offence
         if (!inside) { legal[i] = 0; continue; }
         if (cur[i] !== 2) { legal[i] = 1; continue; }
+        // red for less than a second, or green along the way they are heading: let it go
+        if (!legal[i] && (ctx.traffic.time - t0[i] < 1 || !redAhead(i, p))) { legal[i] = 1; continue; }
         if (!legal[i] && gt - lastRun[i] >= 10) { lastRun[i] = gt; onRedRun(i); break; }
       }
     }

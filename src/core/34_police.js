@@ -328,7 +328,9 @@ export function createPolice(THREE, city, opts) {
     redCd = Math.max(0, redCd - dt);
     bumpCd = Math.max(0, bumpCd - dt);
     const light = ctx.traffic && ctx.traffic.lightsAt ? ctx.traffic.lightsAt(px, pz, 6) : null;
-    if (light === 'red' && speed > 4 && ps.vehicle && !ps.onFoot) {   // running across on foot is no offence
+    // both the road they came in on and the way they are heading must show red
+    if (light === 'red' && speed > 4 && ps.vehicle && !ps.onFoot &&
+        ctx.traffic.lightsAt(px, pz, 6, pvx / speed, pvz / speed) === 'red') {   // running across on foot is no offence
       redT += dt;
       if (redT > 0.35 && redCd <= 0) { heat = clamp(heat + 0.9, 0, police.heatCap); redCd = 6; redT = 0; violRed++; }
     } else redT = Math.max(0, redT - dt * 2);
