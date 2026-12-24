@@ -47,8 +47,8 @@ export function createMissionMenu(ctx) {
     return (m && m.objective && (m.objective.vi || m.objective.en)) || (m && m.desc) || '';
   }
   function rewardHtml(m) {
-    return (m && typeof m.reward === 'number' && m.reward > 0)
-      ? '<span class="mm-rw">+' + fmtVND(m.reward) + '</span>' : '';
+    return (m && typeof m.pay === 'number' && m.pay > 0)
+      ? '<span class="mm-rw">+' + fmtVND(m.pay) + '</span>' : '';
   }
 
   // ---- story data (window.__HN_STORY__ do story_data.js gắn lúc boot) ----
@@ -264,7 +264,7 @@ export function createMissionMenu(ctx) {
     const list = msList();
     const chs = chapterListOf();
     if (list.length) {
-      h += '<div class="mm-div">VIỆC PHỤ — CHUYẾN XE ÔM HÀ NỘI</div>';
+      h += '<div class="mm-div">VIỆC VẶT KIẾM TIỀN — KHÔNG BẮT BUỘC</div>';
       const pro = prologueOf();
       if (pro && (pro.vi || pro.en)) {
         h += '<div class="mm-pro">' + esc(pro.vi || '')
@@ -318,6 +318,7 @@ export function createMissionMenu(ctx) {
       + '<span>Người giao: <b>' + esc(gShort(giver)) + '</b></span>'
       + '<span>' + (active ? 'Đích' : 'Ở') + ': <b>' + esc(where || '?') + '</b></span>'
       + '<span>Còn: <b>' + esc(howFar) + '</b></span>'
+      + (def.pay ? '<span>Tiền công: <b>' + fmtVND(def.pay) + '</b></span>' : '')
       + '<button class="mm-btn" data-act="guide" type="button">Chỉ đường</button>'
       + '</div></div>';
   }
@@ -406,13 +407,13 @@ export function createMissionMenu(ctx) {
     const unlocked = !!(ch && ch.unlocked);
     const need = Number(ch && ch.need) || 0;
     const lockTxt = unlocked
-      ? (need > 0 ? '<span class="mm-chl">(' + need + ' nhiệm vụ)</span>' : '')
-      : '<span class="mm-chl">Cần ' + need + ' nhiệm vụ</span>';
+      ? (need > 0 ? '<span class="mm-chl">(' + need + ' việc)</span>' : '')
+      : '<span class="mm-chl">Làm xong ' + need + ' việc để mở</span>';
     let h = '<div class="mm-ch"><div class="mm-chh"><span class="mm-cht">'
-      + (n != null ? 'CHƯƠNG ' + n + ' · ' : '') + esc((ch && ch.vi) || 'NHIỆM VỤ')
+      + esc((ch && ch.vi) || 'NHIỆM VỤ')
       + '</span>' + lockTxt + '</div>';
     const blurbTxt = (b) => (b && typeof b === 'object') ? (b.vi || b.en || '') : (b || '');
-    if (ch && (ch.blurb || ch.en)) {
+    if (ch && ch.blurb) {
       h += '<div class="mm-chb">' + esc(blurbTxt(ch.blurb))
         + (ch.en ? ' <span class="en">' + esc(ch.en) + '</span>' : '') + '</div>';
     }
@@ -431,14 +432,13 @@ export function createMissionMenu(ctx) {
     let ic = chLocked ? ICON.locked : (ICON[st] || ICON.available);
     const dim = chLocked || st === 'locked';
     let title = '';
-    if (chLocked) title = (m && m.lockedWhy) || 'Chương chưa mở khóa';
+    if (chLocked) title = (m && m.lockedWhy) || 'Chưa mở';
     else if (st === 'locked') title = (m && m.lockedWhy) || '';
     const cls = 'mm-row' + (sel ? ' sel' : '') + (dim ? ' dim' : '');
     return '<div class="' + cls + '" data-nav="' + ni + '"'
       + (title ? ' title="' + esc(title) + '"' : '') + '>'
       + '<span class="mm-ic" style="color:' + ic[1] + '">' + ic[0] + '</span>'
-      + '<span class="mm-tt">' + esc(m && m.id != null ? m.id : '?') + '. '
-      + esc(m && m.vi) + ' — ' + fmtVND(m && m.reward) + '</span></div>';
+      + '<span class="mm-tt">' + esc(m && m.vi) + ' — ' + fmtVND(m && m.reward) + '</span></div>';
   }
 
   function selDetailHtml(m) {
@@ -458,7 +458,7 @@ export function createMissionMenu(ctx) {
       const open = typeof done.indexOf === 'function' && done.indexOf(5) >= 0;
       race = open
         ? '<div class="hint" style="color:#8bc34a">Đua tự do (phím R): ĐÃ MỞ — 2 vòng hồ Gươm</div>'
-        : '<div class="hint">Đua tự do (phím R): khóa — hoàn thành NV5 "Đua xe hồ Tây" để mở</div>';
+        : '<div class="hint">Đua tự do (phím R): khóa — làm xong việc vặt "Đua xe hồ Tây" để mở</div>';
     } catch (e) { race = ''; }
     return '<div class="mm-foot">↑↓ chọn · Enter: nhận / chơi lại · L hoặc Esc: đóng'
       + '<div class="hint">Cột mốc vàng trong thế giới chỉ báo vị trí — nhiệm vụ truyện bắt đầu khi gặp người giao</div>'

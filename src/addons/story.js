@@ -33,6 +33,7 @@ function plainTitle(s) {
 // Chương 1 → không hiện lại thẻ Chương 1. PHẢI mutate save tại chỗ (K.save giữ tham chiếu).
 function reconcileDone(save) {
   if (!Array.isArray(save.done)) save.done = [];
+  if (!Array.isArray(save.paid)) save.paid = [];
   if (!Array.isArray(save.cardSeen)) save.cardSeen = [];
   for (const id of save.done) {
     for (const ch of CHAPTERS) {
@@ -51,7 +52,7 @@ export function create(ctx) {
 
   // ---------------- save ----------------
   // Save cũ {introSeen, done} đọc tiếp được: thiếu field nào thì giữ default của field đó.
-  let save = { introSeen: false, done: [], cardSeen: [] };
+  let save = { introSeen: false, done: [], cardSeen: [], paid: [] };
   try {
     const raw = hasDom ? localStorage.getItem(SAVE_KEY) : null;
     if (raw) { const o = JSON.parse(raw); if (o && typeof o === 'object') save = Object.assign(save, o); }
@@ -2033,6 +2034,10 @@ export function create(ctx) {
   // opts (tùy chọn, chương tự chọn): { captions, who, success, joke } — ghi đè
   // caption Phây, người đăng bài (nhiệm vụ 47 Béo lén đăng, 50 anh Phong đăng hộ),
   // thoại thắng và joke theo lựa chọn của người chơi (nhiệm vụ 25 có 3 bộ riêng).
+  // every mission pays at least a meal and some petrol (pho 55.000, petrol 23.000 a litre)
+  const dong = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
+  const payOf = (def) => (def.type === 'ch9_ruin' ? 50000 : def.reward ? 50000 + def.reward : 100000);
+  for (const c of CHAPTERS) for (const m of c.missions) m.pay = payOf(m);       // shown in the journal (51_mmenu.js)
   function succeed(pre, opts) {
     if (!cur || phase === 'post') return;
     const def = cur.def;
@@ -2044,10 +2049,14 @@ export function create(ctx) {
     cleanupMission();
     cur = null;
     const firstWin = save.done.indexOf(def.id) < 0;
+    // paid once per mission; saves from before every job paid get it on a replay
+    const pay = save.paid.indexOf(def.id) < 0 ? def.pay : 0;
+    if (pay) {
+      save.paid.push(def.id); persist(); addMoneyGuard(pay);
+      toast('Tiền công: +' + dong(pay), 'Paid: +' + dong(pay), '#ffd166');
+    }
     if (firstWin) {
       save.done.push(def.id); persist();
-      // def.reward: khung cộng TIỀN THƯỞNG một lần khi thắng lần đầu — chương không tự cộng.
-      if (typeof def.reward === 'number') addMoneyGuard(def.reward);
       // 📒 def.hoso === true: khung ghi sổ anh Phong bằng hosoVi/hosoEn.
       // (ch1m4 tự ghi qua hosoAdd trong updBump và không có hosoVi → không ghi trùng.)
       if (def.hoso && def.hosoVi) {
@@ -2056,7 +2065,7 @@ export function create(ctx) {
       }
     }
     const finish = () => {
-      openTalk((pre || []).concat(success, [{ sp: '', vi: joke }]), {
+      openTalk((pre || []).concat(success, pay ? [{ sp: '', vi: 'Tiền công: +' + dong(pay) + '. Đủ ăn một bữa và đổ ít xăng.' }] : [], [{ sp: '', vi: joke }]), {
         closable: false,
         // hết thoại thắng: về idle rồi xét kết (đủ 10 chương) / thẻ chương mới
         after: () => { phase = 'idle'; maybeEnding(); maybeCard(); },
@@ -2755,7 +2764,7 @@ export function create(ctx) {
       return {
         phase, introSeen: !!save.introSeen, done: save.done.slice(),
         cardSeen: save.cardSeen.slice(),
-        chKeys: Object.keys(save).filter((k) => k !== 'introSeen' && k !== 'done' && k !== 'cardSeen'),
+        chKeys: Object.keys(save).filter((k) => k !== 'introSeen' && k !== 'done' && k !== 'cardSeen' && k !== 'paid'),
         next: nx ? nx.id : null,
         cur: cur ? cur.def.id : null,
         giver: giverDef ? giverDef.id : null,
@@ -2821,11 +2830,11 @@ export function create(ctx) {
     },
     fail() { if (cur) { failMission(); return true; } return false; },
     reset() {
-      save.done = []; save.introSeen = false; save.cardSeen = [];
+      save.done = []; save.introSeen = false; save.cardSeen = []; save.paid = [];
       // Xóa luôn tiến độ riêng của chương (save.ch2, save.ch3, cờ kiểu ch3.breakup...).
       // Giữ NGUYÊN object save — K.save đang giữ tham chiếu object này, chỉ xóa field.
       for (const k of Object.keys(save)) {
-        if (k !== 'introSeen' && k !== 'done' && k !== 'cardSeen') delete save[k];
+        if (k !== 'introSeen' && k !== 'done' && k !== 'cardSeen' && k !== 'paid') delete save[k];
       }
       persist();
       if (cur) { cleanupMission(); cur = null; }
@@ -2839,7 +2848,7 @@ export function create(ctx) {
     // localStorage chỉ chạy có DOM). Mutate tại chỗ + reconcileDone giống lúc load.
     load(o) {
       for (const k of Object.keys(save)) delete save[k];
-      Object.assign(save, { introSeen: false, done: [], cardSeen: [] }, o || {});
+      Object.assign(save, { introSeen: false, done: [], cardSeen: [], paid: [] }, o || {});
       reconcileDone(save);
       persist();
       return true;
