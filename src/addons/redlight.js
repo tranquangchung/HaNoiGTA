@@ -119,10 +119,10 @@ export function create(ctx) {
     for (let i = 0; i < N; i++) {
       if (!isCam[i]) continue;
       const yaw = Math.atan2(-PX[i], -PZ[i]);          // roughly faces town centre: just variety
-      m.makeRotationY(yaw); m.setPosition(camAt[i].x, 5.52, camAt[i].z);
+      m.makeRotationY(yaw); m.setPosition(camAt[i].x, 6.5, camAt[i].z);
       camMesh.setMatrixAt(k, m);
       const s = Math.sin(yaw), c = Math.cos(yaw);
-      m.makeRotationY(yaw); m.setPosition(camAt[i].x + s * 0.26, 5.52, camAt[i].z + c * 0.26);
+      m.makeRotationY(yaw); m.setPosition(camAt[i].x + s * 0.26, 6.5, camAt[i].z + c * 0.26);
       lensMesh.setMatrixAt(k, m);
       k++;
     }
@@ -368,7 +368,7 @@ export function create(ctx) {
       for (let k = 0; k < board.count; k++) {
         const gy = ctx.city && ctx.city.groundY ? ctx.city.groundY(hs[k].x, hs[k].z) || 0 : 0;
         const ry = hs[k].ry || 0;
-        bM.makeRotationY(ry + (two.axisOf(Math.sin(ry), Math.cos(ry)) ? Math.PI / 2 : 0)); bM.setPosition(hs[k].x, 2.78 + gy, hs[k].z);
+        bM.makeRotationY(ry + (two.axisOf(Math.sin(ry), Math.cos(ry)) ? Math.PI / 2 : 0)); bM.setPosition(hs[k].x, 3.78 + gy   /* above the eye line of the camera */, hs[k].z);
         board.setMatrixAt(k, bM);
       }
       board.instanceMatrix.needsUpdate = true;

@@ -259,27 +259,16 @@ export function buildWeather(THREE, scene, opts = {}) {
       neonMesh.setColorAt(n, _ct);
       n++;
     };
-    for (let k = 0; k <= 9 && n < NEON_N - 60; k++) {          // strips along E-W streets
-      const z = oq.z0 + k * 62;
-      const cnt = 18 + ((rng() * 6) | 0);
-      const span = oq.x1 - oq.x0 - 40;
-      for (let i = 0; i < cnt && n < NEON_N - 30; i++) {
-        put(oq.x0 + 20 + ((i + 0.5) / cnt) * span + (rng() - 0.5) * 16,
-          3.0 + rng() * 2.6, z + (rng() < 0.5 ? -1 : 1) * (3 + rng() * 2), 0,
-          4 + rng() * 4, 0.5, 0.2);
-      }
+    // every sign hangs on a real house front: a tube over the shop, or a short
+    // blade sign beside the first-floor windows. Free-standing bars used to float
+    // in the street and looked just like the light columns that mark a mission.
+    const F = (opts.city && opts.city.oqFaces) || [];
+    for (let i = 0; i < NEON_N && F.length; i++) {
+      const f = F[(i * 7919) % F.length], side = rng() < 0.5 ? -1 : 1;
+      if (i % 5 < 3) put(f.x, 3.5 + rng() * 0.25, f.z + f.fs * 0.14, 0, Math.max(1.2, f.w * (0.55 + rng() * 0.3)), 0.16, 0.1);
+      else put(f.x + side * (f.w / 2 - 0.35), 5.3 + rng() * 0.7, f.z + f.fs * 0.5, 0, 0.12, 1.3 + rng() * 0.8, 0.7);
     }
-    for (let k = 0; k <= 9 && n < NEON_N; k++) {               // vertical signs along N-S streets
-      const x = oq.x0 + k * 62;
-      const cnt = 15 + ((rng() * 6) | 0);
-      const span = oq.z1 - oq.z0 - 40;
-      for (let i = 0; i < cnt && n < NEON_N; i++) {
-        put(x + (rng() < 0.5 ? -1 : 1) * (3 + rng() * 2), 3.4 + rng() * 3.0,
-          oq.z0 + 20 + ((i + 0.5) / cnt) * span + (rng() - 0.5) * 16,
-          Math.PI / 2, 0.2, 2.5 + rng() * 3, 0.5);
-      }
-    }
-    while (n < NEON_N) put(oq.x0 + rng() * (oq.x1 - oq.x0), 6, oq.z0 + rng() * (oq.z1 - oq.z0), 0, 3, 0.4, 0.16);
+    neonMesh.count = n;
     neonMesh.instanceColor.needsUpdate = true;
   }
 

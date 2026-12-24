@@ -320,6 +320,10 @@ addL(window, 'keydown', (e) => {
   if (KEY[e.code]) { input[KEY[e.code]] = 1; e.preventDefault(); }
   if (e.code === 'KeyK') input.jump = 1;
   if (e.code === 'KeyT') { toggleShop(); e.preventDefault(); }
+  if (e.code === 'KeyB' && !e.repeat && state.started && !state.paused && ctx.hud && ctx.hud.toast && ctx.nearestShop) {   // nobody took it: no shop here
+    const n = ctx.nearestShop();
+    if (n) ctx.hud.toast('Chưa tới tiệm. Gần nhất: ' + n.vi + ', cách ' + Math.round(n.d) + ' m', 'No shop here. Nearest: ' + (n.en || n.vi) + ', ' + Math.round(n.d) + ' m away', '#ffd54a');
+  }
   if (e.code === 'Escape') {
     if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) { ctx.hud.shopClose(); return; }
     camHalt(); if (ctx.hud) ctx.hud.pause(!state.paused), state.paused = !state.paused;
@@ -492,7 +496,7 @@ async function boot() {
     return;
   }
   lp(45, 'Đang dựng nhân vật và xe cộ…', 'Placing citizens and vehicles…');
-  if (mWeather) ctx.weather = mWeather.buildWeather(THREE, scene, { camera });
+  if (mWeather) ctx.weather = mWeather.buildWeather(THREE, scene, { camera, city: ctx.city });
   if (mProps && ctx.city && !osmMode) {
     ctx.props = mProps.buildProps(THREE, ctx.city, {});
     scene.add(ctx.props.group);
