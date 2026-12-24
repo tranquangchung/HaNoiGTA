@@ -1698,6 +1698,7 @@ export function buildCity(THREE, opts = {}) {
   })();
 
   // ================= TRAN QUOC PAGODA (West Lake SE shore) =================
+  const TQ_LEG = Math.hypot(L.tranQuoc.x + 226, L.tranQuoc.z + 415.5), TQ_RAMP0 = 13, TQ_RAMP1 = 18;   // m from the pagoda, along the causeway
   (function tranQuoc() {
     const px = L.tranQuoc.x, pz = L.tranQuoc.z;                 // (-250,-430) in the water
     // stone causeway from land (-203,-401) to the pagoda
@@ -1736,6 +1737,12 @@ export function buildCity(THREE, opts = {}) {
     // pagoda platform + 7 tiers
     flat.push(T.box(24, 1.4, 24, px, 0.7, pz, KIT.concrete));
     flat.push(T.box(20, 0.5, 20, px, 1.6, pz, KIT.curb));
+    // broad steps from the causeway up to the platform (groundY ramps along them)
+    const sdx = (px + 226) / TQ_LEG, sdz = (pz + 415.5) / TQ_LEG;
+    for (let i = 0; i < 5; i++) {
+      const top = 1.4 * (i + 0.5) / 5, sd = TQ_RAMP1 - (i + 0.5) * (TQ_RAMP1 - TQ_RAMP0) / 5;
+      flat.push(T.box(13, top, (TQ_RAMP1 - TQ_RAMP0) / 5, px - sdx * sd, top / 2, pz - sdz * sd, KIT.curb, Math.atan2(sdx, sdz)));
+    }
     let w = 11.5, y = 1.85;
     for (let i = 0; i < 7; i++) {
       flat.push(T.box(w, 3.0, w, px, y + 1.5, pz, KIT.facade[2]));
@@ -2590,6 +2597,16 @@ export function buildCity(THREE, opts = {}) {
         const m = t * t * (3 - 2 * t) * 0.2 + t * 0.8;   // same mix as cys
         return 0.9 - 0.84 * m;
       }
+    }
+    // Trấn Quốc: stone platform (top 1.4, inner terrace 1.85) and the steps up to it
+    const qx0 = x - L.tranQuoc.x, qz0 = z - L.tranQuoc.z;
+    if (qx0 > -13 && qx0 < 24 && qz0 > -13 && qz0 < 20) {
+      const m = Math.max(Math.abs(qx0), Math.abs(qz0));
+      if (m <= 10) return 1.85;
+      if (m <= 12) return 1.4;
+      const ux = (-226 - L.tranQuoc.x) / TQ_LEG, uz = (-415.5 - L.tranQuoc.z) / TQ_LEG;
+      const al = qx0 * ux + qz0 * uz;
+      if (Math.abs(qx0 * uz - qz0 * ux) <= 6.5 && al > 0) return 1.4 * clamp((TQ_RAMP1 - al) / (TQ_RAMP1 - TQ_RAMP0), 0, 1);
     }
     return 0;
   }

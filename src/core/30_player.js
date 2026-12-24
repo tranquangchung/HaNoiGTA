@@ -647,7 +647,7 @@ export function createPlayer(THREE, city, opts) {
     let best = want, far = -1;
     for (let k = 0; k < 16; k++) {
       const h = want + ((k + 1) >> 1) * (k & 1 ? 1 : -1) * Math.PI / 8, sx = Math.sin(h), sz = Math.cos(h);
-      let d = 0;
+      let d = 1.5;                       // touching a wall already: look beyond arm's length
       for (; d < 14; d += 1) {
         const X = x + sx * d, Z = z + sz * d;
         if ((city.waterAt && city.waterAt(X, Z)) || city.colliders.query(X, Z, 0.8).some((o) => X > o.minx - 0.6 && X < o.maxx + 0.6 && Z > o.minz - 0.6 && Z < o.maxz + 0.6 && o.miny < 1.6 && o.maxy > 0.25)) break;
@@ -1009,6 +1009,11 @@ export function createPlayer(THREE, city, opts) {
         // killed on the railway: not back in front of the next train
         const rail = !shoreHit && ctx && ctx.traffic && ctx.traffic.offRails ? ctx.traffic.offRails(state.x, state.z) : null;
         if (rail) { state.x = rail.x; state.z = rail.z; shoreHit = true; }
+        // crashed to death nose to a wall: come back facing the open side, a step away from it
+        if (!shoreHit && !state.onFoot && state.vehicle) {
+          const h = clearHeading(state.x, state.z, state.heading);
+          state.heading = h; state.vehicle.state.heading = h; player.camera.snap = true;
+        }
         if (city && typeof city.groundY === 'function') state.y = city.groundY(state.x, state.z);
         // V1I r15 (DEATH_RIDE_SHORE_OVERWRITE): moving only the player is not enough
         // while riding. This branch `return`s before the ride sync further down
