@@ -324,7 +324,10 @@ export function buildCity(THREE, opts = {}) {
     const c = Math.abs(Math.cos(ry || 0)), s = Math.abs(Math.sin(ry || 0));
     const ex = (w / 2) * c + (d / 2) * s, ez = (w / 2) * s + (d / 2) * c;
     colliders.add([x - ex, y0, z - ez], [x + ex, y0 + h, z + ez]);
+    if (y0 === 0 && h > 4 && ex > 1 && ez > 1) houses.push([x - ex, x + ex, z - ez, z + ez, h]);
   }
+  const houses = [];
+  let slits = 0;
   // water-fix: SpatialHash items use lowercase keys (minx/maxx/minz/maxz) but
   // normAABB() in 32_vehicles.js only reads Box3 / x0 / minX styles, so plain
   // colliders are dead until that bug is fixed. aliasCol() stamps the minX/...
@@ -2803,6 +2806,17 @@ export function buildCity(THREE, opts = {}) {
     }
   }
 
-  return { group, colliders, roads, pois, offRoad, riverX, riverHW: RIVER_HW, lightsPoles, roadMat, shopMat, oqFaces, roofSpots, nightU,
+  // slits under 1.8 m between two houses: a bike slides in and can never turn round
+  for (const a of houses) for (const o of colliders.query((a[0] + a[1]) / 2, (a[2] + a[3]) / 2, Math.max(a[1] - a[0], a[3] - a[2]) / 2 + 2)) {
+    if (o.slit || o.miny > 0 || o.maxy < 4 || o.maxx - o.minx < 2 || o.maxz - o.minz < 2) continue;
+    const gx = o.minx - a[1], gz = o.minz - a[3];
+    const z0 = Math.max(a[2], o.minz), z1 = Math.min(a[3], o.maxz), x0 = Math.max(a[0], o.minx), x1 = Math.min(a[1], o.maxx);
+    let it = null;
+    if (gx > 0.05 && gx < 1.8 && z1 - z0 > 2) it = colliders.add([a[1], 0, z0], [o.minx, Math.min(a[4], o.maxy), z1]);
+    else if (gz > 0.05 && gz < 1.8 && x1 - x0 > 2) it = colliders.add([x0, 0, a[3]], [x1, Math.min(a[4], o.maxy), o.minz]);
+    if (it) { it.slit = true; slits++; }
+  }
+
+  return { group, colliders, slits, roads, pois, offRoad, riverX, riverHW: RIVER_HW, lightsPoles, roadMat, shopMat, oqFaces, roofSpots, nightU,
            waterAt, shoreNear, groundY, update };
 }
