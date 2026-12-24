@@ -629,9 +629,10 @@ export function createMissionMenu(ctx) {
   // KeyE enter-vehicle) never see these keys while the menu is open ----
   function onKey(e) {
     const c = e && e.code;
+    if (/^F\d+$/.test(c) || e.ctrlKey || e.metaKey || e.altKey) return;   // browser shortcuts stay
+    e.stopPropagation();                               // nothing reaches the game behind the journal
     if (c !== 'ArrowUp' && c !== 'ArrowDown' && c !== 'Enter' && c !== 'KeyL' && c !== 'Escape') return;
     e.preventDefault();
-    e.stopPropagation();
     if (c === 'ArrowUp') moveSel(-1);
     else if (c === 'ArrowDown') moveSel(1);
     else if (c === 'Enter') { if (!e.repeat) enterNav(navList()[selIdx]); }
