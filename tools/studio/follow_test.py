@@ -30,3 +30,9 @@ async def run(g):
         if await g.js("(()=>{const s=GH.player.state;return GH.city.colliders.query(s.x,s.z,.3).some(o=>s.x>o.minx&&s.x<o.maxx&&s.z>o.minz&&s.z<o.maxz&&o.maxy>2.2&&!(o.miny>1))})()"): print('BOT trong ruot nha, bo qua',a); continue
         r=await g.js("(()=>{const p=GH.story.debug.info().giverPos,s=GH.player.state;const at=[s.x|0,s.z|0];return JSON.stringify({at,...BOT(p.x,p.z,%s,%d)})})()"%('true' if foot else 'false', 120 if foot else 60))
         print('BOT','bo' if foot else 'xe',r)
+    if os.environ.get('JOB'):          # then the whole first job: three deliveries in a row
+        await g.js("(()=>{GH.story.debug.start('ch1m1');for(let i=0;i<20;i++){PILOT.frames(.3);PILOT.tap('Enter');for(let k=0;k<3;k++)__step(1/60)}})()")
+        for i in range(3):
+            print('GIAO', i+1, await g.js("(()=>{const p=(GH.story.debug.state().stops||[])[%d];return p?JSON.stringify(BOT(p.x,p.z,%s,110)):'het'})()"%(i,'true' if foot else 'false')))
+            await g.js("for(let i=0;i<60;i++){__step(1/60);if(i%15===0)PILOT.frames(.25)}")
+        print('XONG', await g.js("JSON.stringify([GH.story.debug.info().phase,GH.story.debug.info().done])"))
