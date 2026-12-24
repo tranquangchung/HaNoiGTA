@@ -369,10 +369,16 @@ export function applyImpact(ctx, ps, info) {
   // to have NO player collision; 25_traffic.js now reports kind:'train')
   // health loss on heavy impacts (player is the crasher; peds are the victims)
   if (ps && kind === 'train') {
-    ps.health = 0;
+    ps.health = 0; ps.hurtBy = 'train';
   } else if (ps && speed > 5 && kind !== 'ped') {
     let f = clamp((speed - 5) * 1.7, 0, 38);
     if (ps.helmet) f *= 0.6;              // shop item: helmet absorbs 40%
+    if (fault === 'npc') f *= 0.4;        // they ran into you
+    ps.hurtBy = kind;
+    if (f >= 2 && ctx.hud && ctx.hud.toast) {   // say why the bar went down
+      const n = Math.round(f);
+      ctx.hud.toast((fault === 'npc' ? 'Bị xe khác tông' : kind === 'vehicle' ? 'Tông vào xe khác' : 'Đâm vào vật cản') + ': −' + n + ' máu', (fault === 'npc' ? 'Another vehicle hit you' : kind === 'vehicle' ? 'You hit a vehicle' : 'You hit something') + ': −' + n + ' HP', '#ff8a7a', { corner: true });
+    }
     ps.health = clamp((ps.health === undefined ? 100 : ps.health) - f, 0, 100);
   }
   // police heat rises on fast / reckless collisions (running someone over = worst)

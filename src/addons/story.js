@@ -2403,6 +2403,7 @@ export function create(ctx) {
 
   // ---------------- panel HUD: objective + timer/bar (góc dưới trái) ----------------
   function panelTick() {
+    if (phase === 'talk') return;             // keep the task on screen while people talk
     const give = phase === 'idle' && !!giverDef && !!giverSpot;
     const show = (phase === 'active' && cur) || give;
     el.panel.style.display = show ? 'block' : 'none';

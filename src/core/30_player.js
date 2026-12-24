@@ -618,7 +618,21 @@ export function createPlayer(THREE, city, opts) {
 
   // E beside somebody's parked scooter: borrow it. The bike handed over is the
   // player's own body (one is always simulated), fetched from where it was left.
-  function borrowParked() {
+  // the direction with the most free road in front (the wished one wins a tie)
+  function clearHeading(x, z, want) {
+    let best = want, far = -1;
+    for (let k = 0; k < 16; k++) {
+      const h = want + ((k + 1) >> 1) * (k & 1 ? 1 : -1) * Math.PI / 8, sx = Math.sin(h), sz = Math.cos(h);
+      let d = 0;
+      for (; d < 14; d += 1) {
+        const X = x + sx * d, Z = z + sz * d;
+        if ((city.waterAt && city.waterAt(X, Z)) || city.colliders.query(X, Z, 0.8).some((o) => X > o.minx - 0.6 && X < o.maxx + 0.6 && Z > o.minz - 0.6 && Z < o.maxz + 0.6 && o.miny < 1.6 && o.maxy > 0.25)) break;
+      }
+      if (d > far + 0.5) { far = d; best = h; }
+    }
+    return best;
+  }
+  function borrowParked(ctx) {
     const dr = ctx && ctx.addons && ctx.addons.find((a) => a.id === 'dressing');
     const say = (vi, en) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, '#ffb74d'); };
     const by = (dr && dr.nearScooter && dr.nearScooter(state.x, state.z, 2.2)) ||
@@ -637,7 +651,7 @@ export function createPlayer(THREE, city, opts) {
       if (city.colliders.query(x, z, 0.9).some((o) => x > o.minx - 0.8 && x < o.maxx + 0.8 && z > o.minz - 0.8 && z < o.maxz + 0.8 && o.miny < 1.6) ||
         (city.waterAt && city.waterAt(x, z))) continue;
       const vs = own.state;
-      vs.x = x; vs.z = z; vs.y = groundAt(x, z); vs.vx = vs.vz = 0; vs.speed = 0; vs.heading = state.heading;
+      vs.x = x; vs.z = z; vs.y = groundAt(x, z); vs.vx = vs.vz = 0; vs.speed = 0; vs.heading = clearHeading(x, z, state.heading);
       own.group.position.set(x, vs.y, z); own.group.rotation.y = vs.heading;
       attachVehicle(own);
       say('Mượn tạm chiếc này nhé, chìa khoá cắm sẵn!', 'Borrowing this one, the key is in it!');
@@ -951,7 +965,7 @@ export function createPlayer(THREE, city, opts) {
       state.money = m0 - fee;
       if (ctx && ctx.state) ctx.state.deaths = (ctx.state.deaths || 0) + 1;
       if (ctx && ctx.hud && ctx.hud.toast)
-        ctx.hud.toast('BẠN ĐÃ GỤC!' + (fee > 0 ? ' Phí cấp cứu −' + fee.toLocaleString('en-US') + '₫' : ''),
+        ctx.hud.toast((state.hurtBy === 'train' ? 'TÀU HOẢ ĐÂM! ' : '') + 'BẠN ĐÃ GỤC!' + (fee > 0 ? ' Phí cấp cứu −' + fee.toLocaleString('en-US') + '₫' : ''),
           'You went down!' + (fee > 0 ? ' Hospital fee −' + fee.toLocaleString('en-US') + 'đ' : ''), '#ff5544');
       console.log('[death] health<=0 -> dead, fee', fee);
     }
@@ -1249,7 +1263,7 @@ export function createPlayer(THREE, city, opts) {
         const near = vehiclesNear(state.x, state.z, 2.5);
         if (near.length) attachVehicle(near[0]);
         else {
-          borrowParked();
+          borrowParked(ctx);
         }
       }
       prevEnter = enterNow;
