@@ -88,17 +88,23 @@ export function create(ctx) {
   const ps = player.state;
   const R = city.roads;
   const wanted = () => (ctx.addons || []).find((a) => a && a.id === 'wanted') || null;
-  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // item 18 (story quiet): while a story mission is active the police do not add to
+  // the noise — no radio chatter, no new roadblocks, no new helicopter. Obstacles
+  // already deployed keep playing out; chatter/pursuit resumes when the story ends.
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
+  const toast = (vi, en, col, opts) => { if (storyOn()) return; if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col, opts); };
   const stats = { roadblocks: 0, spiked: 0, carHits: 0, helis: 0, heliEscapes: 0, chatter: 0 };
 
   // ---------------- radio chatter ----------------
   let chatT = 4, lastRadio = null;
   function radio(vi, en, force) {
+    if (storyOn()) return false;
     if (!force && chatT > 0) return false;
     chatT = CHATTER_GAP;
     lastRadio = { vi, en, t: ctx.state.t };
     stats.chatter++;
-    toast('📻 ' + vi, '📻 ' + en, '#9ad0ff');
+    // item 14 (2026-12-22): police radio chatter goes to the corner stack
+    toast('📻 ' + vi, '📻 ' + en, '#9ad0ff', { corner: true });
     return true;
   }
   function describe(d) {
@@ -427,16 +433,17 @@ export function create(ctx) {
     prevStars = level;
 
     // roadblocks at 3+ stars while the police know where you are
-    if (level >= 3 && !rb.on && rb.cd <= 0 && ps.vehicle && !ps.onFoot && !(ps.vehicle.onWater) &&
+    if (level >= 3 && !storyOn() && !rb.on && rb.cd <= 0 && ps.vehicle && !ps.onFoot && !(ps.vehicle.onWater) &&
         Math.abs(ps.speed || 0) > 4 && (!W || W.mode === 'chase')) {
       const p = planRoadblock();
       if (!p || !placeRoadblock(p)) rb.cd = 4;
     }
     stepRoadblock(h);
 
-    // helicopter at 4+ stars; leaves when the level drops below 4
-    if (level >= 4 && (!heli.on || heli.leaving)) startHeli();
-    else if (level < 4 && heli.on && !heli.leaving) {
+    // helicopter at 4+ stars; leaves when the level drops below 4 (or a story
+    // mission starts — it flies off quietly, the radio line is silent via storyOn)
+    if (level >= 4 && !storyOn() && (!heli.on || heli.leaving)) startHeli();
+    else if ((level < 4 || storyOn()) && heli.on && !heli.leaving) {
       heli.leaving = true; heli.t = 0; heli.a = Math.random() * Math.PI * 2;
       if (police.heat > 0) radio('Trực thăng hết nhiên liệu, quay về căn cứ', 'Helicopter low on fuel, returning to base', true);
     }
@@ -455,7 +462,7 @@ export function create(ctx) {
     // (GLOBAL_GAP 400 ms), but __demoStep advances game-time with almost no wall-clock,
     // so the single fire-and-forget attempt at postT<=0 can be rejected by a hair and
     // then never retried -> the Phây post silently never lands (regress bug 4).
-    if (postTry) {
+    if (postTry && !storyOn()) {   // item 18: the Phây escape post waits for the story to end
       postT -= h;
       if (postT <= 0) {
         let landed = false;

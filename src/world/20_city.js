@@ -21,8 +21,7 @@ export class SpatialHash {
     this.map = new Map();   // "cx,cz" -> [aabb]
     this.items = [];        // all aabb {minx,miny,minz,maxx,maxy,maxz,id}
   }
-  // poly (optional): footprint ring [[x,z],...] for buildings that are not axis-aligned
-  add(min, max, poly) {
+  add(min, max) {
     const a = pt3(min), b = pt3(max);
     const it = {
       id: this.items.length,
@@ -30,7 +29,6 @@ export class SpatialHash {
       miny: Math.min(a[1], b[1]), maxy: Math.max(a[1], b[1]),
       minz: Math.min(a[2], b[2]), maxz: Math.max(a[2], b[2]),
     };
-    if (poly && poly.length > 2) it.poly = poly;
     this.items.push(it);
     const c = this.cell;
     const x0 = Math.floor(it.minx / c), x1 = Math.floor(it.maxx / c);
@@ -109,8 +107,26 @@ function tools(THREE) {
     g.translate(x, y, z);
     return paint(g, hex);
   }
+  // Cut a polyline into steps of 20 m at most. A 574 m street made of two huge
+  // thin triangles lost depth precision in some frames: half the asphalt sank
+  // under the pavement tiles and the street blinked.
+  function shortSteps(pts, ws, ys) {
+    const P = [], W = [], Y = [], w = (i) => (typeof ws === 'number' ? ws : ws[i]), y = (i) => (typeof ys === 'number' ? ys : ys[i]);
+    for (let i = 0; i < pts.length; i++) {
+      P.push(pts[i]); W.push(w(i)); Y.push(y(i));
+      if (i === pts.length - 1) break;
+      const a = pts[i], b = pts[i + 1], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 20);
+      for (let k = 1; k < n; k++) {
+        const t = k / n;
+        P.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        W.push(w(i) + (w(i + 1) - w(i)) * t); Y.push(y(i) + (y(i + 1) - y(i)) * t);
+      }
+    }
+    return { pts: P, ws: W, ys: Y };
+  }
   // flat ribbon along polyline in XZ. pts=[[x,z]..], ws=halfWidth (num|arr), ys=y (num|arr)
   function ribbon(pts, ws, ys, hex) {
+    ({ pts, ws, ys } = shortSteps(pts, ws, ys));
     const n = pts.length;
     const W = (i) => (typeof ws === 'number' ? ws : ws[i]);
     const Y = (i) => (typeof ys === 'number' ? ys : ys[i]);
@@ -140,6 +156,7 @@ function tools(THREE) {
   }
   // UV ribbon for textured roads/sidewalks: u = metres/tile across, v = metres/tile along
   function ribbonUV(pts, ws, ys, tile) {
+    ({ pts, ws, ys } = shortSteps(pts, ws, ys));
     const n = pts.length;
     const W = (i) => (typeof ws === 'number' ? ws : ws[i]);
     const Y = (i) => (typeof ys === 'number' ? ys : ys[i]);
@@ -267,16 +284,19 @@ export function buildCity(THREE, opts = {}) {
   const pWood = PBR.set('wood_planks_dirt'), pRust = PBR.set('rusty_metal_sheet');
   const pCorr = PBR.set('rusty_corrugated_iron'), pConc = PBR.set('concrete_floor_damaged_01');
   const pPlas = PBR.set('worn_plaster_wall');
-  // road + sidewalk PBR materials (wet-road night hook mutates roadMat)
+  // road + sidewalk PBR materials (wet-road night hook mutates roadMat).
+  // LOI #51: no map in the constructor — attachTo() binds each map only once
+  // its jpg has decoded, so until then the surfaces show a flat tone-correct
+  // color instead of sampling an empty texture (the black-road bug).
   const roadMat = new THREE.MeshStandardMaterial({
-    map: pAsph.map, normalMap: pAsph.normalMap, roughnessMap: pAsph.roughnessMap,
-    aoMap: pAsph.aoMap, roughness: 1.0, metalness: 0.0,
+    color: pAsph.flat, roughness: 1.0, metalness: 0.0,
   });
+  pAsph.attachTo(roadMat, 0xffffff);
   const paveMat = new THREE.MeshStandardMaterial({
-    map: pPave.map, normalMap: pPave.normalMap, roughnessMap: pPave.roughnessMap,
-    aoMap: pPave.aoMap, roughness: 1.0, metalness: 0.0,
-    color: 0xc4b8a4,   // light warm tint: brick_pavement_02 map is dark, needs lift to read as stone
+    color: pPave.flat, roughness: 1.0, metalness: 0.0,
   });
+  // the brick_pavement_02 photo is dark: a tint above 1 lifts it to read as stone, also at dusk
+  pPave.attachTo(paveMat, new THREE.Color(1.5, 1.36, 1.15));
   const group = new THREE.Group();
   group.name = 'city';
   const colliders = new SpatialHash(opts.cell || 24);
@@ -304,7 +324,10 @@ export function buildCity(THREE, opts = {}) {
     const c = Math.abs(Math.cos(ry || 0)), s = Math.abs(Math.sin(ry || 0));
     const ex = (w / 2) * c + (d / 2) * s, ez = (w / 2) * s + (d / 2) * c;
     colliders.add([x - ex, y0, z - ez], [x + ex, y0 + h, z + ez]);
+    if (y0 === 0 && h > 4 && ex > 1 && ez > 1) houses.push([x - ex, x + ex, z - ez, z + ez, h]);
   }
+  const houses = [];
+  let slits = 0;
   // water-fix: SpatialHash items use lowercase keys (minx/maxx/minz/maxz) but
   // normAABB() in 32_vehicles.js only reads Box3 / x0 / minX styles, so plain
   // colliders are dead until that bug is fixed. aliasCol() stamps the minX/...
@@ -390,8 +413,8 @@ export function buildCity(THREE, opts = {}) {
       const x0 = cx + Math.cos(a0) * rx, z0 = cz + Math.sin(a0) * rz;
       const x1 = cx + Math.cos(a1) * rx, z1 = cz + Math.sin(a1) * rz;
       flatDS.push(quadWall(x0, z0, x1, z1, 0.06, -0.7));
-      aliasCol(colliders.add([Math.min(x0, x1) - 0.6, -1, Math.min(z0, z1) - 0.6],
-                    [Math.max(x0, x1) + 0.6, 0.8, Math.max(z0, z1) + 0.6]));
+      // no collider here: the box around a 30 m slanted chord was an invisible
+      // wall up to 9 m inland; the fine shoreRing() below keeps people dry
     }
   }
 
@@ -824,7 +847,9 @@ export function buildCity(THREE, opts = {}) {
     for (let i = 0; i < 5; i++) {
       const c = new THREE.ConeGeometry(0.17, 0.7, 5);
       c.translate((rng() - 0.5) * 0.55, 0.33, (rng() - 0.5) * 0.55);
-      gs.push(c);
+      // lowfx: keep 2 of the 5 cones (50 -> 20 tris/instance, ~2541 instances);
+      // the rng draws stay in the loop so the seed stream is identical
+      if (!opts.lowfx || i < 2) gs.push(c);
     }
     return T.paint(mergeGeometries(gs, false), 0xffffff);
   })();
@@ -930,84 +955,58 @@ export function buildCity(THREE, opts = {}) {
     // note: contract stores it islet(x0? ) -> use as given: from (105,-18) to (6,-26)
     const ax = 105, az = -18, bx = 6, bz = -26;   // ax,az = lake end ; bx,bz = islet end
     const ang = Math.atan2(bz - az, bx - ax);
-    const N = 48;
-    // GA06 (WAVE 66, redo per real photos GA/09,10,032,064,065 + MO_TA): low
-    // vermilion footbridge — STRAIGHT in plan, gentle crown ~2 m, X-lattice
-    // railing panels, dense splayed round pier pairs. round-4 đỏ son rule kept.
-    const RED = 0xc8281e, RED_D = 0x8e1a10;                    // vermilion / dark beam
-    const RAIL = 1.05;                                          // deck 2.0 m wide (GA/09,10)
-    const bpx = -Math.sin(ang), bpz = Math.cos(ang);        // plan-normal
+    const N = 16;
+    // round-4 §3: Cầu Thê Húc must read đỏ son (vermilion) end to end AND bow
+    // in plan — last round it was a straight brown deck with red rails only.
+    const RED = 0x9c3524, RED_D = 0x7c2a1c;
+    const bow = 5.5;
+    const bpx = -Math.sin(ang), bpz = Math.cos(ang);        // plan-normal (bow dir)
     const pts = [], ys = [];
     for (let i = 0; i <= N; i++) {
-      const t = i / N;
-      pts.push([lerp(ax, bx, t), lerp(az, bz, t)]);             // straight in plan (GA/09,10,065)
-      ys.push(0.85 + 1.15 * Math.sin(Math.PI * t));             // gentle crown, deck low over water
+      const t = i / N, s = Math.sin(Math.PI * t);
+      pts.push([lerp(ax, bx, t) + bpx * bow * s, lerp(az, bz, t) + bpz * bow * s]);
+      ys.push(0.9 + 2.6 * s);                                 // higher crown
     }
-    flatDS.push(T.ribbon(pts, 1.0, ys, RED));                         // lacquer-red deck
-    flatDS.push(T.ribbon(pts, 1.1, ys.map((v) => v - 0.22), RED_D));  // dark beam fascia
-    for (const side of [-1, 1]) {                                      // edge stringers (GA/10)
-      const sp = [], sy = [];
+    flatDS.push(T.ribbon(pts, 2.3, ys, RED));                         // lacquer-red deck
+    flatDS.push(T.ribbon(pts, 2.5, ys.map((v) => v - 0.24), RED_D));  // dark beam fascia
+    for (const side of [-1, 1]) {                                    // red railings
+      const rp = [], ry = [];
       for (let i = 0; i <= N; i++) {
-        sp.push([pts[i][0] + bpx * side * 0.8, pts[i][1] + bpz * side * 0.8]);
-        sy.push(ys[i] - 0.34);
-      }
-      flatDS.push(T.ribbon(sp, 0.13, sy, RED_D));
-    }
-    for (const side of [-1, 1]) {                                    // X-lattice railings
-      const rp = [], ry = [], by = [];
-      for (let i = 0; i <= N; i++) {
-        rp.push([pts[i][0] + bpx * side * RAIL, pts[i][1] + bpz * side * RAIL]);
+        rp.push([pts[i][0] + bpx * side * 2.15, pts[i][1] + bpz * side * 2.15]);
         ry.push(ys[i] + 1.0);
-        by.push(ys[i] + 0.12);
       }
-      flatDS.push(T.ribbon(rp, 0.09, ry, RED));                      // top rail
-      flatDS.push(T.ribbon(rp, 0.07, by, RED));                      // bottom chord
-      for (let i = 0; i <= N; i++) {
-        flat.push(T.box(0.1, 1.0, 0.1, rp[i][0], ys[i] + 0.55, rp[i][1], RED)); // post
-      }
-      for (let i = 0; i < N; i++) {                                   // X braces per bay
-        const mx = (rp[i][0] + rp[i + 1][0]) / 2, mz = (rp[i][1] + rp[i + 1][1]) / 2;
-        const my = (ys[i] + ys[i + 1]) / 2 + 0.55;
-        const bay = Math.hypot(rp[i + 1][0] - rp[i][0], rp[i + 1][1] - rp[i][1]);
-        const phi = Math.atan2(0.88, bay);
-        for (const s of [1, -1]) {
-          const g = new THREE.BoxGeometry(Math.hypot(bay, 0.88), 0.07, 0.07);
-          g.rotateZ(s * phi);
-          g.rotateY(-ang);
-          g.translate(mx, my, mz);
-          flat.push(T.paint(g, RED));
-        }
+      flatDS.push(T.ribbon(rp, 0.1, ry, KIT.bridgeRed));
+      flatDS.push(T.ribbon(rp, 0.09, ry.map((v) => v - 0.52), KIT.bridgeRed)); // mid rail
+      for (let i = 0; i <= N; i += 2) {
+        flat.push(T.box(0.16, 1.0, 0.16, rp[i][0], ry[i] - 0.5, rp[i][1], KIT.bridgeRed));
       }
     }
-    for (let k = 0; k <= 12; k++) {                                  // splayed pier pairs
-      const t = 0.05 + (k / 12) * 0.9;
+    for (const t of [0.18, 0.5, 0.82]) {                               // 3 red arches
       const i = Math.round(t * N);
-      const top = ys[i] - 0.35, base = -0.7, h = top - base;
-      for (const s of [-1, 1]) {
-        const g = new THREE.CylinderGeometry(0.14, 0.17, h, 8);
-        g.rotateZ(s * 0.09);                                          // tops converge (A)
-        g.rotateY(-ang);
-        g.translate(pts[i][0] + Math.cos(ang) * s * 0.62, (top + base) / 2, pts[i][1] + Math.sin(ang) * s * 0.62);
-        flat.push(T.paint(g, RED));
-      }
-      const cb = new THREE.BoxGeometry(0.2, 0.18, 2.0);               // cross beam under deck
-      cb.rotateY(-ang);
-      cb.translate(pts[i][0], ys[i] - 0.44, pts[i][1]);
-      flat.push(T.paint(cb, RED_D));
+      const g = new THREE.TorusGeometry(11, 0.95, 6, 16, Math.PI);
+      g.scale(1, 0.36, 1);
+      g.rotateY(-ang);
+      g.translate(pts[i][0], -0.35, pts[i][1]);
+      flat.push(T.paint(g, KIT.bridgeRed));
+    }
+    for (const t of [0.04, 0.34, 0.66, 0.96]) {                       // red piers
+      const i = Math.round(t * N);
+      const dy = ys[i];
+      flat.push(T.box(3.2, dy + 1.2, 5.4, pts[i][0], (dy - 0.6) / 2 - 0.3, pts[i][1], KIT.bridgeRed, ang));
     }
     // railing colliders: dense ~1 m boxes sampled ALONG each bowed rail line.
     // water-fix r2 (run-4 A4 stall at x≈92): the r1 version used 8 endpoint
     // AABBs per side — axis-aligned boxes around DIAGONAL rail segments, so
     // near mid-span the north and south seg AABBs overlapped and left a
     // 0.51 m slot (< 0.7 m player diameter) that snagged/sealed the deck.
-    // 101 samples/side, 0.9 m boxes at rail ±RAIL(1.05): line sealed (gaps
-    // ≤0.1 m), clear corridor between inner faces = 2*(1.05-0.45) = 1.2 m.
+    // 101 samples/side, 0.9 m boxes at rail ±2.15: line sealed (gaps ≤0.1 m),
+    // clear corridor between inner faces = 2*(2.15-0.45) = 3.4 m.
     for (const side of [-1, 1]) {
       for (let j = 0; j <= 100; j++) {
         const fi = (j / 100) * N;
         const i0 = Math.min(N - 1, Math.floor(fi)), ft = fi - i0;
-        const rx = pts[i0][0] + (pts[i0 + 1][0] - pts[i0][0]) * ft + bpx * side * RAIL;
-        const rz = pts[i0][1] + (pts[i0 + 1][1] - pts[i0][1]) * ft + bpz * side * RAIL;
+        const rx = pts[i0][0] + (pts[i0 + 1][0] - pts[i0][0]) * ft + bpx * side * 2.15;
+        const rz = pts[i0][1] + (pts[i0 + 1][1] - pts[i0][1]) * ft + bpz * side * 2.15;
         waterCol(rx - 0.45, rz - 0.45, rx + 0.45, rz + 0.45, 2.4);
       }
     }
@@ -1109,7 +1108,7 @@ export function buildCity(THREE, opts = {}) {
 
   // textured ground patch: plane over a plain slab, uv scaled so tiles are `tile` metres
   function tiledPatch(w, d, cx, cz, y, tile) {
-    const pg = new THREE.PlaneGeometry(w, d);
+    const pg = new THREE.PlaneGeometry(w, d, Math.ceil(w / 20), Math.ceil(d / 20));
     pg.rotateX(-Math.PI / 2);
     const uv = pg.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (w / tile), uv.getY(i) * (d / tile));
@@ -1120,7 +1119,7 @@ export function buildCity(THREE, opts = {}) {
   }
 
   // ================= OLD QUARTER =================
-  flat.push(T.box(600, 0.06, 560, 610, 0.0, -360, KIT.roadOld));   // pavement patch x310..910 z-640..-80
+  flat.push(T.box(600, 0.06, 560, 610, -0.05, -360, KIT.roadOld));   // 5 cm under its tiles: 2 mm apart they flickered through; pavement patch x310..910 z-640..-80
   tiledPatch(600, 560, 610, -360, 0.032, 4);                       // tiled sidewalk over the OQ field
   const OQX = [], OQZ = [];
   for (let i = 0; i <= 9; i++) OQX.push(320 + 62 * i);
@@ -1262,25 +1261,27 @@ export function buildCity(THREE, opts = {}) {
     ];
     return mergeGeometries(gs, false);
   })();
+  // the crossing lanes are 2.6 m wide: the corner poles stand on the pavement beside them
+  const PX = -2.1;
   function addPole(x, z) {
     LI.wpole.push({ x, y: 0, z, ry: rng() * TAU });
-    lightsPoles.push({ x, z });
+    lightsPoles.push({ x, z, wp: true });      // wp: a real power pole stands here
   }
   for (let j = 0; j <= 9; j++) {
     const zs = OQZ[j];
-    for (let i = 0; i <= 9; i++) addPole(OQX[i], zs + 5.8);            // intersection poles (south side)
+    for (let i = 0; i <= 9; i++) addPole(OQX[i] + (i === 9 && j === 0 ? PX - 2.6 : PX), zs + 5.8);   // intersection poles, south side (one steps clear of the avenue)
     for (let i = 0; i < 9; i++) {
       const xc = OQX[i] + 31;
       LI.wpole.push({ x: xc, y: 0, z: zs + 5.8, ry: rng() * TAU });     // block-center poles, south
       LI.wpole.push({ x: xc, y: 0, z: zs - 5.8, ry: rng() * TAU });     // north side
       // south chain wires: intersection -> center -> next intersection
-      T.wire(wirePts, OQX[i], zs + 5.8, xc, zs + 5.8, 6.3, 0.9);
-      T.wire(wirePts, OQX[i], zs + 5.3, xc, zs + 5.3, 5.9, 1.1);
-      T.wire(wirePts, xc, zs + 5.8, OQX[i + 1], zs + 5.8, 6.3, 0.9);
-      T.wire(wirePts, xc, zs + 6.3, OQX[i + 1], zs + 6.3, 5.9, 1.2);
+      T.wire(wirePts, OQX[i] + PX, zs + 5.8, xc, zs + 5.8, 6.3, 0.9);
+      T.wire(wirePts, OQX[i] + PX, zs + 5.3, xc, zs + 5.3, 5.9, 1.1);
+      T.wire(wirePts, xc, zs + 5.8, OQX[i + 1] + PX, zs + 5.8, 6.3, 0.9);
+      T.wire(wirePts, xc, zs + 6.3, OQX[i + 1] + PX, zs + 6.3, 5.9, 1.2);
       // tangled diagonal drops from north-center pole across the street
-      T.wire(wirePts, xc, zs - 5.8, OQX[i], zs + 5.8, 6.1, 1.4);
-      T.wire(wirePts, xc, zs - 5.8, OQX[i + 1], zs + 5.8, 5.7, 1.6);
+      T.wire(wirePts, xc, zs - 5.8, OQX[i] + PX, zs + 5.8, 6.1, 1.4);
+      T.wire(wirePts, xc, zs - 5.8, OQX[i + 1] + PX, zs + 5.8, 5.7, 1.6);
     }
   }
   // street-level life: food carts, plastic stools, parked motorbikes
@@ -1509,14 +1510,20 @@ export function buildCity(THREE, opts = {}) {
     for (const off of [-7.4, 7.4]) {                                             // sidewalks + rails
       const sp = pts.map((p) => [p[0], bz + off]);
       walkG.push(T.ribbonUV(sp, 0.85, ys.map((y) => y + 0.14), 4));              // patched concrete walkway
-      const rp = pts.map((p) => [p[0], bz + off * 1.12]);
-      flatDS.push(T.ribbon(rp, 0.09, ys.map((y) => y + 1.05), KIT.steelRust));   // top rail
-      flatDS.push(T.ribbon(rp, 0.06, ys.map((y) => y + 0.62), KIT.steelRust));   // mid rail
+      // Q5-11: the north rail stops at x=1410 — the east approach street (x=1420)
+      // crosses the rail line at the bridge mouth and must not run into rails.
+      let rp = pts.map((p) => [p[0], bz + off * 1.12]);
+      if (off > 0) rp = rp.filter((p) => p[0] <= 1410);
+      const rys = ys.slice(0, rp.length);
+      flatDS.push(T.ribbon(rp, 0.09, rys.map((y) => y + 1.05), KIT.steelRust));   // top rail
+      flatDS.push(T.ribbon(rp, 0.06, rys.map((y) => y + 0.62), KIT.steelRust));   // mid rail
     }
     for (let x = 900.6; x <= 1419.4; x += 1.2) {                                 // railing posts every 1.2m
       const yy = deckY(x) + 0.14;
-      for (const sz of [-8.29, 8.29])
+      for (const sz of [-8.29, 8.29]) {
+        if (sz > 0 && x > 1410) continue;                                        // Q5-11: rail gap at street
         LI.rpost.push({ x, y: yy, z: bz + sz, sx: 0.07, sy: 0.98, sz: 0.07, c: 0x5a4636 });
+      }
     }
     for (const off of [-4.0, 4.0]) {                                             // lane dashes (flat span)
       const g = T.dashes([[1002, bz + off], [1298, bz + off]], KIT.line, 9.06, 3, 3.4, 0.14);
@@ -1524,9 +1531,10 @@ export function buildCity(THREE, opts = {}) {
     }
     for (const off of [-0.72, 0.72]) {                                           // centre railway
       const rp = pts.map((p) => [p[0], bz + off]);
-      flatDS.push(T.ribbon(rp, 0.055, ys.map((y) => y + 0.12), KIT.rail));
+      flatDS.push(T.ribbon(rp, 0.055, ys.map((y) => y + 0.15), 0x17171a));       // dark steel: white read as lane paint
     }
-    for (let x = 1000; x <= 1300; x += 1.6)
+    flatDS.push(T.ribbon(pts, 1.35, ys.map((y) => y + 0.06), 0x2e2924));         // gravel bed, the whole way over
+    for (let x = 903; x <= 1417; x += 1.6)
       LI.sleeper.push({ x, y: deckY(x) + 0.02, z: bz, sx: 0.26, sy: 0.1, sz: 2.4, c: KIT.tie });
     // ARCHED steel truss: top chords follow a sine arch (the real Long Bien silhouette),
     // verticals / alternating diagonals / bottom chords per 10m bay, merged into one rusty geo
@@ -1577,10 +1585,21 @@ export function buildCity(THREE, opts = {}) {
       colliders.add([px - 2.2, -1.5, bz - 8], [px + 2.2, 8.7, bz + 8]);
     }
     // railings as colliders (segments of 20)
+    // Q5-13: on the ramps the old band [ym-0.5, ym+1.5] floated 4 m above the
+    // ground (cars slid UNDER the ramp sides and got stuck beside the deck) and
+    // hung into the road at the ramp feet (phantom wall). Ramp segments now run
+    // from below ground to above the rail, so the slope sides are sealed wall to
+    // wall; the flat span keeps the old band (traffic passes under the truss).
     for (let x = 900; x < 1420; x += 20) {
       const ym = deckY(x + 10);
-      for (const sz of [-1, 1])
-        colliders.add([x, ym - 0.5, bz + sz * 8.0 - 0.6], [x + 20, ym + 1.5, bz + sz * 8.0 + 0.6]);
+      const ramp = x + 10 < 1000 || x + 10 > 1300;
+      const y0 = ramp ? -0.6 : ym - 0.5, y1 = ramp ? ym + 2.0 : ym + 1.5;
+      for (const sz of [-1, 1]) {
+        // Q5-11: last north segment stops at x=1414 — the east approach street
+        // (x=1420) crosses the rail line there (roads.py edge 299).
+        const x1 = sz > 0 && x === 1400 ? 1414 : x + 20;
+        colliders.add([x, y0, bz + sz * 8.0 - 0.6], [x1, y1, bz + sz * 8.0 + 0.6]);
+      }
     }
     pois.longBien = { x0: L.longBien.x0, x1: L.longBien.x1, z: bz };
     lightsPoles.push({ x: 905, z: bz + 9.5 }, { x: 1415, z: bz - 9.5 });
@@ -1682,6 +1701,7 @@ export function buildCity(THREE, opts = {}) {
   })();
 
   // ================= TRAN QUOC PAGODA (West Lake SE shore) =================
+  const TQ_LEG = Math.hypot(L.tranQuoc.x + 226, L.tranQuoc.z + 415.5), TQ_RAMP0 = 13, TQ_RAMP1 = 18;   // m from the pagoda, along the causeway
   (function tranQuoc() {
     const px = L.tranQuoc.x, pz = L.tranQuoc.z;                 // (-250,-430) in the water
     // stone causeway from land (-203,-401) to the pagoda
@@ -1706,6 +1726,9 @@ export function buildCity(THREE, opts = {}) {
       const wx0 = lerp(-203, px, t0), wz0 = lerp(-401, pz, t0);
       const wx1 = lerp(-203, px, t1), wz1 = lerp(-401, pz, t1);
       for (const side of [-1, 1]) {
+        // Q5-11: no water-wall at the causeway mouth (first strip pair) — the
+        // West Lake ring road runs through that junction (roads.py edge 210).
+        if (i === 0) continue;
         const ox = cpx * side * 7.5, oz = cpz * side * 7.5;
         waterCol(wx0 + ox - 1.2, wz0 + oz - 1.2, wx1 + ox + 1.2, wz1 + oz + 1.2, 1.3);
       }
@@ -1717,6 +1740,12 @@ export function buildCity(THREE, opts = {}) {
     // pagoda platform + 7 tiers
     flat.push(T.box(24, 1.4, 24, px, 0.7, pz, KIT.concrete));
     flat.push(T.box(20, 0.5, 20, px, 1.6, pz, KIT.curb));
+    // broad steps from the causeway up to the platform (groundY ramps along them)
+    const sdx = (px + 226) / TQ_LEG, sdz = (pz + 415.5) / TQ_LEG;
+    for (let i = 0; i < 5; i++) {
+      const top = 1.4 * (i + 0.5) / 5, sd = TQ_RAMP1 - (i + 0.5) * (TQ_RAMP1 - TQ_RAMP0) / 5;
+      flat.push(T.box(13, top, (TQ_RAMP1 - TQ_RAMP0) / 5, px - sdx * sd, top / 2, pz - sdz * sd, KIT.curb, Math.atan2(sdx, sdz)));
+    }
     let w = 11.5, y = 1.85;
     for (let i = 0; i < 7; i++) {
       flat.push(T.box(w, 3.0, w, px, y + 1.5, pz, KIT.facade[2]));
@@ -1738,7 +1767,7 @@ export function buildCity(THREE, opts = {}) {
   // ================= MODERN DISTRICT (glass towers) =================
   const towerMeshes = [];
   (function modern() {
-    flat.push(T.box(620, 0.05, 580, 690, -0.005, 700, KIT.sidewalk)); // district pavement top 0.020 (ring asphalt 0.03 clears it)
+    flat.push(T.box(620, 0.05, 580, 690, -0.055, 700, KIT.sidewalk)); // (sunk 5 cm, same reason) district pavement top 0.020 (ring asphalt 0.03 clears it)
     tiledPatch(620, 580, 690, 700, 0.022, 4);                        // tiled sidewalk over it
     function windowTex(seedN) {
       const cv = document.createElement('canvas');
@@ -1760,10 +1789,13 @@ export function buildCity(THREE, opts = {}) {
       [480, 520, 26, 24, 62], [600, 520, 30, 26, 88], [840, 520, 24, 22, 55],
       [480, 640, 28, 26, 74], [720, 640, 26, 24, 95], [840, 640, 22, 22, 48],
       [480, 880, 24, 22, 45], [600, 880, 30, 26, 70], [840, 880, 26, 24, 58],
-      // mid-rise infill so the district reads as a cluster, not 9 lone towers
-      [560, 520, 18, 16, 26], [660, 560, 20, 16, 34], [780, 560, 16, 14, 22],
-      [570, 700, 18, 16, 28], [660, 790, 22, 18, 38], [790, 760, 16, 14, 24],
-      [900, 640, 16, 14, 26], [900, 880, 16, 14, 22],
+      // mid-rise infill so the district reads as a cluster, not 9 lone towers.
+      // Q5-11: infill moved off the grid streets into block centres — the old
+      // spots put podiums on x=660/780/900 and z=700/760 roads (roads.py: 8
+      // edges blocked, traffic drove through houses). Same sizes, re-centred.
+      [560, 520, 18, 16, 26], [615, 560, 20, 16, 34], [720, 560, 16, 14, 22],
+      [600, 640, 18, 16, 28], [600, 790, 22, 18, 38], [840, 790, 16, 14, 24],
+      [840, 600, 16, 14, 26], [840, 840, 16, 14, 22],
     ];
     const lightGeos = [];
     towers.forEach((tw8, i) => {
@@ -1815,7 +1847,7 @@ export function buildCity(THREE, opts = {}) {
     const rz = L.ring.z;
     const gp = [];
     for (let x = L.ring.x0; x <= L.ring.x1; x += 20) gp.push([x, rz]);
-    roadG.push(T.ribbonUV(gp, 8, 0.03, 8));
+    roadG.push(T.ribbonUV(gp, 8, 0.038, 8));     // 16 mm over the district tiles: 8 mm flickered from afar
     for (const off of [-10.5, 10.5])
       walkG.push(T.ribbonUV(gp.map((p) => [p[0], rz + off]), 2.1, 0.05, 4));
     // elevated flyover x -40..940 at y 7.5
@@ -1825,9 +1857,17 @@ export function buildCity(THREE, opts = {}) {
     roadG.push(T.ribbonUV(fp, 7.6, 7.52, 8));
     for (const off of [-8.2, 8.2])
       flatDS.push(T.ribbon(fp.map((p) => [p[0], rz + off]), 0.28, 8.35, KIT.concrete));
+    // Q5-11: hammerhead piers. The old single centre pillar stood in the middle
+    // of the ring-road carriageway (roads.py: 5 ring edges fully blocked). Now
+    // two shafts flank the asphalt (inner faces 8.8 m off the centreline, the
+    // asphalt is 8 m each side) and a cap beam carries the deck from above; the beam sits
+    // at y 6.45..7.05, above head height, so it needs no collider.
     for (let x = -20; x <= 920; x += 60) {
-      flat.push(T.box(2.8, 7.1, 3.6, x, 3.55, rz, KIT.concrete));
-      colliders.add([x - 1.8, 0, rz - 2.2], [x + 1.8, 7.2, rz + 2.2]);
+      for (const s of [-1, 1]) {
+        flat.push(T.box(2.4, 6.45, 2.4, x, 3.225, rz + s * 10, KIT.concrete));
+        colliders.add([x - 1.2, 0, rz + s * 10 - 1.2], [x + 1.2, 6.45, rz + s * 10 + 1.2]);
+      }
+      flat.push(T.box(2.4, 0.6, 22.4, x, 6.75, rz, KIT.concrete));
     }
     // curved ramps down at both ends
     function ramp(xz, y0, y1) {
@@ -1847,7 +1887,8 @@ export function buildCity(THREE, opts = {}) {
         flatDS.push(T.ribbon(rp, 0.22, rpy, KIT.concrete));
       }
       for (let i = 1; i < n - 1; i++) {
-        if (ys[i] > 2.2) {
+        // a pier every 20 m or so, never on the ring road, its pavement or A2
+        if (ys[i] > 2.6 && i % 5 === 0 && Math.abs(xz[i][1] - rz) > 14 && Math.abs(xz[i][0] - 1000) > 10) {
           flat.push(T.box(2.2, ys[i] - 0.3, 2.6, xz[i][0], (ys[i] - 0.3) / 2, xz[i][1], KIT.concrete));
           colliders.add([xz[i][0] - 1.4, 0, xz[i][1] - 1.6], [xz[i][0] + 1.4, ys[i], xz[i][1] + 1.6]);
         }
@@ -1861,8 +1902,29 @@ export function buildCity(THREE, opts = {}) {
       // runs up them), the piers above keep their colliders; just delete.
     }
     const smooth01 = (t) => t * t * (3 - 2 * t);
-    ramp([[-200, 760], [-172, 776], [-134, 790], [-94, 792], [-58, 780], [-40, 760]], 0.03, 7.5);
-    ramp([[940, 760], [958, 742], [992, 728], [1032, 726], [1070, 738], [1100, 760]], 7.5, 0.03);
+    // The slip ramps leave the deck in line with it, swing south over the
+    // pavement and come down on the grass beside the ring road: their feet used
+    // to lie across the carriageway, where traffic drove through them.
+    const slip = [[0, 0], [22, 1.5], [44, 7], [66, 15], [88, 22], [110, 25], [132, 26], [154, 26], [176, 26], [198, 26]];
+    const curve = new THREE.CatmullRomCurve3(slip.map((p) => new THREE.Vector3(p[0], 0, p[1]))).getPoints(48);
+    for (const [x0, s] of [[-40, -1], [940, 1]]) {
+      const xz = curve.map((p) => [x0 + s * p.x, rz + p.z]);
+      if (s > 0) ramp(xz, 7.5, 0.05); else ramp(xz.slice().reverse(), 0.05, 7.5);
+      const yAt = (i) => lerp(7.5, 0.05, smooth01(i / 48));
+      for (let i = 0; i < 48; i++) {                    // earth fill under the low end
+        const h = yAt(i + 1) - 0.3, a = xz[i], b = xz[i + 1];
+        if (yAt(i) > 2.6 || h < 0.1) continue;
+        const cx = (a[0] + b[0]) / 2, cz = (a[1] + b[1]) / 2, w = Math.abs(b[0] - a[0]) + 0.05;
+        flat.push(T.box(w, h, 9.2, cx, h / 2, cz, KIT.concrete));
+        colliders.add([cx - w / 2, 0, cz - 4.6], [cx + w / 2, yAt(i) + 0.8, cz + 4.6]);
+      }
+      const foot = xz[48];                              // closed to traffic
+      for (const o of [-3, 0, 3]) flat.push(T.box(0.5, 0.9, 2.6, foot[0] - s * 1, 0.45, foot[1] + o, o ? 0xd8d4c8 : 0xc8452f));
+      colliders.add([foot[0] - s * 1 - 0.3, 0, foot[1] - 4.4], [foot[0] - s * 1 + 0.3, 1.2, foot[1] + 4.4]);
+    }
+    // the ring road ends here: red and white blocks across the asphalt
+    for (let k = -3; k <= 3; k++) flat.push(T.box(0.7, 0.95, 2.2, 1106, 0.47, rz + k * 2.4, k % 2 ? 0xd8d4c8 : 0xc8452f));
+    colliders.add([1105.6, 0, rz - 8.4], [1106.4, 1.2, rz + 8.4]);
     lightsPoles.push({ x: -200, z: 748 }, { x: 1100, z: 748 }, { x: 380, z: 772 }, { x: 700, z: 772 });
   })();
 
@@ -2015,65 +2077,124 @@ export function buildCity(THREE, opts = {}) {
   };
   const stripC = (l) => l.map(({ c, ...r }) => r);
   const roofCMat = new THREE.MeshStandardMaterial({   // rusty corrugated iron roofs
-    map: pCorr.map, normalMap: pCorr.normalMap, roughnessMap: pCorr.roughnessMap,
-    vertexColors: true, roughness: 0.9, metalness: 0.25,
+    color: pCorr.flat, vertexColors: true, roughness: 0.9, metalness: 0.25,
   });
+  pCorr.attachTo(roofCMat, 0xffffff, ['map', 'normalMap', 'roughnessMap']);
   const tankMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85 });
   const shopMat = new THREE.MeshStandardMaterial({    // open shopfront: shelves + goods inside
     map: TX.shopfront, vertexColors: true, color: 0xffffff,
     emissive: 0xffffff, emissiveMap: TX.shopfront, emissiveIntensity: 0.75, roughness: 0.9,
   });
   const goodsMat = new THREE.MeshStandardMaterial({   // wooden crates / goods outside shops
-    map: pWood.map, normalMap: pWood.normalMap, roughnessMap: pWood.roughnessMap,
-    vertexColors: true, roughness: 0.95, metalness: 0.0,
+    color: pWood.flat, vertexColors: true, roughness: 0.95, metalness: 0.0,
   });
+  pWood.attachTo(goodsMat, 0xffffff, ['map', 'normalMap', 'roughnessMap']);
   const awPostMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.6 });
   const leafMat = new THREE.MeshStandardMaterial({    // kapok alpha-card foliage
     map: TX.leafCard, alphaTest: 0.45, side: THREE.DoubleSide,
     vertexColors: true, roughness: 0.9, metalness: 0.0,
   });
+  // perf/shadow: batches are named (the perf tool's group table reads them)
+  // and small street clutter is tagged noCast — shadowize() then keeps ties,
+  // wall caps, planters, stools, crates, thin posts out of the shadow map.
+  // Their shadows are at or below one shadow texel; the big casters (walls,
+  // roofs, tanks, trees, poles, carts, motors, shops) keep casting.
+  const NOCAST_LI = new Set(['band', 'capSlp', 'plant', 'stool', 'goods', 'awPost', 'rpost', 'crop']);
+  // perf: big batches are split into 512 m XZ cells, one InstancedMesh each,
+  // with frustumCulled=true + an explicit per-cell bounding sphere. makeInst
+  // disables culling (one city-wide mesh can never be rejected), so a big
+  // batch used to draw EVERY instance in main + shadow + AO regardless of
+  // view. Cells keep the culler honest: only blocks the camera (or the sun
+  // box) actually sees are submitted. Small batches stay single-mesh — the
+  // extra draws would cost more than the triangles they save.
+  const LI_CELL = 512;
+  const mkInst = (name, geo, mat, list) => {
+    if (!list || !list.length) return null;
+    const tag = (m) => {
+      m.name = 'LI.' + name;
+      if (NOCAST_LI.has(name)) m.userData.noCast = true;
+      return m;
+    };
+    if (list.length < 128) {
+      const m0 = T.makeInst(geo, mat, list);
+      return m0 ? tag(m0) : null;
+    }
+    const cells = new Map();
+    for (const it of list) {
+      const k = ((it.x / LI_CELL) | 0) + ',' + ((it.z / LI_CELL) | 0);
+      let b = cells.get(k);
+      if (!b) cells.set(k, b = []);
+      b.push(it);
+    }
+    const out = [];
+    for (const [k, b] of cells) {
+      const m = T.makeInst(geo, mat, b);
+      if (!m) continue;
+      tag(m);
+      m.name += '#' + k;
+      m.frustumCulled = true;
+      m.computeBoundingSphere();
+      out.push(m);
+    }
+    return out.length ? out : null;
+  };
+  // lowfx: drop two clutter layers outright and halve the sandbar crop —
+  // awning posts are 7 cm cylinders (awnings read fine without them at street
+  // distance), rooftop tanks and half the crop clumps are distant scenery.
+  // ~103k tris at the perf.py probe point; filtering happens AFTER the district
+  // builders ran, so the rng stream is untouched. Disclosed in BAO_CAO_Q4.md.
+  const keepLI = (list, thin) => (!opts.lowfx ? list : thin ? list.filter((_, i) => (i & 1) === 0) : []);
   const insts = [
-    T.makeInst(facadeGeo, facadeMat, LI.facade),
-    T.makeInst(T.unitBox, T.vmatLit, LI.band),
-    T.makeInst(T.unitBox, T.vmat, LI.parapet),
-    T.makeInst(T.unitBox, T.vmat, LI.cap),
-    T.makeInst(T.unitBox, T.vmat, LI.balcony),
-    T.makeInst(T.unitBox, T.vmat, LI.plant),
-    T.makeInst(T.unitBox, T.vmat, LI.awning),
-    T.makeInst(T.unitBox, T.vmat, LI.sleeper),
-    T.makeInst(cartGeo.body, T.vmat, stripC(LI.cart)),
-    T.makeInst(cartGeo.can, T.vmat, LI.cart),   // canopy keeps its awning tint
-    T.makeInst(motorGeo, T.vmat, LI.motor),
-    T.makeInst(stoolGeo, T.vmat, LI.stool),
-    T.makeInst(wpoleGeo, T.vmat, LI.wpole),
-    T.makeInst(treeGeo.roundTrunk, T.vmat, LI.treeT),
-    T.makeInst(treeGeo.roundCan, T.vmat, LI.treeC),
-    T.makeInst(treeGeo.wTrunk, T.vmat, LI.willT),
-    T.makeInst(treeGeo.wCan, T.vmat, LI.willC),
-    T.makeInst(roofGeo, roofCMat, LI.roofC),
-    T.makeInst(roofGeo, T.vmat, LI.roofT),
-    T.makeInst(T.unitCyl, tankMat, LI.tank),
-    T.makeInst(T.unitBox, shopMat, LI.shop),
-    T.makeInst(T.unitBox, goodsMat, LI.goods),
-    T.makeInst(T.unitCyl, awPostMat, LI.awPost),
-    T.makeInst(kapokTrunkGeo, T.vmat, LI.kapokT),
-    T.makeInst(kapokFoliGeo, leafMat, LI.kapokF),
-    T.makeInst(T.unitCyl, T.vmat, LI.rpost),
-    T.makeInst(cropGeo, T.vmat, LI.crop),
+    mkInst('facade', facadeGeo, facadeMat, LI.facade),
+    mkInst('band', T.unitBox, T.vmatLit, LI.band),
+    // perf/drawcalls: static street items that share (geometry, material,
+    // shadow class) go in ONE batch per 512 m cell instead of one batch per
+    // kind — unit-box casters (parapet+balcony+awning) and unit-box no-cast
+    // clutter (cap+sleeper). Fewer cells = fewer draws in main and shadow.
+    mkInst('paraBal', T.unitBox, T.vmat, LI.parapet.concat(LI.balcony, LI.awning)),
+    mkInst('capSlp', T.unitBox, T.vmat, LI.cap.concat(LI.sleeper)),
+    mkInst('plant', T.unitBox, T.vmat, LI.plant),
+    mkInst('cartBody', cartGeo.body, T.vmat, stripC(LI.cart)),
+    mkInst('cartCan', cartGeo.can, T.vmat, LI.cart),   // canopy keeps its awning tint
+    mkInst('motor', motorGeo, T.vmat, LI.motor),
+    mkInst('stool', stoolGeo, T.vmat, LI.stool),
+    mkInst('wpole', wpoleGeo, T.vmat, LI.wpole),
+    mkInst('treeT', treeGeo.roundTrunk, T.vmat, LI.treeT),
+    mkInst('treeC', treeGeo.roundCan, T.vmat, LI.treeC),
+    mkInst('willT', treeGeo.wTrunk, T.vmat, LI.willT),
+    mkInst('willC', treeGeo.wCan, T.vmat, LI.willC),
+    mkInst('roofC', roofGeo, roofCMat, LI.roofC),
+    mkInst('roofT', roofGeo, T.vmat, LI.roofT),
+    mkInst('tank', T.unitCyl, tankMat, keepLI(LI.tank)),
+    mkInst('shop', T.unitBox, shopMat, LI.shop),
+    mkInst('goods', T.unitBox, goodsMat, LI.goods),
+    mkInst('awPost', T.unitCyl, awPostMat, keepLI(LI.awPost)),
+    mkInst('kapokT', kapokTrunkGeo, T.vmat, LI.kapokT),
+    mkInst('kapokF', kapokFoliGeo, leafMat, LI.kapokF),
+    mkInst('rpost', T.unitCyl, T.vmat, LI.rpost),
+    mkInst('crop', cropGeo, T.vmat, keepLI(LI.crop, true)),
   ];
   // rusted steel (Long Bien truss, rails): CC0 rusty_metal_sheet PBR
   const rustMat = new THREE.MeshStandardMaterial({
     // the rusty_metal_sheet photo is too dark at truss-member scale (reads
-    // black); flat rust-brown tint + bump map carries the material instead
-    map: null, normalMap: pRust.normalMap, roughnessMap: pRust.roughnessMap,
-    color: 0x9a5636, vertexColors: true, roughness: 0.85, metalness: 0.25,
+    // black); flat rust-brown tint + bump map carries the material instead.
+    // LOI #51: bump/rough bind on decode like every other PBR set.
+    color: pRust.flat, vertexColors: true, roughness: 0.85, metalness: 0.25,
   });
+  pRust.attachTo(rustMat, 0x9a5636, ['normalMap', 'roughnessMap']);
+  let bayI = 0;
   for (const b of [LI.bayA, LI.bayB]) {
     if (!b) continue;
     T.paint(b.geo, 0xffffff);                 // the rust map carries the colour now
-    insts.push(T.makeInst(b.geo, rustMat, b.list));
+    const m = T.makeInst(b.geo, rustMat, b.list);
+    if (m) m.name = 'LI.bay' + (++bayI);
+    insts.push(m);
   }
-  for (const m of insts) if (m) group.add(m);
+  for (const m of insts) {
+    if (!m) continue;
+    if (Array.isArray(m)) for (const mm of m) group.add(mm);
+    else group.add(m);
+  }
   if (wirePts.length) {                       // tangled OQ + train-street wires as one draw
     const wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.Float32BufferAttribute(wirePts, 3));
@@ -2148,7 +2269,10 @@ export function buildCity(THREE, opts = {}) {
   E(oqN[0][9], a1e, 'arterial', 7);
   // Long Bien: OQ -> foot; ground link under ramp; truss deck (y 9); east approach
   const lbFoot = N(900, -160), a2s = N(1000, -160), lbE = N(1420, -160), lbApr = N(1420, -40);
-  E(rs[7], a2s, 'arterial', 7);                     // A2: ring -> bridge foot
+  // Q5-11: A2 stops 10 m short of the bridge foot. The deck corridor (groundY
+  // jumps 0 -> 9 m at z=-151.6) and the pier at (1000,-160) made the old last
+  // stretch undrivable; traffic reaches the ramp from the OQ street at lbFoot.
+  E(rs[7], N(1000, -150), 'arterial', 7);           // A2: ring -> bridge foot (shortened)
   E(oqN[2][9], lbFoot, 'street', 5);                // OQ -> bridge foot
   E(a2s, lbFoot, 'arterial', 7, { skip: true });    // under-ramp link (no ground ribbon)
   E(a2s, lbE, 'arterial', 7, { skip: true, y: 9 }); // truss deck drawn by longBien()
@@ -2158,7 +2282,9 @@ export function buildCity(THREE, opts = {}) {
   E(oqN[9][4], tsA, 'lane', 3);
   E(tsA, tsB, 'lane', 3, { skip: true });
   // Tran Quoc causeway link (causeway already drawn)
-  const tqS = N(-203, -401), tq = N(-250, -430);
+  // Q5-11: lane ends at (-240,-424) on the causeway beside the pagoda platform;
+  // the old endpoint (-250,-430) sat inside the pagoda tower collider.
+  const tqS = N(-203, -401), tq = N(-240, -424);
   E(tr[2], tqS, 'lane', 4);
   E(tqS, tq, 'lane', 4, { skip: true });
   // Cross-district connectors
@@ -2189,7 +2315,7 @@ export function buildCity(THREE, opts = {}) {
   road(P(tr), 6, Y_ST, true, true);
   road(P([bdC[0], bdM[0], bdC[1], bdM[1], bdC[2], bdM[2], bdC[3], bdM[3]]), 5.5, Y_ST, true, true);
   // ring road west segment (matches ringRoad(): asphalt y 0.03, sidewalks +-10.5)
-  roadG.push(T.ribbonUV([[-620, 760], [-200, 760]], 8, 0.03, 8));
+  roadG.push(T.ribbonUV([[-620, 760], [-200, 760]], 8, 0.038, 8));
   for (const off of [-10.5, 10.5])
     walkG.push(T.ribbonUV([[-620, 760 + off], [-200, 760 + off]], 2.1, 0.05, 4));
   // Old Quarter lattice (sidewalk patch 0.03 is the ground; no margins)
@@ -2200,7 +2326,7 @@ export function buildCity(THREE, opts = {}) {
   for (const x of mxs) roadG.push(T.ribbonUV([[x, 452], [x, 948]], 2.5, Y_MODV, 8));
   // arterials A1 (x=878) and A2 (x=1000) with shoulders + centre dashes
   road([[878, -60], [878, 460]], 7, Y_ART, false, true);
-  road([[1000, 752], [1000, -160]], 7, Y_ART, false, true);
+  road([[1000, 752], [1000, -150]], 7, Y_ART, false, true);   // Q5-11: ends before the pier / corridor cliff
   for (const d of [T.dashes([[878, -46], [878, 446]], KIT.line, 0.06),
                    T.dashes([[1000, 748], [1000, -150]], KIT.line, 0.06),
                    T.dashes([[-612, 760], [1092, 760]], KIT.line, 0.045)])
@@ -2217,14 +2343,116 @@ export function buildCity(THREE, opts = {}) {
   road(P([oqN[9][4], tsA]), 3, Y_LANE, false, false);   // train-street spur, grass part
   road(P([tr[2], tqS]), 4, Y_LANE, false, false);       // Tran Quoc approach
   // junction plates: asphalt square over every degree>=3 node (hides same-y crossings)
+  const gridN = new Set(mdN.flat());
+  for (const x of mxs) for (const z of [460, 580, 700, 820, 940]) gridN.add(N(x, z));
   function plateAt(i) {
     let mw = 0;
     for (const e of edges) if (e.a === i || e.b === i) mw = Math.max(mw, e.w);
-    const h = mw / 2 + 3.5;
+    // the two square grids get a tight plate, so their corners stay pavement
+    const h = i < 100 ? 3.6 : gridN.has(i) ? 3 : mw / 2 + 3.5;
     roadG.push(T.ribbonUV([[nodes[i].x - h, nodes[i].z], [nodes[i].x + h, nodes[i].z]], h, Y_PLATE, 8));
   }
   for (let i = 0; i < nodes.length; i++) if (deg[i] >= 3 || i < 100) plateAt(i);
   plateAt(rs[0]); // ring west end meets the Ba Dinh connector over the sidewalks
+
+  // ---- painted markings + signal corners, both read off the graph ----
+  // Every edge gets a centre line, every junction arm a zebra and a stop line;
+  // signals: one post per corner of each junction that has a light.
+  const paintP = [], paintI = [], signals = [];
+  function quad(cx, cz, ux, uz, hl, hw) {          // centre, unit direction, half length, half width
+    const b = paintP.length / 3, vx = -uz, vz = ux;
+    for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]])
+      paintP.push(cx + ux * hl * a + vx * hw * c, 0.064, cz + uz * hl * a + vz * hw * c);
+    paintI.push(b, b + 2, b + 1, b, b + 3, b + 2);
+  }
+  // drawn half width of an edge (the lattice and the ring road are not e.w / 2)
+  const halfW = (e) => (e.a < 100 && e.b < 100 ? (e.kind === 'lane' ? 1.3 : 3.5) : e.kind === 'arterial' && e.skip ? 8 : e.w / 2);
+  const arms = nodes.map(() => []);
+  for (const e of edges) {
+    if (e.y) continue;
+    const a = nodes[e.a], b = nodes[e.b], len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len < 6) continue;
+    const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len, hw = halfW(e);
+    arms[e.a].push({ ux, uz, hw, len, e }); arms[e.b].push({ ux: -ux, uz: -uz, hw, len, e });
+  }
+  const cut = new Map();                           // edge -> metres of junction at each end
+  for (let i = 0; i < nodes.length; i++) {
+    const A = arms[i], n = nodes[i];
+    if (A.length < 3) continue;
+    let pole = null, pd = 15 * 15;
+    for (const p of lightsPoles) {
+      const d2 = (p.x - n.x) ** 2 + (p.z - n.z) ** 2;
+      if (d2 < pd && !p.sig) { pd = d2; pole = p; }
+    }
+    for (const r of A) {
+      let cross = 0;
+      for (const o of A) if (o !== r && Math.abs(o.ux * r.uz - o.uz * r.ux) > 0.35) cross = Math.max(cross, o.hw);
+      const s0 = cross + 0.7, zl = r.hw > 2 ? 2.4 : 1.6, end = s0 + zl + 1.3;
+      if (end > r.len * 0.45) continue;
+      cut.set(r.e, Object.assign(cut.get(r.e) || {}, { [i === r.e.a ? 'a' : 'b']: end }));
+      const n2 = Math.max(2, Math.floor((r.hw * 2 - 0.4) / 1.0));
+      const mx = n.x + r.ux * (s0 + zl / 2), mz = n.z + r.uz * (s0 + zl / 2);
+      for (let k = 0; k < n2; k++) {
+        const o = (k - (n2 - 1) / 2) * 1.0;
+        quad(mx - r.uz * o, mz + r.ux * o, r.ux, r.uz, zl / 2, 0.25);
+      }
+      if (pole && r.hw > 2) {                      // stop line over the incoming (right-hand) half
+        const s = s0 + zl + 0.8, o = r.hw / 2;
+        quad(n.x + r.ux * s + r.uz * o, n.z + r.uz * s - r.ux * o, -r.uz, r.ux, o - 0.2, 0.18);
+      }
+    }
+    if (!pole) continue;
+    A.sort((p, q) => Math.atan2(p.uz, p.ux) - Math.atan2(q.uz, q.ux));
+    const posts = [];
+    for (let k = 0; k < A.length; k++) {
+      const p = A[k], q = A[(k + 1) % A.length];
+      const sn = p.ux * q.uz - p.uz * q.ux;
+      if (sn < 0.35) continue;                     // no corner on a straight side
+      posts.push({ x: n.x + (p.ux * (q.hw + 0.8) + q.ux * (p.hw + 0.8)) / sn,
+                   z: n.z + (p.uz * (q.hw + 0.8) + q.uz * (p.hw + 0.8)) / sn, ry: Math.atan2(p.ux, p.uz) });
+    }
+    if (posts.length < 2) continue;
+    pole.sig = posts;
+    // centre and main road (the widest arm): the crossing road gets the opposite light
+    let main = A[0];
+    for (const r of A) if (r.hw > main.hw) main = r;
+    pole.cx = n.x; pole.cz = n.z; pole.dx = main.ux; pole.dz = main.uz;
+    signals.push(pole);
+  }
+  // metres past the edge of the nearest carriageway (< 0 = on it)
+  const offRoad = (x, z) => {
+    let m = 1e9;
+    for (const e of edges) {
+      if (e.y) continue;
+      const a = nodes[e.a], b = nodes[e.b], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+      if (l2 < 1) continue;
+      const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / l2));
+      m = Math.min(m, Math.hypot(a.x + dx * t - x, a.z + dz * t - z) - halfW(e));
+    }
+    return m;
+  };
+  // the rest stand where no roads cross (lake promenade, plain bends, street
+  // ends): they are street lamps, not signals
+  for (const p of lightsPoles) if (!p.sig) p.lampOnly = true;
+  for (const e of edges) {
+    if (e.y || (e.kind === 'arterial') || halfW(e) < 2) continue;   // arterials are dashed above, lanes too narrow
+    const a = nodes[e.a], b = nodes[e.b], len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len < 6) continue;
+    const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len, c = cut.get(e) || {};
+    for (let s = (c.a || 0) + 1.6; s + 1.4 < len - (c.b || 0); s += 6) quad(a.x + ux * s, a.z + uz * s, ux, uz, 1.4, 0.08);
+  }
+  {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(paintP, 3));
+    const nor = new Float32Array(paintP.length);
+    for (let i = 1; i < nor.length; i += 3) nor[i] = 1;
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setIndex(paintI);
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xd9d6cc, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    m.name = 'road-paint'; m.receiveShadow = true; m.userData.noCast = true;
+    group.add(m);
+  }
 
   const roads = {
     nodes, edges,
@@ -2281,6 +2509,10 @@ export function buildCity(THREE, opts = {}) {
   colliders.add([1920, 0, -1300], [2000, 4, 1300]);
   colliders.add([-1600, 0, -1300], [2000, 4, -1220]);
   colliders.add([-1600, 0, 1220], [2000, 4, 1300]);
+
+  // ... and a fence you can see in front of them
+  for (const z of [-1219.5, 1219.5]) for (let x = -1518; x < 1918; x += 20) flat.push(T.box(20, 1.1, 0.25, x + 10, 0.55, z, (x / 20) & 1 ? 0xd8d4c8 : 0xc8452f));
+  for (const x of [-1519.5, 1919.5]) for (let z = -1218; z < 1218; z += 20) flat.push(T.box(0.25, 1.1, 20, x, 0.55, z + 10, (z / 20) & 1 ? 0xd8d4c8 : 0xc8452f));
 
   // ================= WATER BLOCK (gate 1: water impassable) =================
   // Two layers:
@@ -2368,6 +2600,16 @@ export function buildCity(THREE, opts = {}) {
         const m = t * t * (3 - 2 * t) * 0.2 + t * 0.8;   // same mix as cys
         return 0.9 - 0.84 * m;
       }
+    }
+    // Trấn Quốc: stone platform (top 1.4, inner terrace 1.85) and the steps up to it
+    const qx0 = x - L.tranQuoc.x, qz0 = z - L.tranQuoc.z;
+    if (qx0 > -13 && qx0 < 24 && qz0 > -13 && qz0 < 20) {
+      const m = Math.max(Math.abs(qx0), Math.abs(qz0));
+      if (m <= 10) return 1.85;
+      if (m <= 12) return 1.4;
+      const ux = (-226 - L.tranQuoc.x) / TQ_LEG, uz = (-415.5 - L.tranQuoc.z) / TQ_LEG;
+      const al = qx0 * ux + qz0 * uz;
+      if (Math.abs(qx0 * uz - qz0 * ux) <= 6.5 && al > 0) return 1.4 * clamp((TQ_RAMP1 - al) / (TQ_RAMP1 - TQ_RAMP0), 0, 1);
     }
     return 0;
   }
@@ -2458,7 +2700,19 @@ export function buildCity(THREE, opts = {}) {
     for (let k = 0; k < n; k++) {
       const a0 = (k / n) * TAU, a1 = ((k + 1) / n) * TAU, am = (a0 + a1) / 2;
       const mx = cx + Math.cos(am) * rx, mz = cz + Math.sin(am) * rz;
-      if (distToPolyline(mx, mz, crossPts) < D) continue;
+      const far = distToPolyline(mx, mz, crossPts);
+      if (far < D) continue;
+      // a 13 m slanted chord makes a box that reaches 5 m up the bank, a wall
+      // nobody can see: away from the crossing cut it into short pieces
+      const cut = far > D + 15 ? 6 : 1;
+      if (cut > 1) {
+        for (let q = 0; q < cut; q++) {
+          const b0 = a0 + (a1 - a0) * q / cut, b1 = a0 + (a1 - a0) * (q + 1) / cut;
+          const ax = cx + Math.cos(b0) * rx, az = cz + Math.sin(b0) * rz, bx = cx + Math.cos(b1) * rx, bz = cz + Math.sin(b1) * rz;
+          waterCol(Math.min(ax, bx) - 0.8, Math.min(az, bz) - 0.8, Math.max(ax, bx) + 0.8, Math.max(az, bz) + 0.8, 1.5);
+        }
+        continue;
+      }
       const x0 = cx + Math.cos(a0) * rx, z0 = cz + Math.sin(a0) * rz;
       const x1 = cx + Math.cos(a1) * rx, z1 = cz + Math.sin(a1) * rz;
       waterCol(Math.min(x0, x1) - 0.8, Math.min(z0, z1) - 0.8,
@@ -2530,11 +2784,12 @@ export function buildCity(THREE, opts = {}) {
   wetShader(paveMat, 'wet-pave', 0.60, 0.45);  // sidewalks: wet sheen + fewer, smaller puddles
   meshUV(roadG, roadMat);   // CC0 asphalt_02 PBR — exported so weather can wet it at night
   meshUV(walkG, paveMat);   // CC0 brick_pavement_02: ~25cm faded pavers
-  meshUV(plasG, new THREE.MeshStandardMaterial({   // Turtle Tower: aged plaster PBR
-    map: pPlas.map, normalMap: pPlas.normalMap, roughnessMap: pPlas.roughnessMap,
-    aoMap: pPlas.aoMap, roughness: 0.95, metalness: 0.0,
-    color: 0xd8ae62,   // round-4 §3: "tường vàng rêu" — mossy yellow-ochre walls
-  }));
+  const plasMat = new THREE.MeshStandardMaterial({   // Turtle Tower: aged plaster PBR
+    color: pPlas.flat, roughness: 0.95, metalness: 0.0,
+  });
+  // round-4 §3: "tường vàng rêu" — mossy yellow-ochre walls (tint once map lands)
+  pPlas.attachTo(plasMat, 0xd8ae62);
+  meshUV(plasG, plasMat);
 
   function update(dt, t, camPos) {                 // animate lake / Tay / river water
     void dt; void camPos;
@@ -2551,6 +2806,17 @@ export function buildCity(THREE, opts = {}) {
     }
   }
 
-  return { group, colliders, roads, pois, lightsPoles, roadMat, shopMat, oqFaces, roofSpots, nightU,
+  // slits under 1.8 m between two houses: a bike slides in and can never turn round
+  for (const a of houses) for (const o of colliders.query((a[0] + a[1]) / 2, (a[2] + a[3]) / 2, Math.max(a[1] - a[0], a[3] - a[2]) / 2 + 2)) {
+    if (o.slit || o.miny > 0 || o.maxy < 4 || o.maxx - o.minx < 2 || o.maxz - o.minz < 2) continue;
+    const gx = o.minx - a[1], gz = o.minz - a[3];
+    const z0 = Math.max(a[2], o.minz), z1 = Math.min(a[3], o.maxz), x0 = Math.max(a[0], o.minx), x1 = Math.min(a[1], o.maxx);
+    let it = null;
+    if (gx > 0.05 && gx < 1.8 && z1 - z0 > 2) it = colliders.add([a[1], 0, z0], [o.minx, Math.min(a[4], o.maxy), z1]);
+    else if (gz > 0.05 && gz < 1.8 && x1 - x0 > 2) it = colliders.add([x0, 0, a[3]], [x1, Math.min(a[4], o.maxy), o.minz]);
+    if (it) { it.slit = true; slits++; }
+  }
+
+  return { group, colliders, slits, roads, pois, offRoad, riverX, riverHW: RIVER_HW, lightsPoles, roadMat, shopMat, oqFaces, roofSpots, nightU,
            waterAt, shoreNear, groundY, update };
 }

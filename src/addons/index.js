@@ -5,12 +5,13 @@ export const ADDONS = [
   'perf',
   'achieve',     // "Thành tựu" achievements, ` toggles the list
   'boats',
-  'duo',
   'gfx',
   'metro',
   'help',
+  'tips',          // onboarding — 60s đầu, mỗi lần một gợi ý, bấm đúng phím là tắt
   'settings',
   'feed',
+  'feedui',      // Phây board: open (C), resize, like, comment
   'radio',
   'phone',
   'grab',
@@ -24,9 +25,7 @@ export const ADDONS = [
   'events',
   'festival',
   'mp',
-  'boats',
   'ambience',
-  'oqsound',
   'roofs',
   'dressing',
   'vehdetail',
@@ -43,5 +42,5 @@ export const ADDONS = [
   'hoso',        // hồ sơ anh Phong — violation ledger (localStorage)
   'phay',        // Phây post screen — mission-end captions + wall
   'story',       // story framework — Chapter 1 pilot (prison intro + 5 missions)
-  'devtools',   // ?dev=1 only: free-fly, teleport menu, super-speed, map-click TP, HUD
+  'story_ending',// finale — prison cell court + Phây-wall credits (Q1.md mục D)
 ];

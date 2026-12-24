@@ -28,7 +28,8 @@ export function create(ctx) {
   const police = ctx.police, player = ctx.player, city = ctx.city;
   if (!police || !player || !city) return null;
   const ps = player.state;
-  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // item 14 (2026-12-22): chase status lines are police-radio chatter — corner
+  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col, { corner: true }); };
   // Phây social feed (radio-phone addon): optional, guarded
   function feedPost(lines, vars, tag) {
     if (!(ctx.feed && ctx.feed.post)) return;
@@ -160,10 +161,14 @@ export function create(ctx) {
     pickT = 0;
     swapped = false;
     lastVeh = ps.onFoot ? null : ps.vehicle;
-    toast('Cảnh sát mất dấu — đang lùng sục khu vực', 'Out of sight — police are searching the area', '#9ad0ff');
+    searchT = 0;
+    if (everSeen) toast('Cảnh sát mất dấu — đang lùng sục khu vực', 'Out of sight — police are searching the area', '#9ad0ff');
+    else toast('Có người báo công an — họ đang đi tìm bạn', 'Someone called the police — they are looking for you', '#9ad0ff');
   }
-  let escapes = 0;
+  let escapes = 0, everSeen = false, searchT = 0;
+  const MIN_SEARCH = 12;                 // s: nobody gives up after two seconds
   function endWanted(escaped) {
+    everSeen = false;
     mode = 'none'; police.searchAt = null; unseenT = 0; radius = 0; desc = null;
     if (escaped) escapes++;
     if (escaped) { toast('THOÁT TRUY NÃ', 'You lost the police', '#8f8'); feedPost(FEED_ESCAPE, {}, 'wanted'); }
@@ -193,7 +198,7 @@ export function create(ctx) {
     const seen = !!(opts && opts.witnessed);
     if (n > 0 && !seen && !witnessed()) { stats.blocked++; return; }
     if (n > 0) { stats.passed++; report(ps.x, ps.z); }
-    return origAdd.call(this, n);
+    return origAdd.call(this, n, opts);   // forward opts (LOI #48: ped flag)
   };
 
   function inAlley(x, z) {
@@ -226,6 +231,7 @@ export function create(ctx) {
       const dtc = seenT; seenT = 0;
       const seen = api.forceSeen !== null ? !!api.forceSeen : policeSees(ps.x, ps.z);
       if (seen) {
+        everSeen = true;
         desc = curDesc();                  // police note what the suspect rides now
         if (mode === 'search') toast('Bị phát hiện!', 'Spotted — the chase is back on', '#ff5544');
         mode = 'chase'; unseenT = 0; lastX = ps.x; lastZ = ps.z;
@@ -236,6 +242,7 @@ export function create(ctx) {
       }
     }
     if (mode !== 'search') return;
+    searchT += h;
 
     // chasers sweep random points of the circle
     pickT -= h;
@@ -254,7 +261,8 @@ export function create(ctx) {
       if (!swapped && !witnessed()) {
         swapped = true;
         police.setHeat(Math.max(0, police.heat - 0.8));
-        toast('Đổi xe — cảnh sát mất dấu xe cũ', 'Switched rides unseen — police lose the description', '#9ad0ff');
+        if (veh) toast('Đổi xe — cảnh sát mất dấu xe cũ', 'Switched rides unseen — police lose the description', '#9ad0ff');
+        else toast('Bỏ xe đi bộ — cảnh sát mất dấu xe', 'Left the bike unseen — police lose the description', '#9ad0ff');
       }
     }
 
@@ -262,8 +270,10 @@ export function create(ctx) {
     if (alleyT <= 0) { alleyT = 0.5; alleyRes = inAlley(ps.x, ps.z); }
     const outside = Math.hypot(ps.x - lastX, ps.z - lastZ) > radius;
     const k = (alleyRes ? 3 : 1) * (outside ? 1.6 : 1);
-    const nh = police.heat - DECAY * k * h;
-    if (nh <= 0.02) { police.setHeat(0); ps.heat = 0; endWanted(true); return; }
+    let nh = police.heat - DECAY * k * h;
+    if (searchT < MIN_SEARCH) nh = Math.max(nh, 0.55);
+    // below half a point the HUD shows 0 stars: the hunt ends with the last star
+    if (nh <= 0.02 || (police.stars > 0 && nh < 0.5)) { police.setHeat(0); ps.heat = 0; endWanted(true); return; }
     police.setHeat(nh);
     ps.heat = nh;
   }

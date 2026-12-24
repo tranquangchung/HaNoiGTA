@@ -196,9 +196,10 @@ export function create(ctx) {
     const sign = makeLabel(512, 128);
     drawLabel(sign, d.vi, null, null, '#' + d.color.toString(16).padStart(6, '0'));
     const sm = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65),
-      new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true, side: THREE.DoubleSide }));
+      new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true }));
     sm.position.set(0, 2.75, 1.16);
     g.add(sm);
+    const back = sm.clone(); back.rotation.y = Math.PI; back.position.z -= 0.02; g.add(back);   // readable from behind
     // vendor (baked static pose: one draw call, no mixer)
     if (lib && lib.bake) {
       try {
@@ -312,7 +313,7 @@ export function create(ctx) {
   };
 
   // ---------------- HUD bits (buff icons, job / thief panel) ----------------
-  const ui = { tl: null, buffRow: null, job: null, mapCv: null, bigCv: null, ok: false };
+  const ui = { tl: null, buffRow: null, job: null, ok: false };
   function mountUI() {
     if (ui.ok) return;
     const tl = document.querySelector('#sh-root .sh-tl');
@@ -330,17 +331,10 @@ export function create(ctx) {
     tl.appendChild(ui.job);
     const mw = document.getElementById('sh-mapwrap');
     if (mw) {
-      ui.mapCv = document.createElement('canvas');
-      ui.mapCv.width = 360; ui.mapCv.height = 360;
-      ui.mapCv.style.cssText = 'position:absolute;left:5px;top:5px;width:180px;height:180px;pointer-events:none';
-      mw.appendChild(ui.mapCv);
     }
     const card = document.getElementById('sh-bigcard');
     if (card) {
       card.style.position = 'relative';
-      ui.bigCv = document.createElement('canvas');
-      ui.bigCv.style.cssText = 'position:absolute;pointer-events:none';
-      card.appendChild(ui.bigCv);
     }
     ui.ok = true;
   }
@@ -361,7 +355,7 @@ export function create(ctx) {
     }
     let j = '';
     if (job.on) {
-      j += '🥖 <b>BÁN BÁNH MÌ</b> · còn ' + job.stock + ' ổ · khách chờ ' + job.custs.length +
+      j += '<b>BÁN BÁNH MÌ</b> · còn ' + job.stock + ' ổ · khách chờ ' + job.custs.length +
         '<br><span style="opacity:.8">Hôm nay ' + fmtVND(S.today.earned) + ' (tip ' + fmtVND(S.today.tips) + ') · ' +
         S.today.served + ' ổ</span>';
       if (job.stock <= 0) j += '<br><span style="color:#ff9d5c">Hết bánh — về quầy Bánh mì 25 lấy thêm</span>';
@@ -369,7 +363,7 @@ export function create(ctx) {
     if (thief.on) {
       const pp = playerPos();
       const dist = Math.hypot(thief.x - pp.x, thief.z - pp.z);
-      j += (j ? '<br>' : '') + '<span style="color:#ff6b6b">🐕 <b>TRỘM CHÓ</b> · ' + Math.round(dist) + ' m · ' +
+      j += (j ? '<br>' : '') + '<span style="color:#ff6b6b"><b>TRỘM CHÓ</b> · ' + Math.round(dist) + ' m · ' +
         Math.max(0, Math.ceil(thief.timeLeft)) + 's</span>';
     }
     if (j !== jobHTML) {
@@ -852,7 +846,8 @@ export function create(ctx) {
       thief.checkT -= h;
       if (thief.checkT <= 0) {
         thief.checkT = TUNE.thiefCheckEvery;
-        const busy = (ctx.race && ctx.race.state && ctx.race.state.phase !== 'idle') || (st && st.dead);
+        const busy = (ctx.race && ctx.race.state && ctx.race.state.phase !== 'idle') || (st && st.dead)
+          || !!(ctx.story && ctx.story.isActive && ctx.story.isActive());   // no chase in the middle of a story mission
         if (night && !busy && thief.gap <= 0 && Math.random() < TUNE.thiefChance) {
           if (spawnThief()) thief.gap = TUNE.thiefGap;
         }
@@ -902,11 +897,8 @@ export function create(ctx) {
   }
 
   // ---------------- maps (minimap + big map overlays) ----------------
-  function drawDots(cv, S2, view, cx, cz, big) {
-    const g = cv.getContext('2d');
-    g.clearRect(0, 0, cv.width, cv.height);
-    const c = S2 / 2, sc = S2 / (view * 2);
-    const W2M = (x, z) => [c + (x - cx) * sc, c + (z - cz) * sc];
+  // one layer of the shared map, so the dots turn and shift with it
+  function drawDots(g, W2M, S2, big) {
     const r = big ? S2 / 150 : 7;
     const hr = clockH();
     g.font = '700 ' + Math.round(big ? S2 / 60 : 18) + 'px system-ui';
@@ -937,27 +929,7 @@ export function create(ctx) {
       g.fill(); g.stroke();
     }
   }
-  let mapT = 0;
-  function drawMaps(dt) {
-    mapT += dt;
-    if (mapT < 0.1) return;
-    mapT = 0;
-    if (!ui.ok) return;
-    const st = ps();
-    if (!st) return;
-    if (ui.mapCv) drawDots(ui.mapCv, 360, 250, st.x, st.z, false);
-    if (ui.bigCv) {
-      const open = ctx.hud && ctx.hud.bigMapOpen;
-      ui.bigCv.style.display = open ? 'block' : 'none';
-      const bc = document.getElementById('sh-bigcanvas');
-      if (open && bc) {
-        ui.bigCv.style.left = bc.offsetLeft + 'px'; ui.bigCv.style.top = bc.offsetTop + 'px';
-        ui.bigCv.style.width = bc.offsetWidth + 'px'; ui.bigCv.style.height = bc.offsetHeight + 'px';
-        if (ui.bigCv.width !== bc.width || ui.bigCv.height !== bc.height) { ui.bigCv.width = bc.width; ui.bigCv.height = bc.height; }
-        drawDots(ui.bigCv, bc.width, 900, st.x, st.z, true);
-      }
-    }
-  }
+  if (ctx.hud && ctx.hud.addMapLayer) ctx.hud.addMapLayer(drawDots);
 
   // ---------------- per-frame visuals ----------------
   let visT = 0, prevDayT = ctx.state.dayT;
@@ -1065,7 +1037,6 @@ export function create(ctx) {
       }
       visT += dt;
       if (visT > 0.25) { visT = 0; updateVisuals(); refreshUI(); }
-      drawMaps(dt);
       const st = ps();
       // cart / delivery box follows the player
       if (job.on && job.cart && st) {

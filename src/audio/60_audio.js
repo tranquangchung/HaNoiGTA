@@ -90,17 +90,21 @@ export function createAudio() {
       const nzG = mkGain(0.16, g);
       osc.connect(oscG); sub.connect(subG); nz.connect(nf); nf.connect(nzG);
       osc.start(); sub.start(); nz.start();
-      eng = { g, osc, oscG, sub, subG, nz, nf, nzG };
+      eng = { off: false, at: undefined, g, osc, oscG, sub, subG, nz, nf, nzG };
     }
     if (type !== engType) {
-      engType = type;
+      engType = type; eng.off = false; eng.at = undefined;
       eng.osc.type = P.wave;
       eng.nf.frequency.setTargetAtTime(P.nf, now(), 0.1);
       eng.nf.Q.setTargetAtTime(P.q, now(), 0.1);
     }
+    // called every physics step; the ramps below last 50-80 ms, so 25 updates a
+    // second sound the same and spare the audio thread hundreds of events
+    const t = now();
+    if (eng.at !== undefined && t - eng.at < 0.04 && t >= eng.at) return;
+    eng.at = t;
     const sp = clamp01(Math.abs(speed) / P.v);
     const th = clamp01(throttle || 0);
-    const t = now();
     const f = P.f0 * (1 + sp * 2.4) + th * 10 + Math.sin(t * 31) * 1.2;
     eng.osc.frequency.setTargetAtTime(f, t, 0.05);
     eng.sub.frequency.setTargetAtTime(f * P.sub, t, 0.05);
@@ -112,7 +116,8 @@ export function createAudio() {
   const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
   function stopEngine() {
-    if (!eng) return;
+    if (!eng || eng.off) return;
+    eng.off = true; eng.at = undefined;
     eng.g.gain.setTargetAtTime(0, now(), 0.12);
     engType = null;
   }
@@ -455,8 +460,23 @@ export function createAudio() {
     applyVolumes();
   }
 
+  // GOPY E (#58): arrest siren — two-tone square-wave wail in alternating
+  // pairs (720/520 Hz), ducking the mix so it cuts through. volMul lets the
+  // caller sit it under a busier mix; muted audio stays silent.
+  function siren(volMul) {
+    if (!ac || _muted) return;
+    const vm = volMul == null ? 1 : volMul;
+    const t0 = ac.currentTime + 0.01;
+    duck(0.55, 1.5);
+    for (let i = 0; i < 5; i++) {
+      const tp = t0 + i * 0.34;
+      beep(tp, 720, 0.16, 0.11 * vm, 'square');
+      beep(tp + 0.17, 520, 0.16, 0.10 * vm, 'square');
+    }
+  }
+
   return {
-    start, engine, stopEngine, horn, honk, bell, ambience, music, setMuted, impact, setVolume,
+    start, engine, stopEngine, horn, honk, bell, ambience, music, setMuted, impact, setVolume, siren,
     get volumes() { return { ...vol }; },
     get muted() { return _muted; },
     get running() { return started; },

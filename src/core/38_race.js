@@ -18,7 +18,7 @@ const RIVAL_NAMES = ['Hùng', 'Lan', 'Tú'];
 const RIVAL_COLORS = [0x1565c0, 0xf9a825, 0x6a1b9a];
 const RIVAL_SPEED = 13;     // base target m/s
 const TURN_MAX = 2.4;       // max heading change rad/s
-const PRIZES = [500000, 200000, 80000, 0];
+const PRIZES = [70000, 40000, 20000, 0];   // below a story mission
 const DONE_HOLD = 15;       // s after finish before auto-cancel
 const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
 
@@ -27,9 +27,9 @@ export function createRace(ctx) {
   const city = ctx.city || {};
   const rng = mulberry32(38038);
 
-  function groundY(x, z, y0) {
+  function groundY(x, z) {
     try {
-      return (city && typeof city.groundY === 'function') ? city.groundY(x, z, y0) : 0; // DR13: forwards y (y-gate)
+      return (city && typeof city.groundY === 'function') ? city.groundY(x, z) : 0;
     } catch (e) { return 0; }
   }
   const pState = () => (ctx.player && ctx.player.state) ? ctx.player.state : null;
@@ -295,7 +295,7 @@ export function createRace(ctx) {
       r.z += Math.cos(r.heading) * r.speed * dt;
       if (hitCp(r)) r.lap++;                     // ghosts: no collisions
       if (!r.g) continue;
-      r.y = groundY(r.x, r.z, r.y); // DR13: y-gate passes ghost height
+      r.y = groundY(r.x, r.z);
       r.g.position.set(r.x, r.y, r.z);
       r.g.rotation.y = r.heading;
       const spin = (r.speed / 0.33) * dt;        // wheel radius, like the fleet

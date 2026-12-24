@@ -1,0 +1,96 @@
+// Q2 real-play policies — ch8: m36 live (talk only), m37 đi giải quyết (stern ride),
+// m38 nhận việc Đại ca (talk only), m39 mang chó đi chơi (dog flee), m40 rải đinh (nails).
+// All ch8 choice dialogs are SHUFFLED at runtime → picks match by keyword, never index,
+// and every pick is clamped to dlg.ch.length-1 (a 2-choice dialog + index 2 = UILOOP).
+// Good/Bad intent: good picks keep viewers up / tension down / outrun the villagers;
+// bad picks drain viewers / spike tension / brake into the sandals → required fails.
+(() => {
+  const P = window.PILOT, pol = P.policy;
+  const mounted = () => { const s = GH.player.state; if (s.vehicle && !s.onFoot) return true; P.mount(); return false; };
+  const riding = () => { const s = GH.player.state; return !!(s.vehicle && !s.onFoot); };
+  const pickIdx = (dlg, re) => { const ch = (dlg && dlg.ch) || []; let i = ch.findIndex((t) => re.test(t)); return Math.max(0, Math.min(i < 0 ? 0 : i, ch.length - 1)); };
+  const firstPick = (dlg) => Math.min(0, ((dlg && dlg.ch) || []).length - 1);
+
+  pol.ch8_live = (c, o) => {
+    o.pick = (dlg) => o.bad
+      ? pickIdx(dlg, /có duyên|nước lã|chuyển trước|che đầu|kết thúc tại đây/)
+      : pickIdx(dlg, /collab|ngay live|niềm tin|đối chứng|tập sau/);
+    // no driving: viewers only drain while events fire on their own timer
+  };
+
+  pol.ch8_stern = (c, o) => {
+    o.pick = (dlg) => o.bad
+      ? pickIdx(dlg, /Cười toe toét|Rú ga vọt|Vượt ẩu/)
+      : pickIdx(dlg, /Giơ tay chào|Giảm đúng tốc độ|Dừng đúng đèn/);
+    if (!mounted()) return;
+    const b = P.beacons();
+    // good: under safeSpd 11 → tension decays; bad: 28 → tension hits 1 in ~8 s → fail
+    if (b.length) P.drive(b[0], o.bad ? 28 : 10, -1);
+  };
+
+  pol.ch8_deal = (c, o) => {
+    o.pick = (dlg) => o.bad ? pickIdx(dlg, /Từ chối/) : pickIdx(dlg, /Nhận việc/);
+    // talk only; declining re-asks up to maxDecline then fails
+  };
+
+  pol.ch8_dog = (c, o) => {
+    o.pick = (dlg) => o.bad ? pickIdx(dlg, /Phanh gấp/) : pickIdx(dlg, /Rú ga|Bóp còi/);
+    const s = c.st;
+    if (s.phase === 'meet') return; // choiceless talk — uiTick presses Enter
+    if (!mounted()) return;
+    // LOI #67: while the pup is unseated in flee phase tickDog freezes the
+    // chase (dGoal/villagers/completion) and its re-board gate needs the
+    // rider within 13 m of the dog -- but the gate beacon points at the
+    // village exit ~170 m away. The pup only boards at startFlee if the bike
+    // stays within 7 m of the boarding point and under 4 m/s while it walks
+    // up (1.5 m/s, 6 s budget); riding off makes it give up, walk home and
+    // stick the mission (the beacon keeps pointing away from it). So chase
+    // the pup itself and hold beside it until it climbs on, then ride for
+    // the beacon. Headless: st.h is null (static prop dog) -> beacon branch.
+    if (s.phase === 'flee' && s.h && !s.h.gone && s.h.st !== 'seat') {
+      const d = s.h.grp.position;
+      P.drive({ x: d.x, z: d.z }, 8, 2);
+      return;
+    }
+    const b = P.beacons();
+    // good: 16 outruns the villagers (7.7–9.2 m/s); bad: 6 gets caught every cycle → 3 misses → fail
+    if (b.length) P.drive(b[0], o.bad ? 6 : 16, -1);
+  };
+
+  pol.ch8_nails = (c, o) => {
+    o.pick = firstPick;
+    const s = c.st;
+    if (s.phase === 'walk') {
+      if (riding()) { P.tapE(); return; } // dismount, then walk to the shop on foot
+      const b = P.beacons();
+      if (b.length) P.drive(b[0], 3, 2);
+      return;
+    }
+    if (!mounted()) return;
+    const b = P.beacons();
+    if (b.length) P.drive(b[0], 12, 2); // scatter + leave phases: ride to each gold beacon
+  };
+
+  // LOI#17: policy/ch9.js is injected AFTER this file and wraps PILOT.uiTick as
+  // `(pick) => _uiTick(window.PICK || pick)`, and window.PICK returns 0 for any
+  // mission state without st.optsNow (a ch2/ch10-only field). Every ch8 dialog
+  // pick was therefore forced to option 1 — ch8m36 live won only when the
+  // shuffle happened to put the good line first (R2 FAILED 3/3; R3 flaky).
+  // Defend by wrapping uiTick HERE, one layer below ch9's wrapper, so this still
+  // sees every call: for ch8 missions with an open choice dialog, hand the
+  // original uiTick the policy's own o.pick (keyword-matched, shuffle-proof)
+  // instead of the hijacked argument. Non-ch8 missions pass through untouched;
+  // with no ch9.js loaded this is a no-op (o.pick already reaches uiTick).
+  const _ui8 = P.uiTick;
+  P.uiTick = (pick) => {
+    try {
+      const c = window.__cur && window.__cur();
+      const O = window.O;
+      if (c && c.def && /^ch8_/.test(String(c.def.type || '')) && O && typeof O.pick === 'function') {
+        const u = P.ui();
+        if (u && u.dlg && u.dlg.ch && u.dlg.ch.length) return _ui8.call(P, O.pick);
+      }
+    } catch (e) { /* fall through to the passed-in pick */ }
+    return _ui8.call(P, pick);
+  };
+})();

@@ -6,11 +6,13 @@
 //  - UAL clips retargeted by bone-name map (fingers/toes/root tracks dropped);
 //  - baked-pose impostors (InstancedMesh) for far humans, skinned clones for
 //    the ~40 nearest (see CharRenderer below).
-// Assets: assets/characters/** — CC0 1.0, see assets/CREDITS.md.
+// Assets: assets/characters/** — CC0 1.0, see assets/CREDITS.md. The game loads
+// the stripped copies in assets/lite/characters (tools/release/lite_assets.py).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skelClone } from 'three/addons/utils/SkeletonUtils.js';
 import * as BGU from 'three/addons/utils/BufferGeometryUtils.js';
+import { decimate, decimateSkinned } from './39_trim.js';
 
 const MEN = ['Casual', 'Casual2', 'Farmer', 'Punk', 'Suit', 'Worker'];
 const WOMEN = ['Casual', 'Formal', 'Worker'];
@@ -63,7 +65,7 @@ export const HELMET_COLORS = [0xC0392B, 0x1565C0, 0x212121, 0xECEFF1, 0xF9A825, 
 export const CONE_COLOR = 0xC9A227;       // nón lá straw
 const KEEP_WHITE = 0xF5F5F5;
 
-let _lib = null;
+let _lib = null, libUid = 0;
 export function setLib(l) { _lib = l; }
 export function getLib() { return _lib; }
 
@@ -188,6 +190,13 @@ function retargetSwing(THREE, ualScene, ourScene, srcClip, revMap) {
       else w.copy(o.quaternion);
     }
   }
+  // The idle clip is a wide fighting stance that reads as a frozen stride: draw
+  // the legs most of the way back to the straight rest pose.
+  if (srcClip.name === 'Idle_Loop') for (const o of outNodes) {
+    if (!/^(UpperLeg|LowerLeg|Foot)/.test(o.name)) continue;
+    const arr = outVals.get(o);
+    for (let i = 0; i < arr.length; i += 4) qt.fromArray(arr, i).slerp(o.quaternion, 0.8).toArray(arr, i);
+  }
   const tracks = [];
   for (const o of outNodes) {
     tracks.push(new THREE.QuaternionKeyframeTrack(
@@ -220,8 +229,31 @@ function colorOf(role, palette) {
 // unused attributes, and tag each primitive with a clothing role + vertex
 // colors painted from its flat material color. Recolor happens per instance
 // in spawnChar (clone geometry + repaint).
+// LOI #39(a): fetch có retry + timeout mỗi attempt (GLB blocking lúc boot,
+// 1 file 522 không được sập luôn loadCharLib).
+// LOI #46: 20 s quá ngắn — wrapper 01_net tự cần tới 4 attempt × 6 s ≈ 24.6 s
+// và lệnh fetch .bin của UAL chỉ được phát sau khi main thread dừng chặn vì
+// parse 9 GLB template (đo được: trễ 7-15 s lúc máy bận) ⇒ timer 20 s giết
+// wrapper giữa chừng retry. Nâng lên 30 s cho wrapper chạy hết lượt của nó.
+function retryLoad(fn, tag) {
+  return (async () => {
+    var last;
+    for (var i = 0; i < 4; i++) {
+      try {
+        return await Promise.race([fn(), new Promise((_, rej) =>
+          setTimeout(() => rej(new Error('timeout 30s ' + tag)), 30000))]);
+      } catch (e) {
+        last = e;
+        if (i < 3) { console.warn('[chars] load fail, retry', i + 1, '-:', tag, '-', e && e.message);
+          await new Promise((r) => setTimeout(r, 300 * Math.pow(3, i))); }
+      }
+    }
+    throw last;
+  })();
+}
+
 async function loadTemplate(THREE, loader, base, fam, name, material) {
-  const gltf = await loader.loadAsync(`${base}${fam}/${name}.glb`);
+  const gltf = await retryLoad(() => loader.loadAsync(`${base}${fam}/${name}.glb`), fam + '/' + name);
   const scene = gltf.scene;
   const meshes = [];
   scene.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); });
@@ -230,6 +262,8 @@ async function loadTemplate(THREE, loader, base, fam, name, material) {
   const col = new THREE.Color();
   for (const sm of meshes) {
     const g = sm.geometry;
+    // the stripped files carry normals as 4 signed bytes
+    if (g.attributes._normal8) { g.setAttribute('normal', g.attributes._normal8); g.deleteAttribute('_normal8'); }
     for (const k of Object.keys(g.attributes))
       if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k))
         g.deleteAttribute(k);
@@ -246,13 +280,20 @@ async function loadTemplate(THREE, loader, base, fam, name, material) {
   const merged = mergeParts(meshes, parts, material);
   scene.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(scene);
-  return { name, fam, scene, parts, merged, height: bb.max.y - bb.min.y };
+  let full = null, unit = 1;
+  if (merged) {
+    scene.traverse((o) => { if (o.isSkinnedMesh) full = o.geometry; });
+    full.computeBoundingBox();
+    const s = full.boundingBox.getSize(new THREE.Vector3());
+    unit = Math.max(s.x, s.y, s.z) / 1.75;          // geometry units per metre
+  }
+  return { name, fam, scene, parts, merged, full, unit, height: bb.max.y - bb.min.y };
 }
 
-export async function loadCharLib(THREE, base = 'assets/characters/') {
+export async function loadCharLib(THREE, base = 'assets/lite/characters/') {
   const loader = new GLTFLoader();
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const ualP = loader.loadAsync(`${base}ual/AnimationLibrary_Godot_Standard.gltf`);
+  const ualP = retryLoad(() => loader.loadAsync(`${base}anims.glb`), 'ual');
   const tplPs = [];
   for (const n of MEN) tplPs.push(loadTemplate(THREE, loader, base, 'men', n, material));
   for (const n of WOMEN) tplPs.push(loadTemplate(THREE, loader, base, 'women', n, material));
@@ -271,7 +312,7 @@ export async function loadCharLib(THREE, base = 'assets/characters/') {
       if (rc) clips[c.name] = rc;
     }
   }  const lib = {
-    THREE, base, material, templates: tpls, clips,
+    uid: ++libUid, THREE, base, material, templates: tpls, clips,
     count: tpls.length,
   };
   lib.spawn = (tplIdx, opts) => spawnChar(lib, tplIdx, opts);
@@ -311,12 +352,26 @@ function mergeParts(meshes, parts, material) {
   if (meshes.length < 2) return false;
   const m0 = meshes[0], bones = m0.skeleton && m0.skeleton.bones;
   if (!bones) return false;
+  // The exporter gives every body part its own parent node and its own skin, so
+  // "same parent / same bone order" never held and every rig stayed at ~10
+  // draws. Attached skinning cancels the mesh node transform, so what must match is, per bone, the inverse
+  // bind matrix; a different bone order is only an index remap.
+  const eq = (a, b) => { for (let i = 0; i < 16; i++) if (Math.abs(a.elements[i] - b.elements[i]) > 2e-3) return false; return true; };
+  const slotOf = new Map(bones.map((b, i) => [b, i]));
+  const inv0 = m0.skeleton.boneInverses, remaps = [];
   for (const m of meshes) {
-    if (!m.skeleton || m.skeleton.bones.length !== bones.length || m.parent !== m0.parent) return false;
-    for (let i = 0; i < bones.length; i++) if (m.skeleton.bones[i] !== bones[i]) return false;
-    if (!m.bindMatrix.equals(m0.bindMatrix) || !m.matrix.equals(m0.matrix)) return false;
+    if (!m.skeleton || !eq(m.bindMatrix, m0.bindMatrix)) return false;
     if (!!m.geometry.index !== !!m0.geometry.index) return false;
+    const map = m.skeleton.bones.map((b) => slotOf.get(b));
+    for (let i = 0; i < map.length; i++)
+      if (map[i] === undefined || !eq(m.skeleton.boneInverses[i], inv0[map[i]])) return false;
+    remaps.push(map.every((v, i) => v === i) ? null : map);
   }
+  meshes.forEach((m, k) => {
+    const map = remaps[k], a = m.geometry.attributes.skinIndex;
+    if (!map) return;
+    for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) a.setComponent(i, c, map[a.getComponent(i, c)] || 0);
+  });
   const geo = BGU.mergeGeometries(meshes.map((m) => m.geometry), false);
   if (!geo) return false;
   let start = 0;
@@ -395,16 +450,33 @@ function spawnChar(lib, tplIdx, opts) {
   const palette = opts.palette || lib.randomColors(Math.random);
   const inst = skelClone(tpl.scene);
   let pi = 0, sm = null;
+  // per-character buffers for the full (0) and the distant (1) body, painted
+  // with this character's colours the first time that level is shown
+  const lodGeo = [null, null];
+  function paintedGeo(lod) {
+    if (lodGeo[lod]) return lodGeo[lod];
+    if (lod && !tpl.low) tpl.low = decimateSkinned(tpl.full, tpl.parts, tpl.unit * 0.042);
+    const src = lod ? tpl.low : { geo: tpl.full, parts: tpl.parts };
+    // positions, normals and weights are shared; only the colours are private
+    const geo = new THREE.BufferGeometry();
+    for (const k of Object.keys(src.geo.attributes)) geo.setAttribute(k, k === 'color' ? src.geo.attributes[k].clone() : src.geo.attributes[k]);
+    if (src.geo.index) geo.setIndex(src.geo.index);
+    for (const q of src.parts) {
+      const hx = colorOf(q.role, palette);
+      if (hx !== null && geo.attributes.color) paintRange(geo.attributes.color, hx, q.start, q.count);
+    }
+    return (lodGeo[lod] = geo);
+  }
   inst.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     if (!sm) sm = o;
-    const geo = o.geometry.clone();               // per-character buffers
     if (tpl.merged) {                             // one mesh, per-part vertex ranges
-      for (const q of tpl.parts) {
-        const hx = colorOf(q.role, palette);
-        if (hx !== null && geo.attributes.color) paintRange(geo.attributes.color, hx, q.start, q.count);
-      }
-    } else {
+      o.geometry = paintedGeo(opts.lod ? 1 : 0);
+      o.castShadow = opts.shadow !== false;
+      return;
+    }
+    const geo = o.geometry.clone();               // per-character buffers
+    {
       const p = tpl.parts[pi++] || { role: 'keep' };
       const hex = colorOf(p.role, palette);
       if (hex !== null) paintGeo(geo, hex);
@@ -458,19 +530,23 @@ function spawnChar(lib, tplIdx, opts) {
   };
   char.setSpeed = function (speed) { char.speed = speed || 0; applyRate(); };
   char.update = function (dt) { mixer.update(dt); };
+  // distance detail (39_trim.js / CharRenderer): 0 = full body, 1 = low polygon
+  char.lod = tpl.merged && opts.lod ? 1 : 0;
+  char.setLod = function (lod) {
+    if (!tpl.merged || lod === char.lod) return;
+    char.lod = lod; sm.geometry = paintedGeo(lod);
+  };
+  char.cast = true;
+  const casters = [];
+  inst.traverse((o) => { if (o.isMesh && o.castShadow) casters.push(o); });
+  char.setCast = function (on) {
+    if (on === char.cast) return;
+    char.cast = on; for (const o of casters) o.castShadow = on;
+  };
+  inst.userData.char = char;
   char.dispose = function () {
-    // skelClone gives EVERY SkinnedMesh its OWN skeleton, and each skeleton
-    // uploads one bone DataTexture on first render (Skeleton.computeBoneTexture,
-    // three r170) — a GPU texture entry that only Skeleton.dispose() frees.
-    // Without this, every spawn/despawn cycle (events, nails, biahoi, dogthief,
-    // life, grab, ...) leaks one texture per skinned mesh, forever.
-    const skels = new Set();
-    inst.traverse((o) => {
-      if (!o.isSkinnedMesh) return;
-      if (o.skeleton) skels.add(o.skeleton);
-      o.geometry.dispose();
-    });
-    for (const s of skels) s.dispose();
+    for (const g of lodGeo) if (g) g.dispose();
+    inst.traverse((o) => { if (o.isSkinnedMesh) o.geometry.dispose(); });
   };
   if (opts.pose) char.setPose(opts.pose, 0);
   else char.setPose('stand', 0);
@@ -547,13 +623,13 @@ function bakePose(lib, tplIdx, pose, hat) {
     const src = o.geometry;
     const pos = src.attributes.position;
     const sia = src.attributes.skinIndex.array;
-    const swa = src.attributes.skinWeight.array;
+    const sw = src.attributes.skinWeight;       // may be normalized bytes
     const out = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
       p4.set(pos.getX(i), pos.getY(i), pos.getZ(i), 1);
       acc.set(0, 0, 0, 0);
       for (let k = 0; k < 4; k++) {
-        const w = swa[i * 4 + k];
+        const w = sw.getComponent(i, k);
         if (w <= 0) continue;
         acc.add(_bv4.copy(p4).applyMatrix4(mats[sia[i * 4 + k]]).multiplyScalar(w));
       }
@@ -603,75 +679,88 @@ function bakePose(lib, tplIdx, pose, hat) {
   return outGeo;
 }
 
-// ---- distance renderer: ≤maxNear skinned clones, rest = impostor instances --
-const CAP = 40;                     // impostor instances per combo mesh
+// ---- distance renderer: ≤maxNear skinned clones, rest = baked impostors ------
 // Impostors beyond this distance are not drawn at all: a 1.7 m figure is a
-// pixel or two there and mostly lost in the fog, but it still cost a full
-// baked character (~3-4k triangles) in the main pass, the shadow pass and AO.
+// pixel or two there and mostly lost in the fog.
 const FAR = 240, FAR2 = FAR * FAR;
+// Skinned rigs past RIG_SH stop casting (a few shadow texels); hysteresis on
+// the way back so pacing walkers do not flicker the flag.
+const RIG_SH = 45, RIG_SH2 = RIG_SH * RIG_SH;
+// Low-polygon rig past this distance (4 cm features = 2 px there).
+const RIG_LOD = 14, RIG_LOD2 = RIG_LOD * RIG_LOD;
+// Impostor detail: grid size of the vertex clustering per level, and where the
+// coarser level takes over.
+const IMP_CELL = [0.045, 0.085], IMP_LOD2 = 55 * 55;
+
+const _impCache = new Map();
+function impostorGeo(lib, e, lod) {
+  const key = lib.uid + '|' + e.tpl + '|' + e.pose + '|' + (e.hat || 0) + '|' + lod;
+  let g = _impCache.get(key);
+  if (!g) _impCache.set(key, g = decimate(bakePose(lib, e.tpl, e.pose, e.hat), IMP_CELL[lod]));
+  return g;
+}
 
 function CharRenderer(lib, parent) {
   const THREE = lib.THREE;
   const entries = [];
-  const combos = new Map();
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(),
     _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
-  let selTimer = 0;
+  let selTimer = 0, tick = 0;
 
-  function comboKey(e) { return e.tpl + '|' + e.pose + '|' + (e.hat || 0); }
-
-  // Slots are kept dense: mesh.count == number of live instances, so empty
-  // capacity is never drawn (it used to draw all CAP instances, scaled to 0).
-  function ensureSlot(e) {
-    const key = comboKey(e);
-    if (e.slot) {
-      if (e.slot[0].userData.key === key) return;
-      releaseSlot(e);                // pose/hat changed: move to the right bake
+  // Impostors live in TWO BatchedMeshes (one per detail level): every baked
+  // figure is a geometry in it, every distant person an instance. One draw call
+  // instead of one per (template, pose, hat), culled per person against the
+  // camera and the sun box. Only the nearer level casts shadows, like the rigs.
+  const batches = [null, null];
+  const geoIds = new Map();
+  function geoId(e, lod) {
+    const key = e.tpl + '|' + e.pose + '|' + (e.hat || 0) + '|' + lod;
+    let id = geoIds.get(key);
+    if (id !== undefined) return id;
+    const g = impostorGeo(lib, e, lod), n = g.attributes.position.count;
+    let batch = batches[lod];
+    if (!batch) {
+      batch = batches[lod] = new THREE.BatchedMesh(64, 65536, 0, new THREE.MeshLambertMaterial({ vertexColors: true }));
+      batch.name = 'crowd_far' + lod; batch.frustumCulled = false; batch.sortObjects = false;
+      batch.castShadow = lod === 0; batch.receiveShadow = false;
+      parent.add(batch);
     }
-    let c = combos.get(key);
-    if (!c) { c = { meshes: [] }; combos.set(key, c); }
-    let mesh = null;
-    for (const m of c.meshes) if (m.userData.owners.length < CAP) { mesh = m; break; }
-    if (!mesh) {
-      mesh = new THREE.InstancedMesh(bakePose(lib, e.tpl, e.pose, e.hat), lib.material, CAP);
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.frustumCulled = false;
-      mesh.castShadow = true;
-      mesh.count = 0;
-      mesh.visible = false;   // perf/drawcalls: an empty batch still costs a draw per pass
-      mesh.userData.owners = [];
-      mesh.userData.key = key;
-      parent.add(mesh);
-      c.meshes.push(mesh);
-    }
-    const owners = mesh.userData.owners;
-    e.slot = [mesh, owners.length];
-    owners.push(e);
-    mesh.count = owners.length;
-    mesh.visible = mesh.count > 0;
+    if (batch.unusedVertexCount < n) batch.setGeometrySize(batch._maxVertexCount * 2 + n, 0);
+    id = batch.addGeometry(g);
+    geoIds.set(key, id);
+    return id;
   }
-
-  function releaseSlot(e) {
-    if (!e.slot) return;
-    const [mesh, idx] = e.slot;
-    const owners = mesh.userData.owners;
-    const last = owners.pop();
-    if (last !== e) {                // move the last instance into the hole
-      owners[idx] = last;
-      last.slot[1] = idx;
-      mesh.getMatrixAt(owners.length, _m4);
-      mesh.setMatrixAt(idx, _m4);
+  function showImpostor(e) {
+    const lod = e.d2 > IMP_LOD2 * (e.lod === 1 ? 0.8 : 1) ? 1 : 0;
+    if (e.slot !== null && e.lod !== lod) { batches[e.lod].deleteInstance(e.slot); e.slot = null; }
+    if (e.slot === null || e.kPose !== e.pose || e.kHat !== e.hat) {
+      const id = geoId(e, lod), batch = batches[lod];
+      if (e.slot === null) {
+        if (batch.instanceCount >= batch.maxInstanceCount) batch.setInstanceCount(batch.maxInstanceCount * 2);
+        e.slot = batch.addInstance(id); e.mx = NaN; e.shown = true;
+      } else batch.setGeometryIdAt(e.slot, id);
+      e.lod = lod; e.kPose = e.pose; e.kHat = e.hat;
     }
-    mesh.count = owners.length;
-    mesh.visible = mesh.count > 0;
-    mesh.instanceMatrix.needsUpdate = true;
-    e.slot = null;
+    const batch = batches[lod];
+    if (!e.shown) { batch.setVisibleAt(e.slot, true); e.shown = true; }
+    if (e.mx === e.x && e.my === e.y && e.mz === e.z && e.mh === e.heading) return;
+    e.mx = e.x; e.my = e.y; e.mz = e.z; e.mh = e.heading;
+    _e.set(0, e.heading, 0);
+    _q.setFromEuler(_e);
+    _m4.compose(_v.set(e.x, e.y, e.z), _q, _s.setScalar(e.scale));
+    batch.setMatrixAt(e.slot, _m4);
   }
+  function hideImpostor(e) { if (e.shown) { batches[e.lod].setVisibleAt(e.slot, false); e.shown = false; } }
 
+  // Q4 item 7: hoisted comparator + in-place sort — select() ran every 0.2 s
+  // and the old slice().sort(closure) allocated a full array copy + a new
+  // closure each time. Nothing outside CharRenderer reads `entries` order
+  // (all loops are order-independent; walkers hold direct entry refs).
+  const byD2 = (a, b) => a.d2 - b.d2;
   function select(maxNear) {
-    const order = entries.slice().sort((a, b) => a.d2 - b.d2);
-    if (!order.length) return;
-    const thresh = order[Math.min(maxNear, order.length) - 1].d2;
+    entries.sort(byD2);
+    if (!entries.length) return;
+    const thresh = entries[Math.min(maxNear, entries.length) - 1].d2;
     let nearCount = 0;
     for (const e of entries) {
       // full skinned rigs only within FAR: the "nearest 40" may be 700 m away
@@ -699,8 +788,11 @@ function CharRenderer(lib, parent) {
       if (speed !== undefined) e.speed = speed;
     },
     setPose(e, pose) { if (e.pose !== pose) e.pose = pose; },
-    update(dt, camX, camZ, maxNear) {
+    // cam (optional): people behind it are animated at a third of the rate
+    update(dt, camX, camZ, maxNear, cam) {
       maxNear = maxNear || 40;
+      tick++;
+      const ce = cam ? cam.matrixWorld.elements : null;
       for (const e of entries) {
         const dx = e.x - camX, dz = e.z - camZ;
         e.d2 = dx * dx + dz * dz;
@@ -714,7 +806,9 @@ function CharRenderer(lib, parent) {
               palette: e.palette,
               hat: e.hat === 1 ? 'cone' : e.hat === 2 ? 'helmet' : null,
               hatColor: e.hatColor, mask: e.mask, scale: e.scale, pose: e.pose,
+              lod: e.d2 > RIG_LOD2,
             });
+            e.char.managed = true;
             parent.add(e.char.group);
           } else if (e.char.group.parent !== parent) {
             parent.add(e.char.group);
@@ -724,39 +818,28 @@ function CharRenderer(lib, parent) {
           e.char.group.rotation.y = e.heading;
           if (e.char.pose !== e.pose) e.char.setPose(e.pose, 0.3);
           e.char.setSpeed(e.speed);
-          e.char.update(dt);
-          releaseSlot(e);
+          e.lag = (e.lag || 0) + dt;
+          // behind the camera and not next to it: every third step is enough
+          const back = ce !== null && e.d2 > 36 && (e.x - camX) * ce[8] + (e.z - camZ) * ce[10] > 2;
+          const run = !back || (tick + e.char.tplIdx) % 3 === 0;
+          if (run) { e.char.update(e.lag); e.lag = 0; }
+          if (e.d2 > RIG_LOD2 * (e.char.lod ? 1 : 1.3)) e.char.setLod(1);
+          else if (e.d2 < RIG_LOD2) e.char.setLod(0);
+          const wasCast = e.shCast !== false;
+          const cast = e.d2 <= RIG_SH2 * (wasCast ? 1.44 : 1.0);
+          if (cast !== wasCast) { e.shCast = cast; e.char.setCast(cast); }
+          hideImpostor(e);
         } else {
-          if (e.char) {
-            // `was` guards the traverse below: this else-branch runs EVERY frame
-            // for every far entry, but the skeleton sweep must run only on the
-            // frame the char actually leaves the scene.
-            const was = e.char.group.parent === parent;
-            e.char.group.visible = false; parent.remove(e.char.group);
-            // far chars keep geometry/mixer for reuse, but their skeleton bone
-            // textures are freed here: otherwise every crowd entry that ever
-            // comes within FAR leaves one GPU texture per skinned mesh behind
-            // (bounded by total entries, still ~hundreds). Re-entry recomputes
-            // the bone texture on the next rendered frame automatically.
-            if (was) e.char.group.traverse((o) => { if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose(); });
-          }
-          if (e.d2 > FAR2) { releaseSlot(e); continue; }
-          ensureSlot(e);
-          _e.set(0, e.heading, 0);
-          _q.setFromEuler(_e);
-          _v.set(e.x, e.y, e.z);
-          _s.setScalar(e.scale);
-          _m4.compose(_v, _q, _s);
-          e.slot[0].setMatrixAt(e.slot[1], _m4);
+          if (e.char) { e.char.group.visible = false; parent.remove(e.char.group); }
+          if (e.d2 > FAR2) { hideImpostor(e); continue; }
+          showImpostor(e);
         }
       }
-      for (const c of combos.values())
-        for (const m of c.meshes) if (m.count > 0) m.instanceMatrix.needsUpdate = true;
     },
     stats() {
       let near = 0, built = 0, imp = 0, drawn = 0;
-      for (const e of entries) { if (e.near) near++; if (e.char) built++; if (e.slot) imp++; }
-      for (const c of combos.values()) for (const m of c.meshes) drawn += m.count;
+      for (const e of entries) { if (e.near) near++; if (e.char) built++; if (e.shown) imp++; }
+      drawn = imp;
       return { total: entries.length, near, built, impostors: imp, drawn };
     },
   };

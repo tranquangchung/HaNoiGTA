@@ -8,10 +8,11 @@
 // trip on the nails instead (traffic.peds is exposed) and honk for the comedy.
 // State: localStorage hanoi36_nails {busts, escapes, patches, stallRuns, profit}.
 import { getLib } from '../world/35_chars.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SAVE_KEY = 'hanoi36_nails';
 const PATCH_COST = 30000;       // vá xe price
-const BUST_REWARD = 150000;     // catching a scatterer
+const BUST_REWARD = 60000;      // catching a scatterer
 const CUSTOMER_PAY = 40000;     // per customer when you run the stall
 const FLAT_V = 6.0;             // m/s cap with a flat tyre
 const PATCH_LIFE = 75;          // seconds a nail strip stays dangerous
@@ -199,22 +200,47 @@ export function create(ctx) {
   const signTex = makeSignTexture();
   const signMat = new THREE.MeshBasicMaterial({ map: signTex });
 
+  // LOI #28: the 9 static parts of a stall (4 poles, roof, roof trim, counter,
+  // 2 tyres) are merged ONCE into a single vertex-coloured template geometry,
+  // so each stall draws its statics in 1 call instead of 9 (saves up to 24
+  // calls with all 3 stalls in frustum). Vertex colour = the old material
+  // colour, and applyMatrix4 bakes scale into positions AND normals, so
+  // shading is unchanged. Each stall keeps its own Mesh → per-stall frustum
+  // culling is preserved. The sign stays separate (it bobs per frame) and so
+  // does the owner (charLib animation). NOTE: three's generateUUID draws
+  // Math.random per Object3D/Geometry/Material, so ANY change in object count
+  // shifts the seeded PRNG stream and moves stall placement — per-seed call
+  // counts are only comparable within one code version (frozen 5-seed worst:
+  // unmerged 435 → merged 429, budget 450).
+  const stallGeo = (() => {
+    const gs = [];
+    const add = (geo, mat, sx, sy, sz, x, y, z) => {
+      const gg = geo.clone().applyMatrix4(new THREE.Matrix4().compose(
+        new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz)));
+      const n = gg.attributes.position.count, c = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { c[i * 3] = mat.color.r; c[i * 3 + 1] = mat.color.g; c[i * 3 + 2] = mat.color.b; }
+      gg.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      gs.push(gg);
+    };
+    for (const lx of [-0.95, 0.95]) for (const lz of [-0.6, 0.6]) add(cyl, M.wood, 0.09, 2.2, 0.09, lx, 1.1, lz);
+    add(box, M.roof, 2.5, 0.1, 1.9, 0, 2.28, 0);
+    add(box, M.roof2, 2.5, 0.11, 0.6, 0, 2.3, 0);
+    add(box, M.wood, 1.9, 0.8, 0.55, 0, 0.4, 0.35);
+    // decorative tyre stack
+    add(cyl, M.dark, 0.6, 0.16, 0.6, -1.25, 0.08, 0.2);
+    add(cyl, M.dark, 0.6, 0.16, 0.6, -1.25, 0.24, 0.2);
+    return mergeGeometries(gs, false);
+  })();
+  const stallMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+
   function makeStall(spot) {
     const g = new THREE.Group();
     g.position.set(spot.sx, 0, spot.sz);
     g.rotation.y = spot.heading;
-    for (const lx of [-0.95, 0.95]) for (const lz of [-0.6, 0.6]) {
-      part(g, cyl, M.wood, 0.09, 2.2, 0.09, lx, 1.1, lz);
-    }
-    part(g, box, M.roof, 2.5, 0.1, 1.9, 0, 2.28, 0);
-    part(g, box, M.roof2, 2.5, 0.11, 0.6, 0, 2.3, 0);
-    part(g, box, M.wood, 1.9, 0.8, 0.55, 0, 0.4, 0.35);
+    g.add(new THREE.Mesh(stallGeo, stallMat));
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.64), signMat);
     sign.position.set(0, 1.85, 0.62);
     g.add(sign);
-    // decorative tyre stack
-    part(g, cyl, M.dark, 0.6, 0.16, 0.6, -1.25, 0.08, 0.2);
-    part(g, cyl, M.dark, 0.6, 0.16, 0.6, -1.25, 0.24, 0.2);
     root.add(g);
     const owner = spawnPerson('stand', { shirt: 0x2f6db5 });
     owner.group.position.set(0.65, 0, -0.15);
@@ -355,9 +381,21 @@ export function create(ctx) {
     if (flat && ps.vehicle && ps.vehicle.state && !ps.onFoot) {
       const vs = ps.vehicle.state;
       wt += dt;
-      if (vs.speed > FLAT_V) vs.speed = FLAT_V;
+      // FLAT_V caps the bike's ACTUAL speed. `state.speed` is derived: 32_vehicles.js:230
+      // recomputes hypot(vx,vz) inside update() every frame and :228 integrates x/z from vx/vz,
+      // so the old `if (vs.speed > FLAT_V) vs.speed = FLAT_V` never slowed anything - it only
+      // made this frame's readers (HUD, main.js:467 engine audio, gfx.js:236) report 6.0 m/s
+      // while the scooter kept rolling at full throttle (measured BASE: spdMax 6.00 vs actMax
+      // 18.07, devMax 12.07 m/s, 38.51 m covered in 4 s where the cap allows <= 24 m). Scale the
+      // velocity instead and keep the derived fields consistent for the rest of the frame; the
+      // engine then re-accelerates against the cap every frame, i.e. "slows to a crawl".
+      if (vs.speed > FLAT_V) {
+        const k = FLAT_V / vs.speed;
+        vs.vx *= k; vs.vz *= k;
+        vs.speed = FLAT_V;
+        ps.speed = FLAT_V;
+      }
       if (vs.speed > 0.6) vs.heading += Math.sin(wt * 6.5) * 0.55 * dt;
-      if (ps.speed > FLAT_V) ps.speed = FLAT_V;
     }
     return r;
   };
@@ -409,15 +447,35 @@ export function create(ctx) {
 
   // ---------------- update ----------------
   let ft = 0, hintT = 0, lastAttack = 0;
+  // item 18 (story quiet): while a story mission is active the world-event addons
+  // must neither spawn nor make noise — stalls/business freeze; a job that is live
+  // at the story-start edge is CANCELLED instead of frozen (LOI #21, see wasStoryOn).
+  // ctx.story.isActive() is true from startMission until the mission is cleaned up.
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
   const missionBusy = () => {
     try {
-      return !!(ctx.missions && ctx.missions.active) ||
+      return storyOn() ||
+        !!(ctx.missions && ctx.missions.active) ||
         !!(ctx.race && ctx.race.state && ctx.race.state.phase !== 'idle');
     } catch { return false; }
   };
+  // LOI #21 (Q2 decision 22/12): a job that is LIVE when a story mission starts is
+  // CANCELLED, not frozen — the parked scooter/driver sits mid-race as a physical
+  // hazard (R6/R7 evidence: straight-line crashes + rescue fees driving straight
+  // through the frozen scatterer). Freeze #15 still applies to jobs that have NOT
+  // spawned yet: nothing new summons while a story runs. The cancel is silent: no
+  // reward, no toast, no escapes stat. Live nail patches go with it — inert during
+  // the story but red ghost dots on the race minimap otherwise.
+  let wasStoryOn = false;
 
   function update(h) {
-    if (ctx.state.paused) return;
+    const on = storyOn();
+    if (on && !wasStoryOn) {
+      if (job) clearJob();
+      if (patches.some((p) => p.live)) clearPatches();
+    }
+    wasStoryOn = on;
+    if (ctx.state.paused || on) return;   // item 18: quiet hold — patches, stalls, business freeze
     cdT -= h;
     noMoneyT -= h;
     hintT -= h;
@@ -640,6 +698,10 @@ export function create(ctx) {
     if (e.code !== 'KeyX' || e.repeat) return false;
     if (!ctx.state.started || ctx.state.paused) return false;
     if (biz) { endBiz(false); return true; }
+    // item 18: no NEW nail business while a story mission runs (missionBusy/storyOn also
+    // blocks the ambient summoner in update). Placed before the job branch so a frozen
+    // job cannot spam distance toasts over the story HUD either.
+    if (storyOn()) { toast('Đang làm nhiệm vụ cốt truyện — việc bắt đinh/mở tiệm để sau', 'Story mission in progress — nail busts and stalls can wait', '#ffb74d'); return true; }
     if (job) {
       const pd = Math.hypot(ps.x - job.sc.x, ps.z - job.sc.z);
       toast('Tên rải đinh còn cách ' + Math.round(pd) + 'm — tóm nó lại!',
@@ -679,6 +741,7 @@ export function create(ctx) {
       clearJob();
       if (biz) { for (const c of biz.custs) disposePerson(c.p); biz = null; }
       flat = false; repairT = 0; noMoneyT = 0; cdT = 0;
+      wasStoryOn = false;
       ambT = AMBIENT_MIN + Math.random() * (AMBIENT_MAX - AMBIENT_MIN);
       clearPatches();
     },
