@@ -1189,6 +1189,7 @@ export function create(ctx) {
     }
     for (const b of propBoxes) {
       const it = cols.add([b.minx, 0, b.minz], [b.maxx, b.h, b.maxz]);
+      if (it && b.h < 1.7) it.soft = true;          // a stuck bike may squeeze past (32_vehicles.js)
       it.prop = b.kind;
       pcStats[b.kind]++; pcStats.boxes++;
     }

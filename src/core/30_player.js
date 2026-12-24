@@ -619,6 +619,7 @@ export function createPlayer(THREE, city, opts) {
   };
 
   let nosed = 0, wedged = 0;
+  let stuckX = 0, stuckZ = 0, stuckT = 0;
   let phase = 0, prevEnter = 0, prevJump = 0, jumpQueued = false;
   // natural-movement locomotion state: yaw rate (rad/s) for eased, rate-
   // limited turning; smoothed forward accel + roll for body lean; landing
@@ -1348,6 +1349,14 @@ export function createPlayer(THREE, city, opts) {
         if (apCmd || Math.abs(v.state.speed) >= 0.6) wedged = 0;
         else if ((_cmd.throttle > 0 || _cmd.brake > 0) && !_cmd.hold) wedged += dt;
         if (wedged > 0.5 && _cmd.steer) v.state.heading += _cmd.steer * 1.3 * dt;
+        // pushing for 1.4 s without leaving a 2.5 m circle: pavement clutter gives way,
+        // at walking pace, until the bike stands clear of it (32_vehicles.js collideCircle)
+        const q = v.state;
+        if (!(_cmd.throttle > 0 || _cmd.brake > 0) || _cmd.hold || Math.hypot(q.x - stuckX, q.z - stuckZ) > 2.5) { stuckX = q.x; stuckZ = q.z; stuckT = 0; }
+        else stuckT += dt;
+        if (stuckT > 1.4) q.squeeze = 1.5;
+        else if (q.squeeze > 0 && !q.inSoft) q.squeeze -= dt;
+        if (q.squeeze > 0 && q.inSoft) { const m = Math.hypot(q.vx, q.vz); if (m > 5) { q.vx *= 5 / m; q.vz *= 5 / m; } }
         // nose against something and the throttle held: say how to get out
         nosed = _cmd.throttle > 0 && !apCmd && v.state.speed < 0.6 ? nosed + dt : 0;
         if (nosed > 1.5) {
