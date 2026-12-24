@@ -103,7 +103,7 @@ const CH1 = {
       id: 'ch1m2', num: 2, title: 'Khách Tây bản đồ giấy', type: 'taxi_map', hoso: false,
       giver: {
         name: 'John (khách Tây)',
-        where: { vi: 'Đầu phố Nguyễn Hữu Huân, bờ đông hồ Gươm', en: 'Nguyen Huu Han st., east shore of Hoan Kiem lake' },
+        where: { vi: 'Đầu phố Đinh Tiên Hoàng, bờ đông hồ Gươm', en: 'Dinh Tien Hoang st., east shore of Hoan Kiem lake' },
         spot: 'nguyenhuuhan',
       },
       intro: [
@@ -112,8 +112,8 @@ const CH1 = {
         { sp: 'Minh', vi: 'Dạ... được anh. (Cơ mà đường thì con thuộc hơn cơ.)' },
       ],
       objective: {
-        vi: 'Chở John từ Nguyễn Hữu Huân đến cầu Long Biên. Mỗi lần anh ta chỉ đường theo bản đồ giấy 1998, chọn một câu trả lời — chọn sai là vòng xa thêm.',
-        en: 'Drive John from Nguyen Huu Han to Long Bien bridge. Each time he navigates by the 1998 paper map, pick a reply — wrong picks add detours.',
+        vi: 'Chở John từ Đinh Tiên Hoàng đến cầu Long Biên. Mỗi lần anh ta chỉ đường theo bản đồ giấy 1998, chọn một câu trả lời — chọn sai là vòng xa thêm.',
+        en: 'Drive John from Dinh Tien Hoang to Long Bien bridge. Each time he navigates by the 1998 paper map, pick a reply — wrong picks add detours.',
       },
       params: { legs: 3, time: 300, pickupR: 7, destR: 30, wrongToast: 'John kiên nhẫn chỉ lại đường...' },
       // mỗi lượt: 3 lựa chọn, đúng một cái ok:true; cái sai thêm điểm vòng xa (runtime tự tính toạ độ)

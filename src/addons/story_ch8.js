@@ -269,7 +269,7 @@ function initStern(st, def, spot, K) {
     st.tung = baldNpc(K); K.addProp(st.tung, K.px(), K.pz());
     K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
   }
-  K.toast('Tùng Xích chờ ở điểm đón — dừng xe gần để anh ấy trèo lên sau. Live vẫn đang chạy, đi êm tới Hàng Buồm, giữ mặt nghiêm!', 'Tung Xich waits at the pickup — stop close so he climbs on the back. The live is still running. Ride smooth to Hang Bo, keep a straight face!', '#ffd166');
+  K.toast('Tùng Xích chờ ở điểm đón — dừng xe gần để anh ấy trèo lên sau. Live vẫn đang chạy, đi êm tới Hàng Buồm, giữ mặt nghiêm!', 'Tung Xich waits at the pickup — stop close so he climbs on the back. The live is still running. Ride smooth to Hang Buom, keep a straight face!', '#ffd166');
 }
 function tickStern(h, st, def, K) {
   const P = def.params;
@@ -289,7 +289,7 @@ function tickStern(h, st, def, K) {
           if (st.phase !== 'pickup') return;
           st.phase = 'ride';
           K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
-          K.toast('Tùng Xích đã ngồi sau xe — live vẫn đang chạy. Đi êm tới Hàng Buồm, giữ mặt nghiêm!', 'Tung Xich is on the back — the live is still running. Ride smooth to Hang Bo, keep a straight face!', '#ffd166');
+          K.toast('Tùng Xích đã ngồi sau xe — live vẫn đang chạy. Đi êm tới Hàng Buồm, giữ mặt nghiêm!', 'Tung Xich is on the back — the live is still running. Ride smooth to Hang Buom, keep a straight face!', '#ffd166');
         },
       });
     }
@@ -729,7 +729,8 @@ function initNails(st, def, spot, K) {
   st.dStop = K.dist(st.stops[0].x, st.stops[0].z);
   st.dHome = K.dist(st.home.x, st.home.z);
   st.dShop = K.dist(st.hx, st.hz);
-  K.setBeacon([{ x: st.stops[0].x, z: st.stops[0].z, color: K.KIT.uiGold, h: 14 }]);
+  // label rõ ràng — tránh nearName gán tên phố gần đó (sai phố thật của điểm rải đinh)
+  K.setBeacon([{ x: st.stops[0].x, z: st.stops[0].z, color: K.KIT.uiGold, h: 14, label: 'Điểm rải đinh 1/4' }]);
   K.toast('Rải đinh trước tiệm vá ông Ba — 4 điểm dọc đường. Điểm đầu tiên đang đánh dấu, phi tới!',
     'Scatter nails in front of Ong Ba\'s repair shop — 4 spots along the way. First one is marked, ride!', '#ffd166');
 }
@@ -751,7 +752,7 @@ function tickNails(h, st, def, K) {
           'All 4 spots down! Now ride straight back to the meeting point — no stopping, no looking back.', '#8aff6a');
       } else {
         K.toast('Rải xong mố ' + st.i + '/4.', 'Nail strip down — ' + st.i + '/4.', '#8aff6a');
-        K.setBeacon([{ x: st.stops[st.i].x, z: st.stops[st.i].z, color: K.KIT.uiGold, h: 14 }]);
+        K.setBeacon([{ x: st.stops[st.i].x, z: st.stops[st.i].z, color: K.KIT.uiGold, h: 14, label: 'Điểm rải đinh ' + (st.i + 1) + '/4' }]);
       }
     }
     return;
@@ -914,7 +915,7 @@ export const CHAPTER = {
         name: 'Tùng Xích (giang hồ mạng)', short: 'Tùng Xích',
         where: { vi: 'Góc Phố Cổ', en: 'Old Quarter corner' }, spot: 'oq',
         objVi: 'Chở Tùng Xích tới Hàng Buồm mà không được mất mặt',
-        objEn: 'Drive Tung Xich to Hang Bo without losing your face',
+        objEn: 'Drive Tung Xich to Hang Buom without losing your face',
       },
       intro: [
         { sp: 'Tùng Xích', vi: 'Hội Hàng Buồm rủ tôi đi "giải quyết" — cần người giữ mặt! Suốt đường live vẫn đang chạy đấy.' },
@@ -923,7 +924,7 @@ export const CHAPTER = {
       ],
       objective: {
         vi: 'Chở Tùng Xích tới Hàng Buồm (cột mốc) mà không được mất mặt. Thanh căng đầy 100% là thất bại.',
-        en: 'Drive Tung Xich to Hang Bo (beacon) without losing your face. Tension at 100% = fail.',
+        en: 'Drive Tung Xich to Hang Buom (beacon) without losing your face. Tension at 100% = fail.',
       },
       params: { goalR: 16, safeSpd: 11, spdK: 0.006, strK: 0.05, relax: 0.045, warnT: 0.7, gates: [0.25, 0.55, 0.85], nagCd: 5 },
       success: [

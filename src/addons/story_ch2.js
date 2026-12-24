@@ -196,7 +196,8 @@ export const CHAPTER = {
       // time: giây. rowR: bán kính hàng (m). holdNeed: giây dừng yên để dọn
       // xong 1 hàng. speedCap: m/s tối đa khi dọn. offs: 3 hàng tính theo
       // Spot giver (x,z) — khung dryPoint+snapPoint lại sau.
-      params: { time: 60, rowR: 8, holdNeed: 2.0, speedCap: 2.5, offs: [[-60, 0], [10, -70], [80, -30]] },
+      // 3 hàng đặt dọc trục Hàng Bồ (cột x=506) để khớp tên phố trong lời thoại
+      params: { time: 60, rowR: 8, holdNeed: 2.0, speedCap: 2.5, offs: [[0, -62], [0, 62], [0, -124]] },
       success: [
         { sp: 'Bà Tư', vi: 'Xong! Ba hàng ghế nằm im re. Đoàn vừa đi qua, chẳng ai phải dừng lại.' },
       ],

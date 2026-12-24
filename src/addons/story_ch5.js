@@ -93,18 +93,16 @@ const CAPS25 = [
 ];
 
 // ------------------------------------------------------------------ SPOTS
-// V1 map không có bia hơi Tạ Hiện / sổ mơ thật — chọn điểm hợp lý trong
-// city.pois + LAYOUT (offset, không hard-code tọa độ tuyệt đối).
+// Toạ độ tính theo offset từ city.pois + LAYOUT (không hard-code tọa độ tuyệt đối).
 export const SPOTS = {
-  // Bia hơi Tạ Hiện — dải phố bia phía đông hồ Gươm, sát khu phố cổ.
+  // Bia hơi Tạ Hiện — góc Tạ Hiện × Hàng Quạt theo streetAt; đúng toạ độ
+  // 'quatien' bên ch10. Trước đây đặt bờ đông hồ Gươm (V1 chưa có phố thật) — dời về.
   tahien: (city, LAYOUT) => {
-    const lake = LAYOUT && LAYOUT.lake;
-    if (lake && lake.rx) {
-      const a = -0.35;
-      return { x: lake.x + Math.cos(a) * lake.rx * 1.15, z: lake.z + Math.sin(a) * lake.rz * 1.15, name: 'bia hơi Tạ Hiện' };
-    }
     const oqc = city && city.pois && city.pois.oqCenter;
-    return { x: (oqc ? oqc.x : 0) + 60, z: (oqc ? oqc.z : 0) - 40, name: 'bia hơi Tạ Hiện' };
+    const oq = (LAYOUT && LAYOUT.oq) || { x0: 320, x1: 892, z0: -630, z1: -50 };
+    const cx = (oqc && typeof oqc.x === 'number') ? oqc.x : (oq.x0 + oq.x1) / 2;
+    const cz = (oqc && typeof oqc.z === 'number') ? oqc.z : (oq.z0 + oq.z1) / 2;
+    return { x: cx - 39, z: cz + 39, name: 'bia hơi Tạ Hiện' };
   },
   // Góc Phố Cổ — chỗ hội fan tập trung xem kèo (offset từ tâm phố cổ).
   phoco: (city, LAYOUT) => {

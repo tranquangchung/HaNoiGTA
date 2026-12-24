@@ -82,6 +82,7 @@ export function createHUD(ctx) {
   let curDead = null;
   let curBustId = -1, curBustVis = null, curBustWarn = null, curBustW = -1, bustSkipId = -1;
   let bigOn = false;
+  let bigZoom = 1;          // wheel/+- zoom of the big map around the player (1 = whole town)
   let toastTimer = [];
   // Phây board caches (LOI #57 / GOPY D 2026-12-22) — the board never rebuilds
   // per frame; these four are the only state it keeps between ticks.
@@ -136,7 +137,9 @@ export function createHUD(ctx) {
       '#sh-bigcap{font-size:13px;font-weight:800;letter-spacing:3px;color:' + hex(KIT.uiGold) + '}',
       '#sh-bigcanvas{display:block;width:min(76vmin,680px);height:min(76vmin,680px);border-radius:8px}',
       '#sh-bighint{font-size:11px;opacity:.75;letter-spacing:1px}',
-      '#sh-mapwrap{position:absolute;top:12px;right:12px;padding:5px}',
+      // extra bottom padding: the street-name tag of streetnames.js sits in this
+      // strip, below the canvas, so it can never cover the arrow or the N tick
+      '#sh-mapwrap{position:absolute;top:12px;right:12px;padding:5px 5px 26px}',
       '#sh-map{display:block;width:180px;height:180px;border-radius:7px}',
       '#sh-spdwrap{position:absolute;right:14px;bottom:14px;padding:4px}',
       '#sh-spd{display:block;width:132px;height:132px}',
@@ -493,7 +496,7 @@ export function createHUD(ctx) {
     if (el.heatLab) el.heatLab.textContent = lang === 'vi' ? 'NÓNG' : 'HEAT';
     if (el.hpLab) el.hpLab.textContent = lang === 'vi' ? 'MÁU/HP' : 'HEALTH/MÁU';
     if (el.bigCap) el.bigCap.textContent = lang === 'vi' ? 'BẢN ĐỒ — PHỐ HÀ NỘI' : 'MAP — HANOI STREETS';
-    if (el.bigHint) el.bigHint.textContent = lang === 'vi' ? 'M hoặc click để đóng' : 'Press M or click to close';
+    if (el.bigHint) el.bigHint.textContent = lang === 'vi' ? 'Lăn chuột hoặc +- để phóng to · M hoặc click để đóng' : 'Wheel or +- to zoom · Press M or click to close';
     applyMuteUI();
   }
 
@@ -1018,14 +1021,14 @@ export function createHUD(ctx) {
     if (big) { g.fillStyle = '#ff9a94'; g.textAlign = 'left'; g.mineName = true; g.fillText(lang === 'en' ? 'Your scooter' : 'Xe của bạn', p[0] + r, p[1]); g.mineName = false; }
     g.restore();
   }
-  function drawMapLayers(g, W2M, S, big) {
+  function drawMapLayers(g, W2M, S, big, zoom) {
     // LOI #40: during a story mission the minimap dims unrelated layers; the
     // story destination layer (flagged .storyDest) stays full brightness.
     const dim = storyActive() && !big;
     for (const fn of mapLayers) {
       g.save();
       if (dim && !fn.storyDest) g.globalAlpha = 0.3;
-      try { fn(g, W2M, S, big); } catch (e) { /* a broken layer must not kill the HUD */ }
+      try { fn(g, W2M, S, big, zoom || 1); } catch (e) { /* a broken layer must not kill the HUD */ }
       g.restore();
     }
     drawOwnRide(g, W2M, S, big);
@@ -1042,7 +1045,20 @@ export function createHUD(ctx) {
     el.bigmap = h('canvas', null, card); el.bigmap.id = 'sh-bigcanvas';
     el.bigHint = h('div', null, card, ''); el.bigHint.id = 'sh-bighint';
     ov.addEventListener('click', () => toggleBigMap(false));
+    // wheel / +- zoom around the player; street names only appear once zoomed in
+    ov.addEventListener('wheel', (e) => { e.preventDefault(); setBigZoom(bigZoom * Math.exp(-e.deltaY * 0.0025)); }, { passive: false });
+    window.addEventListener('keydown', (e) => {
+      if (!bigOn || e.repeat) return;
+      if (e.code === 'Equal' || e.code === 'NumpadAdd') setBigZoom(bigZoom * 1.3);
+      else if (e.code === 'Minus' || e.code === 'NumpadSubtract') setBigZoom(bigZoom / 1.3);
+    });
     el.bigOv = ov;
+  }
+  function setBigZoom(z) {
+    const nz = clamp(z, 1, 5);
+    if (nz === bigZoom) return;
+    bigZoom = nz;
+    if (bigOn) drawBigMap();
   }
   function drawBigMap() {
     const cv = el.bigmap;
@@ -1056,7 +1072,7 @@ export function createHUD(ctx) {
     const S = cv.width, c = S / 2;
     const ps = ctx.player ? ctx.player.state : null;
     const px = ps ? ps.x : 0, pz = ps ? ps.z : 0;
-    const scale = S / (BIGVIEW * 2);
+    const scale = S / (BIGVIEW * 2) * bigZoom;
     // the sheet follows the player but stops at the edges of the town
     const mx0 = clamp(px, -650, 650), mz0 = clamp(pz, -330, 330);
     const W2M = (wx, wz) => [c + (wx - mx0) * scale, c + (wz - mz0) * scale];
@@ -1163,8 +1179,11 @@ export function createHUD(ctx) {
         drawMarker(g, m, mx, my, S / 90);
       }
     }
-    drawMapLayers(g, W2M, S, true);
+    g.keep = (x0, y0, x1, y1) => taken.push([x0, y0, x1, y1]);
+    drawMapLayers(g, W2M, S, true, bigZoom);
+    delete g.keep;
     badge(...W2M(px, pz), S / 24);              // the player's arrow
+    badge(c, S / 20 - S / 40, S / 20);          // the corner 'N' tick, so names keep clear
     placeNames();
     delete g.fillText; delete g.strokeText;
     // player arrow
@@ -1195,7 +1214,7 @@ export function createHUD(ctx) {
     bigOn = (on == null) ? !bigOn : !!on;
     el.bigOv.style.display = bigOn ? 'flex' : 'none';
     document.body.classList.toggle('mm-open', bigOn);   // the task panel would lie over the map
-    if (bigOn) drawBigMap();
+    if (bigOn) { bigZoom = 1; drawBigMap(); }           // always opens on the whole town
   }
 
   // ---- toasts ----
