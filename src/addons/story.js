@@ -522,6 +522,16 @@ export function create(ctx) {
   // metres still to go along the streets: every number on screen is this one, so it falls
   // steadily for whoever follows the arrows (the straight line rises on every detour)
   let wayD = 0;
+  let nearD = 1e9, nearX = 0, nearZ = 0, awayAt = -1e9;     // closest they have been to this goal
+  function awayTick() {
+    if (!destOn || phase !== 'active' || Math.hypot(destX - nearX, destZ - nearZ) > 3) { nearD = 1e9; nearX = destX; nearZ = destZ; if (!destOn || phase !== 'active') return; }
+    const d = goD();
+    if (!(d > 0)) return;
+    if (d < nearD) { nearD = d; return; }
+    if (d - nearD < 90 || destD < 60 || clock - awayAt < 15) return;
+    awayAt = clock; nearD = d;
+    toast('Bạn đang đi xa dần — quay đầu lại, theo mũi tên vàng', 'You are getting further away — turn round and follow the yellow arrow', '#ffb74d');
+  }
   const goD = () => (destD < 15 ? destD : Math.max(destD, wayD));
   const direct = () => wayD <= destD * 1.15 + 6;       // the goal lies down this very street
   function trailTick() {
@@ -541,6 +551,7 @@ export function create(ctx) {
     for (let i = bi; i < routePts.length; i++) {
       const p = pt(i), q = pt(i + 1); wayD += Math.hypot(q.x - p.x, q.z - p.z) * (i === bi ? 1 - bt : 1);
     }
+    awayTick();
     if (!trail) return;
     if (bd > 5 && clock - routeAt > 1) routePts2 = true;       // strayed off the route: work it out again
     const M = trailM || (trailM = new THREE.Matrix4());
