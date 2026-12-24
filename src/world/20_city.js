@@ -295,8 +295,8 @@ export function buildCity(THREE, opts = {}) {
   const paveMat = new THREE.MeshStandardMaterial({
     color: pPave.flat, roughness: 1.0, metalness: 0.0,
   });
-  // light warm tint once the map lands: brick_pavement_02 map is dark, needs lift to read as stone
-  pPave.attachTo(paveMat, 0xc4b8a4);
+  // the brick_pavement_02 photo is dark: a tint above 1 lifts it to read as stone, also at dusk
+  pPave.attachTo(paveMat, new THREE.Color(1.5, 1.36, 1.15));
   const group = new THREE.Group();
   group.name = 'city';
   const colliders = new SpatialHash(opts.cell || 24);
@@ -2785,6 +2785,6 @@ export function buildCity(THREE, opts = {}) {
     }
   }
 
-  return { group, colliders, roads, pois, offRoad, lightsPoles, roadMat, shopMat, oqFaces, roofSpots, nightU,
+  return { group, colliders, roads, pois, offRoad, riverX, riverHW: RIVER_HW, lightsPoles, roadMat, shopMat, oqFaces, roofSpots, nightU,
            waterAt, shoreNear, groundY, update };
 }

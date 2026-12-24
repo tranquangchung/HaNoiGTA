@@ -1333,7 +1333,7 @@ export function create(ctx) {
     return avRect;
   }
   // the other fixed boxes the edge marker must stay clear of (same 0.5 s cache rule)
-  const EDGE_BOXES = ['sh-toasts', 'sh-toasts-corner', 'sh-mapwrap', 'sh-spdwrap', 'sh-feed', 'tp-tip'];
+  const EDGE_BOXES = ['sh-toasts', 'sh-toasts-corner', 'sh-mapwrap', 'sh-spdwrap', 'sh-feed', 'tp-tip', 'collect-pill', 'st-panel'];
   let ebRects = [], ebAt = -1e9;
   function edgeBoxes() {
     const now = performance.now();

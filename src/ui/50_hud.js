@@ -852,7 +852,7 @@ export function createHUD(ctx) {
     // clock: dayT 0=sunrise 06:00, .25=noon, .5=sunset, .75=midnight
     const dayT = (ctx && ctx.state && typeof ctx.state.dayT === 'number') ? ctx.state.dayT : 0.25;
     const hrs = (6 + dayT * 24) % 24;
-    const night = dayT > 0.52 && dayT < 0.98;
+    const night = dayT > 0.55 && dayT < 0.98;
     // LOI #19b: day/night word — the 🌙/☀ emoji rendered as tofu boxes in every
     // headless shot without an emoji font; LOI #30 restores the diacritics
     // (ĐÊM/NGÀY) — letters are not tofu, only emoji-range codepoints were
@@ -1075,6 +1075,14 @@ export function createHUD(ctx) {
       g.beginPath();
       g.ellipse(...W2M(b.x, b.z), b.rx * scale, b.rz * scale, 0, 0, Math.PI * 2);
       g.fill();
+    }
+    // the Red River
+    if (ctx.city && ctx.city.riverX) {
+      const hw = ctx.city.riverHW || 110;
+      g.beginPath();
+      for (let z = -1240; z <= 1240; z += 40) g.lineTo(...W2M(ctx.city.riverX(z) - hw, z));
+      for (let z = 1240; z >= -1240; z -= 40) g.lineTo(...W2M(ctx.city.riverX(z) + hw, z));
+      g.closePath(); g.fill();
     }
     // roads (same kinds/widths as the minimap, scaled to the big canvas)
     const roads = ctx.city && ctx.city.roads;

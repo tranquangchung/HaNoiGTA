@@ -368,7 +368,7 @@ const pbrCache = new Map();
 // site's own rust-brown: its diffuse was already dropped for being too dark.
 const PBR_FLAT = {
   asphalt_proc: 0x737476,             // measured mean 115,116,118
-  brick_pavement_02: 0x3b3526,        // map mean 79,72,65 x tint c4b8a4 (linear)
+  brick_pavement_02: 0x605446,        // map mean 79,72,65 x the tint in 20_city.js (linear)
   wood_planks_dirt: 0x735b45,         // measured mean 115,91,69
   rusty_metal_sheet: 0x9a5636,        // site rust-brown: photo mean 119,110,84 already dropped
   rusty_corrugated_iron: 0x562717,    // measured mean 86,39,23
@@ -392,7 +392,7 @@ export function makePBR(THREE, base = 'assets/lite/pbr') {
       for (const m of s.mats) {
         if (m.use.indexOf(k) < 0) continue;
         m.mat[k] = s.tex[k];
-        if (k === 'map') m.mat.color.setHex(m.tint);
+        if (k === 'map') m.mat.color.set(m.tint);
         m.mat.needsUpdate = true;
       }
       s.ready = KINDS.every((k) => s.loaded[k]);
@@ -430,7 +430,7 @@ export function makePBR(THREE, base = 'assets/lite/pbr') {
       const tx = tint === undefined ? 0xffffff : tint;
       s.mats.push({ mat, tint: tx, use });
       for (const k of use) need(k);
-      for (const k of use) if (s.loaded[k]) { mat[k] = s.tex[k]; if (k === 'map') mat.color.setHex(tx); }
+      for (const k of use) if (s.loaded[k]) { mat[k] = s.tex[k]; if (k === 'map') mat.color.set(tx); }
       mat.needsUpdate = true;
     };
     return s;

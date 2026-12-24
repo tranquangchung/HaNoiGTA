@@ -616,6 +616,34 @@ export function createPlayer(THREE, city, opts) {
   // groundY fall back to flat, so behaviour is unchanged there.
   const groundAt = (x, z) => (city && typeof city.groundY === 'function') ? city.groundY(x, z) : 0;
 
+  // E beside somebody's parked scooter: borrow it. The bike handed over is the
+  // player's own body (one is always simulated), fetched from where it was left.
+  function borrowParked() {
+    const dr = ctx && ctx.addons && ctx.addons.find((a) => a.id === 'dressing');
+    const say = (vi, en) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, '#ffb74d'); };
+    const by = (dr && dr.nearScooter && dr.nearScooter(state.x, state.z, 2.2)) ||
+      (ctx && ctx.crowd && ctx.crowd.nearScooter && ctx.crowd.nearScooter(state.x, state.z, 2.2));
+    if (!by) {
+      const t = ctx && ctx.traffic && ctx.traffic.scooters;
+      if (t && t.some((v) => (v.x - state.x) ** 2 + (v.z - state.z) ** 2 < 5)) say('Xe này có người đang ngồi mà!', 'Somebody is sitting on this one!');
+      return;
+    }
+    const own = liveVehicles().filter((v) => v.type === 'scooter' && !v.state.occupied && v.group.parent && v.group.visible)
+      .sort((p, q) => Math.hypot(p.state.x - state.x, p.state.z - state.z) - Math.hypot(q.state.x - state.x, q.state.z - state.z))[0];
+    if (!own) { say('Xe này khoá cổ rồi.', 'This one is locked.'); return; }
+    if (Math.hypot(own.state.x - state.x, own.state.z - state.z) < 25) { say('Xe của bạn ở ngay gần đây thôi.', 'Your own ride is right here.'); return; }
+    for (let r = 0; r <= 5; r += 0.5) for (let k = 0; k < 12; k++) {
+      const x = state.x + Math.cos(k * Math.PI / 6) * r, z = state.z + Math.sin(k * Math.PI / 6) * r;
+      if (city.colliders.query(x, z, 0.9).some((o) => x > o.minx - 0.8 && x < o.maxx + 0.8 && z > o.minz - 0.8 && z < o.maxz + 0.8 && o.miny < 1.6) ||
+        (city.waterAt && city.waterAt(x, z))) continue;
+      const vs = own.state;
+      vs.x = x; vs.z = z; vs.y = groundAt(x, z); vs.vx = vs.vz = 0; vs.speed = 0; vs.heading = state.heading;
+      own.group.position.set(x, vs.y, z); own.group.rotation.y = vs.heading;
+      attachVehicle(own);
+      say('Mượn tạm chiếc này nhé, chìa khoá cắm sẵn!', 'Borrowing this one, the key is in it!');
+      return;
+    }
+  }
   function attachVehicle(v, opts) {
     state.vehicle = v;
     v.state.occupied = true;
@@ -1221,9 +1249,7 @@ export function createPlayer(THREE, city, opts) {
         const near = vehiclesNear(state.x, state.z, 2.5);
         if (near.length) attachVehicle(near[0]);
         else {
-          const dr = ctx && ctx.addons && ctx.addons.find((a) => a.id === 'dressing');
-          if (dr && dr.nearScooter && dr.nearScooter(state.x, state.z, 2) && ctx.hud && ctx.hud.toast)
-            ctx.hud.toast('Xe này của người ta, khoá cổ rồi. Xe của bạn có chấm trên bản đồ.', 'Somebody else\'s bike, and it is locked. Your own ride is on the map.', '#ffb74d');
+          borrowParked();
         }
       }
       prevEnter = enterNow;

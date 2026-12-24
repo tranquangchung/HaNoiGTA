@@ -1189,5 +1189,6 @@ export function buildCrowd(THREE, city, opts = {}) {
   debug.bubbles = debugShout;
   debug.reacting = () => { let n = 0; for (const w of walkers) if (w.rs) n++; return n; };
   return { group, update: updateCrowd, stats: N, walkers, debug, cr, honkAt,
+    nearScooter: (x, z, r) => PARK.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r),
     crStats: () => (cr ? cr.stats() : null) };
 }

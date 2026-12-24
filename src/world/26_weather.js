@@ -401,7 +401,7 @@ export function buildWeather(THREE, scene, opts = {}) {
     const fx = cam ? cam.x : 0, fz = cam ? cam.z : 0;
     if (elev > -0.02) {
       placeSun(fx, fz, sx, Math.max(sy, 8), 120);
-      sun.intensity = clamp(elev, 0, 1) * 1.35 + 0.03;
+      sun.intensity = clamp(elev, 0, 1) * 1.05 + 0.33;    // the last light still reaches the ground
       sun.color.copy(wDusk).lerp(wDay, clamp(elev / 0.35, 0, 1));
     } else {
       placeSun(fx, fz, -sx, Math.max(-sy, 60), -120);
@@ -409,7 +409,7 @@ export function buildWeather(THREE, scene, opts = {}) {
       sun.color.copy(wMoon);
     }
     skyMat.uniforms.uSunDir.value.copy(sunDir);
-    hemi.intensity = lerp(1.45, 0.8, day);      // night: dark blue, but the ground must stay readable
+    hemi.intensity = lerp(1.45, 0.8, day) + dusk * 0.7;      // night: dark blue, but the ground must stay readable
     hemi.color.copy(_ct).lerp(wMoon, nightK * 0.85);
     hemi.groundColor.copy(gDay).lerp(gNight, nightK);
 

@@ -156,7 +156,7 @@ export function create(ctx) {
   const cone = pool(coneGeo, coneMat, K_MAX * 2, 'cone');
   // particles: camera-facing soft puffs (exhaust / spray / dust)
   const puff = pool(new THREE.PlaneGeometry(1, 1),
-    new THREE.MeshBasicMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0.42 }), PART_MAX, 'puff');
+    new THREE.MeshBasicMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0.2 }), PART_MAX, 'puff');
   const pools = [lamp, hub, tyre, glow, cone, puff];
   // small FX live on layer 5: the main camera sees them, the lake mirror pass does not
   for (const m of [glow, cone, puff]) m.layers.set(5);
