@@ -1530,7 +1530,12 @@ export function create(ctx) {
     const minD = phase === 'idle' ? 45 : 25;
     if (destD < minD) return hide();
     // far away: point along the street to take, not through the houses at the goal
-    if (aimOn && destD > 22) return showArrowTo(aimX, aimZ, destD);
+    if (aimOn && destD > 22) {
+      const cam = ctx.player && ctx.player.camera, y = cam && typeof cam.yaw === 'number' ? cam.yaw : (pst().heading || 0);
+      const off = Math.atan2(aimX - px(), aimZ - pz()) - y;
+      if (Math.cos(off) > 0.86) return hide();     // straight on: the arrows on the road say it
+      return showArrowTo(aimX, aimZ, destD);
+    }
     return showArrowTo(destX, destZ, destD);
   }
 
@@ -1719,6 +1724,7 @@ export function create(ctx) {
   // LOI #40 item 2: mỗi khách có TÊN + TÊN PHỐ thật (params.customers ở story_data.js)
   // → bảng nhiệm vụ trả lời đủ "giao cho ai — ở đâu — còn bao xa". Toạ độ stop vẫn
   // tính từ spot của giver như cũ (không hard-code toạ độ).
+  const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   function breadBeacon(st, i) {
     const b = { x: st.stops[i].x, z: st.stops[i].z, color: 0xffb347, h: 18 };
     const c = st.cust && st.cust[i];
@@ -1734,7 +1740,31 @@ export function create(ctx) {
       const d = dryPoint(spot.x + o[0], spot.z + o[1]);
       return snapPoint(d.x, d.z);
     });
+    // somebody really waits at each stop, on the pavement next to the ring
+    st.who = st.stops.map((p, i) => {
+      const c = st.cust[i], w = kerbSide(p.x, p.z);
+      if (!c) return null;
+      try { return paxSpawn({ x: w.x, z: w.z, name: c.name, tpl: /^chú/i.test(c.name) ? 4 : 2, palette: { shirt: [0xe0607a, 0x3f7fb5, 0xe0a23a][i] } }); }
+      catch (e) { return null; }               // only decoration: the delivery works without
+    });
     setBeacon([breadBeacon(st, 0)]);
+  }
+  // a free spot on the pavement beside a point of the street
+  function kerbSide(x, z) {
+    try {
+      const c = ctx.city, r = c.roads.nearest(x, z), a = c.roads.nodes[r.edge.a], b = c.roads.nodes[r.edge.b];
+      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
+      const X = a.x + (b.x - a.x) * r.t, Z = a.z + (b.z - a.z) * r.t, ux = nz, uz = -nx;
+      const offRoad = (qx, qz) => {            // at a crossing the side street is road too
+        const q = c.roads.nearest(qx, qz), p = c.roads.nodes[q.edge.a], w = c.roads.nodes[q.edge.b];
+        return Math.hypot(p.x + (w.x - p.x) * q.t - qx, p.z + (w.z - p.z) * q.t - qz) > 4;
+      };
+      for (const along of [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6]) for (const off of [4.4, -4.4, 5.2, -5.2]) {
+        const qx = X + nx * off + ux * along, qz = Z + nz * off + uz * along;
+        if (offRoad(qx, qz) && !(c.colliders.query(qx, qz, 0.6) || []).some((o) => qx > o.minx - 0.4 && qx < o.maxx + 0.4 && qz > o.minz - 0.4 && qz < o.maxz + 0.4)) return { x: qx, z: qz };
+      }
+    } catch (e) { /* no street data: stand on the point itself */ }
+    return { x, z };
   }
 
   // ---- 2. taxi_map: khách Tây + bản đồ 1998, 3 lượt chọn đường ----
@@ -2163,7 +2193,8 @@ export function create(ctx) {
         st.i++;
         st.nagT = 0;
         if (st.i >= st.stops.length) { succeed(); return; }
-        toast('Giao ổ ' + st.i + '/3 xong — bánh còn nóng ' + Math.round(st.heat) + '%',
+        const got = st.cust && st.cust[st.i - 1];
+        toast((got ? cap1(got.name) + ': "Bánh nóng quá, cảm ơn cháu!" ' : '') + 'Giao ổ ' + st.i + '/3 xong — còn nóng ' + Math.round(st.heat) + '%',
           'Delivered ' + st.i + '/3 — heat left ' + Math.round(st.heat) + '%', '#8aff6a');
         setBeacon([breadBeacon(st, st.i)]);
       } else {
@@ -2500,7 +2531,7 @@ export function create(ctx) {
     if (def.type === 'bread' && st.cust && st.cust[st.i]) {
       const c = st.cust[st.i];
       pObj = en ? 'Banh mi for ' + c.name + ' — ' + c.street + ' st.'
-        : 'Giao bánh cho ' + c.name + ' — phố ' + c.street;
+        : 'Giao bánh cho ' + c.name + ' — phố ' + c.street + ' (dừng lại trong vòng sáng)';
     }
     el.pObj.textContent = pObj;
     let prog = '', bar = -1;
