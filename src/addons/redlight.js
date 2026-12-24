@@ -339,7 +339,7 @@ export function create(ctx) {
   let board = null, bCv = null, bTex = null, bKey = '';
   // left half of the picture on the +z/-z faces, right half on +x/-x: one road each
   function boardGeo() {
-    const g = new THREE.BoxGeometry(0.72, 0.54, 0.72), uv = g.attributes.uv;
+    const g = new THREE.BoxGeometry(0.54, 0.4, 0.54), uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.5 + (i < 8 ? 0.5 : 0));
     return g;
   }

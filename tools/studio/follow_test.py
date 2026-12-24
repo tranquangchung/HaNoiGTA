@@ -3,10 +3,11 @@ import sys,os,asyncio
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from lib import *
 PRE="window.__run=false;ghStart();while(GH.story.debug.info().phase==='intro'){PILOT.frames(.5);PILOT.tap('Enter')};for(let i=0;i<8;i++){PILOT.tap('Enter');PILOT.frames(.5)}"
-BOT="""window.BOT=(gx,gz,foot,maxS)=>{const s=GH.player.state,c=GH.player.camera,H=['KeyW','KeyA','KeyD','KeyS'];let t=0,stuck=0,back=0,bad=[],hp=s.health,lost=0,px=s.x,pz=s.z,dir=1;
+BOT="""window.BOT=(gx,gz,foot,maxS)=>{const s=GH.player.state,c=GH.player.camera,H=['KeyW','KeyA','KeyD','KeyS'];let t=0,stuck=0,back=0,bad=[],hp=s.health,lost=0,tang=0,lon=0,so=null,px=s.x,pz=s.z,dir=1;
   const D=()=>Math.hypot(s.x-gx,s.z-gz),d0=D();
   for(;t<maxS*60&&D()>9&&!s.dead;t++){
-    if(t%15===0){PILOT.frames(.25);let q=[gx,gz];const T=GH.scene.getObjectByName('story-trail');
+    if(t%15===0){PILOT.frames(.25);const I=GH.story.debug.info().dest;if(I){const n=I.way||I.d;if(so!==null&&n>so){tang+=n-so;lon=Math.max(lon,n-so)}so=n}   // the number on screen should only fall
+      let q=[gx,gz];const T=GH.scene.getObjectByName('story-trail');
       if(T&&T.visible&&T.count){const a=T.instanceMatrix.array,k=Math.min(foot?0:1,T.count-1)*16;q=[a[k+12],a[k+14]]}
       const want=Math.atan2(q[0]-s.x,q[1]-s.z);
       if(t%60===0){const m=Math.hypot(s.x-px,s.z-pz);px=s.x;pz=s.z;if(m<.6&&!back){stuck++;bad.push([Math.round(s.x),Math.round(s.z),t/60|0]);back=2;dir=-dir}}
@@ -17,7 +18,7 @@ BOT="""window.BOT=(gx,gz,foot,maxS)=>{const s=GH.player.state,c=GH.player.camera
         const f=back?-dir:Math.sign(e);if(Math.abs(e)>.08||back)PILOT.hold(f>0?'KeyA':'KeyD',1)}
       if(back&&t%30===0)back=Math.max(0,back-.5)}
     __step(1/60);if(s.health<hp)lost+=hp-s.health;hp=s.health;if(!foot&&!s.vehicle)break}
-  for(const k of H)PILOT.hold(k,0);return {tu:Math.round(d0),con:Math.round(D()),giay:t/60|0,ket:stuck,mat_mau:Math.round(lost),cho_ket:bad.slice(0,8)}}"""
+  for(const k of H)PILOT.hold(k,0);return {tu:Math.round(d0),con:Math.round(D()),giay:t/60|0,ket:stuck,mat_mau:Math.round(lost),so_met_tang:tang,tang_lon_nhat:lon,cho_ket:bad.slice(0,8)}}"""
 async def run(g):
     await patched(g, os.environ['GAME']); await g.js(PRE); await g.js(BOT)
     await g.js("for(let i=0;i<120;i++){__step(1/60);if(i%15===0)PILOT.frames(.25)}")
