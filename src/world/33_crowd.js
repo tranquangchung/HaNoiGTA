@@ -594,8 +594,10 @@ export function buildCrowd(THREE, city, opts = {}) {
 
   // ---- motorbike swarm: rectangle loops through the hot district ----
   const LOOPS = [
-    [506, -184, 630, -246], [568, -246, 692, -308],
-    [444, -308, 568, -370], [630, -308, 754, -370], [506, -60, 630, -122],
+    // x0, z0, x1, z1 with z0 < z1: the other way round the perimeter came out short and
+    // the bikes rode one street, then jumped back to its start
+    [506, -246, 630, -184], [568, -308, 692, -246],
+    [444, -370, 568, -308], [630, -370, 754, -308], [506, -122, 630, -60],
   ];
   const loopPer = (L0) => 2 * ((L0[2] - L0[0]) + (L0[3] - L0[1]));
   function loopPos(L0, u) {
@@ -605,6 +607,32 @@ export function buildCrowd(THREE, city, opts = {}) {
     if (u < w + d) return [L0[2], L0[1] + (u - w), 0, 1];
     if (u < 2 * w + d) return [L0[2] - (u - w - d), L0[3], -1, 0];
     return [L0[0], L0[3] - (u - 2 * w - d), 0, -1];
+  }
+  // red lights on the loops: where along each one a lit junction lies (found on the first frames)
+  let loopStops = null;
+  function findStops(traffic) {
+    loopStops = LOOPS.map((L0) => {
+      const out = [], P = loopPer(L0), nodes = (city && city.roads && city.roads.nodes) || [];
+      for (const n of nodes) {
+        if (!traffic.lightsAt(n.x, n.z, 12)) continue;
+        for (let u = 0; u < P; u += 1) {
+          const q = loopPos(L0, u);
+          if (Math.abs(q[0] - n.x) < 0.75 && Math.abs(q[1] - n.z) < 0.75) { out.push({ u, x: n.x, z: n.z }); break; }
+        }
+      }
+      return out;
+    });
+  }
+  // metres to the next junction showing red ahead of bike b, or -1
+  function redAhead(b, L0, traffic) {
+    const P = loopPer(L0);
+    for (const s of loopStops[b.li]) {
+      const d = mod((s.u - b.u) * b.dir, P);
+      if (d < 5 || d > 28) continue;                       // under 5 m: already in it, clear the junction
+      const q = loopPos(L0, b.u);
+      if (traffic.lightsAt(s.x, s.z, 12, q[2], q[3]) === 'red') return d;
+    }
+    return -1;
   }
   const SW = [];
   let SWFREEZE = false;   // debug.freeze(true) halts the loops (test close-ups)
@@ -1109,7 +1137,13 @@ export function buildCrowd(THREE, city, opts = {}) {
     for (let k = 0; k < SW.length; k++) {
       const b = SW[k];
       const L0 = LOOPS[b.li];
-      if (!SWFREEZE) b.u = mod(b.u + b.dir * b.speed * dt, loopPer(L0));
+      const tr = ctx && ctx.traffic;
+      if (!loopStops && tr && tr.lightsAt) findStops(tr);
+      const red = loopStops ? redAhead(b, L0, tr) : -1, stopAt = 7 + (k % 5) * 2.2;
+      const want = red < 0 ? b.speed : red <= stopAt + 1 ? 0 : Math.min(b.speed, (red - stopAt) * 1.2);
+      b.cur = b.cur === undefined ? b.speed : b.cur + (want - b.cur) * Math.min(1, dt * (want < b.cur ? 6 : 1.8));
+      if (want === 0 && b.cur < 0.3) b.cur = 0;
+      if (!SWFREEZE) b.u = mod(b.u + b.dir * b.cur * dt, loopPer(L0));
       const q = loopPos(L0, b.u);
       const h = Math.atan2(q[2] * b.dir, q[3] * b.dir);
       const rx = Math.cos(h), rz = -Math.sin(h);
@@ -1119,7 +1153,7 @@ export function buildCrowd(THREE, city, opts = {}) {
       for (let r = 0; r < b.riders; r++) {
         const lz = r === 0 ? 0.05 : -0.42;
         const px2 = x + Math.sin(h) * lz, pz2 = z + Math.cos(h) * lz;
-        if (CH) cr.set(b.re[r], px2, RIDER_Y, pz2, h, b.speed);
+        if (CH) cr.set(b.re[r], px2, RIDER_Y, pz2, h, b.cur);
         else {
           put(W.rt, rI, px2, 0, pz2, 0, h, 1);
           put(W.rh, rI, px2, 0, pz2, 0, h, 1);
@@ -1205,6 +1239,7 @@ export function buildCrowd(THREE, city, opts = {}) {
       return n;
     },
     freeze(v) { SWFREEZE = !!v; },
+    swarm: SW,
     // first rider char target per swarm bike (camera-independent)
     riderSample(n) {
       const out = [];

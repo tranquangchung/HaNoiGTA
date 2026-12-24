@@ -12,7 +12,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SAVE_KEY = 'hanoi36_nails';
 const PATCH_COST = 30000;       // vá xe price
-const BUST_REWARD = 150000;     // catching a scatterer
+const BUST_REWARD = 60000;      // catching a scatterer
 const CUSTOMER_PAY = 40000;     // per customer when you run the stall
 const FLAT_V = 6.0;             // m/s cap with a flat tyre
 const PATCH_LIFE = 75;          // seconds a nail strip stays dangerous

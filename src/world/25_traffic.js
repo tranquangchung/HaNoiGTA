@@ -371,7 +371,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     const base = TUN.veh[kind].v * (0.45 + 0.45 * rng());
     const v = {
       kind, edge: ei, dir: rng() < 0.5 ? 1 : -1, t: rng(), lat: -e.w * 0.22 * (0.7 + 0.6 * rng()),
-      base, cur: base * 0.4, obey: rng() < 0.7, x: 0, z: 0, h: 0,
+      base, cur: base * 0.4, obey: rng() >= 0 /* all; the draw keeps the random stream */, gap: 7 + (allV.length % 5) * 2.2, x: 0, z: 0, h: 0,
       cargo: 0, cargoIdx: 0, r2: false, r2Idx: 0,
     };
     allV.push(v);
@@ -571,13 +571,14 @@ export function buildTraffic(THREE, city, opts = {}) {
     px += e.uz * latE; pz -= e.ux * latE;
     v.x = px; v.z = pz;
     let target = v.base;
-    // obey lights ~70%: stop at red, creep through amber
-    if (v.obey && ((v.dir > 0 && v.t > 0.55) || (v.dir < 0 && v.t < 0.45))) {
+    // everybody stops at red (each at their own distance, so they do not pile up), creeps through amber
+    const dEnd = v.dir > 0 ? (1 - v.t) * e.len : v.t * e.len;
+    if (v.obey && dEnd < 45) {
       const nd = nodes[v.dir > 0 ? e.b : e.a];
       if (nd.type === 'j') {
         const st = lightsAt(nd.x, nd.z, 30, e.ux, e.uz);
-        const dNode = v.dir > 0 ? (1 - v.t) * e.len : v.t * e.len;
-        if (st === 'red' && dNode > 6) target = dNode < 18 ? 0 : target * 0.5;   // already in the junction: clear it
+        const dNode = dEnd;
+        if (st === 'red' && dNode > 6) target = dNode < v.gap + 1 ? 0 : Math.min(target, (dNode - v.gap) * 0.9);   // already in the junction: clear it
         else if (st === 'amber') target *= 0.35;
       }
     }
@@ -596,7 +597,7 @@ export function buildTraffic(THREE, city, opts = {}) {
         }
       }
     }
-    v.cur = damp(v.cur, target, 2.2, dt);
+    v.cur = damp(v.cur, target, target < v.cur ? 5 : 2.2, dt);
     if (target === 0 && v.cur < 0.35) v.cur = 0;
     v.t += v.dir * v.cur * dt / e.len;
     let guard = 0;

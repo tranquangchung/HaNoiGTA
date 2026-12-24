@@ -12,8 +12,8 @@
 const SAVE_KEY = 'hanoi36_shipper';
 const SHIFT_SEC = 150;                  // real seconds per shift = 15 shift minutes
 const ORDERS_N = 10;
-const PAY = 10000;                      // base pay per order (₫)
-const WIN_BONUS = 100000;
+const PAY = 2000;                      // base pay per order (₫)
+const WIN_BONUS = 20000;
 const PICK_R = 6, DROP_R = 5, GATE_R = 14;
 const SPILL_DROP = 8.5;                 // m/s lost from the rolling peak = spill
 
@@ -205,8 +205,8 @@ export function create(ctx) {
     else if (el <= par * 1.6) s = 4;
     else if (el <= par * 2.4) s = 3;
     else s = 2;
-    let tip = s >= 5 ? 25000 + Math.random() * 25000 : s === 4 ? 12000 + Math.random() * 13000
-      : s === 3 ? 6000 : s === 2 ? 2000 : 0;
+    let tip = s >= 5 ? 2000 + Math.random() * 1500 : s === 4 ? 1000 + Math.random() * 1000
+      : s === 3 ? 500 : s === 2 ? 200 : 0;
     if (rush) tip *= 1.25;
     tip = Math.round(tip);
     ps.money = (ps.money || 0) + PAY + tip;

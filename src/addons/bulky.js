@@ -114,21 +114,21 @@ export function create(ctx) {
   // cargo catalogue: name, pay, builder, per-item grip, layout offsets
   const LOADS = [
     {
-      name: 'Tủ lạnh cũ', en: 'an old fridge', pay: 400000,
+      name: 'Tủ lạnh cũ', en: 'an old fridge', pay: 60000,
       items: [
         { make: itemFridge, ox: 0, oy: 0.1, oz: -0.1, grip: 0.9, half: 0.8 },
         { make: itemRice, ox: 0.55, oy: 0.1, oz: 0.25, grip: 0.6, half: 0.3 },
       ],
     },
     {
-      name: 'Cây quất bonsai', en: 'a kumquat tree', pay: 350000,
+      name: 'Cây quất bonsai', en: 'a kumquat tree', pay: 60000,
       items: [
         { make: itemTree, ox: 0, oy: 0.1, oz: 0, grip: 0.42, half: 0.9 },
         { make: itemCrates, ox: 0.6, oy: 0.1, oz: -0.3, grip: 0.65, half: 0.4 },
       ],
     },
     {
-      name: '50 thùng bia', en: 'fifty beer crates', pay: 300000,
+      name: '50 thùng bia', en: 'fifty beer crates', pay: 55000,
       items: [
         { make: itemCrates, ox: -0.35, oy: 0.1, oz: 0, grip: 0.6, half: 0.4 },
         { make: itemCrates, ox: 0.35, oy: 0.1, oz: 0, grip: 0.6, half: 0.4 },
@@ -136,21 +136,21 @@ export function create(ctx) {
       ],
     },
     {
-      name: 'Ghế sofa đỏ', en: 'a red sofa', pay: 450000,
+      name: 'Ghế sofa đỏ', en: 'a red sofa', pay: 65000,
       items: [
         { make: itemSofa, ox: 0, oy: 0.1, oz: -0.05, grip: 0.7, half: 0.5 },
         { make: itemRice, ox: -0.7, oy: 0.1, oz: 0.35, grip: 0.55, half: 0.3 },
       ],
     },
     {
-      name: 'Bể cá kính', en: 'a glass fish tank', pay: 500000,
+      name: 'Bể cá kính', en: 'a glass fish tank', pay: 70000,
       items: [
         { make: itemTank, ox: 0, oy: 0.1, oz: -0.1, grip: 0.38, half: 0.4 },
         { make: itemRice, ox: 0.55, oy: 0.1, oz: 0.3, grip: 0.6, half: 0.3 },
       ],
     },
     {
-      name: 'Bao gạo nếp', en: 'bags of sticky rice', pay: 250000,
+      name: 'Bao gạo nếp', en: 'bags of sticky rice', pay: 50000,
       items: [
         { make: itemRice, ox: -0.3, oy: 0.1, oz: -0.2, grip: 0.55, half: 0.3 },
         { make: itemRice, ox: 0.3, oy: 0.1, oz: -0.2, grip: 0.55, half: 0.3 },

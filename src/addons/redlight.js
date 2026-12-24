@@ -24,7 +24,7 @@ const NEAR_R2 = 220 * 220;           // poles we track phases for
 const BOARD_R2 = 110 * 110;          // nearest light this close shows its countdown board
 const CAM_EVERY = 3;                 // every 3rd light pole carries a camera
 const FINE = 400000;
-const CH_GOAL = 5, CH_TIME = 180, CH_REWARD = 500000;
+const CH_GOAL = 5, CH_TIME = 180, CH_REWARD = 70000;
 const fmt = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '₫';
 const pick = (a) => a[(Math.random() * a.length) | 0];
 // feed.post() silently drops anything over 220 chars, which would eat the whole
