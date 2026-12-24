@@ -580,15 +580,15 @@ export function buildCrowd(THREE, city, opts = {}) {
   if (city && city.colliders && typeof city.colliders.add === 'function') {
     for (let k = 0; k < foam.length; k++) {
       city.colliders.add([foam[k].x - 0.34, 0, foam[k].z - 0.34],
-        [foam[k].x + 0.34, 0.36, foam[k].z + 0.34]);
+        [foam[k].x + 0.34, 0.36, foam[k].z + 0.34]).soft = true;
     }
     for (let k = 0; k < pot.length; k++) {
       city.colliders.add([pot[k].x - 0.26, 0, pot[k].z - 0.26],
-        [pot[k].x + 0.26, 0.78, pot[k].z + 0.26]);
+        [pot[k].x + 0.26, 0.78, pot[k].z + 0.26]).soft = true;
     }
     for (let k = 0; k < sign.length; k++) {
       city.colliders.add([sign[k].x - 0.30, 0, sign[k].z - 0.26],
-        [sign[k].x + 0.30, 0.76, sign[k].z + 0.26]);
+        [sign[k].x + 0.30, 0.76, sign[k].z + 0.26]).soft = true;
     }
   }
 

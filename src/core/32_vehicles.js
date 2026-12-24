@@ -85,6 +85,7 @@ export function collideCircle(st, radius, out) {
   // y (undefined) always block — back-compat for {x0..}/{minX..} shapes.
   const ey0 = st.y || 0, ey1 = ey0 + 1.7;
   let hit = 0;
+  if (st.squeeze > 0) st.inSoft = false;
   for (let i = 0; i < boxes.length; i++) {
     const b = normAABB(boxes[i]);
     if (!b) continue;
@@ -94,6 +95,8 @@ export function collideCircle(st, radius, out) {
     let dx = st.x - cx, dz = st.z - cz;
     const d2 = dx * dx + dz * dz;
     if (d2 >= radius * radius) continue;
+    // stuck among parked bikes and crates: they give way until the bike is clear
+    if (st.squeeze > 0 && boxes[i].soft) { st.inSoft = true; continue; }
     let d = Math.sqrt(d2), nx, nz;
     if (d < 1e-4) { // centre inside the box: push along smallest penetration
       const pl = st.x - b.x0, pr = b.x1 - st.x, pb = st.z - b.z0, pf = b.z1 - st.z;
