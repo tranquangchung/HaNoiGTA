@@ -527,7 +527,7 @@ export function createMissionMenu(ctx) {
     if (!sm) { toastIt('Chưa có nhiệm vụ để chỉ đường', 'No mission to guide to', 0xef5350); return; }
     const info = sm.info;
     if (info.dest && !force) {
-      toastIt('Đích: ' + (info.dest.label || '?') + ' — còn ' + fmtD(info.dest.d) + ', bám marker trên minimap',
+      toastIt('Đích: ' + (info.dest.label || '?') + ' — còn ' + fmtD(info.dest.way || info.dest.d) + ', đi theo mũi tên vàng dưới đường',
         'Follow the marker on the minimap', 0x4dd0e1);
       close();
       return;
