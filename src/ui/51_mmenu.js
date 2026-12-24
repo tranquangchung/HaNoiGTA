@@ -316,7 +316,7 @@ export function createMissionMenu(ctx) {
       + '<div class="mm-obj">' + esc(objVi(def)) + '</div>'
       + '<div class="mm-hdm">'
       + '<span>Người giao: <b>' + esc(gShort(giver)) + '</b></span>'
-      + '<span>Ở: <b>' + esc(where || '?') + '</b></span>'
+      + '<span>' + (active ? 'Đích' : 'Ở') + ': <b>' + esc(where || '?') + '</b></span>'
       + '<span>Còn: <b>' + esc(howFar) + '</b></span>'
       + '<button class="mm-btn" data-act="guide" type="button">Chỉ đường</button>'
       + '</div></div>';
@@ -653,6 +653,7 @@ export function createMissionMenu(ctx) {
     if (selIdx >= _navCache.length) selIdx = 0;
     opened = true;                 // before refresh(): refresh() guards on opened
     root.style.display = 'flex';
+    document.body.classList.add('mm-open');
     refresh();
     scrollSelIntoView();
     window.addEventListener('keydown', onKey, true);
@@ -663,6 +664,7 @@ export function createMissionMenu(ctx) {
     if (!opened) return;
     opened = false;
     if (root) root.style.display = 'none';
+    document.body.classList.remove('mm-open');
     if (keyBound) { window.removeEventListener('keydown', onKey, true); keyBound = false; }
     if (refreshTimer != null) { clearInterval(refreshTimer); refreshTimer = null; }
     if (ctx.state) ctx.state.paused = wasPaused;

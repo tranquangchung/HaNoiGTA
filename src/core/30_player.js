@@ -420,9 +420,11 @@ export function createPlayer(THREE, city, opts) {
         const distT = (state.onFoot ? 4.4 : 5.4) + clamp(state.speed / 22, 0, 1) * 1.9;
         this.dist = damp(this.dist, distT, 3, dt);
         const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
-        const dx = Math.sin(this.yaw) * cp * this.dist;
+        // wall right behind the player: the boom swings to the side (see below)
+        this.side = damp(this.side || 0, this.sideT || 0, 6, dt);
+        const dx = Math.sin(this.yaw + this.side) * cp * this.dist;
         const dy = sp * this.dist;
-        const dz = Math.cos(this.yaw) * cp * this.dist;
+        const dz = Math.cos(this.yaw + this.side) * cp * this.dist;
         // Q5-13: stop the boom before the first solid sample so the camera can
         // never end up inside a wall / under a deck (black screens). Sampled
         // from sx/sz so the clamp matches the anchor the camera renders from.
@@ -522,6 +524,28 @@ export function createPlayer(THREE, city, opts) {
           const dOcc = occFirst(sx, headY, sz,
             sx - dx, headY + dy, sz - dz);
           if (dOcc >= 0) safe = Math.min(safe, clamp((dOcc - 0.25) / this.dist, 0.12, 1));
+        }
+        {
+          // free boom length (m) with the camera swung by `off` radians
+          const room = (off) => {
+            const ax = Math.sin(this.yaw + off) * cp * this.dist, az = Math.cos(this.yaw + off) * cp * this.dist;
+            let k = 1;
+            for (let i = 1; i <= 8; i++) if (solidCam(sx - ax * i / 8, headY + dy * i / 8, sz - az * i / 8)) { k = (i - 1) / 8; break; }
+            const o = occFirst(sx, headY, sz, sx - ax, headY + dy, sz - az);
+            return Math.min(k * this.dist, o >= 0 ? Math.max(0, o - 0.25) : this.dist);
+          };
+          if (this.sideT || safe * this.dist < 1.8) {
+            const mid = room(0);
+            if (mid > 2.4) this.sideT = 0;
+            else if (!this.sideT || room(this.sideT) < 1.8) {
+              let best = mid + 0.6, to = 0;
+              for (const off of [0.5, -0.5, 1, -1, 1.45, -1.45]) {
+                const m = room(off);
+                if (m > best + 0.4) { best = m; to = off; }
+              }
+              this.sideT = to;
+            }
+          }
         }
         const px = sx - dx * safe, py = headY + dy * safe, pz = sz - dz * safe;
         // LOI #29 catch-up: after a teleport/respawn — or any stretch where the
@@ -1088,7 +1112,7 @@ export function createPlayer(THREE, city, opts) {
       // recover. Autopilot (demo recordings) ignores stamina.
       if (!apCmd) {
         const wantRun = run;
-        if (wantRun && ml > 0.01 && state.onGround) state.stamina = clamp(state.stamina - 10 * dt, 0, 100);
+        if (wantRun && ml > 0.01 && state.onGround && Math.hypot(state.vx, state.vz) > 2.5) state.stamina = clamp(state.stamina - 10 * dt, 0, 100);
         else state.stamina = clamp(state.stamina + 14 * dt, 0, 100);
         if (state.stamina <= 0.5) state.staminaLock = true;
         else if (state.stamina >= 30) state.staminaLock = false;
