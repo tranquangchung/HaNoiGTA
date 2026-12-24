@@ -471,9 +471,11 @@ export function create(ctx) {
       destV.project(cam);
       const vw = window.innerWidth || 1280, vh = window.innerHeight || 720;
       destInView = destV.z < 1 && Math.abs(destV.x) <= 0.9 && Math.abs(destV.y) <= 0.85;
-      if (!destInView) { destInView = false; return hideDestLabelEl(); }
+      // behind the houses: the name would point through the walls while the arrows turn off
+      if (!direct()) destInView = false;
+      if (!destInView) return hideDestLabelEl();
       el.dN.textContent = destLabel || '';
-      el.dM.textContent = fmtDist(destD);
+      el.dM.textContent = fmtDist(goD());
       // GOPY (Q5) mục 3: né các ô UI cố định — nhãn gắn translate(-50%,-100%) tại
       // (lx,ly) nên rect = [lx±HW, ly-LH..ly]; ước lượng kích thước cố định để
       // không đọc offsetHeight mỗi frame. Đè dải trên => đẩy xuống, đè ô gợi ý
@@ -493,6 +495,7 @@ export function create(ctx) {
         if (r.left > vw / 2) lx = r.left - HW - 8;
         else if (r.right < vw / 2) lx = r.right + HW + 8;
       }
+      ly = Math.max(ly, 104);                  // below the row of buttons along the top
       el.dest.style.left = lx.toFixed(0) + 'px';
       el.dest.style.top = ly.toFixed(0) + 'px';
       el.dest.style.display = 'block';
@@ -516,11 +519,15 @@ export function create(ctx) {
   buildTrail();
   let routePts2 = false;
   let aimOn = false, aimX = 0, aimZ = 0;      // a point on the route some 14 m ahead
+  // metres still to go along the streets: every number on screen is this one, so it falls
+  // steadily for whoever follows the arrows (the straight line rises on every detour)
+  let wayD = 0;
+  const goD = () => Math.max(destD, wayD);
+  const direct = () => wayD <= destD * 1.15 + 6;       // the goal lies down this very street
   function trailTick() {
-    if (!destOn || !routePts || routePts.length < 1 || destD < 9) { aimOn = false; if (trail) trail.visible = false; return; }
+    if (!destOn || !routePts || routePts.length < 1 || destD < 9) { wayD = 0; aimOn = false; if (trail) trail.visible = false; return; }
     if (clock - trailAt < 0.12) return;
     trailAt = clock;
-    if (!trail) return;
     const X = px(), Z = pz(), pt = (i) => (i < routePts.length ? routePts[i] : { x: destX, z: destZ });
     // where on the route is the player? (ties go to the later leg: never lead back)
     let bi = 0, bt = 0, bd = 1e18;
@@ -530,6 +537,11 @@ export function create(ctx) {
       const d = Math.hypot(p.x + dx * t - X, p.z + dz * t - Z);
       if (d <= bd + 0.5) { bd = Math.min(bd, d); bi = i; bt = t; }
     }
+    wayD = bd;
+    for (let i = bi; i < routePts.length; i++) {
+      const p = pt(i), q = pt(i + 1); wayD += Math.hypot(q.x - p.x, q.z - p.z) * (i === bi ? 1 - bt : 1);
+    }
+    if (!trail) return;
     if (bd > 5 && clock - routeAt > 1) routePts2 = true;       // strayed off the route: work it out again
     const M = trailM || (trailM = new THREE.Matrix4());
     let n = 0, left = 4;                            // metres until the next arrow
@@ -1512,7 +1524,8 @@ export function create(ctx) {
     const boxes = edgeBoxes();
     const hwM = Math.abs(th) > 2.3 ? 62 : 46;   // half width of the text under the arrow
     const over = (px_, py_, r) => px_ - hwM < r.right + 4 && px_ + hwM > r.left - 4 && py_ - 14 < r.bottom + 4 && py_ + 32 > r.top - 4;
-    const clear = (px_, py_) => px_ > 48 && px_ < vw - 48 && py_ > 16 && py_ < vh - 36 && !boxes.some((r) => over(px_, py_, r)) &&
+    if (Y < 78) Y = 78;                         // below the row of buttons along the top
+    const clear = (px_, py_) => px_ > 48 && px_ < vw - 48 && py_ > 77 && py_ < vh - 36 && !boxes.some((r) => over(px_, py_, r)) &&
       !(av && over(px_, py_, { left: av.l, right: av.r, top: av.t, bottom: av.b }));
     if (boxes.some((r) => over(X, Y, r))) {
       let bx = X, by = Y, bd = Infinity;
@@ -1538,13 +1551,10 @@ export function create(ctx) {
     const minD = 10;        // out of view and close is when people circle around it: keep pointing
     if (destD < minD) return hide();
     // far away: point along the street to take, not through the houses at the goal
-    if (aimOn && destD > 22) {
-      const cam = ctx.player && ctx.player.camera, y = cam && typeof cam.yaw === 'number' ? cam.yaw : (pst().heading || 0);
-      const off = Math.atan2(aimX - px(), aimZ - pz()) - y;
-      if (Math.cos(off) > 0.86) return hide();     // straight on: the arrows on the road say it
-      return showArrowTo(aimX, aimZ, destD);
+    if (aimOn && (destD > 22 || !direct())) {
+      return showArrowTo(aimX, aimZ, goD());
     }
-    return showArrowTo(destX, destZ, destD);
+    return showArrowTo(destX, destZ, goD());
   }
 
   // ---------------- vòng đời nhiệm vụ ----------------
@@ -2527,7 +2537,7 @@ export function create(ctx) {
       el.pTitle.textContent = plainTitle(giverDef.title);
       el.pObj.textContent = giverObjLine();
       // LOI #40 item 2: khi dẫn đường bật, thêm khoảng cách tới người phát nhiệm vụ
-      el.pProg.textContent = destOn ? fmtDist(destD) : '';
+      el.pProg.textContent = destOn ? fmtDist(goD()) : '';
       el.pBar.style.display = 'none';
       return;
     }
@@ -2577,7 +2587,7 @@ export function create(ctx) {
       bar = st.time / P.time;
     }
     // LOI #40 item 2: dòng tiến độ + khoảng cách còn lại tới đích (m) khi dẫn đường bật
-    if (prog && destOn) prog += ' · ' + fmtDist(destD);
+    if (prog && destOn) prog += ' · ' + fmtDist(goD());
     el.pProg.textContent = prog;
     if (bar >= 0) {
       el.pBar.style.display = 'block';
@@ -2738,7 +2748,7 @@ export function create(ctx) {
         nearGiver: nearGiverNow,
         placePending, placed: placeDone,
         // LOI #40: đích + route hiện hành cho automated test (headless chạy được)
-        dest: destOn ? { x: destX, z: destZ, label: destLabel, d: Math.round(destD), inView: destInView } : null,
+        dest: destOn ? { x: destX, z: destZ, label: destLabel, d: Math.round(destD), way: Math.round(goD()), inView: destInView } : null,
         routeN, routeMs: Math.round(routeMs * 10) / 10,
         // LOI #47: toạ độ tuyến (world, 0.1 m) để test kiểm tra tuyến bám đường phố
         route: routePts ? routePts.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10]) : null,

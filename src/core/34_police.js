@@ -278,7 +278,15 @@ export function createPolice(THREE, city, opts) {
         const near = roads.nearest(ps.x, ps.z);
         if (near && near.node) {
           rx = near.node.x; rz = near.node.z;
-          rh = Math.atan2(ps.x - rx, ps.z - rz);
+          // face down a street: towards the arrest spot meant nose to a house wall
+          const N = roads.nodes || [], ni = N.indexOf(near.node);
+          let best = -2;
+          for (const e of roads.edges || []) {
+            const o = e.a === ni ? N[e.b] : e.b === ni ? N[e.a] : null;
+            if (!o) continue;
+            const a = Math.atan2(o.x - rx, o.z - rz), c = Math.cos(a - (ps.heading || 0));
+            if (c > best) { best = c; rh = a; }
+          }
         }
       }
       if (opts.player && opts.player.teleport) opts.player.teleport(rx, rz, rh);
