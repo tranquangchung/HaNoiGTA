@@ -28,9 +28,9 @@ async def J(g, js, tag):
         except Exception: pass
     return raw
 SZ = os.environ.get('SIZE', '1366,768').replace(',', 'x')
-CUST = ['Giao bánh cho cô Hồng — phố Hàng Đào',
-        'Giao bánh cho chú Bình — phố Hàng Gai',
-        'Giao bánh cho bác Sen — phố Hàng Mã']
+CUST = ['Giao bánh cho cô Hồng — phố Hàng Quạt',
+        'Giao bánh cho chú Bình — phố Hàng Bạc',
+        'Giao bánh cho bác Sen — phố Hàng Đường']
 # sweep one mission: start, drain dialogs, 3 sim-seconds, report dest vs scene beacon[0]
 SWEEP = ("(id)=>{const D=GH.story.debug;if(!D.start(id))return{id,err:'start-false'};"
          "for(let k=0;k<180;k++){PILOT.uiTick(()=>0);window.__step(1/60);}"

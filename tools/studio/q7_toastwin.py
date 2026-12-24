@@ -45,7 +45,7 @@ TOASTS = ("(()=>{const b=document.getElementById('sh-toasts');if(!b)return JSON.
           "return {vi:t.textContent.slice(0,34),x:Math.round(r.x),y:Math.round(r.y),"
           "w:Math.round(r.width),h:Math.round(r.height)};}));})()")
 # mission-reminder-shaped toast: the line the R23 mission-end shot caught under the chip
-REMIND_VI = 'Giao bánh cho chú Bình — phố Hàng Gai'
+REMIND_VI = 'Giao bánh cho chú Bình — phố Hàng Bạc'
 REMIND = ("(()=>{GH.hud.toast(%r,'Deliver the bread to uncle Binh — Hang Gai street',"
           "'#ffd166');return 'fired';})()" % REMIND_VI)
 # insert + 3 simulated 10ms frames + measure, all in one synchronous task

@@ -70,15 +70,15 @@ const CH1 = {
       // LOI #40 item 4 (2026-12-22): user asked to DOUBLE the timer for mission 1
       // only: drain 0.5 => 0.25 (~400s). Other missions keep their timers.
       // LOI #40 item 2: customers get real names + real Old Quarter streets (the
-      // same streets trade_data.js ships: Hang Dao / Hang Gai / Hang Ma) so the
+      // names on the shop signs where they stand: Hang Quat / Hang Bac / Hang Duong) so the
       // mission board can say WHO + WHERE; stop coords are still computed from
       // the giver spot in story.js — nothing hard-coded here.
       params: {
         count: 3, heat0: 100, drain: 0.25, arriveR: 9, arriveSpeed: 6,
         customers: [
-          { name: 'cô Hồng', street: 'Hàng Đào' },
-          { name: 'chú Bình', street: 'Hàng Gai' },
-          { name: 'bác Sen', street: 'Hàng Mã' },
+          { name: 'cô Hồng', street: 'Hàng Quạt' },
+          { name: 'chú Bình', street: 'Hàng Bạc' },
+          { name: 'bác Sen', street: 'Hàng Đường' },
         ],
       },
       success: [

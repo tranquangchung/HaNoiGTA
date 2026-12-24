@@ -387,21 +387,21 @@ export function create(ctx) {
     const root = new THREE.Group();
     root.position.set(x, gy, z);
     root.rotation.y = Math.atan2(dx, dz);           // local +z = toward the road
-    const post = new THREE.Mesh(postGeo, darkMat); post.position.y = 1.65; root.add(post);
-    const arm = new THREE.Mesh(armGeo, darkMat); arm.position.set(0, 3.1, 1.15); root.add(arm);
+    const post = new THREE.Mesh(postGeo, darkMat); post.scale.y = 1.4; post.position.y = 1.65 * 1.4;   // the arm hangs above the chase camera (2.7 m) root.add(post);
+    const arm = new THREE.Mesh(armGeo, darkMat); arm.position.set(0, 4.4, 1.15); root.add(arm);
     const tex = labelTexture(shop);
     const boardMat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff,
       emissiveIntensity: 0.35, side: THREE.DoubleSide, roughness: 0.8 });
     const board = new THREE.Mesh(boardGeo, boardMat);
-    board.position.set(0, 2.78, 0.95); board.rotation.y = Math.PI / 2;  // perpendicular to the street
+    board.position.set(0, 4.08, 0.95); board.rotation.y = Math.PI / 2;  // perpendicular to the street
     root.add(board);
-    const lan = new THREE.Mesh(lanGeo, lanMat); lan.scale.set(1, 1.25, 1); lan.position.set(0, 2.5, 2.1); root.add(lan);
-    const cap1 = new THREE.Mesh(capGeo, goldMat); cap1.position.set(0, 2.9, 2.1); root.add(cap1);
-    const cap2 = new THREE.Mesh(capGeo, goldMat); cap2.position.set(0, 2.1, 2.1); root.add(cap2);
+    const lan = new THREE.Mesh(lanGeo, lanMat); lan.scale.set(1, 1.25, 1); lan.position.set(0, 3.95, 2.1); root.add(lan);
+    const cap1 = new THREE.Mesh(capGeo, goldMat); cap1.position.set(0, 4.35, 2.1); root.add(cap1);
+    const cap2 = new THREE.Mesh(capGeo, goldMat); cap2.position.set(0, 3.55, 2.1); root.add(cap2);
     const ring = new THREE.Mesh(ringGeo, ringMat); ring.position.set(0, 0.09, 2.0); root.add(ring);
     const spMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false });
     const label = new THREE.Sprite(spMat);
-    label.position.set(0, 5.2, 1.0); label.scale.set(6.4, 1.6, 1);
+    label.position.set(0, 6.0, 1.0); label.scale.set(6.4, 1.6, 1);
     label.renderOrder = 5;
     root.add(label);
     root.traverse((o) => { o.userData.noCast = true; o.castShadow = false; });
