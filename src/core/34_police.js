@@ -250,6 +250,7 @@ export function createPolice(THREE, city, opts) {
       'Tiền phạt: ' + fmtV(fine) + 'đ',
       'Còn lại: ' + fmtV(m0 - paid) + 'đ'].concat(lines);
     if (broke) vi.push('Không đủ tiền — nộp hết ' + fmtV(paid) + 'đ, bị giữ xe 5 giây: "phạt hành chính bằng hiện vật".');
+    if (broke) vi.push('Cần xe? Đứng cạnh xe máy đỗ ven đường, bấm E để mượn.');
     if (note) vi.push(note);
     vi.push('Enter để qua');
     police.lastBust = {

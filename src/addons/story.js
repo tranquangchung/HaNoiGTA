@@ -506,8 +506,9 @@ export function create(ctx) {
     trail.visible = false;
   }
   buildTrail();
+  let aimOn = false, aimX = 0, aimZ = 0;      // a point on the route some 14 m ahead
   function trailTick() {
-    if (!destOn || !routePts || routePts.length < 1 || destD < 9) { if (trail) trail.visible = false; return; }
+    if (!destOn || !routePts || routePts.length < 1 || destD < 9) { aimOn = false; if (trail) trail.visible = false; return; }
     if (clock - trailAt < 0.12) return;
     trailAt = clock;
     if (!trail) return;
@@ -531,11 +532,13 @@ export function create(ctx) {
         // Long Biên bridge: trains run down the middle, so the arrows keep to the right-hand lane
         if (x > 895 && x < 1425 && Math.abs(z + 160) < 2) z += dx > 0 ? 4 : -4;
         let y = 0; try { y = (ctx.city && ctx.city.groundY && ctx.city.groundY(x, z)) || 0; } catch (e) { y = 0; }
+        if (n <= 2) { aimX = x; aimZ = z; }
         M.makeRotationY(Math.atan2(dx, dz)); M.setPosition(x, y + 0.12, z);
         trail.setMatrixAt(n++, M);
       }
       left = s - l;
     }
+    aimOn = n > 0;
     trail.count = n; trail.visible = n > 0;
     trail.instanceMatrix.needsUpdate = true;
   }
@@ -1526,6 +1529,8 @@ export function create(ctx) {
     if (destInView) return hide();
     const minD = phase === 'idle' ? 45 : 25;
     if (destD < minD) return hide();
+    // far away: point along the street to take, not through the houses at the goal
+    if (aimOn && destD > 22) return showArrowTo(aimX, aimZ, destD);
     return showArrowTo(destX, destZ, destD);
   }
 
@@ -1677,6 +1682,7 @@ export function create(ctx) {
 
   function startMission(def) {
     cleanupMission();
+    placePending = false;
     phase = 'active';
     const st = { t: 0 };
     cur = { def, st };
@@ -2620,7 +2626,7 @@ export function create(ctx) {
     // IntroSeen: mở lại game với save đã xong chương trước → hiện thẻ chương kế tiếp
     // (save cũ không có cardSeen đã được reconcileDone đánh dấu lúc load).
     if (!save.introSeen) runIntro();
-    else maybeCard();
+    else { placePending = true; maybeCard(); }   // coming back: start near the next job, like after the intro
   }
   function update(h) {
     if (!ready) return;   // main.js steps addons from page load, before start()
@@ -2632,6 +2638,11 @@ export function create(ctx) {
       giverMark.position.y = 2.45 + Math.sin(markT * 3.1) * 0.12;
     }
     if (placePending && phase === 'idle') placeNearGiver();
+    // still looking for the very first job: as gentle as missions 1-2 (one star, no chase
+    // unless somebody was run over); cleanupMission() opens it up afterwards
+    if (phase === 'idle' && !save.done.length && ctx.police && ctx.police.heatCap === 3) {
+      ctx.police.heatCap = 1; ctx.police.chaseGate = 'ped';
+    }
     // LOI #40: dẫn đường tới đích (mark minimap/map lớn + route đường phố + mũi tên
     // mép màn hình + mark #st-dest trong khung nhìn). Đặt ở đây (không phải frame)
     // để debug.info().dest chạy được cả headless.
