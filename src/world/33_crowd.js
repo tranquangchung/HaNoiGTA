@@ -270,7 +270,7 @@ export function buildCrowd(THREE, city, opts = {}) {
   for (let j = 2; j <= 5; j++) {
     const zs = OQZ(j);
     segWalker('z', zs - 4.15, HOT.x0, HOT.x1, 'walk', 12, 0.35);
-    segWalker('z', zs + 3.80, HOT.x0, HOT.x1, 'walk', 10, 3.80);   // band wide: weaves carts
+    segWalker('z', zs + 5.05, HOT.x0, HOT.x1, 'walk', 10, 1.0);   // the pavement: kerb 3.5 m .. shop fronts 7 m
     // north-south side streets i=2..6 crossing the district
     if (j < 5) {
       const xs = OQX(2 + j);
@@ -361,8 +361,8 @@ export function buildCrowd(THREE, city, opts = {}) {
       faceLake: false, y0: JY,
     });
   // ---- populate: train street (margins beside the rails, corridor stays clear) ----
-  for (let k = 0; k < 6; k++) segWalker('x', 557.6 + (rng() - 0.5) * 0.6, -968, -712, 'walk', 3, 0.25);
-  for (let k = 0; k < 6; k++) segWalker('x', 562.4 + (rng() - 0.5) * 0.6, -968, -712, 'walk', 3, 0.25);
+  for (let k = 0; k < 6; k++) segWalker('x', 557.85 + (rng() - 0.5) * 0.3, -968, -712, 'walk', 3, 0.25);
+  for (let k = 0; k < 6; k++) segWalker('x', 562.15 + (rng() - 0.5) * 0.3, -968, -712, 'walk', 3, 0.25);
   // cafe-local clusters: the shot-05 window is ~25 m of a 256 m street, so the
   // sparse bands alone leave fewer than 15 pedestrians in frame
   for (const c of (pois.trainCafes || []).slice(0, 3)) {
@@ -376,9 +376,9 @@ export function buildCrowd(THREE, city, opts = {}) {
   });
   // dense band around the cafe cluster the shot-05 camera stands next to
   for (let k = 0; k < 12; k++)
-    segWalker('x', 557.6 + (rng() - 0.5) * 0.6, -880, -715, 'walk', 2, 0.3);
+    segWalker('x', 557.85 + (rng() - 0.5) * 0.3, -880, -715, 'walk', 2, 0.3);
   for (let k = 0; k < 12; k++)
-    segWalker('x', 562.4 + (rng() - 0.5) * 0.6, -880, -715, 'walk', 2, 0.3);
+    segWalker('x', 562.15 + (rng() - 0.5) * 0.3, -880, -715, 'walk', 2, 0.3);
   for (let k = 0; k < 2; k++) {
     const ccz = -855 + rng() * 110;
     for (let m = 0; m < 3; m++) {
