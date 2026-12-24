@@ -1526,7 +1526,7 @@ export function create(ctx) {
     }
     el.arrow.style.transform = 'translate(' + X.toFixed(1) + 'px,' + Y.toFixed(1) + 'px)';
     el.aG.style.transform = 'rotate(' + (th * 180 / Math.PI).toFixed(1) + 'deg)';
-    el.aT.textContent = (d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm') + (Math.abs(th) > 2.3 ? ' · sau lưng' : '');
+    el.aT.textContent = (d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm') + (Math.abs(th) > 2.3 ? ' · quay lại' : '');
     el.arrow.style.display = 'block';
   }
   function arrowTick() {
