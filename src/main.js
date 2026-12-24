@@ -313,6 +313,8 @@ const KEY = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'left', 
   KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', Space: 'brake',
   KeyE: 'enter', KeyJ: 'jump', KeyF: 'punch', KeyG: 'kick' };
 addL(window, 'keydown', (e) => {
+  // the big map lies over every other panel, so Escape closes it first
+  if (e.code === 'Escape' && ctx.hud && ctx.hud.bigMapOpen && !state.paused) { ctx.hud.toggleBigMap(false); e.preventDefault(); return; }
   // addons get first look; returning true consumes the key
   for (const a of addons) if (a.key && a.key(e) === true) { e.preventDefault(); return; }
   if (KEY[e.code]) { input[KEY[e.code]] = 1; e.preventDefault(); }
@@ -320,7 +322,6 @@ addL(window, 'keydown', (e) => {
   if (e.code === 'KeyT') { toggleShop(); e.preventDefault(); }
   if (e.code === 'Escape') {
     if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) { ctx.hud.shopClose(); return; }
-    if (ctx.hud && ctx.hud.bigMapOpen && !state.paused) { ctx.hud.toggleBigMap(false); return; }
     camHalt(); if (ctx.hud) ctx.hud.pause(!state.paused), state.paused = !state.paused;
   }
   if (e.code === 'KeyM' && !e.repeat && ctx.hud && ctx.hud.toggleBigMap) ctx.hud.toggleBigMap();

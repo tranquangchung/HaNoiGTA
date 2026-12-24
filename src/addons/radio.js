@@ -559,6 +559,8 @@ export function create(ctx) {
       sync();
       if (cardT > 0) {
         cardT -= dt;
+        const intro = document.getElementById('st-intro');   // never over the opening scenes
+        if (intro && intro.style.display === 'flex') cardT = 0;
         if (cardT <= 0) { card.style.opacity = '0'; card.style.transform = 'translateY(10px)'; }
       } else if (storyPanelUp() && card.style.opacity !== '0') {
         // the story panel took the corner while the card was still up (LOI #20)
