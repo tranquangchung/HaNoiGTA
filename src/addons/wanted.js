@@ -261,7 +261,8 @@ export function create(ctx) {
       if (!swapped && !witnessed()) {
         swapped = true;
         police.setHeat(Math.max(0, police.heat - 0.8));
-        toast('Đổi xe — cảnh sát mất dấu xe cũ', 'Switched rides unseen — police lose the description', '#9ad0ff');
+        if (veh) toast('Đổi xe — cảnh sát mất dấu xe cũ', 'Switched rides unseen — police lose the description', '#9ad0ff');
+        else toast('Bỏ xe đi bộ — cảnh sát mất dấu xe', 'Left the bike unseen — police lose the description', '#9ad0ff');
       }
     }
 

@@ -257,7 +257,66 @@ export function create(ctx) {
   // cap ~40k pop rồi rơi về tuyến thẳng. Gọi bị throttle ở destTick (đổi đích >0.5 m
   // hoặc ≥0.4 s VÀ đã đi >16 m) → tối đa vài lần/giây, ms đo vào routeMs.
   let rb = null;
+  // Standing between houses: the way on foot from (ax, az) out to the nearest street,
+  // as [{x, z}...]; null when the straight way is already free (or nothing was found).
+  function walkOut(ax, az) {
+    const c = ctx.city, C = c && c.colliders, R = c && c.roads;
+    if (!C || !C.query || !R || !R.nearest) return null;
+    const wall = (x, z) => {
+      const l = C.query(x, z, 0.6) || [];
+      for (let i = 0; i < l.length; i++) {
+        const o = l[i];
+        if (x > o.minx - 0.4 && x < o.maxx + 0.4 && z > o.minz - 0.4 && z < o.maxz + 0.4
+          && !(o.miny > 1.4) && !(o.maxy < 0.45)) return true;
+      }
+      return false;
+    };
+    const free = (x0, z0, x1, z1) => {
+      const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0));
+      for (let i = 1; i <= n; i++) if (wall(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false;
+      return true;
+    };
+    const street = (x, z) => {
+      const r = R.nearest(x, z), e = r && r.edge; if (!e) return null;
+      const p = R.nodes[e.a], q = R.nodes[e.b], t = r.t;
+      return { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t };
+    };
+    const s0 = street(ax, az);
+    if (!s0 || free(ax, az, s0.x, s0.z)) return null;
+    const N = 81, H = 40, from = new Int32Array(N * N).fill(-1), q = [H * N + H];   // 1 m cells
+    from[q[0]] = q[0];
+    for (let k = 0; k < q.length; k++) {
+      const u = q[k], i = (u / N | 0) - H, j = u % N - H, x = ax + i, z = az + j, st = k ? street(x, z) : null;
+      if (st && Math.hypot(st.x - x, st.z - z) < 3.6) {
+        const cells = [];
+        for (let v = u; v !== q[0]; v = from[v]) cells.push({ x: ax + (v / N | 0) - H, z: az + v % N - H });
+        cells.reverse();
+        const out = []; let cur = { x: ax, z: az };       // keep only the corners
+        for (let m = 0; m < cells.length; m++) {
+          if (m + 1 < cells.length && free(cur.x, cur.z, cells[m + 1].x, cells[m + 1].z)) continue;
+          out.push(cells[m]); cur = cells[m];
+        }
+        return out;
+      }
+      if (i <= -H || i >= H || j <= -H || j >= H) continue;
+      for (const d of [N, -N, 1, -1]) {
+        const v = u + d;
+        if (from[v] >= 0) continue;
+        // (pressed against a wall: the first two steps may still touch it)
+        if (wall(ax + (v / N | 0) - H, az + v % N - H) && !(Math.abs((v / N | 0) - H) + Math.abs(v % N - H) <= 2)) continue;
+        from[v] = u; q.push(v);
+      }
+    }
+    return null;
+  }
   function roadRoute(ax, az, bx, bz) {
+    let out = null;
+    try { out = walkOut(ax, az); } catch (e) { out = null; }
+    if (!out || !out.length) return streetRoute(ax, az, bx, bz);
+    const e = out[out.length - 1], r = streetRoute(e.x, e.z, bx, bz);
+    return r ? [{ x: ax, z: az }, ...out, ...r.slice(1)] : r;
+  }
+  function streetRoute(ax, az, bx, bz) {
     const R = ctx.city && ctx.city.roads;
     const G = roadAdj();
     if (!R || !G || !R.nodes || !R.nodes.length) return null;
@@ -467,7 +526,10 @@ export function create(ctx) {
       const p = pt(i), q = pt(i + 1), dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz);
       let s = (i === bi ? bt * l : 0) + left;
       for (; s < l && n < TRAIL_N; s += TRAIL_STEP) {
-        const x = p.x + dx * s / l, z = p.z + dz * s / l;
+        const x = p.x + dx * s / l;
+        let z = p.z + dz * s / l;
+        // Long Biên bridge: trains run down the middle, so the arrows keep to the right-hand lane
+        if (x > 895 && x < 1425 && Math.abs(z + 160) < 2) z += dx > 0 ? 4 : -4;
         let y = 0; try { y = (ctx.city && ctx.city.groundY && ctx.city.groundY(x, z)) || 0; } catch (e) { y = 0; }
         M.makeRotationY(Math.atan2(dx, dz)); M.setPosition(x, y + 0.12, z);
         trail.setMatrixAt(n++, M);
