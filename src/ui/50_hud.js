@@ -1004,6 +1004,20 @@ export function createHUD(ctx) {
   // ---- addon map layers: fn(g, worldToMap, size, isBigMap) drawn under the player arrow ----
   const mapLayers = [];
   function addMapLayer(fn) { if (typeof fn === 'function') mapLayers.push(fn); }
+  // where the player's own scooter was left: a red dot with a white rim, while on foot
+  function drawOwnRide(g, W2M, S, big) {
+    const pl = ctx.player, v = pl && pl.ownRide, ps = pl && pl.state;
+    if (!v || !ps || !ps.onFoot || !v.state || v.onWater) return;
+    if (Math.hypot(v.state.x - ps.x, v.state.z - ps.z) < 4) return;
+    const p = W2M(v.state.x, v.state.z), r = big ? S / 90 : 5;
+    if (p[0] < r || p[0] > S - r || p[1] < r || p[1] > S - r) return;
+    g.save(); g.globalAlpha = 1;
+    g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2);
+    g.fillStyle = '#e53935'; g.fill();
+    g.lineWidth = big ? 3 : 2; g.strokeStyle = '#fff'; g.stroke();
+    if (big) { g.fillStyle = '#ff9a94'; g.textAlign = 'left'; g.mineName = true; g.fillText(lang === 'en' ? 'Your scooter' : 'Xe của bạn', p[0] + r, p[1]); g.mineName = false; }
+    g.restore();
+  }
   function drawMapLayers(g, W2M, S, big) {
     // LOI #40: during a story mission the minimap dims unrelated layers; the
     // story destination layer (flagged .storyDest) stays full brightness.
@@ -1014,6 +1028,7 @@ export function createHUD(ctx) {
       try { fn(g, W2M, S, big); } catch (e) { /* a broken layer must not kill the HUD */ }
       g.restore();
     }
+    drawOwnRide(g, W2M, S, big);
   }
 
   // ---- big map (M toggle) ----
@@ -1053,10 +1068,10 @@ export function createHUD(ctx) {
     g.fillText = function (txt, x, y) {
       const t = String(txt);
       if (t.length < 3) { badge(x, y, S / 48); return P2.fillText.apply(this, arguments); }
-      names.push({ t, x: this.textAlign === 'center' ? x : x - S / 90, y, col: this.fillStyle, goal: !!g.goalName });
+      names.push({ t, x: this.textAlign === 'center' ? x : x - S / 90, y, col: this.fillStyle, goal: !!g.goalName, pr: g.goalName ? 2 : g.mineName ? 1 : 0 });
     };
     const placeNames = () => {
-      names.sort((a, b) => b.goal - a.goal);
+      names.sort((a, b) => b.pr - a.pr);
       g.save(); g.globalAlpha = 1; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
       for (const n of names) {
         const px1 = Math.max(11 * dpr, S / 52) * (n.goal ? 1.15 : 1), th = px1 * 0.62, gap = S / (n.goal ? 22 : 60);
