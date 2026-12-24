@@ -1,0 +1,112 @@
+// streetnames.js — blue street plates at the junctions, the name of the street you are on
+// under the minimap, and the Old Quarter names on the big map (M).
+import * as THREE from 'three';
+import { streetAt, OQ_ROWS, OQ_COLS, OQ_X0, OQ_Z0, OQ_STEP } from '../core/streets.js';
+
+const RING = ['Cầu Gỗ', 'Đinh Tiên Hoàng', 'Hàng Khay', 'Lê Thái Tổ'];
+const W = 2.0, H = 0.44;
+
+export function create(ctx) {
+  let tag = null, shown = '', T = 0, plates = 0;
+
+  function atlas(names) {
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 1024;
+    const g = cv.getContext('2d'), at = {};
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    names.forEach((n, k) => {
+      const x = (k % 2) * 512, y = (k >> 1) * 80;
+      g.fillStyle = '#12408f'; g.fillRect(x, y, 512, 80);
+      g.strokeStyle = '#fff'; g.lineWidth = 5; g.strokeRect(x + 7, y + 7, 498, 66);
+      g.fillStyle = '#fff'; g.font = '700 46px system-ui, sans-serif';
+      g.fillText('PHỐ ' + n.toUpperCase(), x + 256, y + 42, 470);
+      at[n] = [x / 1024, 1 - (y + 80) / 1024, (x + 512) / 1024, 1 - y / 1024];
+    });
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return { t, at };
+  }
+
+  function build() {
+    const R = ctx.city && ctx.city.roads;
+    if (!R || !ctx.scene) return;
+    const { t, at } = atlas([...OQ_ROWS, ...OQ_COLS, ...RING]);
+    const pos = [], uv = [], nor = [], posts = [];
+    // a plate centred on (x, y, z), lying along (ux, uz), readable from both sides
+    const plate = (n, x, y, z, ux, uz) => {
+      const [u0, v0, u1, v1] = at[n];
+      for (const s of [1, -1]) {
+        const ax = ux * s * W / 2, az = uz * s * W / 2, nx = -uz * s * 0.02, nz = ux * s * 0.02;
+        const P = [[-1, 0, u0, v0], [1, 0, u1, v0], [1, 1, u1, v1], [-1, 0, u0, v0], [1, 1, u1, v1], [-1, 1, u0, v1]];
+        for (const [k, h, u, v] of P) { pos.push(x + ax * k + nx, y + h * H, z + az * k + nz); uv.push(u, v); nor.push(nx * 50, 0, nz * 50); }
+      }
+      plates++;
+    };
+    // the corner power poles of the lattice carry both names, each along its own street
+    for (let j = 0; j < 10; j++) for (let i = 0; i < 10; i++) {
+      const x = OQ_X0 + OQ_STEP * i - (i === 9 && j === 0 ? 4.7 : 2.1), z = OQ_Z0 - OQ_STEP * j + 5.8;
+      plate(OQ_ROWS[j], x - W / 2 - 0.2, 3.3, z, 1, 0);
+      plate(OQ_COLS[i], x, 2.8, z + W / 2 + 0.2, 0, 1);
+    }
+    // the lake ring: two plates on posts of their own for each of its four streets
+    RING.forEach((n, q) => {
+      for (const o of [-0.4, 0.4]) {
+        const a = (q - 1) * Math.PI / 2 + o, c = Math.cos(a), s = Math.sin(a);
+        const x = c * 278, z = s * 238, l = Math.hypot(272 * s, 232 * c);
+        plate(n, x, 2.7, z, -272 * s / l, 232 * c / l);
+        posts.push([x, z]);
+      }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.28, roughness: 0.6 }));
+    m.name = 'street-plates'; m.userData.noCast = true; m.castShadow = false;
+    ctx.scene.add(m);
+    const pm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 3.2, 6).translate(0, 1.6, 0),
+      new THREE.MeshStandardMaterial({ color: 0x8b929a, roughness: 0.6 }), posts.length);
+    posts.forEach(([x, z], k) => pm.setMatrixAt(k, new THREE.Matrix4().setPosition(x, 0, z)));
+    pm.name = 'street-posts'; pm.computeBoundingSphere();
+    ctx.scene.add(pm);
+  }
+
+  // big map: rows on the west edge of the Old Quarter, lanes standing on its north edge
+  function layer(g, W2M, S, big) {
+    if (!big) return;
+    const put = CanvasRenderingContext2D.prototype;
+    g.font = '600 ' + Math.round(S / 66) + 'px system-ui'; g.textBaseline = 'middle';
+    g.lineWidth = S / 260; g.strokeStyle = 'rgba(8,14,28,.9)'; g.fillStyle = '#cfe0ff';
+    const word = (n, x, z, rot, align) => {
+      const [px, py] = W2M(x, z);
+      g.save(); g.translate(px, py); g.rotate(rot); g.textAlign = align;
+      put.strokeText.call(g, n, 0, 0); put.fillText.call(g, n, 0, 0); g.restore();
+    };
+    OQ_ROWS.forEach((n, j) => word(n, OQ_X0 - 14, OQ_Z0 - OQ_STEP * j, 0, 'right'));
+    OQ_COLS.forEach((n, i) => word(n, OQ_X0 + OQ_STEP * i, OQ_Z0 - OQ_STEP * 9 - 14, -Math.PI / 2, 'left'));
+  }
+
+  return {
+    id: 'streetnames',
+    get plates() { return plates; },
+    get street() { return shown; },
+    start() {
+      build();
+      if (ctx.hud && ctx.hud.addMapLayer) ctx.hud.addMapLayer(layer);
+      const w = document.getElementById('sh-mapwrap');
+      if (w) {
+        tag = document.createElement('div'); tag.id = 'sn-tag';
+        tag.style.cssText = 'position:absolute;left:5px;right:5px;bottom:5px;padding:2px 4px;text-align:center;font:600 12px system-ui,sans-serif;' +
+          'color:#fff;background:rgba(18,64,143,.88);border-radius:0 0 7px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+        w.appendChild(tag);
+      }
+    },
+    update(h) {
+      T -= h; if (T > 0) return; T = 0.4;
+      const s = ctx.player && ctx.player.state; if (!s) return;
+      const n = streetAt(s.x, s.z)[0];
+      if (n === shown) return;
+      shown = n;
+      if (tag) tag.textContent = n[0].toUpperCase() + n.slice(1);
+    },
+  };
+}

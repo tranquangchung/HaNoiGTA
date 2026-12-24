@@ -1250,7 +1250,7 @@ export function buildCity(THREE, opts = {}) {
   // big kapoks at OQ intersection corners (xà cừ — the street's shade trees)
   for (let j = 0; j <= 9; j += 3)
     for (let i = 0; i <= 9; i += 3)
-      addKapok(OQX[i] + 3.2, OQZ[j] + 4.8, 0.9 + rng() * 0.5);
+      addKapok(OQX[i] + 5.6, OQZ[j] + 5.8, 0.9 + rng() * 0.5);
   // wire poles + lightsPoles (OQ intersections) + tangled wires
   const wirePts = [];
   const wpoleGeo = (function () {
@@ -2094,6 +2094,140 @@ export function buildCity(THREE, opts = {}) {
     map: TX.leafCard, alphaTest: 0.45, side: THREE.DoubleSide,
     vertexColors: true, roughness: 0.9, metalness: 0.0,
   });
+  // the road graph comes first: the trees below keep off it
+  const nodes = [], edges = [];
+  const nSeen = new Map();
+  const rnd1 = (v) => Math.round(v * 10) / 10;
+  function N(x, z) {
+    const k = Math.round(x) + '|' + Math.round(z);
+    if (nSeen.has(k)) return nSeen.get(k);
+    const i = nodes.length;
+    nodes.push({ x, z, type: 'p' });
+    nSeen.set(k, i);
+    return i;
+  }
+  function E(a, b, kind, w, o) {
+    const e = { a, b, kind: kind || 'street', w: w || 5 };
+    if (o) { if (o.skip) e.skip = true; if (o.y != null) e.y = o.y; }
+    edges.push(e);
+  }
+  // Old Quarter lattice (matches OQX/OQZ)
+  const oqN = [];
+  for (let j = 0; j <= 9; j++) {
+    const row = [];
+    for (let i = 0; i <= 9; i++) row.push(N(320 + 62 * i, -60 - 62 * j));
+    oqN.push(row);
+  }
+  for (let j = 0; j <= 9; j++) for (let i = 0; i <= 9; i++) {
+    if (i < 9) E(oqN[j][i], oqN[j][i + 1], 'street', 4.5);
+    if (j < 9) E(oqN[j][i], oqN[j + 1][i], 'lane', 2.6);
+  }
+  // Hoan Kiem ring road: 28 nodes on ellipse (272,232)
+  const lr = [];
+  for (let k = 0; k < 28; k++) {
+    const a = (k / 28) * TAU;
+    lr.push(N(rnd1(Math.cos(a) * 272), rnd1(Math.sin(a) * 232)));
+  }
+  for (let k = 0; k < 28; k++) E(lr[k], lr[(k + 1) % 28], 'street', 6);
+  // West Lake ring: 24 nodes on ellipse (440,370) around (-560,-620)
+  const tr = [];
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * TAU;
+    tr.push(N(rnd1(-560 + Math.cos(a) * 440), rnd1(-620 + Math.sin(a) * 370)));
+  }
+  for (let k = 0; k < 24; k++) E(tr[k], tr[(k + 1) % 24], 'street', 6);
+  // Ba Dinh perimeter (-810..-430 x -70..310) with mid-side nodes
+  const bdC = [N(-810, -70), N(-430, -70), N(-430, 310), N(-810, 310)];
+  const bdM = [N(-620, -70), N(-430, 120), N(-620, 310), N(-810, 120)];
+  E(bdC[0], bdM[0], 'street', 5.5); E(bdM[0], bdC[1], 'street', 5.5);
+  E(bdC[1], bdM[1], 'street', 5.5); E(bdM[1], bdC[2], 'street', 5.5);
+  E(bdC[2], bdM[2], 'street', 5.5); E(bdM[2], bdC[3], 'street', 5.5);
+  E(bdC[3], bdM[3], 'street', 5.5); E(bdM[3], bdC[0], 'street', 5.5);
+  // Ring road south (z=760); ribbon x>=-200 already drawn by ringRoad()
+  const rs = [N(-620, 760), N(-200, 760), N(420, 760), N(540, 760), N(660, 760),
+              N(780, 760), N(900, 760), N(1000, 760), N(1100, 760)];
+  E(rs[0], rs[1], 'arterial', 7);
+  for (let k = 1; k < 8; k++) E(rs[k], rs[k + 1], 'arterial', 7, { skip: true });
+  // Modern district grid (threads between podiums, crosses ring at z=760)
+  const mxs = [420, 540, 660, 780, 900], mzs = [460, 580, 700, 820, 940];
+  const mdN = mzs.map((z) => (z === 460 ? [420, 540, 660, 780, 878, 900] : mxs).map((x) => N(x, z)));
+  for (let r = 0; r < mdN.length; r++)
+    for (let c = 0; c < mdN[r].length - 1; c++) E(mdN[r][c], mdN[r][c + 1], 'street', 5);
+  for (let c = 0; c < mxs.length; c++) {
+    const col = [N(mxs[c], 460), N(mxs[c], 580), N(mxs[c], 700), N(mxs[c], 760), N(mxs[c], 820), N(mxs[c], 940)];
+    for (let r = 0; r < col.length - 1; r++) E(col[r], col[r + 1], 'street', 5);
+  }
+  // Arterial A1: x=878 from OQ NE corner into the modern grid
+  const a1e = N(878, 460);
+  E(oqN[0][9], a1e, 'arterial', 7);
+  // Long Bien: OQ -> foot; ground link under ramp; truss deck (y 9); east approach
+  const lbFoot = N(900, -160), a2s = N(1000, -160), lbE = N(1420, -160), lbApr = N(1420, -40);
+  // Q5-11: A2 stops 10 m short of the bridge foot. The deck corridor (groundY
+  // jumps 0 -> 9 m at z=-151.6) and the pier at (1000,-160) made the old last
+  // stretch undrivable; traffic reaches the ramp from the OQ street at lbFoot.
+  E(rs[7], N(1000, -150), 'arterial', 7);           // A2: ring -> bridge foot (shortened)
+  E(oqN[2][9], lbFoot, 'street', 5);                // OQ -> bridge foot
+  E(a2s, lbFoot, 'arterial', 7, { skip: true });    // under-ramp link (no ground ribbon)
+  E(a2s, lbE, 'arterial', 7, { skip: true, y: 9 }); // truss deck drawn by longBien()
+  E(lbE, lbApr, 'street', 5);
+  // Train Street spur (the strip itself is already drawn)
+  const tsA = N(560, -700), tsB = N(560, -980);
+  E(oqN[9][4], tsA, 'lane', 3);
+  E(tsA, tsB, 'lane', 3, { skip: true });
+  // Tran Quoc causeway link (causeway already drawn)
+  // Q5-11: lane ends at (-240,-424) on the causeway beside the pagoda platform;
+  // the old endpoint (-250,-430) sat inside the pagoda tower collider.
+  const tqS = N(-203, -401), tq = N(-240, -424);
+  E(tr[2], tqS, 'lane', 4);
+  E(tqS, tq, 'lane', 4, { skip: true });
+  // Cross-district connectors
+  E(lr[0], N(252, -20), 'lane', 4, { skip: true }); // causeway: promenade covers it
+  E(oqN[0][0], lr[27], 'street', 6);
+  E(oqN[2][0], lr[25], 'street', 6);
+  E(bdM[1], lr[12], 'street', 6);
+  E(bdC[0], tr[6], 'street', 6);
+  E(tr[0], oqN[9][0], 'street', 6);
+  E(rs[0], bdM[2], 'street', 6);
+  // Node types from degree (j = junction with >= 3 roads)
+  const deg = new Array(nodes.length).fill(0);
+  for (const e of edges) { deg[e.a]++; deg[e.b]++; }
+  for (let i = 0; i < nodes.length; i++) nodes[i].type = deg[i] >= 3 ? 'j' : 'p';
+  // ---- no tree stands on a road: one that does steps back from the kerb, or goes ----
+  {
+    const KEEP = 2.2;
+    const kerb = (x, z) => {                    // [distance to the nearest kerb, way out x, z]
+      let best = [1e9, 0, 0];
+      for (const e of edges) {
+        if (e.y) continue;
+        const p = nodes[e.a], q = nodes[e.b], dx = q.x - p.x, dz = q.z - p.z, l2 = dx * dx + dz * dz;
+        if (!l2) continue;
+        const t = clamp(((x - p.x) * dx + (z - p.z) * dz) / l2, 0, 1);
+        const ox = x - p.x - t * dx, oz = z - p.z - t * dz, d = Math.hypot(ox, oz);
+        const k = d - (e.w === 4.5 ? 3.5 : e.w / 2);          // Old Quarter streets are painted 7 m wide
+        if (k < best[0]) best = [k, d ? ox / d : 1, d ? oz / d : 0];
+      }
+      return best;
+    };
+    const spot = new Map();
+    for (const name of ['treeT', 'treeC', 'willT', 'willC', 'kapokT', 'kapokF']) {
+      LI[name] = LI[name].filter((it) => {
+        const id = it.x + '|' + it.z;
+        let s = spot.get(id);
+        if (!s) {
+          s = [it.x, it.z];
+          for (let n = 0; n < 3 && s; n++) {
+            const k = kerb(s[0], s[1]);
+            if (k[0] >= KEEP - 0.01) break;
+            s = n < 2 ? [s[0] + k[1] * (KEEP - k[0]), s[1] + k[2] * (KEEP - k[0])] : null;
+          }
+          spot.set(id, s = s || []);
+        }
+        if (!s.length) return false;
+        it.x = s[0]; it.z = s[1];
+        return true;
+      });
+    }
+  }
   // perf/shadow: batches are named (the perf tool's group table reads them)
   // and small street clutter is tagged noCast — shadowize() then keeps ties,
   // wall caps, planters, stools, crates, thin posts out of the shadow map.
@@ -2202,103 +2336,6 @@ export function buildCity(THREE, opts = {}) {
   }
 
   // ============ ROAD NETWORK — graph (traffic/nav) + asphalt ribbons ============
-  const nodes = [], edges = [];
-  const nSeen = new Map();
-  const rnd1 = (v) => Math.round(v * 10) / 10;
-  function N(x, z) {
-    const k = Math.round(x) + '|' + Math.round(z);
-    if (nSeen.has(k)) return nSeen.get(k);
-    const i = nodes.length;
-    nodes.push({ x, z, type: 'p' });
-    nSeen.set(k, i);
-    return i;
-  }
-  function E(a, b, kind, w, o) {
-    const e = { a, b, kind: kind || 'street', w: w || 5 };
-    if (o) { if (o.skip) e.skip = true; if (o.y != null) e.y = o.y; }
-    edges.push(e);
-  }
-  // Old Quarter lattice (matches OQX/OQZ)
-  const oqN = [];
-  for (let j = 0; j <= 9; j++) {
-    const row = [];
-    for (let i = 0; i <= 9; i++) row.push(N(320 + 62 * i, -60 - 62 * j));
-    oqN.push(row);
-  }
-  for (let j = 0; j <= 9; j++) for (let i = 0; i <= 9; i++) {
-    if (i < 9) E(oqN[j][i], oqN[j][i + 1], 'street', 4.5);
-    if (j < 9) E(oqN[j][i], oqN[j + 1][i], 'lane', 2.6);
-  }
-  // Hoan Kiem ring road: 28 nodes on ellipse (272,232)
-  const lr = [];
-  for (let k = 0; k < 28; k++) {
-    const a = (k / 28) * TAU;
-    lr.push(N(rnd1(Math.cos(a) * 272), rnd1(Math.sin(a) * 232)));
-  }
-  for (let k = 0; k < 28; k++) E(lr[k], lr[(k + 1) % 28], 'street', 6);
-  // West Lake ring: 24 nodes on ellipse (440,370) around (-560,-620)
-  const tr = [];
-  for (let k = 0; k < 24; k++) {
-    const a = (k / 24) * TAU;
-    tr.push(N(rnd1(-560 + Math.cos(a) * 440), rnd1(-620 + Math.sin(a) * 370)));
-  }
-  for (let k = 0; k < 24; k++) E(tr[k], tr[(k + 1) % 24], 'street', 6);
-  // Ba Dinh perimeter (-810..-430 x -70..310) with mid-side nodes
-  const bdC = [N(-810, -70), N(-430, -70), N(-430, 310), N(-810, 310)];
-  const bdM = [N(-620, -70), N(-430, 120), N(-620, 310), N(-810, 120)];
-  E(bdC[0], bdM[0], 'street', 5.5); E(bdM[0], bdC[1], 'street', 5.5);
-  E(bdC[1], bdM[1], 'street', 5.5); E(bdM[1], bdC[2], 'street', 5.5);
-  E(bdC[2], bdM[2], 'street', 5.5); E(bdM[2], bdC[3], 'street', 5.5);
-  E(bdC[3], bdM[3], 'street', 5.5); E(bdM[3], bdC[0], 'street', 5.5);
-  // Ring road south (z=760); ribbon x>=-200 already drawn by ringRoad()
-  const rs = [N(-620, 760), N(-200, 760), N(420, 760), N(540, 760), N(660, 760),
-              N(780, 760), N(900, 760), N(1000, 760), N(1100, 760)];
-  E(rs[0], rs[1], 'arterial', 7);
-  for (let k = 1; k < 8; k++) E(rs[k], rs[k + 1], 'arterial', 7, { skip: true });
-  // Modern district grid (threads between podiums, crosses ring at z=760)
-  const mxs = [420, 540, 660, 780, 900], mzs = [460, 580, 700, 820, 940];
-  const mdN = mzs.map((z) => (z === 460 ? [420, 540, 660, 780, 878, 900] : mxs).map((x) => N(x, z)));
-  for (let r = 0; r < mdN.length; r++)
-    for (let c = 0; c < mdN[r].length - 1; c++) E(mdN[r][c], mdN[r][c + 1], 'street', 5);
-  for (let c = 0; c < mxs.length; c++) {
-    const col = [N(mxs[c], 460), N(mxs[c], 580), N(mxs[c], 700), N(mxs[c], 760), N(mxs[c], 820), N(mxs[c], 940)];
-    for (let r = 0; r < col.length - 1; r++) E(col[r], col[r + 1], 'street', 5);
-  }
-  // Arterial A1: x=878 from OQ NE corner into the modern grid
-  const a1e = N(878, 460);
-  E(oqN[0][9], a1e, 'arterial', 7);
-  // Long Bien: OQ -> foot; ground link under ramp; truss deck (y 9); east approach
-  const lbFoot = N(900, -160), a2s = N(1000, -160), lbE = N(1420, -160), lbApr = N(1420, -40);
-  // Q5-11: A2 stops 10 m short of the bridge foot. The deck corridor (groundY
-  // jumps 0 -> 9 m at z=-151.6) and the pier at (1000,-160) made the old last
-  // stretch undrivable; traffic reaches the ramp from the OQ street at lbFoot.
-  E(rs[7], N(1000, -150), 'arterial', 7);           // A2: ring -> bridge foot (shortened)
-  E(oqN[2][9], lbFoot, 'street', 5);                // OQ -> bridge foot
-  E(a2s, lbFoot, 'arterial', 7, { skip: true });    // under-ramp link (no ground ribbon)
-  E(a2s, lbE, 'arterial', 7, { skip: true, y: 9 }); // truss deck drawn by longBien()
-  E(lbE, lbApr, 'street', 5);
-  // Train Street spur (the strip itself is already drawn)
-  const tsA = N(560, -700), tsB = N(560, -980);
-  E(oqN[9][4], tsA, 'lane', 3);
-  E(tsA, tsB, 'lane', 3, { skip: true });
-  // Tran Quoc causeway link (causeway already drawn)
-  // Q5-11: lane ends at (-240,-424) on the causeway beside the pagoda platform;
-  // the old endpoint (-250,-430) sat inside the pagoda tower collider.
-  const tqS = N(-203, -401), tq = N(-240, -424);
-  E(tr[2], tqS, 'lane', 4);
-  E(tqS, tq, 'lane', 4, { skip: true });
-  // Cross-district connectors
-  E(lr[0], N(252, -20), 'lane', 4, { skip: true }); // causeway: promenade covers it
-  E(oqN[0][0], lr[27], 'street', 6);
-  E(oqN[2][0], lr[25], 'street', 6);
-  E(bdM[1], lr[12], 'street', 6);
-  E(bdC[0], tr[6], 'street', 6);
-  E(tr[0], oqN[9][0], 'street', 6);
-  E(rs[0], bdM[2], 'street', 6);
-  // Node types from degree (j = junction with >= 3 roads)
-  const deg = new Array(nodes.length).fill(0);
-  for (const e of edges) { deg[e.a]++; deg[e.b]++; }
-  for (let i = 0; i < nodes.length; i++) nodes[i].type = deg[i] >= 3 ? 'j' : 'p';
   // ---- asphalt ribbons: one continuous polyline per family, y-layered ----
   // margins 0.028..0.0304 < patch 0.03 < lane 0.040 < modV 0.042 < street 0.046 < art 0.052 < plate 0.058 < dash 0.060
   const Y_LANE = 0.04, Y_MODV = 0.042, Y_ST = 0.046, Y_ART = 0.052, Y_PLATE = 0.058;
@@ -2807,6 +2844,7 @@ export function buildCity(THREE, opts = {}) {
   }
 
   // slits under 1.8 m between two houses: a bike slides in and can never turn round
+  const gapWalls = [];
   for (const a of houses) for (const o of colliders.query((a[0] + a[1]) / 2, (a[2] + a[3]) / 2, Math.max(a[1] - a[0], a[3] - a[2]) / 2 + 2)) {
     if (o.slit || o.miny > 0 || o.maxy < 4 || o.maxx - o.minx < 2 || o.maxz - o.minz < 2) continue;
     const gx = o.minx - a[1], gz = o.minz - a[3];
@@ -2814,8 +2852,14 @@ export function buildCity(THREE, opts = {}) {
     let it = null;
     if (gx > 0.05 && gx < 1.8 && z1 - z0 > 2) it = colliders.add([a[1], 0, z0], [o.minx, Math.min(a[4], o.maxy), z1]);
     else if (gz > 0.05 && gz < 1.8 && x1 - x0 > 2) it = colliders.add([x0, 0, a[3]], [x1, Math.min(a[4], o.maxy), o.minz]);
-    if (it) { it.slit = true; slits++; }
+    if (!it) continue;
+    it.slit = true; slits++;
+    // the closed gap shows: a garden wall between the two houses, never an invisible one
+    if (Math.min(it.maxx - it.minx, it.maxz - it.minz) > 0.25)
+      gapWalls.push({ x: (it.minx + it.maxx) / 2, y: 0, z: (it.minz + it.maxz) / 2,
+        sx: it.maxx - it.minx + 0.04, sy: 3, sz: it.maxz - it.minz - 0.04, c: shade(0xb7a58c, 0.8 + ((slits * 7) % 10) * 0.03) });
   }
+  for (const m of [].concat(mkInst('gapWall', T.unitBox, T.vmat, gapWalls) || [])) group.add(m);
 
   return { group, colliders, slits, roads, pois, offRoad, riverX, riverHW: RIVER_HW, lightsPoles, roadMat, shopMat, oqFaces, roofSpots, nightU,
            waterAt, shoreNear, groundY, update };

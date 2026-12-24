@@ -28,6 +28,7 @@ export const ADDONS = [
   'ambience',
   'roofs',
   'dressing',
+  'streetnames',   // street plates, the street name under the minimap, names on the big map
   'vehdetail',
   'pursuit',
   'fuelsos',

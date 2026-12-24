@@ -828,18 +828,18 @@ export const SPOTS = {
     return { x: t.x, z: t.z, name: 'Phố Cổ' };
   },
   // Hàng Buồm — điểm cuối tuyến "giải quyết" của m37. Ô chợ Phố Cổ: LAYOUT.oq +
-  // bước ô oqStreet; giao lộ 6 bước từ mép phía đông × 2 bước từ mép phía bắc.
+  // bước ô oqStreet; giao lộ 7 bước từ mép phía tây × 2 bước từ mép phía bắc.
   hangbuom: (city, LAYOUT) => {
     const lay = (LAYOUT && LAYOUT.oq) || { x0: 320, z1: -60 };
     const step = (LAYOUT && LAYOUT.oqStreet) || 62;
-    return { x: lay.x0 + 6 * step, z: lay.z1 - 2 * step, name: 'Hàng Buồm' };
+    return { x: lay.x0 + 7 * step, z: lay.z1 - 2 * step, name: 'Hàng Buồm' };
   },
-  // Hàng Bạc #5 — chỗ đứng của Đại ca (khách kính đen): ô 3 bước từ west × 4 bước
+  // Hàng Bạc #5 — chỗ đứng của Đại ca (khách kính đen): ô 3 bước từ west × 2 bước
   // từ north của ô Phố Cổ.
   hangbac: (city, LAYOUT) => {
     const lay = (LAYOUT && LAYOUT.oq) || { x0: 320, z1: -60 };
     const step = (LAYOUT && LAYOUT.oqStreet) || 62;
-    return { x: lay.x0 + 3 * step, z: lay.z1 - 4 * step, name: 'Hàng Bạc #5' };
+    return { x: lay.x0 + 3 * step, z: lay.z1 - 2 * step, name: 'Hàng Bạc #5' };
   },
   // Làng ven đô — chỗ mượn chó (m39). Bản đồ không có POI Việt Hưng nên lấy rìa phía bắc
   // của khu đô thị mới (LAYOUT.modern) làm "vùng ven" phù hợp nhất; ghi vào báo cáo.
