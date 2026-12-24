@@ -656,6 +656,27 @@ export function createPlayer(THREE, city, opts) {
     }
     return best;
   }
+  // the town ends some 170 m past its last streets: beyond is bare grass
+  let edgeBox = null, edgeSaid = -99;
+  function townEdge(o, ctx) {
+    if (!edgeBox) {
+      const N = (city && city.roads && city.roads.nodes) || [];
+      if (!N.length) return;
+      edgeBox = [1e9, -1e9, 1e9, -1e9];
+      for (const n of N) { edgeBox[0] = Math.min(edgeBox[0], n.x - 170); edgeBox[1] = Math.max(edgeBox[1], n.x + 170); edgeBox[2] = Math.min(edgeBox[2], n.z - 170); edgeBox[3] = Math.max(edgeBox[3], n.z + 170); }
+    }
+    const x = clamp(o.x, edgeBox[0], edgeBox[1]), z = clamp(o.z, edgeBox[2], edgeBox[3]);
+    if (x === o.x && z === o.z) return;
+    if (x !== o.x) o.vx = 0;
+    if (z !== o.z) o.vz = 0;
+    o.x = x; o.z = z;
+    if (o.speed) o.speed *= 0.8;
+    const now = player.camera.t || 0;
+    if (Math.abs(now - edgeSaid) > 4) {
+      edgeSaid = now;
+      if (ctx && ctx.hud && ctx.hud.toast) ctx.hud.toast('Hết phố rồi — quay lại thành phố thôi', 'Edge of town — turn back', '#ffb74d');
+    }
+  }
   function borrowParked(ctx) {
     const dr = ctx && ctx.addons && ctx.addons.find((a) => a.id === 'dressing');
     const say = (vi, en) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, '#ffb74d'); };
@@ -1171,6 +1192,7 @@ export function createPlayer(THREE, city, opts) {
 
       state.x += state.vx * dt;
       state.z += state.vz * dt;
+      townEdge(state, ctx);
       const hitInfo = { kind: 'wall', speed: 0, x: state.x, z: state.z };
       const hit = collideCircle(state, 0.35, hitInfo);
       if (hit > 0) {
@@ -1321,7 +1343,9 @@ export function createPlayer(THREE, city, opts) {
         }
         v.update(dt, _cmd);
         // wedged (a bike only steers while it rolls): the rider walks it round on the spot
-        wedged = (_cmd.throttle > 0 || _cmd.brake > 0) && !_cmd.hold && !apCmd && Math.abs(v.state.speed) < 0.6 ? wedged + dt : 0;
+        // once wedged, A/D alone turns it as well
+        if (apCmd || Math.abs(v.state.speed) >= 0.6) wedged = 0;
+        else if ((_cmd.throttle > 0 || _cmd.brake > 0) && !_cmd.hold) wedged += dt;
         if (wedged > 0.5 && _cmd.steer) v.state.heading += _cmd.steer * 1.3 * dt;
         // nose against something and the throttle held: say how to get out
         nosed = _cmd.throttle > 0 && !apCmd && v.state.speed < 0.6 ? nosed + dt : 0;
@@ -1332,6 +1356,7 @@ export function createPlayer(THREE, city, opts) {
         const vs = v.state;
         // vehicle-vs-vehicle (other REAL bodies): resolve before syncing to state
         const vhit = collideVehicleBodies(vs, v.dims.r);
+        if (!v.onWater) townEdge(vs, ctx);
         state.x = vs.x; state.z = vs.z; state.y = vs.y;
         state.heading = vs.heading; state.speed = vs.speed;
         // vx/vz are NOT derived from position, so they have to be copied here

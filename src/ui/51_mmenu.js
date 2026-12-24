@@ -300,10 +300,10 @@ export function createMissionMenu(ctx) {
     let where, howFar;
     if (active && info.dest) {
       where = info.dest.label || gWhere(giver);
-      howFar = fmtD(info.dest.d);
+      howFar = fmtD(info.dest.way || info.dest.d);
     } else if (info.giverPos) {
       const ps = (ctx.player && ctx.player.state) || {};
-      const d = Math.hypot((ps.x || 0) - info.giverPos.x, (ps.z || 0) - info.giverPos.z);
+      const d = (info.dest && info.dest.way) || Math.hypot((ps.x || 0) - info.giverPos.x, (ps.z || 0) - info.giverPos.z);
       where = gWhere(giver);
       howFar = fmtD(d);
     } else {

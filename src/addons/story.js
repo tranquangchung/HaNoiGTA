@@ -522,7 +522,7 @@ export function create(ctx) {
   // metres still to go along the streets: every number on screen is this one, so it falls
   // steadily for whoever follows the arrows (the straight line rises on every detour)
   let wayD = 0;
-  const goD = () => Math.max(destD, wayD);
+  const goD = () => (destD < 15 ? destD : Math.max(destD, wayD));
   const direct = () => wayD <= destD * 1.15 + 6;       // the goal lies down this very street
   function trailTick() {
     if (!destOn || !routePts || routePts.length < 1 || destD < 9) { wayD = 0; aimOn = false; if (trail) trail.visible = false; return; }
