@@ -499,7 +499,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     // LOI #33: physical presence for the stall (2.4 m wide, 2.1 m canopy/pole) so
     // vehicles bounce off instead of clipping through.
     if (city && city.colliders && typeof city.colliders.add === 'function') {
-      city.colliders.add([x - 1.2, 0, z - 1.2], [x + 1.2, 2.1, z + 1.2]);
+      city.colliders.add([x - 1.2, 0, z - 1.2], [x + 1.2, 2.1, z + 1.2]).soft = true;   // a stuck bike squeezes past
     }
     const h = rng() * TAU;
     setInst(venBody, i, x, 0, z, h);

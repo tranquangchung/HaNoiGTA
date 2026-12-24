@@ -619,7 +619,7 @@ export function createPlayer(THREE, city, opts) {
   };
 
   let nosed = 0, wedged = 0;
-  let stuckX = 0, stuckZ = 0, stuckT = 0;
+  let stuckX = 0, stuckZ = 0, stuckT = 0, footX = 0, footZ = 0, footT = 0;
   let phase = 0, prevEnter = 0, prevJump = 0, jumpQueued = false;
   // natural-movement locomotion state: yaw rate (rad/s) for eased, rate-
   // limited turning; smoothed forward accel + roll for body lean; landing
@@ -691,7 +691,8 @@ export function createPlayer(THREE, city, opts) {
     const own = liveVehicles().filter((v) => v.type === 'scooter' && !v.state.occupied && v.group.parent && v.group.visible)
       .sort((p, q) => Math.hypot(p.state.x - state.x, p.state.z - state.z) - Math.hypot(q.state.x - state.x, q.state.z - state.z))[0];
     if (!own) { say('Xe này khoá cổ rồi.', 'This one is locked.'); return; }
-    if (Math.hypot(own.state.x - state.x, own.state.z - state.z) < 25) { say('Xe của bạn ở ngay gần đây thôi.', 'Your own ride is right here.'); return; }
+    // their own one is a few steps away: get on that; further off, take the one at hand
+    if (Math.hypot(own.state.x - state.x, own.state.z - state.z) < 6) { attachVehicle(own); return; }
     for (let r = 0; r <= 5; r += 0.5) for (let k = 0; k < 12; k++) {
       const x = state.x + Math.cos(k * Math.PI / 6) * r, z = state.z + Math.sin(k * Math.PI / 6) * r;
       if (city.colliders.query(x, z, 0.9).some((o) => x > o.minx - 0.8 && x < o.maxx + 0.8 && z > o.minz - 0.8 && z < o.maxz + 0.8 && o.miny < 1.6) ||
@@ -1196,6 +1197,11 @@ export function createPlayer(THREE, city, opts) {
       state.z += state.vz * dt;
       townEdge(state, ctx);
       const hitInfo = { kind: 'wall', speed: 0, x: state.x, z: state.z };
+      // walking on the spot for a second among crates and parked bikes: they give way
+      if (!(input.f || input.b || input.left || input.right) || Math.hypot(state.x - footX, state.z - footZ) > 0.8) { footX = state.x; footZ = state.z; footT = 0; }
+      else footT += dt;
+      if (footT > 1) state.squeeze = 0.8;
+      else if (state.squeeze > 0 && !state.inSoft) state.squeeze -= dt;
       const hit = collideCircle(state, 0.35, hitInfo);
       if (hit > 0) {
         state.vx *= 0.4; state.vz *= 0.4;
