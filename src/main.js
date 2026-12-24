@@ -362,8 +362,8 @@ addL(window, 'keydown', (e) => {
       const raceStory = typeof done.indexOf === 'function' && done.indexOf(5) >= 0;
       if (!raceStory) {
         if (ctx.hud && ctx.hud.toast)
-          ctx.hud.toast('Đua tự do đang khóa — hoàn thành NV5 "Đua xe hồ Tây" trước (nhấn L xem nhiệm vụ)',
-            'Free race locked — finish mission 5 "West Lake scooter race" first (press L)', '#ff9d5c');
+          ctx.hud.toast('Đua tự do đang khóa — làm xong việc vặt "Đua xe hồ Tây" trước (nhấn L để xem)',
+            'Free race locked — finish the odd job "West Lake scooter race" first (press L)', '#ff9d5c');
       } else if (ctx.player && !ctx.player.state.dead) {
         ctx.race.start();
         if (ctx.hud && ctx.hud.toast)

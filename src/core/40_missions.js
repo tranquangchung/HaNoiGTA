@@ -1,4 +1,5 @@
-// 40_missions.js — 15 missions over 4 story chapters: the arc of a Hanoi xe-om rider.
+// 40_missions.js — 15 odd jobs in 4 pay levels. No plot of their own: each one is a separate
+// errand somebody hands to Minh; the story lives in src/addons/story*.js.
 // createMissions(ctx) -> missions. ctx = {THREE, scene?, city, player, traffic, police?, hud, audio, night?}
 // Objective engine types: deliver / race / taxi / escape / train / lantern / final.
 // Chapter gating (needs 0/3/7/11 done) + story toasts + menu API (select/chapters/getStory/getPrologue).
@@ -11,159 +12,111 @@ import { buildScooter } from '../world/36_scooter.js';
 const SAVE_KEY = 'hanoi36_save';
 const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
 
-// ---- prologue shown by the mission menu before chapter 1 ----
+// ---- shown above the list in the journal ----
 const PROLOGUE = {
-  vi: 'Hà Nội về đêm không ngủ — và cũng chẳng chờ ai. Bạn là một tay xe ôm mới vào nghề: ' +
-      'một chiếc xe máy cũ, hai tay ga, và một thành phố trăm tuổi đang chờ câu chuyện của bạn.',
-  en: 'Hanoi at night never sleeps — and never waits. You are a rookie xe-om rider: ' +
-      'one old motorbike, two throttles, and a hundred-year-old city waiting for your story.',
+  vi: 'Mỗi việc là một mối riêng, không liên quan tới cốt truyện. Lúc nào thiếu tiền thì làm.',
+  en: 'Separate errands, nothing to do with the story. Take one whenever you are short of cash.',
 };
 
-// ---- the four chapters; need = completed missions required to unlock ----
+// ---- pay levels; need = finished jobs required to open the level ----
 const CHAPTERS = [
-  { n: 1, vi: 'Tập sự', en: 'Rookie', need: 0,
-    blurb: { vi: 'Một chiếc xe cũ, hai tay ga — Hà Nội bắt đầu bằng những chuyến nhỏ nhất.',
-             en: 'An old scooter, two throttles — Hanoi begins with the smallest trips.' } },
-  { n: 2, vi: 'Lăn bánh', en: 'Rolling', need: 3,
-    blurb: { vi: 'Bánh xe đã quen đường, tên tuổi bắt đầu bay trong giới xe ôm.',
-             en: 'Wheels know the roads now — your name spreads among the riders.' } },
-  { n: 3, vi: 'Làm lớn', en: 'Big leagues', need: 7,
-    blurb: { vi: 'Tiền nhiều hơn, nhưng bóng tối cũng bám đuôi dày hơn.',
-             en: 'More money — and more shadows on your tail.' } },
-  { n: 4, vi: 'Huyền thoại', en: 'Legend', need: 11,
-    blurb: { vi: 'Chuyến cuối cùng luôn dài nhất — và thành phố sẽ nhớ tên bạn mãi.',
-             en: 'The last ride is always the longest — and the city will remember your name.' } },
+  { n: 1, vi: 'Việc nhẹ', en: 'Easy', need: 0 },
+  { n: 2, vi: 'Việc vừa', en: 'Medium', need: 3 },
+  { n: 3, vi: 'Việc khó', en: 'Hard', need: 7 },
+  { n: 4, vi: 'Việc lớn', en: 'Big', need: 11 },
 ];
 
-// ---- story lines per mission (iv/ie = intro vi/en, ov/oe = outro vi/en) ----
+// ---- one line when taken, one when done (iv/ie = in, ov/oe = out; vi/en) ----
 const STORY = {
   1: {
-    iv: 'Ngày đầu làm xe ôm, cô hàng xén ở phố Cổ dúi vào tay bạn ba phần bánh mì còn nóng: ' +
-        '"Tài trẻ, giao nhanh lên kẻo nguội!"',
-    ie: 'First day on the xe-om job — the Old Quarter grocer shoves three hot banh mi into your ' +
-        'hands: "Kid, deliver fast before they go cold!"',
-    ov: 'Cô hàng xén mỉm cười: "Tài xe ôm đáng tin rồi đó nhé — mai lại phố Cổ nha."',
-    oe: 'The grocer smiles: "A rider you can trust now — come back to the Old Quarter tomorrow."',
+    iv: 'Quán cà phê trứng hết người chạy bàn: "Minh ơi, ba ly này khách đang đợi, em chạy giùm chị!"',
+    ie: 'The egg-coffee shop is short of hands: "Minh, three cups, the customers are waiting!"',
+    ov: '"Còn nguyên bọt luôn. Tiền công của em đây."',
+    oe: '"The foam is still on. Here is your pay."',
   },
   2: {
-    iv: 'Một khách du lịch nước ngoài vẫy bạn bên hồ Gươm: "Đến cầu Long Biên chụp ảnh với — ' +
-        'lái êm thôi, tôi sợ bị chặt chém lắm!"',
-    ie: 'A foreign tourist waves you by Hoan Kiem lake: "Drive me to Long Bien bridge for photos — ' +
-        'smooth riding, please. I am scared of being ripped off!"',
-    ov: 'Những tấm ảnh cầu Long Biên đẹp tuyệt. Khách nước ngoài cúi đầu cảm ơn — ' +
-        'thành phố bắt đầu thân thiện với bạn.',
-    oe: 'The Long Bien photos turn out stunning. The tourist bows in thanks — ' +
-        'the city is starting to feel friendly.',
+    iv: 'Một khách du lịch ở hồ Gươm muốn ra cầu Long Biên chụp ảnh: "Đi êm thôi nhé, tôi sợ xe máy."',
+    ie: 'A tourist at Hoan Kiem lake wants photos on Long Bien bridge: "Gently please, scooters scare me."',
+    ov: 'Khách chụp được ảnh đẹp, trả tiền rồi vẫy tay chào.',
+    oe: 'The tourist gets the photo, pays and waves goodbye.',
   },
   3: {
-    iv: 'Người địa phương bảo: muốn giống dân phố Cổ chính hiệu, phải biết vượt phố tàu đúng giờ tàu về.',
-    ie: 'The locals say: to be truly Old Quarter, you must cross Train Street right at train time.',
-    ov: 'Vượt qua kịp khi tàu rít qua — biệt danh "tài phố tàu" bắt đầu quen với bạn.',
-    oe: 'You slip through just as the train screams past — the nickname "Train Street rider" starts sticking.',
+    iv: 'Quán cà phê đường tàu cần đồ ở đầu bên kia: "Tàu sắp qua đấy, nhanh lên nhé em!"',
+    ie: 'A Train Street cafe needs something at the far end: "The train is due, be quick!"',
+    ov: 'Vừa qua thì tàu tới. Chủ quán trả tiền mà tay còn run.',
+    oe: 'You clear the rails as the train comes. The owner pays with shaking hands.',
   },
   4: {
-    iv: 'Bà cụ ở Tháp Rùa nhờ bạn thắp giúp 10 chiếc đèn lồng trước đêm hội — ' +
-        '"Đêm hội mà thiếu đèn thì phí cả thành phố."',
-    ie: 'An old lady at Turtle Tower asks you to light 10 lanterns before the festival night — ' +
-        '"A festival without lanterns would waste the whole city."',
-    ov: 'Bà cụ nắm tay bạn: "Thành phố sẽ nhớ kẻ vì mình mà đạp xe ban đêm." — và bạn biết mình sẽ còn quay lại.',
-    oe: 'The old lady takes your hand: "This city remembers those who ride for it at night." — ' +
-        'and you know you will come back.',
+    iv: 'Tổ dân phố nhờ thắp 10 chiếc đèn lồng quanh phố trước khi trời tối.',
+    ie: 'The neighbourhood asks you to light 10 lanterns around town before dark.',
+    ov: 'Đèn sáng đủ mười chiếc. Bác tổ trưởng gửi tiền công.',
+    oe: 'All ten are lit. The warden hands over your pay.',
   },
   5: {
-    iv: 'Băng tay đua hồ Tây chặn đầu bạn: "Một vòng hồ, ai nhanh hơn thì mời nước — còn không thì biết tay."',
-    ie: 'The West Lake racing crew blocks your way: "One lap of the lake — the winner buys the drinks, ' +
-        'the loser had better know his place."',
-    ov: 'Bạn cán đích đầu tiên. Cả băng reo hò: "Từ nay đua hồ Tây có chỗ của mày!"',
-    oe: 'You take the flag first. The whole crew roars: "From now on, West Lake racing has a place for you!"',
+    iv: 'Mấy tay chơi xe ở hồ Tây rủ đua một vòng, ai nhất thì lấy tiền góp.',
+    ie: 'Some riders at West Lake suggest one lap, the winner takes the pot.',
+    ov: 'Về nhất, cả nhóm góp tiền trả đủ.',
+    oe: 'First place. The group pays up.',
   },
   6: {
-    iv: 'Chợ đêm cần tay giao nhanh: 5 suất lẩu nóng phải tới tay khách trước khi nước dùng nguội — ' +
-        'chủ chợ đứng cân từng cân, không sai một lạng.',
-    ie: 'The night market needs a fast runner: 5 steaming hotpot sets, delivered before the broth cools — ' +
-        'the market boss weighs every gram, not one off.',
-    ov: 'Cả 5 suất còn bốc khói. Chủ chợ gật đầu — chữ "uy tín" của bạn bắt đầu chạy trong giới buôn đêm.',
-    oe: 'All 5 sets still steaming. The market boss nods — your name for honesty starts spreading ' +
-        'through the night traders.',
+    iv: 'Hàng lẩu chợ đêm đông khách quá: "Năm suất này mang đi giúp anh, nguội là hỏng nồi lẩu."',
+    ie: 'The night-market hotpot stall is swamped: "Take these five out before they go cold."',
+    ov: 'Năm suất tới nơi vẫn bốc khói. Anh chủ trả tiền ngay.',
+    oe: 'Five sets, still steaming. The owner pays on the spot.',
   },
   7: {
-    iv: '11 giờ đêm, một hành khách run rẩy lên xe: "...đi chậm thôi anh, em sợ xe nhanh lắm. ' +
-        'Đến Ba Đình trước nửa đêm nhé."',
-    ie: '11 PM, a trembling passenger climbs on: "...drive slow, please, I am scared of fast bikes. ' +
-        'Ba Dinh before midnight, okay?"',
-    ov: 'Bạn đặt chân xuống Ba Đình đúng 11h57. Hành khách thì thầm: "Lần sau em chỉ dám đi xe của anh thôi."',
-    oe: 'You set her down at Ba Dinh at 11:57 sharp. The passenger whispers: ' +
-        '"Next time, I will only ride with you."',
+    iv: 'Một cô khách gọi xe về Ba Đình lúc khuya: "Anh đi chậm giúp em, em say xe."',
+    ie: 'A late passenger needs a ride to Ba Dinh: "Slowly please, I get motion sick."',
+    ov: 'Khách xuống xe, không say chút nào, trả thêm tiền lẻ.',
+    oe: 'She steps off feeling fine and rounds up the fare.',
   },
   8: {
-    iv: 'Gã áo đỏ bên hồ đẩy tờ cược qua mặt bàn cờ: "Cược tiền trên chính tay lái nhé. ' +
-        'Thua là mất, thắng thì... lấy cả."',
-    ie: 'The man in red by the lake slides his bet across the chess table: "Bet money on your own ' +
-        'handlebars. Lose, you pay. Win... you take it all."',
-    ov: 'Gã áo đỏ vỗ tay cái rầm: "Cược ăn tiền, người cũng vậy. Giới xe ôm đang để ý mày đó."',
-    oe: 'The man in red slaps the table: "You win money, and you win respect. ' +
-        'The rider world is watching you now."',
+    iv: 'Một tay đua ở hồ Tây thách kèo: mỗi người góp 50.000₫, ai về nhất lấy 600.000₫.',
+    ie: 'A West Lake rider offers a bet: 50,000₫ each to enter, the winner takes 600,000₫.',
+    ov: 'Thắng kèo, tiền về túi.',
+    oe: 'You win the bet and pocket the money.',
   },
   9: {
-    iv: 'Người đàn ông mũ đen ở quán cà phê góc phố: "Giao cái thùng này tới 4 địa chỉ. ' +
-        'Đừng mở, đừng hỏi, đừng chậm." Anh ta trả trước bằng ánh mắt.',
-    ie: 'The man in the black hat at the corner cafe: "Take these crates to 4 addresses. Do not open, ' +
-        'do not ask, do not be late." He pays in advance with his eyes.',
-    ov: 'Thùng cuối cùng đã hết. Trên mặt bàn chỉ còn mẩu giấy: "Còn một chuyến nữa. Nếu bạn dám."',
-    oe: 'The last crate is gone. On the table only a note remains: "One more ride. If you dare."',
+    iv: 'Đại lý nước ngọt thiếu xe: bốn thùng cho bốn quầy ở bốn địa điểm du lịch.',
+    ie: 'A soft-drink agent is short of a bike: four crates for four stalls at the sights.',
+    ov: 'Đủ bốn thùng, đại lý ký sổ trả tiền.',
+    oe: 'Four crates delivered, the agent signs and pays.',
   },
   10: {
-    iv: 'Từ chiếc thùng hôm trước, xe lạ bám bạn cả tuần. Hôm nay còi công an rú lên phía sau — ' +
-        'bốn sao, không đường lui. Sống sót 75 giây.',
-    ie: 'Ever since that crate, strange cars have tailed you all week. Today the sirens flare behind you — ' +
-        'four stars, no way out. Survive 75 seconds.',
-    ov: 'Bạn hất đổ đuôi cảnh sát trong hẻm phố Cổ. Nhưng điện thoại reo — số lạ. Mọi chuyện mới chỉ bắt đầu.',
-    oe: 'You shake the police in the Old Quarter alleys. But your phone rings — an unknown number. ' +
-        'This is only the beginning.',
+    iv: 'Hội xe đầu ngõ thách: để công an đuổi 75 giây mà không bị tóm. Bị tóm thì tự nộp phạt.',
+    ie: 'The local bikers dare you: 75 seconds of police chase without getting caught. If caught, you pay the fine.',
+    ov: 'Hết giờ mà chưa bị tóm. Cả hội góp tiền trả kèo.',
+    oe: 'Time is up and you are free. They pay the bet.',
   },
   11: {
-    iv: 'Ba tay đua từng vô địch phố cũ lập kèo: thắng cả ba trên đường hồ Tây, ' +
-        'họ sẽ công nhận bạn là đối thủ duy nhất.',
-    ie: 'Three former champion riders make a wager: beat all three on the West Lake road, ' +
-        'and they will recognize you as their only rival.',
-    ov: 'Ba nhà vô địch nhường đường: "Hồ Tây đã có vua mới — nhớ kỹ cái tên này."',
-    oe: 'The three champions yield the road: "West Lake has a new king — remember that name well."',
+    iv: 'Ba tay đua cứng ở hồ Tây thiếu người cho đủ kèo. Thắng cả ba thì có tiền.',
+    ie: 'Three strong West Lake riders need a fourth. Beat them all and you get paid.',
+    ov: 'Thắng cả ba. Tiền kèo trả đủ.',
+    oe: 'You beat all three. The bet is paid.',
   },
   12: {
-    iv: 'Đêm hội đèn — 15 chiếc đèn lồng rải khắp Hà Nội phải được thắp trước nửa đêm. ' +
-        'Cả thành phố đang chờ ngọn lửa của bạn.',
-    ie: 'Lantern festival night — 15 lanterns scattered across Hanoi must be lit before midnight. ' +
-        'The whole city waits for your flame.',
-    ov: '15 ngọn sáng soi mặt hồ. Cả Hà Nội cùng nín thở một giây — rồi reo hò.',
-    oe: 'Fifteen flames mirror on the water. All Hanoi holds its breath for one second — then cheers.',
+    iv: 'Ban tổ chức hội đèn thiếu người: 15 chiếc đèn lồng rải khắp thành phố cần được thắp.',
+    ie: 'The lantern fair is short-handed: 15 lanterns across the city need lighting.',
+    ov: 'Đủ 15 chiếc. Ban tổ chức trả công.',
+    oe: 'All 15 are lit. The organisers pay you.',
   },
   13: {
-    iv: 'Cuộc gọi từ gã mũ đen: cái thùng hôm trước chứa bằng chứng một vụ cướp đất. ' +
-        'Ba tập hồ sơ cuối, ba địa danh — giao trước khi bằng chứng tới tay kẻ muốn làm nó biến mất.',
-    ie: 'A call from the man in the black hat: the crate held proof of a land grab. Three final folders, ' +
-        'three landmarks — deliver them before the evidence vanishes.',
-    ov: 'Tập hồ sơ cuối đến tay phóng viên. Sáng sau, báo đưa tin lớn trang nhất. ' +
-        'Hà Nội nợ bạn một lời cảm ơn — coi như món nợ đó đã trả.',
-    oe: 'The last folder reaches a journalist. Next morning it runs on the front page. ' +
-        'Hanoi owes you a thank-you — consider that debt settled.',
+    iv: 'Cửa hàng hoa có ba lẵng khai trương phải tới ba nơi cho kịp giờ cắt băng.',
+    ie: 'The flower shop has three opening-day baskets due at three places before the ribbon is cut.',
+    ov: 'Hoa tới kịp giờ, cửa hàng trả tiền kèm một bông hồng.',
+    oe: 'The flowers arrive in time. The shop pays, plus one rose.',
   },
   14: {
-    iv: 'Chuyến cuối trước khi giải nghệ: giao 2 kiện hàng tới hai địa danh, ' +
-        'trong khi công an vẫn chưa tha cho bạn.',
-    ie: 'The last ride before retirement: deliver 2 crates to two landmarks ' +
-        'while the police still will not let you go.',
-    ov: 'Bạn dựng xe bên hồ, hút một hơi. Giải nghệ ư? Chưa hết truyện đâu...',
-    oe: 'You park by the lake and take a long drag. Retire? The story is not over yet...',
+    iv: 'Hai kiện hàng cồng kềnh cần giao gấp. Chở quá khổ nên công an thấy là đuổi, vì thế công cao.',
+    ie: 'Two oversized parcels, urgent. The police will chase a load like that, so it pays well.',
+    ov: 'Hai kiện tới nơi. Người gửi trả đủ, không hỏi nhiều.',
+    oe: 'Both parcels arrive. The sender pays in full.',
   },
   15: {
-    iv: 'Cuộc đua lớn nhất năm trên đường hồ Tây: ba nhà vô địch, gã áo đỏ, và cả thành phố đều về dự. ' +
-        'Thắng — bạn thành huyền thoại.',
-    ie: 'The biggest race of the year on the West Lake road: the three champions, the man in red, ' +
-        'and the whole city watching. Win — and you become a legend.',
-    ov: 'EPILOGUE — Bạn cán đích đầu tiên. Cả đường hồ Tây hô tên bạn. Từ anh xe ôm trắng tay đến huyền ' +
-        'thoại phố Hà Nội: truyện của bạn vẫn còn dài, nếu bạn quay lại.',
-    oe: 'EPILOGUE — You take the flag first. The whole West Lake road chants your name. From a broke ' +
-        'scooter rider to a Hanoi legend: your story goes on, if you come back.',
+    iv: 'Giải đua hồ Tây: góp 100.000₫ vào giải, ai về nhất nhận 1.000.000₫.',
+    ie: 'The West Lake cup: 100,000₫ to enter, 1,000,000₫ for first place.',
+    ov: 'Về nhất giải. Ban tổ chức trao tiền thưởng.',
+    oe: 'You win the cup and take the prize money.',
   },
 };
 
@@ -463,16 +416,16 @@ export function createMissions(ctx) {
   // p.pool: 'market' (default) | 'landmark'; race p: laps/skillMul/entry/prize
   const DEFS = {
     1: { ch: 1, type: 'deliver', reward: 120000, start: { x: oq.x, z: oq.z },
-      vi: 'Giao bánh mì nóng hổi', en: 'Deliver hot banh mi orders',
-      desc: 'Giao 3 phần bánh mì còn nóng khắp phố Cổ',
+      vi: 'Ba ly cà phê trứng', en: 'Three egg coffees',
+      desc: 'Giao 3 ly cà phê trứng còn nóng trong phố cổ',
       p: { n: 3, timer: 90, fresh: true } },
     2: { ch: 1, type: 'taxi', reward: 200000, start: taxiPickup,
-      vi: 'Taxi: khách du lịch', en: 'Taxi: tourist to Long Bien bridge',
-      desc: 'Đón khách bên hồ Gươm và đưa bạn ấy ra cầu Long Biên',
+      vi: 'Chở khách ra cầu Long Biên', en: 'Tourist to Long Bien bridge',
+      desc: 'Đón khách bên hồ Gươm, chở ra cầu Long Biên',
       p: { dest: taxiDest, timer: 300, payFn: (fear) => 200000 * (1 - 0.6 * fear) } },
     3: { ch: 1, type: 'train', reward: 150000, start: { x: trainSt.x, z: trainSt.z0 + 14 },
-      vi: 'Vượt phố tàu', en: 'Dash through Train Street',
-      desc: 'Vượt phố tàu đúng lúc tàu về mà không bị đâm',
+      vi: 'Qua phố tàu', en: 'Across Train Street',
+      desc: 'Qua hết phố tàu trước khi tàu tới',
       p: { timer: 45 } },
     // Beacons start must stay on dry land: the old turtle.z + 34 = (-30,184) sits in the
     // middle of Hoan Kiem (k = 0.782 < 1; the islet exclusion radius is only L.turtle.r+2 = 24,
@@ -480,55 +433,55 @@ export function createMissions(ctx) {
     // and the gold beacon could never be reached. DIALOG[4] gives the job at Turtle Tower, so
     // plant it on the stone base 16 m off the tower axis (inside r=24, clear of the tower mesh).
     4: { ch: 1, type: 'lantern', reward: 250000, start: { x: turtle.x, z: turtle.z - 16 },
-      vi: 'Sưu tầm 10 đèn lồng', en: 'Collect 10 night lanterns',
-      desc: 'Thắp 10 chiếc đèn lồng trước đêm hội',
+      vi: 'Thắp 10 đèn lồng', en: 'Light 10 lanterns',
+      desc: 'Thắp 10 chiếc đèn lồng quanh phố',
       p: { n: 10, pts: 'narrow' } },
     5: { ch: 2, type: 'race', reward: 250000, start: { x: ring.x, z: ring.z + ring.r },
       vi: 'Đua xe hồ Tây', en: 'Scooter race around West Lake',
-      desc: 'Đua một vòng hồ Tây, thắng cả băng tay đua',
+      desc: 'Đua một vòng hồ Tây, về nhất là có tiền',
       p: { laps: 1, skillMul: 1.0, entry: 0 } },
     6: { ch: 2, type: 'deliver', reward: 180000, start: { x: oq.x + 30, z: oq.z + 24 },
-      vi: 'Lẩu nóng chợ đêm', en: 'Night-market hotpot runs',
-      desc: 'Giao 5 suất lẩu nóng khắp chợ đêm trước khi nguội',
+      vi: 'Lẩu nóng chợ đêm', en: 'Night-market hotpot',
+      desc: 'Giao 5 suất lẩu quanh chợ đêm trước khi nguội',
       p: { n: 5, timer: 120 } },
     7: { ch: 2, type: 'taxi', reward: 250000, start: { x: taxiPickup.x - 32, z: taxiPickup.z + 28 },
-      vi: 'Taxi đêm: hành khách run rẩy', en: 'Night taxi: the trembling passenger',
-      desc: 'Đưa hành khách sợ hãi đến Ba Đình trước nửa đêm',
+      vi: 'Chở khách say xe', en: 'The motion-sick passenger',
+      desc: 'Chở khách về Ba Đình, đi thật êm',
       p: { dest: { x: baDinhPt.x, z: baDinhPt.z + 40 }, timer: 300,
         payFn: (fear) => 250000 * (1 - 0.6 * fear) } },
     8: { ch: 2, type: 'race', reward: 600000, start: { x: ring.x + 36, z: ring.z + ring.r },
-      vi: 'Ván cược đỏ hồ Tây', en: 'The red bet at West Lake',
-      desc: 'Cược một vòng hồ Tây với gã áo đỏ — thắng ăn 600 nghìn',
+      vi: 'Kèo đua hồ Tây', en: 'A bet at West Lake',
+      desc: 'Góp 50.000₫, đua một vòng, về nhất lấy 600.000₫',
       p: { laps: 1, skillMul: 1.08, entry: 50000, prize: 600000 } },
     9: { ch: 3, type: 'deliver', reward: 300000, start: { x: oq.x - 38, z: oq.z - 26 },
-      vi: 'Bốn thùng hàng bí ẩn', en: 'Four mysterious crates',
-      desc: 'Giao 4 thùng hàng bí ẩn tới các địa danh trong thành phố',
+      vi: 'Bốn thùng nước ngọt', en: 'Four crates of soft drinks',
+      desc: 'Giao 4 thùng nước ngọt tới 4 địa điểm du lịch',
       p: { n: 4, timer: 150, pool: 'landmark' } },
     10: { ch: 3, type: 'escape', reward: 450000,
       start: { x: baDinhPt.x - 30, z: baDinhPt.z + 66 },
-      vi: 'Trốn công an 4 sao', en: 'Escape the 4-star police chase',
-      desc: 'Sống sót 75 giây dưới truy đuổi của công an',
+      vi: 'Thách trốn công an', en: 'Dodge-the-police dare',
+      desc: 'Bị công an đuổi 75 giây mà không để bị tóm',
       p: { heat: 4, dur: 75 } },
     11: { ch: 3, type: 'race', reward: 350000, start: { x: ring.x - 44, z: ring.z + ring.r },
-      vi: 'Ba nhà vô địch', en: 'Three champions',
-      desc: 'Thắng ba nhà vô địch cũ trên đường hồ Tây',
+      vi: 'Đua với ba tay cứng', en: 'Race three strong riders',
+      desc: 'Đua một vòng hồ Tây, thắng cả ba người',
       p: { laps: 1, skillMul: 1.14, entry: 0 } },
     12: { ch: 3, type: 'lantern', reward: 350000, start: { x: turtle.x + 28, z: turtle.z + 66 },
-      vi: 'Thắp đèn đêm hội', en: 'Lanterns for the festival night',
-      desc: 'Thắp 15 chiếc đèn lồng rải khắp Hà Nội',
+      vi: 'Đèn cho hội phố', en: 'Lanterns for the fair',
+      desc: 'Thắp 15 chiếc đèn lồng rải khắp thành phố',
       p: { n: 15, pts: 'wide' } },
     13: { ch: 4, type: 'deliver', reward: 500000, start: { x: oq.x + 46, z: oq.z - 30 },
-      vi: 'Ba tập hồ sơ', en: 'Three folders of evidence',
-      desc: 'Giao 3 tập hồ sơ bằng chứng tới ba địa danh',
+      vi: 'Ba lẵng hoa khai trương', en: 'Three opening-day baskets',
+      desc: 'Giao 3 lẵng hoa tới 3 nơi cho kịp giờ',
       p: { n: 3, timer: 100, pool: 'landmark' } },
     14: { ch: 4, type: 'final', reward: 400000,
       start: { x: (longBien.x0 + longBien.x1) / 2 + 30, z: longBien.z, y: 9 }, // z+64 was river
-      vi: 'Chuyến cuối', en: 'The last ride',
-      desc: 'Giao 2 kiện hàng khi công an vẫn đang truy đuổi',
+      vi: 'Hai kiện hàng cồng kềnh', en: 'Two oversized parcels',
+      desc: 'Giao 2 kiện hàng trong lúc công an đuổi',
       p: { n: 2, timer: 130, pool: 'landmark', heat: 2 } },
     15: { ch: 4, type: 'race', reward: 1000000, start: { x: ring.x + 76, z: ring.z + ring.r },
-      vi: 'Vô địch hồ Tây', en: 'Champion of West Lake',
-      desc: 'Thắng cuộc đua lớn nhất năm trên đường hồ Tây',
+      vi: 'Giải đua hồ Tây', en: 'The West Lake cup',
+      desc: 'Góp 100.000₫, về nhất nhận 1.000.000₫',
       p: { laps: 1, skillMul: 1.18, entry: 100000, prize: 1000000 } },
   };
 
@@ -544,13 +497,13 @@ export function createMissions(ctx) {
     const d = DEFS[id];
     if (!d) return '';
     const miss = (CH_NEED[d.ch] || 0) - done.size;
-    return miss > 0 ? 'Hoàn thành thêm ' + miss + ' nhiệm vụ để mở Chương ' + d.ch : '';
+    return miss > 0 ? 'Làm xong thêm ' + miss + ' việc nữa là mở' : '';
   }
   function lockWhyEn(id) {
     const d = DEFS[id];
     if (!d) return '';
     const miss = (CH_NEED[d.ch] || 0) - done.size;
-    return miss > 0 ? 'complete ' + miss + ' more missions to unlock Chapter ' + d.ch : '';
+    return miss > 0 ? 'finish ' + miss + ' more jobs to open this level' : '';
   }
 
   // ---- helpers ----
@@ -651,7 +604,7 @@ export function createMissions(ctx) {
     id = +id;
     if (!DEFS[id] || done.has(id)) return false;
     if (isLocked(id)) {
-      toast('Nhiệm vụ chưa mở khóa', 'Mission locked — ' + lockWhyEn(id), KIT.uiRed);
+      toast('Việc này chưa mở — ' + lockWhyVi(id), 'Job locked — ' + lockWhyEn(id), KIT.uiRed);
       return false;
     }
     // V1I r18: re-selecting the mission that is ALREADY active must not charge the
@@ -810,7 +763,7 @@ export function createMissions(ctx) {
       // hon) -> nhiem vu 'tron cong an' thuong huong. Bat moi lan bustedCount tang = that bai.
       const bc = ctx.police && typeof ctx.police.bustedCount === 'number' ? ctx.police.bustedCount : -1;
       if (bc >= 0 && a.data.bust0 >= 0 && bc > a.data.bust0) {
-        toast('Bi cong an bat — nhiem vu tron that bai.',
+        toast('Bị công an tóm — thua kèo rồi.',
           'Arrested — escape failed.', KIT.uiRed);
         finish(false);
       } else if (a.timer <= 0) finish(true);
@@ -823,8 +776,8 @@ export function createMissions(ctx) {
   function updDeliver(a, dt) {
     const d = DEFS[a.id], p = d.p, data = a.data;
     const el = a.timerMax - a.timer;
-    const label = p.fresh ? 'Giao bánh mì' : 'Giao hàng';
-    const labelEn = p.fresh ? 'Banh mi delivered ' : 'Delivered ';
+    const label = p.fresh ? 'Giao cà phê' : 'Giao hàng';
+    const labelEn = p.fresh ? 'Coffee delivered ' : 'Delivered ';
     data.spots.forEach((s, i) => {
       if (s.got) return;
       if (dist(s.x, s.z) < 11) {
@@ -1084,11 +1037,11 @@ export function createMissions(ctx) {
     id = +id;
     if (!DEFS[id]) return false;
     if (isLocked(id)) {
-      toast('Nhiệm vụ chưa mở khóa', 'Mission locked — ' + lockWhyEn(id), KIT.uiRed);
+      toast('Việc này chưa mở — ' + lockWhyVi(id), 'Job locked — ' + lockWhyEn(id), KIT.uiRed);
       return false;
     }
     if (done.has(id)) {
-      toast('Đã hoàn thành nhiệm vụ này', 'You have already completed this mission', KIT.uiGold);
+      toast('Việc này làm xong rồi', 'You have already done this job', KIT.uiGold);
       return false;
     }
     // 2026-12-15 N7D (N7-MIS-5/6): bảng nhiệm vụ (51_mmenu.js open() :331) mở được ngay khi đang có
