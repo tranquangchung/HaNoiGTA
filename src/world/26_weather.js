@@ -153,7 +153,7 @@ export function buildWeather(THREE, scene, opts = {}) {
   // night is purple-black (local override; KIT stays untouched for other modules)
   const cDay = new THREE.Color(KIT.skyDay), cDusk = new THREE.Color(KIT.skyDusk), cNight = new THREE.Color(0x160b24);
   const fDay = new THREE.Color(KIT.fogDay), fNight = new THREE.Color(0x120a1c);
-  const gDay = new THREE.Color(0x6b5335), gNight = new THREE.Color(0x1a1626);
+  const gDay = new THREE.Color(0x6b5335), gNight = new THREE.Color(0x3a3550);
   const wDay = new THREE.Color(0xffdcb4), wDusk = new THREE.Color(0xff9a4a), wMoon = new THREE.Color(0x9fb4ff);
   const white = new THREE.Color(0xffffff);
 
@@ -405,11 +405,11 @@ export function buildWeather(THREE, scene, opts = {}) {
       sun.color.copy(wDusk).lerp(wDay, clamp(elev / 0.35, 0, 1));
     } else {
       placeSun(fx, fz, -sx, Math.max(-sy, 60), -120);
-      sun.intensity = 0.34;
+      sun.intensity = 0.55;
       sun.color.copy(wMoon);
     }
     skyMat.uniforms.uSunDir.value.copy(sunDir);
-    hemi.intensity = 0.52 + day * 0.28;
+    hemi.intensity = lerp(1.45, 0.8, day);      // night: dark blue, but the ground must stay readable
     hemi.color.copy(_ct).lerp(wMoon, nightK * 0.85);
     hemi.groundColor.copy(gDay).lerp(gNight, nightK);
 

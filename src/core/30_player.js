@@ -594,6 +594,7 @@ export function createPlayer(THREE, city, opts) {
     },
   };
 
+  let nosed = 0;
   let phase = 0, prevEnter = 0, prevJump = 0, jumpQueued = false;
   // natural-movement locomotion state: yaw rate (rad/s) for eased, rate-
   // limited turning; smoothed forward accel + roll for body lean; landing
@@ -1045,7 +1046,7 @@ export function createPlayer(THREE, city, opts) {
       // recover. Autopilot (demo recordings) ignores stamina.
       if (!apCmd) {
         const wantRun = run;
-        if (wantRun && ml > 0.01 && state.onGround) state.stamina = clamp(state.stamina - 22 * dt, 0, 100);
+        if (wantRun && ml > 0.01 && state.onGround) state.stamina = clamp(state.stamina - 10 * dt, 0, 100);
         else state.stamina = clamp(state.stamina + 14 * dt, 0, 100);
         if (state.stamina <= 0.5) state.staminaLock = true;
         else if (state.stamina >= 30) state.staminaLock = false;
@@ -1250,6 +1251,12 @@ export function createPlayer(THREE, city, opts) {
           _cmd.boost = !!input.run;   // nitro (batch 2026-12-09): Shift while riding
         }
         v.update(dt, _cmd);
+        // nose against something and the throttle held: say how to get out
+        nosed = _cmd.throttle > 0 && !apCmd && v.state.speed < 0.6 ? nosed + dt : 0;
+        if (nosed > 1.5) {
+          nosed = -12;
+          if (ctx && ctx.hud && ctx.hud.toast) ctx.hud.toast('Vướng rồi — giữ S để lùi ra', 'Blocked — hold S to back out', '#ffb74d', { corner: true });
+        }
         const vs = v.state;
         // vehicle-vs-vehicle (other REAL bodies): resolve before syncing to state
         const vhit = collideVehicleBodies(vs, v.dims.r);
@@ -1419,7 +1426,11 @@ export function createPlayer(THREE, city, opts) {
     if (knock) knock.update(dt, state.x, state.z);
 
     // first-person: hide the rider rig so the POV camera sits "in" the head
-    group.visible = !player.camera.fpv;
+    // ... and also when a wall pushes the camera into the figure itself: the
+    // screen was filled with the inside of a shirt
+    const cp = ctx && ctx.camera ? ctx.camera.position : null;
+    const inside = cp && Math.hypot(cp.x - state.x, cp.z - state.z) < 0.75 && cp.y - state.y < 2.3 && cp.y > state.y;
+    group.visible = !player.camera.fpv && !inside;
 
     // on-foot AABB for traffic-agent collisions
     if (state.onFoot) {

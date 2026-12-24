@@ -666,6 +666,11 @@ export function create(ctx) {
   const L_lamp = layer('lamp', lampPoleGeo, matV, { radius: 330, ground: true });
   const L_head = layer('lamphead', lampHeadGeo, matLampHead, { radius: 330 });
   const L_glow = layer('glow', new THREE.BufferGeometry(), matGlow, { radius: 480, mirror: true, points: true, nightOnly: true });
+  // the light each lamp throws on the ground: without it the streets were black
+  const poolGeo = new THREE.PlaneGeometry(13, 13); poolGeo.rotateX(-Math.PI / 2);
+  const matPool = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffa548, transparent: true, opacity: 0.42,
+    depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const L_pool = layer('lamppool', poolGeo, matPool, { radius: 230, nightOnly: true });
   const LI = (L) => layers.indexOf(L);
   function logG(L, x, z, r) { groundLog.push(LI(L), x, z, r); occAdd(x, z, r); }
 
@@ -990,6 +995,7 @@ export function create(ctx) {
     const hx = x + dirX * (ARM - 0.15), hz = z + dirZ * (ARM - 0.15);
     addT(L_head, hx, LAMP_H - 0.12, hz, ry, 1, 1, 1, null, rank);
     addPt(L_glow, hx, LAMP_H - 0.35, hz, rank);
+    addT(L_pool, hx, 0.09, hz, 0, 1, 1, 1, null, rank);
     logG(L_lamp, x, z, 0.3);
     solid.push(['lamp', x, z, 0.16, 0.16, 0, LAMP_H]);
   }

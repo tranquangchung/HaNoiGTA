@@ -152,7 +152,7 @@ const pmrem = renderer ? new THREE.PMREMGenerator(renderer) : null;
 let envRT = null;
 function applyEnvIntensity() {
   const nk = ctx.night || 0;   // getter over weather.night() (defined below)
-  scene.environmentIntensity = 0.55 - 0.44 * nk;
+  scene.environmentIntensity = 0.55 - 0.36 * nk;
   // wet-road hook: rain-soaked (and night-lit) asphalt gets glossy -> neon/sodium reflections
   if (ctx.city && ctx.city.roadMat && ctx.weather)
     ctx.city.roadMat.roughness = 1.0 - 0.6 * Math.min(1, ctx.weather.wetness() + 0.3 * nk);
@@ -320,9 +320,10 @@ addL(window, 'keydown', (e) => {
   if (e.code === 'KeyT') { toggleShop(); e.preventDefault(); }
   if (e.code === 'Escape') {
     if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) { ctx.hud.shopClose(); return; }
+    if (ctx.hud && ctx.hud.bigMapOpen && !state.paused) { ctx.hud.toggleBigMap(false); return; }
     camHalt(); if (ctx.hud) ctx.hud.pause(!state.paused), state.paused = !state.paused;
   }
-  if (e.code === 'KeyM' && ctx.hud && ctx.hud.toggleBigMap) ctx.hud.toggleBigMap();
+  if (e.code === 'KeyM' && !e.repeat && ctx.hud && ctx.hud.toggleBigMap) ctx.hud.toggleBigMap();
   if (e.code === 'KeyN' && ctx.audio) { state.muted = !state.muted; ctx.audio.setMuted(state.muted); }
   // batch 2026-12-09: H = horn (riding), V = first-person, P = photo mode
   if (e.code === 'KeyH' && !e.repeat && ctx.player && ctx.player.state.vehicle &&

@@ -449,7 +449,7 @@ export function create(ctx) {
   }
 
   function start() {
-    toast('🍺 Quán bia hơi gần phố cổ — tìm chấm 🍺 trên bản đồ, nhấn , ngồi dzô', 'Find the bia hoi stall (map dot), press , to sit down');
+    toast('🍺 Quán bia hơi gần phố cổ — tìm chấm 🍺 trên bản đồ, bấm phím phẩy (,) để ngồi', 'Find the bia hoi stall (map dot), press the comma key (,) to sit down');
   }
 
   // ---------------------------------------------------------------- map

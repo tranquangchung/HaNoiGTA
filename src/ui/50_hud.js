@@ -1016,7 +1016,7 @@ export function createHUD(ctx) {
   // ---- big map (M toggle) ----
   const BIGVIEW = 900; // metres from player to big-map edge
   const BIG_POIS = [['baDinh', 'Ba Đình'], ['tranQuoc', 'Trần Quốc'],
-    ['longBien', 'Long Biên'], ['modern', 'Modern']];
+    ['longBien', 'Long Biên'], ['modern', 'Khu mới']];
   function buildBigMap(R) {
     const ov = h('div', 'sh-overlay', R); ov.id = 'sh-bigmap';
     const card = h('div', 'sh-panel', ov); card.id = 'sh-bigcard';
@@ -1039,7 +1039,30 @@ export function createHUD(ctx) {
     const ps = ctx.player ? ctx.player.state : null;
     const px = ps ? ps.x : 0, pz = ps ? ps.z : 0;
     const scale = S / (BIGVIEW * 2);
-    const W2M = (wx, wz) => [c + (wx - px) * scale, c + (wz - pz) * scale];
+    // the sheet follows the player but stops at the edges of the town
+    const mx0 = clamp(px, -650, 650), mz0 = clamp(pz, -330, 330);
+    const W2M = (wx, wz) => [c + (wx - mx0) * scale, c + (wz - mz0) * scale];
+    // names never print over each other: try right, left, below, above, else drop
+    const taken = [];
+    g.strokeText = () => {};                    // the outline comes with the moved name below
+    g.fillText = function (txt, x, y, w) {
+      const t = String(txt);
+      if (t.length < 3) { taken.push([x - 7, y - 8, x + 7, y + 8]); return CanvasRenderingContext2D.prototype.fillText.apply(this, arguments); }
+      const m = this.measureText(t), tw = m.width, th = (parseFloat(this.font.match(/([\d.]+)px/)[1]) || 12) * 0.62;
+      const cx = this.textAlign === 'center' ? x - tw / 2 : x;
+      const at = [[cx, y], [cx - tw - S / 45, y], [cx - tw / 2, y + th * 2.6], [cx - tw / 2, y - th * 2.6], [cx, y + th * 2.6], [cx, y - th * 2.6]];
+      for (const [ax, ay] of at) {
+        const r = [ax - 2, ay - th, ax + tw + 2, ay + th];
+        if (r[0] < 0 || r[2] > S || taken.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
+        taken.push(r);
+        const al = this.textAlign; this.textAlign = 'left';
+        this.save(); this.lineWidth = 3; this.strokeStyle = 'rgba(8,13,28,0.9)';
+        CanvasRenderingContext2D.prototype.strokeText.call(this, t, ax, ay); this.restore();
+        CanvasRenderingContext2D.prototype.fillText.call(this, t, ax, ay);
+        this.textAlign = al;
+        return;
+      }
+    };
     g.clearRect(0, 0, S, S);
     g.fillStyle = 'rgba(10,17,34,0.95)';
     g.fillRect(0, 0, S, S);
@@ -1106,10 +1129,11 @@ export function createHUD(ctx) {
       }
     }
     drawMapLayers(g, W2M, S, true);
+    delete g.fillText; delete g.strokeText;
     // player arrow
     const hh = ps ? (ps.heading || 0) : 0;
     g.save();
-    g.translate(c, c);
+    g.translate(...W2M(px, pz));
     g.rotate(Math.PI - hh);
     const k = S / 240;
     g.fillStyle = '#ffffff';
