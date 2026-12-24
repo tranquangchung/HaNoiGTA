@@ -1734,7 +1734,8 @@ export function create(ctx) {
     // LOI #48: nhiệm vụ 1–2 cho người mới — nhiệt tối đa 1 sao, không có xe
     // cảnh sát đuổi trừ khi người chơi thực sự tông người (cleanupMission đóng cổng).
     if (cur && def.num <= 2 && ctx.police) {
-      ctx.police.heatCap = 1; ctx.police.chaseGate = 'ped'; ctx.police.clear();
+      // the very first job is for finding one's feet: no stars, no fines (redlight.js), no arrest
+      ctx.police.heatCap = def.num <= 1 ? 0 : 1; ctx.police.chaseGate = 'ped'; ctx.police.clear();
     }
   }
 
@@ -2687,10 +2688,9 @@ export function create(ctx) {
       giverMark.position.y = 2.45 + Math.sin(markT * 3.1) * 0.12;
     }
     if (placePending && phase === 'idle') placeNearGiver();
-    // still looking for the very first job: as gentle as missions 1-2 (one star, no chase
-    // unless somebody was run over); cleanupMission() opens it up afterwards
+    // still looking for the very first job: no police yet; cleanupMission() opens it up afterwards
     if (phase === 'idle' && !save.done.length && ctx.police && ctx.police.heatCap === 3) {
-      ctx.police.heatCap = 1; ctx.police.chaseGate = 'ped';
+      ctx.police.heatCap = 0; ctx.police.chaseGate = 'ped';
     }
     // LOI #40: dẫn đường tới đích (mark minimap/map lớn + route đường phố + mũi tên
     // mép màn hình + mark #st-dest trong khung nhìn). Đặt ở đây (không phải frame)

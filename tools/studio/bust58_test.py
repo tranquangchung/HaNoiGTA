@@ -212,6 +212,8 @@ async def run(g):
     busts += 1
 
     # ---- T3: 3 stars, 2M wallet — fine = 10% branch (200k) ----
+    # no police before the first job is done (story.js): this case needs a player past it
+    await g.js("GH.story.debug.load({introSeen:true,done:['ch1m1']});1"); await step(g, 5)
     st = await bust_fast(g, 3, 3, 2000000)
     fine, paid, broke, left = expect(3, 2000000)
     ck('T3 3-star bust fine = max(100k, 200k) = 200k, left 1.8M',
