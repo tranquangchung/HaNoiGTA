@@ -2499,6 +2499,10 @@ export function buildCity(THREE, opts = {}) {
   colliders.add([-1600, 0, -1300], [2000, 4, -1220]);
   colliders.add([-1600, 0, 1220], [2000, 4, 1300]);
 
+  // ... and a fence you can see in front of them
+  for (const z of [-1219.5, 1219.5]) for (let x = -1518; x < 1918; x += 20) flat.push(T.box(20, 1.1, 0.25, x + 10, 0.55, z, (x / 20) & 1 ? 0xd8d4c8 : 0xc8452f));
+  for (const x of [-1519.5, 1919.5]) for (let z = -1218; z < 1218; z += 20) flat.push(T.box(0.25, 1.1, 20, x, 0.55, z + 10, (z / 20) & 1 ? 0xd8d4c8 : 0xc8452f));
+
   // ================= WATER BLOCK (gate 1: water impassable) =================
   // Two layers:
   //  (1) shore colliders — dense rings hugging the waterline of the lake and
