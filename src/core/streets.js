@@ -1,12 +1,12 @@
 // streets.js — street names of the handcrafted city: road signs, map labels, police radio.
-// The names follow the story: Cô Hạnh on Hàng Bồ, the beer corner on Tạ Hiện, the guard post on Hàng Da.
+// The names follow the story: Cô Hạnh on Hàng Bồ, the market on Đồng Xuân, the beer corner on Tạ Hiện, the guard post on Hàng Da.
 import { LAYOUT } from './00_const.js';
 
 export const OQ_X0 = 320, OQ_Z0 = -60, OQ_STEP = 62;   // the Old Quarter lattice (world/20_city.js)
 export const OQ_ROWS = ['Hàng Bông', 'Hàng Gai', 'Hàng Bạc', 'Hàng Đào', 'Hàng Quạt',
   'Hàng Đường', 'Hàng Mã', 'Hàng Chiếu', 'Hàng Đậu', 'Phùng Hưng'];       // z = -60 - 62 j
-export const OQ_COLS = ['Hàng Bè', 'Lương Văn Can', 'Hàng Thiếc', 'Hàng Bồ', 'Tạ Hiện',
-  'Đồng Xuân', 'Hàng Da', 'Hàng Buồm', 'Mã Mây', 'Đào Duy Từ'];           // x = 320 + 62 i
+export const OQ_COLS = ['Hàng Bè', 'Đồng Xuân', 'Hàng Thiếc', 'Hàng Bồ', 'Tạ Hiện',
+  'Lương Văn Can', 'Hàng Da', 'Hàng Buồm', 'Mã Mây', 'Đào Duy Từ'];           // x = 320 + 62 i
 const ascii = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
 export function streetAt(x, z) {
   const LB = LAYOUT.longBien;

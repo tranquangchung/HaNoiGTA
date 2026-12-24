@@ -115,7 +115,7 @@ function makeWorld(opts = {}) {
     hangda: { x: 699, z: -279, name: 'Hang Da' },
     longbien: { x: 1160, z: -160, name: 'Long Bien' },
     hangdao: { x: 719, z: -399, name: 'shop áo Lan — Hàng Đào' },
-    hangbai: { x: 509, z: -439, name: 'quán net Hàng Bài' },
+    hangbai: { x: 509, z: -439, name: 'quán net Hàng Bồ' },
   };
   const K = {
     ctx, THREE: FakeTHREE, KIT, LAYOUT,
@@ -335,7 +335,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     ok(j29.joke === 'Đế vương đúng là phải có long ngai — mà long ngai của cậu ta là ghế nhựa quán net.', 'joke 29');
     ok(j29.captions[0].text === 'Hôm nay gặp Faker Việt Nam. Faker có 6 cúp, em ấy có 6 lần bị report.' &&
       j29.captions[0].comments[0].user === '@fakerVN' && j29.captions[0].comments[0].text === 'đế vương không chấp gà 👑', 'caption 29.1 verbatim');
-    ok(j29.captions[1].text === 'Quán net Hàng Bài có một đế vương. Long ngai của em ấy là ghế nhựa.' &&
+    ok(j29.captions[1].text === 'Quán net Hàng Bồ có một đế vương. Long ngai của em ấy là ghế nhựa.' &&
       j29.captions[1].comments[0].user === '@fakerVN' && j29.captions[1].comments[0].text === 'ghế gaming nhé', 'caption 29.2 verbatim');
     ok(j29.captions[2].text === '0/12 nhưng tự tin 100%. Thanh xuân là thế.' &&
       j29.captions[2].comments[0].user === '@chu_quannet' && j29.captions[2].comments[0].text === 'trả tiền giờ đi đế vương', 'caption 29.3 verbatim');
@@ -369,7 +369,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
       j30.captions[1].comments[0].user === '@fakerVN' && j30.captions[1].comments[0].text === 'gà', 'caption 30.2 verbatim');
     ok(j30.captions[2].text === 'Victory 🏆 (ảnh chụp màn hình, góc dưới có tay mẹ Lan)' &&
       j30.captions[2].comments[0].user === '@lan_shop' && j30.captions[2].comments[0].text === 'anh về nhà em ăn mắng chung nhé', 'caption 30.3 verbatim');
-    ok(j30.giver.spot === 'hangbai' && j30.giver.objVi === 'Tìm đế vương — quán net Hàng Bài (Q để nói chuyện)',
+    ok(j30.giver.spot === 'hangbai' && j30.giver.objVi === 'Tìm đế vương — quán net Hàng Bồ (Q để nói chuyện)',
       'mission 30 giver la de vuong ngay tai quan net Hang Bai');
     ok(j30.reward === 70000, 'mission 30 reward 70000');
     const P = j30.params;
@@ -398,7 +398,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   // hangbai (quan net — canh nhiem vu 29)
   ok(typeof mod.SPOTS.hangbai === 'function', 'SPOTS.hangbai la ham');
   const hb = mod.SPOTS.hangbai(W0.city, W0.LAYOUT);
-  ok(Number.isFinite(hb.x) && Number.isFinite(hb.z) && hb.name === 'quán net Hàng Bài', 'hangbai so lieu hop le + ten dung');
+  ok(Number.isFinite(hb.x) && Number.isFinite(hb.z) && hb.name === 'quán net Hàng Bồ', 'hangbai so lieu hop le + ten dung');
   ok(hb.x === W0.city.pois.oqCenter.x - 90 && hb.z === W0.city.pois.oqCenter.z - 100, 'hangbai offset -90/-100 tu oqCenter (khong hard-code)');
   const W0d = makeWorld();
   W0d.city.pois.oqCenter = { x: 100, z: 200 };
