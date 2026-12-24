@@ -36,6 +36,7 @@ const HOW = [
   ['Tới nơi thì bấm Q để nói chuyện. Việc cần làm luôn ghi ở góc trên bên trái.', 'Press Q there to talk. What to do next is always written at the top left.'],
   ['Bấm E để lên hoặc xuống xe. Quên việc đang làm thì bấm L.', 'Press E to get on or off a vehicle. Lost track of your task? Press L.'],
   ['Đừng vượt đèn đỏ hay đâm người: công an sẽ đuổi. Có sao thì chạy xa và trốn tới khi hết sao.', 'Do not run red lights or hit people: the police will chase you. If you have stars, get away and hide until they are gone.'],
+  ['TEM 0/30 ở góc phải: 30 con tem Hà Nội xưa giấu khắp phố, chạm vào là được tiền.', 'STAMPS 0/30 at the right: 30 old Hanoi stamps hidden around town, touch one for cash.'],
   ['Xong một nhiệm vụ là mở nhiệm vụ kế tiếp. Có 50 nhiệm vụ, tự lưu.', 'Each mission unlocks the next. There are 50, saved automatically.'],
 ];
 const SEEN = 'hanoi36_guide';

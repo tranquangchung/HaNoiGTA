@@ -324,6 +324,13 @@ export function create(ctx) {
         for (let u = t; u >= 0 && u !== s; u = from[u]) chain.push({ x: N[u].x, z: N[u].z });
         chain.push({ x: N[s].x, z: N[s].z });
         chain.reverse();
+        // already on the first (or last) street: do not go back to the junction behind you
+        const onLeg = (x, z, p, q) => {
+          const dx = q.x - p.x, dz = q.z - p.z, l2 = dx * dx + dz * dz || 1, k = ((x - p.x) * dx + (z - p.z) * dz) / l2;
+          return k > 0 && k < 1 && Math.hypot(p.x + dx * k - x, p.z + dz * k - z) < 9;
+        };
+        if (chain.length > 1 && onLeg(ax, az, chain[0], chain[1])) chain.shift();
+        if (chain.length > 1 && onLeg(bx, bz, chain[chain.length - 1], chain[chain.length - 2])) chain.pop();
         for (let i = 0; i < chain.length; i++) pts.push(chain[i]);
       }
       pts.push({ x: bx, z: bz });
@@ -421,6 +428,49 @@ export function create(ctx) {
       el.dest.style.display = 'block';
     } catch (e) { hideDestLabelEl(); }
   }
+  // ---- gold arrows on the road, from the player towards the goal (one draw call) ----
+  const TRAIL_N = 9, TRAIL_STEP = 5;
+  let trail = null, trailAt = -9;
+  function trailTick() {
+    if (!destOn || !routePts || routePts.length < 1 || destD < 9) { if (trail) trail.visible = false; return; }
+    if (clock - trailAt < 0.12) return;
+    trailAt = clock;
+    if (!trail) {
+      if (!ctx.scene || !THREE || !THREE.InstancedMesh || !THREE.BufferGeometry) return;
+      const geo = new THREE.BufferGeometry();      // a flat chevron pointing to +z
+      geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.75, 0.8, 0, -0.2, 0.8, 0, -0.75, 0, 0, 0.2, -0.8, 0, -0.75, -0.8, 0, -0.2], 3));
+      geo.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]);
+      trail = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }), TRAIL_N);
+      trail.frustumCulled = false; trail.name = 'story-trail'; trail.renderOrder = 2;
+      trail.userData.noCast = true;
+      ctx.scene.add(trail);
+    }
+    const X = px(), Z = pz(), pt = (i) => (i < routePts.length ? routePts[i] : { x: destX, z: destZ });
+    // where on the route is the player? (ties go to the later leg: never lead back)
+    let bi = 0, bt = 0, bd = 1e18;
+    for (let i = 0; i < routePts.length; i++) {
+      const p = pt(i), q = pt(i + 1), dx = q.x - p.x, dz = q.z - p.z, l2 = dx * dx + dz * dz;
+      const t = l2 > 0 ? clamp(((X - p.x) * dx + (Z - p.z) * dz) / l2, 0, 1) : 0;
+      const d = Math.hypot(p.x + dx * t - X, p.z + dz * t - Z);
+      if (d <= bd + 0.5) { bd = Math.min(bd, d); bi = i; bt = t; }
+    }
+    const M = trailM || (trailM = new THREE.Matrix4());
+    let n = 0, left = 4;                            // metres until the next arrow
+    for (let i = bi; i < routePts.length && n < TRAIL_N; i++) {
+      const p = pt(i), q = pt(i + 1), dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz);
+      let s = (i === bi ? bt * l : 0) + left;
+      for (; s < l && n < TRAIL_N; s += TRAIL_STEP) {
+        const x = p.x + dx * s / l, z = p.z + dz * s / l;
+        let y = 0; try { y = (ctx.city && ctx.city.groundY && ctx.city.groundY(x, z)) || 0; } catch (e) { y = 0; }
+        M.makeRotationY(Math.atan2(dx, dz)); M.setPosition(x, y + 0.12, z);
+        trail.setMatrixAt(n++, M);
+      }
+      left = s - l;
+    }
+    trail.count = n; trail.visible = n > 0;
+    trail.instanceMatrix.needsUpdate = true;
+  }
+  let trailM = null;
   function hideDestLabelEl() { if (el.dest && el.dest.style.display !== 'none') el.dest.style.display = 'none'; }
   function hideDestLabel() { destInView = false; hideDestLabelEl(); }
   // ---- sao nhấp nháy + tuyến đường trên minimap và bản đồ lớn (lớp .storyDest luôn sáng) ----
@@ -478,9 +528,12 @@ export function create(ctx) {
         g.font = '800 ' + Math.round(S / 48) + 'px system-ui';
         g.textAlign = 'left'; g.textBaseline = 'middle';
         g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.85)';
-        g.strokeText(destLabel, mx + r1 * 1.6 + 5, my - r1);
+        // straight through the prototype: the goal's name is never the one dropped for lack of room
+        const P2 = CanvasRenderingContext2D.prototype, tw = g.measureText(destLabel).width;
+        const lx = mx + r1 * 1.6 + 5 + tw > S - 4 ? mx - r1 * 1.6 - 5 - tw : mx + r1 * 1.6 + 5;
+        P2.strokeText.call(g, destLabel, lx, my - r1);
         g.fillStyle = '#ffd166';
-        g.fillText(destLabel, mx + r1 * 1.6 + 5, my - r1);
+        P2.fillText.call(g, destLabel, lx, my - r1);
       }
     };
     destLayer.storyDest = true; // HUD làm mờ marker không liên quan khi có story — lớp này giữ sáng
@@ -897,7 +950,7 @@ export function create(ctx) {
       '#st-arrow{position:absolute;left:0;top:0;width:0;height:0;z-index:20;display:none;pointer-events:none}',
       '#st-a-g{position:absolute;left:-12px;top:-12px;width:24px;height:24px;transform-origin:12px 12px;',
       '  filter:drop-shadow(0 1px 2px rgba(0,0,0,.9))}',
-      '#st-a-t{position:absolute;left:-46px;top:14px;width:92px;text-align:center;',
+      '#st-a-t{position:absolute;left:-60px;top:14px;width:120px;text-align:center;white-space:nowrap;',
       '  font:800 11.5px system-ui;color:#ffd166;text-shadow:0 1px 2px #000,0 0 5px #000}',
       '#st-prompt{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);z-index:22;display:none;',
       '  padding:7px 15px;border-radius:9px;background:rgba(8,14,30,.88);border:1px solid rgba(255,209,102,.55);',
@@ -1389,7 +1442,7 @@ export function create(ctx) {
     }
     el.arrow.style.transform = 'translate(' + X.toFixed(1) + 'px,' + Y.toFixed(1) + 'px)';
     el.aG.style.transform = 'rotate(' + (th * 180 / Math.PI).toFixed(1) + 'deg)';
-    el.aT.textContent = d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm';
+    el.aT.textContent = (d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm') + (Math.abs(th) > 2.3 ? ' · sau lưng' : '');
     el.arrow.style.display = 'block';
   }
   function arrowTick() {
@@ -2511,6 +2564,7 @@ export function create(ctx) {
     // mép màn hình + mark #st-dest trong khung nhìn). Đặt ở đây (không phải frame)
     // để debug.info().dest chạy được cả headless.
     destTick(h);
+    trailTick();
     promptTick();
     paxStep(h);   // LOI #56: bước pax chạy ở mọi phase active (trước curUpd để mission thấy st mới)
     if (phase === 'active') curUpd(h);

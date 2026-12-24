@@ -441,6 +441,11 @@ export function create(ctx) {
     }
     return best;
   }
+  ctx.nearestShop = () => {
+    let b = null, bd = 1e18;
+    for (const s of shopsLive) { const d = distTo(s); if (d < bd) { bd = d; b = s; } }
+    return b && { vi: b.shop.vi || b.shop.name, en: b.shop.en, d: bd };
+  };
   const distTo = (s) => { const ps = pstate(); return ps ? Math.hypot(s.cx - ps.x, s.cz - ps.z) : 1e9; };
 
   // ------------------------------------------------------------ map layer
