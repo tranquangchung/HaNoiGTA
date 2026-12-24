@@ -1362,7 +1362,11 @@ export function createPlayer(THREE, city, opts) {
         else stuckT += dt;
         if (stuckT > 1.4) q.squeeze = 1.5;
         else if (q.squeeze > 0 && !q.inSoft) q.squeeze -= dt;
-        if (q.squeeze > 0 && q.inSoft) { const m = Math.hypot(q.vx, q.vz); if (m > 5) { q.vx *= 5 / m; q.vz *= 5 / m; } }
+        // squeeze pace limit — LOI ch41: hold the whole squeeze window, not just
+        // inSoft frames. The old clamp let the bike build ~8-10 m/s in the gap
+        // right behind a stall box (no soft overlap in those frames) and slam
+        // the next hard box: "kẹt mà vẫn mất máu oan".
+        if (q.squeeze > 0) { const m = Math.hypot(q.vx, q.vz); if (m > 5) { q.vx *= 5 / m; q.vz *= 5 / m; } }
         // nose against something and the throttle held: say how to get out
         nosed = _cmd.throttle > 0 && !apCmd && v.state.speed < 0.6 ? nosed + dt : 0;
         if (nosed > 1.5) {
