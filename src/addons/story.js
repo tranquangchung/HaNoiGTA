@@ -485,6 +485,13 @@ export function create(ctx) {
       if (hit(z.ach)) { destInView = false; return hideDestLabelEl(); }   // mark ẩn => minimap nhận lại kim chỉ
       if (hit(z.band)) ly = z.band.bottom + LH + 4;
       else if (hit(z.tip)) ly = z.tip.top - 4;
+      // status column (top left) and minimap (top right): slide sideways off them
+      const av = chipColRect(), box = (r) => r && lx + HW > r.left && lx - HW < r.right && ly > r.top && ly - LH < r.bottom;
+      if (av && box({ left: av.l, right: av.r, top: av.t, bottom: av.b })) lx = av.r + HW + 8;
+      for (const r of edgeBoxes()) if (box(r)) {
+        if (r.left > vw / 2) lx = r.left - HW - 8;
+        else if (r.right < vw / 2) lx = r.right + HW + 8;
+      }
       el.dest.style.left = lx.toFixed(0) + 'px';
       el.dest.style.top = ly.toFixed(0) + 'px';
       el.dest.style.display = 'block';
