@@ -1168,6 +1168,7 @@ export function createHUD(ctx) {
     if (!el.bigOv) return;
     bigOn = (on == null) ? !bigOn : !!on;
     el.bigOv.style.display = bigOn ? 'flex' : 'none';
+    document.body.classList.toggle('mm-open', bigOn);   // the task panel would lie over the map
     if (bigOn) drawBigMap();
   }
 
