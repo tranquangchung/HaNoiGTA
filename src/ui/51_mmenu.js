@@ -388,7 +388,9 @@ export function createMissionMenu(ctx) {
     const intro = Array.isArray(m.intro) && m.intro.length ? m.intro[m.intro.length - 1] : null;
     if (intro && intro.vi) h += '<span class="story">' + esc(gShort({ name: intro.sp }) + ': ' + intro.vi) + '</span>';
     if (st === 'done') h += '<span class="tip">Enter — chơi lại nhiệm vụ (không nhân thưởng)</span>';
-    else if (st === 'spot') h += '<span class="tip">Enter — đóng menus, gặp người giao để bắt đầu (Q khi ở gần)</span>';
+    else if (st === 'spot') h += ctx.story && ctx.story.isActive && ctx.story.isActive()
+      ? '<span class="tip">Đang làm — Enter: chỉ đường tới đích</span>'
+      : '<span class="tip">Enter — đóng bảng, gặp người giao để bắt đầu (Q khi ở gần)</span>';
     else if (st === 'locked') h += '<span class="tip">Còn khoá — cứ tiến tới là mở</span>';
     return h + '</div>';
   }
@@ -493,7 +495,13 @@ export function createMissionMenu(ctx) {
     if (!entry) return;
     if (entry.kind === 'story') {
       const m = entry.m, st = entry.st;
+      const busy = !!(ctx.story && ctx.story.isActive && ctx.story.isActive());
+      if (busy && st === 'done') {       // a replay would throw the running mission away
+        toastIt('Đang làm nhiệm vụ khác — làm xong hoặc bấm "Bỏ nhiệm vụ đang làm" trước', 'Finish or drop the current mission first', 0xef5350);
+        return;
+      }
       if (st === 'done') { replayStory(m); return; }
+      if (busy && st === 'spot') { guideNow(); return; }   // already on it: show the way instead of "go and start it"
       if (st === 'spot') {
         const g = m.giver || {};
         toastIt('Gặp ' + gShort(g) + ' để bắt đầu — ' + (gWhere(g) || '?') + ' (Q khi ở gần)',

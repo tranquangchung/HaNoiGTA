@@ -910,6 +910,13 @@ export function buildTraffic(THREE, city, opts = {}) {
           const sh = Math.sin(d.h), ch2 = Math.cos(d.h);
           const gx = d.group.position.x, gz = d.group.position.z;
           if (Math.abs(pp.y - d.y) < 3.4) {
+            // on or beside the rails with the train coming: shout before it hits
+            const ax = pp.x - gx, az = pp.z - gz, ahead = ax * sh + az * ch2, side = Math.abs(ax * ch2 - az * sh);
+            if (ahead > 0 && ahead < 170 && side < 3.2 && simT - (d.warnT === undefined ? -9 : d.warnT) > 2.5) {
+              d.warnT = simT;
+              if (audio && audio.horn) audio.horn('bus');
+              if (ctx.hud && ctx.hud.toast) ctx.hud.toast('TÀU ĐANG TỚI! Tránh khỏi đường ray!', 'TRAIN COMING! Get off the rails!', '#ff5544');
+            }
             for (let s = 8; s >= -26; s -= 8.5) {
               const cx2 = gx + sh * s, cz2 = gz + ch2 * s;
               const dx2 = pp.x - cx2, dz2 = pp.z - cz2;
