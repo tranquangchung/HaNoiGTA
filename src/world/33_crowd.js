@@ -119,15 +119,39 @@ export function buildCrowd(THREE, city, opts = {}) {
   vendPoleGeo.rotateX(Math.PI / 2); vendPoleGeo.translate(0, 1.38, 0);
   const vendBasketGeo = new THREE.CylinderGeometry(0.24, 0.18, 0.24, 10);
   // motorbike silhouette (used by swarm, parked rows and bike-pushers)
-  const bikeBodyGeo = mergeGeos([
-    new THREE.BoxGeometry(0.42, 0.26, 1.05).translate(0, 0.50, 0),        // chunky body
-    new THREE.BoxGeometry(0.34, 0.12, 0.52).translate(0, 0.68, -0.16),    // seat
-    new THREE.BoxGeometry(0.36, 0.40, 0.10).translate(0, 0.72, 0.46),     // leg shield
-    new THREE.BoxGeometry(0.56, 0.05, 0.06).translate(0, 0.98, 0.48),     // handlebar
-    new THREE.BoxGeometry(0.05, 0.16, 0.05).translate(-0.24, 1.10, 0.48), // mirror L
-    new THREE.BoxGeometry(0.05, 0.16, 0.05).translate(0.24, 1.10, 0.48),  // mirror R
-    new THREE.BoxGeometry(0.16, 0.10, 0.30).translate(0, 0.42, -0.55),    // muffler
-  ]);
+  // [geometry, colour] parts -> one mesh with vertex colours
+  function painted(P) {
+    const g = mergeGeos(P.map((q) => q[0])), col = new Float32Array(g.attributes.position.count * 3), c = new THREE.Color();
+    let o = 0;
+    for (const [q, hex] of P) {
+      c.setHex(hex);
+      const n = q.index ? q.index.count : q.attributes.position.count;
+      for (let k = 0; k < n; k++, o += 3) { col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b; }
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  }
+  // white panels take the instance colour; seat, bars, floor and lamps keep their own
+  const bikeBodyGeo = (() => {
+    const P = [], BODY = 0xffffff, DARK = 0x1c1c1e, STEEL = 0x8d9196;
+    const b = (w, h, d, c, x, y, z, rx = 0) => P.push([new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), c]);
+    b(0.34, 0.26, 0.66, BODY, 0, 0.55, -0.30);            // rear cowl
+    b(0.26, 0.12, 0.26, BODY, 0, 0.66, -0.62, 0.25);      // tail
+    b(0.26, 0.07, 0.44, 0x303236, 0, 0.36, 0.12);         // floorboard
+    b(0.38, 0.56, 0.08, BODY, 0, 0.64, 0.38, -0.2);       // leg shield
+    b(0.12, 0.34, 0.12, BODY, 0, 0.88, 0.42, -0.2);       // steering column
+    b(0.26, 0.15, 0.17, BODY, 0, 1.00, 0.47, -0.1);       // headlight cowl
+    b(0.15, 0.08, 0.03, 0xf4f0dc, 0, 1.00, 0.56);         // headlight
+    b(0.17, 0.08, 0.34, BODY, 0, 0.58, 0.54, 0.25);       // front fender
+    b(0.05, 0.40, 0.05, DARK, 0, 0.44, 0.50, -0.2);       // fork
+    b(0.62, 0.04, 0.04, DARK, 0, 1.06, 0.42);             // handlebar
+    b(0.03, 0.14, 0.03, DARK, -0.24, 1.14, 0.41); b(0.03, 0.14, 0.03, DARK, 0.24, 1.14, 0.41);
+    b(0.10, 0.06, 0.02, DARK, -0.26, 1.22, 0.41); b(0.10, 0.06, 0.02, DARK, 0.26, 1.22, 0.41);   // mirrors
+    b(0.30, 0.09, 0.62, 0x26201d, 0, 0.71, -0.26);        // seat
+    b(0.18, 0.06, 0.03, 0xb01818, 0, 0.66, -0.76);        // tail light
+    b(0.09, 0.09, 0.46, STEEL, 0.19, 0.30, -0.46, 0.1);   // exhaust
+    return painted(P);
+  })();
   const bikeWheelGeo = mergeGeos([
     new THREE.CylinderGeometry(0.28, 0.28, 0.09, 10).rotateZ(Math.PI / 2).translate(0, 0.28, 0.52),
     new THREE.CylinderGeometry(0.28, 0.28, 0.09, 10).rotateZ(Math.PI / 2).translate(0, 0.28, -0.52),
@@ -146,7 +170,12 @@ export function buildCrowd(THREE, city, opts = {}) {
   ]);
   const sitHatGeo = new THREE.ConeGeometry(0.24, 0.14, 12); sitHatGeo.translate(0, 1.20, 0.02);
   // clutter
-  const foamGeo = new THREE.BoxGeometry(0.44, 0.30, 0.62); foamGeo.translate(0, 0.15, 0);
+  const foamGeo = painted([   // styrofoam fish box: tub, lid, brown packing tape
+    [new THREE.BoxGeometry(0.42, 0.23, 0.60).translate(0, 0.115, 0), 0xffffff],
+    [new THREE.BoxGeometry(0.46, 0.06, 0.64).translate(0, 0.27, 0), 0xd4dadb],
+    [new THREE.BoxGeometry(0.47, 0.305, 0.06).translate(0, 0.153, 0.12), 0xa9793f],
+    [new THREE.BoxGeometry(0.445, 0.02, 0.625).translate(0, 0.232, 0), 0x6f7a7d],
+  ]);
   const potGeo = new THREE.CylinderGeometry(0.16, 0.20, 0.26, 8); potGeo.translate(0, 0.13, 0);
   const plantGeo = mergeGeos([
     new THREE.SphereGeometry(0.17, 6, 5).translate(0, 0.40, 0),
@@ -383,7 +412,9 @@ export function buildCrowd(THREE, city, opts = {}) {
 
   // ---- instance mesh factory ----
   function addInst(name, geo, count, colors) {
-    const m = inst(geo, lam(0xffffff), count, colors);
+    const mat = lam(0xffffff);
+    if (geo.attributes.color) { mat.vertexColors = true; mat.emissiveIntensity = 0; }
+    const m = inst(geo, mat, count, colors);
     group.add(m); W[name] = m; return m;
   }
   let nVend = 0, nPush = 0;
