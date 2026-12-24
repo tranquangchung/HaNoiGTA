@@ -585,7 +585,7 @@ async function boot() {
   try {
     const mA = await import('./addons/index.js');
     // coordinate-bound addons (hand-placed coords / hand-city layout) — off under ?map=osm
-    const osmOff = new Set(['boats', 'pursuit', 'metro', 'dressing', 'festival', 'life']);
+    const osmOff = new Set(['boats', 'pursuit', 'metro', 'dressing', 'festival', 'life', 'streetnames']);
     // Q4 item 8: the 45 sequential `await import`s were a network waterfall
     // (669 ms quiet, 1004 ms loaded, 4916 ms worst — one stalled request
     // serialized everything after it). Fetch every module in parallel (the dev

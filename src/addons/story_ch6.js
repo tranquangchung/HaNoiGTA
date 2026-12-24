@@ -93,7 +93,7 @@ export const SPOTS = {
   hangdao: (city, LAYOUT) => {
     const oqc = city && city.pois && city.pois.oqCenter;
     if (oqc && typeof oqc.x === 'number') {
-      return { x: oqc.x + 120, z: oqc.z - 60, name: 'shop áo Lan — Hàng Đào' };
+      return { x: oqc.x + 93, z: oqc.z + 93, name: 'shop áo Lan — Hàng Đào' };   // row Hàng Đào (core/streets.js)
     }
     return { x: 120, z: -60, name: 'shop áo Lan — Hàng Đào' };
   },

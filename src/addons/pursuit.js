@@ -16,6 +16,7 @@
 //     wanted.js remembers, roadblock and search calls.
 //   * Phây post when the player escapes a helicopter chase.
 // Everything is built once and pooled (2 cars, 1 strip, 1 helicopter).
+import { streetAt } from '../core/streets.js';
 import { KIT, LAYOUT } from '../core/00_const.js';
 
 const LVL4_T = 25, LVL5_T = 55;          // s at 3 stars (seen) before 4 / 5 stars
@@ -25,39 +26,6 @@ const FLAT_T = 8, FLAT_VMAX = 7;         // blown tyres: seconds, speed cap m/s
 const HELI_ALT = 55, HELI_R = 32;
 const CHATTER_GAP = 13;
 
-// ---- street names (Old Quarter lattice rows / columns, lake ring, arterials) ----
-const OQ_ROWS = ['Hàng Bông', 'Hàng Gai', 'Hàng Bạc', 'Hàng Đào', 'Hàng Quạt',
-  'Hàng Đường', 'Hàng Mã', 'Hàng Chiếu', 'Hàng Đậu', 'Phùng Hưng'];       // z = -60 - 62 j
-const OQ_COLS = ['Hàng Bè', 'Hàng Buồm', 'Tạ Hiện', 'Mã Mây', 'Lương Văn Can',
-  'Hàng Thiếc', 'Hàng Chĩnh', 'Hàng Giấy', 'Đào Duy Từ', 'Hàng Hòm'];      // x = 312 + 63.8 i
-const ascii = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
-export function streetAt(x, z) {
-  const LB = LAYOUT.longBien;
-  let n;
-  if (x > LB.x0 && x < LB.x1 && Math.abs(z - LB.z) < 14) n = 'cầu Long Biên';
-  else if (x > 1320) n = 'Gia Lâm';
-  else if (x > 1010 && x < 1300) n = 'sông Hồng';
-  else if (Math.abs(x - 1000) < 12 && z > -160 && z < 760) n = 'Trần Nhật Duật';
-  else if (Math.abs(x - 878) < 10 && z > -60 && z < 460) n = 'Trần Quang Khải';
-  else if (x > 300 && x < 892 && z > -630 && z < -50) {
-    const j = Math.round((-60 - z) / 62), i = Math.round((x - 312) / 63.8);
-    const dz = Math.abs(z - (-60 - 62 * j)), dx = Math.abs(x - (312 + 63.8 * i));
-    n = dz <= dx ? OQ_ROWS[Math.max(0, Math.min(9, j))] : OQ_COLS[Math.max(0, Math.min(9, i))];
-  } else {
-    const r = Math.hypot(x / 272, z / 232);
-    if (r > 0.8 && r < 1.3) {
-      const a = Math.atan2(z / 232, x / 272);                 // 0 = east, -pi/2 = north
-      n = Math.abs(a + Math.PI / 2) < Math.PI / 4 ? 'Cầu Gỗ' : Math.abs(a) <= Math.PI / 4 ? 'Đinh Tiên Hoàng'
-        : Math.abs(a - Math.PI / 2) < Math.PI / 4 ? 'Hàng Khay' : 'Lê Thái Tổ';
-    } else if (z > 232 && z < 560 && Math.abs(x) < 420) n = 'Hàng Bài';
-    else if (Math.hypot((x + 560) / 430, (z + 620) / 360) < 1.3) n = x > -560 ? 'Thanh Niên' : 'Lạc Long Quân';
-    else if (x < -400 && z > -90 && z < 330) n = 'Hùng Vương';
-    else if (x > 380 && x < 1000 && z > 410 && z < 990) n = 'Trần Duy Hưng';
-    else if (Math.abs(z - 760) < 20) n = 'Đại Cồ Việt';
-    else n = x < 0 ? 'Nguyễn Thái Học' : 'Lý Thường Kiệt';
-  }
-  return [n, ascii(n)];
-}
 // colour names from a hex (HSL buckets)
 export function colorName(hex) {
   if (hex === undefined || hex === null || hex < 0) return null;
@@ -562,3 +530,4 @@ export function create(ctx) {
   ctx.pursuit = api;
   return api;
 }
+export { streetAt };
