@@ -374,6 +374,7 @@ export function applyImpact(ctx, ps, info) {
     let f = clamp((speed - 5) * 1.7, 0, 38);
     if (ps.helmet) f *= 0.6;              // shop item: helmet absorbs 40%
     if (fault === 'npc') f *= 0.4;        // they ran into you
+    else if (kind === 'prop') f *= 0.4;   // crates, stools, parked bikes: a scrape, not a wall
     ps.hurtBy = kind;
     if (f >= 2 && ctx.hud && ctx.hud.toast) {   // say why the bar went down
       const n = Math.round(f);
