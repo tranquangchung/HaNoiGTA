@@ -116,7 +116,7 @@ export function collideCircle(st, radius, out) {
       if (imp > hit) {
         hit = imp;
         if (out) {
-          out.kind = (b.y1 === undefined || b.y1 >= 1.7) ? 'wall' : 'prop';
+          out.kind = !boxes[i].soft && (b.y1 === undefined || b.y1 >= 1.7) ? 'wall' : 'prop';
           out.x = st.x; out.z = st.z; out.speed = imp;
         }
       }
