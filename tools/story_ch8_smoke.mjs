@@ -84,11 +84,11 @@ function makeWorld(opts = {}) {
   const veh = {
     type: 'scooter', group: new Group(), honkCount: 0,
     honk() { this.honkCount++; },
-    state: { x: opts.vx ?? 506, z: opts.vz ?? -308, y: 0, heading: opts.vh ?? 0, speed: opts.vspeed ?? 0, vx: 0, vz: 0, steer: 0, throttle: 0, brake: 0, lean: 0 },
+    state: { x: opts.vx ?? 506, z: opts.vz ?? -184, y: 0, heading: opts.vh ?? 0, speed: opts.vspeed ?? 0, vx: 0, vz: 0, steer: 0, throttle: 0, brake: 0, lean: 0 },
   };
   const player = {
     group: new Group(),
-    state: { x: opts.px ?? 506, z: opts.pz ?? -308, heading: 0, speed: opts.vspeed ?? 0, onFoot: !!opts.onFoot, vehicle: opts.noVeh ? null : veh, dead: false, money: opts.money ?? 0 },
+    state: { x: opts.px ?? 506, z: opts.pz ?? -184, heading: 0, speed: opts.vspeed ?? 0, onFoot: !!opts.onFoot, vehicle: opts.noVeh ? null : veh, dead: false, money: opts.money ?? 0 },
   };
   const ctx = { THREE: FakeTHREE, scene, city, player, state: { paused: false, lang: 'vi', impact: null } };
   if (opts.hud) ctx.hud = { layers: [], addMapLayer(fn) { this.layers.push(fn); } };
@@ -315,7 +315,7 @@ section('SPOTS (khong hard-code tọa độ — suy ra từ LAYOUT/pois)');
   const oq3 = mod.SPOTS.oq({}, {});
   ok(oq3.x === 0 && oq3.z === 0, 'oq: fallback {0,0}');
   const hbd = mod.SPOTS.hangbac(city, L);
-  ok(hbd.x === L.oq.x0 + 3 * L.oqStreet && hbd.z === L.oq.z1 - 4 * L.oqStreet, 'hangbac: suy ra tu LAYOUT.oq + oqStreet (khong hard-code)');
+  ok(hbd.x === L.oq.x0 + 3 * L.oqStreet && hbd.z === L.oq.z1 - 2 * L.oqStreet, 'hangbac: suy ra tu LAYOUT.oq + oqStreet (khong hard-code)');
   ok(hbd.name === 'Hàng Bạc #5', 'hangbac: name');
   const lg = mod.SPOTS.lang(city, L);
   ok(lg.x === (L.modern.x0 + L.modern.x1) / 2 && lg.z === L.modern.z0 + 60, 'lang: rìa bắc LAYOUT.modern');
@@ -406,7 +406,7 @@ section('4. m36 ch8_live — dispose tai nguyen');
 
 // ------------------------------------------------------------------ m37: giữ mặt nghiêm
 const OQ = { x: 599, z: -339 };
-const HB = { x: 692, z: -184 }; // hangbuom = oq.x0+6*62, oq.z1-2*62
+const HB = { x: 754, z: -184 }; // hangbuom = oq.x0+7*62 (cot Hang Buom), oq.z1-2*62
 function sternAt(W, f) {
   driveTo(W, OQ.x + (HB.x - OQ.x) * f, OQ.z + (HB.z - OQ.z) * f, 0);
 }
@@ -419,9 +419,9 @@ section('5. m37 ch8_stern — init + hud + beacon');
   ok(W.result === null, 'm37: init khong ket thuc');
   ok(st.tension === 0 && st.evIdx === 0, 'm37: tension=0, evIdx=0');
   ok(W.beacons.length === 1 && W.beacons[0].x === HB.x && W.beacons[0].z === HB.z, 'm37: beacon toi hangbuom');
-  ok(Math.abs(st.d0 - Math.hypot(HB.x - OQ.x, HB.z - OQ.z)) < 0.01, 'm37: d0 ~ 180.7 m');
+  ok(Math.abs(st.d0 - Math.hypot(HB.x - OQ.x, HB.z - OQ.z)) < 0.01, 'm37: d0 ~ 219.2 m');
   const h = W.cur.hud(st, W.def, false);
-  ok(h && h.prog.includes('181 m') && h.bar === 0, 'm37: hud co khoang cach + bar 0');
+  ok(h && h.prog.includes('219 m') && h.bar === 0, 'm37: hud co khoang cach + bar 0');
   ok(W.hoso === undefined, 'm37: khong ghi ho so');
 }
 section('6. m37 ch8_stern — 3 su kien theo cong, den goal -> WIN');
@@ -549,7 +549,7 @@ section('11. m38 ch8_deal — tu choi 3 lan -> LOSE (Dai ca hoi lai tang dan)');
 
 // ------------------------------------------------------------------ m39: mượn chó ở làng
 const LG = { x: 680, z: 480 };    // lang = tâm bắc LAYOUT.modern (fixture)
-const HBAC = { x: 506, z: -308 }; // hangbac (vị trí player mặc định của fixture)
+const HBAC = { x: 506, z: -184 }; // hangbac = oq.x0+3*62, oq.z1-2*62 — góc Hàng Bạc × Hàng Bồ (vị trí player mặc định của fixture)
 function dogStart(W) {
   setRide(W, true);
   return begin(W, 'ch8_dog', mod.SPOTS.hangbac(W.city, W.LAYOUT));

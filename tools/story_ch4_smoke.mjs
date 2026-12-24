@@ -63,7 +63,8 @@ function makeWorld(opts = {}) {
   const city = {
     pois: {
       oqCenter: { x: 599, z: -339 },
-      marketSpots: [[352, -330], [610, -58], [878, -330], [610, -622], [450, -462], [760, -202]],
+      // objects {x,z} like src/world/20_city.js pushes (not arrays)
+      marketSpots: [{ x: 352, z: -330 }, { x: 610, z: -58 }, { x: 878, z: -330 }, { x: 610, z: -622 }, { x: 450, z: -462 }, { x: 760, z: -202 }],
       longBien: { x0: 900, x1: 1420, z: -160 },
       start: { x: 600, z: -300 },
     },
@@ -267,7 +268,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const ds = mod.SPOTS.doxuan(W0.city, W0.LAYOUT);
   ok(ds.x === 352 && ds.z === -330, 'SPOTS.doxuan = marketSpots[0] (352,-330), khong hard-code');
   const hb = mod.SPOTS.hangbong(W0.city, W0.LAYOUT);
-  ok(hb.x === 629 && hb.z === -189, 'SPOTS.hangbong = oqCenter+(30,150)');
+  ok(hb.x === 629 && hb.z === -60, 'SPOTS.hangbong = oqCenter+(30,279)');
   const nl = mod.SPOTS.nhalan(W0.city, W0.LAYOUT);
   ok(nl.x === 820 && nl.z === -120, 'SPOTS.nhalan = longBien.x0-80, z+40');
   const nd = mod.SPOTS.nhadahang(W0.city, W0.LAYOUT);

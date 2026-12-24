@@ -453,7 +453,7 @@ function spreadPoint(x, z, minSep, taken, K) {
   const GA = 2.3999632297286; // golden angle (rad)
   let best = first;
   let bestSep = firstSep;
-  for (let ring = 1; ring <= 8; ring++) {
+  for (let ring = 1; ring <= 16; ring++) { // 16 vòng: grid thưa 140m cần bán kính >192m để thoát cell
     const r = minSep * ring * 1.5; // vòng ngoài đủ xa để nhảy khỏi cell Voronoi
     const n = 8 + ring * 4;
     for (let i = 0; i < n; i++) {

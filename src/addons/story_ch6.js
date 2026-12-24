@@ -864,7 +864,8 @@ export const CHAPTER = {
       },
       params: {
         total: 10, counts: [3, 3, 2, 2], timer: 480, dropR: 12, rerouteR: 30, rerouteShift: 1.2,
-        ringAngles: [0.9, 2.2, 3.6, 5.0], ringRadii: [130, 120, 135, 115],
+        // angles keep each drop >= 60m from the giver (hangdao, polar ~0.785 rad)
+        ringAngles: [1.6, 2.6, 3.9, 5.3], ringRadii: [130, 120, 135, 115],
       },
       success: [
         { sp: '', vi: 'Đơn thứ 10 được giao đúng lúc khách kịp xuống — sau 30 phút "5 phút nữa".' },
