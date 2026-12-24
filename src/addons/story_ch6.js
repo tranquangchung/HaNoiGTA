@@ -86,10 +86,10 @@ const dong = (n) => Math.round(n / 1000) + 'k';
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
 
 // ------------------------------------------------------------------ SPOTS
-// V1 map không có phố Hàng Đào / Hàng Bài thật — chọn điểm hợp lý trong
-// city.pois + LAYOUT (offset, không hard-code tọa độ tuyệt đối).
+// Toạ độ theo offset từ city.pois + LAYOUT (không hard-code tọa độ tuyệt đối);
+// điểm đặt trên phố thật theo streetAt.
 export const SPOTS = {
-  // Shop áo của Lan — phố Hàng Đào, phía đông-nam hồ Gươm, sát khu Phố Cổ.
+  // Shop áo của Lan — hàng Hàng Đào (streetAt), phía đông bắc hồ Gươm.
   hangdao: (city, LAYOUT) => {
     const oqc = city && city.pois && city.pois.oqCenter;
     if (oqc && typeof oqc.x === 'number') {
@@ -97,13 +97,14 @@ export const SPOTS = {
     }
     return { x: 120, z: -60, name: 'shop áo Lan — Hàng Đào' };
   },
-  // Quán net Hàng Bài — phía tây bắc Phố Cổ, ngược hướng shop Hàng Đào.
+  // Quán net Hàng Bồ — phía tây bắc Phố Cổ, ngược hướng shop Hàng Đào.
+  // (V1 chưa có phố Hàng Bài thật; điểm này nằm trên cột Hàng Bồ theo streetAt.)
   hangbai: (city, LAYOUT) => {
     const oqc = city && city.pois && city.pois.oqCenter;
     if (oqc && typeof oqc.x === 'number') {
-      return { x: oqc.x - 90, z: oqc.z - 100, name: 'quán net Hàng Bài' };
+      return { x: oqc.x - 90, z: oqc.z - 100, name: 'quán net Hàng Bồ' };
     }
-    return { x: 20, z: -120, name: 'quán net Hàng Bài' };
+    return { x: 20, z: -120, name: 'quán net Hàng Bồ' };
   },
 };
 
@@ -558,7 +559,7 @@ function endBom(st, def, K) {
 }
 
 // ==================================================================
-// 29. FAKER VIỆT NAM — tìm em trai Lan trốn học ở quán net Hàng Bài trước
+// 29. FAKER VIỆT NAM — tìm em trai Lan trốn học ở quán net Hàng Bồ trước
 // khi mẹ Lan tới. Trong quán có 5 bàn, màn hình của nhóc sáng nhất (nhóm
 // phát sáng trên đầu). Tới gần từng bàn để xác nhận: sai bàn thì mẹ Lan
 // "cắt đường" 20 giây; đồng hồ 90 giây về 0 là mẹ tới trước.
@@ -576,7 +577,7 @@ const WRONG_TALKS = [
   ],
 ];
 const BRO_TALKS = [
-  { sp: '', vi: 'Bàn sáng nhất quán net Hàng Bài: một thiếu niên ngả người trên ghế nhựa, màn hình hiện 0/12. Bên cạnh là chồng mì tôm đã ăn xong.' },
+  { sp: '', vi: 'Bàn sáng nhất quán net Hàng Bồ: một thiếu niên ngả người trên ghế nhựa, màn hình hiện 0/12. Bên cạnh là chồng mì tôm đã ăn xong.' },
   { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Đế vương phải có long ngai, mấy con gà biết gì." — em ấy không thèm đứng lên, chỉ gõ phím cái "cạch".' },
   { sp: 'Minh', vi: 'Em trai Lan... mẹ em sắp tới nơi rồi kìa. Về thôi em?' },
   { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Về thì được. Nhưng thắng với anh một trận cái đã. Thua thì ở lại luôn — cả đời luôn."' },
@@ -587,7 +588,7 @@ function initFaker(st, def, spot, K) {
   st.mine = []; st.momT = P.momT; st.wrong = 0; st.hinted = false; st.foundBro = false;
   st.checked = []; st.desks = [];
   for (let i = 0; i < P.desks; i++) st.checked.push(false);
-  // Cảnh ở quán net Hàng Bài, còn init nhận spot CỦA NGƯỜI GIAO (Hàng Đào)
+  // Cảnh ở quán net Hàng Bồ, còn init nhận spot CỦA NGƯỜI GIAO (Hàng Đào)
   // => tự resolve 'hangbai' (KHÔNG dùng tọa độ tuyệt đối).
   let net = null;
   try { net = K.resolveSpot('hangbai'); } catch (e) { net = null; }
@@ -669,7 +670,7 @@ function endFaker(st, def, K) {
 // Từ hiệp 6: có bóng người đứng ở cửa (chưa ai dám nhìn lại).
 // ==================================================================
 const WIN_TALKS = [
-  { sp: '', vi: 'Hiệp cuối — thanh nhịp mở đúng 0,3 giây, Minh bấm cái "cạch". Màn hình hiện VICTORY. Cả quán net Hàng Bài đứng dậy vỗ tay như xem chung kết.' },
+  { sp: '', vi: 'Hiệp cuối — thanh nhịp mở đúng 0,3 giây, Minh bấm cái "cạch". Màn hình hiện VICTORY. Cả quán net Hàng Bồ đứng dậy vỗ tay như xem chung kết.' },
   { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Đế vương không cần long ngai — cần team biết canh nhịp." — nhóc đứng dậy, thu đồ nhanh hơn cả 0/12.' },
   { sp: 'Mẹ Lan', vi: 'VỀ NHÀ. CẢ HAI.' },
   { sp: 'Minh', vi: 'Gánh team thành công. Bị mẹ người khác gánh về.' },
@@ -929,13 +930,13 @@ export const CHAPTER = {
         objEn: 'Find Lan — Hang Dao shirt shop (Q to talk)',
       },
       intro: [
-        { sp: 'Lan', vi: 'Anh Minh ơi... em trai em trốn học nữa. Nó bảo là ở quán net Hàng Bài — đúng cái quán có bảng hiệu bị rơi một chữ ấy.' },
+        { sp: 'Lan', vi: 'Anh Minh ơi... em trai em trốn học nữa. Nó bảo là ở quán net Hàng Bồ — đúng cái quán có bảng hiệu bị rơi một chữ ấy.' },
         { sp: 'Minh', vi: 'Quán net thì anh vào tìm — nhưng mà mẹ em mà biết thì anh khó xử lắm.' },
         { sp: 'Lan', vi: 'Nhanh giúp anh nhé — mẹ em sắp tới quán rồi. Tìm bằng cách nào cũng được, miễn là trước khi mẹ tới.' },
       ],
       objective: {
-        vi: 'Tìm em trai Lan ở quán net Hàng Bài: 5 bàn, tới gần từng bàn để xác nhận. Sai bàn thì mẹ Lan tới sớm 20 giây — tìm đúng trong 90 giây kẻo mẹ tới trước.',
-        en: 'Find Lan\'s brother at the Hang Bai internet café: five desks, walk up to each to check. A wrong desk brings Mom in 20 seconds sooner — find him within 90s.',
+        vi: 'Tìm em trai Lan ở quán net Hàng Bồ: 5 bàn, tới gần từng bàn để xác nhận. Sai bàn thì mẹ Lan tới sớm 20 giây — tìm đúng trong 90 giây kẻo mẹ tới trước.',
+        en: 'Find Lan\'s brother at the Hang Bo internet café: five desks, walk up to each to check. A wrong desk brings Mom in 20 seconds sooner — find him within 90s.',
       },
       params: { momT: 90, wrongPenalty: 20, deskR: 4.5, desks: 5, deskGap: 10, hintAt: 40 },
       success: [
@@ -949,7 +950,7 @@ export const CHAPTER = {
       joke: 'Đế vương đúng là phải có long ngai — mà long ngai của cậu ta là ghế nhựa quán net.',
       captions: [
         CAP('Hôm nay gặp Faker Việt Nam. Faker có 6 cúp, em ấy có 6 lần bị report.', '@fakerVN', 'đế vương không chấp gà 👑'),
-        CAP('Quán net Hàng Bài có một đế vương. Long ngai của em ấy là ghế nhựa.', '@fakerVN', 'ghế gaming nhé'),
+        CAP('Quán net Hàng Bồ có một đế vương. Long ngai của em ấy là ghế nhựa.', '@fakerVN', 'ghế gaming nhé'),
         CAP('0/12 nhưng tự tin 100%. Thanh xuân là thế.', '@chu_quannet', 'trả tiền giờ đi đế vương'),
       ],
     },
@@ -957,10 +958,10 @@ export const CHAPTER = {
       id: 'ch6m30', num: 30, title: 'Gánh team', type: 'ch6_team', reward: 70000,
       giver: {
         name: 'Faker Việt Nam (em trai Lan)', short: 'Đế vương',
-        where: { vi: 'Quán net Hàng Bài', en: 'Net café, Hang Bai street' },
+        where: { vi: 'Quán net Hàng Bồ', en: 'Net café, Hang Bo street' },
         spot: 'hangbai',
-        objVi: 'Tìm đế vương — quán net Hàng Bài (Q để nói chuyện)',
-        objEn: 'Find the Emperor — Hang Bai net café (Q to talk)',
+        objVi: 'Tìm đế vương — quán net Hàng Bồ (Q để nói chuyện)',
+        objEn: 'Find the Emperor — Hang Bo net café (Q to talk)',
       },
       intro: [
         { sp: 'Minh', vi: 'Thắng một trận thì easy — nhưng game gì đây?' },
@@ -973,7 +974,7 @@ export const CHAPTER = {
       },
       params: { rounds: 12, need: 7, win: 0.32, leadMin: 0.9, leadVar: 0.6, momRound: 6 },
       success: [
-        { sp: '', vi: 'VICTORY sau hiệp thứ 12. Cả quán net Hàng Bài đứng dậy vỗ tay. Đế vương thu đồ về nhà — và bóng người ở cửa cũng bước lại.' },
+        { sp: '', vi: 'VICTORY sau hiệp thứ 12. Cả quán net Hàng Bồ đứng dậy vỗ tay. Đế vương thu đồ về nhà — và bóng người ở cửa cũng bước lại.' },
         { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Hôm nay cho anh thắng một trận. Mai tiếp — mà mai anh còn gánh nổi team này không thì chưa biết."' },
       ],
       fail: [

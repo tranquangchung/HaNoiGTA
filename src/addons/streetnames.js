@@ -70,19 +70,25 @@ export function create(ctx) {
     ctx.scene.add(pm);
   }
 
-  // big map: rows on the west edge of the Old Quarter, lanes standing on its north edge
-  function layer(g, W2M, S, big) {
-    if (!big) return;
-    const put = CanvasRenderingContext2D.prototype;
-    g.font = '600 ' + Math.round(S / 66) + 'px system-ui'; g.textBaseline = 'middle';
-    g.lineWidth = S / 260; g.strokeStyle = 'rgba(8,14,28,.9)'; g.fillStyle = '#cfe0ff';
-    const word = (n, x, z, rot, align) => {
-      const [px, py] = W2M(x, z);
-      g.save(); g.translate(px, py); g.rotate(rot); g.textAlign = align;
+  // big map, zoomed in: every name lies on its own street, in the middle of a block, and
+  // comes back every fourth block. g.keep() tells the HUD where no other name may go.
+  function layer(g, W2M, S, big, zoom) {
+    if (!big || (zoom || 1) < 2.4) return;
+    const put = CanvasRenderingContext2D.prototype, f = Math.round(S / 66);
+    g.font = '600 ' + f + 'px system-ui'; g.textBaseline = 'middle'; g.textAlign = 'center';
+    g.lineWidth = S / 200; g.strokeStyle = 'rgba(8,14,28,.95)'; g.fillStyle = '#cfe0ff';
+    const word = (n, x, z, up) => {
+      const [px, py] = W2M(x, z), w = g.measureText(n).width / 2 + 2, h = f / 2 + 2, a = up ? h : w, b = up ? w : h;
+      if (px - a < 0 || px + a > S || py - b < 0 || py + b > S) return false;
+      g.save(); g.translate(px, py); if (up) g.rotate(-Math.PI / 2);
       put.strokeText.call(g, n, 0, 0); put.fillText.call(g, n, 0, 0); g.restore();
+      if (g.keep) g.keep(px - a, py - b, px + a, py + b);
+      return true;
     };
-    OQ_ROWS.forEach((n, j) => word(n, OQ_X0 - 14, OQ_Z0 - OQ_STEP * j, 0, 'right'));
-    OQ_COLS.forEach((n, i) => word(n, OQ_X0 + OQ_STEP * i, OQ_Z0 - OQ_STEP * 9 - 14, -Math.PI / 2, 'left'));
+    for (let k = 0; k < 10; k++) {
+      for (let c = 0; c < 9; c++) if (word(OQ_ROWS[k], OQ_X0 + OQ_STEP * (c + 0.5), OQ_Z0 - OQ_STEP * k)) c += 3;
+      for (let c = 8; c >= 0; c--) if (word(OQ_COLS[k], OQ_X0 + OQ_STEP * k, OQ_Z0 - OQ_STEP * (c + 0.5), true)) c -= 3;
+    }
   }
 
   return {
@@ -104,9 +110,9 @@ export function create(ctx) {
       T -= h; if (T > 0) return; T = 0.4;
       const s = ctx.player && ctx.player.state; if (!s) return;
       const n = streetAt(s.x, s.z)[0];
-      if (n === shown) return;
       shown = n;
-      if (tag) tag.textContent = n[0].toUpperCase() + n.slice(1);
+      // write by dataset, not by shown-history: shown may be set before the tag exists
+      if (tag && tag.dataset.n !== n) { tag.dataset.n = n; tag.textContent = n[0].toUpperCase() + n.slice(1); }
     },
   };
 }

@@ -180,7 +180,8 @@ function rideDetach(K, st) {
 export const SPOTS = {
   doxuan: (city, LAYOUT) => {
     const ms = city && city.pois && city.pois.marketSpots && city.pois.marketSpots[0];
-    if (ms) return { x: ms[0], z: ms[1], name: 'chợ Đồng Xuân' };
+    // marketSpots là các object {x,z} (20_city.js) — không phải mảng [x,z]
+    if (ms) return { x: ms.x, z: ms.z, name: 'chợ Đồng Xuân' };
     const oq = LAYOUT.oq;
     return { x: oq.x0 + 30, z: (oq.z0 + oq.z1) / 2, name: 'chợ Đồng Xuân' };
   },
@@ -189,7 +190,8 @@ export const SPOTS = {
     const oq = LAYOUT.oq;
     const cx = oqc ? oqc.x : (oq.x0 + oq.x1) / 2;
     const cz = oqc ? oqc.z : (oq.z0 + oq.z1) / 2;
-    return { x: cx + 30, z: cz + 150, name: 'phố Hàng Bông' };
+    // dời lên đúng hàng Hàng Bông (z=-60 theo streetAt) — tên phố trong lời thoại khớp
+    return { x: cx + 30, z: cz + 279, name: 'phố Hàng Bông' };
   },
   // Nhà hàng tiệc cưới — bờ đông-nam hồ Gươm, gần khu phố cổ.
   nhadahang: (city, LAYOUT) => {
@@ -1250,10 +1252,10 @@ export const CHAPTER = {
       hosoEn: 'Carried grandma\'s whole family — 4 people, 1 dog, 2 rice bags, 1 kumquat tree over the Long Bien bridge',
       giver: {
         name: 'Bà', short: 'Bà',
-        where: { vi: 'Đầu cầu Long Biên, phía này sông', en: 'Long Bien bridge, near side' },
+        where: { vi: 'Góc Hàng Gai, gần đầu cầu Long Biên', en: 'Hang Gai corner, near the Long Bien bridge end' },
         spot: 'nhalan',
-        objVi: 'Tìm cả nhà — đầu cầu Long Biên (Q để nói chuyện)',
-        objEn: 'Find the family — Long Bien bridge (Q to talk)',
+        objVi: 'Tìm cả nhà — góc Hàng Gai, gần cầu Long Biên (Q để nói chuyện)',
+        objEn: 'Find the family — Hang Gai corner near Long Bien bridge (Q to talk)',
       },
       intro: [
         { sp: 'Bà', vi: 'Cháu ơi, cả nhà muốn sang bên kia cầu, giúp con Lan bán hàng bên đó. Cháu chở nổi không?' },

@@ -125,7 +125,8 @@ export function create(ctx) {
       if (spot === 'hangbo') p = { x: oqc.x - 70, z: oqc.z + 90, name: 'trà đá Hàng Bồ' };
       else if (spot === 'hangma') p = { x: oqc.x - 40, z: oqc.z - 120, name: 'Hàng Mã' };
       else if (spot === 'hangda') p = { x: oqc.x + 100, z: oqc.z + 60, name: 'Hàng Da' };
-      else if (spot === 'nguyenhuuhan') p = { x: lake.x + lake.rx * 0.92, z: lake.z + 40, name: 'Nguyễn Hữu Huân' };
+      // tên theo streetAt: điểm snap về (265,51) nằm trên phố Đinh Tiên Hoàng
+      else if (spot === 'nguyenhuuhan') p = { x: lake.x + lake.rx * 0.92, z: lake.z + 40, name: 'Đinh Tiên Hoàng' };
       else if (spot === 'holuom') {
         const a = 2.35; // bờ tây-nam hồ Gươm
         p = { x: lake.x + Math.cos(a) * lake.rx * 1.16, z: lake.z + Math.sin(a) * lake.rz * 1.16, name: 'vòng hồ Gươm' };
@@ -2737,6 +2738,11 @@ export function create(ctx) {
 
   // ---------------- API test/debug: GH.story.debug ----------------
   const debug = {
+    // test: giải spot như start() làm — places_test cần toạ độ giver của mission
+    // taxi (giverPos null vì giver là hành khách, không có beacon riêng)
+    resolveSpot(s) {
+      try { const p = resolveSpot(s); return p ? { x: p.x, z: p.z } : null; } catch (e) { return null; }
+    },
     info() {
       const nx = nextMission();
       return {
