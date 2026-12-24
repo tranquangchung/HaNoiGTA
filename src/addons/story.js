@@ -2552,6 +2552,10 @@ export function create(ctx) {
       pObj = en ? 'Banh mi for ' + c.name + ' — ' + c.street + ' st.'
         : 'Giao bánh cho ' + c.name + ' — phố ' + c.street + ' (dừng lại trong vòng sáng)';
     }
+    // newcomers walk whole jobs: say that a ride is quicker while the goal is far
+    if (def.num <= 5 && destOn && goD() > 120 && pst().onFoot) {
+      pObj += en ? ' · far: take a scooter, E beside one' : ' · còn xa: lại gần xe máy, bấm E lên xe cho nhanh';
+    }
     el.pObj.textContent = pObj;
     let prog = '', bar = -1;
     // type của chương tự vẽ tiến độ qua hud(st, def, en) → {prog, bar}
