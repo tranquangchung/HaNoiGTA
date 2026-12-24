@@ -1208,7 +1208,8 @@ export function createHUD(ctx) {
       if (s && s.debug && typeof s.debug.info === 'function') {
         const i = s.debug.info();
         const ph = i && i.phase;
-        if (ph === 'active' || ph === 'post') return true;
+        // during a talk or a title card there is no panel at all: the free-roam board must not pop in
+        if (ph && ph !== 'idle') return true;
         if (ph === 'idle' && i.giver && i.giverPos) return true;
       }
     } catch (e) { /* story addon absent */ }
