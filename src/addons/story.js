@@ -319,20 +319,23 @@ export function create(ctx) {
       // LOI #47: chỉ reverse chuỗi node — trước đây pts.reverse() lật luôn điểm người
       // chơi (push đầu mảng) xuống gần đích, vẽ thêm nét dest→player→dest cắt khối nhà
       const pts = [{ x: ax, z: az }];
-      if (s !== t) {
-        const chain = [];
-        for (let u = t; u >= 0 && u !== s; u = from[u]) chain.push({ x: N[u].x, z: N[u].z });
-        chain.push({ x: N[s].x, z: N[s].z });
-        chain.reverse();
-        // already on the first (or last) street: do not go back to the junction behind you
-        const onLeg = (x, z, p, q) => {
-          const dx = q.x - p.x, dz = q.z - p.z, l2 = dx * dx + dz * dz || 1, k = ((x - p.x) * dx + (z - p.z) * dz) / l2;
-          return k > 0 && k < 1 && Math.hypot(p.x + dx * k - x, p.z + dz * k - z) < 9;
-        };
-        if (chain.length > 1 && onLeg(ax, az, chain[0], chain[1])) chain.shift();
-        if (chain.length > 1 && onLeg(bx, bz, chain[chain.length - 1], chain[chain.length - 2])) chain.pop();
-        for (let i = 0; i < chain.length; i++) pts.push(chain[i]);
-      }
+      const chain = [];
+      if (s !== t) for (let u = t; u >= 0 && u !== s; u = from[u]) chain.push(u);
+      chain.push(s); chain.reverse();
+      // step onto the street at its nearest point (not at the junction, which can
+      // lie behind a row of houses), and leave it the same way at the goal
+      const foot = (r) => {
+        const e = r.edge; if (!e) return null;
+        const p = N[e.a], q = N[e.b];
+        return { x: p.x + (q.x - p.x) * r.t, z: p.z + (q.z - p.z) * r.t, a: e.a, b: e.b };
+      };
+      const on = foot(sn), off = foot(tn), has = (f, u) => f && (f.a === u || f.b === u);
+      if (on && off && on.a === off.a && on.b === off.b) chain.length = 0;            // same block
+      if (chain.length > 1 && has(on, chain[0]) && has(on, chain[1])) chain.shift();   // the junction behind you
+      if (chain.length > 1 && has(off, chain[chain.length - 1]) && has(off, chain[chain.length - 2])) chain.pop();
+      if (on) pts.push({ x: on.x, z: on.z });
+      for (const u of chain) pts.push({ x: N[u].x, z: N[u].z });
+      if (off) pts.push({ x: off.x, z: off.z });
       pts.push({ x: bx, z: bz });
       routeMs = performance.now() - t0;
       return pts;
@@ -945,6 +948,7 @@ export function create(ctx) {
       '  padding:9px 13px 10px;border-radius:11px;background:rgba(10,12,20,.82);',
       '  border:1px solid rgba(255,209,102,.4);color:#fff;font:500 12.5px system-ui;pointer-events:none;display:none}',
       '@media (pointer:coarse){#st-panel{bottom:176px}}',
+      'body.mm-open #st-panel{visibility:hidden}',
       '#st-p-title{font-weight:900;color:#ffd166;font-size:12.5px;letter-spacing:.4px}',
       '#st-p-obj{margin-top:3px;font-size:12.5px;line-height:1.35}',
       '#st-p-prog{margin-top:6px;font-size:11.5px;opacity:.92}',
@@ -1433,12 +1437,13 @@ export function create(ctx) {
     // Same for the other boxes: take the shortest slide that clears the box,
     // stays on screen and does not land on another one.
     const boxes = edgeBoxes();
-    const over = (px_, py_, r) => px_ - 46 < r.right + 4 && px_ + 46 > r.left - 4 && py_ - 14 < r.bottom + 4 && py_ + 32 > r.top - 4;
+    const hwM = Math.abs(th) > 2.3 ? 62 : 46;   // half width of the text under the arrow
+    const over = (px_, py_, r) => px_ - hwM < r.right + 4 && px_ + hwM > r.left - 4 && py_ - 14 < r.bottom + 4 && py_ + 32 > r.top - 4;
     const clear = (px_, py_) => px_ > 48 && px_ < vw - 48 && py_ > 16 && py_ < vh - 36 && !boxes.some((r) => over(px_, py_, r)) &&
       !(av && over(px_, py_, { left: av.l, right: av.r, top: av.t, bottom: av.b }));
     if (boxes.some((r) => over(X, Y, r))) {
       let bx = X, by = Y, bd = Infinity;
-      for (const r of boxes) for (const [cx, cy] of [[r.left - 52, Y], [r.right + 52, Y], [X, r.top - 43], [X, r.bottom + 20]]) {
+      for (const r of boxes) for (const [cx, cy] of [[r.left - hwM - 6, Y], [r.right + hwM + 6, Y], [X, r.top - 43], [X, r.bottom + 20]]) {
         const dd = Math.hypot(cx - X, cy - Y);
         if (dd < bd && clear(cx, cy)) { bd = dd; bx = cx; by = cy; }
       }

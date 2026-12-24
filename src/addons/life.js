@@ -846,7 +846,8 @@ export function create(ctx) {
       thief.checkT -= h;
       if (thief.checkT <= 0) {
         thief.checkT = TUNE.thiefCheckEvery;
-        const busy = (ctx.race && ctx.race.state && ctx.race.state.phase !== 'idle') || (st && st.dead);
+        const busy = (ctx.race && ctx.race.state && ctx.race.state.phase !== 'idle') || (st && st.dead)
+          || !!(ctx.story && ctx.story.isActive && ctx.story.isActive());   // no chase in the middle of a story mission
         if (night && !busy && thief.gap <= 0 && Math.random() < TUNE.thiefChance) {
           if (spawnThief()) thief.gap = TUNE.thiefGap;
         }
