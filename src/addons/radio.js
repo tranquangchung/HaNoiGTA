@@ -546,8 +546,8 @@ export function create(ctx) {
       // Checked before the riding branch: nearGiver can be true while riding slowly.
       if (ctx.story && ctx.story.nearGiver && ctx.story.nearGiver()) return false;
       if (!riding()) {
-        if (ctx.hud && ctx.hud.toast) ctx.hud.toast('Radio chỉ phát khi đang đi xe (đổi đài trong điện thoại: I)',
-          'Radio only plays while riding (change station in the phone: I)', '#9ad0ff');
+        if (ctx.hud && ctx.hud.toast) ctx.hud.toast('Chưa có ai để nói chuyện ở đây (đang đi xe thì Q đổi đài radio)',
+          'Nobody to talk to here (while riding, Q changes the radio station)', '#9ad0ff');
         return true;
       }
       setStation(idx + 1);
