@@ -24,7 +24,7 @@ const STR = {
     missions: 'Nhiệm vụ', none: 'Tự do lang thang — tìm cột mốc vàng',
     start: 'BẮT ĐẦU', tagline: 'Open world Hà Nội — xe máy, cảnh sát, bánh mì nóng.',
     controlsTitle: 'Điều khiển',
-    credits: 'three.js · Web Audio · code thuần — không tài nguyên ngoài',
+    credits: 'three.js · Web Audio · Enter hoặc bấm nút để vào phố',
     heat: 'Nóng',
   },
   en: {
@@ -34,7 +34,7 @@ const STR = {
     missions: 'Missions', none: 'Free roam — follow the gold beacons',
     start: 'START', tagline: 'An open-world Hanoi ride-\'em-up — scooters, police, hot banh mi.',
     controlsTitle: 'Controls',
-    credits: 'three.js · Web Audio · pure code — no external assets',
+    credits: 'three.js · Web Audio · press Enter or the button to ride',
     heat: 'Heat',
   },
 };
@@ -200,7 +200,7 @@ export function createHUD(ctx) {
       '.sh-icbtn{pointer-events:auto;cursor:pointer;padding:7px 11px;font-size:13px;font-weight:800;color:#ffd166;',
       '  background:rgba(8,14,30,.72);border:1px solid rgba(255,209,102,.35);border-radius:9px}',
       '.sh-icbtn:hover{background:rgba(255,209,102,.18)}',
-      '.sh-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;',
+      '.sh-overlay{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;',
       '  background:rgba(4,8,20,.66);pointer-events:auto;backdrop-filter:blur(2px)}',
       '.sh-card{padding:26px 34px;min-width:320px;max-width:560px;text-align:center}',
       '.sh-card h2{margin:0 0 14px;font-size:26px;letter-spacing:2px;color:' + hex(KIT.uiGold) + '}',
@@ -467,6 +467,9 @@ export function createHUD(ctx) {
       hideTitle();
       if (onStartCb) { const f = onStartCb; onStartCb = null; f(); }
     });
+    window.addEventListener('keydown', (e) => {   // Enter works as well as the mouse
+      if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && onStartCb && ov.style.display !== 'none') { e.preventDefault(); e.stopImmediatePropagation(); el.tStart.click(); }
+    }, true);
     el.titleOv = ov;
     fillTexts();
   }
