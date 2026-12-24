@@ -1,8 +1,8 @@
-// 40_missions.js — 15 odd jobs in 4 pay levels. No plot of their own: each one is a separate
+// 40_missions.js — 10 odd jobs in 3 levels, all paid below a story mission. No plot of their own: each one is a separate
 // errand somebody hands to Minh; the story lives in src/addons/story*.js.
 // createMissions(ctx) -> missions. ctx = {THREE, scene?, city, player, traffic, police?, hud, audio, night?}
 // Objective engine types: deliver / race / taxi / escape / train / lantern / final.
-// Chapter gating (needs 0/3/7/11 done) + story toasts + menu API (select/chapters/getStory/getPrologue).
+// Chapter gating (needs 0/3/6 done) + story toasts + menu API (select/chapters/getStory/getPrologue).
 // No top-level side effects; deterministic (seeded rng for spot picking).
 
 import { KIT, LAYOUT, TUN, mulberry32, clamp } from './00_const.js';
@@ -22,8 +22,7 @@ const PROLOGUE = {
 const CHAPTERS = [
   { n: 1, vi: 'Việc nhẹ', en: 'Easy', need: 0 },
   { n: 2, vi: 'Việc vừa', en: 'Medium', need: 3 },
-  { n: 3, vi: 'Việc khó', en: 'Hard', need: 7 },
-  { n: 4, vi: 'Việc lớn', en: 'Big', need: 11 },
+  { n: 3, vi: 'Việc khó', en: 'Hard', need: 6 },
 ];
 
 // ---- one line when taken, one when done (iv/ie = in, ov/oe = out; vi/en) ----
@@ -70,12 +69,6 @@ const STORY = {
     ov: 'Khách xuống xe, không say chút nào, trả thêm tiền lẻ.',
     oe: 'She steps off feeling fine and rounds up the fare.',
   },
-  8: {
-    iv: 'Một tay đua ở hồ Tây thách kèo: mỗi người góp 50.000₫, ai về nhất lấy 600.000₫.',
-    ie: 'A West Lake rider offers a bet: 50,000₫ each to enter, the winner takes 600,000₫.',
-    ov: 'Thắng kèo, tiền về túi.',
-    oe: 'You win the bet and pocket the money.',
-  },
   9: {
     iv: 'Đại lý nước ngọt thiếu xe: bốn thùng cho bốn quầy ở bốn địa điểm du lịch.',
     ie: 'A soft-drink agent is short of a bike: four crates for four stalls at the sights.',
@@ -88,35 +81,11 @@ const STORY = {
     ov: 'Hết giờ mà chưa bị tóm. Cả hội góp tiền trả kèo.',
     oe: 'Time is up and you are free. They pay the bet.',
   },
-  11: {
-    iv: 'Ba tay đua cứng ở hồ Tây thiếu người cho đủ kèo. Thắng cả ba thì có tiền.',
-    ie: 'Three strong West Lake riders need a fourth. Beat them all and you get paid.',
-    ov: 'Thắng cả ba. Tiền kèo trả đủ.',
-    oe: 'You beat all three. The bet is paid.',
-  },
-  12: {
-    iv: 'Ban tổ chức hội đèn thiếu người: 15 chiếc đèn lồng rải khắp thành phố cần được thắp.',
-    ie: 'The lantern fair is short-handed: 15 lanterns across the city need lighting.',
-    ov: 'Đủ 15 chiếc. Ban tổ chức trả công.',
-    oe: 'All 15 are lit. The organisers pay you.',
-  },
   13: {
     iv: 'Cửa hàng hoa có ba lẵng khai trương phải tới ba nơi cho kịp giờ cắt băng.',
     ie: 'The flower shop has three opening-day baskets due at three places before the ribbon is cut.',
     ov: 'Hoa tới kịp giờ, cửa hàng trả tiền kèm một bông hồng.',
     oe: 'The flowers arrive in time. The shop pays, plus one rose.',
-  },
-  14: {
-    iv: 'Hai kiện hàng cồng kềnh cần giao gấp. Chở quá khổ nên công an thấy là đuổi, vì thế công cao.',
-    ie: 'Two oversized parcels, urgent. The police will chase a load like that, so it pays well.',
-    ov: 'Hai kiện tới nơi. Người gửi trả đủ, không hỏi nhiều.',
-    oe: 'Both parcels arrive. The sender pays in full.',
-  },
-  15: {
-    iv: 'Giải đua hồ Tây: góp 100.000₫ vào giải, ai về nhất nhận 1.000.000₫.',
-    ie: 'The West Lake cup: 100,000₫ to enter, 1,000,000₫ for first place.',
-    ov: 'Về nhất giải. Ban tổ chức trao tiền thưởng.',
-    oe: 'You win the cup and take the prize money.',
   },
 };
 
@@ -219,7 +188,7 @@ export function createMissions(ctx) {
       const s = JSON.parse(raw);
       money = s.money || 0;
       done.clear();
-      (s.done || []).forEach((id) => done.add(id));
+      (s.done || []).forEach((id) => { if (DEFS[id]) done.add(id); });   // old saves: some jobs are gone
       // reload giua cuoc: tra lai phi cuoc cua nhiem vu chua hoan thanh (xem FEE_KEY o duoi)
       const refunded = refundFee();
       if (ctx.player && ctx.player.state) ctx.player.state.money = money;
@@ -412,18 +381,18 @@ export function createMissions(ctx) {
     r.mesh.rotation.y = Math.atan2(Math.sin(ra), -Math.cos(ra)); // tangent heading
   }
 
-  // ---- mission catalogue: 15 missions, 4 chapters ----
+  // ---- mission catalogue: 10 jobs, 3 levels ----
   // p.pool: 'market' (default) | 'landmark'; race p: laps/skillMul/entry/prize
   const DEFS = {
-    1: { ch: 1, type: 'deliver', reward: 120000, start: { x: oq.x, z: oq.z },
+    1: { ch: 1, type: 'deliver', reward: 40000, start: { x: oq.x, z: oq.z },
       vi: 'Ba ly cà phê trứng', en: 'Three egg coffees',
       desc: 'Giao 3 ly cà phê trứng còn nóng trong phố cổ',
       p: { n: 3, timer: 90, fresh: true } },
-    2: { ch: 1, type: 'taxi', reward: 200000, start: taxiPickup,
+    2: { ch: 1, type: 'taxi', reward: 50000, start: taxiPickup,
       vi: 'Chở khách ra cầu Long Biên', en: 'Tourist to Long Bien bridge',
       desc: 'Đón khách bên hồ Gươm, chở ra cầu Long Biên',
-      p: { dest: taxiDest, timer: 300, payFn: (fear) => 200000 * (1 - 0.6 * fear) } },
-    3: { ch: 1, type: 'train', reward: 150000, start: { x: trainSt.x, z: trainSt.z0 + 14 },
+      p: { dest: taxiDest, timer: 300, payFn: (fear) => 50000 * (1 - 0.6 * fear) } },
+    3: { ch: 1, type: 'train', reward: 40000, start: { x: trainSt.x, z: trainSt.z0 + 14 },
       vi: 'Qua phố tàu', en: 'Across Train Street',
       desc: 'Qua hết phố tàu trước khi tàu tới',
       p: { timer: 45 } },
@@ -432,57 +401,36 @@ export function createMissions(ctx) {
     // 20_city.js:2348) so 30_player.js:605-607/:954-958 always pushed the player to the shore
     // and the gold beacon could never be reached. DIALOG[4] gives the job at Turtle Tower, so
     // plant it on the stone base 16 m off the tower axis (inside r=24, clear of the tower mesh).
-    4: { ch: 1, type: 'lantern', reward: 250000, start: { x: turtle.x, z: turtle.z - 16 },
+    4: { ch: 1, type: 'lantern', reward: 60000, start: { x: turtle.x, z: turtle.z - 16 },
       vi: 'Thắp 10 đèn lồng', en: 'Light 10 lanterns',
       desc: 'Thắp 10 chiếc đèn lồng quanh phố',
       p: { n: 10, pts: 'narrow' } },
-    5: { ch: 2, type: 'race', reward: 250000, start: { x: ring.x, z: ring.z + ring.r },
+    5: { ch: 2, type: 'race', reward: 60000, start: { x: ring.x, z: ring.z + ring.r },
       vi: 'Đua xe hồ Tây', en: 'Scooter race around West Lake',
       desc: 'Đua một vòng hồ Tây, về nhất là có tiền',
       p: { laps: 1, skillMul: 1.0, entry: 0 } },
-    6: { ch: 2, type: 'deliver', reward: 180000, start: { x: oq.x + 30, z: oq.z + 24 },
+    6: { ch: 2, type: 'deliver', reward: 50000, start: { x: oq.x + 30, z: oq.z + 24 },
       vi: 'Lẩu nóng chợ đêm', en: 'Night-market hotpot',
       desc: 'Giao 5 suất lẩu quanh chợ đêm trước khi nguội',
       p: { n: 5, timer: 120 } },
-    7: { ch: 2, type: 'taxi', reward: 250000, start: { x: taxiPickup.x - 32, z: taxiPickup.z + 28 },
+    7: { ch: 2, type: 'taxi', reward: 50000, start: { x: taxiPickup.x - 32, z: taxiPickup.z + 28 },
       vi: 'Chở khách say xe', en: 'The motion-sick passenger',
       desc: 'Chở khách về Ba Đình, đi thật êm',
       p: { dest: { x: baDinhPt.x, z: baDinhPt.z + 40 }, timer: 300,
-        payFn: (fear) => 250000 * (1 - 0.6 * fear) } },
-    8: { ch: 2, type: 'race', reward: 600000, start: { x: ring.x + 36, z: ring.z + ring.r },
-      vi: 'Kèo đua hồ Tây', en: 'A bet at West Lake',
-      desc: 'Góp 50.000₫, đua một vòng, về nhất lấy 600.000₫',
-      p: { laps: 1, skillMul: 1.08, entry: 50000, prize: 600000 } },
-    9: { ch: 3, type: 'deliver', reward: 300000, start: { x: oq.x - 38, z: oq.z - 26 },
+        payFn: (fear) => 50000 * (1 - 0.6 * fear) } },
+    9: { ch: 3, type: 'deliver', reward: 60000, start: { x: oq.x - 38, z: oq.z - 26 },
       vi: 'Bốn thùng nước ngọt', en: 'Four crates of soft drinks',
       desc: 'Giao 4 thùng nước ngọt tới 4 địa điểm du lịch',
       p: { n: 4, timer: 150, pool: 'landmark' } },
-    10: { ch: 3, type: 'escape', reward: 450000,
+    10: { ch: 3, type: 'escape', reward: 70000,
       start: { x: baDinhPt.x - 30, z: baDinhPt.z + 66 },
       vi: 'Thách trốn công an', en: 'Dodge-the-police dare',
       desc: 'Bị công an đuổi 75 giây mà không để bị tóm',
       p: { heat: 4, dur: 75 } },
-    11: { ch: 3, type: 'race', reward: 350000, start: { x: ring.x - 44, z: ring.z + ring.r },
-      vi: 'Đua với ba tay cứng', en: 'Race three strong riders',
-      desc: 'Đua một vòng hồ Tây, thắng cả ba người',
-      p: { laps: 1, skillMul: 1.14, entry: 0 } },
-    12: { ch: 3, type: 'lantern', reward: 350000, start: { x: turtle.x + 28, z: turtle.z + 66 },
-      vi: 'Đèn cho hội phố', en: 'Lanterns for the fair',
-      desc: 'Thắp 15 chiếc đèn lồng rải khắp thành phố',
-      p: { n: 15, pts: 'wide' } },
-    13: { ch: 4, type: 'deliver', reward: 500000, start: { x: oq.x + 46, z: oq.z - 30 },
+    13: { ch: 3, type: 'deliver', reward: 60000, start: { x: oq.x + 46, z: oq.z - 30 },
       vi: 'Ba lẵng hoa khai trương', en: 'Three opening-day baskets',
       desc: 'Giao 3 lẵng hoa tới 3 nơi cho kịp giờ',
       p: { n: 3, timer: 100, pool: 'landmark' } },
-    14: { ch: 4, type: 'final', reward: 400000,
-      start: { x: (longBien.x0 + longBien.x1) / 2 + 30, z: longBien.z, y: 9 }, // z+64 was river
-      vi: 'Hai kiện hàng cồng kềnh', en: 'Two oversized parcels',
-      desc: 'Giao 2 kiện hàng trong lúc công an đuổi',
-      p: { n: 2, timer: 130, pool: 'landmark', heat: 2 } },
-    15: { ch: 4, type: 'race', reward: 1000000, start: { x: ring.x + 76, z: ring.z + ring.r },
-      vi: 'Giải đua hồ Tây', en: 'The West Lake cup',
-      desc: 'Góp 100.000₫, về nhất nhận 1.000.000₫',
-      p: { laps: 1, skillMul: 1.18, entry: 100000, prize: 1000000 } },
   };
 
   // ---- chapter gating ----

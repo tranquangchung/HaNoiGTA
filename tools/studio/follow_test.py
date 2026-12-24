@@ -1,4 +1,4 @@
-# A player who only follows the gold arrows: from the start of the game to the first goal and on, by bike and on foot
+# A player who only follows the pointer on screen: from the start of the game to the first goal and on, by bike and on foot
 import sys,os,asyncio
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from lib import *
@@ -7,8 +7,7 @@ BOT="""window.BOT=(gx,gz,foot,maxS)=>{const s=GH.player.state,c=GH.player.camera
   const D=()=>Math.hypot(s.x-gx,s.z-gz),d0=D();
   for(;t<maxS*60&&D()>9&&!s.dead;t++){
     if(t%15===0){PILOT.frames(.25);const I=GH.story.debug.info().dest;if(I){const n=I.way||I.d;if(so!==null&&n>so){tang+=n-so;lon=Math.max(lon,n-so)}so=n}   // the number on screen should only fall
-      let q=[gx,gz];const T=GH.scene.getObjectByName('story-trail');
-      if(T&&T.visible&&T.count){const a=T.instanceMatrix.array,k=Math.min(foot?0:1,T.count-1)*16;q=[a[k+12],a[k+14]]}
+      let q=[gx,gz];if(I&&I.aim)q=[I.aim.x,I.aim.z];
       const want=Math.atan2(q[0]-s.x,q[1]-s.z);
       if(t%60===0){const m=Math.hypot(s.x-px,s.z-pz);px=s.x;pz=s.z;if(m<.6&&!back){stuck++;bad.push([Math.round(s.x),Math.round(s.z),t/60|0]);back=2;dir=-dir}}
       for(const k of H)PILOT.hold(k,0);

@@ -21,7 +21,7 @@ const PROM = { rx: 261, rz: 221 };            // lakeside promenade (lake 250/21
 const THEATRE_A = -0.72;                      // NE shore angle (x+, z-)
 const STAGE = { x: Math.cos(THEATRE_A) * 250 * 0.93, z: Math.sin(THEATRE_A) * 210 * 0.93 };
 const VIEW = { x: Math.cos(THEATRE_A) * PROM.rx, z: Math.sin(THEATRE_A) * PROM.rz };
-const REWARD = { snatch: 150000, crash: 80000, stalled: 60000, puppet: 30000 };
+const REWARD = { snatch: 60000, crash: 50000, stalled: 40000, puppet: 30000 };
 const TIMEOUT = { snatch: 150, crash: 90, stalled: 120 };
 const NAMES = {
   snatch: ['Cướp giật!', 'Bag snatcher!'],

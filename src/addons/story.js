@@ -502,22 +502,9 @@ export function create(ctx) {
       el.dest.style.display = 'block';
     } catch (e) { hideDestLabelEl(); }
   }
-  // ---- gold arrows on the road, from the player towards the goal (one draw call) ----
-  const TRAIL_N = 9, TRAIL_STEP = 5;
-  let trail = null, trailAt = -9;
-  function buildTrail() {          // once, at load: it stays in the scene for good
-    if (!ctx.scene || !THREE || !THREE.InstancedMesh || !THREE.BufferGeometry) return;
-    const geo = new THREE.BufferGeometry();      // a flat chevron pointing to +z
-    if (typeof geo.setAttribute !== 'function') return;   // bare three stub (unit tests)
-    geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.75, 0.8, 0, -0.2, 0.8, 0, -0.75, 0, 0, 0.2, -0.8, 0, -0.75, -0.8, 0, -0.2], 3));
-    geo.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]);
-    trail = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }), TRAIL_N);
-    trail.frustumCulled = false; trail.name = 'story-trail'; trail.renderOrder = 2;
-    trail.userData.noCast = true;
-    ctx.scene.add(trail);
-    trail.visible = false;
-  }
-  buildTrail();
+  // ---- where to go next along the streets: feeds the pointer and the metres on screen.
+  // Nothing is drawn on the road itself (user, 2026-12-24: arrows there spoil the ride).
+  let trailAt = -9;
   let routePts2 = false;
   let aimOn = false, aimX = 0, aimZ = 0;      // a point on the route some 14 m ahead
   // metres still to go along the streets: every number on screen is this one, so it falls
@@ -531,12 +518,12 @@ export function create(ctx) {
     if (d < nearD) { nearD = d; return; }
     if (d - nearD < 90 || destD < 60 || clock - awayAt < 15) return;
     awayAt = clock; nearD = d;
-    toast('Bạn đang đi xa dần — quay đầu lại, theo mũi tên vàng', 'You are getting further away — turn round and follow the yellow arrow', '#ffb74d');
+    toast('Bạn đang đi xa dần — quay đầu lại, nhìn kim chỉ đường trên màn hình', 'You are getting further away — turn round and follow the pointer on screen', '#ffb74d');
   }
   const goD = () => (destD < 15 ? destD : Math.max(destD, wayD));
   const direct = () => wayD <= destD * 1.15 + 6;       // the goal lies down this very street
   function trailTick() {
-    if (!destOn || !routePts || routePts.length < 1 || destD < 9) { wayD = 0; aimOn = false; if (trail) trail.visible = false; return; }
+    if (!destOn || !routePts || routePts.length < 1 || destD < 9) { wayD = 0; aimOn = false; return; }
     if (clock - trailAt < 0.12) return;
     trailAt = clock;
     const X = px(), Z = pz(), pt = (i) => (i < routePts.length ? routePts[i] : { x: destX, z: destZ });
@@ -553,30 +540,21 @@ export function create(ctx) {
       const p = pt(i), q = pt(i + 1); wayD += Math.hypot(q.x - p.x, q.z - p.z) * (i === bi ? 1 - bt : 1);
     }
     awayTick();
-    if (!trail) return;
     if (bd > 5 && clock - routeAt > 1) routePts2 = true;       // strayed off the route: work it out again
-    const M = trailM || (trailM = new THREE.Matrix4());
-    let n = 0, left = 4;                            // metres until the next arrow
-    for (let i = bi; i < routePts.length && n < TRAIL_N; i++) {
+    let left = 14;                                  // look this many metres ahead
+    aimOn = false;
+    for (let i = bi; i < routePts.length; i++) {
       const p = pt(i), q = pt(i + 1), dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz);
-      let s = (i === bi ? bt * l : 0) + left;
-      for (; s < l && n < TRAIL_N; s += TRAIL_STEP) {
-        const x = p.x + dx * s / l;
-        let z = p.z + dz * s / l;
-        // Long Biên bridge: trains run down the middle, so the arrows keep to the right-hand lane
-        if (x > 895 && x < 1425 && Math.abs(z + 160) < 2) z += dx > 0 ? 4 : -4;
-        let y = 0; try { y = (ctx.city && ctx.city.groundY && ctx.city.groundY(x, z)) || 0; } catch (e) { y = 0; }
-        if (n <= 2) { aimX = x; aimZ = z; }
-        M.makeRotationY(Math.atan2(dx, dz)); M.setPosition(x, y + 0.12, z);
-        trail.setMatrixAt(n++, M);
+      const from = i === bi ? bt * l : 0, d = Math.min(from + left, l);
+      if (l > 0) {
+        aimX = p.x + dx * d / l; aimZ = p.z + dz * d / l; aimOn = true;
+        // Long Biên bridge: trains run down the middle, so aim at the right-hand lane
+        if (aimX > 895 && aimX < 1425 && Math.abs(aimZ + 160) < 2) aimZ += dx > 0 ? 4 : -4;
       }
-      left = s - l;
+      left -= l - from;
+      if (left <= 0) break;
     }
-    aimOn = n > 0;
-    trail.count = n; trail.visible = n > 0;
-    trail.instanceMatrix.needsUpdate = true;
   }
-  let trailM = null;
   function hideDestLabelEl() { if (el.dest && el.dest.style.display !== 'none') el.dest.style.display = 'none'; }
   function hideDestLabel() { destInView = false; hideDestLabelEl(); }
   // ---- sao nhấp nháy + tuyến đường trên minimap và bản đồ lớn (lớp .storyDest luôn sáng) ----
@@ -2772,7 +2750,7 @@ export function create(ctx) {
         nearGiver: nearGiverNow,
         placePending, placed: placeDone,
         // LOI #40: đích + route hiện hành cho automated test (headless chạy được)
-        dest: destOn ? { x: destX, z: destZ, label: destLabel, d: Math.round(destD), way: Math.round(goD()), inView: destInView } : null,
+        dest: destOn ? { x: destX, z: destZ, label: destLabel, d: Math.round(destD), way: Math.round(goD()), inView: destInView, aim: aimOn ? { x: aimX, z: aimZ } : null } : null,
         routeN, routeMs: Math.round(routeMs * 10) / 10,
         // LOI #47: toạ độ tuyến (world, 0.1 m) để test kiểm tra tuyến bám đường phố
         route: routePts ? routePts.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10]) : null,

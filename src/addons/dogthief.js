@@ -7,7 +7,7 @@
 import { getLib } from '../world/35_chars.js';
 
 const SAVE_KEY = 'hanoi36_dogthief';
-const REWARD = 300000;          // base reward, + speed bonus up to +200k
+const REWARD = 40000;           // base reward, + speed bonus up to +30k (below a story mission)
 const CHASE_TIME = 110;         // seconds before the thief escapes
 const FAR_TIME = 6;             // seconds the thief may stay >150 m away
 const COOLDOWN = 75;            // seconds between runs
@@ -256,7 +256,7 @@ export function create(ctx) {
     if (!m) return;
     const tookSec = m.t;
     if (result === 'done') {
-      const bonus = Math.max(0, Math.round((1 - tookSec / 60) * 200000));
+      const bonus = Math.max(0, Math.round((1 - tookSec / 60) * 30000));
       const total = REWARD + bonus;
       ps.money = (ps.money || 0) + total;
       toast('Cún con được về nhà! Bà chủ thưởng ' + fmtVND(total), 'Puppy home safe! Grandma pays ' + fmtVND(total), '#8f8');
