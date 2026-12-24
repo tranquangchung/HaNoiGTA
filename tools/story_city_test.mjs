@@ -110,8 +110,9 @@ const scene = new Proxy(realScene, {
   set(t, p, v) { t[p] = v; return true; },
 });
 function countDesc(root) {
-  let n = 0;
-  root.traverse(() => n++);
+  // the road arrows are one permanent object of the story layer: the first is free, a second one is a leak
+  let n = 0, trail = 0;
+  root.traverse((o) => { if (o.name === 'story-trail' && !trail) trail = 1; else n++; });
   return n;
 }
 const baseCount = countDesc(scene);

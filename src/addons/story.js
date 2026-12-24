@@ -431,20 +431,23 @@ export function create(ctx) {
   // ---- gold arrows on the road, from the player towards the goal (one draw call) ----
   const TRAIL_N = 9, TRAIL_STEP = 5;
   let trail = null, trailAt = -9;
+  function buildTrail() {          // once, at load: it stays in the scene for good
+    if (!ctx.scene || !THREE || !THREE.InstancedMesh || !THREE.BufferGeometry) return;
+    const geo = new THREE.BufferGeometry();      // a flat chevron pointing to +z
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.75, 0.8, 0, -0.2, 0.8, 0, -0.75, 0, 0, 0.2, -0.8, 0, -0.75, -0.8, 0, -0.2], 3));
+    geo.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]);
+    trail = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }), TRAIL_N);
+    trail.frustumCulled = false; trail.name = 'story-trail'; trail.renderOrder = 2;
+    trail.userData.noCast = true;
+    ctx.scene.add(trail);
+    trail.visible = false;
+  }
+  buildTrail();
   function trailTick() {
     if (!destOn || !routePts || routePts.length < 1 || destD < 9) { if (trail) trail.visible = false; return; }
     if (clock - trailAt < 0.12) return;
     trailAt = clock;
-    if (!trail) {
-      if (!ctx.scene || !THREE || !THREE.InstancedMesh || !THREE.BufferGeometry) return;
-      const geo = new THREE.BufferGeometry();      // a flat chevron pointing to +z
-      geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.75, 0.8, 0, -0.2, 0.8, 0, -0.75, 0, 0, 0.2, -0.8, 0, -0.75, -0.8, 0, -0.2], 3));
-      geo.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]);
-      trail = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }), TRAIL_N);
-      trail.frustumCulled = false; trail.name = 'story-trail'; trail.renderOrder = 2;
-      trail.userData.noCast = true;
-      ctx.scene.add(trail);
-    }
+    if (!trail) return;
     const X = px(), Z = pz(), pt = (i) => (i < routePts.length ? routePts[i] : { x: destX, z: destZ });
     // where on the route is the player? (ties go to the later leg: never lead back)
     let bi = 0, bt = 0, bd = 1e18;
