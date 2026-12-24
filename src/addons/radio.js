@@ -434,8 +434,12 @@ export function create(ctx) {
   }
 
   // ---- on-screen station card ----
+  // LOI #57 (GOPY D 2026-12-22): the FM card moves from bottom-left to the
+  // right side, under the minimap (which ends ≈204px) — bottom-left now hosts
+  // the always-visible Phây board, and #sh-phay (bottom-right) starts ≈164px
+  // from the bottom, so the 214px anchor clears both at every QA resolution.
   const card = document.createElement('div');
-  card.style.cssText = 'position:fixed;left:14px;bottom:18px;z-index:45;pointer-events:none;opacity:0;' +
+  card.style.cssText = 'position:fixed;top:214px;right:14px;z-index:45;pointer-events:none;opacity:0;' +
     'transform:translateY(10px);transition:opacity .45s,transform .45s;min-width:220px;max-width:min(340px,80vw);' +
     'padding:9px 14px 10px;border-radius:12px;background:rgba(10,12,20,.78);backdrop-filter:blur(6px);' +
     'border-left:4px solid #b59cff;color:#eee;font:500 12px/1.35 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)';
@@ -449,11 +453,13 @@ export function create(ctx) {
     return { title: s[0], artist: s[1] };
   }
   function showCard() {
+    if (storyPanelUp()) { card.style.opacity = '0'; card.style.transform = 'translateY(10px)'; cardT = 0; return; }
     const def = STATIONS[idx], np = nowPlaying();
     card.style.borderLeftColor = def.color;
     card.innerHTML = def.id === 'off'
-      ? '<div style="font-size:10px;letter-spacing:2px;opacity:.6">📻 RADIO</div><div style="font-size:16px;font-weight:800">Tắt radio</div><div style="opacity:.6;font-size:11px">Radio off — Q để bật</div>'
-      : `<div style="font-size:10px;letter-spacing:2px;opacity:.65">📻 FM ${esc(def.freq)}</div>` +
+      // LOI #25: always-visible chrome card — 📻 rendered as a tofu box in QA
+      ? '<div style="font-size:10px;letter-spacing:2px;opacity:.6">RADIO</div><div style="font-size:16px;font-weight:800">Tắt radio</div><div style="opacity:.6;font-size:11px">Radio off — Q để bật</div>'
+      : `<div style="font-size:10px;letter-spacing:2px;opacity:.65">FM ${esc(def.freq)}</div>` +
         `<div style="font-size:16px;font-weight:800;color:${def.color}">${esc(def.vi)}</div>` +
         `<div style="opacity:.6;font-size:10.5px;margin-bottom:3px">${esc(def.en)}</div>` +
         `<div>♪ ${esc(np.title)}</div><div style="opacity:.7;font-size:11px">${esc(np.artist)}</div>`;
@@ -478,6 +484,17 @@ export function create(ctx) {
   };
   const menuOpen = () => gs.paused || !!(ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) ||
     !!(ctx.mmenu && ctx.mmenu.isOpen);
+  // LOI #20: the story objective panel owns the bottom-left corner while it is up
+  // (idle hint, active or post phase); the station card lives in the same corner
+  // and would pop over it on every song change, so keep the card hidden meanwhile.
+  const storyPanelUp = () => {
+    try {
+      const i = ctx.story && ctx.story.debug && ctx.story.debug.info();
+      if (!i) return false;
+      if (i.phase === 'active' || i.phase === 'post') return true;
+      return !!(i.phase === 'idle' && i.giver && i.giverPos);
+    } catch { return false; }
+  };
 
   // keep playback in step with the game: start on mount, stop on dismount/death
   function sync() {
@@ -529,8 +546,8 @@ export function create(ctx) {
       // Checked before the riding branch: nearGiver can be true while riding slowly.
       if (ctx.story && ctx.story.nearGiver && ctx.story.nearGiver()) return false;
       if (!riding()) {
-        if (ctx.hud && ctx.hud.toast) ctx.hud.toast('Radio chỉ phát khi đang đi xe (đổi đài trong điện thoại: I)',
-          'Radio only plays while riding (change station in the phone: I)', '#9ad0ff');
+        if (ctx.hud && ctx.hud.toast) ctx.hud.toast('Chưa có ai để nói chuyện ở đây (đang đi xe thì Q đổi đài radio)',
+          'Nobody to talk to here (while riding, Q changes the radio station)', '#9ad0ff');
         return true;
       }
       setStation(idx + 1);
@@ -542,7 +559,12 @@ export function create(ctx) {
       sync();
       if (cardT > 0) {
         cardT -= dt;
+        const intro = document.getElementById('st-intro');   // never over the opening scenes
+        if (intro && intro.style.display === 'flex') cardT = 0;
         if (cardT <= 0) { card.style.opacity = '0'; card.style.transform = 'translateY(10px)'; }
+      } else if (storyPanelUp() && card.style.opacity !== '0') {
+        // the story panel took the corner while the card was still up (LOI #20)
+        card.style.opacity = '0'; card.style.transform = 'translateY(10px)';
       }
     },
   };

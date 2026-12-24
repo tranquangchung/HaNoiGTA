@@ -41,6 +41,12 @@ const T = {
     ['Cuối cùng cũng bị tóm {area}. Lần sau đi chậm thôi em ơi 👮', 'Finally busted {area}. Slow down next time, kiddo 👮'],
     ['Vừa thấy một bạn bị mời về phường uống trà {area}. Không phải trà đá đâu 😬', 'Just saw someone "invited for tea" at the police station {area}. Not iced tea 😬'],
   ],
+  // LOI #57 (GOPY D 2026-12-22): crash reactions — a sudden speed kill while
+  // riding means somebody just hit something, and Hanoi always films it.
+  crash: [
+    ['Nghe RẦM một tiếng {area} — hình như có bạn vừa tông xe, ai cũng dừng cả lại xem 😳', 'Heard a huge CRASH {area} — looks like somebody just wrecked, everyone stopped to look 😳'],
+    ['Va chạm {area}, tiếng sắt thép nghe chói tai. Các bác đi đứng thận trọng nhé 🙏', 'Metal crunching {area} — ride careful, folks 🙏'],
+  ],
   racewin: [
     ['VÔ ĐỊCH! Có người vừa thắng cuộc đua quanh hồ, bỏ xa cả hội đua đêm 🏆', 'CHAMPION! Someone just won the lake race and left the night riders in the dust 🏆'],
     ['Hội đua Hồ Tây xin bái phục, tay lái lụa thật sự 🙇', 'The West Lake racing crew bows down — silky-smooth handling 🙇'],
@@ -73,6 +79,9 @@ const T = {
   ],
 };
 
+const REPLIES = ['Chuẩn luôn bạn ơi!', 'Haha đọc mà cười xỉu', 'Hôm nào cà phê kể tiếp nhé', 'Bạn ở gần đấy à?', 'Mình cũng thấy y như vậy',
+  'Công nhận, Hà Nội chỗ nào cũng có chuyện', 'Đi đường cẩn thận nha bạn', 'Ai có clip không cho xin với'];
+
 export function create(ctx) {
   const gs = ctx.state;
   let posts = [], unread = 0, nextId = 1, record = 0, version = 0;
@@ -93,7 +102,9 @@ export function create(ctx) {
   window.addEventListener('pagehide', () => { if (saveDue) save(); });
 
   const rnd = (n) => Math.floor(Math.random() * n);
-  const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? String(v[k]) : m));
+  // {area} brings its own preposition ("ở phố cổ", "in the Old Quarter")
+  const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? String(v[k]) : m))
+    .replace(/ở (ở|trên|quanh|bên|trong) /g, '$1 ').replace(/qua (ở|trên|quanh|trong) /g, 'qua ').replace(/(through|past) (in|on|around|by) /g, '$1 ');
   const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
   function area() {
     const p = ctx.player && ctx.player.state;
@@ -107,13 +118,22 @@ export function create(ctx) {
     return ['trong phố', 'in town'];
   }
 
+  // item 18 (story quiet): a story mission owns the screen — no Phây posts of any
+  // kind while it runs (internal event templates, addon posts via ctx.feed.post,
+  // and the "new post" toast all funnel through add()).
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
   const lastTag = new Map();
   let lastAny = 0, toastAt = 0, lastExternal = 0;
   const listeners = [];
-  function add(vi, en, tag, user, base) {
+  function add(vi, en, tag, user, base, force) {
+    // GOPY E (#58): force bypasses the story-quiet and rate gates — the bust
+    // line ("BỊ BẮT" consequences) must land even mid-mission and immediately.
     const now = Date.now();
-    if (now - lastAny < GLOBAL_GAP) return null;
-    if (now - (lastTag.get(tag) || 0) < TAG_GAP) return null;
+    if (!force) {
+      if (storyOn()) return null;
+      if (now - lastAny < GLOBAL_GAP) return null;
+      if (now - (lastTag.get(tag) || 0) < TAG_GAP) return null;
+    }
     lastAny = now; lastTag.set(tag, now);
     const u = user || USERS[rnd(USERS.length)];
     const p = { id: nextId++, user: u[0], av: u[1], col: u[2], vi, en, tag, at: now,
@@ -128,7 +148,12 @@ export function create(ctx) {
     const reading = phone && phone.isOpen && phone.screen === 'feed';
     if (!reading && now - toastAt > 15000 && gs.started && ctx.hud && ctx.hud.toast) {
       toastAt = now;
-      ctx.hud.toast('📱 Phây: ' + u[0] + ' vừa đăng bài (I → 6)', 'Phây: new post (I → 6)', '#4f8cff');
+      // LOI #40 item 5 (2026-12-22): notify WITH the post itself (who + snippet),
+      // routed by hud to the bottom-right Phây panel ({phay:true}) instead of the
+      // centre toast stack; still 15s rate-limited, still suppressed while reading.
+      const snip = String(vi).replace(/\s+/g, ' ').trim();
+      const sn = snip.length > 46 ? snip.slice(0, 46) + '…' : snip;
+      ctx.hud.toast('Phây: ' + u[0] + ': “' + sn + '”', 'Phây: ' + u[0] + ' posted', '#4f8cff', { phay: true });
     }
     return p.id;
   }
@@ -155,6 +180,19 @@ export function create(ctx) {
         return add(vi, en, tg);
       } catch (e) { console.warn('[feed] post failed', e); return null; }
     },
+    postForce(vi, en, tag) {
+      // GOPY E (#58): same guards as post() but bypasses story-quiet and the
+      // tag/global gaps — for consequences the player must see (arrest).
+      try {
+        if (vi == null || (typeof vi !== 'string' && typeof vi !== 'number')) return null;
+        const v = String(vi).replace(/\s+/g, ' ').trim().slice(0, 220);
+        if (!v) return null;
+        const e = en == null ? '' : String(en).replace(/\s+/g, ' ').trim().slice(0, 220);
+        const tg = (typeof tag === 'string' ? tag.toLowerCase().replace(/[^a-z0-9_-]/g, '') : '').slice(0, 20) || 'misc';
+        lastExternal = Date.now();
+        return add(v, e, tg, null, null, true);
+      } catch (e2) { console.warn('[feed] postForce failed', e2); return null; }
+    },
     get posts() { return posts; },
     get unread() { return unread; },
     get version() { return version; },
@@ -168,6 +206,15 @@ export function create(ctx) {
       p.liked = !p.liked; version++; saveDue = true;
       return p.liked;
     },
+    comment(id, text) {   // the player's own comment; a resident answers a little later
+      const p = posts.find((x) => x.id === id);
+      const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, 140);
+      if (!p || !t) return false;
+      const put = (u, c) => { p.cm = (p.cm || []).concat([{ u, c }]).slice(-12); p.cmt = (p.cmt | 0) + 1; version++; saveDue = true; };
+      put('Bạn', t);
+      setTimeout(() => { if (posts.includes(p)) put(USERS[rnd(USERS.length)][0], REPLIES[rnd(REPLIES.length)]); }, 2500 + rnd(3500));
+      return true;
+    },
     markRead() { if (unread) { unread = 0; saveDue = true; } },
     onPost(cb) { if (typeof cb === 'function') listeners.push(cb); },
   };
@@ -176,6 +223,7 @@ export function create(ctx) {
   // ---- event detectors (read-only on public ctx state) ----
   let init = false, prevStars = 0, maxStars = 0, prevBusted = 0, prevPhase = 'idle', prevDone = 0;
   let prevMoney = 0, prevRain = false, prevNight = false, peak = 0, peakT = 0, saveT = 0, camCd = 0;
+  let prevV = 0, crashCd = 0;   // LOI #57: crash detector (m/s, cooldown s)
   // feature addons that post their own (better) version of an event: skip ours
   const hasAddon = (id) => (ctx.addons || []).some((a) => a && a.id === id);
   const doneCount = () => {
@@ -202,6 +250,16 @@ export function create(ctx) {
     // speed camera: post the peak once the rider eases off a new record (>= 60 km/h)
     camCd -= h;
     const kmh = !p.onFoot && p.vehicle ? Math.abs(p.vehicle.state.speed || 0) * 3.6 : 0;
+    // tông xe (LOI #57 / GOPY D): losing ≥7 m/s in ONE frame is far beyond
+    // braking (~10 m/s² ⇒ ≤0.2 m/s per frame) — that is a crash. h ≥ 0.5
+    // skips stalled frames (tab refocus) that would look like a fake crash.
+    crashCd -= h;
+    const vs = !p.onFoot && p.vehicle ? Math.abs(p.vehicle.state.speed || 0) : 0;
+    if (crashCd <= 0 && h < 0.5 && prevV > 7 && prevV - vs >= 7) {
+      crashCd = 25;
+      ev = event('crash', {}) != null || ev;
+    }
+    prevV = vs;
     if (kmh >= 60 && kmh > record + 5 && kmh < 400) { if (kmh > peak) { peak = kmh; peakT = 0; } }
     if (peak > 0 && hasAddon('collect')) peak = 0;         // real speed cameras post instead
     if (peak > 0) {
@@ -213,7 +271,9 @@ export function create(ctx) {
       } else if (camCd > 0 && kmh < peak * 0.8) peak = 0;
     }
     // police
-    if (busted > prevBusted) { ev = event('busted', {}) != null || ev; maxStars = 0; }
+    // GOPY E (#58): the generic "busted" template is retired — doBust posts
+    // the detailed line itself (fine + violations) via GH.feed.postForce.
+    if (busted > prevBusted) { maxStars = 0; }
     else if (stars >= 2 && prevStars < 2) ev = event('chase', { stars }) != null || ev;
     else if (stars === 0 && prevStars > 0 && maxStars >= 1) {
       if (!hasAddon('wanted')) ev = event('escape', {}) != null || ev;   // wanted.js posts its own getaway

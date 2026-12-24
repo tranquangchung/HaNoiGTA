@@ -21,7 +21,7 @@ const PROM = { rx: 261, rz: 221 };            // lakeside promenade (lake 250/21
 const THEATRE_A = -0.72;                      // NE shore angle (x+, z-)
 const STAGE = { x: Math.cos(THEATRE_A) * 250 * 0.93, z: Math.sin(THEATRE_A) * 210 * 0.93 };
 const VIEW = { x: Math.cos(THEATRE_A) * PROM.rx, z: Math.sin(THEATRE_A) * PROM.rz };
-const REWARD = { snatch: 150000, crash: 80000, stalled: 60000, puppet: 30000 };
+const REWARD = { snatch: 60000, crash: 50000, stalled: 40000, puppet: 30000 };
 const TIMEOUT = { snatch: 150, crash: 90, stalled: 120 };
 const NAMES = {
   snatch: ['Cướp giật!', 'Bag snatcher!'],
@@ -176,7 +176,11 @@ export function create(ctx) {
   const stats = { spawned: 0, done: 0, failed: 0, timeout: 0, cancelled: 0 };
   let lastAttack = 0;
 
-  const missionBusy = () => !!(ctx.missions && ctx.missions.active) ||
+  // item 18 (story quiet): while a story mission is active no new street events spawn,
+  // and a running event freezes quietly (it is NOT cancelled — see update()).
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
+  const missionBusy = () => storyOn() ||
+    !!(ctx.missions && ctx.missions.active) ||
     !!(ctx.race && ctx.race.state && ctx.race.state.phase && ctx.race.state.phase !== 'idle');
   const busy = () => missionBusy() || ps.dead;
 
@@ -306,8 +310,8 @@ export function create(ctx) {
     e.paid = puppetPaidDay === day;
     e.mx = STAGE.x; e.mz = STAGE.z;
     startPuppetAudio();
-    toast('MÚA RỐI NƯỚC bên hồ Gươm — đứng xem 20 giây',
-      'Water puppet show on Hoàn Kiếm lake — watch for 20 s', '#ffd54a');
+    toast('MÚA RỐI NƯỚC trên hồ Gươm — tới chấm vàng trên bản đồ nhỏ, đứng xem 20 giây',
+      'Water puppets on Hoàn Kiếm lake — go to the yellow dot on the minimap, watch for 20 s', '#ffd54a');
     return e;
   }
   // procedural drum (trống) + flute (sáo) loop, own small audio graph
@@ -487,7 +491,8 @@ export function create(ctx) {
   function updPuppet(e, h) {
     const hr = hourOf(ctx.state.dayT);
     const d = Math.hypot(ps.x - STAGE.x, ps.z - STAGE.z);
-    if (!e.forced && (hr < 19 || hr >= 22)) { end('cancel', 'Buổi múa rối đã kết thúc', 'The puppet show is over'); return; }
+    // somebody already watching sees it to the end
+    if (!e.forced && (hr < 19 || hr >= 22) && !(d < 40 && !e.paid && e.watch > 0)) { end('cancel', 'Buổi múa rối đã kết thúc', 'The puppet show is over'); return; }
     if (d > 450) { end('cancel'); return; }
     if (!au) startPuppetAudio();   // the game audio may start after the show
     tickPuppetAudio();
@@ -528,6 +533,10 @@ export function create(ctx) {
     if (walk.on && walk.rend) stepWalking(h);
 
     if (ev) {
+      // LOI #15: a running street event CANCELS when a story mission starts (Q3
+      // fix 1285f26c). An earlier freeze (return before this line) hid that path,
+      // kept e.t frozen and left physical obstacles (stalled cars) blocking story
+      // routes; missionBusy() already covers storyOn(), so no freeze is needed.
       if (missionBusy()) { end('cancel', 'Sự kiện đường phố bị hủy (đang làm nhiệm vụ)', 'Street event cancelled (mission running)'); return; }
       if (ps.dead) return;
       const e = ev;

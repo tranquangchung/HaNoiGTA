@@ -2,8 +2,9 @@
 // Heat 0..3 stars: raised by speeding (> TUN.heatSpeed), running red lights,
 // crashing into police. Chasers pursue along city.roads with lookahead, ram
 // you. Lose them by getting >120 m away for 6 s or crossing Long Bien bridge.
-// Busted at 3 stars (chaser within 1.2 m for 2 s): flash, -10% money, heat
-// reset, respawn at nearest road. No gore, no weapons.
+// Bust: a chaser holds within 1.2 m for 2 s at min(3, heatCap) stars (3 as
+// before; story missions 1–2 are capped at 1 — LOI #50): flash, -10% money,
+// heat reset, respawn at nearest road. No gore, no weapons.
 import { KIT, LAYOUT, TUN, clamp, damp } from './00_const.js';
 import { collideCircle } from './32_vehicles.js';
 import { getLib } from '../world/35_chars.js';
@@ -41,16 +42,32 @@ export function createPolice(THREE, city, opts) {
   const chasers = [];
   let spawnCd = 0, redT = 0, redCd = 0, bumpCd = 0, loseT = 0, bustT = 0;
   let t = 0;
+  // GOPY E (#58): counters for the violations actually committed since the
+  // last bust / clear, so the arrest screen can name them ("lỗi vi phạm thật
+  // vừa phạm"). Bumped in the heat-source branches of update()/addHeat();
+  // consumed and reset by doBust() and clear().
+  let violRed = 0, violPed = 0, violRam = 0, violSpeed = 0, violSpeedT = 0;
+  function violReset() { violRed = 0; violPed = 0; violRam = 0; violSpeed = 0; violSpeedT = 0; }
   const police = {
     group,
     get heat() { return heat; },
+    // GOPY E (#58): "ĐANG BỊ BẮT" meter fill — bustT is the chaser-in-range
+    // time inside the 2 s arrest window, so prog 0..1 fills the bar.
+    get bustProg() { return clamp(bustT / 2, 0, 1); },
     // round (not floor): heat decays continuously, so floor(2.99)=2 would
     // silently drop the top star the moment heat slips below 3.0
-    get stars() { return clamp(Math.round(heat), 0, 3); },
+    get stars() { return clamp(Math.round(heat), 0, police.heatCap); },
     bustedCount: 0,
     // search phase hook (addons/wanted.js): when set to {x, z}, chasers hunt
     // that point instead of homing on the player, who is out of their sight.
     searchAt: null,
+    // LOI #48: story missions 1–2 (new players) lower both via story.js:
+    // heatCap clamps every heat rise (stars = round(heat) can never exceed it);
+    // chaseGate 'ped' blocks chaser spawns unless the player really ran someone
+    // over in the last 30 s (pedT = sim time of the last ped ram).
+    heatCap: 3,
+    chaseGate: null,
+    pedT: -1e9,
   };
 
   function buildChaser(x, z, heading) {
@@ -121,21 +138,23 @@ export function createPolice(THREE, city, opts) {
 
   function clear() {
     for (const c of chasers) if (c.mode !== 'out') { c.mode = 'out'; c.mt = 0; }
-    heat = 0; loseT = 0; bustT = 0; police.searchAt = null;
+    heat = 0; loseT = 0; bustT = 0; police.searchAt = null; police.pedT = -1e9;
+    violReset();   // GOPY E: wanted level gone ⇒ old violations no longer "vừa phạm"
   }
   police.clear = clear;
 
   police.setHeat = function (n) {
-    heat = clamp(n, 0, 3);
+    heat = clamp(n, 0, police.heatCap);
     if (heat <= 0) clear();
   };
 
   // addHeat(n) — bump heat by n (collision / recklessness consequence). Clamped
   // 0..3; update() spawns chasers up to `stars` and syncs ps.heat from it, so a
   // single fast crash or running a pedestrian over escalates the wanted level.
-  police.addHeat = function (n) {
+  police.addHeat = function (n, o) {
     if (!n) return;
-    heat = clamp(heat + n, 0, 3);
+    heat = clamp(heat + n, 0, police.heatCap);
+    if (o && o.ped) { police.pedT = t; violPed++; }   // LOI #48: a real ped ram unlocks the chase gate
   };
 
   // pick a road node 45..90 m from the player to spawn a chaser
@@ -190,21 +209,84 @@ export function createPolice(THREE, city, opts) {
     c.targetSpeed = (distP < 3.5 && c.speed < 9)
       ? clamp(distP * 1.3 + 0.6, 1.0, 4.5)
       : clamp(distP * 0.85, 5, 26);
+    // The turning circle has a fixed ~2.3 m radius at low speed, so a target
+    // inside it was orbited forever. Up close, slow to what the arc to the
+    // target allows and let the bike pivot (c.pivot) until it points at it.
+    const goalD = Math.hypot(gx - c.x, gz - c.z), off = Math.abs(d);
+    c.pivot = goalD < 12;
+    if (c.pivot && off > 0.3) {
+      const arc = goalD / (2 * (off > Math.PI / 2 ? 1 : Math.sin(off)));
+      c.targetSpeed = Math.min(c.targetSpeed, Math.max(0.4, arc * 1.2));
+    }
   }
 
+  // GOPY E (#58): arrest now has visible consequences — the "BỊ BẮT" screen
+  // (hud #sh-bust) names the real violations, the star-scaled fine, what is
+  // left in the wallet and whether the running mission survives. Fine ladder:
+  // 1 sao 20k, 2 sao 50k, 3 sao 100k, ≥4 sao 200k, or 10% of the wallet when
+  // that is larger; the wallet never goes negative.
+  const fmtV = (n) => Math.round(n || 0).toLocaleString('vi-VN');
   function doBust(ps) {
     police.bustedCount++;
-    try { if (window.GH && window.GH.hoso && window.GH.hoso.add) window.GH.hoso.add('bust', 'Bị công an bắt khi đang bị truy nã — mất 10% tiền', 'Busted while wanted — lost 10% of your money'); } catch { /* hồ sơ off */ }
+    const stars = police.stars;                       // read BEFORE heat resets
+    const m0 = ps ? Math.max(0, Math.round(ps.money || 0)) : 0;
+    const baseFine = stars >= 4 ? 200000 : stars === 3 ? 100000 : stars === 2 ? 50000 : 20000;
+    const fine = Math.max(baseFine, Math.round(m0 * 0.1));
+    const paid = Math.min(fine, m0);                  // never overdraw the wallet
+    const broke = paid < fine;
+    const lines = [];
+    if (violRed > 0) lines.push('Vượt đèn đỏ ×' + violRed);
+    if (violPed > 0) lines.push('Tông người đi bộ ×' + violPed);
+    if (violRam > 0) lines.push('Xô / tông xe cảnh sát ×' + violRam);
+    if (violSpeed > 0) lines.push('Chạy quá tốc độ ×' + violSpeed);
+    lines.push('Bỏ chạy khi đang bị truy nã');        // always true at a bust
+    violReset();
+    let note = null;
+    try {
+      const st = window.GH && window.GH.story;
+      if (st && st.isActive && st.isActive()) note = 'Nhiệm vụ đang làm KHÔNG bị hỏng — cứ chạy tiếp.';
+    } catch { /* story off */ }
+    const vi = ['Cảnh sát truy nã: ' + stars + ' sao',
+      'Tiền phạt: ' + fmtV(fine) + 'đ',
+      'Còn lại: ' + fmtV(m0 - paid) + 'đ'].concat(lines);
+    if (broke) vi.push('Không đủ tiền — nộp hết ' + fmtV(paid) + 'đ, bị giữ xe 5 giây: "phạt hành chính bằng hiện vật".');
+    if (broke) vi.push('Cần xe? Đứng cạnh xe máy đỗ ven đường, bấm E để mượn.');
+    if (note) vi.push(note);
+    vi.push('Enter để qua');
+    police.lastBust = {
+      id: (police.lastBust ? police.lastBust.id : 0) + 1, at: Date.now(),
+      stars, fine, paid, broke, lines, money: m0 - paid, note,
+      hold: broke ? 5 : 0, vi,
+      viFeed: 'Bị bắt: phạt ' + fmtV(fine) + 'đ' + (broke ? ', hết tiền nên bị giữ xe' : '') +
+        ' vì ' + lines.slice(0, 2).join('; '),
+    };
+    try { if (window.GH && window.GH.hoso && window.GH.hoso.add) window.GH.hoso.add('bust', 'Bị bắt — phạt ' + fmtV(fine) + 'đ' + (broke ? ' (không đủ tiền, bị giữ xe)' : ''), 'Busted — fined ' + fine + ' VND'); } catch { /* hồ sơ off */ }
+    try {
+      const f = window.GH && window.GH.feed;
+      if (f && f.postForce) f.postForce(police.lastBust.viFeed,
+        'Busted: fined ' + fine + ' VND' + (broke ? ', wallet emptied and bike held' : ''), 'busted');
+    } catch { /* feed off */ }
+    const ctxAudio = police._ctxAudio;
+    if (ctxAudio && ctxAudio.siren) ctxAudio.siren();
     if (opts.onFlash) opts.onFlash();
     if (ps) {
-      ps.money = Math.round((ps.money || 0) * 0.9);   // lose 10% money
+      ps.money = m0 - paid;
+      if (broke) ps.bustHold = 5;                     // GOPY E: held 5 s when broke
       const roads = city && city.roads;
       let rx = ps.x, rz = ps.z, rh = ps.heading || 0;
       if (roads && roads.nearest) {
         const near = roads.nearest(ps.x, ps.z);
         if (near && near.node) {
           rx = near.node.x; rz = near.node.z;
-          rh = Math.atan2(ps.x - rx, ps.z - rz);
+          // face down a street: towards the arrest spot meant nose to a house wall
+          const N = roads.nodes || [], ni = N.indexOf(near.node);
+          let best = -2;
+          for (const e of roads.edges || []) {
+            const o = e.a === ni ? N[e.b] : e.b === ni ? N[e.a] : null;
+            if (!o) continue;
+            const a = Math.atan2(o.x - rx, o.z - rz), c = Math.cos(a - (ps.heading || 0));
+            if (c > best) { best = c; rh = a; }
+          }
         }
       }
       if (opts.player && opts.player.teleport) opts.player.teleport(rx, rz, rh);
@@ -219,7 +301,7 @@ export function createPolice(THREE, city, opts) {
   // to raise it; "you ran a red right next to a patrol car" needs exactly this.
   // Purely additive: nothing in core calls it, so with no callers the behaviour
   // of this module is unchanged.
-  police.addHeat = function (n) { heat = clamp(heat + (n || 0), 0, 3); };
+  police.addHeat = function (n, o) { heat = clamp(heat + (n || 0), 0, police.heatCap); if (o && o.ped) { police.pedT = t; violPed++; } };
 
   police.update = function (dt, ctx, playerState) {
     t += dt;
@@ -238,22 +320,31 @@ export function createPolice(THREE, city, opts) {
     const vt = ps.vehicle && ps.vehicle.type && TUN.veh[ps.vehicle.type]
       ? TUN.veh[ps.vehicle.type] : null;
     const hs = vt ? vt.v * 0.85 : TUN.heatSpeed;
-    if (speed > hs) heat = clamp(heat + 0.22 * dt, 0, 3);
+    if (speed > hs) {
+      heat = clamp(heat + 0.22 * dt, 0, police.heatCap);
+      violSpeedT += dt;                                // GOPY E: speeding episodes
+      if (violSpeedT >= 4) { violSpeed++; violSpeedT -= 4; }
+    } else violSpeedT = 0;
     redCd = Math.max(0, redCd - dt);
     bumpCd = Math.max(0, bumpCd - dt);
     const light = ctx.traffic && ctx.traffic.lightsAt ? ctx.traffic.lightsAt(px, pz, 6) : null;
-    if (light === 'red' && speed > 4) {
+    // both the road they came in on and the way they are heading must show red
+    if (light === 'red' && speed > 4 && ps.vehicle && !ps.onFoot &&
+        ctx.traffic.lightsAt(px, pz, 6, pvx / speed, pvz / speed) === 'red') {   // running across on foot is no offence
       redT += dt;
-      if (redT > 0.35 && redCd <= 0) { heat = clamp(heat + 0.9, 0, 3); redCd = 6; redT = 0; }
+      if (redT > 0.35 && redCd <= 0) { heat = clamp(heat + 0.9, 0, police.heatCap); redCd = 6; redT = 0; violRed++; }
     } else redT = Math.max(0, redT - dt * 2);
-    if (speed < hs * 0.6) heat = clamp(heat - 0.035 * dt, 0, 3);
+    if (speed < hs * 0.6) heat = clamp(heat - 0.035 * dt, 0, police.heatCap);
     ps.heat = heat;
 
     // ---- spawn chasers up to star count ----
     const stars = police.stars;
     spawnCd = Math.max(0, spawnCd - dt);
     const active = chasers.filter((c) => c.mode !== 'out').length;
-    if (stars > 0 && active < stars && spawnCd <= 0) {
+    // the last star went out: nobody keeps hunting a player who shows 0 stars
+    if (stars === 0 && active > 0) { clear(); ps.heat = 0; }
+    if (stars > 0 && active < stars && spawnCd <= 0 &&
+        (police.chaseGate !== 'ped' || t - police.pedT < 30)) {   // LOI #48
       const p = roadSpawnPoint(px, pz);
       spawnChaser(p.x, p.z);
       spawnCd = 2.5;
@@ -293,13 +384,23 @@ export function createPolice(THREE, city, opts) {
         else chaserThink(c, dt, px, pz, pvx, pvz);
         const distH = Math.hypot(px - c.x, pz - c.z);
         if (distH < 1.4) {
-          // bust hover: snap onto the player and creep so the 2 s window
-          // can complete instead of oscillating around them
-          c.heading = Math.atan2(px - c.x, pz - c.z);
+          // bust hover: turn onto the player and creep so the 2 s window
+          // can complete instead of oscillating around them. The heading
+          // turn is rate-limited (~4 rad/s, shortest path) so the render
+          // slerp never lags a one-step snap (LOI #69); the bust check
+          // below only uses stars + distance, so the bust still fires.
+          if (distH > 1e-4) {
+            const want = Math.atan2(px - c.x, pz - c.z);
+            let dh = want - c.heading;
+            while (dh > Math.PI) dh -= 2 * Math.PI;
+            while (dh < -Math.PI) dh += 2 * Math.PI;
+            const maxTurn = 4 * dt;
+            c.heading += dh > maxTurn ? maxTurn : (dh < -maxTurn ? -maxTurn : dh);
+          }
           c.steer = 0;
           c.speed = Math.min(1.2, distH * 1.5);
         }
-        const sf = clamp(c.speed / 6, 0, 1);
+        const sf = Math.max(clamp(c.speed / 6, 0, 1), c.pivot && distH >= 1.4 ? 0.7 : 0);
         c.heading += c.steer * 2.6 * sf * dt;
         if (c.speed < c.targetSpeed) c.speed = Math.min(c.targetSpeed, c.speed + 7 * dt);
         else c.speed = Math.max(c.targetSpeed, c.speed - 10 * dt);
@@ -339,7 +440,8 @@ export function createPolice(THREE, city, opts) {
             ps.vehicle.group.position.z += nz * 0.6;
           }
           ps.x += nx * 0.6; ps.z += nz * 0.6;
-          heat = clamp(heat + 0.35, 0, 3);
+          heat = clamp(heat + 0.35, 0, police.heatCap);
+          violRam++;                                   // GOPY E: rammed a chaser
           ps.heat = heat;
           bumpCd = 3;
           c.speed *= 0.5;
@@ -348,8 +450,14 @@ export function createPolice(THREE, city, opts) {
       }
     }
 
-    // ---- busted check (3 stars, chaser within 1.2 m for 2 s) ----
-    if (stars >= 3 && minDist < 1.2) {
+    // ---- busted check (chaser within 1.2 m for 2 s) ----
+    // Star threshold scales with heatCap (LOI #50): free roam / missions 3+
+    // keep the default cap 3 ⇒ bust at 3 stars as before; story missions 1–2
+    // clamp heat to cap 1, so a fixed 3-star demand made bustT never
+    // accumulate ⇒ arrest impossible and the LOI #48 ped-gate consequence
+    // moot. The max(1,·) guard keeps a hypothetical cap 0 bust-free.
+    const bustStars = Math.min(3, Math.max(1, police.heatCap));
+    if (stars >= bustStars && minDist < 1.2) {
       bustT += dt;
       if (bustT >= 2) doBust(ps);
     } else bustT = Math.max(0, bustT - dt * 2);

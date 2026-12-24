@@ -20,18 +20,6 @@ const MEAL_H = [.2, .1, 0, 0, 0, .3, .9, 1, .7, .3, .3, .8, 1, .6, .2, .2, .4, .
 const BIRD_H = [0, 0, 0, 0, .15, .7, 1, .8, .45, .3, .25, .2, .15, .15, .2, .25, .35, .4, .15, 0, 0, 0, 0, 0];
 const CICADA_H = [0, 0, 0, 0, 0, 0, 0, 0, .05, .2, .45, .7, .9, 1, 1, .9, .6, .25, 0, 0, 0, 0, 0, 0];
 const NIGHT_H = [1, 1, 1, 1, .8, .35, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .15, .6, .9, 1, 1, 1];
-// PK15: temple-bell session rate by hour — dawn + evening practice bells, quiet midday, silent night
-const BELL_H = [0, 0, 0, 0, 0.3, .8, 1, .6, .3, .2, .2, .25, .3, .3, .25, .25, .4, .7, 1, .5, .1, 0, 0, 0];
-// PK15: fallback bell sources (only when nav data has no pois) — real landmarks,
-// coords + names taken from nav.json (OSM-derived) of play-v9, not invented.
-const FALLBACK_BELLS = [
-  { kind: 'place_of_worship', name: 'Chùa Lý Triều Quốc Sư', x: -345.8, z: -78.5 },
-  { kind: 'place_of_worship', name: 'Đền Hàng Bạc', x: -116.6, z: -588.8 },
-  { kind: 'place_of_worship', name: 'Đình Cổ Vũ', x: -269.9, z: -315.7 },
-  { kind: 'place_of_worship', name: 'Đền Trung Hạ', x: 144.3, z: -615.4 },
-  { kind: 'place_of_worship', name: 'Đền Hội Thống', x: -53.2, z: -969.7 },
-  { kind: 'place_of_worship', name: 'Chùa Tràng An', x: -181.7, z: 1214.1 },
-];
 function curve(tab, h) {
   const i = Math.floor(h) % 24, f = h - Math.floor(h);
   return tab[i] + (tab[(i + 1) % 24] - tab[i]) * f;
@@ -49,17 +37,16 @@ export function create(ctx) {
   const cap = ctx.lowfx ? 8 : 12;
   const beds = {};
   const slots = [];
-  let simT = 0, mixAcc = 0, peakVoices = 0, nodes = 0, spawned = 0, dropped = 0, bells = 0;
+  let simT = 0, mixAcc = 0, peakVoices = 0, nodes = 0, spawned = 0, dropped = 0;
   let announced = false;
   let rng = 0x9e3779b9 >>> 0;
   const rnd = () => { rng ^= rng << 13; rng >>>= 0; rng ^= rng >>> 17; rng ^= rng << 5; rng >>>= 0; return rng / 4294967296; };
   const range = (a, b) => a + (b - a) * rnd();
 
   // ---- live mix state (read by tests / debug via stats()) ----
-  const env = { hour: 0, oq: 0, modern: 0, road: 0, food: 0, water: 0, green: 0, rain: 0, under: 0, wx: 0, wz: 0, waterX: 0, waterZ: 0,
-    temple: 0, templeX: 0, templeZ: 0 };  // PK15: nearest place_of_worship (bell audibility + strike direction)
+  const env = { hour: 0, oq: 0, modern: 0, road: 0, food: 0, water: 0, green: 0, rain: 0, under: 0, wx: 0, wz: 0, waterX: 0, waterZ: 0 };
   const mix = { traffic: 0, chatter: 0, sizzle: 0, wind: 0, rain: 0, tin: 0, cicada: 0, cricket: 0,
-    horn: 0, vendor: 0, clink: 0, bird: 0, frog: 0, drip: 0, thunder: 0, bell: 0, wet: 0, lp: 20000, out: 0 };
+    horn: 0, vendor: 0, clink: 0, bird: 0, frog: 0, drip: 0, thunder: 0, wet: 0, lp: 20000, out: 0 };
 
   // ---------------- graph ----------------
   function mk(kind) { nodes++; return ac[kind](); }
@@ -361,39 +348,6 @@ export function create(ctx) {
     g.linearRampToValueAtTime(0.4, t + 1); g.linearRampToValueAtTime(0.8, t + 1.6);
     g.exponentialRampToValueAtTime(0.001, t + len);
   }
-  // PK15: temple / pagoda bell — bronze strike: inharmonic partials with long decay +
-  // short bandpassed noise transient, 1-3 strikes per session, placed AT the nearest
-  // real place_of_worship (distance falloff handled by the existing PannerNode pool).
-  function sBell() {
-    const dx = env.templeX - env.wx, dz = env.templeZ - env.wz, dist = Math.hypot(dx, dz);
-    if (dist > 220) return;                              // beyond audibility gate
-    const big = dist < 110 || rnd() < 0.4;               // pagoda bell vs small shrine bell
-    const f0 = big ? range(96, 150) : range(220, 330);
-    const n = 1 + Math.floor(rnd() * 3);
-    const decay = big ? range(5.5, 8) : range(2.8, 4.5);
-    const dur = (n - 1) * 2.2 + decay * 0.9;
-    const s = voice('bell', 1, dur, Math.atan2(dz, dx), dist, big ? 7 : 4, big ? 16 : 10); if (!s) return;
-    const t0 = ac.currentTime + 0.02;
-    s.env.gain.value = 1;                                // slot reuse leaves gain 0 — set it
-    const parts = big ? [[1, .5], [2, .25], [2.4, .18], [3, .12], [4.2, .07], [5.4, .04]]
-                      : [[1, .4], [2.7, .18], [4.1, .09]];
-    for (let k = 0; k < n; k++) {
-      const t = t0 + k * range(1.7, 2.2);
-      for (const [m, a] of parts) {
-        const dec = decay / (0.5 + m * 0.45);
-        const pg = vGain(s, 0);
-        vOsc(s, 'sine', f0 * m, t, t + dec + 0.05).connect(pg);
-        pg.connect(s.env);
-        pg.gain.setValueAtTime(a, t);
-        pg.gain.exponentialRampToValueAtTime(0.0004, t + dec);
-      }
-      const ng = vGain(s, 0);                            // strike transient
-      chain(vNoise(s, t, t + 0.04), vFilt(s, 'bandpass', f0 * 8, 1.1), ng, s.env);
-      ng.gain.setValueAtTime(0.5, t);
-      ng.gain.exponentialRampToValueAtTime(0.0004, t + 0.04);
-    }
-    bells++;
-  }
 
   // ---------------- environment analysis ----------------
   const foodPts = [];
@@ -403,18 +357,6 @@ export function create(ctx) {
     add(ctx.traffic && ctx.traffic.vendors);
     const P = ctx.city && ctx.city.pois;
     if (P) { add(P.marketSpots); add(P.stoolSpots); add(P.trainCafes); }
-  }
-  // PK15: bell sources = real OSM places_of_worship from nav data (lazy, built once);
-  // FALLBACK_BELLS only if the map carries no pois at all.
-  let bellSrc = null;
-  function worship() {
-    if (bellSrc) return bellSrc;
-    const all = (ctx.city && ctx.city.poisAll) || [], out = [];
-    for (const p of all) {
-      if (p && p.kind === 'place_of_worship' && Number.isFinite(p.x) && Number.isFinite(p.z)) out.push(p);
-    }
-    bellSrc = out.length ? out : FALLBACK_BELLS;
-    return bellSrc;
   }
   // distance outside an ellipse (0 inside) + nearest shore point into env.waterX/Z
   let bestW = 1e9;
@@ -436,11 +378,7 @@ export function create(ctx) {
     const st = ctx.state || {};
     env.hour = (6 + (st.dayT || 0) * 24) % 24;
     const P = (ctx.city && ctx.city.pois) || {};
-    // V9FIX: anchor the OQ zone to the city's own oqCenter — the hard-coded hand-city
-    // rect left env.oq≡0 across the whole OSM Old Quarter (pho_co lives at -376,-392).
-    // Hand-city oqCenter (599,-339) reproduces the old rect exactly (±279).
-    const oc = (P.oqCenter && Number.isFinite(P.oqCenter.x) && Number.isFinite(P.oqCenter.z)) ? P.oqCenter : { x: 599, z: -339 };
-    env.oq = rect(x, z, { x0: oc.x - 279, x1: oc.x + 279, z0: oc.z - 279, z1: oc.z + 279 }, 30);
+    env.oq = rect(x, z, { x0: 320, x1: 878, z0: -618, z1: -60 }, 30);
     env.modern = rect(x, z, { x0: 380, x1: 980, z0: 420, z1: 980 }, 40);
     // water: Hoan Kiem, West Lake, Red River band
     bestW = 1e9;
@@ -473,15 +411,6 @@ export function create(ctx) {
       if (d < fd) fd = d;
     }
     env.food = clamp01(1 - Math.sqrt(fd) / 45);
-    // PK15: nearest place_of_worship -> bell audibility (160 m) + strike direction
-    const ws = worship();
-    let td = 1e9, tw = null;
-    for (let i = 0; i < ws.length; i++) {
-      const w = ws[i], dx = w.x - x, dz = w.z - z, d2 = dx * dx + dz * dz;
-      if (d2 < td) { td = d2; tw = w; }
-    }
-    env.temple = tw ? clamp01(1 - Math.sqrt(td) / 160) : 0;
-    if (tw) { env.templeX = tw.x; env.templeZ = tw.z; }
     env.rain = ctx.weather ? clamp01(ctx.weather.intensity || 0) : 0;
     // under the Long Bien deck (y 9) while at ground level -> occluded
     const lb = P.longBien;
@@ -508,7 +437,6 @@ export function create(ctx) {
     mix.frog = night * env.water * (0.5 + rain) * 0.6;
     mix.drip = mix.tin * 3;
     mix.thunder = rain > 0.5 ? (rain - 0.5) * 0.12 : 0;
-    mix.bell = env.temple * curve(BELL_H, h) * 0.04 * (1 - 0.5 * rain);   // PK15
     // reverb + occlusion
     mix.wet = clamp01(0.06 + 0.4 * oq + 0.18 * env.modern - 0.04 * env.water);
     mix.lp = env.under ? 900 : rain > 0.4 ? 9000 : 20000;
@@ -519,14 +447,10 @@ export function create(ctx) {
 
   function applyMix() {
     const t = ac.currentTime;
-    // V9FIX: setTargetAtTime throws TypeError on non-finite input — guard every param
-    for (const k in beds) {
-      const v = mix[k] * BED_MAX[k];
-      beds[k].gain.setTargetAtTime(Number.isFinite(v) ? v : 0, t, 0.8);
-    }
-    sendBus.gain.setTargetAtTime(Number.isFinite(mix.wet) ? mix.wet : 0.06, t, 0.5);
-    occl.frequency.setTargetAtTime(Number.isFinite(mix.lp) ? mix.lp : 20000, t, 0.3);
-    out.gain.setTargetAtTime(Number.isFinite(mix.out) ? mix.out : 0, t, mix.out === 0 ? 0.03 : 0.4);
+    for (const k in beds) beds[k].gain.setTargetAtTime(mix[k] * BED_MAX[k], t, 0.8);
+    sendBus.gain.setTargetAtTime(mix.wet, t, 0.5);
+    occl.frequency.setTargetAtTime(mix.lp, t, 0.3);
+    out.gain.setTargetAtTime(mix.out, t, mix.out === 0 ? 0.03 : 0.4);
   }
 
   function events(dt) {
@@ -538,7 +462,6 @@ export function create(ctx) {
     if (rnd() < mix.frog * dt) sFrog();
     if (rnd() < mix.drip * dt) sDrip();
     if (rnd() < mix.thunder * dt) sThunder();
-    if (rnd() < mix.bell * dt) sBell();
     // morning loudspeaker (once per game day, 6:00-7:00, in town)
     if (env.hour < 6 || env.hour >= 8) announced = false;
     else if (!announced && env.hour < 7 && Math.max(env.oq, env.food) > 0.3) { announced = true; sAnnounce(); }
@@ -571,7 +494,6 @@ export function create(ctx) {
     help: [
       ['Âm thanh phố: tự động theo vị trí, giờ và mưa', 'City soundscape follows place, hour and rain'],
       ['N: tắt/bật tiếng (cả âm thanh phố)', 'N: mute / unmute (includes the soundscape)'],
-      ['Chuông đền/chùa vang theo khoảng cách (nguồn OSM thật)', 'Temple and pagoda bells ring with distance (real OSM sources)'],
     ],
     start() {
       init();
@@ -608,7 +530,7 @@ export function create(ctx) {
       let v = 0; for (const s of slots) if (s.busy) v++;
       const g = {};
       for (const k in beds) g[k] = beds[k].gain.value;
-      return { ok, state: ac && ac.state, cap, voices: v, peakVoices, nodes, spawned, dropped, bells,
+      return { ok, state: ac && ac.state, cap, voices: v, peakVoices, nodes, spawned, dropped,
         env: { ...env }, mix: { ...mix }, gains: g, out: out ? out.gain.value : 0,
         wet: sendBus ? sendBus.gain.value : 0, lp: occl ? occl.frequency.value : 0 };
     },

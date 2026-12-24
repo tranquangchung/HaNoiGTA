@@ -2,8 +2,8 @@
 // lights (world/25_traffic.js), red-light cameras that mail a "phạt nguội" fine
 // a little later, and a cheeky challenge "vượt 5 đèn đỏ không bị bắt".
 //
-// The core already owns the lights: poles + lamps, the green 11 s / amber 3 s /
-// red 12 s cycle, NPC traffic stopping at red, and a base heat bump when the
+// The core already owns the lights: poles + lamps, the green 10 s / amber 3 s /
+// red 13 s cycle, NPC traffic stopping at red, and a base heat bump when the
 // player runs a red. This addon only reads ctx.traffic.lightsAt / .time; the
 // per-junction phase offset is private there, so it is learned by watching
 // each nearby light change state once (countdown appears after that).
@@ -16,15 +16,15 @@
 // Saves in localStorage 'hanoi36_redlight'.
 
 const SAVE_KEY = 'hanoi36_redlight';
-const DUR = [11, 3, 12];             // green, amber, red (must match 25_traffic LIGHT_CYCLE)
+const DUR = [10, 3, 13];             // green, amber, red (must match 25_traffic LIGHT_CYCLE)
 const ST = { green: 0, amber: 1, red: 2 };
 const RUN_R2 = 9 * 9;                // player within 9 m of a red pole = ran it
 const SEEN_R2 = 60 * 60;             // a patrol this close watched the red run
 const NEAR_R2 = 220 * 220;           // poles we track phases for
-const HUD_R2 = 45 * 45;              // countdown chip shows when this close
+const BOARD_R2 = 110 * 110;          // nearest light this close shows its countdown board
 const CAM_EVERY = 3;                 // every 3rd light pole carries a camera
 const FINE = 400000;
-const CH_GOAL = 5, CH_TIME = 180, CH_REWARD = 500000;
+const CH_GOAL = 5, CH_TIME = 180, CH_REWARD = 70000;
 const fmt = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '₫';
 const pick = (a) => a[(Math.random() * a.length) | 0];
 // feed.post() silently drops anything over 220 chars, which would eat the whole
@@ -67,11 +67,12 @@ export function create(ctx) {
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && typeof s === 'object') Object.assign(S, s); } catch { /* private */ }
   if (!Array.isArray(S.pending)) S.pending = [];
   let dirty = false;
+  let feedPostAt = 0;   // LOI #57: Phây post cooldown for red-run clips
   function save() { dirty = false; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* private */ } }
 
   // ---- poles (same source as traffic) ----
-  let N = 0, PX = null, PZ = null, cur = null, t0 = null, lastRun = null, isCam = null;
-  let near = null, nNear = 0;
+  let N = 0, PX = null, PZ = null, cur = null, t0 = null, lastRun = null, isCam = null, legal = null;
+  let near = null, nNear = 0, SIG = [];   // SIG[i] = where the heads of light i stand
   let camMesh = null, lensMesh = null, camGeo = null, lensGeo = null, camMat = null, lensMat = null;
 
   function setupPoles() {
@@ -99,8 +100,11 @@ export function create(ctx) {
     N = keep.length;
     PX = new Float32Array(N); PZ = new Float32Array(N);
     cur = new Int8Array(N).fill(-1); t0 = new Float64Array(N).fill(NaN);
-    lastRun = new Float64Array(N).fill(-1e9); isCam = new Uint8Array(N); near = new Int32Array(N);
+    lastRun = new Float64Array(N).fill(-1e9); isCam = new Uint8Array(N); legal = new Uint8Array(N); near = new Int32Array(N);
     let nc = 0;
+    SIG = keep.map((p) => p.sig || [{ x: p.x, z: p.z, ry: 0 }]);
+    // the camera sits on a pole that exists: the power pole, else the first signal post
+    const camAt = keep.map((p) => (!p.wp && p.sig ? p.sig[0] : p));
     for (let i = 0; i < N; i++) { PX[i] = keep[i].x; PZ[i] = keep[i].z; if (i % CAM_EVERY === 0) { isCam[i] = 1; nc++; } }
     if (!nc || !ctx.scene) return;
     // camera boxes on top of the poles: 1 draw call (+1 for the red lens unless Low)
@@ -115,10 +119,10 @@ export function create(ctx) {
     for (let i = 0; i < N; i++) {
       if (!isCam[i]) continue;
       const yaw = Math.atan2(-PX[i], -PZ[i]);          // roughly faces town centre: just variety
-      m.makeRotationY(yaw); m.setPosition(PX[i], 5.52, PZ[i]);
+      m.makeRotationY(yaw); m.setPosition(camAt[i].x, 6.5, camAt[i].z);
       camMesh.setMatrixAt(k, m);
       const s = Math.sin(yaw), c = Math.cos(yaw);
-      m.makeRotationY(yaw); m.setPosition(PX[i] + s * 0.26, 5.52, PZ[i] + c * 0.26);
+      m.makeRotationY(yaw); m.setPosition(camAt[i].x + s * 0.26, 6.5, camAt[i].z + c * 0.26);
       lensMesh.setMatrixAt(k, m);
       k++;
     }
@@ -141,7 +145,7 @@ export function create(ctx) {
     if (txt === hudText && col === hudCol) return;
     hudText = txt; hudCol = col;
     hud.style.display = txt ? 'block' : 'none';
-    if (txt) { hud.textContent = txt; hud.style.borderColor = col; hud.style.color = col; }
+    if (txt) { hud.textContent = txt; hud.style.borderColor = col; hud.style.color = col; parkChip(); }
   }
 
   const ps = () => (ctx.player && ctx.player.state) || null;
@@ -166,6 +170,7 @@ export function create(ctx) {
     }
   }
   function remaining(i) {
+    if (ctx.traffic && ctx.traffic.lightLeft) return ctx.traffic.lightLeft(PX[i], PZ[i], 0.6);
     if (!(t0[i] === t0[i])) return -1;              // NaN: not learned yet
     const tr = ctx.traffic;
     const r = DUR[cur[i]] - (tr.time - t0[i]);
@@ -175,8 +180,7 @@ export function create(ctx) {
   // ---- fines ----
   function queueFine(i) {
     const [vi, en] = area(PX[i], PZ[i]);
-    const plate = '29' + 'ABCDEFGHKLMN'[(Math.random() * 12) | 0] + (1 + ((Math.random() * 9) | 0)) + '-' +
-      String(100 + ((Math.random() * 900) | 0)) + '.' + String(10 + ((Math.random() * 90) | 0));
+    const plate = '29H1-365.24';             // the player's own number: a new one each time read as somebody else's fine
     S.pending.push({ left: 20 + Math.random() * 20, amt: FINE, plate, vi, en });
     dirty = true;
   }
@@ -187,7 +191,7 @@ export function create(ctx) {
     if (p) p.money = have - paid;
     S.fines++; S.paid += paid; dirty = true;
     const c = pick(CMTS);
-    toast('📱 Thông báo phạt nguội: xe ' + f.plate + ' vượt đèn đỏ ' + f.vi + '. Phạt ' + fmt(f.amt) + (paid < f.amt ? ' (nợ ' + fmt(f.amt - paid) + ')' : ''),
+    toast('📱 Phạt nguội: lúc nãy xe của bạn (' + f.plate + ') vượt đèn đỏ ' + f.vi + '. Phạt ' + fmt(f.amt) + (paid < f.amt ? ' (nợ ' + fmt(f.amt - paid) + ')' : ''),
       'Traffic camera fine: ' + f.plate + ' ran a red ' + f.en + '. Fine ' + fmt(f.amt), '#ff5252');
     post(clip('📸 Phạt nguội: xe ' + f.plate + ' vượt đèn đỏ ' + f.vi + ', phạt ' + fmt(f.amt) + '. 💬 ' + c[0]),
       clip('📸 Camera fine: ' + f.plate + ' ran a red ' + f.en + ', ' + fmt(f.amt) + '. 💬 ' + c[1]), 'redcam');
@@ -248,8 +252,16 @@ export function create(ctx) {
     return false;
   }
 
+  function redAhead(i, p) {
+    const v = p.vehicle.state, l = Math.hypot(v.vx, v.vz);
+    return l < 0.5 || ctx.traffic.lightsAt(PX[i], PZ[i], 0.6, v.vx / l, v.vz / l) === 'red';
+  }
   function onRedRun(i) {
     const p = ps();
+    if (ctx.police && ctx.police.heatCap === 0) {    // first job (story.js): a word of warning, no fine
+      toast('Đèn đỏ kìa! Lần đầu nhắc thôi — sau nhiệm vụ 1 là bị phạt đấy.', 'Red light! Just a warning now — after mission 1 you get fined.', '#ffca28');
+      return;
+    }
     S.runs++; dirty = true;
     // a patrol car close by watched it: extra heat on top of the core's own
     // red-light bump (34_police.js already adds +0.9 for ANY red run; this is
@@ -261,6 +273,18 @@ export function create(ctx) {
     }
     if (isCam[i]) { queueFine(i); toast('📸 Tách! Camera đèn đỏ vừa chụp…', 'Click! The red-light camera got you…', '#ffca28'); }
     else if (!seen && !ch.on) toast('🚦 Vượt đèn đỏ! May mà không có camera…', 'Ran a red! Lucky there was no camera…', '#ffb74d');
+    // LOI #57 (GOPY D): residents film red-runners and post about it on Phây.
+    // 25 s cooldown keeps the board sane; feed.post is silent during story
+    // missions (the feed addon gates it) and rate-limits the new-post toast.
+    const fpn = Date.now();
+    if (ctx.feed && ctx.feed.post && fpn - feedPostAt > 25000) {
+      feedPostAt = fpn;
+      try {
+        ctx.feed.post('Vừa ghi hình được một pha vượt đèn đỏ giữa dòng xe — clip đang lan trên Phây, dân tình bàn tán lắm!',
+          'Caught a red-light run in traffic on camera — the clip is spreading on Phây and everyone is talking!',
+          'redrun');
+      } catch { /* rate limit */ }
+    }
     if (ch.on && ch.phase === 'run') {
       ch.n++;
       if (ch.n >= CH_GOAL) ch.phase = 'escape';
@@ -276,10 +300,13 @@ export function create(ctx) {
     // red-run detection
     if (!p.dead && !p.onFoot && p.vehicle && (p.speed || 0) > 4) {
       for (let k = 0; k < nNear; k++) {
-        const i = near[k];
-        if (cur[i] !== 2 || gt - lastRun[i] < 10) continue;
-        const dx = PX[i] - p.x, dz = PZ[i] - p.z;
-        if (dx * dx + dz * dz < RUN_R2) { lastRun[i] = gt; onRedRun(i); break; }
+        const i = near[k], dx = PX[i] - p.x, dz = PZ[i] - p.z, inside = dx * dx + dz * dz < RUN_R2;
+        // rode in on green or amber: a light that turns red behind you is no offence
+        if (!inside) { legal[i] = 0; continue; }
+        if (cur[i] !== 2) { legal[i] = 1; continue; }
+        // red for less than a second, or green along the way they are heading: let it go
+        if (!legal[i] && (ctx.traffic.time - t0[i] < 1 || !redAhead(i, p))) { legal[i] = 1; continue; }
+        if (!legal[i] && gt - lastRun[i] >= 10) { lastRun[i] = gt; onRedRun(i); break; }
       }
     }
     // pending camera fines tick in game time
@@ -305,20 +332,109 @@ export function create(ctx) {
     if (ch.on) {
       const s = Math.max(0, Math.ceil(ch.t)), mm = (s / 60) | 0, ss = s % 60;
       const tm = mm + ':' + (ss < 10 ? '0' : '') + ss;
+      // LOI #19b: no 🚦//🚓 prefix — same tofu problem as the light glyph
       return setHud(ch.phase === 'run'
-        ? '🚦 Vượt đèn đỏ ' + ch.n + '/' + CH_GOAL + ' · ' + tm
-        : '🚓 Cắt đuôi CSGT! · ' + tm, '#ff5252');
+        ? 'Vượt đèn đỏ ' + ch.n + '/' + CH_GOAL + ' · ' + tm
+        : 'Cắt đuôi CSGT! · ' + tm, '#ff5252');
     }
-    let best = -1, bd = HUD_R2;
-    for (let k = 0; k < nNear; k++) {
+    // the light itself (lamps + countdown board on the pole) tells the state now;
+    // the chip only carries the challenge progress
+    setHud('', '');
+  }
+
+  // ---- countdown boards: one box under every head of the nearest junction ----
+  const bM = new THREE.Matrix4();
+  let bAt = -1;
+  let board = null, bCv = null, bTex = null, bKey = '';
+  // left half of the picture on the +z/-z faces, right half on +x/-x: one road each
+  function boardGeo() {
+    const g = new THREE.BoxGeometry(0.54, 0.4, 0.54), uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.5 + (i < 8 ? 0.5 : 0));
+    return g;
+  }
+  function boardTick() {
+    const p = ps();
+    let best = -1, bd = BOARD_R2;
+    if (p) for (let k = 0; k < nNear; k++) {
       const i = near[k], dx = PX[i] - p.x, dz = PZ[i] - p.z, d2 = dx * dx + dz * dz;
       if (d2 < bd) { bd = d2; best = i; }
     }
-    if (best < 0 || cur[best] < 0) return setHud('', '');
-    const r = remaining(best);
-    const lab = cur[best] === 2 ? '🔴 ' : cur[best] === 1 ? '🟡 ' : '🟢 ';
-    const col = cur[best] === 2 ? '#ff5252' : cur[best] === 1 ? '#ffca28' : '#66bb6a';
-    setHud(lab + (r < 0 ? '--' : String(Math.ceil(r)).padStart(2, '0')) + (isCam[best] ? ' 📸' : ''), col);
+    if (best < 0 || cur[best] < 0) { if (board) board.visible = false; return; }
+    if (!board) {
+      bCv = document.createElement('canvas'); bCv.width = 256; bCv.height = 96;
+      bTex = new THREE.CanvasTexture(bCv); bTex.colorSpace = THREE.SRGBColorSpace;
+      board = new THREE.InstancedMesh(boardGeo(), new THREE.MeshBasicMaterial({ map: bTex }), 8);
+      board.frustumCulled = false;
+      board.name = 'light-countdown';
+      ctx.scene.add(board);
+    }
+    board.visible = true;
+    const two = ctx.traffic.lightPair(PX[best], PZ[best], 0.6);
+    if (best !== bAt) {
+      bAt = best;
+      const hs = SIG[best];
+      board.count = Math.min(8, hs.length);
+      for (let k = 0; k < board.count; k++) {
+        const gy = ctx.city && ctx.city.groundY ? ctx.city.groundY(hs[k].x, hs[k].z) || 0 : 0;
+        const ry = hs[k].ry || 0;
+        bM.makeRotationY(ry + (two.axisOf(Math.sin(ry), Math.cos(ry)) ? Math.PI / 2 : 0)); bM.setPosition(hs[k].x, 3.78 + gy   /* above the eye line of the camera */, hs[k].z);
+        board.setMatrixAt(k, bM);
+      }
+      board.instanceMatrix.needsUpdate = true;
+    }
+    const txt = two.left.map((s) => String(Math.ceil(s)).padStart(2, '0'));
+    const key = txt.join() + two.st.join();
+    if (key === bKey) return;
+    bKey = key;
+    const g = bCv.getContext('2d');
+    g.fillStyle = '#0b0c0e'; g.fillRect(0, 0, 256, 96);
+    g.font = 'bold 84px "Courier New", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let a = 0; a < 2; a++) {
+      g.fillStyle = two.st[a] === 'red' ? '#ff4a3d' : two.st[a] === 'amber' ? '#ffc21f' : '#3dff86';
+      g.fillText(txt[a], 64 + a * 128, 52);
+    }
+    bTex.needsUpdate = true;
+  }
+
+  // item 2 (LOI#7): the countdown chip must not paint over full-screen UI — title
+  // screen, pause menu (self-pauses; story dialogs set state.paused too, story.js:452)
+  // and the story intro/card (those deliberately do NOT pause). Before the fix the
+  // chip sat on top of toasts and overlays (ảnh 39).
+  function overlayShown() {
+    if (!ctx.state || !ctx.state.started) return true;   // title screen
+    if (ctx.state.paused) return true;                   // pause menu / hộp thoại
+    const st = ctx.story;
+    const ph = st && st.debug && st.debug.info ? st.debug.info().phase : null;
+    return ph === 'intro' || ph === 'card' || ph === 'talk';
+  }
+
+  // LOI #19a: the centre toast stack (#sh-toasts) is anchored at the SAME
+  // top:64px slot as this chip, and the chip lives on <body> above the #ui
+  // stacking context — while a toast/banner is up the chip painted straight
+  // over its text ("tìm biển ₫ trên bản đồ" → "tìm ▯11 trên bản đồ", R3
+  // shots ch6m28_1/ch6m26_1). While the stack has toasts, park the chip
+  // right below it; back in the 64px slot once the stack empties. (Hiding
+  // the chip instead would flicker: hint toasts fire constantly.)
+  // LOI #7 (reopen): parking only inside the 0.25s text throttle below left a
+  // systematic overlap window — a toast inserted just after a tick (the
+  // mission-end reminder lands exactly there) kept the stale top over the
+  // fresh line until the next tick, and mission-end screenshots caught that
+  // window (R23 smoke ch1m1: chip "ĐỎ 02" over "Giao bánh cho chú Bình — phố
+  // Hàng Gai", 3756px² measured 30ms after insert). Park EVERY frame, and
+  // also on a childList MutationObserver: the observer callback runs as a
+  // microtask of the insertion task, so the correction lands before any
+  // paint or screenshot can see the gap — the per-frame pass alone still
+  // leaves a one-frame window, which a loaded machine stretches.
+  let tbObs = null;
+  function parkChip() {
+    if (!hud || hud.style.display === 'none') return;   // hidden: no layout read per frame
+    const tb = document.getElementById('sh-toasts');
+    if (tb && !tbObs) {
+      tbObs = new MutationObserver(parkChip);
+      tbObs.observe(tb, { childList: true });
+    }
+    const top = (tb && tb.children.length) ? (64 + tb.offsetHeight + 8) : 64;
+    if (hud.style.top !== top + 'px') hud.style.top = top + 'px';
   }
 
   let started = false;
@@ -351,6 +467,7 @@ export function create(ctx) {
       started = true;
       setupPoles();
       hud = document.createElement('div');
+      hud.id = 'rl-chip';
       hud.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);display:none;padding:3px 10px;' +
         'font:bold 15px/1.3 system-ui,sans-serif;background:rgba(10,10,12,.72);border:2px solid #fff;border-radius:6px;' +
         'pointer-events:none;z-index:20;letter-spacing:.5px;font-variant-numeric:tabular-nums';
@@ -363,11 +480,16 @@ export function create(ctx) {
     },
     update(h) { if (ctx.state.started && !ctx.state.paused) step(h); },
     frame(dt) {
+      if (hud) parkChip();   // LOI #7 reopen: track the toast stack every frame
       hudT -= dt;
       if (hudT > 0) return;
       hudT = 0.25;
       applyQuality();
-      if (!ctx.state.started || !hud) return;
+      boardTick();
+      if (!hud) return;
+      // item 2 (LOI#7): hide the chip over title/pause/intro/card/dialog instead of
+      // leaving the last countdown painted on top of them
+      if (overlayShown()) return setHud('', '');
       hudTick();
       if (dirty) save();
     },
@@ -379,7 +501,9 @@ export function create(ctx) {
       if (lensMesh) { ctx.scene.remove(lensMesh); lensMesh.dispose(); }
       if (camGeo) { camGeo.dispose(); lensGeo.dispose(); camMat.dispose(); lensMat.dispose(); }
       camMesh = lensMesh = camGeo = lensGeo = camMat = lensMat = null;
+      if (board) { ctx.scene.remove(board); board.geometry.dispose(); board.material.dispose(); bTex.dispose(); board = bCv = bTex = null; bKey = ''; }
       if (hud) { hud.remove(); hud = null; }
+      if (tbObs) { tbObs.disconnect(); tbObs = null; }
       window.removeEventListener('beforeunload', save);
       N = 0; nNear = 0;
     },

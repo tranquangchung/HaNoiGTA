@@ -85,6 +85,7 @@ export function buildProps(THREE, city, opts = {}) {
     const mesh = new THREE.InstancedMesh(signGeo, signMats[v], list.length);
     list.forEach((p, i) => put(mesh, i, p[0], p[1], p[2], p[3]));
     mesh.instanceMatrix.needsUpdate = true;
+    mesh.userData.thin = { k: 420 };   // static: 39_trim.js batches and culls it
     group.add(noCast(mesh));
   });
 
@@ -133,6 +134,7 @@ export function buildProps(THREE, city, opts = {}) {
   const acMesh = new THREE.InstancedMesh(acGeo, acMat, acList.length);
   acList.forEach((p, i) => put(acMesh, i, p[0], p[1], p[2], p[3]));
   acMesh.instanceMatrix.needsUpdate = true;
+  acMesh.userData.thin = { k: 420 };
   group.add(noCast(acMesh));
 
   // ================= lanterns (visible by day, emissive at night) =================
@@ -162,11 +164,8 @@ export function buildProps(THREE, city, opts = {}) {
   group.add(noCast(lanMesh));
 
   // ================= street-lamp heads + additive night glow =================
-  // MP11: OSM lightsPoles are traffic-signal poles (5.4 m, drawn by 25_traffic),
-  // not street lamps -- skip this section there or 7.1 m lamp heads would float
-  // above them. OSM street lighting comes from buildStreetLamps/lamps_main.
-  const poles = (city && city.lightsPoles && city.group && city.group.name !== 'city-osm')
-    ? city.lightsPoles : [];
+  // a lamp head needs a pole under it: power poles only (dressing.js brings its own lamps)
+  const poles = ((city && city.lightsPoles) || []).filter((p) => p.wp);
   const headGeo = new THREE.BoxGeometry(0.36, 0.15, 0.36);
   const headMat = new THREE.MeshStandardMaterial({
     color: 0x8a8f96, emissive: 0xffd9a0, emissiveIntensity: 0.4, roughness: 0.4, metalness: 0.4,

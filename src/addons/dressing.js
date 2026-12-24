@@ -16,6 +16,7 @@
 // carts, stool+table clusters, tree trunks, lamp poles) get static AABB
 // colliders registered ONCE at start() in city.colliders (no per-frame cost);
 // see buildPropColliders() for the passability / crowd-route rules.
+import { createTrim, decimate } from '../world/39_trim.js';
 import { mulberry32, LAYOUT } from '../core/00_const.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -66,18 +67,9 @@ export function create(ctx) {
   const group = new THREE.Group();
   group.name = 'dressing';
   camera.layers.enable(PROP_LAYER);
-  // ...and the GTAO normal/depth pre-pass skips them too: centimetre-scale
-  // props add nothing visible to the AO but would double their draw calls
-  const gtao = ctx.post && ctx.post.gtao;
-  if (gtao && typeof gtao.render === 'function' && !gtao.__dressingWrapped) {
-    const orig = gtao.render;
-    gtao.render = function (renderer, writeBuffer, readBuffer, deltaTime, maskActive) {
-      camera.layers.disable(PROP_LAYER);
-      try { return orig.call(this, renderer, writeBuffer, readBuffer, deltaTime, maskActive); }
-      finally { camera.layers.enable(PROP_LAYER); }
-    };
-    gtao.__dressingWrapped = true;
-  }
+  // (The old GTAO pre-pass wrapper that hid props from the AO depth render is
+  // gone: 28_post.js now feeds GTAOPass the main pass's DepthTexture, so there
+  // is no second scene render to skip.)
   ctx.scene.add(group);
 
   // ===================== placement validity =====================
@@ -190,7 +182,7 @@ export function create(ctx) {
   const _ax = new THREE.Vector3(1, 0, 0), _d = new THREE.Vector3();
   function layer(name, geo, mat, o = {}) {
     const L = { name, geo, mat, radius: o.radius || 120, color: !!o.color, uv: !!o.uv, points: !!o.points,
-      cast: !!o.cast, mirror: !!o.mirror, nightOnly: !!o.nightOnly, ground: !!o.ground,
+      cast: !!o.cast, low: o.low || 0, lowR: o.lowR || 40, mirror: !!o.mirror, nightOnly: !!o.nightOnly, ground: !!o.ground, dens: o.dens || 1,
       m: [], c: [], u: [], k: [], r: [], mesh: null, n: 0, vis: 0 };
     layers.push(L);
     return L;
@@ -240,6 +232,14 @@ export function create(ctx) {
     L.C = L.color ? new Float32Array(n * 3) : null;
     L.U = L.uv ? new Float32Array(n * 4) : null;
     L.R = new Float32Array(n);
+    // how far an instance can reach out of its chunk
+    let reach = 0;
+    if (!L.points) {
+      L.geo.computeBoundingSphere();
+      const s = L.geo.boundingSphere, gr = s.radius + s.center.length();
+      for (let i = 0; i < n * 16; i += 16) reach = Math.max(reach, gr * Math.max(Math.hypot(L.m[i], L.m[i + 1], L.m[i + 2]), Math.hypot(L.m[i + 4], L.m[i + 5], L.m[i + 6]), Math.hypot(L.m[i + 8], L.m[i + 9], L.m[i + 10])));
+    }
+    L.reach = reach + CS * 0.71;
     L.start = new Int32Array(NCH + 1);
     const cnt = new Int32Array(NCH);
     for (let ii = 0; ii < n; ii++) {
@@ -288,24 +288,59 @@ export function create(ctx) {
     if (!L.mirror) L.mesh.layers.set(PROP_LAYER);
     L.mesh.visible = false;
     group.add(L.mesh);
+    // far half of the layer: same material, a low-polygon copy of the prop
+    if (L.low) {
+      const F = L.far = new THREE.InstancedMesh(decimate(L.geo, L.low), L.mat, cap);
+      F.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (L.C) { F.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); F.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+      F.count = 0; F.visible = false; F.castShadow = L.cast; F.receiveShadow = true;
+      F.boundingSphere = L.sphere; F.name = L.mesh.name + '_far';
+      F.userData.noCast = !L.cast; F.layers.mask = L.mesh.layers.mask;
+      group.add(F);
+    }
   }
+  const _near = [], _sorted = [], byNear = (a, b) => a.d - b.d, CAST_R2 = 170 * 170;
   function repack(L, px, pz, dens) {
     const rc = Math.ceil(L.radius / CS) + 1;
     const ccx = Math.floor((px - GX0) / CS), ccz = Math.floor((pz - GZ0) / CS);
     const lim = (L.radius + CS * 0.75) * (L.radius + CS * 0.75);
-    const st = L.stride, D = L.dst.array, M = L.M, R = L.R;
+    const st = L.stride, D = L.dst.array, M = L.M, R = L.R, dd = dens * L.dens;
     const DC = L.dstC ? L.dstC.array : null, DU = L.dstU ? L.dstU.array : null;
-    let n = 0;
+    const F = L.far, FD = F ? F.instanceMatrix.array : null, FC = F && DC ? F.instanceColor.array : null, r2 = L.lowR * L.lowR;
+    let n = 0, nf = 0, nq = 0;
+    // chunks in view, nearest first (hidden props are then rejected before
+    // shading). Shadow casters stay all round: they shade the picture from
+    // behind. Mirrored layers too: the water looks the other way.
     for (let cz = ccz - rc; cz <= ccz + rc; cz++) {
       if (cz < 0 || cz >= NCZ) continue;
       for (let cx = ccx - rc; cx <= ccx + rc; cx++) {
         if (cx < 0 || cx >= NCX) continue;
         const mx = GX0 + (cx + 0.5) * CS - px, mz = GZ0 + (cz + 0.5) * CS - pz;
-        if (mx * mx + mz * mz > lim) continue;
+        const d2 = mx * mx + mz * mz;
+        if (d2 > lim) continue;
         const c = cz * NCX + cx;
+        if (L.start[c] === L.start[c + 1]) continue;
+        if (!L.mirror && !(L.cast && d2 < CAST_R2) && !trim.sees(px + mx, pz + mz, L.reach)) continue;
+        const q = _near[nq] || (_near[nq] = { c: 0, d: 0 });
+        q.c = c; q.d = d2; nq++;
+      }
+    }
+    _sorted.length = nq;
+    for (let i = 0; i < nq; i++) _sorted[i] = _near[i];
+    _sorted.sort(byNear);
+    {
+      for (let k = 0; k < nq; k++) {
+        const c = _sorted[k].c;
         for (let i = L.start[c], e = L.start[c + 1]; i < e; i++) {
-          if (R[i] >= dens) continue;
+          if (R[i] >= dd) continue;
           const so = i * st, d = n * st;
+          if (F && (M[so + 12] - px) ** 2 + (M[so + 14] - pz) ** 2 > r2) {
+            const fd = nf * 16;
+            for (let q = 0; q < 16; q++) FD[fd + q] = M[so + q];
+            if (FC) { FC[nf * 3] = L.C[i * 3]; FC[nf * 3 + 1] = L.C[i * 3 + 1]; FC[nf * 3 + 2] = L.C[i * 3 + 2]; }
+            nf++;
+            continue;
+          }
           for (let q = 0; q < st; q++) D[d + q] = M[so + q];
           if (DC) { DC[n * 3] = L.C[i * 3]; DC[n * 3 + 1] = L.C[i * 3 + 1]; DC[n * 3 + 2] = L.C[i * 3 + 2]; }
           if (DU) { const u = i * 4, v = n * 4; DU[v] = L.U[u]; DU[v + 1] = L.U[u + 1]; DU[v + 2] = L.U[u + 2]; DU[v + 3] = L.U[u + 3]; }
@@ -313,7 +348,12 @@ export function create(ctx) {
         }
       }
     }
-    L.vis = n;
+    L.vis = n + nf; L.nNear = n; L.nFar = nf;
+    if (nf > 0) {
+      F.instanceMatrix.clearUpdateRanges(); F.instanceMatrix.addUpdateRange(0, nf * 16); F.instanceMatrix.needsUpdate = true;
+      if (FC) { F.instanceColor.clearUpdateRanges(); F.instanceColor.addUpdateRange(0, nf * 3); F.instanceColor.needsUpdate = true; }
+    }
+    if (F) F.count = nf;
     if (n > 0) {
       L.dst.clearUpdateRanges(); L.dst.addUpdateRange(0, n * st); L.dst.needsUpdate = true;
       if (L.dstC) { L.dstC.clearUpdateRanges(); L.dstC.addUpdateRange(0, n * 3); L.dstC.needsUpdate = true; }
@@ -603,22 +643,34 @@ export function create(ctx) {
 
   // ===================== layers =====================
   const L_cable = layer('cable', cableGeo, matCable, { radius: 150 });
-  const L_knot = layer('knot', knotGeo, matV, { radius: 130 });
-  const L_bike = layer('scooter', scooterGeo, matV, { radius: 140, color: true, ground: true });
-  const L_helm = layer('helmet', helmetGeo, matPlastic, { radius: 80, color: true });
+  const L_knot = layer('knot', knotGeo, matV, { radius: 130, low: 0.17, lowR: 34 });
+  // parked scooters are the single heaviest dressing layer (~208k tris at the
+  // perf.py probe point, 537 inst x 388): under lowfx the rank threshold drops
+  // to 0.5*0.32=0.16, keeping ~1/5 of the rows (the kerb rows at rankBase 0.2
+  // thin out first) — disclosed in BAO_CAO_Q4.md. Helmets carry their bike's
+  // rank, so both layers clear the same threshold together — a helmet never
+  // outlives its bike.
+  const BIKE_DENS = ctx.lowfx ? 0.32 : 1;
+  const L_bike = layer('scooter', scooterGeo, matV, { radius: 140, color: true, ground: true, dens: BIKE_DENS, low: 0.19, lowR: 36 });
+  const L_helm = layer('helmet', helmetGeo, matPlastic, { radius: 80, color: true, dens: BIKE_DENS });
   const L_stool = layer('stool', stoolGeo, matPlastic, { radius: 100, color: true, ground: true });
   const L_table = layer('table', tableGeo, matPlastic, { radius: 100, color: true, ground: true });
-  const L_qg = layer('quanggánh', qgGeo, matV, { radius: 110, ground: true });
+  const L_qg = layer('quanggánh', qgGeo, matV, { radius: 110, ground: true, low: 0.1, lowR: 36 });
   const L_cart = layer('cart', cartGeo, matV, { radius: 130, color: true, ground: true });
-  const L_plant = layer('plant', plantGeo, matV, { radius: 90, color: true, ground: true });
-  const L_ac = layer('ac', acGeo, matV, { radius: 120 });
-  const L_laundry = layer('laundry', laundryGeo, matV, { radius: 110, color: true });
+  const L_plant = layer('plant', plantGeo, matV, { radius: 90, color: true, ground: true, low: 0.1, lowR: 36 });
+  const L_ac = layer('ac', acGeo, matV, { radius: 120, dens: ctx.lowfx ? 0.5 : 1, low: 0.16, lowR: 40 });
+  const L_laundry = layer('laundry', laundryGeo, matV, { radius: 110, color: true, low: 0.14, lowR: 40 });
   const L_shut = layer('shutter', shutterGeo, matShutter, { radius: 120, color: true });
   const L_sign = layer('sign', signGeo, matSign, { radius: 180, uv: true });
-  const L_tree = layer('tree', treeGeo, matV, { radius: 330, color: true, cast: true, ground: true });
+  const L_tree = layer('tree', treeGeo, matV, { radius: 330, color: true, cast: true, ground: true, low: 0.95, lowR: 75 });
   const L_lamp = layer('lamp', lampPoleGeo, matV, { radius: 330, ground: true });
   const L_head = layer('lamphead', lampHeadGeo, matLampHead, { radius: 330 });
   const L_glow = layer('glow', new THREE.BufferGeometry(), matGlow, { radius: 480, mirror: true, points: true, nightOnly: true });
+  // the light each lamp throws on the ground: without it the streets were black
+  const poolGeo = new THREE.PlaneGeometry(13, 13); poolGeo.rotateX(-Math.PI / 2);
+  const matPool = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffa548, transparent: true, opacity: 0.42,
+    depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const L_pool = layer('lamppool', poolGeo, matPool, { radius: 230, nightOnly: true });
   const LI = (L) => layers.indexOf(L);
   function logG(L, x, z, r) { groundLog.push(LI(L), x, z, r); occAdd(x, z, r); }
 
@@ -659,15 +711,12 @@ export function create(ctx) {
     0x1e1f22, 0xe8e6e0, 0x9b1d22, 0x2c4f8a, 0xa9adb2, 0x7a2238, 0xe0c9a8];
   const HELM_COLS = [0xf2f2ee, 0xd02a2a, 0xf0c020, 0xf28ab8, 0x2a5ab8, 0x1a1a1a, 0x7ad0e0, 0x8a5a2a];
   // existing low-poly parked bikes from 20_city.js: upgrade them to the detailed
-  // model (same transforms + colours) and hide the old mesh
-  let upgradedBikes = 0, bikeMeshFound = false;
+  // model (same transforms + colours) and hide the old mesh(es). LI.motor may be
+  // cell-split into LI.motor#cx,cz (perf), so match by name prefix, not one mesh.
+  let upgradedBikes = 0;
   city.group.traverse((o) => {
-    if (!o.isInstancedMesh || bikeMeshFound || !o.instanceColor || o.count < 50) return;
-    o.geometry.computeBoundingBox();
-    const bb = o.geometry.boundingBox;
-    const sx = bb.max.x - bb.min.x, sy = bb.max.y - bb.min.y, sz = bb.max.z - bb.min.z;
-    if (Math.abs(sx - 0.66) > 0.03 || Math.abs(sy - 1.09) > 0.05 || Math.abs(sz - 1.5) > 0.05) return;
-    bikeMeshFound = true;
+    if (!o.isInstancedMesh || !o.instanceColor) return;
+    if (o.name !== 'LI.motor' && !o.name.startsWith('LI.motor#')) return;
     for (let i = 0; i < o.count; i++) {
       o.getMatrixAt(i, _m); _m.decompose(_p, _q, _s);
       o.getColorAt(i, _c);
@@ -683,12 +732,21 @@ export function create(ctx) {
     }
     o.visible = false;
   });
-  function addHelmet(x, z, ry) {
+  // rank ties the helmet's survival to its bike's (same threshold -> they appear
+  // and disappear together, no floating helmets when a layer thins)
+  function addHelmet(x, z, ry, rank) {
     const onSeat = r01() < 0.7;
     const lx = onSeat ? 0 : (r01() < 0.5 ? -0.29 : 0.29), ly = onSeat ? 1.08 : 1.3, lz = onSeat ? -0.3 + (r01() - 0.5) * 0.2 : 0.5;
     const c = Math.cos(ry), s = Math.sin(ry);
-    addT(L_helm, x + lx * c + lz * s, ly, z - lx * s + lz * c, ry + r01() * TAU, 1, 1, 1, pick(HELM_COLS), null,
-      onSeat ? (r01() - 0.5) * 0.4 : 0.5, 0);
+    // draw order matches the pre-tie build exactly (ry, colour, tilt, then the
+    // rank draw pushM used to make) so the rng stream — and every later
+    // placement in the world — is byte-identical; the drawn value is used only
+    // when no rank is given
+    const ry2 = ry + r01() * TAU;
+    const col = pick(HELM_COLS);
+    const rx = onSeat ? (r01() - 0.5) * 0.4 : 0.5;
+    const hr = rng();
+    addT(L_helm, x + lx * c + lz * s, ly, z - lx * s + lz * c, ry2, 1, 1, 1, col, rank == null ? hr : rank, rx, 0);
   }
   // a row of parked bikes from (x0,z0) along the unit direction (dx,dz); bikes side by side
   // perpendicular=false -> bike axis along the row (parallel parking at the kerb)
@@ -701,7 +759,7 @@ export function create(ctx) {
     solid.push(['bike', x, z, 0.30, 0.80, ry, 1.1]);
     addT(L_bike, x, 0.03, z, ry, 1, 1, 1, col, rank, 0, (r01() - 0.5) * 0.06);
     logG(L_bike, x + ex, z + ez, 0.36); logG(L_bike, x - ex, z - ez, 0.36);
-    if (r01() < 0.32) addHelmet(x, z, ry);
+    if (r01() < 0.32) addHelmet(x, z, ry, rank);
     return true;
   }
   // a row of bikes standing side by side along (dx,dz), each perpendicular to the row
@@ -925,18 +983,23 @@ export function create(ctx) {
   // ===================== boulevards: trees + sodium lamps =====================
   const TREE_TINT = [0xffffff, 0xe8f0d8, 0xd8e8c8, 0xf0f4e0, 0xc8dcb8];
   function addTree(x, z, s) {
+    if (onBridge(x, z)) return;
     addT(L_tree, x, 0.02, z, r01() * TAU, s * (0.9 + r01() * 0.2), s * (0.9 + r01() * 0.25), s * (0.9 + r01() * 0.2),
       pick(TREE_TINT), r01());
     logG(L_tree, x, z, 0.35);
     solid.push(['tree', x, z, 0.3, 0.3, 0, 3.0]);
     occAdd(x, z, 2.2 * s);   // canopy footprint keeps trees apart
   }
+  // the ramps of Long Biên bridge: what stands on the ground there sticks out of the deck
+  const onBridge = (x, z) => x > 895 && x < 1425 && Math.abs(z - LAYOUT.longBien.z) < 9.5;
   function addLamp(x, z, dirX, dirZ, rank) {
+    if (onBridge(x, z)) return;
     const ry = Math.atan2(dirX, dirZ);
     addT(L_lamp, x, 0.02, z, ry, 1, 1, 1, null, rank);
     const hx = x + dirX * (ARM - 0.15), hz = z + dirZ * (ARM - 0.15);
     addT(L_head, hx, LAMP_H - 0.12, hz, ry, 1, 1, 1, null, rank);
     addPt(L_glow, hx, LAMP_H - 0.35, hz, rank);
+    addT(L_pool, hx, 0.09, hz, 0, 1, 1, 1, null, rank);
     logG(L_lamp, x, z, 0.3);
     solid.push(['lamp', x, z, 0.16, 0.16, 0, LAMP_H]);
   }
@@ -977,25 +1040,6 @@ export function create(ctx) {
         if (ring && flyover(x, z)) continue;
         if (!okGround(x, z, 0.3, 0.25)) continue;
         addLamp(x, z, -nx * side, -nz * side, r01() * 0.4);
-      }
-    }
-  }
-  // LF10: Phố Cao Thắng (OSM roads[8223], cls4 hw 2.75, len 124 m) — its graph edge is
-  // skipped by the route loop above (lane kind / elevated), so both sidewalks stay bare;
-  // plant the kerb tree row here instead. +0 draws (same instanced tree pool).
-  {
-    const CT = [[-101.5, -1131.5], [-195.5, -1071.5], [-201.5, -1060.5]];
-    for (let s = 0; s < CT.length - 1; s++) {
-      const [ax, az] = CT[s], [bx, bz] = CT[s + 1];
-      const len = Math.hypot(bx - ax, bz - az);
-      const ux = (bx - ax) / len, uz = (bz - az) / len, nx = -uz, nz = ux;
-      for (const side of [-1, 1]) {
-        for (let t = 9 + r01() * 4; t < len - 8; t += 12 + r01() * 4) {
-          const x = ax + ux * t + nx * side * 4.5, z = az + uz * t + nz * side * 4.5;
-          if (!okGround(x, z, 0.6, 0.6)) continue;
-          if (hitsCollider(x, z, 2.4, 9)) continue;    // canopy clear of walls
-          addTree(x, z, 0.72 + r01() * 0.60);
-        }
       }
     }
   }
@@ -1145,6 +1189,7 @@ export function create(ctx) {
     }
     for (const b of propBoxes) {
       const it = cols.add([b.minx, 0, b.minz], [b.maxx, b.h, b.maxz]);
+      if (it && b.h < 1.7) it.soft = true;          // a stuck bike may squeeze past (32_vehicles.js)
       it.prop = b.kind;
       pcStats[b.kind]++; pcStats.boxes++;
     }
@@ -1161,8 +1206,10 @@ export function create(ctx) {
     if (ctx.lowfx) d = Math.min(d, 0.5);
     return d;
   }
+  const trim = ctx.trim = createTrim(ctx);   // distance trimming for the whole scene, driven from frame()
   let lastCX = -1e9, lastCZ = -1e9, lastDens = -1, enabled = true, dens = densityNow();
   let lastNight = -1;
+  trim.onView(() => refresh(true));
   function refresh(force) {
     const px = camera.position.x, pz = camera.position.z;
     const cx = Math.floor(px / (CS / 2)), cz = Math.floor(pz / (CS / 2));   // half-chunk hysteresis-free step
@@ -1173,14 +1220,18 @@ export function create(ctx) {
   }
   function applyVis() {
     const nk = ctx.night || 0;
-    for (const L of layers) L.mesh.visible = enabled && L.vis > 0 && (!L.nightOnly || nk > 0.03);
+    for (const L of layers) {
+      L.mesh.visible = enabled && L.nNear > 0 && (!L.nightOnly || nk > 0.03);
+      if (L.far) L.far.visible = enabled && L.nFar > 0;
+    }
   }
 
   return {
     id: 'dressing',
     help: [],
     start() { buildPropColliders(); refresh(true); },
-    frame() {
+    frame(dt) {
+      trim.frame(dt);
       dens = densityNow();   // two compares; a preset change applies on the next frame
       refresh(false);
       const nk = ctx.night || 0;
@@ -1205,7 +1256,7 @@ export function create(ctx) {
       for (const L of layers) o[L.name] = [L.total, L.vis];
       return o;
     },
-    drawLayers() { return layers.filter((L) => L.mesh.visible).length; },
+    drawLayers() { return layers.filter((L) => L.vis > 0 && (L.mesh.visible || (L.far && L.far.visible))).length; },
     groundPoints() {
       const out = [];
       for (let i = 0; i < groundLog.length; i += 4)
@@ -1213,5 +1264,10 @@ export function create(ctx) {
       return out;
     },
     roadDist,
+    nearScooter(x, z, r) {
+      const M = L_bike.M;
+      for (let i = 0; i < M.length; i += 16) if ((M[i + 12] - x) ** 2 + (M[i + 14] - z) ** 2 < r * r) return true;
+      return false;
+    },
   };
 }

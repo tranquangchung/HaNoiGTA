@@ -71,20 +71,6 @@ function normAABB(a) {
   return null;
 }
 
-// Nearest point of a footprint ring to (x,z): { x, z, inside }.
-function ringNearest(ring, x, z) {
-  let bx = x, bz = z, bd = Infinity, inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const ax = ring[j][0], az = ring[j][1], ex = ring[i][0] - ax, ez = ring[i][1] - az;
-    const L2 = ex * ex + ez * ez;
-    const t = L2 > 0 ? clamp(((x - ax) * ex + (z - az) * ez) / L2, 0, 1) : 0;
-    const px = ax + ex * t, pz = az + ez * t, d2 = (x - px) * (x - px) + (z - pz) * (z - pz);
-    if (d2 < bd) { bd = d2; bx = px; bz = pz; }
-    if ((ring[i][1] > z) !== (az > z) && x < (ax - ring[i][0]) * (z - ring[i][1]) / (az - ring[i][1]) + ring[i][0]) inside = !inside;
-  }
-  return { x: bx, z: bz, inside };
-}
-
 // Circle-vs-AABB pushout + bounce for a state {x,z,vx,vz}. Returns impact speed.
 // Optional `out` ({kind,x,z,speed}) is filled with the WORST hit so the caller
 // can classify wall (tall box, top >= 1.7 m) vs prop (pole/railing/kerb) and
@@ -99,29 +85,22 @@ export function collideCircle(st, radius, out) {
   // y (undefined) always block — back-compat for {x0..}/{minX..} shapes.
   const ey0 = st.y || 0, ey1 = ey0 + 1.7;
   let hit = 0;
-  let touch = 0;   // F4-W1: depth of a RESTING contact (pushed out, vn >= 0)
-  // the carriageway is always passable: a building box must never block a road
-  const roads = _world.roads;
-  const onRoad = boxes.length > 0 && !!(roads && roads.onRoad && roads.onRoad(st.x, st.z));
+  if (st.squeeze > 0) st.inSoft = false;
   for (let i = 0; i < boxes.length; i++) {
     const b = normAABB(boxes[i]);
     if (!b) continue;
-    if (onRoad && b.x1 - b.x0 < 1000 && b.z1 - b.z0 < 1000) continue; // (map-edge walls stay solid)
     if (b.y0 !== undefined && b.y1 !== undefined &&
         (b.y1 < ey0 + 0.05 || b.y0 > ey1)) continue;
-    const poly = boxes[i].poly, near = poly ? ringNearest(poly, st.x, st.z) : null;
-    const cx = near ? near.x : clamp(st.x, b.x0, b.x1), cz = near ? near.z : clamp(st.z, b.z0, b.z1);
+    const cx = clamp(st.x, b.x0, b.x1), cz = clamp(st.z, b.z0, b.z1);
     let dx = st.x - cx, dz = st.z - cz;
     const d2 = dx * dx + dz * dz;
-    if (near && near.inside) {
-      if (d2 > 9) continue;          // deep inside a footprint: let the player walk out
-    } else if (d2 >= radius * radius) continue;
+    if (d2 >= radius * radius) continue;
+    // stuck among parked bikes and crates: they give way until the bike is clear
+    if (st.squeeze > 0 && boxes[i].soft) { st.inSoft = true; continue; }
     let d = Math.sqrt(d2), nx, nz;
-    if (near && near.inside && d >= 1e-4) { nx = -dx / d; nz = -dz / d; d = -d; }
-    else if (d < 1e-4) { // centre inside the box: push along smallest penetration
+    if (d < 1e-4) { // centre inside the box: push along smallest penetration
       const pl = st.x - b.x0, pr = b.x1 - st.x, pb = st.z - b.z0, pf = b.z1 - st.z;
       const m = Math.min(pl, pr, pb, pf);
-      if (m > 3 && b.x1 - b.x0 < 1000 && b.z1 - b.z0 < 1000) continue; // deep inside: no teleport pop
       nx = m === pl ? -1 : m === pr ? 1 : 0;
       nz = m === pb ? -1 : m === pf ? 1 : 0;
       d = 0;
@@ -130,29 +109,15 @@ export function collideCircle(st, radius, out) {
     st.z += nz * (radius - d);
     const vn = st.vx * nx + st.vz * nz;
     if (vn < 0) {
-      // a real crash bounces and loses speed; light contact only slides along
-      const crash = vn < -1.5, rest = crash ? 1.35 : 1, keep = crash ? 0.82 : 1;
-      st.vx = (st.vx - nx * vn * rest) * keep;
-      st.vz = (st.vz - nz * vn * rest) * keep;
+      st.vx -= nx * vn * 1.35; // restitution 0.35
+      st.vz -= nz * vn * 1.35;
+      st.vx *= 0.82; st.vz *= 0.82; // speed loss on crash
       const imp = -vn;
       if (imp > hit) {
         hit = imp;
         if (out) {
-          out.kind = (b.y1 === undefined || b.y1 >= 1.7) ? 'wall' : 'prop';
-          out.x = st.x; out.z = st.z; out.speed = imp; out.nx = nx; out.nz = nz;
-        }
-      }
-    } else {
-      // F4-W1: resting contact - the box already pushed the rider out, so nothing is
-      // moving INTO it (vn >= 0) and no impact is recorded. Deepest one wins; speed = 0
-      // keeps every consequence path inert (applyImpact returns at speed <= 1.0).
-      const pen = radius - d;
-      if (pen > touch) {
-        touch = pen;
-        if (out) {
-          out.kind = (b.y1 === undefined || b.y1 >= 1.7) ? 'wall' : 'prop';
-          out.x = st.x; out.z = st.z; out.speed = 0; out.nx = nx; out.nz = nz;
-          out.touch = pen;
+          out.kind = !boxes[i].soft && (b.y1 === undefined || b.y1 >= 1.7) ? 'wall' : 'prop';
+          out.x = st.x; out.z = st.z; out.speed = imp;
         }
       }
     }
@@ -244,6 +209,7 @@ function buildVehicle(type, opts) {
     else if (th < 0) vl += tun.a * 0.5 * th * dt;
     if (br > 0) {
       if (vl > 0.4) vl -= tun.a * 2.4 * br * dt;
+      else if (cmd.hold) vl = vl > 0 ? 0 : Math.min(0, vl + tun.a * 2.4 * br * dt);   // Space only stops the bike
       else vl -= tun.a * 0.45 * br * dt;           // slow reverse
     }
     vl -= vl * 0.18 * dt;                          // rolling drag
@@ -251,27 +217,9 @@ function buildVehicle(type, opts) {
 
     // speed-sensitive steering
     const sf = clamp(Math.abs(vl) / 5, 0, 1) * (1 - 0.32 * clamp(Math.abs(vl) / tun.v, 0, 1));
-    // nose against a wall: the bars can still be turned, and it swings along the wall
-    const wall = st._hit && st._hit.kind === 'wall' && Math.abs(vl) < 4 ? st._hit : null;
-    if (wall) st._sfwF = 0.15; else st._sfwF = Math.max(0, (st._sfwF || 0) - dt);
-    const sfw = (st._sfwF > 0 || (wall && Math.abs(sr) > 0.1)) ? Math.max(sf, 0.4) : sf;
-    if (wall && th > 0) {
-      const hx = Math.sin(st.heading), hz = Math.cos(st.heading);
-      const side = hz * wall.nx - hx * wall.nz;       // which way the wall runs
-      if (Math.abs(vl) < 1.5) {
-        // C1b (DP 17:22Z): low-speed wall crawl -> drop |side| dead-zone gate; swing
-        // direction = sign(vt), stable per-wall-face hash when |vt| ~ 0 (F4 43e: a
-        // position hash flips every 0.5 m cell -> heading wobble instead of escape).
-        let dir = vt > 0.05 ? 1 : vt < -0.05 ? -1 : 0;
-        if (dir === 0) dir = ((((Math.round(wall.nx * 1e3) * 73856093) ^ (Math.round(wall.nz * 1e3) * 19349663)) >>> 0) % 2) ? 1 : -1;
-        st.heading += dir * (hx * wall.nx + hz * wall.nz < 0 ? 1.6 : 0) * dt;
-      } else if (Math.abs(side) > 0.35) {
-        st.heading += (side > 0 ? 1 : -1) * (hx * wall.nx + hz * wall.nz < 0 ? 1.6 : 0) * dt;
-      }
-    }
     const drifting = br > 0.1 && Math.abs(sr) > 0.25 && Math.abs(vl) > 4;
     const steerK = tun.tr * (drifting ? 1.55 : 1);
-    st.heading += sr * steerK * sfw * dt * (vl < -0.3 ? -1 : 1);
+    st.heading += sr * steerK * sf * dt * (vl < -0.3 ? -1 : 1);
 
     // lateral grip: normal high, drifting low -> slide (drift feel)
     const gripK = drifting ? 1.3 : (type === 'cyclo' ? 8 : 6.5);
@@ -297,48 +245,16 @@ function buildVehicle(type, opts) {
     }
 
     // collisions vs city colliders (surface worst hit for consequence wiring)
-    const hitInfo = { kind: 'wall', speed: 0, x: st.x, z: st.z };
+    // Q4 item 7: per-vehicle scratch — collideCircle fills hitInfo as an out
+    // param and st._hit is consumed + nulled the same frame (30_player.js ride
+    // branch), so a fresh literal every update was pure garbage. kind is never
+    // rewritten; a stale _hit (unconsumed) now sees speed 0 from a later
+    // brush-free update, which applyImpact's speed<=1.0 guard ignores.
+    if (!st._hitInfo) st._hitInfo = { kind: 'wall', speed: 0, x: 0, z: 0 };
+    const hitInfo = st._hitInfo;
+    hitInfo.speed = 0; hitInfo.x = st.x; hitInfo.z = st.z;
     const impact = collideCircle(st, def.r, hitInfo);
     st._hit = impact > 0 ? hitInfo : null;
-    // F4-W1 (wedge m272-487): a resting contact leaves impact == 0, so st._hit stays
-    // null and the wall-crawl in the steering block above never arms - the rider holds
-    // full throttle into the corner and creeps at 0.2-0.4 m/s (the probe's KET window).
-    // That block cannot see this contact: st._hit is consumed and nulled by
-    // 30_player.js at the end of the frame, and this frame's collision runs after it.
-    // So escape from here, where the contact is fresh. st.heading is re-read at the top
-    // of the next update(), which lands the swing in motion. Position and velocity are
-    // untouched and the return value is unchanged, so the on-foot path, applyImpact()
-    // and onCrash() all keep exactly the inputs they have today.
-    if (th > 0 && (impact > 0 || hitInfo.touch > 0) && st.speed < 1.5) {
-      // F4-W2: 0.35 s of continuous slow contact with the throttle held is a wedge,
-      // not driving (30_player.js:1079 corner-pinball). Normal riding never gets here.
-      const gt = st._grindT = (st._grindT || 0) + dt;
-      if (gt > 0.35 && !(st._back > 0)) {
-        const wx = Math.sin(st.heading), wz = Math.cos(st.heading);
-        if (wx * hitInfo.nx + wz * hitInfo.nz < 0) {   // nose points into the box
-          let dir = vt > 0.05 ? 1 : vt < -0.05 ? -1 : 0;
-          if (dir === 0) dir = ((((Math.round(hitInfo.nx * 1e3) * 73856093) ^ (Math.round(hitInfo.nz * 1e3) * 19349663)) >>> 0) % 2) ? 1 : -1;
-          st.heading += dir * 1.6 * dt;
-        }
-        st._sfwF = 0.15;   // bars stay effective at creeping speed (same latch as above)
-        if (gt > 1.2) {
-          // corner pin: sliding along this face does not free it, so back off along -n
-          // for 0.35 s and retry - the nose has swung meanwhile, so the next approach
-          // meets the wall on a different face.
-          st.vx = -hitInfo.nx * 1.6; st.vz = -hitInfo.nz * 1.6;
-          st._grindT = 0; st._back = 0.35;
-        } else {
-          // slide ALONG the wall face: the tangent is perpendicular to n, so the next
-          // frame's vn stays ~0 and the push-out cannot eat it. 1.1 m/s clears both
-          // probe thresholds (spd >= 0.5, movedW >= 2 m per 5 s window).
-          const tx = -hitInfo.nz, tz = hitInfo.nx;
-          const sg = (st.vx * tx + st.vz * tz) >= 0 ? 1 : -1;
-          st.vx = tx * sg * 1.1; st.vz = tz * sg * 1.1;
-        }
-      }
-    } else {
-      st._grindT = 0; st._back = 0;
-    }
     if (impact > 6 && opts.onCrash) opts.onCrash(impact);
 
     // knockables (stools / fruit carts)
@@ -349,9 +265,7 @@ function buildVehicle(type, opts) {
     const bobA = Math.min(st.speed / 7, 1) * 0.02 + (th > 0 ? 0.004 : 0);
     // deck-follow (bridge fix): ride the surface under the wheels — 0 outside
     // the bridge corridors (city.groundY), so behaviour is unchanged elsewhere
-    // DR13: y-gate passes prev-frame wheel height st.y - passing UNDER a
-    // grade-crossing deck no longer snaps the vehicle up onto it
-    const gy = (_world && typeof _world.groundY === 'function') ? _world.groundY(st.x, st.z, st.y) : 0;
+    const gy = (_world && typeof _world.groundY === 'function') ? _world.groundY(st.x, st.z) : 0;
     st.y = gy + Math.abs(Math.sin(st.bobT * 3.1)) * bobA;
     const leanT = -sr * clamp(st.speed / tun.v, 0, 1) * (type === 'bus' ? 0.12 : 0.34);
     st.lean = damp(st.lean, leanT, 6, dt);
@@ -434,33 +348,46 @@ export function setKnockables(k) { _knock = k; }
 export function liveVehicles() { return _live.slice(); }
 
 // ---- shared impact consequences -------------------------------------------
-// kind: 'ped' | 'vehicle' | 'wall' | 'prop'. ctx = GH (state/police/audio).
+// kind: 'ped' | 'vehicle' | 'wall' | 'prop' | 'train'. ctx = GH (state/police/audio).
 // ps = the PLAYER state (carries health). Throttled so one crash is not
 // triple-counted when several systems report the same hit in one frame.
+// fault: 'npc' | 'player' (LOI #53) — who caused the hit. Only the traffic-
+// stream site in 25_traffic.js ever sets 'npc' (an NPC closing on the player
+// faster than the player closes back); every other writer leaves info.fault
+// unset ⇒ 'player'. Recorded on state.impact for law missions to consume
+// (ch10 m47 excuses NPC-fault hits); camera/health/heat ignore it.
 export function applyImpact(ctx, ps, info) {
   if (!ctx || !info) return;
   const speed = info.speed || 0;
   if (speed <= 1.0) return;                 // brushing contact: no consequence
   const kind = info.kind || 'wall';
+  const fault = info.fault === 'npc' ? 'npc' : 'player';
   const st = ctx.state;
   const now = (st && typeof st.t === 'number') ? st.t : 0;
   if (st && now - (st._lastImpactT === undefined ? -9 : st._lastImpactT) < 0.12) return;
   if (st) st._lastImpactT = now;
   // camera-shake CONTRACT — the camera module consumes this; we never shake here
-  if (st) st.impact = { t: now, speed, x: info.x, z: info.z, kind };
+  if (st) st.impact = { t: now, speed, x: info.x, z: info.z, kind, fault };
   // train = instant death (user 2026-12-09: "tàu đâm không chết" — trains used
   // to have NO player collision; 25_traffic.js now reports kind:'train')
   // health loss on heavy impacts (player is the crasher; peds are the victims)
   if (ps && kind === 'train') {
-    ps.health = 0;
+    ps.health = 0; ps.hurtBy = 'train';
   } else if (ps && speed > 5 && kind !== 'ped') {
     let f = clamp((speed - 5) * 1.7, 0, 38);
     if (ps.helmet) f *= 0.6;              // shop item: helmet absorbs 40%
+    if (fault === 'npc') f *= 0.4;        // they ran into you
+    else if (kind === 'prop') f *= 0.4;   // crates, stools, parked bikes: a scrape, not a wall
+    ps.hurtBy = kind;
+    if (f >= 2 && ctx.hud && ctx.hud.toast) {   // say why the bar went down
+      const n = Math.round(f);
+      ctx.hud.toast((fault === 'npc' ? 'Bị xe khác tông' : kind === 'vehicle' ? 'Tông vào xe khác' : 'Đâm vào vật cản') + ': −' + n + ' máu', (fault === 'npc' ? 'Another vehicle hit you' : kind === 'vehicle' ? 'You hit a vehicle' : 'You hit something') + ': −' + n + ' HP', '#ff8a7a', { corner: true });
+    }
     ps.health = clamp((ps.health === undefined ? 100 : ps.health) - f, 0, 100);
   }
   // police heat rises on fast / reckless collisions (running someone over = worst)
   if (ctx.police && typeof ctx.police.addHeat === 'function' && speed > 5) {
-    ctx.police.addHeat(clamp((speed - 5) * (kind === 'ped' ? 0.12 : 0.05), 0.02, 0.7));
+    ctx.police.addHeat(clamp((speed - 5) * (kind === 'ped' ? 0.12 : 0.05), 0.02, 0.7), { ped: kind === 'ped' });
   }
   // crash sound (impact sounds only)
   if (ctx.audio && typeof ctx.audio.impact === 'function' && speed > 2) {
@@ -472,11 +399,15 @@ export function applyImpact(ctx, ps, info) {
 // vehicles in _live (spawned cars/bikes). Circle-vs-circle pushout + bounce.
 // Returns the worst impact {kind:'vehicle',speed,x,z} or null. The traffic
 // stream (lightweight records) is handled separately in 25_traffic.js.
+// Q4 item 7: single shared return record — the one caller (30_player.js ride
+// branch) consumes it synchronously via applyImpact, which copies the fields
+// into state.impact; nothing retains the object across frames.
+const _worst = { kind: 'vehicle', speed: 0, x: 0, z: 0 };
 export function collideVehicleBodies(st, radius) {
   let worst = null;
   for (let i = 0; i < _live.length; i++) {
     const vs = _live[i].state;
-    if (vs === st || vs.occupied || (_live[i].group && !_live[i].group.visible)) continue;        // skip self + the ridden vehicle
+    if (vs === st || vs.occupied) continue;        // skip self + the ridden vehicle
     const rr = radius + (_live[i].dims ? _live[i].dims.r : 0.6);
     const dx = st.x - vs.x, dz = st.z - vs.z;
     const d2 = dx * dx + dz * dz;
@@ -489,12 +420,16 @@ export function collideVehicleBodies(st, radius) {
     if (vn < 0) {
       st.vx -= nx * vn * 1.4; st.vz -= nz * vn * 1.4;  // restitution ~0.4
       st.vx *= 0.7; st.vz *= 0.7;                      // crash speed loss
-      vs.vx = (vs.vx || 0) + nx * vn * 0.5;            // shove the other body too
-      vs.vz = (vs.vz || 0) + nz * vn * 0.5;
-      vs.speed = Math.hypot(vs.vx, vs.vz);
+      // No shove to `vs`: every body here is unridden (occupied ones are skipped
+      // above) and an unridden body is never stepped — only the ridden vehicle is
+      // integrated (30_player.js:882). Writing vx/vz/speed therefore moved nothing
+      // and only stored latent momentum that fired the moment the player mounted
+      // that vehicle later (ghost launch). Same rule as detachVehicle()/teleport.
     }
-    if (!worst || rel > worst.speed)
-      worst = { kind: 'vehicle', speed: Math.max(rel, 1.2), x: st.x, z: st.z };
+    if (!worst || rel > worst.speed) {
+      _worst.speed = Math.max(rel, 1.2); _worst.x = st.x; _worst.z = st.z;
+      worst = _worst;
+    }
   }
   return worst;
 }
@@ -606,15 +541,37 @@ export function createKnockables(THREE, city, opts) {
   const items = [];
   const FRUIT = [0xff8c42, 0xd23c3c, 0x8aff6a, 0xffd166, 0xc77dff, 0x38e1ff];
 
-  function cloneMats(root) {
-    const mats = [];
-    root.traverse((o) => {
-      if (o.isMesh && mats.indexOf(o.material) < 0) {
-        o.material = o.material.clone();
-        mats.push(o.material);
+  // perf/drawcalls: a stool was 5 meshes and a cart 11, each its own draw even
+  // when a few pixels tall. Bake every prop into ONE vertex-coloured mesh; the
+  // material stays per item because the topple fade animates its opacity.
+  function fuse(root) {
+    root.updateMatrixWorld(true);
+    const inv = new _T.Matrix4().copy(root.matrixWorld).invert();
+    const pos = [], nor = [], col = [], idx = [];
+    const v = new _T.Vector3(), mx = new _T.Matrix4(), nm = new _T.Matrix3();
+    let shadow = false;
+    for (const o of root.children.slice()) {
+      const g = o.geometry, P = g.attributes.position, N = g.attributes.normal;
+      const base = pos.length / 3, c = o.material.color;
+      mx.multiplyMatrices(inv, o.matrixWorld); nm.getNormalMatrix(mx);
+      for (let i = 0; i < P.count; i++) {
+        v.fromBufferAttribute(P, i).applyMatrix4(mx); pos.push(v.x, v.y, v.z);
+        v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
+        col.push(c.r, c.g, c.b);
       }
-    });
-    return mats;
+      for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i));
+      shadow = shadow || o.castShadow;
+      root.remove(o); g.dispose();
+    }
+    const geo = new _T.BufferGeometry();
+    geo.setAttribute('position', new _T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new _T.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('color', new _T.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    const mesh = new _T.Mesh(geo, new _T.MeshLambertMaterial({ vertexColors: true }));
+    mesh.castShadow = shadow;
+    root.add(mesh);
+    return [mesh.material];
   }
   function setOpacity(it, v) {
     for (const m of it.mats) {
@@ -634,7 +591,7 @@ export function createKnockables(THREE, city, opts) {
     g.position.set(x, 0, z);
     g.rotation.y = (i * 2.399) % (Math.PI * 2);
     group.add(g);
-    items.push({ x, z, r: 0.22, kind: 'stool', group: g, mats: cloneMats(g),
+    items.push({ x, z, r: 0.22, kind: 'stool', group: g, mats: fuse(g),
       state: 'up', t: 0, vx: 0, vz: 0, ax: 0, ay: 0, az: 1, av: 0, ang: 0, wait: 0 });
   }
   function addCart(x, z, i) {
@@ -659,7 +616,7 @@ export function createKnockables(THREE, city, opts) {
     g.position.set(x, 0, z);
     g.rotation.y = (i * 1.618) % (Math.PI * 2);
     group.add(g);
-    items.push({ x, z, r: 0.75, kind: 'cart', group: g, mats: cloneMats(g),
+    items.push({ x, z, r: 0.75, kind: 'cart', group: g, mats: fuse(g),
       state: 'up', t: 0, vx: 0, vz: 0, ax: 0, ay: 0, az: 1, av: 0, ang: 0, wait: 0 });
   }
 
@@ -689,8 +646,11 @@ export function createKnockables(THREE, city, opts) {
         if (dx * dx + dz * dz < rr * rr) topple(it, -dx, -dz, impact);
       }
     },
-    update(dt) {
+    update(dt, px, pz) {
       for (const it of items) {
+        // a 0.3 m stool is sub-pixel past ~100 m: skip its draws entirely
+        if (px !== undefined && it.state === 'up')
+          it.group.visible = (it.x - px) * (it.x - px) + (it.z - pz) * (it.z - pz) < 110 * 110;
         if (it.state === 'fall') {
           it.t += dt;
           it.group.position.x += it.vx * dt;

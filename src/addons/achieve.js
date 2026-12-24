@@ -27,7 +27,7 @@ const DEFS = [
   ['busted', '🚓', 'Mời anh về phường', 'Down to the station', 'Bị cảnh sát tóm một lần', 'Get busted once', 'busted', 1],
   ['died', '🩹', 'Ngã đâu đứng dậy đấy', 'Fall down, get up', 'Gục ngã và hồi sinh', 'Go down and respawn', 'deaths', 1],
   ['mission1', '📋', 'Việc đầu tiên', 'First job', 'Hoàn thành 1 nhiệm vụ', 'Finish a mission', 'missions', 1],
-  ['mission15', '🏆', 'Huyền thoại 36 phố', 'Legend of the 36 streets', 'Hoàn thành cả 15 nhiệm vụ', 'Finish all 15 missions', 'missions', 15],
+  ['mission15', '🏆', 'Việc gì cũng làm', 'Jack of all trades', 'Làm xong cả 10 việc vặt', 'Finish all 10 odd jobs', 'missions', 10],
   ['race_win', '🥇', 'Vua đường đua hồ Gươm', 'King of the lake race', 'Về nhất cuộc đua tự do', 'Win the free race', 'raceWins', 1],
   ['stamps10', '📮', 'Nhà sưu tầm tem', 'Stamp collector', 'Nhặt 10 con tem Hà Nội xưa', 'Collect 10 old Hanoi stamps', 'stamps', 10],
   ['stamps30', '🖼️', 'Bộ tem Hà Nội xưa', 'The full old Hanoi set', 'Nhặt đủ 30 con tem', 'Collect all 30 stamps', 'stamps', 30],
@@ -85,7 +85,8 @@ export function create(ctx) {
   function add(k, n) { if (!(n > 0)) return; S.c[k] = get(k) + n; dirty = true; }
   function setMax(k, v) { if (Number.isFinite(v) && v > get(k)) { S.c[k] = v; dirty = true; } }
 
-  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // corner stack: a medal must not cover the road ahead or the traffic lights
+  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col, { corner: true }); };
 
   // ---------------------------------------------------------------- chime
   let own = null;   // private AudioContext only when the game's is not exposed

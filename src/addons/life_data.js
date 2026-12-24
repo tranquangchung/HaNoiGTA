@@ -21,7 +21,7 @@ export const TUNE = {
   jobStock: 15, jobPrice: 25000, jobMaxCust: 3, jobPatience: 60,
   jobServeR: 3.5, jobServeSpeed: 3,
   // dog thieves
-  thiefDur: 110, thiefSpeed: 11, thiefSprint: 15, thiefReward: 300000,
+  thiefDur: 110, thiefSpeed: 11, thiefSprint: 15, thiefReward: 60000,
   thiefCheckEvery: 40, thiefChance: 0.35, thiefGap: 150,
 };
 

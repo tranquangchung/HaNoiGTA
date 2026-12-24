@@ -2,11 +2,11 @@
 // Exports buildTraffic(THREE, city, opts). No top-level side effects.
 import { KIT, LAYOUT, TUN, mulberry32, clamp, angLerp, damp } from '../core/00_const.js';
 import { applyImpact } from '../core/32_vehicles.js';
-import { makePicker, laneLat } from './traffic_mix.js'; // Z10
 
-const LAMP_ON = [0xff3a2a, 0xffb020, 0x3aff6e]; // red / amber / green
+const LAMP_ON = [0xff0a12, 0xffb020, 0x3aff6e]; // red / amber / green
 const LAMP_OFF = 0x15171c;
-const LIGHT_CYCLE = 26;   // s: green 11, amber 3, red 12
+// s: green 10, amber 3, red 13. Two equal halves, so crossing roads alternate exactly.
+const LIGHT_CYCLE = 26, GREEN = 10, AMBER = 3;
 const mod = (a, n) => ((a % n) + n) % n;
 
 // Minimal road graph used when city.roads is missing (standalone / stub safety).
@@ -22,29 +22,6 @@ function fallbackRoads() {
   }
   return { nodes, edges, nearest: () => null, randomPoint: () => null, rings: [] };
 }
-
-// ---- PQ12 (WAVE 19): Old Quarter traffic realism ----
-// PQ12_OQ: bounding box of the 32 'oq'-district streets in street_profiles (derived
-// offline from assets/osm data; same-name roads elsewhere in the city excluded by a
-// 400 m centroid filter). An edge whose midpoint is inside is "in the quarter".
-const PQ12_OQ = { x0: -570, z0: -945, x1: 295, z1: -278 };
-// PQ12_TOURIST: anchors on the five tourist streets (decoded from street_profiles
-// names + roads half-metre delta encoding). The cyclo pool = nearest graph edge
-// within 40 m of each anchor.
-const PQ12_TOURIST = [
-  { s: 'ta_hien', x: -35.5, z: -654.0 }, { s: 'ta_hien', x: -73.0, z: -784.0 },
-  { s: 'ta_hien', x: -47.5, z: -567.0 },
-  { s: 'ma_may', x: 30.5, z: -802.0 }, { s: 'ma_may', x: 46.5, z: -800.5 },
-  { s: 'ma_may', x: 70.0, z: -793.0 }, { s: 'ma_may', x: 88.0, z: -770.0 },
-  { s: 'ma_may', x: 98.5, z: -670.0 }, { s: 'ma_may', x: 93.0, z: -555.5 },
-  { s: 'hang_buom', x: -257.5, z: -721.0 }, { s: 'hang_buom', x: -33.5, z: -797.5 },
-  { s: 'hang_buom', x: -9.5, z: -802.0 },
-  { s: 'hang_ma', x: -316.5, z: -894.0 }, { s: 'hang_ma', x: -417.0, z: -877.0 },
-  { s: 'hang_ma', x: -562.0, z: -858.0 }, { s: 'hang_ma', x: -662.0, z: -870.5 },
-  { s: 'hang_gai', x: -121.0, z: -387.0 }, { s: 'hang_gai', x: -172.0, z: -391.0 },
-  { s: 'hang_gai', x: -187.0, z: -388.5 }, { s: 'hang_gai', x: -198.0, z: -383.5 },
-  { s: 'hang_gai', x: -349.5, z: -278.0 },
-];
 
 export function buildTraffic(THREE, city, opts = {}) {
   const rng = mulberry32(opts.seed ?? 20261208);
@@ -89,6 +66,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.frustumCulled = false;
     if (colors) {
+      m.userData.cols = colors;            // kept for the distance-cull rewrite
       for (let i = 0; i < count; i++) m.setColorAt(i, colors[i] || _white);
       m.instanceColor.needsUpdate = true;
     }
@@ -115,35 +93,10 @@ export function buildTraffic(THREE, city, opts = {}) {
     const A = nodes[e.a], B = nodes[e.b];
     const dx = B.x - A.x, dz = B.z - A.z;
     const len = Math.max(1e-3, Math.hypot(dx, dz));
-    const mx = (A.x + B.x) / 2, mz = (A.z + B.z) / 2;   // PQ12: midpoint for the OQ test
-    // PQ12: oneway carried from the OSM graph (base dropped it; 3540/20380 edges are one-way)
-    return {
-      a: e.a, b: e.b, kind: e.kind || 'street', w: e.w || 7, oneway: e.oneway || 0,
-      ax: A.x, az: A.z, ux: dx / len, uz: dz / len, len,
-      oq: mx >= PQ12_OQ.x0 && mx <= PQ12_OQ.x1 && mz >= PQ12_OQ.z0 && mz <= PQ12_OQ.z1,
-    };
+    return { a: e.a, b: e.b, kind: e.kind || 'street', w: e.w || 7, ax: A.x, az: A.z, ux: dx / len, uz: dz / len, len };
   });
   const adj = nodes.map(() => []);
   for (let i = 0; i < E.length; i++) { adj[E[i].a].push(i); adj[E[i].b].push(i); }
-  const picker = makePicker(E, rng);   // Z10: width-class-weighted edge mix
-
-  // PQ12: cyclo pool — the edge nearest each tourist-street anchor (<40 m, deduped).
-  // Cyclos spawn here instead of a random picker edge; one-time build cost ~21×|E|.
-  const cycloPool = [];
-  {
-    const seen = new Set();
-    for (const an of PQ12_TOURIST) {
-      let best = -1, bd = 1600;                       // 40 m squared
-      for (let i = 0; i < E.length; i++) {
-        const e = E[i];
-        const mx = e.ax + e.ux * e.len * 0.5, mz = e.az + e.uz * e.len * 0.5;
-        const ddx = mx - an.x, ddz = mz - an.z;
-        const d2 = ddx * ddx + ddz * ddz;
-        if (d2 < bd) { bd = d2; best = i; }
-      }
-      if (best >= 0 && !seen.has(best)) { seen.add(best); cycloPool.push(best); }
-    }
-  }
 
   // ---- pois / vendor spots ----
   const pois = (city && city.pois) || {};
@@ -183,54 +136,140 @@ export function buildTraffic(THREE, city, opts = {}) {
     const stride = Math.max(1, Math.ceil(js.length / 48));
     for (let i = 0; i < js.length; i += stride) poles.push({ x: nodes[js[i]].x, z: nodes[js[i]].z });
   }
+  if (poles.some((p) => p.sig)) poles = poles.filter((p) => !p.lampOnly);
   const P = poles.length;
-  const junctions = poles.map((p) => ({ x: p.x, z: p.z, off: rng() * LIGHT_CYCLE, st: 'green' }));
-  const poleGeo = new THREE.CylinderGeometry(0.07, 0.1, 5.4, 8);
-  const plateGeo = new THREE.BoxGeometry(0.36, 1.05, 0.1);
-  const lampGeo = new THREE.SphereGeometry(0.17, 10, 8);
-  const poleMesh = inst(poleGeo, lam(KIT.pole), P);
-  const plateMesh = inst(plateGeo, lam(0x23262c), P);
-  const lampCols = new Array(P * 3).fill(null).map(() => new THREE.Color(LAMP_OFF));
+  // where the heads stand: every corner of the junction (pole.sig, set by the
+  // city), or the pole itself. All heads of one pole show the same phase.
+  const heads = [], headOf = [];
+  for (let j = 0; j < P; j++) {
+    headOf.push([]);
+    for (const s of poles[j].sig || [{ x: poles[j].x, z: poles[j].z, ry: 0 }]) {
+      headOf[j].push(heads.length);
+      heads.push(s);
+    }
+  }
+  const NH = heads.length;
+  const junctions = poles.map((p) => ({ x: p.x, z: p.z, cx: p.cx === undefined ? p.x : p.cx, cz: p.cz === undefined ? p.z : p.cz,
+    dx: p.dx === undefined ? 0 : p.dx, dz: p.dz === undefined ? 1 : p.dz, off: rng() * LIGHT_CYCLE, st: ['', ''] }));
+  const poleGeo = new THREE.CylinderGeometry(0.07, 0.1, 6.4, 6, 1, true);
+  // signal head: a four-sided housing round the pole, so it reads from every
+  // approach. One lamp instance = the two opposite faces that look along one road.
+  const HEAD_Y = 4.95, LAMP_DY = 0.54;
+  const plateGeo = mergeGeos([
+    new THREE.BoxGeometry(0.62, 1.74, 0.62),
+    new THREE.BoxGeometry(0.78, 0.06, 0.78).translate(0, 0.9, 0),     // cap
+  ]);
+  const lampGeo = mergeGeos([0, 1].map((k) => new THREE.CircleGeometry(0.21, 9).translate(0, 0, 0.325).rotateY(k * Math.PI)));
+  const poleMesh = inst(poleGeo, lam(KIT.pole), NH);
+  const plateMesh = inst(plateGeo, lam(0x23262c), NH);
+  poleMesh.userData.thin = plateMesh.userData.thin = { k: 420 };   // 39_trim.js: only what the camera can see
+  const lampCols = new Array(NH * 6).fill(null).map(() => new THREE.Color(LAMP_OFF));
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   lampMat.color.multiplyScalar(1.8);   // >1 → signal lamps bloom at night
-  const lampMesh = inst(lampGeo, lampMat, P * 3, lampCols);
-  for (let j = 0; j < P; j++) {
-    const px = poles[j].x, pz = poles[j].z;
-    setInst(poleMesh, j, px, 2.7, pz, 0);
-    setInst(plateMesh, j, px, 4.6, pz - 0.2, 0);
+  const lampMesh = inst(lampGeo, lampMat, NH * 6, lampCols);
+  lampMesh.userData.noCast = true;      // flat discs on the housing, whose shadow covers theirs
+  for (let j = 0; j < NH; j++) {
+    const { x: px, z: pz, ry } = heads[j];
+    setInst(poleMesh, j, px, 3.2, pz, 0);
+    setInst(plateMesh, j, px, HEAD_Y, pz, ry);
   }
-  function setLamp(j, which, on) {
+  // the two face pairs of a head: ry (road the post was aligned to) and across it
+  const faceAxis = heads.map(() => 0);
+  headOf.forEach((l, j) => { for (const i of l) { const J = junctions[j], ry = heads[i].ry || 0, ux = Math.sin(ry), uz = Math.cos(ry);
+    faceAxis[i] = Math.abs(ux * J.dx + uz * J.dz) >= Math.abs(ux * J.dz - uz * J.dx) ? 0 : 1; } });
+  function setLamp(j, axis, which, on) {
     _c.setHex(on ? LAMP_ON[which] : LAMP_OFF);
-    lampMesh.setColorAt(j * 3 + which, _c);
+    for (const i of headOf[j]) lampCols[i * 6 + axis * 3 + which].copy(_c);
   }
-  function junctionStateAt(t, off) {
-    const ph = mod(t + off, LIGHT_CYCLE);
-    return ph < 11 ? 'green' : ph < 14 ? 'amber' : 'red';
+  // Only the lamps in view and within 450 m (under one pixel) are submitted.
+  // The city has thousands; a street view shows about a tenth of them.
+  let lampTrim = null;
+  function packLamps() {
+    const v = lampTrim && lampTrim.view;
+    let n = 0;
+    for (let j = 0; j < NH; j++) {
+      const { x, z, ry } = heads[j];
+      if (v && v.x < 1e8 && ((x - v.x) ** 2 + (z - v.z) ** 2 > 450 * 450 || !lampTrim.sees(x, z, 1))) continue;
+      for (let k = 0; k < 6; k++, n++) {      // red, amber, green of axis 0, then of axis 1
+        setInst(lampMesh, n, x, HEAD_Y + (1 - k % 3) * LAMP_DY, z, (ry || 0) + ((k > 2 ? 1 : 0) === faceAxis[j] ? 0 : Math.PI / 2));
+        lampMesh.setColorAt(n, lampCols[j * 6 + k]);
+      }
+    }
+    lampMesh.count = n;
+    lampMesh.instanceMatrix.needsUpdate = lampMesh.instanceColor.needsUpdate = true;
   }
-  for (let j = 0; j < P; j++) {
-    junctions[j].st = junctionStateAt(0, junctions[j].off);
-    const st = junctions[j].st;
-    setLamp(j, 0, st === 'red'); setLamp(j, 1, st === 'amber'); setLamp(j, 2, st === 'green');
+  function phaseAt(t, off, axis) { return mod(t + off + axis * LIGHT_CYCLE / 2, LIGHT_CYCLE); }
+  // sets both lights of junction j for time t; true when one of them switched
+  function setJunction(j, t) {
+    const J = junctions[j];
+    let changed = false;
+    for (let a = 0; a < 2; a++) {
+      const ph = phaseAt(t, J.off, a), st = ph < GREEN ? 'green' : ph < GREEN + AMBER ? 'amber' : 'red';
+      if (st === J.st[a]) continue;
+      J.st[a] = st; changed = true;
+      setLamp(j, a, 0, st === 'red'); setLamp(j, a, 1, st === 'amber'); setLamp(j, a, 2, st === 'green');
+    }
+    return changed;
   }
-  lampMesh.instanceColor.needsUpdate = true;
+  for (let j = 0; j < P; j++) setJunction(j, 0);
+  packLamps();
   group.add(poleMesh, plateMesh, lampMesh);
 
-  function lightsAt(x, z, r = 6) {
+  // Crossing roads take turns: while one shows green or amber, the other is red.
+  // Axis 0 = the road along junction.(dx, dz), axis 1 = the road across it.
+  function nearestLight(x, z, r) {
     let best = -1, bd = r * r;
     for (let j = 0; j < P; j++) {
       const J = junctions[j], dx = J.x - x, dz = J.z - z, d2 = dx * dx + dz * dz;
       if (d2 < bd) { bd = d2; best = j; }
     }
-    return best < 0 ? null : junctions[best].st;
+    return best;
+  }
+  const axisOf = (J, ux, uz) => (Math.abs(ux * J.dx + uz * J.dz) >= Math.abs(ux * J.dz - uz * J.dx) ? 0 : 1);
+  // The light the player faces: the road they came in on, kept while they are
+  // inside the junction so that turning there does not swap their light.
+  let plX = NaN, plZ = NaN, plJ = -1, plAxis = 0;
+  function playerAxis(j) {
+    if (j === plJ) return plAxis;
+    const J = junctions[j];
+    return plX === plX ? axisOf(J, plX - J.cx, plZ - J.cz) : 0;
+  }
+  function trackPlayer(p) {
+    if (!p) return;
+    plX = p.x; plZ = p.z;
+    const near = (j, r) => (junctions[j].cx - p.x) ** 2 + (junctions[j].cz - p.z) ** 2 < r * r;
+    if (plJ >= 0 && near(plJ, 14)) return;
+    plJ = -1;
+    for (let j = 0; j < P; j++) if (near(j, 13)) { plAxis = playerAxis(j); plJ = j; return; }
+  }
+  // (ux, uz) = direction of travel; without it the answer is for the player
+  function lightsAt(x, z, r = 6, ux, uz) {
+    const j = nearestLight(x, z, r);
+    if (j < 0) return null;
+    return junctions[j].st[ux === undefined ? playerAxis(j) : axisOf(junctions[j], ux, uz)];
+  }
+  const phaseLeft = (j, axis) => {
+    const ph = phaseAt(simT, junctions[j].off, axis);
+    return (ph < GREEN ? GREEN : ph < GREEN + AMBER ? GREEN + AMBER : LIGHT_CYCLE) - ph;
+  };
+  // seconds until the light nearest (x, z) switches; -1 when there is none
+  function lightLeft(x, z, r = 6) {
+    const j = nearestLight(x, z, r);
+    return j < 0 ? -1 : phaseLeft(j, playerAxis(j));
+  }
+  // both roads of the junction nearest (x, z), for the countdown boards
+  function lightPair(x, z, r = 6) {
+    const j = nearestLight(x, z, r);
+    if (j < 0) return null;
+    const J = junctions[j];
+    return { st: J.st, left: [phaseLeft(j, 0), phaseLeft(j, 1)], axisOf: (ux, uz) => axisOf(J, ux, uz) };
   }
   // ---- vehicle + ped + vendor counts ----
   const TAU = Math.PI * 2;
-  // MP12: motorbikes most of the traffic, ~8:1 (800:100). Total 900 keeps
-  // the Z10 density band (0.40 veh/km read as empty big roads; 900/958 km).
-  const N_SCOOT = opts.scooters ?? 800;
-  const N_CAR = opts.cars ?? 100;
-  const N_BUS = opts.buses ?? 10;
-  const N_CYCLO = opts.cyclos ?? 20;
+  const N_SCOOT = opts.scooters ?? 300;
+  const N_CAR = opts.cars ?? 60;
+  const N_BUS = opts.buses ?? 8;
+  const N_CYCLO = opts.cyclos ?? 12;
   const N_PED = opts.peds ?? 150;
   const N_VEND = opts.vendors ?? 20;
 
@@ -278,11 +317,6 @@ export function buildTraffic(THREE, city, opts = {}) {
   // ---- instance meshes ----
   const pick = (arr) => arr[(rng() * arr.length) | 0];
   const colArr = (n, fn) => { const a = new Array(n); for (let i = 0; i < n; i++) a[i] = new THREE.Color(fn(i)); return a; };
-  // KX41/KY36: muted traffic-shirt palette (copy of 33_crowd.js SHIRT) — KIT.shirt
-  // candy pastels (pink/white/cyan) clashed with the street scene in scout shots.
-  const SHIRT_MUTE = [0x767c85, 0x5a6a7c, 0x8f7f62, 0x665646, 0x7a8776, 0x9a8f7c,
-    0x4a5665, 0x745844, 0x424d3f, 0xa89f8a, 0x363c44, 0x68745a, 0xbdb8aa,
-    0x8499a6, 0x5a4e43, 0x77584a];
 
   // scooter cargo split (fixed counts so instancing is exact)
   const nBox = Math.round(N_SCOOT * 0.14), nBas = Math.round(N_SCOOT * 0.10), nMat = Math.round(N_SCOOT * 0.06);
@@ -292,7 +326,7 @@ export function buildTraffic(THREE, city, opts = {}) {
 
   const scWheels = inst(wheelGeo, lam(0x1a1c20), N_SCOOT * 2);
   const scBody = inst(scBodyGeo, lam(0xffffff), N_SCOOT, colArr(N_SCOOT, () => pick(KIT.scooter)));
-  const scTorso = inst(torsoGeo, lam(0xffffff), N_SCOOT + r2Count, colArr(N_SCOOT + r2Count, () => pick(SHIRT_MUTE)));
+  const scTorso = inst(torsoGeo, lam(0xffffff), N_SCOOT + r2Count, colArr(N_SCOOT + r2Count, () => pick(KIT.shirt)));
   const scHead = inst(rHeadGeo, lam(0xffffff), N_SCOOT + r2Count, colArr(N_SCOOT + r2Count, () => pick(KIT.rider)));
   const cargoBox = inst(boxGeo, lam(0xffffff), Math.max(1, nBox), colArr(Math.max(1, nBox), () => 0xbf9455));
   const cargoBasket = inst(basketGeo, lam(0xc9a05a), Math.max(1, nBas));
@@ -318,9 +352,9 @@ export function buildTraffic(THREE, city, opts = {}) {
   const cySeat = inst(cySeatGeo, lam(0xffffff), N_CYCLO, colArr(N_CYCLO, () => pick([0xa8322a, 0x2f6e4f, 0x2f6ea5])));
   const cyHood = inst(cyHoodGeo, lam(0xffffff), N_CYCLO, colArr(N_CYCLO, () => pick([KIT.shutter, KIT.roofTile, 0x2f6e4f])));
   const cyWheels = inst(cyWheelGeo, lam(0x1a1c20), N_CYCLO * 2);
-  const pedBody = inst(pedBodyGeo, lam(0xffffff), N_PED, colArr(N_PED, () => pick(SHIRT_MUTE)));
+  const pedBody = inst(pedBodyGeo, lam(0xffffff), N_PED, colArr(N_PED, () => pick(KIT.shirt)));
   const pedHead = inst(pedHeadGeo, lam(0xffffff), N_PED, colArr(N_PED, () => pick(KIT.rider)));
-  const venBody = inst(venBodyGeo, lam(0xffffff), N_VEND, colArr(N_VEND, () => pick(SHIRT_MUTE)));
+  const venBody = inst(venBodyGeo, lam(0xffffff), N_VEND, colArr(N_VEND, () => pick(KIT.shirt)));
   const venHat = inst(venHatGeo, lam(0xd9c08a), N_VEND);
   const venPole = inst(venPoleGeo, lam(KIT.trunk), N_VEND);
   const venBasket = inst(venBasketGeo, lam(0xc9a05a), N_VEND * 2);
@@ -331,18 +365,14 @@ export function buildTraffic(THREE, city, opts = {}) {
 
   // ---- vehicle spawn ----
   const allV = [];
-  function spawn(kind, ei) {
-    const idx = ei !== undefined ? ei : picker.pick();
-    const e = E[idx];
+  function spawn(kind) {
+    const ei = (rng() * E.length) | 0;
+    const e = E[ei];
     const base = TUN.veh[kind].v * (0.45 + 0.45 * rng());
-    const lt = laneLat(e.w, rng);
-    const dr = rng();                            // PQ12: draw kept for oneway edges too (stream stability)
     const v = {
-      kind, edge: idx, dir: e.oneway ? 1 : (dr < 0.5 ? 1 : -1), t: rng(), lat: lt, lat0: lt,
-      base, cur: base * 0.4, obey: rng() < 0.7, x: 0, z: 0, h: 0,
+      kind, edge: ei, dir: rng() < 0.5 ? 1 : -1, t: rng(), lat: -e.w * 0.22 * (0.7 + 0.6 * rng()),
+      base, cur: base * 0.4, obey: rng() >= 0 /* all; the draw keeps the random stream */, gap: 7 + (allV.length % 5) * 2.2, x: 0, z: 0, h: 0,
       cargo: 0, cargoIdx: 0, r2: false, r2Idx: 0,
-      st: 0, filt: 0, turn: 0, flt: 0,           // MP12: still-time, filter flag, mid-transition, held gutter lat
-      hcd: 0,                                    // PQ12: per-vehicle horn cooldown
     };
     allV.push(v);
     return v;
@@ -358,22 +388,74 @@ export function buildTraffic(THREE, city, opts = {}) {
   }
   for (let i = 0; i < N_CAR; i++) cars.push(spawn('car'));
   for (let i = 0; i < N_BUS; i++) buses.push(spawn('bus'));
-  // PQ12: cyclos spawn on the tourist-street pool (fallback: random edge, stub mode)
-  for (let i = 0; i < N_CYCLO; i++) {
-    const ce = cycloPool.length ? cycloPool[(rng() * cycloPool.length) | 0] : undefined;
-    cyclos.push(spawn('cyclo', ce));
-  }
+  for (let i = 0; i < N_CYCLO; i++) cyclos.push(spawn('cyclo'));
 
   // ---- pedestrians ----
+  // They keep to the pavement: along one side of a street to its corner, then
+  // over to the next street. (They used to walk in a straight line across town,
+  // through houses and down the middle of the road.)
+  const offRoad = city && city.offRoad;
+  const rows = E.map(() => [null, null]);
+  function kerbRow(i, s) {              // both ends of the pavement on side s of edge i
+    if (rows[i][s]) return rows[i][s];
+    const e = E[i], sg = s ? 1 : -1, P = (t, o) => [e.ax + e.ux * t - e.uz * o * sg, e.az + e.uz * t + e.ux * o * sg];
+    let o = e.w / 2 + 1.2;
+    if (offRoad) for (o = 2; o < 14 && offRoad(...P(e.len / 2, o)) < 0.9; o += 0.4);
+    const end = (from, dir) => {
+      let t = from;
+      if (offRoad) for (let k = 0; k < 40 && Math.abs(t - from) < e.len / 2 - 1 && offRoad(...P(t, o)) < 0.8; k++) t += dir * 0.5;
+      return P(t, o);
+    };
+    return (rows[i][s] = [end(0, 1), end(e.len, -1)]);
+  }
+  const walkable = E.map((e) => e.len > 12 && !(Math.abs(e.ax - LAYOUT.trainSt.x) < 14 && e.az > -990 && e.az < -690));
+  const walkE = E.map((e, i) => i).filter((i) => walkable[i]);
+  function nextTarget(p) {
+    if (p.lost) {                         // ran off somewhere: back to the nearest street
+      p.lost = false;
+      let bd = 1e18;
+      for (const i of walkE) {
+        const e = E[i], t = clamp((p.x - e.ax) * e.ux + (p.z - e.az) * e.uz, 0, e.len);
+        const dx = e.ax + e.ux * t - p.x, dz = e.az + e.uz * t - p.z, d = dx * dx + dz * dz;
+        if (d < bd) { bd = d; p.e = i; p.s = dx * e.uz - dz * e.ux > 0 ? 1 : 0; }
+      }
+      p.end = rng() < 0.5 ? 0 : 1;
+    } else if (p.hop) p.hop = false;      // over the crossing: now down this street
+    else {
+      const node = p.end ? E[p.e].b : E[p.e].a, A = adj[node];
+      let i = p.e;
+      for (let k = 0; k < 6; k++) { const c = A[(rng() * A.length) | 0]; if (walkable[c] && (c !== p.e || k > 3)) { i = c; break; } }
+      const from = E[i].a === node ? 0 : 1;
+      if (i === p.e) p.end = 1 - from;    // dead end: back again
+      else {
+        let bs = 0, bd = 1e18;            // the nearer pavement of the new street
+        for (let s = 0; s < 2; s++) { const q = kerbRow(i, s)[from], d = (q[0] - p.x) ** 2 + (q[1] - p.z) ** 2; if (d < bd) { bd = d; bs = s; } }
+        if (rng() < 0.35) bs = 1 - bs;
+        p.e = i; p.s = bs; p.end = 1 - from; p.hop = true;
+        const q = kerbRow(i, bs)[from];
+        p.tx = q[0]; p.tz = q[1];
+        return;
+      }
+    }
+    const q = kerbRow(p.e, p.s)[p.end];
+    p.tx = q[0]; p.tz = q[1];
+  }
   const peds = [];
   for (let i = 0; i < N_PED; i++) {
     const p0 = ptPool[(rng() * ptPool.length) | 0];
     const t0 = ptPool[(rng() * ptPool.length) | 0];
     peds.push({
+      e: 0, s: 0, end: 0, hop: false, lost: true, mv: 0, rig: false,
       x: p0.x + (rng() - 0.5) * 10, z: p0.z + (rng() - 0.5) * 10,
       tx: t0.x, tz: t0.z, speed: 0.8 + rng() * 0.9, wait: rng() * 2,
       phase: rng() * TAU, h: rng() * TAU,
     });
+  }
+
+  if (walkE.length) for (const p of peds) {      // start somewhere along a pavement
+    nextTarget(p);
+    const r = kerbRow(p.e, p.s), t = rng();
+    p.x = r[0][0] + (r[1][0] - r[0][0]) * t; p.z = r[0][1] + (r[1][1] - r[0][1]) * t;
   }
 
   // ---- street vendors (static) ----
@@ -388,7 +470,37 @@ export function buildTraffic(THREE, city, opts = {}) {
     } else {
       x = oq.x0 + rng() * (oq.x1 - oq.x0); z = oq.z0 + rng() * (oq.z1 - oq.z0);
     }
+    // LOI #33: keep vendors out of traffic lanes. Spot jitter can drop a vendor
+    // into a street corridor (marketSpot [760,-202] sits 6 m off the Old Quarter
+    // N-S lane; jitter of +-3 m can bring it to 2.2 m). Static vendors have no
+    // collider and peds never dodge them, so a clipping vehicle passes straight
+    // through the stall. Push any vendor closer than 4.9 m to a road edge back
+    // out to 5.3 m on the same side (kerb 3.5 m + wheel track clear; house
+    // fronts at 6.75 m). No rng() calls: the spawn stream stays bit-identical.
+    if (E && E.length) {
+      for (let pass = 0; pass < 3; pass++) {
+        let bd = Infinity, bdx = 0, bdz = 0;
+        for (let e = 0; e < E.length; e++) {
+          const ed = E[e];
+          let t = (x - ed.ax) * ed.ux + (z - ed.az) * ed.uz;
+          if (t < 0) t = 0; else if (t > ed.len) t = ed.len;
+          const dx = x - (ed.ax + ed.ux * t), dz = z - (ed.az + ed.uz * t);
+          const d2 = dx * dx + dz * dz;
+          if (d2 < bd) { bd = d2; bdx = dx; bdz = dz; }
+        }
+        const bdist = Math.sqrt(bd);
+        if (bdist >= 4.9) break;
+        if (bdist < 0.05) { x += 0.3; continue; }   // dead centre: nudge, re-resolve
+        x += (bdx / bdist) * (5.3 - bdist);
+        z += (bdz / bdist) * (5.3 - bdist);
+      }
+    }
     vendors.push({ x, z });
+    // LOI #33: physical presence for the stall (2.4 m wide, 2.1 m canopy/pole) so
+    // vehicles bounce off instead of clipping through.
+    if (city && city.colliders && typeof city.colliders.add === 'function') {
+      city.colliders.add([x - 1.2, 0, z - 1.2], [x + 1.2, 2.1, z + 1.2]).soft = true;   // a stuck bike squeezes past
+    }
     const h = rng() * TAU;
     setInst(venBody, i, x, 0, z, h);
     setInst(venHat, i, x, 0, z, h);
@@ -403,42 +515,8 @@ export function buildTraffic(THREE, city, opts = {}) {
   const lb = pois.longBien || LAYOUT.longBien;
   const tSt = pois.trainSt || LAYOUT.trainSt;
   const TRAIN_LEN = 39;
-  // BUG#6 (Long Bien train floating in mid-air): the derived pois.longBien box
-  // keeps only x0/x1 plus the MIDPOINT of the bridge's z-extent (build.mjs:620),
-  // so the diagonal alignment collapses to a chord up to ~300 m off the real
-  // bridge road, and the constant y:7 floats above the deck (y_tau - y_ray = 7).
-  // Recover the true endpoints from the road graph: bridge=1 edges touching the
-  // box x0/x1, pair chosen by the build.mjs midpoint contract + river span.
-  // Then ride the deck surface via city.groundY - the same follower vehicles and
-  // peds already use - so y_tau - y_ray = 0 by construction. Legacy edges carry
-  // no bridge flag -> the box fallback keeps the straight chord; groundY still
-  // lifts the train onto the hand-city's 9 m deck instead of sinking into it.
-  function bridgeEnds(box) {
-    const roads = city && city.roads;
-    if (!roads || !roads.nodes || !roads.edges) return null;
-    const cA = [], cB = [];
-    for (const e of roads.edges) {
-      if (!e.bridge) continue;
-      for (const idx of [e.a, e.b]) {
-        const n = roads.nodes[idx];
-        if (!n) continue;
-        if (Math.abs(n.x - box.x0) <= 1.5) cA.push(n.z);
-        else if (Math.abs(n.x - box.x1) <= 1.5) cB.push(n.z);
-      }
-    }
-    let best = null;
-    for (const z0 of cA) for (const z1 of cB) {
-      if (Math.abs((z0 + z1) / 2 - box.z) > 10) continue; // midpoint contract
-      if (Math.abs(z0 - z1) < 50) continue;               // must span a river
-      if (!best || Math.abs(z0 - z1) > Math.abs(best[0] - best[1])) best = [z0, z1];
-    }
-    return best ? { x0: box.x0, z0: best[0], x1: box.x1, z1: best[1] } : null;
-  }
-  const lbFix = bridgeEnds(lb);
-  const lbP = lbFix || { x0: lb.x0, z0: lb.z, x1: lb.x1, z1: lb.z };
-  const lbY = (city && typeof city.groundY === 'function') ? (x, z) => city.groundY(x, z) : null;
   const trainDefs = [
-    { kind: 'longbien', x0: lbP.x0, z0: lbP.z0, x1: lbP.x1, z1: lbP.z1, y: 7, yFn: lbY, period: 50, dur: 16, off: 18 },
+    { kind: 'longbien', x0: lb.x0, z0: lb.z, x1: lb.x1, z1: lb.z, y: 7, period: 50, dur: 16, off: 18 },
     { kind: 'trainst', x0: tSt.x, z0: tSt.z0, x1: tSt.x, z1: tSt.z1, y: 0.35, period: 35, dur: 11, off: 6 },
   ];
   for (const d of trainDefs) {
@@ -481,70 +559,27 @@ export function buildTraffic(THREE, city, opts = {}) {
     return { active: false, x: 0, z: 0, kind: null, ph: 0, eta: 0 };
   }
 
-  // MP12: per-frame edge buckets for follow/filter neighbour scans
-  const buckets = new Array(E.length);
-  const usedEdges = [];
-  let mp12Frame = 0;
-
   // ---- vehicle motion along road-graph edges ----
   function moveVehicle(v, dt, pp) {
-    v.turn = 0;
-    if (v.hcd > 0) v.hcd -= dt;                  // PQ12: horn cooldown
+    // interpolation snapshot (item 6): pre-step pose; v.h is from the previous
+    // writeVehicles (heading derives from edge tangent + dir, changes only at
+    // junction transitions, so this spans the turn correctly)
+    v.px = v.x; v.pz = v.z; v.ph = v.h;
     const e = E[v.edge];
     let px = e.ax + e.ux * e.len * v.t, pz = e.az + e.uz * e.len * v.t;
-    // MP12 "ride right": world is x=east(+), z=south(+) (00_const.js:2), so the
-    // right vector of heading f is (-fz, fx). The old (+uz*latE, -ux*latE) put
-    // streams LEFT of travel; flipped so positive v.lat = right side, matching
-    // the keep-right convention of grab.js (LANE 1.6) and life.js (thief).
-    const latE = -v.lat * v.dir;
+    const latE = v.lat * v.dir;
     px += e.uz * latE; pz -= e.ux * latE;
     v.x = px; v.z = pz;
     let target = v.base;
-    // PQ12: slower traffic inside the Old Quarter (narrow one-way streets, dense
-    // crowds, backpacker strip). Cyclos exempt: 6.5 m/s is their design speed.
-    if (e.oq && v.kind !== 'cyclo') target *= 0.55;
-    let redStop = false;                       // MP12: halted at a red stop line
-    // obey lights ~70%: stop at red, creep through amber
-    if (v.obey && ((v.dir > 0 && v.t > 0.55) || (v.dir < 0 && v.t < 0.45))) {
+    // everybody stops at red (each at their own distance, so they do not pile up), creeps through amber
+    const dEnd = v.dir > 0 ? (1 - v.t) * e.len : v.t * e.len;
+    if (v.obey && dEnd < 45) {
       const nd = nodes[v.dir > 0 ? e.b : e.a];
       if (nd.type === 'j') {
-        const lst = lightsAt(nd.x, nd.z, 30);
-        const dNode = v.dir > 0 ? (1 - v.t) * e.len : v.t * e.len;
-        if (lst === 'red') { redStop = dNode < 18; target = redStop ? 0 : target * 0.5; }
-        else if (lst === 'amber') target *= 0.35;
-      }
-    }
-    // MP12 follow + filter: queue behind slower vehicles on the same edge and
-    // direction; scooters filter to the front of a stopped queue via the gutter.
-    const bucket = buckets[v.edge];
-    if (bucket && bucket.length > 1) {
-      const sgn = v.dir > 0 ? 1 : -1;
-      let leader = null, bestGap = 1e9;
-      for (const c of bucket) {
-        if (c === v || c.dir !== v.dir) continue;
-        const gap = (c.t - v.t) * e.len * sgn;
-        if (gap > 0.5 && gap < bestGap) { bestGap = gap; leader = c; }
-      }
-      if (leader) {
-        if (v.kind === 'scooter') {
-          const fl = leader.lat + 1.5;         // car half 0.85 + scooter 0.35 + margin
-          if (leader.cur < 4.5 && bestGap < 26 && fl <= e.w * 0.44) {
-            v.flt = Math.max(fl, v.flt);      // hold the gutter line: the leader can switch (overtaking a filtering scooter) and collapse fl back onto it
-            v.lat = damp(v.lat, v.flt, 2.5, dt);  // shift to the gutter (right side)
-            // gutter lane is clear, so only ease off near the queue tail; far
-            // out the scooter keeps its own speed (its red logic still stops it)
-            if (bestGap < 12) target = Math.min(target, Math.max(4, leader.cur + 2));
-            if (!v.filt) { v.filt = 1; stats.filters++; }
-          } else {
-            v.filt = 0;
-            if (leader.cur < 4 && bestGap < 26) target = Math.min(target, Math.max(0, leader.cur * 0.7)); // narrow: creep
-            else if (bestGap > 26) { v.flt = 0; v.lat = damp(v.lat, v.lat0, 0.35, dt); }  // clear of the queue: drift back to lane (holds the gutter line while beside a moving queue)
-          }
-        } else {
-          v.filt = 0;
-          if (bestGap < 12) target = Math.min(target, Math.max(leader.cur * 0.92, 0));
-          if (bestGap < 4.5) target = 0;
-        }
+        const st = lightsAt(nd.x, nd.z, 30, e.ux, e.uz);
+        const dNode = dEnd;
+        if (st === 'red' && dNode > 6) target = dNode < v.gap + 1 ? 0 : Math.min(target, (dNode - v.gap) * 0.9);   // already in the junction: clear it
+        else if (st === 'amber') target *= 0.35;
       }
     }
     // slow-down repel so traffic parts around the player
@@ -562,13 +597,8 @@ export function buildTraffic(THREE, city, opts = {}) {
         }
       }
     }
-    // MP12 stuck bound: a full stop over 17 s that is NOT at a red line oozes
-    // at 1 m/s — keeps every vehicle under the 20 s spec bound structurally.
-    if (v.st > 17 && !redStop) target = Math.max(target, 1.0);
-    v.cur = damp(v.cur, target, 2.2, dt);
+    v.cur = damp(v.cur, target, target < v.cur ? 5 : 2.2, dt);
     if (target === 0 && v.cur < 0.35) v.cur = 0;
-    v.st = v.cur < 0.35 ? v.st + dt : 0;
-    if (v.st > stats.maxSt) stats.maxSt = v.st;
     v.t += v.dir * v.cur * dt / e.len;
     let guard = 0;
     while (guard++ < 3) {
@@ -582,104 +612,149 @@ export function buildTraffic(THREE, city, opts = {}) {
       let next = -1;
       if (list.length > 1) {
         const cand = [];
-        // PQ12: a one-way edge is enterable only from its a-end (dir +1 flow a->b)
-        for (const ei of list) if (ei !== v.edge && !(E[ei].oneway && nodeIdx === E[ei].b)) cand.push(ei);
-        // PQ12: cyclos prefer to stay inside the Old Quarter box at junctions
-        if (v.kind === 'cyclo' && cand.length > 1) {
-          let pref = 0;
-          for (const ei of cand) if (E[ei].oq) cand[pref++] = ei;
-          if (pref) cand.length = pref;
-        }
-        if (cand.length) next = picker.pickFrom(cand);
+        for (const ei of list) if (ei !== v.edge) cand.push(ei);
+        if (cand.length) next = cand[(rng() * cand.length) | 0];
       }
-      if (next < 0) {
-        // PQ12: a U-turn on a one-way edge would mean wrong-way driving; on a
-        // one-way dead-end stub the vehicle relocates to a fresh edge instead.
-        if (e2.oneway) {
-          const ni2 = picker.pick();
-          const ne2 = E[ni2];
-          const dr2 = rng();
-          v.edge = ni2; v.dir = ne2.oneway ? 1 : (dr2 < 0.5 ? 1 : -1); v.t = rng();
-          v.lat = v.lat0 = laneLat(ne2.w, rng);
-          v.filt = 0; v.flt = 0; v.turn = 1;
-        } else {
-          v.dir = -v.dir; v.t = nodeIdx === e2.b ? 1 : 0; v.turn = 1;
-        }
-        break;
-      }
+      if (next < 0) { v.dir = -v.dir; v.t = nodeIdx === e2.b ? 1 : 0; break; }
       const ne = E[next];
       v.edge = next;
       v.dir = ne.a === nodeIdx ? 1 : -1;
       const frac = clamp(over / ne.len, 0, 1);
       v.t = v.dir > 0 ? frac : 1 - frac;
-      v.lat = v.lat0 = laneLat(ne.w, rng);
-      v.filt = 0; v.flt = 0;                   // MP12: fresh lane, stop filtering
-      v.turn = 1;                              // MP12: mid-turn frame — skip the keep-right sample (pos still uses the old heading)
+      v.lat = -ne.w * 0.22 * (0.7 + 0.6 * rng());
     }
   }
   // ---- per-frame instance matrix writes ----
-  function writeVehicles() {
+  // Distance cull: a vehicle farther than DRAW_R from the player is not written
+  // at all; near vehicles are compacted into slots [0..count) so GPU vertex
+  // work (main + shadow + AO passes) follows the player instead of the whole
+  // city. DRAW_R covers the ±80 m shadow box + low-sun overhang (~37 m at
+  // dayT 0.47) with wide margin; at 350 m FogExp2 already hides ~19 % and a
+  // scooter is a few pixels, so the cull edge is not visible in practice.
+  const DRAW_R2 = 350 * 350;
+  // Q4 item 7: hoisted near-tests + impact scratch. The old isNear/isNearP
+  // closures were rebuilt every writeVehicles()/update() call (once per frame);
+  // these capture mutable state set at the top of each function instead.
+  let wpx = 0, wpz = 0, wall = false, ppNear = null;
+  const isNearW = (x, z) => wall || ((x - wpx) * (x - wpx) + (z - wpz) * (z - wpz) < DRAW_R2);
+  const isNearP = (x, z) => !ppNear || ((x - ppNear.x) * (x - ppNear.x) + (z - ppNear.z) * (z - ppNear.z) < DRAW_R2);
+  // applyImpact copies kind/speed/x/z/fault into state.impact synchronously;
+  // the record itself is never retained, so one scratch serves both call
+  // sites — every site must therefore set ALL fields (stale-scratch hazard).
+  const _imp = { kind: 'wall', speed: 0, x: 0, z: 0, fault: 'player' };
+  // instance colours are per-slot; compaction moves vehicles between slots, so
+  // every written slot of a coloured pool re-stamps its colour each frame
+  const setC = (mesh, slot, orig) => {
+    const cs = mesh.userData.cols;
+    if (cs) mesh.setColorAt(slot, cs[orig] || _white);
+  };
+  function writeVehicles(px, pz, all) {
+    wpx = px; wpz = pz; wall = !!all;
+    // item 6 render interpolation: A<1 (set by main.js write()) draws each
+    // vehicle between the previous and current physics snapshot. Culling and
+    // colour stamping stay on physics values; A=1 fast path is unchanged.
+    const A = renderAlpha, interp = A < 0.999;
+    let n = 0, nr = 0, nBoxN = 0, nBasN = 0, nMatN = 0, cN = 0, bN = 0, yN = 0;
     for (let i = 0; i < scooters.length; i++) {
-      const v = scooters[i], e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
+      const v = scooters[i];
+      if (!isNearW(v.x, v.z)) continue;
+      const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
       const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
-      localOff(v.x, v.z, h, 0, 0, 0.62);
-      setInst(scWheels, i * 2, _lo[0], 0.3, _lo[2], h);
-      localOff(v.x, v.z, h, 0, 0, -0.62);
-      setInst(scWheels, i * 2 + 1, _lo[0], 0.3, _lo[2], h);
-      setInst(scBody, i, v.x, 0, v.z, h);
-      setInst(scTorso, i, v.x, 0, v.z, h);
-      setInst(scHead, i, v.x, 0, v.z, h);
-      localOff(v.x, v.z, h, 0, 0, 0.55);
-      setInst(scLight, i, _lo[0], 0.74, _lo[2], h);
-      if (v.r2) {
-        localOff(v.x, v.z, h, 0, 0, -0.35);
-        setInst(scTorso, N_SCOOT + v.r2Idx, _lo[0], 0, _lo[2], h);
-        setInst(scHead, N_SCOOT + v.r2Idx, _lo[0], 0, _lo[2], h);
-      }
+      let ix = v.x, iz = v.z, ih = h;
+      if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, h, A); }
+      localOff(ix, iz, ih, 0, 0, 0.62);
+      setInst(scWheels, n * 2, _lo[0], 0.3, _lo[2], ih);
+      localOff(ix, iz, ih, 0, 0, -0.62);
+      setInst(scWheels, n * 2 + 1, _lo[0], 0.3, _lo[2], ih);
+      setInst(scBody, n, ix, 0, iz, ih); setC(scBody, n, i);
+      const ty = v.rig ? -60 : 0;               // a real figure rides this one (33_crowd.js)
+      setInst(scTorso, n, ix, ty, iz, ih); setC(scTorso, n, i);
+      setInst(scHead, n, ix, ty, iz, ih); setC(scHead, n, i);
+      localOff(ix, iz, ih, 0, 0, 0.55);
+      setInst(scLight, n, _lo[0], 0.74, _lo[2], ih);
       if (v.cargo === 1) {
-        localOff(v.x, v.z, h, 0, 0, -0.72);
-        setInst(cargoBox, v.cargoIdx, _lo[0], 0.6, _lo[2], h);
+        localOff(ix, iz, ih, 0, 0, -0.72);
+        setInst(cargoBox, nBoxN, _lo[0], 0.6, _lo[2], ih); setC(cargoBox, nBoxN, v.cargoIdx);
+        nBoxN++;
       } else if (v.cargo === 2) {
-        localOff(v.x, v.z, h, 0, 0, -0.72);
-        setInst(cargoBasket, v.cargoIdx, _lo[0], 0.62, _lo[2], h);
-        setInst(cargoFlower, v.cargoIdx, _lo[0], 0.62, _lo[2], h);
+        localOff(ix, iz, ih, 0, 0, -0.72);
+        setInst(cargoBasket, nBasN, _lo[0], 0.62, _lo[2], ih);
+        setInst(cargoFlower, nBasN, _lo[0], 0.62, _lo[2], ih); setC(cargoFlower, nBasN, v.cargoIdx);
+        nBasN++;
       } else if (v.cargo === 3) {
-        localOff(v.x, v.z, h, 0, 0, -0.78);
-        setInst(cargoMatt, v.cargoIdx, _lo[0], 0.72, _lo[2], h);
+        localOff(ix, iz, ih, 0, 0, -0.78);
+        setInst(cargoMatt, nMatN, _lo[0], 0.72, _lo[2], ih); setC(cargoMatt, nMatN, v.cargoIdx);
+        nMatN++;
       }
+      n++;
+    }
+    // r2 (pillion) torsos/heads pack right after the scooter slots: an
+    // InstancedMesh draws a contiguous prefix, they cannot keep old N_SCOOT+idx
+    for (let i = 0; i < scooters.length; i++) {
+      const v = scooters[i];
+      if (!v.r2 || !isNearW(v.x, v.z)) continue;
+      let ix = v.x, iz = v.z, ih = v.h;
+      if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, v.h, A); }
+      localOff(ix, iz, ih, 0, 0, -0.35);
+      setInst(scTorso, n + nr, _lo[0], v.rig2 ? -60 : 0, _lo[2], ih); setC(scTorso, n + nr, N_SCOOT + v.r2Idx);
+      setInst(scHead, n + nr, _lo[0], v.rig2 ? -60 : 0, _lo[2], ih); setC(scHead, n + nr, N_SCOOT + v.r2Idx);
+      nr++;
     }
     for (let i = 0; i < cars.length; i++) {
-      const v = cars[i], e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
-      v.h = Math.atan2(e.ux * fd, e.uz * fd);
-      setInst(carBody, i, v.x, 0, v.z, v.h);
-      setInst(carCabin, i, v.x, 0, v.z, v.h);
-      setInst(carSkirt, i, v.x, 0, v.z, v.h);
-      localOff(v.x, v.z, v.h, -0.55, 0.62, 1.81);
-      setInst(carHead, i * 2, _lo[0], _lo[1], _lo[2], v.h);
-      localOff(v.x, v.z, v.h, 0.55, 0.62, 1.81);
-      setInst(carHead, i * 2 + 1, _lo[0], _lo[1], _lo[2], v.h);
-      localOff(v.x, v.z, v.h, -0.6, 0.66, -1.81);
-      setInst(carTail, i * 2, _lo[0], _lo[1], _lo[2], v.h);
-      localOff(v.x, v.z, v.h, 0.6, 0.66, -1.81);
-      setInst(carTail, i * 2 + 1, _lo[0], _lo[1], _lo[2], v.h);
+      const v = cars[i];
+      if (!isNearW(v.x, v.z)) continue;
+      const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
+      const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
+      let ix = v.x, iz = v.z, ih = h;
+      if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, h, A); }
+      setInst(carBody, cN, ix, 0, iz, ih); setC(carBody, cN, i);
+      setInst(carCabin, cN, ix, 0, iz, ih);
+      setInst(carSkirt, cN, ix, 0, iz, ih);
+      localOff(ix, iz, ih, -0.55, 0.62, 1.81);
+      setInst(carHead, cN * 2, _lo[0], _lo[1], _lo[2], ih);
+      localOff(ix, iz, ih, 0.55, 0.62, 1.81);
+      setInst(carHead, cN * 2 + 1, _lo[0], _lo[1], _lo[2], ih);
+      localOff(ix, iz, ih, -0.6, 0.66, -1.81);
+      setInst(carTail, cN * 2, _lo[0], _lo[1], _lo[2], ih);
+      localOff(ix, iz, ih, 0.6, 0.66, -1.81);
+      setInst(carTail, cN * 2 + 1, _lo[0], _lo[1], _lo[2], ih);
+      cN++;
     }
     for (let i = 0; i < buses.length; i++) {
-      const v = buses[i], e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
-      v.h = Math.atan2(e.ux * fd, e.uz * fd);
-      setInst(busBody, i, v.x, 0, v.z, v.h);
-      setInst(busWin, i, v.x, 0, v.z, v.h);
-      setInst(busSkirt, i, v.x, 0, v.z, v.h);
+      const v = buses[i];
+      if (!isNearW(v.x, v.z)) continue;
+      const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
+      const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
+      let ix = v.x, iz = v.z, ih = h;
+      if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, h, A); }
+      setInst(busBody, bN, ix, 0, iz, ih); setC(busBody, bN, i);
+      setInst(busWin, bN, ix, 0, iz, ih);
+      setInst(busSkirt, bN, ix, 0, iz, ih);
+      bN++;
     }
     for (let i = 0; i < cyclos.length; i++) {
-      const v = cyclos[i], e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
+      const v = cyclos[i];
+      if (!isNearW(v.x, v.z)) continue;
+      const e = E[v.edge], fd = v.dir > 0 ? 1 : -1;
       const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
-      setInst(cySeat, i, v.x, 0, v.z, h);
-      setInst(cyHood, i, v.x, 0, v.z, h);
-      localOff(v.x, v.z, h, 0, 0, 0.72);
-      setInst(cyWheels, i * 2, _lo[0], 0.33, _lo[2], h);
-      localOff(v.x, v.z, h, 0, 0, -0.62);
-      setInst(cyWheels, i * 2 + 1, _lo[0], 0.33, _lo[2], h);
+      let ix = v.x, iz = v.z, ih = h;
+      if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, h, A); }
+      setInst(cySeat, yN, ix, 0, iz, ih); setC(cySeat, yN, i);
+      setInst(cyHood, yN, ix, 0, iz, ih); setC(cyHood, yN, i);
+      localOff(ix, iz, ih, 0, 0, 0.72);
+      setInst(cyWheels, yN * 2, _lo[0], 0.33, _lo[2], ih);
+      localOff(ix, iz, ih, 0, 0, -0.62);
+      setInst(cyWheels, yN * 2 + 1, _lo[0], 0.33, _lo[2], ih);
+      yN++;
     }
+    scWheels.count = n * 2; scBody.count = n; scLight.count = n;
+    scTorso.count = n + nr; scHead.count = n + nr;
+    cargoBox.count = nBoxN; cargoBasket.count = nBasN;
+    cargoFlower.count = nBasN; cargoMatt.count = nMatN;
+    carBody.count = cN; carCabin.count = cN; carSkirt.count = cN;
+    carHead.count = cN * 2; carTail.count = cN * 2;
+    busBody.count = bN; busWin.count = bN; busSkirt.count = bN;
+    cySeat.count = yN; cyHood.count = yN; cyWheels.count = yN * 2;
   }
 
   // ---- state ----
@@ -687,46 +762,25 @@ export function buildTraffic(THREE, city, opts = {}) {
   let honkCd = 1;
   let honkCb = null;
   let vehHitCd = 0;
+  // Render interpolation (Q4 item 6): main.js frame() calls write(pp, alpha)
+  // with alpha = leftover-accumulator / H so instanced vehicles slide between
+  // the last two physics steps on high-refresh displays. Default 1 keeps the
+  // headless harnesses (__step only) bit-identical: writeVehicles takes the
+  // fast path and never reads the px/pz/ph snapshots.
+  let renderAlpha = 1;
   const stats = {
     scooters: N_SCOOT, cars: N_CAR, buses: N_BUS, cyclos: N_CYCLO,
     peds: N_PED, vendors: N_VEND, junctions: P, honks: 0,
-    filters: 0, maxSt: 0, sideBad: 0, sideN: 0, filtNow: 0,   // MP12 flow stats
   };
 
   function update(dt, ctx, playerPos) {
+    if (!lampTrim && ctx && ctx.trim) { lampTrim = ctx.trim; lampTrim.onView(packLamps); }
     dt = clamp(dt, 0, 0.1);
     if (ctx && typeof ctx.t === 'number') simT = ctx.t; else simT += dt;
     const audio = ctx && ctx.audio;
     const pp = playerPos || (ctx && ctx.playerPos) || null;
-    // MP12: rebuild edge buckets once per frame for follow/filter neighbour scans
-    for (const ei of usedEdges) buckets[ei].length = 0;
-    usedEdges.length = 0;
-    for (let i = 0; i < allV.length; i++) {
-      const vv = allV[i];
-      let b = buckets[vv.edge];
-      if (b === undefined) { b = buckets[vv.edge] = []; usedEdges.push(vv.edge); }
-      b.push(vv);
-    }
+    ppNear = pp;   // Q4 item 7: feeds the hoisted isNearP ped-cull test
     for (let i = 0; i < allV.length; i++) moveVehicle(allV[i], dt, pp);
-    // MP12 stats: geometric keep-right check + filter census (every 30 frames,
-    // ~24 samples: right vector of heading (sin h, cos h) is (-cos h, sin h))
-    if ((mp12Frame++ % 30) === 0) {
-      let sideBad = 0, filtNow = 0;
-      const step = Math.max(1, (allV.length / 24) | 0);
-      for (let i = 0; i < allV.length; i += step) {
-        const v = allV[i];
-        if (v.filt) filtNow++;
-        const e = E[v.edge];
-        const fd = v.dir > 0 ? 1 : -1;
-        const h = Math.atan2(e.ux * fd, e.uz * fd);
-        const lx = e.ax + e.ux * e.len * v.t, lz = e.az + e.uz * e.len * v.t;
-        const side = -(v.x - lx) * Math.cos(h) + (v.z - lz) * Math.sin(h);
-        if (!v.turn && side < -0.15) sideBad++;
-      }
-      stats.sideBad += sideBad;
-      stats.sideN += Math.min(24, Math.ceil(allV.length / step));
-      stats.filtNow = filtNow;
-    }
     // --- player vehicle vs traffic stream: hard collision + reaction (gate 1) ---
     // traffic.update runs BEFORE player.update, so bouncing pp.vehicle.state here
     // is consumed by player.update's v.update() the same frame. The traffic stream
@@ -745,6 +799,19 @@ export function buildTraffic(THREE, city, opts = {}) {
         if (d < 1e-4) { nx = 0; nz = -1; d = 1e-4; } else { nx = dx / d; nz = dz / d; }
         pvs.x += nx * (rr - d); pvs.z += nz * (rr - d);   // push the player out
         const vn = pvs.vx * nx + pvs.vz * nz, rel = Math.abs(vn);
+        // LOI #53: attribute fault so law missions can excuse NPC aggression.
+        // NPC velocity is exact — moveVehicle integrates v.t along edge
+        // E[v.edge] at rate v.dir * v.cur, so the vector is (ux, uz)*dir*cur.
+        // n points NPC→player: vnpc > 0 = NPC closing on the player, -vn > 0 =
+        // player closing on the NPC. An NPC closing faster than the player
+        // closes back caused the hit ⇒ 'npc' (ch10 m47 excuses those). Every
+        // other case — player rear-ends a stream, head-on where the player
+        // closes harder, stopped NPC — keeps the conservative 'player'.
+        // Computed BEFORE the honk/brake block below: v.cur is still the
+        // pre-reaction speed there.
+        const ev = E[v.edge];
+        const vnpc = (ev.ux * v.dir * v.cur) * nx + (ev.uz * v.dir * v.cur) * nz;
+        _imp.fault = (vnpc >= 1.0 && vnpc > -vn + 0.5) ? 'npc' : 'player';
         if (vn < 0) {                                     // closing → bounce + slow
           pvs.vx -= nx * vn * 1.4; pvs.vz -= nz * vn * 1.4;
           pvs.vx *= 0.72; pvs.vz *= 0.72;
@@ -759,29 +826,39 @@ export function buildTraffic(THREE, city, opts = {}) {
           if (honkCb) honkCb(v.kind, v.x, v.z);
           stats.honks++;
         }
-        applyImpact(ctx, pp, { kind: 'vehicle', speed: rel, x: pvs.x, z: pvs.z });
+        _imp.kind = 'vehicle'; _imp.speed = rel; _imp.x = pvs.x; _imp.z = pvs.z;
+        applyImpact(ctx, pp, _imp);
       }
     }
-    writeVehicles();
-    // pedestrians: stroll between pre-generated targets, pause at kerbs
+    writeVehicles(pp ? pp.x : 0, pp ? pp.z : 0, !pp);
+    // pedestrians: stroll between pre-generated targets, pause at kerbs.
+    // All peds simulate, but only ones within DRAW_R of the player are written
+    // to the instance pools (compacted into slots [0..pn)) — same distance
+    // cull as writeVehicles; far peds still flee/fall in sim so a punched ped
+    // near the player is always correct.
+    let pn = 0;
     for (let i = 0; i < N_PED; i++) {
       const p = peds[i];
       if (p.down > 0) {                       // knocked down (punched/kicked):
         p.down -= dt;                         // sink below kerb, lie still
-        const sy = p.down > 0 ? -0.72 : 0;
-        setInst(pedBody, i, p.x, sy, p.z, p.h);
-        setInst(pedHead, i, p.x, sy, p.z, p.h);
+        p.mv = 0;
+        const sy = p.rig ? -60 : p.down > 0 ? -0.72 : 0;
+        if (isNearP(p.x, p.z)) {
+          setInst(pedBody, pn, p.x, sy, p.z, p.h); setC(pedBody, pn, i);
+          setInst(pedHead, pn, p.x, sy, p.z, p.h); setC(pedHead, pn, i);
+          pn++;
+        }
         continue;
       }
       let moving = false;
-      if (p.wait > 0) p.wait -= dt;
+      if (p.lost && !(p.flee > 0) && walkE.length) nextTarget(p);
+      if (p.wait > 0 && !(p.flee > 0)) p.wait -= dt;
       else {
         const dx = p.tx - p.x, dz = p.tz - p.z;
         const d = Math.hypot(dx, dz);
         if (d < 0.8) {
-          p.wait = 0.8 + rng() * 3.2;
-          const np = ptPool[(rng() * ptPool.length) | 0];
-          p.tx = np.x; p.tz = np.z;
+          if (!p.hop) p.wait = 0.8 + rng() * 3.2;
+          nextTarget(p);
         } else {
           let sp = p.speed * (p.flee > 0 ? 2.6 : 1);   // a punched ped BOLTS
           if (p.flee > 0) p.flee -= dt;
@@ -791,62 +868,41 @@ export function buildTraffic(THREE, city, opts = {}) {
           if (Math.abs(p.x - LAYOUT.trainSt.x) < 6 && p.z > -985 && p.z < -695) sp *= 2.5;
           p.x += dx / d * sp * dt; p.z += dz / d * sp * dt;
           p.h = angLerp(p.h, Math.atan2(dx, dz), clamp(dt * 6, 0, 1));
-          moving = true;
+          moving = true; p.mv = sp;
         }
       }
-      const bob = moving ? Math.sin(simT * 7 + p.phase) * 0.03 : 0;
-      setInst(pedBody, i, p.x, bob, p.z, p.h);
-      setInst(pedHead, i, p.x, bob, p.z, p.h);
+      if (!moving) p.mv = 0;
+      const bob = p.rig ? -60 : moving ? Math.sin(simT * 7 + p.phase) * 0.03 : 0;   // rig: drawn by 33_crowd.js
+      if (isNearP(p.x, p.z)) {
+        setInst(pedBody, pn, p.x, bob, p.z, p.h); setC(pedBody, pn, i);
+        setInst(pedHead, pn, p.x, bob, p.z, p.h); setC(pedHead, pn, i);
+        pn++;
+      }
     }
-    // honks: global throttle, max ~2/s. PQ12: junction-biased — a scooter within
-    // 16 m of the junction it is approaching honks (real Old Quarter behaviour);
-    // per-vehicle cooldown hcd keeps it from spamming; random ambient honk as
-    // fallback when no junction candidate is found in the sample.
+    pedBody.count = pn; pedHead.count = pn;
+    // honks: global throttle, max ~2/s
     honkCd -= dt;
     if (honkCd <= 0 && rng() < 0.06) {
-      honkCd = 0.35 + rng() * 0.45;
-      let v = null;
-      const stride = Math.max(1, (allV.length / 48) | 0);
-      for (let i = (rng() * stride) | 0; i < allV.length; i += stride) {
-        const c = allV[i];
-        if (c.hcd > 0 || c.kind !== 'scooter' || c.cur <= 3.5) continue;
-        const ce = E[c.edge];
-        const dNode = c.dir > 0 ? (1 - c.t) * ce.len : c.t * ce.len;
-        if (dNode > 16) continue;
-        const nd = nodes[c.dir > 0 ? ce.b : ce.a];
-        if (!nd || nd.type !== 'j') continue;
-        v = c; break;
-      }
-      if (!v) {
-        const r0 = allV[(rng() * allV.length) | 0];
-        if (r0 && r0.kind === 'scooter' && r0.cur > 2.5) v = r0;
-      }
-      if (v) {
+      honkCd = 0.5 + rng() * 0.5;
+      const v = allV[(rng() * allV.length) | 0];
+      if (v && v.kind === 'scooter' && v.cur > 2.5) {
         if (audio && audio.horn) audio.horn('scooter');
         if (honkCb) honkCb('scooter', v.x, v.z);
         stats.honks++;
-        v.hcd = 2.5 + rng() * 3.5;              // PQ12: this scooter is done honking for a while
       }
     }
     // light state machine
-    for (let j = 0; j < P; j++) {
-      const J = junctions[j];
-      const st = junctionStateAt(simT, J.off);
-      if (st !== J.st) {
-        J.st = st;
-        setLamp(j, 0, st === 'red'); setLamp(j, 1, st === 'amber'); setLamp(j, 2, st === 'green');
-        lampMesh.instanceColor.needsUpdate = true;
-      }
-    }
+    let switched = false;
+    for (let j = 0; j < P; j++) if (setJunction(j, simT)) switched = true;
+    if (switched) packLamps();
+    trackPlayer(playerPos);
     // trains
     for (const d of trainDefs) {
       const ph = mod(simT + d.off, d.period);
       if (ph < d.dur) {
         const k = (-TRAIN_LEN + d.travel * (ph / d.dur)) / d.len;
-        const tX = d.x0 + (d.x1 - d.x0) * k, tZ = d.z0 + (d.z1 - d.z0) * k;
-        const tY = d.yFn ? d.yFn(tX, tZ) : d.y; // BUG#6: ride the deck surface
         d.group.visible = true;
-        d.group.position.set(tX, tY, tZ);
+        d.group.position.set(d.x0 + (d.x1 - d.x0) * k, d.y, d.z0 + (d.z1 - d.z0) * k);
         d.group.rotation.y = d.h;
         // player-vs-train: LETHAL (user 2026-12-09 "tàu đâm không chết"). The
         // body spans ~+11 m ahead to ~−27 m behind the head point, so sample
@@ -854,12 +910,21 @@ export function buildTraffic(THREE, city, opts = {}) {
         if (pp) {
           const sh = Math.sin(d.h), ch2 = Math.cos(d.h);
           const gx = d.group.position.x, gz = d.group.position.z;
-          if (Math.abs(pp.y - tY) < 3.4) {
+          if (Math.abs(pp.y - d.y) < 3.4) {
+            // on or beside the rails with the train coming: shout before it hits
+            const ax = pp.x - gx, az = pp.z - gz, ahead = ax * sh + az * ch2, side = Math.abs(ax * ch2 - az * sh);
+            if (ahead > 0 && ahead < 170 && side < 3.2 && simT - (d.warnT === undefined ? -9 : d.warnT) > 2.5) {
+              d.warnT = simT;
+              if (audio && audio.horn) audio.horn('bus');
+              if (ctx.hud && ctx.hud.toast) ctx.hud.toast('TÀU ĐANG TỚI! Tránh khỏi đường ray!', 'TRAIN COMING! Get off the rails!', '#ff5544');
+            }
             for (let s = 8; s >= -26; s -= 8.5) {
               const cx2 = gx + sh * s, cz2 = gz + ch2 * s;
               const dx2 = pp.x - cx2, dz2 = pp.z - cz2;
               if (dx2 * dx2 + dz2 * dz2 < 6.5) {
-                applyImpact(ctx, pp, { kind: 'train', speed: 40, x: cx2, z: cz2 });
+                _imp.kind = 'train'; _imp.speed = 40; _imp.x = cx2; _imp.z = cz2;
+                _imp.fault = 'player';                    // shared scratch: never inherit the vehicle site's fault
+                applyImpact(ctx, pp, _imp);
                 break;
               }
             }
@@ -869,17 +934,23 @@ export function buildTraffic(THREE, city, opts = {}) {
       } else d.group.visible = false;
       d.prevPh = ph;
     }
-    for (const m of dynMeshes) m.instanceMatrix.needsUpdate = true;
+    for (const m of dynMeshes) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.userData.cols && m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
   }
 
   // initial placement so the first frame is not a stack at the origin
   for (const v of allV) {
-    const e = E[v.edge], latE = -v.lat * v.dir, fd = v.dir > 0 ? 1 : -1;  // MP12: keep right
+    const e = E[v.edge], latE = v.lat * v.dir, fd = v.dir > 0 ? 1 : -1;
     v.x = e.ax + e.ux * e.len * v.t + e.uz * latE;
     v.z = e.az + e.uz * e.len * v.t - e.ux * latE;
     v.h = Math.atan2(e.ux * fd, e.uz * fd);
+    // interpolation snapshots (item 6): the very first frame can run with n=0
+    // substeps at 144 Hz, and then write() would read undefined px/pz/ph -> NaN
+    v.px = v.x; v.pz = v.z; v.ph = v.h;
   }
-  writeVehicles();
+  writeVehicles(0, 0, true);   // no player yet: place everything
   for (let i = 0; i < N_PED; i++) {
     setInst(pedBody, i, peds[i].x, 0, peds[i].z, peds[i].h);
     setInst(pedHead, i, peds[i].x, 0, peds[i].z, peds[i].h);
@@ -907,12 +978,46 @@ export function buildTraffic(THREE, city, opts = {}) {
     const dx = p.x - px, dz = p.z - pz;
     const d = Math.hypot(dx, dz) || 1;
     p.tx = p.x + (dx / d) * 30; p.tz = p.z + (dz / d) * 30;   // flee far away
-    p.flee = 4 + (power || 1);
+    p.flee = 4 + (power || 1); p.lost = true;
     return true;
   }
 
+  // on or beside the rails: the nearest street corner well away from them
+  function offRails(x, z) {
+    const gap = (px, pz) => {
+      let m = 1e9;
+      for (const d of trainDefs) {
+        const dx = d.x1 - d.x0, dz = d.z1 - d.z0, t = clamp(((px - d.x0) * dx + (pz - d.z0) * dz) / (d.len * d.len), 0, 1);
+        m = Math.min(m, Math.hypot(d.x0 + dx * t - px, d.z0 + dz * t - pz));
+      }
+      return m;
+    };
+    if (gap(x, z) > 9) return null;
+    let best = null, bd = 1e18;
+    for (const e of E) for (const i of [e.a, e.b]) {
+      const n = nodes[i], d2 = (n.x - x) ** 2 + (n.z - z) ** 2;
+      if (d2 < bd && gap(n.x, n.z) > 14) { bd = d2; best = n; }
+    }
+    return best && { x: best.x, z: best.z };
+  }
+
   return {
-    group, update, lightsAt, trainState,
+    offRails, scooters,
+    group, update, lightsAt, lightLeft, lightPair, trainState,
+    // item 6: render-time matrix write with interpolation alpha. main.js
+    // frame() calls this every rendered frame (including zero-step frames) so
+    // instanced traffic slides between physics steps. update() keeps its own
+    // writeVehicles call for headless flows; the stale-alpha intermediate write
+    // there is harmless because this one overwrites it before the GPU reads.
+    write(pp, alpha) {
+      renderAlpha = alpha;
+      writeVehicles(pp ? pp.x : 0, pp ? pp.z : 0, !pp);
+      for (let mi = 0; mi < dynMeshes.length; mi++) {
+        const m = dynMeshes[mi];
+        m.instanceMatrix.needsUpdate = true;
+        if (m.userData.cols && m.instanceColor) m.instanceColor.needsUpdate = true;
+      }
+    },
     peds, vendors, hitPed,          // melee + shop (2026-12-09 user features)
     honkHook(cb) { honkCb = cb; },
     honkAt(x, z, r) {                 // player horn (batch 2026-12-09): peds flee, traffic honks back
@@ -925,7 +1030,7 @@ export function buildTraffic(THREE, city, opts = {}) {
         if (d < R) {
           const inv = 1 / (d || 1);   // same flee semantics as hitPed: far target + countdown
           p.tx = p.x + dx * inv * 30; p.tz = p.z + dz * inv * 30;
-          p.flee = 2.5 + (1 - d / R) * 1.5;   // 2.5 s far -> 4 s right next to the horn
+          p.lost = true; p.flee = 2.5 + (1 - d / R) * 1.5;   // 2.5 s far -> 4 s right next to the horn
           n++;
         }
       }
@@ -942,6 +1047,5 @@ export function buildTraffic(THREE, city, opts = {}) {
     setTime(v) { simT = v; },
     get time() { return simT; },
     probe, stats,
-    dbg: () => allV, // MP11 gate: live vehicle list (read-only test aid)
   };
 }

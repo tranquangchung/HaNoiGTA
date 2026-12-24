@@ -1,0 +1,1257 @@
+// story_ch3.js — Chương 3: Tắc đường & người thương (nhiệm vụ 11–15).
+// Nguồn kịch bản: KICH_BAN_50.md — tiêu đề/caption/bình luận/câu hài NGUYÊN VĂN;
+// lời thoại còn thiếu tự viết ngắn, cùng giọng, không đưa người thật vào.
+//
+// File tự chứa: KHÔNG import gì cả — THREE/KIT/LAYOUT/clamp và mọi hàm khác nhận
+// qua bộ đồ nghề K do khung đưa vào (xem CHUNG.md). Nhờ vậy file chạy được cả trong
+// game lẫn smoke test (tools/story_ch3_smoke.mjs) với K giả.
+//
+// Giao ước: xuất đúng 3 tên CHAPTER, SPOTS, TYPES.
+//   - type nhiệm vụ tiền tố `ch3_`, id `ch3m11`..`ch3m15`.
+//   - def.reward do khung cộng một lần khi thắng lần đầu — chương không tự cộng.
+//   - đạo cụ qua K.addProp được khung dọn khi nhiệm vụ kết (cleanupMission).
+//
+// Địa danh kịch bản không có trên bản đồ v1 → dùng khu thay thế (ghi trong báo cáo):
+//   Kim Mã        → đại đường Ba Đình (vuông LAYOUT.baDinh)
+//   Giảng Võ      → hàng đường ngang khu hiện đại (LAYOUT.modern, z = pois.modern.z)
+//   Đại Cồ Việt   → hàng phố cổ j=1 (LAYOUT.oq, z = oq.z1 - oqStreet)
+//   đường Thanh Niên → vòng hồ Tây (LAYOUT.tayLake)
+
+const TAU = Math.PI * 2;
+
+// ---------------- helpers dùng chung ----------------
+
+// km/h từ m/s, làm tròn — dùng cho HUD
+const kmh = (v) => Math.round(v * 3.6);
+
+// khoảng cách từ điểm tới đoạn thẳng (2D) — kiểm "lạc" của nhiệm vụ sương
+function distSeg(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az;
+  const L2 = dx * dx + dz * dz;
+  let t = L2 > 0 ? ((px - ax) * dx + (pz - az) * dz) / L2 : 0;
+  if (t < 0) t = 0; else if (t > 1) t = 1;
+  const qx = ax + dx * t, qz = az + dz * t;
+  return Math.hypot(px - qx, pz - qz);
+}
+
+// ---------------- Đạo cụ: khối three.js đơn giản, dùng chung geometry/material ----------------
+const _geoCache = {};
+function G(K, name, make) {
+  if (!_geoCache[name]) _geoCache[name] = make(K.THREE);
+  return _geoCache[name];
+}
+const _matCache = {};
+function M(K, key, color, extra) {
+  const k = key + '|' + color + '|' + (extra ? JSON.stringify(extra) : '');
+  if (!_matCache[k]) {
+    _matCache[k] = new K.THREE.MeshLambertMaterial(
+      Object.assign({ color }, extra ? { transparent: true, opacity: extra.opacity } : {}));
+  }
+  return _matCache[k];
+}
+// khối hộp (đơn vị) đã scale + dịch trong group đạo cụ
+function box(K, color, sx, sy, sz, x, y, z, opacity) {
+  const m = new K.THREE.Mesh(G(K, 'box', (T) => new T.BoxGeometry(1, 1, 1)),
+    M(K, 'lam' + (opacity != null ? '|t' : ''), color, opacity != null ? { opacity } : null));
+  m.scale.set(sx, sy, sz);
+  m.position.set(x, y, z);
+  return m;
+}
+// vũng nước ngập (phi bản mỏng, trong suốt)
+function makePuddle(K, len, wid) {
+  const g = new K.THREE.Group();
+  g.add(box(K, 0x3a7ca5, len, 0.1, wid, 0, 0.07, 0, 0.55));
+  return g;
+}
+// hàng phở bên đường: thân quầy + mui + nồi nước dùng
+function makePhoStall(K) {
+  const g = new K.THREE.Group();
+  g.add(box(K, 0x8a5a33, 2.4, 1.1, 1.3, 0, 0.55, 0));
+  g.add(box(K, 0xc0392b, 2.9, 0.08, 1.8, 0, 1.42, 0));
+  g.add(box(K, 0xd9d9d9, 0.5, 0.35, 0.5, -0.7, 1.27, 0));
+  return g;
+}
+// xe kem: thùng + cột + ống kem + bóng kem
+function makeIceCart(K) {
+  const g = new K.THREE.Group();
+  g.add(box(K, 0xe8e4d8, 1.6, 1.0, 0.9, 0, 0.5, 0));
+  g.add(box(K, 0xff8fb1, 1.7, 0.12, 1.0, 0, 1.06, 0));
+  const pole = new K.THREE.Mesh(G(K, 'cyl', (T) => new T.CylinderGeometry(0.5, 0.5, 1, 8)),
+    M(K, 'lam', 0x9a9a9a));
+  pole.scale.set(0.08, 1.6, 0.08); pole.position.set(0, 1.8, 0);
+  g.add(pole);
+  const cone = new K.THREE.Mesh(G(K, 'cone', (T) => new T.ConeGeometry(0.5, 1, 8)),
+    M(K, 'lam', 0xd9a05b));
+  cone.scale.set(0.3, 0.4, 0.3); cone.position.set(0, 2.6, 0); cone.rotation.x = Math.PI;
+  g.add(cone);
+  const scoop = new K.THREE.Mesh(G(K, 'sph', (T) => new T.SphereGeometry(0.5, 8, 6)),
+    M(K, 'lam', 0xfff3e0));
+  scoop.scale.set(0.34, 0.3, 0.34); scoop.position.set(0, 2.85, 0);
+  g.add(scoop);
+  return g;
+}
+// trả mưa về như cũ: forceRain(0) = forceUntil <= lastT => hu ngay, lịch trời tự nhiên chạy tiếp
+function restoreRain(st, K) {
+  if (st.cleaned) return;
+  st.cleaned = true;
+  const w = K.ctx.weather;
+  if (st.rainForced && w && w.forceRain) w.forceRain(0);
+}
+
+// đèn giao thông: lightsAt() có thể trả null (không có cột đèn) => coi là không có đèn,
+// nhiệm vụ "sóng xanh" cho đi qua. Số giây còn lại của pha đèn: lightSeconds().
+function lightState(K, g, r) {
+  const tr = K.ctx && K.ctx.traffic;
+  if (!tr || typeof tr.lightsAt !== 'function') return null;
+  try {
+    // cổng nằm giữa lòng đường còn cột đèn đứng bên lề: soi đèn theo tọa độ
+    // cột (g.pz) nếu có, không thì theo tọa độ cổng
+    const s = tr.lightsAt(g.x, g.pz != null ? g.pz : g.z, r);
+    return s == null ? null : s;
+  } catch (e) { return null; }
+}
+function stateLabel(s) {
+  return s === 'green' ? 'XANH' : s === 'amber' ? 'VÀNG' : s === 'red' ? 'ĐỎ' : 'không đèn';
+}
+function stateLabelEn(s) {
+  return s === 'green' ? 'GREEN' : s === 'amber' ? 'AMBER' : s === 'red' ? 'RED' : 'no light';
+}
+// SUA mục 17: số giây còn lại của pha đèn ở cổng kế tiếp — HUD phải nói rõ
+// "còn mấy giây", không chỉ màu. Ưu tiên addon redlight.js (nó học pha thật
+// từ thế giới, light(i) trả [x, z, state 0..2, giây còn lại, camera]); addon
+// không có mặt (hoặc chưa học được cột nào gần cổng) thì tự canh: nhớ lúc đèn
+// đổi màu rồi trừ theo chu kỳ chuẩn của 25_traffic (xanh 10 / vàng 3 / đỏ 13).
+// Chưa canh được pha nào (đèn đổi màu quá nhanh, mất tín hiệu...) thì trả -1:
+// HUD chỉ hiện màu như cũ, không đoán mò.
+const LIGHT_DUR = { green: 10, amber: 3, red: 13 };
+function lightSeconds(K, st, g) {
+  if (!g) return -1;
+  const rl = ((K.ctx && K.ctx.addons) || []).find((a) => a && a.id === 'redlight');
+  if (rl && typeof rl.nearList === 'function' && typeof rl.light === 'function') {
+    try {
+      const gz = g.pz != null ? g.pz : g.z;
+      const list = rl.nearList() || [];
+      for (const i of list) {
+        const L = rl.light(i);
+        if (L && L[3] >= 0 && Math.abs(L[0] - g.x) < 15 && Math.abs(L[1] - gz) < 15) return L[3];
+      }
+    } catch (e) { /* redlight lỗi => rơi xuống tự canh */ }
+  }
+  const s = lightState(K, g, 8);
+  if (s == null || !(s in LIGHT_DUR)) return -1;
+  if (st.lsS !== s) { st.lsS = s; st.lsT0 = st.t; st.lsSeen = true; }
+  if (!st.lsSeen) return -1;
+  const r = LIGHT_DUR[s] - (st.t - (st.lsT0 || 0));
+  return r < 0 ? 0 : r;
+}
+function gateBeacon(g, s, K) {
+  const c = s === 'green' ? K.KIT.uiGreen : s === 'red' ? K.KIT.uiRed : K.KIT.uiGold;
+  return { x: g.x, z: g.z, color: c, h: 16 };
+}
+
+// sương: khung chưa có API => nhớ density gốc khi init, ghi đè mỗi tick trong
+// mission, trả lại khi end (weather chỉ damp dần nên ghi đè mỗi tick là thắng).
+function restoreFog(st, K) {
+  if (st.cleaned) return;
+  st.cleaned = true;
+  const sc = K.ctx.scene;
+  if (st.fogOn && sc && sc.fog && typeof st.fog0 === 'number') sc.fog.density = st.fog0;
+}
+
+// SUA mục 5: nhiệm vụ 11/12/13/15 chỉ tính tiến độ và tới đích khi ĐANG
+// ĐI XE (K.onScooter()). Xuống xe: đóng băng toàn bộ (không cộng tiến độ,
+// không tính lỗi/va chạm, đồng hồ hết giờ st.mt dừng chạy), cứ >= 6s thì
+// nhắc quay lại xe. Lên xe lại: đặt st.resyncPx để type đang dùng vạch
+//.prevPx (m12 mốc nước, m13 cổng đèn) đồng bộ lại vị trí, tránh đếm nhầm.
+// Cách dùng: đầu tick gọi `if (!bikeGate(h, st, K)) return;`
+function bikeGate(h, st, K) {
+  const on = !!(K.onScooter && K.onScooter());
+  st.mt = (st.mt || 0) + (on ? h : 0);
+  if (on) {
+    if (st.wasOn === false) st.resyncPx = true;
+    st.wasOn = true;
+    return true;
+  }
+  if (st.t - (st.remindAt === undefined ? -99 : st.remindAt) >= 6) {
+    st.remindAt = st.t;
+    K.toast('Đang xuống xe à? Tuyến này phải chạy hết trên xe — quay lại xe đi mới tiếp tục được.',
+      'Off the scooter? This route has to be ridden all the way — get back on to continue.', '#ffd166');
+  }
+  st.wasOn = false;
+  return false;
+}
+
+// SUA mục 6: số dư ví — đọc theo đúng thứ tự ưu tiên của addMoneyGuard
+// (story.js): ctx.player.state / ctx.player / ctx.state. Không đọc được ví
+// (null) thì KHÔNG thu tiền: thà tặng kem còn hơn để ví âm.
+function walletOf(K) {
+  const c = (K && K.ctx) || {};
+  const objs = [c.player && c.player.state, c.player, c.state];
+  for (const o of objs) if (o && typeof o.money === 'number') return o.money;
+  return null;
+}
+
+// SUA mục 6: tên người thương đã chọn ở nhiệm vụ 14 (K.save.ch3.love.name);
+// chưa có (chưa qua 14, hoặc chơi lại 15 trước) thì dùng "Cô ấy".
+function loveName(K) {
+  const s = K && K.save && K.save.ch3;
+  return (s && s.love && s.love.name) || 'Cô ấy';
+}
+// dạng giữa câu: "Cô ấy" -> "cô ấy", còn tên riêng giữ nguyên (Nhi/Vy/Trang)
+function loveMid(K) {
+  const n = loveName(K);
+  return n === 'Cô ấy' ? 'cô ấy' : n;
+}
+// dạng đầu câu: luôn viết hoa — "cô ấy" -> "Cô ấy" (SUA V2 mục 3)
+function loveCap(K) {
+  const n = loveMid(K);
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
+
+// ---- 14: lời thoại các chặng + màn chọn người thương ----
+const LEG_TALKS = [
+  [
+    { sp: 'Giọng trong sương', vi: '"Anh chạy đúng hướng đó. Sương che mất số nhà, nhưng em biết anh ở đâu. Cứ thế mà chạy."' },
+    { sp: 'Minh', vi: '"Vâng. Em đứng ở đâu để anh còn... ơ thôi, sương này anh không thấy gì hết luôn."' },
+    { sp: 'Giọng trong sương', vi: '"Không thấy thì nghe. Chặng còn xa — điện thoại để chế độ loa nhé."' },
+  ],
+  [
+    { sp: 'Giọng trong sương', vi: '"Anh biết vì sao hôm nay sương dày không? Vì thành phố cũng đang... giấu mặt. Che hết, rồi ai tới điểm hẹn người đó."' },
+    { sp: 'Minh', vi: '"Vâng. Tới điểm hẹn thì anh thấy em thôi."' },
+    { sp: 'Giọng trong sương', vi: '"Chưa chắc. Còn chặng nữa cơ mà."' },
+  ],
+  [
+    { sp: 'Giọng trong sương', vi: '"Chặng cuối rồi. Điểm hẹn cuối — chỗ nào sương mỏng nhất thì tới đó."' },
+    { sp: 'Minh', vi: '"Sương mỏng dày gì anh cũng tới. Giọng em phát trên loa xe này, nghe cả thành phố cũng phải vòng theo."' },
+  ],
+];
+const FINALE_TALK = [
+  { sp: '', vi: 'Sương thưa dần. Ba cô gái đứng chờ ở điểm hẹn — cùng một kiểu cười.' },
+  { sp: 'Giọng trong sương', vi: '"Alo... tới rồi à? Ba đứa bọn em thay nhau gọi chỉ đường cho anh. Giờ chọn đi: tối nay chở ai?"' },
+];
+const LOVE_NAMES = ['Nhi', 'Vy', 'Trang'];   // tên tự đặt (kịch bản không nêu) — xem báo cáo
+
+// ---- 15: các bộ chủ đề nói chuyện — chạy vòng vòng, mỗi ~30s một lần, chọn 1/3 ----
+const TOPIC_SETS = [
+  {
+    q: '"Trên xe của anh, chuyện gì là vui nhất?"',
+    choices: [
+      { vi: '"Có anh khách Tây mở bản đồ giấy 1998 ra chỉ đường. Chỉ xong, cả xe cùng thuộc lòng."', d: 12, rep: 'Nghe là biết anh thành thật.' },
+      { vi: '"Được bo thì tối đó anh ăn ổ bánh mì ngon nhất đời."', d: 7, rep: 'Bánh mì mười nghìn mà ngon thật.' },
+      { vi: '"Vui nhất là lúc... hết ca. Còn giờ thì anh kể chuyện khác nhé."', d: -15, rep: 'Vâng. Chuyện khác.' },
+    ],
+  },
+  {
+    q: '"Anh đã bao giờ nhìn hoàng hôn trên cầu Long Biên chưa?"',
+    choices: [
+      { vi: '"Chưa. Nhưng chở khách đặc biệt thì phải gần nhau thôi — hôm nào rảnh anh dẫn em đi."', d: 12, rep: 'Nói trước nhé, là người đó đấy.' },
+      { vi: '"Đi đâu cũng được, miễn là có khách."', d: 7, rep: 'Anh trung thực quá đi được.' },
+      { vi: '"Xa lắm. Mà đường về cầu tắc đường lắm."', d: -15, rep: 'Vâng. Tắc đường.' },
+    ],
+  },
+  {
+    q: '"Sao anh biết đường đến chỗ hẹn nhanh thế?"',
+    choices: [
+      { vi: '"Hôm đầu hẹn, anh cố tình chạy chậm để còn hỏi đường em. Hỏi xong anh mới chịu về thẳng."', d: 12, rep: 'Cố tình lạc? Nghiệp vụ ghê.' },
+      { vi: '"Nghiệp vụ. 45 phút tắc đường cũng mặt tỉnh bơ."', d: 7, rep: 'Vậy mà em cũng tin anh.' },
+      { vi: '"Đợi anh chút, anh check đơn đã."', d: -15, rep: '...check đơn.' },
+    ],
+  },
+];
+
+function fogFinale(st, K) {
+  const w = st.wps[4], tl = K.LAYOUT.tayLake;
+  let ix = tl.x - w.x, iz = tl.z - w.z;
+  const il = Math.hypot(ix, iz) || 1;
+  ix /= il; iz /= il;
+  for (let i = 0; i < 3; i++) {
+    const off = (i - 1) * 4.5;
+    K.addProp(K.makeNpc(K.KIT.shirt[i], false),
+      w.x + ix * 9 - iz * off, w.z + iz * 9 + ix * off);
+  }
+  const pick = (c, i) => {
+    if (st.picked) return;
+    st.picked = true;
+    const idx = Math.min(Math.max(i | 0, 0), 2);
+    K.save.ch3 = K.save.ch3 || {};
+    K.save.ch3.love = { who: idx, name: LOVE_NAMES[idx] };
+    K.persist();
+    K.succeed([{ sp: '', vi: 'Ba cô gái cùng cười — người được chọn bước lên sau xe. Sương tan đúng lúc.' }]);
+  };
+  K.talk(FINALE_TALK, {
+    choices: [
+      { vi: 'Giọng nói trong sương — người đã chỉ đường: Nhi.', en: 'The fog voice — the one who guided me: Nhi.' },
+      { vi: 'Cô mở đầu bằng tiếng cười: Vy.', en: 'The one who laughed first: Vy.' },
+      { vi: 'Im nhất mà chỉ đường chuẩn nhất: Trang.', en: 'The quietest one, best directions: Trang.' },
+    ],
+    onPick: pick,
+    after: () => pick(null, 0),   // headless không có onPick => mặc định Nhi
+  });
+}
+
+// ---------------- SPOTS: tên địa danh → toạ độ (khung tự snap về đường) ----------------
+export const SPOTS = {
+  // Kim Mã (thay thế): đầu đại đường Ba Đình, góc tây bắc
+  kimma: (city, L) => ({ x: L.baDinh.x - 170, z: L.baDinh.z - 170, name: 'Đại đường Ba Đình' }),
+  // Giảng Võ (thay thế): đầu hàng đường ngang khu hiện đại — đoạn ngập
+  giangvo: (city, L) => {
+    const pz = (city && city.pois && city.pois.modern && city.pois.modern.z) ||
+      (L.modern.z0 + L.modern.z1) / 2;
+    return { x: L.modern.x0 + 20, z: pz, name: 'Khu hiện đại — đoạn ngập' };
+  },
+  // Đại Cồ Việt (thay thế): đầu hàng phố cổ j=1 (LAYOUT.oq), tuyến có 9 cột đèn
+  dcv: (city, L) => ({ x: L.oq.x0 + 25, z: L.oq.z1 - L.oqStreet, name: 'Phố cổ — tuyến sóng xanh' }),
+  // Thanh Niên (thay thế): SUA V2 mục 1 — nút đường THOÁNG gần Trấn Quốc nhất.
+  // Bản cũ (pq.z + 25) bị khung snap theo cạnh tqS→tq kéo vào nút tq (-250,-430)
+  // nằm trong collider chùa Trấn Quốc -> story_city_test báo giver "nam TRONG
+  // building collider". Giờ duyệt chính đồ thị đường (city.roads.nodes): chọn
+  // nút gần pois.tranQuoc nhất mà không ngập nước (city.waterAt) và không nằm
+  // trong collider nhà (city.colliders.query, dải Y [groundY, groundY+1.7]
+  // giống collideCircle) — không hard-code tọa độ. Nút đường là điểm bất động
+  // của snapPoint nên giver đứng đúng nút đã chọn.
+  thannien: (city, L) => {
+    const tl = L.tayLake;
+    const pq = (city && city.pois && city.pois.tranQuoc) || { x: tl.x + tl.rx + 20, z: tl.z };
+    const clear = (x, z) => {
+      try { if (city.waterAt && city.waterAt(x, z, 0)) return false; } catch (e) { /* không đọc được nước */ }
+      const col = city.colliders;
+      if (!col || typeof col.query !== 'function') return true;
+      try {
+        const gy = (city.groundY && city.groundY(x, z)) || 0;
+        // gọi NGUYÊN cả object (query là method của SpatialHash, cần this)
+        for (const b of col.query(x, z, 0) || []) {
+          const y0 = b.miny != null ? b.miny : b.y0;
+          const y1 = b.maxy != null ? b.maxy : b.y1;
+          if (y0 !== undefined && y1 !== undefined && (y1 < gy + 0.05 || y0 > gy + 1.7)) continue;
+          return false; // thân nhà chắn ngang tầm người [gy, gy+1.7]
+        }
+      } catch (e) { /* không đọc được collider -> coi như thoáng */ }
+      return true;
+    };
+    let best = null, bd = Infinity;
+    for (const n of (city && city.roads && city.roads.nodes) || []) {
+      const d = Math.hypot(n.x - pq.x, n.z - pq.z);
+      if (d >= bd) continue;
+      if (!clear(n.x, n.z)) continue;
+      bd = d; best = n;
+    }
+    return best
+      ? { x: best.x, z: best.z, name: 'Đầu đường Thanh Niên — trong sương' }
+      : { x: pq.x, z: pq.z + 25, name: 'Đầu đường Thanh Niên — trong sương' };
+  },
+  // Vòng hồ Gươm (Buổi hẹn đầu): mép hồ phía tây nam, khung snap về đường vành hồ
+  vongho: (city, L) => {
+    const a = 2.2;
+    return {
+      x: L.lake.x + Math.cos(a) * L.lake.rx * 1.16,
+      z: L.lake.z + Math.sin(a) * L.lake.rz * 1.16,
+      name: 'Vòng hồ Gươm — điểm hẹn',
+    };
+  },
+};
+
+// ---------------- TYPES ----------------
+export const TYPES = {
+
+  // ---- 11. Giờ cao điểm: đồng hồ 08:00→08:30 + thanh hoảng loạn của khách ----
+  // hoảng loạn tăng khi đứng yên/va chạm, giảm khi đi trơn tru → tiền bo cuối cuộc.
+  ch3_rush: {
+    init(st, def, spot, K) {
+      const P = def.params;
+      const L = K.LAYOUT;
+      // Tuyến: vòng đại đường Ba Đình — điểm đón ở nút cực tây, điểm trả ở nút
+      // cực đông trong bán kính 320m quanh tâm Ba Dinh (không hard-code toạ độ).
+      const bd = L.baDinh;
+      const nodes = (K.ctx.city && K.ctx.city.roads && K.ctx.city.roads.nodes) || [];
+      let start = null, dest = null;
+      for (const n of nodes) {
+        if (Math.hypot(n.x - bd.x, n.z - bd.z) > 320) continue;
+        if (!start || n.x < start.x) start = n;
+        if (!dest || n.x > dest.x) dest = n;
+      }
+      if (!start || !dest) {
+        start = K.snapPoint(bd.x - 190, bd.z - 190);
+        dest = K.snapPoint(bd.x + 190, bd.z - 190);
+      }
+      st.start = { x: start.x, z: start.z };
+      st.dest = { x: dest.x, z: dest.z };
+      st.panic = P.panic0;
+      st.hudD = Math.hypot(dest.x - start.x, dest.z - start.z); // hud() không nhận K → tick nhét sẵn
+      st.hudP = P.panic0;
+      st.lastImp = (K.ctx.state && K.ctx.state.impact && K.ctx.state.impact.t) || 0;
+      st.impT = -99; // thời điểm (st.mt) của va chạm gần nhất
+      st.warn55 = false; st.warn85 = false;
+      // SUA mục 5: đồng hồ nhiệm vụ chạy khi đang trên xe (st.mt); st.t vẫn
+      // là thời gian thực do khung cộng, chỉ dùng cho nhịp nhắc khi xuống xe.
+      st.mt = 0; st.wasOn = true; st.remindAt = -99;
+      // LOI #56 / GOPY mục C: anh khách (người phát nhiệm vụ) đứng ở điểm đón vẫy
+      // tay; đồng hồ 08:00 + thanh hoảng loạn chỉ chạy sau khi anh ấy thực sự NGỒI
+      // SAU trên yên. Không có rig (headless) thì giữ hành vi cũ: khách chỉ là text.
+      st.dropping = false;
+      st.pick = { x: spot.x, z: spot.z };
+      st.phase = 'pickup';
+      st.h = K.pax({ x: spot.x, z: spot.z, tpl: 4, palette: { shirt: 0x35507e }, name: 'khách' });
+      if (st.h) {
+        K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 18, label: 'Đón khách' }]);
+      } else {
+        st.phase = 'ride';
+        K.setBeacon([{ x: dest.x, z: dest.z, color: K.KIT.uiGold, h: 26 }]);
+      }
+      K.toast('8h sáng — giờ cao điểm. Khách trễ họp rồi.',
+        '8 AM rush hour — the client is already late.', '#ffd166');
+    },
+
+    tick(h, st, def, K) {
+      const P = def.params;
+      // LOI #56: pha đón — khách chưa lên xe thì đồng hồ/hoảng loạn đóng băng,
+      // beacon chỉ vào điểm đón; lên xe chậm gần khách là anh ấy tự trèo lên.
+      if (st.phase === 'pickup') {
+        const hp = st.h;
+        if (!hp || hp.gone) {           // bảo hiểm: handle biến mất → chạy như bản cũ
+          st.phase = 'ride';
+          K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
+          return;
+        }
+        if (hp.st === 'wait' && K.dist(st.pick.x, st.pick.z) < 13 && K.speed() < 10 && K.onScooter()) {
+          hp.board({
+            onSeated: () => {
+              if (st.phase !== 'pickup') return;
+              st.phase = 'ride';
+              K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
+              K.toast('Anh khách đã lên xe sau — "Đi nhanh giúp anh! Bám chặt tay nắm nhé."',
+                'The client is on board — "Speed, please! Hold on tight to the handlebar."', '#8aff6a');
+            },
+          });
+        }
+        return;
+      }
+      // LOI #56: đồng hồ + hoảng loạn chỉ chạy khi khách ĐANG trên yên. Khách đang
+      // tới/trèo (toBike/climb) hoặc vừa bị bỏ lại ở lề (off/idle): đóng băng, gần
+      // xe + dừng lại thì đón tiếp tục (board từ 'idle' cũng được).
+      const hf = st.h;
+      if (hf && !hf.gone && hf.st !== 'seat') {
+        if (!st.dropping) {
+          if (hf.st === 'idle' && K.dist(hf.grp.position.x, hf.grp.position.z) < 13
+            && K.onScooter() && K.speed() < 10) hf.board({});
+          if (st.t - (st.remindAt === undefined ? -99 : st.remindAt) >= 8) {
+            st.remindAt = st.t;
+            const back = hf.st === 'wait' || hf.st === 'home';
+            K.toast(back
+              ? 'Anh khách còn ở điểm đón — quay lại đón anh ấy thì chạy tiếp mới được.'
+              : 'Khách chưa ngồi yên trên xe — dừng lại gần để khách lên xe đã.',
+            back
+              ? 'The client is still at the pickup point — go back and pick him up to continue.'
+              : 'The passenger is not seated yet — stop near him so he can get on.', '#ffd166');
+          }
+        }
+        return;
+      }
+      if (!bikeGate(h, st, K)) return; // SUA mục 5: xuống xe là đóng băng
+      const spd = K.speed();
+
+      // va chạm: ctx.state.impact.t đổi giá trị = một cú va chạm mới
+      const imp = K.ctx.state && K.ctx.state.impact;
+      if (imp && imp.t !== st.lastImp) {
+        st.lastImp = imp.t;
+        st.impT = st.mt;
+        st.panic = K.clamp(st.panic + P.panicHit, 0, 100);
+        K.toast('Va chạm! Anh khách bám chặt lấy tay nắm...',
+          'Impact! The client grabs the handlebar...', '#ff4d6d');
+      }
+
+      // thanh hoảng loạn: đứng yên thì tăng, đi trơn tru thì giảm
+      if (spd < 1) st.panic = K.clamp(st.panic + P.panicIdle * h, 0, 100);
+      else if (spd >= P.smoothSpeed && st.mt - st.impT > P.smoothGrace)
+        st.panic = K.clamp(st.panic - P.panicSmooth * h, 0, 100);
+
+      if (!st.warn55 && st.panic >= 55) {
+        st.warn55 = true;
+        K.toast('Anh khách gọi sếp: "Em đang trên đường." — anh ấy ở trên đường nãy giờ rồi.',
+          'The client calls his boss: "I\'m on my way." — he has been on the way for ages.', '#ffd166');
+      }
+      if (!st.warn85 && st.panic >= 85) {
+        st.warn85 = true;
+        K.toast('Anh khách đã ngừng hy vọng vào cây số kế tiếp.',
+          'The client has stopped believing in the next kilometre.', '#ff4d6d');
+      }
+
+      // đồng hồ trong nhiệm vụ: 08:00 → 08:30 ánh xạ với P.time (chỉ chạy khi trên xe)
+      if (st.mt >= P.time) { K.fail(); return; }
+
+      // tới nơi
+      const d = K.dist(st.dest.x, st.dest.z);
+      st.hudD = d; st.hudP = st.panic;
+      if (d < P.destR && spd < P.arriveSpeed) {
+        // LOI #56: tới nơi — khách xuống xe, bước vào lề RỒI mới tính bo + hiện kết.
+        // (Đồng hồ/hoảng loạn đã đóng băng từ lúc alight nên tiền bo chốt đúng lúc tới.)
+        const finish = () => {
+          const tip = Math.round((P.tipBase * (1 - 0.75 * st.panic / 100)) / 1000) * 1000;
+          if (tip > 0) {
+            K.addMoney(tip);
+            K.toast('Tiền bo: +' + Math.round(tip / 1000) + 'k — hoảng loạn ' +
+              Math.round(st.panic) + '%',
+              'Tip: +' + Math.round(tip / 1000) + 'k — panic ' + Math.round(st.panic) + '%',
+              '#8aff6a');
+          } else {
+            K.toast('Khách xuống xe không nói lời nào. Không bo.',
+              'The client gets off without a word. No tip.', '#ff4d6d');
+          }
+          K.succeed();
+        };
+        const hh = st.h;
+        if (!st.dropping && hh && !hh.gone && hh.st === 'seat') {
+          st.dropping = true;
+          hh.alight({
+            after: () => {
+              st.dropping = false;
+              if (st.phase !== 'ride') return;   // nhiệm vụ đã đổi/kết giữa chừng
+              finish();
+            },
+          });
+          return;
+        }
+        if (st.dropping) return;
+        finish();
+        return;
+      }
+    },
+
+    hud(st, def, en) {
+      const P = def.params;
+      const mt = st.mt || 0; // SUA mục 5: đồng hồ hiển thị theo thời gian trên xe
+      const mm = String(Math.floor(Math.min(1, mt / P.time) * 30)).padStart(2, '0');
+      const d = Math.round(st.hudD || 0);
+      const panic = Math.round(st.hudP || 0);
+      // bar 0..1 theo hợp đồng — kẹp lại cho chắc khi mt hơi vượt P.time
+      const bar = Math.max(0, Math.min(1, 1 - mt / P.time));
+      return en
+        ? { prog: '08:' + mm + ' · ' + d + 'm to office · panic ' + panic + '%', bar }
+        : { prog: '08:' + mm + ' · còn ' + d + 'm · hoảng loạn ' + panic + '%', bar };
+    },
+  },
+
+  // ---- 12. Ét o ét ngày mưa: lội đoạn ngập, giữ tốc độ trong dải ----
+  // quá chậm → chết máy, quá nhanh → tạo sóng; mỗi loại 3 lần là thua.
+  // Mưa: bật bằng API thời tiết có sẵn (forceRain), trả lại như cũ trong end.
+  ch3_flood: {
+    init(st, def, spot, K) {
+      const P = def.params, L = K.LAYOUT;
+      const pois = (K.ctx.city && K.ctx.city.pois) || {};
+      const rowZ = (pois.modern && pois.modern.z) || (L.modern.z0 + L.modern.z1) / 2;
+      st.rowZ = rowZ;
+      st.zx0 = L.modern.x0 + P.zonePad0;
+      st.zx1 = L.modern.x1 - P.zonePad1;
+      st.stalls = 0; st.waves = 0; st.lowT = 0; st.hiT = 0;
+      st.warned = false; st.cleaned = false; st.rainForced = false;
+      st.end = K.snapPoint(L.modern.x1 - 60, rowZ);
+      st.hudP = 0;
+      // mốc lội nước chia đều đoạn ngập (mặc định 3 mốc 25/50/75%):
+      // phải băng qua TỪNG mốc khi ở trong làn nước mới được tính —
+      // chạy phố song song ngoài làn lách tới đích là không thắng (SUA mục 3).
+      st.cps = [];
+      for (let i = 1; i <= P.cpN; i++) st.cps.push(st.zx0 + (i / (P.cpN + 1)) * (st.zx1 - st.zx0));
+      st.cpIdx = 0; st.prevPx = null; st.endHinted = false;
+      // SUA mục 5: đồng hồ nhiệm vụ chạy khi đang trên xe (st.mt)
+      st.mt = 0; st.wasOn = true; st.remindAt = -99;
+      // bật mưa nếu trời đang không mưa (đang mưa rồi thì giữ nguyên, end không đụng)
+      const w = K.ctx.weather;
+      if (w && w.forceRain && w.isRaining && !w.isRaining()) {
+        w.forceRain(P.rainSec);
+        st.rainForced = true;
+      }
+      // đạo cụ: 4 vũng nước trải dọc đoạn ngập + 2 hàng phở bên đường
+      const seg = (st.zx1 - st.zx0) / 4;
+      for (let i = 0; i < 4; i++) K.addProp(makePuddle(K, seg - 6, 10), st.zx0 + (i + 0.5) * seg, rowZ);
+      K.addProp(makePhoStall(K), st.zx0 + 45, rowZ - 10);
+      K.addProp(makePhoStall(K), st.zx1 - 55, rowZ + 10);
+      K.setBeacon([
+        { x: st.end.x, z: st.end.z, color: K.KIT.uiGold, h: 22 },
+      ].concat(st.cps.map((cx) => ({ x: cx, z: rowZ, color: K.KIT.uiGreen, h: 10 }))));
+      K.toast('Mưa rồi — đoạn ngập trước mặt, phải qua đủ ' + st.cps.length +
+        ' mốc trong làn nước. Ga nhẹ, giữ đều trong dải tốc độ.',
+        'Rain is on — flooded stretch ahead with ' + st.cps.length +
+        ' checkpoints to cross in the lane. Feather the throttle, hold the speed band.', '#ffd166');
+    },
+
+    tick(h, st, def, K) {
+      const P = def.params;
+      if (!bikeGate(h, st, K)) return; // SUA mục 5: xuống xe là đóng băng
+      const px = K.px(), pz = K.pz(), spd = K.speed();
+      st.hudP = K.clamp((px - st.zx0) / (st.zx1 - st.zx0), 0, 1);
+      if (st.mt >= P.time) { restoreRain(st, K); K.fail(); return; }
+
+      if (!st.warned && px > st.zx0 - 20 && Math.abs(pz - st.rowZ) < 45) {
+        st.warned = true;
+        K.toast('Nước ngập tới nút dừng xe — dải tốc độ cho phép: ' +
+          kmh(P.minSpd) + '–' + kmh(P.maxSpd) + ' km/h.',
+          'Water up to the kickstand — allowed band: ' +
+          kmh(P.minSpd) + '–' + kmh(P.maxSpd) + ' km/h.', '#ffd166');
+      }
+
+      const inZone = px > st.zx0 && px < st.zx1 && Math.abs(pz - st.rowZ) < P.laneTol;
+      if (inZone) {
+        // chết máy: quá chậm
+        if (spd < P.minSpd) {
+          st.lowT += h;
+          if (st.lowT >= P.stallHold) {
+            st.lowT = -1.5; st.stalls++;
+            // lỗi tính TỔNG (chết máy + sóng): đúng "Sai 3 lần là toi" (SUA mục 4)
+            const total = st.stalls + st.waves;
+            K.toast('Chết máy giữa dòng nước! (' + total + '/' + P.strikes + ')',
+              'Stalled in the middle of the water! (' + total + '/' + P.strikes + ')', '#ff4d6d');
+            if (total >= P.strikes) { restoreRain(st, K); K.fail(); return; }
+          }
+        } else if (st.lowT < 0) st.lowT = Math.min(0, st.lowT + h * 2);
+        else st.lowT = 0;
+        // tạo sóng: quá nhanh
+        if (spd > P.maxSpd) {
+          st.hiT += h;
+          if (st.hiT >= P.waveHold) {
+            st.hiT = -1.2; st.waves++;
+            const total = st.stalls + st.waves; // lỗi tính TỔNG (SUA mục 4)
+            K.toast('Ga mạnh quá — sóng hất ướt cả hàng phở! (' + total + '/' + P.strikes + ')',
+              'Full throttle — your wave soaks the pho stall! (' + total + '/' + P.strikes + ')', '#ff4d6d');
+            if (total >= P.strikes) { restoreRain(st, K); K.fail(); return; }
+          }
+        } else if (st.hiT < 0) st.hiT = Math.min(0, st.hiT + h * 2);
+        else st.hiT = 0;
+      } else { st.lowT = Math.max(0, st.lowT); st.hiT = Math.max(0, st.hiT); }
+
+      // mốc lội nước: chỉ tính khi băng qua vạch MÀ đang ở trong làn
+      // (|pz - rowZ| < laneTol). Chạy song song ngoài làn sẽ không đếm mốc nào.
+      // Lên xe lại (SUA mục 5): đồng bộ vạch về vị trí hiện tại, không đếm nhầm.
+      if (st.prevPx === null || st.resyncPx) { st.prevPx = px; st.resyncPx = false; }
+      if (st.cpIdx < st.cps.length && st.prevPx < st.cps[st.cpIdx] && px >= st.cps[st.cpIdx] &&
+        Math.abs(pz - st.rowZ) < P.laneTol) {
+        st.cpIdx++;
+        K.toast('Mốc lội nước ' + st.cpIdx + '/' + st.cps.length + ' — qua được rồi.',
+          'Water checkpoint ' + st.cpIdx + '/' + st.cps.length + ' — through it.', '#ffd166');
+      }
+      st.prevPx = px;
+
+      // tới điểm cuối đoạn ngập: chưa qua đủ mốc thì chưa thắng, nhắc quay lại lội qua làn
+      const d = K.dist(st.end.x, st.end.z);
+      if (d < P.endR && spd < P.arriveSpeed) {
+        if (st.cpIdx >= st.cps.length) { restoreRain(st, K); K.succeed(); return; }
+        if (!st.endHinted) {
+          st.endHinted = true;
+          K.toast('Chưa lội hết đoạn ngập — phải qua đủ ' + st.cps.length +
+            ' mốc trong làn nước rồi mới tính. Quay lại lội qua làn đi!',
+            'Not through the flood yet — cross all ' + st.cps.length +
+            ' water-lane checkpoints first. Turn back and ride through the lane!', '#ff4d6d');
+        }
+      }
+    },
+
+    hud(st, def, en) {
+      const P = def.params;
+      const prog = st.hudP || 0;
+      const strikes = st.stalls + st.waves;
+      const cpN = st.cps ? st.cps.length : P.cpN;
+      const cp = st.cpIdx || 0;
+      const band = kmh(P.minSpd) + '–' + kmh(P.maxSpd) + ' km/h';
+      return en
+        ? { prog: 'Flooded stretch · checkpoints ' + cp + '/' + cpN + ' · keep ' + band + ' · ' + Math.round(prog * 100) + '% · mistakes ' + strikes + '/' + P.strikes, bar: prog }
+        : { prog: 'Đoạn ngập · mốc ' + cp + '/' + cpN + ' · giữ ' + band + ' · ' + Math.round(prog * 100) + '% · lỗi ' + strikes + '/' + P.strikes, bar: prog };
+    },
+
+    end(st, def, K) { restoreRain(st, K); },
+  },
+
+  // ---- 13. Sóng xanh: chạy một mạch — không dừng hẳn quá ~1s, không vượt đèn ----
+  // lightsAt() có thể trả null (không có cột đèn) => coi là không có đèn, cho qua (theo CHUNG).
+  // Khả thắng (mô phỏng ở smoke test T11): chu kỳ 26s = xanh 10 + vàng 3 + đỏ 13,
+  // mỗi ngã có pha lệch riêng. Cổng cách nhau 62m; gặp đỏ thì nhả ga lăn chậm
+  // (giữ trên ngưỡng dừng) canh giờ, gặp xanh/vàng thì bấm ga — không bao giờ dừng hẳn.
+  ch3_wave: {
+    init(st, def, spot, K) {
+      const P = def.params, L = K.LAYOUT;
+      const rowZ = L.oq.z1 - L.oqStreet;            // hàng phố cổ j=1 (Đại Cồ Việt thay thế)
+      const startX = L.oq.x0 + 25;
+      // cổng = cột đèn gần hàng này và phía đông điểm đầu, lấy từ city.lightsPoles;
+      // không có đủ cột thì rải lại theo oqStreet — không hard-code tọa độ.
+      // SUA mục 17: beacon/cổng đặt GIỮA LÒNG ĐƯỜNG (rowZ), không phải chân cột
+      // đèn bên lề bắc — mép lề hàng này có hàng xe đẩy chắn mất tuyến, dẫn
+      // beacon lên lề là xe khựng vào hàng xe ngay đầu tuyến (đo được bằng
+      // mission.py). Cột đèn thật vẫn lưu trong g.pz để soi đèn theo pz.
+      const poles = (K.ctx.city && K.ctx.city.lightsPoles) || [];
+      let gates = poles
+        .filter((p) => Math.abs(p.z - rowZ) < 12 && p.x > startX + 12 && p.x <= L.oq.x1 + 5)
+        .map((p) => ({ x: p.x, z: rowZ, pz: p.z }))
+        .sort((a, b) => a.x - b.x);
+      if (gates.length < 5) {
+        gates = [];
+        for (let x = L.oq.x0 + L.oqStreet; x <= L.oq.x1 + 1; x += L.oqStreet)
+          gates.push({ x, z: rowZ, pz: rowZ + 5.8 });
+      }
+      const start = K.snapPoint(startX, rowZ);
+      st.rowZ = rowZ; st.gates = gates; st.gate = 0;
+      st.prevPx = start.x; st.stopT = 0; st.moved = false;
+      // SUA mục 5: đồng hồ nhiệm vụ chạy khi đang trên xe (st.mt)
+      st.mt = 0; st.wasOn = true; st.remindAt = -99;
+      // SUA mục 17: graceT = cửa thứ tha vài giây đầu sau khi lăn bánh (va nhẹ
+      // chưa tính thua); hudSec = số giây pha đèn hiện trên HUD (-1 = chưa rõ);
+      // ls* = bộ tự canh pha đèn dự phòng khi không có addon redlight
+      st.graceT = 0; st.hudSec = -1; st.lsS = null; st.lsT0 = 0; st.lsSeen = false;
+      st.hudG = 1; st.hudD = gates.length ? Math.max(0, Math.round(gates[0].x - start.x)) : 0; st.hudS = null;
+      if (gates.length) K.setBeacon([gateBeacon(gates[0], lightState(K, gates[0], P.checkR), K)]);
+      K.toast('Tùng Bốc Đầu: "Sóng xanh: chạy một mạch, gặp xanh mới bấm ga — dừng quá một giây, xuống xe hay vượt đèn đỏ là thua. Tao bao cafe."',
+        'Tung: "Green wave: roll through, hit the gas only on green — a full stop over a second, getting off the bike, or a red light and you lose. Coffee is on me."', '#ffd166');
+    },
+
+    tick(h, st, def, K) {
+      const P = def.params;
+      // SUA V2 mục 2: đã lăn bánh mà xuống xe = THUA NGAY (check trước
+      // bikeGate) — hết lách bằng cách xuống xe chờ đèn xanh rồi lên lại.
+      // Xuống xe khi chưa lăn bánh vẫn là đóng băng như cũ (bikeGate).
+      if (st.moved && !(K.onScooter && K.onScooter())) {
+        K.toast('Lăn bánh mà xuống xe giữa tuyến? Tùng Bốc Đầu: "Sóng xanh không đợi, cũng không cho xuống xe!"',
+          'Dismounted while rolling — the green wave waits for no one!', '#ff4d6d');
+        K.fail(); return;
+      }
+      if (!bikeGate(h, st, K)) return; // SUA mục 5: xuống xe là đóng băng
+      const px = K.px(), pz = K.pz(), spd = K.speed();
+      // lên xe lại: đồng bộ vạch cổng về vị trí hiện tại — KHÔNG để prevPx = null
+      // (null < g.x ép về 0 => kích hoạt cổng giả ngay khi vừa vượt vạch)
+      if (st.resyncPx) { st.prevPx = px; st.resyncPx = false; }
+      // SUA mục 17: vừa lăn bánh thì mở cửa thứ tha P.grace giây — va xe đẩy,
+      // đèn tắt, ai đó chặn đầu… chưa kịp thắng đã xử thua ngay là oan
+      if (!st.moved && spd > 1) { st.moved = true; st.graceT = P.grace || 0; }
+      if (st.graceT > 0) st.graceT = Math.max(0, st.graceT - h);
+      const g = st.gates[st.gate];
+
+      // vừa vượt qua vạch cổng theo hướng đông? xem đèn đúng lúc đó
+      if (g && st.prevPx < g.x && px >= g.x && Math.abs(pz - st.rowZ) < P.laneTol) {
+        const s = lightState(K, g, P.checkR);
+        if (s === 'red') {
+          K.toast('Vượt đèn đỏ! Tùng Bốc Đầu: "Không tính, không tính."',
+            'Ran a red light!', '#ff4d6d');
+          K.fail(); return;
+        }
+        st.gate++;
+        K.toast('Đèn ' + st.gate + '/' + st.gates.length + ' — ' + stateLabel(s),
+          'Light ' + st.gate + '/' + st.gates.length + ' — ' + stateLabelEn(s), '#8aff6a');
+        if (st.gate >= st.gates.length) { K.succeed(); return; }
+      }
+      st.prevPx = px;
+
+      // đèn của cổng kế tiếp: dẫn beacon, fed HUD và luật dừng
+      const ng = st.gates[st.gate];
+      const ns = ng ? lightState(K, ng, P.checkR) : null;
+      st.hudG = Math.min(st.gate + 1, st.gates.length);
+      st.hudS = ns;
+      st.hudSec = lightSeconds(K, st, ng); // SUA mục 17: -1 = chưa rõ, không hiện
+      st.hudD = ng ? Math.max(0, Math.round(ng.x - px)) : 0;
+      if (ng) K.setBeacon([gateBeacon(ng, ns, K)]);
+
+      // luật sóng xanh: đã lăn bánh thì dừng hẳn quá ~1 giây ở BẤT KỲ đâu là
+      // mất — kể cả lúc đèn đỏ. Gặp đỏ thì giảm tốc, canh giờ, không dừng.
+      // SUA mục 17: trừ cửa thứ tha P.grace giây đầu sau khi lăn bánh — mới
+      // lăn bánh mà va nhẹ rồi dừng lại chưa tính thua.
+      if (st.moved && spd < P.stopSpd && st.graceT <= 0) {
+        st.stopT += h;
+        if (st.stopT >= P.stopHold) {
+          K.toast('Lăn bánh rồi mà dừng hẳn giữa đường? Tùng Bốc Đầu: "Sóng xanh không có phanh!"',
+            'Came to a full stop mid-route — the green wave has no brakes!', '#ff4d6d');
+          K.fail(); return;
+        }
+      } else {
+        st.stopT = Math.max(0, st.stopT - h * 1.5);
+      }
+
+      if (st.mt >= P.time) { K.fail(); return; }
+    },
+
+    hud(st, def, en) {
+      const total = st.gates.length || 1;
+      const lbl = en ? stateLabelEn(st.hudS) : stateLabel(st.hudS);
+      // SUA mục 17: gắn thêm số giây của pha đèn — "ĐỎ (xanh sau 8s)" /
+      // "XANH (còn 6s)"; chưa canh được giây (hudSec < 0) thì chỉ hiện màu
+      const sec = st.hudSec;
+      let secTxt = '';
+      if (sec != null && sec >= 0) {
+        const n = Math.ceil(sec);
+        secTxt = st.hudS === 'red'
+          ? (en ? ' (green in ' + n + 's)' : ' (xanh sau ' + n + 's)')
+          : (en ? ' (' + n + 's left)' : ' (còn ' + n + 's)');
+      }
+      const tip = en ? ' — never stop, time it' : ' — đừng dừng, canh giờ mà chạy';
+      return en
+        ? { prog: 'Light ' + st.hudG + '/' + total + ' · ' + st.hudD + 'm · ' + lbl + secTxt + tip, bar: (st.hudG - 1) / total }
+        : { prog: 'Đèn ' + st.hudG + '/' + total + ' · còn ' + st.hudD + 'm · ' + lbl + secTxt + tip, bar: (st.hudG - 1) / total };
+    },
+  },
+
+  // ---- 14. Giọng nói trong sương: sương dày, cô gái chỉ đường từng chặng ----
+  // Tuyến: 4 chặng quanh hồ Tây (Thanh Niên thay thế), mốc suy ra từ LAYOUT.tayLake
+  // rồi snapPoint kéo về nút đường gần nhất — không hard-code tọa độ.
+  // "Lạc" = cách MỌI đoạn của tuyến quá lostR trong lostHold giây (đo theo đoạn
+  // thẳng tới polyline; không dùng khoảng cách tới điểm vì các mốc cách nhau ~600m).
+  // SUA mục 8: polyline kiểm lạc gồm 5 mốc chặng + 4 mốc giữa (im lặng). Chỉ với
+  // 4 mốc, khoảng cách lớn nhất từ đường vành hồ tới polyline ~143m (lostR 160 —
+  // dư 17m là quá sát); thêm mốc giữa còn ~41m. Số đo trên bản đồ mặc định:
+  // tools/story_ch3_geo14.mjs.
+  ch3_fog: {
+    init(st, def, spot, K) {
+      const P = def.params, tl = K.LAYOUT.tayLake;
+      const ringPt = (a) =>
+        K.snapPoint(tl.x + Math.cos(a) * tl.rx * 1.1, tl.z + Math.sin(a) * tl.rz * 1.12);
+      const a0 = 0.6;                                  // phía Trấn Quốc — đầu đường Thanh Niên
+      st.wps = [ringPt(a0)];
+      for (let k = 1; k <= 4; k++) st.wps.push(ringPt(a0 + (k * TAU) / 4));
+      // mốc giữa: xen kẽ giữa hai mốc chặng (mỗi 45°) — không phải điểm đến,
+      // không kích hoạt thoại/chặng, chỉ cho polyline bám sát vành hồ.
+      st.line = [st.wps[0]];
+      for (let k = 1; k <= 4; k++) {
+        st.line.push(ringPt(a0 + ((k - 1) * TAU) / 4 + TAU / 8));
+        st.line.push(st.wps[k]);
+      }
+      st.wp = 1; st.lostT = 0; st.warned = false;
+      st.done = false; st.picked = false; st.cleaned = false;
+      st.hudL = 0; st.hudD = 0;
+      const sc = K.ctx.scene;
+      st.fogOn = !!(sc && sc.fog);
+      st.fog0 = st.fogOn ? sc.fog.density : null;
+      K.setBeacon([{ x: st.wps[1].x, z: st.wps[1].z, color: K.KIT.uiGold, h: 14 }]);
+      K.toast('Giọng trong sương: "Vòng hồ nhé anh. Chặng nào em chỉ chặng đó."',
+        'Fog voice: "Around the lake — each leg, I call the next."', '#ffd166');
+    },
+
+    tick(h, st, def, K) {
+      const P = def.params;
+      if (st.done) return;
+      if (st.fogOn && K.ctx.scene && K.ctx.scene.fog) K.ctx.scene.fog.density = P.fogDensity;
+      st.hudL = st.wp - 1;
+      if (st.wp > 4) return;
+      const w = st.wps[st.wp];
+      const d = K.dist(w.x, w.z);
+      st.hudD = Math.round(d);
+      // tới mốc chặng -> giọng nói chỉ đường chặng kế tiếp (dialogue tạm dừng game)
+      if (d < P.legR) {
+        const leg = st.wp;
+        st.wp++;
+        if (leg < 4) {
+          K.talk(LEG_TALKS[leg - 1], {
+            after: () => {
+              const nw = st.wps[st.wp];
+              if (nw) K.setBeacon([{ x: nw.x, z: nw.z, color: K.KIT.uiGold, h: 14 }]);
+            },
+          });
+        } else {
+          st.done = true;
+          fogFinale(st, K);
+        }
+        return;
+      }
+      // lạc đường? — khoảng cách gần nhất tới polyline của tuyến (kèm mốc giữa)
+      const px = K.px(), pz = K.pz();
+      let dm = Infinity;
+      for (let i = 0; i < st.line.length - 1; i++) {
+        const a = st.line[i], b = st.line[i + 1];
+        const dd = distSeg(px, pz, a.x, a.z, b.x, b.z);
+        if (dd < dm) dm = dd;
+      }
+      if (dm > P.lostR) {
+        st.lostT += h;
+        if (!st.warned && st.lostT > 6) {
+          st.warned = true;
+          K.toast('Sương đặc quá — bám lại tuyến hồ!',
+            'Thick fog — get back on the lake route!', '#ff4d6d');
+        }
+        if (st.lostT >= P.lostHold) {
+          st.done = true;
+          restoreFog(st, K);
+          K.fail();
+          return;
+        }
+      } else {
+        st.lostT = Math.max(0, st.lostT - h);
+      }
+    },
+
+    hud(st, def, en) {
+      const leg = Math.min((st.hudL || 0) + 1, 4);
+      return en
+        ? { prog: 'Leg ' + leg + '/4 · ' + (st.hudD || 0) + 'm · thick fog — follow the voice', bar: (st.hudL || 0) / 4 }
+        : { prog: 'Chặng ' + leg + '/4 · còn ' + (st.hudD || 0) + 'm · sương dày — theo giọng nói', bar: (st.hudL || 0) / 4 };
+    },
+
+    end(st, def, K) { restoreFog(st, K); },
+  },
+
+  ch3_date: {
+    init(st, def, spot, K) {
+      const P = def.params, lk = K.LAYOUT.lake;
+      const a0 = Math.atan2((spot.z - lk.z) / (lk.rz * 1.11), (spot.x - lk.x) / (lk.rx * 1.09));
+      // 16 mốc vành hồ Gươm; snapPoint đưa về nút đường gần nhất nên có thể
+      // trùng nhau -> bỏ mốc trùng (tránh hai mốc liên tiếp cùng một chỗ)
+      const wps = [];
+      for (let k = 0; k < P.wps; k++) {
+        const a = a0 + ((k + 1) * TAU) / P.wps;
+        const w = K.snapPoint(lk.x + Math.cos(a) * lk.rx * 1.09, lk.z + Math.sin(a) * lk.rz * 1.11);
+        if (!w) continue;
+        if (wps.some((q) => Math.hypot(w.x - q.x, w.z - q.z) < 2)) continue;
+        wps.push(w);
+      }
+      if (!wps.length) wps.push(K.snapPoint(lk.x + lk.rx * 1.09, lk.z) || { x: lk.x + lk.rx, z: lk.z });
+      st.wps = wps;
+      st.i = 0;
+      st.aff = P.aff0;
+      st.kem = 0;
+      st.evT = 0;
+      st.evIdx = 0;
+      st.done = false;
+      st.hudA = P.aff0; st.hudK = 0; st.hudI = 0;
+      // SUA mục 5: chỉ tính tiến độ khi đang trên xe
+      st.mt = 0; st.wasOn = true; st.remindAt = -99;
+      // LOI #56 / GOPY mục C: cô ấy đứng ở điểm hẹn vẫy tay; vòng hồ + thanh tình
+      // cảm chỉ chạy sau khi thực sự lên xe sau. Không rig (headless) → hành vi cũ.
+      st.pick = { x: spot.x, z: spot.z };
+      st.phase = 'pickup';
+      st.h = K.pax({ x: spot.x, z: spot.z, tpl: 7, palette: { shirt: 0xf2a6c8 }, name: 'cô ấy' });
+      // xe kem giữa vòng — tuyến bắt buộc đi qua, tới mốc là mua
+      for (const k of P.kemAt) {
+        const w = wps[k];
+        if (!w) continue;
+        const ox = w.x - lk.x, oz = w.z - lk.z, ol = Math.hypot(ox, oz) || 1;
+        K.addProp(makeIceCart(K), w.x + (ox / ol) * 7, w.z + (oz / ol) * 7);
+      }
+      if (st.h) K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 14, label: 'Đón khách' }]);
+      else { st.phase = 'ride'; K.setBeacon([{ x: wps[0].x, z: wps[0].z, color: K.KIT.uiGold, h: 12 }]); }
+      // SUA mục 6: gọi tên người thương đã chọn ở 14 (fallback "Cô ấy")
+      K.toast(loveName(K) + ': "Đi một vòng hồ thôi nhé. Hôm nay trời đẹp — nói chuyện trên đường đi anh."', 'Her: "Just one loop around the lake. Nice day — talk to me on the way."', '#ffd166');
+    },
+
+    tick(h, st, def, K) {
+      const P = def.params;
+      if (st.done) return;
+      // LOI #56: pha đón — cô ấy chưa lên xe thì vòng hồ/tình cảm/chủ đề đóng băng
+      if (st.phase === 'pickup') {
+        const hp = st.h;
+        if (!hp || hp.gone) {           // bảo hiểm: handle biến mất → chạy như bản cũ
+          st.phase = 'ride';
+          K.setBeacon([{ x: st.wps[0].x, z: st.wps[0].z, color: K.KIT.uiGold, h: 12 }]);
+          return;
+        }
+        if (hp.st === 'wait' && K.dist(st.pick.x, st.pick.z) < 13 && K.speed() < 10 && K.onScooter()) {
+          hp.board({
+            onSeated: () => {
+              if (st.phase !== 'pickup') return;
+              st.phase = 'ride';
+              K.setBeacon([{ x: st.wps[0].x, z: st.wps[0].z, color: K.KIT.uiGold, h: 12 }]);
+              K.toast(loveName(K) + ': "Ngồi ôm chặt nhé — gió ven hồ lớn lắm."',
+                'Her: "Hold on tight — the wind off the lake is strong."', '#ffd166');
+            },
+          });
+        }
+        return;
+      }
+      // LOI #56: tình cảm/mốc vòng hồ chỉ chạy khi cô ấy ĐANG ngồi sau. Vừa xuống
+      // lề (offMax...) thì đứng chờ ở đó; người chơi dừng gần + trên xe → lên tiếp.
+      const hf = st.h;
+      if (hf && !hf.gone && hf.st !== 'seat') {
+        if (hf.st === 'idle' && K.dist(hf.grp.position.x, hf.grp.position.z) < 13
+          && K.onScooter() && K.speed() < 10) hf.board({});
+        st.hudA = st.aff; st.hudK = st.kem; st.hudI = st.i;
+        return;
+      }
+      if (!bikeGate(h, st, K)) return; // SUA mục 5: xuống xe là đóng băng
+      const spd = K.speed();
+      // tình cảm tụt dần khi cứ chạy mà không chịu nói chuyện
+      if (spd > P.moveSpeed) {
+        st.aff = K.clamp(st.aff - P.affDecay * h, 0, 100);
+        st.evT += h;
+      }
+      st.hudA = st.aff; st.hudK = st.kem; st.hudI = st.i;
+      // tình cảm về 0: sang nhánh chia tay — vẫn kết thúc nhiệm vụ bình thường
+      if (st.aff <= 0) {
+        st.done = true;
+        K.save.ch3 = K.save.ch3 || {};
+        K.save.ch3.breakup = true;
+        K.save.ch3.affection = 0;
+        K.persist();
+        // LOI #56: chia tay giữa vòng — cô ấy xuống xe tại chỗ, bước vào lề rồi mới
+        // hiện thoại kết (không rig headless: kết ngay như cũ).
+        const fin = () => K.succeed([{ sp: '', vi: 'Giữa hồ, ' + loveMid(K) + ' nhìn ra mặt nước: "Mình dừng ở đây thôi." Xe lăn chậm lại — và cũng nhẹ hẳn.' }]);
+        const hh = st.h;
+        if (hh && !hh.gone && hh.st === 'seat') hh.alight({ after: fin });
+        else fin();
+        return;
+      }
+      // tới mốc vòng hồ
+      if (st.i < st.wps.length) {
+        const w = st.wps[st.i];
+        if (K.dist(w.x, w.z) < P.wpR) {
+          st.i++;
+          st.hudI = st.i;
+          if (P.kemAt.indexOf(st.i - 1) >= 0 && st.kem < P.kemAt.length) {
+            // SUA mục 6: kem CÓ GIÁ — đủ tiền trong ví thì mua và trừ tiền
+            // (K.addMoney số âm); không đủ thì bỏ mua, ví không bao giờ âm.
+            // Không đọc được ví (bal === null) thì vẫn tặng kem, không thu tiền.
+            const bal = walletOf(K);
+            if (bal !== null && bal < P.kemPrice) {
+              K.toast('Mở ví ra thì hơi nhẹ — chưa đủ tiền kem. ' + loveCap(K) + ' cười: "Không sao, tình cảm không cần kem cũng lên."',
+                'Wallet says not enough for ice cream — she smiles: "No kem needed, affection still goes up."', '#ffd166');
+            } else {
+              if (bal !== null) K.addMoney(-P.kemPrice);
+              st.kem++;
+              st.hudK = st.kem;
+              st.aff = K.clamp(st.aff + P.kemAff, 0, 100);
+              st.hudA = st.aff;
+              K.toast('Hai cây kem — ' + loveMid(K) + ' cười: "Em biết anh sẽ mua cả hai."', 'Two cones — she smiles: "I knew you would buy both."', '#ffd166');
+            }
+          }
+          if (st.i >= st.wps.length) {
+            st.done = true;
+            K.save.ch3 = K.save.ch3 || {};
+            K.save.ch3.affection = Math.round(st.aff);
+            K.persist();
+            // LOI #56: đủ một vòng — cô ấy xuống xe, bước vào lề rồi mới hiện kết.
+            const fin = () => K.succeed([{
+              sp: '',
+              vi: 'Đủ một vòng hồ' + (st.kem >= P.kemAt.length ? ', đủ hai cây kem' : ', nhưng lỡ mất kem')
+                + '. ' + loveName(K) + ' bước xuống xe: "Lần sau lại đi nhé."',
+            }]);
+            const hh = st.h;
+            if (hh && !hh.gone && hh.st === 'seat') hh.alight({ after: fin });
+            else fin();
+            return;
+          }
+          const nw = st.wps[st.i];
+          K.setBeacon([{ x: nw.x, z: nw.z, color: K.KIT.uiGold, h: 12 }]);
+        }
+      }
+      // cứ ~30s chạy tới là cô ấy đưa một chủ đề — chọn 1/3 để giữ tình cảm
+      if (st.i < st.wps.length && spd > P.moveSpeed && st.evT >= P.topicEvery) {
+        st.evT = 0;
+        const set = TOPIC_SETS[st.evIdx % TOPIC_SETS.length];
+        st.evIdx++;
+        let fired = false;
+        const pick = (c) => {
+          if (fired) return;
+          fired = true;
+          const ch = c && typeof c.d === 'number' ? c : set.choices[1];   // headless: mặc định đáp án giữa
+          st.aff = K.clamp(st.aff + ch.d, 0, 100);
+          st.hudA = st.aff;
+          K.toast(loveName(K) + ': "' + ch.rep + '"', loveName(K) + ': "' + ch.rep + '"', '#ffd166');
+        };
+        K.talk([{ sp: loveName(K), vi: set.q }], {
+          choices: set.choices,
+          onPick: pick,
+          after: () => pick(null),
+        });
+      }
+    },
+
+    hud(st, def, en) {
+      const tot = (st.wps && st.wps.length) || def.params.wps;
+      const aff = Math.round(st.hudA || 0);
+      const kem = (st.hudK || 0) + '/' + def.params.kemAt.length;
+      return en
+        ? { prog: 'Date · lake loop ' + (st.hudI || 0) + '/' + tot + ' · ice cream ' + kem + ' · affection ' + aff + '%', bar: aff / 100 }
+        : { prog: 'Hẹn hò · vòng hồ ' + (st.hudI || 0) + '/' + tot + ' · kem ' + kem + ' · tình cảm ' + aff + '%', bar: aff / 100 };
+    },
+  },
+};
+
+// ---------------- CHAPTER ----------------
+const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
+
+export const CHAPTER = {
+  id: 3,
+  title: 'Chương 3 — Tắc đường & người thương',
+  quote: 'Bản đồ nói 500 mét. Hà Nội nói 40 phút.',
+  missions: [
+
+    // ---- 11. Giờ cao điểm ----
+    {
+      id: 'ch3m11', num: 11, title: 'Giờ cao điểm', type: 'ch3_rush', hoso: false, reward: 80000,
+      giver: {
+        name: 'Anh khách muộn họp',
+        short: 'Anh khách',
+        where: { vi: 'Vỉa hè đại đường Ba Đình, giờ cao điểm', en: 'Sidewalk, Ba Dinh boulevard, rush hour' },
+        objVi: 'Tìm anh khách — vỉa hè đại đường Ba Đình (Q để nói chuyện)',
+        objEn: 'Find the client — Ba Dinh boulevard sidewalk (Q to talk)',
+        spot: 'kimma',
+      },
+      intro: [
+        { sp: 'Anh khách', vi: '8h30 họp! Chạy nhanh giúp anh với — trễ họp là anh bị sếp gọi lên hỏi tội ngay.' },
+        { sp: 'Anh khách', vi: 'Đường nào vắng thì đi, anh bo thêm — nhưng nhớ giúp anh: đứng yên lâu hay va chạm là tôi hoảng ngay, đi trơn tru là hết hoảng.' },
+        { sp: 'Minh', vi: 'Dạ. Anh ngồi vững — chỗ này là "vắng" nhất thành phố rồi.' },
+      ],
+      objective: {
+        vi: 'Chở khách tới công ty trước 8h30. Đi trơn tru để khách hết hoảng — mức hoảng của khách quyết định tiền bo.',
+        en: 'Get the client to the office before 8:30. Ride smooth so he calms down — his panic decides your tip.',
+      },
+      params: {
+        time: 150, destR: 26, arriveSpeed: 14,
+        panic0: 25, panicIdle: 9, panicHit: 16, panicSmooth: 6, smoothSpeed: 5, smoothGrace: 2.5,
+        tipBase: 60000,
+      },
+      success: [
+        { sp: '', vi: '8h29. Anh khách nhảy xuống xe, còn run nhưng vẫn bo — vì kịp họp thật.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Trễ họp thật rồi. Anh khách gọi sếp: "Em đang trên đường." ... Thử lại nhé — đi trơn tru, đừng đứng yên lâu.' },
+      ],
+      joke: 'Khách gọi sếp: "Em đang trên đường." Đúng, anh ấy ở trên đường 45 phút rồi.',
+      captions: [
+        CAP('Luồn lách như ninja 🥷', '@nhanvien_kimma', 'tới nơi sếp còn chưa tới 😎'),
+        CAP('Kim Mã 8h sáng: 3 cây số, 45 phút, 1 khách khóc.', '@nhanvien_kimma', 'em không khóc, em đổ mồ hôi mắt'),
+        CAP('Đi làm là đi... trên đường.', '@sep_tong', 'ai cho em nghỉ họp?'),
+      ],
+    },
+
+    // ---- 12. Ét o ét ngày mưa ----
+    {
+      id: 'ch3m12', num: 12, title: 'Ét o ét ngày mưa', type: 'ch3_flood', hoso: false, reward: 50000,
+      giver: {
+        name: 'Anh shipper (bao bún chả)',
+        short: 'Anh shipper',
+        where: { vi: 'Cuối hàng đường khu hiện đại, đoạn đang ngập', en: 'End of the modern-district street, the flooded stretch' },
+        objVi: 'Tìm anh shipper — đầu hàng đường khu hiện đại (Q để nói chuyện)',
+        objEn: 'Find the shipper — start of the modern-district street (Q to talk)',
+        spot: 'giangvo',
+      },
+      intro: [
+        { sp: 'Anh shipper', vi: 'Xe em chết máy giữa đoạn ngập rồi... mà bún chả tới chậm là hết giờ.' },
+        { sp: 'Anh shipper', vi: 'Đoạn này ngày nào em cũng lội, nhưng anh nhớ: nước sâu, ga nhẹ thôi — ga mạnh là tạo sóng, ướt cả hàng phở bên đường.' },
+        { sp: 'Anh shipper', vi: 'Còn nhớ luật chứ: chạy phố song song lách qua là không tính, mốc chia đều trong làn nước; sai 3 lần là toi.' },
+        { sp: 'Minh', vi: 'Chạy chậm mà chắc. Bao hàng để anh.' },
+      ],
+      objective: {
+        vi: 'Lội hết đoạn ngập một mạch, băng qua cả 3 mốc chia đều trong làn nước. Giữ tốc độ trong dải cho phép — sai 3 lần là toi.',
+        en: 'Ride the flooded stretch in one go, crossing all 3 evenly spaced marks in the water lane. Keep the speed in the band — 3 mistakes and you are done.',
+      },
+      params: {
+        minSpd: 1.8, maxSpd: 9.5, stallHold: 0.9, waveHold: 0.45, strikes: 3, cpN: 3,
+        zonePad0: 50, zonePad1: 90, laneTol: 22, endR: 26, arriveSpeed: 10,
+        time: 420, rainSec: 900,
+      },
+      success: [
+        { sp: '', vi: 'Bún chả giao đúng giờ, còn nóng. Riêng mình thì ướt như mới vớt ra.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Trượt ngã giữa dòng... Thử lại nhé: vào nước thì ga nhẹ, giữ tốc độ trong dải mới an toàn.' },
+      ],
+      joke: 'Sóng của Minh hất ướt cả hàng phở. Cống rãnh cứ đòi sóng sánh với đại dương, và hôm nay cống thắng.',
+      captions: [
+        CAP('Xe máy hay ca nô? Cả hai 🚤', '@hangpho_giangvo', 'thằng nào vừa tạo sóng thần ở đây 😡'),
+        CAP('Hà Nội không có biển. Hà Nội có Giảng Võ.', '@ai_hoi', '+1'),
+        CAP('Xe chết máy 3 lần, tôi chết 1 lần.', '@tiemsua_xe', 'mai qua anh sửa, giá mùa mưa'),
+      ],
+    },
+
+    // ---- 13. Sóng xanh ----
+    {
+      // không có 📒 trong kịch bản, sổ anh Phong chỉ ghi vi phạm => hoso: false
+      id: 'ch3m13', num: 13, title: 'Sóng xanh', type: 'ch3_wave', hoso: false, reward: 150000,
+      giver: {
+        name: 'Tùng "Bốc Đầu"',
+        short: 'Tùng Bốc Đầu',
+        where: { vi: 'Đầu tuyến phố cổ — hàng cột đèn', en: 'Start of the old-quarter route — the signal-pole row' },
+        objVi: 'Tìm Tùng Bốc Đầu — đầu tuyến phố cổ (Q để nói chuyện)',
+        objEn: 'Find Tung Boc Dau — start of the old-quarter route (Q to talk)',
+        spot: 'dcv',
+      },
+      intro: [
+        { sp: 'Tùng Bốc Đầu', vi: 'Bốc Đầu tao thách đây: chạy hết tuyến phố cổ này theo sóng xanh — gặp đèn xanh mới bấm ga, không dừng giữa chừng, không xuống xe, không vượt đèn đỏ.' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Làm được thì tao công nhận mày là tay lái cứng. Không làm được thì bao cafe cả tuần.' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Luật rõ: đã lăn bánh là không dừng hẳn quá một giây ở bất cứ đâu, hết giờ cũng thua. Canh tốc độ để gặp xanh mà chạy.' },
+        { sp: 'Minh', vi: 'Cafe để tao trả. Nhưng tuyến này tao chạy đúng luật từ đầu tới cuối.' },
+      ],
+      objective: {
+        vi: 'Chạy một mạch từ đầu tới cuối tuyến theo sóng xanh: không dừng, không xuống xe, không vượt đèn đỏ.',
+        en: 'Ride the whole route on the green wave: no stopping, no dismounting, no running reds.',
+      },
+      // SUA mục 17: grace = 8s cửa thứ tha sau khi lăn bánh (mặc định nếu thiếu)
+      params: { time: 300, stopSpd: 0.5, stopHold: 1.0, laneTol: 20, checkR: 8, grace: 8 },
+      success: [
+        { sp: '', vi: 'Tới đầu tuyến bên kia. Tùng Bốc Đầu nhìn theo từ đầu tới cuối, không nói câu nào — cầm ly cafe đi thẳng vào quán.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Đứt sóng xanh rồi... Thử lại nhé: đã nhích xe thì đừng dừng hẳn, cũng đừng xuống xe — gặp đỏ thì giảm tốc, canh giờ tới xanh rồi mới bấm ga.' },
+      ],
+      joke: 'Tùng Bốc Đầu thách cho vui. Minh làm được. Tùng: "Ừ... tao bảo đùa thôi mà."',
+      captions: [
+        CAP('Đi hết tuyến không dừng đèn đỏ nào. Đúng luật 100%. Lần đầu trong đời 🟢', '@tung_bocdau', 'tuyệt đối điện ảnh 🎬'),
+        CAP('Hôm nay thắng Tùng Bốc Đầu. Bằng cách đi đúng luật.', '@tung_bocdau', 'không tính'),
+        CAP('Đèn xanh thì đi, đèn đỏ thì... tôi không biết, tôi không gặp.', '@anhPhong_CSKV', '👀'),
+      ],
+    },
+
+    // ---- 14. Giọng nói trong sương ----
+    {
+      id: 'ch3m14', num: 14, title: 'Giọng nói trong sương', type: 'ch3_fog', hoso: false,
+      giver: {
+        name: 'Béo',
+        short: 'Béo',
+        where: { vi: 'Góc đường phía Trấn Quốc — đầu đường Thanh Niên', en: 'Corner near Tran Quoc — the Thanh Niên approach' },
+        objVi: 'Tìm Béo — đầu đường Thanh Niên (Q để nói chuyện)',
+        objEn: 'Find Beo — Thanh Niên street start (Q to talk)',
+        spot: 'thannien',
+      },
+      intro: [
+        { sp: 'Béo', vi: 'Tao sắp xếp hết rồi: sương hôm nay là sương đẹp nhất thành phố. Mày gặp cô ấy ở điểm hẹn cuối.' },
+        { sp: 'Béo', vi: 'Cô ấy chỉ đường qua điện thoại, từng chặng thôi. Giọng hay lắm — mày cứ chạy theo giọng đó.' },
+        { sp: 'Giọng trong sương', vi: '"Alo... anh chạy xe khách chứ ạ? Vòng hồ một mạch, chặng nào em chỉ chặng đó. Sương dày, anh đi chậm thôi."' },
+        { sp: 'Minh', vi: '"Vâng. Anh chạy theo giọng em."' },
+      ],
+      objective: {
+        vi: 'Lái xe quanh hồ theo giọng chỉ đường: tới đủ 4 mốc là gặp cô ấy. Lạc quá xa tuyến 15 giây là mất liên lạc — cuộc hẹn coi như tan.',
+        en: 'Ride around the lake following the voice: reach all 4 marks and you meet her. Stray too far off the route for 15 seconds and the call drops — the date is over.',
+      },
+      params: { legR: 30, lostR: 160, lostHold: 15, fogDensity: 0.02 },
+      success: [
+        { sp: '', vi: 'Trao số, chào Béo, và xe máy quay đầu ra khỏi sương — hôm nay sương tan đúng lúc.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Giữa sương, tín hiệu tắt cái "tút"... Thử lại nhé: bám sát tuyến hồ, đừng cắt vào trong.' },
+      ],
+      joke: 'Cô chỉ "rẽ phải" đúng chỗ đường một chiều. Hai người cùng đi sai, cùng cười, trao số.',
+      captions: [
+        CAP('Hôm nay lạc đường. Nhưng tìm được số điện thoại ❤️', '@nguoithuong', 'ai lạc đường thì tự biết 🙂'),
+        CAP('Sương mù Hà Nội đẹp lắm. Nhất là khi có người chỉ đường sai.', '@nguoithuong', 'em chỉ đúng mà 😤'),
+        CAP('Đường một chiều, tình cảm hai chiều 😌', '@beo_tahien', 'ôi giời ơi 🤮'),
+      ],
+    },
+
+    // ---- 15. Buổi hẹn đầu ----
+    {
+      id: 'ch3m15', num: 15, title: 'Buổi hẹn đầu', type: 'ch3_date', hoso: false,
+      giver: {
+        name: 'Cô ấy',
+        short: 'Cô ấy',
+        where: { vi: 'Ven hồ Gươm — điểm hẹn', en: 'Hoan Kiem lakefront — the date spot' },
+        objVi: 'Tìm cô ấy — điểm hẹn ven hồ Gươm (Q để nói chuyện)',
+        objEn: 'Find her — the Hoan Kiem lakefront date spot (Q to talk)',
+        spot: 'vongho',
+      },
+      intro: [
+        { sp: 'Cô ấy', vi: '"Đi một vòng hồ thôi nhé. Trên đường nói chuyện — anh mà kể chuyện hay thì hết vòng này em chưa muốn về đâu."' },
+        { sp: 'Cô ấy', vi: '"Mà nhớ mua giúp em 2 cây kem nhé — giữa vòng hồ có xe kem đấy."' },
+        { sp: 'Cô ấy', vi: '"Không có thời hạn gì đâu, cứ chạy chậm mà trò chuyện. Nhưng chủ đề hay thì thanh tình cảm mới lên nhé."' },
+        { sp: 'Minh', vi: '"Được. Một vòng hồ, hai cây kem, và... anh sẽ cố kể chuyện hay."' },
+      ],
+      objective: {
+        vi: 'Chở cô ấy một vòng hồ Gươm, ghé 2 xe kem giữa vòng. Trả lời chủ đề hay để giữ thanh tình cảm — về 0 là chia tay.',
+        en: 'Ride her around Hoan Kiem lake and stop by both ice-cream carts. Answer topics well to keep the affection bar up — hit 0 and it is a breakup.',
+      },
+      // SUA mục 6: kem có giá (2 cây/điểm, giá nhỏ) — trừ ví khi mua, hết tiền
+      // thì bỏ qua, không bao giờ để ví âm
+      params: { wps: 16, wpR: 34, kemAt: [5, 11], kemPrice: 10000, kemAff: 6, aff0: 60, affDecay: 0.3, moveSpeed: 3, topicEvery: 30 },
+      success: [
+        { sp: '', vi: 'Chuyến xe tới đích lúc nào không hay — tình cảm thì còn dài.' },
+      ],
+      fail: [
+        { sp: '', vi: 'Nhiệm vụ này không thua — tình cảm về 0 là sang nhánh chia tay.' },
+      ],
+      joke: 'Mua 2 cây kem, tiền vừa đủ. "Anh không ăn à?" — "Anh... không thích kem." (Minh rất thích kem.)',
+      captions: [
+        { text: 'Hôm nay mới biết mình không thích kem 🍦', comments: [ { user: '@nguoithuong', text: 'hôm nay có người không thích kem 🙂' }, { user: '@beo_tahien', text: 'thằng này mê kem nhất lớp' } ] },
+        CAP('Buổi hẹn đầu: 1 vòng hồ, 2 cây kem, 0 đồng còn lại.', '@nguoithuong', 'lần sau em mời 🥰'),
+        CAP('Có người hỏi tôi thích gì. Tôi nói tôi thích... im lặng.', '@nguoithuong', 'anh nói nhiều nhất hồ Gươm luôn đó'),
+      ],
+    },
+  ],
+};

@@ -37,10 +37,32 @@ export function buildWeather(THREE, scene, opts = {}) {
   scene.add(sun, sun.target, hemi);
   // place the sun at focus + dir * DIST so the ±60 m shadow box hugs the player
   const SUN_DIST = 220;
+  // half = half the box size, ahead = how far the box centre sits in front of the
+  // camera (what is behind the camera needs no crisp shadows). perf.js sets both.
+  const box = { half: 80, ahead: 0 };
+  const sunDir = new THREE.Vector3(0.5, 0.8, 0.3);
+  const _lx = new THREE.Vector3(), _ly = new THREE.Vector3();
+  function setShadowBox(half, ahead) {
+    box.half = half; box.ahead = ahead;
+    const sc = sun.shadow.camera;
+    sc.left = sc.bottom = -half; sc.right = sc.top = half;
+    sc.updateProjectionMatrix();
+  }
   function placeSun(fx, fz, dx, dy, dz) {
-    const inv = SUN_DIST / Math.sqrt(dx * dx + dy * dy + dz * dz);
-    sun.target.position.set(fx, 0, fz);
-    sun.position.set(fx + dx * inv, dy * inv, fz + dz * inv);
+    sunDir.set(dx, dy, dz).normalize();
+    let fy = 0;
+    if (box.ahead && opts.camera) {
+      const e = opts.camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1;
+      fx -= e[8] / l * box.ahead; fz -= e[10] / l * box.ahead;
+      // move the box in whole shadow texels, or shadow edges crawl while driving
+      const tx = 2 * box.half / sun.shadow.mapSize.x;
+      _lx.set(sunDir.z, 0, -sunDir.x).normalize(); _ly.crossVectors(sunDir, _lx);
+      const a = fx * _lx.x + fz * _lx.z, b = fx * _ly.x + fz * _ly.z;
+      const da = Math.round(a / tx) * tx - a, db = Math.round(b / tx) * tx - b;
+      fx += _lx.x * da + _ly.x * db; fy = _ly.y * db; fz += _lx.z * da + _ly.z * db;
+    }
+    sun.target.position.set(fx, fy, fz);
+    sun.position.set(fx + sunDir.x * SUN_DIST, fy + sunDir.y * SUN_DIST, fz + sunDir.z * SUN_DIST);
   }
 
   // ---- sky dome (gradient shader) ----
@@ -56,7 +78,8 @@ export function buildWeather(THREE, scene, opts = {}) {
       uDusk: { value: 0 },
     },
     vertexShader: `varying vec3 vP;
-      void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position.z = gl_Position.w; }`,   // exactly on the far plane, see renderOrder below
     fragmentShader: `uniform vec3 uTop; uniform vec3 uBot; uniform vec3 uSunDir;
       uniform float uNight; uniform float uTime; uniform float uDusk; varying vec3 vP;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -118,7 +141,9 @@ export function buildWeather(THREE, scene, opts = {}) {
       }`,
   });
   const sky = new THREE.Mesh(skyGeo, skyMat);
-  sky.frustumCulled = false; sky.renderOrder = -10;
+  // drawn after the other solid objects: the cloud/star shader then only runs on
+  // pixels where the sky is really visible, not behind every house
+  sky.frustumCulled = false; sky.renderOrder = 1000;
   scene.add(sky);
 
   // ---- fog (colour + density follow the cycle / rain) ----
@@ -128,7 +153,7 @@ export function buildWeather(THREE, scene, opts = {}) {
   // night is purple-black (local override; KIT stays untouched for other modules)
   const cDay = new THREE.Color(KIT.skyDay), cDusk = new THREE.Color(KIT.skyDusk), cNight = new THREE.Color(0x160b24);
   const fDay = new THREE.Color(KIT.fogDay), fNight = new THREE.Color(0x120a1c);
-  const gDay = new THREE.Color(0x6b5335), gNight = new THREE.Color(0x1a1626);
+  const gDay = new THREE.Color(0x6b5335), gNight = new THREE.Color(0x3a3550);
   const wDay = new THREE.Color(0xffdcb4), wDusk = new THREE.Color(0xff9a4a), wMoon = new THREE.Color(0x9fb4ff);
   const white = new THREE.Color(0xffffff);
 
@@ -234,27 +259,16 @@ export function buildWeather(THREE, scene, opts = {}) {
       neonMesh.setColorAt(n, _ct);
       n++;
     };
-    for (let k = 0; k <= 9 && n < NEON_N - 60; k++) {          // strips along E-W streets
-      const z = oq.z0 + k * 62;
-      const cnt = 18 + ((rng() * 6) | 0);
-      const span = oq.x1 - oq.x0 - 40;
-      for (let i = 0; i < cnt && n < NEON_N - 30; i++) {
-        put(oq.x0 + 20 + ((i + 0.5) / cnt) * span + (rng() - 0.5) * 16,
-          3.0 + rng() * 2.6, z + (rng() < 0.5 ? -1 : 1) * (3 + rng() * 2), 0,
-          4 + rng() * 4, 0.5, 0.2);
-      }
+    // every sign hangs on a real house front: a tube over the shop, or a short
+    // blade sign beside the first-floor windows. Free-standing bars used to float
+    // in the street and looked just like the light columns that mark a mission.
+    const F = (opts.city && opts.city.oqFaces) || [];
+    for (let i = 0; i < NEON_N && F.length; i++) {
+      const f = F[(i * 7919) % F.length], side = rng() < 0.5 ? -1 : 1;
+      if (i % 5 < 3) put(f.x, 3.5 + rng() * 0.25, f.z + f.fs * 0.14, 0, Math.max(1.2, f.w * (0.55 + rng() * 0.3)), 0.16, 0.1);
+      else put(f.x + side * (f.w / 2 - 0.35), 5.3 + rng() * 0.7, f.z + f.fs * 0.5, 0, 0.12, 1.3 + rng() * 0.8, 0.7);
     }
-    for (let k = 0; k <= 9 && n < NEON_N; k++) {               // vertical signs along N-S streets
-      const x = oq.x0 + k * 62;
-      const cnt = 15 + ((rng() * 6) | 0);
-      const span = oq.z1 - oq.z0 - 40;
-      for (let i = 0; i < cnt && n < NEON_N; i++) {
-        put(x + (rng() < 0.5 ? -1 : 1) * (3 + rng() * 2), 3.4 + rng() * 3.0,
-          oq.z0 + 20 + ((i + 0.5) / cnt) * span + (rng() - 0.5) * 16,
-          Math.PI / 2, 0.2, 2.5 + rng() * 3, 0.5);
-      }
-    }
-    while (n < NEON_N) put(oq.x0 + rng() * (oq.x1 - oq.x0), 6, oq.z0 + rng() * (oq.z1 - oq.z0), 0, 3, 0.4, 0.16);
+    neonMesh.count = n;
     neonMesh.instanceColor.needsUpdate = true;
   }
 
@@ -376,17 +390,15 @@ export function buildWeather(THREE, scene, opts = {}) {
     const fx = cam ? cam.x : 0, fz = cam ? cam.z : 0;
     if (elev > -0.02) {
       placeSun(fx, fz, sx, Math.max(sy, 8), 120);
-      sun.intensity = clamp(elev, 0, 1) * 1.35 + 0.03;
+      sun.intensity = clamp(elev, 0, 1) * 1.05 + 0.33;    // the last light still reaches the ground
       sun.color.copy(wDusk).lerp(wDay, clamp(elev / 0.35, 0, 1));
     } else {
       placeSun(fx, fz, -sx, Math.max(-sy, 60), -120);
-      sun.intensity = 0.34;
+      sun.intensity = 0.55;
       sun.color.copy(wMoon);
     }
-    _v.copy(sun.position);
-    if (cam) _v.sub(cam);
-    skyMat.uniforms.uSunDir.value.copy(_v.normalize());
-    hemi.intensity = 0.52 + day * 0.28;
+    skyMat.uniforms.uSunDir.value.copy(sunDir);
+    hemi.intensity = lerp(1.45, 0.8, day) + dusk * 0.7;      // night: dark blue, but the ground must stay readable
     hemi.color.copy(_ct).lerp(wMoon, nightK * 0.85);
     hemi.groundColor.copy(gDay).lerp(gNight, nightK);
 
@@ -455,7 +467,7 @@ export function buildWeather(THREE, scene, opts = {}) {
     forceRain(sec = 60) { rain.forceUntil = lastT + sec; },
     rainAt,
     get dayLen() { return dayLen; },
-    sun, hemi, sky, neon: neonMesh, lanterns: lanMesh,
+    sun, sunDir, setShadowBox, hemi, sky, neon: neonMesh, lanterns: lanMesh,
     get dusk() { return skyMat.uniforms.uDusk.value; },
     get intensity() { return rain.intensity; },
     get wet() { return rain.wet; },

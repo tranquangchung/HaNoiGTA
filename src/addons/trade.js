@@ -194,10 +194,20 @@ export function create(ctx) {
   }
 
   // ------------------------------------------------------------ pawn shop
+  // item 3 (2026-12-22): spontaneous trade toasts stay silent during story
+  // missions — no new gold-thief chase starts, an active chase freezes quietly
+  // (same pattern as events.js item 18), the night-gold warning and the morning
+  // pawn tick are deferred until the story ends. Shop-UI feedback the player
+  // triggers (buy/sell/pawn inside the panel) still toasts as usual.
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
   // fair value of one unit (what the pawnbroker appraises): market price or base x condition
   const fairUnit = (g, cond = 1) => (GOODS[g].market ? mktUnit(g) : GOODS[g].base * cond);
   const loanUnit = (g, cond) => r1k(fairUnit(g, cond) * PAWN.loan);
   function pawnDayTick() {
+    // item 3: defer the whole morning tick during a story mission — the expired-
+    // ticket toast must not interrupt, and forfeiting goods silently would be
+    // worse; the next tick (after the story) processes it.
+    if (storyOn()) return;
     // expired tickets -> forfeited into the shop's sale stock
     const keep = [];
     for (const t of S.tickets) {
@@ -299,7 +309,7 @@ export function create(ctx) {
   const armGeo = new THREE.BoxGeometry(0.08, 0.08, 2.3);
   const lanGeo = new THREE.SphereGeometry(0.3, 14, 10);
   const capGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.08, 10);
-  const boardGeo = new THREE.PlaneGeometry(1.6, 0.4);
+  const boardGeo = new THREE.BoxGeometry(1.6, 0.4, 0.02);
   const ringGeo = new THREE.RingGeometry(2.3, 2.7, 40);
   ringGeo.rotateX(-Math.PI / 2);
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b2420, roughness: 0.7, metalness: 0.3 });
@@ -377,21 +387,21 @@ export function create(ctx) {
     const root = new THREE.Group();
     root.position.set(x, gy, z);
     root.rotation.y = Math.atan2(dx, dz);           // local +z = toward the road
-    const post = new THREE.Mesh(postGeo, darkMat); post.position.y = 1.65; root.add(post);
-    const arm = new THREE.Mesh(armGeo, darkMat); arm.position.set(0, 3.1, 1.15); root.add(arm);
+    const post = new THREE.Mesh(postGeo, darkMat); post.scale.y = 1.4; post.position.y = 1.65 * 1.4;   // the arm hangs above the chase camera (2.7 m) root.add(post);
+    const arm = new THREE.Mesh(armGeo, darkMat); arm.position.set(0, 4.4, 1.15); root.add(arm);
     const tex = labelTexture(shop);
     const boardMat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff,
       emissiveIntensity: 0.35, side: THREE.DoubleSide, roughness: 0.8 });
     const board = new THREE.Mesh(boardGeo, boardMat);
-    board.position.set(0, 2.78, 0.95); board.rotation.y = Math.PI / 2;  // perpendicular to the street
+    board.position.set(0, 4.08, 0.95); board.rotation.y = Math.PI / 2;  // perpendicular to the street
     root.add(board);
-    const lan = new THREE.Mesh(lanGeo, lanMat); lan.scale.set(1, 1.25, 1); lan.position.set(0, 2.5, 2.1); root.add(lan);
-    const cap1 = new THREE.Mesh(capGeo, goldMat); cap1.position.set(0, 2.9, 2.1); root.add(cap1);
-    const cap2 = new THREE.Mesh(capGeo, goldMat); cap2.position.set(0, 2.1, 2.1); root.add(cap2);
+    const lan = new THREE.Mesh(lanGeo, lanMat); lan.scale.set(1, 1.25, 1); lan.position.set(0, 3.95, 2.1); root.add(lan);
+    const cap1 = new THREE.Mesh(capGeo, goldMat); cap1.position.set(0, 4.35, 2.1); root.add(cap1);
+    const cap2 = new THREE.Mesh(capGeo, goldMat); cap2.position.set(0, 3.55, 2.1); root.add(cap2);
     const ring = new THREE.Mesh(ringGeo, ringMat); ring.position.set(0, 0.09, 2.0); root.add(ring);
     const spMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false });
     const label = new THREE.Sprite(spMat);
-    label.position.set(0, 5.2, 1.0); label.scale.set(6.4, 1.6, 1);
+    label.position.set(0, 6.0, 1.0); label.scale.set(6.4, 1.6, 1);
     label.renderOrder = 5;
     root.add(label);
     root.traverse((o) => { o.userData.noCast = true; o.castShadow = false; });
@@ -431,6 +441,11 @@ export function create(ctx) {
     }
     return best;
   }
+  ctx.nearestShop = () => {
+    let b = null, bd = 1e18;
+    for (const s of shopsLive) { const d = distTo(s); if (d < bd) { bd = d; b = s; } }
+    return b && { vi: b.shop.vi || b.shop.name, en: b.shop.en, d: bd };
+  };
   const distTo = (s) => { const ps = pstate(); return ps ? Math.hypot(s.cx - ps.x, s.cz - ps.z) : 1e9; };
 
   // ------------------------------------------------------------ map layer
@@ -619,6 +634,9 @@ export function create(ctx) {
   let rob = null;
   const goldQty = () => (S.inv.vang_sjc ? S.inv.vang_sjc.q : 0) + (S.inv.vang_nhan ? S.inv.vang_nhan.q : 0);
   function maybeRob() {
+    // item 3: no NEW thief while a story mission runs — the night stays unspoiled
+    // (S.robbedDay is not consumed, so the night can still produce a chase later)
+    if (storyOn()) return;
     const ps = pstate();
     if (!ps || ps.dead || rob || goldQty() <= 0) return;
     if ((ctx.night || 0) < 0.55) return;
@@ -647,6 +665,10 @@ export function create(ctx) {
   function updateRob(h) {
     const ps = pstate();
     if (!rob) return;
+    // item 3: quiet hold — a chase that was already running when the story
+    // mission started freezes (thug parked, timer stopped) instead of stealing
+    // gold or firing escape toasts mid-mission; it resumes when the story ends.
+    if (storyOn()) return;
     if (!ps || ps.dead || goldQty() <= 0) { endRob('none'); return; }
     rob.t += h;
     rob.sp = Math.min(15.5, rob.sp + 1.6 * h);       // scooter at full throttle can outrun him
@@ -999,6 +1021,11 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
 
   // ------------------------------------------------------------ hooks
   let hintKey = '', wasDead = false, pulse = 0;
+  // LOI #6: the one-shot trading onboarding toast must not fire mid story-mission
+  // (it competes with the objective panel and the story banner). Same rule as the
+  // gold-at-night warning below: the hint is DEFERRED while a story is active and
+  // S.hinted is only consumed when the toast actually goes out.
+  let hintT = -1;   // <0 idle; >0 seconds left; 0 = ready, waiting for the story to end
   function update(h) {
     if (!ctx.state.started) return;
     const ps = pstate();
@@ -1012,11 +1039,18 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
       endRob('none');
     }
     wasDead = !!(ps && ps.dead);
-    // gold-at-night warning once per evening
-    if (goldQty() > 0 && (ctx.night || 0) > 0.45 && S.warnDay !== S.day) {
+    // gold-at-night warning once per evening (item 3: deferred during a story
+    // mission — warnDay is not consumed, so the warning still comes after it)
+    if (goldQty() > 0 && (ctx.night || 0) > 0.45 && S.warnDay !== S.day && !storyOn()) {
       S.warnDay = S.day; dirty = true;
       toast('Trời tối — mang vàng đi đêm dễ bị cướp, đi ô tô an toàn hơn',
         'Night falls — carrying gold invites thieves; a car is safer', '#ffd24a');
+    }
+    if (hintT > 0) hintT = Math.max(0, hintT - h);   // clamp: the tick that empties the countdown must land ON 0, not past it into negative (a negative hintT would fall through both branches and the hint would never go out)
+    else if (hintT >= 0 && !storyOn()) {
+      hintT = -1; S.hinted = true; dirty = true;
+      toast('Buôn bán phố nghề: tìm biển ₫ trên bản đồ, B mở tiệm, U xem túi hàng',
+        'Trading: find ₫ shops on the map, B to trade, U for your bag', '#ffd24a');
     }
     saveT += h;
     if (dirty && saveT > 5) save();
@@ -1060,11 +1094,7 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
   function start() {
     lastDayT = ctx.state.dayT || 0;
     if (S.pawnDay !== S.day) pawnDayTick();
-    if (!S.hinted) {
-      S.hinted = true; dirty = true;
-      setTimeout(() => toast('Buôn bán phố nghề: tìm biển ₫ trên bản đồ, B mở tiệm, U xem túi hàng',
-        'Trading: find ₫ shops on the map, B to trade, U for your bag', '#ffd24a'), 4500);
-    }
+    if (!S.hinted && hintT < 0) hintT = 4.5;
   }
 
   // ------------------------------------------------------------ API (tests / other addons)

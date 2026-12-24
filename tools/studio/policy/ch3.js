@@ -1,0 +1,155 @@
+// Q2 real-play policies — ch3: m13 "Sóng xanh" (ch3_wave) + m15 "Buổi hẹn đầu" (ch3_date).
+// m13 rules (same in the original and the evolved mission): crossing a gate line on
+// red = fail; a full stop (spd < 0.5 for 1 s) anywhere after first roll = fail;
+// dismount while rolling = fail.
+// Good play must obey EVERY light on the row, not just the mission gates: a world
+// red-light run adds +0.9 police heat unconditionally (34_police.js) -> chaser ->
+// chase disruption (LOI #10, R4 attempt 1: "Vượt đèn đỏ!" at 9 s then FAILED).
+// Design — keeps the R2/R3 green-wave pacing, adds full light compliance:
+//   * Lights are enumerated through the redlight addon's public debug API
+//     (nearList()/light(i) -> [x, z, state 0/1/2, secs or -1, cam]); it tracks poles
+//     within 220 m and the mission gates ARE city.lightsPoles, so gates + the world
+//     lights between them all appear. Countdowns are learned per pole after its first
+//     observed switch (redlight's own rule) — mirrored here with an optimistic
+//     first-sight init + a 2.5 s commit margin, so a wrong guess makes us arrive
+//     late, never fast AND close.
+//   * Green / committable amber: go, capped at 7 m/s inside 40 m of the line so a
+//     phase flip can never find us fast and close (braking distance from 7 ≈ 3 m).
+//   * Not committable: pace to arrive ~1.5 s into the next green (speed floor 1.0 —
+//     the W/S band keeps spd above stopSpd 0.5); inside 16 m, see-saw hover around
+//     an anchor 10 m before the line (the pattern proven in base pilot.js: bleed ->
+//     creep -> brake/reverse; |v| dips under 0.5 only ~0.15 s per transition and the
+//     anchor sits 11+ m from the pole — outside the 9 m red-run sphere — at speeds
+//     under the 4 m/s run threshold anyway).
+//   * nearRed guard: any enumerated RED or AMBER pole within 13 m caps us at 3.5
+//     m/s (go/pacing/cruise alike). redlight flags a run at speed > 4 inside its
+//     9 m sphere with no sustain — the pole beside the spawn sits amber at launch
+//     and flips red while we are already inside the sphere at >4 m/s (accel from
+//     standstill, a=8), so the cap must cover amber too (LOI #10 R4/R6/R7 toast).
+//   * Without the redlight addon: probe traffic.lightsAt along the row (15 m grid) —
+//     state only, no countdown; conservative commits, same go/hover logic.
+// Bad play: charge every gate at 26 -> run reds -> fail (required by CHOI_THAT).
+// m15: 16-waypoint ring around the lake; affection decays only while riding; a topic
+// dialog every 30 s — always pick choice 0 (best, +12 affection). Mission cannot fail.
+(() => {
+  const P = window.PILOT, pol = P.policy;
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const DUR = [11, 3, 12];                       // green / amber / red — matches 25_traffic.js
+  const st3 = (s) => (s === 'green' ? 0 : s === 'amber' ? 1 : s === 'red' ? 2 : -1);
+  const mounted = () => { const s = GH.player.state; if (s.vehicle && !s.onFoot) return true; P.mount(); return false; };
+
+  pol.ch3_wave = (c, o) => {
+    if (!mounted()) return;
+    const S = c.st || {}, gates = S.gates || [], g = gates[S.gate || 0];
+    if (!g) { P.relAll(); return; }
+    const p = P.pos(), v = Math.abs(p.s || 0);
+    if (o.bad) { P.drive(g, 26, -1); return; }
+    const rowZ = S.rowZ != null ? S.rowZ : (g.z != null ? g.z : p.z);
+    const endX = gates[gates.length - 1].x + 30;
+    // --- lights on the route row (gates come from city.lightsPoles — same source) ---
+    const lights = [];
+    let rl = null;
+    try { rl = (GH.addons || []).find((a) => a && a.id === 'redlight'); } catch (e) { rl = null; }
+    const now = (GH.traffic && GH.traffic.time) || 0;
+    if (rl && typeof rl.nearList === 'function' && typeof rl.light === 'function') {
+      let list = [];
+      try { list = rl.nearList() || []; } catch (e) { list = []; }
+      if (pol._lwG !== gates) { pol._lwG = gates; pol._lw = {}; }  // fresh mission: forget learned phases
+      for (let k = 0; k < list.length; k++) {
+        const L = rl.light(list[k]);
+        if (!L || Math.abs(L[1] - rowZ) > 16 || L[0] < p.x - 14 || L[0] > endX) continue;
+        const key = L[0].toFixed(1) + ':' + L[1].toFixed(1);
+        let e = pol._lw[key];
+        if (!e) e = pol._lw[key] = { s: L[2], t0: now };           // first sight: assume the phase just started
+        else if (e.s !== L[2]) { e.s = L[2]; e.t0 = now; }         // saw the switch: countdown is real from here
+        let secs = L[3];
+        if (!(secs >= 0)) secs = (e.s >= 0 && e.s <= 2) ? Math.max(0, DUR[e.s] - (now - e.t0)) : -1;
+        lights.push({ x: L[0], z: L[1], s: e.s, secs: secs });
+      }
+    } else if (GH.traffic && typeof GH.traffic.lightsAt === 'function') {
+      try {                                                         // no addon: probe the row, state only
+        for (let x = p.x + 12; x <= endX; x += 15) {
+          const s = GH.traffic.lightsAt(x, rowZ, 9);
+          if (s) lights.push({ x: x, z: rowZ, s: st3(s), secs: -1 });
+        }
+      } catch (e) { /* no traffic system: gate fallback below */ }
+    }
+    // never exceed 4 m/s within 13 m of a red OR amber pole (redlight detection
+    // needs >4; amber is red 3 s later and spawn-adjacent poles sit inside the
+    // 9 m sphere at launch — LOI #10 R4/R6 spawn toast)
+    let nearRed = false;
+    for (let k = 0; k < lights.length && !nearRed; k++) {
+      const Lk = lights[k];
+      if (Lk.s === 2 || Lk.s === 1) {
+        const dz = (Lk.z != null ? Lk.z : rowZ) - p.z;
+        if ((Lk.x - p.x) * (Lk.x - p.x) + dz * dz < 169) nearRed = true;
+      }
+    }
+    // nearest light ahead on the row
+    let t = null;
+    for (let k = 0; k < lights.length; k++) if (lights[k].x > p.x - 2 && (!t || lights[k].x < t.x)) t = lights[k];
+    if (!t && g.x > p.x + 2) {                                      // fallback: the gate's own light
+      let s = null;
+      try { s = GH.traffic && GH.traffic.lightsAt(g.x, g.pz != null ? g.pz : g.z, 8); } catch (e) {}
+      if (s) t = { x: g.x, s: st3(s), secs: -1 };                   // null => gate has no light: cruise on
+    }
+    if (!t) {                                                       // nothing ahead: cruise the row east
+      const a0 = wrap(Math.atan2(20, rowZ - p.z) - p.h);
+      P.hold('KeyA', a0 > 0.06); P.hold('KeyD', a0 < -0.06);
+      P.hold('KeyW', v < (nearRed ? 3.5 : 13)); P.hold('KeyS', 0);
+      return;
+    }
+    const d = t.x - p.x;
+    // --- commit? arrive with >= 2.5 s of green left; amber only if it can be beaten ---
+    let go = false, toGreen = 0;
+    if (t.s === 0) {
+      go = (t.secs >= 0) ? (t.secs >= d / 13 + 2.5) : (d < 8);
+      toGreen = go ? 0 : (t.secs >= 0 ? t.secs + 12 : 12);
+    } else if (t.s === 1) {
+      go = (d < 8) || (t.secs >= 0 && d <= Math.max(v, 4) * Math.max(t.secs, 0.3) * 0.9);
+      toGreen = (t.secs >= 0 ? t.secs : 3) + 12;
+    } else if (t.s === 2) {
+      toGreen = (t.secs >= 0) ? t.secs : 12;
+    } else {
+      toGreen = 8;                                                  // unknown state: mid-cycle guess
+    }
+    // --- steer along the row (look-ahead point toward the next gate, never behind us) ---
+    const la = Math.max(p.x + 4, Math.min(g.x, p.x + 5 + v * 0.55));
+    const a = wrap(Math.atan2(la - p.x, rowZ - p.z) - p.h);
+    P.hold('KeyA', a > 0.06); P.hold('KeyD', a < -0.06);
+    if (go) {
+      const cap = nearRed ? 3.5 : (d < 40 ? 7 : 13);
+      P.hold('KeyW', v < cap); P.hold('KeyS', 0);
+      return;
+    }
+    if (d >= 16) {
+      // pace to arrive ~1.5 s into the next green; floor 1.0 keeps spd above stopSpd 0.5
+      const vt = Math.min(nearRed ? 3.5 : (d < 40 ? 7 : 13), Math.max(1, (d - 10) / Math.max(1.5, toGreen + 1.5)));
+      P.hold('KeyW', v < vt); P.hold('KeyS', v > vt + 1.5);
+      return;
+    }
+    // see-saw hover around an anchor 10 m before the line (base pilot.js pattern)
+    const err = p.x - (t.x - 10);
+    if (v > 1.6) { P.hold('KeyW', 0); P.hold('KeyS', 1); }
+    else if (err < 0) { P.hold('KeyW', v < 1.2); P.hold('KeyS', 0); }
+    else { P.hold('KeyW', 0); P.hold('KeyS', v < 0.9); }
+  };
+
+  // m15 target is phase-aware (LOI #65): #56 added a physical pickup phase — the
+  // beacon sits at the date spot and the ring/affection stay frozen until she
+  // boards (story_ch3.js tick). Driving s.wps[s.i] first (always set at init)
+  // orbited the first lake waypoint ~110 m from the pickup beacon forever (R36
+  // ch3m15 attempt 1: CAT_WALL sim=440.8, phase frozen at 'pickup'). Same shape
+  // as ch1.js taxi_map (pickPhase ? s.pick : ...): pickup -> beacon b[0], ride ->
+  // the ring waypoint as before. P.drive's D<25 bleed (v <= 2 + 0.3*D) is already
+  // under the boarding gate's speed<10 well inside the 13 m radius; a schema
+  // without st.phase (pre-#56 tree) keeps the old behaviour unchanged.
+  pol.ch3_date = (c, o) => {
+    o.pick = (dlg) => Math.min(0, ((dlg && dlg.ch) || []).length - 1);
+    if (!mounted()) return;
+    const s = c.st, b = P.beacons();
+    const t = s.phase === 'pickup' ? (b[0] || s.pick || P.pos())
+      : ((s.wps && s.wps[s.i]) || b[0] || P.pos());
+    P.drive(t, 10, -1);
+  };
+})();

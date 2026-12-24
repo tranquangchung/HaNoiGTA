@@ -7,7 +7,7 @@
 import { getLib } from '../world/35_chars.js';
 
 const SAVE_KEY = 'hanoi36_dogthief';
-const REWARD = 300000;          // base reward, + speed bonus up to +200k
+const REWARD = 40000;           // base reward, + speed bonus up to +30k (below a story mission)
 const CHASE_TIME = 110;         // seconds before the thief escapes
 const FAR_TIME = 6;             // seconds the thief may stay >150 m away
 const COOLDOWN = 75;            // seconds between runs
@@ -181,7 +181,11 @@ export function create(ctx) {
   let hintT = 0;
   let tackleT = 0;
 
-  const missionBusy = () => !!(ctx.missions && ctx.missions.active) ||
+  // item 18 (story quiet): a running story mission must not be interrupted by
+  // world events — no new runs, and any in-flight chase freezes until the story ends.
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
+  const missionBusy = () => storyOn() ||
+    !!(ctx.missions && ctx.missions.active) ||
     !!(ctx.race && ctx.race.state && ctx.race.state.phase && ctx.race.state.phase !== 'idle');
   const busy = () => !!m || missionBusy() || ps.dead || cdT > 0 ||
     !!(ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen());
@@ -252,7 +256,7 @@ export function create(ctx) {
     if (!m) return;
     const tookSec = m.t;
     if (result === 'done') {
-      const bonus = Math.max(0, Math.round((1 - tookSec / 60) * 200000));
+      const bonus = Math.max(0, Math.round((1 - tookSec / 60) * 30000));
       const total = REWARD + bonus;
       ps.money = (ps.money || 0) + total;
       toast('Cún con được về nhà! Bà chủ thưởng ' + fmtVND(total), 'Puppy home safe! Grandma pays ' + fmtVND(total), '#8f8');
@@ -388,6 +392,7 @@ export function create(ctx) {
     hintT = 0;
   }
   function update(h) {
+    if (storyOn()) return;   // item 18: quiet hold — chase and cooldown freeze during story missions
     if (cdT > 0) cdT -= h;
     if (!m) return;
     m.t += h;
