@@ -983,13 +983,17 @@ export function create(ctx) {
   // ===================== boulevards: trees + sodium lamps =====================
   const TREE_TINT = [0xffffff, 0xe8f0d8, 0xd8e8c8, 0xf0f4e0, 0xc8dcb8];
   function addTree(x, z, s) {
+    if (onBridge(x, z)) return;
     addT(L_tree, x, 0.02, z, r01() * TAU, s * (0.9 + r01() * 0.2), s * (0.9 + r01() * 0.25), s * (0.9 + r01() * 0.2),
       pick(TREE_TINT), r01());
     logG(L_tree, x, z, 0.35);
     solid.push(['tree', x, z, 0.3, 0.3, 0, 3.0]);
     occAdd(x, z, 2.2 * s);   // canopy footprint keeps trees apart
   }
+  // the ramps of Long Biên bridge: what stands on the ground there sticks out of the deck
+  const onBridge = (x, z) => x > 895 && x < 1425 && Math.abs(z - LAYOUT.longBien.z) < 9.5;
   function addLamp(x, z, dirX, dirZ, rank) {
+    if (onBridge(x, z)) return;
     const ry = Math.atan2(dirX, dirZ);
     addT(L_lamp, x, 0.02, z, ry, 1, 1, 1, null, rank);
     const hx = x + dirX * (ARM - 0.15), hz = z + dirZ * (ARM - 0.15);

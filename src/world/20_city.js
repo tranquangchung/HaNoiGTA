@@ -1528,9 +1528,10 @@ export function buildCity(THREE, opts = {}) {
     }
     for (const off of [-0.72, 0.72]) {                                           // centre railway
       const rp = pts.map((p) => [p[0], bz + off]);
-      flatDS.push(T.ribbon(rp, 0.055, ys.map((y) => y + 0.12), KIT.rail));
+      flatDS.push(T.ribbon(rp, 0.055, ys.map((y) => y + 0.15), 0x17171a));       // dark steel: white read as lane paint
     }
-    for (let x = 1000; x <= 1300; x += 1.6)
+    flatDS.push(T.ribbon(pts, 1.35, ys.map((y) => y + 0.06), 0x2e2924));         // gravel bed, the whole way over
+    for (let x = 903; x <= 1417; x += 1.6)
       LI.sleeper.push({ x, y: deckY(x) + 0.02, z: bz, sx: 0.26, sy: 0.1, sz: 2.4, c: KIT.tie });
     // ARCHED steel truss: top chords follow a sine arch (the real Long Bien silhouette),
     // verticals / alternating diagonals / bottom chords per 10m bay, merged into one rusty geo
