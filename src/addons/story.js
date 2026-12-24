@@ -416,7 +416,8 @@ export function create(ctx) {
     // throttle: chỉ tính lại tuyến khi đích đổi, hoặc đã đi xa >16 m và cách tính trước ≥0.4 s
     const moved = Math.hypot(px() - routePX, pz() - routePZ);
     const dchg = Math.hypot(destX - routeDX, destZ - routeDZ) > 0.5;
-    if (!routePts || dchg || (moved > 16 && clock - routeAt > 0.4)) {
+    if (!routePts || dchg || routePts2 || (moved > 16 && clock - routeAt > 0.4)) {
+      routePts2 = false;
       routePX = px(); routePZ = pz(); routeDX = destX; routeDZ = destZ; routeAt = clock;
       const r = roadRoute(px(), pz(), destX, destZ);
       routePts = r; routeN = r ? r.length : 0;
@@ -513,6 +514,7 @@ export function create(ctx) {
     trail.visible = false;
   }
   buildTrail();
+  let routePts2 = false;
   let aimOn = false, aimX = 0, aimZ = 0;      // a point on the route some 14 m ahead
   function trailTick() {
     if (!destOn || !routePts || routePts.length < 1 || destD < 9) { aimOn = false; if (trail) trail.visible = false; return; }
@@ -528,6 +530,7 @@ export function create(ctx) {
       const d = Math.hypot(p.x + dx * t - X, p.z + dz * t - Z);
       if (d <= bd + 0.5) { bd = Math.min(bd, d); bi = i; bt = t; }
     }
+    if (bd > 5 && clock - routeAt > 1) routePts2 = true;       // strayed off the route: work it out again
     const M = trailM || (trailM = new THREE.Matrix4());
     let n = 0, left = 4;                            // metres until the next arrow
     for (let i = bi; i < routePts.length && n < TRAIL_N; i++) {
@@ -1534,7 +1537,7 @@ export function create(ctx) {
     // ngoài khung → mũi tên + khoảng cách. Idle: đích = người phát nhiệm vụ.
     if (!destOn) return hide();
     if (destInView) return hide();
-    const minD = phase === 'idle' ? 45 : 25;
+    const minD = 10;        // out of view and close is when people circle around it: keep pointing
     if (destD < minD) return hide();
     // far away: point along the street to take, not through the houses at the goal
     if (aimOn && destD > 22) {
