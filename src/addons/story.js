@@ -2050,7 +2050,7 @@ export function create(ctx) {
     cur = null;
     const firstWin = save.done.indexOf(def.id) < 0;
     // paid once per mission; saves from before every job paid get it on a replay
-    const pay = save.paid.indexOf(def.id) < 0 ? def.pay : 0;
+    const pay = save.paid.indexOf(def.id) < 0 ? payOf(def) : 0;
     if (pay) {
       save.paid.push(def.id); persist(); addMoneyGuard(pay);
       toast('Tiền công: +' + dong(pay), 'Paid: +' + dong(pay), '#ffd166');
