@@ -705,6 +705,7 @@ export function createPlayer(THREE, city, opts) {
   }
   function attachVehicle(v, opts) {
     state.vehicle = v;
+    player.ownRide = v;                       // the map shows where it was left (50_hud.js)
     v.state.occupied = true;
     state.onFoot = false;
     if (pchar) { if (pchar.hat) pchar.hat.visible = true; }
