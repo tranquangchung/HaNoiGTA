@@ -373,17 +373,27 @@ export function applyImpact(ctx, ps, info) {
   // health loss on heavy impacts (player is the crasher; peds are the victims)
   if (ps && kind === 'train') {
     ps.health = 0; ps.hurtBy = 'train';
-  } else if (ps && speed > 5 && kind !== 'ped') {
-    let f = clamp((speed - 5) * 1.7, 0, 38);
-    if (ps.helmet) f *= 0.6;              // shop item: helmet absorbs 40%
-    if (fault === 'npc') f *= 0.4;        // they ran into you
-    else if (kind === 'prop') f *= 0.4;   // crates, stools, parked bikes: a scrape, not a wall
-    ps.hurtBy = kind;
-    if (f >= 2 && ctx.hud && ctx.hud.toast) {   // say why the bar went down
-      const n = Math.round(f);
-      ctx.hud.toast((fault === 'npc' ? 'Bị xe khác tông' : kind === 'vehicle' ? 'Tông vào xe khác' : 'Đâm vào vật cản') + ': −' + n + ' máu', (fault === 'npc' ? 'Another vehicle hit you' : kind === 'vehicle' ? 'You hit a vehicle' : 'You hit something') + ': −' + n + ' HP', '#ff8a7a', { corner: true });
+  } else if (ps && speed > 7 && kind !== 'ped') {
+    // LOI ch41: scrapes under ~25 km/h (7 m/s) cost no HP (gate was 5), and a
+    // bike juggling against the same kerb/stall must not bleed out: only the
+    // first hit of a same-place cluster (2.5 m within 5 s) costs HP. The window
+    // slides on every damaging-speed hit, so continuous scraping never
+    // re-damages; drive away (>2.5 m) or wait 5 s and the next crash hurts.
+    const rep = st && st._hurtT !== undefined && now - st._hurtT < 5 &&
+      (info.x - st._hurtX) * (info.x - st._hurtX) + (info.z - st._hurtZ) * (info.z - st._hurtZ) < 6.25;
+    if (!rep) {
+      let f = clamp((speed - 5) * 1.7, 0, 38);
+      if (ps.helmet) f *= 0.6;              // shop item: helmet absorbs 40%
+      if (fault === 'npc') f *= 0.4;        // they ran into you
+      else if (kind === 'prop') f *= 0.4;   // crates, stools, parked bikes: a scrape, not a wall
+      ps.hurtBy = kind;
+      if (f >= 2 && ctx.hud && ctx.hud.toast) {   // say why the bar went down
+        const n = Math.round(f);
+        ctx.hud.toast((fault === 'npc' ? 'Bị xe khác tông' : kind === 'vehicle' ? 'Tông vào xe khác' : 'Đâm vào vật cản') + ': −' + n + ' máu', (fault === 'npc' ? 'Another vehicle hit you' : kind === 'vehicle' ? 'You hit a vehicle' : 'You hit something') + ': −' + n + ' HP', '#ff8a7a', { corner: true });
+      }
+      ps.health = clamp((ps.health === undefined ? 100 : ps.health) - f, 0, 100);
     }
-    ps.health = clamp((ps.health === undefined ? 100 : ps.health) - f, 0, 100);
+    if (st) { st._hurtX = info.x; st._hurtZ = info.z; st._hurtT = now; }
   }
   // police heat rises on fast / reckless collisions (running someone over = worst)
   if (ctx.police && typeof ctx.police.addHeat === 'function' && speed > 5) {
