@@ -254,6 +254,10 @@ export function create(ctx) {
 
   function onRedRun(i) {
     const p = ps();
+    if (ctx.police && ctx.police.heatCap === 0) {    // first job (story.js): a word of warning, no fine
+      toast('Đèn đỏ kìa! Lần đầu nhắc thôi — sau nhiệm vụ 1 là bị phạt đấy.', 'Red light! Just a warning now — after mission 1 you get fined.', '#ffca28');
+      return;
+    }
     S.runs++; dirty = true;
     // a patrol car close by watched it: extra heat on top of the core's own
     // red-light bump (34_police.js already adds +0.9 for ANY red run; this is
