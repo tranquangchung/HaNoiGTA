@@ -170,7 +170,8 @@ async def s_bust(g):
     # ram (c.speed ≤ 3 while creeping). A riding player gets shoved by rams
     # (d<1.5, speed>3) and can pinball into walls: minDist never settles
     # < 1.2, bustT decays, hp drains — seen once, fixed here.
-    await g.js('GH.player.state.money=1000000;GH.police.setHeat(3);'
+    # job 1 has no police (story.js): lift that here, the arrest itself is what is tested
+    await g.js('GH.police.heatCap=3;GH.police.chaseGate=null;GH.player.state.money=1000000;GH.police.setHeat(3);'
                'GH.police.spawnChaser(GH.player.state.x+2.5,GH.player.state.z+2.5);1')  # the breakage
     bc0 = await J(g, 'GH.police.bustedCount||0')
     busted = False
