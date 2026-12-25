@@ -34,5 +34,5 @@ async def run(g):
         await g.js("(()=>{GH.story.debug.start('ch1m1');for(let i=0;i<20;i++){PILOT.frames(.3);PILOT.tap('Enter');for(let k=0;k<3;k++)__step(1/60)}})()")
         for i in range(3):
             print('GIAO', i+1, await g.js("(()=>{const p=(GH.story.debug.state().stops||[])[%d];return p?JSON.stringify(BOT(p.x,p.z,%s,110)):'het'})()"%(i,'true' if foot else 'false')))
-            await g.js("for(let i=0;i<60;i++){__step(1/60);if(i%15===0)PILOT.frames(.25)}")
+            await g.js("PILOT.hold('Space',1);for(let i=0;i<120;i++){__step(1/60);if(i%15===0)PILOT.frames(.25)};PILOT.hold('Space',0)")   # brake: bread is only handed over at low speed
         print('XONG', await g.js("JSON.stringify([GH.story.debug.info().phase,GH.story.debug.info().done])"))
