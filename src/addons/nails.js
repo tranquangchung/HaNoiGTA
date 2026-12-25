@@ -8,6 +8,7 @@
 // trip on the nails instead (traffic.peds is exposed) and honk for the comedy.
 // State: localStorage hanoi36_nails {busts, escapes, patches, stallRuns, profit}.
 import { getLib } from '../world/35_chars.js';
+import { streetAt } from '../core/streets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SAVE_KEY = 'hanoi36_nails';
@@ -15,6 +16,9 @@ const PATCH_COST = 30000;       // vá xe price
 const BUST_REWARD = 60000;      // catching a scatterer
 const CUSTOMER_PAY = 40000;     // per customer when you run the stall
 const FLAT_V = 6.0;             // m/s cap with a flat tyre
+const NAIL_HIT_R = 1.05;        // flat-tyre hit radius — hugs the drawn strip (item 6:
+                                // was 1.7, wider than the strip and unavoidable when
+                                // tailing; a flanking pass now slips beside it)
 const PATCH_LIFE = 75;          // seconds a nail strip stays dangerous
 const AMBIENT_MIN = 95, AMBIENT_MAX = 165;   // random scatter cadence
 const JOB_TIME = 75;            // scatterer escapes after this
@@ -66,9 +70,10 @@ export function create(ctx) {
   const lam = (c, e, ei) => new THREE.MeshLambertMaterial({ color: c, emissive: e || 0, emissiveIntensity: ei || 0 });
   const M = {
     dark: lam(0x202326), grey: lam(0x80868e), skin: lam(0xd99a5b),
-    gang: lam(0x4a2c5e), nail: lam(0x3a3f44), glint: lam(0xd8dce2, 0x9aa4b0, 0.8),
+    gang: lam(0x4a2c5e), nail: lam(0xaeb6bf), glint: lam(0xf2f6ff, 0xc8d2e0, 1.2),
     roof: lam(0xb5453c), roof2: lam(0xe8c15a), wood: lam(0x7a5230),
     gold: lam(0xffd54a, 0xffd54a, 0.9), bag: lam(0x2f6db5),
+    tarp: lam(0xe9e3d3), water: lam(0x4a90c2, 0x1c4a6e, 0.35),
   };
   function part(parent, geo, mat, sx, sy, sz, x, y, z) {
     const m = new THREE.Mesh(geo, mat);
@@ -157,10 +162,12 @@ export function create(ctx) {
   const patches = [];
   for (let i = 0; i < 14; i++) {
     const g = new THREE.Group();
-    part(g, box, M.nail, 1.1, 0.03, 0.3, 0, 0.02, 0);          // the strip
-    part(g, box, M.glint, 0.07, 0.05, 0.07, -0.3, 0.06, 0.05); // a few glints
-    part(g, box, M.glint, 0.07, 0.05, 0.07, 0.1, 0.06, -0.06);
-    part(g, box, M.glint, 0.07, 0.05, 0.07, 0.4, 0.06, 0.02);
+    // item 6: strip is bigger and bright steel (was dark 1.1 m — nearly
+    // invisible from a following car's hood) so it reads as a hazard from afar
+    part(g, box, M.nail, 1.6, 0.035, 0.34, 0, 0.025, 0);       // the strip
+    part(g, box, M.glint, 0.1, 0.06, 0.1, -0.5, 0.07, 0.07);   // a few glints
+    part(g, box, M.glint, 0.1, 0.06, 0.1, 0.05, 0.07, -0.09);
+    part(g, box, M.glint, 0.1, 0.06, 0.1, 0.55, 0.07, 0.03);
     g.visible = false; root.add(g);
     patches.push({ g, live: false, x: 0, z: 0, h: 0, t: 0, hitP: 0 });
   }
@@ -182,23 +189,38 @@ export function create(ctx) {
   }
 
   // ---------------- roadside vá-xe stalls ----------------
+  // item 3: big high-contrast sign — 512x192 canvas, 104 px yellow-on-red
+  // "VÁ XE" with a dark outline so it reads at 40 m AND at night (the sign
+  // material is MeshBasic: unlit, unaffected by the night dimming).
   function makeSignTexture() {
     const cv = document.createElement('canvas');
-    cv.width = 256; cv.height = 96;
+    cv.width = 512; cv.height = 192;
     const g2 = cv.getContext('2d');
-    g2.fillStyle = '#c0392b'; g2.fillRect(0, 0, 256, 96);
-    g2.strokeStyle = '#f1c40f'; g2.lineWidth = 6; g2.strokeRect(3, 3, 250, 90);
-    g2.fillStyle = '#ffe9a8'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
-    g2.font = 'bold 44px sans-serif';
-    g2.fillText('VÁ XE', 128, 36);
-    g2.font = 'bold 22px sans-serif';
-    g2.fillText('vá bánh · bơm hơi', 128, 74);
+    g2.fillStyle = '#c0392b'; g2.fillRect(0, 0, 512, 192);
+    g2.strokeStyle = '#f1c40f'; g2.lineWidth = 10; g2.strokeRect(5, 5, 502, 182);
+    g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    g2.font = 'bold 104px sans-serif';
+    g2.lineWidth = 10; g2.strokeStyle = '#2a0b06'; g2.strokeText('VÁ XE', 256, 72);
+    g2.fillStyle = '#ffd54a'; g2.fillText('VÁ XE', 256, 72);
+    g2.font = 'bold 40px sans-serif';
+    g2.lineWidth = 6; g2.strokeStyle = '#2a0b06'; g2.strokeText('vá bánh · bơm hơi', 256, 150);
+    g2.fillStyle = '#ffe9a8'; g2.fillText('vá bánh · bơm hơi', 256, 150);
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }
   const signTex = makeSignTexture();
   const signMat = new THREE.MeshBasicMaterial({ map: signTex });
+  // item 3: TWO-SIDED sign (front + back planes, back rotated π so the text
+  // reads correctly from both sides) — merged once; was a single FrontSide
+  // plane facing along the street, i.e. edge-on and invisible from the road.
+  const signGeo = (() => {
+    const p1 = new THREE.PlaneGeometry(4.0, 1.4);
+    p1.translate(0, 0, 0.02);
+    const p2 = new THREE.PlaneGeometry(4.0, 1.4);
+    p2.rotateY(Math.PI); p2.translate(0, 0, -0.02);
+    return mergeGeometries([p1, p2], false);
+  })();
 
   // LOI #28: the 9 static parts of a stall (4 poles, roof, roof trim, counter,
   // 2 tyres) are merged ONCE into a single vertex-coloured template geometry,
@@ -214,38 +236,70 @@ export function create(ctx) {
   // unmerged 435 → merged 429, budget 450).
   const stallGeo = (() => {
     const gs = [];
-    const add = (geo, mat, sx, sy, sz, x, y, z) => {
+    const tor = new THREE.TorusGeometry(0.5, 0.07, 6, 12);
+    const add = (geo, mat, sx, sy, sz, x, y, z, rx, ry, rz) => {
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0));
       const gg = geo.clone().applyMatrix4(new THREE.Matrix4().compose(
-        new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz)));
+        new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz)));
       const n = gg.attributes.position.count, c = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { c[i * 3] = mat.color.r; c[i * 3 + 1] = mat.color.g; c[i * 3 + 2] = mat.color.b; }
       gg.setAttribute('color', new THREE.BufferAttribute(c, 3));
       gs.push(gg);
     };
-    for (const lx of [-0.95, 0.95]) for (const lz of [-0.6, 0.6]) add(cyl, M.wood, 0.09, 2.2, 0.09, lx, 1.1, lz);
-    add(box, M.roof, 2.5, 0.1, 1.9, 0, 2.28, 0);
-    add(box, M.roof2, 2.5, 0.11, 0.6, 0, 2.3, 0);
-    add(box, M.wood, 1.9, 0.8, 0.55, 0, 0.4, 0.35);
-    // decorative tyre stack
-    add(cyl, M.dark, 0.6, 0.16, 0.6, -1.25, 0.08, 0.2);
-    add(cyl, M.dark, 0.6, 0.16, 0.6, -1.25, 0.24, 0.2);
+    // local frame: +z FACES THE ROAD (placeStalls sets heading accordingly)
+    for (const lx of [-1.5, 1.5]) for (const lz of [-1.0, 1.2]) add(cyl, M.wood, 0.1, 2.4, 0.1, lx, 1.2, lz);
+    // item 3: striped canopy tarp (bạt xanh-trắng) + hanging front valance
+    for (let i = 0; i < 8; i++) add(box, i % 2 ? M.tarp : M.bag, 0.44, 0.06, 2.6, -1.54 + i * 0.44, 2.44, 0.1);
+    add(box, M.bag, 3.5, 0.3, 0.05, 0, 2.28, 1.42);
+    add(box, M.wood, 2.0, 0.85, 0.55, 0, 0.425, 0.15);            // counter
+    add(box, M.roof, 0.5, 0.22, 0.3, -0.55, 0.96, 0.15);          // toolbox on the counter
+    add(cyl, M.grey, 0.42, 0.72, 0.42, -1.2, 0.36, -0.55);        // air compressor tank
+    add(box, M.dark, 0.34, 0.3, 0.34, -1.2, 0.87, -0.55);         // compressor motor
+    add(cyl, M.dark, 0.66, 0.17, 0.66, 1.25, 0.09, -0.55);        // tyre stack
+    add(cyl, M.dark, 0.66, 0.17, 0.66, 1.25, 0.26, -0.55);
+    add(cyl, M.dark, 0.66, 0.17, 0.66, 1.25, 0.43, -0.55);
+    add(cyl, M.dark, 0.6, 0.14, 0.6, 1.55, 0.3, 0.6, 1.3);        // tyre leaning on a pole
+    add(tor, M.dark, 0.42, 0.42, 0.42, -1.05, 1.8, 1.0);          // hanging inner tubes
+    add(tor, M.dark, 0.42, 0.42, 0.42, -0.68, 1.74, 1.0);
+    add(cyl, M.grey, 0.62, 0.3, 0.62, 1.0, 0.15, 0.9);            // water basin (tube test)
+    add(cyl, M.water, 0.54, 0.04, 0.54, 1.0, 0.28, 0.9);
+    // the motorcycle being patched, facing the road, front wheel off
+    add(box, M.roof, 0.3, 0.32, 1.05, -0.7, 0.62, 0.85);          // body
+    add(box, M.dark, 0.26, 0.1, 0.5, -0.7, 0.84, 0.62);           // seat
+    add(box, M.dark, 0.52, 0.06, 0.06, -0.7, 1.06, 1.28);         // handlebar
+    add(box, M.grey, 0.08, 0.55, 0.08, -0.7, 0.72, 1.3);          // fork (wheel removed)
+    add(cyl, M.dark, 0.5, 0.1, 0.5, -0.7, 0.25, 0.4, 0, 0, Math.PI / 2);   // rear wheel
+    add(cyl, M.dark, 0.5, 0.1, 0.5, -0.25, 0.06, 1.15);           // spare wheel on the ground
+    // item 3: plastic chair for the mechanic (he sits, was standing)
+    add(box, M.bag, 0.42, 0.06, 0.42, 0.45, 0.34, -0.5);
+    for (const dx of [-0.17, 0.17]) for (const dz of [-0.17, 0.17]) add(box, M.bag, 0.05, 0.34, 0.05, 0.45 + dx, 0.17, -0.5 + dz);
+    add(box, M.bag, 0.42, 0.42, 0.06, 0.45, 0.55, -0.7);
     return mergeGeometries(gs, false);
   })();
   const stallMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
+  // draw budget per stall: statics(1 merged) + sign(1 merged two-sided) +
+  // owner(1 merged skinned char) = 3 ≤ 4.
   function makeStall(spot) {
     const g = new THREE.Group();
+    g.name = 'nstall';   // raycast visibility checks identify stall hits by this
     g.position.set(spot.sx, 0, spot.sz);
     g.rotation.y = spot.heading;
     g.add(new THREE.Mesh(stallGeo, stallMat));
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.64), signMat);
-    sign.position.set(0, 1.85, 0.62);
+    const sign = new THREE.Mesh(signGeo, signMat);
+    // ROOF-LINE board, turned PARALLEL to the street axis (rot y = pi/2): the
+    // two faces then look straight down the road, so traffic approaching from
+    // either direction reads it head-on — at y 2.0 facing across the street the
+    // board was edge-on (a sliver) from 40 m along the road. y 3.2 clears the
+    // canopy slab (2.41-2.47) and the valance (top 2.43).
+    sign.rotation.y = Math.PI / 2;
+    sign.position.set(0, 3.2, 1.2);
+    sign.name = 'nsign';   // tests project/verify this board
     g.add(sign);
     root.add(g);
-    const owner = spawnPerson('stand', { shirt: 0x2f6db5 });
-    owner.group.position.set(0.65, 0, -0.15);
-    owner.group.rotation.y = Math.PI;
-    g.add(owner.group);
+    const owner = spawnPerson('sit', { shirt: 0x2f6db5 });
+    owner.group.position.set(0.45, 0, -0.45);
+    g.add(owner.group);   // faces local +z = the road
     return { g, sign, owner, x: spot.sx, z: spot.sz, heading: spot.heading };
   }
   const stalls = [];
@@ -264,21 +318,89 @@ export function create(ctx) {
       const j = (Math.random() * (i + 1)) | 0;
       const t = cand[i]; cand[i] = cand[j]; cand[j] = t;
     }
-    for (const c of cand) {
+    // item 3: sight line from a point on the road up to 40 m ALONG the street
+    // (both sides) to the sign must stay clear (trees/poles/walls); mirrors
+    // the patchshop_test B check so "visible at a glance from 40 m" holds
+    const sightBlocked = (sx, sz, fx, fz, ux, uz) => {
+      const C = city.colliders;
+      if (!C) return false;
+      const dl = Math.hypot(fx - sx, fz - sz) || 1;
+      const tx = sx + (fx - sx) / dl * 1.3, tz = sz + (fz - sz) / dl * 1.3;
+      for (const sg of [1, -1]) {
+        const ex = fx + ux * 40 * sg, ez = fz + uz * 40 * sg;
+        for (let kk = 0.5; kk < 40; kk += 2) {
+          const t = kk / 40;
+          const px = ex + (tx - ex) * t, pz = ez + (tz - ez) * t;
+          for (const o of C.query(px, pz, 0.4)) {
+            if (o.soft) continue;
+            if (o.maxy !== undefined && o.maxy < 1.5) continue;   // low kerb: fine
+            if (px > Math.min(o.minx, o.maxx) && px < Math.max(o.minx, o.maxx) &&
+                pz > Math.min(o.minz, o.maxz) && pz < Math.max(o.minz, o.maxz)) return true;
+          }
+        }
+      }
+      return false;
+    };
+    // item 3: "visible at a glance from 40 m" — tree foliage/awnings have NO
+    // collider, so the check above alone does not guarantee it. Cast a real
+    // mesh ray from a road point 40 m ALONG the street (both sides): the side
+    // counts as visible when nothing but the stall itself is hit first. At
+    // least one of the two sides has to be visible.
+    const sightVisible = (sx, sz, fx, fz, ux, uz) => {
+      const T = (window.GH && GH.THREE) || window.THREE;
+      if (!T || !T.Raycaster || !ctx.scene) return true;   // cannot check → allow
+      const dl = Math.hypot(fx - sx, fz - sz) || 1;
+      const tx = sx + (fx - sx) / dl * 1.3, tz = sz + (fz - sz) / dl * 1.3;
+      for (const sg of [1, -1]) {
+        const from = new T.Vector3(fx + ux * 40 * sg, 1.6, fz + uz * 40 * sg);
+        const to = new T.Vector3(tx, 3.0, tz);
+        const dir = to.clone().sub(from); const d = dir.length(); dir.normalize();
+        const rc = new T.Raycaster(from, dir, 0.5, d - 0.8);
+        if (ctx.camera) rc.camera = ctx.camera;   // sprites need raycaster.camera
+        let vis = true;
+        try {
+          for (const h of rc.intersectObject(ctx.scene, true)) {
+            let o = h.object, stall = false;
+            while (o) { if (o.name === 'nstall') { stall = true; break; } o = o.parent; }
+            if (!stall) vis = false;
+            break;   // only the FIRST hit matters
+          }
+        } catch (e) { vis = true; }   // raycast failure must not break placement
+        if (vis) return true;
+      }
+      return false;
+    };
+    // two passes: prefer spots with a CLEAR road sight line; fall back to any
+    // free spot so 3 stalls always exist
+    for (const strict of [true, false]) {
+      for (const c of cand) {
+        if (stalls.length >= 3) break;
+        let ok = true;
+        for (const s of stalls) if (Math.hypot(s.x - c.mx, s.z - c.mz) < 80) { ok = false; break; }
+        if (!ok) continue;
+        const ux = (R.nodes[c.e.b].x - R.nodes[c.e.a].x) / c.L;
+        const uz = (R.nodes[c.e.b].z - R.nodes[c.e.a].z) / c.L;
+        const off = (c.e.w || 5) / 2 + 2.4;
+        const sx = c.mx - uz * off, sz = c.mz + ux * off;
+        if (!freeAt(c.mx, c.mz, 2.5) || !freeAt(sx, sz, 2.2)) continue;
+        // item 4: keep the road-side approach clear (canopy + sign stick ~1.4 m
+        // towards the kerb) so the shop never blocks the roadway or a house
+        if (!freeAt(sx + uz * 1.6, sz - ux * 1.6, 1.0)) continue;
+        if (city.groundY && Math.abs(city.groundY(sx, sz) || 0) > 0.6) continue;
+        if (strict && (sightBlocked(sx, sz, c.mx, c.mz, ux, uz) ||
+                       !sightVisible(sx, sz, c.mx, c.mz, ux, uz))) continue;
+        // item 3: heading turns local +z TOWARDS the road (was atan2(ux,uz),
+        // which pointed the stall ALONG the street — sign edge-on, invisible)
+        stalls.push(makeStall({ sx, sz, heading: Math.atan2(uz, -ux) }));
+      }
       if (stalls.length >= 3) break;
-      let ok = true;
-      for (const s of stalls) if (Math.hypot(s.x - c.mx, s.z - c.mz) < 80) { ok = false; break; }
-      if (!ok) continue;
-      const ux = (R.nodes[c.e.b].x - R.nodes[c.e.a].x) / c.L;
-      const uz = (R.nodes[c.e.b].z - R.nodes[c.e.a].z) / c.L;
-      const off = (c.e.w || 5) / 2 + 2.4;
-      const sx = c.mx - uz * off, sz = c.mz + ux * off;
-      if (!freeAt(c.mx, c.mz, 2.5) || !freeAt(sx, sz, 1.6)) continue;
-      if (city.groundY && Math.abs(city.groundY(sx, sz) || 0) > 0.6) continue;
-      stalls.push(makeStall({ sx, sz, heading: Math.atan2(ux, uz) }));
     }
   }
-  placeStalls();
+  // placeStalls() runs from start() — NOT at module init: dressing.start()
+  // registers the prop colliders (lamp poles, tree trunks, bikes) and runs
+  // BEFORE nails.start() (index.js order), so at module-init time freeAt()
+  // and the sight-line check would see an empty collider hash.
+  let placed = false;
   function nearestStall(maxD) {
     let best = null, bd = maxD;
     for (const s of stalls) {
@@ -292,6 +414,7 @@ export function create(ctx) {
   let job = null;      // {sc, scooter, driver, bag, t, nextDrop}
   let cdT = 0, ambT = AMBIENT_MIN + Math.random() * (AMBIENT_MAX - AMBIENT_MIN);
   let flat = false, repairT = 0, noMoneyT = 0, pedT = 0, patchRR = 0, wt = 0;
+  let debtN = 0;   // no-money nag counter → owner waives the fee (item 8 unstick)
 
   const pickNext = (sc) => {
     let best = -1, bd = -1;
@@ -468,6 +591,38 @@ export function create(ctx) {
   // the story but red ghost dots on the race minimap otherwise.
   let wasStoryOn = false;
 
+  // flat-tyre repair at a stall — also runs while a story mission is active
+  // (item 8) so a pre-mission flat never crawls forever.
+  function repairStep(h) {
+    noMoneyT -= h;
+    const st = nearestStall(3.5);
+    const vs = ps.vehicle && ps.vehicle.state;
+    if (st && vs && !ps.onFoot && vs.speed < 1.2) {
+      repairT += h;
+      if (repairT > 1.4) {
+        if (ps.money >= PATCH_COST) {
+          ps.money -= PATCH_COST;
+          flat = false; repairT = 0; debtN = 0;
+          toast('Vá xong! Bánh xe khỏe re — 30.000₫ tiền công, đáng đồng tiền!',
+            'Patched! Tyre healthy again — 30,000₫ well spent!', '#8bc34a');
+        } else if (noMoneyT <= 0) {
+          noMoneyT = 4; debtN++;
+          if (debtN >= 3) {
+            // item 8 unstick: the old code nagged every 4 s forever — a broke
+            // player was deadlocked (flat, cap 6 m/s, no way to earn at a
+            // crawl). After 2 nags the owner waves the fee: patch free.
+            flat = false; repairT = 0; debtN = 0;
+            toast('Chủ tiệm: "Thôi để lần sau! Hôm nay chưa đủ tiền thì vá không lấy công"',
+              'Owner: "Come back next time — today the patch is on the house!"', '#ffb74d');
+          } else {
+            toast('Chủ tiệm: vá xe 30.000₫. Eo, không đủ tiền rồi… (kiếm thêm rồi quay lại)',
+              'Stall owner: 30,000₫ for the patch. You are short on cash…', '#ff8a65');
+          }
+        }
+      }
+    } else repairT = 0;
+  }
+
   function update(h) {
     const on = storyOn();
     if (on && !wasStoryOn) {
@@ -475,11 +630,15 @@ export function create(ctx) {
       if (patches.some((p) => p.live)) clearPatches();
     }
     wasStoryOn = on;
-    if (ctx.state.paused || on) return;   // item 18: quiet hold — patches, stalls, business freeze
-    cdT -= h;
-    noMoneyT -= h;
-    hintT -= h;
+    if (ctx.state.paused) return;
     ft += h;
+    // item 8: a flat tyre taken BEFORE a story mission must stay repairable —
+    // the repair block runs even while a story mission holds the world quiet
+    // (otherwise the bike crawls at FLAT_V forever, unrepaired).
+    if (flat) repairStep(h);
+    if (on) return;   // item 18: quiet hold — patches, stalls, business freeze
+    cdT -= h;
+    hintT -= h;
 
     // scatterer job
     if (job) {
@@ -528,10 +687,22 @@ export function create(ctx) {
       if (p.t > PATCH_LIFE) { p.live = false; p.g.visible = false; continue; }
       p.hitP -= h;
       const d = Math.hypot(ps.x - p.x, ps.z - p.z);
-      if (!flat && !ps.onFoot && ps.vehicle && d < 1.7) {
-        flat = true;
-        toast('BỐP! Dính đinh rồi — bánh xe xẹp pẹp. Ghé tiệm VÁ XE (30.000₫)!',
-          'Flat tyre! Stop at a VÁ XE stall (30,000₫)!', '#ff5252');
+      if (!flat && !ps.onFoot && ps.vehicle && d < NAIL_HIT_R) {
+        flat = true; repairT = 0; debtN = 0;
+        // item 7: the toast names the NEAREST stall's street + distance and
+        // reminds the player about the M map label
+        const st = nearestStall(1e9);
+        if (st) {
+          const dm = Math.round(Math.hypot(st.x - ps.x, st.z - ps.z));
+          let sn = 'gần đây';
+          try { sn = streetAt(st.x, st.z)[0] || sn; } catch { /* no streets */ }
+          toast('BỐP! Dính đinh — bánh xe xẹp pẹp. Tiệm VÁ XE gần nhất: ' + sn +
+            ', còn ' + dm + ' m. Bấm M xem nhãn "Vá Xe"!',
+            'Flat tyre! Nearest VÁ XE stall: ' + sn + ', ' + dm + ' m away — press M for the "Vá Xe" label.', '#ff5252');
+        } else {
+          toast('BỐP! Dính đinh rồi — bánh xe xẹp pẹp. Ghé tiệm VÁ XE (30.000₫)!',
+            'Flat tyre! Stop at a VÁ XE stall (30,000₫)!', '#ff5252');
+        }
         if (ctx.audio && ctx.audio.impact) ctx.audio.impact('ped', 4);
       } else if (ps.onFoot && d < 1.1 && p.hitP <= 0) {
         p.hitP = 3;
@@ -557,27 +728,6 @@ export function create(ctx) {
           }
         }
       }
-    }
-
-    // flat-tyre repair at a stall
-    if (flat) {
-      const st = nearestStall(3.5);
-      const vs = ps.vehicle && ps.vehicle.state;
-      if (st && vs && !ps.onFoot && vs.speed < 1.2) {
-        repairT += h;
-        if (repairT > 1.4) {
-          if (ps.money >= PATCH_COST) {
-            ps.money -= PATCH_COST;
-            flat = false; repairT = 0;
-            toast('Vá xong! Bánh xe khỏe re — 30.000₫ tiền công, đáng đồng tiền!',
-              'Patched! Tyre healthy again — 30,000₫ well spent!', '#8bc34a');
-          } else if (noMoneyT <= 0) {
-            noMoneyT = 4;
-            toast('Chủ tiệm: vá xe 30.000₫. Eo, không đủ tiền rồi…',
-              'Stall owner: 30,000₫ for the patch. You are short on cash…', '#ff8a65');
-          }
-        }
-      } else repairT = 0;
     }
 
     // your own stall business
@@ -647,7 +797,7 @@ export function create(ctx) {
   function frame() {
     if (ctx.state.paused) return;
     for (let i = 0; i < stalls.length; i++) {
-      stalls[i].sign.position.y = 1.85 + Math.sin(ft * 2.2 + i * 2.1) * 0.025;
+      stalls[i].sign.position.y = 3.2 + Math.sin(ft * 2.2 + i * 2.1) * 0.025;
     }
     if (job) job.bag.rotation.z = Math.sin(ft * 8.5) * 0.16;
   }
@@ -663,8 +813,68 @@ export function create(ctx) {
         g.fillStyle = '#ffd54a';
         g.strokeStyle = '#000'; g.lineWidth = 1.5 * k;
         g.beginPath(); g.arc(x, y, (big ? 6 : 5) * k, 0, Math.PI * 2); g.fill(); g.stroke();
-        g.fillStyle = '#000'; g.font = 'bold ' + Math.round(8 * k + 2) + 'px sans-serif';
-        g.fillText('V', x, y + 0.5);
+        if (big) {
+          // item 2: readable label. On the BIG map the HUD fillText override
+          // queues >=3-char strings into the collision-avoided name placer,
+          // so "Vá Xe" never overlaps street/place names.
+          // gold, not black: the HUD placer draws queued names with THIS
+          // fillStyle — black on the navy map sheet was near-invisible
+          g.fillStyle = '#ffd54a'; g.font = 'bold ' + Math.round(12 * k + 5) + 'px sans-serif';
+          g.fillText('Vá Xe', x, y + 14 * k + 8);
+        } else if (!flat || s !== nearestStall(1e9)) {   // the nearest one gets its own label below while flat
+          // minimap has no fillText override → draw outlined and clamped
+          // inside the canvas so the label never overflows the edge.
+          const fs = Math.max(11, Math.round(10 * k + 4));
+          g.font = 'bold ' + fs + 'px sans-serif';
+          const tw = g.measureText('Vá Xe').width;
+          let lx = x + 7 * k + 3;
+          if (lx + tw > S - 4) lx = x - 7 * k - 3 - tw;   // flip left near the edge
+          lx = Math.min(Math.max(lx, 4), S - 4 - tw);
+          const ly = Math.min(Math.max(y, fs), S - fs);
+          g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.9)';
+          g.strokeText('Vá Xe', lx, ly);
+          g.fillStyle = '#ffd54a'; g.fillText('Vá Xe', lx, ly);
+          g.textAlign = 'center';
+        }
+      }
+      // item 7: while flat, pulse-ring the NEAREST stall; if it is off the
+      // minimap view, pin a red pointer to the canvas edge until repaired.
+      if (flat && stalls.length) {
+        let best = null, bd = 1e9;
+        for (const s of stalls) {
+          const d = Math.hypot(s.x - ps.x, s.z - ps.z);
+          if (d < bd) { bd = d; best = s; }
+        }
+        if (best) {
+          let [x, y] = W2M(best.x, best.z);
+          const m = 16;
+          const off = x < m || x > S - m || y < m || y > S - m;
+          if (off) {
+            const cx = S / 2, cy = S / 2, a = Math.atan2(y - cy, x - cx);
+            x = Math.min(Math.max(cx + Math.cos(a) * (S / 2 - m), m), S - m);
+            y = Math.min(Math.max(cy + Math.sin(a) * (S / 2 - m), m), S - m);
+            g.fillStyle = '#ff5252'; g.strokeStyle = '#000'; g.lineWidth = 1.5 * k;
+            g.beginPath();
+            g.moveTo(x + Math.cos(a) * 10 * k, y + Math.sin(a) * 10 * k);
+            g.lineTo(x + Math.cos(a + 2.5) * 7 * k, y + Math.sin(a + 2.5) * 7 * k);
+            g.lineTo(x + Math.cos(a - 2.5) * 7 * k, y + Math.sin(a - 2.5) * 7 * k);
+            g.closePath(); g.fill(); g.stroke();
+          }
+          const r = (big ? 10 : 8) * k * (1 + 0.3 * Math.sin(ft * 6));
+          g.strokeStyle = '#ff5252'; g.lineWidth = 2.5 * k;
+          g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+          if (!big) {
+            const fs = Math.max(11, Math.round(10 * k + 4));
+            g.font = 'bold ' + fs + 'px sans-serif';
+            const tw = g.measureText('Vá Xe').width;
+            const lx = Math.min(Math.max(x + 10 * k, 4), S - 4 - tw);
+            const ly = Math.min(Math.max(y - 10 * k, fs), S - fs);
+            g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.9)';
+            g.strokeText('Vá Xe', lx, ly);
+            g.fillStyle = '#ffd54a'; g.fillText('Vá Xe', lx, ly);
+            g.textAlign = 'center';
+          }
+        }
       }
       for (const p of patches) {
         if (!p.live) continue;
@@ -732,15 +942,24 @@ export function create(ctx) {
     get flat() { return flat; },
     get biz() { return biz ? { served: biz.served, money: biz.money, t: biz.t } : null; },
     get busts() { return save.busts; },
+    // test-only hook (patchshop_test / nailchase_test) — plain functions, no
+    // THREE objects, so the construction PRNG stream is untouched.
+    debug: {
+      flat: (v) => { flat = !!v; repairT = 0; debtN = 0; },
+      drop: (x, z, h) => dropPatch(x, z, h || 0),
+      clear: () => clearPatches(),
+      summon: () => summonJob(true),
+    },
   };
 
   return {
     id: 'nails',
     key,
     start() {
+      if (!placed) { placed = true; placeStalls(); }
       clearJob();
       if (biz) { for (const c of biz.custs) disposePerson(c.p); biz = null; }
-      flat = false; repairT = 0; noMoneyT = 0; cdT = 0;
+      flat = false; repairT = 0; noMoneyT = 0; cdT = 0; debtN = 0;
       wasStoryOn = false;
       ambT = AMBIENT_MIN + Math.random() * (AMBIENT_MAX - AMBIENT_MIN);
       clearPatches();
