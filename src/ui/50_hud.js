@@ -399,7 +399,8 @@ export function createHUD(ctx) {
     const bEn = h('div', null, el.bust, 'BUSTED — the police caught up with you');
     bEn.style.cssText = 'font:600 14px system-ui;color:#ffd7d7;margin-top:4px;text-shadow:0 1px 4px #000';
     el.bustLines = h('div', null, el.bust, '');
-    el.bustLines.style.cssText = 'font:600 15px system-ui;color:#fff;margin-top:10px;text-shadow:0 1px 4px #000;line-height:1.55';
+    // VIEC code57 #4: keep long broke-wording lines inside the viewport
+    el.bustLines.style.cssText = 'font:600 15px system-ui;color:#fff;margin-top:10px;text-shadow:0 1px 4px #000;line-height:1.55;max-width:min(560px,92vw);overflow-wrap:break-word;padding:0 12px';
     // "ĐANG BỊ BẮT" meter — fills while a chaser holds the 2 s arrest window.
     el.bustWarn = h('div', null, R); el.bustWarn.id = 'sh-bustwarn';
     el.bustWarn.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:132px;display:none;flex-direction:column;align-items:center;pointer-events:none;z-index:21';

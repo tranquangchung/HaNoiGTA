@@ -8,27 +8,31 @@
 // market: follows a drifting price (see MARKETS).  fragile: breaks on crashes.
 // wet: loses value in rain.  gold: robbery target at night.
 // season: availability / demand key (see SEASONS).
+// low: starter good (VIEC code57 #2) — a street with 0đ can begin here; the
+// buy-back price is capped so one flip earns 10–25 %, never a money loop.
 export const GOODS = {
   vang_sjc:   { vi: 'Vàng miếng SJC (1 chỉ)', en: 'SJC gold bar (1 chi)', kg: 0.05, origin: 'hangbac', market: 'gold', mk: 1.0, gold: true },
   vang_nhan:  { vi: 'Nhẫn tròn 9999 (1 chỉ)', en: '9999 ring gold (1 chi)', kg: 0.05, origin: 'hangbac', market: 'gold', mk: 0.955, gold: true },
   bac:        { vi: 'Bạc 999 (1 lượng)', en: 'Silver 999 (1 tael)', kg: 0.1, origin: 'hangbac', market: 'silver', mk: 1.0 },
   kimcuong:   { vi: 'Kim cương 5 ly', en: 'Diamond 5.4 mm', kg: 0.01, origin: 'hangbac', market: 'diamond', mk: 1.0 },
+  vong_bac:   { vi: 'Vòng bạc', en: '925 silver bangle', kg: 0.05, base: 110000, origin: 'hangbac', low: true },
   lua:        { vi: 'Lụa Vạn Phúc (1 cây)', en: 'Van Phuc silk bolt', kg: 2, base: 420000, origin: 'hangdao', wet: true },
-  khan_lua:   { vi: 'Khăn lụa Vạn Phúc', en: 'Van Phuc silk scarf', kg: 0.3, base: 150000, origin: 'hangdao', wet: true },
+  khan_lua:   { vi: 'Khăn lụa Vạn Phúc', en: 'Van Phuc silk scarf', kg: 0.3, base: 150000, origin: 'hangdao', wet: true, low: true },
   den_long:   { vi: 'Đèn lồng giấy', en: 'Paper lantern', kg: 1, base: 45000, origin: 'hangma', season: 'lantern' },
   den_sao:    { vi: 'Đèn ông sao', en: 'Star lantern (Mid-Autumn)', kg: 0.6, base: 35000, origin: 'hangma', season: 'trungthu' },
-  dau_lan:    { vi: 'Đầu lân giấy bồi', en: 'Papier-mâché lion head', kg: 2.5, base: 180000, origin: 'hangma', season: 'trungthu' },
+  dau_lan:    { vi: 'Đầu lân giấy bồi', en: 'Papier-mâché lion head', kg: 2.5, base: 180000, origin: 'hangma', season: 'trungthu', low: true },
   tranh_theu: { vi: 'Tranh thêu Quất Động', en: 'Quat Dong embroidery', kg: 1, base: 650000, origin: 'hanggai' },
   son_mai:    { vi: 'Hộp sơn mài Hạ Thái', en: 'Ha Thai lacquer box', kg: 2, base: 380000, origin: 'hanggai' },
-  quat_giay:  { vi: 'Quạt giấy Chàng Sơn', en: 'Chang Son paper fan', kg: 0.3, base: 60000, origin: 'hangquat' },
-  o_mai:      { vi: 'Ô mai Hàng Đường (hộp)', en: 'O mai preserved fruit (box)', kg: 0.5, base: 120000, origin: 'hangduong', season: 'tetgift' },
-  com:        { vi: 'Cốm làng Vòng', en: 'Vong village young rice', kg: 0.5, base: 90000, origin: 'hangduong', season: 'com' },
-  gom:        { vi: 'Bình gốm Bát Tràng', en: 'Bat Trang ceramic vase', kg: 3, base: 220000, origin: 'battrang', fragile: true },
+  khay_son:   { vi: 'Khay sơn mài nhỏ', en: 'Mini lacquer tray', kg: 0.6, base: 140000, origin: 'hanggai', low: true },
+  quat_giay:  { vi: 'Quạt giấy Chàng Sơn', en: 'Chang Son paper fan', kg: 0.3, base: 60000, origin: 'hangquat', low: true },
+  o_mai:      { vi: 'Ô mai Hàng Đường (hộp)', en: 'O mai preserved fruit (box)', kg: 0.5, base: 120000, origin: 'hangduong', season: 'tetgift', low: true },
+  com:        { vi: 'Cốm làng Vòng', en: 'Vong village young rice', kg: 0.5, base: 90000, origin: 'hangduong', season: 'com', low: true },
+  gom:        { vi: 'Bình gốm Bát Tràng', en: 'Bat Trang ceramic vase', kg: 3, base: 220000, origin: 'battrang', fragile: true, low: true },
   bac_dx:     { vi: 'Chạm bạc Đồng Xâm', en: 'Dong Xam silverwork', kg: 0.8, base: 1500000, origin: 'battrang' },
   dong_nx:    { vi: 'Tượng đồng Ngũ Xã', en: 'Ngu Xa bronze statue', kg: 4, base: 900000, origin: 'battrang' },
   dao:        { vi: 'Cành đào Nhật Tân', en: 'Nhat Tan peach blossom', kg: 4, base: 450000, origin: 'nhattan', season: 'tet' },
   quat_tl:    { vi: 'Cây quất Tứ Liên', en: 'Tu Lien kumquat tree', kg: 8, base: 700000, origin: 'nhattan', season: 'tet' },
-  sen:        { vi: 'Hoa sen Tây Hồ (bó)', en: 'West Lake lotus bunch', kg: 1, base: 80000, origin: 'nhattan', season: 'sen' },
+  sen:        { vi: 'Hoa sen Tây Hồ (bó)', en: 'West Lake lotus bunch', kg: 1, base: 80000, origin: 'nhattan', season: 'sen', low: true },
   tra_sen:    { vi: 'Trà sen Tây Hồ', en: 'West Lake lotus tea', kg: 0.3, base: 350000, origin: 'nhattan' },
 };
 
@@ -87,6 +91,11 @@ export const PAWN = { loan: 0.5, interest: 0.10, days: 3, fmin: 0.58, fmax: 0.7,
 
 // ---- capacity (kg) ----
 export const CAPACITY = { foot: 8, scooter: 30, motor: 34, cyclo: 60, car: 120, bus: 200 };
+
+// ---- daily buy-back quota (VIEC code57 #2) ----
+// Each shop buys at most BUY_Q units of ANY goods per in-game day, so the
+// player cannot grind an endless money loop off one street. Resets each day.
+export const BUY_Q = 24;
 
 // ---- calendar ----
 // A game year = 24 in-game days (2 days per lunar month). Day 0 = 1st of month 1 (Tết).

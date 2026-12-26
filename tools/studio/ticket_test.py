@@ -198,6 +198,7 @@ async def matrix(g, foot):
 
 async def run(g):
     await patched(g, os.environ['GAME'])
+    await g.js("localStorage.setItem('hn_c46_gaptut','1');1")   # first-Grap lesson would pause the sim
     await g.send('Emulation.setDeviceMetricsOverride', width=1280, height=660,
                  deviceScaleFactor=1, mobile=False)
     await asyncio.sleep(.5)

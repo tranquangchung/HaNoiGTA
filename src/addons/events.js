@@ -1,5 +1,5 @@
 // events.js — random dynamic street events around the player (Hanoi flavour).
-// At most one event at a time, spawned 80–200 m away on/next to a road
+// At most one event at a time, spawned 40–160 m away on/next to a road
 // (never in water or inside colliders), with an in-world marker, a minimap
 // dot (hud.addMapLayer), a toast, a reward and a clean despawn:
 //   snatch   "Cướp giật!"         chase the bag snatcher, knock him down (ram,
@@ -15,6 +15,7 @@
 // No events during an active mission or race, while dead or paused.
 // ctx.events exposes debugSpawn(kind) etc. for tests.
 import { getLib } from '../world/35_chars.js';
+import { makePolicy } from './streetpolicy.js';   // code57 VIEC #1: shared street-event rules
 
 const LAKE = { x: 0, z: 0 };
 const PROM = { rx: 261, rz: 221 };            // lakeside promenade (lake 250/210, ring road 272/232)
@@ -180,10 +181,9 @@ export function create(ctx) {
 
   // item 18 (story quiet): while a story mission is active no new street events spawn,
   // and a running event freezes quietly (it is NOT cancelled — see update()).
+  const pol = makePolicy(ctx);   // code57 VIEC #1: mission/Grap/dialog gate + 90 s gap
   const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
-  const missionBusy = () => storyOn() ||
-    !!(ctx.missions && ctx.missions.active) ||
-    !!(ctx.race && ctx.race.state && ctx.race.state.phase && ctx.race.state.phase !== 'idle');
+  const missionBusy = () => storyOn() || pol.missionBusy();
   const busy = () => missionBusy() || ps.dead;
 
   function end(result, msgVi, msgEn) {
@@ -204,7 +204,8 @@ export function create(ctx) {
     if (e.kind === 'puppet') stopPuppetAudio();
     marker.visible = false;
     pwrap.style.display = 'none';
-    cd = 60 + Math.random() * 60;
+    pol.release();                     // VIEC #1: stamps the 90 s shared gap
+    cd = 90 + Math.random() * 60;      // VIEC #1: at most one event per 90 s
   }
 
   // ---------------- event builders ----------------
@@ -215,8 +216,9 @@ export function create(ctx) {
   function place(obj, x, z, h) { obj.position.set(x, 0, z); obj.rotation.set(0, h || 0, 0); root.add(obj); return obj; }
 
   const scooterA = makeScooter(M.red), scooterB = makeScooter(M.blue);
+  function distTo(x, z) { return Math.round(Math.hypot(x - ps.x, z - ps.z)); }
   function spawnSnatch() {
-    const s = findSpot(80, 200, 'kerb');
+    const s = findSpot(40, 160, 'kerb');   // VIEC #1: 40-160 m, on a reachable road
     if (!s) return null;
     const e = mkEvent('snatch', s.sx, s.sz);
     const victim = spawnPerson('stand', { shirt: 0xe91e63 }, null);
@@ -232,12 +234,12 @@ export function create(ctx) {
     e.victim = { x: s.sx, z: s.sz };
     e.th = { x: s.x, z: s.z, h: s.heading, speed: 0, from: s.ia, to: s.ib, bike };
     e.phase = 'flee';
-    toast('CƯỚP GIẬT! Đuổi theo tên cướp — tông hoặc đấm (F/G) để hạ hắn',
-      'Bag snatcher! Chase him — ram him or punch/kick (F/G) to knock him down', '#ff5544');
+    toast('CƯỚP GIẬT! Cách bạn ' + distTo(s.sx, s.sz) + ' m. Đuổi theo tông nó, hoặc xuống xe đấm (F/G)',
+      'Bag snatcher! ' + distTo(s.sx, s.sz) + ' m away — chase him, ram or punch/kick (F/G)', '#ff5544');
     return e;
   }
   function spawnCrash() {
-    const s = findSpot(80, 200, 'kerb');
+    const s = findSpot(40, 160, 'kerb');   // VIEC #1
     if (!s) return null;
     const e = mkEvent('crash', s.sx, s.sz);
     e.need = 5;
@@ -247,12 +249,12 @@ export function create(ctx) {
     const rider = spawnPerson('sit', { shirt: 0x2980b9 }, 'helmet');
     place(rider.group, s.sx, s.sz, s.heading - 1.2);
     e.people.push(rider); e.objs.push(bike, rider.group);
-    toast('TAI NẠN GIAO THÔNG gần đây — đứng cạnh người bị nạn 5 giây để gọi 115',
-      'Traffic accident nearby — stay with the injured rider for 5 s to call 115', '#ffb347');
+    toast('TAI NẠN GIAO THÔNG cách bạn ' + distTo(s.sx, s.sz) + ' m. Lại đứng cạnh người bị nạn 5 giây để gọi 115',
+      'Traffic accident ' + distTo(s.sx, s.sz) + ' m away — stay with the injured rider 5 s to call 115', '#ffb347');
     return e;
   }
   function spawnStalled() {
-    const s = findSpot(80, 200, 'kerb');
+    const s = findSpot(40, 160, 'kerb');   // VIEC #1
     if (!s) return null;
     const e = mkEvent('stalled', s.sx, s.sz);
     e.need = 4;
@@ -267,8 +269,8 @@ export function create(ctx) {
     place(owner.group, s.sx + ox * 1.5, s.sz + oz * 1.5, Math.atan2(-ox, -oz));
     e.wave = { p: owner, bones: null };
     e.people.push(owner); e.objs.push(bike, owner.group);
-    toast('XE HỎNG bên lề đường — đến đẩy giúp (đứng cạnh xe 4 giây)',
-      'Dead scooter at the kerb — help push it (stay next to it for 4 s)', '#ffb347');
+    toast('CÓ NGƯỜI HỎNG XE cách bạn ' + distTo(s.sx, s.sz) + ' m. Lại đứng cạnh xe 4 giây để đẩy giúp',
+      'Dead scooter at the kerb, ' + distTo(s.sx, s.sz) + ' m away — help push (stay next to it 4 s)', '#ffb347');
     return e;
   }
   // VIEC code50 #3: wave for help — bone offsets applied AFTER char.update()
@@ -523,7 +525,7 @@ export function create(ctx) {
     const d = Math.hypot(ps.x - STAGE.x, ps.z - STAGE.z);
     // somebody already watching sees it to the end
     if (!e.forced && (hr < 19 || hr >= 22) && !(d < 40 && !e.paid && e.watch > 0)) { end('cancel', 'Buổi múa rối đã kết thúc', 'The puppet show is over'); return; }
-    if (d > 450) { end('cancel'); return; }
+    if (d > 220) { end('cancel'); return; }   // VIEC #1: same 220 m cut-off
     if (!au) startPuppetAudio();   // the game audio may start after the show
     tickPuppetAudio();
     if (!e.paid && d < 40) {
@@ -540,14 +542,15 @@ export function create(ctx) {
     }
   }
 
-  function spawn(kind) {
+  function spawn(kind, force) {
     if (ev || busy()) return null;
+    if (!pol.claim('events', force)) return null;   // VIEC #1: one event per 90 s, all modules
     let e = null;
     if (kind === 'snatch') e = spawnSnatch();
     else if (kind === 'crash') e = spawnCrash();
     else if (kind === 'stalled') e = spawnStalled();
     else if (kind === 'puppet') e = spawnPuppet();
-    if (!e) return null;
+    if (!e) { pol.unclaim(); return null; }
     ev = e;
     stats.spawned++;
     marker.visible = true;
@@ -578,11 +581,11 @@ export function create(ctx) {
       }
       if (e.timeout && e.t > e.timeout) {
         end('timeout', NAMES[e.kind][0] + ' — hết thời gian', NAMES[e.kind][1] + ' — time is up');
-      } else if (e.kind !== 'puppet' && Math.hypot(ps.x - e.mx, ps.z - e.mz) > 450) {
-        // code32: name the event that was missed; if the player never came near
-        // (>130 m the whole time) the miss is not their business — end in silence.
+      } else if (e.kind !== 'puppet' && Math.hypot(ps.x - e.mx, ps.z - e.mz) > 220) {
+        // VIEC #1: gone at 220 m (was 450). code32: name the event that was
+        // missed; if the player never came near (>130 m) it ends in silence.
         if (e.minD > 130) end('cancel', null, null);
-        else end('fail', 'Bạn đã bỏ lỡ: ' + NAMES[e.kind][0], 'You missed it: ' + NAMES[e.kind][1]);
+        else end('fail', 'Đã bỏ lỡ: ' + NAMES[e.kind][0], 'Missed it: ' + NAMES[e.kind][1]);
       } else if (e.kind === 'snatch') updSnatch(e, h);
       else if (e.kind === 'crash') updHelp(e, h, 5, 3.5, 'Đã gọi 115 — người bị nạn an toàn. 📱 Facebook: "Người tốt việc tốt ở Hà Nội" · 1,2k ❤',
         'Called 115 — the rider is safe. 📱 Facebook: "Good Samaritan in Hanoi" · 1.2k ❤');
@@ -612,7 +615,7 @@ export function create(ctx) {
       for (const p of ev.people) if (p.char) p.char.update(dt);
       if (ev.kind === 'stalled' && ev.wave) waveStep(ev.wave, ft);   // VIEC code50 #3
       // VIEC code50 #3: progress bar for the help-type events (push / call 115)
-      if (ev.need) {
+      if (ev.need && ev.help > 0) {
         plabel.textContent = ev.kind === 'stalled' ? 'Đang đẩy xe hỏng…' : 'Đang gọi 115…';
         pfill.style.width = Math.min(100, Math.round(ev.help / ev.need * 100)) + '%';
         pwrap.style.display = 'block';
@@ -631,14 +634,40 @@ export function create(ctx) {
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
     ctx.hud.addMapLayer((g, W2M, S, big) => {
       if (!ev) return;
-      const [x, y] = W2M(ev.mx, ev.mz);
       const k = S / 360, r = (big ? 6 : 7) * k * (1 + 0.25 * Math.sin(ft * 6));
-      g.fillStyle = ev.kind === 'puppet' ? '#ffd54a' : ev.kind === 'snatch' ? '#ff4433' : '#ffb347';
+      // VIEC #1: dot clamped to the map edge + an outward arrow + metres, so the
+      // event stays findable even when its dot falls off the small map.
+      let [x, y] = W2M(ev.mx, ev.mz);
+      const cx = S / 2, cy = S / 2, pad = 14 * k;
+      const dx = x - cx, dy = y - cy, rad = Math.hypot(dx, dy), rmax = S / 2 - pad;
+      const edge = rad > rmax;
+      if (edge) { x = cx + dx / rad * rmax; y = cy + dy / rad * rmax; }
+      const col = ev.kind === 'puppet' ? '#ffd54a' : ev.kind === 'snatch' ? '#ff4433' : '#ffb347';
+      g.fillStyle = col;
       g.strokeStyle = '#000'; g.lineWidth = 2 * k;
       g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
       g.fillStyle = '#000'; g.font = 'bold ' + Math.round(10 * k) + 'px sans-serif';
       g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText('!', x, y + 0.5);
+      if (edge) {
+        const a = Math.atan2(dy, dx);
+        g.save();
+        g.translate(cx + Math.cos(a) * (S / 2 - 7 * k), cy + Math.sin(a) * (S / 2 - 7 * k));
+        g.rotate(a);
+        g.fillStyle = col; g.strokeStyle = 'rgba(0,0,0,0.85)'; g.lineWidth = 1.5 * k;
+        g.beginPath();
+        g.moveTo(9 * k, 0); g.lineTo(-6 * k, -6 * k); g.lineTo(-3 * k, 0); g.lineTo(-6 * k, 6 * k);
+        g.closePath(); g.fill(); g.stroke();
+        g.restore();
+        const dm = Math.round(Math.hypot(ev.mx - ps.x, ev.mz - ps.z));
+        const txt = dm >= 1000 ? (dm / 1000).toFixed(1) + 'km' : dm + 'm';
+        const lx = Math.max(20 * k, Math.min(S - 20 * k, x + Math.cos(a) * 16 * k));
+        const ly = Math.max(12 * k, Math.min(S - 12 * k, y + Math.sin(a) * 16 * k));
+        g.font = 'bold ' + Math.round(10 * k) + 'px sans-serif';
+        g.lineWidth = 3 * k; g.strokeStyle = 'rgba(0,0,0,0.85)';
+        g.strokeText(txt, lx, ly);
+        g.fillStyle = col; g.fillText(txt, lx, ly);
+      }
     });
   }
 
@@ -646,7 +675,7 @@ export function create(ctx) {
     id: 'events', update, frame,
     helpTitle: ['Sự kiện đường phố', 'Street events'],
     help: [
-      { key: '!', vi: 'Sự kiện ngẫu nhiên gần bạn, có dấu "!" trên bản đồ', en: 'Random events nearby, marked "!" on the map' },
+      { key: '!', vi: 'Sự kiện ngẫu nhiên cách 40–160 m: chấm "!" + mũi tên + số mét trên bản đồ, đi quá 220 m là mất', en: 'Random events 40–160 m away: "!" dot + arrow + metres on the map; gone past 220 m' },
       // LOI: help promised 150/80/60k, REWARD pays 60/50/40k — match the code
       { key: 'F/G', vi: 'Cướp giật: tông hoặc đấm/đá tên cướp, nhặt túi trả lại (+60.000₫)', en: 'Bag snatcher: ram or punch/kick him, return the bag (+60,000₫)' },
       { key: '—', vi: 'Tai nạn: đứng cạnh người bị nạn 5 giây gọi 115 (+50.000₫)', en: 'Accident: stay with the injured rider 5 s to call 115 (+50,000₫)' },
@@ -654,8 +683,8 @@ export function create(ctx) {
       { key: '—', vi: 'Múa rối nước 19–22h bờ đông bắc hồ Gươm: xem 20 giây (mỗi tối 1 lần)', en: 'Water puppets 19–22h, NE shore of Hoàn Kiếm: watch 20 s (once a night)' },
       { key: '—', vi: 'Phố đi bộ: tối cuối tuần (mỗi ngày thứ 7) quanh hồ Gươm', en: 'Walking street: weekend evenings (every 7th day) around the lake' },
     ],
-    debugSpawn(kind) {
-      const e = spawn(kind);
+    debugSpawn(kind, force) {
+      const e = spawn(kind, force !== false);   // tests: force=true by default
       if (e && kind === 'puppet') e.forced = true;
       return e ? { kind: e.kind, x: e.x, z: e.z, mx: e.mx, mz: e.mz } : null;
     },

@@ -117,6 +117,7 @@ def expect(stars, money):
 
 async def run(g):
     await patched(g, os.environ['GAME'])
+    await g.js("localStorage.setItem('hn_c46_gaptut','1');1")   # first-Grap lesson would pause the sim
     await g.send('Emulation.setDeviceMetricsOverride', width=1280, height=660,
                  deviceScaleFactor=1, mobile=False)
     await asyncio.sleep(.5)
@@ -208,7 +209,7 @@ async def run(g):
                  "const e=document.getElementById('sh-bust');"
                  "return {disp:getComputedStyle(e).display,txt:e.textContent.slice(0,600)};})()", 'OV2')
     ck('T2h broke line on overlay', ov and ov['disp'] == 'flex'
-       and 'Không đủ tiền' in ov['txt'] and 'giữ xe 5 giây' in ov['txt'], ov and ov['txt'][:160])
+       and 'Không đủ tiền' in ov['txt'] and 'đứng phạt 5 giây' in ov['txt'], ov and ov['txt'][:160])
     busts += 1
 
     # ---- T3: 3 stars, 2M wallet — fine = 10% branch (200k) ----

@@ -20,10 +20,11 @@
 //   the panel (9 brings it back).
 // - Stats persist in localStorage 'hanoi36_fuelsos'. Low preset: no shadows,
 //   no extra lights on the knight.
+import { edgeMark } from './streetpolicy.js';   // code57 VIEC #1
 const SAVE_KEY = 'hanoi36_fuelsos';
 const KEY = 'Digit9';
 const SPEED = 11;                    // knight m/s (~40 km/h, "3 phút" is a joke)
-const RING_MIN = 110, RING_MAX = 190;   // spawn ring around the player
+const RING_MIN = 110, RING_MAX = 160;   // spawn ring around the player (code57 VIEC #1: within 40–160 m)
 const ARRIVE = 6;                    // stop distance to the player
 const POUR_T = 2.6;                  // "tiếp xăng" moment, s
 const COMMENT_T = [1.0, 2.2, 3.4, 4.6];  // when each comment pops in
@@ -657,9 +658,13 @@ export function create(ctx) {
       if (!S.resc || (S.phase !== 'driving' && S.phase !== 'leaving')) return;
       const p = W2M(S.resc.x, S.resc.z);
       if (!p) return;
-      const r = (big ? 6 : 4.5) * (MS / 360);
+      const k = MS / 360;
+      // VIEC #1: edge-clamped dot + arrow + metres when it leaves the small map
+      const em = edgeMark(g, MS, p[0], p[1], '#4f8cff', k,
+        Math.round(Math.hypot(S.resc.x - ctx.player.state.x, S.resc.z - ctx.player.state.z)));
+      const r = (big ? 6 : 4.5) * k;
       g.beginPath();
-      g.arc(p[0], p[1], r, 0, Math.PI * 2);
+      g.arc(em.x, em.y, r, 0, Math.PI * 2);
       g.fillStyle = '#4f8cff'; g.fill();
       g.lineWidth = Math.max(1, r * 0.3); g.strokeStyle = '#fff'; g.stroke();
     });
