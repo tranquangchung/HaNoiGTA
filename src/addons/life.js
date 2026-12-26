@@ -440,7 +440,7 @@ export function create(ctx) {
     let fx = '+' + it.hp + ' máu';
     if (it.st) fx += ' · +' + it.st + ' thể lực';
     if (it.buff === 'coffee') fx += ' · chạy nhanh 90 giây';
-    if (it.buff === 'bunCha') fx += ' · giảm 40% sát thương 120 giây';
+    if (it.buff === 'bunCha') fx += ' · bớt đau 40% khi va đập, trong 120 giây';
     if (it.buff === 'tipsy') fx += ' · ngà ngà say';
     return fx;
   }
@@ -523,7 +523,7 @@ export function create(ctx) {
     if (it.buff === 'tipsy') {
       S.buffs.tipsy = Math.min(TUNE.tipsyMax, S.buffs.tipsy + TUNE.tipsyPerCup);
       S.buffs.cups = Math.min(6, S.buffs.cups + 1);
-      vi = 'Dô! Cốc thứ ' + S.buffs.cups + ' — đừng lái xe khi say!';
+      vi = 'Dzô! Cốc thứ ' + S.buffs.cups + ' — đừng lái xe khi say!';
       en = 'Cheers! Glass #' + S.buffs.cups + ' — don\'t ride drunk (police breath tests)';
     }
     toast(vi, en, '#8f8');
