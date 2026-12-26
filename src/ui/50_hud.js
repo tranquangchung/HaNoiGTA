@@ -1113,7 +1113,7 @@ export function createHUD(ctx) {
       lgDot(g, 13, 8, 5.5, '#f2c230', '#000');
       g.fillStyle = '#1a1208'; g.font = '800 8px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText('₫', 13, 8.5); } },
-    { vi: 'Quán: mở (cam) / đóng (xám)', en: 'Venue: open (orange) / closed (grey)', d: (g) => {
+    { vi: 'Quán ăn: mở (cam) / đóng (xám)', en: 'Eatery: open (orange) / closed (grey)', d: (g) => {
       g.fillStyle = '#ff9f1c'; g.fillRect(3, 4, 8, 8); g.fillStyle = '#7a7f8a'; g.fillRect(15, 4, 8, 8); } },
     { vi: 'Quán bia hơi', en: 'Bia hoi stall', d: (g) => lgDot(g, 13, 8, 5.5, '#ffb347', '#000') },
     { vi: 'Việc hoặc sự kiện đang làm (!)', en: 'Active job or event (!)', d: (g) => {
@@ -1217,7 +1217,7 @@ export function createHUD(ctx) {
     g.fillText = function (txt, x, y) {
       const t = String(txt);
       if (t.length < 3) { badge(x, y, S / 48); return P2.fillText.apply(this, arguments); }
-      names.push({ t, x: this.textAlign === 'center' ? x : x - S / 90, y, col: this.fillStyle, goal: !!g.goalName, pr: g.goalName ? 3 : g.needName ? 2 : g.mineName ? 1 : 0 });
+      names.push({ t, x: this.textAlign === 'center' ? x : x - S / 90, y, col: this.fillStyle, goal: !!g.goalName, pr: g.goalName ? 3 : g.needName ? 2 : g.eatName ? 1.5 : g.mineName ? 1 : 0 });
     };
     const placeNames = () => {
       names.sort((a, b) => b.pr - a.pr);

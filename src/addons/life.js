@@ -10,7 +10,7 @@
 import { TUN, LAYOUT } from '../core/00_const.js';
 import { buildScooter, buildCar } from '../world/36_scooter.js';
 import { getLib } from '../world/35_chars.js';
-import { PLACES, BUFFS, TUNE, CHECKPOINTS, CHECK_HOURS, CUSTOMER_LINES } from './life_data.js';
+import { PLACES, BUFFS, TUNE, CHECKPOINTS, CHECK_HOURS, CUSTOMER_LINES, VENDOR_SNACKS } from './life_data.js';
 
 const SAVE_KEY = 'hanoi36_life';
 const TAU = Math.PI * 2;
@@ -373,6 +373,57 @@ export function create(ctx) {
     }
   }
 
+  // ---------------- gợi ý gần quán / hàng rong (dòng chữ nhỏ, dưới màn hình) ----------------
+  const HINT_BUSY = ['st-intro', 'st-card', 'st-dlg', 'st-prompt', 'st-cue',
+    'mm-root', 'hp-ov', 'sh-bigmap', 'sh-bust', 'sh-shop', 'tp-tip', 'bt-hint'];
+  let hintEl = null, hintT = 0, hintText = '';
+  function ensureHintEl() {
+    if (hintEl) return hintEl;
+    const st = document.createElement('style');
+    st.textContent = '#life-hint{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:24;display:none;pointer-events:none;' +
+      'background:rgba(10,16,32,.88);border:1px solid rgba(255,213,74,.55);border-radius:10px;padding:8px 14px;' +
+      'color:#fff4d0;font:600 14px system-ui;max-width:min(440px,92vw);text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.45)}' +
+      '@media (max-width:1180px){#life-hint{bottom:210px}}' +
+      '@media (pointer:coarse){#life-hint{bottom:330px}}';
+    document.head.appendChild(st);
+    hintEl = document.createElement('div');
+    hintEl.id = 'life-hint';
+    (document.getElementById('ui') || document.body).appendChild(hintEl);
+    return hintEl;
+  }
+  function hintBusy() {
+    for (const id of HINT_BUSY) {
+      const n = document.getElementById(id);
+      if (n && getComputedStyle(n).display !== 'none') return true;
+    }
+    return false;
+  }
+  function updateHint(h) {
+    hintT += h;
+    if (hintT < 0.15) return;
+    hintT = 0;
+    let txt = '';
+    const stt = ps();
+    if (ctx.state.started && !ctx.state.paused && !(ctx.mmenu && ctx.mmenu.isOpen) && stt && !stt.dead && !hintBusy()) {
+      // đang cưỡi xe: chỉ hiện khi gần dừng (< 5 km/h) — chạy thẳng qua không nhấp nháy
+      let slow = true;
+      if (!stt.onFoot && stt.vehicle) slow = Math.abs(stt.vehicle.state.speed || 0) < 5 / 3.6;
+      if (slow) {
+        const p = nearestPlace(TUNE.menuR);
+        if (p) {
+          txt = inHours(p.d.hours, clockH())
+            ? 'B: mua đồ ăn (' + p.d.vi + ')'
+            : p.d.vi + ': đóng cửa, mở ' + fmtHours(p.d.hours);
+        } else if (nearestVendor(TUNE.menuR)) txt = 'B: mua đồ ăn vặt';
+      }
+    }
+    if (txt === hintText) return;
+    hintText = txt;
+    const el = ensureHintEl();
+    if (txt) { el.textContent = txt; el.style.display = 'block'; }
+    else el.style.display = 'none';
+  }
+
   // ---------------- food menu (reuses the HUD shop panel) ----------------
   let menuPlace = null, shopTitleEl = null, shopTitleOrig = null;
   function nearestPlace(r) {
@@ -384,17 +435,18 @@ export function create(ctx) {
     }
     return best;
   }
+  // tác dụng món ăn — tiếng Việt, hiện ngay cạnh tên + giá trong thực đơn
   function itemLabel(it) {
-    let fx = '+' + it.hp + ' HP';
-    if (it.buff === 'coffee') fx += ', chạy nhanh 90s';
-    if (it.buff === 'bunCha') fx += ', giảm 40% sát thương 120s';
-    if (it.buff === 'tipsy') fx += ', ngà ngà say';
-    if (it.stamina) fx += ', đầy thể lực';
+    let fx = '+' + it.hp + ' máu';
+    if (it.st) fx += ' · +' + it.st + ' thể lực';
+    if (it.buff === 'coffee') fx += ' · chạy nhanh 90 giây';
+    if (it.buff === 'bunCha') fx += ' · giảm 40% sát thương 120 giây';
+    if (it.buff === 'tipsy') fx += ' · ngà ngà say';
     return fx;
   }
   function openMenu(p) {
     if (!ctx.hud || !ctx.hud.shopOpen) return false;
-    const items = p.d.items.map((it) => ({ id: it.id, vi: it.vi, en: it.en + ' (' + itemLabel(it) + ')', cost: it.cost, _it: it }));
+    const items = p.d.items.map((it) => ({ id: it.id, vi: it.vi + ' (' + itemLabel(it) + ')', en: it.en, cost: it.cost, _it: it }));
     ctx.hud.shopOpen(items, (it) => buy(p, it._it));
     const shop = document.getElementById('sh-shop');
     if (shop && shop.firstChild) {
@@ -405,30 +457,67 @@ export function create(ctx) {
     menuPlace = p;
     return true;
   }
+  // hàng rong (xe bánh mì / quang gánh đứng yên): B mở được thực đơn ăn vặt
+  let menuVendor = null;
+  function nearestVendor(r) {
+    const pp = playerPos();
+    const vs = ctx.traffic && ctx.traffic.vendors;
+    if (!vs) return null;
+    let best = null, bd = r * r;
+    for (const v of vs) {
+      const d = (v.x - pp.x) ** 2 + (v.z - pp.z) ** 2;
+      if (d <= bd) { bd = d; best = v; }
+    }
+    return best;
+  }
+  function openVendorMenu(v) {
+    if (!ctx.hud || !ctx.hud.shopOpen) return false;
+    const items = VENDOR_SNACKS.map((it) => ({ id: it.id, vi: it.vi + ' (' + itemLabel(it) + ')', en: it.en, cost: it.cost, _it: it }));
+    ctx.hud.shopOpen(items, (it) => buyVendor(it._it));
+    const shop = document.getElementById('sh-shop');
+    if (shop && shop.firstChild) {
+      shopTitleEl = shop.firstChild;
+      if (shopTitleOrig === null) shopTitleOrig = shopTitleEl.textContent;
+      shopTitleEl.textContent = 'HÀNG RONG — ăn vặt vỉa hè  [B] đóng';
+    }
+    menuVendor = v;
+    return true;
+  }
   function closeMenu() {
-    if (menuPlace && ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) ctx.hud.shopClose();
+    if ((menuPlace || menuVendor) && ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) ctx.hud.shopClose();
     restoreTitle();
   }
   function restoreTitle() {
     if (shopTitleEl && shopTitleOrig !== null) shopTitleEl.textContent = shopTitleOrig;
     menuPlace = null;
+    menuVendor = null;
   }
-  // buy(place, item) -> 'ok' | 'closed' | 'money' | 'dead'
-  function buy(p, it) {
+  // tiếng nhai/uống ngắn — dùng lại âm thanh có sẵn, không nạp file mới
+  function eatSound() {
+    if (ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', 1.2);
+  }
+  // đang đầy máu + thể lực thì món thường ăn nữa phí tiền — không trừ tiền
+  // (trừ cà phê / bún chả / bia: hiệu ứng đặc biệt, mua là đáng)
+  function fullCheck(it) {
+    const st = ps();
+    if (it.buff) return false;
+    return !!st && (st.health || 0) >= 100 && typeof st.stamina === 'number' && st.stamina >= 100;
+  }
+  // applyFood(item) -> 'ok' | 'money' | 'dead' | 'full'
+  function applyFood(it) {
     const st = ps();
     if (!st || st.dead) return 'dead';
-    if (!inHours(p.d.hours, clockH())) {
-      toast(p.d.vi + ' đã đóng cửa', 'Closed — opens ' + fmtHours(p.d.hours), '#ff9d5c');
-      closeMenu();
-      return 'closed';
-    }
+    if (fullCheck(it)) { toast('Đang no rồi, ăn nữa phí tiền', 'Already full — save your money', '#ffd54a'); return 'full'; }
     if ((st.money || 0) < it.cost) { toast('Không đủ tiền!', 'Not enough money for ' + it.en, '#ff5544'); return 'money'; }
     st.money -= it.cost;
     st.health = Math.min(100, (st.health || 0) + it.hp);
     lastHp = st.health;
-    if (it.stamina && typeof st.stamina === 'number') { st.stamina = 100; st.staminaLock = false; }
+    if (it.st && typeof st.stamina === 'number') {
+      st.stamina = Math.min(100, st.stamina + it.st);
+      if (st.stamina >= 30) st.staminaLock = false;
+    }
     S.stats.meals++;
-    let vi = 'Ngon quá! ' + it.vi + ' +' + it.hp + ' máu', en = 'Delicious! ' + it.en;
+    let vi = 'Ngon quá! ' + it.vi + ': +' + it.hp + ' máu, +' + (it.st || 0) + ' thể lực', en = 'Delicious! ' + it.en;
     if (it.buff === 'coffee') { S.buffs.coffee = TUNE.coffeeDur; vi += ' · tỉnh như sáo!'; }
     if (it.buff === 'bunCha') { S.buffs.bunCha = TUNE.bunChaDur; vi += ' · no căng bụng'; }
     if (it.buff === 'tipsy') {
@@ -438,10 +527,20 @@ export function create(ctx) {
       en = 'Cheers! Glass #' + S.buffs.cups + ' — don\'t ride drunk (police breath tests)';
     }
     toast(vi, en, '#8f8');
-    if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
+    eatSound();
     dirty = true;
     return 'ok';
   }
+  // buy(place, item) -> 'ok' | 'closed' | 'money' | 'dead' | 'full'
+  function buy(p, it) {
+    if (!inHours(p.d.hours, clockH())) {
+      toast(p.d.vi + ' đã đóng cửa', 'Closed — opens ' + fmtHours(p.d.hours), '#ff9d5c');
+      closeMenu();
+      return 'closed';
+    }
+    return applyFood(it);
+  }
+  function buyVendor(it) { return applyFood(it); }
 
   // ---------------- buffs ----------------
   let lastHp = null, swayT = 0, breathCd = 0, wasDead = false;
@@ -909,7 +1008,14 @@ export function create(ctx) {
       g.fillStyle = inHours(p.d.hours, hr) ? '#ff9f1c' : '#7a7f8a';
       g.strokeStyle = '#000'; g.lineWidth = 2;
       g.beginPath(); g.rect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6); g.fill(); g.stroke();
-      if (big) { g.fillStyle = 'rgba(255,233,168,0.95)'; g.fillText(p.d.vi, x + r * 1.3, y); }
+      if (big) {
+        // tên quán đầy đủ; eatName = ưu tiên dưới needName (Thuyền vịt/Độ xe/Vá Xe
+        // bắt buộc sống sót ở zoom nhỏ) nhưng trên tên thường — xem 50_hud.js
+        g.fillStyle = 'rgba(255,233,168,0.95)';
+        g.eatName = true;
+        g.fillText(p.d.vi, x + r * 1.3, y);
+        g.eatName = false;
+      }
     }
     for (const k of checkpoints) {
       if (!k.active) continue;
@@ -967,17 +1073,20 @@ export function create(ctx) {
   function keyB() {
     const shopOpen = ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen();
     if (shopOpen) {
-      if (menuPlace) { closeMenu(); return true; }
+      if (menuPlace || menuVendor) { closeMenu(); return true; }
       return false;                     // the T street shop owns the panel
     }
     const p = nearestPlace(TUNE.menuR);
-    if (!p) return false;               // not ours: let another addon use B
-    if (!inHours(p.d.hours, clockH())) {
-      toast(p.d.vi + ' — ĐÓNG CỬA, mở ' + fmtHours(p.d.hours), p.d.en + ' is closed — opens ' + fmtHours(p.d.hours), '#ff9d5c');
-      return true;
+    if (p) {
+      if (!inHours(p.d.hours, clockH())) {
+        toast(p.d.vi + ' — ĐÓNG CỬA, mở ' + fmtHours(p.d.hours), p.d.en + ' is closed — opens ' + fmtHours(p.d.hours), '#ff9d5c');
+        return true;
+      }
+      return openMenu(p);
     }
-    openMenu(p);
-    return true;
+    const v = nearestVendor(TUNE.menuR);
+    if (v) return openVendorMenu(v);
+    return false;                       // not ours: let another addon use B
   }
   function keyY() {
     if (!jobPlace) return false;
@@ -998,16 +1107,22 @@ export function create(ctx) {
     id: 'life',
     helpTitle: ['Đời sống Hà Nội', 'Hanoi life'],
     help: [
-      { key: 'B', vi: 'Thực đơn quán ăn (khi đứng gần quán)', en: 'Food stall menu (near a stall)' },
+      { key: 'B', vi: 'Mua đồ ăn khi đứng gần quán, hàng rong', en: 'Buy food near a restaurant or street vendor' },
       { key: 'Y', vi: 'Bắt đầu / dừng việc bán bánh mì (ở quầy Bánh mì 25)', en: 'Start / stop the bánh mì job (at the Bánh mì 25 stall)' },
     ],
     key(e) {
+      // Esc đóng thực đơn ăn ngay tại chỗ (không chờ frame kế tiếp, không mở pause)
+      if (e.code === 'Escape' && (menuPlace || menuVendor)) {
+        if (e.repeat || blockedInput(e)) return false;
+        closeMenu(); return true;
+      }
       if (e.code !== 'KeyB' && e.code !== 'KeyY') return false;
       if (e.repeat || blockedInput(e)) return false;
       return e.code === 'KeyB' ? keyB() : keyY();
     },
     start() { mountUI(); updateVisuals(); },
     update(h) {
+      updateHint(h);
       if (!ctx.state.started) return;
       swayT += h;
       applyBuffs(h);
@@ -1029,11 +1144,12 @@ export function create(ctx) {
       fadeLabels();
       if (!ctx.state.started) return;
       // the shop panel was closed elsewhere (T / Esc / walking away) -> restore its title
-      if (menuPlace) {
+      const anchor = menuPlace || menuVendor;
+      if (anchor) {
         const open = ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen();
         const pp = playerPos();
         if (!open) restoreTitle();
-        else if ((menuPlace.x - pp.x) ** 2 + (menuPlace.z - pp.z) ** 2 > 12 * 12) closeMenu();
+        else if ((anchor.x - pp.x) ** 2 + (anchor.z - pp.z) ** 2 > 12 * 12) closeMenu();
       }
       visT += dt;
       if (visT > 0.25) { visT = 0; updateVisuals(); refreshUI(); }
@@ -1091,6 +1207,19 @@ export function create(ctx) {
       get job() { return { on: job.on, stock: job.stock, custs: job.custs.map((c) => ({ x: c.x, z: c.z, wait: c.wait })) }; },
       get thief() { return { on: thief.on, x: thief.x, z: thief.z, timeLeft: thief.timeLeft, caught: !!thief.caught, outcome: thief.outcome, speed: thief.speed }; },
       get menuOpen() { return !!menuPlace; },
+      get menuVendorOpen() { return !!menuVendor; },
+      get hint() { return hintText; },
+      hintVisible() { return !!hintEl && hintEl.style.display === 'block'; },
+      hintWhy() {
+        const stt = ps();
+        let slow = true;
+        if (stt && !stt.onFoot && stt.vehicle) slow = Math.abs(stt.vehicle.state.speed || 0) < 5 / 3.6;
+        const busy = HINT_BUSY.filter((id) => { const n = document.getElementById(id); return n && getComputedStyle(n).display !== 'none'; });
+        return { started: !!ctx.state.started, paused: !!ctx.state.paused, mmenu: !!(ctx.mmenu && ctx.mmenu.isOpen),
+          dead: !!(stt && stt.dead), slow, speed: stt && stt.vehicle ? stt.vehicle.state.speed : null,
+          busy, nearP: !!nearestPlace(TUNE.menuR), nearV: !!nearestVendor(TUNE.menuR) };
+      },
+      vendorsNear(r) { const v = nearestVendor(r || 8); return v ? { x: v.x, z: v.z } : null; },
       get cheering() { return cheer.on; },
       get run() { return TUN.run; },
       tipsyLevel,
@@ -1101,6 +1230,11 @@ export function create(ctx) {
         const it = p.d.items.find((i) => i.id === itemId) || p.d.items[0];
         return buy(p, it);
       },
+      buySnack(itemId) {
+        const it = VENDOR_SNACKS.find((i) => i.id === itemId) || VENDOR_SNACKS[0];
+        return buyVendor(it);
+      },
+      get snacks() { return VENDOR_SNACKS.map((i) => ({ id: i.id, vi: i.vi, cost: i.cost, hp: i.hp, st: i.st })); },
       spawnThief, endThief,
       setThiefTime(t) { thief.timeLeft = t; },
       ageCustomers(s) { for (const c of job.custs) c.wait += s; },
