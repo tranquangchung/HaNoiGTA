@@ -11,7 +11,7 @@
 // seatLocal, onWater: true } handed to player.attachVehicle(); 30_player.js
 // skips its water safety net for vehicles flagged onWater.
 import { LAYOUT } from '../core/00_const.js';
-import { vehiclesNear } from '../core/32_vehicles.js';   // code54 #6: E-priority check
+import { vehiclesNear } from '../core/32_vehicles.js';
 
 const SAVE_KEY = 'hanoi36_boats';
 const BOARD_T = 2;                 // seconds standing on the dock to board
