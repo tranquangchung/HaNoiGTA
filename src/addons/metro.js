@@ -572,8 +572,11 @@ export function create(ctx) {
       g.fillStyle = '#fff'; g.strokeStyle = '#0d6e3f'; g.lineWidth = Math.max(1.5, r * 0.4);
       g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
       if (big) {
+        // full words: "Ga Cát Linh" instead of the old "M Cát Linh"
+        const en = ctx.hud && ctx.hud.lang === 'en';
         g.fillStyle = '#d9ffe9'; g.font = `bold ${Math.max(11, S / 60)}px sans-serif`;
-        g.fillText('M ' + st.vi, x + r * 1.6, y - r * 0.6);
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.fillText(en ? st.en + ' station' : 'Ga ' + st.vi, x + r * 1.6, y - r * 0.6);
       }
     }
     const tp = at(train.s, train.off), [tx, ty] = w2m(tp.x, tp.z);

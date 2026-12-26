@@ -137,6 +137,19 @@ export function createHUD(ctx) {
       '#sh-bigcap{font-size:13px;font-weight:800;letter-spacing:3px;color:' + hex(KIT.uiGold) + '}',
       '#sh-bigcanvas{display:block;width:min(76vmin,680px);height:min(76vmin,680px);border-radius:8px}',
       '#sh-bighint{font-size:11px;opacity:.75;letter-spacing:1px}',
+      // big-map legend (bản đồ không viết tắt): side panel on wide screens,
+      // collapsible bottom-left sheet on narrow/short ones — never over the map
+      '#sh-legend{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:218px;',
+      '  max-height:94vh;overflow:auto;box-sizing:border-box;background:rgba(8,14,30,.9);',
+      '  border:1px solid rgba(255,209,102,.45);border-radius:9px;padding:6px 10px 8px;',
+      '  color:#f4efe4;font:600 11.5px system-ui}',
+      '#sh-legend .lg-h{display:flex;justify-content:space-between;gap:8px;cursor:pointer;',
+      '  font-weight:800;letter-spacing:1.5px;color:#ffd166;font-size:12px;padding:2px 0 4px}',
+      '#sh-legend .lg-r{display:flex;align-items:center;gap:8px;padding:1.5px 0}',
+      '#sh-legend .lg-r span{white-space:normal;overflow-wrap:break-word}',
+      '#sh-legend.closed .lg-b{display:none}',
+      '@media (max-width:900px),(max-height:430px){#sh-legend{left:6px;top:auto;bottom:6px;transform:none;',
+      '  width:min(250px,64vw);max-height:46vh}}',
       // extra bottom padding: the street-name tag of streetnames.js sits in this
       // strip, below the canvas, so it can never cover the arrow or the N tick
       '#sh-mapwrap{position:absolute;top:12px;right:12px;padding:5px 5px 26px}',
@@ -497,6 +510,7 @@ export function createHUD(ctx) {
     if (el.hpLab) el.hpLab.textContent = lang === 'vi' ? 'MÁU/HP' : 'HEALTH/MÁU';
     if (el.bigCap) el.bigCap.textContent = lang === 'vi' ? 'BẢN ĐỒ — PHỐ HÀ NỘI' : 'MAP — HANOI STREETS';
     if (el.bigHint) el.bigHint.textContent = lang === 'vi' ? 'Lăn chuột hoặc +- để phóng to · M hoặc click để đóng' : 'Wheel or +- to zoom · Press M or click to close';
+    paintLegend();   // keep legend words in the new language
     applyMuteUI();
   }
 
@@ -1034,9 +1048,106 @@ export function createHUD(ctx) {
     drawOwnRide(g, W2M, S, big);
   }
 
+  // ---- big-map legend: every mark used on the maps, drawn with the same
+  // shapes/colours as the map layers, full Vietnamese words (EN on lang switch)
+  const lgDot = (g, x, y, r, fill, stroke) => {
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = fill; g.fill(); g.lineWidth = 1.4; g.strokeStyle = stroke; g.stroke();
+  };
+  const lgStar = (g, x, y, ro, ri, col) => {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? ri : ro;
+      const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+      if (i) g.lineTo(px, py); else g.moveTo(px, py);
+    }
+    g.closePath(); g.fillStyle = col; g.fill();
+  };
+  const lgDia = (g, x, y, r, col) => {
+    g.save(); g.translate(x, y); g.rotate(Math.PI / 4);
+    g.fillStyle = col; g.fillRect(-r, -r, r * 2, r * 2); g.restore();
+  };
+  const LEGEND = [
+    { vi: 'Bạn ở đây', en: 'You are here', d: (g) => {
+      g.beginPath(); g.moveTo(13, 1); g.lineTo(18, 13); g.lineTo(13, 10.5); g.lineTo(8, 13); g.closePath();
+      g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(0,0,0,.9)'; g.stroke(); } },
+    { vi: 'Điểm nhiệm vụ (vàng: bắt đầu, xanh: đích)', en: 'Mission points (gold: start, green: target)', d: (g) => {
+      lgDia(g, 7, 8, 4, hex(KIT.uiGold)); lgDia(g, 19, 8, 4, hex(KIT.uiGreen)); } },
+    { vi: 'Đèn lồng của nhiệm vụ', en: 'Mission lantern', d: (g) => lgStar(g, 13, 8, 6.5, 3, hex(KIT.lantern)) },
+    { vi: 'Đích nhiệm vụ chính', en: 'Story objective', d: (g) => {
+      lgStar(g, 13, 8, 7, 3.2, '#ffffff'); lgStar(g, 13, 8, 3.8, 1.7, '#ffd166'); } },
+    { vi: 'Xe của bạn', en: 'Your scooter', d: (g) => lgDot(g, 13, 8, 5, '#e53935', '#fff') },
+    { vi: 'Thuyền vịt', en: 'Swan pedal boat', d: (g) => lgDot(g, 13, 8, 5.5, '#f2a7b8', '#fff') },
+    { vi: 'Ca nô', en: 'Speedboat', d: (g) => lgDot(g, 13, 8, 5.5, '#38a0ff', '#fff') },
+    { vi: 'Trực thăng cảnh sát', en: 'Police helicopter', d: (g) => {
+      lgDot(g, 13, 8, 4.5, '#38a0ff', '#fff');
+      g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.beginPath();
+      g.moveTo(4, 8); g.lineTo(22, 8); g.moveTo(13, 2.5); g.lineTo(13, 13.5); g.stroke(); } },
+    { vi: 'Tiệm độ xe', en: 'Tuning shop', d: (g) => lgDot(g, 13, 8, 5.5, '#ff9a3c', '#1b1b1f') },
+    { vi: 'Cây xăng', en: 'Petrol station', d: (g) => lgDot(g, 13, 8, 5.5, '#f07a1a', '#1d4fa3') },
+    { vi: 'Ga metro', en: 'Metro station', d: (g) => {
+      g.strokeStyle = '#18a058'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(2, 8); g.lineTo(24, 8); g.stroke();
+      lgDot(g, 13, 8, 4.5, '#fff', '#0d6e3f'); } },
+    { vi: 'Tiệm vá xe', en: 'Tyre repair', d: (g) => lgDot(g, 13, 8, 5.5, '#ffd54a', '#000') },
+    { vi: 'Cửa hàng', en: 'Shops', d: (g) => {
+      lgDot(g, 13, 8, 5.5, '#f2c230', '#000');
+      g.fillStyle = '#1a1208'; g.font = '800 8px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('₫', 13, 8.5); } },
+    { vi: 'Quán: mở (cam) / đóng (xám)', en: 'Venue: open (orange) / closed (grey)', d: (g) => {
+      g.fillStyle = '#ff9f1c'; g.fillRect(3, 4, 8, 8); g.fillStyle = '#7a7f8a'; g.fillRect(15, 4, 8, 8); } },
+    { vi: 'Quán bia hơi', en: 'Bia hoi stall', d: (g) => lgDot(g, 13, 8, 5.5, '#ffb347', '#000') },
+    { vi: 'Việc hoặc sự kiện đang làm (!)', en: 'Active job or event (!)', d: (g) => {
+      lgDot(g, 13, 8, 5.5, '#ff4433', '#000');
+      g.fillStyle = '#000'; g.font = '800 8px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('!', 13, 8.5); } },
+    { vi: 'Chỗ chụp ảnh đẹp', en: 'Photo spot', d: (g) => {
+      g.fillStyle = '#f2f2ee'; g.fillRect(6, 4, 14, 9); g.fillRect(10, 2, 5, 3);
+      g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(13, 8.5, 3, 0, Math.PI * 2); g.fill(); } },
+    { vi: 'Bắt đầu đua tính giờ', en: 'Time trial start', d: (g) => {
+      g.beginPath(); g.arc(13, 8, 5.5, 0, Math.PI * 2); g.lineWidth = 2; g.strokeStyle = '#ffc83a'; g.stroke(); } },
+    { vi: 'Đối thủ đua xe', en: 'Race rival', d: (g) => lgDot(g, 13, 8, 5, '#f9a825', 'rgba(0,0,0,.8)') },
+    { vi: 'Vùng cảnh sát lùng sục', en: 'Police search zone', d: (g) => {
+      g.beginPath(); g.arc(13, 8, 6, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(56,140,255,0.16)'; g.fill();
+      g.setLineDash([3, 2]); g.strokeStyle = 'rgba(255,70,70,0.9)'; g.lineWidth = 1.4; g.stroke();
+      g.setLineDash([]); } },
+  ];
+  let legendClosed = true, legendInit = false;
+  function buildLegend(ov) {
+    const box = h('div', null, ov); box.id = 'sh-legend';
+    box.addEventListener('click', (e) => e.stopPropagation());   // overlay click closes the map
+    const hd = h('div', 'lg-h', box, '');
+    el.legendTtl = h('span', null, hd, '');
+    el.legendTg = h('span', null, hd, '▾');
+    el.legendBody = h('div', 'lg-b', box, '');
+    hd.addEventListener('click', () => { legendClosed = !legendClosed; paintLegend(); });
+    paintLegend();
+  }
+  function paintLegend() {
+    if (!el.legendBody) return;
+    el.legendTtl.textContent = lang === 'en' ? 'LEGEND' : 'CHÚ THÍCH';
+    el.legendTg.textContent = legendClosed ? '▸' : '▾';
+    el.legendBox0 = el.legendTtl.parentNode.parentNode;
+    el.legendBox0.classList.toggle('closed', legendClosed);
+    const body = el.legendBody;
+    body.innerHTML = '';
+    if (legendClosed) return;
+    for (const it of LEGEND) {
+      const row = h('div', 'lg-r', body, '');
+      const cv = document.createElement('canvas');
+      cv.width = 52; cv.height = 32;
+      cv.style.cssText = 'width:26px;height:16px;flex:0 0 26px';
+      const g = cv.getContext('2d');
+      g.scale(2, 2); g.lineJoin = 'round';
+      it.d(g);
+      row.appendChild(cv);
+      h('span', null, row, lang === 'en' ? it.en : it.vi);
+    }
+  }
+
   // ---- big map (M toggle) ----
   const BIGVIEW = 900; // metres from player to big-map edge
-  const BIG_POIS = [['baDinh', 'Ba Đình'], ['tranQuoc', 'Trần Quốc'],
+  const BIG_POIS = [['baDinh', 'Ba Đình'], ['tranQuoc', 'Chùa Trấn Quốc'],
     ['longBien', 'Long Biên'], ['modern', 'Khu mới']];
   function buildBigMap(R) {
     const ov = h('div', 'sh-overlay', R); ov.id = 'sh-bigmap';
@@ -1044,6 +1155,7 @@ export function createHUD(ctx) {
     el.bigCap = h('div', null, card, ''); el.bigCap.id = 'sh-bigcap';
     el.bigmap = h('canvas', null, card); el.bigmap.id = 'sh-bigcanvas';
     el.bigHint = h('div', null, card, ''); el.bigHint.id = 'sh-bighint';
+    buildLegend(ov);   // side panel — never covers the canvas
     ov.addEventListener('click', () => toggleBigMap(false));
     // wheel / +- zoom around the player; street names only appear once zoomed in
     ov.addEventListener('wheel', (e) => { e.preventDefault(); setBigZoom(bigZoom * Math.exp(-e.deltaY * 0.0025)); }, { passive: false });
@@ -1084,7 +1196,7 @@ export function createHUD(ctx) {
     g.fillText = function (txt, x, y) {
       const t = String(txt);
       if (t.length < 3) { badge(x, y, S / 48); return P2.fillText.apply(this, arguments); }
-      names.push({ t, x: this.textAlign === 'center' ? x : x - S / 90, y, col: this.fillStyle, goal: !!g.goalName, pr: g.goalName ? 2 : g.mineName ? 1 : 0 });
+      names.push({ t, x: this.textAlign === 'center' ? x : x - S / 90, y, col: this.fillStyle, goal: !!g.goalName, pr: g.goalName ? 3 : g.needName ? 2 : g.mineName ? 1 : 0 });
     };
     const placeNames = () => {
       names.sort((a, b) => b.pr - a.pr);
@@ -1214,7 +1326,12 @@ export function createHUD(ctx) {
     bigOn = (on == null) ? !bigOn : !!on;
     el.bigOv.style.display = bigOn ? 'flex' : 'none';
     document.body.classList.toggle('mm-open', bigOn);   // the task panel would lie over the map
-    if (bigOn) { bigZoom = 1; drawBigMap(); }           // always opens on the whole town
+    if (bigOn) {
+      bigZoom = 1; drawBigMap();
+      // small screens: legend starts collapsed so it never crowds the map
+      if (!legendInit) { legendInit = true; legendClosed = (window.innerWidth < 900 || window.innerHeight < 430); }
+      paintLegend();
+    }
   }
 
   // ---- toasts ----

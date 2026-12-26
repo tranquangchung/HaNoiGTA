@@ -229,6 +229,12 @@ export function create(ctx) {
         if (x < -10 || y < -10 || x > S + 10 || y > S + 10) continue;
         g.fillStyle = '#f07a1a'; g.strokeStyle = '#1d4fa3'; g.lineWidth = 2 * (S / 360);
         g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
+        // big map: full word beside the dot (droppable when crowded — no needName)
+        if (big) {
+          const en = ctx.hud && ctx.hud.lang === 'en';
+          g.fillStyle = '#ffcf9e'; g.textAlign = 'left'; g.textBaseline = 'middle';
+          g.fillText(en ? 'Petrol' : 'Cây xăng', x + r + 3, y);
+        }
       }
     });
   }

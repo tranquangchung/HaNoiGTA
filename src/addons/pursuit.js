@@ -487,7 +487,7 @@ export function create(ctx) {
     if (W && W.sightHooks) W.sightHooks.push(rbSees, heliSees);
   }
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
-    ctx.hud.addMapLayer((g, W2M, S) => {
+    ctx.hud.addMapLayer((g, W2M, S, big) => {
       const k = S / 360;
       if (rb.on) {
         const [x, y] = W2M(rb.x, rb.z);
@@ -499,8 +499,18 @@ export function create(ctx) {
         const [x, y] = W2M(heli.x, heli.z);
         g.fillStyle = '#38a0ff'; g.strokeStyle = '#fff'; g.lineWidth = 2 * k;
         g.beginPath(); g.arc(x, y, 6 * k, 0, Math.PI * 2); g.fill(); g.stroke();
-        g.fillStyle = '#fff'; g.font = 'bold ' + Math.round(9 * k) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText('H', x, y + 0.5);
+        // rotor cross instead of the old lone "H" — self-explanatory mark
+        g.strokeStyle = '#fff'; g.lineWidth = 1.5 * k;
+        g.beginPath();
+        g.moveTo(x - 9 * k, y); g.lineTo(x + 9 * k, y);
+        g.moveTo(x, y - 9 * k); g.lineTo(x, y + 9 * k); g.stroke();
+        if (big) {
+          const en = ctx.hud && ctx.hud.lang === 'en';
+          g.fillStyle = '#cfe4ff'; g.textAlign = 'left'; g.textBaseline = 'middle';
+          g.needName = true;
+          g.fillText(en ? 'Helicopter' : 'Trực thăng', x + 10 * k, y);
+          g.needName = false;
+        }
       }
     });
   }
