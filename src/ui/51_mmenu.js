@@ -510,7 +510,7 @@ export function createMissionMenu(ctx) {
         return;
       }
       toastIt(st === 'locked' ? 'Nhiệm vụ chưa mở — hoàn thành phần trước đã'
-        : 'Còn chưa tới lượt — làm nhiệm vụ đang làm trước',
+        : 'Chưa tới lượt — làm xong nhiệm vụ hiện tại đã',
         'Not yet available', 0xef5350);
       return;
     }

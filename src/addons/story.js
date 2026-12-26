@@ -1266,7 +1266,7 @@ export function create(ctx) {
       const o = elH('div', 'st-opt', el.dCh, '<b>' + (i + 1) + '.</b> ' + esc(c.vi));
       o.addEventListener('click', (ev) => { ev.stopPropagation(); pickChoice(i); });
     });
-    el.dHint.textContent = 'Chọn 1–3 hoặc bấm phương án';
+    el.dHint.textContent = 'Bấm 1–3 hoặc bấm vào câu muốn chọn';
   }
   function pickChoice(i) {
     if (!dlg || !dlg.choices || i < 0 || i >= dlg.choices.length) return;
@@ -1892,7 +1892,7 @@ export function create(ctx) {
     st.i = 0; st.count = 0; st.done = false; st.watch = { stopT: 0 }; st.bump = null;
     st.targets = pickLights(spot, P.need, P.areaR, P.minSep);
     if (!st.targets.length) {
-      toast('Map này không thấy hệ thống đèn đỏ quanh Hàng Da — nhiệm vụ chưa chạy được',
+      toast('Quanh Hàng Da chưa thấy đèn đỏ nào — chưa làm được nhiệm vụ này',
         'No red-light system found near Hang Da on this map', '#ff4d6d');
       failToIdle();
       return;
@@ -2149,7 +2149,7 @@ export function create(ctx) {
       return;
     }
     // khách đã bị bắt/chết/xuống lâu trước đó: coi như mất khách, phải đón lại
-    chainBreak('Khách đã xuống xe giữa cuộc — quay lại điểm đón để đón lại.',
+    chainBreak('Khách đã xuống xe giữa cuốc — quay lại điểm đón để đón lại.',
       'The passenger got off mid-ride — go back to the pickup point.');
   }
 
@@ -2272,7 +2272,7 @@ export function create(ctx) {
           st.nagT = (st.nagT || 0) - h;
           if (st.nagT <= 0) {
             st.nagT = 8;
-            toast('John chờ bên xe — phải đang ngồi trên xe máy mới đón khách được',
+            toast('John chờ bên xe — phải ngồi trên xe máy mới đón khách được',
               'John waits by the bike — you must be on the scooter to pick him up', '#38e1ff');
           }
         }
@@ -2315,7 +2315,7 @@ export function create(ctx) {
           st.waypoint = null;
           st.final = true;
           updateTaxiBeacon();
-          toast('John: "Cầu! Bridge! To me!"', 'John: "The bridge! Right ahead!"', '#8aff6a');
+          toast('John: "Cầu! Long Biên! Go go go!"', 'John: "The bridge! Right ahead!"', '#8aff6a');
         }
       }
     }
@@ -2329,7 +2329,7 @@ export function create(ctx) {
     if (!st.noSeat && !onScooter() && dist(st.slot.x, st.slot.z) < P.slotR) {
       st.noSeat = true;
       // item 14 (2026-12-22): tight-space hint -> corner stack
-      toast('Phải đang ngồi trên xe máy mới đỗ được vào kẽ hở', 'You must be sitting on a scooter to park in the gap', '#ffd166', { corner: true });
+      toast('Phải ngồi trên xe máy mới đỗ được vào kẽ hở', 'You must be sitting on a scooter to park in the gap', '#ffd166', { corner: true });
     }
     let touching = false;
     for (const sp of st.scootPos) {
@@ -2451,7 +2451,7 @@ export function create(ctx) {
         if (s > P.slowCap) {
           st.over += h;
           if (st.over > P.slowGrace) {
-            chainBreak('Chạy quá ga! Cô gái say xe bịt mặt: "Dừng xe... em xuống đây!"',
+            chainBreak('Mạnh ga quá! Cô gái say xe bịt miệng: "Dừng xe... em xuống đây!"',
               'Too fast! The motion-sick passenger gets off!');
             return;
           }
@@ -2460,7 +2460,7 @@ export function create(ctx) {
         if (s > 2 && (s < P.steadyMin || s > P.steadyMax)) {
           st.over += h;
           if (st.over > P.steadyGrace) {
-            chainBreak('Lao quá rồi bác tài! Bác khách nói nhiều: "Thế này sao em kể chuyện được, xuống đi!"',
+            chainBreak('Phóng gì ghê thế! Bác khách nói nhiều: "Xóc thế này bác quên mất đang kể tới đâu rồi. Cho bác xuống!"',
               'Erratic driving! The chatty uncle gets off!');
             return;
           }
@@ -2498,7 +2498,7 @@ export function create(ctx) {
               },
             });
           } else chainNag(st, h,
-            'Phải đang ngồi trên xe máy mới đón được khách',
+            'Phải ngồi trên xe máy mới đón được khách',
             'You must be on the scooter to pick the passenger up');
         }
         return;
@@ -2600,7 +2600,7 @@ export function create(ctx) {
       bar = st.hold / P.hold;
     } else if (def.type === 'redline5') {
       prog = (en ? 'On the line: ' : 'Đúng vạch: ') + st.count + '/' + P.need +
-        (st.bump ? (en ? ' — police car bumping!' : ' — xe công an chạm!') : '');
+        (st.bump ? (en ? ' — police car bumping!' : ' — đang bị xe công an đâm!') : '');
       bar = st.count / P.need;
     } else if (def.type === 'taxi_chain5') {
       const q = def.quirks[st.idx] || {};

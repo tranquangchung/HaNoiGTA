@@ -40,7 +40,7 @@ const STORY = {
     oe: 'The tourist gets the photo, pays and waves goodbye.',
   },
   3: {
-    iv: 'Quán cà phê đường tàu cần đồ ở đầu bên kia: "Tàu sắp qua đấy, nhanh lên nhé em!"',
+    iv: 'Quán cà phê đường tàu nhờ mang đồ sang đầu phố bên kia: "Tàu sắp qua đấy, nhanh lên nhé em!"',
     ie: 'A Train Street cafe needs something at the far end: "The train is due, be quick!"',
     ov: 'Vừa qua thì tàu tới. Chủ quán trả tiền mà tay còn run.',
     oe: 'You clear the rails as the train comes. The owner pays with shaking hands.',
@@ -199,7 +199,7 @@ export function createMissions(ctx) {
         // saveGame()'s weapon/helmet/lang/muted fields survive untouched.
         s.money = money;
         localStorage.setItem(SAVE_KEY, JSON.stringify(s));
-        toast('Hoàn lại phí cược ' + fmtVND(refunded) + ' — nhiệm vụ chưa xong',
+        toast('Trả lại tiền cược ' + fmtVND(refunded) + ' — việc chưa làm xong',
           'Entry fee ' + fmtVND(refunded) + ' refunded — the mission was not finished', KIT.uiGold);
       }
     } catch (e) { /* private mode etc. */ }
@@ -800,7 +800,7 @@ export function createMissions(ctx) {
     // frame. 50_hud.js:932 toast() tao 1 div moi (song 3.9 s, chi giu 4 gan nhat) => nam
     // nguoc huong 12 s ~ 480 toast, day het stack (tien, ve dich, story) va tao node lien tuc.
     // Throttle 6 s moi loai canh bao; nguong va thong bao khong doi.
-    if (d0.wrongT > 2.5 && t - (d0.wT != null ? d0.wT : -99) >= 6) { d0.wT = t; toast('Quay lại hướng đua!', 'Wrong way — turn around!', KIT.uiRed); }
+    if (d0.wrongT > 2.5 && t - (d0.wT != null ? d0.wT : -99) >= 6) { d0.wT = t; toast('Ngược đường đua rồi, quay đầu lại!', 'Wrong way — turn around!', KIT.uiRed); }
     else if (d0.offT > 5 && t - (d0.oT != null ? d0.oT : -99) >= 6) { d0.oT = t; toast('Về đường đua!', 'Get back on the race road!', KIT.uiRed); }
   }
 
