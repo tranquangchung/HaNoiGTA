@@ -337,15 +337,15 @@ function tickBet(h, st, def, K) {
       if (st.cp >= st.cps.length) {
         st.phase = 'done';
         K.setBeacon([]);
-        // the kid backs number 7 of Rê An; Minh turns up in the other team's number 10
+        // the kid shouts his three lines at the number 10 shirt; Minh just walks on
         st.kid = K.makeNpc(K.KIT.shirt[4], false, 'Đế vương');
         K.addProp(st.kid, cp.x + 3, cp.z + 2);
         st.mine.push(st.kid);
         K.talk([
-          { sp: '', vi: 'Cậu bé Rung Động là fan ruột số 7 của Rê An. Nó thấy Minh đi tới, mặc áo số 10 của Bác Xa.' },
-          { sp: 'Cậu bé Rung Động', vi: 'Anh Minh?! Rê An vừa thua xong mà anh đã đổi đội rồi à?' },
-          { sp: 'Minh', vi: 'Không! Anh thua cược nên bị bắt mặc. Trong lòng anh vẫn là số 7!' },
-          { sp: 'Cậu bé Rung Động', vi: '(lí nhí) Siuuu...' },
+          { sp: 'Cậu bé Rung Động', vi: 'SIUUU!' },
+          { sp: 'Cậu bé Rung Động', vi: 'RONALDO 1000 BÀN!' },
+          { sp: 'Cậu bé Rung Động', vi: 'Ronaldo là GOAT!' },
+          { sp: '', vi: 'Minh không đáp gì, cứ thế đi tiếp.' },
         ], { after: () => { K.succeed(); } });
         return;
       }

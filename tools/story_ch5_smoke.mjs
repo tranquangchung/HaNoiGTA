@@ -455,8 +455,8 @@ section('2. mission 22 — LOE 95%: thua kèo => ao M10 + vong Pho Co 4 cot moc'
   });
   ok(st.cp === 4 && st.phase === 'done', 'het 4 cot moc => phase done');
   ok(W.props.length === 1 && W.props[0] === st.kid, 'Cậu bé Rung Động xuat hien qua K.addProp');
-  ok(W.talks.length === 1 && W.talks[0].lines.some((l) => l.sp === 'Cậu bé Rung Động' && l.vi === '(lí nhí) Siuuu...'), 'gag "Siuuu..." (giong buon) trong thoại');
-  ok(W.talks[0].lines.some((l) => l.vi.includes('fan ruột số 7 của Rê An')), 'noi ro thang be la fan Re An');
+  ok(W.talks.length === 1 && W.talks[0].lines.some((l) => l.sp === 'Cậu bé Rung Động' && l.vi === 'SIUUU!'), 'gag "Siuuu..." (giong buon) trong thoại');
+  ok(W.talks[0].lines.some((l) => l.vi === 'Ronaldo là GOAT!') && !W.talks[0].lines.some((l) => l.sp === 'Minh'), 'thang be ho, Minh khong dap');
   closeTalk(W, null); // after() => K.succeed()
   ok(W.result === 'win' && W.succeedOpts === undefined, 'close talk => WIN, dung success/captions mac dinh cua def (phia thua)');
   W.cur.end(st, W.def, W.K);
