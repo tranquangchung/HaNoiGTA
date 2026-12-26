@@ -94,8 +94,17 @@ function tools(THREE) {
   // sign/shutter bands: lit like paint (was MeshBasic — glowed flat at night)
   const vmatLit = new THREE.MeshStandardMaterial({ roughness: 0.65, metalness: 0.05 });
 
+  // vertex colors are LINEAR in three.js. The raw hex/255 write treats sRGB
+  // values as linear (the original city look); the landmark sections (chua /
+  // den / cau) raise the flag via T.srgb(true) while drawing so only they get
+  // the sRGB-correct setHex() colours — houses and streets stay byte-identical
+  // to the old build.
+  let paintSRGB = false;
+  const _pc = new THREE.Color();
   function paint(g, hex) {
-    const r = ((hex >> 16) & 255) / 255, gg = ((hex >> 8) & 255) / 255, b = (hex & 255) / 255;
+    let r, gg, b;
+    if (paintSRGB) { _pc.setHex(hex); r = _pc.r; gg = _pc.g; b = _pc.b; }
+    else { r = (hex >> 16 & 255) / 255; gg = (hex >> 8 & 255) / 255; b = (hex & 255) / 255; }
     const n = g.attributes.position.count;
     const arr = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { arr[i * 3] = r; arr[i * 3 + 1] = gg; arr[i * 3 + 2] = b; }
@@ -295,7 +304,8 @@ function tools(THREE) {
   }
   const unitBox = (() => { const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, 0.5, 0); return g; })();
   const unitCyl = (() => { const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 8); g.translate(0, 0.5, 0); return g; })();
-  return { mat, vmat, vmatDS, vmatLit, paint, box, cyl, prism, ribbon, ribbonUV, hullUV, dashes, wire, makeInst, unitBox, unitCyl };
+  return { mat, vmat, vmatDS, vmatLit, paint, box, cyl, prism, ribbon, ribbonUV, hullUV, dashes, wire, makeInst, unitBox, unitCyl,
+    srgb: (v) => { paintSRGB = v; } };   // landmark sections toggle the sRGB paint mode
 }
 
 function shade(hex, f) {
@@ -836,7 +846,7 @@ export function buildCity(THREE, opts = {}) {
     // islets: stone base + grass top
     for (const [ix, iz, ir] of [[L.islet.x, L.islet.z, L.islet.r], [L.turtle.x, L.turtle.z, L.turtle.r]]) {
       flat.push(T.cyl(ir + 2, ir + 3, 1.0, 40, ix, 0.0, iz, 0x555046));  // warm stone rim, dark enough to survive sun gain + grazing sky sheen
-      flat.push(T.cyl(ir - 1, ir - 1, 1.1, 40, ix, 0.08, iz, KIT.grassDark));
+      flat.push(T.cyl(ir - 1, ir - 1, 1.1, 40, ix, 0.08, iz, 0x2c4a16));   // KIT.grassDark washes out to pale mint in the noon sun
     }
     // stone jetty reaching into Hoan Kiem off the shot-03 camera arc: the
     // promenade ring sits edge-on to any tower-facing view, so the lakeside
@@ -974,24 +984,90 @@ export function buildCity(THREE, opts = {}) {
 
   // ---- Ngoc Son temple complex on the islet ----
   const ISLE_Y = 0.63;
+  // Huc bridge geometry, shared by the drawer below, groundY and waterAt.
+  // The bridge no longer runs the full span (105,-18)->(6,-26) straight
+  // through the islet courtyard + main hall: it stops at the east rim,
+  // where steps and the Dac Nguyet Lau gate lead onto the grass.
+  // One continuous timber bridge: shore end S(252,-20) -> islet rim, the old
+  // concrete causeway (105,-18)->(252,-20) is gone. Deck ends 1.2 m inside
+  // the rim, where steps + the Dac Nguyet Lau gate lead onto the grass.
+  const hucAX = 105, hucAZ = -18;                                  // old junction (still the A->islet ray)
+  const hucICD = Math.hypot(L.islet.x - hucAX, L.islet.z - hucAZ); // A -> islet centre
+  const hucUX = (L.islet.x - hucAX) / hucICD, hucUZ = (L.islet.z - hucAZ) / hucICD;
+  const hucED = hucICD - (L.islet.r + 1.2);                        // deck end: 1.2 m inside the rim
+  const hucEX = hucAX + hucUX * hucED, hucEZ = hucAZ + hucUZ * hucED;
+  const hucST = 3.4;                                               // step run, deck -> grass
+  const hucSX = hucEX + hucUX * hucST, hucSZ = hucEZ + hucUZ * hucST;
+  const hucGT = 5.6;                                               // gate centre, past the steps
+  const hucGX = hucEX + hucUX * hucGT, hucGZ = hucEZ + hucUZ * hucGT;
+  const hucSHX = 252, hucSHZ = -20;                                // shore end of the span
+  const hucBN = 24;                                                // bridge segments
+  const hucEDx = hucSHX - hucEX, hucEDz = hucSHZ - hucEZ;          // S->E plan vector
+  const hucBpx = hucEDz / Math.hypot(hucEDx, hucEDz), hucBpz = -hucEDx / Math.hypot(hucEDx, hucEDz);
+  const hucBow = 3.0;                                              // gentle plan bow of the span
+  const hucBridgePts = [];
+  for (let i = 0; i <= hucBN; i++) {
+    const t = i / hucBN, s = Math.sin(Math.PI * t);
+    hucBridgePts.push([lerp(hucSHX, hucEX, t) + hucBpx * hucBow * s,
+                       lerp(hucSHZ, hucEZ, t) + hucBpz * hucBow * s]);
+  }
+  // deck heights along the span: 0.06 at the shore (lapping the promenade),
+  // 0.9 at the islet end, with a shallow arch on top -> gently curved deck.
+  const hucBridgeYs = [];
+  for (let i = 0; i <= hucBN; i++) {
+    const t = i / hucBN, m = t * t * (3 - 2 * t) * 0.2 + t * 0.8;
+    hucBridgeYs.push(0.06 + 0.84 * m + 0.45 * Math.sin(Math.PI * t));
+  }
   (function ngocSon() {
+    // round-6: was bare boxes. Now: deeper ochre walls (less glaring yellow),
+    // a row of red columns along the east face, twin wood doors with a red
+    // frame + threshold steps, and a 2-tier curved tile roof with upturned
+    // eave tips (đầu đao). Tháp Bút + Đài Nghiên stay at the bridge's shore end.
+    T.srgb(true);
     const cx = L.islet.x, cz = L.islet.z, y0 = ISLE_Y;
-    flat.push(T.box(36, 0.35, 26, cx - 2, y0 + 0.17, cz, KIT.concrete));          // courtyard
+    const YELLOW = 0xc79a3d, WOOD = 0x4a2c17, STONE = 0x9a9184;   // paler yellow walls (round-7)
+    // brick courtyard paving (walkG -> paveMat), top 0.66 ≈ grass + 3 cm
+    walkG.push(T.ribbonUV([[cx - 20, cz], [cx + 16, cz]], 13, 0.66, 4));
     const hx = cx - 6, hz = cz;                                                     // main hall
-    flat.push(T.box(16, 6.5, 9, hx, y0 + 0.35 + 3.25, hz, KIT.templeRed));
-    flat.push(T.box(2.2, 4.2, 0.3, hx - 8.05, y0 + 0.35 + 2.1, hz, 0x3a2320));     // dark doorway W
-    for (const dz of [-3.2, 0, 3.2])                                                // front columns
-      flat.push(T.cyl(0.42, 0.42, 6.2, 8, hx - 8.6, y0 + 0.35 + 3.1, hz + dz, KIT.templeRed));
-    // curved tile roof: 3 flared tiers + gold ridge + upturned eave tips
-    flat.push(T.box(19, 0.55, 12, hx, y0 + 7.15, hz, KIT.roofTile));
-    flat.push(T.box(15.5, 0.5, 9.6, hx, y0 + 7.75, hz, KIT.roofTile));
-    flat.push(T.box(11, 0.5, 6.6, hx, y0 + 8.3, hz, KIT.roofTile));
-    flat.push(T.box(9, 0.7, 1.0, hx, y0 + 8.85, hz, KIT.templeGold));
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const tip = T.box(2.6, 0.35, 0.5, 0, 0, 0, KIT.templeGold);
-      tip.rotateZ(sx * 0.5);
-      tip.translate(hx + sx * 9.6, y0 + 7.5, hz + sz * 5.6);
-      flat.push(tip);
+    flat.push(T.box(16, 6.5, 9, hx, y0 + 3.25, hz, YELLOW));                        // ochre walls
+    flat.push(T.box(16.4, 0.5, 9.4, hx, y0 + 0.25, hz, STONE));                     // stone plinth
+    // threshold steps: plinth top (1.13) down to the courtyard (0.66)
+    for (let i = 0; i < 3; i++)
+      flat.push(T.box(5.8, 0.18, 0.6, hx + 8.55 + i * 0.55, y0 + 0.42 - i * 0.16, hz, STONE));
+    // THREE wood doors E in a red frame (round-7 VIEC: ba cua go)
+    flat.push(T.box(0.28, 4.7, 5.6, hx + 8.02, y0 + 2.55, hz, KIT.templeRed));      // frame
+    for (const dz of [-1.72, 0, 1.72])
+      flat.push(T.box(0.3, 4.3, 1.6, hx + 8.16, y0 + 2.35, hz + dz, WOOD));         // door leaves
+    for (const dz of [-0.86, 0.86])
+      flat.push(T.box(0.34, 4.5, 0.14, hx + 8.18, y0 + 2.45, hz + dz, KIT.templeRed)); // mullions
+    for (const dz of [-3.5, 3.5])
+      flat.push(T.box(0.25, 1.8, 1.4, hx + 8.08, y0 + 2.6, hz + dz, 0x3a2320));     // side windows
+    // column row along the east face (6 red timber columns)
+    for (let i = 0; i < 6; i++) {
+      const dz = -4.4 + i * 1.76;
+      flat.push(T.cyl(0.3, 0.34, 5.9, 8, hx + 8.75, y0 + 3.45, hz + dz, KIT.templeRed));
+    }
+    waterCol(hx + 8.4, hz - 4.8, hx + 9.1, hz + 4.8, y0 + 6.4);                     // column row solid
+    // 2-tier curved tile roof + gold ridge + upturned eave tips (đầu đao).
+    // Each tier = 3 stacked prisms (ridge along Z, slopes facing E/W over the
+    // facade) with shrinking width / rising base -> a curved tile silhouette.
+    for (const tr of [[21, 14, 6.5], [13, 9, 9.0]]) {
+      const [tw, td, ty] = tr;
+      flat.push(T.prism(tw, 1.5, td, hx, y0 + ty, hz, KIT.roofTile, 0));
+      flat.push(T.prism(tw * 0.7, 1.4, td * 0.84, hx, y0 + ty + 0.8, hz, KIT.roofTile, 0));
+      flat.push(T.prism(tw * 0.42, 1.3, td * 0.66, hx, y0 + ty + 1.5, hz, KIT.roofTile, 0));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {                          // đầu đao
+        const tip = T.box(2.2, 0.28, 0.4, 0, 0, 0, KIT.roofTile);
+        tip.rotateZ(sx * 0.55);
+        tip.translate(hx + sx * tw * 0.5, y0 + ty + 0.3, hz + sz * td * 0.5);
+        flat.push(tip);
+      }
+    }
+    flat.push(T.box(0.8, 0.7, 7.0, hx, y0 + 11.9, hz, KIT.templeGold));             // gold ridge, seated on top apex
+    for (const sz of [-1, 1]) {                                                     // ridge-end ornaments
+      const orn = T.box(0.3, 0.55, 0.9, 0, 0, 0, KIT.templeGold);
+      orn.translate(hx, y0 + 12.3, hz + sz * 3.3);
+      flat.push(orn);
     }
     // north gate + drum tower
     flat.push(T.box(7, 4.4, 4.4, cx + 12, y0 + 2.2, cz - 8, KIT.templeRed));
@@ -1002,118 +1078,219 @@ export function buildCity(THREE, opts = {}) {
     flat.push(T.box(5.8, 0.45, 5.8, tx, y0 + 4.2, tz, KIT.roofTile));
     flat.push(T.box(4, 3, 4, tx, y0 + 5.9, tz, KIT.templeRed));
     flat.push(T.cyl(0, 3.4, 1.6, 4, tx, y0 + 8.2, tz, KIT.roofTile, Math.PI / 4));
-    // low courtyard wall
+    // low courtyard wall; the EAST wall is split around the bridge path
+    // (opening z = cz+4 ±3.2) so cars can drive in from the Dac Nguyet Lau gate
     flat.push(T.box(36, 1.3, 0.5, cx - 2, y0 + 0.65, cz + 13, KIT.templeRed));
-    flat.push(T.box(0.5, 1.3, 26, cx + 16, y0 + 0.65, cz, KIT.templeRed));
-    addBoxCol(hx, hz, 17, 10, 8, y0);
+    waterCol(cx - 20, cz + 12.75, cx + 16, cz + 13.25, y0 + 1.9);
+    flat.push(T.box(0.5, 1.3, 13.8, cx + 16, y0 + 0.65, cz - 6.1, KIT.templeRed));
+    flat.push(T.box(0.5, 1.3, 5.8, cx + 16, y0 + 0.65, cz + 10.1, KIT.templeRed));
+    waterCol(cx + 15.75, cz - 13, cx + 16.25, cz + 0.8, y0 + 1.9);
+    waterCol(cx + 15.75, cz + 7.2, cx + 16.25, cz + 13, y0 + 1.9);
+    // brick path: steps foot -> tam quan -> over the grass to the hall doors
+    // (half-width 1.7 fits the 3.4 m gate opening; round-7 VIEC item 3)
+    walkG.push(T.ribbonUV([[hucSX - 0.2, hucSZ], [hucGX - 3, hucGZ - 0.5], [cx + 18, cz + 4], [hx + 9.5, hz]], 1.7, 0.68, 4));
+    waterCol(hx - 8.5, hz - 5, hx + 8.5, hz + 5, y0 + 8);   // hall solid for vehicles too (addBoxCol is lowercase-only)
     addBoxCol(cx + 12, cz - 8, 8, 5.5, 5, y0);
     addBoxCol(tx, tz, 6, 6, 9, y0);
-    addTree(cx + 8, cz + 8, 1.15, false);
+    addTree(cx + 12, cz + 16, 1.15, false);
     addTree(cx - 16, cz - 8, 1.0, false);
     addTree(cx + 2, cz + 17, 0.8, true);
+    // extra greens kept OFF the rng stream (fixed ry/shade) so stoolSpots etc.
+    // stay byte-identical to the old build's seed sequence
+    LI.treeT.push({ x: cx + 12, z: cz - 16, ry: 1.7, s: 0.9 });
+    LI.treeC.push({ x: cx + 12, z: cz - 16, ry: 1.7, s: 0.9, c: shade(KIT.leaf, 1.0) });
+    LI.willT.push({ x: cx - 12, z: cz + 14, ry: 4.2, s: 1.0 });
+    LI.willC.push({ x: cx - 12, z: cz + 14, ry: 4.2, s: 1.0, c: shade(KIT.willow, 0.95) });
+    LI.treeT.push({ x: cx + 20, z: cz + 1, ry: 2.6, s: 0.85 });
+    LI.treeC.push({ x: cx + 20, z: cz + 1, ry: 2.6, s: 0.85, c: shade(KIT.leafDark, 1.05) });
+    // round-7 VIEC item 3: old trees (co thu) + bushes so the islet is not a
+    // flat pale-green field. Fixed ry/shade, OFF the rng stream (see above);
+    // all kept clear of the brick path, the hall and the eye-level views.
+    for (const [ox, oz, os, ory, oc] of [
+      [cx - 20, cz - 13, 1.6, 0.7, KIT.leafDark], [cx + 9, cz + 18, 1.5, 2.2, KIT.leaf],
+      [cx + 24, cz - 15, 1.45, 4.0, KIT.leafDark]]) {
+      LI.treeT.push({ x: ox, z: oz, ry: ory, s: os });
+      LI.treeC.push({ x: ox, z: oz, ry: ory, s: os, c: shade(oc, 0.95) });
+    }
+    for (const [bx2, bz2, bs, will] of [
+      [cx + 18, cz + 10, 0.45, false], [cx - 24, cz + 8, 0.42, false], [cx + 26, cz - 10, 0.4, false],
+      [cx - 8, cz - 19, 0.5, false], [cx + 2, cz + 20, 0.38, true], [cx - 26, cz - 4, 0.44, false],
+      [cx + 30, cz + 2, 0.36, false]]) {
+      if (will) {
+        LI.willT.push({ x: bx2, z: bz2, ry: 1.1, s: bs });
+        LI.willC.push({ x: bx2, z: bz2, ry: 1.1, s: bs, c: shade(KIT.willow, 0.9) });
+      } else {
+        LI.treeT.push({ x: bx2, z: bz2, ry: bs * 7, s: bs });
+        LI.treeC.push({ x: bx2, z: bz2, ry: bs * 7, s: bs, c: shade(KIT.leafDark, 1.0) });
+      }
+    }
+    // stone revetment (bo ke da): one deterministic block ring around the shore,
+    // tops ~0.5 = the rim-band groundY (no sinking), gap where the bridge steps
+    // cross the rim (theta ~0.183). Deterministic noise, no rng calls.
+    for (let i = 0; i < 56; i++) {
+      const th = (i / 56) * Math.PI * 2;
+      const dth = Math.atan2(Math.sin(th - 0.1832), Math.cos(th - 0.1832));
+      if (Math.abs(dth) < 0.1) continue;                       // steps crossing
+      const fr = Math.abs(Math.sin(i * 127.1) * 43758.5453) % 1;
+      const rr = 46.8 + fr * 0.7;
+      const hh = 1.3 + fr * 0.2;
+      flat.push(T.box(3.0 + fr * 1.2, hh, 1.0 + fr * 0.4,
+        cx + Math.cos(th) * rr, 0.5 - hh / 2 + (fr - 0.5) * 0.06, cz + Math.sin(th) * rr,
+        [0x6e675c, 0x7c7568, 0x625b50][i % 3], Math.atan2(-Math.cos(th), -Math.sin(th))));
+    }
+    // -- Tháp Bút (Pen Tower) + Đài Nghiên (Inkstone) at the bridge's shore
+    // end, on the promenade south/north of the bridge mouth (clear of the
+    // lamp poles at (258.8,-39.7)/(259.2,37.7) and the bench skip zone).
+    const bx = 256, bz = -34;
+    flat.push(T.box(3.4, 1.0, 3.4, bx, 0.5, bz, STONE));
+    flat.push(T.box(2.2, 2.6, 2.2, bx, 2.3, bz, STONE));
+    flat.push(T.box(2.6, 0.35, 2.6, bx, 3.75, bz, KIT.roofTile));
+    flat.push(T.box(1.7, 2.2, 1.7, bx, 5.0, bz, STONE));
+    flat.push(T.box(2.1, 0.3, 2.1, bx, 6.25, bz, KIT.roofTile));
+    flat.push(T.cyl(0, 0.42, 1.4, 4, bx, 7.1, bz, 0x6e675c, Math.PI / 4));   // pen-nib tip
+    waterCol(bx - 1.7, bz - 1.7, bx + 1.7, bz + 1.7, 7.8);
+    const ix = 257, iz = -8;
+    flat.push(T.box(2.6, 0.9, 2.6, ix, 0.45, iz, STONE));
+    const slab = T.box(2.2, 0.5, 1.5, 0, 0, 0, STONE);
+    slab.rotateZ(0.35);
+    slab.translate(ix, 1.15, iz);
+    flat.push(slab);
+    const ink = T.box(1.7, 0.16, 1.1, 0, 0, 0, 0x2a2622);
+    ink.rotateZ(0.35);
+    ink.translate(ix, 1.42, iz);
+    flat.push(ink);
+    waterCol(ix - 1.3, iz - 1.3, ix + 1.3, iz + 1.3, 1.6);
+    T.srgb(false);
   })();
 
-  // ---- The Huc bridge (red arches) + causeway to east shore ----
+  // ---- The Huc bridge (vermilion timber) — ONE span, shore -> islet ----
   (function hucBridge() {
-    const x0 = L.hucBridge.x0, z0 = L.hucBridge.z0, x1 = L.hucBridge.x1, z1 = L.hucBridge.z1;
-    // note: contract stores it islet(x0? ) -> use as given: from (105,-18) to (6,-26)
-    const ax = 105, az = -18, bx = 6, bz = -26;   // ax,az = lake end ; bx,bz = islet end
-    const ang = Math.atan2(bz - az, bx - ax);
-    const N = 16;
-    // round-4 §3: Cầu Thê Húc must read đỏ son (vermilion) end to end AND bow
-    // in plan — last round it was a straight brown deck with red rails only.
-    const RED = 0x9c3524, RED_D = 0x7c2a1c;
-    const bow = 5.5;
-    const bpx = -Math.sin(ang), bpz = Math.cos(ang);        // plan-normal (bow dir)
-    const pts = [], ys = [];
-    for (let i = 0; i <= N; i++) {
-      const t = i / N, s = Math.sin(Math.PI * t);
-      pts.push([lerp(ax, bx, t) + bpx * bow * s, lerp(az, bz, t) + bpz * bow * s]);
-      ys.push(0.9 + 2.6 * s);                                 // higher crown
+    // round-6: the concrete causeway is gone. ONE continuous red timber bridge
+    // runs straight from the shore (252,-20) to the islet rim: one deck colour,
+    // one plank style, unbroken railings, evenly spaced round piles under the
+    // deck (tops 0.45 m below it), gently bowed plan + arched deck. No tube
+    // arches, nothing pierces the deck surface.
+    T.srgb(true);
+    const RED = 0x9c3524, RED_D = 0x7c2a1c, PILE = 0x8a2f1f;
+    const perpAng = Math.atan2(-hucBpz, hucBpx);   // aligns box x-axis across the deck
+    const pts = hucBridgePts, ys = hucBridgeYs;
+    const hucAt = (t) => {
+      const fi = t * hucBN, i0 = Math.min(hucBN - 1, Math.floor(fi)), ft = fi - i0;
+      return [lerp(pts[i0][0], pts[i0 + 1][0], ft),
+              lerp(pts[i0][1], pts[i0 + 1][1], ft),
+              lerp(ys[i0], ys[i0 + 1], ft)];
+    };
+    // round-7 VIEC: deck ~4 m wide (half 2.0) — transverse wood planks in two
+    // red-brown tones with 12 cm gaps over a dark under-layer, so the gaps read
+    // clearly; the old bare vermilion strip is gone (fascia keeps the red line).
+    const PLK_A = 0x7c4023, PLK_B = 0x8d5130, DECK_D = 0x5f2818;
+    flatDS.push(T.ribbon(pts, 2.0, ys, DECK_D));                           // dark under-layer
+    flatDS.push(T.ribbon(pts, 2.15, ys.map((v) => v - 0.22), RED_D));      // dark fascia
+    for (let i = 0; i < 280; i++) {                                        // transverse planks
+      const [px, pz, dy] = hucAt(0.006 + (i / 279) * 0.988);
+      flat.push(T.box(3.9, 0.09, 0.46, px, dy + 0.045, pz, i % 2 ? PLK_A : PLK_B, perpAng));
     }
-    flatDS.push(T.ribbon(pts, 2.3, ys, RED));                         // lacquer-red deck
-    flatDS.push(T.ribbon(pts, 2.5, ys.map((v) => v - 0.24), RED_D));  // dark beam fascia
-    for (const side of [-1, 1]) {                                    // red railings
-      const rp = [], ry = [];
-      for (let i = 0; i <= N; i++) {
-        rp.push([pts[i][0] + bpx * side * 2.15, pts[i][1] + bpz * side * 2.15]);
-        ry.push(ys[i] + 1.0);
+    // evenly spaced round timber piles + cross beams under the deck, t=0.1..0.9
+    for (let k = 0; k <= 10; k++) {
+      const [px, pz, dy] = hucAt(0.1 + k * 0.08);
+      const top = dy - 0.45, bot = -1.2;
+      for (const side of [-1, 1]) {
+        const qx = px + hucBpx * side * 1.35, qz = pz + hucBpz * side * 1.35;
+        flat.push(T.cyl(0.26, 0.3, top - bot, 8, qx, (top + bot) / 2, qz, PILE));
       }
-      flatDS.push(T.ribbon(rp, 0.1, ry, KIT.bridgeRed));
-      flatDS.push(T.ribbon(rp, 0.09, ry.map((v) => v - 0.52), KIT.bridgeRed)); // mid rail
-      for (let i = 0; i <= N; i += 2) {
-        flat.push(T.box(0.16, 1.0, 0.16, rp[i][0], ry[i] - 0.5, rp[i][1], KIT.bridgeRed));
-      }
+      flat.push(T.box(3.5, 0.4, 0.42, px, dy - 0.72, pz, PILE, perpAng));  // cross beam
     }
-    for (const t of [0.18, 0.5, 0.82]) {                               // 3 red arches
-      const i = Math.round(t * N);
-      const g = new THREE.TorusGeometry(11, 0.95, 6, 16, Math.PI);
-      g.scale(1, 0.36, 1);
-      g.rotateY(-ang);
-      g.translate(pts[i][0], -0.35, pts[i][1]);
-      flat.push(T.paint(g, KIT.bridgeRed));
-    }
-    for (const t of [0.04, 0.34, 0.66, 0.96]) {                       // red piers
-      const i = Math.round(t * N);
-      const dy = ys[i];
-      flat.push(T.box(3.2, dy + 1.2, 5.4, pts[i][0], (dy - 0.6) / 2 - 0.3, pts[i][1], KIT.bridgeRed, ang));
-    }
-    // railing colliders: dense ~1 m boxes sampled ALONG each bowed rail line.
-    // water-fix r2 (run-4 A4 stall at x≈92): the r1 version used 8 endpoint
-    // AABBs per side — axis-aligned boxes around DIAGONAL rail segments, so
-    // near mid-span the north and south seg AABBs overlapped and left a
-    // 0.51 m slot (< 0.7 m player diameter) that snagged/sealed the deck.
-    // 101 samples/side, 0.9 m boxes at rail ±2.15: line sealed (gaps ≤0.1 m),
-    // clear corridor between inner faces = 2*(2.15-0.45) = 3.4 m.
+    // railings t=0.012..0.917 at ±1.9 (opening only at the islet steps): posts
+    // every ~1.4 m + two evenly spaced horizontal bars (round-7 VIEC item 1).
     for (const side of [-1, 1]) {
-      for (let j = 0; j <= 100; j++) {
-        const fi = (j / 100) * N;
-        const i0 = Math.min(N - 1, Math.floor(fi)), ft = fi - i0;
-        const rx = pts[i0][0] + (pts[i0 + 1][0] - pts[i0][0]) * ft + bpx * side * 2.15;
-        const rz = pts[i0][1] + (pts[i0 + 1][1] - pts[i0][1]) * ft + bpz * side * 2.15;
-        // rail tag: the visual rail is a continuous ribbon with vertices only
-        // every ~6 m, so 1 m-spaced collider boxes along the line would look
-        // "shapeless" to vertex-grid scans; this marks them as the visible
-        // railing barrier (ghostmap_test skips o.rail, like it trusts it.prop).
-        const rc = waterCol(rx - 0.45, rz - 0.45, rx + 0.45, rz + 0.45, 2.4);
+      const rp = [], ry = [];
+      for (let i = 0; i <= 108; i++) {
+        const [px, pz, dy] = hucAt(0.012 + (i / 108) * 0.905);
+        rp.push([px + hucBpx * side * 1.9, pz + hucBpz * side * 1.9]);
+        ry.push(dy);
+      }
+      flatDS.push(T.ribbon(rp, 0.1, ry.map((v) => v + 1.0), KIT.bridgeRed));
+      flatDS.push(T.ribbon(rp, 0.09, ry.map((v) => v + 0.5), KIT.bridgeRed));
+      let acc = 0;
+      for (let i = 1; i < rp.length; i++) {
+        acc += Math.hypot(rp[i][0] - rp[i - 1][0], rp[i][1] - rp[i - 1][1]);
+        if (acc < 1.4) continue;
+        acc = 0;
+        flat.push(T.box(0.15, 1.05, 0.15, rp[i][0], ry[i] + 0.52, rp[i][1], RED_D));
+      }
+    }
+    // railing colliders: dense samples ALONG each rail line (sealed, no slots),
+    // tagged .rail = 1 like base so ghostmap_test skips them; inner faces ±1.67
+    // -> car centre corridor ±1.3 m on the ~4 m deck.
+    for (const side of [-1, 1]) {
+      for (let j = 0; j <= 200; j++) {
+        const [px, pz] = hucAt(0.012 + (j / 200) * 0.905);
+        const rx = px + hucBpx * side * 2.05, rz = pz + hucBpz * side * 2.05;
+        const rc = waterCol(rx - 0.38, rz - 0.38, rx + 0.38, rz + 0.38, 2.4);
         if (rc) rc.rail = 1;
       }
     }
-    // causeway (105,-18) -> (252,-20) down to promenade
-    const cpts = [], cys = [];
-    for (let i = 0; i <= 6; i++) {
-      const t = i / 6;
-      cpts.push([lerp(ax, 252, t), lerp(az, -20, t)]);
-      cys.push(lerp(0.9, 0.06, t * t * (3 - 2 * t) * 0.2 + t * 0.8));
-    }
-    flatDS.push(T.ribbon(cpts, 3.0, cys, KIT.concrete));
-    for (const side of [-1, 1]) {
-      const rp = [], ry = [];
-      for (let i = 0; i <= 6; i++) {
-        const t = i / 6;
-        rp.push([lerp(ax, 252, t), lerp(az, -20, t) + side * 2.8]);
-        ry.push(cys[i] + 0.85);
-      }
-      flatDS.push(T.ribbon(rp, 0.09, ry, KIT.bridgeRed));
-      for (let i = 0; i <= 6; i += 2)
-        flat.push(T.box(0.14, 0.85, 0.14, rp[i][0], ry[i] - 0.42, rp[i][1], KIT.bridgeRed));
-    }
-    for (let i = 1; i <= 5; i++) {
-      const t = i / 6, px = lerp(ax, 252, t);
-      flat.push(T.box(2.4, cys[i] + 1.0, 6.4, px, (cys[i] - 0.8) / 2 - 0.2, lerp(az, -20, t), KIT.concrete));
-    }
-    // causeway edge colliders: thin strips just OUTSIDE the two rail (±2.8 m),
-    // leaving the 3 m deck + margins walkable. water-fix: the old fat
-    // 32 x 6.8 m boxes centred on the causeway blocked the intended crossing.
-    for (let i = 0; i < 5; i++) {
-      const t0 = i / 5, t1 = (i + 1) / 5;
-      const cx0 = lerp(ax, 252, t0), cz0 = lerp(az, -20, t0);
-      const cx1 = lerp(ax, 252, t1), cz1 = lerp(az, -20, t1);
+    // shore gate at the bridge head, posts straddling the mouth
+    {
+      const [px, pz, py] = hucAt(0.012);
+      const wx = hucEX - hucSHX, wz = hucEZ - hucSHZ, wl = Math.hypot(wx, wz);
+      const gAngS = Math.atan2(-wz / wl, wx / wl);   // walking direction S->E
+      const tx = -wz / wl, tz = wx / wl;             // across-deck unit vector
       for (const side of [-1, 1]) {
-        const zo = side * 2.8;
-        waterCol(cx0 - 0.6, cz0 + zo - 0.7, cx1 + 0.6, cz1 + zo + 0.7, 1.6);
+        const gx = px + tx * side * 2.05, gz = pz + tz * side * 2.05;
+        flat.push(T.box(0.5, 3.2, 0.5, gx, py + 1.6, gz, RED, gAngS));
+        waterCol(gx - 0.35, gz - 0.35, gx + 0.35, gz + 0.35, py + 3.4);
       }
+      flat.push(T.box(4.6, 0.45, 0.5, px, py + 3.4, pz, RED_D, gAngS + Math.PI / 2));
+      flat.push(T.box(5.4, 0.3, 1.4, px, py + 3.78, pz, KIT.roofTile, gAngS + Math.PI / 2));
     }
+    // steps deck -> grass across the rim, then the tam quan gate beyond.
+    for (let i = 0; i < 4; i++) {
+      const st = (i + 0.5) / 4;
+      const sx = lerp(hucEX, hucSX, st), sz = lerp(hucEZ, hucSZ, st);
+      const sy = lerp(0.9, ISLE_Y, st);
+      flat.push(T.box(4.0, 0.32, hucST / 4 + 0.25, sx, sy - 0.16, sz, shade(RED, 0.92), perpAng));
+    }
+    // -- round-7 VIEC: the old yellow pavilion-on-posts read as a watchtower.
+    // Rebuilt as a LOW tam quan: red posts + yellow side bays under one tiled
+    // gable roof with upturned ends (dau dao) and a small round window in the
+    // east gable. Opening between the main posts ~3.75 m admits the 3.4 m path.
+    const gAng = Math.atan2(-hucUZ, hucUX);   // local x = walking dir, local z = across
+    for (const side of [-1, 1]) {
+      // main posts flanking the opening
+      const gx = hucGX + hucBpx * side * 2.15, gz = hucGZ + hucBpz * side * 2.15;
+      flat.push(T.box(0.6, 2.9, 0.6, gx, ISLE_Y + 1.45, gz, RED, gAng));
+      waterCol(gx - 0.4, gz - 0.4, gx + 0.4, gz + 0.4, ISLE_Y + 3.1);
+      // outer posts + yellow side bay panel with red trim (outboard)
+      const ox = hucGX + hucBpx * side * 3.6, oz = hucGZ + hucBpz * side * 3.6;
+      flat.push(T.box(0.55, 2.6, 0.55, ox, ISLE_Y + 1.3, oz, RED, gAng));
+      waterCol(ox - 0.4, oz - 0.4, ox + 0.4, oz + 0.4, ISLE_Y + 2.8);
+      const wx = hucGX + hucBpx * side * 2.95, wz = hucGZ + hucBpz * side * 2.95;
+      flat.push(T.box(0.3, 2.4, 1.5, wx, ISLE_Y + 1.2, wz, 0xc9a227, gAng));
+      flat.push(T.box(0.42, 0.28, 1.7, wx, ISLE_Y + 2.5, wz, RED_D, gAng));
+      waterCol(wx - 0.5, wz - 0.95, wx + 0.5, wz + 0.95, ISLE_Y + 2.6);
+    }
+    // lintel across + low gable roof (ridge across the path) + ridge beam
+    flat.push(T.box(0.55, 0.5, 7.9, hucGX, ISLE_Y + 3.0, hucGZ, RED_D, gAng));
+    flat.push(T.prism(2.6, 1.15, 8.4, hucGX, ISLE_Y + 3.3, hucGZ, KIT.roofTile, gAng));
+    flat.push(T.box(0.42, 0.3, 8.7, hucGX, ISLE_Y + 4.42, hucGZ, RED_D, gAng));
+    // upturned eave tips (dau dao) at both transverse ends of the ridge
+    for (const side of [-1, 1]) {
+      const tipG = new THREE.BoxGeometry(0.4, 0.26, 1.4);
+      tipG.rotateX(side * 0.5);   // lifts the outer end (ridge runs ~world z)
+      tipG.translate(hucGX + hucBpx * side * 4.45, ISLE_Y + 4.6, hucGZ + hucBpz * side * 4.45);
+      flat.push(T.paint(tipG, KIT.roofTile));
+    }
+    // round window in the east gable (hole axis along the walking direction)
+    const winG = new THREE.TorusGeometry(0.38, 0.09, 6, 16);
+    winG.rotateY(gAng + Math.PI / 2);
+    winG.translate(hucGX + hucUX * 1.28, ISLE_Y + 3.75, hucGZ + hucUZ * 1.28);
+    flat.push(T.paint(winG, KIT.templeGold));
+    const discG = new THREE.CircleGeometry(0.33, 16);
+    discG.rotateY(gAng + Math.PI / 2);
+    discG.translate(hucGX + hucUX * 1.27, ISLE_Y + 3.75, hucGZ + hucUZ * 1.27);
+    flat.push(T.paint(discG, 0x2a1c14));
+    T.srgb(false);
   })();
 
   // ---- Turtle Tower (Tháp Rùa) on its planted mound islet ----
@@ -1776,20 +1953,32 @@ export function buildCity(THREE, opts = {}) {
   // ================= TRAN QUOC PAGODA (West Lake SE shore) =================
   const TQ_LEG = Math.hypot(L.tranQuoc.x + 226, L.tranQuoc.z + 415.5), TQ_RAMP0 = 13, TQ_RAMP1 = 18;   // m from the pagoda, along the causeway
   (function tranQuoc() {
+    // round-5: was a white pagoda on a 26 m bare slab. Now: 11-tier hexagonal
+    // dark-red-brown BRICK tower with a Buddha niche on every face + lotus-bud
+    // finial, a low tile-roof hall, a tam quan gate reading "CHÙA TRẤN QUỐC",
+    // yellow perimeter walls, bodhi trees, and a properly sized brick causeway.
+    T.srgb(true);   // landmark section keeps the sRGB-correct colours
     const px = L.tranQuoc.x, pz = L.tranQuoc.z;                 // (-250,-430) in the water
-    // stone causeway from land (-203,-401) to the pagoda
-    const cpts = [[-218.3, -410.9], [px, pz]];   // starts at the far kerb: the public road stays asphalt
-    flatDS.push(T.ribbon(cpts, 13, 0.05, KIT.concrete));
-    // curbs flank the 13 m deck (perp ±6.7 m) but start past the ring-road
-    // junction: the ring carriageway+sidewalk (hw 10.5) crosses the causeway
-    // for the first ~17.7 m, so curbs/props there sat on the public road.
+    const BR = 0x8a4436, BRD = 0x6e352b, TILE = 0x7a4030, BUDDHA = 0xefe9dc;
+    const YEL = 0xc9a227, WOOD = 0x4a2c17;
+    // brick causeway from the road junction to the pagoda. Starts 2.5 m past
+    // tqS(-203,-401) so the slab laps the asphalt end (tight junction, no gap:
+    // the old 26 m sheet hid this). Width ±4.35 m; groundY follows at 0.05.
+    const cpts = [[-205.5, -402.4], [px, pz]];
+    const dx0 = px + 205.5, dz0 = pz + 402.4, len0 = Math.hypot(dx0, dz0);
+    const ux0 = dx0 / len0, uz0 = dz0 / len0;                   // along the causeway
+    const nx0 = -uz0, nz0 = ux0;                                // plan normal
+    flatDS.push(T.ribbon(cpts, 4.35, 0.05, 0x9a8877));          // base slab
+    walkG.push(T.ribbonUV(cpts, 4.1, 0.07, 4));                 // brick paving overlay
+    // curbs flank the deck (perp ±4.75) from past the tam quan to the steps
     for (const side of [-1, 1]) {
-      const rp = [];
-      for (let i = 0; i <= 6; i++) {
-        const t = 0.406 + 0.314 * (i / 6);
-        rp.push([lerp(-203, px, t) + side * 3.52, lerp(-401, pz, t) - side * 5.7]);
+      for (let i = 0; i < 4; i++) {
+        const t0 = 0.34 + (0.30 * i) / 4, t1 = 0.34 + (0.30 * (i + 1)) / 4;
+        const segLen = (t1 - t0) * len0 + 0.3;
+        const mx = lerp(-205.5, px, (t0 + t1) / 2) + nx0 * side * 4.75;
+        const mz = lerp(-402.4, pz, (t0 + t1) / 2) + nz0 * side * 4.75;
+        flat.push(T.box(segLen, 0.2, 0.32, mx, 0.15, mz, KIT.curb, Math.atan2(-uz0, ux0)));
       }
-      flatDS.push(T.ribbon(rp, 0.45, 0.75, KIT.curb));
     }
     // no water-edge colliders along the causeway: the waterline only touches the
     // last ~2 m and the platform SW corner, both bounded by the visible platform
@@ -1797,33 +1986,100 @@ export function buildCity(THREE, opts = {}) {
     // on the deck (invisible obstacles) and the mouth pair walled the junction.
     for (const t of [0.6, 0.85]) {   // beams stay under the deck
       const wx = lerp(-203, px, t), wz = lerp(-401, pz, t);
-      flat.push(T.box(2.4, 2.2, 12.6, wx, -1.12, wz, KIT.concrete, Math.atan2(pz + 401, px + 203) + Math.PI / 2));
+      flat.push(T.box(2.4, 2.2, 9.4, wx, -1.12, wz, KIT.concrete, Math.atan2(pz + 401, px + 203) + Math.PI / 2));
     }
-    // pagoda platform + 7 tiers
+    // -- tam quan gate straddling the causeway at s≈17.6 m from tqS. Posts at
+    // perp ±2.6 (opening inner faces ±2.3 -> car centre ±1.2 m); waterCol so
+    // vehicles are blocked too.
+    const gtx = -218.6, gtz = -410.8;
+    const gAng = Math.atan2(-uz0, ux0);
+    for (const side of [-1, 1]) {
+      const gx = gtx + nx0 * side * 2.6, gz = gtz + nz0 * side * 2.6;
+      flat.push(T.box(0.6, 3.0, 0.6, gx, 1.55, gz, BR, gAng));
+      waterCol(gx - 0.3, gz - 0.3, gx + 0.3, gz + 0.3, 3.05);
+    }
+    flat.push(T.box(6.4, 0.55, 0.5, gtx, 3.3, gtz, BRD, gAng));
+    flat.push(T.box(7.0, 0.3, 1.6, gtx, 3.7, gtz, TILE, gAng));
+    // sign "CHÙA TRẤN QUỐC" on the beam, facing back along the causeway
+    {
+      const cv = document.createElement('canvas');
+      cv.width = 256; cv.height = 64;
+      const g2 = cv.getContext('2d');
+      g2.fillStyle = '#5a1410'; g2.fillRect(0, 0, 256, 64);
+      g2.strokeStyle = '#d9a441'; g2.lineWidth = 4; g2.strokeRect(3, 3, 250, 58);
+      g2.fillStyle = '#e8c56a'; g2.font = 'bold 34px serif';
+      g2.textAlign = 'center'; g2.textBaseline = 'middle';
+      // shrink-to-fit: 34px overflowed the 256px canvas and clipped CH…ỐC
+      const tw = g2.measureText('CHÙA TRẤN QUỐC').width;
+      if (tw > 236) g2.font = 'bold ' + Math.floor(34 * 236 / tw) + 'px serif';
+      g2.fillText('CHÙA TRẤN QUỐC', 128, 34);
+      const tx = new THREE.CanvasTexture(cv);
+      tx.colorSpace = THREE.SRGBColorSpace;
+      // round-6: hung lower on the beam face and pushed just clear of it, so
+      // the roof block (y 3.55..3.85, depth ±0.8) no longer hides half the text.
+      const sg = new THREE.PlaneGeometry(5.0, 1.25);
+      sg.rotateY(Math.atan2(-ux0, -uz0));       // plane normal faces tqS
+      sg.translate(gtx - ux0 * 0.36, 2.6, gtz - uz0 * 0.36);
+      group.add(new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ map: tx })));
+    }
+    // pagoda platform + steps (groundY ramps along them — keep the geometry)
     flat.push(T.box(24, 1.4, 24, px, 0.7, pz, KIT.concrete));
     flat.push(T.box(20, 0.5, 20, px, 1.6, pz, KIT.curb));
-    // broad steps from the causeway up to the platform (groundY ramps along them)
     const sdx = (px + 226) / TQ_LEG, sdz = (pz + 415.5) / TQ_LEG;
     for (let i = 0; i < 5; i++) {
       const top = 1.4 * (i + 0.5) / 5, sd = TQ_RAMP1 - (i + 0.5) * (TQ_RAMP1 - TQ_RAMP0) / 5;
       flat.push(T.box(13, top, (TQ_RAMP1 - TQ_RAMP0) / 5, px - sdx * sd, top / 2, pz - sdz * sd, KIT.curb, Math.atan2(sdx, sdz)));
     }
-    let w = 11.5, y = 1.85;
-    for (let i = 0; i < 7; i++) {
-      flat.push(T.box(w, 3.0, w, px, y + 1.5, pz, KIT.facade[2]));
-      flat.push(T.box(w + 0.4, 0.5, w + 0.4, px, y + 0.35, pz, 0x8a6a4a));       // balcony ring
-      flat.push(T.cyl(0, w * 0.82, 1.5, 4, px, y + 3.75, pz, KIT.roofGreen, Math.PI / 4));
-      flat.push(T.cyl(0.14, 0.2, 0.9, 5, px, y + 4.8, pz, KIT.templeGold));
-      y += 4.1; w *= 0.86;
+    // -- 11-tier hexagonal brick tower. CylinderGeometry(6 seg) puts vertices
+    // at k·60°, so face centres sit at fa = k·60°+30°, apothem 0.866·R.
+    let R = 4.6, y = 1.85;
+    for (let i = 0; i < 11; i++) {
+      flat.push(T.cyl(R, R * 1.04, 2.5, 6, px, y + 1.25, pz, i % 2 ? BRD : BR));
+      flat.push(T.cyl(R * 1.12, R * 1.12, 0.22, 6, px, y + 2.55, pz, 0x5a4038));  // balcony ring
+      flat.push(T.cyl(R * 0.86, R * 1.3, 0.7, 6, px, y + 2.9, pz, TILE));          // hex eave
+      for (let k = 0; k < 6; k++) {                                                  // Buddha niche
+        const fa = (k * 60 + 30) * Math.PI / 180;
+        const sx = Math.sin(fa), cz = Math.cos(fa);
+        const nx = px + sx * 0.866 * R, nz = pz + cz * 0.866 * R;
+        flat.push(T.box(0.9, 1.5, 0.25, nx, y + 1.3, nz, 0x241d16, fa));
+        flat.push(T.cyl(0.02, 0.16, 0.5, 6, px + sx * (0.866 * R + 0.06), y + 0.85, pz + cz * (0.866 * R + 0.06), BUDDHA));
+        const head = new THREE.IcosahedronGeometry(0.13, 0);
+        head.translate(px + sx * (0.866 * R + 0.06), y + 1.22, pz + cz * (0.866 * R + 0.06));
+        flat.push(T.paint(head, BUDDHA));
+      }
+      y += 3.25; R *= 0.925;
     }
-    flat.push(T.cyl(0.1, 0.3, 3.4, 6, px, y + 1.4, pz, KIT.templeGold));
-    flat.push(T.cyl(0.42, 0.42, 0.7, 6, px, y + 3.3, pz, KIT.templeGold));
-    addBoxCol(px, pz, 12, 12, 34, 0);                          // tier-1+balcony (5.95) + 0.05
-    addTree(px + 10, pz + 9, 0.85, false);
+    // lotus-bud finial
+    flat.push(T.cyl(0.12, 0.5, 1.2, 6, px, y + 0.6, pz, KIT.templeGold));
+    flat.push(T.cyl(0.02, 0.34, 0.9, 6, px, y + 1.6, pz, KIT.templeGold));
+    const bud = new THREE.IcosahedronGeometry(0.22, 0);
+    bud.translate(px, y + 2.2, pz);
+    flat.push(T.paint(bud, KIT.templeGold));
+    // low tile-roof hall on the SW terrace (clear of the SE steps)
+    const hxx = px - 5, hzz = pz - 5;
+    flat.push(T.box(7, 3.2, 5.5, hxx, 1.85 + 1.6, hzz, YEL));
+    flat.push(T.box(8, 0.4, 6.5, hxx, 1.85 + 3.4, hzz, TILE));
+    flat.push(T.box(6, 0.5, 0.8, hxx, 1.85 + 3.85, hzz, KIT.templeGold));
+    for (const cx2 of [-2.6, 2.6])
+      flat.push(T.cyl(0.22, 0.26, 3.2, 8, hxx + cx2, 1.85 + 1.6, hzz + 3.1, KIT.templeRed));
+    flat.push(T.box(1.8, 2.4, 0.25, hxx, 1.85 + 1.2, hzz + 2.8, WOOD));   // doors face NE
+    waterCol(hxx - 3.5, hzz - 2.75, hxx + 3.5, hzz + 2.75, 5.2);
+    // yellow perimeter walls N + W (the SE side is the steps), tile coping
+    flat.push(T.box(21, 1.2, 0.5, px, 2.0, pz - 11.8, YEL));
+    flat.push(T.box(21.4, 0.25, 0.8, px, 2.72, pz - 11.8, TILE));
+    waterCol(px - 10.5, pz - 12.05, px + 10.5, pz - 11.55, 3.05);
+    flat.push(T.box(0.5, 1.2, 21, px - 11.8, 2.0, pz, YEL));
+    flat.push(T.box(0.8, 0.25, 21.4, px - 11.8, 2.72, pz, TILE));
+    waterCol(px - 12.05, pz - 10.5, px - 11.55, pz + 10.5, 3.05);
+    addBoxCol(px, pz, 12, 12, 34, 0);                          // tower base + balcony (houses + foot)
+    waterCol(px - 6, pz - 6, px + 6, pz + 6, 34);              // ...and for vehicles (lowercase keys are dead there)
+    addTree(px + 3, pz - 9, 1.4, false);                        // bodhi, N terrace
+    addTree(px - 9, pz + 3, 1.2, false);                        // bodhi, W terrace
     addTree(px - 9, pz + 11, 0.8, true);
     addTree(-209.8, -420.5, 0.75, false);                       // off the deck, clear of the ring road
     pois.tranQuoc = { x: px, z: pz };
     lightsPoles.push({ x: -226.3, z: -401.4 });                 // off the deck, clear of the ring road
+    T.srgb(false);
   })();
 
   // ================= MODERN DISTRICT (glass towers) =================
@@ -2251,7 +2507,7 @@ export function buildCity(THREE, opts = {}) {
   E(tr[2], tqS, 'street', 6);
   E(tqS, tr[3], 'street', 6);
   // Cross-district connectors
-  E(lr[0], N(252, -20), 'lane', 4, { skip: true }); // causeway: promenade covers it
+  E(lr[0], N(252, -20), 'lane', 4, { skip: true }); // bridge mouth: promenade covers the shore end
   E(oqN[0][0], lr[27], 'street', 6);
   E(oqN[2][0], lr[25], 'street', 6);
   E(bdM[1], lr[12], 'street', 6);
@@ -2661,27 +2917,12 @@ export function buildCity(THREE, opts = {}) {
   //      lowercase-key bug in 32_vehicles.js.
   //  (2) waterAt()/shoreNear() — geometry queries for the safety net in
   //      30_player.js (teleports/spawns/collision bugs -> respawn on shore).
-  // Intended crossings (Thê Húc causeway+bridge, Tran Quoc causeway+platform)
+  // Intended crossings (Thê Húc bridge, Tran Quoc causeway+platform)
   // are excluded from waterAt so a player mid-crossing is not "drowning".
 
   // -- walkable crossing corridors over water (polylines in xz) -------------
-  // Thê Húc bridge: bowed deck (105,-18) -> (6,-26), bow 5.5 along the plan
-  // normal (same formula/constants as the hucBridge IIFE above).
-  const hucAX = 105, hucAZ = -18, hucBX = 6, hucBZ = -26;
-  const hucAng = Math.atan2(hucBZ - hucAZ, hucBX - hucAX);
-  const hucBpx = -Math.sin(hucAng), hucBpz = Math.cos(hucAng);
-  const hucBridgePts = [];
-  for (let i = 0; i <= 16; i++) {
-    const t = i / 16, s = Math.sin(Math.PI * t);
-    hucBridgePts.push([lerp(hucAX, hucBX, t) + hucBpx * 5.5 * s,
-                       lerp(hucAZ, hucBZ, t) + hucBpz * 5.5 * s]);
-  }
-  // Thê Húc causeway: (105,-18) -> (252,-20)
-  const hucCausePts = [];
-  for (let i = 0; i <= 6; i++) {
-    const t = i / 6;
-    hucCausePts.push([lerp(hucAX, 252, t), lerp(hucAZ, -20, t)]);
-  }
+  // The Thê Húc bridge polyline lives next to ISLE_Y (shared with the hucBridge
+  // drawer and groundY); the old concrete causeway polyline is gone.
   // Tran Quoc causeway: (-203,-401) -> (-226,-415.5) -> pagoda platform
   const tqCausePts = [[-203, -401], [-226, -415.5], [L.tranQuoc.x, L.tranQuoc.z]];
 
@@ -2702,11 +2943,11 @@ export function buildCity(THREE, opts = {}) {
 
   // -- groundY: deck-follow for the bridges (fix, 2026-12-09) ----------------
   // Surface height under (x,z): 0 everywhere EXCEPT the Long Bien deck and
-  // the Thê Húc bridge + causeway corridors, where it returns the deck height
+  // the Thê Húc bridge corridor, where it returns the deck height
   // so the ramps are climbable (player: 30_player.js groundAt; vehicles:
   // 32_vehicles.js st.y). AABB pre-checks keep the per-frame cost to a few
   // compares outside the corridors. Mirrors the geometry: Long Bien deckY
-  // (line ~1367), Thê Húc ys = 0.9 + 2.6·sin(πt) + causeway lerp(0.9,0.06).
+  // (line ~1367), Thê Húc ys = hucBridgeYs (0.06 shore -> 0.9 islet + arch).
   function groundY(x, z) {
     // Long Bien: 9 m deck, smooth ramps x 900->1000 and 1300->1420
     const bz = L.longBien.z;
@@ -2715,10 +2956,21 @@ export function buildCity(THREE, opts = {}) {
       const s = clamp(t, 0, 1);
       return 9 * s * s * (3 - 2 * s);
     }
-    // Thê Húc bridge: bowed deck (105,-18)->(6,-26), as wide as the drawn deck (±2.4 m)
-    if (x > 3 && x < 108 && z > -34 && z < -15) {
-      let best = 5.76, bt = -1;                        // 2.4²
-      for (let i = 0; i < 16; i++) {
+    // Thê Húc bridge: ONE bowed timber deck, shore (252,-20) -> islet rim,
+    // as wide as the drawn deck (±2.0 m, round-7), heights from hucBridgeYs
+    // (0.06 lapping the promenade -> 0.9 at the rim, shallow arch on top).
+    if (x > 78 && x < 256 && z > -34 && z < -14) {
+      // steps deck(0.9) -> islet grass(0.63) over hucST, a smooth ramp (< 0.35
+      // step limit). Checked FIRST: the drawn steps sit within 2.0 m of the
+      // bridge end, so the deck loop (bt clamps to 1 there) would float 0.13 m
+      // over them. At the mouth st=0 -> 0.9, continuous with the deck.
+      const sdx = hucSX - hucEX, sdz = hucSZ - hucEZ, sl2 = sdx * sdx + sdz * sdz;
+      let st = ((x - hucEX) * sdx + (z - hucEZ) * sdz) / sl2;
+      st = clamp(st, 0, 1);
+      const qxx = x - (hucEX + sdx * st), qzz = z - (hucEZ + sdz * st);
+      if (qxx * qxx + qzz * qzz <= 4.0) return 0.9 - 0.27 * st;
+      let best = 4.0, bt = -1;                         // 2.0²
+      for (let i = 0; i < hucBN; i++) {
         const a = hucBridgePts[i], b = hucBridgePts[i + 1];
         const dx = b[0] - a[0], dz = b[1] - a[1];
         const L2 = dx * dx + dz * dz;
@@ -2726,18 +2978,11 @@ export function buildCity(THREE, opts = {}) {
         t = clamp(t, 0, 1);
         const qx = x - (a[0] + dx * t), qz = z - (a[1] + dz * t);
         const d2 = qx * qx + qz * qz;
-        if (d2 < best) { best = d2; bt = (i + t) / 16; }
+        if (d2 < best) { best = d2; bt = (i + t) / hucBN; }
       }
-      if (bt >= 0) return 0.9 + 2.6 * Math.sin(Math.PI * bt);
-    }
-    // Thê Húc causeway: (105,-18) -> (252,-20), deck 0.9 -> 0.06, ±3.2 m
-    // (was 1.6 under a 6 m wide slab: half a step off centre and you sank through it)
-    if (x > 103 && x < 254 && z > -23.4 && z < -14.6) {
-      const t = clamp((x - 105) / 147, 0, 1);
-      const cz = -18 - 2 * t;
-      if (Math.abs(z - cz) <= 3.2) {
-        const m = t * t * (3 - 2 * t) * 0.2 + t * 0.8;   // same mix as cys
-        return 0.9 - 0.84 * m;
+      if (bt >= 0) {
+        const fi = bt * hucBN, i0 = Math.min(hucBN - 1, Math.floor(fi));
+        return lerp(hucBridgeYs[i0], hucBridgeYs[i0 + 1], fi - i0);
       }
     }
     // Trấn Quốc: stone platform (top 1.4, inner terrace 1.85) and the steps up to it
@@ -2748,7 +2993,29 @@ export function buildCity(THREE, opts = {}) {
       if (m <= 12) return 1.4;
       const ux = (-226 - L.tranQuoc.x) / TQ_LEG, uz = (-415.5 - L.tranQuoc.z) / TQ_LEG;
       const al = qx0 * ux + qz0 * uz;
-      if (Math.abs(qx0 * uz - qz0 * ux) <= 6.5 && al >= TQ_RAMP0) return 1.4 * clamp((TQ_RAMP1 - al) / (TQ_RAMP1 - TQ_RAMP0), 0, 1);
+      // al <= TQ_RAMP1: past the ramp foot the corridor leaves the ramp — fall
+      // through to the causeway branch (0.05) instead of returning a dead 0.
+      if (Math.abs(qx0 * uz - qz0 * ux) <= 6.5 && al >= TQ_RAMP0 && al <= TQ_RAMP1) return 1.4 * clamp((TQ_RAMP1 - al) / (TQ_RAMP1 - TQ_RAMP0), 0, 1);
+    }
+    // Trấn Quốc causeway: brick deck at 0.05 (the old 26 m slab had no groundY
+    // branch at all -> a 5 cm sink; VIEC forbids sinking). Platform/steps above
+    // return first, so this only catches the deck itself.
+    if (x > -252 && x < -201 && z > -433 && z < -399 && distToPolyline(x, z, tqCausePts) <= 4.5) return 0.05;
+    // islets: grass 0.63 inside the stone rim (was 0 -> sunk 0.63 m on the islets);
+    // rim band returns 0.5 (top of the stone base). Turtle island has the mound.
+    for (let k = 0; k < 2; k++) {
+      const ix = k ? L.turtle.x : L.islet.x, iz = k ? L.turtle.z : L.islet.z;
+      const ir = (k ? L.turtle.r : L.islet.r) + 2;
+      const ddx = x - ix, ddz = z - iz, dd = ddx * ddx + ddz * ddz;
+      if (dd > ir * ir) continue;
+      const R = ir - 2;
+      if (dd > (R - 1) * (R - 1)) return 0.5;           // rim band
+      if (k === 1) {
+        const r = Math.sqrt(dd);
+        if (r <= 9.5) return 2.43;                       // turtle mound top
+        if (r <= 15.5) return 0.63 + 1.8 * (15.5 - r) / 6;
+      }
+      return ISLE_Y;
     }
     return 0;
   }
@@ -2772,8 +3039,10 @@ export function buildCity(THREE, opts = {}) {
         const dx = x - ix, dz = z - iz;
         if (dx * dx + dz * dz < ir * ir) return false;
       }
-      if (distToPolyline(x, z, hucBridgePts) <= 3.4) return false;
-      if (distToPolyline(x, z, hucCausePts) <= 3.4) return false;
+      // exemption hugs the deck (half-width 2.0, round-7): a wider band would
+      // mark the strip beside the railing as land with groundY 0, and stall/prop
+      // placement then drops meshes there (extra draw calls)
+      if (distToPolyline(x, z, hucBridgePts) <= 2.1) return false;
       // stone jetty deck (x=-44, z 178..206.5, 3.2 m wide, top y 1.275; built
       // in rimsAndProms above) plus its root at the shore rim (z from 174):
       // the lakeside crowd (33_crowd.js, z 176.5..190.5) stands on it
@@ -2845,18 +3114,18 @@ export function buildCity(THREE, opts = {}) {
       for (let q = 0; q < 6; q++) {
         const b0 = a0 + (a1 - a0) * q / 6, b1 = a0 + (a1 - a0) * (q + 1) / 6;
         const ax = cx + Math.cos(b0) * rx, az = cz + Math.sin(b0) * rz, bx = cx + Math.cos(b1) * rx, bz = cz + Math.sin(b1) * rz;
-        if (open && distToPolyline((ax + bx) / 2, (az + bz) / 2, crossPts) < D - 2) continue;   // the causeway itself
+        if (open && distToPolyline((ax + bx) / 2, (az + bz) / 2, crossPts) < D - 2) continue;   // the bridge itself
         waterCol(Math.min(ax, bx) - 0.8, Math.min(az, bz) - 0.8, Math.max(ax, bx) + 0.8, Math.max(az, bz) + 0.8, 1.5);
       }
     }
   }
-  shoreRing(L.lake.x, L.lake.z, L.lake.rx, L.lake.rz, 144, hucCausePts, 8.0);
+  shoreRing(L.lake.x, L.lake.z, L.lake.rx, L.lake.rz, 144, hucBridgePts, 8.0);
   shoreRing(L.tayLake.x, L.tayLake.z, L.tayLake.rx, L.tayLake.rz, 144, tqCausePts, 12.0);
-  // Wing walls sealing the corridor flanks (geo_check-derived; overlap the
-  // kept ring boxes and the causeway side strips by ≥0.8 m, stay ≥2 m clear
-  // of the walkable centerlines). Lake: causeway crosses the E waterline at
-  // z≈-19.6; these two boxes close the N and S flanks of the opening.
-  waterCol(246.16, -27.78, 249.57, -22.26, 1.5);
+  // Wing walls sealing the corridor flanks (overlap the kept ring boxes and
+  // the railing collider line by ≥0.1 m, stay clear of the walkable deck).
+  // Lake: the bridge crosses the E waterline at z≈-20.2, deck edge ±2.4;
+  // these two boxes close the N and S flanks of the ring opening.
+  waterCol(246.16, -27.78, 249.57, -22.62, 1.5);
   waterCol(247.36, -17.65, 250.83, -8.74, 1.5);
   // Tay: Tran Quoc causeway crosses the NE waterline at ≈(-238.6,-422.9);
   // one wing closes the flank between the kept ring boxes and the strips.
