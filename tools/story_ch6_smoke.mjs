@@ -439,7 +439,7 @@ section('1. mission 26 — live dau tien: tra loi tot => WIN, don 11 gio dem tu 
     ok(st.views === P.vStart + P.vGood, 'tra loi hay => views +' + P.vGood + ' = ' + st.views);
     ok(hasToast(W, 'Trả lời đúng ý người xem'), 'toast "tra loi dung y"');
     for (let i = 0; i < 22 && !W.result; i++) {
-      ticks(W, 106); // chu ky binh luan cMin 6.5 + 0.999999*(cMax-cMin) ~ 10.5 => 10.6s du
+      ticks(W, 116); // cMax 11.5 s => 11.6 s du
       if (W.result) break;
       if (W.talks.length) {
         const t = W.talks[W.talks.length - 1];
@@ -468,7 +468,7 @@ section('1b. mission 26 — LOE: tra loi cut lun => viewer 0 => fail');
     closeTalk(W, 2); // cut lun -8
     ok(st.views === 2 && W.result === null, 'binh luan cut lun 1: views 10-8=2, chua fail');
     ok(hasToast(W, 'Trả lời cụt lủn'), 'toast "tra loi cut lun"');
-    ticks(W, 106);
+    ticks(W, 116); // cMax 11.5 s => 11.6 s du
     closeTalk(W, 2); // cut lun -8 => -6 => clamp 0 => fail
     ok(W.result === 'lose', 'viewer ve 0 => LOSE');
     ok(st.views === 0, 'views clamp ve 0');
