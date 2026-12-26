@@ -2411,8 +2411,11 @@ export function create(ctx) {
     if (pDead()) return;
     // code46 VIEC#7: nhiệm vụ phải lái xe — đồng hồ KHÔNG chạy tới khi lên xe,
     // thỉnh thoảng nhắc xe mình ở đâu để người chơi biết đường lấy xe.
-    if (cur.def.needBike) {
+    // Chỉ chờ tới lần lên xe ĐẦU TIÊN: sau đó có đoạn phải dắt bộ (rải đinh) hoặc
+    // chương tự nhắc lên xe, đứng hình ở đây là treo nhiệm vụ.
+    if (cur.def.needBike && !cur.rode) {
       if (!onScooter()) { bikeNag(h); return; }
+      cur.rode = true;
     }
     cur.st.t += h;
     const t = cur.def.type;
@@ -3099,7 +3102,7 @@ export function create(ctx) {
   // fuelsos, pursuit, feed) can stay quiet while a story mission runs.
   // busy(): cho events.js biết đang giữa nhiệm vụ truyện — sự kiện đường phố
   // (xe chết máy chắn lộ trình...) tự hủy, không làm kẹt người lái.
-  const api = { key, start, update, frame, debug, titleOf: (id) => { for (const c of CHAPTERS) for (const m of (c && c.missions) || []) if (m.id === id) return typeof m.title === 'string' ? m.title : (m.title && m.title.vi) || ''; return ''; }, nearGiver: () => nearGiverNow, isActive: () => !!cur, busy: () => phase === 'active' || phase === 'talk',
+  const api = { key, start, update, frame, debug, titleOf: (id) => { for (const c of CHAPTERS) for (const m of (c && c.missions) || []) if (m.id === id) return typeof m.title === 'string' ? m.title : (m.title && m.title.vi) || ''; return ''; }, nearGiver: () => nearGiverNow, isActive: () => !!cur, racing: () => !!cur && /^ch7_(tayrace|bet)$/.test(cur.def.type), busy: () => phase === 'active' || phase === 'talk',
     // sidejobs.js dùng lại khung thoại + hành khách của cốt truyện (VIEC A.2/A.4)
     talk: (lines, opts) => openTalk(lines, opts), pax: (opts) => paxSpawn(opts),
     giveUp() { if (phase === 'active') failMission(); } };

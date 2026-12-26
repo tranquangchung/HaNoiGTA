@@ -416,6 +416,9 @@ export function applyImpact(ctx, ps, info) {
     if (!rep && !immune) {
       // medium tier 2–3 HP, strong tier unchanged: (speed−5)×1.7
       let f = speed < 11 ? clamp(2 + (speed - 5.5) * 0.18, 2, 3) : clamp((speed - 5) * 1.7, 0, 38);
+      // racing flat out in traffic: four knocks must not end the race
+      const rc = ctx.race && ctx.race.state && ctx.race.state.phase === 'race';
+      if (rc || (ctx.story && ctx.story.racing && ctx.story.racing())) f *= 0.5;
       if (ps.helmet) f *= 0.6;              // shop item: helmet absorbs 40%
       if (fault === 'npc') f *= 0.4;        // they ran into you
       else if (kind === 'prop') f *= 0.4;   // crates, stools, parked bikes: a scrape, not a wall
