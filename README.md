@@ -34,7 +34,7 @@ Add `?demo=1` to the URL to start the scripted autopilot demo.
 | Horn | H |
 | Mission board | L |
 | Big map | M |
-| Phây feed (larger view) | C |
+| Facebook feed (larger view) | C |
 | Phone (Grab, forecast, ...) | I |
 | Shop, food stall or garage (when near one) | B |
 | Street shop (near a vendor) | T |
@@ -80,7 +80,7 @@ Each feature is an add-on in `src/addons/`, listed in `src/addons/index.js`. The
 - **Money and trade** (`trade`, `life`, `garage`): gold, silver and diamonds at Hàng Bạc with moving prices, craft
   goods and a pawn shop; famous Hanoi food stalls, a bánh mì job and dog thieves to stop; a garage for paint, decals,
   neon, plates and engine stages.
-- **Phone and progress** (`phone`, `feed`, `radio`, `forecast`, `collect`, `achieve`): a phone with the Phây social
+- **Phone and progress** (`phone`, `feed`, `radio`, `forecast`, `collect`, `achieve`): a phone with the Facebook social
   feed, a 6-hour weather forecast and add-on apps; four original radio stations; 30 collectible stamps, speed cameras
   and time trials; achievements.
 - **Police** (`wanted`): heat rises only when someone witnesses the offence; hide in alleys or switch vehicles unseen.

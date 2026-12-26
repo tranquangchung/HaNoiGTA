@@ -402,7 +402,7 @@ async def play_ending(g):
         if i.get('stage') not in seen:
             seen.append(i.get('stage'))
             await snap(g, 'camp_end_%02d_%s' % (len(seen), i.get('stage')))
-            if i.get('kind') == 'credits':     # the Phây wall scrolls itself
+            if i.get('kind') == 'credits':     # the Facebook wall scrolls itself
                 for _ in range(10):
                     await g.js('for(let k=0;k<180;k++)PILOT.frames(1/30);1')
                     i2 = await J(g, "JSON.stringify(GH.storyEnding.debug.info())")

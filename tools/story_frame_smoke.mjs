@@ -162,7 +162,7 @@ try {
   }, extra || {});
 
   // ================= T1: vòng đời ch1m1 qua debug =================
-  test('T1 ch1m1: debug.start → active → complete → Phây post → onDone → idle + done + card 1', () => {
+  test('T1 ch1m1: debug.start → active → complete → Facebook post → onDone → idle + done + card 1', () => {
     api.debug.reset();
     assert.strictEqual(api.debug.start('ch1m1'), true);
     assert.strictEqual(info().phase, 'active');
@@ -379,7 +379,7 @@ try {
   });
 
   // ================= T12: K.succeed(pre, opts) — ghi đè captions/who/success/joke =================
-  test('T12 K.succeed opts: captions/who/success/joke ghi đè req Phây + thoại; opts sai → fallback def', () => {
+  test('T12 K.succeed opts: captions/who/success/joke ghi đè req Facebook + thoại; opts sai → fallback def', () => {
     api.debug.reset();
     const caps3 = [{ text: 'D1', comments: [] }, { text: 'D2', comments: [] }, { text: 'D3', comments: [] }];
     TYPES.zzz_ovr = {
@@ -413,9 +413,9 @@ try {
     assert.strictEqual(api.debug.start('zzz_ovr'), true);
     api.update(0.05);
     assert.strictEqual(info().phase, 'post');
-    assert.strictEqual(lastPost().captions.length, 1, 'captions ghi đè phải đi vào req Phây');
+    assert.strictEqual(lastPost().captions.length, 1, 'captions ghi đè phải đi vào req Facebook');
     assert.strictEqual(lastPost().captions[0].text, 'OPT_CAP');
-    assert.ok(lastPost().who && lastPost().who.name === 'Béo', 'who phải đi theo req Phây');
+    assert.ok(lastPost().who && lastPost().who.name === 'Béo', 'who phải đi theo req Facebook');
     finishPost();   // onDone → finish() → openTalk (headless chạy thẳng after) → idle
     assert.strictEqual(info().phase, 'idle');
     const t = info().lastTalk || '';

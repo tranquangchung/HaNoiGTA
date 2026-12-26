@@ -310,7 +310,7 @@ export const CHAPTER = {
         spot: 'dangphay',
       },
       intro: [
-        { sp: 'Béo', vi: 'Minh! Mày nhìn Phây của mày đi, ba cái thích, hai cái là mẹ mày. Phải khoe đi chứ!' },
+        { sp: 'Béo', vi: 'Minh! Mày nhìn Facebook của mày đi, ba cái thích, hai cái là mẹ mày. Phải khoe đi chứ!' },
         { sp: 'Béo', vi: 'Quanh hồ có ba góc chụp đẹp lắm. Vòng sáng ở đấy chuyển màu xanh là đúng giờ vàng, bước vào mà đăng.' },
         { sp: 'Béo', vi: 'Chưa xanh mà đã vào thì ảnh nhìn giả lắm, hội bóc phốt nó soi ra ngay.' },
         { sp: 'Minh', vi: 'Nhưng tao có gì để khoe đâu?' },
@@ -326,7 +326,7 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Đỉnh nóc kịch trần! ...Khoan, vay bao nhiêu cơ?' },
       ],
       fail: [
-        { sp: '', vi: 'Bị bóc phốt ba lần, cả hội vào thả mặt cười. Minh khóa Phây, tắt máy, đi ngủ sớm.' },
+        { sp: '', vi: 'Bị bóc phốt ba lần, cả hội vào thả mặt cười. Minh khóa Facebook, tắt máy, đi ngủ sớm.' },
       ],
       joke: 'Khoe cốc cà phê trứng 80k. Bình luận đầu tiên: "Hôm qua còn nợ tao 20k."',
       captions: [
@@ -347,7 +347,7 @@ export const CHAPTER = {
         spot: 'bandatsodo',
       },
       intro: [
-        { sp: 'Tùng Xích', vi: 'Minh ơi! Dạo này thấy em trên Phây giàu lắm! Chiều nay anh mở bán đất ven đô, lô góc, sắp có metro!' },
+        { sp: 'Tùng Xích', vi: 'Minh ơi! Dạo này thấy em trên Facebook giàu lắm! Chiều nay anh mở bán đất ven đô, lô góc, sắp có metro!' },
         { sp: 'Tùng Xích', vi: 'Đất có sổ đỏ hẳn hoi, chị Hằng giữ hết. Em cứ vào mà xem, xem thoải mái!' },
         { sp: 'Minh', vi: 'Em chỉ có 5 triệu thôi, mua được mấy viên gạch hả anh?' },
         { sp: 'Tùng Xích', vi: '5 triệu là góp được một suất rồi! Em để xe ngoài đường, đi bộ chen vào nhé, khách đông lắm.' },

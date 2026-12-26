@@ -9,7 +9,7 @@ import asyncio, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *
 MID = os.environ.get('MID', 'ch3m13')
-MARK = ['rải đinh', '📻', 'Phây', 'CƯỚP', 'TAI NẠN', 'TRUY NÃ', 'trộm', 'Sự kiện đường phố', 'hiệp sĩ']
+MARK = ['rải đinh', '📻', 'Facebook', 'CƯỚP', 'TAI NẠN', 'TRUY NÃ', 'trộm', 'Sự kiện đường phố', 'hiệp sĩ']
 def ck(name, ok, extra=''):
     print(('PASS ' if ok else 'FAIL ') + name + ('  ' + str(extra)[:160] if extra else ''))
 async def run(g):

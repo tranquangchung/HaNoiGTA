@@ -90,7 +90,7 @@ def texts(path):
 
 def rid(path, shown): return os.path.basename(path)[:-3] + '#' + hashlib.sha1(shown.encode()).hexdigest()[:10]
 
-KEYS = {'intro': 'Mở đầu', 'objective': 'Mục tiêu', 'success': 'Khi thắng', 'fail': 'Khi thua', 'joke': 'Câu hài cuối', 'captions': 'Bài đăng Phây',
+KEYS = {'intro': 'Mở đầu', 'objective': 'Mục tiêu', 'success': 'Khi thắng', 'fail': 'Khi thua', 'joke': 'Câu hài cuối', 'captions': 'Bài đăng Facebook',
         'choices': 'Lựa chọn', 'giver': 'Người giao việc', 'title': 'Tên nhiệm vụ', 'params': 'Lúc chơi', 'quote': 'Câu mở chương', 'hosoVi': 'Sổ phạt', 'oneLeft': 'Khi thắng'}
 def label(t, start):
     pre = t[max(0, start - 220):start]
@@ -100,7 +100,7 @@ def label(t, start):
     if re.search(r'toast\([^;]*$', pre): return 'Thông báo'
     if re.search(r"\b(q|c): *$", pre): return 'Câu hỏi'
     if re.search(r"rep: *$", pre): return 'Câu đáp'
-    if re.search(r"CAP\([^;]*$|text: *$", pre): return 'Bài đăng Phây'
+    if re.search(r"CAP\([^;]*$|text: *$", pre): return 'Bài đăng Facebook'
     return ''
 def mission_defs(t):
     ms = [(m.start(), m[1], int(m[2]), unesc(m[3])) for m in re.finditer(r"id: '(ch\d+m(\d+))', num: \d+, title: '((?:[^'\\]|\\.)*)'", t)]
@@ -142,7 +142,7 @@ def rows():
     return res
 
 AREA = {'50_hud': 'Màn hình, bảng, menu', '51_mmenu': 'Màn hình, bảng, menu', 'help': 'Hướng dẫn', 'tips': 'Hướng dẫn', 'settings': 'Hướng dẫn', 'talklog': 'Hướng dẫn',
-        'feed': 'Phây (mạng xã hội)', 'feedui': 'Phây (mạng xã hội)', 'phay': 'Phây (mạng xã hội)', 'phone': 'Điện thoại', 'radio': 'Đài', 'life': 'Quán ăn, mua bán', 'life_data': 'Quán ăn, mua bán',
+        'feed': 'Facebook (mạng xã hội)', 'feedui': 'Facebook (mạng xã hội)', 'phay': 'Facebook (mạng xã hội)', 'phone': 'Điện thoại', 'radio': 'Đài', 'life': 'Quán ăn, mua bán', 'life_data': 'Quán ăn, mua bán',
         'trade': 'Quán ăn, mua bán', 'trade_data': 'Quán ăn, mua bán', '40_missions': 'Nhiệm vụ phụ', 'achieve': 'Thành tựu', 'garage': 'Tiệm độ xe'}
 
 def export(out):
@@ -167,7 +167,7 @@ def export(out):
         else: n = AREA.get(r['file'], 'Việc vặt và thành phố')
         pages.setdefault(n, []).append(r)
     order = ['Chương %d' % i for i in range(1, 11)] + ['Kết', 'Nhiệm vụ (chung)']; order += sorted(k for k in pages if k not in order)
-    PO = list(KEYS.values()); rank = {'Tên nhiệm vụ': 0, 'Người giao việc': 1, 'Mở đầu': 2, 'Mục tiêu': 3, 'Lựa chọn': 4, 'Lúc chơi': 5, 'Khi thắng': 6, 'Câu hài cuối': 7, 'Khi thua': 8, 'Bài đăng Phây': 9}
+    PO = list(KEYS.values()); rank = {'Tên nhiệm vụ': 0, 'Người giao việc': 1, 'Mở đầu': 2, 'Mục tiêu': 3, 'Lựa chọn': 4, 'Lúc chơi': 5, 'Khi thắng': 6, 'Câu hài cuối': 7, 'Khi thua': 8, 'Bài đăng Facebook': 9}
     for n in order:
         rs = pages.get(n)
         if not rs: continue

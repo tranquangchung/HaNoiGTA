@@ -1,7 +1,7 @@
 """q25_tofu.py — LOI #25 probe: emoji/symbol codepoints must not reach the
-displayed HUD chrome (fuel gauge label, toast text, Phây modal, help overlay).
+displayed HUD chrome (fuel gauge label, toast text, Facebook modal, help overlay).
 The headless QA container has no emoji font: those codepoints render as tofu
-boxes in every screenshot (QA rounds R6–R14 flagged the fuel gauge, Phây
+boxes in every screenshot (QA rounds R6–R14 flagged the fuel gauge, Facebook
 chrome, wheelie toasts/banner and the TRỘM CHÓ chip).
 
 The probe asserts the DESIRED (post-fix) state, so running it pre-fix FAILs
@@ -80,7 +80,7 @@ async def run(g):
     ck('2 toast rendered', tt != '')
     ck('2 toast: no emoji codepoints', tofu(tt) == '', 'tofu chars: ' + repr(tofu(tt)))
     ck('2 toast: vi text keeps diacritics', 'BỐC ĐẦU' in tt, tt)
-    # ---- 3. Phây post modal (chrome: hero avatar, 📷 placeholder, like row) ----
+    # ---- 3. Facebook post modal (chrome: hero avatar, 📷 placeholder, like row) ----
     r = await g.js("(()=>{try{GH.phay.post({id:'q25probe',title:'Kiểm tra tofu',"
         "captions:[{text:'cap một',comments:[{user:'hàng xóm',text:'ok'}]}],onDone:function(){}});"
         "return 'ok';}catch(e){return 'ERR '+e.message;}})()")
@@ -91,7 +91,7 @@ async def run(g):
     await g.shot('q25_phay')
     ck('3 phay modal opened', r == 'ok' and card != '', (r, card[:60]))
     ck('3 phay choose-phase: no emoji codepoints', tofu(card) == '', 'tofu chars: ' + repr(tofu(card)))
-    ck('3 phay choose-phase keeps "đang dùng Phây"', 'đang dùng Phây' in card, card[:80])
+    ck('3 phay choose-phase keeps "đang dùng Facebook"', 'đang dùng Facebook' in card, card[:80])
     await g.key('Digit1'); await asyncio.sleep(0.2); await g.key('Enter'); await asyncio.sleep(0.8)
     lk = json.loads(await g.js("(()=>{const e=document.getElementById('ps-likes');"
         "return JSON.stringify(e?e.textContent:'');})()"))
