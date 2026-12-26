@@ -122,7 +122,7 @@ const COMMENTS26 = [
   {
     c: 'Áo này mặc đi mưa được không shop?',
     ch: [
-      { vi: 'Dược em ơi — mưa bao nhiêu đây shop cũng bán cả.' },
+      { vi: 'Được chứ em — mưa bao nhiêu đây cũng mặc được.' },
       { vi: 'Mặc thì được.' },
       { vi: 'Mưa gió gì không liên quan tới áo.' },
     ],
@@ -130,7 +130,7 @@ const COMMENTS26 = [
   {
     c: 'Shop live khuya thế này có ai mua đâu.',
     ch: [
-      { vi: '11 giờ đêm vẫn có người mua — với có anh shiper đây.' },
+      { vi: '11 giờ đêm vẫn có người mua — với có anh shipper đây.' },
       { vi: 'Cũng may là có anh.' },
       { vi: 'Không mua thì ngủ đi.' },
     ],
@@ -160,7 +160,7 @@ const COMMENTS26 = [
     ],
   },
   {
-    c: 'Anh shiper này đẹp trai không?',
+    c: 'Anh shipper này đẹp trai không?',
     ch: [
       { vi: 'Đẹp trai thì không dám nhận, chứ ship thì có em ơi.' },
       { vi: 'Cũng bình thường.' },
@@ -232,7 +232,7 @@ function tickLive(h, st, def, K) {
     st.hintT -= h;
     if (st.hintT <= 0) {
       st.hintT = 4;
-      K.toast('Live mà cưỡi xe thì quay mặt vào đâu? Dừng xe lại đã.', 'No livestreaming from the bike — park it first.', '#ffd166');
+      K.toast('Đang cưỡi xe thì không live được — dừng xe lại đã.', 'No livestreaming from the bike — park it first.', '#ffd166');
     }
     return;
   }
@@ -245,7 +245,7 @@ function tickLive(h, st, def, K) {
       { sp: '', vi: '11 giờ đêm. Khung chat đang lim dim thì một tin nhắn chạy vào.' },
       { sp: '@khach_dem', vi: 'Ship không anh?' },
       { sp: 'Minh', vi: 'Có, ship bằng chính anh đây.' },
-      { sp: 'Lan', vi: 'Anh ơi... đơn THẬT kìa! Đơn này tính người xem cho anh đấy.' },
+      { sp: 'Lan', vi: 'Anh ơi... đơn THẬT kìa! Đơn này tính vào số người xem đấy anh.' },
     ], {
       after: () => {
         st.views += P.orderBoost;
@@ -274,7 +274,7 @@ function hudLive(st, def, en) {
   return {
     prog: en
       ? 'Live: ' + left + 's left — viewers: ' + st.views + ' (reply 1/2/3, viewers 0 = flop)'
-      : 'Live: còn ' + left + 's — người xem: ' + st.views + ' (chọn câu trả lời, phím 1/2/3 — viewer 0 là fail)',
+      : 'Live: còn ' + left + 's — người xem: ' + st.views + ' (phím 1/2/3 chọn trả lời; hết người xem là thua)',
     bar: Math.max(0, Math.min(1, st.views / 20)),
   };
 }
@@ -293,10 +293,10 @@ function endLive(st, def, K) {
 // chết ai nhưng chậm quá thành thua.
 // ==================================================================
 const SHIP_LINES = [
-  ['Giao đơn. Khách: "Để ở cổng giúp em." — Em ơi, cổng nào? Cả dãy có 40 cái cổng.', 'Delivered. Customer: "Leave it at the gate." — Which gate? This block has 40 of them.'],
-  ['Giao đơn. Khách: "5 phút nữa em xuống." — 30 phút sau, khách vẫn đang "5 phút nữa".', 'Delivered. Customer: "5 more minutes." — 30 minutes later, still "5 more minutes".'],
-  ['Chỉ định: "Nhà có cây bàng, cửa xanh, hỏi bà bán xôi." — Cả phố này có 7 cây bàng.', 'Directions: "Starfruit tree, green door, ask the sticky-rice lady." — This street has 7 starfruit trees.'],
-  ['Giao xong. Khách: "Cảm ơn shipper nhiều!" — Lịch sự thế này chắc được tip chứ?', 'Delivered. Customer: "Thanks so much!" — That polite, right? Tip incoming?'],
+  ['Khách: "Để ở cổng giúp em." — Em ơi, cổng nào? Cả dãy có 40 cái cổng.', 'Customer: "Leave it at the gate." — Which gate? This block has 40 of them.'],
+  ['Khách: "5 phút nữa em xuống." — 30 phút sau, khách vẫn đang "5 phút nữa".', 'Customer: "5 more minutes." — 30 minutes later, still "5 more minutes".'],
+  ['Địa chỉ: "Nhà có cây bàng, cửa xanh, hỏi bà bán xôi." — Cả phố này có 7 cây bàng.', 'Address: "Starfruit tree, green door, ask the sticky-rice lady." — This street has 7 starfruit trees.'],
+  ['Khách: "Cảm ơn shipper nhiều!" — Lịch sự thế này chắc được tip chứ?', 'Customer: "Thanks so much!" — That polite, right? Tip incoming?'],
 ];
 
 function initShip(st, def, spot, K) {
@@ -361,14 +361,14 @@ function tickShip(h, st, def, K) {
     pt.x = p2.x; pt.z = p2.z; pt.a = a2;
     pt.person.position.set(pt.x, groundAt(K, pt.x, pt.z), pt.z);
     K.setBeacon([{ x: pt.x, z: pt.z, color: K.KIT.uiRed, h: 16 }]);
-    K.toast('Khách vừa đổi địa chỉ — beacon đỏ nhảy đi chỗ khác.', 'Customer changed the address — the beacon moved.', '#ffd166');
+    K.toast('Khách vừa đổi địa chỉ — cột sáng đỏ nhảy đi chỗ khác.', 'Customer changed the address — the beacon moved.', '#ffd166');
     return;
   }
   if (d <= P.dropR) {
     if (K.onScooter()) { shipDeliver(st, def, K, pt); return; }
     if (st.hintT <= 0) {
       st.hintT = 4;
-      K.toast('Giao đơn phải đang cưỡi xe — đứng đây thì ôm đơn mà đi bộ.', 'Deliveries need the bike — on foot you\'ll be waiting all day.', '#ffd166');
+      K.toast('Lên xe rồi mới giao được đơn này.', 'Get on the bike to deliver — on foot you\'ll be waiting all day.', '#ffd166');
     }
   }
 }
@@ -379,7 +379,7 @@ function hudShip(st, def, en) {
   return {
     prog: en
       ? 'Orders: ' + st.delivered + '/' + P.total + ' — ' + t + 's left' + (i >= 0 ? ' — next stop: red beacon' : '')
-      : 'Đơn: ' + st.delivered + '/' + P.total + ' — còn ' + t + 's' + (i >= 0 ? ' — điểm giao tiếp theo: beacon đỏ' : ''),
+      : 'Đơn: ' + st.delivered + '/' + P.total + ' — còn ' + t + 's' + (i >= 0 ? ' — điểm giao tiếp theo: cột sáng đỏ' : ''),
     bar: Math.max(0, Math.min(1, st.timer / P.timer)),
   };
 }
@@ -405,17 +405,17 @@ const NBR_TALKS = [
   ],
   [
     { sp: 'Cô hàng cơm', vi: '"Cô này hả? Tôi gặp nó lúc nãy — nghe điện thoại, giọng to: "Em không mua nữa đâu, tại..." Rồi nó đi thẳng hướng bên kia."' },
-    { sp: 'Cô hàng cơm', vi: '"Giờ gọi lại thì tắt máy. Tôi chỉ có thế thôi, cháu cứ theo beacon mà tìm."' },
+    { sp: 'Cô hàng cơm', vi: '"Giờ gọi lại thì tắt máy. Tôi chỉ có thế thôi, cháu cứ theo cột sáng mà tìm."' },
   ],
   [
     { sp: 'Ông bán hoa', vi: '"Khách bom hàng à? Nó hay ra quán cà phê chỗ này lắm — đi một vòng quanh đó như đang đợi ai."' },
-    { sp: 'Ông bán hoa', vi: '"Cháu đuổi thì bám đúng nó vào, đừng có đứng chờ ở đường khác nhé."' },
+    { sp: 'Ông bán hoa', vi: '"Đuổi thì cứ bám lấy nó, đừng đứng chờ ở đường khác nhé."' },
   ],
 ];
 const CLUE_TOASTS = [
   ['Đầu mối 1/3: khách đi về hướng hồ — để lại chiếc túi áo shop, còn nguyên.', 'Clue 1/3: she headed toward the lake — left a shop bag behind.', '#8aff6a'],
   ['Đầu mối 2/3: chỗ cô ấy nghe điện thoại — câu "em không mua nữa" nghe quen không?', 'Clue 2/3: where she took the call — "I\'m not buying anymore".', '#8aff6a'],
-  ['Đầu mối 3/3: quán cà phê. Khách đang đi một vòng quanh đây — bám beacon đỏ!', 'Clue 3/3: the café. She\'s looping around — follow the red beacon!', '#8aff6a'],
+  ['Đầu mối 3/3: quán cà phê. Khách đang đi một vòng quanh đây — bám cột sáng đỏ!', 'Clue 3/3: the café. She\'s looping around — follow the red beacon!', '#8aff6a'],
 ];
 
 function initBom(st, def, spot, K) {
@@ -459,7 +459,7 @@ function updateBeacon(st, K) {
 function askNbr(st, def, K, i) {
   st.asked[i] = true;
   K.talk(NBR_TALKS[i], {
-    after: () => K.toast('Hỏi ' + st.nbrs[i].who + ' xong — đầu mối ' + (i + 1) + '/3 hiện ra (beacon xanh).', 'Asked the ' + st.nbrs[i].who + ' — clue ' + (i + 1) + '/3 marked.', '#8aff6a'),
+    after: () => K.toast('Hỏi ' + st.nbrs[i].who + ' xong — đầu mối ' + (i + 1) + '/3 hiện ra (cột sáng xanh).', 'Asked the ' + st.nbrs[i].who + ' — clue ' + (i + 1) + '/3 marked.', '#8aff6a'),
   });
 }
 function startChase(st, def, K) {
@@ -493,9 +493,9 @@ function moveCustomer(st, P, h) {
 function catchCustomer(st, def, K) {
   st.caught = true;
   K.talk([
-    { sp: '', vi: 'Catch được. Cô khách đứng lại — trên người là chiếc áo y hệt áo shop Lan, nhưng là áo của shop đối thủ.' },
+    { sp: '', vi: 'Bắt được rồi. Cô khách đứng lại — trên người là chiếc áo y hệt áo shop Lan, nhưng là áo của shop đối thủ.' },
     { sp: 'Khách bom hàng', vi: '"Em... em mua bên đó rẻ hơn 5 nghìn. Em xin lỗi anh."' },
-    { sp: 'Minh', vi: '5 nghìn với một lời xin lỗi — anh xin lời xin lỗi. Còn đơn hàng: em vẫn nhận nhé, áo shop mình mà em mặc áo khác thì phí.' },
+    { sp: 'Minh', vi: '5 nghìn với một lời xin lỗi — được, anh tha. Còn đơn thì em vẫn nhận nhé — áo shop mình mà mặc áo shop khác thì phí.' },
     { sp: 'Khách bom hàng', vi: '"Em nhận. Lần sau em không bom nữa đâu... chắc vậy."' },
   ], { after: () => K.succeed() });
 }
@@ -515,7 +515,7 @@ function tickBom(h, st, def, K) {
       if (K.onScooter()) { catchCustomer(st, def, K); return; }
       if (st.hintT <= 0) {
         st.hintT = 4;
-        K.toast('Đuổi khách phải đang cưỡi xe — tới gần trong ' + P.catchR + 'm mà đi bộ thì bám được mới lạ.', 'You need the bike to catch her — on foot she\'s too quick for you.', '#ffd166');
+        K.toast('Phải lên xe mới đuổi kịp khách — đi bộ thì bám không nổi đâu.', 'You need the bike to catch her — on foot she\'s too quick for you.', '#ffd166');
       }
     }
   } else {
@@ -572,13 +572,13 @@ const WRONG_TALKS = [
     { sp: 'Game thủ bàn bên', vi: '"Nhưng màn hình của nó thì sáng nhất quán. Nhìn cái đó là tìm ra."' },
   ],
   [
-    { sp: 'Game thủ bàn bên', vi: '"Không phải. Em đang boss, anh tìm đâu ra thì tìm."' },
-    { sp: 'Game thủ bàn bên', vi: '"Đừng đứng chắn màn hình em — em report cho shop chủ đấy."' },
+    { sp: 'Game thủ bàn bên', vi: '"Không phải. Em đang đánh boss, anh tìm đâu ra thì tìm."' },
+    { sp: 'Game thủ bàn bên', vi: '"Đừng đứng chắn màn hình em — em gọi chủ quán đấy."' },
   ],
 ];
 const BRO_TALKS = [
   { sp: '', vi: 'Bàn sáng nhất quán net Hàng Bồ: một thiếu niên ngả người trên ghế nhựa, màn hình hiện 0/12. Bên cạnh là chồng mì tôm đã ăn xong.' },
-  { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Đế vương phải có long ngai, mấy con gà biết gì." — em ấy không thèm đứng lên, chỉ gõ phím cái "cạch".' },
+  { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Đế vương phải có long ngai, mấy con gà biết gì." — em ấy không thèm đứng lên, chỉ gõ một tiếng "cạch".' },
   { sp: 'Minh', vi: 'Em trai Lan... mẹ em sắp tới nơi rồi kìa. Về thôi em?' },
   { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Về thì được. Nhưng thắng với anh một trận cái đã. Thua thì ở lại luôn — cả đời luôn."' },
 ];
@@ -623,7 +623,7 @@ function tickFaker(h, st, def, K) {
   if (st.momT <= 0) { st.momT = 0; K.fail(); return; }
   if (!st.hinted && st.momT <= P.hintAt) {
     st.hinted = true;
-    K.toast('Mẹ Lan sắp tới — màn hình nào sáng nhất thì là đế vương. Sai bàn: mẹ Lan bớt được ' + P.wrongPenalty + ' giây đường.',
+    K.toast('Mẹ Lan sắp tới — màn hình nào sáng nhất thì là đế vương. Sai bàn: mẹ Lan tới sớm hơn ' + P.wrongPenalty + ' giây.',
       'Mom is almost here — the brightest screen is the Emperor. Wrong desk: Mom gets ' + P.wrongPenalty + 's closer.', '#ffd166');
   }
   for (let i = 0; i < st.desks.length; i++) {
@@ -637,7 +637,7 @@ function tickFaker(h, st, def, K) {
       st.wrong++;
       st.momT = Math.max(0, st.momT - P.wrongPenalty);
       K.talk(wt, {
-        after: () => K.toast('Sai bàn! Mẹ Lan còn ' + Math.ceil(st.momT) + 's đường.',
+        after: () => K.toast('Sai bàn! Mẹ Lan còn ' + Math.ceil(st.momT) + ' giây nữa là tới.',
           'Wrong desk! Mom is ' + Math.ceil(st.momT) + 's away.', '#ffd166'),
       });
     }
@@ -696,7 +696,7 @@ function advanceRound(st, def, K) {
     st.mom.position.set(mx, groundAt(K, mx, mz), mz);
     K.ctx.scene.add(st.mom);
     st.mine.push(st.mom);
-    K.toast('(Có ai đó đứng ở cửa từ hiệp hai... chưa ai dám nhìn lại.)',
+    K.toast('(Có ai đó đứng ở cửa từ giữa trận... chưa ai dám nhìn lại.)',
       '(Someone has been standing at the door since the second half... nobody dares look back.)', '#ffd166');
   }
 }
@@ -834,8 +834,8 @@ export const CHAPTER = {
         { sp: 'Lan', vi: 'Anh Minh ơi... em live tiếp nhé? Mai lại nữa đấy. Cảm ơn anh đã giữ người xem giúp em.' },
       ],
       fail: [
-        { sp: '', vi: 'Khung chat im re. Người xem về hết — chỉ còn mẹ Lan với 3 cái điện thoại.' },
-        { sp: 'Minh', vi: 'Anh live được 5 phút là hết vốn... thôi mai live lại, anh đứng kế bên cổ vũ.' },
+        { sp: '', vi: 'Khung chat im re. Người xem về hết — chỉ còn mẹ Lan theo dõi bằng 3 cái điện thoại.' },
+        { sp: 'Minh', vi: 'Anh live được 5 phút là hụt hơi... thôi mai live lại, anh đứng kế bên cổ vũ.' },
       ],
       joke: 'Live đầu tiên của shop áo: kết thúc đúng lúc có người mua thật.',
       captions: [
@@ -859,7 +859,7 @@ export const CHAPTER = {
         { sp: 'Lan', vi: 'Khó ở chỗ khách hay đổi địa chỉ lắm anh. Với cả... em ghi hết vào đây rồi, anh đọc kỹ nhé.' },
       ],
       objective: {
-        vi: 'Ship 10 đơn của Lan tới 4 điểm giao quanh Phố Cổ trong 8 phút. Tới beacon đỏ khi đang cưỡi xe là giao được — tới gần quá là khách đổi địa chỉ.',
+        vi: 'Ship 10 đơn của Lan tới 4 điểm giao quanh Phố Cổ trong 8 phút. Tới cột sáng đỏ khi đang cưỡi xe là giao được — mà tới gần quá là khách đổi địa chỉ.',
         en: 'Deliver Lan\'s 10 orders to 4 drop points around the Old Quarter within 8 minutes. Ride up to a red beacon to deliver — get too close and the customer reroutes.',
       },
       params: {
@@ -869,8 +869,8 @@ export const CHAPTER = {
       },
       success: [
         { sp: '', vi: 'Đơn thứ 10 được giao đúng lúc khách kịp xuống — sau 30 phút "5 phút nữa".' },
-        { sp: 'Lan', vi: 'Trời ơi, đủ cả! Anh shiper nhanh nhất Hàng Đào đấy. Thôi để em tính công... tính thì em không biết, em like anh một cái vậy.' },
-        { sp: 'Minh', vi: 'Like với bo tip gì cũng được — miễn là mai còn đơn.' },
+        { sp: 'Lan', vi: 'Trời ơi, đủ cả! Anh shipper nhanh nhất Hàng Đào đấy. Thôi để em tính công... tính thì em không biết, em like anh một cái vậy.' },
+        { sp: 'Minh', vi: 'Like với tip gì cũng được — miễn là mai còn đơn.' },
       ],
       fail: [
         { sp: '', vi: 'Hết giờ. Đơn còn nguyên nằm trong chồng hàng, đơn thứ mười thì ai đó vẫn đang "5 phút nữa" từ sớm.' },
@@ -880,7 +880,7 @@ export const CHAPTER = {
       captions: [
         CAP('Shipper không sợ mưa, không sợ nắng. Chỉ sợ "5 phút nữa em xuống".', '@khach_hangdao', 'anh chờ 30 phút không cáu, chắc tại không có tiền đi đâu 😆'),
         CAP('Phố này có 7 cây bàng. Tôi biết cả 7.', '@ba_banxoi', 'xôi không cháu'),
-        CAP('Giao 10 đơn, nhận 10 lời cảm ơn, 0 tiền bo.', '@lan_shop', 'em bo anh 1 cái like 👍'),
+        CAP('Giao 10 đơn, nhận 10 lời cảm ơn, 0 tiền bo.', '@lan_shop', 'em tặng anh 1 cái like 👍'),
       ],
     },
     {
@@ -893,12 +893,12 @@ export const CHAPTER = {
         objEn: 'Find Lan — Hang Dao shirt shop (Q to talk)',
       },
       intro: [
-        { sp: 'Lan', vi: 'Anh Minh ơi... có đơn bom hàng. Khách đặt 3 cái áo, bảo chờ COD, rồi tắt máy. Em live bán mà không live nổi với cái đơn đó đâu.' },
+        { sp: 'Lan', vi: 'Anh Minh ơi... có đơn bom hàng. Khách đặt 3 cái áo, bảo đợi trả tiền khi giao, rồi tắt máy. Em live bán mà không live nổi với cái đơn đó đâu.' },
         { sp: 'Minh', vi: 'Bom hàng thì phải tìm. Cả cái phố này biết hết — tới gần rồi dừng lại mà hỏi, họ chỉ cho đầu mối.' },
-        { sp: 'Lan', vi: 'Chỉ có anh làm được thôi anh. Em đóng cửa lúc 10 giờ — anh đến đúng giờ thì em mới đóng cửa cho yên tâm.' },
+        { sp: 'Lan', vi: 'Chỉ có anh làm được thôi anh. Em đóng cửa lúc 10 giờ — anh tìm khách xong trước đó nhé.' },
       ],
       objective: {
-        vi: 'Vụ bom hàng: hỏi 3 người hàng xóm, mỗi người chỉ một đầu mối — tới beacon xanh lấy tin tiếp. Hỏi đủ thì đuổi khách bằng xe ôm (beacon đỏ) kẻo quá giờ.',
+        vi: 'Vụ bom hàng: hỏi 3 người hàng xóm, mỗi người chỉ một đầu mối — tới cột sáng xanh lấy tin tiếp. Hỏi đủ thì đuổi khách bằng xe (cột sáng đỏ) kẻo quá giờ.',
         en: 'The order-bomber case: ask the 3 neighbours, each points to a lead — reach the blue beacon for the next clue. After all 3, chase the customer on a bike (red beacon) before time runs out.',
       },
       params: {
@@ -906,9 +906,9 @@ export const CHAPTER = {
         nbrAngles: [0.4, 2.5, 4.4], nbrR: 10, clueDxs: [[-50, 30], [-20, -60], [35, -20]],
       },
       success: [
-        { sp: '', vi: 'Catch được. Cô khách đứng lại — trên người là chiếc áo y hệt áo shop Lan, nhưng là áo của shop đối thủ.' },
+        { sp: '', vi: 'Bắt được rồi. Cô khách đứng lại — trên người là chiếc áo y hệt áo shop Lan, nhưng là áo của shop đối thủ.' },
         { sp: 'Lan', vi: 'Anh Minh ơi... em vừa live tin này nhé: "Shop mình vẫn sống vì khách quay lại." À mà đơn 3 áo kia vẫn chốt đấy nhé.' },
-        { sp: 'Minh', vi: 'Và vì 5 nghìn cũng đáng để đi một vòng.' },
+        { sp: 'Minh', vi: 'Mà vì 5 nghìn nên đi một vòng cũng đáng.' },
       ],
       fail: [
         { sp: '', vi: 'Khách đi mất. Số điện thoại tắt máy từ bao giờ. Bom hàng đúng nghĩa.' },
@@ -950,9 +950,9 @@ export const CHAPTER = {
       ],
       joke: 'Đế vương đúng là phải có long ngai — mà long ngai của cậu ta là ghế nhựa quán net.',
       captions: [
-        CAP('Hôm nay gặp Faker Việt Nam. Faker có 6 cúp, em ấy có 6 lần bị report.', '@fakerVN', 'đế vương không chấp gà 👑'),
+        CAP('Hôm nay gặp Faker Việt Nam. Faker có 6 cúp, em ấy có 6 lần bị chủ quán nhắc.', '@fakerVN', 'đế vương không chấp gà 👑'),
         CAP('Quán net Hàng Bồ có một đế vương. Long ngai của em ấy là ghế nhựa.', '@fakerVN', 'ghế gaming nhé'),
-        CAP('0/12 nhưng tự tin 100%. Thanh xuân là thế.', '@chu_quannet', 'trả tiền giờ đi đế vương'),
+        CAP('0/12 nhưng tự tin 100%. Thanh xuân là thế.', '@chu_quannet', 'trả tiền giờ là đế vương'),
       ],
     },
     {
@@ -965,8 +965,8 @@ export const CHAPTER = {
         objEn: 'Find the Emperor — Hang Bo net café (Q to talk)',
       },
       intro: [
-        { sp: 'Minh', vi: 'Thắng một trận thì easy — nhưng game gì đây?' },
-        { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Liên Minh Huyễn Hoặc. Hiệp nào hiện GANK! thì bấm SPACE. Anh gánh team — em feed 0/12 quen rồi."' },
+        { sp: 'Minh', vi: 'Thắng một trận thì dễ — nhưng game gì đây?' },
+        { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Liên Minh Huyễn Hoặc. Hiệp nào hiện GANK! thì bấm SPACE. Anh gánh team — em thì quen 0/12 rồi."' },
         { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Hạ 7 trên 12 mạng là thắng. Thắng thì đế vương về nhà — còn thua thì... thôi, anh biết rồi đấy."' },
       ],
       objective: {
@@ -985,7 +985,7 @@ export const CHAPTER = {
       joke: 'Canh nhịp 12 hiệp mới thắng được 7 mạng. Mẹ Lan chỉ cần đứng ở cửa là cả team im lặng.',
       captions: [
         CAP('Gánh team thành công. Bị mẹ người khác gánh về.', '@me_Lan', 'cả mày nữa à Minh 😤'),
-        CAP('Hôm nay tôi carry. Mẹ Lan carry tôi.', '@fakerVN', 'gà'),
+        CAP('Hôm nay tôi gánh team. Mẹ Lan gánh tôi.', '@fakerVN', 'gà'),
         CAP('Victory 🏆 (ảnh chụp màn hình, góc dưới có tay mẹ Lan)', '@lan_shop', 'anh về nhà em ăn mắng chung nhé'),
       ],
     },

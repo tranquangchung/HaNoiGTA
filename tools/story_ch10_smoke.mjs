@@ -281,7 +281,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const c47 = C.missions.find((m) => m.num === 47).captions;
   ok(c47[0].text === 'Đang chở đồ hiệu cùng anh em 😎' &&
     c47[0].comments[0].user === '@daica_hangbac' && c47[0].comments[0].text === 'XÓA', 'caption 47-1 verbatim');
-  ok(c47[1].text === 'Lui Vuiton chính hãng giá tốt, ib em 👜' &&
+  ok(c47[1].text === 'Lui Vuiton chính hãng giá tốt, nhắn em 👜' &&
     c47[1].comments[0].user === '@daica_hangbac' && c47[1].comments[0].text === 'XÓA NGAY', 'caption 47-2 verbatim');
   ok(c47[2].text === 'Hôm nay anh Minh đi đúng luật, lạ lắm các bác ạ' &&
     c47[2].comments[0].user === '@anhPhong_CSKV' && c47[2].comments[0].text === '👀', 'caption 47-3 verbatim');

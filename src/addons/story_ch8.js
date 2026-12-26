@@ -77,7 +77,7 @@ function baldNpc(K) {
 // tốt +16..+20, tạm +4..+6, tệ -14..-20. Người xem tụt dần 1.1%/s ngay cả lúc không
 // hội thoại — giữ nhanh tay.
 const LIVE_REACT = {
-  good: { vi: '💬 Người xem tăng vọt — comment flood luôn!', en: 'Viewers surge — comments flooding!' },
+  good: { vi: '💬 Người xem tăng vọt — comment dồn tới liên tục!', en: 'Viewers surge — comments flooding!' },
   meh: { vi: '💬 Vài người ở lại, vài người bấm đi...', en: 'Some stay, some leave...' },
   bad: { vi: '💬 "Bỏ live thôi anh..." — người xem tụt', en: '"Leaving the stream..." — viewers drop' },
 };
@@ -85,11 +85,11 @@ const LIVE_EVENTS = [
   {
     id: 'moodong',
     lines: [
-      { sp: 'Comment', vi: '"Follow kênh đi anh! Kênh bao giờ mới live lại?"' },
+      { sp: 'Comment', vi: '"Theo dõi kênh đi anh! Kênh bao giờ mới live lại?"' },
       { sp: 'Tùng Xích', vi: 'Có người hỏi kìa. Mở màn phải giữ chân người xem đã — em chọn câu đi.' },
     ],
     choices: [
-      { tone: 'good', delta: 16, vi: '"Anh em! Hôm nay collab với giang hồ mạng 200k follow — bấm theo dõi đi, nước thần kỳ sắp mở nắp!"' },
+      { tone: 'good', delta: 16, vi: '"Anh em! Hôm nay hợp tác với giang hồ mạng 200k người theo dõi — bấm theo dõi đi, nước thần kỳ sắp mở nắp!"' },
       { tone: 'meh', delta: 5, vi: '"Vâng live đây, để tôi mở máy đã... xong... xong rồi"' },
       { tone: 'bad', delta: -16, vi: '"Ai xem là người có duyên — à mà thôi, mở máy đã rồi tính"' },
     ],
@@ -121,7 +121,7 @@ const LIVE_EVENTS = [
   {
     id: 'thidauong',
     lines: [
-      { sp: 'Camera', vi: 'Camera lia ngang qua... đầu hói bóng loáng của Tùng Xích. Comment scroll chậm lại.' },
+      { sp: 'Camera', vi: 'Camera lia ngang qua... đầu hói bóng loáng của Tùng Xích. Comment lướt chậm lại.' },
     ],
     choices: [
       { tone: 'good', delta: 16, vi: '"Đó là thí nghiệm đối chứng! Một nửa đầu hói, một nửa thử nước — khoa học đó anh em!"' },
@@ -214,7 +214,7 @@ const STERN_EVENTS = [
     ],
     choices: [
       { tone: 'good', dt: -0.3, vi: '"Giơ tay chào nhanh 2 giây rồi lại quay mặt nghiêm như đá"' },
-      { tone: 'meh', dt: 0.05, vi: '"Cho fan chụp ảnh lưu niệm — kèm creation pose của Tùng Xích"' },
+      { tone: 'meh', dt: 0.05, vi: '"Cho fan chụp ảnh lưu niệm — kèm tạo dáng đặc trưng của Tùng Xích"' },
       { tone: 'bad', dt: 0.3, vi: '"Cười toe toét vẫy chào fan — Tùng Xích phía sau phải che mặt"' },
     ],
   },
@@ -516,7 +516,7 @@ function initDog(st, def, spot, K) {
     const g = K.addProp(villagerProp(K, VILL_SHIRTS[i % VILL_SHIRTS.length]), x, z);
     st.vills.push({ x, z, g, k: 0.9 + i * 0.06 });
   }
-  K.toast('Đại ca muốn con chó của thằng đối thủ "đi chơi" một hôm — tới làng ven đô đã (beacon xanh)!',
+  K.toast('Đại ca muốn con chó của thằng đối thủ "đi chơi" một hôm — tới làng ven đô đã (cột sáng xanh)!',
     'Big Brother wants the rival\'s dog for a "joyride" — ride to the fringe village (green beacon)!', '#ffd166');
 }
 function startFlee(st, def, K) {
@@ -897,14 +897,14 @@ export const CHAPTER = {
       },
       params: { events: 5, firstCd: 8, eventCd: 15, drain: 1.1, start: 55, max: 100 },
       success: [
-        { sp: '', vi: 'Live kết thúc trong tiếng comment flood. Tùng Xích đếm follow mới: +200k. "Tóc chưa mọc mà follow thì mọc thật!"' },
+        { sp: '', vi: 'Live kết thúc trong cơn mưa comment. Tùng Xích đếm người theo dõi mới: +200k. "Tóc chưa mọc mà người theo dõi thì mọc thật!"' },
       ],
       fail: [
         { sp: '', vi: 'Người xem rớt sạch để lại đúng 1 comment: "buôn nước lã". Thử lại — chọn câu chắc ăn hơn, đừng để thanh về 0!' },
       ],
       joke: 'camera quay đúng cái đầu hói của Tùng Xích. "Đó là thí nghiệm đối chứng!"',
       captions: [
-        CAP('Collab với giang hồ mạng 200k follow. Tóc chưa mọc nhưng follow thì mọc 📈', '@tungxich_official', 'nhớ bấm theo dõi 🙏'),
+        CAP('Hợp tác với giang hồ mạng 200k người theo dõi. Tóc chưa mọc nhưng người theo dõi thì mọc 📈', '@tungxich_official', 'nhớ bấm theo dõi 🙏'),
         CAP('Khoa học chứng minh: nước mọc tóc làm mọc... đơn hàng.', '@khach_hoi', 'em mua 3 chai'),
         CAP('Đầu anh Tùng sáng hơn xe LED của tôi.', '@tungxich_official', 'xóa đi em'),
       ],
@@ -1011,7 +1011,7 @@ export const CHAPTER = {
         objEn: 'Scatter nails at 4 spots, ride straight back, then walk the bike into the repair shop',
       },
       intro: [
-        { sp: 'Đại ca', vi: 'Việc hôm nay: tiệm vá xe của thằng đối thủ, ở đầu con ngõ tối kia. Rải đinh trước tiệm nó rồi biến mất — điểm rải là beacon vàng, rải xong thì đi thẳng, đừng dừng lại.' },
+        { sp: 'Đại ca', vi: 'Việc hôm nay: tiệm vá xe của thằng đối thủ, ở đầu con ngõ tối kia. Rải đinh trước tiệm nó rồi biến mất — điểm rải là cột sáng vàng, rải xong thì đi thẳng, đừng dừng lại.' },
         { sp: 'Minh', vi: 'Sao anh lại bảo đừng dừng lại ạ?' },
         { sp: 'Đại ca', vi: 'Cán phải sợi đinh của mình thì khó đường về. Còn đầu ngõ... tự nhiên xe xẹp là chuyện của mình rồi, dắt bộ vào tiệm ông Ba vá "giá đặc biệt" nhé.' },
       ],

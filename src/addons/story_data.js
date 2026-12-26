@@ -28,7 +28,7 @@ export const INTRO = {
   lines: [
     { sp: 'Bạn tù', vi: 'Thế mày vào đây vì tội gì?' },
     { sp: 'Minh', vi: 'Chuyện dài lắm...' },
-    { sp: 'Minh', vi: '...Bắt đầu từ một ổ bánh mì.' },
+    { sp: 'Minh', vi: '...Bắt đầu từ một cái bánh mì.' },
   ],
 };
 
@@ -44,7 +44,7 @@ const CH1 = {
 
     // ---- 1. Ổ bánh mì đầu tiên (bread) ----
     {
-      id: 'ch1m1', num: 1, title: 'Ổ bánh mì đầu tiên', type: 'bread', hoso: false,
+      id: 'ch1m1', num: 1, title: 'Cái bánh mì đầu tiên', type: 'bread', hoso: false,
       giver: {
         name: 'Cô Tư bánh mì',
         short: 'Cô Tư',
@@ -56,12 +56,12 @@ const CH1 = {
         spot: 'hangbo',
       },
       intro: [
-        { sp: 'Cô Tư', vi: 'Minh! Ba ổ bánh mì nóng đây. Giao cho ba khách trong phố cổ.' },
+        { sp: 'Cô Tư', vi: 'Minh! Ba cái bánh mì nóng đây. Giao cho ba khách trong phố cổ.' },
         { sp: 'Cô Tư', vi: 'Bánh mà nguội là khách trả hàng hết đó.' },
         { sp: 'Minh', vi: 'Dạ, con giao ngay đây!' },
       ],
       objective: {
-        vi: 'Giao 3 ổ bánh mì cho 3 khách ở phố cổ trước khi nguội — thanh "độ nóng" tụt dần theo giờ.',
+        vi: 'Giao 3 cái bánh mì cho 3 khách ở phố cổ trước khi nguội — thanh "độ nóng" tụt dần theo giờ.',
         en: 'Deliver 3 banh mi to 3 customers in the Old Quarter before they go cold — the heat bar drains.',
       },
       // Q5.md item 6 (2026-12-22): drain 1.15 => 87s budget, but the near-optimal
@@ -82,19 +82,19 @@ const CH1 = {
         ],
       },
       success: [
-        { sp: '', vi: 'Ba ổ bánh mì, ba khách, còn nóng hổi. 20k đầu tiên trong đời.' },
+        { sp: '', vi: 'Ba cái bánh mì, ba khách, còn nóng hổi. 20k đầu tiên trong đời.' },
       ],
       fail: [
-        { sp: '', vi: 'Bánh nguội hỏng mất... Giao đủ 3 ổ trước khi thanh "độ nóng" về 0!' },
+        { sp: '', vi: 'Bánh nguội hỏng mất... Giao đủ 3 cái trước khi thanh "độ nóng" về 0!' },
       ],
-      joke: 'Khách thứ ba: "Sao còn nửa ổ?" — "Dạ bánh nóng quá, em thổi hộ."',
+      joke: 'Khách thứ ba: "Sao còn nửa cái?" — "Dạ bánh nóng quá, em thổi hộ."',
       captions: [
-        CAP('Thu nhập 20k, chi phí nửa ổ bánh mì. Lãi ròng: kinh nghiệm 💪',
-          '@baTu_nuocche', 'thằng này được, ăn vụng có nửa ổ thôi 😂'),
+        CAP('Thu nhập 20k, chi phí nửa cái bánh mì. Lãi ròng: kinh nghiệm 💪',
+          '@baTu_nuocche', 'thằng này được, ăn vụng có nửa cái thôi 😂'),
         CAP('Tiền với tôi không là vấn đề. Vấn đề là tôi không có tiền.',
           '@beo_tahien', 'cho tao vay 50k'),
         CAP('Ngày đầu đi làm. Bánh mì nóng, tay nóng, ví lạnh 🥖',
-          '@khach_so3', 'trả em nửa ổ kia đây'),
+          '@khach_so3', 'trả em nửa cái kia đây'),
       ],
     },
 
@@ -109,7 +109,7 @@ const CH1 = {
       intro: [
         { sp: 'John', vi: 'Hi! I have map... 1998! Best map. Bridge — very far, very beautiful!' },
         { sp: 'John', vi: 'You drive, I navigate. OK?' },
-        { sp: 'Minh', vi: 'Dạ... được anh. (Cơ mà đường thì con thuộc hơn cơ.)' },
+        { sp: 'Minh', vi: 'Dạ... được anh. (Cơ mà đường thì em thuộc hơn cơ.)' },
       ],
       objective: {
         vi: 'Chở John từ Đinh Tiên Hoàng đến cầu Long Biên. Mỗi lần anh ta chỉ đường theo bản đồ giấy 1998, chọn một câu trả lời — chọn sai là vòng xa thêm.',
@@ -125,7 +125,7 @@ const CH1 = {
         ],
         [
           { vi: '"OK man, bridge. Very fast!"', en: '"OK man, bridge. Very fast!"', ok: true },
-          { vi: '"Luồn theo hẻm nhỏ, shortcut nhé."', en: '"Cut through the small lanes, shortcut."', detour: 1 },
+          { vi: '"Luồn theo hẻm nhỏ, đường tắt nhé."', en: '"Cut through the small lanes, shortcut."', detour: 1 },
           { vi: '"Đi vòng theo bờ hồ, ngắm cảnh cho đẹp."', en: '"Circle the lake, enjoy the view."', detour: 2 },
         ],
         [
@@ -160,9 +160,9 @@ const CH1 = {
         spot: 'hangma',
       },
       intro: [
-        { sp: 'Ông Tài', vi: 'Kẽ giữa hai chiếc xe máy này — đỗ vừa vào là tài.' },
+        { sp: 'Ông Tài', vi: 'Kẽ giữa hai xe này bé tí. Cháu đỗ lọt vào được thì bác phục.' },
         { sp: 'Ông Tài', vi: 'Nhưng chạm phải xe nào thì đền tiền đó... à nhầm, tiền phạt đó.' },
-        { sp: 'Minh', vi: 'Chắc... dễ mà anh?' },
+        { sp: 'Minh', vi: 'Chắc... dễ mà bác?' },
       ],
       objective: {
         vi: 'Đỗ xe vào khe giữa hai xe máy ở Hàng Mã: dừng yên trong kẽ hở 1,5 giây mà không chạm xe nào (chạm = thử lại).',
@@ -245,7 +245,7 @@ const CH1 = {
       },
       intro: [
         { sp: 'Minh', vi: 'Năm cuốc liên tiếp quanh hồ, mỗi khách một tính. Xong ca là ăn.' },
-        { sp: 'Minh', vi: 'Mà lỡ ai đó giữa chừng thì... đứt chuỗi, làm lại từ khách đó.' },
+        { sp: 'Minh', vi: 'Mà lỡ để khách xuống xe giữa chừng thì đứt chuỗi — phải quay lại đón lại từ khách đó.' },
       ],
       objective: {
         vi: 'Chở 5 khách quanh hồ Gươm, mỗi khách một yêu cầu kỳ quặc (say xe, trễ giờ, trà sữa, nói nhiều, kính đen). Đứt một là thử lại từ khách đó.',

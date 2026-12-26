@@ -318,7 +318,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const m34 = C.missions.find((m) => m.num === 34);
   ok(!!m34 && !m34.hoso && !m34.hosoVi && !m34.hosoEn, 'm34: khong dat def.hoso — khong co loai hoso phu hop (streetrace/wheelie/dog/nails)');
   ok(!!m34 && m34.params.cpsTarget === 12 && m34.params.cpR === 15, 'm34 params: cpsTarget 12 + cpR 15');
-  ok(!!m34 && m34.captions.some((c) => c.text === 'Wave 7 màu. Đi đêm không cần đèn đường.' && c.comments[0].text === 'cảm ơn anh'),
+  ok(!!m34 && m34.captions.some((c) => c.text === 'Đèn sóng 7 màu. Đi đêm không cần đèn đường.' && c.comments[0].text === 'cảm ơn anh'),
     'm34 caption verbatim theo KICH_BAN_50');
   const m35 = C.missions.find((m) => m.num === 35);
   ok(!!m35 && m35.hoso === true && !!m35.hosoVi && !!m35.hosoEn,
