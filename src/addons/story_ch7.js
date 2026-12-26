@@ -1105,7 +1105,8 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch7m32', num: 32, title: 'Ván cược mũ bảo hiểm', type: 'ch7_bet', reward: 100000,
+      id: 'ch7m32', num: 32, title: 'Ván cược mũ bảo hiểm', type: 'ch7_bet', reward: 100000, need: 150000,
+      needLine: { sp: 'Tùng', vi: 'Ví có {M} thì lúc thua mày lấy gì chuộc xe? Mang đủ {N} ra đây rồi nói chuyện!' },
       giver: {
         name: 'Tùng Bốc Đầu', short: 'Tùng',
         where: { vi: 'Hồ Tây, bờ đông — sòng cược của mấy tay đua', en: 'West Lake, east shore — the racers betting spot' },

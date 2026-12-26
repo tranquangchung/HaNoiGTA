@@ -298,13 +298,14 @@ function tickBet(h, st, def, K) {
     }
     // THẮNG 5%: ăn tiền, thắng luôn, không mặc áo
     st.phase = 'done'; st.result = 'win';
-    K.addMoney(P.stake);
-    K.toast('Thắng kèo 5% — về ví ' + dong(P.stake) + 'đ!', 'Beat the 5% odds!', '#8aff6a');
+    K.addMoney(P.stake * P.odds);
+    K.toast('Thắng kèo 5% — đặt một ăn chín, về ví ' + dong(P.stake * P.odds) + 'đ!', 'Beat the 5% odds!', '#8aff6a');
     K.succeed(null, {
       success: [
         { sp: '', vi: 'Minh thắng kèo 5% — ví dày lên. Lần đầu tiên trong mười năm hội này thắng.' },
         { sp: 'Hội fan', vi: 'Minh! Mai chọn kèo hộ anh em với!' },
       ],
+      payLine: 'Cả hội góp thêm {P}, nhờ Minh mai lại ngồi đúng cái ghế ấy cho hên.',
       joke: 'Hội này chờ mười năm mới thắng một kèo. Lẩu ăn mừng thì hết gấp đôi tiền thắng.',
       captions: [
         CAP('Hôm nay thắng kèo 5%. Mai nghỉ chơi, thề luôn 🤞', '@baTu_nuocche', 'bà nghe câu này nhiều rồi'),
@@ -425,6 +426,7 @@ function dePicked(st, def, K, c) {
   st.pick = c;
   st.phase = 'draw';
   st.waitT = 0;
+  K.addMoney(-def.params.bet);      // cash on the table, like every other customer
   K.toast('Đánh ' + ((c && c.num) || '?') + ' — ' + dong(def.params.bet) + '... chờ số về.', 'Bet ' + ((c && c.num) || '?') + ' — waiting for the draw.', '#ffd166');
 }
 function tickDe(h, st, def, K) {
@@ -443,7 +445,7 @@ function tickDe(h, st, def, K) {
     if (st.pick && st.pick.num === '73') {
       K.toast('Về 37! Minh đánh 73. Đúng cả hai số, chỉ sai thứ tự.', 'Draw: 37! Minh bet 73 — mirrored the wrong way.', '#ff4d6d');
     } else {
-      K.toast('Về ' + P.result + '. Trượt rồi, mất trắng ' + dong(P.bet) + '.', 'Draw: ' + P.result + '. Nothing won — ' + dong(P.bet) + ' gone.', '#ff4d6d');
+      K.toast('Về ' + P.result + '. Trượt rồi, mất toi ' + dong(P.bet) + '.', 'Draw: ' + P.result + '. Nothing won — ' + dong(P.bet) + ' gone.', '#ff4d6d');
     }
     return;
   }
@@ -457,11 +459,10 @@ function tickDe(h, st, def, K) {
       { sp: '', vi: 'Minh vừa về tới ngõ thì gặp Bà Tư đứng chống nạnh trước cửa.' },
       { sp: 'Bà Tư', vi: 'Bà nghe nói mày vừa đánh đề hả?' },
       { sp: 'Bà Tư', vi: 'Đã bảo rồi mà.' },
-      { sp: 'Minh', vi: 'Con mất ' + dong(P.bet) + ' rồi bà ạ. Con còn nợ sạp đề một ít nữa.' },
-      { sp: 'Bà Tư', vi: 'Trả đi rồi về. Lần sau còn đánh nữa là bà giữ hộ cái ví, mỗi ngày phát cho tiền cốc trà.' },
+      { sp: 'Minh', vi: 'Con mất ' + dong(P.bet) + ' rồi bà ạ. Con tính gỡ lại một ván nữa thôi.' },
+      { sp: 'Bà Tư', vi: 'Gỡ cái gì mà gỡ, về! Lần sau còn đánh nữa là bà giữ hộ cái ví, mỗi ngày phát cho tiền cốc trà.' },
     ], { after: () => {
-      K.addMoney(-P.bet);
-      K.toast('Trả nốt nợ sạp đề: ' + dong(P.bet) + 'đ. Ví nhẹ hẳn, đầu thì nặng hẳn.', 'Debt paid. Wallet lighter, soul heavier.', '#ffd166');
+      K.toast('Mất ' + dong(P.bet) + 'đ tiền đề. Ví nhẹ đi, đầu thì nặng hẳn.', 'Bet lost. Wallet lighter, soul heavier.', '#ffd166');
       K.succeed();
     } });
     return;
@@ -479,7 +480,7 @@ function hudDe(st, def, en) {
     };
   }
   if (st.phase === 'debt') {
-    return { prog: en ? 'Pay the debt — Bà Tư is waiting' : 'Trả nợ — Bà Tư đang đợi', bar: 0.5 };
+    return { prog: en ? 'Lost — Bà Tư is waiting' : 'Trượt rồi — về thôi, Bà Tư đang đợi', bar: 0.5 };
   }
   if (st.phase === 'done') {
     return { prog: en ? 'Dream over.' : 'Hết một giấc mơ.', bar: 1 };
@@ -786,7 +787,9 @@ function tickHome(h, st, def, K) {
     // tới chốt: thổi nồng độ, phạt, ghi sổ 'drunk' — nhưng vẫn cho về tiếp
     if (!st.caught && st.cp && K.dist(st.cp.x, st.cp.z) <= P.cpR) {
       st.caught = true;
-      K.addMoney(-P.fine);
+      const ps = K.ctx.player && K.ctx.player.state;
+      const fine = ps && ps.money > 0 ? Math.min(P.fine, ps.money) : P.fine;   // cannot fine more than the wallet holds
+      K.addMoney(-fine);
       K.hoso('Uống bia rồi mà vẫn tự lái xe về nhà', 'Drove myself home after drinking', 'drunk');
       K.setBeacon([{ x: st.homePt.x, z: st.homePt.z, color: K.KIT.uiGreen, h: 20 }]);
       K.talk([
@@ -795,7 +798,7 @@ function tickHome(h, st, def, K) {
         { sp: '', vi: 'Minh thổi. Cái máy kêu tít tít như còi báo cháy. Anh công an im lặng ba giây:' },
         { sp: 'Anh CSGT', vi: 'Mời em lên phường uống chén trà cho tỉnh nhé.' },
       ], { after: () => {
-        K.toast('Bị phạt nồng độ cồn: mất ' + dong(P.fine) + 'đ, anh Phong ghi sổ. Phạt xong vẫn phải tự về nhà.', 'Caught at the breathalyser: fine ' + dong(P.fine) + ' and a line in anh Phong\'s ledger — still heading home.', '#ff4d6d');
+        K.toast('Bị phạt nồng độ cồn: mất ' + dong(fine) + 'đ, anh Phong ghi sổ. Phạt xong vẫn phải tự về nhà.', 'Caught at the breathalyser: fine ' + dong(P.fine) + ' and a line in anh Phong\'s ledger — still heading home.', '#ff4d6d');
       } });
     }
     // về tới cửa nhà thì xong — trót lọt hay bị bắt cũng phải về tới nhà
@@ -893,7 +896,8 @@ export const CHAPTER = {
   quote: 'Mãi keo anh em ơi, dzô!',
   missions: [
     {
-      id: 'ch5m21', num: 21, title: 'Dzô đúng nhịp', type: 'ch5_dzo', reward: 40000,
+      id: 'ch5m21', num: 21, title: 'Dzô đúng nhịp', type: 'ch5_dzo', cost: 90000,
+      needLine: { sp: 'Béo', vi: 'Khoan, ví mày có {M} à? Bàn này hết {N} cơ! Đi kiếm thêm đi, anh em giữ ghế cho. Ghế thôi nhé, bia thì không đợi.' },
       giver: {
         name: 'Béo (bia hơi Tạ Hiện)', short: 'Béo',
         where: { vi: 'Bia hơi Tạ Hiện, bàn nhựa ngoài vỉa hè', en: 'Ta Hien beer street, plastic table on the sidewalk' },
@@ -907,7 +911,7 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Uống thì tao không sợ, tao chỉ sợ hai chữ "tính sau".' },
       ],
       objective: {
-        vi: 'Ngồi bàn bia hơi Tạ Hiện, dzô đủ 5 cốc mà chưa gục là thắng. Thấy chữ "DZÔ!" hiện lên thì bấm SPACE. Bấm sớm hay bỏ lỡ đều say thêm, say quá là gục.',
+        vi: 'Ngồi bàn bia hơi Tạ Hiện, dzô đủ 5 cốc mà chưa gục là thắng. Thấy chữ "DZÔ!" hiện lên thì bấm SPACE. Bấm sớm hay bỏ lỡ đều say thêm, say quá là gục. Xong là Minh trả tiền cả bàn.',
         en: 'Sit at the Ta Hien beer table and down 5 pints without passing out. Hit SPACE when "CHUG!" shows — early taps or skipped glasses grow the drink meter.',
       },
       params: { cups: 5, lead: 1.0, win: 0.55, dDrink: 0.16, dNoTap: 0.1, dSlip: 0.14 },
@@ -917,7 +921,7 @@ export const CHAPTER = {
       ],
       fail: [
         { sp: '', vi: 'Minh gục xuống bàn. Cả bàn dzô tiếp tới cốc thứ 9.' },
-        { sp: 'Béo', vi: 'Đã bảo nghe tao hô rồi hẵng uống! Mà thôi, nó gục rồi thì lấy ví nó ra trả.' },
+        { sp: 'Béo', vi: 'Đã bảo nghe tao hô rồi hẵng uống! Hóa đơn cứ để đấy, nó tỉnh rồi uống lại, trả một thể.' },
       ],
       joke: 'Béo mời, Minh trả. Đúng nhịp như mọi lần.',
       captions: [
@@ -927,7 +931,8 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch5m22', num: 22, title: 'Cược trận cầu', type: 'ch5_bet', reward: 45000,
+      id: 'ch5m22', num: 22, title: 'Cược trận cầu', type: 'ch5_bet', reward: 45000, need: 50000,
+      needLine: { sp: 'Hội fan', vi: 'Ví có {M} mà đòi cược? Một kèo {N}, tiền tươi. Hội này nghèo nên không cho nợ!' },
       giver: {
         name: 'Hội fan bóng đá (góc Phố Cổ)', short: 'Hội fan',
         where: { vi: 'Góc Phố Cổ — chỗ hội fan tập trung xem kèo', en: 'Old Quarter corner — where the fans gather for odds' },
@@ -945,7 +950,7 @@ export const CHAPTER = {
         en: 'Pick a bet with the fans at the Old Quarter corner — only a 5% chance to win. Lose and you pay up, wear the rival shirt and hit all 4 red markers before time runs out.',
       },
       params: {
-        stake: 50000, loseP: 0.95, askDelay: 0.8, matchT: 3.5,
+        stake: 50000, odds: 9, loseP: 0.95, askDelay: 0.8, matchT: 3.5,
         lapT: 150, ringR: 90, cpR: 15, cps: 4,
         bets: [
           { vi: 'Kèo 1: đội cửa trên thắng 2-0' },
@@ -969,7 +974,8 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch5m23', num: 23, title: 'Giấc mơ số đề', type: 'ch5_de', reward: 25000,
+      id: 'ch5m23', num: 23, title: 'Giấc mơ số đề', type: 'ch5_de', reward: 25000, need: 20000,
+      needLine: { sp: 'Ông bán sổ mơ', vi: 'Một con {N}, ví cháu có {M}. Thế thì mơ miễn phí ở nhà cháu ạ.' },
       giver: {
         name: 'Ông bán sổ mơ (gần Phố Cổ)', short: 'Ông sổ mơ',
         where: { vi: 'Sạp sổ mơ nhỏ ở gần Phố Cổ', en: 'Small dream-book stall near the Old Quarter' },
@@ -983,7 +989,7 @@ export const CHAPTER = {
         { sp: 'Ông bán sổ mơ', vi: 'Ai lúc đầu cũng bảo xem thử. Ngồi xuống đây, ghế êm lắm.' },
       ],
       objective: {
-        vi: 'Ngủ một giấc ở sạp sổ mơ, mơ thấy gì thì chọn số đó mà đánh. Thua thì phải trả nợ sạp đề.',
+        vi: 'Ngủ một giấc ở sạp sổ mơ, mơ thấy gì thì chọn số đó mà đánh. Trượt là mất tiền.',
         en: 'Doze off at the dream-book stall and play the golden-cat number — the draw never matches. After losing you still must pay off the stall tab.',
       },
       params: {
@@ -995,13 +1001,13 @@ export const CHAPTER = {
         ],
       },
       success: [
-        { sp: '', vi: 'Minh trả nốt khoản nợ cho sạp đề. Bà Tư đứng cạnh, nhìn cái ví trống trơn của Minh.' },
+        { sp: '', vi: 'Minh rời sạp đề. Bà Tư đi bên cạnh, một mắt nhìn đường, một mắt canh cái ví của Minh.' },
         { sp: 'Bà Tư', vi: 'Bà bán trà đá 30 năm, chưa thấy ai giàu nhờ sổ mơ, trừ thằng bán sổ.' },
         { sp: 'Minh', vi: 'Nhưng mà con mơ thấy mèo thật mà bà...' },
         { sp: 'Bà Tư', vi: 'Mèo nó còn chẳng biết đếm. Về nhà!' },
       ],
       fail: [
-        { sp: '', vi: 'Đề về 37. Chơi đề thì chỉ có nợ là về đúng hẹn.' },
+        { sp: '', vi: 'Đề về 37. Chơi đề thì chỉ có tiền là đi đúng hẹn.' },
       ],
       joke: 'Mơ thấy mèo, sổ bảo 73, đề về 37. Hóa ra con mèo nằm ngược.',
       captions: [
@@ -1011,7 +1017,8 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch5m24', num: 24, title: 'Thuốc lào đầu ngõ', type: 'ch5_lao', reward: 35000,
+      id: 'ch5m24', num: 24, title: 'Thuốc lào đầu ngõ', type: 'ch5_lao', reward: 35000, need: 10000, fee: 10000,
+      needLine: { sp: 'Ông cụ', vi: 'Ví cháu có {M} thôi à? Ông lấy {N}, trả trước. Rít xong ai cũng bảo ông là trả rồi!' },
       giver: {
         name: 'Ông cụ quán nước (Hàng Bồ)', short: 'Ông cụ',
         where: { vi: 'Quán nước trà đá đầu ngõ Hàng Bồ', en: 'Ice tea stand, Hang Bo alley corner' },
@@ -1022,7 +1029,7 @@ export const CHAPTER = {
       intro: [
         { sp: 'Ông cụ', vi: 'Chạy ca đêm mà ngáp thế kia à? Lại đây ông cho rít điếu thuốc lào, tỉnh như sáo!' },
         { sp: 'Minh', vi: 'Hôm qua cháu thấy có bác rít xong nằm ghế đá tới sáng mà ông.' },
-        { sp: 'Ông cụ', vi: 'Bác ấy rít sai nhịp. Cháu cứ chờ ông hô "RÍT!" thì hẵng rít.' },
+        { sp: 'Ông cụ', vi: 'Bác ấy rít sai nhịp. Đưa ông 10 nghìn đã, rồi chờ ông hô "RÍT!" thì hẵng rít.' },
       ],
       objective: {
         vi: 'Rít điếu cày ở quán nước Hàng Bồ lấy sức chạy ca đêm: đủ 4 điếu là xong. Thấy chữ "RÍT!" thì bấm SPACE. Bấm sớm hay bỏ lỡ đều say thêm, say quá là lăn ra ngủ.',
@@ -1047,7 +1054,8 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch5m25', num: 25, title: 'Về nhà an toàn', type: 'ch5_home', reward: 50000,
+      id: 'ch5m25', num: 25, title: 'Về nhà an toàn', type: 'ch5_home', reward: 50000, need: 30000,
+      needLine: { sp: 'Béo', vi: 'Ví có {M} thì về bằng gì? Kiếm lấy {N} tiền xe ôm đã, tao không cõng mày đâu!' },
       giver: {
         name: 'Béo (bia hơi Tạ Hiện)', short: 'Béo',
         where: { vi: 'Bia hơi Tạ Hiện, sau chầu bia', en: 'Ta Hien beer street, after the chugging session' },

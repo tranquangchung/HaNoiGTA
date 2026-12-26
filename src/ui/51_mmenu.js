@@ -319,6 +319,7 @@ export function createMissionMenu(ctx) {
       + '<span>' + (active ? 'Đích' : 'Ở') + ': <b>' + esc(where || '?') + '</b></span>'
       + '<span>Còn: <b>' + esc(howFar) + '</b></span>'
       + (def.pay ? '<span>Tiền công: <b>' + fmtVND(def.pay) + '</b></span>' : '')
+      + (def.need || def.cost ? '<span>Cần có: <b>' + fmtVND(def.need || def.cost) + '</b></span>' : '')
       + '<button class="mm-btn" data-act="guide" type="button">Chỉ đường</button>'
       + '</div></div>';
   }

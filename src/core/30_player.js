@@ -1208,7 +1208,7 @@ export function createPlayer(THREE, city, opts) {
       state._prevHp = state.health;
     }
     if (state.health > 0 && state.health < 100 && cam.t - state.lastHurtT > 12)
-      state.health = clamp(state.health + 2.5 * dt, 0, 100);
+      state.health = Math.max(state.health, Math.min(state.fed === undefined ? 100 : state.fed, state.health + 2.5 * dt));   // rest heals only as far as the belly allows (life.js hunger)
     // mouse orbit (consume deltas so main can pass raw movementX/Y — from
     // pointer lock OR drag-orbit). lastMouseT makes the vehicle auto-follow
     // below yield to the user IMMEDIATELY and never fight it.

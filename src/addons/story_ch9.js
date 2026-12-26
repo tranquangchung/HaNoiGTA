@@ -273,6 +273,16 @@ function giftBuy(st, def, K) {
   const s = st.buy;
   const P = def.params;
   const tgt = st.target;
+  const ps = K.ctx.player && K.ctx.player.state;
+  if (ps && typeof ps.money === 'number' && s.cost) {
+    if (ps.money < s.cost) {
+      K.toast('Chủ sạp liếc cái ví: "Túi ' + s.price + ', ví em có ' + Math.max(0, Math.round(ps.money)).toLocaleString('vi-VN') + 'đ. Em sờ thêm tí nữa rồi sang sạp khác nhé."',
+        'Not enough money for this one — try a cheaper stall.', '#ffb35c');
+      return;
+    }
+    K.addMoney(-s.cost);
+    K.toast('Đã trả −' + s.price, 'Paid −' + s.price, '#ffb35c');
+  }
   if (s.kind === 'auth') {
     K.toast('Đúng sở thích! ' + tgt + ' cười tít mắt, không dỗi câu nào.',
       'Right on! ' + tgt + ' is visibly happy — no sulking, no nagging.', '#8aff6a');
@@ -368,7 +378,7 @@ export const CHAPTER = {
       intro: [
         { sp: 'Quang Xích', vi: 'Minh ơi! Dạo này thấy em trên Facebook giàu lắm! Chiều nay anh mở bán đất ven đô, lô góc, sắp có metro!' },
         { sp: 'Quang Xích', vi: 'Đất có sổ đỏ hẳn hoi, chị Hằng giữ hết. Em cứ vào mà xem, xem thoải mái!' },
-        { sp: 'Minh', vi: 'Em chỉ có 5 triệu thôi, mua được mấy viên gạch hả anh?' },
+        { sp: 'Minh', vi: 'Em chỉ có 5 triệu để dành ở nhà thôi, mua được mấy viên gạch hả anh?' },
         { sp: 'Quang Xích', vi: '5 triệu là góp được một suất rồi! Em để xe ngoài đường, đi bộ chen vào nhé, khách đông lắm.' },
         { sp: 'Quang Xích', vi: 'Khách thật hết đấy em ạ. Anh thuê... à nhầm, anh mời từ sáng.' },
       ],
@@ -421,7 +431,8 @@ export const CHAPTER = {
     },
     // ---- 43. Sinh nhật người thương ----
     {
-      id: 'ch9m43', num: 43, title: 'Sinh nhật người thương', type: 'ch9_gift', hoso: false,
+      id: 'ch9m43', num: 43, title: 'Sinh nhật người thương', type: 'ch9_gift', hoso: false, need: 80000,
+      needLine: { sp: 'Béo', vi: 'Có {M} mà đòi mua quà? Cái túi rẻ nhất cũng {N}. Đi kiếm tiền đi, tao giữ mồm hộ cho!' },
       giver: {
         name: 'Béo',
         short: 'Béo',
@@ -444,9 +455,9 @@ export const CHAPTER = {
       params: {
         time: 180, stallR: 3.5, sulkMax: 3, sep: 26,
         stalls: [
-          { kind: 'auth', price: '8.000.000đ', col: 0xffd166, pitch: 'Túi chính hãng 100%, có cả phiếu bảo hành! Em sờ thử đi, sờ thôi cũng thấy đắt!' },
-          { kind: 'fake', price: '300.000đ', col: 0xc0c0c0, pitch: 'Hàng "fake 1" đây! Giống thật tới mức hàng thật nhìn vào còn phải ngượng!' },
-          { kind: 're', price: '80.000đ', col: 0x9aa0a6, pitch: '80 nghìn một cái, mua hai tính một! Cái quai rơi ra thì buộc lại, vẫn đẹp!' },
+          { kind: 'auth', cost: 8000000, price: '8.000.000đ', col: 0xffd166, pitch: 'Túi chính hãng 100%, có cả phiếu bảo hành! Em sờ thử đi, sờ thôi cũng thấy đắt!' },
+          { kind: 'fake', cost: 300000, price: '300.000đ', col: 0xc0c0c0, pitch: 'Hàng "fake 1" đây! Giống thật tới mức hàng thật nhìn vào còn phải ngượng!' },
+          { kind: 're', cost: 80000, price: '80.000đ', col: 0x9aa0a6, pitch: '80 nghìn một cái, mua hai tính một! Cái quai rơi ra thì buộc lại, vẫn đẹp!' },
         ],
         giftOpts: [
           { vi: 'Mua ngay!', ok: true },
