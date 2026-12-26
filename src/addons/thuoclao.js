@@ -231,9 +231,9 @@ export function create(ctx) {
       const s = nearestStool(st.x, st.z);
       if (s) { try { pl.teleport(s.x + 0.4, s.z + 0.6, st.heading); } catch { /* keep place */ } }
     }
-    toast('🪑 Tỉnh dậy trên chiếc ghế nhựa bên đường, chủ quán cười: "Điếu cày mà rít như điếu cơ à bố?"',
+    toast('🪑 Tỉnh dậy trên chiếc ghế nhựa bên đường, chủ quán cười: "Điếu cày chứ có phải ống hút trà sữa đâu mà rít dữ thế bố?"',
       'Wakes up on a plastic stool by the road; the stall owner grins: "You smoke that pipe like it\'s a jet engine, dad?"', '#ffd54a');
-    post('🌀 Có bạn rít 4 hơi thuốc lào liên tiếp rồi lăn đùng ra ghế nhựa ven đường, dậy rồi vẫn cười :=))) Cả nhà ơi tuyệt đối đừng thử theo 🪈😂',
+    post('🌀 Có bạn rít 4 hơi thuốc lào liên tiếp rồi lăn đùng ra ghế nhựa ven đường, dậy rồi vẫn cười :))) Cả nhà ơi tuyệt đối đừng thử theo 🪈😂',
       'A guy hit the thuoc lao pipe 4 times, rolled out flat onto a sidewalk plastic stool, woke up still laughing :=))) Everybody, do NOT try this at home 🪈😂', 'laocollapse');
   }
 
@@ -249,7 +249,7 @@ export function create(ctx) {
       S.boostT -= h;
       // runs AFTER player.update in the step order → sprint never tires
       st.stamina = 100; st.staminaLock = false;
-      if (S.boostT <= 0) { S.boostT = 0; toast('Hết "phờ" thuốc lào rồi — sức bền về mức thường 🔁', 'Thuoc lao boost over — stamina back to normal', '#cfd8dc'); }
+      if (S.boostT <= 0) { S.boostT = 0; toast('Hết "phê" thuốc lào rồi — sức bền về mức thường 🔁', 'Thuoc lao boost over — stamina back to normal', '#cfd8dc'); }
     }
     if (S.dizzyT > 0) {
       S.dizzyT -= h;

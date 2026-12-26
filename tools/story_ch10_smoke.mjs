@@ -277,7 +277,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     c46[2].comments[0].user === '@tung_bocdau' && c46[2].comments[0].text === 'tên do tao đặt nhé', 'caption 46-3 verbatim');
   // joke + caption verbatim — nhiem vu 47
   const j47 = C.missions.find((m) => m.num === 47).joke;
-  ok(j47 === 'lần đầu trong đời dừng cả đèn vàng. Béo: "Mày ốm à? Bình thường mày có thế đâu." Còi mở túi ra xem: mác "Lui Vuiton".', 'joke 47 verbatim');
+  ok(j47 === 'Lần đầu trong đời dừng cả đèn vàng. Béo: "Mày ốm à? Bình thường mày có thế đâu." Còi mở túi ra xem: mác "Lui Vuiton".', 'joke 47 verbatim');
   const c47 = C.missions.find((m) => m.num === 47).captions;
   ok(c47[0].text === 'Đang chở đồ hiệu cùng anh em 😎' &&
     c47[0].comments[0].user === '@daica_hangbac' && c47[0].comments[0].text === 'XÓA', 'caption 47-1 verbatim');
@@ -286,7 +286,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(c47[2].text === 'Hôm nay thằng Minh đi đúng luật, lạ lắm các bác ạ' &&
     c47[2].comments[0].user === '@anhPhong_CSKV' && c47[2].comments[0].text === '👀', 'caption 47-3 verbatim');
   const j48 = C.missions.find((m) => m.num === 48).joke;
-  ok(j48 === 'anh Phong là người thả tim đầu tiên.', 'joke 48 verbatim');
+  ok(j48 === 'Anh Phong là người thả tim đầu tiên.', 'joke 48 verbatim');
   const c48 = C.missions.find((m) => m.num === 48).captions;
   ok(c48[0].text === '500 TRIỆU 💰 Đời là bể khổ, qua được bể khổ là... qua cầu Long Biên' &&
     c48[0].comments.length === 1 && c48[0].comments[0].user === '@anhPhong_CSKV' &&

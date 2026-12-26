@@ -925,7 +925,7 @@ export const TYPES = {
           if ((dx * w.fx + dz * w.fz) / d < Math.cos(P.halfFov)) continue;
           if (segHitsCircle(w.x, w.z, K.px(), K.pz(), st.q.x, st.q.z, P.stallR)) continue;
           st.seen++; st.cool = st.t;
-          K.toast('Bị người canh nhìn thấy rồi! (' + st.seen + '/' + P.seeMax + ') . Tránh ra chỗ khác đã.',
+          K.toast('Bị người canh nhìn thấy rồi! (' + st.seen + '/' + P.seeMax + '). Tránh ra chỗ khác đã.',
             'A lookout has seen you! (' + st.seen + '/' + P.seeMax + ') — get out of their sight.', '#ff4d6d');
           if (st.seen >= P.seeMax) { K.fail(); return; }
           break;

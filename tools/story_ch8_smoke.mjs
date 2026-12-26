@@ -219,7 +219,7 @@ const WANT = [
   {
     id: 'ch8m36', num: 36, title: 'Nước thần kỳ', type: 'ch8_live', reward: 70000,
     giverName: 'Tùng Xích (giang hồ mạng)', spot: 'oq',
-    joke: 'camera quay đúng cái đầu hói của Tùng Xích. "Đó là thí nghiệm đối chứng!"',
+    joke: 'Camera quay đúng cái đầu hói của Tùng Xích. "Đó là thí nghiệm đối chứng!"',
     captions: [
       ['Hợp tác với giang hồ mạng 200k người theo dõi. Tóc chưa mọc nhưng người theo dõi thì mọc 📈', '@tungxich_official', 'nhớ bấm theo dõi 🙏'],
       ['Khoa học chứng minh: nước mọc tóc làm mọc... đơn hàng.', '@khach_hoi', 'em mua 3 chai'],

@@ -278,7 +278,7 @@ export function makeTextures(THREE) {
   const SIGN_DEFS = [
     ['PHỞ BÒ', '#b3402a', '#ffe9b0'], ['BÚN CHẢ', '#2c6e49', '#fff3d6'],
     ['CÀ PHÊ', '#4a2c17', '#e8c07a'], ['TẠP HÓA', '#1f5fa8', '#ffffff'],
-    ['NEM CHẠ', '#b3541e', '#ffe9b0'], ['TRÀ ĐÁ', '#2e7d32', '#eaffea'],
+    ['NEM CHẢ', '#b3541e', '#ffe9b0'], ['TRÀ ĐÁ', '#2e7d32', '#eaffea'],
     ['BIA HƠI', '#8a1f2d', '#ffd166'], ['QUẦN ÁO', '#5b3a8e', '#e8d9ff'],
   ];
   function sign(i) {
