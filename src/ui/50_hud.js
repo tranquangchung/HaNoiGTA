@@ -88,6 +88,8 @@ export function createHUD(ctx) {
   let curTicketId = -1, curTicketVis = null, curBustKind = '';
   let bigOn = false;
   let bigZoom = 1;          // wheel/+- zoom of the big map around the player (1 = whole town)
+  let bigHover = null;      // code53: mouse over the big map, canvas px — drives shop hours
+  let lastRects = [];       // code53: placed big-map name rects (overlap test hook)
   let toastTimer = [];
   // Phây board caches (LOI #57 / GOPY D 2026-12-22) — the board never rebuilds
   // per frame; these four are the only state it keeps between ticks.
@@ -713,6 +715,15 @@ export function createHUD(ctx) {
     g.beginPath();
     g.ellipse(...W2M(lk.x, lk.z), lk.rx * scale, lk.rz * scale, th, 0, Math.PI * 2);
     g.fill();
+    // code53 VIEC #2: the Red River on the minimap too — water colour, under roads
+    if (ctx.city && ctx.city.riverX) {
+      const hw = ctx.city.riverHW || 110;
+      g.fillStyle = 'rgba(126,78,50,0.85)';   // silt-brown like the world water
+      g.beginPath();
+      for (let z = -1240; z <= 1240; z += 40) g.lineTo(...W2M(ctx.city.riverX(z) - hw, z));
+      for (let z = 1240; z >= -1240; z -= 40) g.lineTo(...W2M(ctx.city.riverX(z) + hw, z));
+      g.closePath(); g.fill();
+    }
     // roads
     const roads = ctx.city && ctx.city.roads;
     if (roads && roads.nodes && roads.edges) {
@@ -741,6 +752,41 @@ export function createHUD(ctx) {
           any = true;
         }
         if (any) g.stroke();
+      }
+    }
+    // code53 VIEC #2: bridges read as bridges on the minimap (red, like the big
+    // map) + the "Sông Hồng" name pinned toward the river (edge when off-view)
+    {
+      const roads2 = ctx.city && ctx.city.roads;
+      if (roads2 && roads2.edges) {
+        const nodes2 = roads2.nodes;
+        g.strokeStyle = hex(KIT.bridgeRed);
+        g.lineWidth = 2.6 * (S / 360);
+        g.lineCap = 'round';
+        g.beginPath();
+        let anyB = false;
+        for (const e of roads2.edges) {
+          if (!e.y) continue;
+          const na = nodes2[e.a], nb = nodes2[e.b];
+          if (!na || !nb) continue;
+          g.moveTo(...W2M(na.x, na.z)); g.lineTo(...W2M(nb.x, nb.z)); anyB = true;
+        }
+        const hb = LAYOUT.hucBridge;
+        if (hb) { g.moveTo(...W2M(hb.x0, hb.z0)); g.lineTo(...W2M(hb.x1, hb.z1)); anyB = true; }
+        if (anyB) g.stroke();
+      }
+      if (ctx.city && ctx.city.riverX) {
+        const lz = clamp(pz, -1150, 1150), mg = S / 9;
+        const [lx, ly] = W2M(ctx.city.riverX(lz), lz);
+        g.font = '700 ' + Math.round(S / 30) + 'px system-ui';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.lineWidth = 3; g.strokeStyle = 'rgba(8,13,28,0.9)';
+if (lx > 4 && lx < S - 4) {   // the name belongs on the water: no river in view, no name
+          const tx = clamp(lx, mg * 1.6, S - mg * 1.6), ty = clamp(ly, mg, S - mg);
+          g.strokeText('Sông Hồng', tx, ty);
+          g.fillStyle = 'rgba(150,205,225,0.95)';
+          g.fillText('Sông Hồng', tx, ty);
+        }
       }
     }
     // mission markers: diamonds (gold = start, green = target), lantern stars
@@ -1140,7 +1186,7 @@ export function createHUD(ctx) {
     g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2);
     g.fillStyle = '#e53935'; g.fill();
     g.lineWidth = big ? 3 : 2; g.strokeStyle = '#fff'; g.stroke();
-    if (big) { g.fillStyle = '#ff9a94'; g.textAlign = 'left'; g.mineName = true; g.fillText(lang === 'en' ? 'Your scooter' : 'Xe của bạn', p[0] + r, p[1]); g.mineName = false; }
+    if (big) { g.fillStyle = '#ff9a94'; g.textAlign = 'left'; g.mineName = true; g.imp = true; g.fillText(lang === 'en' ? 'Your scooter' : 'Xe của bạn', p[0] + r, p[1]); g.mineName = false; g.imp = false; }
     g.restore();
   }
   // VIEC code47 free race: checkered-flag icon at the start line (big map,
@@ -1328,6 +1374,14 @@ export function createHUD(ctx) {
     ov.addEventListener('click', () => toggleBigMap(false));
     // wheel / +- zoom around the player; street names only appear once zoomed in
     ov.addEventListener('wheel', (e) => { e.preventDefault(); setBigZoom(bigZoom * Math.exp(-e.deltaY * 0.0025)); }, { passive: false });
+    // code53: hover a shop dot -> its opening hours appear (drawBigMap runs per frame)
+    ov.addEventListener('mousemove', (e) => {
+      const rc = el.bigmap.getBoundingClientRect();
+      if (!rc.width || !rc.height) { bigHover = null; return; }
+      bigHover = [(e.clientX - rc.left) * (el.bigmap.width / rc.width),
+        (e.clientY - rc.top) * (el.bigmap.height / rc.height)];
+    });
+    ov.addEventListener('mouseleave', () => { bigHover = null; });
     window.addEventListener('keydown', (e) => {
       if (!bigOn || e.repeat) return;
       if (e.code === 'Equal' || e.code === 'NumpadAdd') setBigZoom(bigZoom * 1.3);
@@ -1360,12 +1414,20 @@ export function createHUD(ctx) {
     // names wait until every road, dot and badge is down, then each takes the first
     // free spot around its dot (the story goal chooses first); no room: dropped
     const P2 = CanvasRenderingContext2D.prototype, taken = [], names = [];
+    lastRects = [];                              // code53: overlap-test hook, fresh per draw
     const badge = (x, y, r) => taken.push([x - r, y - r, x + r, y + r]);
     g.strokeText = () => {};                    // the outline comes with the placed name
     g.fillText = function (txt, x, y) {
       const t = String(txt);
+      // code53 VIEC #1: below 2x only the important names survive (g.imp /
+      // goal / river); shop and POI addon labels wait for the zoom-in
+      if (bigZoom < 1.9 && !g.imp && !g.goalName && !g.riverName) return;
       if (t.length < 3) { badge(x, y, S / 48); return P2.fillText.apply(this, arguments); }
-      names.push({ t, x: this.textAlign === 'center' ? x : x - S / 90, y, col: this.fillStyle, goal: !!g.goalName, pr: g.goalName ? 3 : g.needName ? 2 : g.eatName ? 1.5 : g.mineName ? 1 : 0 });
+      // code53: g.hoursLine rides along with the shop name so the opening hours
+      // are ALWAYS glued right below it (one rect, one placement decision)
+      const n = { t, x: this.textAlign === 'center' ? x : x - S / 90, y, col: this.fillStyle, goal: !!g.goalName, pr: g.goalName ? 3 : g.riverName ? 2.4 : g.needName ? 2 : g.eatName ? 1.5 : g.mineName ? 1 : 0 };
+      if (g.hoursLine) n.sub = { t: String(g.hoursLine), col: g.hoursCol || 'rgba(159,211,160,0.9)' };
+      names.push(n);
     };
     const placeNames = () => {
       names.sort((a, b) => b.pr - a.pr);
@@ -1377,11 +1439,25 @@ export function createHUD(ctx) {
         const at = [];
         for (const k of [1, 2]) for (const dy of [0, th + gap, -th - gap]) at.push([n.x + gap * k, n.y + dy * k], [n.x - gap * k - tw, n.y + dy * k], [n.x - tw / 2, n.y + (dy || th + gap) * k]);
         for (const [ax, ay] of at) {
-          const r = [ax - 3, ay - th, ax + tw + 3, ay + th];
+          // code53: the hours sub-line extends the rect downwards, never apart
+          const sh = n.sub ? px1 * 0.62 : 0;
+          let sw = 0;
+          if (n.sub) {
+            g.font = '600 ' + Math.round(px1 * 0.62) + 'px system-ui';
+            sw = g.measureText(n.sub.t).width;
+            g.font = (n.goal ? '800 ' : '700 ') + Math.round(px1) + 'px system-ui';
+          }
+          const r = [ax - 3, ay - th, ax + Math.max(tw, sw) + 3, ay + th + sh];
           if (r[0] < 2 || r[2] > S - 2 || r[1] < 2 || r[3] > S - 2 || taken.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
-          taken.push(r);
+          taken.push(r); lastRects.push(r.slice());
           g.lineWidth = px1 * 0.35; g.strokeStyle = 'rgba(8,13,28,0.95)'; P2.strokeText.call(g, n.t, ax, ay);
           g.fillStyle = n.col; P2.fillText.call(g, n.t, ax, ay);
+          if (n.sub) {
+            g.font = '600 ' + Math.round(px1 * 0.62) + 'px system-ui';
+            g.lineWidth = px1 * 0.22; P2.strokeText.call(g, n.sub.t, ax, ay + th + sh * 0.62);
+            g.fillStyle = n.sub.col; P2.fillText.call(g, n.sub.t, ax, ay + th + sh * 0.62);
+            g.font = (n.goal ? '800 ' : '700 ') + Math.round(px1) + 'px system-ui';
+          }
           break;
         }
       }
@@ -1403,10 +1479,19 @@ export function createHUD(ctx) {
     // the Red River
     if (ctx.city && ctx.city.riverX) {
       const hw = ctx.city.riverHW || 110;
+      g.fillStyle = 'rgba(126,78,50,0.85)';   // silt-brown like the world water
       g.beginPath();
       for (let z = -1240; z <= 1240; z += 40) g.lineTo(...W2M(ctx.city.riverX(z) - hw, z));
       for (let z = 1240; z >= -1240; z -= 40) g.lineTo(...W2M(ctx.city.riverX(z) + hw, z));
       g.closePath(); g.fill();
+      // code53: "Sông Hồng" — on the water when in view, else pinned to the
+      // canvas edge toward the river so the name is never lost at any zoom
+      const lz = clamp(pz - 430 / Math.max(1, bigZoom), -1150, 1150), mrg = S / 14;   // upstream of the bridge names
+      const [lx0, ly0] = W2M(ctx.city.riverX(lz), lz);
+      g.fillStyle = 'rgba(150,205,225,0.95)';
+      g.riverName = true;
+      if (lx0 > 0 && lx0 < S) g.fillText('Sông Hồng', clamp(lx0 - S / 16, 4, S - S / 7), clamp(ly0, mrg, S - mrg));
+      g.riverName = false;
     }
     // LOI code52 #9: the railway street (Phố đường tàu) at x=560, z -700..-980
     // exists in the world (20_city.js trainStreet) but was never drawn here.
@@ -1487,7 +1572,25 @@ export function createHUD(ctx) {
       g.fillStyle = hex(KIT.uiGold);
       g.beginPath(); g.arc(x, y, S / 180, 0, Math.PI * 2); g.fill();
       g.fillStyle = 'rgba(244,239,228,0.9)';
+      g.imp = true;                                   // code53: Ba Đình & co keep their name at 1x
       g.fillText(name, x + S / 90, y);
+      g.imp = false;
+    }
+    // code53 VIEC #1: important places keep dot + name at EVERY zoom level
+    // (zoomed out the shop dots stay nameless until 2x)
+    const lb = pois.longBien;
+    const LM = [['Hồ Gươm', lk.x, lk.z], ['Hồ Tây', tay.x, tay.z],
+      lb ? ['Cầu Long Biên', (lb.x0 + lb.x1) / 2, lb.z] : null,
+      ['Phố đường tàu', 560, -840]].filter(Boolean);
+    for (const [nm, wx, wz] of LM) {
+      const [x, y] = W2M(wx, wz);
+      if (x < -40 || x > S + 40 || y < -40 || y > S + 40) continue;
+      g.fillStyle = hex(KIT.uiGold);
+      g.beginPath(); g.arc(x, y, S / 180, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(244,239,228,0.9)';
+      g.imp = true;                                   // code53: landmark names live at 1x too
+      g.fillText(nm, x + S / 90, y);
+      g.imp = false;
     }
     // objective markers (same diamonds as the minimap)
     const missions = ctx.missions;
@@ -1907,5 +2010,8 @@ export function createHUD(ctx) {
     get touchState() { return tState; },
     get muted() { return muted; },
     get bigMapOpen() { return bigOn; },
+    // code53: hover point (canvas px) + placed big-map name rects (QA hooks)
+    bigHoverPx() { return bigHover; },
+    bigNameRects() { return lastRects; },
   };
 }

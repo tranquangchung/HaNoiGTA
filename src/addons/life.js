@@ -1217,32 +1217,47 @@ export function create(ctx) {
 
   // ---------------- maps (minimap + big map overlays) ----------------
   // one layer of the shared map, so the dots turn and shift with it
-  function drawDots(g, W2M, S2, big) {
+  function drawDots(g, W2M, S2, big, zoom) {
     const r = big ? S2 / 150 : 7;
     const hr = clockH();
+    // code53 VIEC #1: zoom 1 = dots only (closed = grey); shop names from 2x;
+    // opening hours only on hover or at 4x, glued right below the name (the
+    // hours ride the name as g.hoursLine — 50_hud.js places them as one block)
+    const zm = zoom || 1;
+    const hv = big && ctx.hud && ctx.hud.bigHoverPx ? ctx.hud.bigHoverPx() : null;
     g.font = '700 ' + Math.round(big ? S2 / 60 : 18) + 'px system-ui';
     g.textBaseline = 'middle';
     for (const p of places) {
       const [x, y] = W2M(p.x, p.z);
       if (x < -10 || y < -10 || x > S2 + 10 || y > S2 + 10) continue;
-      g.fillStyle = inHours(p.d.hours, hr) ? '#ff9f1c' : '#7a7f8a';
+      const open = inHours(p.d.hours, hr);
+      g.fillStyle = open ? '#ff9f1c' : '#7a7f8a';
       g.strokeStyle = '#000'; g.lineWidth = 2;
       g.beginPath(); g.rect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6); g.fill(); g.stroke();
       if (big) {
-        // tên quán đầy đủ; eatName = ưu tiên dưới needName (Thuyền vịt/Độ xe/Vá Xe
-        // bắt buộc sống sót ở zoom nhỏ) nhưng trên tên thường — xem 50_hud.js
-        const fs = Math.round(S2 / 60), hh = Math.max(10, Math.round(S2 / 85));
-        const open = inHours(p.d.hours, hr);
-        g.fillStyle = 'rgba(255,233,168,0.95)';
-        g.eatName = true;
-        g.fillText(p.d.vi, x + r * 1.3, y - fs * 0.6);
-        // code32 LOI: giờ mở cửa ngay dưới tên — đi tới quán đóng là hết bất ngờ
-        g.font = '600 ' + hh + 'px system-ui';
-        g.fillStyle = open ? 'rgba(159,211,160,0.9)' : 'rgba(255,157,92,0.95)';
-        g.fillText((open ? 'mở ' : 'đóng · mở ') + fmtHours(p.d.hours), x + r * 1.3, y + hh * 0.8);
-        g.font = '700 ' + fs + 'px system-ui';
-        g.fillStyle = 'rgba(255,233,168,0.95)';
-        g.eatName = false;
+        const hov = hv && Math.hypot(x - hv[0], y - hv[1]) < S2 / 45;
+        const showName = zm >= 1.9 || hov;      // 1.9: one wheel notch = 1.9986, not exactly 2
+        const showHours = zm >= 3.9 || hov;
+        if (hov) {                                   // hover ring around the dot
+          g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 2;
+          g.beginPath(); g.arc(x, y, r * 1.7, 0, TAU); g.stroke();
+        }
+        if (showName) {
+          // tên quán đầy đủ; eatName = ưu tiên dưới needName (Thuyền vịt/Độ xe/Vá Xe
+          // bắt buộc sống sót ở zoom nhỏ) nhưng trên tên thường — xem 50_hud.js
+          g.fillStyle = 'rgba(255,233,168,0.95)';
+          g.eatName = true;
+          g.imp = true;   // code53 VIEC #1: hover at 1x must still place the name
+          if (showHours) {
+            // code32 LOI: giờ mở cửa ngay dưới tên — đi tới quán đóng là hết bất ngờ
+            g.hoursLine = (open ? 'mở ' : 'đóng · mở ') + fmtHours(p.d.hours);
+            g.hoursCol = open ? 'rgba(159,211,160,0.9)' : 'rgba(255,157,92,0.95)';
+          }
+          g.fillText(p.d.vi, x + r * 1.3, y);
+          g.hoursLine = null; g.hoursCol = null;
+          g.eatName = false;
+          g.imp = false;
+        }
       }
     }
     for (const k of checkpoints) {
@@ -1256,7 +1271,8 @@ export function create(ctx) {
       if (x < -10 || y < -10 || x > S2 + 10 || y > S2 + 10) continue;
       g.fillStyle = '#8fd16a'; g.strokeStyle = '#000'; g.lineWidth = 2;
       g.beginPath(); g.arc(x, y, r * 0.8, 0, TAU); g.fill(); g.stroke();
-      if (big) { g.fillStyle = 'rgba(190,240,170,0.95)'; g.fillText(n.vi, x + r * 1.3, y); }
+      // code53 VIEC #1: guesthouses are on the "important at any zoom" list
+      if (big) { g.fillStyle = 'rgba(190,240,170,0.95)'; g.imp = true; g.fillText(n.vi, x + r * 1.3, y); g.imp = false; }
     }
     if (ctx.hosp) {
       const [x, y] = W2M(ctx.hosp.x, ctx.hosp.z);
@@ -1266,7 +1282,7 @@ export function create(ctx) {
         g.fillStyle = '#d32f2f';
         g.fillRect(x - r * 0.55, y - r * 0.18, r * 1.1, r * 0.36);
         g.fillRect(x - r * 0.18, y - r * 0.55, r * 0.36, r * 1.1);
-        if (big) { g.fillStyle = 'rgba(255,220,220,0.95)'; g.fillText('Bệnh viện', x + r * 1.3, y); }
+        if (big) { g.fillStyle = 'rgba(255,220,220,0.95)'; g.imp = true; g.fillText('Bệnh viện', x + r * 1.3, y); g.imp = false; }
       }
     }
     if (job.on) for (const cu of job.custs) {
