@@ -915,6 +915,10 @@ export function createMissionMenu(ctx) {
     refresh();
     scrollSelIntoView();   // LOI 440: arrow keys must scroll the list to the selected row
   }
+  function scrollSelIntoView() {
+    const row = panel && panel.querySelector('.mm-row.sel');
+    if (row && row.scrollIntoView) { try { row.scrollIntoView({ block: 'center' }); } catch (e) { /* old engine */ } }
+  }
   // GOPY #55: mở ra là nhảy tới nhiệm vụ hiện tại (mọi lần mở, không chỉ lần đầu)
   function jumpToSpot() {
     const nav = navList();
