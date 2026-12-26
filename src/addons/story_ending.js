@@ -45,7 +45,7 @@ const COURT_PHRASE = {
   dog: ['lần dính vụ trộm chó', 'times caught up in a dog-theft case'],
   nails: ['lần dính vụ rải đinh', 'times caught up in a nail-scatter case'],
   overload: ['lần chở hàng quá tải', 'times overloading'],
-  drunk: ['lần chạy xe quá nồng độ cồn', 'times riding over the limit'],
+  drunk: ['lần uống say vẫn lái xe', 'times riding over the limit'],
   story: [' điều nữa ghi trong sổ', ' more incidents in the ledger'],
 };
 
@@ -121,7 +121,7 @@ export function create(ctx) {
         branch: 'saved', name,
         vi: [
           { sp: '', vi: 'Buổi thăm nuôi. ' + name + ' tới, đặt lên bàn một tờ hóa đơn và một hộp cơm, rồi ngồi im.' },
-          { sp: name, vi: '"Hóa đơn này là tiền em mua hộp cơm. Ra tù thì trả em. Nhớ là phải ra đấy."' },
+          { sp: name, vi: '"Hóa đơn hộp cơm đấy. Em ứng trước rồi, ra tù thì trả em. Nhớ là phải ra đấy."' },
         ],
         en: [
           { sp: '', vi: 'Visiting hour. ' + name + ' arrives — sets down an invoice and a rice box, then sits quietly.' },
@@ -134,7 +134,7 @@ export function create(ctx) {
         branch: 'sulk', name,
         vi: [
           { sp: '', vi: 'Buổi thăm nuôi. Chỉ có Bà Tư tới, mang theo cốc trà đá.' },
-          { sp: 'Bà Tư nước chè', vi: '"Uống đi con, đá tan hết bây giờ. Trên Phây ' + (name === 'Cô ấy' ? 'người cũ' : name) + ' nó vừa đăng: "may mà chia tay sớm \ud83d\ude4f"."' },
+          { sp: 'Bà Tư nước chè', vi: '"Uống đi con, đá tan hết bây giờ. Trên Phây ' + (name === 'Cô ấy' ? 'người cũ' : name) + ' nó vừa đăng: ‘may mà chia tay sớm \ud83d\ude4f’."' },
         ],
         en: [
           { sp: '', vi: 'Visiting hour. Only Ba Tu brings iced tea — sits a while, then gets up and leaves first.' },
@@ -146,11 +146,11 @@ export function create(ctx) {
       return {
         branch: 'love', name,
         vi: [
-          { sp: '', vi: 'Buổi thăm nuôi. ' + name + ' mang trà sữa tới, giơ cốc lên cho Minh nhìn qua tấm kính.' },
+          { sp: '', vi: 'Buổi thăm nuôi. ' + name + ' mang trà sữa tới, giơ cốc lên trước song sắt cho Minh nhìn.' },
           { sp: name, vi: '"Người ta không cho gửi vào, nên em uống hộ anh nhé. Ra tù em mua cho cốc khác."' },
         ],
         en: [
-          { sp: '', vi: 'Visiting hour. ' + name + ' comes with a bubble tea, pressing the cup to the glass gap.' },
+          { sp: '', vi: 'Visiting hour. ' + name + ' comes with a bubble tea, holding the cup up in front of the bars.' },
           { sp: name, vi: '"Drink up \u2014 less sugar. And next time you get out, remember to fill the tank, yeah."' },
         ],
       };

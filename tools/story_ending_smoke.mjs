@@ -264,7 +264,7 @@ function runBranch(opts) {
   has(visit[0], 'Vy', 'saved: name present');
   has(visit[0], 'hóa đơn', 'saved: invoice');
   has(visit[0], 'hộp cơm', 'saved: rice box');
-  has(visit[1], 'tiền em mua hộp cơm', 'saved: rice box beat');
+  has(visit[1], 'Hóa đơn hộp cơm đấy', 'saved: rice box beat');
   has(visit[1], 'Nhớ là phải ra đấy', 'saved: verbatim beat');
 }
 {
@@ -453,7 +453,7 @@ section('7. ve sinh chu (vi): khong CJK, khong duoi cam');
   has(court, '2 lần đua xe tốc độ', 'streetrace listed when > 0');
   has(court, '1 lần bị công an bắt', 'bust listed when > 0');
   has(court, '4 lần chở hàng quá tải', 'overload listed when > 0');
-  has(court, '6 lần chạy xe quá nồng độ cồn', 'drunk listed when > 0');
+  has(court, '6 lần uống say vẫn lái xe', 'drunk listed when > 0');
 }
 
 console.log('\nKET QUA: ' + pass + ' PASS / ' + fail + ' FAIL');

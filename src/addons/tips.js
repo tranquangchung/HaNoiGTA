@@ -26,7 +26,7 @@ const HINTS = [
     vi: 'Đứng gần xe thì nhấn E để lên — nhấn E nữa để xuống.',
     en: 'Stand near a vehicle and press E to ride — press E again to get off.' },
   { id: 'talk', at: 28, codes: ['KeyQ'],
-    vi: 'Nhấn Q để nói chuyện với người phát nhiệm vụ truyện.',
+    vi: 'Nhấn Q để nói chuyện với người giao nhiệm vụ.',
     en: 'Press Q to talk to a story mission giver.' },
   { id: 'map', at: 40, codes: ['KeyM'],
     vi: 'Nhấn M để mở bản đồ lớn.',

@@ -403,7 +403,7 @@ export function createHUD(ctx) {
     // shop panel (user 2026-12-09: "có tiền thì mua được gì")
     el.shop = h('div', null, R); el.shop.id = 'sh-shop';
     el.shop.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:none;background:rgba(12,14,20,.95);border:1px solid #d4a537;border-radius:12px;padding:14px 16px;min-width:320px;max-width:92vw;z-index:50;color:#eee;font:500 13px system-ui;box-shadow:0 8px 40px #000';
-    const shT = h('div', null, el.shop, 'TIỆM HÀNG — STREET SHOP');
+    const shT = h('div', null, el.shop, 'CỬA HÀNG — STREET SHOP');
     shT.style.cssText = 'font-weight:900;color:#ffd24a;font-size:15px;margin-bottom:8px;letter-spacing:1px';
     el.shopList = h('div', null, el.shop);
     const shH = h('div', null, el.shop, 'Nhấn [T] hoặc [ESC] để đóng');
