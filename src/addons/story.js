@@ -8,6 +8,7 @@
 // Phím tương tác: Q (phím trống — xem audit phím trong redlight.js, 2026-12-09).
 // Enter/Space/Esc/chữ số chỉ bị "nuốt" khi UI cốt truyện (intro/hộp thoại/thẻ chương) đang mở.
 import { CHAPTERS, INTRO, SPOTS, TYPES } from './story_data.js';
+import { PAY_LINES } from './story_pay.js';
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { getLib } from '../world/35_chars.js';
 
@@ -2049,7 +2050,7 @@ export function create(ctx) {
     const pay = save.paid.indexOf(def.id) < 0 ? payOf(def) : 0;
     if (pay) {
       save.paid.push(def.id); persist(); addMoneyGuard(pay);
-      toast('Tiền công: +' + dong(pay), 'Paid: +' + dong(pay), '#ffd166');
+      toast('Nhận được +' + dong(pay), 'Received +' + dong(pay), '#ffd166');
     }
     if (firstWin) {
       save.done.push(def.id); persist();
@@ -2061,7 +2062,7 @@ export function create(ctx) {
       }
     }
     const finish = () => {
-      openTalk((pre || []).concat(success, pay ? [{ sp: '', vi: 'Tiền công: +' + dong(pay) + '. Đủ ăn một bữa và đổ ít xăng.' }] : [], [{ sp: '', vi: joke }]), {
+      openTalk((pre || []).concat(success, pay ? [{ sp: '', vi: (PAY_LINES[def.id] || 'Tiền công: {P}.').replace('{P}', dong(pay)) }] : [], [{ sp: '', vi: joke }]), {
         closable: false,
         // hết thoại thắng: về idle rồi xét kết (đủ 10 chương) / thẻ chương mới
         after: () => { phase = 'idle'; maybeEnding(); maybeCard(); },

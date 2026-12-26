@@ -445,9 +445,11 @@ export function createMissionMenu(ctx) {
     const desc = (m && m.desc) || '';
     const st = storyOf(m && m.id);
     const intro = (st && st.introVi) || '';
-    if (!desc && !intro) return '';
+    const again = m && m.status === 'done';
+    if (!desc && !intro && !again) return '';
     return '<div class="mm-desc">' + esc(desc)
-      + (intro ? '<span class="story">' + esc(intro) + '</span>' : '') + '</div>';
+      + (intro ? '<span class="story">' + esc(intro) + '</span>' : '')
+      + (again ? '<span class="tip">Enter: làm lại, vẫn được trả đủ ' + fmtVND(m.reward) + '</span>' : '') + '</div>';
   }
 
   function footerHtml() {
@@ -565,7 +567,6 @@ export function createMissionMenu(ctx) {
     if (!mm) return;
     const st = mm.status;
     if (st === 'locked') { toastIt('Nhiệm vụ chưa mở khóa', 'Locked', 0xef5350); return; }
-    if (st === 'done') { toastIt('Đã hoàn thành', 'Done', 0x66bb6a); return; }
     let ok = false;
     try { ok = !!m.select(id); } catch (e) { ok = false; }
     if (ok) close();

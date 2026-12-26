@@ -428,6 +428,12 @@ export function create(ctx) {
       if (ctx.hud) ctx.hud.toast('Tiệm chỉ nhận độ xe máy và ô tô', 'This garage only does scooters, bikes and cars', '#ff9a3c');
       return false;
     }
+    // code16: mods only ever attach to the player's own vehicle — a borrowed
+    // roadside scooter is turned away at the door
+    if (v._borrowed) {
+      if (ctx.hud) ctx.hud.toast('Xe mượn không độ ở đây — mang xe của mình tới nhé', 'Borrowed bikes are not tuned here — bring your own scooter', '#ff9a3c');
+      return false;
+    }
     const committed = clone(gs(v).look);
     cur = { v, committed, draft: clone(committed), wasPaused: ctx.state.paused };
     v.state.vx = v.state.vz = 0; v.state.speed = 0;

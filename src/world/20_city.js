@@ -2603,9 +2603,9 @@ export function buildCity(THREE, opts = {}) {
       const s = clamp(t, 0, 1);
       return 9 * s * s * (3 - 2 * s);
     }
-    // Thê Húc bridge: bowed deck (105,-18)->(6,-26), corridor ±1.7 m
+    // Thê Húc bridge: bowed deck (105,-18)->(6,-26), as wide as the drawn deck (±2.4 m)
     if (x > 3 && x < 108 && z > -34 && z < -15) {
-      let best = 2.89, bt = -1;                        // 1.7²
+      let best = 5.76, bt = -1;                        // 2.4²
       for (let i = 0; i < 16; i++) {
         const a = hucBridgePts[i], b = hucBridgePts[i + 1];
         const dx = b[0] - a[0], dz = b[1] - a[1];
@@ -2618,11 +2618,12 @@ export function buildCity(THREE, opts = {}) {
       }
       if (bt >= 0) return 0.9 + 2.6 * Math.sin(Math.PI * bt);
     }
-    // Thê Húc causeway: (105,-18) -> (252,-20), deck 0.9 -> 0.06, ±1.6 m
-    if (x > 103 && x < 254 && z > -23 && z < -15) {
+    // Thê Húc causeway: (105,-18) -> (252,-20), deck 0.9 -> 0.06, ±3.2 m
+    // (was 1.6 under a 6 m wide slab: half a step off centre and you sank through it)
+    if (x > 103 && x < 254 && z > -23.4 && z < -14.6) {
       const t = clamp((x - 105) / 147, 0, 1);
       const cz = -18 - 2 * t;
-      if (Math.abs(z - cz) <= 1.6) {
+      if (Math.abs(z - cz) <= 3.2) {
         const m = t * t * (3 - 2 * t) * 0.2 + t * 0.8;   // same mix as cys
         return 0.9 - 0.84 * m;
       }
