@@ -51,7 +51,9 @@ GD = """window.GD=(()=>{try{
     // traffic cars are light records (no physics); the physical _live bodies are
     // mission/race/phone-ride vehicles — a visible one next to us is not a wall
     // (GH.traffic.list does not exist — the old check here was dead code)
-    for(const t of (GH.vehicles.liveVehicles?GH.vehicles.liveVehicles():[]))
+    // q49: GH.vehicles does not exist on ctx — the unguarded property read
+    // threw TypeError on every bump classify() call and killed the run
+    for(const t of ((GH.vehicles&&GH.vehicles.liveVehicles)?GH.vehicles.liveVehicles():[]))
       if(t.state!==v&&Math.hypot(t.state.x-x,t.state.z-z)<3.5)return{k:'traffic'};
     if(W.waterAt(x,z,v.y))return{k:'water'};
     // nails addon: rolling over a nail patch caps speed at FLAT_V=6 in one
@@ -220,6 +222,9 @@ async def run(g):
     r = await g.js("GD.go(%s,58000)" % json.dumps(runs[lo:hi]))
     if str(r).startswith('LOI'):
         print(r); print('== ghostdrive: FAIL'); return
+    if not isinstance(r, str) or not r.startswith('{'):
+        # q49: print the raw result (JSERR desc / None) instead of crashing json.loads
+        print('LOI GO r=%r' % (r,)); print('== ghostdrive: FAIL'); return
     d = json.loads(r)
     nbad = 0
     for e in d['evs']:
