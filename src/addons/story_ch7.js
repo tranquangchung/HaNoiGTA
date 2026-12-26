@@ -1206,7 +1206,7 @@ export const CHAPTER = {
       hosoVi: 'Lẩn được anh Phong từ Hồ Tây về tận Phố Cổ',
       hosoEn: 'That night Minh slipped past anh Phong\'s patrols from West Lake all the way to the Old Quarter — bike unscratched, name in no notebook.',
       intro: [
-        { sp: 'Tùng', vi: 'Minh, giải hoãn rồi, vì anh Phong đăng ký làm trọng tài. Mà tối nay anh ấy đi tuần suốt đường về Phố Cổ. Mà xe mày thì sáng như cây thông Noel.' },
+        { sp: 'Tùng', vi: 'Minh, giải hoãn rồi, vì anh Phong đăng ký làm trọng tài. Tối nay anh ấy đi tuần suốt đường về Phố Cổ. Mà xe mày thì sáng như cây thông Noel.' },
         { sp: 'Minh', vi: 'Thế thì tao tắt đèn, đi khẽ, luồn ngõ mà về.' },
         { sp: 'Tùng', vi: 'Đúng rồi. Anh ấy chỉ nhìn thấy phía trước mặt thôi, có tường che là không thấy. Lỡ bị thấy thì tắt đèn hoặc rẽ vào ngõ ngay.' },
         { sp: 'Tùng', vi: 'Với lại đừng chạy quá 54 cây một giờ, pô kêu to là đứng quay lưng anh ấy cũng biết.' },
