@@ -168,6 +168,7 @@ function makeK(env) {
     beacons: [],
     setBeacon: (list) => { K.beacons = list; },
     props: [],
+    kerb: (p) => ({ ...p }),   // no streets in this stub: the spot is already off the road
     addProp: (obj, x, z) => { K.props.push({ obj, x, z }); return obj; },
     dropProp: () => {},
     makeNpc: (color, bag) => ({ npc: true, color, bag }),

@@ -16,16 +16,13 @@ const SAVE_KEY = 'hanoi36_life';
 const HUNGER_RATE = 1 / 6, HUNGER_MIN = 20, FULL_FOR = 60;   // fed a second lost to hunger (100→20 ≈ 8 min), its floor, seconds a meal holds
 // fed sets the stamina CEILING (state.stMax): 25 at the hungry floor, 100 when full
 const ST_CEIL_MIN = 25;
-// reminder toasts as the ceiling drops (lowest first, so a sudden drop says only the worst line)
-const CEIL_SAY = [
-  [60, 'Bụng réo rồi, ăn gì đi mới chạy nhanh được!', 'Your belly is growling — eat something to keep running fast!'],
-  [40, 'Đói hết cả chân rồi! Cho Minh xin một tô phở đi mà chạy tiếp!', 'So hungry the legs gave out! Grab Minh a bowl of pho to keep going!'],
-];
-// lowest first, so a sudden drop says only the worst line
+// Hunger toasts: ONE line per milestone, merged health + stamina reminders —
+// before, fed 70/40/20 (HUNGER_SAY) and stMax 60/40 (CEIL_SAY) fired back to
+// back and the player saw 4 lines saying the same thing. Lowest first, so a
+// sudden drop says only the worst line.
 const HUNGER_SAY = [
-  [20, 'Minh đói lả rồi! Máu không hồi được nữa, tìm quán ăn gì đi!', 'Starving! Eat something, health will not recover'],
-  [40, 'Minh đói hoa mắt, nhìn cái mũ bảo hiểm cũng ra cái bánh bao. Ăn gì đi!', 'Very hungry. Find some food'],
-  [70, 'Bụng Minh kêu to hơn cả còi xe. Tìm quán ăn gì đi!', 'Getting hungry. Find some food'],
+  [20, 'Đói lả rồi! Máu không hồi nữa, chạy cũng không nổi. Ăn gì đi!', 'Starving! Health stops regenerating and you cannot sprint. Eat something!'],
+  [70, 'Bụng Minh kêu to hơn cả còi xe. Kiếm gì ăn đi!', 'Minh\'s belly is growling louder than a car horn. Go find something to eat!'],
 ];
 const TAU = Math.PI * 2;
 const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
@@ -511,7 +508,7 @@ export function create(ctx) {
   let lastHp = null, swayT = 0, breathCd = 0, wasDead = false;
   // Hunger: st.fed is how much health the belly can hold up. It sinks with time, health
   // sinks with it, food lifts it. It weakens but never kills (stops at HUNGER_MIN).
-  let fullT = 0, hungerSaid = 100, ceilSaid = 100, fedInit = false;
+  let fullT = 0, hungerSaid = 100, fedInit = false;
   // hunger holds still while a dialog / menu is open (pause already freezes step())
   function menusOpen() {
     if (ctx.state.paused) return true;
@@ -540,10 +537,6 @@ export function create(ctx) {
     if (st.fed > hungerSaid + 5) hungerSaid = 100;
     for (const [lv, vi, en] of HUNGER_SAY) {
       if (st.fed <= lv && hungerSaid > lv) { hungerSaid = lv; toast(vi, en, '#ffb35c'); break; }
-    }
-    if (st.stMax > 65) ceilSaid = 100;
-    for (const [lv, vi, en] of CEIL_SAY) {
-      if (st.stMax <= lv && ceilSaid > lv) { ceilSaid = lv; toast(vi, en, '#ffcf5c'); break; }
     }
   }
   function applyBuffs(h) {

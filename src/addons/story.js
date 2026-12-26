@@ -123,7 +123,9 @@ export function create(ctx) {
       try {
         const r = sf(city, LAYOUT);
         if (r && typeof r.x === 'number' && typeof r.z === 'number') {
-          p = { x: r.x, z: r.z, name: r.name || String(spot) };
+          // code34 VIEC #1: noSnap cho điểm cố ý đặt ngoài lòng đường (vỉa hè) —
+          // nếu không, snap về nút đường gần nhất sẽ kéo sạp sổ ch5m23 ra giữa đường.
+          p = { x: r.x, z: r.z, name: r.name || String(spot), noSnap: !!r.noSnap };
         }
       } catch (e) { /* SPOTS lỗi → rơi xuống tên built-in / tâm phố cổ */ }
     }
@@ -143,7 +145,7 @@ export function create(ctx) {
     }
     // snap về nút đường gần nhất nếu có đồ thị đường (cả hai map đều có)
     const R = city.roads;
-    if (R && R.nodes && R.nodes.length && typeof R.nearest === 'function') {
+    if (R && R.nodes && R.nodes.length && typeof R.nearest === 'function' && !p.noSnap) {
       try {
         const nr = R.nearest(p.x, p.z);
         const n = nr && (typeof nr.node === 'number' ? R.nodes[nr.node] : nr.node);
@@ -1731,6 +1733,7 @@ export function create(ctx) {
     dead: pDead,
     toast,
     resolveSpot, snapPoint, dryPoint, roadDist,
+    kerb, // neo lên vỉa hè cho chương tự đặt prop/điểm đứng (không để giữa lòng đường)
     addProp, dropProp,
     makeNpc, makeParkedScooter, makePoliceCar,
     biker: (o) => { try { return getLib() ? buildBiker(THREE, o) : null; } catch (e) { return null; } },

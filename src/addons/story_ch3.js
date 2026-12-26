@@ -468,11 +468,12 @@ export const TYPES = {
       // tay; đồng hồ 08:00 + thanh hoảng loạn chỉ chạy sau khi anh ấy thực sự NGỒI
       // SAU trên yên. Không có rig (headless) thì giữ hành vi cũ: khách chỉ là text.
       st.dropping = false;
-      st.pick = { x: spot.x, z: spot.z };
+      const bs = K.kerb(spot);   // khách đứng vỉa hè, không giữa lòng đường
+      st.pick = { x: bs.x, z: bs.z };
       st.phase = 'pickup';
-      st.h = K.pax({ x: spot.x, z: spot.z, tpl: 4, palette: { shirt: 0x35507e }, name: 'khách' });
+      st.h = K.pax({ x: bs.x, z: bs.z, tpl: 4, palette: { shirt: 0x35507e }, name: 'khách' });
       if (st.h) {
-        K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 18, label: 'Đón khách' }]);
+        K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 18, label: 'Đón khách' }]);
       } else {
         st.phase = 'ride';
         K.setBeacon([{ x: dest.x, z: dest.z, color: K.KIT.uiGold, h: 26 }]);
@@ -989,9 +990,10 @@ export const TYPES = {
       st.mt = 0; st.wasOn = true; st.remindAt = -99;
       // LOI #56 / GOPY mục C: cô ấy đứng ở điểm hẹn vẫy tay; vòng hồ + thanh tình
       // cảm chỉ chạy sau khi thực sự lên xe sau. Không rig (headless) → hành vi cũ.
-      st.pick = { x: spot.x, z: spot.z };
+      const bs = K.kerb(spot);   // điểm đón trên vỉa hè, không giữa lòng đường
+      st.pick = { x: bs.x, z: bs.z };
       st.phase = 'pickup';
-      st.h = K.pax({ x: spot.x, z: spot.z, tpl: 7, palette: { shirt: 0xf2a6c8 }, name: 'cô ấy' });
+      st.h = K.pax({ x: bs.x, z: bs.z, tpl: 7, palette: { shirt: 0xf2a6c8 }, name: 'cô ấy' });
       // xe kem dọc đường — phải dừng hẳn cạnh xe mới mua được (buyIce)
       for (const k of st.kemAt) {
         const w = wps[k];
@@ -999,7 +1001,7 @@ export const TYPES = {
         const ox = w.x - lk.x, oz = w.z - lk.z, ol = Math.hypot(ox, oz) || 1;
         K.addProp(makeIceCart(K), w.x + (ox / ol) * 7, w.z + (oz / ol) * 7);
       }
-      if (st.h) K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 14, label: 'Đón khách' }]);
+      if (st.h) K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 14, label: 'Đón khách' }]);
       else { st.phase = 'ride'; dateBeacon(st, K); }
       // SUA mục 6: gọi tên người thương đã chọn ở 14 (fallback "Cô ấy")
       K.toast(loveName(K) + ': "Em đứng đây này! Anh dừng sát vào, em lên."', 'Her: "Over here! Stop close, I will hop on."', '#ffd166');

@@ -272,7 +272,8 @@ function initLive(st, def, spot, K) {
   st.mine = []; st.views = P.vStart; st.liveT = 0; st.asking = false;
   st.cT = 3; st.orderDone = false; st.commentIdx = 0; st.hintT = 0;
   st.optsNow = null; st.poolNow = null;
-  const p0 = K.dryPoint(spot.x + 4, spot.z + 3);
+  const bs = K.kerb(spot);   // góc live + beacon: vỉa hè, không giữa lòng đường
+  const p0 = K.kerb(K.dryPoint(bs.x + 4, bs.z + 3));
   const gy = groundAt(K, p0.x, p0.z);
   // giá treo áo + bàn display + điện thoại kê giá đỡ + đèn ring
   const set = new K.THREE.Group();
@@ -302,7 +303,7 @@ function initLive(st, def, spot, K) {
     K.ctx.scene.add(g);
     st.mine.push(g);
   }
-  K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 18 }]);
+  K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 18 }]);
 }
 function livePicked(st, def, K, c) {
   if (!st.asking) return;
@@ -811,7 +812,8 @@ function initTeam(st, def, spot, K) {
   const P = def.params;
   st.mine = []; st.round = 1; st.kills = 0; st.finished = false;
   st.phase = 'lead'; st.roundT = 0; st.lead = nextLead(P); st.hintT = 0; st.mom = null;
-  const p0 = K.dryPoint(spot.x, spot.z);
+  const bs = K.kerb(spot);   // quán net + beacon: vỉa hè, không giữa lòng đường
+  const p0 = K.kerb(K.dryPoint(bs.x, bs.z));
   st.base = { x: p0.x, z: p0.z };
   const gy = groundAt(K, p0.x, p0.z);
   // bàn chiến của đế vương + Minh: màn của nhóc sáng nhất (như mọi đế vương)
@@ -841,7 +843,7 @@ function initTeam(st, def, spot, K) {
   // quầy net + cửa
   st.mine.push(blk(K, 0x4a2f1d, 6, 1.1, 1.2, p0.x, 0.55, p0.z + 9));
   for (const o of st.mine) K.ctx.scene.add(o);
-  K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 18 }]);
+  K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 18 }]);
 }
 function tickTeam(h, st, def, K) {
   const P = def.params;

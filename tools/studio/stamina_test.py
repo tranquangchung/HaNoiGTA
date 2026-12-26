@@ -112,23 +112,34 @@ async def run(g):
     ck('t12 trà đá: +4 máu, +35 thể lực ngay, trần nâng ít hơn bữa phở',
        r == 'ok' and abs(stB['hp'] - 44) < 0.6 and stB['st'] > 40 and dDrink < dMeal / 4, (stA, stB, dDrink, dMeal))
 
-    # ---- 8. toast mốc trần (reset về no trước để mốc chắc chắn re-arm) ----
+    # ---- 8. toast đói GỘP (code34 VIEC #3: mỗi mốc MỘT dòng; fed 70 + fed 20,
+    #        bỏ CEIL_SAY trùng ý) — reset về no trước để mốc chắc chắn re-arm ----
     await T("(()=>{__T.setFed(100);__T.steps(6);return 1})()")
     await T("__T.toasts()")
-    await T("(()=>{__T.setFed(57);__T.steps(4);return 1})()")
+    await T("(()=>{__T.setFed(69);__T.steps(4);return 1})()")
     tt = await T("__T.toasts()")
-    ck('t13 trần hụt 60: toast "Bụng réo rồi, ăn gì đi mới chạy nhanh được!"',
-       any('Bụng réo rồi' in t for t in tt), tt)
+    ck('t13 mốc 70: đúng MỘT dòng "Bụng Minh kêu to hơn cả còi xe. Kiếm gì ăn đi!"',
+       sum('Bụng Minh kêu' in t for t in tt) == 1 and any('Kiếm gì ăn đi' in t for t in tt), tt)
     stX = await T("__T.stat()")
-    await T("(()=>{__T.setFed(35);__T.steps(4);return 1})()")
+    # moc 20 bao khi fed <= 20 (life.js:537) — set 21 khong vuot moc
+    await T("(()=>{__T.setFed(20);__T.steps(4);return 1})()")
     tt = await T("__T.toasts()")
-    ck('t14 trần hụt 40: toast thứ hai ("Đói hết cả chân rồi")',
-       any('Đói hết cả chân' in t for t in tt), (tt, stX, await T("__T.stat()")))
+    ck('t14 mốc 20: dòng "Đói lả rồi! Máu không hồi nữa, chạy cũng không nổi. Ăn gì đi!"',
+       any('Đói lả rồi' in t and 'Máu không hồi nữa' in t for t in tt), (tt, stX, await T("__T.stat()")))
     await T("(()=>{__T.setFed(100);__T.steps(6)})()")
     await T("__T.toasts()")
-    await T("(()=>{__T.setFed(57);__T.steps(4);return 1})()")
+    await T("(()=>{__T.setFed(69);__T.steps(4);return 1})()")
     tt = await T("__T.toasts()")
-    ck('t15 ăn lại cho no -> mốc báo lại từ đầu', any('Bụng réo rồi' in t for t in tt), tt)
+    ck('t15 ăn lại cho no -> mốc báo lại từ đầu', any('Bụng Minh kêu' in t for t in tt), tt)
+    # ---- 8b. code34 VIEC #2: số và thanh thể lực phải khớp khi đói ----
+    # DOM HUD chi cap nhat khi goi GH.hud.update(...) (như bust58/debt_test) —
+    # vong rAF bi fmode chan nen __frame khong cham khi nay
+    hud = await T("""(()=>{const s=GH.player.state;__T.setFed(20);s.stamina=100;__T.steps(2);
+      GH.hud.update(GH.player.state,GH.missions,null);
+      const v=document.getElementById('sh-sval'),f=document.getElementById('sh-stfill');
+      return {val:v?v.textContent:null,w:f?f.style.width:null,stMax:+s.stMax.toFixed(1),st:+s.stamina.toFixed(1)}})()""")
+    ck('t15b đói (trần 25, stamina thô 100): số = thanh = 25%, không còn 100',
+       hud['val'] == '25' and hud['w'] == '25%', hud)
 
     # ---- 9. pause / cửa hàng / điện thoại: đói đứng yên ----
     f0 = (await T("(()=>{__T.setFed(90);return __T.stat().fed})()"))

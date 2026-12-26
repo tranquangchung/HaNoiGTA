@@ -234,6 +234,13 @@ export function create(ctx) {
   const PARTS = [
     // [material, sx, sy, sz, x, y, z]
     [mSlab, 11, 0.08, 14, 0, 0.04, 0],                    // forecourt slab
+    // code34 VIEC #4: asphalt apron from the road edge (local x −7.5) onto the
+    // slab — before, ~2 m of bare grass sat between road and forecourt and the
+    // station looked like it stood in a field. Top at 0.06 < slab top 0.08, so
+    // the overlap never z-fights; kerb strips edge the entrance.
+    [mSlab, 4.1, 0.06, 5.0, -6.55, 0.03, 0],              // apron (1.1 m onto the road)
+    [mWhite, 4.3, 0.2, 0.2, -6.55, 0.1, -2.6],            // kerb, left of entrance
+    [mWhite, 4.3, 0.2, 0.2, -6.55, 0.1, 2.6],             // kerb, right of entrance
     [mWhite, 10, 0.5, 13, 0, 5.0, 0],                     // canopy roof
     [mBlue, 10.1, 0.35, 13.1, 0, 4.75, 0],                // canopy band (blue)
     [mLight, 8.5, 0.04, 11.5, 0, 4.55, 0],                // underside light panel

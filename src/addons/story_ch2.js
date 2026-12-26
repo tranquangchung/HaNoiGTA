@@ -694,10 +694,11 @@ export const TYPES = {
       st.asking = false;
       st.cuSeated = false; // để cụ ngồi lượt đầu → sai tiếp mất 2 ghế
       st.chairObjs = [];
+      const bs = K.kerb(spot);   //ghế nhựa + beacon: vỉa hè, không giữa lòng đường
       for (const o of [[2.5, 2.5], [4.5, 2.5], [2.5, 4.5], [4.5, 4.5]]) {
-        st.chairObjs.push(addChair(K, spot.x + o[0], spot.z + o[1]));
+        st.chairObjs.push(addChair(K, bs.x + o[0], bs.z + o[1]));
       }
-      K.setBeacon([{ x: spot.x + 3.5, z: spot.z + 3.5, color: K.KIT.uiGold, h: 10 }]);
+      K.setBeacon([{ x: bs.x + 3.5, z: bs.z + 3.5, color: K.KIT.uiGold, h: 10 }]);
     },
     tick(h, st, def, K) {
       if (K.dead() || st.asking || st.turn >= def.askers.length) return;

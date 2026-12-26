@@ -749,8 +749,9 @@ export const TYPES = {
       t.at = {};
       t.lanMad = false;
       const taken = [];
+      const bs = K.kerb(spot);   // điểm gom đội: vỉa hè, thành viên không đứng giữa lòng đường
       t.members = P.members.map((m) => {
-        const p = spreadPoint(spot.x + m.dx, spot.z + m.dz, P.sep, taken, K);
+        const p = spreadPoint(bs.x + m.dx, bs.z + m.dz, P.sep, taken, K);
         taken.push(p);
         K.addProp(K.makeNpc(m.color, null, m.name || m.sp), p.x, p.z);
         return {
@@ -822,8 +823,9 @@ export const TYPES = {
       // LOI #56: beacon đón vàng ở điểm tập kết; đủ cặp mới về chốt 1 (crewGate)
       t.crewIn = false;
       t.crewNag = null;
-      if (spawnCrew(t, spot, K)) {
-        K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 16, label: 'Đón Béo & Còi' }]);
+      const bs = K.kerb(spot);   // điểm đón crew: vỉa hè (chốt cua-rơ giữa đường là cố ý, giữ nguyên)
+      if (spawnCrew(t, bs, K)) {
+        K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 16, label: 'Đón Béo & Còi' }]);
         K.toast('Béo với Còi đang đợi, dừng xe sát lại cho hai đứa trèo lên.',
           'Beo and Coy wait at the pickup — stop close so they climb on behind you.', '#ffd166');
       } else {
@@ -941,8 +943,9 @@ export const TYPES = {
       // về mốc 1 (crewGate). Headless => beacon mốc 1 như cũ.
       t.crewIn = false;
       t.crewNag = null;
-      if (spawnCrew(t, spot, K)) {
-        K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 16, label: 'Đón Béo & Còi' }]);
+      const bs = K.kerb(spot);   // điểm đón crew: vỉa hè (mốc giao hàng giữa đường/cầu là cố ý, giữ nguyên)
+      if (spawnCrew(t, bs, K)) {
+        K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 16, label: 'Đón Béo & Còi' }]);
         K.toast('Béo với Còi đang ôm hàng đợi, dừng xe sát lại cho hai đứa trèo lên.',
           'Beo and Coy wait to ride with the cargo — stop close so they climb on first.', '#ffd166');
       } else {
@@ -1008,20 +1011,21 @@ export const TYPES = {
       t.hold = 0;
       t.ly = 0;
       t.wasOn = null; // lần tick đầu ép đồng bộ màu beacon theo nhịp
-      t.tx = spot.x;
-      t.tz = spot.z;
+      const bs = K.kerb(spot);   // bàn nhậu + crew: vỉa hè, không giữa lòng đường
+      t.tx = bs.x;
+      t.tz = bs.z;
       // Bàn bia: geometry chung (SH) => track st.mine, KHÔNG K.addProp. Hội
       // nhóm: NPC geometry mới mỗi lần => K.addProp cho khung dọn (cleanupMission).
-      const gy = groundAt(K, spot.x, spot.z);
-      placeMine(t, K, cylM(K, 0x8a5a2b, 1.5, 0.85, spot.x, gy + 0.43, spot.z));
+      const gy = groundAt(K, bs.x, bs.z);
+      placeMine(t, K, cylM(K, 0x8a5a2b, 1.5, 0.85, bs.x, gy + 0.43, bs.z));
       const crew = [
         { color: 0x4dd0e1, dx: 6, dz: 4, who: 'Còi' },
         { color: 0x7a4adf, dx: -6, dz: 3, who: 'Tùng' },
         { color: 0xe75480, dx: -2, dz: -6, who: 'Lan' },
       ];
-      const at = crew.map((m) => K.addProp(K.makeNpc(m.color, null, m.who), spot.x + m.dx, spot.z + m.dz));
+      const at = crew.map((m) => K.addProp(K.makeNpc(m.color, null, m.who), bs.x + m.dx, bs.z + m.dz));
       t.coi = at[0];
-      K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 14 }]);
+      K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 14 }]);
       K.toast('Ăn mừng Tạ Hiện — đứng sát bàn, cột sáng chuyển XANH thì đứng im để cạn cốc. Nhúc nhích là tràn cốc, bỏ đi là uống lại từ đầu. Đủ 4 cốc là xong.',
         'Ta Hien celebration — stand around the table and watch the beacon: it glows GREEN when you should drink; off-beat spills the glass, stepping away restarts it. Four glasses to finish.', '#ffd166');
     },
