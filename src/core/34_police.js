@@ -178,6 +178,11 @@ export function createPolice(THREE, city, opts) {
     if (o && o.ped) { police.pedT = t; violPed++; }   // LOI #48: a real ped ram unlocks the chase gate
   };
 
+  // train-street corridor: police must never spawn, ride or route through it
+  // (cars/trucks alike are barred from the tracks — VIEC code39 item 2)
+  const ts = LAYOUT.trainSt;
+  const inCorr = (x, z) => Math.abs(x - ts.x) < 10 && z > ts.z1 - 10 && z < ts.z0 + 10;
+
   // pick a road node 45..90 m from the player to spawn a chaser
   function roadSpawnPoint(px, pz) {
     const roads = city && city.roads;
@@ -186,13 +191,16 @@ export function createPolice(THREE, city, opts) {
       for (const n of roads.nodes) {
         const d = Math.hypot(n.x - px, n.z - pz);
         if (d < 40 || d > 95) continue;
+        if (inCorr(n.x, n.z)) continue;               // no spawn inside the street
         const score = -Math.abs(d - 65);
         if (score > bestScore) { bestScore = score; best = n; }
       }
       if (best) return { x: best.x, z: best.z };
     }
     const a = (px * 0.37 + pz * 0.71 + t) % (Math.PI * 2);
-    return { x: px + Math.sin(a) * 55, z: pz + Math.cos(a) * 55 };
+    const fx = px + Math.sin(a) * 55, fz = pz + Math.cos(a) * 55;
+    if (inCorr(fx, fz)) return { x: ts.x + (fx >= ts.x ? 16 : -16), z: ts.z0 - 8 };
+    return { x: fx, z: fz };
   }
 
   function chaserThink(c, dt, px, pz, pvx, pvz) {
@@ -213,11 +221,13 @@ export function createPolice(THREE, city, opts) {
           else continue;
           const nd = roads.nodes[other];
           if (!nd) continue;
+          if (inCorr(nd.x, nd.z)) continue;           // waypoint never on the rails
           const d = Math.hypot(nd.x - gx, nd.z - gz) +
                     Math.hypot(nd.x - c.x, nd.z - c.z) * 0.12;
           if (d < bestD) { bestD = d; best = nd; }
         }
         if (best) { gx = best.x; gz = best.z; }
+        else if (inCorr(tx, tz)) { gx = c.x; gz = c.z; }  // player hid in the street: hold position
       }
     }
     const want = Math.atan2(gx - c.x, gz - c.z);

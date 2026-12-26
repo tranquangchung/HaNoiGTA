@@ -502,6 +502,10 @@ export function createMissions(ctx) {
         for (let i = 0; i < n; i++) {
           const ang = rng() * Math.PI * 2;
           const sp = snapToRoad(px() + Math.cos(ang) * 60, pz() + Math.sin(ang) * 60);
+          // chasers never spawn on the train street (rails are off limits)
+          if (Math.abs(sp.x - trainSt.x) < 10 && sp.z > trainSt.z1 - 10 && sp.z < trainSt.z0 + 10) {
+            sp.x = trainSt.x + (sp.x >= trainSt.x ? 16 : -16); sp.z = trainSt.z0 - 8;
+          }
           ctx.police.spawnChaser(sp.x, sp.z);
         }
       }

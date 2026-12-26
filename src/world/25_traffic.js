@@ -89,11 +89,16 @@ export function buildTraffic(THREE, city, opts = {}) {
   // y-blind (2D), so deck traffic was invisible under the bridge yet froze the
   // player scooter against it (deterministic deadlock @ x~1027 z~-160, 2026-12-09).
   const rawEdges = roads.edges.filter((e) => e.y == null);
+  // rail flag: edges wholly inside the train-street corridor are OFF LIMITS to
+  // every AI vehicle (cars/buses/police must never enter; scooters must not run
+  // the rails). The player is unaffected — he rides by physics, not the graph.
+  const inCorr = (p) => Math.abs(p.x - LAYOUT.trainSt.x) < 10 && p.z > -990 && p.z < -690;
   const E = rawEdges.map((e) => {
     const A = nodes[e.a], B = nodes[e.b];
     const dx = B.x - A.x, dz = B.z - A.z;
     const len = Math.max(1e-3, Math.hypot(dx, dz));
-    return { a: e.a, b: e.b, kind: e.kind || 'street', w: e.w || 7, ax: A.x, az: A.z, ux: dx / len, uz: dz / len, len };
+    return { a: e.a, b: e.b, kind: e.kind || 'street', w: e.w || 7, ax: A.x, az: A.z, ux: dx / len, uz: dz / len, len,
+             rail: inCorr(A) && inCorr(B) };
   });
   const adj = nodes.map(() => []);
   for (let i = 0; i < E.length; i++) { adj[E[i].a].push(i); adj[E[i].b].push(i); }
@@ -371,9 +376,11 @@ export function buildTraffic(THREE, city, opts = {}) {
   for (const m of dynMeshes) group.add(m);
 
   // ---- vehicle spawn ----
+  // rail edges never host a spawn (one rng call kept: same stream shape)
+  const spawnE = E.map((e, i) => (e.rail ? -1 : i)).filter((i) => i >= 0);
   const allV = [];
   function spawn(kind) {
-    const ei = (rng() * E.length) | 0;
+    const ei = spawnE[(rng() * spawnE.length) | 0];
     const e = E[ei];
     const base = TUN.veh[kind].v * (0.45 + 0.45 * rng());
     const v = {
@@ -526,6 +533,9 @@ export function buildTraffic(THREE, city, opts = {}) {
   const lb = pois.longBien || LAYOUT.longBien;
   const tSt = pois.trainSt || LAYOUT.trainSt;
   const TRAIN_LEN = 39;
+  // shared detail materials for the train-street livery (dark trim + lamps)
+  const trainDarkMat = lam(0x232830);
+  const trainLampMat = new THREE.MeshBasicMaterial({ color: 0xffeec2 });
   const trainDefs = [
     { kind: 'longbien', x0: lb.x0, z0: lb.z, x1: lb.x1, z1: lb.z, y: 7, period: 50, dur: 16, off: 18 },
     { kind: 'trainst', x0: tSt.x, z0: tSt.z0, x1: tSt.x, z1: tSt.z1, y: 0.35, period: 35, dur: 11, off: 6 },
@@ -554,6 +564,37 @@ export function buildTraffic(THREE, city, opts = {}) {
     const sm = new THREE.Mesh(stripe, lam(KIT.trainStripe));
     bm.frustumCulled = false; sm.frustumCulled = false;
     g.add(bm, sm); g.visible = false;
+    // train street cab + carriage detail (the bridge train stays far away and
+    // high: no detail there). Two merged meshes = +2 draws while visible:
+    // dark glass/wheels/trim + warm headlamps.
+    if (d.kind === 'trainst') {
+      const det = mergeGeos([
+        new THREE.BoxGeometry(2.3, 0.85, 0.12).translate(0, 2.55, 11.0),    // windscreen
+        new THREE.BoxGeometry(1.3, 0.42, 0.1).translate(0, 1.45, 11.02),    // number board
+        new THREE.BoxGeometry(2.7, 0.5, 0.7).translate(0, 0.5, 11.2),       // cowcatcher
+        new THREE.BoxGeometry(0.06, 0.75, 2.6).translate(-1.46, 2.5, 7.4),  // cab side glass
+        new THREE.BoxGeometry(0.06, 0.75, 2.6).translate(1.46, 2.5, 7.4),
+        new THREE.BoxGeometry(0.22, 0.6, 1.0).translate(-1.28, 0.3, 2.0),   // cab wheels
+        new THREE.BoxGeometry(0.22, 0.6, 1.0).translate(1.28, 0.3, 2.0),
+        new THREE.BoxGeometry(0.22, 0.6, 1.0).translate(-1.28, 0.3, 9.0),
+        new THREE.BoxGeometry(0.22, 0.6, 1.0).translate(1.28, 0.3, 9.0),
+      ].concat([-2.2, -12.6, -23.0].flatMap((zc) => [
+        new THREE.BoxGeometry(0.06, 0.75, 7.6).translate(-1.36, 2.35, zc),  // carriage windows
+        new THREE.BoxGeometry(0.06, 0.75, 7.6).translate(1.36, 2.35, zc),
+        new THREE.BoxGeometry(0.22, 0.6, 1.0).translate(-1.28, 0.3, zc - 3.1),
+        new THREE.BoxGeometry(0.22, 0.6, 1.0).translate(1.28, 0.3, zc - 3.1),
+        new THREE.BoxGeometry(0.22, 0.6, 1.0).translate(-1.28, 0.3, zc + 3.1),
+        new THREE.BoxGeometry(0.22, 0.6, 1.0).translate(1.28, 0.3, zc + 3.1),
+      ])));
+      const hl = mergeGeos([
+        new THREE.BoxGeometry(0.34, 0.3, 0.12).translate(-0.95, 2.95, 11.04),
+        new THREE.BoxGeometry(0.34, 0.3, 0.12).translate(0.95, 2.95, 11.04),
+      ]);
+      const dm = new THREE.Mesh(det, trainDarkMat);
+      const hm = new THREE.Mesh(hl, trainLampMat);
+      dm.frustumCulled = false; hm.frustumCulled = false;
+      g.add(dm, hm);
+    }
     group.add(g);
     d.group = g;
   }
@@ -568,6 +609,18 @@ export function buildTraffic(THREE, city, opts = {}) {
       }
     }
     return { active: false, x: 0, z: 0, kind: null, ph: 0, eta: 0 };
+  }
+  // seconds until the next pass of `kind` (0 while one is on its span);
+  // used by the crowd to edge back from the rails before the train arrives
+  function trainNext(kind, t) {
+    const tt = (t === undefined || t === null) ? simT : t;
+    let best = 1e9;
+    for (const d of trainDefs) {
+      if (kind && d.kind !== kind) continue;
+      const ph = mod(tt + d.off, d.period);
+      best = Math.min(best, ph < d.dur ? 0 : d.period - ph);
+    }
+    return best;
   }
 
   // ---- vehicle motion along road-graph edges ----
@@ -623,7 +676,10 @@ export function buildTraffic(THREE, city, opts = {}) {
       let next = -1;
       if (list.length > 1) {
         const cand = [];
-        for (const ei of list) if (ei !== v.edge) cand.push(ei);
+        // rail edges are never entered: a vehicle that reaches the street mouth
+        // turns around instead of driving the tracks (cars must stay out; a car
+        // mid-rail could also only leave at tsA/tsB, so blocking entry is enough)
+        for (const ei of list) if (ei !== v.edge && !E[ei].rail) cand.push(ei);
         if (cand.length) next = cand[(rng() * cand.length) | 0];
       }
       if (next < 0) { v.dir = -v.dir; v.t = nodeIdx === e2.b ? 1 : 0; break; }
@@ -975,7 +1031,12 @@ export function buildTraffic(THREE, city, opts = {}) {
             }
           }
         }
-        if (d.prevPh > ph && audio && audio.bell) audio.bell();
+        if (d.prevPh > ph) {
+          // crossing gate: bell always, plus a whistle so the street hears the
+          // train street service arrive even when the player is off to the side
+          if (audio && audio.bell) audio.bell();
+          if (d.kind === 'trainst' && audio && audio.horn) audio.horn('bus');
+        }
       } else d.group.visible = false;
       d.prevPh = ph;
     }
@@ -1048,7 +1109,8 @@ export function buildTraffic(THREE, city, opts = {}) {
 
   return {
     offRails, scooters, cars, buses, cyclos,
-    group, update, lightsAt, lightLeft, lightPair, trainState,
+    group, update, lightsAt, lightLeft, lightPair, trainState, trainNext,
+    dbgE: E, dbgN: nodes,   // test hooks: inspect the road graph around the corridor
     // item 6: render-time matrix write with interpolation alpha. main.js
     // frame() calls this every rendered frame (including zero-step frames) so
     // instanced traffic slides between physics steps. update() keeps its own

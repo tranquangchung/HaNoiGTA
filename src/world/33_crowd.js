@@ -486,11 +486,18 @@ export function buildCrowd(THREE, city, opts = {}) {
     }
   }
   const cafes = pois.trainCafes || [];
+  const TSITS = [];                                   // cafe sitters: step back when a train comes
   for (let k = 0; k < 8 && cafes.length; k++) {
     const c = cafes[(rng() * cafes.length) | 0];
-    SITS.push({ x: c.x + (rng() - 0.5) * 2.4, z: c.z + (rng() - 0.5) * 2.0,
+    const side = c.x < 560 ? -1 : 1;
+    // sitters stay on their own side of the track envelope (|x-560| > 2.45 - r)
+    let sx = c.x + (rng() - 0.5) * 2.4;
+    sx = side < 0 ? Math.min(sx, 558.0) : Math.max(sx, 562.0);
+    const s = { x: sx, z: c.z + (rng() - 0.5) * 2.0,
       h: rng() * TAU, hat: rng() < 0.3 ? 1 : 0, sy: 0.355,
-      shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN) });
+      shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN) };
+    s.side = side; s.k = SITS.length;
+    SITS.push(s); TSITS.push(s);
   }
   N.sit = SITS.length;
   if (!CH) {
@@ -500,6 +507,9 @@ export function buildCrowd(THREE, city, opts = {}) {
   }
   const hatSits = SITS.filter((s) => s.hat);
   if (!CH) addInst('sitHat', sitHatGeo, hatSits.length, colArr(hatSits.length, () => 0xb59a62));
+  // hat instance index per cafe sitter (-1 = no hat): needed to move the hat
+  // along with its sitter when a train comes
+  for (const s of TSITS) s.hi = s.hat ? hatSits.indexOf(s) : -1;
   for (let k = 0; k < SITS.length; k++) {
     const s = SITS[k];
     if (CH) {
@@ -764,9 +774,10 @@ export function buildCrowd(THREE, city, opts = {}) {
   // time (never per frame); per-frame work is scalar math, no allocations.
   const REACT_R2 = 40 * 40;
   const RO = { x: 0, z: 0, h: 0 };                          // reactWalker output
-  const RSTAT = { dodge: 0, flinch: 0, flee: 0, watch: 0, shout: 0, blocked: 0 };
+  const RSTAT = { dodge: 0, flinch: 0, flee: 0, watch: 0, shout: 0, blocked: 0, train: 0 };
   const RF = { px: 0, pz: 0, vx: 0, vz: 0, spd: 0, riding: false, fight: false,
-    honk: false, hx: 0, hz: 0, hr2: 0, chase: false, chaseT: 0, lastAtk: 0, shouts: 0 };
+    honk: false, hx: 0, hz: 0, hr2: 0, chase: false, chaseT: 0, lastAtk: 0, shouts: 0,
+    train: false };
   let honkQ = false, honkQX = 0, honkQZ = 0, honkQR = 14;
   function honkAt(x, z, r) { honkQ = true; honkQX = x; honkQZ = z; honkQR = r || 14; }
   function blockedAt(x, z) {
@@ -792,6 +803,10 @@ export function buildCrowd(THREE, city, opts = {}) {
     RF.lastAtk = at;
     RF.honk = honkQ; RF.hx = honkQX; RF.hz = honkQZ; RF.hr2 = honkQR * honkQR; honkQ = false;
     RF.shouts = 0;
+    // train street: a service is on the span or less than 3 s out
+    RF.train = false;
+    const ttc = ctx && ctx.traffic;
+    if (ttc && ttc.trainNext && ttc.trainNext('trainst') < 3) RF.train = true;
     RF.chaseT -= dt;
     if (RF.chaseT <= 0) {                                       // 2 Hz is plenty
       RF.chaseT = 0.5; RF.chase = false;
@@ -819,6 +834,22 @@ export function buildCrowd(THREE, city, opts = {}) {
         if (dxp * fx + dzp * fz < 0) w.dir = -w.dir;            // run AWAY along the route
         w.rk = 3.6 / Math.max(0.6, w.speed);                    // ~3.6 m/s
       } else w.rk = 0;                                          // stand-ins cower
+      w.lt = 0; w.lft = 0;
+    }
+    // train street (z -690..-990): a service is coming — everyone by the rails
+    // edges back onto their own side and stands until it has gone. w.tr marks
+    // the state so the release branch can undo it exactly once.
+    if (RF.train && z < -690 && z > -990 && Math.abs(x - 560) < 6 && w.rs !== 3) {
+      if (!w.tr) {
+        w.tr = 1;
+        if (w.rs === 0 || w.rs === 4) { startState(w, 1, 30); w.rk = 0; RSTAT.train++; trig = true; }
+      }
+      w.rt = Math.min(w.rt, 28);                                 // never time out mid-service
+      const wx = (x < 560 ? -0.9 : 0.9);                         // world offset away from the rails
+      w.lt = wx * lx; w.lft = wx * fx;
+    } else if (w.tr) {
+      w.tr = 0;
+      if (w.rs === 1) { w.rs = 0; w.rk = 1; }
       w.lt = 0; w.lft = 0;
     }
     // dodge: a vehicle is about to plough through. LOI #33: threshold lowered
@@ -1055,7 +1086,8 @@ export function buildCrowd(THREE, city, opts = {}) {
         }
       }
       // NPC reactions (near the player only): offsets + heading override
-      if (!wDown && (w.rs !== 0 || w.lo !== 0 || w.lf !== 0 ||
+      if (!wDown && (w.rs !== 0 || w.lo !== 0 || w.lf !== 0 || w.tr ||
+          (RF.train && z < -690 && z > -990 && Math.abs(x - 560) < 6) ||
           (pst && (x - ppx) * (x - ppx) + (z - ppz) * (z - ppz) < REACT_R2))) {
         reactWalker(w, x, z, h, dt);
         x = RO.x; z = RO.z; h = RO.h;
@@ -1229,6 +1261,30 @@ export function buildCrowd(THREE, city, opts = {}) {
         g.rotation.x = -(w.fall || 0) * 1.45;
         w.tilted = (w.fall || 0) > 0;
       }
+    }
+    // cafe sitters edge back from the rails while a train is coming (train
+    // street); writes stop once everyone is back home so idle frames cost 8 compares
+    let sitMoved = false;
+    for (const s of TSITS) {
+      const ro = s.ro || 0;
+      if (!RF.train && ro === 0) continue;
+      const tgt = RF.train ? s.side * 0.55 : 0;
+      const nro = ro + (tgt - ro) * (1 - Math.exp(-6 * dt));
+      s.ro = Math.abs(tgt - nro) < 0.003 ? tgt : nro;
+      sitMoved = true;
+      if (CH) cr.set(s.e, s.x + s.ro, s.sy - SEAT_DROP, s.z, s.h, 0);
+      else {
+        setInst(W.sitT, s.k, s.x + s.ro, 0, s.z, s.h);
+        setInst(W.sitH, s.k, s.x + s.ro, 0, s.z, s.h);
+        setInst(W.sitL, s.k, s.x + s.ro, 0, s.z, s.h);
+        if (s.hi >= 0) setInst(W.sitHat, s.hi, s.x + s.ro, 0, s.z, s.h);
+      }
+    }
+    if (sitMoved && !CH) {
+      W.sitT.instanceMatrix.needsUpdate = true;
+      W.sitH.instanceMatrix.needsUpdate = true;
+      W.sitL.instanceMatrix.needsUpdate = true;
+      W.sitHat.instanceMatrix.needsUpdate = true;
     }
     const bcam = ctx && ctx.camera ? ctx.camera.position : pp;
     updateBubbles(dt, bcam);
