@@ -985,16 +985,20 @@ export function createHUD(ctx) {
       el.hpFill.style.background = hp < 30 ? hex(KIT.uiRed)
         : 'linear-gradient(90deg,' + hex(KIT.uiGreen) + ',' + hex(KIT.uiGold) + ')';
     }
-    // stamina bar (batch 2026-12-09): player.state.stamina 0..100, undefined = 100
-    const st = ps && typeof ps.stamina === 'number' ? clamp(ps.stamina, 0, 100) : 100;
+    // stamina bar (batch 2026-12-09): player.state.stamina 0..100, undefined = 100.
+    // hunger ceiling (life.js stMax) applies FIRST: the number and the fill both
+    // show the effective min(st, stMax) — before, the number read raw stamina
+    // (e.g. 100 in autopilot, which skips the ceiling drain) while the bar was
+    // cut at stMax (e.g. 25), so number and bar disagreed when hungry.
+    const stCeil = ps && typeof ps.stMax === 'number' ? clamp(ps.stMax, 0, 100) : 100;
+    const st = Math.min(ps && typeof ps.stamina === 'number' ? clamp(ps.stamina, 0, 100) : 100, stCeil);
     if (st !== curSt) {
       curSt = st;
       el.stFill.style.width = st + '%';
       el.stVal.textContent = String(Math.round(st));
       el.stFill.style.background = st < 25 ? '#8a93a5' : '#39d98a';
     }
-    // hunger ceiling (life.js stMax): dim the lost tail, tag the row "Đói" below 60
-    const stCeil = ps && typeof ps.stMax === 'number' ? clamp(ps.stMax, 0, 100) : 100;
+    // dim the lost tail past the ceiling, tag the row "Đói" below 60
     if (stCeil !== curStCeil) {
       curStCeil = stCeil;
       el.stLost.style.left = stCeil + '%';

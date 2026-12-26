@@ -310,7 +310,9 @@ export function create(ctx) {
         const [x, y] = w2m(st.x, st.z); g.beginPath(); g.arc(x, y, r * 0.6, 0, 7); g.fill();
       }
     }
-    // speed cameras: white camera on a red badge, with its name written out
+    // speed cameras: white camera on a red badge. code34 VIEC #5: on the big map
+    // the icon alone is enough — six "Camera phạt nguội" texts crowded every
+    // junction; the minimap keeps its short "Camera" tag (there is room there).
     const cr = big ? Math.max(9, S / 58) : Math.max(7, S / 26);
     for (const c of cams) {
       const [x, y] = w2m(c.x, c.z);
@@ -321,14 +323,9 @@ export function create(ctx) {
       g.fillRect(x - cr * 0.62, y - cr * 0.32, cr * 1.24, cr * 0.8);          // body
       g.fillRect(x - cr * 0.3, y - cr * 0.55, cr * 0.5, cr * 0.26);           // viewfinder
       g.fillStyle = '#e02020'; g.beginPath(); g.arc(x, y + cr * 0.08, cr * 0.26, 0, 7); g.fill();  // lens
+      if (big && g.keep) g.keep(x - cr, y - cr, x + cr, y + cr);   // keep labels off the icon
       g.textBaseline = 'middle';
-      if (big) {
-        g.textAlign = 'center'; g.fillStyle = '#ff8a80';
-        g.font = 'bold ' + Math.round(12 * S / 360 + 5) + 'px sans-serif';
-        g.needName = true;                                                     // the HUD placer keeps it clear of street names
-        g.fillText('Camera phạt nguội', x, y + cr + 11);
-        g.needName = false;
-      } else {
+      if (!big) {
         const fs = Math.max(11, Math.round(10 * S / 360 + 4));
         g.font = 'bold ' + fs + 'px sans-serif';
         const tw = g.measureText('Camera').width;

@@ -138,6 +138,7 @@ function makeWorld(opts = {}) {
       : (x, z) => ({ x, z, y: 0 }),
     dryPoint: (x, z) => ({ x, z }),
     roadDist: () => 99,
+    kerb: (p) => ({ ...p }),   // no streets in this stub: the spot is already off the road
     addProp: (obj, x, z) => { obj.position.set(x || 0, 0, z || 0); scene.add(obj); W.props.push(obj); return obj; },
     dropProp: (obj) => { const i = W.props.indexOf(obj); if (i >= 0) W.props.splice(i, 1); scene.remove(obj); },
     clearProps: () => { W.props.length = 0; },

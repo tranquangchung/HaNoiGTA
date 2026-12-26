@@ -254,7 +254,8 @@ function initStern(st, def, spot, K) {
   const P = def.params;
   st.tension = 0; st.evIdx = 0; st.talking = false; st.over = false; st.warned = false; st.nagCd = 0;
   st.phase = 'pickup';
-  st.pick = { x: spot.x, z: spot.z };
+  const bs = K.kerb(spot);   // điểm đón Quang Xích: vỉa hè, không giữa lòng đường
+  st.pick = { x: bs.x, z: bs.z };
   const goal = K.resolveSpot('hangbuom');
   st.gx = goal.x; st.gz = goal.z;
   st.d0 = Math.max(1, dpt(spot, goal));
@@ -263,9 +264,9 @@ function initStern(st, def, spot, K) {
   // anh ấy giao nhiệm vụ), xe dừng gần thì đi tới trèo lên yên sau. Áo teal 0x3ad5a0
   // + quần 0x33507a giữ nhận diện như prop cũ (lib không có option cạo đầu).
   // Headless (không scene) -> prop cũ bám đuôi xe như trước.
-  st.h = K.pax({ x: spot.x, z: spot.z, tpl: 2, palette: { shirt: 0x3ad5a0, pants: 0x33507a }, name: 'Quang Xích' });
+  st.h = K.pax({ x: bs.x, z: bs.z, tpl: 2, palette: { shirt: 0x3ad5a0, pants: 0x33507a }, name: 'Quang Xích' });
   if (st.h) {
-    K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 16, label: 'Đón Quang Xích' }]);
+    K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 16, label: 'Đón Quang Xích' }]);
   } else {
     st.phase = 'ride';
     st.tung = baldNpc(K); K.addProp(st.tung, K.px(), K.pz());

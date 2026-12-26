@@ -77,9 +77,14 @@ export function create(ctx) {
     const put = CanvasRenderingContext2D.prototype, f = Math.round(S / 66);
     g.font = '600 ' + f + 'px system-ui'; g.textBaseline = 'middle'; g.textAlign = 'center';
     g.lineWidth = S / 200; g.strokeStyle = 'rgba(8,14,28,.95)'; g.fillStyle = '#cfe0ff';
+    const placed = [];   // code34 VIEC #5: plates drawn this pass; a new one that
+                         // would cover a placed plate is skipped (was: bounds-only)
     const word = (n, x, z, up) => {
       const [px, py] = W2M(x, z), w = g.measureText(n).width / 2 + 2, h = f * 0.62 + 2, a = up ? h : w, b = up ? w : h;
       if (px - a < 0 || px + a > S || py - b < 0 || py + b > S) return false;
+      const rc = [px - a, py - b, px + a, py + b];
+      if (placed.some((q) => rc[0] < q[2] && rc[2] > q[0] && rc[1] < q[3] && rc[3] > q[1])) return false;
+      placed.push(rc);
       g.save(); g.translate(px, py); if (up) g.rotate(-Math.PI / 2);
       put.strokeText.call(g, n, 0, 0); put.fillText.call(g, n, 0, 0); g.restore();
       if (g.keep) g.keep(px - a, py - b, px + a, py + b);

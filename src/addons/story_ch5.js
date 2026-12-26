@@ -116,12 +116,18 @@ export const SPOTS = {
     return { x: 0, z: 0, name: 'góc Phố Cổ' };
   },
   // Sạp sổ giải mơ — chỗ ông bán sổ giải mơ ngồi, gần Phố Cổ (offset từ tâm phố cổ).
+  // Vỉa hè sát hàng nhà (offRoad ≈3.5): trước đây đặt giữa lòng đường / vạch
+  // sang đường nên sạp + ông bán + Minh đứng ngay giữa ngã tư.
   sode: (city, LAYOUT) => {
     const oqc = city && city.pois && city.pois.oqCenter;
     if (oqc && typeof oqc.x === 'number') {
-      return { x: oqc.x - 45, z: oqc.z - 20, name: 'sạp sổ giải mơ' };
+      // code34 VIEC #1: offset cũ (-14,-24) rơi xuống giữa lòng đường (offRoad -2.7
+      // đo trong game). Quét lưới collider (tools/studio/c34_probe6.py) cho điểm vỉa
+      // hè sát hàng nhà = oqCenter + (-6,-20): offRoad 2.5, cách tường 1.3 m.
+      // noSnap: nút đường gần nhất (568,-370) nằm giữa lòng đường — snap sẽ kéo sạp ra đó.
+      return { x: oqc.x - 6, z: oqc.z - 20, name: 'sạp sổ giải mơ', noSnap: true };
     }
-    return { x: -45, z: -20, name: 'sạp sổ giải mơ' };
+    return { x: -14, z: -24, name: 'sạp sổ giải mơ' };
   },
   // Nhà Minh — điểm cuối của nv25 (V1 map không có poi "nhà", nên lấy
   // offset từ tâm Phố Cổ; resolveSpot sẽ snap về điểm đường gần nhất).
@@ -142,7 +148,8 @@ export const SPOTS = {
 function initDzo(st, def, spot, K) {
   st.mine = []; st.cups = 0; st.drunk = 0;
   st.round = 'lead'; st.roundT = 0; st.hintT = 0;
-  const p0 = K.dryPoint(spot.x + 3, spot.z + 2);
+  const bs = K.kerb(spot);   // bàn nhậu + beacon lên vỉa hè, không giữa lòng đường
+  const p0 = K.kerb(K.dryPoint(bs.x + 3, bs.z + 2));
   const gy = groundAt(K, p0.x, p0.z);
   // bàn nhựa + 5 ly bia hơi (children[0]=mặt, [1]=chân, [2..6] là ly — hết ly thì scale.y = 0)
   const table = new K.THREE.Group();
@@ -168,7 +175,7 @@ function initDzo(st, def, spot, K) {
     st.mine.push(g);
     st.buds.push(g);
   }
-  K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 18 }]);
+  K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 18 }]);
 }
 function tickDzo(h, st, def, K) {
   const P = def.params;
@@ -244,16 +251,17 @@ function initBet(st, def, spot, K) {
   st.pick = null; st.optsNow = null; st.matchT = 0; st.result = null; st.lose = null; st.said = 0;
   st.lapT = 0; st.cp = 0; st.cps = []; st.shirt = null; st.kid = null;
   // hội fan: 3 thường dân + 1 fan phe đối thủ (áo đỏ M10) đứng quanh góc phố
+  const bs = K.kerb(spot);   // nhóm fan + beacon lên vỉa hè góc phố
   const cols = [K.KIT.shirt[1], K.KIT.shirt[5], RIVAL_RED];
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + 1.1;
     const g = person(K, cols[i], 1);
-    const sx = spot.x + Math.cos(a) * 2.2, sz = spot.z + Math.sin(a) * 2.2;
+    const sx = bs.x + Math.cos(a) * 2.2, sz = bs.z + Math.sin(a) * 2.2;
     g.position.set(sx, groundAt(K, sx, sz), sz);
     K.ctx.scene.add(g);
     st.mine.push(g);
   }
-  K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 18 }]);
+  K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 18 }]);
 }
 function betPicked(st, def, K, c) {
   if (!st.asking) return;
@@ -400,14 +408,33 @@ function initDe(st, def, spot, K) {
   st.mine = []; st.spot = { x: spot.x, z: spot.z };
   st.phase = 'dream'; st.asking = false; st.waitT = 0;
   st.pick = null; st.optsNow = null; st.ba = null;
-  const p0 = K.dryPoint(spot.x + 2, spot.z + 1.5);
-  const gy = groundAt(K, p0.x, p0.z);
+  // Sạp đặt trên vỉa hè: đẩy sát tường gần nhất (hàng nhà), ông bán + beacon ở
+  // phía đường trước sạp — trước đây sạp nằm giữa vạch sang đường.
+  const p0 = K.dryPoint(spot.x, spot.z);
+  let wdx = 0, wdz = -1;
+  try {
+    const cs = K.ctx.city && K.ctx.city.colliders;
+    const q = cs ? (cs.query(p0.x, p0.z, 3) || []) : [];
+    let best = null, bd = 1e9;
+    for (const b of q) {
+      if (b.maxy < 2.5 || b.soft) continue;
+      const bx = (b.minx + b.maxx) / 2, bz = (b.minz + b.maxz) / 2;
+      const d = Math.hypot(bx - p0.x, bz - p0.z);
+      if (d < bd) { bd = d; best = [bx, bz]; }
+    }
+    if (best) {
+      const l = Math.hypot(best[0] - p0.x, best[1] - p0.z) || 1;
+      wdx = (best[0] - p0.x) / l; wdz = (best[1] - p0.z) / l;
+    }
+  } catch (e) { /* headless không city: giữ hướng mặc định */ }
+  const p1 = { x: p0.x + wdx * 0.75, z: p0.z + wdz * 0.75 };  // tâm sạp: mép sau sát tường
+  const gy = groundAt(K, p1.x, p1.z);
   // sạp gỗ + cuốn sổ giải mơ mở (bìa + trang giấy)
   const stall = new K.THREE.Group();
   stall.add(blk(K, 0x9c6b3f, 1.3, 0.85, 0.8, 0, 0.425, 0));
   stall.add(blk(K, 0x7a4a2a, 0.5, 0.05, 0.36, 0.15, 0.88, 0));
   stall.add(blk(K, 0xf5f0e0, 0.44, 0.05, 0.3, 0.15, 0.93, 0));
-  stall.position.set(p0.x, gy, p0.z);
+  stall.position.set(p1.x, gy, p1.z);
   K.ctx.scene.add(stall);
   st.mine.push(stall);
   st.stall = stall;
@@ -418,12 +445,13 @@ function initDe(st, def, spot, K) {
   cat.add(blk(K, 0xd9a441, 0.05, 0.09, 0.04, 0.24, 0.4, 0.05));
   cat.add(blk(K, 0xd9a441, 0.05, 0.09, 0.04, 0.24, 0.4, -0.05));
   cat.add(cylM(K, 0xc8933a, 0.045, 0.26, -0.26, 0.2, 0));
-  const cx = p0.x + 1.1, cz = p0.z + 0.6;
+  const cx = p1.x - wdz * 1.0, cz = p1.z + wdx * 1.0;   // mèo nằm cạnh sạp, dọc chân tường
   cat.position.set(cx, groundAt(K, cx, cz), cz);
   K.ctx.scene.add(cat);
   st.mine.push(cat);
   st.cat = cat;
-  K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 18 }]);
+  // beacon (điểm Minh đứng) phía đường trước sạp — vẫn trên vỉa hè, không ra lòng đường
+  K.setBeacon([{ x: p0.x - wdx * 1.7, z: p0.z - wdz * 1.7, color: K.KIT.uiGold, h: 18 }]);
 }
 function askDe(st, def, K) {
   st.asking = true;
@@ -543,7 +571,8 @@ function endDe(st, def, K) {
 function initLao(st, def, spot, K) {
   st.mine = []; st.pipes = 0; st.sick = 0;
   st.round = 'lead'; st.roundT = 0; st.hintT = 0;
-  const p0 = K.dryPoint(spot.x + 2, spot.z + 2);
+  const bs = K.kerb(spot);   // quán nước + beacon lên vỉa hè đầu ngõ
+  const p0 = K.kerb(K.dryPoint(bs.x + 2, bs.z + 2));
   const gy = groundAt(K, p0.x, p0.z);
   // bàn gỗ con + điếu cày nằm ngang (ống quay 90° quanh z) + bát thuốc + bình nước
   const set = new K.THREE.Group();
@@ -565,7 +594,7 @@ function initLao(st, def, spot, K) {
   st.op.position.set(ox, groundAt(K, ox, oz), oz);
   K.ctx.scene.add(st.op);
   st.mine.push(st.op);
-  K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 18 }]);
+  K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 18 }]);
 }
 function tickLao(h, st, def, K) {
   const P = def.params;
@@ -638,7 +667,7 @@ function endLao(st, def, K) { clearMine(st); st.op = null; st.table = null; }
 function initHome(st, def, spot, K) {
   st.mine = []; st.phase = 'ask'; st.asking = false; st.waitT = 0;
   st.pick = null; st.optsNow = null; st.route = null;
-  st.startPt = { x: spot.x, z: spot.z };
+  st.startPt = K.kerb(spot);   // điểm đứng đầu nhiệm vụ: vỉa hè, không giữa đường
   st.routeT = 0; st.hintT = 0; st.wp = 0; st.caught = false; st.rideStep = 0;
   st.wps = []; st.cp = null;
   st.driver = null; st.ride = null; st.police = null; st.officer = null;
@@ -646,7 +675,7 @@ function initHome(st, def, spot, K) {
   const h = SPOTS.nhaminh(K.ctx.city, K.LAYOUT);
   const hd = K.dryPoint(h.x, h.z);
   st.homePt = K.snapPoint(hd.x, hd.z);
-  K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 18 }]);
+  K.setBeacon([{ x: st.startPt.x, z: st.startPt.z, color: K.KIT.uiGold, h: 18 }]);
 }
 function askHome(st, def, K) {
   st.asking = true;
