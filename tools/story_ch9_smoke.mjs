@@ -785,7 +785,7 @@ section('5. mission 45 — Mất trắng: WIN cứu QUAN (save ch9.saved=quan)')
   ok(W.succeedPre && W.succeedPre[0].sp === 'Béo' && W.succeedPre[0].vi.includes('Quán còn nguyên'), 'pre success cua quan (loi Beo)');
   ok(W.succeedOpts == null, 'mission 45 succeed khong can opts');
   const h = W.cur.hud(st, W.def, false);
-  ok(h.prog.includes('ao cá') && h.prog.includes('MỘT beacon'), 'hud VI: ao ca + MỘT beacon');
+  ok(h.prog.includes('ao cá') && h.prog.includes('MỘT cột sáng'), 'hud VI: ao ca + MỘT cot sang');
   const hen = W.cur.hud(st, W.def, true);
   ok(hen.prog.includes('fish pond') && hen.prog.includes('ONE beacon'), 'hud EN: fish pond + ONE beacon');
   W.cur.end(st, W.def, W.K);

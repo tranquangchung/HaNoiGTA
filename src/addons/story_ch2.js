@@ -231,8 +231,8 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Dạ, con tiếp chuyện, con giữ hòa khí!' },
       ],
       objective: {
-        vi: 'Qua 5 lượt khiêu khích — mỗi lượt chọn câu hòa giải (1–3) để giữ thanh căng thẳng dưới 100%. Kịp lúc nó đứng dậy là hỏng.',
-        en: 'Survive 5 provocations — pick a mediating line each turn (1–3) and keep the tension bar under 100%. Let them stand up and you fail.',
+        vi: 'Qua 5 lượt khiêu khích — mỗi lượt chọn câu hòa giải (1–3) để giữ thanh căng thẳng dưới 100%. Căng thẳng đủ 100% là hai phe đánh nhau, hỏng nhiệm vụ.',
+        en: 'Survive 5 provocations — pick a mediating line each turn (1–3) and keep the tension bar under 100%. If it hits 100%, they fight and you fail.',
       },
       // tension0: mức đầu. rise: cộng thêm mỗi lượt (khiêu khích tự tăng).
       // goodCut: trừ khi chọn đúng. max: ngưỡng đánh nhau. add đặt trên
@@ -262,7 +262,7 @@ export const CHAPTER = {
           line: { vi: 'Cả hai đứng lên cùng lúc: "Nói lại lần nữa xem?"', en: 'Both stand up at once: "Say that again?"' },
           opts: [
             { vi: 'Khoan đã — trọng tài đâu rồi? Hay là cả hai anh cùng đi tìm trọng tài luôn!', en: 'Hold on — where is the referee? Maybe you two go find him together!', ok: true },
-            { vi: 'Không ai nói lại nhau hết, im lặng đi.', en: 'Nobody repeat anything, just be quiet.', add: 12 },
+            { vi: 'Im lặng hết đi, không ai được nói lại nhau.', en: 'Everyone stay silent, nobody talks back.', add: 12 },
             { vi: 'Cả hai im ngay, không thì tôi gọi công an.', en: 'Freeze, or I am calling the police.', add: 20 },
           ],
         },
@@ -618,7 +618,7 @@ export const TYPES = {
           const pct = Math.max(0, Math.round(st.broth));
           const pay = Math.round(P.pay * Math.max(0, st.broth) / P.broth0);
           K.addMoney(pay);
-          K.toast('Giao phở đúng giờ, còn nóng hổi. Tip: ' + pay + 'đ (nước dùng còn ' + pct + '%).',
+          K.toast('Giao phở đúng giờ, còn nóng hổi. Tiền tip: ' + pay + 'đ (nước dùng còn ' + pct + '%).',
             'Delivered hot on time. Tip: ' + pay + ' (broth left ' + pct + '%).', '#8aff6a');
           K.succeed();
           return;
@@ -848,7 +848,7 @@ export const TYPES = {
           // đi bộ thì bạn học không "lên xe" được — chỉ nhắc, không tích hold
           if (st.t - st.hintT > 4) {
             st.hintT = st.t;
-            K.toast('Đến quán rồi — nhưng đang đi bộ. Lên xe đã, bạn học chờ lên xe kìa!',
+            K.toast('Đến quán rồi — nhưng đang đi bộ. Lên xe đã, bạn học đang chờ kìa!',
               'You are at the cafe — but on foot. Get on the scooter so friends can board!', '#ffd166');
           }
           return;

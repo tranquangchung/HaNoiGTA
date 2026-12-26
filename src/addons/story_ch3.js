@@ -222,7 +222,7 @@ const LEG_TALKS = [
   ],
   [
     { sp: 'Giọng trong sương', vi: '"Chặng cuối rồi. Điểm hẹn cuối — chỗ nào sương mỏng nhất thì tới đó."' },
-    { sp: 'Minh', vi: '"Sương mỏng dày gì anh cũng tới. Giọng em phát trên loa xe này, nghe cả thành phố cũng phải vòng theo."' },
+    { sp: 'Minh', vi: '"Sương dày mỏng thế nào anh cũng tới. Giọng em phát trên loa xe này, nghe cả thành phố cũng phải vòng theo."' },
   ],
 ];
 const FINALE_TALK = [
@@ -237,7 +237,7 @@ const TOPIC_SETS = [
     q: '"Trên xe của anh, chuyện gì là vui nhất?"',
     choices: [
       { vi: '"Có anh khách Tây mở bản đồ giấy 1998 ra chỉ đường. Chỉ xong, cả xe cùng thuộc lòng."', d: 12, rep: 'Nghe là biết anh thành thật.' },
-      { vi: '"Được bo thì tối đó anh ăn ổ bánh mì ngon nhất đời."', d: 7, rep: 'Bánh mì mười nghìn mà ngon thật.' },
+      { vi: '"Được bo thì tối đó anh ăn cái bánh mì ngon nhất đời."', d: 7, rep: 'Bánh mì mười nghìn mà ngon thật.' },
       { vi: '"Vui nhất là lúc... hết ca. Còn giờ thì anh kể chuyện khác nhé."', d: -15, rep: 'Vâng. Chuyện khác.' },
     ],
   },
@@ -254,7 +254,7 @@ const TOPIC_SETS = [
     choices: [
       { vi: '"Hôm đầu hẹn, anh cố tình chạy chậm để còn hỏi đường em. Hỏi xong anh mới chịu về thẳng."', d: 12, rep: 'Cố tình lạc? Nghiệp vụ ghê.' },
       { vi: '"Nghiệp vụ. 45 phút tắc đường cũng mặt tỉnh bơ."', d: 7, rep: 'Vậy mà em cũng tin anh.' },
-      { vi: '"Đợi anh chút, anh check đơn đã."', d: -15, rep: '...check đơn.' },
+      { vi: '"Đợi anh chút, anh xem đơn đã."', d: -15, rep: '...xem đơn.' },
     ],
   },
 ];
@@ -582,7 +582,7 @@ export const TYPES = {
 
       if (!st.warned && px > st.zx0 - 20 && Math.abs(pz - st.rowZ) < 45) {
         st.warned = true;
-        K.toast('Nước ngập tới nút dừng xe — dải tốc độ cho phép: ' +
+        K.toast('Nước ngập tới chân chống xe — dải tốc độ cho phép: ' +
           kmh(P.minSpd) + '–' + kmh(P.maxSpd) + ' km/h.',
           'Water up to the kickstand — allowed band: ' +
           kmh(P.minSpd) + '–' + kmh(P.maxSpd) + ' km/h.', '#ffd166');
@@ -1076,7 +1076,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Anh khách', vi: '8h30 họp! Chạy nhanh giúp anh với — trễ họp là anh bị sếp gọi lên hỏi tội ngay.' },
-        { sp: 'Anh khách', vi: 'Đường nào vắng thì đi, anh bo thêm — nhưng nhớ giúp anh: đứng yên lâu hay va chạm là tôi hoảng ngay, đi trơn tru là hết hoảng.' },
+        { sp: 'Anh khách', vi: 'Đường nào vắng thì đi, anh bo thêm — nhưng nhớ giúp anh: đứng yên lâu hay va chạm là anh hoảng ngay, đi trơn tru là hết hoảng.' },
         { sp: 'Minh', vi: 'Dạ. Anh ngồi vững — chỗ này là "vắng" nhất thành phố rồi.' },
       ],
       objective: {
@@ -1116,7 +1116,7 @@ export const CHAPTER = {
       intro: [
         { sp: 'Anh shipper', vi: 'Xe em chết máy giữa đoạn ngập rồi... mà bún chả tới chậm là hết giờ.' },
         { sp: 'Anh shipper', vi: 'Đoạn này ngày nào em cũng lội, nhưng anh nhớ: nước sâu, ga nhẹ thôi — ga mạnh là tạo sóng, ướt cả hàng phở bên đường.' },
-        { sp: 'Anh shipper', vi: 'Còn nhớ luật chứ: chạy phố song song lách qua là không tính, mốc chia đều trong làn nước; sai 3 lần là toi.' },
+        { sp: 'Anh shipper', vi: 'Nhớ nhé: chạy song song ngoài làn nước là không tính, phải lội qua từng mốc trong làn; sai 3 lần là toi.' },
         { sp: 'Minh', vi: 'Chạy chậm mà chắc. Bao hàng để anh.' },
       ],
       objective: {
@@ -1129,12 +1129,12 @@ export const CHAPTER = {
         time: 420, rainSec: 900,
       },
       success: [
-        { sp: '', vi: 'Bún chả giao đúng giờ, còn nóng. Riêng mình thì ướt như mới vớt ra.' },
+        { sp: '', vi: 'Bún chả giao đúng giờ, còn nóng. Riêng mình thì ướt như chuột lột.' },
       ],
       fail: [
         { sp: '', vi: 'Trượt ngã giữa dòng... Thử lại nhé: vào nước thì ga nhẹ, giữ tốc độ trong dải mới an toàn.' },
       ],
-      joke: 'Sóng của Minh hất ướt cả hàng phở. Cống rãnh cứ đòi sóng sánh với đại dương, và hôm nay cống thắng.',
+      joke: 'Sóng của Minh hất ướt cả hàng phở. Cống rãnh cũng biết tạo sóng — và hôm nay nó thắng.',
       captions: [
         CAP('Xe máy hay ca nô? Cả hai 🚤', '@hangpho_giangvo', 'thằng nào vừa tạo sóng thần ở đây 😡'),
         CAP('Hà Nội không có biển. Hà Nội có Giảng Võ.', '@ai_hoi', '+1'),
@@ -1244,7 +1244,7 @@ export const CHAPTER = {
         { sp: '', vi: 'Chuyến xe tới đích lúc nào không hay — tình cảm thì còn dài.' },
       ],
       fail: [
-        { sp: '', vi: 'Nhiệm vụ này không thua — tình cảm về 0 là sang nhánh chia tay.' },
+        { sp: '', vi: 'Nhiệm vụ này không thua — nhưng tình cảm về 0 thì coi như chia tay.' },
       ],
       joke: 'Mua 2 cây kem, tiền vừa đủ. "Anh không ăn à?" — "Anh... không thích kem." (Minh rất thích kem.)',
       captions: [

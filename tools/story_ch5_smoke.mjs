@@ -789,7 +789,7 @@ section('5b. mission 25 — route tự lái: bị chốt thổi gọi => phạt 
   ok(W.talks[0].lines.some((l) => l.vi.includes('uống chén trà')), 'hộp thoại CSGT: mời chén trà phường');
   ok(W.beacons.length === 1 && W.beacons[0].color === W.KIT.uiGreen, 'sau khi bị bắt: chỉ còn beacon xanh về nhà');
   closeTalk(W);
-  ok(hasToast(W, 'ghi sổ anh Phong'), 'toast sau thoại: đóng phạt, ghi sổ');
+  ok(hasToast(W, 'bị anh Phong ghi sổ'), 'toast sau thoại: đóng phạt, ghi sổ');
   // về tới cửa nhà => vẫn WIN
   driveTo(W, st.homePt.x, st.homePt.z);
   ticks(W, 1);

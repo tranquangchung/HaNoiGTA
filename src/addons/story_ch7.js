@@ -345,7 +345,7 @@ function betLossText(st, def) {
       joke: 'Minh thua ' + Math.round(P.betMoney / 1000) + 'k. "Đua lại mai không?" — "Có, nhưng thôi không cược tiền nữa."',
       captions: [
         CAP('Thua ' + Math.round(P.betMoney / 1000) + 'k ngay Hồ Tây. Sòng bạc ngoài trời không hoàn tiền.', '@tung_bocdau', 'cảm ơn tài trợ'),
-        CAP('Tiền độ xe bay mất. Xe vẫn Led 7 màu — đỡ được một phần.', '@dien_luc_HN', 'coi like'),
+        CAP('Tiền độ xe bay mất. Xe vẫn LED 7 màu — đỡ được một phần.', '@dien_luc_HN', 'coi like'),
         CAP('Hôm nay đi bộ. Lý do: thể thao, và vì mất ' + Math.round(P.betMoney / 1000) + 'k.', '@anhPhong_CSKV', '📒'),
       ],
     };
@@ -1070,7 +1070,7 @@ const TUNE_BUILDS = [
     captions: [
       CAP('Xe mới độ, sáng nhất Hà Nội 🌈', '@anhPhong_CSKV', 'anh thấy rồi 👀'),
       CAP('Không nhanh hơn, nhưng đẹp hơn. Như tôi.', '@lan_shop', '🤡'),
-      CAP('Wave 7 màu. Đi đêm không cần đèn đường.', '@dien_luc_HN', 'cảm ơn anh'),
+      CAP('Đèn sóng 7 màu. Đi đêm không cần đèn đường.', '@dien_luc_HN', 'cảm ơn anh'),
     ],
   },
 ];
@@ -1151,7 +1151,7 @@ export const CHAPTER = {
         { sp: 'Tùng', vi: 'Minh! Đua xe ai chả biết. Bốc đầu mới là của diễn viên — mày học không?' },
         { sp: 'Tùng', vi: 'Ba đoạn, mỗi đoạn dài hơn đoạn trước. Úp xe là làm lại từ đầu đoạn đó, không thương lượng.' },
         { sp: 'Tùng', vi: 'Phím nhé: khi đang bốc đầu thì W cho mũi xe lên, S hoặc Space hạ xuống, A/D cân bằng; tiếp đất an toàn là giữ thành tích, bấm / lại bất cứ lúc nào.' },
-        { sp: 'Tùng', vi: 'Không có addon bốc đầu thì cứ ga W, dùng A/D giữ thanh thăng bằng trên HUD.' },
+        { sp: 'Tùng', vi: 'Máy không có chế độ bốc đầu thì cứ ga W, dùng A/D giữ thanh thăng bằng trên màn hình.' },
         { sp: 'Minh', vi: 'Em tập mãi mới lên được bánh trước. Tối nay em xin pa-lô cả buổi.' },
       ],
       objective: {
@@ -1194,7 +1194,7 @@ export const CHAPTER = {
       captions: [
         CAP('Xe mới độ, sáng nhất Hà Nội 🌈', '@anhPhong_CSKV', 'anh thấy rồi 👀'),
         CAP('Không nhanh hơn, nhưng đẹp hơn. Như tôi.', '@lan_shop', '🤡'),
-        CAP('Wave 7 màu. Đi đêm không cần đèn đường.', '@dien_luc_HN', 'cảm ơn anh'),
+        CAP('Đèn sóng 7 màu. Đi đêm không cần đèn đường.', '@dien_luc_HN', 'cảm ơn anh'),
       ],
     },
     {

@@ -192,7 +192,7 @@ function tickDzo(h, st, def, K) {
       st.drunk = K.clamp(st.drunk + P.dNoTap, 0, 1);
       st.round = 'lead'; st.roundT = 0;
       if (st.drunk >= 1) { K.fail(); return; }
-      K.toast('Để ly nguội — cả bàn rót ly mới, ực một hơi vì không dzô.', 'Let it go flat — the table pours a new one.', '#ffd166');
+      K.toast('Chậm mất rồi — cả bàn rót ly mới, phải ép dzô tiếp. Say thêm.', 'Missed it — the table pours a new one, and you must down it.', '#ffd166');
     }
   }
 }
@@ -639,7 +639,7 @@ function homePicked(st, def, K, c) {
       const d = K.dryPoint(s.x + (hp.x - s.x) * f, s.z + (hp.z - s.z) * f);
       return K.snapPoint(d.x, d.z);
     });
-    K.toast('Dắt bộ về — đi hết các cột mốc (beacon xanh) rồi về tới cửa nhà.', 'Walk home — hit every marker (green beacon).', '#8aff6a');
+    K.toast('Dắt bộ về — đi hết các cột mốc màu xanh rồi về tới cửa nhà.', 'Walk home — hit every green marker and get to your door.', '#8aff6a');
     K.setBeacon([{ x: st.wps[0].x, z: st.wps[0].z, color: K.KIT.uiGreen, h: 16 }]);
   } else {
     // chốt thổi nồng độ giữa đường: xe CSGT + cảnh sát đứng chờ tại beacon đỏ
@@ -651,7 +651,7 @@ function homePicked(st, def, K, c) {
     st.officer = K.makeNpc(K.KIT.police);
     K.addProp(st.officer, cp.x + 2.4, cp.z + 1.6);
     st.mine.push(st.police, st.officer);
-    K.toast('Tự lái về Nhà Minh — để ý beacon đỏ: chốt thổi nồng độ giữa đường.', 'Drive home — the red beacon marks the breathalyser checkpoint.', '#ff4d6d');
+    K.toast('Tự lái về Nhà Minh — để ý cột sáng đỏ: giữa đường có chốt thổi nồng độ.', 'Drive home — a red light column marks the breathalyser checkpoint mid-way.', '#ff4d6d');
     K.setBeacon([
       { x: cp.x, z: cp.z, color: K.KIT.uiRed, h: 16 },
       { x: hp.x, z: hp.z, color: K.KIT.uiGreen, h: 20 },
@@ -674,7 +674,7 @@ function tickHome(h, st, def, K) {
       st.phase = 'board';
       K.talk([
         { sp: '', vi: 'Minh ra tới chỗ anh xe ôm. Anh ta nhìn Minh một cái, rồi nhìn cái xe của Minh:' },
-        { sp: 'Anh xe ôm', vi: 'Say thế này thì đừng mơ tự lái. Lên xe chú — về thẳng tới cửa nhà.' },
+        { sp: 'Anh xe ôm', vi: 'Say thế này thì đừng mơ tự lái. Lên xe — về thẳng tới cửa nhà.' },
       ], { after: () => {
         st.phase = 'ride'; st.routeT = 0; st.rideStep = 0;
         K.toast('Lên xe ôm — nhắm mắt, thuận chiều gió.', 'Hop on the xe om — hold on tight.', '#ffd166');
@@ -789,7 +789,7 @@ function tickHome(h, st, def, K) {
         { sp: '', vi: 'Minh thổi. Máy kêu tít một tiếng. Anh CSGT im lặng ba giây:' },
         { sp: 'Anh CSGT', vi: 'Mời đồng chí lên phường uống chén trà đã.' },
       ], { after: () => {
-        K.toast('Bị chốt thổi nồng độ gọi: mất ' + dong(P.fine) + 'đ, ghi sổ anh Phong. Nhưng vẫn phải về tới nhà.', 'Caught at the breathalyser: fine ' + dong(P.fine) + ' and a line in anh Phong\'s ledger — still heading home.', '#ff4d6d');
+        K.toast('Bị chốt thổi nồng độ gọi: mất ' + dong(P.fine) + 'đ, bị anh Phong ghi sổ. Nhưng vẫn phải về tới nhà.', 'Caught at the breathalyser: fine ' + dong(P.fine) + ' and a line in anh Phong\'s ledger — still heading home.', '#ff4d6d');
       } });
     }
     // về tới cửa nhà thì xong — trót lọt hay bị bắt cũng phải về tới nhà
@@ -806,7 +806,7 @@ function tickHome(h, st, def, K) {
         ],
         joke: st.caught
           ? 'Tự lái sau khi dzô: hoặc trót lọt, hoặc một chén trà miễn phí ở phường.'
-          : 'Tự lái sau khi dzô mà trót lọt — đêm nay vận may ngồi sau xe mình.',
+          : 'Tự lái sau khi dzô mà trót lọt — đêm nay vận may mỉm cười.',
         captions: [CAPS25[2]],
       });
     }
@@ -821,7 +821,7 @@ function hudHome(st, def, en) {
     return {
       prog: en
         ? 'Call the xe om — find the driver (gold beacon, ' + left + 's left)'
-        : 'Gọi xe ôm — tìm anh tài (beacon vàng, còn ' + left + 's)',
+        : 'Gọi xe ôm — tìm anh tài (cột sáng vàng, còn ' + left + 's)',
       bar: Math.max(0, 1 - st.routeT / P.timeCall),
     };
   }
@@ -846,7 +846,7 @@ function hudHome(st, def, en) {
     return {
       prog: en
         ? (st.caught ? 'Fine paid — drive home (green beacon)' : 'Drive home — mind the breathalyser checkpoint (' + left + 's left)')
-        : (st.caught ? 'Đã đóng phạt — cứ thế về nhà (beacon xanh)' : 'Tự lái về — để ý chốt thổi nồng độ (còn ' + left + 's)'),
+        : (st.caught ? 'Đã đóng phạt — cứ thế về nhà (cột sáng xanh)' : 'Tự lái về — để ý chốt thổi nồng độ (còn ' + left + 's)'),
       bar: Math.max(0, 1 - st.routeT / P.timeDrive),
     };
   }
@@ -972,7 +972,7 @@ export const CHAPTER = {
         objEn: 'Find the dream-book seller — stall near the Old Quarter (Q to talk)',
       },
       intro: [
-        { sp: 'Ông bán sổ mơ', vi: 'Sổ mơ đây, minh! Mơ thấy gì tra ra ngay — số bao chuẩn.' },
+        { sp: 'Ông bán sổ mơ', vi: 'Sổ mơ đây, Minh! Mơ thấy gì tra ra ngay — số bao chuẩn.' },
         { sp: 'Minh', vi: 'Cháu... cháu chỉ xem thử thôi đấy.' },
         { sp: 'Ông bán sổ mơ', vi: 'Xem với đánh khác gì nhau đâu, thời nào cũng thế.' },
       ],

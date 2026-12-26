@@ -785,9 +785,9 @@ section('5d. mission 20 — SUA_Q3_V2: lối ra phải đi bộ (ngồi xe khôn
   driveTo(W, st.exit.x, st.exit.z, 0);
   W.cur.tick(0.05, st, W.def, W.K);
   ok(W.result === null, 'ngoi xe toi luoi ra => khong tinh (chua thang)');
-  ok(hasToast(W, 'Xuống xe rồi mới tính tới lối ra'), 'toast nhac xuong xe');
+  ok(hasToast(W, 'Xuống xe rồi mới được tính'), 'toast nhac xuong xe');
   for (let i = 0; i < 20; i++) W.cur.tick(0.05, st, W.def, W.K); // +1 s trong cooldown
-  ok(W.toasts.filter((t) => t.vi.includes('Xuống xe rồi mới tính')).length === 1, 'nag cooldown 3 s => khong spam');
+  ok(W.toasts.filter((t) => t.vi.includes('Xuống xe rồi mới được tính')).length === 1, 'nag cooldown 3 s => khong spam');
   ok(W.result === null, 'van chua thang khi con ngoi xe');
   setRide(W, false); // xuong xe: onFoot = true
   st.phong.x = 300; // item 16: anh Phong di xa loi ra => cong mo (test nay khong lien quan gate)

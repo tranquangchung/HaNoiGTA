@@ -652,7 +652,7 @@ try {
     let s = api.debug.state();
     assert.strictEqual(s.hold, 0, 'đi bộ không tích hold');
     assert.strictEqual(s.picked, 0, 'đi bộ không đón được bạn nào');
-    assert.ok(toastCount('Đến quán rồi — nhưng đang đi bộ. Lên xe đã, bạn học chờ lên xe kìa!') >= 1,
+    assert.ok(toastCount('Đến quán rồi — nhưng đang đi bộ. Lên xe đã, bạn học đang chờ kìa!') >= 1,
       'phải toast nhắc lên xe');
     rideTo(SHOP_PTS[0].x, SHOP_PTS[0].z);
     for (let i = 0; i < 40; i++) api.update(0.05); // 2s ≥ pickupHold 1.2

@@ -804,7 +804,7 @@ function tickFamily(h, st, def, K) {
     }
     if (st.leafT <= 0) {
       st.leaf.visible = false;
-      K.toast('Đã ra hết chỗ cây. Cây quất nằm im trên giá.', 'Out of the trees. The kumquat sits still on the rack.', '#8aff6a');
+      K.toast('Đã ra khỏi chỗ cây. Cây quất nằm im trên giá.', 'Out of the trees. The kumquat sits still on the rack.', '#8aff6a');
       st.stage = 'done';
     }
   }
@@ -1075,7 +1075,7 @@ function tickMarket(h, st, def, K) {
       st.exitNag -= h;
       if (st.exitNag <= 0) {
         st.exitNag = 3;
-        K.toast('Đang ngồi trên xe — nhiệm vụ này phải đi bộ. Xuống xe rồi mới tính tới lối ra.',
+        K.toast('Đang ngồi trên xe — nhiệm vụ này phải đi bộ. Xuống xe rồi mới được tính.',
           'You\'re still on the scooter — this mission is on foot. Step off to count the exit.', '#ffd166');
       }
       return;
@@ -1166,7 +1166,7 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Dạ, cháu đi từ tốn!' },
       ],
       objective: {
-        vi: 'Chở tủ lạnh 80 cân từ chợ Đồng Xuân tới Hàng Bồ. Rẽ gấp hoặc phanh gấp làm thanh nghiêng tăng; đi êm thì tự hồi. Đầy thanh là đổ, mất đơn.',
+        vi: 'Chở tủ lạnh 80 cân từ chợ Đồng Xuân tới Hàng Bồ. Rẽ gấp hoặc phanh gấp làm tủ lạnh nghiêng thêm; đi êm thì hết nghiêng. Nghiêng đủ đầy là đổ, mất đơn.',
         en: 'Haul the 80 kg fridge from Dong Xuan market to Hang Bo. Sharp turns and hard braking grow the tilt bar; smooth riding recovers it. Full bar = tip over = order lost.',
       },
       params: { tiltUp: 0.5, tiltBrake: 0.55, tiltKick: 0.3, tiltRec: 0.28, arriveR: 12 },
@@ -1194,8 +1194,8 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Dạ, em giữ chặt cả hai con.' },
       ],
       objective: {
-        vi: 'Chở 2 con lợn sống từ chợ Long Biên tới nhà hàng Hàng Da. Lợn quẫy thì chạy chậm lại — mất cả hai con lợn là thua.',
-        en: 'Haul 2 live pigs from Long Bien market to the Hang Da restaurant. Slow down when the pigs squirm — losing both loses the job.',
+        vi: 'Chở 2 con lợn sống từ chợ Long Biên tới nhà hàng Hàng Da. Lợn quẫy thì chạy chậm, giữ thẳng lái — mất cả hai con lợn là thua.',
+        en: 'Haul 2 live pigs from Long Bien market to the Hang Da restaurant. Slow down and steer straight when the pigs squirm — losing both loses the job.',
       },
       params: { waveGap0: 4.5, waveGap1: 7.5, waveLen: 2.8, upRate: 0.5, recRate: 0.45, scriptFrac: 0.55, arriveR: 12 },
       success: [{ sp: '', vi: 'Giao lợn cho nhà hàng Hàng Da. Người ta trả công, Minh không dám nhìn thẳng vào con lợn còn lại.' }],
@@ -1222,8 +1222,8 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Em sẽ chạy chậm nhất có thể anh ạ.' },
       ],
       objective: {
-        vi: 'Chở bánh cưới ba tầng tới nhà hàng tiệc cưới, giữ sao cho bánh không run. Qua ổ gà nhanh là mất ổn định — ổn định về không là bánh tan.',
-        en: 'Deliver the 3-tier wedding cake to the banquet hall without shaking it. Fast over a pothole and the cake loses stability — at zero it collapses.',
+        vi: 'Chở bánh cưới ba tầng tới nhà hàng tiệc cưới, chạy êm để bánh khỏi lung lay. Qua ổ gà nhanh là bánh mất ổn định — ổn định về 0 là sập.',
+        en: 'Deliver the 3-tier wedding cake to the banquet hall, riding smoothly so it does not shake. Fast over a pothole and the cake loses stability — at zero it collapses.',
       },
       // SUA_Q3_V2 muc 38 (LOI): va chạm dưới minImp chỉ là tiếp xúc tự do
       // (không trừ stab); chạy sạch regenT giây thì stab hồi chậm regen mỗi
@@ -1260,7 +1260,7 @@ export const CHAPTER = {
       intro: [
         { sp: 'Bà', vi: 'Cháu ơi, cả nhà muốn sang bên kia cầu, giúp con Lan bán hàng bên đó. Cháu chở nổi không?' },
         { sp: 'Bà', vi: 'Kèm cả con chó, hai bao gạo với một cây quất. Thiếu gì cũng không được nhé.' },
-        { sp: 'Bà', vi: 'Cả nhà này lắm chuyện lắm cháu: chỉ đường ổng hay sai, thằng nhỏ cứ bấm còi, con chó đòi đuổi mèo, cây quất lại che kín mắt. Cháu nhớ giữ xe êm, dỗ từng đứa và giữ đúng đường nhé.' },
+        { sp: 'Bà', vi: 'Cả nhà này lắm chuyện lắm cháu: chỉ đường thì bà hay sai, thằng nhỏ cứ bấm còi, con chó đòi đuổi mèo, cây quất lại che kín mắt. Cháu nhớ giữ xe êm, dỗ từng đứa và giữ đúng đường nhé.' },
         { sp: 'Minh', vi: '...Dạ. Cháu chở bằng được.' },
       ],
       objective: {

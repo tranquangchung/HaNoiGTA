@@ -428,7 +428,7 @@ export const CHAPTER = {
         { sp: 'Đại ca', vi: 'Bốn phút, đủ bốn người. Đi bộ tới từng đứa, Q mà nói chuyện — chọn lời sao cho khớp cái "điều kiện" của tụi nó.' },
       ],
       objective: {
-        vi: 'Gom đủ 4 người vào đội: đi Bộ tới từng người có beacon vàng và chọn lời mời khớp "điều kiện" của từng đứa. Chọn sai là mời lại; 240 giây là tan hội.',
+        vi: 'Gom đủ 4 người vào đội: đi Bộ tới từng người có cột sáng vàng và chọn lời mời khớp "điều kiện" của từng đứa. Chọn sai là mời lại; 240 giây là tan hội.',
         en: 'Recruit all 4 teammates: walk up to each golden-beacon person and pick the invitation line matching their condition. Wrong picks mean re-asking; 240 seconds and the team breaks up.',
       },
       params: {
@@ -522,10 +522,10 @@ export const CHAPTER = {
         { sp: 'Còi', vi: 'Luật chặng này là luật tuyệt đối anh nhé: đúng đèn, đúng tốc độ, đội mũ, không va chạm. Một lỗi là bị dừng kiểm tra — thua luôn.' },
         { sp: 'Béo', vi: 'Đại ca nói tuyến này "không dành cho dân chơi xe" — mà chạy trọn vẹn không một lỗi thì mai mới dám chở hàng.' },
         { sp: 'Còi', vi: 'Còn Phây thì Đại ca cấm đăng... nhưng anh em mình lén đăng một cái cũng được — anh chọn đi, em chụp màn hình.' },
-        { sp: 'Béo', vi: 'Sáu chốt beacon xanh theo thứ tự: Phan Đình Phùng rồi sang Hoàng Diệu. Ba trăm giây — lên xe đi anh!' },
+        { sp: 'Béo', vi: 'Sáu cột sáng xanh theo thứ tự: Phan Đình Phùng rồi sang Hoàng Diệu. Ba trăm giây — lên xe đi anh!' },
       ],
       objective: {
-        vi: 'Chạy một vòng luật tuyệt đối khu Ba Đình: chạm đủ 6 chốt beacon xanh theo thứ tự. Sai đèn, quá tốc độ, va chạm hay bỏ mũ — một lỗi là thua.',
+        vi: 'Chạy một vòng luật tuyệt đối khu Ba Đình: chạm đủ 6 cột sáng xanh theo thứ tự. Sai đèn, quá tốc độ, va chạm hay bỏ mũ — một lỗi là thua.',
         en: 'Ride one flawless legal lap of Ba Dinh, touching all 6 green beacons in order. Run a light, speed, crash or lose the helmet — ONE mistake and you\'re stopped.',
       },
       params: {
@@ -556,7 +556,7 @@ export const CHAPTER = {
       joke: 'lần đầu đời dừng đèn vàng. Béo: "Anh ơi bình thường anh có thế đâu." Còi mở túi ra xem: mác "Lui Vuiton".',
       captions: [
         CAP('Đang chở đồ hiệu cùng anh em 😎', '@daica_hangbac', 'XÓA'),
-        CAP('Lui Vuiton chính hãng giá tốt, ib em 👜', '@daica_hangbac', 'XÓA NGAY'),
+        CAP('Lui Vuiton chính hãng giá tốt, nhắn em 👜', '@daica_hangbac', 'XÓA NGAY'),
         CAP('Hôm nay anh Minh đi đúng luật, lạ lắm các bác ạ', '@anhPhong_CSKV', '👀'),
       ],
     },
@@ -576,10 +576,10 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Dạ, vụ cuối rồi anh. Cầu dài nhất thành phố — nhưng xe em tải được, anh yên tâm.' },
         { sp: 'Béo', vi: 'Em với Còi ngồi sau ôm hàng đây anh. Vụ này xong là sạch nợ 500 triệu — kể cả công em chạy xe nhé.' },
         { sp: 'Còi', vi: 'Bên kho nhận hàng xong là đưa phong bì ngay. Xong vụ này thì đăng Phây khoe anh Minh một cái nhé.' },
-        { sp: 'Đại ca', vi: 'Ba trăm giây, bốn mốc beacon xanh theo thứ tự: chân cầu, đầu dàn thép, bờ đông, rồi cổng kho. Hàng nguyên vát, đúng giờ — xong.' },
+        { sp: 'Đại ca', vi: 'Ba trăm giây, bốn mốc cột sáng xanh theo thứ tự: chân cầu, đầu dàn thép, bờ đông, rồi cổng kho. Hàng nguyên vát, đúng giờ — xong.' },
       ],
       objective: {
-        vi: 'Chở 300 túi "Lui Vuiton" qua cầu Long Biên tới kho bờ đông: chạm đủ 4 mốc beacon xanh theo thứ tự. 300 giây — trễ hẹn là mất vụ.',
+        vi: 'Chở 300 túi "Lui Vuiton" qua cầu Long Biên tới kho bờ đông: chạm đủ 4 mốc cột sáng xanh theo thứ tự. 300 giây — trễ hẹn là mất vụ.',
         en: 'Haul 300 bags across the Long Bien bridge to the east-bank depot, touching all 4 green markers in order. 300 seconds — late means the job is lost.',
       },
       params: {
@@ -624,13 +624,13 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Béo', vi: 'Anh Minh! Vụ cuối xong rồi — cả hội qua quán bia Tạ Hiện ăn mừng. Em chốt bàn to nhất góc phố rồi, qua luôn nhé.' },
-        { sp: 'Còi', vi: 'Quán này có luật: dzô theo nhịp. Đúng nhịp là cạch một cái; sai nhịp là tràn ly, tính lại. Beacon bật xanh khi tới nhịp — để ý nó.' },
+        { sp: 'Còi', vi: 'Quán này có luật: dzô theo nhịp. Đúng nhịp là cạch một cái; sai nhịp là tràn ly, tính lại. Cột sáng bật xanh khi tới nhịp — để ý nó.' },
         { sp: 'Minh', vi: 'Bốn ly đúng nhịp chứ gì? Em chạy xe qua cả nghìn vụ phố xá, tay không run.' },
         { sp: 'Tùng Bốc Đầu', vi: 'Chốt — ăn mừng phải điện ảnh như cả phi vụ, cả bàn dzô một nhịp.' },
         { sp: 'Béo', vi: 'Đủ rồi đủ rồi — bốn ly, mỗi ly đúng nhịp, xong là ăn mừng. Dzô đây, ly đã rót sẵn.' },
       ],
       objective: {
-        vi: 'Ăn mừng ở Tạ Hiện: đứng trong 4 mét quanh bàn, nhìn beacon — bật XANH là đứng im cạch một ly. Đủ 4 ly đúng nhịp trong 120 giây là xong.',
+        vi: 'Ăn mừng ở Tạ Hiện: đứng trong 4 mét quanh bàn, nhìn cột sáng — bật XANH là đứng im cạch một ly. Đủ 4 ly đúng nhịp trong 120 giây là xong.',
         en: 'Celebrate at Ta Hien: stand within 4m of the table and watch the beacon — hold still when it turns GREEN to clink a glass. Four on-beat glasses inside 120 seconds wins it.',
       },
       params: { time: 120, talkR: 4, beat: 1.6, good: 0.28, holdNeed: 0.6, lyNeed: 4 },
@@ -666,13 +666,13 @@ export const CHAPTER = {
       intro: [
         { sp: 'Béo', vi: 'Anh Minh — chạy! Xe CSGT bám sau lưng kìa. Em với Còi đã phi từ ly thứ ba rồi, giờ chỉ còn tiếng xe vẳng ra đầu phố.' },
         { sp: 'Minh', vi: 'Bốn ly bia còn chưa kịp ngấm… Mà thôi, chạy thì chạy — nhưng em không bao giờ bỏ chạy giữa đường.' },
-        { sp: 'Béo', vi: 'Tuyến chạy: Tạ Hiện, luồn hết Phố Cổ, ra cầu Long Biên — chạm beacon xanh theo thứ tự. Nhớ kỹ: mọi lối đều có chốt chặn, đi lạc tuyến là đồng hồ chạy gấp ba lần.' },
+        { sp: 'Béo', vi: 'Tuyến chạy: Tạ Hiện, luồn hết Phố Cổ, ra cầu Long Biên — chạm cột sáng xanh theo thứ tự. Nhớ kỹ: mọi lối đều có chốt chặn, đi lạc tuyến là đồng hồ chạy gấp ba lần.' },
         { sp: 'Tùng Bốc Đầu', vi: 'Anh Minh — điện ảnh đúng nghĩa là dừng giữa cầu, giơ tay. Chạy tiếp là hết phim đấy!' },
-        { sp: 'Béo', vi: 'Ba trăm giây, mười chốt beacon. Xe nó đang lên ga sau lưng rồi — dzô!' },
+        { sp: 'Béo', vi: 'Ba trăm giây, mười cột sáng. Xe nó đang lên ga sau lưng rồi — dzô!' },
         { sp: 'Béo', vi: 'Mỗi chặng một trăm năm mươi giây; lạc tuyến hay bị xe chốt chặn bắt là chạy lại từ đầu chặng — giữ xe an toàn anh nhé.' },
       ],
       objective: {
-        vi: 'Chạy trốn CSGT: chạm đủ 10 chốt beacon xanh theo thứ tự từ Tạ Hiện ra cầu Long Biên. Tới chốt cuối thì DỪNG lại giơ tay — phi vượt cầu là thua.',
+        vi: 'Chạy trốn CSGT: chạm đủ 10 cột sáng xanh theo thứ tự từ Tạ Hiện ra cầu Long Biên. Tới chốt cuối thì DỪNG lại giơ tay — phi vượt cầu là thua.',
         en: 'Flee the CSGT: touch all 10 green beacons in order from Ta Hien out to the Long Bien bridge. At the last post, STOP and raise your hands — riding across the bridge loses it.',
       },
       params: {
@@ -759,7 +759,7 @@ export const TYPES = {
         };
       });
       K.setBeacon(t.members.map((m) => ({ x: m.x, z: m.z, color: K.KIT.uiGold, h: 14 })));
-      K.toast('Gom đội cho phi vụ cuối: 4 beacon vàng — Béo, Còi, Tùng Bốc Đầu, Lan. Tới từng người, Q để nói chuyện; mỗi đứa một "điều kiện", chọn đúng lời mới nhập hội.',
+      K.toast('Gom đội cho phi vụ cuối: 4 cột sáng vàng — Béo, Còi, Tùng Bốc Đầu, Lan. Tới từng người, Q để nói chuyện; mỗi đứa một "điều kiện", chọn đúng lời mới nhập hội.',
         'Recruit the team for the last job: 4 golden beacons — Beo, Coy, Tung Boc Dau, Lan. Approach each and press Q to talk; each has one condition — pick the right line to recruit.', '#ffd166');
     },
     tick(h, st, def, K) {
@@ -828,7 +828,7 @@ export const TYPES = {
       } else {
         K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
       }
-      K.toast('Chặng Ba Đình — luật tuyệt đối: đúng đèn, tốc độ dưới 65 km/h, luôn đội mũ, không va chạm. Một lỗi là bị dừng kiểm tra. Chạm đủ 6 chốt beacon xanh theo thứ tự nhé.',
+      K.toast('Chặng Ba Đình — luật tuyệt đối: đúng đèn, tốc độ dưới 65 km/h, luôn đội mũ, không va chạm. Một lỗi là bị dừng kiểm tra. Chạm đủ 6 cột sáng xanh theo thứ tự nhé.',
         'Ba Dinh run — absolute rules: obey the lights, under 65 km/h, helmet on, no collisions. One mistake means a police stop. Touch all 6 green beacons in order.', '#ffd166');
     },
     tick(h, st, def, K) {
@@ -947,7 +947,7 @@ export const TYPES = {
       } else {
         K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
       }
-      K.toast('Giao hàng: 300 túi "Lui Vuiton" — chạm 4 mốc beacon xanh theo thứ tự: chân cầu Long Biên, đầu dàn thép, bờ đông, rồi cổng kho. Hàng nặng, phải chở bằng xe máy nhé.',
+      K.toast('Giao hàng: 300 túi "Lui Vuiton" — chạm 4 mốc cột sáng xanh theo thứ tự: chân cầu Long Biên, đầu dàn thép, bờ đông, rồi cổng kho. Hàng nặng, phải chở bằng xe máy nhé.',
         'Delivery: 300 "Lui Vuiton" bags — touch the 4 green markers in order: Long Bien bridge foot, steel truss start, east bank, then the depot gate. Heavy cargo — ride the bike.', '#ffd166');
     },
     tick(h, st, def, K) {
@@ -1020,7 +1020,7 @@ export const TYPES = {
       ];
       for (const m of crew) K.addProp(K.makeNpc(m.color, null), spot.x + m.dx, spot.z + m.dz);
       K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 14 }]);
-      K.toast('Ăn mừng Tạ Hiện — đứng quanh bàn, nhìn beacon: bật XANH là tới nhịp, đứng im để dzô; sai nhịp là tràn ly, rời bàn là tính lại. Dzô đủ 4 ly nhé, cả hội đang chờ.',
+      K.toast('Ăn mừng Tạ Hiện — đứng quanh bàn, nhìn cột sáng: bật XANH là tới nhịp, đứng im để dzô; sai nhịp là tràn ly, rời bàn là tính lại. Dzô đủ 4 ly nhé, cả hội đang chờ.',
         'Ta Hien celebration — stand around the table and watch the beacon: it glows GREEN when you should drink; off-beat spills the glass, stepping away restarts it. Four glasses to finish.', '#ffd166');
     },
     tick(h, st, def, K) {
@@ -1096,7 +1096,7 @@ export const TYPES = {
       // xe anh Phong bắt (tránh kẹt cứng khi chơi thật trên bản đồ).
       t.phongCar = K.addProp(K.makePoliceCar(), spot.x + P.pdx, spot.z + P.pdz);
       K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
-      K.toast('Rượt đuổi tối đa sao: từ Tạ Hiện luồn Phố Cổ ra cầu Long Biên — chạm 10 beacon xanh theo thứ tự, luôn ở trên xe máy. Mọi lối đều có chốt chặn: lạc tuyến quá 120 mét là đồng hồ chạy gấp 3 lần, mỗi chặng có 150 giây riêng. Chốt cuối = đầu dàn thép: dừng im giữa cầu, giơ tay — đừng phi tiếp, không thoát đâu.',
+      K.toast('Rượt đuổi tối đa sao: từ Tạ Hiện luồn Phố Cổ ra cầu Long Biên — chạm 10 cột sáng xanh theo thứ tự, luôn ở trên xe máy. Mọi lối đều có chốt chặn: lạc tuyến quá 120 mét là đồng hồ chạy gấp 3 lần, mỗi chặng có 150 giây riêng. Chốt cuối = đầu dàn thép: dừng im giữa cầu, giơ tay — đừng phi tiếp, không thoát đâu.',
         'Max wanted: from Ta Hien through the Old Quarter out to Long Bien bridge — touch the 10 green beacons in order, staying on the bike. Every way out is blocked: straying more than 120m from the route triples the clock, and each leg gets its own 150 seconds. The last post is the steel truss start: stop still mid-bridge and raise your hands — do not ride across, there is no escape.', '#ffd166');
     },
     tick(h, st, def, K) {

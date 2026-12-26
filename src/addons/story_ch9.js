@@ -247,7 +247,7 @@ function giftPick(st, def, c, K) {
   if (!st.asking) return;
   st.asking = false;
   if (c && c.ok) { giftBuy(st, def, K); return; }
-  K.toast('Chưa mua — sạp vẫn đó, beacon vàng vẫn sáng. Nghĩ kỹ rồi quay lại.',
+  K.toast('Chưa mua — sạp vẫn đó, cột vàng vẫn sáng. Nghĩ kỹ rồi quay lại.',
     'Not buying yet — the stall is still there, golden beacon still lit. Think it over, then come back.', '#ffd166');
 }
 function giftBuy(st, def, K) {
@@ -317,7 +317,7 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Chuẩn! Ba bài tốt là xong. Bị bóc ba lần thì anh khỏi cần đăng nữa.' },
       ],
       objective: {
-        vi: 'Đăng 3 bài quanh hồ Gươm: bước vào vòng sáng đúng lúc beacon chuyển XANH. Vào sớm là bị bóc phốt — bị bóc 3 lần là thua.',
+        vi: 'Đăng 3 bài quanh hồ Gươm: bước vào vòng sáng đúng lúc nó chuyển XANH. Vào sớm là bị bóc phốt — bị bóc 3 lần là thua.',
         en: 'Post 3 photos around Hoan Kiem Lake: step into a light ring exactly when its beacon turns GREEN. Walk in too early and you get exposed — 3 exposures and you\'re done.',
       },
       params: { good: 3, bust: 3, spotR: 6, greenLo: 0.7, wave: 1.0, sep: 45, angles: [0.35, 2.444, 4.538] },
@@ -330,7 +330,7 @@ export const CHAPTER = {
       ],
       joke: 'Flex ly cà phê trứng 80k. "Hôm qua anh còn nợ tôi 20k."',
       captions: [
-        CAP('Cuộc sống đơn giản: một ly cà phê, một chiếc Wave LED, một trái tim ☕', '@anh_xeom2', 'trả 20k đi rồi đơn giản'),
+        CAP('Cuộc sống đơn giản: một ly cà phê, một chiếc xe máy LED, một trái tim ☕', '@anh_xeom2', 'trả 20k đi rồi đơn giản'),
         CAP('Đỉnh nóc kịch trần bay phấp phới 🚀', '@baTu_nuocche', 'trần nhà mày dột'),
         CAP('Không cần nhiều tiền. Chỉ cần nhiều... like.', '@lan_shop', 'like nhưng không tin'),
       ],
@@ -412,7 +412,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Béo', vi: 'Anh Minh! Sinh nhật người thương rồi — tôi làm đầu mối, sở thích nắm rõ như lòng bàn tay: mê túi hiệu.' },
-        { sp: 'Béo', vi: 'Quanh đây có ba sạp: hàng auth chuẩn 8 triệu, "fake 1" 300 nghìn, với túi rẻ 80 nghìn. Beacon vàng chỉ cả ba.' },
+        { sp: 'Béo', vi: 'Quanh đây có ba sạp: hàng auth chuẩn 8 triệu, "fake 1" 300 nghìn, với túi rẻ 80 nghìn. Cột sáng vàng chỉ cả ba.' },
         { sp: 'Minh', vi: '"Fake 1" nghĩa là giả 100% đúng không?' },
         { sp: 'Béo', vi: 'Nghĩa là mác "Lui Vuiton" đấy. Auth thì chuẩn không cần chỉnh; fake hay rẻ là người ta dỗi đó.' },
         { sp: 'Béo', vi: 'Dỗi ba lần là chia tay như chơi — với cả chuyện cũ nữa, dỗi tích luỹ hết đó. Nhanh lên, 180 giây thôi.' },
@@ -461,7 +461,7 @@ export const CHAPTER = {
         { sp: 'Lan', vi: 'Anh Minh, em nghi Tùng Xích có gì đó với cái lô đất ven đô. Chị Hằng bên sổ đỏ sắp chuyển tiền cho ổng rồi.' },
         { sp: 'Lan', vi: 'Ổng hay ra quán hẻm gọi điện lắm. Anh đi bộ tới gần, nấp sau quán nghe hộ em một cuộc.' },
         { sp: 'Minh', vi: 'Nghe lén là phạm luật đó.' },
-        { sp: 'Lan', vi: 'Anh đi bộ đấy — lên xe là máy nổ to tiếng là toang. Quanh quán có hai đứa canh đường, bị nhìn thấy ba lần là anh khỏi cần nghe nữa.' },
+        { sp: 'Lan', vi: 'Anh đi bộ đấy — lên xe là máy nổ to, bị nghe thấy là toang. Quanh quán có hai đứa canh đường, bị nhìn thấy ba lần là anh khỏi cần nghe nữa.' },
       ],
       objective: {
         vi: 'Đi Bộ tới quán hẻm, nấp sau quán nghe lén cuộc gọi của Tùng Xích. Bị tên canh đường nhìn 3 lần hoặc hết 150 giây là toang.',
@@ -502,7 +502,7 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Cứu được cái nào thì cái đó còn — mà không cứu kịp gì hết thì mất trắng, anh ơi.' },
       ],
       objective: {
-        vi: 'Cứu đúng MỘT trong ba thứ ở phố cổ trước khi hết 150 giây — chạm beacon của điểm đó là cứu được. Không cứu kịp gì là mất trắng.',
+        vi: 'Cứu đúng MỘT trong ba thứ ở phố cổ trước khi hết 150 giây — chạm cột sáng của điểm đó là cứu được. Không cứu kịp gì là mất trắng.',
         en: 'Save only ONE of three things in the Old Quarter before the 150 seconds run out — reach its beacon to save it. Save nothing and you lose everything.',
       },
       params: { time: 150, reachR: 6, pondR: 24 },
@@ -514,7 +514,7 @@ export const CHAPTER = {
       ],
       joke: 'cứ làm đi, rồi còn... cái nịt. Mà cái nịt cũng đang thế chấp.',
       captions: [
-        CAP('Chủ đất có view hồ. Hồ có cá. Cá có metro.', '@hang_sodo', '(tài khoản không còn tồn tại)'),
+        CAP('Chủ đất có hướng hồ. Hồ có cá. Cá có metro.', '@hang_sodo', '(tài khoản không còn tồn tại)'),
         CAP('Còn đúng cái nịt. Cái nịt cũng đang thế chấp.', '@daica_hangbac', 'nợ anh 500 triệu nhé em'),
         CAP('Sắp có metro. Sắp có tiền. Sắp có... gì nữa nhỉ.', '@baTu_nuocche', 'sắp có trà, ra đây bà rót'),
       ],
@@ -893,7 +893,7 @@ export const TYPES = {
           wps: w, wi: 0,
         };
       });
-      K.toast('Beacon vàng là điểm nghe lén. Cẩn thận hai đứa tuần tra quanh quán — bị thấy thì ra khỏi tầm mắt nó.',
+      K.toast('Cột sáng vàng là điểm nghe lén. Cẩn thận hai đứa tuần tra quanh quán — bị thấy thì ra khỏi tầm mắt nó.',
         'The golden beacon marks the eavesdrop spot. Mind the two patrolling the stall — once seen, break their line of sight.', '#ffd166');
     },
     tick(h, st, def, K) {
@@ -1025,7 +1025,7 @@ export const TYPES = {
         return { x: p.x, z: p.z, kind: m.kind, label: m.label, en: m.en };
       });
       K.setBeacon(st.targets.map((t) => ({ x: t.x, z: t.z, color: K.KIT.uiGold, h: 2.2 })));
-      K.toast('Lô đất là MỘT CÁI AO CÁ — giữa ao cắm biển "SẮP CÓ METRO". Ba beacon vàng nằm rải ở BA GÓC PHỐ CỔ: quán nước, cái xe, tình bạn với Lan — chỉ đủ giờ cho MỘT. Chạm cái nào là cứu được cái đó.',
+      K.toast('Lô đất là MỘT CÁI AO CÁ — giữa ao cắm biển "SẮP CÓ METRO". Ba cột sáng vàng nằm rải ở BA GÓC PHỐ CỔ: quán nước, cái xe, tình bạn với Lan — chỉ đủ giờ cho MỘT. Chạm cái nào là cứu được cái đó.',
         'The plot is A FISH POND — with a "METRO COMING SOON" sign in the middle. Three golden beacons spread across THREE corners of the Old Quarter: the drinks stand, the scooter, your friendship with Lan — there is time for only ONE. Reach one to save it.', '#ffd166');
     },
     tick(h, st, def, K) {
@@ -1068,7 +1068,7 @@ export const TYPES = {
       return {
         prog: en
           ? 'The plot: fish pond · reach ONE beacon to save · ' + t + 's'
-          : 'Lô đất: ao cá · chạm MỘT beacon để cứu · ' + t + 's',
+          : 'Lô đất: ao cá · chạm MỘT cột sáng để cứu · ' + t + 's',
         bar: Math.max(0, st.time / P.time),
       };
     },

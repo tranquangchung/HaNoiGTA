@@ -273,7 +273,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     ok(j27.captions[1].text === 'Phố này có 7 cây bàng. Tôi biết cả 7.' &&
       j27.captions[1].comments[0].user === '@ba_banxoi' && j27.captions[1].comments[0].text === 'xôi không cháu', 'caption 27.2 verbatim');
     ok(j27.captions[2].text === 'Giao 10 đơn, nhận 10 lời cảm ơn, 0 tiền bo.' &&
-      j27.captions[2].comments[0].user === '@lan_shop' && j27.captions[2].comments[0].text === 'em bo anh 1 cái like 👍', 'caption 27.3 verbatim');
+      j27.captions[2].comments[0].user === '@lan_shop' && j27.captions[2].comments[0].text === 'em tặng anh 1 cái like 👍', 'caption 27.3 verbatim');
     ok(j27.giver.spot === 'hangdao', 'mission 27 giver cũng ở shop Lan (ship thay sau live)');
     const P = j27.params;
     ok(P.counts.reduce((a, b) => a + b, 0) === P.total && P.total === 10 && P.counts.length === 4, 'params: 10 đơn gộp 4 điểm giao [' + P.counts.join(',') + ']');
@@ -333,12 +333,12 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const j29 = byNum(29);
   if (j29) {
     ok(j29.joke === 'Đế vương đúng là phải có long ngai — mà long ngai của cậu ta là ghế nhựa quán net.', 'joke 29');
-    ok(j29.captions[0].text === 'Hôm nay gặp Faker Việt Nam. Faker có 6 cúp, em ấy có 6 lần bị report.' &&
+    ok(j29.captions[0].text === 'Hôm nay gặp Faker Việt Nam. Faker có 6 cúp, em ấy có 6 lần bị chủ quán nhắc.' &&
       j29.captions[0].comments[0].user === '@fakerVN' && j29.captions[0].comments[0].text === 'đế vương không chấp gà 👑', 'caption 29.1 verbatim');
     ok(j29.captions[1].text === 'Quán net Hàng Bồ có một đế vương. Long ngai của em ấy là ghế nhựa.' &&
       j29.captions[1].comments[0].user === '@fakerVN' && j29.captions[1].comments[0].text === 'ghế gaming nhé', 'caption 29.2 verbatim');
     ok(j29.captions[2].text === '0/12 nhưng tự tin 100%. Thanh xuân là thế.' &&
-      j29.captions[2].comments[0].user === '@chu_quannet' && j29.captions[2].comments[0].text === 'trả tiền giờ đi đế vương', 'caption 29.3 verbatim');
+      j29.captions[2].comments[0].user === '@chu_quannet' && j29.captions[2].comments[0].text === 'trả tiền giờ là đế vương', 'caption 29.3 verbatim');
     ok(j29.giver.spot === 'hangdao', 'mission 29 giver ở shop Lan (canh dat o quan net Hang Bai)');
     const P9 = j29.params;
     ok(P9.momT === 90 && P9.wrongPenalty === 20 && P9.desks === 5 && P9.deskGap === 10 && P9.deskR === 4.5,
@@ -365,7 +365,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     ok(j30.joke === 'Canh nhịp 12 hiệp mới thắng được 7 mạng. Mẹ Lan chỉ cần đứng ở cửa là cả team im lặng.', 'joke 30');
     ok(j30.captions[0].text === 'Gánh team thành công. Bị mẹ người khác gánh về.' &&
       j30.captions[0].comments[0].user === '@me_Lan' && j30.captions[0].comments[0].text === 'cả mày nữa à Minh 😤', 'caption 30.1 verbatim');
-    ok(j30.captions[1].text === 'Hôm nay tôi carry. Mẹ Lan carry tôi.' &&
+    ok(j30.captions[1].text === 'Hôm nay tôi gánh team. Mẹ Lan gánh tôi.' &&
       j30.captions[1].comments[0].user === '@fakerVN' && j30.captions[1].comments[0].text === 'gà', 'caption 30.2 verbatim');
     ok(j30.captions[2].text === 'Victory 🏆 (ảnh chụp màn hình, góc dưới có tay mẹ Lan)' &&
       j30.captions[2].comments[0].user === '@lan_shop' && j30.captions[2].comments[0].text === 'anh về nhà em ăn mắng chung nhé', 'caption 30.3 verbatim');
@@ -431,7 +431,7 @@ section('1. mission 26 — live dau tien: tra loi tot => WIN, don 11 gio dem tu 
     ticks(W, 31); // cT=3.0 => binh luan 1 mo sau ~3.1s (margin chong sai so float)
     ok(W.talks.length === 1 && W.talks[0].o.choices && W.talks[0].o.choices.length === 3, 'binh luan 1 mo ra voi 3 lua chon');
     const t0 = W.talks[0];
-    ok(t0.o.choices[0].vi === 'Dược em ơi — mưa bao nhiêu đây shop cũng bán cả.', 'random dinh: lua chon [0] la cau tra loi HAY (shuffle identity)');
+    ok(t0.o.choices[0].vi === 'Được chứ em — mưa bao nhiêu đây cũng mặc được.', 'random dinh: lua chon [0] la cau tra loi HAY (shuffle identity)');
     const perm = t0.o.choices.map((c) => c.vi).sort().join('|');
     ok(perm.length > 0 && t0.o.choices.every((c) => c.vi), 'choices la perm cua pool.ch (3 cau)');
     closeTalk(W, 0); // chon hay
@@ -493,7 +493,7 @@ section('1c. mission 26 — an toan (giu nguyen) + rang buoc: cuoi xe / paused /
   const st2 = begin(W2, 'ch6_live', mod.SPOTS.hangdao(W2.city, W2.LAYOUT));
   ticks(W2, 40); // hint lan 1 o tick 1, hintT=4 => tick thu 41 moi den 0; 40 tick chi 1 hint
   ok(st2.liveT === 0 && st2.cT === 3 && W2.result === null, 'cuoi xe => liveT/cT dung yen, khong mo binh luan');
-  ok(W2.toasts.filter((t) => t.vi.includes('Dừng xe')).length === 1, 'nhac xuong xe dung 1 lan trong 4s');
+  ok(W2.toasts.filter((t) => t.vi.includes('dừng xe lại đã')).length === 1, 'nhac xuong xe dung 1 lan trong 4s');
   setRide(W2, false); // xuong xe
   withRandom(0.999999, () => ticks(W2, 31));
   ok(st2.liveT > 0, 'xuong xe => live chay lai');
@@ -516,7 +516,7 @@ section('1c. mission 26 — an toan (giu nguyen) + rang buoc: cuoi xe / paused /
   const W5 = makeWorld({ onFoot: true });
   const st5 = begin(W5, 'ch6_live', mod.SPOTS.hangdao(W5.city, W5.LAYOUT));
   const hv = W5.cur.hud(st5, W5.def, false);
-  ok(hv.prog.includes('người xem') && hv.prog.includes('phím 1/2/3') && hv.prog.includes('fail'), 'hud vi: co nguoi xem + phim 1/2/3 + luat fail');
+  ok(hv.prog.includes('người xem') && hv.prog.includes('phím 1/2/3') && hv.prog.includes('thua'), 'hud vi: co nguoi xem + phim 1/2/3 + luat fail');
   const he = W5.cur.hud(st5, W5.def, true);
   ok(he.prog.includes('viewers') && he.prog.includes('1/2/3'), 'hud en: co viewers + phim 1/2/3');
   ok(hv.bar === 0.5, 'hud bar = views/20 = 0.5');
@@ -588,7 +588,7 @@ section('2c. mission 27 — rang buoc: xuong xe khong giao duoc / paused / dead 
   driveTo(W, pt1.x, pt1.z);
   ticks(W, 5);
   ok(st.delivered === 0 && W.result === null, 'xuong xe => dung diem khong giao duoc');
-  ok(hasToast(W, 'phải đang cưỡi xe'), 'toast nhac "phai dang cuoi xe"');
+  ok(hasToast(W, 'Lên xe rồi mới giao'), 'toast nhac "len xe moi giao duoc"');
   // timer vẫn chạy khi đứng yên (không có "freeze" như nhiem vu live)
   ok(st.timer < W.def.params.timer, 'timer vẫn chạy khi dừng yên — không có lợi thế đứng yên');
   // paused => timer đứng
@@ -607,7 +607,7 @@ section('2c. mission 27 — rang buoc: xuong xe khong giao duoc / paused / dead 
   const W5 = makeWorld();
   const st5 = begin(W5, 'ch6_ship', mod.SPOTS.hangdao(W5.city, W5.LAYOUT));
   const hv = W5.cur.hud(st5, W5.def, false);
-  ok(hv.prog.includes('Đơn:') && hv.prog.includes('/10') && hv.prog.includes('beacon đỏ'), 'hud vi: don + beacon đỏ');
+  ok(hv.prog.includes('Đơn:') && hv.prog.includes('/10') && hv.prog.includes('cột sáng đỏ'), 'hud vi: don + beacon đỏ');
   ok(W5.cur.hud(st5, W5.def, true).prog.includes('Orders:'), 'hud en: Orders');
   ok(hv.bar === 1, 'bar = timer/timer = 1 luc dau');
   st5.timer = 120;
@@ -696,7 +696,7 @@ section('3c. mission 28 — rang buoc: het 5 phut / bo xe gan khach / paused / d
   driveTo(W2, st2.cust.x, st2.cust.z);
   ticks(W2, 5);
   ok(W2.result === null && st2.caught === false, 'bo xe, nam gan khach => khong bat duoc');
-  ok(hasToast(W2, 'phải đang cưỡi xe'), 'toast nhac "duoi khach phai dang cuoi xe"');
+  ok(hasToast(W2, 'Phải lên xe mới đuổi'), 'toast nhac "duoi khach phai len xe"');
   // paused => timer + chaseT dung
   const tB = st2.timer, cB = st2.chaseT;
   W2.ctx.state.paused = true;
