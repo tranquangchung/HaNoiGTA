@@ -409,7 +409,7 @@ export function create(ctx) {
     helpTitle: '📱 PHÂY',
     help: [
       { key: 'App Phây', vi: 'Mở điện thoại → app Phây: tường nhà + hồ sơ anh Phong', en: "Phone → Phây app: your wall + Brother Phong’s ledger" },
-      { key: '1 / 2 / 3', vi: 'Chọn caption khi đăng bài nhiệm vụ', en: 'Pick a caption on mission post screens' },
+      { key: '1 / 2 / 3', vi: 'Chọn câu để đăng bài nhiệm vụ', en: 'Pick a caption on mission post screens' },
       { key: 'Enter', vi: 'Đăng / đóng', en: 'Post / close' },
       { key: 'Esc', vi: 'Bỏ qua bài đăng (nhiệm vụ vẫn chạy tiếp)', en: 'Skip the post (mission continues anyway)' },
     ],

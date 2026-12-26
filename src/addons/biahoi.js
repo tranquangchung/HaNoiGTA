@@ -268,7 +268,7 @@ export function create(ctx) {
     S.sitX = stl.x; S.sitZ = stl.z + 0.6; S.sitH = Math.PI;
     sndPour();
     toast('🍺 Ngồi xuống đi bà con! Nhấn , đúng nhịp để dzô', 'Sit! Press , on the beat to dzô');
-    post('🍺 Tới quán bia hơi ven phố cổ, gọi liền 5 ly không cần menu — chủ quán còn tưởng đòi nợ 💸', 'At the Old Quarter bia hoi stall, ordering 5 glasses without looking at the menu', 'biahoi');
+    post('🍺 Vào quán bia hơi phố cổ, gọi liền 5 cốc không cần nhìn thực đơn — chủ quán tưởng tôi tới đòi nợ 💸', 'At the Old Quarter bia hoi stall, ordering 5 glasses without looking at the menu', 'biahoi');
     return true;
   }
   function judgeDzo() {
@@ -278,7 +278,7 @@ export function create(ctx) {
       const ps = P().state;
       const money = (ps && ps.money) || 0;
       if (money < CUP_PRICE) {
-        toast('Hết tiền rồi — ly này trả bằng... ánh mắt 😅', 'Out of money — pay with eye contact this time', '#ff8a65');
+        toast('Hết tiền rồi — cốc này trả bằng... ánh mắt 😅', 'Out of money — pay with eye contact this time', '#ff8a65');
         sndSpill();
         return;
       }
@@ -287,14 +287,14 @@ export function create(ctx) {
       S.cups++; stats.drinks++;
       sndClink();
       if (S.drunk >= DRUNK_MAX) {
-        toast('🍺 Đủ 6 ly rồi! Chủ quán chốt sổ: "uống nữa lấy chồng à?" — đứng lên thôi (.)', 'Six glasses! "Any more and marry me?" — stand up (.)', '#ff8a65');
+        toast('🍺 Đủ 6 cốc rồi! Chủ quán chốt sổ: "Uống nữa là anh ở lại rửa cốc đấy!" — đứng lên thôi (.)', 'Six glasses! "Any more and marry me?" — stand up (.)', '#ff8a65');
       } else {
-        toast(`🍺 Cạch! Dzô! (ly ${S.cups}, say ${S.drunk}/${DRUNK_MAX}) — . để về nhà`, `Clink! Down it (cup ${S.cups}) — . to head home`);
+        toast(`🍺 Cạch! Dzô! (cốc ${S.cups}, say ${S.drunk}/${DRUNK_MAX}) — . để về nhà`, `Clink! Down it (cup ${S.cups}) — . to head home`);
       }
       saveDue = true;
     } else {
       sndSpill();
-      toast('💦 Tràn ra bàn rồi! Chủ quán: "tách bia hay tách ly vậy anh?"', 'Spilled it! "Was that the beer or the glass you missed?"', '#ff8a65');
+      toast('💦 Tràn ra bàn rồi! Chủ quán: "Anh uống bia hay tưới bàn đấy?"', 'Spilled it! "Was that the beer or the glass you missed?"', '#ff8a65');
     }
   }
   function standUp() {
@@ -324,7 +324,7 @@ export function create(ctx) {
     }
     sndSiren();
     toast('🚨 Chốt thổi nồng độ cồn! Phạt 2 triệu, xe bị "gửi" ven đường 😭', 'Breathalyzer! 2M fine + your bike got "parked" by the police 😭', '#ff5252');
-    post(`🚨 Đêm nay chốt thổi nồng độ cồn kín đường, tôi vừa bị "mời" thổi — kết quả: xe mất, tiền mất, nhưng được cái tỉnh rượu hoàn toàn 🍺😭 Ai rảnh ghé lấy xe giùm tôi với!`, 'Breathalyzer checkpoint tonight: fine, bike impounded, at least now I am fully sober', 'breathtest');
+    post(`🚨 Đêm nay chốt thổi nồng độ cồn kín đường, tôi vừa được "mời" thổi. Kết quả: mất xe, mất tiền, được mỗi cái tỉnh rượu 🍺😭 Ai rảnh ra lấy xe giúp tôi với!`, 'Breathalyzer checkpoint tonight: fine, bike impounded, at least now I am fully sober', 'breathtest');
     saveDue = true;
   }
 
@@ -337,7 +337,7 @@ export function create(ctx) {
     S.drunk = 0;
     S.phase = 'idle';
     toast(`🏠 Về đến nhà an toàn! +${HOME_REWARD.toLocaleString('vi')}đ tiền thưởng`, 'Home safe! +50,000đ tip for making it', '#7bd88a');
-    post('🏠 Về đến nhà sau tối bia hơi: đi bộ mà còn xe máy thì để ai giữ... à quên, đi Grab thôi. Ai đã từng "về nhà" bằng cách này giơ tay!!! 🍺🛵', 'Made it home after bia hoi night — Grab driver even wished me good night', 'biahoi');
+    post('🏠 Uống bia hơi xong đi bộ về cho lành. Tới cửa mới nhớ ra xe máy vẫn để ở quán. Ai từng như thế giơ tay!!! 🍺🛵', 'Made it home after bia hoi night — Grab driver even wished me good night', 'biahoi');
     saveDue = true;
   }
 
@@ -382,7 +382,7 @@ export function create(ctx) {
           }
         } else if (S.drunk >= 0.5 && !cp.waved) {
           cp.waved = true; stats.waved++;
-          toast('🚶 Đi bộ qua chốt: bác cảnh sát nhìn ly bia trong tay rồi... vẫy cho qua 😄', 'On foot: the officer sees your beer breath and waves you through');
+          toast('🚶 Đi bộ qua chốt: bác cảnh sát nhìn cốc bia trên tay bạn rồi... vẫy cho qua 😄', 'On foot: the officer sees your beer breath and waves you through');
           post('🚶 Đêm nay đi bộ qua chốt thổi nồng độ cồn, bác còn cười vẫy tay. Bài học: tối bia hơi thì bắt Grab, hoặc đi bộ như tôi 😂', 'Walked past the breathalyzer tonight — the officer waved me through', 'biawai');
         }
       }
@@ -497,7 +497,7 @@ export function create(ctx) {
 
   const api = {
     id: 'biahoi', key, start, update, frame,
-    helpTitle: ['Bia hơi về nhà 🍺', 'Bia hoi: drink & get home'],
+    helpTitle: ['Uống bia hơi rồi về nhà 🍺', 'Bia hoi: drink & get home'],
     help: [
       { key: ',', vi: 'Ngồi quán bia hơi (gần chấm 🍺 trên bản đồ); khi đã ngồi: nhấn đúng nhịp để dzô', en: 'Sit at the bia hoi stall; then press , on the beat to clink' },
       { key: '.', vi: 'Đứng lên khỏi quán, bắt đầu về nhà', en: 'Stand up and head home' },

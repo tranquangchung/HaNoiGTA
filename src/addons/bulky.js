@@ -221,7 +221,7 @@ export function create(ctx) {
   function startJob() {
     const spot = findSpot(110, 240);
     if (!spot) {
-      toast('Không tìm thấy địa chỉ giao hàng — đổi đầu phố khác thử lại!',
+      toast('Gần đây chưa có chỗ nào nhận hàng — ra đầu phố khác thử lại!',
         'No delivery address found — try from another street!', '#ffb74d');
       return false;
     }
@@ -255,7 +255,7 @@ export function create(ctx) {
     lastImpT = (ctx.state && ctx.state.impact) ? ctx.state.impact.t : -1;
     save.runs++;
     persist();
-    toast('Đơn hàng: ' + def.name + ' — tới điểm giao cách ' + Math.round(d) + 'm, hết ' + Math.ceil(time) + 's!',
+    toast('Đơn hàng: ' + def.name + ' — chỗ giao cách ' + Math.round(d) + 'm, có ' + Math.ceil(time) + ' giây!',
       'Job: ' + def.en + ' — drop-off ' + Math.round(d) + 'm away, ' + Math.ceil(time) + 's left!', '#ffd54a');
     return true;
   }
@@ -297,23 +297,23 @@ export function create(ctx) {
       ps.money += pay;
       save.perfect += perfect ? 1 : 0;
       if (pay > save.bestPay) save.bestPay = pay;
-      const tip = perfect ? ' Kèm tip vì chạy êm như rùa!' : '';
-      toast('Giao "' + def.name + '" tới nơi! Còn nguyên ' + alive + '/' + total + ' món — lương ' + fmtVND(pay) + '.' + tip,
+      const tip = perfect ? ' Khách cho thêm tiền vì chạy êm như rùa!' : '';
+      toast('Giao "' + def.name + '" tới nơi! Còn nguyên ' + alive + '/' + total + ' món — tiền công ' + fmtVND(pay) + '.' + tip,
         'Delivered ' + def.en + '! ' + alive + '/' + total + ' items survived — pay ' + fmtVND(pay) + '.' + tip, '#ffd54a');
       feed(
-        'Giao "' + def.name + '" an toàn! Còn sống ' + alive + '/' + total + ' món, lương ' + fmtVND(pay) + '.' +
-        (perfect ? ' Chủ tiệm tip thêm vì đi êm.' : ' Mấy món rơi vỡ thì trừ vào lương tháng sau…') +
-        ' Comment: "chở vậy sao mà ăn được tiền"',
+        'Giao "' + def.name + '" xong! Sống sót ' + alive + '/' + total + ' món, tiền công ' + fmtVND(pay) + '.' +
+        (perfect ? ' Chủ tiệm cho thêm tiền vì đi êm.' : ' Món nào rơi vỡ thì trừ vào tiền công đấy…') +
+        ' Bình luận: "chở kiểu này mà vẫn có tiền à?"',
         'Delivered ' + def.en + ' intact-ish: ' + alive + '/' + total + ' items survived, pay ' + fmtVND(pay) + '.' +
         (perfect ? ' The shop threw in a tip for smooth riding.' : ' The broken bits come out of next month salary…') +
         ' Comments: "that pay barely covers the walk"',
         'bulky');
     } else {
       save.fails++;
-      toast('Hết giờ rồi! Khách hủy đơn "' + def.name + '" — mất công chở không…',
+      toast('Hết giờ! Khách hủy đơn "' + def.name + '" — coi như chở hàng đi dạo một vòng…',
         'Out of time! The customer cancelled the ' + def.en + ' job…', '#ff8a65');
       feed(
-        'Đơn "' + def.name + '" hết giờ, khách hủy rồi — chủ hàng mắng một hồi, không đồng nào!! Comment: "kiếp làm thuê"',
+        'Đơn "' + def.name + '" hết giờ, khách hủy. Chủ hàng mắng cho một trận, không được đồng nào! Bình luận: "kiếp làm thuê là thế"',
         'The ' + def.en + ' job ran out of time — customer cancelled and the shop owner yelled, not a single đồng!! Comments: "wage slave life"',
         'bulky');
     }
@@ -371,7 +371,7 @@ export function create(ctx) {
     // walking off mid-job: the load waits for you (8s grace, then cancelled)
     if (onFoot) {
       if (job.onFootT === 0) {
-        toast('Hàng cồng kềnh lắm — phải có xe! Quay lại ngay (8s)',
+        toast('Hàng cồng kềnh, không vác bộ được đâu! Quay lại xe ngay (8 giây)',
           'This load is bulky — you need a vehicle! Get back (8s)', '#ff8a65');
       }
       job.onFootT += h;
@@ -399,7 +399,7 @@ export function create(ctx) {
       job.hitCd = 0.9;
       for (const it of job.items) if (!it.fallen) it.stress += 0.5;
       calm = false;
-      toast('Cú va! Hàng trên xe nảy lên tưng bừng…', 'Impact! The load bounced merrily…', '#ff8a65');
+      toast('Xóc quá! Hàng trên xe nảy tưng tưng…', 'Impact! The load bounced merrily…', '#ff8a65');
       if (ctx.audio && ctx.audio.impact) ctx.audio.impact('ped', 5);
     }
     const steerAbs = Math.abs(vs.steer || 0);
@@ -473,13 +473,13 @@ export function create(ctx) {
         'Hauling ' + job.def.en + ' — ' + Math.round(dd) + 'm to go, ' + Math.ceil(job.time - job.t) + 's left!', '#ffd54a');
       return true;
     }
-    if (cdT > 0) { toast('Chở xong một đơn đã nghỉ tay… còn ' + Math.ceil(cdT) + 's', 'One job at a time… ' + Math.ceil(cdT) + 's left', '#ffb74d'); return true; }
+    if (cdT > 0) { toast('Vừa chở xong, nghỉ tay chút đã… còn ' + Math.ceil(cdT) + ' giây', 'One job at a time… ' + Math.ceil(cdT) + 's left', '#ffb74d'); return true; }
     if (ps.onFoot || !ps.vehicle) {
-      toast('Phải có xe đã! Hàng này cồng kềnh lắm — ra chỗ đậu xe lấy xe',
+      toast('Phải có xe đã! Hàng này cồng kềnh lắm — ra chỗ đỗ xe lấy xe đi',
         'Get a vehicle first! This load is bulky', '#ffb74d');
       return true;
     }
-    if (missionBusy()) { toast('Đang có nhiệm vụ khác — chở hàng chờ chút', 'Finish the current mission first', '#ffb74d'); return true; }
+    if (missionBusy()) { toast('Đang dở nhiệm vụ khác — xong rồi hẵng chở hàng', 'Finish the current mission first', '#ffb74d'); return true; }
     return startJob();
   }
 
@@ -511,7 +511,7 @@ export function create(ctx) {
     helpTitle: ['Chở hàng cồng kềnh', 'Bulky-load deliveries'],
     help: [
       { key: 'F2', vi: 'Nhận đơn giao hàng cồng kềnh (tủ lạnh, cây quất, 50 thùng bia, sofa, bể cá…)', en: 'Take a bulky delivery job (fridge, kumquat tree, 50 beer crates, sofa, fish tank…)' },
-      { key: '—', vi: 'Phanh gấp / ôm cua gắt / va chạm làm hàng văng — trả công theo số món còn nguyên, đủ nguyên được tip!', en: 'Hard braking, sharp turns or crashes shake items loose — paid by what survives, perfect runs earn a tip!' },
+      { key: '—', vi: 'Phanh gấp, ôm cua gắt hay va chạm là hàng văng — trả công theo số món còn nguyên, đủ hết thì được thưởng thêm!', en: 'Hard braking, sharp turns or crashes shake items loose — paid by what survives, perfect runs earn a tip!' },
     ],
   };
 }

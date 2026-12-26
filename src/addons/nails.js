@@ -27,15 +27,15 @@ const BIZ_TIME = 45;            // stall business session length
 const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
 
 const FEED_BUST = [
-  ['Tóm được thằng rải đinh! Trong túi nó có cả ký đinh. Cả con phố dễ thở hơn, cảm ơn đồng chí! Comment: "đi đường cẩn thận hơn nhé"',
+  ['Tóm được thằng rải đinh! Trong túi nó có cả cân đinh, đem bán đồng nát cũng được bữa phở. Cả phố cảm ơn người hùng! Bình luận: "đi đường nhớ nhìn xuống đất nhé"',
     'A nail scatterer caught! He had a whole kilo of nails in his bag. The whole street can breathe again. Comments: "drive carefully out there"'],
 ];
 const FEED_ESCAPE = [
-  ['Thằng rải đinh chạy thoát, còn rơi lại nửa túi đinh dọc đường… Ai đi qua thì cẩn thận kẻo xẹp bánh!',
+  ['Thằng rải đinh chạy thoát, còn đánh rơi nửa túi đinh dọc đường… Ai đi qua cẩn thận kẻo xịt lốp!',
     'The nail scatterer escaped, dropping half a bag of nails along the way… whoever passes first, watch those tyres!'],
 ];
 const FEED_STALL = (profit) => [
-  'Mở tiệm vá xe đường phố một buổi: lời ' + fmtVND(profit) + '. Công an đi ngang lườm một cái rồi bỏ đi… Comment: "làm ăn lén, hộ khẩu thì to"',
+  'Mở tiệm vá xe vỉa hè một buổi: lãi ' + fmtVND(profit) + '. Công an đi ngang lườm một cái rồi bỏ đi… Bình luận: "vá xe mà run hơn đi thi"',
   'Ran a roadside patch stall for one session: profit ' + fmtVND(profit) + '. A policeman walked by, gave me the look and left… Comments: "hustle hard, paperwork soft"',
 ];
 
@@ -441,7 +441,7 @@ export function create(ctx) {
     if (job) return false;
     const spot = findSpot(16, 55, 'lane');
     if (!spot) {
-      if (manual) toast('Đoạn phố này toàn đường một chiều — đổi chỗ khác đi đã!', 'No open road here — try somewhere else!', '#ffb74d');
+      if (manual) toast('Đoạn này toàn đường một chiều — đổi chỗ khác đã!', 'No open road here — try somewhere else!', '#ffb74d');
       return false;
     }
     const scooter = makeScooter(M.gang);
@@ -462,7 +462,7 @@ export function create(ctx) {
       scooter, driver, bag, t: 0, nextDrop: 1.2, farT: 0,
     };
     if (manual) {
-      toast('Có tên rải đinh vừa lộ diện ở gần đây — tóm hắn lại!', 'A nail scatterer was spotted nearby — catch him!', '#ff7043');
+      toast('Có tên rải đinh vừa ló mặt gần đây — tóm lấy nó!', 'A nail scatterer was spotted nearby — catch him!', '#ff7043');
       if (ctx.audio && ctx.audio.honk) ctx.audio.honk();
     }
     return true;
@@ -529,7 +529,7 @@ export function create(ctx) {
     biz = { stall, t: 0, served: 0, money: 0, custs: [], nextCust: 2.5, heatDone: false };
     save.stallRuns++;
     persist();
-    toast('Mở tiệm vá xe lén ở mép đường… khách quen sắp tới!', 'Secret roadside patch stall open… regulars incoming!', '#ffd54a');
+    toast('Mở tiệm vá xe lén ở mép đường… khách sắp tới!', 'Secret roadside patch stall open… regulars incoming!', '#ffd54a');
     if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
   }
   function spawnCustomer(stall) {
@@ -558,10 +558,10 @@ export function create(ctx) {
     if (money > 0) {
       save.profit += money;
       const f = FEED_STALL(money);
-      toast('Đóng tiệm vá xe: lời ' + fmtVND(money) + '!', 'Closed the patch stall: profit ' + fmtVND(money) + '!', '#ffd54a');
+      toast('Đóng tiệm vá xe: lãi ' + fmtVND(money) + '!', 'Closed the patch stall: profit ' + fmtVND(money) + '!', '#ffd54a');
       feed(f[0], f[1], 'nails');
     } else if (left) {
-      toast('Bỏ tiệm giữa buổi — khách ngồi chờ hết trơn!', 'Abandoned the stall — customers kept waiting!', '#ff8a65');
+      toast('Bỏ tiệm giữa buổi — khách ngồi chờ dài cổ!', 'Abandoned the stall — customers kept waiting!', '#ff8a65');
     }
     biz = null;
     persist();
@@ -621,7 +621,7 @@ export function create(ctx) {
             'Patched! Paid ' + fmtVND(paid) + ', ' + fmtVND(owed) + ' went on the debt ledger' +
             ' (total ' + fmtVND(total) + ') — auto-deducted from future earnings', '#ffb74d');
         } else {
-          toast('Vá xong! Bánh xe khỏe re — 30.000₫ tiền công, đáng đồng tiền!',
+          toast('Vá xong! Bánh lại căng đét — 30.000₫, đáng đồng tiền!',
             'Patched! Tyre healthy again — 30,000₫ well spent!', '#8bc34a');
         }
       }
@@ -788,7 +788,7 @@ export function create(ctx) {
         if (!biz.heatDone && biz.served >= 2) {
           biz.heatDone = true;
           if (ctx.police && ctx.police.addHeat) ctx.police.addHeat(0.9);
-          toast('Ông công an đi ngang, liếc tiệm mình một cái dài…',
+          toast('Chú công an đi ngang, liếc tiệm mình một cái rõ dài…',
             'A policeman walked past and gave the stall a long look…', '#ff8a65');
         }
         if (biz.t > BIZ_TIME) endBiz(false);
@@ -982,7 +982,7 @@ export function create(ctx) {
     help: [
       { key: 'X', vi: 'Triệu tên rải đinh để tóm; đứng gần tiệm VÁ XE thì X để MỞ TIỆM vá xe riêng (bị công an để ý)', en: 'Summon a nail scatterer to bust; stand near a VÁ XE stall and X opens YOUR patch stall (police notice)' },
       { key: 'F', vi: 'Đấm / húc xe vào tên rải đinh để tóm (thưởng 60.000₫)', en: 'Punch or ram the scatterer to bust him (60,000₫ reward)' },
-      { key: '—', vi: 'Dính đinh? Xe chậm và chao đảo — dừng 1.5s ở tiệm vá xe trả 30.000₫ (thiếu tiền thì ghi nợ), hoặc đứng yên 8s gọi cứu hộ vá tại chỗ 60.000₫', en: 'Flat tyre? The bike crawls and wobbles — stop 1.5s at a patch stall (30,000₫, debt if short), or stand still 8 s for roadside rescue (60,000₫)' },
+      { key: '—', vi: 'Dính đinh thì xe chậm và chao đảo: dừng ở tiệm vá xe, trả 30.000₫ (thiếu thì ghi nợ), hoặc đứng yên 8 giây chờ cứu hộ tới vá, 60.000₫', en: 'Flat tyre? The bike crawls and wobbles — stop 1.5s at a patch stall (30,000₫, debt if short), or stand still 8 s for roadside rescue (60,000₫)' },
     ],
   };
 }

@@ -38,13 +38,13 @@ const CMTS = [
   ['"Chạy nhanh thế mà không nhanh bằng camera"', '"Fast, but not faster than the camera"'],
   ['"Đóng phạt online cho nhanh bạn ơi"', '"Pay it online, mate"'],
   ['"Tưởng đèn đỏ là đèn trang trí Noel à?"', '"Thought red lights were Christmas decor?"'],
-  ['"Lần sau nhớ chờ 3 giây thôi mà"', '"It was literally 3 more seconds"'],
+  ['"Có mấy giây thôi mà cũng không chờ được"', '"It was literally 3 more seconds"'],
 ];
 const WIN_CMTS = [
-  ['"Ủa rồi giấy phép lái xe để làm gì?"', '"So what is the licence for?"'],
+  ['"Thế bằng lái để làm gì hả bạn?"', '"So what is the licence for?"'],
   ['"Đề nghị CSGT xem lại clip"', '"Traffic police, please review the clip"'],
-  ['"Không khen nổi, nhưng mà ghê thật"', '"Can\'t praise it, but wow"'],
-  ['"Mẹ bạn có biết không?"', '"Does your mum know?"'],
+  ['"Không dám khen, nhưng mà sợ thật"', '"Can\'t praise it, but wow"'],
+  ['"Mẹ bạn có biết bạn chạy thế này không?"', '"Does your mum know?"'],
 ];
 const FAIL_CMTS = [
   ['"Luật nhân quả đến nhanh ghê"', '"Karma has fast delivery"'],
@@ -206,7 +206,7 @@ export function create(ctx) {
     if (!p || p.dead) return false;
     if (ch.on) { ch.on = false; toast('🚦 Đã huỷ thử thách. Ngoan rồi đấy!', 'Challenge cancelled. Good citizen!', '#aaaaaa'); return true; }
     if (p.onFoot || !p.vehicle) { toast('🚦 Lên xe trước đã (E) rồi bấm Y', 'Get on a vehicle first (E), then press Y', '#ffb74d'); return true; }
-    if (!N) { toast('🚦 Chưa thấy cột đèn nào — module giao thông chưa sẵn sàng?', 'No traffic-light poles found yet — is the traffic module loaded?', '#ffb74d'); return true; }
+    if (!N) { toast('🚦 Chưa thấy cột đèn nào, đi thêm một đoạn nữa nhé!', 'No traffic-light poles found yet — is the traffic module loaded?', '#ffb74d'); return true; }
     ch.on = true; ch.n = 0; ch.t = CH_TIME; ch.phase = 'run';
     ch.busted0 = (ctx.police && ctx.police.bustedCount) || 0;
     toast('🚦 THỬ THÁCH: vượt ' + CH_GOAL + ' đèn đỏ trong ' + CH_TIME / 60 + ' phút, không bị bắt! (Y để huỷ)',

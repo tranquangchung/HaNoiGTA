@@ -575,7 +575,7 @@ export function createMissions(ctx) {
       if (ctx.player && ctx.player.state) ctx.player.state.money = money;
       save();
       setFee(id, p.entry);   // reload giua cuoc -> load() hoan phi (active khong duoc luu)
-      toast('Cược ' + fmtVND(p.entry) + ' — may rủi nha!',
+      toast('Cược ' + fmtVND(p.entry) + ' — được ăn cả, ngã về không!',
         'Entry fee ' + fmtVND(p.entry) + ' paid — good luck!', KIT.uiGold);
     }
     if (d.type === 'deliver' || d.type === 'final') {
@@ -629,7 +629,7 @@ export function createMissions(ctx) {
       a.data = { bust0: (ctx.police && typeof ctx.police.bustedCount === 'number') ? ctx.police.bustedCount : -1 };
       a.timer = a.timerMax = p.dur || 60;
       setHeatNow(p.heat || 3);
-      toast('Công an đã thấy bạn! Sống sót ' + a.timerMax + ' giây.',
+      toast('Công an thấy bạn rồi! Trụ được ' + a.timerMax + ' giây là thắng.',
         'Police spotted you! Survive ' + a.timerMax + ' seconds.', KIT.uiRed);
     } else if (d.type === 'train') {
       a.data = { goalZ: trainSt.z1 - 6, warnT: 0 };

@@ -277,7 +277,7 @@ export function create(ctx) {
   function startRun() {
     const spot = findSpot(14, 44, 'kerb');
     if (!spot) {
-      toast('Cần đứng gần một con phố để kịp vụ trộm…', 'Stand near a street to catch the snatch in progress…', '#ff9d5c');
+      toast('Ra gần đường phố đã thì mới đuổi kịp trộm chứ…', 'Stand near a street to catch the snatch in progress…', '#ff9d5c');
       return false;
     }
     const people = [], objs = [];
@@ -467,7 +467,7 @@ export function create(ctx) {
       hintT -= h;
       if (hintT <= 0) {
         hintT = 7;
-        toast('Tên trộm còn cách ' + Math.round(pd) + ' m — tên đang zigzag!', 'Thief is ' + Math.round(pd) + ' m away — he is zigzagging!', '#ffd54a');
+        toast('Tên trộm còn cách ' + Math.round(pd) + ' m — nó đang lạng lách!', 'Thief is ' + Math.round(pd) + ' m away — he is zigzagging!', '#ffd54a');
       }
     } else if (m.phase === 'return') {
       // puppy trots behind the player; walk her home
@@ -510,7 +510,7 @@ export function create(ctx) {
           ps.speed = (ps.speed || 0) * 0.45;
           const ux = d > 0.01 ? (o.x - ps.x) / d : 1, uz = d > 0.01 ? (o.z - ps.z) / d : 0;
           o.vx = ux * 5; o.vz = uz * 5; o.vy = 2.2; o.rest = 0;
-          toast('Vấp phải hộp bìa của tên trộm!', 'Tripped over the thief\'s cardboard box!', '#ff9d5c');
+          toast('Vấp phải thùng bìa tên trộm ném lại!', 'Tripped over the thief\'s cardboard box!', '#ff9d5c');
           if (ctx.audio && ctx.audio.impact) { try { ctx.audio.impact('ped', 5); } catch { /* muted */ } }
         }
       }
