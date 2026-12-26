@@ -104,12 +104,28 @@ export function createCast(ctx, THREE, getLib, KIT) {
     list.push({ g, char, arm: char.group.getObjectByName('UpperArmR') || null, x: 0, z: 0, seen: false, gone: 0, spd: 0, ry: 0, own: false, wave: false, k: 0, t: Math.random() * 6 });
     return g;
   }
+  // upright stripes: every pixel painted in the shirt colour is recoloured by its place across the body
+  function striped(plain, base, other, sm) {
+    const m = plain.clone(), g = sm.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const w = (g.boundingBox.max.y - g.boundingBox.min.y) * 0.047;         // one stripe, about 8 cm on a grown man
+    m.onBeforeCompile = (s) => {
+      s.uniforms.uKit = { value: new THREE.Color(base) }; s.uniforms.uKit2 = { value: new THREE.Color(other) }; s.uniforms.uW = { value: w };
+      s.vertexShader = 'varying float vKitX;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vKitX = position.x;');
+      s.fragmentShader = 'varying float vKitX; uniform vec3 uKit, uKit2; uniform float uW;\n' + s.fragmentShader.replace('#include <color_fragment>',
+        '#include <color_fragment>\n if (distance(vColor.rgb, uKit) < 0.03 && mod(floor(vKitX / uW + 0.5), 2.0) > 0.5) diffuseColor.rgb = uKit2;');
+    };
+    m.customProgramCacheKey = () => 'kit-stripes';
+    return m;
+  }
   // Minh in somebody else's shirt, with a number on the back; returns the undo
-  function dressPlayer(shirt, number) {
+  function dressPlayer(shirt, number, stripe, pants) {
     const c = ctx.player && ctx.player.pchar;
     if (!c || !c.dress) return null;
-    const was = c.palette.shirt, chest = c.group.getObjectByName('Chest');
-    c.dress({ shirt });
+    const was = c.palette.shirt, wasPants = c.palette.pants, chest = c.group.getObjectByName('Chest');
+    c.dress(pants === undefined ? { shirt } : { shirt, pants });
+    const plain = c.sm && c.sm.material;
+    if (stripe !== undefined && plain && !Array.isArray(plain)) c.sm.material = striped(plain, shirt, stripe, c.sm);
     let tag = null;
     if (chest && number && typeof document !== 'undefined') {
       const cv = document.createElement('canvas'); cv.width = cv.height = 128;
@@ -119,7 +135,7 @@ export function createCast(ctx, THREE, getLib, KIT) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.26), new THREE.MeshBasicMaterial({ map, transparent: true }));
       m.rotation.y = Math.PI; m.position.set(0, 0.04, -0.15); tag.add(m); chest.add(tag);
     }
-    return () => { c.dress({ shirt: was }); if (tag) { tag.parent && tag.parent.remove(tag); tag.children[0].material.map.dispose(); tag.children[0].material.dispose(); tag.children[0].geometry.dispose(); } };
+    return () => { c.dress({ shirt: was, pants: wasPants }); if (c.sm && c.sm.material !== plain) { c.sm.material.dispose(); c.sm.material = plain; } if (tag) { tag.parent && tag.parent.remove(tag); tag.children[0].material.map.dispose(); tag.children[0].material.dispose(); tag.children[0].geometry.dispose(); } };
   }
   const waver = (g) => { const p = list.find((q) => q.g === g); if (p) p.wave = true; };
   function tick(dt) {

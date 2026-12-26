@@ -84,7 +84,7 @@ function shuffleArr(arr, rnd) {
   return a;
 }
 const dong = (n) => Math.round(n / 1000) + 'k';
-const BACXA = 0x8e1f3c;       // the Bác Xa shirt
+const BACXA = 0x004d98, BACXA2 = 0xa50044;       // the Bác Xa shirt
 const RIVAL_RED = 0xd53a3a; // áo M10 — phe đối thủ
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
 // nv25 — mỗi kiểu về nhà một bộ caption riêng (KICH_BAN #25, theo lựa chọn):
@@ -293,7 +293,7 @@ function tickBet(h, st, def, K) {
       // THUA 95%: mất tiền, mặc áo phe kia, đi một vòng Phố Cổ
       st.phase = 'lap'; st.result = 'lose'; st.lapT = 0; st.cp = 0;
       K.addMoney(-P.stake);
-      st.undress = K.dressPlayer ? K.dressPlayer(BACXA, 10) : null;
+      st.undress = K.dressPlayer ? K.dressPlayer(BACXA, 10, BACXA2, 0x0a1f4a) : null;
       if (!st.undress) {                              // no character models: a plain block stands in for the shirt
         st.shirt = blk(K, RIVAL_RED, 0.52, 0.7, 0.34, 0, 1.02, 0);
         K.ctx.player.group.add(st.shirt);
