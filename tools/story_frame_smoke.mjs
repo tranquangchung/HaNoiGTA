@@ -262,6 +262,13 @@ try {
     assert.strictEqual(api.debug.complete('ch1m4'), true);
     assert.strictEqual(info().cur, 'ch1m4');
     assert.strictEqual(info().phase, 'active');
+    // code56 VIEC#1: ch1m4 needBike — đồng hồ chờ lần lên xe ĐẦU TIÊN (story.js
+    // curUpd), tick chương không chạy khi đi bộ. Lên xe một nhịp rồi xuống.
+    ctx.player.state.onFoot = false;
+    ctx.player.state.vehicle = { state: { speed: 0 } };
+    api.update(0.1);
+    ctx.player.state.onFoot = true;
+    ctx.player.state.vehicle = null;
     for (let i = 0; i < 100 && info().phase !== 'post'; i++) api.update(0.1);
     assert.strictEqual(info().phase, 'post', 'redline5: bump → thoại → succeed phải tự chạy qua tick');
     assert.strictEqual(ctx.hoso.recs.length, 1, 'hoso.add đúng 1 lần (không ghi trùng)');

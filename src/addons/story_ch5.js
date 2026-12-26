@@ -121,13 +121,16 @@ export const SPOTS = {
   sode: (city, LAYOUT) => {
     const oqc = city && city.pois && city.pois.oqCenter;
     if (oqc && typeof oqc.x === 'number') {
-      // code34 VIEC #1: offset cũ (-14,-24) rơi xuống giữa lòng đường (offRoad -2.7
-      // đo trong game). Quét lưới collider (tools/studio/c34_probe6.py) cho điểm vỉa
-      // hè sát hàng nhà = oqCenter + (-6,-20): offRoad 2.5, cách tường 1.3 m.
-      // noSnap: nút đường gần nhất (568,-370) nằm giữa lòng đường — snap sẽ kéo sạp ra đó.
-      return { x: oqc.x - 6, z: oqc.z - 20, name: 'sạp sổ giải mơ', noSnap: true };
+      // code34 VIEC #1: offset cũ (-14,-24) rơi xuống giữa lòng đường.
+      // code56 VIEC#2: offset (-6,-20) → (593,-359) nằm TRONG building collider,
+      // cách đoạn đường 11 m (city.log). Quét lại bằng tools/sode_probe.mjs: điểm
+      // vỉa hè (593,-365.5) = oqCenter + (-6,-26.5) — cách tim đường 4.5 m (ngoài
+      // hành lang xe w/2+1.2 còn 1.05 m), footprint sạp bán kính 1 m sạch collider,
+      // có chỗ đứng cách sạp 2 m về phía đông.
+      // noSnap: nút đường gần nhất nằm giữa lòng đường — snap sẽ kéo sạp ra đó.
+      return { x: oqc.x - 6, z: oqc.z - 26.5, name: 'sạp sổ giải mơ', noSnap: true };
     }
-    return { x: -14, z: -24, name: 'sạp sổ giải mơ' };
+    return { x: -14, z: -26.5, name: 'sạp sổ giải mơ' };
   },
   // Nhà Minh — điểm cuối của nv25 (V1 map không có poi "nhà", nên lấy
   // offset từ tâm Phố Cổ; resolveSpot sẽ snap về điểm đường gần nhất).

@@ -1910,6 +1910,10 @@ export function create(ctx) {
     phase = 'active';
     const st = { t: 0 };
     cur = { def, st };
+    // reset bộ đếm nag: nhiệm vụ needBike sau nhiệm vụ trước nag xong mà nhận
+    // liền sẽ chờ 25 s mới nag lần đầu — sai ý "nag đầu tiên tới sớm ~5 s sau
+    // khi nhận việc" (bikewalk test ch1m3-5 bắt được).
+    bikeNagT = 20;
     waitForHour(def.id);
     const spot = resolveSpot(def.giver.spot);
     st.home = spot;

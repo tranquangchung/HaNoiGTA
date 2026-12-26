@@ -186,7 +186,7 @@ try {
     }
     assert.ok(ticks < 4000, 'phải tới nơi trong 4000 tick');
     assert.strictEqual(info().phase, 'post', 'đến nơi trên xe → succeed');
-    assert.strictEqual(ctx.player.state.money, 150000, 'nước dùng còn 100% → tip = params.pay + tiền công 100000');
+    assert.strictEqual(ctx.player.state.money, 150000, 'nước dùng còn 100% → tip = params.pay + tiền công 50000');
     assert.strictEqual(lastPost().id, 'ch2m6');
     finishPost();
     assert.ok(info().done.indexOf('ch2m6') >= 0, 'thắng → vào done');
@@ -220,10 +220,18 @@ try {
     onFootAt(M6_DEST.x, M6_DEST.z);
     assert.strictEqual(api.debug.start('ch2m6'), true);
     ctx.hud.toasts.length = 0;
+    // code56 VIEC#1: luật mới (story.js curUpd) — đồng hồ chờ tới lần lên xe ĐẦU
+    // TIÊN. Cho nhân vật lên xe một nhịp ở chỗ xa dest rồi xuống đi bộ tại dest,
+    // tick chương mới chạy mà không thắng luôn lúc đang trên xe.
+    for (let i = 0; i < 20; i++) api.update(0.05); // đi bộ: đồng hồ dừng chờ
+    assert.strictEqual(api.debug.state().t, 0, 'chưa lên xe → đồng hồ chờ, st.t = 0');
+    rideTo(M6_DEST.x + 30, M6_DEST.z); // lên xe một nhịp, xa dest
+    api.update(0.05);
+    onFootAt(M6_DEST.x, M6_DEST.z);    // xuống xe, đi bộ tại dest
     for (let i = 0; i < 200 && info().phase === 'active'; i++) api.update(0.05);
     assert.strictEqual(info().phase, 'active', 'đi bộ gần dest → KHÔNG được thắng');
     const stt = api.debug.state();
-    assert.ok(Math.abs(stt.t - 10) < 0.02, 'st.t = 200×0.05 = 10 — khung cộng đúng MỘT lần (chương không cộng lại), thực tế ' + stt.t);
+    assert.ok(Math.abs(stt.t - 10.05) < 0.02, 'st.t = (1 nhịp trên xe + 200 nhịp đi bộ)×0.05 = 10.05 — khung cộng đúng MỘT lần (chương không cộng lại), thực tế ' + stt.t);
     assert.ok(toastCount('Đến nơi rồi — nhưng đang đi bộ. Lên xe đã, kẻo phở nguội.') > 0,
       'phải có toast nhắc khi đến nơi lúc đi bộ');
     assert.strictEqual(stt.broth, 100, 'đi bộ → nước dùng không tụt');
@@ -232,7 +240,7 @@ try {
     ctx.player.state.vehicle = { state: { speed: 0 } };
     for (let i = 0; i < 10 && info().phase === 'active'; i++) api.update(0.05);
     assert.strictEqual(info().phase, 'post', 'lên xe tại dest → succeed');
-    assert.strictEqual(ctx.player.state.money, 200000);
+    assert.strictEqual(ctx.player.state.money, 150000);
     finishPost();
     assert.strictEqual(info().phase, 'idle');
   });
@@ -654,6 +662,12 @@ try {
     ctx.hud.toasts.length = 0;
     onFootAt(SHOP_PTS[0].x, SHOP_PTS[0].z);
     assert.strictEqual(api.debug.start('ch2m10'), true);
+    // code56 VIEC#1: đồng hồ chờ lần lên xe ĐẦU TIÊN — lên xe một nhịp tại điểm
+    // họp (xa quán, hold không tích) rồi xuống, tick chương mới chạy khi đi bộ.
+    api.update(0.05);
+    rideTo(HOME.x, HOME.z);
+    api.update(0.05);
+    onFootAt(SHOP_PTS[0].x, SHOP_PTS[0].z);
     for (let i = 0; i < 60; i++) api.update(0.05); // 3s đứng im tại quán, đi bộ
     let s = api.debug.state();
     assert.strictEqual(s.hold, 0, 'đi bộ không tích hold');
