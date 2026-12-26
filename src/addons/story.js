@@ -1425,12 +1425,13 @@ export function create(ctx) {
       openTalk([
         { sp: def.needLine.sp, vi: put(def.needLine.vi) },
         { sp: '', vi: 'Cần có ' + dong(need) + ' mới làm được việc này. Bấm L nhận việc phụ kiếm tiền rồi quay lại nhé.' },
+        { sp: '', vi: 'Hết tiền? Bấm I, mở Grap chạy vài đơn.' },
       ], { after: () => {}, cancel: () => {} });
       return;
     }
     removeGiver();
     openTalk(def.intro, { title: api.titleOf(def.id), after: () => {
-      if (def.fee) { addMoneyGuard(-def.fee); toast('Trả trước −' + dong(def.fee), 'Paid up front −' + dong(def.fee), '#ffb35c'); }
+      if (def.fee) { addMoneyGuard(-def.fee); }   // silent up-front payment, no toast
       startMission(def);
     }, cancel: () => {} });   // Esc = not now: the giver stays
   }
@@ -2107,9 +2108,12 @@ export function create(ctx) {
   // opts (tùy chọn, chương tự chọn): { captions, who, success, joke } — ghi đè
   // caption Phây, người đăng bài (nhiệm vụ 47 Béo lén đăng, 50 anh Phong đăng hộ),
   // thoại thắng và joke theo lựa chọn của người chơi (nhiệm vụ 25 có 3 bộ riêng).
-  // every mission pays at least a meal and some petrol (pho 55.000, petrol 23.000 a litre)
+  // only real hired jobs (and the bet/prize wins) pay — everyone else pays nothing
   const dong = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
-  const payOf = (def) => (def.cost ? 0 : def.type === 'ch9_ruin' ? 50000 : def.reward ? 50000 + def.reward : 100000);
+  const PAID = new Set(['ch1m1', 'ch1m2', 'ch1m5', 'ch2m6', 'ch3m11', 'ch3m12', 'ch3m13',
+    'ch4m16', 'ch4m17', 'ch4m18', 'ch4m20', 'ch6m27', 'ch7m31', 'ch8m36', 'ch8m39', 'ch10m48']);
+  const payOf = (def) => !PAID.has(def.id) ? 0
+    : (def.cost ? 0 : def.reward ? 50000 + def.reward : 100000);
   for (const c of CHAPTERS) for (const m of c.missions) m.pay = payOf(m);       // shown in the journal (51_mmenu.js)
   function succeed(pre, opts) {
     if (!cur || phase === 'post') return;
@@ -2128,12 +2132,11 @@ export function create(ctx) {
     const pay = save.paid.indexOf(def.id) < 0 ? payOf(def) : 0;
     const cost = def.cost ? Math.min(def.cost, purse()) : 0;      // Minh is the one paying here
     if (cost) {
-      addMoneyGuard(-cost);
-      toast('Đã trả −' + dong(cost), 'Paid −' + dong(cost), '#ffb35c');
+      addMoneyGuard(-cost);   // silent: the purse number changes, no toast
     }
     if (pay) {
       save.paid.push(def.id); persist(); addMoneyGuard(pay);
-      toast('Nhận được +' + dong(pay), 'Received +' + dong(pay), '#ffd166');
+      toast('Nhận được ' + dong(pay), 'Received ' + dong(pay), '#ffd166');
     }
     if (firstWin) {
       save.done.push(def.id); persist();
@@ -2145,7 +2148,10 @@ export function create(ctx) {
       }
     }
     const finish = () => {
-      openTalk((pre || []).concat(success, pay || cost ? [{ sp: '', vi: (payLine || 'Tiền công: {P}.').replace('{P}', dong(pay || cost)) }] : [], [{ sp: '', vi: joke }]), {
+      // money line: shown when money moved, or when the line has no {P} (no-money keepsake lines)
+      const line = (pay || cost || (payLine && payLine.indexOf('{P}') < 0))
+        ? [{ sp: '', vi: (payLine || 'Tiền công: {P}.').replace('{P}', dong(pay || cost)) }] : [];
+      openTalk((pre || []).concat(success, line, [{ sp: '', vi: joke }]), {
         closable: false,
         // hết thoại thắng: về idle rồi xét kết (đủ 10 chương) / thẻ chương mới
         after: () => { phase = 'idle'; maybeEnding(); maybeCard(); },

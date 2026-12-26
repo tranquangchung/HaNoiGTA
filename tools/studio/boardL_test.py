@@ -1,6 +1,6 @@
-# VIEC code37: bảng L ghi tiền đúng — kiểm dòng danh sách ("Cần X" cam / "−X" đỏ nhạt
-# cho nhiệm vụ chỉ tốn / "+X" như cũ), dòng tiền chi tiết bên phải, và "(còn thiếu X)"
-# khi ví không đủ. Chụp bảng L chương 1, 5, 9 (+ cảnh thiếu tiền) ởSIZE hiện hành.
+# VIEC code45: bảng L chỉ ghi ĐIỀU KIỆN nhận việc — không +/−, không "Được trả sau
+# khi xong"/"Trừ khi xong", không lộ tỉ lệ thua/"không bao giờ trúng". Thiếu tiền thì
+# chữ đỏ + "(còn thiếu X)" + gợi ý chạy Grap. Chụp bảng L chương 1, 5, 7, 9.
 # Chạy: OUT=../anh SIZE=1100,620 timeout 90 python3 -u tools/studio/play.py tools/studio/boardL_test.py
 import sys, os, asyncio, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -44,56 +44,76 @@ async def run(g):
     await asyncio.sleep(.3)
     res = await js(g, r"""(()=>{const B=window.__BL;const R={};
       R.open=B.open();
-      R.ch1=B.rw('Cái bánh mì đầu tiên');
-      R.m21=B.rw('Dzô đúng nhịp'); R.m21t=B.rt('Dzô đúng nhịp');
-      R.m22=B.rw('Cược trận cầu'); R.m22t=B.rt('Cược trận cầu');
+      R.ch1=B.rw('Cái bánh mì đầu tiên'); R.ch1t=B.rt('Cái bánh mì đầu tiên');
+      R.m5=B.rw('Năm khách một giờ');
+      R.m21=B.rw('Dzô đúng nhịp');
+      R.m22=B.rw('Cược trận cầu');
       B.click('Cược trận cầu'); R.m22d=B.txt();
       B.click('Giấc mơ số đề'); R.m23d=B.txt();
       B.click('Thuốc lào đầu ngõ'); R.m24d=B.txt();
       B.click('Về nhà an toàn'); R.m25d=B.txt();
       B.click('Dzô đúng nhịp'); R.m21d=B.txt();
-      B.money(10000);
-      R.m22thieu=B.rt('Cược trận cầu'); R.m21thieu=B.rt('Dzô đúng nhịp');
-      R.hdthieu=(B.txt().match(/Cần có:[^—]*\([^)]*\)/)||[''])[0];
+      B.money(10000);   // refresh() redraws the selected ch5m21 detail — no second click (that would enterNav+close)
+      R.m22thieu=B.rt('Cược trận cầu'); R.m22w=B.rw('Cược trận cầu');
+      R.m21thieu=B.txt();
+      R.hdthieu=(B.txt().match(/Điều kiện: [^—]*\([^)]*\)/)||[''])[0];
       B.money(5000000);
       B.click('Cược trận cầu'); B.scrollTo('Chương 5');
       return JSON.stringify(R);})()""")
     await asyncio.sleep(.2)
     ck('bảng L mở được', res['open'])
-    ck('ch1m1 vẫn +100.000₫ (màu xanh)', res['ch1'] == 'mm-rw|+100.000₫', res['ch1'])
-    ck('ch5m21: −90.000₫ đỏ nhạt, không có +', res['m21'] == 'mm-rw-cost|−90.000₫' and '+' not in res['m21t'], (res['m21'], res['m21t']))
-    ck('ch5m22: Cần 50.000₫ cam, không có +', res['m22'] == 'mm-rw-need|Cần 50.000₫' and '+' not in res['m22t'], (res['m22'], res['m22t']))
+    ck('ch1m1 không điều kiện, không +/−',
+       res['ch1'] is None and '+' not in (res['ch1t'] or '') and '−' not in (res['ch1t'] or ''), res['ch1'])
+    ck('ch1m5: Điều kiện giờ (không tiền)', res['m5'] == 'mm-rw-need|Điều kiện: từ 12:00 đến 19:00', res['m5'])
+    ck('ch5m21: Điều kiện có 90.000₫ + giờ, không −',
+       res['m21'] == 'mm-rw-need|Điều kiện: có 90.000₫, từ 17:00 đến 23:00', res['m21'])
+    ck('ch5m22: Điều kiện có 50.000₫ + giờ, không +',
+       res['m22'] == 'mm-rw-need|Điều kiện: có 50.000₫, từ 18:00 đến 23:00', res['m22'])
     d = res['m22d']
-    ck('ch5m22 chi tiết: mang theo + tiền công + kèo cược',
-       'Mang theo: 50.000₫ (tiền cược, thua là mất)' in d
-       and 'Được trả sau khi xong: +95.000₫' in d
-       and 'Thua (95%) mất 50.000₫; thắng ăn 450.000₫.' in d, d[:400])
+    ck('ch5m22 chi tiết: chỉ Điều kiện, không lộ tỉ lệ/không được trả',
+       'Điều kiện: có 50.000₫, từ 18:00 đến 23:00' in d
+       and 'Mang theo' not in d and 'Được trả sau khi xong' not in d
+       and '95%' not in d and 'Thua' not in d and '+' not in d and '−' not in d, d[:400])
     d = res['m23d']
-    ck('ch5m23 chi tiết: tiền số, không bao giờ trúng, +75.000₫',
-       'Mang theo: 20.000₫ (tiền số)' in d
-       and 'Số đề không bao giờ trúng — mất 20.000₫.' in d
-       and 'Được trả sau khi xong: +75.000₫' in d, d[:400])
+    ck('ch5m23 chi tiết: từ 15:00 đến 18:15, không "không bao giờ trúng"',
+       'Điều kiện: có 20.000₫, từ 15:00 đến 18:15' in d
+       and 'không bao giờ' not in d and 'Được trả sau khi xong' not in d, d[:400])
     d = res['m24d']
-    ck('ch5m24 chi tiết: tiền thuốc lào, trả trước, +85.000₫',
-       'Mang theo: 10.000₫ (tiền thuốc lào)' in d
-       and 'Trả trước khi nhận việc: −10.000₫ (tiền thuốc lào)' in d
-       and 'Được trả sau khi xong: +85.000₫' in d, d[:400])
+    ck('ch5m24 chi tiết: có 10.000₫, không "Trả trước"',
+       'Điều kiện: có 10.000₫, từ 20:00 đến 3:00' in d
+       and 'Trả trước' not in d and 'Được trả sau khi xong' not in d, d[:400])
     d = res['m25d']
-    ck('ch5m25 chi tiết: tiền xe ôm, các đường về, +100.000₫',
-       'Mang theo: 30.000₫ (tiền xe ôm)' in d
-       and 'Tuỳ đường về: đi xe ôm −30.000₫, bị phạt lái xe −100.000₫, đi bộ không mất gì.' in d
-       and 'Được trả sau khi xong: +100.000₫' in d, d[:400])
+    ck('ch5m25 chi tiết: Điều kiện + đường về không dấu −',
+       'Điều kiện: có 30.000₫, từ 22:00 đến 3:00' in d
+       and 'đi xe ôm mất 30.000₫, bị phạt lái xe 100.000₫, đi bộ không mất gì' in d
+       and '−' not in d and '+' not in d, d[:400])
     d = res['m21d']
-    ck('ch5m21 chi tiết: trừ khi xong việc, không có tiền công',
-       'Trừ khi xong việc: −90.000₫ (tiền bia, không có tiền công)' in d
-       and 'Được trả sau khi xong' not in d, d[:400])
-    ck('ví 10k: ch5m22 "(còn thiếu 40.000₫)"', '(còn thiếu 40.000₫)' in res['m22thieu'], res['m22thieu'])
-    ck('ví 10k: ch5m21 dòng cũng báo thiếu', '(còn thiếu 80.000₫)' in res['m21thieu'], res['m21thieu'])
-    ck('ví 10k: header "Cần có" báo thiếu', 'còn thiếu 80.000₫' in res['hdthieu'], res['hdthieu'])
+    ck('ch5m21 chi tiết: chỉ Điều kiện, không "Trừ khi xong"',
+       'Điều kiện: có 90.000₫, từ 17:00 đến 23:00' in d
+       and 'Trừ khi xong' not in d and 'Được trả sau khi xong' not in d, d[:400])
+    ck('ví 10k: ch5m22 đỏ nhạt + "(còn thiếu 40.000₫)"',
+       (res['m22w'] or '').startswith('mm-rw-cost') and '(còn thiếu 40.000₫)' in res['m22thieu'], res['m22thieu'])
+    ck('ví 10k: ch5m21 báo thiếu + gợi ý Grap',
+       '(còn thiếu 80.000₫)' in res['m21thieu'] and 'Hết tiền? Bấm I, mở Grap chạy vài đơn.' in res['m21thieu'], res['m21thieu'][:400])
+    ck('ví 10k: header "Điều kiện" báo thiếu', 'còn thiếu 80.000₫' in res['hdthieu'], res['hdthieu'])
     await g.shot('boardL_ch5_' + tag)
     await g.js("window.__BL.scrollTo('Chương 1')")
     await asyncio.sleep(.2); await g.shot('boardL_ch1_' + tag)
-    # chương 9: cần quà 80k, sạp 80k/300k/8tr
+    # chương 7: ch7m32 cược mũ bảo hiểm cần 150k
+    res7 = await js(g, r"""(()=>{const B=window.__BL;const R={};
+      B.load(%s); GH.mmenu.refresh();
+      R.money=GH.player.state.money;
+      R.m32=B.rw('Ván cược mũ bảo hiểm');
+      B.click('Ván cược mũ bảo hiểm'); R.m32d=B.txt();
+      B.scrollTo('Chương 7');
+      return JSON.stringify(R);})()""" % json.dumps(D40))
+    await asyncio.sleep(.2)
+    ck('ch7m32: Điều kiện có 150.000₫ + giờ, không lộ kèo',
+       res7['m32'] == 'mm-rw-need|Điều kiện: có 150.000₫, từ 16:00 đến 23:00'
+       and 'Thua' not in res7['m32d'] and '+' not in res7['m32d'] and '−' not in res7['m32d'],
+       (res7['money'], res7['m32'], res7['m32d'][:400]))
+    await g.shot('boardL_ch7_' + tag)
+    # chương 9: cần quà 80k, sạp trừ thẳng vào ví
     res9 = await js(g, r"""(()=>{const B=window.__BL;const R={};
       B.load(%s); GH.mmenu.refresh();
       R.m43=B.rw('Sinh nhật người thương');
@@ -101,12 +121,12 @@ async def run(g):
       B.scrollTo('Chương 9');
       return JSON.stringify(R);})()""" % json.dumps(D40))
     await asyncio.sleep(.2)
-    ck('ch9m43: Cần 80.000₫ cam', res9['m43'] == 'mm-rw-need|Cần 80.000₫', res9['m43'])
+    ck('ch9m43: Điều kiện có 80.000₫ + giờ',
+       res9['m43'] == 'mm-rw-need|Điều kiện: có 80.000₫, từ 14:00 đến 19:00', res9['m43'])
     d = res9['m43d']
-    ck('ch9m43 chi tiết: tiền quà + 3 giá sạp + +100.000₫',
-       'Mang theo: 80.000₫ (tiền quà)' in d
-       and 'Giá quà trừ thẳng vào ví khi mua: 8.000.000₫, 300.000₫, 80.000₫.' in d
-       and 'Được trả sau khi xong: +100.000₫' in d, d[:400])
+    ck('ch9m43 chi tiết: giá sạp trừ ví, không +/−',
+       'Giá quà trừ thẳng vào ví khi mua: 8.000.000₫, 300.000₫, 80.000₫.' in d
+       and '+' not in d and '−' not in d and 'Được trả sau khi xong' not in d, d[:400])
     await g.shot('boardL_ch9_' + tag)
     # cảnh thiếu tiền ở chương 5 để chụp
     await g.js("window.__BL.load(%s);GH.mmenu.refresh();window.__BL.money(10000);window.__BL.click('Cược trận cầu');window.__BL.scrollTo('Chương 5')" % json.dumps(D14))

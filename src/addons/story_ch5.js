@@ -313,7 +313,7 @@ function tickBet(h, st, def, K) {
         const a = (i / P.cps) * Math.PI * 2 + 0.6;
         st.cps.push(K.snapPoint(oqc.x + Math.cos(a) * P.ringR, oqc.z + Math.sin(a) * P.ringR));
       }
-      K.toast('KẾT THÚC — Bác Xa – Rê An: 4–0! Thua cược, mất ' + dong(P.stake) + ', phải mặc áo Bác Xa.', 'You lost — rival shirt on, one lap of the Old Quarter.', '#ff4d6d');
+      K.toast('KẾT THÚC — Bác Xa – Rê An: 4–0! Thua cược, phải mặc áo Bác Xa.', 'You lost — rival shirt on, one lap of the Old Quarter.', '#ff4d6d');   // loss is silent: purse changes, no amount toast
       K.setBeacon([{ x: st.cps[0].x, z: st.cps[0].z, color: K.KIT.uiRed, h: 16 }]);
       return;
     }
@@ -326,7 +326,6 @@ function tickBet(h, st, def, K) {
         { sp: '', vi: 'Minh thắng kèo 5% — ví dày lên. Lần đầu tiên trong mười năm hội này thắng.' },
         { sp: 'Hội fan', vi: 'Minh! Mai chọn kèo hộ anh em với!' },
       ],
-      payLine: 'Cả hội góp thêm {P}, nhờ Minh mai lại ngồi đúng cái ghế ấy cho hên.',
       joke: 'Hội này chờ mười năm mới thắng một kèo. Lẩu ăn mừng thì hết gấp đôi tiền thắng.',
       captions: [
         CAP('Hôm nay thắng kèo 5%. Mai nghỉ chơi, thề luôn 🤞', '@baTu_nuocche', 'bà nghe câu này nhiều rồi'),
@@ -504,7 +503,7 @@ function tickDe(h, st, def, K) {
     if (st.pick && st.pick.num === '73') {
       K.toast('18:30 — Về 37! Minh đánh 73. Đúng cả hai số, chỉ sai thứ tự.', '18:30 — Draw: 37! Minh bet 73 — mirrored the wrong way.', '#ff4d6d');
     } else {
-      K.toast('18:30 — Về ' + P.result + '. Trượt rồi, mất toi ' + dong(P.bet) + '.', '18:30 — Draw: ' + P.result + '. Nothing won — ' + dong(P.bet) + ' gone.', '#ff4d6d');
+      K.toast('18:30 — Về ' + P.result + '. Trượt rồi, toi tiền đề.', '18:30 — Draw: ' + P.result + '. Nothing won — the bet is gone.', '#ff4d6d');
     }
     return;
   }
@@ -521,7 +520,7 @@ function tickDe(h, st, def, K) {
       { sp: 'Minh', vi: 'Con mất ' + dong(P.bet) + ' rồi bà ạ. Con tính gỡ lại một ván nữa thôi.' },
       { sp: 'Bà Tư', vi: 'Gỡ cái gì mà gỡ, về! Lần sau còn đánh nữa là bà giữ hộ cái ví, mỗi ngày phát cho tiền cốc trà.' },
     ], { after: () => {
-      K.toast('Mất ' + dong(P.bet) + ' tiền đề. Ví nhẹ đi, đầu thì nặng hẳn.', 'Bet lost. Wallet lighter, soul heavier.', '#ffd166');
+      K.toast('Tiền đề tiêu rồi. Ví nhẹ đi, đầu thì nặng hẳn.', 'Bet lost. Wallet lighter, soul heavier.', '#ffd166');
       K.succeed();
     } });
     return;

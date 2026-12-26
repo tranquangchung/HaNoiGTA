@@ -527,7 +527,7 @@ export function createMissions(ctx) {
       delete startBeacons[a.id];
       save();
       syncStartBeacons(); // completing may unlock the next chapter's beacons
-      toast(a.vi + ' — hoàn thành! +' + fmtVND(reward), a.en + ' — complete!', KIT.uiGreen);
+      toast(a.vi + ' — hoàn thành! ' + fmtVND(reward), a.en + ' — complete!', KIT.uiGreen);
       // outro thoại: sidejobs.js tự hiện lời cảm ơn của người giao (VIEC A.5)
       if (ctx.audio && ctx.audio.horn) ctx.audio.horn('scooter');
     } else {
@@ -735,7 +735,7 @@ export function createMissions(ctx) {
           pay = (data.delivered >= p.n) ? (d.reward - data.earned) : per;
         }
         data.earned += pay;
-        toast(label + ' ' + data.delivered + '/' + p.n + ' · +' + fmtVND(pay) + noteVi,
+        toast(label + ' ' + data.delivered + '/' + p.n + ' · ' + fmtVND(pay) + noteVi,
           labelEn + data.delivered + '/' + p.n + noteEn, KIT.uiGold);
         if (data.delivered >= p.n) { finish(true, data.earned); return; }
       }
@@ -823,8 +823,8 @@ export function createMissions(ctx) {
     lastRace.until = nowMs() + 9000;
     if (win) {
       const ord = RANK_VI[Math.min(rk - 1, RANK_VI.length - 1)];
-      toast('Về hạng ' + rk + '/' + total + ' (#' + ord + ') — +' + fmtVND(pay),
-        'Finished ' + rk + '/' + total + ' — +' + fmtVND(pay),
+      toast('Về hạng ' + rk + '/' + total + ' (#' + ord + ') — ' + fmtVND(pay),
+        'Finished ' + rk + '/' + total + ' — ' + fmtVND(pay),
         rk === 1 ? KIT.uiGold : KIT.uiGreen);
       finish(true, pay);
     } else {
@@ -898,7 +898,7 @@ export function createMissions(ctx) {
         if (g && g.userData) g.userData.collected = true;
         const pay = (data.count >= p.n) ? (d.reward - data.earned) : per;
         data.earned += pay;
-        toast('Đèn lồng ' + data.count + '/' + p.n + ' · +' + fmtVND(pay),
+        toast('Đèn lồng ' + data.count + '/' + p.n + ' · ' + fmtVND(pay),
           'Lantern ' + data.count + '/' + p.n, KIT.lantern);
         if (data.count >= p.n) finish(true, d.reward);
       }
