@@ -12,6 +12,9 @@
 // + ctx.story.debug.info() (tiến độ/đích do khung giữ). Không sửa story.js.
 // No top-level side effects: style is injected in createMissionMenu, DOM lazily
 // on first open(). All colors hardcoded per spec (gold #ffd54a etc.).
+// code46 VIEC: mục TÀI CHÍNH đứng đầu bảng (trên Chương 1) — ví/xăng/bụng +
+// Chạy Grap / Buôn bán / (Đổ xăng, Ăn uống khi cần). data tĩnh lấy từ life_data.
+import { PLACES as LIFE_PLACES } from '../addons/life_data.js';
 
 export function createMissionMenu(ctx) {
   // ---- state ----
@@ -56,6 +59,108 @@ export function createMissionMenu(ctx) {
     return (need > 0 && w != null && w < need)
       ? ' <span class="mm-short">(còn thiếu ' + fmtVND(need - w) + ')</span>' : '';
   }
+  // ---- code46 VIEC #1: helpers cho mục TÀI CHÍNH ----
+  function lifeAddon() {
+    for (const a of (ctx.addons || [])) if (a && a.id === 'life') return a;
+    return null;
+  }
+  function fedNow() {
+    const L = lifeAddon();
+    try {
+      const s = L && L.debug && L.debug.stats;
+      return (s && typeof s.fed === 'number') ? s.fed : null;
+    } catch (e) { return null; }
+  }
+  function bellyWord(f) {
+    if (f == null) return '?';
+    return f > 70 ? 'no' : (f > 20 ? 'hơi đói' : 'đói lả');
+  }
+  // lít xăng còn lại: xe đang ngồi, không thì xe mình (cùng nguồn fuel.js)
+  function fuelNow() {
+    // code46: fuel.js không gắn ctx.fuel — tìm trong ctx.addons như nearby.js
+    let F = ctx.fuel;
+    if (!F) { for (const a of (ctx.addons || [])) if (a && a.id === 'fuel') { F = a; break; } }
+    if (!F || typeof F.fuelOf !== 'function') return null;
+    try {
+      const ps = (ctx.player && ctx.player.state) || {};
+      const v = (!ps.onFoot && ps.vehicle) ? ps.vehicle : (ctx.startVehicle || ps.vehicle);
+      return v ? F.fuelOf(v) : null;
+    } catch (e) { return null; }
+  }
+  function nearestOf(arr, getX, getZ) {
+    const ps = (ctx.player && ctx.player.state) || {};
+    let best = null, bd = 1e12;
+    for (const s of (arr || [])) {
+      const d = Math.hypot((ps.x || 0) - getX(s), (ps.z || 0) - getZ(s));
+      if (d < bd) { bd = d; best = s; }
+    }
+    return best ? { s: best, d: bd } : null;
+  }
+  function nearestShop() {
+    const T = ctx.trade;
+    if (!T || !Array.isArray(T.shops) || !T.shops.length) return null;
+    const n = nearestOf(T.shops, (s) => s.x, (s) => s.z);
+    return n ? { vi: n.s.vi, x: n.s.x, z: n.s.z, d: n.d } : null;
+  }
+  function nearestFuel() {
+    const F = ctx.fuel;
+    if (!F || !Array.isArray(F.stations) || !F.stations.length) return null;
+    const n = nearestOf(F.stations, (s) => s.x, (s) => s.z);
+    return n ? { x: n.s.x, z: n.s.z, d: n.d, price: F.PRICE } : null;
+  }
+  // bản sao inHours của life.js (close < open => qua meia đêm) — life không export
+  function inHoursLocal(hs, h) {
+    for (const r of (hs || [])) {
+      const o = r[0], c = r[1];
+      if (c > o ? (h >= o && h < c) : (h >= o || h < c)) return true;
+    }
+    return false;
+  }
+  // chỗ ăn uống ĐANG MỞ gần nhất + giá rẻ nhất (VIEC #1 dòng "Ăn uống")
+  function nearestFood() {
+    const L = lifeAddon();
+    const lp = (L && L.debug && Array.isArray(L.debug.places)) ? L.debug.places : [];
+    const byId = {};
+    for (const p of lp) byId[p.id] = p;
+    let clock = 12;
+    try { if (L && L.debug && typeof L.debug.clock === 'number') clock = L.debug.clock; } catch (e) { /* ignore */ }
+    const ps = (ctx.player && ctx.player.state) || {};
+    let best = null;
+    for (const pl of (LIFE_PLACES || [])) {
+      const items = (pl.items || []).filter((it) => Number(it.cost) > 0);
+      if (!items.length) continue;
+      const live = byId[pl.id];
+      const open = live ? live.open !== false : inHoursLocal(pl.hours, clock);
+      if (!open) continue;
+      const cheap = items.reduce((a, b) => (Number(b.cost) < Number(a.cost) ? b : a), items[0]);
+      const d = Math.hypot((ps.x || 0) - pl.at[0], (ps.z || 0) - pl.at[1]);
+      if (!best || d < best.d) {
+        best = { vi: pl.vi, x: pl.at[0], z: pl.at[1], d, price: Number(cheap.cost) };
+      }
+    }
+    return best;
+  }
+  // gig.js stats() là số cộng dồn -> lưu mốc đầu ngày vào localStorage, hiện hiệu "Hôm nay"
+  const FIN_KEY = 'hn_c46_fin';
+  function finToday(g) {
+    let base = null;
+    try { base = JSON.parse(localStorage.getItem(FIN_KEY) || 'null'); } catch (e) { base = null; }
+    const day = (ctx.state && ctx.state.dayN) || 0;
+    const done = (g.stats && g.stats.done) || 0, money = (g.stats && g.stats.money) || 0;
+    if (!base || base.day !== day || done < (base.done || 0)) {
+      base = { day, done, money };
+      try { localStorage.setItem(FIN_KEY, JSON.stringify(base)); } catch (e) { /* private mode */ }
+    }
+    return { done: Math.max(0, done - (base.done || 0)), money: Math.max(0, money - (base.money || 0)) };
+  }
+  function lowerFirst(s) {
+    s = String(s == null ? '' : s);
+    if (!s) return s;
+    const w1 = s.split(/[\s—–-]/)[0] || '';
+    // tên riêng viết hoa bên trong (Hà Nội, Đà Lạt…) thì giữ nguyên chữ đầu
+    if (/[A-ZÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝĂĐƠƯĂÂÊÔƠƯ]/.test(w1.slice(1))) return s;
+    return s.charAt(0).toLowerCase() + s.slice(1);
+  }
   // code45: bảng L ghi ĐIỀU KIỆN nhận việc (có tiền / khung giờ), không ghi +/− tiền.
   // Khung giờ đọc từ window.__HN_STORY__.HOURS/GATES (story_data.js gắn lúc boot).
   function hhmm(h) {
@@ -70,12 +175,19 @@ export function createMissionMenu(ctx) {
     try { SD = (typeof window !== 'undefined' && window.__HN_STORY__) || null; } catch (e) { SD = null; }
     const hrs = SD && SD.HOURS && SD.HOURS[m.id];
     const gt = SD && SD.GATES && SD.GATES[m.id];
-    if (hrs) parts.push('từ ' + hhmm(hrs[0]) + ' đến ' + hhmm(gt ? Math.min(hrs[1], gt.after) : hrs[1]));
-    else if (gt) parts.push('trước ' + hhmm(gt.after));
+    if (hrs) {
+      // code46 VIEC #7: ghi GIỜ HẸN (w[2] — lúc nhiệm vụ bắt đầu) thay vì cả khung
+      let s = 'Giờ hẹn: ' + hhmm(hrs[2] != null ? hrs[2] : hrs[0]);
+      if (gt) s += ', nhận tới trước ' + hhmm(gt.after);
+      parts.push(s);
+    } else if (gt) parts.push('trước ' + hhmm(gt.after));
+    if (m.needBike) parts.push('có xe máy');            // code46 VIEC #7
+    if (m.needHelmet) parts.push('đội mũ bảo hiểm');    // code46 VIEC #7 (ch10m47)
     return { need, parts };
   }
-  function rewardHtml(m) {
+  function rewardHtml(m, st) {
     if (!m) return '';
+    if (st === 'done') return '';   // code46: đã ✔ thì không hiện Điều kiện ở tên (chỉ hiện khi chọn chơi lại)
     const { need, parts } = condOf(m);
     if (!parts.length) return '';
     const w = walletMoney();
@@ -151,7 +263,14 @@ export function createMissionMenu(ctx) {
       for (const c of chapters) for (const m of c.ms) if (String(m.id) === String(id)) return m;
       return null;
     };
-    return { SD, info, done, spotId, spotCh, chapters, statusOf, findDef };
+    // code46 VIEC #7: nhiệm vụ kế trước theo thứ tự 1..50 (dòng "Xong nhiệm vụ N trước")
+    const flat = [];
+    for (const c of chapters) for (const m of c.ms) flat.push(m);
+    const prevOf = (m) => {
+      const i = flat.findIndex((x) => String(x.id) === String(m.id));
+      return i > 0 ? flat[i - 1] : null;
+    };
+    return { SD, info, done, spotId, spotCh, chapters, statusOf, findDef, prevOf };
   }
 
   // ---- side-job data (ctx.missions contract — unchanged from the old board) ----
@@ -184,9 +303,15 @@ export function createMissionMenu(ctx) {
     try { return m.getStory(id) || null; } catch (e) { return null; }
   }
 
-  // ---- unified nav list: story rows (chapter order) then side rows ----
+  // ---- unified nav list: TÀI CHÍNH (code46) trước, rồi story rows, rồi side rows ----
   function navList() {
     const out = [];
+    out.push({ kind: 'fin', act: 'grap', vi: 'Chạy Grap: giao hàng, chở khách' });
+    out.push({ kind: 'fin', act: 'trade', vi: 'Buôn bán: mua rẻ, bán đắt' });
+    const fl = fuelNow();
+    if (fl != null && fl < 1) out.push({ kind: 'fin', act: 'fuel', vi: 'Đổ xăng' });
+    const fed = fedNow();
+    if (fed != null && fed <= 70) out.push({ kind: 'fin', act: 'food', vi: 'Ăn uống' });
     const sm = storyModel();
     if (sm) {
       for (const c of sm.chapters) {
@@ -195,6 +320,60 @@ export function createMissionMenu(ctx) {
     }
     for (const m of msList()) out.push({ kind: 'mis', m });
     return out;
+  }
+
+  // ---- code46 VIEC #1: khối TÀI CHÍNH (đầu bảng, trên Chương 1) ----
+  function finNavIdx(act) {
+    if (!_navCache) return -1;
+    const i = _navCache.findIndex((e) => e.kind === 'fin' && e.act === act);
+    return i;
+  }
+  function finRow(act, ic, col, title, sub) {
+    const ni = finNavIdx(act);
+    return '<div class="mm-row' + (ni === selIdx && ni >= 0 ? ' sel' : '') + '" data-nav="' + ni + '">'
+      + '<span class="mm-ic" style="color:' + col + '">' + ic + '</span>'
+      + '<span class="mm-tt">' + esc(title) + '</span></div>'
+      + (sub ? '<div class="mm-sub">' + esc(sub) + '</div>' : '');
+  }
+  function finSection() {
+    const w = walletMoney();
+    const fl = fuelNow();
+    const fed = fedNow();
+    const lo = (s, isLow) => (isLow ? '<span style="color:#ffb35c">' + s + '</span>' : esc(s));
+    let h = '<div class="mm-div" style="margin-top:8px">TÀI CHÍNH</div>';
+    h += '<div class="mm-sub" style="margin:0 0 7px;font-size:12.5px;opacity:.92">'
+      + 'Ví: ' + lo(w != null ? fmtVND(w) : '?', w != null && w < 20000)
+      + ' · Xăng: ' + lo(fl != null ? fl.toFixed(1).replace('.', ',') + ' lít' : '?', fl != null && fl < 1)
+      + ' · Bụng: ' + lo(bellyWord(fed), fed != null && fed <= 70)
+      + '</div>';
+    // Chạy Grap — Enter mở thẳng app (gig.js của code43, chỉ gọi, không sửa)
+    let gsub = '';
+    const g = ctx.gig;
+    if (g && g.stats) {
+      try {
+        const on = !!(g.state && (g.state.wang || g.state.wkh));
+        const t = finToday(g);
+        gsub = (on ? 'đang nhận đơn · ' : '') + 'Hôm nay: ' + t.done + ' đơn, ' + fmtVND(t.money);
+      } catch (e) { gsub = ''; }
+    }
+    h += finRow('grap', '◈', '#8bc34a', 'Chạy Grap: giao hàng, chở khách', gsub);
+    // Buôn bán — chỉ đường tới tiệm gần nhất
+    const sh = nearestShop();
+    h += finRow('trade', '●', '#ffd54a', 'Buôn bán: mua rẻ, bán đắt',
+      sh ? 'Gần nhất: ' + sh.vi + ' — còn ' + fmtD(sh.d) : '');
+    // Đổ xăng — chỉ hiện khi dưới 1 lít
+    if (fl != null && fl < 1) {
+      const fs = nearestFuel();
+      h += finRow('fuel', '●', '#4fc3f7', 'Đổ xăng',
+        fs ? 'Gần nhất: cây xăng — còn ' + fmtD(fs.d) + ' — ' + fmtVND(fs.price) + '/lít' : '');
+    }
+    // Ăn uống — chỉ hiện khi đói
+    if (fed != null && fed <= 70) {
+      const fd = nearestFood();
+      h += finRow('food', '●', '#ffb35c', 'Ăn uống',
+        fd ? 'Gần nhất đang mở: ' + fd.vi + ' — còn ' + fmtD(fd.d) + ' — rẻ nhất ' + fmtVND(fd.price) : '');
+    }
+    return h;
   }
 
   // ---- style (once, scoped to #mm-root so the HUD can never be affected) ----
@@ -213,6 +392,8 @@ export function createMissionMenu(ctx) {
       '  padding:16px 18px 0;box-shadow:0 12px 48px rgba(0,0,0,.65);',
       '  scrollbar-width:thin;scrollbar-color:#4a5060 rgba(0,0,0,.28)}',
       '.mm-panel::-webkit-scrollbar{width:10px}',
+      // big screens: the whole board grows, height cap shrinks to match
+      '@media (min-height:820px) and (min-width:1300px){.mm-panel{zoom:1.35;max-height:65vh}}',
       '.mm-panel::-webkit-scrollbar-track{background:rgba(0,0,0,.28);border-radius:5px}',
       '.mm-panel::-webkit-scrollbar-thumb{background:#4a5060;border-radius:5px;border:2px solid rgba(0,0,0,.28)}',
       '.mm-panel::-webkit-scrollbar-thumb:hover{background:#5d6478}',
@@ -324,28 +505,13 @@ export function createMissionMenu(ctx) {
     const psMoney = ctx.player && ctx.player.state ? ctx.player.state.money : null;
     const money = (typeof psMoney === 'number') ? psMoney
       : (Number(ctx.missions && ctx.missions.money) || 0);
+    // code46 VIEC #1: TÀI CHÍNH là mục ĐẦU TIÊN, trên cả khối đang-làm và Chương 1
     let h = headerHtml(money);
+    h += finSection();
     const sm = storyModel();
     if (sm) h += storyHeaderHtml(sm);
     if (sm) {
       for (const c of sm.chapters) h += storyChapterHtml(sm, c);
-    }
-    // ---- Việc phụ: 15 nhiệm vụ đời đầu (vẫn còn dùng — beacon, cua tự do) ----
-    const list = msList();
-    const chs = chapterListOf();
-    if (list.length) {
-      h += '<div class="mm-div">VIỆC VẶT KIẾM TIỀN — KHÔNG BẮT BUỘC</div>';
-      const pro = prologueOf();
-      if (pro && (pro.vi || pro.en)) {
-        h += '<div class="mm-pro">' + esc(pro.vi || '')
-          + (pro.en ? ' <span class="en">' + esc(pro.en) + '</span>' : '') + '</div>';
-      }
-      const sid = nav[selIdx] && nav[selIdx].kind === 'mis' ? String(nav[selIdx].m.id) : null;
-      if (chs && chs.length) {
-        for (const ch of chs) h += chapterHtml(ch, list, sid, nav);
-      } else {
-        h += chapterHtml({ n: null, vi: 'NHIỆM VỤ', en: 'Missions', blurb: '', need: 0, unlocked: true }, list, sid, nav);
-      }
     }
     h += footerHtml();
     panel.innerHTML = h;
@@ -380,16 +546,17 @@ export function createMissionMenu(ctx) {
       where = gWhere(giver);
       howFar = '?';
     }
+    const cd = condOf(def);   // code46 VIEC #7/#8: đủ mọi loại điều kiện, không chỉ tiền
     return '<div class="mm-hd">'
       + '<div class="mm-hdt">' + (active ? 'ĐANG LÀM' : 'NHIỆM VỤ KẾ TIẾP')
       + ' — ' + esc(plainTitle(def.title)) + '</div>'
       + '<div class="mm-obj">' + esc(objVi(def)) + '</div>'
       + '<div class="mm-hdm">'
-      + '<span>Người giao: <b>' + esc(gShort(giver)) + '</b></span>'
+      + '<span>Gặp: <b>' + esc(gShort(giver)) + '</b></span>'
       + '<span>' + (active ? 'Đích' : 'Ở') + ': <b>' + esc(where || '?') + '</b></span>'
       + '<span>Còn: <b>' + esc(howFar) + '</b></span>'
       + (def.pay ? '<span>Tiền công: <b>' + fmtVND(def.pay) + '</b></span>' : '')
-      + ((def.need || def.cost) ? '<span>Điều kiện: <b>có ' + fmtVND(def.need || def.cost) + '</b>' + shortTxt(def.need || def.cost) + '</span>' : '')
+      + (cd.parts.length ? '<span>Điều kiện: <b>' + esc(cd.parts.join(', ')) + '</b>' + shortTxt(cd.need) + '</span>' : '')
       + '<button class="mm-btn" data-act="guide" type="button">Chỉ đường</button>'
       + '</div></div>';
   }
@@ -429,24 +596,33 @@ export function createMissionMenu(ctx) {
     for (const m of c.ms) {
       const st = sm.statusOf(m, c.ci);
       const ni = navIdxOf(m);
-      h += storyRowHtml(m, ni, st, lockedCh);
+      h += storyRowHtml(sm, m, ni, st, lockedCh);
       if (ni >= 0 && ni === selIdx) h += storyDetailHtml(sm, m, st);
     }
     return h + '</div>';
   }
 
-  function storyRowHtml(m, ni, st, chLocked) {
+  function storyRowHtml(sm, m, ni, st, chLocked) {
     const ic = SICON[st] || SICON.open;
     const dim = chLocked || st === 'locked';
     const giver = m.giver || {};
     let tip = '';
     if (chLocked) tip = 'Hoàn thành cốt truyện phần trước để mở';
     else if (st === 'locked') tip = 'Nhiệm vụ thuộc chương sau';
+    // code46 VIEC #8: "Gặp X ở Y" đọc xuôi; #7: mục khoá ghi "Xong nhiệm vụ N trước"
+    let sub;
+    if (st === 'locked') {
+      const prev = sm && sm.prevOf ? sm.prevOf(m) : null;
+      sub = prev ? 'Xong nhiệm vụ ' + (prev.num != null ? prev.num : '?') + ' trước' : 'Xong nhiệm vụ trước';
+    } else {
+      sub = 'Gặp ' + gShort(giver) + ' ở ' + lowerFirst(gWhere(giver) || '?');
+    }
     return '<div class="mm-row' + (ni === selIdx ? ' sel' : '') + (dim ? ' dim' : '') + '" data-nav="' + ni + '"'
+      + ' data-mid="' + esc(String(m.id)) + '"'   // code46: test chọn dòng theo id nhiệm vụ
       + (tip ? ' title="' + esc(tip) + '"' : '') + '>'
       + '<span class="mm-ic" style="color:' + ic[1] + '">' + ic[0] + '</span>'
-      + '<span class="mm-tt">' + esc(plainTitle(m.title) || m.id) + ' ' + rewardHtml(m) + '</span></div>'
-      + '<div class="mm-sub">Giao: ' + esc(gShort(giver)) + ' · Ở: ' + esc(gWhere(giver) || '?') + '</div>';
+      + '<span class="mm-tt">' + esc(plainTitle(m.title) || m.id) + ' ' + rewardHtml(m, st) + '</span></div>'
+      + '<div class="mm-sub">' + esc(sub) + '</div>';
   }
   // helper: index của mission story trong nav list (render() đã nạp _navCache)
   let _navCache = null;
@@ -535,12 +711,56 @@ export function createMissionMenu(ctx) {
         ? '<div class="hint" style="color:#8bc34a">Đua tự do (phím R): ĐÃ MỞ — 2 vòng hồ Gươm, thưởng tới 60.000₫</div>'
         : '<div class="hint">Đua tự do (phím R): khóa — hoàn thành nhiệm vụ 31 để mở</div>';
     } catch (e) { race = ''; }
+    // code46: bỏ dòng "Cột mốc vàng…" cũ (sai so với bản hiện tại)
     return '<div class="mm-foot">↑↓ chọn · Enter: nhận / chơi lại · L hoặc Esc: đóng'
-      + '<div class="hint">Cột mốc vàng trong thế giới chỉ báo vị trí — nhiệm vụ truyện bắt đầu khi gặp người giao</div>'
       + race + '</div>';
   }
 
   // ---- actions ----
+  // VIEC code43 B: menu line opens the Grap app straight away (same path as
+  // pressing I then picking the app — phone.act('app:grap')).
+  function openGrap() {
+    const list = ctx.addons || [];
+    let ph = null;
+    for (const a of list) if (a && a.id === 'phone') { ph = a; break; }
+    if (!ph || typeof ph.act !== 'function') {
+      toastIt('Chưa mở được điện thoại — bấm I trước', 'Phone unavailable — press I', 0xef5350);
+      return;
+    }
+    close();
+    try { ph.setOpen(true); ph.act('app:grap'); } catch (e) { /* app not registered yet */ }
+  }
+
+  // code46 VIEC #1: đánh dấu đích (dùng cùng cơ chế marker với "Chỉ đường")
+  function placeMark(x, z, label, msg) {
+    registerMarkLayer();
+    logMark = { x, z, label };
+    toastIt(msg, 'Marker placed', 0x4dd0e1);
+    close();
+  }
+  // Enter trên các dòng TÀI CHÍNH: grap mở app, còn lại chỉ đường tới chỗ gần nhất
+  function enterFin(act) {
+    if (act === 'grap') { openGrap(); return; }
+    if (act === 'trade') {
+      const sh = nearestShop();
+      if (!sh) { toastIt('Chưa tìm thấy tiệm nào', 'No shop found', 0xef5350); return; }
+      placeMark(sh.x, sh.z, sh.vi, 'Tiệm gần nhất: ' + sh.vi + ' — còn ' + fmtD(sh.d));
+      return;
+    }
+    if (act === 'fuel') {
+      const fs = nearestFuel();
+      if (!fs) { toastIt('Chưa tìm thấy cây xăng nào', 'No fuel station found', 0xef5350); return; }
+      placeMark(fs.x, fs.z, 'Cây xăng', 'Cây xăng gần nhất — còn ' + fmtD(fs.d) + ', xăng ' + fmtVND(fs.price) + '/lít');
+      return;
+    }
+    if (act === 'food') {
+      const fd = nearestFood();
+      if (!fd) { toastIt('Đang không chỗ nào mở — chờ chút nhé', 'Nothing open nearby', 0xef5350); return; }
+      placeMark(fd.x, fd.z, fd.vi, 'Chỗ ăn mở gần nhất: ' + fd.vi + ' — còn ' + fmtD(fd.d) + ', rẻ nhất ' + fmtVND(fd.price));
+      return;
+    }
+  }
+
   function toastIt(vi, en, color) {
     if (ctx.hud && typeof ctx.hud.toast === 'function') {
       try { ctx.hud.toast(vi, en, color); } catch (e) { /* hud not ready */ }
@@ -568,6 +788,7 @@ export function createMissionMenu(ctx) {
 
   function enterNav(entry) {
     if (!entry) return;
+    if (entry.kind === 'fin') { enterFin(entry.act); return; }
     if (entry.kind === 'story') {
       const m = entry.m, st = entry.st;
       const busy = !!(ctx.story && ctx.story.isActive && ctx.story.isActive());
@@ -710,13 +931,6 @@ export function createMissionMenu(ctx) {
     if (i < 0) i = 0;
     selIdx = i;
   }
-  function scrollSelIntoView() {
-    if (!panel) return;
-    const row = panel.querySelector('.mm-row.sel');
-    if (row && row.scrollIntoView) {
-      try { row.scrollIntoView({ block: 'center' }); } catch (e) { /* headless cũ */ }
-    }
-  }
 
   // ---- keyboard: CAPTURE phase so main.js bubble handlers (Esc pause-toggle,
   // KeyE enter-vehicle) never see these keys while the menu is open ----
@@ -749,7 +963,9 @@ export function createMissionMenu(ctx) {
     root.style.display = 'flex';
     document.body.classList.add('mm-open');
     refresh();
-    scrollSelIntoView();
+    // code46 VIEC #1: mở ra là thấy ngay TÀI CHÍNH ở đầu; con trỏ vẫn ở nhiệm vụ
+    // đang làm (selIdx) nhưng không cuộn tới — khối đang-làm + chương 1 liền sau.
+    panel.scrollTop = 0;
     window.addEventListener('keydown', onKey, true);
     keyBound = true;
     if (refreshTimer == null) refreshTimer = setInterval(refresh, 500);

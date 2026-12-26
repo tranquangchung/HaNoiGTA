@@ -1138,7 +1138,7 @@ export const CHAPTER = {
 
     // ---- 11. Giờ cao điểm ----
     {
-      id: 'ch3m11', num: 11, title: 'Giờ cao điểm', type: 'ch3_rush', hoso: false, reward: 80000,
+      id: 'ch3m11', num: 11, title: 'Giờ cao điểm', type: 'ch3_rush', hoso: false, reward: 80000, needBike: true,
       giver: {
         name: 'Anh khách muộn họp',
         short: 'Anh khách',
@@ -1178,7 +1178,7 @@ export const CHAPTER = {
 
     // ---- 12. Ét o ét ngày mưa ----
     {
-      id: 'ch3m12', num: 12, title: 'Ét o ét ngày mưa', type: 'ch3_flood', hoso: false, reward: 50000,
+      id: 'ch3m12', num: 12, title: 'Ét o ét ngày mưa', type: 'ch3_flood', hoso: false, reward: 50000, needBike: true,
       giver: {
         name: 'Anh shipper (đơn bún chả)',
         short: 'Anh shipper',
@@ -1219,7 +1219,7 @@ export const CHAPTER = {
     // ---- 13. Sóng xanh ----
     {
       // không có 📒 trong kịch bản, sổ anh Phong chỉ ghi vi phạm => hoso: false
-      id: 'ch3m13', num: 13, title: 'Sóng xanh', type: 'ch3_wave', hoso: false, reward: 150000,
+      id: 'ch3m13', num: 13, title: 'Sóng xanh', type: 'ch3_wave', hoso: false, reward: 150000, needBike: true,
       giver: {
         name: 'Tùng "Bốc Đầu"',
         short: 'Tùng Bốc Đầu',
@@ -1256,7 +1256,7 @@ export const CHAPTER = {
 
     // ---- 14. Giọng nói trong sương ----
     {
-      id: 'ch3m14', num: 14, title: 'Giọng nói trong sương', type: 'ch3_fog', hoso: false,
+      id: 'ch3m14', num: 14, title: 'Giọng nói trong sương', type: 'ch3_fog', hoso: false, needBike: true,
       giver: {
         name: 'Béo',
         short: 'Béo',
@@ -1292,7 +1292,10 @@ export const CHAPTER = {
 
     // ---- 15. Buổi hẹn đầu ----
     {
-      id: 'ch3m15', num: 15, title: 'Buổi hẹn đầu', type: 'ch3_date', hoso: false,
+      id: 'ch3m15', num: 15, title: 'Buổi hẹn đầu', type: 'ch3_date', hoso: false, needBike: true,
+      // code46 VIEC#6: hai kem 10k/cây — ví phải có 20.000₫ trước khi nhận (kem đã trừ trong nhiệm vụ)
+      need: 20000,
+      needLine: { sp: 'Minh', vi: 'Rủ người ta đi chơi mà ví còn mấy đồng lẻ, lấy gì mua kem? Chạy vài đơn Grap đã.' },
       giver: {
         name: 'Cô ấy',
         short: 'Cô ấy',

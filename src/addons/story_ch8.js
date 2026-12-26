@@ -918,7 +918,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch8m37', num: 37, title: 'Đi giải quyết', type: 'ch8_stern', reward: 90000,
+      id: 'ch8m37', num: 37, title: 'Đi giải quyết', type: 'ch8_stern', reward: 90000, needBike: true,
       giver: {
         name: 'Quang Xích (giang hồ mạng)', short: 'Quang Xích',
         where: { vi: 'Góc Phố Cổ', en: 'Old Quarter corner' }, spot: 'oq',
@@ -980,7 +980,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch8m39', num: 39, title: 'Mang chó đi chơi 📒', type: 'ch8_dog', reward: 110000,
+      id: 'ch8m39', num: 39, title: 'Mang chó đi chơi 📒', type: 'ch8_dog', reward: 110000, needBike: true,
       giver: {
         name: 'Đại ca Hàng Bạc', short: 'Đại ca',
         where: { vi: 'số 5 Hàng Bạc, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
@@ -1011,7 +1011,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch8m40', num: 40, title: 'Rải đinh 📒', type: 'ch8_nails', reward: 95000,
+      id: 'ch8m40', num: 40, title: 'Rải đinh 📒', type: 'ch8_nails', reward: 95000, needBike: true,
       giver: {
         name: 'Đại ca Hàng Bạc', short: 'Đại ca',
         where: { vi: 'số 5 Hàng Bạc, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',

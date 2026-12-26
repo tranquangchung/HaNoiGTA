@@ -994,7 +994,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch5m22', num: 22, title: 'Cược trận cầu', type: 'ch5_bet', reward: 45000, need: 50000,
+      id: 'ch5m22', num: 22, title: 'Cược trận cầu', type: 'ch5_bet', reward: 45000, need: 50000, needBike: true,
       needLine: { sp: 'Hội fan', vi: 'Ví có {M} mà đòi cược? Một kèo {N}, tiền tươi. Hội này nghèo nên không cho nợ!' },
       giver: {
         name: 'Hội fan bóng đá (góc Phố Cổ)', short: 'Hội fan',
@@ -1119,8 +1119,8 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch5m25', num: 25, title: 'Về nhà an toàn', type: 'ch5_home', reward: 50000, need: 30000,
-      needLine: { sp: 'Béo', vi: 'Ví có {M} thì về bằng gì? Kiếm lấy {N} tiền xe ôm đã, tao không cõng mày đâu!' },
+      // code46 VIEC#7: bỏ need 30.000₫ — dắt bộ luôn được; chỉ lựa "gọi xe ôm" cần tiền
+      id: 'ch5m25', num: 25, title: 'Về nhà an toàn', type: 'ch5_home', reward: 50000,
       giver: {
         name: 'Béo (bia hơi Tạ Hiện)', short: 'Béo',
         where: { vi: 'Bia hơi Tạ Hiện, sau chầu bia', en: 'Ta Hien beer street, after the chugging session' },
@@ -1142,7 +1142,8 @@ export const CHAPTER = {
         rideT: 9, omR: 7, wpR: 12, cpR: 22, homeR: 14,
         omFee: 30000, fine: 100000,
         choices: [
-          { vi: 'Gọi xe ôm: tốn tiền, nhưng ngủ gật vẫn về tới nhà', route: 'om' },
+          // code46: chỉ lựa xe ôm cần 30k; dắt bộ / tự lái luôn mở
+          { vi: 'Gọi xe ôm: tốn tiền, nhưng ngủ gật vẫn về tới nhà', route: 'om', offNeed: 30000, why: 'không đủ tiền xe ôm' },
           { vi: 'Dắt xe đi bộ: không tốn đồng nào, chỉ tốn chân', route: 'walk' },
           { vi: 'Tự lái: đang say, và công an đang thổi nồng độ cồn', route: 'drive' },
         ],

@@ -418,9 +418,10 @@ function initBet(st, def, spot, K) {
     { sp: 'Minh', vi: 'Thế tao thắng thì tao được cái gì?... Ơ, chạy đâu đấy!' },
   ], {
     choices: [
+      // code46 VIEC#7: cược mũ luôn được; cược xe/tiền thì ví phải đủ mới mở được
       { vi: 'Cược cái mũ bảo hiểm' },
-      { vi: 'Cược cái xe — Tùng giữ hộ, thua chuộc 150k' },
-      { vi: 'Cược 60k tiền độ xe' },
+      { vi: 'Cược cái xe — Tùng giữ hộ, thua chuộc 150k', off: () => K.purse() < 150000, why: 'không đủ 150k chuộc xe' },
+      { vi: 'Cược 60k tiền độ xe', off: () => K.purse() < 60000, why: 'không đủ 60k cược' },
     ],
     onPick: (c, i) => {
       if (st.phase !== 'bet') return; // callback cũ, bỏ qua
@@ -1079,7 +1080,7 @@ export const CHAPTER = {
   quote: 'Tuyệt đối điện ảnh! — Tùng Bốc Đầu',
   missions: [
     {
-      id: 'ch7m31', num: 31, title: 'Gặp Tùng ở Hồ Tây 📒', type: 'ch7_tayrace', reward: 80000,
+      id: 'ch7m31', num: 31, title: 'Gặp Tùng ở Hồ Tây 📒', type: 'ch7_tayrace', reward: 80000, needBike: true,
       giver: {
         name: 'Tùng Bốc Đầu', short: 'Tùng',
         where: { vi: 'Hồ Tây, bờ đông — điểm hẹn của tay đua', en: 'West Lake, east shore — the racers spot' },
@@ -1108,8 +1109,8 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch7m32', num: 32, title: 'Ván cược mũ bảo hiểm', type: 'ch7_bet', reward: 100000, need: 150000,
-      needLine: { sp: 'Tùng', vi: 'Ví có {M} thì lúc thua mày lấy gì chuộc xe? Mang đủ {N} ra đây rồi nói chuyện!' },
+      // code46 VIEC#7: bỏ need 150.000₫ — từng mức cược tự kiểm (xem choices trong initBet)
+      id: 'ch7m32', num: 32, title: 'Ván cược mũ bảo hiểm', type: 'ch7_bet', reward: 100000, needBike: true,
       giver: {
         name: 'Tùng Bốc Đầu', short: 'Tùng',
         where: { vi: 'Hồ Tây, bờ đông — sòng cược của mấy tay đua', en: 'West Lake, east shore — the racers betting spot' },
@@ -1138,7 +1139,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch7m33', num: 33, title: 'Học bốc đầu 📒', type: 'ch7_wheelie', reward: 90000,
+      id: 'ch7m33', num: 33, title: 'Học bốc đầu 📒', type: 'ch7_wheelie', reward: 90000, needBike: true,
       giver: {
         name: 'Tùng Bốc Đầu', short: 'Tùng',
         where: { vi: 'Khu đô thị mới — đường vừa làm xong, rộng mà vắng', en: 'The new district — freshly built roads, wide and empty' },
@@ -1168,7 +1169,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch7m34', num: 34, title: 'Độ xe trước giải', type: 'ch7_tune', reward: 85000,
+      id: 'ch7m34', num: 34, title: 'Độ xe trước giải', type: 'ch7_tune', reward: 85000, needBike: true,
       giver: {
         name: 'Thợ Cường (tiệm độ xe Hồ Tây)', short: 'Thợ Cường',
         where: { vi: 'Hồ Tây, bờ đông bắc — tiệm độ xe bám đường vòng quanh hồ', en: 'West Lake, northeast shore — the tuning shop on the ring road' },
@@ -1197,7 +1198,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch7m35', num: 35, title: 'Trốn anh Phong 📒', type: 'ch7_escape', reward: 95000,
+      id: 'ch7m35', num: 35, title: 'Trốn anh Phong 📒', type: 'ch7_escape', reward: 95000, needBike: true,
       giver: {
         name: 'Tùng Bốc Đầu', short: 'Tùng',
         where: { vi: 'Hồ Tây — nhưng đường về Phố Cổ tối nay có xe tuần tra của anh Phong', en: 'West Lake — but anh Phong is patrolling the road home to the Old Quarter tonight' },

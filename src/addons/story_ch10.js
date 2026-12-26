@@ -508,7 +508,7 @@ export const CHAPTER = {
     },
     // ---- 47. Chặng Ba Đình — luật tuyệt đối: một lỗi là thua ----
     {
-      id: 'ch10m47', num: 47, title: 'Chặng Ba Đình', type: 'ch10_lawful', hoso: false,
+      id: 'ch10m47', num: 47, title: 'Chặng Ba Đình', type: 'ch10_lawful', hoso: false, needBike: true, needHelmet: true,
       giver: {
         name: 'Béo',
         short: 'Béo',
@@ -562,7 +562,7 @@ export const CHAPTER = {
     },
     // ---- 48. Giao hàng & flex — 500 triệu là tiền truyện, KHÔNG cộng vào ví ----
     {
-      id: 'ch10m48', num: 48, title: 'Giao hàng & flex', type: 'ch10_drop', hoso: false,
+      id: 'ch10m48', num: 48, title: 'Giao hàng & flex', type: 'ch10_drop', hoso: false, needBike: true,
       giver: {
         name: 'Đại ca',
         short: 'Đại ca',
@@ -616,6 +616,9 @@ export const CHAPTER = {
     // ---- 49. Ăn mừng Tạ Hiện — dzô theo nhịp, ly thứ tư anh Phong bước vào
     {
       id: 'ch10m49', num: 49, title: 'Ăn mừng Tạ Hiện', type: 'ch10_cheer', hoso: false,
+      // code46 VIEC#6: bàn nhậu 50.000₫ góp trước — ví phải có, trừ trước khi dzô
+      need: 50000, fee: 50000,
+      needLine: { sp: 'Béo', vi: 'Đi nhậu mà không góp, bạn bè nào chịu nổi. Kiếm năm chục đã.' },
       giver: {
         name: 'Béo', short: 'Béo',
         where: { vi: 'Quán bia — góc phố Tạ Hiện', en: 'Beer stall — Ta Hien street corner' },
@@ -656,7 +659,7 @@ export const CHAPTER = {
     // thua. Anh Phong đăng hộ (opts.who); kết cục "Phòng giam" là việc của Q1.
     // Không def.reward, không addMoney, không save.
     {
-      id: 'ch10m50', num: 50, title: 'Không được chạy!', type: 'ch10_chase', hoso: false,
+      id: 'ch10m50', num: 50, title: 'Không được chạy!', type: 'ch10_chase', hoso: false, needBike: true,
       giver: {
         name: 'Béo', short: 'Béo',
         where: { vi: 'Quán bia — góc phố Tạ Hiện', en: 'Beer stall — Ta Hien street corner' },
@@ -814,6 +817,9 @@ export const TYPES = {
       const pl = K.ctx && K.ctx.player && K.ctx.player.state;
       t.hadHelmet = !!(pl && pl.helmet);
       if (pl) pl.helmet = true; // luật chặng: tự động lên mũ; tuột ra giữa chừng là thua
+      // code46 VIEC#7: chưa có mũ thì nhắc trước khi bắt đầu (game không có phím đội
+      // mũ — mũ là đồ mua ở tiệm; chặng này luật bắt nên Minh tự đội theo)
+      if (pl && !t.hadHelmet) K.toast('Luật chặng Ba Đình: bắt buộc đội mũ bảo hiểm. Minh đã đội sẵn theo luật chặng.', 'Helmet is mandatory on this run — Minh straps on per stage rules.', '#ffd166');
       const imp = K.ctx && K.ctx.state && K.ctx.state.impact;
       t.lastImp = imp ? imp.t : -1; // DOT2 bài học 3: ghi mốc ban đầu, không phạt va chạm từ trước
       const taken = [];

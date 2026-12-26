@@ -1150,7 +1150,7 @@ export const CHAPTER = {
   quote: 'Hãy cho tôi một điểm tựa, tôi... mỏi lắm rồi.',
   missions: [
     {
-      id: 'ch4m16', num: 16, title: 'Tủ lạnh cũ', type: 'ch4_fridge', reward: 50000,
+      id: 'ch4m16', num: 16, title: 'Tủ lạnh cũ', type: 'ch4_fridge', reward: 50000, needBike: true,
       giver: {
         name: 'Cô bán hàng (chợ Đồng Xuân)', short: 'Cô bán hàng',
         where: { vi: 'Chợ Đồng Xuân, sạp tủ lạnh cũ', en: 'Dong Xuan market, old-fridge stall' },
@@ -1178,7 +1178,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch4m17', num: 17, title: 'Hai con lợn', type: 'ch4_pigs', reward: 70000,
+      id: 'ch4m17', num: 17, title: 'Hai con lợn', type: 'ch4_pigs', reward: 70000, needBike: true,
       giver: {
         name: 'Thương lái lợn (chợ Long Biên)', short: 'Thương lái',
         where: { vi: 'Chợ Long Biên, đầu cầu phía này sông', en: 'Long Bien market, near side of the bridge' },
@@ -1206,7 +1206,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch4m18', num: 18, title: 'Bánh cưới ba tầng', type: 'ch4_cake', reward: 90000,
+      id: 'ch4m18', num: 18, title: 'Bánh cưới ba tầng', type: 'ch4_cake', reward: 90000, needBike: true,
       giver: {
         name: 'Thợ bánh (phố Hàng Bông)', short: 'Thợ bánh',
         where: { vi: 'Tiệm bánh, phía nam phố cổ', en: 'Bakery, south Old Quarter' },
@@ -1245,7 +1245,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch4m19', num: 19, title: 'Cả nhà 📒', type: 'ch4_family', reward: 60000, hoso: true,
+      id: 'ch4m19', num: 19, title: 'Cả nhà 📒', type: 'ch4_family', reward: 60000, hoso: true, needBike: true,
       hosoVi: 'Chở cả nhà bà qua cầu Long Biên: 4 người, 1 chó, 2 bao gạo, 1 cây quất',
       hosoEn: 'Carried grandma\'s whole family — 4 people, 1 dog, 2 rice bags, 1 kumquat tree over the Long Bien bridge',
       giver: {

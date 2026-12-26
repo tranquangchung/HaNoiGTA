@@ -1283,11 +1283,22 @@ export function create(ctx) {
     if (dlg.choices) { showChoices(); return; }
     dlgClose(false);
   }
+  // code46: một lựa chọn có thể bị khoá — hiện mờ, kèm lý do (c.why); bấm/phím vẫn
+  // tới pickChoice nhưng bị từ chối + toast. Lock kiểu: c.offNeed = số (ví < số → khoá,
+  // dùng cho def tĩnh) hoặc c.off = true/hàm kiểm tra.
+  const choiceOff = (c) => {
+    try {
+      if (typeof c.offNeed === 'number' && purse() < c.offNeed) return true;
+      return typeof c.off === 'function' ? !!c.off() : !!c.off;
+    } catch (e) { return false; }
+  };
   function showChoices() {
     el.dCh.textContent = '';
     el.dCh.style.display = 'flex';
     dlg.choices.forEach((c, i) => {
-      const o = elH('div', 'st-opt', el.dCh, '<b>' + (i + 1) + '.</b> ' + esc(c.vi));
+      const off = choiceOff(c);
+      const o = elH('div', 'st-opt', el.dCh, '<b>' + (i + 1) + '.</b> ' + esc(c.vi) + (off && c.why ? ' <span style="opacity:.85">— ' + esc(c.why) + '</span>' : ''));
+      if (off) { o.style.opacity = '.45'; o.style.cursor = 'default'; }
       o.addEventListener('click', (ev) => { ev.stopPropagation(); pickChoice(i); });
     });
     el.dHint.textContent = 'Bấm 1–3 hoặc bấm vào câu muốn chọn';
@@ -1295,6 +1306,7 @@ export function create(ctx) {
   function pickChoice(i) {
     if (!dlg || !dlg.choices || i < 0 || i >= dlg.choices.length) return;
     const c = dlg.choices[i];
+    if (choiceOff(c)) { toast(c.why || 'Lựa chọn này chưa làm được.', '', '#ffb35c'); return; }
     const pick = dlg.onPick;
     dlgClose(true);
     if (ctx.talkLog) ctx.talkLog.add('Minh (chọn)', c.vi);
@@ -1405,6 +1417,22 @@ export function create(ctx) {
       el.prompt.style.display = 'block';
     } else el.prompt.style.display = 'none';
   }
+  // code46 VIEC#2: trước khi nhận việc mà đói lả / sắp hết xăng — nhắc MỘT dòng toast,
+  // không chặn (trừ need tiền đã chặn ở talkToGiver bên dưới).
+  function finWarn() {
+    const parts = [];
+    try {
+      const L = ctx.addons && ctx.addons.find((a) => a.id === 'life');
+      if (L && L.debug && L.debug.stats && L.debug.stats.fed <= 20) parts.push('Bụng đói');
+      let F = ctx.fuel;   // code46: fuel.js không gắn ctx.fuel — tìm trong ctx.addons
+      if (!F) F = (ctx.addons || []).find((a) => a && a.id === 'fuel');
+      const s = pst();
+      const v = onScooter() ? s.vehicle : (ctx.startVehicle || null);   // xe sẽ dùng: đang cưỡi, hoặc xe mình
+      if (F && v && F.fuelOf(v) < 1) parts.push('xăng cạn');
+    } catch (e) { /* guard */ }
+    if (!parts.length) return;
+    toast(parts.join(', ') + ' mà đòi làm việc lớn à? Bấm L xem mục Tài chính.', '', '#ffb35c');
+  }
   function talkToGiver() {
     if (!giverDef) return;
     const def = giverDef;
@@ -1424,11 +1452,12 @@ export function create(ctx) {
       const put = (t) => t.replace('{M}', purse() > 0 ? dong(purse()) : 'mỗi không khí').replace('{N}', dong(need));
       openTalk([
         { sp: def.needLine.sp, vi: put(def.needLine.vi) },
-        { sp: '', vi: 'Cần có ' + dong(need) + ' mới làm được việc này. Bấm L nhận việc phụ kiếm tiền rồi quay lại nhé.' },
+        { sp: '', vi: 'Cần có ' + dong(need) + ' mới làm được việc này. Bấm L xem mục Tài chính rồi quay lại nhé.' },
         { sp: '', vi: 'Hết tiền? Bấm I, mở Grap chạy vài đơn.' },
       ], { after: () => {}, cancel: () => {} });
       return;
     }
+    finWarn();   // code46: đói lả / xăng cạn → nhắc một dòng, không chặn
     removeGiver();
     openTalk(def.intro, { title: api.titleOf(def.id), after: () => {
       if (def.fee) { addMoneyGuard(-def.fee); }   // silent up-front payment, no toast
@@ -1750,6 +1779,7 @@ export function create(ctx) {
     cue: (vi, en, col, secs) => cueShow(vi, en, col, secs),
     talk: (lines, opts) => openTalk(lines, opts),
     addMoney: (n) => addMoneyGuard(n),
+    purse,   // code46: chương cần biết ví để mở/khoá lựa chọn (off/why của choice)
     // kind: loại hồ sơ anh Phong (bảng kinds trong hoso.js: redlight, wheelie,
     // streetrace, bust, dog, nails, overload, drunk, ...); mặc định 'story'.
     hoso: (vi, en, kind) => {
@@ -2288,6 +2318,15 @@ export function create(ctx) {
   }
 
   // ---------------- cập nhật theo nhiệm vụ ----------------
+  let bikeNagT = 20;   // nag đầu tiên tới sớm (~5 s) sau khi nhận việc
+  function bikeNag(h) {
+    bikeNagT += h;
+    if (bikeNagT < 25) return;
+    bikeNagT = 0;
+    const sv = ctx.startVehicle;
+    const where = sv && sv.state ? ' Xe mình ở ' + Math.round(dist(sv.state.x, sv.state.z)) + ' m, bấm E khi đứng cạnh.' : '';
+    toast('Việc này phải lái xe — đồng hồ đang dừng chờ.' + where, 'This job needs the scooter — the clock waits for you.', '#ffb35c');
+  }
   function curUpd(h) {
     if (!cur || phase !== 'active') return;
     // fix(v1-mis): Chết giữa nhiệm vụ (30_player.js:584-602 — health<=0 → dead, 2.5 s rồi tự
@@ -2296,6 +2335,11 @@ export function create(ctx) {
     // chơi nằm bất động (sim B6.1: 299.95 s → 297.95 s sau 2 s chết). story.js đã quán
     // chiếu "chết = đứng lại" ở ensureGiver/promptTick/placeNearGiver → curUpd phải vậy.
     if (pDead()) return;
+    // code46 VIEC#7: nhiệm vụ phải lái xe — đồng hồ KHÔNG chạy tới khi lên xe,
+    // thỉnh thoảng nhắc xe mình ở đâu để người chơi biết đường lấy xe.
+    if (cur.def.needBike) {
+      if (!onScooter()) { bikeNag(h); return; }
+    }
     cur.st.t += h;
     const t = cur.def.type;
     // type của chương: tick do chính chương dẫn (nó tự gọi K.succeed/K.fail và return)

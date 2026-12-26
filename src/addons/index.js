@@ -45,6 +45,7 @@ export const ADDONS = [
   'redlight',    // "Vượt đèn đỏ": light countdown, red-light cameras, Y challenge
   'hoso',        // hồ sơ anh Phong — violation ledger (localStorage)
   'phay',        // Phây post screen — mission-end captions + wall
+  'grap_tut',    // code46 VIEC#3: dẫn đơn Grap đầu tiên sau ch1m1
   'story',       // story framework — Chapter 1 pilot (prison intro + 5 missions)
   'sidejobs',    // người giao việc vặt + 5 bà bán hàng rong tông đổ gánh (VIEC code20 A+B)
   'story_ending',// finale — prison cell court + Phây-wall credits (Q1.md mục D)
