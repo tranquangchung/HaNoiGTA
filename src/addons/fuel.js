@@ -234,12 +234,15 @@ export function create(ctx) {
   // parts in station-local space (x across, z along the road; +x away from the road)
   const PARTS = [
     // [material, sx, sy, sz, x, y, z]
-    [mSlab, 11, 0.08, 14, 0, 0.04, 0],                    // forecourt slab
+    // tops sit on the shared >= 15 mm ladder: slab 0.086 clears a 0.068 pavement
+    // by 18 mm (stations can land on a pavement strip); apron 0.072 clears the
+    // 0.052 arterial by 20 mm where it laps 1.1 m onto the road. Apron-to-slab
+    // 14 mm is same-material (invisible), like the old 0.06/0.08 pair.
+    [mSlab, 11, 0.086, 14, 0, 0.043, 0],                  // forecourt slab
     // code34 VIEC #4: asphalt apron from the road edge (local x −7.5) onto the
     // slab — before, ~2 m of bare grass sat between road and forecourt and the
-    // station looked like it stood in a field. Top at 0.06 < slab top 0.08, so
-    // the overlap never z-fights; kerb strips edge the entrance.
-    [mSlab, 4.1, 0.06, 5.0, -6.55, 0.03, 0],              // apron (1.1 m onto the road)
+    // station looked like it stood in a field; kerb strips edge the entrance.
+    [mSlab, 4.1, 0.072, 5.0, -6.55, 0.036, 0],            // apron (1.1 m onto the road)
     [mWhite, 4.3, 0.2, 0.2, -6.55, 0.1, -2.6],            // kerb, left of entrance
     [mWhite, 4.3, 0.2, 0.2, -6.55, 0.1, 2.6],             // kerb, right of entrance
     [mWhite, 10, 0.5, 13, 0, 5.0, 0],                     // canopy roof

@@ -400,7 +400,7 @@ export function buildCity(THREE, opts = {}) {
     if (it) it.name = 'bờ nước';        // q49: named crash toast "Đâm vào bờ nước"
     return it;
   }
-  function meshOf(geos, ds) {
+  function meshOf(geos, ds, nm) {
     if (!geos.length) return null;
     for (const g of geos) {
       if (g.attributes.uv) g.deleteAttribute('uv');                       // vertexColors only
@@ -419,6 +419,7 @@ export function buildCity(THREE, opts = {}) {
     const merged = mergeGeometries(geos, false);
     if (!merged) { console.warn('20_city: merge failed, skipping', geos.length, 'geos'); return null; }
     const m = new THREE.Mesh(merged, ds ? T.vmatDS : T.vmat);
+    m.name = nm || 'flat';   // coplanar_test.py names layers by mesh name
     group.add(m);
     return m;
   }
@@ -446,11 +447,12 @@ export function buildCity(THREE, opts = {}) {
     return m;
   }
   // merge UV ribbons (same attribute sets) into one textured mesh
-  function meshUV(gs, material) {
+  function meshUV(gs, material, nm) {
     if (!gs.length) return null;
     const merged = mergeGeometries(gs, false);
     if (!merged) { console.warn('20_city: UV merge failed, skipping', gs.length, 'geos'); return null; }
     const m = new THREE.Mesh(merged, material);
+    m.name = nm || 'uv';   // coplanar_test.py names layers by mesh name
     group.add(m);
     return m;
   }
@@ -574,7 +576,10 @@ export function buildCity(THREE, opts = {}) {
       const n = Math.min(30, 8 + ((b.rx * b.rz) / 55) | 0);
       for (let c = 0; c < n; c++)
         LI.crop.push({
-          x: b.bx + (rng() - 0.5) * b.rx * 1.35, y: 0.22, z: b.z + (rng() - 0.5) * b.rz * 1.35,
+          // y 0.24 (was 0.22): the clump's down-facing base cap sits ~0.02 s above
+          // the instance origin; at 0.22 it landed 11-15 mm over the 0.18 sand bar
+          // -> flagged coplanar pair. 0.24 keeps >= 28 mm clear (code35 round 2).
+          x: b.bx + (rng() - 0.5) * b.rx * 1.35, y: 0.24, z: b.z + (rng() - 0.5) * b.rz * 1.35,
           ry: rng() * TAU, s: 0.8 + rng() * 0.7,
           c: rng() < 0.45 ? 0xb8a83f : (rng() < 0.5 ? 0x4c8a3f : 0x5d7a3a),
         });
@@ -764,7 +769,11 @@ export function buildCity(THREE, opts = {}) {
       const a = (k / 72) * TAU;
       pts.push([L.lake.x + Math.cos(a) * (L.lake.rx + 10), L.lake.z + Math.sin(a) * (L.lake.rz + 10)]);
     }
-    walkG.push(T.ribbonUV(pts, 8.5, 0.03, 4));
+    // half width 7.0 (was 8.5): the ring road is a 28-segment polygon whose chords
+    // bow ~1.7 m inside the ellipse, so an 8.5 m band lapped the asphalt by ~1 m all
+    // round at dy 14 mm -> z-fighting. 7.0 keeps >= 0.5 m clear of the inner asphalt
+    // edge everywhere; the margin (walkPave, same colour) may lap the shoulder.
+    walkG.push(T.ribbonUV(pts, 7.0, 0.032, 4));
     // stone revetment ring hugging the waterline: the 1.5 m grass strip between
     // the lake hole and the promenade read as a forbidden lawn fringe in captures
     const rpts = [];
@@ -773,7 +782,7 @@ export function buildCity(THREE, opts = {}) {
       rpts.push([L.lake.x + Math.cos(a) * (L.lake.rx + 1.5),
                  L.lake.z + Math.sin(a) * (L.lake.rz + 1.5)]);
     }
-    flatDS.push(T.ribbon(rpts, 4.0, 0.045, 0x6b665c));  // warm stone revetment; KIT.curb blows to white at grazing sun
+    flatDS.push(T.ribbon(rpts, 4.0, 0.062, 0x6b665c));  // warm stone; 16 mm over the road (0.046), 30 mm over the promenade (0.032)
     // lamp poles ringing the promenade (night glow + light pools on the walk)
     for (let k = 0; k < 18; k++) {
       const a = (k / 18) * TAU + 0.17;
@@ -1128,8 +1137,10 @@ export function buildCity(THREE, opts = {}) {
       }
     }
     // stone revetment (bo ke da): one deterministic block ring around the shore,
-    // tops ~0.5 = the rim-band groundY (no sinking), gap where the bridge steps
-    // cross the rim (theta ~0.183). Deterministic noise, no rng calls.
+    // gap where the bridge steps cross the rim (theta ~0.183). Deterministic
+    // noise, no rng calls. Tops sit at a uniform 0.516 = rim cap 0.500 + 16 mm:
+    // the old per-block +-30 mm jitter lapped the rim cap at dy < 15 mm all the
+    // way round the islet -> z-fighting (code35 round 2).
     for (let i = 0; i < 56; i++) {
       const th = (i / 56) * Math.PI * 2;
       const dth = Math.atan2(Math.sin(th - 0.1832), Math.cos(th - 0.1832));
@@ -1138,7 +1149,7 @@ export function buildCity(THREE, opts = {}) {
       const rr = 46.8 + fr * 0.7;
       const hh = 1.3 + fr * 0.2;
       flat.push(T.box(3.0 + fr * 1.2, hh, 1.0 + fr * 0.4,
-        cx + Math.cos(th) * rr, 0.5 - hh / 2 + (fr - 0.5) * 0.06, cz + Math.sin(th) * rr,
+        cx + Math.cos(th) * rr, 0.516 - hh / 2, cz + Math.sin(th) * rr,
         [0x6e675c, 0x7c7568, 0x625b50][i % 3], Math.atan2(-Math.cos(th), -Math.sin(th))));
     }
     // -- Tháp Bút (Pen Tower) + Đài Nghiên (Inkstone) at the bridge's shore
@@ -1362,14 +1373,15 @@ export function buildCity(THREE, opts = {}) {
     const uv = pg.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (w / tile), uv.getY(i) * (d / tile));
     const pm = new THREE.Mesh(pg, paveMat);
+    pm.name = 'patch' + y;   // coplanar_test.py names layers by mesh name
     pm.position.set(cx, y, cz);
     pm.userData.noCast = true;   // shadowize(): ground must not cast
     group.add(pm);
   }
 
   // ================= OLD QUARTER =================
-  flat.push(T.box(600, 0.06, 560, 610, -0.05, -360, KIT.roadOld));   // 5 cm under its tiles: 2 mm apart they flickered through; pavement patch x310..910 z-640..-80
-  tiledPatch(600, 560, 610, -360, 0.032, 4);                       // tiled sidewalk over the OQ field
+  flat.push(T.box(600, 0.06, 560, 610, -0.06, -360, KIT.roadOld));   // top -0.03: 50 mm under the tile patch; pavement x310..910 z-640..-80
+  tiledPatch(600, 560, 610, -360, 0.020, 4);                       // tiles 0.020: 16 mm over the lanes (0.036), 26 mm under the streets (0.046)
   const OQX = [], OQZ = [];
   for (let i = 0; i <= 9; i++) OQX.push(320 + 62 * i);
   for (let j = 0; j <= 9; j++) OQZ.push(-60 - 62 * j);
@@ -1766,7 +1778,9 @@ export function buildCity(THREE, opts = {}) {
     for (let x = 900; x <= 1420; x += 10) pts.push([x, bz]);
     const ys = pts.map((p) => deckY(p[0]));
     flatDS.push(T.ribbon(pts, 8.4, ys.map((y) => y - 0.25), KIT.steelDark));     // girder deck
-    roadG.push(T.ribbonUV(pts, 7.0, ys.map((y) => y + 0.02), 8));                // road surface
+    // west end min 0.040: the OQ tile patch (y 0.020, x <= 910) laps the bridge
+    // mouth; ys+0.02 sat within 15 mm of it for x ~ 900..902 -> z-fight (code35 r2)
+    roadG.push(T.ribbonUV(pts, 7.0, ys.map((y) => Math.max(y + 0.02, 0.040)), 8)); // road surface
     for (const off of [-7.4, 7.4]) {                                             // sidewalks + rails
       const sp = pts.map((p) => [p[0], bz + off]);
       walkG.push(T.ribbonUV(sp, 0.85, ys.map((y) => y + 0.14), 4));              // patched concrete walkway
@@ -2105,8 +2119,8 @@ export function buildCity(THREE, opts = {}) {
   // ================= MODERN DISTRICT (glass towers) =================
   const towerMeshes = [];
   (function modern() {
-    flat.push(T.box(620, 0.05, 580, 690, -0.055, 700, KIT.sidewalk)); // (sunk 5 cm, same reason) district pavement top 0.020 (ring asphalt 0.03 clears it)
-    tiledPatch(620, 580, 690, 700, 0.022, 4);                        // tiled sidewalk over it
+    flat.push(T.box(620, 0.05, 580, 690, -0.055, 700, KIT.sidewalk)); // top -0.03: 50 mm under the tile patch
+    tiledPatch(620, 580, 690, 700, 0.020, 4);                        // 0.020: 16 mm under the A2 shoulder (0.036), 22 under the grid (0.042/0.046)
     function windowTex(seedN) {
       const cv = document.createElement('canvas');
       cv.width = 64; cv.height = 128;
@@ -2185,9 +2199,9 @@ export function buildCity(THREE, opts = {}) {
     const rz = L.ring.z;
     const gp = [];
     for (let x = L.ring.x0; x <= L.ring.x1; x += 20) gp.push([x, rz]);
-    roadG.push(T.ribbonUV(gp, 8, 0.038, 8));     // 16 mm over the district tiles: 8 mm flickered from afar
+    roadG.push(T.ribbonUV(gp, 8, 0.038, 8));     // 18 mm over the district tiles (0.020)
     for (const off of [-10.5, 10.5])
-      walkG.push(T.ribbonUV(gp.map((p) => [p[0], rz + off]), 2.1, 0.05, 4));
+      walkG.push(T.ribbonUV(gp.map((p) => [p[0], rz + off]), 2.1, 0.068, 4));   // 0.068: 16 mm over the A2 arterial (0.052), 26 over the grid verticals (0.042)
     // elevated flyover x -40..940 at y 7.5
     const fp = [];
     for (let x = -40; x <= 940; x += 20) fp.push([x, rz]);
@@ -2683,8 +2697,10 @@ export function buildCity(THREE, opts = {}) {
 
   // ============ ROAD NETWORK — graph (traffic/nav) + asphalt ribbons ============
   // ---- asphalt ribbons: one continuous polyline per family, y-layered ----
-  // margins 0.028..0.0304 < patch 0.03 < lane 0.040 < modV 0.042 < street 0.046 < art 0.052 < plate 0.058 < dash 0.060
-  const Y_LANE = 0.04, Y_MODV = 0.042, Y_ST = 0.046, Y_ART = 0.052, Y_PLATE = 0.058;
+  // layer table — every gap >= 15 mm (24-bit depth, near 0.2 / far 2600: 15 mm is stable to ~200 m):
+  // margins .016-.024 (trimmed clear of the .020 patches) < patch .020 < lane .036 < modV .042 < street .046
+  //   < art .052 < sidewalk .068 < plate .088 < dash .104 < paint .120
+  const Y_LANE = 0.036, Y_MODV = 0.042, Y_ST = 0.046, Y_ART = 0.052, Y_PLATE = 0.088;
   const MARG_Y = [0.016, 0.018, 0.020, 0.022, 0.024];
   let margI = 0;
   function road(pts, w, y, closed, marg) {
@@ -2700,7 +2716,7 @@ export function buildCity(THREE, opts = {}) {
   // ring road west segment (matches ringRoad(): asphalt y 0.03, sidewalks +-10.5)
   roadG.push(T.ribbonUV([[-620, 760], [-200, 760]], 8, 0.038, 8));
   for (const off of [-10.5, 10.5])
-    walkG.push(T.ribbonUV([[-620, 760 + off], [-200, 760 + off]], 2.1, 0.05, 4));
+    walkG.push(T.ribbonUV([[-620, 760 + off], [-200, 760 + off]], 2.1, 0.068, 4));   // same 0.068 as ringRoad(): the two join at x -200
   // Old Quarter lattice (sidewalk patch 0.03 is the ground; no margins)
   for (let j = 0; j <= 9; j++) roadG.push(T.ribbonUV([[312, OQZ[j]], [886, OQZ[j]]], 3.5, Y_ST, 8));
   for (let i = 0; i <= 9; i++) roadG.push(T.ribbonUV([[OQX[i], -54], [OQX[i], -624]], 1.3, Y_LANE, 8));
@@ -2708,18 +2724,30 @@ export function buildCity(THREE, opts = {}) {
   for (const z of mzs) roadG.push(T.ribbonUV([[412, z], [908, z]], 2.5, Y_ST, 8));
   for (const x of mxs) roadG.push(T.ribbonUV([[x, 452], [x, 948]], 2.5, Y_MODV, 8));
   // arterials A1 (x=878) and A2 (x=1000) with shoulders + centre dashes
-  road([[878, -60], [878, 460]], 7, Y_ART, false, true);
-  road([[1000, 752], [1000, -150]], 7, Y_ART, false, true);   // Q5-11: ends before the pier / corridor cliff
-  for (const d of [T.dashes([[878, -46], [878, 446]], KIT.line, 0.06),
-                   T.dashes([[1000, 748], [1000, -150]], KIT.line, 0.06),
-                   T.dashes([[-612, 760], [1092, 760]], KIT.line, 0.045)])
+  // A1: shoulder stops 6 m short of the OQ lanes (z >= -54) and short of the modern
+  // patch (z <= 409.9) so the 0.022 margin never shares a cell with either
+  walkG.push(T.ribbonUV([[878, -54], [878, 409.9]], 5.7, MARG_Y[(margI++) % MARG_Y.length], 4));
+  roadG.push(T.ribbonUV([[878, -60], [878, 460]], 3.5, Y_ART, 8));
+  // A2: shoulder at 0.036 clears the modern patch (0.020) by 16 mm. Q5-11: road ends before the pier.
+  // margI++ consumes the slot the baseline road(..., true) used, so later margins keep their layer
+  margI++;
+  walkG.push(T.ribbonUV([[1000, 752], [1000, -150]], 5.7, 0.036, 4));
+  roadG.push(T.ribbonUV([[1000, 752], [1000, -150]], 3.5, Y_ART, 8));
+  // dashes at 0.104: 16 mm over the plates (0.088) and clear of every road layer; paint quads (0.120) stay on top
+  for (const d of [T.dashes([[878, -46], [878, 446]], KIT.line, 0.104),
+                   T.dashes([[1000, 748], [1000, -150]], KIT.line, 0.104),
+                   T.dashes([[-612, 760], [1092, 760]], KIT.line, 0.104)])
     if (d) flatDS.push(d);
   // cross-district connectors
   road(P([oqN[0][0], lr[27]]), 6, Y_ST, false, true);
-  road(P([oqN[2][0], lr[25]]), 6, Y_ST, false, true);
+  // shoulder trimmed to x >= 304 so its cap (half width 5.2) stays clear of the OQ patch (x >= 310)
+  road(P([oqN[2][0], lr[25]]), 6, Y_ST, false, false);
+  walkG.push(T.ribbonUV([[304, -178.1], [nodes[lr[25]].x, nodes[lr[25]].z]], 5.2, MARG_Y[(margI++) % MARG_Y.length], 4));
   road(P([bdM[1], lr[12]]), 6, Y_ST, false, true);
   road(P([bdC[0], tr[6]]), 6, Y_ST, false, true);
-  road(P([tr[0], oqN[9][0]]), 6, Y_ST, false, true);
+  // shoulder trimmed to x <= 304: clear of the OQ patch corner (x 310.., z -640..-80)
+  road(P([tr[0], oqN[9][0]]), 6, Y_ST, false, false);
+  walkG.push(T.ribbonUV([[-120, -620], [304, -618.1]], 5.2, MARG_Y[(margI++) % MARG_Y.length], 4));
   road(P([rs[0], bdM[2]]), 6, Y_ST, false, true);
   road(P([oqN[2][9], lbFoot]), 5, Y_ST, false, false);
   road(P([lbE, lbApr]), 5, Y_ST, false, true);
@@ -2732,7 +2760,7 @@ export function buildCity(THREE, opts = {}) {
     let mw = 0;
     for (const e of edges) if (e.a === i || e.b === i) mw = Math.max(mw, e.w);
     // the two square grids get a tight plate, so their corners stay pavement
-    const h = i < 100 ? 3.6 : gridN.has(i) ? 3 : mw / 2 + 3.5;
+    const h = i < 100 ? 3.6 : gridN.has(i) ? (mw >= 7 ? 4 : 3) : mw / 2 + 3.5;   // a1e (w7 arterial) needs h 4
     // diagonal arms: the axis square pokes corners onto the grass, so outside
     // the two grids the plate is the convex hull of a stub along each drawn arm
     if (i >= 100 && !gridN.has(i)) {
@@ -2742,7 +2770,7 @@ export function buildCity(THREE, opts = {}) {
         const o = nodes[e.a === i ? e.b : e.a];
         const dx = o.x - nodes[i].x, dz = o.z - nodes[i].z, l = Math.hypot(dx, dz);
         if (l < 1) continue;
-        const ux = dx / l, uz = dz / l, hw = e.w / 2 + 0.4, d = Math.min(l, 9);
+        const ux = dx / l, uz = dz / l, hw = e.w / 2 + 0.4, d = Math.min(l, 8);   // stub reaches z 752..768, clear of the sidewalk bands (747.4..751.6)
         stub.push([nodes[i].x + ux * d - uz * hw, nodes[i].z + uz * d + ux * hw]);
         stub.push([nodes[i].x + ux * d + uz * hw, nodes[i].z + uz * d - ux * hw]);
       }
@@ -2753,7 +2781,7 @@ export function buildCity(THREE, opts = {}) {
     }
     roadG.push(T.ribbonUV([[nodes[i].x - h, nodes[i].z], [nodes[i].x + h, nodes[i].z]], h, Y_PLATE, 8));
   }
-  for (let i = 0; i < nodes.length; i++) if (deg[i] >= 3 || i < 100) plateAt(i);
+  for (let i = 0; i < nodes.length; i++) if (deg[i] >= 3 || i < 100 || gridN.has(i)) plateAt(i);   // grid corners are degree 2 and used to go unpated
   plateAt(rs[0]); // ring west end meets the Ba Dinh connector over the sidewalks
 
   // ---- painted markings + signal corners, both read off the graph ----
@@ -2763,7 +2791,7 @@ export function buildCity(THREE, opts = {}) {
   function quad(cx, cz, ux, uz, hl, hw) {          // centre, unit direction, half length, half width
     const b = paintP.length / 3, vx = -uz, vz = ux;
     for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]])
-      paintP.push(cx + ux * hl * a + vx * hw * c, 0.064, cz + uz * hl * a + vz * hw * c);
+      paintP.push(cx + ux * hl * a + vx * hw * c, 0.12, cz + uz * hl * a + vz * hw * c);   // top of the road stack (plate .088, dash .104)
     paintI.push(b, b + 2, b + 1, b, b + 3, b + 2);
   }
   // drawn half width of an edge (the lattice and the ring road are not e.w / 2)
@@ -3169,8 +3197,8 @@ export function buildCity(THREE, opts = {}) {
   }
 
   // merged static surfaces LAST — road ribbons/plates above pushed into flat/flatDS meanwhile
-  meshOf(flat, false);
-  meshOf(flatDS, true);
+  meshOf(flat, false, 'flatVC');
+  meshOf(flatDS, true, 'flatDSVC');
   // textured asphalt + tiled sidewalk ribbons (UV-preserving merge)
   // wet look (driven by nightU.wet from addons/gfx.js): darker surface, glossy
   // puddles from world-space noise, rain ripples. k = puddle threshold (higher =
@@ -3211,14 +3239,14 @@ export function buildCity(THREE, opts = {}) {
   }
   wetShader(roadMat, 'wet-road', 0.52, 0.0);   // main.js already glosses roadMat when wet
   wetShader(paveMat, 'wet-pave', 0.60, 0.45);  // sidewalks: wet sheen + fewer, smaller puddles
-  meshUV(roadG, roadMat);   // CC0 asphalt_02 PBR — exported so weather can wet it at night
-  meshUV(walkG, paveMat);   // CC0 brick_pavement_02: ~25cm faded pavers
+  meshUV(roadG, roadMat, 'roadAsphalt');   // CC0 asphalt_02 PBR — exported so weather can wet it at night
+  meshUV(walkG, paveMat, 'walkPave');      // CC0 brick_pavement_02: ~25cm faded pavers
   const plasMat = new THREE.MeshStandardMaterial({   // Turtle Tower: aged plaster PBR
     color: pPlas.flat, roughness: 0.95, metalness: 0.0,
   });
   // round-4 §3: "tường vàng rêu" — mossy yellow-ochre walls (tint once map lands)
   pPlas.attachTo(plasMat, 0xd8ae62);
-  meshUV(plasG, plasMat);
+  meshUV(plasG, plasMat, 'plaster');
 
   function update(dt, t, camPos) {                 // animate lake / Tay / river water
     void dt; void camPos;

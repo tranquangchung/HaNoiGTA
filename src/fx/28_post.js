@@ -32,7 +32,7 @@ const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uVig: { value: 0.30 },     // vignette strength
-    uGrain: { value: 0.035 },  // film grain amount
+    uGrainD: { value: 0.012 }, // film grain, display space (+-1.5/255), see GrainShader
     uTime: { value: 0 },       // grain animation
     uAspect: { value: 16 / 9 },
     uLift: { value: null },    // THREE.Color set in buildPost (rgb added in shadows)
@@ -51,7 +51,7 @@ const GradeShader = {
   },
   vertexShader: `varying vec2 vUv;
     void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig; uniform float uGrain; uniform float uTime;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig; uniform float uGrainD; uniform float uTime;
     uniform float uAspect; uniform vec3 uLift; uniform vec3 uGain; uniform vec3 uCool; uniform vec3 uWarm;
     uniform float uSat; uniform float uContrast;
     uniform vec2 uSunPos; uniform vec3 uSunCol; uniform float uSunVis; uniform float uRays; uniform float uFlare;
@@ -126,9 +126,28 @@ const GradeShader = {
         float v = smoothstep(0.10, 0.62, length(d * vec2(uAspect * 0.8, 1.0)));
         c.rgb = mix(c.rgb, vec3(0.55, 0.02, 0.0) * (0.4 + l), clamp(v * uHurt, 0.0, 0.85));
       }
-      // very light animated film grain, stronger in shadows
+      // film grain moved out of here: added linearly before tone map + OETF, the
+      // sRGB curve's steep foot amplified +-0.0175 into +-40/255 speckle in dark
+      // pixels (the whole-map road flicker). It lives in GrainShader / the lean
+      // combine tail now, where the amplitude is what it looks like.
+      gl_FragColor = c;
+    }`,
+};
+
+// Film grain in display space, after tone map + OETF: amplitude is what it looks
+// like (+-1.5/255), slightly stronger in shadows like the original intent.
+const GrainShader = {
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrainD: { value: 0.012 } },
+  vertexShader: `varying vec2 vUv;
+    void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; uniform float uGrainD; varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)) * 74.7) * 43758.5453); }
+    float luma(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+    void main(){
+      vec4 c = texture2D(tDiffuse, vUv);
+      float l = luma(c.rgb);
       float g = hash(vUv * 913.0 + fract(uTime) * 57.0) - 0.5;
-      c.rgb += g * uGrain * (0.35 + 0.65 * (1.0 - clamp(l * 2.0, 0.0, 1.0)));
+      c.rgb += g * uGrainD * (0.35 + 0.65 * (1.0 - clamp(l * 2.0, 0.0, 1.0)));
       gl_FragColor = c;
     }`,
 };
@@ -198,7 +217,11 @@ function buildLean(THREE, renderer, scene, camera, w, h, pr, gradeU, bloom) {
   fs = rep(fs, '// god rays', 'if (uBloom > 0.0) c.rgb += texture2D(tBloom, vUv).rgb * uBloom;\n      // god rays');
   fs = rep(fs, 'gl_FragColor = c;', `// brightness for FXAA without the grain, or the grain itself would count as edges
       float a = sqrt(l / (l + 0.6));
-      gl_FragColor = vec4(sRGBTransferOETF(vec4(ACESFilmicToneMapping(max(c.rgb, 0.0)), 1.0)).rgb, a);`);
+      // grain after tone map + OETF, display space (see GrainShader)
+      float g = hash(vUv * 913.0 + fract(uTime) * 57.0) - 0.5;
+      vec3 o = sRGBTransferOETF(vec4(ACESFilmicToneMapping(max(c.rgb, 0.0)), 1.0)).rgb;
+      o += g * uGrainD * (0.35 + 0.65 * (1.0 - clamp(l * 2.0, 0.0, 1.0)));
+      gl_FragColor = vec4(o, a);`);
   const comb = mk('LeanCombine', fs, Object.assign({}, gradeU, { tDiffuse: { value: main.texture }, tBloom: { value: up[0].texture },
     uBloom: { value: 0 }, toneMappingExposure: { value: 1 } }));
   const quad = new FullScreenQuad(comb);
@@ -324,6 +347,13 @@ export function buildPost(THREE, renderer, scene, camera) {
   const output = new OutputPass();
   composer.addPass(output);
 
+  // film grain after OutputPass: display space, so its amplitude is what it looks
+  // like. Shares grade's uTime/uGrainD uniform objects (one source of truth).
+  const grainPass = new ShaderPass(GrainShader);
+  grainPass.material.uniforms.uTime = grade.material.uniforms.uTime;
+  grainPass.material.uniforms.uGrainD = grade.material.uniforms.uGrainD;
+  composer.addPass(grainPass);
+
   const smaa = new SMAAPass(w * pr, h * pr);
   composer.addPass(smaa);   // last pass renders to screen
 
@@ -333,7 +363,7 @@ export function buildPost(THREE, renderer, scene, camera) {
   // writes would be transient — but the GTAO/bloom materials already ship with
   // depthTest/depthWrite off while these three default to on; turning them off
   // removes the trap entirely (identical pixels: the quads always passed anyway).
-  for (const m of [grade.material, output.material, smaa.materialEdges, smaa.materialWeights, smaa.materialBlend]) {
+  for (const m of [grade.material, output.material, grainPass.material, smaa.materialEdges, smaa.materialWeights, smaa.materialBlend]) {
     m.depthTest = false;
     m.depthWrite = false;
   }
