@@ -235,7 +235,36 @@ pol.ch10_lawful = (c, o) => {
   if (st.won || st.i >= st.cps.length) return;
   const p = P.pos();
   // The law clock is frozen until Beo & Coy are seated: wait at their beacon.
-  if (!st.crewIn && st.beo) { const b = P.beacons(); if (b.length) { P.drive(b[0], 9, 2); return; } }
+  // Iteration 23 (rect contact): 25_traffic.js now contacts on the drawn rects —
+  // longitudinal reach is car half-length 1.8 + 0.85 = 2.65 m from centre (the old
+  // circle stopped at ~1.65 m). A scooter circling the pickup point on drive()'s
+  // v-curve (1-3 m/s near target) met a queued car's nose at vn 1.1 > 1.0 = instant
+  // lawFail (R123 kill, 3/3 @ 10 s). A stopped rider takes free nudges (vn 0), so
+  // park hard inside 6 m of the beacon while the crew climbs on, then roll out.
+  if (!st.crewIn && st.beo) {
+    const b = P.beacons();
+    if (b.length) {
+      if (dist(p, b[0]) < 6) { P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('Space', p.s > 2); return; }
+      P.drive(b[0], 9, 2); return;
+    }
+  }
+  // R123 (m48's fix, same doctrine): a mid-race crash + respawn can drop the
+  // crew (giveUp / respawn-wait) -- crewGate re-closes and the clock freezes
+  // while this policy would keep racing to the next beacon. If any rider is
+  // not seated, ride to them and park inside 6 m so they climb back on.
+  if (st.crewIn && st.beo) {
+    const pax = (window.__pax && window.__pax()) || [];
+    let tgt = null, td = 1e9;
+    for (const q of pax) {
+      if (!q || q.gone || q.st === 'seat') continue;
+      const d = dist(p, q.grp.position);
+      if (d < td) { td = d; tgt = q.grp.position; }
+    }
+    if (tgt) {
+      if (td < 6) { P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('Space', p.s > 2); return; }
+      P.drive(tgt, 12, 2); return;
+    }
+  }
   if (o.bad) { P.drive(st.cps[st.i], 26, 2); return; }
   const fx = Math.sin(p.h), fz = Math.cos(p.h);
   const tr = GH.traffic;
@@ -428,6 +457,29 @@ pol.ch10_drop = (c, o) => {
   // crewIn never flips but the beacon already tracks the cps, so this stays
   // correct.
   if (!st.crewIn) { const b = P.beacons(); if (b.length) { P.drive(b[0], 12, 2); return; } }
+  // R123 fix (CAT_WALL @ cp2, 3/3): the crew can be LOST mid-run -- a crash
+  // knocks the rider off, "HỒI SINH" respawns the bike far away, the walking
+  // pax giveUp and trek home to the assembly spot ('wait' there). crewIn stays
+  // true but crewGate re-closes and the clock freezes; the beacon still points
+  // at the current cp, so nothing guided anyone back (run_m48b.log: parked at
+  // cp2 for 160 s while the crew waited 700 m back). window.__pax() is the
+  // registry hook for exactly this: whenever a rider is not seated, ride to the
+  // nearest one and park inside 6 m (board needs speed<10 && dist<13), the same
+  // doctrine as the m47 pickup wait.
+  const pax = (window.__pax && window.__pax()) || [];
+  if (pax.length) {
+    const p = P.pos();
+    let tgt = null, td = 1e9;
+    for (const q of pax) {
+      if (!q || q.gone || q.st === 'seat') continue;
+      const d = dist(p, q.grp.position);
+      if (d < td) { td = d; tgt = q.grp.position; }
+    }
+    if (tgt) {
+      if (td < 6) { P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('Space', p.s > 2); return; }
+      P.drive(tgt, 12, 2); return;
+    }
+  }
   P.drive(st.cps[st.i], 12, 2);
 };
 
