@@ -27,6 +27,9 @@ const CORE = [
   { title: ['Đánh, đá', 'Fighting'], rows: [
     { key: 'F / G', vi: 'Đấm / đá', en: 'Punch / kick' },
   ] },
+  { title: ['Đua tự do (R)', 'Free race (R)'], rows: [
+    { key: 'R', vi: 'Đua 2 vòng hồ Gươm lúc đang cầm lái xe 2 bánh; từ xa thì R chỉ đường tới vạch xuất phát. Mở sau nhiệm vụ 31.', en: 'Race 2 laps around Hoan Kiem lake while riding a two-wheeler; far away, R routes you to the start line. Unlocked after mission 31.' },
+  ] },
   { title: ['Bảng và cài đặt', 'Boards and settings'], rows: [
     { key: 'L / I / M', vi: 'Bảng nhiệm vụ / điện thoại / bản đồ lớn', en: 'Mission board / phone (jobs without a street spot) / big map' },
     { key: 'T', vi: 'Cửa hàng', en: 'Shop' },

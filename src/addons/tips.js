@@ -31,6 +31,17 @@ const HINTS = [
   { id: 'map', at: 40, codes: ['KeyM'],
     vi: 'Nhấn M để mở bản đồ lớn.',
     en: 'Press M to open the big map.' },
+  // VIEC code47: free-race tip — only once ch7m31 has unlocked it (need()),
+  // so the onboarding flow for new players never mentions a locked feature.
+  { id: 'race', at: 50, codes: ['KeyR'],
+    need: (ctx) => {
+      try {
+        const s = ctx.story && ctx.story.debug && ctx.story.debug.info();
+        return !!(s && s.done && s.done.indexOf('ch7m31') >= 0);
+      } catch { return false; }
+    },
+    vi: 'Đua tự do: bấm R khi đang lái xe 2 bánh — 2 vòng hồ Gươm, thưởng tới 60.000₫.',
+    en: 'Free race: press R while riding a two-wheeler — 2 laps of Hoan Kiem lake, up to ₫60,000.' },
 ];
 
 // UI đang mở = không được đè lên (đó là UI nhiệm vụ/menu, xem story.js :272-317
@@ -166,7 +177,10 @@ export function create(ctx) {
         if (showT >= HOLD_S) finish();        // không bấm phím: tự tắt, không hiện lại
         return;
       }
-      if (idx < HINTS.length && playT >= Math.max(nextAt, HINTS[idx].at)) showTip(HINTS[idx]);
+      if (idx < HINTS.length && playT >= Math.max(nextAt, HINTS[idx].at)) {
+        const h = HINTS[idx];
+        if (!h.need || h.need(ctx)) showTip(h);   // locked hints just wait (VIEC code47)
+      }
     },
     debug: {
       get playT() { return playT; }, get cur() { return cur; },

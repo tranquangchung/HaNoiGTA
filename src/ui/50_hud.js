@@ -328,7 +328,7 @@ export function createHUD(ctx) {
     el.rcard = rc;
     h('h2', null, rc, 'KẾT THÚC CUỘC ĐUA');
     el.rcRows = h('div', null, rc);
-    h('div', 'hint', rc, 'Nhấn R để thoát');
+    h('div', 'hint', rc, '[R] đua lại · [Esc] thôi');
 
     // top-right: minimap
     const mw = h('div', 'sh-panel', R, ''); mw.id = 'sh-mapwrap';
@@ -1009,37 +1009,58 @@ export function createHUD(ctx) {
       el.stHungry.style.display = stCeil < 60 ? 'inline' : 'none';
     }
     // ---- race HUD (batch 2026-12-09): everything gated on window.GH.race.state ----
+    // VIEC code47: when idle the row also carries the free-race guide line
+    // ("Tới vạch xuất phát ... m") or the at-line prompt "[R] Xuất phát".
     const rs = raceState();
     const rph = rs ? rs.phase : 'idle';
-    if (rph !== curRacePh) {
-      curRacePh = rph;
-      el.race.style.display = rph === 'idle' ? 'none' : '';
+    const fr0 = ((typeof window !== 'undefined' && window.GH) || {}).race;
+    const frs = (fr0 && fr0.state) || null;
+    let idleRow = '';
+    if (rph === 'idle' && frs && frs.unlocked) {
+      if (frs.nearLine) idleRow = '[R] Xuất phát';
+      else if (frs.guide) idleRow = 'Tới vạch xuất phát ở hồ Gươm, ' +
+        Math.round(frs.guideD) + ' m. Bấm R lần nữa để thôi.';
+    }
+    const visKey = rph + '|' + idleRow;
+    if (visKey !== curRacePh) {
+      curRacePh = visKey;
+      el.race.style.display = (rph !== 'idle' || idleRow) ? '' : 'none';
       el.rcard.style.display = rph === 'done' ? '' : 'none';
       if (rph !== 'done') curRcKey = '';
     }
-    if (rph !== 'idle' && rs) {
-      const t = Math.max(0, rs.time || 0);
-      const tTxt = Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') +
-        '.' + Math.floor((t % 1) * 10);
+    const tt = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') +
+      '.' + Math.floor((t % 1) * 10);
+    if (idleRow) {
+      if (idleRow !== curRaceTxt) { curRaceTxt = idleRow; el.race.textContent = idleRow; }
+    } else if (rph !== 'idle' && rs) {
       const rTxt = 'Hạng ' + (rs.pos != null ? rs.pos : '-') + '/' + (rs.total != null ? rs.total : '-') +
         ' · Vòng ' + (rs.lap != null ? rs.lap : '-') + '/' + (rs.laps != null ? rs.laps : '-') +
-        ' · ' + tTxt;
+        ' · ' + tt(Math.max(0, rs.time || 0));
       if (rTxt !== curRaceTxt) { curRaceTxt = rTxt; el.race.textContent = rTxt; }
     }
     // countdown / GO! overlay
     if (rph === 'count') setCd(String(Math.max(1, Math.ceil(rs.countdown || 0))));
     else if (rph === 'race' && (rs.time || 0) < 0.9) setCd('GO!');
     else setCd('');
-    // results card rows
+    // results card rows (VIEC code47: no +/- signs, plus time/record/half rows)
     if (rph === 'done' && rs && rs.results && rs.results.length) {
-      const key = rs.results.map(r => r.name + '|' + r.pos + '|' + r.money).join(';');
+      const key = rs.results.map(r => r.name + '|' + r.pos + '|' + r.money).join(';') +
+        '|' + (rs.time || 0).toFixed(1) + '|' + (rs.record || 0) + '|' + (rs.halfPrize ? 1 : 0);
       if (key !== curRcKey) {
         curRcKey = key;
         el.rcRows.textContent = '';
         for (const r of rs.results) {
           h('div', 'row', el.rcRows,
             r.pos + '. ' + r.name +
-            (r.money > 0 ? '  +' + r.money.toLocaleString('vi-VN') + '₫' : ''));
+            (r.money > 0 ? '  ' + r.money.toLocaleString('vi-VN') + '₫' : ''));
+        }
+        h('div', 'row', el.rcRows, 'Giờ: ' + tt(Math.max(0, rs.time || 0)));
+        if (rs.record > 0) {
+          h('div', 'row', el.rcRows,
+            'Kỷ lục: ' + tt(rs.record) + (rs.newRecord ? ' (mới!)' : ''));
+        }
+        if (rs.halfPrize) {
+          h('div', 'row', el.rcRows, 'Đua lại cùng ngày: nửa thưởng.');
         }
       }
     }
@@ -1111,6 +1132,59 @@ export function createHUD(ctx) {
     if (big) { g.fillStyle = '#ff9a94'; g.textAlign = 'left'; g.mineName = true; g.fillText(lang === 'en' ? 'Your scooter' : 'Xe của bạn', p[0] + r, p[1]); g.mineName = false; }
     g.restore();
   }
+  // VIEC code47 free race: checkered-flag icon at the start line (big map,
+  // once unlocked) + gold dashed guide route to it (minimap while guiding,
+  // and the checkpoint route during a race). No storyDest: dims with the rest.
+  function drawRaceLineLayer(g, W2M, S, big) {
+    const fr = (ctx.race && ctx.race.state) || null;
+    if (!fr) return;
+    const px = ctx.player && ctx.player.state;
+    const flag = (x, y, r) => {                       // pole + checkered flag
+      g.strokeStyle = '#fff'; g.lineWidth = big ? 2.4 : 1.8;
+      g.beginPath(); g.moveTo(x, y + r); g.lineTo(x, y - r); g.stroke();
+      const s = r * 0.5, x0 = x, y0 = y - r;
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) {
+        g.fillStyle = (i + j) % 2 ? '#111' : '#fff';
+        g.fillRect(x0 + j * s, y0 + i * s, s, s);
+      }
+    };
+    if (fr.unlocked && big) {
+      const p = W2M(fr.line.x, fr.line.z), r = S / 60;
+      if (p[0] > r && p[0] < S - r && p[1] > r && p[1] < S - r) flag(p[0], p[1], r);
+    }
+    if (!big && fr.guide && px) {                     // guide route: dashed gold
+      g.save();
+      g.strokeStyle = '#ffd54a'; g.lineWidth = 2.5;
+      g.setLineDash([6, 5]);
+      g.beginPath();
+      g.moveTo(S / 2, S / 2);            // player arrow sits at the canvas centre
+      const lp = W2M(fr.line.x, fr.line.z);
+      g.lineTo(lp[0], lp[1]);
+      g.stroke();
+      g.restore();
+      const p = W2M(fr.line.x, fr.line.z), r = 6;
+      if (p[0] > r && p[0] < S - r && p[1] > r && p[1] < S - r) flag(p[0], p[1], r + 2);
+    }
+    if (!big && (fr.phase === 'race' || fr.phase === 'count') && px && fr.cps) {
+      // in-race route: line to the next checkpoint, then on around the circuit
+      const tc = fr.cps[fr.nextCp || 0];
+      if (tc) {
+        g.save();
+        g.strokeStyle = 'rgba(255,213,74,0.9)'; g.lineWidth = 2;
+        g.setLineDash([5, 5]);
+        g.beginPath();
+        g.moveTo(S / 2, S / 2);
+        const tp = W2M(tc.x, tc.z);
+        g.lineTo(tp[0], tp[1]);
+        g.stroke();
+        g.setLineDash([]);
+        g.fillStyle = '#ffd54a';
+        g.beginPath(); g.arc(tp[0], tp[1], 4, 0, Math.PI * 2); g.fill();
+        g.restore();
+      }
+    }
+  }
+  addMapLayer(drawRaceLineLayer);
   function drawMapLayers(g, W2M, S, big, zoom) {
     // LOI #40: during a story mission the minimap dims unrelated layers; the
     // story destination layer (flagged .storyDest) stays full brightness.
@@ -1183,6 +1257,13 @@ export function createHUD(ctx) {
     { vi: 'Bắt đầu đua tính giờ', en: 'Time trial start', d: (g) => {
       g.beginPath(); g.arc(13, 8, 5.5, 0, Math.PI * 2); g.lineWidth = 2; g.strokeStyle = '#ffc83a'; g.stroke(); } },
     { vi: 'Đối thủ đua xe', en: 'Race rival', d: (g) => lgDot(g, 13, 8, 5, '#f9a825', 'rgba(0,0,0,.8)') },
+    { vi: 'Vạch xuất phát đua tự do', en: 'Free race start line', d: (g) => {
+      g.strokeStyle = '#fff'; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(9, 14); g.lineTo(9, 2.5); g.stroke();
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) {
+        g.fillStyle = (i + j) % 2 ? '#111' : '#fff';
+        g.fillRect(9 + j * 4, 2.5 + i * 4, 4, 4);
+      } } },
     { vi: 'Vùng cảnh sát lùng sục', en: 'Police search zone', d: (g) => {
       g.beginPath(); g.arc(13, 8, 6, 0, Math.PI * 2);
       g.fillStyle = 'rgba(56,140,255,0.16)'; g.fill();
