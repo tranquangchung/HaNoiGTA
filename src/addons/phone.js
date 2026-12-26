@@ -547,7 +547,7 @@ export function create(ctx) {
     help: [
       { key: 'I', vi: 'Mở / đóng điện thoại', en: 'Open / close the phone' },
       { key: '1 – 9', vi: 'Mở ứng dụng; trong ứng dụng chọn nút thứ n', en: 'Open an app; inside an app pick the n-th button' },
-      { key: '← ↑ → ↓', vi: 'Di chuyển lựa chọn', en: 'Move the selection' },
+      { key: '← ↑ → ↓', vi: 'Chuyển giữa các mục', en: 'Move the selection' },
       { key: 'Enter', vi: 'Bấm', en: 'Press' },
       { key: 'Backspace / 0', vi: 'Về màn hình chính', en: 'Back to home screen' },
       { key: 'Esc', vi: 'Đóng điện thoại', en: 'Close the phone' },

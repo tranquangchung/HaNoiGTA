@@ -836,7 +836,7 @@ export function create(ctx) {
       { key: '—', vi: 'Tết (tháng Chạp + tháng Giêng): đèn lồng đỏ, hoa đào; Giao thừa 00:00 bắn pháo hoa hồ Gươm', en: 'Tết (months 12 + 1): red lanterns, peach blossom; Giao thừa fireworks over the lake at 00:00' },
       { key: '—', vi: 'Cứ 7 ngày có pháo hoa nhỏ lúc 21:00 ở hồ Gươm', en: 'Every 7th day: small fireworks over the lake at 21:00' },
       { key: '—', vi: 'Trung thu (tháng 8): đèn ông sao, trẻ em rước đèn, đoàn múa lân quanh phố cổ', en: 'Mid-Autumn (month 8): star lanterns, kids with lanterns, a lion-dance troupe in the Old Quarter' },
-      { key: '—', vi: 'Quốc khánh 2/9 (ngày 2 tháng 7): cờ đỏ sao vàng quanh Ba Đình', en: 'National Day (month 7, day 2): flags around Ba Đình' },
+      { key: '—', vi: 'Quốc khánh 2/9 (trong game là ngày 2 tháng 7 âm lịch): cờ đỏ sao vàng quanh Ba Đình', en: 'National Day (month 7, day 2): flags around Ba Đình' },
     ],
     showsRun: 0,
     today() {

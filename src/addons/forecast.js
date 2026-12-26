@@ -76,7 +76,7 @@ export function create(ctx) {
     const h0 = hourNow();
     if (n.now) return n.stop !== null
       ? { vi: `🌧️ Đang mưa · tạnh lúc ${clock(h0 + n.stop / 60)} (sau ${dur(n.stop)})`, en: `Raining · stops at ${clock(h0 + n.stop / 60)} (in ${durEn(n.stop)})` }
-      : { vi: '🌧️ Đang mưa · còn mưa dài', en: 'Raining for a while' };
+      : { vi: '🌧️ Đang mưa · còn mưa lâu', en: 'Raining for a while' };
     if (n.start !== null) {
       const len = n.stop !== null ? n.stop - n.start : null;
       return { vi: `☔ Mưa lúc ${clock(h0 + n.start / 60)} (sau ${dur(n.start)})${len ? ' · kéo dài ~' + dur(len) : ''}`,
