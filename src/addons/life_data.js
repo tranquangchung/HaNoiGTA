@@ -61,8 +61,8 @@ export const PLACES = [
       I('den', 'Cà phê đen đá', 'Iced black coffee — run faster 90 s', 25000, 3, 18, { buff: 'coffee' })] },
   { id: 'kem', vi: 'Kem Tràng Tiền', en: 'Trang Tien Ice Cream', addr: '35 Tràng Tiền',
     at: [250, 190], hours: [[13, 22]], color: 0x1e88e5,
-    items: [I('que', 'Kem que cốm', 'Green-rice ice pop', 12000, 8, 35),
-      I('oc', 'Kem ốc quế', 'Ice cream cone', 15000, 10, 38)] },
+    items: [I('que', 'Kem que cốm', 'Green-rice ice pop', 12000, 8, 35, { cool: true }),
+      I('oc', 'Kem ốc quế', 'Ice cream cone', 15000, 10, 38, { cool: true })] },
   { id: 'biahoi', vi: 'Bia hơi Tạ Hiện', en: 'Ta Hien Beer Street', addr: 'Phố Tạ Hiện',
     at: [660, -290], hours: [[16, 2]], color: 0xf9a825,
     items: [I('bia', 'Cốc bia hơi', 'Glass of fresh beer — tipsy!', 15000, 2, 10, { buff: 'tipsy' }),
@@ -77,7 +77,11 @@ export const PLACES = [
       I('trung', 'Bánh mì trứng', 'Egg banh mi', 20000, 20, 5)] },
   { id: 'trada', vi: 'Trà đá vỉa hè', en: 'Sidewalk iced tea', addr: 'Bờ Hồ',
     at: [180, -230], hours: [[6, 23]], color: 0x00897b,
-    items: [I('trada', 'Cốc trà đá', 'Iced tea', 5000, 4, 35),
+    items: [I('trada', 'Cốc trà đá', 'Iced tea', 5000, 4, 35, { cool: true }),
+      I('huongduong', 'Hạt hướng dương', 'Sunflower seeds', 10000, 4, 5)] },
+  { id: 'tradatay', vi: 'Trà đá Hồ Tây', en: 'West Lake iced tea', addr: 'Đường Thanh Niên',
+    at: [-172, -480], hours: [[6, 23]], color: 0x00796b,
+    items: [I('trada', 'Cốc trà đá', 'Iced tea', 5000, 4, 35, { cool: true }),
       I('huongduong', 'Hạt hướng dương', 'Sunflower seeds', 10000, 4, 5)] },
   { id: 'oc', vi: 'Ốc luộc Đinh Liệt', en: 'Boiled snails, Dinh Liet', addr: 'Phố Đinh Liệt',
     at: [470, -210], hours: [[17, 1]], color: 0x5d4037,
@@ -87,11 +91,11 @@ export const PLACES = [
 
 // street vendors (hàng rong / xe gánh đứng yên): cheap snacks, B key works here too
 export const VENDOR_SNACKS = [
-  I('v_trada', 'Trà đá', 'Iced tea', 5000, 2, 35),
+  I('v_trada', 'Trà đá', 'Iced tea', 5000, 2, 35, { cool: true }),
   I('v_keolac', 'Kẹo lạc', 'Peanut candy', 5000, 5, 10),
   I('v_banran', 'Bánh rán', 'Fried sesame donut', 10000, 8, 10),
   I('v_ngonuong', 'Ngô nướng', 'Grilled corn', 15000, 12, 15),
-  I('v_che', 'Chè', 'Sweet soup', 20000, 6, 35),
+  I('v_che', 'Chè', 'Sweet soup', 20000, 6, 35, { cool: true }),
 ];
 
 // CSGT alcohol checkpoints (night shift 18:00–04:00), snapped to roadside

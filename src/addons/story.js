@@ -635,7 +635,7 @@ export function create(ctx) {
       new THREE.MeshLambertMaterial({ color: KIT.hair }));
     hair.position.y = 1.66;
     const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.7, 6),
-      new THREE.MeshLambertMaterial({ color: KIT.denim }));
+      new THREE.MeshLambertMaterial({ color: shirtColor === KIT.copCloth ? KIT.copPants : KIT.denim }));
     legs.position.y = 0.35;
     g.add(body, head, hair, legs);
     if (bag) {

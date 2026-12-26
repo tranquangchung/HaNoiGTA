@@ -299,9 +299,9 @@ function beatOn(st, P) {
   return Math.abs(ph - 0.5) <= P.good;
 }
 function cheerWin(st, def, K) {
-  // Anh Phong bước vào quán ở ly thứ tư (nguyên văn kịch bản §49). Màu áo xanh
+  // Anh Phong bước vào quán ở ly thứ tư (nguyên văn kịch bản §49). Áo vàng CSGT
   // cảnh sát — chưa có màu chốt từ trước trong các chương, chọn ở đây.
-  st.phong = K.addProp(K.makeNpc(0x2f5fd0, null), st.tx + 4.5, st.tz - 3.5);
+  st.phong = K.addProp(K.makeNpc(K.KIT.copCloth, null), st.tx + 4.5, st.tz - 3.5);
   K.toast('🚶 Cốc thứ tư. Anh Phong bước vào quán. Cả bàn im phăng phắc.',
     '🚶 Glass four — Officer Phong walks in, and the whole table goes quiet.', '#ffd166');
   K.succeed();

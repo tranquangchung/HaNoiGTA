@@ -87,7 +87,7 @@ async def run(g):
     await g.shot('food_hint_quan')
     await g.js("PILOT.tap('KeyB')")
     st = await T("(()=>{__T.steps(4);return {menu:__T.menu(),shop:__T.shop()}})()")
-    ck('t2 bấm B -> thực đơn mở, tiêu đề quán', st['menu'] and st['shop'] and 'PHỞ GIA TRUYỀN' in st['shop'], st)
+    ck('t2 bấm B -> thực đơn mở, tiêu đề quán', st['menu'] and st['shop'] and 'Phở Gia Truyền' in st['shop'], st)
     ck('t3 tác dụng tiếng Việt cạnh tên + giá ("+50 máu", "thể lực")', st['shop'] and '+50 máu' in st['shop'] and 'thể lực' in st['shop'], st['shop'] and st['shop'][:200])
     await g.shot('food_menu_quan')
     hid = await T("(()=>{__T.steps(12);return __T.hint()})()")
@@ -149,7 +149,7 @@ async def run(g):
     await g.shot('food_hint_rong')
     await g.js("PILOT.tap('KeyB')")
     st = await T("(()=>{__T.steps(4);return {menu:__T.menu(),vmenu:__T.vmenu(),shop:__T.shop()}})()")
-    ck('t19 B tại hàng rong -> thực đơn ăn vặt (HÀNG RONG)', st['vmenu'] and 'HÀNG RONG' in (st['shop'] or ''), st)
+    ck('t19 B tại hàng rong -> thực đơn ăn vặt (HÀNG RONG)', st['vmenu'] and 'Hàng rong' in (st['shop'] or ''), st)
     ck('t20 đủ 5 món: trà đá/kẹo lạc/bánh rán/ngô nướng/chè', st['shop'] and all(n in st['shop'] for n in ['Trà đá', 'Kẹo lạc', 'Bánh rán', 'Ngô nướng', 'Chè']), st['shop'] and st['shop'][:250])
     await g.shot('food_menu_rong')
     s0 = await T("__T.stat()")
@@ -196,8 +196,8 @@ async def run(g):
     await g.js("__T.buyName('Kẹo lạc')")
     s1 = await T("__T.stat()")
     tt = await T("__T.toasts()")
-    ck('t28 đầy -> không trừ tiền, toast "Đang no rồi, ăn nữa phí tiền"',
-       s1['money'] == s0['money'] and any('Đang no rồi' in t for t in tt), (s0, s1, tt))
+    ck('t28 đầy -> không trừ tiền, toast "Máu với thể lực đang đầy..."',
+       s1['money'] == s0['money'] and any('đang đầy' in t for t in tt), (s0, s1, tt))
     await g.js("PILOT.tap('KeyB')"); await T("(()=>{__T.steps(4);return 1})()")
 
     # ---- 8. đầy nhưng món đặc biệt (cà phê) -> vẫn mua được ----

@@ -903,8 +903,8 @@ function initMarket(st, def, spot, K) {
   // với tốc độ 2.4 = đúng tốc độ đi bộ của người chơi => khoảng cách khóa ở
   // ~26 m, ngoài tầm nhìn 19 m, đi thẳng một mạch không bao giờ bị phát hiện
   // (đo trước: 0 lần vào tầm nhìn, thắng sau 21.7 s).
-  const pg = K.makeNpc(K.KIT.police, false);
-  pg.add(blk(K, 0x1c2740, 0.34, 0.12, 0.34, 0, 1.8, 0)); // mũ CSGT
+  const pg = K.makeNpc(K.KIT.copCloth, false);
+  pg.add(blk(K, K.KIT.copCloth, 0.34, 0.12, 0.34, 0, 1.8, 0)); // mũ CSGT
   K.addProp(pg, ax + 26, az);
   const coneGeo = new K.THREE.CircleGeometry(1, 18, -Math.PI / 2 - P.visionHalf, P.visionHalf * 2);
   const coneMat = new K.THREE.MeshBasicMaterial({

@@ -374,7 +374,7 @@ export async function loadCharLib(THREE, base = 'assets/lite/characters/') {
     count: tpls.length,
   };
   lib.spawn = (tplIdx, opts) => spawnChar(lib, tplIdx, opts);
-  lib.bake = (tplIdx, pose, hat) => bakePose(lib, tplIdx, pose, hat);
+  lib.bake = (tplIdx, pose, hat, dress) => bakePose(lib, tplIdx, pose, hat, dress);
   lib.renderer = (parent) => new CharRenderer(lib, parent);
   lib.clipFor = (pose, tplIdx) => {
     const t = tpls[tplIdx] || tpls[0];
@@ -643,8 +643,9 @@ function seeded(seed) {
 // CPU-apply skinning per primitive (same math as the GPU path), then merge
 // all primitives into one static BufferGeometry for InstancedMesh impostors.
 const _bv4 = new THREE.Vector4();
-function bakePose(lib, tplIdx, pose, hat) {
-  const key = tplIdx + '|' + pose + '|' + (hat || 0);
+// dress: {shirt, pants, hat} colours for a uniform, else the template's own mix
+function bakePose(lib, tplIdx, pose, hat, dress) {
+  const key = tplIdx + '|' + pose + '|' + (hat || 0) + (dress ? '|' + JSON.stringify(dress) : '');
   const hit = _bakeCache.get(key);
   if (hit) return hit;
   const THREE = lib.THREE;
@@ -671,7 +672,7 @@ function bakePose(lib, tplIdx, pose, hat) {
         sk.boneInverses[i]);
     return ms;
   };
-  const palette = lib.randomColors(seeded(idx * 2654435761 + 7919));
+  const palette = lib.randomColors(seeded(idx * 2654435761 + 7919), dress);
   const p4 = new THREE.Vector4(), acc = new THREE.Vector4();
   const baked = [];
   let pi = 0;
@@ -728,7 +729,7 @@ function bakePose(lib, tplIdx, pose, hat) {
         .multiplyMatrices(hb.matrixWorld, new THREE.Matrix4().makeScale(0.01, 0.01, 0.01)));
       const n = hg.attributes.position.count;
       const carr = new Float32Array(n * 3);
-      const c = new THREE.Color(hat === 1 ? CONE_COLOR : 0xC62828);
+      const c = new THREE.Color(dress && dress.hat ? dress.hat : hat === 1 ? CONE_COLOR : 0xC62828);
       for (let i = 0; i < n; i++) { carr[i * 3] = c.r; carr[i * 3 + 1] = c.g; carr[i * 3 + 2] = c.b; }
       hg.setAttribute('color', new THREE.BufferAttribute(carr, 3));
       if (baked.length && baked[0].index) hg.setIndex([...Array(n).keys()]);   // merge wants all indexed or none

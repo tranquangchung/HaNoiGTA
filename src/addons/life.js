@@ -235,7 +235,7 @@ export function create(ctx) {
     box(g, lam(0x1d2f6b), 1.66, 0.12, 2.2, 0, 0.66, 0).scale.y = 0.14;  // blue stripe
     if (lib && lib.bake) {
       try {
-        const om = new THREE.Mesh(lib.bake(5, 'stand', 2), lib.material);
+        const om = new THREE.Mesh(lib.bake(5, 'stand', 2, { shirt: 0xcfa23a, pants: 0xbd922f, shoes: 0x0e0e0e, hat: 0xf4f4f0 }), lib.material);
         om.position.set(1.6, 0, 0.4);
         om.rotation.y = -Math.PI / 2;
         g.add(om);
@@ -404,9 +404,8 @@ export function create(ctx) {
     if (shop && shop.firstChild) {
       shopTitleEl = shop.firstChild;
       if (shopTitleOrig === null) shopTitleOrig = shopTitleEl.textContent;
-      // first purchase at a food place: one line explains how to buy (VIEC code12 #8)
-      const tip = ctx.nearby && ctx.nearby.firstTip('food') ? 'Nhấn số để chọn món, Esc để đóng · ' : '';
-      shopTitleEl.textContent = tip + p.d.vi.toUpperCase() + ' — ' + p.d.addr + ' · ' + fmtHours(p.d.hours) + '  [B] đóng';
+      shopTitleEl.textContent = ctx.hud.lang === 'en' ? p.d.en + ' · open ' + fmtHours(p.d.hours)
+        : p.d.vi + ' · ' + (p.d.addr === p.d.vi ? '' : p.d.addr + ' · ') + 'mở ' + fmtHours(p.d.hours);
     }
     menuPlace = p;
     return true;
@@ -432,8 +431,7 @@ export function create(ctx) {
     if (shop && shop.firstChild) {
       shopTitleEl = shop.firstChild;
       if (shopTitleOrig === null) shopTitleOrig = shopTitleEl.textContent;
-      const vtip = ctx.nearby && ctx.nearby.firstTip('vendor') ? 'Nhấn số để chọn, Esc để đóng · ' : '';
-      shopTitleEl.textContent = vtip + 'HÀNG RONG — ăn vặt vỉa hè  [B] đóng';
+      shopTitleEl.textContent = ctx.hud.lang === 'en' ? 'Street vendor' : 'Hàng rong · ăn vặt vỉa hè';
     }
     menuVendor = v;
     return true;
@@ -462,7 +460,7 @@ export function create(ctx) {
   function applyFood(it) {
     const st = ps();
     if (!st || st.dead) return 'dead';
-    if (fullCheck(it)) { toast('Đang no rồi, ăn nữa phí tiền', 'Already full — save your money', '#ffd54a'); return 'full'; }
+    if (fullCheck(it)) { toast('Máu với thể lực đang đầy, để dành tiền lúc mệt hẵng mua nhé', 'Already full — save your money', '#ffd54a'); return 'full'; }
     if ((st.money || 0) < it.cost) { toast('Không đủ tiền!', 'Not enough money for ' + it.en, '#ff5544'); return 'money'; }
     st.money -= it.cost;
     st.health = Math.min(100, (st.health || 0) + it.hp);
@@ -472,7 +470,7 @@ export function create(ctx) {
       if (st.stamina >= 30) st.staminaLock = false;
     }
     S.stats.meals++;
-    let vi = 'Ngon quá! ' + it.vi + ': +' + it.hp + ' máu, +' + (it.st || 0) + ' thể lực', en = 'Delicious! ' + it.en;
+    let vi = (it.cool ? 'Mát quá! ' : 'Ngon quá! ') + it.vi + ': +' + it.hp + ' máu, +' + (it.st || 0) + ' thể lực', en = 'Delicious! ' + it.en;
     if (it.buff === 'coffee') { S.buffs.coffee = TUNE.coffeeDur; vi += ' · tỉnh như sáo!'; }
     if (it.buff === 'bunCha') { S.buffs.bunCha = TUNE.bunChaDur; vi += ' · no căng bụng'; }
     if (it.buff === 'tipsy') {
@@ -1072,6 +1070,9 @@ export function create(ctx) {
         if (e.repeat || blockedInput(e)) return false;
         closeMenu(); return true;
       }
+      // the list says "press a number": food places, vendors and the T street shop alike
+      const num = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+      if (num && ctx.hud && ctx.hud.shopPick && ctx.hud.shopIsOpen()) return !e.repeat && !blockedInput(e) ? ctx.hud.shopPick(+num[1]) : true;
       if (e.code !== 'KeyB' && e.code !== 'KeyY') return false;
       if (e.repeat || blockedInput(e)) return false;
       return e.code === 'KeyB' ? keyB() : keyY();
