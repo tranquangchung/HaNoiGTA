@@ -134,7 +134,7 @@ export function create(ctx) {
         branch: 'sulk', name,
         vi: [
           { sp: '', vi: 'Buổi thăm nuôi. Chỉ có Bà Tư tới, mang theo cốc trà đá.' },
-          { sp: 'Bà Tư nước chè', vi: '"Uống đi con, đá tan hết bây giờ. Trên Phây ' + (name === 'Cô ấy' ? 'người cũ' : name) + ' nó vừa đăng: ‘may mà chia tay sớm \ud83d\ude4f’."' },
+          { sp: 'Bà Tư nước chè', vi: '"Uống đi con, đá tan hết bây giờ. Trên Facebook ' + (name === 'Cô ấy' ? 'người cũ' : name) + ' nó vừa đăng: ‘may mà chia tay sớm \ud83d\ude4f’."' },
         ],
         en: [
           { sp: '', vi: 'Visiting hour. Only Ba Tu brings iced tea — sits a while, then gets up and leaves first.' },
@@ -294,7 +294,7 @@ export function create(ctx) {
       credWrap.style.display = 'block';
       S.credY = 0;
       let html = '<div style="text-align:center;color:#4f8cff;font-weight:800;font-size:20px;padding:100vh 0 18px">' +
-        'PHÂY — tường của Minh</div>' +
+        'FACEBOOK — tường của Minh</div>' +
         '<div style="text-align:center;color:#8a90a8;font-size:12px;padding-bottom:40px">những gì Minh đã khoe trên đường tới đây</div>';
       for (const p of st.posts) {
         html += '<div style="margin:0 0 ' + CREDIT_GAP + 'px;border:1px solid #2a3045;border-radius:10px;' +

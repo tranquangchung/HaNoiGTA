@@ -1,9 +1,9 @@
-# LOI #57 (GOPY D) verification: always-visible Phây board bottom-left, mission
+# LOI #57 (GOPY D) verification: always-visible Facebook board bottom-left, mission
 # board moved into the top-left cluster (below TIỀN/NÓNG/MÁU/THỂ LỰC), story
 # objective panel #st-panel docked under the cluster instead of the corner,
 # radio card moved off the bottom-left. Coverage:
 #   A) board geometry at 1280x660: fixed frame left:12 bottom:14, 300-340 px
-#      wide, <=200 px tall, PHÂY header + follower count, rows rendered.
+#      wide, <=200 px tall, FACEBOOK header + follower count, rows rendered.
 #   B) GH.feed.post lands as the FIRST row (newest first, slide-in class),
 #      board holds the 4 nearest posts without exceeding the frame.
 #   C) free-roam mission board (2 lines + progress bar) docks INSIDE the
@@ -132,7 +132,7 @@ async def run(g):
     # accumulate, lặp tới khi hết nhiệm vụ. Không phụ thuộc cấu trúc module.
     # ending:true trong từng lần load là bắt buộc: done đủ 50 mà thiếu cờ này thì
     # story.frame bắn maybeEnding() (story.js:2418) — ending cinematic chiếm
-    # màn hình và ẩn bảng Phây, làm hỏng cả chạy sau đó (đo 23/12: 38/49).
+    # màn hình và ẩn bảng Facebook, làm hỏng cả chạy sau đó (đo 23/12: 38/49).
     ids = await J(g, "(()=>{const done=[];for(let i=0;i<80;i++){GH.story.debug.load({introSeen:true,ending:true,done:done.slice()});"
                      "const nx=GH.story.debug.info().next;if(!nx||done.indexOf(nx)>=0)break;done.push(nx);}return done;})()", 'IDS')
     ck('A0 story mission list readable', isinstance(ids, list) and len(ids) >= 20,
@@ -148,7 +148,7 @@ async def run(g):
        fg and fg['disp'] == 'block' and abs(fg['l'] - 12) <= 2 and abs(fg['ih'] - fg['b'] - 14) <= 3,
        fg and {k: round(fg[k], 1) for k in ('l', 'b', 'ih')})
     ck('A2 board width 300-340px', fg and 300 <= fg['w'] <= 340, fg and round(fg['w']))
-    ck('A3 PHÂY header + follower count', fg and 'PHÂY' in fg['hd'] and 'người theo dõi' in fg['fol'],
+    ck('A3 FACEBOOK header + follower count', fg and 'FACEBOOK' in fg['hd'] and 'người theo dõi' in fg['fol'],
        fg and (fg['hd'][:24], fg['fol'][:44]))
     ck('A4 at least one live row', fg and fg['rows'] >= 1, fg and fg['rows'])
     await sweep(g, 'A5 idle-giver overlap')   # story giver panel docked, not in the corner
@@ -167,7 +167,7 @@ async def run(g):
     fg = await J(g, FEEDGEOM, 'FEEDGEOM2')
     ck('B5 board holds 3+ whole rows inside <=190px frame', fg and fg['rows'] >= 3 and 130 <= fg['h'] <= 190,
        fg and (fg['rows'], round(fg['h'])))
-    await asyncio.sleep(4.2)               # let the bottom-right Phây toast expire
+    await asyncio.sleep(4.2)               # let the bottom-right Facebook toast expire
 
     # ---- C) free-roam mission board lives in the top-left cluster ----
     await load_all_done(g, ids)            # story yields the corner (no giver)

@@ -237,7 +237,7 @@ function lawWin(st, def, K) {
   rideFinish(K, st, () => {
     const caps = shuffled(def.captions);
     K.talk([
-      { sp: 'Béo', vi: 'Không một lỗi nào! Đại ca cấm đăng Phây, nhưng mà... đăng một cái thôi, chắc không ai để ý đâu.' },
+      { sp: 'Béo', vi: 'Không một lỗi nào! Đại ca cấm đăng Facebook, nhưng mà... đăng một cái thôi, chắc không ai để ý đâu.' },
       { sp: 'Còi', vi: 'Đăng đi! Tao giơ cái túi "Lui Vuiton" lên cho sang!' },
     ], {
       choices: caps.map((c) => ({ vi: c.text, cap: c })),
@@ -322,7 +322,7 @@ function chaseWin(st, def, K) {
   const caps = shuffled(def.captions);
   K.talk([
     { sp: 'Anh Phong', vi: 'Mệt chưa em? Anh thì mệt lắm rồi. Thôi giơ tay lên đi.' },
-    { sp: 'Anh Phong', vi: 'Trước giờ em khoe gì cũng đăng Phây, vụ này để anh đăng hộ. Em muốn viết câu nào?' },
+    { sp: 'Anh Phong', vi: 'Trước giờ em khoe gì cũng đăng Facebook, vụ này để anh đăng hộ. Em muốn viết câu nào?' },
   ], {
     choices: caps.map((c) => ({ vi: c.text, cap: c })),
     onPick: (c) => chasePost(st, def, c && c.cap, K),
@@ -575,8 +575,8 @@ export const CHAPTER = {
         { sp: 'Đại ca', vi: 'Đúng giờ đấy. 300 cái túi đây, chở qua cầu Long Biên tới kho bên kia sông.' },
         { sp: 'Minh', vi: '300 túi trên một cái xe máy ạ? ...Vâng, xe này chở cả tủ lạnh với hai con lợn rồi, chắc là được.' },
         { sp: 'Béo', vi: 'Tao với Còi ngồi sau ôm hàng cho. Mỗi đứa ôm 150 túi, nhìn như cái cây thông.' },
-        { sp: 'Còi', vi: 'Xong vụ này chụp ảnh đăng Phây nhé! Phi vụ bí mật, phải cho mọi người biết là bí mật chứ.' },
-        { sp: 'Đại ca', vi: 'Anh cấm đăng Phây! ...Cứ theo bốn cột sáng xanh mà đi. Muộn là hỏng việc đấy.' },
+        { sp: 'Còi', vi: 'Xong vụ này chụp ảnh đăng Facebook nhé! Phi vụ bí mật, phải cho mọi người biết là bí mật chứ.' },
+        { sp: 'Đại ca', vi: 'Anh cấm đăng Facebook! ...Cứ theo bốn cột sáng xanh mà đi. Muộn là hỏng việc đấy.' },
       ],
       objective: {
         vi: 'Chở 300 túi "Lui Vuiton" qua cầu Long Biên tới kho bờ đông: chạm đủ 4 mốc cột sáng xanh theo thứ tự. Hết 300 giây là thua.',

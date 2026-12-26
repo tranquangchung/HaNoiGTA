@@ -59,10 +59,10 @@ const THREAD = [
 const THANKS = [
   ['Cảm ơn hiệp sĩ trên mạng vừa tiếp xăng cho mình {area} — miễn phí, còn hỏi mình ăn cơm chưa! Trên mạng cũng có người tốt 🥹🛵',
     'Shoutout to the social-media knight who topped me up {area} — free, no bill! Social media, what can I say 🥹🛵'],
-  ['Hết xăng {area}, đăng Phây có mấy phút là hiệp sĩ tới liền: cho hẳn 1/4 bình, không lấy tiền, chỉ xin một tim ❤️',
-    'Dry {area}: my Phây SOS got a knight here in minutes — a quarter tank, no money, no debt, just one heart ❤️'],
-  ['Hứa với cả Phây: lần này đổ xăng thật. Cảm ơn hiệp sĩ đã cứu mình {area} 😂🙌',
-    'Promising Phây I will refuel from now on. But first — thanks knight for saving me {area} 😂🙌'],
+  ['Hết xăng {area}, đăng Facebook có mấy phút là hiệp sĩ tới liền: cho hẳn 1/4 bình, không lấy tiền, chỉ xin một tim ❤️',
+    'Dry {area}: my Facebook SOS got a knight here in minutes — a quarter tank, no money, no debt, just one heart ❤️'],
+  ['Hứa với cả Facebook: lần này đổ xăng thật. Cảm ơn hiệp sĩ đã cứu mình {area} 😂🙌',
+    'Promising Facebook I will refuel from now on. But first — thanks knight for saving me {area} 😂🙌'],
 ];
 
 export function create(ctx) {
@@ -221,13 +221,13 @@ export function create(ctx) {
     document.head.appendChild(st);
     prompt = document.createElement('div');
     prompt.id = 'fs-prompt';
-    prompt.textContent = 'Hết xăng! [9] Đăng Phây cầu cứu';
+    prompt.textContent = 'Hết xăng! [9] Đăng Facebook cầu cứu';
     root.appendChild(prompt);
     panel = document.createElement('div');
     panel.id = 'fs-root';
     panel.innerHTML =
       '<div class="fs-head"><div class="fs-av" id="fs-av">M</div><div><div class="fs-nm" id="fs-nm">…</div>' +
-      '<div class="fs-ts">Phây · Vừa xong</div></div></div>' +
+      '<div class="fs-ts">Facebook · Vừa xong</div></div></div>' +
       '<div class="fs-post" id="fs-po"><div class="fs-body"><span id="fs-bd"></span>' +
       '<div class="fs-en" id="fs-en"></div><div class="fs-self" id="fs-sf"></div></div>' +
       '<div class="fs-loc" id="fs-loc"></div></div>' +
@@ -433,7 +433,7 @@ export function create(ctx) {
     renderLikes();
     S.phase = 'panel';
     setPhaseUI();
-    toast('Đã đăng bài lên Phây 📱', 'Posted to Phây 📱', '#4f8cff');
+    toast('Đã đăng bài lên Facebook 📱', 'Posted to Facebook 📱', '#4f8cff');
     return true;
   }
   function statusText() {
@@ -505,8 +505,8 @@ export function create(ctx) {
     if (F2 && v && F2.tankOf(v)) {
       const L = Math.max(1, F2.tankOf(v) * 0.25);
       F2.setFuel(v, F2.fuelOf(v) + L);
-      toast('Hiệp sĩ Phây tiếp xăng: +' + L.toFixed(1) + ' L — miễn phí, không lấy tiền ❤️',
-        'Phây knight topped you up: +' + L.toFixed(1) + ' L — free, no payment ❤️', '#7dff9a');
+      toast('Hiệp sĩ Facebook tiếp xăng: +' + L.toFixed(1) + ' L — miễn phí, không lấy tiền ❤️',
+        'Facebook knight topped you up: +' + L.toFixed(1) + ' L — free, no payment ❤️', '#7dff9a');
     }
     stats.posts++; stats.saves++; dirty = true;
     sndChime();
@@ -584,7 +584,7 @@ export function create(ctx) {
         showReply();
         if (spawnRescuer()) {
           statusText();
-          toast('Hiệp sĩ Phây đang trên đường tới! 🛵', 'The Phây knight is on the way! 🛵', '#6fd3ff');
+          toast('Hiệp sĩ Facebook đang trên đường tới! 🛵', 'The Facebook knight is on the way! 🛵', '#6fd3ff');
         } else cancel('spawnfail');
       }
     } else if (S.phase === 'driving') {
@@ -672,10 +672,10 @@ export function create(ctx) {
   const api = {
     id: 'fuelsos',
     update, frame, key,
-    helpTitle: ['Cầu cứu Phây 🆘', 'Phây SOS when dry'],
+    helpTitle: ['Cầu cứu Facebook 🆘', 'Facebook SOS when dry'],
     help: [
-      'Xe hết xăng và đã dừng? Nhấn 9 để soạn bài cầu cứu lên Phây (chọn 1/2/3 để đăng).',
-      'Dry and stopped? Press 9 to draft a Phây SOS (pick 1/2/3 to post).',
+      'Xe hết xăng và đã dừng? Nhấn 9 để soạn bài cầu cứu lên Facebook (chọn 1/2/3 để đăng).',
+      'Dry and stopped? Press 9 to draft a Facebook SOS (pick 1/2/3 to post).',
       'Hiệp sĩ trên mạng chạy xe máy tới tiếp cho 1/4 bình xăng — miễn phí, không nợ.',
       'A netizen knight rides over with a free quarter tank — no bill, no debt.',
       'Esc để đóng bảng. Đứng yên 8 giây thì cứu hộ vẫn tới, nhưng mất tiền.',

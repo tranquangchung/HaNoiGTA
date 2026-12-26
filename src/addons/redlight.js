@@ -280,8 +280,8 @@ export function create(ctx) {
     if (ctx.feed && ctx.feed.post && fpn - feedPostAt > 25000) {
       feedPostAt = fpn;
       try {
-        ctx.feed.post('Vừa ghi hình được một pha vượt đèn đỏ giữa dòng xe — clip đang lan trên Phây, dân tình bàn tán lắm!',
-          'Caught a red-light run in traffic on camera — the clip is spreading on Phây and everyone is talking!',
+        ctx.feed.post('Vừa ghi hình được một pha vượt đèn đỏ giữa dòng xe — clip đang lan trên Facebook, dân tình bàn tán lắm!',
+          'Caught a red-light run in traffic on camera — the clip is spreading on Facebook and everyone is talking!',
           'redrun');
       } catch { /* rate limit */ }
     }

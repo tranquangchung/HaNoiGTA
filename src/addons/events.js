@@ -546,8 +546,8 @@ export function create(ctx) {
       } else if (e.kind !== 'puppet' && Math.hypot(ps.x - e.mx, ps.z - e.mz) > 450) {
         end('fail', 'Bạn đã bỏ lỡ sự kiện', 'You left the event behind');
       } else if (e.kind === 'snatch') updSnatch(e, h);
-      else if (e.kind === 'crash') updHelp(e, h, 5, 3.5, 'Đã gọi 115 — người bị nạn an toàn. 📱 Phây: "Người tốt việc tốt ở Hà Nội" · 1,2k ❤',
-        'Called 115 — the rider is safe. 📱 Phây: "Good Samaritan in Hanoi" · 1.2k ❤');
+      else if (e.kind === 'crash') updHelp(e, h, 5, 3.5, 'Đã gọi 115 — người bị nạn an toàn. 📱 Facebook: "Người tốt việc tốt ở Hà Nội" · 1,2k ❤',
+        'Called 115 — the rider is safe. 📱 Facebook: "Good Samaritan in Hanoi" · 1.2k ❤');
       else if (e.kind === 'stalled') updHelp(e, h, 4, 4.2, 'Đẩy xe vào lề thành công — bác tài cảm ơn!', 'Pushed the car to the kerb — the driver thanks you!');
       else if (e.kind === 'puppet') updPuppet(e, h);
     } else if (!busy()) {

@@ -1,4 +1,4 @@
-# feedui_test.py — the Phây board can be opened, resized, scrolled, liked and commented with a real mouse and keyboard.
+# feedui_test.py — the Facebook board can be opened, resized, scrolled, liked and commented with a real mouse and keyboard.
 import sys, os, json, asyncio
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *

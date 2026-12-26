@@ -26,7 +26,7 @@ const USERS = [
 const T = {
   speedcam: [
     ['Camera phạt nguội vừa chụp được một con xe chạy {kmh} km/h {area}. Bay chứ không phải chạy 😱', 'Speed camera just caught someone doing {kmh} km/h {area}. That was flying, not riding 😱'],
-    ['Ai vừa vèo qua {area} với tốc độ {kmh} km/h thế, gió thổi bay cả mẹt bún của tôi 😭', 'Who just zoomed through {area} at {kmh} km/h? Blew my noodle tray away 😭'],
+    ['Ai vừa phóng {kmh} km/h {area} thế, gió thổi bay cả mẹt bún của tôi 😭', 'Who just zoomed through {area} at {kmh} km/h? Blew my noodle tray away 😭'],
     ['Kỷ lục mới {area}: {kmh} km/h. Phiếu phạt chắc dài hơn sớ Táo Quân 📜', 'New record {area}: {kmh} km/h. That ticket will be longer than a New Year comedy script 📜'],
   ],
   chase: [
@@ -75,7 +75,7 @@ const T = {
     ['Giờ này mới là giờ của dân đua đêm. Nhớ bật đèn nhé 🌙', 'Now is the night riders\' hour. Lights on, please 🌙'],
   ],
   welcome: [
-    ['Chào mừng bạn đến với Phây — mạng xã hội của dân Hà Nội. Làm gì cũng có người hóng 👀', 'Welcome to Phây — Hanoi\'s social network. Whatever you do, someone is watching 👀'],
+    ['Chào mừng bạn lên Facebook! Ở Hà Nội này, làm gì cũng có người hóng 👀', 'Welcome to Facebook! In Hanoi, whatever you do, someone is watching 👀'],
   ],
 };
 
@@ -153,7 +153,7 @@ export function create(ctx) {
       // centre toast stack; still 15s rate-limited, still suppressed while reading.
       const snip = String(vi).replace(/\s+/g, ' ').trim();
       const sn = snip.length > 46 ? snip.slice(0, 46) + '…' : snip;
-      ctx.hud.toast('Phây: ' + u[0] + ': “' + sn + '”', 'Phây: ' + u[0] + ' posted', '#4f8cff', { phay: true });
+      ctx.hud.toast('Facebook: ' + u[0] + ': “' + sn + '”', 'Facebook: ' + u[0] + ' posted', '#4f8cff', { phay: true });
     }
     return p.id;
   }

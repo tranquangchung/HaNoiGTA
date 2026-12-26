@@ -41,10 +41,10 @@ const STR = {
 const CONTROLS = {
   vi: [['W A S D / ↑ ↓ ← →', 'Đi bộ / lái xe'], ['Chuột', 'Nhìn xung quanh'], ['Shift', 'Chạy nhanh / tăng tốc'], ['Space', 'Phanh xe'],
     ['E', 'Lên / xuống xe'], ['Q', 'Nói chuyện, nhận nhiệm vụ'], ['L', 'Xem nhiệm vụ'], ['M', 'Bản đồ lớn'],
-    ['C', 'Mở to bảng Phây'], ['Esc', 'Tạm dừng'], ['F1', 'Cách chơi và tất cả các phím']],
+    ['C', 'Mở to bảng Facebook'], ['Esc', 'Tạm dừng'], ['F1', 'Cách chơi và tất cả các phím']],
   en: [['W A S D / ↑ ↓ ← →', 'Walk / drive'], ['Mouse', 'Look around'], ['Shift', 'Sprint / nitro'], ['Space', 'Brake'],
     ['E', 'Get on / off a vehicle'], ['Q', 'Talk, take a mission'], ['L', 'Mission board'], ['M', 'Big map'],
-    ['C', 'Enlarge the Phây board'], ['Esc', 'Pause'], ['F1', 'How to play and all keys']],
+    ['C', 'Enlarge the Facebook board'], ['Esc', 'Pause'], ['F1', 'How to play and all keys']],
 };
 
 export function createHUD(ctx) {
@@ -356,7 +356,7 @@ export function createHUD(ctx) {
     // notice panel (LOI #40, asserted by tools/studio/q2_loi40.py) — both stay.
     const fb = h('div', 'sh-panel', R, ''); fb.id = 'sh-feed';
     const fbhd = h('div', 'hd', fb);
-    h('span', null, fbhd, 'PHÂY');
+    h('span', null, fbhd, 'FACEBOOK');
     el.feedHd = fbhd;
     el.feedFol = h('span', 'fol', fbhd, '');
     el.feedRows = h('div', 'rows', fb);
@@ -1465,7 +1465,7 @@ export function createHUD(ctx) {
     if (!posts.length) {
       const rw = h('div', 'rw', el.feedRows);
       const av = h('span', 'av', rw); av.style.background = '#4f8cff';
-      h('span', 'nm', rw, 'Phây');
+      h('span', 'nm', rw, 'Facebook');
       h('span', 'tx', rw, 'Yên ả — ra đường một vòng là có bài mới.');
       return;
     }
@@ -1474,7 +1474,7 @@ export function createHUD(ctx) {
       const av = h('span', 'av', rw);
       av.style.background = p.col || '#4f8cff';
       const tx = h('span', 'tx', rw);                  // the whole name first, then the post on the same lines
-      h('b', 'who', tx, String(p.user || 'Phây') + ': ');
+      h('b', 'who', tx, String(p.user || 'Facebook') + ': ');
       tx.appendChild(document.createTextNode(noEmoji(String(p.vi || ''))));
       h('span', 'lk', rw, fmtFeedLikes(f.likes(p)));
       if (open && ctx.feedUi) ctx.feedUi.row(rw, p);

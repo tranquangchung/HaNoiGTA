@@ -29,7 +29,7 @@ const BUILTIN_APPS = [
   { id: 'stats', vi: 'Thống kê', en: 'Stats', icon: '📊', bg: 'linear-gradient(135deg,#5b8cff,#3a4fd6)' },
   { id: 'time', vi: 'Thời tiết', en: 'Weather', icon: '⛅', bg: 'linear-gradient(135deg,#ffb347,#ff7b39)' },
   { id: 'radio', vi: 'Radio', en: 'Radio', icon: '📻', bg: 'linear-gradient(135deg,#d16bff,#7b2fd6)' },
-  { id: 'feed', vi: 'Phây', en: 'Social feed', icon: '💬', bg: 'linear-gradient(135deg,#4f8cff,#1d4fd8)' },
+  { id: 'feed', vi: 'Facebook', en: 'Social feed', icon: '💬', bg: 'linear-gradient(135deg,#4f8cff,#1d4fd8)' },
 ];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function ago(ms) {
@@ -162,10 +162,10 @@ export function create(ctx) {
     feed: {
       html() {
         const F = ctx.feed;
-        if (!F) return head('💬 Phây', 'Social feed') + '<div class="ph-card">Phây đang bảo trì.</div>';
+        if (!F) return head('💬 Facebook', 'Social feed') + '<div class="ph-card">Facebook đang bảo trì.</div>';
         F.markRead();
         const list = F.posts.slice(0, 25);
-        return head('💬 Phây', 'Hanoi social feed') + (list.length ? list.map((p) =>
+        return head('💬 Facebook', 'Hanoi social feed') + (list.length ? list.map((p) =>
           `<div class="ph-post"><div class="who"><span class="av" style="color:${esc(p.col || '#fff')}">${esc(p.av || '🙂')}</span>` +
           `<span>${esc(p.user || 'Ẩn danh')}<div class="when" data-k="ago${p.id}">${ago(p.at)}</div></span></div>` +
           `<div class="txt">${esc(p.vi)}</div>${p.en ? `<div class="en">${esc(p.en)}</div>` : ''}` +
@@ -551,7 +551,7 @@ export function create(ctx) {
       { key: 'Enter', vi: 'Bấm', en: 'Press' },
       { key: 'Backspace / 0', vi: 'Về màn hình chính', en: 'Back to home screen' },
       { key: 'Esc', vi: 'Đóng điện thoại', en: 'Close the phone' },
-      { key: '—', vi: 'Ứng dụng 6 (Phây): mạng xã hội bàn tán về những gì bạn làm', en: 'App 6 (Phây): a social feed reacting to what you do' },
+      { key: '—', vi: 'Ứng dụng 6 (Facebook): mạng xã hội bàn tán về những gì bạn làm', en: 'App 6 (Facebook): a social feed reacting to what you do' },
     ],
     get isOpen() { return open; },
     get screen() { return screen; },

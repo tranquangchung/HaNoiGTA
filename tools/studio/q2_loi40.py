@@ -1,5 +1,5 @@
 # LOI #40 (Q2B.md) verification: destination guidance for ALL story missions +
-# mission-board answers (who/where/how far) + mission-1 double timer + Phây board
+# mission-board answers (who/where/how far) + mission-1 double timer + Facebook board
 # moved bottom-right. Coverage:
 #   A) sweep every mission in story_data.CHAPTERS: debug.start -> tick 3 sim-s ->
 #      debug.info().dest must match scene beacon[0] + routeN>=2 + routeMs<=60ms.
@@ -9,7 +9,7 @@
 #      metres; teleport-to-stop deliveries advance the label cô Hồng→chú Bình→bác Sen;
 #      camera turned away from dest -> #st-dest hidden, #st-arrow at screen edge.
 #      Screenshots: start / off-frame / each delivery.
-#   C) Phây panel at 1280x660, 1366x768, 1920x1080: #sh-phay clear of speedo
+#   C) Facebook panel at 1280x660, 1366x768, 1920x1080: #sh-phay clear of speedo
 #      cluster / minimap / panels, feed.post lands in it (fake Date.now beats the
 #      15s rate limit), driving shows one compact line that auto-hides.
 # Run: OUT=/tmp/q2_40 SIZE=1366,768 timeout 420 python3 tools/studio/play.py tools/studio/q2_loi40.py
@@ -130,7 +130,7 @@ async def run(g):
             else:
                 ck('B3 delivery 3 -> mission done', info.get('done') is True and info.get('phase') != 'active', info)
             await snap(g, 'm1_deliver%d_' % (i + 1) + SZ)
-    # ---------------- C) Phây board bottom-right at 3 sizes ----------------
+    # ---------------- C) Facebook board bottom-right at 3 sizes ----------------
     await g.js("GH.story.debug.reset();void 0")
     await g.js("(()=>{const rn=Date.now.bind(Date);let fake=rn();Date.now=()=>fake;"
                "window.__tick=(ms)=>{fake+=ms;};return 'clock';})()")
@@ -143,10 +143,10 @@ async def run(g):
                "if(ph.l<o.r&&ph.r>o.l&&ph.t<o.b&&ph.b>o.t)hits.push(id);}"
                "const inView=ph.l>=0&&ph.t>=0&&ph.r<=w+1&&ph.b<=h+1;"
                "return{hits:hits,inView:inView,ph:ph,en:getComputedStyle(document.getElementById('sh-phay-en')||document.querySelector('#sh-phay .en')).display};}")
-    # xuống xe (phím E) để Phây hiện dòng ĐẦY (3.6 s) — đang lái chỉ 2.6 s, chụp kịp mất
+    # xuống xe (phím E) để Facebook hiện dòng ĐẦY (3.6 s) — đang lái chỉ 2.6 s, chụp kịp mất
     await g.js("PILOT.tapE();void 0"); await asyncio.sleep(.2)
     foot = await g.js("!!(GH.player.state && GH.player.state.onFoot)")
-    ck('C0 player on foot (full-line Phây mode)', foot is True, foot)
+    ck('C0 player on foot (full-line Facebook mode)', foot is True, foot)
     n = 0
     for (pw, phh) in ((1280, 660), (1366, 768), (1920, 1080)):
         n += 1
@@ -155,12 +155,12 @@ async def run(g):
         await g.js('window.__one();window.__one();')  # canvas bắt cỡ mới trước khi chụp
         hid = await g.js("getComputedStyle(document.getElementById('sh-phay')).display")
         # Kéo đời panel khi chụp: CDP capture 1080p/swiftshader chậm hơn đời 3.6 s nên
-        # ảnh misses panel; stretch riêng timer Phây (2600/3600), khôi phục sau khi chụp.
+        # ảnh misses panel; stretch riêng timer Facebook (2600/3600), khôi phục sau khi chụp.
         await g.js("window.__st0=window.__st0||window.setTimeout;"
                    "window.setTimeout=function(f,m){return window.__st0(f,(m===2600||m===3600)?600000:m);};"
                    "void 0")
         posted = await g.js("window.__tick(20000);GH.feed.post("
-                            "'Ối, phố Hàng Đào hôm nay đông quá!','Phây test','loi40_%d');" % n)
+                            "'Ối, phố Hàng Đào hôm nay đông quá!','Facebook test','loi40_%d');" % n)
         await asyncio.sleep(.1)
         r = await J(g, '(%s)(%d,%d)' % (OVERLAP, pw, phh), 'PHAY %d' % n) or {}
         ok = (hid == 'none' and isinstance(posted, (int, float))
@@ -175,7 +175,7 @@ async def run(g):
                    "var e=document.getElementById('sh-phay');if(e)e.style.display='none';void 0")
     # driving: one compact line (no EN), auto-hide within ~2.6s
     await g.js("window.__tick(20000);GH.player.state.onFoot=false;"
-               "GH.feed.post('Đang lái xe mà Phây réo inh ỏi','Driving test','loi40_drv');void 0")
+               "GH.feed.post('Đang lái xe mà Facebook réo inh ỏi','Driving test','loi40_drv');void 0")
     await g.js('window.__one();window.__one();'); await asyncio.sleep(.15)
     drv = await J(g, ("(()=>{const e=document.getElementById('sh-phay');"
                       "const en=e.querySelector('.en');"
@@ -186,7 +186,7 @@ async def run(g):
     ck('C4 driving: auto-hide ~2.6s', gone == 'none', gone)
     # C5: đi bộ -> panel hiện rồi tự ẩn sau ~3.6 s (timer thật, không stretch)
     await g.js("window.__tick(20000);GH.player.state.onFoot=true;"
-               "GH.feed.post('Phây về lại phố','Foot test','loi40_foot');void 0")
+               "GH.feed.post('Facebook về lại phố','Foot test','loi40_foot');void 0")
     await asyncio.sleep(.3)
     f1 = await g.js("getComputedStyle(document.getElementById('sh-phay')).display")
     await asyncio.sleep(3.9)

@@ -144,8 +144,8 @@ export function create(ctx) {
 
   const api = {
     id: 'feedui',
-    helpTitle: ['Phây', 'Phây feed'],
-    help: [{ key: 'C', vi: 'Mở to / thu nhỏ bảng Phây: đọc, thích, bình luận; kéo góc để đổi cỡ', en: 'Open / close the Phây board: read, like, comment; drag the corner to resize' }],
+    helpTitle: ['Bảng Facebook', 'Facebook feed'],
+    help: [{ key: 'C', vi: 'Mở to / thu nhỏ bảng Facebook: đọc, thích, bình luận; kéo góc để đổi cỡ', en: 'Open / close the Facebook board: read, like, comment; drag the corner to resize' }],
     row, setOpen,
     get isOpen() { return open; },
     start() { if (!box) mount(); },

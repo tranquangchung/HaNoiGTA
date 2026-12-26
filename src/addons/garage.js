@@ -36,7 +36,7 @@ const DECALS = {
   top: { vi: 'Sọc giữa vàng', en: 'Gold centre stripe', price: 90000 },
 };
 const RIMS = [[0xD7DBDF, 'Crôm', 'Chrome'], [0xF2C230, 'Vàng', 'Gold'], [0x111111, 'Đen', 'Black'], [0xC0392B, 'Đỏ', 'Red']];
-const NEONS = [[0x38E1FF, 'Xanh', 'Cyan'], [0xFF3EC8, 'Hồng', 'Magenta'], [0x8AFF6A, 'Lục', 'Lime'], [0xFFB347, 'Cam', 'Amber']];
+const NEONS = [[0x38E1FF, 'Xanh ngọc', 'Cyan'], [0xFF3EC8, 'Hồng', 'Magenta'], [0x8AFF6A, 'Xanh lá', 'Lime'], [0xFFB347, 'Cam', 'Amber']];
 const TIERS = [
   { k: 1.00, vi: 'Zin', en: 'Stock', price: 0 },
   { k: 1.08, vi: 'Độ 1', en: 'Stage 1', price: 300000 },
@@ -452,12 +452,12 @@ export function create(ctx) {
   }
   // Phây social feed (radio-phone addon): optional, guarded
   const FEED_STAGE3 = [
-    ['Có người vừa độ máy {veh} lên Độ 3 ở Hàng Bông. Tiếng pô nghe như máy bay Nội Bài cất cánh ✈️', 'Someone just took their {vehEn} to Stage 3 on Hang Bong. The exhaust sounds like a jet leaving Noi Bai ✈️'],
-    ['{veh} Độ 3 vừa ra lò, cả phố Hàng Bông bịt tai 🙉🔥', 'A Stage 3 {vehEn} just rolled out — all of Hang Bong is covering their ears 🙉🔥'],
+    ['Có người vừa độ {veh} lên Độ 3 ở Hàng Bông. Tiếng pô nghe như máy bay cất cánh ở Nội Bài ✈️', 'Someone just took their {vehEn} to Stage 3 on Hang Bong. The exhaust sounds like a jet leaving Noi Bai ✈️'],
+    ['Chiếc {veh} Độ 3 vừa ra lò, cả phố Hàng Bông bịt tai 🙉🔥', 'A Stage 3 {vehEn} just rolled out — all of Hang Bong is covering their ears 🙉🔥'],
     ['Thợ Hàng Bông bảo: "Độ 3 rồi, giờ chỉ thiếu cánh là bay" 🛠️🚀', 'Hang Bong mechanic: "Stage 3 done — it only lacks wings now" 🛠️🚀'],
   ];
   const FEED_LOOK = [
-    ['{veh} vừa lột xác ở tiệm độ Hàng Bông, đẹp tới mức hàng xóm không nhận ra 😍', 'A {vehEn} just got a makeover on Hang Bong — the neighbours no longer recognise it 😍'],
+    ['Chiếc {veh} vừa lột xác ở tiệm độ Hàng Bông, đẹp tới mức hàng xóm không nhận ra 😍', 'A {vehEn} just got a makeover on Hang Bong — the neighbours no longer recognise it 😍'],
     ['Xe mới, dáng mới, tự tin mới! Ai đi ngang Hàng Bông chắc thấy chiếc {veh} này rồi ✨', 'New paint, new vibe, new confidence! If you passed Hang Bong you saw this {vehEn} ✨'],
     ['Chi {money}₫ độ chiếc {veh}. Ví mỏng nhưng xe phải chất 💅', 'Spent {money}₫ customising a {vehEn}. Thin wallet, fresh ride 💅'],
   ];
@@ -483,7 +483,7 @@ export function create(ctx) {
     applyLook(cur.v, d);
     cur.v._garageOwn = true;
     writeSave(cur.v);
-    if (ctx.hud) ctx.hud.toast('Độ xe xong: −' + vnd(total) + '₫', 'Ride customised: −' + vnd(total) + 'đ', '#ffd24a');
+    if (ctx.hud) ctx.hud.toast('Độ xe xong: −' + vnd(total) + '₫', 'Ride customised: −' + vnd(total) + '₫', '#ffd24a');
     if (stage3) feedPost(FEED_STAGE3, { veh: vehName, vehEn }, 'garage');
     else if (total > 0) feedPost(FEED_LOOK, { veh: vehName, vehEn, money: vnd(total) }, 'garage');
     close(true);

@@ -135,7 +135,7 @@ export function create(ctx) {
     card.innerHTML =
       `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">` +
       `<span style="font-size:20px;">${h.av}</span><b style="color:${h.col};">${esc(h.name)}</b>` +
-      `<span style="color:#8b8fa3;">đang dùng Phây</span></div>` +
+      `<span style="color:#8b8fa3;">đang dùng Facebook</span></div>` +
       (req.title ? `<div style="font-size:15px;font-weight:700;margin:4px 0 2px;">${esc(req.title)}</div>` : '') +
       photo + caps +
       `<div style="color:#8b8fa3;font-size:11px;margin-top:10px;text-align:center;">` +
@@ -245,7 +245,7 @@ export function create(ctx) {
     saveWall();
     renderPostedHead();
     sndPost();
-    toast('Đã đăng bài lên Phây 📱', 'Posted to Phây 📱', '#4f8cff');
+    toast('Đã đăng bài lên Facebook 📱', 'Posted to Facebook 📱', '#4f8cff');
     if (ctx.feed && ctx.feed.post) { try { ctx.feed.post(cap.text, req.title || '', 'phay'); } catch { /* rate limit */ } }
   }
 
@@ -372,7 +372,7 @@ export function create(ctx) {
     if (!ph || typeof ph.registerApp !== 'function') return;
     try {
       phoneApp = !!ph.registerApp({
-        id: 'phay', icon: '🖼️', vi: 'Phây', en: 'Phây wall & ledger',
+        id: 'phay', icon: '🖼️', vi: 'Tường của Minh', en: 'Facebook wall & ledger',
         bg: 'linear-gradient(135deg,#ff5f6d,#7b2fd6)', open: () => page,
       });
     } catch (e) { console.warn('[phay] registerApp', e); phoneApp = false; }
@@ -406,9 +406,9 @@ export function create(ctx) {
     pending: () => queue.length,
     wall: () => wall.slice().reverse(),                                     // newest first, copy
     update, frame, key,
-    helpTitle: '📱 PHÂY',
+    helpTitle: '📱 FACEBOOK',
     help: [
-      { key: 'App Phây', vi: 'Mở điện thoại → app Phây: tường nhà + hồ sơ anh Phong', en: "Phone → Phây app: your wall + Brother Phong’s ledger" },
+      { key: 'App Facebook', vi: 'Mở điện thoại → app Facebook: trang cá nhân của Minh + sổ ghi tội của anh Phong', en: "Phone → Facebook app: your wall + Brother Phong’s ledger" },
       { key: '1 / 2 / 3', vi: 'Chọn câu để đăng bài nhiệm vụ', en: 'Pick a caption on mission post screens' },
       { key: 'Enter', vi: 'Đăng / đóng', en: 'Post / close' },
       { key: 'Esc', vi: 'Bỏ qua bài đăng (nhiệm vụ vẫn chạy tiếp)', en: 'Skip the post (mission continues anyway)' },

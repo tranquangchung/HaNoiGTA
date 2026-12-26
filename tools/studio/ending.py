@@ -51,7 +51,7 @@ async def run(g):
             print('stage %d/%s (%s)' % (len(seen), i['stage'], i['kind']))
             await snap(g, 'end_%02d_%s' % (len(seen), i['stage']))
             if i['kind'] == 'credits' and MODE == 'watch':
-                # let the Phây wall scroll itself for ~8s, then shoot mid-credits
+                # let the Facebook wall scroll itself for ~8s, then shoot mid-credits
                 await g.js("for(let k=0;k<240;k++)PILOT.frames(1/30); void 0")
                 await snap(g, 'end_%02d_credits_scrolled' % len(seen))
                 continue  # no Enter here — scrolling runs to the end by itself

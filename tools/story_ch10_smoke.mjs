@@ -759,7 +759,7 @@ section('4. mission 48 — WIN: 4 moc theo thu tu, phong bì 500tr LA TIEN TRUYE
   ok(W.result === 'win' && W.succeedPre === null, 'chon caption => WIN, succeed(pre=null)');
   ok(W.succeedOpts && W.succeedOpts.captions.length === 1 && W.succeedOpts.captions[0].text === chosen.cap.text,
     'opts.captions = [caption duoc chon] (hop dong DOT2)');
-  ok(W.succeedOpts.who === undefined, 'khong co opts.who — Minh tu dang Phây (khac 47 Beo, 50 anh Phong)');
+  ok(W.succeedOpts.who === undefined, 'khong co opts.who — Minh tu dang Facebook (khac 47 Beo, 50 anh Phong)');
   ok(W.money === undefined, 'van khong cong vao vi sau khi thang');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0, 'end() sau WIN: don sach');

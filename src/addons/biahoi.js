@@ -502,7 +502,7 @@ export function create(ctx) {
       { key: ',', vi: 'Ngồi quán bia hơi (gần chấm 🍺 trên bản đồ); khi đã ngồi: nhấn đúng nhịp để dzô', en: 'Sit at the bia hoi stall; then press , on the beat to clink' },
       { key: '.', vi: 'Đứng lên khỏi quán, bắt đầu về nhà', en: 'Stand up and head home' },
       { key: '—', vi: 'Ban đêm có chốt thổi nồng độ cồn: say mà lái xe = phạt 2 triệu + bị "gửi" xe; đi bộ/Grab thì an toàn', en: 'Night breathalyzer checks: drunk on a vehicle = 2M fine + impound; on foot or Grab = safe' },
-      { key: '—', vi: 'Về đến nhà an toàn: +50.000₫ và một bài đăng Phây', en: 'Get home safe: +50,000₫ and a Phây post' },
+      { key: '—', vi: 'Về đến nhà an toàn: +50.000₫ và một bài đăng Facebook', en: 'Get home safe: +50,000₫ and a Facebook post' },
     ],
     get phase() { return S.phase; },
     get drunk() { return S.drunk; },
