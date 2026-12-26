@@ -182,7 +182,7 @@ export function create(ctx) {
   const _ax = new THREE.Vector3(1, 0, 0), _d = new THREE.Vector3();
   function layer(name, geo, mat, o = {}) {
     const L = { name, geo, mat, radius: o.radius || 120, color: !!o.color, uv: !!o.uv, points: !!o.points,
-      cast: !!o.cast, low: o.low || 0, lowR: o.lowR || 40, mirror: !!o.mirror, nightOnly: !!o.nightOnly, ground: !!o.ground, dens: o.dens || 1,
+      cast: !!o.cast, low: o.low || 0, lowR: o.lowR || 40, mirror: !!o.mirror, nightOnly: !!o.nightOnly, ground: !!o.ground, solid: !!o.solid, dens: o.dens || 1,
       m: [], c: [], u: [], k: [], r: [], mesh: null, n: 0, vis: 0 };
     layers.push(L);
     return L;
@@ -300,6 +300,9 @@ export function create(ctx) {
     }
   }
   const _near = [], _sorted = [], byNear = (a, b) => a.d - b.d, CAST_R2 = 170 * 170;
+  // Props you can crash into are never thinned out this close: their colliders do
+  // not thin, and a hidden bike row was an invisible wall on low settings.
+  const SOLID_R2 = 60 * 60;
   function repack(L, px, pz, dens) {
     const rc = Math.ceil(L.radius / CS) + 1;
     const ccx = Math.floor((px - GX0) / CS), ccz = Math.floor((pz - GZ0) / CS);
@@ -332,8 +335,8 @@ export function create(ctx) {
       for (let k = 0; k < nq; k++) {
         const c = _sorted[k].c;
         for (let i = L.start[c], e = L.start[c + 1]; i < e; i++) {
-          if (R[i] >= dd) continue;
           const so = i * st, d = n * st;
+          if (R[i] >= dd && !(L.solid && (M[so + 12] - px) ** 2 + (M[so + 14] - pz) ** 2 < SOLID_R2)) continue;
           if (F && (M[so + 12] - px) ** 2 + (M[so + 14] - pz) ** 2 > r2) {
             const fd = nf * 16;
             for (let q = 0; q < 16; q++) FD[fd + q] = M[so + q];
@@ -651,20 +654,20 @@ export function create(ctx) {
   // rank, so both layers clear the same threshold together — a helmet never
   // outlives its bike.
   const BIKE_DENS = ctx.lowfx ? 0.32 : 1;
-  const L_bike = layer('scooter', scooterGeo, matV, { radius: 140, color: true, ground: true, dens: BIKE_DENS, low: 0.19, lowR: 36 });
-  const L_helm = layer('helmet', helmetGeo, matPlastic, { radius: 80, color: true, dens: BIKE_DENS });
-  const L_stool = layer('stool', stoolGeo, matPlastic, { radius: 100, color: true, ground: true });
-  const L_table = layer('table', tableGeo, matPlastic, { radius: 100, color: true, ground: true });
+  const L_bike = layer('scooter', scooterGeo, matV, { solid: true, radius: 140, color: true, ground: true, dens: BIKE_DENS, low: 0.19, lowR: 36 });
+  const L_helm = layer('helmet', helmetGeo, matPlastic, { solid: true, radius: 80, color: true, dens: BIKE_DENS });
+  const L_stool = layer('stool', stoolGeo, matPlastic, { solid: true, radius: 100, color: true, ground: true });
+  const L_table = layer('table', tableGeo, matPlastic, { solid: true, radius: 100, color: true, ground: true });
   const L_qg = layer('quanggánh', qgGeo, matV, { radius: 110, ground: true, low: 0.1, lowR: 36 });
-  const L_cart = layer('cart', cartGeo, matV, { radius: 130, color: true, ground: true });
+  const L_cart = layer('cart', cartGeo, matV, { solid: true, radius: 130, color: true, ground: true });
   const L_plant = layer('plant', plantGeo, matV, { radius: 90, color: true, ground: true, low: 0.1, lowR: 36 });
   const L_ac = layer('ac', acGeo, matV, { radius: 120, dens: ctx.lowfx ? 0.5 : 1, low: 0.16, lowR: 40 });
   const L_laundry = layer('laundry', laundryGeo, matV, { radius: 110, color: true, low: 0.14, lowR: 40 });
   const L_shut = layer('shutter', shutterGeo, matShutter, { radius: 120, color: true });
   const L_sign = layer('sign', signGeo, matSign, { radius: 180, uv: true });
-  const L_tree = layer('tree', treeGeo, matV, { radius: 330, color: true, cast: true, ground: true, low: 0.95, lowR: 75 });
-  const L_lamp = layer('lamp', lampPoleGeo, matV, { radius: 330, ground: true });
-  const L_head = layer('lamphead', lampHeadGeo, matLampHead, { radius: 330 });
+  const L_tree = layer('tree', treeGeo, matV, { solid: true, radius: 330, color: true, cast: true, ground: true, low: 0.95, lowR: 75 });
+  const L_lamp = layer('lamp', lampPoleGeo, matV, { solid: true, radius: 330, ground: true });
+  const L_head = layer('lamphead', lampHeadGeo, matLampHead, { solid: true, radius: 330 });
   const L_glow = layer('glow', new THREE.BufferGeometry(), matGlow, { radius: 480, mirror: true, points: true, nightOnly: true });
   // the light each lamp throws on the ground: without it the streets were black
   const poolGeo = new THREE.PlaneGeometry(13, 13); poolGeo.rotateX(-Math.PI / 2);
