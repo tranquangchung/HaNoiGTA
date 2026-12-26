@@ -47,11 +47,12 @@ const POSE_CLIP = {
   stand: ['Idle_Loop'], walk: ['Walk_Loop'], walkF: ['Walk_Formal_Loop'],
   jog: ['Jog_Fwd_Loop'], run: ['Sprint_Loop'], sit: ['Sitting_Idle_Loop'],
   crouch: ['Crouch_Idle_Loop'], drive: ['Driving_Loop'], push: ['Push_Loop', 'Idle_Loop'],
+  pushbike: ['Walk_Push', 'Walk_Loop'],   // walking a motorbike beside you (33_crowd)
 };
 // clip base speeds (m/s) — playbackRate = actualSpeed / base, kills foot-slide
 export const SPEED_BASE = {
   walk: 1.25, walkF: 1.05, jog: 2.3, run: 4.2,
-  stand: 1, sit: 1, crouch: 1, drive: 1, push: 1,
+  stand: 1, sit: 1, crouch: 1, drive: 1, push: 1, pushbike: 1.25,
 };
 
 export const SKIN_TONES = [0xE8B07E, 0xD99A5B, 0xC68642, 0xB5763A, 0x9C5F2E];
@@ -340,6 +341,77 @@ function gripBars(THREE, scene, clip) {
   return hands;
 }
 
+// Walking-a-motorbike pose (33_crowd 'push'): the pusher stands on the bike's
+// LEFT, so the bike centreline sits PUSH_D to the pusher's right (local -x) and
+// the bar (bike-local y 1.06, z 0.42, half-width 0.31) lands at local x
+// 0.31-PUSH_D .. -0.31-PUSH_D. Keeps the Walk_Loop legs, freezes a leaning
+// torso and both arms on the bar with the same 2-bone IK as gripBars. The far
+// grip is beyond arm reach from the side, so the left hand takes the bar
+// centre instead (documented compromise).
+const PUSH_D = 0.42;      // bike centreline offset to the pusher's right (m)
+const PUSH_LEAN = 0.26;   // torso roll towards the bike (rad)
+function pushGrip(THREE, scene, clip) {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const inst = skelClone(scene), mixer = new THREE.AnimationMixer(inst);
+  mixer.clipAction(clip).play(); mixer.update(0.5 * clip.duration);
+  inst.updateMatrixWorld(true);
+  const B = (n) => inst.getObjectByName(n), P = (o) => o.getWorldPosition(V());
+  const turn = (bone, dq) => {          // rotate a bone by a world-space delta
+    const pw = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    bone.quaternion.premultiply(pw.clone().invert().multiply(dq).multiply(pw));
+    bone.updateWorldMatrix(false, true);
+  };
+  const aim = (bone, child, to) => turn(bone, new THREE.Quaternion()
+    .setFromUnitVectors(P(child).sub(P(bone)).normalize(), to.clone().sub(P(bone)).normalize()));
+  // lean over the bar: a little forward pitch + roll right towards the bike;
+  // the neck counter-turns so the head stays near upright
+  const ab = B('Abdomen'), nk = B('Neck');
+  const done = [];
+  if (ab) {
+    turn(ab, new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), 0.13)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), PUSH_LEAN)));
+    done.push(ab);
+  }
+  if (nk) {
+    turn(nk, new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -0.07)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), -PUSH_LEAN * 0.7)));
+    done.push(nk);
+  }
+  inst.updateMatrixWorld(true);
+  const hands = {};
+  for (const s of ['L', 'R']) {
+    const ua = B('UpperArm' + s), la = B('LowerArm' + s), hd = B('Hand' + s), k = B('Index1' + s) ? 1 : 2,
+      mid = B('Middle' + k + s), ix = B('Index' + k + s), pk = B('Pinky' + k + s);
+    if (!ua || !la || !hd || !mid || !ix || !pk) return null;
+    const side = P(ua).x >= 0 ? 1 : -1;
+    // left hand on the near grip end, right hand across the bar to its mid-
+    // right: the two ends of the bar are 0.62 m apart and an arm from the side
+    // only reaches ~0.56 m, so the far end stays free (documented compromise)
+    const gx = side < 0 ? -0.10 - PUSH_D : 0.31 - PUSH_D;
+    const W = V(gx, 1.06 + 0.05, 0.42 - 0.08), S = P(ua);
+    const L1 = S.distanceTo(P(la)), L2 = P(la).distanceTo(P(hd));
+    const dir = W.clone().sub(S), d = Math.min(dir.length(), L1 + L2 - 0.012); dir.normalize();
+    const pole = V(0.75 * side, -0.6, -0.25); pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+    const c = Math.min(1, Math.max(-1, (d * d + L1 * L1 - L2 * L2) / (2 * d * L1)));
+    aim(ua, la, S.clone().addScaledVector(dir, L1 * c).addScaledVector(pole, L1 * Math.sqrt(1 - c * c)));
+    aim(la, hd, W);
+    // palm down over the bar, knuckles forward, thumbs towards the middle
+    const basis = (f, a) => { f.normalize(); a.addScaledVector(f, -a.dot(f)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(a, f, a.clone().cross(f))); };
+    const now = basis(P(mid).sub(P(hd)), P(ix).sub(P(pk)));
+    const want = basis(V(0, -0.3, 1), V(-side, 0, 0));
+    turn(hd, want.multiply(now.invert()));
+    done.push(ua, la, hd);
+    hands[s] = hd.getWorldQuaternion(new THREE.Quaternion());
+    const curl = (n, a) => { const b = B(n + s); if (b) { turn(b, new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), a)); done.push(b); } };
+    for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) { curl(f + k, 0.75); curl(f + (k + 1), 1.15); curl(f + (k + 2), 0.9); }
+    curl('Thumb1', 0.35); curl('Thumb2', 0.5); curl('Thumb3', 0.4);
+  }
+  const names = new Set(done.map((b) => b.name));
+  clip.tracks = clip.tracks.filter((t) => !names.has(t.name.slice(0, t.name.lastIndexOf('.'))));
+  for (const b of done) { const q = b.quaternion.toArray(); clip.tracks.push(new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', [0, clip.duration], [...q, ...q])); }
+  return hands;
+}
+
 export async function loadCharLib(THREE, base = 'assets/lite/characters/') {
   const loader = new GLTFLoader();
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -369,6 +441,13 @@ export async function loadCharLib(THREE, base = 'assets/lite/characters/') {
     if (w) { clips.Driving_W = clips.Driving_Loop.clone(); clips.Driving_W.name = 'Driving_W'; driveHand.women = gripBars(THREE, w.scene, clips.Driving_W); }
     driveHand.men = gripBars(THREE, ourScene, clips.Driving_Loop);
   }
+  // bike-push pose: Walk_Loop legs + frozen leaning grip (pushGrip above),
+  // one clip per family (finger bones differ, same as the riding clips)
+  if (clips.Walk_Loop) {
+    const w = tpls.find((t) => t.fam === 'women');
+    if (w) { clips.Walk_Push_W = clips.Walk_Loop.clone(); clips.Walk_Push_W.name = 'Walk_Push_W'; pushGrip(THREE, w.scene, clips.Walk_Push_W); }
+    clips.Walk_Push = clips.Walk_Loop.clone(); pushGrip(THREE, ourScene, clips.Walk_Push);
+  }
   const lib = {
     driveHand,
     uid: ++libUid, THREE, base, material, templates: tpls, clips,
@@ -381,6 +460,7 @@ export async function loadCharLib(THREE, base = 'assets/lite/characters/') {
     const t = tpls[tplIdx] || tpls[0];
     const formal = t && t.name === 'Suit';
     if (pose === 'drive' && t && t.fam === 'women' && clips.Driving_W) return 'Driving_W';
+    if (pose === 'pushbike' && t && t.fam === 'women' && clips.Walk_Push_W) return 'Walk_Push_W';
     const list = POSE_CLIP[pose] || POSE_CLIP.stand;
     for (const cn of list) if (clips[cn]) return cn;
     if (formal && clips.Walk_Formal_Loop) return 'Walk_Formal_Loop';
@@ -501,7 +581,7 @@ function buildMask(THREE) {
   return wrap;
 }
 
-const LOCO = { walk: 1, walkF: 1, jog: 1, run: 1 };
+const LOCO = { walk: 1, walkF: 1, jog: 1, run: 1, pushbike: 1 };
 function spawnChar(lib, tplIdx, opts) {
   opts = opts || {};
   const THREE = lib.THREE;
@@ -627,7 +707,7 @@ function spawnChar(lib, tplIdx, opts) {
 const _bakeCache = new Map();
 const BAKE_T = {
   stand: 0.3, walk: 0.42, walkF: 0.42, jog: 0.35, run: 0.3,
-  sit: 0.5, crouch: 0.5, drive: 0.5, push: 0.5,
+  sit: 0.5, crouch: 0.5, drive: 0.5, push: 0.5, pushbike: 0.42,
 };
 
 function hatGeometry(THREE, hat) {
