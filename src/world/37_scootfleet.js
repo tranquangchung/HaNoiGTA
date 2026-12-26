@@ -48,6 +48,72 @@ function mergeStatic(THREE, parent) {
   }
 }
 
+// Rider arms: see aimArmsAtBars below (frozen clip + two-bone IK onto grips).
+// UAL 'Driving_Loop' is a CAR clip: arms horizontal as if on a steering
+// wheel, which reads as "holding a tray" on a scooter (round-4 review).
+// The mixer re-writes bone quaternions every frame, so a build-time pose
+// edit is erased; instead freeze the clip at a fixed time (action.paused)
+// and solve the arms ONCE with analytic two-bone IK so each hand lands
+// exactly on its bar grip. A frozen pose needs no per-frame re-aim.
+function aimArmsAtBars(THREE, g, c) {
+  const bars = g.userData.bars;
+  if (!bars) return;
+  if (c.action) { c.update(0.3 * c.action.duration); c.action.paused = true; }
+  g.updateMatrixWorld(true);
+  const wpos = (o) => o.getWorldPosition(new THREE.Vector3());
+  // rotate a bone in its parent frame so its world aim maps from -> to
+  const rotWorld = (bone, from, to) => {
+    bone.updateWorldMatrix(true, false);
+    const Pw = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    const rd = new THREE.Quaternion().setFromUnitVectors(from, to);
+    bone.quaternion.premultiply(Pw.clone().invert().multiply(rd).multiply(Pw));
+    bone.updateWorldMatrix(true, false);
+  };
+  for (const s of ['L', 'R']) {
+    const ua = c.group.getObjectByName('UpperArm' + s);
+    const la = c.group.getObjectByName('LowerArm' + s);
+    const hd = c.group.getObjectByName('Hand' + s);
+    if (!ua || !la || !hd) continue;
+    const S = wpos(ua), E0 = wpos(la), H0 = wpos(hd);
+    const T = g.localToWorld(new THREE.Vector3(
+      s === 'L' ? -0.16 : 0.16, bars.y, bars.z + 0.02));
+    const L1 = S.distanceTo(E0), L2 = E0.distanceTo(H0);
+    const d = Math.min(Math.max(S.distanceTo(T), Math.abs(L1 - L2) + 1e-3),
+      L1 + L2 - 1e-3);
+    const dir = T.clone().sub(S).normalize();
+    // elbow pole: out to the side and slightly back so elbows read natural
+    const pole = g.localToWorld(new THREE.Vector3(
+      s === 'L' ? -0.8 : 0.8, -0.25, -0.75))
+      .sub(g.getWorldPosition(new THREE.Vector3())).normalize();
+    const perp = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));
+    if (perp.lengthSq() < 1e-6) perp.set(0, 0, 1).sub(dir.clone().multiplyScalar(dir.z));
+    perp.normalize();
+    const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
+    const h = Math.sqrt(Math.max(L1 * L1 - a * a, 0));
+    const E = S.clone().addScaledVector(dir, a).addScaledVector(perp, h);
+    rotWorld(ua, E0.clone().sub(S).normalize(), E.clone().sub(S).normalize());
+    rotWorld(la, wpos(hd).sub(wpos(la)).normalize(), T.clone().sub(wpos(la)).normalize());
+    c.group.userData.aimErr = +wpos(hd).distanceTo(T).toFixed(3);
+  }
+  c.group.updateMatrixWorld(true);
+}
+
+// one bike with a real rider in the saddle, hands on the bar (race rivals in the story)
+export function buildBiker(THREE, o) {
+  const lib = getLib();
+  if (!lib) return null;
+  const g = buildScooter(THREE, { color: o.color });
+  const c = lib.spawn(o.tpl || 0, { pose: 'drive', hat: 'helmet', hatColor: o.color, palette: lib.randomColors(Math.random, { shirt: o.shirt }) });
+  c.group.updateMatrixWorld(true);
+  const hips = c.group.getObjectByName('Hips'), seat = g.userData.seat;
+  c.group.position.set(0, seat.y - (hips ? hips.getWorldPosition(new THREE.Vector3()).y : 0.9) + 0.04, seat.z + 0.24);
+  c.group.rotation.x = 0.15;
+  c.group.traverse((q) => { if (q.isSkinnedMesh) q.frustumCulled = false; });
+  g.add(c.group);
+  aimArmsAtBars(THREE, g, c);
+  return g;
+}
+
 const SCOOT_COLORS = [0xc0392b, 0x1565c0, 0x2e7d32, 0xf9a825, 0x6a1b9a, 0x37474f];
 
 export function buildScootFleet(THREE, opts = {}) {
@@ -78,55 +144,6 @@ export function buildScootFleet(THREE, opts = {}) {
     return c;
   }
 
-  // Rider arms: see aimArmsAtBars below (frozen clip + two-bone IK onto grips).
-  // UAL 'Driving_Loop' is a CAR clip: arms horizontal as if on a steering
-  // wheel, which reads as "holding a tray" on a scooter (round-4 review).
-  // The mixer re-writes bone quaternions every frame, so a build-time pose
-  // edit is erased; instead freeze the clip at a fixed time (action.paused)
-  // and solve the arms ONCE with analytic two-bone IK so each hand lands
-  // exactly on its bar grip. A frozen pose needs no per-frame re-aim.
-  function aimArmsAtBars(THREE, g, c) {
-    const bars = g.userData.bars;
-    if (!bars) return;
-    if (c.action) { c.update(0.3 * c.action.duration); c.action.paused = true; }
-    g.updateMatrixWorld(true);
-    const wpos = (o) => o.getWorldPosition(new THREE.Vector3());
-    // rotate a bone in its parent frame so its world aim maps from -> to
-    const rotWorld = (bone, from, to) => {
-      bone.updateWorldMatrix(true, false);
-      const Pw = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-      const rd = new THREE.Quaternion().setFromUnitVectors(from, to);
-      bone.quaternion.premultiply(Pw.clone().invert().multiply(rd).multiply(Pw));
-      bone.updateWorldMatrix(true, false);
-    };
-    for (const s of ['L', 'R']) {
-      const ua = c.group.getObjectByName('UpperArm' + s);
-      const la = c.group.getObjectByName('LowerArm' + s);
-      const hd = c.group.getObjectByName('Hand' + s);
-      if (!ua || !la || !hd) continue;
-      const S = wpos(ua), E0 = wpos(la), H0 = wpos(hd);
-      const T = g.localToWorld(new THREE.Vector3(
-        s === 'L' ? -0.16 : 0.16, bars.y, bars.z + 0.02));
-      const L1 = S.distanceTo(E0), L2 = E0.distanceTo(H0);
-      const d = Math.min(Math.max(S.distanceTo(T), Math.abs(L1 - L2) + 1e-3),
-        L1 + L2 - 1e-3);
-      const dir = T.clone().sub(S).normalize();
-      // elbow pole: out to the side and slightly back so elbows read natural
-      const pole = g.localToWorld(new THREE.Vector3(
-        s === 'L' ? -0.8 : 0.8, -0.25, -0.75))
-        .sub(g.getWorldPosition(new THREE.Vector3())).normalize();
-      const perp = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));
-      if (perp.lengthSq() < 1e-6) perp.set(0, 0, 1).sub(dir.clone().multiplyScalar(dir.z));
-      perp.normalize();
-      const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
-      const h = Math.sqrt(Math.max(L1 * L1 - a * a, 0));
-      const E = S.clone().addScaledVector(dir, a).addScaledVector(perp, h);
-      rotWorld(ua, E0.clone().sub(S).normalize(), E.clone().sub(S).normalize());
-      rotWorld(la, wpos(hd).sub(wpos(la)).normalize(), T.clone().sub(wpos(la)).normalize());
-      c.group.userData.aimErr = +wpos(hd).distanceTo(T).toFixed(3);
-    }
-    c.group.updateMatrixWorld(true);
-  }
 
   function makeScooter(x, z, yaw, moving, tpl) {
     const g = buildScooter(THREE, { color: SCOOT_COLORS[(rng() * SCOOT_COLORS.length) | 0] });

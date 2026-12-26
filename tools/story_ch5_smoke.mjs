@@ -435,7 +435,7 @@ section('2. mission 22 — LOE 95%: thua kèo => ao M10 + vong Pho Co 4 cot moc'
     const bet0 = st.optsNow[1];
     closeTalk(W, 1); // chon keo so 2
     ok(st.asking === false && st.phase === 'match' && st.pick === bet0, 'pick => phase match, dung kèo da chon');
-    ticks(W, 40); // 4.0s >= matchT 3.5 => ro ket qua (0.5 < 0.95 => THUA)
+    ticks(W, 105); // 10.5s >= matchT 10 => ro ket qua (0.5 < 0.95 => THUA)
   });
   ok(W.result === null && st.phase === 'lap' && st.result === 'lose', 'random 0.5 < loseP 0.95 => THUA, phase lap');
   ok(W.money === -50000, 'thua => mat stake 50k (W.money = -50000)');
@@ -444,7 +444,7 @@ section('2. mission 22 — LOE 95%: thua kèo => ao M10 + vong Pho Co 4 cot moc'
   const oqc = W.city.pois.oqCenter;
   ok(st.cps.every((c) => Math.abs(Math.hypot(c.x - oqc.x, c.z - oqc.z) - 90) < 0.01), 'cot moc nam tren vong ban kinh ringR=90 quanh tam Pho Co (offset, khong hard-code)');
   ok(W.beacons.length === 1 && W.beacons[0].x === st.cps[0].x && W.beacons[0].z === st.cps[0].z, 'beacon do dan den cot moc 1');
-  ok(hasToast(W, 'Thua kèo') && hasToast(W, 'mặc áo đội kia'), 'toast thua keo + mặc áo');
+  ok(hasToast(W, 'THUA 0–3') && hasToast(W, 'áo số 10 của Bác Xa'), 'toast thua keo + mặc áo');
   // di het 4 cot moc
   withRandom(0.5, () => {
     for (let i = 0; i < 4 && !W.result; i++) {
@@ -455,8 +455,8 @@ section('2. mission 22 — LOE 95%: thua kèo => ao M10 + vong Pho Co 4 cot moc'
   });
   ok(st.cp === 4 && st.phase === 'done', 'het 4 cot moc => phase done');
   ok(W.props.length === 1 && W.props[0] === st.kid, 'Cậu bé Rung Động xuat hien qua K.addProp');
-  ok(W.talks.length === 1 && W.talks[0].lines.some((l) => l.sp === 'Cậu bé Rung Động' && l.vi === 'Siuuu...'), 'gag "Siuuu..." (giong buon) trong thoại');
-  ok(W.talks[0].lines.some((l) => l.vi === '(giọng buồn) Hôm nọ anh bảo GOAT là bà Tư cơ mà...'), 'nhan "(giọng buồn)"');
+  ok(W.talks.length === 1 && W.talks[0].lines.some((l) => l.sp === 'Cậu bé Rung Động' && l.vi === '(lí nhí) Siuuu...'), 'gag "Siuuu..." (giong buon) trong thoại');
+  ok(W.talks[0].lines.some((l) => l.vi.includes('fan ruột số 7 của Rê An')), 'noi ro thang be la fan Re An');
   closeTalk(W, null); // after() => K.succeed()
   ok(W.result === 'win' && W.succeedOpts === undefined, 'close talk => WIN, dung success/captions mac dinh cua def (phia thua)');
   W.cur.end(st, W.def, W.K);
@@ -471,7 +471,7 @@ section('2b. mission 22 — THANG 5%: win ngay, khong mặc áo, success riêng'
   withRandom(0.99, () => {
     ticks(W, 9);
     closeTalk(W, 0);
-    ticks(W, 40); // 0.99 >= 0.95 => THANG
+    ticks(W, 105); // 0.99 >= 0.95 => THANG
   });
   ok(W.result === 'win', 'random 0.99 => THẮNG 5% => succeed ngay');
   ok(W.money === 450000, 'thắng => dat mot an chin: +450k');
@@ -489,7 +489,7 @@ section('2c. mission 22 — LOE vong: het lapT 150s khong du cot moc => fail');
   withRandom(0.5, () => {
     ticks(W, 9);
     closeTalk(W, 0);
-    ticks(W, 40); // => lap
+    ticks(W, 105); // => lap
     ok(st.phase === 'lap', 'vao phase lap');
     driveTo(W, 5000, 5000); // lac xa Pho Co
     ticks(W, 1600); // 160s > 150s
@@ -526,8 +526,8 @@ section('2d. mission 22 — rang buoc: paused / key fallback / hud');
   ok(hudLap.prog.includes('1/4') && hudLap.prog.includes('cột mốc') && Math.abs(hudLap.bar - (1 - 30 / 150)) < 1e-9, 'hud lap: prog 1/4 + bar con gio');
   const hudLapEn = W.cur.hud(st, W.def, true);
   ok(hudLapEn.prog.includes('1/4') && hudLapEn.prog.includes('markers'), 'hud lap EN');
-  st.phase = 'match'; st.matchT = 1;
-  ok(W.cur.hud(st, W.def, false).prog.includes('thắng 5% / thua 95%'), 'hud match: ty le 5/95');
+  st.phase = 'match'; st.matchT = 1; st.lose = null;
+  ok(W.cur.hud(st, W.def, false).prog.includes('Bác Xa – Rê An'), 'hud match: ten hai doi');
   W.cur.end(st, W.def, W.K);
 }
 

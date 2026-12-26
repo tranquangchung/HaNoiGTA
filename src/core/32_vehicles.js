@@ -75,6 +75,7 @@ function normAABB(a) {
 // Optional `out` ({kind,x,z,speed}) is filled with the WORST hit so the caller
 // can classify wall (tall box, top >= 1.7 m) vs prop (pole/railing/kerb) and
 // wire consequences. Existing callers that omit `out` are unaffected.
+const SOFT_R = 0.38;   // half a bike's width: real contact with street clutter
 export function collideCircle(st, radius, out) {
   if (!_world || !_world.colliders || typeof _world.colliders.query !== 'function') return 0;
   const boxes = _world.colliders.query(st.x, st.z, radius + 0.8) || [];
@@ -95,6 +96,29 @@ export function collideCircle(st, radius, out) {
     let dx = st.x - cx, dz = st.z - cz;
     const d2 = dx * dx + dz * dz;
     if (d2 >= radius * radius) continue;
+    // Street clutter against a ridden bike. The bike's circle is as wide as the bike is
+    // long, so clutter used to stop it from almost a metre away: an invisible wall.
+    if (boxes[i].soft && radius > 0.5) {
+      if (d2 >= SOFT_R * SOFT_R) continue;            // not touching yet
+      if (b.y1 !== undefined && b.y1 - (b.y0 || 0) < 0.95) {   // stools, crates: ride through, a bit slower
+        if (st.vx * st.vx + st.vz * st.vz > 16) { st.vx *= 0.985; st.vz *= 0.985; }
+        continue;
+      }
+      if (!(st.squeeze > 0)) {                        // parked bikes: lean on them, no bounce
+        let d = Math.sqrt(d2), nx, nz, out2 = SOFT_R - d;
+        if (d < 1e-4) {
+          const pl = st.x - b.x0, pr = b.x1 - st.x, pb = st.z - b.z0, pf = b.z1 - st.z, m = Math.min(pl, pr, pb, pf);
+          nx = m === pl ? -1 : m === pr ? 1 : 0; nz = nx ? 0 : m === pb ? -1 : 1; out2 = SOFT_R + m;
+        } else { nx = dx / d; nz = dz / d; }
+        st.x += nx * out2; st.z += nz * out2;
+        const vn = st.vx * nx + st.vz * nz;
+        if (vn < 0) {
+          st.vx -= nx * vn; st.vz -= nz * vn;
+          if (-vn > hit) { hit = -vn; if (out) { out.kind = 'prop'; out.x = st.x; out.z = st.z; out.speed = hit; } }
+        }
+        continue;
+      }
+    }
     // stuck among parked bikes and crates: they give way until the bike is clear
     if (st.squeeze > 0 && boxes[i].soft) { st.inSoft = true; continue; }
     let d = Math.sqrt(d2), nx, nz;

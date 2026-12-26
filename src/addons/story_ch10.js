@@ -752,7 +752,7 @@ export const TYPES = {
       t.members = P.members.map((m) => {
         const p = spreadPoint(spot.x + m.dx, spot.z + m.dz, P.sep, taken, K);
         taken.push(p);
-        K.addProp(K.makeNpc(m.color, null), p.x, p.z);
+        K.addProp(K.makeNpc(m.color, null, m.name || m.sp), p.x, p.z);
         return {
           key: m.key, name: m.name, x: p.x, z: p.z,
           pitch: m.pitch, refuse: m.refuse, refuseEn: m.refuseEn,
@@ -1015,11 +1015,11 @@ export const TYPES = {
       const gy = groundAt(K, spot.x, spot.z);
       placeMine(t, K, cylM(K, 0x8a5a2b, 1.5, 0.85, spot.x, gy + 0.43, spot.z));
       const crew = [
-        { color: 0x4dd0e1, dx: 6, dz: 4 },   // Còi
-        { color: 0x7a4adf, dx: -6, dz: 3 },  // Tùng Bốc Đầu
-        { color: 0xe75480, dx: -2, dz: -6 }, // Lan
+        { color: 0x4dd0e1, dx: 6, dz: 4, who: 'Còi' },
+        { color: 0x7a4adf, dx: -6, dz: 3, who: 'Tùng' },
+        { color: 0xe75480, dx: -2, dz: -6, who: 'Lan' },
       ];
-      const at = crew.map((m) => K.addProp(K.makeNpc(m.color, null), spot.x + m.dx, spot.z + m.dz));
+      const at = crew.map((m) => K.addProp(K.makeNpc(m.color, null, m.who), spot.x + m.dx, spot.z + m.dz));
       t.coi = at[0];
       K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 14 }]);
       K.toast('Ăn mừng Tạ Hiện — đứng sát bàn, cột sáng chuyển XANH thì đứng im để cạn cốc. Nhúc nhích là tràn cốc, bỏ đi là uống lại từ đầu. Đủ 4 cốc là xong.',

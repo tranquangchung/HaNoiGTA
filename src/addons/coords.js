@@ -8,6 +8,8 @@ export function create(ctx) {
   el.style.cssText = 'position:fixed;right:12px;top:256px;z-index:20;display:none;pointer-events:none;text-align:right;' +
     'font:600 11px/1.35 system-ui,sans-serif;color:#dfe6ee;background:rgba(12,14,20,.62);padding:3px 7px;border-radius:6px;white-space:pre';
   document.body.appendChild(el);
+  // first letters of the bundle name (game.xxxxxxxx.js): tells which build a report comes from
+  const build = (/game\.([0-9a-f]{4})/.exec(Array.from(document.scripts, (q) => q.src).join(' ')) || [])[1] || '';
   let t = 0, prev = 0, bump = null, bumpT = 0, shown = '';
   const at = (x, z) => Math.round(x) + ', ' + Math.round(z);
   return {
@@ -24,7 +26,7 @@ export function create(ctx) {
       if ((t -= h) > 0) return;
       t = 0.2;
       const vi = !(ctx.hud && ctx.hud.lang === 'en');
-      const s = (vi ? 'Toạ độ ' : 'Position ') + at(ps.x, ps.z) + (bump ? (vi ? '\nVừa đâm ở ' : '\nBumped at ') + at(bump.x, bump.z) : '');
+      const s = (vi ? 'Toạ độ ' : 'Position ') + at(ps.x, ps.z) + (build ? ' · ' + build : '') + (bump ? (vi ? '\nVừa đâm ở ' : '\nBumped at ') + at(bump.x, bump.z) : '');
       if (s !== shown) { shown = s; el.textContent = s; }
     },
   };

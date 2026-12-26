@@ -209,7 +209,7 @@ function retargetSwing(THREE, ualScene, ourScene, srcClip, revMap) {
 function roleFor(meshName, matName) {
   const m = (meshName || '').toLowerCase();
   const skinPrim = /skin/i.test(matName || '');
-  if (m.includes('head')) return skinPrim ? 'skin' : 'keep';   // hair/eyes keep
+  if (m.includes('head')) return skinPrim ? 'skin' : /^hair/i.test(matName || '') ? 'hair' : 'keep';   // eyes keep
   if (m.includes('body')) return skinPrim ? 'skin' : 'shirt';
   if (m.includes('leg') || m.includes('pant')) return skinPrim ? 'skin' : 'pants';
   if (m.includes('feet') || m.includes('foot')) return skinPrim ? 'skin' : 'shoes';
@@ -221,6 +221,7 @@ function colorOf(role, palette) {
   if (role === 'shirt') return palette.shirt;
   if (role === 'pants') return palette.pants;
   if (role === 'shoes') return palette.shoes;
+  if (role === 'hair' && palette.hair !== undefined) return palette.hair;      // only the story cast names one
   return null;                                        // keep baked original
 }
 
@@ -594,6 +595,16 @@ function spawnChar(lib, tplIdx, opts) {
   char.setLod = function (lod) {
     if (!tpl.merged || lod === char.lod) return;
     char.lod = lod; sm.geometry = paintedGeo(lod);
+  };
+  // change clothes on the spot: repaints this character's own colour buffers
+  char.dress = function (over) {
+    Object.assign(palette, over);
+    if (!tpl.merged) return;
+    for (let l = 0; l < 2; l++) {
+      if (!lodGeo[l] || !lodGeo[l].attributes.color) continue;
+      const parts = (l ? tpl.low : tpl).parts;
+      for (const q of parts) { const hx = colorOf(q.role, palette); if (hx !== null) paintRange(lodGeo[l].attributes.color, hx, q.start, q.count); }
+    }
   };
   char.cast = true;
   const casters = [];

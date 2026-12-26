@@ -49,7 +49,9 @@ function sphM(K, color, dia, x, y, z) {
   m.position.set(x || 0, y || 0, z || 0);
   return m;
 }
-function person(K, shirt, s) {
+function person(K, shirt, s, who) {
+  const real = K.realPerson && K.realPerson(shirt, who);
+  if (real) { real.scale.setScalar(s); return real; }
   const g = new K.THREE.Group();
   g.add(blk(K, shirt, 0.46 * s, 0.62 * s, 0.28 * s, 0, 0.98 * s, 0));
   g.add(sphM(K, K.KIT.skin, 0.34 * s, 0, 1.46 * s, 0));
@@ -82,6 +84,7 @@ function shuffleArr(arr, rnd) {
   return a;
 }
 const dong = (n) => Math.round(n / 1000) + 'k';
+const BACXA = 0x8e1f3c;       // the Bác Xa shirt
 const RIVAL_RED = 0xd53a3a; // áo M10 — phe đối thủ
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
 // nv25 — mỗi kiểu về nhà một bộ caption riêng (KICH_BAN #25, theo lựa chọn):
@@ -238,7 +241,7 @@ function endDzo(st, def, K) { clearMine(st); }
 // ==================================================================
 function initBet(st, def, spot, K) {
   st.mine = []; st.phase = 'ask'; st.asking = false; st.waitT = 0;
-  st.pick = null; st.optsNow = null; st.matchT = 0; st.result = null;
+  st.pick = null; st.optsNow = null; st.matchT = 0; st.result = null; st.lose = null; st.said = 0;
   st.lapT = 0; st.cp = 0; st.cps = []; st.shirt = null; st.kid = null;
   // hội fan: 3 thường dân + 1 fan phe đối thủ (áo đỏ M10) đứng quanh góc phố
   const cols = [K.KIT.shirt[1], K.KIT.shirt[5], RIVAL_RED];
@@ -258,13 +261,13 @@ function betPicked(st, def, K, c) {
   st.pick = c;
   st.phase = 'match';
   st.matchT = 0;
-  K.toast('Đánh kèo: ' + ((c && c.vi) || '?') + '. Ngồi xem đã...', 'Bet placed — watching...', '#ffd166');
+  K.toast('Đặt tiền xong, bóng lăn rồi!', 'Bet placed — watching...', '#ffd166');
 }
 function askBet(st, def, K) {
   st.asking = true;
   st.optsNow = shuffleArr(def.params.bets, Math.random);
   K.talk([
-    { sp: 'Hội fan', vi: 'Chọn một kèo đi Minh! Hội này chơi mười năm rồi, chưa thắng lần nào nên sắp thắng rồi đấy!' },
+    { sp: 'Hội fan', vi: 'Hội mình là fan Rê An, nên kèo nào cũng là Rê An thắng! Đặt ' + dong(def.params.stake) + ', trúng ăn gấp ' + def.params.odds + '. Mày đoán Rê An thắng kiểu gì?' },
   ], { choices: st.optsNow, onPick: (c) => betPicked(st, def, K, c) });
 }
 function tickBet(h, st, def, K) {
@@ -278,28 +281,38 @@ function tickBet(h, st, def, K) {
   }
   if (st.phase === 'match') {
     st.matchT += h;
+    if (st.lose === null) st.lose = Math.random() < P.loseP;
+    const says = st.lose
+      ? ['Phút 34: Bác Xa 1–0! Cả hội bảo: "Mới một quả thôi mà."', 'Phút 67: Bác Xa 2–0! Có người đã đi lấy sẵn cái áo.']
+      : (st.pick && st.pick.on) || [];
+    if (st.said < says.length && st.matchT > P.matchT * (st.said ? 0.66 : 0.3)) {
+      K.toast(says[st.said], 'The match goes on...', '#ffd166'); st.said++;
+    }
     if (st.matchT < P.matchT) return;
-    if (Math.random() < P.loseP) {
+    if (st.lose) {
       // THUA 95%: mất tiền, mặc áo phe kia, đi một vòng Phố Cổ
       st.phase = 'lap'; st.result = 'lose'; st.lapT = 0; st.cp = 0;
       K.addMoney(-P.stake);
-      st.shirt = blk(K, RIVAL_RED, 0.52, 0.7, 0.34, 0, 1.02, 0);
-      K.ctx.player.group.add(st.shirt);
-      st.mine.push(st.shirt);
+      st.undress = K.dressPlayer ? K.dressPlayer(BACXA, 10) : null;
+      if (!st.undress) {                              // no character models: a plain block stands in for the shirt
+        st.shirt = blk(K, RIVAL_RED, 0.52, 0.7, 0.34, 0, 1.02, 0);
+        K.ctx.player.group.add(st.shirt);
+        st.mine.push(st.shirt);
+      }
       const oqc = (K.ctx.city && K.ctx.city.pois && K.ctx.city.pois.oqCenter) || { x: K.px(), z: K.pz() };
       st.cps = [];
       for (let i = 0; i < P.cps; i++) {
         const a = (i / P.cps) * Math.PI * 2 + 0.6;
         st.cps.push(K.snapPoint(oqc.x + Math.cos(a) * P.ringR, oqc.z + Math.sin(a) * P.ringR));
       }
-      K.toast('Thua kèo — mất ' + dong(P.stake) + 'đ. Giờ thì mặc áo đội kia, đi một vòng Phố Cổ cho cả phố xem.', 'You lost — rival shirt on, one lap of the Old Quarter.', '#ff4d6d');
+      K.toast('Rê An THUA 0–3! Mất ' + dong(P.stake) + ', phải mặc áo số 10 của Bác Xa.', 'You lost — rival shirt on, one lap of the Old Quarter.', '#ff4d6d');
       K.setBeacon([{ x: st.cps[0].x, z: st.cps[0].z, color: K.KIT.uiRed, h: 16 }]);
       return;
     }
     // THẮNG 5%: ăn tiền, thắng luôn, không mặc áo
     st.phase = 'done'; st.result = 'win';
     K.addMoney(P.stake * P.odds);
-    K.toast('Thắng kèo 5% — đặt một ăn chín, về ví ' + dong(P.stake * P.odds) + 'đ!', 'Beat the 5% odds!', '#8aff6a');
+    K.toast('Hết giờ: ' + ((st.pick && st.pick.fin) || 'Rê An thắng') + '! Thắng kèo 5%, đặt một ăn chín, về ví ' + dong(P.stake * P.odds) + '!', 'Beat the 5% odds!', '#8aff6a');
     K.succeed(null, {
       success: [
         { sp: '', vi: 'Minh thắng kèo 5% — ví dày lên. Lần đầu tiên trong mười năm hội này thắng.' },
@@ -324,14 +337,15 @@ function tickBet(h, st, def, K) {
       if (st.cp >= st.cps.length) {
         st.phase = 'done';
         K.setBeacon([]);
-        // Cậu bé Rung Động đứng nhìn chiếc áo M10 — "Siuuu..." (Giọng buồn thiu.)
-        st.kid = K.makeNpc(K.KIT.shirt[4]);
+        // the kid backs number 7 of Rê An; Minh turns up in the other team's number 10
+        st.kid = K.makeNpc(K.KIT.shirt[4], false, 'Đế vương');
         K.addProp(st.kid, cp.x + 3, cp.z + 2);
         st.mine.push(st.kid);
         K.talk([
-          { sp: '', vi: 'Minh mặc áo M10 đi qua chỗ Cậu bé Rung Động. Thằng bé đứng im, nhìn theo...' },
-          { sp: 'Cậu bé Rung Động', vi: 'Siuuu...' },
-          { sp: 'Cậu bé Rung Động', vi: '(giọng buồn) Hôm nọ anh bảo GOAT là bà Tư cơ mà...' },
+          { sp: '', vi: 'Cậu bé Rung Động là fan ruột số 7 của Rê An. Nó thấy Minh đi tới, mặc áo số 10 của Bác Xa.' },
+          { sp: 'Cậu bé Rung Động', vi: 'Anh Minh?! Rê An vừa thua xong mà anh đã đổi đội rồi à?' },
+          { sp: 'Minh', vi: 'Không! Anh thua cược nên bị bắt mặc. Trong lòng anh vẫn là số 7!' },
+          { sp: 'Cậu bé Rung Động', vi: '(lí nhí) Siuuu...' },
         ], { after: () => { K.succeed(); } });
         return;
       }
@@ -347,13 +361,13 @@ function hudBet(st, def, en) {
     return {
       prog: en
         ? 'Rival shirt: pass ' + st.cp + '/' + st.cps.length + ' Old Quarter markers (' + left + 's left)'
-        : 'Mặc áo đội kia: qua ' + st.cp + '/' + st.cps.length + ' cột mốc Phố Cổ (còn ' + left + 's)',
+        : 'Mặc áo Bác Xa: qua ' + st.cp + '/' + st.cps.length + ' cột mốc Phố Cổ (còn ' + left + 's)',
       bar: Math.max(0, 1 - st.lapT / P.lapT),
     };
   }
   if (st.phase === 'match') {
     return {
-      prog: en ? 'Watching the match... win 5% / lose 95%' : 'Đang coi kèo — thắng 5% / thua 95%...',
+      prog: en ? 'Watching the match... win 5% / lose 95%' : 'Bác Xa – Rê An · kèo của Minh: ' + ((st.pick && st.pick.vi) || '?'),
       bar: Math.max(0, 1 - st.matchT / P.matchT),
     };
   }
@@ -373,6 +387,7 @@ function keyBet(e, st, def, K) {
 }
 function endBet(st, def, K) {
   clearMine(st); // áo M10 cũng nằm trong st.mine => gỡ khỏi người Minh
+  if (st.undress) { st.undress(); st.undress = null; }
   st.shirt = null; st.kid = null; st.cps = [];
 }
 
@@ -452,7 +467,7 @@ function tickDe(h, st, def, K) {
   if (st.phase === 'debt') {
     if (st.waitT < P.debtT) return;
     st.phase = 'done';
-    st.ba = K.makeNpc(K.KIT.shirt[3]);
+    st.ba = K.makeNpc(K.KIT.shirt[3], false, 'Bà Tư');
     K.addProp(st.ba, st.spot.x - 2, st.spot.z + 2);
     st.mine.push(st.ba);
     K.talk([
@@ -462,7 +477,7 @@ function tickDe(h, st, def, K) {
       { sp: 'Minh', vi: 'Con mất ' + dong(P.bet) + ' rồi bà ạ. Con tính gỡ lại một ván nữa thôi.' },
       { sp: 'Bà Tư', vi: 'Gỡ cái gì mà gỡ, về! Lần sau còn đánh nữa là bà giữ hộ cái ví, mỗi ngày phát cho tiền cốc trà.' },
     ], { after: () => {
-      K.toast('Mất ' + dong(P.bet) + 'đ tiền đề. Ví nhẹ đi, đầu thì nặng hẳn.', 'Bet lost. Wallet lighter, soul heavier.', '#ffd166');
+      K.toast('Mất ' + dong(P.bet) + ' tiền đề. Ví nhẹ đi, đầu thì nặng hẳn.', 'Bet lost. Wallet lighter, soul heavier.', '#ffd166');
       K.succeed();
     } });
     return;
@@ -528,7 +543,7 @@ function initLao(st, def, spot, K) {
   st.table = set;
   // ông cụ quán nước ngồi cạnh — người hô nhịp và ép rít bù khi trôi nhịp
   const ox = p0.x + 1.3, oz = p0.z + 0.9;
-  st.op = person(K, K.KIT.shirt[2], 1);
+  st.op = person(K, K.KIT.shirt[2], 1, 'Ông cụ');
   st.op.position.set(ox, groundAt(K, ox, oz), oz);
   K.ctx.scene.add(st.op);
   st.mine.push(st.op);
@@ -633,7 +648,7 @@ function homePicked(st, def, K, c) {
   if (st.route === 'om') {
     // anh tài xe ôm + xe đỗ ngay đầu ngõ, chờ Minh ra tới
     const dp = K.dryPoint(s.x + 4, s.z + 3);
-    st.driver = K.makeNpc(K.KIT.shirt[5]);
+    st.driver = K.makeNpc(K.KIT.shirt[5], false, 'Anh shipper');
     K.addProp(st.driver, dp.x, dp.z);
     st.ride = K.makeParkedScooter(K.KIT.scooter[3]);
     K.addProp(st.ride, dp.x + 1.4, dp.z + 0.9);
@@ -710,7 +725,7 @@ function tickHome(h, st, def, K) {
         { sp: 'Anh xe ôm', vi: 'Tới rồi. Cho anh xin ' + dong(P.omFee) + '. Nãy em ngủ gật, chảy dãi ra hết áo anh đấy.' },
       ], { after: () => {
         K.addMoney(-P.omFee);
-        K.toast('Trả tiền xe ôm: ' + dong(P.omFee) + 'đ. Về đến nhà rồi.', 'Xe om fare paid — home safe.', '#8aff6a');
+        K.toast('Trả tiền xe ôm: ' + dong(P.omFee) + '. Về đến nhà rồi.', 'Xe om fare paid — home safe.', '#8aff6a');
         K.succeed(null, {
           success: [
             { sp: '', vi: 'Minh về tới nhà bằng xe ôm. Mất ' + dong(P.omFee) + ', nhưng người vẫn còn nguyên.' },
@@ -798,7 +813,7 @@ function tickHome(h, st, def, K) {
         { sp: '', vi: 'Minh thổi. Cái máy kêu tít tít như còi báo cháy. Anh công an im lặng ba giây:' },
         { sp: 'Anh CSGT', vi: 'Mời em lên phường uống chén trà cho tỉnh nhé.' },
       ], { after: () => {
-        K.toast('Bị phạt nồng độ cồn: mất ' + dong(fine) + 'đ, anh Phong ghi sổ. Phạt xong vẫn phải tự về nhà.', 'Caught at the breathalyser: fine ' + dong(P.fine) + ' and a line in anh Phong\'s ledger — still heading home.', '#ff4d6d');
+        K.toast('Bị phạt nồng độ cồn: mất ' + dong(fine) + ', anh Phong ghi sổ. Phạt xong vẫn phải tự về nhà.', 'Caught at the breathalyser: fine ' + dong(P.fine) + ' and a line in anh Phong\'s ledger — still heading home.', '#ff4d6d');
       } });
     }
     // về tới cửa nhà thì xong — trót lọt hay bị bắt cũng phải về tới nhà
@@ -807,7 +822,7 @@ function tickHome(h, st, def, K) {
       K.setBeacon([]);
       K.succeed(null, {
         success: st.caught ? [
-          { sp: '', vi: 'Nộp phạt xong, xe còn, người còn, chỉ có ví là nhẹ đi ' + dong(P.fine) + 'đ.' },
+          { sp: '', vi: 'Nộp phạt xong, xe còn, người còn, chỉ có ví là nhẹ đi ' + dong(P.fine) + '.' },
           { sp: '', vi: '(Anh Phong ghi sổ: "Uống bia rồi mà vẫn tự lái." — và mời một chén trà phường.)' },
         ] : [
           { sp: '', vi: 'Về tới nhà, không gặp chốt nào. Nhưng tim thì đập thình thịch từ nãy tới giờ.' },
@@ -941,25 +956,26 @@ export const CHAPTER = {
         objEn: 'Find the fans — Old Quarter corner (Q to talk)',
       },
       intro: [
-        { sp: 'Hội fan', vi: 'Minh! Tối nay kèo thơm lắm, đặt một ăn chín! Vào với anh em cho vui!' },
-        { sp: 'Minh', vi: 'Đặt một ăn chín mà cửa thắng có 5% thôi, thơm chỗ nào?' },
-        { sp: 'Hội fan', vi: '5% là vẫn có! Thua thì mặc áo đội kia đi một vòng phố, vui mà!' },
+        { sp: 'Hội fan', vi: 'Minh! Tối nay Rê An nhà mình đá với Bác Xa. Đặt Rê An thắng, một ăn chín! Vào với anh em!' },
+        { sp: 'Minh', vi: 'Một ăn chín, tức là cả phố nghĩ Rê An thua chắc rồi còn gì?' },
+        { sp: 'Hội fan', vi: 'Vẫn còn 5% cơ mà! Luật của hội: Rê An thua thì phải mặc áo Bác Xa đi một vòng phố.' },
       ],
       objective: {
-        vi: 'Chọn kèo với hội fan ở góc Phố Cổ — cửa thắng chỉ 5%. Thua là mất tiền, phải mặc áo đội kia đi qua đủ 4 cột mốc đỏ trước khi hết giờ.',
+        vi: 'Hội fan Rê An đặt đội mình thắng Bác Xa, cửa thắng chỉ 5%. Rê An thua là mất tiền, phải mặc áo Bác Xa đi qua đủ 4 cột mốc đỏ trước khi hết giờ.',
         en: 'Pick a bet with the fans at the Old Quarter corner — only a 5% chance to win. Lose and you pay up, wear the rival shirt and hit all 4 red markers before time runs out.',
       },
       params: {
-        stake: 50000, odds: 9, loseP: 0.95, askDelay: 0.8, matchT: 3.5,
+        stake: 50000, odds: 9, loseP: 0.95, askDelay: 0.8, matchT: 10,
         lapT: 150, ringR: 90, cpR: 15, cps: 4,
+        // every bet is on Rê An, the side this whole table supports: that is why it keeps losing
         bets: [
-          { vi: 'Kèo 1: đội cửa trên thắng 2-0' },
-          { vi: 'Kèo 2: đội khách thắng bất ngờ' },
-          { vi: 'Kèo 3: cả trận có hơn 9 quả phạt góc' },
+          { vi: 'Rê An thắng đậm 5–0', fin: 'Rê An 5–0 Bác Xa', on: ['Phút 20: Rê An 2–0! Cả hội đứng hết lên ghế!', 'Phút 70: Rê An 4–0! Có người bật khóc!'] },
+          { vi: 'Rê An bị dẫn 2–0 rồi thắng ngược 3–2', fin: 'Rê An 3–2 Bác Xa', on: ['Phút 30: Bác Xa dẫn 2–0. Đúng một nửa kèo rồi!', 'Phút 80: gỡ hòa 2–2! Cái bàn nhựa gãy một chân!'] },
+          { vi: 'Thủ môn Rê An ghi bàn phút 90+9', fin: 'Rê An 1–0 Bác Xa', on: ['Phút 60: vẫn 0–0. Thủ môn đứng khởi động.', 'Phút 90+8: phạt góc, thủ môn chạy lên!'] },
         ],
       },
       success: [
-        { sp: '', vi: 'Minh đi xong một vòng Phố Cổ trong chiếc áo M10. Cậu bé Rung Động vẫn đứng nhìn theo...' },
+        { sp: '', vi: 'Minh đi xong một vòng Phố Cổ trong chiếc áo của đội vừa thắng đội mình.' },
         { sp: 'Hội fan', vi: 'Chơi đẹp đấy! Mai mặc tiếp nhé, có nhiều kèo lắm!' },
       ],
       fail: [

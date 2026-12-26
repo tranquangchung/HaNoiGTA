@@ -57,6 +57,8 @@ function cameraRig(K) {
   return g;
 }
 function baldNpc(K) {
+  const real = K.realPerson && K.realPerson(0x3ad5a0, 'Quang Xích');
+  if (real) return real;
   const T = K.THREE;
   const g = new T.Group();
   const skin = new T.MeshLambertMaterial({ color: (K.KIT && K.KIT.skin) || 0xe8b48c });
@@ -455,7 +457,9 @@ function dogProp(K) {
   boxIn(g, T, dark, 0.07, 0.18, 0.07, 0.09, 0.09, -0.16);
   return g;
 }
-function villagerProp(K, shirt) {
+function villagerProp(K, shirt, who) {
+  const real = K.realPerson && K.realPerson(shirt, who || 'Dân làng');
+  if (real) return real;
   const T = K.THREE;
   const skin = new T.MeshLambertMaterial({ color: 0xd99a5b });
   const dark = new T.MeshLambertMaterial({ color: 0x202326 });
@@ -475,6 +479,8 @@ function villagerProp(K, shirt) {
 function ownerProp(K) {
   // chú Chiến (chủ chó): người làng + nón lá (hình trụ thuôn)
   const T = K.THREE;
+  const real = K.realPerson && K.realPerson(0x6d4520, 'Chú Chiến');
+  if (real) return real;
   const g = villagerProp(K, 0x6d4520);
   const hat = new T.Mesh(new T.CylinderGeometry(0.02, 0.3, 0.14, 10), new T.MeshLambertMaterial({ color: 0xc49a6c }));
   hat.position.set(0, 1.63, 0); g.add(hat);
