@@ -12,6 +12,7 @@ export const ADDONS = [
   'metro',
   'help',
   'tips',          // onboarding — 60s đầu, mỗi lần một gợi ý, bấm đúng phím là tắt
+  'voice',       // spoken dialogue (before settings: it sets the volume)
   'settings',
   'feed',
   'feedui',      // Phây board: open (C), resize, like, comment

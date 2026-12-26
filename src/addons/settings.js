@@ -5,7 +5,7 @@
 // Saved in hanoi36_settings and applied at boot. Graphics quality is owned by
 // the perf addon (its own key hanoi36_gfx); language by the HUD.
 const SAVE_KEY = 'hanoi36_settings';
-const DEF = { sens: 1, invertY: false, fov: 62, vol: { master: 1, music: 1, sfx: 1 } };
+const DEF = { sens: 1, invertY: false, fov: 62, vol: { master: 1, music: 1, sfx: 1, voice: 1 } };
 const QUAL = [['auto', 'Tự động (mát máy)', 'Auto (cool)'], ['low', 'Thấp', 'Low'], ['med', 'Trung bình', 'Medium'], ['high', 'Cao (nóng máy)', 'High (runs hot)']];
 const FPS = [[60, '60 hình/giây', '60 fps'], [30, '30 hình/giây (tiết kiệm pin)', '30 fps (saves battery)'], [0, 'Theo màn hình', 'Match screen']];
 
@@ -17,7 +17,7 @@ function load() {
     if (Number.isFinite(s.sens)) o.sens = Math.min(3, Math.max(0.2, s.sens));
     o.invertY = !!s.invertY;
     if (Number.isFinite(s.fov)) o.fov = Math.min(90, Math.max(50, s.fov));
-    for (const k of ['master', 'music', 'sfx'])
+    for (const k of ['master', 'music', 'sfx', 'voice'])
       if (s.vol && Number.isFinite(s.vol[k])) o.vol[k] = Math.min(1, Math.max(0, s.vol[k]));
   }
   return o;
@@ -42,6 +42,7 @@ export function create(ctx) {
     if (au && typeof au.setVolume === 'function') {
       au.setVolume('master', S.vol.master); au.setVolume('music', S.vol.music); au.setVolume('sfx', S.vol.sfx);
     }
+    if (ctx.voice) ctx.voice.setVolume(S.vol.master * S.vol.voice);
     const radio = find('radio');                      // radio addon (other branch), if present
     if (radio && typeof radio.setVolume === 'function') radio.setVolume(S.vol.music);
     const amb = find('ambience');                     // city soundscape follows the effects slider
@@ -103,6 +104,7 @@ export function create(ctx) {
     slider(panel, T('Âm lượng chung', 'Master volume'), 0, 1, 0.05, S.vol.master, pct, (x) => { S.vol.master = x; applyVolume(); }).id = 'st-master';
     slider(panel, T('Nhạc / radio', 'Music / radio'), 0, 1, 0.05, S.vol.music, pct, (x) => { S.vol.music = x; applyVolume(); }).id = 'st-music';
     slider(panel, T('Hiệu ứng', 'Sound effects'), 0, 1, 0.05, S.vol.sfx, pct, (x) => { S.vol.sfx = x; applyVolume(); }).id = 'st-sfx';
+    slider(panel, T('Tiếng nói nhân vật', 'Character voices'), 0, 1, 0.05, S.vol.voice, pct, (x) => { S.vol.voice = x; applyVolume(); }).id = 'st-voice';
     const perf = find('perf');
     if (perf && typeof perf.setQuality === 'function') {
       el('h3', null, panel, T('Đồ họa', 'Graphics'));

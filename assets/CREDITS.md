@@ -47,3 +47,8 @@ the `J-Ponzo/gltf-universal-animation-library` mirror (README: CC0 1.0, Quaterni
 - No water texture exists on Poly Haven in the allowed formats; river/lake water keeps the
   procedural animated-normal water shader (20_city.js).
 - Total assets size ~35 MB (budget 120 MB, round 4).
+
+## Character voices (assets/voice)
+- Synthetic voices, no real person imitated. Generated with OmniVoice (k2-fsa), whose
+  pre-trained model is CC-BY-NC: **non-commercial use only**. Replace or relicense these
+  files before any paid release.

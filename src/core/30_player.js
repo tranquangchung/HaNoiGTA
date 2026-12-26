@@ -863,8 +863,15 @@ export function createPlayer(THREE, city, opts) {
     const by = (dr && dr.nearScooter && dr.nearScooter(state.x, state.z, 2.2)) ||
       (ctx && ctx.crowd && ctx.crowd.nearScooter && ctx.crowd.nearScooter(state.x, state.z, 2.2));
     if (!by) {
-      const t = ctx && ctx.traffic && ctx.traffic.scooters;
-      if (t && t.some((v) => (v.x - state.x) ** 2 + (v.z - state.z) ** 2 < 5)) say('Xe này có người đang ngồi mà!', 'Somebody is sitting on this one!');
+      // VIEC code59 #3: E beside ANY occupied ride (scooter/car/bus/cyclo) must
+      // say why it cannot be taken — was scooters-only, and only within ~2.2 m
+      const tr = ctx && ctx.traffic;
+      if (tr) for (const t of [tr.scooters, tr.cars, tr.buses, tr.cyclos]) {
+        if (t && t.some((v) => (v.x - state.x) ** 2 + (v.z - state.z) ** 2 < 6.25)) {
+          say('Xe này có người đang ngồi mà!', 'Somebody is sitting on this one!');
+          return;
+        }
+      }
       return;
     }
     if (!bFuel) bFuel = ((ctx && ctx.addons) || []).find((a) => a && a.id === 'fuel' && a.fuelOf) || null;
