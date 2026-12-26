@@ -844,15 +844,42 @@ export function buildCity(THREE, opts = {}) {
       if (run.length > 3) walkG.push(T.ribbonUV(run, 9, 0.03, 4));
     }
     // river bank paths both sides
+    // #7: bank life — three spots get steps down to the water + boats + benches
+    const STEPS = [[-120, -1], [-260, -1], [180, 1]];
     for (const side of [-1, 1]) {
       const bp = [];
       for (let z = -1200; z <= 1200; z += 40) bp.push([riverX(z) + side * (RIVER_HW + 16), z]);
       flatDS.push(T.ribbon(bp, 9, 0.035, KIT.dirt));
-      // bank wall (continuous; Long Bien deck passes above it)
+      // bank wall (continuous; Long Bien deck passes above it). At each stair
+      // the 50 m segment is drawn as two stubs around a 4 m opening.
+      const xw = (zz) => riverX(zz) + side * (RIVER_HW + 2);
       for (let z = -1200; z < 1200; z += 50) {
-        const x0 = riverX(z) + side * (RIVER_HW + 2), x1 = riverX(z + 50) + side * (RIVER_HW + 2);
-        flatDS.push(quadWall(x0, z, x1, z + 50, 0.5, -0.7, KIT.concrete));
+        const st = STEPS.find(([sz, ss]) => ss === side && sz > z + 4 && sz < z + 46);
+        if (!st) flatDS.push(quadWall(xw(z), z, xw(z + 50), z + 50, 0.5, -0.7, KIT.concrete));
+        else {
+          flatDS.push(quadWall(xw(z), z, xw(st[0] - 2), st[0] - 2, 0.5, -0.7, KIT.concrete));
+          flatDS.push(quadWall(xw(st[0] + 2), st[0] + 2, xw(z + 50), z + 50, 0.5, -0.7, KIT.concrete));
+        }
         // its colliders: the 4 m pieces along the bank, see "Red River banks" below
+      }
+    }
+    // #7: steps down (lối xuống), moored sampans, benches on the path. All boxes
+    // merge into flatDS = one draw call, same as the rest of the static city.
+    for (const [sz, s] of STEPS) {
+      const wx = riverX(sz) + s * (RIVER_HW + 2);              // bank wall line
+      // water lies toward -s from the wall; treads run from the path through
+      // the wall opening down past the waterline (water y=-0.4)
+      // water plane sits at y=0 here, so the first two treads stay above it
+      for (let k = 0; k < 5; k++)
+        flatDS.push(T.box(1.4, 0.35, 3.2, wx - s * (4.0 + k * 1.6), 0.025 - k * 0.25, sz, 0x6a655a));
+      const bx = wx - s * 9, bz = sz + 8;                      // sampan floating on y=-0.4 water
+      flatDS.push(T.box(2.2, 0.6, 6.5, bx, -0.22, bz, 0x7a5636));
+      flatDS.push(T.box(1.9, 0.12, 6.0, bx, 0.10, bz, 0x9a7b52));
+      flatDS.push(T.box(1.6, 0.9, 2.2, bx, 0.62, bz - 1.2, 0x6b4a2f));
+      for (const dz of [-16, 16]) {                            // benches on the bank path, backs to land
+        const px = wx + s * 13;
+        flatDS.push(T.box(0.55, 0.12, 1.9, px, 0.45, sz + dz, 0x8a6a42));
+        flatDS.push(T.box(0.1, 0.5, 1.9, px + 0.25 * s, 0.75, sz + dz, 0x8a6a42));
       }
     }
     // islets: stone base + grass top
@@ -1792,6 +1819,16 @@ export function buildCity(THREE, opts = {}) {
       flatDS.push(T.ribbon(rp, 0.09, rys.map((y) => y + 1.05), KIT.steelRust));   // top rail
       flatDS.push(T.ribbon(rp, 0.06, rys.map((y) => y + 0.62), KIT.steelRust));   // mid rail
     }
+    // #6: the deck is a flat ribbon, so on the land approaches nothing stood
+    // under it — the raised girder + rust rails read as a floating brown box
+    // from ground level. Concrete embankment skirt under both ramp spans.
+    const skirt = (x) => {
+      const h = deckY(x + 5) - 0.25;
+      if (h < 0.4) return;
+      for (const s of [-8.4, 8.4]) flatDS.push(T.box(10.4, h, 0.6, x + 5, h / 2, bz + s, 0x8f8b80));
+    };
+    for (let x = 900; x < 1000; x += 10) skirt(x);
+    for (let x = 1300; x < 1420; x += 10) skirt(x);
     for (let x = 900.6; x <= 1419.4; x += 1.2) {                                 // railing posts every 1.2m
       const yy = deckY(x) + 0.14;
       for (const sz of [-8.29, 8.29]) {
@@ -3188,9 +3225,11 @@ export function buildCity(THREE, opts = {}) {
   waterCol(-235.94, -432.03, -231.73, -429.1, 1.5);
   // Red River banks extended to z ±1240 (seals the ±1200..1220 end gaps of the
   // existing bank-wall colliders). Same line ±(RIVER_HW+2); overlaps harmless.
+  const STEPZ = [[-120, -1], [-260, -1], [180, 1]];   // keep in sync with the #7 bank steps
   for (const side of [-1, 1]) {
     // 4 m pieces: a 40-50 m box on a slanted bank stood up to 12 m inland, unseen
     for (let z = -1240; z < 1240; z += 4) {
+      if (STEPZ.some(([sz, ss]) => ss === side && Math.abs(z + 2 - sz) < 5)) continue;  // stair gap
       const x0 = riverX(z) + side * (RIVER_HW + 2), x1 = riverX(z + 4) + side * (RIVER_HW + 2);
       waterCol(Math.min(x0, x1) - 1, z - 0.5, Math.max(x0, x1) + 1, z + 4.5, 1.2);
     }

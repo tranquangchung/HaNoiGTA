@@ -30,6 +30,7 @@ const lowfx = qs.has('lowfx')
   || (navigator.deviceMemory !== undefined && navigator.deviceMemory < 4);
 
 const state = { started: false, paused: false, lang: 'vi', t: 0, dayT: 0.32, muted: false };
+let mapPaused = false;   // VIEC code50 #2: true while the big map itself froze the sim
 const input = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0,
   mouseDx: 0, mouseDy: 0 };
 // Q4 item 7: scratch copy of `input` for the touch-overlay path below — same
@@ -322,7 +323,11 @@ const KEY = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'left', 
   KeyE: 'enter', KeyJ: 'jump', KeyF: 'punch', KeyG: 'kick' };
 addL(window, 'keydown', (e) => {
   // the big map lies over every other panel, so Escape closes it first
-  if (e.code === 'Escape' && ctx.hud && ctx.hud.bigMapOpen && !state.paused) { ctx.hud.toggleBigMap(false); e.preventDefault(); return; }
+  if (e.code === 'Escape' && ctx.hud && ctx.hud.bigMapOpen) {
+    ctx.hud.toggleBigMap(false);
+    if (mapPaused) { state.paused = false; mapPaused = false; }   // VIEC code50 #2
+    e.preventDefault(); return;
+  }
   // addons get first look; returning true consumes the key
   for (const a of addons) if (a.key && a.key(e) === true) { e.preventDefault(); return; }
   if (KEY[e.code]) { input[KEY[e.code]] = 1; e.preventDefault(); }
@@ -930,6 +935,12 @@ function frame(now) {
   // the camera anchor (rx/rz) smeared along and streaming storms behind it.
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
+  // VIEC code50 #2: the big map covers the whole screen — freeze the sim while
+  // it is open so a driven vehicle cannot keep racing into things; restore the
+  // pause state when it closes (any path: M, Escape, click, title screen).
+  const mapOpen = !!(ctx.hud && ctx.hud.bigMapOpen);
+  if (mapOpen && state.started && !state.paused && !mapPaused) { state.paused = true; mapPaused = true; }
+  else if (mapPaused && !mapOpen) { state.paused = false; mapPaused = false; }
   // `ran` snapshots the pause state: a story beat can flip state.paused to
   // true mid-step (dialog), and irpRestore used to re-check it at frame end --
   // the interpolated pose then stranded on the mesh and irpAdopt laundered it

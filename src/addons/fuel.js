@@ -28,6 +28,8 @@ const HINT_R = 12;                       // "B: đổ xăng" hint radius (VIEC c
 const RESCUE_WAIT = 8;                   // s stopped (dry tank or flat tyre) before rescue comes
 const RESCUE_FEE = 50000;                // ₫ call-out fee on top of the fuel
 const PATCH_RESCUE = 60000;              // ₫ roadside tyre patch (a VÁ XE stall charges 30.000₫)
+const DEBT_CAP = 100000;                 // VIEC code50 #10: the ledger never grows past this
+const FREE_TOW_L = 0.5;                  // VIEC code50 #10: litres the free tow pours in
 const LOW = 0.15;                        // low-fuel warning threshold (fraction of tank)
 
 const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
@@ -74,7 +76,7 @@ export function create(ctx) {
   // save and the same auto pay-back. Other addons record debt via addDebt().
   function addDebt(n) {
     n = Math.round(n || 0);
-    debt = Math.max(0, debt + n);        // negative n pays the ledger down
+    debt = Math.min(DEBT_CAP, Math.max(0, debt + n));  // cap: VIEC code50 #10
     dirty = true; save();
     return debt;
   }
@@ -407,10 +409,45 @@ export function create(ctx) {
     if (show && txt !== callTxt) { callTxt = txt; callEl.textContent = txt; }
   }
 
+  // VIEC code50 #10: once the ledger sits at the cap the rescue truck stops
+  // billing — it only tows the rider to the nearest station with a free
+  // splash of fuel, once per game day ("Lần này thôi nhé...").
+  let towDay = 0, lastDayT = ctx.state.dayT || 0, freeTowDay = -1;
+  function freeTow(v) {
+    if (freeTowDay === towDay) {
+      toast('Cứu hộ miễn phí hôm nay dùng rồi — lần sau dắt bộ đấy.',
+        'The free tow is used up for today — walk it off', '#ffb74d');
+      return;
+    }
+    freeTowDay = towDay;
+    const nail = nailApi();
+    let best = null, bd = Infinity;
+    for (const s of stations) {
+      const d = Math.hypot(s.rx - (v.state.x || 0), s.rz - (v.state.z || 0));
+      if (d < bd) { bd = d; best = s; }
+    }
+    if (best) {
+      v.state.x = best.rx; v.state.z = best.rz; v.state.heading = best.heading;
+      v.state.vx = v.state.vz = v.state.speed = 0;
+      ps.x = best.rx; ps.z = best.rz; ps.vx = ps.vz = 0;
+      player.camera.snap = true;               // no flight across the map
+      setFuel(v, fuelOf(v) + FREE_TOW_L);
+    }
+    const flat = !!(nail && nail.isFlat());
+    if (flat) nail.fixFlat();
+    toast('Lần này thôi nhé. Lần sau dắt bộ đấy. Cứu hộ kéo ra cây xăng gần nhất' +
+      (best ? ' cách ' + Math.round(bd) + ' m' : '') + ', rót free ' + FREE_TOW_L + ' L' +
+      (flat ? ' và vá bánh luôn' : '') + '.',
+      'That is it for this time — next time you walk. Towed to the nearest station' +
+      (best ? ', ' + Math.round(bd) + ' m away' : '') + ', with ' + FREE_TOW_L + ' L free' +
+      (flat ? ' and a patched tyre' : '') + '.', '#9ad0ff');
+  }
+
   // one rescue trip covers fuel AND a flat tyre; the bill is itemized so the
   // player always sees what was done, what it cost and what went on debt
   function rescue(v) {
     setCall('');
+    if (debt >= DEBT_CAP) { freeTow(v); return; }   // cap reached: tow mode
     const nail = nailApi();
     const doFlat = !!(nail && nail.isFlat());
     const dry = fuelOf(v) <= 0;          // fuel is only billed when the tank is dry
@@ -433,7 +470,7 @@ export function create(ctx) {
     const paid = Math.min(money, bill);
     ps.money = money - paid;                 // wallet never goes negative
     const owed = bill - paid;
-    if (owed > 0) { debt += owed; }
+    if (owed > 0) { debt = Math.min(DEBT_CAP, debt + owed); }   // cap: #10
     dirty = true;
     const work = items.map((i) => i.vi).join(' + ');
     const workEn = items.map((i) => i.en).join(' + ');
@@ -507,6 +544,9 @@ export function create(ctx) {
 
   function update(h) {
     if (!ctx.state.started || ps.dead) return;
+    const dt0 = ctx.state.dayT || 0;         // day wrap -> free tow re-arms
+    if (dt0 < lastDayT) towDay++;
+    lastDayT = dt0;
     const v = ps.vehicle;
     // pay back rescue debt as soon as money comes in (checked twice a second).
     // Small deductions are AGGREGATED so the toast never spams every 0.5 s;
@@ -597,7 +637,7 @@ export function create(ctx) {
       { key: '—', vi: 'Xăng giảm khi đi xe; hết xăng thì xe chỉ trôi, không tăng tốc được', en: 'Riding burns fuel; on an empty tank the vehicle only coasts' },
       { key: 'B', vi: 'Đổ xăng: dừng gần cây xăng Petrolimex (23.000 ₫/L) rồi bấm B; bấm B lần nữa hoặc lái đi để dừng', en: 'Refuel: stop near a Petrolimex station (23,000 ₫/L) and press B; press B again or drive off to stop' },
       { key: '—', vi: 'Hết xăng hoặc xe dính đinh: đứng yên 8 giây gọi cứu hộ (xăng: 50.000₫ phí cộng tiền xăng; vá bánh: 60.000₫). Có đếm ngược trước khi gọi, không cần thì cứ chạy đi', en: 'Dry tank or flat tyre: stand still 8 s for roadside rescue (fuel 50,000₫ fee + fuel, tyre patch 60,000₫); a countdown shows first — ride off to handle it yourself' },
-      { key: '—', vi: 'Không đủ tiền thì thiếu bao nhiêu ghi nợ bấy nhiêu (dòng đỏ dưới số tiền); có tiền là tự trừ dần, ví không bao giờ âm', en: 'Short on cash? The shortfall goes on DEBT (red line under your money); it is auto-deducted as you earn — the wallet never goes negative' },
+      { key: '—', vi: 'Không đủ tiền thì thiếu bao nhiêu ghi nợ bấy nhiêu (dòng đỏ dưới số tiền); có tiền là tự trừ dần, ví không bao giờ âm. Trần nợ 100.000₫ — chạm trần thì cứu hộ chỉ kéo xe ra cây xăng gần nhất, rót 0,5 L miễn phí một lần mỗi ngày', en: 'Short on cash? The shortfall goes on DEBT (red line under your money); it is auto-deducted as you earn — the wallet never goes negative. Debt caps at 100,000₫; past the cap rescue only tows you to the nearest station with 0.5 L free, once a day' },
     ],
     start() {
       // the vehicle handed over at game start is the player's own scooter

@@ -695,6 +695,7 @@ export function createMissionMenu(ctx) {
     if (!n) return;
     selIdx = (((selIdx + d) % n) + n) % n;   // wraparound
     refresh();
+    scrollSelIntoView();   // LOI 440: arrow keys must scroll the list to the selected row
   }
   // GOPY #55: mở ra là nhảy tới nhiệm vụ hiện tại (mọi lần mở, không chỉ lần đầu)
   function jumpToSpot() {

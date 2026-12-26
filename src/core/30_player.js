@@ -724,6 +724,25 @@ export function createPlayer(THREE, city, opts) {
           }
           cam.position.set(cx, cy, cz);
         }
+        // VIEC code50 #9: mounting from the side used to park the boom inside
+        // the vehicle's own body (side anchor + wall clamp + lerp crossing the
+        // scooter). If the camera ends up in the ridden vehicle's box, push it
+        // out sideways, clear of the body.
+        {
+          const bv = state.vehicle;
+          if (bv && bv.state && !state.onFoot) {
+            const h = bv.state.heading || 0, sh = Math.sin(h), chs = Math.cos(h);
+            const r = (bv.dims && bv.dims.r ? bv.dims.r : 0.6) + 0.4;
+            const dx2 = cam.position.x - bv.state.x, dz2 = cam.position.z - bv.state.z;
+            const along = dx2 * sh + dz2 * chs, lat = dx2 * chs - dz2 * sh;
+            const vy = bv.state.y !== undefined ? bv.state.y : state.y;
+            if (Math.abs(along) < 1.2 && Math.abs(lat) < r && cam.position.y < vy + 1.75) {
+              const s = lat >= 0 ? 1 : -1;
+              cam.position.x = bv.state.x + chs * s * r + sh * along;
+              cam.position.z = bv.state.z - sh * s * r + chs * along;
+            }
+          }
+        }
         if (cam.position.y < 0.35) cam.position.y = 0.35;
         // z-fighting fix (code35): with the boom pulled back >= 1.2 m the near
         // plane can rise 0.2 -> 0.45 (depth precision at 60 m improves ~2.2x on

@@ -485,6 +485,7 @@ export function create(ctx) {
     job = {
       sc: { x: spot.x, z: spot.z, h: spot.heading, v: 7.4, from: near, to: far },
       scooter, driver, bag, t: 0, nextDrop: 1.2, farT: 0,
+      glT: 4, glWin: 0,   // VIEC code50 #4: glance-back timers
     };
     root.add(jobBoard());
     board.position.set(spot.x, 2.9, spot.z);
@@ -702,13 +703,28 @@ export function create(ctx) {
     if (job) {
       job.t += h;
       const sc = job.sc;
-      sc.v = 7.4 + Math.min(2.0, job.t * 0.04);
+      // VIEC code50 #4: now and then the scatterer glances back over his
+      // shoulder and eases off (~1/3 slower) so a player chasing from behind
+      // gets catch windows inside the 20-60 s band instead of running at a
+      // constant speed until JOB_TIME.
+      const pd0 = Math.hypot(ps.x - sc.x, ps.z - sc.z);
+      if (job.glWin > 0) job.glWin -= h;
+      else {
+        job.glT -= h;
+        if (job.glT <= 0) {
+          job.glT = 5 + Math.random() * 4;
+          const behind = (-Math.sin(sc.h) * (ps.x - sc.x) - Math.cos(sc.h) * (ps.z - sc.z)) > 6;
+          if (behind && pd0 < 45) job.glWin = 1.3;
+        }
+      }
+      const gl = job.glWin > 0 ? Math.sin((1 - job.glWin / 1.3) * Math.PI) : 0;
+      sc.v = (7.4 + Math.min(2.0, job.t * 0.04)) * (1 - 0.35 * gl);
       moveScatter(sc, h);
       job.scooter.position.set(sc.x, 0, sc.z);
       job.scooter.rotation.y = sc.h;
       job.scooter.rotation.z = Math.sin(job.t * 4.7) * 0.05;
       job.driver.group.position.set(sc.x - Math.sin(sc.h) * 0.06, 0.42, sc.z - Math.cos(sc.h) * 0.06);
-      job.driver.group.rotation.y = sc.h;
+      job.driver.group.rotation.y = sc.h - gl * 1.9;   // torso twists to look back
       if (job.driver.char) job.driver.char.update(h);
       job.nextDrop -= h;
       if (job.nextDrop <= 0) {

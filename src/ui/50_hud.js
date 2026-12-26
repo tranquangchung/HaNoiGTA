@@ -1425,6 +1425,23 @@ export function createHUD(ctx) {
         }
         if (any) g.stroke();
       }
+      // VIEC code50 #5: bridges read as bridges — elevated decks (e.y, e.g. the
+      // Long Bien truss) and the Thê Húc footbridge (geometry only, not in the
+      // road graph) get their own red stroke over the plain road pass.
+      g.strokeStyle = hex(KIT.bridgeRed);
+      g.lineWidth = 3.4 * (S / 720) * 1.6;
+      g.beginPath();
+      let anyB = false;
+      for (const e of roads.edges) {
+        if (!e.y) continue;
+        const na = nodes[e.a], nb = nodes[e.b];
+        if (!na || !nb) continue;
+        const [ax, ay] = W2M(na.x, na.z), [bx, by] = W2M(nb.x, nb.z);
+        g.moveTo(ax, ay); g.lineTo(bx, by); anyB = true;
+      }
+      const hb = LAYOUT.hucBridge;
+      if (hb) { g.moveTo(...W2M(hb.x0, hb.z0)); g.lineTo(...W2M(hb.x1, hb.z1)); anyB = true; }
+      if (anyB) g.stroke();
     }
     // POI dots + names
     g.font = '700 ' + Math.round(S / 46) + 'px system-ui';
