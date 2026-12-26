@@ -450,7 +450,7 @@ export function createMissionMenu(ctx) {
     if (!desc && !intro && !again) return '';
     return '<div class="mm-desc">' + esc(desc)
       + (intro ? '<span class="story">' + esc(intro) + '</span>' : '')
-      + (again ? '<span class="tip">Enter: làm lại, vẫn được trả đủ ' + fmtVND(m.reward) + '</span>' : '') + '</div>';
+      + (again ? '<span class="tip">Enter: chỉ đường tới người giao — bấm Q khi gặp, vẫn được trả đủ ' + fmtVND(m.reward) + '</span>' : '') + '</div>';
   }
 
   function footerHtml() {
@@ -561,16 +561,34 @@ export function createMissionMenu(ctx) {
   }
   setInterval(markTickClear, 500);
 
+  // VIEC A.3: chọn việc vặt trong menu KHÔNG bắt đầu luôn — đóng menu, dẫn
+  // đường tới người giao; người chơi bấm Q khi ở gần để nhận (missions.start/select
+  // vẫn còn nguyên cho test và cho Q).
   function trySelect(id) {
     const m = ctx.missions;
-    if (!m || typeof m.select !== 'function' || id == null) return;
+    if (!m || id == null) return;
     const mm = msList().find((x) => String(x && x.id) === String(id));
     if (!mm) return;
     const st = mm.status;
     if (st === 'locked') { toastIt('Nhiệm vụ chưa mở khóa', 'Locked', 0xef5350); return; }
-    let ok = false;
-    try { ok = !!m.select(id); } catch (e) { ok = false; }
-    if (ok) close();
+    if (st === 'active') { toastIt('Đang làm việc này rồi — theo cột sáng mà giao', 'Already active', 0xffd54a); close(); return; }
+    let p = null, who = '';
+    try {
+      const sj = ctx.sidejobs;
+      if (sj && typeof sj.giverPos === 'function') { const g = sj.giverPos(id); if (g) { p = { x: g.x, z: g.z }; who = g.who || ''; } }
+    } catch (e) { p = null; }
+    if (!p) {
+      try {
+        const mk = (m.markers() || []).find((k) => String(k.id) === String(id) && k.kind === 'start');
+        if (mk) p = { x: mk.x, z: mk.z };
+      } catch (e) { /* markers chưa có */ }
+    }
+    if (!p) { toastIt('Chưa xác định được chỗ người giao', 'Giver unknown', 0xef5350); return; }
+    registerMarkLayer();
+    logMark = { x: p.x, z: p.z, label: who ? 'Người giao: ' + who : 'Người giao' };
+    toastIt(who ? 'Tới gặp ' + who + ', bấm Q để nhận việc.' : 'Tới gặp người giao, bấm Q để nhận việc.',
+      'Meet the giver and press Q to take the job', 0xffd54a);
+    close();
   }
 
   // ---- pointer (delegated on #mm-root; survives innerHTML rebuilds) ----

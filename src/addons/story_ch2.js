@@ -13,6 +13,10 @@
 
 // caption helper — cùng shape với CAP bên story_data.js
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
+
+// m9: cảnh bàn trà + 2 fan ngồi (goat_scene.js) — nạp động để smoke test
+// headless (thư mục tmp không có file này) chỉ nhận reject rồi chạy như cũ.
+const GS = import('./goat_scene.js').catch(() => null);
 // caption 2 comment (nhiệm vụ 9)
 // caption không comment (nhiệm vụ 10: "0 bình luận, 12 người đã xem")
 const CAP0 = (text) => ({ text, comments: [] });
@@ -586,6 +590,7 @@ function goatReply(st, def, o, K) {
   }
   if (st.tension >= P.max) {
     st.tension = P.max;
+    st.goatFail = true; // cờ cho T.end: outro "cốc trà đổ"
     K.fail();
     return;
   }
@@ -602,6 +607,7 @@ function goatReply(st, def, o, K) {
     if (!last) return;
     K.toast('Qua đủ 5 lượt cà khịa — hai phe ngồi lại uống trà.',
       'All 5 rounds passed — both sides sit back down for tea.', '#8aff6a');
+    st.goatWin = true; // cờ cho T.end: outro "thằng bé đi tới, hai fan ngồi xuống"
     K.succeed();
   };
   if (o && o.ok && c.baTu) {   // bà Tư góp một câu, chỉ khi hòa giải khéo
@@ -786,12 +792,19 @@ export const TYPES = {
       st.busy = false;
       st.kx = spot.x + 2.2;
       st.kz = spot.z + 3.4;
-      // hai fan ngồi hai bên bàn trà đối diện nhau
-      st.npcA = K.makeNpc(0xd9534f, false);
-      st.npcB = K.makeNpc(0x5b8def, false);
-      K.addProp(st.npcA, spot.x + 2.5, spot.z + 1);
-      K.addProp(st.npcB, spot.x + 4.5, spot.z + 3);
-      K.setBeacon([{ x: spot.x + 3.5, z: spot.z + 2, color: K.KIT.uiGold, h: 14 }]);
+      // bàn trà + 2 fan ngồi đối diện: cảnh do goat_scene.js dựng (mount async,
+      // object thuộc về scene — không qua addProp để outro còn diễn hoạt được
+      // sau cleanupMission). Headless không mount được → chỉ còn beacon.
+      st.gs = null;
+      st.gsDone = false;
+      GS.then((m) => {
+        if (m && !st.gsDone) {
+          try { st.gs = m.mount(K, spot, st); } catch (e) { /* không có cảnh, nhiệm vụ vẫn chạy */ }
+        }
+      });
+      // beacon đặt sát quán chị Tư, KHÔNG giữa bàn: camera hội thoại nhìn xuyên
+      // qua hình trụ additive sẽ phủ vàng hết cảnh
+      K.setBeacon([{ x: spot.x + 1.2, z: spot.z + 1.2, color: K.KIT.uiGold, h: 10 }]);
     },
     tick(h, st, def, K) {
       if (K.dead() || st.asking || st.busy || st.turn >= def.params.turns) return;
@@ -814,6 +827,15 @@ export const TYPES = {
           : 'Căng thẳng ' + Math.round(st.tension) + '% · ' + goatMood(def, st.tension, 0) + ' · lượt ' + turn,
         bar: Math.min(1, st.tension / P.max),
       };
+    },
+    // dọn cảnh m9 tại MỌI đường kết thúc (thắng/thua/bỏ/chết/reset): thắng →
+    // outro thằng bé tới + fan ngồi xuống; thua → cốc trà đổ; còn lại dọn ngay.
+    end(st, def, K) {
+      st.gsDone = true;
+      if (st.gs) {
+        try { st.gs.finish(st.goatWin ? 'win' : st.goatFail ? 'lose' : 'abandon'); } catch (e) { console.warn('goat end err:', e && e.message || e); /* không bao giờ kẹt game */ }
+        st.gs = null;
+      }
     },
   },
 

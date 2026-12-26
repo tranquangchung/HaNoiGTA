@@ -524,7 +524,7 @@ try {
     return 'Digit' + (s.worstIdx + 1);
   };
 
-  test('m9 init: tension=35, turn=0; 2 fan + beacon vào scene; phím số khi chưa hỏi → không dùng', () => {
+  test('m9 init: tension=35, turn=0; chỉ beacon vào scene (2 fan do goat_scene.js dựng); phím số khi chưa hỏi → không dùng', () => {
     api.debug.reset();
     ctx.scene.adds.length = 0;
     onFootAt(HANG_BO.x, HANG_BO.z);
@@ -534,7 +534,9 @@ try {
     assert.strictEqual(st9.turn, 0);
     assert.strictEqual(st9.asking, false);
     assert.strictEqual(api.key({ code: 'Digit1', repeat: false }), false);
-    assert.strictEqual(ctx.scene.adds.length, 3, '2 fan + 1 beacon');
+    // vòng 3: bàn + 2 fan + bà Tư + thằng bé thuộc goat_scene.js (dynamic
+    // import — headless không có file nên không mount); init chỉ thêm beacon
+    assert.strictEqual(ctx.scene.adds.length, 1, '1 beacon (fan thuộc goat_scene.js)');
   });
 
   test('m9 5 lượt hòa giải (bấm theo okIdx) → thắng, không reward, done có ch2m9', () => {

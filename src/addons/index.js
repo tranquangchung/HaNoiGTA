@@ -46,5 +46,6 @@ export const ADDONS = [
   'hoso',        // hồ sơ anh Phong — violation ledger (localStorage)
   'phay',        // Phây post screen — mission-end captions + wall
   'story',       // story framework — Chapter 1 pilot (prison intro + 5 missions)
+  'sidejobs',    // người giao việc vặt + 5 bà bán hàng rong tông đổ gánh (VIEC code20 A+B)
   'story_ending',// finale — prison cell court + Phây-wall credits (Q1.md mục D)
 ];
