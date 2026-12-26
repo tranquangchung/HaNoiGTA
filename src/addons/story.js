@@ -1298,7 +1298,7 @@ export function create(ctx) {
   let placePending = false;  // hết intro nhà tù → đặt người chơi ~60 m quanh giver
   let placeDone = false;
   // LOI #40 item 3: mark kim cương vàng nhỏ trên đầu người phát nhiệm vụ — người chơi mới
-  // thấy "Tìm Cô Tư" ngay khi bắt đầu, không phải dò ảnh chụp màn hình.
+  // thấy "Tìm Cô Lụa" ngay khi bắt đầu, không phải dò ảnh chụp màn hình.
   let giverMark = null, markT = 0;
   function makeGiverMark() {
     const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.26),
@@ -1381,7 +1381,7 @@ export function create(ctx) {
     openTalk(def.intro, { title: api.titleOf(def.id), after: () => startMission(def), cancel: () => {} });   // Esc = not now: the giver stays
   }
 
-  // ---------------- tìm người phát việc (bug 2026-12-11: "không tìm thấy Cô Tư") ----
+  // ---------------- tìm người phát việc (bug 2026-12-11: "không tìm thấy Cô Lụa") ----
   // (a) marker kim cương vàng trên minimap + bản đồ lớn (cơ chế addMapLayer của HUD,
   //     cùng cách 40_missions.js markers() được vẽ), (b) mũi tên mép màn hình + khoảng
   //     cách khi ở xa, (c) dòng mục tiêu HUD, (d) sau cảnh nhà tù đặt người chơi ~60 m.
@@ -1434,7 +1434,7 @@ export function create(ctx) {
     // On foot camera.yaw NEVER follows state.heading (30_player.js:246 — auto-follow
     // chỉ khi đang lái xe); teleport chỉ snap vị trí, giữ yaw cũ → màn hình quay NGƯỢC
     // phía giver và mũi tên chỉ 180° sau. Snap luôn yaw + snap vị trí để người chơi
-    // thấy Cô Tư ngay sau cảnh phòng giam (đúng tinh thần bug "không tìm thấy Cô Tư").
+    // thấy Cô Lụa ngay sau cảnh phòng giam (đúng tinh thần bug "không tìm thấy Cô Lụa").
     const cam = ctx.player.camera;
     if (cam && typeof cam.yaw === 'number') { cam.yaw = hd; cam.snap = true; }
   }
@@ -2468,7 +2468,7 @@ export function create(ctx) {
       } else if (q.key === 'late') {
         st.tLeg += h;
         if (st.tLeg > P.lateTime) {
-          chainBreak('Trễ cuộc họp thật rồi! Anh khách trễ giờ nhảy xuống xe chạy mất.',
+          chainBreak('Muộn họp thật rồi! Anh khách nhảy xuống xe chạy mất.',
             'Meeting missed! The late passenger jumps out and runs off.');
           return;
         }

@@ -116,6 +116,19 @@ export function create(ctx) {
     const ch3 = save && save.ch3;
     const name = (ch3 && ch3.love && ch3.love.name) || 'Cô ấy';
     const mid = name === 'Cô ấy' ? 'cô ấy' : name;
+    if (ch9 && ch9.saved === 'lan') {   // điều 7 của hợp đồng ở nhiệm vụ 46
+      return {
+        branch: 'saved', name: 'Lan',
+        vi: [
+          { sp: '', vi: 'Buổi thăm nuôi. Lan tới, đặt lên bàn một hộp cơm và tờ hợp đồng hôm trước, rồi ngồi im.' },
+          { sp: 'Lan', vi: '"Điều 7: anh phải về an toàn. Anh vi phạm hợp đồng rồi đấy. Ăn cơm đi, ra tù em tính tiền phạt sau."' },
+        ],
+        en: [
+          { sp: '', vi: 'Visiting hour. Lan sets down a rice box and the contract from the other day, then sits quietly.' },
+          { sp: 'Lan', vi: '"Clause 7: you come back safe. You broke the contract. Eat now, I will bill you when you are out."' },
+        ],
+      };
+    }
     if (ch9 && ch9.saved) {
       return {
         branch: 'saved', name,

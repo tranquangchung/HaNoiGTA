@@ -38,9 +38,9 @@ export const CHAPTER = {
   title: 'Chương 2 — Ăn uống & vỉa hè',
   quote: 'Tiên học lễ, hậu học... ăn.',
   missions: [
-    // ---- 6. Hai tô phở ----
+    // ---- 6. Hai bát phở ----
     {
-      id: 'ch2m6', num: 6, title: 'Hai tô phở', type: 'ch2_phobo', hoso: false,
+      id: 'ch2m6', num: 6, title: 'Hai bát phở', type: 'ch2_phobo', hoso: false,
       giver: {
         name: 'Cô Hạnh (quán phở Hàng Bồ)',
         short: 'Cô Hạnh',
@@ -50,12 +50,12 @@ export const CHAPTER = {
         spot: 'hangbo',
       },
       intro: [
-        { sp: 'Cô Hạnh', vi: 'Minh ơi! 2 tô phở bò đây, nóng hổi. Mang lên bàn mạt chược tầng 4 giúp cô!' },
+        { sp: 'Cô Hạnh', vi: 'Minh ơi! 2 bát phở bò đây, nóng hổi. Mang lên bàn mạt chược tầng 4 giúp cô!' },
         { sp: 'Cô Hạnh', vi: 'Đi êm thôi con. Phanh gấp, vít ga hay xóc ổ gà là đổ hết nước dùng đấy!' },
         { sp: 'Minh', vi: 'Cô yên tâm, cháu chở phở như chở trứng!' },
       ],
       objective: {
-        vi: 'Chở 2 tô phở tới bàn mạt chược. Lái êm tay: vít ga hay phanh gấp là nước dùng sánh ra ngoài. Cạn nước dùng là thua.',
+        vi: 'Chở 2 bát phở tới bàn mạt chược. Lái êm tay: vít ga hay phanh gấp là nước dùng sánh ra ngoài. Cạn nước dùng là thua.',
         en: 'Deliver 2 bowls of pho to the mahjong table. Drive smooth: hard throttle or hard braking spills the broth — run dry and you fail.',
       },
       // broth0: nước dùng ban đầu (%). acc/brakeThresh: ngưỡng gia tốc/giảm tốc
@@ -67,18 +67,18 @@ export const CHAPTER = {
         arriveR: 8, pay: 100000, dx: 150, dz: -110,
       },
       success: [
-        { sp: 'Cô Hạnh', vi: 'Ừ, phở còn nóng... mà sao quần con thơm hơn tô phở của cô thế?' },
+        { sp: 'Cô Hạnh', vi: 'Ừ, phở còn nóng... mà sao quần con thơm hơn bát phở của cô thế?' },
       ],
       fail: [
-        { sp: '', vi: 'Nước dùng đổ sạch dọc đường. Hai tô phở nước thành hai tô phở khô, cô Hạnh thở dài.' },
+        { sp: '', vi: 'Nước dùng đổ sạch dọc đường. Hai bát phở nước thành hai bát phở khô, cô Hạnh thở dài.' },
       ],
-      joke: 'Tới nơi còn nửa tô. Khách hỏi: "Ơ, nước đâu hết rồi?" Nước đang ở trên quần Minh.',
+      joke: 'Tới nơi còn nửa bát. Khách hỏi: "Ơ, nước đâu hết rồi?" Nước đang ở trên quần Minh.',
       captions: [
         CAP('Quần hôm nay thơm mùi phở. Ai cần nước dùng cứ vắt 🍜',
           '@quanpho_dauphoi', 'tính tiền nửa nồi nhé'),
         CAP('Ship phở cẩn thận như ship vàng. Vàng thì không bị đổ.',
           '@hoimatchuoc_t4', 'nước dùng còn ít hơn nước mắt cô lúc ù hụt 😭'),
-        CAP('Đã giao: 2 tô phở. Đã mất: nửa tô, 1 cái quần, chút liêm sỉ.',
+        CAP('Đã giao: 2 bát phở. Đã mất: nửa bát, 1 cái quần, chút liêm sỉ.',
           '@lan_shop', 'em có quần thanh lý này 😂'),
       ],
     },
@@ -161,14 +161,14 @@ export const CHAPTER = {
       fail: [
         { sp: '', vi: 'Mất sạch ghế. Cả hội dưỡng sinh ngồi chật quán, mỗi Minh đứng.' },
       ],
-      joke: 'Cụ bảo "ngồi tí thôi cháu", ba tiếng sau cả hội dưỡng sinh có mặt. Còn Béo với Còi thì không bao giờ đến.',
+      joke: 'Minh đứng ba tiếng để giữ ghế cho hai đứa không đến. Cả quán, mỗi Minh là không có ghế ngồi.',
       captions: [
         CAP('Một điều nhịn, chín điều... mất ghế.',
           '@beo_tahien', 'ơ hôm nay à, tao tưởng mai 😅'),
         CAP('Giữ ghế 3 tiếng cho 2 thằng bạn. Bạn bè là để... chờ.',
           '@coi_hangbo', 'mày giữ ghế nào thế'),
-        CAP('Hôm nay quen thêm 6 cụ. Mất 4 cái ghế.',
-          '@cuThanh_hangbo', 'cháu ngoan lắm, mai lại giữ cho ông nhé'),
+        CAP('Hôm nay từ chối 5 người, để dành ghế cho 2 người không đến.',
+          '@cuThanh_hangbo', 'thế mai cho ông ngồi nhé'),
       ],
     },
     // ---- 8. Trật tự đô thị! ----
@@ -358,13 +358,13 @@ export const CHAPTER = {
       fail: [
         { sp: '', vi: 'Hết giờ! Cả lớp ăn trước rồi, để phần Minh mỗi cái hóa đơn.' },
       ],
-      joke: 'Quán nào cũng gửi đồ ăn mang về, Minh ôm 6 túi. Lớp trưởng: "Mày mở quán à?" Không ai trả tiền.',
+      joke: 'Đi đón mười đứa, về ôm sáu túi đồ ăn. Không đứa nào hỏi Minh ăn chưa.',
       captions: [
         CAP('Họp lớp vui lắm. Chỉ có ví tôi là không vui.',
           '@loptruong_12A', 'lần sau mày lại chở nhé 🥰'),
         CAP('10 năm gặp lại: đứa thành giám đốc, đứa thành mẹ bỉm, tôi thành xe ôm của cả lớp.',
           '@beo_tahien', 'tao vẫn thế'),
-        CAP0('Ai còn nợ tôi tiền bánh tráng trộn thì chuyển khoản nhé 🙏'),
+        CAP0('Ai còn nợ tôi tiền bánh tráng trộn thì chuyển khoản nhé 🙏 (cả lớp đã xem, không ai trả lời)'),
       ],
     },
   ],
@@ -384,7 +384,7 @@ export const SPOTS = {
 // init(st,def,spot,K) / tick(h,st,def,K) / hud(st,def,en) / key(e,st,def,K)? / end(st,def,K)?
 // Lưu ý: khung (curUpd) đã tự cộng st.t mỗi tick — tick của chương KHÔNG cộng lại.
 
-// Hai tô phở đặt ở điểm trả hàng (khối đơn giản, dropProp của khung sẽ dispose).
+// Hai bát phở đặt ở điểm trả hàng (khối đơn giản, dropProp của khung sẽ dispose).
 function addBowls(K, x, z) {
   for (const o of [[0, 0], [2.2, 1.1]]) {
     const g = new K.THREE.Group();
@@ -616,7 +616,7 @@ function goatMood(def, v, en) {
 }
 
 export const TYPES = {
-  // ---- m6 Hai tô phở: chở hai tô phở còn nóng — xóc quá tay là hết sạch nước dùng ----
+  // ---- m6 Hai bát phở: chở hai bát phở còn nóng — xóc quá tay là hết sạch nước dùng ----
   // Nước dùng chỉ giảm khi đang chạy xe (đi bộ lấy xe là an toàn); gia tốc/giảm tốc vượt
   // ngưỡng thì cạn theo mức độ. Giao đúng nơi: tiền tip = pay × % nước dùng còn lại.
   ch2_phobo: {
@@ -644,7 +644,7 @@ export const TYPES = {
         if (over > 0) st.broth -= over * (st.accSm > 0 ? P.kAccel : P.kBrake) * h;
         if (st.broth <= 0) {
           st.broth = 0;
-          K.toast('Xóc quá, hai tô phở cạn sạch nước dùng.',
+          K.toast('Xóc quá, hai bát phở cạn sạch nước dùng.',
             'Too rough — the broth is all gone.', '#ff4d6d');
           K.fail();
           return;

@@ -421,7 +421,7 @@ export const CHAPTER = {
         spot: 'hopmat',
       },
       intro: [
-        { sp: 'Đại ca', vi: 'Minh à, vụ cuối nhé. Chở 300 cái túi "Lui Vuiton" ra kho bờ sông Hồng. Xong vụ này, 500 triệu nợ coi như xóa.' },
+        { sp: 'Đại ca', vi: 'Minh à, vụ cuối nhé. Chở 300 cái túi "Lui Vuiton" ra kho bờ sông Hồng. Xong vụ này, 500 triệu nợ coi như xóa. Xe thì em cứ lấy mà chạy, giấy tờ anh giữ.' },
         { sp: 'Minh', vi: '300 túi thì một mình em chở sao nổi. Để em rủ thêm Béo, Còi, Tùng Bốc Đầu với Lan.' },
         { sp: 'Đại ca', vi: 'Toàn người đáng tin cậy chứ?' },
         { sp: 'Minh', vi: 'Dạ, một đứa ham ăn, một đứa ăn theo, một đứa mê đóng phim. Được mỗi Lan là bình thường, mà Lan thì chưa chắc đã chịu đi.' },
@@ -553,7 +553,7 @@ export const CHAPTER = {
       fail: [
         { sp: 'Béo', vi: 'Bị thổi còi rồi! Đã bảo đi đúng luật khó lắm mà. Quay về chạy lại từ đầu thôi.' },
       ],
-      joke: 'Lần đầu trong đời dừng cả đèn vàng. Béo: "Mày ốm à? Bình thường mày có thế đâu." Còi mở túi ra xem: mác "Lui Vuiton".',
+      joke: 'Đi đúng luật tuyệt đối, để tập cho vụ phạm luật.',
       captions: [
         CAP('Đang chở đồ hiệu cùng anh em 😎', '@daica_hangbac', 'XÓA'),
         CAP('Lui Vuiton chính hãng giá tốt, nhắn em 👜', '@daica_hangbac', 'XÓA NGAY'),
@@ -598,6 +598,7 @@ export const CHAPTER = {
       },
       success: [
         { sp: 'Còi', vi: 'Giao xong rồi! 500 triệu! Tao đếm mãi mà tay vẫn run!' },
+        { sp: 'Minh', vi: 'Đếm cho sướng tay thôi. Tí nữa đưa Đại ca là hết nợ, mà cũng hết tiền.' },
         { sp: 'Béo', vi: 'Hồi đầu mày còn đi giao bánh mì lấy 20 nghìn. Mà hồi đấy đêm nào mày cũng ngủ ngon nhỉ?' },
       ],
       fail: [
@@ -639,7 +640,7 @@ export const CHAPTER = {
         { sp: 'Tùng Bốc Đầu', vi: 'Khoan... cái anh mặc đồng phục đứng ở cửa kia, phim này tao có mời đâu nhỉ?' },
       ],
       fail: [
-        { sp: 'Béo', vi: 'Mày uống chậm quá, bia thành nước lã rồi! Rót lại, dzô lại từ đầu!' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Mày uống chậm quá, bia thành nước lã rồi! Rót lại, dzô lại từ đầu!' },
       ],
       joke: 'Tới cốc thứ tư thì anh Phong bước vào. Béo với Còi đã chạy từ cốc thứ ba.',
       captions: [
@@ -668,8 +669,8 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Sao chúng mày thấy anh Phong mà không bảo tao?' },
         { sp: 'Béo', vi: 'Tao có nháy mắt mà! Thôi chạy theo cột sáng xanh, luồn phố cổ ra cầu Long Biên. Đường khác bị chặn hết rồi, đừng rẽ lung tung!' },
         { sp: 'Tùng Bốc Đầu', vi: 'Nghe tao này Minh. Phim hay là phải biết kết ở đâu. Ra tới giữa cầu thì dừng lại, giơ tay lên. Đẹp nhất là đoạn đấy.' },
-        { sp: 'Béo', vi: 'Mười cột sáng thôi! Chạy đi, anh Phong lên xe rồi kìa!' },
-        { sp: 'Béo', vi: 'Mà Minh này... hai bát phở hôm trước mày bao, tao nhớ đấy. Tao sẽ vào thăm mày.' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Mười cột sáng thôi! Chạy đi, anh Phong lên xe rồi kìa!' },
+        { sp: 'Béo', vi: 'Mà Minh này... ba bát phở hôm trước mày bao, tao nhớ đấy. Tao sẽ vào thăm mày.' },
       ],
       objective: {
         vi: 'Chạy trốn anh Phong: đi qua đủ 10 cột sáng xanh từ Tạ Hiện ra cầu Long Biên. Đi lạc đường thì đồng hồ chạy nhanh gấp 3. Tới giữa cầu thì DỪNG xe, giơ tay. Chạy quá cầu là thua.',
@@ -706,13 +707,13 @@ export const CHAPTER = {
       ],
       fail: [
         { sp: 'Anh Phong', vi: 'Chặn hết đường rồi em ơi, chạy làm gì cho tốn xăng.' },
-        { sp: 'Béo', vi: 'Bắt ở đây thì chưa đẹp đâu! Quay lại Tạ Hiện chạy lại đi, phải ra được tới cầu!' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Bắt ở đây thì chưa đẹp đâu! Quay lại Tạ Hiện chạy lại đi, phải ra được tới cầu!' },
       ],
       joke: '"Anh theo em từ hôm đua xe à?" "Từ cái bánh mì đầu tiên." Anh Phong giơ hồ sơ ra, dày như cuốn từ điển.',
       captions: [
         CAP('Đã mời bạn Minh lên phường uống trà ☕', '@baTu_nuocche', 'bà biết ngay mà'),
         CAP('Không được chạy. Bạn Minh đã không chạy được.', '@tung_bocdau', 'tuyệt đối điện ảnh 😭'),
-        CAP('Hồ sơ dày nhất năm 📒', '@lan_shop', 'em sẽ đi thăm anh'),
+        CAP('Hồ sơ dày nhất năm 📒', '@lan_shop', 'anh vi phạm Điều 7 rồi. Em sẽ vào thăm, mang theo hợp đồng'),
       ],
     },
   ],

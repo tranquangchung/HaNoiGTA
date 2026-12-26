@@ -497,7 +497,7 @@ function endShip(st, def, K) {
 // ==================================================================
 const NBR_TALKS = [
   [
-    { sp: 'Bà bán xôi', vi: '"Túi áo shop Lan hả? Vừa có cô cầm cái túi y như thế đi qua, mua xôi còn trả giá của bà năm nghìn."' },
+    { sp: 'Bà bán xôi', vi: '"Áo shop Lan hả? Vừa có cô mặc cái áo y như thế đi qua, mua xôi còn trả giá của bà năm nghìn."' },
     { sp: 'Bà bán xôi', vi: '"Nó đi về phía hồ ấy. Cháu ra đấy mà hỏi tiếp."' },
   ],
   [
@@ -510,7 +510,7 @@ const NBR_TALKS = [
   ],
 ];
 const CLUE_TOASTS = [
-  ['Đầu mối 1/3: khách đi về phía hồ, tay cầm túi áo của shop.', 'Clue 1/3: she headed toward the lake — left a shop bag behind.', '#8aff6a'],
+  ['Đầu mối 1/3: khách đi về phía hồ, mặc cái áo giống hệt áo của shop.', 'Clue 1/3: she headed toward the lake — left a shop bag behind.', '#8aff6a'],
   ['Đầu mối 2/3: khách nói qua điện thoại: "Bên kia rẻ hơn mà!"', 'Clue 2/3: where she took the call — "I\'m not buying anymore".', '#8aff6a'],
   ['Đầu mối 3/3: khách đang đi vòng quanh quán cà phê. Đi theo cột sáng đỏ!', 'Clue 3/3: the café. She\'s looping around — follow the red beacon!', '#8aff6a'],
 ];
@@ -1011,7 +1011,6 @@ export const CHAPTER = {
         nbrAngles: [0.4, 2.5, 4.4], nbrR: 10, clueDxs: [[-50, 30], [-20, -60], [35, -20]],
       },
       success: [
-        { sp: '', vi: 'Đuổi kịp rồi. Cô khách đang mặc cái áo y hệt áo Lan bán, nhưng mua của shop khác.' },
         { sp: 'Lan', vi: 'Anh Minh ơi... ba cái áo bán được rồi! Em tặng khách thêm đôi tất nữa. Hết 10 nghìn, nhưng mà vui!' },
         { sp: 'Minh', vi: 'Đuổi khắp phố vì 5 nghìn, xong lại mất thêm 10 nghìn tiền tất. Shop này lớn nhanh thôi em ạ.' },
       ],
@@ -1037,7 +1036,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Lan', vi: 'Anh Minh ơi... em trai em lại trốn học rồi. Nó đang ở quán net Hàng Bồ, tự xưng là đế vương ở đấy.' },
-        { sp: 'Minh', vi: 'Đế vương thì phải có lính chứ, sao lại trốn mẹ?' },
+        { sp: 'Minh', vi: 'À, cái thằng bấm còi suốt cầu Long Biên hôm nọ! Đế vương thì phải có lính chứ, sao lại trốn mẹ?' },
         { sp: 'Lan', vi: 'Anh nhanh lên giúp em, mẹ em đang cầm chổi đi ra đấy rồi!' },
       ],
       objective: {
@@ -1080,7 +1079,7 @@ export const CHAPTER = {
       },
       params: { rounds: 12, need: 7, win: 0.32, leadMin: 0.9, leadVar: 0.6, momRound: 6 },
       success: [
-        { sp: '', vi: 'Thắng rồi! Cả quán net đứng dậy vỗ tay. Rồi cả quán im bặt: mẹ Lan đang đứng ở cửa.' },
+        { sp: '', vi: 'Trên đường về: đế vương đi trước, Minh đi giữa, mẹ Lan cầm chổi đi sau cùng.' },
         { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Trận đầu tiên em thắng trong năm nay đấy anh ạ... Đáng để bị ăn chổi."' },
       ],
       fail: [

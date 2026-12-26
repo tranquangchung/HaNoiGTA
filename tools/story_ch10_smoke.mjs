@@ -277,7 +277,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     c46[2].comments[0].user === '@tung_bocdau' && c46[2].comments[0].text === 'tên do tao đặt nhé', 'caption 46-3 verbatim');
   // joke + caption verbatim — nhiem vu 47
   const j47 = C.missions.find((m) => m.num === 47).joke;
-  ok(j47 === 'Lần đầu trong đời dừng cả đèn vàng. Béo: "Mày ốm à? Bình thường mày có thế đâu." Còi mở túi ra xem: mác "Lui Vuiton".', 'joke 47 verbatim');
+  ok(j47 === 'Đi đúng luật tuyệt đối, để tập cho vụ phạm luật.', 'joke 47 verbatim');
   const c47 = C.missions.find((m) => m.num === 47).captions;
   ok(c47[0].text === 'Đang chở đồ hiệu cùng anh em 😎' &&
     c47[0].comments[0].user === '@daica_hangbac' && c47[0].comments[0].text === 'XÓA', 'caption 47-1 verbatim');
@@ -323,7 +323,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     c50[1].comments[0].user === '@tung_bocdau' && c50[1].comments[0].text === 'tuyệt đối điện ảnh 😭',
     'caption 50-2 verbatim');
   ok(c50[2].text === 'Hồ sơ dày nhất năm 📒' &&
-    c50[2].comments[0].user === '@lan_shop' && c50[2].comments[0].text === 'em sẽ đi thăm anh',
+    c50[2].comments[0].user === '@lan_shop' && c50[2].comments[0].text === 'anh vi phạm Điều 7 rồi. Em sẽ vào thăm, mang theo hợp đồng',
     'caption 50-3 verbatim');
   // SPOTS
   ok(typeof mod.SPOTS.hopmat === 'function', 'SPOTS.hopmat la factory');

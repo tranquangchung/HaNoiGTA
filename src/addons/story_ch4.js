@@ -1259,7 +1259,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Bà', vi: 'Cháu ơi, cả nhà muốn sang bên kia cầu, giúp con Lan bán hàng bên đó. Cháu chở nổi không?' },
-        { sp: 'Bà', vi: 'Có mỗi 4 người, một con chó, hai bao gạo với cây quất thôi mà.' },
+        { sp: 'Bà', vi: 'Có mỗi ba người, một con chó, hai bao gạo với cây quất thôi mà.' },
         { sp: 'Bà', vi: 'Bà dặn trước: thằng bé hay bấm còi, con chó hay đuổi mèo, cây quất thì che hết đường. Còn chỉ đường thì cứ để bà!' },
         { sp: 'Minh', vi: '...Dạ. Hay là cháu chở cái xe, còn cả nhà đi bộ ạ?' },
       ],
@@ -1298,7 +1298,7 @@ export const CHAPTER = {
       params: { visionR: 19, visionHalf: 0.62, patrolSpd: 2.4, maxMiss: 3, crowdR: 3.6, exitDx: 46, exitR: 9, stallR: 2.3, spotCool: 8, fishR: 2.4, exitGuardR: 30 },
       success: [{ sp: '', vi: 'Giao xong thúng quà, không ai nhận ra. Chỉ có điều người Minh toàn mùi cá.' }],
       fail: [{ sp: '', vi: 'Bị anh Phong bắt ba lần. "Lại là em à? Anh ghi sổ nhé!" Thử lại, nhớ vơ con cá.' }],
-      joke: 'Anh Phong đi ngang, Minh vơ vội con cá trên sạp: "Em đi chợ ạ." — Anh Phong nhìn con cá: "Cá này ươn." Rồi đi tiếp. Bà bán cá: "Cầm rồi thì trả tiền."',
+      joke: 'Quà thì giao xong. Còn con cá ươn 80 nghìn, Minh phải tự ăn.',
       captions: [
         CAP('Hôm nay đi chợ mua được con cá. Tôi có định mua đâu.', '@ba_banca', 'con cá đấy 80k nhé cháu'),
         CAP('Mẹo đi chợ: thấy người quen thì cầm ngay một con cá.', '@anhPhong_CSKV', 'cá ươn'),

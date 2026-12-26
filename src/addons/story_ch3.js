@@ -309,7 +309,7 @@ function dateBeacon(st, K) {
 const nearIce = (st, K) => K.dist(st.wps[st.i].x, st.wps[st.i].z) < 10 && K.speed() < 2;
 const ICE_LINES = [
   ['Kem cốm đấy anh. Để em nếm thử hộ anh nhé... ơ, hết rồi.', 'Young-rice flavour. Let me taste it for you... oh, all gone.'],
-  ['Cây này kem sữa dừa. Cho anh ngửi một cái thôi nhé.', 'Coconut milk. You may smell it once.'],
+  ['Que này kem sữa dừa. Cho anh ngửi một cái thôi nhé.', 'Coconut milk. You may smell it once.'],
 ];
 // mua một cây kem: dừng hẳn cạnh xe kem rồi bấm B, hoặc đứng yên 2 giây. Hết tiền thì cô ấy trả.
 function buyIce(h, st, def, K) {
@@ -477,7 +477,7 @@ export const TYPES = {
         st.phase = 'ride';
         K.setBeacon([{ x: dest.x, z: dest.z, color: K.KIT.uiGold, h: 26 }]);
       }
-      K.toast('8h sáng — giờ cao điểm. Khách trễ họp rồi.',
+      K.toast('8h sáng — giờ cao điểm. Khách muộn họp rồi.',
         '8 AM rush hour — the client is already late.', '#ffd166');
     },
 
@@ -1146,7 +1146,7 @@ export const CHAPTER = {
         spot: 'kimma',
       },
       intro: [
-        { sp: 'Anh khách', vi: '8 rưỡi anh họp rồi! Chạy nhanh giúp anh với, tuần này anh trễ bốn hôm rồi.' },
+        { sp: 'Anh khách', vi: '8 rưỡi anh họp rồi! Chạy nhanh giúp anh với, tuần này anh muộn bốn hôm rồi.' },
         { sp: 'Anh khách', vi: 'Tới kịp anh bo thêm. Mà anh yếu tim: cứ tắc đường hay quệt xe là anh hoảng. Đi êm thì anh đỡ.' },
         { sp: 'Minh', vi: 'Dạ, anh bám chắc nhé. Đường này là vắng nhất rồi đấy anh, còn nhìn thấy mặt đường.' },
       ],
@@ -1164,7 +1164,7 @@ export const CHAPTER = {
         { sp: '', vi: '8 giờ 29. Anh khách nhảy xuống, chân còn run, nhưng vẫn móc ví bo. Kịp họp thật!' },
       ],
       fail: [
-        { sp: '', vi: 'Trễ họp thật rồi. Anh khách gọi sếp: "Em đang trên đường." Thử lại nhé, đi êm và đừng để kẹt một chỗ quá lâu.' },
+        { sp: '', vi: 'Muộn họp thật rồi. Anh khách gọi sếp: "Em đang trên đường." Thử lại nhé, đi êm và đừng để kẹt một chỗ quá lâu.' },
       ],
       joke: 'Khách gọi sếp: "Em đang trên đường ạ." Không nói dối câu nào. Anh ấy ở trên đường 45 phút rồi.',
       captions: [
@@ -1265,7 +1265,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Béo', vi: 'Tao hẹn cho mày một em rồi nhé! Mày cứ chạy vòng hồ, em ấy đợi ở điểm cuối.' },
-        { sp: 'Béo', vi: 'Sương dày không thấy đường đâu, em ấy chỉ đường qua điện thoại. Mặt thì tao chưa thấy, nhưng giọng hay lắm!' },
+        { sp: 'Béo', vi: 'Sương dày không thấy đường đâu, em ấy gọi bằng số ẩn để chỉ đường. Mặt thì tao chưa thấy, nhưng giọng hay lắm!' },
         { sp: 'Giọng trong sương', vi: '"Alo, anh Minh ạ? Anh cứ đi vòng hồ, tới đâu em chỉ tới đó. Sương dày lắm, anh đi chậm thôi nhé."' },
         { sp: 'Minh', vi: '"Vâng. Anh chạy theo giọng em."' },
       ],

@@ -305,6 +305,12 @@ function tickBet(h, st, def, K) {
         { sp: '', vi: 'Minh thắng kèo 5% — ví dày lên. Lần đầu tiên trong mười năm hội này thắng.' },
         { sp: 'Hội fan', vi: 'Minh! Mai chọn kèo hộ anh em với!' },
       ],
+      joke: 'Hội này chờ mười năm mới thắng một kèo. Lẩu ăn mừng thì hết gấp đôi tiền thắng.',
+      captions: [
+        CAP('Hôm nay thắng kèo 5%. Mai nghỉ chơi, thề luôn 🤞', '@baTu_nuocche', 'bà nghe câu này nhiều rồi'),
+        CAP('Cá độ là xấu. Tôi vừa thắng nên càng phải nói.', '@cauberungdong', 'thế anh mặc áo Rô đi'),
+        CAP('5% là vẫn có thật các bác ạ.', '@bin_metxi', 'mai cho xin kèo'),
+      ],
     });
     return;
   }
@@ -449,7 +455,7 @@ function tickDe(h, st, def, K) {
     st.mine.push(st.ba);
     K.talk([
       { sp: '', vi: 'Minh vừa về tới ngõ thì gặp Bà Tư đứng chống nạnh trước cửa.' },
-      { sp: 'Bà Tư', vi: 'Nghe tin mày đánh đề chưa?' },
+      { sp: 'Bà Tư', vi: 'Bà nghe nói mày vừa đánh đề hả?' },
       { sp: 'Bà Tư', vi: 'Đã bảo rồi mà.' },
       { sp: 'Minh', vi: 'Con mất ' + dong(P.bet) + ' rồi bà ạ. Con còn nợ sạp đề một ít nữa.' },
       { sp: 'Bà Tư', vi: 'Trả đi rồi về. Lần sau còn đánh nữa là bà giữ hộ cái ví, mỗi ngày phát cho tiền cốc trà.' },
@@ -991,7 +997,7 @@ export const CHAPTER = {
       success: [
         { sp: '', vi: 'Minh trả nốt khoản nợ cho sạp đề. Bà Tư đứng cạnh, nhìn cái ví trống trơn của Minh.' },
         { sp: 'Bà Tư', vi: 'Bà bán trà đá 30 năm, chưa thấy ai giàu nhờ sổ mơ, trừ thằng bán sổ.' },
-        { sp: 'Minh', vi: 'Nhưng mà sổ ghi rõ ràng mèo là 73 mà bà...' },
+        { sp: 'Minh', vi: 'Nhưng mà con mơ thấy mèo thật mà bà...' },
         { sp: 'Bà Tư', vi: 'Mèo nó còn chẳng biết đếm. Về nhà!' },
       ],
       fail: [

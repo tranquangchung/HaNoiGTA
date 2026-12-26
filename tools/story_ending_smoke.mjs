@@ -268,6 +268,12 @@ function runBranch(opts) {
   has(visit[1], 'Nhớ là phải ra đấy', 'saved: verbatim beat');
 }
 {
+  const { inf, visit } = runBranch({ save: { ch3: { love: { name: 'Vy' } }, ch9: { saved: 'lan' } } });
+  eq(inf.branch, 'saved', 'saved friendship: branch');
+  has(visit[0], 'Lan', 'saved friendship: Lan visits');
+  has(visit[1], 'Điều 7', 'saved friendship: clause 7 of the contract');
+}
+{
   const { inf, visit } = runBranch({ save: { ch9: { saved: true, sulk: true } } });
   eq(inf.branch, 'saved', 'priority: saved > sulk');
 }

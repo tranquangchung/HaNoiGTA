@@ -262,7 +262,7 @@ const WANT = [
   },
   {
     id: 'ch7m33', num: 33, title: 'Học bốc đầu 📒', type: 'ch7_wheelie', reward: 90000,
-    giverName: 'Tùng Bốc Đầu', spot: 'bodin',
+    giverName: 'Tùng Bốc Đầu', spot: 'dothi',
     joke: 'Bốc đầu đẹp nhất đời đúng lúc anh Phong đi qua. Anh vỗ tay. Rồi lấy sổ ra.',
   },
   {
@@ -338,14 +338,10 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const s2 = mod.SPOTS.hoytay(W0b.city, W0b.LAYOUT);
   ok(Math.abs((s2.x - 0) - (s1.x - -560)) < 1e-9 && Math.abs((s2.z - 0) - (s1.z - -620)) < 1e-9,
     'hoytay suy ra tu pois.tayLake (khong hard-code — doi ho thi diem doi theo)');
-  // SPOTS.bodin
-  ok(typeof mod.SPOTS.bodin === 'function', 'SPOTS.bodin la ham');
-  const s3 = mod.SPOTS.bodin(W0.city, W0.LAYOUT);
-  ok(Number.isFinite(s3.x) && Number.isFinite(s3.z) && s3.name === 'Ba Đình', 'bodin so lieu hop le + ten "Ba Đình"');
-  const W0c = makeWorld();
-  W0c.city.pois.baDinh = { x: 100, z: 200 };
-  const s4 = mod.SPOTS.bodin(W0c.city, W0c.LAYOUT);
-  ok(s4.x !== s3.x || s4.z !== s3.z, 'bodin uu tien pois.baDinh (doi pois thi diem doi theo)');
+  // SPOTS.dothi
+  ok(typeof mod.SPOTS.dothi === 'function', 'SPOTS.dothi la ham');
+  const s3 = mod.SPOTS.dothi(W0.city, W0.LAYOUT);
+  ok(Number.isFinite(s3.x) && Number.isFinite(s3.z) && s3.name === 'Khu đô thị mới', 'dothi so lieu hop le + ten');
   // SPOTS.garage
   ok(typeof mod.SPOTS.garage === 'function', 'SPOTS.garage la ham');
   const s5 = mod.SPOTS.garage(W0.city, W0.LAYOUT);
@@ -622,7 +618,7 @@ section('8. mission 33 — CO addon wheelie: 3 doan dan dai, up xe => lam lai do
 {
   const W = makeWorld();
   const w = fakeWheelie(W);
-  const st = begin(W, 'ch7_wheelie', 'bodin');
+  const st = begin(W, 'ch7_wheelie', 'dothi');
   ok(st.hasW === true && st.seg === 0 && st.lastCr === 0, 'init: hasW=true, lastCr=0 (moc crashes hien tai)');
   ok(hasToast(W, 'Bấm phím /'), 'init toast huong dan phim / + 60 do');
   let hud = W.cur.hud(W.st, W.def, false);
@@ -662,7 +658,7 @@ section('8. mission 33 — CO addon wheelie: 3 doan dan dai, up xe => lam lai do
   // Roi xe giua duong => nhac, tien do dong bang
   const W1b = makeWorld({ onFoot: true });
   const w1b = fakeWheelie(W1b);
-  const st1b = begin(W1b, 'ch7_wheelie', 'bodin');
+  const st1b = begin(W1b, 'ch7_wheelie', 'dothi');
   w1b.active = true; w1b.lifted = true;
   ticks(W1b, 3);
   ok(hasToast(W1b, 'phải ngồi trên xe'), 'roi xe => nhac len xe');
@@ -677,7 +673,7 @@ section('8. mission 33 — CO addon wheelie: 3 doan dan dai, up xe => lam lai do
 section('9. mission 33 — KHONG co addon: thanh thang bang tu lam (steer 0 => vuot moi doan, giu steer sai => roi)');
 {
   const W = makeWorld(); // khong dat ctx.wheelie
-  const st = begin(W, 'ch7_wheelie', 'bodin');
+  const st = begin(W, 'ch7_wheelie', 'dothi');
   ok(st.hasW === false, 'init: hasW=false (khong co ctx.wheelie)');
   ok(hasToast(W, 'Tập bốc đầu'), 'init toast huong dan che do thang bang');
   const hud = W.cur.hud(W.st, W.def, false);

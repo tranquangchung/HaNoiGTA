@@ -263,12 +263,12 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const c43 = C.missions.find((m) => m.num === 43).captions;
   ok(c43[0].comments[0].text === 'Lui Vuiton 🙂 (dỗi lần 1/3)', 'caption 43 giu nguyen "(doi lan 1/3)" trong comment');
   const j44 = C.missions.find((m) => m.num === 44).joke;
-  ok(j44 === '"Anh em mình cứ phải sống tử tế." Nói xong anh ấy chặn số Minh.', 'joke 44 verbatim');
+  ok(j44 === 'Đất thì ảo. Nút chặn thì bấm thật.', 'joke 44 verbatim');
   const c44 = C.missions.find((m) => m.num === 44).captions;
-  ok(c44[0].comments[0].user === '@tungxich_official' && c44[0].comments[0].text === '(đã chặn bạn)',
-    'caption 44 giu nguyen "(da chan ban)" cua tungxich');
+  ok(c44[0].comments[0].user === '@quangxich_official' && c44[0].comments[0].text === '(đã chặn bạn)',
+    'caption 44 giu nguyen "(da chan ban)" cua quangxich');
   const j45 = C.missions.find((m) => m.num === 45).joke;
-  ok(j45 === 'Mất hết, còn đúng cái nịt. Mà cái nịt cũng đang nằm ngoài tiệm cầm đồ.', 'joke 45 verbatim');
+  ok(j45 === 'Cứu được một, mất hai, còn lại cái nịt. Mà cái nịt cũng đang nằm ngoài tiệm cầm đồ.', 'joke 45 verbatim');
   const c45 = C.missions.find((m) => m.num === 45).captions;
   ok(c45[0].comments[0].user === '@hang_sodo' && c45[0].comments[0].text === '(tài khoản không còn tồn tại)',
     'caption 45 giu nguyen "(tai khoan khong con ton tai)" cua hang_sodo');
@@ -411,7 +411,7 @@ section('2. mission 42 — dat nen ven do: khoi dau + chen doi bi PHAT gio + tre
     ok(Math.hypot(st.crowd[i].x - st.table.x, st.crowd[i].z - st.table.z) >= P.sep - 1e-6, 'nguoi doi ' + (i + 1) + ' cach ban >= sep (5 m)');
   }
   ok(minSep >= P.sep - 1e-6, 'cac nguoi doi cach nhau >= sep 5 m (min ' + minSep.toFixed(1) + ')');
-  ok(W.props.length === 14, '14 NPC (12 doi + Tung Xich + chi Hang) qua K.addProp');
+  ok(W.props.length === 14, '14 NPC (12 doi + Quang Xich + chi Hang) qua K.addProp');
   ok(st.mine.length === 4 && st.mine.every((g) => g.parent === W.scene), 'ban hoi + 3 to kich ban trong st.mine');
   ok(W.beacons.length === 1 && W.beacons[0].x === st.table.x && W.beacons[0].color === 0xffd166, 'beacon vang tro toi ban chi Hang');
   // chen thuong => toast doi + TRU 2 GIAY; roi xa cho het throttle 2.5s; chen nguoi doc kich ban => gag + 3 GIAY
@@ -480,7 +480,7 @@ section('2a. mission 42 — WIN duong day du (sai, dung, dung => 2/3 => chot von
   closeTalk(W, st.optsNow.findIndex((o) => o.ok));  // trang 2 dung => 1/3
   closeTalk(W, st.optsNow.findIndex((o) => o.ok));  // trang 3 dung => 2/3 => tong ket => invest
   ok(st.found === 2 && st.foundSodo && st.phase === 'invest' && W.talks.length === 1 && st.asking,
-    '2/3 loi => tong ket loi that, Tung Xich mo chot von');
+    '2/3 loi => tong ket loi that, Quang Xich mo chot von');
   ok(hasToast(W, 'trên quy hoạch là CÁI AO'), 'toast tong ket giu cum "quy hoạch là ĐẤT AO" (gao 45)');
   // CAC cau tra loi deu WIN: test duong TYPES.key (Digit(n) headless, vi tri sau xao tron)
   const chipIdx = st.optsNow.findIndex((o) => o.reply && o.reply.vi.includes('Tội cái metro'));
@@ -489,10 +489,10 @@ section('2a. mission 42 — WIN duong day du (sai, dung, dung => 2/3 => chot von
   ok(W.result === 'win' && W.succeedOpts === null && !W.succeedPre, 'bat ky cau tra loi nao cung WIN (ket truyen khong doi), succeed() mac dinh');
   ok(hasToast(W, 'Tội cái metro'), 'toast phan hoi ung voi cau chon cuoi');
   const hudVi = W.cur.hud(st, W.def, false);
-  ok(hudVi.prog.includes('Tùng Xích đang mời góp tiền') && hudVi.prog.includes('lỗi đã soi ra 2/3') && hudVi.bar > 0.5,
+  ok(hudVi.prog.includes('Quang Xích đang mời góp tiền') && hudVi.prog.includes('lỗi đã soi ra 2/3') && hudVi.bar > 0.5,
     'hud VI: phase + loi da soi ra 2/3 + bar thoi gian');
   const hudEn = W.cur.hud(st, W.def, true);
-  ok(hudEn.prog.includes('Tung Xich is closing') && hudEn.prog.includes('errors found 2/3'), 'hud EN du co ban');
+  ok(hudEn.prog.includes('Quang Xich is closing') && hudEn.prog.includes('errors found 2/3'), 'hud EN du co ban');
   const mineSnap = st.mine.slice();
   W.cur.end(st, W.def, W.K);
   ok(mineSnap.every((g) => g.parent === null) && st.mine.length === 0, 'end(): don sach ban hoi + giay kich ban');
@@ -554,7 +554,7 @@ section('3. mission 43 — sinh nhật người thương (Nhi): WIN đường au
   // chọn "Mua ngay!" qua TYPES.key (vị trí sau xáo trộn) => WIN auth, không dỗi
   const okIdx = st.optsNow.findIndex((o) => o.ok);
   ok(W.cur.key({ code: 'Digit' + (okIdx + 1) }, st, W.def, W.K) === true, 'TYPES.key Digit(n) xử lý mua khi headless');
-  ok(W.result === 'win' && W.succeedOpts === null, 'mua auth => WIN, succeed() mặc định (không opts)');
+  ok(W.result === 'win' && W.succeedOpts && W.succeedOpts.captions.length === 3 && !JSON.stringify(W.succeedOpts).includes('Lui Vuiton'), 'mua auth => WIN, cau chot va bai dang rieng cho tui that');
   ok(Array.isArray(W.succeedPre) && W.succeedPre[0].sp === 'Nhi' && W.succeedPre[0].vi.includes('Hàng thật à'),
     'pre lines: Nhi phản hồi đúng đường auth');
   ok(hasToast(W, 'Đúng sở thích'), 'toast vui rõ mặt');
@@ -679,9 +679,9 @@ section('4. mission 44 — Người phản bội: WIN (đi bộ nấp sau quán,
     ok(near, 'ban do co duong: quán hẻm dat đúng một nút đường (city test reachable)');
     Wn.cur.end(stn, Wn.def, Wn.K);
   }
-  ok(st.eave.z - st.q.z > 0 && st.tung.z - st.q.z < 0, 'điểm nghe ở NAM quán, Tùng Xích ở BẮC quán');
+  ok(st.eave.z - st.q.z > 0 && st.tung.z - st.q.z < 0, 'điểm nghe ở NAM quán, Quang Xích ở BẮC quán');
   ok(st.watches.length === 2, '2 tên canh đường tuần tra');
-  ok(W.props.length === 4, 'NPC Lan + Tùng Xích + 2 tên canh (geometry mới => K.addProp)');
+  ok(W.props.length === 4, 'NPC Lan + Quang Xích + 2 tên canh (geometry mới => K.addProp)');
   ok(st.mine.length === 1, 'quán (shared geometry) nằm trong st.mine');
   ok(W.beacons.length === 1 && W.beacons[0].color === W.KIT.uiGold, 'beacon vàng tại điểm nghe lén');
   ok(hasToast(W, 'hai người canh') || hasToast(W, 'người canh'), 'init toast nhắc tuần tra');
@@ -690,7 +690,7 @@ section('4. mission 44 — Người phản bội: WIN (đi bộ nấp sau quán,
   ticks(W, 5);
   ok(hasToast(W, 'Xe nổ to quá'), 'trên xe tới điểm nghe => toast máy to, không nghe được');
   ok(st.hold === 0, 'trên xe hold không tăng');
-  ok(hasToast(W, 'Chị Hằng'), 'gag điện thoại Tùng Xích khi tới gần (26m)');
+  ok(hasToast(W, 'Chị Hằng'), 'gag điện thoại Quang Xích khi tới gần (26m)');
   // xuống xe, đứng im sau quán => hold tăng, không bị thấy
   setRide(W, false);
   ticks(W, 30); // 3.0s
@@ -780,9 +780,9 @@ section('5. mission 45 — Mất trắng: WIN cứu QUAN (save ch9.saved=quan)')
   ok(W.result === 'win', 'cham diem quan nuoc => WIN');
   ok(W.K.save.ch9 && W.K.save.ch9.saved === 'quan', 'ghi save ch9.saved = "quan"');
   ok((W.persistCount || 0) >= 1, 'K.persist() sau khi ghi save');
-  ok(hasToast(W, 'CỨU được quán nước!'), 'toast xanh CỨU được quán nước');
+  ok(hasToast(W, 'CỨU được quán nước Bà Tư!'), 'toast xanh CỨU được quán nước');
   ok(hasToast(W, 'cái xe, tình bạn với Lan — mất trắng'), 'toast: hai thứ còn lại mất trắng');
-  ok(W.succeedPre && W.succeedPre[0].sp === 'Béo' && W.succeedPre[0].vi.includes('Quán còn nguyên'), 'pre success cua quan (loi Beo)');
+  ok(W.succeedPre && W.succeedPre[0].sp === 'Béo' && W.succeedPre[0].vi.includes('Quán Bà Tư còn nguyên'), 'pre success cua quan (loi Beo)');
   ok(W.succeedOpts == null, 'mission 45 succeed khong can opts');
   const h = W.cur.hud(st, W.def, false);
   ok(h.prog.includes('cứu') && h.prog.includes('MỘT cột sáng'), 'hud VI: ao ca + MỘT cot sang');
