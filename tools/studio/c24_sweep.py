@@ -1,6 +1,8 @@
 # code24 extended sweep. MODE=drive: every road edge, BOTH directions, 5 lanes (middle,
 # both kerbs, both pavement edges). MODE=foot: walk the pavement lane of each edge on
 # foot. MODE=spots: walk-ring probe at landmark / mission-spot / dock / station points.
+# MODE=pts (q49 fix G): drive each VIEC crash point + auto shore/grass/under-bridge
+# samples from 4 directions; Q=low|med covers both graphics levels.
 # Every sudden stop reports coords, nearest colliders, whether they have drawn geometry.
 # PART=i/N splits the work; each run must stay < 100 s.
 import os, json, time
@@ -84,6 +86,96 @@ WALK = """(()=>{const e=__E[%d],off=%f,rev=%d;
   if(stuck>90)return {stuck:[+s.x.toFixed(1),+s.z.toFixed(1)],far:+far.toFixed(1),end,near:window.__near(s.x,s.z,5,s.heading).slice(0,4)};
   return {far:+far.toFixed(1),end}})()"""
 
+# ---- MODE=pts (q49 fix G): targeted 4-direction drives ----------------------
+MOUNT49 = """(()=>{try{
+  const s=GH.player.state;if(s.onFoot)PILOT.tapE();for(let i=0;i<30;i++)__step(1/60);
+  GH.police.heatCap=0;GH.police.setHeat?GH.police.setHeat(0):(GH.police.heat=0);
+  if(!GH.traffic.__frozen){GH.traffic.update=function(){};GH.traffic.__frozen=1}
+  const ca=GH.addons.find(a=>a.id==='coords');if(ca&&ca.start)ca.start();
+  return JSON.stringify({veh:!!s.vehicle})}catch(e){return 'LOI '+e.stack}})()"""
+
+DRIVE49 = """(()=>{const X=%f,Z=%f,ux=%f,uz=%f,R0=%f;
+  const sx=X+ux*R0,sz=Z+uz*R0;
+  const s=GH.player.state;let v=s.vehicle&&s.vehicle.state;
+  // shore points sit in water: a drive can end in a splash-death respawn on
+  // foot, so re-mount before the next direction instead of failing the point
+  if(!v){PILOT.tapE();for(let i=0;i<12;i++)__step(1/60);v=s.vehicle&&s.vehicle.state}
+  if(!v)return{t:'skip'};
+  if(GH.city.waterAt(sx,sz,GH.city.groundY(sx,sz)+.2))return{t:'skip'};
+  v.x=sx;v.z=sz;v.heading=Math.atan2(-ux,-uz);v.vx=v.vz=v.speed=0;
+  v.y=GH.city.groundY(sx,sz)+.2;s.x=sx;s.z=sz;s.health=100;s.dead=false;
+  const ca=GH.addons.find(a=>a.id==='coords');if(ca&&ca.start)ca.start();
+  const na=GH.addons.find(a=>a.id==='nails');if(na&&na.fixFlat)na.fixFlat();
+  // townEdge (30_player.js): roads+/-170 m clamp with its own toast — a designed
+  // soft boundary, not an invisible wall; flag stops sitting on it as 'edge'
+  let EB=null;
+  try{const N=(GH.city.roads&&GH.city.roads.nodes)||[];
+    if(N.length){EB=[1e9,-1e9,1e9,-1e9];
+      for(const n of N){EB[0]=Math.min(EB[0],n.x-170);EB[1]=Math.max(EB[1],n.x+170);EB[2]=Math.min(EB[2],n.z-170);EB[3]=Math.max(EB[3],n.z+170)}}}catch(e){}
+  const atEdge=v=>!!EB&&(Math.abs(v.x-EB[0])<.05||Math.abs(v.x-EB[1])<.05||Math.abs(v.z-EB[2])<.05||Math.abs(v.z-EB[3])<.05);
+  let steps=0,prev=v.speed,slow=0,minD=1e9,ev=null,px=v.x,pz=v.z;
+  PILOT.hold('KeyW',1);
+  while(steps<360){__step(1/30);steps++;
+    s.health=100;
+    const d=Math.hypot(v.x-X,v.z-Z);if(d<minD)minD=d;
+    // >5 m in one 1/30 s step = respawn teleport, not physics: the drown-death
+    // spike at the spawn point used to register as a bump at the point (10,-64)
+    const jump=Math.hypot(v.x-px,v.z-pz);const ox=px,oz=pz;px=v.x;pz=v.z;
+    if(jump>5){ev={t:'skip',why:'respawn',min:+minD.toFixed(1)};break}
+    const dv=prev-v.speed;prev=v.speed;
+    // water drag also spikes dv: check the splash FIRST so a bike rolling into
+    // the shallows is a skip, never a phantom "bump" (930,-1156 from S)
+    if(GH.city.waterAt(v.x,v.z,v.y)){ev={t:'splash',min:+minD.toFixed(1),x:+v.x.toFixed(1),z:+v.z.toFixed(1)};break}
+    // only judge the POINT: a spike far from it (minD>=6) is a river death /
+    // respawn ghost or an unrelated snag 20 m out — not this point's verdict
+    if(dv>3&&!s.dead&&minD<6){
+      // the bounce moves the bike ~3 m off the box it hit (930,-1156: stop 3.3 m
+      // from the named bank box), so probe the whole pre->post-bounce segment
+      let hit=null;
+      for(let t=0;t<=5;t++){
+        const qx=ox+(v.x-ox)*t/5,qz=oz+(v.z-oz)*t/5;
+        for(const o of GH.city.colliders.query(qx,qz,2)||[]){
+          const dx=Math.max(o.minx-qx,0,qx-o.maxx),dz=Math.max(o.minz-qz,0,qz-o.maxz);
+          const dd=Math.hypot(dx,dz);
+          const ok=!!(o.name||o.prop||o.rail||(o.slit&&Math.min(o.maxx-o.minx,o.maxz-o.minz)>0.25))&&o.vis!==0;
+          if(ok&&dd<1.2&&(!hit||dd<hit.d))hit={id:o.id,n:o.name||o.prop||'rail',d:+dd.toFixed(2)}}}
+      ev={t:'bump',dv:+dv.toFixed(1),min:+minD.toFixed(1),x:+v.x.toFixed(1),z:+v.z.toFixed(1),hit:hit,edge:atEdge(v)?1:0};break}
+    if(v.speed<1.5&&steps>90&&minD<6){if(++slow>75){ev={t:'stuck',min:+minD.toFixed(1),x:+v.x.toFixed(1),z:+v.z.toFixed(1)};break}else continue}
+    else slow=0;
+    if(steps>45&&minD<10&&d>minD+15)break}
+  PILOT.hold('KeyW',0);v.vx=v.vz=v.speed=0;
+  return ev||{t:'through',min:+minD.toFixed(1),x:+v.x.toFixed(1),z:+v.z.toFixed(1)}})()"""
+
+# collider dump near a stop: id/bounds/name/prop/vis — the toast fix reads id+name
+COL49 = """(()=>{try{const X=%f,Z=%f,out=[];
+  for(const o of GH.city.colliders.query(X,Z,4)){
+    const dx=Math.max(o.minx-X,0,X-o.maxx),dz=Math.max(o.minz-Z,0,Z-o.maxz);
+    // ok = a collider the player can SEE or that names itself: city name, prop
+    // kind (toast map), rail, or a slit wall wide enough to draw a gapWall box
+    const ok=!!(o.name||o.prop||o.rail||(o.slit&&Math.min(o.maxx-o.minx,o.maxz-o.minz)>0.25));
+    out.push({id:o.id,b:[o.minx,o.maxx,o.minz,o.maxz].map(v=>+v.toFixed(1)),
+      y:[+(o.miny||0).toFixed(2),+(o.maxy||0).toFixed(2)],
+      name:o.name||null,prop:o.prop||null,soft:!!o.soft,rail:!!o.rail,slit:!!o.slit,
+      vis:(o.vis===undefined?'-':o.vis),d:+Math.hypot(dx,dz).toFixed(2),ok:ok?1:0})}
+  return JSON.stringify(out)}catch(e){return 'LOI '+e.stack}})()"""
+
+PTS_GEN = """(()=>{try{const C=GH.city,P=[];
+  for(const p of [[161,-163],[162,-163],[347,-163],[391,-164],[849,-164],[-420,123],[-438,314],[947,-169],[951,-169],[-418,491]])P.push([p[0],p[1],'viec']);
+  const gy=(x,z)=>C.groundY(x,z)+.2,w=(x,z)=>C.waterAt(x,z,gy(x,z));
+  const offs=[[7,0],[-7,0],[0,7],[0,-7],[5,5],[-5,5],[5,-5],[-5,-5]];
+  let sh=0;
+  for(let x=-680;x<=1480&&sh<26;x+=46)for(let z=-1260;z<=1260&&sh<26;z+=52){
+    if(w(x,z))continue;let near=0;
+    for(const o of offs)if(w(x+o[0],z+o[1])){near=1;break}
+    if(near){P.push([x,z,'shore']);sh++}}
+  let gr=0;
+  for(let x=-680;x<=1480&&gr<12;x+=115)for(let z=-1260;z<=1260&&gr<12;z+=137){
+    if(w(x,z))continue;
+    if(C.offRoad(x,z)>14){P.push([x,z,'grass']);gr++}}
+  try{const lb=C.pois.longBien;if(lb&&lb.x0!==undefined)
+    for(let x=lb.x0+20;x<=lb.x1-20;x+=60)P.push([x,lb.z!==undefined?lb.z:-160,'underbridge'])}catch(e){}
+  return JSON.stringify(P)}catch(e){return 'LOI '+e.stack}})()"""
+
 async def run(g):
     await patched(g, os.environ['GAME'])
     await g.js(PRE)
@@ -124,6 +216,57 @@ async def run(g):
                 await g.js("GH.player.teleport(%f,%f,0);for(let i=0;i<15;i++)__step(1/60);1" % (sx, sz))
                 await snap(g, 'spot_%s_%.0f_%.0f' % (nm, sx, sz))
         print('== c24_sweep spots part %d/%d: %d stuck' % (i, n, bad))
+        return
+    if MODE == 'pts':
+        # q49 fix G: drive-through probe at suspicious points. WHY the old modes
+        # missed the VIEC crash points: (a) drive mode only COASTS along road-node
+        # edges and its invisible() rule ignores any contact with drawn geometry,
+        # so a named real obstacle (wall/tree/lamp) was silently accepted; (b) the
+        # detector needs a >3 m/s per-frame drop — a corner jam never spikes;
+        # (c) spots mode walks on foot and never samples shore/grass/under-bridge;
+        # (d) Q defaults to low only. Here: real-key 4-direction drives through
+        # each point, bump OR 2.5 s stuck both reported, colliders dumped WITH
+        # id/name/prop/vis so the toast fix (32_vehicles.js) can be verified.
+        m = await g.js(MOUNT49)
+        if str(m).startswith('LOI'): print('MOUNT:', str(m)[:200]); return
+        gen = await g.js(PTS_GEN)
+        if str(gen).startswith('LOI'): print('GEN:', str(gen)[:300]); return
+        P = json.loads(gen)
+        print('pts:', len(P), 'Q=%s' % Q)
+        bad = 0
+        for k, (x, z, tag) in enumerate(P):
+            if k < i * len(P) // n or k >= (i + 1) * len(P) // n: continue
+            if time.time() - T > SECS: print('TIME CUT at', k, tag); break
+            evs = []
+            for d, (ux, uz) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
+                r = await g.js(DRIVE49 % (x, z, ux, uz, 22.0))
+                if not isinstance(r, dict) or 't' not in r: print('SKIP %s %s,%s from %s (%s)' % (tag, x, z, 'NESW'[d], str(r)[:60])); continue
+                if r['t'] == 'through': continue
+                if r['t'] == 'skip': print('SKIP %s %s,%s from %s (%s)' % (tag, x, z, 'NESW'[d], r.get('why', 'water start'))); continue
+                if r['t'] == 'splash': print('SKIP %s %s,%s from %s (drove into water)' % (tag, x, z, 'NESW'[d])); continue
+                r['dir'] = d; evs.append(r)
+            if not evs: print('PASS %s,%s [%s]' % (x, z, tag)); continue
+            r = evs[0]
+            dump = json.loads(await g.js(COL49 % (r['x'], r['z'])) or '[]')
+            # SEEN = every collider touching the stop is drawn/named (a real
+            # obstacle, toast names it); BAD = invisible wall or no collider.
+            near = [c for c in dump if c['d'] <= 1.0]
+            phantom = [c for c in near if not c['ok'] or c['vis'] == 0]
+            # a bump explained by a drawn/named box on the bounce segment, or by
+            # the town-edge clamp (its own toast), counts as SEEN
+            bumps = [e for e in evs if e['t'] == 'bump']
+            hits = [e.get('hit') for e in bumps]
+            edges = [e.get('edge') for e in bumps]
+            explained = bool(bumps) and all(h or ed for h, ed in zip(hits, edges))
+            verdict = 'BAD' if (phantom or (not near and not explained)) else 'SEEN'
+            bad += verdict == 'BAD'
+            print('%s %s %s,%s [%s] at %s,%s min %s dirs %s hits %s edge %s' % (
+                verdict, '+'.join(e['t'] for e in evs).upper(), x, z, tag,
+                r['x'], r['z'], r.get('min'),
+                ''.join('NESW'[e['dir']] for e in evs), hits, edges))
+            for c in dump: print('    COL', c)
+            await snap(g, 'q49pts_%s_%d_%d' % (tag.lower(), x, z))
+        print('== c24_sweep pts part %d/%d: %d BAD events, Q=%s' % (i, n, bad, Q))
         return
     nedges = await g.js(SETUP)
     rides = dist = 0; stops = []; seen = []

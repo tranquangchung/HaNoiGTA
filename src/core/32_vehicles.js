@@ -90,8 +90,16 @@ export function collideCircle(st, radius, out) {
   for (let i = 0; i < boxes.length; i++) {
     const b = normAABB(boxes[i]);
     if (!b) continue;
+    if (boxes[i].vis === 0) continue;   // q49 B: prop not drawn this step (LOD/density/quality) => no collision
     if (b.y0 !== undefined && b.y1 !== undefined &&
         (b.y1 < ey0 + 0.05 || b.y0 > ey1)) continue;
+    // q49 C: low boxes (<25 cm, top near the feet) are climbed over with a
+    // light drag instead of a crash — kerbs, steps, dropped litter.
+    if (b.y0 !== undefined && b.y1 !== undefined &&
+        b.y1 - b.y0 < 0.25 && b.y1 <= ey0 + 0.3) {
+      st.vx *= 0.99; st.vz *= 0.99;
+      continue;
+    }
     const cx = clamp(st.x, b.x0, b.x1), cz = clamp(st.z, b.z0, b.z1);
     let dx = st.x - cx, dz = st.z - cz;
     const d2 = dx * dx + dz * dz;
@@ -114,7 +122,7 @@ export function collideCircle(st, radius, out) {
         const vn = st.vx * nx + st.vz * nz;
         if (vn < 0) {
           st.vx -= nx * vn; st.vz -= nz * vn;
-          if (-vn > hit) { hit = -vn; if (out) { out.kind = 'prop'; out.x = st.x; out.z = st.z; out.speed = hit; } }
+          if (-vn > hit) { hit = -vn; if (out) { out.kind = 'prop'; out.x = st.x; out.z = st.z; out.speed = hit; out.box = boxes[i]; } }
         }
         continue;
       }
@@ -141,7 +149,7 @@ export function collideCircle(st, radius, out) {
         hit = imp;
         if (out) {
           out.kind = !boxes[i].soft && (b.y1 === undefined || b.y1 >= 1.7) ? 'wall' : 'prop';
-          out.x = st.x; out.z = st.z; out.speed = imp;
+          out.x = st.x; out.z = st.z; out.speed = imp; out.box = boxes[i];
         }
       }
     }
@@ -414,7 +422,23 @@ export function applyImpact(ctx, ps, info) {
       ps.hurtBy = kind;
       if (f >= 2 && ctx.hud && ctx.hud.toast) {   // say why the bar went down
         const n = Math.round(f);
-        ctx.hud.toast((fault === 'npc' ? 'Bị xe khác tông' : kind === 'vehicle' ? 'Tông vào xe khác' : 'Đâm vào vật cản') + ': −' + n + ' máu', (fault === 'npc' ? 'Another vehicle hit you' : kind === 'vehicle' ? 'You hit a vehicle' : 'You hit something') + ': −' + n + ' HP', '#ff8a7a', { corner: true });
+        // q49 F: name the REAL object ("Đâm vào gốc cây"), never a generic wall.
+        // Unknown name => console.error once per collider so the sweep catches it.
+        const CN = { tree: 'gốc cây', lamp: 'cột đèn', bike: 'xe máy', cart: 'xe đẩy', stool: 'ghế nhựa', table: 'cái bàn' };
+        const EN = { tree: 'a tree trunk', lamp: 'a lamp post', bike: 'a parked motorbike', cart: 'a street cart', stool: 'a plastic stool', table: 'a table' };
+        const NEN = { 'tòa nhà': 'a building', 'thành cầu': 'a bridge parapet', 'bờ nước': 'the water edge' };
+        const box = info.box || null;
+        let nm = null, nmEn = null;
+        if (box && box.prop) { nm = CN[box.prop] || null; nmEn = EN[box.prop] || null; }
+        else if (box && box.name) { nm = box.name; nmEn = NEN[box.name] || box.name; }
+        if (!nm && kind !== 'ped' && kind !== 'vehicle' && fault !== 'npc') {
+          const key = box ? (box.id === undefined ? String(box.prop || box) : box.id) : 'none';
+          if (!applyImpact._bad) applyImpact._bad = new Set();
+          if (!applyImpact._bad.has(key)) { applyImpact._bad.add(key); console.error('[q49] crash on unnamed collider — sweep should catch it:', key, box); }
+        }
+        const base = fault === 'npc' ? 'Bị xe khác tông' : kind === 'vehicle' ? 'Tông vào xe khác' : nm ? 'Đâm vào ' + nm : 'Đâm vào vật cản';
+        const baseEn = fault === 'npc' ? 'Another vehicle hit you' : kind === 'vehicle' ? 'You hit a vehicle' : nmEn ? 'You hit ' + nmEn : 'You hit something';
+        ctx.hud.toast(base + ': −' + n + ' máu', baseEn + ': −' + n + ' HP', '#ff8a7a', { corner: true });
       }
       ps.health = clamp((ps.health === undefined ? 100 : ps.health) - f, 0, 100);
       if (st) st._lastHurtT = now;          // 1.5 s no further HP loss

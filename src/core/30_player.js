@@ -145,6 +145,86 @@ function poseCharacter(ch, o) {
   ch.headG.rotation.x = o.rider ? 0.05 : -runF * 0.1;
 }
 
+// q49 E: corner-jam auto-shove. collideCircle's push-out cancels the reverse
+// velocity every frame when the car is wedged between two hard boxes, so
+// holding S can oscillate forever (-418,491). After 2 s of pressed
+// throttle/brake with no movement next to a blocker, march 16 directions and
+// walk the car to the freest one. Heading convention: forward = (sin h, cos h).
+function jamFreeDir(q, city, R) {
+  let bestA = null, bestD = 0.8;                   // want > 0.8 m of clear march
+  for (let k = 0; k < 16; k++) {
+    const a = k * Math.PI / 8, sx = Math.sin(a), sz = Math.cos(a);
+    let free = 0;
+    for (let d = 0.4; d <= 3.2; d += 0.4) {
+      const px = q.x + sx * d, pz = q.z + sz * d;
+      const hits = city.colliders.query(px, pz, R * 0.75 + 0.25) || [];
+      let blocked = false;
+      for (const o of hits) {
+        if (o.miny > 1.6 || o.maxy < 0.3 || o.vis === 0) continue;
+        if (px > o.minx - R * 0.75 && px < o.maxx + R * 0.75 &&
+            pz > o.minz - R * 0.75 && pz < o.maxz + R * 0.75) { blocked = true; break; }
+      }
+      if (blocked) break;
+      free = d;
+    }
+    if (free > bestD) { bestD = free; bestA = a; }
+  }
+  // q49 E2: report the clear march length too — jamShove needs it to know how
+  // far it can nudge in one shove
+  return bestA === null ? null : { a: bestA, d: bestD };
+}
+function jamShove(q, city, v) {
+  const R = v.dims.r || 0.9, R2 = R * 0.75;
+  // q49 E3: boxes we are ALREADY touching must not veto the nudge — at
+  // -418,491 the bike leans on 2104 reversing into it, and the first 0.2 m
+  // probe still reads "blocked" by that same wall, so the shove never moved
+  const touch = new Set(), T0 = R + 0.05;          // E4: slack, see trigger
+  for (const o of (city.colliders.query(q.x, q.z, R + 0.6) || [])) {
+    if (o.miny > 1.6 || o.maxy < 0.3 || o.vis === 0) continue;
+    if (q.x > o.minx - T0 && q.x < o.maxx + T0 && q.z > o.minz - T0 && q.z < o.maxz + T0) touch.add(o.id);
+  }
+  const fd = jamFreeDir(q, city, R);
+  if (fd !== null) {
+    q.heading = fd.a;
+    const sx = Math.sin(fd.a), sz = Math.cos(fd.a);
+    // q49 E2: nudge as far as the free march allows (was capped at 1.0 m, too
+    // short to clear the corner pocket at -418,491)
+    for (let d = 0.2; d <= Math.min(2.4, fd.d); d += 0.2) {
+      const px = q.x + sx * d, pz = q.z + sz * d;
+      const hits = city.colliders.query(px, pz, R2 + 0.25) || [];
+      let blocked = false;
+      for (const o of hits) {
+        if (o.miny > 1.6 || o.maxy < 0.3 || o.vis === 0 || touch.has(o.id)) continue;
+        if (px > o.minx - R2 && px < o.maxx + R2 &&
+            pz > o.minz - R2 && pz < o.maxz + R2) { blocked = true; break; }
+      }
+      if (blocked) break;
+      q.x = px; q.z = pz;
+    }
+  } else {
+    // q49 E2: wedged INSIDE a hard box — every march direction reads blocked at
+    // the first probe, so the old code only flipped the heading and never moved
+    // (heading pi at -418,491). Push out along the shallowest penetration axis.
+    let best = null;
+    for (const o of (city.colliders.query(q.x, q.z, R + 0.6) || [])) {
+      if (o.miny > 1.6 || o.maxy < 0.3 || o.vis === 0) continue;
+      if (!(q.x > o.minx - R2 && q.x < o.maxx + R2 && q.z > o.minz - R2 && q.z < o.maxz + R2)) continue;
+      const pens = [[q.x - (o.minx - R2), 0], [(o.maxx + R2) - q.x, 1], [q.z - (o.minz - R2), 2], [(o.maxz + R2) - q.z, 3]];
+      pens.sort((p, t) => p[0] - t[0]);
+      if (!best || pens[0][0] < best.p) best = { p: pens[0][0], ax: pens[0][1], o };
+    }
+    if (best) {
+      const m = R2 + 0.15;
+      if (best.ax === 0) q.x = best.o.minx - m;
+      else if (best.ax === 1) q.x = best.o.maxx + m;
+      else if (best.ax === 2) q.z = best.o.minz - m;
+      else q.z = best.o.maxz + m;
+    }
+    q.heading += Math.PI;                          // boxed in on all sides: flip
+  }
+  q.vx = 0; q.vz = 0; q.speed = 0;
+}
+
 // ---- createPlayer(THREE, city, opts) --------------------------------------
 export function createPlayer(THREE, city, opts) {
   opts = opts || {};
@@ -651,6 +731,7 @@ export function createPlayer(THREE, city, opts) {
 
   let nosed = 0, wedged = 0;
   let stuckX = 0, stuckZ = 0, stuckT = 0, footX = 0, footZ = 0, footT = 0;
+  let jamT = 0, jamX = 0, jamZ = 0, jamCd = 0;   // q49 E: corner-jam auto-shove
   let phase = 0, prevEnter = 0, prevJump = 0, jumpQueued = false;
   // natural-movement locomotion state: yaw rate (rad/s) for eased, rate-
   // limited turning; smoothed forward accel + roll for body lean; landing
@@ -1517,6 +1598,29 @@ export function createPlayer(THREE, city, opts) {
         // right behind a stall box (no soft overlap in those frames) and slam
         // the next hard box: "kẹt mà vẫn mất máu oan".
         if (q.squeeze > 0) { const m = Math.hypot(q.vx, q.vz); if (m > 5) { q.vx *= 5 / m; q.vz *= 5 / m; } }
+        // q49 E: corner jam — pressed throttle/brake, ~no movement, and a hard
+        // blocker touching us: after 2 s shove the car toward free space.
+        if (jamCd > 0) jamCd -= dt;
+        const pressing = _cmd.throttle > 0 || (_cmd.brake > 0 && !_cmd.hold);
+        if (pressing && Math.abs(q.speed) < 0.6) {
+          if (Math.hypot(q.x - jamX, q.z - jamZ) > 0.6) { jamX = q.x; jamZ = q.z; jamT = 0; }
+          else jamT += dt;
+          if (jamT > 2 && jamCd <= 0) {
+            const R = v.dims.r || 0.9;
+            let touching = false;
+            const hits = city.colliders.query(q.x, q.z, R + 0.6) || [];
+            // q49 E4: +0.05 slack — the bike rests at EXACTLY R from the face
+            // (collideCircle parks it there), so a strict > fails by epsilon
+            // and the jam never fires (-418,491 heading pi)
+            const T = R + 0.05;
+            for (const o of hits) {
+              if (o.miny > 1.6 || o.maxy < 0.3 || o.vis === 0) continue;
+              if (q.x > o.minx - T && q.x < o.maxx + T && q.z > o.minz - T && q.z < o.maxz + T) { touching = true; break; }
+            }
+            if (touching) { jamShove(q, city, v); jamT = 0; jamCd = 1.5; }
+            else jamT = 0;                          // stopped in the open (lights): leave it alone
+          }
+        } else jamT = 0;
         // nose against something and the throttle held: say how to get out
         nosed = _cmd.throttle > 0 && !apCmd && v.state.speed < 0.6 ? nosed + dt : 0;
         if (nosed > 1.5) {

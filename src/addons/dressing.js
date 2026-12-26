@@ -313,6 +313,14 @@ export function create(ctx) {
     const DC = L.dstC ? L.dstC.array : null, DU = L.dstU ? L.dstU.array : null;
     const F = L.far, FD = F ? F.instanceMatrix.array : null, FC = F && DC ? F.instanceColor.array : null, r2 = L.lowR * L.lowR;
     let n = 0, nf = 0, nq = 0;
+    // q49 fix B: undrawn => must not collide. Clear the shared visibility flags
+    // of every prop collider linked to this layer; the emit paths below set
+    // vis=1 again for each instance actually written (near OR far copy).
+    const CA = L.colAll;
+    if (CA) {
+      for (let k = 0; k < CA.length; k++) CA[k].vis = 0;
+      if (!enabled) return;                 // dressing hidden entirely => nothing collides
+    }
     // chunks in view, nearest first (hidden props are then rejected before
     // shading). Shadow casters stay all round: they shade the picture from
     // behind. Mirrored layers too: the water looks the other way.
@@ -339,6 +347,8 @@ export function create(ctx) {
         for (let i = L.start[c], e = L.start[c + 1]; i < e; i++) {
           const so = i * st, d = n * st;
           if (R[i] >= dd && !(L.solid && (M[so + 12] - px) ** 2 + (M[so + 14] - pz) ** 2 < SOLID_R2)) continue;
+          const ci = L.colI ? L.colI[i] : null;
+          if (ci) ci.vis = 1;               // drawn (near copy below, or far copy next) => collider live
           if (F && (M[so + 12] - px) ** 2 + (M[so + 14] - pz) ** 2 > r2) {
             const fd = nf * 16;
             for (let q = 0; q < 16; q++) FD[fd + q] = M[so + q];
@@ -1384,12 +1394,50 @@ export function create(ctx) {
       acc.add([b.minx, 0, b.minz], [b.maxx, b.h, b.maxz]);
       propBoxes.push(b);
     }
+    // q49 fix B: link each accepted prop collider to the ground-level instances
+    // that DRAW it (solid layers, 0.4 m slack). repack() clears/sets it.vis per
+    // half-chunk step and collideCircle() skips vis===0, so an undrawn prop
+    // (LOD/density/quality cull) can never be an invisible wall again.
+    const solidL = layers.filter((L) => L.solid && L.total);
+    const bucket = new Map();                      // "gx,gz" (0.5 m) -> [{L,i,x,z}]
+    for (const L of solidL) {
+      const M = L.M, st2 = L.stride;
+      for (let i = 0; i < L.total; i++) {
+        if (M[i * st2 + 13] > 1.7) continue;       // lamp heads / canopies sit above the base
+        const ix = M[i * st2 + 12], iz = M[i * st2 + 14];
+        const k = Math.round(ix * 2) + ',' + Math.round(iz * 2);
+        let a = bucket.get(k); if (!a) bucket.set(k, a = []);
+        a.push({ L, i, x: ix, z: iz });
+      }
+    }
     for (const b of propBoxes) {
       const it = cols.add([b.minx, 0, b.minz], [b.maxx, b.h, b.maxz]);
       if (it && b.h < 1.7) it.soft = true;          // a stuck bike may squeeze past (32_vehicles.js)
       it.prop = b.kind;
       if (it && b.src && b.src.__cl) b.src.__cl.box = it;   // stool cluster -> scatter can flatten it
       pcStats[b.kind]++; pcStats.boxes++;
+      const x0 = Math.floor((b.minx - 0.4) * 2), x1 = Math.floor((b.maxx + 0.4) * 2);
+      const z0 = Math.floor((b.minz - 0.4) * 2), z1 = Math.floor((b.maxz + 0.4) * 2);
+      let live = false;
+      for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
+        const a = bucket.get(gx + ',' + gz);
+        if (!a) continue;
+        for (const e of a) {
+          if (e.x < b.minx - 0.4 || e.x > b.maxx + 0.4 || e.z < b.minz - 0.4 || e.z > b.maxz + 0.4) continue;
+          if (e.L.colI && e.L.colI[e.i]) continue;  // instance already claimed by another prop
+          if (!e.L.colI) e.L.colI = new Array(e.L.total).fill(null);
+          e.L.colI[e.i] = it;
+          live = true;
+        }
+      }
+      it.vis = live ? 1 : 0;                        // never drawn => never collides
+      if (!live) pcStats.orphan = (pcStats.orphan || 0) + 1;
+    }
+    for (const L of solidL) {
+      if (!L.colI) continue;
+      const all = [];
+      for (let i = 0; i < L.total; i++) if (L.colI[i] && all.indexOf(L.colI[i]) < 0) all.push(L.colI[i]);
+      L.colAll = all;
     }
     solid.length = 0;
   }

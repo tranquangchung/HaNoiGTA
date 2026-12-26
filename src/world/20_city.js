@@ -377,7 +377,8 @@ export function buildCity(THREE, opts = {}) {
   function addBoxCol(x, z, w, d, h, y0 = 0, ry = 0) {
     const c = Math.abs(Math.cos(ry || 0)), s = Math.abs(Math.sin(ry || 0));
     const ex = (w / 2) * c + (d / 2) * s, ez = (w / 2) * s + (d / 2) * c;
-    colliders.add([x - ex, y0, z - ez], [x + ex, y0 + h, z + ez]);
+    const it = colliders.add([x - ex, y0, z - ez], [x + ex, y0 + h, z + ez]);
+    if (it && h >= 3) it.name = 'tòa nhà';        // q49: named crash toast "Đâm vào tòa nhà"
     if (y0 === 0 && h > 4 && ex > 1 && ez > 1) houses.push([x - ex, x + ex, z - ez, z + ez, h]);
   }
   const houses = [];
@@ -393,9 +394,11 @@ export function buildCity(THREE, opts = {}) {
     return it;
   }
   function waterCol(x0, z0, x1, z1, yTop) {
-    return aliasCol(colliders.add(
+    const it = aliasCol(colliders.add(
       [Math.min(x0, x1), -1, Math.min(z0, z1)],
       [Math.max(x0, x1), yTop === undefined ? 1.5 : yTop, Math.max(z0, z1)]));
+    if (it) it.name = 'bờ nước';        // q49: named crash toast "Đâm vào bờ nước"
+    return it;
   }
   function meshOf(geos, ds) {
     if (!geos.length) return null;
@@ -1856,7 +1859,8 @@ export function buildCity(THREE, opts = {}) {
         // (x=1410, filtered above) — the old 1414 end left a 4 m invisible
         // stub at the bridge mouth (ghostmap over R4.0).
         const x1 = sz > 0 && x === 1400 ? 1410 : x + 20;
-        colliders.add([x, y0, bz + sz * 8.0 - 0.6], [x1, y1, bz + sz * 8.0 + 0.6]);
+        const rail = colliders.add([x, y0, bz + sz * 8.0 - 0.6], [x1, y1, bz + sz * 8.0 + 0.6]);
+        if (rail) rail.name = 'thành cầu';        // q49: named crash toast "Đâm vào thành cầu"
       }
     }
     pois.longBien = { x0: L.longBien.x0, x1: L.longBien.x1, z: bz };
@@ -1874,10 +1878,15 @@ export function buildCity(THREE, opts = {}) {
       flat.push(T.box(w, h, d, x, h / 2, z, col, ry));
       flat.push(T.box(w + 1.4, 0.9, d + 1.4, x, h + 0.45, z, shade(col, 0.82), ry));
       flat.push(T.box(w - 3, 1.7, d - 3, x, h + 1.7, z, KIT.roofTile, ry));
-      for (const wy of [3.4, 7.0]) {                            // window bands, front
-        const p = fx(0, d / 2 + 0.08);
-        flat.push(T.box(w - 3.5, 1.5, 0.16, p[0], wy, p[1], 0x3d4f63, ry));
+      for (const fy of [1, -1]) {                               // window bands, front AND back (q49: rear face was a smooth blank wall)
+        for (const wy of [3.4, 7.0]) {
+          const p = fx(0, fy * (d / 2 + 0.08));
+          flat.push(T.box(w - 3.5, 1.5, 0.16, p[0], wy, p[1], 0x3d4f63, ry));
+        }
       }
+      const bd = fx(0, -(d / 2 + 0.12));                        // back door + lintel
+      flat.push(T.box(2.6, 4.2, 0.2, bd[0], 2.1, bd[1], 0x4a3627, ry));
+      flat.push(T.box(3.4, 0.35, 0.5, bd[0], 4.4, bd[1], 0xf7f2e4, ry));
       const nC = Math.max(4, Math.round(w / 6));                // portico columns
       for (let i = 0; i < nC; i++) {
         const p = fx(-w / 2 + 2.5 + i * (w - 5) / (nC - 1), d / 2 + 1.5);
@@ -3122,11 +3131,19 @@ export function buildCity(THREE, opts = {}) {
       const open = distToPolyline(mx, mz, crossPts) < D;
       // a 13 m slanted chord makes a box that reaches 5 m up the bank, a wall
       // nobody can see: cut every chord into short pieces that hug the waterline
-      for (let q = 0; q < 6; q++) {
-        const b0 = a0 + (a1 - a0) * q / 6, b1 = a0 + (a1 - a0) * (q + 1) / 6;
+      // q49: 6 sub-pieces made 1.7 m chords; an axis-aligned box around a 45°
+      // chord reaches ~chord/2+pad ≈ 1.65 m inland of the drawn waterline (the
+      // invisible wall at 161,-163). 18 pieces => 0.57 m chords => ~0.56 m lip,
+      // rim-scale, and consecutive boxes still overlap (seal kept).
+      for (let q = 0; q < 18; q++) {
+        const b0 = a0 + (a1 - a0) * q / 18, b1 = a0 + (a1 - a0) * (q + 1) / 18;
         const ax = cx + Math.cos(b0) * rx, az = cz + Math.sin(b0) * rz, bx = cx + Math.cos(b1) * rx, bz = cz + Math.sin(b1) * rz;
         if (open && distToPolyline((ax + bx) / 2, (az + bz) / 2, crossPts) < D - 2) continue;   // the bridge itself
-        waterCol(Math.min(ax, bx) - 0.8, Math.min(az, bz) - 0.8, Math.max(ax, bx) + 0.8, Math.max(az, bz) + 0.8, 1.5);
+        // q49: ±0.8 m of padding stood an invisible 1.5 m wall ~2 m inland of the
+        // visible waterline (crash points 161,-163 / 162,-163). 0.2 m still seals
+        // the ring (consecutive chord AABBs overlap at shared endpoints) and hugs
+        // the drawn water; the rest is the visible 6 cm rim (rimWall).
+        waterCol(Math.min(ax, bx) - 0.2, Math.min(az, bz) - 0.2, Math.max(ax, bx) + 0.2, Math.max(az, bz) + 0.2, 1.5);
       }
     }
   }
