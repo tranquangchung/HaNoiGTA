@@ -1586,6 +1586,22 @@ export function create(ctx) {
     if (!p) return;
     const hd = Math.atan2(g.x - p.x, g.z - p.z);
     ctx.player.teleport(p.x, p.z, hd);
+    // The own bike comes along: left behind, the first "press E" of a new player
+    // was somebody else's bike and three stars.
+    const sv = ctx.startVehicle;
+    if (sv && sv.state && dist(sv.state.x, sv.state.z) > 12) {
+      for (let k = 0; k < 24; k++) {
+        const r = 1.7 + (k >> 3) * 0.8, a = hd + Math.PI / 2 + (k % 8) * Math.PI / 4;
+        const x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
+        if (wet(x, z)) continue;
+        const hit = city.colliders && city.colliders.query ? city.colliders.query(x, z, 1.1) : [];
+        if (hit.some((o) => x > o.minx - 0.9 && x < o.maxx + 0.9 && z > o.minz - 0.9 && z < o.maxz + 0.9)) continue;
+        const v = sv.state;
+        v.x = x; v.z = z; v.heading = hd; v.vx = v.vz = v.speed = 0;
+        if (city.groundY) v.y = city.groundY(x, z) || 0;
+        break;
+      }
+    }
     // On foot camera.yaw NEVER follows state.heading (30_player.js:246 — auto-follow
     // chỉ khi đang lái xe); teleport chỉ snap vị trí, giữ yaw cũ → màn hình quay NGƯỢC
     // phía giver và mũi tên chỉ 180° sau. Snap luôn yaw + snap vị trí để người chơi
