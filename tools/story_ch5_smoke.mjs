@@ -312,7 +312,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   // sode: cung offset tu oqCenter
   ok(typeof mod.SPOTS.sode === 'function', 'SPOTS.sode la ham');
   const ds = mod.SPOTS.sode(W0.city, W0.LAYOUT);
-  ok(Number.isFinite(ds.x) && Number.isFinite(ds.z) && ds.name === 'sạp sổ mơ', 'sode so lieu hop le + ten dung');
+  ok(Number.isFinite(ds.x) && Number.isFinite(ds.z) && ds.name === 'sạp sổ giải mơ', 'sode so lieu hop le + ten dung');
   const W0d = makeWorld();
   W0d.city.pois.oqCenter = { x: 100, z: 200 };
   const ds2 = mod.SPOTS.sode(W0d.city, W0d.LAYOUT);
@@ -617,7 +617,7 @@ section('3b. mission 23 — so khong phai 73 cung thua + rang buoc (paused/dead/
   st2.phase = 'debt';
   ok(W2.cur.hud(st2, W2.def, false).prog.includes('Bà Tư'), 'hud debt: Ba Tu');
   st2.phase = 'dream'; st2.asking = false; st2.waitT = 0;
-  ok(W2.cur.hud(st2, W2.def, false).prog.includes('sạp sổ mơ'), 'hud dream mac dinh');
+  ok(W2.cur.hud(st2, W2.def, false).prog.includes('sạp sổ giải mơ'), 'hud dream mac dinh');
   W2.cur.end(st2, W2.def, W2.K);
 }
 

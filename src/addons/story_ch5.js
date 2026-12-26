@@ -84,7 +84,7 @@ function shuffleArr(arr, rnd) {
   return a;
 }
 const dong = (n) => Math.round(n / 1000) + 'k';
-const BACXA = 0x004d98, BACXA2 = 0xa50044;       // the Bác Xa shirt
+const BACXA = 0x0a4595, BACXA2 = 0xa0123c;       // the Bác Xa shirt: half blue, half maroon (24/25 home)
 const RIVAL_RED = 0xd53a3a; // áo M10 — phe đối thủ
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
 // nv25 — mỗi kiểu về nhà một bộ caption riêng (KICH_BAN #25, theo lựa chọn):
@@ -115,13 +115,13 @@ export const SPOTS = {
     }
     return { x: 0, z: 0, name: 'góc Phố Cổ' };
   },
-  // Sạp sổ mơ — chỗ ông bán sổ mơ ngồi, gần Phố Cổ (offset từ tâm phố cổ).
+  // Sạp sổ giải mơ — chỗ ông bán sổ giải mơ ngồi, gần Phố Cổ (offset từ tâm phố cổ).
   sode: (city, LAYOUT) => {
     const oqc = city && city.pois && city.pois.oqCenter;
     if (oqc && typeof oqc.x === 'number') {
-      return { x: oqc.x - 45, z: oqc.z - 20, name: 'sạp sổ mơ' };
+      return { x: oqc.x - 45, z: oqc.z - 20, name: 'sạp sổ giải mơ' };
     }
-    return { x: -45, z: -20, name: 'sạp sổ mơ' };
+    return { x: -45, z: -20, name: 'sạp sổ giải mơ' };
   },
   // Nhà Minh — điểm cuối của nv25 (V1 map không có poi "nhà", nên lấy
   // offset từ tâm Phố Cổ; resolveSpot sẽ snap về điểm đường gần nhất).
@@ -293,7 +293,7 @@ function tickBet(h, st, def, K) {
       // THUA 95%: mất tiền, mặc áo phe kia, đi một vòng Phố Cổ
       st.phase = 'lap'; st.result = 'lose'; st.lapT = 0; st.cp = 0;
       K.addMoney(-P.stake);
-      st.undress = K.dressPlayer ? K.dressPlayer(BACXA, 10, BACXA2, 0x0a1f4a) : null;
+      st.undress = K.dressPlayer ? K.dressPlayer(BACXA, 10, BACXA2, 0x111a3a) : null;
       if (!st.undress) {                              // no character models: a plain block stands in for the shirt
         st.shirt = blk(K, RIVAL_RED, 0.52, 0.7, 0.34, 0, 1.02, 0);
         K.ctx.player.group.add(st.shirt);
@@ -392,7 +392,7 @@ function endBet(st, def, K) {
 }
 
 // ==================================================================
-// 23. GIẤC MƠ SỐ ĐỀ — ngủ gục ở sạp sổ mơ, mơ thấy mèo vàng, tra sổ ra
+// 23. GIẤC MƠ SỐ ĐỀ — ngủ gục ở sạp sổ giải mơ, mơ thấy mèo vàng, tra sổ ra
 // số 73, đánh lô — nhưng luôn thua (về 37, đảo ngược 73). Thua xong trả
 // nốt nợ sạp đề; Bà Tư đứng chờ để nhắc "Đã bảo rồi mà." rồi mới cho qua.
 // ==================================================================
@@ -402,7 +402,7 @@ function initDe(st, def, spot, K) {
   st.pick = null; st.optsNow = null; st.ba = null;
   const p0 = K.dryPoint(spot.x + 2, spot.z + 1.5);
   const gy = groundAt(K, p0.x, p0.z);
-  // sạp gỗ + cuốn sổ mơ mở (bìa + trang giấy)
+  // sạp gỗ + cuốn sổ giải mơ mở (bìa + trang giấy)
   const stall = new K.THREE.Group();
   stall.add(blk(K, 0x9c6b3f, 1.3, 0.85, 0.8, 0, 0.425, 0));
   stall.add(blk(K, 0x7a4a2a, 0.5, 0.05, 0.36, 0.15, 0.88, 0));
@@ -429,10 +429,10 @@ function askDe(st, def, K) {
   st.asking = true;
   st.optsNow = shuffleArr(def.params.choices, Math.random);
   K.talk([
-    { sp: '', vi: 'Minh gục đầu xuống sạp sổ mơ và thiếp đi. Trong mơ: một con mèo vàng ngồi trên cuốn sổ, nhìn thẳng vào Minh...' },
+    { sp: '', vi: 'Minh gục đầu xuống sạp sổ giải mơ và thiếp đi. Trong mơ: một con mèo vàng ngồi trên cuốn sổ, nhìn thẳng vào Minh...' },
     { sp: 'Mèo vàng (trong mơ)', vi: 'Số của mày ở trong cuốn sổ tao đang ngồi đấy. Đợi tao ngủ dậy tao nhích ra cho.' },
-    { sp: '', vi: 'Minh tỉnh dậy. Cuốn sổ mơ đang mở — trang "mèo": số 73.' },
-    { sp: 'Ông bán sổ mơ', vi: 'Tỉnh rồi à? Mơ thấy gì nào, đánh con mấy đây?' },
+    { sp: '', vi: 'Minh tỉnh dậy. Cuốn sổ giải mơ đang mở — trang "mèo": số 73.' },
+    { sp: 'Ông bán sổ giải mơ', vi: 'Tỉnh rồi à? Mơ thấy gì nào, đánh con mấy đây?' },
   ], { choices: st.optsNow, onPick: (c) => dePicked(st, def, K, c) });
 }
 function dePicked(st, def, K, c) {
@@ -443,6 +443,16 @@ function dePicked(st, def, K, c) {
   st.waitT = 0;
   K.addMoney(-def.params.bet);      // cash on the table, like every other customer
   K.toast('Đánh ' + ((c && c.num) || '?') + ' — ' + dong(def.params.bet) + '... chờ số về.', 'Bet ' + ((c && c.num) || '?') + ' — waiting for the draw.', '#ffd166');
+  K.toast('Ghi rồi nhé. 6 giờ rưỡi ra số, ngồi uống chén nước đã.', 'Noted. The draw is at 6:30 — sit down, have a tea first.', '#cfe3ff');
+  // the clock runs fast (visibly, ~5 s) until the 18:30 draw; smoke fakes have no dayT
+  const P = def.params, s = K.ctx && K.ctx.state;
+  st.hasClock = !!(s && typeof s.dayT === 'number');
+  if (st.hasClock) {
+    const dayLen = (K.ctx.weather && K.ctx.weather.dayLen) || 480;
+    const target = (((P.drawHour || 18.5) - 6 + 24) % 24) / 24;
+    let d = target - s.dayT;
+    if (d > 0) s.clockRate = Math.min(12, Math.max(1, d * dayLen / (P.drawWait || 5)));
+  }
 }
 function tickDe(h, st, def, K) {
   const P = def.params;
@@ -454,13 +464,19 @@ function tickDe(h, st, def, K) {
     return;
   }
   if (st.phase === 'draw') {
-    if (st.waitT < P.drawT) return;
+    // the draw lands at 18:30 on the world clock; smoke fakes (no dayT) fall back to drawT
+    const s = K.ctx && K.ctx.state;
+    const drawn = s && typeof s.dayT === 'number'
+      ? (6 + s.dayT * 24) % 24 >= (P.drawHour || 18.5)
+      : st.waitT >= P.drawT;
+    if (!drawn && st.waitT < 30) return; // safety valve: a stalled clock must not hang the mission
+    if (s && s.clockRate) s.clockRate = 1; // Bà Tư's debt chat runs at normal speed again
     // LUÔN THUA: số về không bao giờ khớp số đã đánh — về 37
     st.phase = 'debt'; st.waitT = 0;
     if (st.pick && st.pick.num === '73') {
-      K.toast('Về 37! Minh đánh 73. Đúng cả hai số, chỉ sai thứ tự.', 'Draw: 37! Minh bet 73 — mirrored the wrong way.', '#ff4d6d');
+      K.toast('18:30 — Về 37! Minh đánh 73. Đúng cả hai số, chỉ sai thứ tự.', '18:30 — Draw: 37! Minh bet 73 — mirrored the wrong way.', '#ff4d6d');
     } else {
-      K.toast('Về ' + P.result + '. Trượt rồi, mất toi ' + dong(P.bet) + '.', 'Draw: ' + P.result + '. Nothing won — ' + dong(P.bet) + ' gone.', '#ff4d6d');
+      K.toast('18:30 — Về ' + P.result + '. Trượt rồi, mất toi ' + dong(P.bet) + '.', '18:30 — Draw: ' + P.result + '. Nothing won — ' + dong(P.bet) + ' gone.', '#ff4d6d');
     }
     return;
   }
@@ -486,12 +502,14 @@ function tickDe(h, st, def, K) {
 function hudDe(st, def, en) {
   const P = def.params;
   if (st.phase === 'draw') {
-    const left = Math.ceil(Math.max(0, P.drawT - st.waitT));
+    // with the world clock the bar eases toward 18:30 over drawWait s; without one, the
+    // old drawT countdown (smoke checks the exact 1 − waitT/drawT formula)
+    const frac = st.hasClock ? Math.min(1, Math.max(0, st.waitT / (P.drawWait || 5))) : st.waitT / P.drawT;
     return {
       prog: en
-        ? 'Waiting for the draw... Minh bet ' + (st.pick ? st.pick.num : '?') + ' (' + left + 's)'
-        : 'Chờ số về... Minh đã đánh ' + (st.pick ? st.pick.num : '?') + ' (còn ' + left + 's)',
-      bar: Math.max(0, 1 - st.waitT / P.drawT),
+        ? 'Waiting for the draw — 18:30. Minh bet ' + (st.pick ? st.pick.num : '?')
+        : 'Chờ 18:30 ra số... Chờ số về. Minh đã đánh ' + (st.pick ? st.pick.num : '?'),
+      bar: Math.max(0, 1 - frac),
     };
   }
   if (st.phase === 'debt') {
@@ -500,7 +518,7 @@ function hudDe(st, def, en) {
   if (st.phase === 'done') {
     return { prog: en ? 'Dream over.' : 'Hết một giấc mơ.', bar: 1 };
   }
-  return { prog: en ? 'Dozing off at the dream-book stall...' : 'Đang ngủ gật ở sạp sổ mơ...', bar: 0.4 };
+  return { prog: en ? 'Dozing off at the dream-book stall...' : 'Đang ngủ gật ở sạp sổ giải mơ...', bar: 0.4 };
 }
 function keyDe(e, st, def, K) {
   if (!e || e.repeat) return false;
@@ -991,34 +1009,35 @@ export const CHAPTER = {
     },
     {
       id: 'ch5m23', num: 23, title: 'Giấc mơ số đề', type: 'ch5_de', reward: 25000, need: 20000,
-      needLine: { sp: 'Ông bán sổ mơ', vi: 'Một con {N}, ví cháu có {M}. Thế thì mơ miễn phí ở nhà cháu ạ.' },
+      needLine: { sp: 'Ông bán sổ giải mơ', vi: 'Một con {N}, ví cháu có {M}. Thế thì mơ miễn phí ở nhà cháu ạ.' },
       giver: {
-        name: 'Ông bán sổ mơ (gần Phố Cổ)', short: 'Ông sổ mơ',
-        where: { vi: 'Sạp sổ mơ nhỏ ở gần Phố Cổ', en: 'Small dream-book stall near the Old Quarter' },
+        name: 'Ông bán sổ giải mơ (gần Phố Cổ)', short: 'Ông sổ giải mơ',
+        where: { vi: 'Sạp sổ giải mơ nhỏ ở gần Phố Cổ', en: 'Small dream-book stall near the Old Quarter' },
         spot: 'sode',
-        objVi: 'Tìm ông bán sổ mơ — sạp sổ mơ gần Phố Cổ (Q để nói chuyện)',
-        objEn: 'Find the dream-book seller — stall near the Old Quarter (Q to talk)',
+        objVi: 'Tìm ông bán sổ giải mơ — sạp sổ giải mơ gần Phố Cổ (Q để nói chuyện) · Nhận ghi đến 18:15, 18:30 ra số',
+        objEn: 'Find the dream-book seller — stall near the Old Quarter (Q to talk) · Slips until 18:15, draw at 18:30',
       },
       intro: [
-        { sp: 'Ông bán sổ mơ', vi: 'Sổ mơ đây, Minh! Mơ thấy gì tra ra số ngay, chuẩn không cần chỉnh.' },
+        { sp: 'Ông bán sổ giải mơ', vi: 'Sổ giải mơ đây! Mơ thấy con gì, tra ra số đề con đó, chuẩn không cần chỉnh!' },
         { sp: 'Minh', vi: 'Cháu... cháu chỉ xem thử thôi đấy.' },
-        { sp: 'Ông bán sổ mơ', vi: 'Ai lúc đầu cũng bảo xem thử. Ngồi xuống đây, ghế êm lắm.' },
+        { sp: 'Ông bán sổ giải mơ', vi: 'Ai lúc đầu cũng bảo xem thử. Ngồi xuống đây, ghế êm lắm.' },
       ],
       objective: {
-        vi: 'Ngủ một giấc ở sạp sổ mơ, mơ thấy gì thì chọn số đó mà đánh. Trượt là mất tiền.',
+        vi: 'Ngủ một giấc ở sạp sổ giải mơ, mơ thấy gì thì chọn số đó mà đánh. Trượt là mất tiền.',
         en: 'Doze off at the dream-book stall and play the golden-cat number — the draw never matches. After losing you still must pay off the stall tab.',
       },
       params: {
         bet: 20000, dreamT: 0.8, drawT: 3.0, debtT: 1.2, result: '37',
+        drawHour: 18.5, drawWait: 5,
         choices: [
-          { vi: 'Đánh 73 — số trong sổ mơ', num: '73' },
+          { vi: 'Đánh 73 — số trong sổ giải mơ', num: '73' },
           { vi: 'Đánh 21 — số Béo vừa mách', num: '21' },
           { vi: 'Đánh 08 — số tự nghĩ ra, khỏi cần sổ', num: '08' },
         ],
       },
       success: [
         { sp: '', vi: 'Minh rời sạp đề. Bà Tư đi bên cạnh, một mắt nhìn đường, một mắt canh cái ví của Minh.' },
-        { sp: 'Bà Tư', vi: 'Bà bán trà đá 30 năm, chưa thấy ai giàu nhờ sổ mơ, trừ thằng bán sổ.' },
+        { sp: 'Bà Tư', vi: 'Bà bán trà đá 30 năm, chưa thấy ai giàu nhờ sổ giải mơ, trừ thằng bán sổ.' },
         { sp: 'Minh', vi: 'Nhưng mà con mơ thấy mèo thật mà bà...' },
         { sp: 'Bà Tư', vi: 'Mèo nó còn chẳng biết đếm. Về nhà!' },
       ],

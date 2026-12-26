@@ -207,6 +207,33 @@ function tools(THREE) {
     g.setIndex(idx);
     return g;
   }
+  // flat convex-hull polygon (fan from centroid, planar UVs) for junction
+  // plates on diagonal arms — one piece, no overlapping coplanar quads
+  function hullUV(pts, y, tile) {
+    const P = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], up = [];
+    for (const p of P) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    lo.pop(); up.pop();
+    const H = lo.concat(up);
+    if (H.length < 3) return null;
+    let s = 0;
+    for (let i = 0; i < H.length; i++) { const a = H[i], b = H[(i + 1) % H.length]; s += a[0] * b[1] - b[0] * a[1]; }
+    if (s > 0) H.reverse();                       // clockwise in (x,z): fan faces +Y
+    let cx = 0, cz = 0;
+    for (const p of H) { cx += p[0]; cz += p[1]; }
+    cx /= H.length; cz /= H.length;
+    const pos = [cx, y, cz], nor = [0, 1, 0], uvs = [cx / tile, cz / tile], idx = [];
+    for (const p of H) { pos.push(p[0], y, p[1]); nor.push(0, 1, 0); uvs.push(p[0] / tile, p[1] / tile); }
+    for (let i = 0; i < H.length; i++) idx.push(0, 1 + i, 1 + ((i + 1) % H.length));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.setIndex(idx);
+    return g;
+  }
   // dashed center line along polyline
   function dashes(pts, hex, y, dash = 3, gap = 3.4, w = 0.16) {
     const gs = [];
@@ -268,7 +295,7 @@ function tools(THREE) {
   }
   const unitBox = (() => { const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, 0.5, 0); return g; })();
   const unitCyl = (() => { const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 8); g.translate(0, 0.5, 0); return g; })();
-  return { mat, vmat, vmatDS, vmatLit, paint, box, cyl, prism, ribbon, ribbonUV, dashes, wire, makeInst, unitBox, unitCyl };
+  return { mat, vmat, vmatDS, vmatLit, paint, box, cyl, prism, ribbon, ribbonUV, hullUV, dashes, wire, makeInst, unitBox, unitCyl };
 }
 
 function shade(hex, f) {
@@ -773,7 +800,27 @@ export function buildCity(THREE, opts = {}) {
       const a = (k / 72) * TAU;
       tpts.push([L.tayLake.x + Math.cos(a) * (L.tayLake.rx + 12), L.tayLake.z + Math.sin(a) * (L.tayLake.rz + 12)]);
     }
-    walkG.push(T.ribbonUV(tpts, 9, 0.03, 4));
+    // Q5-11: the Tran Quoc causeway deck (half width 6.5) crosses this loop;
+    // the old closed ribbon passed under it with mismatched edges. Open a gap
+    // so the band ends meet the deck edges instead.
+    const segD = (px, pz, ax, az, bx, bz) => {
+      const dx = bx - ax, dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz)));
+      return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+    };
+    const excl = tpts.map((p) => segD(p[0], p[1], -218.3, -410.9, -250, -430) < 7.0);
+    if (!excl.some(Boolean)) walkG.push(T.ribbonUV(tpts, 9, 0.03, 4));
+    else {
+      let s = 0;
+      for (let k = 72; k >= 0; k--) if (excl[k]) { s = (k + 1) % 73; break; }
+      const run = [];
+      for (let k = 0; k < 73; k++) {
+        const q = (s + k) % 73;
+        if (excl[q]) { if (run.length > 3) walkG.push(T.ribbonUV(run, 9, 0.03, 4)); run.length = 0; }
+        else run.push(tpts[q]);
+      }
+      if (run.length > 3) walkG.push(T.ribbonUV(run, 9, 0.03, 4));
+    }
     // river bank paths both sides
     for (const side of [-1, 1]) {
       const bp = [];
@@ -900,8 +947,8 @@ export function buildCity(THREE, opts = {}) {
     [-200, 760, -620, 760], [-620, 760, -620, 312], [-250, 91, -430, 120],
     [-120, -620, 320, -618], [-810, -70, -560, -250], [1090, 760, 1000, 760],
     [252, -20, 271, -16], [568, -618, 560, -980], [320, -60, 266, -48],
-    [192, -164, 320, -184], [-179, -435, -250, -430], [1420, -160, 1420, -40],
-    [940, -160, 900, -160], [380, 760, 980, 760], [-203, -401, -179, -435],
+    [192, -164, 320, -184], [-207.5, -403.8, -240, -424], [1420, -160, 1420, -40],
+    [940, -160, 900, -160], [380, 760, 980, 760],
     [420, 460, 900, 460], [420, 940, 900, 940], [420, 440, 420, 960], [900, 440, 900, 960],
   ];
   function nearSeg(x, z, x0, z0, x1, z1, r) {
@@ -1024,7 +1071,12 @@ export function buildCity(THREE, opts = {}) {
         const i0 = Math.min(N - 1, Math.floor(fi)), ft = fi - i0;
         const rx = pts[i0][0] + (pts[i0 + 1][0] - pts[i0][0]) * ft + bpx * side * 2.15;
         const rz = pts[i0][1] + (pts[i0 + 1][1] - pts[i0][1]) * ft + bpz * side * 2.15;
-        waterCol(rx - 0.45, rz - 0.45, rx + 0.45, rz + 0.45, 2.4);
+        // rail tag: the visual rail is a continuous ribbon with vertices only
+        // every ~6 m, so 1 m-spaced collider boxes along the line would look
+        // "shapeless" to vertex-grid scans; this marks them as the visible
+        // railing barrier (ghostmap_test skips o.rail, like it trusts it.prop).
+        const rc = waterCol(rx - 0.45, rz - 0.45, rx + 0.45, rz + 0.45, 2.4);
+        if (rc) rc.rail = 1;
       }
     }
     // causeway (105,-18) -> (252,-20) down to promenade
@@ -1612,9 +1664,10 @@ export function buildCity(THREE, opts = {}) {
       const ramp = x + 10 < 1000 || x + 10 > 1300;
       const y0 = ramp ? -0.6 : ym - 0.5, y1 = ramp ? ym + 2.0 : ym + 1.5;
       for (const sz of [-1, 1]) {
-        // Q5-11: last north segment stops at x=1414 — the east approach street
-        // (x=1420) crosses the rail line there (roads.py edge 299).
-        const x1 = sz > 0 && x === 1400 ? 1414 : x + 20;
+        // Q5-11: last north segment stops where the rail GEOMETRY stops
+        // (x=1410, filtered above) — the old 1414 end left a 4 m invisible
+        // stub at the bridge mouth (ghostmap over R4.0).
+        const x1 = sz > 0 && x === 1400 ? 1410 : x + 20;
         colliders.add([x, y0, bz + sz * 8.0 - 0.6], [x1, y1, bz + sz * 8.0 + 0.6]);
       }
     }
@@ -1648,7 +1701,10 @@ export function buildCity(THREE, opts = {}) {
       const st = fx(0, d / 2 + 3.6);                            // steps
       for (let s = 0; s < 3; s++)
         flat.push(T.box(w - 4 + s * 2, 0.3, 1.2 + s * 1.1, st[0], 0.15 + (2 - s) * 0.0, st[1], KIT.concrete, ry));
-      addBoxCol(x, z, w + 2, d + 4, h + 2, 0, ry);
+      // collider hugs the cornice (w+1.4 x d+1.4, the widest visible shell);
+      // the old +2/+4 inflation left a 1.3-2 m invisible strip around the
+      // building (ghostmap over) — steps/portico are walkable approach.
+      addBoxCol(x, z, w + 1.4, d + 1.4, h + 2, 0, ry);
     }
     // French colonial villas: ochre walls, white cornices, green louvred shutters,
     // hipped tile roof. Front = local +z. All merged into `flat` (no extra draws).
@@ -2183,9 +2239,17 @@ export function buildCity(THREE, opts = {}) {
   // Tran Quoc causeway link (causeway already drawn)
   // Q5-11: lane ends at (-240,-424) on the causeway beside the pagoda platform;
   // the old endpoint (-250,-430) sat inside the pagoda tower collider.
-  const tqS = N(-203, -401), tq = N(-240, -424);
-  E(tr[2], tqS, 'lane', 4);
+  // Reroute: tqS sits ON the ring chord tr[2]->tr[3] (was (-203,-401) off it,
+  // crossing the chord at 7°); the chord edge is split through tqS so the ring
+  // polyline keeps drawing unchanged and the approach meets it at ~81°.
+  const tqS = N(-207.5, -403.8), tq = N(-240, -424);
+  // no lane edge tr[2]->tqS: it duplicated the chord street edge (same two
+  // nodes) — doubled ribbon, 0-deg join and stacked zebras at tqS (roadshape)
   E(tqS, tq, 'lane', 4, { skip: true });
+  const ci = edges.findIndex((e) => (e.a === tr[2] && e.b === tr[3]) || (e.a === tr[3] && e.b === tr[2]));
+  edges.splice(ci, 1);
+  E(tr[2], tqS, 'street', 6);
+  E(tqS, tr[3], 'street', 6);
   // Cross-district connectors
   E(lr[0], N(252, -20), 'lane', 4, { skip: true }); // causeway: promenade covers it
   E(oqN[0][0], lr[27], 'street', 6);
@@ -2384,7 +2448,7 @@ export function buildCity(THREE, opts = {}) {
   road(P([oqN[2][9], lbFoot]), 5, Y_ST, false, false);
   road(P([lbE, lbApr]), 5, Y_ST, false, true);
   road(P([oqN[9][4], tsA]), 3, Y_LANE, false, false);   // train-street spur, grass part
-  road(P([tr[2], tqS]), 4, Y_LANE, false, false);       // Tran Quoc approach
+  // (Tran Quoc approach ribbon dropped: it lay hidden under the 6 m chord street)
   // junction plates: asphalt square over every degree>=3 node (hides same-y crossings)
   const gridN = new Set(mdN.flat());
   for (const x of mxs) for (const z of [460, 580, 700, 820, 940]) gridN.add(N(x, z));
@@ -2393,6 +2457,24 @@ export function buildCity(THREE, opts = {}) {
     for (const e of edges) if (e.a === i || e.b === i) mw = Math.max(mw, e.w);
     // the two square grids get a tight plate, so their corners stay pavement
     const h = i < 100 ? 3.6 : gridN.has(i) ? 3 : mw / 2 + 3.5;
+    // diagonal arms: the axis square pokes corners onto the grass, so outside
+    // the two grids the plate is the convex hull of a stub along each drawn arm
+    if (i >= 100 && !gridN.has(i)) {
+      const stub = [];
+      for (const e of edges) {
+        if (e.skip || e.y || (e.a !== i && e.b !== i)) continue;
+        const o = nodes[e.a === i ? e.b : e.a];
+        const dx = o.x - nodes[i].x, dz = o.z - nodes[i].z, l = Math.hypot(dx, dz);
+        if (l < 1) continue;
+        const ux = dx / l, uz = dz / l, hw = e.w / 2 + 0.4, d = Math.min(l, 9);
+        stub.push([nodes[i].x + ux * d - uz * hw, nodes[i].z + uz * d + ux * hw]);
+        stub.push([nodes[i].x + ux * d + uz * hw, nodes[i].z + uz * d - ux * hw]);
+      }
+      if (stub.length >= 4) {
+        const g = T.hullUV(stub, Y_PLATE, 8);
+        if (g) { roadG.push(g); return; }
+      }
+    }
     roadG.push(T.ribbonUV([[nodes[i].x - h, nodes[i].z], [nodes[i].x + h, nodes[i].z]], h, Y_PLATE, 8));
   }
   for (let i = 0; i < nodes.length; i++) if (deg[i] >= 3 || i < 100) plateAt(i);
@@ -2412,7 +2494,7 @@ export function buildCity(THREE, opts = {}) {
   const halfW = (e) => (e.a < 100 && e.b < 100 ? (e.kind === 'lane' ? 1.3 : 3.5) : e.kind === 'arterial' && e.skip ? 8 : e.w / 2);
   const arms = nodes.map(() => []);
   for (const e of edges) {
-    if (e.y) continue;
+    if (e.y || e.skip) continue;   // skip edges have no ribbon here: no zebra/stop/pole on them
     const a = nodes[e.a], b = nodes[e.b], len = Math.hypot(b.x - a.x, b.z - a.z);
     if (len < 6) continue;
     const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len, hw = halfW(e);
@@ -2478,7 +2560,7 @@ export function buildCity(THREE, opts = {}) {
   // ends): they are street lamps, not signals
   for (const p of lightsPoles) if (!p.sig) p.lampOnly = true;
   for (const e of edges) {
-    if (e.y || (e.kind === 'arterial') || halfW(e) < 2) continue;   // arterials are dashed above, lanes too narrow
+    if (e.y || e.skip || (e.kind === 'arterial') || halfW(e) < 2) continue;   // arterials dashed above, skip ribbons drawn elsewhere, lanes too narrow
     const a = nodes[e.a], b = nodes[e.b], len = Math.hypot(b.x - a.x, b.z - a.z);
     if (len < 6) continue;
     const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len, c = cut.get(e) || {};
@@ -2547,15 +2629,28 @@ export function buildCity(THREE, opts = {}) {
   pois.trainCafes = trainCafes;
   pois.marketSpots = marketSpots;
 
-  // world-boundary walls (keep riders on the map; ground spans x -1550..1950, z -1250..1250)
-  colliders.add([-1600, 0, -1300], [-1520, 4, 1300]);
-  colliders.add([1920, 0, -1300], [2000, 4, 1300]);
-  colliders.add([-1600, 0, -1300], [2000, 4, -1220]);
-  colliders.add([-1600, 0, 1220], [2000, 4, 1300]);
+  // world-boundary colliders (keep riders on the map; ground spans x -1550..1950,
+  // z -1250..1250): thin boxes hugging the VISIBLE fence lines below (panels at
+  // x=-1519.5/1919.5, z=±1219.5, 1.1 m tall). The old fat 80 m slabs stood up
+  // to 80 m BEHIND the fence — an invisible wall well before the fence itself
+  // (ghostmap noShape/over flags). Corner zones stay sealed: N/S boxes span the
+  // full fence length and overlap the E/W boxes.
+  colliders.add([-1519.9, 0, -1220.4], [-1519.1, 4, 1220.4]);   // west fence
+  colliders.add([1919.1, 0, -1220.4], [1919.9, 4, 1220.4]);     // east fence
+  colliders.add([-1520.4, 0, -1219.9], [1920.4, 4, -1219.1]);   // north fence
+  colliders.add([-1520.4, 0, 1219.1], [1920.4, 4, 1219.9]);     // south fence
 
-  // ... and a fence you can see in front of them
-  for (const z of [-1219.5, 1219.5]) for (let x = -1518; x < 1918; x += 20) flat.push(T.box(20, 1.1, 0.25, x + 10, 0.55, z, (x / 20) & 1 ? 0xd8d4c8 : 0xc8452f));
-  for (const x of [-1519.5, 1919.5]) for (let z = -1218; z < 1218; z += 20) flat.push(T.box(0.25, 1.1, 20, x, 0.55, z + 10, (z / 20) & 1 ? 0xd8d4c8 : 0xc8452f));
+  // ... and a fence you can see in front of them. Panels now span the full
+  // collider lines (x -1520..1920, z -1220.5..1220.5) including the corners,
+  // so every boundary collider box has fence geometry inside it (ghostmap).
+  for (const z of [-1219.5, 1219.5]) for (let x = -1520; x < 1920; x += 20) {
+    const len = Math.min(20, 1920.5 - x);
+    flat.push(T.box(len, 1.1, 0.25, x + len / 2, 0.55, z, (x / 20 & 1) ? 0xd8d4c8 : 0xc8452f));
+  }
+  for (const x of [-1519.5, 1919.5]) for (let z = -1220.5; z < 1220.5; z += 20) {
+    const len = Math.min(20, 1220.5 - z);
+    flat.push(T.box(0.25, 1.1, len, x, 0.55, z + len / 2, (z / 20 & 1) ? 0xd8d4c8 : 0xc8452f));
+  }
 
   // ================= WATER BLOCK (gate 1: water impassable) =================
   // Two layers:

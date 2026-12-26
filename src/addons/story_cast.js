@@ -2,6 +2,9 @@
 // and bystander, with the same face, hair and clothes each time they turn up.
 // tpl: 0 Casual 1 Casual2 2 Farmer 3 Punk 4 Suit (men) · 6 Casual 7 Formal (women); 5 and 8 wear a hard hat
 const GREY = 0xc9ccd1, WHITE = 0xe9e9ea, BLACK = 0x1a1614;
+// Bác Xa home kit 24/25: body split down the middle, navy trim, gold number
+const KIT_NAVY = 0x111a3a, KIT_GOLD = 0xe3b23c;
+const KIT_FLIP = 0;                                       // 1 = swap the two halves
 const CAST = {
   'Cô Lụa': { tpl: 6, shirt: 0xe0567a, pants: 0x2c2c34, hair: BLACK, add: ['cone'] },
   'John': { tpl: 1, shirt: 0x4fb3bf, pants: 0xc8b48a, hair: 0xd9a441, skin: 0xf3c9a5, add: ['bag'], sy: 1.06 },
@@ -23,7 +26,7 @@ const CAST = {
   'Bà bán quà': { tpl: 6, shirt: 0xb5523b, pants: 0x1f1f24, hair: GREY, add: ['cone'], sy: 0.94 },
   'Bà': { tpl: 6, shirt: 0x5b7f5a, pants: 0x1f1f24, hair: WHITE, add: ['bun'], sy: 0.9 },
   'Hội fan': { tpl: 1, shirt: 0xd9342b, pants: 0x22304a, hair: BLACK, add: ['cap'], cap: 0xf6d32d },
-  'Ông sổ mơ': { tpl: 2, shirt: 0x7b6a58, pants: 0x3a3a3a, hair: GREY, add: ['glasses'] },
+  'Ông sổ giải mơ': { tpl: 2, shirt: 0x7b6a58, pants: 0x3a3a3a, hair: GREY, add: ['glasses'] },
   'Ông cụ': { tpl: 2, shirt: 0xe8e2d2, pants: 0x4b4b52, hair: WHITE, sy: 0.93 },
   'Lan': { tpl: 6, shirt: 0xe75480, pants: 0x35527a, hair: 0x241612 },
   'Đế vương': { tpl: 0, shirt: 0x6a4fb3, pants: 0x2b2f38, hair: BLACK, sy: 0.84, wide: 0.9 },
@@ -104,18 +107,19 @@ export function createCast(ctx, THREE, getLib, KIT) {
     list.push({ g, char, arm: char.group.getObjectByName('UpperArmR') || null, x: 0, z: 0, seen: false, gone: 0, spd: 0, ry: 0, own: false, wave: false, k: 0, t: Math.random() * 6 });
     return g;
   }
-  // upright stripes: every pixel painted in the shirt colour is recoloured by its place across the body
-  function striped(plain, base, other, sm) {
+  // kit halves: every pixel painted in the shirt colour takes `base` on one side
+  // of the body's centre line and `other` on the other — sleeves follow their side
+  function splitKit(plain, base, other, sm) {
     const m = plain.clone(), g = sm.geometry;
     if (!g.boundingBox) g.computeBoundingBox();
-    const w = (g.boundingBox.max.y - g.boundingBox.min.y) * 0.047;         // one stripe, about 8 cm on a grown man
+    const mid = (g.boundingBox.max.x + g.boundingBox.min.x) * 0.5;         // centre line, front to back
     m.onBeforeCompile = (s) => {
-      s.uniforms.uKit = { value: new THREE.Color(base) }; s.uniforms.uKit2 = { value: new THREE.Color(other) }; s.uniforms.uW = { value: w };
+      s.uniforms.uKit = { value: new THREE.Color(base) }; s.uniforms.uKit2 = { value: new THREE.Color(other) }; s.uniforms.uMid = { value: mid };
       s.vertexShader = 'varying float vKitX;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vKitX = position.x;');
-      s.fragmentShader = 'varying float vKitX; uniform vec3 uKit, uKit2; uniform float uW;\n' + s.fragmentShader.replace('#include <color_fragment>',
-        '#include <color_fragment>\n if (distance(vColor.rgb, uKit) < 0.03 && mod(floor(vKitX / uW + 0.5), 2.0) > 0.5) diffuseColor.rgb = uKit2;');
+      s.fragmentShader = 'varying float vKitX; uniform vec3 uKit, uKit2; uniform float uMid;\n' + s.fragmentShader.replace('#include <color_fragment>',
+        '#include <color_fragment>\n if (distance(vColor.rgb, uKit) < 0.03) diffuseColor.rgb = mix(uKit2, uKit, ' + (KIT_FLIP ? '(1.0 - step(uMid, vKitX))' : 'step(uMid, vKitX)') + ');');
     };
-    m.customProgramCacheKey = () => 'kit-stripes';
+    m.customProgramCacheKey = () => 'kit-half' + KIT_FLIP;
     return m;
   }
   // Minh in somebody else's shirt, with a number on the back; returns the undo
@@ -125,17 +129,39 @@ export function createCast(ctx, THREE, getLib, KIT) {
     const was = c.palette.shirt, wasPants = c.palette.pants, chest = c.group.getObjectByName('Chest');
     c.dress(pants === undefined ? { shirt } : { shirt, pants });
     const plain = c.sm && c.sm.material;
-    if (stripe !== undefined && plain && !Array.isArray(plain)) c.sm.material = striped(plain, shirt, stripe, c.sm);
-    let tag = null;
-    if (chest && number && typeof document !== 'undefined') {
-      const cv = document.createElement('canvas'); cv.width = cv.height = 128;
-      const q = cv.getContext('2d'); q.fillStyle = '#ffd84a'; q.font = '900 104px system-ui,sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(String(number), 64, 70);
-      const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
-      tag = new THREE.Group(); tag.scale.setScalar(0.01);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.26), new THREE.MeshBasicMaterial({ map, transparent: true }));
-      m.rotation.y = Math.PI; m.position.set(0, 0.04, -0.15); tag.add(m); chest.add(tag);
+    if (stripe !== undefined && plain && !Array.isArray(plain)) c.sm.material = splitKit(plain, shirt, stripe, c.sm);
+    // navy collar + cuff trim: thin rings hung on the neck and sleeve-hem bones
+    // (bone space is 100x like the tags: scale 0.01 puts sizes in world metres,
+    //  position.y stays in bone units, e.g. 0.0011 = 11 cm down the arm)
+    const rings = [], rm = new THREE.MeshLambertMaterial({ color: KIT_NAVY });
+    const ring = (bone, r, tube, y) => {
+      if (!bone) return;
+      const t = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 8, 20), rm);
+      t.rotation.x = Math.PI / 2; t.scale.setScalar(0.01); t.position.y = y; bone.add(t); rings.push(t);
+    };
+    ring(c.group.getObjectByName('Neck'), 0.06, 0.013, 0.0);
+    ring(c.group.getObjectByName('UpperArmL'), 0.055, 0.012, 0.0011);
+    ring(c.group.getObjectByName('UpperArmR'), 0.055, 0.012, 0.0011);
+    const tags = [];
+    if (chest && typeof document !== 'undefined') {
+      const tag = new THREE.Group(); tag.scale.setScalar(0.01); chest.add(tag); tags.push(tag);
+      if (number) {                                          // gold number, centred on the back, readable
+        const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+        const q = cv.getContext('2d'); q.fillStyle = '#' + KIT_GOLD.toString(16).padStart(6, '0');
+        q.font = '900 190px system-ui,sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(String(number), 128, 132);
+        const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), new THREE.MeshBasicMaterial({ map, transparent: true }));
+        m.rotation.y = Math.PI; m.position.set(0, -0.01, -0.155); tag.add(m);
+      }
+      const dot = new THREE.Mesh(new THREE.CircleGeometry(0.024, 16), new THREE.MeshBasicMaterial({ color: KIT_GOLD }));
+      dot.position.set(0.075, 0.07, 0.145); tag.add(dot);    // small badge on the front chest — no logo, no text
     }
-    return () => { c.dress({ shirt: was, pants: wasPants }); if (c.sm && c.sm.material !== plain) { c.sm.material.dispose(); c.sm.material = plain; } if (tag) { tag.parent && tag.parent.remove(tag); tag.children[0].material.map.dispose(); tag.children[0].material.dispose(); tag.children[0].geometry.dispose(); } };
+    return () => {
+      c.dress({ shirt: was, pants: wasPants });
+      if (c.sm && c.sm.material !== plain) { c.sm.material.dispose(); c.sm.material = plain; }
+      for (const t of tags) { t.traverse((o) => { if (o.isMesh) { o.material.map && o.material.map.dispose(); o.material.dispose(); o.geometry.dispose(); } }); t.parent && t.parent.remove(t); }
+      for (const r of rings) { r.geometry.dispose(); r.parent && r.parent.remove(r); } rm.dispose();
+    };
   }
   const waver = (g) => { const p = list.find((q) => q.g === g); if (p) p.wave = true; };
   function tick(dt) {

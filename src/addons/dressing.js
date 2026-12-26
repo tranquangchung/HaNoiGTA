@@ -232,6 +232,7 @@ export function create(ctx) {
     L.C = L.color ? new Float32Array(n * 3) : null;
     L.U = L.uv ? new Float32Array(n * 4) : null;
     L.R = new Float32Array(n);
+    L.inv = new Int32Array(n);              // master index -> final (chunk-sorted) index
     // how far an instance can reach out of its chunk
     let reach = 0;
     if (!L.points) {
@@ -244,6 +245,7 @@ export function create(ctx) {
     const cnt = new Int32Array(NCH);
     for (let ii = 0; ii < n; ii++) {
       const i = ord[ii];
+      L.inv[i] = ii;
       for (let q = 0; q < stride; q++) L.M[ii * stride + q] = L.m[i * stride + q];
       if (L.C) for (let q = 0; q < 3; q++) L.C[ii * 3 + q] = L.c[i * 3 + q];
       if (L.U) for (let q = 0; q < 4; q++) L.U[ii * 4 + q] = L.u[i * 4 + q];
@@ -680,6 +682,8 @@ export function create(ctx) {
   // solid prop footprints recorded during placement: [kind, x, z, halfW, halfL, ry, height]
   // (halfW across the local x axis, halfL along local z); turned into colliders at start()
   const solid = [];
+  // stool+table clusters that scatter when a vehicle (or a running player) hits them
+  const clusters = [];
   // ===================== Old Quarter: faces + existing props =====================
   // faces per (street j, side fs), sorted by x; open-shop widths read from the city shop mesh
   const shops = [];
@@ -851,12 +855,18 @@ export function create(ctx) {
   const TABLE_COLS = [0x2f63b8, 0xc8302c, 0xb9bec4, 0x3a8acb];
   const CART_COLS = [0x3f7fb5, 0xd84a3a, 0x3f9a62, 0xe8c040, 0xe6e6e0];
   function stoolCluster(cx, cz, dirX, dirZ) {
-    // low table + 3..6 stools around it; skip quietly if it doesn't fit
+    // low table + 3..6 stools around it; skip quietly if it doesn't fit.
+    // Master instance indices are recorded so the cluster can be scattered
+    // (knocked away) at runtime and put back afterwards.
     if (!okGround(cx, cz, 0.55, 0.15)) return false;
+    const cl = { x: cx, z: cz, hw: 0.85, ti: [], si: [], state: 0, awayT: 0, t2: 0, box: null };
     const tc = pick(TABLE_COLS), rk = r01();
     addT(L_table, cx, 0.03, cz, r01() * 0.4, 1, 1, 1, tc, rk);
+    cl.ti.push(L_table.m.length / 16 - 1);
     logG(L_table, cx, cz, 0.45);
-    solid.push(['stool', cx, cz, 0.85, 0.85, 0, 0.6]);
+    const se = ['stool', cx, cz, 0.85, 0.85, 0, 0.6];
+    se.__cl = cl;                       // link to the collider box (buildPropColliders)
+    solid.push(se);
     const nS = 3 + ((r01() * 4) | 0);
     const sc = r01() < 0.6 ? pick(STOOL_COLS) : null;
     for (let s = 0; s < nS; s++) {
@@ -864,6 +874,7 @@ export function create(ctx) {
       const x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
       if (!okGround(x, z, 0.18, 0.1)) continue;
       addT(L_stool, x, 0.03, z, r01() * TAU, 1, 1, 1, sc ?? pick(STOOL_COLS), rk);
+      cl.si.push(L_stool.m.length / 16 - 1);
       logG(L_stool, x, z, 0.2);
     }
     // a stack of spare stools against the wall side
@@ -871,10 +882,14 @@ export function create(ctx) {
       const x = cx + dirX * 1.4 + (r01() - 0.5), z = cz + dirZ * 1.4;
       if (okGround(x, z, 0.24, 0.1)) {
         const c = pick(STOOL_COLS);
-        for (let h = 0; h < 3 + ((r01() * 4) | 0); h++) addT(L_stool, x, 0.03 + h * 0.07, z, 0.1 * h, 1, 1, 1, c, rk);
+        for (let h = 0; h < 3 + ((r01() * 4) | 0); h++) {
+          addT(L_stool, x, 0.03 + h * 0.07, z, 0.1 * h, 1, 1, 1, c, rk);
+          cl.si.push(L_stool.m.length / 16 - 1);
+        }
         logG(L_stool, x, z, 0.24);
       }
     }
+    clusters.push(cl);
     return true;
   }
   for (let j = 0; j <= 9; j++) {
@@ -1073,6 +1088,185 @@ export function create(ctx) {
 
   layers.forEach(finalize);
 
+  // ===================== knock-away stools (light plastic flies when hit) =====================
+  // Resolve each cluster's instance slots now that finalize() sorted the master
+  // arrays, and snapshot the home matrices so a scattered cluster can be put
+  // back once the player has wandered off (>80 m for >40 s).
+  for (const cl of clusters) {
+    cl.items = [];
+    for (const fi of cl.ti) cl.items.push({ L: L_table, fi: L_table.inv[fi], m: null, cr: 1, cg: 1, cb: 1 });
+    for (const fi of cl.si) cl.items.push({ L: L_stool, fi: L_stool.inv[fi], m: null, cr: 1, cg: 1, cb: 1 });
+    delete cl.ti; delete cl.si;
+    for (const it of cl.items) {
+      const o = it.fi * 16;
+      it.m = new Float32Array(16);
+      for (let q = 0; q < 16; q++) it.m[q] = it.L.M[o + q];
+      const c3 = it.fi * 3;
+      it.cr = it.L.C[c3]; it.cg = it.L.C[c3 + 1]; it.cb = it.L.C[c3 + 2];
+    }
+  }
+  // pooled flying props: two InstancedMeshes (stool / table), fixed 24 slots,
+  // no per-frame allocation
+  const FLY_MAX = 24;
+  const flyMesh = {};
+  for (const kind of ['stool', 'table']) {
+    const im = new THREE.InstancedMesh(kind === 'stool' ? stoolGeo : tableGeo, matPlastic, FLY_MAX);
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(FLY_MAX * 3), 3);
+    im.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    im.count = 0; im.visible = false; im.frustumCulled = false;
+    im.receiveShadow = true; im.userData.noCast = true;
+    im.layers.set(PROP_LAYER);
+    im.name = 'dressing_fly_' + kind;
+    group.add(im);
+    flyMesh[kind] = im;
+  }
+  const flyers = [];
+  for (let i = 0; i < FLY_MAX; i++) flyers.push({ on: false, rest: false, cl: null, it: null, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, m: new Float32Array(16) });
+  let flyBusy = false;
+  const SHOUTS = [
+    ['Ơ kìa, ghế của người ta!', 'Hey! Those are my stools!'],
+    ['Đi đứng kiểu gì đấy, ghế mới mua!', 'Watch it — those stools are brand new!'],
+    ['Trời ơi, bộ trà đá của tôi!', 'Oh no, my iced-tea set!'],
+    ['Ê, đi chậm thôi mà bà ơi!', 'Slow down, please!'],
+    ['Ghế bay mất rồi kìa!', 'My stools are flying away!'],
+  ];
+  let lastShoutT = -99;
+  function scatterCluster(cl, vx, vz, sp, vs) {
+    cl.state = 1; cl.awayT = 0; cl.t2 = 0.16;   // second clatter when the props hit the ground
+    if (cl.box) cl.box.maxy = 0.02;             // collider goes inert (32_vehicles.js y-skip)
+    if (vs) { vs.vx *= 0.85; vs.vz *= 0.85; }   // slow ~15%, once per cluster; no HP loss
+    const st = ctx.state;
+    // camera-shake contract only (30_player.js): low speed = light shake, and
+    // below story_ch4's minImp so delivery/cake missions do not punish it
+    if (st) st.impact = { t: st.t, speed: 1.35, x: cl.x, z: cl.z, kind: 'prop', fault: 'none' };
+    if (ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', Math.min(2 + sp * 0.3, 8));
+    const now = st && typeof st.t === 'number' ? st.t : 0;
+    if (now - lastShoutT > 15 && Math.random() < 0.6) {
+      lastShoutT = now;
+      const s = SHOUTS[(Math.random() * SHOUTS.length) | 0];
+      if (ctx.hud && ctx.hud.toast) ctx.hud.toast(s[0], s[1], '#ffd24a', { corner: true });
+    }
+    let n = 0;
+    for (const it of cl.items) {
+      let f = null;
+      for (const g of flyers) if (!g.on) { f = g; break; }
+      if (!f) break;                            // pool exhausted: the rest stay put
+      f.on = true; f.rest = false; f.cl = cl; f.it = it; n++;
+      const o = it.fi * 16, M = it.L.M;
+      f.x = M[o + 12]; f.y = M[o + 13]; f.z = M[o + 14];
+      f.rx = f.ry = f.rz = 0;
+      const a = Math.atan2(f.z - cl.z, f.x - cl.x) + (Math.random() - 0.5) * 1.2;
+      const out = 1.6 + sp * 0.22 + Math.random() * 0.8;
+      f.vx = Math.cos(a) * out + vx * 0.35;
+      f.vz = Math.sin(a) * out + vz * 0.35;
+      f.vy = 2.6 + Math.random() * 2.4;
+      f.wx = (Math.random() - 0.5) * 16; f.wy = (Math.random() - 0.5) * 10; f.wz = (Math.random() - 0.5) * 16;
+      for (let q = 0; q < 16; q++) M[o + q] = 0;   // hide the home instance (zero matrix)
+    }
+    if (n > 0) {
+      flyBusy = true;
+      repack(L_stool, camera.position.x, camera.position.z, dens);
+      repack(L_table, camera.position.x, camera.position.z, dens);
+    }
+  }
+  function restoreCluster(cl) {
+    cl.state = 0; cl.awayT = 0;
+    let touched = false;
+    for (const f of flyers) {
+      if (!f.on || f.cl !== cl) continue;
+      const it = f.it, o = it.fi * 16, M = it.L.M;
+      for (let q = 0; q < 16; q++) M[o + q] = it.m[q];
+      f.on = false; f.cl = null; f.it = null;
+      touched = true;
+    }
+    if (cl.box) cl.box.maxy = 0.6;
+    if (touched) {
+      repack(L_stool, camera.position.x, camera.position.z, dens);
+      repack(L_table, camera.position.x, camera.position.z, dens);
+    }
+  }
+  const GRAV = 9.8;
+  function flyUpdate(dt) {
+    if (!flyBusy) return;
+    let air = 0;
+    for (const f of flyers) {
+      if (!f.on || f.rest) continue;
+      air++;
+      f.vy -= GRAV * dt;
+      f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt;
+      f.rx += f.wx * dt; f.ry += f.wy * dt; f.rz += f.wz * dt;
+      if (f.y <= 0.03 && f.vy < 0) {
+        f.y = 0.03;
+        if (f.vy < -1.1) {                      // bounce
+          f.vy = -f.vy * 0.34; f.vx *= 0.72; f.vz *= 0.72;
+          f.wx *= 0.55; f.wz *= 0.55;
+        } else {                                // settle: roll to a stop on the ground
+          f.vy = 0;
+          const damp = Math.max(0, 1 - 3.2 * dt);
+          f.vx *= damp; f.vz *= damp;
+          f.rx += f.vz * 2.4 * dt; f.rz -= f.vx * 2.4 * dt;   // rolling approximation
+          f.wx *= damp; f.wz *= damp; f.wy *= damp;
+          if (f.vx * f.vx + f.vz * f.vz < 0.03) {
+            f.rest = true; f.vx = f.vz = 0; f.wx = f.wy = f.wz = 0;
+            f.rx = 0; f.rz = 0;                 // land flat-ish
+          }
+        }
+      }
+      _e.set(f.rx, f.ry, f.rz, 'YXZ'); _q.setFromEuler(_e);
+      _p.set(f.x, f.y, f.z); _s.set(1, 1, 1);
+      _m.compose(_p, _q, _s);
+      f.m.set(_m.elements);
+    }
+    packFly();
+    if (!air) flyBusy = false;
+  }
+  function packFly() {
+    let n0 = 0, n1 = 0;
+    const m0 = flyMesh.stool, m1 = flyMesh.table;
+    const A0 = m0.instanceMatrix.array, C0 = m0.instanceColor.array;
+    const A1 = m1.instanceMatrix.array, C1 = m1.instanceColor.array;
+    for (const f of flyers) {
+      if (!f.on) continue;
+      const tbl = f.it && f.it.L === L_table;
+      const A = tbl ? A1 : A0, C = tbl ? C1 : C0;
+      const n = tbl ? n1 : n0, o = n * 16;
+      for (let q = 0; q < 16; q++) A[o + q] = f.m[q];
+      C[n * 3] = f.it.cr; C[n * 3 + 1] = f.it.cg; C[n * 3 + 2] = f.it.cb;
+      if (tbl) n1 = n + 1; else n0 = n + 1;
+    }
+    m0.count = n0; m0.visible = n0 > 0;
+    m1.count = n1; m1.visible = n1 > 0;
+    if (n0) { m0.instanceMatrix.needsUpdate = true; m0.instanceColor.needsUpdate = true; }
+    if (n1) { m1.instanceMatrix.needsUpdate = true; m1.instanceColor.needsUpdate = true; }
+  }
+  function stoolUpdate(dt) {
+    flyUpdate(dt);
+    const ps = ctx.player && ctx.player.state;
+    const st = ctx.state;
+    const px = ps ? ps.x : 1e9, pz = ps ? ps.z : 1e9;
+    const riding = !!(ps && !ps.onFoot && ps.vehicle);
+    const vx = ps ? (ps.vx || 0) : 0, vz = ps ? (ps.vz || 0) : 0;
+    const sp2 = vx * vx + vz * vz;
+    const thr = riding ? 3.24 : 4.84;           // 1.8 m/s on a vehicle, 2.2 m/s on foot
+    for (const cl of clusters) {
+      if (cl.state === 1) {
+        if (cl.t2 > 0) {
+          cl.t2 -= dt;
+          if (cl.t2 <= 0 && ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', 1.5);
+        }
+        const dx = cl.x - px, dz = cl.z - pz;
+        if (dx * dx + dz * dz > 6400) {         // >80 m away …
+          cl.awayT += dt;
+          if (cl.awayT > 40) restoreCluster(cl); // … for >40 s: back to the original spot
+        } else cl.awayT = 0;
+      } else if (sp2 > thr) {
+        const dx = Math.max(0, Math.abs(px - cl.x) - cl.hw), dz = Math.max(0, Math.abs(pz - cl.z) - cl.hw);
+        if (dx * dx + dz * dz < 1.0) scatterCluster(cl, vx, vz, Math.sqrt(sp2), riding ? ps.vehicle.state : null);
+      }
+    }
+  }
+
   // ===================== prop colliders (built once at start) =====================
   // Rules: (1) footprint fully off the asphalt; (2) no crowd route (33_crowd
   // walkers, incl. their per-walker lateral band) passes within 0.4 m;
@@ -1168,7 +1362,7 @@ export function create(ctx) {
     const R = routeSegs();
     const st = (city.pois && city.pois.start) || null;
     const bikes = [], rest = [];
-    for (const e of solid) (e[0] === 'bike' ? bikes : rest).push(footAABB(e));
+    for (const e of solid) { const b = footAABB(e); b.src = e; (e[0] === 'bike' ? bikes : rest).push(b); }
     const ORDER = { lamp: 0, tree: 1, cart: 2, bike: 3, stool: 4 };
     const cand = rest.concat(mergeBikes(bikes)).sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
     const acc = new cols.constructor(16);       // accepted props (same SpatialHash class)
@@ -1194,6 +1388,7 @@ export function create(ctx) {
       const it = cols.add([b.minx, 0, b.minz], [b.maxx, b.h, b.maxz]);
       if (it && b.h < 1.7) it.soft = true;          // a stuck bike may squeeze past (32_vehicles.js)
       it.prop = b.kind;
+      if (it && b.src && b.src.__cl) b.src.__cl.box = it;   // stool cluster -> scatter can flatten it
       pcStats[b.kind]++; pcStats.boxes++;
     }
     solid.length = 0;
@@ -1237,6 +1432,7 @@ export function create(ctx) {
       trim.frame(dt);
       dens = densityNow();   // two compares; a preset change applies on the next frame
       refresh(false);
+      stoolUpdate(dt);
       const nk = ctx.night || 0;
       if (Math.abs(nk - lastNight) > 0.004) {
         lastNight = nk;
@@ -1254,6 +1450,12 @@ export function create(ctx) {
     upgradedBikes,
     propColliders() { return Object.assign({}, pcStats); },
     propBoxes() { return propBoxes.map((b) => [b.kind, b.minx, b.minz, b.maxx, b.maxz, b.h]); },
+    stoolClusters() { return clusters.map((c) => [c.x, c.z, c.state, +c.awayT.toFixed(1), c.box ? c.box.maxy : -1]); },
+    flyInfo() {
+      let on = 0, rest = 0;
+      for (const f of flyers) if (f.on) { on++; if (f.rest) rest++; }
+      return { on, rest, busy: flyBusy, max: FLY_MAX };
+    },
     stats() {
       const o = {};
       for (const L of layers) o[L.name] = [L.total, L.vis];

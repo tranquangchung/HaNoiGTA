@@ -5,8 +5,9 @@
 // Esc reverts the preview.
 //   paint (gloss / metallic / matte), decals "tem xe", rim colour, neon
 //   underglow (ground glow stronger at night), licence plate text (editable),
-//   engine tiers (+8/+16/+25 % accel and top speed), repair (heals the rider:
-//   vehicles have no damage state of their own; crash damage hits health).
+//   engine tiers (+8/+16/+25 % accel and top speed). No "repair" service:
+//   vehicles have no damage state of their own, and a bike shop must not
+//   heal the rider (code21: crash damage belongs to the hospital/rest, not here).
 // Engine tiers do not touch 32_vehicles.js: the vehicle's own update() is
 // wrapped and TUN.veh[type] is scaled only for the duration of that call
 // (synchronous, so no other vehicle ever sees the scaled numbers).
@@ -43,7 +44,7 @@ const TIERS = [
   { k: 1.16, vi: 'Độ 2', en: 'Stage 2', price: 700000 },
   { k: 1.25, vi: 'Độ 3', en: 'Stage 3', price: 1500000 },
 ];
-const PRICE = { rims: 120000, neon: 200000, plate: 50000, repair: 30000 };
+const PRICE = { rims: 120000, neon: 200000, plate: 50000 };
 const PLATE_RE = /^\d{2}-[A-Z][A-Z0-9] \d{3}\.\d{2}$/;   // Hanoi bike format "29-X1 123.45"
 const CAN_CUSTOM = { scooter: 1, motor: 1, car: 1 };
 // rear plate anchor per type (body-local): x, y, z, width, height, twoLine
@@ -403,11 +404,6 @@ export function create(ctx) {
       const b = btn(r, (lg ? t.en : t.vi) + (i ? ' +' + Math.round((t.k - 1) * 100) + '%' : ''), d.perf === i, () => { d.perf = i; });
       if (i < c.perf) b.disabled = true, b.style.opacity = 0.4;   // no refunds for downgrades
     });
-    cat('Dịch vụ', 'Service');
-    r = el('div', 'row', p);
-    const hp = Math.round(ctx.player.state.health);
-    const rb = el('button', null, r, (lg ? 'Repair & patch up (' : 'Sửa xe & băng bó (') + hp + ' HP) ' + vnd(PRICE.repair));
-    rb.onclick = () => repair();
     const bar = el('div', 'bar', p);
     ui.tot = el('div', 'tot', bar);
     el('button', null, bar, lg ? 'Cancel (Esc)' : 'Hủy (Esc)').onclick = () => close(false);
@@ -500,15 +496,6 @@ export function create(ctx) {
     close(true);
     return true;
   }
-  function repair() {
-    const ps = ctx.player.state;
-    if (ps.health >= 100) { say('Xe và người đều ổn', 'Nothing to repair'); return false; }
-    if ((ps.money || 0) < PRICE.repair) { say('Không đủ tiền!', 'Not enough money!'); return false; }
-    ps.money -= PRICE.repair; ps.health = 100;
-    render();
-    return true;
-  }
-
   // ---- hooks -----------------------------------------------------------------
   let lockOut = false;       // auto-open once per visit; re-armed after leaving the bay
   const api = {
@@ -518,7 +505,7 @@ export function create(ctx) {
       { key: 'B', vi: 'Mở tiệm độ xe (khi đang đi xe trong ô của tiệm Hàng Bông; dừng lại trong ô cũng tự mở)', en: 'Open the custom garage (riding inside the Hàng Bông bay; stopping there opens it too)' },
       { key: 'Esc', vi: 'Hủy, trả lại kiểu xe cũ', en: 'Cancel and restore the old look' },
     ],
-    bay, applyLook, priceOf, live, open, close, buy, repair,
+    bay, applyLook, priceOf, live, open, close, buy,
     get isOpen() { return !!cur; },
     get draft() { return cur ? cur.draft : null; },
     key(e) {
@@ -538,7 +525,8 @@ export function create(ctx) {
     start() {
       const sv = loadSave();
       const ps = ctx.player && ctx.player.state;
-      if (sv && sv.own && ps && ps.vehicle && ps.vehicle.type === sv.own.type) {
+      // LOI: skip borrowed rides — a stolen bike must not get the paid garage look
+      if (sv && sv.own && ps && ps.vehicle && !ps.vehicle._borrowed && ps.vehicle.type === sv.own.type) {
         applyLook(ps.vehicle, sv.own.look);
         ps.vehicle._garageOwn = true;
       }

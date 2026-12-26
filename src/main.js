@@ -328,7 +328,7 @@ addL(window, 'keydown', (e) => {
   if (KEY[e.code]) { input[KEY[e.code]] = 1; e.preventDefault(); }
   if (e.code === 'KeyK') input.jump = 1;
   if (e.code === 'KeyT') { toggleShop(); e.preventDefault(); }
-  if (e.code === 'KeyB' && !e.repeat && state.started && !state.paused && ctx.hud && ctx.hud.toast && ctx.nearestShop) {   // nobody took it: no shop here
+  if (e.code === 'KeyB' && !e.repeat && state.started && !state.paused && ctx.hud && ctx.hud.toast && ctx.nearestShop && !ctx.nearby) {   // nobody took it: no shop here (nearby.js answers B itself — VIEC code31)
     const n = ctx.nearestShop();
     if (n) ctx.hud.toast('Chưa tới tiệm. Gần nhất: ' + n.vi + ', cách ' + Math.round(n.d) + ' m', 'No shop here. Nearest: ' + (n.en || n.vi) + ', ' + Math.round(n.d) + ' m away', '#ffd54a');
   }

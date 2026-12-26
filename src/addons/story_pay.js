@@ -59,9 +59,18 @@ export const PAY_LINES = {
 export const HOURS = {
   ch1m5: [12, 19, 15], ch2m7: [12, 18, 15], ch2m8: [7, 18, 9], ch2m9: [15, 19, 16], ch3m11: [7, 7.9, 7.5],
   ch3m14: [18, 23, 19], ch3m15: [15, 21, 17], ch4m16: [6, 18, 8], ch4m18: [6, 17, 9], ch4m20: [6, 18, 8],
-  ch5m21: [17, 23, 19], ch5m22: [18, 23, 20], ch5m23: [15, 18.3, 17], ch5m24: [20, 3, 22], ch5m25: [22, 3, 23],
+  ch5m21: [17, 23, 19], ch5m22: [18, 23, 20], ch5m23: [15, 18.25, 17], ch5m24: [20, 3, 22], ch5m25: [22, 3, 23],
   ch6m26: [18, 21.5, 19.5], ch6m27: [8, 18, 9], ch6m28: [18, 21, 20], ch6m29: [7, 17, 9], ch6m30: [8, 18, 10],
   ch7m31: [17.5, 23, 19], ch7m32: [16, 23, 19], ch7m34: [7, 19, 9], ch7m35: [19, 3, 21], ch8m38: [18, 23, 20],
   ch8m39: [6, 15, 8], ch8m40: [6, 18, 8], ch9m41: [7, 17, 9], ch9m42: [12.5, 17, 14], ch9m43: [14, 19, 16.5],
   ch10m46: [5.5, 10, 6.5], ch10m47: [7, 17, 9], ch10m49: [17, 23, 19], ch10m50: [18, 3, 21],
+};
+
+// Hard closing gates: at/after `after` the giver turns Minh away — the job does not start.
+export const GATES = {
+  // ch5m23 dream-book stall: slips are taken 15:00 until before 18:15, draw at 18:30.
+  ch5m23: {
+    after: 18.25, sp: 'Ông bán sổ giải mơ',
+    vi: 'Quá 6 giờ 15, khóa sổ rồi cháu ơi! Mai quay lại, nhớ mơ sẵn nhé!',
+  },
 };

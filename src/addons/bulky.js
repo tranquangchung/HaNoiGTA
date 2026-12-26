@@ -351,8 +351,11 @@ export function create(ctx) {
       d.g.rotation.x += d.rx * h;
       d.g.rotation.y += d.ry * h;
       d.g.rotation.z += d.rz * h;
-      if (d.y <= d.half * 0.5) {
-        d.y = d.half * 0.5;
+      // LOI: land on the actual ground (bridge decks are raised, not y=0)
+      const gy0 = (city && city.groundY) ? (city.groundY(d.x, d.z) || 0) : 0;
+      const fl = gy0 + d.half * 0.5;
+      if (d.y <= fl) {
+        d.y = fl;
         if (Math.abs(d.vy) > 2.5) { d.vy = -d.vy * 0.28; d.vx *= 0.5; d.vz *= 0.5; d.rx *= 0.4; d.rz *= 0.4; }
         else {
           d.rest = 0.01;

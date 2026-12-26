@@ -181,6 +181,7 @@ export function createPlayer(THREE, city, opts) {
     dead: false, deadT: 0,           // death sequence: 0 HP -> frozen 2.5 s -> respawn (user 2026-12-09)
     weapon: null, helmet: false,     // shop items: 'stick' = melee x2 reach; helmet = crash dmg -40%
     stamina: 100, staminaLock: false, // sprint battery (batch 2026-12-09): lockout at ~0, unlock at 30
+    stMax: 100,                     // stamina ceiling set by hunger (life.js); regen/refill never pass it
     combo: 0, comboT: -99,           // melee combo chain (batch 2026-12-09): 2.5 s window, +15%/hit
     lastHurtT: -99, _prevHp: 100,    // damage watchdog -> slow HP regen after 12 s calm
     vx: 0, vz: 0, vy: 0, onGround: true,
@@ -1268,10 +1269,14 @@ export function createPlayer(THREE, city, opts) {
       // recover. Autopilot (demo recordings) ignores stamina.
       if (!apCmd) {
         const wantRun = run;
+        // hunger caps the bar (stMax, life.js): above the ceiling it drains
+        // gradually back down; regen and refills only reach the ceiling
+        const ceil = typeof state.stMax === 'number' ? clamp(state.stMax, 0, 100) : 100;
         if (wantRun && ml > 0.01 && state.onGround && Math.hypot(state.vx, state.vz) > 2.5) state.stamina = clamp(state.stamina - 10 * dt, 0, 100);
-        else state.stamina = clamp(state.stamina + 14 * dt, 0, 100);
+        else if (state.stamina > ceil) state.stamina = Math.max(ceil, state.stamina - 5 * dt);
+        else state.stamina = clamp(state.stamina + 14 * dt, 0, ceil);
         if (state.stamina <= 0.5) state.staminaLock = true;
-        else if (state.stamina >= 30) state.staminaLock = false;
+        else if (state.stamina >= Math.min(30, ceil)) state.staminaLock = false;
         if (state.staminaLock) run = false;
       }
       const spd = ml > 0.01 ? (run ? TUN.run : TUN.walk) : 0;
