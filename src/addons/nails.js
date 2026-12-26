@@ -10,6 +10,7 @@
 import { getLib } from '../world/35_chars.js';
 import { streetAt } from '../core/streets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makePolicy, edgeMark } from './streetpolicy.js';   // code57 VIEC #1
 
 const SAVE_KEY = 'hanoi36_nails';
 const PATCH_COST = 30000;       // vá xe price
@@ -464,8 +465,12 @@ export function create(ctx) {
   }
   function summonJob(manual) {
     if (job) return false;
-    const spot = findSpot(16, 55, 'lane');
+    // VIEC #1: 40-160 m on a reachable road; ambient summon also respects the
+    // shared 90 s gap (manual X-key hunt may skip the gap, never the mission gate).
+    if (!pol.claim('nails', !!manual)) return false;
+    const spot = findSpot(40, 160, 'lane');
     if (!spot) {
+      pol.unclaim();
       if (manual) toast('Đoạn này toàn đường một chiều — đổi chỗ khác đã!', 'No open road here — try somewhere else!', '#ffb74d');
       return false;
     }
@@ -491,8 +496,9 @@ export function create(ctx) {
     board.position.set(spot.x, 2.9, spot.z);
     let sn = '';
     try { sn = streetAt(spot.x, spot.z)[0] || ''; } catch { /* no streets */ }
-    toast('Có thằng đang rải đinh' + (sn ? ' ở phố ' + sn : ' gần đây') + '! Lái xe húc nó là được thưởng ' + fmtVND(BUST_REWARD) + '. Đừng chạy ngay sau đuôi kẻo thủng lốp.',
-      'A nail scatterer is at work' + (sn ? ' on ' + sn : ' nearby') + '! Ram him for ' + fmtVND(BUST_REWARD) + '. Stay off his tail or you get a flat.', '#ff7043');
+    const dm = Math.round(Math.hypot(spot.x - ps.x, spot.z - ps.z));   // VIEC #1: metres in the report
+    toast('Có thằng đang rải đinh' + (sn ? ' ở phố ' + sn : ' gần đây') + ', cách bạn ' + dm + ' m! Lái xe húc nó là được thưởng ' + fmtVND(BUST_REWARD) + '. Đừng chạy ngay sau đuôi kẻo thủng lốp.',
+      'A nail scatterer is at work' + (sn ? ' on ' + sn : ' nearby') + ', ' + dm + ' m away! Ram him for ' + fmtVND(BUST_REWARD) + '. Stay off his tail or you get a flat.', '#ff7043');
     if (manual) {
       if (ctx.audio && ctx.audio.honk) ctx.audio.honk();
     }
@@ -526,8 +532,9 @@ export function create(ctx) {
       feed(f[0], f[1], 'nails');
     }
     clearJob();
+    pol.release();   // VIEC #1: stamps the shared 90 s gap
     persist();
-    cdT = 22;
+    cdT = 90;        // VIEC #1: was 22 — at most one event per 90 s
     ambT = AMBIENT_MIN + Math.random() * (AMBIENT_MAX - AMBIENT_MIN);
   }
 
@@ -609,11 +616,10 @@ export function create(ctx) {
   // at the story-start edge is CANCELLED instead of frozen (LOI #21, see wasStoryOn).
   // ctx.story.isActive() is true from startMission until the mission is cleaned up.
   const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
+  const pol = makePolicy(ctx);   // code57 VIEC #1: mission/Grap/dialog gate + 90 s gap
   const missionBusy = () => {
     try {
-      return storyOn() ||
-        !!(ctx.missions && ctx.missions.active) ||
-        !!(ctx.race && ctx.race.state && ctx.race.state.phase !== 'idle');
+      return storyOn() || pol.missionBusy();
     } catch { return false; }
   };
   // LOI #21 (Q2 decision 22/12): a job that is LIVE when a story mission starts is
@@ -684,7 +690,7 @@ export function create(ctx) {
   function update(h) {
     const on = storyOn();
     if (on && !wasStoryOn) {
-      if (job) clearJob();
+      if (job) { clearJob(); pol.release(); }   // VIEC #1: free the shared slot
       if (patches.some((p) => p.live)) clearPatches();
     }
     wasStoryOn = on;
@@ -964,7 +970,11 @@ export function create(ctx) {
         g.beginPath(); g.arc(x, y, 2.2 * k + 1, 0, Math.PI * 2); g.fill();
       }
       if (job) {
-        const [x, y] = W2M(job.sc.x, job.sc.z);
+        const [x0, y0] = W2M(job.sc.x, job.sc.z);
+        // VIEC #1: dot clamped to the edge + arrow + metres when it falls off the small map
+        const em = edgeMark(g, S, x0, y0, '#ff4433', k,
+          Math.round(Math.hypot(job.sc.x - ps.x, job.sc.z - ps.z)));
+        const x = em.x, y = em.y;
         const r = (big ? 7 : 6) * k * (1 + 0.25 * Math.sin(ft * 6));
         g.fillStyle = '#ff4433';
         g.strokeStyle = '#000'; g.lineWidth = 2 * k;
@@ -1063,6 +1073,7 @@ export function create(ctx) {
     start() {
       if (!placed) { placed = true; placeStalls(); }
       clearJob();
+      pol.unclaim();   // VIEC #1: reset must not leave the slot held
       if (biz) { for (const c of biz.custs) disposePerson(c.p); biz = null; }
       flat = false; flatV = null; repairT = 0; noMoneyT = 0; cdT = 0; debtN = 0;
       wasStoryOn = false;

@@ -155,6 +155,16 @@ export function create(ctx) {
     key(e) {
       if (isOpen()) {
         if (e.code === 'Escape' || e.code === 'F1') { close(); return true; }
+        // VIEC code57 #3: arrows / PgUp / PgDn / Home / End scroll the panel
+        if (panel && panel.scrollHeight > panel.clientHeight) {
+          const step = Math.max(60, panel.clientHeight * 0.85);
+          if (e.code === 'ArrowDown') { panel.scrollTop = Math.min(panel.scrollTop + step, panel.scrollHeight); return true; }
+          if (e.code === 'ArrowUp') { panel.scrollTop = Math.max(panel.scrollTop - step, 0); return true; }
+          if (e.code === 'PageDown') { panel.scrollTop += step; return true; }
+          if (e.code === 'PageUp') { panel.scrollTop = Math.max(panel.scrollTop - step, 0); return true; }
+          if (e.code === 'Home') { panel.scrollTop = 0; return true; }
+          if (e.code === 'End') { panel.scrollTop = panel.scrollHeight; return true; }
+        }
         return true;                       // overlay owns the keyboard
       }
       if (e.code !== 'F1') return false;

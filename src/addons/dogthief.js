@@ -7,6 +7,7 @@
 import { getLib } from '../world/35_chars.js';
 // VIEC 2026-12-26: hết cột sáng — điểm trả chó dùng cờ waymark.js chung
 import { makeFlag, makePaint, kerbSpot } from './waymark.js';
+import { makePolicy, edgeMark } from './streetpolicy.js';   // code57 VIEC #1
 
 const SAVE_KEY = 'hanoi36_dogthief';
 const REWARD = 40000;           // base reward, + speed bonus up to +30k (below a story mission)
@@ -183,11 +184,9 @@ export function create(ctx) {
   // item 18 (story quiet): a running story mission must not be interrupted by
   // world events — no new runs, and any in-flight chase freezes until the story ends.
   const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
-  const missionBusy = () => storyOn() ||
-    !!(ctx.missions && ctx.missions.active) ||
-    !!(ctx.race && ctx.race.state && ctx.race.state.phase && ctx.race.state.phase !== 'idle');
-  const busy = () => !!m || missionBusy() || ps.dead || cdT > 0 ||
-    !!(ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen());
+  const pol = makePolicy(ctx);   // code57 VIEC #1: mission/Grap/dialog gate
+  const missionBusy = () => storyOn() || pol.missionBusy();
+  const busy = () => !!m || missionBusy() || ps.dead || cdT > 0;
 
   // thrown-box pool (obstacles) and sandal pool (village weapons) — built once
   const obstacles = [];
@@ -556,7 +555,11 @@ export function create(ctx) {
       if (!m) return;
       const k = S / 360;
       if (m.phase === 'chase') {
-        const [x, y] = W2M(m.th.x, m.th.z);
+        const [x0, y0] = W2M(m.th.x, m.th.z);
+        // VIEC #1: edge-clamped dot + arrow + metres when it leaves the small map
+        const em = edgeMark(g, S, x0, y0, '#ff4433', k,
+          Math.round(Math.hypot(m.th.x - ps.x, m.th.z - ps.z)));
+        const x = em.x, y = em.y;
         const r = (big ? 6 : 7) * k * (1 + 0.25 * Math.sin(ft * 6));
         g.fillStyle = '#ff4433';
         g.strokeStyle = '#000'; g.lineWidth = 2 * k;
@@ -565,7 +568,10 @@ export function create(ctx) {
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText('!', x, y + 0.5);
       } else if (m.phase === 'return') {
-        const [x, y] = W2M(m.spot.sx, m.spot.sz);
+        const [x0, y0] = W2M(m.spot.sx, m.spot.sz);
+        const em = edgeMark(g, S, x0, y0, '#ffd54a', k,
+          Math.round(Math.hypot(m.spot.sx - ps.x, m.spot.sz - ps.z)));
+        const x = em.x, y = em.y;
         const r = (big ? 6 : 7) * k * (1 + 0.25 * Math.sin(ft * 6));
         g.fillStyle = '#ffd54a';
         g.strokeStyle = '#000'; g.lineWidth = 2 * k;

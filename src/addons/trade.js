@@ -7,7 +7,7 @@
 // (a car keeps it dry), gold carried at night can attract a scooter thief.
 // Gold / silver / diamond prices drift every in-game hour (random walk + a
 // daily trend). Selling many diamonds at once makes the police ask questions.
-import { GOODS, MARKETS, SHOPS, PAWN, CAPACITY, DAYS_PER_MONTH, START_DAY, seasonInfo, festival } from './trade_data.js';
+import { GOODS, MARKETS, SHOPS, PAWN, CAPACITY, BUY_Q, DAYS_PER_MONTH, START_DAY, seasonInfo, festival } from './trade_data.js';
 
 const SAVE_KEY = 'hanoi36_trade';
 const MAIN_SAVE = 'hanoi36_save';
@@ -45,6 +45,7 @@ export function create(ctx) {
   // ------------------------------------------------------------------ state
   const S = {
     v: 1, day: START_DAY, inv: {}, mk: {}, press: {}, dsales: [],
+    buyq: {},   // 'shopId|good' -> units bought back today (daily quota)
     robbedDay: -1, warnDay: -1, hinted: false, lastAbsHour: null,
     tickets: [], pawnStock: [], pawnDay: -1, ticketSeq: 1,
   };
@@ -74,6 +75,7 @@ export function create(ctx) {
         if (!S.mk[k].hist.length) S.mk[k].hist = [S.mk[k].p];
       }
       if (d.press && typeof d.press === 'object') for (const k in d.press) if (Number.isFinite(d.press[k])) S.press[k] = d.press[k];
+      if (d.buyq && typeof d.buyq === 'object') for (const k in d.buyq) if (Number.isFinite(d.buyq[k])) S.buyq[k] = d.buyq[k];
       if (Array.isArray(d.dsales)) S.dsales = d.dsales.filter(Number.isFinite).slice(-20);
       const lotOk = (t) => t && GOODS[t.g] && t.q > 0 && Number.isFinite(t.price || t.loan);
       if (Array.isArray(d.tickets)) S.tickets = d.tickets.filter((t) => lotOk(t) && Number.isFinite(t.due)).slice(0, 40);
@@ -177,13 +179,19 @@ export function create(ctx) {
       return r10k(mktUnit(g) * (m + n));
     }
     const pr = Math.min(0.45, (S.press[shop.id + '|' + g] || 0) + k * 0.015);
+    let p;
     if (G.origin === shop.id) {
       const s = seas(g);
-      return r1k(G.base * 0.6 * (1 + (s.mult - 1) * 0.35) * cond * (1 - pr));
+      p = r1k(G.base * 0.6 * (1 + (s.mult - 1) * 0.35) * cond * (1 - pr));
+    } else {
+      const d = (shop.buy && shop.buy[g] != null) ? shop.buy[g] : shop.def;
+      p = r1k(G.base * d * seas(g).mult * (1 + noise(shop.id, g)) * (1 - pr) * cond);
     }
-    const d = (shop.buy && shop.buy[g] != null) ? shop.buy[g] : shop.def;
-    return r1k(G.base * d * seas(g).mult * (1 + noise(shop.id, g)) * (1 - pr) * cond);
+    // starter goods: cap buy-back so one flip pays 10–25 %, not a money loop
+    if (G.low) p = Math.min(p, r1k(G.base * 1.0625));
+    return p;
   }
+  const buyRoom = (shopId, g) => Math.max(0, BUY_Q - (S.buyq[shopId + '|' + g] || 0));
 
   // ------------------------------------------------------------ markets
   function rollDay() {
@@ -193,6 +201,7 @@ export function create(ctx) {
       m.trend = (Math.random() * 2 - 1) * MARKETS[k].trend;
     }
     S.dsales = S.dsales.filter((h) => absHour() - h < 6);
+    S.buyq = {};                       // daily buy-back quota refills
     pawnDayTick();
   }
 
@@ -539,12 +548,20 @@ export function create(ctx) {
     if (buyPrice(shop, g, l.cond) == null) {
       toast(shop.vi + ' không thu mua món này', shop.en.split(' —')[0] + ' does not buy this', '#ff9d5c'); return 0;
     }
-    const n = Math.min(want, l.q);
+    // daily quota: no endless money loop off one street (resets each game day)
+    const room = buyRoom(shop.id, g);
+    if (room <= 0) {
+      toast(shop.vi + ' hôm nay mua đủ hàng rồi. Mai quay lại nhé',
+        shop.en.split(' —')[0] + ' stopped buying for today — come back tomorrow', '#ff9d5c');
+      return 0;
+    }
+    const n = Math.min(want, l.q, room);
     let got = 0;
     for (let k = 0; k < n; k++) got += buyPrice(shop, g, l.cond, k);
     const paid = l.paid * n;
     removeInv(g, n);
     ps.money = (ps.money || 0) + got;
+    S.buyq[shop.id + '|' + g] = (S.buyq[shop.id + '|' + g] || 0) + n;
     if (!G.market) S.press[shop.id + '|' + g] = Math.min(0.45, (S.press[shop.id + '|' + g] || 0) + n * 0.015);
     const pr = got - paid;
     toast('Đã bán ' + n + ' × ' + G.vi + ' — ' + fmt(got) + (paid > 0 ? (pr >= 0 ? '  (lãi ' : '  (lỗ ') + fmt(Math.abs(pr)) + ')' : ''),
@@ -811,7 +828,10 @@ export function create(ctx) {
       for (const g in S.inv) {
         const l = S.inv[g];
         const p = shop ? buyPrice(shop, g, l.cond) : null;
-        rows.push({ g, act: mode === 'bag' ? 'drop' : (p == null ? null : 'sell'), p, have: l.q, l });
+        const room = shop ? buyRoom(shop.id, g) : 0;
+        const act = mode === 'bag' ? 'drop' : (p == null || room <= 0 ? null : 'sell');
+        rows.push({ g, act, p, have: l.q, l, room,
+          extra: shop && p != null && room <= 0 ? '<span class="tag">hôm nay mua đủ rồi · full for today</span>' : '' });
       }
     } else if (tab === 'shops') {
       for (const s of shopsLive) rows.push({ shopRow: s });
@@ -887,7 +907,8 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
           const d = r.p / l.paid - 1;
           pl = `<span class="${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '+' : ''}${(d * 100).toFixed(0)}%</span>`;
         }
-        right = r.p != null ? `${fmt(r.p)} ${pl}<small>vốn ${fmt(l.paid)} · có ${l.q}</small>` : `<span style="color:#888">Không mua</span><small>có ${l.q}</small>`;
+        const qm = (shop && r.p != null) ? `<small>vốn ${fmt(l.paid)} · có ${l.q} · phố còn mua ${r.room}</small>` : `<small>vốn ${fmt(l.paid)} · có ${l.q}</small>`;
+        right = r.p != null ? `${fmt(r.p)} ${pl}${qm}` : `<span style="color:#888">Không mua</span><small>có ${l.q}</small>`;
         btns = `<button data-act="sell" data-i="${i}" data-n="1" ${r.act ? '' : 'disabled'}>Bán 1</button><button class="b2" data-act="sell" data-i="${i}" data-n="all" ${r.act ? '' : 'disabled'}>Hết</button>`;
       } else {
         const l = r.l;
@@ -912,6 +933,7 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
     // tips: where your goods (or this shop's goods) fetch the most today
     const goods = Object.keys(S.inv).filter((g) => !GOODS[g].market);
     if (openShop) for (const g in GOODS) if (GOODS[g].origin === openShop.shop.id && !GOODS[g].market && !goods.includes(g)) goods.push(g);
+    for (const g in GOODS) if (GOODS[g].low && !goods.includes(g)) goods.push(g);   // starter goods always listed
     if (goods.length) {
       h += '<div class="row" style="font-size:11px;opacity:.7;margin-top:6px"><div class="nm">Nơi trả giá cao nhất hôm nay · Best buyer today</div></div>';
       for (const g of goods.slice(0, 8)) {
@@ -920,7 +942,22 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
         if (best) h += `<div class="row"><div class="nm"><div class="vi">${esc(GOODS[g].vi)}</div><div class="en">${esc(GOODS[g].en)}</div></div><div class="pr">${fmt(bp)}<small style="color:${best.col}">${esc(best.vi)}</small></div></div>`;
       }
     }
-    h += '<div class="row" style="font-size:11px;opacity:.75;display:block">Mẹo: gốm dễ vỡ khi đâm xe · lụa mất giá khi dính mưa (ô tô che được) · mang vàng ban đêm dễ bị cướp · bán >2 viên kim cương liền bị công an hỏi.<br>Tips: pottery breaks in crashes · silk loses value in rain (cars keep it dry) · gold at night attracts thieves · selling >2 diamonds at once draws police.</div>';
+    // starter goods: every guild street has one that a 0đ wallet can start with
+    const lows = Object.keys(GOODS).filter((g) => GOODS[g].low);
+    if (lows.length) {
+      h += '<div class="row" style="font-size:11px;opacity:.7;margin-top:6px"><div class="nm">Ít tiền thì buôn mấy món này trước, lãi 10–25% · Starter goods, one per street</div></div>';
+      for (const g of lows) {
+        const os = SHOP[GOODS[g].origin];
+        const p0 = sellPrice(os, g);
+        let best = null, bp = 0;
+        for (const s of SHOPS) { const p = buyPrice(s, g); if (p != null && p > bp) { bp = p; best = s; } }
+        const tail = best && bp > (p0 || 0)
+          ? `<small>mua lại ${fmt(bp)} tại ${esc(best.vi)}</small>`
+          : '<small>bán lại ngay ở phố này</small>';
+        h += `<div class="row"><div class="nm"><div class="vi">${esc(GOODS[g].vi)}</div><div class="en">${esc(GOODS[g].en)} · mua ở ${esc(os.vi)}</div></div><div class="pr">${p0 != null ? fmt(p0) : '—'}${tail}</div></div>`;
+      }
+    }
+    h += `<div class="row" style="font-size:11px;opacity:.75;display:block">Mỗi phố mỗi ngày chỉ thu mua tối đa ${BUY_Q} món.<br>Each street buys at most ${BUY_Q} units a day. Mẹo: gốm dễ vỡ khi đâm xe · lụa mất giá khi dính mưa (ô tô che được) · mang vàng ban đêm dễ bị cướp · bán >2 viên kim cương liền bị công an hỏi.<br>Tips: pottery breaks in crashes · silk loses value in rain (cars keep it dry) · gold at night attracts thieves · selling >2 diamonds at once draws police.</div>`;
     return h;
   }
 
@@ -1148,7 +1185,7 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
     get labelStates() { return shopsLive.map((s) => ({ id: s.shop.id, vis: s.label.visible, key: s.labHasKey, on: s.labOn })); },
     nearShop: () => { const n = nearShop(); return n ? n.shop.id : null; },
     month, weight, capKg, vehKind,
-    price(shopId, g) { const s = SHOP[shopId]; return s ? { sell: sellPrice(s, g), buy: buyPrice(s, g, S.inv[g] ? S.inv[g].cond : 1) } : null; },
+    price(shopId, g) { const s = SHOP[shopId]; return s ? { sell: sellPrice(s, g), buy: buyPrice(s, g, S.inv[g] ? S.inv[g].cond : 1), room: buyRoom(s.id, g) } : null; },
     buy: (g, n) => doBuy(g, n || 1),
     sell: (g, n) => doSell(g, n || 1),
     open: (m) => { if (m === 'bag') open('bag'); else { const n = nearShop(); if (n) open('shop', n); } return !!mode; },

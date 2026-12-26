@@ -281,7 +281,10 @@ export function createPolice(THREE, city, opts) {
     const vi = ['Cảnh sát truy nã: ' + stars + ' sao',
       'Tiền phạt: ' + fmtV(fine) + 'đ',
       'Còn lại: ' + fmtV(m0 - paid) + 'đ'].concat(lines);
-    if (broke) vi.push('Không đủ tiền — nộp hết ' + fmtV(paid) + 'đ, bị giữ xe 5 giây: "phạt hành chính bằng hiện vật".');
+    // broke wording: empty wallet vs partial payment — never says "nộp 0đ"
+    if (broke) vi.push(paid > 0
+      ? 'Không đủ tiền — nộp hết ' + fmtV(paid) + 'đ, thiếu bao nhiêu đứng phạt 5 giây bù.'
+      : 'Ví không còn đồng nào, đứng phạt 5 giây thay tiền.');
     if (broke) vi.push('Cần xe? Xe máy đỗ ven đường bấm E là lấy được, nhưng bị truy nã 3 sao.');
     // a running mission may have its load on that bike: leave it then
     const pl = opts.player || (window.GH && window.GH.player);
