@@ -324,7 +324,7 @@ function tickBet(h, st, def, K) {
         K.talk([
           { sp: '', vi: 'Minh mặc áo M10 đi qua chỗ Cậu bé Rung Động. Thằng bé đứng im, nhìn theo...' },
           { sp: 'Cậu bé Rung Động', vi: 'Siuuu...' },
-          { sp: '', vi: '(Giọng buồn thiu.)' },
+          { sp: 'Cậu bé Rung Động', vi: '(giọng buồn) Hôm nọ anh bảo GOAT là bà Tư cơ mà...' },
         ], { after: () => { K.succeed(); } });
         return;
       }
@@ -451,7 +451,7 @@ function tickDe(h, st, def, K) {
       { sp: '', vi: 'Minh vừa về tới ngõ thì gặp Bà Tư đứng chống nạnh trước cửa.' },
       { sp: 'Bà Tư', vi: 'Nghe tin mày đánh đề chưa?' },
       { sp: 'Bà Tư', vi: 'Đã bảo rồi mà.' },
-      { sp: 'Minh', vi: 'Cháu mất ' + dong(P.bet) + ' rồi bà ạ. Cháu còn nợ sạp đề một ít nữa.' },
+      { sp: 'Minh', vi: 'Con mất ' + dong(P.bet) + ' rồi bà ạ. Con còn nợ sạp đề một ít nữa.' },
       { sp: 'Bà Tư', vi: 'Trả đi rồi về. Lần sau còn đánh nữa là bà giữ hộ cái ví, mỗi ngày phát cho tiền cốc trà.' },
     ], { after: () => {
       K.addMoney(-P.bet);

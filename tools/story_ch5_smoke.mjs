@@ -456,7 +456,7 @@ section('2. mission 22 — LOE 95%: thua kèo => ao M10 + vong Pho Co 4 cot moc'
   ok(st.cp === 4 && st.phase === 'done', 'het 4 cot moc => phase done');
   ok(W.props.length === 1 && W.props[0] === st.kid, 'Cậu bé Rung Động xuat hien qua K.addProp');
   ok(W.talks.length === 1 && W.talks[0].lines.some((l) => l.sp === 'Cậu bé Rung Động' && l.vi === 'Siuuu...'), 'gag "Siuuu..." (giong buon) trong thoại');
-  ok(W.talks[0].lines.some((l) => l.vi === '(Giọng buồn thiu.)'), 'nhan "(giọng buồn)"');
+  ok(W.talks[0].lines.some((l) => l.vi === '(giọng buồn) Hôm nọ anh bảo GOAT là bà Tư cơ mà...'), 'nhan "(giọng buồn)"');
   closeTalk(W, null); // after() => K.succeed()
   ok(W.result === 'win' && W.succeedOpts === undefined, 'close talk => WIN, dung success/captions mac dinh cua def (phia thua)');
   W.cur.end(st, W.def, W.K);

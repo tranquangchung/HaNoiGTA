@@ -294,7 +294,7 @@ export function create(ctx) {
       credWrap.style.display = 'block';
       S.credY = 0;
       let html = '<div style="text-align:center;color:#4f8cff;font-weight:800;font-size:20px;padding:100vh 0 18px">' +
-        'FACEBOOK — tường của Minh</div>' +
+        'FACEBOOK — trang cá nhân của Minh</div>' +
         '<div style="text-align:center;color:#8a90a8;font-size:12px;padding-bottom:40px">những gì Minh đã khoe trên đường tới đây</div>';
       for (const p of st.posts) {
         html += '<div style="margin:0 0 ' + CREDIT_GAP + 'px;border:1px solid #2a3045;border-radius:10px;' +

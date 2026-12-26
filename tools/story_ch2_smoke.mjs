@@ -796,8 +796,8 @@ try {
     assert.ok(Math.abs(m8.en.bar - 42.3 / mdef('ch2m8').params.time) < 1e-9, 'bar = timeLeft/time');
     const n9 = mdef('ch2m9').params.turns;
     const m9 = hudOf('ch2m9', { tension: 47.6, turn: 2 });
-    assert.strictEqual(m9.en.prog, 'Tension 48% · turn 3/' + n9);
-    assert.strictEqual(m9.vi.prog, 'Căng thẳng 48% · lượt 3/' + n9);
+    assert.strictEqual(m9.en.prog, 'Tension 48% · Glasses down · round 3/' + n9);
+    assert.strictEqual(m9.vi.prog, 'Căng thẳng 48% · Đã đặt cốc xuống · lượt 3/' + n9);
     const m10 = hudOf('ch2m10',
       { stage: 'shops', picked: 6, shop: 2, shopPts: [{}, {}, {}, {}], timeLeft: 99.2 });
     assert.strictEqual(m10.en.prog, 'Friends 6/10 · cafe 3/4 · 100s left');
