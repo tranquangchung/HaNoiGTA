@@ -155,6 +155,17 @@ export function buildProps(THREE, city, opts = {}) {
         horiz ? zs : zs + along);
     }
   }
+  // train street: red lantern strings across the tracks (no rng: keeps the
+  // downstream deterministic stream untouched)
+  for (let z = -715; z > -965; z -= 21)
+    for (let i = 0; i < 6; i++) {
+      const u = i / 5;
+      lanList.push(553.5 + u * 13, 4.7 - Math.sin(Math.PI * u) * 0.7, z);
+    }
+  // eye-level wall lanterns under the cafe awnings (fixed grid, no rng): the
+  // street reads as a cafe alley from a pedestrian camera, glows at night
+  for (let z = -708; z > -968; z -= 10.5)
+    lanList.push(556.7, 2.55, z, 563.3, 2.55, z);
   const lanMesh = new THREE.InstancedMesh(lanGeo, lanMat, lanList.length / 3);
   for (let i = 0; i < lanList.length / 3; i++) {
     put(lanMesh, i, lanList[i * 3], lanList[i * 3 + 1], lanList[i * 3 + 2]);

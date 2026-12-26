@@ -1625,28 +1625,35 @@ export function buildCity(THREE, opts = {}) {
     gcv.width = gcv.height = 256;
     const g2 = gcv.getContext('2d');
     g2.fillStyle = '#5f5b52'; g2.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 3400; i++) {                       // grey stone chips
-      const v = 84 + ((rng() * 96) | 0);
-      g2.fillStyle = 'rgb(' + v + ',' + (v - 3) + ',' + (v - 9) + ')';
-      const r = 1.2 + rng() * 3.2;
+    // low-contrast chips: bright/dark extremes were >1 luminance step per texel
+    // and shimmered at distance (the "flickering street" complaint)
+    for (let i = 0; i < 2200; i++) {                       // grey stone chips
+      const v = 82 + ((rng() * 34) | 0);
+      g2.fillStyle = 'rgb(' + v + ',' + (v - 2) + ',' + (v - 6) + ')';
+      const r = 1.8 + rng() * 3.4;
       g2.beginPath();
       g2.ellipse(rng() * 256, rng() * 256, r, r * (0.55 + rng() * 0.6), rng() * TAU, 0, TAU);
       g2.fill();
     }
-    for (let i = 0; i < 900; i++) {                        // dark crevice speckle
-      const v = 40 + ((rng() * 30) | 0);
-      g2.fillStyle = 'rgb(' + v + ',' + v + ',' + (v - 4) + ')';
+    for (let i = 0; i < 600; i++) {                        // dark crevice speckle
+      const v = 66 + ((rng() * 16) | 0);
+      g2.fillStyle = 'rgb(' + v + ',' + v + ',' + (v - 3) + ')';
       g2.fillRect(rng() * 256, rng() * 256, 1 + rng() * 2, 1 + rng() * 2);
     }
+    // the draws the old, denser texture used: the rest of the city must not move
+    for (let i = 0; i < 1200 * 6 + 300 * 5; i++) rng();
     const gravelTex = new THREE.CanvasTexture(gcv);
     gravelTex.wrapS = gravelTex.wrapT = THREE.RepeatWrapping;
     gravelTex.colorSpace = THREE.SRGBColorSpace;
-    gravelTex.repeat.set(2.4, (len + 8) / 2.6);
+    gravelTex.anisotropy = 4;                              // real-GPU grazing-angle fix
+    gravelTex.repeat.set(1.6, (len + 8) / 6);              // ~9 m x 6 m tiles: no sub-texel detail
     {
-      const y1 = 0.12, hb = 4.2, ht = 2.9, zl = (len + 8) / 2;
+      // bed edges lifted 2 cm above the concrete slab top (0.03): coplanar
+      // faces z-fought along the whole street
+      const y1 = 0.17, hb = 4.2, ht = 2.9, zl = (len + 8) / 2;
       const pos = [], uvs = [], idx = [];
       const P = (x, y, z, u, v) => { pos.push(x, y, z); uvs.push(u, v); };
-      const prof = [[-hb, 0], [-ht, y1], [ht, y1], [hb, 0]];
+      const prof = [[-hb, 0.05], [-ht, y1], [ht, y1], [hb, 0.05]];
       for (let s = 0; s < 3; s++) {                        // west slope + top + east slope
         const i0 = pos.length / 3;
         P(prof[s][0], prof[s][1], -zl, 0, 0); P(prof[s + 1][0], prof[s + 1][1], -zl, 1, 0);
@@ -1655,7 +1662,7 @@ export function buildCity(THREE, opts = {}) {
       }
       for (const zz of [-zl, zl]) {                        // end caps close the solid
         const ic = pos.length / 3;
-        P(0, 0, zz, 0.5, 0.5);
+        P(0, 0.05, zz, 0.5, 0.5);
         for (let s = 0; s < 3; s++) {
           const i1 = pos.length / 3;
           P(prof[s][0], prof[s][1], zz, 0, 0); P(prof[s + 1][0], prof[s + 1][1], zz, 1, 0);
@@ -1673,10 +1680,11 @@ export function buildCity(THREE, opts = {}) {
       bed.userData.noCast = true;
       group.add(bed);
     }
-    flat.push(T.box(0.09, 0.16, len + 8, 559.28, 0.28, zm, 0x48484e));  // dark steel rails, not white
-    flat.push(T.box(0.09, 0.16, len + 8, 560.72, 0.28, zm, 0x48484e));
+    // rails rest ON the sleeper tops (0.26), were floating 4 cm above them
+    flat.push(T.box(0.09, 0.16, len + 8, 559.28, 0.34, zm, 0x48484e));  // dark steel rails, not white
+    flat.push(T.box(0.09, 0.16, len + 8, 560.72, 0.34, zm, 0x48484e));
     for (let z = z0 + 2; z > z1; z -= 1.3)
-      LI.sleeper.push({ x: 560, y: 0.10, z, sx: 2.3, sy: 0.12, sz: 0.26, c: KIT.tie });
+      LI.sleeper.push({ x: 560, y: 0.20, z, sx: 2.3, sy: 0.12, sz: 0.26, c: KIT.tie });
     function tsHouse(x, z, faceE) {
       const fl = 2 + (rng() < 0.4 ? 1 : 0), h = fl * 3.1 + 0.3;
       const d = 10 + rng() * 2;                                          // depth along x after ry
@@ -1687,18 +1695,20 @@ export function buildCity(THREE, opts = {}) {
       const xf = x + faceE * (d / 2);
       LI.band.push({ x: xf - faceE * 0.14, y: 0.05, z, sx: 0.28, sy: 2.6, sz: 3.9,
                      c: rng() < 0.5 ? 0x6a5648 : 0x57656d });   // gable shutters, not black holes
+      // balcony/rail/plant/awning stay clear of the train envelope (|x-560|<2.45,
+      // top 3.7 m) — worst-case house front is x 557.7 / 562.3
       for (let f = 1; f < fl; f++) {
         if (rng() < 0.7) {
           const by = f * 3.1 + 0.3;
-          LI.balcony.push({ x: xf + faceE * 0.5, y: by, z, sx: 1.0, sy: 0.15, sz: 3.6, c: KIT.concrete });
-          LI.balcony.push({ x: xf + faceE * 0.95, y: by + 0.15, z, sx: 0.1, sy: 0.65, sz: 3.6, c: shade(fc, 0.55) });
+          LI.balcony.push({ x: xf + faceE * 0.35, y: by, z, sx: 0.8, sy: 0.15, sz: 3.6, c: KIT.concrete });
+          LI.balcony.push({ x: xf + faceE * 0.62, y: by + 0.15, z, sx: 0.08, sy: 0.65, sz: 3.6, c: shade(fc, 0.55) });
           if (rng() < 0.5)
-            LI.plant.push({ x: xf + faceE * 0.5, y: by + 0.15, z: z + (rng() - 0.5) * 2, sx: 0.4, sy: 0.45, sz: 1.0,
+            LI.plant.push({ x: xf + faceE * 0.35, y: by + 0.15, z: z + (rng() - 0.5) * 2, sx: 0.36, sy: 0.45, sz: 1.0,
                             c: rng() < 0.5 ? KIT.leaf : KIT.leafDark });
         }
       }
       if (rng() < 0.5)
-        LI.awning.push({ x: xf + faceE * 0.8, y: 2.9, z, rz: -faceE * 0.26, sx: 1.6, sy: 0.1, sz: 4.0,
+        LI.awning.push({ x: xf + faceE * 0.35, y: 2.9, z, rz: -faceE * 0.26, sx: 0.8, sy: 0.1, sz: 4.0,
                          c: awnCols[Math.floor(rng() * awnCols.length)] });
       addBoxCol(x, z, d, 4.6, h, 0);
     }
@@ -1712,34 +1722,35 @@ export function buildCity(THREE, opts = {}) {
     }
     for (let s = 0; s < 8; s++) {                                        // stools/carts at the ends
       const z = s < 4 ? z0 + 4 - s * 2 : z1 - 4 + (s - 4) * 2;
-      LI.stool.push({ x: 556 + rng() * 8 - 4, y: 0.10, z, ry: rng() * TAU, c: rng() < 0.5 ? 0xc94040 : 0x3f6fb5 });
+      const side = s % 2 ? 1 : -1;                                       // kept off the track envelope
+      LI.stool.push({ x: 560 + side * (3.9 + rng() * 2.2), y: 0.10, z, ry: rng() * TAU, c: rng() < 0.5 ? 0xc94040 : 0x3f6fb5 });
     }
-    // ballast pebbles: flat gravel-matched chips, sparse so the PBR texture
-    // reads as the ballast and the chips only add surface glints
-    for (let z = z0 - 2; z > z1 + 2; z -= 1.1) {
-      LI.goods.push({ x: 557.2 + rng() * 5.6, y: 0.13, z: z + rng() * 0.9,
-                      ry: rng() * TAU, sx: 0.05 + rng() * 0.06, sy: 0.022 + rng() * 0.02,
-                      sz: 0.05 + rng() * 0.06,
-                      c: rng() < 0.5 ? 0x9a948a : (rng() < 0.5 ? 0x8a857a : 0x767166) });
-    }
-    // plastic-stool coffee clusters hugging the rails every ~45 m: crate
-    // table, 4-6 stools, awning tied back against the house wall
+    // ballast pebbles removed: 5-11 cm bright chips were sub-pixel at distance
+    // and flickered; the (now low-contrast) texture carries the ballast alone.
+    // Their random draws stay, or every house built after this would move.
+    for (let z = z0 - 2; z > z1 + 2; z -= 1.1) { for (let i = 0; i < 6; i++) rng(); if (rng() >= 0.5) rng(); }
+    // plastic-stool coffee clusters every ~35 m, alternating sides: crate
+    // table, 4-6 stools, awning tied back against the house wall. Stools stay
+    // inside |x-560| < 2.45 so the train passes clean.
     const stoolCols = [0xc94040, 0x3f6fb5, 0x3f9a55, 0xd9a53f];
-    for (let z = z0 - 10; z > z1 + 6; z -= 26 + rng() * 18) {
-      const side = rng() < 0.5 ? -1 : 1;                 // -1 west strip, +1 east strip
-      const x0 = 560 + side * 2.05;
+    for (let z = z0 - 10, ci = 0; z > z1 + 6; z -= 26 + rng() * 18, ci++) {
+      rng();                                         // was the random side
+      const side = ci % 2 ? 1 : -1;                  // -1 west strip, +1 east strip
+      const x0 = 560 + side * 2.45;
       trainCafes.push({ x: x0, z });
-      LI.goods.push({ x: x0, y: 0.12, z, ry: rng() * 0.6, sx: 0.72, sy: 0.56, sz: 0.56, c: 0x8a6f4c });
+      LI.goods.push({ x: x0, y: 0.45, z, ry: rng() * 0.6, sx: 0.72, sy: 0.56, sz: 0.56, c: 0x8a6f4c });
       const nS = 4 + ((rng() * 3) | 0);
       for (let s = 0; s < nS; s++) {
         const a = (s / nS) * TAU + rng() * 0.5;
-        LI.stool.push({ x: x0 + Math.cos(a) * 0.95, y: 0.12, z: z + Math.sin(a) * 1.15,
+        LI.stool.push({ x: x0 + Math.cos(a) * 0.6, y: 0.28, z: z + Math.sin(a) * 1.2,
                         ry: rng() * TAU, c: stoolCols[(rng() * stoolCols.length) | 0] });
       }
       if (rng() < 0.7)
         LI.awning.push({ x: 560 + side * 2.9, y: 2.7, z, rz: side * 0.3, sx: 1.3, sy: 0.08, sz: 3.0,
                          c: awnCols[Math.floor(rng() * awnCols.length)] });
     }
+    // (red lantern strings over the street live in 27_props.js, on the shared
+    // OQ lantern mesh, so they get the same night glow)
   })();
 
   // ================= LONG BIEN BRIDGE (z=-160, x 900..1420) =================
