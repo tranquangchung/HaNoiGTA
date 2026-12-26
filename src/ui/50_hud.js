@@ -1516,6 +1516,7 @@ export function createHUD(ctx) {
     if (!mounted || !el.toasts) return;
     // LOI #25: strip emoji at display time — headless QA fonts render them as
     // tofu boxes (wheelie/mission toasts). Data strings keep their emoji.
+    if (vi === '') return;                       // emptied in the text sheet
     vi = noEmoji(vi); en = en != null ? noEmoji(en) : '';
     // Phây posts already show on the always-visible bottom-left board
     if (opts && opts.phay) return;
