@@ -5,6 +5,8 @@
 // dog back to its owner, get paid. Comedy only — nobody gets hurt, seriously.
 // State: localStorage hanoi36_dogthief {runs, caught, failed, bestSec}.
 import { getLib } from '../world/35_chars.js';
+// VIEC 2026-12-26: hết cột sáng — điểm trả chó dùng cờ waymark.js chung
+import { makeFlag, makePaint, kerbSpot } from './waymark.js';
 
 const SAVE_KEY = 'hanoi36_dogthief';
 const REWARD = 40000;           // base reward, + speed bonus up to +30k (below a story mission)
@@ -61,9 +63,6 @@ export function create(ctx) {
     box: lam(0xc49a6c), sandal: lam(0x2f6db5), stick: lam(0x7a5230),
     red: lam(0xb5453c), white: lam(0xeeeeea),
   };
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: 0xffd54a, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false,
-  });
   function part(parent, geo, mat, sx, sy, sz, x, y, z) {
     const m = new THREE.Mesh(geo, mat);
     m.scale.set(sx, sy, sz); m.position.set(x, y, z);
@@ -205,15 +204,11 @@ export function create(ctx) {
     g.visible = false; root.add(g);
     sandals.push({ g, live: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0 });
   }
-  // owner beacon (return phase) — one reusable group
+  // owner marker (return phase) — VIEC round 2: bỏ disc vàng, chỉ còn cờ waymark
   const beacon = new THREE.Group();
-  const beam = new THREE.Mesh(cyl, beamMat);
-  beam.scale.set(1.3, 26, 1.3); beam.position.y = 13;
-  beacon.add(beam);
-  const disc = new THREE.Mesh(cyl, M.gold);
-  disc.scale.set(2.4, 0.08, 2.4); disc.position.y = 0.05;
-  beacon.add(disc);
+  let mark = null;   // cờ hoặc vạch sơn, thêm khi tóm được trộm
   beacon.visible = false; root.add(beacon);
+  function clearMark() { if (mark) { root.remove(mark); mark = null; } }
 
   function throwBox(fromX, fromZ, tx, tz) {
     for (const o of obstacles) {
@@ -250,6 +245,7 @@ export function create(ctx) {
     for (const o of obstacles) { o.live = false; o.g.visible = false; }
     for (const s of sandals) { s.live = false; s.g.visible = false; }
     beacon.visible = false;
+    clearMark();
     m = null;
   }
   function endRun(result) {
@@ -389,6 +385,17 @@ export function create(ctx) {
     if (ctx.audio && ctx.audio.impact) { try { ctx.audio.impact('ped', 6); } catch { /* muted */ } }
     beacon.position.set(m.spot.sx, 0, m.spot.sz);
     beacon.visible = true;
+    clearMark();
+    // VIEC 2026-12-26: cờ vàng bên lề (spot.sx/sz đã là mép đường); fallback vạch sơn
+    const ks = ctx.city ? kerbSpot(ctx.city, m.spot.sx, m.spot.sz) : null;
+    if (ks) {
+      mark = makeFlag(THREE, 0xffd54a);
+      mark.position.set(ks.x, 0, ks.z);
+    } else {
+      mark = makePaint(THREE, 0xffd54a);
+      mark.position.set(m.spot.sx, 0, m.spot.sz);
+    }
+    root.add(mark);
     hintT = 0;
   }
   function update(h) {
@@ -532,12 +539,6 @@ export function create(ctx) {
     if (m && m.phase === 'chase') {
       for (const v of m.villagers)
         v.stick.rotation.x = -0.5 + Math.sin(ft * 9 + v.ph) * 0.7;   // brandish!
-    }
-    if (beacon.visible) {
-      const k = 1 + 0.22 * Math.sin(ft * 5);
-      beam.scale.set(1.3 * k, 26, 1.3 * k);
-      beamMat.opacity = 0.35 + 0.2 * Math.sin(ft * 5);
-      disc.rotation.y = ft * 1.2;
     }
     if (m && m.phase === 'return') {
       const tail = m.dog.getObjectByName('tail');

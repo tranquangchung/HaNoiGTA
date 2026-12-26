@@ -345,7 +345,9 @@ function chaseCatch(st, def, K, why) {
   st.legT = P.legTime;
   st.hold = 0;
   const cp = st.cps[st.i];
-  K.setBeacon([{ x: cp.x, z: cp.z, color: K.KIT.uiGreen, h: 16 }]);
+  // VIEC 2026-12-26: chốt chặng = cổng 2 lá cờ; chốt giữa cầu (dàn thép) = vạch sơn
+  const lastCp = st.i >= st.cps.length - 1;
+  K.setBeacon([{ x: cp.x, z: cp.z, color: K.KIT.uiGreen, h: 16, gate: !lastCp, paint: lastCp }]);
   K.toast(why + ' Chạy lại từ "' + cp.vi + '" nhé.', why + ' Restart from "' + cp.en + '".', '#ff4d6d');
 }
 // Chạm chốt cuối (đầu dàn thép): beacon biến mất — con đường duy nhất còn lại
@@ -428,8 +430,8 @@ export const CHAPTER = {
         { sp: 'Đại ca', vi: '...Bốn phút, gom đủ bốn đứa cho anh. Đứa nào thích gì thì cứ hứa cái đó.' },
       ],
       objective: {
-        vi: 'Rủ đủ 4 người vào đội: đi bộ tới từng cột sáng vàng, mỗi người đòi một thứ, chọn câu trả lời đúng ý họ. Chọn sai thì mời lại. Hết 240 giây là thua.',
-        en: 'Recruit all 4 teammates: walk up to each golden-beacon person and pick the invitation line matching their condition. Wrong picks mean re-asking; 240 seconds and the team breaks up.',
+        vi: 'Rủ đủ 4 người vào đội: đi bộ tới từng lá cờ vàng, mỗi người đòi một thứ, chọn câu trả lời đúng ý họ. Chọn sai thì mời lại. Hết 240 giây là thua.',
+        en: 'Recruit all 4 teammates: walk up to each teammate waiting by a golden flag and pick the invitation line matching their condition. Wrong picks mean re-asking; 240 seconds and the team breaks up.',
       },
       params: {
         time: 240, sep: 40, talkR: 4,
@@ -522,11 +524,11 @@ export const CHAPTER = {
         { sp: 'Còi', vi: 'Phải đi đúng luật từng tí một: không vượt đèn, không phóng nhanh, đội mũ, không quệt vào ai. Phạm một lỗi là bị thổi còi ngay.' },
         { sp: 'Béo', vi: 'Khó nhỉ. Mày đã bao giờ đi đúng luật chưa?' },
         { sp: 'Còi', vi: 'Có một lần rồi, ở Hàng Da ấy. Lần đấy nó bị công an tông.' },
-        { sp: 'Béo', vi: 'Thôi cứ theo sáu cột sáng xanh mà đi. Nhớ đón tao với Còi nhé, hai đứa tao ngồi sau giữ thăng bằng.' },
+        { sp: 'Béo', vi: 'Thôi cứ theo sáu cột cờ xanh mà đi. Nhớ đón tao với Còi nhé, hai đứa tao ngồi sau giữ thăng bằng.' },
       ],
       objective: {
-        vi: 'Chạy một vòng luật tuyệt đối khu Ba Đình: chạm đủ 6 cột sáng xanh theo thứ tự. Vượt đèn đỏ, chạy quá tốc độ, va chạm hay không đội mũ, phạm một lỗi là thua.',
-        en: 'Ride one flawless legal lap of Ba Dinh, touching all 6 green beacons in order. Run a light, speed, crash or lose the helmet — ONE mistake and you\'re stopped.',
+        vi: 'Chạy một vòng luật tuyệt đối khu Ba Đình: đi qua đủ 6 cổng cờ xanh theo thứ tự. Vượt đèn đỏ, chạy quá tốc độ, va chạm hay không đội mũ, phạm một lỗi là thua.',
+        en: 'Ride one flawless legal lap of Ba Dinh, passing between all 6 green flag gates in order. Run a light, speed, crash or lose the helmet — ONE mistake and you\'re stopped.',
       },
       params: {
         // time 300s (recalibrate từ 240, 22/12): vòng 6cp ~1140m — pace đúng luật
@@ -576,11 +578,11 @@ export const CHAPTER = {
         { sp: 'Minh', vi: '300 túi trên một cái xe máy ạ? ...Vâng, xe này chở cả tủ lạnh với hai con lợn rồi, chắc là được.' },
         { sp: 'Béo', vi: 'Tao với Còi ngồi sau ôm hàng cho. Mỗi đứa ôm 150 túi, nhìn như cái cây thông.' },
         { sp: 'Còi', vi: 'Xong vụ này chụp ảnh đăng Facebook nhé! Phi vụ bí mật, phải cho mọi người biết là bí mật chứ.' },
-        { sp: 'Đại ca', vi: 'Anh cấm đăng Facebook! ...Cứ theo bốn cột sáng xanh mà đi. Muộn là hỏng việc đấy.' },
+        { sp: 'Đại ca', vi: 'Anh cấm đăng Facebook! ...Cứ theo bốn cột cờ xanh mà đi. Muộn là hỏng việc đấy.' },
       ],
       objective: {
-        vi: 'Chở 300 túi "Lui Vuiton" qua cầu Long Biên tới kho bờ đông: chạm đủ 4 mốc cột sáng xanh theo thứ tự. Hết 300 giây là thua.',
-        en: 'Haul 300 bags across the Long Bien bridge to the east-bank depot, touching all 4 green markers in order. 300 seconds — late means the job is lost.',
+        vi: 'Chở 300 túi "Lui Vuiton" qua cầu Long Biên tới kho bờ đông: đi qua đủ 4 mốc xanh theo thứ tự (vỉa hè có cờ, giữa cầu có vạch sơn). Hết 300 giây là thua.',
+        en: 'Haul 300 bags across the Long Bien bridge to the east-bank depot, passing all 4 green marks in order (flags on the kerb, paint mid-bridge). 300 seconds — late means the job is lost.',
       },
       params: {
         time: 300, hitR: 10,
@@ -628,14 +630,14 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Béo', vi: 'Xong vụ cuối rồi, ăn mừng thôi! Tao đặt cái bàn to nhất Tạ Hiện, ngay mặt đường, ai đi qua cũng thấy!' },
-        { sp: 'Còi', vi: 'Vừa xong phi vụ bí mật mà ngồi mặt đường à? Thôi kệ. Luật cũ nhé: cột sáng chuyển xanh là dzô, sai nhịp là tràn cốc.' },
+        { sp: 'Còi', vi: 'Vừa xong phi vụ bí mật mà ngồi mặt đường à? Thôi kệ. Luật cũ nhé: vạch sơn dưới đất chuyển xanh là dzô, sai nhịp là tràn cốc.' },
         { sp: 'Minh', vi: 'Bốn cốc thôi nhé. Từ mai tao chạy xe ôm lại, chở khách bình thường, sống bình thường.' },
         { sp: 'Tùng Bốc Đầu', vi: 'Trong phim, đứa nào nói "từ mai sống bình thường" là sắp có chuyện đấy.' },
         { sp: 'Béo', vi: 'Nói gở! Dzô đi, có chuyện gì được chứ!' },
       ],
       objective: {
-        vi: 'Ăn mừng ở Tạ Hiện: đứng sát bàn, thấy cột sáng chuyển XANH thì đứng im để cạn cốc. Uống đủ 4 cốc trong 120 giây là xong.',
-        en: 'Celebrate at Ta Hien: stand within 4m of the table and watch the beacon — hold still when it turns GREEN to clink a glass. Four on-beat glasses inside 120 seconds wins it.',
+        vi: 'Ăn mừng ở Tạ Hiện: đứng sát bàn, thấy vạch sơn dưới đất chuyển XANH thì đứng im để cạn cốc. Uống đủ 4 cốc trong 120 giây là xong.',
+        en: 'Celebrate at Ta Hien: stand within 4m of the table and watch the paint stripe on the ground — hold still when it turns GREEN to clink a glass. Four on-beat glasses inside 120 seconds wins it.',
       },
       params: { time: 120, talkR: 4, beat: 1.6, good: 0.28, holdNeed: 0.6, lyNeed: 4 },
       success: [
@@ -670,14 +672,14 @@ export const CHAPTER = {
       intro: [
         { sp: 'Béo', vi: '(gọi điện) Chạy đi Minh ơi! Tao với Còi chạy từ cốc thứ ba rồi, giờ đang ở nhà, đắp chăn rồi!' },
         { sp: 'Minh', vi: 'Sao chúng mày thấy anh Phong mà không bảo tao?' },
-        { sp: 'Béo', vi: 'Tao có nháy mắt mà! Thôi chạy theo cột sáng xanh, luồn phố cổ ra cầu Long Biên. Đường khác bị chặn hết rồi, đừng rẽ lung tung!' },
+        { sp: 'Béo', vi: 'Tao có nháy mắt mà! Thôi chạy theo mấy lá cờ xanh, luồn phố cổ ra cầu Long Biên. Đường khác bị chặn hết rồi, đừng rẽ lung tung!' },
         { sp: 'Tùng Bốc Đầu', vi: 'Nghe tao này Minh. Phim hay là phải biết kết ở đâu. Ra tới giữa cầu thì dừng lại, giơ tay lên. Đẹp nhất là đoạn đấy.' },
-        { sp: 'Tùng Bốc Đầu', vi: 'Mười cột sáng thôi! Chạy đi, anh Phong lên xe rồi kìa!' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Mười lá cờ thôi! Chạy đi, anh Phong lên xe rồi kìa!' },
         { sp: 'Béo', vi: 'Mà Minh này... ba bát phở hôm trước mày bao, tao nhớ đấy. Tao sẽ vào thăm mày.' },
       ],
       objective: {
-        vi: 'Chạy trốn anh Phong: đi qua đủ 10 cột sáng xanh từ Tạ Hiện ra cầu Long Biên. Đi lạc đường thì đồng hồ chạy nhanh gấp 3. Tới giữa cầu thì DỪNG xe, giơ tay. Chạy quá cầu là thua.',
-        en: 'Flee the CSGT: touch all 10 green beacons in order from Ta Hien out to the Long Bien bridge. At the last post, STOP and raise your hands — riding across the bridge loses it.',
+        vi: 'Chạy trốn anh Phong: đi qua đủ 10 cổng cờ xanh từ Tạ Hiện ra cầu Long Biên. Đi lạc đường thì đồng hồ chạy nhanh gấp 3. Tới giữa cầu thì DỪNG xe, giơ tay. Chạy quá cầu là thua.',
+        en: 'Flee the CSGT: pass between all 10 green flag gates in order from Ta Hien out to the Long Bien bridge. At the last post, STOP and raise your hands — riding across the bridge loses it.',
       },
       params: {
         time: 300, legTime: 150, legStarts: [0, 6],
@@ -764,8 +766,8 @@ export const TYPES = {
         };
       });
       K.setBeacon(t.members.map((m) => ({ x: m.x, z: m.z, color: K.KIT.uiGold, h: 14 })));
-      K.toast('Gom đội cho phi vụ cuối: 4 cột sáng vàng — Béo, Còi, Tùng Bốc Đầu, Lan. Tới gần từng người rồi bấm Q để nói chuyện. Mỗi người đòi một thứ, nói đúng ý thì họ mới đi.',
-        'Recruit the team for the last job: 4 golden beacons — Beo, Coy, Tung Boc Dau, Lan. Approach each and press Q to talk; each has one condition — pick the right line to recruit.', '#ffd166');
+      K.toast('Gom đội cho phi vụ cuối: 4 lá cờ vàng — Béo, Còi, Tùng Bốc Đầu, Lan. Tới gần từng người rồi bấm Q để nói chuyện. Mỗi người đòi một thứ, nói đúng ý thì họ mới đi.',
+        'Recruit the team for the last job: 4 golden flags — Beo, Coy, Tung Boc Dau, Lan. Approach each and press Q to talk; each has one condition — pick the right line to recruit.', '#ffd166');
     },
     tick(h, st, def, K) {
       if (K.dead()) return;
@@ -837,8 +839,8 @@ export const TYPES = {
       } else {
         K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
       }
-      K.toast('Chặng Ba Đình — đi đúng luật từng tí một: không vượt đèn đỏ, dưới 65 km/h, đội mũ, không va chạm. Phạm một lỗi là thua. Đi qua đủ 6 cột sáng xanh nhé.',
-        'Ba Dinh run — absolute rules: obey the lights, under 65 km/h, helmet on, no collisions. One mistake means a police stop. Touch all 6 green beacons in order.', '#ffd166');
+      K.toast('Chặng Ba Đình — đi đúng luật từng tí một: không vượt đèn đỏ, dưới 65 km/h, đội mũ, không va chạm. Phạm một lỗi là thua. Đi qua đủ 6 cổng cờ xanh nhé.',
+        'Ba Dinh run — absolute rules: obey the lights, under 65 km/h, helmet on, no collisions. One mistake means a police stop. Pass between all 6 green flag gates in order.', '#ffd166');
     },
     tick(h, st, def, K) {
       if (K.dead()) return;
@@ -848,7 +850,7 @@ export const TYPES = {
         'Chưa đón Béo với Còi! Dừng xe sát lại cho hai đứa trèo lên đã!',
         'Beo and Coy are not aboard yet — stop close so they climb on!',
         () => {
-          K.setBeacon([{ x: st.cps[0].x, z: st.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
+          K.setBeacon([{ x: st.cps[0].x, z: st.cps[0].z, color: K.KIT.uiGreen, h: 16, gate: true }]);
           K.toast('Béo với Còi lên xe rồi, cái xe lún hẳn xuống. Xuất phát!', 'Beo and Coy are aboard — roll out!', '#8aff6a');
         })) return;
       const P = def.params;
@@ -868,7 +870,9 @@ export const TYPES = {
       const imp = K.ctx && K.ctx.state && K.ctx.state.impact;
       if (imp && imp.t !== st.lastImp) {
         st.lastImp = imp.t;
-        if (imp.fault !== 'npc') { lawFail(K, 'Va chạm, bị thổi còi rồi!', 'Crashed — pulled over!'); return; }
+        // VIEC 2026-12-26: va quẹt dưới 10 km/h không tính lỗi (imp.speed là m/s)
+        if (imp.speed !== undefined && imp.speed < 10 / 3.6) { /* graze: bỏ qua */ }
+        else if (imp.fault !== 'npc') { lawFail(K, 'Va chạm, bị thổi còi rồi!', 'Crashed — pulled over!'); return; }
       }
       const sp = K.speed();
       // Tốc độ: vượt 65 km/h (18 m/s) liên tục quá P.overT giây là thua; về dưới là khỏi phạt
@@ -915,7 +919,7 @@ export const TYPES = {
       K.toast('(' + st.i + '/' + P.cps.length + ') ' + cp.vi + ', đúng luật!',
         '(' + st.i + '/' + P.cps.length + ') ' + cp.en + ' — by the book!', '#8aff6a');
       const nx = st.cps[st.i];
-      K.setBeacon([{ x: nx.x, z: nx.z, color: K.KIT.uiGreen, h: 16 }]);
+      K.setBeacon([{ x: nx.x, z: nx.z, color: K.KIT.uiGreen, h: 16, gate: true }]);
     },
     hud(st, def, en) {
       const P = def.params;
@@ -957,8 +961,8 @@ export const TYPES = {
       } else {
         K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
       }
-      K.toast('Giao hàng: 300 túi "Lui Vuiton" — đi theo 4 cột sáng xanh qua cầu Long Biên tới cổng kho. Nhớ chở bằng xe nhé.',
-        'Delivery: 300 "Lui Vuiton" bags — touch the 4 green markers in order: Long Bien bridge foot, steel truss start, east bank, then the depot gate. Heavy cargo — ride the bike.', '#ffd166');
+      K.toast('Giao hàng: 300 túi "Lui Vuiton" — đi theo 4 mốc xanh qua cầu Long Biên tới cổng kho. Nhớ chở bằng xe nhé.',
+        'Delivery: 300 "Lui Vuiton" bags — pass the 4 green marks in order: Long Bien bridge foot, steel truss start, east bank, then the depot gate. Heavy cargo — ride the bike.', '#ffd166');
     },
     tick(h, st, def, K) {
       if (K.dead()) return;
@@ -969,8 +973,8 @@ export const TYPES = {
         'Beo and Coy are not aboard — stop close so they climb on with the cargo!',
         () => {
           K.setBeacon([{ x: st.cps[0].x, z: st.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
-          K.toast('Đủ người, đủ 300 túi rồi. Đi theo 4 cột sáng xanh nhé.',
-            'Crew complete — 300 bags intact, touch the 4 markers in order.', '#8aff6a');
+          K.toast('Đủ người, đủ 300 túi rồi. Đi theo 4 mốc xanh nhé.',
+            'Crew complete — 300 bags intact, pass the 4 green marks in order.', '#8aff6a');
         })) return;
       const P = def.params;
       st.time -= h;
@@ -1032,8 +1036,8 @@ export const TYPES = {
       const at = crew.map((m) => K.addProp(K.makeNpc(m.color, null, m.who), bs.x + m.dx, bs.z + m.dz));
       t.coi = at[0];
       K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 14 }]);
-      K.toast('Ăn mừng Tạ Hiện — đứng sát bàn, cột sáng chuyển XANH thì đứng im để cạn cốc. Nhúc nhích là tràn cốc, bỏ đi là uống lại từ đầu. Đủ 4 cốc là xong.',
-        'Ta Hien celebration — stand around the table and watch the beacon: it glows GREEN when you should drink; off-beat spills the glass, stepping away restarts it. Four glasses to finish.', '#ffd166');
+      K.toast('Ăn mừng Tạ Hiện — đứng sát bàn, vạch sơn dưới đất chuyển XANH thì đứng im để cạn cốc. Nhúc nhích là tràn cốc, bỏ đi là uống lại từ đầu. Đủ 4 cốc là xong.',
+        'Ta Hien celebration — stand around the table and watch the paint stripe: it turns GREEN when you should drink; off-beat spills the glass, stepping away restarts it. Four glasses to finish.', '#ffd166');
     },
     tick(h, st, def, K) {
       if (K.dead()) return;
@@ -1043,9 +1047,9 @@ export const TYPES = {
       st.clock += h;
       const on = beatOn(st, P);
       if (on !== st.wasOn) {
-        // màu beacon nhấp theo nhịp — nhịp phải thấy rõ trên màn hình (CHOI_THAT)
+        // VIEC 2026-12-26: chờ ĐEN XANH -> vạch sơn sát đất đổi màu, không phát sáng
         st.wasOn = on;
-        K.setBeacon([{ x: st.tx, z: st.tz, color: on ? K.KIT.uiGreen : K.KIT.uiRed, h: 14 }]);
+        K.setBeacon([{ x: st.tx, z: st.tz, color: on ? K.KIT.uiGreen : K.KIT.uiRed, h: 14, paint: true }]);
       }
       if (K.dist(st.tx, st.tz) > P.talkR) { st.hold = 0; return; } // rời bàn: ly đó tính lại
       if (!on) { st.hold = Math.max(0, st.hold - 2 * h); return; } // sai nhịp: tràn ly, tụt tiến độ
@@ -1060,7 +1064,7 @@ export const TYPES = {
           '🍻 Clink! (glass ' + st.ly + '/' + P.lyNeed + ') Béo winks a lot, then he and Còi "go to the toilet". Very fast.', '#8aff6a');
         return;
       }
-      K.toast('🍻 Cạch! Dzô! (cốc ' + st.ly + '/' + P.lyNeed + ') Chờ cột sáng xanh tiếp theo.',
+      K.toast('🍻 Cạch! Dzô! (cốc ' + st.ly + '/' + P.lyNeed + ') Chờ vạch sơn xanh tiếp theo.',
         '🍻 Clink! Down it! (glass ' + st.ly + '/' + P.lyNeed + ') — wait for the next green beat.', '#8aff6a');
     },
     hud(st, def, en) {
@@ -1113,9 +1117,9 @@ export const TYPES = {
       // m/s, dừng cách người chơi P.stopGap mét. CHỈ HÌNH ẢNH — không ai bị
       // xe anh Phong bắt (tránh kẹt cứng khi chơi thật trên bản đồ).
       t.phongCar = K.addProp(K.makePoliceCar(), spot.x + P.pdx, spot.z + P.pdz);
-      K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
-      K.toast('Chạy theo 10 cột sáng xanh, từ Tạ Hiện ra cầu Long Biên. Đừng xuống xe, đừng đi lạc: lạc xa quá là đồng hồ chạy nhanh gấp 3. Tới giữa cầu thì dừng xe, giơ tay.',
-        'Max wanted: from Ta Hien through the Old Quarter out to Long Bien bridge — touch the 10 green beacons in order, staying on the bike. Every way out is blocked: straying more than 120m from the route triples the clock, and each leg gets its own 150 seconds. The last post is the steel truss start: stop still mid-bridge and raise your hands — do not ride across, there is no escape.', '#ffd166');
+      K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16, gate: true }]);
+      K.toast('Chạy theo 10 cổng cờ xanh, từ Tạ Hiện ra cầu Long Biên. Đừng xuống xe, đừng đi lạc: lạc xa quá là đồng hồ chạy nhanh gấp 3. Tới giữa cầu thì dừng xe, giơ tay.',
+        'Max wanted: from Ta Hien through the Old Quarter out to Long Bien bridge — pass between the 10 green flag gates in order, staying on the bike. Every way out is blocked: straying more than 120m from the route triples the clock, and each leg gets its own 150 seconds. The last post is the steel truss start: stop still mid-bridge and raise your hands — do not ride across, there is no escape.', '#ffd166');
     },
     tick(h, st, def, K) {
       if (K.dead()) return;
@@ -1132,7 +1136,7 @@ export const TYPES = {
       if (st.time <= 0) { st.time = 0; K.fail(); return; }
       if (offRoute && st.t - st.corT > P.toastGap) {
         st.corT = st.t;
-        K.toast('⛔ Đường này bị chặn rồi! Quay lại chỗ cột sáng xanh mau, đang mất giờ gấp 3!',
+        K.toast('⛔ Đường này bị chặn rồi! Quay lại chỗ lá cờ xanh mau, đang mất giờ gấp 3!',
           '⛔ Every way out is blocked — get back on the route before the clock eats you up!', '#ff4d6d');
       }
       // Xe anh Phong bám polyline, luôn cập nhật cả khi đang pha giơ tay.
@@ -1179,7 +1183,9 @@ export const TYPES = {
           const leg = legOf(st.i, P);
           if (leg !== st.leg) { st.leg = leg; st.legT = P.legTime; } // chặng mới: đồng hồ chặng đặt lại
           const nx = st.cps[st.i];
-          K.setBeacon([{ x: nx.x, z: nx.z, color: K.KIT.uiGreen, h: 16 }]);
+          // VIEC 2026-12-26: chốt giữa cầu (dàn thép, mốc cuối) = vạch sơn
+          const lastM = st.i >= st.cps.length - 1;
+          K.setBeacon([{ x: nx.x, z: nx.z, color: K.KIT.uiGreen, h: 16, gate: !lastM, paint: lastM }]);
         }
       } else {
         // Pha giơ tay: vượt qua cầu là hết đường chạy => thua (nguyên văn: rượt

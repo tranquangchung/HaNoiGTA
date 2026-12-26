@@ -5,6 +5,8 @@
 // tumble and lie on the street. You are paid by what survives (plus a bonus
 // for a perfect run). One Phây post per outcome, one achievement hook, state
 // in localStorage hanoi36_bulky {runs, perfect, bestPay, fails}.
+// VIEC 2026-12-26: hết cột sáng — điểm giao dùng cờ/vạch từ waymark.js chung
+import { makeFlag, makePaint, kerbSpot } from './waymark.js';
 export function create(ctx) {
   const { THREE } = ctx;
   const city = ctx.city, player = ctx.player;
@@ -194,16 +196,15 @@ export function create(ctx) {
     return null;
   }
 
-  // ---------------- destination beacon (shared, toggled) ----------------
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: 0xffd54a, transparent: true, opacity: 0.38,
-    blending: THREE.AdditiveBlending, depthWrite: false,
-  });
+  // ---------------- destination marker (shared, toggled) ----------------
+  // VIEC round 2: bỏ hẳn disc vàng (kể cả "bệ xoay") — chỉ còn cờ/vạch waymark
+  // đặt thêm khi nhận job (thấy ở startJob bên dưới). beacon giờ là nhóm rỗng
+  // giữ vị trí đích, toggled như cũ.
   const beacon = new THREE.Group();
-  const beam = part(beacon, cyl, beamMat, 1.1, 26, 1.1, 0, 13, 0);
-  const disc = part(beacon, cyl, M.gold, 3.2, 0.08, 3.2, 0, 0.06, 0);
+  let mark = null;   // cờ hoặc vạch sơn của job hiện tại
   beacon.visible = false;
   root.add(beacon);
+  function clearMark() { if (mark) { root.remove(mark); mark = null; } }
 
   // ---------------- job state ----------------
   let job = null;
@@ -252,6 +253,17 @@ export function create(ctx) {
     };
     beacon.position.set(spot.x, 0, spot.z);
     beacon.visible = true;
+    clearMark();
+    // VIEC 2026-12-26: cờ vàng trên vỉa hè (hoặc vạch sơn nếu không có vỉa)
+    const ks = ctx.city ? kerbSpot(ctx.city, spot.x, spot.z) : null;
+    if (ks) {
+      mark = makeFlag(THREE, 0xffd54a);
+      mark.position.set(ks.x, 0, ks.z);
+    } else {
+      mark = makePaint(THREE, 0xffd54a);
+      mark.position.set(spot.x, 0, spot.z);
+    }
+    root.add(mark);
     lastImpT = (ctx.state && ctx.state.impact) ? ctx.state.impact.t : -1;
     save.runs++;
     persist();
@@ -322,6 +334,7 @@ export function create(ctx) {
     for (let i = debris.length - 1; i >= 0; i--) root.remove(debris[i].g);
     debris.length = 0;
     beacon.visible = false;
+    clearMark();
     job = null;
     cdT = JOB_CD;
     persist();
@@ -430,12 +443,6 @@ export function create(ctx) {
 
   function frame() {
     if (ctx.state.paused) return;
-    if (beacon.visible) {
-      const k = 1 + 0.2 * Math.sin(ft * 5);
-      beam.scale.x = beam.scale.z = 1.1 * k;
-      beamMat.opacity = 0.3 + 0.14 * Math.sin(ft * 5);
-      disc.rotation.y = ft * 1.2;
-    }
     if (job) {
       for (const it of job.items) {
         if (it.fallen) continue;
@@ -512,6 +519,7 @@ export function create(ctx) {
         job = null;
       }
       beacon.visible = false;
+      clearMark();
       cdT = 0;
     },
     update,

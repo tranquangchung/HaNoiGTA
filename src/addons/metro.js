@@ -304,9 +304,7 @@ export function create(ctx) {
     st.ex = en.x; st.ez = en.z;
     const out = at(st.s + so, side * (PLAT_OFF + 16.5));
     st.exitX = out.x; st.exitZ = out.z; st.exitH = Math.atan2(out.x - en.x, out.z - en.z);
-    const ring = new THREE.RingGeometry(1.55, 1.9, 28);
-    ring.rotateX(-Math.PI / 2); ring.translate(en.x, 0.08, en.z);
-    entG.push(ring);
+    // VIEC round 2: bỏ vòng tròn dưới lối vào ga — cột thép + hộp đèn trên cao đủ chỉ lối
     const py = at(st.s + so + 3.2, side * (PLAT_OFF + 13));
     steelG.push(obox(0.18, 3.2, 0.18, py.x, 1.6, py.z, h));
     entG.push(obox(0.9, 0.9, 0.9, py.x, 3.6, py.z, h));

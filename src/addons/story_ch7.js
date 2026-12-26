@@ -1091,12 +1091,12 @@ export const CHAPTER = {
       intro: [
         { sp: 'Tùng', vi: 'Minh! Tao đứng đây tạo dáng từ chiều tới giờ, mỏi hết cả chân.' },
         { sp: 'Tùng', vi: 'Đua một vòng hồ đi! Tao, mày, với hai thằng kia. Ai về nhất thì được gáy cả tuần.' },
-        { sp: 'Tùng', vi: 'Cứ theo cột sáng mà chạy, qua cột này thì cột sau hiện ra. Ngồi trên xe mà đua nhé, đừng có chạy bộ!' },
+        { sp: 'Tùng', vi: 'Cứ theo mấy lá cờ mà chạy, qua cờ này thì cờ sau hiện ra. Ngồi trên xe mà đua nhé, đừng có chạy bộ!' },
         { sp: 'Minh', vi: 'Đua thì đua. Xe tao hôm nay khỏe lắm, vừa thay cái chuông.' },
       ],
       objective: {
         vi: 'Đua một vòng Hồ Tây, đi đúng thứ tự các mốc vàng. Về nhất trước cả ba là thắng; để bất kỳ ai về trước là thua.',
-        en: 'Race one lap of West Lake, passing the gold beacons in order. Finish ahead of all three rivals = win; if any rival finishes first = lose.',
+        en: 'Race one lap of West Lake, passing the gold flags in order. Finish ahead of all three rivals = win; if any rival finishes first = lose.',
       },
       params: { laps: 1, cpR: 14, baseSpd: 13, skills: [1.0, 0.96, 0.92], cd: 3.2 },
       success: [{ sp: '', vi: 'Cán về nhất vòng Hồ Tây. Gió đêm Hồ Tây chưa bao giờ mát thế này.' }],
@@ -1184,8 +1184,8 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Có gói nào vừa nhanh, vừa chắc, vừa đẹp mà rẻ không anh? ...Vâng, thế để em nghĩ đã.' },
       ],
       objective: {
-        vi: 'Chọn cách chia 500k tiền độ với thợ Cường, rồi chạy thử theo các cột mốc vàng. Qua hết mốc là xong nhiệm vụ.',
-        en: 'Pick how to split the 500k with Tho Cuong, then take the test ride along the gold beacons. Pass every mark to finish.',
+        vi: 'Chọn cách chia 500k tiền độ với thợ Cường, rồi chạy thử theo các cổng cờ vàng. Qua hết mốc là xong nhiệm vụ.',
+        en: 'Pick how to split the 500k with Tho Cuong, then take the test ride along the gold flags. Pass every mark to finish.',
       },
       params: { cpsTarget: 12, cpR: 15 },
       success: [{ sp: '', vi: 'Xong vụ độ xe trước giải. Chạy thử một vòng chỉ rơi có hai con ốc. Thợ Cường bảo: "Hai con đấy thừa mà."' }],
@@ -1219,7 +1219,7 @@ export const CHAPTER = {
       ],
       objective: {
         vi: 'Phi xe từ Hồ Tây về Phố Cổ (cột mốc xanh) mà không bị anh Phong nhìn thấy. Bị ghi sổ 3 lần là thua.',
-        en: 'Ride from West Lake to the Old Quarter (green beacon) without anh Phong seeing you. 3 logs in his notebook = mission failed.',
+        en: 'Ride from West Lake to the Old Quarter (green flag) without anh Phong seeing you. 3 logs in his notebook = mission failed.',
       },
       params: {
         visionR: 22, visionHalf: 0.62, patrolSpd: 7.5, span: 80, nPatrols: 3,

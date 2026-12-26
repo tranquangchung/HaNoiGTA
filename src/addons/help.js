@@ -21,7 +21,7 @@ const CORE = [
   ] },
   { title: ['Làm việc với xung quanh (E, B, Q)', 'Working with the area (E, B, Q)'], rows: [
     { key: 'B', vi: 'Mua đồ ăn ở quán, hàng rong · đổ xăng · ngồi / đứng dậy quán bia hơi · mua đồ ở phố nghề · vào tiệm độ xe', en: 'Buy food at shops and vendors · refuel · sit / stand at the bia hoi stall · buy guild-street goods, tune the bike' },
-    { key: 'Q', vi: 'Nói chuyện, nhận nhiệm vụ (đứng gần người có cột sáng vàng) · bán bánh mì ở quầy', en: 'Talk, take missions (near the person under the gold beam) · sell bánh mì at the stall' },
+    { key: 'Q', vi: 'Nói chuyện, nhận nhiệm vụ (đứng gần người có cờ vàng / biển tên) · bán bánh mì ở quầy', en: 'Talk, take missions (near the person with the gold flag / name tag) · sell bánh mì at the stall' },
     { key: '—', vi: 'Đứng gần chỗ nào thì phía dưới màn hình hiện sẵn phím cần bấm ở chỗ đó', en: 'The hint under the screen always matches whatever is near you and the key to press' },
   ] },
   { title: ['Đánh, đá', 'Fighting'], rows: [
@@ -40,7 +40,7 @@ const CORE = [
 
 // how to play, above the key list; also opens by itself the first time
 const HOW = [
-  ['Đi theo cột sáng vàng và mũi tên trên bản đồ để tới người giao nhiệm vụ.', 'Follow the gold beam and the marker on the map to the person with the mission.'],
+  ['Đi theo lá cờ vàng và mũi tên trên bản đồ để tới người giao nhiệm vụ.', 'Follow the gold flag and the marker on the map to the person with the mission.'],
   ['Tới nơi thì bấm Q để nói chuyện. Việc cần làm luôn ghi ở góc trên bên trái.', 'Press Q there to talk. What to do next is always written at the top left.'],
   ['Bấm E để lên hoặc xuống xe. Quên việc đang làm thì bấm L.', 'Press E to get on or off a vehicle. Lost track of your task? Press L.'],
   ['Đừng vượt đèn đỏ hay đâm người: công an sẽ đuổi. Màn hình hiện ngôi sao là đang bị truy nã: chạy thật xa rồi trốn tới khi sao tắt hết.', 'Do not run red lights or hit people: the police will chase you. If you have stars, get away and hide until they are gone.'],

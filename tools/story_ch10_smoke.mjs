@@ -862,7 +862,7 @@ section('6. mission 49 — WIN: 4 ly theo nhịp, anh Phong bước vào quán, 
   driveTo(W, spot.x, spot.z);
   ticks(W, 9); // clock 2.1..2.9: xanh 8 tick lien ke (2.1..2.8), hold cham 0.6 tai 2.6
   ok(st.ly === 1 && W.result === null, 'giữ im tu nhịp xanh => ly 1/4 (cạch)');
-  ok(hasToast(W, '🍻 Cạch! Dzô! (cốc 1/4)') && hasToast(W, 'Chờ cột sáng xanh tiếp theo'),
+  ok(hasToast(W, '🍻 Cạch! Dzô! (cốc 1/4)') && hasToast(W, 'Chờ vạch sơn xanh tiếp theo'),
     'toast cạch ly 1/4 + goi y cho nhịp kế');
   const hudV = W.cur.hud(st, W.def, false);
   const hudE = W.cur.hud(st, W.def, true);
@@ -953,7 +953,7 @@ section('7. mission 50 — WIN: 10 chot beacon + dung im giua cau, anh Phong dan
   ok(W.props[3] && W.props[3].position.x === spot.x + 62 && W.props[3].position.z === spot.z,
     'xe anh Phong khoi dau cach diem tu hop 62 m ve dong (pdx=62)');
   ok(!('reward' in W.def), 'def khong co reward (50 chi la cuoi chuyen, khong tien)');
-  ok(hasToast(W, 'Chạy theo 10 cột sáng xanh') && hasToast(W, 'dừng xe, giơ tay'),
+  ok(hasToast(W, 'Chạy theo 10 cổng cờ xanh') && hasToast(W, 'dừng xe, giơ tay'),
     'init toast: 10 chot + loi bi chan + pha gio tay');
   // Di bo toi chot 0 => khong tinh chi, chi goi y len xe (cuoc ruot duoi bang xe)
   setRide(W, false);

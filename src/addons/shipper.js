@@ -110,15 +110,13 @@ export function create(ctx) {
   ctx.scene.add(root);
   const cupGeo = new THREE.CylinderGeometry(0.17, 0.12, 0.44, 10);
   const strawGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.34, 6);
-  const ringGeo = new THREE.RingGeometry(0.8, 1.15, 20); ringGeo.rotateX(-Math.PI / 2);
   const matPink = new THREE.MeshBasicMaterial({ color: 0xff9ecf });
   const matGreen = new THREE.MeshBasicMaterial({ color: 0x7dffa8 });
-  const matRing = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
   function makeCup(mat) {
     const g = new THREE.Group();
     const c = new THREE.Mesh(cupGeo, mat); c.position.y = 1.15; g.add(c);
     const s = new THREE.Mesh(strawGeo, matPink); s.position.set(0.05, 1.5, 0); s.rotation.z = 0.25; g.add(s);
-    const r = new THREE.Mesh(ringGeo, matRing); r.position.y = 0.06; g.add(r);
+    // VIEC round 2: bỏ vòng vàng dưới ly — chỉ còn ly + ống hút bay
     root.add(g);
     return g;
   }
@@ -299,7 +297,6 @@ export function create(ctx) {
   let panelT = 0;
   function frame(dt) {
     cupT += dt;
-    // bob only the cup+straw children so the ground ring stays flat
     if (cupShop.visible) {
       const b = Math.sin(cupT * 2.6) * 0.18;
       cupShop.children[0].position.y = 1.15 + b; cupShop.children[1].position.y = 1.5 + b;
@@ -382,8 +379,8 @@ export function create(ctx) {
     });
   }
   function disposeAll() {
-    cupGeo.dispose(); strawGeo.dispose(); ringGeo.dispose();
-    matPink.dispose(); matGreen.dispose(); matRing.dispose();
+    cupGeo.dispose(); strawGeo.dispose();
+    matPink.dispose(); matGreen.dispose();
     if (root.parent) root.parent.remove(root);
   }
 

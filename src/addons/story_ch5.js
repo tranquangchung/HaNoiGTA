@@ -709,7 +709,7 @@ function homePicked(st, def, K, c) {
       const d = K.dryPoint(s.x + (hp.x - s.x) * f, s.z + (hp.z - s.z) * f);
       return K.snapPoint(d.x, d.z);
     });
-    K.toast('Dắt xe đi bộ về: đi qua hết các cột sáng xanh là tới nhà.', 'Walk home — hit every green marker and get to your door.', '#8aff6a');
+    K.toast('Dắt xe đi bộ về: đi qua hết các lá cờ xanh là tới nhà.', 'Walk home — pass every green flag and get to your door.', '#8aff6a');
     K.setBeacon([{ x: st.wps[0].x, z: st.wps[0].z, color: K.KIT.uiGreen, h: 16 }]);
   } else {
     // chốt thổi nồng độ giữa đường: xe CSGT + cảnh sát đứng chờ tại beacon đỏ
@@ -721,7 +721,7 @@ function homePicked(st, def, K, c) {
     st.officer = K.makeNpc(K.KIT.copCloth);
     K.addProp(st.officer, cp.x + 2.4, cp.z + 1.6);
     st.mine.push(st.police, st.officer);
-    K.toast('Tự lái về nhà Minh — chỗ cột sáng đỏ là chốt công an thổi nồng độ cồn đấy.', 'Drive home — a red light column marks the breathalyser checkpoint mid-way.', '#ff4d6d');
+    K.toast('Tự lái về nhà Minh — chỗ lá cờ đỏ là chốt công an thổi nồng độ cồn đấy.', 'Drive home — a red flag marks the breathalyser checkpoint mid-way.', '#ff4d6d');
     K.setBeacon([
       { x: cp.x, z: cp.z, color: K.KIT.uiRed, h: 16 },
       { x: hp.x, z: hp.z, color: K.KIT.uiGreen, h: 20 },
@@ -892,8 +892,8 @@ function hudHome(st, def, en) {
     const left = Math.ceil(Math.max(0, P.timeCall - st.routeT));
     return {
       prog: en
-        ? 'Call the xe om — find the driver (gold beacon, ' + left + 's left)'
-        : 'Ra chỗ anh xe ôm (cột sáng vàng, còn ' + left + 's)',
+        ? 'Call the xe om — find the driver (gold flag, ' + left + 's left)'
+        : 'Ra chỗ anh xe ôm (lá cờ vàng, còn ' + left + 's)',
       bar: Math.max(0, 1 - st.routeT / P.timeCall),
     };
   }
@@ -917,8 +917,8 @@ function hudHome(st, def, en) {
     const left = Math.ceil(Math.max(0, P.timeDrive - st.routeT));
     return {
       prog: en
-        ? (st.caught ? 'Fine paid — drive home (green beacon)' : 'Drive home — mind the breathalyser checkpoint (' + left + 's left)')
-        : (st.caught ? 'Nộp phạt rồi, về nhà thôi (cột sáng xanh)' : 'Tự lái về — để ý chốt thổi nồng độ (còn ' + left + 's)'),
+        ? (st.caught ? 'Fine paid — drive home (green flag)' : 'Drive home — mind the breathalyser checkpoint (' + left + 's left)')
+        : (st.caught ? 'Nộp phạt rồi, về nhà thôi (lá cờ xanh)' : 'Tự lái về — để ý chốt thổi nồng độ (còn ' + left + 's)'),
       bar: Math.max(0, 1 - st.routeT / P.timeDrive),
     };
   }

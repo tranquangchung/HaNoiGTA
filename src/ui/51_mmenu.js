@@ -823,7 +823,7 @@ export function createMissionMenu(ctx) {
     if (!sm) { toastIt('Chưa có nhiệm vụ để chỉ đường', 'No mission to guide to', 0xef5350); return; }
     const info = sm.info;
     if (info.dest && !force) {
-      toastIt('Đích: ' + (info.dest.label || '?') + ' — còn ' + fmtD(info.dest.way || info.dest.d) + ', đi theo cột sáng và bản đồ nhỏ',
+      toastIt('Đích: ' + (info.dest.label || '?') + ' — còn ' + fmtD(info.dest.way || info.dest.d) + ', đi theo lá cờ và bản đồ nhỏ',
         'Follow the marker on the minimap', 0x4dd0e1);
       close();
       return;
@@ -864,7 +864,7 @@ export function createMissionMenu(ctx) {
     if (!mm) return;
     const st = mm.status;
     if (st === 'locked') { toastIt('Nhiệm vụ chưa mở khóa', 'Locked', 0xef5350); return; }
-    if (st === 'active') { toastIt('Đang làm việc này rồi — theo cột sáng mà giao', 'Already active', 0xffd54a); close(); return; }
+    if (st === 'active') { toastIt('Đang làm việc này rồi — theo lá cờ mà giao', 'Already active', 0xffd54a); close(); return; }
     let p = null, who = '';
     try {
       const sj = ctx.sidejobs;

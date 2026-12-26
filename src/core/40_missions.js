@@ -6,6 +6,8 @@
 // No top-level side effects; deterministic (seeded rng for spot picking).
 
 import { KIT, LAYOUT, TUN, mulberry32, clamp } from './00_const.js';
+// VIEC 2026-12-26: hết cột sáng — marker dùng chung bộ waymark (cờ mép đường / vạch sơn)
+import { makeFlag, makePaint, kerbSpot } from '../addons/waymark.js';
 // race fix: story-race rivals use the same scooter factory as the traffic fleet
 import { buildScooter } from '../world/36_scooter.js';
 
@@ -251,31 +253,14 @@ export function createMissions(ctx) {
     } catch (e) { return 0; }
   }
 
-  // ---- beacons (start pillars + active target pillars) ----
+  // ---- markers (start flags + active target flags) ----
+  // VIEC 2026-12-26: trước đây là cột sáng additive cao 16–46 m; giờ cờ ~2 m cắm
+  // mép đường (kerbSpot), không tìm được mép (giữa đường/nước) thì vạch sơn sát đất.
+  // Toạ độ logic của nhiệm vụ KHÔNG đổi — bán kính ăn/thắng giữ nguyên.
   const beaconRoot = (THREE && THREE.Group) ? new THREE.Group() : null;
   if (beaconRoot) {
     const host = ctx.scene || (city.group) || null;
     if (host) host.add(beaconRoot);
-  }
-  function makeBeacon(colorHex, h = 46) {
-    if (!THREE || !THREE.Group) return null;
-    const g = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({
-      color: colorHex, transparent: true, opacity: 0.32,
-      blending: THREE.AdditiveBlending || 2, depthWrite: false, side: 2,
-    });
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.5, h, 10, 1, true), mat);
-    col.position.y = h / 2;
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: colorHex, transparent: true, opacity: 0.55,
-      blending: THREE.AdditiveBlending || 2, depthWrite: false,
-    });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.3, 8, 28), ringMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.7;
-    g.add(col); g.add(ring);
-    g.userData = { mat, ringMat, base: 0.32 };
-    return g;
   }
 
   let active = null;      // {id, vi, en, reward, timer, timerMax, data}
@@ -286,6 +271,15 @@ export function createMissions(ctx) {
   let rivals = [];          // race AI meshes/states
 
   function placeBeacon(g, x, z, y = 0) { if (g) { g.position.set(x, y || 0, z); if (!g.parent && beaconRoot) beaconRoot.add(g); } }
+  // marker hoàn chỉnh: cờ mép đường nếu tìm được chỗ cắm, không thì vạch sơn
+  // cùng màu tại đúng điểm. Trả group (đã vào beaconRoot) hoặc null khi headless.
+  function makeMarker(colorHex, x, z, y = 0) {
+    if (!THREE || !THREE.Group) return null;
+    const ks = kerbSpot(ctx.city, x, z);
+    const g = ks ? makeFlag(THREE, colorHex) : makePaint(THREE, colorHex);
+    placeBeacon(g, ks ? ks.x : x, ks ? ks.z : z, y);
+    return g;
+  }
   function clearTargets() {
     for (const g of targetBeacons) { if (g.parent) g.parent.remove(g); }
     targetBeacons = [];
@@ -293,8 +287,7 @@ export function createMissions(ctx) {
     rivals = [];
   }
   function addTarget(x, z, colorHex, y = 0) {
-    const g = makeBeacon(colorHex || KIT.uiGreen, 16);
-    placeBeacon(g, x, z, y);
+    const g = makeMarker(colorHex || KIT.uiGreen, x, z, y);
     if (g) targetBeacons.push(g);
     return g;
   }
@@ -310,8 +303,7 @@ export function createMissions(ctx) {
       if (isLocked(id) || (active && active.id === id)) { if (g) dropStartBeacon(id); continue; }
       if (g) continue;
       const d = DEFS[id];
-      const ng = makeBeacon(KIT.uiGold, 26);
-      placeBeacon(ng, d.start.x, d.start.z, d.start.y);
+      const ng = makeMarker(KIT.uiGold, d.start.x, d.start.z, d.start.y);
       if (ng) startBeacons[id] = ng;
     }
   }
@@ -655,36 +647,16 @@ export function createMissions(ctx) {
   // ---- per-frame update ----
   function update(dt) {
     t += dt;
-    // beacon pulse
-    const pulse = 0.24 + 0.12 * Math.sin(t * 3.1);
-    const all = Object.values(startBeacons).concat(targetBeacons);
-    for (const g of all) {
-      if (!g || !g.userData) continue;
-      g.userData.mat.opacity = pulse;
-      g.userData.ringMat.opacity = 0.4 + 0.25 * Math.sin(t * 3.1 + 1);
-      g.rotation.y = t * 0.6;
-    }
-    // Lantern beacons ALWAYS visible (user bug 2026-12-09: "xiu tầm đèn lồng
+    // VIEC 2026-12-26: marker là cờ/vạch có thật — không pulse, không quay
+    // (bỏ vòng opacity+rotation của cột sáng additive cũ).
+    // Lantern markers ALWAYS visible (user bug 2026-12-09: "xiu tầm đèn lồng
     // mà chả thấy đèn lồng" — the old night gate hid them all day because
-    // ctx.night ≤ 0.45 in daytime). Night only adds a glow boost; in daytime the
-    // others are dimmed and the nearest uncollected one keeps the full pulse.
-    const nightK = (typeof ctx.night === 'number') ? ctx.night : 1;
-    const lit = nightK > 0.45;
-    let nearL = null, nearD = Infinity;
-    for (const g of targetBeacons) {
-      if (!g || !g.userData || !g.userData.lantern || g.userData.collected) continue;
-      const dd = dist(g.position.x, g.position.z);
-      if (dd < nearD) { nearD = dd; nearL = g; }
-    }
+    // ctx.night ≤ 0.45 in daytime). VIEC 2026-12-26: cờ/vạch không phát sáng
+    // nên ban đêm chỉ cần hiện/ẩn theo đã nhặt hay chưa — bỏ phần dim/pulse cũ.
     for (const g of targetBeacons) {
       if (!g) continue;
-      if (g.userData && g.userData.lantern) {
-        g.visible = !g.userData.collected;
-        if (g.userData.mat) {
-          if (lit) g.userData.mat.opacity = Math.max(g.userData.mat.opacity, 0.55);
-          else if (g !== nearL) g.userData.mat.opacity = pulse * 0.6;
-        }
-      } else g.visible = true;
+      if (g.userData && g.userData.lantern) g.visible = !g.userData.collected;
+      else g.visible = true;
     }
     // MENU-ONLY (user rule 2026-12-09): walking/driving into a gold start
     // beacon must NOT auto-start a mission. Beacons stay as location hints;

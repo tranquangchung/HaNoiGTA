@@ -313,12 +313,9 @@ export function create(ctx) {
   const lanGeo = new THREE.SphereGeometry(0.3, 14, 10);
   const capGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.08, 10);
   const boardGeo = new THREE.BoxGeometry(1.6, 0.4, 0.02);
-  const ringGeo = new THREE.RingGeometry(2.3, 2.7, 40);
-  ringGeo.rotateX(-Math.PI / 2);
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b2420, roughness: 0.7, metalness: 0.3 });
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.4, metalness: 0.6 });
   const lanMat = new THREE.MeshStandardMaterial({ color: 0xd8321e, emissive: 0xff4a1c, emissiveIntensity: 0.4, roughness: 0.6 });
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.45, depthWrite: false, fog: false });
 
   // withKey: physical board + near label carry the "[B]" line; the far
   // floating label is name-only (the key line shows inside press range only)
@@ -408,7 +405,7 @@ export function create(ctx) {
     const lan = new THREE.Mesh(lanGeo, lanMat); lan.scale.set(1, 1.25, 1); lan.position.set(0, 3.95, 2.1); root.add(lan);
     const cap1 = new THREE.Mesh(capGeo, goldMat); cap1.position.set(0, 4.35, 2.1); root.add(cap1);
     const cap2 = new THREE.Mesh(capGeo, goldMat); cap2.position.set(0, 3.55, 2.1); root.add(cap2);
-    const ring = new THREE.Mesh(ringGeo, ringMat); ring.position.set(0, 0.09, 2.0); root.add(ring);
+    // VIEC round 2: bỏ vòng vàng dưới chân tiệm — đèn lồng + biển hiệu đủ nhận diện
     // depthTest off so the shop name stays readable when awnings clip the sprite
     const spMat = new THREE.SpriteMaterial({ map: texName, transparent: true, depthWrite: false, depthTest: false, fog: false });
     const label = new THREE.Sprite(spMat);
@@ -1030,7 +1027,7 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
   }
 
   // ------------------------------------------------------------ hooks
-  let wasDead = false, pulse = 0;
+  let wasDead = false;
   // LOI #6: the one-shot trading onboarding toast must not fire mid story-mission
   // (it competes with the objective panel and the story banner). Same rule as the
   // gold-at-night warning below: the hint is DEFERRED while a story is active and
@@ -1091,10 +1088,8 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
   }
 
   function frame(dt) {
-    pulse += dt;
     const nk = ctx.night || 0;
     lanMat.emissiveIntensity = 0.35 + 2.2 * nk;
-    ringMat.opacity = 0.3 + 0.2 * Math.sin(pulse * 3);
     const cam = ctx.camera.position;
     // hand the labels to life.js once; fall back to the old distance rule
     // only when the life addon is not running
