@@ -298,7 +298,7 @@ export function create(ctx) {
     ['streetrace', '🏁 Đua xe tốc độ', 'Street races'], ['bust', '🚔 Bị công an bắt', 'Busts'],
     ['dog', '🐕 Vụ trộm chó', 'Dog-theft jobs'], ['nails', '🔩 Vụ rải đinh', 'Nail-scatterer jobs'],
     ['overload', '📦 Chở hàng quá tải', 'Overloading'], ['drunk', '🍺 Nồng độ cồn', 'Drunk riding'],
-    ['story', '📒 Cốt chuyện', 'Story missions'],
+    ['story', '📒 Cốt truyện', 'Story missions'],
   ];
   let page = null, phoneApp = null, regT = 0;
   function tabBtn(id, vi, en) {

@@ -301,7 +301,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     c48[2].comments[1].user === '@daica_hangbac' && c48[2].comments[1].text === 'mày điên à', 'caption 48-3 verbatim');
   // joke + caption verbatim — nhiem vu 49 (nguyen van §49)
   const j49 = C.missions.find((m) => m.num === 49).joke;
-  ok(j49 === 'Tới ly thứ tư thì anh Phong bước vào. Béo với Còi đã chạy từ ly thứ ba.', 'joke 49 verbatim');
+  ok(j49 === 'Tới cốc thứ tư thì anh Phong bước vào. Béo với Còi đã chạy từ cốc thứ ba.', 'joke 49 verbatim');
   const c49 = C.missions.find((m) => m.num === 49).captions;
   ok(c49[0].text === 'Ăn mừng cùng anh em 🍻 (ảnh có anh Phong đứng ở góc)' &&
     c49[0].comments.length === 1 && c49[0].comments[0].user === '@beo_tahien' &&
@@ -861,7 +861,7 @@ section('6. mission 49 — WIN: 4 ly theo nhịp, anh Phong bước vào quán, 
   driveTo(W, spot.x, spot.z);
   ticks(W, 9); // clock 2.1..2.9: xanh 8 tick lien ke (2.1..2.8), hold cham 0.6 tai 2.6
   ok(st.ly === 1 && W.result === null, 'giữ im tu nhịp xanh => ly 1/4 (cạch)');
-  ok(hasToast(W, '🍻 Cạch! Dzô! (ly 1/4)') && hasToast(W, 'Chờ cột sáng xanh tiếp theo'),
+  ok(hasToast(W, '🍻 Cạch! Dzô! (cốc 1/4)') && hasToast(W, 'Chờ cột sáng xanh tiếp theo'),
     'toast cạch ly 1/4 + goi y cho nhịp kế');
   const hudV = W.cur.hud(st, W.def, false);
   const hudE = W.cur.hud(st, W.def, true);

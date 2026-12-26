@@ -113,7 +113,7 @@ export function create(ctx) {
     ctx.feed.post(f(l[0]), f(l[1]), tag);
   }
   const FEED_ROBBED = [
-    ['Vừa thấy một vụ giật vàng ngay phố Hàng Bạc, mất {n} chỉ! Đi đêm nhớ cất vàng kỹ nha cả nhà 😱', 'Gold snatching on Hang Bac street — {n} chi gone! Hide your gold at night, folks 😱'],
+    ['Vừa thấy một vụ giật vàng ngay phố Hàng Bạc, mất {n} chỉ! Đi đêm nhớ cất vàng cho kỹ nhé cả nhà 😱', 'Gold snatching on Hang Bac street — {n} chi gone! Hide your gold at night, folks 😱'],
     ['Mang vàng đi xe máy lúc nửa đêm, và cái kết mất {n} chỉ… 🥲', 'Carrying gold on a scooter at midnight, and the ending: {n} chi gone… 🥲'],
   ];
   const FEED_ROB_ESCAPE = [

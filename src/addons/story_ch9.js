@@ -314,7 +314,7 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Quanh hồ có ba góc chụp đẹp lắm. Vòng sáng ở đấy chuyển màu xanh là đúng giờ vàng, bước vào mà đăng.' },
         { sp: 'Béo', vi: 'Chưa xanh mà đã vào thì ảnh nhìn giả lắm, hội bóc phốt nó soi ra ngay.' },
         { sp: 'Minh', vi: 'Nhưng tao có gì để khoe đâu?' },
-        { sp: 'Béo', vi: 'Thì mới phải chụp cho khéo! Gọi một ly cà phê trứng, chụp ba góc, thành ba ly.' },
+        { sp: 'Béo', vi: 'Thì mới phải chụp cho khéo! Gọi một cốc cà phê trứng, chụp ba góc, thành ba cốc.' },
       ],
       objective: {
         vi: 'Đăng 3 bài khoe ở quanh hồ Gươm: bước vào vòng sáng đúng lúc nó chuyển XANH. Vào lúc chưa xanh là bị bóc phốt, bị 3 lần là thua.',
@@ -328,9 +328,9 @@ export const CHAPTER = {
       fail: [
         { sp: '', vi: 'Bị bóc phốt ba lần, cả hội vào thả mặt cười. Minh khóa Phây, tắt máy, đi ngủ sớm.' },
       ],
-      joke: 'Khoe ly cà phê trứng 80k. Bình luận đầu tiên: "Hôm qua còn nợ tao 20k."',
+      joke: 'Khoe cốc cà phê trứng 80k. Bình luận đầu tiên: "Hôm qua còn nợ tao 20k."',
       captions: [
-        CAP('Cuộc sống đơn giản: một ly cà phê, một chiếc xe máy LED, một trái tim ☕', '@anh_xeom2', 'trả 20k đi rồi đơn giản'),
+        CAP('Cuộc sống đơn giản: một cốc cà phê, một chiếc xe máy LED, một trái tim ☕', '@anh_xeom2', 'trả 20k đi rồi đơn giản'),
         CAP('Đỉnh nóc kịch trần bay phấp phới 🚀', '@baTu_nuocche', 'trần nhà mày dột'),
         CAP('Không cần nhiều tiền. Chỉ cần nhiều... like.', '@lan_shop', 'like nhưng không tin'),
       ],
@@ -460,7 +460,7 @@ export const CHAPTER = {
       intro: [
         { sp: 'Lan', vi: 'Anh Minh, em thấy ông Tùng Xích lạ lắm. Bán đất mà không bao giờ dẫn ai ra xem đất.' },
         { sp: 'Lan', vi: 'Ông ấy hay ra cái quán trong ngõ gọi điện. Anh đi bộ tới, nấp sau quán nghe thử xem ông ấy nói gì.' },
-        { sp: 'Minh', vi: 'Nghe lén thì kỳ lắm em ơi. Mà... quán ấy có trà đá không?' },
+        { sp: 'Minh', vi: 'Nghe lén thì kỳ cục lắm em ơi. Mà... quán ấy có trà đá không?' },
         { sp: 'Lan', vi: 'Anh đi bộ nhé, xe anh nổ to cả phố nghe thấy. Với lại quanh quán có hai người canh đấy, đừng để họ nhìn thấy.' },
       ],
       objective: {

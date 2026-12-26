@@ -255,7 +255,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   });
   // joke verbatim (chong drift so voi KICH_BAN_50)
   const j41 = C.missions.find((m) => m.num === 41).joke;
-  ok(j41 === 'Khoe ly cà phê trứng 80k. Bình luận đầu tiên: "Hôm qua còn nợ tao 20k."', 'joke 41 verbatim');
+  ok(j41 === 'Khoe cốc cà phê trứng 80k. Bình luận đầu tiên: "Hôm qua còn nợ tao 20k."', 'joke 41 verbatim');
   const j42 = C.missions.find((m) => m.num === 42).joke;
   ok(j42 === '"Toàn khách thật em ạ." Một khách thật cầm tờ giấy đọc to: "Ôi đất đẹp quá, mở ngoặc, cười to, đóng ngoặc."', 'joke 42 verbatim');
   const j43 = C.missions.find((m) => m.num === 43).joke;

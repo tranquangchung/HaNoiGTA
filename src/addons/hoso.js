@@ -27,7 +27,7 @@ const KINDS = [
   ['nails', '🔩 Vụ rải đinh', 'Nail-scatterer jobs'],
   ['overload', '📦 Chở hàng quá tải', 'Overloading'],
   ['drunk', '🍺 Nồng độ cồn', 'Drunk riding'],
-  ['story', '📒 Cốt chuyện — nhiệm vụ', 'Story missions'],
+  ['story', '📒 Cốt truyện — nhiệm vụ', 'Story missions'],
 ];
 
 export function create(ctx) {

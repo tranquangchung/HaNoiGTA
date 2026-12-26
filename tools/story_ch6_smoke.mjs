@@ -297,7 +297,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   }
   const j28 = byNum(28);
   if (j28) {
-    ok(j28.joke === 'Đuổi được khách bom hàng. Không đuổi được cái giá 5 nghìn.', 'joke 28');
+    ok(j28.joke === 'Đuổi kịp khách bom hàng, nhưng không đuổi kịp cái giá rẻ hơn 5 nghìn.', 'joke 28');
     ok(j28.captions[0].text === 'Đi tìm khách bom hàng như phim trinh thám. Kết phim: khách mặc áo shop khác 🕵️' &&
       j28.captions[0].comments[0].user === '@lan_shop' && j28.captions[0].comments[0].text === 'ai mua áo size M màu be không ạ 🥲', 'caption 28.1 verbatim');
     ok(j28.captions[1].text === 'Bom hàng là tội ác. Rẻ hơn 5 nghìn cũng vậy.' &&
@@ -726,7 +726,7 @@ section('3c. mission 28 — rang buoc: het 5 phut / bo xe gan khach / paused / d
   // hud luc duoi
   st3.phase = 'duoi'; st3.chaseT = 60; st3.cust = { x: 0, z: 0 }; st3.timer = 150;
   const hv2 = W3.cur.hud(st3, W3.def, false);
-  ok(hv2.prog.includes('ĐUỔI KHÁCH') && hv2.prog.includes('đuổi còn 60s'), 'hud vi luc duoi');
+  ok(hv2.prog.includes('ĐUỔI KHÁCH') && hv2.prog.includes('còn 60s để đuổi kịp'), 'hud vi luc duoi');
   ok(W3.cur.hud(st3, W3.def, true).prog.includes('CHASE:'), 'hud en luc duoi');
   ok(hv2.bar === 0.5, 'bar theo tong dong ho (0.5)');
   // cleanup end()

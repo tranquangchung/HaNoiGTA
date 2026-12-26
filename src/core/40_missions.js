@@ -28,7 +28,7 @@ const CHAPTERS = [
 // ---- one line when taken, one when done (iv/ie = in, ov/oe = out; vi/en) ----
 const STORY = {
   1: {
-    iv: 'Quán cà phê trứng hết người chạy bàn: "Minh ơi, ba ly này khách đang đợi, em chạy giùm chị!"',
+    iv: 'Quán cà phê trứng hết người chạy bàn: "Minh ơi, ba cốc này khách đang đợi, em chạy giúp chị!"',
     ie: 'The egg-coffee shop is short of hands: "Minh, three cups, the customers are waiting!"',
     ov: '"Còn nguyên bọt luôn. Tiền công của em đây."',
     oe: '"The foam is still on. Here is your pay."',
@@ -385,8 +385,8 @@ export function createMissions(ctx) {
   // p.pool: 'market' (default) | 'landmark'; race p: laps/skillMul/entry/prize
   const DEFS = {
     1: { ch: 1, type: 'deliver', reward: 40000, start: { x: oq.x, z: oq.z },
-      vi: 'Ba ly cà phê trứng', en: 'Three egg coffees',
-      desc: 'Giao 3 ly cà phê trứng còn nóng trong phố cổ',
+      vi: 'Ba cốc cà phê trứng', en: 'Three egg coffees',
+      desc: 'Giao 3 cốc cà phê trứng còn nóng trong phố cổ',
       p: { n: 3, timer: 90, fresh: true } },
     2: { ch: 1, type: 'taxi', reward: 50000, start: taxiPickup,
       vi: 'Chở khách ra cầu Long Biên', en: 'Tourist to Long Bien bridge',
