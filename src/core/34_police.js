@@ -288,9 +288,10 @@ export function createPolice(THREE, city, opts) {
     if (broke) vi.push('Cần xe? Xe máy đỗ ven đường bấm E là lấy được, nhưng bị truy nã 3 sao.');
     // a running mission may have its load on that bike: leave it then
     const pl = opts.player || (window.GH && window.GH.player);
-    if (!note && pl && pl.returnBorrowed && pl.returnBorrowed()) vi.push('Xe lấy của người khác đã trả lại chủ. Xe của bạn vẫn ở chỗ cũ, xem trên bản đồ.');
+    const wasRide = !!(ps && ps.vehicle);            // code58 bug3: retrieval info
+    let retBorrow = false;
+    if (!note && pl && pl.returnBorrowed && pl.returnBorrowed()) { retBorrow = true; vi.push('Xe lấy của người khác đã trả lại chủ. Xe của bạn vẫn ở chỗ cũ, xem trên bản đồ.'); }
     if (note) vi.push(note);
-    vi.push('Enter để qua');
     police.lastBust = {
       id: (police.lastBust ? police.lastBust.id : 0) + 1, at: Date.now(),
       stars, fine, paid, broke, lines, money: m0 - paid, note,
@@ -329,7 +330,22 @@ export function createPolice(THREE, city, opts) {
       }
       if (opts.player && opts.player.teleport) opts.player.teleport(rx, rz, rh);
       else { ps.x = rx; ps.z = rz; ps.heading = rh; ps.speed = 0; }
+      // code58 bug3: after the arrest teleport, say where the player's own
+      // scooter is and that it can be reached on foot ("nói chỗ lấy xe").
+      // vi is the same live array lastBust.vi points at, so these lines still
+      // reach the arrest screen.
+      const gH = window.GH;
+      const ownV = gH && gH.startVehicle && gH.startVehicle.state && gH.startVehicle.group && gH.startVehicle.group.parent ? gH.startVehicle : null;
+      if (wasRide && !retBorrow && ps.vehicle && ps.vehicle.state) {
+        const dd = Math.round(Math.hypot(ps.vehicle.state.x - rx, ps.vehicle.state.z - rz));
+        vi.push(dd <= 3 ? 'Xe của bạn ở ngay cạnh, lên là chạy.'
+          : 'Xe của bạn còn ở chỗ cũ, cách đây ' + dd + ' m. Đi bộ ra lấy, có chấm xe trên bản đồ.');
+      } else if (ownV && !retBorrow) {
+        const dd = Math.round(Math.hypot(ownV.state.x - rx, ownV.state.z - rz));
+        if (dd > 3) vi.push('Xe của bạn còn ở chỗ cũ, cách đây ' + dd + ' m. Đi bộ ra lấy, có chấm xe trên bản đồ.');
+      }
     }
+    vi.push('Enter để qua');
     heat = 0;
     clear();
   }
@@ -469,6 +485,10 @@ export function createPolice(THREE, city, opts) {
     // ---- chaser update ----
     let minDist = Infinity;
     let closest = null;
+    // Nobody is arrested through a wall: the officer needs a clear line to the player.
+    const _W = (window.GH && window.GH.addons) ? window.GH.addons.find((a) => a && a.id === 'wanted') : null;
+    const seen = (c, d) => c.mode === 'run' && d <= 8 && !(_W && _W.losClear && !_W.losClear(c.x, c.z, px, pz));
+    let minSeen = Infinity;
     for (let i = chasers.length - 1; i >= 0; i--) {
       const c = chasers[i];
       c.mt += dt;
@@ -508,7 +528,13 @@ export function createPolice(THREE, city, opts) {
             c.heading += dh > maxTurn ? maxTurn : (dh < -maxTurn ? -maxTurn : dh);
           }
           c.steer = 0;
-          c.speed = Math.min(1.2, distH * 1.5);
+          // one step away, never inside the player: an officer standing in the same
+          // spot was hidden by the player's own body ("arrested by nobody")
+          c.speed = Math.min(1.2, Math.max(0, distH - 1.05) * 3);
+          if (distH < 1) {
+            const k = distH > 0.05 ? (1 - distH) * Math.min(1, dt * 6) / distH : 0;
+            c.x += (c.x - px) * k + (k ? 0 : 0.3); c.z += (c.z - pz) * k;
+          }
         } else if (ticketMode && distH < 2.4) {
           // stand-off at ticket range: stop short instead of crowding the
           // player ("công an chừa đường" — no hard surround at 1–2 sao)
@@ -547,6 +573,7 @@ export function createPolice(THREE, city, opts) {
         const dx = px - c.x, dz = pz - c.z;
         const d = Math.hypot(dx, dz);
         if (d < minDist) { minDist = d; closest = c; }
+        if (d < minSeen && seen(c, d)) minSeen = d;
         if (d < 1.5 && c.speed > 3 && bumpCd <= 0) {
           const nx = dx / (d || 1), nz = dz / (d || 1);
           if (ps.vehicle && ps.vehicle.group) {   // shove the ridden vehicle too
@@ -571,7 +598,7 @@ export function createPolice(THREE, city, opts) {
     // cap 1 ⇒ 1-star bust as before. max(1,·) keeps a cap 0 bust-free.
     // Below the threshold, ticketMode (computed with the spawn block) runs
     // the 1–2 sao stand-off ticket instead of nothing-but-pincer.
-    if (stars >= bustStars && minDist < 1.2 && !racing) {
+    if (stars >= bustStars && minDist < 1.2 && minSeen < 1.2 && !racing) {
       bustT += dt;
       if (bustT >= 2) doBust(ps);
       ticketT = Math.max(0, ticketT - dt * 2);
@@ -581,7 +608,7 @@ export function createPolice(THREE, city, opts) {
         // 1 sao: 3 s, 2 sao: 2.5 s — cop within 2.5 m, player standing still
         // or slower than 5 km/h (5/3.6 m/s). On foot included.
         ticketNeed = stars >= 2 ? 2.5 : 3;
-        if (minDist <= 2.5 && speed < 5 / 3.6) { ticketT += dt; ticketSeen = true; }
+        if (minDist <= 2.5 && minSeen <= 2.5 && speed < 5 / 3.6) { ticketT += dt; ticketSeen = true; }
         else {
           ticketT = Math.max(0, ticketT - dt * 2);   // run away -> the meter drops
           // fled a stand-off that had started: +half a star, >= 10 s apart —

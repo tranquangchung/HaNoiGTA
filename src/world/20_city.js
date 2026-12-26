@@ -2029,8 +2029,13 @@ export function buildCity(THREE, opts = {}) {
     // wall; the flat span keeps the old band (traffic passes under the truss).
     for (let x = 900; x < 1420; x += 20) {
       const ym = deckY(x + 10);
+      // code58: at the feet (x=900 / x=1400 segments) the deck is at grade —
+      // no bridge is visible there, so the old band stood as a phantom wall
+      // in the open plaza ("Đâm vào thành cầu" at 900,-169). Only the raised
+      // span gets rail colliders; y1 now tops the visible rail (deck+1.05).
+      if (ym < 0.5) continue;
       const ramp = x + 10 < 1000 || x + 10 > 1300;
-      const y0 = ramp ? -0.6 : ym - 0.5, y1 = ramp ? ym + 2.0 : ym + 1.5;
+      const y0 = ramp ? -0.6 : ym - 0.5, y1 = ym + 1.15;
       for (const sz of [-1, 1]) {
         // Q5-11: last north segment stops where the rail GEOMETRY stops
         // (x=1410, filtered above) — the old 1414 end left a 4 m invisible

@@ -1245,6 +1245,7 @@ export function create(ctx) {
     intro.full = L.vi;
     intro.chars = 0;
     el.inSp.textContent = L.sp || '';
+    if (ctx.voice) { ctx.voice.say(L.sp, L.vi); const n = INTRO.lines[intro.i + 1]; if (n) ctx.voice.prepare(n.sp, n.vi); }
     el.inTx.textContent = '';
   }
   function introAdvance() {
@@ -1255,6 +1256,7 @@ export function create(ctx) {
     else showIntroLine();
   }
   function endIntro() {
+    if (ctx.voice) ctx.voice.stop();
     save.introSeen = true; persist();
     if (el.intro) {
       el.intro.style.opacity = '0';
@@ -1343,6 +1345,7 @@ export function create(ctx) {
     el.dSp.style.display = L.sp ? 'block' : 'none';
     el.dTx.textContent = '';
     dlgHint();
+    if (ctx.voice) { ctx.voice.say(L.sp, dlg.full); const n = dlg.lines[dlg.i + 1]; if (n) ctx.voice.prepare(n.sp, n.vi); }
     if (ctx.talkLog) ctx.talkLog.add(L.sp, dlg.full, dlg.title);
   }
   function dlgHint() {
@@ -1393,6 +1396,7 @@ export function create(ctx) {
     if (!dlg) return;
     const d = dlg;
     dlg = null;
+    if (ctx.voice) ctx.voice.stop();
     if (el.dlg) el.dlg.style.display = 'none';
     if (ctx.state) ctx.state.paused = d.wasPaused;
     if (phase === 'talk') phase = cur ? 'active' : 'idle';
@@ -2428,6 +2432,15 @@ export function create(ctx) {
     const where = sv && sv.state ? ' Xe mình ở ' + Math.round(dist(sv.state.x, sv.state.z)) + ' m, bấm E khi đứng cạnh.' : '';
     toast('Việc này phải lái xe — đồng hồ đang dừng chờ.' + where, 'This job needs the scooter — the clock waits for you.', '#ffb35c');
   }
+  // VIEC code59 #4: true when a board covers the screen and the mission clock
+  // must hold — L board (self-pauses + isOpen), big map (pauses + bigMapOpen),
+  // shop panel B (never pauses, so it is checked here). Covers the one-frame
+  // gap before main.js frame() flips state.paused as well.
+  function boardStopped() {
+    return !!(ctx.state && ctx.state.paused) ||
+      !!(ctx.mmenu && ctx.mmenu.isOpen) ||
+      !!(ctx.hud && (ctx.hud.bigMapOpen || (ctx.hud.shopIsOpen && ctx.hud.shopIsOpen())));
+  }
   function curUpd(h) {
     if (!cur || phase !== 'active') return;
     // fix(v1-mis): Chết giữa nhiệm vụ (30_player.js:584-602 — health<=0 → dead, 2.5 s rồi tự
@@ -2815,9 +2828,14 @@ export function create(ctx) {
       pObj = en ? 'Banh mi for ' + c.name + ' — ' + c.street + ' st.'
         : 'Giao bánh cho ' + c.name + ' — phố ' + c.street + ' (dừng lại chỗ có cờ)';
     }
-    // newcomers walk whole jobs: say that a ride is quicker while the goal is far
-    if (def.num <= 5 && destOn && goD() > 120 && pst().onFoot) {
-      pObj += en ? ' · far: take a scooter, E beside one' : ' · còn xa: lại gần xe máy, bấm E lên xe cho nhanh';
+    // VIEC code59 #5: only nudge toward a ride when OUR OWN scooter is near and
+    // point at it — the old line pushed newcomers to grab any scooter (3 stars)
+    const sv5 = ctx.startVehicle;
+    const ownNear = !!(sv5 && sv5.state && sv5.group && sv5.group.parent &&
+      Math.hypot(sv5.state.x - px(), sv5.state.z - pz()) < 100);
+    if (def.num <= 5 && destOn && goD() > 120 && pst().onFoot && ownNear) {
+      pObj += en ? ' · far: your own scooter is close — press E beside it'
+        : ' · còn xa, ra xe của mình bấm E mà đi cho nhanh';
     }
     el.pObj.textContent = pObj;
     let prog = '', bar = -1;
@@ -2967,7 +2985,10 @@ export function create(ctx) {
     trailTick();
     promptTick();
     paxStep(h);   // LOI #56: bước pax chạy ở mọi phase active (trước curUpd để mission thấy st mới)
-    if (phase === 'active') curUpd(h);
+    // VIEC code59 #4: mission bars only tick while the world runs — a board that
+    // stops the game (L, big map → state.paused) or the shop panel (does not
+    // pause) must freeze the drain. A police chase pauses nothing: still drains.
+    if (phase === 'active' && !boardStopped()) curUpd(h);
     // Lưới an toàn cho kết: mở game với save đã xong HẾT nhiệm vụ của 10 chương
     // (chương 7–10 được thêm sau khi save này đã chạy hết) → kích hoạt kết luôn,
     // không đợi thắng thêm nhiệm vụ. Rẻ: chỉ quét khi đủ 10 chương và chưa kết.

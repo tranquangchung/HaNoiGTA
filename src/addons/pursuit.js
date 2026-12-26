@@ -206,7 +206,9 @@ export function create(ctx) {
     stats.roadblocks++;
     // LOI: "rải đinh" is the scatterer's crime (nails.js pays to bust him);
     // police lay a spike strip, wording must not sound like the same crime
-    radio('Lập chốt chặn tại ' + rb.street[0] + '! Trải dải đinh chặn đường', 'Roadblock set up on ' + rb.street[1] + '! Spike strip down', true);
+    // code58 bug2: no blind radio at set-up time — the call is deferred (rb.said)
+    // and goes out from updateRb only once the player can see the block
+    rb.said = false;
     return true;
   }
   function clearRoadblock() {
@@ -236,6 +238,14 @@ export function create(ctx) {
     }
     if (!rb.on) return;
     rb.t += h;
+    // code58 bug2: deferred radio — fire once the block is seen (<150 m, LOS, in frame)
+    if (!rb.said) {
+      const d0 = Math.hypot(ps.x - rb.x, ps.z - rb.z);
+      if (d0 < 150 && rbSeen()) {
+        rb.said = true;
+        radio('Lập chốt chặn tại ' + rb.street[0] + '! Trải dải đinh chặn đường', 'Roadblock set up on ' + rb.street[1] + '! Spike strip down', true);
+      }
+    }
     // spike strip: local road coordinates of the player
     const rx = ps.x - rb.sx, rz = ps.z - rb.sz;
     const along = rx * rb.ux + rz * rb.uz, across = rx * rb.uz - rz * rb.ux;
@@ -278,6 +288,12 @@ export function create(ctx) {
     const W = wanted();
     return !W || !W.losClear || W.losClear(rb.x, rb.z, x, z);
   };
+  // code58 bug2: the player-side view of a roadblock — line of sight, so the radio never announces a block hidden behind buildings
+  function rbSeen() {
+    const W = wanted();
+    if (W && W.losClear && !W.losClear(ps.x, ps.z, rb.x, rb.z)) return false;
+    return true;
+  }
 
   // ---------------- helicopter ----------------
   const heli = { on: false, leaving: false, x: 0, y: 0, z: 0, tx: 0, tz: 0, a: 0, t: 0, g: new THREE.Group(),

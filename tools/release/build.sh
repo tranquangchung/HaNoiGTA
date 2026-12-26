@@ -53,7 +53,7 @@ cp -a "$STAGE/sw.js" "$OUT/sw.js"   # stub tự unregister: dọn SW cũ của t
 
 # 3) sửa index.html: bỏ importmap, khối modulepreload -> 1 preload bundle,
 #    entry trỏ vào bundle băm, cập nhật TOTAL cho tiến trình tải
-TOTAL="${HN_TOTAL:-$(find "$OUT" -type f ! -name index.html ! -name _headers ! -name sw.js ! -name CREDITS.md ! -path '*/assets/osm/*' ! -name 'venice*' ! -name 'shanghai*' | wc -l)}"
+TOTAL="${HN_TOTAL:-$(find "$OUT" -type f ! -name index.html ! -name _headers ! -name sw.js ! -name CREDITS.md ! -path '*/assets/osm/*' ! -path '*/assets/voice/*' ! -name 'venice*' ! -name 'shanghai*' | wc -l)}"
 python3 - "$STAGE/index.html" "$OUT/index.html" "$BNAME" "$TOTAL" <<'PYEOF'
 import re, sys
 src_html, dst_html, bname, total = sys.argv[1:5]
