@@ -208,6 +208,7 @@ export function createHUD(ctx) {
       '#sh-feed .av{flex:none;width:8px;height:8px;border-radius:50%;margin-top:4px}',
       '#sh-feed .nm{flex:none;max-width:84px;font-weight:800;color:#fff;overflow:hidden;',
       '  text-overflow:ellipsis;white-space:nowrap}',
+      '#sh-feed .who{font-weight:800;color:#fff}',
       '#sh-feed .tx{flex:1;min-width:0;color:#f4efe4;word-break:break-word;display:-webkit-box;',
       '  -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
       '#sh-feed .lk{flex:none;font-size:10.5px;font-weight:700;color:#ff8fa3;margin-top:1px}',
@@ -1452,8 +1453,9 @@ export function createHUD(ctx) {
       const rw = h('div', 'rw' + (i === 0 && p.id > curFeedNew ? ' new' : ''), el.feedRows);
       const av = h('span', 'av', rw);
       av.style.background = p.col || '#4f8cff';
-      h('span', 'nm', rw, String(p.user || '?').slice(0, 16));
-      h('span', 'tx', rw, noEmoji(String(p.vi || '')));
+      const tx = h('span', 'tx', rw);                  // the whole name first, then the post on the same lines
+      h('b', 'who', tx, String(p.user || 'Phây') + ': ');
+      tx.appendChild(document.createTextNode(noEmoji(String(p.vi || ''))));
       h('span', 'lk', rw, fmtFeedLikes(f.likes(p)));
       if (open && ctx.feedUi) ctx.feedUi.row(rw, p);
     });
