@@ -5,6 +5,7 @@ export const ADDONS = [
   'perf',
   'talklog',     // "Xem lại thoại": first in line so its Esc wins while open
   'achieve',     // "Thành tựu" achievements, ` toggles the list
+  'nearby',      // central "what can I do here" hints + E/B/Q dispatch (yields to story)
   'boats',
   'gfx',
   'metro',

@@ -443,7 +443,7 @@ export function create(ctx) {
     id: 'redlight',
     helpTitle: ['Vượt đèn đỏ', 'Red lights'],
     help: [
-      { key: 'Y', vi: 'Thử thách: vượt 5 đèn đỏ trong 3 phút không bị bắt (bấm lại để huỷ)', en: 'Challenge: run 5 red lights in 3 min without getting busted (press again to cancel)' },
+      { key: '📱', vi: 'Thử thách vượt đèn đỏ: mở app 🚦 "Vượt đèn" trên điện thoại (hoặc bấm Y)', en: 'Red-light challenge: open the 🚦 app on your phone (or press Y)' },
       { key: '—', vi: 'Đèn có đồng hồ đếm ngược; cột có 📸 là camera phạt nguội (phạt gửi về điện thoại sau)', en: 'Lights show a countdown; 📸 poles are cameras (the fine arrives on your phone later)' },
       { key: '🏅', vi: 'Thành tựu "Đèn đỏ chỉ là gợi ý": thắng thử thách vượt đèn đỏ', en: 'Achievement "Red is just a suggestion": win the red-light challenge' },
     ],

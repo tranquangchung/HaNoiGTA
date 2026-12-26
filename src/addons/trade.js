@@ -755,10 +755,12 @@ export function create(ctx) {
   };
   const tabsFor = () => (mode === 'shop' && openShop && openShop.shop.pawn ? TABS.pawn : TABS[mode]);
 
+  let firstTipOn = false;   // one-time "how to buy" line (VIEC code12 #8)
   function open(m, live) {
     if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) ctx.hud.shopClose();
     if (ctx.hud && ctx.hud.bigMapOpen && ctx.hud.toggleBigMap) ctx.hud.toggleBigMap(false);
     mode = m; openShop = m === 'shop' ? live : null;
+    firstTipOn = m === 'shop' && !!ctx.nearby && !!ctx.nearby.firstTip('trade');
     tab = tabsFor()[0][0]; sel = 0; lastHTML = '';
     panel.classList.add('on');
     if (document.pointerLockElement && document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) { /* ok */ } }
@@ -827,7 +829,8 @@ export function create(ctx) {
     let title, sub;
     if (mode === 'shop') {
       title = esc(openShop.shop.vi.toUpperCase());
-      sub = esc(openShop.shop.en) + ' · ' + esc(openShop.shop.tag[0]);
+      sub = (firstTipOn ? 'Lần đầu mua hàng: bấm vào món để mua, Esc để đóng · ' : '') +
+        esc(openShop.shop.en) + ' · ' + esc(openShop.shop.tag[0]);
     } else { title = 'TÚI HÀNG · BAG'; sub = 'Mua rẻ, bán đắt giữa các phố nghề · Buy low on one guild street, sell high on another'; }
     const pct = clamp(w / cap, 0, 1) * 100;
     return `<div class="tt">${title}<button class="x" data-act="close">✕ Esc</button></div><div class="sub">${sub}</div>

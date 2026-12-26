@@ -20,8 +20,9 @@ HELP = """(()=>{
   const h=GH.hud,t0=h.toast;h.toast=function(vi){window.__toasts.push(String(vi));return t0.apply(h,arguments)};
   window.__T={
     steps(n){for(let i=0;i<n;i++)__step(1/60)},
-    hint(){const el=document.getElementById('life-hint');
-      return {txt:el?el.textContent:null,vis:!!el&&getComputedStyle(el).display!=='none'}},
+    hint(){const el=document.getElementById('nb-hint');
+      return {txt:el?el.textContent:null,vis:!!el&&getComputedStyle(el).display!=='none',
+              lines:el?Array.from(el.children).map(c=>c.textContent):[]}},
     stat(){const s=GH.player.state;return {money:s.money,hp:+s.health.toFixed(2),st:+(s.stamina||0).toFixed(2),lock:!!s.staminaLock,onFoot:!!s.onFoot}},
     place(id){const p=GH.addons.find(a=>a.id==='life').debug.places.find(q=>q.id===id);return p?{x:p.x,z:p.z,open:p.open}:null},
     vendor(i){const v=GH.traffic.vendors[i];return v?{x:v.x,z:v.z}:null},
@@ -77,10 +78,12 @@ async def run(g):
                       "const ids=['st-intro','st-card','st-dlg','st-prompt','st-cue','mm-root','hp-ov','sh-bigmap','sh-bust','sh-shop','tp-tip'];"
                       "const busy=ids.filter(id=>{const n=document.getElementById(id);return n&&getComputedStyle(n).display!=='none'});"
                       "return JSON.stringify({want:[%f,%f],pos:[Math.round(s.x),Math.round(s.z)],onFoot:!!s.onFoot,busy,"
-                      "story:GH.story.debug.info().phase,vend:!!L.vendorsNear(8),hint:L.hint,hintVis:L.hintVisible()})})()" % (p['x'], p['z'] + 2))
+                      "story:GH.story.debug.info().phase,vend:!!L.vendorsNear(8),"
+                      "hint:GH.addons.find(a=>a.id==='nearby').debug.hints.join('|'),"
+                      "hintVis:GH.addons.find(a=>a.id==='nearby').debug.visible()})})()" % (p['x'], p['z'] + 2))
     print('DIAG1', diag, flush=True)
     h = await T("__T.hint()")
-    ck('t1 gợi ý hiện tại quán: "B: mua đồ ăn (Phở Gia Truyền)"', h['vis'] and 'Phở Gia Truyền' in h['txt'] and h['txt'].startswith('B: mua đồ ăn'), h)
+    ck('t1 gợi ý hiện tại quán: "B: mua đồ ăn (Phở Gia Truyền)"', h['vis'] and any(l.startswith('B: mua đồ ăn (Phở Gia Truyền)') for l in h['lines']), h)
     await g.shot('food_hint_quan')
     await g.js("PILOT.tap('KeyB')")
     st = await T("(()=>{__T.steps(4);return {menu:__T.menu(),shop:__T.shop()}})()")
@@ -142,7 +145,7 @@ async def run(g):
     ck('t17 có hàng rong trong phố', v is not None, v)
     await T("(()=>{__T.tp(%f,%f);const s=GH.player.state;s.health=30;s.stamina=20;s.staminaLock=false;__T.steps(12);return 1})()" % (v['x'], v['z'] + 1.5))
     h = await T("__T.hint()")
-    ck('t18 gần hàng rong -> "B: mua đồ ăn vặt"', h['vis'] and h['txt'] == 'B: mua đồ ăn vặt', h)
+    ck('t18 gần hàng rong -> "B: mua đồ ăn vặt"', h['vis'] and any(l == 'B: mua đồ ăn vặt' for l in h['lines']), h)
     await g.shot('food_hint_rong')
     await g.js("PILOT.tap('KeyB')")
     st = await T("(()=>{__T.steps(4);return {menu:__T.menu(),vmenu:__T.vmenu(),shop:__T.shop()}})()")
@@ -164,7 +167,7 @@ async def run(g):
     v2 = await T("__T.vendor(1)")
     await T("(()=>{__T.tp(%f,%f);const s=GH.player.state;s.health=60;s.stamina=30;__T.steps(12);return 1})()" % (v2['x'], v2['z'] + 1.5))
     h = await T("__T.hint()")
-    ck('t25 hàng rong thứ 2 cũng có gợi ý', h['vis'] and h['txt'] == 'B: mua đồ ăn vặt', h)
+    ck('t25 hàng rong thứ 2 cũng có gợi ý', h['vis'] and any(l == 'B: mua đồ ăn vặt' for l in h['lines']), h)
     await g.js("PILOT.tap('KeyB')")
     s0 = await T("__T.stat()")
     await g.js("__T.buyName('Trà đá')")
@@ -235,11 +238,11 @@ async def run(g):
                         "const st=v.state,hd=st.heading;st.vx=Math.sin(hd)*8;st.vz=Math.cos(hd)*8;__T.steps(12);"
                         "return JSON.stringify({sp:+st.speed.toFixed(2),onFoot:!!s.onFoot,pos:[Math.round(s.x),Math.round(s.z)]})})()")
         h = await T("__T.hint()")
-        why = await g.js("JSON.stringify(GH.addons.find(a=>a.id==='life').debug.hintWhy())")
+        why = await g.js("JSON.stringify(GH.addons.find(a=>a.id==='nearby').debug.why())")
         ck('t32 trên xe 8 m/s (~29 km/h) -> gợi ý tắt', not h['vis'], (h, why, w0))
         await g.js("(()=>{const s=GH.player.state,v=s.vehicle;if(!v)return 1;v.state.vx=0;v.state.vz=0;__T.steps(12);return 1})()")
         h = await T("__T.hint()")
-        why = await g.js("JSON.stringify(GH.addons.find(a=>a.id==='life').debug.hintWhy())")
+        why = await g.js("JSON.stringify(GH.addons.find(a=>a.id==='nearby').debug.why())")
         ck('t33 trên xe <5 km/h -> gợi ý hiện lại', h['vis'] and 'Cà phê' in (h['txt'] or ''), (h, why))
     else:
         ck('t32/33 lên xe (SKIP — không lên được xe)', True, 'mount failed')

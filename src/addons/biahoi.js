@@ -403,7 +403,7 @@ export function create(ctx) {
     S.hintT -= dt; S.homeHintT -= dt;
     if (S.phase === 'idle' && nearStall() && S.hintT <= 0) {
       S.hintT = 25;
-      toast('🍺 Quán bia hơi kìa! Bấm phím phẩy [,] để ngồi xuống dzô', 'Bia hoi stall nearby! Press , to sit and dzô');
+      toast('🍺 Quán bia hơi kìa! Bấm B để ngồi xuống dzô', 'Bia hoi stall nearby! Press B to sit and dzô');
     }
     if (S.phase === 'gotohome' && S.homeHintT <= 0) {
       S.homeHintT = 40;
@@ -449,7 +449,7 @@ export function create(ctx) {
   }
 
   function start() {
-    toast('🍺 Quán bia hơi gần phố cổ — tìm chấm 🍺 trên bản đồ, bấm phím phẩy [,] để ngồi', 'Find the bia hoi stall (map dot), press the comma key (,) to sit down');
+    toast('🍺 Quán bia hơi gần phố cổ — tìm chấm 🍺 trên bản đồ, đứng trước quán bấm B để ngồi', 'Find the bia hoi stall (map dot), stand in front and press B to sit down');
   }
 
   // ---------------------------------------------------------------- map
@@ -499,12 +499,13 @@ export function create(ctx) {
     id: 'biahoi', key, start, update, frame,
     helpTitle: ['Uống bia hơi rồi về nhà 🍺', 'Bia hoi: drink & get home'],
     help: [
-      { key: ',', vi: 'Ngồi quán bia hơi (gần chấm 🍺 trên bản đồ); khi đã ngồi: nhấn đúng nhịp để dzô', en: 'Sit at the bia hoi stall; then press , on the beat to clink' },
-      { key: '.', vi: 'Đứng lên khỏi quán, bắt đầu về nhà', en: 'Stand up and head home' },
+      { key: 'B', vi: 'Ngồi quán bia hơi (gần chấm 🍺 trên bản đồ); khi đã ngồi: SPACE nhấn đúng nhịp để dzô', en: 'Sit at the bia hoi stall; then press SPACE on the beat to clink' },
+      { key: 'B', vi: 'Đứng lên khỏi quán, bắt đầu về nhà', en: 'Stand up and head home' },
       { key: '—', vi: 'Ban đêm có chốt thổi nồng độ cồn: say mà lái xe = phạt 2 triệu + bị "gửi" xe; đi bộ/Grab thì an toàn', en: 'Night breathalyzer checks: drunk on a vehicle = 2M fine + impound; on foot or Grab = safe' },
       { key: '—', vi: 'Về đến nhà an toàn: +50.000₫ và một bài đăng Facebook', en: 'Get home safe: +50,000₫ and a Facebook post' },
     ],
     get phase() { return S.phase; },
+    get stall() { return S.stall ? { x: S.stall.x, z: S.stall.z } : null; },
     get drunk() { return S.drunk; },
     get cups() { return S.cups; },
     get home() { return S.home; },

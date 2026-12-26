@@ -441,6 +441,11 @@ export function create(ctx) {
     }
     ui.ov.style.display = 'flex';
     render();
+    // first visit: one line explains how to use the panel (VIEC code12 #8)
+    if (ctx.nearby && ctx.nearby.firstTip('garage')) {
+      say('Lần đầu tới tiệm: bấm vào món muốn độ, hiện tổng tiền rồi bấm Đồng ý — Esc bỏ ra',
+        'First time: click the upgrades you want, check the total, then confirm — Esc to leave');
+    }
     return true;
   }
   function close(bought) {

@@ -646,8 +646,8 @@ export function create(ctx) {
       for (const st of stations) {
         if (Math.hypot(p.x - st.ex, p.z - st.ez) < 14) {
           vehHintT = 12;
-          toast('Ga ' + st.vi + ' bên này — vé ' + fmtVND(FARE) + ', xuống xe rồi nhấn O',
-            st.en + ' station nearby — ticket ' + fmtVND(FARE) + ', stop and press O', '#29d17f');
+          toast('Ga ' + st.vi + ' bên này — vé ' + fmtVND(FARE) + ', xuống xe rồi nhấn E',
+            st.en + ' station nearby — ticket ' + fmtVND(FARE) + ', stop and press E', '#29d17f');
           break;
         }
       }
@@ -659,21 +659,13 @@ export function create(ctx) {
     applyNight();
     pulse += dt;
     if (meshes.entrance) M.entrance.emissiveIntensity = (0.5 + 1.3 * (ctx.night || 0)) * (0.75 + 0.25 * Math.sin(pulse * 3));
-    const show = near >= 0 && menuAt < 0 && !ride && !gs.paused;
-    if (show !== promptShown || (show && elPrompt.dataset.st !== String(near))) {
-      promptShown = show;
-      elPrompt.style.display = show ? 'block' : 'none';
-      if (show) {
-        elPrompt.dataset.st = String(near);
-        elPrompt.textContent = `METRO · Ga ${stations[near].vi} — nhấn O để lên tàu (${fmtVND(FARE)}) · Press O to ride`;
-      }
-    }
+    // the entrance "press E" prompt now comes from nearby.js (#nb-hint)
   }
 
   return {
     id: 'metro',
     help: [
-      { key: 'O', vi: 'Lên tàu điện trên cao (đứng ở lối vào ga, vé 8.000₫); khi đang đi: bỏ qua', en: 'Ride the metro (stand at a station entrance, 8,000₫ ticket); during a ride: skip' },
+      { key: 'E', vi: 'Lên tàu điện trên cao (đứng ở lối vào ga, vé 8.000₫); khi đang đi: bỏ qua', en: 'Ride the metro (stand at a station entrance, 8,000₫ ticket); during a ride: skip' },
     ],
     key, update, frame,
     stations, train, pillars,

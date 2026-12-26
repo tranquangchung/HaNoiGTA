@@ -609,31 +609,10 @@ export function create(ctx) {
       return eng.call(this, type === 'canoe' ? 'car' : type, type === 'canoe' ? speed * 1.3 : speed, thr);
     };
   }
-  // on-boat key hint line (DOM, bottom of screen) — only while riding a boat
-  const bcss = document.createElement('style');
-  bcss.textContent = '#bt-hint{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:54;max-width:min(480px,40vw);text-align:center;' +
-    'display:none;font:600 13px/1.4 system-ui,sans-serif;color:#dff1ff;background:rgba(10,30,52,.82);' +
-    'border:1px solid #4a90d9;border-radius:12px;padding:7px 16px;pointer-events:none;text-shadow:0 1px 2px #000}';
-  document.head.appendChild(bcss);
-  const elBt = document.createElement('div');
-  elBt.id = 'bt-hint';
-  document.body.appendChild(elBt);
-  let hintShown = false;
-  function syncHint() {
-    const on = !!(ps.vehicle && boatOf(ps.vehicle) && !ps.dead && ctx.state.started);
-    if (on !== hintShown) { hintShown = on; elBt.style.display = on ? 'block' : 'none'; }
-    if (on && elBt.dataset.k !== ps.vehicle.type) {
-      elBt.dataset.k = ps.vehicle.type;
-      const en = ps.vehicle.type === 'swan';
-      elBt.textContent = en
-        ? 'Thuyền vịt — W/S tiến · lùi, A/D quay, chuột nhìn quanh · E ở bến để trả (20.000₫)'
-        : 'Ca nô — W/S tiến · lùi, A/D quay, chuột nhìn quanh · E ở bến để trả (100.000₫)';
-    }
-  }
+  // on-boat key hints now come from nearby.js (#nb-hint)
   let night = 0;
   function frame(dt) {
     drawFx(Math.min(dt, 0.1));
-    syncHint();
     const n = ctx.night || 0;
     if (Math.abs(n - night) > 0.02) { night = n; M.lamp.emissiveIntensity = 0.1 + 1.8 * n; M.sign.emissiveIntensity = 0.2 + 0.8 * n; }
   }
