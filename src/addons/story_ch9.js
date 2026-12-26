@@ -281,7 +281,7 @@ function giftBuy(st, def, K) {
       return;
     }
     K.addMoney(-s.cost);
-    K.toast('Đã trả −' + s.price, 'Paid −' + s.price, '#ffb35c');
+    K.toast('Đã trả ' + s.price, 'Paid ' + s.price, '#ffb35c');   // code45: no − sign
   }
   if (s.kind === 'auth') {
     K.toast('Đúng sở thích! ' + tgt + ' cười tít mắt, không dỗi câu nào.',

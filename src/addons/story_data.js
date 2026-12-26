@@ -21,6 +21,7 @@ import { CHAPTER as CH7, SPOTS as SPOTS_CH7, TYPES as TYPES_CH7 } from './story_
 import { CHAPTER as CH8, SPOTS as SPOTS_CH8, TYPES as TYPES_CH8 } from './story_ch8.js';
 import { CHAPTER as CH9, SPOTS as SPOTS_CH9, TYPES as TYPES_CH9 } from './story_ch9.js';
 import { CHAPTER as CH10, SPOTS as SPOTS_CH10, TYPES as TYPES_CH10 } from './story_ch10.js';
+import { HOURS, GATES } from './story_pay.js';   // code45: bảng L đọc khung giờ qua window hook
 
 // ---- Mở đầu: phòng giam (nguyên văn) ----
 export const INTRO = {
@@ -314,5 +315,5 @@ if (TYPES.ch4_family && typeof TYPES.ch4_family.guideOff === 'undefined') {
 // cho smoke test (round.sh + tools/story_*_smoke.mjs) import file này trong
 // node. Hook chạy lúc module được đánh giá (boot), trước khi GH.story tồn tại.
 if (typeof window !== 'undefined') {
-  window.__HN_STORY__ = { INTRO: INTRO, CHAPTERS: CHAPTERS, SPOTS: SPOTS, TYPES: TYPES };
+  window.__HN_STORY__ = { INTRO: INTRO, CHAPTERS: CHAPTERS, SPOTS: SPOTS, TYPES: TYPES, HOURS: HOURS, GATES: GATES };
 }

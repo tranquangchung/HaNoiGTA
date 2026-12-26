@@ -231,7 +231,7 @@ try {
     for (let i = 0; i < 5; i++) api.update(0.05);
     assert.strictEqual(rec.tick, 5, 'T.tick chạy đúng 5 lần qua curUpd');
     assert.strictEqual(rec.end, 1, 'T.end chạy trong cleanupMission khi succeed');
-    assert.strictEqual(ctx.player.state.money, money0 + 123 + 50777, 'K.addMoney(123) + tiền công 50000 + def.reward 777 (khung cộng 1 lần)');
+    assert.strictEqual(ctx.player.state.money, money0 + 123, 'K.addMoney(123) đúng 1 lần; zzz_fm ngoài whitelist code45 → tiền công 0');
     assert.strictEqual(info().phase, 'post');
     assert.strictEqual(ctx.phay.posts.length, posts0 + 1);
     assert.strictEqual(lastPost().id, 'zzz_fm');

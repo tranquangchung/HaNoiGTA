@@ -251,7 +251,7 @@ try {
     assert.ok(ctx.scene.adds.length >= 5, '4 ghế + 1 beacon (thực tế ' + ctx.scene.adds.length + ' obj)');
   });
 
-  test('m7 5 lượt trả lời khéo (bấm theo okIdx) → thắng, +80000đ tiền công, done có ch2m7', () => {
+  test('m7 5 lượt trả lời khéo (bấm theo okIdx) → thắng, không trả (ch2m7 ngoài whitelist code45), done có ch2m7', () => {
     api.debug.reset();
     ctx.player.state.money = 0;
     onFootAt(HANG_BO.x, HANG_BO.z);
@@ -270,7 +270,7 @@ try {
     }
     assert.strictEqual(info().phase, 'post', '5 lượt vẹn toàn → succeed');
     assert.strictEqual(lastChairs, 4, 'khéo → ghế không mất');
-    assert.strictEqual(ctx.player.state.money, 80000, 'tiền công = 50000 + def.reward 30000');
+    assert.strictEqual(ctx.player.state.money, 0, 'ch2m7 không nằm trong 16 nhiệm vụ được trả (code45) → tiền công 0');
     finishPost();
     assert.ok(info().done.indexOf('ch2m7') >= 0, 'thắng → vào done');
     assert.strictEqual(info().phase, 'idle');
@@ -442,7 +442,7 @@ try {
     assert.strictEqual(ctx.scene.adds.length, 16, 'đúng 16 obj (' + ctx.scene.adds.length + ')');
   });
 
-  test('m8 dừng yên ở mỗi hàng đủ holdNeed → dọn cả 3 hàng → thắng +100000đ, done có ch2m8', () => {
+  test('m8 dừng yên ở mỗi hàng đủ holdNeed → dọn cả 3 hàng → thắng, không trả (ch2m8 ngoài whitelist code45), done có ch2m8', () => {
     api.debug.reset();
     ctx.player.state.money = 0;
     ctx.scene.removes.length = 0;
@@ -457,7 +457,7 @@ try {
     }
     assert.ok(guard < 400, 'phải dọn xong 3 hàng trong 400 tick');
     assert.strictEqual(info().phase, 'post', 'cả 3 hàng → succeed');
-    assert.strictEqual(ctx.player.state.money, 100000, 'tiền công = 50000 + def.reward 50000');
+    assert.strictEqual(ctx.player.state.money, 0, 'ch2m8 không nằm trong 16 nhiệm vụ được trả (code45) → tiền công 0');
     assert.ok(ctx.scene.removes.length >= 15, '15 prop bàn ghế bị dropProp (' + ctx.scene.removes.length + ')');
     finishPost();
     assert.ok(info().done.indexOf('ch2m8') >= 0);
@@ -548,7 +548,7 @@ try {
     assert.strictEqual(info().phase, 'post', '5 lượt → succeed');
     assert.strictEqual(r.lastTurn, 4, 'lượt hỏi cuối là turn index 4');
     assert.strictEqual(r.lastT, 7, 'tension tại lượt 5 = 7 (28→21→14→7)');
-    assert.strictEqual(ctx.player.state.money, 100000, 'm9 không có reward → tiền công 100000');
+    assert.strictEqual(ctx.player.state.money, 0, 'ch2m9 không nằm trong 16 nhiệm vụ được trả (code45) → tiền công 0');
     finishPost();
     assert.ok(info().done.indexOf('ch2m9') >= 0);
     assert.strictEqual(info().phase, 'idle');
@@ -627,7 +627,7 @@ try {
     assert.ok(lastMeet, 'phải đi qua stage meet với picked = 10');
     assert.strictEqual(lastMeet.picked, 10, '3+3+2+2 = 10 bạn');
     assert.strictEqual(info().phase, 'post', 'đến điểm họp → succeed');
-    assert.strictEqual(ctx.player.state.money, 100000, 'm10 không có reward → tiền công 100000');
+    assert.strictEqual(ctx.player.state.money, 0, 'ch2m10 không nằm trong 16 nhiệm vụ được trả (code45) → tiền công 0');
     finishPost();
     assert.ok(info().done.indexOf('ch2m10') >= 0, 'thắng → vào done');
     assert.strictEqual(info().phase, 'idle');
