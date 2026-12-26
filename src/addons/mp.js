@@ -190,10 +190,8 @@ export function create(ctx) {
   const tmpV = new THREE.Vector3();
   const fallbackGeo = { body: null, head: null };
   const fallbackMat = new THREE.MeshLambertMaterial({ color: 0x3a7bd5 });
-  const ringGeo = new THREE.RingGeometry(0.85, 1, 32);
-  ringGeo.rotateX(-Math.PI / 2);
+  // VIEC round 2: bỏ vòng vàng honk dưới chân — còi đổi thành nhấp nháy tên trên đầu
   const geoOwned = [];          // shared geometries created here, freed in dispose()
-  geoOwned.push(ringGeo);
 
   function makeTag(name, id) {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
@@ -379,12 +377,8 @@ export function create(ctx) {
     const tag = makeTag(p.name, p.id);
     tag.position.set(0, 2.25, 0);
     root.add(tag);
-    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
-      color: 0xffd54a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
-    ring.visible = false; ring.position.y = 0.15;
-    root.add(ring);
     scene.add(root);
-    p.av = { root, ch, tag, ring, veh: null, vehType: '', vehKey: '', honkT: -1, pose: '', look: '', mode: '', hull: null, grab: null, bubble: null };
+    p.av = { root, ch, tag, veh: null, vehType: '', vehKey: '', honkT: -1, pose: '', look: '', mode: '', hull: null, grab: null, bubble: null };
   }
   function disposeAvatar(p) {
     const a = p.av;
@@ -396,7 +390,6 @@ export function create(ctx) {
     if (a.ch && !a.ch.fallback) disposeChar(a.ch);
     if (a.bubble) { a.bubble.tex.dispose(); a.bubble.spr.material.dispose(); }
     a.tag.material.map.dispose(); a.tag.material.dispose();
-    a.ring.material.dispose();
   }
 
   // ---------------------------------------------------------------- peers
@@ -562,16 +555,12 @@ export function create(ctx) {
       a.tag.material.opacity = fade;
       a.tag.position.y = vt === 'bus' ? 3.6 : vt === 'car' ? 2.1 : rm === 'boat:swan' ? 2.6 : 2.25;
       if (a.bubble) a.bubble.spr.position.y = a.tag.position.y + 0.95;
-      // honk ring: expands and fades over 0.7 s
+      // honk: pulse the overhead name tag over 0.7 s (replaces the old ground ring)
       if (a.honkT >= 0) {
         a.honkT += dt;
         const k = a.honkT / 0.7;
-        if (k >= 1) { a.honkT = -1; a.ring.visible = false; }
-        else {
-          a.ring.visible = true;
-          a.ring.scale.setScalar(1 + k * 7);
-          a.ring.material.opacity = 0.85 * (1 - k);
-        }
+        if (k >= 1) { a.honkT = -1; a.tag.scale.setScalar(1); }
+        else a.tag.scale.setScalar(1 + 0.35 * Math.sin(Math.PI * k));
       }
     }
   }

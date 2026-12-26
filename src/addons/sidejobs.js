@@ -11,6 +11,8 @@ import { JOB_TALK, CHOICES } from './sidejob_talk.js';
 import { getLib, CONE_COLOR } from '../world/35_chars.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../core/00_const.js';
+// VIEC 2026-12-26: hết cột sáng — điểm giao cam dùng cờ waymark.js chung
+import { makeFlag } from './waymark.js';
 
 export function create(ctx) {
   const { THREE: T } = ctx;
@@ -657,7 +659,6 @@ export function create(ctx) {
 
   // ---------------- nhiệm vụ nhỏ: giao 3 túi cam đền bà (VIEC B.3) ----------------
   const mini = { active: null };
-  let beaconGeo = null, beaconMat = null;
   function startWork(v) {
     v.st = 'work';
     const c = ctx.city;
@@ -674,16 +675,11 @@ export function create(ctx) {
       if (!ok) continue;
       spots.push({ x: cand.x, z: cand.z, got: false, beacon: null });
     }
-    if (!beaconGeo) {
-      beaconGeo = new T.CylinderGeometry(0.7, 0.7, 7, 10, 1, true);
-      beaconMat = new T.MeshBasicMaterial({
-        color: 0xffd54a, transparent: true, opacity: 0.4,
-        blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide,
-      });
-    }
     for (const s of spots) {
-      const b = new T.Mesh(beaconGeo, beaconMat);
-      b.position.set(s.x, gy(s.x, s.z) + 3.5, s.z);
+      // VIEC 2026-12-26: cột sáng additive -> cờ vàng (spot đã lọc mép đường,
+      // không nước, không collider nên dựng thẳng tại chỗ, không cần kerbSpot)
+      const b = makeFlag(T, 0xffd54a);
+      b.position.set(s.x, gy(s.x, s.z), s.z);
       scene().add(b);
       s.beacon = b;
     }

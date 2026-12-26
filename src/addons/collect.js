@@ -5,9 +5,11 @@
 //      one in a vehicle snaps your speed (personal best per camera); above
 //      70 km/h a small fine + a little police heat.
 //   3. "Đường đua thời gian": time trials between landmarks. Drive through the
-//      golden start gate, then through each cyan gate; best time is saved.
+//      gold-flag gate, then through each cyan flag gate; best time is saved.
 //      (Stunt ramps were not possible: vehicles are glued to city.groundY.)
 // Progress persists in localStorage 'hanoi36_collect'.
+// VIEC 2026-12-26: hết vòng sáng — cổng time-trial là 2 lá cờ (waymark.js chung)
+import { makeGate } from './waymark.js';
 const SAVE_KEY = 'hanoi36_collect';
 const PICK_R = 2.0;           // stamp pickup radius (m)
 const CAM_R = 8.0;            // speed-camera trigger radius (m)
@@ -238,19 +240,17 @@ export function create(ctx) {
 
   // ---------------- time-trial gates ----------------
   for (const t of TRIALS) t.pts = t.pts.map((p) => { const q = settle(p[0], p[1]); return [q.x, q.z]; });
-  const gateGeo = new THREE.TorusGeometry(4.2, 0.22, 8, 36);
-  const startMat = new THREE.MeshBasicMaterial({ color: 0xffc83a, transparent: true, opacity: 0.85 });
-  const cpMat = new THREE.MeshBasicMaterial({ color: 0x38e1ff, transparent: true, opacity: 0.85 });
+  // VIEC 2026-12-26: vòng torus phát sáng -> cổng 2 lá cờ standing trên mặt đất
   const startGates = TRIALS.map((t) => {
-    const m = new THREE.Mesh(gateGeo, startMat);
+    const m = makeGate(THREE, 0xffc83a, 3.4);
     const [x, z] = t.pts[0], [nx, nz] = t.pts[1];
-    m.position.set(x, gy(x, z) + 4.4, z);
+    m.position.set(x, gy(x, z), z);
     m.rotation.y = Math.atan2(nx - x, nz - z);
     m.userData.noCast = true;
     ctx.scene.add(m);
     return m;
   });
-  const cpGate = new THREE.Mesh(gateGeo, cpMat);
+  const cpGate = makeGate(THREE, 0x38e1ff, 3.4);
   cpGate.visible = false; cpGate.userData.noCast = true;
   ctx.scene.add(cpGate);
   let trial = null;              // { t, idx, time }
@@ -260,9 +260,9 @@ export function create(ctx) {
     const nxt = t.pts[Math.min(idx + 1, t.pts.length - 1)], prv = t.pts[idx - 1];
     const dx = idx + 1 < t.pts.length ? nxt[0] - x : x - prv[0];
     const dz = idx + 1 < t.pts.length ? nxt[1] - z : z - prv[1];
-    cpGate.position.set(x, gy(x, z) + 4.4, z);
+    cpGate.position.set(x, gy(x, z), z);
     cpGate.rotation.y = Math.atan2(dx, dz);
-    cpMat.color.setHex(idx === t.pts.length - 1 ? 0x8aff6a : 0x38e1ff);
+    cpGate.userData.setColor(idx === t.pts.length - 1 ? 0x8aff6a : 0x38e1ff);
     cpGate.visible = true;
   }
   function endTrial() { trial = null; cpGate.visible = false; }
@@ -516,10 +516,7 @@ export function create(ctx) {
       }
     }
     if (camFlashT > 0) { camFlashT -= dt; headMat.emissiveIntensity = camFlashT > 0 ? 2.5 : 0; }
-    const pulse = 0.55 + 0.3 * Math.sin(animT * 4);
-    startMat.opacity = trial ? 0.25 : pulse + 0.1;
-    cpMat.opacity = pulse + 0.1;
-    if (cpGate.visible) cpGate.rotation.z = animT * 0.6;
+    // VIEC 2026-12-26: không còn vòng torus để pulse/xoay — cờ tự bay trong waymark.js
     uiT += dt;
     if (uiT > 0.1) { uiT = 0; refreshPill(); }
   }
@@ -530,7 +527,7 @@ export function create(ctx) {
     help: [
       { key: '—', vi: 'Tem Hà Nội xưa: chạm vào 30 con tem ẩn khắp phố để nhận tiền', en: 'Old Hanoi stamps: touch 30 hidden stamps around town for cash' },
       { key: '—', vi: 'Camera phạt nguội: chạy qua để ghi tốc độ (quá 70 km/h bị phạt)', en: 'Speed cameras: pass to log your speed (over 70 km/h means a fine)' },
-      { key: '—', vi: 'Đua tính giờ: chạy qua cổng vàng để bắt đầu, rồi lần lượt qua các cổng xanh', en: 'Time trials: drive through the gold gate to start, then the cyan gates' },
+      { key: '—', vi: 'Đua tính giờ: chạy qua cổng cờ vàng để bắt đầu, rồi lần lượt qua các cột cờ xanh', en: 'Time trials: drive through the gold-flag gate to start, then the cyan flag gates' },
     ],
     update, frame,
     // test/debug surface

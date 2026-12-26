@@ -20,7 +20,10 @@ function route(a, b) {
   if (sa.d > 2) r.unshift(sa.q); r.push(sb.q);
   r.push({ x: b.x, z: b.z }); return r;
 }
-const beacons = () => { const o = []; G().scene.traverse((n) => { if (n.userData && n.userData.pulse) o.push(n); }); return o.map((n) => ({ x: n.position.x, z: n.position.z })); };
+// VIEC round 2: read the LOGIC destination list (story beaconInfo via debug.beacons())
+// instead of scanning the scene for beam shapes — markers are flags/paint now, they
+// carry no userData.pulse. Fallback to the old scan keeps other harnesses working.
+const beacons = () => { try { const b = G().story.debug.beacons(); if (b && b.length) return b; } catch (e) { /* no story addon */ } const o = []; G().scene.traverse((n) => { if (n.userData && n.userData.pulse) o.push(n); }); return o.map((n) => ({ x: n.position.x, z: n.position.z })); };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const st = { tgt: null, path: null, stuck: 0, rev: 0, crashes: 0, acc: 0 };
 function drive(t, max, stopR) {

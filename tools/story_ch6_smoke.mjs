@@ -608,7 +608,7 @@ section('2c. mission 27 — rang buoc: xuong xe khong giao duoc / paused / dead 
   const W5 = makeWorld();
   const st5 = begin(W5, 'ch6_ship', mod.SPOTS.hangdao(W5.city, W5.LAYOUT));
   const hv = W5.cur.hud(st5, W5.def, false);
-  ok(hv.prog.includes('Đơn:') && hv.prog.includes('/10') && hv.prog.includes('cột sáng đỏ'), 'hud vi: don + beacon đỏ');
+  ok(hv.prog.includes('Đơn:') && hv.prog.includes('/10') && hv.prog.includes('lá cờ đỏ'), 'hud vi: don + co do');
   ok(W5.cur.hud(st5, W5.def, true).prog.includes('Orders:'), 'hud en: Orders');
   ok(hv.bar === 1, 'bar = timer/timer = 1 luc dau');
   st5.timer = 120;

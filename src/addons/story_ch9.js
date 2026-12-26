@@ -248,7 +248,7 @@ function giftPick(st, def, c, K) {
   st.asking = false;
   if (c && c.ok) { giftBuy(st, def, K); return; }
   K.toast('Chưa mua thì thôi, nghĩ kỹ rồi quay lại nhé.',
-    'Not buying yet — the stall is still there, golden beacon still lit. Think it over, then come back.', '#ffd166');
+    'Not buying yet — the stall is still there, golden flag still planted. Think it over, then come back.', '#ffd166');
 }
 // câu chốt và bài đăng theo đúng cái túi đã mua ("fake 1" dùng bản trong CHAPTER)
 const GIFT_END = {
@@ -346,8 +346,8 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Thì mới phải chụp cho khéo! Gọi một cốc cà phê trứng, chụp ba góc, thành ba cốc.' },
       ],
       objective: {
-        vi: 'Đăng 3 bài khoe ở quanh hồ Gươm: bước vào vòng sáng đúng lúc nó chuyển XANH. Vào lúc chưa xanh là bị bóc phốt, bị 3 lần là thua.',
-        en: 'Post 3 photos around Hoan Kiem Lake: step into a light ring exactly when its beacon turns GREEN. Walk in too early and you get exposed — 3 exposures and you\'re done.',
+        vi: 'Đăng 3 bài khoe ở quanh hồ Gươm: bước vào vạch sơn đúng lúc nó chuyển XANH. Vào lúc chưa xanh là bị bóc phốt, bị 3 lần là thua.',
+        en: 'Post 3 photos around Hoan Kiem Lake: step on the paint stripe exactly when it turns GREEN. Walk in too early and you get exposed — 3 exposures and you\'re done.',
       },
       params: { good: 3, bust: 3, spotR: 6, greenLo: 0.7, wave: 1.0, sep: 45, angles: [0.35, 2.444, 4.538] },
       success: [
@@ -535,8 +535,8 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Chọn nhanh lên! Không kịp cái nào là mất trắng, còn đúng cái nịt đấy!' },
       ],
       objective: {
-        vi: 'Chỉ kịp cứu MỘT trong ba thứ: quán nước Bà Tư, cái xe, hay tình bạn với Lan. Tới cột sáng nào là cứu được thứ đó. Hết 150 giây mà chưa tới đâu là mất trắng.',
-        en: 'Save only ONE of three things in the Old Quarter before the 150 seconds run out — reach its beacon to save it. Save nothing and you lose everything.',
+        vi: 'Chỉ kịp cứu MỘT trong ba thứ: quán nước Bà Tư, cái xe, hay tình bạn với Lan. Tới lá cờ nào là cứu được thứ đó. Hết 150 giây mà chưa tới đâu là mất trắng.',
+        en: 'Save only ONE of three things in the Old Quarter before the 150 seconds run out — reach its flag to save it. Save nothing and you lose everything.',
       },
       params: { time: 150, reachR: 6, pondR: 24 },
       success: [
@@ -608,7 +608,7 @@ export const TYPES = {
       for (const p of st.spots) {
         placeMine(st, K, cafeTable(K, p.x, groundAt(K, p.x, p.z), p.z));
       }
-      K.setBeacon([{ x: st.spots[0].x, z: st.spots[0].z, color: 0x9aa0a6, h: 2.2 }]);
+      K.setBeacon([{ x: st.spots[0].x, z: st.spots[0].z, color: 0x9aa0a6, h: 2.2, paint: true }]);
     },
     tick(h, st, def, K) {
       if (K.dead()) return;
@@ -618,11 +618,11 @@ export const TYPES = {
       const green = timing >= P.greenLo;
       if (green && st.wasGreen === false && st.t - st.hintT > 4) {
         st.hintT = st.t;
-        K.toast('Giờ vàng mở — vòng sáng xanh rồi!', 'Golden window is open — the ring turned green!', '#8aff6a');
+        K.toast('Giờ vàng mở — vạch sơn xanh rồi!', 'Golden window is open — the stripe turned green!', '#8aff6a');
       }
       if (green !== st.wasGreen || st.i !== st.lastI) {
         st.wasGreen = green; st.lastI = st.i;
-        K.setBeacon([{ x: st.spots[st.i].x, z: st.spots[st.i].z, color: green ? K.KIT.uiGreen : 0x9aa0a6, h: 2.2 }]);
+        K.setBeacon([{ x: st.spots[st.i].x, z: st.spots[st.i].z, color: green ? K.KIT.uiGreen : 0x9aa0a6, h: 2.2, paint: true }]);
       }
       const p = st.spots[st.i];
       const inside = K.dist(p.x, p.z) <= P.spotR;
@@ -926,8 +926,8 @@ export const TYPES = {
           wps: w, wi: 0,
         };
       });
-      K.toast('Cột sáng vàng là điểm nghe lén. Có hai người canh đi quanh quán, bị nhìn thấy thì tránh ra ngay.',
-        'The golden beacon marks the eavesdrop spot. Mind the two patrolling the stall — once seen, break their line of sight.', '#ffd166');
+      K.toast('Lá cờ vàng là điểm nghe lén. Có hai người canh đi quanh quán, bị nhìn thấy thì tránh ra ngay.',
+        'The golden flag marks the eavesdrop spot. Mind the two patrolling the stall — once seen, break their line of sight.', '#ffd166');
     },
     tick(h, st, def, K) {
       if (K.dead()) return;
@@ -1058,8 +1058,8 @@ export const TYPES = {
         return { x: p.x, z: p.z, kind: m.kind, label: m.label, en: m.en };
       });
       K.setBeacon(st.targets.map((t) => ({ x: t.x, z: t.z, color: K.KIT.uiGold, h: 2.2 })));
-      K.toast('Lô đất là MỘT CÁI AO CÁ! Có ba cột sáng vàng ở phố cổ: quán nước, cái xe, tình bạn với Lan. Chỉ kịp cứu MỘT, tới cột nào là cứu được cái đó.',
-        'The plot is A FISH POND — with a "METRO COMING SOON" sign in the middle. Three golden beacons spread across THREE corners of the Old Quarter: the drinks stand, the scooter, your friendship with Lan — there is time for only ONE. Reach one to save it.', '#ffd166');
+      K.toast('Lô đất là MỘT CÁI AO CÁ! Có ba lá cờ vàng ở phố cổ: quán nước, cái xe, tình bạn với Lan. Chỉ kịp cứu MỘT, tới cờ nào là cứu được cái đó.',
+        'The plot is A FISH POND — with a "METRO COMING SOON" sign in the middle. Three golden flags spread across THREE corners of the Old Quarter: the drinks stand, the scooter, your friendship with Lan — there is time for only ONE. Reach one to save it.', '#ffd166');
     },
     tick(h, st, def, K) {
       if (K.dead()) return;
@@ -1100,8 +1100,8 @@ export const TYPES = {
       const t = Math.max(0, Math.ceil(st.time));
       return {
         prog: en
-          ? 'The plot: fish pond · reach ONE beacon to save · ' + t + 's'
-          : 'Tới MỘT cột sáng để cứu · ' + t + 's',
+          ? 'The plot: fish pond · reach ONE flag to save · ' + t + 's'
+          : 'Tới MỘT lá cờ để cứu · ' + t + 's',
         bar: Math.max(0, st.time / P.time),
       };
     },

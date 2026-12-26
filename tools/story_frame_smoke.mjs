@@ -22,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FILES = [
   ['src/addons/story.js', 'story.mjs'],
+  ['src/addons/waymark.js', 'waymark.mjs'],
   ['src/addons/story_data.js', 'story_data.mjs'],
   ['src/addons/story_pay.js', 'story_pay.mjs'],
   ['src/addons/story_cast.js', 'story_cast.mjs'],

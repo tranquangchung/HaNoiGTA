@@ -524,8 +524,8 @@ function initDog(st, def, spot, K) {
     const g = K.addProp(villagerProp(K, VILL_SHIRTS[i % VILL_SHIRTS.length]), x, z);
     st.vills.push({ x, z, g, k: 0.9 + i * 0.06 });
   }
-  K.toast('Tới làng ven đô (cột sáng xanh) để đón con chó đi chơi!',
-    'Big Brother wants the rival\'s dog for a "joyride" — ride to the fringe village (green beacon)!', '#ffd166');
+  K.toast('Tới làng ven đô (lá cờ xanh) để đón con chó đi chơi!',
+    'Big Brother wants the rival\'s dog for a "joyride" — ride to the fringe village (green flag)!', '#ffd166');
 }
 function startFlee(st, def, K) {
   const P = def.params;
@@ -739,7 +739,7 @@ function initNails(st, def, spot, K) {
   st.dShop = K.dist(st.hx, st.hz);
   // label rõ ràng — tránh nearName gán tên phố gần đó (sai phố thật của điểm rải đinh)
   K.setBeacon([{ x: st.stops[0].x, z: st.stops[0].z, color: K.KIT.uiGold, h: 14, label: 'Điểm rải đinh 1/4' }]);
-  K.toast('Rải đinh ở 4 điểm trước tiệm vá xe ông Ba. Tới cột sáng đầu tiên đi!',
+  K.toast('Rải đinh ở 4 điểm trước tiệm vá xe ông Ba. Tới lá cờ đầu tiên đi!',
     'Scatter nails in front of Ong Ba\'s repair shop — 4 spots along the way. First one is marked, ride!', '#ffd166');
 }
 function tickNails(h, st, def, K) {
@@ -932,7 +932,7 @@ export const CHAPTER = {
       ],
       objective: {
         vi: 'Chở Quang Xích tới Hàng Buồm mà vẫn giữ được mặt ngầu. Phóng nhanh, bẻ lái gấp hay xử lý dở là thanh căng thẳng tăng. Đầy 100% là thua.',
-        en: 'Drive Quang Xich to Hang Buom (beacon) without losing your face. Tension at 100% = fail.',
+        en: 'Drive Quang Xich to Hang Buom (flag) without losing your face. Tension at 100% = fail.',
       },
       params: { goalR: 16, safeSpd: 11, spdK: 0.006, strK: 0.05, relax: 0.045, warnT: 0.7, gates: [0.25, 0.55, 0.85], nagCd: 5 },
       success: [
@@ -1019,12 +1019,12 @@ export const CHAPTER = {
         objEn: 'Scatter nails at 4 spots, ride straight back, then walk the bike into the repair shop',
       },
       intro: [
-        { sp: 'Đại ca', vi: 'Việc hôm nay: ra trước tiệm vá xe của ông Ba, rải đinh ở bốn cột sáng vàng, rồi đi thẳng về.' },
+        { sp: 'Đại ca', vi: 'Việc hôm nay: ra trước tiệm vá xe của ông Ba, rải đinh ở bốn lá cờ vàng, rồi đi thẳng về.' },
         { sp: 'Minh', vi: 'Rải đinh trước tiệm vá xe thì... ông ấy càng đông khách chứ ạ?' },
         { sp: 'Đại ca', vi: '...Không hỏi, không mở, không chậm. Đi đi, để anh nghĩ lại cái kế này.' },
       ],
       objective: {
-        vi: 'Rải đinh ở 4 cột sáng vàng, rồi đi thẳng về điểm hẹn. Coi chừng cái đinh trong túi áo.',
+        vi: 'Rải đinh ở 4 lá cờ vàng, rồi đi thẳng về điểm hẹn. Coi chừng cái đinh trong túi áo.',
         en: 'Scatter nails at 4 spots, then ride straight back to the meeting point — no stopping. Run over your own nail and walk the bike into the shop.',
       },
       params: { fractions: [0.35, 0.6, 0.85, 1.0], stopR: 10, leaveR: 12, walkR: 12, nagCd: 5 },

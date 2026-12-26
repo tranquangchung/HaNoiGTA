@@ -460,7 +460,7 @@ function tickShip(h, st, def, K) {
     pt.x = p2.x; pt.z = p2.z; pt.a = a2;
     pt.person.position.set(pt.x, groundAt(K, pt.x, pt.z), pt.z);
     K.setBeacon([{ x: pt.x, z: pt.z, color: K.KIT.uiRed, h: 16 }]);
-    K.toast('Khách nhắn: "Em đổi chỗ rồi anh ơi!" Cột sáng đỏ chuyển sang chỗ khác.', 'Customer changed the address — the beacon moved.', '#ffd166');
+    K.toast('Khách nhắn: "Em đổi chỗ rồi anh ơi!" Lá cờ đỏ chuyển sang chỗ khác.', 'Customer changed the address — the red flag moved.', '#ffd166');
     return;
   }
   // phải dừng xe ở điểm giao, chạy ngang qua không tính
@@ -478,8 +478,8 @@ function hudShip(st, def, en) {
   const i = st.pts ? st.pts.findIndex((q) => !q.done) : -1;
   return {
     prog: en
-      ? 'Orders: ' + st.delivered + '/' + P.total + ' — ' + t + 's left' + (i >= 0 ? ' — next stop: red beacon' : '')
-      : 'Đơn: ' + st.delivered + '/' + P.total + ' — còn ' + t + 's' + (i >= 0 ? ' — điểm giao tiếp theo: cột sáng đỏ' : ''),
+      ? 'Orders: ' + st.delivered + '/' + P.total + ' — ' + t + 's left' + (i >= 0 ? ' — next stop: red flag' : '')
+      : 'Đơn: ' + st.delivered + '/' + P.total + ' — còn ' + t + 's' + (i >= 0 ? ' — điểm giao tiếp theo: lá cờ đỏ' : ''),
     bar: Math.max(0, Math.min(1, st.timer / P.timer)),
   };
 }
@@ -515,7 +515,7 @@ const NBR_TALKS = [
 const CLUE_TOASTS = [
   ['Đầu mối 1/3: khách đi về phía hồ, mặc cái áo giống hệt áo của shop.', 'Clue 1/3: she headed toward the lake — left a shop bag behind.', '#8aff6a'],
   ['Đầu mối 2/3: khách nói qua điện thoại: "Bên kia rẻ hơn mà!"', 'Clue 2/3: where she took the call — "I\'m not buying anymore".', '#8aff6a'],
-  ['Đầu mối 3/3: khách đang đi vòng quanh quán cà phê. Đi theo cột sáng đỏ!', 'Clue 3/3: the café. She\'s looping around — follow the red beacon!', '#8aff6a'],
+  ['Đầu mối 3/3: khách đang đi vòng quanh quán cà phê. Đi theo lá cờ đỏ!', 'Clue 3/3: the café. She\'s looping around — follow the red flag!', '#8aff6a'],
 ];
 
 function initBom(st, def, spot, K) {
@@ -559,7 +559,7 @@ function updateBeacon(st, K) {
 function askNbr(st, def, K, i) {
   st.asked[i] = true;
   K.talk(NBR_TALKS[i], {
-    after: () => K.toast('Hỏi ' + st.nbrs[i].who + ' xong — đầu mối ' + (i + 1) + '/3 hiện ra (cột sáng xanh).', 'Asked the ' + st.nbrs[i].who + ' — clue ' + (i + 1) + '/3 marked.', '#8aff6a'),
+    after: () => K.toast('Hỏi ' + st.nbrs[i].who + ' xong — đầu mối ' + (i + 1) + '/3 hiện ra (lá cờ xanh).', 'Asked the ' + st.nbrs[i].who + ' — clue ' + (i + 1) + '/3 marked.', '#8aff6a'),
   });
 }
 function startChase(st, def, K) {
@@ -968,8 +968,8 @@ export const CHAPTER = {
         { sp: 'Lan', vi: 'Khó ở chỗ khách hay đổi địa chỉ lắm. Có chị đặt ở nhà, nhận ở cơ quan, mà người thì đang ở quán lẩu.' },
       ],
       objective: {
-        vi: 'Ship 10 đơn của Lan tới 4 điểm giao quanh Phố Cổ trong 8 phút. Ngồi trên xe, dừng lại ở cột sáng đỏ là giao được. Nhưng có khách đợi mình chạy tới gần rồi mới báo đổi địa chỉ.',
-        en: 'Deliver Lan\'s 10 orders to 4 drop points around the Old Quarter within 8 minutes. Ride up to a red beacon to deliver — get too close and the customer reroutes.',
+        vi: 'Ship 10 đơn của Lan tới 4 điểm giao quanh Phố Cổ trong 8 phút. Ngồi trên xe, dừng lại ở lá cờ đỏ là giao được. Nhưng có khách đợi mình chạy tới gần rồi mới báo đổi địa chỉ.',
+        en: 'Deliver Lan\'s 10 orders to 4 drop points around the Old Quarter within 8 minutes. Ride up to a red flag to deliver — get too close and the customer reroutes.',
       },
       params: {
         total: 10, counts: [3, 3, 2, 2], timer: 480, dropR: 12, rerouteR: 30, rerouteShift: 1.2,
@@ -1007,8 +1007,8 @@ export const CHAPTER = {
         { sp: 'Lan', vi: 'Anh nhớ tìm xong trước 10 giờ nhé, em đóng cửa lúc đó. Mà đừng mắng người ta đấy, biết đâu mai họ lại mua.' },
       ],
       objective: {
-        vi: 'Vụ bom hàng: hỏi 3 người hàng xóm, mỗi người biết một ít. Hỏi xong ai thì tới cột sáng xanh xem dấu vết. Đủ 3 rồi thì đi xe đuổi theo khách (cột sáng đỏ) trước khi hết giờ.',
-        en: 'The order-bomber case: ask the 3 neighbours, each points to a lead — reach the blue beacon for the next clue. After all 3, chase the customer on a bike (red beacon) before time runs out.',
+        vi: 'Vụ bom hàng: hỏi 3 người hàng xóm, mỗi người biết một ít. Hỏi xong ai thì tới lá cờ xanh xem dấu vết. Đủ 3 rồi thì đi xe đuổi theo khách (lá cờ đỏ) trước khi hết giờ.',
+        en: 'The order-bomber case: ask the 3 neighbours, each points to a lead — reach the green flag for the next clue. After all 3, chase the customer on a bike (red flag) before time runs out.',
       },
       params: {
         timer: 300, chaseT: 120, askR: 6, clueR: 10, catchR: 7, custSpeed: 2.4, loopR: 35, beacT: 1,

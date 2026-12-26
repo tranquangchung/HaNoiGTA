@@ -10,6 +10,7 @@
 import { CHAPTERS, INTRO, SPOTS, TYPES } from './story_data.js';
 import { PAY_LINES, HOURS, GATES } from './story_pay.js';
 import { createCast } from './story_cast.js';
+import { makeFlag, makeGate, makePaint, makeTag, kerbSpot } from './waymark.js';
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { getLib } from '../world/35_chars.js';
 import { buildBiker } from '../world/37_scootfleet.js';
@@ -180,47 +181,62 @@ export function create(ctx) {
   }
   function clearProps() { while (propObjs.length) dropProp(propObjs[propObjs.length - 1]); }
 
-  function makeBeacon(color, h) {
-    const hh = h || 26;
-    const g = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false,
-    });
-    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.5, hh, 10, 1, true), mat);
-    cyl.position.y = hh / 2;
-    const ringMat = new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false,
-    });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.16, 8, 28), ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.4;
-    g.add(cyl, ring);
-    g.userData.pulse = { mat, ringMat };
-    return g;
-  }
+  // VIEC 2026-12-26: hết cột sáng/vòng sáng trên trời. Marker = vật có thật dùng
+  // chung bộ waymark.js: cờ mép đường (mặc định), cổng 2 cờ (gate:true, đường đua/
+  // chạy theo chặng), vạch sơn sát đất (paint:true, chờ đèn XANH). Không tìm được
+  // mép đường (giữa cầu...) thì rơi về vạch sơn — không bao giờ cắm cờ giữa đường.
+  // Toạ độ logic (x,z) trong beaconInfo KHÔNG đổi: bán kính kích hoạt giữ nguyên.
+  function makeBeacon(color, h) { return makeFlag(THREE, color); } // giữ tên gọi cũ
   const beacons = [];
   const beaconInfo = []; // LOI #40: thông tin song song {x,z,color,h,label,guide} — nguồn đích duy nhất của lớp dẫn đường
-  // the light shows the way from afar; up close it would wash out the person standing in it
-  function fadeBeacons() {
-    const c = ctx.camera && ctx.camera.position;
-    for (const b of beacons) {
-      const u = b.userData.pulse;
-      if (!c || !u) continue;
-      const d = Math.hypot(c.x - b.position.x, c.z - b.position.z), k = Math.min(1, Math.max(0, (d - 9) / 26));
-      b.children[0].visible = k > 0.01;
-      u.mat.opacity = 0.45 * k * (u.pk || 1); u.ringMat.opacity = (0.22 + 0.63 * k) * (u.pk || 1);
-    }
-  }
-  function setBeacon(list) { // list: [{x,z,color,h,label?,guide?}]
+  // Cờ nhỏ không rửa khung hình khi tới gần nên không cần fade theo khoảng cách
+  // nữa; từ xa lớp dẫn đường LOI #40 (mark màn hình + số mét + route) lo phần đó.
+  function fadeBeacons() { /* no-op từ 2026-12-26: marker là cờ/vạch, không phát sáng */ }
+  function setBeacon(list) { // list: [{x,z,color,h,label?,guide?,gate?,paint?}]
     for (const b of beacons) dropProp(b);
     beacons.length = 0;
     beaconInfo.length = 0;
-    for (const d of (list || [])) {
-      const b = makeBeacon(d.color != null ? d.color : KIT.uiGold, d.h);
-      addProp(b, d.x, d.z);
+    const arr = list || [];
+    for (let i = 0; i < arr.length; i++) {
+      const d = arr[i];
+      const col = d.color != null ? d.color : KIT.uiGold;
+      let b, bx = d.x, bz = d.z;
+      if (d.paint) {
+        b = makePaint(THREE, col);
+        // VIEC round 2 #2/#6: mission paint-only (ch9 step-on-stripe game...) vẫn
+        // cần cờ mép đường nhìn thấy từ xa; vạch sơn giữ nguyên tại đích để
+        // nhiệm vụ tương tác. Không tìm được mép (giữa cầu) thì chỉ có vạch sơn.
+        const kp = kerbSpot(ctx.city, d.x, d.z, px(), pz());
+        if (kp) {
+          const pf = makeFlag(THREE, col);
+          pf.rotation.y = Math.atan2(px() - kp.x, pz() - kp.z);
+          addProp(pf, kp.x, kp.z);
+          beacons.push(pf);
+        }
+      } else if (d.gate) {
+        // cổng vuông góc hướng chạy: mốc kế trong list, fallback mốc trước,
+        // không có thì vuông góc hướng từ player tới mốc (list 1 phần tử)
+        b = makeGate(THREE, col, d.gateW);
+        const nx = arr[i + 1] || arr[i - 1];
+        const gx = nx ? nx.x - d.x : d.x - px();
+        const gz = nx ? nx.z - d.z : d.z - pz();
+        if (gx || gz) b.rotation.y = Math.atan2(gx, gz);
+      } else {
+        // VIEC round 2: cắm mép đường PHÍA người chơi đang tới, mặt cờ hướng về phía đó
+        const ks = kerbSpot(ctx.city, d.x, d.z, px(), pz());
+        if (ks) {
+          b = makeFlag(THREE, col); bx = ks.x; bz = ks.z;
+          b.rotation.y = Math.atan2(px() - bx, pz() - bz);
+          // VIEC round 2 #2: chỗ phải dừng thêm ô sơn chữ nhật 2,5 x 4 m dưới đích
+          const pm = makePaint(THREE, col);
+          addProp(pm, d.x, d.z);
+          beacons.push(pm);
+        } else b = makePaint(THREE, col);    // giữa cầu/sàn: chỉ vạch sơn sát đất
+      }
+      addProp(b, bx, bz);
       beacons.push(b);
       beaconInfo.push({
-        x: d.x, z: d.z, color: d.color != null ? d.color : KIT.uiGold, h: d.h,
+        x: d.x, z: d.z, color: col, h: d.h,
         label: d.label || '', guide: d.guide !== false,
       });
     }
@@ -574,7 +590,7 @@ export function create(ctx) {
     if (d < nearD) { nearD = d; return; }
     if (d - nearD < 90 || destD < 60 || clock - awayAt < 15) return;
     awayAt = clock; nearD = d;
-    toast('Bạn đang đi xa dần — quay đầu lại, nhìn cột sáng và bản đồ nhỏ', 'You are getting further away — turn round and follow the pointer on screen', '#ffb74d');
+    toast('Bạn đang đi xa dần — quay đầu lại, nhìn lá cờ và bản đồ nhỏ', 'You are getting further away — turn round and follow the pointer on screen', '#ffb74d');
   }
   // LOI code52 #6: the on-screen metre number may fall freely but rises slowly
   // (<= 3 m/s), so walking the right way never shows the counter climbing;
@@ -881,6 +897,16 @@ export function create(ctx) {
             p.respawn(px() - Math.sin(h) * (2 + k) + Math.cos(h) * 1.6, pz() - Math.cos(h) * (2 + k) - Math.sin(h) * 1.6);
           }
         }
+      }
+      // driver died while this pax was still walking/climbing aboard: hold mid-board
+      // and let the lostT follow above regroup them with the player after respawn,
+      // instead of giveUp-home which strands them at the old pickup point (m48 fall)
+      if (pDead() && (p.st === 'toBike' || p.st === 'climb')) {
+        if (p.body && g.parent === p.body) { p.body.remove(g); ctx.scene.add(g); }
+        p.body = null; p.veh = null;
+        g.position.y = gyAt(g.position.x, g.position.z);
+        p.st = 'idle'; p.t = 0; p.lostT = 0.01;
+        if (p.char) p.char.setPose('stand', 0.3);
       }
       if (p.st === 'wait') {
         const dx = px() - g.position.x, dz = pz() - g.position.z;
@@ -1384,17 +1410,11 @@ export function create(ctx) {
   let nearGiverNow = false;
   let placePending = false;  // hết intro nhà tù → đặt người chơi ~60 m quanh giver
   let placeDone = false;
-  // LOI #40 item 3: mark kim cương vàng nhỏ trên đầu người phát nhiệm vụ — người chơi mới
-  // thấy "Tìm Cô Lụa" ngay khi bắt đầu, không phải dò ảnh chụp màn hình.
+  // LOI #40 item 3 + VIEC 2026-12-26: trước là kim cương vàng phát sáng; giờ là
+  // nhãn "Tên !" trên đầu, CHỈ hiện khi gần ≤ 30 m (gặp người thì gọi thẳng tên).
   let giverMark = null, markT = 0;
-  function makeGiverMark() {
-    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.26),
-      new THREE.MeshBasicMaterial({
-        color: 0xffd166, transparent: true, opacity: 0.95,
-        blending: THREE.AdditiveBlending, depthWrite: false,
-      }));
-    m.position.y = 2.45;
-    return m;
+  function makeGiverMark(name) {
+    try { return makeTag(THREE, name || '?'); } catch (e) { return null; } // headless/no DOM
   }
   function removeGiver() {
     if (giverNpc) { dropProp(giverNpc); giverNpc = null; }
@@ -1436,9 +1456,8 @@ export function create(ctx) {
     cast.waver(giverNpc);
     addProp(giverNpc, giverSpot.x, giverSpot.z);
     giverNpc.rotation.y = Math.atan2(px() - giverSpot.x, pz() - giverSpot.z);
-    giverMark = makeGiverMark();
-    giverNpc.add(giverMark);
-    // code53: "Tìm Cô Lụa" đọc như một dấu chấm sai giữa các chữ — đổi chữ mới
+    giverMark = makeGiverMark(def.giver.short || def.giver.name);
+    if (giverMark) giverNpc.add(giverMark);
     setBeacon([{ x: giverSpot.x, z: giverSpot.z, color: KIT.uiGold, h: 22, label: 'Gặp ' + (def.giver.short || def.giver.name) }]);
   }
   function promptTick() {
@@ -1878,6 +1897,7 @@ export function create(ctx) {
       catch (e) {
         // init ném lỗi: dọn đạo cụ/beacon/T.end TRƯỚC khi bỏ cur — nếu không, thứ tạo
         // nửa chừng vẫn còn sót trong cảnh và nhiệm vụ sau phải dọn hộ.
+        console.error('story: init ' + def.type + ' failed:', e); // surface the swallowed error for probes
         toast('Nhiệm vụ lỗi: ' + def.type, 'Mission error: ' + def.type, '#ff4d6d');
         cleanupMission();
         failToIdle();
@@ -2763,7 +2783,7 @@ export function create(ctx) {
     if (def.type === 'bread' && st.cust && st.cust[st.i]) {
       const c = st.cust[st.i];
       pObj = en ? 'Banh mi for ' + c.name + ' — ' + c.street + ' st.'
-        : 'Giao bánh cho ' + c.name + ' — phố ' + c.street + ' (dừng lại trong vòng sáng)';
+        : 'Giao bánh cho ' + c.name + ' — phố ' + c.street + ' (dừng lại chỗ có cờ)';
     }
     // newcomers walk whole jobs: say that a ride is quicker while the goal is far
     if (def.num <= 5 && destOn && goD() > 120 && pst().onFoot) {
@@ -2901,11 +2921,9 @@ export function create(ctx) {
   function update(h) {
     if (!ready) return;   // main.js steps addons from page load, before start()
     ensureGiver();
-    // LOI #40: mark kim cương xoay + nhấp nhô trên đầu người phát nhiệm vụ
-    if (giverMark) {
-      markT += h;
-      giverMark.rotation.y += h * 2.4;
-      giverMark.position.y = 2.45 + Math.sin(markT * 3.1) * 0.12;
+    // VIEC 2026-12-26: nhãn "Tên !" chỉ hiện khi gần ≤ 30 m (trước: kim cương xoay)
+    if (giverMark && giverSpot) {
+      giverMark.visible = Math.hypot(px() - giverSpot.x, pz() - giverSpot.z) < 30;
     }
     if (placePending && phase === 'idle') placeNearGiver();
     // still looking for the very first job: no police yet; cleanupMission() opens it up afterwards
@@ -2947,6 +2965,16 @@ export function create(ctx) {
 
   function frame(dt) {
     fadeBeacons();
+    // VIEC round 2 #2: lá cờ phải hướng mặt màu về người đang tới. Một lần xoay
+    // lúc setBeacon chỉ chĩa về vị trí player lúc đó (thường là phía khác đường),
+    // nên trên đường tới cờ nghiêng ngang/lộn ngược. Xoay lại mỗi frame render
+    // (rẻ: vài đối tượng) — chạy cả lúc paused nên ảnh headless cũng đúng.
+    for (let i = 0; i < beacons.length; i++) {
+      const b = beacons[i];
+      if (b.userData && b.userData.waymark === 'flag') {
+        b.rotation.y = Math.atan2(px() - b.position.x, pz() - b.position.z);
+      }
+    }
     cast.tick(Math.min(dt, 0.1));                    // people keep breathing while a talk box is open
     if (!domBuilt) return;
     typeTick(dt);
@@ -2957,6 +2985,9 @@ export function create(ctx) {
 
   // ---------------- API test/debug: GH.story.debug ----------------
   const debug = {
+    // VIEC round 2: PILOT reads the logic destination list (beaconInfo) — markers
+    // are flags/paint now and carry no shape to scan for.
+    beacons() { return beaconInfo.map((b) => ({ x: b.x, z: b.z, color: b.color, label: b.label })); },
     // test: giải spot như start() làm — places_test cần toạ độ giver của mission
     // taxi (giverPos null vì giver là hành khách, không có beacon riêng)
     resolveSpot(s) {
@@ -3007,6 +3038,7 @@ export function create(ctx) {
     },
     // start thẳng nhiệm vụ (bỏ qua thoại giver) — id cụ thể ở MỌI chương, hoặc nhiệm vụ kế tiếp
     start(id) {
+      buildDom(); // debug.start có thể chạy trước addon start() (el.dlg chưa tồn tại) — K.talk sẽ ném
       const m = id ? allMissions().find((x) => x.id === id) : nextMission();
       if (!m) return false;
       if (phase === 'intro') skipIntro();
@@ -3018,6 +3050,7 @@ export function create(ctx) {
     },
     // complete thẳng: redline5 chạy đủ chuỗi anh Phong (hoso + Phây), còn lại succeed()
     complete(id) {
+      buildDom();
       if (phase === 'intro') skipIntro();
       else if (phase === 'card') closeCard();
       const m = id ? allMissions().find((x) => x.id === id) : (cur ? cur.def : nextMission());
