@@ -290,7 +290,7 @@ function hudFridge(st, def, en) {
 
 // ==================================================================
 // 17. HAI CON LỢN — lợn quẫy theo đợt; khi quẫy phải đi chậm/giữ thẳng.
-// Lợn số 2 nhảy xuống theo kịch bản (vẫn thắng). Mất cả hai = thua.
+// Lái êm thì giữ được cả hai (PIGS_BOTH); mất một con vẫn thắng; mất cả hai = thua.
 // ==================================================================
 function makePig(K) {
   const g = new K.THREE.Group();
@@ -307,10 +307,9 @@ function initPigs(st, def, spot, K) {
   const P = def.params;
   st.mine = []; st.alive = 2; st.onBoard = [true, true]; st.s = [0, 0];
   st.wave = false; st.waveT = P.waveGap0; st.waveLeft = 0;
-  st.prog = 0; st.scriptDone = false; st.walkers = []; st.lastImp = -1;
+  st.walkers = []; st.lastImp = -1;
   st.start = { x: spot.x, z: spot.z };
   st.dest = K.resolveSpot('hangda');
-  st.total = Math.max(1, dpt(st.start, st.dest));
   const rack = new K.THREE.Group();
   st.pigs = [makePig(K), makePig(K)];
   st.pigs[0].position.set(-0.27, 0, 0);
@@ -325,7 +324,7 @@ function initPigs(st, def, spot, K) {
   K.addProp(st.parked, p0.x + 1.4, p0.z + 0.4);
   K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 22 }]);
 }
-function pigJump(K, st, i, scripted) {
+function pigJump(K, st, i) {
   if (!st.onBoard[i]) return;
   st.onBoard[i] = false;
   st.alive--;
@@ -347,13 +346,8 @@ function pigJump(K, st, i, scripted) {
   const dx = st.start.x - pig.position.x, dz = st.start.z - pig.position.z;
   const L = Math.hypot(dx, dz) || 1e-6;
   st.walkers.push({ g: pig, t: 0, dx: dx / L, dz: dz / L });
-  if (scripted) {
-    K.toast('Lợn số 2 nhảy xuống xe, thong thả đi bộ về chợ. Nó thuộc đường hơn Minh.',
-      'Pig #2 hops off and ambles back toward the market. It knows the way better than Minh.', '#ffd166');
-  } else {
-    K.toast('Con lợn số ' + (i + 1) + ' quẫy đứt dây, nhảy xuống xe!',
-      'Pig #' + (i + 1) + ' broke loose and jumped off!', '#ff4d6d');
-  }
+  K.toast('Con lợn số ' + (i + 1) + ' quẫy đứt dây, nhảy xuống xe, thong thả đi bộ về chợ!',
+    'Pig #' + (i + 1) + ' broke loose, jumped off and is strolling back to the market!', '#ff4d6d');
   if (st.alive <= 0) { K.fail(); return; }
 }
 function tickPigs(h, st, def, K) {
@@ -364,7 +358,6 @@ function tickPigs(h, st, def, K) {
   const steer = Math.abs(steerOf(K));
   // lợn vẫn quẫy kể cả khi đi bộ — nhưng tại xe đỗ thì đứng yên: chỉ tính khi đang cưỡi
   const riding = K.onScooter();
-  if (riding) st.prog += spd * h;
   if (st.wave) {
     st.waveLeft -= h;
     const bad = riding && (spd > 8.5 || steer > 0.3);
@@ -372,7 +365,7 @@ function tickPigs(h, st, def, K) {
       if (!st.onBoard[i]) continue;
       st.s[i] = K.clamp(st.s[i] + (bad ? P.upRate * (0.85 + 0.3 * i) : -P.recRate) * h, 0, 1);
       st.pigs[i].rotation.z = Math.sin(st.t * 22 + i * 2) * 0.35 * (0.25 + st.s[i]);
-      if (st.s[i] >= 1) { pigJump(K, st, i, false); if (st.alive <= 0) return; }
+      if (st.s[i] >= 1) { pigJump(K, st, i); if (st.alive <= 0) return; }
     }
     if (st.waveLeft <= 0 && st.alive > 0) {
       st.wave = false;
@@ -388,12 +381,6 @@ function tickPigs(h, st, def, K) {
         'The pigs start squirming! Slow down or hold the line straight!', '#ffd166');
     }
   }
-  // lợn số 2 nhảy theo kịch bản — vẫn thắng
-  if (!st.scriptDone && riding && st.onBoard[0] && st.onBoard[1] && st.prog / st.total >= P.scriptFrac) {
-    st.scriptDone = true;
-    pigJump(K, st, 1, true);
-    if (st.alive <= 0) return;
-  }
   // lợn đã nhảy: đi bộ dần về chợ
   for (let i = st.walkers.length - 1; i >= 0; i--) {
     const w = st.walkers[i];
@@ -405,7 +392,8 @@ function tickPigs(h, st, def, K) {
   }
   const d = dpt({ x: K.px(), z: K.pz() }, st.dest);
   if (riding && st.alive >= 1 && d < P.arriveR) {
-    K.succeed();
+    if (st.alive === 2) K.succeed(null, PIGS_BOTH);
+    else K.succeed();
     return;
   }
 }
@@ -1145,6 +1133,16 @@ export const TYPES = {
 
 // ------------------------------------------------------------------ CHAPTER
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
+// kết khi giao đủ cả hai con — kết trong CHAPTER là cho lúc đã mất một con
+const PIGS_BOTH = {
+  success: [{ sp: '', vi: 'Giao đủ hai con lợn cho nhà hàng Hàng Da. Minh cầm tiền công, không dám nhìn vào mắt con nào.' }],
+  joke: 'Tối nhà hàng gọi điện: "Em ơi, một con vừa tự mở cửa, đi bộ về chợ rồi." Nó thuộc đường hơn Minh.',
+  captions: [
+    CAP('Chở 2 con lợn, tới nơi vẫn đủ 2. Xin phép được tự hào.', '@cho_longbien', 'lần đầu tiên đấy cháu ạ 🐷'),
+    CAP('Chiều giao 2 con lợn. Tối gặp lại 1 con ở chợ.', '@chu_hang_lon', 'bắt lại hộ tôi với'),
+    CAP('Bạn tôi ngồi sau xe kêu suốt đường. Lần này là lợn.', '@beo_tahien', 'ý mày là sao 😡'),
+  ],
+};
 
 export const CHAPTER = {
   id: 4,
@@ -1189,7 +1187,7 @@ export const CHAPTER = {
         objEn: 'Find the pig trader — Long Bien market (Q to talk)',
       },
       intro: [
-        { sp: 'Thương lái', vi: 'Hai con lợn giống, từ chợ Long Biên ra nhà hàng Hàng Da.' },
+        { sp: 'Thương lái', vi: 'Hai con lợn sống, từ chợ Long Biên ra nhà hàng Hàng Da.' },
         { sp: 'Thương lái', vi: 'Hai con này khôn lắm, thuộc đường về chuồng đấy. Lúc nó quẫy mà em phóng nhanh là nó nhảy xuống về luôn.' },
         { sp: 'Minh', vi: 'Dạ, em chở người say còn được, lợn thì ăn thua gì.' },
       ],
@@ -1197,10 +1195,10 @@ export const CHAPTER = {
         vi: 'Chở 2 con lợn sống từ chợ Long Biên tới nhà hàng Hàng Da. Lợn quẫy thì chạy chậm lại và giữ thẳng lái. Mất cả hai con là thua.',
         en: 'Haul 2 live pigs from Long Bien market to the Hang Da restaurant. Slow down and steer straight when the pigs squirm — losing both loses the job.',
       },
-      params: { waveGap0: 4.5, waveGap1: 7.5, waveLen: 2.8, upRate: 0.5, recRate: 0.45, scriptFrac: 0.55, arriveR: 12 },
-      success: [{ sp: '', vi: 'Giao lợn cho nhà hàng Hàng Da. Minh cầm tiền công, không dám nhìn vào mắt con lợn.' }],
+      params: { waveGap0: 4.5, waveGap1: 7.5, waveLen: 2.8, upRate: 0.5, recRate: 0.45, arriveR: 12 },
+      success: [{ sp: '', vi: 'Giao được một con cho nhà hàng Hàng Da. Minh cầm tiền công, không dám nhìn vào mắt nó.' }],
       fail: [{ sp: '', vi: 'Cả hai con lợn đã về tới nhà an toàn. Chỉ có Minh là chưa giao được hàng. Thử lại nhé!' }],
-      joke: 'Lợn số 2 nhảy xuống, tự đi về chợ. Nó thuộc đường hơn Minh.',
+      joke: 'Giữa đường một con nhảy xuống, tự đi bộ về chợ. Nó thuộc đường hơn Minh.',
       captions: [
         CAP('Hôm nay bị một con lợn chỉ đường. Không biết nên buồn hay vui.', '@cho_longbien', 'con đấy năm nào cũng tự về 🐷'),
         CAP('Giao 2 con lợn. Tới nơi 1 con. Con kia về trước.', '@chu_hang_lon', 'trừ tiền 1 con nhé'),

@@ -165,7 +165,7 @@ function makeWorld(opts = {}) {
     talk: (lines, o) => { W.talks.push({ lines: lines || [], o: o || {} }); ctx.state.paused = true; },
     addMoney: (n) => { W.money = (W.money || 0) + n; },
     hoso: (vi, en) => { W.hoso = W.hoso || []; W.hoso.push({ vi, en }); },
-    succeed: (pre) => { W.result = 'win'; W.succeedPre = pre; W.active = false; },
+    succeed: (pre, opts) => { W.result = 'win'; W.succeedPre = pre; W.succeedOpts = opts; W.active = false; },
     fail: () => { W.result = 'lose'; W.active = false; },
     save: () => {}, persist: () => {},
   };
@@ -259,7 +259,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const j16 = C.missions.find((m) => m.num === 16).joke;
   ok(j16 === 'Mở tủ ra: con mèo của cô bán hàng nằm trong đấy từ lúc ở chợ.', 'joke 16 verbatim');
   const j17 = C.missions.find((m) => m.num === 17).joke;
-  ok(j17 === 'Lợn số 2 nhảy xuống, tự đi về chợ. Nó thuộc đường hơn Minh.', 'joke 17 verbatim');
+  ok(j17 === 'Giữa đường một con nhảy xuống, tự đi bộ về chợ. Nó thuộc đường hơn Minh.', 'joke 17 verbatim');
   const j20 = C.missions.find((m) => m.num === 20).joke;
   ok(j20 === 'Quà thì giao xong. Còn con cá ươn 80 nghìn, Minh phải tự ăn.', 'joke 20 verbatim');
   // SPOTS
@@ -360,7 +360,7 @@ section('1b. mission 16 — LOE (tilt day) + khong thang khi duoi chan + impact 
 }
 
 // ==================================================================
-section('2. mission 17 — hai con lợn: WIN (luon giu thang + script pig 2)');
+section('2. mission 17 — hai con lợn: WIN (mat mot con van thang)');
 {
   const W = makeWorld();
   const spot = W.K.resolveSpot('longbien');
@@ -379,19 +379,33 @@ section('2. mission 17 — hai con lợn: WIN (luon giu thang + script pig 2)');
   st.waveLeft = 0.05;
   W.cur.tick(0.1, st, W.def, W.K);
   ok(st.wave === false, 'het dot quẫy');
-  // kịch bản: lợn số 2 nhảy khi đi được >= 55% — vẫn thắng
-  st.prog = st.total * 0.6;
+  // chạy êm: không con nào tự nhảy
+  for (let i = 0; i < 40; i++) W.cur.tick(0.1, st, W.def, W.K);
+  ok(st.alive === 2, 'chay em => khong con nao tu nhay');
+  st.wave = true; st.waveLeft = 9; st.s[1] = 0.999; driveTo(W, 1100, -160, 12);
   W.cur.tick(0.1, st, W.def, W.K);
-  ok(st.scriptDone && st.alive === 1 && st.onBoard[1] === false, 'pig #2 theo kịch bản nhay xuong (alive=1)');
+  ok(st.alive === 1 && st.onBoard[1] === false, 'phong nhanh luc quay => pig #2 nhay (alive=1)');
+  st.wave = false; st.waveT = 9;
   ok(st.pigs[1].parent === W.scene, 'pig #2 duoc reparent vao scene (khong con trong rack)');
-  ok(hasToast(W, 'Lợn số 2'), 'toast kịch bản cho pig #2');
+  ok(hasToast(W, 'lợn số 2'), 'toast cho pig #2');
   driveTo(W, 699 + 5, -279, 5);
   W.cur.tick(0.1, st, W.def, W.K);
-  ok(W.result === 'win', 'con lai 1 con + den hangda => VAN THANG');
+  ok(W.result === 'win' && W.succeedOpts === undefined, 'con lai 1 con + den hangda => VAN THANG, ket mac dinh');
   const mineSnap = st.mine.slice();
   W.cur.end(st, W.def, W.K);
   ok(W.veh.group.children.length === 0 && mineSnap.every((o) => o.parent === null), 'end(): rack goi khoi xe');
   ok(st.pigs.every((p) => p.parent === null), 'end(): ca 2 con lợn da goi khoi scene');
+}
+
+section('2a. mission 17 — giao du ca hai con');
+{
+  const W = makeWorld();
+  const st = begin(W, 'ch4_pigs', W.K.resolveSpot('longbien'));
+  setRide(W, true);
+  driveTo(W, 699 + 5, -279, 5);
+  W.cur.tick(0.1, st, W.def, W.K);
+  ok(W.result === 'win' && st.alive === 2 && W.succeedOpts && W.succeedOpts.success[0].vi.includes('đủ hai con') && W.succeedOpts.captions.length === 3, 'du 2 con => ket rieng');
+  W.cur.end(st, W.def, W.K);
 }
 
 section('2b. mission 17 — LOE (mat ca hai con)');
@@ -405,7 +419,6 @@ section('2b. mission 17 — LOE (mat ca hai con)');
   ok(st.wave === true, 'dot quẫy bat dau');
   ticks(W, 60); // giu toc do 12 => ca hai con deu dat 1.0
   ok(W.result === 'lose' && st.alive === 0, 'khong giam toc khi quẫy => mat ca 2 con => LOSE');
-  ok(!st.scriptDone, 'kich ban pig #2 khong can thiep (prog=0)');
   ok(hasToast(W, 'quẫy đứt dây'), 'toast con猪 quay dut day');
   W.cur.end(st, W.def, W.K);
   ok(st.pigs.every((p) => p.parent === null) && st.mine.length === 0, 'end() sau khi thua: don sach');
