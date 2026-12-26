@@ -1590,21 +1590,27 @@ export function createHUD(ctx) {
   function shopOpen(items, onBuy) {
     if (!mounted || !el.shopList) return;
     shopOn = true;
+    // while riding the mouse is locked to the camera: without this there is no
+    // cursor on screen and no price button can be clicked
+    try { if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); } catch { /* ok */ }
+    el.shop.style.pointerEvents = 'auto';
     el.shopList.innerHTML = '';
     const vi = lang === 'vi';
-    el.shopFoot.textContent = vi ? 'Bấm số để mua, Esc để đóng' : 'Press a number to buy, Esc to close';
+    el.shopFoot.textContent = vi ? 'Bấm số hoặc bấm chuột để mua, Esc để đóng' : 'Press a number or click to buy, Esc to close';
     shopBuy = [];
     for (const it of items) {
       const row = h('div', null, el.shopList);
-      row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid #333';
+      row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid #333;cursor:pointer';
       const lab = h('div', null, row);
       const n = shopBuy.length + 1;
       lab.innerHTML = (n < 10 ? '<span style="display:inline-block;min-width:20px;text-align:center;margin-right:8px;border:1px solid #777;border-radius:5px;font-weight:800">' + n + '</span>' : '') +
         '<b style="color:#ffd24a">' + (vi ? it.vi : it.en) + '</b>';
       const btn = h('button', null, row, fmtVND(it.cost));
       btn.style.cssText = 'margin-left:auto;background:#d4a537;border:0;border-radius:7px;padding:5px 12px;font-weight:800;cursor:pointer;color:#14161c;white-space:nowrap';
-      btn.onclick = () => { if (onBuy) onBuy(it); };
-      shopBuy.push(btn.onclick);
+      const buy = () => { if (onBuy) onBuy(it); };
+      row.onclick = buy;                    // the whole line buys, not only the price
+      btn.onclick = (e) => { e.stopPropagation(); buy(); };
+      shopBuy.push(buy);
     }
     el.shop.style.display = 'block';
   }

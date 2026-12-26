@@ -13,6 +13,13 @@ import { getLib } from '../world/35_chars.js';
 import { PLACES, BUFFS, TUNE, CHECKPOINTS, CHECK_HOURS, CUSTOMER_LINES, VENDOR_SNACKS } from './life_data.js';
 
 const SAVE_KEY = 'hanoi36_life';
+const HUNGER_RATE = 0.1, HUNGER_MIN = 20, FULL_FOR = 60;   // health a second lost to hunger, its floor, seconds a meal holds
+// lowest first, so a sudden drop says only the worst line
+const HUNGER_SAY = [
+  [20, 'Minh đói lả rồi! Máu không hồi được nữa, tìm quán ăn gì đi!', 'Starving! Eat something, health will not recover'],
+  [40, 'Minh đói hoa mắt, nhìn cái mũ bảo hiểm cũng ra cái bánh bao. Ăn gì đi!', 'Very hungry. Find some food'],
+  [70, 'Bụng Minh kêu to hơn cả còi xe. Tìm quán ăn gì đi!', 'Getting hungry. Find some food'],
+];
 const TAU = Math.PI * 2;
 const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
 const pad2 = (n) => (n < 10 ? '0' : '') + n;
@@ -449,21 +456,15 @@ export function create(ctx) {
   function eatSound() {
     if (ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', 1.2);
   }
-  // đang đầy máu + thể lực thì món thường ăn nữa phí tiền — không trừ tiền
-  // (trừ cà phê / bún chả / bia: hiệu ứng đặc biệt, mua là đáng)
-  function fullCheck(it) {
-    const st = ps();
-    if (it.buff) return false;
-    return !!st && (st.health || 0) >= 100 && typeof st.stamina === 'number' && st.stamina >= 100;
-  }
-  // applyFood(item) -> 'ok' | 'money' | 'dead' | 'full'
+  // applyFood(item) -> 'ok' | 'money' | 'dead'
   function applyFood(it) {
     const st = ps();
     if (!st || st.dead) return 'dead';
-    if (fullCheck(it)) { toast('Máu với thể lực đang đầy, để dành tiền lúc mệt hẵng mua nhé', 'Already full — save your money', '#ffd54a'); return 'full'; }
     if ((st.money || 0) < it.cost) { toast('Không đủ tiền!', 'Not enough money for ' + it.en, '#ff5544'); return 'money'; }
     st.money -= it.cost;
     st.health = Math.min(100, (st.health || 0) + it.hp);
+    st.fed = Math.min(100, (st.fed === undefined ? st.health : st.fed) + it.hp);
+    fullT = FULL_FOR;
     lastHp = st.health;
     if (it.st && typeof st.stamina === 'number') {
       st.stamina = Math.min(100, st.stamina + it.st);
@@ -484,7 +485,7 @@ export function create(ctx) {
     dirty = true;
     return 'ok';
   }
-  // buy(place, item) -> 'ok' | 'closed' | 'money' | 'dead' | 'full'
+  // buy(place, item) -> 'ok' | 'closed' | 'money' | 'dead'
   function buy(p, it) {
     if (!inHours(p.d.hours, clockH())) {
       toast(p.d.vi + ' đã đóng cửa', 'Closed — opens ' + fmtHours(p.d.hours), '#ff9d5c');
@@ -497,6 +498,20 @@ export function create(ctx) {
 
   // ---------------- buffs ----------------
   let lastHp = null, swayT = 0, breathCd = 0, wasDead = false;
+  // Hunger: st.fed is how much health the belly can hold up. It sinks with time, health
+  // sinks with it, food lifts it. It weakens but never kills (stops at HUNGER_MIN).
+  let fullT = 0, hungerSaid = 100;
+  function hunger(st, h) {
+    if (st.dead || !(st.health > 0)) return;
+    if (st.fed === undefined || st.health > st.fed) st.fed = st.health;      // healed some other way
+    if (fullT > 0) fullT -= h;
+    else if (st.fed > HUNGER_MIN) st.fed = Math.max(HUNGER_MIN, st.fed - HUNGER_RATE * h);
+    if (st.health > st.fed) st._prevHp = st.health = st.fed;                 // not a hit: rest still heals
+    if (st.fed > hungerSaid + 5) hungerSaid = 100;
+    for (const [lv, vi, en] of HUNGER_SAY) {
+      if (st.fed <= lv && hungerSaid > lv) { hungerSaid = lv; toast(vi, en, '#ffb35c'); break; }
+    }
+  }
   function applyBuffs(h) {
     const st = ps();
     if (!st) return;
@@ -507,6 +522,7 @@ export function create(ctx) {
     // bún chả: refund part of every HP loss this step (all systems ran already)
     if (lastHp !== null && S.buffs.bunCha > 0 && !st.dead && st.health < lastHp && st.health > 0)
       st.health = Math.min(100, st.health + (lastHp - st.health) * TUNE.bunChaCut);
+    hunger(st, h);
     lastHp = st.health;
     for (const k of ['coffee', 'bunCha', 'tipsy']) {
       if (S.buffs[k] > 0) {

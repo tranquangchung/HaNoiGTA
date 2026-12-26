@@ -196,8 +196,8 @@ async def run(g):
     await g.js("__T.buyName('Kẹo lạc')")
     s1 = await T("__T.stat()")
     tt = await T("__T.toasts()")
-    ck('t28 đầy -> không trừ tiền, toast "Máu với thể lực đang đầy..."',
-       s1['money'] == s0['money'] and any('đang đầy' in t for t in tt), (s0, s1, tt))
+    ck('t28 no rồi vẫn mua được (muốn ăn thì cứ ăn)',
+       s1['money'] < s0['money'] and not any('đang đầy' in t for t in tt), (s0, s1, tt))
     await g.js("PILOT.tap('KeyB')"); await T("(()=>{__T.steps(4);return 1})()")
 
     # ---- 8. đầy nhưng món đặc biệt (cà phê) -> vẫn mua được ----

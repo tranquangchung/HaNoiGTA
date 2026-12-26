@@ -8,7 +8,7 @@
 // Phím tương tác: Q (phím trống — xem audit phím trong redlight.js, 2026-12-09).
 // Enter/Space/Esc/chữ số chỉ bị "nuốt" khi UI cốt truyện (intro/hộp thoại/thẻ chương) đang mở.
 import { CHAPTERS, INTRO, SPOTS, TYPES } from './story_data.js';
-import { PAY_LINES } from './story_pay.js';
+import { PAY_LINES, HOURS } from './story_pay.js';
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { getLib } from '../world/35_chars.js';
 
@@ -1363,7 +1363,8 @@ export function create(ctx) {
     if (nearGiverNow) {
       const g = giverDef.giver;
       el.prompt.innerHTML = '<b>[Q]</b> Nói chuyện — ' + esc(g.name) +
-        '<small>' + esc(ctx.state && ctx.state.lang === 'en' ? g.where.en : g.where.vi) + '</small>';
+        '<small>' + esc(ctx.state && ctx.state.lang === 'en' ? g.where.en : g.where.vi) + '</small>' +
+        ((giverDef.need || giverDef.cost) ? '<small>Cần có ' + dong(giverDef.need || giverDef.cost) + '</small>' : '');
       el.prompt.style.display = 'block';
     } else if (onScooter() && !pDead() && d < 15 && pSpd() < 2) {
       // fix(v1-ux Q5-1): trước đây prompt chỉ hiện khi đi bộ (onFoot), nên người chơi
@@ -1381,8 +1382,21 @@ export function create(ctx) {
   function talkToGiver() {
     if (!giverDef) return;
     const def = giverDef;
+    // a job that costs money (treating the table, a bet, a gift) needs the money first
+    const need = def.need || def.cost || 0;
+    if (need > purse()) {
+      const put = (t) => t.replace('{M}', purse() > 0 ? dong(purse()) : 'mỗi không khí').replace('{N}', dong(need));
+      openTalk([
+        { sp: def.needLine.sp, vi: put(def.needLine.vi) },
+        { sp: '', vi: 'Cần có ' + dong(need) + ' mới làm được việc này. Bấm L nhận việc phụ kiếm tiền rồi quay lại nhé.' },
+      ], { after: () => {}, cancel: () => {} });
+      return;
+    }
     removeGiver();
-    openTalk(def.intro, { title: api.titleOf(def.id), after: () => startMission(def), cancel: () => {} });   // Esc = not now: the giver stays
+    openTalk(def.intro, { title: api.titleOf(def.id), after: () => {
+      if (def.fee) { addMoneyGuard(-def.fee); toast('Trả trước −' + dong(def.fee), 'Paid up front −' + dong(def.fee), '#ffb35c'); }
+      startMission(def);
+    }, cancel: () => {} });   // Esc = not now: the giver stays
   }
 
   // ---------------- tìm người phát việc (bug 2026-12-11: "không tìm thấy Cô Lụa") ----
@@ -1567,6 +1581,7 @@ export function create(ctx) {
   // ---------------- vòng đời nhiệm vụ ----------------
   let cur = null; // { def, st } — đang chơi
   function cleanupMission() {
+    if (ctx.state) ctx.state.clockRate = 1;
     // end() của type chương: dọn những gì nó tự tạo ngoài K.addProp.
     // Mọi đường kết thúc nhiệm vụ (thắng / thua / reset / start mission khác) đều qua đây.
     // LOI #48: trả cảnh sát về mức thường (cổng mở trong startMission cho num<=2).
@@ -1710,12 +1725,26 @@ export function create(ctx) {
     save, persist,
   };
 
+  // the clock moves on to the hour the story speaks of (HOURS in story_pay.js)
+  function waitForHour(id) {
+    const w = HOURS[id], s = ctx.state;
+    if (!w || !s || typeof s.dayT !== 'number') return;
+    s.clockRate = 0.13;                                          // a morning job must not end at sunset
+    const now = (6 + s.dayT * 24) % 24;
+    if (w[0] <= w[1] ? (now >= w[0] && now <= w[1]) : (now >= w[0] || now <= w[1])) return;
+    const to = ((w[2] - 6 + 24) % 24) / 24;
+    if (to < s.dayT) s.dayN = (s.dayN || 0) + 1;                 // that hour has passed today: tomorrow
+    s.dayT = to;
+    const hm = Math.floor(w[2]) + ':' + (w[2] % 1 ? '30' : '00');
+    toast('Chưa tới giờ hẹn, Minh ngồi chờ tới ' + hm, 'Minh waits until ' + hm, '#cfe3ff');
+  }
   function startMission(def) {
     cleanupMission();
     placePending = false;
     phase = 'active';
     const st = { t: 0 };
     cur = { def, st };
+    waitForHour(def.id);
     const spot = resolveSpot(def.giver.spot);
     st.home = spot;
     // Type của chương (tiền tố chN_) đi qua registry TYPES; 5 type Chương 1 giữ nguyên đường riêng.
@@ -2041,13 +2070,14 @@ export function create(ctx) {
   // thoại thắng và joke theo lựa chọn của người chơi (nhiệm vụ 25 có 3 bộ riêng).
   // every mission pays at least a meal and some petrol (pho 55.000, petrol 23.000 a litre)
   const dong = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
-  const payOf = (def) => (def.type === 'ch9_ruin' ? 50000 : def.reward ? 50000 + def.reward : 100000);
+  const payOf = (def) => (def.cost ? 0 : def.type === 'ch9_ruin' ? 50000 : def.reward ? 50000 + def.reward : 100000);
   for (const c of CHAPTERS) for (const m of c.missions) m.pay = payOf(m);       // shown in the journal (51_mmenu.js)
   function succeed(pre, opts) {
     if (!cur || phase === 'post') return;
     const def = cur.def;
     if (save.prog) { delete save.prog; persist(); }   // win: delivery progress no longer valid
     const o = (opts && typeof opts === 'object') ? opts : {};
+    const payLine = typeof o.payLine === 'string' ? o.payLine : PAY_LINES[def.id];
     const success = (Array.isArray(o.success) && o.success.length) ? o.success : def.success;
     const joke = (typeof o.joke === 'string' && o.joke) ? o.joke : def.joke;
     const captions = (Array.isArray(o.captions) && o.captions.length) ? o.captions : def.captions;
@@ -2057,6 +2087,11 @@ export function create(ctx) {
     const firstWin = save.done.indexOf(def.id) < 0;
     // paid once per mission; saves from before every job paid get it on a replay
     const pay = save.paid.indexOf(def.id) < 0 ? payOf(def) : 0;
+    const cost = def.cost ? Math.min(def.cost, purse()) : 0;      // Minh is the one paying here
+    if (cost) {
+      addMoneyGuard(-cost);
+      toast('Đã trả −' + dong(cost), 'Paid −' + dong(cost), '#ffb35c');
+    }
     if (pay) {
       save.paid.push(def.id); persist(); addMoneyGuard(pay);
       toast('Nhận được +' + dong(pay), 'Received +' + dong(pay), '#ffd166');
@@ -2071,7 +2106,7 @@ export function create(ctx) {
       }
     }
     const finish = () => {
-      openTalk((pre || []).concat(success, pay ? [{ sp: '', vi: (PAY_LINES[def.id] || 'Tiền công: {P}.').replace('{P}', dong(pay)) }] : [], [{ sp: '', vi: joke }]), {
+      openTalk((pre || []).concat(success, pay || cost ? [{ sp: '', vi: (payLine || 'Tiền công: {P}.').replace('{P}', dong(pay || cost)) }] : [], [{ sp: '', vi: joke }]), {
         closable: false,
         // hết thoại thắng: về idle rồi xét kết (đủ 10 chương) / thẻ chương mới
         after: () => { phase = 'idle'; maybeEnding(); maybeCard(); },
@@ -2417,10 +2452,14 @@ export function create(ctx) {
     setBeacon(nx ? [{ x: nx.x, z: nx.z, color: 0xff4d6d, h: 16 }] : []);
   }
 
+  function purse() {
+    const o = [ctx.player, ctx.state, ctx.player && ctx.player.state].find((q) => q && typeof q.money === 'number');
+    return o ? Math.max(0, o.money) : Infinity;                 // no wallet at all (tests): never block
+  }
   function addMoneyGuard(n) {
     const objs = [ctx.player, ctx.state, ctx.player && ctx.player.state];
     for (const o of objs) {
-      if (o && typeof o.money === 'number') { o.money += n; return true; }
+      if (o && typeof o.money === 'number') { o.money = n < 0 ? Math.max(Math.min(0, o.money), o.money + n) : o.money + n; return true; }
     }
     return false;
   }

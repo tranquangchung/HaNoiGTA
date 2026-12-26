@@ -5,7 +5,7 @@ from lib import *
 PRE="window.__run=false;ghStart();while(GH.story.debug.info().phase==='intro'){PILOT.frames(.5);PILOT.tap('Enter')};for(let i=0;i<8;i++){PILOT.tap('Enter');PILOT.frames(.5)}"
 async def run(g):
     await patched(g, os.environ['GAME']); await g.js(PRE)
-    raw=await g.js("""(()=>{try{const st=n=>{for(let i=0;i<n;i++)__step(1/60)},s=GH.player.state,D=GH.story.debug,all=__HN_STORY__.CHAPTERS.flatMap(c=>c.missions),R={so:all.length,thap:Math.min(...all.map(m=>m.pay||0)),cao:Math.max(...all.map(m=>m.pay||0)),lan:[],loi:[]};
+    raw=await g.js("""(()=>{try{const st=n=>{for(let i=0;i<n;i++)__step(1/60)},s=GH.player.state,D=GH.story.debug,all=__HN_STORY__.CHAPTERS.flatMap(c=>c.missions),R={so:all.length,thap:Math.min(...all.filter(m=>!m.cost).map(m=>m.pay||0)),cao:Math.max(...all.map(m=>m.pay||0)),lan:[],loi:[]};
       const T=[];const o=GH.hud.toast;GH.hud.toast=function(v){T.push(v);return o.apply(this,arguments)};
       const win=()=>{const m0=s.money||0;st(60);if(s.vehicle){PILOT.hold('KeyE',1);st(4);PILOT.hold('KeyE',0);st(40)}D.start('ch1m1');for(let i=0;i<20;i++){PILOT.frames(.3);PILOT.tap('Enter');st(3)}st(90);
         for(const p of D.state().stops){s.x=p.x;s.z=p.z;s.rx=p.x;s.rz=p.z;s.vx=s.vz=0;for(let i=0;i<20;i++){st(6);PILOT.frames(.1)}}

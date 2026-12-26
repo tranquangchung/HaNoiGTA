@@ -235,7 +235,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   C.missions.forEach((m, i) => {
     const n = 21 + i;
     ok(m.id === wantIds[i] && m.num === n && m.title === wantTitles[i], 'mission ' + n + ': id/num/title dung');
-    ok(typeof m.reward === 'number' && m.reward > 0, 'mission ' + m.num + ' co reward > 0');
+    ok(m.cost > 0 || (typeof m.reward === 'number' && m.reward > 0), 'mission ' + m.num + ' co reward > 0 hoac cost > 0');
     ok(m.params && typeof m.params === 'object', 'mission ' + m.num + ' co params');
     ok(m.giver && typeof m.giver.spot === 'string' && m.giver.name && m.giver.short && m.giver.where && m.giver.where.vi && m.giver.where.en && m.giver.objVi && m.giver.objEn,
       'mission ' + m.num + ' giver day du (name/short/where vi+en/spot/objVi/objEn)');
@@ -474,7 +474,7 @@ section('2b. mission 22 — THANG 5%: win ngay, khong mặc áo, success riêng'
     ticks(W, 40); // 0.99 >= 0.95 => THANG
   });
   ok(W.result === 'win', 'random 0.99 => THẮNG 5% => succeed ngay');
-  ok(W.money === 50000, 'thắng => +50k');
+  ok(W.money === 450000, 'thắng => dat mot an chin: +450k');
   ok(st.phase === 'done' && st.result === 'win' && st.shirt === null, 'thắng: phase done, khong co ao');
   ok(W.succeedOpts && Array.isArray(W.succeedOpts.success) && W.succeedOpts.success.length === 2, 'thắng: success rieng qua K.succeed(null, opts)');
   ok(W.succeedOpts && W.succeedOpts.captions.length === 3 && !W.succeedOpts.captions.some((c) => c.text.includes('vừa thua')), 'thắng: captions rieng, khong noi la vua thua');
@@ -555,13 +555,13 @@ section('3. mission 23 — so mo: giac mo meo vang => chon 73 => ve 37 => tra no
   });
   ok(st.phase === 'debt', 'het drawT => phase debt (danh so nao cung thua)');
   ok(hasToast(W, 'Về 37') && hasToast(W, 'sai thứ tự'), 'toast ve 37 + gag dao nguoc 73/37');
-  ok(W.player.state.money === 500000, 'chua mat tien cho den khi tra no');
+  ok(W.player.state.money === 480000, 'dat la tra tien luon');
   ticks(W, 15); // >= debtT 1.2 => Ba Tu xuat hien + thoại
   ok(W.props.length === 1 && W.props[0] === st.ba, 'Ba Tu xuat hien qua K.addProp');
   ok(W.talks.length === 1 && W.talks[0].lines.some((l) => l.sp === 'Bà Tư' && l.vi === 'Đã bảo rồi mà.'), 'Ba Tu: "Đã bảo rồi mà."');
   closeTalk(W, null); // after => tra no + succeed
   ok(W.result === 'win', 'tra no xong => WIN (luon thua cung complete)');
-  ok(W.player.state.money === 480000, 'tra no 20k => con 480k');
+  ok(W.player.state.money === 480000, 've nha: khong bi tru lan hai');
   ok(W.succeedOpts === undefined, 'dung success/captions mac dinh cua def');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0 && st.ba === null && st.cat === null && st.stall === null, 'end(): don sach sap + meo + Ba Tu');
