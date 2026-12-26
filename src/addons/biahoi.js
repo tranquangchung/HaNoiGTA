@@ -456,17 +456,15 @@ export function create(ctx) {
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
     ctx.hud.addMapLayer((g, W2M, MS, big) => {
       const k = MS / 360;
-      const dot = (mx, mz, col, ch, pulse) => {
+      // plain coloured dots — the emoji glyphs never render in QA fonts (LOI #25)
+      const dot = (mx, mz, col, pulse) => {
         const [x, y] = W2M(mx, mz);
         const r = (big ? 6 : 5) * k * (pulse ? 1 + 0.25 * Math.sin(S.clock * 5) : 1);
         g.fillStyle = col; g.strokeStyle = '#000'; g.lineWidth = 2 * k;
         g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
-        g.fillStyle = '#000'; g.font = 'bold ' + Math.round(10 * k) + 'px sans-serif';
-        g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(ch, x, y + 0.5);
       };
-      if (S.stall) dot(S.stall.x, S.stall.z, '#ffb347', '🍺', false);
-      if (S.phase === 'gotohome' && S.home) dot(S.home.x, S.home.z, '#7bd88a', '🏠', true);
+      if (S.stall) dot(S.stall.x, S.stall.z, '#ffb347', false);
+      if (S.phase === 'gotohome' && S.home) dot(S.home.x, S.home.z, '#7bd88a', true);
     });
   }
 

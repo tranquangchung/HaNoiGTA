@@ -330,9 +330,14 @@ export function create(ctx) {
       const r = big ? 9 : 6;
       g.fillStyle = '#ff9a3c'; g.strokeStyle = '#1b1b1f'; g.lineWidth = 2;
       g.beginPath(); g.arc(mx, my, r, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.fillStyle = '#1b1b1f'; g.font = 'bold ' + (big ? 11 : 8) + 'px sans-serif';
-      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Đ', mx, my + 0.5);
-      if (big) { g.fillStyle = '#ffd24a'; g.font = 'bold 12px sans-serif'; g.fillText('Tiệm độ xe', mx, my - r - 8); }
+      // no lone letters any more — big map carries the full word (see legend)
+      if (big) {
+        const en = ctx.hud && ctx.hud.lang === 'en';
+        g.fillStyle = '#ffd24a'; g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.needName = true;
+        g.fillText(en ? 'Tuning shop' : 'Độ xe', mx + r + 4, my);
+        g.needName = false;
+      }
     });
   }
 

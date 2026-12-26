@@ -439,17 +439,24 @@ export function create(ctx) {
   }
 
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
-    ctx.hud.addMapLayer((g, W2M, S) => {
+    ctx.hud.addMapLayer((g, W2M, S, big) => {
       const k = S / 360;
+      const en = ctx.hud && ctx.hud.lang === 'en';
       for (const d of docks) {
         const [x, y] = W2M(d.land.x, d.land.z);
         if (x < -10 || y < -10 || x > S + 10 || y > S + 10) continue;
         g.fillStyle = d.kind === 'swan' ? '#f2a7b8' : '#38a0ff';
         g.strokeStyle = '#fff'; g.lineWidth = 2 * k;
         g.beginPath(); g.arc(x, y, 6 * k, 0, Math.PI * 2); g.fill(); g.stroke();
-        g.fillStyle = '#000'; g.font = 'bold ' + Math.round(8 * k) + 'px sans-serif';
-        g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(d.kind === 'swan' ? 'V' : 'C', x, y + 0.5);
+        // big map: full word next to the dot (legend shows what the colour means)
+        if (big) {
+          g.fillStyle = d.kind === 'swan' ? '#ffd3de' : '#bfe0ff';
+          g.font = '700 ' + Math.round(11 * k * 2.2) + 'px sans-serif';
+          g.textAlign = 'left'; g.textBaseline = 'middle';
+          g.needName = true;
+          g.fillText(KINDS[d.kind][en ? 'en' : 'vi'], x + 8 * k, y);
+          g.needName = false;
+        }
       }
     });
   }

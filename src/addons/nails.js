@@ -820,7 +820,9 @@ export function create(ctx) {
           // gold, not black: the HUD placer draws queued names with THIS
           // fillStyle — black on the navy map sheet was near-invisible
           g.fillStyle = '#ffd54a'; g.font = 'bold ' + Math.round(12 * k + 5) + 'px sans-serif';
+          g.needName = true;   // must survive the placer even at min zoom
           g.fillText('Vá Xe', x, y + 14 * k + 8);
+          g.needName = false;
         } else if (!flat || s !== nearestStall(1e9)) {   // the nearest one gets its own label below while flat
           // minimap has no fillText override → draw outlined and clamped
           // inside the canvas so the label never overflows the edge.
