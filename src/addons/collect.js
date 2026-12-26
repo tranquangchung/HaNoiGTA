@@ -310,12 +310,33 @@ export function create(ctx) {
         const [x, y] = w2m(st.x, st.z); g.beginPath(); g.arc(x, y, r * 0.6, 0, 7); g.fill();
       }
     }
+    // speed cameras: white camera on a red badge, with its name written out
+    const cr = big ? Math.max(9, S / 58) : Math.max(7, S / 26);
     for (const c of cams) {
       const [x, y] = w2m(c.x, c.z);
-      g.fillStyle = '#f2f2ee';
-      g.fillRect(x - r * 1.1, y - r * 0.7, r * 2.2, r * 1.4);                 // body
-      g.fillRect(x - r * 0.5, y - r * 1.05, r * 0.8, r * 0.4);                // viewfinder
-      g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(x, y, r * 0.48, 0, 7); g.fill();  // lens
+      if (x < -cr || y < -cr || x > S + cr || y > S + cr) continue;
+      g.fillStyle = '#e02020'; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.5, cr * 0.16);
+      g.beginPath(); g.arc(x, y, cr, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = '#fff';
+      g.fillRect(x - cr * 0.62, y - cr * 0.32, cr * 1.24, cr * 0.8);          // body
+      g.fillRect(x - cr * 0.3, y - cr * 0.55, cr * 0.5, cr * 0.26);           // viewfinder
+      g.fillStyle = '#e02020'; g.beginPath(); g.arc(x, y + cr * 0.08, cr * 0.26, 0, 7); g.fill();  // lens
+      g.textBaseline = 'middle';
+      if (big) {
+        g.textAlign = 'center'; g.fillStyle = '#ff8a80';
+        g.font = 'bold ' + Math.round(12 * S / 360 + 5) + 'px sans-serif';
+        g.needName = true;                                                     // the HUD placer keeps it clear of street names
+        g.fillText('Camera phạt nguội', x, y + cr + 11);
+        g.needName = false;
+      } else {
+        const fs = Math.max(11, Math.round(10 * S / 360 + 4));
+        g.font = 'bold ' + fs + 'px sans-serif';
+        const tw = g.measureText('Camera').width;
+        let lx = x + cr + 3; if (lx + tw > S - 4) lx = x - cr - 3 - tw;
+        const ly = Math.min(Math.max(y, fs), S - fs);
+        g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.9)';
+        g.strokeText('Camera', lx, ly); g.fillStyle = '#ff8a80'; g.fillText('Camera', lx, ly);
+      }
     }
     g.lineWidth = Math.max(1.5, r * 0.45);
     if (trial) {
