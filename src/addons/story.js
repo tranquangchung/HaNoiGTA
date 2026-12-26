@@ -1213,6 +1213,7 @@ export function create(ctx) {
   let lastTalk = null;
   function openTalk(lines, opts) {
     opts = opts || {};
+    if (Array.isArray(lines) && lines.length > 1) { const l2 = lines.filter((l) => !(l && l.vi === '')); if (l2.length) lines = l2; }   // a line emptied in the text sheet is skipped
     lastTalk = Array.isArray(lines) ? lines.slice() : [];
     if (!hasDom) { // headless: chạy thẳng callback
       if (opts.after) opts.after();
