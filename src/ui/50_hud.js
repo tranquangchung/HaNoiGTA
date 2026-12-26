@@ -83,6 +83,8 @@ export function createHUD(ctx) {
   let curClock = '';
   let curDead = null;
   let curBustId = -1, curBustVis = null, curBustWarn = null, curBustW = -1, bustSkipId = -1;
+  // ticket box (1–2 sao "lập biên bản"): same diff-cache idea as the bust screen
+  let curTicketId = -1, curTicketVis = null, curBustKind = '';
   let bigOn = false;
   let bigZoom = 1;          // wheel/+- zoom of the big map around the player (1 = whole town)
   let toastTimer = [];
@@ -393,11 +395,18 @@ export function createHUD(ctx) {
     el.bustWarn = h('div', null, R); el.bustWarn.id = 'sh-bustwarn';
     el.bustWarn.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:132px;display:none;flex-direction:column;align-items:center;pointer-events:none;z-index:21';
     const bwT = h('div', null, el.bustWarn, 'ĐANG BỊ BẮT');
+    el.bustWarnT = bwT;   // label swaps to "Đang bị lập biên bản..." at 1–2 sao
     bwT.style.cssText = 'font:800 13px system-ui;color:#ff6b6b;text-shadow:0 1px 3px #000;letter-spacing:1px';
     const bwTr = h('div', null, el.bustWarn, '');
     bwTr.style.cssText = 'width:220px;height:7px;margin-top:4px;background:rgba(0,0,0,.55);border:1px solid #7a1f1f;border-radius:4px;overflow:hidden';
     el.bustWarnFill = h('div', null, bwTr, '');
     el.bustWarnFill.style.cssText = 'width:0%;height:100%;background:linear-gradient(90deg,#ff9d4d,#ff3344)';
+    // Ticket box (1–2 sao "lập biên bản"): a short notice, NOT the full-screen
+    // BỊ BẮT overlay — fine, real faults, and the broke warning. ~4 s, then gone.
+    el.ticket = h('div', null, R); el.ticket.id = 'sh-ticket';
+    el.ticket.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:170px;display:none;flex-direction:column;align-items:center;gap:3px;pointer-events:none;z-index:22;background:rgba(10,12,24,.88);border:1px solid #d4a537;border-radius:10px;padding:10px 16px;max-width:min(560px,92vw);text-align:center';
+    el.ticketLines = h('div', null, el.ticket, '');
+    el.ticketLines.style.cssText = 'font:600 14px system-ui;color:#ffe9b0;text-shadow:0 1px 3px #000;line-height:1.5';
     // Enter skips the arrest screen once (capture phase: beats dialogue keys
     // that would otherwise swallow the first Enter).
     window.addEventListener('keydown', (e) => {
@@ -942,6 +951,28 @@ export function createHUD(ctx) {
     if (warn) {
       const w = Math.round(prog * 100);
       if (w !== curBustW) { curBustW = w; el.bustWarnFill.style.width = w + '%'; }
+      // 1–2 sao: the same meter means a ticket is being written
+      const kind = (pol && pol.bustKind) ? pol.bustKind() : 'bust';
+      if (kind !== curBustKind) {
+        curBustKind = kind;
+        el.bustWarnT.textContent = kind === 'ticket' ? 'Đang bị lập biên bản...' : 'ĐANG BỊ BẮT';
+      }
+    }
+    // ticket notice (1–2 sao): short box for ~4.2 s, diff-cached on lastTicket.id
+    const lt = pol ? pol.lastTicket : null;
+    if (lt && lt.id !== curTicketId) {
+      curTicketId = lt.id;
+      el.ticketLines.textContent = '';
+      for (const s of lt.vi) {
+        const d = document.createElement('div');
+        d.textContent = s;
+        el.ticketLines.appendChild(d);
+      }
+    }
+    const tVis = !!(lt && Date.now() - lt.at < 4200);
+    if (tVis !== curTicketVis) {
+      curTicketVis = tVis;
+      el.ticket.style.display = tVis ? 'flex' : 'none';
     }
     const heat = ps ? clamp(Math.round(ps.heat || 0), 0, 3) : 0;
     el.stars.forEach((s, i) => s.classList.toggle('on', i < heat));

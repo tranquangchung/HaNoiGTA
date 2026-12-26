@@ -5,6 +5,12 @@
 // Bust: a chaser holds within 1.2 m for 2 s at min(3, heatCap) stars (3 as
 // before; story missions 1–2 are capped at 1 — LOI #50): flash, -10% money,
 // heat reset, respawn at nearest road. No gore, no weapons.
+// Ticket (player report "1, 2 sao sao không bị bắt?"): in free roam below the
+// bust threshold (stars 1–2 with heatCap 3, story/dialogue untouched) a cop
+// within 2.5 m of a standing / <5 km/h player for 3 s (2.5 s at 2 stars)
+// writes a ticket — fixed fine 20k/50k, wallet never negative ("hết tiền thì
+// cảnh cáo, lần này tha"), heat reset, chasers stand off, no re-hunt for 15 s.
+// Fleeing the stand-off adds +0.5 heat (≥10 s apart) so running has a cost.
 import { KIT, LAYOUT, TUN, clamp, damp } from './00_const.js';
 import { collideCircle } from './32_vehicles.js';
 import { getLib } from '../world/35_chars.js';
@@ -42,6 +48,11 @@ export function createPolice(THREE, city, opts) {
   let heat = 0;
   const chasers = [];
   let spawnCd = 0, redT = 0, redCd = 0, bumpCd = 0, loseT = 0, bustT = 0;
+  // ticket state (1–2 sao free roam): ticketT counts the stand-off seconds,
+  // ticketMode is true while the ticket path is the live one (drives the HUD
+  // meter), fleeCd spaces the escape penalty, graceT blocks re-hunts for 15 s
+  // after a ticket ("không bám lại ngay vì lỗi cũ").
+  let ticketT = 0, ticketNeed = 3, ticketMode = false, fleeCd = 0, graceT = 0, ticketSeen = false;
   let t = 0;
   // GOPY E (#58): counters for the violations actually committed since the
   // last bust / clear, so the arrest screen can name them ("lỗi vi phạm thật
@@ -56,8 +67,11 @@ export function createPolice(THREE, city, opts) {
     group,
     get heat() { return heat; },
     // GOPY E (#58): "ĐANG BỊ BẮT" meter fill — bustT is the chaser-in-range
-    // time inside the 2 s arrest window, so prog 0..1 fills the bar.
-    get bustProg() { return clamp(bustT / 2, 0, 1); },
+    // time inside the 2 s arrest window, so prog 0..1 fills the bar. In the
+    // 1–2 sao ticket window the same meter tracks the stand-off seconds and
+    // bustKind() tells the HUD which label to show.
+    get bustProg() { return ticketMode ? clamp(ticketT / ticketNeed, 0, 1) : clamp(bustT / 2, 0, 1); },
+    bustKind() { return ticketMode ? 'ticket' : 'bust'; },
     // round (not floor): heat decays continuously, so floor(2.99)=2 would
     // silently drop the top star the moment heat slips below 3.0
     get stars() { return clamp(Math.round(heat), 0, cap()); },
@@ -145,6 +159,7 @@ export function createPolice(THREE, city, opts) {
   function clear() {
     for (const c of chasers) if (c.mode !== 'out') { c.mode = 'out'; c.mt = 0; }
     heat = 0; loseT = 0; bustT = 0; police.searchAt = null; police.pedT = -1e9; stolen = false;
+    ticketT = 0; ticketMode = false; ticketSeen = false;   // stand-off window closed with the heat
     violReset();   // GOPY E: wanted level gone ⇒ old violations no longer "vừa phạm"
   }
   police.clear = clear;
@@ -306,6 +321,55 @@ export function createPolice(THREE, city, opts) {
     clear();
   }
 
+  // Ticket (1–2 sao free roam): the cop writes it on the spot — no arrest
+  // screen, no teleport ("đi tiếp ngay tại chỗ"), chasers stand down and do
+  // not re-hunt for 15 s. Fine ladder per player report: 1 sao 20k, 2 sao
+  // 50k; wallet never goes negative — broke players pay everything they have
+  // and get the "lần này tha" warning instead of a hold. The named faults are
+  // the ones actually committed since the last clear (GOPY E counters), on
+  // foot included.
+  function doTicket(ps) {
+    const stars = police.stars;                       // read BEFORE heat resets
+    const fine = stars >= 2 ? 50000 : 20000;
+    const m0 = ps ? Math.max(0, Math.round(ps.money || 0)) : 0;
+    const paid = Math.min(fine, m0);                  // never overdraw the wallet
+    const broke = paid < fine;
+    const faults = [];
+    if (violSteal > 0) faults.push('Lấy xe không hỏi ×' + violSteal);
+    if (violRed > 0) faults.push('Vượt đèn đỏ ×' + violRed);
+    if (violPed > 0) faults.push('Tông người đi bộ ×' + violPed);
+    if (violRam > 0) faults.push('Xô / tông xe cảnh sát ×' + violRam);
+    if (violSpeed > 0) faults.push('Chạy quá tốc độ ×' + violSpeed);
+    violReset();
+    const vi = [];
+    if (faults.length) vi.push('Lỗi vi phạm: ' + faults.join('; '));
+    vi.push('Lập biên bản: phạt ' + fmtV(fine) + '₫.' +
+      (stars >= 2 ? ' Còn tái phạm là giữ xe đấy!' : ' Lần sau đi đứng cho cẩn thận nhé!'));
+    if (broke) vi.push('Hết tiền thì cảnh cáo, lần này tha. — nộp hết ' + fmtV(paid) + '₫');
+    police.lastTicket = {
+      id: (police.lastTicket ? police.lastTicket.id : 0) + 1, at: Date.now(),
+      stars, fine, paid, broke, money: m0 - paid, vi,
+    };
+    if (ps) ps.money = m0 - paid;
+    const ctxAudio = police._ctxAudio;
+    if (ctxAudio && ctxAudio.siren) ctxAudio.siren();
+    ticketT = 0; ticketMode = false; fleeCd = 0;
+    heat = 0;
+    clear();          // chasers giải tán ngay tại chỗ
+    graceT = 15;      // ... và không bám lại ngay vì lỗi cũ
+  }
+
+  // story mission / dialogue / cutscene running? While it does, the OLD
+  // heatCap-driven behaviour stands ("không làm nhiệm vụ nào khó vô lý").
+  function storyBusy() {
+    try {
+      const st = window.GH && window.GH.story;
+      if (!st) return false;
+      if (typeof st.busy === 'function') return !!st.busy();
+      return !!(st.isActive && st.isActive());
+    } catch { return false; }
+  }
+
   // Addon hook (src/addons/redlight.js) — the only addition to this file.
   // `heat` is private and mirrored out through a getter, so an addon had no way
   // to raise it; "you ran a red right next to a patrol car" needs exactly this.
@@ -339,6 +403,8 @@ export function createPolice(THREE, city, opts) {
     } else violSpeedT = 0;
     redCd = Math.max(0, redCd - dt);
     bumpCd = Math.max(0, bumpCd - dt);
+    fleeCd = Math.max(0, fleeCd - dt);
+    graceT = Math.max(0, graceT - dt);
     const light = ctx.traffic && ctx.traffic.lightsAt ? ctx.traffic.lightsAt(px, pz, 6) : null;
     // both the road they came in on and the way they are heading must show red
     if (light === 'red' && speed > 4 && ps.vehicle && !ps.onFoot &&
@@ -351,6 +417,11 @@ export function createPolice(THREE, city, opts) {
 
     // ---- spawn chasers up to star count ----
     const stars = police.stars;
+    // Ticket window (player report "1, 2 sao sao không bị bắt?"): 1–2 stars
+    // below the arrest threshold in free roam. Story mission / dialogue /
+    // cutscene keep the old heatCap-driven behaviour untouched.
+    const bustStars = Math.min(3, Math.max(1, cap()));
+    ticketMode = stars >= 1 && stars < bustStars && !storyBusy();
     spawnCd = Math.max(0, spawnCd - dt);
     const active = chasers.filter((c) => c.mode !== 'out').length;
     // the last star went out: nobody keeps hunting a player who shows 0 stars
@@ -361,7 +432,7 @@ export function createPolice(THREE, city, opts) {
     // getaway that already pulled away clean
     let dMinA = 1e9;
     for (const c of chasers) { if (c.mode === 'out') continue; const d = Math.hypot(c.x - px, c.z - pz); if (d < dMinA) dMinA = d; }
-    if (stars > 0 && active < stars && spawnCd <= 0 && (active === 0 || dMinA < 220) &&
+    if (stars > 0 && active < stars && spawnCd <= 0 && graceT <= 0 && (active === 0 || dMinA < 220) &&
         (stolen || police.chaseGate !== 'ped' || t - police.pedT < 30)) {   // LOI #48
       // code32 LOI item 7: while the player is hidden (wanted.js search mode)
       // fresh units join the SWEEP near the last-seen point — not next to the
@@ -421,6 +492,10 @@ export function createPolice(THREE, city, opts) {
           }
           c.steer = 0;
           c.speed = Math.min(1.2, distH * 1.5);
+        } else if (ticketMode && distH < 2.4) {
+          // stand-off at ticket range: stop short instead of crowding the
+          // player ("công an chừa đường" — no hard surround at 1–2 sao)
+          c.targetSpeed = 0;
         }
         const sf = Math.max(clamp(c.speed / 6, 0, 1), c.pivot && distH >= 1.4 ? 0.7 : 0);
         c.heading += c.steer * 2.6 * sf * dt;
@@ -472,17 +547,37 @@ export function createPolice(THREE, city, opts) {
       }
     }
 
-    // ---- busted check (chaser within 1.2 m for 2 s) ----
-    // Star threshold scales with heatCap (LOI #50): free roam / missions 3+
-    // keep the default cap 3 ⇒ bust at 3 stars as before; story missions 1–2
-    // clamp heat to cap 1, so a fixed 3-star demand made bustT never
-    // accumulate ⇒ arrest impossible and the LOI #48 ped-gate consequence
-    // moot. The max(1,·) guard keeps a hypothetical cap 0 bust-free.
-    const bustStars = Math.min(3, Math.max(1, cap()));
+    // ---- busted / ticket check ----
+    // Bust (unchanged): chaser within 1.2 m for 2 s at >= bustStars. The
+    // threshold scales with heatCap (LOI #50): free roam / missions 3+ keep
+    // the default cap 3 ⇒ bust at 3 stars; story missions 1–2 clamp heat to
+    // cap 1 ⇒ 1-star bust as before. max(1,·) keeps a cap 0 bust-free.
+    // Below the threshold, ticketMode (computed with the spawn block) runs
+    // the 1–2 sao stand-off ticket instead of nothing-but-pincer.
     if (stars >= bustStars && minDist < 1.2) {
       bustT += dt;
       if (bustT >= 2) doBust(ps);
-    } else bustT = Math.max(0, bustT - dt * 2);
+      ticketT = Math.max(0, ticketT - dt * 2);
+    } else {
+      bustT = Math.max(0, bustT - dt * 2);
+      if (ticketMode) {
+        // 1 sao: 3 s, 2 sao: 2.5 s — cop within 2.5 m, player standing still
+        // or slower than 5 km/h (5/3.6 m/s). On foot included.
+        ticketNeed = stars >= 2 ? 2.5 : 3;
+        if (minDist <= 2.5 && speed < 5 / 3.6) { ticketT += dt; ticketSeen = true; }
+        else {
+          ticketT = Math.max(0, ticketT - dt * 2);   // run away -> the meter drops
+          // fled a stand-off that had started: +half a star, >= 10 s apart —
+          // escaping has a consequence but never a star-spike
+          if (ticketSeen && minDist > 6.5 && fleeCd <= 0 && stars < 3) {
+            fleeCd = 10; ticketSeen = false;
+            heat = clamp(heat + 0.5, 0, cap());
+            ps.heat = heat;
+          }
+        }
+        if (ticketT >= ticketNeed) doTicket(ps);
+      } else { ticketT = Math.max(0, ticketT - dt * 2); ticketSeen = false; }
+    }
 
     // ---- lose condition: >120 m away for 6 s ----
     if (chasers.length === 0 && heat > 0) {
