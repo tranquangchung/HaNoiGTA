@@ -432,7 +432,7 @@ export function create(ctx) {
 
     // consumption: idle trickle while rolling + throttle × speed load; boost burns 60% more
     const th = Math.max(0, vs.throttle || 0);
-    const vmax = 28;
+    const vmax = 22;
     // engine off when standing still without throttle (at the pump, at lights)
     if (f > 0 && !fill && (th > 0 || speed >= 0.5)) {
       const load = 0.04 + 0.96 * th * (0.35 + 0.65 * Math.min(1, speed / vmax));

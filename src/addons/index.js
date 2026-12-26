@@ -3,6 +3,7 @@
 // A failing addon is skipped with a console warning; the game keeps running.
 export const ADDONS = [
   'perf',
+  'talklog',     // "Xem lại thoại": first in line so its Esc wins while open
   'achieve',     // "Thành tựu" achievements, ` toggles the list
   'boats',
   'gfx',

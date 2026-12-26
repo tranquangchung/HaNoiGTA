@@ -59,7 +59,19 @@ export function create(ctx) {
       if (freeLand(x, z) && freeLand(x + dz * 1.2, z - dx * 1.2) && freeLand(x - dz * 1.2, z + dx * 1.2)) { land = { x, z }; break; }
     }
     if (!land) return null;
-    const moor = { x: sx - dx * 7, z: sz - dz * 7 };
+    // The bank-wall AABBs in 20_city.js are axis-aligned approximations of a
+    // skewed wall and can reach past the visible waterline — a mooring inside
+    // one gets the moored boat bulldozed every frame ("ca nô không chạy").
+    // Keep the mooring clear of solid colliders: march further out until free.
+    const rB = (KINDS[kind] && KINDS[kind].r) || 1.4;
+    let moor = { x: sx - dx * 7, z: sz - dz * 7 };
+    for (let t = 7; t < 30; t += 0.5) {
+      const mx = sx - dx * t, mz = sz - dz * t;
+      if (!waterOf(kind)(mx, mz)) break;
+      moor = { x: mx, z: mz };
+      const hits = city.colliders ? city.colliders.query(mx, mz, rB + 0.2) : [];
+      if (!hits.length) break;
+    }
     if (!waterOf(kind)(moor.x, moor.z)) return null;
     return { kind, land, moor, shore: { x: sx, z: sz }, out: { x: dx, z: dz },
       heading: Math.atan2(-dx, -dz) };   // boat faces the open water
@@ -81,7 +93,9 @@ export function create(ctx) {
   const lam = (c, e, ei) => new THREE.MeshLambertMaterial({ color: c, emissive: e || 0, emissiveIntensity: ei || 0 });
   const M = {
     white: lam(0xf4f2ec), beak: lam(0xf08a24), black: lam(0x151515), pink: lam(0xf2a7b8),
-    hull: lam(0xe9edf2), blue: lam(0x1d5fb3), red: lam(0xc62828), seat: lam(0x2a2f38),
+    hull: lam(0xe9edf2), blue: lam(0x1d5fb3), red: lam(0xc62828),
+    // was 0x2a2f38 — read as a pitch-black rectangle from the ride camera
+    seat: lam(0x9a6b3f), motor: lam(0x4a5563),
     glass: new THREE.MeshLambertMaterial({ color: 0x9fd4ff, transparent: true, opacity: 0.45 }),
     wood: lam(0x7a5636), post: lam(0x4e3a26), sign: lam(0xffd54a, 0xffd54a, 0.2), lamp: lam(0xfff1c0, 0xffe0a0, 0.1),
   };
@@ -128,7 +142,9 @@ export function create(ctx) {
     part(body, box, M.white, 1.6, 0.4, 0.6, 0, 0.6, 0.55);             // console
     part(body, box, M.glass, 1.5, 0.45, 0.05, 0, 1.05, 0.75, -0.35, 0, 0); // windshield
     part(body, torus, M.black, 1, 1, 1, 0, 1.0, 0.31, -0.6, 0, 0);      // wheel at the grips
-    part(body, box, M.black, 0.5, 0.7, 0.45, 0, 0.45, -2.6);           // outboard
+    // outboard: was a 0.5×0.7 near-black box right under the ride camera
+    part(body, box, M.motor, 0.42, 0.5, 0.36, 0, 0.4, -2.55);
+    part(body, box, M.white, 0.44, 0.1, 0.38, 0, 0.62, -2.55);          // cowling cap
   }
 
   // ---------------- wake + spray (one InstancedMesh each, pooled) ----------------
@@ -224,16 +240,73 @@ export function create(ctx) {
       vl = clamp(vl, -K.vmax * 0.3, K.vmax);
       if (th <= 0) vl -= vl * 0.35 * dt;                                  // water drag when coasting
       vt *= Math.exp(-1.6 * dt);                                          // boats slide sideways
-      // rudder authority: some at standstill (pedal swan / idle thrust), more with speed
-      const auth = (0.35 + 0.65 * clamp(Math.abs(vl) / (K.vmax * 0.4), 0, 1));
+      // rudder authority: a pedal swan steers even at standstill, more with speed
+      const auth = (0.55 + 0.45 * clamp(Math.abs(vl) / (K.vmax * 0.4), 0, 1));
       st.heading += sr * K.turn * auth * dt * (vl < -0.2 ? -1 : 1);
       const nfx = Math.sin(st.heading), nfz = Math.cos(st.heading);
       let nvx = nfx * vl + nfz * vt, nvz = nfz * vl - nfx * vt;
       let nx = st.x + nvx * dt, nz = st.z + nvz * dt;
-      // shore: hull centre and bow must stay on this boat's water; soft bounce otherwise
-      const bx = nx + nfx * K.hz, bz = nz + nfz * K.hz, sx2 = nx - nfx * K.hz * 0.8, sz2 = nz - nfz * K.hz * 0.8;
-      if (!isWater(nx, nz) || (vl > 0 ? !isWater(bx, bz) : !isWater(sx2, sz2))) {
-        nvx *= -0.25; nvz *= -0.25; nx = st.x; nz = st.z; st.bounces++;
+      // shore: hull centre and the LEADING end must stay on this boat's water.
+      // Old code pinned the boat (nx=st.x, v*=-0.25) every frame: wedged 2 m
+      // from the waterline with zero rudder authority = "không lái được".
+      // Now: kill only the velocity into the obstacle, keep the slide, and
+      // steer the leading end toward open water so W/S always escapes.
+      const b0 = st.bounces;
+      const lead = (th < 0 || vl < -0.2) ? -1 : 1;
+      // Shared open-water scorer: the angle whose probe point (st.x/z + dir*reach)
+      // is on water with the LARGEST gap to the nearest collider (99 = none within
+      // reach). Picking merely "first water" made shore-escape and anti-wedge
+      // steer to different targets and cancel out (boat pinned mid-river-bend).
+      function openWater(ld, reach) {
+        let ba = null, best = -1;
+        for (let i = 1; i <= 12; i++) {
+          for (const sgn of [1, -1]) {
+            const a = st.heading + sgn * i * (Math.PI / 12);
+            const qx = st.x + Math.sin(a) * ld * reach, qz = st.z + Math.cos(a) * ld * reach;
+            if (!isWater(qx, qz)) continue;
+            const hs = city.colliders ? city.colliders.query(qx, qz, reach) : [];
+            let cl = 99;
+            for (const o of hs) {
+              // the physics skip rule already ignores boxes a floating hull
+              // sits inside — score them as absent, else every angle at a
+              // skewed-river-bend AABB ties at cl 0 and the boat oscillates
+              if (st.x > o.minx && st.x < o.maxx && st.z > o.minz && st.z < o.maxz && isWater(st.x, st.z)) continue;
+              const gx = Math.max(o.minx - qx, qx - o.maxx, 0), gz = Math.max(o.minz - qz, qz - o.maxz, 0);
+              const gap = Math.hypot(gx, gz);
+              if (gap < cl) cl = gap;
+            }
+            if (cl > best) { best = cl; ba = a; }   // inside a box → cl 0, never picked
+          }
+        }
+        return ba;
+      }
+      let baShore = null;
+      if (!isWater(nx, nz) || !isWater(nx + nfx * K.hz * lead, nz + nfz * K.hz * lead)) {
+        const ba = openWater(lead, K.hz + K.r);
+        baShore = ba;
+        if (ba !== null) {
+          // steer the leading end toward open water (≤ 2.4 rad/s) and clamp the
+          // velocity component into the bank to a gentle 0.8 m/s OUTWARD push,
+          // keeping the tangential slide — wedged boats escape under W alone.
+          const diff = Math.atan2(Math.sin(ba - st.heading), Math.cos(ba - st.heading));
+          st.heading += clamp(diff, -2.4 * dt, 2.4 * dt);
+          const wx = Math.sin(ba) * lead, wz = Math.cos(ba) * lead;
+          const into = nvx * wx + nvz * wz;
+          const sp = Math.max(into, 0.8);
+          nvx += wx * (sp - into); nvz += wz * (sp - into);
+        } else { nvx *= -0.2; nvz *= -0.2; }   // hemmed in: soft stop
+        if (!isWater(nx, nz)) {
+          // centre on land: slide toward the water we just found instead of
+          // freezing. A 1-frame step of nv*dt (≈0.013 m) never reaches water
+          // when the hull sits 1–2 m up the beach — that froze hulls right at
+          // the waterline (hover-oscillation). Slide at 2.5 m/s whenever open
+          // water lies ahead in ba's direction.
+          const la = K.hz + K.r + 2.0;
+          const ahead = isWater(st.x + Math.sin(ba) * lead * la, st.z + Math.cos(ba) * lead * la);
+          const ex = st.x + Math.sin(ba) * lead * 2.5 * dt, ez = st.z + Math.cos(ba) * lead * 2.5 * dt;
+          if (isWater(ex, ez) || ahead) { nx = ex; nz = ez; } else { nx = st.x; nz = st.z; }
+        }
+        st.bounces++;
       }
       // bridge piers / anything solid at water level
       const hits = city.colliders ? city.colliders.query(nx, nz, K.r) : [];
@@ -242,10 +315,50 @@ export function create(ctx) {
         const cx = clamp(nx, b.minx, b.maxx), cz = clamp(nz, b.minz, b.maxz);
         let dx = nx - cx, dz = nz - cz, d = Math.hypot(dx, dz);
         if (d >= K.r) continue;
-        if (d < 1e-4) { dx = -nfx; dz = -nfz; d = 1; }
-        nx = cx + dx / d * K.r; nz = cz + dz / d * K.r;
-        if (!isWater(nx, nz)) { nx = st.x; nz = st.z; }
+        if (d < 1e-4) {
+          // centre inside the box: pushing out BEHIND the bow slingshots hulls
+          // that surf the waterline (snap back every ~40 frames). Push toward
+          // open water instead — the shore-escape target when we have one.
+          const wd = baShore !== null ? baShore : st.heading;
+          dx = Math.sin(wd); dz = Math.cos(wd); d = 1;
+        }
+        const px2 = cx + dx / d * K.r, pz2 = cz + dz / d * K.r;
+        if (!isWater(px2, pz2)) {
+          // Push-out lands on land. Bank walls are SKEW quads boxed as AABBs,
+          // so their boxes swallow visible water; a floating hull whose centre
+          // is already inside such a box would be frozen forever. Ignore that
+          // box instead — the water check above still keeps the boat afloat.
+          const inside = st.x > b.minx && st.x < b.maxx && st.z > b.minz && st.z < b.maxz;
+          if (inside && isWater(st.x, st.z)) { st.bounces++; continue; }
+          // hull beached inside a swallowed bank AABB while shore-escape pushes
+          // it toward water: the revert + x0.4 kill froze it at the waterline
+          // (hover-oscillation). Let it slide through while moving that way.
+          const toward = baShore !== null && nvx * Math.sin(baShore) + nvz * Math.cos(baShore) > 0.15;
+          if (inside && toward) { st.bounces++; continue; }
+          nx = st.x; nz = st.z;
+        } else { nx = px2; nz = pz2; }
         nvx *= 0.4; nvz *= 0.4; st.bounces++;
+      }
+      // anti-wedge: pressed against a solid with the throttle on (invisible
+      // AABB bank walls, piers, beached hulls) → steer the bow toward the MOST
+      // open water: score every angle by its clearance to the nearest collider.
+      // Picking the nearest clear angle instead made the target flip
+      // frame-to-frame (oscillation) and the boat never escaped. The streak
+      // (≥15 consecutive bounce frames under throttle) also catches hulls that
+      // wedge while jittering at speed, not just dead-stopped ones.
+      st._stk = (th > 0 && st.bounces > b0) ? (st._stk || 0) + 1 : 0;
+      if (st._stk > 15 && st.speed < 2.5) {
+        const ba2 = openWater(1, K.hz + K.r + 2.5);
+        if (ba2 !== null) {
+          const diff = Math.atan2(Math.sin(ba2 - st.heading), Math.cos(ba2 - st.heading));
+          st.heading += clamp(diff, -2.6 * dt, 2.6 * dt);
+          // also nudge velocity outward: a hull surfing the waterline has its
+          // thrust cancelled every frame, so heading alone never translates
+          const wx = Math.sin(ba2), wz = Math.cos(ba2);
+          const into = nvx * wx + nvz * wz;
+          const sp = Math.max(into, 1.1);
+          nvx += wx * (sp - into); nvz += wz * (sp - into);
+        }
       }
       st.x = nx; st.z = nz; st.vx = nvx; st.vz = nvz;
       st.speed = Math.hypot(nvx, nvz);
@@ -283,6 +396,26 @@ export function create(ctx) {
   }
 
   // ---------------- dock models ----------------
+  // readable dock sign: canvas texture with the kind + price (item: signs must
+  // be readable from the road; the old sign was a plain yellow box)
+  function signMat(kind) {
+    const K = KINDS[kind];
+    const cv = document.createElement('canvas');
+    cv.width = 512; cv.height = 256;
+    const c2 = cv.getContext('2d');
+    c2.fillStyle = kind === 'swan' ? '#ffd9e2' : '#cde7ff';
+    c2.fillRect(0, 0, 512, 256);
+    c2.strokeStyle = '#222a3a'; c2.lineWidth = 14; c2.strokeRect(7, 7, 498, 242);
+    c2.fillStyle = '#16233d'; c2.textAlign = 'center';
+    c2.font = '800 72px sans-serif';
+    c2.fillText(kind === 'swan' ? 'THUYỀN VỊT' : 'CA NÔ', 256, 100);
+    c2.font = '800 88px sans-serif';
+    c2.fillText(fmtVND(K.fee), 256, 208);
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return new THREE.MeshLambertMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.35 });
+  }
   function buildDock(d) {
     const g = new THREE.Group();
     const L = Math.hypot(d.moor.x - d.land.x, d.moor.z - d.land.z) - 2.5;
@@ -292,9 +425,15 @@ export function create(ctx) {
     part(pier, box, M.wood, 2.2, 0.18, L, 0, y, L / 2);
     for (let z = 0; z <= L; z += 2.5)
       for (const x of [-1.05, 1.05]) part(pier, cyl, M.post, 0.16, 1.6, 0.16, x, y - 0.7, z);
-    // sign + lamp on the land end
-    part(pier, box, M.post, 0.12, 2.4, 0.12, 1.3, 1.2, 0);
-    part(pier, box, M.sign, 1.4, 0.6, 0.06, 1.3, 2.3, 0);
+    // sign + lamp on the land end; sign faces the road (local -z), text on
+    // both sides so it reads coming from either direction along the pier
+    part(pier, box, M.post, 0.14, 3.1, 0.14, 1.35, 1.55, 0);
+    const sm = signMat(d.kind);
+    const pg = new THREE.PlaneGeometry(2.5, 1.25);
+    const f1 = new THREE.Mesh(pg, sm); f1.position.set(1.35, 2.6, -0.055); f1.rotation.y = Math.PI;
+    const f2 = new THREE.Mesh(pg, sm); f2.position.set(1.35, 2.6, 0.055);
+    part(pier, box, M.post, 2.6, 1.35, 0.08, 1.35, 2.6, 0);
+    pier.add(f1); pier.add(f2);
     part(pier, sph, M.lamp, 0.3, 0.3, 0.3, -1.3, 2.2, 0);
     part(pier, box, M.post, 0.1, 2.1, 0.1, -1.3, 1.05, 0);
     pier.position.set(d.land.x, 0, d.land.z);
@@ -311,10 +450,22 @@ export function create(ctx) {
   // ---------------- riding: wrap player.update (enter/exit + no mid-water exit) ----------------
   const origUpdate = player.update;
   const cut = {};
-  let prevEnter = false, dockT = 0, dockNear = null;
+  let prevEnter = false, dockT = 0, dockNear = null, retCool = 0, brokeT = 0, hintT2 = 0;
   player.update = function (dt, input, c) {
+    if (retCool > 0) retCool -= dt;
+    if (brokeT > 0) brokeT -= dt;
+    if (hintT2 > 0) hintT2 -= dt;
     const enter = !!input.enter, edge = enter && !prevEnter;
     prevEnter = enter;
+    // Just returned a boat: the teleport drops the player next to their
+    // parked scooter on the pier — swallow E for 1.2 s so a held E neither
+    // re-charges the dock nor instantly mounts the scooter (item: E confusion).
+    if (retCool > 0 && enter) {
+      Object.assign(cut, input); cut.enter = 0;
+      const r0 = origUpdate.call(this, dt, cut, c);
+      input.mouseDx = cut.mouseDx; input.mouseDy = cut.mouseDy;
+      return r0;
+    }
     const b = boatOf(ps.vehicle);
     if (b && !ps.dead) {
       // the player's own E handling would drop us into the water: intercept it
@@ -346,7 +497,13 @@ export function create(ctx) {
     const K = KINDS[d.kind];
     if (!b || b.state.occupied || !ps.onFoot) return false;
     if ((ps.money || 0) < K.fee) {
-      toast('Không đủ tiền thuê ' + K.vi + ' (' + fmtVND(K.fee) + ')', 'Not enough money to rent the ' + K.en + ' (' + fmtVND(K.fee) + ')', '#ff5544');
+      // say the shortfall once, then stay quiet for 4 s (no nagging)
+      if (brokeT <= 0) {
+        brokeT = 4;
+        const lack = K.fee - (ps.money || 0);
+        toast('Không đủ tiền thuê ' + K.vi + ' (' + fmtVND(K.fee) + ') — còn thiếu ' + fmtVND(lack),
+          'Not enough for the ' + K.en + ' (' + fmtVND(K.fee) + ') — short by ' + fmtVND(lack), '#ff5544');
+      }
       return false;
     }
     ps.money -= K.fee;
@@ -378,14 +535,16 @@ export function create(ctx) {
     player.teleport(d.land.x, d.land.z, Math.atan2(d.out.x, d.out.z));
     b.moor();
     dockT = 0; dockNear = d;      // standing on the dock again: don't re-board until the player steps off
-    toast('Đã trả ' + KINDS[d.kind].vi, 'Returned the ' + KINDS[d.kind].en, '#8f8');
+    retCool = 1.2;                // held E must not mount the parked scooter (or re-charge) yet
+    toast('Đã trả ' + KINDS[d.kind].vi + ' — đứng xa bến rồi mới nhấn E thuê lại',
+      'Returned the ' + KINDS[d.kind].en + ' — step off the dock before pressing E to rent again', '#8f8');
     stats.exits++;
     return true;
   }
 
   // ---------------- per step ----------------
   const stats = { rides: 0, exits: 0, refused: 0, beached: 0 };
-  let hintT = 0;
+  let hintT = 0, prevPX = ps.x, prevPZ = ps.z;
   function update(h) {
     if (!ctx.state.started) return;
     let riding = boatOf(ps.vehicle);
@@ -406,11 +565,30 @@ export function create(ctx) {
       if (b.state.occupied) b.moor();              // dropped by something else (death etc.)
       else b.idle(h);
     }
-    // auto-board after standing on a dock end for 2 s
+    // arriving by vehicle (scooter/car, not a boat) near a dock: remind the
+    // player the dock is here — before, boats gave no hint from the saddle
+    if (ps.vehicle && !boatOf(ps.vehicle) && !ps.dead && hintT2 <= 0) {
+      for (const d of docks) {
+        if (Math.hypot(ps.x - d.land.x, ps.z - d.land.z) < 12) {
+          hintT2 = 10;
+          const K = KINDS[d.kind];
+          toast('Bến ' + K.vi + ' bên này (' + fmtVND(K.fee) + ') — xuống xe rồi nhấn E để thuê',
+            K.en + ' dock nearby (' + fmtVND(K.fee) + ') — stop and press E to rent', '#ffd54a');
+          break;
+        }
+      }
+    }
+    // auto-board after standing on a dock end for 2 s — but only when the
+    // player is actually standing still (< 0.6 m/s), so passers-by and
+    // scooter riders rolling past the dock are never auto-charged.
+    const movedNow = Math.hypot(ps.x - prevPX, ps.z - prevPZ);
+    prevPX = ps.x; prevPZ = ps.z;
+    const standing = movedNow < 0.6 * Math.max(h, 1e-4);
     if (!riding && ps.onFoot && !ps.dead) {
       const d = nearDock();
       if (d && d === dockNear) { /* stepped off the boat here: wait until they leave */ }
       else if (d) {
+        if (!standing) { dockT = 0; hintT -= 2; return; }
         dockT += h;
         hintT -= h;
         if (hintT <= 0 && dockT < 0.1) {
@@ -431,9 +609,31 @@ export function create(ctx) {
       return eng.call(this, type === 'canoe' ? 'car' : type, type === 'canoe' ? speed * 1.3 : speed, thr);
     };
   }
+  // on-boat key hint line (DOM, bottom of screen) — only while riding a boat
+  const bcss = document.createElement('style');
+  bcss.textContent = '#bt-hint{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:54;max-width:min(480px,40vw);text-align:center;' +
+    'display:none;font:600 13px/1.4 system-ui,sans-serif;color:#dff1ff;background:rgba(10,30,52,.82);' +
+    'border:1px solid #4a90d9;border-radius:12px;padding:7px 16px;pointer-events:none;text-shadow:0 1px 2px #000}';
+  document.head.appendChild(bcss);
+  const elBt = document.createElement('div');
+  elBt.id = 'bt-hint';
+  document.body.appendChild(elBt);
+  let hintShown = false;
+  function syncHint() {
+    const on = !!(ps.vehicle && boatOf(ps.vehicle) && !ps.dead && ctx.state.started);
+    if (on !== hintShown) { hintShown = on; elBt.style.display = on ? 'block' : 'none'; }
+    if (on && elBt.dataset.k !== ps.vehicle.type) {
+      elBt.dataset.k = ps.vehicle.type;
+      const en = ps.vehicle.type === 'swan';
+      elBt.textContent = en
+        ? 'Thuyền vịt — W/S tiến · lùi, A/D quay, chuột nhìn quanh · E ở bến để trả (20.000₫)'
+        : 'Ca nô — W/S tiến · lùi, A/D quay, chuột nhìn quanh · E ở bến để trả (100.000₫)';
+    }
+  }
   let night = 0;
   function frame(dt) {
     drawFx(Math.min(dt, 0.1));
+    syncHint();
     const n = ctx.night || 0;
     if (Math.abs(n - night) > 0.02) { night = n; M.lamp.emissiveIntensity = 0.1 + 1.8 * n; M.sign.emissiveIntensity = 0.2 + 0.8 * n; }
   }

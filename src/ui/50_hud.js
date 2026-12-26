@@ -866,7 +866,7 @@ export function createHUD(ctx) {
     g.font = '700 14px system-ui';
     g.fillText('km/h', c, c + S * 0.20);
     const onFoot = ps && ps.onFoot;
-    const gear = onFoot ? 'N' : kmh < 2 ? 'N' : kmh < 25 ? '1' : kmh < 50 ? '2' : kmh < 75 ? '3' : '4';
+    const gear = onFoot ? 'N' : kmh < 2 ? 'N' : kmh < 20 ? '1' : kmh < 40 ? '2' : kmh < 60 ? '3' : '4';
     g.fillStyle = hex(KIT.uiGold);
     g.font = '800 22px system-ui';
     g.fillText(gear, c, c - S * 0.13);
@@ -1120,7 +1120,7 @@ export function createHUD(ctx) {
       lgDot(g, 13, 8, 5.5, '#ff4433', '#000');
       g.fillStyle = '#000'; g.font = '800 8px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText('!', 13, 8.5); } },
-    { vi: 'Camera phạt nguội (quá 100 km/h)', en: 'Speed camera (over 100 km/h)', d: (g) => {
+    { vi: 'Camera phạt nguội (quá 70 km/h)', en: 'Speed camera (over 70 km/h)', d: (g) => {
       lgDot(g, 13, 8, 6.8, '#e02020', '#fff');
       g.fillStyle = '#fff'; g.fillRect(8.8, 5.8, 8.4, 5.4); g.fillRect(11, 4.3, 3.4, 1.8);
       g.fillStyle = '#e02020'; g.beginPath(); g.arc(13, 8.5, 1.8, 0, Math.PI * 2); g.fill(); } },
@@ -1535,11 +1535,19 @@ export function createHUD(ctx) {
       const viEl = t.firstChild;
       if (viEl) viEl.style.color = hex(color);
     }
-    const life = corner ? 2400 : 3200; // corner hints fade faster
+    // long lines stay long enough to be read: ~60 ms a letter, 3.2 s at least, 9 s at most
+    const life = corner ? 2400 : Math.min(9000, Math.max(3200, 1400 + vi.length * 60));
+    t.dataset.until = String(performance.now() + life * 0.75);
+    if (!corner && vi.length >= 40 && storyActive() && ctx.talkLog) ctx.talkLog.add('', vi);
     const id1 = setTimeout(() => t.classList.add('bye'), life);
     const id2 = setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, life + 700);
     toastTimer.push(id1, id2);
-    const cap = corner ? 2 : (storyActive() ? 1 : 4);
+    // in a mission one message at a time, but a long line nobody had time to read yet keeps its place above the new one
+    let cap = corner ? 2 : (storyActive() ? 1 : 4);
+    if (cap === 1 && box.children.length === 2) {
+      const old = box.children[0];
+      if ((old.dataset.vi || '').length >= 40 && +old.dataset.until > performance.now()) cap = 2;
+    }
     while (box.children.length > cap) box.removeChild(box.firstChild);
   }
 

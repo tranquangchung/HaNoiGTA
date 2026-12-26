@@ -3,7 +3,7 @@
 //      Ride or walk within 2 m to collect; money reward, milestones at 10/20/30.
 //   2. "Camera phạt nguội": 6 roadside speed cameras on the longest roads. Passing
 //      one in a vehicle snaps your speed (personal best per camera); above
-//      100 km/h a small fine + a little police heat.
+//      70 km/h a small fine + a little police heat.
 //   3. "Đường đua thời gian": time trials between landmarks. Drive through the
 //      golden start gate, then through each cyan gate; best time is saved.
 //      (Stunt ramps were not possible: vehicles are glued to city.groundY.)
@@ -12,7 +12,7 @@ const SAVE_KEY = 'hanoi36_collect';
 const PICK_R = 2.0;           // stamp pickup radius (m)
 const CAM_R = 8.0;            // speed-camera trigger radius (m)
 const CAM_MIN = 20 / 3.6;     // below this speed a camera does not bother (m/s)
-const FINE_KMH = 100;
+const FINE_KMH = 70;
 const FINE = 30000;
 const STAMP_REWARD = 20000;
 const MILESTONES = { 10: 100000, 20: 200000, 30: 500000 };
@@ -532,7 +532,7 @@ export function create(ctx) {
     helpTitle: ['Sưu tầm', 'Collectibles'],
     help: [
       { key: '—', vi: 'Tem Hà Nội xưa: chạm vào 30 con tem ẩn khắp phố để nhận tiền', en: 'Old Hanoi stamps: touch 30 hidden stamps around town for cash' },
-      { key: '—', vi: 'Camera phạt nguội: chạy qua để ghi tốc độ (quá 100 km/h bị phạt)', en: 'Speed cameras: pass to log your speed (over 100 km/h means a fine)' },
+      { key: '—', vi: 'Camera phạt nguội: chạy qua để ghi tốc độ (quá 70 km/h bị phạt)', en: 'Speed cameras: pass to log your speed (over 70 km/h means a fine)' },
       { key: '—', vi: 'Đường đua thời gian: chạy qua cổng vàng để bắt đầu, qua các cổng xanh', en: 'Time trials: drive through the gold gate to start, then the cyan gates' },
     ],
     update, frame,

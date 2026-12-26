@@ -1223,7 +1223,8 @@ export function create(ctx) {
       lines: lines || [], i: 0, chars: 0, full: '',
       choices: opts.choices || null, onPick: opts.onPick || null,
       after: opts.after || null, cancel: opts.cancel || null, closable: !!opts.closable,
-      wasPaused: !!(ctx.state && ctx.state.paused),
+      title: opts.title || '',
+      wasPaused: !!(ctx.state && ctx.state.paused), t0: performance.now(),
     };
     if (ctx.state) ctx.state.paused = true;
     phase = 'talk';
@@ -1239,7 +1240,16 @@ export function create(ctx) {
     el.dSp.textContent = L.sp || '';
     el.dSp.style.display = L.sp ? 'block' : 'none';
     el.dTx.textContent = '';
-    el.dHint.textContent = (dlg.i < dlg.lines.length - 1 || !dlg.choices) ? 'Enter ▸' : '';
+    dlgHint();
+    if (ctx.talkLog) ctx.talkLog.add(L.sp, dlg.full, dlg.title);
+  }
+  function dlgHint() {
+    el.dHint.textContent = (dlg.i > 0 ? '← câu trước   ' : '') + ((dlg.i < dlg.lines.length - 1 || !dlg.choices) ? 'Enter ▸' : '');
+  }
+  // ← : back to the previous line, shown whole at once
+  function dlgBack() {
+    if (!dlg || dlg.i <= 0 || el.dCh.style.display === 'flex') return;
+    dlg.i--; showDlgLine(); dlg.chars = dlg.full.length; el.dTx.textContent = dlg.full;
   }
   function dlgAdvance() {
     if (!dlg) return;
@@ -1262,6 +1272,7 @@ export function create(ctx) {
     const c = dlg.choices[i];
     const pick = dlg.onPick;
     dlgClose(true);
+    if (ctx.talkLog) ctx.talkLog.add('Minh (chọn)', c.vi);
     if (pick) pick(c, i);
   }
   function dlgClose(silent, esc) {
@@ -1366,7 +1377,7 @@ export function create(ctx) {
     if (!giverDef) return;
     const def = giverDef;
     removeGiver();
-    openTalk(def.intro, { after: () => startMission(def), cancel: () => {} });   // Esc = not now: the giver stays
+    openTalk(def.intro, { title: api.titleOf(def.id), after: () => startMission(def), cancel: () => {} });   // Esc = not now: the giver stays
   }
 
   // ---------------- tìm người phát việc (bug 2026-12-11: "không tìm thấy Cô Tư") ----
@@ -2636,7 +2647,10 @@ export function create(ctx) {
       return false;
     }
     if (phase === 'talk' && dlg) {
+      // riding with Space (brake) held or tapped must not skip the first line of a talk that just popped up
+      if (c === 'Space' && performance.now() - dlg.t0 < 900) return true;
       if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { dlgAdvance(); return true; }
+      if (c === 'ArrowLeft') { dlgBack(); return true; }
       // fix(v1-mis): hop thoại CO lua chon bat buoc phai tra loi. Escape truoc day goi
       // dlgClose(false) ngay lap tuc, khong doc dlg.closable (truong do ghi tai :389
       // nhung khong no doc bao gio). taxiAskLeg() (:691-713) khong truyen after, chi
@@ -2843,7 +2857,7 @@ export function create(ctx) {
   // fuelsos, pursuit, feed) can stay quiet while a story mission runs.
   // busy(): cho events.js biết đang giữa nhiệm vụ truyện — sự kiện đường phố
   // (xe chết máy chắn lộ trình...) tự hủy, không làm kẹt người lái.
-  const api = { key, start, update, frame, debug, nearGiver: () => nearGiverNow, isActive: () => !!cur, busy: () => phase === 'active' || phase === 'talk',
+  const api = { key, start, update, frame, debug, titleOf: (id) => { for (const c of CHAPTERS) for (const m of (c && c.missions) || []) if (m.id === id) return typeof m.title === 'string' ? m.title : (m.title && m.title.vi) || ''; return ''; }, nearGiver: () => nearGiverNow, isActive: () => !!cur, busy: () => phase === 'active' || phase === 'talk',
     giveUp() { if (phase === 'active') failMission(); } };
   ctx.story = api;
   // Q1C mục 5: hook native cho QA đọc trạng thái chuyện — bản đóng gói không

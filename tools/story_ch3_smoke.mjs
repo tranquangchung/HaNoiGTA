@@ -251,6 +251,15 @@ function countToasts(K, needle) {
 }
 
 // chạy xe về waypoint hiện tại với tốc độ không đổi
+// m15: chạy theo mốc, tới xe kem thì dừng hẳn (stop=false: cứ chạy ngang qua)
+function followDate(spd, stop = true) {
+  const go = followWps((s) => (s.i < s.wps.length ? s.wps[s.i] : null), spd);
+  return (st, K, bot, t, h) => {
+    const w = st.wps[st.i];
+    if (stop && w && st.kemAt.indexOf(st.i) >= 0 && Math.hypot(w.x - bot.x, w.z - bot.z) < 4) { bot.spd = 0; return; }
+    go(st, K, bot, t, h);
+  };
+}
 function followWps(getTarget, spd) {
   return (st, K, bot, t, h) => {
     const w = getTarget(st);
@@ -946,14 +955,16 @@ section('T15 — m15 vòng hồ Gươm, trả lời hay: thắng, tình cảm ca
 {
   const env = makeEnv();
   env.pickIdx = 0; // luôn chọn đáp án +12
-  const drive = followWps((s) => (s.i < s.wps.length ? s.wps[s.i] : null), 12);
+  const drive = followDate(12);
   const r = runMission(env, 'ch3_date', 'vongho', drive, 200);
   ok(r.K.won, 'thắng (won)');
   ok(r.K.failCount === 0 && r.K.succeedCount === 1, 'succeed đúng 1 lần');
   ok(r.st.wps.length === 16, '16 mốc không trùng sau dedupe — nhận ' + r.st.wps.length);
   ok(r.st.kem === 2, 'mua đủ 2 cây kem — nhận ' + r.st.kem);
-  ok(countToasts(r.K, 'Hai cây kem') === 2, '2 toast kem');
-  ok(countToasts(r.K, 'Cô ấy: "Đi một vòng hồ') === 1,
+  ok(countToasts(r.K, 'Kem cốm đấy anh') === 1 && countToasts(r.K, 'kem sữa dừa') === 1, 'mỗi cây kem một câu khác nhau');
+  const qs = r.K.talkCalls.map((tc) => tc.lines[0].vi);
+  ok(new Set(qs).size === qs.length, 'không câu hỏi nào lặp — nhận ' + qs.length);
+  ok(countToasts(r.K, 'Cô ấy: "Em đứng đây này') === 1,
     'T15: save.ch3.love trống (chưa qua 14) -> lời dẫn dùng fallback "Cô ấy" (SUA mục 6)');
   ok(r.K.props.length === 2, '2 xe kem — nhận ' + r.K.props.length);
   ok(!r.K.save.ch3.breakup, 'không chia tay');
@@ -970,32 +981,34 @@ section('T15 — m15 vòng hồ Gươm, trả lời hay: thắng, tình cảm ca
   checkHud(r, 'T15');
 }
 
-section('T16 — m15 trả lời tệ: tình cảm về 0 -> nhánh chia tay (vẫn succeed)');
+section('T16 — m15 trả lời tệ: tình cảm về 0 -> cô ấy xuống xe: thua, không tiền');
 {
   const env = makeEnv();
   env.pickIdx = 2; // luôn chọn đáp án -15
   // chạy 7.5 m/s: tới mốc kem đầu (wps[5], ~74s) trước khi câu trả lời tệ thứ 3
   // (t=90s) kéo tình cảm về 0 — kem#2 (wps[11], ~107s) thì không kịp => đúng 1 kem
-  const drive = followWps((s) => (s.i < s.wps.length ? s.wps[s.i] : null), 7.5);
+  const drive = followDate(7.5);
   const r = runMission(env, 'ch3_date', 'vongho', drive, 200);
-  ok(r.K.won, 'chia tay vẫn là K.succeed (nhiệm vụ kết thúc bình thường)');
-  ok(r.K.failCount === 0, 'không fail');
-  ok(r.K.succeedCount === 1, 'succeed đúng 1 lần');
-  ok(r.K.save.ch3.breakup === true, 'save.ch3.breakup === true');
-  ok(r.K.save.ch3.affection === 0, 'save.ch3.affection === 0');
-  ok(r.st.kem === 1, 'chỉ mua được 1 kem trước khi chia tay — nhận ' + r.st.kem);
-  ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('xuống đây thôi') >= 0,
-    'lời dẫn là màn chia tay');
-  ok(r.K.persistCount === 1, 'persist đúng 1 lần');
-  ok(r.t > 85 && r.t < 95, 'chia tay ở chặng ~90s — nhận ' + r.t.toFixed(1) + 's');
+  ok(r.K.failed && r.K.failCount === 1 && r.K.succeedCount === 0, 'bị bỏ giữa đường = thua, không báo thành công');
+  ok(!(r.K.save.ch3 && r.K.save.ch3.breakup), 'thua thì chơi lại, không ghi chia tay thật');
+  ok(r.K.money <= 0, 'không nhận tiền — ' + r.K.money);
   checkHud(r, 'T16');
+}
+
+section('T16b — m15 chạy ngang xe kem không dừng: KHÔNG có kem, KHÔNG thắng');
+{
+  const env = makeEnv();
+  env.pickIdx = 0;
+  const r = runMission(env, 'ch3_date', 'vongho', followDate(12, false), 200);
+  ok(!r.K.won && r.st.kem === 0, 'không dừng thì không thắng — kem ' + r.st.kem);
+  ok(r.st.i === r.st.kemAt[0], 'đứng chờ ở mốc xe kem đầu — i ' + r.st.i);
 }
 
 section('T17 — m15 không có người chơi (headless): after() mặc định, vẫn thắng');
 {
   const env = makeEnv();
   env.playerPresent = false; // talk -> after() -> pick(null) -> đáp án giữa +7
-  const drive = followWps((s) => (s.i < s.wps.length ? s.wps[s.i] : null), 12);
+  const drive = followDate(12);
   const r = runMission(env, 'ch3_date', 'vongho', drive, 200);
   ok(r.K.won, 'thắng (won)');
   ok(!r.K.save.ch3.breakup, 'không chia tay');
@@ -1073,19 +1086,19 @@ section('T15c — m15: kem trừ tiền, gọi tên "Vy" đã chọn ở 14; kh�
   env.pickIdx = 0;
   env.save = { ch3: { love: { who: 1, name: 'Vy' } } };   // đã chọn Vy ở nhiệm vụ 14
   env.ctx.player = { state: { money: 15000 } };           // đủ 1 kem (10k) nhưng không đủ 2
-  const drive = followWps((s) => (s.i < s.wps.length ? s.wps[s.i] : null), 12);
+  const drive = followDate(12);
   const r = runMission(env, 'ch3_date', 'vongho', drive, 200);
   ok(r.K.won && r.K.succeedCount === 1 && r.K.failCount === 0, 'T15c: vẫn thắng bình thường');
   ok(env.ctx.player.state.money === 5000, 'T15c: ví 15000 - 10000 (mua kem 1 lần) = 5000 — nhận ' + env.ctx.player.state.money);
   ok(env.ctx.player.state.money >= 0, 'T15c: ví không bao giờ âm');
   ok(r.K.money === -10000, 'T15c: đúng 1 lần addMoney -10000 — nhận ' + r.K.money);
-  ok(r.st.kem === 1, 'T15c: chỉ mua được 1 kem (lần 2: 5000 < 10000 -> bỏ qua) — nhận ' + r.st.kem);
-  ok(countToasts(r.K, 'Hai cây kem — Vy cười') === 1, 'T15c: toast kem gọi tên Vy');
+  ok(r.st.kem === 2 && countToasts(r.K, 'Vy rút ví: "Để em trả') === 1, 'T15c: cây thứ hai Vy trả — nhận ' + r.st.kem);
+  ok(countToasts(r.K, 'Vy: "Kem cốm') === 1, 'T15c: toast kem gọi tên Vy');
   ok(countToasts(r.K, 'không đủ tiền mua kem') === 1, 'T15c: có toast báo không đủ tiền khi tới xe kem thứ 2');
   const kemToast = r.K.toasts.find((tt) => tt.vi.indexOf('không đủ tiền mua kem') >= 0);
   ok(!!kemToast && /kem\. \p{Lu}/u.test(kemToast.vi),
     'T15c: sau "không đủ tiền mua kem." là chữ viết hoa (SUA V2 mục 3) — "' + (kemToast && kemToast.vi) + '"');
-  ok(countToasts(r.K, 'Vy: "Đi một vòng hồ') === 1, 'T15c: toast mở đầu gọi tên Vy thay "Cô ấy"');
+  ok(countToasts(r.K, 'Vy: "Em đứng đây này') === 1, 'T15c: toast mở đầu gọi tên Vy thay "Cô ấy"');
   ok(r.K.talkCalls.length > 0 && r.K.talkCalls.every((tc) => tc.lines[0].sp === 'Vy'),
     'T15c: mọi lần nói chuyện đều sp = "Vy" — nhận ' + r.K.talkCalls.length + ' lần');
   ok(countToasts(r.K, 'Vy: "') >= 2, 'T15c: toast chủ đề nói chuyện cũng gọi tên — nhận ' + countToasts(r.K, 'Vy: "'));
@@ -1093,24 +1106,22 @@ section('T15c — m15: kem trừ tiền, gọi tên "Vy" đã chọn ở 14; kh�
   // nên văn bản là "bước xuống xe" thay "ngồi sau xe" (gọi tên vẫn như cũ).
   ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('Vy bước xuống xe') >= 0,
     'T15c: lời dẫn thắng gọi tên Vy');
-  ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('lỡ mất kem') >= 0,
-    'T15c: lời dẫn thắng không còn nói "đủ hai cây kem" khi chỉ mua được 1');
   ok(!r.K.save.ch3.breakup && typeof r.K.save.ch3.affection === 'number', 'T15c: không chia tay, affection được lưu');
   checkHud(r, 'T15c');
 }
 
 // SUA V2 mục 3: ví dụ gốc — chưa chọn người thương ở 14 và không đủ tiền:
-// "không đủ tiền mua kem. cô ấy cười" phải thành "không đủ tiền mua kem. Cô ấy cười".
-section('T15d — m15 không đủ tiền + chưa chọn 14: "không đủ tiền mua kem. Cô ấy cười"');
+// "không đủ tiền mua kem. cô ấy cười" phải thành "không đủ tiền mua kem. Cô ấy rút ví".
+section('T15d — m15 không đủ tiền + chưa chọn 14: "không đủ tiền mua kem. Cô ấy rút ví"');
 {
   const env = makeEnv();
   env.pickIdx = 0;
   env.ctx.player = { state: { money: 5000 } };   // không đủ mua kem nào (10k)
-  const drive = followWps((s) => (s.i < s.wps.length ? s.wps[s.i] : null), 12);
+  const drive = followDate(12);
   const r = runMission(env, 'ch3_date', 'vongho', drive, 200);
   ok(r.K.won && r.K.succeedCount === 1 && r.K.failCount === 0, 'T15d: vẫn thắng bình thường');
   const kemToast = r.K.toasts.find((tt) => tt.vi.indexOf('không đủ tiền mua kem') >= 0);
-  ok(!!kemToast && kemToast.vi.indexOf('không đủ tiền mua kem. Cô ấy cười') >= 0,
+  ok(!!kemToast && kemToast.vi.indexOf('không đủ tiền mua kem. Cô ấy rút ví') >= 0,
     'T15d: đầu câu sau dấu chấm viết hoa — "' + (kemToast && kemToast.vi) + '"');
   ok(r.K.money === 0 && env.ctx.player.state.money === 5000,
     'T15d: không mua kem nào, ví đứng yên — nhận ' + r.K.money + ' / ' + env.ctx.player.state.money);

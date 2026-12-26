@@ -423,11 +423,15 @@ export function create(ctx) {
     '#mt-ride{top:14px;padding:7px 16px;pointer-events:none}' +
     '#mt-menu{bottom:96px;padding:12px 14px;min-width:280px}' +
     '#mt-menu .t{font-size:15px;font-weight:800;margin-bottom:6px}#mt-menu .o{padding:5px 8px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:16px}' +
-    '#mt-menu .o:hover{background:rgba(41,209,127,.25)}#mt-menu .o.x{opacity:.4;cursor:default}#mt-menu .h{font-size:11px;opacity:.7;margin-top:6px}';
+    '#mt-menu .o:hover{background:rgba(41,209,127,.25)}#mt-menu .o.x{opacity:.4;cursor:default}#mt-menu .h{font-size:11px;opacity:.7;margin-top:6px}' +
+    // METRO text badge (the 🚇 emoji rendered as a square box on some systems)
+    '#mt-menu .bdg{display:inline-block;background:#29d17f;color:#05301c;font-weight:800;font-size:11px;' +
+    'letter-spacing:1px;border-radius:6px;padding:2px 7px;margin-right:8px}';
   document.head.appendChild(css);
   const mk = (id) => { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); return d; };
   const elPrompt = mk('mt-prompt'), elMenu = mk('mt-menu'), elRide = mk('mt-ride');
   let near = -1, menuAt = -1, ride = null, promptShown = false;
+  let brokeT = 0, vehHintT = 0;   // toasts: shortfall (no nagging) + arrival-by-vehicle hint
   elMenu.addEventListener('click', (e) => {
     const o = e.target.closest('[data-to]');
     if (o) board(+o.dataset.to);
@@ -435,7 +439,7 @@ export function create(ctx) {
   function openMenu(i) {
     menuAt = i;
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    elMenu.innerHTML = `<div class="t">🚇 Ga ${stations[i].vi} — chọn ga đến</div>` +
+    elMenu.innerHTML = `<div class="t"><span class="bdg">METRO</span> Ga ${stations[i].vi} — chọn ga đến</div>` +
       stations.map((s, k) => `<div class="o${k === i ? ' x' : ''}" ${k === i ? '' : `data-to="${k}"`}><span>${k + 1}. ${s.vi}</span><span>${k === i ? 'đang ở đây' : fmtVND(FARE)}</span></div>`).join('') +
       '<div class="h">Phím 1–5 chọn ga · O / Esc đóng · Fare 8.000₫, any station</div>';
     elMenu.style.display = 'block';
@@ -455,7 +459,16 @@ export function create(ctx) {
     const from = menuAt;
     if (to === from || !stations[to]) return 'same';
     if (heat() > 0) { closeMenu(); toast('Công an đang tìm bạn — không thể lên tàu', 'Police are looking for you — you cannot board', '#ff5544'); return 'heat'; }
-    if ((p.money || 0) < FARE) { toast('Không đủ tiền mua vé (' + fmtVND(FARE) + ')', 'Not enough money for a ticket', '#ff5544'); return 'money'; }
+    if ((p.money || 0) < FARE) {
+      // say the shortfall once, then stay quiet for 4 s (no nagging)
+      if (brokeT <= 0) {
+        brokeT = 4;
+        const lack = FARE - (p.money || 0);
+        toast('Không đủ tiền mua vé (' + fmtVND(FARE) + ') — còn thiếu ' + fmtVND(lack),
+          'Not enough for a ticket (' + fmtVND(FARE) + ') — short by ' + fmtVND(lack), '#ff5544');
+      }
+      return 'money';
+    }
     p.money -= FARE;
     closeMenu();
     ride = { from, to, phase: 'board', t: 0, cam: 0 };
@@ -478,7 +491,7 @@ export function create(ctx) {
       }
     }
     persist();
-    elRide.textContent = `🚇 ${stations[from].vi} → ${stations[to].vi} · O / Esc: bỏ qua (skip)`;
+    elRide.textContent = `METRO · ${stations[from].vi} → ${stations[to].vi} · O / Esc: bỏ qua (skip)`;
     elRide.style.display = 'block';
     toast('Đã mua vé ' + fmtVND(FARE) + ' — tàu đang vào ga', 'Ticket bought — the train is arriving', '#29d17f');
     return 'ok';
@@ -625,6 +638,20 @@ export function create(ctx) {
       }
     }
     if (menuAt >= 0 && near !== menuAt) closeMenu();
+    if (brokeT > 0) brokeT -= h;
+    if (vehHintT > 0) vehHintT -= h;
+    // arriving by vehicle (scooter/car) near an entrance: hint once per 12 s —
+    // the O prompt only appears on foot, so riders got no reminder before
+    if (p && !p.onFoot && p.vehicle && !p.dead && !ride && gs.started && vehHintT <= 0) {
+      for (const st of stations) {
+        if (Math.hypot(p.x - st.ex, p.z - st.ez) < 14) {
+          vehHintT = 12;
+          toast('Ga ' + st.vi + ' bên này — vé ' + fmtVND(FARE) + ', xuống xe rồi nhấn O',
+            st.en + ' station nearby — ticket ' + fmtVND(FARE) + ', stop and press O', '#29d17f');
+          break;
+        }
+      }
+    }
   }
   let pulse = 0;
   function frame(dt) {
@@ -638,7 +665,7 @@ export function create(ctx) {
       elPrompt.style.display = show ? 'block' : 'none';
       if (show) {
         elPrompt.dataset.st = String(near);
-        elPrompt.textContent = `🚇 Ga ${stations[near].vi} — nhấn O để lên tàu (${fmtVND(FARE)}) · Press O to ride the metro`;
+        elPrompt.textContent = `METRO · Ga ${stations[near].vi} — nhấn O để lên tàu (${fmtVND(FARE)}) · Press O to ride`;
       }
     }
   }

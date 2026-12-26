@@ -51,16 +51,18 @@ export const TUN = {
   dayLen: 480,                        // seconds per full day/night cycle
   walk: 2.4, run: 5.0, jump: 5.4,
   veh: {                              // top speed m/s, accel, turn rate
-    // 2026-12-09 user request: motorized vehicles up to ~100 km/h (28 m/s).
+    // 2026-12-26 user request: 80 km/h at most (vehMax, with Shift); 70 km/h without.
     // accel raised so drag (0.18/s) doesn't cap them below v. Traffic AI scales
     // off these (25_traffic.js 0.45-0.9x); cyclo/bus stay slow by design.
-    scooter: { v: 28, a: 8, tr: 2.4 },
-    motor:   { v: 28, a: 9, tr: 2.1 },
-    car:     { v: 28, a: 7, tr: 1.5 },
+    scooter: { v: 19.5, a: 8, tr: 2.4 },
+    motor:   { v: 19.5, a: 9, tr: 2.1 },
+    car:     { v: 19.5, a: 7, tr: 1.5 },
     cyclo:   { v: 6.5, a: 3, tr: 2.0 },
     bus:     { v: 11, a: 3, tr: 1.1 },
   },
-  heatSpeed: 24,                      // on-foot fallback only; vehicles raise heat above 85% of their own vmax (34_police.js)
+  vehMax: 80.4 / 3.6,                 // hard cap for every vehicle, nitro and garage parts included
+  heatSpeed: 20,                      // on-foot fallback only; riding raises heat above speedLaw
+  speedLaw: 72 / 3.6,                 // police notice a rider above this
   rainChance: 0.25,                   // showers per day cycle
 };
 
