@@ -954,7 +954,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch6m27', num: 27, title: 'Tự ship đơn', type: 'ch6_ship', reward: 55000,
+      id: 'ch6m27', num: 27, title: 'Tự ship đơn', type: 'ch6_ship', reward: 55000, needBike: true,
       giver: {
         name: 'Lan (shop áo Hàng Đào)', short: 'Lan',
         where: { vi: 'Shop áo của Lan — phố Hàng Đào', en: "Lan's shirt shop — Hang Dao street" },
@@ -1065,6 +1065,9 @@ export const CHAPTER = {
     },
     {
       id: 'ch6m30', num: 30, title: 'Gánh team', type: 'ch6_team', reward: 70000,
+      // code46 VIEC#6: 10.000₫ tiền giờ quán net — ví phải có trước, trừ trước khi vào chơi
+      need: 10000, fee: 10000,
+      needLine: { sp: 'Chủ quán net', vi: 'Quán net không cho ghi nợ. Kiếm chục nghìn rồi quay lại.' },
       giver: {
         name: 'Faker Việt Nam (em trai Lan)', short: 'Đế vương',
         where: { vi: 'Quán net Hàng Bồ', en: 'Net café, Hang Bo street' },

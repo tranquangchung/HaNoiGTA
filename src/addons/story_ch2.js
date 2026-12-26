@@ -44,7 +44,7 @@ export const CHAPTER = {
   missions: [
     // ---- 6. Hai bát phở ----
     {
-      id: 'ch2m6', num: 6, title: 'Hai bát phở', type: 'ch2_phobo', hoso: false,
+      id: 'ch2m6', num: 6, title: 'Hai bát phở', type: 'ch2_phobo', hoso: false, needBike: true,
       giver: {
         name: 'Cô Hạnh (quán phở Hàng Bồ)',
         short: 'Cô Hạnh',
@@ -327,7 +327,7 @@ export const CHAPTER = {
     },
     // ---- 10. Họp lớp ----
     {
-      id: 'ch2m10', num: 10, title: 'Họp lớp', type: 'ch2_hoplop', hoso: false,
+      id: 'ch2m10', num: 10, title: 'Họp lớp', type: 'ch2_hoplop', hoso: false, needBike: true,
       giver: {
         name: 'Lớp trưởng 12A',
         short: 'Lớp trưởng',

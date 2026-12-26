@@ -101,7 +101,7 @@ const CH1 = {
 
     // ---- 2. Khách Tây bản đồ giấy (taxi_map) ----
     {
-      id: 'ch1m2', num: 2, title: 'Khách Tây bản đồ giấy', type: 'taxi_map', hoso: false,
+      id: 'ch1m2', num: 2, title: 'Khách Tây bản đồ giấy', type: 'taxi_map', hoso: false, needBike: true,
       giver: {
         name: 'John (khách Tây)',
         where: { vi: 'Đầu phố Đinh Tiên Hoàng, bờ đông hồ Gươm', en: 'Dinh Tien Hoang st., east shore of Hoan Kiem lake' },
@@ -154,7 +154,7 @@ const CH1 = {
 
     // ---- 3. Kẽ hở ba mươi phân (park_gap) ----
     {
-      id: 'ch1m3', num: 3, title: 'Kẽ hở ba mươi phân', type: 'park_gap', hoso: false,
+      id: 'ch1m3', num: 3, title: 'Kẽ hở ba mươi phân', type: 'park_gap', hoso: false, needBike: true,
       giver: {
         name: 'Ông Tài (chủ chiếc xe máy bên trái)',
         where: { vi: 'Phố Hàng Mã, gần chợ', en: 'Hang Ma st., near the market' },
@@ -197,7 +197,7 @@ const CH1 = {
 
     // ---- 4. Đúng vạch trắng 📒 (redline5) ----
     {
-      id: 'ch1m4', num: 4, title: 'Đúng vạch trắng 📒', type: 'redline5', hoso: true,
+      id: 'ch1m4', num: 4, title: 'Đúng vạch trắng 📒', type: 'redline5', hoso: true, needBike: true,
       giver: {
         name: 'Chú bảo vệ (trạm Hàng Da)',
         where: { vi: 'Trạm bảo vệ đầu phố Hàng Da', en: 'Security post, Hang Da st.' },
@@ -238,7 +238,7 @@ const CH1 = {
 
     // ---- 5. Năm khách một giờ (taxi_chain5) ----
     {
-      id: 'ch1m5', num: 5, title: 'Năm khách một giờ', type: 'taxi_chain5', hoso: false,
+      id: 'ch1m5', num: 5, title: 'Năm khách một giờ', type: 'taxi_chain5', hoso: false, needBike: true,
       giver: {
         name: 'Nhóm khách đợi xe (vòng hồ Gươm)',
         where: { vi: 'Vòng hồ Gươm, phía đường Lê Thái Tổ', en: 'Hoan Kiem lake ring, Le Thai To side' },
