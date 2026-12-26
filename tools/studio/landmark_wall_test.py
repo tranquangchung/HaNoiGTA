@@ -161,6 +161,31 @@ async def run(g):
     if caught['n'] > 0:
         fails.append('detector did not catch the fake invisible box (n=%s)' % caught['n'])
 
+    # -- 4b. no landmark STRUCT collider on a carriageway or sidewalk band -----
+    # bands come from GH.city.roads (hw + 3.5 sidewalk). Endpoint-nearest hits are
+    # road terminations meeting a yard (junctions), not structures standing on road.
+    t8 = json.loads(await g.js("""(()=>{try{
+      const C=GH.city,R=C.roads,N=R.nodes;
+      const hwOf=e=>{if(e.a<100&&e.b<100)return e.kind==='lane'?1.3:3.5;if(e.kind==='arterial'&&e.skip)return 8;return e.w/2};
+      const seg=(ax,az,bx,bz,o)=>{let m=1e9,tt=0;for(let i=0;i<=20;i++){const t=i/20,px=ax+(bx-ax)*t,pz=az+(bz-az)*t;
+        const dx=Math.max(o.minx-px,0,px-o.maxx),dz=Math.max(o.minz-pz,0,pz-o.maxz);const d=Math.hypot(dx,dz);if(d<m){m=d;tt=t}}return{d:m,t:tt}};
+      const P=C.pois,L=[['huc',P.huc.x,P.huc.z,18],['turtle',P.turtle.x,P.turtle.z,18],
+        ['baDinh',P.baDinh.x,P.baDinh.z,45],['tranQuoc',P.tranQuoc.x,P.tranQuoc.z,30],
+        ['lbW',P.longBien.x0,P.longBien.z,40],['lbE',P.longBien.x1,P.longBien.z,40],
+        ['tayLakeS',-560,-290,15],['tayLakeN',-560,-950,15]];
+      const bad=[];
+      for(const q of L)for(const o of C.colliders.items){
+        if(o.maxy<.5||o.miny>1.6)continue;
+        if(Math.min(o.maxx-o.minx,o.maxz-o.minz)<2.5)continue;  // props: street furniture, not landmark structure
+        if(Math.hypot((o.minx+o.maxx)/2-q[1],(o.minz+o.maxz)/2-q[2])>=q[3])continue;
+        for(const e of R.edges){const a=N[e.a],b=N[e.b],s=seg(a.x,a.z,b.x,b.z,o);
+          if(s.d<hwOf(e)-0.35)bad.push(q[0]+' on carriageway '+o.minx.toFixed(1)+','+o.minz.toFixed(1)+' e'+e.a+'-'+e.b);
+          else if(s.t>0.02&&s.t<0.98&&s.d<hwOf(e)+3.5-0.35)bad.push(q[0]+' on sidewalk '+o.minx.toFixed(1)+','+o.minz.toFixed(1)+' e'+e.a+'-'+e.b+' d='+s.d.toFixed(2))}}
+      return JSON.stringify({bad:bad.slice(0,8),n:bad.length})}catch(e){return 'LOI '+e.stack}})()"""))
+    print('T8 landmark structures on road bands:', t8['n'], t8['bad'])
+    if t8.get('n'):
+        fails.append('landmark structure collider on road band: %s' % t8['bad'])
+
     # -- 5. real-key foot walk Thanh Niên lane -> pagoda yard -----------------
     tp = json.loads(await g.js("JSON.stringify(window.__tpv(-178.9,-434,Math.atan2(-244.5+178.9,-426.7+434)))"))
     print('T5 tp lane start:', tp)
