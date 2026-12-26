@@ -1705,37 +1705,26 @@ export function buildCity(THREE, opts = {}) {
   (function tranQuoc() {
     const px = L.tranQuoc.x, pz = L.tranQuoc.z;                 // (-250,-430) in the water
     // stone causeway from land (-203,-401) to the pagoda
-    const cpts = [[-203, -401], [-226, -415.5], [px, pz]];
+    const cpts = [[-218.3, -410.9], [px, pz]];   // starts at the far kerb: the public road stays asphalt
     flatDS.push(T.ribbon(cpts, 13, 0.05, KIT.concrete));
+    // curbs flank the 13 m deck (perp ±6.7 m) but start past the ring-road
+    // junction: the ring carriageway+sidewalk (hw 10.5) crosses the causeway
+    // for the first ~17.7 m, so curbs/props there sat on the public road.
     for (const side of [-1, 1]) {
       const rp = [];
       for (let i = 0; i <= 6; i++) {
-        const t = i / 6;
-        rp.push([lerp(-203, px, t) + side * 6.3, lerp(-401, pz, t) - side * 10.2]);
+        const t = 0.406 + 0.314 * (i / 6);
+        rp.push([lerp(-203, px, t) + side * 3.52, lerp(-401, pz, t) - side * 5.7]);
       }
       flatDS.push(T.ribbon(rp, 0.45, 0.75, KIT.curb));
     }
-    // causeway edge colliders: thin strips flanking the 13 m deck (perp offset
-    // ±7.5 m, 2.4 m thick) so the intended shore->pagoda crossing stays
-    // walkable. water-fix: the old fat 22x22 m boxes centred on the causeway
-    // blocked it entirely once the normAABB bug is fixed.
-    const cdx = px + 203, cdz = pz + 401, clen = Math.hypot(cdx, cdz);
-    const cpx = -cdz / clen, cpz = cdx / clen;                 // plan-normal
-    for (let i = 0; i < 7; i++) {
-      const t0 = i / 7, t1 = (i + 1) / 7;
-      const wx0 = lerp(-203, px, t0), wz0 = lerp(-401, pz, t0);
-      const wx1 = lerp(-203, px, t1), wz1 = lerp(-401, pz, t1);
-      for (const side of [-1, 1]) {
-        // Q5-11: no water-wall at the causeway mouth (first strip pair) — the
-        // West Lake ring road runs through that junction (roads.py edge 210).
-        if (i === 0) continue;
-        const ox = cpx * side * 7.5, oz = cpz * side * 7.5;
-        waterCol(wx0 + ox - 1.2, wz0 + oz - 1.2, wx1 + ox + 1.2, wz1 + oz + 1.2, 1.3);
-      }
-    }
-    for (const t of [0.35, 0.6, 0.85]) {
+    // no water-edge colliders along the causeway: the waterline only touches the
+    // last ~2 m and the platform SW corner, both bounded by the visible platform
+    // rim; the old perp-±7.5 strip boxes shrank into floating patches standing
+    // on the deck (invisible obstacles) and the mouth pair walled the junction.
+    for (const t of [0.6, 0.85]) {   // beams stay under the deck
       const wx = lerp(-203, px, t), wz = lerp(-401, pz, t);
-      flat.push(T.box(2.4, 2.2, 20, wx, -1.0, wz, KIT.concrete, Math.atan2(pz + 401, px + 203) + Math.PI / 2));
+      flat.push(T.box(2.4, 2.2, 12.6, wx, -1.12, wz, KIT.concrete, Math.atan2(pz + 401, px + 203) + Math.PI / 2));
     }
     // pagoda platform + 7 tiers
     flat.push(T.box(24, 1.4, 24, px, 0.7, pz, KIT.concrete));
@@ -1756,12 +1745,12 @@ export function buildCity(THREE, opts = {}) {
     }
     flat.push(T.cyl(0.1, 0.3, 3.4, 6, px, y + 1.4, pz, KIT.templeGold));
     flat.push(T.cyl(0.42, 0.42, 0.7, 6, px, y + 3.3, pz, KIT.templeGold));
-    addBoxCol(px, pz, 15, 15, 34, 0);
+    addBoxCol(px, pz, 12, 12, 34, 0);                          // tier-1+balcony (5.95) + 0.05
     addTree(px + 10, pz + 9, 0.85, false);
     addTree(px - 9, pz + 11, 0.8, true);
-    addTree(-212, -408, 0.75, false);
+    addTree(-209.8, -420.5, 0.75, false);                       // off the deck, clear of the ring road
     pois.tranQuoc = { x: px, z: pz };
-    lightsPoles.push({ x: -206, z: -399 });
+    lightsPoles.push({ x: -226.3, z: -401.4 });                 // off the deck, clear of the ring road
   })();
 
   // ================= MODERN DISTRICT (glass towers) =================
@@ -2646,7 +2635,7 @@ export function buildCity(THREE, opts = {}) {
       if (m <= 12) return 1.4;
       const ux = (-226 - L.tranQuoc.x) / TQ_LEG, uz = (-415.5 - L.tranQuoc.z) / TQ_LEG;
       const al = qx0 * ux + qz0 * uz;
-      if (Math.abs(qx0 * uz - qz0 * ux) <= 6.5 && al > 0) return 1.4 * clamp((TQ_RAMP1 - al) / (TQ_RAMP1 - TQ_RAMP0), 0, 1);
+      if (Math.abs(qx0 * uz - qz0 * ux) <= 6.5 && al >= TQ_RAMP0) return 1.4 * clamp((TQ_RAMP1 - al) / (TQ_RAMP1 - TQ_RAMP0), 0, 1);
     }
     return 0;
   }
