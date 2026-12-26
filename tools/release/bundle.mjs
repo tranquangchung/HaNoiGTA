@@ -163,6 +163,28 @@ function parseNamed(inner, key, lineNo) {
   return parts.join(', ');
 }
 
+// export const A = 1, B = 2;  -> tên thứ hai trở đi (dấu phẩy ở ngoài cùng, trên cùng dòng)
+function moreNames(line) {
+  const names = []; let d = 0;
+  for (let j = 0; j < line.length; j++) {
+    const c = line[j];
+    if (c === '"' || c === "'" || c === '`') { try { j = skipStr(line, j) - 1; } catch (e) { break; } continue; }
+    if (c === '/' && line[j + 1] === '/') break;
+    if (c === '(' || c === '[' || c === '{') d++;
+    else if (c === ')' || c === ']' || c === '}') d--;
+    else if (c === ';' && d === 0) break;
+    else if (c === ',' && d === 0) { const m = /^\s*([A-Za-z_$][\w$]*)\s*(=(?!=|>)|,|;|$)/.exec(line.slice(j + 1)); if (m) names.push(m[1]); }
+  }
+  return names;
+}
+
+// mọi tên được import phải thật sự được export: thiếu thì trong game nó thành undefined mà không báo gì
+const EXPORTED = new Map(), WANTED = [];
+function checkImports() {
+  const bad = WANTED.filter(([rk, n]) => EXPORTED.has(rk) && !EXPORTED.get(rk).includes(n));
+  if (bad.length) throw new Error('import tên không được export: ' + bad.map(([rk, n, at]) => at + " cần '" + n + "' từ " + rk).join('; '));
+}
+
 function transformModule(key, src) {
   const lines = src.split('\n');
   const out = [];
@@ -191,7 +213,9 @@ function transformModule(key, src) {
       }
       if (codeSeen) throw new Error(key + ':' + (i + 1) + ': import sau code (bundler giả định import nằm trên đầu file)');
       const rk = reqKey(spec, i + 1, key);
-      out.push('const { ' + parseNamed(names, key, i + 1) + ' } = __req(' + JSON.stringify(rk) + ');');
+      const pn = parseNamed(names, key, i + 1);
+      for (const s of pn.split(', ')) WANTED.push([rk, s.split(':')[0], key + ':' + (i + 1)]);
+      out.push('const { ' + pn + ' } = __req(' + JSON.stringify(rk) + ');');
       i = end + 1;
       continue;
     }
@@ -218,6 +242,7 @@ function transformModule(key, src) {
     let m = /^export\s+(async\s+function|function|const|let|var|class)\s+([A-Za-z_$][\w$]*)/.exec(line);
     if (m) {
       exp.push(m[2]);
+      if (/^(const|let|var)$/.test(m[1])) exp.push(...moreNames(line));
       out.push(line.replace(/^export\s+/, ''));
       codeSeen = true; // export function/const/... là code: import sau đó phải fail to rõ
       i++; continue;
@@ -243,6 +268,7 @@ function transformModule(key, src) {
     out.push(line);
     i++;
   }
+  EXPORTED.set(key, exp);
   let body = out.join('\n');
   if (/\bimport\.meta\b/.test(body)) throw new Error(key + ': import.meta không hỗ trợ');
   // import() động -> __dyn: chỉ chạy scanner cho module thật sự có import(
@@ -424,6 +450,7 @@ function main() {
     if (key === 'three') continue;
     bodies.set(key, transformModule(key, rec.src));
   }
+  checkImports();
   const threeBody = transformThree(files.get('three').src);
 
   // 5) phát hành output: keys sắp alphabet => output tất định => hash ổn định
