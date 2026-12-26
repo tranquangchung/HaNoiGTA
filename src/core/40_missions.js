@@ -528,8 +528,7 @@ export function createMissions(ctx) {
       save();
       syncStartBeacons(); // completing may unlock the next chapter's beacons
       toast(a.vi + ' — hoàn thành! +' + fmtVND(reward), a.en + ' — complete!', KIT.uiGreen);
-      const st = getStory(a.id);
-      if (st.outroVi) toast(st.outroVi, st.outroEn, KIT.uiGold);
+      // outro thoại: sidejobs.js tự hiện lời cảm ơn của người giao (VIEC A.5)
       if (ctx.audio && ctx.audio.horn) ctx.audio.horn('scooter');
     } else {
       toast(a.vi + ' — thất bại. Thử lại!', a.en + ' — failed. Try again!', KIT.uiRed);
@@ -638,9 +637,7 @@ export function createMissions(ctx) {
         a.data.beacons.push(g);
       });
     }
-    // story: intro toast, then the objective line
-    const st = getStory(id);
-    if (st.introVi) toast(st.introVi, st.introEn, KIT.uiGold);
+    // intro thoại: sidejobs.js hiện khi gặp người giao; ở đây chỉ còn dòng mục tiêu
     toast(d.vi + ' — ' + d.desc, d.en, KIT.uiGold);
     if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
     return true;

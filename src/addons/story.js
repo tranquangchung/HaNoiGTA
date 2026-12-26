@@ -1353,6 +1353,11 @@ export function create(ctx) {
     return p;
   }
   function ensureGiver() {
+    // hook goat (ch2m9): khi camera điện ảnh của cảnh còn tại bàn (kể cả 2.5 s outro
+    // sau thoại thắng/thua) thì chưa đặt lại người phát/beacon — nếu không nó bật vào
+    // đúng khung hình điện ảnh ngay lúc hộp thoại đóng (vệt vàng rửa khung, xem
+    // tools/studio/goat_test.py goat_lose_fall). Hết outro → freeCam.goat mất → đặt lại bình thường.
+    if (ctx.freeCam && ctx.freeCam.goat) return;
     const def = nextMission();
     // fix(v1-beacon): bo dieu kien '|| beacons.length' — truoc sua, khi phase !== 'idle'
     // ensureGiver() goi removeGiver() => setBeacon([]) xoa beacon nhiem vu moi frame ngay
@@ -2951,6 +2956,8 @@ export function create(ctx) {
   // busy(): cho events.js biết đang giữa nhiệm vụ truyện — sự kiện đường phố
   // (xe chết máy chắn lộ trình...) tự hủy, không làm kẹt người lái.
   const api = { key, start, update, frame, debug, titleOf: (id) => { for (const c of CHAPTERS) for (const m of (c && c.missions) || []) if (m.id === id) return typeof m.title === 'string' ? m.title : (m.title && m.title.vi) || ''; return ''; }, nearGiver: () => nearGiverNow, isActive: () => !!cur, busy: () => phase === 'active' || phase === 'talk',
+    // sidejobs.js dùng lại khung thoại + hành khách của cốt truyện (VIEC A.2/A.4)
+    talk: (lines, opts) => openTalk(lines, opts), pax: (opts) => paxSpawn(opts),
     giveUp() { if (phase === 'active') failMission(); } };
   ctx.story = api;
   // Q1C mục 5: hook native cho QA đọc trạng thái chuyện — bản đóng gói không
