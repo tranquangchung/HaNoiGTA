@@ -1121,8 +1121,9 @@ export function createHUD(ctx) {
       g.fillStyle = '#000'; g.font = '800 8px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText('!', 13, 8.5); } },
     { vi: 'Camera phạt nguội (quá 100 km/h)', en: 'Speed camera (over 100 km/h)', d: (g) => {
-      g.fillStyle = '#f2f2ee'; g.fillRect(6, 4, 14, 9); g.fillRect(10, 2, 5, 3);
-      g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(13, 8.5, 3, 0, Math.PI * 2); g.fill(); } },
+      lgDot(g, 13, 8, 6.8, '#e02020', '#fff');
+      g.fillStyle = '#fff'; g.fillRect(8.8, 5.8, 8.4, 5.4); g.fillRect(11, 4.3, 3.4, 1.8);
+      g.fillStyle = '#e02020'; g.beginPath(); g.arc(13, 8.5, 1.8, 0, Math.PI * 2); g.fill(); } },
     { vi: 'Bắt đầu đua tính giờ', en: 'Time trial start', d: (g) => {
       g.beginPath(); g.arc(13, 8, 5.5, 0, Math.PI * 2); g.lineWidth = 2; g.strokeStyle = '#ffc83a'; g.stroke(); } },
     { vi: 'Đối thủ đua xe', en: 'Race rival', d: (g) => lgDot(g, 13, 8, 5, '#f9a825', 'rgba(0,0,0,.8)') },
