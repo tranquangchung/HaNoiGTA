@@ -27,7 +27,7 @@ const DEFS = [
   ['busted', '🚓', 'Mời anh về phường', 'Down to the station', 'Bị cảnh sát tóm một lần', 'Get busted once', 'busted', 1],
   ['died', '🩹', 'Ngã đâu đứng dậy đấy', 'Fall down, get up', 'Gục ngã và hồi sinh', 'Go down and respawn', 'deaths', 1],
   ['mission1', '📋', 'Việc đầu tiên', 'First job', 'Hoàn thành 1 nhiệm vụ', 'Finish a mission', 'missions', 1],
-  ['mission15', '🏆', 'Việc gì cũng làm', 'Jack of all trades', 'Làm xong cả 10 việc vặt', 'Finish all 10 odd jobs', 'missions', 10],
+  ['mission15', '🏆', 'Tay chạy Grap', 'Grap rider', 'Hoàn thành 20 đơn Grap', 'Finish 20 Grap orders', 'gigDone', 20],
   ['race_win', '🥇', 'Vua đường đua hồ Gươm', 'King of the lake race', 'Về nhất cuộc đua tự do', 'Win the free race', 'raceWins', 1],
   ['stamps10', '📮', 'Nhà sưu tầm tem', 'Stamp collector', 'Nhặt 10 con tem Hà Nội xưa', 'Collect 10 old Hanoi stamps', 'stamps', 10],
   ['stamps30', '🖼️', 'Bộ tem Hà Nội xưa', 'The full old Hanoi set', 'Nhặt đủ 30 con tem', 'Collect all 30 stamps', 'stamps', 30],
@@ -42,7 +42,7 @@ const DEFS = [
   ['pawn', '🏦', 'Bước chân vào tiệm cầm đồ', 'First time at the pawnshop', 'Cầm đồ một lần', 'Pawn something', 'pawns', 1],
   ['stage3', '✈️', 'Độ 3 kêu như máy bay', 'Stage 3, sounds like a jet', 'Độ máy lên Độ 3', 'Upgrade an engine to Stage 3', 'stage3', 1],
   ['metro', '🚇', 'Lên tàu điện', 'All aboard the metro', 'Đi tàu điện một chuyến', 'Ride the metro once', 'metro', 1],
-  ['grab', '🟢', 'Khách quen của Grab', 'Grab regular', 'Đi Grab tới nơi 3 lần', 'Finish 3 Grab rides', 'grab', 3],
+  ['grab', '🟢', 'Khách quen của Grap', 'Grap regular', 'Đi Grap tới nơi 3 lần', 'Finish 3 Grap rides', 'grab', 3],
   ['puppet', '🎭', 'Xem múa rối nước', 'Water puppet fan', 'Xem một buổi múa rối nước', 'Watch a water puppet show', 'puppet', 1],
   ['fireworks', '🎆', 'Đón giao thừa bên hồ', 'New Year by the lake', 'Xem pháo hoa Giao thừa ở hồ Gươm', 'Watch the Giao thừa fireworks at the lake', 'fireworks', 1],
   ['liondance', '🦁', 'Chạy theo múa lân', 'Chasing the lion dance', 'Gặp đoàn múa lân Trung thu', 'Meet the Mid-Autumn lion dance', 'liondance', 1],
@@ -235,6 +235,7 @@ export function create(ctx) {
     const ls = lifeStats();
     if (ls) { setMax('dogs', ls.dogs || 0); setMax('banhmi', ls.earned || 0); }
     if (ctx.grab && ctx.grab.stats) { const g = ctx.grab.stats(); if (g && g.done) setMax('grab', g.done); }
+    if (ctx.gig && ctx.gig.stats) { const g = ctx.gig.stats(); if (g && g.done) setMax('gigDone', g.done); }
     const me = addon('metro');
     if (me) { const st = val(me, 'stats'); if (st && st.rides) setMax('metro', st.rides); }
     // festival: big show running while the player is near the lake

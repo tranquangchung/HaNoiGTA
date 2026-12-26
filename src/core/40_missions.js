@@ -1,5 +1,6 @@
-// 40_missions.js — 10 odd jobs in 3 levels, all paid below a story mission. No plot of their own: each one is a separate
-// errand somebody hands to Minh; the story lives in src/addons/story*.js.
+// 40_missions.js — mission framework + story toasts. The 10 odd jobs were removed
+// (VIEC code43 B): side income now lives in the Grap gig app (src/addons/gig.js).
+// The story lives in src/addons/story*.js.
 // createMissions(ctx) -> missions. ctx = {THREE, scene?, city, player, traffic, police?, hud, audio, night?}
 // Objective engine types: deliver / race / taxi / escape / train / lantern / final.
 // Chapter gating (needs 0/3/6 done) + story toasts + menu API (select/chapters/getStory/getPrologue).
@@ -16,8 +17,8 @@ const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
 
 // ---- shown above the list in the journal ----
 const PROLOGUE = {
-  vi: 'Mỗi việc là một mối riêng, không liên quan tới cốt truyện. Thiếu tiền thì làm, làm lại bao nhiêu lần cũng được trả đủ.',
-  en: 'Separate errands, nothing to do with the story. Short of cash? Repeat any of them, full pay every time.',
+  vi: 'Thiếu tiền thì bấm I, mở Grap, bật nhận đơn — chạy bao nhiêu lần cũng được trả tiền.',
+  en: 'Short of cash? Press I, open Grap, switch orders on — paid every run.',
 };
 
 // ---- pay levels; need = finished jobs required to open the level ----
@@ -368,57 +369,11 @@ export function createMissions(ctx) {
     r.mesh.rotation.y = Math.atan2(Math.sin(ra), -Math.cos(ra)); // tangent heading
   }
 
-  // ---- mission catalogue: 10 jobs, 3 levels ----
-  // p.pool: 'market' (default) | 'landmark'; race p: laps/skillMul/entry/prize
-  const DEFS = {
-    1: { ch: 1, type: 'deliver', reward: 40000, start: { x: oq.x, z: oq.z },
-      vi: 'Ba cốc cà phê trứng', en: 'Three egg coffees',
-      desc: 'Giao 3 cốc cà phê trứng còn nóng trong phố cổ',
-      p: { n: 3, timer: 90, fresh: true } },
-    2: { ch: 1, type: 'taxi', reward: 50000, start: taxiPickup,
-      vi: 'Chở khách ra cầu Long Biên', en: 'Tourist to Long Bien bridge',
-      desc: 'Đón khách bên hồ Gươm, chở ra cầu Long Biên',
-      p: { dest: taxiDest, timer: 300, payFn: (fear) => 50000 * (1 - 0.6 * fear) } },
-    3: { ch: 1, type: 'train', reward: 40000, start: { x: trainSt.x, z: trainSt.z0 + 14 },
-      vi: 'Qua phố đường tàu', en: 'Across Train Street',
-      desc: 'Qua hết phố đường tàu trước khi tàu tới',
-      p: { timer: 45 } },
-    // Beacons start must stay on dry land: the old turtle.z + 34 = (-30,184) sits in the
-    // middle of Hoan Kiem (k = 0.782 < 1; the islet exclusion radius is only L.turtle.r+2 = 24,
-    // 20_city.js:2348) so 30_player.js:605-607/:954-958 always pushed the player to the shore
-    // and the gold beacon could never be reached. DIALOG[4] gives the job at Turtle Tower, so
-    // plant it on the stone base 16 m off the tower axis (inside r=24, clear of the tower mesh).
-    4: { ch: 1, type: 'lantern', reward: 60000, start: { x: turtle.x, z: turtle.z - 16 },
-      vi: 'Thắp 10 đèn lồng', en: 'Light 10 lanterns',
-      desc: 'Thắp 10 chiếc đèn lồng quanh phố',
-      p: { n: 10, pts: 'narrow' } },
-    5: { ch: 2, type: 'race', reward: 60000, start: { x: ring.x, z: ring.z + ring.r },
-      vi: 'Đua xe hồ Tây', en: 'Scooter race around West Lake',
-      desc: 'Đua một vòng hồ Tây, về nhất là có tiền',
-      p: { laps: 1, skillMul: 1.0, entry: 0 } },
-    6: { ch: 2, type: 'deliver', reward: 50000, start: { x: oq.x + 30, z: oq.z + 24 },
-      vi: 'Lẩu nóng chợ đêm', en: 'Night-market hotpot',
-      desc: 'Giao 5 suất lẩu quanh chợ đêm trước khi nguội',
-      p: { n: 5, timer: 120 } },
-    7: { ch: 2, type: 'taxi', reward: 50000, start: { x: taxiPickup.x - 32, z: taxiPickup.z + 28 },
-      vi: 'Chở khách say xe', en: 'The motion-sick passenger',
-      desc: 'Chở khách về Ba Đình, đi thật êm',
-      p: { dest: { x: baDinhPt.x, z: baDinhPt.z + 40 }, timer: 300,
-        payFn: (fear) => 50000 * (1 - 0.6 * fear) } },
-    9: { ch: 3, type: 'deliver', reward: 60000, start: { x: oq.x - 38, z: oq.z - 26 },
-      vi: 'Bốn thùng nước ngọt', en: 'Four crates of soft drinks',
-      desc: 'Giao 4 thùng nước ngọt tới 4 địa điểm du lịch',
-      p: { n: 4, timer: 150, pool: 'landmark' } },
-    10: { ch: 3, type: 'escape', reward: 70000,
-      start: { x: baDinhPt.x - 30, z: baDinhPt.z + 66 },
-      vi: 'Thách trốn công an', en: 'Dodge-the-police dare',
-      desc: 'Bị công an đuổi 75 giây mà không để bị tóm',
-      p: { heat: 4, dur: 75 } },
-    13: { ch: 3, type: 'deliver', reward: 60000, start: { x: oq.x + 46, z: oq.z - 30 },
-      vi: 'Ba lẵng hoa khai trương', en: 'Three opening-day baskets',
-      desc: 'Giao 3 lẵng hoa tới 3 nơi cho kịp giờ',
-      p: { n: 3, timer: 100, pool: 'landmark' } },
-  };
+  // ---- mission catalogue: emptied (VIEC code43 B) — the 10 odd jobs are gone,
+  // replaced by the Grap gig app (src/addons/gig.js). DEFS stays as the framework
+  // hook: free race (R) and any story-side use still read it; empty = no jobs.
+  // Old saves with removed ids are filtered at load (see done/flags guards).
+  const DEFS = {};
 
   // ---- chapter gating ----
   const CH_NEED = {};

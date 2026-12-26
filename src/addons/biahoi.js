@@ -3,7 +3,7 @@
 //   • drunk level → steering wobble, swaying/blurry vision, delayed braking
 //   • at night, police breathalyzer checkpoints (chốt thổi nồng độ cồn) appear
 //     on the wide roads: caught ON a vehicle = fine + comic bike impound;
-//     on foot (or as a Grab pillion — the game keeps you onFoot) = waved through
+//     on foot (or as a Grap pillion — the game keeps you onFoot) = waved through
 //   • reaching home = reward + Phây post; getting breathalysed posts with the
 //     'breathtest' tag (unlocks the existing 'breath' achievement)
 // Keys: , (Comma) = sit / dzô (on the beat), . (Period) = stand up & head home.
@@ -384,7 +384,7 @@ export function create(ctx) {
         } else if (S.drunk >= 0.5 && !cp.waved) {
           cp.waved = true; stats.waved++;
           toast('🚶 Đi bộ qua chốt: bác cảnh sát nhìn cốc bia trên tay bạn rồi... vẫy cho qua 😄', 'On foot: the officer sees your beer breath and waves you through');
-          post('🚶 Đêm nay đi bộ qua chốt thổi nồng độ cồn, bác còn cười vẫy tay. Bài học: tối bia hơi thì bắt Grab, hoặc đi bộ như tôi 😂', 'Walked past the breathalyzer tonight — the officer waved me through', 'biawai');
+          post('🚶 Đêm nay đi bộ qua chốt thổi nồng độ cồn, bác còn cười vẫy tay. Bài học: tối bia hơi thì bắt Grap, hoặc đi bộ như tôi 😂', 'Walked past the breathalyzer tonight — the officer waved me through', 'biawai');
         }
       }
     }
@@ -502,7 +502,7 @@ export function create(ctx) {
     help: [
       { key: 'B', vi: 'Ngồi quán bia hơi (gần chấm 🍺 trên bản đồ); khi đã ngồi: SPACE nhấn đúng nhịp để dzô', en: 'Sit at the bia hoi stall; then press SPACE on the beat to clink' },
       { key: 'B', vi: 'Đứng lên khỏi quán, bắt đầu về nhà', en: 'Stand up and head home' },
-      { key: '—', vi: 'Ban đêm có chốt thổi nồng độ cồn: say mà lái xe = phạt 2 triệu + bị "gửi" xe; đi bộ/Grab thì an toàn', en: 'Night breathalyzer checks: drunk on a vehicle = 2M fine + impound; on foot or Grab = safe' },
+      { key: '—', vi: 'Ban đêm có chốt thổi nồng độ cồn: say mà lái xe = phạt 2 triệu + bị "gửi" xe; đi bộ/Grap thì an toàn', en: 'Night breathalyzer checks: drunk on a vehicle = 2M fine + impound; on foot or Grab = safe' },
       { key: '—', vi: 'Về đến nhà an toàn: một bài đăng Facebook chúc mừng', en: 'Get home safe: a congratulatory Facebook post' },
     ],
     get phase() { return S.phase; },

@@ -1,4 +1,6 @@
-// shipper.js — SHIPPER GIỜ CAO ĐIỂM: a rush-hour bubble-tea delivery shift.
+// shipper.js — RETIRED tea-shift (VIEC code43 G): no ';' key, no phone app;
+// kept for stats + the shipper10 achievement. Original notes below.
+// SHIPPER GIỜ CAO ĐIỂM: a rush-hour bubble-tea delivery shift.
 // Press ; on a scooter/motor/car to clock in: 10 orders ("15 phút giờ cao
 // điểm" — one shift minute = 10 real seconds, the world clock at dayLen 480 s
 // would make 15 in-game minutes ~5 real seconds, unplayable) from a fictional
@@ -356,28 +358,12 @@ export function create(ctx) {
   function bumpAch() {
     if (ach && ach.bump) ach.bump('shipper10', 1);
   }
-  function key(e) {
-    if (!e || e.code !== 'Semicolon' || e.repeat) return false;
-    if (!ctx.state.started || ctx.state.paused) return false;
-    if ((ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) || (ctx.mmenu && ctx.mmenu.isOpen)) return false;
-    const t = e.target;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return false;
-    if (active) cancelShift(); else startShift();
-    return true;
-  }
-  function start() {
-    ach = (ctx.addons || []).find((a) => a.id === 'achieve') || null;
-    // phone app — the shift is no longer tied to a street spot (VIEC code12)
-    const ph = (ctx.addons || []).find((a) => a.id === 'phone');
-    if (ph && typeof ph.registerApp === 'function') {
-      try { ph.registerApp({ id: 'shipper', icon: '🧋', vi: 'Ca shipper', en: 'Tea shift', bg: 'linear-gradient(135deg,#8d6e63,#4e342e)', open: () => { if (active) cancelShift(); else startShift(); } }); } catch { /* optional */ }
-    }
-    if (ach && ach.register) ach.register({
-      id: 'shipper10', icon: '🧋', vi: 'Shipper mát tay', en: 'Tea-destiny shipper',
-      hvi: 'Giao tổng cộng 10 cốc trà sữa cho khách Hà Nội', hen: 'Deliver 10 bubble teas to Hanoi customers in total',
-      c: 'shipperOrders', goal: ORDERS_N,
-    });
-  }
+  // VIEC code43 G + r2: the ';' tea-shift key, its phone app AND its achievement
+  // are retired — gig work lives in the Grap app (src/addons/gig.js) and no
+  // trace of the old shipper may show in help/achievements/map. ctx.shipper
+  // stays for tests/console only.
+  function key() { return false; }
+  function start() { /* retired: no achievement registered any more (VIEC code43 r2 #6) */ }
   function disposeAll() {
     cupGeo.dispose(); strawGeo.dispose();
     matPink.dispose(); matGreen.dispose();
@@ -403,13 +389,5 @@ export function create(ctx) {
     debugSetShiftT(v) { shiftT = Math.max(0.05, v); },
   };
 
-  return {
-    id: 'shipper',
-    key, start, update, frame,
-    helpTitle: '🧋 SHIPPER GIỜ CAO ĐIỂM',
-    help: [
-      { key: ';', vi: 'Bắt / nghỉ ca shipper trà sữa (cần xe máy, mô tô hoặc ô tô)', en: 'Start / stop a bubble-tea delivery shift (scooter, motor or car)' },
-      { key: ';', vi: 'Ca cao điểm: 10 đơn, khách bo thêm 25% nếu giao trong khoảng 11–13h hoặc 17–19h', en: 'Rush shift: 10 orders, x1.25 tips during rush hour 11–13h / 17–19h' },
-    ],
-  };
+  return { id: 'shipper', key, start, update, frame };   // no helpTitle/help: retired (VIEC code43 r2 #6)
 }
