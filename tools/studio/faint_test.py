@@ -39,6 +39,7 @@ async def js(g, expr):
 
 async def run(g):
     await patched(g, os.environ['GAME']); await g.js(PRE); await g.js(HELP)
+    await g.js("localStorage.setItem('hn_c46_gaptut','1');1")   # first-Grap lesson would pause the sim
     await g.js("PILOT.frames(2)")
     await js(g, "(()=>{const s=GH.player.state;s.money=200000;s.health=100;window.__T.open(false);return 1})()")
     # ---------- 6 (chạy ĐẦU TIÊN). người mới (chưa xong ch1m1): sàn 40 ----------

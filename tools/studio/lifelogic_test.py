@@ -41,6 +41,7 @@ async def js(g, expr):
 
 async def run(g):
     await patched(g, os.environ['GAME']); await g.js(PRE); await g.js(HELP)
+    await g.js("localStorage.setItem('hn_c46_gaptut','1');1")   # first-Grap lesson would pause the sim
     await g.js("PILOT.frames(2)")
     # ---------- #1 NGÀY DÀI: dayLen 1200, wrap dayN ----------
     r = await js(g, "(()=>{const s=window.__T.stat();const t0=s.dayT,n0=s.dayN;window.__T.setDayT(t0+0.995);"
