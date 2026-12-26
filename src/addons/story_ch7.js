@@ -1038,7 +1038,7 @@ const TUNE_BUILDS = [
     captions: [
       CAP('Độ xong xe chạy như bay 🏁', '@hoi_hotay', 'chưa bay, nhưng pô thì kêu'),
       CAP('Nhanh hơn 5%. Tự tin hơn 50%. Như tôi.', '@lan_shop', '🤡'),
-      CAP('Pô mới độ — cả bờ đông Hồ Tây nghe thấy từ đây 📢', '@tung_bocdau', 'pô to thế thì khỏi cần cảnh sát'),
+      CAP('Pô mới độ — cả bờ đông Hồ Tây đều nghe thấy 📢', '@tung_bocdau', 'pô to thế thì khỏi cần cảnh sát'),
     ],
   },
   {
@@ -1134,7 +1134,7 @@ export const CHAPTER = {
       joke: 'Tùng thua mà vẫn đòi đua lại: "Mai nhé? Mai chắc không có gió đâu."',
       captions: [
         CAP('Thắng cược ở Hồ Tây. Giữ được cái mũ, tức là giữ được mạng.', '@hoi_hotay', 'Tùng đòi đấu lại'),
-        CAP('Nhìn mặt Tùng lúc thấy Minh cán đích trước.', '@tung_bocdau', 'mai tao lấy lại hết'),
+        CAP('Tiếc là không kịp chụp cái mặt Tùng lúc thấy Minh cán đích trước.', '@tung_bocdau', 'mai tao lấy lại hết'),
         CAP('Đi đua vẫn đội mũ bảo hiểm. An toàn là trên hết 📒', '@anhPhong_CSKV', 'mũ hồng hợp với em lắm'),
       ],
     },
@@ -1201,7 +1201,7 @@ export const CHAPTER = {
       id: 'ch7m35', num: 35, title: 'Trốn anh Phong 📒', type: 'ch7_escape', reward: 95000,
       giver: {
         name: 'Tùng Bốc Đầu', short: 'Tùng',
-        where: { vi: 'Hồ Tây — nhưng đường về Phố Cổ tối nay có xe tuần của anh Phong', en: 'West Lake — but anh Phong is patrolling the road home to the Old Quarter tonight' },
+        where: { vi: 'Hồ Tây — nhưng đường về Phố Cổ tối nay có xe tuần tra của anh Phong', en: 'West Lake — but anh Phong is patrolling the road home to the Old Quarter tonight' },
         spot: 'hoytay',
         objVi: 'Tìm Tùng Bốc Đầu — Hồ Tây (Q để nói chuyện)',
         objEn: 'Find Tung Boc Dau — West Lake (Q to talk)',
