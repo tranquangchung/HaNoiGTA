@@ -550,7 +550,7 @@ section('3. mission 23 — so mo: giac mo meo vang => chon 73 => ve 37 => tra no
     const pick73 = st.optsNow.find((c) => c.num === '73');
     closeTalk(W, st.optsNow.indexOf(pick73)); // chon 73 — theo so mo
     ok(st.phase === 'draw' && st.pick === pick73, 'pick 73 => phase draw');
-    ok(hasToast(W, 'chờ về số'), 'toast dat cuoc');
+    ok(hasToast(W, 'chờ số về'), 'toast dat cuoc');
     ticks(W, 35); // 3.5s >= drawT 3.0 => ve so
   });
   ok(st.phase === 'debt', 'het drawT => phase debt (danh so nao cung thua)');
@@ -612,7 +612,7 @@ section('3b. mission 23 — so khong phai 73 cung thua + rang buoc (paused/dead/
   // hud theo phase
   st2.pick = { num: '73' }; st2.waitT = 1.0;
   const hudD = W2.cur.hud(st2, W2.def, false);
-  ok(hudD.prog.includes('73') && hudD.prog.includes('Chờ về số') && Math.abs(hudD.bar - (1 - 1.0 / 3.0)) < 1e-9, 'hud draw: prog + bar');
+  ok(hudD.prog.includes('73') && hudD.prog.includes('Chờ số về') && Math.abs(hudD.bar - (1 - 1.0 / 3.0)) < 1e-9, 'hud draw: prog + bar');
   ok(W2.cur.hud(st2, W2.def, true).prog.includes('Waiting for the draw'), 'hud draw EN');
   st2.phase = 'debt';
   ok(W2.cur.hud(st2, W2.def, false).prog.includes('Bà Tư'), 'hud debt: Ba Tu');

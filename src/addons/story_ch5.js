@@ -419,7 +419,7 @@ function dePicked(st, def, K, c) {
   st.pick = c;
   st.phase = 'draw';
   st.waitT = 0;
-  K.toast('Đánh ' + ((c && c.num) || '?') + ' — ' + dong(def.params.bet) + '... chờ về số.', 'Bet ' + ((c && c.num) || '?') + ' — waiting for the draw.', '#ffd166');
+  K.toast('Đánh ' + ((c && c.num) || '?') + ' — ' + dong(def.params.bet) + '... chờ số về.', 'Bet ' + ((c && c.num) || '?') + ' — waiting for the draw.', '#ffd166');
 }
 function tickDe(h, st, def, K) {
   const P = def.params;
@@ -468,7 +468,7 @@ function hudDe(st, def, en) {
     return {
       prog: en
         ? 'Waiting for the draw... Minh bet ' + (st.pick ? st.pick.num : '?') + ' (' + left + 's)'
-        : 'Chờ về số... Minh đã đánh ' + (st.pick ? st.pick.num : '?') + ' (còn ' + left + 's)',
+        : 'Chờ số về... Minh đã đánh ' + (st.pick ? st.pick.num : '?') + ' (còn ' + left + 's)',
       bar: Math.max(0, 1 - st.waitT / P.drawT),
     };
   }
@@ -688,7 +688,7 @@ function tickHome(h, st, def, K) {
     st.routeT += h;
     if (st.rideStep === 0 && st.routeT >= 3) {
       st.rideStep = 1;
-      K.toast('Xe ôm len qua những con phố, đèn neon hết chỗ này đến chỗ khác...', 'The xe om weaves through streets of neon...', '#ffd166');
+      K.toast('Xe ôm len qua những con phố, đèn neon lướt qua hết chỗ này đến chỗ khác...', 'The xe om weaves through streets of neon...', '#ffd166');
     } else if (st.rideStep === 1 && st.routeT >= 6) {
       st.rideStep = 2;
       K.toast('Gió đêm thổi vào mặt, tỉnh được một nửa. Nửa kia vẫn ở quán bia.', 'Night wind — half sober. Thanks, driver.', '#ffd166');
@@ -734,14 +734,14 @@ function tickHome(h, st, def, K) {
       st.phase = 'home';
       K.setBeacon([]);
       K.talk([
-        { sp: '', vi: '4 giờ sáng. Minh dắt bộ về tới cửa, cả người mùi nước đá và men bia. Mẹ mở cửa, nhìn từ đầu đến chân:' },
+        { sp: '', vi: '4 giờ sáng. Minh dắt bộ về tới cửa, cả người toàn mùi bia. Mẹ mở cửa, nhìn từ đầu đến chân:' },
         { sp: 'Mẹ', vi: 'Đi tập thể dục à con?' },
         { sp: 'Minh', vi: 'Vâng... con vừa chạy... chạy bộ về ạ.' },
         { sp: 'Mẹ', vi: 'Tập thể dục gì mà toàn mùi bia. Vào nhà ngủ đi.' },
       ], { after: () => {
         K.succeed(null, {
           success: [
-            { sp: '', vi: 'Minh vào nhà, ngủ quên cả cởi giày.' },
+            { sp: '', vi: 'Minh vào nhà, lăn ra ngủ, quên cả cởi giày.' },
             { sp: 'Mẹ', vi: 'Lần sau tập môn ấy nhớ gọi về cho mẹ một tiếng.' },
           ],
           joke: 'Uống bia hai tiếng, đi bộ 6 cây số. Tính ra vẫn là tập thể dục.',
@@ -801,7 +801,7 @@ function tickHome(h, st, def, K) {
           { sp: '', vi: 'Nộp phạt xong, xe còn, người còn, chỉ có ví là nhẹ đi ' + dong(P.fine) + 'đ.' },
           { sp: '', vi: '(Anh Phong ghi sổ: "Uống bia rồi mà vẫn tự lái." — và mời một chén trà phường.)' },
         ] : [
-          { sp: '', vi: 'Về tới nhà, không gặp chốt nào. Nhưng tim thì đập từ nãy tới giờ.' },
+          { sp: '', vi: 'Về tới nhà, không gặp chốt nào. Nhưng tim thì đập thình thịch từ nãy tới giờ.' },
           { sp: '', vi: 'Minh gửi xe trước cửa nhà Minh, tự nhủ: lần sau không bao giờ tự lái nữa.' },
         ],
         joke: st.caught
@@ -948,7 +948,7 @@ export const CHAPTER = {
         ],
       },
       success: [
-        { sp: '', vi: 'Một vòng Phố Cổ xong trong chiếc áo M10. Cậu bé Rung Động vẫn đứng nhìn theo...' },
+        { sp: '', vi: 'Minh đi xong một vòng Phố Cổ trong chiếc áo M10. Cậu bé Rung Động vẫn đứng nhìn theo...' },
         { sp: 'Hội fan', vi: 'Chơi đẹp đấy! Mai mặc tiếp nhé, có nhiều kèo lắm!' },
       ],
       fail: [
@@ -1073,7 +1073,7 @@ export const CHAPTER = {
         { sp: '', vi: 'Về tới nhà rồi! Cắm chìa khóa năm lần mới trúng ổ.' },
       ],
       fail: [
-        { sp: '', vi: 'Quá nửa đêm, Minh vẫn chưa về tới nhà. Hình như đang gõ cửa nhầm nhà ai đó.' },
+        { sp: '', vi: 'Quá nửa đêm, Minh vẫn chưa về tới nhà. Hình như đang gõ nhầm cửa nhà ai đó.' },
         { sp: 'Béo', vi: 'Đã bảo là chọn xe ôm mà. Để tao gọi taxi nhé?' },
       ],
       joke: 'Đi xe ôm tốn tiền. Đi bộ tốn chân. Tự lái thì tốn cả tháng lương.',

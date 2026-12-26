@@ -2530,7 +2530,7 @@ export function create(ctx) {
           st.teaDone = true;
           st.stage = 'tea';
           st.nagT = 0;
-          toast('Chị khách trà sữa: "Ghé mua giúp em ly trà sữa nhé!"',
+          toast('Chị khách trà sữa: "Ghé mua giúp em cốc trà sữa nhé!"',
             'Milk-tea passenger: "Grab me a milk tea on the way!"', '#ffd166');
           chainBeacon();
           return;

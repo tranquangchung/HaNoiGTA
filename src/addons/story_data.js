@@ -87,7 +87,7 @@ const CH1 = {
       fail: [
         { sp: '', vi: 'Bánh nguội hỏng mất... Giao đủ 3 cái trước khi thanh "độ nóng" về 0!' },
       ],
-      joke: 'Khách thứ ba: "Sao còn nửa cái?" — "Dạ bánh nóng quá, em nếm hộ xem có bỏng không ạ."',
+      joke: 'Khách thứ ba: "Sao còn nửa cái?" — "Dạ bánh nóng quá, cháu nếm hộ xem có bỏng không ạ."',
       captions: [
         CAP('Thu nhập 20k, chi phí nửa cái bánh mì. Lãi ròng: kinh nghiệm 💪',
           '@baTu_nuocche', 'thằng này được, ăn vụng có nửa cái thôi 😂'),
@@ -109,7 +109,7 @@ const CH1 = {
       intro: [
         { sp: 'John', vi: 'Hi! I have map... 1998! Best map. Bridge — very far, very beautiful!' },
         { sp: 'John', vi: 'You drive, I navigate. OK?' },
-        { sp: 'Minh', vi: 'Dạ... được anh. (Cơ mà đường thì em thuộc hơn cơ.)' },
+        { sp: 'Minh', vi: 'Dạ... được anh. (Nhưng mà đường thì em thuộc hơn.)' },
       ],
       objective: {
         vi: 'Chở John từ Đinh Tiên Hoàng đến cầu Long Biên. Anh ấy chỉ đường theo bản đồ giấy năm 1998, Minh phải chọn câu trả lời. Chọn sai là đi vòng xa hơn.',
@@ -135,7 +135,7 @@ const CH1 = {
         ],
       ],
       success: [
-        { sp: '', vi: 'John xuống cầu, chụp cầu Long Biên 47 tấm. "Very good driver!"' },
+        { sp: '', vi: 'John xuống xe, chụp cầu Long Biên 47 tấm. "Very good driver!"' },
       ],
       fail: [
         { sp: '', vi: 'Hết giờ. John giơ bản đồ lên: "Map... my map!" Thử lại nhé.' },
@@ -248,7 +248,7 @@ const CH1 = {
         { sp: 'Minh', vi: 'Khách nào bực quá bỏ xe giữa đường thì phải quay lại chở khách đó từ đầu.' },
       ],
       objective: {
-        vi: 'Chở 5 khách quanh hồ Gươm, mỗi khách một yêu cầu: người say xe, người trễ giờ, người thèm trà sữa... Hỏng khách nào thì chở lại từ khách đó.',
+        vi: 'Chở 5 khách quanh hồ Gươm, mỗi khách một yêu cầu: người say xe, người trễ giờ, người thèm trà sữa... Khách nào bỏ xe thì chở lại từ khách đó.',
         en: 'Chain 5 passengers around Hoan Kiem lake, each with a weird request (motion-sick, late, milk-tea, chatty, sunglasses man). Drop one and you retry from that passenger.',
       },
       params: {
@@ -261,9 +261,9 @@ const CH1 = {
       },
       // 5 khách + tính cách (thứ tự = thứ tự chuỗi)
       quirks: [
-        { key: 'sick', name: 'Cô gái say xe', vi: 'Đi nhẹ chân thôi, em say xe lắm đó!', en: 'Drive gently, I get motion-sick!' },
+        { key: 'sick', name: 'Cô gái say xe', vi: 'Đi nhẹ ga thôi, em say xe lắm đó!', en: 'Drive gently, I get motion-sick!' },
         { key: 'late', name: 'Anh khách trễ giờ', vi: 'Nhanh giúp em, kẻo trễ họp mất!', en: 'Hurry, I will miss my meeting!' },
-        { key: 'tea', name: 'Chị khách trà sữa', vi: 'Tới nơi rồi ghé mua giúp em ly trà sữa nhé!', en: 'After the drop, grab me a milk tea!' },
+        { key: 'tea', name: 'Chị khách trà sữa', vi: 'Dọc đường ghé mua giúp em cốc trà sữa nhé!', en: 'Stop for a milk tea on the way, please!' },
         { key: 'chatty', name: 'Bác khách nói nhiều', vi: 'Hồi bao cấp ấy cháu ạ, chỗ này nhé... mà cháu có vội không? Chuyện hơi dài.', en: 'Back in the subsidy era, oh the memories...' },
         { key: 'mystery', name: 'Người đàn ông kính đen', vi: '(im lặng)', en: '(silent)' },
       ],
