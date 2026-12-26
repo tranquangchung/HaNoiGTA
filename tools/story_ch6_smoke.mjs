@@ -257,8 +257,8 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const j26 = byNum(26);
   if (j26) {
     ok(j26.joke === '4 người xem, 1 người mua. Tỉ lệ này đại gia cũng phải nể.', 'joke 26');
-    ok(j26.captions[0].text === 'Live 3 tiếng, 4 người xem, 3 người là mẹ tôi đăng nhập 3 máy.' &&
-      j26.captions[0].comments[0].user === '@lan_shop' && j26.captions[0].comments[0].text === 'mẹ anh mua 2 áo rồi 😂', 'caption 26.1 verbatim');
+    ok(j26.captions[0].text === 'Live 3 tiếng, 4 người xem, 3 người là mẹ Lan đăng nhập 3 máy.' &&
+      j26.captions[0].comments[0].user === '@lan_shop' && j26.captions[0].comments[0].text === 'mẹ em mua 2 áo rồi đấy 😂', 'caption 26.1 verbatim');
     ok(j26.captions[1].text === 'Chốt đơn cho em với cả nhà ơi 🔥 (cả nhà có mỗi mẹ)' &&
       j26.captions[1].comments[0].user === '@khach_dem' && j26.captions[1].comments[0].text === 'ship không anh', 'caption 26.2 verbatim');
     ok(j26.captions[2].text === 'Bán hàng online dễ lắm. Khó là có người mua.' &&
@@ -338,7 +338,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     ok(j29.captions[1].text === 'Quán net Hàng Bồ có một đế vương. Ngai vàng của em ấy là cái ghế nhựa.' &&
       j29.captions[1].comments[0].user === '@fakerVN' && j29.captions[1].comments[0].text === 'ghế gaming nhé', 'caption 29.2 verbatim');
     ok(j29.captions[2].text === '0/12 nhưng tự tin 100%. Thanh xuân là thế.' &&
-      j29.captions[2].comments[0].user === '@chu_quannet' && j29.captions[2].comments[0].text === 'trả tiền giờ là đế vương', 'caption 29.3 verbatim');
+      j29.captions[2].comments[0].user === '@chu_quannet' && j29.captions[2].comments[0].text === 'đế vương trả tiền giờ chơi đi đã', 'caption 29.3 verbatim');
     ok(j29.giver.spot === 'hangdao', 'mission 29 giver ở shop Lan (canh dat o quan net Hang Bai)');
     const P9 = j29.params;
     ok(P9.momT === 90 && P9.wrongPenalty === 20 && P9.desks === 5 && P9.deskGap === 10 && P9.deskR === 4.5,

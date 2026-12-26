@@ -85,7 +85,7 @@ const LIVE_EVENTS = [
   {
     id: 'moodong',
     lines: [
-      { sp: 'Bình luận', vi: '"Theo dõi kênh đi anh! Kênh bao giờ mới live lại?"' },
+      { sp: 'Bình luận', vi: '"Kênh này bao giờ mới live thế? Em chờ từ chiều tới giờ rồi!"' },
       { sp: 'Tùng Xích', vi: 'Có người hỏi kìa! Mở màn là quan trọng nhất đấy, em nói đi!' },
     ],
     choices: [
@@ -884,7 +884,7 @@ export const CHAPTER = {
       giver: {
         name: 'Tùng Xích (giang hồ mạng)', short: 'Tùng Xích',
         where: { vi: 'Góc Phố Cổ', en: 'Old Quarter corner' }, spot: 'oq',
-        objVi: 'Giữ người xem live nước thần kỳ qua 5 sự kiện chọn câu',
+        objVi: 'Giữ chân người xem live nước thần kỳ, trả lời khéo 5 câu hỏi',
         objEn: 'Hold the miracle-water live through 5 choice events',
       },
       intro: [

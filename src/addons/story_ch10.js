@@ -271,7 +271,7 @@ function dropWin(st, def, K) {
       '📩 The 500-million envelope — story money, NOT added to your wallet.', '#ffd166');
     const caps = shuffled(def.captions);
     K.talk([
-      { sp: 'Còi', vi: 'Đủ 300 túi! Bên kho đưa phong bì rồi này, dày như cái gạch!' },
+      { sp: 'Còi', vi: 'Đủ 300 túi! Bên kho đưa phong bì rồi này, dày như cục gạch!' },
       { sp: 'Béo', vi: 'Chụp ảnh với phong bì đi! Phi vụ bí mật mà không khoe thì phí lắm!' },
     ], {
       choices: caps.map((c) => ({ vi: c.text, cap: c })),
@@ -387,7 +387,7 @@ function memJoin(st, def, m, K) {
   const savedLan = !!(K.save && K.save.ch9 && K.save.ch9.saved === 'lan');
   if (m.key === 'lan' && !savedLan && !st.lanMad) {
     st.lanMad = true;
-    K.toast('Lan khoanh tay nhìn anh: "Hôm đó anh không chạy tới chỗ em. Giờ cần người thì mới nhớ ra em à? Hợp đồng đâu, đưa đây em đọc từng chữ."',
+    K.toast('Lan khoanh tay nhìn Minh: "Hôm đó anh không chạy tới chỗ em. Giờ cần người thì mới nhớ ra em à? Hợp đồng đâu, đưa đây em đọc từng chữ."',
       'Lan watches you with folded arms: "You saved the scooter but not the friendship, didn\'t you? Fine — hand over the contract. Once I\'m over it, I\'ll sign."', '#ff4d6d');
     K.toast('Lan vẫn còn giận. Đi ra xa một lúc rồi quay lại mời lần nữa nhé.',
       'Lan has not signed yet — walk away, then come back and ask once more.', '#ffd166');
@@ -423,8 +423,8 @@ export const CHAPTER = {
       intro: [
         { sp: 'Đại ca', vi: 'Minh à, vụ cuối nhé. Chở 300 cái túi "Lui Vuiton" ra kho bờ sông Hồng. Xong vụ này, 500 triệu nợ coi như xóa.' },
         { sp: 'Minh', vi: '300 túi thì một mình em chở sao nổi. Để em rủ thêm Béo, Còi, Tùng Bốc Đầu với Lan.' },
-        { sp: 'Đại ca', vi: 'Toàn người tin cậy chứ?' },
-        { sp: 'Minh', vi: 'Dạ, một đứa ham ăn, một đứa ăn theo, một đứa mê đóng phim. Được mỗi Lan là bình thường, thì chưa chắc đã chịu đi.' },
+        { sp: 'Đại ca', vi: 'Toàn người đáng tin cậy chứ?' },
+        { sp: 'Minh', vi: 'Dạ, một đứa ham ăn, một đứa ăn theo, một đứa mê đóng phim. Được mỗi Lan là bình thường, mà Lan thì chưa chắc đã chịu đi.' },
         { sp: 'Đại ca', vi: '...Bốn phút, gom đủ bốn đứa cho anh. Đứa nào thích gì thì cứ hứa cái đó.' },
       ],
       objective: {
@@ -636,7 +636,7 @@ export const CHAPTER = {
       params: { time: 120, talkR: 4, beat: 1.6, good: 0.28, holdNeed: 0.6, lyNeed: 4 },
       success: [
         { sp: 'Tùng Bốc Đầu', vi: 'Bốn cốc không trượt cốc nào. Tuyệt đối điện ảnh!' },
-        { sp: 'Béo', vi: 'Minh ơi... cái người mặc đồng phục đứng ở cửa kia... có phải khách không?' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Khoan... cái anh mặc đồng phục đứng ở cửa kia, phim này tao có mời đâu nhỉ?' },
       ],
       fail: [
         { sp: 'Béo', vi: 'Mày uống chậm quá, bia thành nước lã rồi! Rót lại, dzô lại từ đầu!' },
@@ -1018,7 +1018,8 @@ export const TYPES = {
         { color: 0x7a4adf, dx: -6, dz: 3 },  // Tùng Bốc Đầu
         { color: 0xe75480, dx: -2, dz: -6 }, // Lan
       ];
-      for (const m of crew) K.addProp(K.makeNpc(m.color, null), spot.x + m.dx, spot.z + m.dz);
+      const at = crew.map((m) => K.addProp(K.makeNpc(m.color, null), spot.x + m.dx, spot.z + m.dz));
+      t.coi = at[0];
       K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 14 }]);
       K.toast('Ăn mừng Tạ Hiện — đứng sát bàn, cột sáng chuyển XANH thì đứng im để cạn cốc. Nhúc nhích là tràn cốc, bỏ đi là uống lại từ đầu. Đủ 4 cốc là xong.',
         'Ta Hien celebration — stand around the table and watch the beacon: it glows GREEN when you should drink; off-beat spills the glass, stepping away restarts it. Four glasses to finish.', '#ffd166');
@@ -1042,6 +1043,12 @@ export const TYPES = {
       st.hold = 0;
       st.ly++;
       if (st.ly >= P.lyNeed) { cheerWin(st, def, K); return; }
+      if (st.ly === P.lyNeed - 1) {   // Béo với Còi chuồn từ cốc thứ ba
+        if (st.coi) st.coi.visible = false;
+        K.toast('🍻 Cạch! (cốc ' + st.ly + '/' + P.lyNeed + ') Béo nháy mắt lia lịa, rồi cùng Còi "đi vệ sinh". Hai đứa đi nhanh lắm.',
+          '🍻 Clink! (glass ' + st.ly + '/' + P.lyNeed + ') Béo winks a lot, then he and Còi "go to the toilet". Very fast.', '#8aff6a');
+        return;
+      }
       K.toast('🍻 Cạch! Dzô! (cốc ' + st.ly + '/' + P.lyNeed + ') Chờ cột sáng xanh tiếp theo.',
         '🍻 Clink! Down it! (glass ' + st.ly + '/' + P.lyNeed + ') — wait for the next green beat.', '#8aff6a');
     },

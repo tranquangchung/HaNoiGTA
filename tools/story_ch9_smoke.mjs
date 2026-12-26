@@ -268,7 +268,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(c44[0].comments[0].user === '@tungxich_official' && c44[0].comments[0].text === '(đã chặn bạn)',
     'caption 44 giu nguyen "(da chan ban)" cua tungxich');
   const j45 = C.missions.find((m) => m.num === 45).joke;
-  ok(j45 === 'Mất hết, còn đúng cái nịt. Mà cái nịt cũng đang cầm đồ.', 'joke 45 verbatim');
+  ok(j45 === 'Mất hết, còn đúng cái nịt. Mà cái nịt cũng đang nằm ngoài tiệm cầm đồ.', 'joke 45 verbatim');
   const c45 = C.missions.find((m) => m.num === 45).captions;
   ok(c45[0].comments[0].user === '@hang_sodo' && c45[0].comments[0].text === '(tài khoản không còn tồn tại)',
     'caption 45 giu nguyen "(tai khoan khong con ton tai)" cua hang_sodo');

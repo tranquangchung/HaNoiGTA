@@ -202,7 +202,7 @@ const COMMENTS26 = [
   {
     c: 'Người mẫu đâu mà toàn thấy anh đứng thế?',
     ch: [
-      { vi: 'Người mẫu bận, shop còn mỗi anh. Áo đẹp là nhờ áo đấy.' },
+      { vi: 'Người mẫu bận, shop còn mỗi anh. Được cái áo đẹp sẵn, ai mặc cũng đẹp.' },
       { vi: 'Hôm nay không có người mẫu.' },
       { vi: 'Anh đứng thì sao?' },
     ],
@@ -244,7 +244,7 @@ const COMMENTS26 = [
     ch: [
       { vi: 'Áo đen mặc vào gầy đi hai cân, khỏi cần tập thể dục.' },
       { vi: 'Cũng không già lắm.' },
-      { vi: 'Già thì do người chứ do gì áo.' },
+      { vi: 'Già là tại người chứ, đổ tại áo làm gì.' },
     ],
   },
   {
@@ -501,7 +501,7 @@ const NBR_TALKS = [
     { sp: 'Bà bán xôi', vi: '"Nó đi về phía hồ ấy. Cháu ra đấy mà hỏi tiếp."' },
   ],
   [
-    { sp: 'Cô hàng cơm', vi: '"Cô này hả? Nãy đứng đây nghe điện thoại, nói to lắm: "Bên kia rẻ hơn mà!" Rồi đi thẳng."' },
+    { sp: 'Cô hàng cơm', vi: '"Cô này hả? Nãy đứng đây nghe điện thoại, nói to lắm: ‘Bên kia rẻ hơn mà!’ Rồi đi thẳng."' },
     { sp: 'Cô hàng cơm', vi: '"Tôi chỉ nghe được có thế thôi. À, nó khen cơm nhà tôi ngon, mà nó có ăn đâu."' },
   ],
   [
@@ -944,7 +944,7 @@ export const CHAPTER = {
       ],
       joke: '4 người xem, 1 người mua. Tỉ lệ này đại gia cũng phải nể.',
       captions: [
-        CAP('Live 3 tiếng, 4 người xem, 3 người là mẹ tôi đăng nhập 3 máy.', '@lan_shop', 'mẹ anh mua 2 áo rồi 😂'),
+        CAP('Live 3 tiếng, 4 người xem, 3 người là mẹ Lan đăng nhập 3 máy.', '@lan_shop', 'mẹ em mua 2 áo rồi đấy 😂'),
         CAP('Chốt đơn cho em với cả nhà ơi 🔥 (cả nhà có mỗi mẹ)', '@khach_dem', 'ship không anh'),
         CAP('Bán hàng online dễ lắm. Khó là có người mua.', '@lan_shop', 'mai live tiếp'),
       ],
@@ -964,7 +964,7 @@ export const CHAPTER = {
         { sp: 'Lan', vi: 'Khó ở chỗ khách hay đổi địa chỉ lắm. Có chị đặt ở nhà, nhận ở cơ quan, mà người thì đang ở quán lẩu.' },
       ],
       objective: {
-        vi: 'Ship 10 đơn của Lan tới 4 điểm giao quanh Phố Cổ trong 8 phút. Ngồi trên xe, dừng lại ở cột sáng đỏ là giao được — mà có khách tới gần rồi mới báo đổi địa chỉ.',
+        vi: 'Ship 10 đơn của Lan tới 4 điểm giao quanh Phố Cổ trong 8 phút. Ngồi trên xe, dừng lại ở cột sáng đỏ là giao được. Nhưng có khách đợi mình chạy tới gần rồi mới báo đổi địa chỉ.',
         en: 'Deliver Lan\'s 10 orders to 4 drop points around the Old Quarter within 8 minutes. Ride up to a red beacon to deliver — get too close and the customer reroutes.',
       },
       params: {
@@ -1057,7 +1057,7 @@ export const CHAPTER = {
       captions: [
         CAP('Hôm nay gặp Faker Việt Nam. Faker thật có 6 cúp, em ấy có 6 lần bị chủ quán nhắc trả tiền.', '@fakerVN', 'đế vương không chấp gà 👑'),
         CAP('Quán net Hàng Bồ có một đế vương. Ngai vàng của em ấy là cái ghế nhựa.', '@fakerVN', 'ghế gaming nhé'),
-        CAP('0/12 nhưng tự tin 100%. Thanh xuân là thế.', '@chu_quannet', 'trả tiền giờ là đế vương'),
+        CAP('0/12 nhưng tự tin 100%. Thanh xuân là thế.', '@chu_quannet', 'đế vương trả tiền giờ chơi đi đã'),
       ],
     },
     {

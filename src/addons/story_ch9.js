@@ -178,7 +178,7 @@ function landAsk(st, def, K) {
   st.asking = true;
   const page = def.params.sodoPages[st.page];
   st.optsNow = shuffled(page.opts);
-  K.talk([{ sp: 'Chị Hằng', vi: 'Trang ' + (st.page + 1) + ' — ' + page.title + '. Anh cứ xem, xem kỹ quá là em buồn đấy.' }], {
+  K.talk([{ sp: 'Chị Hằng', vi: 'Trang ' + (st.page + 1) + ' — ' + page.title + '. Em cứ xem đi, nhưng xem kỹ quá là chị buồn đấy.' }], {
     choices: st.optsNow,
     onPick: (c) => landReply(st, def, c, K),
   });
@@ -193,7 +193,7 @@ function landReply(st, def, c, K) {
       'Found a real error! (' + st.found + '/' + P.sodoPages.length + ')', '#8aff6a');
   } else {
     st.time -= P.sodoPenalty;
-    K.toast('Soi thế thì không ra lỗi đâu, mất ' + P.sodoPenalty + ' giây. Chị Hằng: "Mình lật trang nhé anh, nhìn lâu mỏi mắt."',
+    K.toast('Soi thế thì không ra lỗi đâu, mất ' + P.sodoPenalty + ' giây. Chị Hằng: "Chị lật trang nhé em, nhìn lâu mỏi mắt."',
       'Nothing on this page — lost ' + P.sodoPenalty + ' seconds. Ms. Hang: "Turn to the next page?"', '#ffd166');
   }
   st.page++;
@@ -498,7 +498,7 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Minh ơi! Tao vừa ra xem lô đất của mày. Nó là một cái AO CÁ!' },
         { sp: 'Minh', vi: 'Thế còn cái biển "SẮP CÓ METRO"?' },
         { sp: 'Béo', vi: 'Cắm ở giữa ao! Có con cá rô đang đậu... à con cò đang đậu. Mà tao cũng góp tiền vào đấy, tao cầm cả cái xe rồi!' },
-        { sp: 'Béo', vi: 'Chủ nợ đang tới siết quán nước, siết cả cái xe. Lan thì đang giận mày đùng đùng. Mày chỉ kịp chạy tới MỘT chỗ thôi!' },
+        { sp: 'Béo', vi: 'Chủ nợ đang tới xiết quán nước, xiết cả cái xe. Lan thì đang giận mày đùng đùng. Mày chỉ kịp chạy tới MỘT chỗ thôi!' },
         { sp: 'Béo', vi: 'Chọn nhanh lên! Không kịp cái nào là mất trắng, còn đúng cái nịt đấy!' },
       ],
       objective: {
@@ -512,10 +512,10 @@ export const CHAPTER = {
       fail: [
         { sp: '', vi: 'Hết giờ! Quán, xe, tình bạn: MẤT TRẮNG cả ba. Còn lại một cái ao, mà cũng chẳng phải của mình.' },
       ],
-      joke: 'Mất hết, còn đúng cái nịt. Mà cái nịt cũng đang cầm đồ.',
+      joke: 'Mất hết, còn đúng cái nịt. Mà cái nịt cũng đang nằm ngoài tiệm cầm đồ.',
       captions: [
         CAP('Chủ đất có hướng hồ. Hồ có cá. Cá có metro.', '@hang_sodo', '(tài khoản không còn tồn tại)'),
-        CAP('Còn đúng cái nịt. Cái nịt cũng đang cầm đồ.', '@daica_hangbac', 'nợ anh 500 triệu nhé em'),
+        CAP('Còn đúng cái nịt. Cái nịt cũng đang nằm ngoài tiệm cầm đồ.', '@daica_hangbac', 'nợ anh 500 triệu nhé em'),
         CAP('Sắp có metro. Sắp có tiền. Sắp có... gì nữa nhỉ.', '@baTu_nuocche', 'sắp có trà, ra đây bà rót'),
       ],
     },
