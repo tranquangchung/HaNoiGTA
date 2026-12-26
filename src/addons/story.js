@@ -2240,7 +2240,7 @@ export function create(ctx) {
   const PAID = new Set(['ch1m1', 'ch1m2', 'ch1m5', 'ch2m6', 'ch3m11', 'ch3m12', 'ch3m13',
     'ch4m16', 'ch4m17', 'ch4m18', 'ch4m20', 'ch6m27', 'ch7m31', 'ch8m36', 'ch8m39', 'ch10m48']);
   const payOf = (def) => !PAID.has(def.id) ? 0
-    : (def.cost ? 0 : def.reward ? 50000 + def.reward : 100000);
+    : (def.cost ? 0 : def.reward ? 20000 + Math.round(def.reward * 0.55 / 5000) * 5000 : 50000);   // Grap is the main income
   for (const c of CHAPTERS) for (const m of c.missions) m.pay = payOf(m);       // shown in the journal (51_mmenu.js)
   function succeed(pre, opts) {
     if (!cur || phase === 'post') return;

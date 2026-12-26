@@ -30,10 +30,14 @@
 //   T2a/T2b walk AND drive toward the lake -> cannot stand on water
 //   T3a/T3b mouse drag+release -> camera stable ≤1°, no auto-spin while idle
 //   T4a  minimap in DOM and visibly rendering (+screenshot)
-//   T5   script mission 4 to completion -> reward received
 // Extra (reported, not exit-gating): T2c islet water probe, T3c pitch clamp,
 //   T4b big map on M, H1 E mount/dismount, H2 Space brake, H3 Shift run,
-//   H4 K jump, H5 damage on impacts, P1 pole colliders, T6 mission-1 info run.
+//   H4 K jump, H5 damage on impacts, P1 pole colliders.
+// DROPPED (VIEC 2026-12-26 task 2): T5 (mission 4 chase), T6 (mission 1 drive)
+//   tested odd jobs deleted in code43-B — 40_missions.js DEFS is now {} and
+//   start(n) always returns false. Story-mission equivalents are covered by
+//   tools/story_ch*_smoke.mjs + tools/studio/hud57_test.py (play.py harness).
+//   D8 kept as a regression that the legacy framework stays inert.
 //
 // Query string: ?lowfx=1&nolock=1 — nolock is the game's own test/dev hook
 // (main.js) forcing drag-orbit camera instead of pointer lock, which cannot
@@ -730,49 +734,8 @@ async function t4b(page) {
   if (!openOk) await snap(page, 't4b_bigmap_FAIL');
 }
 
-// ---------------- T5: mission 4 (survive 3-star chase) ----------------
-async function t5(page) {
-  await teleport(page, START.x, START.z, START.heading);
-  await pw16.step(page, 60);
-  // clear any auto-started mission so start(4) is unambiguous
-  let pre = await snapState(page);
-  if (pre.activeId) {
-    say(`mission ${pre.activeId} auto-active; debug-completing it before T5`);
-    await ev(page, (id) => { GH.missions.debugComplete(id); }, pre.activeId);
-    await pw16.step(page, 30);
-    pre = await snapState(page);
-  }
-  await ev(page, `window.__mcb = []; GH.missions.onComplete((p) => window.__mcb.push({ id: p.id, win: p.win, reward: p.reward }))`);
-  const money0 = pre.money;
-  const started = await ev(page, `GH.missions.start(4) === true`);
-  await pw16.step(page, 60);
-  let s = await snapState(page);
-  const heatUp = s.heat > 0 || s.activeId === 4;
-  let maxHeat = s.heat, minHealth = s.health, chaseShot = false, it = 0;
-  for (; it < 110; it++) {
-    await pw16.step(page, 60);
-    s = await snapState(page);
-    maxHeat = Math.max(maxHeat, s.heat); minHealth = Math.min(minHealth, s.health);
-    if (!chaseShot && it === 6) { await snap(page, 't5_chase'); chaseShot = true; }
-    if (s.done.includes(4)) break;
-  }
-  await pw16.step(page, 60);
-  const fin = await snapState(page);
-  const mcb = await ev(page, `window.__mcb || []`);
-  const doneOk = fin.done.includes(4);
-  const delta = fin.money - money0;
-  const cbOk = mcb.some((p) => p.id === 4 && p.win === true);
-  const pass = started && heatUp && doneOk && delta >= 250000 && cbOk;
-  const shot = await snap(page, doneOk ? 't5_mission4_done' : 't5_mission4_FAIL');
-  record('T5', 'mission 4 scripted to completion -> reward received', true, pass, [
-    `start(4)=${started}; money0=${money0}; heat after start=${s.heat > 0 ? '>0' : s.heat}; maxHeat=${maxHeat.toFixed(2)}`,
-    `loop iters=${it + 1} (~${((it + 1) * 60) / 60}s sim); done includes 4: ${doneOk}; activeId=${fin.activeId}`,
-    `money1=${fin.money}; delta=${delta} (reward 300000; bust penalty -10% tolerated)`,
-    `onComplete payloads: ${JSON.stringify(mcb)}`,
-    `health min during chase=${minHealth.toFixed(1)}; shot: ${shot}`,
-  ]);
-  return fin;
-}
+// T5 (mission 4 chase) DROPPED VIEC 2026-12-26: mission 4 deleted in code43-B;
+// story missions + Grap gigs replaced it (see hud57_test.py / story smokes).
 
 // ---------------- P1: pole colliders (static probe) ----------------
 async function p1(page) {
@@ -803,103 +766,9 @@ async function p1(page) {
   ]);
 }
 
-// ---------------- T6: mission 1 driven (info-grade bonus) ----------------
-const TAU = Math.PI * 2;
-const wrapA = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
-
-async function t6(page) {
-  // clear straight for the run-up
-  let s = await snapState(page);
-  let dir = START.heading, bestLen = 0;
-  for (const h of [0, Math.PI, Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
-    for (const L of [50, 35, 22]) {
-      if (await clearPath(page, START.x, START.z, h, L, 1.2)) { if (L > bestLen) { bestLen = L; dir = h; } break; }
-    }
-  }
-  await teleport(page, START.x, START.z, dir);
-  await pw16.step(page, 30);
-  s = await snapState(page);
-  if (s.activeId) { await ev(page, (id) => { GH.missions.debugComplete(id); }, s.activeId); await pw16.step(page, 30); }
-  const money0 = (await snapState(page)).money;
-  const started = await ev(page, `GH.missions.start(1) === true`);
-  await ev(page, `(() => { const st = GH.player.state; if (st.onFoot) {
-    const v = GH.vehicleTypes.scooter({ x: st.x, z: st.z, heading: st.heading });
-    GH.player.attachVehicle(v); } })()`);
-  await pw16.step(page, 20);
-  // empirical steer sign: accelerate, hold 'd', see which way heading moves
-  await kb.press(page, 'w'); await pw16.step(page, 60);
-  const hA = (await snapState(page)).heading;
-  await kb.press(page, 'd'); await pw16.step(page, 30);
-  await kb.release(page, 'd'); await kb.release(page, 'w');
-  await pw16.step(page, 30);
-  const hB = (await snapState(page)).heading;
-  const dTurn = wrapA(hB - hA);
-  const steerSign = Math.abs(dTurn) < 0.05 ? 1 : (dTurn > 0 ? 1 : -1);
-  say(`T6 steer probe: dTurn=${dTurn.toFixed(3)} -> steerSign=${steerSign}`);
-  const markers = () => ev(page, `GH.missions.markers().map(m => ({ x: m.x, z: m.z, kind: m.kind, id: m.id }))`);
-  let mk = await markers();
-  const pick = (list) => {
-    const t = list.filter((m) => m.kind !== 'start');
-    const src = t.length ? t : list;
-    if (!src.length) return null;
-    let best = src[0], bd = 1e18;
-    for (const m of src) { const d = (m.x - (s ? s.x : 0)) ** 2 + (m.z - (s ? s.z : 0)) ** 2; if (d < bd) { bd = d; best = m; } }
-    return best;
-  };
-  let tgt = pick(mk);
-  const st = { stuck: 0, minDist: 1e9, delivered: 0, chunks: 0, stuckChunks: 0 };
-  let last = { x: (await snapState(page)).x, z: (await snapState(page)).z };
-  const wall0 = Date.now();
-  for (let c = 0; c < 420 && Date.now() - wall0 < 260000; c++) {
-    await pw16.step(page, 15);
-    st.chunks++;
-    s = await snapState(page);
-    if (s.done.includes(1) || s.activeId !== 1) break;
-    if (!tgt) break;
-    const dist = Math.hypot(tgt.x - s.x, tgt.z - s.z);
-    st.minDist = Math.min(st.minDist, dist);
-    if (c % 4 === 0) {
-      const mk2 = await markers();
-      if (mk2.length < mk.length) st.delivered++;
-      mk = mk2;
-      const t2 = pick(mk);
-      if (t2) tgt = t2;
-    }
-    const moved = Math.hypot(s.x - last.x, s.z - last.z);
-    last = { x: s.x, z: s.z };
-    if (moved < 0.09) st.stuckChunks++; else st.stuckChunks = Math.max(0, st.stuckChunks - 1);
-    if (st.stuckChunks > 6) {                       // ~1.5s wedged: reverse out
-      st.stuck++; st.stuckChunks = 0;
-      await kb.releaseAll(page);
-      await kb.press(page, 's');
-      await pw16.step(page, 24);
-      await kb.release(page, 's');
-    }
-    const err = wrapA(Math.atan2(tgt.x - s.x, tgt.z - s.z) - s.heading);
-    if (Math.abs(err) < 0.9) await kb.press(page, 'w'); else await kb.release(page, 'w');
-    if (Math.abs(err) > 1.2 && Math.abs(s.speed) > 7) await kb.press(page, 'Space');
-    else await kb.release(page, 'Space');
-    const rightKey = steerSign > 0 ? 'd' : 'a';
-    const leftKey = steerSign > 0 ? 'a' : 'd';
-    if (err > 0.15) { await kb.press(page, rightKey); await kb.release(page, leftKey); }
-    else if (err < -0.15) { await kb.press(page, leftKey); await kb.release(page, rightKey); }
-    else { await kb.release(page, rightKey); await kb.release(page, leftKey); }
-  }
-  await kb.releaseAll(page);
-  await pw16.step(page, 150);
-  const fin = await snapState(page);
-  const delta = fin.money - money0;
-  const done = fin.done.includes(1);
-  const shot = await snap(page, 't6_mission1_end');
-  record('T6', 'mission 1 (banh mi delivery) driven to reward (bonus)', false,
-    started && done && delta >= 40000, [
-    `start(1)=${started}; steerSign=${steerSign}; chunks=${st.chunks} (~${st.chunks * 15 / 60}s sim + rAF), wall ${((Date.now() - wall0) / 1000).toFixed(0)}s`,
-    `delivered markers seen=${st.delivered}; min dist to target=${st.minDist.toFixed(1)}m; stuck events=${st.stuck}`,
-    `mission done=${done}; activeId=${fin.activeId}; money ${money0}->${fin.money} (delta ${delta}; need >=40000)`,
-    `shot: ${shot}`,
-  ]);
-}
-
+// T6 (mission 1 driven) DROPPED VIEC 2026-12-26: mission 1 deleted in code43-B.
+// The story replacement ch1m1 (banh mi delivery) is exercised by the story smokes
+// and hud57_test.py section C/E under the play.py harness.
 // ---------------- H5: damage system ----------------
 async function h5(page) {
   const s = await snapState(page);
@@ -1311,60 +1180,31 @@ async function d7cam(page) {
     [...notes, `shot: ${shot}`]);
 }
 
-// D8 — mission loop: reward EXACTLY once, delta matches spec, markers clear, no retrigger,
-// M toggles during mission.
+// D8 — legacy mission framework must stay INERT (VIEC 2026-12-26 task 2):
+// code43-B emptied 40_missions.js DEFS (odd jobs replaced by story + Grap gigs),
+// so start(n) must always return false, nothing may pay, no markers/list entries
+// may spawn, and no onComplete may fire. Live-mission coverage lives in
+// tools/story_ch*_smoke.mjs + tools/studio/hud57_test.py (play.py harness).
 async function d8mission(page) {
-  let s = await snapState(page);
-  if (s.activeId) { await ev(page, (id) => { GH.missions.debugComplete(id); }, s.activeId); await pw16.step(page, 30); }
   await ev(page, `window.__d8 = []; GH.missions.onComplete((p) => window.__d8.push({ id: p.id, win: p.win, reward: p.reward }))`);
   const money0 = (await snapState(page)).money;
-  let mid = 0;
-  // run7 diff (c) / Bug #10-T5: prefer m5 so m4 stays FRESH for T5 (D8 consumes
-  // whatever it starts). m2 is consumed below by the M-toggle block either way.
-  for (const id of [5, 3, 4, 2, 1]) {
-    if (await ev(page, (i) => GH.missions.start(i) === true, id)) { mid = id; break; }
+  const started = [];
+  for (const id of [5, 4, 3, 2, 1]) {
+    started.push(await ev(page, (i) => GH.missions.start(i) === true, id));
   }
-  const started = mid > 0;
-  await pw16.step(page, 30);
-  const mkDuring = await ev(page, `GH.missions.markers().length`);
-  const done = started ? await ev(page, (i) => { GH.missions.debugComplete(i); return GH.missions.doneIds.includes(i); }, mid) : false;
-  await pw16.step(page, 120);
-  await page.waitForTimeout(400);
+  await pw16.step(page, 600);                          // 10s idle: nothing may retrigger
   const sFin = await snapState(page);
   const delta = sFin.money - money0;
-  const p4 = await ev(page, (i) => (window.__d8 || []).filter((p) => p.id === i), mid);
-  // harness #8: count only THIS mission's markers. 40_missions.js markers() has no id-4
-  // branch while active (during=0 by design) and its fallback pushes start-beacons for
-  // every not-done mission once nothing is active (after=5 legit), so a raw length
-  // comparison mis-FAILs. Filter by id: "no marker for the completed mission remains".
-  const mkAfter = await ev(page, `GH.missions.markers().filter((m) => m.id === ${mid}).length`);
-  await pw16.step(page, 600);                          // 10s idle: no retrigger
-  const sLater = await snapState(page);
-  const retriggered = started && sLater.activeId === mid;
-  // M toggle during a mission
-  const started2 = await ev(page, `GH.missions.start(2) === true`);
-  await pw16.step(page, 30);
-  await kb.press(page, 'm'); await pw16.step(page, 10); await kb.release(page, 'm');
-  const mapOpen = await ev(page, `(() => { const e = document.querySelector('#sh-bigmap');
-    return e ? getComputedStyle(e).display !== 'none' : false; })()`);
-  const actAfterM = (await snapState(page)).activeId;
-  await kb.press(page, 'm'); await pw16.step(page, 10); await kb.release(page, 'm');
-  if (started2) { await ev(page, `GH.missions.debugComplete(2)`); await pw16.step(page, 30); }
-  const once = p4.length === 1;
-  // run7 diff (c): expected reward from the mission table, not hardcoded (D8 may now
-  // run m5 instead of m4 so m4 stays fresh for T5). debugComplete pays DEFS reward
-  // rounded to 1000 (40_missions.js finish()), so tolerance +/-1000 applies to any id.
-  const wantReward = await ev(page, (i) => { const m = GH.missions.list().find((x) => x.id === i); return m ? m.reward : 0; }, mid);
-  const rewardOk = wantReward > 0 ? Math.abs(delta - wantReward) <= 1000 : delta > 0;
-  const pass = started && done && once && rewardOk && mkAfter === 0 && !retriggered && mapOpen &&
-    (!started2 || actAfterM === 2);
+  const cbs = await ev(page, `window.__d8 || []`);
+  const mk = await ev(page, `GH.missions.markers().length`);
+  const list = await ev(page, `GH.missions.list().length`);
+  const pass = started.every((x) => x === false) && delta === 0 && cbs.length === 0 &&
+    mk === 0 && list === 0 && !sFin.activeId;
   const shot = pass ? null : await snap(page, 'd8_mission_FAIL');
-  record('D8', 'mission loop: reward once, markers clear, no retrigger, M during mission', false, pass, [
-    `started mission ${mid}=${started}; done=${done}; money ${money0}->${sFin.money} delta=${delta} (spec m${mid}: ${wantReward}±1000 => ${rewardOk})`,
-    `onComplete payloads id=${mid}: ${p4.length} (expect exactly 1) ${JSON.stringify(p4).slice(0, 150)}`,
-    `markers during=${mkDuring} after(id=${mid})=${mkAfter} (expect no id=${mid} markers; start-beacons for remaining missions are legitimate); retriggered after 10s idle=${retriggered}`,
-    `start(2)=${started2}; M during mission: bigmap=${mapOpen}, activeId after M=${actAfterM}`,
-    `shot: ${shot}`,
+  record('D8', 'legacy framework inert: start(n)=false, no pay/markers/onComplete', false, pass, [
+    `start(5..1) results: ${JSON.stringify(started)} (expect all false); list()=${list}; markers()=${mk}`,
+    `money ${money0}->${sFin.money} delta=${delta} (expect 0); onComplete payloads=${cbs.length} (expect 0)`,
+    `activeId after attempts=${sFin.activeId} (expect falsy); shot: ${shot}`,
   ]);
 }
 
@@ -1511,9 +1351,7 @@ async function main() {
       await t3(page); await nanScan(page, 'T3');
       await t4(page); await nanScan(page, 'T4');
       await t4b(page); await nanScan(page, 'T4b');
-      await t5(page); await nanScan(page, 'T5');
       await p1(page); await nanScan(page, 'P1');
-      await t6(page); await nanScan(page, 'T6');
       await h5(page); await nanScan(page, 'H5');
     }
     await d1record();

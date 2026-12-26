@@ -263,7 +263,9 @@ export function create(ctx) {
     if (offerEl || !document.body) return;
     offerEl = document.createElement('div');
     offerEl.id = 'grapOffer';
-    offerEl.style.cssText = 'position:fixed;right:10px;bottom:130px;z-index:40;display:none;' +
+    // bottom:164 clears the 142px-tall speedo panel (#sh-spdwrap, right:14/bottom:14):
+    // at 130 the offer box overlapped its top edge by 26px (hud57 E sweep, 3 sizes).
+    offerEl.style.cssText = 'position:fixed;right:10px;bottom:164px;z-index:40;display:none;' +
       'background:rgba(10,14,20,.88);border:1px solid #00d26a;border-radius:10px;padding:8px 10px;' +
       'color:#e8f5e9;font:12px/1.5 system-ui,sans-serif;min-width:210px;pointer-events:none;';
     document.body.appendChild(offerEl);
@@ -740,6 +742,9 @@ export function create(ctx) {
       // test hooks — bypass the delay, force a kind, force late/spill
       make(kind, avoid) { S.wang = S.wkh = true; S.cool = 0; return startOffer(kind || undefined, avoid || null); },
       offerNow() { S.nextT = 0; return canOffer(); },
+      // VIEC task 4: expose the spot table so a test can scan every
+      // pickup/drop point for water / wall / rail placement
+      spotList() { return spots().map((s) => ({ id: s.id, vi: s.vi, x: s.x, z: s.z })); },
       forceLate() { if (S.order) S.order.late = true; },
       forceSpill() { if (S.order) { S.order.spilled = true; S.order.rough = true; } },
       teleportTo(pt) {

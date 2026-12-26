@@ -186,7 +186,7 @@ try {
     }
     assert.ok(ticks < 4000, 'phải tới nơi trong 4000 tick');
     assert.strictEqual(info().phase, 'post', 'đến nơi trên xe → succeed');
-    assert.strictEqual(ctx.player.state.money, 200000, 'nước dùng còn 100% → tip = params.pay + tiền công 100000');
+    assert.strictEqual(ctx.player.state.money, 150000, 'nước dùng còn 100% → tip = params.pay + tiền công 100000');
     assert.strictEqual(lastPost().id, 'ch2m6');
     finishPost();
     assert.ok(info().done.indexOf('ch2m6') >= 0, 'thắng → vào done');
