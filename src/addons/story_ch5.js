@@ -475,10 +475,12 @@ function dePicked(st, def, K, c) {
   const P = def.params, s = K.ctx && K.ctx.state;
   st.hasClock = !!(s && typeof s.dayT === 'number');
   if (st.hasClock) {
-    const dayLen = (K.ctx.weather && K.ctx.weather.dayLen) || 480;
+    const dayLen = (K.ctx.weather && K.ctx.weather.dayLen) || 1200;   // TUN.dayLen (VIEC code48 #1)
     const target = (((P.drawHour || 18.5) - 6 + 24) % 24) / 24;
     let d = target - s.dayT;
-    if (d > 0) s.clockRate = Math.min(12, Math.max(1, d * dayLen / (P.drawWait || 5)));
+    // cap scales with dayLen so the real-time wait to 18:30 stays ~5 s (drawWait)
+    // whether the clock is capped or not (was min(12, …) at dayLen 480)
+    if (d > 0) s.clockRate = Math.min(30, Math.max(1, d * dayLen / (P.drawWait || 5)));
   }
 }
 function tickDe(h, st, def, K) {

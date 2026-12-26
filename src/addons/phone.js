@@ -208,13 +208,15 @@ export function create(ctx) {
           `<div class="ph-card" style="margin-top:10px"><div class="ph-row"><span>Thời tiết</span><b data-k="wx">${w.icon} ${w.vi}</b></div>` +
           `<div class="ph-row"><span>Nhiệt độ</span><b data-k="temp">${Math.round(w.temp)}°C</b></div>` +
           `<div class="ph-row"><span>Độ ướt mặt đường</span><b data-k="wet">${Math.round(w.wet * 100)}%</b></div></div>` +
-          `<button class="ph-btn" data-act="sleep"><span class="em">🛏️</span><span>Ngủ đến sáng<small>Sleep until 07:00 · dậy không no / wake up not full</small></span><span class="r">${fmtVND(SLEEP_FEE)}</span></button>` +
+          bedBtn() +
           msgHtml();
       },
       live() {
         const w = weatherNow();
         return { clock: clockStr(), phase: phaseText(), wx: `${w.icon} ${w.vi}`, temp: Math.round(w.temp) + '°C', wet: Math.round(w.wet * 100) + '%' };
       },
+      // VIEC code48 #5: near a bed -> sleep; far -> "tìm nhà nghỉ gần nhất"
+      sig() { const b = nearestBed(); return b.d <= SLEEP_R ? 'bed' : 'far'; },
     },
     radio: {
       html() {
@@ -360,6 +362,7 @@ export function create(ctx) {
       go(arg);
     } else if (kind === 'ride') callRide(RIDES.find((r) => r.type === arg));
     else if (kind === 'sleep') sleep();
+    else if (kind === 'findbed') findBed();   // VIEC code48 #5
     else if (kind === 'like') { if (ctx.feed) { ctx.feed.like(+arg); render(); } }
     else if (kind === 'radio') {
       const r = radio(), p = ps();
@@ -443,9 +446,58 @@ export function create(ctx) {
     lastMoney = p.money;
     ctx.player.attachVehicle(v);
     saveStats();
-    result(true, `${def.icon} ${def.vi} đã tới! −${fmtVND(def.fee)}`, `${def.en} delivered! −${fmtVND(def.fee)}`);
+    result(true, `${def.icon} ${def.vi} đã tới! Đã trả ${fmtVND(def.fee)} tiền xe.`, `${def.en} delivered! Paid ${fmtVND(def.fee)}.`); // VIEC code48 #7
     setOpen(false);
     return true;
+  }
+  // ---- VIEC code48 #5: sleep only within 25 m of an inn or Minh's house ----
+  const SLEEP_R = 25, TAU = Math.PI * 2;
+  function minhHouse() {
+    const oqc = ctx.city && ctx.city.pois && ctx.city.pois.oqCenter;
+    return oqc ? { x: oqc.x + 85, z: oqc.z + 55 } : { x: 684, z: -284 };   // story_ch5 fallback
+  }
+  function playerXZ() {
+    const p = ps();
+    if (!p) return { x: 0, z: 0 };
+    if (!p.onFoot && p.vehicle) return { x: p.vehicle.state.x, z: p.vehicle.state.z };
+    return { x: p.x, z: p.z };
+  }
+  function nearestBed() {
+    const pp = playerXZ();
+    let best = { d: Infinity, vi: '', x: 0, z: 0 };
+    for (const n of ctx.inns || []) {
+      const d = Math.hypot(n.x - pp.x, n.z - pp.z);
+      if (d < best.d) best = { d, vi: n.vi, x: n.x, z: n.z };
+    }
+    const m = minhHouse();
+    const dm = Math.hypot(m.x - pp.x, m.z - pp.z);
+    if (dm < best.d) best = { d: dm, vi: 'nhà Minh', x: m.x, z: m.z };
+    return best;
+  }
+  function dirTo(x, z) {   // compass word; +x = east, +z = south (life_data.js)
+    const pp = playerXZ();
+    const a = Math.atan2(x - pp.x, z - pp.z);
+    const D = ['phía Nam', 'đông Nam', 'phía Đông', 'đông Bắc', 'phía Bắc', 'tây Bắc', 'phía Tây', 'tây Nam'];
+    return D[Math.round((((a % TAU) + TAU) % TAU) / (Math.PI / 4)) % 8];
+  }
+  function sleepBusy() {   // reason a running job/mission blocks sleep ('' = clear)
+    if (ctx.story && ctx.story.isActive && ctx.story.isActive()) return 'Đang làm nhiệm vụ — xong việc rồi ngủ nhé!';
+    if (ctx.missions && ctx.missions.active) return 'Đang có nhiệm vụ đang chạy — hoàn thành rồi hẵng ngủ!';
+    const life = (ctx.addons || []).find((a) => a && a.id === 'life');
+    if (life && life.debug && life.debug.job && life.debug.job.on) return 'Đang bán bánh mì dở — ngủ gì mà bán!';
+    return '';
+  }
+  function bedBtn() {
+    const b = nearestBed();
+    if (b.d <= SLEEP_R)
+      return `<button class="ph-btn" data-act="sleep"><span class="em">🛏️</span><span>Ngủ đến sáng<small>Sleep until 07:00 · ${b.vi} · dậy không no</small></span><span class="r">${fmtVND(SLEEP_FEE)}</span></button>`;
+    return `<button class="ph-btn" data-act="findbed"><span class="em">🛏️</span><span>Tìm nhà nghỉ gần nhất<small>Find the nearest guesthouse · chỉ ngủ được khi ở gần</small></span><span class="r">${b.vi ? Math.round(b.d) + ' m' : '—'}</span></button>`;
+  }
+  function findBed() {
+    const b = nearestBed();
+    if (!b.vi) return result(false, 'Không tìm thấy nhà nghỉ nào', 'No guesthouse found');
+    return result(true, `Nhà nghỉ gần nhất: ${b.vi}, cách ${Math.round(b.d)} m, đi về ${dirTo(b.x, b.z)}. Chỉ ngủ được khi ở gần trong ${SLEEP_R} m!`,
+      'Nearest guesthouse ' + Math.round(b.d) + ' m away — sleep works within ' + SLEEP_R + ' m');
   }
   function sleep() {
     const p = ps();
@@ -454,12 +506,21 @@ export function create(ctx) {
     // teleport to 07:00 with the bike under you (callRide has the same gate)
     if (!p.onFoot || p.vehicle) return result(false, 'Đang ngồi trên xe thì không ngủ được!', 'Not while you are riding!');
     if (ctx.police && (ctx.police.stars || 0) > 0) return result(false, 'Đang bị truy đuổi, ngủ sao được!', 'Police are after you — no sleeping!');
-    const h = hours();
-    if (h >= 6 && h < 10) return result(false, 'Trời đã sáng rồi!', 'It is already morning!');
+    // VIEC code48 #5: nhà nghỉ/nhà Minh only, and not mid-job
+    const busy = sleepBusy();
+    if (busy) return result(false, busy, 'Finish the job first');
+    const bed = nearestBed();
+    if (!bed.vi || bed.d > SLEEP_R)
+      return result(false, 'Chỗ này không ngủ được! ' + (bed.vi ? `${bed.vi} xa quá (${Math.round(bed.d)} m) — về ${dirTo(bed.x, bed.z)} nhé.` : 'Không tìm thấy nhà nghỉ nào.'),
+        'Sleep works only near an inn or Minh\'s house');
     if ((p.money || 0) < SLEEP_FEE) return result(false, 'Không đủ tiền thuê phòng! Cần ' + fmtVND(SLEEP_FEE), 'Not enough money for a room! Need ' + fmtVND(SLEEP_FEE));
     p.money -= SLEEP_FEE;
     lastMoney = p.money;
     gs.dayT = MORNING_DAYT;
+    // VIEC code48: sleep always crosses the 06:00 day boundary, so bump the
+    // day counter the world clock would have wrapped on its own (redlight.js
+    // once-per-day gate reads state.dayN).
+    gs.dayN = (gs.dayN || 0) + 1;
     // sleep does NOT fill the belly: hunger (life.js) still owns health, and
     // stamina only comes back up to the hunger ceiling (stMax)
     if (typeof p.stamina === 'number') p.stamina = Math.min(100, typeof p.stMax === 'number' ? p.stMax : 100);

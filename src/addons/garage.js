@@ -490,7 +490,7 @@ export function create(ctx) {
     applyLook(cur.v, d);
     cur.v._garageOwn = true;
     writeSave(cur.v);
-    if (ctx.hud) ctx.hud.toast('Độ xe xong: −' + vnd(total) + '₫', 'Ride customised: −' + vnd(total) + '₫', '#ffd24a');
+    if (ctx.hud) ctx.hud.toast('Độ xe xong, hết ' + vnd(total) + '₫.', 'Ride customised, paid ' + vnd(total) + '₫', '#ffd24a'); // VIEC code48 #7
     if (stage3) feedPost(FEED_STAGE3, { veh: vehName, vehEn }, 'garage');
     else if (total > 0) feedPost(FEED_LOOK, { veh: vehName, vehEn, money: vnd(total) }, 'garage');
     close(true);

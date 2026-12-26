@@ -10,10 +10,10 @@
 import { TUN, LAYOUT } from '../core/00_const.js';
 import { buildScooter, buildCar } from '../world/36_scooter.js';
 import { getLib } from '../world/35_chars.js';
-import { PLACES, BUFFS, TUNE, CHECKPOINTS, CHECK_HOURS, CUSTOMER_LINES, VENDOR_SNACKS } from './life_data.js';
+import { PLACES, BUFFS, TUNE, CHECKPOINTS, CHECK_HOURS, CUSTOMER_LINES, VENDOR_SNACKS, INNS } from './life_data.js';
 
 const SAVE_KEY = 'hanoi36_life';
-const HUNGER_RATE = 1 / 6, HUNGER_MIN = 20, FULL_FOR = 60;   // fed a second lost to hunger (100→20 ≈ 8 min), its floor, seconds a meal holds
+const HUNGER_RATE = 1 / 10.5, HUNGER_MIN = 20, FULL_FOR = 60;   // VIEC code48 #2: 100→20 in ~14 min (was 8 min at dayLen 480; ~2-3 meals per 20-min game day), its floor, seconds a meal holds
 // fed sets the stamina CEILING (state.stMax): 25 at the hungry floor, 100 when full
 const ST_CEIL_MIN = 25;
 // Hunger toasts: ONE line per milestone, merged health + stamina reminders —
@@ -262,6 +262,75 @@ export function create(ctx) {
     g.visible = false;
     root.add(g);
     checkpoints.push({ id: c.id, x: s.x, z: s.z, g, mL, mR, active: false });
+  }
+
+  // ---------------- VIEC code48 #5: nhà nghỉ (inns) ----------------
+  // The only places you may sleep (phone.js enforces the 25 m rule). Snapped
+  // like the eateries so the door faces a road; published as ctx.inns for
+  // phone.js and drawn on the map layer below.
+  const inns = [];
+  for (const n of INNS) {
+    const s = snapRoadside(n.at[0], n.at[1], 2.2, 15);
+    taken.push(s);
+    const g = new THREE.Group();
+    g.position.set(s.x, city.groundY ? city.groundY(s.x, s.z) : 0, s.z);
+    g.rotation.y = s.heading;           // local +z faces the road
+    const wall = lam(0xd9c9a8), roof = lam(0x8c3b2e), wood = lam(0x6b4a2f);
+    box(g, wall, 5.0, 4.6, 4.0, 0, 2.3, 0);                     // two-storey tube house
+    box(g, roof, 5.6, 0.3, 4.6, 0, 4.75, 0);
+    box(g, lam(0x3a2a1a), 1.0, 2.1, 0.1, -1.2, 1.05, 2.02);     // door
+    box(g, lam(0x9fc4d8), 0.9, 0.9, 0.08, 1.2, 1.5, 2.02);      // ground window
+    for (const wx of [-1.2, 1.2]) box(g, lam(0x9fc4d8), 0.9, 0.9, 0.08, wx, 3.4, 2.02);
+    const sign = makeLabel(512, 128);
+    drawLabel(sign, 'NHÀ NGHỈ', null, null, '#ffd166');
+    const sm = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65),
+      new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true }));
+    sm.position.set(0, 2.6, 2.08);
+    g.add(sm);
+    for (const bx of [-1.6, 1.6]) {                             // pavement benches
+      box(g, wood, 1.4, 0.08, 0.45, bx, 0.45, 2.7);
+      box(g, wood, 1.4, 0.4, 0.08, bx, 0.66, 2.9);
+    }
+    const lab = makeLabel(512, 160);
+    drawLabel(lab, n.vi, null, null, '#8fd16a');
+    lab.spr.scale.set(4.8, 1.5, 1);
+    lab.spr.position.set(0, 5.8, 0);
+    g.add(lab.spr);
+    root.add(g);
+    inns.push({ id: n.id, vi: n.vi, x: s.x, z: s.z, snapped: s.ok });
+  }
+  ctx.inns = inns;
+
+  // ---------------- VIEC code48 #4: hospital gate (wake-up point) ----------------
+  // Open pavement by Hoan Kiem lake: "BỆNH VIỆN" sign + red cross + benches.
+  // life.js snaps it to the kerb and publishes the EXACT spot as ctx.hosp;
+  // 30_player.js teleports a downed player there (fallback: LAYOUT.hosp).
+  {
+    const s = snapRoadside(LAYOUT.hosp.x, LAYOUT.hosp.z, 2.6, 20);
+    taken.push(s);
+    const g = new THREE.Group();
+    g.position.set(s.x, city.groundY ? city.groundY(s.x, s.z) : 0, s.z);
+    g.rotation.y = s.heading;
+    const steel = lam(0x8f959c);
+    for (const px of [-2.2, 2.2]) {
+      const p = new THREE.Mesh(gPole, steel); p.scale.y = 3.2; p.position.set(px, 1.6, 0); g.add(p);
+    }
+    box(g, lam(0xf4f4f0), 5.2, 1.0, 0.12, 0, 3.4, 0);           // white sign board
+    box(g, lam(0xd32f2f), 0.9, 0.3, 0.16, -1.8, 3.4, 0);        // red cross
+    box(g, lam(0xd32f2f), 0.3, 0.9, 0.16, -1.8, 3.4, 0);
+    const sign = makeLabel(512, 128);
+    drawLabel(sign, 'BỆNH VIỆN', null, null, '#d32f2f');
+    const sm = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.75),
+      new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true }));
+    sm.position.set(0.6, 3.4, 0.08);
+    g.add(sm);
+    const back = sm.clone(); back.rotation.y = Math.PI; back.position.z -= 0.16; g.add(back);
+    for (const bx of [-1.4, 1.4]) {                             // benches
+      box(g, lam(0x6b4a2f), 1.5, 0.08, 0.5, bx, 0.45, 1.3);
+      box(g, lam(0x6b4a2f), 1.5, 0.45, 0.08, bx, 0.68, 1.52);
+    }
+    root.add(g);
+    ctx.hosp = { x: s.x, z: s.z };
   }
 
   // ---------------- persistent state ----------------
@@ -728,7 +797,7 @@ export function create(ctx) {
         job.stock--;
         S.today.served++; S.today.earned += earn; S.today.tips += tip;
         S.stats.served++; S.stats.earned += earn; S.stats.tips += tip;
-        toast('Bán được 1 cái +' + fmtVND(earn) + (tip ? ' (bo ' + fmtVND(tip) + ' — giao nhanh!)' : ''),
+        toast('Bán được 1 cái, thu ' + fmtVND(earn) + (tip ? ' (bo ' + fmtVND(tip) + ' — giao nhanh!)' : ''),
           'Sold one banh mi' + (tip ? ', fast-service tip ' + fmtVND(tip) : ''), '#8f8');
         if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
         releaseCust(c); job.custs.splice(i, 1);
@@ -923,8 +992,8 @@ export function create(ctx) {
       const st = ps();
       if (st) st.money = (st.money || 0) + TUNE.thiefReward;
       S.stats.dogs++;
-      toast('BẮT ĐƯỢC TRỘM CHÓ! Cứu được chú chó — bà con vỗ tay +' + fmtVND(TUNE.thiefReward),
-        'Dog thieves stopped! Dog rescued, villagers cheer +' + fmtVND(TUNE.thiefReward), '#8aff6a');
+      toast('BẮT ĐƯỢC TRỘM CHÓ! Cứu được chú chó — bà con thưởng ' + fmtVND(TUNE.thiefReward) + '.',
+        'Dog thieves stopped! Dog rescued, villagers pay ' + fmtVND(TUNE.thiefReward), '#8aff6a'); // VIEC code48 #7
       feedPost(FEED_DOG, {}, 'dogrescue');
       if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
       startCheer(thief.x, thief.z);
@@ -1025,6 +1094,25 @@ export function create(ctx) {
       if (!k.active) continue;
       const [x, y] = W2M(k.x, k.z);
       g.fillStyle = '#2f6bff'; g.beginPath(); g.arc(x, y, r * 0.8, 0, TAU); g.fill();
+    }
+    // VIEC code48 #5/#4: inn beds (green) + hospital cross (white/red) on the map
+    for (const n of inns) {
+      const [x, y] = W2M(n.x, n.z);
+      if (x < -10 || y < -10 || x > S2 + 10 || y > S2 + 10) continue;
+      g.fillStyle = '#8fd16a'; g.strokeStyle = '#000'; g.lineWidth = 2;
+      g.beginPath(); g.arc(x, y, r * 0.8, 0, TAU); g.fill(); g.stroke();
+      if (big) { g.fillStyle = 'rgba(190,240,170,0.95)'; g.fillText(n.vi, x + r * 1.3, y); }
+    }
+    if (ctx.hosp) {
+      const [x, y] = W2M(ctx.hosp.x, ctx.hosp.z);
+      if (x > -10 && y > -10 && x < S2 + 10 && y < S2 + 10) {
+        g.fillStyle = '#f4f4f0'; g.strokeStyle = '#000'; g.lineWidth = 2;
+        g.beginPath(); g.arc(x, y, r * 0.9, 0, TAU); g.fill(); g.stroke();
+        g.fillStyle = '#d32f2f';
+        g.fillRect(x - r * 0.55, y - r * 0.18, r * 1.1, r * 0.36);
+        g.fillRect(x - r * 0.18, y - r * 0.55, r * 0.36, r * 1.1);
+        if (big) { g.fillStyle = 'rgba(255,220,220,0.95)'; g.fillText('Bệnh viện', x + r * 1.3, y); }
+      }
     }
     if (job.on) for (const cu of job.custs) {
       const [x, y] = W2M(cu.x, cu.z);
@@ -1209,6 +1297,8 @@ export function create(ctx) {
     debug: {
       get places() { return places.map((p) => ({ id: p.id, vi: p.d.vi, x: p.x, z: p.z, snapped: p.snapped, open: inHours(p.d.hours, clockH()), hours: p.d.hours, job: !!p.d.job })); },
       get checkpoints() { return checkpoints.map((k) => ({ id: k.id, x: k.x, z: k.z, active: k.active })); },
+      get inns() { return inns.map((n) => ({ id: n.id, vi: n.vi, x: n.x, z: n.z })); },   // VIEC code48 #5
+      get hosp() { return ctx.hosp || null; },                                              // VIEC code48 #4
       get buffs() { return Object.assign({}, S.buffs); },
       get stats() { return JSON.parse(JSON.stringify(S)); },
       get job() { return { on: job.on, stock: job.stock, custs: job.custs.map((c) => ({ x: c.x, z: c.z, wait: c.wait })) }; },

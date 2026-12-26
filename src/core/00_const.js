@@ -46,10 +46,14 @@ export const LAYOUT = {
   tranQuoc: { x: -250, z: -430 },                // pagoda on SE shore
   modern: { x0: 380, z0: 420, x1: 980, z1: 980 },// glass towers district
   ring: { z: 760, x0: -200, x1: 1100 },          // ring road + flyovers (south)
+  // VIEC code48 #4: wake-up point after going down — hospital gate on the east
+  // shore of Hoan Kiem lake; life.js snaps the gate props to the kerb and
+  // publishes the exact spot as ctx.hosp, this is the fallback.
+  hosp: { x: 292, z: 60 },
 };
 
 export const TUN = {
-  dayLen: 480,                        // seconds per full day/night cycle
+  dayLen: 1200,                       // seconds per full day/night cycle (VIEC code48: 480 s made a 10–14 h lunch window last only 80 s)
   walk: 2.4, run: 5.0, jump: 5.4,
   veh: {                              // top speed m/s, accel, turn rate
     // 2026-12-26 user request: 80 km/h at most (vehMax, with Shift); 70 km/h without.

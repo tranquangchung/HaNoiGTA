@@ -24,7 +24,8 @@ const NEAR_R2 = 220 * 220;           // poles we track phases for
 const BOARD_R2 = 110 * 110;          // nearest light this close shows its countdown board
 const CAM_EVERY = 3;                 // every 3rd light pole carries a camera
 const FINE = 400000;
-const CH_GOAL = 5, CH_TIME = 180, CH_REWARD = 70000;
+// VIEC code48 #6c: 70.000 -> 30.000, one payout per game day (state.dayN)
+const CH_GOAL = 5, CH_TIME = 180, CH_REWARD = 30000;
 const fmt = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '₫';
 const pick = (a) => a[(Math.random() * a.length) | 0];
 // feed.post() silently drops anything over 220 chars, which would eat the whole
@@ -63,9 +64,12 @@ function area(x, z) {
 
 export function create(ctx) {
   const THREE = ctx.THREE;
-  const S = { runs: 0, fines: 0, paid: 0, wins: 0, ach: false, achAt: 0, pending: [], warned: false };
+  const S = { runs: 0, fines: 0, paid: 0, wins: 0, ach: false, achAt: 0, pending: [], warned: false, payDay: -999 };
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && typeof s === 'object') Object.assign(S, s); } catch { /* private */ }
   if (!Array.isArray(S.pending)) S.pending = [];
+  if (typeof S.payDay !== 'number') S.payDay = -999;
+  // VIEC code48 #6c: game-day counter (state.dayN ticks when dayT wraps at 06:00)
+  const gday = () => (ctx.state && ctx.state.dayN) || 0;
   let dirty = false;
   let feedPostAt = 0;   // LOI #57: Phây post cooldown for red-run clips
   function save() { dirty = false; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* private */ } }
@@ -207,6 +211,8 @@ export function create(ctx) {
     if (ch.on) { ch.on = false; toast('🚦 Đã huỷ thử thách. Ngoan rồi đấy!', 'Challenge cancelled. Good citizen!', '#aaaaaa'); return true; }
     if (p.onFoot || !p.vehicle) { toast('🚦 Lên xe trước đã (E) rồi bấm Y', 'Get on a vehicle first (E), then press Y', '#ffb74d'); return true; }
     if (!N) { toast('🚦 Chưa thấy cột đèn nào, đi thêm một đoạn nữa nhé!', 'No traffic-light poles found yet — is the traffic module loaded?', '#ffb74d'); return true; }
+    // VIEC code48 #6c: the ward pays once per game day, not once per run
+    if (S.payDay === gday()) { toast('🚦 Hôm nay hưởng thưởng vượt đèn đỏ rồi, mai quay lại nhé!', 'Already paid out today — come back tomorrow!', '#ffb74d'); return true; }
     ch.on = true; ch.n = 0; ch.t = CH_TIME; ch.phase = 'run';
     ch.busted0 = (ctx.police && ctx.police.bustedCount) || 0;
     toast('🚦 THỬ THÁCH: vượt ' + CH_GOAL + ' đèn đỏ trong ' + CH_TIME / 60 + ' phút, không bị bắt! (Y để huỷ)',
@@ -218,9 +224,11 @@ export function create(ctx) {
     const p = ps();
     if (win) {
       S.wins++; dirty = true;
+      // VIEC code48 #6c: ward bonus, halved, once per game day, plain sentence
+      S.payDay = gday(); dirty = true;
       if (p) p.money = (p.money || 0) + CH_REWARD;
-      toast('🏁 Xong ' + CH_GOAL + ' đèn đỏ mà không bị tóm! +' + fmt(CH_REWARD) + ' (đừng bắt chước ngoài đời nhé)',
-        'Ran ' + CH_GOAL + ' reds and got away! +' + fmt(CH_REWARD) + ' (do not try this in real life)', '#66bb6a');
+      toast('🏁 Xong ' + CH_GOAL + ' đèn đỏ mà không bị tóm! Phường thưởng ' + fmt(CH_REWARD) + ' (đừng bắt chước ngoài đời nhé)',
+        'Ran ' + CH_GOAL + ' reds and got away! The ward pays ' + fmt(CH_REWARD) + ' (do not try this in real life)', '#66bb6a');
       const c = pick(WIN_CMTS);
       post(clip('Clip nóng: một con xe vượt liền ' + CH_GOAL + ' đèn đỏ ' + area(p ? p.x : 0, p ? p.z : 0)[0] + ' mà CSGT không đuổi kịp 😳 💬 ' + c[0]),
         clip('Hot clip: someone ran ' + CH_GOAL + ' red lights in a row and the police could not keep up 😳 💬 ' + c[1]), 'redrun5');

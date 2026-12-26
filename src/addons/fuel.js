@@ -19,8 +19,9 @@
 const SAVE_KEY = 'hanoi36_fuel';
 const PRICE = 23000;                     // ₫ per litre, RON95
 const TANK = { scooter: 4, motor: 6, car: 45, bus: 120 };
-// litres per second at full throttle and top speed (scooter tank ≈ 8 min of hard riding)
-const BURN = { scooter: 4 / 480, motor: 6 / 480, car: 45 / 720, bus: 120 / 900 };
+// litres per second at full throttle and top speed. VIEC code48 #3: scooter/motor
+// burn halved — 4 L tank ≈ 16 min of hard riding (cruise throttle lasts longer).
+const BURN = { scooter: 4 / 960, motor: 6 / 960, car: 45 / 720, bus: 120 / 900 };
 const FILL_RATE = { scooter: 0.8, motor: 1.0, car: 5, bus: 8 };   // L/s at the pump
 const BAY_R = 7.5;                       // refuel zone radius around the canopy centre
 const HINT_R = 12;                       // "B: đổ xăng" hint radius (VIEC code12)

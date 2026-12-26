@@ -512,7 +512,7 @@ export function create(ctx) {
       save.busts++;
       if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('nails', 'Vụ rải đinh — tóm được thằng rải đinh', 'Nail-scatterer job — scatterer caught');
       const f = FEED_BUST[(Math.random() * FEED_BUST.length) | 0];
-      toast('BẮT ĐƯỢC THẰNG RẢI ĐINH! Cả phố khỏi lo thủng lốp, bà con vỗ tay +' + fmtVND(BUST_REWARD), 'Nail scatterer caught! The street cheers +' + fmtVND(BUST_REWARD), '#8aff6a');
+      toast('BẮT ĐƯỢC THẰNG RẢI ĐINH! Cả phố khỏi lo thủng lốp, bà con thưởng ' + fmtVND(BUST_REWARD) + '.', 'Nail scatterer caught! The street pays ' + fmtVND(BUST_REWARD), '#8aff6a'); // VIEC code48 #7
       const life = (ctx.addons || []).find((a) => a && a.id === 'life');   // same cheering crowd as the dog thief
       if (life && life.cheer) life.cheer(sc.x, sc.z, true);
       feed(f[0], f[1], 'nails');

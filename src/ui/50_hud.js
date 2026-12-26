@@ -371,13 +371,15 @@ export function createHUD(ctx) {
     el.feedRows = h('div', 'rows', fb);
     el.feed = fb;
 
-    // death overlay (user 2026-12-09: death now exists)
+    // death overlay (user 2026-12-09: death now exists).
+    // VIEC code48 #4: fully dark screen for the 2 s down-time (was a red tint),
+    // wake happens at the hospital gate — no "respawning" promise.
     el.dead = h('div', null, R); el.dead.id = 'sh-dead';
-    el.dead.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(70,0,0,.42);pointer-events:none;z-index:40';
+    el.dead.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(0,0,0,.97);pointer-events:none;z-index:40';
     const dVi = h('div', null, el.dead, 'BẠN ĐÃ GỤC');
     dVi.style.cssText = 'font:900 44px system-ui;color:#ff4433;text-shadow:0 2px 10px #000;letter-spacing:2px';
-    const dEn = h('div', null, el.dead, 'You went down — respawning…');
-    dEn.style.cssText = 'font:600 15px system-ui;color:#ffdddd;margin-top:6px;text-shadow:0 1px 4px #000';
+    const dEn = h('div', null, el.dead, '');   // VIEC code48 #4: darkness only, no subtitle
+    dEn.style.cssText = 'display:none';
 
     // GOPY E (#58): arrest screen — "BỊ BẮT" for ~4 s: the real violations,
     // the star-scaled fine, what is left in the wallet and whether the running

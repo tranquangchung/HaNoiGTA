@@ -510,8 +510,8 @@ export function create(ctx) {
     b.moor();
     player.attachVehicle(b);
     ps.x = b.state.x; ps.z = b.state.z; ps.heading = b.state.heading;
-    toast('Thuê ' + K.vi + ': −' + fmtVND(K.fee) + ' · E ở bến để trả thuyền',
-      'Rented the ' + K.en + ': −' + fmtVND(K.fee) + ' · E at the dock to return it', '#9ad0ff');
+    toast('Thuê ' + K.vi + ', đã trả ' + fmtVND(K.fee) + ' · E ở bến để trả thuyền',
+      'Rented the ' + K.en + ', paid ' + fmtVND(K.fee) + ' · E at the dock to return it', '#9ad0ff'); // VIEC code48 #7
     stats.rides++;
     if (!saved['rode_' + d.kind]) {
       saved['rode_' + d.kind] = 1;

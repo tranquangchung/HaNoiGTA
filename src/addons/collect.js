@@ -384,14 +384,14 @@ export function create(ctx) {
     burst(st.x, st.y, st.z);
     tone([1046, 1318, 1568], 0.22, 0.12);
     const n = got.size;
-    toast('Tem Hà Nội xưa ' + n + '/' + stamps.length + '  +' + fmtMoney(STAMP_REWARD),
-      'Old Hanoi stamp ' + n + '/' + stamps.length, '#ffd166');
+    toast('Tem Hà Nội xưa ' + n + '/' + stamps.length + ', thưởng ' + fmtMoney(STAMP_REWARD) + '.',
+      'Old Hanoi stamp ' + n + '/' + stamps.length, '#ffd166'); // VIEC code48 #7
     if (MILESTONES[n]) {
       addMoney(MILESTONES[n]);
       tone([784, 988, 1175, 1568], 0.3, 0.12, 'triangle');
-      toast(n === stamps.length ? 'BỘ SƯU TẬP HOÀN CHỈNH! +' + fmtMoney(MILESTONES[n])
-        : 'Mốc ' + n + ' con tem! Thưởng +' + fmtMoney(MILESTONES[n]),
-      n === stamps.length ? 'Full stamp collection!' : n + ' stamps milestone bonus', '#8aff6a');
+      toast(n === stamps.length ? 'BỘ SƯU TẬP HOÀN CHỈNH! Thưởng ' + fmtMoney(MILESTONES[n]) + '.'
+        : 'Mốc ' + n + ' con tem! Thưởng ' + fmtMoney(MILESTONES[n]) + '.',
+      n === stamps.length ? 'Full stamp collection!' : n + ' stamps milestone bonus', '#8aff6a'); // VIEC code48 #7
       feedPost(FEED_STAMP, { n }, 'stamps');
     }
     placeStamps();
@@ -417,8 +417,8 @@ export function create(ctx) {
       const fine = Math.min(FINE, p.money || 0);
       addMoney(-fine);
       if (ctx.police && typeof ctx.police.addHeat === 'function') ctx.police.addHeat(0.4, { witnessed: true });   // the camera saw it
-      toast('PHẠT NGUỘI −' + fmtMoney(fine) + ' (quá ' + FINE_KMH + ' km/h)',
-        'Speeding ticket −' + fmtMoney(fine) + ' — worth it?', '#ff9d5c');
+      toast('PHẠT NGUỘI ' + fmtMoney(fine) + ' vì chạy quá ' + FINE_KMH + ' km/h.',
+        'Speeding ticket ' + fmtMoney(fine) + ' — worth it?', '#ff9d5c'); // VIEC code48 #7
     }
     return kmh;
   }

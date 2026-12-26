@@ -1,7 +1,7 @@
 // 30_player.js — third-person player: original courier character, procedural
 // walk/run/jump, spring orbit camera, on-foot collision, enter/exit vehicles,
 // autopilot hook for demo mode.
-import { KIT, TUN, clamp, lerp, damp, angLerp } from './00_const.js';
+import { KIT, TUN, LAYOUT, clamp, lerp, damp, angLerp } from './00_const.js';
 import { setVehicleWorld, setKnockables, vehiclesNear, createKnockables, collideCircle, applyImpact, collideVehicleBodies, liveVehicles } from './32_vehicles.js';
 import { getLib } from '../world/35_chars.js';
 
@@ -178,7 +178,7 @@ export function createPlayer(THREE, city, opts) {
     onFoot: true, vehicle: null,
     heat: 0, money: 0,
     health: 100,                     // HUD (gate 2) displays it; collision/water systems subtract, clamp 0..100
-    dead: false, deadT: 0,           // death sequence: 0 HP -> frozen 2.5 s -> respawn (user 2026-12-09)
+    dead: false, deadT: 0,           // death sequence: 0 HP -> 2 s dark -> hospital gate (VIEC code48 #4)
     weapon: null, helmet: false,     // shop items: 'stick' = melee x2 reach; helmet = crash dmg -40%
     stamina: 100, staminaLock: false, // sprint battery (batch 2026-12-09): lockout at ~0, unlock at 30
     stMax: 100,                     // stamina ceiling set by hunger (life.js); regen/refill never pass it
@@ -1137,56 +1137,70 @@ export function createPlayer(THREE, city, opts) {
       const v0 = state.vehicle;
       if (v0 && v0.state) { v0.state.speed = 0; v0.state.vx = v0.state.vz = 0; }
       const m0 = state.money || 0;
-      const fee = Math.min(m0, 20000 + Math.round(m0 * 0.1));   // hospital fee
+      // VIEC code48 #4: flat 45.000đ hospital fee, capped by what's in the wallet.
+      const fee = Math.min(m0, 45000);
       state.money = m0 - fee;
+      state._deathFee = fee;
+      // VIEC code48 #4: any job in progress fails through its normal fail path
+      // (story failMission / missions finish(false)) — chapter progress untouched.
+      let jobName = '';
+      try {
+        if (ctx && ctx.story && ctx.story.isActive && ctx.story.isActive()) {
+          const inf = ctx.story.debug && ctx.story.debug.info ? ctx.story.debug.info() : null;
+          jobName = (inf && inf.giverName) || '';
+          // story api exposes giveUp() (phase active -> failMission); debug.fail
+          // as fallback — there is no story.fail() on the public api.
+          if (ctx.story.giveUp) ctx.story.giveUp();
+          else if (ctx.story.debug && ctx.story.debug.fail) ctx.story.debug.fail();
+        }
+        if (ctx && ctx.missions && ctx.missions.active && ctx.missions.fail) ctx.missions.fail();
+      } catch (e) { /* fail path must never block the death sequence */ }
+      state._deathJob = jobName;
+      // VIEC code48 #4: go down while wanted -> wake up with a clean record.
+      try { if (ctx && ctx.police && ctx.police.clear) ctx.police.clear(); } catch (e) {}
       if (ctx && ctx.state) ctx.state.deaths = (ctx.state.deaths || 0) + 1;
       if (ctx && ctx.hud && ctx.hud.toast)
-        ctx.hud.toast((state.hurtBy === 'train' ? 'TÀU HOẢ ĐÂM! ' : '') + 'BẠN ĐÃ GỤC!' + (fee > 0 ? ' Phí cấp cứu −' + fee.toLocaleString('en-US') + '₫' : ''),
-          'You went down!' + (fee > 0 ? ' Hospital fee −' + fee.toLocaleString('en-US') + 'đ' : ''), '#ff5544');
+        ctx.hud.toast((state.hurtBy === 'train' ? 'TÀU HOẢ ĐÂM! ' : '') + 'BẠN ĐÃ GỤC!',
+          'You went down!', '#ff5544');
       console.log('[death] health<=0 -> dead, fee', fee);
     }
     if (state.dead) {
       input.mouseDx = 0; input.mouseDy = 0;   // consume even while down
       state.deadT += dt;
-      if (state.deadT > 2.5) {
-        state.dead = false; state.health = 100;
-        state.stamina = 100; state.staminaLock = false;   // full battery on respawn
-        // respawn: died in water -> nearest shore; else where you fell (v1)
-        let shoreHit = false;
-        if (city && typeof city.waterAt === 'function' &&
-            city.waterAt(state.x, state.z, Math.max(state.y, 0.2))) {
-          const sh = typeof city.shoreNear === 'function' ? city.shoreNear(state.x, state.z) : null;
-          if (sh) { state.x = sh.x; state.z = sh.z; shoreHit = true; }
+      if (state.deadT > 2.0) {   // VIEC code48 #4: 2 s dark screen, then wake
+        state.dead = false; state.health = 60;   // VIEC code48 #4: wake at 60, belly untouched
+        state.stamina = 100; state.staminaLock = false;
+        // VIEC code48 #4: EVERY death wakes at the hospital gate by Hoan Kiem
+        // lake (no shore/rail special cases any more) — it is open sidewalk, so
+        // repeated knock-downs can never loop into a hazard.
+        const hp = (ctx && ctx.hosp) || LAYOUT.hosp;
+        const rv = state.vehicle;
+        if (rv && rv.onWater) {
+          // boat: leave it on the water, wake on foot at the gate
+          try { player.detachVehicle(); } catch (e) {}
         }
-        // killed on the railway: not back in front of the next train
-        const rail = !shoreHit && ctx && ctx.traffic && ctx.traffic.offRails ? ctx.traffic.offRails(state.x, state.z) : null;
-        if (rail) { state.x = rail.x; state.z = rail.z; shoreHit = true; }
-        // crashed to death nose to a wall: come back facing the open side, a step away from it
-        if (!shoreHit && !state.onFoot && state.vehicle) {
-          const h = clearHeading(state.x, state.z, state.heading);
-          state.heading = h; state.vehicle.state.heading = h; player.camera.snap = true;
-        }
+        state.x = hp.x; state.z = hp.z;
+        state.heading = Math.PI;   // face away from the gate, into the street
         if (city && typeof city.groundY === 'function') state.y = city.groundY(state.x, state.z);
-        // V1I r15 (DEATH_RIDE_SHORE_OVERWRITE): moving only the player is not enough
-        // while riding. This branch `return`s before the ride sync further down
-        // (`state.x = vs.x; state.z = vs.z; state.y = vs.y;`), so that sync runs on
-        // the NEXT frame and copies the vehicle's OLD position over the respawn
-        // point: the rider is teleported straight back onto the vehicle, still in
-        // the water, and the safety net at :954 fires a second time - -10 HP on top
-        // of the "full health" set above, a second water toast, and waterRespawns
-        // counting 2 for a single death. Carry the vehicle to the respawn point as
-        // well, exactly like that net does for a rider it pulls out of the water.
-        // Boats keep onWater = true and are exempt from that net, so leave them be.
-        if (shoreHit) {
-          const rv = state.vehicle;
-          if (rv && rv.state && !rv.onWater) {
-            rv.state.x = state.x; rv.state.z = state.z; rv.state.y = 0;
-            rv.state.vx = rv.state.vz = 0; rv.state.speed = 0;
-            if (rv.group) rv.group.position.set(state.x, 0, state.z);
-          }
+        // park the vehicle beside the gate ("xe dựng cạnh"); DEATH_RIDE_SHORE_
+        // OVERWRITE: the ride sync copies the vehicle pos onto the rider next
+        // frame, so the offset below also decides where the player stands.
+        if (rv && rv.state && !rv.onWater) {
+          rv.state.x = hp.x + 3; rv.state.z = hp.z + 1.5; rv.state.y = 0;
+          rv.state.vx = rv.state.vz = 0; rv.state.speed = 0;
+          if (rv.group) rv.group.position.set(rv.state.x, 0, rv.state.z);
         }
         state.onGround = true; state.vy = 0;
-        if (ctx && ctx.hud && ctx.hud.toast) ctx.hud.toast('HỒI SINH', 'Respawned — full health', '#8f8');
+        const fee = state._deathFee || 0;
+        if (ctx && ctx.hud && ctx.hud.toast) {
+          ctx.hud.toast('Tỉnh dậy ở bệnh viện. ' +
+            (fee > 0 ? 'Viện phí ' + fee.toLocaleString('vi-VN') + '₫.'
+                     : 'Bệnh viện cho nợ lòng tốt, không cho nợ tiền. May là lần này miễn phí.'),
+            'Woke up at the hospital.', '#9cf');
+          const job = state._deathJob;
+          if (job) ctx.hud.toast('Nhiệm vụ dở dang. Khoẻ lại thì tới gặp ' + job + ' làm lại nhé.',
+            'Job unfinished — see the giver to redo it.', '#fc8');
+        }
         resetMotion();
         player.camera.snap = true;
       }
@@ -1379,8 +1393,8 @@ export function createPlayer(THREE, city, opts) {
           if (ctx.audio && ctx.audio.impact) ctx.audio.impact('ped', 9);
           if (ctx.hud && ctx.hud.toast) {
             const ctag = state.combo >= 2 ? 'COMBO ×' + state.combo + ' — ' : '';
-            ctx.hud.toast(ctag + (kick ? 'Đá' : 'Đấm') + ' một người: +' + amt.toLocaleString('en-US') + '₫',
-              ctag + (kick ? 'Kicked' : 'Punched') + ' a pedestrian: +' + amt.toLocaleString('en-US') + 'đ', '#ffd24a');
+            ctx.hud.toast(ctag + (kick ? 'Đá' : 'Đấm') + ' một người, giật được ví ' + amt.toLocaleString('en-US') + '₫.',
+              ctag + (kick ? 'Kicked' : 'Punched') + ' a pedestrian, lifted ' + amt.toLocaleString('en-US') + 'đ.', '#ffd24a'); // VIEC code48 #7
           }
         } else {
           // whiff feedback (user 2026-12-09 "bấm F/G → ko có hiện tượng gì"):
