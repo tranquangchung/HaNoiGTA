@@ -697,8 +697,9 @@ try {
 
   test('m10 hết giờ (đứng im ở điểm họp khi chưa đón ai) → fail, không vào done', () => {
     api.debug.reset();
-    onFootAt(HOME.x, HOME.z);
+    rideTo(HOME.x, HOME.z);                 // the clock waits for the first ride, then runs for good
     assert.strictEqual(api.debug.start('ch2m10'), true);
+    api.update(0.5); onFootAt(HOME.x, HOME.z);
     let guard = 0;
     while (info().phase === 'active' && guard < 900) { api.update(0.5); guard++; } // 0.5×840 = 420s
     assert.ok(guard < 900, 'phải hết giờ trong ~840 tick');

@@ -1000,7 +1000,13 @@ export function buildTraffic(THREE, city, opts = {}) {
     // trains
     for (const d of trainDefs) {
       const ph = mod(simT + d.off, d.period);
-      if (ph < d.dur) {
+      // Long Bien: rails and road share one deck, so riders have nowhere to go.
+      // A run only starts while nobody is on the deck or its approaches.
+      if (d.kind === 'longbien') {
+        if (d.prevPh > ph || d.skip === undefined) d.skip = false;
+        if (pp && Math.abs(pp.z - d.z0) < 22 && pp.x > d.x0 - 320 && pp.x < d.x1 + 320 && !(ph < d.dur && d.group.visible && Math.abs(pp.x - d.group.position.x) < 60)) d.skip = true;
+      }
+      if (ph < d.dur && !d.skip) {
         const k = (-TRAIN_LEN + d.travel * (ph / d.dur)) / d.len;
         d.group.visible = true;
         d.group.position.set(d.x0 + (d.x1 - d.x0) * k, d.y, d.z0 + (d.z1 - d.z0) * k);
