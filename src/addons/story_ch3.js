@@ -775,7 +775,7 @@ export const TYPES = {
       st.graceT = 0; st.hudSec = -1; st.lsS = null; st.lsT0 = 0; st.lsSeen = false;
       st.hudG = 1; st.hudD = gates.length ? Math.max(0, Math.round(gates[0].x - start.x)) : 0; st.hudS = null;
       if (gates.length) K.setBeacon([gateBeacon(gates[0], lightState(K, gates[0], P.checkR), K)]);
-      K.toast('Tùng Bốc Đầu: "Luật đây: chạy một mạch hết tuyến. Dừng quá một giây, xuống xe hay vượt đèn đỏ là thua. Mày thắng tao bao cà phê."',
+      K.toast('Tùng Bốc Đầu: "Luật đây: chạy một mạch hết tuyến. Dừng quá một giây, xuống xe hay vượt đèn đỏ là thua. Mày thắng thì tao bao cà phê."',
         'Tung: "Green wave: roll through, hit the gas only on green — a full stop over a second, getting off the bike, or a red light and you lose. Coffee is on me."', '#ffd166');
     },
 
@@ -1178,7 +1178,7 @@ export const CHAPTER = {
     {
       id: 'ch3m12', num: 12, title: 'Ét o ét ngày mưa', type: 'ch3_flood', hoso: false, reward: 50000,
       giver: {
-        name: 'Anh shipper (bao bún chả)',
+        name: 'Anh shipper (đơn bún chả)',
         short: 'Anh shipper',
         where: { vi: 'Đầu phố khu mới, đoạn đang ngập', en: 'End of the modern-district street, the flooded stretch' },
         objVi: 'Tìm anh shipper — đầu phố khu mới (Q để nói chuyện)',
@@ -1265,7 +1265,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Béo', vi: 'Tao hẹn cho mày một em rồi nhé! Mày cứ chạy vòng hồ, em ấy đợi ở điểm cuối.' },
-        { sp: 'Béo', vi: 'Sương dày không thấy đường đâu, em ấy chỉ qua điện thoại. Mặt thì tao chưa thấy, nhưng giọng hay lắm!' },
+        { sp: 'Béo', vi: 'Sương dày không thấy đường đâu, em ấy chỉ đường qua điện thoại. Mặt thì tao chưa thấy, nhưng giọng hay lắm!' },
         { sp: 'Giọng trong sương', vi: '"Alo, anh Minh ạ? Anh cứ đi vòng hồ, tới đâu em chỉ tới đó. Sương dày lắm, anh đi chậm thôi nhé."' },
         { sp: 'Minh', vi: '"Vâng. Anh chạy theo giọng em."' },
       ],
@@ -1302,7 +1302,7 @@ export const CHAPTER = {
       intro: [
         { sp: 'Cô ấy', vi: '"Đi một vòng hồ thôi nhé. Anh mà nói chuyện vui thì em cho đi thêm vòng nữa."' },
         { sp: 'Cô ấy', vi: '"Dọc đường có hai xe kem, mỗi xe một vị. Anh nhớ dừng lại mua cho em đủ cả hai nhé."' },
-        { sp: 'Cô ấy', vi: '"Không vội đâu, anh cứ đi chậm mà nói chuyện. Nhưng nói gì thì nghĩ trước rồi hẵng nói nhé."' },
+        { sp: 'Cô ấy', vi: '"Không vội đâu, anh cứ đi chậm mà nói chuyện. Nhưng nghĩ kỹ rồi hẵng nói nhé."' },
         { sp: 'Minh', vi: '"Một vòng hồ, hai cây kem, và... để anh nghĩ xem nói gì đã."' },
       ],
       objective: {

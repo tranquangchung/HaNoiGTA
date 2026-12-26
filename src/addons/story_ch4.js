@@ -1222,7 +1222,7 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Em đi chậm tới mức cô dâu chú rể kịp có con luôn.' },
       ],
       objective: {
-        vi: 'Chở bánh cưới ba tầng tới nhà hàng tiệc cưới, chạy êm để bánh khỏi lung lay. Phóng nhanh qua ổ gà là bánh lung lay. Thanh ổn định về 0 là bánh sập.',
+        vi: 'Chở bánh cưới ba tầng tới nhà hàng tiệc cưới, chạy êm, đừng phóng nhanh qua ổ gà kẻo bánh lung lay. Thanh ổn định về 0 là bánh sập.',
         en: 'Deliver the 3-tier wedding cake to the banquet hall, riding smoothly so it does not shake. Fast over a pothole and the cake loses stability — at zero it collapses.',
       },
       // SUA_Q3_V2 muc 38 (LOI): va chạm dưới minImp chỉ là tiếp xúc tự do
@@ -1264,7 +1264,7 @@ export const CHAPTER = {
         { sp: 'Minh', vi: '...Dạ. Hay là cháu chở cái xe, còn cả nhà đi bộ ạ?' },
       ],
       objective: {
-        vi: 'Chở cả nhà bà sang bên kia cầu Long Biên kẻo hết giờ. Dọc đường mỗi người bày một trò. Trò nào cũng thế, cứ chạy chậm lại là êm.',
+        vi: 'Chở cả nhà bà sang bên kia cầu Long Biên trước khi hết giờ. Dọc đường mỗi người bày một trò. Trò nào cũng thế, cứ chạy chậm lại là êm.',
         en: 'Get grandma\'s whole family across the Long Bien bridge before time runs out. Each member causes a bit of chaos — keep the ride smooth and them calm.',
       },
       params: { time: 540, arriveR: 26, baFrac: 0.1, baSkipFrac: 0.24, wrongR: 14, choFrac: 0.55, leafT: 9 },
@@ -1296,7 +1296,7 @@ export const CHAPTER = {
         en: 'Sneak on foot through Dong Xuan market, out of anh Phong\'s line of sight. Stalls and crowds hide you. If seen head-on, grab a fish and talk your way out — 3 misses = lose. He lingers near the exit — wait until he moves away before you slip out.',
       },
       params: { visionR: 19, visionHalf: 0.62, patrolSpd: 2.4, maxMiss: 3, crowdR: 3.6, exitDx: 46, exitR: 9, stallR: 2.3, spotCool: 8, fishR: 2.4, exitGuardR: 30 },
-      success: [{ sp: '', vi: 'Giao xong thúng quà, không ai nhận ra. Chỉ có người Minh là mùi cá.' }],
+      success: [{ sp: '', vi: 'Giao xong thúng quà, không ai nhận ra. Chỉ có điều người Minh toàn mùi cá.' }],
       fail: [{ sp: '', vi: 'Bị anh Phong bắt ba lần. "Lại là em à? Anh ghi sổ nhé!" Thử lại, nhớ vơ con cá.' }],
       joke: 'Anh Phong đi ngang, Minh vơ vội con cá trên sạp: "Em đi chợ ạ." — Anh Phong nhìn con cá: "Cá này ươn." Rồi đi tiếp. Bà bán cá: "Cầm rồi thì trả tiền."',
       captions: [

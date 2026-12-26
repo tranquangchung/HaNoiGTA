@@ -51,7 +51,7 @@ export const CHAPTER = {
         spot: 'hangbo',
       },
       intro: [
-        { sp: 'Cô Hạnh', vi: 'Minh ơi! 2 tô phở bò đây, nóng hổi. Chở lên bàn mạt chược tầng 4 giúp cô!' },
+        { sp: 'Cô Hạnh', vi: 'Minh ơi! 2 tô phở bò đây, nóng hổi. Mang lên bàn mạt chược tầng 4 giúp cô!' },
         { sp: 'Cô Hạnh', vi: 'Đi êm thôi con. Phanh gấp, vít ga hay xóc ổ gà là đổ hết nước dùng đấy!' },
         { sp: 'Minh', vi: 'Cô yên tâm, cháu chở phở như chở trứng!' },
       ],
@@ -243,7 +243,7 @@ export const CHAPTER = {
           who: 'Fan Rô',
           line: { vi: 'Rô 1000 bàn! M10 có bằng gì?', en: 'Ro has 1000 goals! What does M10 even have?' },
           opts: [
-            { vi: 'Hai anh đều GOAT theo cách riêng — bà Tư pha trà hết rồi, ngồi xuống bình luận nhé!', en: 'You are both GOATs in your own way — tea is ready, sit down and debate!', ok: true },
+            { vi: 'Hai anh đều GOAT theo cách riêng — bà Tư pha trà xong rồi, ngồi xuống bình luận nhé!', en: 'You are both GOATs in your own way — tea is ready, sit down and debate!', ok: true },
             { vi: 'Đúng rồi, Rô là nhất!', en: 'True, Ro is the best!', add: 12 },
             { vi: 'M10 mới là số 1, hai anh cãi tiếp đi.', en: 'M10 is number one — keep arguing.', add: 20 },
           ],
@@ -262,7 +262,7 @@ export const CHAPTER = {
           line: { vi: 'Cả hai đứng lên cùng lúc: "Nói lại lần nữa xem?"', en: 'Both stand up at once: "Say that again?"' },
           opts: [
             { vi: 'Khoan đã — trọng tài đâu rồi? Hay là cả hai anh cùng đi tìm trọng tài luôn!', en: 'Hold on — where is the referee? Maybe you two go find him together!', ok: true },
-            { vi: 'Im lặng hết đi, không ai được nói lại nhau.', en: 'Everyone stay silent, nobody talks back.', add: 12 },
+            { vi: 'Im lặng hết đi, không ai được cãi nhau nữa.', en: 'Everyone stay silent, nobody talks back.', add: 12 },
             { vi: 'Cả hai im ngay, không thì tôi gọi công an.', en: 'Freeze, or I am calling the police.', add: 20 },
           ],
         },
@@ -289,7 +289,7 @@ export const CHAPTER = {
         { sp: 'Bà Tư', vi: 'Xong! Hai phe hết căng, cùng đồng thanh: GOAT là bà Tư.' },
       ],
       fail: [
-        { sp: 'Bà Tư', vi: 'Đánh nhau rồi! Trà đá đổ, cái TV chịu đòn theo. Bà Tư than dài.' },
+        { sp: 'Bà Tư', vi: 'Đánh nhau rồi! Trà đá đổ, cái TV chịu đòn theo. Bà Tư thở dài.' },
       ],
       joke: 'Hai phe chỉ đoàn kết đúng một lần: cùng chửi trọng tài.',
       captions: [
