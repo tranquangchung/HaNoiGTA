@@ -50,7 +50,9 @@ function sphM(K, color, dia, x, y, z) {
   m.position.set(x || 0, y || 0, z || 0);
   return m;
 }
-function person(K, shirt, s) {
+function person(K, shirt, s, who) {
+  const real = K.realPerson && K.realPerson(shirt, who);
+  if (real) { real.scale.setScalar(s); return real; }
   const g = new K.THREE.Group();
   g.add(blk(K, shirt, 0.46 * s, 0.62 * s, 0.28 * s, 0, 0.98 * s, 0));
   g.add(sphM(K, K.KIT.skin, 0.34 * s, 0, 1.46 * s, 0));
@@ -797,7 +799,7 @@ function advanceRound(st, def, K) {
   if (st.barFill) { st.barFill.scale.x = 0.03; st.barFill.material = mat(K, K.KIT.uiGold); }
   if (st.round === P.momRound && !st.mom) {
     const mx = st.base.x + 8, mz = st.base.z + 8;
-    st.mom = person(K, 0x7a3a5a, 1);
+    st.mom = person(K, 0x7a3a5a, 1, 'Cô bán hàng');
     st.mom.position.set(mx, groundAt(K, mx, mz), mz);
     K.ctx.scene.add(st.mom);
     st.mine.push(st.mom);
@@ -817,7 +819,7 @@ function initTeam(st, def, spot, K) {
   st.mine.push(blk(K, 0xd8f4ff, 1.0, 0.66, 0.12, p0.x - 0.9, 1.15, p0.z - 0.4));
   st.mine.push(blk(K, 0x223048, 1.0, 0.66, 0.12, p0.x + 0.9, 1.15, p0.z - 0.4));
   st.mine.push(sphM(K, 0x9fd8ff, 1.4, p0.x - 0.9, 1.75, p0.z - 0.4));
-  st.op = person(K, K.KIT.shirt[4], 1); // đế vương
+  st.op = person(K, K.KIT.shirt[4], 1, 'Đế vương'); // đế vương
   st.op.position.set(p0.x - 0.9, gy, p0.z + 1.1);
   K.ctx.scene.add(st.op);
   st.mine.push(st.op);

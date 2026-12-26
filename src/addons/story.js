@@ -9,8 +9,10 @@
 // Enter/Space/Esc/chữ số chỉ bị "nuốt" khi UI cốt truyện (intro/hộp thoại/thẻ chương) đang mở.
 import { CHAPTERS, INTRO, SPOTS, TYPES } from './story_data.js';
 import { PAY_LINES, HOURS } from './story_pay.js';
+import { createCast } from './story_cast.js';
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { getLib } from '../world/35_chars.js';
+import { buildBiker } from '../world/37_scootfleet.js';
 
 const KEY = 'KeyQ';
 const SAVE_KEY = 'hanoi36_story'; // riêng — không đụng hanoi36_save của 40_missions.js
@@ -171,7 +173,7 @@ export function create(ctx) {
     obj.traverse && obj.traverse((c) => {
       if (c.geometry) c.geometry.dispose();
       const ms = c.material ? (Array.isArray(c.material) ? c.material : [c.material]) : [];
-      for (const m of ms) m.dispose();
+      if (!c.isSkinnedMesh) for (const m of ms) m.dispose();      // people share one material
     });
   }
   function clearProps() { while (propObjs.length) dropProp(propObjs[propObjs.length - 1]); }
@@ -196,6 +198,17 @@ export function create(ctx) {
   }
   const beacons = [];
   const beaconInfo = []; // LOI #40: thông tin song song {x,z,color,h,label,guide} — nguồn đích duy nhất của lớp dẫn đường
+  // the light shows the way from afar; up close it would wash out the person standing in it
+  function fadeBeacons() {
+    const c = ctx.camera && ctx.camera.position;
+    for (const b of beacons) {
+      const u = b.userData.pulse;
+      if (!c || !u) continue;
+      const d = Math.hypot(c.x - b.position.x, c.z - b.position.z), k = Math.min(1, Math.max(0, (d - 9) / 26));
+      b.children[0].visible = k > 0.01;
+      u.mat.opacity = 0.45 * k * (u.pk || 1); u.ringMat.opacity = (0.22 + 0.63 * k) * (u.pk || 1);
+    }
+  }
   function setBeacon(list) { // list: [{x,z,color,h,label?,guide?}]
     for (const b of beacons) dropProp(b);
     beacons.length = 0;
@@ -627,7 +640,12 @@ export function create(ctx) {
     ctx.hud.addMapLayer(destLayer);
   }
 
-  function makeNpc(shirtColor, bag) {
+  // a real animated person (story_cast.js); the plain figure below only where models cannot load
+  const cast = createCast(ctx, THREE, getLib, KIT);
+  ctx.storyCast = cast;
+  function makeNpc(shirtColor, bag, who) {
+    const person = cast.make(shirtColor, bag, who);
+    if (person) return person;
     const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.78, 8),
       new THREE.MeshLambertMaterial({ color: shirtColor }));
@@ -1344,7 +1362,8 @@ export function create(ctx) {
     removeGiver();
     giverDef = def;
     giverSpot = kerb(resolveSpot(def.giver.spot));
-    giverNpc = makeNpc(KIT.shirt[def.num % KIT.shirt.length], def.type === 'taxi_map');
+    giverNpc = makeNpc(KIT.shirt[def.num % KIT.shirt.length], def.type === 'taxi_map', def.giver.short || def.giver.name);
+    cast.waver(giverNpc);
     addProp(giverNpc, giverSpot.x, giverSpot.z);
     giverNpc.rotation.y = Math.atan2(px() - giverSpot.x, pz() - giverSpot.z);
     giverMark = makeGiverMark();
@@ -1699,6 +1718,8 @@ export function create(ctx) {
     resolveSpot, snapPoint, dryPoint, roadDist,
     addProp, dropProp,
     makeNpc, makeParkedScooter, makePoliceCar,
+    biker: (o) => { try { return getLib() ? buildBiker(THREE, o) : null; } catch (e) { return null; } },
+    realPerson: (shirt, who) => cast.make(shirt, false, who), dressPlayer: cast.dressPlayer,
     // LOI #56 (GOPY.md mục C): hệ khách lên xe thật — xem paxSpawn phía trên.
     // Chapter gọi K.pax({x,z,tpl,palette,name,slot,...}) => handle {board,alight,respawn,dispose,st}.
     // Headless không scene: trả null, chapter phải tự fallback tiến trình thẳng.
@@ -1919,7 +1940,7 @@ export function create(ctx) {
     const s2 = makeParkedScooter(KIT.scooter[4]);
     addProp(s1, p1.x, p1.z); s1.rotation.y = Math.PI / 2 - d;
     addProp(s2, p2.x, p2.z); s2.rotation.y = Math.PI / 2 - d;
-    st.watcher = makeNpc(KIT.shirt[2], false);
+    st.watcher = makeNpc(KIT.shirt[2], false, 'Ông Tài');
     addProp(st.watcher, spot.x - ux * 3.5, spot.z - uz * 3.5);
     setBeacon([{ x: st.slot.x, z: st.slot.z, color: 0x8aff6a, h: 10 }]);
   }
@@ -1935,7 +1956,7 @@ export function create(ctx) {
       failToIdle();
       return;
     }
-    st.watcher = makeNpc(KIT.shirt[1], false);
+    st.watcher = makeNpc(KIT.shirt[1], false, 'Chú bảo vệ');
     addProp(st.watcher, spot.x, spot.z);
     setBeacon([{ x: st.targets[0].x, z: st.targets[0].z, color: 0xff4d6d, h: 16 }]);
   }
@@ -2803,6 +2824,8 @@ export function create(ctx) {
   }
 
   function frame(dt) {
+    fadeBeacons();
+    cast.tick(Math.min(dt, 0.1));                    // people keep breathing while a talk box is open
     if (!domBuilt) return;
     typeTick(dt);
     panelTick();

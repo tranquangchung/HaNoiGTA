@@ -674,7 +674,7 @@ export const TYPES = {
       st.asking = false;
       // Quang Xích đứng chờ ở điểm gặp (NPC geometry mới → K.addProp cho khung dọn)
       st.tung = { x: spot.x + 1.5, z: spot.z + 1.0 };
-      K.addProp(K.makeNpc(0x3fa34d, null), st.tung.x, st.tung.z);
+      K.addProp(K.makeNpc(0x3fa34d, null, 'Tùng'), st.tung.x, st.tung.z);
       // Bàn bán + băng rôn + sổ đỏ: sâu hơn spot ~30 m, ép lên đất khô rồi SNAP
       // về nút đường — đích phải tới được bằng đường thật (city test).
       const dp = K.dryPoint(spot.x + 30, spot.z + 22);
@@ -692,7 +692,7 @@ export const TYPES = {
       placeMine(st, K, tg);
       // Chị Hằng Sổ Đỏ ngồi sau bàn
       st.hang = { x: t.x, z: t.z - 1.5 };
-      K.addProp(K.makeNpc(0xe75480, null), st.hang.x, st.hang.z);
+      K.addProp(K.makeNpc(0xd4506a, null, 'Hằng'), st.hang.x, st.hang.z);
       K.setBeacon([{ x: t.x, z: t.z, color: K.KIT.uiGold, h: 2.4 }]);
       // Đám đông: NPC rải quanh bàn (minSep P.sep, tránh điểm đã chiếm), 3 người cầm
       // "kịch bản" — tờ giấy trắng đặt cạnh, chạm phải thì ra toast gag.
@@ -804,7 +804,7 @@ export const TYPES = {
         : 'Today is ' + st.target + '\'s birthday — buy a gift at the golden stalls.', '#ffd166');
       // Béo đầu mối đứng chờ ở điểm gặp (NPC geometry mới → K.addProp cho khung dọn)
       st.beo = { x: spot.x + 1.5, z: spot.z - 1.0 };
-      K.addProp(K.makeNpc(0xffb84d, null), st.beo.x, st.beo.z);
+      K.addProp(K.makeNpc(0xffb84d, null, 'Béo'), st.beo.x, st.beo.z);
       // Ba sạp quà rải quanh điểm gặp (minSep P.sep, tránh điểm đã chiếm):
       // mặt bàn + biển bảng màu + chiếc túi đặt trên bàn + chủ sạp đứng sau.
       const taken = [{ x: spot.x, z: spot.z }, st.beo];
@@ -903,10 +903,10 @@ export const TYPES = {
       placeMine(st, K, g);
       // Quang Xích gọi điện ở phía BẮC quán (khứa tuần tra phía đó)
       st.tung = { x: q.x, z: q.z - 3.5 };
-      K.addProp(K.makeNpc(0x3fa34d, null), st.tung.x, st.tung.z);
+      K.addProp(K.makeNpc(0x3fa34d, null, 'Tùng'), st.tung.x, st.tung.z);
       // Lan chờ ở điểm gặp
       st.lan = { x: spot.x + 1.5, z: spot.z - 1.0 };
-      K.addProp(K.makeNpc(0xe75480, null), st.lan.x, st.lan.z);
+      K.addProp(K.makeNpc(0xe75480, null, 'Lan'), st.lan.x, st.lan.z);
       // Điểm nghe lén: NAM quán — quán chắn giữa người nghe và hai tên canh
       st.eave = { x: q.x, z: q.z + 2.8 };
       K.setBeacon([{ x: st.eave.x, z: st.eave.z, color: K.KIT.uiGold, h: 2.2 }]);
@@ -1030,7 +1030,7 @@ export const TYPES = {
       placeMine(st, K, pond);
       // Béo đứng ở điểm gặp (geometry mới => K.addProp)
       st.beo = { x: spot.x + 1.5, z: spot.z - 1.0 };
-      K.addProp(K.makeNpc(0xffb84d, null), st.beo.x, st.beo.z);
+      K.addProp(K.makeNpc(0xffb84d, null, 'Béo'), st.beo.x, st.beo.z);
       // Ba điểm cứu nằm ở BA GÓC PHỐ CỔ (tọa độ tuyệt đối, snap về nút đường) —
       // cách lô đất từ vài trăm mét tới hơn km, 150 giây chỉ đủ cho MỘT điểm.
       const plan = [
@@ -1053,7 +1053,7 @@ export const TYPES = {
         } else if (m.kind === 'xe') {
           K.addProp(K.makeParkedScooter(0x3a7bd5), p.x, p.z);        // chiếc xe thế chấp
         } else {
-          K.addProp(K.makeNpc(0xe75480, null), p.x, p.z);            // Lan chờ
+          K.addProp(K.makeNpc(0xe75480, null, 'Lan'), p.x, p.z);            // Lan chờ
         }
         return { x: p.x, z: p.z, kind: m.kind, label: m.label, en: m.en };
       });

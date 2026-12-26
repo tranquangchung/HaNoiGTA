@@ -82,6 +82,8 @@ function lakeCircuit(K, anchor) {
 // ------------------------------------------------------------------ xe đua đối thủ
 // Geometry tạo mới từng xe (không dùng cache) => K.addProp/K.dropProp dispose an toàn.
 function rivalScooter(K, bodyColor, shirtColor) {
+  const real = K.biker && K.biker({ color: bodyColor, shirt: shirtColor, tpl: rivalN++ % 2 ? 1 : 3 });
+  if (real) { real.userData.raceRival = true; return real; }
   const T = K.THREE;
   const g = new T.Group();
   const body = new T.Mesh(new T.BoxGeometry(0.7, 0.8, 1.9), new T.MeshLambertMaterial({ color: bodyColor }));
@@ -107,6 +109,7 @@ function rivalScooter(K, bodyColor, shirtColor) {
 // Đối thủ chạy theo đồ thị đường (aim về cp kế tiếp, giới hạn tốc độ quay), có
 // rubber-band nhẹ theo hạng của người chơi — cùng công thức với src/core/38_race.js
 // nhưng tự viết trong chương (38_race đang khóa theo nhiệm vụ khác, không gọi được).
+let rivalN = 0;
 function hitCp(r, cps, R) {
   const t = cps[(r.cp + 1) % cps.length];
   const d = Math.hypot(t.x - r.x, t.z - r.z);

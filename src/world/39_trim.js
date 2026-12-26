@@ -393,6 +393,7 @@ export function createTrim(ctx) {
 
   function rigTick(c, px, py, pz, self) {
     const e = c.group.matrixWorld.elements;
+    if (e[12] === 0 && e[14] === 0) return;                 // just made, not placed yet: not "far away"
     const d2 = (e[12] - px) ** 2 + (e[13] - py) ** 2 + (e[14] - pz) ** 2;
     if (c.managed || c === self) return;                    // crowd rigs: CharRenderer does this itself
     const far = d2 > RIG_FAR * RIG_FAR;

@@ -1,0 +1,155 @@
+// story_cast.js — who the story people are: a real, animated body for every mission giver
+// and bystander, with the same face, hair and clothes each time they turn up.
+// tpl: 0 Casual 1 Casual2 2 Farmer 3 Punk 4 Suit (men) · 6 Casual 7 Formal (women); 5 and 8 wear a hard hat
+const GREY = 0xc9ccd1, WHITE = 0xe9e9ea, BLACK = 0x1a1614;
+const CAST = {
+  'Cô Lụa': { tpl: 6, shirt: 0xe0567a, pants: 0x2c2c34, hair: BLACK, add: ['cone'] },
+  'John': { tpl: 1, shirt: 0x4fb3bf, pants: 0xc8b48a, hair: 0xd9a441, skin: 0xf3c9a5, add: ['bag'], sy: 1.06 },
+  'Ông Tài': { tpl: 4, shirt: 0x6b7a8f, pants: 0x3b3f4a, hair: GREY },
+  'Chú bảo vệ': { tpl: 1, shirt: 0x3f6fb0, pants: 0x25324a, hair: BLACK, add: ['cap'], cap: 0x25324a },
+  'Nhóm khách': { tpl: 6, shirt: 0xf2a65a, pants: 0x42506b },
+  'Cô Hạnh': { tpl: 6, shirt: 0xd8483c, pants: 0x2c2c34, hair: BLACK, add: ['bun'] },
+  'Béo': { tpl: 0, shirt: 0xffb84d, pants: 0x3d5a80, hair: BLACK, wide: 1.28 },
+  'Còi': { tpl: 1, shirt: 0x7fd8ff, pants: 0x34495e, hair: BLACK, wide: 0.86 },
+  'Bà Tư': { tpl: 6, shirt: 0x8d5a97, pants: 0x1f1f24, hair: GREY, add: ['bun'], sy: 0.93 },
+  'Lớp trưởng': { tpl: 4, shirt: 0x2f5d9b, pants: 0x20262f, hair: BLACK },
+  'Anh khách': { tpl: 4, shirt: 0x3a4454, pants: 0x20262f, hair: BLACK, add: ['bag'] },
+  'Anh shipper': { tpl: 0, shirt: 0x2fa866, pants: 0x2b2f38, add: ['helmet'], cap: 0x2fa866 },
+  'Tùng': { tpl: 3, shirt: 0x3fa34d, pants: 0x1b1e26, hair: 0xe04b3a },
+  'Cô ấy': { tpl: 7, shirt: 0xf7a8c4, pants: 0xf5f0ea, hair: 0x2a1a14 },
+  'Cô bán hàng': { tpl: 6, shirt: 0x2f9e8f, pants: 0x2c2c34, hair: BLACK },
+  'Thương lái': { tpl: 2, shirt: 0xa8632f, pants: 0x4a3b2c },
+  'Thợ bánh': { tpl: 1, shirt: 0xf4f1ea, pants: 0x55606e, add: ['chef'] },
+  'Bà bán quà': { tpl: 6, shirt: 0xb5523b, pants: 0x1f1f24, hair: GREY, add: ['cone'], sy: 0.94 },
+  'Bà': { tpl: 6, shirt: 0x5b7f5a, pants: 0x1f1f24, hair: WHITE, add: ['bun'], sy: 0.9 },
+  'Hội fan': { tpl: 1, shirt: 0xd9342b, pants: 0x22304a, hair: BLACK, add: ['cap'], cap: 0xf6d32d },
+  'Ông sổ mơ': { tpl: 2, shirt: 0x7b6a58, pants: 0x3a3a3a, hair: GREY, add: ['glasses'] },
+  'Ông cụ': { tpl: 2, shirt: 0xe8e2d2, pants: 0x4b4b52, hair: WHITE, sy: 0.93 },
+  'Lan': { tpl: 6, shirt: 0xe75480, pants: 0x35527a, hair: 0x241612 },
+  'Đế vương': { tpl: 0, shirt: 0x6a4fb3, pants: 0x2b2f38, hair: BLACK, sy: 0.84, wide: 0.9 },
+  'Thợ Cường': { tpl: 0, shirt: 0x3b4e63, pants: 0x2a2d33, add: ['cap'], cap: 0xc0392b },
+  'Quang Xích': { tpl: 1, shirt: 0x3ad5a0, pants: 0x17171b, bald: true, skin: 0xd99a5b, add: ['shades', 'chain'], wide: 1.1 },
+  'Dân làng': { pants: 0x4a4036, add: ['sandal'] },
+  'Chú Chiến': { tpl: 2, shirt: 0x6d4520, pants: 0x3a3a3a, hair: GREY },
+  'Đại ca': { tpl: 4, shirt: 0x15161b, pants: 0x15161b, hair: BLACK, add: ['shades'], sy: 1.05, wide: 1.06 },
+  'Hằng': { tpl: 7, shirt: 0xd4506a, pants: 0x2a2a33, hair: BLACK },
+  'anh Phong': { tpl: 4, cop: true, hair: BLACK, add: ['copcap'], sy: 1.03 },
+};
+const NAMES = Object.keys(CAST).sort((a, b) => b.length - a.length);      // 'Bà bán quà' before 'Bà'
+export function lookOf(who) {
+  const w = String(who || '');
+  const k = NAMES.find((n) => w === n || w.startsWith(n + ' ') || w.startsWith(n + ',')) || NAMES.find((n) => n.length > 3 && w.includes(n));
+  return k ? CAST[k] : null;
+}
+
+// head / chest pieces, in metres; the bones carry a scale of 100
+function piece(THREE, kind, L) {
+  const g = new THREE.Group(); g.scale.setScalar(0.01);
+  const put = (geo, color, x, y, z, basic) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, emissive: basic ? color : 0, emissiveIntensity: basic ? 0.25 : 0 }));
+    m.position.set(x, y, z); m.castShadow = true; g.add(m); return m;
+  };
+  if (kind === 'bun') put(new THREE.SphereGeometry(0.06, 10, 8), L.hair || BLACK, 0, 0.13, -0.13);
+  if (kind === 'chef') { put(new THREE.CylinderGeometry(0.12, 0.115, 0.1, 14), 0xffffff, 0, 0.19, -0.01); put(new THREE.SphereGeometry(0.15, 14, 8), 0xffffff, 0, 0.27, -0.01).scale.y = 0.55; }
+  if (kind === 'cap' || kind === 'copcap') {
+    const c = kind === 'copcap' ? L.shirt : L.cap || 0x333333;
+    put(new THREE.SphereGeometry(0.172, 16, 9, 0, Math.PI * 2, 0, Math.PI / 2), c, 0, 0.115, -0.015);
+    put(new THREE.CylinderGeometry(0.105, 0.105, 0.014, 14, 1, false, -Math.PI / 2, Math.PI), kind === 'copcap' ? 0x1c1c20 : c, 0, 0.12, 0.12).scale.z = 1.25;
+    if (kind === 'copcap') { put(new THREE.CylinderGeometry(0.2, 0.172, 0.05, 16), c, 0, 0.23, -0.01); put(new THREE.SphereGeometry(0.022, 8, 6), 0xd4a537, 0, 0.18, 0.165); }
+  }
+  if (kind === 'shades' || kind === 'glasses') {
+    const c = kind === 'shades' ? 0x08080a : 0x4a3a2a;
+    for (const x of [-0.042, 0.042]) put(kind === 'shades' ? new THREE.BoxGeometry(0.068, 0.042, 0.014) : new THREE.TorusGeometry(0.027, 0.005, 6, 14), c, x, 0.065, 0.135);
+    put(new THREE.BoxGeometry(0.17, 0.008, 0.01), c, 0, 0.08, 0.13);
+    for (const x of [-0.085, 0.085]) put(new THREE.BoxGeometry(0.006, 0.008, 0.12), c, x, 0.08, 0.075);
+  }
+  if (kind === 'chain') { const t = put(new THREE.TorusGeometry(0.105, 0.013, 8, 22), 0xe8b923, 0, 0.13, 0.075, true); t.rotation.x = 1.15; }
+  if (kind === 'sandal') { put(new THREE.BoxGeometry(0.1, 0.28, 0.03), 0x2f6db5, 0, 0.12, 0.05); put(new THREE.BoxGeometry(0.1, 0.03, 0.05), 0xf0f0f0, 0, 0.17, 0.08); }
+  if (kind === 'bag') put(new THREE.BoxGeometry(0.26, 0.3, 0.13), 0x7a5a33, 0, 0.02, -0.17);
+  return g;
+}
+
+export function createCast(ctx, THREE, getLib, KIT) {
+  const list = [];
+  let serial = 0;
+  // group, or null when the character models are not there (tests without a browser)
+  function make(shirt, bag, who) {
+    const lib = getLib && getLib();
+    if (!lib || !lib.spawn) return null;
+    let L = lookOf(who), n = serial++;
+    if (shirt === KIT.copCloth || shirt === KIT.police) L = CAST['anh Phong'];
+    if (!L) L = { tpl: [0, 6, 1, 7, 3, 6, 2][n % 7], shirt, add: bag ? ['bag'] : [] };
+    if (L.tpl === undefined) L = Object.assign({}, L, { tpl: [0, 6, 2, 1, 6][n % 5], shirt });
+    if (L.bald) L = Object.assign({}, L, { hair: L.skin });               // he sells hair tonic
+    const look = Object.assign({}, L, L.cop ? { shirt: KIT.copCloth, pants: KIT.copPants } : null);
+    const pal = lib.randomColors(Math.random);
+    for (const k of ['skin', 'shirt', 'pants', 'hair']) if (look[k] !== undefined) pal[k] = look[k];
+    const add = look.add || [];
+    let char;
+    try { char = lib.spawn(look.tpl, { palette: pal, hat: add.includes('cone') ? 'cone' : add.includes('helmet') ? 'helmet' : undefined, hatColor: look.cap, shadow: true }); }
+    catch (e) { return null; }
+    // the cull sphere is worked out from the first pose, before the body is in place: people blinked out
+    char.group.traverse((o) => { if (o.isSkinnedMesh) o.frustumCulled = false; });
+    if (char.hat && add.includes('cone')) char.hat.position.y += 0.0005;       // clear of the hair
+    const g = new THREE.Group();
+    char.group.scale.set(look.wide || 1, look.sy || 1, look.wide || 1);
+    g.add(char.group);
+    const head = char.group.getObjectByName('Head'), chest = char.group.getObjectByName('Chest');
+    for (const k of add) {
+      if (k === 'cone' || k === 'helmet') continue;
+      const on = k === 'chain' || k === 'bag' ? chest : k === 'sandal' ? char.group.getObjectByName('HandR') : head;
+      if (on) on.add(piece(THREE, k, look));
+    }
+    char.mixer.setTime(Math.random() * 3);                    // no two people breathe in step
+    list.push({ g, char, arm: char.group.getObjectByName('UpperArmR') || null, x: 0, z: 0, seen: false, gone: 0, spd: 0, ry: 0, own: false, wave: false, k: 0, t: Math.random() * 6 });
+    return g;
+  }
+  // Minh in somebody else's shirt, with a number on the back; returns the undo
+  function dressPlayer(shirt, number) {
+    const c = ctx.player && ctx.player.pchar;
+    if (!c || !c.dress) return null;
+    const was = c.palette.shirt, chest = c.group.getObjectByName('Chest');
+    c.dress({ shirt });
+    let tag = null;
+    if (chest && number && typeof document !== 'undefined') {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+      const q = cv.getContext('2d'); q.fillStyle = '#ffd84a'; q.font = '900 104px system-ui,sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(String(number), 64, 70);
+      const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
+      tag = new THREE.Group(); tag.scale.setScalar(0.01);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.26), new THREE.MeshBasicMaterial({ map, transparent: true }));
+      m.rotation.y = Math.PI; m.position.set(0, 0.04, -0.15); tag.add(m); chest.add(tag);
+    }
+    return () => { c.dress({ shirt: was }); if (tag) { tag.parent && tag.parent.remove(tag); tag.children[0].material.map.dispose(); tag.children[0].material.dispose(); tag.children[0].geometry.dispose(); } };
+  }
+  const waver = (g) => { const p = list.find((q) => q.g === g); if (p) p.wave = true; };
+  function tick(dt) {
+    if (!list.length || !(dt > 0)) return;
+    const ps = ctx.player && ctx.player.state, at = ctx.player && ctx.player.group && ctx.player.group.position;
+    const X = at ? at.x : ps ? ps.x : 0, Z = at ? at.z : ps ? ps.z : 0;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const p = list[i], g = p.g, o = g.position;
+      if (!g.parent) { if (p.seen || (p.gone += dt) > 30) { list.splice(i, 1); p.char.mixer.stopAllAction(); p.char.dispose(); } continue; }
+      if (!p.seen) { p.seen = true; p.x = o.x; p.z = o.z; p.ry = g.rotation.y; }
+      const mx = o.x - p.x, mz = o.z - p.z, v = Math.hypot(mx, mz) / dt;
+      p.x = o.x; p.z = o.z;
+      p.spd += ((v < 12 ? v : 0) - p.spd) * Math.min(1, dt * 6);
+      if (g.rotation.y !== p.ry) p.own = true;                // the mission turns this one itself
+      const dx = X - o.x, dz = Z - o.z, d2 = dx * dx + dz * dz;
+      if (d2 > 90 * 90) { p.ry = g.rotation.y; continue; }
+      const go = p.spd > 0.25;
+      p.char.setPose(!go ? 'stand' : p.spd > 2.2 ? 'jog' : 'walk', 0.25); p.char.setSpeed(p.spd);
+      if (!p.own && (go || d2 < 14 * 14 || p.wave)) {
+        let a = (go ? Math.atan2(mx, mz) : Math.atan2(dx, dz)) - g.rotation.y;
+        a = Math.atan2(Math.sin(a), Math.cos(a));
+        g.rotation.y += a * Math.min(1, dt * 4);
+      }
+      p.ry = g.rotation.y;
+      p.char.update(dt);
+      if (p.wave && p.arm) {                                  // the giver waves you over, then lowers the arm to talk
+        p.t += dt; p.k += ((d2 < 26 * 26 && d2 > 3.2 * 3.2 ? 1 : 0) - p.k) * Math.min(1, dt * 3);
+        if (p.k > 0.02) { p.arm.rotation.z = -(2.05 + 0.4 * Math.sin(p.t * 6.5)) * p.k + p.arm.rotation.z * (1 - p.k); p.arm.rotation.x = -0.25 * p.k + p.arm.rotation.x * (1 - p.k); }
+      }
+    }
+  }
+  return { make, dressPlayer, waver, tick, list };
+}

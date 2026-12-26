@@ -65,6 +65,7 @@ async def run(g):
         await g.js("""(()=>{window.__winShot=null;const raw=window.__step;const w=(dt)=>{const r=raw(dt);
 if(!window.__winShot){const s=GH.story.debug.state();if(s&&s.phase==='raise'){window.__snapRender();window.__winShot=GH.renderer.domElement.toDataURL('image/jpeg',0.86);window.__renderOff();}}
 return r;};w.__fm=raw.__fm;window.__step=w;})()""")
+    await g.js("GH.player.state.money=%d;1" % int(os.environ.get("MONEY","500000")))   # jobs that cost money refuse an empty wallet
     await g.js("window.O={id:'%s',T:900,wallMs:9000,max:%s,foot:%s,bad:%s,chunk:%s}"%(MID,mx,'true' if MID in('ch4m20',) else 'false','true' if os.environ.get('BAD') else 'false',os.environ.get('CHUNK','0')))
     ph=''; k=0; t0=time.time(); r='{}'; WALL=float(os.environ.get('WALL','70'))
     while time.time()-t0 < WALL:

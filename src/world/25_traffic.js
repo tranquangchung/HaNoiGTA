@@ -765,6 +765,7 @@ export function buildTraffic(THREE, city, opts = {}) {
   }
 
   // ---- state ----
+  const HALF = { scooter: [0.35, 0.9], cyclo: [0.42, 1.05], car: [0.85, 1.8], bus: [1.2, 4.8] };   // half width, half length as drawn
   let simT = 0;
   let honkCd = 1;
   let honkCb = null;
@@ -799,12 +800,21 @@ export function buildTraffic(THREE, city, opts = {}) {
       for (let i = 0; i < allV.length; i++) {
         const v = allV[i];
         const dx = pvs.x - v.x, dz = pvs.z - v.z;
-        const rr = pr + (v.kind === 'bus' ? 1.5 : v.kind === 'car' ? 1.05 : 0.6);
-        const d2 = dx * dx + dz * dz;
-        if (d2 >= rr * rr) continue;
-        let d = Math.sqrt(d2), nx, nz;
-        if (d < 1e-4) { nx = 0; nz = -1; d = 1e-4; } else { nx = dx / d; nz = dz / d; }
-        pvs.x += nx * (rr - d); pvs.z += nz * (rr - d);   // push the player out
+        if (dx * dx + dz * dz > 49) continue;
+        // Contact follows the drawn shapes: the other vehicle is its real rectangle, the player's
+        // is as wide and long as the bike (or car). Circles stopped you beside a bus without
+        // touching it and let you ride into its nose.
+        const e = E[v.edge], half = HALF[v.kind] || HALF.scooter;
+        const lat = dx * e.uz - dz * e.ux, lon = dx * e.ux + dz * e.uz;
+        let ol = lat - clamp(lat, -half[0], half[0]), of = lon - clamp(lon, -half[1], half[1]);
+        let d = Math.hypot(ol, of), push;
+        if (d < 1e-4) { ol = lat < 0 ? -1 : 1; of = 0; push = half[0] - Math.abs(lat); d = 0; } else { ol /= d; of /= d; push = 0; }
+        const nx = ol * e.uz + of * e.ux, nz = -ol * e.ux + of * e.uz;
+        const along = Math.abs(Math.sin(pvs.heading) * nx + Math.cos(pvs.heading) * nz);
+        const reach = pr < 1 ? 0.35 + 0.5 * along : 0.85 + 0.95 * along;
+        if (d >= reach) continue;
+        push += reach - d;
+        pvs.x += nx * push; pvs.z += nz * push;           // push the player out
         const vn = pvs.vx * nx + pvs.vz * nz, rel = Math.abs(vn);
         // LOI #53: attribute fault so law missions can excuse NPC aggression.
         // NPC velocity is exact — moveVehicle integrates v.t along edge
@@ -1009,7 +1019,7 @@ export function buildTraffic(THREE, city, opts = {}) {
   }
 
   return {
-    offRails, scooters,
+    offRails, scooters, cars, buses, cyclos,
     group, update, lightsAt, lightLeft, lightPair, trainState,
     // item 6: render-time matrix write with interpolation alpha. main.js
     // frame() calls this every rendered frame (including zero-step frames) so

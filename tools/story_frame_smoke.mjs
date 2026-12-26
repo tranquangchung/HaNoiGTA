@@ -24,6 +24,7 @@ const FILES = [
   ['src/addons/story.js', 'story.mjs'],
   ['src/addons/story_data.js', 'story_data.mjs'],
   ['src/addons/story_pay.js', 'story_pay.mjs'],
+  ['src/addons/story_cast.js', 'story_cast.mjs'],
   // every chapter module, so registering a new chapter needs no edit here
   ...readdirSync(path.join(ROOT, 'src/addons')).filter((f) => /^story_ch\d+\.js$/.test(f))
     .map((f) => ['src/addons/' + f, f.replace(/\.js$/, '.mjs')]),
@@ -51,6 +52,7 @@ try {
   // rewrite theo basename. Thay vào đó viết stub headless: getLib() = null đúng
   // bằng hành vi thật khi chưa chạy loadCharLib; paxSpawn trong story.js có
   // fallback makeNpc khi lib null (mission smoke không cần rig).
+  writeFileSync(path.join(tmp, '37_scootfleet.mjs'), 'export const buildBiker = () => null;\n');
   writeFileSync(path.join(tmp, '35_chars.mjs'),
     'export function getLib() { return null; }\n');
 
