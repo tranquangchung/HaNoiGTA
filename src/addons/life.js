@@ -440,7 +440,7 @@ export function create(ctx) {
     let fx = '+' + it.hp + ' máu';
     if (it.st) fx += ' · +' + it.st + ' thể lực';
     if (it.buff === 'coffee') fx += ' · chạy nhanh 90 giây';
-    if (it.buff === 'bunCha') fx += ' · bớt đau 40% khi va đập, trong 120 giây';
+    if (it.buff === 'bunCha') fx += ' · bớt mất máu 40% trong 120 giây';
     if (it.buff === 'tipsy') fx += ' · ngà ngà say';
     return fx;
   }
