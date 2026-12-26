@@ -317,14 +317,14 @@ function tickBet(h, st, def, K) {
       if (st.cp >= st.cps.length) {
         st.phase = 'done';
         K.setBeacon([]);
-        // Cậu bé Rung Động đứng nhìn chiếc áo M10 — "Siuuu..." (giọng buồn)
+        // Cậu bé Rung Động đứng nhìn chiếc áo M10 — "Siuuu..." (Giọng buồn thiu.)
         st.kid = K.makeNpc(K.KIT.shirt[4]);
         K.addProp(st.kid, cp.x + 3, cp.z + 2);
         st.mine.push(st.kid);
         K.talk([
           { sp: '', vi: 'Minh mặc áo M10 đi qua chỗ Cậu bé Rung Động. Thằng bé đứng im, nhìn theo...' },
           { sp: 'Cậu bé Rung Động', vi: 'Siuuu...' },
-          { sp: '', vi: '(giọng buồn)' },
+          { sp: '', vi: '(Giọng buồn thiu.)' },
         ], { after: () => { K.succeed(); } });
         return;
       }
@@ -478,7 +478,7 @@ function hudDe(st, def, en) {
   if (st.phase === 'done') {
     return { prog: en ? 'Dream over.' : 'Hết một giấc mơ.', bar: 1 };
   }
-  return { prog: en ? 'Dozing off at the dream-book stall...' : 'Gà gật ngủ gục ở sạp sổ mơ...', bar: 0.4 };
+  return { prog: en ? 'Dozing off at the dream-book stall...' : 'Đang ngủ gật ở sạp sổ mơ...', bar: 0.4 };
 }
 function keyDe(e, st, def, K) {
   if (!e || e.repeat) return false;
@@ -802,7 +802,7 @@ function tickHome(h, st, def, K) {
           { sp: '', vi: '(Anh Phong ghi sổ: "Uống bia rồi mà vẫn tự lái." — và mời một chén trà phường.)' },
         ] : [
           { sp: '', vi: 'Về tới nhà, không gặp chốt nào. Nhưng tim thì đập thình thịch từ nãy tới giờ.' },
-          { sp: '', vi: 'Minh gửi xe trước cửa nhà Minh, tự nhủ: lần sau không bao giờ tự lái nữa.' },
+          { sp: '', vi: 'Minh dựng xe trước cửa nhà, tự nhủ: lần sau không bao giờ tự lái nữa.' },
         ],
         joke: st.caught
           ? 'Đã uống mà còn tự lái: tiền phạt đủ uống bia cả tháng.'
@@ -984,8 +984,8 @@ export const CHAPTER = {
         bet: 20000, dreamT: 0.8, drawT: 3.0, debtT: 1.2, result: '37',
         choices: [
           { vi: 'Đánh 73 — số trong sổ mơ', num: '73' },
-          { vi: 'Đánh 21 — số Béo vừa huýt sáo', num: '21' },
-          { vi: 'Đánh 08 — số tự nhiên, không cần sổ', num: '08' },
+          { vi: 'Đánh 21 — số Béo vừa mách', num: '21' },
+          { vi: 'Đánh 08 — số tự nghĩ ra, khỏi cần sổ', num: '08' },
         ],
       },
       success: [
@@ -1044,7 +1044,7 @@ export const CHAPTER = {
       id: 'ch5m25', num: 25, title: 'Về nhà an toàn', type: 'ch5_home', reward: 50000,
       giver: {
         name: 'Béo (bia hơi Tạ Hiện)', short: 'Béo',
-        where: { vi: 'Bia hơi Tạ Hiện, sau ca dzô', en: 'Ta Hien beer street, after the chugging session' },
+        where: { vi: 'Bia hơi Tạ Hiện, sau chầu bia', en: 'Ta Hien beer street, after the chugging session' },
         spot: 'tahien',
         objVi: 'Tìm Béo — bia hơi Tạ Hiện (Q để nói chuyện)',
         objEn: 'Find Beo — Ta Hien beer street (Q to talk)',

@@ -357,7 +357,7 @@ export const SPOTS = {
   hoplop_q1: lakeShop(0.6, 'quán sách hồ Gươm'),
   hoplop_q2: lakeShop(2.17, 'quán chè hồ Gươm'),
   hoplop_q3: lakeShop(3.74, 'quán phở hồ Gươm'),
-  hoplop_q4: lakeShop(5.31, 'quán cafe hồ Gươm'),
+  hoplop_q4: lakeShop(5.31, 'quán cà phê hồ Gươm'),
 };
 
 // Registry type của chương 2 — các nhiệm vụ 6..10 gắn vào đây
@@ -562,7 +562,7 @@ function goatReply(st, def, o, K) {
   } else {
     const add = (o && o.add) || 0;
     st.tension += add;
-    K.toast('Câu trả lời làm dây căng thêm ' + add + '%!',
+    K.toast('Trả lời thế làm hai bên căng thêm ' + add + '%!',
       'That reply winds the tension up by ' + add + '%!', '#ff4d6d');
   }
   if (st.tension >= P.max) {

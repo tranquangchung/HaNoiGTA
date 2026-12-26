@@ -180,7 +180,7 @@ export function create(ctx) {
       stats.perfect++; S.perfectStreak++; saveDue = true;
       S.boostT = Math.min(BOOST_PER_HIT, S.boostT + PERFECT_BONUS);
       sndPerfect();
-      toast('✓ Rít đúng nhịp! Phê — sức bền bật thêm ' + PERFECT_BONUS + 's', 'On the beat! Sweet — +' + PERFECT_BONUS + 's stamina', '#9be7a5');
+      toast('✓ Rít đúng nhịp! Phê! Chạy không biết mệt thêm ' + PERFECT_BONUS + ' giây', 'On the beat! Sweet — +' + PERFECT_BONUS + 's stamina', '#9be7a5');
       if (S.perfectStreak === 3) {
         post('🎯 Anh này rít điếu cày đúng nhịp 3 hơi liên tiếp, cả quán bia hơi vỗ tay theo nhịp 🪈✨',
           'This guy hit the pipe exactly on the beat 3 times in a row — the whole beer stall clapped along 🪈✨', 'laoperfect');
@@ -249,7 +249,7 @@ export function create(ctx) {
       S.boostT -= h;
       // runs AFTER player.update in the step order → sprint never tires
       st.stamina = 100; st.staminaLock = false;
-      if (S.boostT <= 0) { S.boostT = 0; toast('Hết "phê" thuốc lào rồi — sức bền về mức thường 🔁', 'Thuoc lao boost over — stamina back to normal', '#cfd8dc'); }
+      if (S.boostT <= 0) { S.boostT = 0; toast('Hết "phê" thuốc lào rồi — chạy lại biết mệt như thường 🔁', 'Thuoc lao boost over — stamina back to normal', '#cfd8dc'); }
     }
     if (S.dizzyT > 0) {
       S.dizzyT -= h;
@@ -336,7 +336,7 @@ export function create(ctx) {
     helpTitle: ['Thuốc lào 🪈', 'Thuoc lao pipe'],
     help: [
       { key: 'O', vi: 'Rít điếu cày: 60 giây chạy không mệt, nhưng 20 giây say — màn hình quay, lái xe loạng choạng', en: 'Hit the pipe: +60s bottomless stamina, 20s of sway and wobbly steering' },
-      { key: 'O', vi: 'Trong 4,4s sau hơi rít: nhấn theo nhịp để rít đúng nhịp — sai nhịp là ho sặc sụa', en: 'Within 4.4s of a hit: press on the beat — miss it and you cough' },
+      { key: 'O', vi: 'Rít xong một hơi thì có hơn 4 giây để bấm tiếp cho đúng nhịp, sai nhịp là ho sặc sụa', en: 'Within 4.4s of a hit: press on the beat — miss it and you cough' },
       { key: '—', vi: 'Rít 4 hơi trong 45 giây: lăn đùng ra, tỉnh dậy trên ghế nhựa — không vào viện, không mất tiền', en: '4 hits in 45s: roll out, wake up on a plastic stool — no hospital, no money lost' },
     ],
     start() { audioInit(); },

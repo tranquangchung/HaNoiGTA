@@ -75,7 +75,7 @@ export function create(ctx) {
     body = v.group && v.group.children && v.group.children[0] ? v.group.children[0] : null;
     angle = 0; angVel = 0.3; wobT = 0; runT = 0; dist = 0; lifted = false;
     policeNoticed = false; policeT = 0; crowdT = 0;
-    toast('🏍️ BỐC ĐẦU! Giữ W ga lên · S/Space hạ · A/D cân bằng — quá 60° là úp!',
+    toast('🏍️ BỐC ĐẦU! Giữ W nâng đầu xe · S/Space hạ xuống · A/D giữ thăng bằng — quá 60° là lật!',
       'WHEELIE! W throttle up · S/Space down · A/D balance — past 60° you flip!', '#ffd166');
     meter(true);
   }

@@ -411,7 +411,7 @@ export function create(ctx) {
       { key: 'App Facebook', vi: 'Mở điện thoại → app Facebook: trang cá nhân của Minh + sổ ghi tội của anh Phong', en: "Phone → Facebook app: your wall + Brother Phong’s ledger" },
       { key: '1 / 2 / 3', vi: 'Chọn câu để đăng bài nhiệm vụ', en: 'Pick a caption on mission post screens' },
       { key: 'Enter', vi: 'Đăng / đóng', en: 'Post / close' },
-      { key: 'Esc', vi: 'Bỏ qua bài đăng (nhiệm vụ vẫn chạy tiếp)', en: 'Skip the post (mission continues anyway)' },
+      { key: 'Esc', vi: 'Bỏ qua bài đăng (nhiệm vụ vẫn tính là xong)', en: 'Skip the post (mission continues anyway)' },
     ],
     debug: { info: () => ({ wall: wall.length, open: !!cur, queued: queue.length, phoneApp: !!phoneApp }) },
     dispose() {

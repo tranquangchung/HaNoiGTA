@@ -222,7 +222,7 @@ const STERN_EVENTS = [
     id: 'phong',
     lines: [
       { sp: 'Đường phố', vi: 'Anh Phong đi tuần ngang qua, nhìn chằm chằm.' },
-      { sp: 'Minh', vi: '(Tùng Xích tự nhiên ngồi thẳng lưng, cài lại dây mũ.)' },
+      { sp: '', vi: 'Tùng Xích tự nhiên ngồi thẳng lưng, cài lại dây mũ.' },
     ],
     choices: [
       { tone: 'good', dt: -0.3, vi: '"Đi đúng tốc độ, mặt như đang đi làm"' },
@@ -836,12 +836,12 @@ export const SPOTS = {
     const step = (LAYOUT && LAYOUT.oqStreet) || 62;
     return { x: lay.x0 + 7 * step, z: lay.z1 - 2 * step, name: 'Hàng Buồm' };
   },
-  // Hàng Bạc #5 — chỗ đứng của Đại ca (khách kính đen): ô 3 bước từ west × 2 bước
+  // số 5 Hàng Bạc — chỗ đứng của Đại ca (khách kính đen): ô 3 bước từ west × 2 bước
   // từ north của ô Phố Cổ.
   hangbac: (city, LAYOUT) => {
     const lay = (LAYOUT && LAYOUT.oq) || { x0: 320, z1: -60 };
     const step = (LAYOUT && LAYOUT.oqStreet) || 62;
-    return { x: lay.x0 + 3 * step, z: lay.z1 - 2 * step, name: 'Hàng Bạc #5' };
+    return { x: lay.x0 + 3 * step, z: lay.z1 - 2 * step, name: 'số 5 Hàng Bạc' };
   },
   // Làng ven đô — chỗ mượn chó (m39). Bản đồ không có POI Việt Hưng nên lấy rìa phía bắc
   // của khu đô thị mới (LAYOUT.modern) làm "vùng ven" phù hợp nhất; ghi vào báo cáo.
@@ -945,8 +945,8 @@ export const CHAPTER = {
       id: 'ch8m38', num: 38, title: 'Nhận việc Đại ca', type: 'ch8_deal', reward: 100000,
       giver: {
         name: 'Đại ca Hàng Bạc', short: 'Đại ca',
-        where: { vi: 'Hàng Bạc #5, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
-        objVi: 'Nói chuyện với Đại ca ở Hàng Bạc #5 — nhận việc là xong nhiệm vụ',
+        where: { vi: 'số 5 Hàng Bạc, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
+        objVi: 'Nói chuyện với Đại ca ở số 5 Hàng Bạc — nhận việc là xong nhiệm vụ',
         objEn: 'Talk to the Big Brother at Hang Bac #5 — accepting completes the mission',
       },
       intro: [
@@ -976,7 +976,7 @@ export const CHAPTER = {
       id: 'ch8m39', num: 39, title: 'Mang chó đi chơi 📒', type: 'ch8_dog', reward: 110000,
       giver: {
         name: 'Đại ca Hàng Bạc', short: 'Đại ca',
-        where: { vi: 'Hàng Bạc #5, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
+        where: { vi: 'số 5 Hàng Bạc, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
         objVi: 'Mượn con chó ở làng ven đô và chở nó ra cổng làng an toàn',
         objEn: 'Borrow the dog in the fringe village and ride it out to the village gate safely',
       },
@@ -1007,7 +1007,7 @@ export const CHAPTER = {
       id: 'ch8m40', num: 40, title: 'Rải đinh 📒', type: 'ch8_nails', reward: 95000,
       giver: {
         name: 'Đại ca Hàng Bạc', short: 'Đại ca',
-        where: { vi: 'Hàng Bạc #5, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
+        where: { vi: 'số 5 Hàng Bạc, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
         objVi: 'Rải đinh 4 điểm dọc đường, phi thẳng về điểm hẹn rồi dắt bộ xe tới tiệm vá',
         objEn: 'Scatter nails at 4 spots, ride straight back, then walk the bike into the repair shop',
       },

@@ -356,7 +356,7 @@ export function create(ctx) {
     let j = '';
     if (job.on) {
       j += '<b>BÁN BÁNH MÌ</b> · còn ' + job.stock + ' ổ · khách chờ ' + job.custs.length +
-        '<br><span style="opacity:.8">Hôm nay ' + fmtVND(S.today.earned) + ' (tip ' + fmtVND(S.today.tips) + ') · ' +
+        '<br><span style="opacity:.8">Hôm nay ' + fmtVND(S.today.earned) + ' (boa ' + fmtVND(S.today.tips) + ') · ' +
         S.today.served + ' ổ</span>';
       if (job.stock <= 0) j += '<br><span style="color:#ff9d5c">Hết bánh — về quầy Bánh mì 25 lấy thêm</span>';
     }
@@ -732,7 +732,7 @@ export function create(ctx) {
         job.stock--;
         S.today.served++; S.today.earned += earn; S.today.tips += tip;
         S.stats.served++; S.stats.earned += earn; S.stats.tips += tip;
-        toast('Bán 1 ổ +' + fmtVND(earn) + (tip ? ' (tip ' + fmtVND(tip) + ' — giao nhanh!)' : ''),
+        toast('Bán được 1 cái +' + fmtVND(earn) + (tip ? ' (boa ' + fmtVND(tip) + ' — giao nhanh!)' : ''),
           'Sold one banh mi' + (tip ? ', fast-service tip ' + fmtVND(tip) : ''), '#8f8');
         if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
         releaseCust(c); job.custs.splice(i, 1);

@@ -316,7 +316,7 @@ section('SPOTS (khong hard-code tọa độ — suy ra từ LAYOUT/pois)');
   ok(oq3.x === 0 && oq3.z === 0, 'oq: fallback {0,0}');
   const hbd = mod.SPOTS.hangbac(city, L);
   ok(hbd.x === L.oq.x0 + 3 * L.oqStreet && hbd.z === L.oq.z1 - 2 * L.oqStreet, 'hangbac: suy ra tu LAYOUT.oq + oqStreet (khong hard-code)');
-  ok(hbd.name === 'Hàng Bạc #5', 'hangbac: name');
+  ok(hbd.name === 'số 5 Hàng Bạc', 'hangbac: name');
   const lg = mod.SPOTS.lang(city, L);
   ok(lg.x === (L.modern.x0 + L.modern.x1) / 2 && lg.z === L.modern.z0 + 60, 'lang: rìa bắc LAYOUT.modern');
   ok(lg.name === 'Làng Ven Đô', 'lang: name');

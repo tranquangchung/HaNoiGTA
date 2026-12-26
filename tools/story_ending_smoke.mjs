@@ -275,7 +275,7 @@ function runBranch(opts) {
   const { inf, visit } = runBranch({ save: { ch3: { love: { name: 'Vy' } }, ch9: { sulk: true } } });
   eq(inf.branch, 'sulk', 'sulk branch');
   has(visit[0], 'Bà Tư', 'sulk: only Ba Tu brings iced tea');
-  has(visit[1], 'may mà chia tay sớm 🙏', 'sulk: ex posted on Phay');
+  has(visit[1], 'may mà chia tay sớm 🙏', 'sulk: ex posted on Facebook');
   has(visit[1], 'Vy', 'sulk: ex named');
 }
 {

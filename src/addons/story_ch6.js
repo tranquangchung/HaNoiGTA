@@ -876,7 +876,7 @@ function keyTeam(e, st, def, K) {
   const P = def.params;
   if (st.phase === 'open') {
     st.kills++;
-    K.toast('Giết! ' + st.kills + '/' + P.rounds + ' mạng, chuẩn!', 'Kill! ' + st.kills + '/' + P.rounds + ' — on the beat.', '#8aff6a');
+    K.toast('Hạ thêm một thằng! ' + st.kills + '/' + P.rounds + ' mạng, chuẩn!', 'Kill! ' + st.kills + '/' + P.rounds + ' — on the beat.', '#8aff6a');
     advanceRound(st, def, K);
     return true;
   }
@@ -973,7 +973,7 @@ export const CHAPTER = {
         ringAngles: [1.6, 2.6, 3.9, 5.3], ringRadii: [130, 120, 135, 115],
       },
       success: [
-        { sp: '', vi: 'Giao xong cả 10 đơn! Khách cuối cùng cũng chịu xuống, sau 30 phút "5 phút nữa em xuống".' },
+        { sp: '', vi: 'Giao xong cả 10 đơn! Vị khách cuối rồi cũng chịu xuống, sau 30 phút "5 phút nữa em xuống".' },
         { sp: 'Lan', vi: 'Trời ơi, giao hết thật à! Anh là shipper giỏi nhất của shop em! Shop em có mỗi anh thôi, nhưng vẫn là giỏi nhất!' },
         { sp: 'Minh', vi: 'Nhất trong một người vẫn là nhất. Mai có đơn lại gọi anh nhé.' },
       ],
@@ -998,7 +998,7 @@ export const CHAPTER = {
         objEn: 'Find Lan — Hang Dao shirt shop (Q to talk)',
       },
       intro: [
-        { sp: 'Lan', vi: 'Anh Minh ơi... có đơn bom hàng. Khách đặt 3 cái áo, bảo nhận hàng mới trả tiền, rồi tắt máy luôn. Em buồn quá, nãy live toàn nói nhầm giá.' },
+        { sp: 'Lan', vi: 'Anh Minh ơi... shop mình bị bom hàng rồi. Khách đặt 3 cái áo, bảo nhận hàng mới trả tiền, rồi tắt máy luôn. Em buồn quá, nãy live toàn nói nhầm giá.' },
         { sp: 'Minh', vi: 'Để anh đi tìm. Phố này có gì giấu được bà bán xôi đâu, cứ hỏi là ra.' },
         { sp: 'Lan', vi: 'Anh nhớ tìm xong trước 10 giờ nhé, em đóng cửa lúc đó. Mà đừng mắng người ta đấy, biết đâu mai họ lại mua.' },
       ],

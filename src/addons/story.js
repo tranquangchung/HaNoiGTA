@@ -519,7 +519,7 @@ export function create(ctx) {
     if (d < nearD) { nearD = d; return; }
     if (d - nearD < 90 || destD < 60 || clock - awayAt < 15) return;
     awayAt = clock; nearD = d;
-    toast('Bạn đang đi xa dần — quay đầu lại, nhìn kim chỉ đường trên màn hình', 'You are getting further away — turn round and follow the pointer on screen', '#ffb74d');
+    toast('Bạn đang đi xa dần — quay đầu lại, nhìn cột sáng và bản đồ nhỏ', 'You are getting further away — turn round and follow the pointer on screen', '#ffb74d');
   }
   const goD = () => (destD < 15 ? destD : Math.max(destD, wayD));
   const direct = () => wayD <= destD * 1.15 + 6;       // the goal lies down this very street
@@ -2229,7 +2229,7 @@ export function create(ctx) {
         st.nagT = 0;
         if (st.i >= st.stops.length) { succeed(); return; }
         const got = st.cust && st.cust[st.i - 1];
-        toast((got ? cap1(got.name) + ': "Bánh nóng quá, cảm ơn cháu!" ' : '') + 'Giao ổ ' + st.i + '/3 xong — còn nóng ' + Math.round(st.heat) + '%',
+        toast((got ? cap1(got.name) + ': "Bánh nóng quá, cảm ơn cháu!" ' : '') + 'Giao xong cái thứ ' + st.i + '/3 — còn nóng ' + Math.round(st.heat) + '%',
           'Delivered ' + st.i + '/3 — heat left ' + Math.round(st.heat) + '%', '#8aff6a');
         setBeacon([breadBeacon(st, st.i)]);
       } else {
@@ -2237,7 +2237,7 @@ export function create(ctx) {
         // the 9m zone at 13 m/s gave no feedback at all. Same 8s nudge as
         // chainNag (item 4), reused here.
         chainNag(st, h,
-          'Đến điểm giao bánh mà chưa giao được: xe còn chạy nhanh — giảm tốc lại',
+          'Tới chỗ khách rồi, dừng hẳn xe lại mới giao bánh được',
           'At the delivery stop but the bread cannot be handed over yet: too fast — slow down');
       }
     }
@@ -2300,7 +2300,7 @@ export function create(ctx) {
       st.nagT = (st.nagT || 0) - h;
       if (st.nagT <= 0) {
         st.nagT = 8;
-        toast('Qua điểm xanh trước rồi hãy tới cầu',
+        toast('Qua điểm xanh trước rồi hẵng ra cầu',
           'Pass the green waypoint first, then head to the bridge', '#38e1ff');
       }
     }
@@ -2510,7 +2510,7 @@ export function create(ctx) {
         toast('Đón ' + q.name + ' — "' + q.vi + '"', 'Picked up ' + q.name, '#8aff6a');
         chainBeacon();
       } else if (inP) chainNag(st, h,
-        'Đến điểm đón mà chưa đón được khách: xe còn chạy nhanh — giảm tốc lại',
+        'Tới chỗ đón rồi, dừng hẳn xe lại cho khách lên',
         'At the pickup point but the passenger cannot board yet: too fast — slow down');
       return;
     }
@@ -2518,7 +2518,7 @@ export function create(ctx) {
       const inT = dist(st.teaPt.x, st.teaPt.z) < P.teaR;
       if (inT && s < 9) chainAlightDrop('tea');   // LOI #56: khách xuống xe ở điểm trà sữa
       else if (inT) chainNag(st, h,
-        'Đến điểm trà sữa mà chưa ghé được: xe còn chạy nhanh — giảm tốc lại',
+        'Tới quán trà sữa rồi, dừng hẳn xe lại mới mua được',
         'At the milk-tea stop but cannot stop there yet: too fast — slow down');
       return;
     }
@@ -2537,7 +2537,7 @@ export function create(ctx) {
         }
         chainAlightDrop('drop');   // LOI #56: khách bước xuống, vào lề, rồi cuốc mới kết
       } else chainNag(st, h,
-        'Đến đích rồi mà chưa trả được khách: xe còn chạy quá nhanh — giảm tốc lại',
+        'Tới nơi rồi, dừng hẳn xe lại cho khách xuống',
         'At the drop-off but the passenger cannot get off yet: too fast — slow down');
     }
   }

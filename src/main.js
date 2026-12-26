@@ -367,7 +367,7 @@ addL(window, 'keydown', (e) => {
       } else if (ctx.player && !ctx.player.state.dead) {
         ctx.race.start();
         if (ctx.hud && ctx.hud.toast)
-          ctx.hud.toast('CUỘC ĐUA BẮT ĐẦU', 'Race — 2 vòng quanh hồ Gươm', '#ffd54a');
+          ctx.hud.toast('CUỘC ĐUA BẮT ĐẦU', 'Đua 2 vòng quanh hồ Gươm', '#ffd54a');
       }
     } else if (ph === 'done') ctx.race.cancel();
     else if (ph === 'race' || ph === 'count') {
