@@ -725,6 +725,15 @@ export function createPlayer(THREE, city, opts) {
           cam.position.set(cx, cy, cz);
         }
         if (cam.position.y < 0.35) cam.position.y = 0.35;
+        // z-fighting fix (code35): with the boom pulled back >= 1.2 m the near
+        // plane can rise 0.2 -> 0.45 (depth precision at 60 m improves ~2.2x on
+        // real GPUs). Stay at 0.2 in fpv and whenever the boom is clamped close
+        // to the head, so walls hugging the camera are never clipped away.
+        {
+          const bdist = Math.hypot(cam.position.x - sx, cam.position.y - headY, cam.position.z - sz);
+          const wantNear = (!this.fpv && bdist >= 1.2) ? 0.45 : 0.2;
+          if (cam.near !== wantNear) { cam.near = wantNear; cam.updateProjectionMatrix(); }
+        }
       },
     },
   };
