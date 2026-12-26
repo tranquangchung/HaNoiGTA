@@ -80,7 +80,7 @@ export const CHAPTER = {
         CAP('Ship phở cẩn thận như ship vàng. Vàng thì không bị đổ.',
           '@hoimatchuoc_t4', 'nước dùng còn ít hơn nước mắt cô lúc ù hụt 😭'),
         CAP('Đã giao: 2 tô phở. Đã mất: nửa tô, 1 cái quần, chút liêm sỉ.',
-          '@lan_shop', 'em có quần thanh lý nè 😂'),
+          '@lan_shop', 'em có quần thanh lý này 😂'),
       ],
     },
     // ---- 7. Giữ chỗ ghế nhựa ----
@@ -618,7 +618,7 @@ export const TYPES = {
           const pct = Math.max(0, Math.round(st.broth));
           const pay = Math.round(P.pay * Math.max(0, st.broth) / P.broth0);
           K.addMoney(pay);
-          K.toast('Giao phở đúng giờ, còn nóng hổi. Tiền tip: ' + pay + 'đ (nước dùng còn ' + pct + '%).',
+          K.toast('Giao phở đúng giờ, còn nóng hổi. Tiền boa: ' + pay + 'đ (nước dùng còn ' + pct + '%).',
             'Delivered hot on time. Tip: ' + pay + ' (broth left ' + pct + '%).', '#8aff6a');
           K.succeed();
           return;

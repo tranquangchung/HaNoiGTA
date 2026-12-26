@@ -140,7 +140,7 @@ const COMMENTS26 = [
     ch: [
       { vi: 'Còn em ơi! Cái cuối cùng, từ sáng tới giờ vẫn là cái cuối cùng.' },
       { vi: 'Để shop kiểm tra đã.' },
-      { vi: 'Hết rồi. Ai bảo để giờ mới hỏi.' },
+      { vi: 'Hết rồi. Ai bảo giờ này mới hỏi.' },
     ],
   },
   {
@@ -640,7 +640,7 @@ function hudBom(st, def, en) {
     prog: st.phase === 'duoi'
       ? (en
         ? 'CHASE: catch her on the bike within ' + P.catchR + 'm — chase ' + Math.max(0, Math.ceil(P.chaseT - st.chaseT)) + 's | total ' + t + 's'
-        : 'ĐUỔI KHÁCH: đi xe tới cách khách dưới ' + P.catchR + 'm — đuổi còn ' + Math.max(0, Math.ceil(P.chaseT - st.chaseT)) + 's | tổng còn ' + t + 's')
+        : 'ĐUỔI KHÁCH: đi xe áp sát khách dưới ' + P.catchR + 'm — còn ' + Math.max(0, Math.ceil(P.chaseT - st.chaseT)) + 's để đuổi kịp | cả nhiệm vụ còn ' + t + 's')
       : (en
         ? 'Ask neighbors ' + asked + '/3 — clues ' + found + '/3 — ' + t + 's left'
         : 'Hỏi hàng xóm ' + asked + '/3 — đầu mối ' + found + '/3 — còn ' + t + 's'),
@@ -979,7 +979,7 @@ export const CHAPTER = {
       ],
       fail: [
         { sp: '', vi: 'Hết giờ. Đơn vẫn còn một chồng, và có khách vẫn đang "5 phút nữa em xuống".' },
-        { sp: 'Lan', vi: 'Thôi không sao đâu anh. Em nhắn khách là shipper đang kẹt xe, câu này ai cũng tin.' },
+        { sp: 'Lan', vi: 'Thôi không sao đâu anh. Em nhắn khách là shipper đang tắc đường, câu này ai cũng tin.' },
       ],
       joke: 'Shipper không sợ mưa, không sợ nắng. Chỉ sợ "5 phút nữa em xuống".',
       captions: [
@@ -1013,13 +1013,13 @@ export const CHAPTER = {
       success: [
         { sp: '', vi: 'Đuổi kịp rồi. Cô khách đang mặc cái áo y hệt áo Lan bán, nhưng mua của shop khác.' },
         { sp: 'Lan', vi: 'Anh Minh ơi... ba cái áo bán được rồi! Em tặng khách thêm đôi tất nữa. Hết 10 nghìn, nhưng mà vui!' },
-        { sp: 'Minh', vi: 'Đuổi khắp phố vì 5 nghìn, xong mất thêm 10 nghìn đôi tất. Shop này lớn nhanh thôi em ạ.' },
+        { sp: 'Minh', vi: 'Đuổi khắp phố vì 5 nghìn, xong lại mất thêm 10 nghìn tiền tất. Shop này lớn nhanh thôi em ạ.' },
       ],
       fail: [
         { sp: '', vi: 'Khách đi mất rồi, gọi thì tắt máy.' },
         { sp: 'Minh', vi: 'Thôi, mai live lại hỏi: "Còn ba cái áo size M màu be, ai mua không ạ?"' },
       ],
-      joke: 'Đuổi được khách bom hàng. Không đuổi được cái giá 5 nghìn.',
+      joke: 'Đuổi kịp khách bom hàng, nhưng không đuổi kịp cái giá rẻ hơn 5 nghìn.',
       captions: [
         CAP('Đi tìm khách bom hàng như phim trinh thám. Kết phim: khách mặc áo shop khác 🕵️', '@lan_shop', 'ai mua áo size M màu be không ạ 🥲'),
         CAP('Bom hàng là tội ác. Rẻ hơn 5 nghìn cũng vậy.', '@shop_doithu', '😏'),

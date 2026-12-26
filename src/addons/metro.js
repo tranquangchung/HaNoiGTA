@@ -483,7 +483,7 @@ export function create(ctx) {
       if (ctx.feed && ctx.feed.post) {
         const L = [
           ['Lần đầu đi tàu điện trên cao Cát Linh – Hà Đông! Nhìn phố từ trên cao thấy Hà Nội đẹp lạ 🚇✨', 'First ride on the Cat Linh – Ha Dong skytrain! Hanoi looks different from up here 🚇✨'],
-          ['Vé có ' + fmtVND(FARE) + ' mà được ngắm cả thành phố, lại không lo kẹt xe. Đáng tiền 💯🚇', 'A ' + fmtVND(FARE) + ' ticket, a city view and zero traffic jams. Worth it 💯🚇'],
+          ['Vé có ' + fmtVND(FARE) + ' mà được ngắm cả thành phố, lại không lo tắc đường. Đáng tiền 💯🚇', 'A ' + fmtVND(FARE) + ' ticket, a city view and zero traffic jams. Worth it 💯🚇'],
           ['Ai bảo Hà Nội không có metro? Vừa đi một chuyến êm ru, điều hòa mát rượi 😎', 'Who says Hanoi has no metro? Smooth ride, ice-cold AC 😎'],
         ];
         const l = L[Math.floor(Math.random() * L.length)];

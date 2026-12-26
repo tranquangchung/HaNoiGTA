@@ -205,7 +205,7 @@ function keyDzo(e, st, def, K) {
     st.drunk = K.clamp(st.drunk + P.dDrink, 0, 1);
     const g = st.table && st.table.children[st.cups + 1]; // +1: children[0] là mặt bàn, [1] là chân
     if (g && g.scale) g.scale.y = 0.02; // ly đã hết
-    K.toast('DZÔ! Ly ' + st.cups + '/' + P.cups, 'CHUG! Cup ' + st.cups + '/' + P.cups, '#8aff6a');
+    K.toast('DZÔ! Cốc ' + st.cups + '/' + P.cups, 'CHUG! Cup ' + st.cups + '/' + P.cups, '#8aff6a');
     st.round = 'lead'; st.roundT = 0;
     if (st.drunk >= 1) { K.fail(); return true; }
     if (st.cups >= P.cups) { K.succeed(); return true; }
@@ -224,7 +224,7 @@ function hudDzo(st, def, en) {
   return {
     prog: en
       ? 'Beers: ' + st.cups + '/' + P.cups + ' — drunk ' + Math.round(st.drunk * 100) + '% (SPACE when "CHUG!" shows)'
-      : 'Ly bia: ' + st.cups + '/' + P.cups + ' — men: ' + Math.round(st.drunk * 100) + '% (SPACE lúc hiện "DZÔ!")',
+      : 'Cốc bia: ' + st.cups + '/' + P.cups + ' — men: ' + Math.round(st.drunk * 100) + '% (SPACE lúc hiện "DZÔ!")',
     bar: 1 - st.drunk,
   };
 }
@@ -896,21 +896,21 @@ export const CHAPTER = {
         objEn: 'Find Beo — Ta Hien beer street (Q to talk)',
       },
       intro: [
-        { sp: 'Béo', vi: 'Mãi keo anh em ơi, dzô! Hôm nay tao bao... ly đầu tiên! Còn lại tính sau!' },
+        { sp: 'Béo', vi: 'Mãi keo anh em ơi, dzô! Hôm nay tao bao... cốc đầu tiên! Còn lại tính sau!' },
         { sp: 'Béo', vi: 'Nghe tao hô "DZÔ!" thì mới uống nhé. Uống linh tinh là gục đấy.' },
         { sp: 'Minh', vi: 'Uống thì tao không sợ, tao chỉ sợ hai chữ "tính sau".' },
       ],
       objective: {
-        vi: 'Ngồi bàn bia hơi Tạ Hiện, dzô đủ 5 ly mà chưa gục là thắng. Thấy chữ "DZÔ!" hiện lên thì bấm SPACE. Bấm sớm hay bỏ lỡ đều say thêm, say quá là gục.',
+        vi: 'Ngồi bàn bia hơi Tạ Hiện, dzô đủ 5 cốc mà chưa gục là thắng. Thấy chữ "DZÔ!" hiện lên thì bấm SPACE. Bấm sớm hay bỏ lỡ đều say thêm, say quá là gục.',
         en: 'Sit at the Ta Hien beer table and down 5 pints without passing out. Hit SPACE when "CHUG!" shows — early taps or skipped glasses grow the drink meter.',
       },
       params: { cups: 5, lead: 1.0, win: 0.55, dDrink: 0.16, dNoTap: 0.1, dSlip: 0.14 },
       success: [
-        { sp: '', vi: 'Hết ly thứ 5, hóa đơn được đặt xuống bàn. Cả bàn im bặt, quay sang nhìn Minh.' },
+        { sp: '', vi: 'Hết cốc thứ 5, hóa đơn được đặt xuống bàn. Cả bàn im bặt, quay sang nhìn Minh.' },
         { sp: 'Béo', vi: 'Mày mời mà?' },
       ],
       fail: [
-        { sp: '', vi: 'Minh gục xuống bàn. Cả bàn dzô tiếp tới ly thứ 9.' },
+        { sp: '', vi: 'Minh gục xuống bàn. Cả bàn dzô tiếp tới cốc thứ 9.' },
         { sp: 'Béo', vi: 'Đã bảo nghe tao hô rồi hẵng uống! Mà thôi, nó gục rồi thì lấy ví nó ra trả.' },
       ],
       joke: 'Béo mời, Minh trả. Đúng nhịp như mọi lần.',

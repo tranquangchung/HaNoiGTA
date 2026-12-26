@@ -17,7 +17,7 @@ const VILLAGER_V = 5.2;         // villagers are slower but numerous & angry
 const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
 
 const FEED_CAUGHT = [
-  'Bắt xong trộm chó phố cổ! Nó chạy chưa hết phố thì cả làng đã đuổi kịp, tay gậy tay dép tổ ong… Cún con về nhà, bà chủ thưởng ' + fmtVND(REWARD) + '. Comment: "dép tổ ong - vũ khí tối cao"',
+  'Bắt xong trộm chó phố cổ! Nó chạy chưa hết phố thì cả làng đã đuổi kịp, tay gậy tay dép tổ ong… Cún con về nhà, bà chủ thưởng ' + fmtVND(REWARD) + '. Bình luận: "dép tổ ong - vũ khí tối cao"',
   'Dog thief caught in the Old Quarter! He sped off on a scooter and the whole village chased him with sticks and sandals. Puppy home safe, grandma paid ' + fmtVND(REWARD) + '. Comments: "sandals, the ultimate weapon"',
 ];
 const FEED_FAIL = [

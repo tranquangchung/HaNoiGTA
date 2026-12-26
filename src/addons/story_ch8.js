@@ -85,7 +85,7 @@ const LIVE_EVENTS = [
   {
     id: 'moodong',
     lines: [
-      { sp: 'Comment', vi: '"Theo dõi kênh đi anh! Kênh bao giờ mới live lại?"' },
+      { sp: 'Bình luận', vi: '"Theo dõi kênh đi anh! Kênh bao giờ mới live lại?"' },
       { sp: 'Tùng Xích', vi: 'Có người hỏi kìa! Mở màn là quan trọng nhất đấy, em nói đi!' },
     ],
     choices: [
@@ -97,7 +97,7 @@ const LIVE_EVENTS = [
   {
     id: 'banmuonay',
     lines: [
-      { sp: 'Comment', vi: '"Cái chai trên tay là cái gì thế anh?"' },
+      { sp: 'Bình luận', vi: '"Cái chai trên tay là cái gì thế anh?"' },
       { sp: 'Tùng Xích', vi: '(thì thầm) "Nói cho nó khoa học vào. Có chữ phân tử là được."' },
     ],
     choices: [
@@ -109,7 +109,7 @@ const LIVE_EVENTS = [
   {
     id: 'thidau',
     lines: [
-      { sp: 'Comment', vi: '"500k một chai cơ à? Uống vào tóc mọc thật không anh?"' },
+      { sp: 'Bình luận', vi: '"500k một chai cơ à? Uống vào tóc mọc thật không anh?"' },
       { sp: 'Minh', vi: 'Câu này khó đấy anh Tùng ạ...' },
     ],
     choices: [
@@ -132,7 +132,7 @@ const LIVE_EVENTS = [
   {
     id: 'camon',
     lines: [
-      { sp: 'Comment', vi: '"Sắp hết live rồi à? Mai có live nữa không anh?"' },
+      { sp: 'Bình luận', vi: '"Sắp hết live rồi à? Mai có live nữa không anh?"' },
       { sp: 'Tùng Xích', vi: 'Câu cuối rồi đấy Minh. Nói câu nào cho người ta nhớ mãi vào!' },
     ],
     choices: [

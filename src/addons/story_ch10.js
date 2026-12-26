@@ -302,7 +302,7 @@ function cheerWin(st, def, K) {
   // Anh Phong bước vào quán ở ly thứ tư (nguyên văn kịch bản §49). Màu áo xanh
   // cảnh sát — chưa có màu chốt từ trước trong các chương, chọn ở đây.
   st.phong = K.addProp(K.makeNpc(0x2f5fd0, null), st.tx + 4.5, st.tz - 3.5);
-  K.toast('🚶 Ly thứ tư. Anh Phong bước vào quán. Cả bàn im phăng phắc.',
+  K.toast('🚶 Cốc thứ tư. Anh Phong bước vào quán. Cả bàn im phăng phắc.',
     '🚶 Glass four — Officer Phong walks in, and the whole table goes quiet.', '#ffd166');
   K.succeed();
 }
@@ -624,24 +624,24 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Béo', vi: 'Xong vụ cuối rồi, ăn mừng thôi! Tao đặt cái bàn to nhất Tạ Hiện, ngay mặt đường, ai đi qua cũng thấy!' },
-        { sp: 'Còi', vi: 'Vừa xong phi vụ bí mật mà ngồi mặt đường à? Thôi kệ. Luật cũ nhé: cột sáng chuyển xanh là dzô, sai nhịp là tràn ly.' },
-        { sp: 'Minh', vi: 'Bốn ly thôi nhé. Từ mai tao chạy xe ôm lại, chở khách bình thường, sống bình thường.' },
+        { sp: 'Còi', vi: 'Vừa xong phi vụ bí mật mà ngồi mặt đường à? Thôi kệ. Luật cũ nhé: cột sáng chuyển xanh là dzô, sai nhịp là tràn cốc.' },
+        { sp: 'Minh', vi: 'Bốn cốc thôi nhé. Từ mai tao chạy xe ôm lại, chở khách bình thường, sống bình thường.' },
         { sp: 'Tùng Bốc Đầu', vi: 'Trong phim, đứa nào nói "từ mai sống bình thường" là sắp có chuyện đấy.' },
         { sp: 'Béo', vi: 'Nói gở! Dzô đi, có chuyện gì được chứ!' },
       ],
       objective: {
-        vi: 'Ăn mừng ở Tạ Hiện: đứng sát bàn, thấy cột sáng chuyển XANH thì đứng im để cạn ly. Uống đủ 4 ly trong 120 giây là xong.',
+        vi: 'Ăn mừng ở Tạ Hiện: đứng sát bàn, thấy cột sáng chuyển XANH thì đứng im để cạn cốc. Uống đủ 4 cốc trong 120 giây là xong.',
         en: 'Celebrate at Ta Hien: stand within 4m of the table and watch the beacon — hold still when it turns GREEN to clink a glass. Four on-beat glasses inside 120 seconds wins it.',
       },
       params: { time: 120, talkR: 4, beat: 1.6, good: 0.28, holdNeed: 0.6, lyNeed: 4 },
       success: [
-        { sp: 'Tùng Bốc Đầu', vi: 'Bốn ly không trượt ly nào. Tuyệt đối điện ảnh!' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Bốn cốc không trượt cốc nào. Tuyệt đối điện ảnh!' },
         { sp: 'Béo', vi: 'Minh ơi... cái người mặc đồng phục đứng ở cửa kia... có phải khách không?' },
       ],
       fail: [
         { sp: 'Béo', vi: 'Mày uống chậm quá, bia thành nước lã rồi! Rót lại, dzô lại từ đầu!' },
       ],
-      joke: 'Tới ly thứ tư thì anh Phong bước vào. Béo với Còi đã chạy từ ly thứ ba.',
+      joke: 'Tới cốc thứ tư thì anh Phong bước vào. Béo với Còi đã chạy từ cốc thứ ba.',
       captions: [
         CAP('Ăn mừng cùng anh em 🍻 (ảnh có anh Phong đứng ở góc)', '@beo_tahien', 'tao với Còi không liên quan nhé các bác 🙏'),
         CAP('Mãi keo 🍻', '@anhPhong_CSKV', 'keo thật. Không chạy được đâu.'),
@@ -664,7 +664,7 @@ export const CHAPTER = {
         spot: 'quatien',
       },
       intro: [
-        { sp: 'Béo', vi: '(gọi điện) Chạy đi Minh ơi! Tao với Còi chạy từ ly thứ ba rồi, giờ đang ở nhà, đắp chăn rồi!' },
+        { sp: 'Béo', vi: '(gọi điện) Chạy đi Minh ơi! Tao với Còi chạy từ cốc thứ ba rồi, giờ đang ở nhà, đắp chăn rồi!' },
         { sp: 'Minh', vi: 'Sao chúng mày thấy anh Phong mà không bảo tao?' },
         { sp: 'Béo', vi: 'Tao có nháy mắt mà! Thôi chạy theo cột sáng xanh, luồn phố cổ ra cầu Long Biên. Đường khác bị chặn hết rồi, đừng rẽ lung tung!' },
         { sp: 'Tùng Bốc Đầu', vi: 'Nghe tao này Minh. Phim hay là phải biết kết ở đâu. Ra tới giữa cầu thì dừng lại, giơ tay lên. Đẹp nhất là đoạn đấy.' },
@@ -1020,7 +1020,7 @@ export const TYPES = {
       ];
       for (const m of crew) K.addProp(K.makeNpc(m.color, null), spot.x + m.dx, spot.z + m.dz);
       K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 14 }]);
-      K.toast('Ăn mừng Tạ Hiện — đứng sát bàn, cột sáng chuyển XANH thì đứng im để cạn ly. Nhúc nhích là tràn ly, bỏ đi là uống lại từ đầu. Đủ 4 ly là xong.',
+      K.toast('Ăn mừng Tạ Hiện — đứng sát bàn, cột sáng chuyển XANH thì đứng im để cạn cốc. Nhúc nhích là tràn cốc, bỏ đi là uống lại từ đầu. Đủ 4 cốc là xong.',
         'Ta Hien celebration — stand around the table and watch the beacon: it glows GREEN when you should drink; off-beat spills the glass, stepping away restarts it. Four glasses to finish.', '#ffd166');
     },
     tick(h, st, def, K) {
@@ -1042,7 +1042,7 @@ export const TYPES = {
       st.hold = 0;
       st.ly++;
       if (st.ly >= P.lyNeed) { cheerWin(st, def, K); return; }
-      K.toast('🍻 Cạch! Dzô! (ly ' + st.ly + '/' + P.lyNeed + ') Chờ cột sáng xanh tiếp theo.',
+      K.toast('🍻 Cạch! Dzô! (cốc ' + st.ly + '/' + P.lyNeed + ') Chờ cột sáng xanh tiếp theo.',
         '🍻 Clink! Down it! (glass ' + st.ly + '/' + P.lyNeed + ') — wait for the next green beat.', '#8aff6a');
     },
     hud(st, def, en) {

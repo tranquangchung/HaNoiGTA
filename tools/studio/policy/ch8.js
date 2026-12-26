@@ -13,15 +13,15 @@
 
   pol.ch8_live = (c, o) => {
     o.pick = (dlg) => o.bad
-      ? pickIdx(dlg, /có duyên|nước lã|chuyển trước|che đầu|kết thúc tại đây/)
-      : pickIdx(dlg, /collab|ngay live|niềm tin|đối chứng|tập sau/);
+      ? pickIdx(dlg, /ít người quá|nước lã|chuyển tiền trước|hói từ bé|còn tùy hôm nay/)
+      : pickIdx(dlg, /Live ngay bây giờ|mọc tóc phân tử|niềm tin|đối chứng|đếm xem tóc/);
     // no driving: viewers only drain while events fire on their own timer
   };
 
   pol.ch8_stern = (c, o) => {
     o.pick = (dlg) => o.bad
-      ? pickIdx(dlg, /Cười toe toét|Rú ga vọt|Vượt ẩu/)
-      : pickIdx(dlg, /Giơ tay chào|Giảm đúng tốc độ|Dừng đúng đèn/);
+      ? pickIdx(dlg, /Cười toe toét|Rú ga phóng|Vượt luôn/)
+      : pickIdx(dlg, /mặt lạnh như tiền|Đi đúng tốc độ|Giang hồ cũng phải/);
     if (!mounted()) return;
     const b = P.beacons();
     // good: under safeSpd 11 → tension decays; bad: 28 → tension hits 1 in ~8 s → fail
@@ -34,7 +34,7 @@
   };
 
   pol.ch8_dog = (c, o) => {
-    o.pick = (dlg) => o.bad ? pickIdx(dlg, /Phanh gấp/) : pickIdx(dlg, /Rú ga|Bóp còi/);
+    o.pick = (dlg) => o.bad ? pickIdx(dlg, /Phanh lại giải thích/) : pickIdx(dlg, /Vít ga|Bấm còi/);
     const s = c.st;
     if (s.phase === 'meet') return; // choiceless talk — uiTick presses Enter
     if (!mounted()) return;

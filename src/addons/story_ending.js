@@ -32,7 +32,7 @@ const FALLBACK_KINDS = [
   ['nails', '🔩 Vụ rải đinh', 'Nail-scatterer jobs'],
   ['overload', '📦 Chở hàng quá tải', 'Overloading'],
   ['drunk', '🍺 Nồng độ cồn', 'Drunk riding'],
-  ['story', '📒 Cốt chuyện — nhiệm vụ', 'Story missions'],
+  ['story', '📒 Cốt truyện — nhiệm vụ', 'Story missions'],
 ];
 
 // Câu đọc của tòa theo từng loại hồ sơ (vi/en). 'story' dùng mẫu riêng vì là
