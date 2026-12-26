@@ -330,8 +330,8 @@ section('T1 — m11 chạy mượt tới đích: bo 60k, không toast va chạm'
   const r = runMission(env, 'ch3_rush', 'kimma', (st, K, bot, t, h) => {
     const dx = dest.x - bot.x, dz = dest.z - bot.z;
     const d = Math.hypot(dx, dz);
-    bot.spd = 12;
-    if (d > 1e-6) { const step = Math.min(12 * h, d); bot.x += (dx / d) * step; bot.z += (dz / d) * step; }
+    bot.spd = d > 12 ? 12 : 1;   // SUA code13: giảm tốc gần đích — thắng phải dừng <9m, <2 m/s
+    if (d > 1e-6) { const step = Math.min(bot.spd * h, d); bot.x += (dx / d) * step; bot.z += (dz / d) * step; }
   }, 160);
   ok(r.K.won, 'thắng (won)');
   ok(r.K.failCount === 0 && r.K.succeedCount === 1, 'succeed đúng 1 lần');
@@ -356,8 +356,8 @@ section('T2 — m11 vừa chạy vừa va chạm: panic lên 100, bo chỉ còn 
     }
     const dx = dest.x - bot.x, dz = dest.z - bot.z;
     const d = Math.hypot(dx, dz);
-    bot.spd = 12;
-    if (d > 1e-6) { const step = Math.min(12 * h, d); bot.x += (dx / d) * step; bot.z += (dz / d) * step; }
+    bot.spd = d > 12 ? 12 : 1;   // SUA code13: giảm tốc gần đích — thắng phải dừng <9m, <2 m/s
+    if (d > 1e-6) { const step = Math.min(bot.spd * h, d); bot.x += (dx / d) * step; bot.z += (dz / d) * step; }
   }, 160);
   ok(r.K.won, 'vẫn thắng dù hoảng loạn');
   ok(r.K.money === 15000, 'bo = 15000 (panic 100%) — nhận ' + r.K.money);
@@ -407,13 +407,13 @@ section('T1c — m11 xuống xe giữa đường: panic/đồng hồ đóng băn
     if (phase === 1) {
       if (t >= 20) {
         cap = { won: K.won, panic: st.panic, mt: st.mt, remind: countToasts(K, 'quay lại xe') };
-        env.onFoot = false; bot.spd = 2; phase = 2;
+        env.onFoot = false; bot.spd = 0; phase = 2;
       }
       return;
     }
-    bot.spd = 2;   // lên xe lại, dừng ngay sát đích -> tiếp tục tính và thắng
+    bot.spd = 0;   // lên xe lại, dừng ngay sát đích (<9m, <2 m/s) -> tiếp tục tính và thắng
   }, 40);
-  ok(cap && cap.won === false, 'T1c: 12s xuống xe ngay trong bán kính đích (d=5m < destR 26) nhưng KHÔNG thắng');
+  ok(cap && cap.won === false, 'T1c: 12s xuống xe ngay trong bán kính đích (d=5m < destR 9) nhưng KHÔNG thắng');
   ok(cap && cap.panic === panicAtOff, 'T1c: panic đóng băng khi xuống xe — ' + panicAtOff.toFixed(3) + ' -> ' + (cap && cap.panic.toFixed(3)));
   ok(cap && cap.mt === mtAtOff && mtAtOff < 9, 'T1c: đồng hồ nhiệm vụ (st.mt) đóng băng khi xuống xe — ' + mtAtOff.toFixed(2) + 's');
   ok(cap && cap.remind >= 1, 'T1c: có toast nhắc quay lại xe — nhận ' + (cap && cap.remind));

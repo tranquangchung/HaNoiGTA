@@ -167,6 +167,102 @@ const COMMENTS26 = [
       { vi: 'Không mua áo thì hỏi làm gì?' },
     ],
   },
+  {
+    c: 'Áo này giặt máy có phai màu không shop?',
+    ch: [
+      { vi: 'Có phai thì cũng phai đều em ạ, coi như có thêm áo mới.' },
+      { vi: 'Chắc là không đâu.' },
+      { vi: 'Đừng giặt là không phai.' },
+    ],
+  },
+  {
+    c: 'Vải gì đấy anh?',
+    ch: [
+      { vi: 'Vải mát, mặc đi giữa trưa hè vẫn dám ra đường.' },
+      { vi: 'Vải may áo.' },
+      { vi: 'Vải thì là vải, hỏi khó thế.' },
+    ],
+  },
+  {
+    c: 'Có ship về Hải Phòng không shop?',
+    ch: [
+      { vi: 'Có em nhé! Hải Phòng thì shop gói kỹ hơn, đường xa mà.' },
+      { vi: 'Để shop hỏi bên vận chuyển.' },
+      { vi: 'Xa lắm, ra Hà Nội mà lấy.' },
+    ],
+  },
+  {
+    c: 'Mặc áo này đi ăn cưới người yêu cũ được không?',
+    ch: [
+      { vi: 'Được em! Mặc vào là cô dâu chú rể phải nhìn em trước.' },
+      { vi: 'Tùy đám cưới em ạ.' },
+      { vi: 'Người ta có mời em đâu.' },
+    ],
+  },
+  {
+    c: 'Người mẫu đâu mà toàn thấy anh đứng thế?',
+    ch: [
+      { vi: 'Người mẫu bận, shop còn mỗi anh. Áo đẹp là nhờ áo đấy.' },
+      { vi: 'Hôm nay không có người mẫu.' },
+      { vi: 'Anh đứng thì sao?' },
+    ],
+  },
+  {
+    c: 'Bớt chút đi shop, em sinh viên.',
+    ch: [
+      { vi: 'Bớt cho em mười nghìn, coi như shop mời em cốc trà đá.' },
+      { vi: 'Giá này là giá tốt rồi em.' },
+      { vi: 'Sinh viên thì mặc áo trường ấy.' },
+    ],
+  },
+  {
+    c: 'Mẹ em bảo mua áo trên mạng toàn bị lừa.',
+    ch: [
+      { vi: 'Mẹ em nói đúng, nên cứ nhận áo, xem kỹ rồi hẵng trả tiền nhé.' },
+      { vi: 'Shop không lừa đâu.' },
+      { vi: 'Thế nghe lời mẹ đi.' },
+    ],
+  },
+  {
+    c: 'Em 48 cân thì mặc size gì ạ?',
+    ch: [
+      { vi: 'Size S vừa đẹp em. Hôm nào ăn bún chả nhiều thì lấy size M.' },
+      { vi: 'Chắc size S.' },
+      { vi: 'Tự lên cân rồi tự chọn đi.' },
+    ],
+  },
+  {
+    c: 'Bạn em mua hôm qua bảo áo rộng quá.',
+    ch: [
+      { vi: 'Rộng thì shop đổi cho, anh chạy qua đổi tận nhà.' },
+      { vi: 'Bạn em chọn nhầm size rồi.' },
+      { vi: 'Thế bảo bạn em ăn nhiều vào.' },
+    ],
+  },
+  {
+    c: 'Áo đen nhìn có già không anh?',
+    ch: [
+      { vi: 'Áo đen mặc vào gầy đi hai cân, khỏi cần tập thể dục.' },
+      { vi: 'Cũng không già lắm.' },
+      { vi: 'Già thì do người chứ do gì áo.' },
+    ],
+  },
+  {
+    c: 'Nhạc gì đang bật đấy shop, hay thế?',
+    ch: [
+      { vi: 'Loa của quán bia bên cạnh đấy em. Mua áo tặng kèm nhạc luôn.' },
+      { vi: 'Anh cũng không biết bài gì.' },
+      { vi: 'Vào mua áo hay vào nghe nhạc?' },
+    ],
+  },
+  {
+    c: 'Shop có bán quần không?',
+    ch: [
+      { vi: 'Hôm nay có áo thôi, nhưng mặc áo đẹp thì không ai nhìn quần đâu.' },
+      { vi: 'Shop chỉ có áo em ạ.' },
+      { vi: 'Đọc tên shop đi rồi hỏi.' },
+    ],
+  },
 ];
 
 function initLive(st, def, spot, K) {
@@ -364,7 +460,8 @@ function tickShip(h, st, def, K) {
     K.toast('Khách nhắn: "Em đổi chỗ rồi anh ơi!" Cột sáng đỏ chuyển sang chỗ khác.', 'Customer changed the address — the beacon moved.', '#ffd166');
     return;
   }
-  if (d <= P.dropR) {
+  // phải dừng xe ở điểm giao, chạy ngang qua không tính
+  if (d <= 9 && K.speed() < 2) {
     if (K.onScooter()) { shipDeliver(st, def, K, pt); return; }
     if (st.hintT <= 0) {
       st.hintT = 4;
@@ -574,6 +671,14 @@ const WRONG_TALKS = [
   [
     { sp: 'Game thủ bàn bên', vi: '"Không phải em. Anh ơi tránh ra, em đang đánh trùm!"' },
     { sp: 'Game thủ bàn bên', vi: '"Anh đứng chắn hết màn hình rồi! Chết, em chết rồi! Tại anh đấy!"' },
+  ],
+  [
+    { sp: 'Game thủ bàn bên', vi: '"Em trai chị Lan á? Vừa nãy nó gào to nhất quán, giờ im rồi. Chắc lại chết."' },
+    { sp: 'Minh', vi: '"Chết ở đâu?" — "Trong game, anh ơi!"' },
+  ],
+  [
+    { sp: 'Game thủ bàn bên', vi: '"Anh là bố em à? Không thì đừng nói với bố là em ở đây nhé."' },
+    { sp: 'Minh', vi: '"Anh không thấy gì hết. Mà em học lớp mấy đấy?"' },
   ],
 ];
 const BRO_TALKS = [
@@ -828,7 +933,7 @@ export const CHAPTER = {
         vi: 'Đứng trước shop của Lan ở Hàng Đào, giữ người xem tới hết buổi live. Khách bình luận thì bấm 1/2/3 chọn câu trả lời. Không còn ai xem là thua.',
         en: 'Stand at Lan\'s shirt shop on Hang Dao and survive the whole live to win. Comments pop up — press 1/2/3 to pick convincing replies; at zero viewers the live flops.',
       },
-      params: { dur: 150, cMin: 6.5, cMax: 10.5, vStart: 10, vGood: 5, vMid: 0, vBad: 8, firstOrder: 45, orderBoost: 10 },
+      params: { dur: 150, cMin: 8.4, cMax: 11.5, vStart: 10, vGood: 5, vMid: 0, vBad: 8, firstOrder: 45, orderBoost: 10 },
       success: [
         { sp: '', vi: 'Hết buổi live. Người xem là thật, đơn cũng là thật. Lan đếm đi đếm lại ba lần.' },
         { sp: 'Lan', vi: 'Anh Minh ơi... có người mua thật rồi! Mai mình live tiếp nhé? À, em nói "mình" là em với anh đấy.' },
@@ -859,7 +964,7 @@ export const CHAPTER = {
         { sp: 'Lan', vi: 'Khó ở chỗ khách hay đổi địa chỉ lắm. Có chị đặt ở nhà, nhận ở cơ quan, mà người thì đang ở quán lẩu.' },
       ],
       objective: {
-        vi: 'Ship 10 đơn của Lan tới 4 điểm giao quanh Phố Cổ trong 8 phút. Tới cột sáng đỏ khi đang ngồi trên xe là giao được — mà có khách tới gần rồi mới báo đổi địa chỉ.',
+        vi: 'Ship 10 đơn của Lan tới 4 điểm giao quanh Phố Cổ trong 8 phút. Ngồi trên xe, dừng lại ở cột sáng đỏ là giao được — mà có khách tới gần rồi mới báo đổi địa chỉ.',
         en: 'Deliver Lan\'s 10 orders to 4 drop points around the Old Quarter within 8 minutes. Ride up to a red beacon to deliver — get too close and the customer reroutes.',
       },
       params: {

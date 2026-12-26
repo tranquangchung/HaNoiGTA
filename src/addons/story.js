@@ -1841,7 +1841,12 @@ export function create(ctx) {
     // headless (city test): openTalk không hiện hộp thoại — theo đúng chuẩn ch3 (:288)
     // truyền `after` để tự trả lời (đường mặc định => waypoint vòng), ch1m2 không kẹt.
     // Trong DOM after không bao giờ fired: hộp bắt buộc chỉ đóng qua pickChoice (silent).
-    openTalk([{ sp: 'John', vi: 'John trải tấm bản đồ giấy 1998 ra, chỉ tay: "Where we go now, driver?"' }], {
+    const ASK = [
+      'John trải tấm bản đồ giấy 1998 ra, chỉ tay: "Where we go now, driver?"',
+      'John xoay ngược tấm bản đồ, gật gù: "Ah, now I understand! Which way, driver?"',
+      'Gió thổi bay mất nửa tấm bản đồ. John vẫn cười: "No problem, driver! Next?"',
+    ];
+    openTalk([{ sp: 'John', vi: ASK[Math.min(st.leg, ASK.length - 1)] }], {
       choices: opts, onPick, after: () => onPick(null, 0),
     });
   }
@@ -2274,7 +2279,8 @@ export function create(ctx) {
       return;
     }
     if (st.final) {
-      if (dist(st.dest.x, st.dest.z) < P.destR) {
+      // phải dừng hẳn sát đích mới thả khách, chạy ngang qua không tính
+      if (dist(st.dest.x, st.dest.z) < 9 && pSpd() < 2) {
         const hh = st.h;
         if (!st.dropping && hh && !hh.gone && hh.st === 'seat') {
           st.dropping = true;
