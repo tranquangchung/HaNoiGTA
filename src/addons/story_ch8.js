@@ -336,7 +336,8 @@ function tickStern(h, st, def, K) {
     });
     return;
   }
-  if (dGoal < P.goalR) {
+  // phải dừng xe mới thả khách, chạy ngang qua không tính
+  if (dGoal < 9 && K.speed() < 2) {
     st.over = true;
     // LOI #56: Tùng Xích xuống xe, bước vào lề rồi nhiệm vụ mới kết — không để
     // hắn bay lơ lửng trên yên khi lên bảng thành công.

@@ -1155,7 +1155,8 @@ export const CHAPTER = {
         en: 'Get the client to the office before 8:30. Ride smooth so he calms down — his panic decides your tip.',
       },
       params: {
-        time: 150, destR: 26, arriveSpeed: 14,
+        // phải dừng hẳn sát đích, chạy ngang qua không tính
+        time: 150, destR: 9, arriveSpeed: 2,
         panic0: 25, panicIdle: 9, panicHit: 16, panicSmooth: 6, smoothSpeed: 5, smoothGrace: 2.5,
         tipBase: 60000,
       },
