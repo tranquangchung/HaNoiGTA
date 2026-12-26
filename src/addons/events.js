@@ -15,7 +15,7 @@
 // No events during an active mission or race, while dead or paused.
 // ctx.events exposes debugSpawn(kind) etc. for tests.
 import { getLib } from '../world/35_chars.js';
-import { makePolicy } from './streetpolicy.js';   // code57 VIEC #1: shared street-event rules
+import { makePolicy } from './streetpolicy.js';
 
 const LAKE = { x: 0, z: 0 };
 const PROM = { rx: 261, rz: 221 };            // lakeside promenade (lake 250/210, ring road 272/232)

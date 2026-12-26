@@ -20,7 +20,7 @@
 //   the panel (9 brings it back).
 // - Stats persist in localStorage 'hanoi36_fuelsos'. Low preset: no shadows,
 //   no extra lights on the knight.
-import { edgeMark } from './streetpolicy.js';   // code57 VIEC #1
+import { edgeMark } from './streetpolicy.js';
 const SAVE_KEY = 'hanoi36_fuelsos';
 const KEY = 'Digit9';
 const SPEED = 11;                    // knight m/s (~40 km/h, "3 phút" is a joke)

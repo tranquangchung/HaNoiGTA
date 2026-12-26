@@ -7,7 +7,7 @@
 import { getLib } from '../world/35_chars.js';
 // VIEC 2026-12-26: hết cột sáng — điểm trả chó dùng cờ waymark.js chung
 import { makeFlag, makePaint, kerbSpot } from './waymark.js';
-import { makePolicy, edgeMark } from './streetpolicy.js';   // code57 VIEC #1
+import { makePolicy, edgeMark } from './streetpolicy.js';
 
 const SAVE_KEY = 'hanoi36_dogthief';
 const REWARD = 40000;           // base reward, + speed bonus up to +30k (below a story mission)

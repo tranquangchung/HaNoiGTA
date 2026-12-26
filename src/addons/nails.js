@@ -10,7 +10,7 @@
 import { getLib } from '../world/35_chars.js';
 import { streetAt } from '../core/streets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makePolicy, edgeMark } from './streetpolicy.js';   // code57 VIEC #1
+import { makePolicy, edgeMark } from './streetpolicy.js';
 
 const SAVE_KEY = 'hanoi36_nails';
 const PATCH_COST = 30000;       // vá xe price
