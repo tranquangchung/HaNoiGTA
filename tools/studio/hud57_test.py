@@ -6,12 +6,13 @@
 #      wide, <=200 px tall, FACEBOOK header + follower count, rows rendered.
 #   B) GH.feed.post lands as the FIRST row (newest first, slide-in class),
 #      board holds the 4 nearest posts without exceeding the frame.
-#   C) free-roam mission board (2 lines + progress bar) docks INSIDE the
-#      top-left cluster under the stamina row; story panel yields the corner.
+#   C) story panel hidden once all 50 missions are done (grap_tut one-shot talk
+#      silenced); a REAL story mission (ch1m1) + a Grap order dock in their
+#      places — odd jobs are gone (40_missions DEFS empty, VIEC code43 B).
 #   D) story mission RUNNING: board stays visible (gameplay), #st-panel docked
 #      under the cluster, free board hidden — one objective panel at a time.
-#   E) pairwise overlap sweep (<=2px tolerance) among ALL visible HUD panels at
-#      1280x660 / 1366x768 / 1920x1080, idle AND mission-with-bar states.
+#   E) pairwise overlap sweep (<=2px tolerance) among ALL visible HUD panels incl.
+#      #grapOffer at 1280x660 / 1366x768 / 1920x1080, idle AND story+grap states.
 #   F) board hides for pause / shop / big map and returns after each.
 #   G) board still visible while driving (mounted, speedo live).
 #   H) no uncaught exceptions for the whole run.
@@ -58,7 +59,8 @@ async def metrics(g, w, h):
 # visible-panel rects; pairwise intersection >2px on both axes = overlap
 SWEEP = """(()=>{
   const ids=['sh-money','sh-clock','sh-heat','sh-health','sh-stamina','sh-race','sh-mission',
-             'st-panel','sh-feed','sh-toasts','sh-toasts-corner','sh-mapwrap','sh-spdwrap','sh-phay'];
+             'st-panel','sh-feed','sh-toasts','sh-toasts-corner','sh-mapwrap','sh-spdwrap','sh-phay',
+             'grapOffer'];
   const rr={};
   const put=(k,e)=>{if(!e)return;const r=e.getBoundingClientRect();
     if(r.width>1&&r.height>1)rr[k]={l:r.left,t:r.top,r:r.right,b:r.bottom};};
@@ -97,6 +99,17 @@ STGEO = """(()=>{const p=document.getElementById('st-panel');if(!p)return null;
 
 FEEDDISP = "getComputedStyle(document.getElementById('sh-feed')).display"
 
+# Grap offer box geometry + text (VIEC: order frame must sit on screen, not cover text)
+GRAPGEO = """(()=>{const e=document.getElementById('grapOffer');if(!e)return null;
+  const r=e.getBoundingClientRect();
+  return {disp:getComputedStyle(e).display,l:r.left,t:r.top,r:r.right,b:r.bottom,
+    iw:innerWidth,ih:innerHeight,tx:(e.textContent||'').slice(0,90)};})()"""
+
+async def grap_off(g):
+    # let the 12s offer window lapse (gig.js OFFER_T) so the box does not leak
+    # into the next section's sweep; toIdle() hides it
+    await step(g, 800); await frames(g)
+
 async def sweep(g, tag):
     sw = await J(g, SWEEP, tag)
     if not isinstance(sw, dict):
@@ -106,11 +119,22 @@ async def sweep(g, tag):
 async def load_all_done(g, ids):
     await g.js('GH.story.debug.load({introSeen:true,done:%s,ending:true});1' % json.dumps(ids))
     await step(g, 40); await frames(g); await asyncio.sleep(.3)
+    # safety: a talk (phase='talk') deliberately keeps #st-panel on screen
+    # (story.js panelTick). Esc closes any unclosable talk box.
+    for _ in range(4):
+        if (await J(g, "GH.story.debug.info().phase", 'DT')) != 'talk': break
+        await g.key('Escape', .04); await asyncio.sleep(.2)
+    await step(g, 10); await frames(g); await asyncio.sleep(.2)
 
 async def run(g):
     await patched(g, os.environ['GAME'])
     await metrics(g, 1280, 660)
     mark = len(g.logs)
+    # grap_tut.js (one-shot Grap tutorial) opens a 3-line talk the moment ch1m1
+    # enters done — the ids loop below would trip it and phase='talk' keeps
+    # #st-panel visible, breaking C0. Mark it seen: unrelated to what this test
+    # measures (hud57 checks panel LAYOUT, not the tutorial).
+    await g.js("try{localStorage.setItem('hn_c46_gaptut','1')}catch(e){};1")
     # ---- boot into the world (q2_loi40 sequence) ----
     await g.js('window.__run=false; ghStart()'); await asyncio.sleep(.3)
     await g.js("while(GH.story.debug.info().phase==='intro'){PILOT.frames(.5);PILOT.tap('Enter')}")
@@ -155,38 +179,57 @@ async def run(g):
     await snap(g, 'feed_idle_1280x660')
 
     # ---- B) new posts slide in as the first rows ----
-    for k in range(3):
-        # one tag per post: feed.add() rate-limits TAG_GAP=3000 ms per tag,
-        # GLOBAL_GAP=400 ms overall (run 1 posts 2-3 were rejected by TAG_GAP)
-        r = await J(g, "GH.feed.post('Q5B57 bài thử %d — bảng luôn hiện', 'Q5B57 test post %d', 'q5t%d')" % (k, k, k), 'POST%d' % k)
+    # VIEC: the three posts must differ in WORDS, not just digits — feed.js sig()
+    # collapses \d+ to '#' so near-identical sentences are rejected as repeats
+    # (25-post no-repeat rule). One tag per post: TAG_GAP=3000 ms per tag,
+    # GLOBAL_GAP=400 ms overall.
+    BPOSTS = (
+        ('Q5B57 một — tô phở bò đầy đặn, ăn là hết mệt', 'Q5B57 test post one', 'q5t0'),
+        ('Q5B57 hai — mưa tới sớm, cả con phố trơn trượt', 'Q5B57 test post two', 'q5t1'),
+        ('Q5B57 ba — chiều hoàng hôn đẹp lắm, chụp một tấm', 'Q5B57 test post three', 'q5t2'),
+    )
+    for k, (vi, en, tag) in enumerate(BPOSTS):
+        r = await J(g, 'GH.feed.post(%s, %s, %s)' % (json.dumps(vi), json.dumps(en), json.dumps(tag)), 'POST%d' % k)
         ck('B%d post accepted' % (k + 1), r is not None, r)
         await asyncio.sleep(.6)
     await step(g, 6); await asyncio.sleep(.3)
     first = await J(g, "(()=>{const e=document.querySelector('#sh-feed .rw .tx');return e?e.textContent:null})()", 'FIRSTTX')
-    ck('B4 newest post is the first row', first and 'bài thử chó' in first, first)
+    ck('B4 newest post is the first row', first and 'hoàng hôn' in first, first)
     fg = await J(g, FEEDGEOM, 'FEEDGEOM2')
     ck('B5 board holds 3+ whole rows inside <=190px frame', fg and fg['rows'] >= 3 and 130 <= fg['h'] <= 190,
        fg and (fg['rows'], round(fg['h'])))
     await asyncio.sleep(4.2)               # let the bottom-right Facebook toast expire
 
-    # ---- C) free-roam mission board lives in the top-left cluster ----
+    # ---- C) all-50-done hides the story panel; real mission + Grap order ----
+    # VIEC: odd jobs are gone — GH.missions.start(n) always fails now. The live
+    # objective panel is the story panel, side income is the Grap offer box.
+    # Game rule (gig.js:563): an ACTIVE story mission swallows a pending offer —
+    # C1 measures the box in free roam, C4 verifies the swallow.
     await load_all_done(g, ids)            # story yields the corner (no giver)
     st = await J(g, STGEO, 'STGEO_C')
     ck('C0 story panel hidden in free roam', st and st['disp'] == 'none', st and st['disp'])
-    ok = await J(g, 'GH.missions.start(2)', 'MSTART')
-    ck('C1 mission 2 (taxi, 300s) started', ok is True, ok)
-    await step(g, 20); await asyncio.sleep(.35)
-    mg = await J(g, MISGEO, 'MISGEO')
-    ck('C2 mission board inside top-left cluster', mg and mg['disp'] != 'none' and mg['inTl'],
-       mg and (mg['disp'], mg['inTl']))
-    ck('C3 mission board below TIỀN/NÓNG/MÁU/THỂ LỰC', mg and mg['t'] >= mg['stamB'] - 2,
-       mg and (round(mg['t']), round(mg['stamB'])))
-    ck('C4 two text lines + progress bar visible', mg and mg['vi'] and mg['en'] and mg['barH'] > 0
-       and mg['fillW'].endswith('%') and float(mg['fillW'][:-1]) > 40,
-       mg and (mg['vi'][:40], mg['en'][:44], round(mg['barH']), mg['fillW']))
+    await g.js("GH.gig.debug.make('ong');1")
+    await step(g, 4); await frames(g); await asyncio.sleep(.25)
+    gp = await J(g, GRAPGEO, 'GRAP_C')
+    ck('C1 Grap order box visible in free roam, fare text, inside viewport',
+       gp and gp['disp'] == 'block' and 'Đơn Grap' in gp['tx']
+       and gp['r'] <= gp['iw'] + 1 and gp['t'] >= 0 and gp['b'] <= gp['ih'] + 1,
+       gp and (gp['disp'], gp['tx'][:50], round(gp['r']), round(gp['iw'])))
+    ok = await J(g, "GH.story.debug.start('ch1m1')", 'CSTART')
+    ck('C2 story mission ch1m1 started', ok is True, ok)
+    await step(g, 20); await frames(g); await asyncio.sleep(.35)
+    st = await J(g, STGEO, 'STGEO_C2')
+    ck('C3 story panel docked under cluster; free board yields',
+       st and st['disp'] != 'none' and st['t'] >= st['tlB'] - 2 and st['l'] <= 16
+       and st['mDisp'] == 'none',
+       st and (st['disp'], round(st['t']), round(st['tlB']), round(st['l']), st['mDisp']))
+    gp2 = await J(g, GRAPGEO, 'GRAP_C2')
+    ck('C4 active story swallows the pending offer (gig.js:563)',
+       gp2 and gp2['disp'] == 'none', gp2 and gp2['disp'])
     await sweep(g, 'C5 mission-state overlap')
-    await snap(g, 'mission2_1280x660')     # E reuses mission_<w>x<h> for mission 3
-    await g.js('GH.missions.debugComplete(2);1')
+    await snap(g, 'mission2_1280x660')     # story panel docked, 1280x660
+    await g.js('GH.story.debug.reset();1'); await step(g, 20); await frames(g)
+    await grap_off(g)
 
     # ---- D) story mission running: board stays, #st-panel docks ----
     await g.js('GH.story.debug.reset();1'); await step(g, 20); await frames(g)
@@ -208,28 +251,41 @@ async def run(g):
     await snap(g, 'feed_story_1280x660')
     await g.js('GH.story.debug.reset();1'); await step(g, 40); await frames(g); await asyncio.sleep(.3)
 
-    # ---- E) overlap sweep at all three resolutions, idle + mission states ----
-    for w, hgt, mid in ((1280, 660, 3), (1366, 768, 4), (1920, 1080, 1)):
+    # ---- E) overlap sweep at all three resolutions, idle + story/Grap states ----
+    # VIEC: old odd-job ids (1..4) are gone; each size now runs a REAL story
+    # mission + a Grap order — same position/no-overlap conditions.
+    for w, hgt, mid in ((1280, 660, 'ch1m1'), (1366, 768, 'ch1m2'), (1920, 1080, 'ch1m5')):
         await metrics(g, w, hgt)
         fg = await J(g, FEEDGEOM, 'FEEDGEOM_%d' % w)
         ck('E %dx%d board bottom-left' % (w, hgt),
            fg and fg['disp'] == 'block' and abs(fg['l'] - 12) <= 2
            and abs(fg['ih'] - fg['b'] - 14) <= 3 and 300 <= fg['w'] <= 340,
            fg and (round(fg['l']), round(fg['ih'] - fg['b']), round(fg['w'])))
+        # Grap offer FIRST (idle): giver story panel + offer box coexist here —
+        # the idle sweep then checks they never overlap at this size.
+        await g.js("GH.gig.debug.make('hang');1")
+        await step(g, 4); await frames(g); await asyncio.sleep(.25)
+        gp0 = await J(g, GRAPGEO, 'GRAP0_%d' % w)
         await sweep(g, 'E %dx%d idle' % (w, hgt))
         await snap(g, 'feed_%dx%d' % (w, hgt))
-        await load_all_done(g, ids)
-        ok = await J(g, 'GH.missions.start(%d)' % mid, 'MSTART%d' % mid)
-        ck('E %dx%d mission %d started' % (w, hgt, mid), ok is True, ok)
-        await step(g, 20); await asyncio.sleep(.35)
-        mg = await J(g, MISGEO, 'MISGEO%d' % w)
-        ck('E %dx%d mission board in cluster, bar live' % (w, hgt),
-           mg and mg['disp'] != 'none' and mg['inTl'] and mg['t'] >= mg['stamB'] - 2
-           and mg['barH'] > 0, mg and (mg['disp'], mg['inTl'], round(mg['t']), round(mg['stamB'])))
+        ok = await J(g, 'GH.story.debug.start(%s)' % json.dumps(mid), 'MSTART%s' % mid)
+        await step(g, 20); await frames(g); await asyncio.sleep(.35)
+        st = await J(g, STGEO, 'STGEOE%d' % w)
+        gp1 = await J(g, GRAPGEO, 'GRAP1_%d' % w)
+        ph = await J(g, 'GH.story.debug.info().phase', 'PE%d' % w)
+        ck('E %dx%d story %s started, offer box was on screen' % (w, hgt, mid),
+           ok is True and ph == 'active' and gp0 and gp0['disp'] == 'block'
+           and gp0['r'] <= gp0['iw'] + 1 and gp0['t'] >= 0 and gp0['b'] <= gp0['ih'] + 1,
+           (ok, ph, gp0 and (gp0['disp'], round(gp0['r']), round(gp0['iw']))))
+        ck('E %dx%d story panel docked; pending offer swallowed' % (w, hgt),
+           st and st['disp'] != 'none' and st['t'] >= st['tlB'] - 2 and st['l'] <= 16
+           and st['mDisp'] == 'none' and gp1 and gp1['disp'] == 'none',
+           st and (st['disp'], round(st['t']), round(st['tlB']), st['mDisp'], gp1 and gp1['disp']))
         await sweep(g, 'E %dx%d mission' % (w, hgt))
         await snap(g, 'mission_%dx%d' % (w, hgt))
-        await g.js('GH.missions.debugComplete(%d);1' % mid)
-        await g.js('GH.story.debug.reset();1'); await step(g, 40); await frames(g); await asyncio.sleep(.3)
+        await g.js('GH.story.debug.reset();1'); await step(g, 40); await frames(g)
+        await grap_off(g)
+        await asyncio.sleep(.3)
 
     # ---- F) hides for pause / shop / big map, returns after ----
     await metrics(g, 1280, 660)

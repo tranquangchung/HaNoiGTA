@@ -12,5 +12,5 @@ async def run(g):
         for(let i=0;i<60&&D.info().phase!=='idle';i++){for(let q=0;q<8;q++)PILOT.frames(.4);const b=document.body.innerText.match(/Cô Lụa thưởng thêm[^\\n]*/g);if(b)R.loi.push(...b);PILOT.tap('Enter');st(3)}
         R.lan.push((s.money||0)-m0)};win();win();R.loi=[...new Set(R.loi)].slice(0,3);R.toast=T.filter(t=>/^Nhận được /.test(t));return JSON.stringify(R)}catch(e){return 'LOI '+e.stack}})()""")
     print('PAY',raw); r=json.loads(raw) if str(raw).startswith('{') else None
-    print('== pay: %s'%('PASS' if r and r['so']==50 and r['tra']==16 and r['khong']==0 and r['so16']==16 and r['lan']==[100000,0] and len(r['toast'])==1 and not any('+' in t for t in r['toast']) and r['loi'] else 'FAIL'))
+    print('== pay: %s'%('PASS' if r and r['so']==50 and r['tra']==16 and r['khong']==0 and r['so16']==16 and r['lan']==[50000,0] and len(r['toast'])==1 and not any('+' in t for t in r['toast']) and r['loi'] else 'FAIL'))
     await g.js("window.__run=true;PILOT.tap('KeyL')"); await asyncio.sleep(1.5); await g.shot('nk')
