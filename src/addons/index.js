@@ -31,6 +31,7 @@ export const ADDONS = [
   'roofs',
   'dressing',
   'streetnames',   // street plates, the street name under the minimap, names on the big map
+  'coords',        // position under the minimap + where the last bump was, for bug reports
   'vehdetail',
   'pursuit',
   'fuelsos',

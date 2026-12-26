@@ -767,7 +767,7 @@ export function create(ctx) {
   }
   // villagers cheering + rescued dog (short scene after a catch)
   const cheer = { on: false, t: 0, figs: [], dog: null, dogT: 0, x: 0, z: 0 };
-  function startCheer(x, z) {
+  function startCheer(x, z, noDog) {
     if (!cheer.figs.length) {
       for (let k = 0; k < 5; k++) {
         const g = new THREE.Group();
@@ -799,7 +799,7 @@ export function create(ctx) {
     cheer.lab.spr.position.set(x, 3.2, z);
     cheer.lab.spr.visible = true;
     cheer.dog.position.set(x, 0, z);
-    cheer.dog.visible = true;
+    cheer.dog.visible = !noDog;
   }
   function updateCheer(h) {
     if (!cheer.on) return;
@@ -1060,6 +1060,7 @@ export function create(ctx) {
 
   const addon = {
     id: 'life',
+    cheer: startCheer,                         // nails.js: the street claps for that catch too
     helpTitle: ['Đời sống Hà Nội', 'Hanoi life'],
     help: [
       { key: 'B', vi: 'Mua đồ ăn khi đứng gần quán, hàng rong', en: 'Buy food near a restaurant or street vendor' },
