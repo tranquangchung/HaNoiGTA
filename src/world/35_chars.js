@@ -710,6 +710,9 @@ function bakePose(lib, tplIdx, pose, hat) {
       }
     }
     g.setAttribute('color', new THREE.BufferAttribute(carr, 3));
+    // the triangles come from the index: without it consecutive vertices were
+    // drawn as faces and every baked figure looked torn to shreds
+    if (src.index) g.setIndex(src.index.clone());
     baked.push(g);
   });
   if (hat) {
@@ -728,6 +731,7 @@ function bakePose(lib, tplIdx, pose, hat) {
       const c = new THREE.Color(hat === 1 ? CONE_COLOR : 0xC62828);
       for (let i = 0; i < n; i++) { carr[i * 3] = c.r; carr[i * 3 + 1] = c.g; carr[i * 3 + 2] = c.b; }
       hg.setAttribute('color', new THREE.BufferAttribute(carr, 3));
+      if (baked.length && baked[0].index) hg.setIndex([...Array(n).keys()]);   // merge wants all indexed or none
       baked.push(hg);
     }
   }

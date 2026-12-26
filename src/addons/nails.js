@@ -20,7 +20,7 @@ const NAIL_HIT_R = 1.05;        // flat-tyre hit radius — hugs the drawn strip
                                 // was 1.7, wider than the strip and unavoidable when
                                 // tailing; a flanking pass now slips beside it)
 const PATCH_LIFE = 75;          // seconds a nail strip stays dangerous
-const AMBIENT_MIN = 95, AMBIENT_MAX = 165;   // random scatter cadence
+const AMBIENT_MIN = 60, AMBIENT_MAX = 110;   // random scatter cadence
 const JOB_TIME = 75;            // scatterer escapes after this
 const BIZ_TIME = 45;            // stall business session length
 
@@ -416,6 +416,25 @@ export function create(ctx) {
   let flat = false, repairT = 0, noMoneyT = 0, pedT = 0, patchRR = 0, wt = 0;
   let debtN = 0;   // no-money nag counter → owner waives the fee (item 8 unstick)
 
+  // name board over his head, like the dog thief's: without it he is just one more biker
+  let board = null;
+  function jobBoard() {
+    if (board) return board;
+    const cv = document.createElement('canvas');
+    cv.width = 384; cv.height = 96;
+    const g2 = cv.getContext('2d');
+    g2.fillStyle = 'rgba(12,14,20,0.82)'; g2.fillRect(0, 0, 384, 96);
+    g2.strokeStyle = '#ff7043'; g2.lineWidth = 6; g2.strokeRect(3, 3, 378, 90);
+    g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    g2.font = '800 50px system-ui, sans-serif';
+    g2.fillStyle = '#ffe9a8'; g2.fillText('RẢI ĐINH!', 192, 50, 350);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    board = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    board.scale.set(3.2, 0.8, 1);
+    return board;
+  }
+
   const pickNext = (sc) => {
     let best = -1, bd = -1;
     const list = adj[sc.to] || [];
@@ -461,8 +480,13 @@ export function create(ctx) {
       sc: { x: spot.x, z: spot.z, h: spot.heading, v: 7.4, from: near, to: far },
       scooter, driver, bag, t: 0, nextDrop: 1.2, farT: 0,
     };
+    root.add(jobBoard());
+    board.position.set(spot.x, 2.9, spot.z);
+    let sn = '';
+    try { sn = streetAt(spot.x, spot.z)[0] || ''; } catch { /* no streets */ }
+    toast('Có thằng đang rải đinh' + (sn ? ' ở phố ' + sn : ' gần đây') + '! Lái xe húc nó là được thưởng ' + fmtVND(BUST_REWARD) + '. Đừng chạy ngay sau đuôi kẻo thủng lốp.',
+      'A nail scatterer is at work' + (sn ? ' on ' + sn : ' nearby') + '! Ram him for ' + fmtVND(BUST_REWARD) + '. Stay off his tail or you get a flat.', '#ff7043');
     if (manual) {
-      toast('Có tên rải đinh vừa ló mặt gần đây — tóm lấy nó!', 'A nail scatterer was spotted nearby — catch him!', '#ff7043');
       if (ctx.audio && ctx.audio.honk) ctx.audio.honk();
     }
     return true;
@@ -470,6 +494,7 @@ export function create(ctx) {
   function clearJob() {
     if (!job) return;
     root.remove(job.scooter);
+    root.remove(board);
     disposePerson(job.driver);
     job = null;
   }
@@ -481,7 +506,9 @@ export function create(ctx) {
       save.busts++;
       if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('nails', 'Vụ rải đinh — tóm được thằng rải đinh', 'Nail-scatterer job — scatterer caught');
       const f = FEED_BUST[(Math.random() * FEED_BUST.length) | 0];
-      toast('Tóm được thằng rải đinh! Thưởng ' + fmtVND(BUST_REWARD), 'Nail scatterer caught! Reward ' + fmtVND(BUST_REWARD), '#ffd54a');
+      toast('BẮT ĐƯỢC THẰNG RẢI ĐINH! Cả phố khỏi lo thủng lốp, bà con vỗ tay +' + fmtVND(BUST_REWARD), 'Nail scatterer caught! The street cheers +' + fmtVND(BUST_REWARD), '#8aff6a');
+      const life = (ctx.addons || []).find((a) => a && a.id === 'life');   // same cheering crowd as the dog thief
+      if (life && life.cheer) life.cheer(sc.x, sc.z, true);
       feed(f[0], f[1], 'nails');
       // it drops its remaining nail bag on the spot as a last prank
       dropPatch(sc.x, sc.z, sc.h);
@@ -675,7 +702,7 @@ export function create(ctx) {
         if (job.t > JOB_TIME || job.farT > 6) endJob(false);
         if (hintT <= 0 && pd > 8) {
           hintT = 7;
-          toast('Tên rải đinh còn cách ' + Math.round(pd) + 'm — tóm nó lại!',
+          toast('Thằng rải đinh còn cách ' + Math.round(pd) + ' m, đuổi theo!',
             'The scatterer is ' + Math.round(pd) + 'm away — catch him!', '#ff7043');
         }
       }
@@ -804,7 +831,12 @@ export function create(ctx) {
     for (let i = 0; i < stalls.length; i++) {
       stalls[i].sign.position.y = 3.2 + Math.sin(ft * 2.2 + i * 2.1) * 0.025;
     }
-    if (job) job.bag.rotation.z = Math.sin(ft * 8.5) * 0.16;
+    if (job) {
+      job.bag.rotation.z = Math.sin(ft * 8.5) * 0.16;
+      board.position.set(job.sc.x, 2.9, job.sc.z);
+      // fades right next to the camera, where it would cover half the screen
+      board.material.opacity = Math.min(1, Math.max(0, (board.position.distanceTo(ctx.camera.position) - 5) / 5));
+    }
   }
 
   // ---------------- map layer ----------------
@@ -897,6 +929,12 @@ export function create(ctx) {
         g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
         g.fillStyle = '#000'; g.font = 'bold ' + Math.round(9 * k + 2) + 'px sans-serif';
         g.fillText('!', x, y + 0.5);
+        g.font = 'bold ' + Math.max(11, Math.round(10 * k + 4)) + 'px sans-serif';
+        g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.9)'; g.fillStyle = '#ff8a65';
+        if (!big) g.strokeText('Rải đinh', x, y + r + 9 * k);
+        g.needName = big;
+        g.fillText('Rải đinh', x, y + r + 9 * k);
+        g.needName = false;
       }
       if (biz) {
         const [x, y] = W2M(biz.stall.x, biz.stall.z);
@@ -921,7 +959,7 @@ export function create(ctx) {
     if (storyOn()) { toast('Đang làm nhiệm vụ cốt truyện — việc bắt đinh/mở tiệm để sau', 'Story mission in progress — nail busts and stalls can wait', '#ffb74d'); return true; }
     if (job) {
       const pd = Math.hypot(ps.x - job.sc.x, ps.z - job.sc.z);
-      toast('Tên rải đinh còn cách ' + Math.round(pd) + 'm — tóm nó lại!',
+      toast('Thằng rải đinh còn cách ' + Math.round(pd) + ' m, đuổi theo!',
         'The scatterer is ' + Math.round(pd) + 'm away — catch him!', '#ff7043');
       return true;
     }

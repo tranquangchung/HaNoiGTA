@@ -766,7 +766,7 @@ export function buildCity(THREE, opts = {}) {
       for (let z = -1200; z < 1200; z += 50) {
         const x0 = riverX(z) + side * (RIVER_HW + 2), x1 = riverX(z + 50) + side * (RIVER_HW + 2);
         flatDS.push(quadWall(x0, z, x1, z + 50, 0.5, -0.7, KIT.concrete));
-        aliasCol(colliders.add([Math.min(x0, x1) - 1, -1, z - 1], [Math.max(x0, x1) + 1, 1.2, z + 51]));
+        // its colliders: the 4 m pieces along the bank, see "Red River banks" below
       }
     }
     // islets: stone base + grass top
@@ -2726,23 +2726,15 @@ export function buildCity(THREE, opts = {}) {
     for (let k = 0; k < n; k++) {
       const a0 = (k / n) * TAU, a1 = ((k + 1) / n) * TAU, am = (a0 + a1) / 2;
       const mx = cx + Math.cos(am) * rx, mz = cz + Math.sin(am) * rz;
-      const far = distToPolyline(mx, mz, crossPts);
-      if (far < D) continue;
+      const open = distToPolyline(mx, mz, crossPts) < D;
       // a 13 m slanted chord makes a box that reaches 5 m up the bank, a wall
-      // nobody can see: away from the crossing cut it into short pieces
-      const cut = far > D + 15 ? 6 : 1;
-      if (cut > 1) {
-        for (let q = 0; q < cut; q++) {
-          const b0 = a0 + (a1 - a0) * q / cut, b1 = a0 + (a1 - a0) * (q + 1) / cut;
-          const ax = cx + Math.cos(b0) * rx, az = cz + Math.sin(b0) * rz, bx = cx + Math.cos(b1) * rx, bz = cz + Math.sin(b1) * rz;
-          waterCol(Math.min(ax, bx) - 0.8, Math.min(az, bz) - 0.8, Math.max(ax, bx) + 0.8, Math.max(az, bz) + 0.8, 1.5);
-        }
-        continue;
+      // nobody can see: cut every chord into short pieces that hug the waterline
+      for (let q = 0; q < 6; q++) {
+        const b0 = a0 + (a1 - a0) * q / 6, b1 = a0 + (a1 - a0) * (q + 1) / 6;
+        const ax = cx + Math.cos(b0) * rx, az = cz + Math.sin(b0) * rz, bx = cx + Math.cos(b1) * rx, bz = cz + Math.sin(b1) * rz;
+        if (open && distToPolyline((ax + bx) / 2, (az + bz) / 2, crossPts) < D - 2) continue;   // the causeway itself
+        waterCol(Math.min(ax, bx) - 0.8, Math.min(az, bz) - 0.8, Math.max(ax, bx) + 0.8, Math.max(az, bz) + 0.8, 1.5);
       }
-      const x0 = cx + Math.cos(a0) * rx, z0 = cz + Math.sin(a0) * rz;
-      const x1 = cx + Math.cos(a1) * rx, z1 = cz + Math.sin(a1) * rz;
-      waterCol(Math.min(x0, x1) - 0.8, Math.min(z0, z1) - 0.8,
-               Math.max(x0, x1) + 0.8, Math.max(z0, z1) + 0.8, 1.5);
     }
   }
   shoreRing(L.lake.x, L.lake.z, L.lake.rx, L.lake.rz, 144, hucCausePts, 8.0);
@@ -2759,9 +2751,10 @@ export function buildCity(THREE, opts = {}) {
   // Red River banks extended to z ±1240 (seals the ±1200..1220 end gaps of the
   // existing bank-wall colliders). Same line ±(RIVER_HW+2); overlaps harmless.
   for (const side of [-1, 1]) {
-    for (let z = -1240; z < 1240; z += 40) {
-      const x0 = riverX(z) + side * (RIVER_HW + 2), x1 = riverX(z + 40) + side * (RIVER_HW + 2);
-      waterCol(Math.min(x0, x1) - 1, z - 1, Math.max(x0, x1) + 1, z + 41, 1.2);
+    // 4 m pieces: a 40-50 m box on a slanted bank stood up to 12 m inland, unseen
+    for (let z = -1240; z < 1240; z += 4) {
+      const x0 = riverX(z) + side * (RIVER_HW + 2), x1 = riverX(z + 4) + side * (RIVER_HW + 2);
+      waterCol(Math.min(x0, x1) - 1, z - 0.5, Math.max(x0, x1) + 1, z + 4.5, 1.2);
     }
   }
 
