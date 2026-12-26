@@ -46,9 +46,73 @@ export function createMissionMenu(ctx) {
   function objVi(m) {
     return (m && m.objective && (m.objective.vi || m.objective.en)) || (m && m.desc) || '';
   }
+  // code37: ví thật để báo "còn thiếu" (cùng nguồn với headerTúi: player.state.money)
+  function walletMoney() {
+    const ps = ctx.player && ctx.player.state ? ctx.player.state.money : null;
+    return (typeof ps === 'number') ? ps : null;
+  }
+  function shortTxt(need) {
+    const w = walletMoney();
+    return (need > 0 && w != null && w < need)
+      ? ' <span class="mm-short">(còn thiếu ' + fmtVND(need - w) + ')</span>' : '';
+  }
+  // code37: dòng tiền trên danh sách — cần tiền thì ghi "Cần" (cam), chỉ tốn không
+  // được trả (cost, pay=0) thì ghi "−cost" (đỏ nhạt); còn lại giữ "+pay" như cũ.
   function rewardHtml(m) {
-    return (m && typeof m.pay === 'number' && m.pay > 0)
+    if (!m) return '';
+    const need = Number(m.need || m.cost) || 0;   // story.js talkToGiver: need = def.need || def.cost
+    if (m.cost > 0 && !(m.pay > 0)) return '<span class="mm-rw-cost">−' + fmtVND(m.cost) + '</span>' + shortTxt(need);
+    if (need > 0) return '<span class="mm-rw-need">Cần ' + fmtVND(need) + '</span>' + shortTxt(need);
+    return (typeof m.pay === 'number' && m.pay > 0)
       ? '<span class="mm-rw">+' + fmtVND(m.pay) + '</span>' : '';
+  }
+  // code37: gọi tên khoản tiền theo loại nhiệm vụ (chi tiết bên phải)
+  const MONEY_LABEL = {
+    ch5_dzo: 'tiền bia', ch5_bet: 'tiền cược', ch5_de: 'tiền số',
+    ch5_lao: 'tiền thuốc lào', ch5_home: 'tiền xe ôm',
+    ch7_bet: 'tiền cược', ch9_gift: 'tiền quà',
+  };
+  const BET_TYPES = { ch5_bet: 1, ch7_bet: 1 };
+  function moneyNote(m, P) {
+    if (m.type === 'ch5_bet' && P.stake) {
+      return 'Thua (' + Math.round((Number(P.loseP) || 0) * 100) + '%) mất ' + fmtVND(P.stake)
+        + '; thắng ăn ' + fmtVND((Number(P.stake) || 0) * (Number(P.odds) || 0)) + '.';
+    }
+    if (m.type === 'ch5_de' && P.bet) return 'Số đề không bao giờ trúng — mất ' + fmtVND(P.bet) + '.';
+    if (m.type === 'ch5_home') {
+      const r = [];
+      if (P.omFee) r.push('đi xe ôm −' + fmtVND(P.omFee));
+      if (P.fine) r.push('bị phạt lái xe −' + fmtVND(P.fine));
+      r.push('đi bộ không mất gì');
+      return 'Tuỳ đường về: ' + r.join(', ') + '.';
+    }
+    if (m.type === 'ch7_bet' && (P.bikeFee || P.betMoney)) {
+      return 'Thua là mất cược: mũ bảo hiểm không mất tiền, xe −' + fmtVND(P.bikeFee)
+        + ', tiền −' + fmtVND(P.betMoney) + '.';
+    }
+    if (m.type === 'ch9_gift' && Array.isArray(P.stalls)) {
+      return 'Giá quà trừ thẳng vào ví khi mua: ' + P.stalls.map((s) => fmtVND(s.cost)).join(', ') + '.';
+    }
+    return '';
+  }
+  // code37: các dòng tiền THẬT của nhiệm vụ, dựng từ def (need/cost/fee/pay/params)
+  function moneyRows(m) {
+    if (!m) return '';
+    const P = m.params || {};
+    const lab = MONEY_LABEL[m.type] || 'tiền';
+    const need = Number(m.need || m.cost) || 0;
+    const rows = [];
+    if (m.cost > 0 && !m.need) {
+      rows.push('Trừ khi xong việc: −' + fmtVND(m.cost) + ' (' + lab + ', không có tiền công)' + shortTxt(need));
+    } else if (need > 0) {
+      rows.push('Mang theo: ' + fmtVND(need) + ' (' + lab
+        + (BET_TYPES[m.type] ? ', thua là mất' : '') + ')' + shortTxt(need));
+    }
+    if (m.fee > 0) rows.push('Trả trước khi nhận việc: −' + fmtVND(m.fee) + ' (' + lab + ')');
+    if (typeof m.pay === 'number' && m.pay > 0) rows.push('Được trả sau khi xong: +' + fmtVND(m.pay));
+    const note = moneyNote(m, P);
+    if (note) rows.push(note);
+    return rows.map((r) => '<span class="money">' + r + '</span>').join('');
   }
 
   // ---- story data (window.__HN_STORY__ do story_data.js gắn lúc boot) ----
@@ -181,6 +245,11 @@ export function createMissionMenu(ctx) {
       '.mm-row.dim{opacity:.45}',
       '.mm-ic{flex:0 0 16px;width:16px;text-align:center}',
       '.mm-rw{color:#66bb6a;font-weight:700;font-size:11.5px;white-space:nowrap}',
+      // code37: "Cần X" (cam) / "−X" chỉ tốn (đỏ nhạt) / "còn thiếu" (đỏ) + dòng tiền chi tiết
+      '.mm-rw-need{color:#ffb35c;font-weight:700;font-size:11.5px;white-space:nowrap}',
+      '.mm-rw-cost{color:#e57373;font-weight:700;font-size:11.5px;white-space:nowrap}',
+      '.mm-short{color:#e57373;font-weight:600;font-size:10.5px;white-space:nowrap}',
+      '.mm-desc .money{display:block;margin-top:2px;font-size:11px;color:#cfd8dc}',
       '.mm-sub{margin:0 6px 5px 27px;font-size:11px;line-height:1.4;opacity:.55}',
       '.mm-desc{margin:2px 6px 8px 27px;font-size:12px;line-height:1.5;color:#b0bec5}',
       '.mm-desc .story{display:block;font-style:italic;margin-top:3px;opacity:.92}',
@@ -319,7 +388,7 @@ export function createMissionMenu(ctx) {
       + '<span>' + (active ? 'Đích' : 'Ở') + ': <b>' + esc(where || '?') + '</b></span>'
       + '<span>Còn: <b>' + esc(howFar) + '</b></span>'
       + (def.pay ? '<span>Tiền công: <b>' + fmtVND(def.pay) + '</b></span>' : '')
-      + (def.need || def.cost ? '<span>Cần có: <b>' + fmtVND(def.need || def.cost) + '</b></span>' : '')
+      + (def.need || def.cost ? '<span>Cần có: <b>' + fmtVND(def.need || def.cost) + '</b>' + shortTxt(def.need || def.cost) + '</span>' : '')
       + '<button class="mm-btn" data-act="guide" type="button">Chỉ đường</button>'
       + '</div></div>';
   }
@@ -389,6 +458,7 @@ export function createMissionMenu(ctx) {
     let h = '<div class="mm-desc">' + esc(objVi(m));
     const intro = Array.isArray(m.intro) && m.intro.length ? m.intro[m.intro.length - 1] : null;
     if (intro && intro.vi) h += '<span class="story">' + esc(gShort({ name: intro.sp }) + ': ' + intro.vi) + '</span>';
+    h += moneyRows(m);   // code37: dòng tiền thật (mang theo / trả trước / được trả)
     if (st === 'done') h += '<span class="tip">Enter — chơi lại nhiệm vụ (không nhân thưởng)</span>';
     else if (st === 'spot') h += ctx.story && ctx.story.isActive && ctx.story.isActive()
       ? '<span class="tip">Đang làm — Enter: chỉ đường tới đích</span>'
