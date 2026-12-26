@@ -118,6 +118,11 @@ export function buildCrowd(THREE, city, opts = {}) {
   const vendPoleGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.9, 6);
   vendPoleGeo.rotateX(Math.PI / 2); vendPoleGeo.translate(0, 1.38, 0);
   const vendBasketGeo = new THREE.CylinderGeometry(0.24, 0.18, 0.24, 10);
+  // hanging stem merged into the basket: the tub used to float 0.5 m under the
+  // pole end with nothing visible joining them; the stem reads as the rope
+  const vendStemGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.52, 5);
+  vendStemGeo.translate(0, 0.38, 0);   // spans basket rim (0.12) up to pole (0.64)
+  const vendHangGeo = mergeGeos([vendBasketGeo, vendStemGeo]);
   // motorbike silhouette (used by swarm, parked rows and bike-pushers)
   // [geometry, colour] parts -> one mesh with vertex colours
   function painted(P) {
@@ -155,6 +160,13 @@ export function buildCrowd(THREE, city, opts = {}) {
   const bikeWheelGeo = mergeGeos([
     new THREE.CylinderGeometry(0.28, 0.28, 0.09, 10).rotateZ(Math.PI / 2).translate(0, 0.28, 0.52),
     new THREE.CylinderGeometry(0.28, 0.28, 0.09, 10).rotateZ(Math.PI / 2).translate(0, 0.28, -0.52),
+  ]);
+  // single wheel centred on its axle (parked/swarm keep the merged pair); the
+  // two light valve weights make the spin readable on the walked bikes
+  const bikeWheel1Geo = painted([
+    [new THREE.CylinderGeometry(0.28, 0.28, 0.09, 10).rotateZ(Math.PI / 2), 0x24262a],
+    [new THREE.BoxGeometry(0.10, 0.09, 0.055).translate(0, 0.245, 0), 0x9aa0a6],
+    [new THREE.BoxGeometry(0.10, 0.09, 0.055).translate(0, -0.245, 0), 0x9aa0a6],
   ]);
   const riderTorsoGeo = new THREE.CapsuleGeometry(0.14, 0.34, 3, 8);
   riderTorsoGeo.rotateX(0.22); riderTorsoGeo.translate(0, 1.00, 0.02);
@@ -304,8 +316,9 @@ export function buildCrowd(THREE, city, opts = {}) {
   }
   // vendors with shoulder poles, slow, on the hot sidewalks
   segWalker('z', OQZ(3) - 4.3, HOT.x0 + 10, HOT.x1 - 10, 'vend', 8, 0.3);
-  // people walking their motorbikes
-  segWalker('z', OQZ(2) - 4.4, HOT.x0 + 10, HOT.x1 - 10, 'push', 6, 0.3);
+  // people walking their motorbikes (bike rides 0.46 m to the pusher's right:
+  // lane kept between the curb at zs-3.5 and the clutter band at zs-4.5)
+  segWalker('z', OQZ(2) - 4.05, HOT.x0 + 10, HOT.x1 - 10, 'push', 6, 0.2);
 
   // ---- showcase crowd on the shot-01/07/09 street (z=OQZ(3)): both sidewalks,
   // crossers + chat clusters so the eye-level frames read >=15 pedestrians ----
@@ -327,7 +340,7 @@ export function buildCrowd(THREE, city, opts = {}) {
     }
   }
   segWalker('z', S3 + 5.6, 480, 660, 'vend', 2, 0.4);     // shoulder-pole vendors
-  segWalker('z', S3 + 3.2, 480, 660, 'push', 2, 0.4);     // walking their bikes
+  segWalker('z', S3 + 4.4, 480, 660, 'push', 2, 0.3);     // walking their bikes (off the S3+3.5 curb, clear of the parked row at -239.9)
 
   // ---- populate: lake promenade (shot-03 view arc gets the densest band) ----
   const SHOT_TH = 1.78;                       // ~102 deg: the shot-03 camera arc
@@ -392,6 +405,11 @@ export function buildCrowd(THREE, city, opts = {}) {
   }
   N.walk = walkers.length;
 
+  // only adults walk motorbikes — a child wheeling a scooter read wrong (VIEC 33)
+  for (const w of walkers) if (w.kind === 'push' && w.h < 1.5) {
+    w.h = 1.60 + rng() * 0.18; w.sc = w.h / 1.7;
+  }
+
   // ---- round-4 character entries for the walkers (same placement, real rigs)
   if (CH) {
     const WF = 6;                                  // women templates start at 6
@@ -403,7 +421,8 @@ export function buildCrowd(THREE, city, opts = {}) {
       w.e = cr.add({
         tpl: w.tpl, scale: clamp(w.sc, 0.85, 1.1),
         pose: w.kind === 'stand' ? 'stand' : w.kind === 'jog' ? 'jog'
-          : 'walk',      // 'push' walks beside the bike; the Push clip shoves a crate
+          : w.kind === 'push' ? 'pushbike'
+            : 'walk',      // pushers walk their bike: leaning two-hand grip clip
         hat: w.hat === 1 ? 1 : w.hat === 2 ? 2 : 0, hatColor: w.hatC,
         mask: !!w.mask, palette: w.pal,
       });
@@ -435,9 +454,10 @@ export function buildCrowd(THREE, city, opts = {}) {
     addInst('mask', maskGeo, maskSlots.length, colArr(maskSlots.length, () => 0xd9d9d2));
   }
   addInst('pole', vendPoleGeo, nVend, colArr(nVend, () => 0x8a6f4a));
-  addInst('basket', vendBasketGeo, nVend * 2, colArr(nVend * 2, () => 0xb09a6a));
+  addInst('basket', vendHangGeo, nVend * 2, colArr(nVend * 2, () => 0xb09a6a));
   addInst('pwb', bikeBodyGeo, nPush, colArr(nPush, () => pick(SCOOT)));
-  addInst('pww', bikeWheelGeo, nPush, colArr(nPush, () => 0x24262a));
+  // two wheel instances per walked bike (front/rear) so each can spin (draw loop)
+  addInst('pww', bikeWheel1Geo, nPush * 2, colArr(nPush * 2, () => 0xffffff));
 
   // ---- sitters (static): OQ plastic stools, lake benches, train-street cafes ----
   const SITS = [];
@@ -1114,10 +1134,14 @@ export function buildCrowd(THREE, city, opts = {}) {
       // height — placing it at bob buried both legs under the ground plane
       put(W.legs, i * 2, x + rx * 0.09 * s, 0.80 * s + bob, z + rz * 0.09 * s, swing, h, s);
       put(W.legs, i * 2 + 1, x - rx * 0.09 * s, 0.80 * s + bob, z - rz * 0.09 * s, -swing, h, s);
-      const aL = w.kind === 'vend' ? -0.35 : -swing * 0.85;
-      const aR = w.kind === 'vend' ? swing * 0.85 : swing * 0.85;
+      // pushers hold the bars: both arms forward, right arm shifted toward the
+      // bike (on their right) instead of swinging
+      const push = w.kind === 'push';
+      const aL = push ? -0.5 : w.kind === 'vend' ? -0.35 : -swing * 0.85;
+      const aR = push ? -0.55 : w.kind === 'vend' ? swing * 0.85 : swing * 0.85;
+      const ar = push ? 0.30 : 0.23;
       put(W.arms, i * 2, x + rx * 0.23 * s, 1.32 * s + bob, z + rz * 0.23 * s, aL, h, s);
-      put(W.arms, i * 2 + 1, x - rx * 0.23 * s, 1.32 * s + bob, z - rz * 0.23 * s, aR, h, s);
+      put(W.arms, i * 2 + 1, x - rx * ar * s, 1.32 * s + bob, z - rz * ar * s, aR, h, s);
       if (w.dress) put(W.dress, dressM.get(i), x, bob, z, 0, h, s);
       if (w.hat === 1) put(W.hat, hatM.get(i), x, bob, z, 0, h, s);
       else if (w.hat === 2) put(W.cap, capM.get(i), x, bob, z, 0, h, s);
@@ -1135,9 +1159,20 @@ export function buildCrowd(THREE, city, opts = {}) {
         vI++;
       }
       if (w.kind === 'push') {
-        const bx = x + rx * 0.8 * pS, bz = z + rz * 0.8 * pS;
-        put(W.pwb, pI, bx, 0, bz, 0, h, pS);
-        put(W.pww, pI, bx, 0, bz, 0, h, pS);
+        // bike on the pusher's RIGHT (local -x), at arm's length; scale 1.0 so
+        // the bar height matches the pushbike grip pose at every walker height
+        const d = 0.42;   // matches PUSH_D in 35_chars pushGrip
+        const bx = x - rx * d, bz = z - rz * d;
+        put(W.pwb, pI, bx, 0, bz, 0, h, 1);
+        // front/rear wheels as separate instances (bike-local z ±0.52), spun by
+        // travel so the valve weights read as rotation; upright, never sinking
+        if (w.spin === undefined) w.spin = 0;
+        if (moving) w.spin += w.speed * (w.slow || 1) * (w.rk || 1) * dt / 0.28;
+        const sh = Math.sin(h), ch2 = Math.cos(h);
+        for (let q = 0; q < 2; q++) {
+          const o = q ? -0.52 : 0.52;
+          put(W.pww, pI * 2 + q, bx + sh * o, 0.28, bz + ch2 * o, w.spin, h, 1);
+        }
         pI++;
       }
       w.cx = x; w.cz = z;
