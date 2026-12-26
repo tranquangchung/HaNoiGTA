@@ -336,7 +336,7 @@ export function create(ctx) {
     helpTitle: ['Thuốc lào 🪈', 'Thuoc lao pipe'],
     help: [
       { key: 'O', vi: 'Rít điếu cày: 60 giây chạy không mệt, nhưng 20 giây say — màn hình quay, lái xe loạng choạng', en: 'Hit the pipe: +60s bottomless stamina, 20s of sway and wobbly steering' },
-      { key: 'O', vi: 'Rít xong một hơi thì có hơn 4 giây để bấm tiếp cho đúng nhịp, sai nhịp là ho sặc sụa', en: 'Within 4.4s of a hit: press on the beat — miss it and you cough' },
+      { key: 'SPACE', vi: 'Rít xong một hơi thì có hơn 4 giây để bấm SPACE cho đúng nhịp, sai nhịp là ho sặc sụa', en: 'Within 4.4s of a hit: press SPACE on the beat — miss it and you cough' },
       { key: '—', vi: 'Rít 4 hơi trong 45 giây: lăn đùng ra, tỉnh dậy trên ghế nhựa — không vào viện, không mất tiền', en: '4 hits in 45s: roll out, wake up on a plastic stool — no hospital, no money lost' },
     ],
     start() { audioInit(); },

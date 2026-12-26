@@ -497,6 +497,11 @@ export function create(ctx) {
     id: 'bulky',
     key,
     start() {
+      // phone app — job pickup lives on the phone, F2 stays as legacy (VIEC code12)
+      const ph = (ctx.addons || []).find((a) => a.id === 'phone');
+      if (ph && typeof ph.registerApp === 'function') {
+        try { ph.registerApp({ id: 'bulky', icon: '🛋️', vi: 'Hàng cồng kềnh', en: 'Bulky load', bg: 'linear-gradient(135deg,#455a64,#263238)', open: () => { if (!job && cdT <= 0 && !ps.onFoot && ps.vehicle && !missionBusy()) startJob(); } }); } catch { /* optional */ }
+      }
       if (job) {
         root.remove(job.lg);
         for (let i = debris.length - 1; i >= 0; i--) root.remove(debris[i].g);

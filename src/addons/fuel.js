@@ -5,8 +5,8 @@
 // - Empty tank: the vehicle coasts and cannot accelerate (the throttle and
 //   boost the player passes to the vehicle are zeroed by wrapping
 //   player.update — no core edits). Steering and brakes still work.
-// - Petrolimex stations at 6 roadside spots: stop (< 0.5 m/s) inside a bay and
-//   refuelling starts automatically, 23,000 ₫/L RON95; drive off to cancel.
+// - Petrolimex stations at 6 roadside spots: within ~12 m and nearly stopped,
+//   press B to refuel (23,000 ₫/L RON95); press B again or drive off to cancel.
 // - Dry tank OR flat tyre (nails.js), stopped for 8 s with no cheaper option:
 //   "gọi cứu hộ" — roadside rescue brings 1/4 tank and/or patches the tyre
 //   (60.000₫; a countdown shows the price first so the player can ride off).
@@ -22,6 +22,7 @@ const TANK = { scooter: 4, motor: 6, car: 45, bus: 120 };
 const BURN = { scooter: 4 / 480, motor: 6 / 480, car: 45 / 720, bus: 120 / 900 };
 const FILL_RATE = { scooter: 0.8, motor: 1.0, car: 5, bus: 8 };   // L/s at the pump
 const BAY_R = 7.5;                       // refuel zone radius around the canopy centre
+const HINT_R = 12;                       // "B: đổ xăng" hint radius (VIEC code12)
 const RESCUE_WAIT = 8;                   // s stopped (dry tank or flat tyre) before rescue comes
 const RESCUE_FEE = 50000;                // ₫ call-out fee on top of the fuel
 const PATCH_RESCUE = 60000;              // ₫ roadside tyre patch (a VÁ XE stall charges 30.000₫)
@@ -316,6 +317,13 @@ export function create(ctx) {
     }
     return null;
   }
+  function stationNear(x, z) {
+    for (const s of stations) {
+      const dx = s.x - x, dz = s.z - z;
+      if (dx * dx + dz * dz < HINT_R * HINT_R) return s;
+    }
+    return null;
+  }
   function endFill(reason) {
     if (!fill) return;
     const cost = Math.round(fill.cost);
@@ -396,6 +404,60 @@ export function create(ctx) {
     }
   }
 
+  // refuelling: started/stopped with B (tryRefuel below; nearby.js shows the
+  // hint). Fuel only flows while the vehicle stays within HINT_R of a station
+  // and is nearly stopped; pressing B again or driving off cancels.
+  function refuelStep(h) {
+    const fv = fill.v, fs = fv.state || {};
+    const speed = Math.abs(fs.speed || 0);
+    const px = fs.x !== undefined ? fs.x : ps.x;
+    const pz = fs.z !== undefined ? fs.z : ps.z;
+    if (!stationNear(px, pz) || speed >= 0.5) { endFill('off'); return; }
+    const tank = tankOf(fv);
+    let f = fuelOf(fv);
+    let add = Math.min(FILL_RATE[fv.type] * h, tank - f);
+    // only buy what the wallet covers
+    const afford = (ps.money || 0) / PRICE;
+    if (add > afford) add = Math.max(0, afford);
+    if (add > 0) {
+      setFuel(fv, f + add);
+      fill.litres += add;
+      fill.cost += add * PRICE;
+      const due = Math.round(fill.cost) - fill.charged;   // whole-dong charging
+      if (due > 0) { ps.money -= Math.min(due, ps.money); fill.charged += due; }
+    }
+    if (fuelOf(fv) >= tank - 1e-6) endFill('full');
+    else if (add <= 0 || (ps.money || 0) <= 0) endFill('broke');
+  }
+
+  // B key (via nearby.js): start or stop a fill session. Works on foot too —
+  // it refuels the player's own vehicle when parked right next to them.
+  function tryRefuel() {
+    if (!ctx.state.started || ps.dead) return false;
+    if (fill) { endFill('off'); return true; }
+    if (!stationNear(ps.x, ps.z)) return false;
+    let v = (!ps.onFoot && ps.vehicle) ? ps.vehicle : null;
+    if (!v && ownV && ownV.state) {
+      const dx = (ownV.state.x || 0) - ps.x, dz = (ownV.state.z || 0) - ps.z;
+      if (dx * dx + dz * dz < 36) v = ownV;   // own vehicle parked within 6 m
+    }
+    if (!v || !tankOf(v)) return false;
+    if (Math.abs((v.state || {}).speed || 0) >= 3) return false;   // rolling past
+    if (fuelOf(v) >= tankOf(v) - 0.02) {
+      toast('Bình đầy rồi', 'Tank is already full', '#8f8');
+      return true;
+    }
+    if ((ps.money || 0) < PRICE * 0.1) {
+      toast('Không đủ tiền đổ xăng (' + fmtVND(PRICE) + '/L)',
+        'Not enough money for fuel (' + fmtVND(PRICE) + '/L RON95)', '#ff5544');
+      return true;
+    }
+    fill = { v, litres: 0, cost: 0, charged: 0 };
+    toast('Petrolimex — đang đổ xăng RON95 · ' + fmtVND(PRICE) + '/L (nhấn B lần nữa hoặc lái đi để dừng)',
+      'Petrolimex — refuelling RON95 · ' + fmtVND(PRICE) + '/L (press B again or drive off to stop)', '#f07a1a');
+    return true;
+  }
+
   function update(h) {
     if (!ctx.state.started || ps.dead) return;
     const v = ps.vehicle;
@@ -424,7 +486,8 @@ export function create(ctx) {
     saveT += h;
     if (dirty && saveT > 3) { saveT = 0; save(); }
 
-    if (!v || ps.onFoot || !tankOf(v)) { stopT = 0; if (fill) endFill('off'); return; }
+    if (fill) refuelStep(h);   // runs even on foot — you can stand at the pump
+    if (!v || ps.onFoot || !tankOf(v)) { stopT = 0; return; }
     const vs = v.state || {};
     const speed = Math.abs(vs.speed || 0);
     const tank = tankOf(v);
@@ -452,40 +515,6 @@ export function create(ctx) {
         'Out of fuel! Coasting — stop to call roadside rescue', '#ff5544');
     } else if (f > 0) dryWarned = false;
 
-    // station refuelling: stopped inside a bay
-    const s = stationAt(vs.x !== undefined ? vs.x : ps.x, vs.z !== undefined ? vs.z : ps.z);
-    if (fill && (!s || speed >= 0.5 || fill.v !== v)) endFill('off');
-    if (s && speed < 0.5 && (fill || f < tank - 0.02)) {
-      if (!fill) {
-        if ((ps.money || 0) < PRICE * 0.1) {
-          if (!s._brokeT || ctx.state.t - s._brokeT > 6) {
-            s._brokeT = ctx.state.t;
-            toast('Không đủ tiền đổ xăng (' + fmtVND(PRICE) + '/L)',
-              'Not enough money for fuel (' + fmtVND(PRICE) + '/L RON95)', '#ff5544');
-          }
-        } else {
-          fill = { v, litres: 0, cost: 0, charged: 0 };
-          toast('Petrolimex — đang đổ xăng RON95 · ' + fmtVND(PRICE) + '/L (lái đi để dừng)',
-            'Petrolimex — refuelling RON95 · ' + fmtVND(PRICE) + '/L (drive off to stop)', '#f07a1a');
-        }
-      }
-      if (fill) {
-        let add = Math.min(FILL_RATE[v.type] * h, tank - f);
-        // only buy what the wallet covers
-        const afford = ((ps.money || 0) - 0) / PRICE;
-        if (add > afford) add = Math.max(0, afford);
-        if (add > 0) {
-          setFuel(v, f + add);
-          fill.litres += add;
-          fill.cost += add * PRICE;
-          const due = Math.round(fill.cost) - fill.charged;   // whole-dong charging
-          if (due > 0) { ps.money -= Math.min(due, ps.money); fill.charged += due; }
-        }
-        if (fuelOf(v) >= tank - 1e-6) endFill('full');
-        else if (add <= 0 || (ps.money || 0) <= 0) endFill('broke');
-      }
-    }
-
     // dry tank and/or flat tyre + stopped long enough -> roadside rescue
     // (ONE trip, itemized bill). Excluded: at a pump you can pay for, standing
     // at a patch stall (the stall does the job), or a live Phây SOS session
@@ -493,7 +522,9 @@ export function create(ctx) {
     // The countdown hint shows the price first so the player can ride off.
     const nail = nailApi();
     const dry = fuelOf(v) <= 0;
-    const atPump = !!(s && (ps.money || 0) >= PRICE * 0.1);
+    // pump = within hint range, so B-refuel is offered instead of auto-rescue
+    const atPump = !!(stationNear(vs.x !== undefined ? vs.x : ps.x, vs.z !== undefined ? vs.z : ps.z) &&
+      (ps.money || 0) >= PRICE * 0.1);
     // dry counts only when the pump cannot serve you; a flat counts unless a
     // patch stall within reach will do the job for half price
     const need = (dry && !atPump) || !!(nail && nail.isFlat() && !nail.nearStall(4.5));
@@ -517,7 +548,7 @@ export function create(ctx) {
     helpTitle: ['Xăng xe', 'Fuel'],
     help: [
       { key: '—', vi: 'Xăng giảm khi đi xe; hết xăng thì xe chỉ trôi, không tăng tốc được', en: 'Riding burns fuel; on an empty tank the vehicle only coasts' },
-      { key: '—', vi: 'Đổ xăng: dừng hẳn trong ô cây xăng Petrolimex (23.000 ₫/L), chạy đi để hủy', en: 'Refuel: stop inside a Petrolimex bay (23,000 ₫/L); drive off to cancel' },
+      { key: 'B', vi: 'Đổ xăng: dừng gần cây xăng Petrolimex (23.000 ₫/L) rồi bấm B; bấm B lần nữa hoặc lái đi để dừng', en: 'Refuel: stop near a Petrolimex station (23,000 ₫/L) and press B; press B again or drive off to stop' },
       { key: '—', vi: 'Hết xăng hoặc xe dính đinh: đứng yên 8 giây gọi cứu hộ (xăng: 50.000₫ phí cộng tiền xăng; vá bánh: 60.000₫). Có đếm ngược trước khi gọi, không cần thì cứ chạy đi', en: 'Dry tank or flat tyre: stand still 8 s for roadside rescue (fuel 50,000₫ fee + fuel, tyre patch 60,000₫); a countdown shows first — ride off to handle it yourself' },
       { key: '—', vi: 'Không đủ tiền thì thiếu bao nhiêu ghi nợ bấy nhiêu (dòng đỏ dưới số tiền); có tiền là tự trừ dần, ví không bao giờ âm', en: 'Short on cash? The shortfall goes on DEBT (red line under your money); it is auto-deducted as you earn — the wallet never goes negative' },
     ],
@@ -552,6 +583,7 @@ export function create(ctx) {
     get own() { return ownV; },
     get refuelling() { return !!fill; },
     get callHint() { return callShown ? callTxt : ''; },
+    tryRefuel,                       // B key: start/stop a fill (nearby.js)
     fuelOf, setFuel, tankOf, save,
   };
 }

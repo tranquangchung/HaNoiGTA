@@ -373,56 +373,8 @@ export function create(ctx) {
     }
   }
 
-  // ---------------- gợi ý gần quán / hàng rong (dòng chữ nhỏ, dưới màn hình) ----------------
-  const HINT_BUSY = ['st-intro', 'st-card', 'st-dlg', 'st-prompt', 'st-cue',
-    'mm-root', 'hp-ov', 'sh-bigmap', 'sh-bust', 'sh-shop', 'tp-tip', 'bt-hint'];
-  let hintEl = null, hintT = 0, hintText = '';
-  function ensureHintEl() {
-    if (hintEl) return hintEl;
-    const st = document.createElement('style');
-    st.textContent = '#life-hint{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:24;display:none;pointer-events:none;' +
-      'background:rgba(10,16,32,.88);border:1px solid rgba(255,213,74,.55);border-radius:10px;padding:8px 14px;' +
-      'color:#fff4d0;font:600 14px system-ui;max-width:min(440px,92vw);text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.45)}' +
-      '@media (max-width:1180px){#life-hint{bottom:210px}}' +
-      '@media (pointer:coarse){#life-hint{bottom:330px}}';
-    document.head.appendChild(st);
-    hintEl = document.createElement('div');
-    hintEl.id = 'life-hint';
-    (document.getElementById('ui') || document.body).appendChild(hintEl);
-    return hintEl;
-  }
-  function hintBusy() {
-    for (const id of HINT_BUSY) {
-      const n = document.getElementById(id);
-      if (n && getComputedStyle(n).display !== 'none') return true;
-    }
-    return false;
-  }
-  function updateHint(h) {
-    hintT += h;
-    if (hintT < 0.15) return;
-    hintT = 0;
-    let txt = '';
-    const stt = ps();
-    if (ctx.state.started && !ctx.state.paused && !(ctx.mmenu && ctx.mmenu.isOpen) && stt && !stt.dead && !hintBusy()) {
-      // đang cưỡi xe: chỉ hiện khi gần dừng (< 5 km/h) — chạy thẳng qua không nhấp nháy
-      let slow = true;
-      if (!stt.onFoot && stt.vehicle) slow = Math.abs(stt.vehicle.state.speed || 0) < 5 / 3.6;
-      if (slow) {
-        const p = nearestPlace(TUNE.menuR);
-        if (p) {
-          txt = inHours(p.d.hours, clockH())
-            ? 'B: mua đồ ăn (' + p.d.vi + ')'
-            : p.d.vi + ': đóng cửa, mở ' + fmtHours(p.d.hours);
-        } else if (nearestVendor(TUNE.menuR)) txt = 'B: mua đồ ăn vặt';
-      }
-    }
-    if (txt === hintText) return;
-    hintText = txt;
-    const el = ensureHintEl();
-    if (txt) { el.textContent = txt; el.style.display = 'block'; }
-    else el.style.display = 'none';
-  }
+  // hint line for "near a place" used to live here (#life-hint); it now comes
+  // from the central nearby.js manager (#nb-hint)
 
   // ---------------- food menu (reuses the HUD shop panel) ----------------
   let menuPlace = null, shopTitleEl = null, shopTitleOrig = null;
@@ -452,7 +404,9 @@ export function create(ctx) {
     if (shop && shop.firstChild) {
       shopTitleEl = shop.firstChild;
       if (shopTitleOrig === null) shopTitleOrig = shopTitleEl.textContent;
-      shopTitleEl.textContent = p.d.vi.toUpperCase() + ' — ' + p.d.addr + ' · ' + fmtHours(p.d.hours) + '  [B] đóng';
+      // first purchase at a food place: one line explains how to buy (VIEC code12 #8)
+      const tip = ctx.nearby && ctx.nearby.firstTip('food') ? 'Nhấn số để chọn món, Esc để đóng · ' : '';
+      shopTitleEl.textContent = tip + p.d.vi.toUpperCase() + ' — ' + p.d.addr + ' · ' + fmtHours(p.d.hours) + '  [B] đóng';
     }
     menuPlace = p;
     return true;
@@ -478,7 +432,8 @@ export function create(ctx) {
     if (shop && shop.firstChild) {
       shopTitleEl = shop.firstChild;
       if (shopTitleOrig === null) shopTitleOrig = shopTitleEl.textContent;
-      shopTitleEl.textContent = 'HÀNG RONG — ăn vặt vỉa hè  [B] đóng';
+      const vtip = ctx.nearby && ctx.nearby.firstTip('vendor') ? 'Nhấn số để chọn, Esc để đóng · ' : '';
+      shopTitleEl.textContent = vtip + 'HÀNG RONG — ăn vặt vỉa hè  [B] đóng';
     }
     menuVendor = v;
     return true;
@@ -1094,7 +1049,7 @@ export function create(ctx) {
     const atStall = (jobPlace.x - pp.x) ** 2 + (jobPlace.z - pp.z) ** 2 < 8 * 8;
     if (!atStall) {
       if (job.on) {
-        toast('Về quầy Bánh mì 25 (Hàng Cá) và nhấn Y để nghỉ bán', 'Go back to Banh Mi 25 and press Y to stop the job', '#ffd54a');
+        toast('Về quầy Bánh mì 25 (Hàng Cá) và nhấn Q để nghỉ bán', 'Go back to Banh Mi 25 and press Q to stop the job', '#ffd54a');
         return true;
       }
       return false;
@@ -1108,7 +1063,7 @@ export function create(ctx) {
     helpTitle: ['Đời sống Hà Nội', 'Hanoi life'],
     help: [
       { key: 'B', vi: 'Mua đồ ăn khi đứng gần quán, hàng rong', en: 'Buy food near a restaurant or street vendor' },
-      { key: 'Y', vi: 'Bắt đầu / dừng việc bán bánh mì (ở quầy Bánh mì 25)', en: 'Start / stop the bánh mì job (at the Bánh mì 25 stall)' },
+      { key: 'Q', vi: 'Bắt đầu / dừng việc bán bánh mì (ở quầy Bánh mì 25)', en: 'Start / stop the bánh mì job (at the Bánh mì 25 stall)' },
     ],
     key(e) {
       // Esc đóng thực đơn ăn ngay tại chỗ (không chờ frame kế tiếp, không mở pause)
@@ -1122,7 +1077,6 @@ export function create(ctx) {
     },
     start() { mountUI(); updateVisuals(); },
     update(h) {
-      updateHint(h);
       if (!ctx.state.started) return;
       swayT += h;
       applyBuffs(h);
@@ -1200,7 +1154,7 @@ export function create(ctx) {
     },
     // ---- debug / test hooks ----
     debug: {
-      get places() { return places.map((p) => ({ id: p.id, vi: p.d.vi, x: p.x, z: p.z, snapped: p.snapped, open: inHours(p.d.hours, clockH()), hours: p.d.hours })); },
+      get places() { return places.map((p) => ({ id: p.id, vi: p.d.vi, x: p.x, z: p.z, snapped: p.snapped, open: inHours(p.d.hours, clockH()), hours: p.d.hours, job: !!p.d.job })); },
       get checkpoints() { return checkpoints.map((k) => ({ id: k.id, x: k.x, z: k.z, active: k.active })); },
       get buffs() { return Object.assign({}, S.buffs); },
       get stats() { return JSON.parse(JSON.stringify(S)); },
@@ -1208,17 +1162,6 @@ export function create(ctx) {
       get thief() { return { on: thief.on, x: thief.x, z: thief.z, timeLeft: thief.timeLeft, caught: !!thief.caught, outcome: thief.outcome, speed: thief.speed }; },
       get menuOpen() { return !!menuPlace; },
       get menuVendorOpen() { return !!menuVendor; },
-      get hint() { return hintText; },
-      hintVisible() { return !!hintEl && hintEl.style.display === 'block'; },
-      hintWhy() {
-        const stt = ps();
-        let slow = true;
-        if (stt && !stt.onFoot && stt.vehicle) slow = Math.abs(stt.vehicle.state.speed || 0) < 5 / 3.6;
-        const busy = HINT_BUSY.filter((id) => { const n = document.getElementById(id); return n && getComputedStyle(n).display !== 'none'; });
-        return { started: !!ctx.state.started, paused: !!ctx.state.paused, mmenu: !!(ctx.mmenu && ctx.mmenu.isOpen),
-          dead: !!(stt && stt.dead), slow, speed: stt && stt.vehicle ? stt.vehicle.state.speed : null,
-          busy, nearP: !!nearestPlace(TUNE.menuR), nearV: !!nearestVendor(TUNE.menuR) };
-      },
       vendorsNear(r) { const v = nearestVendor(r || 8); return v ? { x: v.x, z: v.z } : null; },
       get cheering() { return cheer.on; },
       get run() { return TUN.run; },

@@ -370,6 +370,11 @@ export function create(ctx) {
   }
   function start() {
     ach = (ctx.addons || []).find((a) => a.id === 'achieve') || null;
+    // phone app — the shift is no longer tied to a street spot (VIEC code12)
+    const ph = (ctx.addons || []).find((a) => a.id === 'phone');
+    if (ph && typeof ph.registerApp === 'function') {
+      try { ph.registerApp({ id: 'shipper', icon: '🧋', vi: 'Ca shipper', en: 'Tea shift', bg: 'linear-gradient(135deg,#8d6e63,#4e342e)', open: () => { if (active) cancelShift(); else startShift(); } }); } catch { /* optional */ }
+    }
     if (ach && ach.register) ach.register({
       id: 'shipper10', icon: '🧋', vi: 'Shipper mát tay', en: 'Tea-destiny shipper',
       hvi: 'Giao tổng cộng 10 cốc trà sữa cho khách Hà Nội', hen: 'Deliver 10 bubble teas to Hanoi customers in total',

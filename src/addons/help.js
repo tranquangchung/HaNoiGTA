@@ -7,27 +7,32 @@ import { noEmoji } from '../core/noemoji.js';
 // First-run onboarding tips moved to tips.js (Q1B mục 2): one hint at a time,
 // dismiss-on-do, 60s window — the old timer toasts here broke "one at a time".
 
+// VIEC code12: one short board — three keys (E/B/Q) do everything near you,
+// nearby.js shows the live hint for whatever you stand next to. ~15 lines,
+// four sections; addon help arrays still exist (collect()) but are not shown.
 const CORE = [
-  { key: 'W A S D / ↑ ↓ ← →', vi: 'Đi bộ / lái xe', en: 'Walk / drive' },
-  { key: 'Shift', vi: 'Chạy nhanh · Nitro khi đi xe', en: 'Sprint · Nitro while riding' },
-  { key: 'Space', vi: 'Phanh (khi đi xe)', en: 'Brake (riding)' },
-  { key: 'J / K', vi: 'Nhảy', en: 'Jump' },
-  { key: 'E', vi: 'Lên / xuống xe', en: 'Enter / exit vehicle' },
-  { key: 'Q', vi: 'Nói chuyện / nhận nhiệm vụ (đứng gần người có cột sáng vàng) · đổi kênh radio khi đi xe', en: 'Talk / take a mission (near the person under the gold beam) · next radio station while riding' },
-  { key: 'F', vi: 'Đấm', en: 'Punch' },
-  { key: 'G', vi: 'Đá', en: 'Kick' },
-  { key: 'H', vi: 'Bấm còi (khi đi xe)', en: 'Horn (riding)' },
-  { key: 'T', vi: 'Cửa hàng', en: 'Shop' },
-  { key: 'L', vi: 'Bảng nhiệm vụ', en: 'Mission board' },
-  { key: 'R', vi: 'Đua xe hồ Hoàn Kiếm / đóng kết quả', en: 'Hoan Kiem race / close results' },
-  { key: 'M', vi: 'Bản đồ lớn', en: 'Big map' },
-  { key: 'V', vi: 'Góc nhìn thứ nhất / thứ ba', en: 'First / third person view' },
-  { key: 'P', vi: 'Chế độ chụp ảnh (ẩn hết chữ trên màn hình)', en: 'Photo mode (hide HUD)' },
-  { key: 'N', vi: 'Tắt / bật tiếng', en: 'Mute / unmute' },
-  { key: 'Esc', vi: 'Tạm dừng · đóng bảng', en: 'Pause · close panels' },
-  { key: 'Chuột / Mouse', vi: 'Xoay camera (bấm vào màn hình để khóa chuột)', en: 'Orbit camera (click the screen to lock the mouse)' },
-  { key: 'Cuộn / Wheel', vi: 'Thu phóng camera', en: 'Camera zoom' },
-  { key: 'F1', vi: 'Bảng hướng dẫn này', en: 'This help screen' },
+  { title: ['Đi lại', 'Getting around'], rows: [
+    { key: 'W A S D / ↑ ↓ ← →', vi: 'Đi bộ / lái xe', en: 'Walk / drive' },
+    { key: 'Shift', vi: 'Chạy nhanh · nitro khi đi xe', en: 'Sprint · nitro while riding' },
+    { key: 'Space', vi: 'Phanh khi đi xe · nhấn theo nhịp khi dzô bia, rít thuốc lào', en: 'Brake while riding · on the beat to clink beers / hit the pipe' },
+    { key: 'J / K', vi: 'Nhảy', en: 'Jump' },
+    { key: 'E', vi: 'Lên / xuống mọi thứ: xe, thuyền vịt, ca nô, tàu điện — gợi ý hiện sẵn khi đứng gần', en: 'Board / exit everything: vehicles, boats, speedboats, metro — a hint appears when you are close' },
+    { key: 'H / V', vi: 'Còi · góc nhìn thứ nhất / thứ ba · chuột xoay, cuộn thu phóng', en: 'Horn · first / third person · mouse orbits, wheel zooms' },
+  ] },
+  { title: ['Làm việc với xung quanh (E, B, Q)', 'Working with the area (E, B, Q)'], rows: [
+    { key: 'B', vi: 'Mua đồ ăn ở quán, hàng rong · đổ xăng · ngồi / đứng dậy quán bia hơi · mua đồ ở phố nghề · vào tiệm độ xe', en: 'Buy food at shops and vendors · refuel · sit / stand at the bia hoi stall · buy guild-street goods, tune the bike' },
+    { key: 'Q', vi: 'Nói chuyện, nhận nhiệm vụ (đứng gần người có cột sáng vàng) · bán bánh mì ở quầy', en: 'Talk, take missions (near the person under the gold beam) · sell bánh mì at the stall' },
+    { key: '—', vi: 'Đứng gần chỗ nào thì phía dưới màn hình hiện sẵn phím cần bấm ở chỗ đó', en: 'The hint under the screen always matches whatever is near you and the key to press' },
+  ] },
+  { title: ['Đánh, đá', 'Fighting'], rows: [
+    { key: 'F / G', vi: 'Đấm / đá', en: 'Punch / kick' },
+  ] },
+  { title: ['Bảng và cài đặt', 'Boards and settings'], rows: [
+    { key: 'L / I / M', vi: 'Bảng nhiệm vụ / điện thoại / bản đồ lớn', en: 'Mission board / phone (jobs without a street spot) / big map' },
+    { key: 'T', vi: 'Cửa hàng', en: 'Shop' },
+    { key: 'P / N', vi: 'Chế độ chụp ảnh (ẩn hết chữ trên màn hình) / tắt, bật tiếng', en: 'Photo mode (hide HUD) / mute' },
+    { key: 'Esc / F1', vi: 'Tạm dừng, đóng bảng / bảng hướng dẫn này', en: 'Pause, close panels / this board' },
+  ] },
 ];
 
 // how to play, above the key list; also opens by itself the first time
@@ -63,15 +68,9 @@ export function create(ctx) {
     const e = document.createElement(tag); if (cls) e.className = cls;
     if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e;
   }
-  function collect() {
-    const groups = [{ title: ['Điều khiển chính', 'Core controls'], rows: CORE }];
-    for (const a of ctx.addons || []) {
-      if (!a || !Array.isArray(a.help) || !a.help.length) continue;
-      const t = a.helpTitle;
-      groups.push({ title: Array.isArray(t) ? t : [t || a.id, t || a.id], rows: a.help.filter(r => r && r.key) });
-    }
-    return groups;
-  }
+  // fixed four-section board (VIEC code12); addon help arrays are kept for
+  // compatibility but no longer listed — the board must stay ~15 lines
+  function collect() { return CORE; }
   function render() {
     panel.textContent = '';
     const en = lang() === 'en';
@@ -80,8 +79,8 @@ export function create(ctx) {
     const ol = el('ol', null, panel);
     for (const r of HOW) el('li', null, ol, en ? r[1] : r[0]);
     for (const g of collect()) {
-      // LOI #25: addon help titles/rows carry emoji (🆘🍺📸…) that render as tofu
-      // in headless QA fonts — strip at display time, kbd keys (arrows) untouched.
+      // LOI #25: emoji in titles/rows render as tofu in headless QA fonts —
+      // strip at display time, kbd keys (arrows) untouched.
       el('h3', null, panel, noEmoji(en ? g.title[1] : g.title[0]));
       const tb = el('table', null, panel);
       for (const r of g.rows) {

@@ -599,7 +599,14 @@ export function create(ctx) {
   return {
     id: 'dogthief',
     key,
-    start() { m = null; cdT = 0; },
+    start() {
+      m = null; cdT = 0;
+      // phone app — no street spot, so Q/E/B stay free (VIEC code12)
+      const ph = (ctx.addons || []).find((a) => a.id === 'phone');
+      if (ph && typeof ph.registerApp === 'function') {
+        try { ph.registerApp({ id: 'dogthief', icon: '🐕', vi: 'Trộm chó', en: 'Dog theft', bg: 'linear-gradient(135deg,#6d4c41,#3e2723)', open: () => { if (!busy() && cdT <= 0) startRun(); } }); } catch { /* optional */ }
+      }
+    },
     update, frame,
     helpTitle: ['Trộm chó', 'Dog thief'],
     help: [
