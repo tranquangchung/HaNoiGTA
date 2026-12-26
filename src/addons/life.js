@@ -208,7 +208,9 @@ export function create(ctx) {
     } else box(g, wood, 1.0, 0.8, 0.55, -0.9, 0.4, -0.6);     // counter
     // sign board facing the road
     const sign = makeLabel(512, 128);
-    drawLabel(sign, d.vi, null, null, '#' + d.color.toString(16).padStart(6, '0'));
+    // code32 LOI: the signboard names the opening hours too — walking up to a
+    // closed eatery must not be a surprise.
+    drawLabel(sign, d.vi, d.hours ? 'mở cửa ' + fmtHours(d.hours) : null, '#9fd3a0', '#' + d.color.toString(16).padStart(6, '0'));
     const sm = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65),
       new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true }));
     sm.position.set(0, 2.75, 1.16);
@@ -1012,9 +1014,17 @@ export function create(ctx) {
       if (big) {
         // tên quán đầy đủ; eatName = ưu tiên dưới needName (Thuyền vịt/Độ xe/Vá Xe
         // bắt buộc sống sót ở zoom nhỏ) nhưng trên tên thường — xem 50_hud.js
+        const fs = Math.round(S2 / 60), hh = Math.max(10, Math.round(S2 / 85));
+        const open = inHours(p.d.hours, hr);
         g.fillStyle = 'rgba(255,233,168,0.95)';
         g.eatName = true;
-        g.fillText(p.d.vi, x + r * 1.3, y);
+        g.fillText(p.d.vi, x + r * 1.3, y - fs * 0.6);
+        // code32 LOI: giờ mở cửa ngay dưới tên — đi tới quán đóng là hết bất ngờ
+        g.font = '600 ' + hh + 'px system-ui';
+        g.fillStyle = open ? 'rgba(159,211,160,0.9)' : 'rgba(255,157,92,0.95)';
+        g.fillText((open ? 'mở ' : 'đóng · mở ') + fmtHours(p.d.hours), x + r * 1.3, y + hh * 0.8);
+        g.font = '700 ' + fs + 'px system-ui';
+        g.fillStyle = 'rgba(255,233,168,0.95)';
         g.eatName = false;
       }
     }

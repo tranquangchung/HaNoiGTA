@@ -281,7 +281,8 @@ export function create(ctx) {
 
   // ---------------- helicopter ----------------
   const heli = { on: false, leaving: false, x: 0, y: 0, z: 0, tx: 0, tz: 0, a: 0, t: 0, g: new THREE.Group(),
-    rotor: new THREE.Group(), tail: new THREE.Group(), cone: null, spot: null, sees: false, everInChase: false };
+    rotor: new THREE.Group(), tail: new THREE.Group(), cone: null, spot: null, sees: false, everInChase: false,
+    fuel: 0, lostT: 0, seenOnce: false };
   {
     const g = heli.g;
     part(g, new THREE.SphereGeometry(0.5, 14, 10), M.navy, 2.4, 2.0, 4.2, 0, 0, 0);
@@ -331,6 +332,7 @@ export function create(ctx) {
       stats.helis++;
     }
     heli.on = true; heli.leaving = false; heli.t = 0; heli.everInChase = true;
+    heli.fuel = 0; heli.lostT = 0; heli.seenOnce = false; heli.spent = false;   // code32 item 7
     const st = streetAt(ps.x, ps.z);
     radio('Trực thăng đã cất cánh, hỗ trợ truy đuổi khu vực ' + st[0], 'Helicopter airborne, supporting the pursuit near ' + st[1], true);
   }
@@ -354,6 +356,17 @@ export function create(ctx) {
     if (d > 1e-3) { heli.x += dx / d * mv; heli.z += dz / d * mv; }
     heli.y += dy * (1 - Math.exp(-0.8 * h));
     heli.sees = heliSees(ps.x, ps.z);
+    // code32 item 7: chases can't run forever — the heli flies home on fumes
+    // after ~45 s up, or once the suspect stays out of the searchlight 10 s
+    if (!heli.leaving) {
+      if (heli.sees) { heli.seenOnce = true; heli.lostT = 0; }
+      else if (heli.seenOnce) heli.lostT += h;
+      heli.fuel += h;
+      if (heli.fuel > 45 || heli.lostT > 10) {
+        heli.leaving = true; heli.spent = true; heli.t = 0; heli.a = Math.random() * Math.PI * 2;
+        radio('Trực thăng hết nhiên liệu, quay về căn cứ', 'Helicopter low on fuel, returning to base', true);
+      }
+    }
   }
   function hideLight() {
     if (heli.cone.parent) heli.cone.parent.remove(heli.cone);
@@ -426,9 +439,9 @@ export function create(ctx) {
 
     // helicopter at 4+ stars; leaves when the level drops below 4 (or a story
     // mission starts — it flies off quietly, the radio line is silent via storyOn)
-    if (level >= 4 && !storyOn() && (!heli.on || heli.leaving)) startHeli();
+    if (level >= 4 && !storyOn() && !heli.spent && (!heli.on || heli.leaving)) startHeli();
     else if ((level < 4 || storyOn()) && heli.on && !heli.leaving) {
-      heli.leaving = true; heli.t = 0; heli.a = Math.random() * Math.PI * 2;
+      heli.leaving = true; heli.spent = false; heli.t = 0; heli.a = Math.random() * Math.PI * 2;
       if (police.heat > 0) radio('Trực thăng hết nhiên liệu, quay về căn cứ', 'Helicopter low on fuel, returning to base', true);
     }
     stepHeli(h);
@@ -459,7 +472,7 @@ export function create(ctx) {
     if (police.heat <= 0.001) {
       // a bust also drops heat to 0 mid-chase; keep the chase memory while the
       // helicopter is still up so the genuine escape (heat -> 0 later) counts once.
-      if (!heli.on) heli.everInChase = false;
+      if (!heli.on) { heli.everInChase = false; heli.spent = false; }
       warnedSwap = false; lastDescKey = null;
     }
 

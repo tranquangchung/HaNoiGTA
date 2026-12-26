@@ -51,11 +51,13 @@ color:#eaf4ff;font:600 14px system-ui;max-width:min(440px,92vw);text-align:cente
 
 export function create(ctx) {
   let done = {};
+  let rides = 0;   // code32: mount/dismount count — after 3 the E hint is retired for good
   try {
     const raw = JSON.parse(localStorage.getItem(STORE) || '{}') || {};
     if (raw && raw.done && typeof raw.done === 'object') done = raw.done;
+    if (raw && typeof raw.rides === 'number') rides = raw.rides;
   } catch { done = {}; }
-  const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ v: 1, done })); } catch { /* private mode */ } };
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ v: 1, done, rides })); } catch { /* private mode */ } };
   const allDone = () => HINTS.every((h) => done[h.id]);
 
   let el = null;
@@ -65,6 +67,7 @@ export function create(ctx) {
   let cur = null;          // gợi ý đang chờ bấm phím (ẩn khi UI che, vẫn giữ cur)
   let busy = false;        // cache kiểm tra UI, làm mới mỗi 0.2s
   const riding = () => !!(ctx.player && ctx.player.state && ctx.player.state.vehicle);
+  let lastRide = riding();
   let curRide = false;     // GOPY (Q5) mục 2: hint move đang hiện dạng đi bộ hay lái xe
 
   function ensureEl() {
@@ -132,6 +135,17 @@ export function create(ctx) {
       return false;
     },
     update(h) {
+      // code32 LOI: every mount/dismount counts (persisted). 3 actions ⇒ the
+      // ride hint is done forever, even if the 60s onboarding clock never ran.
+      const rr = riding();
+      if (rr !== lastRide) {
+        lastRide = rr; rides++;
+        if (rides >= 3 && !done.ride) {
+          done.ride = 1;
+          while (idx < HINTS.length && done[HINTS[idx].id]) idx++;   // skip the retired hint
+        }
+        save();
+      }
       if (!ctx.state.started || allDone()) return;
       busyT += h;
       if (busyT >= 0.2) { busyT = 0; busy = uiBusy(); }

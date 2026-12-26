@@ -397,16 +397,17 @@ export function applyImpact(ctx, ps, info) {
   // health loss on heavy impacts (player is the crasher; peds are the victims)
   if (ps && kind === 'train') {
     ps.health = 0; ps.hurtBy = 'train';
-  } else if (ps && speed > 7 && kind !== 'ped') {
-    // LOI ch41: scrapes under ~25 km/h (7 m/s) cost no HP (gate was 5), and a
-    // bike juggling against the same kerb/stall must not bleed out: only the
-    // first hit of a same-place cluster (2.5 m within 5 s) costs HP. The window
-    // slides on every damaging-speed hit, so continuous scraping never
-    // re-damages; drive away (>2.5 m) or wait 5 s and the next crash hurts.
+  } else if (ps && speed > 5.5 && kind !== 'ped') {
+    // LOI ch41: same-place cluster (2.5 m within 5 s) only costs HP on the
+    // first hit. code32: gate raised to ~20 km/h (5.5 m/s) — light scrapes are
+    // free; medium hits (5.5–11 m/s) cost 2–3 HP; strong hits keep the old
+    // curve. After ANY HP-losing crash, 1.5 s global immunity.
+    const immune = st && st._lastHurtT !== undefined && now - st._lastHurtT < 1.5;
     const rep = st && st._hurtT !== undefined && now - st._hurtT < 5 &&
       (info.x - st._hurtX) * (info.x - st._hurtX) + (info.z - st._hurtZ) * (info.z - st._hurtZ) < 6.25;
-    if (!rep) {
-      let f = clamp((speed - 5) * 1.7, 0, 38);
+    if (!rep && !immune) {
+      // medium tier 2–3 HP, strong tier unchanged: (speed−5)×1.7
+      let f = speed < 11 ? clamp(2 + (speed - 5.5) * 0.18, 2, 3) : clamp((speed - 5) * 1.7, 0, 38);
       if (ps.helmet) f *= 0.6;              // shop item: helmet absorbs 40%
       if (fault === 'npc') f *= 0.4;        // they ran into you
       else if (kind === 'prop') f *= 0.4;   // crates, stools, parked bikes: a scrape, not a wall
@@ -416,6 +417,7 @@ export function applyImpact(ctx, ps, info) {
         ctx.hud.toast((fault === 'npc' ? 'Bị xe khác tông' : kind === 'vehicle' ? 'Tông vào xe khác' : 'Đâm vào vật cản') + ': −' + n + ' máu', (fault === 'npc' ? 'Another vehicle hit you' : kind === 'vehicle' ? 'You hit a vehicle' : 'You hit something') + ': −' + n + ' HP', '#ff8a7a', { corner: true });
       }
       ps.health = clamp((ps.health === undefined ? 100 : ps.health) - f, 0, 100);
+      if (st) st._lastHurtT = now;          // 1.5 s no further HP loss
     }
     if (st) { st._hurtX = info.x; st._hurtZ = info.z; st._hurtT = now; }
   }
