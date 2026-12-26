@@ -88,7 +88,7 @@ const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] })
 // [0] xe ôm, [1] dắt bộ, [2] tự lái (bị bắt). def.captions gộp cả 3 bộ.
 const CAPS25 = [
   CAP('Lần đầu ngồi sau xe ôm. Cả đời chở người, hôm nay được người chở 🥲', '@anh_xeom2', 'bo đi em'),
-  CAP('Hôm nay đi bộ 6 cây số. Sức khỏe là vàng.', '@me_Minh', '4 giờ sáng tập thể dục à con?'),
+  CAP('Hôm nay dắt xe đi bộ 6 cây số. Sức khỏe là vàng.', '@me_Minh', '4 giờ sáng tập thể dục à con?'),
   CAP('Hôm nay được mời đi uống trà ở phường ☕', '@anhPhong_CSKV', 'Mời đoàn mình di chuyển lên... phường.'),
 ];
 
@@ -175,7 +175,7 @@ function tickDzo(h, st, def, K) {
     st.hintT -= h;
     if (st.hintT <= 0) {
       st.hintT = 4;
-      K.toast('Đang cưỡi xe thì chưa dzô được — bỏ xe đã, Béo nhìn đấy.', 'No chugging on the bike — park it, Beo is watching.', '#ffd166');
+      K.toast('Xuống xe đã rồi hẵng dzô. Ai lại ngồi trên xe mà uống!', 'No chugging on the bike — park it, Beo is watching.', '#ffd166');
     }
     return;
   }
@@ -192,7 +192,7 @@ function tickDzo(h, st, def, K) {
       st.drunk = K.clamp(st.drunk + P.dNoTap, 0, 1);
       st.round = 'lead'; st.roundT = 0;
       if (st.drunk >= 1) { K.fail(); return; }
-      K.toast('Chậm mất rồi — cả bàn rót ly mới, phải ép dzô tiếp. Say thêm.', 'Missed it — the table pours a new one, and you must down it.', '#ffd166');
+      K.toast('Chậm mất rồi! Cả bàn bắt uống phạt, say thêm.', 'Missed it — the table pours a new one, and you must down it.', '#ffd166');
     }
   }
 }
@@ -214,7 +214,7 @@ function keyDzo(e, st, def, K) {
   if (st.round === 'lead') {
     // bấm sớm — chưa hô mà dzô trước
     st.drunk = K.clamp(st.drunk + P.dSlip, 0, 1);
-    K.toast('Chưa hô "DZÔ" mà dzô trước — ực! Say thêm.', 'Too early — gulp! More drunk.', '#ff4d6d');
+    K.toast('Béo chưa hô mà đã uống! Phạt thêm một ngụm, say thêm.', 'Too early — gulp! More drunk.', '#ff4d6d');
     if (st.drunk >= 1) { K.fail(); return true; }
   }
   return true;
@@ -258,13 +258,13 @@ function betPicked(st, def, K, c) {
   st.pick = c;
   st.phase = 'match';
   st.matchT = 0;
-  K.toast('Đánh kèo: ' + ((c && c.vi) || '?') + '. Coi cái đã...', 'Bet placed — watching...', '#ffd166');
+  K.toast('Đánh kèo: ' + ((c && c.vi) || '?') + '. Ngồi xem đã...', 'Bet placed — watching...', '#ffd166');
 }
 function askBet(st, def, K) {
   st.asking = true;
   st.optsNow = shuffleArr(def.params.bets, Math.random);
   K.talk([
-    { sp: 'Hội fan', vi: 'Chọn một kèo đi Minh — hội anh em cả chục người, có khi nào thua đâu?' },
+    { sp: 'Hội fan', vi: 'Chọn một kèo đi Minh! Hội này chơi mười năm rồi, chưa thắng lần nào nên sắp thắng rồi đấy!' },
   ], { choices: st.optsNow, onPick: (c) => betPicked(st, def, K, c) });
 }
 function tickBet(h, st, def, K) {
@@ -292,7 +292,7 @@ function tickBet(h, st, def, K) {
         const a = (i / P.cps) * Math.PI * 2 + 0.6;
         st.cps.push(K.snapPoint(oqc.x + Math.cos(a) * P.ringR, oqc.z + Math.sin(a) * P.ringR));
       }
-      K.toast('Thua kèo — mất ' + dong(P.stake) + 'đ. Và giờ: mặc áo phe kia, đi một vòng Phố Cổ cho tỉnh.', 'You lost — rival shirt on, one lap of the Old Quarter.', '#ff4d6d');
+      K.toast('Thua kèo — mất ' + dong(P.stake) + 'đ. Giờ thì mặc áo đội kia, đi một vòng Phố Cổ cho cả phố xem.', 'You lost — rival shirt on, one lap of the Old Quarter.', '#ff4d6d');
       K.setBeacon([{ x: st.cps[0].x, z: st.cps[0].z, color: K.KIT.uiRed, h: 16 }]);
       return;
     }
@@ -302,8 +302,8 @@ function tickBet(h, st, def, K) {
     K.toast('Thắng kèo 5% — về ví ' + dong(P.stake) + 'đ!', 'Beat the 5% odds!', '#8aff6a');
     K.succeed(null, {
       success: [
-        { sp: '', vi: 'Minh thắng kèo 5% — ví dày lên, còn áo phe kia thì... không ai bắt mặc.' },
-        { sp: 'Hội fan', vi: 'Đặt cho tôi cái kèo mai nha Minh!' },
+        { sp: '', vi: 'Minh thắng kèo 5% — ví dày lên. Lần đầu tiên trong mười năm hội này thắng.' },
+        { sp: 'Hội fan', vi: 'Minh! Mai chọn kèo hộ anh em với!' },
       ],
     });
     return;
@@ -340,7 +340,7 @@ function hudBet(st, def, en) {
     return {
       prog: en
         ? 'Rival shirt: pass ' + st.cp + '/' + st.cps.length + ' Old Quarter markers (' + left + 's left)'
-        : 'Mặc áo phe kia: qua ' + st.cp + '/' + st.cps.length + ' cột mốc Phố Cổ (còn ' + left + 's)',
+        : 'Mặc áo đội kia: qua ' + st.cp + '/' + st.cps.length + ' cột mốc Phố Cổ (còn ' + left + 's)',
       bar: Math.max(0, 1 - st.lapT / P.lapT),
     };
   }
@@ -408,9 +408,9 @@ function askDe(st, def, K) {
   st.optsNow = shuffleArr(def.params.choices, Math.random);
   K.talk([
     { sp: '', vi: 'Minh gục đầu xuống sạp sổ mơ và thiếp đi. Trong mơ: một con mèo vàng ngồi trên cuốn sổ, nhìn thẳng vào Minh...' },
-    { sp: 'Mèo vàng (trong mơ)', vi: 'Con số của mày nằm ngay trong cuốn sổ này đấy.' },
+    { sp: 'Mèo vàng (trong mơ)', vi: 'Số của mày ở trong cuốn sổ tao đang ngồi đấy. Đợi tao ngủ dậy tao nhích ra cho.' },
     { sp: '', vi: 'Minh tỉnh dậy. Cuốn sổ mơ đang mở — trang "mèo": số 73.' },
-    { sp: 'Ông bán sổ mơ', vi: 'Uống nước đã rồi tính. Đánh con số nào đây, Minh?' },
+    { sp: 'Ông bán sổ mơ', vi: 'Tỉnh rồi à? Mơ thấy gì nào, đánh con mấy đây?' },
   ], { choices: st.optsNow, onPick: (c) => dePicked(st, def, K, c) });
 }
 function dePicked(st, def, K, c) {
@@ -435,9 +435,9 @@ function tickDe(h, st, def, K) {
     // LUÔN THUA: số về không bao giờ khớp số đã đánh — về 37
     st.phase = 'debt'; st.waitT = 0;
     if (st.pick && st.pick.num === '73') {
-      K.toast('Về 37! Minh đánh 73 — đảo số mà cũng đảo ngược chiều.', 'Draw: 37! Minh bet 73 — mirrored the wrong way.', '#ff4d6d');
+      K.toast('Về 37! Minh đánh 73. Đúng cả hai số, chỉ sai thứ tự.', 'Draw: 37! Minh bet 73 — mirrored the wrong way.', '#ff4d6d');
     } else {
-      K.toast('Về ' + P.result + '. Trúng gì đâu — mất trắng ' + dong(P.bet) + '.', 'Draw: ' + P.result + '. Nothing won — ' + dong(P.bet) + ' gone.', '#ff4d6d');
+      K.toast('Về ' + P.result + '. Trượt rồi, mất trắng ' + dong(P.bet) + '.', 'Draw: ' + P.result + '. Nothing won — ' + dong(P.bet) + ' gone.', '#ff4d6d');
     }
     return;
   }
@@ -451,11 +451,11 @@ function tickDe(h, st, def, K) {
       { sp: '', vi: 'Minh vừa về tới ngõ thì gặp Bà Tư đứng chống nạnh trước cửa.' },
       { sp: 'Bà Tư', vi: 'Nghe tin mày đánh đề chưa?' },
       { sp: 'Bà Tư', vi: 'Đã bảo rồi mà.' },
-      { sp: 'Minh', vi: 'Con mất ' + dong(P.bet) + ' rồi Bà Tư ơi. Sạp đề bắt trả nốt mới chịu.' },
-      { sp: 'Bà Tư', vi: 'Trả đi. Lần sau còn đánh nữa thì Bà Tư khóa ví của mày thật đấy.' },
+      { sp: 'Minh', vi: 'Con mất ' + dong(P.bet) + ' rồi bà ạ. Cháu còn nợ sạp đề một ít nữa.' },
+      { sp: 'Bà Tư', vi: 'Trả đi rồi về. Lần sau còn đánh nữa là bà giữ hộ cái ví, mỗi ngày phát cho tiền cốc trà.' },
     ], { after: () => {
       K.addMoney(-P.bet);
-      K.toast('Trả nốt nợ sạp đề: ' + dong(P.bet) + 'đ. Ví nhẹ hơn, tâm hồn nặng hơn.', 'Debt paid. Wallet lighter, soul heavier.', '#ffd166');
+      K.toast('Trả nốt nợ sạp đề: ' + dong(P.bet) + 'đ. Ví nhẹ hẳn, đầu thì nặng hẳn.', 'Debt paid. Wallet lighter, soul heavier.', '#ffd166');
       K.succeed();
     } });
     return;
@@ -535,7 +535,7 @@ function tickLao(h, st, def, K) {
     st.hintT -= h;
     if (st.hintT <= 0) {
       st.hintT = 4;
-      K.toast('Đang cưỡi xe thì chưa rít được — bỏ xe xuống đã, ông cụ nhìn đấy.', 'No puffing on the bike — park it, the old man is watching.', '#ffd166');
+      K.toast('Xuống xe đã rồi hẵng rít. Ông cụ đang nhìn kìa.', 'No puffing on the bike — park it, the old man is watching.', '#ffd166');
     }
     return;
   }
@@ -552,7 +552,7 @@ function tickLao(h, st, def, K) {
       st.sick = K.clamp(st.sick + P.dNoTap, 0, 1);
       st.round = 'lead'; st.roundT = 0;
       if (st.sick >= 1) { K.fail(); return; }
-      K.toast('Trôi nhịp — ông cụ ép rít bù cho đủ. Say thêm.', 'Off beat — the old man makes you puff to make up for it. More dizzy.', '#ffd166');
+      K.toast('Chậm mất rồi! Ông cụ bắt rít bù, say thêm.', 'Off beat — the old man makes you puff to make up for it. More dizzy.', '#ffd166');
     }
   }
 }
@@ -572,7 +572,7 @@ function keyLao(e, st, def, K) {
   if (st.round === 'lead') {
     // quá tay — chưa hô mà rít trước
     st.sick = K.clamp(st.sick + P.dSlip, 0, 1);
-    K.toast('Quá tay — rít trước nhịp, sặc cả họng. Say thêm.', 'Overdid it — choked on an early puff. More dizzy.', '#ff4d6d');
+    K.toast('Ông chưa hô mà đã rít! Sặc khói, say thêm.', 'Overdid it — choked on an early puff. More dizzy.', '#ff4d6d');
     if (st.sick >= 1) { K.fail(); return true; }
   }
   return true;
@@ -612,7 +612,7 @@ function askHome(st, def, K) {
   st.asking = true;
   st.optsNow = shuffleArr(def.params.choices, Math.random);
   K.talk([
-    { sp: 'Béo', vi: 'Say tới mức này thì đừng mơ tự lái xe — chọn đi, về kiểu gì đây Minh?' },
+    { sp: 'Béo', vi: 'Mày đang nói chuyện với cái cột điện đấy, tao ở bên này. Về kiểu gì đây?' },
   ], { choices: st.optsNow, onPick: (c) => homePicked(st, def, K, c) });
 }
 function homePicked(st, def, K, c) {
@@ -631,7 +631,7 @@ function homePicked(st, def, K, c) {
     st.ride = K.makeParkedScooter(K.KIT.scooter[3]);
     K.addProp(st.ride, dp.x + 1.4, dp.z + 0.9);
     st.mine.push(st.driver, st.ride);
-    K.toast('Gọi xe ôm — anh tài đã dừng xe ngay đầu ngõ.', 'Xe om called — the driver waits at the alley corner.', '#ffd166');
+    K.toast('Gọi được xe ôm rồi, anh ấy đang đợi ngay đầu ngõ.', 'Xe om called — the driver waits at the alley corner.', '#ffd166');
     K.setBeacon([{ x: dp.x, z: dp.z, color: K.KIT.uiGold, h: 16 }]);
   } else if (st.route === 'walk') {
     // 3 cột mốc trên đường về (30/55/80%) — bộ hết mới tới cửa nhà
@@ -639,7 +639,7 @@ function homePicked(st, def, K, c) {
       const d = K.dryPoint(s.x + (hp.x - s.x) * f, s.z + (hp.z - s.z) * f);
       return K.snapPoint(d.x, d.z);
     });
-    K.toast('Dắt bộ về — đi hết các cột mốc màu xanh rồi về tới cửa nhà.', 'Walk home — hit every green marker and get to your door.', '#8aff6a');
+    K.toast('Dắt xe đi bộ về: đi qua hết các cột sáng xanh là tới nhà.', 'Walk home — hit every green marker and get to your door.', '#8aff6a');
     K.setBeacon([{ x: st.wps[0].x, z: st.wps[0].z, color: K.KIT.uiGreen, h: 16 }]);
   } else {
     // chốt thổi nồng độ giữa đường: xe CSGT + cảnh sát đứng chờ tại beacon đỏ
@@ -651,7 +651,7 @@ function homePicked(st, def, K, c) {
     st.officer = K.makeNpc(K.KIT.police);
     K.addProp(st.officer, cp.x + 2.4, cp.z + 1.6);
     st.mine.push(st.police, st.officer);
-    K.toast('Tự lái về Nhà Minh — để ý cột sáng đỏ: giữa đường có chốt thổi nồng độ.', 'Drive home — a red light column marks the breathalyser checkpoint mid-way.', '#ff4d6d');
+    K.toast('Tự lái về Nhà Minh — chỗ cột sáng đỏ là chốt công an thổi nồng độ cồn đấy.', 'Drive home — a red light column marks the breathalyser checkpoint mid-way.', '#ff4d6d');
     K.setBeacon([
       { x: cp.x, z: cp.z, color: K.KIT.uiRed, h: 16 },
       { x: hp.x, z: hp.z, color: K.KIT.uiGreen, h: 20 },
@@ -674,10 +674,10 @@ function tickHome(h, st, def, K) {
       st.phase = 'board';
       K.talk([
         { sp: '', vi: 'Minh ra tới chỗ anh xe ôm. Anh ta nhìn Minh một cái, rồi nhìn cái xe của Minh:' },
-        { sp: 'Anh xe ôm', vi: 'Say thế này thì đừng mơ tự lái. Lên xe — về thẳng tới cửa nhà.' },
+        { sp: 'Anh xe ôm', vi: 'Ngồi sau ôm chắc vào nhé. Buồn nôn thì vỗ vai trước, đừng vỗ sau.' },
       ], { after: () => {
         st.phase = 'ride'; st.routeT = 0; st.rideStep = 0;
-        K.toast('Lên xe ôm — nhắm mắt, thuận chiều gió.', 'Hop on the xe om — hold on tight.', '#ffd166');
+        K.toast('Lên xe, nhắm mắt lại, gió mát rượi.', 'Hop on the xe om — hold on tight.', '#ffd166');
         K.setBeacon([{ x: st.homePt.x, z: st.homePt.z, color: K.KIT.uiGreen, h: 20 }]);
       } });
     }
@@ -691,7 +691,7 @@ function tickHome(h, st, def, K) {
       K.toast('Xe ôm len qua những con phố, đèn neon hết chỗ này đến chỗ khác...', 'The xe om weaves through streets of neon...', '#ffd166');
     } else if (st.rideStep === 1 && st.routeT >= 6) {
       st.rideStep = 2;
-      K.toast('Gió đêm thốc vào mặt — tỉnh được một nửa. Cảm ơn anh tài.', 'Night wind — half sober. Thanks, driver.', '#ffd166');
+      K.toast('Gió đêm thổi vào mặt, tỉnh được một nửa. Nửa kia vẫn ở quán bia.', 'Night wind — half sober. Thanks, driver.', '#ffd166');
     }
     if (st.routeT >= P.rideT) {
       st.phase = 'home';
@@ -700,16 +700,16 @@ function tickHome(h, st, def, K) {
       if (pl && typeof pl.teleport === 'function') pl.teleport(st.homePt.x, st.homePt.z, 0);
       K.talk([
         { sp: '', vi: 'Xe ôm dừng trước cửa Nhà Minh. Anh tài quay sang:' },
-        { sp: 'Anh xe ôm', vi: 'Tới rồi. Đâu, ' + dong(P.omFee) + '. Uống quá mức thì cứ gọi — xe ôm chạy cả đêm.' },
+        { sp: 'Anh xe ôm', vi: 'Tới rồi. Cho anh xin ' + dong(P.omFee) + '. Nãy em ngủ gật, chảy dãi ra hết áo anh đấy.' },
       ], { after: () => {
         K.addMoney(-P.omFee);
-        K.toast('Trả tiền xe: ' + dong(P.omFee) + 'đ. Về đến nhà rồi.', 'Xe om fare paid — home safe.', '#8aff6a');
+        K.toast('Trả tiền xe ôm: ' + dong(P.omFee) + 'đ. Về đến nhà rồi.', 'Xe om fare paid — home safe.', '#8aff6a');
         K.succeed(null, {
           success: [
-            { sp: '', vi: 'Minh về tới nhà trên xe ôm anh tài — ' + dong(P.omFee) + ' tiền xe, nhưng người vẫn còn nguyên.' },
-            { sp: 'Anh xe ôm', vi: 'Lần sau uống quá mức thì cứ gọi tôi — xe ôm chạy cả đêm.' },
+            { sp: '', vi: 'Minh về tới nhà bằng xe ôm. Mất ' + dong(P.omFee) + ', nhưng người vẫn còn nguyên.' },
+            { sp: 'Anh xe ôm', vi: 'Lần sau uống say cứ gọi anh. Đồng nghiệp với nhau, anh chỉ lấy đủ tiền thôi.' },
           ],
-          joke: 'Về nhà bằng xe ôm: ' + dong(P.omFee) + ' một chuyến — rẻ hơn một đêm ghi sổ anh Phong.',
+          joke: 'Về nhà bằng xe ôm: ' + dong(P.omFee) + ' một chuyến. Rẻ hơn nhiều so với một đêm ngồi với anh Phong.',
           captions: [CAPS25[0]],
         });
       } });
@@ -722,7 +722,7 @@ function tickHome(h, st, def, K) {
       st.hintT += h;
       if (st.hintT >= 4) {
         st.hintT = 0;
-        K.toast('Dắt bộ là bỏ xe lại mà bộ — xuống xe đã.', 'Walking means walking — dismount first.', '#ff4d6d');
+        K.toast('Đã chọn đi bộ thì phải xuống xe chứ!', 'Walking means walking — dismount first.', '#ff4d6d');
       }
       return; // đồng bộ: ngồi trên xe thì chưa tính là đi bộ
     }
@@ -736,15 +736,15 @@ function tickHome(h, st, def, K) {
       K.talk([
         { sp: '', vi: '4 giờ sáng. Minh dắt bộ về tới cửa, cả người mùi nước đá và men bia. Mẹ mở cửa, nhìn từ đầu đến chân:' },
         { sp: 'Mẹ', vi: 'Đi tập thể dục à con?' },
-        { sp: 'Minh', vi: 'Vâng mẹ... con tập thể dục... về.' },
-        { sp: 'Mẹ', vi: 'Tập thể dục kiểu gì mà 4 giờ sáng mới về. Vào nhà ngủ đi.' },
+        { sp: 'Minh', vi: 'Vâng... con vừa chạy... chạy bộ về ạ.' },
+        { sp: 'Mẹ', vi: 'Tập thể dục gì mà toàn mùi bia. Vào nhà ngủ đi.' },
       ], { after: () => {
         K.succeed(null, {
           success: [
-            { sp: '', vi: 'Minh vào nhà, ngủ thẳng cẳng. Sức khỏe là vàng — mà vàng quá thì để sáng mai tính.' },
-            { sp: 'Mẹ', vi: 'Lần sau tập thể dục... gọi cả nhà theo với.' },
+            { sp: '', vi: 'Minh vào nhà, ngủ quên cả cởi giày.' },
+            { sp: 'Mẹ', vi: 'Lần sau tập môn ấy nhớ gọi về cho mẹ một tiếng.' },
           ],
-          joke: 'Dắt bộ 6 cây số về nhà: sức khỏe là vàng, nhưng 4 giờ sáng thì... cứ để mẹ lo.',
+          joke: 'Uống bia hai tiếng, đi bộ 6 cây số. Tính ra vẫn là tập thể dục.',
           captions: [CAPS25[1]],
         });
       } });
@@ -757,7 +757,7 @@ function tickHome(h, st, def, K) {
         if (st.wp < st.wps.length) {
           K.toast('Cột mốc ' + st.wp + '/' + st.wps.length + ' — còn ' + (st.wps.length - st.wp) + ', đi tiếp cho tỉnh.', 'Marker ' + st.wp + '/' + st.wps.length + ' — keep walking it off.', '#8aff6a');
         } else {
-          K.toast('Hết cột mốc — nhà Minh ngay trước mắt rồi.', 'Last marker — home is right ahead.', '#8aff6a');
+          K.toast('Qua hết cột mốc rồi, nhà ngay trước mặt kìa!', 'Last marker — home is right ahead.', '#8aff6a');
         }
         const nt = st.wp < st.wps.length ? st.wps[st.wp] : st.homePt;
         K.setBeacon([{ x: nt.x, z: nt.z, color: K.KIT.uiGreen, h: st.wp < st.wps.length ? 16 : 20 }]);
@@ -770,7 +770,7 @@ function tickHome(h, st, def, K) {
       st.hintT += h;
       if (st.hintT >= 4) {
         st.hintT = 0;
-        K.toast('Chọn tự lái mà đang đứng bộ thì chưa tự lái được — lấy xe đã.', 'You picked driving but you are on foot — get the scooter.', '#ff4d6d');
+        K.toast('Muốn tự lái thì phải lên xe đã.', 'You picked driving but you are on foot — get the scooter.', '#ff4d6d');
       }
       return; // bỏ xe thì đồng hồ tạm dừng — tha cho người say
     }
@@ -784,12 +784,12 @@ function tickHome(h, st, def, K) {
       K.hoso('Uống bia rồi mà vẫn tự lái xe về nhà', 'Drove myself home after drinking', 'drunk');
       K.setBeacon([{ x: st.homePt.x, z: st.homePt.z, color: K.KIT.uiGreen, h: 20 }]);
       K.talk([
-        { sp: '', vi: 'Chốt thổi nồng độ. Anh CSGT vẫy Minh lại gần, rồi đưa cái máy ra:' },
+        { sp: '', vi: 'Chốt thổi nồng độ. Anh công an vẫy Minh lại, chìa cái máy ra:' },
         { sp: 'Anh CSGT', vi: 'Uống bia rồi mà vẫn tự lái? Thổi vào đây...' },
-        { sp: '', vi: 'Minh thổi. Máy kêu tít một tiếng. Anh CSGT im lặng ba giây:' },
-        { sp: 'Anh CSGT', vi: 'Mời đồng chí lên phường uống chén trà đã.' },
+        { sp: '', vi: 'Minh thổi. Cái máy kêu tít tít như còi báo cháy. Anh công an im lặng ba giây:' },
+        { sp: 'Anh CSGT', vi: 'Mời em lên phường uống chén trà cho tỉnh nhé.' },
       ], { after: () => {
-        K.toast('Bị chốt thổi nồng độ gọi: mất ' + dong(P.fine) + 'đ, bị anh Phong ghi sổ. Nhưng vẫn phải về tới nhà.', 'Caught at the breathalyser: fine ' + dong(P.fine) + ' and a line in anh Phong\'s ledger — still heading home.', '#ff4d6d');
+        K.toast('Bị phạt nồng độ cồn: mất ' + dong(P.fine) + 'đ, anh Phong ghi sổ. Phạt xong vẫn phải tự về nhà.', 'Caught at the breathalyser: fine ' + dong(P.fine) + ' and a line in anh Phong\'s ledger — still heading home.', '#ff4d6d');
       } });
     }
     // về tới cửa nhà thì xong — trót lọt hay bị bắt cũng phải về tới nhà
@@ -798,15 +798,15 @@ function tickHome(h, st, def, K) {
       K.setBeacon([]);
       K.succeed(null, {
         success: st.caught ? [
-          { sp: '', vi: 'Chốt thổi xong, Minh vẫn còn xe, vẫn còn người — chỉ có ví là nhẹ hơn ' + dong(P.fine) + 'đ.' },
+          { sp: '', vi: 'Nộp phạt xong, xe còn, người còn, chỉ có ví là nhẹ đi ' + dong(P.fine) + 'đ.' },
           { sp: '', vi: '(Anh Phong ghi sổ: "Uống bia rồi mà vẫn tự lái." — và mời một chén trà phường.)' },
         ] : [
-          { sp: '', vi: 'Trơn tru qua hết cung đường — đêm nay không chốt nào gọi tên Minh.' },
+          { sp: '', vi: 'Về tới nhà, không gặp chốt nào. Nhưng tim thì đập từ nãy tới giờ.' },
           { sp: '', vi: 'Minh gửi xe trước cửa Nhà Minh, tự nhủ: lần sau không bao giờ tự lái nữa.' },
         ],
         joke: st.caught
-          ? 'Tự lái sau khi dzô: hoặc trót lọt, hoặc một chén trà miễn phí ở phường.'
-          : 'Tự lái sau khi dzô mà trót lọt — đêm nay vận may mỉm cười.',
+          ? 'Đã uống mà còn tự lái: tiền phạt đủ uống bia cả tháng.'
+          : 'Lần này may thôi. Lần sau gọi xe ôm, đồng nghiệp cả mà.',
         captions: [CAPS25[2]],
       });
     }
@@ -821,14 +821,14 @@ function hudHome(st, def, en) {
     return {
       prog: en
         ? 'Call the xe om — find the driver (gold beacon, ' + left + 's left)'
-        : 'Gọi xe ôm — tìm anh tài (cột sáng vàng, còn ' + left + 's)',
+        : 'Ra chỗ anh xe ôm (cột sáng vàng, còn ' + left + 's)',
       bar: Math.max(0, 1 - st.routeT / P.timeCall),
     };
   }
-  if (st.phase === 'board') return { prog: en ? 'Talk to the driver...' : 'Đang nói chuyện với anh tài...', bar: 1 };
+  if (st.phase === 'board') return { prog: en ? 'Talk to the driver...' : 'Đang nói chuyện với anh xe ôm...', bar: 1 };
   if (st.phase === 'ride') {
     return {
-      prog: en ? 'Riding home on the xe om...' : 'Đang về trên xe ôm — nhắm mắt, thuận chiều gió...',
+      prog: en ? 'Riding home on the xe om...' : 'Đang ngồi xe ôm về, gió mát rượi...',
       bar: Math.max(0, 1 - st.routeT / P.rideT),
     };
   }
@@ -846,13 +846,13 @@ function hudHome(st, def, en) {
     return {
       prog: en
         ? (st.caught ? 'Fine paid — drive home (green beacon)' : 'Drive home — mind the breathalyser checkpoint (' + left + 's left)')
-        : (st.caught ? 'Đã đóng phạt — cứ thế về nhà (cột sáng xanh)' : 'Tự lái về — để ý chốt thổi nồng độ (còn ' + left + 's)'),
+        : (st.caught ? 'Nộp phạt rồi, về nhà thôi (cột sáng xanh)' : 'Tự lái về — để ý chốt thổi nồng độ (còn ' + left + 's)'),
       bar: Math.max(0, 1 - st.routeT / P.timeDrive),
     };
   }
   if (st.phase === 'home') return { prog: en ? 'Home.' : 'Về tới nhà.', bar: 1 };
   return {
-    prog: en ? 'Too drunk to route — pick how to get home (Q to talk)' : 'Say không biết đường — chọn cách về nhà (Q để nói chuyện)',
+    prog: en ? 'Too drunk to route — pick how to get home (Q to talk)' : 'Say quá rồi, chọn cách về nhà (Q để nói chuyện)',
     bar: st.pick ? 1 : 0.4,
   };
 }
@@ -896,24 +896,24 @@ export const CHAPTER = {
         objEn: 'Find Beo — Ta Hien beer street (Q to talk)',
       },
       intro: [
-        { sp: 'Béo', vi: 'Mãi keo anh em ơi, dzô! Hôm nay Béo bao... một ly, cả bàn dzô!' },
-        { sp: 'Béo', vi: 'Uống theo nhịp đấy — đúng lúc tao hô "DZÔ!" mà dzô. Sai nhịp là gục đó.' },
-        { sp: 'Minh', vi: 'Uống thì không sợ, chỉ sợ ví thôi.' },
+        { sp: 'Béo', vi: 'Mãi keo anh em ơi, dzô! Hôm nay tao bao... ly đầu tiên! Còn lại tính sau!' },
+        { sp: 'Béo', vi: 'Nghe tao hô "DZÔ!" thì mới uống nhé. Uống linh tinh là gục đấy.' },
+        { sp: 'Minh', vi: 'Uống thì tao không sợ, tao chỉ sợ hai chữ "tính sau".' },
       ],
       objective: {
-        vi: 'Ngồi bàn bia hơi Tạ Hiện, dzô đủ 5 ly mà chưa gục là thắng. Thấy "DZÔ!" thì bấm SPACE — sớm hay bỏ ly đều tăng men, đầy men là gục.',
+        vi: 'Ngồi bàn bia hơi Tạ Hiện, dzô đủ 5 ly mà chưa gục là thắng. Thấy chữ "DZÔ!" hiện lên thì bấm SPACE. Bấm sớm hay bỏ lỡ đều say thêm, say quá là gục.',
         en: 'Sit at the Ta Hien beer table and down 5 pints without passing out. Hit SPACE when "CHUG!" shows — early taps or skipped glasses grow the drink meter.',
       },
       params: { cups: 5, lead: 1.0, win: 0.55, dDrink: 0.16, dNoTap: 0.1, dSlip: 0.14 },
       success: [
-        { sp: '', vi: 'Ly thứ 5 được đặt xuống bàn. Cả bàn im bặt, quay sang nhìn Minh.' },
+        { sp: '', vi: 'Hết ly thứ 5, hóa đơn được đặt xuống bàn. Cả bàn im bặt, quay sang nhìn Minh.' },
         { sp: 'Béo', vi: 'Mày mời mà?' },
       ],
       fail: [
         { sp: '', vi: 'Minh gục xuống bàn. Cả bàn dzô tiếp tới ly thứ 9.' },
-        { sp: 'Béo', vi: 'Đã bảo rồi mà, uống theo nhịp!' },
+        { sp: 'Béo', vi: 'Đã bảo nghe tao hô rồi hẵng uống! Mà thôi, nó gục rồi thì lấy ví nó ra trả.' },
       ],
-      joke: 'Dzô đúng nhịp. Chỉ có ví là sai nhịp.',
+      joke: 'Béo mời, Minh trả. Đúng nhịp như mọi lần.',
       captions: [
         CAP('Hôm nay khao anh em. Mai ăn mì tôm.', '@beo_tahien', 'hôm nay Minh khao, mai Minh khóc 🍺'),
         CAP('Mãi keo 🍻 (keo dính ví)', '@coi_hangbo', 'mai lại keo tiếp'),
@@ -930,12 +930,12 @@ export const CHAPTER = {
         objEn: 'Find the fans — Old Quarter corner (Q to talk)',
       },
       intro: [
-        { sp: 'Hội fan', vi: 'Minh! Kèo hot tối nay — cá với hội anh em, 9 chọi 1 đó!' },
-        { sp: 'Minh', vi: '9 chọi 1 mà cũng gọi là kèo à? Cửa thắng có 5% thôi đấy.' },
-        { sp: 'Hội fan', vi: '5% cũng là cơ hội! Thua thì chịu — nhưng mà thắng thì đổi đời!' },
+        { sp: 'Hội fan', vi: 'Minh! Tối nay kèo thơm lắm, đặt một ăn chín! Vào với anh em cho vui!' },
+        { sp: 'Minh', vi: 'Đặt một ăn chín mà cửa thắng có 5% thôi, thơm chỗ nào?' },
+        { sp: 'Hội fan', vi: '5% là vẫn có! Thua thì mặc áo đội kia đi một vòng phố, vui mà!' },
       ],
       objective: {
-        vi: 'Chọn kèo với hội fan ở góc Phố Cổ — cửa thắng chỉ 5%. Thua là mất tiền, mặc áo phe đối thủ, qua đủ 4 cột mốc đỏ trước khi hết giờ.',
+        vi: 'Chọn kèo với hội fan ở góc Phố Cổ — cửa thắng chỉ 5%. Thua là mất tiền, phải mặc áo đội kia đi qua đủ 4 cột mốc đỏ trước khi hết giờ.',
         en: 'Pick a bet with the fans at the Old Quarter corner — only a 5% chance to win. Lose and you pay up, wear the rival shirt and hit all 4 red markers before time runs out.',
       },
       params: {
@@ -944,18 +944,18 @@ export const CHAPTER = {
         bets: [
           { vi: 'Kèo 1: đội cửa trên thắng 2-0' },
           { vi: 'Kèo 2: đội khách thắng bất ngờ' },
-          { vi: 'Kèo 3: tổng phạt góc trên 9 quả' },
+          { vi: 'Kèo 3: cả trận có hơn 9 quả phạt góc' },
         ],
       },
       success: [
         { sp: '', vi: 'Một vòng Phố Cổ xong trong chiếc áo M10. Cậu bé Rung Động vẫn đứng nhìn theo...' },
-        { sp: 'Hội fan', vi: 'Thua kèo thì phải mặc — quy tắc nhà mình mà!' },
+        { sp: 'Hội fan', vi: 'Chơi đẹp đấy! Mai mặc tiếp nhé, có nhiều kèo lắm!' },
       ],
       fail: [
-        { sp: '', vi: 'Hết giờ — Minh vẫn đi lạc trong chính cái Phố Cổ mình sống.' },
-        { sp: 'Hội fan', vi: 'Áo này coi như dính luôn nha, mai mặc tiếp.' },
+        { sp: '', vi: 'Hết giờ! Minh ngượng quá, trốn sau cột điện không chịu đi tiếp.' },
+        { sp: 'Hội fan', vi: 'Chưa đi hết vòng thì chưa được cởi áo đâu nhé!' },
       ],
-      joke: 'Kèo 9 chọi 1: cửa thắng 5%, cửa mặc áo 95%.',
+      joke: 'Cửa thắng tiền: 5%. Cửa thắng một cái áo: 95%.',
       captions: [
         CAP('Cá độ là xấu. Tôi biết vì tôi vừa thua 💸', '@cauberungdong', 'mặc đẹp đấy, mặc luôn đi'),
         CAP('Hôm nay mặc áo mới. Không phải tôi chọn.', '@bin_metxi', 'chào mừng về đội 🐐'),
@@ -972,12 +972,12 @@ export const CHAPTER = {
         objEn: 'Find the dream-book seller — stall near the Old Quarter (Q to talk)',
       },
       intro: [
-        { sp: 'Ông bán sổ mơ', vi: 'Sổ mơ đây, Minh! Mơ thấy gì tra ra ngay — số bao chuẩn.' },
+        { sp: 'Ông bán sổ mơ', vi: 'Sổ mơ đây, Minh! Mơ thấy gì tra ra số ngay, chuẩn không cần chỉnh.' },
         { sp: 'Minh', vi: 'Cháu... cháu chỉ xem thử thôi đấy.' },
-        { sp: 'Ông bán sổ mơ', vi: 'Xem với đánh khác gì nhau đâu, thời nào cũng thế.' },
+        { sp: 'Ông bán sổ mơ', vi: 'Ai lúc đầu cũng bảo xem thử. Ngồi xuống đây, ghế êm lắm.' },
       ],
       objective: {
-        vi: 'Ngủ ở sạp sổ mơ, tra số mèo vàng rồi đánh lô — nhưng số về không bao giờ khớp. Thua xong vẫn phải trả nốt nợ sạp đề.',
+        vi: 'Ngủ một giấc ở sạp sổ mơ, mơ thấy gì thì chọn số đó mà đánh. Thua thì phải trả nợ sạp đề.',
         en: 'Doze off at the dream-book stall and play the golden-cat number — the draw never matches. After losing you still must pay off the stall tab.',
       },
       params: {
@@ -990,17 +990,17 @@ export const CHAPTER = {
       },
       success: [
         { sp: '', vi: 'Minh trả nốt khoản nợ cho sạp đề. Bà Tư đứng cạnh, nhìn cái ví trống trơn của Minh.' },
-        { sp: 'Bà Tư', vi: 'Đã bảo rồi mà. Lần sau nhớ nhé.' },
-        { sp: 'Minh', vi: 'Vâng... mà sổ mơ bảo 73 mà Bà Tư.' },
-        { sp: 'Bà Tư', vi: 'Sổ mơ nó biết gì đâu. Về nhà.' },
+        { sp: 'Bà Tư', vi: 'Bà bán trà đá 30 năm, chưa thấy ai giàu nhờ sổ mơ, trừ thằng bán sổ.' },
+        { sp: 'Minh', vi: 'Nhưng mà sổ ghi rõ ràng mèo là 73 mà bà...' },
+        { sp: 'Bà Tư', vi: 'Mèo nó còn chẳng biết đếm. Về nhà!' },
       ],
       fail: [
-        { sp: '', vi: 'Đề về 37 — quy luật rồi. Nợ thì phải trả, Bà Tư đã bảo mà.' },
+        { sp: '', vi: 'Đề về 37. Chơi đề thì chỉ có nợ là về đúng hẹn.' },
       ],
-      joke: 'Mơ thấy mèo, tra ra 73, về 37. Mèo trong mơ chắc cũng lắc đầu.',
+      joke: 'Mơ thấy mèo, sổ bảo 73, đề về 37. Hóa ra con mèo nằm ngược.',
       captions: [
-        CAP('Đánh đề là sai. Nhất là đánh ngược.', '@baTu_nuocche', 'đánh đề thì về đề, không về thì về nhà'),
-        CAP('Mơ thấy mèo. Sáng ra mất tiền. Mèo có lỗi.', '@co_doxuan', 'mèo nhà cô à?'),
+        CAP('Đánh đề là sai. Tôi còn sai cả thứ tự.', '@baTu_nuocche', 'đề không về thì mày về nhà đi'),
+        CAP('Mơ thấy mèo, sáng ra mất tiền. Tôi nghi con mèo.', '@co_doxuan', 'mèo nhà cô à?'),
         CAP('Con số may mắn của tôi là con số tôi không đánh.', '@beo_tahien', 'mai cho tao số'),
       ],
     },
@@ -1014,30 +1014,30 @@ export const CHAPTER = {
         objEn: 'Find the old man — Hang Bo tea stand (Q to talk)',
       },
       intro: [
-        { sp: 'Ông cụ', vi: 'Ca đêm mà ngồi uể oải thì lấy gì chạy? Ông chỉ cho rít điếu cày — nhưng rít đúng nhịp đấy cháu.' },
-        { sp: 'Minh', vi: 'Cháu biết mà... đại khái. Tại ông nào đó rít xong lăn ra ghế đá cơ.' },
-        { sp: 'Ông cụ', vi: 'Thế mới nói: đúng nhịp là sức, quá tay là say. Khi nào ông hô "RÍT!" thì rít.' },
+        { sp: 'Ông cụ', vi: 'Chạy ca đêm mà ngáp thế kia à? Lại đây ông cho rít điếu thuốc lào, tỉnh như sáo!' },
+        { sp: 'Minh', vi: 'Hôm qua cháu thấy có bác rít xong nằm ghế đá tới sáng mà ông.' },
+        { sp: 'Ông cụ', vi: 'Bác ấy rít sai nhịp. Cháu cứ chờ ông hô "RÍT!" thì hẵng rít.' },
       ],
       objective: {
-        vi: 'Rít điếu cày ở quán nước Hàng Bồ lấy sức chạy ca đêm: đủ 4 điếu là xong. Thấy "RÍT!" thì bấm SPACE — quá tay hay trôi nhịp đều tăng say, say đầy là lăn ra.',
+        vi: 'Rít điếu cày ở quán nước Hàng Bồ lấy sức chạy ca đêm: đủ 4 điếu là xong. Thấy chữ "RÍT!" thì bấm SPACE. Bấm sớm hay bỏ lỡ đều say thêm, say quá là lăn ra ngủ.',
         en: 'Puff the water pipe at the Hang Bo tea stand to power the night shift: four puffs and you are done. Hit SPACE when "PUFF!" shows — rushing or drifting off beat grows the buzz.',
       },
       params: { pipes: 4, lead: 1.1, win: 0.22, dPuff: 0.12, dNoTap: 0.1, dSlip: 0.22 },
       success: [
-        { sp: '', vi: 'Bốn điếu rít đúng nhịp. Minh ngồi thẳng lưng, mắt sáng — đủ sức chạy ca đêm.' },
-        { sp: 'Ông cụ', vi: 'Thuốc lào là vậy đấy cháu: đúng nhịp là thuốc, quá tay là ghế đá.' },
+        { sp: '', vi: 'Đủ bốn điếu. Mắt Minh mở to, đếm được cả số hạt dưa trên bàn.' },
+        { sp: 'Ông cụ', vi: 'Thấy chưa! Mà cháu đừng nghiện như ông, tốn tiền lắm.' },
       ],
       fail: [
-        { sp: '', vi: 'Quá tay — Minh lăn ra cạnh bàn nước. Tỉnh dậy trên ghế đá đầu ngõ Hàng Bồ, trời đã hừng sáng.' },
-        { sp: 'Minh', vi: 'Tôi nằm mệt mỏi sau một ngày... nằm.' },
+        { sp: '', vi: 'Minh lăn ra ngủ. Tỉnh dậy thấy mình nằm trên ghế đá, trời đã sáng, bên cạnh là cái bác hôm qua.' },
+        { sp: 'Minh', vi: 'Bác nằm đây lâu chưa ạ?' },
       ],
-      joke: 'Thuốc lào: đúng nhịp là sức, quá tay là ghế đá.',
+      joke: 'Vào thì ngồi ghế nhựa, ra thì nằm ghế đá.',
       // KICH_BAN_50 ghi chú "(ảnh mờ, nghiêng 45 độ)" của caption 1 là chỉ dẫn
       // ảnh, KHÔNG phải phần text caption.
       captions: [
-        CAP('Chill 😵‍💫', '@ongCuu_ngo5', 'thanh niên yếu thế, ông rít 10 điếu'),
+        CAP('Chill 😵‍💫', '@ongCuu_ngo5', 'thanh niên gì yếu thế, ông rít 10 điếu'),
         CAP('Một hơi thuốc lào, thấy cả Hà Nội quay.', '@tung_bocdau', 'quay thế mới gọi là drift'),
-        CAP('Tôi nằm mệt mỏi sau một ngày... nằm.', '@baTu_nuocche', 'dậy trả tiền điếu cày'),
+        CAP('Bác nằm đây lâu chưa ạ?', '@baTu_nuocche', 'dậy trả tiền điếu cày'),
       ],
     },
     {
@@ -1050,12 +1050,12 @@ export const CHAPTER = {
         objEn: 'Find Beo — Ta Hien beer street (Q to talk)',
       },
       intro: [
-        { sp: 'Béo', vi: 'Này Minh — nhìn mặt kìa. Say tới mức này rồi, về kiểu gì đây?' },
-        { sp: 'Minh', vi: 'Tự lái xe về. Nhanh... chắc là nhanh.' },
-        { sp: 'Béo', vi: 'Từ bia hơi Tạ Hiện về tới nhà mà không ghé phường — ca khó đó. Thôi, chọn đi cho tôi còn về.' },
+        { sp: 'Béo', vi: 'Minh ơi, mày đang bắt tay cái cột điện đấy. Say thế này về kiểu gì?' },
+        { sp: 'Minh', vi: 'Tao lái được mà. Mày bảo hai cái xe kia đứng yên cho tao chọn đã.' },
+        { sp: 'Béo', vi: 'Có một cái xe thôi! Thôi chọn cách về đi, tao còn về ngủ.' },
       ],
       objective: {
-        vi: 'Hết ca, say không biết đường: nói chuyện với Béo rồi chọn cách về nhà. Về tới nhà là xong nhiệm vụ — về kiểu gì cũng có giá.',
+        vi: 'Say quá rồi. Nói chuyện với Béo rồi chọn cách về nhà: gọi xe ôm, dắt bộ hay tự lái. Về tới nhà là xong.',
         en: 'The shift is over and you are too drunk to route: talk to Beo and choose how to get home. Reaching home ends the mission — every ride home has its price.',
       },
       params: {
@@ -1063,20 +1063,20 @@ export const CHAPTER = {
         rideT: 9, omR: 7, wpR: 12, cpR: 22, homeR: 14,
         omFee: 30000, fine: 100000,
         choices: [
-          { vi: 'Gọi xe ôm — trả phí, về tới nhà không cần tỉnh táo', route: 'om' },
-          { vi: 'Dắt bộ về — tỉnh rượu dần, sức khỏe là vàng', route: 'walk' },
-          { vi: 'Tự lái — nhanh nhất, nhưng có chốt thổi nồng độ', route: 'drive' },
+          { vi: 'Gọi xe ôm: tốn tiền, nhưng ngủ gật vẫn về tới nhà', route: 'om' },
+          { vi: 'Dắt xe đi bộ: không tốn đồng nào, chỉ tốn chân', route: 'walk' },
+          { vi: 'Tự lái: đang say, và công an đang thổi nồng độ cồn', route: 'drive' },
         ],
       },
       // fallback — mỗi kiểu về đều succeed bằng success/joke/captions riêng (xem tickHome)
       success: [
-        { sp: '', vi: 'Minh về tới nhà an toàn — bằng cách nào thì cũng là về.' },
+        { sp: '', vi: 'Về tới nhà rồi! Cắm chìa khóa năm lần mới trúng ổ.' },
       ],
       fail: [
-        { sp: '', vi: 'Nửa đêm qua, Minh vẫn chưa về tới nhà — có khi về nhầm phố nào đó rồi.' },
+        { sp: '', vi: 'Quá nửa đêm, Minh vẫn chưa về tới nhà. Hình như đang gõ cửa nhầm nhà ai đó.' },
         { sp: 'Béo', vi: 'Đã bảo là chọn xe ôm mà. Để tao gọi taxi nhé?' },
       ],
-      joke: 'Về nhà an toàn: xe ôm tốn tiền, dắt bộ tốn sức, tự lái thì... tốn thêm một chén trà phường.',
+      joke: 'Đi xe ôm tốn tiền. Đi bộ tốn chân. Tự lái thì tốn cả tháng lương.',
       captions: [CAPS25[0], CAPS25[1], CAPS25[2]],
     },
   ],

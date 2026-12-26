@@ -2145,7 +2145,7 @@ export function create(ctx) {
     const cx = px() - Math.sin(hd) * 8, cz = pz() - Math.cos(hd) * 8;
     addProp(car, cx, cz);
     st.bump = { car, t: 0, hit: false, talked: false };
-    toast('Xe CSGT sau lưng chạm nhẹ vào xe mình...', 'A police car gently bumps you from behind...', '#38e1ff');
+    toast('Xe công an phía sau chạm nhẹ vào xe mình...', 'A police car gently bumps you from behind...', '#38e1ff');
   }
   function updBump(h) {
     if (!cur || cur.def.type !== 'redline5') return;
@@ -2582,7 +2582,7 @@ export function create(ctx) {
       bar = st.hold / P.hold;
     } else if (def.type === 'redline5') {
       prog = (en ? 'On the line: ' : 'Đúng vạch: ') + st.count + '/' + P.need +
-        (st.bump ? (en ? ' — police car bumping!' : ' — xe CSGT chạm!') : '');
+        (st.bump ? (en ? ' — police car bumping!' : ' — xe công an chạm!') : '');
       bar = st.count / P.need;
     } else if (def.type === 'taxi_chain5') {
       const q = def.quirks[st.idx] || {};

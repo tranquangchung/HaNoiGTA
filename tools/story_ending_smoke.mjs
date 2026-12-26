@@ -158,7 +158,7 @@ const BIG_TEXT = 'Đừng khóc vì nó kết thúc. Cười lên nào, vì nó 
   has(court[1], '1 lần dính vụ trộm chó', 'reads dog 1');
   has(court[1], '1 lần dính vụ rải đinh', 'reads nails 1');
   has(court[1], '3 điều nữa ghi trong sổ', 'story line uses the ledger phrasing');
-  has(court[1], 'và tội chính: vận chuyển 300 túi Lui Vuiton.', 'verbatim main charge (Lui Vuiton)');
+  has(court[1], 'Và tội chính: vận chuyển 300 cái túi Lui Vuiton.', 'verbatim main charge (Lui Vuiton)');
   hasNot(court[1], 'đua xe tốc độ', 'zero-count kind excluded: streetrace');
   hasNot(court[1], 'bị công an bắt', 'zero-count kind excluded: bust');
   hasNot(court[1], 'quá tải', 'zero-count kind excluded: overload');
@@ -171,7 +171,7 @@ const BIG_TEXT = 'Đừng khóc vì nó kết thúc. Cười lên nào, vì nó 
   const visit = viLines(log, 'visit');
   eq(visit.length, 2, 'visit has 2 lines');
   has(visit[0], 'Nhi', 'Nhi shows up');
-  eq(visit[1], '"Uống đi — ít đường. Lần sau ra tù nhớ đổ xăng nhé."', 'bubble-tea line verbatim');
+  eq(visit[1], '"Người ta không cho gửi vào, nên em uống hộ anh nhé. Ra tù em mua cho cốc khác."', 'bubble-tea line verbatim');
 
   const screen = stageOf(log, 'screen');
   eq(screen.text, BIG_TEXT, 'big screen text verbatim (KICH_BAN_50)');
@@ -198,8 +198,8 @@ section('3. cong thuc an + bien so lo ho so');
   eq(inf.total, 0, 'empty ledger: total 0');
   eq(inf.years, 2, 'empty ledger: 2 years (base)');
   const court = viLines(inf.headlessLog, 'court');
-  has(court[1], 'Hồ sơ mỏng như tờ giấy', 'thin ledger gets the thin-file line');
-  has(court[1], 'vận chuyển 300 túi Lui Vuiton.', 'still names the main charge');
+  has(court[1], 'Hồ sơ mỏng dính', 'thin ledger gets the thin-file line');
+  has(court[1], 'vận chuyển 300 cái túi Lui Vuiton.', 'still names the main charge');
   has(court[2], 'Tòa tuyên: 2 năm tù.', 'verdict 2 nam');
 }
 {
@@ -237,7 +237,7 @@ section('3. cong thuc an + bien so lo ho so');
   ctx.storyEnding.run({ save: {} });
   const inf = ctx.storyEnding.debug.info();
   eq(inf.total, 4, 'unknown-kind lines counted via total');
-  has(viLines(inf.headlessLog, 'court')[1], 'Hồ sơ mỏng như tờ giấy', 'unknown kind not listed per-kind');
+  has(viLines(inf.headlessLog, 'court')[1], 'Hồ sơ mỏng dính', 'unknown kind not listed per-kind');
 }
 {
   // every count() throws -> empty ledger, run still fine
@@ -264,8 +264,8 @@ function runBranch(opts) {
   has(visit[0], 'Vy', 'saved: name present');
   has(visit[0], 'hóa đơn', 'saved: invoice');
   has(visit[0], 'hộp cơm', 'saved: rice box');
-  has(visit[1], 'Hộp cơm thì ăn đi', 'saved: rice box beat');
-  has(visit[1], 'tôi không mang về đâu', 'saved: verbatim beat');
+  has(visit[1], 'tiền em mua hộp cơm', 'saved: rice box beat');
+  has(visit[1], 'Nhớ là phải ra đấy', 'saved: verbatim beat');
 }
 {
   const { inf, visit } = runBranch({ save: { ch9: { saved: true, sulk: true } } });
@@ -293,8 +293,8 @@ function runBranch(opts) {
   const { inf, visit } = runBranch({ save: {} });
   eq(inf.branch, 'none', 'no-love branch');
   has(visit[0], 'Béo', 'none: Beo & Goi');
-  has(visit[0], 'ổ bánh mì', 'none: one loaf of bread');
-  has(visit[1], 'khỏi giành', 'none: verbatim beat');
+  has(visit[0], 'cái bánh mì', 'none: one loaf of bread');
+  has(visit[1], 'tại xếp hàng lâu quá', 'none: verbatim beat');
 }
 
 // ------------------------------------------------- 5. manual stepping, keys, skip

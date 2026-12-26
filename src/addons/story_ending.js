@@ -98,11 +98,11 @@ export function create(ctx) {
     });
     if (!parts.length) {
       return i === 0
-        ? 'Tòa: "Hồ sơ mỏng như tờ giấy — nhưng tội chính thì đủ: vận chuyển 300 túi Lui Vuiton."'
+        ? 'Tòa: "Hồ sơ mỏng dính, bị cáo sống khá ngoan. Chỉ có mỗi tội vận chuyển 300 cái túi Lui Vuiton."'
         : 'The court: "A ledger thin as paper — but the chief charge is enough: transporting 300 bags of Lui Vuiton."';
     }
     return i === 0
-      ? 'Tòa: "Bị cáo có ' + parts.join(', ') + '... và tội chính: vận chuyển 300 túi Lui Vuiton."'
+      ? 'Tòa: "Bị cáo có ' + parts.join(', ') + '... Và tội chính: vận chuyển 300 cái túi Lui Vuiton."'
       : 'The court: "The defendant has ' + parts.join(', ') + '... and the chief charge: transporting 300 bags of Lui Vuiton."';
   }
 
@@ -120,8 +120,8 @@ export function create(ctx) {
       return {
         branch: 'saved', name,
         vi: [
-          { sp: '', vi: 'Buổi thăm nuôi. ' + name + ' tới — đặt lên bàn tấm hóa đơn và một hộp cơm, rồi ngồi im.' },
-          { sp: name, vi: '"Đây, hóa đơn quà sinh nhật, tính cả lãi. Hộp cơm thì ăn đi — tôi không mang về đâu."' },
+          { sp: '', vi: 'Buổi thăm nuôi. ' + name + ' tới, đặt lên bàn một tờ hóa đơn và một hộp cơm, rồi ngồi im.' },
+          { sp: name, vi: '"Hóa đơn này là tiền em mua hộp cơm. Ra tù thì trả em. Nhớ là phải ra đấy."' },
         ],
         en: [
           { sp: '', vi: 'Visiting hour. ' + name + ' arrives — sets down an invoice and a rice box, then sits quietly.' },
@@ -133,8 +133,8 @@ export function create(ctx) {
       return {
         branch: 'sulk', name,
         vi: [
-          { sp: '', vi: 'Buổi thăm nuôi. Chỉ Bà Tư mang trà đá — ngồi một lát, rồi đứng lên đi trước.' },
-          { sp: 'Bà Tư nước chè', vi: '"Uống khi còn lạnh. Trên Phây, ' + (name === 'Cô ấy' ? 'người cũ' : name) + ' đăng rồi: "may mà chia tay sớm \ud83d\ude4f"."' },
+          { sp: '', vi: 'Buổi thăm nuôi. Chỉ có Bà Tư tới, mang theo cốc trà đá.' },
+          { sp: 'Bà Tư nước chè', vi: '"Uống đi con, đá tan hết bây giờ. Trên Phây ' + (name === 'Cô ấy' ? 'người cũ' : name) + ' nó vừa đăng: "may mà chia tay sớm \ud83d\ude4f"."' },
         ],
         en: [
           { sp: '', vi: 'Visiting hour. Only Ba Tu brings iced tea — sits a while, then gets up and leaves first.' },
@@ -146,8 +146,8 @@ export function create(ctx) {
       return {
         branch: 'love', name,
         vi: [
-          { sp: '', vi: 'Buổi thăm nuôi. ' + name + ' mang trà sữa qua, áp ly vào khe kính.' },
-          { sp: name, vi: '"Uống đi — ít đường. Lần sau ra tù nhớ đổ xăng nhé."' },
+          { sp: '', vi: 'Buổi thăm nuôi. ' + name + ' mang trà sữa tới, giơ cốc lên cho Minh nhìn qua tấm kính.' },
+          { sp: name, vi: '"Người ta không cho gửi vào, nên em uống hộ anh nhé. Ra tù em mua cho cốc khác."' },
         ],
         en: [
           { sp: '', vi: 'Visiting hour. ' + name + ' comes with a bubble tea, pressing the cup to the glass gap.' },
@@ -158,8 +158,8 @@ export function create(ctx) {
     return {
       branch: 'none', name,
       vi: [
-        { sp: '', vi: 'Buổi thăm nuôi. Béo với Còi lén đưa qua khe song một ổ bánh mì.' },
-        { sp: 'Béo & Còi', vi: '"Bánh mì — hai đứa bọn anh góp tiền mua. Chia đôi, khỏi giành."' },
+        { sp: '', vi: 'Buổi thăm nuôi. Béo với Còi lén đưa qua song sắt nửa cái bánh mì.' },
+        { sp: 'Béo & Còi', vi: '"Hai đứa tao góp tiền mua cho mày đấy! Nửa kia thì... tại xếp hàng lâu quá."' },
       ],
       en: [
         { sp: '', vi: 'Visiting hour. Beo and Goi sneak a loaf of bread through the bars.' },
@@ -197,15 +197,15 @@ export function create(ctx) {
     stages.push({
       id: 'court', kind: 'talk',
       lines: [
-        { sp: '', vi: 'Phòng xử án vắng. Tòa mở hồ sơ anh Phong — số liệu lấy từ chính cách người chơi đã chơi.', en: 'An empty courtroom. The court opens Brother Phong\u2019s ledger \u2014 the numbers come from how you actually played.' },
+        { sp: '', vi: 'Phòng xử án. Tòa mở quyển sổ của anh Phong ra. Những gì bạn đã làm từ đầu tới giờ, anh ghi lại hết.', en: 'An empty courtroom. The court opens Brother Phong\u2019s ledger \u2014 the numbers come from how you actually played.' },
         { sp: 'Thư ký tòa', vi: courtSentence(L, 0), en: courtSentence(L, 1) },
-        { sp: 'Thư ký tòa', vi: 'Tòa tuyên: ' + yt + ' năm tù. Hồ sơ càng dày, án càng nặng — pháp luật không đùa.', en: 'The court: ' + yt + ' years in prison. The thicker the ledger, the heavier the sentence \u2014 the law does not joke.' },
+        { sp: 'Thư ký tòa', vi: 'Tòa tuyên: ' + yt + ' năm tù. Quyển sổ của anh Phong được mang đi đóng bìa cứng.', en: 'The court: ' + yt + ' years in prison. The thicker the ledger, the heavier the sentence \u2014 the law does not joke.' },
       ],
     });
     stages.push({
       id: 'cell', kind: 'talk',
       lines: [
-        { sp: '', vi: 'Phòng giam. Cùng căn phòng ngày anh tới — chỉ khác, giờ anh là người của nó.', en: 'The cell. The same room as the day you arrived \u2014 only now, you belong to it.' },
+        { sp: '', vi: 'Phòng giam. Vẫn căn phòng ấy, vẫn người bạn tù ấy. Minh kể xong chuyện của mình.', en: 'The cell. The same room as the day you arrived \u2014 only now, you belong to it.' },
         { sp: 'Bạn tù', vi: '"Thế cuối cùng mày được gì?"', en: '"So in the end, what did you get?"' },
         { sp: 'Minh', vi: '"Được... cái nịt."', en: '"Got... nothing."' },
       ],
@@ -236,7 +236,7 @@ export function create(ctx) {
     enEl.style.cssText = 'font-size:12px;line-height:1.45;color:#8a90a8;margin-top:8px';
     hintEl = document.createElement('div');
     hintEl.style.cssText = 'font-size:11px;color:#5a6078;margin-top:10px;text-align:right';
-    hintEl.textContent = 'Enter ▸ tiếp · Esc — bỏ qua hết';
+    hintEl.textContent = 'Enter ▸ tiếp · Esc: bỏ qua hết';
     box.appendChild(spEl); box.appendChild(txEl); box.appendChild(enEl); box.appendChild(hintEl);
     bigEl = document.createElement('div');
     bigEl.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;' +
@@ -285,7 +285,7 @@ export function create(ctx) {
       enEl.textContent = e;
       enEl.style.display = e ? 'block' : 'none';
       hintEl.textContent = (S.si < S.stages.length - 1 || S.li < st.lines.length - 1)
-        ? 'Enter ▸ tiếp · Esc — bỏ qua hết' : 'Enter ▸';
+        ? 'Enter ▸ tiếp · Esc: bỏ qua hết' : 'Enter ▸';
     } else if (st.kind === 'big') {
       bigEl.style.display = 'flex';
       bigEl.querySelector('#se-bigtx').textContent = st.text;
@@ -295,7 +295,7 @@ export function create(ctx) {
       S.credY = 0;
       let html = '<div style="text-align:center;color:#4f8cff;font-weight:800;font-size:20px;padding:100vh 0 18px">' +
         'PHÂY — tường của Minh</div>' +
-        '<div style="text-align:center;color:#8a90a8;font-size:12px;padding-bottom:40px">những gì anh đã đăng trên đường tới đây</div>';
+        '<div style="text-align:center;color:#8a90a8;font-size:12px;padding-bottom:40px">những gì Minh đã khoe trên đường tới đây</div>';
       for (const p of st.posts) {
         html += '<div style="margin:0 0 ' + CREDIT_GAP + 'px;border:1px solid #2a3045;border-radius:10px;' +
           'background:rgba(16,20,34,.9);padding:12px 16px">' +
@@ -306,8 +306,8 @@ export function create(ctx) {
       }
       html += '<div style="text-align:center;padding:60px 0 30px">' +
         '<div style="color:#ffd166;font-weight:800;font-size:26px">— HẾT —</div>' +
-        '<div style="color:#e8e4d8;font-size:15px;margin-top:10px">Cảm ơn đã chơi. Giờ anh tự do.</div>' +
-        '<div style="color:#5a6078;font-size:11px;margin-top:22px">Esc — bỏ qua bất cứ lúc nào</div></div>';
+        '<div style="color:#e8e4d8;font-size:15px;margin-top:10px">Cảm ơn đã chơi. Giờ bạn được tự do, còn Minh thì chưa.</div>' +
+        '<div style="color:#5a6078;font-size:11px;margin-top:22px">Bấm Esc để bỏ qua</div></div>';
       creelEl.innerHTML = html;
       S.credDone = false;
     }
@@ -345,7 +345,7 @@ export function create(ctx) {
         if (typeof ach.register === 'function') {
           ach.register({
             id: 'ending', icon: '\ud83c\udf4e', vi: 'Luật quả táo không chừa một ai', en: 'The apple law spares no one',
-            hvi: 'Chạy hết cả truyện — từ phòng giam tới phòng giam', hen: 'Finish the whole story — from cell to cell',
+            hvi: 'Đi hết cả câu chuyện, từ phòng giam tới phòng giam', hen: 'Finish the whole story — from cell to cell',
             c: 'ending', goal: 1,
           });
         }
@@ -353,7 +353,7 @@ export function create(ctx) {
         else s.ach = 'registered';
       } else s.ach = 'no-addon';
     } catch { s.ach = 'error'; }
-    if (skipped) toast('Bỏ qua phần kết — chơi tự do tiếp.', 'Ending skipped — free play continues.', '#9ad0ff');
+    if (skipped) toast('Bỏ qua phần kết, chơi tự do tiếp thôi.', 'Ending skipped — free play continues.', '#9ad0ff');
     s.done = true;
     s.skipped = !!skipped;
     const cred = (s.stages.find((x) => x.id === 'credits') || {}).posts || null;
@@ -452,7 +452,7 @@ export function create(ctx) {
       if (ach && typeof ach.register === 'function') {
         ach.register({
           id: 'ending', icon: '\ud83c\udf4e', vi: 'Luật quả táo không chừa một ai', en: 'The apple law spares no one',
-          hvi: 'Chạy hết cả truyện — từ phòng giam tới phòng giam', hen: 'Finish the whole story — from cell to cell',
+          hvi: 'Đi hết cả câu chuyện, từ phòng giam tới phòng giam', hen: 'Finish the whole story — from cell to cell',
           c: 'ending', goal: 1,
         });
       }

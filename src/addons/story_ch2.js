@@ -52,11 +52,11 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Cô Hạnh', vi: 'Minh ơi! 2 tô phở bò đây, nóng hổi. Chở lên bàn mạt chược tầng 4 giúp cô!' },
-        { sp: 'Cô Hạnh', vi: 'Đi êm thôi con. Phanh gấp, vọt ga mạnh hay gặp ổ gà là nước dùng tràn đó!' },
-        { sp: 'Minh', vi: 'Dạ, cháu đi êm, nước dùng không tràn đâu ạ!' },
+        { sp: 'Cô Hạnh', vi: 'Đi êm thôi con. Phanh gấp, vít ga hay xóc ổ gà là đổ hết nước dùng đấy!' },
+        { sp: 'Minh', vi: 'Cô yên tâm, cháu chở phở như chở trứng!' },
       ],
       objective: {
-        vi: 'Chở 2 tô phở tới bàn mạt chược. Lái êm tay: nước dùng vơi theo ga/phanh gấp — hết nước dùng là hỏng.',
+        vi: 'Chở 2 tô phở tới bàn mạt chược. Lái êm tay: vít ga hay phanh gấp là nước dùng sánh ra ngoài. Cạn nước dùng là thua.',
         en: 'Deliver 2 bowls of pho to the mahjong table. Drive smooth: hard throttle or hard braking spills the broth — run dry and you fail.',
       },
       // broth0: nước dùng ban đầu (%). acc/brakeThresh: ngưỡng gia tốc/giảm tốc
@@ -68,17 +68,17 @@ export const CHAPTER = {
         arriveR: 8, pay: 100000, dx: 150, dz: -110,
       },
       success: [
-        { sp: 'Cô Hạnh', vi: 'Ừ, phở còn nóng... mà sao trên quần con có mùi phở thế này?' },
+        { sp: 'Cô Hạnh', vi: 'Ừ, phở còn nóng... mà sao quần con thơm hơn tô phở của cô thế?' },
       ],
       fail: [
-        { sp: '', vi: 'Nước dùng tràn hết tô. Bàn mạt chược dính sạch, cô Hạnh thở dài.' },
+        { sp: '', vi: 'Nước dùng đổ sạch dọc đường. Hai tô phở nước thành hai tô phở khô, cô Hạnh thở dài.' },
       ],
-      joke: 'Tới nơi còn nửa tô. "Ơ phở hôm nay nhạt thế?" — nửa kia đang trên quần Minh.',
+      joke: 'Tới nơi còn nửa tô. Khách hỏi: "Ơ, nước đâu hết rồi?" Nước đang ở trên quần Minh.',
       captions: [
-        CAP('Quần hôm nay thơm mùi phở. Ai thuê quần nấu nước dùng không.',
+        CAP('Quần hôm nay thơm mùi phở. Ai cần nước dùng cứ vắt 🍜',
           '@quanpho_dauphoi', 'tính tiền nửa nồi nhé'),
         CAP('Ship phở cẩn thận như ship vàng. Vàng thì không bị đổ.',
-          '@hoimatchuoc_t4', 'nước dùng còn ít hơn nước mắt tôi lúc ù hụt 😭'),
+          '@hoimatchuoc_t4', 'nước dùng còn ít hơn nước mắt cô lúc ù hụt 😭'),
         CAP('Đã giao: 2 tô phở. Đã mất: nửa tô, 1 cái quần, chút liêm sỉ.',
           '@lan_shop', 'em có quần thanh lý nè 😂'),
       ],
@@ -97,12 +97,12 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Béo', vi: 'Ê Minh! Giữ giúp tao 4 cái ghế nhựa ở trà đá bà Tư, tối nay tao với Còi xem bóng!' },
-        { sp: 'Béo', vi: 'Nhớ giữ đủ 4 cái nhé — kiểu gì cũng có người lại xin chỗ, từ chối khéo vào!' },
-        { sp: 'Béo', vi: 'Đề phòng cụ già xin ngồi lượt đầu — cho ngồi một lần là hội bạn già của cụ kéo theo, mất ghế liền.' },
-        { sp: 'Minh', vi: 'Để tao giữ, có ai xin ghế tao từ chối khéo!' },
+        { sp: 'Béo', vi: 'Nhớ giữ đủ 4 cái nhé — kiểu gì cũng có người tới xin ngồi, mày từ chối cho khéo!' },
+        { sp: 'Béo', vi: 'Nhất là các cụ. Cho một cụ ngồi là tí nữa cả hội dưỡng sinh kéo tới, mất sạch ghế.' },
+        { sp: 'Minh', vi: 'Yên tâm, có mỗi việc giữ cái ghế!' },
       ],
       objective: {
-        vi: 'Giữ 4 ghế nhựa cho Béo & Còi: ai xin ngồi cũng chọn câu trả lời đủ khéo (1–3). Mất hết ghế là hỏng — giữ được 1 ghế là thắng.',
+        vi: 'Giữ 4 ghế nhựa cho Béo & Còi: ai xin ngồi thì chọn câu từ chối cho khéo (phím 1–3). Cuối buổi còn ít nhất 1 ghế là thắng.',
         en: 'Hold 4 plastic chairs for Beo & Coi — whoever asks to sit gets a diplomatic reply (1–3). Lose every chair and the night is ruined; keep one to win.',
       },
       params: { chairs0: 4 },
@@ -112,57 +112,57 @@ export const CHAPTER = {
       askers: [
         {
           who: 'Một cụ già',
-          line: { vi: 'Cháu ơi, cho ông ngồi nhờ tí thôi cháu, đứng hơi mệt.', en: 'Kid, let me sit for a bit, my legs are tired.' },
+          line: { vi: 'Cháu ơi, cho ông ngồi nhờ tí thôi, ông mỏi chân quá.', en: 'Kid, let me sit for a bit, my legs are tired.' },
           opts: [
-            { vi: 'Dạ cháu xin lỗi cụ, ghế này cháu giữ giúp bạn cháu thật. Cụ mệt thì ngồi nghỉ ở gốc cây kia, cháu rót nước ra cho cụ nhé!', en: 'Sorry grandpa — these chairs are held for a friend. Rest under that tree, I will bring you some tea!', ok: true },
+            { vi: 'Dạ ghế này bạn cháu dặn giữ rồi ạ. Bên gốc cây kia có ghế đá mát lắm, cụ ra đó ngồi, cháu bưng trà ra cho cụ nhé!', en: 'Sorry grandpa — these chairs are held for a friend. Rest under that tree, I will bring you some tea!', ok: true },
             { vi: 'Vâng, cụ cứ ngồi.', en: 'Sure, have a seat.', cost: 1, seatsCu: true },
-            { vi: 'Không được cụ, cháu đang giữ đấy.', en: 'No, they are taken.', cost: 1 },
+            { vi: 'Không được đâu cụ, ghế này có người rồi.', en: 'No, they are taken.', cost: 1 },
           ],
         },
         {
           who: 'Anh shipper',
-          line: { vi: 'Cho tôi ngồi cái, chờ đơn 5 phút thôi.', en: 'Let me sit here, I only wait 5 minutes for an order.' },
+          line: { vi: 'Cho tôi ngồi nhờ, chờ đơn 5 phút thôi.', en: 'Let me sit here, I only wait 5 minutes for an order.' },
           opts: [
-            { vi: 'Anh chờ giúp em ở gốc cây bên kia nhé, đơn mới em gọi ngay ạ!', en: 'Wait at the tree over there, sir — I will call you the moment an order drops!', ok: true },
+            { vi: 'Anh ra gốc cây kia ngồi cho mát nhé, có đơn em gọi anh ngay!', en: 'Wait at the tree over there, sir — I will call you the moment an order drops!', ok: true },
             { vi: 'Anh ngồi đi, chắc đơn còn lâu mới tới.', en: 'Sit down — your order will take a while.', cost: 1 },
-            { vi: 'Em cũng đang chờ đơn đây, chỗ này chật lắm anh ạ.', en: 'I am waiting for an order too — this spot is tight.', cost: 1 },
+            { vi: 'Em còn đang phải đứng đây anh ạ.', en: 'I am waiting for an order too — this spot is tight.', cost: 1 },
           ],
         },
         {
           who: 'Chị bán chè',
-          line: { vi: 'Ghế nhựa gì mà chắc, cho chị ngồi né nắng một lát.', en: 'Plastic chairs? Let me hide from the sun for a bit.' },
+          line: { vi: 'Ghế nhựa mà trông chắc phết nhỉ. Cho chị ngồi tránh nắng một lát nào.', en: 'Plastic chairs? Let me hide from the sun for a bit.' },
           opts: [
-            { vi: 'Dạ em xin lỗi chị, mấy cái ghế này giữ cả rồi. Chị muốn né nắng thì qua ghế đá bên này, em mời chị ly chè nhé!', en: 'Sorry — these chairs are all held. Take the stone bench in the shade, I will treat you to a sweet soup!', ok: true },
-            { vi: 'Dạ trời thì nóng, chị cứ ngồi tạm ghế nào trống trống nhé.', en: 'It is hot — just sit at any empty chair.', cost: 1 },
-            { vi: 'Dạ em giữ cả rồi, chị chịu khó kiếm chỗ khác ngồi nhé.', en: 'They are all held — manage and find another spot.', cost: 1 },
+            { vi: 'Dạ ghế này có người giữ rồi chị ạ. Bên kia râm hơn, chị ra đó ngồi, em mua mở hàng cho chị cốc chè nhé!', en: 'Sorry — these chairs are all held. Take the stone bench in the shade, I will treat you to a sweet soup!', ok: true },
+            { vi: 'Vâng, trời nóng thế này, chị cứ ngồi tạm đi ạ.', en: 'It is hot — just sit at any empty chair.', cost: 1 },
+            { vi: 'Có người giữ rồi, chị tìm chỗ khác đi.', en: 'They are all held — manage and find another spot.', cost: 1 },
           ],
         },
         {
           who: 'Ông hóng gió',
           line: { vi: 'Ghế đẹp thế này, ông ngồi một lát thôi cháu.', en: 'Nice chairs — let an old man sit a while.' },
           opts: [
-            { vi: 'Dạ cháu xin lỗi ông, ghế này giữ cả rồi. Ông hóng gió ở ghế đá kia đi, cháu rót thêm nước ra cho nhé!', en: 'Sorry uncle — all chairs are held. Enjoy the breeze on the stone bench, I will bring you more tea!', ok: true },
-            { vi: 'Dạ ông cứ ngồi, cháu đứng một lúc cũng chẳng sao.', en: 'Sure, sit — I can stand for a while.', cost: 1 },
-            { vi: 'Dạ ông tự tìm chỗ khác ngồi đi, cháu giữ cho bạn cháu rồi.', en: 'They are held for my friend — try elsewhere, uncle.', cost: 1 },
+            { vi: 'Dạ ghế này có người giữ rồi ông ạ. Ghế đá ven hồ gió mát hơn nhiều, ông ra đó, cháu mang thêm trà ra cho ông nhé!', en: 'Sorry uncle — all chairs are held. Enjoy the breeze on the stone bench, I will bring you more tea!', ok: true },
+            { vi: 'Vâng ông cứ ngồi, cháu đứng cũng được ạ.', en: 'Sure, sit — I can stand for a while.', cost: 1 },
+            { vi: 'Ông tìm chỗ khác đi, ghế này của bạn cháu.', en: 'They are held for my friend — try elsewhere, uncle.', cost: 1 },
           ],
         },
         {
           who: 'Bọn nhóc',
-          line: { vi: 'Chú ơi cho bọn con ngồi, bọn con ăn xong rồi ạ.', en: 'Uncle, can we sit? We finished eating!' },
+          line: { vi: 'Chú ơi cho bọn cháu ngồi ăn kem với ạ!', en: 'Uncle, can we sit? We finished eating!' },
           opts: [
-            { vi: 'Bọn con qua ghế nhựa bên đường kia ngồi đi, chỗ đó trống cả — chú bao kem nhé!', en: 'Those chairs by the road are free — ice cream is on me!', ok: true },
-            { vi: 'Ừ bọn con ngồi đi, chắc bạn tao còn lâu mới tới.', en: 'Sure, sit down — my friend will be a while.', cost: 1 },
-            { vi: 'Hết chỗ rồi, lớn cả rồi tự đứng được.', en: 'All taken — you are big enough to stand.', cost: 1 },
+            { vi: 'Mấy đứa sang bên kia ngồi, bên đó còn nhiều ghế lắm. Chú mua thêm cho mỗi đứa một que nữa nhé!', en: 'Those chairs by the road are free — ice cream is on me!', ok: true },
+            { vi: 'Ừ ngồi đi, chắc bạn chú còn lâu mới tới.', en: 'Sure, sit down — my friend will be a while.', cost: 1 },
+            { vi: 'Hết chỗ rồi. Trẻ con thì đứng mà ăn.', en: 'All taken — you are big enough to stand.', cost: 1 },
           ],
         },
       ],
       success: [
-        { sp: 'Bà Tư', vi: 'Béo với Còi bảo tối nay xem chỗ khác rồi. Còn ghế... giữ nguyên đó con, giỏi!' },
+        { sp: 'Bà Tư', vi: 'Béo với Còi vừa gọi, bảo tối nay xem ở quán khác rồi. Còn mấy cái ghế... con giữ khéo thật đấy, giỏi!' },
       ],
       fail: [
-        { sp: '', vi: 'Mất hết ghế. Cụ già gọi cả hội bạn già tới ngồi chật cứng — còn Minh thì đứng.' },
+        { sp: '', vi: 'Mất sạch ghế. Cả hội dưỡng sinh ngồi chật quán, mỗi Minh đứng.' },
       ],
-      joke: 'Cụ bảo "ngồi tí thôi cháu", ba tiếng sau cụ gọi cả hội bạn già. Béo & Còi không bao giờ đến.',
+      joke: 'Cụ bảo "ngồi tí thôi cháu", ba tiếng sau cả hội dưỡng sinh có mặt. Còn Béo với Còi thì không bao giờ đến.',
       captions: [
         CAP('Một điều nhịn, chín điều... mất ghế.',
           '@beo_tahien', 'ơ hôm nay à, tao tưởng mai 😅'),
@@ -185,12 +185,12 @@ export const CHAPTER = {
         spot: 'hangbo',
       },
       intro: [
-        { sp: 'Bà Tư', vi: 'Minh ơi! Đoàn đi qua Hàng Bồ kìa, còn 60 giây nữa là tới!' },
-        { sp: 'Bà Tư', vi: 'Giúp bà dọn gọn bàn ghế ba hàng này vào trong với con!' },
+        { sp: 'Bà Tư', vi: 'Minh ơi! Đoàn trật tự đô thị đang tới Hàng Bồ kìa, còn 60 giây nữa thôi!' },
+        { sp: 'Bà Tư', vi: 'Dọn hộ bà ba hàng bàn ghế vào trong, nhanh con ơi!' },
         { sp: 'Minh', vi: 'Dạ con phi xe ra ngay!' },
       ],
       objective: {
-        vi: 'Trong 60 giây, dừng yên ở mỗi hàng bàn ghế ven Hàng Bồ và giữ xe để dọn gọn vào trong (3 hàng). Hết giờ là hỏng.',
+        vi: 'Có 60 giây để dọn 3 hàng bàn ghế ở Hàng Bồ. Tới từng hàng rồi dừng yên một lát là dọn xong. Hết giờ là thua.',
         en: 'In 60 seconds, stop still at each of the 3 rows of tables & chairs on Hang Bo and hold to push them in. Time up = fail.',
       },
       // time: giây. rowR: bán kính hàng (m). holdNeed: giây dừng yên để dọn
@@ -199,12 +199,12 @@ export const CHAPTER = {
       // 3 hàng đặt dọc trục Hàng Bồ (cột x=506) để khớp tên phố trong lời thoại
       params: { time: 60, rowR: 8, holdNeed: 2.0, speedCap: 2.5, offs: [[0, -62], [0, 62], [0, -124]] },
       success: [
-        { sp: 'Bà Tư', vi: 'Xong! Ba hàng ghế nằm im re. Đoàn vừa đi qua, chẳng ai phải dừng lại.' },
+        { sp: 'Bà Tư', vi: 'Xong! Vỉa hè sạch bong. Đoàn đi qua còn khen phố mình gương mẫu.' },
       ],
       fail: [
-        { sp: '', vi: 'Hết giờ! Đoàn vẫn chưa qua được — mai dọn tiếp vậy.' },
+        { sp: '', vi: 'Hết giờ! Đoàn tới nơi mà ghế vẫn còn ngoài đường. Bà Tư nộp phạt rồi.' },
       ],
-      joke: 'Dọn vào, đoàn đi qua. Dọn ra, đoàn quay lại. 4 lần. Cả phố tập thể dục.',
+      joke: 'Dọn vào thì đoàn đi qua. Bày ra thì đoàn quay lại. 4 lần như thế, cả phố coi như tập thể dục.',
       captions: [
         CAP('Gym miễn phí ở Hàng Bồ, 4 hiệp, mỗi hiệp 30 cái ghế 🏋️',
           '@baTu_nuocche', 'mai tập tiếp nhé cháu'),
@@ -314,12 +314,12 @@ export const CHAPTER = {
         spot: 'holuom',
       },
       intro: [
-        { sp: 'Lớp trưởng', vi: 'Minh đúng là Minh! 10 năm rồi! Lớp mình họp lớp — mày làm xe ôm cả lớp nhé!' },
-        { sp: 'Lớp trưởng', vi: '10 đứa ở 4 quán quanh hồ, một giờ nữa họp ở đây. Chở hết nhé — không ai trả tiền đâu, nhưng tình bạn thì có!' },
-        { sp: 'Minh', vi: 'Để tao chở ngay, tình bạn không tính tiền!' },
+        { sp: 'Lớp trưởng', vi: 'Minh đấy à! 10 năm rồi còn gì! Hôm nay họp lớp, nghe nói mày chạy xe ôm nên tao mừng quá!' },
+        { sp: 'Lớp trưởng', vi: '10 đứa đang ngồi ở 4 quán quanh hồ, mày đón hết về đây nhé. Tiền thì không ai trả đâu, nhưng tình bạn thì có!' },
+        { sp: 'Minh', vi: 'Ừ... để tao đi đón. Tình bạn có đổ được xăng không nhỉ?' },
       ],
       objective: {
-        vi: 'Đón 10 bạn cũ ở 4 quán quanh hồ Gươm rồi tới điểm họp trước khi hết giờ. Phải ở trên xe, dừng yên ở mỗi quán để đón — đi bộ là không đón được.',
+        vi: 'Đón 10 bạn cũ ở 4 quán quanh hồ Gươm rồi tới điểm họp trước khi hết giờ. Ngồi trên xe, dừng yên trước quán là bạn lên. Đi bộ thì không đón được.',
         en: 'Pick up 10 classmates at 4 cafes around Hoan Kiem lake, then reach the meeting point before time runs out. Stay on the scooter and stop still at each cafe — on foot nobody boards.',
       },
       // time: giây chơi cho "1 giờ" giờ truyện (420s = 7 phút). total: bạn.
@@ -334,12 +334,12 @@ export const CHAPTER = {
         ],
       },
       success: [
-        { sp: 'Lớp trưởng', vi: 'Đủ 10 đứa! ...À mà sao mày ôm 6 túi đồ ăn thế? "Ủa mày mở quán à?"' },
+        { sp: 'Lớp trưởng', vi: 'Đủ 10 đứa rồi! ...Ơ sao mày ôm 6 túi đồ ăn thế? Mày mở quán à?' },
       ],
       fail: [
-        { sp: '', vi: 'Hết giờ! Lớp họp trước, thiếu 1 đứa — và Minh vẫn còn ôm đống đồ ăn.' },
+        { sp: '', vi: 'Hết giờ! Cả lớp ăn trước rồi, để phần Minh mỗi cái hóa đơn.' },
       ],
-      joke: 'Tới quán cuối ôm 6 túi đồ ăn. Lớp trưởng: "Ủa mày mở quán à?" Không ai trả tiền.',
+      joke: 'Quán nào cũng gửi đồ ăn mang về, Minh ôm 6 túi. Lớp trưởng: "Mày mở quán à?" Không ai trả tiền.',
       captions: [
         CAP('Họp lớp vui lắm. Chỉ có ví tôi là không vui.',
           '@loptruong_12A', 'lần sau mày lại chở nhé 🥰'),
@@ -502,17 +502,17 @@ function ghReply(st, def, c, K) {
   if (!st.asking) return;
   st.asking = false;
   if (c && c.ok) {
-    K.toast('Trả lời đủ khéo — ghế vẫn nguyên.', 'Smooth talk — the chairs stay put.', '#8aff6a');
+    K.toast('Từ chối khéo lắm, ghế vẫn còn nguyên.', 'Smooth talk — the chairs stay put.', '#8aff6a');
   } else {
     // để cụ ngồi lượt đầu → "cụ gọi cả hội bạn già": sai tiếp là mất 2 ghế
     const loss = st.cuSeated ? Math.max((c && c.cost) || 1, 2) : (c && c.cost) || 1;
     st.chairs = Math.max(0, st.chairs - loss);
     for (let i = 0; i < loss && st.chairObjs.length; i++) K.dropProp(st.chairObjs.pop());
-    K.toast('Trả lời tệ — mất ' + loss + ' ghế! Còn ' + st.chairs + ' ghế.',
+    K.toast('Trả lời chưa khéo, mất ' + loss + ' ghế! Còn ' + st.chairs + ' ghế.',
       'Bad reply — lost ' + loss + ' chair(s)! ' + st.chairs + ' left.', '#ff4d6d');
     if (c && c.seatsCu && st.turn === 0) {
       st.cuSeated = true;
-      K.toast('Cụ vừa ngồi xuống đã bấm gọi cả hội bạn già — mấy ghế còn lại nguy!',
+      K.toast('Cụ vừa ngồi xuống đã rút điện thoại gọi cả hội dưỡng sinh. Mấy ghế còn lại nguy rồi!',
         'The grandpa settled in and called all his old friends — the remaining chairs are in danger!', '#ffd166');
     }
     if (st.chairs <= 0) {
@@ -522,7 +522,7 @@ function ghReply(st, def, c, K) {
   }
   st.turn++;
   if (st.turn >= def.askers.length) {
-    K.toast('Giữ xong ' + st.chairs + '/' + def.params.chairs0 + ' ghế — vẹn cả đôi đường.',
+    K.toast('Giữ xong ' + st.chairs + '/' + def.params.chairs0 + ' ghế, mà chẳng mất lòng ai.',
       'Held ' + st.chairs + '/' + def.params.chairs0 + ' chairs — everyone stayed happy.', '#8aff6a');
     K.succeed();
   }
@@ -607,7 +607,7 @@ export const TYPES = {
         if (over > 0) st.broth -= over * (st.accSm > 0 ? P.kAccel : P.kBrake) * h;
         if (st.broth <= 0) {
           st.broth = 0;
-          K.toast('Xóc quá tay — hai tô phở cạn sạch nước dùng.',
+          K.toast('Xóc quá, hai tô phở cạn sạch nước dùng.',
             'Too rough — the broth is all gone.', '#ff4d6d');
           K.fail();
           return;
@@ -821,7 +821,7 @@ export const TYPES = {
       st.timeLeft -= h;
       if (st.timeLeft <= 0) {
         st.timeLeft = 0;
-        K.toast('Hết giờ! Lớp họp trước, thiếu 1 đứa — và Minh vẫn còn ôm đống đồ ăn.',
+        K.toast('Hết giờ! Cả lớp ăn trước rồi, để phần Minh mỗi cái hóa đơn.',
           "Time's up! The reunion started without one person — and you're still holding the food.",
           '#ff4d6d');
         K.fail();

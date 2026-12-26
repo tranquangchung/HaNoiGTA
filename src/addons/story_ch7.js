@@ -330,34 +330,34 @@ function betLossText(st, def) {
   const P = def.params;
   if (st.bet === 1) { // xe — giữ hộ, chuộc
     return {
-      success: [{ sp: '', vi: 'Thua ván cược. Cái xe bị Tùng "giữ hộ" tới sáng, sáng ra đòi ' + Math.round(P.bikeFee / 1000) + 'k tiền chuộc.' }],
-      joke: 'Minh thua cái xe. Tùng đi xe mất, gửi lại tin nhắn: "' + Math.round(P.bikeFee / 1000) + 'k chuộc, trả ngay đấy."',
+      success: [{ sp: '', vi: 'Thua rồi. Tùng "giữ hộ" cái xe tới sáng, sáng ra đòi ' + Math.round(P.bikeFee / 1000) + 'k tiền chuộc.' }],
+      joke: 'Minh thua cái xe. Tùng lấy xe đi, để lại tin nhắn: "Muốn lấy xe thì chuộc ' + Math.round(P.bikeFee / 1000) + 'k nhé. Tao đổ xăng rồi đấy."',
       captions: [
         CAP('Thua cược, mất xe. Tùng giữ hộ một đêm, chuộc ' + Math.round(P.bikeFee / 1000) + 'k.', '@tung_bocdau', 'xe đẹp, giữ hộ đúng giá'),
         CAP('Hôm nay đi taxi. Lý do: cái xe đang bị giữ làm tin.', '@anhPhong_CSKV', '📒'),
-        CAP('Cược gì được nấy. Tôi cược cái xe, mất cái xe.', '@lan_shop', 'sao không cược cái mũ'),
+        CAP('Cược cái gì mất cái đó. May mà tôi không cược quả thận.', '@lan_shop', 'quả thận thì ai lấy'),
       ],
     };
   }
   if (st.bet === 2) { // tiền
     return {
-      success: [{ sp: '', vi: 'Thua ván cược. ' + Math.round(P.betMoney / 1000) + 'k tiền độ xe bay mất — Tùng đếm ngay bên Hồ Tây.' }],
-      joke: 'Minh thua ' + Math.round(P.betMoney / 1000) + 'k. "Đua lại mai không?" — "Có, nhưng thôi không cược tiền nữa."',
+      success: [{ sp: '', vi: 'Thua rồi. ' + Math.round(P.betMoney / 1000) + 'k tiền độ xe đi mất, Tùng ngồi đếm ngay bên hồ.' }],
+      joke: 'Minh thua ' + Math.round(P.betMoney / 1000) + 'k. "Đua lại mai không?" — "Có, nhưng cược bằng niềm vui thôi nhé."',
       captions: [
-        CAP('Thua ' + Math.round(P.betMoney / 1000) + 'k ngay Hồ Tây. Sòng bạc ngoài trời không hoàn tiền.', '@tung_bocdau', 'cảm ơn tài trợ'),
-        CAP('Tiền độ xe bay mất. Xe vẫn LED 7 màu — đỡ được một phần.', '@dien_luc_HN', 'coi like'),
+        CAP('Thua ' + Math.round(P.betMoney / 1000) + 'k ở Hồ Tây. Gió mát, trăng thanh, ví sạch.', '@tung_bocdau', 'cảm ơn tài trợ'),
+        CAP('Hết tiền độ xe rồi. Từ mai xe tôi chạy bằng niềm tin.', '@dien_luc_HN', 'coi like'),
         CAP('Hôm nay đi bộ. Lý do: thể thao, và vì mất ' + Math.round(P.betMoney / 1000) + 'k.', '@anhPhong_CSKV', '📒'),
       ],
     };
   }
   // mũ — verbatim theo KICH_BAN_50 (mũ của Lan)
   return {
-    success: [{ sp: '', vi: 'Thua ván cược. Cái mũ đi luôn — sòng bạc Hồ Tây không nói điêu.' }],
+    success: [{ sp: '', vi: 'Thua rồi. Tùng đội luôn cái mũ lên đầu, còn khen vừa.' }],
     joke: 'Minh thua cái mũ. Cái mũ là của Lan.',
     captions: [
       CAP('Mất mũ bảo hiểm. Không sao, mai mua mũ mới. (mũ của Lan)', '@lan_shop', 'MŨ CỦA EM ĐÂU 😡'),
-      CAP('Thắng không kiêu, thua thì... mượn mũ.', '@tung_bocdau', 'mũ đẹp, cảm ơn'),
-      CAP('Hôm nay đi không mũ. Lý do: thể thao.', '@anhPhong_CSKV', '👀'),
+      CAP('Có ai thừa cái mũ bảo hiểm màu hồng không? Gấp lắm rồi.', '@tung_bocdau', 'mũ này đội thơm phết'),
+      CAP('Hôm nay đi bộ, vì đi xe phải có mũ.', '@anhPhong_CSKV', '👀'),
     ],
   };
 }
@@ -411,9 +411,9 @@ function initBet(st, def, spot, K) {
   st.lost = false;
   st.phase = 'bet';
   K.talk([
-    { sp: 'Tùng', vi: 'Minh! Đua mà không cược thì chán. Hôm nay tao chuẩn bị sẵn mức cược rồi.' },
-    { sp: 'Tùng', vi: 'Mày chọn đi. Cái nào cũng được. Thắng thì mày lấy của tao. Thua thì... mất đúng cái mày đã cược.' },
-    { sp: 'Minh', vi: 'Cược thì cược. Nhưng để coi xe tối nay của em ra sao.' },
+    { sp: 'Tùng', vi: 'Minh! Đua chay thì chán lắm. Hôm nay cược cái gì đi!' },
+    { sp: 'Tùng', vi: 'Mày chọn đi. Thắng thì thôi, thua thì mất đúng cái mày cược. Công bằng quá còn gì!' },
+    { sp: 'Minh', vi: 'Thế tao thắng thì tao được cái gì?... Ơ, chạy đâu đấy!' },
   ], {
     choices: [
       { vi: 'Cược cái mũ bảo hiểm' },
@@ -500,9 +500,9 @@ function initWheelie(st, def, spot, K) {
   st.hasW = !!w;
   // DOT2 bài 3: stats.crashes là số cộng dồn cả đời => ghi mốc gốc lúc init.
   st.lastCr = w ? w.stats.crashes : 0;
-  if (!w) K.toast('Tập bốc đầu ở sân Ba Đình: giữ W ga, A/D cân bằng — rơi bánh trước là làm lại đoạn đó',
+  if (!w) K.toast('Tập bốc đầu: giữ W để lên ga, A/D giữ thăng bằng. Bánh trước chạm đất là làm lại đoạn đó',
     'Wheelie practice at Ba Dinh square: hold W, balance with A/D — dropping the front resets the section', '#ffd166');
-  else K.toast('Bấm phím / để bốc đầu — W ga lên, S hạ, A/D cân bằng. Quá 60 độ là úp!',
+  else K.toast('Bấm phím / để bốc đầu — W nâng đầu xe, S hạ xuống, A/D giữ thăng bằng. Dựng quá 60 độ là lật!',
     'Press / to wheelie — W lifts, S lowers, A/D balances. Past 60 degrees you flip!', '#ffd166');
 }
 function wheelieSectionDone(st, def, K) {
@@ -511,7 +511,7 @@ function wheelieSectionDone(st, def, K) {
   st.seg++;
   st.d = 0;
   if (st.seg >= P.need.length) {
-    K.hoso('Học bốc đầu — cả 3 đoạn dài dần, không úp xe',
+    K.hoso('Học bốc đầu: qua 3 đoạn, đoạn sau dài hơn đoạn trước',
       'Learned to wheelie — three ever-longer sections, no flips', 'wheelie');
     K.succeed([]);
     return true;
@@ -528,7 +528,7 @@ function tickWheelie(h, st, def, K) {
     st.lastCr = w.stats.crashes;
     if (st.d > 0) {
       st.d = 0;
-      K.toast('Úp xe rồi — làm lại từ đầu đoạn ' + (st.seg + 1) + '!',
+      K.toast('Lật xe rồi! Làm lại từ đầu đoạn ' + (st.seg + 1) + '!',
         'Flipped it! Redo section ' + (st.seg + 1) + ' from scratch', '#ff4d6d');
     }
   }
@@ -545,7 +545,7 @@ function tickWheelie(h, st, def, K) {
       st.nagCd -= h;
       if (st.nagCd <= 0) {
         st.nagCd = P.nagCd;
-        K.toast('Nhấn phím / để bốc đầu — W ga lên, S hạ, A/D cân bằng',
+        K.toast('Nhấn phím / để bốc đầu — W nâng đầu xe, S hạ xuống, A/D giữ thăng bằng',
           'Press / to wheelie — W lifts, S lowers, A/D balances', '#7fd8ff');
       }
     }
@@ -563,7 +563,7 @@ function tickWheelie(h, st, def, K) {
       st.t0 = st.t;
       if (st.d > 0) {
         st.d = 0;
-        K.toast('Rơi bánh trước — làm lại từ đầu đoạn ' + (st.seg + 1) + '!',
+        K.toast('Bánh trước chạm đất rồi, làm lại từ đầu đoạn ' + (st.seg + 1) + '!',
           'Dropped the front! Redo section ' + (st.seg + 1) + ' from scratch', '#ff4d6d');
       }
     } else if (Math.abs(K.speed()) > 3) {
@@ -702,9 +702,9 @@ function initTune(st, def, spot, K) {
   st.led = null; st.ledV = null; st.ledDone = false;
   makeGarageProps(K, spot);
   K.talk([
-    { sp: 'Thợ Cường', vi: 'Minh đấy hả? Tùng gọi điện bảo mày độ xe trước giải. Ngồi xuống, anh tính bài này.' },
-    { sp: 'Thợ Cường', vi: 'Tiệm anh ứng trước 500k, khỏi cần bàn tiền. Mày muốn chia thế nào: tốc độ, bám đường, hay đèn LED?' },
-    { sp: 'Minh', vi: 'Cho em chia sao cho xe chạy ngon mà tối còn nổi bật nữa anh. Giải đêm đông tay đua lắm.' },
+    { sp: 'Thợ Cường', vi: 'Minh đấy hả? Tùng bảo mày sắp đua nên cần độ xe. Đưa xe đây anh xem... ôi, xe này còn chạy được là giỏi rồi.' },
+    { sp: 'Thợ Cường', vi: 'Anh cho nợ 500k tiền đồ. Mày muốn chạy nhanh, chạy chắc hay chạy cho người ta nhìn?' },
+    { sp: 'Minh', vi: 'Có gói nào vừa nhanh, vừa chắc, vừa đẹp mà rẻ không anh? ...Vâng, thế để em chọn một cái.' },
   ], {
     choices: TUNE_BUILDS.map((b) => ({ vi: b.choice })),
     onPick: (c, i) => {
@@ -839,19 +839,19 @@ function initEscape(st, def, spot, K) {
     st.pats.push({ g: car, bx: base.x, bz: base.z, s: 0, dir: (i % 2) ? -1 : 1, x: base.x, z: base.z, h: 0 });
   }
   K.setBeacon([{ x: st.goal.x, z: st.goal.z, color: K.KIT.uiGreen, h: 18 }]);
-  K.toast('Đường về Phố Cổ tối nay có xe tuần của anh Phong. Tắt đèn, luồn ngõ — về im lặng nhé.',
+  K.toast('Tối nay anh Phong đi tuần trên đường về Phố Cổ. Đi khẽ thôi, gặp thì tắt đèn hoặc luồn vào ngõ nhé.',
     'Anh Phong is patrolling the road home tonight. Lights off, slip through the alleys — go quietly.', '#ffd166');
 }
 function escapeEncounter(K, st, def) {
   st.talking = true;
   const ready = st.lightsCd <= 0;
   K.talk([
-    { sp: 'Anh Phong', vi: 'Dừng xe! Đêm nay đua xong còn không về, định ngủ luôn ngoài đường à?' },
+    { sp: 'Anh Phong', vi: 'Dừng xe! Đêm hôm khuya khoắt đi đâu đấy?' },
   ], {
     choices: [
-      { vi: ready ? 'Tắt đèn pha, đi men theo bóng tối' : '(Đèn chưa hết hồi — không tắt thêm được lúc này)' },
+      { vi: ready ? 'Tắt đèn pha, lẩn vào chỗ tối' : '(Vừa tắt đèn xong, chờ một lát mới tắt tiếp được)' },
       { vi: 'Cười tươi: "Em đi tập thể dục ạ, anh Phong!"' },
-      { vi: 'Đạp hết ga, lẹm vào con ngõ gần nhất' },
+      { vi: 'Vít ga, rẽ vào cái ngõ gần nhất' },
     ],
     onPick: (c, i) => { st.talking = false; escapeExcuse(K, st, def, i); },
   });
@@ -862,7 +862,7 @@ function escapeExcuse(K, st, def, i) {
     st.lightsT = P.lightsT;
     st.lightsCd = P.lightsCd;
     st.spotCool = Math.max(st.spotCool, P.spotCool);
-    K.toast('Minh tắt đèn pha, xe trượt vào bóng tối — trạm tuần lướt qua, không thấy gì.',
+    K.toast('Minh tắt đèn, lẩn vào chỗ tối. Anh Phong đi qua, không thấy gì.',
       'Minh kills the headlight and glides into the dark — the patrol rolls past, sees nothing.', '#8aff6a');
     return;
   }
@@ -875,15 +875,15 @@ function escapeExcuse(K, st, def, i) {
     }
     if (near) {
       st.spotCool = P.spotCool;
-      K.toast('Minh lẹm vào ngõ — bức tường che kín, trạm tuần đi thẳng qua.',
+      K.toast('Minh rẽ vào ngõ. Anh Phong đi thẳng qua, không để ý.',
         'Minh dives into an alley — the wall hides him completely, the patrol rolls on.', '#8aff6a');
       return;
     }
-    bad = { sp: 'Anh Phong', vi: '"Ngõ nào? Con này toàn tường với cửa hàng đóng cửa." — vệt đèn vẫn còn trên đường. Anh ghi sổ.' };
+    bad = { sp: 'Anh Phong', vi: '"Ở đây làm gì có ngõ nào hả em?" Anh ghi sổ.' };
   } else if (i === 1) {
-    bad = { sp: 'Anh Phong', vi: '"Tập thể dục? Đi bộ gì mà ngồi trên xe LED?" — Anh ghi sổ.' };
+    bad = { sp: 'Anh Phong', vi: '"Tập thể dục mà ngồi trên xe máy à?" Anh ghi sổ.' };
   } else {
-    bad = { sp: 'Anh Phong', vi: '"Đèn chưa tắt được thì lảng sang chuyện khác?" — Anh ghi sổ.' };
+    bad = { sp: 'Anh Phong', vi: '"Em bấm công tắc đèn mãi thế, hỏng à?" Anh ghi sổ.' };
   }
   st.miss++;
   K.talk([bad], {
@@ -949,7 +949,7 @@ function tickEscape(h, st, def, K) {
   // Tới Phố Cổ là xong. Đi bộ giữa đường thì nhắc (nhiệm vụ là phi xe về).
   st.dGoal = dpt({ x: px, z: pz }, st.goal);
   if (st.dGoal > P.nagD && !ridingOf(K)) {
-    rideNag(K, st, h, 'Phi xe từ Hồ Tây về Phố Cổ — đi bộ thì tới sáng mất.',
+    rideNag(K, st, h, 'Lên xe đi, đi bộ về Phố Cổ thì tới sáng mất.',
       'Race the scooter home to the Old Quarter — on foot you\'d arrive at dawn.');
   }
   if (st.dGoal < P.goalR) { K.succeed(); return; }
@@ -1029,14 +1029,14 @@ const TUNE_BUILDS = [
     label: 'bản tốc độ', labelEn: 'speed build',
     choice: 'Tốc độ là trên hết — 350k tốc độ, 100k bám đường, 50k LED',
     led: [LED7[0], LED7[0], LED7[0]],
-    ledVi: 'Đèn LED đã gắn lên xe — 3 bóng đỏ, đúng 10% ngân sách',
+    ledVi: 'Đèn LED đã gắn lên xe, 3 bóng đỏ cho có',
     ledEn: 'LED rig mounted — three red lights, exactly the 10% budget',
-    pickVi: 'Chốt: tốc độ là trên hết. Thợ Cường đấu lại pô ngay.',
+    pickVi: 'Chọn tốc độ! Thợ Cường làm lại cái pô ngay.',
     pickEn: 'Locked in: speed first. Tho Cuong refits the exhaust right away.',
-    pre: { sp: 'Thợ Cường', vi: 'Xe bốc hẳn. Cường đấm ngực: "tiền tốc độ không bao giờ lãng phí."' },
-    joke: 'Dồn hết vào tốc độ. Xe nhanh hơn thật, nhưng anh Phong vẫn thấy từ cách 2 cây số — nhờ tiếng pô.',
+    pre: { sp: 'Thợ Cường', vi: 'Xong! Giờ xe này nhanh lắm. Phanh thì anh chưa đụng tới, mày tự lo nhé.' },
+    joke: 'Dồn hết vào tốc độ. Xe nhanh hơn thật, nhưng anh Phong nghe tiếng pô từ cách 2 cây số.',
     captions: [
-      CAP('Độ tốc độ xong, xe như muốn bay 🏁', '@hoi_hotay', 'chưa bay, nhưng pô thì kêu'),
+      CAP('Độ xong xe chạy như bay 🏁', '@hoi_hotay', 'chưa bay, nhưng pô thì kêu'),
       CAP('Nhanh hơn 5%. Tự tin hơn 50%. Như tôi.', '@lan_shop', '🤡'),
       CAP('Pô mới độ — cả bờ đông Hồ Tây nghe thấy từ đây 📢', '@tung_bocdau', 'pô to thế thì khỏi cần cảnh sát'),
     ],
@@ -1045,16 +1045,16 @@ const TUNE_BUILDS = [
     label: 'bản bám đường', labelEn: 'grip build',
     choice: 'An toàn là chính — 100k tốc độ, 350k bám đường, 50k LED',
     led: [LED7[4], LED7[4], LED7[4]],
-    ledVi: 'Đèn LED đã gắn lên xe — 3 bóng xanh, đỡ được một phần ngân sách',
+    ledVi: 'Đèn LED đã gắn lên xe, 3 bóng xanh cho có',
     ledEn: 'LED rig mounted — three blue lights, saving part of the budget',
-    pickVi: 'Chốt: an toàn là chính. Thợ Cường thay bộ lốp trước ngay.',
+    pickVi: 'Chọn an toàn! Thợ Cường thay lốp ngay.',
     pickEn: 'Locked in: safety first. Tho Cuong fits a fresh front tire.',
-    pre: { sp: 'Thợ Cường', vi: 'Xe bám mặt đường như bị dán. Cường gật gù: "đi đêm dài là đúng bài này."' },
-    joke: 'Dồn hết vào bám đường. Xe vào cua không trượt, nhưng anh Phong vẫn thấy từ cách 2 cây số — vì Minh cứ ôm cua hoài trước mặt anh.',
+    pre: { sp: 'Thợ Cường', vi: 'Xong! Giờ xe bám đường như keo dính. Chọn thế này là mẹ mày vui đấy.' },
+    joke: 'Dồn hết vào bám đường. Xe vào cua không trượt tí nào. Minh khoái quá, vòng đi vòng lại 9 lần trước mặt anh Phong.',
     captions: [
-      CAP('Độ bám đường xong, ôm cua không trượt một cái 🌀', '@hoi_hotay', 'chạy chậm thôi anh Minh ơi'),
-      CAP('Bám đường thì tốt, nhưng tốc độ thì không. Như tôi.', '@lan_shop', '🤡'),
-      CAP('Đường Hồ Tây đêm nay là của tôi 🌀', '@beo_tahien', 'đùa nhau à'),
+      CAP('Thay lốp xong, vào cua không trượt tí nào 🌀', '@hoi_hotay', 'chạy chậm thôi anh Minh ơi'),
+      CAP('Chậm mà chắc. Như lương của tôi.', '@lan_shop', '🤡'),
+      CAP('Đường Hồ Tây đêm nay là của tôi 🌀', '@beo_tahien', 'đường của nhà nước em ạ'),
     ],
   },
   {
@@ -1063,14 +1063,14 @@ const TUNE_BUILDS = [
     led: LED7,
     ledVi: 'Bảy bóng LED nhiều màu gắn kín xe — đi đêm không cần đèn đường!',
     ledEn: 'Seven-color LED rig mounted — night rides need no streetlights!',
-    pickVi: 'Chốt: LED 7 màu trước đã. Thợ Cường gắn đèn kín xe.',
+    pickVi: 'Chọn đèn LED! Thợ Cường gắn đèn kín cả xe.',
     pickEn: 'Locked in: rainbow LEDs first. Tho Cuong wraps the whole bike in lights.',
-    pre: { sp: 'Thợ Cường', vi: 'Bảy bóng LED gắn kín gầm xe. Cường nhìn một lúc rồi nói: "tiền LED không bao giờ lãng phí."' },
-    joke: 'dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
+    pre: { sp: 'Thợ Cường', vi: 'Xong! Nhìn từ xa cứ tưởng quán karaoke. Anh tự hào quá.' },
+    joke: 'Dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
     captions: [
       CAP('Xe mới độ, sáng nhất Hà Nội 🌈', '@anhPhong_CSKV', 'anh thấy rồi 👀'),
       CAP('Không nhanh hơn, nhưng đẹp hơn. Như tôi.', '@lan_shop', '🤡'),
-      CAP('Đèn sóng 7 màu. Đi đêm không cần đèn đường.', '@dien_luc_HN', 'cảm ơn anh'),
+      CAP('Đèn 7 màu. Đi tới đâu người ta tưởng đám cưới tới đó.', '@dien_luc_HN', 'cảm ơn anh'),
     ],
   },
 ];
@@ -1090,10 +1090,10 @@ export const CHAPTER = {
         objEn: 'Find Tung Boc Dau — West Lake (Q to talk)',
       },
       intro: [
-        { sp: 'Tùng', vi: 'Minh! Đêm nay Hồ Tây mát lắm. Tao đứng đây từ chiều đấy.' },
-        { sp: 'Tùng', vi: 'Một vòng, tao với mày, thêm hai tay đua nữa. Ai về nhất Hồ Tây đêm nay?' },
-        { sp: 'Tùng', vi: 'Qua mốc nào thì cột sáng nhảy tới mốc kế tiếp. Nhớ nữa: phải đang ngồi trên xe thì tiến độ mới tính đấy.' },
-        { sp: 'Minh', vi: 'Đua thì đua. Nhưng nói trước: xe hôm nay của em đặc biệt khỏe.' },
+        { sp: 'Tùng', vi: 'Minh! Tao đứng đây tạo dáng từ chiều tới giờ, mỏi hết cả chân.' },
+        { sp: 'Tùng', vi: 'Đua một vòng hồ đi! Tao, mày, với hai thằng kia. Ai về nhất thì được gáy cả tuần.' },
+        { sp: 'Tùng', vi: 'Cứ theo cột sáng mà chạy, qua cột này thì cột sau hiện ra. Ngồi trên xe mà đua nhé, đừng có chạy bộ!' },
+        { sp: 'Minh', vi: 'Đua thì đua. Xe tao hôm nay khỏe lắm, vừa thay cái chuông.' },
       ],
       objective: {
         vi: 'Đua một vòng Hồ Tây, đi đúng thứ tự các mốc vàng. Về nhất trước cả ba là thắng; để bất kỳ ai về trước là thua.',
@@ -1101,11 +1101,11 @@ export const CHAPTER = {
       },
       params: { laps: 1, cpR: 14, baseSpd: 13, skills: [1.0, 0.96, 0.92], cd: 3.2 },
       success: [{ sp: '', vi: 'Cán về nhất vòng Hồ Tây. Gió đêm Hồ Tây chưa bao giờ mát thế này.' }],
-      fail: [{ sp: '', vi: 'Có tay đua về trước. "Hồ Tây là của anh," — Tùng kéo áo lên trời. Thử lại — giữ ga đều, đừng để đối thủ vượt!' }],
-      joke: 'Minh thắng. Tùng đòi đua lại. Lại thắng. "Mày ăn gì sáng nay?" — "Nửa ổ bánh mì."',
+      fail: [{ sp: '', vi: 'Có tay đua về trước. Cả hội gáy ầm bên hồ. Thử lại nhé: giữ đều ga, vào cua đừng phanh gấp!' }],
+      joke: 'Minh thắng. Tùng đòi đua lại. Lại thắng. "Mày ăn gì sáng nay?" — "Nửa cái bánh mì."',
       captions: [
         CAP('Hôm nay gáy Tùng Bốc Đầu 2 lần 🐓', '@hoi_hotay', 'lần đầu thấy Tùng bị gáy'),
-        CAP('Bí quyết thắng đua: nửa ổ bánh mì.', '@tung_bocdau', 'mai tao ăn cả ổ'),
+        CAP('Bí quyết thắng đua: nửa cái bánh mì.', '@tung_bocdau', 'mai tao ăn hai cái'),
         CAP('Hồ Tây đêm nay đẹp lắm. Nhất là lúc tôi về nhất.', '@anhPhong_CSKV', 'đua đêm 📒'),
       ],
     },
@@ -1119,23 +1119,23 @@ export const CHAPTER = {
         objEn: 'Find Tung Boc Dau — West Lake (Q to talk)',
       },
       intro: [
-        { sp: 'Tùng', vi: 'Minh! Đêm nay đua không cược thì chán. Tao ngồi chờ mày cả tiếng rồi đấy.' },
-        { sp: 'Tùng', vi: 'Ván này đàng hoàng: một vòng Hồ Tây, chỉ hai đứa mình. Mất là mất thật, thắng là thắng thật.' },
-        { sp: 'Tùng', vi: 'Luật cũ: ba mức cược — mũ bảo hiểm của Lan, cái xe (chuộc 150k nếu thua), hay 60k tiền độ. Để tao cán đích trước là mất vụ cược.' },
-        { sp: 'Minh', vi: 'Em không sợ. Nhưng nói trước: xe tối nay của em đặc biệt khỏe.' },
+        { sp: 'Tùng', vi: 'Minh! Hôm trước tao thua là tại gió. Hôm nay đua lại, có cược hẳn hoi!' },
+        { sp: 'Tùng', vi: 'Một vòng hồ, chỉ có tao với mày. Thua là mất thật đấy, không có chuyện "đùa thôi mà" đâu.' },
+        { sp: 'Tùng', vi: 'Cược gì tùy mày: cái mũ bảo hiểm, cái xe, hay 60k tiền độ xe.' },
+        { sp: 'Minh', vi: 'Khoan, cái mũ này là của Lan mà... Thôi kệ, tao có thua đâu mà lo.' },
       ],
       objective: {
-        vi: 'Chọn mức cược với Tùng rồi đua một vòng Hồ Tây chỉ với Tùng. Thắng hay thua cược đều hoàn thành nhiệm vụ — nhưng thua là mất đúng thứ đã cược.',
+        vi: 'Chọn mức cược với Tùng rồi đua một vòng Hồ Tây chỉ với Tùng. Thắng hay thua đều qua nhiệm vụ, nhưng thua là mất đúng thứ đã cược.',
         en: 'Pick a stake with Tung, then race one lap of West Lake against him alone. You finish the mission win or lose — but losing costs exactly the stake.',
       },
       params: { laps: 1, cpR: 14, baseSpd: 13, skills: [1.0], cd: 3.2, betMoney: 60000, bikeFee: 150000 },
-      success: [{ sp: '', vi: 'Thắng ván cược Hồ Tây. Tùng sòng phẳng trả đủ — sòng ngoài trời không nói điêu.' }],
-      fail: [{ sp: '', vi: 'Có chuyện ngoài dự tính với cuộc đua. Tùng: "Thôi, mai đua lại." Thử lại — giữ ga đều, đừng để Tùng vượt!' }],
-      joke: 'Tùng thua mà vẫn đòi đua lại. "Mai không?" — "Mai. Để tao mua mũ mới trước."',
+      success: [{ sp: '', vi: 'Thắng rồi! Tùng bảo lần này cũng là tại gió.' }],
+      fail: [{ sp: '', vi: 'Cuộc đua dở dang rồi. Tùng: "Chưa tính nhé, đua lại!" Thử lại nhé!' }],
+      joke: 'Tùng thua mà vẫn đòi đua lại: "Mai nhé? Mai chắc không có gió đâu."',
       captions: [
-        CAP('Thắng ván cược Hồ Tây. Cược xong sòng phẳng, không ăn gian.', '@hoi_hotay', 'Tùng đòi đấu lại'),
+        CAP('Thắng cược ở Hồ Tây. Giữ được cái mũ, tức là giữ được mạng.', '@hoi_hotay', 'Tùng đòi đấu lại'),
         CAP('Nhìn mặt Tùng lúc thấy Minh cán đích trước.', '@tung_bocdau', 'mai tao lấy lại hết'),
-        CAP('Đua có cược, cược có mũ. An toàn là trên hết 📒.', '@anhPhong_CSKV', 'xe đẹp, mũ đẹp'),
+        CAP('Đi đua vẫn đội mũ bảo hiểm. An toàn là trên hết 📒', '@anhPhong_CSKV', 'mũ hồng hợp với em lắm'),
       ],
     },
     {
@@ -1148,19 +1148,19 @@ export const CHAPTER = {
         objEn: 'Find Tung Boc Dau — Ba Dinh square (Q to talk)',
       },
       intro: [
-        { sp: 'Tùng', vi: 'Minh! Đua xe ai chả biết. Bốc đầu mới là của diễn viên — mày học không?' },
-        { sp: 'Tùng', vi: 'Ba đoạn, mỗi đoạn dài hơn đoạn trước. Úp xe là làm lại từ đầu đoạn đó, không thương lượng.' },
-        { sp: 'Tùng', vi: 'Phím nhé: khi đang bốc đầu thì W cho mũi xe lên, S hoặc Space hạ xuống, A/D cân bằng; tiếp đất an toàn là giữ thành tích, bấm / lại bất cứ lúc nào.' },
-        { sp: 'Tùng', vi: 'Máy không có chế độ bốc đầu thì cứ ga W, dùng A/D giữ thanh thăng bằng trên màn hình.' },
-        { sp: 'Minh', vi: 'Em tập mãi mới lên được bánh trước. Tối nay em xin pa-lô cả buổi.' },
+        { sp: 'Tùng', vi: 'Minh! Đua thì ai chả đua được. Bốc đầu mới là nghệ thuật! Tao dạy cho, miễn phí!' },
+        { sp: 'Tùng', vi: 'Có ba đoạn, đoạn sau dài hơn đoạn trước. Ngã ở đâu thì làm lại đoạn đó. Tao ngã 200 lần rồi, có sao đâu, vẫn còn 4 cái răng cửa.' },
+        { sp: 'Tùng', vi: 'Bấm phím / để bốc đầu. Rồi W là nâng đầu xe, S hoặc Space là hạ xuống, A/D giữ thăng bằng.' },
+        { sp: 'Tùng', vi: 'Nhớ nhìn cái thanh thăng bằng trên màn hình. Dựng xe quá 60 độ là ngửa bụng đấy.' },
+        { sp: 'Minh', vi: 'Miễn phí thật không đấy? Tiền thuốc đỏ ai trả?' },
       ],
       objective: {
-        vi: 'Bốc đầu (phím /) qua 3 đoạn dài dần: 120m, 180m, 260m. Quá 60 độ là úp xe, làm lại từ đầu đoạn đó.',
+        vi: 'Bốc đầu (phím /) qua 3 đoạn dài dần: 120m, 180m, 260m. Dựng quá 60 độ là lật xe, làm lại từ đầu đoạn đó.',
         en: 'Wheelie (/) through three ever-longer sections: 120m, 180m, 260m. Past 60 degrees you flip and must redo that section.',
       },
       params: { need: [120, 180, 260], nagCd: 6 },
-      success: [{ sp: '', vi: 'Xong cả ba đoạn bốc đầu. Tùng gật gù: "được đấy — đủ tư cách đứng hàng với anh rồi."' }],
-      fail: [{ sp: '', vi: 'Chuyện ngoài dự tính lại xảy ra. Tùng: "Hôm khác tập tiếp." Thử lại — giữ ga đều, đừng quá 60 độ!' }],
+      success: [{ sp: '', vi: 'Xong cả ba đoạn bốc đầu. Tùng lau nước mắt: "Tao tập ba năm, mày tập có một buổi..."' }],
+      fail: [{ sp: '', vi: 'Tùng: "Còn đủ răng không? Đủ thì làm lại!" Thử lại nhé: nhấp W nhẹ thôi, đừng dựng xe quá 60 độ!' }],
       joke: 'Bốc đầu đẹp nhất đời đúng lúc anh Phong đi qua. Anh vỗ tay. Rồi lấy sổ ra.',
       captions: [
         CAP('Nghệ thuật 🔥', '@anhPhong_CSKV', 'đẹp đấy em. Phạt 10% tài sản nhé 👏'),
@@ -1178,23 +1178,23 @@ export const CHAPTER = {
         objEn: 'Find Tho Cuong — West Lake tuning shop (Q to talk)',
       },
       intro: [
-        { sp: 'Thợ Cường', vi: 'Minh đấy hả? Tùng gọi điện bảo mày độ xe trước giải. Ngồi xuống, anh tính bài này.' },
-        { sp: 'Thợ Cường', vi: 'Tiệm anh ứng trước 500k, khỏi cần bàn tiền. Mày muốn chia thế nào: tốc độ, bám đường, hay đèn LED?' },
-        { sp: 'Thợ Cường', vi: 'Chia tốc độ, bám đường hay LED 7 màu cũng được — nhưng độ xong phải chạy thử hết mốc vàng đã, nhớ ngồi trên xe mà chạy.' },
-        { sp: 'Minh', vi: 'Cho em chia sao cho xe chạy ngon mà tối còn nổi bật nữa anh. Giải đêm đông tay đua lắm.' },
+        { sp: 'Thợ Cường', vi: 'Minh đấy hả? Tùng bảo mày sắp đua nên cần độ xe. Đưa xe đây anh xem... ôi, xe này còn chạy được là giỏi rồi.' },
+        { sp: 'Thợ Cường', vi: 'Anh cho nợ 500k tiền đồ. Mày muốn chạy nhanh, chạy chắc hay chạy cho người ta nhìn?' },
+        { sp: 'Thợ Cường', vi: 'Chọn gì thì chọn, độ xong phải chạy thử một vòng cho anh xem. Có rơi con ốc nào thì nhặt về nhé.' },
+        { sp: 'Minh', vi: 'Có gói nào vừa nhanh, vừa chắc, vừa đẹp mà rẻ không anh? ...Vâng, thế để em chọn một cái.' },
       ],
       objective: {
         vi: 'Chọn cách chia 500k tiền độ với thợ Cường, rồi chạy thử theo các cột mốc vàng. Qua hết mốc là xong nhiệm vụ.',
         en: 'Pick how to split the 500k with Tho Cuong, then take the test ride along the gold beacons. Pass every mark to finish.',
       },
       params: { cpsTarget: 12, cpR: 15 },
-      success: [{ sp: '', vi: 'Xong vụ độ xe trước giải. Máy mượt, xe vào ga vọt — giải đua đêm đợi ở Hồ Tây.' }],
-      fail: [{ sp: '', vi: 'Chuyện ngoài dự tính lại xảy ra. Thợ Cường: "Xe vẫn độ, tiền vẫn ứng — thử lại nhé."' }],
-      joke: 'dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
+      success: [{ sp: '', vi: 'Xong vụ độ xe trước giải. Chạy thử một vòng chỉ rơi có hai con ốc. Thợ Cường bảo: "Hai con đấy thừa mà."' }],
+      fail: [{ sp: '', vi: 'Chưa chạy thử xong. Thợ Cường: "Chạy lại đi, anh còn chưa đếm ốc."' }],
+      joke: 'Dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
       captions: [
         CAP('Xe mới độ, sáng nhất Hà Nội 🌈', '@anhPhong_CSKV', 'anh thấy rồi 👀'),
         CAP('Không nhanh hơn, nhưng đẹp hơn. Như tôi.', '@lan_shop', '🤡'),
-        CAP('Đèn sóng 7 màu. Đi đêm không cần đèn đường.', '@dien_luc_HN', 'cảm ơn anh'),
+        CAP('Đèn 7 màu. Đi tới đâu người ta tưởng đám cưới tới đó.', '@dien_luc_HN', 'cảm ơn anh'),
       ],
     },
     {
@@ -1208,17 +1208,17 @@ export const CHAPTER = {
       },
       goalSpot: 'phoco',
       hoso: true,
-      hosoVi: 'Đêm đó lẩn qua trạm tuần của anh Phong từ Hồ Tây về tới Phố Cổ — xe không sứt gì, tên không nằm trong sổ nào.',
+      hosoVi: 'Lẩn được anh Phong từ Hồ Tây về tận Phố Cổ',
       hosoEn: 'That night Minh slipped past anh Phong\'s patrols from West Lake all the way to the Old Quarter — bike unscratched, name in no notebook.',
       intro: [
-        { sp: 'Tùng', vi: 'Minh, tin xấu: anh Phong đang tuần dọc đường về Phố Cổ tối nay. Xe mới độ, không muốn lên sổ của anh ấy chứ?' },
-        { sp: 'Minh', vi: 'Thì em đi chậm chậm, tắt đèn, luồn ngõ — về im lặng.' },
-        { sp: 'Tùng', vi: 'Xe tuần có tầm nhìn hình NAN: tường ngõ che được, đèn pha tắt được khi bị bắt gặp (có hồi nhiệt). Bị nhìn thẳng là phải chọn câu — tắt đèn hoặc lẹm vào ngõ.' },
-        { sp: 'Tùng', vi: 'Chú ý nữa: rú ga quá ~54 km/h thì trạm tuần để ý từ xa và từ mọi hướng — muốn lẩn thì chạy vừa phải.' },
-        { sp: 'Tùng', vi: 'Đúng bài đó. Về tới Phố Cổ thì nhớ tin cho tao — giải mai bắt đầu sớm lắm.' },
+        { sp: 'Tùng', vi: 'Minh, tin xấu đây: tối nay anh Phong đi tuần suốt đường về Phố Cổ. Mà xe mày thì sáng như cây thông Noel.' },
+        { sp: 'Minh', vi: 'Thế thì tao tắt đèn, đi khẽ, luồn ngõ mà về.' },
+        { sp: 'Tùng', vi: 'Đúng rồi. Anh ấy chỉ nhìn thấy phía trước mặt thôi, có tường che là không thấy. Lỡ bị thấy thì tắt đèn hoặc rẽ vào ngõ ngay.' },
+        { sp: 'Tùng', vi: 'Với lại đừng chạy quá 54 cây một giờ, pô kêu to là đứng quay lưng anh ấy cũng biết.' },
+        { sp: 'Tùng', vi: 'Về tới nhà thì nhắn tao nhé. Không thấy nhắn là tao biết mày đang uống trà ở phường rồi.' },
       ],
       objective: {
-        vi: 'Phi xe từ Hồ Tây về Phố Cổ (cột mốc xanh) mà không bị anh Phong nhìn thấy. Bị ghi sổ 3 lần là nhiệm vụ thất bại.',
+        vi: 'Phi xe từ Hồ Tây về Phố Cổ (cột mốc xanh) mà không bị anh Phong nhìn thấy. Bị ghi sổ 3 lần là thua.',
         en: 'Ride from West Lake to the Old Quarter (green beacon) without anh Phong seeing you. 3 logs in his notebook = mission failed.',
       },
       params: {
@@ -1227,8 +1227,8 @@ export const CHAPTER = {
         nBlocks: 6, latB: 15, latP: 13, blockR: 5, alleyR: 3, maxMiss: 3,
         goalR: 14, nagD: 120, lightsT: 8, lightsCd: 16, spotCool: 5,
       },
-      success: [{ sp: '', vi: 'Về tới Phố Cổ lúc nào không hay. Mấy trạm tuần của anh Phong để lại hết sau lưng — đêm nay coi như chưa có vụ đua nào.' }],
-      fail: [{ sp: '', vi: 'Bị anh Phong tóm quá nhiều lần. Thôi, chuyện ngoài dự tính — thử lại nhé, lần này nhớ tắt đèn sớm.' }],
+      success: [{ sp: '', vi: 'Về tới Phố Cổ rồi! Không ai thấy gì. Đêm nay coi như chưa có vụ đua nào.' }],
+      fail: [{ sp: '', vi: 'Bị anh Phong tóm ba lần. Anh bảo: "Sổ hết chỗ ghi tên em rồi." Thử lại nhé, tránh từ xa, đi chậm thôi!' }],
       joke: '"Không được chạy!" Minh dừng hẳn, dắt bộ: "Em có chạy đâu, em đi bộ."',
       captions: [
         CAP('Hôm nay đi bộ thể dục buổi tối 🚶 (không liên quan gì đến đua xe)', '@anhPhong_CSKV', 'đi bộ dắt xe LED 7 màu à'),

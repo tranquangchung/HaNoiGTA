@@ -328,7 +328,7 @@ section('T1 — m11 chạy mượt tới đích: bo 60k, không toast va chạm'
   ok(r.K.failCount === 0 && r.K.succeedCount === 1, 'succeed đúng 1 lần');
   ok(!r.timedOut, 'không hết giờ');
   ok(r.K.money === 60000, 'bo = 60000 (panic thấp) — nhận ' + r.K.money);
-  ok(countToasts(r.K, 'Va chạm') === 0, 'không toast va chạm');
+  ok(countToasts(r.K, 'Rầm!') === 0, 'không toast va chạm');
   ok(countToasts(r.K, 'đang trên đường') === 0, 'không toast cảnh báo hoảng loạn');
   ok(r.st.lastImp === 5, 'lastImp lấy mốc từ cú va cũ (điều phối lưu ý (b)) — nhận ' + r.st.lastImp);
   ok(r.t < 150, 'thắng trước hạn 150s — nhận ' + r.t.toFixed(1) + 's');
@@ -352,9 +352,9 @@ section('T2 — m11 vừa chạy vừa va chạm: panic lên 100, bo chỉ còn 
   }, 160);
   ok(r.K.won, 'vẫn thắng dù hoảng loạn');
   ok(r.K.money === 15000, 'bo = 15000 (panic 100%) — nhận ' + r.K.money);
-  ok(countToasts(r.K, 'Va chạm') >= 10, 'nhiều toast va chạm — nhận ' + countToasts(r.K, 'Va chạm'));
+  ok(countToasts(r.K, 'Rầm!') >= 10, 'nhiều toast va chạm — nhận ' + countToasts(r.K, 'Rầm!'));
   ok(countToasts(r.K, 'đang trên đường') >= 1, 'có toast cảnh báo warn55');
-  ok(countToasts(r.K, 'ngừng hy vọng') >= 1, 'có toast cảnh báo warn85');
+  ok(countToasts(r.K, 'đơn xin nghỉ việc') >= 1, 'có toast cảnh báo warn85');
   checkHud(r, 'T2');
 }
 
@@ -366,7 +366,7 @@ section('T3 — m11 đứng yên cho hết giờ: thua, không bo');
   ok(r.K.failCount === 1 && r.K.succeedCount === 0, 'fail đúng 1 lần');
   ok(r.K.money === 0, 'không có tiền bo');
   ok(r.st.lastImp === 5, 'lastImp không đổi khi không va');
-  ok(countToasts(r.K, 'đang trên đường') >= 1 && countToasts(r.K, 'ngừng hy vọng') >= 1,
+  ok(countToasts(r.K, 'đang trên đường') >= 1 && countToasts(r.K, 'đơn xin nghỉ việc') >= 1,
     'cả hai toast cảnh báo panic đều bắn');
   ok(Math.abs(r.t - 150) < 0.5, 'thua đúng hạn 150s — nhận ' + r.t.toFixed(1) + 's');
   checkHud(r, 'T3');
@@ -431,7 +431,7 @@ section('T4 — m12 giữ dải 6–34 km/h qua đoạn ngập: thắng, mưa đ
   ok(env.raining === false, 'trời tạnh lại sau khi nhiệm vụ kết');
   ok(r.K.props.length === 6, '6 đạo cụ (4 vũng + 2 hàng phở) — nhận ' + r.K.props.length);
   ok(countToasts(r.K, '6–34 km/h') === 1, 'đúng 1 toast dải tốc độ');
-  ok(countToasts(r.K, 'Chết máy') === 0 && countToasts(r.K, 'sóng hất') === 0, 'không toast lỗi');
+  ok(countToasts(r.K, 'Chết máy') === 0 && countToasts(r.K, 'sóng tạt') === 0, 'không toast lỗi');
   ok(r.st.cpIdx === 3, 'lội qua đủ 3 mốc trong làn — nhận ' + r.st.cpIdx);
   ok(countToasts(r.K, 'Mốc lội nước') === 3, '3 toast mốc — nhận ' + countToasts(r.K, 'Mốc lội nước'));
   ok(r.K.beacons.length === 4, '4 beacon (đích + 3 mốc) — nhận ' + r.K.beacons.length);
@@ -455,7 +455,7 @@ section('T4b — m12 lách qua bằng phố song song: đích mà thiếu mốc 
     } else if (phase === 1) {
       if (endCheck === null) {
         // tick vừa rồi đã chấm điểm đích khi bot ở (900,700): ghi lại kết quả
-        endCheck = { won: K.won, hint: countToasts(K, 'Chưa lội hết'), cps: st.cpIdx };
+        endCheck = { won: K.won, hint: countToasts(K, 'Chưa lội xong'), cps: st.cpIdx };
       }
       bot.z = 700;
       bot.spd = 5;
@@ -471,7 +471,7 @@ section('T4b — m12 lách qua bằng phố song song: đích mà thiếu mốc 
   ok(endCheck && endCheck.won === false, 'chạm đích mà thiếu mốc: KHÔNG thắng');
   ok(endCheck && endCheck.cps === 0, 'lái song song không tính mốc nào — nhận ' + (endCheck && endCheck.cps));
   ok(endCheck && endCheck.hint === 1, 'đúng 1 toast nhắc quay lại — nhận ' + (endCheck && endCheck.hint));
-  ok(countToasts(r.K, 'Chưa lội hết') === 1, 'chỉ nhắc 1 lần dù tới đích nhiều lần');
+  ok(countToasts(r.K, 'Chưa lội xong') === 1, 'chỉ nhắc 1 lần dù tới đích nhiều lần');
   ok(r.K.won, 'cuối cùng thắng sau khi lội qua đủ mốc');
   ok(r.K.succeedCount === 1, 'succeed đúng 1 lần');
   ok(r.K.failCount === 0, 'không thua trên đường quay lại lội');
@@ -492,7 +492,7 @@ section('T5 — m12 ga quá mạnh 3 lần: thua vì sóng, mưa vẫn được 
   ok(r.K.failCount === 1 && r.K.succeedCount === 0, 'fail đúng 1 lần');
   ok(r.st.waves === 3, 'đúng 3 lần tạo sóng — nhận ' + r.st.waves);
   ok(r.st.stalls === 0, 'không chết máy');
-  ok(countToasts(r.K, 'sóng hất') === 3, '3 toast sóng — nhận ' + countToasts(r.K, 'sóng hất'));
+  ok(countToasts(r.K, 'sóng tạt') === 3, '3 toast sóng — nhận ' + countToasts(r.K, 'sóng tạt'));
   ok(JSON.stringify(env.rainCalls) === '[900,0]', 'mưa được trả về khi thua');
   ok(r.bot.x < 890, 'thua ngay trong đoạn ngập (chưa tới cuối) — x=' + r.bot.x.toFixed(0));
   ok(r.t < 10, 'thua rất nhanh khi ga mạnh — nhận ' + r.t.toFixed(1) + 's');
@@ -530,7 +530,7 @@ section('T6b — m12 lỗi xen kẽ (2 chết máy + 1 sóng = tổng 3): thua, 
   ok(r.K.failed, 'thua khi TỔNG đủ 3 lỗi');
   ok(r.K.failCount === 1, 'fail đúng 1 lần');
   ok(r.st.stalls === 2 && r.st.waves === 1, '2 chết máy + 1 sóng — nhận ' + r.st.stalls + '+' + r.st.waves);
-  ok(countToasts(r.K, 'Chết máy') === 2 && countToasts(r.K, 'sóng hất') === 1,
+  ok(countToasts(r.K, 'Chết máy') === 2 && countToasts(r.K, 'sóng tạt') === 1,
     '2 toast chết máy + 1 toast sóng');
   ok(r.K.toasts.some((x) => x.vi.indexOf('(3/3)') >= 0), 'toast lỗi cuối hiện (3/3) — tổng, không phải 1/3 hay 2/3');
   ok(!r.K.toasts.some((x) => x.vi.indexOf('(4/3)') >= 0), 'không bao giờ hiện quá 3/3');
@@ -592,7 +592,7 @@ section('T4c — m12 xuống xe trong làn nước: không chết máy, lên xe 
   ok(r.K.won && r.K.succeedCount === 1 && r.K.failCount === 0, 'T4c: lội đủ 3 mốc rồi mới thắng');
   ok(r.st.cpIdx === 3 && cap2 && cap2.stalls === 0 && cap2.waves === 0, 'T4c: cpIdx 3, không lỗi nào trong cả mission');
   ok(countToasts(r.K, 'Mốc lội nước') === 3, 'T4c: đúng 3 toast mốc (660 chỉ tính 1 lần sau khi lội lại) — nhận ' + countToasts(r.K, 'Mốc lội nước'));
-  ok(countToasts(r.K, 'Chưa lội hết') === 0, 'T4c: không chạm đích khi thiếu mốc nên không có toast nhắc đích');
+  ok(countToasts(r.K, 'Chưa lội xong') === 0, 'T4c: không chạm đích khi thiếu mốc nên không có toast nhắc đích');
   ok(JSON.stringify(env.rainCalls) === '[900,0]', 'T4c: mưa được trả về khi thắng');
   ok(r.t > 80 && r.t < 100, 'T4c: toàn bộ hành trình ~87s — nhận ' + r.t.toFixed(1) + 's');
   ok(r.st.mt < r.t - 5, 'T4c: st.mt (' + r.st.mt.toFixed(1) + ') < st.t (' + r.t.toFixed(1) + ') — 8s xuống xe không tính vào đồng hồ nhiệm vụ');
@@ -679,7 +679,7 @@ section('T10 — m13 luật sóng xanh: đã lăn bánh mà dừng hẳn ~1s là
     'SUA mục 17: lúc t=19 grace còn ~1s và stopT chưa tích — nhận graceT=' + (cap19 && cap19.graceT.toFixed(3)));
   ok(r.K.failed, 'T10a: dừng khi đèn xanh -> thua (fail)');
   ok(r.K.failCount === 1, 'fail đúng 1 lần');
-  ok(countToasts(r.K, 'Lăn bánh rồi mà dừng hẳn') === 1, 'có toast dừng sai luật sóng xanh');
+  ok(countToasts(r.K, 'Dừng lại làm gì') === 1, 'có toast dừng sai luật sóng xanh');
   ok(r.t > 20.8 && r.t < 21.5, 'T10a: thua sau khi grace hết + ~1s dừng (stopHold 1.0) — nhận ' + r.t.toFixed(1) + 's');
   ok(r.st.moved === true, 'cờ moved đã bật');
   checkHud(r, 'T10a');
@@ -695,7 +695,7 @@ section('T10 — m13 luật sóng xanh: đã lăn bánh mà dừng hẳn ~1s là
   }, 40);
   ok(r2.K.failed, 'T10b: dừng chờ đèn đỏ vẫn thua (không còn ngoại lệ đèn đỏ)');
   ok(r2.K.failCount === 1, 'T10b: fail đúng 1 lần');
-  ok(countToasts(r2.K, 'Lăn bánh rồi mà dừng hẳn') === 1, 'T10b: có toast dừng sai luật');
+  ok(countToasts(r2.K, 'Dừng lại làm gì') === 1, 'T10b: có toast dừng sai luật');
   ok(r2.t > 20.8 && r2.t < 21.5, 'T10b: thua sau grace hết + ~1s dừng — nhận ' + r2.t.toFixed(1) + 's');
   checkHud(r2, 'T10b');
 }
@@ -788,8 +788,8 @@ section('T10c — m13 xuống xe sau khi đã lăn bánh: thua ngay, không ph�
   ok(r.K.failed && r.K.failCount === 1 && r.K.succeedCount === 0, 'T10c: xuống xe khi đang lăn bánh -> thua, fail đúng 1 lần');
   ok(pre && Math.abs(r.t - (pre.t + 1 / 30)) < 1e-9,
     'T10c: thua ngay khung hình xuống xe (không có cửa sổ tha) — t=' + r.t.toFixed(3));
-  ok(countToasts(r.K, 'xuống xe giữa tuyến') === 1, 'T10c: đúng 1 toast vi phạm "xuống xe giữa tuyến"');
-  ok(countToasts(r.K, 'Lăn bánh rồi mà dừng hẳn') === 0, 'T10c: không toast luật dừng hẳn (thua vì xuống xe, không phải vì dừng)');
+  ok(countToasts(r.K, 'mà xuống xe à') === 1, 'T10c: đúng 1 toast vi phạm "xuống xe giữa tuyến"');
+  ok(countToasts(r.K, 'Dừng lại làm gì') === 0, 'T10c: không toast luật dừng hẳn (thua vì xuống xe, không phải vì dừng)');
   ok(countToasts(r.K, 'quay lại xe') === 0, 'T10c: không toast nhắc quay lại xe (bikeGate không kịp xử lý)');
   ok(pre && r.st.gate === pre.gate && pre.gate === 1, 'T10c: vẫn ở cổng 1/9 lúc xuống xe — nhận ' + r.st.gate);
   checkHud(r, 'T10c');
@@ -913,7 +913,7 @@ section('T13 — m14 vòng hồ Tây trong sương: 4 chặng, chọn Nhi, sươ
     r.K.save.ch3.love.name === 'Nhi', 'save.ch3.love = {who:0, name:Nhi}');
   ok(r.K.persistCount === 1, 'persist đúng 1 lần khi chọn');
   ok(r.K.props.length === 3, '3 NPC cô gái đứng chờ — nhận ' + r.K.props.length);
-  ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('người được chọn') >= 0,
+  ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('Người được chọn') >= 0,
     'lời dẫn thắng nói về người được chọn');
   // SUA V2 mục 3: chữ nghĩa — "nhé" không phải "nha"; hết "đó" cuối câu
   ok(countToasts(r.K, 'Vòng hồ nhé anh') === 1 && countToasts(r.K, 'Vòng hồ nha anh') === 0,
@@ -934,7 +934,7 @@ section('T14 — m14 rời tuyến quá 15s trong sương: thua, sương vẫn t
   ok(r.K.failed, 'thua (fail)');
   ok(r.K.failCount === 1 && r.K.succeedCount === 0, 'fail đúng 1 lần');
   ok(r.st.done === true, 'cờ done đã bật trước khi fail');
-  ok(countToasts(r.K, 'Sương đặc quá') === 1, 'có toast cảnh báo lạc');
+  ok(countToasts(r.K, 'Sương dày quá') === 1, 'có toast cảnh báo lạc');
   ok(r.K.talkCalls.length === 0, 'chưa chặng nào hoàn thành');
   ok(env.ctx.scene.fog.density === 0.0018, 'mật độ sương trả về như cũ khi thua');
   ok(Math.abs(r.t - 15) < 0.5, 'thua đúng 15s lạc — nhận ' + r.t.toFixed(1) + 's');
@@ -984,7 +984,7 @@ section('T16 — m15 trả lời tệ: tình cảm về 0 -> nhánh chia tay (v�
   ok(r.K.save.ch3.breakup === true, 'save.ch3.breakup === true');
   ok(r.K.save.ch3.affection === 0, 'save.ch3.affection === 0');
   ok(r.st.kem === 1, 'chỉ mua được 1 kem trước khi chia tay — nhận ' + r.st.kem);
-  ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('dừng ở đây') >= 0,
+  ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('xuống đây thôi') >= 0,
     'lời dẫn là màn chia tay');
   ok(r.K.persistCount === 1, 'persist đúng 1 lần');
   ok(r.t > 85 && r.t < 95, 'chia tay ở chặng ~90s — nhận ' + r.t.toFixed(1) + 's');
@@ -1081,10 +1081,10 @@ section('T15c — m15: kem trừ tiền, gọi tên "Vy" đã chọn ở 14; kh�
   ok(r.K.money === -10000, 'T15c: đúng 1 lần addMoney -10000 — nhận ' + r.K.money);
   ok(r.st.kem === 1, 'T15c: chỉ mua được 1 kem (lần 2: 5000 < 10000 -> bỏ qua) — nhận ' + r.st.kem);
   ok(countToasts(r.K, 'Hai cây kem — Vy cười') === 1, 'T15c: toast kem gọi tên Vy');
-  ok(countToasts(r.K, 'chưa đủ tiền kem') === 1, 'T15c: có toast báo không đủ tiền khi tới xe kem thứ 2');
-  const kemToast = r.K.toasts.find((tt) => tt.vi.indexOf('chưa đủ tiền kem') >= 0);
+  ok(countToasts(r.K, 'không đủ tiền mua kem') === 1, 'T15c: có toast báo không đủ tiền khi tới xe kem thứ 2');
+  const kemToast = r.K.toasts.find((tt) => tt.vi.indexOf('không đủ tiền mua kem') >= 0);
   ok(!!kemToast && /kem\. \p{Lu}/u.test(kemToast.vi),
-    'T15c: sau "chưa đủ tiền kem." là chữ viết hoa (SUA V2 mục 3) — "' + (kemToast && kemToast.vi) + '"');
+    'T15c: sau "không đủ tiền mua kem." là chữ viết hoa (SUA V2 mục 3) — "' + (kemToast && kemToast.vi) + '"');
   ok(countToasts(r.K, 'Vy: "Đi một vòng hồ') === 1, 'T15c: toast mở đầu gọi tên Vy thay "Cô ấy"');
   ok(r.K.talkCalls.length > 0 && r.K.talkCalls.every((tc) => tc.lines[0].sp === 'Vy'),
     'T15c: mọi lần nói chuyện đều sp = "Vy" — nhận ' + r.K.talkCalls.length + ' lần');
@@ -1100,8 +1100,8 @@ section('T15c — m15: kem trừ tiền, gọi tên "Vy" đã chọn ở 14; kh�
 }
 
 // SUA V2 mục 3: ví dụ gốc — chưa chọn người thương ở 14 và không đủ tiền:
-// "chưa đủ tiền kem. cô ấy cười" phải thành "chưa đủ tiền kem. Cô ấy cười".
-section('T15d — m15 không đủ tiền + chưa chọn 14: "chưa đủ tiền kem. Cô ấy cười"');
+// "không đủ tiền mua kem. cô ấy cười" phải thành "không đủ tiền mua kem. Cô ấy cười".
+section('T15d — m15 không đủ tiền + chưa chọn 14: "không đủ tiền mua kem. Cô ấy cười"');
 {
   const env = makeEnv();
   env.pickIdx = 0;
@@ -1109,8 +1109,8 @@ section('T15d — m15 không đủ tiền + chưa chọn 14: "chưa đủ tiền
   const drive = followWps((s) => (s.i < s.wps.length ? s.wps[s.i] : null), 12);
   const r = runMission(env, 'ch3_date', 'vongho', drive, 200);
   ok(r.K.won && r.K.succeedCount === 1 && r.K.failCount === 0, 'T15d: vẫn thắng bình thường');
-  const kemToast = r.K.toasts.find((tt) => tt.vi.indexOf('chưa đủ tiền kem') >= 0);
-  ok(!!kemToast && kemToast.vi.indexOf('chưa đủ tiền kem. Cô ấy cười') >= 0,
+  const kemToast = r.K.toasts.find((tt) => tt.vi.indexOf('không đủ tiền mua kem') >= 0);
+  ok(!!kemToast && kemToast.vi.indexOf('không đủ tiền mua kem. Cô ấy cười') >= 0,
     'T15d: đầu câu sau dấu chấm viết hoa — "' + (kemToast && kemToast.vi) + '"');
   ok(r.K.money === 0 && env.ctx.player.state.money === 5000,
     'T15d: không mua kem nào, ví đứng yên — nhận ' + r.K.money + ' / ' + env.ctx.player.state.money);
@@ -1159,16 +1159,16 @@ section('T18 — chữ nghĩa: xưng hô, câu viết lại, Trấn Quốc (SUA 
   // 5) Minh xưng "anh", gọi "em" với cô gái (m15) và giọng trong sương (m14)
   const m15 = CHAPTER.missions.find((m) => m.num === 15);
   const minh15 = (m15.intro || []).filter((l) => l && l.sp === 'Minh');
-  ok(minh15.length === 1 && minh15[0].vi.indexOf('anh sẽ cố') >= 0, 'T18: Minh intro m15 xưng "anh"');
+  ok(minh15.length === 1 && minh15[0].vi.indexOf('để anh nghĩ') >= 0, 'T18: Minh intro m15 xưng "anh"');
   const minh14 = (m14.intro || []).filter((l) => l && l.sp === 'Minh');
   ok(minh14.length === 1 && minh14[0].vi.indexOf('Anh chạy theo giọng em') >= 0,
     'T18: Minh đáp giọng trong sương: "Anh chạy theo giọng em"');
-  // 6) m12: câu shipper viết lại có nghĩa; Minh "Bao hàng để anh"
+  // 6) m12: câu shipper viết lại có nghĩa; Minh nhận giao hộ, xưng anh
   const m12 = CHAPTER.missions.find((m) => m.num === 12);
-  const lShip = (m12.intro || []).find((l) => l && l.sp === 'Anh shipper' && l.vi.indexOf('ngày nào em cũng lội') >= 0);
-  ok(!!lShip && lShip.vi.indexOf('nhưng anh nhớ') >= 0, 'T18: câu shipper viết lại có nghĩa ("ngày nào em cũng lội… nhưng anh nhớ")');
+  const lShip = (m12.intro || []).find((l) => l && l.sp === 'Anh shipper' && l.vi.indexOf('nhớ đi nhẹ ga') >= 0);
+  ok(!!lShip && lShip.vi.indexOf('bà chủ ra đuổi') >= 0, 'T18: câu shipper viết lại có nghĩa (dặn đi nhẹ ga)');
   const lMinh12 = (m12.intro || []).find((l) => l && l.sp === 'Minh');
-  ok(!!lMinh12 && lMinh12.vi.indexOf('để anh') >= 0, 'T18: Minh m12 nói "Bao hàng để anh"');
+  ok(!!lMinh12 && lMinh12.vi.indexOf('anh giao') >= 0, 'T18: Minh m12 nói nhận giao hộ, xưng anh');
   // 7) m11: khách xưng "anh" nhất quán, câu vô nghĩa cũ đã thay
   const m11 = CHAPTER.missions.find((m) => m.num === 11);
   const khach = (m11.intro || []).filter((l) => l && l.sp === 'Anh khách');

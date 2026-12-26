@@ -253,12 +253,12 @@ const WANT = [
   {
     id: 'ch7m31', num: 31, title: 'Gặp Tùng ở Hồ Tây 📒', type: 'ch7_tayrace', reward: 80000,
     giverName: 'Tùng Bốc Đầu', spot: 'hoytay',
-    joke: 'Minh thắng. Tùng đòi đua lại. Lại thắng. "Mày ăn gì sáng nay?" — "Nửa ổ bánh mì."',
+    joke: 'Minh thắng. Tùng đòi đua lại. Lại thắng. "Mày ăn gì sáng nay?" — "Nửa cái bánh mì."',
   },
   {
     id: 'ch7m32', num: 32, title: 'Ván cược mũ bảo hiểm', type: 'ch7_bet', reward: 100000,
     giverName: 'Tùng Bốc Đầu', spot: 'hoytay',
-    joke: 'Tùng thua mà vẫn đòi đua lại. "Mai không?" — "Mai. Để tao mua mũ mới trước."',
+    joke: 'Tùng thua mà vẫn đòi đua lại: "Mai nhé? Mai chắc không có gió đâu."',
   },
   {
     id: 'ch7m33', num: 33, title: 'Học bốc đầu 📒', type: 'ch7_wheelie', reward: 90000,
@@ -268,7 +268,7 @@ const WANT = [
   {
     id: 'ch7m34', num: 34, title: 'Độ xe trước giải', type: 'ch7_tune', reward: 85000,
     giverName: 'Thợ Cường (tiệm độ xe Hồ Tây)', spot: 'garage',
-    joke: 'dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
+    joke: 'Dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
   },
   {
     id: 'ch7m35', num: 35, title: 'Trốn anh Phong 📒', type: 'ch7_escape', reward: 95000,
@@ -318,7 +318,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const m34 = C.missions.find((m) => m.num === 34);
   ok(!!m34 && !m34.hoso && !m34.hosoVi && !m34.hosoEn, 'm34: khong dat def.hoso — khong co loai hoso phu hop (streetrace/wheelie/dog/nails)');
   ok(!!m34 && m34.params.cpsTarget === 12 && m34.params.cpR === 15, 'm34 params: cpsTarget 12 + cpR 15');
-  ok(!!m34 && m34.captions.some((c) => c.text === 'Đèn sóng 7 màu. Đi đêm không cần đèn đường.' && c.comments[0].text === 'cảm ơn anh'),
+  ok(!!m34 && m34.captions.some((c) => c.text === 'Đèn 7 màu. Đi tới đâu người ta tưởng đám cưới tới đó.' && c.comments[0].text === 'cảm ơn anh'),
     'm34 caption verbatim theo KICH_BAN_50');
   const m35 = C.missions.find((m) => m.num === 35);
   ok(!!m35 && m35.hoso === true && !!m35.hosoVi && !!m35.hosoEn,
@@ -611,8 +611,8 @@ section('7. mission 32 — LOSE ca 3 muc cuoc: VẪN win, mat dung thu cuoc, cla
     const W = makeWorld();
     begin(W, 'ch7_bet', spot);
     ok(W.def.joke === WANT[1].joke, 'init sau khi thua: def.joke duoc tra ve nguyen ban');
-    ok(W.def.captions[0].text.includes('Thắng ván cược'), 'init sau khi thua: captions ve ban nguyen ban');
-    ok(W.def.success[0].vi.includes('Thắng ván cược'), 'init sau khi thua: success ve ban nguyen ban');
+    ok(W.def.captions[0].text.includes('Thắng'), 'init sau khi thua: captions ve ban nguyen ban');
+    ok(W.def.success[0].vi.includes('Thắng'), 'init sau khi thua: success ve ban nguyen ban');
     W.cur.end(W.st, W.def, W.K);
   }
 }
@@ -650,7 +650,7 @@ section('8. mission 33 — CO addon wheelie: 3 doan dan dai, up xe => lam lai do
   w.debugCrash();
   ticks(W, 1);
   ok(W.st.seg === 1 && W.st.d === 0, 'up xe => d ve 0, van o doan 2 (khong thua nhiem vu)');
-  ok(hasToast(W, 'Úp xe rồi'), 'toast "Úp xe rồi — làm lại từ đầu đoạn 2"');
+  ok(hasToast(W, 'Lật xe rồi'), 'toast "Lật xe rồi! Làm lại từ đầu đoạn 2"');
   // Chot 2 doan con lai => WIN (can 180+260=440m => 367 tick 1.2 m/tick)
   w.active = true; w.lifted = true;
   ticks(W, 400);
@@ -679,7 +679,7 @@ section('9. mission 33 — KHONG co addon: thanh thang bang tu lam (steer 0 => v
   const W = makeWorld(); // khong dat ctx.wheelie
   const st = begin(W, 'ch7_wheelie', 'bodin');
   ok(st.hasW === false, 'init: hasW=false (khong co ctx.wheelie)');
-  ok(hasToast(W, 'sân Ba Đình'), 'init toast huong dan che do thang bang');
+  ok(hasToast(W, 'Tập bốc đầu'), 'init toast huong dan che do thang bang');
   const hud = W.cur.hud(W.st, W.def, false);
   ok(hud.prog.includes('thăng bằng'), 'hud hien thanh thang bang');
   driveTo(W, -542, 198, 20); // 2 m/tick
@@ -689,7 +689,7 @@ section('9. mission 33 — KHONG co addon: thanh thang bang tu lam (steer 0 => v
   // Giu steer sai huong => roi banh truoc => lam lai doan 2
   W.veh.state.steer = 1;
   ticks(W, 30);
-  ok(hasToast(W, 'Rơi bánh trước'), 'giu steer sai => roi banh truoc');
+  ok(hasToast(W, 'Bánh trước chạm đất'), 'giu steer sai => roi banh truoc');
   ok(W.st.seg === 1 && W.st.d < 20, 'roi => lam lai doan 2 (d ve nho, seg khong doi)');
   W.veh.state.steer = 0;
   ticks(W, 300); // can >= 180+260 = 440m => win
@@ -723,7 +723,7 @@ section('10. mission 34 — do xe: chon build => LED gan vao xe => chay thu het 
   ok(W.st.led && W.st.led.parent === W.veh.group, 'LED duoc gan vao xe (veh.group) ngay luc chon');
   ok(W.st.led.children.length === 7, 'build LED = 7 bong');
   ok(hasToast(W, 'Bảy bóng LED'), 'toast bao da gan LED 7 mau');
-  ok(W.def.joke === 'dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
+  ok(W.def.joke === 'Dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
     'build LED giu nguyen joke verbatim theo KICH_BAN_50');
   // doi xe => LED gan lai vao xe moi (khong con treo o xe cu)
   const veh2 = { type: 'scooter', group: new FakeTHREE.Group(), honk() {}, honkCount: 0, state: W.veh.state };
@@ -795,7 +795,7 @@ section('10b. mission 34 — build toc do + bam duong: def doi theo build, roi x
   ok(st1.build === 1 && W1.def.joke.includes('bám đường'), 'pick build 1 => ban bam duong');
   ok(W1.st.led.children.length === 3 && W1.st.led.children.every((m) => m.material.color === 0x38e1ff),
     'build 1 => 3 bong LED xanh');
-  ok(hasToast(W1, 'Chốt: an toàn là chính'), 'toast chot build 1');
+  ok(hasToast(W1, 'Chọn an toàn'), 'toast chot build 1');
   const exB = exemptLed(W1);
   W1.cur.end(W1.st, W1.def, W1.K);
   exB.forEach((p) => { p.__ledExempt = true; });
@@ -863,7 +863,7 @@ section('11. mission 35 — tron anh Phong: hanh lang + xean tuan + tuong ngo + 
   closeTalk(W, 0);
   ok(st.miss === 1 && st.lightsT === P.lightsT && st.lightsCd === P.lightsCd && W.talks.length === 0,
     'chon 0 (tat den) => thoat sach se, lightsT/lightsCd bat');
-  ok(hasToast(W, 'tắt đèn pha'), 'toast tat den');
+  ok(hasToast(W, 'Minh tắt đèn'), 'toast tat den');
   // dang tat den => nam trong cone cung khong bi phat hien
   st.spotCool = 0;
   {
@@ -875,7 +875,7 @@ section('11. mission 35 — tron anh Phong: hanh lang + xean tuan + tuong ngo + 
   // chon 0 khi den chua het hoi => van bi ghi so (phuong an xau)
   st.lightsT = 0; st.lightsCd = 5;
   caught();
-  ok(W.talks.length === 1 && W.talks[0].o.choices[0].vi.includes('chưa hết hồi'),
+  ok(W.talks.length === 1 && W.talks[0].o.choices[0].vi.includes('chờ một lát'),
     'den chua het hoi => gap lai, lua chon 0 bao hoi dan');
   closeTalk(W, 0);
   ok(st.miss === 2, 'den chua het hoi ma chon 0 => ghi so 2/3');
@@ -896,7 +896,7 @@ section('11. mission 35 — tron anh Phong: hanh lang + xean tuan + tuong ngo + 
   ticks(W, 1);
   ok(W.talks.length === 1, 'nam canh tuong (cach 6m < 8m) => bi phat hien');
   closeTalk(W, 2);
-  ok(st.miss === 2 && W.talks.length === 0 && hasToast(W, 'lẹm vào ngõ'),
+  ok(st.miss === 2 && W.talks.length === 0 && hasToast(W, 'rẽ vào ngõ'),
     'gan tuong ma chon 2 => luon ngo thoat, khong ghi so');
   // chon 2 khi XA tuong => ghi so
   q.bx = st.ax + st.ux * 60; q.bz = st.az + st.uz * 60; q.s = 0; q.dir = 1;
@@ -915,7 +915,7 @@ section('11. mission 35 — tron anh Phong: hanh lang + xean tuan + tuong ngo + 
   const st = begin(W, 'ch7_escape', mod.SPOTS.hoytay(W.city, W.LAYOUT));
   setRide(W, false);
   ticks(W, 3);
-  ok(hasToast(W, 'Phi xe từ Hồ Tây về Phố Cổ'), 'di bo giua duong => nhac phi xe (rideNag)');
+  ok(hasToast(W, 'đi bộ về Phố Cổ thì tới sáng mất'), 'di bo giua duong => nhac phi xe (rideNag)');
   const h1 = W.cur.hud(st, W.def, false);
   ok(h1.prog.includes('Lẩn về Phố Cổ') && h1.prog.includes('bị bắt 0/3') && h1.bar > 0 && h1.bar < 1,
     'hud vi: con duong + so lan ghi so + bar tien do (thuc te bar=' + h1.bar.toFixed(2) + ')');
@@ -924,9 +924,9 @@ section('11. mission 35 — tron anh Phong: hanh lang + xean tuan + tuong ngo + 
   ok(h2.prog.includes('ĐANG TẮT đèn'), 'hud hien trang thai tat den');
   const h3 = W.cur.hud(st, W.def, true);
   ok(h3.prog.includes('Sneak home') && h3.prog.includes('LIGHTS OFF'), 'hud anh: LIGHTS OFF');
-  const nA = W.toasts.filter((t) => t.vi.includes('Phi xe')).length;
+  const nA = W.toasts.filter((t) => t.vi.includes('đi bộ về Phố Cổ')).length;
   ticks(W, 4);
-  const nB = W.toasts.filter((t) => t.vi.includes('Phi xe')).length;
+  const nB = W.toasts.filter((t) => t.vi.includes('đi bộ về Phố Cổ')).length;
   ok(nA === 1 && nB === nA, 'nag co cooldown 4s — khong spam (dung lai 1 lan)');
   W.cur.end(W.st, W.def, W.K);
 }

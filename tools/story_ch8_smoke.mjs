@@ -229,7 +229,7 @@ const WANT = [
   {
     id: 'ch8m37', num: 37, title: 'Đi giải quyết', type: 'ch8_stern', reward: 90000,
     giverName: 'Tùng Xích (giang hồ mạng)', spot: 'oq',
-    joke: 'căng như dây đàn. Kết thúc: hai bên tranh nhau trả tiền lẩu.',
+    joke: 'Hai bên suýt đánh nhau thật, vì ai cũng đòi trả tiền lẩu.',
     captions: [
       ['Đi giải quyết về. Đã giải quyết: 2 nồi lẩu.', '@tungxich_official', 'GIẢI QUYẾT XONG ✅ anh em một nhà 🙏'],
       ['Giang hồ bây giờ đánh nhau bằng... hóa đơn.', '@hoi_hangbuom', 'lần sau bọn tao trả'],
@@ -249,17 +249,17 @@ const WANT = [
   {
     id: 'ch8m39', num: 39, title: 'Mang chó đi chơi 📒', type: 'ch8_dog', reward: 110000,
     giverName: 'Đại ca Hàng Bạc', spot: 'hangbac',
-    joke: 'con chó cực thích đi xe máy, sủa cả làng như chỉ huy. Trả về, nó đứng ở cổng đòi đi tiếp.',
+    joke: 'Con chó mê đi xe máy quá. Trả về rồi, nó ngồi ở cổng đợi Minh tới đón tiếp.',
     captions: [
-      ['Hôm nay dắt chó đi dạo. Kèm 30 người dắt dép đi theo.', '@lang_vietHung', 'con chó còn vẫy chào bọn tôi 🐕'],
+      ['Hôm nay dắt chó đi dạo. Có 30 người cầm dép chạy theo.', '@lang_vietHung', 'con chó còn vẫy chào bọn tôi 🐕'],
       ['Bạn mới của tôi thích đi xe máy hơn cả Béo.', '@beo_tahien', '😡'],
-      ['Đã trả chó về. Chó không muốn về.', '@chu_cho', 'lần sau mang nó đi tiếp đi, nhà tôi được ngủ'],
+      ['Đã trả chó về. Chó không muốn về.', '@chu_cho', 'mai lại đón nó nhé, cả xóm ngủ ngon lắm'],
     ],
   },
   {
     id: 'ch8m40', num: 40, title: 'Rải đinh 📒', type: 'ch8_nails', reward: 95000,
     giverName: 'Đại ca Hàng Bạc', spot: 'hangbac',
-    joke: 'về nhà tự cán đinh của chính mình. Tiệm vá gần nhất là tiệm vừa bị rải.',
+    joke: 'Minh tự cán phải đinh của mình. Tiệm vá gần nhất chính là tiệm vừa bị rải đinh.',
     captions: [
       ['Luật quả táo không chừa một ai 🍎', '@tiemva_ongBa', 'vá cho cháu giá đặc biệt: gấp đôi 😏'],
       ['Hôm nay đi bộ. Lý do: kỹ thuật.', '@anhPhong_CSKV', '📒'],
@@ -386,7 +386,7 @@ section('3. m36 ch8_live — de nguoi xem tụt ve 0 (thua)');
   }
   ok(W.result === 'lose', 'm36: chon cau te lien tuc -> LOSE');
   ok(st.viewers === 0, 'm36: viewers = 0 khi thua');
-  ok(hasToast(W, 'Live thất bại'), 'm36: toast bao thua');
+  ok(hasToast(W, 'Người xem bỏ đi hết'), 'm36: toast bao thua');
 }
 section('4. m36 ch8_live — dispose tai nguyen');
 {
@@ -457,7 +457,7 @@ section('7. m37 ch8_stern — qua toc do + lai vo -> mat mat (LOSE)');
   ticks(W, 5);
   ok(st.tension > 0, 'm37: chay qua toc do + be lai -> tension tang');
   ticks(W, 35); // ~40 tick * 0.0254/tick -> vuot 0.7 roi day len 1
-  ok(hasToast(W, 'Mặt bắt đầu nhão'), 'm37: toast canh bao khi tension > 0.7');
+  ok(hasToast(W, 'Sắp phì cười rồi'), 'm37: toast canh bao khi tension > 0.7');
   ticks(W, 10);
   ok(W.result === 'lose' && st.tension === 1, 'm37: tension day -> LOSE');
   // đi êm thì tension tụt về 0
@@ -537,7 +537,7 @@ section('11. m38 ch8_deal — tu choi 3 lan -> LOSE (Dai ca hoi lai tang dan)');
   closeTalk(W, pickAct(W, 'decline'));
   ok(st.declined === 1 && W.result === null, 'm38: tu choi lan 1 chua thua');
   ok(W.talks.length === 1 && st.talking === true, 'm38: Dai ca hoi lai ngay');
-  ok(W.talks[0].lines[0].vi.includes('hỏi lại cho rõ'), 'm38: loi hoi lai cap 2');
+  ok(W.talks[0].lines[0].vi.includes('hỏi lại nhé'), 'm38: loi hoi lai cap 2');
   ok(hasToast(W, 'hỏi lại (1/3)'), 'm38: toast bao hoi lai 1/3');
   closeTalk(W, pickAct(W, 'decline'));
   ok(st.declined === 2, 'm38: tu choi lan 2');
@@ -634,7 +634,7 @@ section('15. m39 ch8_dog — 3 lan dép trúng -> LOSE');
     ok(W.talks.length === 1, 'm39: lan ' + (i + 1) + ' bi chan');
     closeTalk(W, pickAct(W, 'hit'));
     ok(st.miss === i + 1, 'm39: miss ' + (i + 1) + '/3');
-    ok(hasToast(W, 'Dép trúng vào xe'), 'm39: toast dep trung xe (lan ' + (i + 1) + ')');
+    ok(hasToast(W, 'dép đã bay tới'), 'm39: toast dep trung xe (lan ' + (i + 1) + ')');
     driveTo(W, 900, 900, 0); // lui ra xa cho cool het ma khong bi chan lai
     ticks(W, 25);
   }
@@ -706,10 +706,10 @@ section('18. m40 ch8_nails — rải 4 mố -> leave -> cán đinh -> dắt bộ
   nailsScatter4(W, st);
   ok(st.phase === 'leave', 'm40: het 4 mố -> phase leave');
   ok(W.props.length === 5, 'm40: 5 props (tiem + 4 mố đinh)');
-  ok(hasToast(W, 'Rải xong mố 1/4') && hasToast(W, 'Rải xong mố 3/4'), 'm40: toast tung mố');
-  ok(hasToast(W, 'Rải xong 4/4'), 'm40: toast xong 4/4');
+  ok(hasToast(W, 'Rải xong điểm 1/4') && hasToast(W, 'Rải xong điểm 3/4'), 'm40: toast tung mố');
+  ok(hasToast(W, 'Rải xong cả 4 điểm'), 'm40: toast xong 4/4');
   ok(Math.abs(W.beacons[0].x - HBAC.x) < 0.01 && Math.abs(W.beacons[0].z - HBAC.z) < 0.01, 'm40: beacon ve diem hen');
-  ok(!W.toasts.some((t) => t.vi.includes('đừng để chân xuống')), 'm40: đang lái -> khong nag');
+  ok(!W.toasts.some((t) => t.vi.includes('đừng xuống xe')), 'm40: đang lái -> khong nag');
   const hl = W.cur.hud(st, W.def, false);
   ok(hl && hl.bar >= 0.8 && hl.prog.includes('4/4'), 'm40: hud leave bar >= 0.8, prog 4/4');
   // leave: phi về điểm hẹn -> cán đinh của mình (kịch bản cố định)
@@ -720,7 +720,7 @@ section('18. m40 ch8_nails — rải 4 mố -> leave -> cán đinh -> dắt bộ
   ok(Math.abs(W.beacons[0].x - st.hx) < 0.01 && Math.abs(W.beacons[0].z - st.hz) < 0.01, 'm40: beacon ve tiem vá');
   // walk: còn lái xe -> nag
   ticks(W, 2);
-  ok(hasToast(W, 'Xe xẹp bánh — xuống dắt bộ đã!'), 'm40: walk khi con lai xe -> nag');
+  ok(hasToast(W, 'Xe xẹp lốp rồi, xuống dắt bộ thôi!'), 'm40: walk khi con lai xe -> nag');
   ok(W.result === null, 'm40: chua xong khi con lai xe');
   // xuống xe, dắt bộ tới tiệm -> WIN
   setRide(W, false);
@@ -730,7 +730,7 @@ section('18. m40 ch8_nails — rải 4 mố -> leave -> cán đinh -> dắt bộ
   ok(W.hoso && W.hoso.length === 1 && W.hoso[0].kind === 'nails', 'm40: K.hoso kind nails');
   ok(W.succeedPre && W.succeedPre.length === 0, 'm40: succeed([])');
   const hw = W.cur.hud(st, W.def, false);
-  ok(hw && hw.bar >= 0.9 && hw.prog.includes('XẾP BANH'), 'm40: hud walk bar >= 0.9');
+  ok(hw && hw.bar >= 0.9 && hw.prog.includes('XẸP LỐP'), 'm40: hud walk bar >= 0.9');
 }
 section('19. m40 ch8_nails — đi bộ: scatter không nag, leave có nag');
 {
@@ -739,11 +739,11 @@ section('19. m40 ch8_nails — đi bộ: scatter không nag, leave có nag');
   const st = begin(W, 'ch8_nails', mod.SPOTS.hangbac(W.city, W.LAYOUT));
   nailsScatter4(W, st);
   ok(st.phase === 'leave', 'm40: di bo van cai du 4 mố (scatter khong yeu cau lai xe)');
-  ok(!W.toasts.some((t) => t.vi.includes('đừng để chân xuống')), 'm40: scatter khong nag');
+  ok(!W.toasts.some((t) => t.vi.includes('đừng xuống xe')), 'm40: scatter khong nag');
   driveTo(W, HBAC.x, HBAC.z, 0);
   ticks(W, 3);
   ok(st.phase === 'leave', 'm40: leave khi di bo -> chua can đinh');
-  ok(hasToast(W, 'Rải xong rồi thì phi xe về'), 'm40: nag yeu cau len xe');
+  ok(hasToast(W, 'Rải xong rồi thì đi xe về'), 'm40: nag yeu cau len xe');
   ok(st.nagCd > 0, 'm40: cooldown nag du dat');
   setRide(W, true);
   ticks(W, 1);
