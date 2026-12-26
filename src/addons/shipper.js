@@ -216,15 +216,15 @@ export function create(ctx) {
     bumpAch();
     if (s >= 5) {
       const c = pick(CALL_FIVE);
-      toast(`⭐⭐⭐⭐⭐ ${order.name}: "${fill(c[0], { addr: order.addr })}" +${fmtVND(PAY + tip)}`,
-        `5 stars from ${order.name} +${fmtVND(PAY + tip)}`, '#8f8');
+      toast(`⭐⭐⭐⭐⭐ ${order.name}: "${fill(c[0], { addr: order.addr })}" — trả ${fmtVND(PAY + tip)} tiền công.`,
+        `5 stars from ${order.name}, paid ${fmtVND(PAY + tip)}`, '#8f8'); // VIEC code48 #7: sentence, no +
     } else if (order.spill) {
       const c = pick(CALL_SPILL);
       toast(`⭐ ${order.name}: "${fill(c[0], {})}" — cốc này 1 sao, không được bo đồng nào`,
         `1 star — spilled, no tip`, '#ff9d5c');
     } else {
-      toast(`⭐ x${s} ${order.name} nhận hàng — +${fmtVND(PAY + tip)}${order.gate ? ' (để ở cổng)' : ''}`,
-        `${s} stars — +${fmtVND(PAY + tip)}${order.gate ? ' (gate drop)' : ''}`, '#ffd166');
+      toast(`⭐ x${s} ${order.name} nhận hàng — thu ${fmtVND(PAY + tip)}${order.gate ? ' (đã để ở cổng)' : ''}.`,
+        `${s} stars — earned ${fmtVND(PAY + tip)}${order.gate ? ' (gate drop)' : ''}`, '#ffd166'); // VIEC code48 #7
     }
     if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
     if (done >= ORDERS_N) { endShift(true); return; }

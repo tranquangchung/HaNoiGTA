@@ -90,6 +90,17 @@ export const PLACES = [
 ];
 
 // street vendors (hàng rong / xe gánh đứng yên): cheap snacks, B key works here too
+// VIEC code48 #5: nhà nghỉ — the ONLY places you may sleep (25 m rule,
+// enforced in phone.js). `at` is a rough map spot; life.js snaps each one to
+// a free kerbside lot and builds the little guesthouse there. Minh's house
+// (story_ch5, Outer Quarter) also counts as a sleep spot.
+export const INNS = [
+  { id: 'ngha_phoco', vi: 'Nhà nghỉ An Bình · Phố Cổ', en: 'An Binh guesthouse, Old Quarter', at: [170, -300] },
+  { id: 'ngha_tayho', vi: 'Nhà nghỉ Hồ Tây', en: 'West Lake guesthouse', at: [-420, -60] },
+  { id: 'ngha_gialam', vi: 'Nhà nghỉ Gia Lâm', en: 'Gia Lam guesthouse', at: [430, 150] },
+  { id: 'ngha_vinhtuy', vi: 'Nhà nghỉ Vĩnh Tuy', en: 'Vinh Tuy guesthouse', at: [120, 520] },
+];
+
 export const VENDOR_SNACKS = [
   I('v_trada', 'Trà đá', 'Iced tea', 5000, 2, 35, { cool: true }),
   I('v_keolac', 'Kẹo lạc', 'Peanut candy', 5000, 5, 10),

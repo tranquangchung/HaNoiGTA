@@ -544,6 +544,11 @@ export function createMissions(ctx) {
     for (const cb of cbs) { try { cb({ id: a.id, win, reward, vi: a.vi, en: a.en }); } catch (e) { /* cb error */ } }
   }
 
+  // VIEC code48 #4: the player went down mid-job — fail through the SAME path
+  // as any other loss (finish(false)); entry fee/wager is settled by clearFee,
+  // chapter progress untouched, redo allowed.
+  function failActive() { if (active) finish(false); }
+
   // ---- mission start (beacon path, select() path, or direct call) ----
   function start(id) {
     id = +id;
@@ -1067,7 +1072,7 @@ export function createMissions(ctx) {
 
   return {
     start, update, markers, list, onComplete, save, load, debugComplete,
-    select, chapters, getStory, getPrologue, raceState,
+    select, chapters, getStory, getPrologue, raceState, fail: failActive,
     get beacons() { return beaconRoot; },
     get active() { return active; },
     get money() { return money; },

@@ -291,10 +291,10 @@ export function create(ctx) {
       stats.spent += pay; stats.rides++; stats.km += S.s / 1000; save();
       // LOI: wallet may be short of the fare — say so instead of charging silently
       const short = pay < paid - 1 ? ` · hết tiền, chỉ thu ${fmt(pay)}` : '';
-      if (early) toast(`Xuống giữa đường · −${fmt(pay)}${short}`, `Got off early · −${fmt(pay)}${short ? ' (short on cash)' : ''}`);
+      if (early) toast(`Xuống giữa đường · thu ${fmt(pay)} tiền xe${short}`, `Got off early · fare ${fmt(pay)}${short ? ' (short on cash)' : ''}`); // VIEC code48 #7
       else {
         stats.done++; save();
-        toast(`📍 Đã tới ${S.dest.vi}! −${fmt(pay)}${short} · ⭐⭐⭐⭐⭐`, `Arrived at ${S.dest.en}! −${fmt(pay)}${short ? ' (short on cash)' : ''}`);
+        toast(`📍 Đã tới ${S.dest.vi}! Thu ${fmt(pay)} tiền xe${short} · ⭐⭐⭐⭐⭐`, `Arrived at ${S.dest.en}! Fare ${fmt(pay)}${short ? ' (short on cash)' : ''}`); // VIEC code48 #7
         feed(`Vừa chở một vị khách tới ${S.dest.vi}, khách cho 5 sao, ngày hôm nay thật đẹp 🛵`,
           `Just dropped a passenger at ${S.dest.en}, five stars!`);
       }

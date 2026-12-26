@@ -12,7 +12,8 @@ import { getLib } from '../world/35_chars.js';
 
 const SAVE_KEY = 'hanoi36_biahoi';
 const CUP_PRICE = 10000;        // ₫ per glass
-const HOME_REWARD = 50000;      // ₫ safe-arrival gift
+// VIEC code48 #6b: safe arrival pays no cash — the toast keeps the praise only
+const HOME_REWARD = 0;          // ₫ safe-arrival gift (kept as a knob, now 0)
 const FINE = 2000000;           // ₫ nồng độ cồn fine (comic-painful)
 const DRUNK_MAX = 6;            // glasses that fit in one head
 const DECAY_PER_S = 1 / 120;    // sober up: 1 glass per 2 min of sim
@@ -331,12 +332,12 @@ export function create(ctx) {
   // ---------------------------------------------------------------- arrive home
   function arriveHome() {
     const ps = P().state;
-    if (ps) ps.money = (ps.money || 0) + HOME_REWARD;
+    if (ps && HOME_REWARD > 0) ps.money = (ps.money || 0) + HOME_REWARD;
     stats.homes++;
     sndHome();
     S.drunk = 0;
     S.phase = 'idle';
-    toast(`🏠 Về đến nhà an toàn! +${HOME_REWARD.toLocaleString('vi')}đ tiền thưởng`, 'Home safe! +50,000đ tip for making it', '#7bd88a');
+    toast('🏠 Về đến nhà an toàn! Đi một mạch không dừng ngả nào, giỏi lắm!', 'Home safe — straight through the night without stopping. Well done!', '#7bd88a');
     post('🏠 Uống bia hơi xong đi bộ về cho lành. Tới cửa mới nhớ ra xe máy vẫn để ở quán. Ai từng như thế giơ tay!!! 🍺🛵', 'Made it home after bia hoi night — Grab driver even wished me good night', 'biahoi');
     saveDue = true;
   }
@@ -502,7 +503,7 @@ export function create(ctx) {
       { key: 'B', vi: 'Ngồi quán bia hơi (gần chấm 🍺 trên bản đồ); khi đã ngồi: SPACE nhấn đúng nhịp để dzô', en: 'Sit at the bia hoi stall; then press SPACE on the beat to clink' },
       { key: 'B', vi: 'Đứng lên khỏi quán, bắt đầu về nhà', en: 'Stand up and head home' },
       { key: '—', vi: 'Ban đêm có chốt thổi nồng độ cồn: say mà lái xe = phạt 2 triệu + bị "gửi" xe; đi bộ/Grab thì an toàn', en: 'Night breathalyzer checks: drunk on a vehicle = 2M fine + impound; on foot or Grab = safe' },
-      { key: '—', vi: 'Về đến nhà an toàn: +50.000₫ và một bài đăng Facebook', en: 'Get home safe: +50,000₫ and a Facebook post' },
+      { key: '—', vi: 'Về đến nhà an toàn: một bài đăng Facebook chúc mừng', en: 'Get home safe: a congratulatory Facebook post' },
     ],
     get phase() { return S.phase; },
     get stall() { return S.stall ? { x: S.stall.x, z: S.stall.z } : null; },

@@ -160,7 +160,11 @@ async def run(g):
     ck('t18 mở điện thoại: đói không giảm', po and abs(f1 - f0) < 0.05, (po, f0, f1))
 
     # ---- 10. ngủ dậy không tự no ----
-    st = await T("(()=>{__T.setHour(23);const s=GH.player.state;s.money=1000000;if(GH.police&&GH.police.setHeat)GH.police.setHeat(0);"
+    # VIEC code48 #5: sleep only works within 25 m of a bed — stand at the
+    # first inn so the test exercises a real sleep, assertions unchanged.
+    st = await T("(()=>{const l=GH.addons.find(a=>a.id==='life');const b=l.debug.inns[0];"
+                  "GH.player.teleport(b.x,b.z,0);__T.steps(1);"
+                  "__T.setHour(23);const s=GH.player.state;s.money=1000000;if(GH.police&&GH.police.setHeat)GH.police.setHeat(0);"
                   "__T.setFed(30);s.health=Math.min(s.health,30);s.stamina=5;__T.steps(6);return __T.stat()})()")
     slept = await T("__T.phoneSleep()")
     st2 = await T("(()=>{__T.steps(6);return Object.assign(__T.stat(),{dayT:+GH.state.dayT.toFixed(4)})})()")

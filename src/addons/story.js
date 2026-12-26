@@ -2866,6 +2866,8 @@ export function create(ctx) {
     },
     info() {
       const nx = nextMission();
+      // VIEC code48 #4: tên người giao — đang chờ ở giver (idle) hoặc đang làm (cur)
+      const gd = giverDef || (cur && cur.def);
       return {
         phase, introSeen: !!save.introSeen, done: save.done.slice(),
         cardSeen: save.cardSeen.slice(),
@@ -2873,6 +2875,8 @@ export function create(ctx) {
         next: nx ? nx.id : null,
         cur: cur ? cur.def.id : null,
         giver: giverDef ? giverDef.id : null,
+        // VIEC code48 #4: tên người giao (báo "tới gặp <tên> làm lại" khi gục giữa nhiệm vụ)
+        giverName: gd && gd.giver ? (gd.giver.short || gd.giver.name || '') : '',
         giverPos: giverSpot ? { x: giverSpot.x, z: giverSpot.z } : null,
         nearGiver: nearGiverNow,
         placePending, placed: placeDone,

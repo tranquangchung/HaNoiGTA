@@ -21,7 +21,8 @@ const PROM = { rx: 261, rz: 221 };            // lakeside promenade (lake 250/21
 const THEATRE_A = -0.72;                      // NE shore angle (x+, z-)
 const STAGE = { x: Math.cos(THEATRE_A) * 250 * 0.93, z: Math.sin(THEATRE_A) * 210 * 0.93 };
 const VIEW = { x: Math.cos(THEATRE_A) * PROM.rx, z: Math.sin(THEATRE_A) * PROM.rz };
-const REWARD = { snatch: 60000, crash: 50000, stalled: 40000, puppet: 30000 };
+// VIEC code48 #6a: puppet show pays no cash (stamina + applause instead)
+const REWARD = { snatch: 60000, crash: 50000, stalled: 40000, puppet: 0 };
 const TIMEOUT = { snatch: 150, crash: 90, stalled: 120 };
 const NAMES = {
   snatch: ['Cướp giật!', 'Bag snatcher!'],
@@ -192,7 +193,9 @@ export function create(ctx) {
     if (result === 'done') {
       const r = e.reward;
       if (r > 0) ps.money = (ps.money || 0) + r;
-      toast(msgVi + (r > 0 ? ' +' + fmtVND(r) : ''), msgEn + (r > 0 ? ' +' + fmtVND(r) : ''), '#8f8');
+      // VIEC code48 #7: money in plain sentences, no "+"/"−" symbols
+      toast(msgVi + (r > 0 ? ' Thưởng ' + fmtVND(r) + ' đã vào ví.' : ''),
+        msgEn + (r > 0 ? ' Reward ' + fmtVND(r) + ' added.' : ''), '#8f8');
       feed(msgVi, msgEn);
     } else if (msgVi) toast(msgVi, msgEn, result === 'cancel' ? '#9ad0ff' : '#ff9d5c');
     for (const p of e.people) disposePerson(p);
@@ -500,9 +503,10 @@ export function create(ctx) {
       e.watch += h;
       if (e.watch >= 20) {
         e.paid = true; puppetPaidDay = day;
-        ps.money = (ps.money || 0) + e.reward;
-        toast('Xem múa rối nước: Chú Tễu chào khán giả! +' + fmtVND(e.reward),
-          'Watched the water puppets — Chú Tễu bows! +' + fmtVND(e.reward), '#8f8');
+        // VIEC code48 #6a: no cash from a free show — a good night's rest instead
+        if (typeof ps.stamina === 'number') ps.stamina = typeof ps.stMax === 'number' ? ps.stMax : 100;
+        toast('Chú Tễu cúi chào. Xem ké mà vỗ tay to nhất đám!',
+          'Chú Tễu bows — the loudest applause from the cheap seats!', '#8f8');
         feed('Vừa xem múa rối nước bên hồ Gươm 🎭', 'Just watched the water puppets at Hoàn Kiếm 🎭');
         stats.done++;
       }
