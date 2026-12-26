@@ -1100,7 +1100,7 @@ export function createHUD(ctx) {
       lgDot(g, 13, 8, 5.5, '#ff4433', '#000');
       g.fillStyle = '#000'; g.font = '800 8px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText('!', 13, 8.5); } },
-    { vi: 'Chỗ chụp ảnh đẹp', en: 'Photo spot', d: (g) => {
+    { vi: 'Camera phạt nguội (quá 100 km/h)', en: 'Speed camera (over 100 km/h)', d: (g) => {
       g.fillStyle = '#f2f2ee'; g.fillRect(6, 4, 14, 9); g.fillRect(10, 2, 5, 3);
       g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(13, 8.5, 3, 0, Math.PI * 2); g.fill(); } },
     { vi: 'Bắt đầu đua tính giờ', en: 'Time trial start', d: (g) => {
