@@ -598,7 +598,7 @@ export function create(ctx) {
         cd -= h;
         if (cd <= 0) {
           cd = 15;   // retry soon if no valid spot was found
-          const kinds = ['snatch', 'crash', 'stalled'];
+          const kinds = ps.onFoot ? ['crash', 'stalled'] : ['snatch', 'crash', 'stalled'];   // a thief on wheels needs a chaser on wheels
           spawn(kinds[(Math.random() * kinds.length) | 0]);
         }
       }

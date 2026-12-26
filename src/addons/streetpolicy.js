@@ -11,8 +11,9 @@
 const GAP_S = 90;   // seconds between two street events, whatever the source
 
 export function makePolicy(ctx) {
-  let holder = null;          // module name of the live event, or null
-  let lastEnd = -1e9;         // performance.now()/1000 of the last release
+  // one slot for the whole game: every module's policy points at the same one
+  const slot = ctx.streetSlot || (ctx.streetSlot = { holder: null, lastEnd: -1e9 });
+  let mine = null;            // the name this module holds the slot under
   const now = () => performance.now() / 1000;
 
   // mission / Grap order / dialogue — the player is "taken", nothing may pop up
@@ -44,17 +45,17 @@ export function makePolicy(ctx) {
     return missionBusy();
   }
 
-  function gapOk() { return now() - lastEnd >= GAP_S; }
+  function gapOk() { return now() - slot.lastEnd >= GAP_S; }
 
   // claim(name, force) — force=true skips the 90 s gap (player-initiated only)
   function claim(name, force) {
-    if (holder || (!force && !gapOk())) return false;
-    holder = name;
+    if (slot.holder || (!force && !gapOk())) return false;
+    slot.holder = mine = name;
     return true;
   }
-  function unclaim() { holder = null; }              // claim failed — no gap stamp
-  function release() { if (holder) { holder = null; lastEnd = now(); } }
-  function heldBy() { return holder; }
+  function unclaim() { if (mine && slot.holder === mine) slot.holder = null; mine = null; }              // claim failed — no gap stamp
+  function release() { if (mine && slot.holder === mine) { slot.holder = null; slot.lastEnd = now(); } mine = null; }
+  function heldBy() { return slot.holder; }
 
   return { missionBusy, busyNow, gapOk, claim, unclaim, release, heldBy, GAP_S };
 }
