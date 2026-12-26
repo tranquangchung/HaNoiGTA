@@ -1,3 +1,4 @@
+import { vehiclesNear } from '../core/32_vehicles.js';
 // nearby.js — manager tập trung "lại gần làm được gì" (VIEC code12).
 // Mỗi tính năng đăng ký một spec {phím, vị trí, bán kính, chữ, việc}. Quét ~4.5
 // lần/giây, chọn ĐÚNG MỘT thứ cho mỗi phím (gần nhất), hiện tối đa hai dòng
@@ -32,7 +33,6 @@ const G = {
     'Mấy cốc? Đừng nói một, không ai tin đâu.'] },
 };
 
-import { vehiclesNear } from '../core/32_vehicles.js';
 export function create(ctx) {
   const specs = [];   // {id,key,r,pos(),text(),act(),usable(),greet,ride}
   const greetState = {};   // specId -> {cd, line}
