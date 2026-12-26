@@ -703,7 +703,7 @@ function initTune(st, def, spot, K) {
   makeGarageProps(K, spot);
   K.talk([
     { sp: 'Thợ Cường', vi: 'Minh đấy hả? Tùng bảo mày sắp đua nên cần độ xe. Đưa xe đây anh xem... ôi, xe này còn chạy được là giỏi rồi.' },
-    { sp: 'Thợ Cường', vi: 'Anh cho nợ 500k tiền đồ. Mày muốn chạy nhanh, chạy chắc hay chạy cho người ta nhìn?' },
+    { sp: 'Thợ Cường', vi: 'Anh cho nợ 500k tiền độ. Mày muốn chạy nhanh, chạy chắc hay chạy cho người ta nhìn?' },
     { sp: 'Minh', vi: 'Có gói nào vừa nhanh, vừa chắc, vừa đẹp mà rẻ không anh? ...Vâng, thế để em chọn một cái.' },
   ], {
     choices: TUNE_BUILDS.map((b) => ({ vi: b.choice })),
@@ -1172,14 +1172,14 @@ export const CHAPTER = {
       id: 'ch7m34', num: 34, title: 'Độ xe trước giải', type: 'ch7_tune', reward: 85000,
       giver: {
         name: 'Thợ Cường (tiệm độ xe Hồ Tây)', short: 'Thợ Cường',
-        where: { vi: 'Hồ Tây, bờ đông bắc — tiệm độ xe bám đường ring quanh hồ', en: 'West Lake, northeast shore — the tuning shop on the ring road' },
+        where: { vi: 'Hồ Tây, bờ đông bắc — tiệm độ xe bám đường vòng quanh hồ', en: 'West Lake, northeast shore — the tuning shop on the ring road' },
         spot: 'garage',
         objVi: 'Tìm thợ Cường — tiệm độ xe Hồ Tây (Q để nói chuyện)',
         objEn: 'Find Tho Cuong — West Lake tuning shop (Q to talk)',
       },
       intro: [
         { sp: 'Thợ Cường', vi: 'Minh đấy hả? Tùng bảo mày sắp đua nên cần độ xe. Đưa xe đây anh xem... ôi, xe này còn chạy được là giỏi rồi.' },
-        { sp: 'Thợ Cường', vi: 'Anh cho nợ 500k tiền đồ. Mày muốn chạy nhanh, chạy chắc hay chạy cho người ta nhìn?' },
+        { sp: 'Thợ Cường', vi: 'Anh cho nợ 500k tiền độ. Mày muốn chạy nhanh, chạy chắc hay chạy cho người ta nhìn?' },
         { sp: 'Thợ Cường', vi: 'Chọn gì thì chọn, độ xong phải chạy thử một vòng cho anh xem. Có rơi con ốc nào thì nhặt về nhé.' },
         { sp: 'Minh', vi: 'Có gói nào vừa nhanh, vừa chắc, vừa đẹp mà rẻ không anh? ...Vâng, thế để em chọn một cái.' },
       ],

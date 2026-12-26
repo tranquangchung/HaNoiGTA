@@ -451,7 +451,7 @@ function tickDe(h, st, def, K) {
       { sp: '', vi: 'Minh vừa về tới ngõ thì gặp Bà Tư đứng chống nạnh trước cửa.' },
       { sp: 'Bà Tư', vi: 'Nghe tin mày đánh đề chưa?' },
       { sp: 'Bà Tư', vi: 'Đã bảo rồi mà.' },
-      { sp: 'Minh', vi: 'Con mất ' + dong(P.bet) + ' rồi bà ạ. Cháu còn nợ sạp đề một ít nữa.' },
+      { sp: 'Minh', vi: 'Cháu mất ' + dong(P.bet) + ' rồi bà ạ. Cháu còn nợ sạp đề một ít nữa.' },
       { sp: 'Bà Tư', vi: 'Trả đi rồi về. Lần sau còn đánh nữa là bà giữ hộ cái ví, mỗi ngày phát cho tiền cốc trà.' },
     ], { after: () => {
       K.addMoney(-P.bet);
@@ -478,7 +478,7 @@ function hudDe(st, def, en) {
   if (st.phase === 'done') {
     return { prog: en ? 'Dream over.' : 'Hết một giấc mơ.', bar: 1 };
   }
-  return { prog: en ? 'Dozing off at the dream-book stall...' : 'Gục gà ngủ gật ở sạp sổ mơ...', bar: 0.4 };
+  return { prog: en ? 'Dozing off at the dream-book stall...' : 'Gà gật ngủ gục ở sạp sổ mơ...', bar: 0.4 };
 }
 function keyDe(e, st, def, K) {
   if (!e || e.repeat) return false;
@@ -651,7 +651,7 @@ function homePicked(st, def, K, c) {
     st.officer = K.makeNpc(K.KIT.police);
     K.addProp(st.officer, cp.x + 2.4, cp.z + 1.6);
     st.mine.push(st.police, st.officer);
-    K.toast('Tự lái về Nhà Minh — chỗ cột sáng đỏ là chốt công an thổi nồng độ cồn đấy.', 'Drive home — a red light column marks the breathalyser checkpoint mid-way.', '#ff4d6d');
+    K.toast('Tự lái về nhà Minh — chỗ cột sáng đỏ là chốt công an thổi nồng độ cồn đấy.', 'Drive home — a red light column marks the breathalyser checkpoint mid-way.', '#ff4d6d');
     K.setBeacon([
       { x: cp.x, z: cp.z, color: K.KIT.uiRed, h: 16 },
       { x: hp.x, z: hp.z, color: K.KIT.uiGreen, h: 20 },
@@ -699,7 +699,7 @@ function tickHome(h, st, def, K) {
       const pl = K.ctx.player;
       if (pl && typeof pl.teleport === 'function') pl.teleport(st.homePt.x, st.homePt.z, 0);
       K.talk([
-        { sp: '', vi: 'Xe ôm dừng trước cửa Nhà Minh. Anh tài quay sang:' },
+        { sp: '', vi: 'Xe ôm dừng trước cửa nhà Minh. Anh tài quay sang:' },
         { sp: 'Anh xe ôm', vi: 'Tới rồi. Cho anh xin ' + dong(P.omFee) + '. Nãy em ngủ gật, chảy dãi ra hết áo anh đấy.' },
       ], { after: () => {
         K.addMoney(-P.omFee);
@@ -802,7 +802,7 @@ function tickHome(h, st, def, K) {
           { sp: '', vi: '(Anh Phong ghi sổ: "Uống bia rồi mà vẫn tự lái." — và mời một chén trà phường.)' },
         ] : [
           { sp: '', vi: 'Về tới nhà, không gặp chốt nào. Nhưng tim thì đập từ nãy tới giờ.' },
-          { sp: '', vi: 'Minh gửi xe trước cửa Nhà Minh, tự nhủ: lần sau không bao giờ tự lái nữa.' },
+          { sp: '', vi: 'Minh gửi xe trước cửa nhà Minh, tự nhủ: lần sau không bao giờ tự lái nữa.' },
         ],
         joke: st.caught
           ? 'Đã uống mà còn tự lái: tiền phạt đủ uống bia cả tháng.'

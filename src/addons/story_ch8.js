@@ -425,7 +425,7 @@ function endDeal(st) { st.talking = false; st.over = true; }
 // ------------------------------------------------------------------ nhiệm vụ 39 — Mang chó đi chơi 📒
 // Mượn con chó hay sủa của đối thủ ở làng ven đô (rìa phía bắc khu đô thị mới — bản đồ
 // không có POI Việt Hưng, xem báo cáo). Ba pha: 'go' — đạp xe tới giữa làng (beacon xanh);
-// 'meet' — ông Cho chủ chó vui vẻ cho mượn (hội thoại); 'flee' — cún ngồi sau xe, dân làng
+// 'meet' — chú Chiến chủ chó vui vẻ cho mượn (hội thoại); 'flee' — cún ngồi sau xe, dân làng
 // cầm gậy dép đuổi theo; bị bắt thì mở hội thoại 3 lựa chọn (2 thoát: đuổi dân làng ra xa,
 // 1 phanh gấp: dép trúng xe = cún hoảng + miss). Miss đủ maxMiss là hỏng việc (fail).
 // Thắng: chở chó tới cổng làng (cách tâm làng gateD mét, hướng về chỗ Đại ca) khi đang
@@ -473,7 +473,7 @@ function villagerProp(K, shirt) {
   return g;
 }
 function ownerProp(K) {
-  // ông Cho (chủ chó): người làng + nón lá (hình trụ thuôn)
+  // chú Chiến (chủ chó): người làng + nón lá (hình trụ thuôn)
   const T = K.THREE;
   const g = villagerProp(K, 0x6d4520);
   const hat = new T.Mesh(new T.CylinderGeometry(0.02, 0.3, 0.14, 10), new T.MeshLambertMaterial({ color: 0xc49a6c }));
@@ -503,7 +503,7 @@ function initDog(st, def, spot, K) {
   K.setBeacon([{ x: lang.x, z: lang.z, color: K.KIT.uiGreen, h: 16 }]);
   // LOI #56 (GOPY mục C): cún là hành khách — visual hộp do chương tự dựng (chó
   // không có rig người), ngồi trên giá để đồ phía sau yên (seat override). Đứng
-  // chờ ở làng; hết nói chuyện với ông Cho thì tới xe trèo lên. Headless (không
+  // chờ ở làng; hết nói chuyện với chú Chiến thì tới xe trèo lên. Headless (không
   // scene) -> prop cũ + glue bám chân người chơi trong tickDog.
   const dogG = dogProp(K);
   st.h = K.pax({ x: lang.x + 2, z: lang.z + 2, custom: dogG, seat: { x: 0, y: 0.48, z: -0.70 }, name: 'cún' });
@@ -539,8 +539,8 @@ function startFlee(st, def, K) {
 function ownerMeet(st, def, K) {
   st.phase = 'meet'; st.talking = true;
   K.talk([
-    { sp: 'Ông Cho (chủ chó)', vi: 'Mượn con chó này á? Nó sủa từ 5 giờ sáng tới giờ, chú đang nhức hết cả đầu.' },
-    { sp: 'Ông Cho', vi: 'Đi chơi một hôm à? Đi hai hôm cũng được. Nhưng nhớ trả nhé, mà nó sợ dép lắm đấy.' },
+    { sp: 'Chú Chiến (chủ chó)', vi: 'Mượn con chó này á? Nó sủa từ 5 giờ sáng tới giờ, chú đang nhức hết cả đầu.' },
+    { sp: 'Chú Chiến', vi: 'Đi chơi một hôm à? Đi hai hôm cũng được. Nhưng nhớ trả nhé, mà nó sợ dép lắm đấy.' },
     { sp: 'Minh', vi: 'Dạ. Mà chú nhớ báo cho làng biết là cháu MƯỢN nhé... Chú ơi?' },
   ], { after: () => { st.talking = false; startFlee(st, def, K); } });
 }
@@ -649,7 +649,7 @@ function hudDog(st, def, en) {
     return { prog: en ? 'Talking with the dog owner...' : 'Đang nói chuyện với chủ chó...', bar: -1 };
   }
   return {
-    prog: en ? 'Fleeing with the pup — gate ' + Math.round(st.dGoal || 0) + ' m (dính dép ' + (st.miss || 0) + '/' + P.maxMiss + ')'
+    prog: en ? 'Fleeing with the pup — gate ' + Math.round(st.dGoal || 0) + ' m (hit by slippers ' + (st.miss || 0) + '/' + P.maxMiss + ')'
       : 'Chở cún ra khỏi làng, còn ' + Math.round(st.dGoal || 0) + ' m tới cổng (dính dép ' + (st.miss || 0) + '/' + P.maxMiss + ')',
     bar: Math.max(0, Math.min(1, 1 - (st.dGoal || 0) / Math.max(1, st.dg0 || 1))),
   };
@@ -903,7 +903,7 @@ export const CHAPTER = {
       fail: [
         { sp: '', vi: 'Người xem bỏ đi hết, để lại đúng một bình luận: "buôn nước lã". Thử lại nhé!' },
       ],
-      joke: 'camera quay đúng cái đầu hói của Tùng Xích. "Đó là thí nghiệm đối chứng!"',
+      joke: 'Camera quay đúng cái đầu hói của Tùng Xích. "Đó là thí nghiệm đối chứng!"',
       captions: [
         CAP('Hợp tác với giang hồ mạng 200k người theo dõi. Tóc chưa mọc nhưng người theo dõi thì mọc 📈', '@tungxich_official', 'nhớ bấm theo dõi 🙏'),
         CAP('Khoa học chứng minh: nước mọc tóc làm mọc... đơn hàng.', '@khach_hoi', 'em mua 3 chai'),

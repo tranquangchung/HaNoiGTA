@@ -148,7 +148,7 @@ export function create(ctx) {
         if (Math.random() < 0.65 && ctx.police && ctx.police.addHeat) {
           ctx.police.addHeat(0.7);
           policeNoticed = true;
-          toast('👮 Cơ động thấy cậu bốc đầu từ sáng — rã đội đuổi theo kìa!',
+          toast('👮 Cơ động thấy cậu bốc đầu từ sáng — cả đội đuổi theo kìa!',
             'A traffic cop clocked your wheelie — chase incoming!', '#ff5f5f');
           if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('wheelie', 'Bốc đầu giữa phố — bị cơ động giao thông bắt gặp', 'Wheelie spotted by a traffic cop');
         }

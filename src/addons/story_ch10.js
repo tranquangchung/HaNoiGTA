@@ -415,8 +415,8 @@ export const CHAPTER = {
       giver: {
         name: 'Đại ca',
         short: 'Đại ca',
-        where: { vi: 'Điểm tụ họp — phố Cổ', en: 'Rally point — the Old Quarter' },
-        objVi: 'Tìm Đại ca — điểm tụ họp ở phố Cổ (Q để nói chuyện)',
+        where: { vi: 'Điểm tụ họp — phố cổ', en: 'Rally point — the Old Quarter' },
+        objVi: 'Tìm Đại ca — điểm tụ họp ở phố cổ (Q để nói chuyện)',
         objEn: 'Find Dai ca — the rally point in the Old Quarter (press Q to talk)',
         spot: 'hopmat',
       },
@@ -553,7 +553,7 @@ export const CHAPTER = {
       fail: [
         { sp: 'Béo', vi: 'Bị thổi còi rồi! Đã bảo đi đúng luật khó lắm mà. Quay về chạy lại từ đầu thôi.' },
       ],
-      joke: 'lần đầu trong đời dừng cả đèn vàng. Béo: "Mày ốm à? Bình thường mày có thế đâu." Còi mở túi ra xem: mác "Lui Vuiton".',
+      joke: 'Lần đầu trong đời dừng cả đèn vàng. Béo: "Mày ốm à? Bình thường mày có thế đâu." Còi mở túi ra xem: mác "Lui Vuiton".',
       captions: [
         CAP('Đang chở đồ hiệu cùng anh em 😎', '@daica_hangbac', 'XÓA'),
         CAP('Lui Vuiton chính hãng giá tốt, nhắn em 👜', '@daica_hangbac', 'XÓA NGAY'),
@@ -566,8 +566,8 @@ export const CHAPTER = {
       giver: {
         name: 'Đại ca',
         short: 'Đại ca',
-        where: { vi: 'Điểm lấy hàng — phía đông phố Cổ', en: 'Pickup point — east Old Quarter' },
-        objVi: 'Tìm Đại ca — điểm lấy hàng ở phía đông phố Cổ (Q để nói chuyện)',
+        where: { vi: 'Điểm lấy hàng — phía đông phố cổ', en: 'Pickup point — east Old Quarter' },
+        objVi: 'Tìm Đại ca — điểm lấy hàng ở phía đông phố cổ (Q để nói chuyện)',
         objEn: 'Find Dai ca — the pickup point in the east Old Quarter (press Q to talk)',
         spot: 'layhang',
       },
@@ -603,7 +603,7 @@ export const CHAPTER = {
       fail: [
         { sp: 'Đại ca', vi: 'Muộn rồi. Quay lại lấy hàng, chạy lại. Mà ai dạy em dừng giữa cầu chụp ảnh thế?' },
       ],
-      joke: 'anh Phong là người thả tim đầu tiên.',
+      joke: 'Anh Phong là người thả tim đầu tiên.',
       captions: [
         CAP('500 TRIỆU 💰 Đời là bể khổ, qua được bể khổ là... qua cầu Long Biên', '@anhPhong_CSKV', '❤️'),
         CAP2('Từ cái bánh mì 20k đến 500 triệu. Đừng bao giờ bỏ cuộc 🙏',
@@ -903,7 +903,7 @@ export const TYPES = {
       }
       st.i++;
       if (st.i >= st.cps.length) { lawWin(st, def, K); return; }
-      K.toast('(' + st.i + '/' + P.cps.length + ') ' + cp.vi + ' , đúng luật!',
+      K.toast('(' + st.i + '/' + P.cps.length + ') ' + cp.vi + ', đúng luật!',
         '(' + st.i + '/' + P.cps.length + ') ' + cp.en + ' — by the book!', '#8aff6a');
       const nx = st.cps[st.i];
       K.setBeacon([{ x: nx.x, z: nx.z, color: K.KIT.uiGreen, h: 16 }]);
@@ -1156,7 +1156,7 @@ export const TYPES = {
           }
           st.i++;
           if (st.i >= st.cps.length) { chaseRaise(st, def, K); return; }
-          K.toast('(' + st.i + '/' + st.cps.length + ') ' + cp.vi + ' , thoát rồi!',
+          K.toast('(' + st.i + '/' + st.cps.length + ') ' + cp.vi + ', thoát rồi!',
             '(' + st.i + '/' + st.cps.length + ') ' + cp.en + ' — clean escape!', '#8aff6a');
           const leg = legOf(st.i, P);
           if (leg !== st.leg) { st.leg = leg; st.legT = P.legTime; } // chặng mới: đồng hồ chặng đặt lại

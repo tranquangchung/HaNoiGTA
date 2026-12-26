@@ -393,8 +393,8 @@ export function createMissions(ctx) {
       desc: 'Đón khách bên hồ Gươm, chở ra cầu Long Biên',
       p: { dest: taxiDest, timer: 300, payFn: (fear) => 50000 * (1 - 0.6 * fear) } },
     3: { ch: 1, type: 'train', reward: 40000, start: { x: trainSt.x, z: trainSt.z0 + 14 },
-      vi: 'Qua phố tàu', en: 'Across Train Street',
-      desc: 'Qua hết phố tàu trước khi tàu tới',
+      vi: 'Qua phố đường tàu', en: 'Across Train Street',
+      desc: 'Qua hết phố đường tàu trước khi tàu tới',
       p: { timer: 45 } },
     // Beacons start must stay on dry land: the old turtle.z + 34 = (-30,184) sits in the
     // middle of Hoan Kiem (k = 0.782 < 1; the islet exclusion radius is only L.turtle.r+2 = 24,

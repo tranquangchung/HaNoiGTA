@@ -372,7 +372,7 @@ function fogFinale(st, K) {
 // ---------------- SPOTS: tên địa danh → toạ độ (khung tự snap về đường) ----------------
 export const SPOTS = {
   // Kim Mã (thay thế): đầu đại đường Ba Đình, góc tây bắc
-  kimma: (city, L) => ({ x: L.baDinh.x - 170, z: L.baDinh.z - 170, name: 'Đại đường Ba Đình' }),
+  kimma: (city, L) => ({ x: L.baDinh.x - 170, z: L.baDinh.z - 170, name: 'Đại lộ Ba Đình' }),
   // Giảng Võ (thay thế): đầu hàng đường ngang khu hiện đại — đoạn ngập
   giangvo: (city, L) => {
     const pz = (city && city.pois && city.pois.modern && city.pois.modern.z) ||
@@ -1140,8 +1140,8 @@ export const CHAPTER = {
       giver: {
         name: 'Anh khách muộn họp',
         short: 'Anh khách',
-        where: { vi: 'Vỉa hè đại đường Ba Đình, giờ cao điểm', en: 'Sidewalk, Ba Dinh boulevard, rush hour' },
-        objVi: 'Tìm anh khách — vỉa hè đại đường Ba Đình (Q để nói chuyện)',
+        where: { vi: 'Vỉa hè đại lộ Ba Đình, giờ cao điểm', en: 'Sidewalk, Ba Dinh boulevard, rush hour' },
+        objVi: 'Tìm anh khách — vỉa hè đại lộ Ba Đình (Q để nói chuyện)',
         objEn: 'Find the client — Ba Dinh boulevard sidewalk (Q to talk)',
         spot: 'kimma',
       },
@@ -1180,8 +1180,8 @@ export const CHAPTER = {
       giver: {
         name: 'Anh shipper (bao bún chả)',
         short: 'Anh shipper',
-        where: { vi: 'Cuối hàng đường khu hiện đại, đoạn đang ngập', en: 'End of the modern-district street, the flooded stretch' },
-        objVi: 'Tìm anh shipper — đầu hàng đường khu hiện đại (Q để nói chuyện)',
+        where: { vi: 'Đầu phố khu mới, đoạn đang ngập', en: 'End of the modern-district street, the flooded stretch' },
+        objVi: 'Tìm anh shipper — đầu phố khu mới (Q để nói chuyện)',
         objEn: 'Find the shipper — start of the modern-district street (Q to talk)',
         spot: 'giangvo',
       },

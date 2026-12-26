@@ -19,7 +19,7 @@ const SPILL_DROP = 8.5;                 // m/s lost from the rolling peak = spil
 
 const NAMES = ['chị Lan', 'anh Tuấn', 'bé Linh', 'bà Sáu', 'chú Ba', 'anh Minh',
   'chị Hoa', 'em Trang', 'bác sĩ Nam', 'anh shipper đối thủ'];
-const ADDR = ['ngõ 12 phố Cổ', 'cuối ngõ Hàng Bồ', 'góc phố Lý Quốc Sư',
+const ADDR = ['ngõ 12 phố cổ', 'cuối ngõ Hàng Bồ', 'góc phố Lý Quốc Sư',
   'đối diện hồ Gươm', 'chung cư mini phố Huế', 'sạp hoa chợ Đồng Xuân',
   'bờ hồ Tây', 'đối diện khách sạn Nhà Hát', 'bên kia sông Hồng', 'ngõ Hàng Than'];
 
@@ -36,7 +36,7 @@ const CALL_GATE = [
     'I am busy — leave it at the gate, please! The green gate, easy!'],
 ];
 const CALL_SPILL = [
-  ['Trà sữa của em ơi... em nghe tiếng em spill từ đây ra tới sổ đỏ luôn 😭',
+  ['Trà sữa của em ơi... cốc đổ một nửa, lòng em đổ nốt nửa còn lại 😭',
     'My bubble tea... I can hear it spill from here to the title deed 😭'],
   ['Tài ơi, ly trà của em đang trôi lênh đênh trên đường kìa — 1 sao nhẹ nhàng nha ⭐',
     'Driver, my tea is drifting down the street — 1 star, gently ⭐'],
@@ -176,7 +176,7 @@ export function create(ctx) {
     if (win) {
       ps.money = (ps.money || 0) + WIN_BONUS;
       st.wins++;
-      toast(`🏁 ĐỦ ${ORDERS_N} ĐƠN! Thưởng ${fmtVND(WIN_BONUS)} — ca nhất của ca, ${done} đơn, tip ${fmtVND(tipsEarned)}`,
+      toast(`🏁 ĐỦ ${ORDERS_N} ĐƠN! Thưởng ${fmtVND(WIN_BONUS)} — giao xong ${done} đơn, khách boa thêm ${fmtVND(tipsEarned)}`,
         `All ${ORDERS_N} orders done! ${fmtVND(WIN_BONUS)} bonus — best shift ever`, '#8f8');
       feedPost(`Shipper giao đủ ${ORDERS_N} ly trà sữa giờ cao điểm, tip ${fmtVND(tipsEarned)} — dân chơi xe ôm giải nghệ làm shipper rồi 🧋🏆`,
         `A shipper just delivered all ${ORDERS_N} rush-hour teas, ${fmtVND(tipsEarned)} in tips — xe-om riders, take notes 🧋🏆`, 'shipper');

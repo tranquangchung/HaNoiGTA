@@ -17,11 +17,11 @@ const VILLAGER_V = 5.2;         // villagers are slower but numerous & angry
 const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
 
 const FEED_CAUGHT = [
-  'Bắt xong trộm chó phố cổ! Thằng êm bay mất, cả làng rượt bằng gậy với dép tổ ong… Cún con về nhà, bà chủ thưởng ' + fmtVND(REWARD) + '. Comment: "dép tổ ong - vũ khí tối cao"',
+  'Bắt xong trộm chó phố cổ! Nó chạy chưa hết phố thì cả làng đã đuổi kịp, tay gậy tay dép tổ ong… Cún con về nhà, bà chủ thưởng ' + fmtVND(REWARD) + '. Comment: "dép tổ ong - vũ khí tối cao"',
   'Dog thief caught in the Old Quarter! He sped off on a scooter and the whole village chased him with sticks and sandals. Puppy home safe, grandma paid ' + fmtVND(REWARD) + '. Comments: "sandals, the ultimate weapon"',
 ];
 const FEED_FAIL = [
-  'Trộm chó chạy thoát mất rồi… Cún vẫn nằm trong lồng xe ôm. Cả làng đi dép tổ ong về nhà trống. Lần sau chạy nhanh hơn nhé thằng em!',
+  'Trộm chó chạy thoát mất rồi… Cún vẫn nằm trong lồng xe ôm. Cả làng đi dép tổ ong về tay không. Lần sau chạy nhanh hơn nhé thằng em!',
   'The dog thief got away… the puppy is still in his scooter cage and the village went home empty-handed. Next time, drive faster!',
 ];
 
@@ -336,7 +336,7 @@ export function create(ctx) {
       nextThrow: 2.5 + Math.random() * 2,
     };
     save.runs++; persist();
-    toast('Trộm chó vừa vớt cún của bà Lan giữa phố!!! Chase him!', 'A dog thief just grabbed grandma Lan\'s puppy!!! Chase him!', '#ff5544');
+    toast('Trộm chó vừa bắt cún của bà Lan giữa phố! Đuổi theo mau!', 'A dog thief just grabbed grandma Lan\'s puppy!!! Chase him!', '#ff5544');
     if (ctx.audio && ctx.audio.honk) { try { ctx.audio.honk(); } catch { /* muted */ } }
     return true;
   }
@@ -384,7 +384,7 @@ export function create(ctx) {
     m.scooter.position.set(th.x + 0.6, 0.1, th.z);
     m.driver.group.position.set(th.x - 0.6, 0.35, th.z + 0.8);
     m.driver.group.rotation.x = -1.25;
-    if (how === 'village') toast('Cả làng ập tới tóm gọn tên trộm! Village tackled him!', 'The whole village tackled him!', '#8f8');
+    if (how === 'village') toast('Cả làng ập tới tóm gọn tên trộm!', 'The whole village tackled him!', '#8f8');
     else toast('Tóm được trộm chó rồi! Cún con được tự do… giờ đưa bé về với bà chủ.', 'Dog thief caught! Puppy is free… now walk her home.', '#8f8');
     if (ctx.audio && ctx.audio.impact) { try { ctx.audio.impact('ped', 6); } catch { /* muted */ } }
     beacon.position.set(m.spot.sx, 0, m.spot.sz);

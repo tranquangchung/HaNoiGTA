@@ -336,7 +336,7 @@ export function create(ctx) {
     sndHome();
     S.drunk = 0;
     S.phase = 'idle';
-    toast(`🏠 Về đến nhà an toàn! +${HOME_REWARD.toLocaleString('vi')}đ tiền boa vía`, 'Home safe! +50,000đ tip for making it', '#7bd88a');
+    toast(`🏠 Về đến nhà an toàn! +${HOME_REWARD.toLocaleString('vi')}đ tiền thưởng`, 'Home safe! +50,000đ tip for making it', '#7bd88a');
     post('🏠 Về đến nhà sau tối bia hơi: đi bộ mà còn xe máy thì để ai giữ... à quên, đi Grab thôi. Ai đã từng "về nhà" bằng cách này giơ tay!!! 🍺🛵', 'Made it home after bia hoi night — Grab driver even wished me good night', 'biahoi');
     saveDue = true;
   }

@@ -348,7 +348,7 @@ export function createRace(ctx) {
         state.phase = 'race';
         state.time = 0;
         sfx('bell');
-        toast('XUẤT PHÁ!', 'GO!', KIT.uiGreen);
+        toast('XUẤT PHÁT!', 'GO!', KIT.uiGreen);
       }
     } else if (state.phase === 'race') {
       state.time += dt;

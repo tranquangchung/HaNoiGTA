@@ -316,7 +316,7 @@ export function create(ctx) {
     help: [
       { key: '—', vi: 'Chỉ bị truy nã khi có người (cảnh sát, người đi đường) nhìn thấy', en: 'Heat only rises when police or pedestrians see the crime' },
       { key: '—', vi: 'Thoát khỏi tầm nhìn để cảnh sát chuyển sang lục soát vùng tròn trên bản đồ', en: 'Break line of sight and the police switch to searching a circle on the map' },
-      { key: '—', vi: 'Trốn vào ngõ nhỏ phố Cổ hoặc đổi xe khi không ai thấy để giảm truy nã nhanh', en: 'Hide in Old Quarter alleys or swap vehicles unseen to lose heat fast' },
+      { key: '—', vi: 'Trốn vào ngõ nhỏ phố cổ hoặc đổi xe khi không ai thấy để giảm truy nã nhanh', en: 'Hide in Old Quarter alleys or swap vehicles unseen to lose heat fast' },
     ],
     // test hooks: null = real checks, true/false = override
     forceWitness: null, forceSeen: null,

@@ -562,7 +562,7 @@ export function create(ctx) {
           dirty = true;
           if (k === 'tipsy') { S.buffs.cups = 0; toast('Đã tỉnh rượu', 'Sober again', '#9ad0ff'); }
           if (k === 'coffee') toast('Hết tác dụng cà phê', 'Caffeine wore off', '#9ad0ff');
-          if (k === 'bunCha') toast('Đói bụng rồi', 'Bún chả buff ended', '#9ad0ff');
+          if (k === 'bunCha') toast('Đói bụng rồi', 'The bun cha boost has worn off', '#9ad0ff');
         }
       }
     }
