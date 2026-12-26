@@ -854,9 +854,9 @@ export function createMissionMenu(ctx) {
   }
   setInterval(markTickClear, 500);
 
-  // VIEC A.3: chọn việc vặt trong menu KHÔNG bắt đầu luôn — đóng menu, dẫn
-  // đường tới người giao; người chơi bấm Q khi ở gần để nhận (missions.start/select
-  // vẫn còn nguyên cho test và cho Q).
+  // VIEC code43 B: the odd jobs are gone — trySelect is kept only as a hook
+  // (msList() is empty now, so it always returns early; missions.start/select
+  // stay for tests).
   function trySelect(id) {
     const m = ctx.missions;
     if (!m || id == null) return;
@@ -866,10 +866,6 @@ export function createMissionMenu(ctx) {
     if (st === 'locked') { toastIt('Nhiệm vụ chưa mở khóa', 'Locked', 0xef5350); return; }
     if (st === 'active') { toastIt('Đang làm việc này rồi — theo lá cờ mà giao', 'Already active', 0xffd54a); close(); return; }
     let p = null, who = '';
-    try {
-      const sj = ctx.sidejobs;
-      if (sj && typeof sj.giverPos === 'function') { const g = sj.giverPos(id); if (g) { p = { x: g.x, z: g.z }; who = g.who || ''; } }
-    } catch (e) { p = null; }
     if (!p) {
       try {
         const mk = (m.markers() || []).find((k) => String(k.id) === String(id) && k.kind === 'start');
@@ -891,6 +887,7 @@ export function createMissionMenu(ctx) {
     const btn = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
     if (btn) {
       if (btn.dataset.act === 'guide' && e.detail < 2) guideNow(false);
+      if (btn.dataset.act === 'grap' && e.detail < 2) openGrap();
       return;
     }
     if (e.detail >= 2) return;                          // second click of a dblclick

@@ -6,6 +6,7 @@ export const ADDONS = [
   'talklog',     // "Xem lại thoại": first in line so its Esc wins while open
   'achieve',     // "Thành tựu" achievements, ` toggles the list
   'nearby',      // central "what can I do here" hints + E/B/Q dispatch (yields to story)
+  'gig',         // "Grap": shipper / xe ôm gigs — early so its Y/N keys beat redlight/life/mute
   'boats',
   'gfx',
   'metro',
@@ -40,13 +41,13 @@ export const ADDONS = [
   'bulky',
   'thuoclao',
   'biahoi',
-  'shipper',
+  'shipper',     // retired shift (;) — stats/console only; no help/achievement/map traces (VIEC code43 r2 #6)
   'wheelie',
   'redlight',    // "Vượt đèn đỏ": light countdown, red-light cameras, Y challenge
   'hoso',        // hồ sơ anh Phong — violation ledger (localStorage)
   'phay',        // Phây post screen — mission-end captions + wall
   'grap_tut',    // code46 VIEC#3: dẫn đơn Grap đầu tiên sau ch1m1
   'story',       // story framework — Chapter 1 pilot (prison intro + 5 missions)
-  'sidejobs',    // người giao việc vặt + 5 bà bán hàng rong tông đổ gánh (VIEC code20 A+B)
+  'sidejobs',    // 5 bà bán hàng rong + việc đền gánh bà Sáu id 21 (VIEC code43 B: givers removed)
   'story_ending',// finale — prison cell court + Phây-wall credits (Q1.md mục D)
 ];

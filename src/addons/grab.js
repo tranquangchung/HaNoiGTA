@@ -1,9 +1,9 @@
-// grab.js — "Grab" phone app: book a xe ôm, the driver rides to you along the
+// grab.js — "Grap" phone app: book a xe ôm, the driver rides to you along the
 // road graph, you ride pillion to a landmark / the mission target and pay by
 // distance (rain and night surcharge). One self-driven rider mesh (scooter +
 // driver + passenger), built once and reused; it is a ghost (no physics), so
 // it never touches 32_vehicles / 25_traffic.
-//   Phone (I) → Grab: pick a destination; ⏩ fast-forward / 🛑 cancel buttons.
+//   Phone (I) → Grap: pick a destination; ⏩ fast-forward / 🛑 cancel buttons.
 //   During the ride: E or F = get off early (pay the distance so far).
 // API: ctx.grab = { state, book(destId), cancel(), stats(), dests() }.
 import { buildScooter } from '../world/36_scooter.js';
@@ -226,9 +226,9 @@ export function create(ctx) {
     if (!d || !p) return fail('Không đặt được xe', 'Booking failed');
     if (S.phase !== 'idle' && S.phase !== 'leaving') return fail('Bạn đang có một chuyến rồi', 'You already have a ride');
     if (p.dead) return fail('Không thể đặt xe lúc này', 'Cannot book right now');
-    if (!p.onFoot || p.vehicle) return fail('Xuống xe trước đã rồi mới gọi Grab!', 'Get off your vehicle first!');
+    if (!p.onFoot || p.vehicle) return fail('Xuống xe trước đã rồi mới gọi Grap!', 'Get off your vehicle first!');
     if (ctx.police && (ctx.police.stars || 0) >= 2) return fail('Tài xế từ chối: bạn đang bị công an truy đuổi!', 'Drivers refuse: the police are after you!');
-    if (!graph() || !buildRider()) return fail('Grab mất sóng ở khu này', 'No Grab service here');
+    if (!graph() || !buildRider()) return fail('Grap mất sóng ở khu này', 'No Grap service here');
     const q = quotes().find((k) => k.d === d);
     if (!q) return fail('Không tìm được đường tới đó', 'No route there');
     if (q.near) return fail('Gần thế thì đi bộ cho khoẻ!', 'It is right here — walk!');
@@ -252,7 +252,7 @@ export function create(ctx) {
     M.g.visible = true; if (M.pax) M.pax.visible = false;
     place();
     dbg.booked++;
-    toast(`🛵 Đã đặt Grab tới ${d.vi} · ${fmt(q.fare)}`, `Grab booked to ${d.en} · ${fmt(q.fare)}`);
+    toast(`🛵 Đã đặt Grap tới ${d.vi} · ${fmt(q.fare)}`, `Grap booked to ${d.en} · ${fmt(q.fare)}`);
     if (S.pickDist > 25) toast('Tài xế sẽ đón ở đường gần nhất, đi bộ ra nhé', 'The driver will wait on the nearest road');
     return true;
   }
@@ -348,10 +348,10 @@ export function create(ctx) {
     if (!gs.started || S.phase === 'idle') return;
     const p = ps(); if (!p) return;
     if (S.phase === 'coming' || S.phase === 'waiting') {
-      if (p.dead || !p.onFoot || p.vehicle) { cancel('Chuyến Grab đã huỷ', 'Grab ride cancelled'); return; }
+      if (p.dead || !p.onFoot || p.vehicle) { cancel('Chuyến Grap đã huỷ', 'Grap ride cancelled'); return; }
     }
     if (S.phase === 'coming') {
-      if (drive(h, 1)) { S.phase = 'waiting'; S.waitT = 0; S.v = 0; toast('🛵 Tài xế Grab đã tới, lại gần để lên xe', 'Your Grab is here — walk up to hop on'); }
+      if (drive(h, 1)) { S.phase = 'waiting'; S.waitT = 0; S.v = 0; toast('🛵 Tài xế Grap đã tới, lại gần để lên xe', 'Your Grap is here — walk up to hop on'); }
     } else if (S.phase === 'waiting') {
       S.waitT += h;
       const bx = S.x - Math.sin(S.heading) * 0.7, bz = S.z - Math.cos(S.heading) * 0.7;
@@ -400,7 +400,7 @@ export function create(ctx) {
         (k > 1.01 ? `<br><span style="color:#ffd166">⚡ Giá cao điểm x${k.toFixed(1)} (${raining() ? 'trời mưa' : 'đêm khuya'})</span>` : '') + '</div>' +
         (list.length ? list.map((q) => `<button class="ph-btn" data-act="x:book:${q.d.id}"><span class="em">${q.d.icon}</span>` +
           `<span>${api.esc(q.d.vi)}<small>${api.esc(q.d.en)} · ${(q.m / 1000).toFixed(1)} km</small></span><span class="r">${q.near ? '—' : fmt(q.fare)}</span></button>`).join('')
-          : '<div class="ph-card">Grab mất sóng ở khu này.</div>') +
+          : '<div class="ph-card">Grap mất sóng ở khu này.</div>') +
         `<div class="ph-card"><div class="ph-row"><span>Số dư · Balance</span><b data-k="g-money">${fmt(p ? p.money : 0)}</b></div>` +
         `<div class="ph-row"><span>Số chuyến · Rides</span><b>${stats.rides}</b></div></div>` + api.msgHtml();
     },
@@ -422,7 +422,7 @@ export function create(ctx) {
   function tryRegister() {
     const ph = (ctx.addons || []).find((a) => a.id === 'phone');
     if (!ph || typeof ph.registerApp !== 'function' || api.phoneApp) return;
-    api.phoneApp = !!ph.registerApp({ id: 'grab', icon: '🟢', vi: 'Grab', en: 'Grab ride', bg: 'linear-gradient(135deg,#00c853,#00873a)', open: () => page });
+    api.phoneApp = !!ph.registerApp({ id: 'grab', icon: '🟢', vi: 'Grap', en: 'Grap ride', bg: 'linear-gradient(135deg,#00c853,#00873a)', open: () => page });
   }
 
   // minimap: driver dot + destination flag
@@ -443,9 +443,9 @@ export function create(ctx) {
   const api = {
     id: 'grab',
     phoneApp: false,
-    helpTitle: ['Grab (điện thoại)', 'Grab (phone)'],
+    helpTitle: ['Grap (điện thoại)', 'Grap (phone)'],
     help: [
-      { key: 'I → Grab', vi: 'Gọi xe ôm, chọn điểm đến; cước theo km (mưa/đêm đắt hơn)', en: 'Book a motorbike taxi; fare per km (rain/night surcharge)' },
+      { key: 'I → Grap', vi: 'Gọi xe ôm, chọn điểm đến; cước theo km (mưa/đêm đắt hơn)', en: 'Book a motorbike taxi; fare per km (rain/night surcharge)' },
       { key: 'E / F', vi: 'Đang ngồi sau: xuống xe giữa đường', en: 'As a passenger: get off early' },
     ],
     get state() { return { phase: S.phase, dest: S.dest && S.dest.id, destPt: S.destPt, s: S.s, len: S.len, x: S.x, z: S.z, fare: S.fare, fast: S.fast, waitT: S.waitT }; },

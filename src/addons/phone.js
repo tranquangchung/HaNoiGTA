@@ -378,6 +378,7 @@ export function create(ctx) {
   const appApi = {
     close() { setOpen(false); },
     home() { go('home'); },
+    go(scr) { go(scr); },          // registered apps can jump to a built-in screen (gig → ride)
     render() { if (open) render(); },
     msg(vi, ok) { setMsg(vi, ok === false ? '#ff8a7a' : ok ? '#8f8' : '#fff'); },
     head, fmtVND, esc, hours, clockStr, msgHtml: () => msgHtml(),
