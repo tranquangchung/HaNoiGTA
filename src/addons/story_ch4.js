@@ -252,7 +252,7 @@ function tickFridge(h, st, def, K) {
       st.lastImp = imp.t;
       if (!st.tilted) {
         st.tilt = K.clamp(st.tilt + P.tiltKick, 0, 1);
-        K.toast('Cú va! Tủ lạnh nghiêng theo!', 'A bump! The fridge tips along!', '#ff4d6d');
+        K.toast('Rầm! Tủ lạnh nghiêng rồi!', 'A bump! The fridge tips along!', '#ff4d6d');
       }
     }
     // tủ nghiêng theo lái khi đang chở hàng
@@ -262,7 +262,7 @@ function tickFridge(h, st, def, K) {
     st.warnT -= h;
     if (st.tilt > 0.7 && st.warnT <= 0 && !st.tilted) {
       st.warnT = 3;
-      K.toast('Nghiêng! Đi êm thôi — dây chằng là dây phơi quần áo!', 'Tipping! Ride smooth — the strap is a clothesline!', '#ffd166');
+      K.toast('Tủ nghiêng rồi, đi êm thôi! Dây buộc là dây phơi quần áo đấy!', 'Tipping! Ride smooth — the strap is a clothesline!', '#ffd166');
     }
     if (st.tilt >= 1 && !st.tilted) {
       st.tilted = true;
@@ -348,7 +348,7 @@ function pigJump(K, st, i, scripted) {
   const L = Math.hypot(dx, dz) || 1e-6;
   st.walkers.push({ g: pig, t: 0, dx: dx / L, dz: dz / L });
   if (scripted) {
-    K.toast('Lợn số 2 nhảy xuống xe, chậm rãi đi về hướng chợ. Nó thuộc đường hơn Minh.',
+    K.toast('Lợn số 2 nhảy xuống xe, thong thả đi bộ về chợ. Nó thuộc đường hơn Minh.',
       'Pig #2 hops off and ambles back toward the market. It knows the way better than Minh.', '#ffd166');
   } else {
     K.toast('Con lợn số ' + (i + 1) + ' quẫy đứt dây, nhảy xuống xe!',
@@ -384,7 +384,7 @@ function tickPigs(h, st, def, K) {
     if (st.waveT <= 0 && st.alive > 0 && riding) {
       st.wave = true;
       st.waveLeft = P.waveLen;
-      K.toast('Hai con lợn bắt đầu quẫy! Chạy chậm hoặc giữ thẳng lái!',
+      K.toast('Lợn quẫy rồi! Chạy chậm lại, giữ thẳng lái!',
         'The pigs start squirming! Slow down or hold the line straight!', '#ffd166');
     }
   }
@@ -507,7 +507,7 @@ function tickCake(h, st, def, K) {
       st.stab = K.clamp(st.stab - P.loss, 0, 1);
       st.tiers++;
       st.cleanT = 0; // SUA_Q3_V2 muc 38: trúng ổ gà = không còn sạch, hồi lại từ đầu
-      K.toast('Bịch! Một tầng bánh nghiêng theo!', 'Jolt! A cake tier slides along!', '#ff4d6d');
+      K.toast('Xóc! Bánh nghiêng mất một tầng rồi!', 'Jolt! A cake tier slides along!', '#ff4d6d');
     }
   }
   const imp = K.ctx.state && K.ctx.state.impact;
@@ -633,7 +633,7 @@ function initFamily(st, def, spot, K) {
   if (hasPax) {
     // LOI #56: beacon đón ở điểm tập kết; cả nhà đủ yên vị mới về đích (famGate)
     K.setBeacon([{ x: p0.x, z: p0.z, color: K.KIT.uiGold, h: 16, label: 'Chở cả nhà' }]);
-    K.toast('Cả nhà chờ ở điểm đón — dừng xe gần để bà, mẹ trèo lên sau và em trai ngồi trước, rồi mới chở gạo, cây quất và cún qua cầu nhé.',
+    K.toast('Dừng xe sát chỗ cả nhà đứng: bà với mẹ ngồi sau, em trai ngồi trước, còn lại gạo, cây quất và con cún nhét đâu thì nhét.',
       'The family waits at the pickup — stop close so grandma and mom climb on behind while little brother rides up front, then haul the rice, the kumquat tree and the pup across the bridge.', '#ffd166');
   } else {
     K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
@@ -644,15 +644,15 @@ function famFireBa(K, st) {
   const dp = K.dryPoint(wrong.x, wrong.z);
   st.wrong = K.snapPoint(dp.x, dp.z);
   K.setBeacon([{ x: st.wrong.x, z: st.wrong.z, color: 0xffb347, h: 18 }]);
-  K.toast('Bà chỉ đường. Nghe có uy tín lắm...', 'Grandma is giving directions. Sounds very authoritative...', '#ffd166');
-  K.talk([{ sp: 'Bà', vi: 'Rẽ đây! Ngõ này thông ra đấy! Bà đi cả đời mà!' }], {});
+  K.toast('Bà bắt đầu chỉ đường. Giọng rất tự tin...', 'Grandma is giving directions. Sounds very authoritative...', '#ffd166');
+  K.talk([{ sp: 'Bà', vi: 'Rẽ đây cháu! Ngõ này thông ra cầu, bà đi cả đời rồi!' }], {});
   st.stage = 'ba_wrong';
 }
 function famFireEm(K, st) {
   st.stage = 'em'; st.honk = true; st.calm = 0; st.honkRep = 0; st.emT = st.t;
   const v = vehOf(K);
   if (v && v.honk) { try { v.honk(); } catch (e) { /* headless */ } }
-  K.toast('Em trai ngồi trước ôm chặt lấy ghi đông, bấm còi liên tục! Chạy chậm lại để nó ngồi im.',
+  K.toast('Em trai ngồi trước bấm còi inh ỏi! Chạy chậm lại là nó chán, nó thôi.',
     'Little brother is honking nonstop! Slow down to calm him.', '#ffd166');
 }
 function famFireCho(K, st) {
@@ -670,7 +670,7 @@ function famFireCho(K, st) {
   K.ctx.scene.add(cat);
   st.mine.push(cat);
   st.cat = cat;
-  K.toast('Con chó ngồi sau xe dựng tai: nó thấy một con mèo vệ đường!',
+  K.toast('Con chó dựng tai lên: nó thấy mèo bên đường!',
     'The dog perks up: it spots a stray cat!', '#ffd166');
 }
 function famDogLeave(K, st, toCat) {
@@ -726,7 +726,7 @@ function famGate(h, st, K, onReady) {
     st.famNag = (st.famNag == null ? 6 : st.famNag) - h;
     if (st.famNag <= 0) {
       st.famNag = 6;
-      K.toast('Cả nhà chờ lên xe — dừng gần để bà, mẹ trèo lên sau và em trai ngồi trước nhé.',
+      K.toast('Dừng xe sát lại cho cả nhà trèo lên nhé.',
         'The family waits to board — stop close so grandma, mom and little brother climb on.', '#ffd166');
     }
   }
@@ -754,7 +754,7 @@ function tickFamily(h, st, def, K) {
     const dw = dpt({ x: K.px(), z: K.pz() }, st.wrong);
     if (dw < P.wrongR || frac >= P.baSkipFrac || d < P.arriveR) {
       K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
-      K.talk([{ sp: 'Bà', vi: 'Ơ... sao ra tận đây thế cháu? Thôi, qua cầu rồi hỏi con Lan!' }], {});
+      K.talk([{ sp: 'Bà', vi: 'Ơ... ngõ này bịt từ bao giờ thế nhỉ? Thôi cháu cứ đi đường của cháu.' }], {});
       st.stage = 'em_wait';
       st.emT = st.t + 2;
     }
@@ -768,7 +768,7 @@ function tickFamily(h, st, def, K) {
     if (riding && spd <= 7) st.calm += h; else st.calm = Math.max(0, st.calm - h * 0.6);
     if (st.calm >= 1.6 || st.t - st.emT > 60) {
       st.honk = false;
-      K.toast('Em trai chán, ngả người ngủ mất. Im lặng.', 'Little brother gives up and dozes off. Silence.', '#8aff6a');
+      K.toast('Em trai chán quá, ngủ gật trên ghi đông. Yên hẳn.', 'Little brother gives up and dozes off. Silence.', '#8aff6a');
       st.stage = 'cho_wait';
       st.emT = st.t + 2;
     }
@@ -791,7 +791,7 @@ function tickFamily(h, st, def, K) {
   } else if (st.stage === 'cay_wait' && st.t >= st.emT) {
     st.stage = 'cay'; st.leafT = P.leafT;
     st.leaf.visible = true;
-    K.toast('Cây quất cao che kín tầm nhìn! Chạy chậm lại!',
+    K.toast('Cây quất che hết đường rồi! Chạy chậm lại!',
       'The kumquat tree blocks the view! Slow down!', '#ffd166');
   } else if (st.stage === 'cay') {
     st.leafT -= h;
@@ -799,12 +799,12 @@ function tickFamily(h, st, def, K) {
       st.warnT -= h;
       if (st.warnT <= 0) {
         st.warnT = 2.5;
-        K.toast('Cây quất quét sạch tầm nhìn! Chậm lại!', 'The kumquat wipes out your view! Slow down!', '#ff4d6d');
+        K.toast('Chỉ thấy toàn quất là quất! Chậm lại!', 'The kumquat wipes out your view! Slow down!', '#ff4d6d');
       }
     }
     if (st.leafT <= 0) {
       st.leaf.visible = false;
-      K.toast('Đã ra khỏi chỗ cây. Cây quất nằm im trên giá.', 'Out of the trees. The kumquat sits still on the rack.', '#8aff6a');
+      K.toast('Vén được cành quất sang bên, lại nhìn thấy đường rồi.', 'Out of the trees. The kumquat sits still on the rack.', '#8aff6a');
       st.stage = 'done';
     }
   }
@@ -822,7 +822,7 @@ function tickFamily(h, st, def, K) {
     st.fin = true;
     const done = () => {
       if (st.dogLost) K.succeed();
-      else K.succeed([{ sp: '', vi: 'Cả nhà đủ cả — kể cả con chó, nó ngồi im từ bao giờ.' }]);
+      else K.succeed([{ sp: '', vi: 'Đủ cả nhà. Riêng con chó... khoan, con chó đâu?' }]);
     };
     const riders = [st.baP, st.meP, st.emP].filter((p) => p && !p.gone && p.st === 'seat');
     if (!riders.length) { done(); return; }
@@ -959,11 +959,11 @@ function marketSpotEncounter(K, st, def) {
   st.talking = true;
   const lines = [{ sp: 'Anh Phong', vi: 'Ê, Minh. Giờ này em làm gì trong chợ một mình thế?' }];
   lines.push(st.hasFish
-    ? { sp: '', vi: '(Trên tay Minh có một con cá vừa vơ ở sạp.)' }
-    : { sp: '', vi: '(Tay Minh trống trơn. Chỉ có mồ hôi.)' });
+    ? { sp: '', vi: '(Minh đang cầm một con cá vừa vơ ở sạp.)' }
+    : { sp: '', vi: '(Tay Minh chẳng cầm gì, chỉ toàn mồ hôi.)' });
   const c1 = st.hasFish
     ? 'Giơ con cá lên: "Em đi chợ ạ!"'
-    : 'Giơ tay trống không lên: "Em đi chợ ạ!"';
+    : 'Giơ hai bàn tay không lên: "Em đi chợ ạ!"';
   K.talk(lines, {
     choices: [
       { vi: c1 },
@@ -990,9 +990,9 @@ function marketExcuse(K, st, def, i) {
   }
   st.miss++;
   const bad =
-    i === 0 ? { sp: 'Anh Phong', vi: '"Trong tay em có gì thế?" — Tay Minh trống trơn. Anh ghi sổ.' }
-      : i === 1 ? { sp: 'Anh Phong', vi: '"Mua quà? Trong chợ này, không trốn được mắt anh đâu." — Anh ghi sổ.' }
-        : { sp: 'Anh Phong', vi: '"Im lặng cũng là một câu trả lời." — Anh ghi sổ.' };
+    i === 0 ? { sp: 'Anh Phong', vi: '"Đi chợ mà không mua gì, cũng không mang tiền à?" Anh ghi sổ.' }
+      : i === 1 ? { sp: 'Anh Phong', vi: '"Quà đâu? Đưa anh xem." Không có quà nào cả. Anh ghi sổ.' }
+        : { sp: 'Anh Phong', vi: '"Đi nhanh thế, chắc có tật giật mình." Anh ghi sổ.' };
   K.talk([bad], {
     after: () => {
       if (st.miss >= P.maxMiss) { K.fail(); return; }
@@ -1075,7 +1075,7 @@ function tickMarket(h, st, def, K) {
       st.exitNag -= h;
       if (st.exitNag <= 0) {
         st.exitNag = 3;
-        K.toast('Đang ngồi trên xe — nhiệm vụ này phải đi bộ. Xuống xe rồi mới được tính.',
+        K.toast('Nhiệm vụ này phải đi bộ. Xuống xe rồi mới được tính.',
           'You\'re still on the scooter — this mission is on foot. Step off to count the exit.', '#ffd166');
       }
       return;
@@ -1089,7 +1089,7 @@ function tickMarket(h, st, def, K) {
       st.exitNag -= h;
       if (st.exitNag <= 0) {
         st.exitNag = 3;
-        K.toast('Anh Phong còn chắn lối ra — chờ anh đi xa rồi mới thoát.',
+        K.toast('Anh Phong đang đứng ngay lối ra. Chờ anh ấy đi xa rồi hẵng ra.',
           'Officer Phong still guards the exit — wait until he moves away.', '#ffd166');
       }
       return;
@@ -1161,22 +1161,22 @@ export const CHAPTER = {
         objEn: 'Find the vendor — Dong Xuan market (Q to talk)',
       },
       intro: [
-        { sp: 'Cô bán hàng', vi: 'Tủ lạnh cũ ba mươi năm, cô bán lỗ cho cháu đấy.' },
-        { sp: 'Cô bán hàng', vi: 'Nó nặng 80 cân — cháu chở chậm thôi, đừng rẽ gấp, đừng phanh gấp!' },
-        { sp: 'Minh', vi: 'Dạ, cháu đi từ tốn!' },
+        { sp: 'Cô bán hàng', vi: 'Cái tủ này dùng ba mươi năm rồi mà vẫn lạnh nhé. Lạnh hơn cả chồng cô.' },
+        { sp: 'Cô bán hàng', vi: '80 cân đấy, chở chậm thôi, đừng rẽ gấp, đừng phanh gấp. Cô buộc bằng dây phơi quần áo rồi, chắc lắm!' },
+        { sp: 'Minh', vi: 'Dây phơi ạ? ...Dạ, cháu đi thật chậm.' },
       ],
       objective: {
-        vi: 'Chở tủ lạnh 80 cân từ chợ Đồng Xuân tới Hàng Bồ. Rẽ gấp hoặc phanh gấp làm tủ lạnh nghiêng thêm; đi êm thì hết nghiêng. Nghiêng đủ đầy là đổ, mất đơn.',
+        vi: 'Chở tủ lạnh 80 cân từ chợ Đồng Xuân tới Hàng Bồ. Rẽ gấp hoặc phanh gấp làm tủ lạnh nghiêng thêm; đi êm thì hết nghiêng. Nghiêng quá là đổ, thua.',
         en: 'Haul the 80 kg fridge from Dong Xuan market to Hang Bo. Sharp turns and hard braking grow the tilt bar; smooth riding recovers it. Full bar = tip over = order lost.',
       },
       params: { tiltUp: 0.5, tiltBrake: 0.55, tiltKick: 0.3, tiltRec: 0.28, arriveR: 12 },
-      success: [{ sp: '', vi: 'Tủ lạnh 80 cân tới Hàng Bồ còn nguyên không trầy. Cô bán hàng mừng như trẩy hội.' }],
-      fail: [{ sp: '', vi: 'Tủ lạnh đổ rồi. Dây chằng là dây phơi quần áo, đứt thì đứt. Thử lại — từ từ thôi!' }],
-      joke: 'Tới nơi tủ còn nguyên. Mở ra: con mèo của cô bán hàng đã đi theo từ chợ.',
+      success: [{ sp: '', vi: 'Tủ lạnh tới Hàng Bồ, không trầy một vết. Bốc xuống vẫn nặng hơn 80 cân, không hiểu sao.' }],
+      fail: [{ sp: '', vi: 'Tủ lạnh đổ rồi. Dây phơi chỉ chịu được quần áo thôi. Thử lại nhé, từ từ thôi!' }],
+      joke: 'Mở tủ ra: con mèo của cô bán hàng nằm trong đấy từ lúc ở chợ.',
       captions: [
         CAP('Ship tủ lạnh tặng kèm mèo. Dịch vụ 5 sao ⭐', '@co_doxuan', 'con mèo về nhà mát mẻ lắm 🐈'),
         CAP('Tủ lạnh 80 cân, dây chằng là dây phơi quần áo. Tôi tin vào số phận.', '@co_doxuan', 'dây đó của cô 20 năm rồi đấy'),
-        CAP('Mở tủ lạnh ra thấy... một con mèo. Không phải meme.', '@ai_hoi', 'có cả mèo trong tủ lạnh nhà tôi'),
+        CAP('Mở tủ lạnh ra thấy một con mèo. Nó còn bảo tôi đóng cửa vào.', '@ai_hoi', 'đúng rồi, hết lạnh bây giờ'),
       ],
     },
     {
@@ -1190,16 +1190,16 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Thương lái', vi: 'Hai con lợn giống, từ chợ Long Biên ra nhà hàng Hàng Da.' },
-        { sp: 'Thương lái', vi: 'Chúng nó biết đường về nhà lắm. Đợt quẫy tới mà em chậm chân thì chúng nó nhảy mất.' },
-        { sp: 'Minh', vi: 'Dạ, em giữ chặt cả hai con.' },
+        { sp: 'Thương lái', vi: 'Hai con này khôn lắm, thuộc đường về chuồng đấy. Lúc nó quẫy mà em phóng nhanh là nó nhảy xuống về luôn.' },
+        { sp: 'Minh', vi: 'Dạ, em chở người say còn được, lợn thì ăn thua gì.' },
       ],
       objective: {
-        vi: 'Chở 2 con lợn sống từ chợ Long Biên tới nhà hàng Hàng Da. Lợn quẫy thì chạy chậm, giữ thẳng lái — mất cả hai con lợn là thua.',
+        vi: 'Chở 2 con lợn sống từ chợ Long Biên tới nhà hàng Hàng Da. Lợn quẫy thì chạy chậm lại và giữ thẳng lái. Mất cả hai con là thua.',
         en: 'Haul 2 live pigs from Long Bien market to the Hang Da restaurant. Slow down and steer straight when the pigs squirm — losing both loses the job.',
       },
       params: { waveGap0: 4.5, waveGap1: 7.5, waveLen: 2.8, upRate: 0.5, recRate: 0.45, scriptFrac: 0.55, arriveR: 12 },
-      success: [{ sp: '', vi: 'Giao lợn cho nhà hàng Hàng Da. Người ta trả công, Minh không dám nhìn thẳng vào con lợn còn lại.' }],
-      fail: [{ sp: '', vi: 'Cả hai con lợn đều đã về nhà. Thử lại — đợt quẫy tới sớm lắm!' }],
+      success: [{ sp: '', vi: 'Giao lợn cho nhà hàng Hàng Da. Minh cầm tiền công, không dám nhìn vào mắt con lợn.' }],
+      fail: [{ sp: '', vi: 'Cả hai con lợn đã về tới nhà an toàn. Chỉ có Minh là chưa giao được hàng. Thử lại nhé!' }],
       joke: 'Lợn số 2 nhảy xuống, tự đi về chợ. Nó thuộc đường hơn Minh.',
       captions: [
         CAP('Hôm nay bị một con lợn chỉ đường. Không biết nên buồn hay vui.', '@cho_longbien', 'con đấy năm nào cũng tự về 🐷'),
@@ -1217,12 +1217,12 @@ export const CHAPTER = {
         objEn: 'Find the baker — Hang Bong street (Q to talk)',
       },
       intro: [
-        { sp: 'Thợ bánh', vi: 'Bánh cưới ba tầng — chở tới nhà hàng tiệc cưới, không được run!' },
-        { sp: 'Thợ bánh', vi: 'Một ổ gà cũng đủ để... ba tầng thành một tầng.' },
-        { sp: 'Minh', vi: 'Em sẽ chạy chậm nhất có thể anh ạ.' },
+        { sp: 'Thợ bánh', vi: 'Bánh cưới ba tầng, một tuần anh mới làm xong đấy. Em chở tới nhà hàng, tay đừng có run!' },
+        { sp: 'Thợ bánh', vi: 'Xóc một cái ổ gà thôi là ba tầng thành một tầng ngay.' },
+        { sp: 'Minh', vi: 'Em đi chậm tới mức cô dâu chú rể kịp có con luôn.' },
       ],
       objective: {
-        vi: 'Chở bánh cưới ba tầng tới nhà hàng tiệc cưới, chạy êm để bánh khỏi lung lay. Qua ổ gà nhanh là bánh mất ổn định — ổn định về 0 là sập.',
+        vi: 'Chở bánh cưới ba tầng tới nhà hàng tiệc cưới, chạy êm để bánh khỏi lung lay. Phóng nhanh qua ổ gà là bánh lung lay. Thanh ổn định về 0 là bánh sập.',
         en: 'Deliver the 3-tier wedding cake to the banquet hall, riding smoothly so it does not shake. Fast over a pothole and the cake loses stability — at zero it collapses.',
       },
       // SUA_Q3_V2 muc 38 (LOI): va chạm dưới minImp chỉ là tiếp xúc tự do
@@ -1237,9 +1237,9 @@ export const CHAPTER = {
       // dày (sự kiện < 6s một lần) gần như không được hồi -> sập; đi sạch
       // thật thì mỗi quãng sạch >= 6s vẫn hồi +0.15 trở lên.
       params: { holes: 7, f0: 0.16, f1: 0.88, lat: 2.6, hitR: 1.9, fastSpd: 7, loss: 0.34, impactLoss: 0.15, cool: 2.5, arriveR: 12, minImp: 1.5, regen: 0.025, regenT: 6 },
-      success: [{ sp: '', vi: 'Bánh cưới ba tầng tới nơi, ba tầng còn đủ. Cô dâu sẽ không biết chuyện ổ gà.' }],
-      fail: [{ sp: '', vi: 'Tầng thứ ba đã lăn. Ba tầng thành một đống xốp. Thử lại — đi chậm, tránh ổ gà!' }],
-      joke: 'Tới nơi bánh còn nguyên. Cô dâu cắt, con dao gãy: bánh bằng xốp, bánh thật ở trong bếp.',
+      success: [{ sp: '', vi: 'Bánh tới nơi, đếm đi đếm lại vẫn đủ ba tầng.' }],
+      fail: [{ sp: '', vi: 'Tầng ba lăn xuống đường, hai tầng kia đi theo. Thử lại nhé: đi chậm, tránh ổ gà!' }],
+      joke: 'Cô dâu cắt bánh, dao kêu ken két: bánh trưng bày làm bằng xốp. Bánh thật nằm trong bếp nhà hàng từ sáng.',
       captions: [
         CAP('Chở bánh cưới cẩn thận như chở người yêu. Hóa ra là bánh xốp 🥲', '@codau_2026', 'em xin lỗi anh shipper ạ 😂'),
         CAP('Chúc 2 bạn trăm năm hạnh phúc. Bánh của 2 bạn sống được trăm năm.', '@chure_2026', 'cảm ơn anh 🙏'),
@@ -1259,18 +1259,18 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Bà', vi: 'Cháu ơi, cả nhà muốn sang bên kia cầu, giúp con Lan bán hàng bên đó. Cháu chở nổi không?' },
-        { sp: 'Bà', vi: 'Kèm cả con chó, hai bao gạo với một cây quất. Thiếu gì cũng không được nhé.' },
-        { sp: 'Bà', vi: 'Cả nhà này lắm chuyện lắm cháu: chỉ đường thì bà hay sai, thằng nhỏ cứ bấm còi, con chó đòi đuổi mèo, cây quất lại che kín mắt. Cháu nhớ giữ xe êm, dỗ từng đứa và giữ đúng đường nhé.' },
-        { sp: 'Minh', vi: '...Dạ. Cháu chở bằng được.' },
+        { sp: 'Bà', vi: 'Có mỗi 4 người, một con chó, hai bao gạo với cây quất thôi mà.' },
+        { sp: 'Bà', vi: 'Bà dặn trước: thằng bé hay bấm còi, con chó hay đuổi mèo, cây quất thì che hết đường. Còn chỉ đường thì cứ để bà!' },
+        { sp: 'Minh', vi: '...Dạ. Hay là cháu chở cái xe, còn cả nhà đi bộ ạ?' },
       ],
       objective: {
-        vi: 'Chở cả nhà bà sang bên kia cầu Long Biên kẻo hết giờ. Mỗi người một quậy: giữ xe êm, dỗ từng đứa, đừng để mọi chuyện bể.',
+        vi: 'Chở cả nhà bà sang bên kia cầu Long Biên kẻo hết giờ. Dọc đường mỗi người bày một trò. Trò nào cũng thế, cứ chạy chậm lại là êm.',
         en: 'Get grandma\'s whole family across the Long Bien bridge before time runs out. Each member causes a bit of chaos — keep the ride smooth and them calm.',
       },
       params: { time: 540, arriveR: 26, baFrac: 0.1, baSkipFrac: 0.24, wrongR: 14, choFrac: 0.55, leafT: 9 },
-      success: [{ sp: '', vi: 'Cả nhà sang bên kia cầu an toàn. Lan chạy tới ôm cả nhà — và ôm luôn cả cây quất.' }],
-      fail: [{ sp: '', vi: 'Giữa đường cả nhà xuống nghỉ quá lâu... Chưa tới nơi thì chưa ăn mừng. Thử lại!' }],
-      joke: 'Tới nơi thiếu con chó. Nó về trước, bằng xe ôm khác.',
+      success: [{ sp: '', vi: 'Cả nhà sang bên kia cầu an toàn. Lan chạy ra ôm bà, ôm mẹ, ôm em, ôm cả cây quất. Minh đứng đợi mãi không tới lượt.' }],
+      fail: [{ sp: '', vi: 'Hết giờ! Cả nhà xuống ngồi nghỉ, mở luôn bao gạo ra nấu cơm. Thử lại nhé!' }],
+      joke: 'Tới nơi mới thấy thiếu con chó. Nó đã bắt xe ôm khác sang trước rồi.',
       captions: [
         CAP('Kỷ lục cá nhân: 4 người, 1 chó, 2 bao gạo, 1 cây quất 🏆', '@lan_shop', 'anh chở cả nhà em mà không rơi ai, chỉ rơi mất liêm sỉ 😂'),
         CAP('Chó tự về bằng xe ôm khác. Nó còn trả tiền.', '@xeom_longbien', 'con chó bo 10k'),
@@ -1288,21 +1288,21 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Bà bán quà', vi: 'Cháu giao thúng quà sang sạp phía đông chợ nhé.' },
-        { sp: 'Bà bán quà', vi: 'Mà chú CSGT hôm qua ghi sổ thằng chở 4 người 1 chó... đang đi tuần trong chợ. Đi chợ thì phải có dáng đi chợ.' },
-        { sp: 'Minh', vi: 'Cháu biết rồi ạ. Cháu đi chợ mà.' },
+        { sp: 'Bà bán quà', vi: 'Mà cẩn thận, chú công an đang tìm cái thằng hôm qua chở 4 người 1 chó. Có gặp thì cứ giả vờ đang đi mua cá nhé.' },
+        { sp: 'Minh', vi: 'Cháu... cháu có quen thằng nào thế đâu ạ.' },
       ],
       objective: {
-        vi: 'Đi bộ lẻn qua chợ Đồng Xuân, tránh tầm nhìn anh Phong. Sạp hàng và đám đông che được. Bị nhìn thẳng thì vơ một con cá và chống chế — sai 3 lần là thua. Anh Phong hay chắn gần lối ra: tới nơi rồi thì chờ anh đi xa mới thoát được.',
+        vi: 'Đi bộ lẻn qua chợ Đồng Xuân, tránh tầm nhìn anh Phong. Sạp hàng và đám đông che được. Lỡ bị nhìn thấy thì vơ lấy con cá, giả vờ đi chợ. Bị bắt 3 lần là thua. Anh Phong hay đứng gần lối ra, chờ anh ấy đi xa rồi hẵng ra.',
         en: 'Sneak on foot through Dong Xuan market, out of anh Phong\'s line of sight. Stalls and crowds hide you. If seen head-on, grab a fish and talk your way out — 3 misses = lose. He lingers near the exit — wait until he moves away before you slip out.',
       },
       params: { visionR: 19, visionHalf: 0.62, patrolSpd: 2.4, maxMiss: 3, crowdR: 3.6, exitDx: 46, exitR: 9, stallR: 2.3, spotCool: 8, fishR: 2.4, exitGuardR: 30 },
-      success: [{ sp: '', vi: 'Lẻn qua chợ mà không bị nhận ra. Thúng quà tới sạp phía đông. Anh Phong? Không thấy gì cả.' }],
-      fail: [{ sp: '', vi: 'Bị anh Phong bắt quả tang ba lần. "Ghi sổ nhé, em!" Thử lại — nhớ vơ con cá.' }],
+      success: [{ sp: '', vi: 'Giao xong thúng quà, không ai nhận ra. Chỉ có người Minh là mùi cá.' }],
+      fail: [{ sp: '', vi: 'Bị anh Phong bắt ba lần. "Lại là em à? Anh ghi sổ nhé!" Thử lại, nhớ vơ con cá.' }],
       joke: 'Anh Phong đi ngang, Minh vơ vội con cá trên sạp: "Em đi chợ ạ." — Anh Phong nhìn con cá: "Cá này ươn." Rồi đi tiếp. Bà bán cá: "Cầm rồi thì trả tiền."',
       captions: [
-        CAP('Hôm nay đi chợ, mua được con cá. Không biết vì sao mua.', '@ba_banca', 'con cá đấy 80k nhé cháu'),
+        CAP('Hôm nay đi chợ mua được con cá. Tôi có định mua đâu.', '@ba_banca', 'con cá đấy 80k nhé cháu'),
         CAP('Mẹo đi chợ: thấy người quen thì cầm ngay một con cá.', '@anhPhong_CSKV', 'cá ươn'),
-        CAP('Tối nay ăn cá. Cá hơi ươn nhưng tâm hồn tươi.', '@me_Minh', 'con mua cá ở đâu mà mùi thế'),
+        CAP('Tối nay ăn cá. Cá hơi ươn nhưng tự do thì tươi.', '@me_Minh', 'con mua cá ở đâu mà mùi thế'),
       ],
     },
   ],

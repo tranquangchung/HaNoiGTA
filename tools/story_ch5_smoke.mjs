@@ -251,31 +251,31 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const byNum = (n) => C.missions.find((m) => m.num === n);
   const j21 = byNum(21);
   if (j21) {
-    ok(j21.joke === 'Dzô đúng nhịp. Chỉ có ví là sai nhịp.', 'joke 21');
+    ok(j21.joke === 'Béo mời, Minh trả. Đúng nhịp như mọi lần.', 'joke 21');
     ok(j21.captions[0].text === 'Hôm nay khao anh em. Mai ăn mì tôm.' && j21.captions[0].comments[0].user === '@beo_tahien' && j21.captions[0].comments[0].text === 'hôm nay Minh khao, mai Minh khóc 🍺', 'caption 21.1 verbatim');
     ok(j21.captions[1].text === 'Mãi keo 🍻 (keo dính ví)' && j21.captions[1].comments[0].user === '@coi_hangbo', 'caption 21.2 verbatim');
     ok(j21.captions[2].text === 'Tôi không say. Tôi chỉ đang nhìn thế giới hơi nghiêng.' && j21.captions[2].comments[0].user === '@me_Minh', 'caption 21.3 verbatim');
   }
   const j22 = byNum(22);
   if (j22) {
-    ok(j22.joke === 'Kèo 9 chọi 1: cửa thắng 5%, cửa mặc áo 95%.', 'joke 22');
+    ok(j22.joke === 'Cửa thắng tiền: 5%. Cửa thắng một cái áo: 95%.', 'joke 22');
     ok(j22.captions[0].text === 'Cá độ là xấu. Tôi biết vì tôi vừa thua 💸' && j22.captions[0].comments[0].user === '@cauberungdong' && j22.captions[0].comments[0].text === 'mặc đẹp đấy, mặc luôn đi', 'caption 22.1 verbatim');
     ok(j22.captions[1].text === 'Hôm nay mặc áo mới. Không phải tôi chọn.' && j22.captions[1].comments[0].user === '@bin_metxi' && j22.captions[1].comments[0].text === 'chào mừng về đội 🐐', 'caption 22.2 verbatim');
     ok(j22.captions[2].text === '5% thắng. Tôi tin vào 5%. 5% không tin tôi.' && j22.captions[2].comments[0].user === '@baTu_nuocche' && j22.captions[2].comments[0].text === 'bà bảo rồi', 'caption 22.3 verbatim');
   }
   const j23 = byNum(23);
   if (j23) {
-    ok(j23.captions[0].text === 'Đánh đề là sai. Nhất là đánh ngược.' && j23.captions[0].comments[0].user === '@baTu_nuocche' && j23.captions[0].comments[0].text === 'đánh đề thì về đề, không về thì về nhà', 'caption 23.1 verbatim');
-    ok(j23.captions[1].text === 'Mơ thấy mèo. Sáng ra mất tiền. Mèo có lỗi.' && j23.captions[1].comments[0].user === '@co_doxuan' && j23.captions[1].comments[0].text === 'mèo nhà cô à?', 'caption 23.2 verbatim');
+    ok(j23.captions[0].text === 'Đánh đề là sai. Tôi còn sai cả thứ tự.' && j23.captions[0].comments[0].user === '@baTu_nuocche' && j23.captions[0].comments[0].text === 'đề không về thì mày về nhà đi', 'caption 23.1 verbatim');
+    ok(j23.captions[1].text === 'Mơ thấy mèo, sáng ra mất tiền. Tôi nghi con mèo.' && j23.captions[1].comments[0].user === '@co_doxuan' && j23.captions[1].comments[0].text === 'mèo nhà cô à?', 'caption 23.2 verbatim');
     ok(j23.captions[2].text === 'Con số may mắn của tôi là con số tôi không đánh.' && j23.captions[2].comments[0].user === '@beo_tahien' && j23.captions[2].comments[0].text === 'mai cho tao số', 'caption 23.3 verbatim');
   }
   const j24 = byNum(24);
   if (j24) {
-    ok(j24.joke === 'Thuốc lào: đúng nhịp là sức, quá tay là ghế đá.', 'joke 24');
+    ok(j24.joke === 'Vào thì ngồi ghế nhựa, ra thì nằm ghế đá.', 'joke 24');
     // KICH_BAN_50: "(ảnh mờ, nghiêng 45 độ)" là chỉ dẫn ảnh — text caption chỉ là "Chill 😵‍💫"
-    ok(j24.captions[0].text === 'Chill 😵‍💫' && j24.captions[0].comments[0].user === '@ongCuu_ngo5' && j24.captions[0].comments[0].text === 'thanh niên yếu thế, ông rít 10 điếu', 'caption 24.1 verbatim');
+    ok(j24.captions[0].text === 'Chill 😵‍💫' && j24.captions[0].comments[0].user === '@ongCuu_ngo5' && j24.captions[0].comments[0].text === 'thanh niên gì yếu thế, ông rít 10 điếu', 'caption 24.1 verbatim');
     ok(j24.captions[1].text === 'Một hơi thuốc lào, thấy cả Hà Nội quay.' && j24.captions[1].comments[0].user === '@tung_bocdau' && j24.captions[1].comments[0].text === 'quay thế mới gọi là drift', 'caption 24.2 verbatim');
-    ok(j24.captions[2].text === 'Tôi nằm mệt mỏi sau một ngày... nằm.' && j24.captions[2].comments[0].user === '@baTu_nuocche' && j24.captions[2].comments[0].text === 'dậy trả tiền điếu cày', 'caption 24.3 verbatim');
+    ok(j24.captions[2].text === 'Bác nằm đây lâu chưa ạ?' && j24.captions[2].comments[0].user === '@baTu_nuocche' && j24.captions[2].comments[0].text === 'dậy trả tiền điếu cày', 'caption 24.3 verbatim');
     ok(j24.giver.spot === 'hangbo', 'mission 24 dung spot built-in hangbo (quian nuoc Hang Bo)');
   }
   const j25 = byNum(25);
@@ -283,7 +283,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     ok(j25.giver.spot === 'tahien', 'mission 25 giver ở bia hơi Tạ Hiện (callback m21)');
     // 3 bộ caption — mỗi kiểu về nhà một bộ (KICH_BAN #25 verbatim, thứ tự lựa chọn: xe ôm/dắt bộ/tự lái)
     ok(j25.captions[0].text === 'Lần đầu ngồi sau xe ôm. Cả đời chở người, hôm nay được người chở 🥲' && j25.captions[0].comments[0].user === '@anh_xeom2' && j25.captions[0].comments[0].text === 'bo đi em', 'caption 25.1 (xe ôm) verbatim');
-    ok(j25.captions[1].text === 'Hôm nay đi bộ 6 cây số. Sức khỏe là vàng.' && j25.captions[1].comments[0].user === '@me_Minh' && j25.captions[1].comments[0].text === '4 giờ sáng tập thể dục à con?', 'caption 25.2 (dắt bộ) verbatim');
+    ok(j25.captions[1].text === 'Hôm nay dắt xe đi bộ 6 cây số. Sức khỏe là vàng.' && j25.captions[1].comments[0].user === '@me_Minh' && j25.captions[1].comments[0].text === '4 giờ sáng tập thể dục à con?', 'caption 25.2 (dắt bộ) verbatim');
     ok(j25.captions[2].text === 'Hôm nay được mời đi uống trà ở phường ☕' && j25.captions[2].comments[0].user === '@anhPhong_CSKV' && j25.captions[2].comments[0].text === 'Mời đoàn mình di chuyển lên... phường.', 'caption 25.3 (tự lái, bị bắt) verbatim');
     const routes = (j25.params.choices || []).map((c) => c.route).sort().join(',');
     ok(routes === 'drive,om,walk', 'params.choices: 3 kiểu về nhà (xe ôm / dắt bộ / tự lái)');
@@ -368,7 +368,7 @@ section('1b. mission 21 — LOE: bam som (chua hô) lien tuc => men day => gục
   while (!W.result && presses < 20) { W.cur.key(KEY('Space'), st, W.def, W.K); presses++; }
   ok(W.result === 'lose', 'bam som 8 lan (0.14/lan) => men >= 1 => LOSE (sau ' + presses + ' lan)');
   ok(presses === 8, 'dung 8 lan bam (7*0.14=0.98 chua gục, lan 8 => 1.12)');
-  ok(hasToast(W, 'Chưa hô'), 'toast bam som');
+  ok(hasToast(W, 'chưa hô'), 'toast bam som');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0, 'end() sau khi thua: don sach');
 }
@@ -390,7 +390,7 @@ section('1d. mission 21 — rang buoc: đang cưỡi xe / paused / dead / phim k
   const st = begin(W, 'ch5_dzo', mod.SPOTS.tahien(W.city, W.LAYOUT));
   ticks(W, 30);
   ok(st.roundT === 0 && st.round === 'lead', 'dang cưỡi xe: round dung tich (khong chay)');
-  ok(W.toasts.filter((t) => t.vi.includes('bỏ xe đã')).length === 1, 'toast nhac xuong xe co cooldown (1 lan/3s)');
+  ok(W.toasts.filter((t) => t.vi.includes('hẵng dzô')).length === 1, 'toast nhac xuong xe co cooldown (1 lan/3s)');
   ok(W.cur.key(KEY('Space'), st, W.def, W.K) === false, 'dang cưỡi xe: Space tra false (main.js con cho phanh)');
   W.cur.end(st, W.def, W.K);
   // paused (dang hoi thoại): tick khong chay round
@@ -444,7 +444,7 @@ section('2. mission 22 — LOE 95%: thua kèo => ao M10 + vong Pho Co 4 cot moc'
   const oqc = W.city.pois.oqCenter;
   ok(st.cps.every((c) => Math.abs(Math.hypot(c.x - oqc.x, c.z - oqc.z) - 90) < 0.01), 'cot moc nam tren vong ban kinh ringR=90 quanh tam Pho Co (offset, khong hard-code)');
   ok(W.beacons.length === 1 && W.beacons[0].x === st.cps[0].x && W.beacons[0].z === st.cps[0].z, 'beacon do dan den cot moc 1');
-  ok(hasToast(W, 'Thua kèo') && hasToast(W, 'mặc áo phe kia'), 'toast thua keo + mặc áo');
+  ok(hasToast(W, 'Thua kèo') && hasToast(W, 'mặc áo đội kia'), 'toast thua keo + mặc áo');
   // di het 4 cot moc
   withRandom(0.5, () => {
     for (let i = 0; i < 4 && !W.result; i++) {
@@ -554,7 +554,7 @@ section('3. mission 23 — so mo: giac mo meo vang => chon 73 => ve 37 => tra no
     ticks(W, 35); // 3.5s >= drawT 3.0 => ve so
   });
   ok(st.phase === 'debt', 'het drawT => phase debt (danh so nao cung thua)');
-  ok(hasToast(W, 'Về 37') && hasToast(W, 'đảo ngược chiều'), 'toast ve 37 + gag dao nguoc 73/37');
+  ok(hasToast(W, 'Về 37') && hasToast(W, 'sai thứ tự'), 'toast ve 37 + gag dao nguoc 73/37');
   ok(W.player.state.money === 500000, 'chua mat tien cho den khi tra no');
   ticks(W, 15); // >= debtT 1.2 => Ba Tu xuat hien + thoại
   ok(W.props.length === 1 && W.props[0] === st.ba, 'Ba Tu xuat hien qua K.addProp');
@@ -578,7 +578,7 @@ section('3b. mission 23 — so khong phai 73 cung thua + rang buoc (paused/dead/
     ok(st.pick === pick21 && st.phase === 'draw', 'chon 21 => phase draw');
     ticks(W, 35);
   });
-  ok(hasToast(W, 'Trúng gì đâu') && !hasToast(W, 'đảo ngược chiều'), 'so 21 => van thua, khong co gag 73/37');
+  ok(hasToast(W, 'Trượt rồi') && !hasToast(W, 'sai thứ tự'), 'so 21 => van thua, khong co gag 73/37');
   ok(st.phase === 'debt', 'van vao phase debt');
   W.cur.end(st, W.def, W.K);
   // paused giua luc cho ve so: waitT dung tich
@@ -662,7 +662,7 @@ section('4b. mission 24 — LOE: bam som (qua tay) lien tuc => say day => lan ra
   while (!W.result && presses < 20) { W.cur.key(KEY('Space'), st, W.def, W.K); presses++; }
   ok(W.result === 'lose', 'bam som 5 lan (0.22/lan) => say >= 1 => LOSE (sau ' + presses + ' lan)');
   ok(presses === 5, 'dung 5 lan bam (4*0.22=0.88 chua lan ra, lan 5 => 1.10)');
-  ok(hasToast(W, 'Quá tay'), 'toast qua tay');
+  ok(hasToast(W, 'chưa hô'), 'toast qua tay');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0, 'end() sau khi thua: don sach');
 }
@@ -684,7 +684,7 @@ section('4d. mission 24 — rang buoc: dang cuoi xe / paused / dead / phim khac 
   const st = begin(W, 'ch5_lao', W.K.resolveSpot('hangbo'));
   ticks(W, 30);
   ok(st.roundT === 0 && st.round === 'lead', 'dang cuoi xe: round dung tich (khong chay)');
-  ok(W.toasts.filter((t) => t.vi.includes('bỏ xe xuống đã')).length === 1, 'toast nhac xuong xe co cooldown (1 lan/4s)');
+  ok(W.toasts.filter((t) => t.vi.includes('hẵng rít')).length === 1, 'toast nhac xuong xe co cooldown (1 lan/4s)');
   ok(W.cur.key(KEY('Space'), st, W.def, W.K) === false, 'dang cuoi xe: Space tra false (main.js con cho phanh)');
   W.cur.end(st, W.def, W.K);
   // paused: tick khong chay round
@@ -731,16 +731,16 @@ section('5. mission 25 — hộp thoại chọn đường về + route xe ôm: l
   ok(st.phase === 'om' && st.route === 'om' && st.pick && st.pick.route === 'om', 'chọn xe ôm => phase om');
   ok(st.mine.length === 2 && st.driver.parent === W.scene && st.ride.parent === W.scene, 'tài xế + xe đỗ add vào scene (st.mine = 2)');
   ok(W.beacons.length === 1 && W.beacons[0].x === 624, 'beacon lên tài xế (đầu ngõ)');
-  ok(hasToast(W, 'Gọi xe ôm'), 'toast: đã gọi xe ôm');
-  ok(W.cur.hud(st, W.def, false).prog.includes('Gọi xe ôm — tìm anh tài'), 'hud om VI');
+  ok(hasToast(W, 'Gọi được xe ôm'), 'toast: đã gọi xe ôm');
+  ok(W.cur.hud(st, W.def, false).prog.includes('Ra chỗ anh xe ôm'), 'hud om VI');
   // người chơi vừa nói chuyện với Béo — đứng tại chỗ giver (như placeNearGiver thật)
   driveTo(W, 620, -300);
   ticks(W, 1); // tài xế cách 5m <= omR => lên xe
   ok(st.phase === 'board' && W.talks.length === 1 && !W.talks[0].o.choices, 'tới gần tài xế => hộp thoại lên xe (hộp choices đã bị pop)');
   closeTalk(W); // không choices => after
   ok(st.phase === 'ride' && st.routeT === 0 && W.beacons[0].x === st.homePt.x, 'xong thoại => ride, beacon xanh về nhà');
-  ok(hasToast(W, 'Lên xe ôm'), 'toast: lên xe ôm');
-  ok(W.cur.hud(st, W.def, false).prog.includes('Đang về trên xe ôm') && W.cur.hud(st, W.def, false).bar === 1, 'hud ride VI + bar = 1');
+  ok(hasToast(W, 'gió mát rượi'), 'toast: lên xe ôm');
+  ok(W.cur.hud(st, W.def, false).prog.includes('Đang ngồi xe ôm về') && W.cur.hud(st, W.def, false).bar === 1, 'hud ride VI + bar = 1');
   ticks(W, 31); // 3s — chừa dư float
   ok(st.rideStep === 1 && hasToast(W, 'đèn neon'), 'ride flavor toast ở 3s');
   ticks(W, 31); // 6s — chừa dư float
@@ -777,7 +777,7 @@ section('5b. mission 25 — route tự lái: bị chốt thổi gọi => phạt 
   // đang đứng bộ => đồng hồ dừng + toast nhắc có cooldown
   setRide(W, false);
   ticks(W, 45);
-  ok(st.routeT === 0 && W.toasts.filter((t) => t.vi.includes('lấy xe đã')).length === 1, 'đứng bộ: đồng hồ dừng + toast nhắc (1 lần/4s)');
+  ok(st.routeT === 0 && W.toasts.filter((t) => t.vi.includes('phải lên xe đã')).length === 1, 'đứng bộ: đồng hồ dừng + toast nhắc (1 lần/4s)');
   setRide(W, true);
   W.money = 0; W.player.state.money = 0;
   driveTo(W, mid.x, mid.z); // driveTo = teleport (fake không có vật lý lái xe)
@@ -789,14 +789,14 @@ section('5b. mission 25 — route tự lái: bị chốt thổi gọi => phạt 
   ok(W.talks[0].lines.some((l) => l.vi.includes('uống chén trà')), 'hộp thoại CSGT: mời chén trà phường');
   ok(W.beacons.length === 1 && W.beacons[0].color === W.KIT.uiGreen, 'sau khi bị bắt: chỉ còn beacon xanh về nhà');
   closeTalk(W);
-  ok(hasToast(W, 'bị anh Phong ghi sổ'), 'toast sau thoại: đóng phạt, ghi sổ');
+  ok(hasToast(W, 'anh Phong ghi sổ'), 'toast sau thoại: đóng phạt, ghi sổ');
   // về tới cửa nhà => vẫn WIN
   driveTo(W, st.homePt.x, st.homePt.z);
   ticks(W, 1);
   ok(W.result === 'win' && st.phase === 'home', 'bị bắt nhưng về tới nhà => WIN');
   const o = W.succeedOpts;
   ok(o && o.captions.length === 1 && o.captions[0] === W.def.captions[2], 'route tự lái: bộ caption [2] (uống trà phường)');
-  ok(o && o.success[0].vi.includes('100k') && o.joke.includes('trà'), 'bản bị bắt: success nhắc 100k tiền phạt');
+  ok(o && o.success[0].vi.includes('100k') && o.joke.includes('tiền phạt'), 'bản bị bắt: success nhắc 100k tiền phạt');
   const pol = st.police, ofc = st.officer;
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0 && pol.parent === null && ofc.parent === null, 'end(): prop chốt CSGT bị gỡ khỏi scene');
@@ -817,7 +817,7 @@ section('5c. mission 25 — route tự lái: né được chốt => vẫn WIN, k
   ok(W.money === undefined && W.player.state.money === 500000, 'trót lọt: không bị phạt');
   ok(W.hoso === undefined, 'trót lọt: không ghi sổ');
   const o = W.succeedOpts;
-  ok(o && o.success[0].vi.includes('Trơn tru') && o.joke.includes('trót lọt'), 'trót lọt: success sạch + joke');
+  ok(o && o.success[0].vi.includes('không gặp chốt nào') && o.joke.includes('may thôi'), 'trót lọt: success sạch + joke');
   ok(o && o.captions[0] === W.def.captions[2], 'trót lọt vẫn là bộ caption tự lái');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0, 'end(): sạch');
@@ -830,12 +830,12 @@ section('5d. mission 25 — route dắt bộ: nhắc xuống xe + 3 cột mốc 
   withRandom(0.999999, () => { ticks(W, 9); closeTalk(W, 1); }); // identity shuffle => lựa chọn 1 = dắt bộ
   ok(st.phase === 'walk' && st.route === 'walk' && st.wps.length === 3, 'chọn dắt bộ => phase walk + 3 cột mốc');
   ok(st.wps.every((p) => Number.isFinite(p.x) && Number.isFinite(p.z)), 'dữ liệu cột mốc hợp lệ');
-  ok(hasToast(W, 'Dắt bộ về'), 'toast: dắt bộ về');
+  ok(hasToast(W, 'Dắt xe đi bộ về'), 'toast: dắt bộ về');
   ok(W.beacons.length === 1 && W.beacons[0].x === st.wps[0].x, 'beacon lên cột mốc đầu tiên');
   ok(W.cur.hud(st, W.def, false).prog.includes('Dắt bộ về: cột mốc 0/3'), 'hud walk: 0/3');
   // còn ngồi trên xe => nhắc có cooldown, đồng hồ dừng
   ticks(W, 45);
-  ok(st.routeT === 0 && W.toasts.filter((t) => t.vi.includes('xuống xe đã')).length === 1, 'đang cưỡi xe: đồng hồ dừng + toast nhắc xuống xe (1 lần/4s)');
+  ok(st.routeT === 0 && W.toasts.filter((t) => t.vi.includes('phải xuống xe')).length === 1, 'đang cưỡi xe: đồng hồ dừng + toast nhắc xuống xe (1 lần/4s)');
   setRide(W, false);
   const w0 = st.wps[0], w1 = st.wps[1], w2 = st.wps[2];
   driveTo(W, w0.x, w0.z); ticks(W, 1);
@@ -843,7 +843,7 @@ section('5d. mission 25 — route dắt bộ: nhắc xuống xe + 3 cột mốc 
   driveTo(W, w1.x, w1.z); ticks(W, 1);
   ok(st.wp === 2 && hasToast(W, 'Cột mốc 2/3'), 'cột mốc 2 => toast');
   driveTo(W, w2.x, w2.z); ticks(W, 1);
-  ok(st.wp === 3 && hasToast(W, 'Hết cột mốc') && W.beacons[0].x === st.homePt.x, 'cột mốc 3 => toast + beacon về nhà');
+  ok(st.wp === 3 && hasToast(W, 'Qua hết cột mốc') && W.beacons[0].x === st.homePt.x, 'cột mốc 3 => toast + beacon về nhà');
   driveTo(W, st.homePt.x, st.homePt.z); ticks(W, 1);
   ok(st.phase === 'home' && W.talks.length === 1 && W.beacons.length === 0, 'về tới cửa => Mẹ mở cửa, beacon sạch');
   ok(W.talks[0].lines.some((l) => l.sp === 'Mẹ' && l.vi === 'Đi tập thể dục à con?'), 'câu verbatim: "Đi tập thể dục à con?"');

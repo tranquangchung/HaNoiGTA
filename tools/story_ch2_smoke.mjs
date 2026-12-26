@@ -204,7 +204,7 @@ try {
     assert.strictEqual(info().cur, null);
     assert.ok(info().done.indexOf('ch2m6') < 0, 'fail → KHÔNG vào done');
     assert.strictEqual(info().phase, 'idle', 'headless: openTalk(fail, after) → idle ngay');
-    assert.ok(toastCount('Xóc quá tay — hai tô phở cạn sạch nước dùng.') > 0, 'phải có toast báo cạn nước dùng');
+    assert.ok(toastCount('Xóc quá, hai tô phở cạn sạch nước dùng.') > 0, 'phải có toast báo cạn nước dùng');
     // game không kẹt
     assert.strictEqual(api.debug.start('ch1m1'), true);
     api.debug.reset();
@@ -295,7 +295,7 @@ try {
     assert.strictEqual(info().phase, 'idle', 'headless: fail → idle ngay');
     assert.ok(lastChairs <= 1, 'ghế phải tụt dần (lượt cuối còn ' + lastChairs + ')');
     assert.ok(ctx.scene.removes.length >= 4, 'các ghế bị dropProp khỏi scene (' + ctx.scene.removes.length + ')');
-    assert.ok(toastCount('Trả lời tệ — mất 1 ghế! Còn 3 ghế.') > 0, 'phải toast báo mất ghế');
+    assert.ok(toastCount('Trả lời chưa khéo, mất 1 ghế! Còn 3 ghế.') > 0, 'phải toast báo mất ghế');
     api.debug.reset();
   });
 
@@ -320,9 +320,9 @@ try {
     assert.ok(info().done.indexOf('ch2m7') < 0, 'fail → KHÔNG vào done');
     // 4 ghế: lượt 0 −1 (cụ ngồi), lượt 1 −2, lượt 2 −2 → hết ghế ngay lượt hỏi 3
     assert.ok(ctx.scene.removes.length >= 4, 'mất đủ 4 ghế (1+2+1, thực tế ' + ctx.scene.removes.length + ')');
-    assert.ok(toastCount('Cụ vừa ngồi xuống đã bấm gọi cả hội bạn già — mấy ghế còn lại nguy!') > 0,
+    assert.ok(toastCount('Cụ vừa ngồi xuống đã rút điện thoại gọi cả hội dưỡng sinh. Mấy ghế còn lại nguy rồi!') > 0,
       'phải toast cảnh báo cụ gọi bạn già');
-    assert.ok(toastCount('Trả lời tệ — mất 2 ghế! Còn 1 ghế.') > 0, 'lượt sau sai phải mất 2 ghế');
+    assert.ok(toastCount('Trả lời chưa khéo, mất 2 ghế! Còn 1 ghế.') > 0, 'lượt sau sai phải mất 2 ghế');
     api.debug.reset();
   });
 
@@ -344,9 +344,9 @@ try {
         } else if (s.turn === 1) {
           api.key({ code: 'Digit' + (s.badIdx + 1), repeat: false });
           // 2 lượt đầu: mất 1+1 ghế; không được xuất hiện toast "mất 2 ghế"
-          assert.ok(toastCount('Trả lời tệ — mất 1 ghế! Còn 3 ghế.') > 0);
-          assert.ok(toastCount('Trả lời tệ — mất 1 ghế! Còn 2 ghế.') > 0);
-          assert.strictEqual(toastCount('Trả lời tệ — mất 2 ghế! Còn 1 ghế.'), 0,
+          assert.ok(toastCount('Trả lời chưa khéo, mất 1 ghế! Còn 3 ghế.') > 0);
+          assert.ok(toastCount('Trả lời chưa khéo, mất 1 ghế! Còn 2 ghế.') > 0);
+          assert.strictEqual(toastCount('Trả lời chưa khéo, mất 2 ghế! Còn 1 ghế.'), 0,
             'không cho cụ ngồi → không được phạt 2 ghế');
           api.debug.reset();
           return;
@@ -699,7 +699,7 @@ try {
     assert.strictEqual(info().cur, null);
     assert.strictEqual(info().phase, 'idle', 'headless: fail → idle ngay');
     assert.ok(info().done.indexOf('ch2m10') < 0, 'fail → KHÔNG vào done');
-    assert.ok(toastCount('Hết giờ! Lớp họp trước, thiếu 1 đứa — và Minh vẫn còn ôm đống đồ ăn.') > 0,
+    assert.ok(toastCount('Hết giờ! Cả lớp ăn trước rồi, để phần Minh mỗi cái hóa đơn.') > 0,
       'phải toast báo hết giờ');
     api.debug.reset();
   });

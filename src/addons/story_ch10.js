@@ -237,8 +237,8 @@ function lawWin(st, def, K) {
   rideFinish(K, st, () => {
     const caps = shuffled(def.captions);
     K.talk([
-      { sp: 'Béo', vi: 'Tròn vẹn — không một lỗi! Đại ca cấm đăng Phây, nhưng... anh chọn đi, em lén đăng một cái thôi.' },
-      { sp: 'Còi', vi: 'Túi "Lui Vuiton" còn nguyên. Chọn nhanh còn kịp chở vụ lớn ra kho bờ sông Hồng nhé!' },
+      { sp: 'Béo', vi: 'Không một lỗi nào! Đại ca cấm đăng Phây, nhưng mà... đăng một cái thôi, chắc không ai để ý đâu.' },
+      { sp: 'Còi', vi: 'Đăng đi! Tao giơ cái túi "Lui Vuiton" lên cho sang!' },
     ], {
       choices: caps.map((c) => ({ vi: c.text, cap: c })),
       onPick: (c) => lawPost(st, def, c && c.cap, K),
@@ -267,12 +267,12 @@ function dropWin(st, def, K) {
   st.won = true;
   // LOI #56: Béo & Còi xuống xe, bước vào lề rồi mới mở thoại kết
   rideFinish(K, st, () => {
-    K.toast('📩 Nhận phong bì 500 triệu — tiền truyện, KHÔNG cộng vào ví thật.',
+    K.toast('📩 Nhận phong bì 500 triệu, trả nợ 500 triệu. Trong ví KHÔNG có thêm đồng nào.',
       '📩 The 500-million envelope — story money, NOT added to your wallet.', '#ffd166');
     const caps = shuffled(def.captions);
     K.talk([
-      { sp: 'Còi', vi: 'Đủ 300 túi, nguyên vát! Bên kho ký nhận xong đưa phong bì đây — đúng vụ cuối.' },
-      { sp: 'Béo', vi: 'Đăng Phây khoe đi anh — chọn caption đi, em chụp màn hình.' },
+      { sp: 'Còi', vi: 'Đủ 300 túi! Bên kho đưa phong bì rồi này, dày như cái gạch!' },
+      { sp: 'Béo', vi: 'Chụp ảnh với phong bì đi! Phi vụ bí mật mà không khoe thì phí lắm!' },
     ], {
       choices: caps.map((c) => ({ vi: c.text, cap: c })),
       onPick: (c) => dropPost(st, def, c && c.cap, K),
@@ -302,7 +302,7 @@ function cheerWin(st, def, K) {
   // Anh Phong bước vào quán ở ly thứ tư (nguyên văn kịch bản §49). Màu áo xanh
   // cảnh sát — chưa có màu chốt từ trước trong các chương, chọn ở đây.
   st.phong = K.addProp(K.makeNpc(0x2f5fd0, null), st.tx + 4.5, st.tz - 3.5);
-  K.toast('🚶 Ly thứ tư — anh Phong bước vào quán, cả bàn im re.',
+  K.toast('🚶 Ly thứ tư. Anh Phong bước vào quán. Cả bàn im phăng phắc.',
     '🚶 Glass four — Officer Phong walks in, and the whole table goes quiet.', '#ffd166');
   K.succeed();
 }
@@ -321,8 +321,8 @@ function chaseWin(st, def, K) {
   st.won = true;
   const caps = shuffled(def.captions);
   K.talk([
-    { sp: 'Anh Phong', vi: 'Dừng lại, giơ tay đi — tới đây là hết đường chạy rồi.' },
-    { sp: 'Anh Phong', vi: 'Bạn Minh quả nhiên không chạy được. Để tôi đăng lên Phây hộ — cậu chọn câu nào?' },
+    { sp: 'Anh Phong', vi: 'Mệt chưa em? Anh thì mệt lắm rồi. Thôi giơ tay lên đi.' },
+    { sp: 'Anh Phong', vi: 'Trước giờ em khoe gì cũng đăng Phây, vụ này để anh đăng hộ. Em muốn viết câu nào?' },
   ], {
     choices: caps.map((c) => ({ vi: c.text, cap: c })),
     onPick: (c) => chasePost(st, def, c && c.cap, K),
@@ -353,7 +353,7 @@ function chaseCatch(st, def, K, why) {
 function chaseRaise(st, def, K) {
   st.phase = 'raise';
   K.setBeacon([]);
-  K.toast('🌉 Chạm đầu dàn thép rồi — DỪNG im giữa cầu, GIƠ TAY! Đừng phi tiếp, không thoát đâu.',
+  K.toast('🌉 Tới giữa cầu rồi! DỪNG xe, đứng yên mà GIƠ TAY! Hết đường chạy rồi.',
     '🌉 You reached the steel truss — STOP still mid-bridge, HANDS UP! Do not keep riding, there is no escape.', '#ffd166');
 }
 
@@ -387,9 +387,9 @@ function memJoin(st, def, m, K) {
   const savedLan = !!(K.save && K.save.ch9 && K.save.ch9.saved === 'lan');
   if (m.key === 'lan' && !savedLan && !st.lanMad) {
     st.lanMad = true;
-    K.toast('Lan khoanh tay nhìn anh: "Cứu được cái xe chứ cứu được tình bạn đúng không anh? Thôi — hợp đồng đâu đưa đây, em đọc kỹ. Hết giận thì mới ký."',
+    K.toast('Lan khoanh tay nhìn anh: "Hôm đó anh không chạy tới chỗ em. Giờ cần người thì mới nhớ ra em à? Hợp đồng đâu, đưa đây em đọc từng chữ."',
       'Lan watches you with folded arms: "You saved the scooter but not the friendship, didn\'t you? Fine — hand over the contract. Once I\'m over it, I\'ll sign."', '#ff4d6d');
-    K.toast('Lan chưa ký — đi ra xa rồi quay lại mời lần nữa nhé.',
+    K.toast('Lan vẫn còn giận. Đi ra xa một lúc rồi quay lại mời lần nữa nhé.',
       'Lan has not signed yet — walk away, then come back and ask once more.', '#ffd166');
     return;
   }
@@ -407,7 +407,7 @@ function memJoin(st, def, m, K) {
 export const CHAPTER = {
   id: 10,
   title: 'Chương 10 — Phi vụ cuối',
-  quote: 'Đọc xong đề, em mới biết khả năng con người là có giới hạn.',
+  quote: 'Nghe xong kế hoạch, em mới biết khả năng của con người là có giới hạn.',
   missions: [
     // ---- 46. Gom đội ----
     {
@@ -421,14 +421,14 @@ export const CHAPTER = {
         spot: 'hopmat',
       },
       intro: [
-        { sp: 'Đại ca', vi: 'Là anh đây — khách kính đen ở Hàng Bạc. Vụ này là vụ cuối: chở 300 túi "Lui Vuiton" ra kho bờ sông Hồng — xong là sạch nợ 500 triệu.' },
-        { sp: 'Minh', vi: 'Một mình em không chạy nổi anh. Phải gom thêm người — Béo, Còi, Tùng Bốc Đầu với Lan. Mà tụi này, mỗi đứa một nết.' },
-        { sp: 'Đại ca', vi: 'Ừ. Mỗi đứa một "điều kiện" riêng của nó. Xin được thì vào hội, không xin được thì... đứng nhìn.' },
-        { sp: 'Minh', vi: 'Còn Lan... nếu chuyện cái lô đất ven đô hôm đó em xử không gọn thì em ấy khó tính đấy.' },
-        { sp: 'Đại ca', vi: 'Bốn phút, đủ bốn người. Đi bộ tới từng đứa, Q mà nói chuyện — chọn lời sao cho khớp cái "điều kiện" của tụi nó.' },
+        { sp: 'Đại ca', vi: 'Minh à, vụ cuối nhé. Chở 300 cái túi "Lui Vuiton" ra kho bờ sông Hồng. Xong vụ này, 500 triệu nợ coi như xóa.' },
+        { sp: 'Minh', vi: '300 túi thì một mình em chở sao nổi. Để em rủ thêm Béo, Còi, Tùng Bốc Đầu với Lan.' },
+        { sp: 'Đại ca', vi: 'Toàn người tin cậy chứ?' },
+        { sp: 'Minh', vi: 'Dạ, một đứa ham ăn, một đứa ăn theo, một đứa mê đóng phim. Được mỗi Lan là bình thường, thì chưa chắc đã chịu đi.' },
+        { sp: 'Đại ca', vi: '...Bốn phút, gom đủ bốn đứa cho anh. Đứa nào thích gì thì cứ hứa cái đó.' },
       ],
       objective: {
-        vi: 'Gom đủ 4 người vào đội: đi Bộ tới từng người có cột sáng vàng và chọn lời mời khớp "điều kiện" của từng đứa. Chọn sai là mời lại; 240 giây là tan hội.',
+        vi: 'Rủ đủ 4 người vào đội: đi bộ tới từng cột sáng vàng, mỗi người đòi một thứ, chọn câu trả lời đúng ý họ. Chọn sai thì mời lại. Hết 240 giây là thua.',
         en: 'Recruit all 4 teammates: walk up to each golden-beacon person and pick the invitation line matching their condition. Wrong picks mean re-asking; 240 seconds and the team breaks up.',
       },
       params: {
@@ -436,70 +436,70 @@ export const CHAPTER = {
         members: [
           {
             key: 'beo', name: 'Béo', color: 0xffb84d, dx: 32, dz: 12,
-            pitch: 'Ê Minh! Việc gì mà gấp gáp vậy? Chậm đã — anh em mình phải ăn cái đã rồi tính tiếp nhé.',
+            pitch: 'Ê Minh! Việc lớn à? Việc lớn thì phải bàn lúc no. Tao đang đói, mày hiểu ý tao không?',
             pitchEn: 'Hey Minh! What\'s the rush? Hold on — we eat first, then we talk.',
-            refuse: 'Béo khoanh tay: "Không bao ăn gì thì để tôi suy nghĩ đã."',
+            refuse: 'Béo ôm bụng: "Đói thế này tao không nghe thấy mày nói gì cả."',
             refuseEn: 'Beo folds his arms: "No free meal? Let me think about it some more."',
-            join: 'Béo chấm hết chén trà: "No rồi — giờ thì làm việc lớn!"',
+            join: 'Béo quẹt mồm: "No rồi! Mà việc lớn là việc gì đấy?"',
             joinEn: 'Beo finishes his tea: "Full now — time for the big job!"',
             opts: [
-              { vi: 'Được, anh bao! Ăn trước cho đã, no rồi còn lo việc lớn.', ok: true, reply: { vi: 'Béo kéo anh ra quán ngay: "Đấy, nói là hiểu nhau mà."', en: 'Beo drags you out at once: "See? I knew we\'d get each other."' } },
-              { vi: 'Không ăn gì đâu — vội lắm, đi mời người khác trước đã.', ok: false },
-              { vi: 'Ăn uống rườm rà quá, hỏng việc bây giờ.', ok: false },
+              { vi: 'Được, tao bao! Ăn no rồi tính.', ok: true, reply: { vi: 'Béo kéo Minh ra quán: "Bạn tốt là phải thế! Cho hai bát, à ba bát!"', en: 'Beo drags you out at once: "See? I knew we\'d get each other."' } },
+              { vi: 'Vội lắm, để hôm khác ăn.', ok: false },
+              { vi: 'Mày vừa ăn xong còn gì!', ok: false },
             ],
           },
           {
             key: 'coi', name: 'Còi', color: 0x4dd0e1, dx: -30, dz: 18,
-            pitch: 'Em đi chứ — nhưng điều kiện là em ngồi sau Béo nhé. Hai đứa nó quen nhau từ vụ giữ ghế nhựa rồi, đi chung một xe cho tiện.',
+            pitch: 'Đi chứ! Nhưng tao phải được ngồi sau Béo. Nó to, ngồi sau nó không sợ gió.',
             pitchEn: 'I\'m in — but my condition is riding behind Beo. The two of them go together on one bike, keeps it simple.',
-            refuse: 'Còi: "Ý em là ngồi sau Béo cơ mà. Không thì thôi — em về đây."',
+            refuse: 'Còi: "Không được ngồi sau Béo thì tao cảm lạnh mất. Tao về đây."',
             refuseEn: 'Coy: "I said behind Beo. Otherwise no thanks — I\'m heading back."',
-            join: 'Còi thử ngồi sau Béo ngay: "Ok rồi, đội hình ổn đấy."',
+            join: 'Còi ngồi thử sau lưng Béo: "Ấm thật. Đi đâu cũng được."',
             joinEn: 'Coy tries the seat behind Beo right away: "OK, the lineup works."',
             opts: [
-              { vi: 'Chuyện xe để anh lo: cậu ngồi sau Béo, anh tự thu xếp.', ok: true, reply: { vi: 'Còi vỗ vai Béo: "Nghe chưa — sau Béo nhé." Hai đứa cười khúc khích.', en: 'Coy pats Beo: "Hear that? Behind Beo." The two of them giggle.' } },
-              { vi: 'Không được — cậu ngồi sau anh, còn Béo chạy bộ theo.', ok: false },
-              { vi: 'Ngồi sau ai cũng được, miễn đúng giờ là được.', ok: false },
+              { vi: 'Yên tâm, mày ngồi sau Béo.', ok: true, reply: { vi: 'Còi vỗ lưng Béo bồm bộp: "Nghe thấy chưa? Từ giờ mày là cái chắn gió của tao."', en: 'Coy pats Beo: "Hear that? Behind Beo." The two of them giggle.' } },
+              { vi: 'Mày ngồi sau tao, còn Béo chạy bộ theo.', ok: false },
+              { vi: 'Ngồi đâu chẳng được, lắm chuyện!', ok: false },
             ],
           },
           {
             key: 'tung', name: 'Tùng Bốc Đầu', color: 0x7a4adf, dx: 16, dz: -38,
-            pitch: 'Khoan đã anh em. Phi vụ này phải có tên đàng hoàng: "Tuyệt đối điện ảnh". Tên do tao đặt nhé — ai đặt tên người đó có tiếng nói.',
+            pitch: 'Khoan! Phim nào cũng phải có tên. Phi vụ này tên là "Tuyệt đối điện ảnh". Tao đặt đấy, không được sửa!',
             pitchEn: 'Hold up. This operation needs a proper name: "Absolutely cinematic". I\'m naming it — whoever names it has a say.',
-            refuse: 'Tùng Bốc Đầu: "Không thì thôi — cái tên phi vụ mang về nhà nhé."',
+            refuse: 'Tùng Bốc Đầu: "Không có tên thì lúc lên phim người ta gọi là gì? Thôi tao không đóng nữa."',
             refuseEn: 'Tung Boc Dau: "Fine then — the operation name is coming home with me."',
-            join: 'Tùng Bốc Đầu gạch tên phi vụ vào sổ tay: "Tuyệt đối điện ảnh — chốt, không sửa nữa."',
+            join: 'Tùng Bốc Đầu đeo kính râm vào: "Tuyệt đối điện ảnh. Đi đứng cho đẹp vào, biết đâu có người quay."',
             joinEn: 'Tung Boc Dau writes the operation name in his notebook: "Absolutely cinematic — locked, no more edits."',
             opts: [
-              { vi: 'Chốt! "Tuyệt đối điện ảnh" — tên Tùng đặt, anh duyệt ngay.', ok: true, reply: { vi: 'Tùng Bốc Đầu giơ ngón cái: "Đấy. Từ nay ai hỏi thì bảo tên của tao."', en: 'Tung Boc Dau gives a thumbs up: "There. Tell anyone who asks it\'s mine."' } },
+              { vi: '"Tuyệt đối điện ảnh"! Hay quá, lấy luôn!', ok: true, reply: { vi: 'Tùng Bốc Đầu giơ ngón cái: "Đấy, có mắt nhìn đấy. Cho mày đóng vai chính, sau tao."', en: 'Tung Boc Dau gives a thumbs up: "There. Tell anyone who asks it\'s mine."' } },
               { vi: 'Tên gì cũng được, miễn là làm cho nhanh.', ok: false },
               { vi: 'Để Đại ca đặt tên cho — anh ấy là sếp mà.', ok: false },
             ],
           },
           {
             key: 'lan', name: 'Lan', color: 0xe75480, dx: -24, dz: -34,
-            pitch: 'Em đi khi có hợp đồng: ai làm gì, chia sao, và không ai được bỏ về giữa chừng. Viết tay cũng được, ký tá đầy đủ.',
+            pitch: 'Em đi, nhưng phải có hợp đồng. Lần trước anh hứa miệng với em, xong mất cả lô đất.',
             pitchEn: 'I\'m in when there\'s a contract: who does what, how it\'s split, and nobody walks out midway. Handwritten is fine, fully signed.',
-            refuse: 'Lan: "Không có hợp đồng thì em không đi đâu. Để khi nào anh chịu ký tá tử tế."',
+            refuse: 'Lan: "Không có hợp đồng thì em không đi. Em tin anh, nhưng em không tin trí nhớ của anh."',
             refuseEn: 'Lan: "No contract, no ride. Come back when you\'re ready to sign properly."',
-            join: 'Lan gập hợp đồng lại đưa anh: "Ký rồi. Giữ chữ tín nhé anh."',
+            join: 'Lan gập tờ hợp đồng lại: "Em ký rồi. Em đi là vì sợ anh lạc đường thôi đấy."',
             joinEn: 'Lan folds the contract and hands it to you: "Signed. Keep your word."',
             opts: [
-              { vi: 'Hợp đồng ngay và luôn — rõ từng dòng, em ký trước.', ok: true, reply: { vi: 'Lan đọc kỹ từng dòng rồi ký: "Em giữ một bản. Còn anh — giữ cả chữ tín nhé."', en: 'Lan reads every line, then signs: "I keep one copy. And you — keep your word."' } },
-              { vi: 'Anh em với nhau mà cần hợp đồng gì cho xa cách.', ok: false },
-              { vi: 'Hợp đồng để sau vậy — đi trước đã, ký tá tính tiếp.', ok: false },
+              { vi: 'Có hợp đồng ngay! Em viết gì anh cũng ký.', ok: true, reply: { vi: 'Lan viết thêm một dòng: "Điều 7: anh phải về an toàn." Rồi mới ký.', en: 'Lan reads every line, then signs: "I keep one copy. And you — keep your word."' } },
+              { vi: 'Mình với nhau cần gì hợp đồng cho xa cách.', ok: false },
+              { vi: 'Hợp đồng để sau, đi trước đã.', ok: false },
             ],
           },
         ],
       },
       success: [
-        { sp: 'Đại ca', vi: 'Đủ mặt rồi. Ngày mai chở 300 túi "Lui Vuiton" ra kho bờ sông Hồng — xong là sạch nợ.' },
-        { sp: 'Tùng Bốc Đầu', vi: '"Tuyệt đối điện ảnh" — nhắc lại nhé, tên tao đặt đấy.' },
+        { sp: 'Đại ca', vi: 'Đủ cả rồi à? ...Đội hình này thì công an cũng không ngờ tới. Anh cũng không ngờ tới.' },
+        { sp: 'Tùng Bốc Đầu', vi: '"Tuyệt đối điện ảnh"! Nhắc lại là tên tao đặt nhé.' },
       ],
       fail: [
-        { sp: '', vi: 'Hết giờ — hội tan. Đại ca: "Đội hình thế này thì lấy gì chở 300 túi. Mai tính tiếp."' },
+        { sp: '', vi: 'Hết giờ rồi, đội chưa đủ người. Đại ca: "Rủ bốn đứa bạn mà cũng không xong à?"' },
       ],
-      joke: 'Béo đòi ăn trước. Còi đòi ngồi sau Béo. Lan đòi hợp đồng. Tùng đòi đặt tên phi vụ: "Tuyệt đối điện ảnh".',
+      joke: 'Béo đòi ăn trước. Còi đòi ngồi sau Béo. Lan đòi hợp đồng. Tùng đòi đặt tên phim. Chưa ai hỏi vụ này là vụ gì.',
       captions: [
         CAP('Anh em tụ họp, chuẩn bị làm việc lớn 💼 (không được nói)', '@daica_hangbac', 'đã bảo xóa bài đi'),
         CAP('Đội hình trong mơ: 1 tay đua, 1 bà chủ shop, 2 đứa ăn hại.', '@beo_tahien', 'ai ăn hại'),
@@ -518,14 +518,14 @@ export const CHAPTER = {
         spot: 'taptrung',
       },
       intro: [
-        { sp: 'Béo', vi: 'Ê anh — vụ cuối là chở 300 túi "Lui Vuiton" ra kho Long Biên, nhưng trước đã: chạy thử tuyến Ba Đình. Em với Còi ngồi sau làm trò.' },
-        { sp: 'Còi', vi: 'Luật chặng này là luật tuyệt đối anh nhé: đúng đèn, đúng tốc độ, đội mũ, không va chạm. Một lỗi là bị dừng kiểm tra — thua luôn.' },
-        { sp: 'Béo', vi: 'Đại ca nói tuyến này "không dành cho dân chơi xe" — mà chạy trọn vẹn không một lỗi thì mai mới dám chở hàng.' },
-        { sp: 'Còi', vi: 'Còn Phây thì Đại ca cấm đăng... nhưng anh em mình lén đăng một cái cũng được — anh chọn đi, em chụp màn hình.' },
-        { sp: 'Béo', vi: 'Sáu cột sáng xanh theo thứ tự: Phan Đình Phùng rồi sang Hoàng Diệu. Ba trăm giây — lên xe đi anh!' },
+        { sp: 'Béo', vi: 'Trước khi chở hàng, Đại ca bắt mình chạy thử một vòng Ba Đình. Chỗ này công an đứng dày như cây ven đường.' },
+        { sp: 'Còi', vi: 'Phải đi đúng luật từng tí một: không vượt đèn, không phóng nhanh, đội mũ, không quệt vào ai. Phạm một lỗi là bị thổi còi ngay.' },
+        { sp: 'Béo', vi: 'Khó nhỉ. Mày đã bao giờ đi đúng luật chưa?' },
+        { sp: 'Còi', vi: 'Có một lần rồi, ở Hàng Da ấy. Lần đấy nó bị công an tông.' },
+        { sp: 'Béo', vi: 'Thôi cứ theo sáu cột sáng xanh mà đi. Nhớ đón tao với Còi nhé, hai đứa tao ngồi sau giữ thăng bằng.' },
       ],
       objective: {
-        vi: 'Chạy một vòng luật tuyệt đối khu Ba Đình: chạm đủ 6 cột sáng xanh theo thứ tự. Sai đèn, quá tốc độ, va chạm hay bỏ mũ — một lỗi là thua.',
+        vi: 'Chạy một vòng luật tuyệt đối khu Ba Đình: chạm đủ 6 cột sáng xanh theo thứ tự. Vượt đèn đỏ, chạy quá tốc độ, va chạm hay không đội mũ, phạm một lỗi là thua.',
         en: 'Ride one flawless legal lap of Ba Dinh, touching all 6 green beacons in order. Run a light, speed, crash or lose the helmet — ONE mistake and you\'re stopped.',
       },
       params: {
@@ -543,21 +543,21 @@ export const CHAPTER = {
           { dx: -380, dz: -190, vi: 'Góc tây bắc — sang Hoàng Diệu', en: 'NW corner — onto Hoang Dieu' },
           { dx: -380, dz: 0, vi: 'Giữa Hoàng Diệu', en: 'Mid Hoang Dieu' },
           { dx: -380, dz: 190, vi: 'Góc tây nam', en: 'SW corner' },
-          { dx: -190, dz: 190, vi: 'Cột đích — về tập kết', en: 'Finish post — back to the rally point' },
+          { dx: -190, dz: 190, vi: 'Về đích', en: 'Finish post — back to the rally point' },
         ],
       },
       success: [
-        { sp: 'Béo', vi: 'Tròn vẹn — không một lỗi! Anh Minh mà đi đúng luật thì ôi, kinh khủng thật đấy.' },
-        { sp: 'Còi', vi: 'Túi "Lui Vuiton" nguyên vát. Giờ chỉ chờ ngày chở ra kho bờ sông Hồng thôi!' },
+        { sp: 'Béo', vi: 'Không một lỗi nào! Tao ngồi sau mà cứ tưởng lên nhầm xe người khác.' },
+        { sp: 'Còi', vi: 'Anh công an ở ngã tư còn gật đầu chào mình. Tao sợ quá chào lại luôn.' },
       ],
       fail: [
-        { sp: 'Béo', vi: 'Dừng kiểm tra rồi anh — một lỗi là hết cửa. Về điểm tập kết, chạy lại từ đầu nhé.' },
+        { sp: 'Béo', vi: 'Bị thổi còi rồi! Đã bảo đi đúng luật khó lắm mà. Quay về chạy lại từ đầu thôi.' },
       ],
-      joke: 'lần đầu đời dừng đèn vàng. Béo: "Anh ơi bình thường anh có thế đâu." Còi mở túi ra xem: mác "Lui Vuiton".',
+      joke: 'lần đầu trong đời dừng cả đèn vàng. Béo: "Mày ốm à? Bình thường mày có thế đâu." Còi mở túi ra xem: mác "Lui Vuiton".',
       captions: [
         CAP('Đang chở đồ hiệu cùng anh em 😎', '@daica_hangbac', 'XÓA'),
         CAP('Lui Vuiton chính hãng giá tốt, nhắn em 👜', '@daica_hangbac', 'XÓA NGAY'),
-        CAP('Hôm nay anh Minh đi đúng luật, lạ lắm các bác ạ', '@anhPhong_CSKV', '👀'),
+        CAP('Hôm nay thằng Minh đi đúng luật, lạ lắm các bác ạ', '@anhPhong_CSKV', '👀'),
       ],
     },
     // ---- 48. Giao hàng & flex — 500 triệu là tiền truyện, KHÔNG cộng vào ví ----
@@ -572,14 +572,14 @@ export const CHAPTER = {
         spot: 'layhang',
       },
       intro: [
-        { sp: 'Đại ca', vi: 'Anh Minh — đúng giờ. 300 túi "Lui Vuiton" đây, ký nhận đi: chở qua cầu Long Biên, ra kho bờ đông sông Hồng.' },
-        { sp: 'Minh', vi: 'Dạ, vụ cuối rồi anh. Cầu dài nhất thành phố — nhưng xe em tải được, anh yên tâm.' },
-        { sp: 'Béo', vi: 'Em với Còi ngồi sau ôm hàng đây anh. Vụ này xong là sạch nợ 500 triệu — kể cả công em chạy xe nhé.' },
-        { sp: 'Còi', vi: 'Bên kho nhận hàng xong là đưa phong bì ngay. Xong vụ này thì đăng Phây khoe anh Minh một cái nhé.' },
-        { sp: 'Đại ca', vi: 'Ba trăm giây, bốn mốc cột sáng xanh theo thứ tự: chân cầu, đầu dàn thép, bờ đông, rồi cổng kho. Hàng nguyên vát, đúng giờ — xong.' },
+        { sp: 'Đại ca', vi: 'Đúng giờ đấy. 300 cái túi đây, chở qua cầu Long Biên tới kho bên kia sông.' },
+        { sp: 'Minh', vi: '300 túi trên một cái xe máy ạ? ...Vâng, xe này chở cả tủ lạnh với hai con lợn rồi, chắc là được.' },
+        { sp: 'Béo', vi: 'Tao với Còi ngồi sau ôm hàng cho. Mỗi đứa ôm 150 túi, nhìn như cái cây thông.' },
+        { sp: 'Còi', vi: 'Xong vụ này chụp ảnh đăng Phây nhé! Phi vụ bí mật, phải cho mọi người biết là bí mật chứ.' },
+        { sp: 'Đại ca', vi: 'Anh cấm đăng Phây! ...Cứ theo bốn cột sáng xanh mà đi. Muộn là hỏng việc đấy.' },
       ],
       objective: {
-        vi: 'Chở 300 túi "Lui Vuiton" qua cầu Long Biên tới kho bờ đông: chạm đủ 4 mốc cột sáng xanh theo thứ tự. 300 giây — trễ hẹn là mất vụ.',
+        vi: 'Chở 300 túi "Lui Vuiton" qua cầu Long Biên tới kho bờ đông: chạm đủ 4 mốc cột sáng xanh theo thứ tự. Hết 300 giây là thua.',
         en: 'Haul 300 bags across the Long Bien bridge to the east-bank depot, touching all 4 green markers in order. 300 seconds — late means the job is lost.',
       },
       params: {
@@ -590,24 +590,24 @@ export const CHAPTER = {
         // nút nào giữa hai đầu cầu nên KHÔNG thể đặt beacon giữa cầu (checkPoint
         // của test cũng coi giữa cầu là NGẬP khi đo ở y=0) — see smoke 4.
         cps: [
-          { x: 900, z: -160, vi: 'Chân cầu Long Biên — lên dốc', en: 'Long Bien bridge foot — up the ramp' },
-          { x: 1000, z: -160, vi: 'Đầu dàn thép — giữ ga đều', en: 'Steel truss start — keep the throttle steady' },
-          { x: 1420, z: -160, vi: 'Bờ đông sông Hồng — xuống dốc', en: 'East bank — down the ramp' },
-          { x: 1420, z: -40, vi: 'Cổng kho bờ sông Hồng — giao hàng', en: 'East-bank depot gate — deliver' },
+          { x: 900, z: -160, vi: 'Chân cầu Long Biên, chuẩn bị lên dốc', en: 'Long Bien bridge foot — up the ramp' },
+          { x: 1000, z: -160, vi: 'Đầu dàn thép, giữ đều ga', en: 'Steel truss start — keep the throttle steady' },
+          { x: 1420, z: -160, vi: 'Sang bờ bên kia, xuống dốc', en: 'East bank — down the ramp' },
+          { x: 1420, z: -40, vi: 'Cổng kho, giao hàng', en: 'East-bank depot gate — deliver' },
         ],
       },
       success: [
-        { sp: 'Còi', vi: 'Giao đúng hẹn, hàng nguyên vát. Phong bì 500 triệu sạch nợ — vụ cuối tròn vẹn.' },
-        { sp: 'Béo', vi: 'Từ ổ bánh mì 20k đến phong bì 500 triệu — mai này làm giàu nhớ anh em nhé.' },
+        { sp: 'Còi', vi: 'Giao xong rồi! 500 triệu! Tao đếm mãi mà tay vẫn run!' },
+        { sp: 'Béo', vi: 'Hồi đầu mày còn đi giao bánh mì lấy 20 nghìn. Mà hồi đấy đêm nào mày cũng ngủ ngon nhỉ?' },
       ],
       fail: [
-        { sp: 'Đại ca', vi: 'Trễ hẹn rồi anh Minh — hàng trễ là mất vụ. Còn nguyên thì quay lại điểm lấy hàng, chạy lại nhé.' },
+        { sp: 'Đại ca', vi: 'Muộn rồi. Quay lại lấy hàng, chạy lại. Mà ai dạy em dừng giữa cầu chụp ảnh thế?' },
       ],
       joke: 'anh Phong là người thả tim đầu tiên.',
       captions: [
         CAP('500 TRIỆU 💰 Đời là bể khổ, qua được bể khổ là... qua cầu Long Biên', '@anhPhong_CSKV', '❤️'),
-        CAP2('Từ ổ bánh mì 20k đến 500 triệu. Đừng bao giờ bỏ cuộc 🙏',
-          { user: '@anhPhong_CSKV', text: '❤️' }, { user: '@baTu_nuocche', text: 'cháu xóa đi' }),
+        CAP2('Từ cái bánh mì 20k đến 500 triệu. Đừng bao giờ bỏ cuộc 🙏',
+          { user: '@anhPhong_CSKV', text: '❤️' }, { user: '@baTu_nuocche', text: 'cháu xóa đi, xóa nhanh lên' }),
         CAP2('Tiền với tôi không còn là vấn đề 😎',
           { user: '@anhPhong_CSKV', text: '❤️' }, { user: '@daica_hangbac', text: 'mày điên à' }),
       ],
@@ -623,25 +623,25 @@ export const CHAPTER = {
         spot: 'quatien',
       },
       intro: [
-        { sp: 'Béo', vi: 'Anh Minh! Vụ cuối xong rồi — cả hội qua quán bia Tạ Hiện ăn mừng. Em chốt bàn to nhất góc phố rồi, qua luôn nhé.' },
-        { sp: 'Còi', vi: 'Quán này có luật: dzô theo nhịp. Đúng nhịp là cạch một cái; sai nhịp là tràn ly, tính lại. Cột sáng bật xanh khi tới nhịp — để ý nó.' },
-        { sp: 'Minh', vi: 'Bốn ly đúng nhịp chứ gì? Em chạy xe qua cả nghìn vụ phố xá, tay không run.' },
-        { sp: 'Tùng Bốc Đầu', vi: 'Chốt — ăn mừng phải điện ảnh như cả phi vụ, cả bàn dzô một nhịp.' },
-        { sp: 'Béo', vi: 'Đủ rồi đủ rồi — bốn ly, mỗi ly đúng nhịp, xong là ăn mừng. Dzô đây, ly đã rót sẵn.' },
+        { sp: 'Béo', vi: 'Xong vụ cuối rồi, ăn mừng thôi! Tao đặt cái bàn to nhất Tạ Hiện, ngay mặt đường, ai đi qua cũng thấy!' },
+        { sp: 'Còi', vi: 'Vừa xong phi vụ bí mật mà ngồi mặt đường à? Thôi kệ. Luật cũ nhé: cột sáng chuyển xanh là dzô, sai nhịp là tràn ly.' },
+        { sp: 'Minh', vi: 'Bốn ly thôi nhé. Từ mai tao chạy xe ôm lại, chở khách bình thường, sống bình thường.' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Trong phim, đứa nào nói "từ mai sống bình thường" là sắp có chuyện đấy.' },
+        { sp: 'Béo', vi: 'Nói gở! Dzô đi, có chuyện gì được chứ!' },
       ],
       objective: {
-        vi: 'Ăn mừng ở Tạ Hiện: đứng trong 4 mét quanh bàn, nhìn cột sáng — bật XANH là đứng im cạch một ly. Đủ 4 ly đúng nhịp trong 120 giây là xong.',
+        vi: 'Ăn mừng ở Tạ Hiện: đứng sát bàn, thấy cột sáng chuyển XANH thì đứng im để cạn ly. Uống đủ 4 ly trong 120 giây là xong.',
         en: 'Celebrate at Ta Hien: stand within 4m of the table and watch the beacon — hold still when it turns GREEN to clink a glass. Four on-beat glasses inside 120 seconds wins it.',
       },
       params: { time: 120, talkR: 4, beat: 1.6, good: 0.28, holdNeed: 0.6, lyNeed: 4 },
       success: [
-        { sp: 'Tùng Bốc Đầu', vi: 'Bốn ly liên tiếp đúng nhịp — tuyệt đối điện ảnh.' },
-        { sp: 'Béo', vi: 'Ly thứ tư xong rồi anh Minh mà — ơ kìa… cái người đứng ở cửa quán nhìn tụi mình kìa?' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Bốn ly không trượt ly nào. Tuyệt đối điện ảnh!' },
+        { sp: 'Béo', vi: 'Minh ơi... cái người mặc đồng phục đứng ở cửa kia... có phải khách không?' },
       ],
       fail: [
-        { sp: 'Béo', vi: 'Hết giờ bàn rồi anh Minh — chủ quán tưởng ăn mừng cả đêm. Về bàn, dzô lại từ ly đầu nhé.' },
+        { sp: 'Béo', vi: 'Mày uống chậm quá, bia thành nước lã rồi! Rót lại, dzô lại từ đầu!' },
       ],
-      joke: '"Cảnh sát nói với tên cướp: Không được chạy!" Béo & Còi đã chạy từ ly thứ ba.',
+      joke: 'Tới ly thứ tư thì anh Phong bước vào. Béo với Còi đã chạy từ ly thứ ba.',
       captions: [
         CAP('Ăn mừng cùng anh em 🍻 (ảnh có anh Phong đứng ở góc)', '@beo_tahien', 'tao với Còi không liên quan nhé các bác 🙏'),
         CAP('Mãi keo 🍻', '@anhPhong_CSKV', 'keo thật. Không chạy được đâu.'),
@@ -664,15 +664,15 @@ export const CHAPTER = {
         spot: 'quatien',
       },
       intro: [
-        { sp: 'Béo', vi: 'Anh Minh — chạy! Xe CSGT bám sau lưng kìa. Em với Còi đã phi từ ly thứ ba rồi, giờ chỉ còn tiếng xe vẳng ra đầu phố.' },
-        { sp: 'Minh', vi: 'Bốn ly bia còn chưa kịp ngấm… Mà thôi, chạy thì chạy — nhưng em không bao giờ bỏ chạy giữa đường.' },
-        { sp: 'Béo', vi: 'Tuyến chạy: Tạ Hiện, luồn hết Phố Cổ, ra cầu Long Biên — chạm cột sáng xanh theo thứ tự. Nhớ kỹ: mọi lối đều có chốt chặn, đi lạc tuyến là đồng hồ chạy gấp ba lần.' },
-        { sp: 'Tùng Bốc Đầu', vi: 'Anh Minh — điện ảnh đúng nghĩa là dừng giữa cầu, giơ tay. Chạy tiếp là hết phim đấy!' },
-        { sp: 'Béo', vi: 'Ba trăm giây, mười cột sáng. Xe nó đang lên ga sau lưng rồi — dzô!' },
-        { sp: 'Béo', vi: 'Mỗi chặng một trăm năm mươi giây; lạc tuyến hay bị xe chốt chặn bắt là chạy lại từ đầu chặng — giữ xe an toàn anh nhé.' },
+        { sp: 'Béo', vi: '(gọi điện) Chạy đi Minh ơi! Tao với Còi chạy từ ly thứ ba rồi, giờ đang ở nhà, đắp chăn rồi!' },
+        { sp: 'Minh', vi: 'Sao chúng mày thấy anh Phong mà không bảo tao?' },
+        { sp: 'Béo', vi: 'Tao có nháy mắt mà! Thôi chạy theo cột sáng xanh, luồn phố cổ ra cầu Long Biên. Đường khác bị chặn hết rồi, đừng rẽ lung tung!' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Nghe tao này Minh. Phim hay là phải biết kết ở đâu. Ra tới giữa cầu thì dừng lại, giơ tay lên. Đẹp nhất là đoạn đấy.' },
+        { sp: 'Béo', vi: 'Mười cột sáng thôi! Chạy đi, anh Phong lên xe rồi kìa!' },
+        { sp: 'Béo', vi: 'Mà Minh này... hai bát phở hôm trước mày bao, tao nhớ đấy. Tao sẽ vào thăm mày.' },
       ],
       objective: {
-        vi: 'Chạy trốn CSGT: chạm đủ 10 cột sáng xanh theo thứ tự từ Tạ Hiện ra cầu Long Biên. Tới chốt cuối thì DỪNG lại giơ tay — phi vượt cầu là thua.',
+        vi: 'Chạy trốn anh Phong: đi qua đủ 10 cột sáng xanh từ Tạ Hiện ra cầu Long Biên. Đi lạc đường thì đồng hồ chạy nhanh gấp 3. Tới giữa cầu thì DỪNG xe, giơ tay. Chạy quá cầu là thua.',
         en: 'Flee the CSGT: touch all 10 green beacons in order from Ta Hien out to the Long Bien bridge. At the last post, STOP and raise your hands — riding across the bridge loses it.',
       },
       params: {
@@ -688,27 +688,27 @@ export const CHAPTER = {
         // 10 chốt = vòng 939m đã probe bản đồ thật: từ điểm tụ họp luồn Phố Cổ
         // ra đầu dàn thép. Toạ độ tuyệt đối, đều là nút đường thật.
         cps: [
-          { x: 506, z: -308, vi: 'Rẽ ngoắt khỏi Tạ Hiện', en: 'Swerve off Ta Hien' },
-          { x: 506, z: -370, vi: 'Ngõ sau lưng phố Cổ', en: 'Back alley of the Old Quarter' },
-          { x: 568, z: -432, vi: 'Ngã tư lớn — lượn vòng', en: 'Big crossroads — loop around' },
+          { x: 506, z: -308, vi: 'Rẽ ra khỏi Tạ Hiện', en: 'Swerve off Ta Hien' },
+          { x: 506, z: -370, vi: 'Ngõ sau phố cổ', en: 'Back alley of the Old Quarter' },
+          { x: 568, z: -432, vi: 'Qua ngã tư lớn', en: 'Big crossroads — loop around' },
           { x: 630, z: -370, vi: 'Xuyên qua hai dãy phố', en: 'Cut through two blocks' },
-          { x: 630, z: -246, vi: 'Ra trục lớn — lên tốc độ', en: 'Onto the main road — speed up' },
-          { x: 754, z: -246, vi: 'Giữa Phố Cổ — nghe còi phía sau', en: 'Mid Old Quarter — siren behind' },
-          { x: 816, z: -184, vi: 'Cuối Phố Cổ — ra hướng cầu Long Biên', en: 'End of the Old Quarter — toward Long Bien bridge' },
-          { x: 878, z: -184, vi: 'Sắp tới chân cầu — giữ tuyến', en: 'Almost at the bridge foot — hold the line' },
-          { x: 900, z: -160, vi: 'Chân cầu Long Biên — lên dốc', en: 'Long Bien bridge foot — up the ramp' },
-          { x: 1000, z: -160, vi: 'Đầu dàn thép — dừng lại, giơ tay!', en: 'Steel truss start — stop and raise your hands!' },
+          { x: 630, z: -246, vi: 'Ra đường lớn, tăng tốc', en: 'Onto the main road — speed up' },
+          { x: 754, z: -246, vi: 'Giữa phố cổ, còi hú phía sau', en: 'Mid Old Quarter — siren behind' },
+          { x: 816, z: -184, vi: 'Hết phố cổ, ra cầu Long Biên', en: 'End of the Old Quarter — toward Long Bien bridge' },
+          { x: 878, z: -184, vi: 'Sắp tới chân cầu', en: 'Almost at the bridge foot — hold the line' },
+          { x: 900, z: -160, vi: 'Chân cầu Long Biên, chuẩn bị lên dốc', en: 'Long Bien bridge foot — up the ramp' },
+          { x: 1000, z: -160, vi: 'Giữa cầu: dừng lại, giơ tay!', en: 'Steel truss start — stop and raise your hands!' },
         ],
       },
       success: [
-        { sp: 'Anh Phong', vi: 'Không được chạy — mà bạn Minh đã không chạy được. Về phường uống trà thôi, tôi mời.' },
-        { sp: 'Béo', vi: 'Anh Minh ơi, em đã nói trước là em chạy từ ly thứ ba rồi nhé — bắt thì phải bắt anh thôi.' },
+        { sp: 'Anh Phong', vi: 'Anh em mình quen nhau từ hôm anh tông vào xe em nhỉ. Thôi, về phường uống trà. Lần này anh mời thật.' },
+        { sp: 'Béo', vi: '(nhắn tin) Minh ơi, thoát chưa? Tao để phần mày nửa cái bánh mì này.' },
       ],
       fail: [
-        { sp: 'Anh Phong', vi: 'Bị chốt chặn hết đường rồi anh Minh — dừng lại đi, đừng để mọi chuyện thêm dài.' },
-        { sp: 'Béo', vi: 'Đã bảo mà, chạy không thoát đâu. Về quán bia Tạ Hiện nhận nhiệm vụ và chạy lại nhé anh.' },
+        { sp: 'Anh Phong', vi: 'Chặn hết đường rồi em ơi, chạy làm gì cho tốn xăng.' },
+        { sp: 'Béo', vi: 'Bắt ở đây thì chưa đẹp đâu! Quay lại Tạ Hiện chạy lại đi, phải ra được tới cầu!' },
       ],
-      joke: '"Anh theo em từ chương 7 à?" — "Từ ổ bánh mì đầu tiên." Anh Phong giơ hồ sơ: dày bằng cuốn từ điển.',
+      joke: '"Anh theo em từ hôm đua xe à?" "Từ cái bánh mì đầu tiên." Anh Phong giơ hồ sơ ra, dày như cuốn từ điển.',
       captions: [
         CAP('Đã mời bạn Minh lên phường uống trà ☕', '@baTu_nuocche', 'bà biết ngay mà'),
         CAP('Không được chạy. Bạn Minh đã không chạy được.', '@tung_bocdau', 'tuyệt đối điện ảnh 😭'),
@@ -759,7 +759,7 @@ export const TYPES = {
         };
       });
       K.setBeacon(t.members.map((m) => ({ x: m.x, z: m.z, color: K.KIT.uiGold, h: 14 })));
-      K.toast('Gom đội cho phi vụ cuối: 4 cột sáng vàng — Béo, Còi, Tùng Bốc Đầu, Lan. Tới từng người, Q để nói chuyện; mỗi đứa một "điều kiện", chọn đúng lời mới nhập hội.',
+      K.toast('Gom đội cho phi vụ cuối: 4 cột sáng vàng — Béo, Còi, Tùng Bốc Đầu, Lan. Tới gần từng người rồi bấm Q để nói chuyện. Mỗi người đòi một thứ, nói đúng ý thì họ mới đi.',
         'Recruit the team for the last job: 4 golden beacons — Beo, Coy, Tung Boc Dau, Lan. Approach each and press Q to talk; each has one condition — pick the right line to recruit.', '#ffd166');
     },
     tick(h, st, def, K) {
@@ -823,12 +823,12 @@ export const TYPES = {
       t.crewNag = null;
       if (spawnCrew(t, spot, K)) {
         K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 16, label: 'Đón Béo & Còi' }]);
-        K.toast('Béo & Còi chờ ở điểm đón — dừng xe gần để hai đứa trèo lên sau xe đã nhé.',
+        K.toast('Béo với Còi đang đợi, dừng xe sát lại cho hai đứa trèo lên.',
           'Beo and Coy wait at the pickup — stop close so they climb on behind you.', '#ffd166');
       } else {
         K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
       }
-      K.toast('Chặng Ba Đình — luật tuyệt đối: đúng đèn, tốc độ dưới 65 km/h, luôn đội mũ, không va chạm. Một lỗi là bị dừng kiểm tra. Chạm đủ 6 cột sáng xanh theo thứ tự nhé.',
+      K.toast('Chặng Ba Đình — đi đúng luật từng tí một: không vượt đèn đỏ, dưới 65 km/h, đội mũ, không va chạm. Phạm một lỗi là thua. Đi qua đủ 6 cột sáng xanh nhé.',
         'Ba Dinh run — absolute rules: obey the lights, under 65 km/h, helmet on, no collisions. One mistake means a police stop. Touch all 6 green beacons in order.', '#ffd166');
     },
     tick(h, st, def, K) {
@@ -836,18 +836,18 @@ export const TYPES = {
       if (st.won) return; // thoại đang mở: luật không phán nữa (khung cũng pause đồng hồ)
       // LOI #56: đóng băng đồng hồ + luật cho tới khi Béo & Còi ngồi sau đủ
       if (!crewGate(h, st, K,
-        'Béo & Còi chưa ngồi sau — dừng gần xe để hai đứa trèo lên đã!',
+        'Chưa đón Béo với Còi! Dừng xe sát lại cho hai đứa trèo lên đã!',
         'Beo and Coy are not aboard yet — stop close so they climb on!',
         () => {
           K.setBeacon([{ x: st.cps[0].x, z: st.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
-          K.toast('Béo & Còi đã ngồi sau — xuất phát!', 'Beo and Coy are aboard — roll out!', '#8aff6a');
+          K.toast('Béo với Còi lên xe rồi, cái xe lún hẳn xuống. Xuất phát!', 'Beo and Coy are aboard — roll out!', '#8aff6a');
         })) return;
       const P = def.params;
       st.time -= h;
       if (st.time <= 0) { st.time = 0; K.fail(); return; }
       // Mũ: tuột ra là thua (30_player.js: state.helmet là boolean tự nguyện)
       const pl = K.ctx && K.ctx.player && K.ctx.player.state;
-      if (pl && pl.helmet === false) { lawFail(K, 'Tuột mũ rồi — bị dừng kiểm tra!', 'Helmet off — pulled over!'); return; }
+      if (pl && pl.helmet === false) { lawFail(K, 'Không đội mũ, bị thổi còi rồi!', 'Helmet off — pulled over!'); return; }
       // Va chạm: ctx.state.impact.t đổi giá trị = có va chạm mới (pattern baseline của ch4)
       // LOI #53: impact mang fault 'npc' = xe NPC đâm vào mình (25_traffic.js so
       // vận tốc xe NPC với vận tốc mình trên pháp tuyến va chạm — chỉ gọi là
@@ -859,29 +859,29 @@ export const TYPES = {
       const imp = K.ctx && K.ctx.state && K.ctx.state.impact;
       if (imp && imp.t !== st.lastImp) {
         st.lastImp = imp.t;
-        if (imp.fault !== 'npc') { lawFail(K, 'Va chạm rồi — bị dừng kiểm tra!', 'Crashed — pulled over!'); return; }
+        if (imp.fault !== 'npc') { lawFail(K, 'Va chạm, bị thổi còi rồi!', 'Crashed — pulled over!'); return; }
       }
       const sp = K.speed();
       // Tốc độ: vượt 65 km/h (18 m/s) liên tục quá P.overT giây là thua; về dưới là khỏi phạt
       if (sp > P.maxSpd) {
         st.over += h;
-        if (st.over >= P.overT) { lawFail(K, 'Vượt tốc độ cho phép — bị dừng kiểm tra!', 'Speeding — pulled over!'); return; }
+        if (st.over >= P.overT) { lawFail(K, 'Chạy quá tốc độ, bị thổi còi rồi!', 'Speeding — pulled over!'); return; }
       } else st.over = 0;
       // Đèn: ĐỎ mà vẫn chạy (>= P.runSpd) là thua; dừng đúng luật (< runSpd) thì hợp lệ
       const col = lightState(K, K.px(), K.pz(), P.lightR);
-      if (col === 'red' && sp >= P.runSpd) { lawFail(K, 'Vượt đèn đỏ — bị dừng kiểm tra!', 'Ran a red light — pulled over!'); return; }
+      if (col === 'red' && sp >= P.runSpd) { lawFail(K, 'Vượt đèn đỏ, bị thổi còi rồi!', 'Ran a red light — pulled over!'); return; }
       if (col === 'amber') {
         // Dừng đứng yên ở đèn vàng đủ lâu => gag Béo nguyên văn (một lần duy nhất)
         if (sp <= P.stopSpd) {
           st.stopT += h;
           if (!st.gagBeo && st.stopT >= P.stopHold) {
             st.gagBeo = true;
-            K.toast('Béo: "Anh ơi bình thường anh có thế đâu."', 'Beo: "Yo, this is not you, man."', '#ffd166');
+            K.toast('Béo: "Mày ốm à? Bình thường mày có thế đâu."', 'Beo: "Yo, this is not you, man."', '#ffd166');
           }
         } else st.stopT = 0;
         if (st.t - st.amberT > P.amberGap) {
           st.amberT = st.t;
-          K.toast('Đèn vàng — giữ ga nhẹ thôi, chưa cần vượt đâu.', 'Amber light — ease off the throttle, no need to rush.', '#ffd166');
+          K.toast('Đèn vàng rồi, đi chậm lại, đừng cố vượt.', 'Amber light — ease off the throttle, no need to rush.', '#ffd166');
         }
       } else st.stopT = 0;
       // Gag Còi: mở túi ra xem mác (một lần, sau P.coiAt giây)
@@ -896,14 +896,14 @@ export const TYPES = {
       if (!K.onScooter()) {
         if (st.t - st.hintT > 4) {
           st.hintT = st.t;
-          K.toast('Tới chốt rồi — nhưng đang đi bộ. Lên xe để chạy tiếp, Béo & Còi đang chờ bạn đấy.',
+          K.toast('Phải đi xe tới mới được tính. Béo với Còi đang ngồi đợi trên xe kìa!',
             'At the checkpoint — but on foot. Get on the bike, Beo and Coy are waiting for you to roll on.', '#ffd166');
         }
         return;
       }
       st.i++;
       if (st.i >= st.cps.length) { lawWin(st, def, K); return; }
-      K.toast('(' + st.i + '/' + P.cps.length + ') ' + cp.vi + ' — chuẩn luật!',
+      K.toast('(' + st.i + '/' + P.cps.length + ') ' + cp.vi + ' , đúng luật!',
         '(' + st.i + '/' + P.cps.length + ') ' + cp.en + ' — by the book!', '#8aff6a');
       const nx = st.cps[st.i];
       K.setBeacon([{ x: nx.x, z: nx.z, color: K.KIT.uiGreen, h: 16 }]);
@@ -942,12 +942,12 @@ export const TYPES = {
       t.crewNag = null;
       if (spawnCrew(t, spot, K)) {
         K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 16, label: 'Đón Béo & Còi' }]);
-        K.toast('Béo & Còi chờ ngồi sau ôm hàng — dừng gần để hai đứa trèo lên xe đã nhé.',
+        K.toast('Béo với Còi đang ôm hàng đợi, dừng xe sát lại cho hai đứa trèo lên.',
           'Beo and Coy wait to ride with the cargo — stop close so they climb on first.', '#ffd166');
       } else {
         K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
       }
-      K.toast('Giao hàng: 300 túi "Lui Vuiton" — chạm 4 mốc cột sáng xanh theo thứ tự: chân cầu Long Biên, đầu dàn thép, bờ đông, rồi cổng kho. Hàng nặng, phải chở bằng xe máy nhé.',
+      K.toast('Giao hàng: 300 túi "Lui Vuiton" — đi theo 4 cột sáng xanh qua cầu Long Biên tới cổng kho. Nhớ chở bằng xe nhé.',
         'Delivery: 300 "Lui Vuiton" bags — touch the 4 green markers in order: Long Bien bridge foot, steel truss start, east bank, then the depot gate. Heavy cargo — ride the bike.', '#ffd166');
     },
     tick(h, st, def, K) {
@@ -955,11 +955,11 @@ export const TYPES = {
       if (st.won) return; // thoại đang mở: không phán nữa (khung cũng pause đồng hồ)
       // LOI #56: đóng băng đồng hồ 300s cho tới khi Béo & Còi ngồi sau đủ
       if (!crewGate(h, st, K,
-        'Béo & Còi chưa lên xe sau — dừng gần để hai đứa trèo lên ôm hàng đã!',
+        'Chưa đón Béo với Còi! Hàng ở chỗ hai đứa nó hết đấy!',
         'Beo and Coy are not aboard — stop close so they climb on with the cargo!',
         () => {
           K.setBeacon([{ x: st.cps[0].x, z: st.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
-          K.toast('Đủ phi vụ rồi — 300 túi nguyên vát, chạm 4 mốc theo thứ tự nhé.',
+          K.toast('Đủ người, đủ 300 túi rồi. Đi theo 4 cột sáng xanh nhé.',
             'Crew complete — 300 bags intact, touch the 4 markers in order.', '#8aff6a');
         })) return;
       const P = def.params;
@@ -970,14 +970,14 @@ export const TYPES = {
       if (!K.onScooter()) {
         if (st.t - st.hintT > 4) {
           st.hintT = st.t;
-          K.toast('Tới mốc rồi — nhưng đang đi bộ mà chở 300 túi? Lên xe đã nhé.',
+          K.toast('Đi bộ thì vác sao nổi 300 túi? Lên xe đã!',
             'At the marker — but on foot with 300 bags? Get on the bike first.', '#ffd166');
         }
         return;
       }
       st.i++;
       if (st.i >= st.cps.length) { dropWin(st, def, K); return; }
-      K.toast('(' + st.i + '/' + P.cps.length + ') ' + cp.vi + ': hàng nguyên vát!',
+      K.toast('(' + st.i + '/' + P.cps.length + ') ' + cp.vi + ': hàng còn nguyên!',
         '(' + st.i + '/' + P.cps.length + ') ' + cp.en + ': cargo intact!', '#8aff6a');
       const nx = st.cps[st.i];
       K.setBeacon([{ x: nx.x, z: nx.z, color: K.KIT.uiGreen, h: 16 }]);
@@ -1020,7 +1020,7 @@ export const TYPES = {
       ];
       for (const m of crew) K.addProp(K.makeNpc(m.color, null), spot.x + m.dx, spot.z + m.dz);
       K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 14 }]);
-      K.toast('Ăn mừng Tạ Hiện — đứng quanh bàn, nhìn cột sáng: bật XANH là tới nhịp, đứng im để dzô; sai nhịp là tràn ly, rời bàn là tính lại. Dzô đủ 4 ly nhé, cả hội đang chờ.',
+      K.toast('Ăn mừng Tạ Hiện — đứng sát bàn, cột sáng chuyển XANH thì đứng im để cạn ly. Nhúc nhích là tràn ly, bỏ đi là uống lại từ đầu. Đủ 4 ly là xong.',
         'Ta Hien celebration — stand around the table and watch the beacon: it glows GREEN when you should drink; off-beat spills the glass, stepping away restarts it. Four glasses to finish.', '#ffd166');
     },
     tick(h, st, def, K) {
@@ -1042,7 +1042,7 @@ export const TYPES = {
       st.hold = 0;
       st.ly++;
       if (st.ly >= P.lyNeed) { cheerWin(st, def, K); return; }
-      K.toast('🍻 Cạch! Dzô! (ly ' + st.ly + '/' + P.lyNeed + ') — chờ nhịp xanh kế tiếp.',
+      K.toast('🍻 Cạch! Dzô! (ly ' + st.ly + '/' + P.lyNeed + ') Chờ cột sáng xanh tiếp theo.',
         '🍻 Clink! Down it! (glass ' + st.ly + '/' + P.lyNeed + ') — wait for the next green beat.', '#8aff6a');
     },
     hud(st, def, en) {
@@ -1096,7 +1096,7 @@ export const TYPES = {
       // xe anh Phong bắt (tránh kẹt cứng khi chơi thật trên bản đồ).
       t.phongCar = K.addProp(K.makePoliceCar(), spot.x + P.pdx, spot.z + P.pdz);
       K.setBeacon([{ x: t.cps[0].x, z: t.cps[0].z, color: K.KIT.uiGreen, h: 16 }]);
-      K.toast('Rượt đuổi tối đa sao: từ Tạ Hiện luồn Phố Cổ ra cầu Long Biên — chạm 10 cột sáng xanh theo thứ tự, luôn ở trên xe máy. Mọi lối đều có chốt chặn: lạc tuyến quá 120 mét là đồng hồ chạy gấp 3 lần, mỗi chặng có 150 giây riêng. Chốt cuối = đầu dàn thép: dừng im giữa cầu, giơ tay — đừng phi tiếp, không thoát đâu.',
+      K.toast('Chạy theo 10 cột sáng xanh, từ Tạ Hiện ra cầu Long Biên. Đừng xuống xe, đừng đi lạc: lạc xa quá là đồng hồ chạy nhanh gấp 3. Tới giữa cầu thì dừng xe, giơ tay.',
         'Max wanted: from Ta Hien through the Old Quarter out to Long Bien bridge — touch the 10 green beacons in order, staying on the bike. Every way out is blocked: straying more than 120m from the route triples the clock, and each leg gets its own 150 seconds. The last post is the steel truss start: stop still mid-bridge and raise your hands — do not ride across, there is no escape.', '#ffd166');
     },
     tick(h, st, def, K) {
@@ -1114,7 +1114,7 @@ export const TYPES = {
       if (st.time <= 0) { st.time = 0; K.fail(); return; }
       if (offRoute && st.t - st.corT > P.toastGap) {
         st.corT = st.t;
-        K.toast('⛔ Mọi lối đều có chốt chặn — quay lại tuyến chính trước khi đồng hồ nuốt sạch!',
+        K.toast('⛔ Đường này bị chặn rồi! Quay lại chỗ cột sáng xanh mau, đang mất giờ gấp 3!',
           '⛔ Every way out is blocked — get back on the route before the clock eats you up!', '#ff4d6d');
       }
       // Xe anh Phong bám polyline, luôn cập nhật cả khi đang pha giơ tay.
@@ -1131,14 +1131,14 @@ export const TYPES = {
       if (st.phase === 'chase') {
         // Đồng hồ chặng: hết giờ => chốt chặn kéo về chốt đầu chặng.
         st.legT -= h;
-        if (st.legT <= 0) { chaseCatch(st, def, K, '⏱ Hết giờ chặng — bị chốt chặn kéo ngược lại!'); return; }
+        if (st.legT <= 0) { chaseCatch(st, def, K, '⏱ Chậm quá, bị chặn lại rồi!'); return; }
         // Xe chốt chặn: chỉ bắt người đã rời tuyến (offD > offR) và vào gần xe
         // trong catchR — người đi đúng tuyến luôn an toàn (xe cách tuyến >= 44m).
         if (st.t >= st.coolUntil) {
           for (const c of P.cops) {
             if (Math.hypot(px - c.x, pz - c.z) < P.catchR && st.offD > P.offR) {
               st.coolUntil = st.t + P.coolT;
-              chaseCatch(st, def, K, '⛔ Bị xe chốt chặn bắt lại!');
+              chaseCatch(st, def, K, '⛔ Đâm vào xe chặn đường rồi!');
               return;
             }
           }
@@ -1149,14 +1149,14 @@ export const TYPES = {
           if (!K.onScooter()) {
             if (st.t - st.hintT > 4) {
               st.hintT = st.t;
-              K.toast('Tới chốt rồi — nhưng đang đi bộ. Lên xe đã, CSGT đang bám sát lắm!',
+              K.toast('Chạy bộ thì sao thoát được! Lên xe mau, anh Phong tới sát rồi!',
                 'At the checkpoint — but on foot. Get on the bike, the police are right on your tail!', '#ffd166');
             }
             return;
           }
           st.i++;
           if (st.i >= st.cps.length) { chaseRaise(st, def, K); return; }
-          K.toast('(' + st.i + '/' + st.cps.length + ') ' + cp.vi + ' — thoát ải!',
+          K.toast('(' + st.i + '/' + st.cps.length + ') ' + cp.vi + ' , thoát rồi!',
             '(' + st.i + '/' + st.cps.length + ') ' + cp.en + ' — clean escape!', '#8aff6a');
           const leg = legOf(st.i, P);
           if (leg !== st.leg) { st.leg = leg; st.legT = P.legTime; } // chặng mới: đồng hồ chặng đặt lại
@@ -1168,7 +1168,7 @@ export const TYPES = {
         // đuổi không thể thoát). Quay lại phía điểm tụ họp không phạt — đồng hồ
         // chính vẫn đang chạy mòn.
         if (px > P.deckX1 + 20) {
-          lawFail(K, '🚨 Vượt cầu rồi — CSGT dừng lại: "Thôi, để nó chạy. Hết phim rồi!"',
+          lawFail(K, '🚨 Chạy quá cầu mất rồi. Tùng Bốc Đầu: "Đã bảo dừng giữa cầu mà! Quay lại đoạn đấy!"',
             '🚨 You crossed the bridge — the police pull over: "Let it go. That\'s a wrap!"');
           return;
         }

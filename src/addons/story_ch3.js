@@ -174,7 +174,7 @@ function bikeGate(h, st, K) {
   }
   if (st.t - (st.remindAt === undefined ? -99 : st.remindAt) >= 6) {
     st.remindAt = st.t;
-    K.toast('Đang xuống xe à? Tuyến này phải chạy hết trên xe — quay lại xe đi mới tiếp tục được.',
+    K.toast('Sao lại xuống xe? Nhiệm vụ này phải ngồi trên xe, quay lại xe đi đã.',
       'Off the scooter? This route has to be ridden all the way — get back on to continue.', '#ffd166');
   }
   st.wasOn = false;
@@ -211,18 +211,18 @@ function loveCap(K) {
 // ---- 14: lời thoại các chặng + màn chọn người thương ----
 const LEG_TALKS = [
   [
-    { sp: 'Giọng trong sương', vi: '"Anh chạy đúng hướng đó. Sương che mất số nhà, nhưng em biết anh ở đâu. Cứ thế mà chạy."' },
-    { sp: 'Minh', vi: '"Vâng. Em đứng ở đâu để anh còn... ơ thôi, sương này anh không thấy gì hết luôn."' },
-    { sp: 'Giọng trong sương', vi: '"Không thấy thì nghe. Chặng còn xa — điện thoại để chế độ loa nhé."' },
+    { sp: 'Giọng trong sương', vi: '"Đúng hướng rồi anh. Sương che hết biển số nhà, nhưng em biết anh ở đâu. Cứ thế mà chạy."' },
+    { sp: 'Minh', vi: '"Em đứng chỗ nào để anh nhìn... à thôi, anh còn không nhìn thấy tay mình nữa."' },
+    { sp: 'Giọng trong sương', vi: '"Không thấy thì nghe em nói. Còn xa đấy, anh bật loa ngoài lên nhé."' },
   ],
   [
-    { sp: 'Giọng trong sương', vi: '"Anh biết vì sao hôm nay sương dày không? Vì thành phố cũng đang... giấu mặt. Che hết, rồi ai tới điểm hẹn người đó."' },
-    { sp: 'Minh', vi: '"Vâng. Tới điểm hẹn thì anh thấy em thôi."' },
-    { sp: 'Giọng trong sương', vi: '"Chưa chắc. Còn chặng nữa cơ mà."' },
+    { sp: 'Giọng trong sương', vi: '"Anh biết vì sao hôm nay sương dày không? Thành phố đi xem mặt đấy, nó ngượng nên che lại."' },
+    { sp: 'Minh', vi: '"Thế tới điểm hẹn là anh nhìn thấy em chứ?"' },
+    { sp: 'Giọng trong sương', vi: '"Chưa chắc đâu. Còn một chặng nữa cơ mà."' },
   ],
   [
     { sp: 'Giọng trong sương', vi: '"Chặng cuối rồi. Điểm hẹn cuối — chỗ nào sương mỏng nhất thì tới đó."' },
-    { sp: 'Minh', vi: '"Sương dày mỏng thế nào anh cũng tới. Giọng em phát trên loa xe này, nghe cả thành phố cũng phải vòng theo."' },
+    { sp: 'Minh', vi: '"Sương dày mấy anh cũng tới. Giọng em hay thế này, bảo chạy ra sông Hồng anh cũng chạy."' },
   ],
 ];
 const FINALE_TALK = [
@@ -236,24 +236,24 @@ const TOPIC_SETS = [
   {
     q: '"Trên xe của anh, chuyện gì là vui nhất?"',
     choices: [
-      { vi: '"Có anh khách Tây mở bản đồ giấy 1998 ra chỉ đường. Chỉ xong, cả xe cùng thuộc lòng."', d: 12, rep: 'Nghe là biết anh thành thật.' },
-      { vi: '"Được bo thì tối đó anh ăn cái bánh mì ngon nhất đời."', d: 7, rep: 'Bánh mì mười nghìn mà ngon thật.' },
-      { vi: '"Vui nhất là lúc... hết ca. Còn giờ thì anh kể chuyện khác nhé."', d: -15, rep: 'Vâng. Chuyện khác.' },
+      { vi: '"Có anh Tây mang bản đồ năm 1998 ra chỉ đường cho anh. Mà anh ấy chỉ đúng mới đau."', d: 12, rep: 'Haha, anh thật thà ghê.' },
+      { vi: '"Hôm nào được khách bo, tối đó anh gọi bánh mì có cả trứng lẫn pate."', d: 7, rep: 'Sang thế cơ à.' },
+      { vi: '"Vui nhất là lúc hết ca, được về nhà ngủ."', d: -15, rep: 'Vâng... thế em có làm phiền anh không?' },
     ],
   },
   {
     q: '"Anh đã bao giờ nhìn hoàng hôn trên cầu Long Biên chưa?"',
     choices: [
-      { vi: '"Chưa. Nhưng chở khách đặc biệt thì phải gần nhau thôi — hôm nào rảnh anh dẫn em đi."', d: 12, rep: 'Nói trước nhé, là người đó đấy.' },
-      { vi: '"Đi đâu cũng được, miễn là có khách."', d: 7, rep: 'Anh trung thực quá đi được.' },
-      { vi: '"Xa lắm. Mà đường về cầu tắc đường lắm."', d: -15, rep: 'Vâng. Tắc đường.' },
+      { vi: '"Rồi, nhưng toàn ngắm một mình. Hôm nào rảnh anh đưa em đi nhé?"', d: 12, rep: 'Anh hứa rồi đấy nhé.' },
+      { vi: '"Rồi, có khách trả tiền là anh chạy tới đó."', d: 7, rep: 'Ra là phải trả tiền cơ ạ.' },
+      { vi: '"Xa lắm em ơi, giờ đó cầu tắc cứng."', d: -15, rep: 'Vâng. Thế thôi vậy.' },
     ],
   },
   {
     q: '"Sao anh biết đường đến chỗ hẹn nhanh thế?"',
     choices: [
-      { vi: '"Hôm đầu hẹn, anh cố tình chạy chậm để còn hỏi đường em. Hỏi xong anh mới chịu về thẳng."', d: 12, rep: 'Cố tình lạc? Nghiệp vụ ghê.' },
-      { vi: '"Nghiệp vụ. 45 phút tắc đường cũng mặt tỉnh bơ."', d: 7, rep: 'Vậy mà em cũng tin anh.' },
+      { vi: '"Anh thuộc đường từ đầu rồi. Giả vờ lạc để em chỉ đường lâu hơn thôi."', d: 12, rep: 'Ghê thật. Thế mà em cứ lo.' },
+      { vi: '"Anh chạy xe ôm mà, đường nào chẳng biết."', d: 7, rep: 'Ừ nhỉ, em quên mất.' },
       { vi: '"Đợi anh chút, anh xem đơn đã."', d: -15, rep: '...xem đơn.' },
     ],
   },
@@ -276,13 +276,13 @@ function fogFinale(st, K) {
     K.save.ch3 = K.save.ch3 || {};
     K.save.ch3.love = { who: idx, name: LOVE_NAMES[idx] };
     K.persist();
-    K.succeed([{ sp: '', vi: 'Ba cô gái cùng cười — người được chọn bước lên sau xe. Sương tan đúng lúc.' }]);
+    K.succeed([{ sp: '', vi: 'Ba cô gái cùng cười. Người được chọn trèo lên xe, và sương tan đúng lúc đó.' }]);
   };
   K.talk(FINALE_TALK, {
     choices: [
       { vi: 'Giọng nói trong sương — người đã chỉ đường: Nhi.', en: 'The fog voice — the one who guided me: Nhi.' },
-      { vi: 'Cô mở đầu bằng tiếng cười: Vy.', en: 'The one who laughed first: Vy.' },
-      { vi: 'Im nhất mà chỉ đường chuẩn nhất: Trang.', en: 'The quietest one, best directions: Trang.' },
+      { vi: 'Người lúc nào cũng cười trước khi nói: Vy.', en: 'The one who laughed first: Vy.' },
+      { vi: 'Người ít nói nhất mà chỉ đường chuẩn nhất: Trang.', en: 'The quietest one, best directions: Trang.' },
     ],
     onPick: pick,
     after: () => pick(null, 0),   // headless không có onPick => mặc định Nhi
@@ -418,7 +418,7 @@ export const TYPES = {
               if (st.phase !== 'pickup') return;
               st.phase = 'ride';
               K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
-              K.toast('Anh khách đã lên xe sau — "Đi nhanh giúp anh! Bám chặt tay nắm nhé."',
+              K.toast('Anh khách lên xe rồi: "Đi nhanh giúp anh! Anh bám chắc rồi!"',
                 'The client is on board — "Speed, please! Hold on tight to the handlebar."', '#8aff6a');
             },
           });
@@ -437,8 +437,8 @@ export const TYPES = {
             st.remindAt = st.t;
             const back = hf.st === 'wait' || hf.st === 'home';
             K.toast(back
-              ? 'Anh khách còn ở điểm đón — quay lại đón anh ấy thì chạy tiếp mới được.'
-              : 'Khách chưa ngồi yên trên xe — dừng lại gần để khách lên xe đã.',
+              ? 'Bỏ quên khách rồi! Quay lại đón anh ấy đã.'
+              : 'Khách chưa lên xe. Dừng lại sát chỗ anh ấy đã.',
             back
               ? 'The client is still at the pickup point — go back and pick him up to continue.'
               : 'The passenger is not seated yet — stop near him so he can get on.', '#ffd166');
@@ -455,7 +455,7 @@ export const TYPES = {
         st.lastImp = imp.t;
         st.impT = st.mt;
         st.panic = K.clamp(st.panic + P.panicHit, 0, 100);
-        K.toast('Va chạm! Anh khách bám chặt lấy tay nắm...',
+        K.toast('Rầm! Anh khách ôm chặt lấy Minh...',
           'Impact! The client grabs the handlebar...', '#ff4d6d');
       }
 
@@ -466,12 +466,12 @@ export const TYPES = {
 
       if (!st.warn55 && st.panic >= 55) {
         st.warn55 = true;
-        K.toast('Anh khách gọi sếp: "Em đang trên đường." — anh ấy ở trên đường nãy giờ rồi.',
+        K.toast('Anh khách gọi sếp: "Em đang trên đường rồi ạ." Nói thật đấy, anh ấy ở trên đường nãy giờ.',
           'The client calls his boss: "I\'m on my way." — he has been on the way for ages.', '#ffd166');
       }
       if (!st.warn85 && st.panic >= 85) {
         st.warn85 = true;
-        K.toast('Anh khách đã ngừng hy vọng vào cây số kế tiếp.',
+        K.toast('Anh khách không giục nữa. Anh ấy bắt đầu soạn đơn xin nghỉ việc.',
           'The client has stopped believing in the next kilometre.', '#ff4d6d');
       }
 
@@ -493,7 +493,7 @@ export const TYPES = {
               'Tip: +' + Math.round(tip / 1000) + 'k — panic ' + Math.round(st.panic) + '%',
               '#8aff6a');
           } else {
-            K.toast('Khách xuống xe không nói lời nào. Không bo.',
+            K.toast('Khách xuống xe, không nói một lời, cũng không bo một đồng.',
               'The client gets off without a word. No tip.', '#ff4d6d');
           }
           K.succeed();
@@ -568,7 +568,7 @@ export const TYPES = {
         { x: st.end.x, z: st.end.z, color: K.KIT.uiGold, h: 22 },
       ].concat(st.cps.map((cx) => ({ x: cx, z: rowZ, color: K.KIT.uiGreen, h: 10 }))));
       K.toast('Mưa rồi — đoạn ngập trước mặt, phải qua đủ ' + st.cps.length +
-        ' mốc trong làn nước. Ga nhẹ, giữ đều trong dải tốc độ.',
+        ' mốc giữa chỗ nước. Đi đều ga, đừng nhanh quá cũng đừng chậm quá.',
         'Rain is on — flooded stretch ahead with ' + st.cps.length +
         ' checkpoints to cross in the lane. Feather the throttle, hold the speed band.', '#ffd166');
     },
@@ -582,7 +582,7 @@ export const TYPES = {
 
       if (!st.warned && px > st.zx0 - 20 && Math.abs(pz - st.rowZ) < 45) {
         st.warned = true;
-        K.toast('Nước ngập tới chân chống xe — dải tốc độ cho phép: ' +
+        K.toast('Vào chỗ ngập rồi. Giữ tốc độ trong khoảng: ' +
           kmh(P.minSpd) + '–' + kmh(P.maxSpd) + ' km/h.',
           'Water up to the kickstand — allowed band: ' +
           kmh(P.minSpd) + '–' + kmh(P.maxSpd) + ' km/h.', '#ffd166');
@@ -609,7 +609,7 @@ export const TYPES = {
           if (st.hiT >= P.waveHold) {
             st.hiT = -1.2; st.waves++;
             const total = st.stalls + st.waves; // lỗi tính TỔNG (SUA mục 4)
-            K.toast('Ga mạnh quá — sóng hất ướt cả hàng phở! (' + total + '/' + P.strikes + ')',
+            K.toast('Ga mạnh quá, sóng tạt ướt cả hàng phở! (' + total + '/' + P.strikes + ')',
               'Full throttle — your wave soaks the pho stall! (' + total + '/' + P.strikes + ')', '#ff4d6d');
             if (total >= P.strikes) { restoreRain(st, K); K.fail(); return; }
           }
@@ -635,8 +635,8 @@ export const TYPES = {
         if (st.cpIdx >= st.cps.length) { restoreRain(st, K); K.succeed(); return; }
         if (!st.endHinted) {
           st.endHinted = true;
-          K.toast('Chưa lội hết đoạn ngập — phải qua đủ ' + st.cps.length +
-            ' mốc trong làn nước rồi mới tính. Quay lại lội qua làn đi!',
+          K.toast('Chưa lội xong đâu, phải qua đủ ' + st.cps.length +
+            ' mốc giữa chỗ nước mới được tính. Quay lại đi!',
             'Not through the flood yet — cross all ' + st.cps.length +
             ' water-lane checkpoints first. Turn back and ride through the lane!', '#ff4d6d');
         }
@@ -695,7 +695,7 @@ export const TYPES = {
       st.graceT = 0; st.hudSec = -1; st.lsS = null; st.lsT0 = 0; st.lsSeen = false;
       st.hudG = 1; st.hudD = gates.length ? Math.max(0, Math.round(gates[0].x - start.x)) : 0; st.hudS = null;
       if (gates.length) K.setBeacon([gateBeacon(gates[0], lightState(K, gates[0], P.checkR), K)]);
-      K.toast('Tùng Bốc Đầu: "Sóng xanh: chạy một mạch, gặp xanh mới bấm ga — dừng quá một giây, xuống xe hay vượt đèn đỏ là thua. Tao bao cafe."',
+      K.toast('Tùng Bốc Đầu: "Luật đây: chạy một mạch hết tuyến. Dừng quá một giây, xuống xe hay vượt đèn đỏ là thua. Mày thắng tao bao cà phê."',
         'Tung: "Green wave: roll through, hit the gas only on green — a full stop over a second, getting off the bike, or a red light and you lose. Coffee is on me."', '#ffd166');
     },
 
@@ -705,7 +705,7 @@ export const TYPES = {
       // bikeGate) — hết lách bằng cách xuống xe chờ đèn xanh rồi lên lại.
       // Xuống xe khi chưa lăn bánh vẫn là đóng băng như cũ (bikeGate).
       if (st.moved && !(K.onScooter && K.onScooter())) {
-        K.toast('Lăn bánh mà xuống xe giữa tuyến? Tùng Bốc Đầu: "Sóng xanh không đợi, cũng không cho xuống xe!"',
+        K.toast('Tùng Bốc Đầu: "Đang chạy mà xuống xe à? Thua rồi nhé!"',
           'Dismounted while rolling — the green wave waits for no one!', '#ff4d6d');
         K.fail(); return;
       }
@@ -724,7 +724,7 @@ export const TYPES = {
       if (g && st.prevPx < g.x && px >= g.x && Math.abs(pz - st.rowZ) < P.laneTol) {
         const s = lightState(K, g, P.checkR);
         if (s === 'red') {
-          K.toast('Vượt đèn đỏ! Tùng Bốc Đầu: "Không tính, không tính."',
+          K.toast('Vượt đèn đỏ! Tùng Bốc Đầu: "Thế thì tao cũng làm được. Không tính!"',
             'Ran a red light!', '#ff4d6d');
           K.fail(); return;
         }
@@ -751,7 +751,7 @@ export const TYPES = {
       if (st.moved && spd < P.stopSpd && st.graceT <= 0) {
         st.stopT += h;
         if (st.stopT >= P.stopHold) {
-          K.toast('Lăn bánh rồi mà dừng hẳn giữa đường? Tùng Bốc Đầu: "Sóng xanh không có phanh!"',
+          K.toast('Tùng Bốc Đầu: "Dừng lại làm gì, ngắm cảnh à? Thua rồi nhé!"',
             'Came to a full stop mid-route — the green wave has no brakes!', '#ff4d6d');
           K.fail(); return;
         }
@@ -855,7 +855,7 @@ export const TYPES = {
         st.lostT += h;
         if (!st.warned && st.lostT > 6) {
           st.warned = true;
-          K.toast('Sương đặc quá — bám lại tuyến hồ!',
+          K.toast('Sương dày quá, lạc rồi! Quay lại đường ven hồ đi!',
             'Thick fog — get back on the lake route!', '#ff4d6d');
         }
         if (st.lostT >= P.lostHold) {
@@ -939,7 +939,7 @@ export const TYPES = {
               if (st.phase !== 'pickup') return;
               st.phase = 'ride';
               K.setBeacon([{ x: st.wps[0].x, z: st.wps[0].z, color: K.KIT.uiGold, h: 12 }]);
-              K.toast(loveName(K) + ': "Ngồi ôm chặt nhé — gió ven hồ lớn lắm."',
+              K.toast(loveName(K) + ': "Em ôm chặt anh nhé... tại gió to thôi đấy."',
                 'Her: "Hold on tight — the wind off the lake is strong."', '#ffd166');
             },
           });
@@ -972,7 +972,7 @@ export const TYPES = {
         K.persist();
         // LOI #56: chia tay giữa vòng — cô ấy xuống xe tại chỗ, bước vào lề rồi mới
         // hiện thoại kết (không rig headless: kết ngay như cũ).
-        const fin = () => K.succeed([{ sp: '', vi: 'Giữa hồ, ' + loveMid(K) + ' nhìn ra mặt nước: "Mình dừng ở đây thôi." Xe lăn chậm lại — và cũng nhẹ hẳn.' }]);
+        const fin = () => K.succeed([{ sp: '', vi: 'Giữa hồ, ' + loveMid(K) + ' nhìn ra mặt nước: "Cho em xuống đây thôi anh ạ." Xe nhẹ hẳn đi, mà sao đi chậm hẳn lại.' }]);
         const hh = st.h;
         if (hh && !hh.gone && hh.st === 'seat') hh.alight({ after: fin });
         else fin();
@@ -990,7 +990,7 @@ export const TYPES = {
             // Không đọc được ví (bal === null) thì vẫn tặng kem, không thu tiền.
             const bal = walletOf(K);
             if (bal !== null && bal < P.kemPrice) {
-              K.toast('Mở ví ra thì hơi nhẹ — chưa đủ tiền kem. ' + loveCap(K) + ' cười: "Không sao, tình cảm không cần kem cũng lên."',
+              K.toast('Mở ví ra, không đủ tiền mua kem. ' + loveCap(K) + ' cười: "Không sao, em đang ăn kiêng mà."',
                 'Wallet says not enough for ice cream — she smiles: "No kem needed, affection still goes up."', '#ffd166');
             } else {
               if (bal !== null) K.addMoney(-P.kemPrice);
@@ -1075,12 +1075,12 @@ export const CHAPTER = {
         spot: 'kimma',
       },
       intro: [
-        { sp: 'Anh khách', vi: '8h30 họp! Chạy nhanh giúp anh với — trễ họp là anh bị sếp gọi lên hỏi tội ngay.' },
-        { sp: 'Anh khách', vi: 'Đường nào vắng thì đi, anh bo thêm — nhưng nhớ giúp anh: đứng yên lâu hay va chạm là anh hoảng ngay, đi trơn tru là hết hoảng.' },
-        { sp: 'Minh', vi: 'Dạ. Anh ngồi vững — chỗ này là "vắng" nhất thành phố rồi.' },
+        { sp: 'Anh khách', vi: '8 rưỡi anh họp rồi! Chạy nhanh giúp anh với, tuần này anh trễ bốn hôm rồi.' },
+        { sp: 'Anh khách', vi: 'Tới kịp anh bo thêm. Mà anh yếu tim: cứ tắc đường hay quệt xe là anh hoảng. Đi êm thì anh đỡ.' },
+        { sp: 'Minh', vi: 'Dạ, anh bám chắc nhé. Đường này là vắng nhất rồi đấy anh, còn nhìn thấy mặt đường.' },
       ],
       objective: {
-        vi: 'Chở khách tới công ty trước 8h30. Đi trơn tru để khách hết hoảng — mức hoảng của khách quyết định tiền bo.',
+        vi: 'Chở khách tới công ty trước 8h30. Tắc đường hay va chạm là khách hoảng, đi êm thì khách đỡ. Khách càng ít hoảng, tiền bo càng nhiều.',
         en: 'Get the client to the office before 8:30. Ride smooth so he calms down — his panic decides your tip.',
       },
       params: {
@@ -1089,16 +1089,16 @@ export const CHAPTER = {
         tipBase: 60000,
       },
       success: [
-        { sp: '', vi: '8h29. Anh khách nhảy xuống xe, còn run nhưng vẫn bo — vì kịp họp thật.' },
+        { sp: '', vi: '8 giờ 29. Anh khách nhảy xuống, chân còn run, nhưng vẫn móc ví bo. Kịp họp thật!' },
       ],
       fail: [
-        { sp: '', vi: 'Trễ họp thật rồi. Anh khách gọi sếp: "Em đang trên đường." ... Thử lại nhé — đi trơn tru, đừng đứng yên lâu.' },
+        { sp: '', vi: 'Trễ họp thật rồi. Anh khách gọi sếp: "Em đang trên đường." Thử lại nhé, đi êm và đừng để kẹt một chỗ quá lâu.' },
       ],
-      joke: 'Khách gọi sếp: "Em đang trên đường." Đúng, anh ấy ở trên đường 45 phút rồi.',
+      joke: 'Khách gọi sếp: "Em đang trên đường ạ." Không nói dối câu nào. Anh ấy ở trên đường 45 phút rồi.',
       captions: [
         CAP('Luồn lách như ninja 🥷', '@nhanvien_kimma', 'tới nơi sếp còn chưa tới 😎'),
         CAP('Kim Mã 8h sáng: 3 cây số, 45 phút, 1 khách khóc.', '@nhanvien_kimma', 'em không khóc, em đổ mồ hôi mắt'),
-        CAP('Đi làm là đi... trên đường.', '@sep_tong', 'ai cho em nghỉ họp?'),
+        CAP('Tám tiếng ở công ty, bốn tiếng ở ngã tư.', '@sep_tong', 'ai cho em nghỉ họp?'),
       ],
     },
 
@@ -1115,12 +1115,12 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Anh shipper', vi: 'Xe em chết máy giữa đoạn ngập rồi... mà bún chả tới chậm là hết giờ.' },
-        { sp: 'Anh shipper', vi: 'Đoạn này ngày nào em cũng lội, nhưng anh nhớ: nước sâu, ga nhẹ thôi — ga mạnh là tạo sóng, ướt cả hàng phở bên đường.' },
-        { sp: 'Anh shipper', vi: 'Nhớ nhé: chạy song song ngoài làn nước là không tính, phải lội qua từng mốc trong làn; sai 3 lần là toi.' },
-        { sp: 'Minh', vi: 'Chạy chậm mà chắc. Bao hàng để anh.' },
+        { sp: 'Anh shipper', vi: 'Anh nhớ đi nhẹ ga thôi. Phóng nhanh là sóng tạt vào hàng phở bên đường, bà chủ ra đuổi đấy.' },
+        { sp: 'Anh shipper', vi: 'Phải lội đúng qua từng mốc giữa chỗ ngập, đi vòng bên ngoài không tính đâu anh. Sai 3 lần là hỏng.' },
+        { sp: 'Minh', vi: 'Đưa bún chả đây anh giao cho. Em cứ đứng đó trông... trông nước cũng được.' },
       ],
       objective: {
-        vi: 'Lội hết đoạn ngập một mạch, băng qua cả 3 mốc chia đều trong làn nước. Giữ tốc độ trong dải cho phép — sai 3 lần là toi.',
+        vi: 'Lội qua đoạn ngập, đi trúng cả 3 mốc giữa chỗ nước. Giữ tốc độ vừa phải: nhanh quá thì tạo sóng, chậm quá thì chết máy. Sai 3 lần là thua.',
         en: 'Ride the flooded stretch in one go, crossing all 3 evenly spaced marks in the water lane. Keep the speed in the band — 3 mistakes and you are done.',
       },
       params: {
@@ -1132,9 +1132,9 @@ export const CHAPTER = {
         { sp: '', vi: 'Bún chả giao đúng giờ, còn nóng. Riêng mình thì ướt như chuột lột.' },
       ],
       fail: [
-        { sp: '', vi: 'Trượt ngã giữa dòng... Thử lại nhé: vào nước thì ga nhẹ, giữ tốc độ trong dải mới an toàn.' },
+        { sp: '', vi: 'Chết máy giữa dòng rồi, bún chả thành bún nước. Thử lại nhé: đi đều ga, đừng nhanh quá cũng đừng chậm quá.' },
       ],
-      joke: 'Sóng của Minh hất ướt cả hàng phở. Cống rãnh cũng biết tạo sóng — và hôm nay nó thắng.',
+      joke: 'Sóng của Minh hất ướt cả hàng phở. Cống rãnh mà đòi sóng sánh với đại dương. Hôm nay cống thắng.',
       captions: [
         CAP('Xe máy hay ca nô? Cả hai 🚤', '@hangpho_giangvo', 'thằng nào vừa tạo sóng thần ở đây 😡'),
         CAP('Hà Nội không có biển. Hà Nội có Giảng Võ.', '@ai_hoi', '+1'),
@@ -1155,26 +1155,26 @@ export const CHAPTER = {
         spot: 'dcv',
       },
       intro: [
-        { sp: 'Tùng Bốc Đầu', vi: 'Bốc Đầu tao thách đây: chạy hết tuyến phố cổ này theo sóng xanh — gặp đèn xanh mới bấm ga, không dừng giữa chừng, không xuống xe, không vượt đèn đỏ.' },
-        { sp: 'Tùng Bốc Đầu', vi: 'Làm được thì tao công nhận mày là tay lái cứng. Không làm được thì bao cafe cả tuần.' },
-        { sp: 'Tùng Bốc Đầu', vi: 'Luật rõ: đã lăn bánh là không dừng hẳn quá một giây ở bất cứ đâu, hết giờ cũng thua. Canh tốc độ để gặp xanh mà chạy.' },
-        { sp: 'Minh', vi: 'Cafe để tao trả. Nhưng tuyến này tao chạy đúng luật từ đầu tới cuối.' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Tao thách mày: chạy hết tuyến phố cổ này một mạch, đèn nào cũng xanh. Không dừng, không xuống xe, không vượt đèn đỏ.' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Làm được thì tao công nhận mày là tay lái cứng. Không làm được thì bao cà phê cả tuần.' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Đã chạy là không được đứng yên quá một giây, hết giờ cũng thua. Thấy đèn đỏ từ xa thì đi chậm lại mà chờ nó xanh.' },
+        { sp: 'Minh', vi: 'Được. Mày chuẩn bị tiền cà phê đi, tao uống loại đắt nhất.' },
       ],
       objective: {
-        vi: 'Chạy một mạch từ đầu tới cuối tuyến theo sóng xanh: không dừng, không xuống xe, không vượt đèn đỏ.',
+        vi: 'Chạy một mạch hết tuyến: không dừng, không xuống xe, không vượt đèn đỏ. Thấy đèn đỏ thì đi chậm lại, canh cho nó xanh.',
         en: 'Ride the whole route on the green wave: no stopping, no dismounting, no running reds.',
       },
       // SUA mục 17: grace = 8s cửa thứ tha sau khi lăn bánh (mặc định nếu thiếu)
       params: { time: 300, stopSpd: 0.5, stopHold: 1.0, laneTol: 20, checkR: 8, grace: 8 },
       success: [
-        { sp: '', vi: 'Tới đầu tuyến bên kia. Tùng Bốc Đầu nhìn theo từ đầu tới cuối, không nói câu nào — cầm ly cafe đi thẳng vào quán.' },
+        { sp: '', vi: 'Tới nơi, không dừng một lần nào. Tùng Bốc Đầu không nói câu gì, lẳng lặng vào quán gọi cà phê.' },
       ],
       fail: [
-        { sp: '', vi: 'Đứt sóng xanh rồi... Thử lại nhé: đã nhích xe thì đừng dừng hẳn, cũng đừng xuống xe — gặp đỏ thì giảm tốc, canh giờ tới xanh rồi mới bấm ga.' },
+        { sp: '', vi: 'Hỏng rồi. Thử lại nhé: thấy đèn đỏ từ xa thì đi chậm lại chờ xanh, đừng đứng hẳn và đừng xuống xe.' },
       ],
-      joke: 'Tùng Bốc Đầu thách cho vui. Minh làm được. Tùng: "Ừ... tao bảo đùa thôi mà."',
+      joke: 'Thua xong, Tùng Bốc Đầu bảo: "Ừ thì... tao đùa thôi mà." Tiền cà phê thì không đùa.',
       captions: [
-        CAP('Đi hết tuyến không dừng đèn đỏ nào. Đúng luật 100%. Lần đầu trong đời 🟢', '@tung_bocdau', 'tuyệt đối điện ảnh 🎬'),
+        CAP('Đi hết phố cổ không phải dừng đèn đỏ nào. Đúng luật 100%. Lần đầu trong đời 🟢', '@tung_bocdau', 'tuyệt đối điện ảnh 🎬'),
         CAP('Hôm nay thắng Tùng Bốc Đầu. Bằng cách đi đúng luật.', '@tung_bocdau', 'không tính'),
         CAP('Đèn xanh thì đi, đèn đỏ thì... tôi không biết, tôi không gặp.', '@anhPhong_CSKV', '👀'),
       ],
@@ -1192,23 +1192,23 @@ export const CHAPTER = {
         spot: 'thannien',
       },
       intro: [
-        { sp: 'Béo', vi: 'Tao sắp xếp hết rồi: sương hôm nay là sương đẹp nhất thành phố. Mày gặp cô ấy ở điểm hẹn cuối.' },
-        { sp: 'Béo', vi: 'Cô ấy chỉ đường qua điện thoại, từng chặng thôi. Giọng hay lắm — mày cứ chạy theo giọng đó.' },
-        { sp: 'Giọng trong sương', vi: '"Alo... anh chạy xe khách chứ ạ? Vòng hồ một mạch, chặng nào em chỉ chặng đó. Sương dày, anh đi chậm thôi."' },
+        { sp: 'Béo', vi: 'Tao hẹn cho mày một em rồi nhé! Mày cứ chạy vòng hồ, em ấy đợi ở điểm cuối.' },
+        { sp: 'Béo', vi: 'Sương dày không thấy đường đâu, em ấy chỉ qua điện thoại. Mặt thì tao chưa thấy, nhưng giọng hay lắm!' },
+        { sp: 'Giọng trong sương', vi: '"Alo, anh Minh ạ? Anh cứ đi vòng hồ, tới đâu em chỉ tới đó. Sương dày lắm, anh đi chậm thôi nhé."' },
         { sp: 'Minh', vi: '"Vâng. Anh chạy theo giọng em."' },
       ],
       objective: {
-        vi: 'Lái xe quanh hồ theo giọng chỉ đường: tới đủ 4 mốc là gặp cô ấy. Lạc quá xa tuyến 15 giây là mất liên lạc — cuộc hẹn coi như tan.',
+        vi: 'Lái xe quanh hồ theo giọng chỉ đường: tới đủ 4 mốc là gặp cô ấy. Đi lạc khỏi đường ven hồ quá 15 giây là mất sóng, lỡ luôn cuộc hẹn.',
         en: 'Ride around the lake following the voice: reach all 4 marks and you meet her. Stray too far off the route for 15 seconds and the call drops — the date is over.',
       },
       params: { legR: 30, lostR: 160, lostHold: 15, fogDensity: 0.02 },
       success: [
-        { sp: '', vi: 'Trao số, chào Béo, và xe máy quay đầu ra khỏi sương — hôm nay sương tan đúng lúc.' },
+        { sp: '', vi: 'Xin được số điện thoại rồi! Béo nhắn: "Cưới nhớ mời tao."' },
       ],
       fail: [
-        { sp: '', vi: 'Giữa sương, tín hiệu tắt cái "tút"... Thử lại nhé: bám sát tuyến hồ, đừng cắt vào trong.' },
+        { sp: '', vi: 'Đang nói chuyện thì điện thoại "tút" một cái, mất sóng. Thử lại nhé: đi sát đường ven hồ.' },
       ],
-      joke: 'Cô chỉ "rẽ phải" đúng chỗ đường một chiều. Hai người cùng đi sai, cùng cười, trao số.',
+      joke: 'Cô chỉ "rẽ phải" đúng chỗ đường một chiều. Hai người cùng lạc, cùng cười, rồi cho nhau số điện thoại.',
       captions: [
         CAP('Hôm nay lạc đường. Nhưng tìm được số điện thoại ❤️', '@nguoithuong', 'ai lạc đường thì tự biết 🙂'),
         CAP('Sương mù Hà Nội đẹp lắm. Nhất là khi có người chỉ đường sai.', '@nguoithuong', 'em chỉ đúng mà 😤'),
@@ -1228,20 +1228,20 @@ export const CHAPTER = {
         spot: 'vongho',
       },
       intro: [
-        { sp: 'Cô ấy', vi: '"Đi một vòng hồ thôi nhé. Trên đường nói chuyện — anh mà kể chuyện hay thì hết vòng này em chưa muốn về đâu."' },
+        { sp: 'Cô ấy', vi: '"Đi một vòng hồ thôi nhé. Anh mà nói chuyện vui thì em cho đi thêm vòng nữa."' },
         { sp: 'Cô ấy', vi: '"Mà nhớ mua giúp em 2 cây kem nhé — giữa vòng hồ có xe kem đấy."' },
-        { sp: 'Cô ấy', vi: '"Không có thời hạn gì đâu, cứ chạy chậm mà trò chuyện. Nhưng chủ đề hay thì thanh tình cảm mới lên nhé."' },
-        { sp: 'Minh', vi: '"Được. Một vòng hồ, hai cây kem, và... anh sẽ cố kể chuyện hay."' },
+        { sp: 'Cô ấy', vi: '"Không vội đâu, anh cứ đi chậm mà nói chuyện. Nhưng nói gì thì nghĩ trước rồi hẵng nói nhé."' },
+        { sp: 'Minh', vi: '"Một vòng hồ, hai cây kem, và... để anh nghĩ xem nói gì đã."' },
       ],
       objective: {
-        vi: 'Chở cô ấy một vòng hồ Gươm, ghé 2 xe kem giữa vòng. Trả lời chủ đề hay để giữ thanh tình cảm — về 0 là chia tay.',
+        vi: 'Chở cô ấy một vòng hồ Gươm, ghé 2 xe kem dọc đường. Cô ấy hỏi thì chọn câu trả lời cho khéo. Thanh tình cảm về 0 là cô ấy xuống xe.',
         en: 'Ride her around Hoan Kiem lake and stop by both ice-cream carts. Answer topics well to keep the affection bar up — hit 0 and it is a breakup.',
       },
       // SUA mục 6: kem có giá (2 cây/điểm, giá nhỏ) — trừ ví khi mua, hết tiền
       // thì bỏ qua, không bao giờ để ví âm
       params: { wps: 16, wpR: 34, kemAt: [5, 11], kemPrice: 10000, kemAff: 6, aff0: 60, affDecay: 0.3, moveSpeed: 3, topicEvery: 30 },
       success: [
-        { sp: '', vi: 'Chuyến xe tới đích lúc nào không hay — tình cảm thì còn dài.' },
+        { sp: '', vi: 'Hết vòng hồ lúc nào không hay. Cô ấy bảo: "Hay là... đi thêm vòng nữa?"' },
       ],
       fail: [
         { sp: '', vi: 'Nhiệm vụ này không thua — nhưng tình cảm về 0 thì coi như chia tay.' },
@@ -1250,7 +1250,7 @@ export const CHAPTER = {
       captions: [
         { text: 'Hôm nay mới biết mình không thích kem 🍦', comments: [ { user: '@nguoithuong', text: 'hôm nay có người không thích kem 🙂' }, { user: '@beo_tahien', text: 'thằng này mê kem nhất lớp' } ] },
         CAP('Buổi hẹn đầu: 1 vòng hồ, 2 cây kem, 0 đồng còn lại.', '@nguoithuong', 'lần sau em mời 🥰'),
-        CAP('Có người hỏi tôi thích gì. Tôi nói tôi thích... im lặng.', '@nguoithuong', 'anh nói nhiều nhất hồ Gươm luôn đó'),
+        CAP('Người ta bảo tôi ít nói. Tôi cũng nghĩ thế.', '@nguoithuong', 'anh nói nhiều nhất hồ Gươm luôn đó'),
       ],
     },
   ],

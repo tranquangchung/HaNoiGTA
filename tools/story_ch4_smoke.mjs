@@ -257,7 +257,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(C.missions.filter((m) => m.hoso).length === 1, 'chi mission 19 co hoso');
   // joke verbatim (chong drift so voi KICH_BAN_50)
   const j16 = C.missions.find((m) => m.num === 16).joke;
-  ok(j16 === 'Tới nơi tủ còn nguyên. Mở ra: con mèo của cô bán hàng đã đi theo từ chợ.', 'joke 16 verbatim');
+  ok(j16 === 'Mở tủ ra: con mèo của cô bán hàng nằm trong đấy từ lúc ở chợ.', 'joke 16 verbatim');
   const j17 = C.missions.find((m) => m.num === 17).joke;
   ok(j17 === 'Lợn số 2 nhảy xuống, tự đi về chợ. Nó thuộc đường hơn Minh.', 'joke 17 verbatim');
   const j20 = C.missions.find((m) => m.num === 20).joke;
@@ -340,10 +340,10 @@ section('1b. mission 16 — LOE (tilt day) + khong thang khi duoi chan + impact 
   setRide(W3, true);
   W3.ctx.state.impact = { t: 5 };
   W3.cur.tick(0.1, st3, W3.def, W3.K);
-  ok(st3.tilt > 0.2 && hasToast(W3, 'Cú va!'), 'va cham: tilt +kick + toast');
-  const n1 = W3.toasts.filter((t) => t.vi.includes('Cú va!')).length;
+  ok(st3.tilt > 0.2 && hasToast(W3, 'Rầm!'), 'va cham: tilt +kick + toast');
+  const n1 = W3.toasts.filter((t) => t.vi.includes('Rầm!')).length;
   W3.cur.tick(0.1, st3, W3.def, W3.K);
-  const n2 = W3.toasts.filter((t) => t.vi.includes('Cú va!')).length;
+  const n2 = W3.toasts.filter((t) => t.vi.includes('Rầm!')).length;
   ok(n2 === n1, 'cung impact.t: kick chi MOT lan');
   W3.cur.end(st3, W3.def, W3.K);
   // SUA_Q3_V1 muc 2: impact CU (tu truoc khi begin) khong duoc tinh
@@ -352,10 +352,10 @@ section('1b. mission 16 — LOE (tilt day) + khong thang khi duoi chan + impact 
   const st4 = begin(W4, 'ch4_fridge', mod.SPOTS.doxuan(W4.city, W4.LAYOUT));
   setRide(W4, true);
   W4.cur.tick(0.1, st4, W4.def, W4.K);
-  ok(st4.tilt === 0 && !hasToast(W4, 'Cú va!'), 'impact CU truoc khi begin: khong bi tinh (tilt 0, khong toast)');
+  ok(st4.tilt === 0 && !hasToast(W4, 'Rầm!'), 'impact CU truoc khi begin: khong bi tinh (tilt 0, khong toast)');
   W4.ctx.state.impact = { t: 8, speed: 9, x: 0, z: 0, kind: 'car' };
   W4.cur.tick(0.1, st4, W4.def, W4.K);
-  ok(st4.tilt > 0.2 && hasToast(W4, 'Cú va!'), 'impact MOI (t khac baseline): van bi tinh');
+  ok(st4.tilt > 0.2 && hasToast(W4, 'Rầm!'), 'impact MOI (t khac baseline): van bi tinh');
   W4.cur.end(st4, W4.def, W4.K);
 }
 
@@ -435,7 +435,7 @@ section('3. mission 18 — bánh cưới ba tầng: WIN + on ga chi anh huong kh
   driveTo(W, st.holes[1].x, st.holes[1].z, 10);
   W.cur.tick(0.1, st, W.def, W.K);
   ok(Math.abs(st.stab - 0.66) < 1e-9 && st.tiers === 1, 'qua on ga nhanh (spd 10): stab -0.34, 1 tầng nghiêng');
-  ok(hasToast(W, 'Bịch!'), 'toast bịch');
+  ok(hasToast(W, 'Xóc!'), 'toast bịch');
   // WIN
   driveTo(W, st.dest.x + 5, st.dest.z, 5);
   W.cur.tick(0.1, st, W.def, W.K);
@@ -572,7 +572,7 @@ section('4. mission 19 — cả nhà: WIN duong dài (4 hanh vi noi tiep)');
   driveTo(W, st.dest.x + 5, st.dest.z, 5);
   W.cur.tick(0.1, st, W.def, W.K);
   ok(W.result === 'win', 'den ben kia cau => WIN');
-  ok(W.succeedPre && W.succeedPre[0] && W.succeedPre[0].vi.includes('Cả nhà đủ cả'), 'win kem pre-line "Ca nha du ca"');
+  ok(W.succeedPre && W.succeedPre[0] && W.succeedPre[0].vi.includes('Đủ cả nhà'), 'win kem pre-line "Ca nha du ca"');
   ok(st.time > 0, 'con thoi gian (' + Math.round(st.time) + 's)');
   W.cur.end(st, W.def, W.K);
   ok(W.veh.group.children.length === 0 && st.mine.length === 0, 'end(): fam don sach');
@@ -627,7 +627,7 @@ section('5. mission 20 — tron trong chợ: WIN di bo ra loí + vơ cá');
   driveTo(W, 398, -330, 0);
   W.cur.tick(0.05, st, W.def, W.K);
   ok(W.result === null, 'den loí ra ma anh Phong con gan => CHUA thang (exit gate, item 16)');
-  ok(hasToast(W, 'Anh Phong còn chắn lối ra'), 'toast bao cho cho lai o loi ra (item 16)');
+  ok(hasToast(W, 'Anh Phong đang đứng ngay lối ra'), 'toast bao cho cho lai o loi ra (item 16)');
   ok(W.cur.hud(st, W.def, false).prog.includes('chờ anh Phong ra xa lối ra'),
     'hud noi ro ly do chua thoat duoc (item 16)');
   st.phong.x = 300; // anh đi xa rồi
@@ -669,9 +669,9 @@ section('5b. mission 20 — anh Phong nhìn thấy: choices + che bang sạp/do 
   const t = W.talks[0];
   ok(t.lines[0].sp === 'Anh Phong' && t.o.choices && t.o.choices.length === 3, 'Phong + 3_lua chon');
   ok(t.lines[1].vi.includes('mồ hôi'), 'khong cá: parenthetical "mồ hôi"');
-  ok(t.o.choices[0].vi.includes('trống không'), 'khong cá: choice 0 = giơ tay trống không');
+  ok(t.o.choices[0].vi.includes('tay không'), 'khong cá: choice 0 = giơ tay trống không');
   closeTalk(W, 0); // chon "em đi chợ" nhung tay trong => miss
-  ok(W.talks.length === 1 && W.talks[0].lines[0].vi.includes('Tay Minh trống trơn'), 'choice 0 khong cá => loi chong che sai (ghi sổ)');
+  ok(W.talks.length === 1 && W.talks[0].lines[0].vi.includes('cũng không mang tiền'), 'choice 0 khong cá => loi chong che sai (ghi sổ)');
   closeTalk(W);
   ok(st.miss === 1 && W.result === null, 'miss = 1, chua thua');
   ok(hasToast(W, 'Bị bắt quả tang! (1/3)'), 'toast busted (1/3)');
