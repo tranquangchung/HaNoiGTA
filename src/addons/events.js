@@ -5,7 +5,7 @@
 //   snatch   "Cướp giật!"         chase the bag snatcher, knock him down (ram,
 //                                 or F/G within 2.4 m), bring the bag back
 //   crash    "Tai nạn giao thông" stay next to the injured rider 5 s (call 115)
-//   stalled  "Xe chết máy"        stay next to the stalled car 4 s (push / lift)
+//   stalled  "Xe chết máy"        stay next to the dead scooter at the kerb 4 s
 //   puppet   "Múa rối nước"       19:00–22:00 on Hoàn Kiếm's north-east shore:
 //                                 floating stage, puppets, drum + flute loop;
 //                                 watch 20 s for a small reward once per night
@@ -77,19 +77,6 @@ export function create(ctx) {
     const w2 = part(g, cyl, M.dark, 0.5, 0.1, 0.5, 0, 0.25, -0.5); w2.rotation.z = Math.PI / 2;
     return g;
   }
-  function makeCar() {
-    const g = new THREE.Group();
-    part(g, box, M.car, 1.8, 0.7, 4.2, 0, 0.65, 0);
-    part(g, box, M.dark, 1.6, 0.55, 2.2, 0, 1.25, -0.2);
-    for (const [x, z] of [[-0.85, 1.35], [0.85, 1.35], [-0.85, -1.35], [0.85, -1.35]]) {
-      const w = part(g, cyl, M.dark, 0.62, 0.25, 0.62, x, 0.31, z); w.rotation.z = Math.PI / 2;
-    }
-    for (const [x, z] of [[-0.75, 2.11], [0.75, 2.11], [-0.75, -2.11], [0.75, -2.11]])
-      part(g, box, M.hazard, 0.3, 0.14, 0.06, x, 0.82, z);
-    // open bonnet
-    const b = part(g, box, M.car, 1.7, 0.05, 1.1, 0, 1.35, 1.75); b.rotation.x = -0.9;
-    return g;
-  }
   function makeFigure(shirt) {   // fallback person when the character lib is missing
     const g = new THREE.Group();
     part(g, box, M.dark, 0.3, 0.8, 0.2, 0, 0.4, 0);
@@ -103,6 +90,20 @@ export function create(ctx) {
   root.add(marker);
   const bagMesh = new THREE.Mesh(box, M.bag);
   bagMesh.scale.set(0.38, 0.3, 0.16);
+  // VIEC code50 #3: help-event progress bar (push the scooter / call 115),
+  // bottom-centre where nothing else lives; hidden unless a help event runs
+  const pwrap = document.createElement('div');
+  pwrap.id = 'ev-prog';
+  pwrap.style.cssText = 'position:fixed;left:50%;bottom:112px;transform:translateX(-50%);' +
+    'width:230px;display:none;z-index:30;pointer-events:none;text-align:center;' +
+    'font:600 13px system-ui,sans-serif;color:#ffd54a;text-shadow:0 1px 2px #000';
+  const plabel = document.createElement('div');
+  const ptrack = document.createElement('div');
+  ptrack.style.cssText = 'height:8px;border-radius:4px;background:rgba(0,0,0,.5);overflow:hidden;margin-top:3px';
+  const pfill = document.createElement('div');
+  pfill.style.cssText = 'height:100%;width:0%;background:#ffd54a;transition:width .1s linear';
+  ptrack.appendChild(pfill); pwrap.appendChild(plabel); pwrap.appendChild(ptrack);
+  document.body.appendChild(pwrap);
 
   // characters: skinned clones from the shared lib (few at a time), disposed on despawn
   function spawnPerson(pose, palette, hat) {
@@ -202,6 +203,7 @@ export function create(ctx) {
     for (const o of e.objs) if (o.parent) o.parent.remove(o);
     if (e.kind === 'puppet') stopPuppetAudio();
     marker.visible = false;
+    pwrap.style.display = 'none';
     cd = 60 + Math.random() * 60;
   }
 
@@ -212,7 +214,7 @@ export function create(ctx) {
   }
   function place(obj, x, z, h) { obj.position.set(x, 0, z); obj.rotation.set(0, h || 0, 0); root.add(obj); return obj; }
 
-  const scooterA = makeScooter(M.red), scooterB = makeScooter(M.blue), car = makeCar();
+  const scooterA = makeScooter(M.red), scooterB = makeScooter(M.blue);
   function spawnSnatch() {
     const s = findSpot(80, 200, 'kerb');
     if (!s) return null;
@@ -238,6 +240,7 @@ export function create(ctx) {
     const s = findSpot(80, 200, 'kerb');
     if (!s) return null;
     const e = mkEvent('crash', s.sx, s.sz);
+    e.need = 5;
     const bike = place(scooterB, (s.x + s.sx) / 2, (s.z + s.sz) / 2, s.heading + 0.7);
     bike.rotation.z = Math.PI / 2 - 0.15;
     bike.position.y = 0.32;
@@ -249,18 +252,42 @@ export function create(ctx) {
     return e;
   }
   function spawnStalled() {
-    const s = findSpot(80, 200, 'lane');
+    const s = findSpot(80, 200, 'kerb');
     if (!s) return null;
     const e = mkEvent('stalled', s.sx, s.sz);
-    place(car, s.sx, s.sz, s.heading);
+    e.need = 4;
+    // VIEC code50 #3: a dead scooter leaning on its side stand AT THE KERB with
+    // its owner standing beside it waving (the old car-in-the-lane prop read as
+    // broken scenery and the event never felt completable)
+    const bike = place(scooterA, s.sx, s.sz, s.heading + 0.45);
+    bike.rotation.z = 0.42;                            // leaning on the side stand
     const L = Math.hypot(s.sx - s.x, s.sz - s.z) || 1;
-    const ox = (s.sx - s.x) / L, oz = (s.sz - s.z) / L;   // driver stands on the kerb side
-    const driver = spawnPerson('stand', { shirt: 0xecf0f1 }, null);
-    place(driver.group, s.sx + ox * 1.6 + Math.sin(s.heading) * 1.6, s.sz + oz * 1.6 + Math.cos(s.heading) * 1.6, s.heading + Math.PI / 2);
-    e.people.push(driver); e.objs.push(car, driver.group);
-    toast('XE CHẾT MÁY chắn đường — đến đẩy giúp (đứng cạnh xe 4 giây)',
-      'Stalled car blocking a lane — help push it (stay next to it for 4 s)', '#ffb347');
+    const ox = (s.sx - s.x) / L, oz = (s.sz - s.z) / L;   // kerb side = where the owner stands
+    const owner = spawnPerson('stand', { shirt: 0x27ae60 }, null);
+    place(owner.group, s.sx + ox * 1.5, s.sz + oz * 1.5, Math.atan2(-ox, -oz));
+    e.wave = { p: owner, bones: null };
+    e.people.push(owner); e.objs.push(bike, owner.group);
+    toast('XE HỎNG bên lề đường — đến đẩy giúp (đứng cạnh xe 4 giây)',
+      'Dead scooter at the kerb — help push it (stay next to it for 4 s)', '#ffb347');
     return e;
+  }
+  // VIEC code50 #3: wave for help — bone offsets applied AFTER char.update()
+  // every frame (the mixer rewrites the pose, so offsets must not accumulate;
+  // same trick as goat_scene.gesture). Falls back to no wave on box figures.
+  const wvE = new THREE.Euler(), wvQ = new THREE.Quaternion();
+  function waveStep(w, t) {
+    if (!w.bones) {
+      w.bones = {
+        uaR: w.p.group.getObjectByName('UpperArmR'),
+        laR: w.p.group.getObjectByName('LowerArmR'),
+      };
+      if (!w.bones.uaR) { w.bones = null; return; }
+    }
+    const b = w.bones;
+    const up = -1.9 + Math.sin(t * 2.2) * 0.12;        // right arm raised, slight bob
+    const sw = Math.sin(t * 7) * 0.5;                  // forearm swings while waving
+    wvE.set(0, 0, up); wvQ.setFromEuler(wvE); b.uaR.quaternion.multiply(wvQ);
+    if (b.laR) { wvE.set(sw, 0, 0); wvQ.setFromEuler(wvE); b.laR.quaternion.multiply(wvQ); }
   }
 
   // ---------------- water puppet stage ----------------
@@ -559,7 +586,7 @@ export function create(ctx) {
       } else if (e.kind === 'snatch') updSnatch(e, h);
       else if (e.kind === 'crash') updHelp(e, h, 5, 3.5, 'Đã gọi 115 — người bị nạn an toàn. 📱 Facebook: "Người tốt việc tốt ở Hà Nội" · 1,2k ❤',
         'Called 115 — the rider is safe. 📱 Facebook: "Good Samaritan in Hanoi" · 1.2k ❤');
-      else if (e.kind === 'stalled') updHelp(e, h, 4, 4.2, 'Đẩy xe vào lề thành công — bác tài cảm ơn!', 'Pushed the car to the kerb — the driver thanks you!');
+      else if (e.kind === 'stalled') updHelp(e, h, e.need || 4, 4.2, 'Đẩy giúp xe hỏng — anh bạn cảm ơn! 🙏', 'Pushed the dead scooter to the kerb — its owner thanks you! 🙏');
       else if (e.kind === 'puppet') updPuppet(e, h);
     } else if (!busy()) {
       const hr = hourOf(ctx.state.dayT);
@@ -583,7 +610,13 @@ export function create(ctx) {
       marker.position.set(ev.mx, 3.2 + Math.sin(ft * 3) * 0.25, ev.mz);
       marker.rotation.y = ft * 2;
       for (const p of ev.people) if (p.char) p.char.update(dt);
-      if (ev.kind === 'stalled') M.hazard.emissiveIntensity = (Math.floor(ft * 2.5) % 2) ? 1.6 : 0.05;
+      if (ev.kind === 'stalled' && ev.wave) waveStep(ev.wave, ft);   // VIEC code50 #3
+      // VIEC code50 #3: progress bar for the help-type events (push / call 115)
+      if (ev.need) {
+        plabel.textContent = ev.kind === 'stalled' ? 'Đang đẩy xe hỏng…' : 'Đang gọi 115…';
+        pfill.style.width = Math.min(100, Math.round(ev.help / ev.need * 100)) + '%';
+        pwrap.style.display = 'block';
+      } else pwrap.style.display = 'none';
       if (ev.kind === 'puppet') {
         animPuppets(ft);
         M.gold.emissiveIntensity = 0.5 + 0.8 * (ctx.night || 0);
@@ -617,7 +650,7 @@ export function create(ctx) {
       // LOI: help promised 150/80/60k, REWARD pays 60/50/40k — match the code
       { key: 'F/G', vi: 'Cướp giật: tông hoặc đấm/đá tên cướp, nhặt túi trả lại (+60.000₫)', en: 'Bag snatcher: ram or punch/kick him, return the bag (+60,000₫)' },
       { key: '—', vi: 'Tai nạn: đứng cạnh người bị nạn 5 giây gọi 115 (+50.000₫)', en: 'Accident: stay with the injured rider 5 s to call 115 (+50,000₫)' },
-      { key: '—', vi: 'Xe chết máy: đứng cạnh xe 4 giây để đẩy giúp (+40.000₫)', en: 'Stalled car: stay next to it 4 s to push (+40,000₫)' },
+      { key: '—', vi: 'Xe hỏng bên lề: đứng cạnh xe 4 giây để đẩy giúp (+40.000₫)', en: 'Dead scooter at the kerb: stay next to it 4 s to push (+40,000₫)' },
       { key: '—', vi: 'Múa rối nước 19–22h bờ đông bắc hồ Gươm: xem 20 giây (mỗi tối 1 lần)', en: 'Water puppets 19–22h, NE shore of Hoàn Kiếm: watch 20 s (once a night)' },
       { key: '—', vi: 'Phố đi bộ: tối cuối tuần (mỗi ngày thứ 7) quanh hồ Gươm', en: 'Walking street: weekend evenings (every 7th day) around the lake' },
     ],

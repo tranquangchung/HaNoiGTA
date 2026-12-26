@@ -6,8 +6,24 @@ import { streetAt, OQ_ROWS, OQ_COLS, OQ_X0, OQ_Z0, OQ_STEP } from '../core/stree
 const RING = ['Cầu Gỗ', 'Đinh Tiên Hoàng', 'Hàng Khay', 'Lê Thái Tổ'];
 const W = 2.0, H = 0.44;
 
+// VIEC code50 #5: standing off-road (no road within ~25 m) the tag under the
+// minimap shows the DISTRICT, not a street name — streetAt() falls back to
+// street names that are nowhere near (e.g. "Hàng Bạc" in Ba Dinh grass).
+// Pure function of position, so standing still can never make it jump.
+function districtAt(x, z) {
+  if (Math.hypot(x / 272, z / 232) < 1.6) return 'Ven hồ Hoàn Kiếm';
+  if (Math.hypot((x + 560) / 440, (z + 620) / 370) < 1.5) return 'Ven hồ Tây';
+  if (x < -380 && x > -950 && z > -150 && z < 400) return 'Bãi cỏ ven Ba Đình';
+  if (x > 280 && x < 920 && z > -680 && z < -30) return 'Khu phố cổ';
+  if (x > 990 && x < 1330) return 'Bờ sông Hồng';
+  if (x >= 1330) return 'Khu Gia Lâm';
+  if (z > 400 && x > 350 && x < 1020) return 'Khu đô thị mới';
+  if (z > 690 && z < 830 && x > -700 && x < 1200) return 'Ven đường vành đai';
+  return x < 0 ? 'Ven đô phía tây' : 'Ven đô phía đông';
+}
+
 export function create(ctx) {
-  let tag = null, shown = '', T = 0, plates = 0;
+  let tag = null, shown = '', T = 0, plates = 0, onRoadMode = true;
 
   function atlas(names) {
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 1024;
@@ -114,7 +130,19 @@ export function create(ctx) {
     update(h) {
       T -= h; if (T > 0) return; T = 0.4;
       const s = ctx.player && ctx.player.state; if (!s) return;
-      const n = streetAt(s.x, s.z)[0];
+      // VIEC code50 #5: distance to the nearest road edge decides street vs
+      // district; 22/28 m hysteresis so the tag cannot flicker at the border.
+      let d = 99;
+      const R = ctx.city && ctx.city.roads;
+      if (R && R.nearest && R.nodes) {
+        const nr = R.nearest(s.x, s.z);
+        if (nr && nr.edge) {
+          const a = R.nodes[nr.edge.a], b = R.nodes[nr.edge.b];
+          d = Math.hypot(a.x + (b.x - a.x) * nr.t - s.x, a.z + (b.z - a.z) * nr.t - s.z);
+        }
+      }
+      onRoadMode = d < 22 ? true : d > 28 ? false : onRoadMode;
+      const n = onRoadMode ? streetAt(s.x, s.z)[0] : districtAt(s.x, s.z);
       shown = n;
       // write by dataset, not by shown-history: shown may be set before the tag exists
       if (tag && tag.dataset.n !== n) { tag.dataset.n = n; tag.textContent = n[0].toUpperCase() + n.slice(1); }
