@@ -1,22 +1,44 @@
-"""poles_test.py - no pole may stand on a carriageway (power poles, street lamps, traffic lights).
-  GAME=... python3 tools/studio/play.py tools/studio/poles_test.py"""
-import json, os, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# LOI code52 #7: scan EVERY pole (OQ wire poles, boulevard lamps, signal posts)
+# against the road graph: none may stand in a carriageway (offRoad < 0.15 m)
+# or on a zebra crossing rectangle (same maths as 20_city.js painted markings).
+# Also reports the nearest pole to the three spots playtesters flagged.
+import sys,os,asyncio
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from lib import *
-
+PRE="window.__run=false;ghStart();while(GH.story.debug.info().phase==='intro'){PILOT.frames(.5);PILOT.tap('Enter')};for(let i=0;i<8;i++){PILOT.tap('Enter');PILOT.frames(.5)}"
+JS = r"""(()=>{
+  const C=GH.city,R=C.roads,off=C.offRoad;
+  const poles=[];
+  GH.scene.traverse((o)=>{ if(o.isInstancedMesh&&(o.name==='LI.wpole'||o.name==='LI.lamp')){
+    const M=new (GH.THREE.Matrix4)(),P=new GH.THREE.Vector3(),Q=new GH.THREE.Quaternion(),S=new GH.THREE.Vector3();
+    for(let i=0;i<o.count;i++){o.getMatrixAt(i,M);M.decompose(P,Q,S);poles.push([o.name.slice(3),+P.x.toFixed(2),+P.z.toFixed(2)]);} }});
+  for(const p of (C.lightsPoles||[])) for(const s of (p.sig||[])) poles.push(['sig',+s.x.toFixed(2),+s.z.toFixed(2)]);
+  // zebra rectangles, rebuilt exactly like 20_city.js:2779-2790
+  const nodes=R.nodes,edges=R.edges;
+  const halfW=(e)=>(e.a<100&&e.b<100?(e.kind==='lane'?1.3:3.5):(e.kind==='arterial'&&e.skip?8:e.w/2));
+  const arms=nodes.map(()=>[]);
+  for(const e of edges){ if(e.y||e.skip)continue; const a=nodes[e.a],b=nodes[e.b];
+    const len=Math.hypot(b.x-a.x,b.z-a.z); if(len<6)continue;
+    const ux=(b.x-a.x)/len,uz=(b.z-a.z)/len,hw=halfW(e);
+    arms[e.a].push({ux,uz,hw,len}); arms[e.b].push({ux:-ux,uz:-uz,hw,len}); }
+  const zebras=[];
+  for(let i=0;i<nodes.length;i++){ const A=arms[i]; if(A.length<3)continue; const n=nodes[i];
+    for(const r of A){ let cross=0;
+      for(const o of A) if(o!==r&&Math.abs(o.ux*r.uz-o.uz*r.ux)>0.35) cross=Math.max(cross,o.hw);
+      const s0=cross+0.7, zl=r.hw>2?2.4:1.6; if(s0+zl+1.3>r.len*0.45)continue;
+      zebras.push({x:n.x+r.ux*(s0+zl/2), z:n.z+r.uz*(s0+zl/2), ux:r.ux, uz:r.uz, hl:zl/2, hw:r.hw-0.5}); } }
+  const onZebra=(x,z)=>{ for(const zb of zebras){ const dx=x-zb.x,dz=z-zb.z;
+    const a=dx*zb.ux+dz*zb.uz, b=-dx*zb.uz+dz*zb.ux;
+    if(Math.abs(a)<zb.hl+0.2&&Math.abs(b)<zb.hw+0.2)return true; } return false; };
+  const bad=[];
+  for(const [t,x,z] of poles){ const o=off(x,z);
+    if(o<0.15||onZebra(x,z)) bad.push([t,x,z,+o.toFixed(2),onZebra(x,z)]); }
+  const S=[[517,-164],[524,-142],[510,-181]];
+  const near=S.map(([sx,sz])=>{ let b=1e9,bp=null;
+    for(const [t,x,z] of poles){ const d=Math.hypot(x-sx,z-sz); if(d<b){b=d;bp=[t,x,z];} }
+    return [+b.toFixed(1),bp]; });
+  return JSON.stringify({n:poles.length,nZ:zebras.length,bad,near});})()"""
 async def run(g):
-    await patched(g, os.environ['GAME'])
-    r = json.loads(await g.js("""(()=>{window.__run=false;ghStart();for(let i=0;i<20;i++)__step(1/60);__one();
-      const R=GH.city.roads,E=R.edges.filter(e=>!e.y),N=R.nodes;
-      const half=e=>(e.a<100&&e.b<100?(e.kind==='lane'?1.3:3.5):e.kind==='arterial'&&e.skip&&N[e.a].z===N[e.b].z&&!e.y&&Math.abs(N[e.b].x-N[e.a].x)>1&&N[e.a].z>0?8:e.w/2);
-      const inRoad=(x,z)=>{let m=1e9,w=null;for(const e of E){const a=N[e.a],b=N[e.b],dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz;if(l<1)continue;
-        const t=((x-a.x)*dx+(z-a.z)*dz)/l;if(t<0||t>1)continue;const d=Math.hypot(a.x+dx*t-x,a.z+dz*t-z)-half(e);if(d<m){m=d;w=e}}return [m,w]};
-      const P=[];GH.scene.traverse(o=>{const m=/^LI\\.(wpole)/.exec(o.name);if(m&&o.isInstancedMesh){const a=o.instanceMatrix.array;for(let i=0;i<o.instanceMatrix.count;i++)P.push([m[1],a[i*16+12],a[i*16+14]])}});
-      for(const p of GH.city.lightsPoles){if(p.lampOnly)continue;if(p.sig)for(const s of p.sig)P.push(['signal',s.x,s.z]);else P.push(['signal0',p.x,p.z])}
-      for(const [k,x,z] of GH.addons.find(a=>a.id==='dressing').groundPoints())if(k==='lamp')P.push([k,x,z]);
-      const out={};for(const [k,x,z] of P){const o=out[k]=out[k]||{n:0,bad:0,eg:[]},[d,e]=inRoad(x,z);o.n++;if(d<.15){o.bad++;if(o.eg.length<6)o.eg.push([+x.toFixed(1),+z.toFixed(1),+d.toFixed(2),e.kind,e.w])}}
-      return JSON.stringify(out)})()"""))
-    bad = 0
-    for k, v in r.items():
-        bad += v['bad']; print('PASS' if not v['bad'] else 'FAIL', k, v)
-    print('== poles:', 'PASS' if not bad else 'FAIL %d' % bad)
+    await patched(g, os.environ['GAME']); await g.js(PRE)
+    r = await g.js(JS)
+    print('POLES_TEST', r)

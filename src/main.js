@@ -330,7 +330,13 @@ addL(window, 'keydown', (e) => {
   }
   // addons get first look; returning true consumes the key
   for (const a of addons) if (a.key && a.key(e) === true) { e.preventDefault(); return; }
-  if (KEY[e.code]) { input[KEY[e.code]] = 1; e.preventDefault(); }
+  if (KEY[e.code]) {
+    input[KEY[e.code]] = 1;
+    // LOI code52 #4: E is a tap action — count presses so two quick presses
+    // (even down+up inside one frame) are never swallowed by the level flag.
+    if (!e.repeat && !state.paused && KEY[e.code] === 'enter') input.enterTap = (input.enterTap || 0) + 1;
+    e.preventDefault();
+  }
   if (e.code === 'KeyK') input.jump = 1;
   if (e.code === 'KeyT') { toggleShop(); e.preventDefault(); }
   if (e.code === 'KeyB' && !e.repeat && state.started && !state.paused && ctx.hud && ctx.hud.toast && ctx.nearestShop && !ctx.nearby) {   // nobody took it: no shop here (nearby.js answers B itself — VIEC code31)
@@ -774,6 +780,7 @@ function step(h) {
   if (ctx.weather) ctx.weather.update(h, ((state.dayN || 0) + state.dayT) * TUN.dayLen, state.dayT);
   if (ctx.traffic) ctx.traffic.update(h, ctx, ctx.player ? ctx.player.state : null);
   if (ctx.player) ctx.player.update(h, i, ctx);
+  input.enterTap = 0;   // a press lives one step: the player may have read the copy, not the real input
   // player.update CONSUMES (zeroes) mouseDx/mouseDy on the object it receives.
   // When the touch UI forces a copy (tState exists on desktop too!), the real
   // input kept its deltas forever and every substep re-applied the whole

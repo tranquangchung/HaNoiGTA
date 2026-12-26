@@ -390,16 +390,19 @@ export function createPlayer(THREE, city, opts) {
           (1 - Math.exp(-((state.onFoot && !state.onGround) ? 4.5 : 10) * dt));
         if (Math.abs(headTrue - this.followY) > 1.5) this.followY = headTrue;
         const headY = this.fpv ? headTrue : this.followY;
-        // speed FOV: +5 deg sprinting on foot, up to +10 deg at vehicle top speed
+        // speed FOV: +5 deg sprinting on foot, up to +6 deg at vehicle top speed
+        // (LOI code52 #1: was +10 — extra FOV shrank the rider further)
         if (!this.baseFov) this.baseFov = this.fovCur = cam.fov;
         const fovT = this.baseFov + (state.onFoot
           ? clamp((state.speed - TUN.walk) / (TUN.run - TUN.walk), 0, 1) * 5
-          : clamp((state.speed - 4) / 24, 0, 1) * 10) * (this.fpv ? 0.6 : 1);
+          : clamp((state.speed - 4) / 24, 0, 1) * 6) * (this.fpv ? 0.6 : 1);
         this.fovCur += (fovT - this.fovCur) * (1 - Math.exp(-3 * dt));
         if (Math.abs(this.fovCur - cam.fov) > 1e-3) { cam.fov = this.fovCur; cam.updateProjectionMatrix(); }
         // auto-follow vehicle heading while driving, unless mouse used recently
+        // (LOI code52 #1: rate 1.7 -> 3.2 so the chase cam keeps up when
+        // accelerating instead of lagging behind the scooter)
         if (!state.onFoot && state.speed > 2.5 && this.t - this.lastMouseT > 2.0)
-          this.yaw += angDiff(this.yaw, state.heading) * (1 - Math.exp(-1.7 * dt));
+          this.yaw += angDiff(this.yaw, state.heading) * (1 - Math.exp(-3.2 * dt));
         // boats: fixed chase rig ABOVE the canopy (the generic boom sank into
         // the swan roof / canoe motor and the water plane ate the view).
         // Pitch stays low (0.06..0.7), camera sits ~3.5 m up and 6 m behind,
@@ -528,7 +531,9 @@ export function createPlayer(THREE, city, opts) {
           this.lookCur.set(cam.position.x + fx * cpx * 8, cam.position.y - spx * 8,
             cam.position.z + fz * cpx * 8);
         } else {
-        const distT = (state.onFoot ? 4.4 : 5.4) + clamp(state.speed / 22, 0, 1) * 1.9;
+        // LOI code52 #1: speed pull-back capped at +25 % of the slow base (5.4 ->
+        // 6.6 m) so the rider never shrinks to an ant at 64-70 km/h
+        const distT = (state.onFoot ? 4.4 : 5.4) + clamp(state.speed / 22, 0, 1) * 1.2;
         this.dist = damp(this.dist, distT, 3, dt);
         const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
         // wall right behind the player: the boom swings to the side (see below)
@@ -982,6 +987,7 @@ export function createPlayer(THREE, city, opts) {
     state.y = groundAt(state.x, state.z);   // deck-follow: dismount at surface height
     resetMotion();
     player.camera.snap = true;
+    state.noEnterT = 0.25;   // LOI code52 #4: 0.25 s before remount
     if (v === borrowV) endBorrow();         // code16: tank stays, flat goes home
   }
 
@@ -1362,6 +1368,13 @@ export function createPlayer(THREE, city, opts) {
       cam.lastMouseT = cam.t;
       input.mouseDx = 0; input.mouseDy = 0;
     }
+    // LOI code52 #2: hard pitch clamp every frame (an external tool can write
+    // an out-of-range pitch, e.g. negative -> camera below head "stuck looking
+    // up at rooftops") and, on foot, after 1.5 s of moving without mouse input
+    // ease the pitch back to the standard chase angle so the view self-levels.
+    cam.pitch = clamp(cam.pitch, 0.06, 1.25);
+    if (state.onFoot && state.speed > 0.6 && cam.t - cam.lastMouseT > 1.5)
+      cam.pitch += (0.32 - cam.pitch) * (1 - Math.exp(-1.4 * dt));
     if (input.zoom) cam.dist = clamp(cam.dist + input.zoom * 0.004, 2.4, 12);
 
     // gate-1 camera shake: collision code drops {t,speed,x,z,kind} into
@@ -1591,9 +1604,13 @@ export function createPlayer(THREE, city, opts) {
       group.position.set(state.x, state.y + bob + loco.yOff, state.z);
       }
 
-      // enter vehicle (edge-triggered)
-      const enterNow = !!input.enter;
-      if (enterNow && !prevEnter) {
+      // enter vehicle (edge-triggered; LOI code52 #4: keydown taps counted so
+      // quick double-presses register, and a 0.25 s cooldown after dismount
+      // prevents an immediate remount)
+      if (state.noEnterT > 0) state.noEnterT -= dt;
+      const tapped = input.enterTap > 0, enterNow = !!input.enter || tapped;
+      if (input.enterTap) input.enterTap = 0;
+      if ((tapped || (enterNow && !prevEnter)) && !(state.noEnterT > 0)) {
         const near = vehiclesNear(state.x, state.z, 2.5);
         if (near.length) {
           attachVehicle(near[0]);
@@ -1747,9 +1764,10 @@ export function createPlayer(THREE, city, opts) {
         if (ctx && ctx.audio && ctx.audio.engine)
           ctx.audio.engine(v.type, vs.speed, Math.max(vs.throttle, vs.brake ? -0.4 : 0));
 
-        // exit vehicle (edge-triggered)
-        const enterNow = !!input.enter;
-        if (enterNow && !prevEnter) detachVehicle();
+        // exit vehicle (edge-triggered; tap-counted like mount, LOI code52 #4)
+        const tapped = input.enterTap > 0, enterNow = !!input.enter || tapped;
+        if (input.enterTap) input.enterTap = 0;
+        if (tapped || (enterNow && !prevEnter)) detachVehicle();
         prevEnter = enterNow;
       }
     }

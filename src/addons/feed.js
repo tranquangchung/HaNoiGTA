@@ -82,6 +82,11 @@ const T = {
 const REPLIES = ['Chuẩn luôn bạn ơi!', 'Haha đọc mà cười xỉu', 'Hôm nào cà phê kể tiếp nhé', 'Bạn ở gần đấy à?', 'Mình cũng thấy y như vậy',
   'Công nhận, Hà Nội chỗ nào cũng có chuyện', 'Đi đường cẩn thận nhé bạn', 'Ai có clip không cho xin với'];
 
+// LOI code52 #8: sentence signature for the no-repeat rule — digits collapse
+// so "...62 km/h..." vs "...63 km/h..." count as the SAME sentence (the feed
+// used to repost identical lines that differed only in the number/likes).
+const sig = (t) => String(t || '').toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
+
 export function create(ctx) {
   const gs = ctx.state;
   let posts = [], unread = 0, nextId = 1, record = 0, version = 0;
@@ -133,6 +138,12 @@ export function create(ctx) {
       if (storyOn()) return null;
       if (now - lastAny < GLOBAL_GAP) return null;
       if (now - (lastTag.get(tag) || 0) < TAG_GAP) return null;
+      // LOI code52 #8: a sentence may not return within the last 25 posts —
+      // drop it (the feed simply posts less often when its pool runs short).
+      const sVi = sig(vi), sEn = sig(en);
+      for (let i = 0; i < posts.length && i < 25; i++) {
+        if (sig(posts[i].vi) === sVi || (sEn && posts[i].en && sig(posts[i].en) === sEn)) return null;
+      }
     }
     lastAny = now; lastTag.set(tag, now);
     const u = user || USERS[rnd(USERS.length)];

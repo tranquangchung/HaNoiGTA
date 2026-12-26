@@ -330,7 +330,31 @@ export function create(ctx) {
     }
     return null;
   }
+  // LOI code52 #6: on foot an unobstructed straight line to the goal IS the
+  // walking route (roads and crossings may be cut through); walls force the
+  // street route instead. Same wall test as walkOut.
+  function footFree(x0, z0, x1, z1) {
+    const C = ctx.city && ctx.city.colliders;
+    if (!C || !C.query) return false;
+    const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0));
+    for (let i = 1; i <= n; i++) {
+      const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
+      const l = C.query(x, z, 0.6) || [];
+      for (let j = 0; j < l.length; j++) {
+        const o = l[j];
+        if (x > o.minx - 0.35 && x < o.maxx + 0.35 && z > o.minz - 0.35 && z < o.maxz + 0.35
+          && !(o.miny > 1.4) && !(o.maxy < 0.45)) return false;
+      }
+    }
+    return true;
+  }
   function roadRoute(ax, az, bx, bz) {
+    // LOI code52 #6: đi bộ — tuyến đi bộ thẳng nếu không trúng tường
+    try {
+      const p = pst();
+      if (p && p.onFoot && Math.hypot(bx - ax, bz - az) < 400 && footFree(ax, az, bx, bz))
+        return [{ x: ax, z: az }, { x: bx, z: bz }];
+    } catch (e) { /* fall through to the street route */ }
     let out = null;
     try { out = walkOut(ax, az); } catch (e) { out = null; }
     if (!out || !out.length) return streetRoute(ax, az, bx, bz);
@@ -441,8 +465,19 @@ export function create(ctx) {
       routePts2 = false;
       routePX = px(); routePZ = pz(); routeDX = destX; routeDZ = destZ; routeAt = clock;
       const r = roadRoute(px(), pz(), destX, destZ);
-      routePts = r; routeN = r ? r.length : 0;
-      if (!r) routeMs = 0;
+      // LOI code52 #6: a failed reroute KEEPS the old route (wayD no longer
+      // collapses to 0 and back — the metre counter stopped oscillating);
+      // a new route replaces the old one only when it is >15 % shorter.
+      if (dchg) mShown = 0;
+      if (r) {
+        let nlen = 0;
+        for (let i = 1; i < r.length; i++) nlen += Math.hypot(r[i].x - r[i - 1].x, r[i].z - r[i - 1].z);
+        // LOI code52 #6: keep the old route only while the player is still near it
+        // (wayLat) and the new one is not >15 % shorter — far off-route the old
+        // polyline is useless (its wayD trap blocks every reroute), so replace it.
+        const keep = routePts && routePts.length > 1 && !dchg && wayLat < 20 && nlen > wayD * 0.85;
+        if (!keep) { routePts = r; routeN = r.length; }
+      } else if (!routePts) { routeN = 0; routeMs = 0; }
     }
     showDestLabel();
   }
@@ -530,6 +565,7 @@ export function create(ctx) {
   // metres still to go along the streets: every number on screen is this one, so it falls
   // steadily for whoever follows the arrows (the straight line rises on every detour)
   let wayD = 0;
+  let wayLat = 0;                                       // lateral metres off the route polyline
   let nearD = 1e9, nearX = 0, nearZ = 0, awayAt = -1e9;     // closest they have been to this goal
   function awayTick() {
     if (!destOn || phase !== 'active' || Math.hypot(destX - nearX, destZ - nearZ) > 3) { nearD = 1e9; nearX = destX; nearZ = destZ; if (!destOn || phase !== 'active') return; }
@@ -540,10 +576,21 @@ export function create(ctx) {
     awayAt = clock; nearD = d;
     toast('Bạn đang đi xa dần — quay đầu lại, nhìn cột sáng và bản đồ nhỏ', 'You are getting further away — turn round and follow the pointer on screen', '#ffb74d');
   }
-  const goD = () => (destD < 15 ? destD : Math.max(destD, wayD));
+  // LOI code52 #6: the on-screen metre number may fall freely but rises slowly
+  // (<= 3 m/s), so walking the right way never shows the counter climbing;
+  // mShown resets on a destination change so a new far goal appears at once.
+  let mShown = 0, mShownT = -1e9;
+  function goD() {
+    const d = (destD < 15 ? destD : Math.max(destD, wayD));
+    const dt = clamp(clock - mShownT, 0, 1);
+    if (!(mShown > 0) || d <= mShown || destD < 15) mShown = d;
+    else mShown = Math.min(d, mShown + 3 * Math.max(dt, 0.016));
+    mShownT = clock;
+    return mShown;
+  }
   const direct = () => wayD <= destD * 1.15 + 6;       // the goal lies down this very street
   function trailTick() {
-    if (!destOn || !routePts || routePts.length < 1 || destD < 9) { wayD = 0; aimOn = false; return; }
+    if (!destOn || !routePts || routePts.length < 1 || destD < 9) { wayD = 0; wayLat = 0; aimOn = false; return; }
     if (clock - trailAt < 0.12) return;
     trailAt = clock;
     const X = px(), Z = pz(), pt = (i) => (i < routePts.length ? routePts[i] : { x: destX, z: destZ });
@@ -556,6 +603,7 @@ export function create(ctx) {
       if (d <= bd + 0.5) { bd = Math.min(bd, d); bi = i; bt = t; }
     }
     wayD = bd;
+    wayLat = bd;
     for (let i = bi; i < routePts.length; i++) {
       const p = pt(i), q = pt(i + 1); wayD += Math.hypot(q.x - p.x, q.z - p.z) * (i === bi ? 1 - bt : 1);
     }
