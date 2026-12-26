@@ -24,6 +24,9 @@ const HUNGER_SAY = [
   [20, 'Đói lả rồi! Máu không hồi nữa, chạy cũng không nổi. Ăn gì đi!', 'Starving! Health stops regenerating and you cannot sprint. Eat something!'],
   [70, 'Bụng Minh kêu to hơn cả còi xe. Kiếm gì ăn đi!', 'Minh\'s belly is growling louder than a car horn. Go find something to eat!'],
 ];
+// floating place labels: hidden past LAB_OUT, name-only inside LAB_IN, the
+// "[B]" key line only inside the press radius; 2 m hysteresis on each border
+const LAB_IN = 30, LAB_OUT = 32, LAB_JOB = 110, LAB_FADE = 6, LAB_MAX = 2;
 const TAU = Math.PI * 2;
 const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
 const pad2 = (n) => (n < 10 ? '0' : '') + n;
@@ -75,7 +78,9 @@ export function create(ctx) {
     cv.width = w; cv.height = h;
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    // depthTest off: shopfront labels sit at the facade plane and got culled by
+    // awnings/walls (e.g. street food stalls embedded in a shop row)
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
     labelSprites.push(spr);
     return { cv, tex, spr };
   }
@@ -86,7 +91,7 @@ export function create(ctx) {
   function fadeLabels() {
     const cam = ctx.camera.position;
     for (const spr of labelSprites) {
-      if (!spr.parent) continue;
+      if (!spr.parent || spr.userData.noFade) continue;   // noFade: the label budget owns it
       spr.getWorldPosition(_lp);
       const d = _lp.distanceTo(cam);
       const o = Math.min(1, Math.max(0, (d - 5) / 5));
@@ -225,9 +230,11 @@ export function create(ctx) {
     const lab = makeLabel(512, 160);
     lab.spr.scale.set(5.2, 1.62, 1);
     lab.spr.position.set(0, 4.1, 0);
+    lab.spr.userData.noFade = true;              // the label budget below owns visibility
     g.add(lab.spr);
     root.add(g);
-    places.push({ d, id: d.id, x: s.x, z: s.z, heading: s.heading, snapped: s.ok, g, lab, open: null });
+    places.push({ d, id: d.id, x: s.x, z: s.z, heading: s.heading, snapped: s.ok, g, lab, open: null,
+      labOn: false, labKey: false, labSig: '', labWant: false });
   }
   const placeById = (id) => places.find((p) => p.id === id);
   const jobPlace = places.find((p) => p.d.job);
@@ -1137,19 +1144,85 @@ export function create(ctx) {
     for (const p of places) {
       const d2 = (p.x - pp.x) ** 2 + (p.z - pp.z) ** 2;
       p.g.visible = d2 < 260 * 260;
-      p.lab.spr.visible = d2 < 110 * 110;
-      const open = inHours(p.d.hours, hr);
-      if (open !== p.open) {
-        p.open = open;
-        drawLabel(p.lab, p.d.vi, open ? 'ĐANG MỞ · [B] gọi món' : 'ĐÓNG CỬA · mở ' + fmtHours(p.d.hours),
-          open ? '#8aff6a' : '#ff9d5c');
-      }
+      p.open = inHours(p.d.hours, hr);           // coordLabels redraws when the text changes
     }
     const active = inHours(CHECK_HOURS, hr);
     for (const k of checkpoints) {
       k.active = active;
       k.g.visible = active && (k.x - pp.x) ** 2 + (k.z - pp.z) ** 2 < 300 * 300;
     }
+  }
+
+  // ---------------- floating-label budget ----------------
+  // At most LAB_MAX floating labels at once: nearest first, in front of the
+  // camera, never overlapping on screen. Other addons hand over a provider
+  // via registerLabels(); the coordinator is the ONLY writer of spr.visible
+  // for managed labels, so nothing flickers between two update rhythms.
+  const labReg = [];
+  let labShown = 0;                             // managed labels visible this frame (debug)
+  let labErr = '';                              // last provider error (debug)
+  const _lc = new THREE.Vector3(), _ld = new THREE.Vector3();
+  // tier per place label: 0 hidden, 1 name (fades in), 2 name + key line
+  function updatePlaceLabel(p, pp) {
+    const spr = p.lab.spr;
+    const d = Math.hypot(p.x - pp.x, p.z - pp.z);
+    const job = !!p.d.job;                       // mission stall keeps its old long view
+    let tier;
+    if (job) { p.labWant = d < LAB_JOB; p.labKey = true; tier = 2; }
+    else {
+      if (!p.labOn) { if (d <= LAB_IN) p.labOn = true; } else if (d > LAB_OUT) p.labOn = false;
+      if (!p.labKey) { if (d <= TUNE.menuR) p.labKey = true; } else if (d > TUNE.menuR + 2) p.labKey = false;
+      p.labWant = p.labOn;
+      tier = p.labKey ? 2 : 1;
+    }
+    if (!p.labWant) return;
+    const sig = tier + (p.open ? 'o' : 'c');
+    if (sig !== p.labSig) {                      // redraw only when the text changes
+      p.labSig = sig;
+      if (tier === 2 && p.open) drawLabel(p.lab, p.d.vi, '[B] gọi món', '#8aff6a');
+      else if (tier === 2) drawLabel(p.lab, p.d.vi, 'ĐÓNG CỬA · mở ' + fmtHours(p.d.hours), '#ff9d5c');
+      else if (p.open) drawLabel(p.lab, p.d.vi, null);
+      else drawLabel(p.lab, p.d.vi, 'ĐÓNG CỬA', '#ff9d5c');
+    }
+    const big = tier === 2;
+    spr.scale.set(big ? 5.2 : 4.2, big ? 1.62 : 1.05, 1);
+    spr.material.opacity = job || big ? 1 : Math.min(1, Math.max(0, (LAB_OUT - d) / LAB_FADE));
+  }
+  function coordLabels() {
+    const cam = ctx.camera;
+    const pp = playerPos();
+    const cand = [];
+    for (const p of places) {
+      updatePlaceLabel(p, pp);
+      p.lab.spr.visible = false;
+      if (p.labWant) cand.push({ spr: p.lab.spr, x: p.x, y: 4.1, z: p.z, pri: p.d.job ? 0 : 1 });
+    }
+    for (const fn of labReg) {
+      let items = null;
+      try { items = fn(); } catch (e) { items = null; labErr = String((e && e.message) || e); }   // a broken provider just hides its labels
+      // hide all provider sprites first: the kept loop below is the only writer
+      // that turns them back on (a dropped/overlapped label must not linger)
+      if (items) for (const it of items) if (it && it.spr) { it.spr.visible = false; if (it.want) cand.push(it); }
+    }
+    cam.getWorldDirection(_ld);
+    for (const c of cand) {
+      _lc.set(c.x - cam.position.x, c.y - cam.position.y, c.z - cam.position.z);
+      c.d = _lc.length();
+      c.front = _lc.dot(_ld) > 0;
+      _lc.project(cam);                          // NDC centre, for the overlap test
+      c.nx = _lc.x; c.ny = _lc.y;
+    }
+    // mission labels first, then in-front nearest; behind-camera labels last
+    cand.sort((a, b) => ((a.pri || 1) - (b.pri || 1)) || ((a.front ? 0 : 1) - (b.front ? 0 : 1)) || (a.d - b.d));
+    const kept = [];
+    for (const c of cand) {
+      if (kept.length >= LAB_MAX) break;
+      // rough on-screen box: managed labels are a few metres wide/tall
+      if (kept.some((k) => Math.abs(k.nx - c.nx) < 0.22 && Math.abs(k.ny - c.ny) < 0.11)) continue;
+      c.spr.visible = true;
+      kept.push(c);
+    }
+    labShown = kept.length;
   }
 
   // ---------------- key handling ----------------
@@ -1217,6 +1290,12 @@ export function create(ctx) {
       return e.code === 'KeyB' ? keyB() : keyY();
     },
     start() { mountUI(); updateVisuals(); },
+    // label bus: an addon hands over a provider returning [{spr, x, y, z, want}]
+    // so life.js can budget the floating labels (LAB_MAX on screen at once)
+    registerLabels(fn) {
+      labReg.push(fn);
+      return () => { const i = labReg.indexOf(fn); if (i >= 0) labReg.splice(i, 1); };
+    },
     update(h) {
       if (!ctx.state.started) return;
       swayT += h;
@@ -1237,6 +1316,7 @@ export function create(ctx) {
     },
     frame(dt) {
       fadeLabels();
+      coordLabels();                             // runs before start too: keeps labels hidden
       if (!ctx.state.started) return;
       // the shop panel was closed elsewhere (T / Esc / walking away) -> restore its title
       const anchor = menuPlace || menuVendor;
@@ -1295,7 +1375,11 @@ export function create(ctx) {
     },
     // ---- debug / test hooks ----
     debug: {
-      get places() { return places.map((p) => ({ id: p.id, vi: p.d.vi, x: p.x, z: p.z, snapped: p.snapped, open: inHours(p.d.hours, clockH()), hours: p.d.hours, job: !!p.d.job })); },
+      get places() { return places.map((p) => ({ id: p.id, vi: p.d.vi, x: p.x, z: p.z, heading: p.heading, snapped: p.snapped, open: inHours(p.d.hours, clockH()), hours: p.d.hours, job: !!p.d.job, labVis: p.lab.spr.visible, labTier: p.labWant ? (p.labKey ? 2 : 1) : 0,
+        labOp: +p.lab.spr.material.opacity.toFixed(2) })); },
+      get labelsShown() { return labShown; },
+      get labErr() { return labErr; },
+      get labRegs() { return labReg.length; },
       get checkpoints() { return checkpoints.map((k) => ({ id: k.id, x: k.x, z: k.z, active: k.active })); },
       get inns() { return inns.map((n) => ({ id: n.id, vi: n.vi, x: n.x, z: n.z })); },   // VIEC code48 #5
       get hosp() { return ctx.hosp || null; },                                              // VIEC code48 #4
