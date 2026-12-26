@@ -5,6 +5,12 @@
 // collisions). Circuit = the fleet's lake ellipse (37_scootfleet.js: AX = rx+28,
 // AZ = rz+28); 10 checkpoints, cp[0] = start/finish line, race direction = fleet
 // direction (angle increasing); cp[9] wraps back to cp[0] = one lap.
+// VIEC code47 (free race at a REAL start line): the checkered line + poles +
+// banner + cones + waiting racers are permanent world props at cp[0] (built once,
+// never removed, no colliders — light bumps never fall you). pressR() owns ALL
+// R-key logic: unlock gate (story ch7m31), guide route to the line, start-at-line
+// (≤8 m shift, own two-wheeler kept), quit-with-confirm, re-race. Prizes capped
+// at 60.000₫ and halved on a same-game-day re-race.
 
 import { getLib } from '../world/35_chars.js';
 import { buildScooter } from '../world/36_scooter.js';
@@ -18,8 +24,12 @@ const RIVAL_NAMES = ['Hùng', 'Lan', 'Tú'];
 const RIVAL_COLORS = [0x1565c0, 0xf9a825, 0x6a1b9a];
 const RIVAL_SPEED = 13;     // base target m/s
 const TURN_MAX = 2.4;       // max heading change rad/s
-const PRIZES = [70000, 40000, 20000, 0];   // below a story mission
+const PRIZES = [60000, 25000, 0, 0];   // VIEC code47: max 60.000₫, below a story mission
 const DONE_HOLD = 15;       // s after finish before auto-cancel
+const LINE_HALF = 8;        // m: "at the line" radius for R-to-start (VIEC code47)
+const QUIT_WIN = 3;         // s: second R within this window quits the race
+const UNLOCK_ID = 'ch7m31'; // free race unlocks after this story mission
+const BEST_KEY = 'hanoi36_freerace_best';
 const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
 
 export function createRace(ctx) {
@@ -56,10 +66,30 @@ export function createRace(ctx) {
     phase: 'idle', countdown: 0, lap: 1, laps: LAPS,
     pos: TOTAL, total: TOTAL, time: 0,
     cps, rivals: [], results: null,
+    // VIEC code47: start line + guide + unlock + records (read by 50_hud.js)
+    line: { x: cps[0].x, z: cps[0].z },
+    guide: false, guideD: 0, nearLine: false, nextCp: 0,
+    unlocked: false, record: 0, newRecord: false, halfPrize: false,
   };
   let rivals = [];                              // live rival AI records
   let pProg = { x: cps[0].x, z: cps[0].z, cp: 0, lap: 1 };
   let cdLast = 4, doneT = 0;
+  let quitArm = 0;                              // s left to confirm a quit with R
+  let best = 0;                                 // best 2-lap time (s), localStorage
+  let lastPrizeDay = -1;                        // game day of the last payout
+  try { best = parseFloat(localStorage.getItem(BEST_KEY)) || 0; } catch (e) { /* storage */ }
+  state.record = best;
+
+  // VIEC code47: unlock = story mission ch7m31 done (Tùng Bốc Đầu knows you)
+  function unlocked() {
+    try {
+      const st = ctx.story;
+      if (st && st.debug && typeof st.debug.info === 'function')
+        return st.debug.info().done.indexOf(UNLOCK_ID) >= 0;
+    } catch (e) { /* story not up yet */ }
+    return false;
+  }
+  state.unlocked = unlocked();
 
   // ---- rival visuals: fleet scooter + CC0 rider (37_scootfleet pattern) ----
   let rivalGroup = null;
@@ -188,6 +218,89 @@ export function createRace(ctx) {
     return r;
   }
 
+  // ---- VIEC code47: the permanent start line at cp[0] (0, ~238) ----
+  // cp[0] sits on the ellipse apex: the road runs along x, the lake is at -z,
+  // the promenade (sidewalk) at relative z ≈ -18. Local frame: +x along the
+  // road, -z toward the lake. Everything here is visual only — nothing is
+  // registered with city.colliders, so "light bumps don't fall you" (VIEC #4).
+  let lineGroup = null;
+  function buildLine() {
+    if (lineGroup || !THREE || !THREE.Group) return;
+    const host = ctx.scene || city.group || null;
+    if (!host) return;                       // retry on a later update tick
+    const s = cps[0];
+    lineGroup = new THREE.Group();
+    lineGroup.position.set(s.x, groundY(s.x, s.z), s.z);
+    // 1. checkered strip across the road: road spans rel z -12..0 (center 232),
+    //    strip 2.6 m deep (along x) × 13 m (across), 4 cm above the asphalt.
+    //    Canvas u runs along x (4 cells), v along z (16 cells) so the squares
+    //    come out ~0.65 × 0.81 m; Lambert so it lights like the road (no bloom).
+    try {
+      const cv = document.createElement('canvas'); cv.width = 32; cv.height = 128;
+      const cg = cv.getContext('2d');
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 16; j++) {
+        cg.fillStyle = (i + j) % 2 ? '#151515' : '#f2f2f2';
+        cg.fillRect(i * 8, j * 8, 8, 8);
+      }
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 13),
+        new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv) }));
+      strip.rotation.x = -Math.PI / 2;
+      strip.position.set(0, 0.04, -6);
+      lineGroup.add(strip);
+    } catch (e) { /* no canvas: line invisible but race still works */ }
+    // 2. two poles at the road edges (rel z -13.5 / +1.5, x = 0) + banner
+    //    "XUẤT PHÁT" strung across at 3.6 m — poles are OUTSIDE the 6 m
+    //    half-width road, so traffic passes between them
+    const pm = new THREE.MeshLambertMaterial({ color: 0xd8d8d8 });
+    for (const pz of [-13.5, 1.5]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 4.2, 8), pm);
+      pole.position.set(0, 2.1, pz);
+      lineGroup.add(pole);
+    }
+    try {
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 64;
+      const cg = cv.getContext('2d');
+      cg.fillStyle = '#b71c1c'; cg.fillRect(0, 0, 512, 64);
+      cg.fillStyle = '#fff'; cg.font = '700 42px system-ui, sans-serif';
+      cg.textAlign = 'center'; cg.textBaseline = 'middle';
+      cg.fillText('XUẤT PHÁT', 256, 35);
+      const bm = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) });
+      const ban = new THREE.Mesh(new THREE.PlaneGeometry(15, 1.15), bm);
+      ban.rotation.y = Math.PI / 2;          // width runs along z; front faces +x
+      ban.position.set(0.02, 3.55, -6);
+      lineGroup.add(ban);
+      const ban2 = new THREE.Mesh(new THREE.PlaneGeometry(15, 1.15), bm);
+      ban2.rotation.y = -Math.PI / 2;        // twin plane: back side reads too
+      ban2.position.set(-0.02, 3.55, -6);
+      lineGroup.add(ban2);
+    } catch (e) { /* banner optional */ }
+    // 3. traffic cones flanking the strip (visual only)
+    const cm = new THREE.MeshLambertMaterial({ color: 0xff6d00 });
+    for (const [cx, cz] of [[-5.5, -13], [5.5, -13], [-5.5, 1], [5.5, 1], [-9, -6], [9, -6]]) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.72, 10), cm);
+      cone.position.set(cx, 0.36, cz);
+      lineGroup.add(cone);
+    }
+    // 4. three racers waiting on the promenade beside their parked scooters
+    try {
+      const lib = getLib();
+      for (let i = 0; i < 3; i++) {
+        const wx = (i - 1) * 3.2, wz = -17;
+        if (lib && lib.count) {
+          const c = lib.spawn(i % lib.count, { pose: 'stand', hat: 'helmet', hatColor: RIVAL_COLORS[i] });
+          c.group.position.set(wx, 0, wz - 0.9);
+          c.group.rotation.y = 0;            // forward = (sin h, cos h): face +z, toward the line
+          lineGroup.add(c.group);
+        }
+        const g = buildScooter(THREE, { color: RIVAL_COLORS[i] });
+        g.position.set(wx, 0, wz + 0.4);
+        g.rotation.y = 0.35;                 // parked askew, nose toward the road
+        lineGroup.add(g);
+      }
+    } catch (e) { /* no charlib/scooter: line stays bare */ }
+    host.add(lineGroup);
+  }
+
   // ---- public: start the race (idle -> count) ----
   function start() {
     if (state.phase !== 'idle') return false;
@@ -198,13 +311,26 @@ export function createRace(ctx) {
     const s = cps[0], t1 = cps[1];
     const heading = Math.atan2(t1.x - s.x, t1.z - s.z);
     try {
-      if (ps.vehicle && ctx.player.detachVehicle) ctx.player.detachVehicle();
-      if (ctx.player.teleport) ctx.player.teleport(s.x, s.z, heading);
-      if (ctx.vehicleTypes && typeof ctx.vehicleTypes.scooter === 'function' &&
-          ctx.player.attachVehicle) {
-        ctx.player.attachVehicle(ctx.vehicleTypes.scooter({ x: s.x, z: s.z, heading }));
+      // VIEC code47: the player's OWN two-wheeler is kept and placed neatly on
+      // the line — teleport() drags the ridden vehicle along (30_player.js:930),
+      // and pressR() already gated the shift to ≤ LINE_HALF metres. The old
+      // detach + fresh-scooter path stays as the fallback for a headless start.
+      const v = ps.vehicle;
+      const two = v && v.state && (v.state.type === 'scooter' || v.state.type === 'motor');
+      if (two) {
+        if (ctx.player.teleport) ctx.player.teleport(s.x, s.z, heading);
+      } else {
+        if (ps.vehicle && ctx.player.detachVehicle) ctx.player.detachVehicle();
+        if (ctx.player.teleport) ctx.player.teleport(s.x, s.z, heading);
+        if (ctx.vehicleTypes && typeof ctx.vehicleTypes.scooter === 'function' &&
+            ctx.player.attachVehicle) {
+          ctx.player.attachVehicle(ctx.vehicleTypes.scooter({ x: s.x, z: s.z, heading }));
+        }
       }
     } catch (e) { /* mount failed: race from the line on foot */ }
+    // the chase camera keeps the old yaw while idle: look down the road at the count
+    if (ctx.player.camera) { ctx.player.camera.yaw = heading; ctx.player.camera.snap = true; }
+    state.guide = false;                     // race on: the guide route is off
     // grid: 3 rivals ~4 m behind the line, lateral -1.5 / 0 / +1.5 m
     const fx = Math.sin(heading), fz = Math.cos(heading);   // forward
     const nx = -fz, nz = fx;                                // lateral
@@ -239,7 +365,8 @@ export function createRace(ctx) {
     state.lap = 1;
     state.pos = TOTAL;
     state.time = 0;
-    cdLast = 4; doneT = 0;
+    state.guide = false;
+    cdLast = 4; doneT = 0; quitArm = 0;
   }
 
   // ---- progress helpers ----
@@ -309,6 +436,7 @@ export function createRace(ctx) {
     const ps = pState();
     if (!ps) return;
     pProg.x = ps.x; pProg.z = ps.z;
+    state.nextCp = (pProg.cp + 1) % N_CP;     // HUD draws the route to this cp
     if (hitCp(pProg)) {                  // wrapped past start/finish
       pProg.lap++;
       if (pProg.lap > LAPS) { finish(); return; }
@@ -318,28 +446,58 @@ export function createRace(ctx) {
   }
 
   // ---- finish: standings, prize money, toast ----
+  // VIEC code47: no "+"/"−" signs in the payout text; a re-race on the SAME
+  // game day pays half (free race must not out-earn Grab); best time recorded.
   function finish() {
     state.phase = 'done';
     doneT = 0;
     const es = rankEntries().sort(byRank);
     const myPos = Math.max(1, es.findIndex((e) => e.me) + 1);
-    state.results = es.map((e, i) => ({ name: e.name, pos: i + 1, money: PRIZES[i] || 0 }));
     state.pos = myPos;
-    const prize = PRIZES[myPos - 1] || 0;
+    const dayN = (ctx.state && ctx.state.dayN) || 0;
+    state.halfPrize = lastPrizeDay === dayN;
+    lastPrizeDay = dayN;
+    const pay = (i) => {
+      let m = PRIZES[i] || 0;
+      if (m > 0 && state.halfPrize) m = Math.floor(m / 2);
+      return m;
+    };
+    state.results = es.map((e, i) => ({ name: e.name, pos: i + 1, money: pay(i) }));
+    const prize = pay(myPos - 1);
     const ps = pState();
     if (ps && typeof ps.money === 'number') ps.money += prize;
+    // record: best 2-lap time across sessions
+    state.newRecord = false;
+    if (state.time > 30 && (!best || state.time < best)) {
+      best = state.time; state.record = best; state.newRecord = true;
+      try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) { /* storage */ }
+    }
+    const half = state.halfPrize ? ' (đua lại cùng ngày: nửa thưởng)' : '';
     const M = [
-      ['VỀ NHẤT! +' + fmtVND(PRIZES[0]), 'You win! +' + fmtVND(PRIZES[0]), KIT.uiGold],
-      ['VỀ NHÌ! +' + fmtVND(PRIZES[1]), 'Second place! +' + fmtVND(PRIZES[1]), KIT.uiGreen],
-      ['VỀ BA! +' + fmtVND(PRIZES[2]), 'Third place! +' + fmtVND(PRIZES[2]), KIT.uiGreen],
+      ['VỀ NHẤT! ' + fmtVND(pay(0)) + half, 'You win! ' + fmtVND(pay(0)), KIT.uiGold],
+      ['VỀ NHÌ! ' + fmtVND(pay(1)) + half, 'Second place! ' + fmtVND(pay(1)), KIT.uiGreen],
+      ['VỀ BA! ' + (pay(2) > 0 ? fmtVND(pay(2)) : 'không tiền thưởng') + half, 'Third place', KIT.uiGreen],
       ['VỀ CUỐI — không tiền thưởng', 'Last place — no prize', KIT.uiRed],
     ];
     toast(M[myPos - 1][0], M[myPos - 1][1], M[myPos - 1][2]);
+    if (state.newRecord) toast('Kỷ lục mới: ' + state.time.toFixed(1) + ' s', 'New record!', KIT.uiGold);
   }
 
   // ---- public: per-substep update ----
   function update(dt) {
-    if (!(dt > 0) || state.phase === 'idle') return;
+    if (!(dt > 0)) return;
+    if (!lineGroup) buildLine();               // permanent props, retry till hosted
+    state.unlocked = unlocked();
+    if (quitArm > 0) quitArm = Math.max(0, quitArm - dt);
+    if (state.phase === 'idle') {
+      // VIEC code47: guide mode — distance to the line for the HUD row/minimap
+      const ps = pState();
+      if (ps) {
+        state.guideD = Math.hypot(ps.x - cps[0].x, ps.z - cps[0].z);
+        state.nearLine = state.guideD <= LINE_HALF;
+      }
+      return;
+    }
     if (state.phase === 'count') {
       state.countdown = Math.max(0, state.countdown - dt);
       const w = Math.ceil(state.countdown + 1e-9);
@@ -365,5 +523,66 @@ export function createRace(ctx) {
     }
   }
 
-  return { state, start, cancel, update };
+  // ---- public: ALL R-key logic lives here (main.js just calls pressR) ----
+  // idle: locked toast | guide toggle | correct busy reason | at line → start
+  // race/count: first R arms the quit, second R within QUIT_WIN s cancels
+  // done: re-race from the line
+  function pressR() {
+    const ph = state.phase;
+    if (ph === 'done') { cancel(); start(); return; }
+    if (ph === 'race' || ph === 'count') {
+      if (quitArm > 0) {
+        quitArm = 0;
+        cancel();
+        toast('Đã bỏ cuộc đua', 'Race quit', '#ff9d5c');
+      } else {
+        quitArm = QUIT_WIN;
+        toast('Nhấn R lần nữa để bỏ cuộc (' + QUIT_WIN + ' s)', 'Press R again to quit', '#ff9d5c');
+      }
+      return;
+    }
+    // ---- idle ----
+    if (!unlocked()) {
+      toast('Đua tự do mở sau nhiệm vụ 31. Tùng Bốc Đầu còn chưa biết mày là ai.',
+        'Free race unlocks after mission 31', '#ff9d5c');
+      return;
+    }
+    const ps = pState();
+    if (!ps || ps.dead) return;
+    if (state.guide && !state.nearLine) { state.guide = false; return; }  // R lần nữa để thôi
+    // correct reason first (VIEC #3): wanted > mid-mission > Grab > no two-wheeler
+    const stars = (ctx.police && ctx.police.stars) || 0;
+    if (stars > 0) {
+      toast('Đang bị cảnh sát truy nã thì chưa đua được — lẩn cảnh sát đã!',
+        'Shake the police before racing!', '#ff9d5c');
+      return;
+    }
+    if (ctx.story && ctx.story.isActive && ctx.story.isActive()) {
+      toast('Đang giữa nhiệm vụ — đua tự do để hôm khác nhé', 'Mid-mission — no free race', '#ff9d5c');
+      return;
+    }
+    if (ctx.missions && ctx.missions.active) {
+      toast('Đang có việc của Phây — hoàn thành đã rồi hẵng đua', 'Finish the odd job first', '#ff9d5c');
+      return;
+    }
+    if (ctx.grab && ctx.grab.state && ctx.grab.state.phase && ctx.grab.state.phase !== 'idle') {
+      toast('Đang chạy khách Grab — đưa khách tới điểm đến đã rồi hãy đua', 'Finish the Grab fare first', '#ff9d5c');
+      return;
+    }
+    const v = ps.vehicle;
+    const two = v && v.state && (v.state.type === 'scooter' || v.state.type === 'motor');
+    if (!two) {
+      toast('Phải có xe mới đua được chứ!', 'You need a two-wheeler to race!', '#ff9d5c');
+      return;
+    }
+    if (!state.nearLine) {
+      state.guide = true;                      // far: route to the line, no teleport
+      toast('Đua tự do ở vạch xuất phát hồ Gươm — xem bản đồ nhỏ để biết đường',
+        'Follow the route to the start line', '#ffd54a');
+      return;
+    }
+    start();
+  }
+
+  return { state, start, cancel, update, pressR };
 }

@@ -333,6 +333,8 @@ addL(window, 'keydown', (e) => {
     if (n) ctx.hud.toast('Chưa tới tiệm. Gần nhất: ' + n.vi + ', cách ' + Math.round(n.d) + ' m', 'No shop here. Nearest: ' + (n.en || n.vi) + ', ' + Math.round(n.d) + ' m away', '#ffd54a');
   }
   if (e.code === 'Escape') {
+    // VIEC code47: on the results card, Esc = "thôi" (dismiss, back to idle)
+    if (ctx.race && ctx.race.state && ctx.race.state.phase === 'done') { ctx.race.cancel(); return; }
     if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) { ctx.hud.shopClose(); return; }
     camHalt(); if (ctx.hud) ctx.hud.pause(!state.paused), state.paused = !state.paused;
   }
@@ -357,35 +359,12 @@ addL(window, 'keydown', (e) => {
     ctx.hud.photoToggle();   // hides the whole HUD for screenshots; P again restores
     e.preventDefault();
   }
-  // batch 2026-12-09 (race): R = start lake-ring race / dismiss results.
-  // GATED (user 2026-12-09, 2 rounds: "đáng nhẽ phải theo thứ tự" + "phải thực
-  // hiện từng nhiệm vụ 1 thì mới được vào... cốt chuyện không hợp lý"): free
-  // race is a STORY REWARD — unlocks only after mission 5 "Đua xe hồ Tây",
-  // the first race IN the story. Fresh game + R = lock toast, never a surprise
-  // race; R still cancels a running race / dismisses results at any time.
-  if (e.code === 'KeyR' && !e.repeat && ctx.race) {
-    const ph = ctx.race.state.phase;
-    if (ph === 'idle') {
-      const done = (ctx.missions && ctx.missions.doneIds) || [];
-      const raceStory = typeof done.indexOf === 'function' && done.indexOf(5) >= 0;
-      if (!raceStory) {
-        if (ctx.hud && ctx.hud.toast)
-          ctx.hud.toast('Đua tự do đang khóa — làm xong việc vặt "Đua xe hồ Tây" trước (nhấn L để xem)',
-            'Free race locked — finish the odd job "West Lake scooter race" first (press L)', '#ff9d5c');
-      } else if (ctx.player && !ctx.player.state.dead) {
-        ctx.race.start();
-        if (ctx.hud && ctx.hud.toast)
-          ctx.hud.toast('CUỘC ĐUA BẮT ĐẦU', 'Đua 2 vòng quanh hồ Gươm', '#ffd54a');
-      }
-    } else if (ph === 'done') ctx.race.cancel();
-    else if (ph === 'race' || ph === 'count') {
-      // FIX S-12: comment above promised "R still cancels a running race at any
-      // time" but running/count phases fell through silently — an abandoned race
-      // ran forever with reload as the only recovery. cancel() is any->idle safe.
-      ctx.race.cancel();
-      if (ctx.hud && ctx.hud.toast)
-        ctx.hud.toast('Đã hủy cuộc đua (nhấn R lần nữa để đua lại từ đầu)', 'Race canceled (R to start again)', '#ff9d5c');
-    }
+  // batch 2026-12-09 (race) / VIEC code47: R = free race at the real start line
+  // at Hoan Kiem lake. ALL logic (unlock gate after ch7m31, guide route when
+  // far, correct busy reasons, start-at-line ≤8 m, quit-with-confirm, re-race)
+  // lives in 38_race.js pressR() — this handler stays thin for easy merging.
+  if (e.code === 'KeyR' && !e.repeat && ctx.race && ctx.race.pressR) {
+    ctx.race.pressR();
     e.preventDefault();
   }
   // story batch 2026-12-09: L = mission menu (4 chapters, 15 missions, player picks)

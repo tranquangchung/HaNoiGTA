@@ -527,12 +527,13 @@ export function createMissionMenu(ctx) {
   function footerHtml() {
     let race = '';
     try {
-      const m = ctx.missions;
-      const done = (m && m.doneIds) || [];
-      const open = typeof done.indexOf === 'function' && done.indexOf(5) >= 0;
+      // VIEC code47: unlock moved to story mission ch7m31 (38_race.js keeps
+      // state.unlocked fresh every tick); old gate read missions.doneIds.
+      const rs = ctx.race && ctx.race.state;
+      const open = !!(rs && rs.unlocked);
       race = open
-        ? '<div class="hint" style="color:#8bc34a">Đua tự do (phím R): ĐÃ MỞ — 2 vòng hồ Gươm</div>'
-        : '<div class="hint">Đua tự do (phím R): khóa — làm xong việc vặt "Đua xe hồ Tây" để mở</div>';
+        ? '<div class="hint" style="color:#8bc34a">Đua tự do (phím R): ĐÃ MỞ — 2 vòng hồ Gươm, thưởng tới 60.000₫</div>'
+        : '<div class="hint">Đua tự do (phím R): khóa — hoàn thành nhiệm vụ 31 để mở</div>';
     } catch (e) { race = ''; }
     return '<div class="mm-foot">↑↓ chọn · Enter: nhận / chơi lại · L hoặc Esc: đóng'
       + '<div class="hint">Cột mốc vàng trong thế giới chỉ báo vị trí — nhiệm vụ truyện bắt đầu khi gặp người giao</div>'

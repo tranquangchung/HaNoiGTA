@@ -431,7 +431,11 @@ export function createPolice(THREE, city, opts) {
     // below the arrest threshold in free roam. Story mission / dialogue /
     // cutscene keep the old heatCap-driven behaviour untouched.
     const bustStars = Math.min(3, Math.max(1, cap()));
-    ticketMode = stars >= 1 && stars < bustStars && !storyBusy();
+    // code47: no arrests during a free race — police chase but cannot bust
+    const frPh = (window.GH && window.GH.race && window.GH.race.state)
+      ? window.GH.race.state.phase : 'idle';
+    const racing = frPh === 'race' || frPh === 'count';
+    ticketMode = stars >= 1 && stars < bustStars && !storyBusy() && !racing;
     spawnCd = Math.max(0, spawnCd - dt);
     const active = chasers.filter((c) => c.mode !== 'out').length;
     // the last star went out: nobody keeps hunting a player who shows 0 stars
@@ -564,7 +568,7 @@ export function createPolice(THREE, city, opts) {
     // cap 1 ⇒ 1-star bust as before. max(1,·) keeps a cap 0 bust-free.
     // Below the threshold, ticketMode (computed with the spawn block) runs
     // the 1–2 sao stand-off ticket instead of nothing-but-pincer.
-    if (stars >= bustStars && minDist < 1.2) {
+    if (stars >= bustStars && minDist < 1.2 && !racing) {
       bustT += dt;
       if (bustT >= 2) doBust(ps);
       ticketT = Math.max(0, ticketT - dt * 2);
