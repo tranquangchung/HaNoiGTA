@@ -461,7 +461,7 @@ export function create(ctx) {
       const t = trial.t, [cx, cz] = t.pts[trial.idx];
       const dx = cx - x, dz = cz - z;
       if (!v || busy() || trial.time > 300 || dx * dx + dz * dz > 600 * 600) {
-        toast('Hủy đường đua thời gian', 'Time trial cancelled', '#ff9d5c');
+        toast('Đã hủy đua tính giờ', 'Time trial cancelled', '#ff9d5c');
         endTrial();
       } else if (dx * dx + dz * dz < GATE_R * GATE_R && Math.abs(gy(cx, cz) - y) < 5) {
         if (trial.idx === t.pts.length - 1) {
@@ -493,7 +493,7 @@ export function create(ctx) {
           showGate(trial.t, 1);
           const best = save.tt[TRIALS[i].id];
           tone([880, 1175], 0.15, 0.1);
-          toast('ĐƯỜNG ĐUA THỜI GIAN: ' + TRIALS[i].vi + (best ? ' — kỷ lục ' + fmtTime(best) : ''),
+          toast('ĐUA TÍNH GIỜ: ' + TRIALS[i].vi + (best ? ' — kỷ lục ' + fmtTime(best) : ''),
             'Time trial: ' + TRIALS[i].en + ' — drive through ' + (TRIALS[i].pts.length - 1) + ' gates', '#ffc83a');
           break;
         }
@@ -533,7 +533,7 @@ export function create(ctx) {
     help: [
       { key: '—', vi: 'Tem Hà Nội xưa: chạm vào 30 con tem ẩn khắp phố để nhận tiền', en: 'Old Hanoi stamps: touch 30 hidden stamps around town for cash' },
       { key: '—', vi: 'Camera phạt nguội: chạy qua để ghi tốc độ (quá 70 km/h bị phạt)', en: 'Speed cameras: pass to log your speed (over 70 km/h means a fine)' },
-      { key: '—', vi: 'Đường đua thời gian: chạy qua cổng vàng để bắt đầu, qua các cổng xanh', en: 'Time trials: drive through the gold gate to start, then the cyan gates' },
+      { key: '—', vi: 'Đua tính giờ: chạy qua cổng vàng để bắt đầu, rồi lần lượt qua các cổng xanh', en: 'Time trials: drive through the gold gate to start, then the cyan gates' },
     ],
     update, frame,
     // test/debug surface

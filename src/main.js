@@ -521,7 +521,7 @@ async function boot() {
       mChars.loadCharLib(THREE).then((l3) => { if (l3) upgradeChars(l3, mCrowd); }, () => {});
     }, 12000);
   });
-  lp(60, 'Đang dựng giao thông…', 'Building traffic…');
+  lp(60, 'Đang thả xe máy ra đường…', 'Building traffic…');
   // pedestrians + motorbike swarm + sidewalk clutter (round-3 BỔ SUNG)
   if (mCrowd && ctx.city && !osmMode) {
     ctx.crowd = mCrowd.buildCrowd(THREE, ctx.city, {});
@@ -560,7 +560,7 @@ async function boot() {
     if (ctx.city && mVeh.setVehicleWorld) mVeh.setVehicleWorld(ctx.city);
   }
   if (mPolice && ctx.city) ctx.police = mPolice.createPolice(THREE, ctx.city, {});
-  lp(75, 'Đang bật giao diện…', 'Waking the HUD…');
+  lp(75, 'Đang bật đèn đường…', 'Waking the HUD…');
   if (mHud) { ctx.hud = mHud.createHUD(ctx); ctx.hud.mount(uiRoot);
     ctx.hud.showTitle(() => startGame()); }
   // missions run under ?map=osm too: they read city.pois (oq/turtle/tayLake/
@@ -581,7 +581,7 @@ async function boot() {
     const mMM = await mod('./ui/51_mmenu.js', 'mmenu');
     if (mMM && mMM.createMissionMenu) ctx.mmenu = mMM.createMissionMenu(ctx);
   } catch (e) { console.warn('[main] mission menu off:', e.message); }
-  lp(85, 'Đang nạp mô-đun bổ trợ…', 'Loading modules…');
+  lp(85, 'Đang bày hàng quán ra vỉa hè…', 'Loading modules…');
   try {
     const mA = await import('./addons/index.js');
     // coordinate-bound addons (hand-placed coords / hand-city layout) — off under ?map=osm

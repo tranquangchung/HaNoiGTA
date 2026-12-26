@@ -32,7 +32,7 @@ const DEFS = [
   ['stamps10', '📮', 'Nhà sưu tầm tem', 'Stamp collector', 'Nhặt 10 con tem Hà Nội xưa', 'Collect 10 old Hanoi stamps', 'stamps', 10],
   ['stamps30', '🖼️', 'Bộ tem Hà Nội xưa', 'The full old Hanoi set', 'Nhặt đủ 30 con tem', 'Collect all 30 stamps', 'stamps', 30],
   ['speedcam', '📸', 'Lên ảnh phạt nguội', 'Starring on a speed camera', 'Bị camera phạt nguội chụp', 'Get snapped by a speed camera', 'speedcams', 1],
-  ['timetrial', '⏱️', 'Đua với đồng hồ', 'Racing the clock', 'Hoàn thành một đường đua thời gian', 'Finish a time trial', 'trials', 1],
+  ['timetrial', '⏱️', 'Đua với đồng hồ', 'Racing the clock', 'Chạy xong một lượt đua tính giờ', 'Finish a time trial', 'trials', 1],
   ['dogs3', '🐕', 'Hiệp sĩ cứu cún', 'Doggo knight', 'Cứu 3 chú chó khỏi bọn trộm', 'Rescue 3 dogs from thieves', 'dogs', 3],
   ['banhmi', '🥖', 'Vua bánh mì', 'Bánh mì tycoon', 'Kiếm 1.000.000₫ từ bán bánh mì', 'Earn 1,000,000₫ selling bánh mì', 'banhmi', 1000000],
   ['breath', '🍺', 'Thổi vào đây!', 'Blow into this!', 'Bị kiểm tra nồng độ cồn', 'Get breathalysed', 'breath', 1],
@@ -49,7 +49,7 @@ const DEFS = [
   ['millionaire', '💰', 'Triệu phú phố cổ', 'Old Quarter millionaire', 'Có 10.000.000₫ trong túi', 'Hold 10,000,000₫', 'maxMoney', 10000000],
   ['dogcatch', '🐶', 'Xong vụ trộm chó', 'Dog-thief case closed', 'Bắt được 3 tên trộm chó', 'Bust 3 dog thieves', 'dogCatches', 3],
   ['nailbust', '🔨', 'Dọn đường bắt đinh', 'Nail road sweeper', 'Tóm được 3 thằng rải đinh', 'Bust 3 nail scatterers', 'nailBusts', 3],
-  ['bulky3', '🛋️', 'Chở hàng cồng kềnh', 'Bulky-load legend', 'Giao thành công 3 đơn hàng cồng kềnh', 'Finish 3 bulky deliveries', 'bulkyDelivers', 3],
+  ['bulky3', '🛋️', 'Chở hàng cồng kềnh', 'Bulky-load legend', 'Giao trọn 3 đơn hàng cồng kềnh', 'Finish 3 bulky deliveries', 'bulkyDelivers', 3],
 ].map(([id, icon, vi, en, hvi, hen, c, goal]) => ({ id, icon, vi, en, hvi, hen, c, goal }));
 
 const PLACES = [   // [key, x, z, radius]

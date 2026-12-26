@@ -469,7 +469,7 @@ export function create(ctx) {
   }
   function buy() {
     const ps = ctx.player.state, d = cur.draft;
-    if (d.plate && !PLATE_RE.test(d.plate)) { say('Biển số sai định dạng (vd 29-X1 123.45)', 'Plate format: 29-X1 123.45'); return false; }
+    if (d.plate && !PLATE_RE.test(d.plate)) { say('Biển số sai kiểu rồi (ví dụ đúng: 29-X1 123.45)', 'Plate format: 29-X1 123.45'); return false; }
     const total = priceOf(cur.committed, d);
     if ((ps.money || 0) < total) {
       say('Không đủ tiền!', 'Not enough money!');

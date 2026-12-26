@@ -25,21 +25,21 @@ const USERS = [
 // templates per event: [vi, en]; placeholders {kmh} {area} {n} {money} {stars} {pos}
 const T = {
   speedcam: [
-    ['Camera phạt nguội vừa chụp được một con xe {kmh} km/h ở {area}. Bay chứ không phải chạy 😱', 'Speed camera just caught someone doing {kmh} km/h {area}. That was flying, not riding 😱'],
-    ['Ai vừa vèo qua {area} {kmh} km/h thế, gió thổi bay cả mẹt bún của tôi 😭', 'Who just zoomed through {area} at {kmh} km/h? Blew my noodle tray away 😭'],
+    ['Camera phạt nguội vừa chụp được một con xe chạy {kmh} km/h {area}. Bay chứ không phải chạy 😱', 'Speed camera just caught someone doing {kmh} km/h {area}. That was flying, not riding 😱'],
+    ['Ai vừa vèo qua {area} với tốc độ {kmh} km/h thế, gió thổi bay cả mẹt bún của tôi 😭', 'Who just zoomed through {area} at {kmh} km/h? Blew my noodle tray away 😭'],
     ['Kỷ lục mới {area}: {kmh} km/h. Phiếu phạt chắc dài hơn sớ Táo Quân 📜', 'New record {area}: {kmh} km/h. That ticket will be longer than a New Year comedy script 📜'],
   ],
   chase: [
-    ['Biến căng {area}! Cảnh sát đang rượt một thanh niên, {stars} sao truy nã 🚨🚨', 'Drama {area}! Police chasing some guy, {stars}-star wanted level 🚨🚨'],
-    ['Đang ngồi trà đá thì cả đoàn xe cảnh sát hú còi qua {area}. Phim hành động miễn phí 🍿', 'Sipping iced tea when a whole police convoy screams past {area}. Free action movie 🍿'],
+    ['Có biến {area}! Cảnh sát đang rượt một thanh niên, {stars} sao truy nã 🚨🚨', 'Drama {area}! Police chasing some guy, {stars}-star wanted level 🚨🚨'],
+    ['Đang ngồi trà đá {area} thì cả đoàn xe cảnh sát hú còi chạy qua. Phim hành động miễn phí 🍿', 'Sipping iced tea when a whole police convoy screams past {area}. Free action movie 🍿'],
   ],
   escape: [
     ['Ơ thế là thoát à? Cảnh sát mất dấu thanh niên đó rồi các bác ạ 🫥', 'Wait, he got away? The police lost him, folks 🫥'],
-    ['Pha cắt đuôi ở {area} đỉnh thật, đề nghị cho đi đóng phim Hollywood 🎬', 'That getaway {area} was legendary — send him to Hollywood 🎬'],
+    ['Pha cắt đuôi {area} đỉnh thật, đề nghị cho đi đóng phim Hollywood 🎬', 'That getaway {area} was legendary — send him to Hollywood 🎬'],
   ],
   busted: [
     ['Cuối cùng cũng bị tóm {area}. Lần sau đi chậm thôi em ơi 👮', 'Finally busted {area}. Slow down next time, kiddo 👮'],
-    ['Vừa thấy một bạn bị mời về phường uống trà {area}. Không phải trà đá đâu 😬', 'Just saw someone "invited for tea" at the police station {area}. Not iced tea 😬'],
+    ['Vừa thấy {area} có bạn được mời về phường uống trà. Không phải trà đá đâu 😬', 'Just saw someone "invited for tea" at the police station {area}. Not iced tea 😬'],
   ],
   // LOI #57 (GOPY D 2026-12-22): crash reactions — a sudden speed kill while
   // riding means somebody just hit something, and Hanoi always films it.
@@ -80,7 +80,7 @@ const T = {
 };
 
 const REPLIES = ['Chuẩn luôn bạn ơi!', 'Haha đọc mà cười xỉu', 'Hôm nào cà phê kể tiếp nhé', 'Bạn ở gần đấy à?', 'Mình cũng thấy y như vậy',
-  'Công nhận, Hà Nội chỗ nào cũng có chuyện', 'Đi đường cẩn thận nha bạn', 'Ai có clip không cho xin với'];
+  'Công nhận, Hà Nội chỗ nào cũng có chuyện', 'Đi đường cẩn thận nhé bạn', 'Ai có clip không cho xin với'];
 
 export function create(ctx) {
   const gs = ctx.state;

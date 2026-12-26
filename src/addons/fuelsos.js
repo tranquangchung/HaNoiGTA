@@ -39,9 +39,9 @@ const USERS = [   // fictional netizens (panel comments)
 // the post is written BY the protagonist (Minh), first person,
 // self-mocking; the player picks 1 of 3 captions with keys 1/2/3
 const CAPTIONS = [
-  ['Ai cứu em với, xe hết xăng giữa {area}, hứa không quên đổ xăng nữa 😭',
-    'Someone save me, dry in {area} — I promise never to skip a refuel again 😭'],
-  ['Check-in: {area} · cảm thấy cạn kiệt (cả xăng lẫn tiền) 🙃',
+  ['Ai cứu em với, xe em hết xăng {area}, em hứa không quên đổ xăng nữa 😭',
+    'Someone save me, dry {area} — I promise never to skip a refuel again 😭'],
+  ['Đang {area} · cảm thấy cạn kiệt (cả xăng lẫn tiền) 🙃',
     'Check-in: {area} · feeling drained (fuel AND wallet) 🙃'],
   ['Tuyển gấp 1 hiệp sĩ có 1 lít xăng, lương: 1 cái ôm 🤗',
     'Hiring urgently: 1 knight with 1 litre of fuel, pay: 1 hug 🤗'],
@@ -57,12 +57,12 @@ const THREAD = [
   [2, 'Hiệp sĩ đường phố đây! {name} để đó em lo 💪'],
 ];
 const THANKS = [
-  ['Cảm ơn hiệp sĩ mạng xã hội vừa tiếp xăng cho mình ở {area} — miễn phí, không bạc đãi! Mạng xã hội ơi là mạng xã hội 🥹🛵',
-    'Shoutout to the social-media knight who topped me up in {area} — free, no bill! Social media, what can I say 🥹🛵'],
-  ['Hết xăng ở {area}, đăng Phây có mấy phút là hiệp sĩ tới liền: 1/4 bình, không tiền không nợ, chỉ xin một tim ❤️',
-    'Dry in {area}: my Phây SOS got a knight here in minutes — a quarter tank, no money, no debt, just one heart ❤️'],
-  ['Hứa với Phây: lần này đổ xăng thật. Mà này, cảm ơn hiệp sĩ đã cứu mình ở {area} 😂🙌',
-    'Promising Phây I will refuel from now on. But first — thanks knight for saving me in {area} 😂🙌'],
+  ['Cảm ơn hiệp sĩ trên mạng vừa tiếp xăng cho mình {area} — miễn phí, còn hỏi mình ăn cơm chưa! Trên mạng cũng có người tốt 🥹🛵',
+    'Shoutout to the social-media knight who topped me up {area} — free, no bill! Social media, what can I say 🥹🛵'],
+  ['Hết xăng {area}, đăng Phây có mấy phút là hiệp sĩ tới liền: cho hẳn 1/4 bình, không lấy tiền, chỉ xin một tim ❤️',
+    'Dry {area}: my Phây SOS got a knight here in minutes — a quarter tank, no money, no debt, just one heart ❤️'],
+  ['Hứa với cả Phây: lần này đổ xăng thật. Cảm ơn hiệp sĩ đã cứu mình {area} 😂🙌',
+    'Promising Phây I will refuel from now on. But first — thanks knight for saving me {area} 😂🙌'],
 ];
 
 export function create(ctx) {
@@ -546,15 +546,15 @@ export function create(ctx) {
     const ph = S.phase;
     if (ph === 'panel' || ph === 'choose') {
       S.phase = 'idle'; showPanel(false);
-      if (reason === 'esc') toast('Đã thu panel. Để yên 8 giây thì cứu hộ trả tiền vẫn tới 😏',
+      if (reason === 'esc') toast('Đã đóng bảng. Đứng yên 8 giây thì cứu hộ vẫn tới, nhưng mất tiền 😏',
         'Panel closed. Stay dry 8 s and the paid rescue still rolls in 😏', '#ffd54a');
       return;
     }
     disposeRescuer(); finish();
     const msgs = {
-      changed: ['Hiệp sĩ dừng lại: bạn xuống xe/đổi xe rồi à? 🤷', 'Knight stops: you are off the scooter? 🤷'],
-      nofuel: ['Xe có xăng rồi, hiệp sĩ vui vẻ về nhà 🛵', 'Tank refilled, knight heads home 🛵'],
-      spawnfail: ['Hiệp sĩ không tìm được đường, để bạn chờ cứu hộ trả tiền 😅', 'Knight could not find a route — paid rescue on standby 😅'],
+      changed: ['Hiệp sĩ dừng lại: "Ơ, xe hết xăng đâu rồi bạn ơi?" 🤷', 'Knight stops: you are off the scooter? 🤷'],
+      nofuel: ['Xe có xăng rồi, hiệp sĩ quay về ngủ tiếp 🛵', 'Tank refilled, knight heads home 🛵'],
+      spawnfail: ['Hiệp sĩ bị lạc đường rồi, bạn đành chờ cứu hộ mất tiền vậy 😅', 'Knight could not find a route — paid rescue on standby 😅'],
       dead: ['', ''],
     };
     const m = msgs[reason] || ['', ''];
@@ -645,7 +645,7 @@ export function create(ctx) {
       if (S.phase === 'panel') { audioInit(); cancel('esc'); return true; }
       if (S.phase === 'driving') {
         showPanel(false);
-        toast('Đã thu panel — hiệp sĩ vẫn đang tới (9 mở lại)', 'Panel hidden — knight still coming (9 reopens)', '#ffd54a');
+        toast('Đã đóng bảng — hiệp sĩ vẫn đang tới (bấm 9 để mở lại)', 'Panel hidden — knight still coming (9 reopens)', '#ffd54a');
         return true;
       }
     }
@@ -676,9 +676,9 @@ export function create(ctx) {
     help: [
       'Xe hết xăng và đã dừng? Nhấn 9 để soạn bài cầu cứu lên Phây (chọn 1/2/3 để đăng).',
       'Dry and stopped? Press 9 to draft a Phây SOS (pick 1/2/3 to post).',
-      'Hiệp sĩ mạng xã hội chạy xe máy tới tiếp xăng 1/4 bình — miễn phí, không nợ.',
+      'Hiệp sĩ trên mạng chạy xe máy tới tiếp cho 1/4 bình xăng — miễn phí, không nợ.',
       'A netizen knight rides over with a free quarter tank — no bill, no debt.',
-      'Esc đóng panel trước khi hiệp sĩ tới; cứu hộ trả tiền sau 8 giây vẫn là phương án dự phòng.',
+      'Esc để đóng bảng. Đứng yên 8 giây thì cứu hộ vẫn tới, nhưng mất tiền.',
       'Esc closes the panel before the knight spawns; the paid 8 s rescue stays as fallback.',
     ],
     busy: () => S.phase !== 'idle',

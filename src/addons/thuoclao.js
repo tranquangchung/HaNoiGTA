@@ -191,7 +191,7 @@ export function create(ctx) {
       sndCough();
       toast('Khụ khụ khụ… rít sai nhịp, sặc thuốc lào rồi!', 'Cough cough… missed the beat, tobacco to the lungs!', '#ff9d6b');
       if (stats.coughs === 3) {
-        post('😅 Rít thuốc lào sai nhịp, sặc khụ làm cả con phố quay ra nhìn. Nhịp nó khó ghê nha bà con',
+        post('😅 Rít thuốc lào sai nhịp, sặc khụ khụ làm cả phố quay ra nhìn. Khó phết các bác ạ',
           'Missed the beat, coughed so hard the whole street turned to look. Rhythm is hard, folks', 'laocough');
       }
     }
@@ -282,7 +282,7 @@ export function create(ctx) {
     }
     if (!S.sessionPosted && S.sessionHits >= 6) {
       S.sessionPosted = true;
-      post('🪈 Session 6 hơi thuốc lào liên tục: hàng xóm bình luận "Bố chơi hàng tuyển hả bro?" — con cháu im lặng, điếu cày xin nghỉ phép',
+      post('🪈 Rít liền 6 hơi thuốc lào, hàng xóm hỏi: "Nhà bác đốt rơm à?" — đến cái điếu cày cũng xin nghỉ phép',
         'Six-hit thuoc lao session: neighbours comment "Dad smuggled the premium stuff?" — the kids stay silent, the pipe takes a holiday', 'laosession');
     }
   }
@@ -335,9 +335,9 @@ export function create(ctx) {
     id: 'thuoclao',
     helpTitle: ['Thuốc lào 🪈', 'Thuoc lao pipe'],
     help: [
-      { key: 'O', vi: 'Rít điếu cày: +60s sức bền không mệt, 20s say — màn hình quay, lái xe loạng choạng', en: 'Hit the pipe: +60s bottomless stamina, 20s of sway and wobbly steering' },
+      { key: 'O', vi: 'Rít điếu cày: 60 giây chạy không mệt, nhưng 20 giây say — màn hình quay, lái xe loạng choạng', en: 'Hit the pipe: +60s bottomless stamina, 20s of sway and wobbly steering' },
       { key: 'O', vi: 'Trong 4,4s sau hơi rít: nhấn theo nhịp để rít đúng nhịp — sai nhịp là sặc khụ', en: 'Within 4.4s of a hit: press on the beat — miss it and you cough' },
-      { key: '—', vi: '4 hơi/45s: lăn đùng ra, tỉnh trên ghế nhựa — không vào viện, không mất tiền', en: '4 hits in 45s: roll out, wake up on a plastic stool — no hospital, no money lost' },
+      { key: '—', vi: 'Rít 4 hơi trong 45 giây: lăn đùng ra, tỉnh dậy trên ghế nhựa — không vào viện, không mất tiền', en: '4 hits in 45s: roll out, wake up on a plastic stool — no hospital, no money lost' },
     ],
     start() { audioInit(); },
     key, update, frame,

@@ -20,11 +20,11 @@ const STR = {
   vi: {
     pauseTitle: 'TẠM DỪNG', resume: 'Tiếp tục', restart: 'Chơi lại nhiệm vụ',
     language: 'Ngôn ngữ', sound: 'Âm thanh', on: 'Bật', off: 'Tắt',
-    savedNote: 'Tiến trình & tiền đã lưu vào máy (localStorage).',
+    savedNote: 'Tiến trình và tiền được lưu trên máy này.',
     missions: 'Nhiệm vụ', none: 'Tự do lang thang — tìm cột mốc vàng',
-    start: 'BẮT ĐẦU', tagline: 'Open world Hà Nội — xe máy, cảnh sát, bánh mì nóng.',
+    start: 'BẮT ĐẦU', tagline: 'Dạo Hà Nội thoải mái — xe máy, cảnh sát, bánh mì nóng.',
     controlsTitle: 'Điều khiển',
-    credits: 'three.js · Web Audio · Enter hoặc bấm nút để vào phố',
+    credits: 'Bấm Enter hoặc nút bên trên để vào phố',
     heat: 'Nóng',
   },
   en: {

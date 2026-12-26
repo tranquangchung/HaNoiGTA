@@ -519,7 +519,7 @@ export function create(ctx) {
       { key: '—', vi: 'Xăng giảm khi đi xe; hết xăng thì xe chỉ trôi, không tăng tốc được', en: 'Riding burns fuel; on an empty tank the vehicle only coasts' },
       { key: '—', vi: 'Đổ xăng: dừng hẳn trong ô cây xăng Petrolimex (23.000 ₫/L), chạy đi để hủy', en: 'Refuel: stop inside a Petrolimex bay (23,000 ₫/L); drive off to cancel' },
       { key: '—', vi: 'Hết xăng hoặc xe dính đinh: đứng yên 8 giây gọi cứu hộ (xăng 50.000₫ phí + tiền xăng, vá bánh 60.000₫); đồng hồ đếm hiện trước khi gọi — chạy đi để tự lo', en: 'Dry tank or flat tyre: stand still 8 s for roadside rescue (fuel 50,000₫ fee + fuel, tyre patch 60,000₫); a countdown shows first — ride off to handle it yourself' },
-      { key: '—', vi: 'Không đủ tiền thì thiếu bao nhiêu ghi NỢ (dòng đỏ dưới số dư); có tiền là tự động trừ dần, không bao giờ âm ví', en: 'Short on cash? The shortfall goes on DEBT (red line under your money); it is auto-deducted as you earn — the wallet never goes negative' },
+      { key: '—', vi: 'Không đủ tiền thì thiếu bao nhiêu ghi nợ bấy nhiêu (dòng đỏ dưới số tiền); có tiền là tự trừ dần, ví không bao giờ âm', en: 'Short on cash? The shortfall goes on DEBT (red line under your money); it is auto-deducted as you earn — the wallet never goes negative' },
     ],
     start() {
       // the vehicle handed over at game start is the player's own scooter

@@ -635,7 +635,7 @@ export function create(ctx) {
   function daySummary(reason) {
     const t = S.today;
     if (t.served > 0 || t.lost > 0) {
-      toast('TỔNG KẾT NGÀY: ' + t.served + ' ổ · ' + fmtVND(t.earned) + ' (tip ' + fmtVND(t.tips) + ')' +
+      toast('TỔNG KẾT NGÀY: ' + t.served + ' cái · ' + fmtVND(t.earned) + ' (khách boa ' + fmtVND(t.tips) + ')' +
         (t.lost ? ' · ' + t.lost + ' khách bỏ đi' : ''),
       'Day summary' + (reason ? ' (' + reason + ')' : '') + ': ' + t.served + ' sold, ' + fmtVND(t.earned) +
         ' incl. tips ' + fmtVND(t.tips), '#ffd54a');
@@ -712,7 +712,7 @@ export function create(ctx) {
     // restock at the stall
     if (jobPlace && job.stock < TUNE.jobStock && (jobPlace.x - pp.x) ** 2 + (jobPlace.z - pp.z) ** 2 < 64) {
       job.stock = TUNE.jobStock;
-      toast('Đã lấy thêm ' + TUNE.jobStock + ' ổ bánh mì', 'Restocked banh mi', '#8f8');
+      toast('Đã lấy thêm ' + TUNE.jobStock + ' cái bánh mì', 'Restocked banh mi', '#8f8');
     }
     // spawn waving customers
     job.spawnT -= h;
