@@ -506,8 +506,10 @@ export function create(ctx) {
     if (cat === 'fuel') { const f = A('fuel'); for (const s of (f && f.stations) || []) add(s.x, s.z, 'cây xăng Petrolimex'); }
     else if (cat === 'nails') { const n = A('nails'); for (const s of (n && n.stalls) || []) add(s.x, s.z, 'tiệm vá xe'); }
     else if (cat === 'food') {
+      // code32 LOI: route only to eateries that are OPEN right now — a closed
+      // buncha stall must never be the answer to the "Ăn uống" row.
       const d = lifeDbg();
-      for (const pl of (d && d.places) || []) add(pl.x, pl.z, pl.vi || 'quán ăn');
+      for (const pl of (d && d.places) || []) if (pl.open !== false) add(pl.x, pl.z, pl.vi || 'quán ăn');
       const v = d && d.vendorsNear ? d.vendorsNear(1e6) : null;
       if (v) add(v.x, v.z, 'hàng ăn vặt');
     } else if (cat === 'trade') {

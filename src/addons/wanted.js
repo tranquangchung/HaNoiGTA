@@ -249,7 +249,12 @@ export function create(ctx) {
     if (pickT <= 0) {
       pickT = 5;
       const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * radius * 0.8;
-      target.x = lastX + Math.cos(a) * d; target.z = lastZ + Math.sin(a) * d;
+      let tx = lastX + Math.cos(a) * d, tz = lastZ + Math.sin(a) * d;
+      // code32 item 7: a hidden getaway must not be re-found by every sweep —
+      // push sweep points off the player's current position (>=140 m away)
+      const dpx = tx - ps.x, dpz = tz - ps.z, dpl = Math.hypot(dpx, dpz);
+      if (dpl < 140) { tx = ps.x + dpx / (dpl || 1) * 140; tz = ps.z + dpz / (dpl || 1) * 140; }
+      target.x = tx; target.z = tz;
       police.searchAt = target;
     }
     radius = Math.min(220, radius + 1.2 * h);            // the net slowly widens
@@ -269,7 +274,17 @@ export function create(ctx) {
     alleyT -= h;
     if (alleyT <= 0) { alleyT = 0.5; alleyRes = inAlley(ps.x, ps.z); }
     const outside = Math.hypot(ps.x - lastX, ps.z - lastZ) > radius;
-    const k = (alleyRes ? 3 : 1) * (outside ? 1.6 : 1);
+    // code32 LOI item 7: hidden AND far from every unit ⇒ the stars cool off
+    // visibly faster (up to ×2.5 on top of alley/outside) — a long getaway
+    // must actually work within a minute or two of clean driving.
+    let dMin = 1e9;
+    for (const c of police._chasers || []) {
+      if (c.mode === 'out') continue;
+      const d = Math.hypot(c.x - ps.x, c.z - ps.z);
+      if (d < dMin) dMin = d;
+    }
+    const farK = dMin > 90 ? 1 + Math.min(1.5, (dMin - 90) / 110) : 1;
+    const k = (alleyRes ? 3 : 1) * (outside ? 1.6 : 1) * farK;
     let nh = police.heat - DECAY * k * h;
     if (searchT < MIN_SEARCH) nh = Math.max(nh, 0.55);
     // below half a point the HUD shows 0 stars: the hunt ends with the last star

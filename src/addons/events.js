@@ -205,7 +205,7 @@ export function create(ctx) {
   // ---------------- event builders ----------------
   function mkEvent(kind, x, z) {
     return { kind, x, z, t: 0, phase: 'start', people: [], objs: [], reward: REWARD[kind] || 0,
-      timeout: TIMEOUT[kind] || 0, mx: x, mz: z, help: 0 };
+      timeout: TIMEOUT[kind] || 0, mx: x, mz: z, help: 0, minD: 1e9 };
   }
   function place(obj, x, z, h) { obj.position.set(x, 0, z); obj.rotation.set(0, h || 0, 0); root.add(obj); return obj; }
 
@@ -541,10 +541,17 @@ export function create(ctx) {
       if (ps.dead) return;
       const e = ev;
       e.t += h;
+      if (e.kind !== 'puppet') {   // closest approach, so a walk-away is told apart from a never-engaged event
+        const d = Math.hypot(ps.x - e.mx, ps.z - e.mz);
+        if (d < e.minD) e.minD = d;
+      }
       if (e.timeout && e.t > e.timeout) {
         end('timeout', NAMES[e.kind][0] + ' — hết thời gian', NAMES[e.kind][1] + ' — time is up');
       } else if (e.kind !== 'puppet' && Math.hypot(ps.x - e.mx, ps.z - e.mz) > 450) {
-        end('fail', 'Bạn đã bỏ lỡ sự kiện', 'You left the event behind');
+        // code32: name the event that was missed; if the player never came near
+        // (>130 m the whole time) the miss is not their business — end in silence.
+        if (e.minD > 130) end('cancel', null, null);
+        else end('fail', 'Bạn đã bỏ lỡ: ' + NAMES[e.kind][0], 'You missed it: ' + NAMES[e.kind][1]);
       } else if (e.kind === 'snatch') updSnatch(e, h);
       else if (e.kind === 'crash') updHelp(e, h, 5, 3.5, 'Đã gọi 115 — người bị nạn an toàn. 📱 Facebook: "Người tốt việc tốt ở Hà Nội" · 1,2k ❤',
         'Called 115 — the rider is safe. 📱 Facebook: "Good Samaritan in Hanoi" · 1.2k ❤');

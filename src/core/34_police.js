@@ -214,7 +214,7 @@ export function createPolice(THREE, city, opts) {
     // otherwise pursuit speed scales with distance
     c.targetSpeed = (distP < 3.5 && c.speed < 9)
       ? clamp(distP * 1.3 + 0.6, 1.0, 4.5)
-      : clamp(distP * 0.85, 5, 18);
+      : clamp(distP * 0.85, 5, police.stars >= 4 ? 14.3 : 13.5);  // code32 item 7: below city driving pace — a clean getaway can pull away
     // The turning circle has a fixed ~2.3 m radius at low speed, so a target
     // inside it was orbited forever. Up close, slow to what the arc to the
     // target allows and let the bike pivot (c.pivot) until it points at it.
@@ -356,9 +356,18 @@ export function createPolice(THREE, city, opts) {
     // the last star went out: nobody keeps hunting a player who shows 0 stars
     if (stars === 0) stolen = false;
     if (stars === 0 && active > 0) { clear(); ps.heat = 0; }
-    if (stars > 0 && active < stars && spawnCd <= 0 &&
+    // code32 item 7: no fresh interceptors once every unit is 220 m+ back —
+    // backup is radioed to where the chase actually is, not dropped on a
+    // getaway that already pulled away clean
+    let dMinA = 1e9;
+    for (const c of chasers) { if (c.mode === 'out') continue; const d = Math.hypot(c.x - px, c.z - pz); if (d < dMinA) dMinA = d; }
+    if (stars > 0 && active < stars && spawnCd <= 0 && (active === 0 || dMinA < 220) &&
         (stolen || police.chaseGate !== 'ped' || t - police.pedT < 30)) {   // LOI #48
-      const p = roadSpawnPoint(px, pz);
+      // code32 LOI item 7: while the player is hidden (wanted.js search mode)
+      // fresh units join the SWEEP near the last-seen point — not next to the
+      // player — or a good getaway could never cool the stars down.
+      const sa = police.searchAt;
+      const p = sa ? roadSpawnPoint(sa.x, sa.z) : roadSpawnPoint(px, pz);
       spawnChaser(p.x, p.z);
       spawnCd = 2.5;
     }

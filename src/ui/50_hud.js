@@ -1417,7 +1417,7 @@ export function createHUD(ctx) {
     const p = document.getElementById('st-panel');
     const tlEl = document.querySelector('.sh-tl');
     if (!p || !tlEl) return;
-    if (getComputedStyle(p).display === 'none') { stDocked = false; tlSig = null; return; }
+    if (getComputedStyle(p).display === 'none') { stDocked = false; tlSig = null; fitToasts(); return; }
     // Dock the SAME tick the panel turns visible: story.js reveals #st-panel
     // from its own CSS corner (bottom-left) and a plain throttle would let it
     // flash over the Phây board for up to 20 ticks first (run 2 caught it in
@@ -1430,6 +1430,7 @@ export function createHUD(ctx) {
     stDockT = 20; tlSig = sig; stDocked = true;
     p.style.bottom = 'auto';
     p.style.top = Math.round(tlEl.getBoundingClientRect().bottom + 6) + 'px';
+    fitToasts();   // code32 LOI: re-fit the centre toast stack around the panel
   }
   // ---- always-visible Phây board (LOI #57 / GOPY D, 2026-12-22) ----
   // The feed addon owns the data (posts, likes); the HUD re-renders ONLY when
@@ -1531,6 +1532,54 @@ export function createHUD(ctx) {
     if (++feedLikeT >= 180) { feedLikeT = 0; feedRefresh(); }
   }
 
+  // code32 LOI item 3: at most TWO centre lines at once, important news (police,
+  // missions, fines) jumps the queue, trivia waits — and anything still queued
+  // after 6 s is dropped instead of piling up.
+  const TOAST_IMPORTANT_RE = /CSGT|cảnh sát|công an|truy nã|bắt|nhiệm vụ|phạt|camera|THOÁT TRUY NÃ/i;
+  let toastQueue = [];   // {vi,en,color,opts,at}
+  const toastImportant = (vi, opts) => !!(opts && opts.important === true) || TOAST_IMPORTANT_RE.test(vi || '');
+  function toastFlush() {
+    const box = el.toasts;
+    if (!box) return;
+    const now = performance.now();
+    while (toastQueue.length && box.children.length < 2) {
+      const q = toastQueue.shift();
+      if (now - q.at > 6000) continue;           // stale: dropped silently
+      toastShow(q.vi, q.en, q.color, q.opts);
+    }
+    if (toastQueue.length) toastQueue = toastQueue.filter((q) => now - q.at <= 6000);
+  }
+  // keep the centre stack clear of the docked quest frame #st-panel (which sits
+  // under the top-left cluster): shift/narrow the stack into the space right of
+  // the panel whenever the panel is up; no-op when there is room anyway.
+  function fitToasts() {
+    const box = el.toasts;
+    if (!box) return;
+    const p = document.getElementById('st-panel');
+    let need = false;
+    if (p && getComputedStyle(p).display !== 'none') {
+      const pr = p.getBoundingClientRect();
+      const w0 = Math.min(560, window.innerWidth * 0.92);
+      const left0 = (window.innerWidth - w0) / 2;
+      need = pr.right + 10 > left0 && pr.top < 220;   // two rows reach ~y204
+    }
+    if (need) {
+      const pr = p.getBoundingClientRect();
+      const minLeft = Math.round(pr.right + 10);        // keep clear of the panel
+      // code32 LOI: also keep clear of the top-right minimap, or the shifted
+      // stack lands on it (hud57 A5/D5/E/G3)
+      const mw = document.getElementById('sh-mapwrap');
+      const mr = mw && mw.getBoundingClientRect();
+      const right = mr && mr.width > 1 ? Math.round(mr.left) - 10 : window.innerWidth - 8;
+      const w = Math.min(560, right - minLeft);
+      if (w >= 260) {
+        box.style.width = w + 'px';
+        box.style.left = Math.round(minLeft + (right - minLeft) / 2) + 'px';
+      } else { box.style.left = ''; box.style.width = ''; }   // no room: stay centred
+    } else if (box.style.left) {
+      box.style.left = ''; box.style.width = '';
+    }
+  }
   function toast(vi, en, color, opts) {
     if (!mounted || !el.toasts) return;
     // LOI #25: strip emoji at display time — headless QA fonts render them as
@@ -1540,8 +1589,26 @@ export function createHUD(ctx) {
     // Phây posts already show on the always-visible bottom-left board
     if (opts && opts.phay) return;
     const corner = !!(opts && opts.corner);
+    if (corner) { toastShow(vi, en, color, opts); return; }
+    const box = el.toasts;
+    if (box.children.length >= 2) {
+      if (toastImportant(vi, opts)) {            // news that matters goes first
+        box.removeChild(box.firstChild);
+        toastShow(vi, en, color, opts);
+      } else if (toastQueue.length < 3) {
+        toastQueue.push({ vi, en, color, opts, at: performance.now() });
+      }
+      toastFlush();
+      return;
+    }
+    toastShow(vi, en, color, opts);
+    toastFlush();
+  }
+  function toastShow(vi, en, color, opts) {
+    const corner = !!(opts && opts.corner);
     const box = corner ? el.toastsCorner : el.toasts;
     if (!box) return;
+    if (!corner) fitToasts();
     for (let i = box.children.length - 1; i >= 0; i--) {
       const c = box.children[i];
       if (c && c.dataset && c.dataset.vi === vi) box.removeChild(c);
@@ -1560,14 +1627,9 @@ export function createHUD(ctx) {
     t.dataset.until = String(performance.now() + life * 0.75);
     if (!corner && vi.length >= 40 && storyActive() && ctx.talkLog) ctx.talkLog.add('', vi);
     const id1 = setTimeout(() => t.classList.add('bye'), life);
-    const id2 = setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, life + 700);
+    const id2 = setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); toastFlush(); }, life + 700);
     toastTimer.push(id1, id2);
-    // in a mission one message at a time, but a long line nobody had time to read yet keeps its place above the new one
-    let cap = corner ? 2 : (storyActive() ? 1 : 4);
-    if (cap === 1 && box.children.length === 2) {
-      const old = box.children[0];
-      if ((old.dataset.vi || '').length >= 40 && +old.dataset.until > performance.now()) cap = 2;
-    }
+    const cap = 2;                               // two lines max, always
     while (box.children.length > cap) box.removeChild(box.firstChild);
   }
 

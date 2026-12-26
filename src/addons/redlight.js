@@ -63,7 +63,7 @@ function area(x, z) {
 
 export function create(ctx) {
   const THREE = ctx.THREE;
-  const S = { runs: 0, fines: 0, paid: 0, wins: 0, ach: false, achAt: 0, pending: [] };
+  const S = { runs: 0, fines: 0, paid: 0, wins: 0, ach: false, achAt: 0, pending: [], warned: false };
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && typeof s === 'object') Object.assign(S, s); } catch { /* private */ }
   if (!Array.isArray(S.pending)) S.pending = [];
   let dirty = false;
@@ -259,7 +259,12 @@ export function create(ctx) {
   function onRedRun(i) {
     const p = ps();
     if (ctx.police && ctx.police.heatCap === 0) {    // first job (story.js): a word of warning, no fine
-      toast('Đèn đỏ kìa! Lần đầu nhắc thôi — sau nhiệm vụ 1 là bị phạt đấy.', 'Red light! Just a warning now — after mission 1 you get fined.', '#ffca28');
+      // code32 LOI: warn ONCE per save (persisted), then the story-period rule
+      // (red runs are simply overlooked) — the toast no longer repeats forever.
+      if (!S.warned) {
+        S.warned = true; dirty = true;
+        toast('Đèn đỏ kìa! Lần đầu nhắc thôi — sau nhiệm vụ 1 là bị phạt đấy.', 'Red light! Just a warning now — after mission 1 you get fined.', '#ffca28');
+      }
       return;
     }
     S.runs++; dirty = true;
