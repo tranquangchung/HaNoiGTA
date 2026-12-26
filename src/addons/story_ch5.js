@@ -734,7 +734,7 @@ function tickHome(h, st, def, K) {
       st.phase = 'home';
       K.setBeacon([]);
       K.talk([
-        { sp: '', vi: '4 giờ sáng. Minh dắt bộ về tới cửa, cả người toàn mùi bia. Mẹ mở cửa, nhìn từ đầu đến chân:' },
+        { sp: '', vi: '4 giờ sáng. Minh dắt bộ về tới cửa, mồ hôi ướt hết lưng áo. Mẹ mở cửa, nhìn từ đầu đến chân:' },
         { sp: 'Mẹ', vi: 'Đi tập thể dục à con?' },
         { sp: 'Minh', vi: 'Vâng... con vừa chạy... chạy bộ về ạ.' },
         { sp: 'Mẹ', vi: 'Tập thể dục gì mà toàn mùi bia. Vào nhà ngủ đi.' },
