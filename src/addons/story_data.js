@@ -248,7 +248,7 @@ const CH1 = {
         { sp: 'Minh', vi: 'Khách nào bực quá bỏ xe giữa đường thì phải quay lại chở khách đó từ đầu.' },
       ],
       objective: {
-        vi: 'Chở 5 khách quanh hồ Gươm, mỗi khách một yêu cầu: người say xe, người trễ giờ, người thèm trà sữa... Khách nào bỏ xe thì chở lại từ khách đó.',
+        vi: 'Chở 5 khách quanh hồ Gươm, mỗi khách một yêu cầu: người say xe, người trễ giờ, người thèm trà sữa... Khách nào giận bỏ đi thì chở lại từ khách đó.',
         en: 'Chain 5 passengers around Hoan Kiem lake, each with a weird request (motion-sick, late, milk-tea, chatty, sunglasses man). Drop one and you retry from that passenger.',
       },
       params: {
@@ -261,7 +261,7 @@ const CH1 = {
       },
       // 5 khách + tính cách (thứ tự = thứ tự chuỗi)
       quirks: [
-        { key: 'sick', name: 'Cô gái say xe', vi: 'Đi nhẹ ga thôi, em say xe lắm đó!', en: 'Drive gently, I get motion-sick!' },
+        { key: 'sick', name: 'Cô gái say xe', vi: 'Đi nhẹ ga thôi, em say xe lắm đấy!', en: 'Drive gently, I get motion-sick!' },
         { key: 'late', name: 'Anh khách trễ giờ', vi: 'Nhanh giúp em, kẻo trễ họp mất!', en: 'Hurry, I will miss my meeting!' },
         { key: 'tea', name: 'Chị khách trà sữa', vi: 'Dọc đường ghé mua giúp em cốc trà sữa nhé!', en: 'Stop for a milk tea on the way, please!' },
         { key: 'chatty', name: 'Bác khách nói nhiều', vi: 'Hồi bao cấp ấy cháu ạ, chỗ này nhé... mà cháu có vội không? Chuyện hơi dài.', en: 'Back in the subsidy era, oh the memories...' },
