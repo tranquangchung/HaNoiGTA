@@ -14,8 +14,8 @@ const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
 
 // ---- shown above the list in the journal ----
 const PROLOGUE = {
-  vi: 'Mỗi việc là một mối riêng, không liên quan tới cốt truyện. Lúc nào thiếu tiền thì làm.',
-  en: 'Separate errands, nothing to do with the story. Take one whenever you are short of cash.',
+  vi: 'Mỗi việc là một mối riêng, không liên quan tới cốt truyện. Thiếu tiền thì làm, làm lại bao nhiêu lần cũng được trả đủ.',
+  en: 'Separate errands, nothing to do with the story. Short of cash? Repeat any of them, full pay every time.',
 };
 
 // ---- pay levels; need = finished jobs required to open the level ----
@@ -244,7 +244,7 @@ export function createMissions(ctx) {
       if (!raw) return 0;
       clearFee();
       const f = JSON.parse(raw);
-      if (!f || !(f.amt > 0) || done.has(f.id) || !DEFS[f.id]) return 0;
+      if (!f || !(f.amt > 0) || !DEFS[f.id]) return 0;
       money = Math.max(0, money + f.amt);
       if (ctx.player && ctx.player.state) ctx.player.state.money = money;
       return f.amt;
@@ -299,19 +299,15 @@ export function createMissions(ctx) {
     return g;
   }
 
-  // gold start beacons: only for unlocked, not-done missions (locked ids get none).
-  // Dong bo HAI chieu: cot cua nhiem vu da xong / bi khoa phai BI XOa, khong chi them.
-  // Bura cu (do luong): factory goi syncStartBeacons() luc tao the, khi do `done` con
-  // rong nen no dung cot cho chuong 1 (id 1-4); sau do main.js:298 goi load() nap save
-  // 14/15 nhiem vu da xong => 4 cot vang do van dung trong scene hon su so. markers()
-  // loc theo done nen la cham khong nhin thay, but 3D thi co: nguoi choi thay cot
-  // "bat dau tai day" cua nhiem vu minh da xong roi.
+  // gold start beacons: every unlocked job, finished or not — odd jobs can be
+  // taken again and again for the same pay. Locked ids get none; the running job
+  // hides its own (start() drops it, finish() brings it back).
   function syncStartBeacons() {
     if (!beaconRoot) return;
     for (const idStr of Object.keys(DEFS)) {
       const id = +idStr;
       const g = startBeacons[id];
-      if (done.has(id) || isLocked(id)) { if (g) dropStartBeacon(id); continue; }
+      if (isLocked(id) || (active && active.id === id)) { if (g) dropStartBeacon(id); continue; }
       if (g) continue;
       const d = DEFS[id];
       const ng = makeBeacon(KIT.uiGold, 26);
@@ -323,8 +319,7 @@ export function createMissions(ctx) {
   // An cot vang "start" cua nhiem vu VO HIEU LUC. markers() chi tra cot muc tieu khi
   // active, nen cot 3D nay tai choi nguoi choi den cho khong phai di tim; rieng #5
   // no nam DUNG vi tri cot muc tieu (ring.x, ring.z + ring.r) => hai cot chong nhieu lan.
-  // start() goi ham nay; finish(false) goi syncStartBeacons() de cot quay lai khi thu
-  // lai, finish(true) thi khong (id da nam trong done nen syncStartBeacons bo qua).
+  // start() goi ham nay; finish() goi syncStartBeacons() de cot quay lai cho lan lam sau.
   function dropStartBeacon(id) {
     const g = startBeacons[id];
     if (!g) return;
@@ -542,15 +537,14 @@ export function createMissions(ctx) {
     clearTargets();
     active = null;
     clearFee();   // cuoc da giai quyet (thang hoac thua) -> khong con phi cuoc nao no luc
-    syncStartBeacons(); // thua: start() da an cot vang -> tra lai cho lan thu lai
-    // (thang: khong tac dung, id da trong done nen syncStartBeacons() bo qua)
+    syncStartBeacons(); // start() da an cot vang -> tra lai cho lan lam sau (thang hay thua)
     for (const cb of cbs) { try { cb({ id: a.id, win, reward, vi: a.vi, en: a.en }); } catch (e) { /* cb error */ } }
   }
 
   // ---- mission start (beacon path, select() path, or direct call) ----
   function start(id) {
     id = +id;
-    if (!DEFS[id] || done.has(id)) return false;
+    if (!DEFS[id]) return false;
     if (isLocked(id)) {
       toast('Việc này chưa mở — ' + lockWhyVi(id), 'Job locked — ' + lockWhyEn(id), KIT.uiRed);
       return false;
@@ -947,7 +941,7 @@ export function createMissions(ctx) {
     }
     for (const idStr of Object.keys(DEFS)) {
       const id = +idStr;
-      if (!done.has(id) && !isLocked(id) && startBeacons[id]) {
+      if (!isLocked(id) && startBeacons[id]) {
         out.push({ x: DEFS[id].start.x, z: DEFS[id].start.z, id, kind: 'start' });
       }
     }
@@ -963,7 +957,7 @@ export function createMissions(ctx) {
       const isActive = !!(active && active.id === id);
       return {
         id, ch: d.ch, vi: d.vi, en: d.en, desc: d.desc, reward: d.reward,
-        status: isDone ? 'done' : isActive ? 'active' : locked ? 'locked' : 'available',
+        status: isActive ? 'active' : isDone ? 'done' : locked ? 'locked' : 'available',
         lockedWhy: locked ? lockWhyVi(id) : '',
         done: isDone, active: isActive,
       };
@@ -986,10 +980,6 @@ export function createMissions(ctx) {
     if (!DEFS[id]) return false;
     if (isLocked(id)) {
       toast('Việc này chưa mở — ' + lockWhyVi(id), 'Job locked — ' + lockWhyEn(id), KIT.uiRed);
-      return false;
-    }
-    if (done.has(id)) {
-      toast('Việc này làm xong rồi', 'You have already done this job', KIT.uiGold);
       return false;
     }
     // 2026-12-15 N7D (N7-MIS-5/6): bảng nhiệm vụ (51_mmenu.js open() :331) mở được ngay khi đang có

@@ -640,6 +640,7 @@ export function create(ctx) {
         const owed = PATCH_COST - paid;
         ps.money = money - paid;
         flat = false; repairT = 0; debtN = 0; noMoneyT = 0;
+        shopSaid = st;   // "Vá xong" is the word here, no "tyres are fine" on top
         if (owed > 0) {
           const f = fuelApi();
           const total = f && f.addDebt ? f.addDebt(owed) : owed;
@@ -655,6 +656,23 @@ export function create(ctx) {
     } else repairT = 0;
   }
 
+  // the shop says what to do: repair is automatic, so a rider with a good tyre
+  // got no word at all and read the scatterer's distance as the shop's
+  let shopSaid = null, shopT = 0;
+  const TYRE_OK = ['Lốp còn tốt, chưa cần vá.', 'Your tyres are fine, nothing to fix.'];
+  const STOP_HERE = ['Tới tiệm vá xe rồi! Dừng xe lại để vá, 30.000₫.', 'You are at the tyre shop! Stop here to get patched (30,000₫).'];
+  function shopWord(h) {
+    const vs = !ps.onFoot && ps.vehicle && ps.vehicle.state;
+    const st = vs && !biz ? nearestStall(flat ? 9 : 4) : null;
+    if (!st) { shopT = 0; if (shopSaid && Math.hypot(shopSaid.x - ps.x, shopSaid.z - ps.z) > 14) shopSaid = null; return; }
+    if (shopSaid === st) return;
+    // good tyre: only someone who really stops, not everyone riding past
+    if (!flat) { shopT = vs.speed < 1.2 ? shopT + h : 0; if (shopT < 0.6) return; }
+    shopSaid = st;
+    const w = flat ? STOP_HERE : TYRE_OK;
+    toast(w[0], w[1], '#ffd54a');
+  }
+
   function update(h) {
     const on = storyOn();
     if (on && !wasStoryOn) {
@@ -667,6 +685,7 @@ export function create(ctx) {
     // item 8: a flat tyre taken BEFORE a story mission must stay repairable —
     // the repair block runs even while a story mission holds the world quiet
     // (otherwise the bike crawls at FLAT_V forever, unrepaired).
+    shopWord(h);
     if (flat) repairStep(h);
     if (on) return;   // item 18: quiet hold — patches, stalls, business freeze
     cdT -= h;
@@ -700,7 +719,7 @@ export function create(ctx) {
       else {
         if (pd > 170) job.farT += h; else job.farT = 0;
         if (job.t > JOB_TIME || job.farT > 6) endJob(false);
-        if (hintT <= 0 && pd > 8) {
+        if (hintT <= 0 && pd > 8 && !nearestStall(9)) {
           hintT = 7;
           toast('Thằng rải đinh còn cách ' + Math.round(pd) + ' m, đuổi theo!',
             'The scatterer is ' + Math.round(pd) + 'm away — catch him!', '#ff7043');
@@ -957,6 +976,11 @@ export function create(ctx) {
     // blocks the ambient summoner in update). Placed before the job branch so a frozen
     // job cannot spam distance toasts over the story HUD either.
     if (storyOn()) { toast('Đang làm nhiệm vụ cốt truyện — việc bắt đinh/mở tiệm để sau', 'Story mission in progress — nail busts and stalls can wait', '#ffb74d'); return true; }
+    if (job && nearestStall(9)) {
+      const w = flat ? STOP_HERE : TYRE_OK;
+      toast(w[0], w[1], '#ffd54a');
+      return true;
+    }
     if (job) {
       const pd = Math.hypot(ps.x - job.sc.x, ps.z - job.sc.z);
       toast('Thằng rải đinh còn cách ' + Math.round(pd) + ' m, đuổi theo!',
@@ -1004,6 +1028,9 @@ export function create(ctx) {
     // covers fuel AND tyre) and skip the call while a stall is in reach
     isFlat() { return flat; },
     fixFlat() { flat = false; repairT = 0; debtN = 0; noMoneyT = 0; },
+    // code16: borrowed scooters take the loan on healthy tyres — the player's
+    // own flat is parked by 30_player.js and handed back through setFlat(true)
+    setFlat(v) { flat = !!v; repairT = 0; debtN = 0; noMoneyT = 0; },
     nearStall(d) { return !!nearestStall(d); },
     start() {
       if (!placed) { placed = true; placeStalls(); }

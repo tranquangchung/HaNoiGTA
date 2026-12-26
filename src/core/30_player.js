@@ -671,8 +671,122 @@ export function createPlayer(THREE, city, opts) {
   // groundY fall back to flat, so behaviour is unchanged there.
   const groundAt = (x, z) => (city && typeof city.groundY === 'function') ? city.groundY(x, z) : 0;
 
-  // E beside somebody's parked scooter: borrow it. The bike handed over is the
-  // player's own body (one is always simulated), fetched from where it was left.
+  // ---- borrowed roadside scooter (code16) ---------------------------------
+  // E beside a parked scooter hands over a DIFFERENT bike: its own tank (25–60%,
+  // remembered per parking spot so re-borrowing does not refill it) and healthy
+  // tyres. The player's own vehicle stays where it was left, fuel / flat / mods
+  // untouched, and the map dot keeps pointing at it. At most one borrowed bike
+  // at a time; it is cleaned up once > 60 m away AND out of sight.
+  let borrowV = null;        // the borrowed vehicle while it exists
+  let borrowFlat = false;    // own vehicle's flat tyre, parked while we borrow
+  let borrowT = 0;           // cleanup tick (2 Hz)
+  let bFuel = null, bNail = null;   // fuel / nails addon handles (set on borrow)
+  const borrowSpots = [];    // { x, z, f } litres remembered per parking spot
+  const _bf = new THREE.Frustum(), _bm = new THREE.Matrix4(), _bp = new THREE.Vector3();
+  // is the borrowed bike still on screen? (called at 2 Hz, not per frame)
+  function borrowInView(ctx) {
+    const cam = ctx && ctx.camera;
+    if (!cam || !borrowV || !borrowV.group || !borrowV.group.parent) return true;
+    _bm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    _bf.setFromProjectionMatrix(_bm);
+    return _bf.containsPoint(_bp.set(borrowV.state.x, (borrowV.state.y || 0) + 0.6, borrowV.state.z));
+  }
+  function cleanBorrow() {
+    if (!borrowV || borrowV.state.occupied) return;   // never clean the ridden one
+    endBorrow();
+    borrowV.dispose();
+    borrowV = null;
+    borrowFlat = false;          // loan over: own vehicle's flat lives on in the flag
+  }
+  // the player's own scooter: the one handed over at start, else the nearest
+  // standing one (borrowed bikes are never "own")
+  function ownVehicle(ctx) {
+    const sv = ctx && ctx.startVehicle;
+    if (sv && sv.state && sv.type === 'scooter' && !sv._borrowed && sv.group && sv.group.parent) return sv;
+    return liveVehicles().filter((v) => v.type === 'scooter' && v !== borrowV && !v._borrowed && !v.state.occupied && v.group.parent && v.group.visible)
+      .sort((p, q) => Math.hypot(p.state.x - state.x, p.state.z - state.z) - Math.hypot(q.state.x - state.x, q.state.z - state.z))[0];
+  }
+  // leaving the borrowed bike: its tank stays with its spot, the flat tyre goes
+  // back to OUR vehicle (the loan was taken on healthy rubber). borrowFlat is
+  // KEPT while the loan lives — our flat stays suppressed only while we ride it,
+  // so walking back onto the leftover bike does not hand the flat over.
+  function endBorrow() {
+    if (!borrowV) return;
+    const v = borrowV;
+    if (bFuel && v._borrowSpot) {
+      const s = v._borrowSpot, f = bFuel.fuelOf(v);
+      const rec = borrowSpots.find((q) => q.x === s.x && q.z === s.z) || s;
+      rec.f = f;
+    }
+    if (bNail) { bNail.fixFlat(); if (borrowFlat) bNail.setFlat(true); }
+  }
+  // get on the borrowed bike: healthy tyres for the loan, the map dot stays on
+  // OUR vehicle (50_hud.js)
+  function mountBorrowed(ctx, taken) {
+    const own = ownVehicle(ctx);
+    attachVehicle(borrowV);
+    if (own) player.ownRide = own;
+    if (bNail && borrowFlat) bNail.fixFlat();
+    const tank = bFuel ? bFuel.tankOf(borrowV) : 0;
+    const pct = tank > 0 ? Math.round(bFuel.fuelOf(borrowV) / tank * 100) : 50;
+    if (ctx.hud && ctx.hud.toast)
+      ctx.hud.toast(taken ? 'Lấy xe không hỏi! Bị truy nã 3 sao. Xăng còn ' + pct + '%.' : 'Lại lên chiếc xe vừa lấy. Xăng còn ' + pct + '%.',
+        taken ? 'Took it without asking: 3 stars! ' + pct + '% tank left.' : 'Back on the bike you took. ' + pct + '% tank left.', taken ? '#ff5252' : '#ffb74d');
+    // the owner calls the police; getting back on the same bike costs nothing more
+    if (taken && ctx.police && ctx.police.addHeat) ctx.police.addHeat(3, { steal: true, witnessed: true });
+  }
+  // arrested on somebody else's bike: it goes back to the owner, ours still waits
+  player.returnBorrowed = function () {
+    if (!borrowV || state.vehicle !== borrowV) return false;
+    detachVehicle();
+    cleanBorrow();
+    return true;
+  };
+  function borrowParked(ctx) {
+    const dr = ctx && ctx.addons && ctx.addons.find((a) => a.id === 'dressing');
+    const say = (vi, en) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, '#ffb74d'); };
+    const by = (dr && dr.nearScooter && dr.nearScooter(state.x, state.z, 2.2)) ||
+      (ctx && ctx.crowd && ctx.crowd.nearScooter && ctx.crowd.nearScooter(state.x, state.z, 2.2));
+    if (!by) {
+      const t = ctx && ctx.traffic && ctx.traffic.scooters;
+      if (t && t.some((v) => (v.x - state.x) ** 2 + (v.z - state.z) ** 2 < 5)) say('Xe này có người đang ngồi mà!', 'Somebody is sitting on this one!');
+      return;
+    }
+    if (!bFuel) bFuel = ((ctx && ctx.addons) || []).find((a) => a && a.id === 'fuel' && a.fuelOf) || null;
+    if (!bNail) bNail = ((ctx && ctx.addons) || []).find((a) => a && a.id === 'nails' && a.setFlat) || null;
+    const own = ownVehicle(ctx);
+    if (!own) { say('Xe này khoá cổ rồi.', 'This one is locked.'); return; }
+    // their own one is a few steps away: get on that — old condition, untouched
+    if (Math.hypot(own.state.x - state.x, own.state.z - state.z) < 6) { attachVehicle(own); return; }
+    // one borrowed bike at a time: one left standing nearby is reused as-is
+    // (one left streets away goes back to its owner, it must not pull us there)
+    if (borrowV && borrowV.state && borrowV.group && borrowV.group.parent && !borrowV.state.occupied) {
+      if (Math.hypot(borrowV.state.x - state.x, borrowV.state.z - state.z) < 6) { mountBorrowed(ctx); return; }
+      cleanBorrow();
+    }
+    if (!ctx.vehicleTypes) { say('Xe này khoá cổ rồi.', 'This one is locked.'); return; }
+    for (let r = 0; r <= 5; r += 0.5) for (let k = 0; k < 12; k++) {
+      const x = state.x + Math.cos(k * Math.PI / 6) * r, z = state.z + Math.sin(k * Math.PI / 6) * r;
+      if (city.colliders.query(x, z, 0.9).some((o) => x > o.minx - 0.8 && x < o.maxx + 0.8 && z > o.minz - 0.8 && z < o.maxz + 0.8 && o.miny < 1.6) ||
+        (city.waterAt && city.waterAt(x, z))) continue;
+      const v = ctx.vehicleTypes.scooter({ x, z, heading: clearHeading(x, z, state.heading) });
+      v._borrowed = true;
+      borrowV = v;
+      // its own tank: remembered per parking spot (no refilling by re-borrowing),
+      // otherwise 25–60% fresh
+      let rec = null;
+      if (bFuel) {
+        for (const q of borrowSpots) if ((q.x - x) ** 2 + (q.z - z) ** 2 < 16) { rec = q; break; }
+        if (!rec) { rec = { x, z, f: bFuel.tankOf(v) * (0.25 + 0.35 * Math.random()) }; borrowSpots.push(rec); if (borrowSpots.length > 40) borrowSpots.shift(); }
+        bFuel.setFuel(v, rec.f);
+      }
+      v._borrowSpot = rec;
+      // healthy tyres for the loan; our own flat tyre waits for us at home
+      if (bNail) { borrowFlat = bNail.isFlat(); bNail.fixFlat(); }
+      mountBorrowed(ctx, true);
+      return;
+    }
+  }
   // the direction with the most free road in front (the wished one wins a tie)
   function clearHeading(x, z, want) {
     let best = want, far = -1;
@@ -706,33 +820,6 @@ export function createPlayer(THREE, city, opts) {
     if (Math.abs(now - edgeSaid) > 4) {
       edgeSaid = now;
       if (ctx && ctx.hud && ctx.hud.toast) ctx.hud.toast('Hết phố rồi — quay lại thành phố thôi', 'Edge of town — turn back', '#ffb74d');
-    }
-  }
-  function borrowParked(ctx) {
-    const dr = ctx && ctx.addons && ctx.addons.find((a) => a.id === 'dressing');
-    const say = (vi, en) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, '#ffb74d'); };
-    const by = (dr && dr.nearScooter && dr.nearScooter(state.x, state.z, 2.2)) ||
-      (ctx && ctx.crowd && ctx.crowd.nearScooter && ctx.crowd.nearScooter(state.x, state.z, 2.2));
-    if (!by) {
-      const t = ctx && ctx.traffic && ctx.traffic.scooters;
-      if (t && t.some((v) => (v.x - state.x) ** 2 + (v.z - state.z) ** 2 < 5)) say('Xe này có người đang ngồi mà!', 'Somebody is sitting on this one!');
-      return;
-    }
-    const own = liveVehicles().filter((v) => v.type === 'scooter' && !v.state.occupied && v.group.parent && v.group.visible)
-      .sort((p, q) => Math.hypot(p.state.x - state.x, p.state.z - state.z) - Math.hypot(q.state.x - state.x, q.state.z - state.z))[0];
-    if (!own) { say('Xe này khoá cổ rồi.', 'This one is locked.'); return; }
-    // their own one is a few steps away: get on that; further off, take the one at hand
-    if (Math.hypot(own.state.x - state.x, own.state.z - state.z) < 6) { attachVehicle(own); return; }
-    for (let r = 0; r <= 5; r += 0.5) for (let k = 0; k < 12; k++) {
-      const x = state.x + Math.cos(k * Math.PI / 6) * r, z = state.z + Math.sin(k * Math.PI / 6) * r;
-      if (city.colliders.query(x, z, 0.9).some((o) => x > o.minx - 0.8 && x < o.maxx + 0.8 && z > o.minz - 0.8 && z < o.maxz + 0.8 && o.miny < 1.6) ||
-        (city.waterAt && city.waterAt(x, z))) continue;
-      const vs = own.state;
-      vs.x = x; vs.z = z; vs.y = groundAt(x, z); vs.vx = vs.vz = 0; vs.speed = 0; vs.heading = clearHeading(x, z, state.heading);
-      own.group.position.set(x, vs.y, z); own.group.rotation.y = vs.heading;
-      attachVehicle(own);
-      say('Mượn tạm chiếc này nhé, chìa khoá cắm sẵn!', 'Borrowing this one, the key is in it!');
-      return;
     }
   }
   function attachVehicle(v, opts) {
@@ -785,6 +872,7 @@ export function createPlayer(THREE, city, opts) {
     state.y = groundAt(state.x, state.z);   // deck-follow: dismount at surface height
     resetMotion();
     player.camera.snap = true;
+    if (v === borrowV) endBorrow();         // code16: tank stays, flat goes home
   }
 
   // ---- riding visuals (natural-movement) ------------------------------------
@@ -1359,8 +1447,12 @@ export function createPlayer(THREE, city, opts) {
       const enterNow = !!input.enter;
       if (enterNow && !prevEnter) {
         const near = vehiclesNear(state.x, state.z, 2.5);
-        if (near.length) attachVehicle(near[0]);
-        else {
+        if (near.length) {
+          attachVehicle(near[0]);
+          // code16: walking onto the leftover borrowed bike keeps the loan's
+          // healthy tyres (our flat stays suppressed only while we ride it)
+          if (near[0] === borrowV && bNail && borrowFlat) bNail.fixFlat();
+        } else {
           borrowParked(ctx);
         }
       }
@@ -1488,6 +1580,18 @@ export function createPlayer(THREE, city, opts) {
         const enterNow = !!input.enter;
         if (enterNow && !prevEnter) detachVehicle();
         prevEnter = enterNow;
+      }
+    }
+
+    // ---- borrowed-bike cleanup (code16): 2 Hz, only while one exists --------
+    // Gone once the player is > 60 m away AND it is out of sight; the ridden
+    // one (distance ~0) is never touched.
+    if (borrowV) {
+      borrowT += dt;
+      if (borrowT > 0.5) {
+        borrowT = 0;
+        const bs = borrowV.state;
+        if ((bs.x - state.x) ** 2 + (bs.z - state.z) ** 2 > 3600 && !borrowInView(ctx)) cleanBorrow();
       }
     }
 
