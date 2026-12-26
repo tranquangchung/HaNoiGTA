@@ -14,17 +14,18 @@ function pt3(v) {
   return [v.x || 0, v.y || 0, v.z || 0];
 }
 
-// ---- SpatialHash: grid-bucketed AABB colliders (contract: add/query) ----
+// ---- SpatialHash: grid-bucketed AABB colliders (contract: add/query/remove) ----
 export class SpatialHash {
   constructor(cell = 24) {
     this.cell = cell;
     this.map = new Map();   // "cx,cz" -> [aabb]
     this.items = [];        // all aabb {minx,miny,minz,maxx,maxy,maxz,id}
+    this._nid = 0;          // id source, keeps ids unique after remove()
   }
   add(min, max) {
     const a = pt3(min), b = pt3(max);
     const it = {
-      id: this.items.length,
+      id: this._nid++,
       minx: Math.min(a[0], b[0]), maxx: Math.max(a[0], b[0]),
       miny: Math.min(a[1], b[1]), maxy: Math.max(a[1], b[1]),
       minz: Math.min(a[2], b[2]), maxz: Math.max(a[2], b[2]),
@@ -40,6 +41,22 @@ export class SpatialHash {
       arr.push(it);
     }
     return it;
+  }
+  // remove an item added earlier (e.g. clutter colliders of a rebuilt crowd);
+  // idempotent; does not touch ids already handed out
+  remove(it) {
+    if (!it || it.__rm) return;
+    it.__rm = 1;
+    const k = this.items.indexOf(it);
+    if (k >= 0) this.items.splice(k, 1);
+    const c = this.cell;
+    for (let cx = Math.floor(it.minx / c); cx <= Math.floor(it.maxx / c); cx++)
+      for (let cz = Math.floor(it.minz / c); cz <= Math.floor(it.maxz / c); cz++) {
+        const arr = this.map.get(cx + ',' + cz);
+        if (!arr) continue;
+        const j = arr.indexOf(it);
+        if (j >= 0) arr.splice(j, 1);
+      }
   }
   query(x, z, r = 0) {
     const c = this.cell, out = [], seen = new Set();

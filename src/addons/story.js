@@ -59,6 +59,9 @@ export function create(ctx) {
     if (raw) { const o = JSON.parse(raw); if (o && typeof o === 'object') save = Object.assign(save, o); }
   } catch (e) { /* save mới */ }
   reconcileDone(save);
+  // stale bread-delivery progress (mission already done, or corrupt entry) must
+  // never resume — save.prog is written by updBread, cleared on win/lose
+  if (save.prog && (!save.prog.i || save.done.indexOf(save.prog.id) >= 0)) delete save.prog;
   const persist = () => { try { if (hasDom) localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
 
   // ---------------- phase & chương ----------------
@@ -1763,14 +1766,19 @@ export function create(ctx) {
       const d = dryPoint(spot.x + o[0], spot.z + o[1]);
       return snapPoint(d.x, d.z);
     });
+    // reload/abandon mid-delivery: resume at the saved stop (save.prog, written
+    // by updBread, cleared on win/lose). Heat refills; stops already delivered
+    // stay delivered — only the remaining ones are walked.
+    const pg = save.prog;
+    if (pg && pg.id === def.id && pg.i > 0 && pg.i < st.stops.length) st.i = pg.i | 0;
     // somebody really waits at each stop, on the pavement next to the ring
     st.who = st.stops.map((p, i) => {
       const c = st.cust[i], w = kerbSide(p.x, p.z);
-      if (!c) return null;
+      if (!c || i < st.i) return null;          // decoration; a delivered stop needs no one waiting
       try { return paxSpawn({ x: w.x, z: w.z, name: c.name, tpl: /^chú/i.test(c.name) ? 4 : 2, palette: { shirt: [0xe0607a, 0x3f7fb5, 0xe0a23a][i] } }); }
       catch (e) { return null; }               // only decoration: the delivery works without
     });
-    setBeacon([breadBeacon(st, 0)]);
+    setBeacon([breadBeacon(st, st.i)]);
   }
   // a free spot on the pavement beside a point of the street
   function kerbSide(x, z) {
@@ -2038,6 +2046,7 @@ export function create(ctx) {
   function succeed(pre, opts) {
     if (!cur || phase === 'post') return;
     const def = cur.def;
+    if (save.prog) { delete save.prog; persist(); }   // win: delivery progress no longer valid
     const o = (opts && typeof opts === 'object') ? opts : {};
     const success = (Array.isArray(o.success) && o.success.length) ? o.success : def.success;
     const joke = (typeof o.joke === 'string' && o.joke) ? o.joke : def.joke;
@@ -2086,6 +2095,7 @@ export function create(ctx) {
   function failMission() {
     if (!cur || phase === 'post') return;
     const def = cur.def;
+    if (save.prog) { delete save.prog; persist(); }   // lose/abandon: progress is void, redo from scratch
     phase = 'post';
     cleanupMission();
     cur = null;
@@ -2228,6 +2238,9 @@ export function create(ctx) {
       if (pSpd() < P.arriveSpeed) {
         st.i++;
         st.nagT = 0;
+        // remember the count across a page reload (initBread resumes from it;
+        // succeed/failMission clear it)
+        save.prog = { id: cur.def.id, i: st.i }; persist();
         if (st.i >= st.stops.length) { succeed(); return; }
         const got = st.cust && st.cust[st.i - 1];
         toast((got ? cap1(got.name) + ': "Bánh nóng quá, cảm ơn cháu!" ' : '') + 'Giao xong cái thứ ' + st.i + '/3 — còn nóng ' + Math.round(st.heat) + '%',

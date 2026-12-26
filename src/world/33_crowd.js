@@ -571,27 +571,6 @@ export function buildCrowd(THREE, city, opts = {}) {
   }
   for (let k = 0; k < sign.length; k++) setInst(W.sign, k, sign[k].x, 0, sign[k].z, sign[k].h);
 
-  // LOI #33: sidewalk clutter was visual-only - instanced meshes outside
-  // city.colliders, so vehicles and peds passed through the foam boxes, plant
-  // pots and A-frame signs lining the Old Quarter kerbs. Register a tight box
-  // per piece (foam 0.68 m, pot+plant 0.52 m, sign board 0.60 x 0.52 m;
-  // rotations ignored - sub-0.35 m half-extents, AABB is close enough).
-  // No rng() calls: spawn stream unchanged.
-  if (city && city.colliders && typeof city.colliders.add === 'function') {
-    for (let k = 0; k < foam.length; k++) {
-      city.colliders.add([foam[k].x - 0.34, 0, foam[k].z - 0.34],
-        [foam[k].x + 0.34, 0.36, foam[k].z + 0.34]).soft = true;
-    }
-    for (let k = 0; k < pot.length; k++) {
-      city.colliders.add([pot[k].x - 0.26, 0, pot[k].z - 0.26],
-        [pot[k].x + 0.26, 0.78, pot[k].z + 0.26]).soft = true;
-    }
-    for (let k = 0; k < sign.length; k++) {
-      city.colliders.add([sign[k].x - 0.30, 0, sign[k].z - 0.26],
-        [sign[k].x + 0.30, 0.76, sign[k].z + 0.26]).soft = true;
-    }
-  }
-
   // ---- motorbike swarm: rectangle loops through the hot district ----
   const LOOPS = [
     // x0, z0, x1, z1 with z0 < z1: the other way round the perimeter came out short and
@@ -1193,6 +1172,29 @@ export function buildCrowd(THREE, city, opts = {}) {
       if (W[key]) W[key].instanceMatrix.needsUpdate = true;
     }
   }
+  // LOI #33: sidewalk clutter was visual-only - instanced meshes outside
+  // city.colliders, so vehicles and peds passed through the foam boxes, plant
+  // pots and A-frame signs lining the Old Quarter kerbs. Register a tight box
+  // per piece (foam 0.68 m, pot+plant 0.52 m, sign board 0.60 x 0.52 m;
+  // rotations ignored - sub-0.35 m half-extents, AABB is close enough).
+  // No rng() calls: spawn stream unchanged.
+  // Registered LAST (after every visual above is built) so a throw anywhere in
+  // buildCrowd can never leave a collider without geometry; items are returned
+  // as clutterCols so a crowd rebuild can drop the old boxes.
+  const clutterCols = [];
+  if (city && city.colliders && typeof city.colliders.add === 'function') {
+    const reg = (a, b) => { const it = city.colliders.add(a, b); it.soft = true; clutterCols.push(it); };
+    for (let k = 0; k < foam.length; k++) {
+      reg([foam[k].x - 0.34, 0, foam[k].z - 0.34], [foam[k].x + 0.34, 0.36, foam[k].z + 0.34]);
+    }
+    for (let k = 0; k < pot.length; k++) {
+      reg([pot[k].x - 0.26, 0, pot[k].z - 0.26], [pot[k].x + 0.26, 0.78, pot[k].z + 0.26]);
+    }
+    for (let k = 0; k < sign.length; k++) {
+      reg([sign[k].x - 0.30, 0, sign[k].z - 0.26], [sign[k].x + 0.30, 0.76, sign[k].z + 0.26]);
+    }
+  }
+
   updateCrowd(1 / 60, null);   // seed matrices before the first render
   // static props: 39_trim.js draws them only where they are more than a pixel or two
   for (const k of ['bench', 'pkF', 'pkW', 'foam', 'pot', 'plant', 'sign']) if (W[k]) W[k].userData.thin = { k: 420 };
@@ -1254,7 +1256,7 @@ export function buildCrowd(THREE, city, opts = {}) {
   debug.reactStats = RSTAT;
   debug.bubbles = debugShout;
   debug.reacting = () => { let n = 0; for (const w of walkers) if (w.rs) n++; return n; };
-  return { group, update: updateCrowd, stats: N, walkers, debug, cr, honkAt,
+  return { group, update: updateCrowd, stats: N, walkers, debug, cr, honkAt, clutterCols,
     nearScooter: (x, z, r) => PARK.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r),
     crStats: () => (cr ? cr.stats() : null) };
 }
