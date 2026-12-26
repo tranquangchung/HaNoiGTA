@@ -2841,6 +2841,18 @@ export function buildCity(THREE, opts = {}) {
     const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len, hw = halfW(e);
     arms[e.a].push({ ux, uz, hw, len, e }); arms[e.b].push({ ux: -ux, uz: -uz, hw, len, e });
   }
+  // metres past the edge of the nearest carriageway (< 0 = on it)
+  const offRoad = (x, z) => {
+    let m = 1e9;
+    for (const e of edges) {
+      if (e.y) continue;
+      const a = nodes[e.a], b = nodes[e.b], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+      if (l2 < 1) continue;
+      const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / l2));
+      m = Math.min(m, Math.hypot(a.x + dx * t - x, a.z + dz * t - z) - halfW(e));
+    }
+    return m;
+  };
   const cut = new Map();                           // edge -> metres of junction at each end
   for (let i = 0; i < nodes.length; i++) {
     const A = arms[i], n = nodes[i];
@@ -2878,6 +2890,13 @@ export function buildCity(THREE, opts = {}) {
                    z: n.z + (p.uz * (q.hw + 0.8) + q.uz * (p.hw + 0.8)) / sn, ry: Math.atan2(p.ux, p.uz) });
     }
     if (posts.length < 2) continue;
+    // LOI code52 #7: a corner post must never stand in the carriageway —
+    // nudge it straight out from the junction until it clears the kerb.
+    for (const q of posts) {
+      let ox = q.x - n.x, oz = q.z - n.z; const ol = Math.hypot(ox, oz) || 1;
+      ox /= ol; oz /= ol;
+      for (let k = 0; k < 8 && offRoad(q.x, q.z) < 0.4; k++) { q.x += ox * 0.25; q.z += oz * 0.25; }
+    }
     pole.sig = posts;
     // centre and main road (the widest arm): the crossing road gets the opposite light
     let main = A[0];
@@ -2885,18 +2904,6 @@ export function buildCity(THREE, opts = {}) {
     pole.cx = n.x; pole.cz = n.z; pole.dx = main.ux; pole.dz = main.uz;
     signals.push(pole);
   }
-  // metres past the edge of the nearest carriageway (< 0 = on it)
-  const offRoad = (x, z) => {
-    let m = 1e9;
-    for (const e of edges) {
-      if (e.y) continue;
-      const a = nodes[e.a], b = nodes[e.b], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
-      if (l2 < 1) continue;
-      const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / l2));
-      m = Math.min(m, Math.hypot(a.x + dx * t - x, a.z + dz * t - z) - halfW(e));
-    }
-    return m;
-  };
   // the rest stand where no roads cross (lake promenade, plain bends, street
   // ends): they are street lamps, not signals
   for (const p of lightsPoles) if (!p.sig) p.lampOnly = true;

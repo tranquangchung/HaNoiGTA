@@ -692,6 +692,9 @@ export function create(ctx) {
   // solid prop footprints recorded during placement: [kind, x, z, halfW, halfL, ry, height]
   // (halfW across the local x axis, halfL along local z); turned into colliders at start()
   const solid = [];
+  // one entry per placed bike (LOI code52 #3): solid idx + master instance idx of
+  // the bike and its helmet, so the separation pass can move or hide them
+  const bikeMeta = [];
   // stool+table clusters that scatter when a vehicle (or a running player) hits them
   const clusters = [];
   // ===================== Old Quarter: faces + existing props =====================
@@ -773,10 +776,14 @@ export function create(ctx) {
     const ex = ax * 0.72, ez = az * 0.72;
     if (!okGround(x + ex, z + ez, 0.36, 0.1) || !okGround(x - ex, z - ez, 0.36, 0.1)) return false;
     const ry = Math.atan2(ax, az) + ryExtra;
+    const si = solid.length;
     solid.push(['bike', x, z, 0.30, 0.80, ry, 1.1]);
+    const mi = L_bike.m.length / 16;
     addT(L_bike, x, 0.03, z, ry, 1, 1, 1, col, rank, 0, (r01() - 0.5) * 0.06);
     logG(L_bike, x + ex, z + ez, 0.36); logG(L_bike, x - ex, z - ez, 0.36);
-    if (r01() < 0.32) addHelmet(x, z, ry, rank);
+    let hi = -1;
+    if (r01() < 0.32) { hi = L_helm.m.length / 16; addHelmet(x, z, ry, rank); }
+    bikeMeta.push({ x, z, ax, az, si, mi, hi });   // no rng draws here (LOI #3)
     return true;
   }
   // a row of bikes standing side by side along (dx,dz), each perpendicular to the row
@@ -1006,6 +1013,183 @@ export function create(ctx) {
         stoolCluster(OQX[i] + (r01() < 0.5 ? -3.2 : 3.2), OQZ[j] - 12 - r01() * 10, 0, 0);
       }
     }
+  }
+
+  // LOI code52 #3 — parked-bike separation pass (pure post-pass: zero rng() draws,
+  // so every placement above stays byte-identical and only these bikes change).
+  // Rules: >= 0.25 m between any two bike footprints (capsules r 0.30, len 1.6 m),
+  // none touching a wall / bench / pole / stool / cart, the 1.2 m kerb walkway of
+  // every E-W street stays clear (bikes move to the shop side of it) and open
+  // shop doorways stay reachable. A bike with no free spot nearby is hidden.
+  let bikeSepStats = null;
+  {
+    const BW = 0.30, BL = 0.80, KEEP = 0.46;
+    const GAPD = 2 * BW + 0.25;                       // 0.85: capsule centre distance
+    const WALK0 = 3.5, WALK1 = 4.7;                   // 1.2 m kerb walkway, kept bike-free
+    // distance between two 2-D segments (closest point, Ericson)
+    const segDist = (p0x, p0z, p1x, p1z, p2x, p2z, p3x, p3z) => {
+      const ux = p1x - p0x, uz = p1z - p0z, vx = p3x - p2x, vz = p3z - p2z;
+      const wx = p0x - p2x, wz = p0z - p2z;
+      const a = ux * ux + uz * uz, e = vx * vx + vz * vz, f = vx * wx + vz * wz;
+      if (a <= 1e-9 && e <= 1e-9) return Math.hypot(wx, wz);
+      const c = ux * wx + uz * wz, b = ux * vx + uz * vz;
+      let s = 0, t = 0;
+      if (a > 1e-9) {
+        if (e > 1e-9) {
+          const d = a * e - b * b;
+          s = d > 1e-9 ? Math.min(1, Math.max(0, (b * f - c * e) / d)) : Math.min(1, Math.max(0, -c / a));
+        } else s = Math.min(1, Math.max(0, -c / a));
+      }
+      if (e > 1e-9) {
+        t = (f + s * b) / e;
+        if (t < 0) { t = 0; if (a > 1e-9) s = Math.min(1, Math.max(0, -c / a)); }
+        else if (t > 1) { t = 1; if (a > 1e-9) s = Math.min(1, Math.max(0, (b - c) / a)); }
+      }
+      return Math.hypot(wx + s * ux - t * vx, wz + s * uz - t * vz);
+    };
+    const occDel = (x, z, r) => {
+      const k = Math.floor(x / OC) * 100003 + Math.floor(z / OC);
+      const a = occ.get(k); if (!a) return;
+      for (let i = 0; i < a.length; i += 3)
+        if (a[i] === x && a[i + 1] === z && a[i + 2] === r) { a.splice(i, 3); return; }
+    };
+    // 4 m grid buckets for the nearby-entry queries (any violation spans < 4 m)
+    const bkey = (x, z) => Math.floor(x / OC) * 100003 + Math.floor(z / OC);
+    const bucket = (G, x, z, v) => {
+      const k = bkey(x, z); let a = G.get(k); if (!a) G.set(k, a = []); a.push(v);
+    };
+    const nearBuf = [];
+    const cellNear = (G, x, z) => {
+      nearBuf.length = 0;
+      const cx = Math.floor(x / OC), cz = Math.floor(z / OC);
+      for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) {
+        const a = G.get((cx + ix) * 100003 + (cz + iz));
+        if (a) for (const v of a) nearBuf.push(v);
+      }
+      return nearBuf;
+    };
+    const accG = new Map();     // accepted bike capsules {x,z,ex,ez}
+    const propG = new Map();    // solid non-bike footprints as AABBs
+    for (const s of solid) {
+      if (!s || s[0] === 'bike') continue;
+      const p = footAABB(s);
+      bucket(propG, (p.minx + p.maxx) / 2, (p.minz + p.maxz) / 2, p);
+    }
+    const faceG = new Map();    // open shop doors {x, hw, dz}
+    for (const [fk, row] of faceRows) {
+      const j = fk >> 1;
+      for (const f of row) {
+        if (!f.open) continue;
+        const outN = Math.sign(OQZ[j] - f.z) || 1;
+        bucket(faceG, f.x, f.z, { x: f.x, hw: f.w / 2 + 0.25, dz: f.z + outN * 0.75 });
+      }
+    }
+    const liB = LI(L_bike);
+    let nMoved = 0, nHidden = 0;
+    const why = {};
+    for (const m of bikeMeta) {
+      const ex = m.ax * 0.72, ez = m.az * 0.72;
+      const ox = m.x, oz = m.z;
+      const o1x = ox + ex, o1z = oz + ez, o2x = ox - ex, o2z = oz - ez;
+      occDel(o1x, o1z, 0.36); occDel(o2x, o2z, 0.36);   // re-validate from scratch
+      const hxb = Math.abs(m.ax) * BL + Math.abs(m.az) * BW;   // bike AABB halves
+      const hzb = Math.abs(m.az) * BL + Math.abs(m.ax) * BW;
+      const bad = (x, z, rec) => {
+        const no = (w) => { if (rec) rec.push(w); return true; };
+        if (city.waterAt(x, z)) return no('water');
+        if (roadDist(x + ex, z + ez) < KEEP || roadDist(x - ex, z - ez) < KEEP) return no('road');
+        if (!occFree(x, z, 0.36)) return no('occ');
+        // no touching walls / benches / poles: bike AABB vs collider boxes, >= 5 cm
+        for (const it of city.colliders.query(x, z, 1.15)) {
+          if (!(it.maxy > 0.25 && it.miny < 2)) continue;
+          const gx = Math.max(0, it.minx - (x - hxb), (x - hxb) - it.maxx);
+          const gz = Math.max(0, it.minz - (z - hzb), (z - hzb) - it.maxz);
+          if (gx * gx + gz * gz < 0.0025) return no('wall');
+        }
+        // the 1.2 m kerb walkway of every E-W street stays clear
+        if (x > OQX[0] - 3 && x < OQX[9] + 3) {
+          for (let j = 0; j <= 9; j++) {
+            const oc = Math.abs(z - OQZ[j]);
+            if (oc > 7) continue;
+            if (oc - hzb < WALK1 && oc + hzb > WALK0) return no('band');
+          }
+        }
+        // open shop doorways stay reachable
+        for (const f of cellNear(faceG, x, z))
+          if (Math.abs(x - f.x) <= f.hw && Math.abs(z - f.dz) < 0.9) return no('door');
+        // >= 0.25 m gap to every accepted bike
+        for (const o of cellNear(accG, x, z))
+          if (segDist(x - ex, z - ez, x + ex, z + ez, o.x - o.ex, o.z - o.ez, o.x + o.ex, o.z + o.ez) < GAPD) return no('bike');
+        // solid props (carts, stool clusters, ...) keep their own gap
+        for (const p of cellNear(propG, x, z))
+          if (Math.hypot(Math.max(0, p.minx - (x - hxb), (x - hxb) - p.maxx),
+                         Math.max(0, p.minz - (z - hzb), (z - hzb) - p.maxz)) < 0.25) return no('prop');
+        return false;
+      };
+      const orec = [];
+      const okOrig = !bad(ox, oz, orec);
+      if (orec.length) why[orec[0]] = (why[orec[0]] || 0) + 1;
+      if (okOrig) {
+        const cap = { x: ox, z: oz, ex, ez };
+        bucket(accG, ox, oz, cap);
+        occAdd(o1x, o1z, 0.36); occAdd(o2x, o2z, 0.36);
+        continue;
+      }
+      // candidate spots: first push out of the kerb walkway, then slide along the
+      // row / along the bike axis, then a fixed spiral. All deterministic.
+      let pushDy = 0;
+      if (ox > OQX[0] - 3 && ox < OQX[9] + 3) {
+        for (let j = 0; j <= 9; j++) {
+          const oc = oz - OQZ[j], aoc = Math.abs(oc);
+          if (aoc > 7) continue;
+          if (aoc - hzb < WALK1 && aoc + hzb > WALK0) { pushDy = (Math.sign(oc) || 1) * (WALK1 + 0.05 + hzb - aoc); break; }
+        }
+      }
+      const rx = -m.az, rz = m.ax;                    // row direction (perp. to axis)
+      const bases = pushDy ? [[0, pushDy], [0, 0]] : [[0, 0]];
+      const slides = [[0, 0], [rx * 0.5, rz * 0.5], [-rx * 0.5, -rz * 0.5], [rx, rz], [-rx, -rz],
+        [rx * 1.5, rz * 1.5], [-rx * 1.5, -rz * 1.5], [m.ax * 0.5, m.az * 0.5], [-m.ax * 0.5, -m.az * 0.5],
+        [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4],
+        [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7], [2.1, 0], [-2.1, 0], [0, 2.1], [0, -2.1]];
+      let spot = null;
+      for (const [bx2, bz2] of bases) {
+        for (const [sx, sz] of slides) {
+          const nx = ox + bx2 + sx, nz = oz + bz2 + sz;
+          if (!bad(nx, nz)) { spot = [nx, nz]; break; }
+        }
+        if (spot) break;
+      }
+      if (spot) {
+        const [nx, nz] = spot;
+        m.x = nx; m.z = nz;
+        solid[m.si][1] = nx; solid[m.si][2] = nz;
+        const o = m.mi * 16;
+        L_bike.m[o + 12] = nx; L_bike.m[o + 14] = nz;
+        L_bike.k[m.mi] = chunkOf(nx, nz);
+        if (m.hi >= 0) {
+          const h = m.hi * 16;
+          L_helm.m[h + 12] += nx - ox; L_helm.m[h + 14] += nz - oz;
+          L_helm.k[m.hi] = chunkOf(L_helm.m[h + 12], L_helm.m[h + 14]);
+        }
+        // keep occupancy + ground log in sync (later placements / tests read both)
+        const n1x = nx + ex, n1z = nz + ez, n2x = nx - ex, n2z = nz - ez;
+        occAdd(n1x, n1z, 0.36); occAdd(n2x, n2z, 0.36);
+        bucket(accG, nx, nz, { x: nx, z: nz, ex, ez });
+        for (let i = 0; i < groundLog.length; i += 4) {
+          if (groundLog[i] !== liB) continue;
+          if (groundLog[i + 1] === o1x && groundLog[i + 2] === o1z) { groundLog[i + 1] = n1x; groundLog[i + 2] = n1z; }
+          else if (groundLog[i + 1] === o2x && groundLog[i + 2] === o2z) { groundLog[i + 1] = n2x; groundLog[i + 2] = n2z; }
+        }
+        nMoved++;
+      } else {
+        const o = m.mi * 16;
+        for (const q of [0, 1, 2, 4, 5, 6, 8, 9, 10]) L_bike.m[o + q] = 0;   // hidden
+        if (m.hi >= 0) { const h = m.hi * 16; for (const q of [0, 1, 2, 4, 5, 6, 8, 9, 10]) L_helm.m[h + q] = 0; }
+        solid[m.si] = null; m.h = 1;
+        nHidden++;
+      }
+    }
+    bikeSepStats = { total: bikeMeta.length, moved: nMoved, hidden: nHidden, why };
   }
 
   // ===================== boulevards: trees + sodium lamps =====================
@@ -1372,7 +1556,7 @@ export function create(ctx) {
     const R = routeSegs();
     const st = (city.pois && city.pois.start) || null;
     const bikes = [], rest = [];
-    for (const e of solid) { const b = footAABB(e); b.src = e; (e[0] === 'bike' ? bikes : rest).push(b); }
+    for (const e of solid) { if (!e) continue; const b = footAABB(e); b.src = e; (e[0] === 'bike' ? bikes : rest).push(b); }
     const ORDER = { lamp: 0, tree: 1, cart: 2, bike: 3, stool: 4 };
     const cand = rest.concat(mergeBikes(bikes)).sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
     const acc = new cols.constructor(16);       // accepted props (same SpatialHash class)
@@ -1496,6 +1680,8 @@ export function create(ctx) {
     get enabled() { return enabled; },
     get density() { return dens; },
     upgradedBikes,
+    bikeSep() { return bikeSepStats ? Object.assign({}, bikeSepStats) : null; },
+    bikes() { return bikeMeta.map((m) => [m.x, m.z, m.ax, m.az, m.h ? 0 : 1]); },
     propColliders() { return Object.assign({}, pcStats); },
     propBoxes() { return propBoxes.map((b) => [b.kind, b.minx, b.minz, b.maxx, b.maxz, b.h]); },
     stoolClusters() { return clusters.map((c) => [c.x, c.z, c.state, +c.awayT.toFixed(1), c.box ? c.box.maxy : -1]); },

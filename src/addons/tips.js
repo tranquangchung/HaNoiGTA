@@ -78,6 +78,18 @@ export function create(ctx) {
   let cur = null;          // gợi ý đang chờ bấm phím (ẩn khi UI che, vẫn giữ cur)
   let busy = false;        // cache kiểm tra UI, làm mới mỗi 0.2s
   const riding = () => !!(ctx.player && ctx.player.state && ctx.player.state.vehicle);
+  // LOI code52 #5: the Q-talk hint only makes sense next to a mission giver —
+  // gate it on giver distance <= 6 m (was shown from 155-209 m away).
+  const giverNear = () => {
+    try {
+      const s = ctx.story && ctx.story.debug && ctx.story.debug.info();
+      const gp = s && s.giverPos;
+      if (!gp || !ctx.player || !ctx.player.state) return false;
+      const p = ctx.player.state;
+      const dx = gp.x - p.x, dz = gp.z - p.z;
+      return dx * dx + dz * dz <= 36;
+    } catch { return false; }
+  };
   let lastRide = riding();
   let curRide = false;     // GOPY (Q5) mục 2: hint move đang hiện dạng đi bộ hay lái xe
 
@@ -172,14 +184,16 @@ export function create(ctx) {
       playT += h;
       if (playT >= WINDOW_S) { expire(); return; }
       if (cur) {
-        if (el) el.style.display = 'block';   // UI đóng lại: hiện tiếp
+        // LOI code52 #5: hide the talk hint again if the giver walks out of 6 m
+        if (el) el.style.display = (cur.id !== 'talk' || giverNear()) ? 'block' : 'none';
         showT += h;
         if (showT >= HOLD_S) finish();        // không bấm phím: tự tắt, không hiện lại
         return;
       }
       if (idx < HINTS.length && playT >= Math.max(nextAt, HINTS[idx].at)) {
         const h = HINTS[idx];
-        if (!h.need || h.need(ctx)) showTip(h);   // locked hints just wait (VIEC code47)
+        // locked hints just wait; the talk hint waits for a giver within 6 m
+        if ((!h.need || h.need(ctx)) && !(h.id === 'talk' && !giverNear())) showTip(h);
       }
     },
     debug: {

@@ -1408,6 +1408,28 @@ export function createHUD(ctx) {
       for (let z = 1240; z >= -1240; z -= 40) g.lineTo(...W2M(ctx.city.riverX(z) + hw, z));
       g.closePath(); g.fill();
     }
+    // LOI code52 #9: the railway street (Phố đường tàu) at x=560, z -700..-980
+    // exists in the world (20_city.js trainStreet) but was never drawn here.
+    {
+      const rx = 560, rz0 = -700, rz1 = -980;
+      const [x0, y0] = W2M(rx, rz0), [x1, y1] = W2M(rx, rz1);
+      if (!(y0 < -40 && y1 < -40) && !(y0 > S + 40 && y1 > S + 40)) {
+        g.strokeStyle = 'rgba(196,178,140,0.9)';
+        g.lineWidth = Math.max(1, S / 240);
+        g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+        const n = 28;                                    // sleepers across the rails
+        g.lineWidth = Math.max(1, S / 360);
+        g.beginPath();
+        for (let i = 0; i <= n; i++) {
+          const [sx, sy] = W2M(rx, rz0 + (rz1 - rz0) * (i / n));
+          g.moveTo(sx - S / 180, sy); g.lineTo(sx + S / 180, sy);
+        }
+        g.stroke();
+        g.fillStyle = 'rgba(244,239,228,0.9)';
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.fillText('Phố đường tàu', x0 + S / 60, (y0 + y1) / 2);
+      }
+    }
     // roads (same kinds/widths as the minimap, scaled to the big canvas)
     const roads = ctx.city && ctx.city.roads;
     if (roads && roads.nodes && roads.edges) {
