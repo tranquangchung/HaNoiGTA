@@ -801,7 +801,7 @@ export function createMissions(ctx) {
     // nguoc huong 12 s ~ 480 toast, day het stack (tien, ve dich, story) va tao node lien tuc.
     // Throttle 6 s moi loai canh bao; nguong va thong bao khong doi.
     if (d0.wrongT > 2.5 && t - (d0.wT != null ? d0.wT : -99) >= 6) { d0.wT = t; toast('Ngược đường đua rồi, quay đầu lại!', 'Wrong way — turn around!', KIT.uiRed); }
-    else if (d0.offT > 5 && t - (d0.oT != null ? d0.oT : -99) >= 6) { d0.oT = t; toast('Về đường đua!', 'Get back on the race road!', KIT.uiRed); }
+    else if (d0.offT > 5 && t - (d0.oT != null ? d0.oT : -99) >= 6) { d0.oT = t; toast('Quay lại đường đua đi!', 'Get back on the race road!', KIT.uiRed); }
   }
 
   // rank-scaled purse for a story race (race fix req 3). pos 0 = "did not
@@ -837,7 +837,7 @@ export function createMissions(ctx) {
         rk === 1 ? KIT.uiGold : KIT.uiGreen);
       finish(true, pay);
     } else {
-      toast('Hết đường đua — hạng ' + rk + '/' + total + ', chưa ăn tiền. Thử lại!',
+      toast('Đua xong — hạng ' + rk + '/' + total + ', chưa ăn tiền. Thử lại!',
         'Race over — ' + rk + '/' + total + ', no prize. Try again!', KIT.uiRed);
       finish(false);
     }

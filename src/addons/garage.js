@@ -425,7 +425,7 @@ export function create(ctx) {
   function open() {
     const ps = ctx.player.state, v = ps.vehicle;
     if (!v || !CAN_CUSTOM[v.type]) {
-      if (ctx.hud) ctx.hud.toast('Tiệm chỉ độ xe máy và ô tô', 'This garage only does scooters, bikes and cars', '#ff9a3c');
+      if (ctx.hud) ctx.hud.toast('Tiệm chỉ nhận độ xe máy và ô tô', 'This garage only does scooters, bikes and cars', '#ff9a3c');
       return false;
     }
     const committed = clone(gs(v).look);

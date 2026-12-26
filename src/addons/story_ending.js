@@ -134,11 +134,11 @@ export function create(ctx) {
         branch: 'sulk', name,
         vi: [
           { sp: '', vi: 'Buổi thăm nuôi. Chỉ có Bà Tư tới, mang theo cốc trà đá.' },
-          { sp: 'Bà Tư nước chè', vi: '"Uống đi con, đá tan hết bây giờ. Trên Facebook ' + (name === 'Cô ấy' ? 'người cũ' : name) + ' nó vừa đăng: ‘may mà chia tay sớm \ud83d\ude4f’."' },
+          { sp: 'Bà Tư', vi: '"Uống đi con, đá tan hết bây giờ. Trên Facebook ' + (name === 'Cô ấy' ? 'người cũ' : name) + ' nó vừa đăng: ‘may mà chia tay sớm \ud83d\ude4f’."' },
         ],
         en: [
           { sp: '', vi: 'Visiting hour. Only Ba Tu brings iced tea — sits a while, then gets up and leaves first.' },
-          { sp: 'Ba Tu nuoc che', vi: '"Drink it while it\u2019s cold. On Phay, ' + (name === 'Cô ấy' ? 'your ex' : name) + ' already posted: \u201cglad we broke up early \ud83d\ude4f\u201d."' },
+          { sp: 'Ba Tu nuoc che', vi: '"Drink it while it\u2019s cold. On Facebook, ' + (name === 'Cô ấy' ? 'your ex' : name) + ' already posted: \u201cglad we broke up early \ud83d\ude4f\u201d."' },
         ],
       };
     }

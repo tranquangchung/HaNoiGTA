@@ -22,12 +22,12 @@ const CORE = [
   { key: 'R', vi: 'Đua xe hồ Hoàn Kiếm / đóng kết quả', en: 'Hoan Kiem race / close results' },
   { key: 'M', vi: 'Bản đồ lớn', en: 'Big map' },
   { key: 'V', vi: 'Góc nhìn thứ nhất / thứ ba', en: 'First / third person view' },
-  { key: 'P', vi: 'Chế độ chụp ảnh (ẩn HUD)', en: 'Photo mode (hide HUD)' },
+  { key: 'P', vi: 'Chế độ chụp ảnh (ẩn hết chữ trên màn hình)', en: 'Photo mode (hide HUD)' },
   { key: 'N', vi: 'Tắt / bật tiếng', en: 'Mute / unmute' },
   { key: 'Esc', vi: 'Tạm dừng · đóng bảng', en: 'Pause · close panels' },
   { key: 'Chuột / Mouse', vi: 'Xoay camera (bấm vào màn hình để khóa chuột)', en: 'Orbit camera (click the screen to lock the mouse)' },
   { key: 'Cuộn / Wheel', vi: 'Thu phóng camera', en: 'Camera zoom' },
-  { key: 'F1', vi: 'Bảng điều khiển này', en: 'This help screen' },
+  { key: 'F1', vi: 'Bảng hướng dẫn này', en: 'This help screen' },
 ];
 
 // how to play, above the key list; also opens by itself the first time

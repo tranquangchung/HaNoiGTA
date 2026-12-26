@@ -559,7 +559,7 @@ try {
     assert.strictEqual(info().cur, null);
     assert.strictEqual(info().phase, 'idle');
     assert.ok(info().done.indexOf('ch2m9') < 0, 'fail → KHÔNG vào done');
-    assert.ok(toastCount('Câu trả lời làm dây căng thêm 20%!') >= 1, 'phải toast báo căng thẳng tăng');
+    assert.ok(toastCount('Trả lời thế làm hai bên căng thêm 20%!') >= 1, 'phải toast báo căng thẳng tăng');
     api.debug.reset();
   });
 

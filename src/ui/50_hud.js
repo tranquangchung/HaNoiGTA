@@ -21,7 +21,7 @@ const STR = {
     pauseTitle: 'TẠM DỪNG', resume: 'Tiếp tục', restart: 'Chơi lại nhiệm vụ',
     language: 'Ngôn ngữ', sound: 'Âm thanh', on: 'Bật', off: 'Tắt',
     savedNote: 'Tiến trình và tiền được lưu trên máy này.',
-    missions: 'Nhiệm vụ', none: 'Tự do lang thang — tìm cột mốc vàng',
+    missions: 'Nhiệm vụ', none: 'Tự do lang thang — tìm cột sáng vàng',
     start: 'BẮT ĐẦU', tagline: 'Dạo Hà Nội thoải mái — xe máy, cảnh sát, bánh mì nóng.',
     controlsTitle: 'Điều khiển',
     credits: 'Bấm Enter hoặc nút bên trên để vào phố',
@@ -520,7 +520,7 @@ export function createHUD(ctx) {
     if (el.heatLab) el.heatLab.textContent = lang === 'vi' ? 'NÓNG' : 'HEAT';
     if (el.hpLab) el.hpLab.textContent = lang === 'vi' ? 'MÁU/HP' : 'HEALTH/MÁU';
     if (el.bigCap) el.bigCap.textContent = lang === 'vi' ? 'BẢN ĐỒ — PHỐ HÀ NỘI' : 'MAP — HANOI STREETS';
-    if (el.bigHint) el.bigHint.textContent = lang === 'vi' ? 'Lăn chuột hoặc +- để phóng to · M hoặc click để đóng' : 'Wheel or +- to zoom · Press M or click to close';
+    if (el.bigHint) el.bigHint.textContent = lang === 'vi' ? 'Lăn chuột hoặc +- để phóng to · M hoặc bấm chuột để đóng' : 'Wheel or +- to zoom · Press M or click to close';
     paintLegend();   // keep legend words in the new language
     applyMuteUI();
   }

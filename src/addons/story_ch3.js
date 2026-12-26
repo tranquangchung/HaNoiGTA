@@ -1322,7 +1322,7 @@ export const CHAPTER = {
       captions: [
         { text: 'Hôm nay mới biết mình không thích kem 🍦', comments: [ { user: '@nguoithuong', text: 'hôm nay có người không thích kem 🙂' }, { user: '@beo_tahien', text: 'thằng này mê kem nhất lớp' } ] },
         CAP('Buổi hẹn đầu: 1 vòng hồ, 2 cây kem, tôi ăn 0 cây.', '@nguoithuong', 'lần sau em mời 🥰'),
-        CAP('Người ta bảo tôi ít nói. Tôi cũng nghĩ thế.', '@nguoithuong', 'anh nói nhiều nhất hồ Gươm luôn đó'),
+        CAP('Người ta bảo tôi ít nói. Tôi cũng nghĩ thế.', '@nguoithuong', 'anh nói nhiều nhất hồ Gươm luôn đấy'),
       ],
     },
   ],

@@ -873,7 +873,7 @@ section('5. mission 30 — chơi chuẩn 12 hiệp => 12/12 kill => WIN + bóng 
   ok(st.mom && st.mom.position.x === st.base.x + 8 && st.mom.position.z === st.base.z + 8, 'nguoi o cua dung 8m cheo truoc ban chuyen');
   ok(!hasToast(W, 'Chậm mất rồi'), 'chuan 12/12: khong le nhip lan nao');
   ok(W.toasts.filter((t) => t.vi === 'GANK!').length === 12, '12 toast "GANK!" — nhip nhin thay ro tren man hinh');
-  ok(W.toasts.filter((t) => t.vi.startsWith('Giết!')).length === 12, '12 toast "Giết!"');
+  ok(W.toasts.filter((t) => t.vi.startsWith('Hạ thêm')).length === 12, '12 toast "Hạ thêm"');
   ok(W.ctx.state.paused === true && W.talks.length > 0, 'VICTORY => mo hoi thoai, game paused');
   const lastT = W.talks[W.talks.length - 1];
   ok(lastT.lines.length === 4 && lastT.lines[3].vi === 'Cháu... cháu có phải con cô đâu ạ?', 'cau cuoi WIN_TALKS giong caption 30.1');
