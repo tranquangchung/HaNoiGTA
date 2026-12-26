@@ -123,6 +123,20 @@ export function create(ctx) {
       why() { return 'Chú hàng vặt này chưa bán được gì — để ý lần sau nhé.'; },
     });
   }
+  // VIEC code51 #9: the hospital gate sells one thing — an IV drip that restores HP
+  function regHospital() {
+    specs.push({
+      id: 'hosp', key: 'KeyB', r: 8, greet: G.food,
+      pos() { const d = lifeDbg(); const h = d && d.hosp; return h ? { x: h.x, z: h.z } : null; },
+      text() {
+        const d = lifeDbg(), p = ps();
+        if (!d || !d.hosp || !p) return null;
+        if ((p.health || 0) >= 99.5) return 'Bệnh viện: bạn đang khoẻ, không cần khám';
+        return 'B: Khám và truyền nước — 50.000₫';
+      },
+      act() { const d = lifeDbg(); return !!(d && d.hospService && d.hospService()); },
+    });
+  }
   function regFuel() {
     specs.push({
       id: 'fuel', key: 'KeyB', r: 12, greet: G.fuel,
@@ -508,10 +522,23 @@ export function create(ctx) {
     else if (cat === 'food') {
       // code32 LOI: route only to eateries that are OPEN right now — a closed
       // buncha stall must never be the answer to the "Ăn uống" row.
+      // VIEC code51 #2: while starving (fed<=20) also skip places the wallet
+      // cannot pay for — the row must never lead to a "không đủ tiền" dead end.
       const d = lifeDbg();
-      for (const pl of (d && d.places) || []) if (pl.open !== false) add(pl.x, pl.z, pl.vi || 'quán ăn');
+      const p0 = ps();
+      const money = p0 ? (p0.money || 0) : 1e12;
+      const aff = !!(p0 && typeof p0.fed === 'number' && p0.fed <= 20);
+      for (const pl of (d && d.places) || []) {
+        if (pl.open === false) continue;
+        if (aff && typeof pl.minCost === 'number' && pl.minCost > money) continue;
+        add(pl.x, pl.z, pl.vi || 'quán ăn');
+      }
       const v = d && d.vendorsNear ? d.vendorsNear(1e6) : null;
-      if (v) add(v.x, v.z, 'hàng ăn vặt');
+      if (v) {
+        const sn = (d && d.snacks) || [];
+        const minSnack = sn.length ? Math.min.apply(null, sn.map((s) => s.cost)) : 0;
+        if (!aff || money >= minSnack) add(v.x, v.z, 'hàng ăn vặt');
+      }
     } else if (cat === 'trade') {
       const t = A('trade');
       for (const s of (t && t.shops) || []) add(s.px, s.pz, s.vi || 'tiệm phố nghề');
@@ -539,6 +566,14 @@ export function create(ctx) {
         const dest = nearestOf(cat);
         return { vi, d: dest ? dest.d : null, dest, need: cat === needCat() };
       });
+    // VIEC code51 #2: a starving player gets "Ăn uống" as the FIRST row
+    if (mode === 'near') {
+      const p1 = ps();
+      if (p1 && typeof p1.fed === 'number' && p1.fed <= 20) {
+        const i = rows.findIndex((r) => r.vi === 'Ăn uống');
+        if (i > 0) rows.unshift(rows.splice(i, 1)[0]);
+      }
+    }
     if (mode === 'near' && !rows.some((r) => r.dest)) { nearestNeed(); return; }
     pick = { mode, rows };
     renderPick();
@@ -878,7 +913,7 @@ export function create(ctx) {
   }
 
   regFood(); regFuel(); regGarage(); regTrade(); regBiaHoi();
-  regMetro(); regBoats(); regLifeJob(); regNails();
+  regMetro(); regBoats(); regLifeJob(); regNails(); regHospital();
 
   const api = {
     id: 'nearby',

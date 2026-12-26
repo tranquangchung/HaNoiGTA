@@ -1250,6 +1250,8 @@ export function createPlayer(THREE, city, opts) {
       const fee = Math.min(m0, 45000);
       state.money = m0 - fee;
       state._deathFee = fee;
+      // VIEC code51 #4: a belly at 0 means this collapse was hunger — wake line differs
+      state._deathHunger = typeof state.fed === 'number' && state.fed <= 0;
       // VIEC code48 #4: any job in progress fails through its normal fail path
       // (story failMission / missions finish(false)) — chapter progress untouched.
       let jobName = '';
@@ -1268,16 +1270,21 @@ export function createPlayer(THREE, city, opts) {
       // VIEC code48 #4: go down while wanted -> wake up with a clean record.
       try { if (ctx && ctx.police && ctx.police.clear) ctx.police.clear(); } catch (e) {}
       if (ctx && ctx.state) ctx.state.deaths = (ctx.state.deaths || 0) + 1;
-      if (ctx && ctx.hud && ctx.hud.toast)
-        ctx.hud.toast((state.hurtBy === 'train' ? 'TÀU HOẢ ĐÂM! ' : '') + 'BẠN ĐÃ GỤC!',
-          'You went down!', '#ff5544');
+      // VIEC code51 #11: fainting clears the screen — old toasts, the mission name
+      // card and any running dialog/cutscene all go; the wake shows ONE merged notice.
+      try { if (ctx && ctx.story && ctx.story.key) ctx.story.key({ code: 'Escape', repeat: false, target: document.body }); } catch (e) {}
+      try { const c = document.getElementById('st-card'); if (c) c.style.display = 'none'; } catch (e) {}
+      try { if (ctx && ctx.hud && ctx.hud.clearToasts) ctx.hud.clearToasts(); } catch (e) {}
       console.log('[death] health<=0 -> dead, fee', fee);
     }
     if (state.dead) {
       input.mouseDx = 0; input.mouseDy = 0;   // consume even while down
       state.deadT += dt;
       if (state.deadT > 2.0) {   // VIEC code48 #4: 2 s dark screen, then wake
-        state.dead = false; state.health = 60;   // VIEC code48 #4: wake at 60, belly untouched
+        state.dead = false; state.health = 60;   // VIEC code48 #4: wake at 60
+        // VIEC code51 #4: EVERY collapse wakes with belly >= 50 (keep if higher), so
+        // a starving player can never faint-loop right at the hospital gate
+        if (typeof state.fed !== 'number' || state.fed < 50) state.fed = 50;
         state.stamina = 100; state.staminaLock = false;
         // VIEC code48 #4: EVERY death wakes at the hospital gate by Hoan Kiem
         // lake (no shore/rail special cases any more) — it is open sidewalk, so
@@ -1301,14 +1308,24 @@ export function createPlayer(THREE, city, opts) {
         }
         state.onGround = true; state.vy = 0;
         const fee = state._deathFee || 0;
+        const job = state._deathJob;
+        // VIEC code51 #4/#11: ONE merged two-line notice on waking — line 1 depends
+        // on whether the collapse was hunger (a bowl of cháo, fee or free), line 2
+        // reminds about the unfinished job when there was one.
+        const vnd = (n) => n.toLocaleString('vi-VN') + '₫';
+        let line1;
+        if (state._deathHunger) {
+          line1 = fee > 0
+            ? 'Đói quá ngất xỉu. Bệnh viện cho bát cháo, tính vào viện phí ' + vnd(fee) + '.'
+            : 'Đói quá ngất xỉu. Bệnh viện cho bát cháo miễn phí. Lần sau nhớ ăn sáng nhé.';
+        } else {
+          line1 = 'Tỉnh dậy ở bệnh viện. ' +
+            (fee > 0 ? 'Viện phí ' + vnd(fee)
+                     : 'Bệnh viện cho nợ lòng tốt, không cho nợ tiền. May là lần này miễn phí.');
+        }
         if (ctx && ctx.hud && ctx.hud.toast) {
-          ctx.hud.toast('Tỉnh dậy ở bệnh viện. ' +
-            (fee > 0 ? 'Viện phí ' + fee.toLocaleString('vi-VN') + '₫.'
-                     : 'Bệnh viện cho nợ lòng tốt, không cho nợ tiền. May là lần này miễn phí.'),
-            'Woke up at the hospital.', '#9cf');
-          const job = state._deathJob;
-          if (job) ctx.hud.toast('Nhiệm vụ dở dang. Khoẻ lại thì tới gặp ' + job + ' làm lại nhé.',
-            'Job unfinished — see the giver to redo it.', '#fc8');
+          const vi = job ? line1 + '\n' + 'Nhiệm vụ dở dang. Khoẻ lại thì tới gặp ' + job + ' làm lại nhé.' : line1;
+          ctx.hud.toast(vi, 'Woke up at the hospital.', '#9cf');
         }
         resetMotion();
         player.camera.snap = true;
@@ -1331,8 +1348,9 @@ export function createPlayer(THREE, city, opts) {
       if (state.health < state._prevHp) state.lastHurtT = cam.t;
       state._prevHp = state.health;
     }
-    if (state.health > 0 && state.health < 100 && cam.t - state.lastHurtT > 12)
-      state.health = Math.max(state.health, Math.min(state.fed === undefined ? 100 : state.fed, state.health + 2.5 * dt));   // rest heals only as far as the belly allows (life.js hunger)
+    // VIEC code51 #2: rest heals normally, but a weak belly (fed <= 20) stops regen entirely
+    if (state.health > 0 && state.health < 100 && cam.t - state.lastHurtT > 12 && !(typeof state.fed === 'number' && state.fed <= 20))
+      state.health = Math.min(100, state.health + 2.5 * dt);
     // mouse orbit (consume deltas so main can pass raw movementX/Y — from
     // pointer lock OR drag-orbit). lastMouseT makes the vehicle auto-follow
     // below yield to the user IMMEDIATELY and never fight it.
@@ -1401,6 +1419,8 @@ export function createPlayer(THREE, city, opts) {
         if (state.stamina <= 0.5) state.staminaLock = true;
         else if (state.stamina >= Math.min(30, ceil)) state.staminaLock = false;
         if (state.staminaLock) run = false;
+        // VIEC code51 #2: a starving belly (fed <= 20) blocks sprint — walk stays 2.4 m/s
+        if (typeof state.fed === 'number' && state.fed <= 20) run = false;
       }
       const spd = ml > 0.01 ? (run ? TUN.run : TUN.walk) : 0;
       // natural-movement: acceleration-limited velocity (start/stop inertia)
