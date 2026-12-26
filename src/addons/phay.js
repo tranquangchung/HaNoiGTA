@@ -308,7 +308,7 @@ export function create(ctx) {
       `border:1px solid ${on ? '#4f8cff' : '#2c2f3a'};" title="${esc(en)}">${vi}</button>`;
   }
   function tabsHtml() {
-    return `<div style="display:flex;gap:6px;margin-bottom:10px;">${tabBtn('wall', '📰 Tường nhà', 'Wall')}${tabBtn('hoso', '📒 Hồ sơ', 'Ledger')}</div>`;
+    return `<div style="display:flex;gap:6px;margin-bottom:10px;">${tabBtn('wall', '📰 Trang cá nhân', 'Wall')}${tabBtn('hoso', '📒 Hồ sơ', 'Ledger')}</div>`;
   }
   function wallHtml(api) {
     const E = api.esc || esc;
@@ -372,7 +372,7 @@ export function create(ctx) {
     if (!ph || typeof ph.registerApp !== 'function') return;
     try {
       phoneApp = !!ph.registerApp({
-        id: 'phay', icon: '🖼️', vi: 'Tường của Minh', en: 'Facebook wall & ledger',
+        id: 'phay', icon: '🖼️', vi: 'Trang cá nhân của Minh', en: 'Facebook wall & ledger',
         bg: 'linear-gradient(135deg,#ff5f6d,#7b2fd6)', open: () => page,
       });
     } catch (e) { console.warn('[phay] registerApp', e); phoneApp = false; }

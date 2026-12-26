@@ -104,6 +104,6 @@ export const CHECK_HOURS = [[18, 4]];
 
 // waving customers' lines
 export const CUSTOMER_LINES = [
-  ['Cho chị một ổ!', 'One please!'], ['Bánh mì ơi!', 'Banh mi here!'],
+  ['Cho chị một cái!', 'One please!'], ['Bánh mì ơi!', 'Banh mi here!'],
   ['Em ơi, bán cho anh một cái!', 'Hey, one for me!'], ['Pate nhiều vào, ớt cũng nhiều nhé!', 'Pate, extra chili!'],
 ];
