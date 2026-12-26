@@ -467,10 +467,11 @@ function buildTypeModel(type, opts, body) {
     add(box(0.20, 0.46, 0.07, col), 0, 0.62, 0.52);            // front shield
     add(box(0.26, 0.08, 0.50, KIT.steelDark), 0, 0.62, -0.14); // seat
     add(box(0.22, 0.20, 0.42, col), 0, 0.55, -0.44);           // rear cowl
-    const bar = add(cyl(0.018, 0.018, 0.52, KIT.steelDark), 0, 0.94, 0.50);
+    const bar = add(cyl(0.018, 0.018, 0.52, KIT.steelDark), 0, 0.93, 0.38);
     bar.rotation.z = Math.PI / 2;
-    add(box(0.05, 0.05, 0.10, KIT.wire), 0.24, 0.94, 0.50);
-    add(box(0.05, 0.05, 0.10, KIT.wire), -0.24, 0.94, 0.50);
+    add(box(0.12, 0.05, 0.05, KIT.wire), 0.24, 0.93, 0.38);    // grips
+    add(box(0.12, 0.05, 0.05, KIT.wire), -0.24, 0.93, 0.38);
+    add(box(0.05, 0.22, 0.05, KIT.steelDark), 0, 0.85, 0.44).rotation.x = -0.6;   // stem
     add(cyl(0.05, 0.05, 0.05, KIT.lamp, 8), 0, 0.78, 0.58);    // headlight
     const ex = add(cyl(0.035, 0.045, 0.5, KIT.rail, 8), 0.15, 0.24, -0.35);
     ex.rotation.x = Math.PI / 2;
@@ -483,8 +484,10 @@ function buildTypeModel(type, opts, body) {
     add(box(0.20, 0.14, 0.36, col), 0, 0.74, -0.55);           // tail
     const ws = add(box(0.26, 0.20, 0.03, KIT.glass, 'glass'), 0, 0.94, 0.48);
     ws.rotation.x = -0.45;
-    const bar = add(cyl(0.018, 0.018, 0.56, KIT.steelDark), 0, 0.90, 0.42);
+    const bar = add(cyl(0.018, 0.018, 0.56, KIT.steelDark), 0, 0.96, 0.33);
     bar.rotation.z = Math.PI / 2;
+    add(box(0.12, 0.05, 0.05, KIT.steelDark), 0.24, 0.96, 0.33);
+    add(box(0.12, 0.05, 0.05, KIT.steelDark), -0.24, 0.96, 0.33);
     add(cyl(0.06, 0.06, 0.06, KIT.lamp, 8), 0, 0.72, 0.56);
     add(cyl(0.04, 0.05, 0.55, KIT.rail, 8), 0.16, 0.26, -0.30).rotation.x = Math.PI / 2;
     add(cyl(0.04, 0.05, 0.55, KIT.rail, 8), -0.16, 0.26, -0.30).rotation.x = Math.PI / 2;
