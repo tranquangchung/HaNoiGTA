@@ -246,6 +246,7 @@ export function create(ctx) {
     beacon.visible = false;
     clearMark();
     m = null;
+    pol.release();
   }
   function endRun(result) {
     if (!m) return;
@@ -273,6 +274,10 @@ export function create(ctx) {
     const spot = findSpot(14, 44, 'kerb');
     if (!spot) {
       toast('Ra gần đường phố đã thì mới đuổi kịp trộm chứ…', 'Stand near a street to catch the snatch in progress…', '#ff9d5c');
+      return false;
+    }
+    if (!pol.claim('dogthief', true)) {
+      toast('Xong vụ đang dở kia đã nhé.', 'Finish the one going on first.', '#ffb74d');
       return false;
     }
     const people = [], objs = [];

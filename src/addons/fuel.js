@@ -57,7 +57,7 @@ export function create(ctx) {
   // ---------------- persistence ----------------
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { /* fresh */ }
-  let debt = saved && saved.debt > 0 ? saved.debt : 0;
+  let debt = saved && saved.debt > 0 ? Math.min(DEBT_CAP, saved.debt) : 0;   // old saves went past the cap
   let ownV = null;                         // the player's own vehicle (start scooter)
   let dirty = false, saveT = 0;
   function save() {
@@ -574,7 +574,7 @@ export function create(ctx) {
     if (dirty && saveT > 3) { saveT = 0; save(); }
 
     if (fill) refuelStep(h);   // runs even on foot — you can stand at the pump
-    if (!v || ps.onFoot || !tankOf(v)) { stopT = 0; return; }
+    if (!v || ps.onFoot || !tankOf(v)) { stopT = 0; setCall(''); return; }
     const vs = v.state || {};
     const speed = Math.abs(vs.speed || 0);
     const tank = tankOf(v);

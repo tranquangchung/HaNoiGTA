@@ -782,7 +782,7 @@ export function createHUD(ctx) {
         g.font = '700 ' + Math.round(S / 30) + 'px system-ui';
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.lineWidth = 3; g.strokeStyle = 'rgba(8,13,28,0.9)';
-if (lx > 4 && lx < S - 4) {   // the name belongs on the water: no river in view, no name
+        if (lx > 4 && lx < S - 4 && ly > 4 && ly < S - 4 && Math.abs(ctx.city.riverX(lz) - px) < 420) {   // the name belongs on the water: no river in view, no name
           const tx = clamp(lx, mg * 1.6, S - mg * 1.6), ty = clamp(ly, mg, S - mg);
           g.strokeText('Sông Hồng', tx, ty);
           g.fillStyle = 'rgba(150,205,225,0.95)';

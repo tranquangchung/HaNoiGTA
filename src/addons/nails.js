@@ -754,7 +754,7 @@ export function create(ctx) {
             'The scatterer is ' + Math.round(pd) + 'm away — catch him!', '#ff7043');
         }
       }
-    } else if (!biz && cdT <= 0 && ambT <= 0 && !missionBusy()) {
+    } else if (!biz && cdT <= 0 && ambT <= 0 && !ps.onFoot && !missionBusy()) {   // on foot nobody can catch him
       summonJob(false);   // ambient scatterer appears on its own
     } else if (!job && !biz && cdT <= 0) {
       ambT -= h;
