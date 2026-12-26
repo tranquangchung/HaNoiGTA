@@ -4,8 +4,9 @@
 #   N2  summoned scatterer: ramming from the SIDE busts him and never flats.
 #   N3  flat taken while a story mission runs (storyOn true) is still
 #       repairable at a stall (was: crawl forever, unrepaired).
-#   N4  no-money deadlock: with 0₫ the owner waves the fee after 2 nags —
-#       patch happens free, money never goes negative, player not stuck.
+#   N4  no-money deadlock (debt ledger law): with 0₫ the stall still patches,
+#       the shortfall goes on the fuel.js debt ledger (+30.000₫); money never
+#       goes negative, player not stuck.
 # Run: OUT=/tmp/qa/nc SIZE=1280,660 timeout 90 python3 -u tools/studio/play.py tools/studio/nailchase_test.py
 import asyncio, json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -166,7 +167,7 @@ async def run(g):
     ck('N3b flat repaired mid-story', r and r.get('flat') is False, r)
     ck('N3c -30.000₫ charged', r and r.get('dMoney') == -30000, r and r.get('dMoney'))
 
-    # ---- N4: no-money deadlock unstuck ----
+    # ---- N4: no-money deadlock unstuck (debt ledger law: shortfall -> debt) ----
     r = await J(g, """(()=>{const ps=GH.player.state;const d=GH.nails.debug;
       const st=GH.nails.stalls[0];
       const rp=(function(sx,sz){const R=GH.city.roads;let bd=1e9,bp=null;
@@ -180,14 +181,19 @@ async def run(g):
         return [sx+ux/L*2.4,sz+uz/L*2.4];})(st.x,st.z);
       if(!rp)return {err:'no road'};
       d.clear();ps.money=0;
+      const F=(GH.addons||[]).find(a=>a&&a.id==='fuel');
+      if(F)F.addDebt(-F.debt);           // start from a clean ledger
+      const debt0=F?F.debt:0;
       d.flat(true);
       GH.player.teleport(rp[0],rp[1],0);
       const vs=ps.vehicle.state;vs.vx=0;vs.vz=0;vs.speed=0;
       let minMoney=0;
       for(let i=0;i<800;i++){__step(1/60);if(ps.money<minMoney)minMoney=ps.money;}
-      return {flat:GH.nails.flat,money:ps.money,minMoney};})()""", 'N4')
-    ck('N4a broke player unstuck (free patch)', r and r.get('flat') is False, r)
+      return {flat:GH.nails.flat,money:ps.money,minMoney,
+              dDebt:F?(F.debt-debt0):-1};})()""", 'N4')
+    ck('N4a broke player unstuck (patch completes)', r and r.get('flat') is False, r)
     ck('N4b money never negative', r and r.get('minMoney', 0) >= 0 and r.get('money') == 0, r)
+    ck('N4c shortfall charged to debt ledger (+30.000₫)', r and r.get('dDebt') == 30000, r)
 
     nfail = sum(1 for _, ok in R if not ok)
     print('== nailchase: %d/%d PASS (%.1fs)' % (len(R) - nfail, len(R), time.time() - T0), flush=True)

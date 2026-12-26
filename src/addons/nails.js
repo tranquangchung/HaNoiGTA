@@ -591,33 +591,38 @@ export function create(ctx) {
   // the story but red ghost dots on the race minimap otherwise.
   let wasStoryOn = false;
 
+  // fuel.js handles the shared debt ledger (one number, one save, auto pay-back)
+  let FUEL = null;
+  const fuelApi = () => (FUEL && FUEL.addDebt) ? FUEL
+    : (FUEL = (ctx.addons || []).find((a) => a && a.id === 'fuel' && a.addDebt) || null);
+
   // flat-tyre repair at a stall — also runs while a story mission is active
   // (item 8) so a pre-mission flat never crawls forever.
   function repairStep(h) {
-    noMoneyT -= h;
     const st = nearestStall(3.5);
     const vs = ps.vehicle && ps.vehicle.state;
     if (st && vs && !ps.onFoot && vs.speed < 1.2) {
       repairT += h;
       if (repairT > 1.4) {
-        if (ps.money >= PATCH_COST) {
-          ps.money -= PATCH_COST;
-          flat = false; repairT = 0; debtN = 0;
+        // debt law: pay what the wallet covers, the SHORTFALL goes on the
+        // shared rescue-debt ledger (fuel.js) instead of the old 3-nag free
+        // patch — reported clearly, auto-deducted once money comes in, wallet
+        // never negative, player never soft-locked.
+        const money = Math.max(0, ps.money || 0);
+        const paid = Math.min(money, PATCH_COST);
+        const owed = PATCH_COST - paid;
+        ps.money = money - paid;
+        flat = false; repairT = 0; debtN = 0; noMoneyT = 0;
+        if (owed > 0) {
+          const f = fuelApi();
+          const total = f && f.addDebt ? f.addDebt(owed) : owed;
+          toast('Vá xong! Trả ' + fmtVND(paid) + ', ghi nợ ' + fmtVND(owed) +
+            ' (tổng nợ ' + fmtVND(total) + '). Có tiền sẽ tự trừ.',
+            'Patched! Paid ' + fmtVND(paid) + ', ' + fmtVND(owed) + ' went on the debt ledger' +
+            ' (total ' + fmtVND(total) + ') — auto-deducted from future earnings', '#ffb74d');
+        } else {
           toast('Vá xong! Bánh xe khỏe re — 30.000₫ tiền công, đáng đồng tiền!',
             'Patched! Tyre healthy again — 30,000₫ well spent!', '#8bc34a');
-        } else if (noMoneyT <= 0) {
-          noMoneyT = 4; debtN++;
-          if (debtN >= 3) {
-            // item 8 unstick: the old code nagged every 4 s forever — a broke
-            // player was deadlocked (flat, cap 6 m/s, no way to earn at a
-            // crawl). After 2 nags the owner waves the fee: patch free.
-            flat = false; repairT = 0; debtN = 0;
-            toast('Chủ tiệm: "Thôi để lần sau! Hôm nay chưa đủ tiền thì vá không lấy công"',
-              'Owner: "Come back next time — today the patch is on the house!"', '#ffb74d');
-          } else {
-            toast('Chủ tiệm: vá xe 30.000₫. Eo, không đủ tiền rồi… (kiếm thêm rồi quay lại)',
-              'Stall owner: 30,000₫ for the patch. You are short on cash…', '#ff8a65');
-          }
         }
       }
     } else repairT = 0;
@@ -696,12 +701,12 @@ export function create(ctx) {
           const dm = Math.round(Math.hypot(st.x - ps.x, st.z - ps.z));
           let sn = 'gần đây';
           try { sn = streetAt(st.x, st.z)[0] || sn; } catch { /* no streets */ }
-          toast('BỐP! Dính đinh — bánh xe xẹp pẹp. Tiệm VÁ XE gần nhất: ' + sn +
-            ', còn ' + dm + ' m. Bấm M xem nhãn "Vá Xe"!',
-            'Flat tyre! Nearest VÁ XE stall: ' + sn + ', ' + dm + ' m away — press M for the "Vá Xe" label.', '#ff5252');
+          toast('BỐP! Thủng lốp rồi. Tiệm vá gần nhất ở phố ' + sn +
+            ', còn ' + dm + ' m, vá 30.000₫. Ngại đi thì đứng yên 8 giây chờ cứu hộ, 60.000₫.',
+            'Flat tyre! Nearest VÁ XE stall: ' + sn + ', ' + dm + ' m (30,000₫) — or stand still 8 s for roadside rescue (60,000₫, debt if short). Press M for the "Vá Xe" label.', '#ff5252');
         } else {
-          toast('BỐP! Dính đinh rồi — bánh xe xẹp pẹp. Ghé tiệm VÁ XE (30.000₫)!',
-            'Flat tyre! Stop at a VÁ XE stall (30,000₫)!', '#ff5252');
+          toast('BỐP! Thủng lốp rồi. Ghé tiệm vá xe, 30.000₫, hoặc đứng yên 8 giây chờ cứu hộ, 60.000₫.',
+            'Flat tyre! Stop at a VÁ XE stall (30,000₫) or stand still 8 s for rescue (60,000₫, debt if short)!', '#ff5252');
         }
         if (ctx.audio && ctx.audio.impact) ctx.audio.impact('ped', 4);
       } else if (ps.onFoot && d < 1.1 && p.hitP <= 0) {
@@ -957,6 +962,11 @@ export function create(ctx) {
   return {
     id: 'nails',
     key,
+    // exposed so fuel.js roadside rescue can see/fix the flat (one rescue trip
+    // covers fuel AND tyre) and skip the call while a stall is in reach
+    isFlat() { return flat; },
+    fixFlat() { flat = false; repairT = 0; debtN = 0; noMoneyT = 0; },
+    nearStall(d) { return !!nearestStall(d); },
     start() {
       if (!placed) { placed = true; placeStalls(); }
       clearJob();
@@ -971,8 +981,8 @@ export function create(ctx) {
     helpTitle: ['Rải đinh & tiệm vá xe', 'Nail scatterers & patch stalls'],
     help: [
       { key: 'X', vi: 'Triệu tên rải đinh để tóm; đứng gần tiệm VÁ XE thì X để MỞ TIỆM vá xe riêng (bị công an để ý)', en: 'Summon a nail scatterer to bust; stand near a VÁ XE stall and X opens YOUR patch stall (police notice)' },
-      { key: 'F', vi: 'Đấm / húc xe vào tên rải đinh để tóm (thưởng 150.000₫)', en: 'Punch or ram the scatterer to bust him (150,000₫ reward)' },
-      { key: '—', vi: 'Dính đinh? Xe chậm và chao đảo — dừng 1.5s ở tiệm vá xe, trả 30.000₫', en: 'Flat tyre? The bike crawls and wobbles — stop 1.5s at a patch stall, pay 30,000₫' },
+      { key: 'F', vi: 'Đấm / húc xe vào tên rải đinh để tóm (thưởng 60.000₫)', en: 'Punch or ram the scatterer to bust him (60,000₫ reward)' },
+      { key: '—', vi: 'Dính đinh? Xe chậm và chao đảo — dừng 1.5s ở tiệm vá xe trả 30.000₫ (thiếu tiền thì ghi nợ), hoặc đứng yên 8s gọi cứu hộ vá tại chỗ 60.000₫', en: 'Flat tyre? The bike crawls and wobbles — stop 1.5s at a patch stall (30,000₫, debt if short), or stand still 8 s for roadside rescue (60,000₫)' },
     ],
   };
 }

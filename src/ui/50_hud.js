@@ -71,6 +71,7 @@ export function createHUD(ctx) {
   let titleOn = false;
   let onStartCb = null;
   let curMoney = 0;
+  let debtAddon = null, curDebt = -1, curDebtLang = ''; // rescue-debt row cache
   let curHp = -1;
   let curSt = -1; // stamina cache (batch 2026-12-09)
   // race HUD caches (batch 2026-12-09)
@@ -104,6 +105,12 @@ export function createHUD(ctx) {
       '  box-shadow:0 2px 10px rgba(0,0,0,.45);color:#f4efe4;text-shadow:0 1px 2px rgba(0,0,0,.85)}',
       '.sh-tl{position:absolute;top:12px;left:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}',
       '#sh-money{padding:6px 12px;font-size:19px;font-weight:800;color:#ffd166;letter-spacing:.4px}',
+      // rescue-debt line (fuel.js ledger): red, right under the money, hidden
+      // at 0₫; static flex flow in .sh-tl so it can never overlap other cells
+      '#sh-debt{display:none;padding:4px 12px;font-size:14px;font-weight:700;color:#ff6b5e;border-color:rgba(255,107,94,.55)}',
+      // narrow (phone portrait) screens: shrink the debt row so it stays left
+      // of the 180px minimap instead of sliding under it
+      '@media (max-width:520px){#sh-debt{font-size:12px;padding:3px 8px}}',
       '#sh-heat{padding:4px 10px;font-size:17px;letter-spacing:3px;display:flex;gap:2px;align-items:center}',
       '#sh-heat .lab{font-size:10px;letter-spacing:1px;opacity:.75;margin-right:5px;font-weight:700}',
       '.sh-star{color:rgba(255,255,255,.22)}.sh-star.on{color:' + hex(KIT.uiRed) + ';text-shadow:0 0 7px ' + hex(KIT.uiRed) + '}',
@@ -278,6 +285,9 @@ export function createHUD(ctx) {
     // top-left: money + heat
     const tl = h('div', 'sh-tl', R);
     el.money = h('div', 'sh-panel', tl, '0₫'); el.money.id = 'sh-money';
+    // rescue debt (fuel.js 'hanoi36_fuel' ledger) — red line under the money,
+    // shown only while debt > 0 so the player always knows rescue is not free
+    el.debt = h('div', 'sh-panel', tl, ''); el.debt.id = 'sh-debt';
     // clock (user 2026-12-09: "hiển thị thời gian... để biết tối sáng")
     // LOI #25: placeholder was '☀ 12:00' — the ☀ rendered as tofu until the
     // first clock update; ASCII day word matches the #19b clock format below.
@@ -870,6 +880,15 @@ export function createHUD(ctx) {
     const money = (ps && typeof ps.money === 'number') ? ps.money
       : (missions && missions.money) || 0;
     if (money !== curMoney) { curMoney = money; el.money.textContent = fmtVND(money); }
+    // rescue debt row (fuel.js ledger) — red, right under the money; static
+    // flow inside .sh-tl so it can never overlap other cells at any size
+    if (!debtAddon) debtAddon = (ctx.addons || []).find((a) => a && a.id === 'fuel' && typeof a.debt === 'number') || null;
+    const dv = debtAddon && debtAddon.debt > 0 ? Math.round(debtAddon.debt) : 0;
+    if (dv !== curDebt || lang !== curDebtLang) {
+      curDebt = dv; curDebtLang = lang;
+      el.debt.style.display = dv > 0 ? 'block' : 'none';
+      if (dv > 0) el.debt.textContent = (lang === 'en' ? 'Rescue debt: ' : 'Nợ cứu hộ: ') + fmtVND(dv);
+    }
     // clock: dayT 0=sunrise 06:00, .25=noon, .5=sunset, .75=midnight
     const dayT = (ctx && ctx.state && typeof ctx.state.dayT === 'number') ? ctx.state.dayT : 0.25;
     const hrs = (6 + dayT * 24) % 24;
