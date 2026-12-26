@@ -5,8 +5,9 @@
 // - Empty tank: the vehicle coasts and cannot accelerate (the throttle and
 //   boost the player passes to the vehicle are zeroed by wrapping
 //   player.update — no core edits). Steering and brakes still work.
-// - Petrolimex stations at 6 roadside spots: within ~12 m and nearly stopped,
-//   press B to refuel (23,000 ₫/L RON95); press B again or drive off to cancel.
+// - Petrolimex stations at 12 roadside spots (6 spread wide + 6 in the busy
+//   centre district, VIEC code31): within ~12 m and nearly stopped, press B
+//   to refuel (23,000 ₫/L RON95); press B again or drive off to cancel.
 // - Dry tank OR flat tyre (nails.js), stopped for 8 s with no cheaper option:
 //   "gọi cứu hộ" — roadside rescue brings 1/4 tank and/or patches the tyre
 //   (60.000₫; a countdown shows the price first so the player can ride off).
@@ -119,44 +120,65 @@ export function create(ctx) {
     return origUpdate.call(this, dt, input, c);
   };
 
-  // ---------------- stations: pick 6 straight roadside spots ----------------
+  // ------- stations: 6 spread-wide spots + 6 more in the busy centre (code31) -------
   const stations = [];
   (function placeStations() {
     const R = city.roads;
     if (!R || !R.edges) return;
-    const cand = [];
+    // busy districts: the start point and the old-quarter centre (VIEC code31:
+    // ~12 stations total, roughly one every 350–450 m where people ride most)
+    const hot = [
+      (city.pois && city.pois.start) || { x: 506, z: -60 },
+      (city.pois && city.pois.oqCenter) || { x: 599, z: -339 },
+    ];
+    const cand = [];      // long-road candidates — the original 6 spread-out spots
+    const candC = [];     // tighter candidates near the busy districts — the extra 6
     const blocked = (x, z) => {
       if (city.waterAt && (city.waterAt(x, z) || city.waterAt(x, z + 9) || city.waterAt(x, z - 9) ||
           city.waterAt(x + 9, z) || city.waterAt(x - 9, z))) return true;
       const hits = city.colliders && city.colliders.query ? city.colliders.query(x, z, 7) : [];
       return hits.length > 0;
     };
-    for (const e of R.edges) {
-      const a = R.nodes[e.a], b = R.nodes[e.b];
-      if (!a || !b || e.kind === 'lane') continue;
-      const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
-      if (L < 50) continue;
-      const ux = dx / L, uz = dz / L;
-      const off = (e.w || 5) / 2 + 7.5;           // canopy centre off the road edge
-      for (const t of [0.35, 0.5, 0.65]) {
-        for (const side of [1, -1]) {
-          const mx = a.x + dx * t, mz = a.z + dz * t;
-          const x = mx - uz * off * side, z = mz + ux * off * side;   // perpendicular
-          // the bay must not sit on another road either
-          const nr = R.nearest(x, z);
-          if (nr && nr.edge && nr.edge !== e) {
-            const na = R.nodes[nr.edge.a], nb = R.nodes[nr.edge.b];
-            const px = na.x + (nb.x - na.x) * nr.t, pz = na.z + (nb.z - na.z) * nr.t;
-            if (Math.hypot(px - x, pz - z) < (nr.edge.w || 5) / 2 + 6) continue;
+    // mission anchors, market spots and lantern streets stay clear
+    const keepOut = hot.map((h) => [h.x, h.z, 40])
+      .concat(((city.pois && city.pois.marketSpots) || []).map((m) => [m.x, m.z, 18]))
+      .concat(((city.pois && city.pois.lanterns) || []).map((l) => [l.x, l.z, 12]));
+    const clearOfPois = (x, z) => keepOut.every(([px, pz, r]) => Math.hypot(px - x, pz - z) >= r);
+    const nearHot = (x, z, r) => hot.some((h) => Math.hypot(h.x - x, h.z - z) <= r);
+    const scan = (list, minLen, ts) => {
+      for (const e of R.edges) {
+        const a = R.nodes[e.a], b = R.nodes[e.b];
+        if (!a || !b || e.kind === 'lane') continue;
+        const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
+        if (L < minLen) continue;
+        const ux = dx / L, uz = dz / L;
+        const off = (e.w || 5) / 2 + 7.5;           // canopy centre off the road edge
+        for (const t of ts) {
+          for (const side of [1, -1]) {
+            const mx = a.x + dx * t, mz = a.z + dz * t;
+            const x = mx - uz * off * side, z = mz + ux * off * side;   // perpendicular
+            // the bay must not sit on another road either
+            const nr = R.nearest(x, z);
+            if (nr && nr.edge && nr.edge !== e) {
+              const na = R.nodes[nr.edge.a], nb = R.nodes[nr.edge.b];
+              const px = na.x + (nb.x - na.x) * nr.t, pz = na.z + (nb.z - na.z) * nr.t;
+              if (Math.hypot(px - x, pz - z) < (nr.edge.w || 5) / 2 + 6) continue;
+            }
+            if (blocked(x, z)) continue;
+            list.push({ x, z, rx: mx, rz: mz, heading: Math.atan2(ux, uz), side, len: L });
           }
-          if (blocked(x, z)) continue;
-          cand.push({ x, z, rx: mx, rz: mz, heading: Math.atan2(ux, uz), side, len: L });
         }
       }
-    }
+    };
+    scan(cand, 50, [0.35, 0.5, 0.65]);
+    scan(candC, 30, [0.25, 0.4, 0.5, 0.6, 0.75]);
+    // short streets right around the start too — riders set off from there
+    const st = hot[0];
+    const candS = [];
+    scan(candS, 18, [0.5]);
+    for (const c of candS) if (Math.hypot(c.x - st.x, c.z - st.z) < 160) cand.push(c);
     if (!cand.length) return;
     // first station: the one nearest the start point; then farthest-point sampling
-    const st = (city.pois && city.pois.start) || { x: 506, z: -60 };
     let first = cand[0], bd = Infinity;
     for (const c of cand) { const d = Math.hypot(c.x - st.x, c.z - st.z); if (d < bd) { bd = d; first = c; } }
     stations.push(first);
@@ -168,6 +190,19 @@ export function create(ctx) {
         if (m > bestD) { bestD = m; best = c; }
       }
       if (!best || bestD < 150) break;
+      stations.push(best);
+    }
+    // the extra six: around the busy districts, ≥300 m from any existing station,
+    // farthest-point style so they space out instead of clustering (deterministic)
+    const pool = candC.filter((c) => nearHot(c.x, c.z, 700) && clearOfPois(c.x, c.z));
+    while (stations.length < 12) {
+      let best = null, bestD = -1;
+      for (const c of pool) {
+        let m = Infinity;
+        for (const s of stations) m = Math.min(m, Math.hypot(c.x - s.x, c.z - s.z));
+        if (m > bestD) { bestD = m; best = c; }
+      }
+      if (!best || bestD < 300) break;
       stations.push(best);
     }
   })();
@@ -405,14 +440,15 @@ export function create(ctx) {
   }
 
   // refuelling: started/stopped with B (tryRefuel below; nearby.js shows the
-  // hint). Fuel only flows while the vehicle stays within HINT_R of a station
-  // and is nearly stopped; pressing B again or driving off cancels.
+  // hint at HINT_R but the nozzle only reaches inside BAY_R). Fuel only flows
+  // while the vehicle stays within BAY_R of a station and is nearly stopped;
+  // pressing B again or driving off cancels.
   function refuelStep(h) {
     const fv = fill.v, fs = fv.state || {};
     const speed = Math.abs(fs.speed || 0);
     const px = fs.x !== undefined ? fs.x : ps.x;
     const pz = fs.z !== undefined ? fs.z : ps.z;
-    if (!stationNear(px, pz) || speed >= 0.5) { endFill('off'); return; }
+    if (!stationAt(px, pz) || speed >= 0.5) { endFill('off'); return; }
     const tank = tankOf(fv);
     let f = fuelOf(fv);
     let add = Math.min(FILL_RATE[fv.type] * h, tank - f);
@@ -435,7 +471,7 @@ export function create(ctx) {
   function tryRefuel() {
     if (!ctx.state.started || ps.dead) return false;
     if (fill) { endFill('off'); return true; }
-    if (!stationNear(ps.x, ps.z)) return false;
+    if (!stationAt(ps.x, ps.z)) return false;   // nozzle reach = BAY_R, not the hint ring
     let v = (!ps.onFoot && ps.vehicle) ? ps.vehicle : null;
     if (!v && ownV && ownV.state) {
       const dx = (ownV.state.x || 0) - ps.x, dz = (ownV.state.z || 0) - ps.z;
@@ -444,12 +480,12 @@ export function create(ctx) {
     if (!v || !tankOf(v)) return false;
     if (Math.abs((v.state || {}).speed || 0) >= 3) return false;   // rolling past
     if (fuelOf(v) >= tankOf(v) - 0.02) {
-      toast('Bình đầy rồi', 'Tank is already full', '#8f8');
+      toast('Bình đầy rồi, đổ nữa là tràn ra đường!', 'Tank is already full — it would spill on the road', '#8f8');
       return true;
     }
     if ((ps.money || 0) < PRICE * 0.1) {
-      toast('Không đủ tiền đổ xăng (' + fmtVND(PRICE) + '/L)',
-        'Not enough money for fuel (' + fmtVND(PRICE) + '/L RON95)', '#ff5544');
+      toast('Còn ' + fmtVND(ps.money || 0) + ', chưa đủ một giọt xăng.',
+        'Only ' + fmtVND(ps.money || 0) + ' left — not enough for a single drop of fuel', '#ff5544');
       return true;
     }
     fill = { v, litres: 0, cost: 0, charged: 0 };

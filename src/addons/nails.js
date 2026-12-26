@@ -414,6 +414,12 @@ export function create(ctx) {
   let job = null;      // {sc, scooter, driver, bag, t, nextDrop}
   let cdT = 0, ambT = AMBIENT_MIN + Math.random() * (AMBIENT_MAX - AMBIENT_MIN);
   let flat = false, repairT = 0, noMoneyT = 0, pedT = 0, patchRR = 0, wt = 0;
+  // LOI: a puncture belongs to ONE wheel. flatV = the vehicle the flat happened
+  // to (null = unbound, e.g. re-armed by the borrow hand-off in 30_player.js —
+  // that legacy case keeps the old applies-to-whatever-you-ride behaviour).
+  // Riding any OTHER vehicle no longer inherits the flat.
+  let flatV = null;
+  const flatHere = () => flat && (flatV === null || flatV === ps.vehicle);
   let debtN = 0;   // no-money nag counter → owner waives the fee (item 8 unstick)
 
   // name board over his head, like the dog thief's: without it he is just one more biker
@@ -528,7 +534,7 @@ export function create(ctx) {
   const origUpdate = player.update;
   player.update = function (dt, input, c) {
     const r = origUpdate.call(this, dt, input, c);
-    if (flat && ps.vehicle && ps.vehicle.state && !ps.onFoot) {
+    if (flatHere() && ps.vehicle && ps.vehicle.state && !ps.onFoot) {
       const vs = ps.vehicle.state;
       wt += dt;
       // FLAT_V caps the bike's ACTUAL speed. `state.speed` is derived: 32_vehicles.js:230
@@ -663,13 +669,14 @@ export function create(ctx) {
   const STOP_HERE = ['Tới tiệm vá xe rồi! Dừng xe lại để vá, 30.000₫.', 'You are at the tyre shop! Stop here to get patched (30,000₫).'];
   function shopWord(h) {
     const vs = !ps.onFoot && ps.vehicle && ps.vehicle.state;
-    const st = vs && !biz ? nearestStall(flat ? 9 : 4) : null;
+    const eff = flatHere();   // flat belongs to the bike under us, not to us
+    const st = vs && !biz ? nearestStall(eff ? 9 : 4) : null;
     if (!st) { shopT = 0; if (shopSaid && Math.hypot(shopSaid.x - ps.x, shopSaid.z - ps.z) > 14) shopSaid = null; return; }
     if (shopSaid === st) return;
     // good tyre: only someone who really stops, not everyone riding past
-    if (!flat) { shopT = vs.speed < 1.2 ? shopT + h : 0; if (shopT < 0.6) return; }
+    if (!eff) { shopT = vs.speed < 1.2 ? shopT + h : 0; if (shopT < 0.6) return; }
     shopSaid = st;
-    const w = flat ? STOP_HERE : TYRE_OK;
+    const w = eff ? STOP_HERE : TYRE_OK;
     toast(w[0], w[1], '#ffd54a');
   }
 
@@ -686,7 +693,7 @@ export function create(ctx) {
     // the repair block runs even while a story mission holds the world quiet
     // (otherwise the bike crawls at FLAT_V forever, unrepaired).
     shopWord(h);
-    if (flat) repairStep(h);
+    if (flatHere()) repairStep(h);
     if (on) return;   // item 18: quiet hold — patches, stalls, business freeze
     cdT -= h;
     hintT -= h;
@@ -739,7 +746,7 @@ export function create(ctx) {
       p.hitP -= h;
       const d = Math.hypot(ps.x - p.x, ps.z - p.z);
       if (!flat && !ps.onFoot && ps.vehicle && d < NAIL_HIT_R) {
-        flat = true; repairT = 0; debtN = 0;
+        flat = true; flatV = ps.vehicle; repairT = 0; debtN = 0;
         // item 7: the toast names the NEAREST stall's street + distance and
         // reminds the player about the M map label
         const st = nearestStall(1e9);
@@ -1014,7 +1021,7 @@ export function create(ctx) {
     // test-only hook (patchshop_test / nailchase_test) — plain functions, no
     // THREE objects, so the construction PRNG stream is untouched.
     debug: {
-      flat: (v) => { flat = !!v; repairT = 0; debtN = 0; },
+      flat: (v) => { flat = !!v; flatV = v ? (ps.vehicle || null) : null; repairT = 0; debtN = 0; },
       drop: (x, z, h) => dropPatch(x, z, h || 0),
       clear: () => clearPatches(),
       summon: () => summonJob(true),
@@ -1026,17 +1033,22 @@ export function create(ctx) {
     key,
     // exposed so fuel.js roadside rescue can see/fix the flat (one rescue trip
     // covers fuel AND tyre) and skip the call while a stall is in reach
-    isFlat() { return flat; },
-    fixFlat() { flat = false; repairT = 0; debtN = 0; noMoneyT = 0; },
+    // on foot the flat is "yours" regardless of which wheel it sits on (the
+    // borrow hand-off in 30_player.js reads this to park it); while riding it
+    // only counts for the bike that actually has the puncture
+    isFlat() { return flat && (!ps.vehicle || flatV === null || flatV === ps.vehicle); },
+    fixFlat() { flat = false; flatV = null; repairT = 0; debtN = 0; noMoneyT = 0; },
     // code16: borrowed scooters take the loan on healthy tyres — the player's
     // own flat is parked by 30_player.js and handed back through setFlat(true)
-    setFlat(v) { flat = !!v; repairT = 0; debtN = 0; noMoneyT = 0; },
+    setFlat(v) { flat = !!v; if (!flat) flatV = null; repairT = 0; debtN = 0; noMoneyT = 0; },
     nearStall(d) { return !!nearestStall(d); },
+    // stall spots for nearby.js B dispatch (VIEC code31)
+    get stalls() { return stalls.map((s) => ({ x: s.x, z: s.z })); },
     start() {
       if (!placed) { placed = true; placeStalls(); }
       clearJob();
       if (biz) { for (const c of biz.custs) disposePerson(c.p); biz = null; }
-      flat = false; repairT = 0; noMoneyT = 0; cdT = 0; debtN = 0;
+      flat = false; flatV = null; repairT = 0; noMoneyT = 0; cdT = 0; debtN = 0;
       wasStoryOn = false;
       ambT = AMBIENT_MIN + Math.random() * (AMBIENT_MAX - AMBIENT_MIN);
       clearPatches();

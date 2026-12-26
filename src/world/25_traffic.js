@@ -503,12 +503,16 @@ export function buildTraffic(THREE, city, opts = {}) {
       }
     }
     vendors.push({ x, z });
-    // LOI #33: physical presence for the stall (2.4 m wide, 2.1 m canopy/pole) so
-    // vehicles bounce off instead of clipping through.
-    if (city && city.colliders && typeof city.colliders.add === 'function') {
-      city.colliders.add([x - 1.2, 0, z - 1.2], [x + 1.2, 2.1, z + 1.2]).soft = true;   // a stuck bike squeezes past
-    }
     const h = rng() * TAU;
+    // LOI #33: physical presence for the stall so vehicles bounce off instead of
+    // clipping through. The box hugs the stall VISUAL (pole span 2.1 m across,
+    // ~0.7 m deep) rotated by the heading — the old fat 2.4x2.4 axis-aligned
+    // box stuck ~0.9 m past the goods toward the walkway (ghostmap over soft).
+    if (city && city.colliders && typeof city.colliders.add === 'function') {
+      const ch = Math.abs(Math.cos(h)), sh = Math.abs(Math.sin(h));
+      const ex = 1.05 * ch + 0.4 * sh, ez = 1.05 * sh + 0.4 * ch;
+      city.colliders.add([x - ex, 0, z - ez], [x + ex, 2.1, z + ez]).soft = true;   // a stuck bike squeezes past
+    }
     setInst(venBody, i, x, 0, z, h);
     setInst(venHat, i, x, 0, z, h);
     setInst(venPole, i, x, 0, z, h);
@@ -869,6 +873,30 @@ export function buildTraffic(THREE, city, opts = {}) {
       }
       let moving = false;
       if (p.lost && !(p.flee > 0) && walkE.length) nextTarget(p);
+      // GOPY: peds don't step in front of a closing vehicle. Probe ~2.5 m ahead
+      // along the current heading; a vehicle within 13 m moving toward that spot
+      // means hold at the kerb. After 6 s of continuous holding, cross anyway so
+      // a dead-stopped jam never parks a ped in the carriageway forever.
+      if (!(p.flee > 0) && walkE.length) {
+        const dxh = p.tx - p.x, dzh = p.tz - p.z;
+        const dh = Math.hypot(dxh, dzh);
+        if (dh > 0.8) {
+          const lx = p.x + dxh / dh * 2.5, lz = p.z + dzh / dh * 2.5;
+          let hold = false;
+          for (let vi = 0; vi < allV.length; vi++) {
+            const v = allV[vi];
+            if ((v.cur || 0) < 1.5) continue;
+            const ax2 = lx - v.x, az2 = lz - v.z;
+            if (ax2 * ax2 + az2 * az2 > 169) continue;
+            const ev = E[v.edge];
+            if (ax2 * ev.ux * v.dir + az2 * ev.uz * v.dir > 0) { hold = true; break; }
+          }
+          if (hold) {
+            p.holdT = (p.holdT || 0) + dt;
+            if (p.holdT < 6) p.wait = Math.max(p.wait, 0.3);
+          } else p.holdT = 0;
+        }
+      }
       if (p.wait > 0 && !(p.flee > 0)) p.wait -= dt;
       else {
         const dx = p.tx - p.x, dz = p.tz - p.z;

@@ -610,7 +610,8 @@ export function create(ctx) {
     update, frame,
     helpTitle: ['Trộm chó', 'Dog thief'],
     help: [
-      { key: 'Z', vi: 'Nhận vụ trộm chó: bắt tên trộm, đưa cún về bà chủ (+300.000₫, nhanh còn thưởng thêm)', en: 'Take the dog-theft case: catch the thief, walk the puppy home (+300,000₫, speed bonus)' },
+      // LOI: help said +300k but REWARD is 40k (+ up to 30k speed bonus) — tell the truth
+      { key: 'Z', vi: 'Nhận vụ trộm chó: bắt tên trộm, đưa cún về bà chủ (+40.000₫, nhanh còn thưởng thêm)', en: 'Take the dog-theft case: catch the thief, walk the puppy home (+40,000₫, speed bonus)' },
       { key: 'F', vi: 'Tông xe hoặc đấm/đá tên trộm để tóm gọn — hoặc để cả làng xúm lại', en: 'Ram or punch/kick the thief — or let the whole village swarm him' },
     ],
   };

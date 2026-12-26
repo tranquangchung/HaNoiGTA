@@ -74,6 +74,7 @@ export function createHUD(ctx) {
   let debtAddon = null, curDebt = -1, curDebtLang = ''; // rescue-debt row cache
   let curHp = -1;
   let curSt = -1; // stamina cache (batch 2026-12-09)
+  let curStCeil = -1; // stamina ceiling cache (hunger, life.js stMax)
   // race HUD caches (batch 2026-12-09)
   let curRacePh = '';  // last race phase
   let curRaceTxt = ''; // last race row text
@@ -123,9 +124,13 @@ export function createHUD(ctx) {
       // stamina bar CSS (batch 2026-12-09): same geometry as the hp bar
       '#sh-stamina{padding:5px 10px;display:flex;align-items:center;gap:7px}',
       '#sh-stamina .lab{font-size:10px;letter-spacing:1px;opacity:.75;margin-right:2px;font-weight:700}',
-      '#sh-stbar{width:84px;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}',
+      '#sh-stbar{width:84px;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden;position:relative}',
       '#sh-stfill{height:100%;width:100%;border-radius:4px;background:#39d98a}',
+      // hunger-lost slice of the stamina bar (life.js stMax ceiling): dim, over the empty tail
+      '#sh-stlost{position:absolute;top:0;height:100%;background:rgba(8,14,30,.55);display:none}',
       '#sh-sval{font-size:12px;font-weight:800;color:#fff;min-width:28px;text-align:right}',
+      // small "Đói" tag in the stamina row while the ceiling is low (< 60)
+      '#sh-sthungry{display:none;font-size:10px;font-weight:800;color:#ffcf5c;letter-spacing:.5px}',
       // race HUD CSS (batch 2026-12-09)
       '#sh-race{padding:4px 10px;font-size:13px;font-weight:800;color:#9ad0ff;letter-spacing:.3px}',
       '#sh-cd{position:absolute;inset:0;display:none;align-items:center;justify-content:center;',
@@ -307,7 +312,9 @@ export function createHUD(ctx) {
     el.stLab = h('span', 'lab', stRow, 'THỂ LỰC');
     const stBar = h('div', null, stRow); stBar.id = 'sh-stbar';
     el.stFill = h('div', null, stBar); el.stFill.id = 'sh-stfill';
+    el.stLost = h('div', null, stBar); el.stLost.id = 'sh-stlost';
     el.stVal = h('span', null, stRow, '100'); el.stVal.id = 'sh-sval';
+    el.stHungry = h('span', null, stRow, 'Đói'); el.stHungry.id = 'sh-sthungry';
     // race HUD (batch 2026-12-09): row under stamina bar, hidden until racing
     el.race = h('div', 'sh-panel', tl, 'Hạng - · Vòng -'); el.race.id = 'sh-race';
     el.race.style.display = 'none';
@@ -892,7 +899,9 @@ export function createHUD(ctx) {
     // clock: dayT 0=sunrise 06:00, .25=noon, .5=sunset, .75=midnight
     const dayT = (ctx && ctx.state && typeof ctx.state.dayT === 'number') ? ctx.state.dayT : 0.25;
     const hrs = (6 + dayT * 24) % 24;
-    const night = dayT > 0.55 && dayT < 0.98;
+    // LOI: use the real darkness factor (same source as radio/feed) — the old
+    // dayT window said NGÀY through dusk 18:00-19:12 and pre-dawn 05:31-06:00
+    const night = ((ctx && ctx.night) || 0) > 0.5;
     // LOI #19b: day/night word — the 🌙/☀ emoji rendered as tofu boxes in every
     // headless shot without an emoji font; LOI #30 restores the diacritics
     // (ĐÊM/NGÀY) — letters are not tofu, only emoji-range codepoints were
@@ -952,6 +961,15 @@ export function createHUD(ctx) {
       el.stFill.style.width = st + '%';
       el.stVal.textContent = String(Math.round(st));
       el.stFill.style.background = st < 25 ? '#8a93a5' : '#39d98a';
+    }
+    // hunger ceiling (life.js stMax): dim the lost tail, tag the row "Đói" below 60
+    const stCeil = ps && typeof ps.stMax === 'number' ? clamp(ps.stMax, 0, 100) : 100;
+    if (stCeil !== curStCeil) {
+      curStCeil = stCeil;
+      el.stLost.style.left = stCeil + '%';
+      el.stLost.style.width = (100 - stCeil) + '%';
+      el.stLost.style.display = stCeil >= 99.5 ? 'none' : 'block';
+      el.stHungry.style.display = stCeil < 60 ? 'inline' : 'none';
     }
     // ---- race HUD (batch 2026-12-09): everything gated on window.GH.race.state ----
     const rs = raceState();
@@ -1031,7 +1049,8 @@ export function createHUD(ctx) {
     updateFeedBoard();
     dockStoryPanel();
     // speedo + minimap (minimap at ~30 fps is plenty)
-    const ride = !(ps && ps.onFoot);
+    // LOI: was !(ps && ps.onFoot) — true when ps is null, drawing a ghost speedo
+    const ride = !!(ps && !ps.onFoot);
     if (ride !== spdOn) { spdOn = ride; el.spd.parentNode.style.visibility = ride ? '' : 'hidden'; }
     if (ride) drawSpeedo(ps);
     mapTick++;

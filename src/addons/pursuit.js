@@ -204,7 +204,9 @@ export function create(ctx) {
     rb.street = streetAt(p.x, p.z);
     ctx.scene.add(rb.group);
     stats.roadblocks++;
-    radio('Lập chốt chặn tại ' + rb.street[0] + '! Rải đinh trên đường', 'Roadblock set up on ' + rb.street[1] + '! Spike strip down', true);
+    // LOI: "rải đinh" is the scatterer's crime (nails.js pays to bust him);
+    // police lay a spike strip, wording must not sound like the same crime
+    radio('Lập chốt chặn tại ' + rb.street[0] + '! Trải dải đinh chặn đường', 'Roadblock set up on ' + rb.street[1] + '! Spike strip down', true);
     return true;
   }
   function clearRoadblock() {
@@ -212,7 +214,7 @@ export function create(ctx) {
     rb.on = false; rb.cd = RB_COOLDOWN;
     if (rb.group.parent) rb.group.parent.remove(rb.group);
   }
-  let flatT = 0;
+  let flatT = 0, tripT = 0;
   function stepRoadblock(h) {
     const v = ps.vehicle && !ps.onFoot ? ps.vehicle : null;
     // blown tyres: speed cap while the timer runs
@@ -221,6 +223,15 @@ export function create(ctx) {
       if (v && !v.onWater) {
         const s = v.state, sp = Math.hypot(s.vx, s.vz);
         if (sp > FLAT_VMAX) { const k = Math.max(FLAT_VMAX / sp, Math.exp(-2.5 * h)); s.vx *= k; s.vz *= k; s.speed = sp * k; ps.speed = s.speed; }
+      }
+    }
+    // GOPY: spikes bite ankles too — a suspect crossing the strip on foot
+    // stumbles (speed bled off for a beat), not a free pass through
+    if (tripT > 0) {
+      tripT -= h;
+      if (ps.onFoot) {
+        const k = Math.exp(-6 * h);
+        ps.vx *= k; ps.vz *= k; ps.speed = Math.hypot(ps.vx, ps.vz);
       }
     }
     if (!rb.on) return;
@@ -232,6 +243,11 @@ export function create(ctx) {
       flatT = FLAT_T; stats.spiked++;
       toast('DÍNH ĐINH! Xe xì lốp', 'Spike strip! Tyres blown', '#ff5544');
       if (ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', 6);
+    } else if (!v && ps.onFoot && Math.abs(along) < 0.9 && Math.abs(across) < rb.w / 2 + 0.6 &&
+        Math.abs(ps.speed || 0) > 2 && tripT <= 0) {
+      tripT = 1.1; stats.spiked++;
+      toast('DÍNH ĐINH! Vấp dải đinh, vấp cả người', 'Spike strip! You trip and sprawl', '#ff5544');
+      if (ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', 4);
     }
     // solid cars: circle push-out
     const r = v ? (v.dims ? v.dims.r : 0.6) : 0.35;

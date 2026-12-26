@@ -5,10 +5,22 @@ import { vehiclesNear } from '../core/32_vehicles.js';
 // gợi ý + một dòng chào của người bán (60s một chỗ, không lặp câu vừa nói).
 // Bấm phím = làm đúng thứ đang hiện. Phím cũ (O, , . , Y, ;) của addon gốc vẫn
 // chạy — addon đó tự nhận phím, nearby chỉ trả false khi không có ứng viên.
+// VIEC code31 (phím B): MỌI dịch vụ đăng ký {vị trí, tầm, tên, làm gì, vì sao
+// chưa làm được}; B ở bất cứ đâu cũng được trả lời — dịch vụ gần nhất trong tầm
+// nhận phím (kể cả khi phải từ chối, nói đúng lý do), hai dịch vụ sát nhau thì
+// hiện panel chọn 1/2, không có gì thì panel "Tìm chỗ gần nhất" (chọn xong vẽ
+// đường trên bản đồ). Đang hội thoại/đua xe/bị rượt: chỉ một dòng nhắc, không
+// panel nào che màn hình.
 // Story (nhiệm vụ) luôn thắng: story active thì nearby nhả hết phím.
 const SCAN_H = 0.22;            // ~4.5 Hz scan, not every frame
 const BUSY = ['st-intro', 'st-card', 'st-dlg', 'st-prompt', 'st-cue',
   'mm-root', 'hp-ov', 'sh-bigmap', 'sh-bust', 'sh-shop', 'tp-tip'];
+// VIEC code31: B while busy (dialog/panel/map/chase) — ONE reminder line, never a panel.
+// st-cue and tp-tip stay OUT on purpose: mission cues and onboarding tips must not
+// block B (keys_mission_test refuels mid-mission; borrow_fuel_test B's at a station
+// while the tips overlay is up). Tips get dismissed by the B press itself, below.
+const BUSY_B = ['st-intro', 'st-card', 'st-dlg', 'st-prompt',
+  'mm-root', 'hp-ov', 'sh-shop', 'sh-bust', 'sh-bigmap'];
 const GREET_S = 6, GREET_CD = 60;
 const FIRST_STORE = 'hanoi36_nb_first';
 const RIDE_SLOW = 5 / 3.6;      // m/s — hint "gần quanh" chỉ hiện khi gần dừng
@@ -101,12 +113,14 @@ export function create(ctx) {
         return best.vi + ': đóng cửa, mở ' + hs;
       },
       act() { return synth('life', 'KeyB'); },
+      why() { return 'Quán này chưa bán được gì — đứng đây thêm chút nhé.'; },
     });
     specs.push({
       id: 'vendor', key: 'KeyB', r: 6, greet: G.food,
       pos() { const d = lifeDbg(); const v = d && d.vendorsNear(6); return v ? { x: v.x, z: v.z } : null; },
       text() { return lifeDbg() && lifeDbg().vendorsNear(6) ? 'B: mua đồ ăn vặt' : null; },
       act() { return synth('life', 'KeyB'); },
+      why() { return 'Chú hàng vặt này chưa bán được gì — để ý lần sau nhé.'; },
     });
   }
   function regFuel() {
@@ -131,7 +145,7 @@ export function create(ctx) {
         const tank = f.tankOf(v), cur = f.fuelOf(v);
         if (!tank) return null;
         if (cur >= tank - 0.02) return 'Bình đầy rồi';
-        return 'B: đổ xăng (đầy bình khoảng ' + Math.round(tank * f.PRICE / 1000) + '.000₫)';
+        return 'B: đổ xăng — ' + f.PRICE.toLocaleString('vi-VN') + '₫/L';
       },
       usable() {
         const p = ps(); if (!p) return false;
@@ -139,6 +153,25 @@ export function create(ctx) {
         return true;
       },
       act() { const f = A('fuel'); return !!(f && f.tryRefuel && f.tryRefuel()); },
+      // VIEC code31: B phải được lời đúng lý do khi chưa đổ được
+      why() {
+        const f = A('fuel'), p = ps();
+        if (!p) return null;
+        // hint reach is 12 m but the pump bay only 7.5 m (fuel.js BAY_R)
+        const pp = pos();
+        if (f && pp) {
+          let dm = Infinity;
+          for (const s of f.stations || []) dm = Math.min(dm, Math.hypot(s.x - pp.x, s.z - pp.z));
+          if (dm > 7.5) return 'Lại sát trụ xăng hơn nữa — chưa với tới vòi.';
+        }
+        if (!p.onFoot && p.vehicle) {
+          if (Math.abs(p.vehicle.state.speed || 0) >= 3) return 'Dừng hẳn xe đã rồi đổ xăng.';
+          if (f && !f.tankOf(p.vehicle)) return 'Xe này không có bình xăng — đẩy bằng chân là được.';
+          return null;   // bình đầy / hết tiền: fuel.js tự nói
+        }
+        // on foot only ownV within 6 m can be filled — a stranger bike cannot
+        return 'Dắt xe tới đây mới đổ được, đổ vào túi quần à?';
+      },
     });
   }
   function regGarage() {
@@ -150,6 +183,11 @@ export function create(ctx) {
         return g && g.bay && st && st.vehicle ? 'B: vào tiệm độ xe (độ, sửa xe)' : null; },
       usable() { const g = A('garage'); return !(g && g.isOpen); },
       act() { return synth('garage', 'KeyB'); },
+      why() {
+        const st = ps();
+        if (st && st.onFoot) return 'Kéo xe tới đây đã rồi vào độ — đi bộ thì ngồi chơi.';
+        return 'Đỗ xe sát cửa tiệm đã rồi mới vào độ được.';
+      },
     });
   }
   function regTrade() {
@@ -169,6 +207,7 @@ export function create(ctx) {
       },
       usable() { const t = A('trade'); return !(t && t.isOpen); },
       act() { return synth('trade', 'KeyB'); },
+      why() { return 'Tiệm này chưa buôn bán được gì — thử lần khác nhé.'; },
     });
   }
   function regBiaHoi() {
@@ -182,6 +221,11 @@ export function create(ctx) {
       act() {
         const b = ctx.biahoi;
         return synth('biahoi', b && b.phase === 'sitting' ? 'Period' : 'Comma');
+      },
+      why() {
+        const st = ps();
+        if (st && !st.onFoot) return 'Xuống xe đã, ngồi trên xe thì uống bia gì được.';
+        return 'Chưa ngồi xuống quán được — thử lại lần nữa nhé.';
       },
     });
     specs.push({
@@ -273,13 +317,29 @@ export function create(ctx) {
     });
   }
   function regNails() {
-    // nails.js registers its stalls after nearby boots — resolve lazily (3 stalls)
+    // nails.js registers its stalls after nearby boots — resolve lazily (3 stalls).
+    // VIEC code31: vá xe là một DỊCH VỤ đầy đủ — B nhận đúng lý do khi chưa vá được
+    // (vá thật vẫn tự động khi dừng yên gần quán, nails.js repairStep).
     for (let i = 0; i < 3; i++) {
       specs.push({
-        id: 'nail:' + i, key: null, r: 4.5, greet: G.nails,
-        pos() { const n = A('nails'); const l = n && n.stalls; return l && l[i] ? { x: l[i].x, z: l[i].z } : null; },
-        text() { return null; },   // vá xe tự động khi dừng — chỉ chào
-        act() { return false; },
+        id: 'nail:' + i, key: 'KeyB', r: 4.5, greet: G.nails, greetAlways: true,
+        // stalls chỉ có trên ctx.nails (cầu nối test), addon API có isFlat
+        pos() { const b = ctx.nails; const l = b && b.stalls; return l && l[i] ? { x: l[i].x, z: l[i].z } : null; },
+        text() { const n = A('nails'); return n && n.isFlat && n.isFlat() ? 'B: vá xe — 30.000₫ (dừng yên để anh vá)' : null; },
+        usable() {
+          const n = A('nails'), st = ps();
+          return !!(n && n.isFlat && n.isFlat() && st && !st.onFoot && st.vehicle &&
+            Math.abs(st.vehicle.state.speed || 0) < 1.2);
+        },
+        // repair runs automatically once stopped at the bench (nails.js repairStep, 3.5 m)
+        act() { const n = A('nails'); return !!(n && n.isFlat && n.isFlat() && n.nearStall && n.nearStall(3.5)); },
+        why() {
+          const n = A('nails'), st = ps();
+          if (n && n.isFlat && !n.isFlat()) return 'Lốp vẫn căng, vá cái gì?';
+          if (n && n.nearStall && !n.nearStall(3.5)) return 'Lại sát bàn vá hơn nữa — anh với không tới.';
+          if (st && st.onFoot) return 'Leo lên xe ngồi im đã — anh chỉ vá được lúc xe đứng yên.';
+          return 'Dừng hẳn xe lại đã, anh chỉ vá lúc xe đứng yên.';
+        },
       });
     }
   }
@@ -293,14 +353,15 @@ export function create(ctx) {
     let fast = false;
     if (!st.onFoot && st.vehicle) fast = Math.abs(st.vehicle.state.speed || 0) >= RIDE_SLOW;
     for (const s of specs) {
-      if (!s.key) {
-        // greet-only spot (vá xe tự động khi dừng — không có phím): chào khi vào gần
-        if (s.greet && (!s.usable || s.usable())) {
+      if (!s.key || s.greetAlways) {
+        // greet spot (greet-only, or a service that also greets on approach):
+        // chào khi vào gần, kể cả khi chưa dùng được
+        if (s.greet && (!s.usable || s.usable() || s.greetAlways)) {
           const pt = s.pos && s.pos();
           if (pt && Math.hypot(pt.x - p.x, pt.z - p.z) <= s.r) out._greet = (out._greet || []).concat(s.id);
         }
-        continue;
       }
+      if (!s.key) continue;
       if (s.usable && !s.usable()) continue;
       if (fast && !s.ride) continue;   // riding fast: no nearby hints
       const pt = s.pos && s.pos();
@@ -319,6 +380,60 @@ export function create(ctx) {
     return out;
   }
 
+  // VIEC code31: MỌI dịch vụ trong tầm nhận phím — kể cả khi đang phải từ chối
+  // (đầy bình, đang chạy, hết tiền...). Không lọc usable/text như candidates().
+  function reachable(key) {
+    const p = pos();
+    const out = [];
+    if (!p || !ctx.state.started || ctx.state.paused) return out;
+    for (const s of specs) {
+      if (!s.key || (key && s.key !== key)) continue;
+      const pt = s.pos && s.pos();
+      if (!pt) continue;
+      const d = Math.hypot(pt.x - p.x, pt.z - p.z);
+      if (d > s.r) continue;
+      out.push({ s, d, pt });
+    }
+    out.sort((a, b) => a.d - b.d);
+    return out;
+  }
+
+  // B bấm mà không dịch vụ nào trong tầm: nói tên loại dịch vụ đang CẦN và
+  // chỗ gần nhất (VIEC code31 mục 3) — hết xăng → cây xăng, xẹp lốp → tiệm vá,
+  // còn lại → tiệm buôn.
+  function nearestNeed() {
+    const p = pos(); if (!p) return;
+    const st = ps(); if (!st) return;
+    const v = !st.onFoot && st.vehicle ? st.vehicle : null;
+    let kind = null, best = null, bd = Infinity;
+    const f = A('fuel');
+    if (f && v && f.tankOf(v) && f.fuelOf(v) < f.tankOf(v) * 0.25) {
+      for (const s of f.stations || []) {
+        const d = Math.hypot(s.x - p.x, s.z - p.z);
+        if (d < bd) { bd = d; best = s; kind = { vi: 'cây xăng Petrolimex', en: 'nearest Petrolimex station' }; }
+      }
+    }
+    if (!kind) {
+      const n = A('nails');
+      if (n && n.isFlat && n.isFlat()) {
+        bd = Infinity;
+        for (const s of n.stalls || []) {
+          const d = Math.hypot(s.x - p.x, s.z - p.z);
+          if (d < bd) { bd = d; best = s; kind = { vi: 'tiệm vá xe', en: 'nearest tyre patch shop' }; }
+        }
+      }
+    }
+    if (!kind && ctx.nearestShop) {
+      const s = ctx.nearestShop();
+      if (s) { bd = s.d; kind = { vi: 'tiệm buôn ' + s.vi, en: 'nearest trading shop ' + s.en }; }
+    }
+    if (!kind) { toast('Chỗ này chẳng có gì để bấm B cả.', 'Nothing to do here.', '#9ad0ff'); return; }
+    const m = Math.round(bd);
+    toast((m <= 25 ? 'Ngay đây rồi: ' : 'Gần nhất: ') + kind.vi + ', cách ' + m + ' m',
+      (m <= 25 ? 'Right here: ' : 'Nearest: ') + kind.en + ', ' + m + ' m away', '#9ad0ff');
+    return best;
+  }
+
   function busyUi() {
     if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) return true;
     if (ctx.mmenu && ctx.mmenu.isOpen) return true;
@@ -327,6 +442,247 @@ export function create(ctx) {
       if (n && getComputedStyle(n).display !== 'none') return true;
     }
     return false;
+  }
+
+  // ---------------- VIEC code31: B dispatch everywhere ----------------
+  // (a) anywhere in reach B runs the service (or says the exact why-not);
+  // (b) two services side by side -> tiny 1/2 chooser;
+  // (c) nothing around -> "Tìm chỗ gần nhất" panel, choosing draws a route;
+  // during dialog/race/chase: never cover the screen — ONE reminder line.
+  const CAT_VI = { fuel: 'Đổ xăng', nails: 'Vá xe', 'nail:': 'Vá xe', food: 'Ăn uống',
+    vendor: 'Ăn uống', garage: 'Độ xe', trade: 'Buôn bán', biahoi: 'Quán bia hơi' };
+  function catOf(s) {
+    if (CAT_VI[s.id]) return CAT_VI[s.id];
+    if (s.id.indexOf('nail:') === 0) return CAT_VI['nail:'];
+    return s.id;
+  }
+  function busyB() {
+    if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) return true;
+    if (ctx.mmenu && ctx.mmenu.isOpen) return true;
+    for (const id of BUSY_B) {
+      const n = document.getElementById(id);
+      if (n && getComputedStyle(n).display !== 'none') return true;
+    }
+    const p = ps();
+    if (p && (p.heat || 0) > 0) {
+      // heat cao nhưng xe công an chưa đuổi tới gần: chưa "bị rượt" thật —
+      // B vẫn phải chạy được việc của nó (vd. đổ xăng ngay sau khi mượn xe)
+      const ch = ctx.police && ctx.police._chasers;
+      for (const c of ch || []) {
+        if (c.mode === 'out') continue;
+        if (Math.hypot((c.x || 0) - (p.x || 0), (c.z || 0) - (p.z || 0)) < 35) return true;
+      }
+    }
+    return false;
+  }
+  function remindB() {
+    const reach = reachable('KeyB');
+    if (reach.length) {
+      const c = reach[0];
+      toast('Đang bận — gần nhất có ' + catOf(c.s) + ', cách ' + Math.round(c.d) + ' m.',
+        'Busy — nearest service: ' + catOf(c.s) + ', ' + Math.round(c.d) + ' m', '#9ad0ff');
+    } else {
+      toast('Đang bận — quanh đây chẳng có dịch vụ nào để bấm B.',
+        'Busy — no service around here.', '#9ad0ff');
+    }
+  }
+  function runCand(c) {
+    const s = c.s;
+    if ((!s.usable || s.usable()) && s.act && s.act()) return true;
+    const w = s.why && s.why();
+    if (w) toast(w, w, '#ff9d5c');
+    return true;
+  }
+
+  // nearest place of a category, any distance (panel rows + routing)
+  function nearestOf(cat) {
+    const p = pos(); if (!p) return null;
+    let best = null, bd = Infinity;
+    const add = (x, z, label) => {
+      if (x == null || z == null) return;
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (d < bd) { bd = d; best = { x, z, d, label }; }
+    };
+    if (cat === 'fuel') { const f = A('fuel'); for (const s of (f && f.stations) || []) add(s.x, s.z, 'cây xăng Petrolimex'); }
+    else if (cat === 'nails') { const n = A('nails'); for (const s of (n && n.stalls) || []) add(s.x, s.z, 'tiệm vá xe'); }
+    else if (cat === 'food') {
+      const d = lifeDbg();
+      for (const pl of (d && d.places) || []) add(pl.x, pl.z, pl.vi || 'quán ăn');
+      const v = d && d.vendorsNear ? d.vendorsNear(1e6) : null;
+      if (v) add(v.x, v.z, 'hàng ăn vặt');
+    } else if (cat === 'trade') {
+      const t = A('trade');
+      for (const s of (t && t.shops) || []) add(s.px, s.pz, s.vi || 'tiệm phố nghề');
+    }
+    return best;
+  }
+  // what the player likely needs right now (VIEC mục 3)
+  function needCat() {
+    const f = A('fuel'), st = ps();
+    const v = st && !st.onFoot ? st.vehicle : null;
+    if (f && v && f.tankOf && f.tankOf(v) && f.fuelOf(v) < f.tankOf(v) * 0.25) return 'fuel';
+    const n = A('nails');
+    if (n && n.isFlat && n.isFlat()) return 'nails';
+    return 'trade';
+  }
+
+  // ---- chooser / "Tìm chỗ gần nhất" panel ----
+  let pick = null, pickEl = null;
+  const NEED_ROWS = [['fuel', 'Đổ xăng'], ['nails', 'Vá xe'], ['food', 'Ăn uống'], ['trade', 'Buôn bán']];
+  function fmtM(d) { return d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'; }
+  function openPick(mode, list) {
+    closePick();
+    const rows = mode === 'pick' ? list.map((c) => ({ vi: c.vi, d: c.d, c: c.c }))
+      : NEED_ROWS.map(([cat, vi]) => {
+        const dest = nearestOf(cat);
+        return { vi, d: dest ? dest.d : null, dest, need: cat === needCat() };
+      });
+    if (mode === 'near' && !rows.some((r) => r.dest)) { nearestNeed(); return; }
+    pick = { mode, rows };
+    renderPick();
+  }
+  function ensurePick() {
+    if (pickEl) return pickEl;
+    const st = document.createElement('style');
+    st.textContent = '#nb-pick{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:25;display:none;' +
+      'background:rgba(10,16,32,.93);border:1px solid rgba(120,220,255,.5);border-radius:10px;padding:8px 12px;' +
+      'color:#eaf6ff;font:600 13px system-ui;min-width:240px;box-shadow:0 4px 18px rgba(0,0,0,.5)}' +
+      '#nb-pick .ttl{color:#78dcff;margin-bottom:4px}' +
+      '#nb-pick .row{cursor:pointer;padding:2px 6px;border-radius:6px;white-space:nowrap}' +
+      '#nb-pick .row:hover{background:rgba(120,220,255,.15)}' +
+      '#nb-pick .row.need{color:#ffd54a}' +
+      '#nb-pick .hintx{color:#8fa3bf;font-weight:500;font-size:11px;margin-top:4px}' +
+      '@media (max-width:1180px){#nb-pick{bottom:254px}}' +
+      '@media (pointer:coarse){#nb-pick{bottom:374px}}';
+    document.head.appendChild(st);
+    pickEl = document.createElement('div');
+    pickEl.id = 'nb-pick';
+    (document.getElementById('ui') || document.body).appendChild(pickEl);
+    return pickEl;
+  }
+  function renderPick() {
+    if (!pick) return;
+    const e = ensurePick();
+    e.textContent = '';
+    const t = document.createElement('div');
+    t.className = 'ttl';
+    t.textContent = pick.mode === 'pick' ? 'Hai chỗ sát nhau — chọn:' : 'Tìm chỗ gần nhất';
+    e.appendChild(t);
+    pick.rows.forEach((r, i) => {
+      const d = document.createElement('div');
+      d.className = 'row' + (r.need ? ' need' : '');
+      d.textContent = (i + 1) + '. ' + r.vi + ' — ' + (r.d == null ? '—' : fmtM(r.d)) + (r.need ? ' (đang cần)' : '');
+      d.onclick = () => chooseRow(i);
+      e.appendChild(d);
+    });
+    const h = document.createElement('div');
+    h.className = 'hintx';
+    h.textContent = 'phím 1–4 hoặc bấm chuột · B/Esc đóng';
+    e.appendChild(h);
+    e.style.display = 'block';
+  }
+  function closePick() {
+    if (!pick) return;
+    pick = null;
+    if (pickEl) pickEl.style.display = 'none';
+  }
+  function chooseRow(i) {
+    const p0 = pick;
+    if (!p0 || !p0.rows[i]) { closePick(); return; }
+    const r = p0.rows[i], mode = p0.mode;
+    closePick();
+    if (mode === 'pick') { runCand(r.c); return; }
+    if (!r.dest) { toast('Chỗ này chẳng có ' + r.vi.toLowerCase() + ' nào.', 'Nothing like that around here.', '#9ad0ff'); return; }
+    setRoute(r.dest);
+  }
+
+  // ---- route on the map: own Dijkstra over city.roads (story.js keeps its own) ----
+  let route = null, rGraph = null;
+  function roadGraph() {
+    const R = ctx.city && ctx.city.roads;
+    if (!R || !R.nodes || !R.edges) return null;
+    if (rGraph && rGraph.R === R) return rGraph;
+    const idx = new Map();
+    const adj = R.nodes.map((n, i) => { idx.set(n, i); return []; });
+    for (const e of R.edges) {
+      if (e.kind === 'lane' || !adj[e.a] || !adj[e.b]) continue;
+      adj[e.a].push(e.b); adj[e.b].push(e.a);
+    }
+    rGraph = { R, idx, adj };
+    return rGraph;
+  }
+  function roadRouteTo(a, b) {
+    const G = roadGraph();
+    if (!G) return [{ x: a.x, z: a.z }, { x: b.x, z: b.z }];
+    try {
+      const nr = G.R.nearest(a.x, a.z), nt = G.R.nearest(b.x, b.z);
+      const s = nr && G.idx.get(nr.node), t = nt && G.idx.get(nt.node);
+      if (s == null || t == null || s === t) throw 0;
+      const N = G.R.nodes.length;
+      const dist = new Float64Array(N).fill(Infinity);
+      const from = new Int32Array(N).fill(-1);
+      const seen = new Uint8Array(N);
+      const hd = [0], hi = [s];          // binary heap of [dist, node]
+      dist[s] = 0;
+      const sw = (i, j) => { const td = hd[i]; hd[i] = hd[j]; hd[j] = td; const ti = hi[i]; hi[i] = hi[j]; hi[j] = ti; };
+      const push = (d, i) => { hd.push(d); hi.push(i); let c = hd.length - 1;
+        while (c > 0) { const p = (c - 1) >> 1; if (hd[p] <= hd[c]) break; sw(p, c); c = p; } };
+      const pop = () => { const d = hd[0], i = hi[0]; const ld = hd.pop(), li = hi.pop();
+        if (hd.length) { hd[0] = ld; hi[0] = li; let p = 0;
+          for (;;) { const l = 2 * p + 1, r = l + 1; let m = p;
+            if (l < hd.length && hd[l] < hd[m]) m = l;
+            if (r < hd.length && hd[r] < hd[m]) m = r;
+            if (m === p) break; sw(m, p); p = m; } }
+        return [d, i]; };
+      while (hd.length) {
+        const [d, u] = pop();
+        if (seen[u]) continue;
+        seen[u] = 1;
+        if (u === t) break;
+        const un = G.R.nodes[u];
+        for (const v of G.adj[u]) {
+          const vn = G.R.nodes[v];
+          const nd = d + Math.hypot(un.x - vn.x, un.z - vn.z);
+          if (nd < dist[v]) { dist[v] = nd; from[v] = u; push(nd, v); }
+        }
+      }
+      if (!seen[t]) throw 0;
+      const rev = [];
+      for (let u = t; u >= 0; u = from[u]) { rev.push(u); if (u === s) break; }
+      rev.reverse();
+      const pts = [{ x: a.x, z: a.z }];
+      for (const u of rev) pts.push({ x: G.R.nodes[u].x, z: G.R.nodes[u].z });
+      pts.push({ x: b.x, z: b.z });
+      return pts;
+    } catch (err) { return [{ x: a.x, z: a.z }, { x: b.x, z: b.z }]; }
+  }
+  function setRoute(dest) {
+    const p = pos(); if (!p) return;
+    route = { x: dest.x, z: dest.z, label: dest.label, pts: roadRouteTo(p, dest) };
+    toast('Vẽ đường tới ' + dest.label + ' — ' + fmtM(dest.d) + ' (bản đồ đang mở)',
+      'Route drawn — ' + fmtM(dest.d) + ' away', '#78dcff');
+    if (ctx.hud && ctx.hud.toggleBigMap) ctx.hud.toggleBigMap(true);
+  }
+  if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
+    ctx.hud.addMapLayer((g, W2M) => {
+      if (!route) return;
+      g.save();
+      g.setLineDash([7, 5]);
+      g.strokeStyle = 'rgba(120,220,255,0.95)';
+      g.lineWidth = 3;
+      g.beginPath();
+      const pts = route.pts || [];
+      for (let i = 0; i < pts.length; i++) {
+        const q = W2M(pts[i].x, pts[i].z);
+        if (i === 0) g.moveTo(q[0], q[1]); else g.lineTo(q[0], q[1]);
+      }
+      g.stroke();
+      g.setLineDash([]);
+      const pd = W2M(route.x, route.z);
+      g.fillStyle = '#78dcff';
+      g.beginPath(); g.arc(pd[0], pd[1], 5, 0, Math.PI * 2); g.fill();
+      g.restore();
+    });
   }
 
   function ensureEl() {
@@ -362,6 +718,12 @@ export function create(ctx) {
   function update(h) {
     clock += h;
     if (greetT > 0) greetT -= h;
+    // route ends when the player arrives; a busy screen closes the chooser panel
+    if (route) {
+      const pr = pos();
+      if (!pr || Math.hypot(pr.x - route.x, pr.z - route.z) < 15) route = null;
+    }
+    if (pick && busyUi()) closePick();
     scanT += h;
     if (scanT < SCAN_H) return;
     scanT = 0;
@@ -413,6 +775,10 @@ export function create(ctx) {
   function panelOpen() {
     if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) return true;
     if (ctx.mmenu && ctx.mmenu.isOpen) return true;
+    // VIEC code31: tiệm buôn / tiệm độ tự vẽ panel riêng (không qua hud) —
+    // đứng trước panel thì B phải để chính nó đóng, không được từ chối
+    const t = A('trade'); if (t && t.isOpen) return true;
+    const g = A('garage'); if (g && g.isOpen) return true;
     return false;
   }
 
@@ -435,6 +801,15 @@ export function create(ctx) {
     if (m && m.menuOpen) {
       // metro menu owns digits/Esc; E also closes it (same as O)
       if (e.code === 'KeyE') return synth('metro', 'KeyO');
+      if (e.code === 'KeyB') return true;   // consume — no off-topic "Chưa tới tiệm"
+      return false;
+    }
+    // chooser / nearest-place panel owns its digits first (B/Esc close it)
+    if (pick) {
+      if (e.code === 'Escape' || e.code === 'KeyB') { closePick(); return true; }
+      const mm = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+      if (mm) { chooseRow(+mm[1] - 1); return true; }
+      closePick();   // phím khác: panel chỉ là tạm bợ — đóng, phím xuống xử tiếp
       return false;
     }
     if (e.code === 'KeyE') {
@@ -445,9 +820,36 @@ export function create(ctx) {
       return false;
     }
     if (e.code === 'KeyB') {
-      const c = candidates().KeyB;
-      if (c && c.s.act && c.s.act()) return true;
-      return false;   // không có gì: phím cũ (life/garage/trade) tự nhận
+      // VIEC code31: dịch vụ GẦN NHẤT trong tầm nhận phím B — kể cả khi phải
+      // từ chối (nói đúng lý do). Không còn đường rơi xuống "Chưa tới tiệm".
+      // onboarding tip đang hiện: B chính là phím dismiss — tips.key() không
+      // nuốt phím, chỉ hoàn thành hint; xong rồi thì dịch vụ cứ chạy bình thường
+      const tp = A('tips'); if (tp && tp.key) tp.key(e);
+      if (busyB()) { remindB(); return true; }   // dialog/race/chase: one line only
+      const reach = reachable('KeyB');
+      if (reach.length) {
+        // two DIFFERENT services standing side by side: tiny chooser, no guessing
+        const byCat = [];
+        for (const c of reach) {
+          const cat = catOf(c.s);
+          if (!byCat.some((x) => x.cat === cat)) byCat.push({ cat, c });
+        }
+        if (byCat.length > 1 &&
+            Math.hypot(byCat[1].c.pt.x - byCat[0].c.pt.x, byCat[1].c.pt.z - byCat[0].c.pt.z) < 8) {
+          // đứng sát dịch vụ gần nhất (hint đã hiện rõ tênh hênh): B làm luôn,
+          // chooser chỉ dành khi cả hai còn chưa rõ ý
+          if (reach[0].d <= 1.5) return runCand(reach[0]);
+          // đang ngồi quán bia: B = đứng dậy luôn, không hỏi lại (ý định rõ)
+          const sit = ctx.biahoi && ctx.biahoi.phase === 'sitting'
+            ? byCat.find((x) => x.cat === CAT_VI.biahoi) : null;
+          if (sit) return runCand(sit.c);
+          openPick('pick', byCat.map((x) => ({ vi: x.cat, d: x.c.d, c: x.c })));
+          return true;
+        }
+        return runCand(reach[0]);
+      }
+      openPick('near');
+      return true;   // luôn có một câu trả lời — phím không rơi xuống đâu cả
     }
     if (e.code === 'KeyQ') {
       if (story && story.nearGiver && story.nearGiver()) return false;   // nói chuyện nhiệm vụ thắng
@@ -485,6 +887,10 @@ export function create(ctx) {
       get hints() { return shown ? shown.split('\n') : []; },
       visible() { return !!el && el.style.display === 'block'; },
       specs() { return specs.map((s) => s.id); },
+      // VIEC code31 test hooks: chooser/nearest panel + drawn route
+      pick() { return pick ? { mode: pick.mode, rows: pick.rows.map((r) => ({ vi: r.vi, d: r.d, need: !!r.need })) } : null; },
+      route() { return route ? { x: route.x, z: route.z, label: route.label, n: (route.pts || []).length } : null; },
+      clearRoute() { route = null; },
       reset() { for (const k in greetState) delete greetState[k]; prevIds = new Set(); greetT = 0; },
       why() {
         const p = ps();

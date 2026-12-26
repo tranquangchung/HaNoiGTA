@@ -13,7 +13,14 @@ import { getLib } from '../world/35_chars.js';
 import { PLACES, BUFFS, TUNE, CHECKPOINTS, CHECK_HOURS, CUSTOMER_LINES, VENDOR_SNACKS } from './life_data.js';
 
 const SAVE_KEY = 'hanoi36_life';
-const HUNGER_RATE = 0.1, HUNGER_MIN = 20, FULL_FOR = 60;   // health a second lost to hunger, its floor, seconds a meal holds
+const HUNGER_RATE = 1 / 6, HUNGER_MIN = 20, FULL_FOR = 60;   // fed a second lost to hunger (100→20 ≈ 8 min), its floor, seconds a meal holds
+// fed sets the stamina CEILING (state.stMax): 25 at the hungry floor, 100 when full
+const ST_CEIL_MIN = 25;
+// reminder toasts as the ceiling drops (lowest first, so a sudden drop says only the worst line)
+const CEIL_SAY = [
+  [60, 'Bụng réo rồi, ăn gì đi mới chạy nhanh được!', 'Your belly is growling — eat something to keep running fast!'],
+  [40, 'Đói hết cả chân rồi! Cho Minh xin một tô phở đi mà chạy tiếp!', 'So hungry the legs gave out! Grab Minh a bowl of pho to keep going!'],
+];
 // lowest first, so a sudden drop says only the worst line
 const HUNGER_SAY = [
   [20, 'Minh đói lả rồi! Máu không hồi được nữa, tìm quán ăn gì đi!', 'Starving! Eat something, health will not recover'],
@@ -263,12 +270,14 @@ export function create(ctx) {
     buffs: { coffee: 0, bunCha: 0, tipsy: 0, cups: 0 },
     stats: { meals: 0, served: 0, earned: 0, tips: 0, bestDay: 0, dogs: 0, escaped: 0, breath: 0 },
     today: { served: 0, earned: 0, tips: 0, lost: 0 },
+    fed: null,   // belly fullness (hunger level) survives a reload
   };
   try {
     const o = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (o && typeof o === 'object') {
       for (const k of ['buffs', 'stats', 'today'])
         if (o[k]) for (const kk of Object.keys(S[k])) if (typeof o[k][kk] === 'number' && isFinite(o[k][kk])) S[k][kk] = o[k][kk];
+      if (typeof o.fed === 'number' && isFinite(o.fed)) S.fed = o.fed;
     }
   } catch (e) { /* fresh */ }
   let dirty = false, saveT = 0;
@@ -500,16 +509,39 @@ export function create(ctx) {
   let lastHp = null, swayT = 0, breathCd = 0, wasDead = false;
   // Hunger: st.fed is how much health the belly can hold up. It sinks with time, health
   // sinks with it, food lifts it. It weakens but never kills (stops at HUNGER_MIN).
-  let fullT = 0, hungerSaid = 100;
+  let fullT = 0, hungerSaid = 100, ceilSaid = 100, fedInit = false;
+  // hunger holds still while a dialog / menu is open (pause already freezes step())
+  function menusOpen() {
+    if (ctx.state.paused) return true;
+    if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) return true;
+    if (ctx.mmenu && ctx.mmenu.isOpen) return true;
+    const ph = (ctx.addons || []).find((a) => a && a.id === 'phone');
+    return !!(ph && ph.isOpen);
+  }
   function hunger(st, h) {
     if (st.dead || !(st.health > 0)) return;
-    if (st.fed === undefined || st.health > st.fed) st.fed = st.health;      // healed some other way
+    if (menusOpen()) return;
+    if (!fedInit) {                                   // first tick: restore the saved hunger level
+      fedInit = true;
+      if (typeof S.fed === 'number' && isFinite(S.fed)) {
+        st.fed = Math.max(HUNGER_MIN, Math.min(100, S.fed));
+        if (st.health > st.fed) st.health = st.fed;   // belly caps health, even right after a load
+      } else st.fed = st.health;
+    }
+    if (st.health > st.fed) st.fed = st.health;       // healed some other way
     if (fullT > 0) fullT -= h;
     else if (st.fed > HUNGER_MIN) st.fed = Math.max(HUNGER_MIN, st.fed - HUNGER_RATE * h);
     if (st.health > st.fed) st._prevHp = st.health = st.fed;                 // not a hit: rest still heals
+    // fed also sets the stamina ceiling the HUD and 30_player.js read
+    st.stMax = ST_CEIL_MIN + (100 - ST_CEIL_MIN) * Math.max(0, Math.min(1, (st.fed - HUNGER_MIN) / (100 - HUNGER_MIN)));
+    if (Math.abs((S.fed === null ? 101 : S.fed) - st.fed) >= 1) { S.fed = st.fed; dirty = true; }
     if (st.fed > hungerSaid + 5) hungerSaid = 100;
     for (const [lv, vi, en] of HUNGER_SAY) {
       if (st.fed <= lv && hungerSaid > lv) { hungerSaid = lv; toast(vi, en, '#ffb35c'); break; }
+    }
+    if (st.stMax > 65) ceilSaid = 100;
+    for (const [lv, vi, en] of CEIL_SAY) {
+      if (st.stMax <= lv && ceilSaid > lv) { ceilSaid = lv; toast(vi, en, '#ffcf5c'); break; }
     }
   }
   function applyBuffs(h) {

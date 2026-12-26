@@ -956,8 +956,38 @@ export function buildCrowd(THREE, city, opts = {}) {
       knockR = 0.8; flingK = 0.32; downBase = 0.8; pHit = pspd > 3.2;
     }
     reactFrame(ctx, pst, dt, ppx, ppz, pvx, pvz, pspd);
+    // GOPY: late-night thinning — 23:00–05:00 most peds are home, the streets
+    // shouldn't be as crowded as noon. Deterministic per-walker subset (hash of
+    // w.i) so the same peds vanish every frame; street vendors (vend) and push
+    // carts keep working — xiên que sellers ARE the 3 AM crowd.
+    const hr = ctx && ctx.state ? (6 + (ctx.state.dayT || 0) * 24) % 24 : 12;
+    const keepPct = hr >= 23 || hr < 4 ? 0.16 : hr < 5 ? 0.38 : 1;
+    const thinned = keepPct < 1;
     let vI = 0, pI = 0;
     for (const w of walkers) {
+      if (thinned && w.kind !== 'vend' && w.kind !== 'push' &&
+          ((w.i * 2654435761) >>> 0) % 100 >= keepPct * 100) {
+        // park the hidden ped: skinned rig far away, instanced slots zeroed,
+        // excluded from debug near/nearest counts, shout bubble cleared
+        if (CH) {
+          if (w.e) cr.set(w.e, 1e6, 0, 1e6, 0, 0);
+        } else {
+          // instanced fallback: W.* only exist when CH is false
+          put(W.torso, w.i, 0, -50, 0, 0, 0, 0);
+          put(W.head, w.i, 0, -50, 0, 0, 0, 0);
+          put(W.legs, w.i * 2, 0, -50, 0, 0, 0, 0);
+          put(W.legs, w.i * 2 + 1, 0, -50, 0, 0, 0, 0);
+          put(W.arms, w.i * 2, 0, -50, 0, 0, 0, 0);
+          put(W.arms, w.i * 2 + 1, 0, -50, 0, 0, 0, 0);
+          if (w.dress) put(W.dress, dressM.get(w.i), 0, -50, 0, 0, 0, 0);
+          if (w.hat === 1) put(W.hat, hatM.get(w.i), 0, -50, 0, 0, 0, 0);
+          else if (w.hat === 2) put(W.cap, capM.get(w.i), 0, -50, 0, 0, 0, 0);
+          if (w.mask) put(W.mask, maskM.get(w.i), 0, -50, 0, 0, 0, 0);
+        }
+        for (const b of bubbles) if (b.w === w) { b.t = 0; b.sp.visible = false; }
+        w.cx = undefined; w.cz = undefined;
+        continue;
+      }
       // knocked-down / getting-up state machine (skips normal locomotion)
       let wDown = false;
       if (w.downT > 0 || w.riseT >= 0) {

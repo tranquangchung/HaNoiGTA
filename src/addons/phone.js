@@ -208,7 +208,7 @@ export function create(ctx) {
           `<div class="ph-card" style="margin-top:10px"><div class="ph-row"><span>Thời tiết</span><b data-k="wx">${w.icon} ${w.vi}</b></div>` +
           `<div class="ph-row"><span>Nhiệt độ</span><b data-k="temp">${Math.round(w.temp)}°C</b></div>` +
           `<div class="ph-row"><span>Độ ướt mặt đường</span><b data-k="wet">${Math.round(w.wet * 100)}%</b></div></div>` +
-          `<button class="ph-btn" data-act="sleep"><span class="em">🛏️</span><span>Ngủ đến sáng<small>Sleep until 07:00 · hồi đầy máu / full health</small></span><span class="r">${fmtVND(SLEEP_FEE)}</span></button>` +
+          `<button class="ph-btn" data-act="sleep"><span class="em">🛏️</span><span>Ngủ đến sáng<small>Sleep until 07:00 · dậy không no / wake up not full</small></span><span class="r">${fmtVND(SLEEP_FEE)}</span></button>` +
           msgHtml();
       },
       live() {
@@ -220,7 +220,8 @@ export function create(ctx) {
       html() {
         const r = radio();
         if (!r) return head('📻 Radio', 'Radio') + '<div class="ph-card">Radio không khả dụng.</div>';
-        const p = ps(), riding = p && !p.onFoot;
+        // LOI: match radio.js riding() — a dead rider is not "waiting to ride"
+        const p = ps(), riding = !!(p && !p.onFoot && p.vehicle && !p.dead);
         return head('📻 Radio', 'Radio') +
           `<div class="ph-card"><div style="font-size:10px;opacity:.65;letter-spacing:1px" data-k="rstate">${radioState()}</div>` +
           `<div style="font-weight:800" data-k="np">${npText()}</div></div>` +
@@ -231,7 +232,7 @@ export function create(ctx) {
           '<div class="ph-hint">Q khi đi xe: đổi đài · Q while riding: next station</div>';
       },
       live() { return { rstate: radioState(), np: npText() }; },
-      sig() { const r = radio(), p = ps(); return r ? r.index + ':' + !!(p && !p.onFoot) : ''; },
+      sig() { const r = radio(), p = ps(); return r ? r.index + ':' + !!(p && !p.onFoot && p.vehicle && !p.dead) : ''; },
     },
   };
   const unreadN = () => (ctx.feed ? ctx.feed.unread | 0 : 0);
@@ -449,6 +450,9 @@ export function create(ctx) {
   function sleep() {
     const p = ps();
     if (!p || p.dead) return result(false, 'Không thể ngủ lúc này', 'You cannot sleep right now');
+    // code21: you cannot check into a room while still riding — no mid-drive
+    // teleport to 07:00 with the bike under you (callRide has the same gate)
+    if (!p.onFoot || p.vehicle) return result(false, 'Đang ngồi trên xe thì không ngủ được!', 'Not while you are riding!');
     if (ctx.police && (ctx.police.stars || 0) > 0) return result(false, 'Đang bị truy đuổi, ngủ sao được!', 'Police are after you — no sleeping!');
     const h = hours();
     if (h >= 6 && h < 10) return result(false, 'Trời đã sáng rồi!', 'It is already morning!');
@@ -456,8 +460,9 @@ export function create(ctx) {
     p.money -= SLEEP_FEE;
     lastMoney = p.money;
     gs.dayT = MORNING_DAYT;
-    p.health = 100;
-    if (typeof p.stamina === 'number') p.stamina = 100;
+    // sleep does NOT fill the belly: hunger (life.js) still owns health, and
+    // stamina only comes back up to the hunger ceiling (stMax)
+    if (typeof p.stamina === 'number') p.stamina = Math.min(100, typeof p.stMax === 'number' ? p.stMax : 100);
     stats.sleeps++;
     saveStats();
     result(true, '🛏️ Ngủ một giấc ngon — đã 07:00 sáng', 'Slept well — it is 07:00');

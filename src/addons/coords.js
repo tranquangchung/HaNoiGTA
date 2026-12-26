@@ -20,7 +20,8 @@ export function create(ctx) {
       const v = ps.vehicle && !ps.onFoot ? ps.vehicle.state : null;
       const sp = v ? Math.hypot(v.vx || 0, v.vz || 0) : 0;
       // brakes take well under 1 m/s per step; losing 3 at once is a wall
-      if (v && prev - sp > 3) { bump = { x: v.x, z: v.z }; bumpT = 20; }
+      // LOI: death zeroes the vehicle speed — that sudden stop is no crash
+      if (v && !ps.dead && prev - sp > 3) { bump = { x: v.x, z: v.z }; bumpT = 20; }
       prev = sp;
       if (bumpT > 0 && (bumpT -= h) <= 0) bump = null;
       if ((t -= h) > 0) return;

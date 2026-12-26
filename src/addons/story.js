@@ -8,7 +8,7 @@
 // Phím tương tác: Q (phím trống — xem audit phím trong redlight.js, 2026-12-09).
 // Enter/Space/Esc/chữ số chỉ bị "nuốt" khi UI cốt truyện (intro/hộp thoại/thẻ chương) đang mở.
 import { CHAPTERS, INTRO, SPOTS, TYPES } from './story_data.js';
-import { PAY_LINES, HOURS } from './story_pay.js';
+import { PAY_LINES, HOURS, GATES } from './story_pay.js';
 import { createCast } from './story_cast.js';
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { getLib } from '../world/35_chars.js';
@@ -1401,6 +1401,16 @@ export function create(ctx) {
   function talkToGiver() {
     if (!giverDef) return;
     const def = giverDef;
+    // hard closing gate (GATES in story_pay.js): past the closing hour the giver turns
+    // Minh away — no fee, no mission. Only when the world clock exists (smoke fakes lack dayT).
+    const gt = GATES[def.id], s = ctx.state;
+    if (gt && s && typeof s.dayT === 'number' && (6 + s.dayT * 24) % 24 >= gt.after) {
+      openTalk([
+        { sp: gt.sp, vi: gt.vi },
+        { sp: '', vi: 'Nhận ghi đến 18:15, 18:30 ra số.' },
+      ], { after: () => {}, cancel: () => {} });
+      return;
+    }
     // a job that costs money (treating the table, a bet, a gift) needs the money first
     const need = def.need || def.cost || 0;
     if (need > purse()) {

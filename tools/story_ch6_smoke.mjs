@@ -413,7 +413,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const hd0 = mod.SPOTS.hangdao(W0.city, W0.LAYOUT);
   ok(Math.hypot(hb.x - hd0.x, hb.z - hd0.z) > 100, 'hangbai xa hangdao >100m (thuc te ' + Math.hypot(hb.x - hd0.x, hb.z - hd0.z).toFixed(0) + 'm)');
   // hangdao khong trung vet voi cac spot khac (khong can thiet o day — chi kiem ten khac rong)
-  ok(hs.name !== 'góc Phố Cổ' && hs.name !== 'sạp sổ mơ', 'hangdao ten khac ten spot ch5 (khong trung lap)');
+  ok(hs.name !== 'góc Phố Cổ' && hs.name !== 'sạp sổ giải mơ', 'hangdao ten khac ten spot ch5 (khong trung lap)');
 }
 
 // ==================================================================
