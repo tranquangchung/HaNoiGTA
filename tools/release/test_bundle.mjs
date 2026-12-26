@@ -159,6 +159,10 @@ async function main() {
     ['export rename', "export { A as B };\nimport { A } from './a.js';\n", /không hỗ trợ 'A as B'|unsupported export specifier/],
     ['import sau code', "export const X = 1;\nimport { A } from './a.js';\n", /import sau code/],
   ];
+  await t('import tên không export thì fail rõ', () => {
+    const root = mkRoot({ 'assets/three/build/three.module.min.js': FAKE_THREE, 'src/x.js': "import { A, C } from './a.js';\nconsole.log(A, C);\n", 'src/a.js': 'export const A = 1, B = [1, 2];\n' });
+    assert.ok(/cần 'C'/.test(runBundlerFail(root, join(root, 'o.js'))));
+  });
   for (const [name, code, re] of bads) {
     await t('bad form fail rõ: ' + name, () => {
       const root = mkRoot({ 'assets/three/build/three.module.min.js': FAKE_THREE, 'src/x.js': code });
@@ -181,7 +185,7 @@ async function main() {
   await import(pathToFileURL(realOut).href);
   const BR = globalThis.__HN_BUNDLE;
   await t('real: sweep __req tất cả module trừ src/main.js', () => {
-    assert.strictEqual(BR.keys.length, 100, 'keys = 78 src + 21 jsm + three');
+    assert.strictEqual(BR.keys.length, countSrcJs(join(REPO, 'src')) + 22, 'keys = src + 21 jsm + three');
     const fails = [];
     for (const k of BR.keys) {
       if (k === 'src/main.js') continue;
@@ -196,6 +200,7 @@ async function main() {
     assert.ok(T3.REVISION, 'REVISION');
     assert.ok(T3.SRGBColorSpace, 'SRGBColorSpace');
     assert.ok(BR.req('src/core/00_const.js').KIT, 'KIT');
+    assert.strictEqual(BR.req('src/core/streets.js').OQ_STEP, 62, 'export const A = .., B = .. xuất đủ mọi tên');
     assert.strictEqual(typeof BR.req('src/world/35_chars.js').getLib, 'function');
     assert.strictEqual(typeof BR.req('src/world/35_chars.js').setLib, 'function');
   });
