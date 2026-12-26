@@ -22,6 +22,7 @@ export const KIT = {
   rider: [0xe8b48c, 0xc98d5f, 0x8a5a3a, 0xf0c9a8],
   shirt: [0xff8fb1, 0x7fd8ff, 0xffe08a, 0x9dff9d, 0xffffff, 0xff6b4a],
   skin: 0xe8b48c, hair: 0x201612, denim: 0x33507a,
+  copCloth: 0xcfa23a, copPants: 0xbd922f,   // CSGT uniform: sand yellow, white helmet
   police: 0x27408a, policeStripe: 0xe8e8e8,
   trainBody: 0x7a2e2a, trainStripe: 0xd9c9a8, rail: 0x9a9aa0, tie: 0x4a3a2c,
   glass: 0x9fc4d8, towerLit: 0xffe9b0,

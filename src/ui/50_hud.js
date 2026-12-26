@@ -406,7 +406,7 @@ export function createHUD(ctx) {
     const shT = h('div', null, el.shop, 'CỬA HÀNG — STREET SHOP');
     shT.style.cssText = 'font-weight:900;color:#ffd24a;font-size:15px;margin-bottom:8px;letter-spacing:1px';
     el.shopList = h('div', null, el.shop);
-    const shH = h('div', null, el.shop, 'Nhấn [T] hoặc [ESC] để đóng');
+    const shH = el.shopFoot = h('div', null, el.shop, '');
     shH.style.cssText = 'opacity:.6;font-size:11px;margin-top:8px;text-align:center';
 
     buildBigMap(R);
@@ -1586,23 +1586,36 @@ export function createHUD(ctx) {
 
   // ---- shop panel (2026-12-09) ----
   let shopOn = false;
+  let shopBuy = [];
   function shopOpen(items, onBuy) {
     if (!mounted || !el.shopList) return;
     shopOn = true;
     el.shopList.innerHTML = '';
+    const vi = lang === 'vi';
+    el.shopFoot.textContent = vi ? 'Bấm số để mua, Esc để đóng' : 'Press a number to buy, Esc to close';
+    shopBuy = [];
     for (const it of items) {
       const row = h('div', null, el.shopList);
       row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid #333';
       const lab = h('div', null, row);
-      lab.innerHTML = '<b style="color:#ffd24a">' + it.vi + '</b> — ' + it.en;
+      const n = shopBuy.length + 1;
+      lab.innerHTML = (n < 10 ? '<span style="display:inline-block;min-width:20px;text-align:center;margin-right:8px;border:1px solid #777;border-radius:5px;font-weight:800">' + n + '</span>' : '') +
+        '<b style="color:#ffd24a">' + (vi ? it.vi : it.en) + '</b>';
       const btn = h('button', null, row, fmtVND(it.cost));
       btn.style.cssText = 'margin-left:auto;background:#d4a537;border:0;border-radius:7px;padding:5px 12px;font-weight:800;cursor:pointer;color:#14161c;white-space:nowrap';
       btn.onclick = () => { if (onBuy) onBuy(it); };
+      shopBuy.push(btn.onclick);
     }
     el.shop.style.display = 'block';
   }
   function shopClose() { shopOn = false; if (el.shop) el.shop.style.display = 'none'; }
   function shopIsOpen() { return shopOn; }
+  // number keys: buy row n (1-based); false when the shop is shut or has no such row
+  function shopPick(n) {
+    if (!shopOn || !shopBuy[n - 1]) return false;
+    shopBuy[n - 1]();
+    return true;
+  }
 
   // ---- photo mode (batch 2026-12-09): hide the whole HUD for screenshots ----
   let photoOn = false;
@@ -1617,7 +1630,7 @@ export function createHUD(ctx) {
   return {
     mount, update, toast, setLang, pause, showTitle, hideTitle, visible,
     toggleBigMap, addMapLayer,
-    shopOpen, shopClose, shopIsOpen,
+    shopOpen, shopClose, shopIsOpen, shopPick,
     photoToggle, photoIsOn,
     // GOPY #54: hook test tự động — góc xoay map hiện hành + world→minimap
     mapRotDeg() { return mapRot === null ? null : Math.round((mapRot * 180 / Math.PI) * 10) / 10; },

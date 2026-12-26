@@ -654,7 +654,7 @@ function homePicked(st, def, K, c) {
     st.cp = cp;
     st.police = K.makePoliceCar();
     K.addProp(st.police, cp.x, cp.z);
-    st.officer = K.makeNpc(K.KIT.police);
+    st.officer = K.makeNpc(K.KIT.copCloth);
     K.addProp(st.officer, cp.x + 2.4, cp.z + 1.6);
     st.mine.push(st.police, st.officer);
     K.toast('Tự lái về nhà Minh — chỗ cột sáng đỏ là chốt công an thổi nồng độ cồn đấy.', 'Drive home — a red light column marks the breathalyser checkpoint mid-way.', '#ff4d6d');

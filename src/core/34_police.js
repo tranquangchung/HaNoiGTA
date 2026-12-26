@@ -88,13 +88,13 @@ export function createPolice(THREE, city, opts) {
     add(new THREE.BoxGeometry(0.20, 0.40, 0.06), mBody, 0, 0.60, 0.48);  // shield
     const wl = add(gWheel, mDark, 0, 0.26, 0.58); wl.rotation.z = Math.PI / 2;
     const wr = add(gWheel, mDark, 0, 0.26, -0.55); wr.rotation.z = Math.PI / 2;
-    // rider: real rig in drive pose (navy palette + helmet); boxy fallback
+    // rider: real rig in drive pose (yellow CSGT palette + white helmet); boxy fallback
     let cchar = null;
     if (lib) {
       cchar = lib.spawn(COP_TPL[chasers.length % COP_TPL.length], {
-        pose: 'drive', hat: 'helmet', hatColor: 0x182642,
+        pose: 'drive', hat: 'helmet', hatColor: 0xf4f4f0,
         palette: lib.randomColors(Math.random,
-          { shirt: 0x1B2A4A, pants: 0x131F38, shoes: 0x0E0E0E }),
+          { shirt: KIT.copCloth, pants: KIT.copPants, shoes: 0x0E0E0E }),
       });
       // Seat top ~0.655 (box y 0.62 h 0.07). The drive clip keeps hips ~0.894
       // above origin (quaternion-only retarget, no root drop), so the origin
@@ -103,7 +103,7 @@ export function createPolice(THREE, city, opts) {
       cchar.group.position.set(0, -0.155, -0.12);
       body.add(cchar.group);
     } else {
-      add(gTorso, mBody, 0, 0.92, -0.12);
+      add(gTorso, lam(KIT.copCloth), 0, 0.92, -0.12);
       add(gHead, mSkin, 0, 1.22, -0.10);
       add(new THREE.SphereGeometry(0.115, 10, 8), mHelmet, 0, 1.26, -0.10);
     }
