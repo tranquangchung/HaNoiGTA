@@ -870,6 +870,8 @@ export function createPlayer(THREE, city, opts) {
   // local ±0.225, 1.00, 0.31 — the 36_scooter.js TUBE() grip loop). Targets
   // beyond reach clamp to full extension: fingers still wrap the tube.
   const GRIPS = [new THREE.Vector3(-0.225, 1.00, 0.31), new THREE.Vector3(0.225, 1.00, 0.31)];
+  // wrists for the two rideable bikes: above and behind their bars (32_vehicles.js), the palm lies on the grip
+  const WRIST = { scooter: [0.98, 0.30], motor: [1.01, 0.25] };
   const _iw = [new THREE.Vector3(), new THREE.Vector3()];        // grips in world
   const _aS = new THREE.Vector3(), _aC = new THREE.Vector3(), _aH = new THREE.Vector3();
   const _aE = new THREE.Vector3(), _aD = new THREE.Vector3(), _aP = new THREE.Vector3();
@@ -936,7 +938,8 @@ export function createPlayer(THREE, city, opts) {
     v.group.updateMatrixWorld(true);  // stale-matrixWorld trap: refresh first
     group.updateMatrixWorld(true);    // rider pose was written earlier this frame
     g.getWorldQuaternion(_vq);
-    for (let i = 0; i < 2; i++) { _iw[i].copy(GRIPS[i]); g.localToWorld(_iw[i]); }
+    const wr = pchar ? WRIST[v.type] : null;
+    for (let i = 0; i < 2; i++) { _iw[i].copy(GRIPS[i]); if (wr) { _iw[i].x = i ? 0.24 : -0.24; _iw[i].y = wr[0]; _iw[i].z = wr[1]; } g.localToWorld(_iw[i]); }
     let up, mid, hand;
     if (pchar) {
       if (!ikBones) {
@@ -959,6 +962,12 @@ export function createPlayer(THREE, city, opts) {
       mid[i].getWorldPosition(_aH); g.worldToLocal(_aH);
       const side = _aH.x >= 0 ? 1 : -1;
       ikArm(up[i], mid[i], hand[i], _iw[side > 0 ? 1 : 0], side, _vq);
+      const fam = wr && lib && lib.driveHand && lib.driveHand[lib.templates[pchar.tplIdx].fam], keep = fam && fam[i ? 'R' : 'L'];
+      if (keep && hand[i]) {                 // the palm stays flat on the bar whatever the arm did
+        hand[i].parent.updateWorldMatrix(true, false);
+        hand[i].parent.getWorldQuaternion(_qC).invert();
+        hand[i].quaternion.copy(_qC).multiply(_vq).multiply(keep);
+      }
     }
   }
 

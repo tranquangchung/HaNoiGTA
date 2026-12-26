@@ -37,6 +37,7 @@ export function createPolice(THREE, city, opts) {
   const gHead = new THREE.SphereGeometry(0.105, 10, 8);
   const gLight = new THREE.BoxGeometry(0.13, 0.09, 0.11);
   const gBar = new THREE.BoxGeometry(0.34, 0.04, 0.06);
+  const gHbar = new THREE.BoxGeometry(0.58, 0.04, 0.04), gStem = new THREE.BoxGeometry(0.05, 0.28, 0.05);
 
   let heat = 0;
   const chasers = [];
@@ -107,6 +108,8 @@ export function createPolice(THREE, city, opts) {
       add(new THREE.SphereGeometry(0.115, 10, 8), mHelmet, 0, 1.26, -0.10);
     }
     // light bar (per-chaser cloned materials so flash phase is independent)
+    add(gHbar, mDark, 0, 0.975, 0.28);                                     // handlebar under the hands
+    add(gStem, mDark, 0, 0.88, 0.37).rotation.x = -0.75;
     add(gBar, mDark, 0, 1.06, 0.30);
     const matL = lam(KIT.uiRed, KIT.uiRed);
     const matR = lam(0x38e1ff, 0x38e1ff);

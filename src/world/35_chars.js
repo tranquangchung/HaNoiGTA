@@ -290,6 +290,55 @@ async function loadTemplate(THREE, loader, base, fam, name, material) {
   return { name, fam, scene, parts, merged, full, unit, height: bb.max.y - bb.min.y };
 }
 
+// The source clip drives a car: hands in the air, fingers spread. Rewrite its arms,
+// hands and fingers once, so that every rider made from it (player, police, street
+// riders, far figures) holds a motorbike bar. BAR is in the rider's own frame
+// (origin at the feet of the standing figure, +z forward); bike models put their
+// bar there. Returns the two hand orientations in that frame, for the player's IK.
+export const BAR = { x: 0.24, y: 1.13, z: 0.40, wristUp: 0.05, wristBack: 0.08 };
+function gripBars(THREE, scene, clip) {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const inst = skelClone(scene), mixer = new THREE.AnimationMixer(inst);
+  mixer.clipAction(clip).play(); mixer.update(0.5 * clip.duration);
+  inst.updateMatrixWorld(true);
+  const B = (n) => inst.getObjectByName(n), P = (o) => o.getWorldPosition(V());
+  const turn = (bone, dq) => {          // rotate a bone by a world-space delta
+    const pw = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    bone.quaternion.premultiply(pw.clone().invert().multiply(dq).multiply(pw));
+    bone.updateWorldMatrix(false, true);
+  };
+  const aim = (bone, child, to) => turn(bone, new THREE.Quaternion()
+    .setFromUnitVectors(P(child).sub(P(bone)).normalize(), to.clone().sub(P(bone)).normalize()));
+  const done = [], hands = {};
+  for (const s of ['L', 'R']) {
+    const ua = B('UpperArm' + s), la = B('LowerArm' + s), hd = B('Hand' + s), k = B('Index1' + s) ? 1 : 2,
+      mid = B('Middle' + k + s), ix = B('Index' + k + s), pk = B('Pinky' + k + s);   // first knuckles: 1 (women) or 2 (men)
+    if (!ua || !la || !hd || !mid || !ix || !pk) return null;
+    const side = P(ua).x >= 0 ? 1 : -1;
+    const W = V(side * BAR.x, BAR.y + BAR.wristUp, BAR.z - BAR.wristBack), S = P(ua);
+    const L1 = S.distanceTo(P(la)), L2 = P(la).distanceTo(P(hd));
+    const dir = W.clone().sub(S), d = Math.min(dir.length(), L1 + L2 - 0.012); dir.normalize();
+    const pole = V(0.75 * side, -0.6, -0.25); pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+    const c = Math.min(1, Math.max(-1, (d * d + L1 * L1 - L2 * L2) / (2 * d * L1)));
+    aim(ua, la, S.clone().addScaledVector(dir, L1 * c).addScaledVector(pole, L1 * Math.sqrt(1 - c * c)));
+    aim(la, hd, W);
+    // palm down over the bar, knuckles forward, thumbs towards the middle
+    const basis = (f, a) => { f.normalize(); a.addScaledVector(f, -a.dot(f)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(a, f, a.clone().cross(f))); };
+    const now = basis(P(mid).sub(P(hd)), P(ix).sub(P(pk)));
+    const want = basis(V(0, -0.3, 1), V(-side, 0, 0));
+    turn(hd, want.multiply(now.invert()));
+    done.push(ua, la, hd);
+    hands[s] = hd.getWorldQuaternion(new THREE.Quaternion());
+    const curl = (n, a) => { const b = B(n + s); if (b) { turn(b, new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), a)); done.push(b); } };
+    for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) { curl(f + k, 0.75); curl(f + (k + 1), 1.15); curl(f + (k + 2), 0.9); }
+    curl('Thumb1', 0.35); curl('Thumb2', 0.5); curl('Thumb3', 0.4);
+  }
+  const names = new Set(done.map((b) => b.name));
+  clip.tracks = clip.tracks.filter((t) => !names.has(t.name.slice(0, t.name.lastIndexOf('.'))));
+  for (const b of done) { const q = b.quaternion.toArray(); clip.tracks.push(new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', [0, clip.duration], [...q, ...q])); }
+  return hands;
+}
+
 export async function loadCharLib(THREE, base = 'assets/lite/characters/') {
   const loader = new GLTFLoader();
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -311,7 +360,16 @@ export async function loadCharLib(THREE, base = 'assets/lite/characters/') {
       const rc = retargetSwing(THREE, ual.scene, ourScene, c, rev);
       if (rc) clips[c.name] = rc;
     }
-  }  const lib = {
+  }
+  // men and women have different finger bones: one riding clip per family
+  const driveHand = {};
+  if (clips.Driving_Loop) {
+    const w = tpls.find((t) => t.fam === 'women');
+    if (w) { clips.Driving_W = clips.Driving_Loop.clone(); clips.Driving_W.name = 'Driving_W'; driveHand.women = gripBars(THREE, w.scene, clips.Driving_W); }
+    driveHand.men = gripBars(THREE, ourScene, clips.Driving_Loop);
+  }
+  const lib = {
+    driveHand,
     uid: ++libUid, THREE, base, material, templates: tpls, clips,
     count: tpls.length,
   };
@@ -321,6 +379,7 @@ export async function loadCharLib(THREE, base = 'assets/lite/characters/') {
   lib.clipFor = (pose, tplIdx) => {
     const t = tpls[tplIdx] || tpls[0];
     const formal = t && t.name === 'Suit';
+    if (pose === 'drive' && t && t.fam === 'women' && clips.Driving_W) return 'Driving_W';
     const list = POSE_CLIP[pose] || POSE_CLIP.stand;
     for (const cn of list) if (clips[cn]) return cn;
     if (formal && clips.Walk_Formal_Loop) return 'Walk_Formal_Loop';

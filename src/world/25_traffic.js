@@ -279,9 +279,16 @@ export function buildTraffic(THREE, city, opts = {}) {
   const scBodyGeo = mergeGeos([
     new THREE.BoxGeometry(0.44, 0.2, 1.1).translate(0, 0.5, 0),
     new THREE.BoxGeometry(0.3, 0.34, 0.1).translate(0, 0.74, 0.42),
-    new THREE.CylinderGeometry(0.03, 0.03, 0.52, 6).rotateZ(Math.PI / 2).translate(0, 0.88, 0.46),
+    new THREE.CylinderGeometry(0.03, 0.03, 0.58, 6).rotateZ(Math.PI / 2).translate(0, 1.0, 0.43),
+    new THREE.BoxGeometry(0.08, 0.2, 0.08).translate(0, 0.94, 0.43),
   ]);
-  const torsoGeo = new THREE.CapsuleGeometry(0.15, 0.4, 3, 8); torsoGeo.translate(0, 0.95, 0);
+  // far riders: body plus two arms down to the bar (the pillion's arms go round the driver)
+  const limb = (r, a, b) => {
+    const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), 5);
+    return g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize())).translate(A.x + d.x / 2, A.y + d.y / 2, A.z + d.z / 2);
+  };
+  const torsoGeo = mergeGeos([new THREE.CapsuleGeometry(0.15, 0.4, 3, 8).translate(0, 0.95, 0),
+    ...[-1, 1].flatMap((s) => [limb(0.045, [s * 0.15, 1.2, 0.02], [s * 0.27, 1.0, 0.18]), limb(0.04, [s * 0.27, 1.0, 0.18], [s * 0.23, 1.03, 0.41])])]);
   const rHeadGeo = new THREE.SphereGeometry(0.115, 8, 6); rHeadGeo.translate(0, 1.42, 0);
   const boxGeo = mergeGeos([
     new THREE.BoxGeometry(0.5, 0.34, 0.62).translate(0, 0.17, 0),
