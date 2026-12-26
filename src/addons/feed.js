@@ -15,7 +15,7 @@ const GLOBAL_GAP = 400;          // ms between any two posts
 
 const USERS = [
   ['Hùng Xe Ôm Đầu Ngõ', '🧔', '#ff9d5c'], ['Lan Phở Gánh', '👩‍🍳', '#ff6fa8'],
-  ['Trà Đá Vỉa Hè Official', '🧊', '#5cc8ff'], ['Thánh Soi Camera', '📸', '#ffd54a'],
+  ['Hội Trà Đá Vỉa Hè', '🧊', '#5cc8ff'], ['Thánh Soi Camera', '📸', '#ffd54a'],
   ['Hội Ghét Kẹt Xe', '😤', '#ff5f5f'], ['Bà Tám Hàng Mã', '👵', '#c59cff'],
   ['Minh Hóng Biến', '👀', '#7dff9a'], ['Cô Giáo Thảo Hồ Tây', '👩‍🏫', '#ffb86b'],
   ['Tuấn Đua Đêm', '🏍️', '#6fd3ff'], ['Hà Nội Mưa Không Em', '🌧️', '#9ab8ff'],
