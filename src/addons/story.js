@@ -664,6 +664,9 @@ export function create(ctx) {
       const cl = mx < pad || mx > S - pad || my < pad || my > S - pad;
       mx = clamp(mx, pad, S - pad); my = clamp(my, pad, S - pad);
       const r1 = (big ? S / 42 : 9) * (cl ? 0.8 : 1);
+      // code53: reserve the star area so the goal name never lands on top of
+      // it ("Tìm.Cô Lụa" was the star sitting between the words)
+      if (big && g.keep) g.keep(mx - r1 * 1.8, my - r1 * 1.8, mx + r1 * 1.8, my + r1 * 1.8);
       g.globalAlpha = blink * 0.85;                       // vòng pulse theo màu beacon
       g.strokeStyle = cssCol(destColor);
       g.lineWidth = big ? 3 : 2.4;
@@ -1435,7 +1438,8 @@ export function create(ctx) {
     giverNpc.rotation.y = Math.atan2(px() - giverSpot.x, pz() - giverSpot.z);
     giverMark = makeGiverMark();
     giverNpc.add(giverMark);
-    setBeacon([{ x: giverSpot.x, z: giverSpot.z, color: KIT.uiGold, h: 22, label: 'Tìm ' + (def.giver.short || def.giver.name) }]);
+    // code53: "Tìm Cô Lụa" đọc như một dấu chấm sai giữa các chữ — đổi chữ mới
+    setBeacon([{ x: giverSpot.x, z: giverSpot.z, color: KIT.uiGold, h: 22, label: 'Gặp ' + (def.giver.short || def.giver.name) }]);
   }
   function promptTick() {
     if (phase !== 'idle' || !giverDef || !giverSpot || !hasDom) {
@@ -1592,7 +1596,9 @@ export function create(ctx) {
         g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.8)';
         g.strokeText(nm, mx + r + 4, my);
         g.fillStyle = '#ffd166';
+        g.imp = true;   // code53 VIEC #1: mission giver keeps its name at 1x
         g.fillText(nm, mx + r + 4, my);
+        g.imp = false;
       }
     });
   }

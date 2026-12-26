@@ -528,12 +528,22 @@ export function buildCity(THREE, opts = {}) {
     return mesh;
   }
   function riverWater() {
-    const pos = [], idx = [], cols = [-1, -0.34, 0.34, 1], w = cols.length;
+    // code53: keep this rng() draw — dropping it would shift every downstream
+    // random prop (colliders hash must stay identical apart from new objects)
+    const ph = rng();
+    const HW = RIVER_HW + 6;               // water reaches the revetment berm
+    const cols = [-1, -0.34, 0.34, 1], w = cols.length;
     const z0 = -1240, z1 = 1240, step = 40;
     const nz = Math.floor((z1 - z0) / step);
+    // ribbon built in the XY plane (local y = -world z) so Water.js can take it
+    // with the same rotation as the lake disc
+    const pos = [], idx = [], uvs = [];
     for (let i = 0; i <= nz; i++) {
       const z = z0 + i * step, xc = riverX(z);
-      for (const c of cols) pos.push(xc + c * RIVER_HW, 0, z);
+      for (const c of cols) {
+        const wx = xc + c * HW;
+        pos.push(wx, -z, 0); uvs.push(wx / 6, z / 6);
+      }
     }
     for (let i = 0; i < nz; i++) for (let j = 0; j < w - 1; j++) {
       const a = i * w + j;
@@ -543,19 +553,66 @@ export function buildCity(THREE, opts = {}) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const uvs = new Float32Array((pos.length / 3) * 2);
-    for (let i = 0, v = 0; i < pos.length; i += 3, v += 2) {
-      uvs[v] = pos[i] / 6; uvs[v + 1] = pos[i + 2] / 6;
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    // code53 VIEC #2: the Red River gets the Hoan Kiem recipe — Water.js planar
+    // reflector + gated mirror + murky patch — recolored to silt red-brown with
+    // ripples and a slight sky reflection
+    let mesh = null;
+    try {
+      mesh = new Water(g, {
+        textureWidth: 512, textureHeight: 512, waterNormals: TX.waterN,
+        sunDirection: new THREE.Vector3(0.35, 0.75, 0.25).normalize(),
+        sunColor: 0xb0a688, waterColor: new THREE.Color(0x7a4630),
+        distortionScale: 1.2, alpha: 0.96, fog: true,
+      });
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = 0.02;
+      mesh.material.uniforms.size.value = 14;   // ~8 m ripple tile at world scale
+      mesh.material.transparent = true;
+      {
+        const fs = mesh.material.fragmentShader;
+        const fs2 = fs.replace(
+          /vec3 albedo = mix\(.*?\);/s,
+          'vec3 murky = reflectionSample * ( waterColor * 1.5 + vec3( 0.05 ) );\n' +
+          '\t\t\t\tvec3 albedo = mix( ( sunColor * diffuseLight * 0.3 + scatter ) * getShadowMask(), ' +
+          '( vec3( 0.06, 0.035, 0.02 ) + murky * 0.9 + murky * specularLight * 0.5 ), reflectance * 0.88 );');
+        if (fs2 !== fs) { mesh.material.fragmentShader = fs2; mesh.material.needsUpdate = true; }
+      }
+      mesh.userData.noCast = true;
+      gateReflection(mesh, (p) => Math.abs(p.x - riverX(p.z)) < 420);
+      group.add(mesh);
+    } catch (e) {
+      console.warn('20_city: Water.js river failed, flat sheet fallback', e);
+      mesh = null;
     }
-    g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-    // Red River: brown alluvial water, not the lake green.
-    // y=+0.06 (above the grass sheet): if the ground hole fails to triangulate
-    // the river still reads as water instead of a flat grass field
-    const mesh = new THREE.Mesh(g, waterMat(THREE, 0x6d5a3c, 1));
-    mesh.position.y = 0.06;
-    mesh.userData.noCast = true;
-    group.add(mesh);
-    waters.push({ g, amp: 0.09, f1: 0.03, f2: 0.02, sp1: 0.9, sp2: 1.3, ph: rng() * TAU });
+    if (!mesh) {
+      // fallback: the old animated flat sheet (XZ plane). y=+0.06 (above the
+      // grass sheet): if the ground hole fails to triangulate the river still
+      // reads as water instead of a flat grass field
+      const pos2 = [], idx2 = [];
+      for (let i = 0; i <= nz; i++) {
+        const z = z0 + i * step, xc = riverX(z);
+        for (const c of cols) pos2.push(xc + c * HW, 0, z);
+      }
+      for (let i = 0; i < nz; i++) for (let j = 0; j < w - 1; j++) {
+        const a = i * w + j;
+        idx2.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
+      }
+      const g2 = new THREE.BufferGeometry();
+      g2.setAttribute('position', new THREE.Float32BufferAttribute(pos2, 3));
+      g2.setIndex(idx2);
+      g2.computeVertexNormals();
+      const uvs2 = new Float32Array((pos2.length / 3) * 2);
+      for (let i = 0, v = 0; i < pos2.length; i += 3, v += 2) {
+        uvs2[v] = pos2[i] / 6; uvs2[v + 1] = pos2[i + 2] / 6;
+      }
+      g2.setAttribute('uv', new THREE.BufferAttribute(uvs2, 2));
+      mesh = new THREE.Mesh(g2, waterMat(THREE, 0x7a4630, 1));
+      mesh.position.y = 0.06;
+      mesh.userData.noCast = true;
+      group.add(mesh);
+      waters.push({ g: g2, amp: 0.09, f1: 0.03, f2: 0.02, sp1: 0.9, sp2: 1.3, ph });
+    }
     // green sandbars along the banks, planted with corn / banana clumps
     const barGeo = new THREE.CircleGeometry(1, 14);
     barGeo.rotateX(-Math.PI / 2);
@@ -583,6 +640,19 @@ export function buildCity(THREE, opts = {}) {
           ry: rng() * TAU, s: 0.8 + rng() * 0.7,
           c: rng() < 0.45 ? 0xb8a83f : (rng() < 0.5 ? 0x4c8a3f : 0x5d7a3a),
         });
+      // code53 VIEC #2: reed grass (cỏ lau) stands on the bars — sin-hash
+      // scatter so the rng() stream stays untouched; merged into flat
+      const nr = 9 + ((b.rx * 7) | 0) % 9;
+      T.srgb(true);   // reed hexes are sRGB intent; paint() defaults to linear
+      for (let k = 0; k < nr; k++) {
+        const h1 = Math.abs(Math.sin(k * 12.9898 + b.z * 0.137) * 43758.5453) % 1;
+        const h2 = Math.abs(Math.sin(k * 39.425 + b.bx * 0.071) * 24634.6345) % 1;
+        const rx2 = b.bx + (h1 - 0.5) * b.rx * 1.1, rz2 = b.z + (h2 - 0.5) * b.rz * 1.1;
+        const hh = 1.1 + h1 * 1.2;
+        flat.push(T.box(0.09, hh, 0.09, rx2, 0.18 + hh / 2, rz2, 0x8f9a62));
+        flat.push(T.box(0.18, 0.6, 0.18, rx2, 0.18 + hh + 0.2, rz2, 0xcbb27a));
+      }
+      T.srgb(false);
     }
   }
   function bedDisc(cx, cz, rx, rz, hex) {
@@ -676,16 +746,21 @@ export function buildCity(THREE, opts = {}) {
   //     in sync with the view) but with renderer.render/clear stubbed, so the
   //     last mirror image is reused instead of being re-drawn.
   // No allocations: the hidden list is a reused array.
-  function gateReflection(water) {
+  function gateReflection(water, near) {
     const wob = water.onBeforeRender;
     const hidden = [];
     const noop = () => {};
     let last = -1e9;
     const FAR_RX = L.lake.rx + 60, FAR_RZ = L.lake.rz + 60;
+    // code53: default gate is the lake shoreline ellipse; the river passes its
+    // own predicate (near the river centreline)
+    const isNear = near || ((p) => {
+      const ex = (p.x - L.lake.x) / FAR_RX, ez = (p.z - L.lake.z) / FAR_RZ;
+      return ex * ex + ez * ez <= 1;
+    });
     water.onBeforeRender = function (renderer, scene, camera) {
       const now = performance.now();
-      const ex = (camera.position.x - L.lake.x) / FAR_RX, ez = (camera.position.z - L.lake.z) / FAR_RZ;
-      const every = ex * ex + ez * ez > 1 ? 500 : 30;
+      const every = isNear(camera.position) ? 30 : 500;
       if (now - last < every) {                    // reuse the last mirror image
         const r = renderer.render, c = renderer.clear;
         renderer.render = noop; renderer.clear = noop;
@@ -754,7 +829,9 @@ export function buildCity(THREE, opts = {}) {
   (function riverBed() {
     const pts = [];
     for (let z = -1240; z <= 1240; z += 40) pts.push([riverX(z), z]);
-    flat.push(T.ribbon(pts, RIVER_HW + 12, -1.8, 0x33503f));
+    // code53: muddy alluvial bed instead of the mint-green strip that read as
+    // water through the ground-hole ring
+    flat.push(T.ribbon(pts, RIVER_HW + 12, -1.8, 0x4a3423));
   })();
 
   // ---- rims, promenades, islets ----
@@ -846,42 +923,61 @@ export function buildCity(THREE, opts = {}) {
     // river bank paths both sides
     // #7: bank life — three spots get steps down to the water + boats + benches
     const STEPS = [[-120, -1], [-260, -1], [180, 1]];
+    T.srgb(true);   // code53: bank/boat hexes below are sRGB intent
     for (const side of [-1, 1]) {
       const bp = [];
       for (let z = -1200; z <= 1200; z += 40) bp.push([riverX(z) + side * (RIVER_HW + 16), z]);
-      flatDS.push(T.ribbon(bp, 9, 0.035, KIT.dirt));
-      // bank wall (continuous; Long Bien deck passes above it). At each stair
-      // the 50 m segment is drawn as two stubs around a 4 m opening.
-      const xw = (zz) => riverX(zz) + side * (RIVER_HW + 2);
+      // code53: darker packed-earth tone — KIT.dirt blew out to cream in the sun
+      flatDS.push(T.ribbon(bp, 9, 0.035, 0x5f5138));
+      // code53 VIEC #2: sloped stone revetment (bờ kè đá dốc) replaces the pale
+      // concrete strip. Top berm ±(HW+6) at y=0.35 covers the ground-hole ring;
+      // toe ±(HW-6) at y=-0.8 sits below the waterline. Collider line at ±(HW+2)
+      // unchanged (see "Red River banks" below). At each stair the 50 m segment
+      // is drawn as two stubs around a 4 m opening.
+      const slope = (z0, z1) => {
+        const xo0 = riverX(z0) + side * (RIVER_HW + 6), xi0 = riverX(z0) + side * (RIVER_HW - 6);
+        const xo1 = riverX(z1) + side * (RIVER_HW + 6), xi1 = riverX(z1) + side * (RIVER_HW - 6);
+        const gg = new THREE.BufferGeometry();
+        gg.setAttribute('position', new THREE.Float32BufferAttribute([
+          xo0, 0.35, z0, xo1, 0.35, z1, xi1, -0.8, z1, xi0, -0.8, z0,
+        ], 3));
+        gg.setIndex([0, 1, 2, 0, 2, 3]);
+        gg.computeVertexNormals();
+        const hs = Math.abs(Math.sin(z0 * 0.37) * 43758.5453) % 1;   // no rng()
+        flatDS.push(T.paint(gg, hs > 0.5 ? 0x55503f : 0x4a4638));
+      };
       for (let z = -1200; z < 1200; z += 50) {
         const st = STEPS.find(([sz, ss]) => ss === side && sz > z + 4 && sz < z + 46);
-        if (!st) flatDS.push(quadWall(xw(z), z, xw(z + 50), z + 50, 0.5, -0.7, KIT.concrete));
-        else {
-          flatDS.push(quadWall(xw(z), z, xw(st[0] - 2), st[0] - 2, 0.5, -0.7, KIT.concrete));
-          flatDS.push(quadWall(xw(st[0] + 2), st[0] + 2, xw(z + 50), z + 50, 0.5, -0.7, KIT.concrete));
-        }
-        // its colliders: the 4 m pieces along the bank, see "Red River banks" below
+        if (!st) slope(z, z + 50);
+        else { slope(z, st[0] - 2); slope(st[0] + 2, z + 50); }
       }
     }
     // #7: steps down (lối xuống), moored sampans, benches on the path. All boxes
     // merge into flatDS = one draw call, same as the rest of the static city.
     for (const [sz, s] of STEPS) {
-      const wx = riverX(sz) + s * (RIVER_HW + 2);              // bank wall line
-      // water lies toward -s from the wall; treads run from the path through
-      // the wall opening down past the waterline (water y=-0.4)
-      // water plane sits at y=0 here, so the first two treads stay above it
-      for (let k = 0; k < 5; k++)
-        flatDS.push(T.box(1.4, 0.35, 3.2, wx - s * (4.0 + k * 1.6), 0.025 - k * 0.25, sz, 0x6a655a));
-      const bx = wx - s * 9, bz = sz + 8;                      // sampan floating on y=-0.4 water
+      const wx = riverX(sz) + s * (RIVER_HW + 6);              // revetment top line
+      // treads cross the slope from the berm (y 0.3) down past the waterline
+      // (water y=0.02, meets the slope near x ±112.6)
+      for (let k = 0; k < 6; k++)
+        flatDS.push(T.box(1.4, 0.35, 3.2, wx - s * (1.5 + k * 2.1), 0.3 - k * 0.28, sz, 0x6a655c));
+      const bx = wx - s * 16, bz = sz + 8;                     // sampan floating on the water
       flatDS.push(T.box(2.2, 0.6, 6.5, bx, -0.22, bz, 0x7a5636));
-      flatDS.push(T.box(1.9, 0.12, 6.0, bx, 0.10, bz, 0x9a7b52));
+      flatDS.push(T.box(1.9, 0.12, 6.0, bx, 0.10, bz, 0x6e5638));
       flatDS.push(T.box(1.6, 0.9, 2.2, bx, 0.62, bz - 1.2, 0x6b4a2f));
-      for (const dz of [-16, 16]) {                            // benches on the bank path, backs to land
+      for (const dz of [-16, 16]) {                            // stone benches, backs to land
         const px = wx + s * 13;
-        flatDS.push(T.box(0.55, 0.12, 1.9, px, 0.45, sz + dz, 0x8a6a42));
-        flatDS.push(T.box(0.1, 0.5, 1.9, px + 0.25 * s, 0.75, sz + dz, 0x8a6a42));
+        flatDS.push(T.box(0.55, 0.12, 1.9, px, 0.45, sz + dz, 0x6e675a));
+        flatDS.push(T.box(0.1, 0.5, 1.9, px + 0.25 * s, 0.75, sz + dz, 0x6e675a));
       }
     }
+    // code53: two more moored boats — sin-hash spots, no rng() calls
+    for (const [bz2, s2] of [[-520, 1], [340, -1]]) {
+      const bx2 = riverX(bz2) + s2 * (RIVER_HW - 18), zz = bz2 + 26;
+      flatDS.push(T.box(2.0, 0.5, 5.6, bx2, -0.15, zz, 0x6b4a2f));
+      flatDS.push(T.box(1.7, 0.1, 5.0, bx2, 0.12, zz, 0x8a6a42));
+      flatDS.push(T.box(0.9, 0.5, 1.4, bx2, 0.4, zz - 0.8, 0x7a5636));
+    }
+    T.srgb(false);
     // islets: stone base + grass top
     for (const [ix, iz, ir] of [[L.islet.x, L.islet.z, L.islet.r], [L.turtle.x, L.turtle.z, L.turtle.r]]) {
       flat.push(T.cyl(ir + 2, ir + 3, 1.0, 40, ix, 0.0, iz, 0x555046));  // warm stone rim, dark enough to survive sun gain + grazing sky sheen
@@ -1822,13 +1918,39 @@ export function buildCity(THREE, opts = {}) {
     // #6: the deck is a flat ribbon, so on the land approaches nothing stood
     // under it — the raised girder + rust rails read as a floating brown box
     // from ground level. Concrete embankment skirt under both ramp spans.
+    T.srgb(true);   // code53: skirt + arcade hexes are sRGB intent
     const skirt = (x) => {
       const h = deckY(x + 5) - 0.25;
       if (h < 0.4) return;
-      for (const s of [-8.4, 8.4]) flatDS.push(T.box(10.4, h, 0.6, x + 5, h / 2, bz + s, 0x8f8b80));
+      for (const s of [-8.4, 8.4]) flatDS.push(T.box(10.4, h, 0.6, x + 5, h / 2, bz + s, 0x5d594e));
     };
     for (let x = 900; x < 1000; x += 10) skirt(x);
     for (let x = 1300; x < 1420; x += 10) skirt(x);
+    // code53 VIEC #2: simple brick arcade under the approach ramps — piers +
+    // half-arch rings, the Long Bien viaduct silhouette. Merged into flatDS
+    // (no extra draw calls); no colliders (piers sit behind the deck rails).
+    for (const [xa, xb] of [[900, 1000], [1300, 1420]]) {
+      for (let x = xa; x < xb; x += 10) {
+        const h = deckY(x + 5) - 0.25;
+        if (h < 2.2) continue;
+        for (const s of [-1, 1]) {
+          const zz = bz + s * 8.9;
+          flatDS.push(T.box(2.2, h, 1.0, x, h / 2, zz, 0x59301f));
+          flatDS.push(T.box(2.2, h, 1.0, x + 10, h / 2, zz, 0x59301f));
+          if (h >= 5.0) {                                    // brick half-arch ring
+            const cx = x + 5, rad = 3.6, cy = h - rad - 0.55;
+            for (let i = 0; i < 7; i++) {
+              const a = Math.PI * (i + 0.5) / 7;
+              const gb = T.box(1.9, 0.85, 1.0, 0, 0, 0, 0x7a4030);
+              gb.rotateZ(a - Math.PI / 2);
+              gb.translate(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad, zz);
+              flatDS.push(gb);
+            }
+          }
+        }
+      }
+    }
+    T.srgb(false);
     for (let x = 900.6; x <= 1419.4; x += 1.2) {                                 // railing posts every 1.2m
       const yy = deckY(x) + 0.14;
       for (const sz of [-8.29, 8.29]) {
@@ -1890,7 +2012,11 @@ export function buildCity(THREE, opts = {}) {
     // piers + abutments
     for (const px of [1000, 1060, 1120, 1180, 1240, 1300]) {
       const inRiver = Math.abs(px - riverX(bz)) < RIVER_HW + 4;
-      flat.push(T.box(3.6, inRiver ? 11.5 : 3, 15, px, inRiver ? 3.2 : 1.2, bz, inRiver ? KIT.concrete : KIT.steelDark));
+      // code53: KIT.concrete blew out to white in the river; dark warm grey.
+      // paint() defaults to linear, so the river pier hex needs an srgb window.
+      if (inRiver) T.srgb(true);
+      flat.push(T.box(3.6, inRiver ? 11.5 : 3, 15, px, inRiver ? 3.2 : 1.2, bz, inRiver ? 0x3e3b36 : KIT.steelDark));
+      if (inRiver) T.srgb(false);
       // top 8.7 (was 9.5): below the 9.0 deck surface so y-aware collideCircle
       // lets deck entities pass while ground/swim entities still hit the pier
       colliders.add([px - 2.2, -1.5, bz - 8], [px + 2.2, 8.7, bz + 8]);
