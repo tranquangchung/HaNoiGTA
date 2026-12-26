@@ -239,9 +239,17 @@ function upgradeChars(lib, mCrowd) {
   const run = () => {
     try {
       if (ctx.crowd && mCrowd && ctx.city) {
-        scene.remove(ctx.crowd.group);
-        ctx.crowd.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-        ctx.crowd = mCrowd.buildCrowd(THREE, ctx.city, { lib: lib });
+        // build the new crowd FIRST, swap only on success: if buildCrowd
+        // throws, the old crowd (visuals + its colliders) stays intact — no
+        // collider-without-geometry state. Old clutter boxes are removed so a
+        // rebuild never doubles them in city.colliders.
+        const next = mCrowd.buildCrowd(THREE, ctx.city, { lib: lib });
+        const old = ctx.crowd;
+        scene.remove(old.group);
+        old.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+        if (ctx.city.colliders && ctx.city.colliders.remove)
+          for (const it of old.clutterCols || []) ctx.city.colliders.remove(it);
+        ctx.crowd = next;
         scene.add(ctx.crowd.group);
         shadowize(ctx.crowd.group);
       }
