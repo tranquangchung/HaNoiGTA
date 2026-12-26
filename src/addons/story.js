@@ -1669,7 +1669,12 @@ export function create(ctx) {
     }
     return ebRects;
   }
-  function showArrowTo(x, z, d) {
+  // VIEC code54 #5: "quay lại" only after facing >120° away from the way to
+  // go for 1.5 s CONTINUOUSLY (was: instant at >132°, flipped ~15 times while
+  // walking straight at the marker). backT = seconds the condition has held.
+  const BACK_ANG = 2.0944, BACK_T = 1.5;
+  let backT = 0, backOn = false;
+  function showArrowTo(x, z, d, dt) {
     const dx = x - px(), dz = z - pz();
     const cam = ctx.player && ctx.player.camera;
     const yaw = cam && typeof cam.yaw === 'number' ? cam.yaw : (pst().heading || 0);
@@ -1677,6 +1682,8 @@ export function create(ctx) {
     const F = dx * cfx + dz * cfz;        // thành phần trước mặt
     const R = -dx * cfz + dz * cfx;       // thành phần bên phải màn hình
     const th = Math.atan2(R, F);
+    if (Math.abs(th) > BACK_ANG) backT += Math.min(dt || 0, 0.1); else { backT = 0; backOn = false; }
+    if (backT >= BACK_T) backOn = true;
     const vw = window.innerWidth || 1280, vh = window.innerHeight || 720;
     const m = 72;                          // lề mép màn hình
     const hw = Math.max(40, vw / 2 - m), hh = Math.max(40, vh / 2 - m);
@@ -1698,7 +1705,7 @@ export function create(ctx) {
     // Same for the other boxes: take the shortest slide that clears the box,
     // stays on screen and does not land on another one.
     const boxes = edgeBoxes();
-    const hwM = Math.abs(th) > 2.3 ? 62 : 46;   // half width of the text under the arrow
+    const hwM = backOn ? 62 : 46;   // half width of the text under the arrow
     const over = (px_, py_, r) => px_ - hwM < r.right + 4 && px_ + hwM > r.left - 4 && py_ - 14 < r.bottom + 4 && py_ + 32 > r.top - 4;
     if (Y < 78) Y = 78;                         // below the row of buttons along the top
     const clear = (px_, py_) => px_ > 48 && px_ < vw - 48 && py_ > 77 && py_ < vh - 36 && !boxes.some((r) => over(px_, py_, r)) &&
@@ -1713,11 +1720,11 @@ export function create(ctx) {
     }
     el.arrow.style.transform = 'translate(' + X.toFixed(1) + 'px,' + Y.toFixed(1) + 'px)';
     el.aG.style.transform = 'rotate(' + (th * 180 / Math.PI).toFixed(1) + 'deg)';
-    el.aT.textContent = (d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm') + (Math.abs(th) > 2.3 ? ' · quay lại' : '');
+    el.aT.textContent = (d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm') + (backOn ? ' · quay lại' : '');
     el.arrow.style.display = 'block';
   }
-  function arrowTick() {
-    const hide = () => { if (el.arrow && el.arrow.style.display !== 'none') el.arrow.style.display = 'none'; };
+  function arrowTick(dt) {
+    const hide = () => { if (el.arrow && el.arrow.style.display !== 'none') el.arrow.style.display = 'none'; backT = 0; backOn = false; };
     if (!hasDom || !el.arrow) return hide();
     // LOI #40: mũi tên mép màn hình bám theo ĐÍCH hiện hành (destOn — cùng nguồn với
     // sao/trên minimap): khi đích trong khung nhìn → ẩn (đã có mark #st-dest),
@@ -1728,9 +1735,9 @@ export function create(ctx) {
     if (destD < minD) return hide();
     // far away: point along the street to take, not through the houses at the goal
     if (aimOn && (destD > 22 || !direct())) {
-      return showArrowTo(aimX, aimZ, goD());
+      return showArrowTo(aimX, aimZ, goD(), dt);
     }
-    return showArrowTo(destX, destZ, goD());
+    return showArrowTo(destX, destZ, goD(), dt);
   }
 
   // ---------------- vòng đời nhiệm vụ ----------------
@@ -2998,7 +3005,7 @@ export function create(ctx) {
     if (!domBuilt) return;
     typeTick(dt);
     panelTick();
-    arrowTick();
+    arrowTick(dt);
     cueTick(dt);
   }
 

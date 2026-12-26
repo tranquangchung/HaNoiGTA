@@ -44,6 +44,7 @@ async def js(g, expr):
 
 async def run(g):
     await patched(g, os.environ['GAME']); await g.js(PRE); await g.js(HELP)
+    await g.js("localStorage.setItem('hn_c46_gaptut','1');1")   # first-Grap lesson would pause the sim
     await g.js("PILOT.frames(2)")
     await g.js("(()=>{for(let i=0;i<10;i++)__step(1/60);return 1})()")
     for _ in range(40):

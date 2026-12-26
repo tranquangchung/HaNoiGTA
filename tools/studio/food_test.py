@@ -49,6 +49,7 @@ async def js(g, expr):
 
 async def run(g):
     await patched(g, os.environ['GAME']); await g.js(PRE); await g.js(HELP)
+    await g.js("localStorage.setItem('hn_c46_gaptut','1');1")   # first-Grap lesson would pause the sim
     # cho story chạy hết placeNearGiver + overlay intro/thẻ chương tắt hẳn +
     # onboarding tp-tip chạy hết cửa sổ 60s (mô phỏng chỉ chạy khi __step,
     # __run=false nên phải tự đẩy thời gian; bấm đúng phím hint để finish)

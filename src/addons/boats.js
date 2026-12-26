@@ -11,6 +11,7 @@
 // seatLocal, onWater: true } handed to player.attachVehicle(); 30_player.js
 // skips its water safety net for vehicles flagged onWater.
 import { LAYOUT } from '../core/00_const.js';
+import { vehiclesNear } from '../core/32_vehicles.js';   // code54 #6: E-priority check
 
 const SAVE_KEY = 'hanoi36_boats';
 const BOARD_T = 2;                 // seconds standing on the dock to board
@@ -478,6 +479,10 @@ export function create(ctx) {
       }
     } else if (edge && ps.onFoot && !ps.dead) {
       const d = nearDock();
+      // VIEC code54 #6: standing near a dock WITH a nearer rideable vehicle —
+      // E must mount the vehicle, not scold about the boat fee (player at
+      // (1000,-306): wanted the scooter 19 m away, got "không đủ tiền thuê").
+      if (d && vehiclesNear(ps.x, ps.z, 2.5).length) d = null;
       if (d) {
         board(d);
         Object.assign(cut, input); cut.enter = 0;

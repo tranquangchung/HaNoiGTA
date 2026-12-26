@@ -23,7 +23,7 @@ function districtAt(x, z) {
 }
 
 export function create(ctx) {
-  let tag = null, shown = '', T = 0, plates = 0, onRoadMode = true;
+  let tag = null, shown = '', T = 0, plates = 0, onRoadMode = true, PINFO = [];
 
   function atlas(names) {
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 1024;
@@ -48,7 +48,11 @@ export function create(ctx) {
     const { t, at } = atlas([...OQ_ROWS, ...OQ_COLS, ...RING]);
     const pos = [], uv = [], nor = [], posts = [];
     // a plate centred on (x, y, z), lying along (ux, uz), readable from both sides
-    const plate = (n, x, y, z, ux, uz) => {
+    const info = [];   // code54 VIEC #7: per-plate record so tests can check that no
+                       // junction carries two plates of streets that miss each other
+    PINFO = info;
+    const plate = (n, x, y, z, ux, uz, k) => {
+      info.push({ n, x, y, z, ux, uz, k: k || '' });
       const [u0, v0, u1, v1] = at[n];
       for (const s of [1, -1]) {
         const ax = ux * s * W / 2, az = uz * s * W / 2, nx = -uz * s * 0.02, nz = ux * s * 0.02;
@@ -60,8 +64,8 @@ export function create(ctx) {
     // the corner power poles of the lattice carry both names, each along its own street
     for (let j = 0; j < 10; j++) for (let i = 0; i < 10; i++) {
       const x = OQ_X0 + OQ_STEP * i - (i === 9 && j === 0 ? 4.7 : 2.1), z = OQ_Z0 - OQ_STEP * j + 5.8;
-      plate(OQ_ROWS[j], x - W / 2 - 0.2, 3.3, z, 1, 0);
-      plate(OQ_COLS[i], x, 2.8, z + W / 2 + 0.2, 0, 1);
+      plate(OQ_ROWS[j], x - W / 2 - 0.2, 3.3, z, 1, 0, 'r' + j);
+      plate(OQ_COLS[i], x, 2.8, z + W / 2 + 0.2, 0, 1, 'c' + i);
     }
     // the lake ring: two plates on posts of their own for each of its four streets
     RING.forEach((n, q) => {
@@ -78,6 +82,7 @@ export function create(ctx) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.28, roughness: 0.6 }));
     m.name = 'street-plates'; m.userData.noCast = true; m.castShadow = false;
+    m.userData.info = info;   // code54 VIEC #7: read by tools/studio tests
     ctx.scene.add(m);
     const pm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 3.2, 6).translate(0, 1.6, 0),
       new THREE.MeshStandardMaterial({ color: 0x8b929a, roughness: 0.6 }), posts.length);
@@ -115,6 +120,7 @@ export function create(ctx) {
   return {
     id: 'streetnames',
     get plates() { return plates; },
+    get info() { return PINFO; },   // code54 VIEC #7: plate records for tests
     get street() { return shown; },
     start() {
       build();

@@ -263,7 +263,7 @@ export function createPlayer(THREE, city, opts) {
     stamina: 100, staminaLock: false, // sprint battery (batch 2026-12-09): lockout at ~0, unlock at 30
     stMax: 100,                     // stamina ceiling set by hunger (life.js); regen/refill never pass it
     combo: 0, comboT: -99,           // melee combo chain (batch 2026-12-09): 2.5 s window, +15%/hit
-    lastHurtT: -99, _prevHp: 100,    // damage watchdog -> slow HP regen after 12 s calm
+    lastHurtT: -99, _prevHp: 100,    // damage watchdog -> HP regen after 6 s calm (code54 #4)
     vx: 0, vz: 0, vy: 0, onGround: true,
     radius: 0.35,
     aabb: { minX: -0.35, minZ: -0.35, maxX: 0.35, maxZ: 0.35 },
@@ -1349,13 +1349,25 @@ export function createPlayer(THREE, city, opts) {
     }
     // damage watchdog + slow regen (batch 2026-12-09): ANY hp drop stamps
     // lastHurtT — works for impacts/water/trains without touching those
-    // modules; 12 s of calm then +2.5 HP/s back to full.
+    // modules. VIEC code54 #4: ONE rule for everyone — after 6 s of calm,
+    // +2.5 HP/s whether walking, standing or riding (was 12 s: players read
+    // "no heal on foot, fast heal in car").
     if (state.health !== state._prevHp) {
-      if (state.health < state._prevHp) state.lastHurtT = cam.t;
+      if (state.health < state._prevHp) {
+        state.lastHurtT = cam.t;
+        // VIEC code54 #4: first drop under 30 gets ONE hint line; re-arms only
+        // after healing back to 60 so a scrape-fest cannot spam the toast
+        if (state.health < 30 && state._prevHp >= 30 && !(state._hurtHint || 0) && ctx && ctx.hud && ctx.hud.toast) {
+          state._hurtHint = 1;
+          ctx.hud.toast('Đau quá. Nghỉ tay một lúc cho máu hồi, hoặc bấm B tìm chỗ ăn.',
+            'Ouch — rest a moment to heal, or press B to find food.', '#ffb74d');
+        }
+      }
+      if (state.health >= 60) state._hurtHint = 0;
       state._prevHp = state.health;
     }
     // VIEC code51 #2: rest heals normally, but a weak belly (fed <= 20) stops regen entirely
-    if (state.health > 0 && state.health < 100 && cam.t - state.lastHurtT > 12 && !(typeof state.fed === 'number' && state.fed <= 20))
+    if (state.health > 0 && state.health < 100 && cam.t - state.lastHurtT > 6 && !(typeof state.fed === 'number' && state.fed <= 20))
       state.health = Math.min(100, state.health + 2.5 * dt);
     // mouse orbit (consume deltas so main can pass raw movementX/Y — from
     // pointer lock OR drag-orbit). lastMouseT makes the vehicle auto-follow
