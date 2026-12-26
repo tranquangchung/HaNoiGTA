@@ -117,12 +117,12 @@ export function create(ctx) {
     ['Mang vàng đi xe máy lúc nửa đêm, và cái kết mất {n} chỉ… 🥲', 'Carrying gold on a scooter at midnight, and the ending: {n} chi gone… 🥲'],
   ];
   const FEED_ROB_ESCAPE = [
-    ['Tên cướp bám đuôi bị cắt đuôi ngọt xớt! Vàng vẫn còn nguyên trong túi 💪🪙', 'Shook off the gold thief like a pro! Every chi still in the bag 💪🪙'],
+    ['Tên cướp bám theo cả đoạn mà bị cắt đuôi ngọt xớt! Vàng vẫn còn nguyên trong túi 💪🪙', 'Shook off the gold thief like a pro! Every chi still in the bag 💪🪙'],
     ['Cướp đuổi theo mà hụt hơi, chắc phải về tập thể dục thêm 🏃‍♂️💨', 'The thief ran out of breath chasing — needs more cardio 🏃‍♂️💨'],
     ['Pha chạy trốn cướp đỉnh nhất phố cổ đêm nay. Ai quay được clip không? 🎥', 'Best getaway from a thief in the Old Quarter tonight. Anyone got it on video? 🎥'],
   ];
   const FEED_PROFIT = [
-    ['Có người vừa lãi {money} một phi vụ buôn bán phố nghề. Shark Tank gọi tên bạn 🦈💰', 'Someone just made {money} profit on one deal. Shark Tank is calling 🦈💰'],
+    ['Có người vừa lãi {money} từ một chuyến buôn ở phố nghề. Shark Tank gọi tên bạn 🦈💰', 'Someone just made {money} profit on one deal. Shark Tank is calling 🦈💰'],
     ['Mua rẻ bán đắt, lãi {money} — đúng chất con buôn Hà thành 😎', 'Buy low, sell high — {money} profit. True Hanoi merchant 😎'],
     ['Lãi {money} trong một nốt nhạc. Mai tôi nghỉ việc đi buôn luôn 🚚', '{money} profit in a heartbeat. I am quitting my job to go trading tomorrow 🚚'],
   ];
@@ -894,7 +894,7 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
 
   function pricesHTML() {
     const hb = SHOP.hangbac;
-    let h = '<div class="row" style="font-size:11px;opacity:.7"><div class="nm">Thị trường (giá 1 đơn vị) · Market</div><div class="pr" style="color:#aaa">Hàng Bạc bán / mua</div><div style="width:90px;text-align:center">48 giờ</div></div>';
+    let h = '<div class="row" style="font-size:11px;opacity:.7"><div class="nm">Thị trường (giá 1 món) · Market</div><div class="pr" style="color:#aaa">Hàng Bạc bán / mua</div><div style="width:90px;text-align:center">48 giờ</div></div>';
     for (const g of ['vang_sjc', 'vang_nhan', 'bac', 'kimcuong']) {
       const G = GOODS[g], m = S.mk[G.market];
       const ch = m.p / m.open - 1;
@@ -1049,7 +1049,7 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
     if (hintT > 0) hintT = Math.max(0, hintT - h);   // clamp: the tick that empties the countdown must land ON 0, not past it into negative (a negative hintT would fall through both branches and the hint would never go out)
     else if (hintT >= 0 && !storyOn()) {
       hintT = -1; S.hinted = true; dirty = true;
-      toast('Buôn bán phố nghề: tìm biển ₫ trên bản đồ, B mở tiệm, U xem túi hàng',
+      toast('Buôn bán phố nghề: tìm biển ₫ trên bản đồ, bấm B để mua bán, bấm U xem túi hàng',
         'Trading: find ₫ shops on the map, B to trade, U for your bag', '#ffd24a');
     }
     saveT += h;
@@ -1103,12 +1103,12 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
     helpTitle: ['Buôn bán', 'Trading'],
     help: [
       { key: 'B', vi: 'Mở cửa hàng (khi đứng gần tiệm ₫ ở phố nghề)', en: 'Open the shop (near a ₫ guild-street shop)' },
-      { key: 'U', vi: 'Túi đồ: hàng mang theo, bảng giá, danh bạ tiệm', en: 'Bag: inventory, price board, shop directory' },
+      { key: 'U', vi: 'Túi đồ: hàng mang theo, bảng giá, danh sách cửa hàng', en: 'Bag: inventory, price board, shop directory' },
       { key: '← → / Tab', vi: 'Đổi tab trong bảng', en: 'Switch panel tab' },
       { key: '↑ ↓', vi: 'Chọn dòng', en: 'Select row' },
-      { key: 'Enter', vi: 'Mua / bán 1 đơn vị', en: 'Buy / sell 1 unit' },
+      { key: 'Enter', vi: 'Mua / bán 1 món', en: 'Buy / sell 1 unit' },
       { key: 'Shift+Enter', vi: 'Mua 5 / bán hết', en: 'Buy 5 / sell all' },
-      { key: '1 – 9', vi: 'Thao tác dòng tương ứng', en: 'Act on that row' },
+      { key: '1 – 9', vi: 'Mua / bán ngay món ở dòng số đó', en: 'Act on that row' },
       { key: 'Esc / B / U', vi: 'Đóng bảng', en: 'Close the panel' },
     ],
     key, start, update, frame,

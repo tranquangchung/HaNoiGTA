@@ -78,7 +78,7 @@ export const PLACES = [
   { id: 'trada', vi: 'Trà đá vỉa hè', en: 'Sidewalk iced tea', addr: 'Bờ Hồ',
     at: [180, -230], hours: [[6, 23]], color: 0x00897b,
     items: [I('trada', 'Cốc trà đá', 'Iced tea', 5000, 4, 35),
-      I('huongduong', 'Hướng dương', 'Sunflower seeds', 10000, 4, 5)] },
+      I('huongduong', 'Hạt hướng dương', 'Sunflower seeds', 10000, 4, 5)] },
   { id: 'oc', vi: 'Ốc luộc Đinh Liệt', en: 'Boiled snails, Dinh Liet', addr: 'Phố Đinh Liệt',
     at: [470, -210], hours: [[17, 1]], color: 0x5d4037,
     items: [I('ocluoc', 'Đĩa ốc luộc', 'Plate of boiled snails', 60000, 25, 5),
