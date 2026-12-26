@@ -444,7 +444,7 @@ section('2. mission 22 — LOE 95%: thua kèo => ao M10 + vong Pho Co 4 cot moc'
   const oqc = W.city.pois.oqCenter;
   ok(st.cps.every((c) => Math.abs(Math.hypot(c.x - oqc.x, c.z - oqc.z) - 90) < 0.01), 'cot moc nam tren vong ban kinh ringR=90 quanh tam Pho Co (offset, khong hard-code)');
   ok(W.beacons.length === 1 && W.beacons[0].x === st.cps[0].x && W.beacons[0].z === st.cps[0].z, 'beacon do dan den cot moc 1');
-  ok(hasToast(W, 'THUA 0–3') && hasToast(W, 'áo số 10 của Bác Xa'), 'toast thua keo + mặc áo');
+  ok(hasToast(W, 'Bác Xa – Rê An: 4–0') && hasToast(W, 'mặc áo Bác Xa'), 'toast thua keo + mặc áo');
   // di het 4 cot moc
   withRandom(0.5, () => {
     for (let i = 0; i < 4 && !W.result; i++) {

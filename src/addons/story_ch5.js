@@ -261,13 +261,13 @@ function betPicked(st, def, K, c) {
   st.pick = c;
   st.phase = 'match';
   st.matchT = 0;
-  K.toast('Đặt tiền xong, bóng lăn rồi!', 'Bet placed — watching...', '#ffd166');
+  K.toast('Đã đặt: ' + ((c && c.vi) || 'Rê An thắng') + '. Bóng lăn rồi!', 'Bet placed — watching...', '#ffd166');
 }
 function askBet(st, def, K) {
   st.asking = true;
   st.optsNow = shuffleArr(def.params.bets, Math.random);
   K.talk([
-    { sp: 'Hội fan', vi: 'Hội mình là fan Rê An, nên kèo nào cũng là Rê An thắng! Đặt ' + dong(def.params.stake) + ', trúng ăn gấp ' + def.params.odds + '. Mày đoán Rê An thắng kiểu gì?' },
+    { sp: 'Hội fan', vi: 'Trận Bác Xa – Rê An! Hội mình là fan Rê An, nên kèo nào cũng là Rê An thắng. Đặt ' + dong(def.params.stake) + ', trúng ăn gấp ' + def.params.odds + '. Mày đoán tỉ số mấy?' },
   ], { choices: st.optsNow, onPick: (c) => betPicked(st, def, K, c) });
 }
 function tickBet(h, st, def, K) {
@@ -283,7 +283,7 @@ function tickBet(h, st, def, K) {
     st.matchT += h;
     if (st.lose === null) st.lose = Math.random() < P.loseP;
     const says = st.lose
-      ? ['Phút 34: Bác Xa 1–0! Cả hội bảo: "Mới một quả thôi mà."', 'Phút 67: Bác Xa 2–0! Có người đã đi lấy sẵn cái áo.']
+      ? ['Phút 34: Bác Xa – Rê An: 1–0! Cả hội bảo: "Mới một quả thôi mà."', 'Phút 67: Bác Xa – Rê An: 3–0! Có người đã đi lấy sẵn cái áo.']
       : (st.pick && st.pick.on) || [];
     if (st.said < says.length && st.matchT > P.matchT * (st.said ? 0.66 : 0.3)) {
       K.toast(says[st.said], 'The match goes on...', '#ffd166'); st.said++;
@@ -305,14 +305,14 @@ function tickBet(h, st, def, K) {
         const a = (i / P.cps) * Math.PI * 2 + 0.6;
         st.cps.push(K.snapPoint(oqc.x + Math.cos(a) * P.ringR, oqc.z + Math.sin(a) * P.ringR));
       }
-      K.toast('Rê An THUA 0–3! Mất ' + dong(P.stake) + ', phải mặc áo số 10 của Bác Xa.', 'You lost — rival shirt on, one lap of the Old Quarter.', '#ff4d6d');
+      K.toast('KẾT THÚC — Bác Xa – Rê An: 4–0! Thua cược, mất ' + dong(P.stake) + ', phải mặc áo Bác Xa.', 'You lost — rival shirt on, one lap of the Old Quarter.', '#ff4d6d');
       K.setBeacon([{ x: st.cps[0].x, z: st.cps[0].z, color: K.KIT.uiRed, h: 16 }]);
       return;
     }
     // THẮNG 5%: ăn tiền, thắng luôn, không mặc áo
     st.phase = 'done'; st.result = 'win';
     K.addMoney(P.stake * P.odds);
-    K.toast('Hết giờ: ' + ((st.pick && st.pick.fin) || 'Rê An thắng') + '! Thắng kèo 5%, đặt một ăn chín, về ví ' + dong(P.stake * P.odds) + '!', 'Beat the 5% odds!', '#8aff6a');
+    K.toast('KẾT THÚC — ' + ((st.pick && st.pick.fin) || 'Rê An thắng') + '! Thắng cược, về ví ' + dong(P.stake * P.odds) + '!', 'Beat the 5% odds!', '#8aff6a');
     K.succeed(null, {
       success: [
         { sp: '', vi: 'Minh thắng kèo 5% — ví dày lên. Lần đầu tiên trong mười năm hội này thắng.' },
@@ -367,7 +367,7 @@ function hudBet(st, def, en) {
   }
   if (st.phase === 'match') {
     return {
-      prog: en ? 'Watching the match... win 5% / lose 95%' : 'Bác Xa – Rê An · kèo của Minh: ' + ((st.pick && st.pick.vi) || '?'),
+      prog: en ? 'Watching the match... win 5% / lose 95%' : 'Minh đặt: ' + ((st.pick && st.pick.vi) || '?'),
       bar: Math.max(0, 1 - st.matchT / P.matchT),
     };
   }
@@ -969,9 +969,9 @@ export const CHAPTER = {
         lapT: 150, ringR: 90, cpR: 15, cps: 4,
         // every bet is on Rê An, the side this whole table supports: that is why it keeps losing
         bets: [
-          { vi: 'Rê An thắng đậm 5–0', fin: 'Rê An 5–0 Bác Xa', on: ['Phút 20: Rê An 2–0! Cả hội đứng hết lên ghế!', 'Phút 70: Rê An 4–0! Có người bật khóc!'] },
-          { vi: 'Rê An bị dẫn 2–0 rồi thắng ngược 3–2', fin: 'Rê An 3–2 Bác Xa', on: ['Phút 30: Bác Xa dẫn 2–0. Đúng một nửa kèo rồi!', 'Phút 80: gỡ hòa 2–2! Cái bàn nhựa gãy một chân!'] },
-          { vi: 'Thủ môn Rê An ghi bàn phút 90+9', fin: 'Rê An 1–0 Bác Xa', on: ['Phút 60: vẫn 0–0. Thủ môn đứng khởi động.', 'Phút 90+8: phạt góc, thủ môn chạy lên!'] },
+          { vi: 'Bác Xa – Rê An: 0–5, Rê An thắng đậm', fin: 'Bác Xa – Rê An: 0–5', on: ['Phút 20: Bác Xa – Rê An: 0–2! Cả hội đứng hết lên ghế!', 'Phút 70: Bác Xa – Rê An: 0–4! Có người bật khóc!'] },
+          { vi: 'Bác Xa – Rê An: 2–3, Rê An thắng ngược', fin: 'Bác Xa – Rê An: 2–3', on: ['Phút 30: Bác Xa – Rê An: 2–0. Đúng một nửa kèo rồi!', 'Phút 80: Bác Xa – Rê An: 2–2! Cái bàn nhựa gãy một chân!'] },
+          { vi: 'Bác Xa – Rê An: 0–1, thủ môn Rê An ghi bàn phút 90+9', fin: 'Bác Xa – Rê An: 0–1', on: ['Phút 60: Bác Xa – Rê An: vẫn 0–0. Thủ môn đứng khởi động.', 'Phút 90+8: phạt góc, thủ môn chạy lên!'] },
         ],
       },
       success: [
