@@ -218,20 +218,20 @@ function begin(W, type, spot) {
 const WANT = [
   {
     id: 'ch8m36', num: 36, title: 'Nước thần kỳ', type: 'ch8_live', reward: 70000,
-    giverName: 'Tùng Xích (giang hồ mạng)', spot: 'oq',
-    joke: 'Camera quay đúng cái đầu hói của Tùng Xích. "Đó là thí nghiệm đối chứng!"',
+    giverName: 'Quang Xích (giang hồ mạng)', spot: 'oq',
+    joke: 'Camera quay đúng cái đầu hói của Quang Xích. "Đó là thí nghiệm đối chứng!"',
     captions: [
-      ['Hợp tác với giang hồ mạng 200k người theo dõi. Tóc chưa mọc nhưng người theo dõi thì mọc 📈', '@tungxich_official', 'nhớ bấm theo dõi 🙏'],
+      ['Hợp tác với giang hồ mạng 200k người theo dõi. Tóc chưa mọc nhưng người theo dõi thì mọc 📈', '@quangxich_official', 'nhớ bấm theo dõi 🙏'],
       ['Khoa học chứng minh: nước mọc tóc làm mọc... đơn hàng.', '@khach_hoi', 'em mua 3 chai'],
-      ['Đầu anh Tùng sáng hơn xe LED của tôi.', '@tungxich_official', 'xóa đi em'],
+      ['Đầu anh Quang sáng hơn xe LED của tôi.', '@quangxich_official', 'xóa đi em'],
     ],
   },
   {
     id: 'ch8m37', num: 37, title: 'Đi giải quyết', type: 'ch8_stern', reward: 90000,
-    giverName: 'Tùng Xích (giang hồ mạng)', spot: 'oq',
+    giverName: 'Quang Xích (giang hồ mạng)', spot: 'oq',
     joke: 'Hai bên suýt đánh nhau thật, vì ai cũng đòi trả tiền lẩu.',
     captions: [
-      ['Đi giải quyết về. Đã giải quyết: 2 nồi lẩu.', '@tungxich_official', 'GIẢI QUYẾT XONG ✅ anh em một nhà 🙏'],
+      ['Đi giải quyết về. Đã giải quyết: 2 nồi lẩu.', '@quangxich_official', 'GIẢI QUYẾT XONG ✅ anh em một nhà 🙏'],
       ['Giang hồ bây giờ đánh nhau bằng... hóa đơn.', '@hoi_hangbuom', 'lần sau bọn tao trả'],
       ['Căng thẳng tột độ. Nước lẩu sôi.', '@beo_tahien', 'sao không rủ tao'],
     ],
@@ -239,7 +239,7 @@ const WANT = [
   {
     id: 'ch8m38', num: 38, title: 'Nhận việc Đại ca', type: 'ch8_deal', reward: 100000,
     giverName: 'Đại ca Hàng Bạc', spot: 'hangbac',
-    joke: '"Không hỏi, không mở, không chậm." — "Thế em được làm gì?" — "Lái."',
+    joke: 'Nội quy có ba câu. Minh phạm câu đầu tiên ngay lúc vừa đọc xong.',
     captions: [
       ['Hôm nay được lên chức. Chức gì thì không được nói 🤫', '@daica_hangbac', 'xóa bài đi'],
       ['Gặp lại người bo 500k. Lần này anh ấy không bo nữa.', '@daica_hangbac', 'lần này trả lương'],
@@ -275,7 +275,7 @@ section('0. hop dong file (CHUNG.md)');
   ok(names.length === 3 && names[0] === 'CHAPTER' && names[1] === 'SPOTS' && names[2] === 'TYPES', 'export dung 3 ten: CHAPTER, SPOTS, TYPES');
   ok(mod.CHAPTER.id === 8, 'CHAPTER.id = 8');
   ok(mod.CHAPTER.title === 'Chương 8 — Giang hồ là bể thính', 'CHAPTER.title verbatim');
-  ok(mod.CHAPTER.quote === 'Anh em mình cứ phải sống tử tế, nhớ bấm theo dõi kênh anh. — Tùng Xích', 'CHAPTER.quote verbatim');
+  ok(mod.CHAPTER.quote === 'Anh em mình cứ phải sống tử tế, nhớ bấm theo dõi kênh anh. — Quang Xích', 'CHAPTER.quote verbatim');
   ok(mod.CHAPTER.missions.length === WANT.length, 'so nhiem vu = ' + WANT.length);
   for (let i = 0; i < WANT.length; i++) {
     const w = WANT[i];
@@ -340,7 +340,7 @@ section('1. m36 ch8_live — init + hud + prop');
   const st = begin(W, 'ch8_live', spot);
   ok(W.result === null, 'm36: init khong ket thúc');
   ok(st.viewers === 55 && st.events === 0, 'm36: viewers=55, events=0');
-  ok(W.props.length === 2, 'm36: 2 đạo cụ (camera rig + Tùng Xích)');
+  ok(W.props.length === 2, 'm36: 2 đạo cụ (camera rig + Quang Xích)');
   const h = W.cur.hud(st, W.def, false);
   ok(h && h.prog.includes('55%') && Math.abs(h.bar - 0.55) < 1e-6, 'm36: hud bar ~0.55, prog co 55%');
   const hEn = W.cur.hud(st, W.def, true);

@@ -46,18 +46,18 @@ const CH1 = {
     {
       id: 'ch1m1', num: 1, title: 'Cái bánh mì đầu tiên', type: 'bread', hoso: false,
       giver: {
-        name: 'Cô Tư bánh mì',
-        short: 'Cô Tư',
+        name: 'Cô Lụa bánh mì',
+        short: 'Cô Lụa',
         where: { vi: 'Quán trà đá Hàng Bồ, phố cổ', en: 'Iced-tea stall, Hang Bo st., Old Quarter' },
         // dòng mục tiêu HUD khi cần tìm người phát nhiệm vụ (bug 2026-12-11: user
-        // không tìm thấy Cô Tư) — fallback chung ở panelTick nếu thiếu
-        objVi: 'Tìm Cô Tư — quán trà đá Hàng Bồ (Q để nói chuyện)',
-        objEn: 'Find Cô Tư — iced-tea stall, Hang Bo st. (Q to talk)',
+        // không tìm thấy Cô Lụa) — fallback chung ở panelTick nếu thiếu
+        objVi: 'Tìm Cô Lụa — quán trà đá Hàng Bồ (Q để nói chuyện)',
+        objEn: 'Find Cô Lụa — iced-tea stall, Hang Bo st. (Q to talk)',
         spot: 'hangbo',
       },
       intro: [
-        { sp: 'Cô Tư', vi: 'Minh! Ba cái bánh mì nóng đây. Giao cho ba khách trong phố cổ.' },
-        { sp: 'Cô Tư', vi: 'Nhanh lên con nhé, bánh nguội là khách trả lại hết đấy!' },
+        { sp: 'Cô Lụa', vi: 'Minh! Ba cái bánh mì nóng đây. Giao cho ba khách trong phố cổ.' },
+        { sp: 'Cô Lụa', vi: 'Nhanh lên con nhé, bánh nguội là khách trả lại hết đấy!' },
         { sp: 'Minh', vi: 'Dạ, con giao ngay đây!' },
       ],
       objective: {
@@ -94,7 +94,7 @@ const CH1 = {
         CAP('Tiền với tôi không là vấn đề. Vấn đề là tôi không có tiền.',
           '@beo_tahien', 'cho tao vay 50k'),
         CAP('Ngày đầu đi làm. Bánh mì nóng, tay nóng, ví lạnh 🥖',
-          '@khach_so3', 'trả em nửa cái kia đây'),
+          '@khach_so3', 'trả bác nửa cái kia đây'),
       ],
     },
 
@@ -248,7 +248,7 @@ const CH1 = {
         { sp: 'Minh', vi: 'Khách nào bực quá bỏ xe giữa đường thì phải quay lại chở khách đó từ đầu.' },
       ],
       objective: {
-        vi: 'Chở 5 khách quanh hồ Gươm, mỗi khách một yêu cầu: người say xe, người trễ giờ, người thèm trà sữa... Khách nào giận bỏ đi thì chở lại từ khách đó.',
+        vi: 'Chở 5 khách quanh hồ Gươm, mỗi khách một yêu cầu: người say xe, người muộn giờ, người thèm trà sữa... Khách nào giận bỏ đi thì chở lại từ khách đó.',
         en: 'Chain 5 passengers around Hoan Kiem lake, each with a weird request (motion-sick, late, milk-tea, chatty, sunglasses man). Drop one and you retry from that passenger.',
       },
       params: {
@@ -262,7 +262,7 @@ const CH1 = {
       // 5 khách + tính cách (thứ tự = thứ tự chuỗi)
       quirks: [
         { key: 'sick', name: 'Cô gái say xe', vi: 'Đi nhẹ ga thôi, em say xe lắm đấy!', en: 'Drive gently, I get motion-sick!' },
-        { key: 'late', name: 'Anh khách trễ giờ', vi: 'Nhanh giúp em, kẻo trễ họp mất!', en: 'Hurry, I will miss my meeting!' },
+        { key: 'late', name: 'Anh khách muộn giờ', vi: 'Nhanh giúp em, kẻo muộn họp mất!', en: 'Hurry, I will miss my meeting!' },
         { key: 'tea', name: 'Chị khách trà sữa', vi: 'Dọc đường ghé mua giúp em cốc trà sữa nhé!', en: 'Stop for a milk tea on the way, please!' },
         { key: 'chatty', name: 'Bác khách nói nhiều', vi: 'Hồi bao cấp ấy cháu ạ, chỗ này nhé... mà cháu có vội không? Chuyện hơi dài.', en: 'Back in the subsidy era, oh the memories...' },
         { key: 'mystery', name: 'Người đàn ông kính đen', vi: '(im lặng)', en: '(silent)' },

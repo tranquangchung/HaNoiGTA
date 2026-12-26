@@ -170,9 +170,9 @@ function cafeTable(K, x, y, z) {
 // ------------------------------------------------------------------ chuỗi thoại 42
 // Soi sổ đỏ: 3 TRANG × 3 phương án xáo trộn, mỗi trang giấu một lỗi thật (trang 1
 // là lỗi gốc: quy hoạch là ĐẤT AO nhưng sổ ghi "đất ở" — gậy cho lô đất mất trắng
-// ở nhiệm vụ 45). Soi ra lỗi thật ở ít nhất sodoNeed trang → Tùng Xích chốt vốn:
+// ở nhiệm vụ 45). Soi ra lỗi thật ở ít nhất sodoNeed trang → Quang Xích chốt vốn:
 // CẢ ba phương án góp đều dẫn tới góp 5 triệu — kết truyện không đổi (KICH_BAN_50
-// nhiệm vụ 42). Chọn sai trừ sodoPenalty giây; thiếu lỗi thì Tùng Xích quay sang
+// nhiệm vụ 42). Chọn sai trừ sodoPenalty giây; thiếu lỗi thì Quang Xích quay sang
 // khách khác — THUA.
 function landAsk(st, def, K) {
   st.asking = true;
@@ -212,7 +212,7 @@ function landPitch(st, def, K) {
   st.asking = true;
   st.optsNow = shuffled(def.params.pitchOpts);
   K.talk([{
-    sp: 'Tùng Xích',
+    sp: 'Quang Xích',
     vi: st.foundSodo
       ? 'Em tinh mắt đấy! Nhưng mà sổ sai chứ đất có sai đâu. Đất đẹp, sắp có metro, sắp lên quận. Góp 5 triệu đi em!'
       : 'Thấy chưa, sổ sạch bong! Đất này sắp có metro, sắp lên quận. Góp 5 triệu đi em!',
@@ -250,6 +250,25 @@ function giftPick(st, def, c, K) {
   K.toast('Chưa mua thì thôi, nghĩ kỹ rồi quay lại nhé.',
     'Not buying yet — the stall is still there, golden beacon still lit. Think it over, then come back.', '#ffd166');
 }
+// câu chốt và bài đăng theo đúng cái túi đã mua ("fake 1" dùng bản trong CHAPTER)
+const GIFT_END = {
+  auth: {
+    joke: 'Túi thật 8 triệu, cô ấy cất kỹ trong tủ. Đi chợ vẫn xách túi ni lông.',
+    captions: [
+      CAP('Tặng em chiếc túi hiệu nhân ngày sinh nhật 👜❤️', '@nguoithuong', 'đẹp lắm anh ạ, từ mai mình ăn mì tôm nhé'),
+      CAP('Món quà không quan trọng, quan trọng là tấm lòng.', '@beo_tahien', 'tấm lòng 8 triệu à mày'),
+      CAP('Hàng hiệu, chuẩn thật, bao kiểm tra.', '@nguoithuong', 'kiểm tra rồi, thật ❤️'),
+    ],
+  },
+  cheap: {
+    joke: 'Túi 80 nghìn, mua hai tính một. Cô ấy hỏi: "Thế cái thứ hai anh tặng ai?"',
+    captions: [
+      CAP('Tặng em chiếc túi nhân ngày sinh nhật 👜❤️', '@nguoithuong', 'quai rơi rồi anh ạ 🙂'),
+      CAP('Món quà không quan trọng, quan trọng là tấm lòng.', '@nguoithuong', 'tấm lòng 80 nghìn 🙂'),
+      CAP('Yêu nhau không tính toán. Người ta tính hộ rồi.', '@nguoithuong', 'anh quên bóc giá đấy'),
+    ],
+  },
+};
 function giftBuy(st, def, K) {
   const s = st.buy;
   const P = def.params;
@@ -262,7 +281,7 @@ function giftBuy(st, def, K) {
       vi: st.forLan
         ? 'Quà đẹp lắm, cảm ơn anh nhé. Sinh nhật này vui hơn hẳn.'
         : 'Hàng thật à? Anh lấy đâu ra 8 triệu thế? ...Thôi em không hỏi nữa, em thích lắm!',
-    }]);
+    }], GIFT_END.auth);
     return;
   }
   // fake hoặc rẻ: dỗi tích luỹ
@@ -290,7 +309,7 @@ function giftBuy(st, def, K) {
     vi: s.kind === 'fake'
       ? (st.forLan ? 'Bạn bè với nhau mà anh cũng lừa em à? Quà thì em nhận, nhưng em giận đấy.' : 'Lui Vuiton... Người ta lùi lại, còn tình cảm mình thì sao tiến được hả anh?')
       : (st.forLan ? 'Anh quên bóc giá rồi này. 80 nghìn...' : '80 nghìn... hôm trước anh đổ xăng còn 100 nghìn cơ mà.'),
-  }]);
+  }], s.kind === 'fake' ? undefined : GIFT_END.cheap);
 }
 
 export const CHAPTER = {
@@ -339,19 +358,19 @@ export const CHAPTER = {
     {
       id: 'ch9m42', num: 42, title: 'Đất nền ven đô', type: 'ch9_land', hoso: false,
       giver: {
-        name: 'Tùng Xích',
-        short: 'Tùng Xích',
+        name: 'Quang Xích',
+        short: 'Quang Xích',
         where: { vi: 'Lễ mở bán đất nền ven đô', en: 'Suburban land-plot sales opening' },
-        objVi: 'Tìm Tùng Xích — lễ mở bán đất nền ven đô (Q để nói chuyện)',
-        objEn: 'Find Tung Xich — the suburban land-plot sales opening (press Q to talk)',
+        objVi: 'Tìm Quang Xích — lễ mở bán đất nền ven đô (Q để nói chuyện)',
+        objEn: 'Find Quang Xich — the suburban land-plot sales opening (press Q to talk)',
         spot: 'bandatsodo',
       },
       intro: [
-        { sp: 'Tùng Xích', vi: 'Minh ơi! Dạo này thấy em trên Facebook giàu lắm! Chiều nay anh mở bán đất ven đô, lô góc, sắp có metro!' },
-        { sp: 'Tùng Xích', vi: 'Đất có sổ đỏ hẳn hoi, chị Hằng giữ hết. Em cứ vào mà xem, xem thoải mái!' },
+        { sp: 'Quang Xích', vi: 'Minh ơi! Dạo này thấy em trên Facebook giàu lắm! Chiều nay anh mở bán đất ven đô, lô góc, sắp có metro!' },
+        { sp: 'Quang Xích', vi: 'Đất có sổ đỏ hẳn hoi, chị Hằng giữ hết. Em cứ vào mà xem, xem thoải mái!' },
         { sp: 'Minh', vi: 'Em chỉ có 5 triệu thôi, mua được mấy viên gạch hả anh?' },
-        { sp: 'Tùng Xích', vi: '5 triệu là góp được một suất rồi! Em để xe ngoài đường, đi bộ chen vào nhé, khách đông lắm.' },
-        { sp: 'Tùng Xích', vi: 'Khách thật hết đấy em ạ. Anh thuê... à nhầm, anh mời từ sáng.' },
+        { sp: 'Quang Xích', vi: '5 triệu là góp được một suất rồi! Em để xe ngoài đường, đi bộ chen vào nhé, khách đông lắm.' },
+        { sp: 'Quang Xích', vi: 'Khách thật hết đấy em ạ. Anh thuê... à nhầm, anh mời từ sáng.' },
       ],
       objective: {
         vi: 'Để xe bên đường, đi bộ chen qua đám đông tới bàn chị Hằng rồi soi sổ đỏ. Phải tìm ra lỗi ở ít nhất 2 trong 3 trang. Chọn sai bị trừ giờ, hết 150 giây là thua.',
@@ -378,13 +397,14 @@ export const CHAPTER = {
           ] },
         ],
         pitchOpts: [
-          { vi: 'Góp luôn! Em ký ngay đây!', reply: { vi: 'Minh ký cái rẹt. Tùng Xích bắt tay thật chặt, tay kia cầm 5 triệu.', en: 'Minh signs. 5 million changes hands, Tung Xich shakes his hand hard.' } },
-          { vi: 'Để em về nghĩ thêm đã anh.', reply: { vi: 'Tùng Xích: "Nghĩ gì nữa, có người đang rút ví kìa!" Minh sợ mất phần, ký luôn.', en: 'Tung Xich: "What\'s there to think about, this plot has been held for barely an hour!" — by the time he thinks, the slot is under Minh\'s name.' } },
-          { vi: 'Em không góp đâu, tiền em còn việc khác.', reply: { vi: 'Tùng Xích: "Ừ, anh có ép đâu. Tội cái metro, nó cứ chờ em mãi." Minh thấy có lỗi với cái metro, ký luôn.', en: 'Tung Xich: "5 million, we chip in together — consider it a night out!" — somehow Minh\'s hand is already holding the pen.' } },
+          { vi: 'Góp luôn! Em ký ngay đây!', reply: { vi: 'Minh ký cái rẹt. Quang Xích bắt tay thật chặt, tay kia cầm 5 triệu.', en: 'Minh signs. 5 million changes hands, Quang Xich shakes his hand hard.' } },
+          { vi: 'Để em về nghĩ thêm đã anh.', reply: { vi: 'Quang Xích: "Nghĩ gì nữa, có người đang rút ví kìa!" Minh sợ mất phần, ký luôn.', en: 'Quang Xich: "What\'s there to think about, this plot has been held for barely an hour!" — by the time he thinks, the slot is under Minh\'s name.' } },
+          { vi: 'Em không góp đâu, tiền em còn việc khác.', reply: { vi: 'Quang Xích: "Ừ, anh có ép đâu. Tội cái metro, nó cứ chờ em mãi." Minh thấy có lỗi với cái metro, ký luôn.', en: 'Quang Xich: "5 million, we chip in together — consider it a night out!" — somehow Minh\'s hand is already holding the pen.' } },
         ],
       },
       success: [
-        { sp: 'Tùng Xích', vi: 'Chúc mừng chủ đất! Từ giờ ra đường nhớ đi đứng cho ra dáng chủ đất nhé!' },
+        { sp: 'Quang Xích', vi: 'Chúc mừng chủ đất! Từ giờ ra đường nhớ đi đứng cho ra dáng chủ đất nhé!' },
+        { sp: 'Quang Xích', vi: 'À em ký nốt mặt sau cho anh. Thủ tục ấy mà, không phải đọc đâu!' },
         { sp: 'Minh', vi: '5 triệu này là ba tháng em nhịn ăn sáng đấy anh ạ. Mà sao quyển sổ đỏ này phai màu ra tay em thế?' },
       ],
       fail: [
@@ -395,7 +415,7 @@ export const CHAPTER = {
         CAP2('Chính thức thành chủ đất 🏡 sắp có metro, sắp lên quận',
           { user: '@hang_sodo', text: 'sổ đỏ trao tay 🙏' },
           { user: '@baTu_nuocche', text: 'sắp có là chưa có cháu ạ' }),
-        CAP('Đầu tư thông minh: mua đất trước khi có... đất.', '@tungxich_official', 'anh em mình phát tài 🤝'),
+        CAP('Đầu tư thông minh: mua đất trước khi có... đất.', '@quangxich_official', 'anh em mình phát tài 🤝'),
         CAP('Sổ đỏ hơi hồng nhưng tâm hồn đỏ.', '@lan_shop', 'anh đừng mua 😭'),
       ],
     },
@@ -458,14 +478,14 @@ export const CHAPTER = {
         spot: 'nghelo',
       },
       intro: [
-        { sp: 'Lan', vi: 'Anh Minh, em thấy ông Tùng Xích lạ lắm. Bán đất mà không bao giờ dẫn ai ra xem đất.' },
+        { sp: 'Lan', vi: 'Anh Minh, em thấy ông Quang Xích lạ lắm. Bán đất mà không bao giờ dẫn ai ra xem đất.' },
         { sp: 'Lan', vi: 'Ông ấy hay ra cái quán trong ngõ gọi điện. Anh đi bộ tới, nấp sau quán nghe thử xem ông ấy nói gì.' },
         { sp: 'Minh', vi: 'Nghe lén thì kỳ cục lắm em ơi. Mà... quán ấy có trà đá không?' },
         { sp: 'Lan', vi: 'Anh đi bộ nhé, xe anh nổ to cả phố nghe thấy. Với lại quanh quán có hai người canh đấy, đừng để họ nhìn thấy.' },
       ],
       objective: {
-        vi: 'Đi bộ tới quán trong ngõ, đứng nấp sau quán nghe Tùng Xích gọi điện. Bị người canh nhìn thấy 3 lần hoặc hết 150 giây là thua.',
-        en: 'Walk to the alley eatery and hide behind it to eavesdrop on Tung Xich\'s call. Three sightings by the lookouts, or 150 seconds gone, and it\'s over.',
+        vi: 'Đi bộ tới quán trong ngõ, đứng nấp sau quán nghe Quang Xích gọi điện. Bị người canh nhìn thấy 3 lần hoặc hết 150 giây là thua.',
+        en: 'Walk to the alley eatery and hide behind it to eavesdrop on Quang Xich\'s call. Three sightings by the lookouts, or 150 seconds gone, and it\'s over.',
       },
       params: {
         time: 150, eaveR: 2.5, holdNeed: 4, seeMax: 3, visionR: 14, halfFov: 0.6, spotCool: 6, stallR: 5, patrolSpd: 2.2,
@@ -476,9 +496,9 @@ export const CHAPTER = {
       fail: [
         { sp: 'Lan', vi: 'Thôi bỏ đi anh. Mà lần sau nấp thì đừng có hắt hơi.' },
       ],
-      joke: '"Anh em mình cứ phải sống tử tế." Nói xong anh ấy chặn số Minh.',
+      joke: 'Đất thì ảo. Nút chặn thì bấm thật.',
       captions: [
-        CAP('Tin người là đẹp. Tin người trên mạng là ngu. Tôi vừa đẹp vừa ngu.', '@tungxich_official', '(đã chặn bạn)'),
+        CAP('Tin người là đẹp. Tin người trên mạng là ngu. Tôi vừa đẹp vừa ngu.', '@quangxich_official', '(đã chặn bạn)'),
         CAP('Anh em tốt là anh em không có số tài khoản của nhau.', '@beo_tahien', 'tao không có tiền nên tao tốt'),
         CAP("Hôm nay mới hiểu chữ 'tử tế' có hai nghĩa.", '@lan_shop', 'em bảo rồi mà 😢'),
       ],
@@ -489,7 +509,7 @@ export const CHAPTER = {
       giver: {
         name: 'Béo',
         short: 'Béo',
-        where: { vi: 'Lô đất ven đô — chỗ Tùng Xích mở bán', en: 'The suburban plot — where Tung Xich held the sales opening' },
+        where: { vi: 'Lô đất ven đô — chỗ Quang Xích mở bán', en: 'The suburban plot — where Quang Xich held the sales opening' },
         objVi: 'Tìm Béo — lô đất ven đô (Q để nói chuyện)',
         objEn: 'Find Beo — the suburban plot (press Q to talk)',
         spot: 'lodat',
@@ -498,11 +518,13 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Minh ơi! Tao vừa ra xem lô đất của mày. Nó là một cái AO CÁ!' },
         { sp: 'Minh', vi: 'Thế còn cái biển "SẮP CÓ METRO"?' },
         { sp: 'Béo', vi: 'Cắm ở giữa ao! Có con cá rô đang đậu... à con cò đang đậu. Mà tao cũng góp tiền vào đấy, tao cầm cả cái xe rồi!' },
-        { sp: 'Béo', vi: 'Chủ nợ đang tới xiết quán nước, xiết cả cái xe. Lan thì đang giận mày đùng đùng. Mày chỉ kịp chạy tới MỘT chỗ thôi!' },
+        { sp: 'Béo', vi: 'Còn tờ giấy mày ký hôm ấy: mặt trước là góp 5 triệu, mặt sau là vay Đại ca 500 triệu! Mày có đọc mặt sau không đấy?' },
+        { sp: 'Minh', vi: 'Tao tưởng mặt sau là quảng cáo...' },
+        { sp: 'Béo', vi: 'Người ta đang tới xiết xe mày, xiết luôn quán nước Bà Tư vì bà trót đứng ra bảo lãnh cho mày. Lan thì vừa biết mày giấu vụ này, giận đùng đùng. Mày chỉ kịp chạy tới MỘT chỗ thôi!' },
         { sp: 'Béo', vi: 'Chọn nhanh lên! Không kịp cái nào là mất trắng, còn đúng cái nịt đấy!' },
       ],
       objective: {
-        vi: 'Chỉ kịp cứu MỘT trong ba thứ: quán nước, cái xe, hay tình bạn với Lan. Tới cột sáng nào là cứu được thứ đó. Hết 150 giây mà chưa tới đâu là mất trắng.',
+        vi: 'Chỉ kịp cứu MỘT trong ba thứ: quán nước Bà Tư, cái xe, hay tình bạn với Lan. Tới cột sáng nào là cứu được thứ đó. Hết 150 giây mà chưa tới đâu là mất trắng.',
         en: 'Save only ONE of three things in the Old Quarter before the 150 seconds run out — reach its beacon to save it. Save nothing and you lose everything.',
       },
       params: { time: 150, reachR: 6, pondR: 24 },
@@ -512,7 +534,7 @@ export const CHAPTER = {
       fail: [
         { sp: '', vi: 'Hết giờ! Quán, xe, tình bạn: MẤT TRẮNG cả ba. Còn lại một cái ao, mà cũng chẳng phải của mình.' },
       ],
-      joke: 'Mất hết, còn đúng cái nịt. Mà cái nịt cũng đang nằm ngoài tiệm cầm đồ.',
+      joke: 'Cứu được một, mất hai, còn lại cái nịt. Mà cái nịt cũng đang nằm ngoài tiệm cầm đồ.',
       captions: [
         CAP('Chủ đất có hướng hồ. Hồ có cá. Cá có metro.', '@hang_sodo', '(tài khoản không còn tồn tại)'),
         CAP('Còn đúng cái nịt. Cái nịt cũng đang nằm ngoài tiệm cầm đồ.', '@daica_hangbac', 'nợ anh 500 triệu nhé em'),
@@ -532,7 +554,7 @@ export const SPOTS = {
   // Khu quà sinh nhật — rìa đông nam phố cổ (pois.oqCenter {x:599,z:-339}),
   // ba sạp quà rải quanh điểm gặp của Béo.
   chuabinh: areaSpot('oqCenter', 100, -30, 'khu quà sinh nhật', { x: 599, z: -339 }),
-  // Quán hẻm nơi Tùng Xích gọi điện — tây nam phố cổ (pois.oqCenter {x:599,z:-339}),
+  // Quán hẻm nơi Quang Xích gọi điện — tây nam phố cổ (pois.oqCenter {x:599,z:-339}),
   // quán nằm sâu hơn ~34 m so với điểm gặp của Lan.
   nghelo: areaSpot('oqCenter', -80, 60, 'quán hẻm', { x: 599, z: -339 }),
   // Lô đất "view hồ" hóa ra là ao cá — rìa đông khu đô thị mới
@@ -547,7 +569,7 @@ export const SPOTS = {
 // Lời thoại thành công của nhiệm vụ 45, theo thứ đã cứu được
 function rescuePre(kind) {
   if (kind === 'quan') {
-    return [{ sp: 'Béo', vi: 'Quán còn nguyên! Bàn ghế, ấm trà còn đủ cả! Còn hai thứ kia thì... thôi, uống trà đi đã.' }];
+    return [{ sp: 'Béo', vi: 'Quán Bà Tư còn nguyên! Bàn ghế, ấm trà còn đủ cả! Còn hai thứ kia thì... thôi, uống trà đi đã.' }];
   }
   if (kind === 'xe') {
     return [{ sp: 'Béo', vi: 'Cái xe còn nguyên! Mày chạy bộ tới cứu xe mà nhanh hơn cả đi xe.' }];
@@ -639,7 +661,7 @@ export const TYPES = {
       st.npcCool = -99;
       st.parkT = -99; // throttle toast "phải xuống xe"
       st.asking = false;
-      // Tùng Xích đứng chờ ở điểm gặp (NPC geometry mới → K.addProp cho khung dọn)
+      // Quang Xích đứng chờ ở điểm gặp (NPC geometry mới → K.addProp cho khung dọn)
       st.tung = { x: spot.x + 1.5, z: spot.z + 1.0 };
       K.addProp(K.makeNpc(0x3fa34d, null), st.tung.x, st.tung.z);
       // Bàn bán + băng rôn + sổ đỏ: sâu hơn spot ~30 m, ép lên đất khô rồi SNAP
@@ -727,10 +749,10 @@ export const TYPES = {
       const where = en
         ? (st.phase === 'crowd' ? 'Push through the crowd to Ms. Hang\'s table'
           : st.phase === 'sodo' ? 'Inspect the land title — find the real error'
-            : 'Tung Xich is closing the investment')
+            : 'Quang Xich is closing the investment')
         : (st.phase === 'crowd' ? 'Chen đám đông tới bàn chị Hằng'
           : st.phase === 'sodo' ? 'Soi sổ đỏ — tìm lỗi thật'
-            : 'Tùng Xích đang mời góp tiền');
+            : 'Quang Xích đang mời góp tiền');
       const tail = en
         ? ' · ' + t + 's left · errors found ' + st.found + '/' + P.sodoPages.length
         : ' · ' + t + ' giây · lỗi đã soi ra ' + st.found + '/' + P.sodoPages.length;
@@ -841,7 +863,7 @@ export const TYPES = {
     },
   },
 
-  // ---- 44. Người phản bội — nấp sau quán hẻm nghe lén Tùng Xích ----
+  // ---- 44. Người phản bội — nấp sau quán hẻm nghe lén Quang Xích ----
   ch9_listen: {
     init(st, def, spot, K) {
       const P = def.params;
@@ -850,11 +872,11 @@ export const TYPES = {
       st.hold = 0;
       st.seen = 0;
       st.cool = -99;  // global cooldown sau khi bị nhìn thấy (P.spotCool giây)
-      st.gagT = -99;  // thoại điện thoại của Tùng Xích (mỗi 11 giây một câu)
+      st.gagT = -99;  // thoại điện thoại của Quang Xích (mỗi 11 giây một câu)
       st.rideT = -99; // throttle toast "máy nổ to quá"
       // Quán hẻm: bàn + mái che đỏ đặt bằng dryPoint rồi SNAP về nút đường — đích
       // phải tới được bằng đường thật (city test). Mọi geometry quanh quán (điểm
-      // nghe, Tùng Xích, vòng tuần tra) đều tương đối q nên snap không phá công
+      // nghe, Quang Xích, vòng tuần tra) đều tương đối q nên snap không phá công
       // thức chắn tầm nhìn. Geometry riêng → st.mine, end() dọn bằng clearMine.
       const dp = K.dryPoint(spot.x + 34, spot.z + 18);
       const q = K.snapPoint(dp.x, dp.z);
@@ -868,7 +890,7 @@ export const TYPES = {
       g.add(blk(K, 0xb0413e, 3.0, 0.08, 2.0, 0, 2.25, 0));       // mái che đỏ
       g.position.set(q.x, groundAt(K, q.x, q.z), q.z);
       placeMine(st, K, g);
-      // Tùng Xích gọi điện ở phía BẮC quán (khứa tuần tra phía đó)
+      // Quang Xích gọi điện ở phía BẮC quán (khứa tuần tra phía đó)
       st.tung = { x: q.x, z: q.z - 3.5 };
       K.addProp(K.makeNpc(0x3fa34d, null), st.tung.x, st.tung.z);
       // Lan chờ ở điểm gặp
@@ -931,11 +953,11 @@ export const TYPES = {
           break;
         }
       }
-      // Thoại điện thoại lộ ra khi tới gần Tùng Xích (26 m), mỗi 11 giây một câu
+      // Thoại điện thoại lộ ra khi tới gần Quang Xích (26 m), mỗi 11 giây một câu
       if (K.dist(st.tung.x, st.tung.z) < 26 && st.t - st.gagT > 11) {
         st.gagT = st.t;
-        K.toast('Tùng Xích nói vào điện thoại: "Chị Hằng à? Nó tin rồi chị ạ. Cái ao ấy, em bảo sắp có metro là nó góp luôn..."',
-          'Tung Xich on the phone: "Hello, Ms. Hang, right? That plot is a sure thing — the metro is coming..."', '#ffd166');
+        K.toast('Quang Xích nói vào điện thoại: "Chị Hằng à? Nó tin rồi chị ạ. Cái ao ấy, em bảo sắp có metro là nó góp luôn..."',
+          'Quang Xich on the phone: "Hello, Ms. Hang, right? That plot is a sure thing — the metro is coming..."', '#ffd166');
       }
       // Nghe lén: chỉ khi ĐANG BỘ trong bán kính eaveR; trên xe là máy to tiếng
       const de = K.dist(st.eave.x, st.eave.z);
@@ -954,8 +976,8 @@ export const TYPES = {
           st.hold = P.holdNeed;
           K.toast('"Anh em mình cứ phải sống tử tế." Nói xong anh ấy chặn số Minh.',
             '"Brothers just gotta live decently"... then he taps transfer.', '#ffd166');
-          K.toast('📱 50.000.000đ — tin nhắn báo tiền về máy Tùng Xích. Trong đấy có 5 triệu tiền ăn sáng của Minh.',
-            '📱 50,000,000 dong — Ms. Hang\'s money. Tung Xich takes it; Lan can only shake her head.', '#ff4d6d');
+          K.toast('📱 50.000.000đ — tin nhắn báo tiền về máy Quang Xích. Trong đấy có 5 triệu tiền ăn sáng của Minh.',
+            '📱 50,000,000 dong — Ms. Hang\'s money. Quang Xich takes it; Lan can only shake her head.', '#ff4d6d');
           K.succeed();
           return;
         }
@@ -1001,7 +1023,7 @@ export const TYPES = {
       // Ba điểm cứu nằm ở BA GÓC PHỐ CỔ (tọa độ tuyệt đối, snap về nút đường) —
       // cách lô đất từ vài trăm mét tới hơn km, 150 giây chỉ đủ cho MỘT điểm.
       const plan = [
-        { kind: 'quan', label: 'quán nước', en: 'the drinks stand', x: 460, z: -300 },
+        { kind: 'quan', label: 'quán nước Bà Tư', en: 'the drinks stand', x: 460, z: -300 },
         { kind: 'xe', label: 'cái xe', en: 'the scooter', x: 640, z: -460 },
         { kind: 'lan', label: 'tình bạn với Lan', en: 'your friendship with Lan', x: 754, z: -122 },
       ];

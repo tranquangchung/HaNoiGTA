@@ -204,7 +204,7 @@ try {
     assert.strictEqual(info().cur, null);
     assert.ok(info().done.indexOf('ch2m6') < 0, 'fail → KHÔNG vào done');
     assert.strictEqual(info().phase, 'idle', 'headless: openTalk(fail, after) → idle ngay');
-    assert.ok(toastCount('Xóc quá, hai tô phở cạn sạch nước dùng.') > 0, 'phải có toast báo cạn nước dùng');
+    assert.ok(toastCount('Xóc quá, hai bát phở cạn sạch nước dùng.') > 0, 'phải có toast báo cạn nước dùng');
     // game không kẹt
     assert.strictEqual(api.debug.start('ch1m1'), true);
     api.debug.reset();

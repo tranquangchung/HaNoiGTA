@@ -477,7 +477,7 @@ section('2b. mission 22 — THANG 5%: win ngay, khong mặc áo, success riêng'
   ok(W.money === 50000, 'thắng => +50k');
   ok(st.phase === 'done' && st.result === 'win' && st.shirt === null, 'thắng: phase done, khong co ao');
   ok(W.succeedOpts && Array.isArray(W.succeedOpts.success) && W.succeedOpts.success.length === 2, 'thắng: success rieng qua K.succeed(null, opts)');
-  ok(W.succeedOpts && W.succeedOpts.captions === undefined, 'thắng: captions mac dinh (def)');
+  ok(W.succeedOpts && W.succeedOpts.captions.length === 3 && !W.succeedOpts.captions.some((c) => c.text.includes('vừa thua')), 'thắng: captions rieng, khong noi la vua thua');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0, 'end() sau khi thắng: don sach');
 }

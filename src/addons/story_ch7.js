@@ -411,8 +411,7 @@ function initBet(st, def, spot, K) {
   st.lost = false;
   st.phase = 'bet';
   K.talk([
-    { sp: 'Tùng', vi: 'Minh! Đua chay thì chán lắm. Hôm nay cược cái gì đi!' },
-    { sp: 'Tùng', vi: 'Mày chọn đi. Thắng thì thôi, thua thì mất đúng cái mày cược. Công bằng quá còn gì!' },
+    { sp: 'Tùng', vi: 'Nào, chốt đi, mày cược cái gì? Thắng thì thôi, thua thì mất đúng cái mày cược. Công bằng quá còn gì!' },
     { sp: 'Minh', vi: 'Thế tao thắng thì tao được cái gì?... Ơ, chạy đâu đấy!' },
   ], {
     choices: [
@@ -702,9 +701,7 @@ function initTune(st, def, spot, K) {
   st.led = null; st.ledV = null; st.ledDone = false;
   makeGarageProps(K, spot);
   K.talk([
-    { sp: 'Thợ Cường', vi: 'Minh đấy hả? Tùng bảo mày sắp đua nên cần độ xe. Đưa xe đây anh xem... ôi, xe này còn chạy được là giỏi rồi.' },
-    { sp: 'Thợ Cường', vi: 'Anh cho nợ 500k tiền độ. Mày muốn chạy nhanh, chạy chắc hay chạy cho người ta nhìn?' },
-    { sp: 'Minh', vi: 'Có gói nào vừa nhanh, vừa chắc, vừa đẹp mà rẻ không anh? ...Vâng, thế để em chọn một cái.' },
+    { sp: 'Thợ Cường', vi: 'Chốt chưa em? 500k chia ba phần: chạy nhanh, bám đường với đèn. Muốn cái nào nhiều thì nói.' },
   ], {
     choices: TUNE_BUILDS.map((b) => ({ vi: b.choice })),
     onPick: (c, i) => {
@@ -979,13 +976,11 @@ export const SPOTS = {
     const a = 0.38;
     return { x: t.x + Math.cos(a) * (t.rx + 15), z: t.z + Math.sin(a) * (t.rz + 15), name: 'Hồ Tây' };
   },
-  // Sân Ba Đình — mặt bằng rộng, ít xe, hợp tập bốc đầu (frame snap về node đường gần nhất).
-  bodin: (city, LAYOUT) => {
-    const lay = (LAYOUT && LAYOUT.baDinh) || { x: -620, z: 120, sq: 260 };
-    const p = city && city.pois && city.pois.baDinh;
-    const t = p && typeof p.x === 'number' ? p : lay;
-    const sq = lay.sq || 260;
-    return { x: t.x + sq * 0.3, z: t.z + sq * 0.3, name: 'Ba Đình' };
+  // Khu đô thị mới (cụm nhà kính) — đường rộng, vắng, hợp tập bốc đầu; không tập ở quảng trường
+  // Ba Đình (frame snap về node đường gần nhất).
+  dothi: (city, LAYOUT) => {
+    const m = (LAYOUT && LAYOUT.modern) || { x0: 380, z0: 420, x1: 980, z1: 980 };
+    return { x: (m.x0 + m.x1) / 2, z: (m.z0 + m.z1) / 2, name: 'Khu đô thị mới' };
   },
   // Tiệm độ xe Hồ Tây — bờ đông bắc, bám đường ring quanh hồ (frame snap về
   // node đường gần nhất). Không có pois riêng cho tiệm => suy ra từ tayLake.
@@ -1142,9 +1137,9 @@ export const CHAPTER = {
       id: 'ch7m33', num: 33, title: 'Học bốc đầu 📒', type: 'ch7_wheelie', reward: 90000,
       giver: {
         name: 'Tùng Bốc Đầu', short: 'Tùng',
-        where: { vi: 'Sân Ba Đình — bãi tập bốc đầu rộng nhất thành phố', en: 'Ba Dinh square — the widest wheelie practice ground in town' },
-        spot: 'bodin',
-        objVi: 'Tìm Tùng Bốc Đầu — sân Ba Đình (Q để nói chuyện)',
+        where: { vi: 'Khu đô thị mới — đường vừa làm xong, rộng mà vắng', en: 'The new district — freshly built roads, wide and empty' },
+        spot: 'dothi',
+        objVi: 'Tìm Tùng Bốc Đầu — khu đô thị mới (Q để nói chuyện)',
         objEn: 'Find Tung Boc Dau — Ba Dinh square (Q to talk)',
       },
       intro: [
@@ -1181,7 +1176,7 @@ export const CHAPTER = {
         { sp: 'Thợ Cường', vi: 'Minh đấy hả? Tùng bảo mày sắp đua nên cần độ xe. Đưa xe đây anh xem... ôi, xe này còn chạy được là giỏi rồi.' },
         { sp: 'Thợ Cường', vi: 'Anh cho nợ 500k tiền độ. Mày muốn chạy nhanh, chạy chắc hay chạy cho người ta nhìn?' },
         { sp: 'Thợ Cường', vi: 'Chọn gì thì chọn, độ xong phải chạy thử một vòng cho anh xem. Có rơi con ốc nào thì nhặt về nhé.' },
-        { sp: 'Minh', vi: 'Có gói nào vừa nhanh, vừa chắc, vừa đẹp mà rẻ không anh? ...Vâng, thế để em chọn một cái.' },
+        { sp: 'Minh', vi: 'Có gói nào vừa nhanh, vừa chắc, vừa đẹp mà rẻ không anh? ...Vâng, thế để em nghĩ đã.' },
       ],
       objective: {
         vi: 'Chọn cách chia 500k tiền độ với thợ Cường, rồi chạy thử theo các cột mốc vàng. Qua hết mốc là xong nhiệm vụ.',
@@ -1211,7 +1206,7 @@ export const CHAPTER = {
       hosoVi: 'Lẩn được anh Phong từ Hồ Tây về tận Phố Cổ',
       hosoEn: 'That night Minh slipped past anh Phong\'s patrols from West Lake all the way to the Old Quarter — bike unscratched, name in no notebook.',
       intro: [
-        { sp: 'Tùng', vi: 'Minh, tin xấu đây: tối nay anh Phong đi tuần suốt đường về Phố Cổ. Mà xe mày thì sáng như cây thông Noel.' },
+        { sp: 'Tùng', vi: 'Minh, giải hoãn rồi, vì anh Phong đăng ký làm trọng tài. Mà tối nay anh ấy đi tuần suốt đường về Phố Cổ. Mà xe mày thì sáng như cây thông Noel.' },
         { sp: 'Minh', vi: 'Thế thì tao tắt đèn, đi khẽ, luồn ngõ mà về.' },
         { sp: 'Tùng', vi: 'Đúng rồi. Anh ấy chỉ nhìn thấy phía trước mặt thôi, có tường che là không thấy. Lỡ bị thấy thì tắt đèn hoặc rẽ vào ngõ ngay.' },
         { sp: 'Tùng', vi: 'Với lại đừng chạy quá 54 cây một giờ, pô kêu to là đứng quay lưng anh ấy cũng biết.' },

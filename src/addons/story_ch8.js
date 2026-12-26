@@ -36,7 +36,7 @@ function rideNag(K, st, h, vi, en, cd) {
 }
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
 
-// ------------------------------------------------------------------ đạo cụ m36: camera rig + Tùng Xích đầu hói
+// ------------------------------------------------------------------ đạo cụ m36: camera rig + Quang Xích đầu hói
 function cameraRig(K) {
   const T = K.THREE;
   const g = new T.Group();
@@ -86,10 +86,10 @@ const LIVE_EVENTS = [
     id: 'moodong',
     lines: [
       { sp: 'Bình luận', vi: '"Kênh này bao giờ mới live thế? Em chờ từ chiều tới giờ rồi!"' },
-      { sp: 'Tùng Xích', vi: 'Có người hỏi kìa! Mở màn là quan trọng nhất đấy, em nói đi!' },
+      { sp: 'Quang Xích', vi: 'Có người hỏi kìa! Mở màn là quan trọng nhất đấy, em nói đi!' },
     ],
     choices: [
-      { tone: 'good', delta: 16, vi: '"Live ngay bây giờ đây anh em! Ở lại xem anh Tùng mọc tóc trực tiếp!"' },
+      { tone: 'good', delta: 16, vi: '"Live ngay bây giờ đây anh em! Ở lại xem anh Quang mọc tóc trực tiếp!"' },
       { tone: 'meh', delta: 5, vi: '"Vâng live đây ạ, mà... mọi người có nghe thấy gì không?"' },
       { tone: 'bad', delta: -16, vi: '"Chắc hôm nay live nốt thôi, ít người quá"' },
     ],
@@ -98,7 +98,7 @@ const LIVE_EVENTS = [
     id: 'banmuonay',
     lines: [
       { sp: 'Bình luận', vi: '"Cái chai trên tay là cái gì thế anh?"' },
-      { sp: 'Tùng Xích', vi: '(thì thầm) "Nói cho nó khoa học vào. Có chữ phân tử là được."' },
+      { sp: 'Quang Xích', vi: '(thì thầm) "Nói cho nó khoa học vào. Có chữ phân tử là được."' },
     ],
     choices: [
       { tone: 'good', delta: 18, vi: '"Đây là nước mọc tóc phân tử! Thành phần gồm có nước, và phân tử!"' },
@@ -110,7 +110,7 @@ const LIVE_EVENTS = [
     id: 'thidau',
     lines: [
       { sp: 'Bình luận', vi: '"500k một chai cơ à? Uống vào tóc mọc thật không anh?"' },
-      { sp: 'Minh', vi: 'Câu này khó đấy anh Tùng ạ...' },
+      { sp: 'Minh', vi: 'Câu này khó đấy anh Quang ạ...' },
     ],
     choices: [
       { tone: 'good', delta: 20, vi: '"Quan trọng là niềm tin! Tin bao nhiêu thì tóc mọc bấy nhiêu"' },
@@ -121,7 +121,7 @@ const LIVE_EVENTS = [
   {
     id: 'thidauong',
     lines: [
-      { sp: 'Camera', vi: 'Camera lia ngang qua cái đầu hói bóng loáng của Tùng Xích. Khung chat bỗng im phăng phắc.' },
+      { sp: 'Camera', vi: 'Camera lia ngang qua cái đầu hói bóng loáng của Quang Xích. Khung chat bỗng im phăng phắc.' },
     ],
     choices: [
       { tone: 'good', delta: 16, vi: '"Đó là thí nghiệm đối chứng! Phải có người không uống thì mới so sánh được chứ!"' },
@@ -133,10 +133,10 @@ const LIVE_EVENTS = [
     id: 'camon',
     lines: [
       { sp: 'Bình luận', vi: '"Sắp hết live rồi à? Mai có live nữa không anh?"' },
-      { sp: 'Tùng Xích', vi: 'Câu cuối rồi đấy Minh. Nói câu nào cho người ta nhớ mãi vào!' },
+      { sp: 'Quang Xích', vi: 'Câu cuối rồi đấy Minh. Nói câu nào cho người ta nhớ mãi vào!' },
     ],
     choices: [
-      { tone: 'good', delta: 17, vi: '"Có chứ! Mai mọi người vào đếm xem tóc anh Tùng mọc được mấy sợi nhé!"' },
+      { tone: 'good', delta: 17, vi: '"Có chứ! Mai mọi người vào đếm xem tóc anh Quang mọc được mấy sợi nhé!"' },
       { tone: 'meh', delta: 6, vi: '"Cảm ơn anh em đã xem, chào anh em nhé"' },
       { tone: 'bad', delta: -17, vi: '"Chưa biết, còn tùy hôm nay bán được không"' },
     ],
@@ -167,7 +167,7 @@ function fireLiveEvent(st, def, K) {
       K.toast(r.vi, r.en, c.tone === 'good' ? '#8aff6a' : c.tone === 'bad' ? '#ff4d6d' : '#ffd166');
       if (st.viewers <= 0) {
         st.over = true;
-        K.toast('Người xem bỏ đi hết rồi. Tùng Xích ôm đầu, tóc không có để mà vò.', 'Live failed — everyone left. Try again!', '#ff4d6d');
+        K.toast('Người xem bỏ đi hết rồi. Quang Xích ôm đầu, tóc không có để mà vò.', 'Live failed — everyone left. Try again!', '#ff4d6d');
         K.fail();
         return;
       }
@@ -182,7 +182,7 @@ function tickLive(h, st, def, K) {
   st.viewers -= P.drain * h;
   if (st.viewers <= 0) {
     st.viewers = 0; st.over = true;
-    K.toast('Người xem bỏ đi hết rồi. Tùng Xích ôm đầu, tóc không có để mà vò.', 'Live failed — everyone left. Try again!', '#ff4d6d');
+    K.toast('Người xem bỏ đi hết rồi. Quang Xích ôm đầu, tóc không có để mà vò.', 'Live failed — everyone left. Try again!', '#ff4d6d');
     K.fail();
     return;
   }
@@ -209,8 +209,8 @@ const STERN_EVENTS = [
   {
     id: 'fan',
     lines: [
-      { sp: 'Fan', vi: '"A! Anh Tùng Xích! Anh Minh! Cho em xin chữ ký với!"' },
-      { sp: 'Tùng Xích', vi: '(thì thầm) "Đang đi giải quyết đấy. Mặt phải lạnh vào!"' },
+      { sp: 'Fan', vi: '"A! Anh Quang Xích! Anh Minh! Cho em xin chữ ký với!"' },
+      { sp: 'Quang Xích', vi: '(thì thầm) "Đang đi giải quyết đấy. Mặt phải lạnh vào!"' },
     ],
     choices: [
       { tone: 'good', dt: -0.3, vi: '"Gật đầu một cái, mặt lạnh như tiền"' },
@@ -222,7 +222,7 @@ const STERN_EVENTS = [
     id: 'phong',
     lines: [
       { sp: 'Đường phố', vi: 'Anh Phong đi tuần ngang qua, nhìn chằm chằm.' },
-      { sp: '', vi: 'Tùng Xích tự nhiên ngồi thẳng lưng, cài lại dây mũ.' },
+      { sp: '', vi: 'Quang Xích tự nhiên ngồi thẳng lưng, cài lại dây mũ.' },
     ],
     choices: [
       { tone: 'good', dt: -0.3, vi: '"Đi đúng tốc độ, mặt như đang đi làm"' },
@@ -243,9 +243,9 @@ const STERN_EVENTS = [
   },
 ];
 const STERN_REACT = {
-  good: { vi: '😐 Tùng Xích gật đầu: "Chuẩn. Nhìn em anh còn sợ."', en: 'Tung Xich nods: "Good. That is the straight face."' },
-  meh: { vi: '😑 Tùng Xích thở dài: "Thôi... được."', en: 'Tung Xich sighs: "Well... fine."' },
-  bad: { vi: '😱 Tùng Xích: "Trời ơi, live quay hết rồi! Còn gì là giang hồ nữa!"', en: 'Tung Xich: "What was that! The live saw everything!"' },
+  good: { vi: '😐 Quang Xích gật đầu: "Chuẩn. Nhìn em anh còn sợ."', en: 'Quang Xich nods: "Good. That is the straight face."' },
+  meh: { vi: '😑 Quang Xích thở dài: "Thôi... được."', en: 'Quang Xich sighs: "Well... fine."' },
+  bad: { vi: '😱 Quang Xích: "Trời ơi, live quay hết rồi! Còn gì là giang hồ nữa!"', en: 'Quang Xich: "What was that! The live saw everything!"' },
 };
 
 function initStern(st, def, spot, K) {
@@ -257,26 +257,26 @@ function initStern(st, def, spot, K) {
   st.gx = goal.x; st.gz = goal.z;
   st.d0 = Math.max(1, dpt(spot, goal));
   st.dGoal = st.d0;
-  // LOI #56 (GOPY mục C): Tùng Xích là hành khách thật — đứng ở điểm đón (chính chỗ
+  // LOI #56 (GOPY mục C): Quang Xích là hành khách thật — đứng ở điểm đón (chính chỗ
   // anh ấy giao nhiệm vụ), xe dừng gần thì đi tới trèo lên yên sau. Áo teal 0x3ad5a0
   // + quần 0x33507a giữ nhận diện như prop cũ (lib không có option cạo đầu).
   // Headless (không scene) -> prop cũ bám đuôi xe như trước.
-  st.h = K.pax({ x: spot.x, z: spot.z, tpl: 2, palette: { shirt: 0x3ad5a0, pants: 0x33507a }, name: 'Tùng Xích' });
+  st.h = K.pax({ x: spot.x, z: spot.z, tpl: 2, palette: { shirt: 0x3ad5a0, pants: 0x33507a }, name: 'Quang Xích' });
   if (st.h) {
-    K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 16, label: 'Đón Tùng Xích' }]);
+    K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 16, label: 'Đón Quang Xích' }]);
   } else {
     st.phase = 'ride';
     st.tung = baldNpc(K); K.addProp(st.tung, K.px(), K.pz());
     K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
   }
-  K.toast('Dừng xe sát chỗ Tùng Xích để đón anh ấy, rồi chở tới Hàng Buồm.', 'Tung Xich waits at the pickup — stop close so he climbs on the back. The live is still running. Ride smooth to Hang Buom, keep a straight face!', '#ffd166');
+  K.toast('Dừng xe sát chỗ Quang Xích để đón anh ấy, rồi chở tới Hàng Buồm.', 'Quang Xich waits at the pickup — stop close so he climbs on the back. The live is still running. Ride smooth to Hang Buom, keep a straight face!', '#ffd166');
 }
 function tickStern(h, st, def, K) {
   const P = def.params;
   if (st.over) return;
   st.nagCd = (st.nagCd || 0) - h;
-  if (rideNag(K, st, h, 'Chở Tùng Xích đi giải quyết — phải ngồi trên xe!', 'Drive Tung Xich to the showdown — get on the scooter!', P.nagCd)) return;
-  // LOI #56: Tùng Xích chưa ngồi sau (chưa đón / xuống lề vì offMax / bị bắt) ->
+  if (rideNag(K, st, h, 'Chở Quang Xích đi giải quyết — phải ngồi trên xe!', 'Drive Quang Xich to the showdown — get on the scooter!', P.nagCd)) return;
+  // LOI #56: Quang Xích chưa ngồi sau (chưa đón / xuống lề vì offMax / bị bắt) ->
   // đóng băng tension + sự kiện; người chơi quay lại gần xe thì đón tiếp.
   const hh = st.h;
   if (hh && !hh.gone && hh.st !== 'seat') {
@@ -289,7 +289,7 @@ function tickStern(h, st, def, K) {
           if (st.phase !== 'pickup') return;
           st.phase = 'ride';
           K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
-          K.toast('Tùng Xích lên xe rồi, điện thoại vẫn đang live. Đi êm tới Hàng Buồm, mặt phải thật ngầu!', 'Tung Xich is on the back — the live is still running. Ride smooth to Hang Buom, keep a straight face!', '#ffd166');
+          K.toast('Quang Xích lên xe rồi, điện thoại vẫn đang live. Đi êm tới Hàng Buồm, mặt phải thật ngầu!', 'Quang Xich is on the back — the live is still running. Ride smooth to Hang Buom, keep a straight face!', '#ffd166');
         },
       });
     }
@@ -339,7 +339,7 @@ function tickStern(h, st, def, K) {
   // phải dừng xe mới thả khách, chạy ngang qua không tính
   if (dGoal < 9 && K.speed() < 2) {
     st.over = true;
-    // LOI #56: Tùng Xích xuống xe, bước vào lề rồi nhiệm vụ mới kết — không để
+    // LOI #56: Quang Xích xuống xe, bước vào lề rồi nhiệm vụ mới kết — không để
     // hắn bay lơ lửng trên yên khi lên bảng thành công.
     if (hh && !hh.gone && hh.st === 'seat') {
       hh.alight({ after: () => K.succeed() });
@@ -352,8 +352,8 @@ function hudStern(st, def, en) {
   const m = Math.max(0, Math.round(st.dGoal || 0));
   const pct = Math.round((st.tension || 0) * 100);
   return {
-    prog: en ? 'Escorting Tung Xich — ' + m + ' m left · tension ' + pct + '%'
-      : 'Chở Tùng Xích đi giải quyết — còn ' + m + ' m · căng: ' + pct + '%',
+    prog: en ? 'Escorting Quang Xich — ' + m + ' m left · tension ' + pct + '%'
+      : 'Chở Quang Xích đi giải quyết — còn ' + m + ' m · căng: ' + pct + '%',
     bar: Math.max(0, Math.min(1, st.tension || 0)),
   };
 }
@@ -820,7 +820,7 @@ function endNails(st) { st.over = true; }
 
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {
-  // Phố Cổ — điểm hẹn Tùng Xích (khung tự snap về nút đường gần nhất).
+  // Phố Cổ — điểm hẹn Quang Xích (khung tự snap về nút đường gần nhất).
   oq: (city, LAYOUT) => {
     const p = city && city.pois && city.pois.oqCenter;
     let t = p && typeof p.x === 'number' ? p : null;
@@ -877,19 +877,19 @@ export const TYPES = {
 export const CHAPTER = {
   id: 8,
   title: 'Chương 8 — Giang hồ là bể thính',
-  quote: 'Anh em mình cứ phải sống tử tế, nhớ bấm theo dõi kênh anh. — Tùng Xích',
+  quote: 'Anh em mình cứ phải sống tử tế, nhớ bấm theo dõi kênh anh. — Quang Xích',
   missions: [
     {
       id: 'ch8m36', num: 36, title: 'Nước thần kỳ', type: 'ch8_live', reward: 70000,
       giver: {
-        name: 'Tùng Xích (giang hồ mạng)', short: 'Tùng Xích',
+        name: 'Quang Xích (giang hồ mạng)', short: 'Quang Xích',
         where: { vi: 'Góc Phố Cổ', en: 'Old Quarter corner' }, spot: 'oq',
         objVi: 'Giữ chân người xem live nước thần kỳ, trả lời khéo 5 câu hỏi',
         objEn: 'Hold the miracle-water live through 5 choice events',
       },
       intro: [
-        { sp: 'Tùng Xích', vi: 'Minh ơi! Hôm nay anh live bán nước mọc tóc, em phụ anh nhé!' },
-        { sp: 'Tùng Xích', vi: 'Em trả lời bình luận hộ anh, nói sao cho người ta đừng bỏ đi. Bí quá thì cứ nói "khoa học đã chứng minh".' },
+        { sp: 'Quang Xích', vi: 'Minh ơi! Hôm nay anh live bán nước mọc tóc, em phụ anh nhé!' },
+        { sp: 'Quang Xích', vi: 'Em trả lời bình luận hộ anh, nói sao cho người ta đừng bỏ đi. Bí quá thì cứ nói "khoa học đã chứng minh".' },
         { sp: 'Minh', vi: 'Nước mọc tóc ạ? Thế... sao anh không uống?' },
       ],
       objective: {
@@ -898,45 +898,45 @@ export const CHAPTER = {
       },
       params: { events: 5, firstCd: 8, eventCd: 15, drain: 1.1, start: 55, max: 100 },
       success: [
-        { sp: '', vi: 'Hết buổi live, Tùng Xích có thêm 200 nghìn người theo dõi. "Tóc chưa mọc mà người theo dõi thì mọc thật!"' },
+        { sp: '', vi: 'Hết buổi live, Quang Xích có thêm 200 nghìn người theo dõi. "Tóc chưa mọc mà người theo dõi thì mọc thật!"' },
       ],
       fail: [
         { sp: '', vi: 'Người xem bỏ đi hết, để lại đúng một bình luận: "buôn nước lã". Thử lại nhé!' },
       ],
-      joke: 'Camera quay đúng cái đầu hói của Tùng Xích. "Đó là thí nghiệm đối chứng!"',
+      joke: 'Camera quay đúng cái đầu hói của Quang Xích. "Đó là thí nghiệm đối chứng!"',
       captions: [
-        CAP('Hợp tác với giang hồ mạng 200k người theo dõi. Tóc chưa mọc nhưng người theo dõi thì mọc 📈', '@tungxich_official', 'nhớ bấm theo dõi 🙏'),
+        CAP('Hợp tác với giang hồ mạng 200k người theo dõi. Tóc chưa mọc nhưng người theo dõi thì mọc 📈', '@quangxich_official', 'nhớ bấm theo dõi 🙏'),
         CAP('Khoa học chứng minh: nước mọc tóc làm mọc... đơn hàng.', '@khach_hoi', 'em mua 3 chai'),
-        CAP('Đầu anh Tùng sáng hơn xe LED của tôi.', '@tungxich_official', 'xóa đi em'),
+        CAP('Đầu anh Quang sáng hơn xe LED của tôi.', '@quangxich_official', 'xóa đi em'),
       ],
     },
     {
       id: 'ch8m37', num: 37, title: 'Đi giải quyết', type: 'ch8_stern', reward: 90000,
       giver: {
-        name: 'Tùng Xích (giang hồ mạng)', short: 'Tùng Xích',
+        name: 'Quang Xích (giang hồ mạng)', short: 'Quang Xích',
         where: { vi: 'Góc Phố Cổ', en: 'Old Quarter corner' }, spot: 'oq',
-        objVi: 'Chở Tùng Xích tới Hàng Buồm mà không được mất mặt',
-        objEn: 'Drive Tung Xich to Hang Buom without losing your face',
+        objVi: 'Chở Quang Xích tới Hàng Buồm mà không được mất mặt',
+        objEn: 'Drive Quang Xich to Hang Buom without losing your face',
       },
       intro: [
-        { sp: 'Tùng Xích', vi: 'Hội Hàng Buồm hẹn anh ra "nói chuyện phải trái". Em chở anh đi! Anh live cả đường cho chúng nó sợ.' },
-        { sp: 'Tùng Xích', vi: 'Nhớ giữ mặt lạnh nhé, cả mạng đang xem. Đi êm thôi, phóng nhanh anh say xe, nôn ra thì còn gì là giang hồ.' },
+        { sp: 'Quang Xích', vi: 'Hội Hàng Buồm hẹn anh ra "nói chuyện phải trái". Em chở anh đi! Anh live cả đường cho chúng nó sợ.' },
+        { sp: 'Quang Xích', vi: 'Nhớ giữ mặt lạnh nhé, cả mạng đang xem. Đi êm thôi, phóng nhanh anh say xe, nôn ra thì còn gì là giang hồ.' },
         { sp: 'Minh', vi: 'Mà giải quyết cái gì thế anh?' },
       ],
       objective: {
-        vi: 'Chở Tùng Xích tới Hàng Buồm mà vẫn giữ được mặt ngầu. Phóng nhanh, bẻ lái gấp hay xử lý dở là thanh căng thẳng tăng. Đầy 100% là thua.',
-        en: 'Drive Tung Xich to Hang Buom (beacon) without losing your face. Tension at 100% = fail.',
+        vi: 'Chở Quang Xích tới Hàng Buồm mà vẫn giữ được mặt ngầu. Phóng nhanh, bẻ lái gấp hay xử lý dở là thanh căng thẳng tăng. Đầy 100% là thua.',
+        en: 'Drive Quang Xich to Hang Buom (beacon) without losing your face. Tension at 100% = fail.',
       },
       params: { goalR: 16, safeSpd: 11, spdK: 0.006, strK: 0.05, relax: 0.045, warnT: 0.7, gates: [0.25, 0.55, 0.85], nagCd: 5 },
       success: [
         { sp: '', vi: 'Hóa ra hai bên cãi nhau vì hôm trước tính nhầm tiền lẩu. Giải quyết bằng cách đi ăn lẩu tiếp.' },
       ],
       fail: [
-        { sp: '', vi: 'Tùng Xích phì cười ngay giữa buổi live. Hội Hàng Buồm gửi một nghìn cái mặt cười. Thử lại nhé, đi êm vào!' },
+        { sp: '', vi: 'Quang Xích phì cười ngay giữa buổi live. Hội Hàng Buồm gửi một nghìn cái mặt cười. Thử lại nhé, đi êm vào!' },
       ],
       joke: 'Hai bên suýt đánh nhau thật, vì ai cũng đòi trả tiền lẩu.',
       captions: [
-        CAP('Đi giải quyết về. Đã giải quyết: 2 nồi lẩu.', '@tungxich_official', 'GIẢI QUYẾT XONG ✅ anh em một nhà 🙏'),
+        CAP('Đi giải quyết về. Đã giải quyết: 2 nồi lẩu.', '@quangxich_official', 'GIẢI QUYẾT XONG ✅ anh em một nhà 🙏'),
         CAP('Giang hồ bây giờ đánh nhau bằng... hóa đơn.', '@hoi_hangbuom', 'lần sau bọn tao trả'),
         CAP('Căng thẳng tột độ. Nước lẩu sôi.', '@beo_tahien', 'sao không rủ tao'),
       ],
@@ -965,7 +965,7 @@ export const CHAPTER = {
       fail: [
         { sp: '', vi: 'Từ chối ba lần, Đại ca đứng dậy, bước đi rất ngầu, va phải cái ghế. Trời tối mà vẫn đeo kính đen. Thử lại nhé!' },
       ],
-      joke: '"Không hỏi, không mở, không chậm." — "Thế em được làm gì?" — "Lái."',
+      joke: 'Nội quy có ba câu. Minh phạm câu đầu tiên ngay lúc vừa đọc xong.',
       captions: [
         CAP('Hôm nay được lên chức. Chức gì thì không được nói 🤫', '@daica_hangbac', 'xóa bài đi'),
         CAP('Gặp lại người bo 500k. Lần này anh ấy không bo nữa.', '@daica_hangbac', 'lần này trả lương'),
@@ -981,7 +981,7 @@ export const CHAPTER = {
         objEn: 'Borrow the dog in the fringe village and ride it out to the village gate safely',
       },
       intro: [
-        { sp: 'Đại ca', vi: 'Nhà thằng đối thủ có con chó sủa suốt đêm, ba hôm nay anh chưa ngủ được. Em đưa nó đi chơi một hôm cho anh ngủ.' },
+        { sp: 'Đại ca', vi: 'Dạo này tối nào anh cũng phải về quê vợ. Con chó nhà bên sủa suốt đêm, ba hôm rồi anh chưa ngủ được. Em đưa nó đi chơi một hôm cho anh ngủ.' },
         { sp: 'Đại ca', vi: 'Nhớ hỏi mượn đàng hoàng nhé. Mà làng ấy mới mất chó, thấy người lạ chở chó là họ cầm dép đuổi đấy.' },
         { sp: 'Minh', vi: 'Đại ca mà cũng mất ngủ vì chó ạ? ...À em không hỏi, em không hỏi.' },
       ],

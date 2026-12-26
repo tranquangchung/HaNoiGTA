@@ -261,7 +261,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const j17 = C.missions.find((m) => m.num === 17).joke;
   ok(j17 === 'Lợn số 2 nhảy xuống, tự đi về chợ. Nó thuộc đường hơn Minh.', 'joke 17 verbatim');
   const j20 = C.missions.find((m) => m.num === 20).joke;
-  ok(j20 === 'Anh Phong đi ngang, Minh vơ vội con cá trên sạp: "Em đi chợ ạ." — Anh Phong nhìn con cá: "Cá này ươn." Rồi đi tiếp. Bà bán cá: "Cầm rồi thì trả tiền."', 'joke 20 verbatim (ca uong / tra tien)');
+  ok(j20 === 'Quà thì giao xong. Còn con cá ươn 80 nghìn, Minh phải tự ăn.', 'joke 20 verbatim');
   // SPOTS
   ok(['doxuan', 'hangbong', 'nhadahang', 'nhalan'].every((k) => typeof mod.SPOTS[k] === 'function'), 'SPOTS du 4 spot moi');
   const W0 = makeWorld();
