@@ -145,17 +145,28 @@ async def s_die(g):
         res('chết giữa nhiệm vụ', False, 'mission not active: %s' % f['phase']); return
     d0 = await J(g, 'GH.state.deaths||0')
     await g.js('GH.player.state.health=0;1')          # the breakage
-    await step(g, 320)                                 # death freeze + respawn
-    d = json.loads(await g.js('JSON.stringify({dead:!!GH.player.state.dead,hp:GH.player.state.health,deaths:GH.state.deaths||0})'))
+    await step(g, 320)                                 # death freeze (2 s) + wake
+    d = json.loads(await g.js('JSON.stringify({dead:!!GH.player.state.dead,hp:GH.player.state.health,deaths:GH.state.deaths||0,'
+                              'x:GH.player.state.x,z:GH.player.state.z,hx:(GH.hosp&&GH.hosp.x)||292,hz:(GH.hosp&&GH.hosp.z)||60})'))
     okc, err = exc(g, mark)
     f = await info(g)
-    alive = (not d['dead']) and d['hp'] > 0 and d['deaths'] > d0
-    survived = f['phase'] == 'active'
-    if not (alive and okc):
-        res('chết giữa nhiệm vụ', False, 'dead=%s hp=%s deaths %s→%s %s' % (d['dead'], d['hp'], d0, d['deaths'], err)); return
-    pc, note = await play_check(g)
-    res('chết giữa nhiệm vụ', pc and survived,
-        'respawned (deaths %s→%s, hp %s), mission %s — %s' % (d0, d['deaths'], d['hp'], f['phase'], note))
+    # code56 VIEC#3 — luật mới (30_player.js, VIEC code48 #4): chết giữa nhiệm
+    # vụ → nhiệm vụ DỪNG (giveUp → idle, không còn "survived = active"), tỉnh
+    # ở cổng bệnh viện với máu 60, nhận lại được ngay (không có hạ nhiệt).
+    alive = (not d['dead']) and abs(d['hp'] - 60) < 2 and d['deaths'] > d0
+    dist_h = ((d['x'] - d['hx']) ** 2 + (d['z'] - d['hz']) ** 2) ** 0.5
+    at_hosp = dist_h < 8
+    stopped = f['phase'] == 'idle'
+    # "nhận lại được ngay": đứng cạnh người giao (scene setup như mission.py),
+    # phím Q thật → hộp thoại/nhiệm vụ mở lại ngay.
+    re_ok = False
+    if stopped and await near_giver(g):
+        await g.js('PILOT.tap("KeyQ");1'); await step(g, 10)
+        f2 = await info(g)
+        re_ok = f2['phase'] in ('active', 'talk')
+    res('chết giữa nhiệm vụ', alive and at_hosp and stopped and re_ok and okc,
+        'deaths %s→%s hp %s, tỉnh tại (%s,%s) cách cổng viện %.1fm, nhiệm vụ %s, nhận lại %s %s'
+        % (d0, d['deaths'], d['hp'], round(d['x']), round(d['z']), dist_h, f['phase'], re_ok, err))
     await snap(g, 'chaos-die')
 
 # ---------------------------------------------------------------- scenario 2
@@ -170,24 +181,81 @@ async def s_bust(g):
     # ram (c.speed ≤ 3 while creeping). A riding player gets shoved by rams
     # (d<1.5, speed>3) and can pinball into walls: minDist never settles
     # < 1.2, bustT decays, hp drains — seen once, fixed here.
-    # job 1 has no police (story.js): lift that here, the arrest itself is what is tested
-    await g.js('GH.police.heatCap=3;GH.police.chaseGate=null;GH.player.state.money=1000000;GH.police.setHeat(3);'
+    # code56 VIEC#3 — luật mới (34_police.js header, LOI #50): nhiệm vụ truyện
+    # chỉ cho heat tới 1 sao (ch1m1 riêng là 0) ⇒ ngưỡng BUST giữa nhiệm vụ là
+    # 1 sao: flash, phạt, respawn tại nút đường gần nhất — KHÔNG giải về đồn,
+    # và nhiệm vụ đang làm KHÔNG bị hỏng ("cứ chạy tiếp"). Bài cũ ép
+    # heatCap=3/heat=3 (luật cũ): heat tự nguội xuống 2 sao trong ~14 s nên
+    # không bao giờ bust — chaos.log FAIL. Giờ giữ đúng nhịp sao của nhiệm vụ.
+    await g.js('GH.police.heatCap=1;GH.police.chaseGate=null;GH.player.state.money=1000000;GH.police.setHeat(1);'
                'GH.police.spawnChaser(GH.player.state.x+2.5,GH.player.state.z+2.5);1')  # the breakage
     bc0 = await J(g, 'GH.police.bustedCount||0')
     busted = False
+    dmin = 99.0
     for _ in range(24):
+        await g.js('GH.police.setHeat(1);1')            # topping: đứng yên → heat nguội 0.035/s
         await step(g, 60)
         if await J(g, 'GH.police.bustedCount||0') > bc0: busted = True; break
-    d = json.loads(await g.js('JSON.stringify({heat:GH.police.stars,money:Math.round(GH.player.state.money),dead:!!GH.player.state.dead,hp:GH.player.state.health})'))
+        # scene setup: nếu xe cảnh sát kẹt xa >8 m thì đặt một cái mới gần player
+        dmin = await J(g, '''(()=>{const p=GH.player.state,cs=GH.police._chasers||[];let m=1e9;
+          for(const c of cs)if(c.mode!=='out')m=Math.min(m,Math.hypot(c.x-p.x,c.z-p.z));
+          if(m>8)GH.police.spawnChaser(p.x+2.5,p.z+2.5);return +m.toFixed(1);})()''')
+    d = json.loads(await g.js('JSON.stringify({heat:GH.police.stars,money:Math.round(GH.player.state.money),dead:!!GH.player.state.dead,'
+                              'hp:GH.player.state.health,note:(GH.police.lastBust&&GH.police.lastBust.note)||""})'))
     okc, err = exc(g, mark)
     f = await info(g)
-    good = busted and d['money'] <= 910000 and (not d['dead']) and d['hp'] > 0 and okc
-    if good:
-        pc, note = await play_check(g, budget=10)
-        res('bắt giữa nhiệm vụ', pc, 'busted: heat→%s, −10%% money (%s), mission %s — %s' % (d['heat'], d['money'], f['phase'], note))
-    else:
-        res('bắt giữa nhiệm vụ', False, 'busted=%s heat=%s money=%s dead=%s hp=%s phase=%s %s'
-            % (busted, d['heat'], d['money'], d['dead'], d['hp'], f['phase'], err))
+    # bust giữa nhiệm vụ: có phạt, nhiệm vụ còn active, có ghi chú "KHÔNG bị hỏng"
+    safe = 'KHÔNG bị hỏng' in d['note']
+    good = busted and d['money'] <= 910000 and (not d['dead']) and d['hp'] > 0 and okc \
+        and f['phase'] == 'active' and safe
+    # vé phạt 1-2 sao (luật mới cho free roam, "1-2 sao giờ là vé phạt, không
+    # giải về đồn"): hết nhiệm vụ → 2 sao, cảnh sát bám <2.5 m → lập biên bản
+    # tại chỗ (20k/50k), KHÔNG bust, KHÔNG màn bắt, nhiệm vụ không liên quan.
+    # free roam thật sự = đã xong nhiệm vụ truyện: story.js:2933 ép heatCap=0
+    # khi idle CHƯA xong nhiệm vụ nào (luật người chơi mới) — reset suông rồi
+    # đặt heatCap=3 sẽ bị addon đè về 0 ngay frame sau, setHeat(2) kẹp về 0.
+    # seed grap_tut localStorage ('hn_c46_gaptut'): addon này dẫn học vụ Gig khi
+    # ch1m1 xong GIỮA phiên (save cũ có sẵn ch1m1 thì bỏ qua). load done ch1m1
+    # ở đây khiến nó tưởng vừa xong m1 → mở thoại Minh → storyBusy chặn vé phạt.
+    # Seed key = "đã dẫn rồi", giống save thật.
+    await g.js('try{localStorage.setItem("hn_c46_gaptut","1")}catch(e){}'
+               'GH.story.debug.reset();GH.story.debug.load({introSeen:true,done:["ch1m1"]});'
+               'GH.police.setHeat(0);GH.police.heatCap=3;'
+               'GH.player.state.money=1000000;1')
+    await step(g, 10)
+    # thoại street sự kiện có thể còn mở (paused) — đóng lại trước khi đo
+    for _ in range(6):
+        if (await J(g, 'GH.story.debug.info().phase')) != 'talk': break
+        await g.key('Enter', 0.06)
+        await step(g, 10)
+    r0 = await J(g, '''(()=>{const c=window.__cur();return 'phase='+GH.story.debug.info().phase+' cur='+(c?c.def.id:'-')+' paused='+GH.state.paused;})()''')
+    tk0 = await J(g, '(GH.police.lastTicket&&GH.police.lastTicket.id)||0')
+    bc1 = await J(g, 'GH.police.bustedCount||0')
+    ticketed = False
+    diag = ''
+    for _ in range(12):
+        await g.js('GH.police.setHeat(2);1')
+        await step(g, 60)
+        if await J(g, '(GH.police.lastTicket&&GH.police.lastTicket.id)||0') > tk0: ticketed = True; break
+        diag = await J(g, '''(()=>{const p=GH.player.state,cs=GH.police._chasers||[];let m=1e9,n=0;
+          for(const c of cs)if(c.mode!=='out'){n++;m=Math.min(m,Math.hypot(c.x-p.x,c.z-p.z));}
+          return 'stars='+GH.police.stars+' busy='+GH.story.busy()+' n='+n+' mnd='+(m>1e8?'-':m.toFixed(1))+' sp='+(p.speed||0).toFixed(1);})()''')
+        # scene setup: after the bust teleport the player may stand by a wall —
+        # a chaser spawned 2 m away can be pinned outside the 2.5 m stand-off.
+        # Snap it beside the player so the ticket window is the only variable.
+        await J(g, '''(()=>{const p=GH.player.state,cs=GH.police._chasers||[];let n=0;
+          for(const c of cs)if(c.mode!=='out'){n++;const d=Math.hypot(c.x-p.x,c.z-p.z);
+            if(d>2.2){c.x=p.x+1.8;c.z=p.z;c.speed=0;}}
+          if(!n)GH.police.spawnChaser(p.x+1.8,p.z);return 1;})()''')
+    dt2 = json.loads(await g.js('JSON.stringify({money:Math.round(GH.player.state.money),busted:GH.police.bustedCount||0,'
+                                'fine:(GH.police.lastTicket&&GH.police.lastTicket.fine)||0})'))
+    t_ok = ticketed and dt2['busted'] == bc1 and dt2['fine'] in (20000, 50000) \
+        and dt2['money'] == 1000000 - dt2['fine']
+    res('bắt giữa nhiệm vụ', good and t_ok,
+        'nhiệm vụ 1 sao: busted=%s heat→%s money=%s phase=%s note=%r dmin=%s | '
+        'free roam 2 sao: ticket=%s fine=%s busted+%s money=%s [%s|%s] %s'
+        % (busted, d['heat'], d['money'], f['phase'], d['note'][:44], dmin,
+           ticketed, dt2['fine'], dt2['busted'] - bc1, dt2['money'], r0, diag, err))
     await snap(g, 'chaos-bust')
 
 # ---------------------------------------------------------------- scenario 3
@@ -637,8 +705,12 @@ async def run(g):
     ALL = json.loads(await g.js("JSON.stringify(window.__HN_STORY__.CHAPTERS.flatMap(c=>c.missions.map(x=>x.id)))"))
     RMID = ALL[2] if 'ch1m3' not in ALL else 'ch1m3'
     print('chaos: %d missions, MID=%s RMID=%s (phase %s)' % (len(ALL), MID, RMID, f['phase']), flush=True)
-    for fn in (s_die, s_bust, s_fuel, s_keys_mid, s_keys_dlg, s_mash,
-               s_abandon, s_water, s_reload, s_corrupt, s_blocked, s_old):
+    all_sc = (s_die, s_bust, s_fuel, s_keys_mid, s_keys_dlg, s_mash,
+              s_abandon, s_water, s_reload, s_corrupt, s_blocked, s_old)
+    # code56: CHAOS_ONLY=s_die,s_bust chạy riêng vài tình huống cho vòng sửa
+    # nhanh <=90s (bộ đủ 12 tình huống cần ~200-250s như chaos.log)
+    only = os.environ.get('CHAOS_ONLY', '')
+    for fn in [f for f in all_sc if not only or f.__name__ in only.split(',')]:
         mark = len(R)
         try:
             await fn(g)
