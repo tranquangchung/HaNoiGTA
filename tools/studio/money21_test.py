@@ -20,7 +20,7 @@ HELP = """(()=>{
     steps(n){for(let i=0;i<n;i++)__step(1/60)},
     A(id){return GH.addons.find(a=>a.id===id)},
     tp(x,z){GH.player.teleport(x,z,GH.player.state.heading||0);this.steps(6)},
-    stat(){const s=GH.player.state;return {money:s.money,hp:+s.health.toFixed(2),onFoot:!!s.onFoot,veh:!!s.vehicle}},
+    stat(){const s=GH.player.state;return {money:s.money,hp:+s.health.toFixed(2),onFoot:!!s.onFoot,veh:!!s.vehicle,fed:+(s.fed||0).toFixed(2)}},
     ph(){const p=this.A('phone');const d=p.debug();return {last:d.lastResult,msg:d.msg,dayT:+GH.state.dayT.toFixed(4)}},
     garTxt(){const el=document.getElementById('gar-p');return el&&getComputedStyle(el.parentElement).display!=='none'?el.textContent:null},
     toasts(){const t=window.__toasts.slice();window.__toasts=[];return t},
@@ -111,17 +111,17 @@ async def run(g):
         foot = await T("(()=>{const s=GH.player.state;return {onFoot:!!s.onFoot}})()")
         ck('B4 bấm E -> xuống xe', foot['onFoot'], foot)
         # VIEC code48 #5: sleep only near a bed — stand at the nearest inn.
-        # B5's old "máu 40->100" claim is stale: sleep never healed health
-        # (life.js owns health; see stamina_test t19 and B7 below).
+        # VIEC code51 #9: sleep HEALS now — well-fed (fed 80): HP -> 100, belly −25.
         await T("(()=>{const l=GH.addons.find(a=>a.id==='life');const b=l.debug.inns[0];"
-                "GH.player.teleport(b.x,b.z,0);__T.steps(1);return 1})()")
+                "GH.player.teleport(b.x,b.z,0);GH.player.state.fed=80;__T.steps(1);return 1})()")
         r = await T("(()=>{const p=__T.A('phone');p.act('sleep');const d=p.debug();"
                     "return {last:d.lastResult,dayT:+GH.state.dayT.toFixed(4)}})()")
         s = await T("__T.stat()")
         tt = await T("__T.toasts()")
-        ck('B5 bộ xuống, đêm khuya, đủ tiền -> ngủ được: −20.000đ, 07:00, máu giữ nguyên',
+        ck('B5 bộ xuống, đêm khuya, đủ tiền, no -> ngủ được: −20.000đ, 07:00, máu 40->100, bụng 80->55',
            r['last'] and r['last']['ok'] is True and s['money'] == 480000
-           and abs(s['hp'] - 40) < 0.01 and abs(r['dayT'] - 1/24) < 1e-3, (r, s))
+           and abs(s['hp'] - 100) < 0.01 and abs(r['dayT'] - 1/24) < 1e-3
+           and abs(s['fed'] - 55) < 0.5, (r, s))
         ck('B6 toast "Ngủ một giấc ngon — đã 07:00 sáng"',
            any('07:00' in t for t in tt), tt)
         await g.shot('money21_sleep_sang')

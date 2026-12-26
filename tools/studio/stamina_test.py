@@ -63,6 +63,9 @@ async def run(g):
         await g.js("PILOT.tapE()")
         await g.js("(()=>{__T.steps(20);return 1})()")
     ck('t0 lên bờ (on foot) để thể lực chạy', await g.js("GH.player.state.onFoot?1:0") == 1)
+    # VIEC code51: hoàn thành ch1m1 để sàn đói = 0 — nếu không, sàn 40 của người mới
+    # ép fed xuống 40 và mọi mốc 20/45 bên dưới mất nghĩa
+    await T("(()=>{GH.story.debug.complete('ch1m1');__T.steps(150);return 1})()")
 
     # ---- 1. no đầy -> trần 100, HUD sạch ----
     st = await T("(()=>{__T.setFed(100);const s=GH.player.state;s.stamina=100;__T.steps(6);return __T.stat()})()")
@@ -124,8 +127,9 @@ async def run(g):
     # moc 20 bao khi fed <= 20 (life.js:537) — set 21 khong vuot moc
     await T("(()=>{__T.setFed(20);__T.steps(4);return 1})()")
     tt = await T("__T.toasts()")
-    ck('t14 mốc 20: dòng "Đói lả rồi! Máu không hồi nữa, chạy cũng không nổi. Ăn gì đi!"',
-       any('Đói lả rồi' in t and 'Máu không hồi nữa' in t for t in tt), (tt, stX, await T("__T.stat()")))
+    # VIEC code51 #2: text updated — no sprint at 20, hint to press B
+    ck('t14 mốc 20: dòng "Đói lả rồi! Không chạy nhanh được nữa. Bấm B để tìm quán gần nhất."',
+       any('Đói lả rồi' in t and 'Bấm B' in t for t in tt), (tt, stX, await T("__T.stat()")))
     await T("(()=>{__T.setFed(100);__T.steps(6)})()")
     await T("__T.toasts()")
     await T("(()=>{__T.setFed(69);__T.steps(4);return 1})()")
@@ -168,10 +172,19 @@ async def run(g):
                   "__T.setFed(30);s.health=Math.min(s.health,30);s.stamina=5;__T.steps(6);return __T.stat()})()")
     slept = await T("__T.phoneSleep()")
     st2 = await T("(()=>{__T.steps(6);return Object.assign(__T.stat(),{dayT:+GH.state.dayT.toFixed(4)})})()")
-    ck('t19 ngủ dậy: KHÔNG hồi máu (máu giữ nguyên), không tự no',
-       slept and abs(st2['hp'] - st['hp']) < 0.5 and st2['fed'] < 31, (st, st2))
-    ck('t20 ngủ dậy: giờ thành 07:00, thể lực chỉ đầy tới trần (~34)',
-       abs(st2['dayT'] - 1 / 24) < 1e-3 and st2['st'] <= st2['stMax'] + 0.6, st2)
+    # VIEC code51 #12: NGỦ HÀI HỒI MÁU — máu về 100, bụng −25 (sàn 15)
+    ck('t19 ngủ dậy: hồi máu 100, bụng −25 (30 -> 15)',
+       slept and st2['hp'] == 100 and 13.5 < st2['fed'] < 15.5, (st, st2))
+    ck('t20 ngủ dậy: giờ thành 07:00, thể lực đầy tới trần lúc ngủ (~34.4)',
+       abs(st2['dayT'] - 1 / 24) < 1e-3 and 33 < st2['st'] < 35.5, st2)
+    # VIEC code51 #12: ngủ lúc đói (bụng <= 20): máu chỉ hồi tới 60 + dòng báo
+    st = await T("(()=>{__T.setHour(23);const s=GH.player.state;s.fed=15;s.health=50;s.stamina=5;__T.toasts();"
+                 "__T.steps(6);return __T.stat()})()")
+    slept2 = await T("__T.phoneSleep()")
+    st2 = await T("(()=>{__T.steps(6);return Object.assign(__T.stat(),{dayT:+GH.state.dayT.toFixed(4)})})()")
+    tt = await T("__T.toasts()")
+    ck('t19b ngủ lúc đói (bụng 15): máu chỉ hồi 60 + "Ngủ mà bụng réo cả đêm"',
+       slept2 and st2['hp'] == 60 and any('bụng réo' in t for t in tt), (st, st2, tt))
 
     # ---- 11. save/load giữ độ đói ----
     await T("(()=>{__T.setFed(45.5);__T.saveLife();return 1})()")
@@ -181,8 +194,9 @@ async def run(g):
     await g.js("(()=>{for(let i=0;i<60;i++)__step(1/60);return 1})()")
     st = await js(g, "(()=>{const s=GH.player.state;return JSON.stringify({fed:s.fed===undefined?null:+s.fed.toFixed(2),"
                      "hp:+s.health.toFixed(2),stMax:+(s.stMax===undefined?100:s.stMax).toFixed(2)})})()")
-    ck('t22 load lại: độ đói giữ nguyên (~45), máu bị trần đói ép theo, trần ~48',
-       st['fed'] is not None and 43 < st['fed'] < 47 and st['hp'] <= 47 and 45 < st['stMax'] < 53, st)
+    # VIEC code51: save cũ không còn ép máu theo trần đói — máu giữ 100
+    ck('t22 load lại: độ đói giữ nguyên (~45), máu KHÔNG bị ép (100), trần ~48',
+       st['fed'] is not None and 43 < st['fed'] < 47 and st['hp'] == 100 and 45 < st['stMax'] < 53, st)
 
     nfail = sum(1 for _, ok in R if not ok)
     print('== stamina: %d/%d PASS' % (len(R) - nfail, len(R)), flush=True)

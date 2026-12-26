@@ -521,12 +521,17 @@ export function create(ctx) {
     // day counter the world clock would have wrapped on its own (redlight.js
     // once-per-day gate reads state.dayN).
     gs.dayN = (gs.dayN || 0) + 1;
-    // sleep does NOT fill the belly: hunger (life.js) still owns health, and
-    // stamina only comes back up to the hunger ceiling (stMax)
+    // VIEC code51 #8: sleep HEALS — wake at full HP (60 if starving), stamina full
+    // to the hunger ceiling, and the night burns 25 belly (never below 15)
     if (typeof p.stamina === 'number') p.stamina = Math.min(100, typeof p.stMax === 'number' ? p.stMax : 100);
+    const starving = typeof p.fed === 'number' && p.fed <= 20;
+    p.health = Math.min(100, Math.max(p.health || 0, starving ? 60 : 100));
+    p._prevHp = p.health;
+    if (typeof p.fed === 'number') p.fed = Math.max(15, p.fed - 25);
     stats.sleeps++;
     saveStats();
-    result(true, '🛏️ Ngủ một giấc ngon — đã 07:00 sáng', 'Slept well — it is 07:00');
+    if (starving) result(true, '🛏️ Ngủ mà bụng réo cả đêm. Dậy ăn sáng đi.', 'Restless sleep on an empty belly — eat breakfast');
+    else result(true, '🛏️ Ngủ một giấc ngon — đã 07:00 sáng', 'Slept well — it is 07:00');
     render();
     return true;
   }

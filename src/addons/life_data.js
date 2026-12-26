@@ -95,7 +95,7 @@ export const PLACES = [
 // a free kerbside lot and builds the little guesthouse there. Minh's house
 // (story_ch5, Outer Quarter) also counts as a sleep spot.
 export const INNS = [
-  { id: 'ngha_phoco', vi: 'Nhà nghỉ An Bình · Phố Cổ', en: 'An Binh guesthouse, Old Quarter', at: [170, -300] },
+  { id: 'ngha_phoco', vi: 'Nhà nghỉ An Bình · Phố Cổ', en: 'An Binh guesthouse, Old Quarter', at: [510, -181] },  // VIEC code51 #11: Old Quarter near (510,-181)
   { id: 'ngha_tayho', vi: 'Nhà nghỉ Hồ Tây', en: 'West Lake guesthouse', at: [-420, -60] },
   { id: 'ngha_gialam', vi: 'Nhà nghỉ Gia Lâm', en: 'Gia Lam guesthouse', at: [430, 150] },
   { id: 'ngha_vinhtuy', vi: 'Nhà nghỉ Vĩnh Tuy', en: 'Vinh Tuy guesthouse', at: [120, 520] },

@@ -75,6 +75,7 @@ export function createHUD(ctx) {
   let curHp = -1;
   let curSt = -1; // stamina cache (batch 2026-12-09)
   let curStCeil = -1; // stamina ceiling cache (hunger, life.js stMax)
+  let curDizzy = null; // VIEC code51 #3: fed-0 red flash cache
   // race HUD caches (batch 2026-12-09)
   let curRacePh = '';  // last race phase
   let curRaceTxt = ''; // last race row text
@@ -133,6 +134,9 @@ export function createHUD(ctx) {
       '#sh-sval{font-size:12px;font-weight:800;color:#fff;min-width:28px;text-align:right}',
       // small "Đói" tag in the stamina row while the ceiling is low (< 60)
       '#sh-sthungry{display:none;font-size:10px;font-weight:800;color:#ffcf5c;letter-spacing:.5px}',
+      // VIEC code51 #3: fed 0 — mild red flash on the stamina row (dizziness)
+      '#sh-stamina.sh-dizzy{animation:shdizzy 1.3s ease-in-out infinite}',
+      '@keyframes shdizzy{0%,100%{background:rgba(255,70,70,0)}50%{background:rgba(255,70,70,.30)}}',
       // race HUD CSS (batch 2026-12-09)
       '#sh-race{padding:4px 10px;font-size:13px;font-weight:800;color:#9ad0ff;letter-spacing:.3px}',
       '#sh-cd{position:absolute;inset:0;display:none;align-items:center;justify-content:center;',
@@ -311,6 +315,7 @@ export function createHUD(ctx) {
     el.hpVal = h('span', null, hpRow, '100'); el.hpVal.id = 'sh-hval';
     // stamina bar (batch 2026-12-09): mirrors the hp row
     const stRow = h('div', 'sh-panel', tl); stRow.id = 'sh-stamina';
+    el.stRow = stRow;
     el.stLab = h('span', 'lab', stRow, 'THỂ LỰC');
     const stBar = h('div', null, stRow); stBar.id = 'sh-stbar';
     el.stFill = h('div', null, stBar); el.stFill.id = 'sh-stfill';
@@ -1007,6 +1012,12 @@ export function createHUD(ctx) {
       el.stLost.style.width = (100 - stCeil) + '%';
       el.stLost.style.display = stCeil >= 99.5 ? 'none' : 'block';
       el.stHungry.style.display = stCeil < 60 ? 'inline' : 'none';
+    }
+    // VIEC code51 #3: belly at 0 — the stamina row flashes mild red (dizziness)
+    const dizzy = !!(ps && typeof ps.fed === 'number' && ps.fed <= 0);
+    if (dizzy !== curDizzy) {
+      curDizzy = dizzy;
+      el.stRow.classList.toggle('sh-dizzy', dizzy);
     }
     // ---- race HUD (batch 2026-12-09): everything gated on window.GH.race.state ----
     // VIEC code47: when idle the row also carries the free-race guide line
@@ -1750,7 +1761,9 @@ export function createHUD(ctx) {
     }
     const t = h('div', 'sh-toast', box);
     t.dataset.vi = vi;
-    h('div', 'vi', t, vi);
+    // VIEC code51 #11: '\n' inside vi renders as extra lines in ONE toast
+    // (the merged faint/wake notice)
+    for (const ln of String(vi).split('\n')) h('div', 'vi', t, ln);
     if (en) h('div', 'en', t, en);
     if (color != null) {
       t.style.borderColor = hex(color);
@@ -1766,6 +1779,14 @@ export function createHUD(ctx) {
     toastTimer.push(id1, id2);
     const cap = 2;                               // two lines max, always
     while (box.children.length > cap) box.removeChild(box.firstChild);
+  }
+  // VIEC code51 #11: wiping the screen on a faint — every visible toast and the
+  // whole queue go, and their removal timers are cancelled with them.
+  function clearToasts() {
+    toastQueue = [];
+    for (const box of [el.toasts, el.toastsCorner]) if (box) while (box.firstChild) box.removeChild(box.firstChild);
+    for (const id of toastTimer) clearTimeout(id);
+    toastTimer = [];
   }
 
   // ---- language / pause / title / visibility ----
@@ -1850,7 +1871,7 @@ export function createHUD(ctx) {
   function photoIsOn() { return photoOn; }
 
   return {
-    mount, update, toast, setLang, pause, showTitle, hideTitle, visible,
+    mount, update, toast, clearToasts, setLang, pause, showTitle, hideTitle, visible,
     toggleBigMap, addMapLayer,
     shopOpen, shopClose, shopIsOpen, shopPick,
     photoToggle, photoIsOn,
