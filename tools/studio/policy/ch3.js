@@ -30,7 +30,8 @@
 //     state only, no countdown; conservative commits, same go/hover logic.
 // Bad play: charge every gate at 26 -> run reds -> fail (required by CHOI_THAT).
 // m15: 16-waypoint ring around the lake; affection decays only while riding; a topic
-// dialog every 30 s — always pick choice 0 (best, +12 affection). Mission cannot fail.
+// dialog every 30 s — always pick choice 0 (best, +12 affection). Two of the points are
+// ice-cream carts: stop beside them and press B.
 (() => {
   const P = window.PILOT, pol = P.policy;
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -150,6 +151,14 @@
     const s = c.st, b = P.beacons();
     const t = s.phase === 'pickup' ? (b[0] || s.pick || P.pos())
       : ((s.wps && s.wps[s.i]) || b[0] || P.pos());
+    if (s.phase === 'ride' && s.kemAt && s.kemAt.indexOf(s.i) >= 0) {
+      const p = P.pos();
+      if (Math.hypot(t.x - p.x, t.z - p.z) < 8) {
+        P.relAll();
+        if (Math.abs(p.s || 0) > 1) P.hold('Space', 1); else P.tap('KeyB');
+        return;
+      }
+    }
     P.drive(t, 10, -1);
   };
 })();

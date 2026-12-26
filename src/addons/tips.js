@@ -76,6 +76,8 @@ export function create(ctx) {
     return el;
   }
   function uiBusy() {
+    const v = ctx.player && ctx.player.state && ctx.player.state.vehicle;
+    if (v && v.isBoat) return true;   // the boat has its own key line on the same spot
     if (ctx.state.paused || !ctx.state.started) return true;
     for (const id of BUSY) {
       const n = document.getElementById(id);

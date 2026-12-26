@@ -208,7 +208,7 @@ export function createPolice(THREE, city, opts) {
     // otherwise pursuit speed scales with distance
     c.targetSpeed = (distP < 3.5 && c.speed < 9)
       ? clamp(distP * 1.3 + 0.6, 1.0, 4.5)
-      : clamp(distP * 0.85, 5, 26);
+      : clamp(distP * 0.85, 5, 18);
     // The turning circle has a fixed ~2.3 m radius at low speed, so a target
     // inside it was orbited forever. Up close, slow to what the arc to the
     // target allows and let the bike pivot (c.pivot) until it points at it.
@@ -314,12 +314,12 @@ export function createPolice(THREE, city, opts) {
     const speed = ps.speed || 0;
 
     // ---- heat sources ----
-    // speeding heat is per-vehicle: 85% of that vehicle's top speed. A single
+    // speeding heat: above TUN.speedLaw, i.e. only with Shift held. A single
     // global threshold sat above every vehicle's vmax (fastest = motor 22 m/s),
     // so the headline "speed to attract police" mechanic could never trigger.
     const vt = ps.vehicle && ps.vehicle.type && TUN.veh[ps.vehicle.type]
       ? TUN.veh[ps.vehicle.type] : null;
-    const hs = vt ? vt.v * 0.85 : TUN.heatSpeed;
+    const hs = vt ? Math.max(vt.v * 0.85, TUN.speedLaw) : TUN.heatSpeed;
     if (speed > hs) {
       heat = clamp(heat + 0.22 * dt, 0, police.heatCap);
       violSpeedT += dt;                                // GOPY E: speeding episodes

@@ -319,6 +319,36 @@ export function createPlayer(THREE, city, opts) {
         // auto-follow vehicle heading while driving, unless mouse used recently
         if (!state.onFoot && state.speed > 2.5 && this.t - this.lastMouseT > 2.0)
           this.yaw += angDiff(this.yaw, state.heading) * (1 - Math.exp(-1.7 * dt));
+        // boats: fixed chase rig ABOVE the canopy (the generic boom sank into
+        // the swan roof / canoe motor and the water plane ate the view).
+        // Pitch stays low (0.06..0.7), camera sits ~3.5 m up and 6 m behind,
+        // looking slightly down at a point ahead of the boat — horizon stays
+        // near screen centre, mouse orbit (yaw/pitch) fully intact.
+        const bv0 = state.vehicle;
+        if (bv0 && bv0.isBoat && !state.onFoot) {
+          const bp = clamp(this.pitch, 0.06, 0.7);
+          const by = state.y;
+          const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+          const px = state.x - fx * Math.cos(bp) * 6.2;
+          const pz = state.z - fz * Math.cos(bp) * 6.2;
+          const py = by + 1.5 + Math.sin(bp) * 6.2;
+          const lx = state.x + fx * 8, ly = by + 2.3, lz = state.z + fz * 8;
+          let dx = lx - px, dy = ly - py, dz = lz - pz;
+          const L = Math.hypot(dx, dy, dz) || 1;
+          dx /= L; dy /= L; dz /= L;
+          const tgt = this.lookCur;
+          tgt.set(px + dx * 14, py + dy * 14, pz + dz * 14);
+          if (this.snap) { cam.position.set(px, py, pz); this.snap = false; }
+          else {
+            const k = 1 - Math.exp(-8 * dt);
+            cam.position.x += (px - cam.position.x) * k;
+            cam.position.y += (py - cam.position.y) * k;
+            cam.position.z += (pz - cam.position.z) * k;
+          }
+          cam.lookAt(tgt);
+          if (cam.position.y < by + 1.2) cam.position.y = by + 1.2;
+          return;
+        }
         // LOI #12: character bodies are NOT city colliders, so the old boom
         // probe walked straight through NPCs — when a wall clamped the boom,
         // the coarse clamp could park the camera inside a torso (ch9m41 full

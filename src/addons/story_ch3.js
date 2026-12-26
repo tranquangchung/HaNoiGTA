@@ -231,7 +231,8 @@ const FINALE_TALK = [
 ];
 const LOVE_NAMES = ['Nhi', 'Vy', 'Trang'];   // tên tự đặt (kịch bản không nêu) — xem báo cáo
 
-// ---- 15: các bộ chủ đề nói chuyện — chạy vòng vòng, mỗi ~30s một lần, chọn 1/3 ----
+// ---- 15: các bộ chủ đề nói chuyện — mỗi ~30s một câu, KHÔNG lặp trong một lượt; hết câu thì thôi hỏi ----
+let topicFrom = 0;   // chơi lại thì hỏi tiếp câu chưa hỏi
 const TOPIC_SETS = [
   {
     q: '"Trên xe của anh, chuyện gì là vui nhất?"',
@@ -257,7 +258,86 @@ const TOPIC_SETS = [
       { vi: '"Đợi anh chút, anh xem đơn đã."', d: -15, rep: '...xem đơn.' },
     ],
   },
+  {
+    q: '"Nếu trời đổ mưa ngay bây giờ thì anh làm gì?"',
+    choices: [
+      { vi: '"Anh có một cái áo mưa. Em mặc, còn anh mặc... tinh thần."', d: 12, rep: 'Tinh thần thì ướt lắm anh ơi.' },
+      { vi: '"Mình tấp vào quán trà đá, chờ tạnh rồi đi tiếp."', d: 7, rep: 'Cũng được, em thích trà đá.' },
+      { vi: '"Mưa thì giá cuốc xe tăng gấp rưỡi em ạ."', d: -15, rep: 'Anh định tính tiền em đấy à?' },
+    ],
+  },
+  {
+    q: '"Hồi đi học anh giỏi môn gì nhất?"',
+    choices: [
+      { vi: '"Môn Địa. Đường nào anh cũng thuộc, trừ đường về nhà lúc mẹ đang giận."', d: 12, rep: 'Haha, đường đó em cũng hay lạc.' },
+      { vi: '"Thể dục, nhất là đoạn chạy khỏi bác bảo vệ."', d: 7, rep: 'Bảo sao anh đi nhanh thế.' },
+      { vi: '"Anh giỏi hết. Em hỏi câu nào khó hơn đi."', d: -15, rep: 'Vâng, thưa giáo sư.' },
+    ],
+  },
+  {
+    q: '"Anh thấy em hôm nay có gì khác không?"',
+    choices: [
+      { vi: '"Có. Hôm nay em ngồi sau xe anh."', d: 12, rep: 'Ừ... câu này em chấm mười điểm.' },
+      { vi: '"Em cắt tóc à? Hay là... mới gội?"', d: 7, rep: 'Mới gội. Đoán cũng gần đúng.' },
+      { vi: '"Hình như em nặng hơn, xe hơi xệ bánh sau."', d: -15, rep: 'Anh dừng xe cho em xuống thử xem còn xệ không nhé?' },
+    ],
+  },
+  {
+    q: '"Bạn anh bảo anh kể chuyện cười hay lắm. Kể em nghe đi!"',
+    choices: [
+      { vi: '"Có anh xe ôm chở người mình thích đi một vòng hồ, hồi hộp quá quên cả gạt chân chống. Để anh gạt đã."', d: 12, rep: 'Ơ, chuyện thật à? Gạt lên nhanh đi anh!' },
+      { vi: '"Thằng Béo ăn hết ba bát phở rồi bảo đang giảm cân: giảm từ bốn xuống ba."', d: 7, rep: 'Anh ấy có ý chí đấy chứ.' },
+      { vi: '"Chuyện của anh em không hiểu được đâu."', d: -15, rep: 'Thế thôi, em ngắm hồ vậy.' },
+    ],
+  },
+  {
+    q: '"Sau này anh muốn làm gì?"',
+    choices: [
+      { vi: '"Mở một quán trà đá có đúng hai ghế: anh một ghế, em một ghế."', d: 12, rep: 'Thế khách ngồi đâu? Mà thôi, khỏi cần khách.' },
+      { vi: '"Trả hết nợ đã. Xong rồi mới dám ước tiếp."', d: 7, rep: 'Thật thà thế này thì em tin.' },
+      { vi: '"Anh chỉ mong hết vòng hồ này cho nhanh."', d: -15, rep: 'Em cũng bắt đầu mong thế rồi đấy.' },
+    ],
+  },
 ];
+
+// cột sáng ở mốc kế tiếp; mốc có xe kem thì ghi rõ tên
+function dateBeacon(st, K) {
+  const w = st.wps[st.i];
+  const ice = st.kemAt.indexOf(st.i) >= 0;
+  K.setBeacon([Object.assign({ x: w.x, z: w.z, color: K.KIT.uiGold, h: 12 }, ice ? { label: 'Xe kem' } : null)]);
+}
+const nearIce = (st, K) => K.dist(st.wps[st.i].x, st.wps[st.i].z) < 10 && K.speed() < 2;
+const ICE_LINES = [
+  ['Kem cốm đấy anh. Để em nếm thử hộ anh nhé... ơ, hết rồi.', 'Young-rice flavour. Let me taste it for you... oh, all gone.'],
+  ['Cây này kem sữa dừa. Cho anh ngửi một cái thôi nhé.', 'Coconut milk. You may smell it once.'],
+];
+// mua một cây kem: dừng hẳn cạnh xe kem rồi bấm B, hoặc đứng yên 2 giây. Hết tiền thì cô ấy trả.
+function buyIce(h, st, def, K) {
+  const P = def.params;
+  const d = K.dist(st.wps[st.i].x, st.wps[st.i].z);
+  if (d < 45 && st.kemTip !== st.i) {
+    st.kemTip = st.i;
+    K.toast(loveName(K) + ': "Xe kem kìa anh! Dừng lại, dừng lại!"', 'Her: "Ice cream! Stop, stop!"', '#ffd166');
+  }
+  if (!nearIce(st, K)) { st.kemT = 0; return false; }
+  st.kemT += h;
+  if (st.kemT < 2) return false;
+  st.kemT = 0;
+  const bal = walletOf(K);
+  if (bal !== null && bal < P.kemPrice) {
+    K.toast('Minh mở ví: không đủ tiền mua kem. ' + loveCap(K) + ' rút ví: "Để em trả. Anh nợ em một cuốc xe."',
+      'Not enough for ice cream. She pays: "You owe me one ride."', '#ffd166');
+  } else {
+    if (bal !== null) K.addMoney(-P.kemPrice);
+    const ln = ICE_LINES[Math.min(st.kem, ICE_LINES.length - 1)];
+    K.toast(loveName(K) + ': "' + ln[0] + '"', 'Her: "' + ln[1] + '"', '#ffd166');
+    st.aff = K.clamp(st.aff + P.kemAff, 0, 100);
+    st.hudA = st.aff;
+  }
+  st.kem++;
+  st.hudK = st.kem;
+  return true;
+}
 
 function fogFinale(st, K) {
   const w = st.wps[4], tl = K.LAYOUT.tayLake;
@@ -896,6 +976,9 @@ export const TYPES = {
       if (!wps.length) wps.push(K.snapPoint(lk.x + lk.rx * 1.09, lk.z) || { x: lk.x + lk.rx, z: lk.z });
       st.wps = wps;
       st.i = 0;
+      // hai xe kem ở 1/3 và 2/3 vòng, tính theo số mốc thật (mốc trùng đã bỏ nên chỉ số cứng có thể không tồn tại)
+      st.kemAt = [Math.floor(wps.length / 3), Math.floor((2 * wps.length) / 3)].filter((k, i, a) => k < wps.length && a.indexOf(k) === i);
+      st.kemT = 0; st.kemTip = -1;
       st.aff = P.aff0;
       st.kem = 0;
       st.evT = 0;
@@ -909,17 +992,17 @@ export const TYPES = {
       st.pick = { x: spot.x, z: spot.z };
       st.phase = 'pickup';
       st.h = K.pax({ x: spot.x, z: spot.z, tpl: 7, palette: { shirt: 0xf2a6c8 }, name: 'cô ấy' });
-      // xe kem giữa vòng — tuyến bắt buộc đi qua, tới mốc là mua
-      for (const k of P.kemAt) {
+      // xe kem dọc đường — phải dừng hẳn cạnh xe mới mua được (buyIce)
+      for (const k of st.kemAt) {
         const w = wps[k];
         if (!w) continue;
         const ox = w.x - lk.x, oz = w.z - lk.z, ol = Math.hypot(ox, oz) || 1;
         K.addProp(makeIceCart(K), w.x + (ox / ol) * 7, w.z + (oz / ol) * 7);
       }
       if (st.h) K.setBeacon([{ x: spot.x, z: spot.z, color: K.KIT.uiGold, h: 14, label: 'Đón khách' }]);
-      else { st.phase = 'ride'; K.setBeacon([{ x: wps[0].x, z: wps[0].z, color: K.KIT.uiGold, h: 12 }]); }
+      else { st.phase = 'ride'; dateBeacon(st, K); }
       // SUA mục 6: gọi tên người thương đã chọn ở 14 (fallback "Cô ấy")
-      K.toast(loveName(K) + ': "Đi một vòng hồ thôi nhé. Hôm nay trời đẹp — nói chuyện trên đường đi anh."', 'Her: "Just one loop around the lake. Nice day — talk to me on the way."', '#ffd166');
+      K.toast(loveName(K) + ': "Em đứng đây này! Anh dừng sát vào, em lên."', 'Her: "Over here! Stop close, I will hop on."', '#ffd166');
     },
 
     tick(h, st, def, K) {
@@ -930,7 +1013,7 @@ export const TYPES = {
         const hp = st.h;
         if (!hp || hp.gone) {           // bảo hiểm: handle biến mất → chạy như bản cũ
           st.phase = 'ride';
-          K.setBeacon([{ x: st.wps[0].x, z: st.wps[0].z, color: K.KIT.uiGold, h: 12 }]);
+          dateBeacon(st, K);
           return;
         }
         if (hp.st === 'wait' && K.dist(st.pick.x, st.pick.z) < 13 && K.speed() < 10 && K.onScooter()) {
@@ -938,7 +1021,7 @@ export const TYPES = {
             onSeated: () => {
               if (st.phase !== 'pickup') return;
               st.phase = 'ride';
-              K.setBeacon([{ x: st.wps[0].x, z: st.wps[0].z, color: K.KIT.uiGold, h: 12 }]);
+              dateBeacon(st, K);
               K.toast(loveName(K) + ': "Em ôm chặt anh nhé... tại gió to thôi đấy."',
                 'Her: "Hold on tight — the wind off the lake is strong."', '#ffd166');
             },
@@ -959,20 +1042,14 @@ export const TYPES = {
       const spd = K.speed();
       // tình cảm tụt dần khi cứ chạy mà không chịu nói chuyện
       if (spd > P.moveSpeed) {
-        st.aff = K.clamp(st.aff - P.affDecay * h, 0, 100);
+        if (st.evIdx < TOPIC_SETS.length) st.aff = K.clamp(st.aff - P.affDecay * h, 0, 100);   // hết chuyện để hỏi thì không trừ oan
         st.evT += h;
       }
       st.hudA = st.aff; st.hudK = st.kem; st.hudI = st.i;
-      // tình cảm về 0: sang nhánh chia tay — vẫn kết thúc nhiệm vụ bình thường
+      // tình cảm về 0: cô ấy xuống xe giữa đường = hỏng buổi hẹn, không tiền công, được hẹn lại
       if (st.aff <= 0) {
         st.done = true;
-        K.save.ch3 = K.save.ch3 || {};
-        K.save.ch3.breakup = true;
-        K.save.ch3.affection = 0;
-        K.persist();
-        // LOI #56: chia tay giữa vòng — cô ấy xuống xe tại chỗ, bước vào lề rồi mới
-        // hiện thoại kết (không rig headless: kết ngay như cũ).
-        const fin = () => K.succeed([{ sp: '', vi: 'Giữa hồ, ' + loveMid(K) + ' nhìn ra mặt nước: "Cho em xuống đây thôi anh ạ." Xe nhẹ hẳn đi, mà sao đi chậm hẳn lại.' }]);
+        const fin = () => K.fail();
         const hh = st.h;
         if (hh && !hh.gone && hh.st === 'seat') hh.alight({ after: fin });
         else fin();
@@ -981,26 +1058,10 @@ export const TYPES = {
       // tới mốc vòng hồ
       if (st.i < st.wps.length) {
         const w = st.wps[st.i];
-        if (K.dist(w.x, w.z) < P.wpR) {
+        const ice = st.kemAt.indexOf(st.i) >= 0;
+        if (ice ? buyIce(h, st, def, K) : K.dist(w.x, w.z) < P.wpR) {
           st.i++;
           st.hudI = st.i;
-          if (P.kemAt.indexOf(st.i - 1) >= 0 && st.kem < P.kemAt.length) {
-            // SUA mục 6: kem CÓ GIÁ — đủ tiền trong ví thì mua và trừ tiền
-            // (K.addMoney số âm); không đủ thì bỏ mua, ví không bao giờ âm.
-            // Không đọc được ví (bal === null) thì vẫn tặng kem, không thu tiền.
-            const bal = walletOf(K);
-            if (bal !== null && bal < P.kemPrice) {
-              K.toast('Mở ví ra, không đủ tiền mua kem. ' + loveCap(K) + ' cười: "Không sao, em đang ăn kiêng mà."',
-                'Wallet says not enough for ice cream — she smiles: "No kem needed, affection still goes up."', '#ffd166');
-            } else {
-              if (bal !== null) K.addMoney(-P.kemPrice);
-              st.kem++;
-              st.hudK = st.kem;
-              st.aff = K.clamp(st.aff + P.kemAff, 0, 100);
-              st.hudA = st.aff;
-              K.toast('Hai cây kem — ' + loveMid(K) + ' cười: "Em biết anh sẽ mua cả hai."', 'Two cones — she smiles: "I knew you would buy both."', '#ffd166');
-            }
-          }
           if (st.i >= st.wps.length) {
             st.done = true;
             K.save.ch3 = K.save.ch3 || {};
@@ -1009,23 +1070,21 @@ export const TYPES = {
             // LOI #56: đủ một vòng — cô ấy xuống xe, bước vào lề rồi mới hiện kết.
             const fin = () => K.succeed([{
               sp: '',
-              vi: 'Đủ một vòng hồ' + (st.kem >= P.kemAt.length ? ', đủ hai cây kem' : ', nhưng lỡ mất kem')
-                + '. ' + loveName(K) + ' bước xuống xe: "Lần sau lại đi nhé."',
+              vi: 'Đủ một vòng hồ, hết hai cây kem. ' + loveName(K) + ' bước xuống xe rồi mà cứ đứng đấy, chưa chịu về.',
             }]);
             const hh = st.h;
             if (hh && !hh.gone && hh.st === 'seat') hh.alight({ after: fin });
             else fin();
             return;
           }
-          const nw = st.wps[st.i];
-          K.setBeacon([{ x: nw.x, z: nw.z, color: K.KIT.uiGold, h: 12 }]);
+          dateBeacon(st, K);
         }
       }
       // cứ ~30s chạy tới là cô ấy đưa một chủ đề — chọn 1/3 để giữ tình cảm
-      if (st.i < st.wps.length && spd > P.moveSpeed && st.evT >= P.topicEvery) {
+      if (st.i < st.wps.length && spd > P.moveSpeed && st.evT >= P.topicEvery && st.evIdx < TOPIC_SETS.length) {
         st.evT = 0;
-        const set = TOPIC_SETS[st.evIdx % TOPIC_SETS.length];
-        st.evIdx++;
+        const set = TOPIC_SETS[topicFrom % TOPIC_SETS.length];
+        st.evIdx++; topicFrom++;
         let fired = false;
         const pick = (c) => {
           if (fired) return;
@@ -1043,10 +1102,22 @@ export const TYPES = {
       }
     },
 
+    // B cạnh xe kem: mua luôn, khỏi chờ
+    key(e, st, def, K) {
+      if (e.code !== 'KeyB' || st.done || st.phase !== 'ride' || st.kemAt.indexOf(st.i) < 0) return false;
+      if (!nearIce(st, K)) return false;
+      st.kemT = 99;
+      return true;
+    },
+
     hud(st, def, en) {
       const tot = (st.wps && st.wps.length) || def.params.wps;
       const aff = Math.round(st.hudA || 0);
-      const kem = (st.hudK || 0) + '/' + def.params.kemAt.length;
+      const kem = (st.hudK || 0) + '/' + ((st.kemAt && st.kemAt.length) || 2);
+      if (st.phase === 'ride' && !st.done && st.kemAt.indexOf(st.i) >= 0) {
+        return en ? { prog: 'Stop by the ice-cream cart (B to buy) · ice cream ' + kem + ' · affection ' + aff + '%', bar: aff / 100 }
+          : { prog: 'Dừng cạnh xe kem, bấm B để mua · kem ' + kem + ' · tình cảm ' + aff + '%', bar: aff / 100 };
+      }
       return en
         ? { prog: 'Date · lake loop ' + (st.hudI || 0) + '/' + tot + ' · ice cream ' + kem + ' · affection ' + aff + '%', bar: aff / 100 }
         : { prog: 'Hẹn hò · vòng hồ ' + (st.hudI || 0) + '/' + tot + ' · kem ' + kem + ' · tình cảm ' + aff + '%', bar: aff / 100 };
@@ -1229,27 +1300,27 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Cô ấy', vi: '"Đi một vòng hồ thôi nhé. Anh mà nói chuyện vui thì em cho đi thêm vòng nữa."' },
-        { sp: 'Cô ấy', vi: '"Mà nhớ mua giúp em 2 cây kem nhé — giữa vòng hồ có xe kem đấy."' },
+        { sp: 'Cô ấy', vi: '"Dọc đường có hai xe kem, mỗi xe một vị. Anh nhớ dừng lại mua cho em đủ cả hai nhé."' },
         { sp: 'Cô ấy', vi: '"Không vội đâu, anh cứ đi chậm mà nói chuyện. Nhưng nói gì thì nghĩ trước rồi hẵng nói nhé."' },
         { sp: 'Minh', vi: '"Một vòng hồ, hai cây kem, và... để anh nghĩ xem nói gì đã."' },
       ],
       objective: {
-        vi: 'Chở cô ấy một vòng hồ Gươm, ghé 2 xe kem dọc đường. Cô ấy hỏi thì chọn câu trả lời cho khéo. Thanh tình cảm về 0 là cô ấy xuống xe.',
+        vi: 'Chở cô ấy một vòng hồ Gươm, dừng lại mua kem ở 2 xe kem dọc đường. Cô ấy hỏi thì chọn câu trả lời cho khéo. Thanh tình cảm về 0 là cô ấy xuống xe.',
         en: 'Ride her around Hoan Kiem lake and stop by both ice-cream carts. Answer topics well to keep the affection bar up — hit 0 and it is a breakup.',
       },
       // SUA mục 6: kem có giá (2 cây/điểm, giá nhỏ) — trừ ví khi mua, hết tiền
       // thì bỏ qua, không bao giờ để ví âm
-      params: { wps: 16, wpR: 34, kemAt: [5, 11], kemPrice: 10000, kemAff: 6, aff0: 60, affDecay: 0.3, moveSpeed: 3, topicEvery: 30 },
+      params: { wps: 16, wpR: 34, iceR: 10, kemPrice: 10000, kemAff: 6, aff0: 60, affDecay: 0.3, moveSpeed: 3, topicEvery: 30 },
       success: [
-        { sp: '', vi: 'Hết vòng hồ lúc nào không hay. Cô ấy bảo: "Hay là... đi thêm vòng nữa?"' },
+        { sp: '', vi: '"Hay là... mình đi thêm vòng nữa? Lần này khỏi mua kem, em no rồi."' },
       ],
       fail: [
-        { sp: '', vi: 'Nhiệm vụ này không thua — nhưng tình cảm về 0 thì coi như chia tay.' },
+        { sp: '', vi: '"Cho em xuống đây thôi anh ạ." Xe nhẹ hẳn đi, mà sao Minh thấy nặng. Về nghĩ lại cách nói chuyện rồi hẹn cô ấy lần nữa.' },
       ],
-      joke: 'Mua 2 cây kem, tiền vừa đủ. "Anh không ăn à?" — "Anh... không thích kem." (Minh rất thích kem.)',
+      joke: 'Hai cây kem, cô ấy ăn cả hai. "Anh không ăn à?" — "Anh... không thích kem." (Minh rất thích kem.)',
       captions: [
         { text: 'Hôm nay mới biết mình không thích kem 🍦', comments: [ { user: '@nguoithuong', text: 'hôm nay có người không thích kem 🙂' }, { user: '@beo_tahien', text: 'thằng này mê kem nhất lớp' } ] },
-        CAP('Buổi hẹn đầu: 1 vòng hồ, 2 cây kem, 0 đồng còn lại.', '@nguoithuong', 'lần sau em mời 🥰'),
+        CAP('Buổi hẹn đầu: 1 vòng hồ, 2 cây kem, tôi ăn 0 cây.', '@nguoithuong', 'lần sau em mời 🥰'),
         CAP('Người ta bảo tôi ít nói. Tôi cũng nghĩ thế.', '@nguoithuong', 'anh nói nhiều nhất hồ Gươm luôn đó'),
       ],
     },

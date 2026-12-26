@@ -213,7 +213,7 @@ function buildVehicle(type, opts) {
       else vl -= tun.a * 0.45 * br * dt;           // slow reverse
     }
     vl -= vl * 0.18 * dt;                          // rolling drag
-    vl = clamp(vl, -tun.v * 0.3, tun.v * bK);   // forward clamp raised by nitro (batch 2026-12-09)
+    vl = clamp(vl, -tun.v * 0.3, Math.min(tun.v * bK, TUN.vehMax));   // forward clamp raised by nitro (batch 2026-12-09)
 
     // speed-sensitive steering
     const sf = clamp(Math.abs(vl) / 5, 0, 1) * (1 - 0.32 * clamp(Math.abs(vl) / tun.v, 0, 1));
