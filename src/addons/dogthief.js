@@ -21,7 +21,7 @@ const FEED_CAUGHT = [
   'Dog thief caught in the Old Quarter! He sped off on a scooter and the whole village chased him with sticks and sandals. Puppy home safe, grandma paid ' + fmtVND(REWARD) + '. Comments: "sandals, the ultimate weapon"',
 ];
 const FEED_FAIL = [
-  'Trộm chó chạy thoát mất rồi… Cún vẫn nằm trong lồng xe ôm. Cả làng đi dép tổ ong về tay không. Lần sau chạy nhanh hơn nhé thằng em!',
+  'Trộm chó chạy thoát mất rồi… Cún vẫn nằm trong lồng sau xe nó. Cả làng đi dép tổ ong về tay không. Lần sau chạy nhanh hơn nhé thằng em!',
   'The dog thief got away… the puppy is still in his scooter cage and the village went home empty-handed. Next time, drive faster!',
 ];
 
@@ -336,7 +336,7 @@ export function create(ctx) {
       nextThrow: 2.5 + Math.random() * 2,
     };
     save.runs++; persist();
-    toast('Trộm chó vừa bắt cún của bà Lan giữa phố! Đuổi theo mau!', 'A dog thief just grabbed grandma Lan\'s puppy!!! Chase him!', '#ff5544');
+    toast('Trộm chó vừa bắt cún của bà Nga giữa phố! Đuổi theo mau!', 'A dog thief just grabbed grandma Nga\'s puppy!!! Chase him!', '#ff5544');
     if (ctx.audio && ctx.audio.honk) { try { ctx.audio.honk(); } catch { /* muted */ } }
     return true;
   }

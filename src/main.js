@@ -376,7 +376,7 @@ addL(window, 'keydown', (e) => {
       // ran forever with reload as the only recovery. cancel() is any->idle safe.
       ctx.race.cancel();
       if (ctx.hud && ctx.hud.toast)
-        ctx.hud.toast('Đã hủy cuộc đua (nhấn R lại để đua tiếp)', 'Race canceled (R to start again)', '#ff9d5c');
+        ctx.hud.toast('Đã hủy cuộc đua (nhấn R lần nữa để đua lại từ đầu)', 'Race canceled (R to start again)', '#ff9d5c');
     }
     e.preventDefault();
   }
@@ -491,7 +491,7 @@ async function boot() {
   }
   if (!ctx.city && mCity) { ctx.city = mCity.buildCity(THREE, { rng: mulberry32(7), lowfx }); scene.add(ctx.city.group); }
   if (!ctx.city) {
-    lfail('Không dựng được thành phố — thử lại giúp bạn nhé.',
+    lfail('Không dựng được thành phố — thử lại giúp mình nhé.',
       'The city failed to build — please retry.');
     return;
   }
@@ -1038,6 +1038,6 @@ window.__render = () => { ctx.zoom = ctx.zoom; frame(performance.now()); };
 // never leave a blank page: the loader shows the reason + a retry button
 if (!DUP) boot().catch((e) => {
   console.error('[main] boot failed:', e);
-  lfail('Không vào được game — ' + ((e && e.message) || 'lỗi không xác định') + '. Thử lại giúp bạn nhé.',
+  lfail('Không vào được game — ' + ((e && e.message) || 'lỗi không xác định') + '. Thử lại giúp mình nhé.',
     'The game failed to start — ' + ((e && e.message) || 'unknown error') + '. Please retry.');
 });

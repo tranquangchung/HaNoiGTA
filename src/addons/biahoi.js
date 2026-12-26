@@ -267,7 +267,7 @@ export function create(ctx) {
     S.rhythmClock = 0; S.beatN = -1;
     S.sitX = stl.x; S.sitZ = stl.z + 0.6; S.sitH = Math.PI;
     sndPour();
-    toast('🍺 Ngồi xuống đi bà con! Nhấn , đúng nhịp để dzô', 'Sit! Press , on the beat to dzô');
+    toast('🍺 Ngồi xuống đi bà con! Bấm phím phẩy [,] đúng nhịp để dzô', 'Sit! Press , on the beat to dzô');
     post('🍺 Vào quán bia hơi phố cổ, gọi liền 5 cốc không cần nhìn thực đơn — chủ quán tưởng tôi tới đòi nợ 💸', 'At the Old Quarter bia hoi stall, ordering 5 glasses without looking at the menu', 'biahoi');
     return true;
   }
@@ -300,7 +300,7 @@ export function create(ctx) {
   function standUp() {
     if (S.phase !== 'sitting') return;
     S.phase = S.drunk >= 1 ? 'gotohome' : 'idle';
-    toast(S.drunk >= 1 ? '🏠 Về nhà thôi — nhớ đừng tự lái xe nếu đã quá chén!' : 'Ra khỏi quán rồi. Dzô khi nào thèm lại ngồi xuống (,)', S.drunk >= 1 ? 'Heading home — do not drive if too drunk!' : 'Left the stall. Press , near it to dzô again');
+    toast(S.drunk >= 1 ? '🏠 Về nhà thôi — nhớ đừng tự lái xe nếu đã quá chén!' : 'Ra khỏi quán rồi. Khi nào thèm thì bấm phím phẩy [,] ngồi xuống dzô tiếp', S.drunk >= 1 ? 'Heading home — do not drive if too drunk!' : 'Left the stall. Press , near it to dzô again');
   }
 
   // ---------------------------------------------------------------- checkpoints
@@ -403,7 +403,7 @@ export function create(ctx) {
     S.hintT -= dt; S.homeHintT -= dt;
     if (S.phase === 'idle' && nearStall() && S.hintT <= 0) {
       S.hintT = 25;
-      toast('🍺 Quán bia hơi kìa! Nhấn , ngồi xuống dzô', 'Bia hoi stall nearby! Press , to sit and dzô');
+      toast('🍺 Quán bia hơi kìa! Bấm phím phẩy [,] để ngồi xuống dzô', 'Bia hoi stall nearby! Press , to sit and dzô');
     }
     if (S.phase === 'gotohome' && S.homeHintT <= 0) {
       S.homeHintT = 40;
@@ -449,7 +449,7 @@ export function create(ctx) {
   }
 
   function start() {
-    toast('🍺 Quán bia hơi gần phố cổ — tìm chấm 🍺 trên bản đồ, bấm phím phẩy (,) để ngồi', 'Find the bia hoi stall (map dot), press the comma key (,) to sit down');
+    toast('🍺 Quán bia hơi gần phố cổ — tìm chấm 🍺 trên bản đồ, bấm phím phẩy [,] để ngồi', 'Find the bia hoi stall (map dot), press the comma key (,) to sit down');
   }
 
   // ---------------------------------------------------------------- map

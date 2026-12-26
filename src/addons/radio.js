@@ -351,7 +351,7 @@ export function create(ctx) {
   function area(x, z) {
     if (x > 900 && x < 1420 && Math.abs(z + 160) < 40) return ['cầu Long Biên', 'Long Bien bridge'];
     if (x > 320 && x < 878 && z > -618 && z < -60) return ['khu phố cổ', 'the Old Quarter'];
-    if ((x / 300) ** 2 + (z / 260) ** 2 < 1) return ['quanh hồ Hoàn Kiếm', 'around Hoan Kiem lake'];
+    if ((x / 300) ** 2 + (z / 260) ** 2 < 1) return ['khu hồ Hoàn Kiếm', 'Hoan Kiem lake'];
     if (Math.hypot(x + 560, z + 620) < 520) return ['khu hồ Tây', 'the West Lake area'];
     if (x > 1320) return ['bờ đông sông Hồng', 'the east bank'];
     return ['nội thành', 'downtown'];
@@ -367,14 +367,14 @@ export function create(ctx) {
     const c = [];
     const stars = ctx.police ? ctx.police.stars || 0 : 0;
     if (stars > 0) c.push(['police', `Cảnh sát đang truy đuổi một xe gần ${aVi} — ${stars} sao!`, `Police chasing a vehicle near ${aEn} — ${stars} star(s)!`]);
-    if (W && W.isRaining && W.isRaining()) c.push(['rain', `Mưa lớn ${aVi}, đường trơn trượt — bà con giảm tốc độ!`, `Heavy rain ${aEn}, slippery roads — slow down!`]);
+    if (W && W.isRaining && W.isRaining()) c.push(['rain', `Mưa lớn ở ${aVi}, đường trơn trượt — bà con giảm tốc độ!`, `Heavy rain near ${aEn}, slippery roads — slow down!`]);
     else if (W && W.wetness && W.wetness() > 0.3) c.push(['wet', 'Mặt đường còn ướt sau mưa, chú ý phanh sớm.', 'Roads still wet after the rain — brake early.']);
     const kmh = Math.round(Math.abs((ps.vehicle && ps.vehicle.state.speed) || 0) * 3.6);
-    if (kmh > 60) c.push(['speed', `Một tài xế đang chạy ${kmh} km/h ${aVi} — xin đừng là bạn!`, `Someone is doing ${kmh} km/h ${aEn} — hopefully not you!`]);
-    if ((hrs >= 7 && hrs < 9) || (hrs >= 17 && hrs < 19.5)) c.push(['rush', `Giờ cao điểm: ùn tắc ${aVi}, xe máy len lỏi khắp nơi.`, `Rush hour: congestion ${aEn}, scooters everywhere.`]);
+    if (kmh > 60) c.push(['speed', `Một tài xế đang chạy ${kmh} km/h ở ${aVi} — xin đừng là bạn!`, `Someone is doing ${kmh} km/h near ${aEn} — hopefully not you!`]);
+    if ((hrs >= 7 && hrs < 9) || (hrs >= 17 && hrs < 19.5)) c.push(['rush', `Giờ cao điểm: ùn tắc ở ${aVi}, xe máy len lỏi khắp nơi.`, `Rush hour: congestion near ${aEn}, scooters everywhere.`]);
     if (ctx.night > 0.5) c.push(['night', 'Đêm khuya, nhớ bật đèn và đội mũ bảo hiểm khi ra đường.', 'Late night — lights on and wear a helmet.']);
     if (!ps.helmet) c.push(['helmet', 'Nhắc nhở: đội mũ bảo hiểm giảm 40% chấn thương khi va chạm!', 'Reminder: a helmet cuts crash injuries by 40%!']);
-    c.push(['area', `Giao thông ${aVi} hiện tương đối thông thoáng.`, `Traffic ${aEn} is flowing smoothly right now.`]);
+    c.push(['area', `Giao thông ở ${aVi} hiện tương đối thông thoáng.`, `Traffic near ${aEn} is flowing smoothly right now.`]);
     let pick = c.find((x) => x[0] !== lastRepKey) || c[0];
     if (pick[0] === 'police') pick = c[0];           // a chase always leads the bulletin
     lastRepKey = pick[0];

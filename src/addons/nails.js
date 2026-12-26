@@ -980,7 +980,7 @@ export function create(ctx) {
     frame,
     helpTitle: ['Rải đinh & tiệm vá xe', 'Nail scatterers & patch stalls'],
     help: [
-      { key: 'X', vi: 'Triệu tên rải đinh để tóm; đứng gần tiệm VÁ XE thì X để MỞ TIỆM vá xe riêng (bị công an để ý)', en: 'Summon a nail scatterer to bust; stand near a VÁ XE stall and X opens YOUR patch stall (police notice)' },
+      { key: 'X', vi: 'Gọi tên rải đinh ra để tóm; đứng gần tiệm VÁ XE thì bấm X để MỞ TIỆM vá xe riêng (bị công an để ý)', en: 'Summon a nail scatterer to bust; stand near a VÁ XE stall and X opens YOUR patch stall (police notice)' },
       { key: 'F', vi: 'Đấm / húc xe vào tên rải đinh để tóm (thưởng 60.000₫)', en: 'Punch or ram the scatterer to bust him (60,000₫ reward)' },
       { key: '—', vi: 'Dính đinh thì xe chậm và chao đảo: dừng ở tiệm vá xe, trả 30.000₫ (thiếu thì ghi nợ), hoặc đứng yên 8 giây chờ cứu hộ tới vá, 60.000₫', en: 'Flat tyre? The bike crawls and wobbles — stop 1.5s at a patch stall (30,000₫, debt if short), or stand still 8 s for roadside rescue (60,000₫)' },
     ],

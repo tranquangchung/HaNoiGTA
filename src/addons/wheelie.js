@@ -248,9 +248,9 @@ export function create(ctx) {
     helpTitle: '🏍️ BỐC ĐẦU (WHEELIE)',
     help: [
       { key: '/', vi: 'Bốc đầu / hạ xuống (cần xe máy hoặc mô tô)', en: 'Pop a wheelie / land it (scooter or motorbike)' },
-      { key: 'W', vi: 'Ga — mũi xe bay lên cao dần', en: 'Throttle — the nose climbs higher' },
-      { key: 'S / Space', vi: 'Phanh — ép mũi xe xuống', en: 'Brake — push the nose back down' },
-      { key: 'A / D', vi: 'Nghiêng cân bằng giữa chừng 60°', en: 'Lean to balance before you flip at 60°' },
+      { key: 'W', vi: 'Ga — đầu xe ngóc lên cao dần', en: 'Throttle — the nose climbs higher' },
+      { key: 'S / Space', vi: 'Phanh — ép đầu xe xuống', en: 'Brake — push the nose back down' },
+      { key: 'A / D', vi: 'Nghiêng trái / phải để giữ thăng bằng, quá 60° là lật', en: 'Lean to balance before you flip at 60°' },
     ],
   };
 }

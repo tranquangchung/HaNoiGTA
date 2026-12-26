@@ -297,11 +297,11 @@ export function create(ctx) {
       ps.money += pay;
       save.perfect += perfect ? 1 : 0;
       if (pay > save.bestPay) save.bestPay = pay;
-      const tip = perfect ? ' Khách cho thêm tiền vì chạy êm như rùa!' : '';
+      const tip = perfect ? ' Khách cho thêm tiền vì chạy êm như ru!' : '';
       toast('Giao "' + def.name + '" tới nơi! Còn nguyên ' + alive + '/' + total + ' món — tiền công ' + fmtVND(pay) + '.' + tip,
         'Delivered ' + def.en + '! ' + alive + '/' + total + ' items survived — pay ' + fmtVND(pay) + '.' + tip, '#ffd54a');
       feed(
-        'Giao "' + def.name + '" xong! Sống sót ' + alive + '/' + total + ' món, tiền công ' + fmtVND(pay) + '.' +
+        'Giao "' + def.name + '" xong! Còn nguyên ' + alive + '/' + total + ' món, tiền công ' + fmtVND(pay) + '.' +
         (perfect ? ' Chủ tiệm cho thêm tiền vì đi êm.' : ' Món nào rơi vỡ thì trừ vào tiền công đấy…') +
         ' Bình luận: "chở kiểu này mà vẫn có tiền à?"',
         'Delivered ' + def.en + ' intact-ish: ' + alive + '/' + total + ' items survived, pay ' + fmtVND(pay) + '.' +
