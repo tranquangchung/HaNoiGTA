@@ -52,7 +52,7 @@ export function createPolice(THREE, city, opts) {
   // ticketMode is true while the ticket path is the live one (drives the HUD
   // meter), fleeCd spaces the escape penalty, graceT blocks re-hunts for 15 s
   // after a ticket ("không bám lại ngay vì lỗi cũ").
-  let ticketT = 0, ticketNeed = 3, ticketMode = false, fleeCd = 0, graceT = 0, ticketSeen = false, maxT = 0;
+  let ticketT = 0, ticketNeed = 3, ticketMode = false, fleeCd = 0, graceT = 0, ticketSeen = false;
   let t = 0;
   // GOPY E (#58): counters for the violations actually committed since the
   // last bust / clear, so the arrest screen can name them ("lỗi vi phạm thật
@@ -84,9 +84,6 @@ export function createPolice(THREE, city, opts) {
     // chaseGate 'ped' blocks chaser spawns unless the player really ran someone
     // over in the last 30 s (pedT = sim time of the last ped ram).
     heatCap: 3,
-    // 5 stars (addons/pursuit.js): the stars are locked, units outrun the player
-    // and the arrest ends in hospital, in story missions as in free roam.
-    maxed: false,
     chaseGate: null,
     pedT: -1e9,
   };
@@ -184,7 +181,7 @@ export function createPolice(THREE, city, opts) {
   // train-street corridor: police must never spawn, ride or route through it
   // (cars/trucks alike are barred from the tracks — VIEC code39 item 2)
   const ts = LAYOUT.trainSt;
-  const inCorr = (x, z) => !police.maxed && Math.abs(x - ts.x) < 10 && z > ts.z1 - 10 && z < ts.z0 + 10;
+  const inCorr = (x, z) => Math.abs(x - ts.x) < 10 && z > ts.z1 - 10 && z < ts.z0 + 10;
 
   // pick a road node 45..90 m from the player to spawn a chaser
   function roadSpawnPoint(px, pz) {
@@ -242,8 +239,7 @@ export function createPolice(THREE, city, opts) {
     // otherwise pursuit speed scales with distance
     c.targetSpeed = (distP < 3.5 && c.speed < 9)
       ? clamp(distP * 1.3 + 0.6, 1.0, 4.5)
-      : police.maxed ? clamp(distP * 0.6 + Math.hypot(pvx, pvz), 8, 27 + Math.min(6, maxT / 15))
-        : clamp(distP * 0.85, 5, 13.5);  // code32 item 7: below city driving pace — a clean getaway can pull away
+      : clamp(distP * 0.85, 5, police.stars >= 4 ? 14.3 : 13.5);  // code32 item 7: below city driving pace — a clean getaway can pull away
     // The turning circle has a fixed ~2.3 m radius at low speed, so a target
     // inside it was orbited forever. Up close, slow to what the arc to the
     // target allows and let the bike pivot (c.pivot) until it points at it.
@@ -361,18 +357,6 @@ export function createPolice(THREE, city, opts) {
   // and get the "lần này tha" warning instead of a hold. The named faults are
   // the ones actually committed since the last clear (GOPY E counters), on
   // foot included.
-  // caught at 5 stars: the wallet pays the top fine and the player wakes up at the
-  // hospital gate like after any collapse (30_player.js)
-  function doTakedown(ps) {
-    const paid = Math.min(200000, Math.max(0, Math.round(ps.money || 0)));
-    ps.money = Math.max(0, Math.round(ps.money || 0)) - paid;
-    police.bustedCount++; police.maxed = false;
-    ps.health = 0; ps.hurtBy = 'police'; ps.takedownFine = paid;
-    if (opts.onFlash) opts.onFlash();
-    if (police._ctxAudio && police._ctxAudio.siren) police._ctxAudio.siren();
-    clear(); graceT = 15;
-  }
-
   function doTicket(ps) {
     const stars = police.stars;                       // read BEFORE heat resets
     const fine = stars >= 2 ? 50000 : 20000;
@@ -457,7 +441,7 @@ export function createPolice(THREE, city, opts) {
       redT += dt;
       if (redT > 0.35 && redCd <= 0) { heat = clamp(heat + 0.9, 0, cap()); redCd = 6; redT = 0; violRed++; }
     } else redT = Math.max(0, redT - dt * 2);
-    if (speed < hs * 0.6 && !police.maxed) heat = clamp(heat - 0.035 * dt, 0, cap());
+    if (speed < hs * 0.6) heat = clamp(heat - 0.035 * dt, 0, cap());
     ps.heat = heat;
 
     // ---- spawn chasers up to star count ----
@@ -481,7 +465,7 @@ export function createPolice(THREE, city, opts) {
     // getaway that already pulled away clean
     let dMinA = 1e9;
     for (const c of chasers) { if (c.mode === 'out') continue; const d = Math.hypot(c.x - px, c.z - pz); if (d < dMinA) dMinA = d; }
-    if (stars > 0 && active < stars && spawnCd <= 0 && graceT <= 0 && (active === 0 || dMinA < 220 || police.maxed) &&
+    if (stars > 0 && active < stars && spawnCd <= 0 && graceT <= 0 && (active === 0 || dMinA < 220) &&
         (stolen || police.chaseGate !== 'ped' || t - police.pedT < 30)) {   // LOI #48
       // code32 LOI item 7: while the player is hidden (wanted.js search mode)
       // fresh units join the SWEEP near the last-seen point — not next to the
@@ -496,7 +480,7 @@ export function createPolice(THREE, city, opts) {
     const lb = (city && city.pois && city.pois.longBien) || LAYOUT.longBien;
     const lbMid = (lb.x0 + lb.x1) / 2;
     const onBridge = px > lbMid && Math.abs(pz - lb.z) < 30;
-    if (onBridge && chasers.length && !police.maxed) { clear(); return; }
+    if (onBridge && chasers.length) { clear(); return; }
 
     // ---- chaser update ----
     let minDist = Infinity;
@@ -524,13 +508,7 @@ export function createPolice(THREE, city, opts) {
         }
       } else {
         // despawn at bridge mid (chasers won't follow onto the bridge)
-        if (c.x > lbMid && Math.abs(c.z - lb.z) < 30 && !police.maxed) { c.mode = 'out'; c.mt = 0; continue; }
-        // 5 stars: a unit left far behind is swapped for one close by
-        if (police.maxed && c.mt - (c.markT || 0) > 2.5) {   // nose against a wall: swapped too
-          c.stuck = c.markT && Math.hypot(c.x - c.markX, c.z - c.markZ) < 3 && Math.hypot(px - c.x, pz - c.z) > 6;
-          c.markT = c.mt; c.markX = c.x; c.markZ = c.z;
-        }
-        if (police.maxed && (c.stuck || Math.hypot(px - c.x, pz - c.z) > 130)) { c.mode = 'out'; c.mt = 0; spawnCd = Math.min(spawnCd, 0.4); continue; }
+        if (c.x > lbMid && Math.abs(c.z - lb.z) < 30) { c.mode = 'out'; c.mt = 0; continue; }
         const sa = police.searchAt;
         if (sa) chaserThink(c, dt, sa.x, sa.z, 0, 0);
         else chaserThink(c, dt, px, pz, pvx, pvz);
@@ -620,13 +598,7 @@ export function createPolice(THREE, city, opts) {
     // cap 1 ⇒ 1-star bust as before. max(1,·) keeps a cap 0 bust-free.
     // Below the threshold, ticketMode (computed with the spawn block) runs
     // the 1–2 sao stand-off ticket instead of nothing-but-pincer.
-    if (police.maxed) {
-      // close calls add up and never wear off, so the arrest always comes
-      // and the net tightens the longer the run lasts
-      maxT += dt;
-      const reach = 3.5 + Math.min(4.5, maxT / 20);
-      if (!ps.dead && minDist < reach && minSeen < reach) { bustT += dt; if (bustT >= 2) doTakedown(ps); }
-    } else if (maxT = 0, stars >= bustStars && minDist < 1.2 && minSeen < 1.2 && !racing) {
+    if (stars >= bustStars && minDist < 1.2 && minSeen < 1.2 && !racing) {
       bustT += dt;
       if (bustT >= 2) doBust(ps);
       ticketT = Math.max(0, ticketT - dt * 2);
@@ -652,7 +624,7 @@ export function createPolice(THREE, city, opts) {
     }
 
     // ---- lose condition: >120 m away for 6 s ----
-    if (chasers.length === 0 && heat > 0 && !police.maxed) {
+    if (chasers.length === 0 && heat > 0) {
       if (minDist > 120 || minDist === Infinity) {
         loseT += dt;
         if (loseT > 6) { heat = 0; ps.heat = 0; loseT = 0; }

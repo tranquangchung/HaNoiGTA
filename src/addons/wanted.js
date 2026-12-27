@@ -225,11 +225,6 @@ export function create(ctx) {
       mode = 'chase'; unseenT = 0; lastX = ps.x; lastZ = ps.z;
       desc = curDesc();                    // the crime report describes the current ride
     }
-    // 5 stars: the police never lose the suspect and the stars never cool down
-    if (police.maxed) {
-      mode = 'chase'; unseenT = 0; lastX = ps.x; lastZ = ps.z; police.searchAt = null;
-      return;
-    }
     // sight check at 5 Hz
     seenT += h;
     if (seenT >= 0.2) {
@@ -289,8 +284,7 @@ export function create(ctx) {
       if (d < dMin) dMin = d;
     }
     const farK = dMin > 90 ? 1 + Math.min(1.5, (dMin - 90) / 110) : 1;
-    let k = (alleyRes ? 3 : 1) * (outside ? 1.6 : 1) * farK;
-    if (ctx.pursuit && ctx.pursuit.level >= 4) k = Math.min(k, 2);   // 4 stars do not melt away in one lap
+    const k = (alleyRes ? 3 : 1) * (outside ? 1.6 : 1) * farK;
     let nh = police.heat - DECAY * k * h;
     if (searchT < MIN_SEARCH) nh = Math.max(nh, 0.55);
     // below half a point the HUD shows 0 stars: the hunt ends with the last star

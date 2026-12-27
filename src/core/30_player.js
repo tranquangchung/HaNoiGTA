@@ -1331,16 +1331,11 @@ export function createPlayer(THREE, city, opts) {
           line1 = fee > 0
             ? 'Đói quá ngất xỉu. Bệnh viện cho bát cháo, tính vào viện phí ' + vnd(fee) + '.'
             : 'Đói quá ngất xỉu. Bệnh viện cho bát cháo miễn phí. Lần sau nhớ ăn sáng nhé.';
-        } else if (typeof state.takedownFine === 'number') {
-          line1 = 'Bị công an tóm khi đang 5 sao. ' +
-            (state.takedownFine + fee > 0 ? 'Tiền phạt ' + vnd(state.takedownFine) + ', viện phí ' + vnd(fee) + '.'
-              : 'Ví rỗng nên khỏi phạt. Bệnh viện cũng lắc đầu.');
         } else {
           line1 = 'Tỉnh dậy ở bệnh viện. ' +
             (fee > 0 ? 'Viện phí ' + vnd(fee)
                      : 'Bệnh viện cho nợ lòng tốt, không cho nợ tiền. May là lần này miễn phí.');
         }
-        state.takedownFine = undefined;
         if (ctx && ctx.hud && ctx.hud.toast) {
           const vi = job ? line1 + '\n' + 'Nhiệm vụ dở dang. Khoẻ lại thì tới gặp ' + job + ' làm lại nhé.' : line1;
           ctx.hud.toast(vi, 'Woke up at the hospital.', '#9cf');
