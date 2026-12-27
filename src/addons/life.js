@@ -10,6 +10,8 @@
 import { TUN, LAYOUT } from '../core/00_const.js';
 import { buildScooter, buildCar } from '../world/36_scooter.js';
 import { getLib } from '../world/35_chars.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { streetSellers, stallGeo } from './life_street.js';
 import { PLACES, BUFFS, TUNE, CHECKPOINTS, CHECK_HOURS, CUSTOMER_LINES, VENDOR_SNACKS, INNS } from './life_data.js';
 
 const SAVE_KEY = 'hanoi36_life';
@@ -240,6 +242,44 @@ export function create(ctx) {
     places.push({ d, id: d.id, x: s.x, z: s.z, heading: s.heading, snapped: s.ok, g, lab, open: null,
       labOn: false, labKey: false, labSig: '', labWant: false });
   }
+  // sellers of every street (life_street.js): the mesh is made the first time somebody
+  // comes near, hidden outside their hours
+  for (const q of streetSellers(roads, (x, z) => snapRoadside(x, z, 1.35, 14), (p) => taken.push(p)))
+    places.push({ d: q.d, id: q.d.id, x: q.x, z: q.z, heading: q.heading, snapped: true, g: null, lab: null, open: null,
+      labOn: false, labKey: false, labSig: '', labWant: false });
+  const stallGeos = new Map(), signMats = new Map();
+  const stallMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  function buildSeller(p) {
+    const d = p.d, g = new THREE.Group();
+    g.position.set(p.x, city.groundY ? city.groundY(p.x, p.z) : 0, p.z);
+    g.rotation.y = p.heading;
+    if (!stallGeos.has(d.type)) stallGeos.set(d.type, stallGeo(THREE, mergeGeometries, d.kind, d.color));
+    const m = new THREE.Mesh(stallGeos.get(d.type), stallMat);
+    m.castShadow = true; g.add(m);
+    if (!signMats.has(d.type)) {
+      const L = makeLabel(512, 128);
+      drawLabel(L, d.sign.toUpperCase(), null, null, '#' + d.color.toString(16).padStart(6, '0'));
+      signMats.set(d.type, new THREE.MeshBasicMaterial({ map: L.tex, transparent: true, side: THREE.DoubleSide }));
+    }
+    const sm = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.33), signMats.get(d.type));
+    sm.position.set(-0.55, 1.75, 0.45); g.add(sm);
+    if (lib && lib.bake) {
+      try {
+        const n = p.id.length + Math.round(p.x);
+        const vm = new THREE.Mesh(lib.bake(vendorTpl[Math.abs(n) % 3], 'stand', 1), lib.material);
+        vm.position.set(-0.45, 0, -0.35); g.add(vm);
+      } catch (e) { /* no figure */ }
+    }
+    p.lab = makeLabel(512, 160);
+    p.lab.spr.scale.set(4.2, 1.05, 1); p.lab.spr.position.set(0, 3.5, 0);
+    p.lab.spr.userData.noFade = true; p.lab.spr.visible = false;
+    g.add(p.lab.spr); root.add(g); p.g = g;
+  }
+  // a seller comes and goes while nobody is looking closely
+  const sellers = places.filter((p) => p.d.street);
+  const there = (p) => !p.d.street || p.here !== false;
+  // riders slip round the stalls (addons/softpole.js)
+  if (city.polePts) for (const p of places) city.polePts.push({ x: p.x, z: p.z, r: p.d.street ? 0.8 : 1.2, dx: Math.sin(p.heading), dz: Math.cos(p.heading), off: () => !there(p) });
   const placeById = (id) => places.find((p) => p.id === id);
   const jobPlace = places.find((p) => p.d.job);
 
@@ -560,6 +600,7 @@ export function create(ctx) {
     const pp = playerPos();
     let best = null, bd = r * r;
     for (const p of places) {
+      if (!there(p)) continue;
       const d = (p.x - pp.x) ** 2 + (p.z - pp.z) ** 2;
       if (d <= bd) { bd = d; best = p; }
     }
@@ -1218,7 +1259,7 @@ export function create(ctx) {
   // ---------------- maps (minimap + big map overlays) ----------------
   // one layer of the shared map, so the dots turn and shift with it
   function drawDots(g, W2M, S2, big, zoom) {
-    const r = big ? S2 / 150 : 7;
+    const R0 = big ? S2 / 150 : 7, r = R0;
     const hr = clockH();
     // code53 VIEC #1: zoom 1 = dots only (closed = grey); shop names from 2x;
     // opening hours only on hover or at 4x, glued right below the name (the
@@ -1228,7 +1269,8 @@ export function create(ctx) {
     g.font = '700 ' + Math.round(big ? S2 / 60 : 18) + 'px system-ui';
     g.textBaseline = 'middle';
     for (const p of places) {
-      const [x, y] = W2M(p.x, p.z);
+      if (!there(p)) continue;
+      const [x, y] = W2M(p.x, p.z), r = (p.d.street ? 0.65 : 1) * R0;
       if (x < -10 || y < -10 || x > S2 + 10 || y > S2 + 10) continue;
       const open = inHours(p.d.hours, hr);
       g.fillStyle = open ? '#ff9f1c' : '#7a7f8a';
@@ -1305,10 +1347,17 @@ export function create(ctx) {
   function updateVisuals() {
     const pp = playerPos();
     const hr = clockH();
+    let built = false;                           // one new stall per pass: no hitch
     for (const p of places) {
       const d2 = (p.x - pp.x) ** 2 + (p.z - pp.z) ** 2;
-      p.g.visible = d2 < 260 * 260;
-      p.open = inHours(p.d.hours, hr);           // coordLabels redraws when the text changes
+      p.open = inHours(p.d.hours, hr);
+      if (p.d.street) {
+        if (p.here === undefined || d2 > 35 * 35) p.here = p.open;
+        if (p.here && !p.g && d2 < 150 * 150 && !built) { buildSeller(p); built = true; }
+        if (p.g) p.g.visible = p.here && d2 < 130 * 130;
+        continue;
+      }
+      p.g.visible = d2 < 260 * 260;           // coordLabels redraws when the text changes
     }
     const active = inHours(CHECK_HOURS, hr);
     for (const k of checkpoints) {
@@ -1357,6 +1406,7 @@ export function create(ctx) {
     const pp = playerPos();
     const cand = [];
     for (const p of places) {
+      if (!p.lab || !there(p)) { if (p.lab) p.lab.spr.visible = false; continue; }
       updatePlaceLabel(p, pp);
       p.lab.spr.visible = false;
       if (p.labWant) cand.push({ spr: p.lab.spr, x: p.x, y: 4.1, z: p.z, pri: p.d.job ? 0 : 1 });
@@ -1539,8 +1589,8 @@ export function create(ctx) {
     },
     // ---- debug / test hooks ----
     debug: {
-      get places() { return places.map((p) => ({ id: p.id, vi: p.d.vi, x: p.x, z: p.z, heading: p.heading, snapped: p.snapped, open: inHours(p.d.hours, clockH()), hours: p.d.hours, job: !!p.d.job, minCost: Math.min.apply(null, p.d.items.map((i) => i.cost)), labVis: p.lab.spr.visible, labTier: p.labWant ? (p.labKey ? 2 : 1) : 0,
-        labOp: +p.lab.spr.material.opacity.toFixed(2) })); },
+      get places() { return places.filter(there).map((p) => ({ id: p.id, vi: p.d.vi, x: p.x, z: p.z, heading: p.heading, snapped: p.snapped, open: inHours(p.d.hours, clockH()), hours: p.d.hours, job: !!p.d.job, minCost: Math.min.apply(null, p.d.items.map((i) => i.cost)), labVis: !!p.lab && p.lab.spr.visible, labTier: p.labWant ? (p.labKey ? 2 : 1) : 0,
+        labOp: p.lab ? +p.lab.spr.material.opacity.toFixed(2) : 0, street: p.d.street ? p.d.addr : '' })); },
       get labelsShown() { return labShown; },
       get labErr() { return labErr; },
       get labRegs() { return labReg.length; },
