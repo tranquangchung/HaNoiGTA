@@ -8,6 +8,9 @@ import { getLib } from '../world/35_chars.js';
 // VIEC 2026-12-26: hết cột sáng — điểm trả chó dùng cờ waymark.js chung
 import { makeFlag, makePaint, kerbSpot } from './waymark.js';
 import { makePolicy, edgeMark } from './streetpolicy.js';
+// VIEC code72: roadside job colour + one-route/one-needle arbitration
+import { GUIDE_COL, setGuide, clearGuide, isGuide } from './guide.js';
+import { drawIcon } from './mapicons.js';
 
 const SAVE_KEY = 'hanoi36_dogthief';
 const REWARD = 40000;           // base reward, + speed bonus up to +30k (below a story mission)
@@ -390,19 +393,22 @@ export function create(ctx) {
     beacon.position.set(m.spot.sx, 0, m.spot.sz);
     beacon.visible = true;
     clearMark();
-    // VIEC 2026-12-26: cờ vàng bên lề (spot.sx/sz đã là mép đường); fallback vạch sơn
+    // VIEC 2026-12-26: cờ bên lề (spot.sx/sz đã là mép đường); fallback vạch sơn
+    // VIEC code72: dog-theft is a roadside job — cam đỏ, không vàng (vàng = nhiệm vụ)
     const ks = ctx.city ? kerbSpot(ctx.city, m.spot.sx, m.spot.sz) : null;
     if (ks) {
-      mark = makeFlag(THREE, 0xffd54a);
+      mark = makeFlag(THREE, GUIDE_COL.side.hex);
       mark.position.set(ks.x, 0, ks.z);
     } else {
-      mark = makePaint(THREE, 0xffd54a);
+      mark = makePaint(THREE, GUIDE_COL.side.hex);
       mark.position.set(m.spot.sx, 0, m.spot.sz);
     }
     root.add(mark);
     hintT = 0;
   }
   function update(h) {
+    // VIEC code72: an active dog run claims the roadside-job slot (prio 2)
+    if (m) setGuide('dog'); else clearGuide('dog');
     if (storyOn()) return;   // item 18: quiet hold — chase and cooldown freeze during story missions
     if (cdT > 0) cdT -= h;
     if (!m) return;
@@ -558,33 +564,36 @@ export function create(ctx) {
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
     ctx.hud.addMapLayer((g, W2M, S, big) => {
       if (!m) return;
+      g.save();                       // VIEC code72: alpha changes stay inside this layer
       const k = S / 360;
       if (m.phase === 'chase') {
         const [x0, y0] = W2M(m.th.x, m.th.z);
-        // VIEC #1: edge-clamped dot + arrow + metres when it leaves the small map
-        const em = edgeMark(g, S, x0, y0, '#ff4433', k,
-          Math.round(Math.hypot(m.th.x - ps.x, m.th.z - ps.z)));
+        // VIEC #1: edge-clamped dot + arrow + metres when it leaves the small map.
+        // VIEC code72: arrow+metres only while this job wins the referee; colour = side job
+        const em = isGuide('dog')
+          ? edgeMark(g, S, x0, y0, GUIDE_COL.side.css, k,
+            Math.round(Math.hypot(m.th.x - ps.x, m.th.z - ps.z)))
+          : { x: x0, y: y0 };
         const x = em.x, y = em.y;
         const r = (big ? 6 : 7) * k * (1 + 0.25 * Math.sin(ft * 6));
-        g.fillStyle = '#ff4433';
-        g.strokeStyle = '#000'; g.lineWidth = 2 * k;
-        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
-        g.fillStyle = '#000'; g.font = 'bold ' + Math.round(10 * k) + 'px sans-serif';
-        g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText('!', x, y + 0.5);
+        if (!isGuide('dog')) g.globalAlpha = 0.45;
+        // VIEC code72: side-job "!" badge instead of a coloured dot
+        drawIcon(g, 'side', x, y, r, null, true);
       } else if (m.phase === 'return') {
         const [x0, y0] = W2M(m.spot.sx, m.spot.sz);
-        const em = edgeMark(g, S, x0, y0, '#ffd54a', k,
-          Math.round(Math.hypot(m.spot.sx - ps.x, m.spot.sz - ps.z)));
+        // VIEC code72: return guide takes the roadside-job orange-red;
+        // arrow+metres only while this job wins, faint dot otherwise
+        const em = isGuide('dog')
+          ? edgeMark(g, S, x0, y0, GUIDE_COL.side.css, k,
+            Math.round(Math.hypot(m.spot.sx - ps.x, m.spot.sz - ps.z)))
+          : { x: x0, y: y0 };
         const x = em.x, y = em.y;
         const r = (big ? 6 : 7) * k * (1 + 0.25 * Math.sin(ft * 6));
-        g.fillStyle = '#ffd54a';
-        g.strokeStyle = '#000'; g.lineWidth = 2 * k;
-        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
-        g.fillStyle = '#000'; g.font = 'bold ' + Math.round(10 * k) + 'px sans-serif';
-        g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText('♥', x, y + 0.5);
+        if (!isGuide('dog')) g.globalAlpha = 0.45;
+        // VIEC code72: same side-job "!" badge on the way back
+        drawIcon(g, 'side', x, y, r, null, true);
       }
+      g.restore();
     });
   }
 

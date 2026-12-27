@@ -14,6 +14,9 @@ import { makeFlag, makeGate, makePaint, makeTag, kerbSpot } from './waymark.js';
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { getLib } from '../world/35_chars.js';
 import { buildBiker } from '../world/37_scootfleet.js';
+// VIEC code72: shared guide colours + one-route/one-needle arbitration
+import { GUIDE_COL, setGuide, clearGuide, isGuide } from './guide.js';
+import { drawIcon } from './mapicons.js';
 
 const KEY = 'KeyQ';
 const SAVE_KEY = 'hanoi36_story'; // riêng — không đụng hanoi36_save của 40_missions.js
@@ -199,7 +202,9 @@ export function create(ctx) {
     const arr = list || [];
     for (let i = 0; i < arr.length; i++) {
       const d = arr[i];
-      const col = d.color != null ? d.color : KIT.uiGold;
+      // VIEC code72: mọi cờ/vạch nhiệm vụ = VÀNG (GUIDE_COL.mission) — một loại
+      // việc một màu giữ nguyên ở mọi nơi (cờ, tuyến, sao, chữ)
+      const col = GUIDE_COL.mission.hex;
       let b, bx = d.x, bz = d.z;
       if (d.bare) {      // a moving person is the target: guide to them, no flag in the street
         beaconInfo.push({ x: d.x, z: d.z, color: col, h: d.h, label: d.label || '', guide: d.guide !== false });
@@ -256,6 +261,9 @@ export function create(ctx) {
   //     chỉ sai đường làm trò cười — hook vá vào registry ở story_data.js, không đụng story_ch4.js)
   let errand = null;      // a small job outside the story ({x,z,label,title,obj,prog}); guided like a mission while no mission runs
   let destOn = false, destX = 0, destZ = 0, destY = 0, destD = 0, destInView = false;
+  let destFaint = null;   // VIEC code72: story đích ThUA trọng tài -> chỉ dấu nhỏ mờ, không đường/kim
+  let destCat = 'mission';   // VIEC code72: which guide claim owns the line+needle (mission/side/giver/grap)
+  let destTag = '';          // VIEC code83: category tag for the needle text ("Nhiệm vụ · ", "Đón · ", …)
   let destLabel = '', destColor = 0xffd166;
   let routePts = null, routeN = 0, routeMs = 0;
   let routePX = 1e9, routePZ = 1e9, routeDX = 1e9, routeDZ = 1e9, routeAt = -1e9;
@@ -469,15 +477,54 @@ export function create(ctx) {
   function destTick(h) {
     clock += h;
     destOn = false;
+    destFaint = null;
     const live = (phase === 'active' && !!cur && !pDead()) ||
       (phase === 'idle' && (!!errand || (!!giverDef && !!giverSpot)) && !pDead());
-    if (!live) return hideDestLabel();
-    const b = phase === 'idle' && errand ? errand : beaconInfo[0];
+    // VIEC code72: register each guide claim, then only the winner draws line+needle
+    if (phase === 'active' && !!cur && !pDead()) setGuide('mission'); else clearGuide('mission');
+    if (errand && !pDead()) setGuide(errand.guideId || 'side'); else clearGuide(errand && errand.guideId ? errand.guideId : 'side');
+    if (phase === 'idle' && !!giverDef && !!giverSpot && !pDead()) setGuide('giver'); else clearGuide('giver');
+    // VIEC code83: a won Grap order takes the one needle — the edge arrow points at
+    // the pickup/drop spot ("Đón · …m" / "Giao · …m") instead of stale giver text.
+    // The minimap line + marker stay gig's own layer (destLayer skips grap).
+    let b = null, cat = null;
+    destTag = '';
+    if (isGuide('grap')) {
+      const gs = ctx.gig && ctx.gig.state;
+      const go = gs && gs.order;
+      if (go && (gs.phase === 'toPickup' || gs.phase === 'toDrop')) {
+        const goP = gs.phase === 'toPickup';
+        const tp = goP ? go.ptA : go.ptB;
+        if (tp && tp.x != null) {
+          const enG = !!(ctx.state && ctx.state.lang === 'en');
+          destTag = enG ? (goP ? 'Pick · ' : 'Drop · ') : (goP ? 'Đón · ' : 'Giao · ');
+          b = { x: tp.x, z: tp.z, color: GUIDE_COL.grap.hex, label: (goP ? go.spotAvi : go.spotBvi) || '', guide: true };
+          cat = 'grap';
+        }
+      }
+    }
+    if (!b) {
+      if (!live) return hideDestLabel();
+      b = phase === 'idle' && errand ? errand : beaconInfo[0];
+      cat = b === errand ? (errand.guideId || 'side') : (phase === 'active' ? 'mission' : 'giver');
+    }
     if (!b || !b.guide || fogBlind() || guideOff()) return hideDestLabel();
-    destOn = true;
     destX = b.x; destZ = b.z; destColor = b.color;
     destD = dist(b.x, b.z);
     destLabel = b.label || nearName(b.x, b.z);
+    // VIEC code72: needle always says where it leads — "Nhiệm vụ · Cô Lụa · 93 m"
+    if (!destTag && cat !== 'side') {
+      const en = !!(ctx.state && ctx.state.lang === 'en');
+      destLabel = (en ? 'Mission · ' : 'Nhiệm vụ · ') + destLabel;
+    }
+    if (!isGuide(cat)) {
+      // another job owns the one line + one needle: story chỉ còn dấu nhỏ mờ
+      destFaint = { x: b.x, z: b.z, color: b.color };
+      return hideDestLabel();
+    }
+    destFaint = null;
+    destCat = cat;
+    destOn = true;
     try { if (ctx.city && ctx.city.groundY) destY = ctx.city.groundY(b.x, b.z) || 0; } catch (e) { destY = 0; }
     // throttle: chỉ tính lại tuyến khi đích đổi, hoặc đã đi xa >16 m và cách tính trước ≥0.4 s
     const moved = Math.hypot(px() - routePX, pz() - routePZ);
@@ -551,7 +598,16 @@ export function create(ctx) {
       // behind the houses: the name would point through the walls while the arrows turn off
       if (!direct()) destInView = false;
       if (!destInView) return hideDestLabelEl();
-      el.dN.textContent = destLabel || '';
+      // VIEC code72 mục 4: chữ nói rõ dẫn tới việc gì — "Nhiệm vụ · Cô Lụa · 93 m"
+      const enL = !!(ctx.state && ctx.state.lang === 'en');
+      const pre = destCat === 'mission' ? (enL ? 'Mission' : 'Nhiệm vụ')
+        : destCat === 'giver' ? (enL ? 'Quest giver' : 'Người giao nhiệm vụ') : '';
+      // VIEC code83: grap tag ("Đón · " / "Giao · ") wins over the category prefix
+      el.dN.textContent = (destTag || (pre ? pre + ' · ' : '')) + (destLabel || '');
+      if (el.dN.dataset.gc !== String(destColor)) {   // màu chữ = màu việc (không đổi mỗi frame)
+        el.dN.dataset.gc = String(destColor);
+        el.dN.style.color = cssCol(destColor);
+      }
       el.dM.textContent = fmtDist(goD());
       // GOPY (Q5) mục 3: né các ô UI cố định — nhãn gắn translate(-50%,-100%) tại
       // (lx,ly) nên rect = [lx±HW, ly-LH..ly]; ước lượng kích thước cố định để
@@ -659,11 +715,25 @@ export function create(ctx) {
   }
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
     const destLayer = (g, W2M, S, big) => {
-      if (!destOn) return;
+      // VIEC code83: grap's map line + Đón/Giao marker + label are gig's own layer —
+      // story only lends its edge needle, so skip drawing here (one line, one marker)
+      if (destOn && destCat === 'grap') return;
+      if (!destOn) {
+        // VIEC code72: việc thua trọng tài = dấu nhỏ mờ, không đường kẻ không kim
+        if (destFaint) {
+          const [fx, fy] = W2M(destFaint.x, destFaint.z);
+          g.globalAlpha = 0.45; g.fillStyle = cssCol(destFaint.color);
+          g.beginPath(); g.arc(fx, fy, big ? 4 : 2.5, 0, Math.PI * 2); g.fill();
+          g.globalAlpha = 1;
+        }
+        return;
+      }
       // tuyến đường theo đường phố thật (giảm còn ≤64 đoạn để giữ ngân sách vẽ)
       if (routePts && routePts.length > 1) {
         const step = Math.max(1, Math.ceil(routePts.length / 64));
-        g.strokeStyle = 'rgba(255,209,102,0.9)';
+        // VIEC code72: route line takes the guide colour of the winning job (mission gold, side orange-red…)
+        g.strokeStyle = cssCol(destColor);
+        g.globalAlpha = 0.9;
         g.lineWidth = big ? 3 : 2.2;
         g.lineJoin = 'round'; g.lineCap = 'round';
         g.beginPath();
@@ -704,7 +774,7 @@ export function create(ctx) {
         g.font = '800 ' + Math.round(S / 48) + 'px system-ui';
         g.textAlign = 'left'; g.textBaseline = 'middle';
         g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.85)';
-        g.fillStyle = '#ffd166';
+        g.fillStyle = cssCol(destColor);   // VIEC code72: label colour follows the guide colour
         g.goalName = true;                                // the big map places this name first
         g.fillText(destLabel, mx, my);
         g.goalName = false;
@@ -1130,6 +1200,19 @@ export function create(ctx) {
       '  padding:9px 13px 10px;border-radius:11px;background:rgba(10,12,20,.82);',
       '  border:1px solid rgba(255,209,102,.4);color:#fff;font:500 12.5px system-ui;pointer-events:none;display:none}',
       '@media (pointer:coarse){#st-panel{bottom:176px}}',
+      // VIEC code83 mục 1: 50_hud docks this board under the top-left cluster
+      // (LOI #57) once its throttle allows, and phone.js shrinks the docked
+      // phone on short screens. Until the dock lands (or if it is late), the
+      // CSS corner must still sit ABOVE the docked phone, never under it.
+      '@media (min-height:701px){#st-panel{bottom:250px}}',
+      '@media (max-height:700px){',
+      '  #st-panel{bottom:172px}',
+      '  #st-panel{max-width:300px;padding:6px 10px 7px;font:500 11px/1.25 system-ui}',
+      '  #st-p-title{font-size:11.5px}',
+      '  #st-p-obj{font-size:11px;line-height:1.25}',
+      '  #st-p-prog{font-size:10.5px;margin-top:4px}',
+      '  #st-p-bar{margin-top:4px}',
+      '}',
       'body.mm-open #st-panel,body.st-ask #st-panel{visibility:hidden!important}',
       '#st-p-title{font-weight:900;color:#ffd166;font-size:12.5px;letter-spacing:.4px}',
       '#st-p-obj{margin-top:3px;font-size:12.5px;line-height:1.35}',
@@ -1642,13 +1725,14 @@ export function create(ctx) {
       const cl = mx < pad || mx > S - pad || my < pad || my > S - pad;
       mx = clamp(mx, pad, S - pad); my = clamp(my, pad, S - pad);
       const r = big ? S / 70 : (cl ? 5 : 7);
-      g.fillStyle = '#ffd166';
-      g.strokeStyle = 'rgba(0,0,0,0.85)';
-      g.lineWidth = big ? 2 : 1.6;
-      g.beginPath();
-      g.moveTo(mx, my - r); g.lineTo(mx + r, my); g.lineTo(mx, my + r); g.lineTo(mx - r, my);
-      g.closePath(); g.fill(); g.stroke();
-      if (big && !destOn && giverDef && giverDef.giver) {   // the goal's own name already says who
+      // VIEC code72: the giver suggestion is the LOWEST priority — when another job
+      // owns the line + needle the diamond stays as a small faint dot (no line, no arrow)
+      const win = isGuide('giver');
+      g.globalAlpha = win ? 1 : 0.35;
+      // VIEC code72: portrait-of-a-person badge instead of the plain diamond
+      drawIcon(g, 'giver', mx, my, r, null, true);   // raw: single dynamic marker
+      if (g.note) g.note(mx, my, r, 'Người giao nhiệm vụ');
+      if (win && big && !destOn && giverDef && giverDef.giver) {   // name only while the giver wins
         const nm = giverDef.giver.short || giverDef.giver.name;
         g.font = '700 ' + Math.round(S / 55) + 'px system-ui';
         g.textAlign = 'left'; g.textBaseline = 'middle';
@@ -1659,6 +1743,7 @@ export function create(ctx) {
         g.fillText(nm, mx + r + 4, my);
         g.imp = false;
       }
+      g.globalAlpha = 1;
     });
   }
   // mũi tên mép màn hình: chỉ hướng + khoảng cách tới giver khi d > 45 m.
@@ -1729,7 +1814,10 @@ export function create(ctx) {
     // Same for the other boxes: take the shortest slide that clears the box,
     // stays on screen and does not land on another one.
     const boxes = edgeBoxes();
-    const hwM = backOn ? 62 : 46;   // half width of the text under the arrow
+    // VIEC code72: edge needle also says where it leads (short category tag)
+    const enA = !!(ctx.state && ctx.state.lang === 'en');
+    const tagA = destTag || (destCat === 'side' ? '' : (enA ? 'Mission · ' : 'Nhiệm vụ · '));
+    const hwM = (backOn ? 62 : 46) + (tagA ? 42 : 0);   // half width of the text under the arrow
     const over = (px_, py_, r) => px_ - hwM < r.right + 4 && px_ + hwM > r.left - 4 && py_ - 14 < r.bottom + 4 && py_ + 32 > r.top - 4;
     if (Y < 78) Y = 78;                         // below the row of buttons along the top
     const clear = (px_, py_) => px_ > 48 && px_ < vw - 48 && py_ > 77 && py_ < vh - 36 && !boxes.some((r) => over(px_, py_, r)) &&
@@ -1744,7 +1832,7 @@ export function create(ctx) {
     }
     el.arrow.style.transform = 'translate(' + X.toFixed(1) + 'px,' + Y.toFixed(1) + 'px)';
     el.aG.style.transform = 'rotate(' + (th * 180 / Math.PI).toFixed(1) + 'deg)';
-    el.aT.textContent = (d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm') + (backOn ? ' · quay lại' : '');
+    el.aT.textContent = tagA + (d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm') + (backOn ? ' · quay lại' : '');
     el.arrow.style.display = 'block';
   }
   function arrowTick(dt) {
@@ -3185,7 +3273,7 @@ export function create(ctx) {
   // (xe chết máy chắn lộ trình...) tự hủy, không làm kẹt người lái.
   const api = { key, start, update, frame, debug, titleOf: (id) => { for (const c of CHAPTERS) for (const m of (c && c.missions) || []) if (m.id === id) return typeof m.title === 'string' ? m.title : (m.title && m.title.vi) || ''; return ''; }, nearGiver: () => nearGiverNow, isActive: () => !!cur, racing: () => !!cur && /^ch7_(tayrace|bet)$/.test(cur.def.type), busy: () => phase === 'active' || phase === 'talk',
     // sidejobs.js dùng lại khung thoại + hành khách của cốt truyện (VIEC A.2/A.4)
-    errand(e) { errand = e ? Object.assign({ guide: true, color: 0xffd54a }, e) : null; return errand; },
+    errand(e) { errand = e ? Object.assign({ guide: true, color: GUIDE_COL.side.hex }, e) : null; return errand; },
     talk: (lines, opts) => openTalk(lines, opts), pax: (opts) => paxSpawn(opts),
     giveUp() { if (phase === 'active') failMission(); } };
   ctx.story = api;

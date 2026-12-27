@@ -15,6 +15,7 @@
 // The look of the player's own vehicle is saved in hanoi36_garage and
 // re-applied after reload (to the scooter main.js hands out at start).
 import { KIT, TUN } from '../core/00_const.js';
+import { drawIcon } from './mapicons.js';
 
 const SAVE_KEY = 'hanoi36_garage';
 const BAY_TARGET = { x: 380, z: -75 };    // Old Quarter's south-west edge (Hàng Bông side)
@@ -328,9 +329,10 @@ export function create(ctx) {
     ctx.hud.addMapLayer((g, W2M, S, big) => {
       const [mx, my] = W2M(bay.x, bay.z);
       if (mx < -10 || my < -10 || mx > S + 10 || my > S + 10) return;
-      const r = big ? 9 : 6;
-      g.fillStyle = '#ff9a3c'; g.strokeStyle = '#1b1b1f'; g.lineWidth = 2;
-      g.beginPath(); g.arc(mx, my, r, 0, Math.PI * 2); g.fill(); g.stroke();
+      const r = big ? 10 : 8;
+      // VIEC code72: gear icon for the tuning shop
+      drawIcon(g, 'tune', mx, my, r);
+      if (g.note) g.note(mx, my, r, 'Độ xe');
       // no lone letters any more — big map carries the full word (see legend)
       if (big) {
         const en = ctx.hud && ctx.hud.lang === 'en';

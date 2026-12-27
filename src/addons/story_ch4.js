@@ -178,6 +178,14 @@ function rideDetach(K, st) {
 // V1 map không có chợ Đồng Xuân / Hàng Bông / Long Biên thật — chọn điểm hợp lý
 // trong city.pois + LAYOUT (ghi rõ trong BAO_CAO_Q3.md). Không hard-code tọa độ.
 export const SPOTS = {
+  // VIEC code75: ch4m17 lời thoại "chợ Long Biên, đầu cầu phía này sông" nhưng
+  // spot built-in của story.js là GIỮA nhịp cầu (đứng giữa hai cột giàn thép).
+  // Dời về chân cầu phía này sông, bờ nam — để snap về nút đường gần nhất.
+  longbien: (city, LAYOUT) => {
+    const b = (city && city.pois && city.pois.longBien) || LAYOUT.longBien;
+    if (b && typeof b.x0 === 'number') return { x: b.x0 - 20, z: b.z - 20, name: 'cầu Long Biên' };
+    return { x: 875, z: -180, name: 'cầu Long Biên' };
+  },
   doxuan: (city, LAYOUT) => {
     const ms = city && city.pois && city.pois.marketSpots && city.pois.marketSpots[0];
     // marketSpots là các object {x,z} (20_city.js) — không phải mảng [x,z]

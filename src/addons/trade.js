@@ -8,6 +8,7 @@
 // Gold / silver / diamond prices drift every in-game hour (random walk + a
 // daily trend). Selling many diamonds at once makes the police ask questions.
 import { GOODS, MARKETS, SHOPS, PAWN, CAPACITY, BUY_Q, DAYS_PER_MONTH, START_DAY, seasonInfo, festival } from './trade_data.js';
+import { drawIcon, addSpots } from './mapicons.js';
 
 const SAVE_KEY = 'hanoi36_trade';
 const MAIN_SAVE = 'hanoi36_save';
@@ -471,17 +472,19 @@ export function create(ctx) {
 
   // ------------------------------------------------------------ map layer
   if (ctx.hud && ctx.hud.addMapLayer) {
+    // VIEC code72: shop spots for the minimap's nearest-6 cull
+    addSpots('bag', shopsLive.map((s) => ({ x: s.cx, z: s.cz, name: s.shop.vi })));
     ctx.hud.addMapLayer((g, W2M, S2, big) => {
-      const r = big ? S2 / 110 : 7;
+      const r = big ? S2 / 90 : 8;
       g.textAlign = 'left'; g.textBaseline = 'middle';
       g.font = '800 ' + (big ? Math.round(S2 / 56) : 15) + 'px system-ui';
       for (const s of shopsLive) {
         const [x, y] = W2M(s.cx, s.cz);
         if (x < -20 || x > S2 + 20 || y < -20 || y > S2 + 20) continue;
-        g.fillStyle = s.shop.col; g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = 2;
-        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
-        g.fillStyle = '#1a1208'; g.textAlign = 'center';
-        g.fillText('₫', x, y + 1);
+        // VIEC code72: shopping-bag icon, kept in the shop's own colour
+        if (!big && g.miniOK && !g.miniOK('bag', s.cx, s.cz)) continue;
+        drawIcon(g, 'bag', x, y, r, s.shop.col);
+        if (g.note) g.note(x, y, r, s.shop.vi);
         if (big) {
           g.textAlign = 'left'; g.fillStyle = 'rgba(255,240,210,.95)';
           g.fillText(s.shop.vi, x + r * 1.5, y);

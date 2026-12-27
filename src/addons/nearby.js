@@ -1,4 +1,6 @@
 import { vehiclesNear } from '../core/32_vehicles.js';
+// VIEC code72: shared guide colours + one-route/one-needle arbitration
+import { GUIDE_COL, setGuide, clearGuide, isGuide } from './guide.js';
 // nearby.js — manager tập trung "lại gần làm được gì" (VIEC code12).
 // Mỗi tính năng đăng ký một spec {phím, vị trí, bán kính, chữ, việc}. Quét ~4.5
 // lần/giây, chọn ĐÚNG MỘT thứ cho mỗi phím (gần nhất), hiện tối đa hai dòng
@@ -470,16 +472,20 @@ export function create(ctx) {
     if (s.id.indexOf('nail:') === 0) return CAT_VI['nail:'];
     return s.id;
   }
-  // VIEC code70 (BUG_092805 mục 3): hàng trong bảng "Hai chỗ sát nhau — chọn:"
-  // phải có TÊN rõ ràng của chỗ ("mua bán (Hàng Quạt)"), không chỉ tên loại —
-  // chủ game phải biết mình đang chọn QUÁN NÀO / SẠP NÀO. Lấy từ chính dòng
-  // gợi ý của dịch vụ, bỏ tiền tố phím ("B: "); không có chữ thì mới dùng loại.
-  function pickName(c) {
-    // reachable() không kèm txt (khác candidates()) — phải tự gọi s.text()
-    let t = c && c.txt ? String(c.txt) : '';
-    if (!t && c && c.s && c.s.text) { try { t = String(c.s.text() || ''); } catch (e) { t = ''; } }
-    t = t.replace(/^[A-Za-z]:\s*/, '');
-    return t || catOf(c && c.s ? c.s : { id: '?' });
+  // VIEC code74 #3: the chooser must NAME the place, not just the category —
+  // "Ăn uống" next to "Buôn bán" 4 m apart is exactly the phở-bán-vàng trap.
+  // Falls back to the service text name (code70 BUG_092805) when no pt ref.
+  function nameOf(c) {
+    const r = c.pt && c.pt.ref;
+    let n = (r && r.vi) || (c.pt && c.pt.vi) || (c.s.greet && c.s.greet.name);
+    if (!n) {
+      // reachable() không kèm txt (khác candidates()) — phải tự gọi s.text()
+      let t = c && c.txt ? String(c.txt) : '';
+      if (!t && c && c.s && c.s.text) { try { t = String(c.s.text() || ''); } catch (e) { t = ''; } }
+      t = t.replace(/^[A-Za-z]:\s*/, '');
+      n = t || null;
+    }
+    return n || catOf(c && c.s ? c.s : { id: '?' });
   }
   function busyB() {
     if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) return true;
@@ -572,7 +578,7 @@ export function create(ctx) {
   function fmtM(d) { return d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'; }
   function openPick(mode, list) {
     closePick();
-    const rows = mode === 'pick' ? list.map((c) => ({ vi: c.vi, d: c.d, c: c.c }))
+    const rows = mode === 'pick' ? list.map((c) => ({ vi: c.vi, nm: c.nm || null, d: c.d, c: c.c }))
       : NEED_ROWS.map(([cat, vi]) => {
         const dest = nearestOf(cat);
         return { vi, d: dest ? dest.d : null, dest, need: cat === needCat() };
@@ -622,7 +628,9 @@ export function create(ctx) {
     pick.rows.forEach((r, i) => {
       const d = document.createElement('div');
       d.className = 'row' + (r.need ? ' need' : '');
-      d.textContent = (i + 1) + '. ' + r.vi + ' — ' + (r.d == null ? '—' : fmtM(r.d)) + (r.need ? ' (đang cần)' : '');
+      // VIEC code74 #3: row = category + place NAME so two close shops are told apart
+      d.textContent = (i + 1) + '. ' + r.vi + (r.nm ? ' — ' + r.nm : '') + ' — ' +
+        (r.d == null ? '—' : fmtM(r.d)) + (r.need ? ' (đang cần)' : '');
       d.onclick = () => chooseRow(i);
       e.appendChild(d);
     });
@@ -649,6 +657,7 @@ export function create(ctx) {
 
   // ---- route on the map: own Dijkstra over city.roads (story.js keeps its own) ----
   let route = null, rGraph = null;
+  let routeAt = 0;   // VIEC code72: when the route was drawn — 60 s then it hands the needle back
   function roadGraph() {
     const R = ctx.city && ctx.city.roads;
     if (!R || !R.nodes || !R.edges) return null;
@@ -710,16 +719,29 @@ export function create(ctx) {
   function setRoute(dest) {
     const p = pos(); if (!p) return;
     route = { x: dest.x, z: dest.z, label: dest.label, pts: roadRouteTo(p, dest) };
+    // VIEC code72: the just-pressed "find nearest" claims the one route + needle
+    // (above Grap) until arrival or 60 s — then it hands back.
+    routeAt = performance.now();
+    setGuide('near');
     toast('Vẽ đường tới ' + dest.label + ' — ' + fmtM(dest.d) + ' (bản đồ đang mở)',
-      'Route drawn — ' + fmtM(dest.d) + ' away', '#78dcff');
+      'Route drawn — ' + fmtM(dest.d) + ' away', GUIDE_COL.near.css);
     if (ctx.hud && ctx.hud.toggleBigMap) ctx.hud.toggleBigMap(true);
   }
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
     ctx.hud.addMapLayer((g, W2M) => {
       if (!route) return;
       g.save();
+      const pd = W2M(route.x, route.z);
+      // VIEC code72: while another job wins, "find nearest" keeps only a faint dot
+      if (!isGuide('near')) {
+        g.globalAlpha = 0.4;
+        g.fillStyle = GUIDE_COL.near.css;
+        g.beginPath(); g.arc(pd[0], pd[1], 2.5, 0, Math.PI * 2); g.fill();
+        g.restore();
+        return;
+      }
       g.setLineDash([7, 5]);
-      g.strokeStyle = 'rgba(120,220,255,0.95)';
+      g.strokeStyle = GUIDE_COL.near.css;
       g.lineWidth = 3;
       g.beginPath();
       const pts = route.pts || [];
@@ -729,8 +751,7 @@ export function create(ctx) {
       }
       g.stroke();
       g.setLineDash([]);
-      const pd = W2M(route.x, route.z);
-      g.fillStyle = '#78dcff';
+      g.fillStyle = GUIDE_COL.near.css;
       g.beginPath(); g.arc(pd[0], pd[1], 5, 0, Math.PI * 2); g.fill();
       g.restore();
     });
@@ -772,7 +793,11 @@ export function create(ctx) {
     // route ends when the player arrives; a busy screen closes the chooser panel
     if (route) {
       const pr = pos();
-      if (!pr || Math.hypot(pr.x - route.x, pr.z - route.z) < 15) route = null;
+      // VIEC code72: expire after 60 s as well — "find nearest" only outranks Grap while fresh
+      if (!pr || Math.hypot(pr.x - route.x, pr.z - route.z) < 15 || performance.now() - routeAt > 60000) {
+        route = null;
+        clearGuide('near');
+      }
     }
     // VIEC code68: auto-close must use BUSY_B (not BUSY): mission cues and
     // onboarding tips must not yank an open panel away (same intent as code31).
@@ -898,14 +923,14 @@ export function create(ctx) {
         }
         if (byCat.length > 1 &&
             Math.hypot(byCat[1].c.pt.x - byCat[0].c.pt.x, byCat[1].c.pt.z - byCat[0].c.pt.z) < 8) {
-          // đứng sát dịch vụ gần nhất (hint đã hiện rõ tênh hênh): B làm luôn,
-          // chooser chỉ dành khi cả hai còn chưa rõ ý
-          if (reach[0].d <= 1.5) return runCand(reach[0]);
           // đang ngồi quán bia: B = đứng dậy luôn, không hỏi lại (ý định rõ)
           const sit = ctx.biahoi && ctx.biahoi.phase === 'sitting'
             ? byCat.find((x) => x.cat === CAT_VI.biahoi) : null;
           if (sit) return runCand(sit.c);
-          openPick('pick', byCat.map((x) => ({ vi: pickName(x.c), d: x.c.d, c: x.c })));
+          // VIEC code74 #3: hai dịch vụ sát nhau -> B hỏi chọn THEO TÊN chỗ,
+          // kể cả khi đứng sát cái gần nhất (trước đây B chạy luôn cái gần
+          // nhất -> đứng trước quán phở cạnh tiệm vàng lại mở bảng vàng)
+          openPick('pick', byCat.map((x) => ({ vi: x.cat, nm: nameOf(x.c), d: x.c.d, c: x.c })));
           return true;
         }
         return runCand(reach[0]);
@@ -950,9 +975,11 @@ export function create(ctx) {
       visible() { return !!el && el.style.display === 'block'; },
       specs() { return specs.map((s) => s.id); },
       // VIEC code31 test hooks: chooser/nearest panel + drawn route
-      pick() { return pick ? { mode: pick.mode, rows: pick.rows.map((r) => ({ vi: r.vi, d: r.d, need: !!r.need })) } : null; },
+      pick() { return pick ? { mode: pick.mode, rows: pick.rows.map((r) => ({ vi: r.vi, nm: r.nm || null, d: r.d, need: !!r.need })) } : null; },
       route() { return route ? { x: route.x, z: route.z, label: route.label, n: (route.pts || []).length } : null; },
-      clearRoute() { route = null; },
+      clearRoute() { route = null; clearGuide('near'); },
+      // VIEC code72 test seam: draw a route like pressing "chỗ gần nhất"
+      routeTo(x, z, label) { const p = pos(); if (!p) return false; setRoute({ x, z, label: label || 'đích', d: Math.hypot(p.x - x, p.z - z) }); return true; },
       reset() { for (const k in greetState) delete greetState[k]; prevIds = new Set(); greetT = 0; },
       why() {
         const p = ps();

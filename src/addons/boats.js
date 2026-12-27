@@ -12,6 +12,7 @@
 // skips its water safety net for vehicles flagged onWater.
 import { LAYOUT } from '../core/00_const.js';
 import { vehiclesNear } from '../core/32_vehicles.js';
+import { drawIcon, addSpots } from './mapicons.js';
 
 const SAVE_KEY = 'hanoi36_boats';
 const BOARD_T = 2;                 // seconds standing on the dock to board
@@ -623,15 +624,17 @@ export function create(ctx) {
   }
 
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
+    addSpots('boat', docks.map((d) => ({ x: d.land.x, z: d.land.z, name: KINDS[d.kind].vi })));
     ctx.hud.addMapLayer((g, W2M, S, big) => {
       const k = S / 360;
       const en = ctx.hud && ctx.hud.lang === 'en';
       for (const d of docks) {
         const [x, y] = W2M(d.land.x, d.land.z);
         if (x < -10 || y < -10 || x > S + 10 || y > S + 10) continue;
-        g.fillStyle = d.kind === 'swan' ? '#f2a7b8' : '#38a0ff';
-        g.strokeStyle = '#fff'; g.lineWidth = 2 * k;
-        g.beginPath(); g.arc(x, y, 6 * k, 0, Math.PI * 2); g.fill(); g.stroke();
+        // VIEC code72: boat icon; pink badge = swan boat, blue = speedboat
+        if (!big && g.miniOK && !g.miniOK('boat', d.land.x, d.land.z)) continue;
+        drawIcon(g, 'boat', x, y, (big ? 7 : 8) * k, d.kind === 'swan' ? '#f2a7b8' : '#38a0ff');
+        if (g.note) g.note(x, y, 7 * k, KINDS[d.kind][en ? 'en' : 'vi']);
         // big map: full word next to the dot (legend shows what the colour means)
         if (big) {
           g.fillStyle = d.kind === 'swan' ? '#ffd3de' : '#bfe0ff';

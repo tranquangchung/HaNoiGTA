@@ -19,6 +19,7 @@
 // Everything is built once and pooled (2 cars, 1 strip, 1 helicopter).
 import { streetAt } from '../core/streets.js';
 import { KIT, LAYOUT } from '../core/00_const.js';
+import { drawIcon } from './mapicons.js';
 
 const LVL4_T = 25, LVL5_T = 55;          // s at 3 stars (seen) before 4 / 5 stars
 const RB_AHEAD = 140;                    // m along the route to the roadblock
@@ -545,13 +546,9 @@ export function create(ctx) {
       }
       if (heli.on) {
         const [x, y] = W2M(heli.x, heli.z);
-        g.fillStyle = '#38a0ff'; g.strokeStyle = '#fff'; g.lineWidth = 2 * k;
-        g.beginPath(); g.arc(x, y, 6 * k, 0, Math.PI * 2); g.fill(); g.stroke();
-        // rotor cross instead of the old lone "H" — self-explanatory mark
-        g.strokeStyle = '#fff'; g.lineWidth = 1.5 * k;
-        g.beginPath();
-        g.moveTo(x - 9 * k, y); g.lineTo(x + 9 * k, y);
-        g.moveTo(x, y - 9 * k); g.lineTo(x, y + 9 * k); g.stroke();
+        // VIEC code72: helicopter badge instead of dot + rotor cross
+        drawIcon(g, 'heli', x, y, 8 * k, null, true);   // raw: single dynamic marker
+        if (g.note) g.note(x, y, 8 * k, 'Trực thăng');
         if (big) {
           const en = ctx.hud && ctx.hud.lang === 'en';
           g.fillStyle = '#cfe4ff'; g.textAlign = 'left'; g.textBaseline = 'middle';

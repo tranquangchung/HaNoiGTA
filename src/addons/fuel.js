@@ -16,6 +16,8 @@
 //   once money comes in — the wallet never goes negative (never soft-locked).
 // - Fuel of the player's own vehicle (the scooter given at start) and the debt
 //   persist in localStorage 'hanoi36_fuel'.
+import { drawIcon, addSpots } from './mapicons.js';   // VIEC code72 lượt 2: map icons
+
 const SAVE_KEY = 'hanoi36_fuel';
 const PRICE = 23000;                     // ₫ per litre, RON95
 const TANK = { scooter: 4, motor: 6, car: 45, bus: 120 };
@@ -288,18 +290,20 @@ export function create(ctx) {
     ctx.scene.add(group);
   }
 
-  // minimap / big map dots (only when the HUD offers layers)
+  // minimap / big map: petrol-pump icon (VIEC code72 lượt 2 — no bare dots)
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
+    addSpots('fuel', stations.map((s) => ({ x: s.x, z: s.z, name: 'Cây xăng' })));
     ctx.hud.addMapLayer((g, W2M, S, big) => {
-      const r = (big ? 5 : 6) * (S / 360);
+      const r = (big ? 6 : 7) * (S / 360);
       for (const s of stations) {
+        // VIEC code72: small map only keeps the 6 nearest useful places
+        if (!big && g.miniOK && !g.miniOK('fuel', s.x, s.z)) continue;
         const [x, y] = W2M(s.x, s.z);
         if (x < -10 || y < -10 || x > S + 10 || y > S + 10) continue;
-        g.fillStyle = '#f07a1a'; g.strokeStyle = '#1d4fa3'; g.lineWidth = 2 * (S / 360);
-        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
-        // big map: full word beside the dot (droppable when crowded — no needName)
+        drawIcon(g, 'fuel', x, y, r);
         if (big) {
           const en = ctx.hud && ctx.hud.lang === 'en';
+          if (g.note) g.note(x, y, r, en ? 'Petrol' : 'Cây xăng');
           g.fillStyle = '#ffcf9e'; g.textAlign = 'left'; g.textBaseline = 'middle';
           g.fillText(en ? 'Petrol' : 'Cây xăng', x + r + 3, y);
         }

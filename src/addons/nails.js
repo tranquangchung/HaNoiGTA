@@ -11,6 +11,9 @@ import { getLib } from '../world/35_chars.js';
 import { streetAt } from '../core/streets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makePolicy, edgeMark } from './streetpolicy.js';
+// VIEC code72: shared guide colours + one-route/one-needle arbitration
+import { GUIDE_COL, setGuide, clearGuide, isGuide } from './guide.js';
+import { drawIcon, addSpots } from './mapicons.js';
 
 const SAVE_KEY = 'hanoi36_nails';
 const PATCH_COST = 30000;       // vá xe price
@@ -694,6 +697,9 @@ export function create(ctx) {
       if (patches.some((p) => p.live)) clearPatches();
     }
     wasStoryOn = on;
+    // VIEC code72: claim the roadside-job / find-nearest slots while active
+    if (job) setGuide('nails'); else clearGuide('nails');
+    if (flat) setGuide('fix'); else clearGuide('fix');
     if (ctx.state.paused) return;
     ft += h;
     // item 8: a flat tyre taken BEFORE a story mission must stay repairable —
@@ -889,15 +895,17 @@ export function create(ctx) {
 
   // ---------------- map layer ----------------
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
+    addSpots('wrench', stalls.map((s) => ({ x: s.x, z: s.z, name: 'Vá Xe' })));
     ctx.hud.addMapLayer((g, W2M, S, big) => {
       const k = S / 360;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       for (const s of stalls) {
+        if (!big && g.miniOK && !g.miniOK('wrench', s.x, s.z)) continue;
         const [x, y] = W2M(s.x, s.z);
-        g.fillStyle = '#ffd54a';
-        g.strokeStyle = '#000'; g.lineWidth = 1.5 * k;
-        g.beginPath(); g.arc(x, y, (big ? 6 : 5) * k, 0, Math.PI * 2); g.fill(); g.stroke();
+        const r = (big ? 7 : 8) * k;
+        drawIcon(g, 'wrench', x, y, r);
+        if (g.note) g.note(x, y, r, 'Vá Xe');
         if (big) {
           // item 2: readable label. On the BIG map the HUD fillText override
           // queues >=3-char strings into the collision-avoided name placer,
@@ -936,30 +944,40 @@ export function create(ctx) {
           let [x, y] = W2M(best.x, best.z);
           const m = 16;
           const off = x < m || x > S - m || y < m || y > S - m;
-          if (off) {
+          const win = isGuide('fix');   // VIEC code72: only the winner gets ring/needle
+          if (off && win) {
             const cx = S / 2, cy = S / 2, a = Math.atan2(y - cy, x - cx);
             x = Math.min(Math.max(cx + Math.cos(a) * (S / 2 - m), m), S - m);
             y = Math.min(Math.max(cy + Math.sin(a) * (S / 2 - m), m), S - m);
-            g.fillStyle = '#ff5252'; g.strokeStyle = '#000'; g.lineWidth = 1.5 * k;
+            // VIEC code72: flat-tyre repair guide = "find nearest" category — XANH DƯƠNG
+            g.fillStyle = GUIDE_COL.near.css; g.strokeStyle = '#000'; g.lineWidth = 1.5 * k;
             g.beginPath();
             g.moveTo(x + Math.cos(a) * 10 * k, y + Math.sin(a) * 10 * k);
             g.lineTo(x + Math.cos(a + 2.5) * 7 * k, y + Math.sin(a + 2.5) * 7 * k);
             g.lineTo(x + Math.cos(a - 2.5) * 7 * k, y + Math.sin(a - 2.5) * 7 * k);
             g.closePath(); g.fill(); g.stroke();
           }
-          const r = (big ? 10 : 8) * k * (1 + 0.3 * Math.sin(ft * 6));
-          g.strokeStyle = '#ff5252'; g.lineWidth = 2.5 * k;
-          g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
-          if (!big) {
-            const fs = Math.max(11, Math.round(10 * k + 4));
-            g.font = 'bold ' + fs + 'px sans-serif';
-            const tw = g.measureText('Vá Xe').width;
-            const lx = Math.min(Math.max(x + 10 * k, 4), S - 4 - tw);
-            const ly = Math.min(Math.max(y - 10 * k, fs), S - fs);
-            g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.9)';
-            g.strokeText('Vá Xe', lx, ly);
-            g.fillStyle = '#ffd54a'; g.fillText('Vá Xe', lx, ly);
-            g.textAlign = 'center';
+          if (win) {
+            const r = (big ? 10 : 8) * k * (1 + 0.3 * Math.sin(ft * 6));
+            g.strokeStyle = GUIDE_COL.near.css; g.lineWidth = 2.5 * k;
+            g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+            if (!big) {
+              const fs = Math.max(11, Math.round(10 * k + 4));
+              g.font = 'bold ' + fs + 'px sans-serif';
+              const tw = g.measureText('Vá Xe').width;
+              const lx = Math.min(Math.max(x + 10 * k, 4), S - 4 - tw);
+              const ly = Math.min(Math.max(y - 10 * k, fs), S - fs);
+              g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.9)';
+              g.strokeText('Vá Xe', lx, ly);
+              g.fillStyle = GUIDE_COL.near.css; g.fillText('Vá Xe', lx, ly);
+              g.textAlign = 'center';
+            }
+          } else {
+            // VIEC code72 item 2: repair target loses → faint dot, no ring/label
+            g.globalAlpha = 0.4;
+            g.fillStyle = GUIDE_COL.near.css;
+            g.beginPath(); g.arc(x, y, 2.5 * k, 0, Math.PI * 2); g.fill();
+            g.globalAlpha = 1;
           }
         }
       }
@@ -971,22 +989,36 @@ export function create(ctx) {
       }
       if (job) {
         const [x0, y0] = W2M(job.sc.x, job.sc.z);
-        // VIEC #1: dot clamped to the edge + arrow + metres when it falls off the small map
-        const em = edgeMark(g, S, x0, y0, '#ff4433', k,
-          Math.round(Math.hypot(job.sc.x - ps.x, job.sc.z - ps.z)));
-        const x = em.x, y = em.y;
-        const r = (big ? 7 : 6) * k * (1 + 0.25 * Math.sin(ft * 6));
-        g.fillStyle = '#ff4433';
-        g.strokeStyle = '#000'; g.lineWidth = 2 * k;
-        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
-        g.fillStyle = '#000'; g.font = 'bold ' + Math.round(9 * k + 2) + 'px sans-serif';
-        g.fillText('!', x, y + 0.5);
-        g.font = 'bold ' + Math.max(11, Math.round(10 * k + 4)) + 'px sans-serif';
-        g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.9)'; g.fillStyle = '#ff8a65';
-        if (!big) g.strokeText('Rải đinh', x, y + r + 9 * k);
-        g.needName = big;
-        g.fillText('Rải đinh', x, y + r + 9 * k);
-        g.needName = false;
+        const win = isGuide('nails');
+        if (!win) {
+          // VIEC code72 item 2: scatter job loses → faint dot only, no arrow/label
+          const cx = S / 2, cy = S / 2, pad = 14 * k, rmax = S / 2 - pad;
+          const dx = x0 - cx, dy = y0 - cy, rad = Math.hypot(dx, dy);
+          const fx = rad > rmax ? cx + dx / rad * rmax : x0;
+          const fy = rad > rmax ? cy + dy / rad * rmax : y0;
+          g.globalAlpha = 0.4;
+          g.fillStyle = GUIDE_COL.side.css;
+          g.beginPath(); g.arc(fx, fy, 2.5 * k, 0, Math.PI * 2); g.fill();
+          g.globalAlpha = 1;
+        } else {
+          // VIEC #1: dot clamped to the edge + arrow + metres when it falls off the small map
+          // VIEC code72: nail-scatter job = roadside-job CAM ĐỎ
+          const em = edgeMark(g, S, x0, y0, GUIDE_COL.side.css, k,
+            Math.round(Math.hypot(job.sc.x - ps.x, job.sc.z - ps.z)));
+          const x = em.x, y = em.y;
+          const r = (big ? 7 : 6) * k * (1 + 0.25 * Math.sin(ft * 6));
+          g.fillStyle = GUIDE_COL.side.css;
+          g.strokeStyle = '#000'; g.lineWidth = 2 * k;
+          g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
+          g.fillStyle = '#000'; g.font = 'bold ' + Math.round(9 * k + 2) + 'px sans-serif';
+          g.fillText('!', x, y + 0.5);
+          g.font = 'bold ' + Math.max(11, Math.round(10 * k + 4)) + 'px sans-serif';
+          g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.9)'; g.fillStyle = GUIDE_COL.side.css;
+          if (!big) g.strokeText('Rải đinh', x, y + r + 9 * k);
+          g.needName = big;
+          g.fillText('Rải đinh', x, y + r + 9 * k);
+          g.needName = false;
+        }
       }
       if (biz) {
         const [x, y] = W2M(biz.stall.x, biz.stall.z);

@@ -77,6 +77,7 @@ export function create(ctx) {
   // ---- poles (same source as traffic) ----
   let N = 0, PX = null, PZ = null, cur = null, t0 = null, lastRun = null, isCam = null, legal = null;
   let near = null, nNear = 0, SIG = [];   // SIG[i] = where the heads of light i stand
+  let CAMX = null, CAMZ = null;           // VIEC code74 #6: world x/z of each camera pole
   let camMesh = null, lensMesh = null, camGeo = null, lensGeo = null, camMat = null, lensMat = null;
 
   function setupPoles() {
@@ -109,6 +110,8 @@ export function create(ctx) {
     SIG = keep.map((p) => p.sig || [{ x: p.x, z: p.z, ry: 0 }]);
     // the camera sits on a pole that exists: the power pole, else the first signal post
     const camAt = keep.map((p) => (!p.wp && p.sig ? p.sig[0] : p));
+    CAMX = new Float64Array(N); CAMZ = new Float64Array(N);
+    for (let i = 0; i < N; i++) { CAMX[i] = camAt[i].x; CAMZ[i] = camAt[i].z; }
     for (let i = 0; i < N; i++) { PX[i] = keep[i].x; PZ[i] = keep[i].z; if (i % CAM_EVERY === 0) { isCam[i] = 1; nc++; } }
     if (!nc || !ctx.scene) return;
     // camera boxes on top of the poles: 1 draw call (+1 for the red lens unless Low)
@@ -456,6 +459,37 @@ export function create(ctx) {
     if (hud.style.top !== top + 'px') hud.style.top = top + 'px';
   }
 
+  // ---- VIEC code74 #6: map marks for the red-light cameras (there were none;
+  // the 6 speed cameras of collect.js had the only marks). Tiny amber diamond
+  // + white camera slit + red lens dot — a shape clearly distinct from their
+  // red round badge, no text. Minimap: only poles within 60 m ("in view");
+  // big map: all of them, smaller than the speed-cam badge (S/58).
+  function rlMapLayer(g, w2m, S2, big) {
+    if (!CAMX) return;
+    const p = ctx.player && ctx.player.state;
+    const r = big ? Math.max(5, S2 / 95) : Math.max(4.5, S2 / 45);
+    for (let i = 0; i < N; i++) {
+      if (!isCam[i]) continue;
+      if (!big && p) {
+        const dx = CAMX[i] - p.x, dz = CAMZ[i] - p.z;
+        if (dx * dx + dz * dz > 60 * 60) continue;   // minimap: in view only
+      }
+      const xy = w2m(CAMX[i], CAMZ[i]);
+      if (!xy) continue;
+      const x = xy[0], y = xy[1];
+      if (x < -r || y < -r || x > S2 + r || y > S2 + r) continue;
+      g.beginPath();                                  // diamond
+      g.moveTo(x, y - r); g.lineTo(x + r * 0.8, y); g.lineTo(x, y + r); g.lineTo(x - r * 0.8, y);
+      g.closePath();
+      g.fillStyle = '#ffb300'; g.fill();
+      g.lineWidth = Math.max(1, r * 0.22); g.strokeStyle = 'rgba(0,0,0,.9)'; g.stroke();
+      g.fillStyle = '#fff'; g.fillRect(x - r * 0.42, y - r * 0.16, r * 0.84, r * 0.32);   // camera slit
+      g.fillStyle = '#d50000'; g.beginPath(); g.arc(x, y, r * 0.2, 0, 7); g.fill();        // lens dot
+      if (big && g.keep) g.keep(x - r, y - r, x + r, y + r);
+    }
+  }
+  if (ctx.hud && ctx.hud.addMapLayer) ctx.hud.addMapLayer(rlMapLayer);
+
   let started = false;
   const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
   const api = {
@@ -472,6 +506,17 @@ export function create(ctx) {
     get hudText() { return hudText; },
     // test/debug: learned state of light i: [x, z, state 0..2, seconds left or -1, camera]
     light(i) { return i >= 0 && i < N ? [PX[i], PZ[i], cur[i], remaining(i), isCam[i]] : null; },
+    // VIEC code74 #6: world coords of the camera poles (map marks + tests)
+    cams() { const a = []; for (let i = 0; i < N; i++) if (isCam[i]) a.push({ x: CAMX[i], z: CAMZ[i] }); return a; },
+    // test-only (VIEC code74 #6): simulate "ran the red at pole i" so the
+    // marked/unmarked fine decision can be checked without waiting for the
+    // real 26 s light cycle. Normal play never calls this.
+    debugRed(i) {
+      if (!(i >= 0 && i < N)) return false;
+      cur[i] = 2; t0[i] = (ctx.traffic && ctx.traffic.time || 0) - 5; legal[i] = 0;
+      onRedRun(i);
+      return true;
+    },
     nearList() { const a = []; for (let k = 0; k < nNear; k++) a.push(near[k]); return a; },
     startChallenge,
     flush() { save(); },

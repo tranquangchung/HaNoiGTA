@@ -13,6 +13,7 @@ import { getLib } from '../world/35_chars.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { streetSellers, stallGeo } from './life_street.js';
 import { PLACES, BUFFS, TUNE, CHECKPOINTS, CHECK_HOURS, CUSTOMER_LINES, VENDOR_SNACKS, INNS } from './life_data.js';
+import { drawIcon, addSpots } from './mapicons.js';
 
 const SAVE_KEY = 'hanoi36_life';
 const HUNGER_RATE = 1 / 10.5, HUNGER_MIN = 0, FULL_FOR = 60;   // VIEC code51: belly can reach 0 (was floored at 20); 20→0 ≈ 3.5 min
@@ -1299,9 +1300,10 @@ export function create(ctx) {
       const [x, y] = W2M(p.x, p.z), r = (p.d.street ? 0.65 : 1) * R0;
       if (x < -10 || y < -10 || x > S2 + 10 || y > S2 + 10) continue;
       const open = inHours(p.d.hours, hr);
-      g.fillStyle = open ? '#ff9f1c' : '#7a7f8a';
-      g.strokeStyle = '#000'; g.lineWidth = 2;
-      g.beginPath(); g.rect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6); g.fill(); g.stroke();
+      // VIEC code72: bowl icon instead of a grey/orange square; grey = closed
+      if (!big && g.miniOK && !g.miniOK('bowl', p.x, p.z)) continue;
+      drawIcon(g, 'bowl', x, y, r, open ? '#ff9f1c' : '#7a7f8a');
+      if (g.note) g.note(x, y, r, p.d.vi);
       if (big) {
         const hov = hv && Math.hypot(x - hv[0], y - hv[1]) < S2 / 45;
         const showName = zm >= 1.9 || hov;      // 1.9: one wheel notch = 1.9986, not exactly 2
@@ -1337,20 +1339,19 @@ export function create(ctx) {
     for (const n of inns) {
       const [x, y] = W2M(n.x, n.z);
       if (x < -10 || y < -10 || x > S2 + 10 || y > S2 + 10) continue;
-      g.fillStyle = '#8fd16a'; g.strokeStyle = '#000'; g.lineWidth = 2;
-      g.beginPath(); g.arc(x, y, r * 0.8, 0, TAU); g.fill(); g.stroke();
+      // VIEC code72: bed icon instead of a plain green dot
+      if (!big && g.miniOK && !g.miniOK('bed', n.x, n.z)) continue;
+      drawIcon(g, 'bed', x, y, r * 0.9);
+      if (g.note) g.note(x, y, r * 0.9, n.vi);
       // code53 VIEC #1: guesthouses are on the "important at any zoom" list
       if (big) { g.fillStyle = 'rgba(190,240,170,0.95)'; g.imp = true; g.fillText(n.vi, x + r * 1.3, y); g.imp = false; }
     }
     if (ctx.hosp) {
       const [x, y] = W2M(ctx.hosp.x, ctx.hosp.z);
       if (x > -10 && y > -10 && x < S2 + 10 && y < S2 + 10) {
-        g.fillStyle = '#f4f4f0'; g.strokeStyle = '#000'; g.lineWidth = 2;
-        g.beginPath(); g.arc(x, y, r * 0.9, 0, TAU); g.fill(); g.stroke();
-        g.fillStyle = '#d32f2f';
-        g.fillRect(x - r * 0.55, y - r * 0.18, r * 1.1, r * 0.36);
-        g.fillRect(x - r * 0.18, y - r * 0.55, r * 0.36, r * 1.1);
-        if (big) { g.fillStyle = 'rgba(255,220,220,0.95)'; g.imp = true; g.fillText('Bệnh viện', x + r * 1.3, y); g.imp = false; }
+        // VIEC code72: cross badge instead of a white dot + red bars
+        drawIcon(g, 'cross', x, y, r * 1.1, '#f4f4f0', true);
+        if (big) { g.fillStyle = 'rgba(255,220,220,0.95)'; g.imp = true; g.fillText('Bệnh viện', x + r * 1.6, y); g.imp = false; }
       }
     }
     if (job.on) for (const cu of job.custs) {
@@ -1366,7 +1367,12 @@ export function create(ctx) {
       g.fill(); g.stroke();
     }
   }
-  if (ctx.hud && ctx.hud.addMapLayer) ctx.hud.addMapLayer(drawDots);
+  if (ctx.hud && ctx.hud.addMapLayer) {
+    // VIEC code72: register static POIs so the minimap can cull to the nearest 6
+    addSpots('bowl', places.map((p) => ({ x: p.x, z: p.z, name: p.d.vi })));
+    addSpots('bed', inns.map((n) => ({ x: n.x, z: n.z, name: n.vi })));
+    ctx.hud.addMapLayer(drawDots);
+  }
 
   // ---------------- per-frame visuals ----------------
   let visT = 0, prevDayT = ctx.state.dayT;

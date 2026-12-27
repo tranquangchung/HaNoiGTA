@@ -9,6 +9,7 @@
 // Keys: , (Comma) = sit / dzô (on the beat), . (Period) = stand up & head home.
 // Save: localStorage 'hanoi36_biahoi'. Debug: ctx.biahoi.
 import { getLib } from '../world/35_chars.js';
+import { drawIcon } from './mapicons.js';
 
 const SAVE_KEY = 'hanoi36_biahoi';
 const CUP_PRICE = 10000;        // ₫ per glass
@@ -471,15 +472,15 @@ export function create(ctx) {
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
     ctx.hud.addMapLayer((g, W2M, MS, big) => {
       const k = MS / 360;
-      // plain coloured dots — the emoji glyphs never render in QA fonts (LOI #25)
-      const dot = (mx, mz, col, pulse) => {
+      // VIEC code72: beer-mug icon for the stall, flag for the home waypoint.
+      // Emoji glyphs never render in QA fonts (LOI #25) — all canvas paths.
+      const dot = (mx, mz, key, col, pulse) => {
         const [x, y] = W2M(mx, mz);
-        const r = (big ? 6 : 5) * k * (pulse ? 1 + 0.25 * Math.sin(S.clock * 5) : 1);
-        g.fillStyle = col; g.strokeStyle = '#000'; g.lineWidth = 2 * k;
-        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
+        const r = (big ? 7 : 8) * k * (pulse ? 1 + 0.25 * Math.sin(S.clock * 5) : 1);
+        drawIcon(g, key, x, y, r, col, true);   // raw: transient single markers
       };
-      if (S.stall) dot(S.stall.x, S.stall.z, '#ffb347', false);
-      if (S.phase === 'gotohome' && S.home) dot(S.home.x, S.home.z, '#7bd88a', true);
+      if (S.stall) dot(S.stall.x, S.stall.z, 'beer', '#ffb347', false);
+      if (S.phase === 'gotohome' && S.home) dot(S.home.x, S.home.z, 'dest', '#7bd88a', true);
     });
   }
 
