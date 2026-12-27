@@ -97,7 +97,8 @@ export function create(ctx) {
   function fadeLabels() {
     const cam = ctx.camera.position;
     for (const spr of labelSprites) {
-      if (!spr.parent || spr.userData.noFade) continue;   // noFade: the label budget owns it
+      if (!spr.parent || spr.userData.noFade) continue;   // noFade: its owner decides (label budget, cheer)
+      if (spr.userData.off) { spr.visible = false; continue; }   // hidden by its owner: never bring it back
       spr.getWorldPosition(_lp);
       const d = _lp.distanceTo(cam);
       const o = Math.min(1, Math.max(0, (d - 5) / 5));
@@ -1087,6 +1088,7 @@ export function create(ctx) {
       const lab = makeLabel(384, 96);
       drawLabel(lab, '👏 Hoan hô!', null, null, '#8aff6a');
       lab.spr.scale.set(3, 0.75, 1);
+      lab.spr.userData.noFade = true;   // fadeLabels() used to switch the shout back on forever
       cheer.lab = lab;
       root.add(lab.spr);
       cheer.dog = buildDog(new THREE.Group());
@@ -1112,6 +1114,11 @@ export function create(ctx) {
     cheer.t += h;
     for (let k = 0; k < cheer.figs.length; k++)
       cheer.figs[k].position.y = Math.abs(Math.sin(cheer.t * 7 + k)) * 0.35;
+    // the shout bounces with the crowd, drifts up and is gone after 4 s
+    const ls = cheer.lab.spr, lt = cheer.t;
+    ls.visible = lt < 4;
+    ls.position.y = 3.2 + lt * 0.35 + Math.abs(Math.sin(lt * 7)) * 0.25;
+    ls.material.opacity = Math.max(0, Math.min(1, (4 - lt) / 1.2));
     // the rescued dog trots after the player, tail wagging
     const pp = playerPos();
     const d = cheer.dog;
@@ -1154,7 +1161,7 @@ export function create(ctx) {
     thief.body.rotation.set(0, 0, 0);
     thief.cage.visible = true;
     for (const c of thief.chars) { c.group.visible = true; c.group.rotation.set(0, 0, 0); c.group.position.y = -0.03; }
-    thief.lab.spr.visible = true;
+    thief.lab.spr.visible = true; thief.lab.spr.userData.off = false;
     thief.g.position.set(thief.x, 0, thief.z);
     toast('🐕 CÓ TRỘM CHÓ Ở PHỐ CỔ! Đuổi theo xe máy chở lồng chó — tông hoặc đấm (F) để cứu',
       'Dog thieves in the Old Quarter! Chase the scooter with the cage — ram it or punch (F)', '#ff4d6d');
@@ -1183,7 +1190,7 @@ export function create(ctx) {
     } else {
       // caught: scooter tips over, thieves sprawl; scene clears after a few seconds
       thief.caught = { t: 0 };
-      thief.lab.spr.visible = false;
+      thief.lab.spr.visible = false; thief.lab.spr.userData.off = true;
       thief.cage.visible = false;
       const st = ps();
       if (st) st.money = (st.money || 0) + TUNE.thiefReward;
