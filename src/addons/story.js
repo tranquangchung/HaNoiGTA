@@ -1300,12 +1300,14 @@ export function create(ctx) {
     el.card.style.opacity = '1';
     cardTimer = 6.5; // tự đóng sau 6.5s nếu người chơi không bấm
   }
+  function hideCardDom() {
+    if (!el.card) return;
+    el.card.style.opacity = '0';
+    setTimeout(() => { if (el.card) el.card.style.display = 'none'; el.card.style.opacity = '1'; }, 620);
+  }
   function closeCard() {
     if (phase !== 'card') return;
-    if (el.card) {
-      el.card.style.opacity = '0';
-      setTimeout(() => { if (el.card) el.card.style.display = 'none'; el.card.style.opacity = '1'; }, 620);
-    }
+    hideCardDom();
     phase = 'idle';
   }
 
@@ -1324,6 +1326,10 @@ export function create(ctx) {
       return;
     }
     if (dlg) dlgClose(true);
+    // fix 2026-12-27 (code62): talk mở đè khi đang hiện thẻ chương (grap_tut/sidejobs
+    // không coi 'card' là busy) → trước đây thẻ kẹt vĩnh viễn vì closeCard chỉ chạy
+    // khi phase==='card'. Ẩn thẻ ngay tại đây.
+    if (phase === 'card') hideCardDom();
     dlg = {
       lines: lines || [], i: 0, chars: 0, full: '',
       choices: opts.choices || null, onPick: opts.onPick || null,
