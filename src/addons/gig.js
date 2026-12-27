@@ -7,7 +7,7 @@
 //   Pickup/drop are real map places snapped to the road graph, 250-1800 m of
 //   road apart, never repeated within the last 5 orders. No light pillars or
 //   gold rings — a person stands and waves at the destination instead.
-//   Money: xe ôm 12.000 + 40×d, hàng 10.000 + 34×d (d = road metres), ×0.9-1.2
+//   Money: xe ôm 24.000 + 120×d, hàng 20.000 + 104×d (d = road metres), ×0.9-1.2
 //   random, surge rush ×1.3 / rain ×1.2 / night ×1.2 capped ×1.6, late −30 %,
 //   spill/passenger-fall half pay, tips on 25 % of on-time smooth orders.
 //   Rating: average of the last 20 orders; above 4.7 orders come faster.
@@ -60,7 +60,7 @@ const dm = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + '
 // kind: 'ong' (xe ôm) | 'hang' (giao hàng); d: road metres; o: {hours, raining, rng, late, spilled}
 export function fare(kind, d, o) {
   o = o || {};
-  const base = kind === 'ong' ? 12000 + 60 * d : 10000 + 52 * d;   // ~20-35k per minute of real driving
+  const base = kind === 'ong' ? 24000 + 120 * d : 20000 + 104 * d;   // ~40-70k per minute of real driving
   const rng = o.rng || Math.random;
   let m = o.mult != null ? o.mult : 0.9 + rng() * 0.3;   // reuse the roll made at order time
   const why = [];
@@ -218,13 +218,20 @@ export function create(ctx) {
     // two passes: prefer spots not seen recently; if the recent-window + avoid
     // leave nothing reachable, relax the recent rule (avoid always stands) so
     // orders never dry up near the rider's home turf
-    for (let pass = 0; pass < 2; pass++) {
+    // pass 3: nobody within 600 m (new district, outskirts) → the nearest pickup
+    let far = 600;
+    for (let pass = 0; pass < 3; pass++) {
+    if (pass === 2) {
+      let best = Infinity;
+      for (const q of sp) { const r = route(A0, snap(q.x, q.z)); if (r && r.len >= 60 && r.len < best) best = r.len; }
+      if (best < Infinity) far = best + 1;
+    }
     const useRecent = pass === 0;
     for (let tries = 0; tries < 50; tries++) {
       const a = pick(sp);
       // pickup close enough to reach (60-600 m of road), drop 250-1800 m beyond
       const ra = route(A0, snap(a.x, a.z));
-      if (!ra || ra.len < 60 || ra.len > 600) continue;
+      if (!ra || ra.len < 60 || ra.len > far) continue;
       const b = pick(sp);
       if (b.id === a.id) continue;
       if (useRecent && (recent.includes(a.id) || recent.includes(b.id))) continue;

@@ -8,12 +8,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *
 from gig_test import PRE, HELP, T, ck, R, mount
 
+CLR = ("if(n%30===0&&GH.story.busy()){(window.__talks=window.__talks||[]).push(((GH.story.debug.info().lastTalk||[])[0]||{}).vi);for(let q=0;q<12&&GH.story.busy();q++){PILOT.tap('Enter');PILOT.frames(.5)}}")   # a street talk pops: Enter, like a player
+
 def leg(cap, maxv, stopR, pt):
     # drive to pt: fast phase, then a slow approach that stops AT the point
     # (pax boards only a stopped bike; relAll so no key is held afterwards)
     # returns [remaining d, steps]
     return ("(()=>{const t=%s;let n=0;const d=()=>{const p=PILOT.pos();return Math.hypot(p.x-t.x,p.z-t.z)};"
-            "while(n<%d){PILOT.drive(t,%d,%d);window.__step(1/60);n++;if(n>90&&d()<%d)break;}"
+            "while(n<%d){PILOT.drive(t,%d,%d);window.__step(1/60);n++;@CLR@if(n>90&&d()<%d)break;}"
             "let m=0;const c2=Math.max(900,(%d-n)>>2);"
             "while(m<c2){PILOT.drive(t,6,1);window.__step(1/60);m++;if(m>60&&d()<1.5)break;}"
             "PILOT.relAll();for(let i=0;i<150;i++)window.__step(1/60);"
@@ -36,6 +38,7 @@ async def one(g, kind, rows, avoid):
     """Chạy 1 đơn hết hành trình; trả True nếu xong + tiền vào."""
     await g.js("(()=>{const ph=GH.gig.state.phase;if(ph==='toPickup'||ph==='toDrop')GH.gig.cancel();return 1})()")
     av = json.dumps(avoid) if avoid else "null"
+    await g.js("(()=>{let n=0;"+CLR+"return 1})()")
     if not await T(g, "__T.mk('%s',%s)" % (kind, av)):
         print('  [%s] mk fail: %s' % (kind, await T(g, "window.__mkErr")), flush=True)
         return False
@@ -44,9 +47,10 @@ async def one(g, kind, rows, avoid):
     o = st and st['order']
     if not o:
         print('  [%s] không nhận được đơn (phase=%s)' % (kind, st and st['phase']), flush=True)
+        print('     thoại:', await T(g,'window.__talks'), 'vì:', await T(g, "(()=>{const p=GH.player.state,v=p.vehicle;return {stars:(GH.police&&GH.police.stars)||0,busy:GH.story.busy(),mis:!!GH.missions.active,paused:GH.state?GH.state.paused:null,dead:!!p.dead,veh:v&&v.type,hp:p.health,pos:[Math.round(p.x),Math.round(p.z)],dbg:GH.gig.debug.info(),toast:window.__T.toasts().slice(-3)}})()"), flush=True)
         return False
     m0 = await T(g, "GH.gig.stats().money")   # chỉ tính tiền đơn Grap
-    r1 = await g.js(leg(5400, 12, 5, o['ptA']))
+    r1 = await g.js(leg(5400, 12, 5, o['ptA']).replace('@CLR@', CLR))
     if kind == 'ong':
         rk = await g.js(dock(o['ptA']))       # [phase, còn d, frames] — giữ r1=[d,steps]
         r1 = [r1[0], r1[1] + rk[2]]
@@ -72,9 +76,9 @@ async def one(g, kind, rows, avoid):
         return False
     r2 = [0, 0]
     for _ in range(2):                          # vài điểm xa khó tới lại lần 2
-        rr = await g.js(leg(5400, 12, 4, o2['ptB']))
+        rr = await g.js(leg(5400, 12, 4, o2['ptB']).replace('@CLR@', CLR))
         r2 = [r2[0] + rr[0], r2[1] + rr[1]]
-        await g.js("(()=>{let n=0;while(n<600&&GH.gig.state.phase!=='idle'){window.__step(1/60);n++;}return 1})()")
+        await g.js("(()=>{let n=0;while(n<600&&GH.gig.state.phase!=='idle'){window.__step(1/60);n++;"+CLR+"}return 1})()")
         st = await T(g, "__T.st()")
         if st and st['phase'] == 'idle':
             break
@@ -87,6 +91,7 @@ async def one(g, kind, rows, avoid):
 
 async def run(g):
     await patched(g, os.environ['GAME']); await g.js(PRE); await g.js(HELP)
+    await g.js("localStorage.setItem('hn_c46_gaptut','1');1")   # first-Grap lesson would hold the story busy
     await g.js("(()=>{__T.steps(60);return 1})()")
     ck('P0 lên được xe máy', await mount(g))
     rows = []
@@ -101,7 +106,8 @@ async def run(g):
         ck('P-%s chạy hết hành trình, tiền vào' % kind, ok)
     if rows:
         av = sum(r[6] for r in rows) / len(rows)
-        print('== pilot: trung bình %.0f₫/phút lái (mốc VIEC: 20.000–35.000)' % av, flush=True)
+        print('== pilot: trung bình %.0f₫/phút lái (mốc: 40.000–70.000)' % av, flush=True)
     nfail = sum(1 for _, o in R if not o)
     print('== gigpilot: %d/%d PASS' % (len(R) - nfail, len(R)), flush=True)
+    print('thoại đã gặp:', await T(g,'window.__talks'), flush=True)
     if nfail: print('== gigpilot: FAIL', flush=True)
