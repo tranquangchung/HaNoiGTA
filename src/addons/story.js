@@ -2305,7 +2305,7 @@ export function create(ctx) {
     const finish = () => {
       // money line: shown when money moved, or when the line has no {P} (no-money keepsake lines)
       const line = (pay || cost || (payLine && payLine.indexOf('{P}') < 0))
-        ? [{ sp: '', vi: (payLine || 'Tiền công: {P}.').replace('{P}', dong(pay || cost)) }] : [];
+        ? [{ sp: '', vi: (payLine || (pay ? 'Tiền công: {P}.' : 'Minh đã trả {P}.')).replace('{P}', dong(pay || cost)) }] : [];
       openTalk((pre || []).concat(success, line, [{ sp: '', vi: joke }]), {
         closable: false,
         // hết thoại thắng: về idle rồi xét kết (đủ 10 chương) / thẻ chương mới

@@ -14,7 +14,7 @@ SETUP=("const D=GH.story.debug,P=GH.player,s=GH.player.state,out=[],ck=(n,ok,x)=
        "if(P.state.vehicle){PILOT.hold('KeyE',1);st(4);PILOT.hold('KeyE',0);st(40);}")
 def JS(body): return "(()=>{" + SETUP + body + "})()"
 async def run(g):
-    await patched(g, os.environ['GAME']); await g.js(PRE)
+    await patched(g, os.environ['GAME']); await g.js(PRE); await g.js("localStorage.setItem('hn_c46_gaptut','1');1")   # first-Grap lesson would answer instead of the seller
     # 1) đến 18:20: sạp đã khóa sổ (18:15) — từ chối, không mất tiền, nhiệm vụ không start
     print(await g.js(JS("""
       load('ch5m23');GH.state.dayT=(18+1/3-6)/24;
