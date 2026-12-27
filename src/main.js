@@ -326,6 +326,10 @@ const KEY = { ArrowUp: 'f', ArrowDown: 'b', ArrowLeft: 'left', ArrowRight: 'righ
 const held = new Map();
 const HOLD = /^(Arrow|Shift|Space)/;
 const isField = (t) => !!t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '');
+// Cmd/Ctrl + key belongs to the browser (Cmd+Shift+R = reload, not "race")
+addL(window, 'keydown', (e) => { if ((e.metaKey || e.ctrlKey) && !HOLD.test(e.code)) e.stopImmediatePropagation(); }, true);
+// macOS sends no keyup for keys let go while Cmd is down: release everything with it
+addL(window, 'keyup', (e) => { if (/^Meta/.test(e.code)) { for (const k of Object.values(KEY)) input[k] = 0; held.clear(); } }, true);
 addL(window, 'keydown', (e) => { if (HOLD.test(e.code) && !isField(e.target)) held.set(e.code, performance.now()); }, true);
 addL(window, 'keyup', (e) => { held.delete(e.code); }, true);
 addL(window, 'blur', () => { for (const c of held.keys()) input[KEY[c]] = 0; held.clear(); });

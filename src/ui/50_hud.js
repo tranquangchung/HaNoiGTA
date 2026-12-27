@@ -541,7 +541,9 @@ export function createHUD(ctx) {
     const S = STR[lang];
     if (el.tTag) el.tTag.textContent = S.tagline;
     if (el.tStart) el.tStart.textContent = S.start;
-    if (el.tCr) el.tCr.textContent = S.credits;
+    // the release bundle is game.<hash>.js: show its first 4 characters, so a player can tell which build is open
+    const b = document.querySelector('link[rel="modulepreload"][href*="game."]'), m = b && /game\.([0-9a-f]{4})/.exec(b.getAttribute('href'));
+    if (el.tCr) el.tCr.textContent = S.credits + (m ? ' · ' + (S === STR.en ? 'build ' : 'bản ') + m[1] : '');
     if (el.tCtlTitle) el.tCtlTitle.textContent = S.controlsTitle;
     if (el.tCtl) {
       el.tCtl.innerHTML = '';
