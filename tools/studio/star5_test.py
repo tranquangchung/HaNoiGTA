@@ -1,5 +1,5 @@
 # 5 stars: the stars lock, driving away at full speed never clears them, the arrest
-# always comes and ends at the hospital. Story missions keep their own rules.
+# always comes and ends at the hospital, in story missions as in free roam.
 import sys,os
 sys.path.insert(0,os.path.join(os.getcwd(),'tools/studio'))
 from lib import *
@@ -14,7 +14,7 @@ async def run(g):
         if(!R.nodes[cur])return;let m=v*dt;if(nxt<0){const c=R.edges.filter(e=>e.a===cur||e.b===cur).map(e=>e.a===cur?e.b:e.a),f=c.filter(i=>i!==prv&&Math.abs(R.nodes[i].x)<900&&Math.abs(R.nodes[i].z)<900);const q=f.length?f:c;nxt=q[Math.floor(Math.random()*q.length)]}
         const n=R.nodes[nxt],vs=S.vehicle&&S.vehicle.state,dx=n.x-S.x,dz=n.z-S.z,d=Math.hypot(dx,dz);if(d<m+.5){prv=cur;cur=nxt;nxt=-1;return}S.x+=dx/d*m;S.z+=dz/d*m;S.heading=Math.atan2(dx,dz);if(vs){vs.x=S.x;vs.z=S.z;vs.heading=S.heading;vs.speed=v}S.speed=v}})();1""")
     if P=='story':
-        r=await g.js("(()=>{GH.story.debug.start('ch3m12');for(let i=0;i<20;i++){PILOT.tap('Enter');PILOT.frames(.4)}P.heatCap=3;W.forceSeen=true;let mx=0,act=0;for(let i=0;i<5400;i++){S.health=100;if(P.stars<3)P.setHeat(3);__step(1/60);if(P.maxed)mx++;if(GH.story.isActive())act++}return JSON.stringify({mx,act})})()"); d=json.loads(r); ok('no 5-star lock in a mission',d['mx']==0 and d['act']>1000,r)
+        r=await g.js("(()=>{GH.story.debug.start('ch3m12');for(let i=0;i<20;i++){PILOT.tap('Enter');PILOT.frames(.4)}P.heatCap=3;W.forceSeen=true;S.money=500000;let mx=0,act=0;for(let i=0;i<5400;i++){S.health=100;if(P.stars<3)P.setHeat(3);__step(1/60);if(P.maxed)mx++;if(GH.story.isActive())act++}return JSON.stringify({mx,act})})()"); d=json.loads(r); ok('same 5-star lock in a mission',d['mx']>0,r)
     else:
         r=await g.js("(()=>{P.setHeat(3);W.forceSeen=true;let l=[];for(let i=0;i<4500&&!P.maxed;i++){S.health=100;S.vy=0;go(18,1/60);__step(1/60);if(P.stars<3)P.setHeat(3);if(l[l.length-1]!==PU.level)l.push(PU.level)}W.forceSeen=null;return JSON.stringify({l,max:P.maxed,t:T.filter(x=>/TRUY/.test(x))})})()"); d=json.loads(r); ok('reaches 5 stars',d['max'],r); await g.js("__render();1"); await g.shot('s5')
         v={'drive':22,'hide':0,'slow':8}[P]
