@@ -31,45 +31,34 @@ pol.ch6_bom = (c, o) => {
   else P.drive(b, 6, 3); // ask within 6m of a witness, clue within 10m
 };
 
-// LOI #18 (R8 reopen): the desks sit ON the road grid and the café spot snaps to road node 63,
-// the crossing of the N-S road x=506 with the row road z=-432 that runs through the MIDDLE desk.
-// PILOT.drive routes on roads, so every approach rode along the desk row and tickFaker checks
-// each unchecked desk within 4.5m in traversal order — straight rides collected 0-2 "Sai bàn!"
-// penalties (-20s each against the 90s window) depending on which roll the rider hit, plus
-// travel-time variance: flaky gate (R8: 2 wrongs + slow ride -> momT ~22s; earlier turns FAILED).
-// Fix (probe-verified on the real deterministic city — seed 20261208, geometry identical to the
-// game): stage via a waypoint CW 12m north of the row on an N-S grid road, so Dijkstra must
-// cross the row at a desk-free x. Mid desks (i1-i3): CW=(net.x, net.z-12) forces the crossing
-// at the target desk itself (0 wrongs for i2 — the direct shop->i2 route was a 248/248 tie that
-// could break either way; i1/i3 pay the proven 1-wrong road minimum crossing i2). End desks
-// (i0/i4, 20m out): CW=(net.x±62, net.z-12) — the far grid road whose row crossing sits 42m
-// clear of every desk — then ride the row inward; the first desk reached is the target (0 wrongs).
-// Resulting wrongs per roll: i0:0 i1:1 i2:0 i3:1 i4:0, worst-case momT left ≈ 70 - travel.
+// VIEC 2026-12-27 (thay LOI #18): the café is no longer 5 desks mid-road — buildNetCafe now
+// stands a real open-fronted net café on the Hàng BỒ sidewalk: door (st.net) at the kerb,
+// desks in a N-S row 5.15m west of the door, 2.7m apart, check radius 1.3m (2r < gap => never
+// two desks at once), and the mission ignores desk checks while riding (dismount reminder).
+// Geometry proof (straight walks, perpendicular distance to each non-target desk circle):
+// door->desk4 and door->desk0 clear desk3/desk1 by 2.12m; door->desk1 clears desks 0/2 by
+// 2.61m; door->desk2 clears desks 1/3 by 2.61m; door->desk3 symmetric. The door sits at the
+// gap centre between desks 2 and 3 (1.35m from both > 1.3), so walking in on the door's own
+// z-line touches nothing, and each final leg runs ALONG a desk's own z-line: neighbours stay
+// 2.7m away. One committed on-foot leg to the target desk — no CW staging needed any more,
+// and the old mount/dismount straddle livelock cannot recur: riding near the café (<=30m)
+// only skips checks, the policy dismounts at the door (stop 3m) and walks.
 pol.ch6_timem = (c, o) => {
   if (o.bad) return; // careless: don't move — mom arrives in 90s = fail
   const s = c.st, d = s.desks && s.desks[s.bro];
-  if (!d) { o.leg = 0; P.relAll(); return; } // mission over (endFaker clears desks): release held keys
-  if (s.momT > 85) o.leg = 0;                // fresh attempt — initFaker reset the 90s window
+  if (!d) { o.leg = 0; P.relAll(); return; } // mission over (end clears desks): release held keys
+  if (s.momT > 85) o.leg = 0;                // fresh attempt — init reset the 90s window
   const net = s.net || d, p = P.pos();
-  const D = Math.hypot(d.x - p.x, d.z - p.z);
-  const mid = Math.abs(d.x - net.x) <= 15; // i1/i2/i3; i0/i4 sit 20m west/east of net
-  const CW = { x: net.x + (mid ? 0 : (d.x < net.x ? -62 : 62)), z: net.z - 12 };
+  const E = { x: net.x - 0.2, z: net.z };    // vỉa hè ngay trước cửa quán (door của st.net)
+  const DE = Math.hypot(E.x - p.x, E.z - p.z);
   if (riding()) {
-    const DCW = Math.hypot(CW.x - p.x, CW.z - p.z);
-    if (!o.leg && DCW > 8) { P.drive(CW, 13, 6); return; } // leg 1: stage north of the desk row
-    o.leg = 1; // COMMITTED to leg 2 — the stateless two-target version livelocked: driving to
-               // the desk moves away from CW, flipping the target back every tick (run-1 trace:
-               // orbit around CW at radius 4.5-10.4m straddling the 8m boundary, 70s, wrong:0)
-    if (D > 8) { P.drive(d, 13, 6); return; } // leg 2: cross the row, ride to the desk
-    P.tapE(); // parked at the desk: dismount, finish the check on foot
-    return;
+    if (DE > 3) { P.drive(E, 12, 3); return; } // leg 1: ride to the door, halt on the kerb
+    o.leg = 1; P.tapE(); return;               // dismount — the desk check needs feet
   }
-  if (!o.leg && D > 8) { P.mount(); return; } // on foot, not yet committed, far (mission start): ride
-  // committed (o.leg) → ALWAYS walk the check, never re-mount: the dismount offset can put the
-  // player 1m further from the desk, straddling the 8m mount gate → mount/dismount toggle
-  // livelock (run3/5: bro=3, ride stopped at D=7.81 riding → dismount lands D=8.60 on foot →
-  // mount → repeat, v0.0 for 24 game-s, momT out). The check is proximity-based — no vehicle needed.
-  P.drive(d, 4, 3); // walk the desk check (4.5m radius)
+  if (!o.leg) { P.mount(); return; }           // on foot, not yet committed (mission start): ride
+  // committed (o.leg) → ALWAYS walk the check, never re-mount (livelock lesson, LOI #18):
+  // straight leg door->desk; every non-target desk stays >2.1m off the line (proof above).
+  P.drive(d, 4, 0.5);
 };
 
 // ch6_trontme: mount → ride to the kid (stop <13m, <10 m/s so he boards) →

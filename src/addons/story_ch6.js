@@ -68,6 +68,66 @@ function clearMine(st) {
   while (st.mine.length) unprop(st.mine.pop());
 }
 
+// ------------------------------------------------------------------ quán net Hàng Bồ
+// Mặt tiền mở hướng đông (về phía đường Hàng Bồ), dựng trên vỉa hè/mặt nhà
+// phố — KHÔNG chạm lòng đường, đi bộ vào tận nơi được. st.net = cửa quán;
+// mọi toạ độ tương đối cửa quán. opt: {gap, desks, gamers, bro}.
+// Dãy 5 bàn chạy bắc–nam sát tường sau, mỗi bàn một "làn": tới thẳng theo
+// trục bàn nào thì không thể chạm vòng kiểm tra của bàn bên (2×deskR < gap).
+function buildNetCafe(K, st, net, opt) {
+  const gap = opt.gap, n = opt.desks;
+  const FX = net.x - 0.7;                 // mép mặt tiền mở (sát vỉa hè)
+  const BX = net.x - 5.9;                 // tường sau, dựa mặt nhà phố
+  const CX = net.x - 3.3;                 // trung tâm ngang quán
+  const CZ = net.z - 1.35;                // tâm dãy bàn (cửa giữa bàn 2 và 3)
+  const HL = 6.4;                         // nửa chiều dài quán (bắc–nam)
+  const mine = st.mine;
+  mine.push(blk(K, 0x6b6156, 5.2, 0.08, HL * 2, CX, 0.04, CZ));             // nền xi măng
+  mine.push(blk(K, 0x8a7a63, 0.24, 3.1, HL * 2, BX + 0.12, 1.55, CZ));      // tường sau
+  mine.push(blk(K, 0x8a7a63, 5.2, 3.1, 0.24, CX, 1.55, CZ - HL + 0.12));    // tường bắc
+  mine.push(blk(K, 0x8a7a63, 5.2, 3.1, 0.24, CX, 1.55, CZ + HL - 0.12));    // tường nam
+  mine.push(blk(K, 0x3d4a5c, 6.0, 0.22, HL * 2 + 0.6, CX - 0.2, 3.2, CZ));  // mái tôn
+  mine.push(blk(K, 0x4a2f1d, 1.0, 1.1, 2.6, net.x - 1.25, 0.55, CZ - 4.3)); // quầy thu ngân (sát tường nam)
+  // biển "NET HÀNG BỒ" trên cao, mặt hướng ra đường (đông)
+  mine.push(blk(K, 0x1c2733, 0.1, 0.75, 5.0, FX + 0.05, 3.5, CZ));
+  try {
+    if (typeof document !== 'undefined' && K.THREE.CanvasTexture) {
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 72;
+      const g2 = cv.getContext('2d');
+      g2.fillStyle = '#1c2733'; g2.fillRect(0, 0, 512, 72);
+      g2.fillStyle = '#7fd4ff'; g2.font = 'bold 52px sans-serif';
+      g2.textAlign = 'center'; g2.textBaseline = 'middle';
+      g2.fillText('NET HÀNG BỒ', 256, 40);
+      const tex = new K.THREE.CanvasTexture(cv);
+      const pl = new K.THREE.Mesh(new K.THREE.PlaneGeometry(4.8, 0.68),
+        new K.THREE.MeshBasicMaterial({ map: tex, side: K.THREE.DoubleSide }));
+      pl.position.set(FX + 0.12, 3.5, CZ);
+      pl.rotation.y = Math.PI / 2;        // mặt chữ quay về phía đông
+      mine.push(pl);
+    }
+  } catch (e) { /* headless: biển trơn */ }
+  const DX = net.x - 5.15;                // dãy bàn sat tường sau, màn hình hướng đông
+  for (let i = 0; i < n; i++) {
+    const z = CZ + (i - (n - 1) / 2) * gap;
+    const isBro = opt.bro === i;
+    mine.push(blk(K, 0x5a3d2b, 0.75, 0.78, 1.5, DX, 0.39, z));                        // bàn
+    mine.push(blk(K, isBro ? 0xd8f4ff : 0x223048, 0.12, 0.66, 1.0, DX - 0.25, 1.12, z)); // màn hình
+    if (isBro) mine.push(sphM(K, 0x9fd8ff, 0.5, DX - 0.25, 1.72, z));                  // glow nhỏ trên màn sáng nhất
+    mine.push(cylM(K, 0x3a6ea5, 0.42, 0.5, DX + 1.05, 0.25, z));                       // ghế nhựa
+    if (opt.gamers) {
+      // khung không có pose 'sit' (cast tick ghi đè stand) — game thủ đứng
+      // tại ghế, xoay mặt về màn hình; tickTimEm xoay li ti mỗi frame để cast
+      // giữ rotation.y của mission (p.own) thay vì tự quay về phía player
+      const g = person(K, K.KIT.shirt[(i + 2) % K.KIT.shirt.length], 1);
+      g.position.set(DX + 1.45, groundAt(K, DX + 1.45, z), z);
+      g.rotation.y = -Math.PI / 2;
+      mine.push(g);
+      (st.gamers = st.gamers || []).push(g);
+    }
+    (st.desks = st.desks || []).push({ x: DX, z, bro: isBro });
+  }
+}
+
 // ------------------------------------------------------------------ toán học nhỏ
 function dpt(a, b) { return Math.hypot(b.x - a.x, b.z - a.z); }
 function groundAt(K, x, z) {
@@ -98,12 +158,13 @@ export const SPOTS = {
     }
     return { x: 120, z: -60, name: 'shop áo Lan — Hàng Đào' };
   },
-  // Quán net Hàng Bồ — phía tây bắc Phố Cổ, ngược hướng shop Hàng Đào.
-  // (V1 chưa có phố Hàng Bài thật; điểm này nằm trên cột Hàng Bồ theo streetAt.)
+  // Quán net Hàng Bồ — phía tây bắc Phố Cổ, ngược hướng shop Hàng Đào. toạ độ
+  // = CỬA QUÁN trên vỉa hè tây Hàng Bồ (mặt tiền mở, không chạm lòng đường);
+  // noSnap để resolveSpot trả đúng cửa, không neo về tim đường.
   hangbai: (city, LAYOUT) => {
     const oqc = city && city.pois && city.pois.oqCenter;
     if (oqc && typeof oqc.x === 'number') {
-      return { x: oqc.x - 90, z: oqc.z - 100, name: 'quán net Hàng Bồ' };
+      return { x: oqc.x - 95.5, z: oqc.z - 105.2, name: 'quán net Hàng Bồ', noSnap: true };
     }
     return { x: 20, z: -120, name: 'quán net Hàng Bồ' };
   },
@@ -743,7 +804,7 @@ const BRO_TALKS = [
 
 function initTimEm(st, def, spot, K) {
   const P = def.params;
-  st.mine = []; st.momT = P.momT; st.wrong = 0; st.hinted = false; st.foundBro = false;
+  st.mine = []; st.gamers = []; st.momT = P.momT; st.wrong = 0; st.hinted = false; st.foundBro = false;
   st.checked = []; st.desks = [];
   for (let i = 0; i < P.desks; i++) st.checked.push(false);
   // Cảnh ở quán net Hàng Bồ, còn init nhận spot CỦA NGƯỜI GIAO (Hàng Đào)
@@ -753,24 +814,12 @@ function initTimEm(st, def, spot, K) {
   if (!net || !Number.isFinite(net.x) || !Number.isFinite(net.z)) net = spot;
   st.net = { x: net.x, z: net.z };
   st.bro = Math.floor(Math.random() * P.desks);
-  for (let i = 0; i < P.desks; i++) {
-    const dx = (i - (P.desks - 1) / 2) * P.deskGap;
-    const d = K.dryPoint(st.net.x + dx, st.net.z);
-    const isBro = i === st.bro;
-    // bàn + màn hình (màn của em trai Lan sáng nhất) + ghế nhựa + game thủ
-    st.mine.push(blk(K, 0x5a3d2b, 2.4, 0.8, 1.2, d.x, 0.4, d.z));
-    st.mine.push(blk(K, isBro ? 0xd8f4ff : 0x223048, 1.0, 0.66, 0.12, d.x, 1.15, d.z - 0.35));
-    if (isBro) st.mine.push(sphM(K, 0x9fd8ff, 1.4, d.x, 1.75, d.z - 0.35));
-    const g = person(K, K.KIT.shirt[(i + 2) % K.KIT.shirt.length], 1);
-    g.position.set(d.x, groundAt(K, d.x, d.z), d.z + 1.6);
-    st.mine.push(g);
-    st.desks.push({ x: d.x, z: d.z, bro: isBro });
-  }
-  // quầy net phía sau dãy bàn
-  st.mine.push(blk(K, 0x4a2f1d, 6, 1.1, 1.2, st.net.x, 0.55, st.net.z - 10));
+  // quán net mở mặt tiền trên vỉa hè + dãy 5 bàn trong quán (VIEC: bàn cách
+  // nhau 2,5–3 m, đi bộ vào tận nơi, không đồ án giữa lòng đường nữa)
+  buildNetCafe(K, st, st.net, { gap: P.deskGap, desks: P.desks, gamers: true, bro: st.bro });
   for (const o of st.mine) K.ctx.scene.add(o);
-  // beacon vàng dẫn tới quán net (phía trước dãy bàn, không chỉ vào bàn nào)
-  K.setBeacon([{ x: st.net.x, z: st.net.z + 12, color: K.KIT.uiGold, h: 14 }]);
+  // beacon vàng trước cửa quán (trên vỉa hè, không chỉ vào bàn nào)
+  K.setBeacon([{ x: st.net.x + 0.8, z: st.net.z, color: K.KIT.uiGold, h: 14 }]);
 }
 function tickTimEm(h, st, def, K) {
   const P = def.params;
@@ -783,6 +832,22 @@ function tickTimEm(h, st, def, K) {
     st.hinted = true;
     K.toast('Mẹ Lan sắp tới — tìm cái bàn có màn hình sáng nhất. Nhầm bàn thì mẹ Lan tới sớm hơn ' + P.wrongPenalty + ' giây.',
       'Mom is almost here — the brightest screen is his. Wrong desk: Mom gets ' + P.wrongPenalty + 's closer.', '#ffd166');
+  }
+  // giữ hướng nhìn của game thủ về màn hình: xoay li ti mỗi frame để cast
+  // đánh dấu p.own (rotation.y !== p.ry) và không tự quay về phía player
+  for (const g of st.gamers || []) g.rotation.y += 1e-4;
+  // bàn nằm trong quán vỉa hè — chỉ kiểm tra khi ĐANG BỘ; ngồi xe thì nhắc
+  // xuống xe (close-range thôi, đồng hồ mẹ Lan vẫn chạy — không có lợi)
+  if (K.onScooter && K.onScooter()) {
+    if (K.dist(st.net.x, st.net.z) < 30) {
+      st.remindT = (st.remindT || 0) - h;
+      if (st.remindT <= 0) {
+        st.remindT = 4;
+        K.toast('Xuống xe đã — quán net vỉa hè chật, dắt bộ vào tìm bàn có màn hình sáng nhất.',
+          'Dismount first — the café is narrow; walk in and find the brightest screen.', '#ffd166');
+      }
+    }
+    return;
   }
   for (let i = 0; i < st.desks.length; i++) {
     if (st.checked[i] || K.dist(st.desks[i].x, st.desks[i].z) > P.deskR) continue;
@@ -910,6 +975,9 @@ function initTrontme(st, def, spot, K) {
   if (!shop || !Number.isFinite(shop.x) || !Number.isFinite(shop.z)) shop = SPOTS.hangdao;
   st.shop = { x: shop.x, z: shop.z };
   st.net = { x: spot.x, z: spot.z };
+  // Dựng quán net Hàng Bồ (mặt tiền mở trên vỉa hè, spot = cửa quán) — giver
+  // đứng ngay trước cửa, nhiệm vụ 30 nhìn thấy quán như nhiệm vụ 29.
+  buildNetCafe(K, st, st.net, { gap: 2.7, desks: 5, gamers: false });
   // Sạp rau: vuông góc với đoạn net–shop, đẩy xa dần sao cho cả hành trình
   // ≥500m (VIEC: gần quá thì dời sạp ra xa).
   const dx = st.shop.x - st.net.x, dz = st.shop.z - st.net.z;
@@ -1374,7 +1442,7 @@ export const CHAPTER = {
         vi: 'Tìm em trai Lan ở quán net Hàng Bồ: có 5 bàn, tới gần từng bàn để xem. Nhầm bàn thì mẹ Lan tới sớm hơn 20 giây. Bạn có 90 giây.',
         en: 'Find Lan\'s brother at the Hang Bo internet café: five desks, walk up to each to check. A wrong desk brings Mom in 20 seconds sooner — find him within 90s.',
       },
-      params: { momT: 90, wrongPenalty: 20, deskR: 4.5, desks: 5, deskGap: 10, hintAt: 40 },
+      params: { momT: 90, wrongPenalty: 20, deskR: 1.3, desks: 5, deskGap: 2.7, hintAt: 40 },
       success: [
         { sp: '', vi: 'Tìm thấy em trai Lan rồi. Nó tắt máy còn nhanh hơn lúc bật.' },
         { sp: 'Minh', vi: 'Lên xe, về nhà trước khi mẹ em tới.' },
