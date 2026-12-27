@@ -2,7 +2,7 @@
 (() => {
 const K = (code, type) => window.dispatchEvent(new KeyboardEvent(type || 'keydown', { code, key: code, bubbles: true, cancelable: true }));
 const tap = (c) => { K(c); K(c, 'keyup'); };
-const held = {}; const hold = (c, on) => { if (!!held[c] !== !!on) { held[c] = !!on; K(c, on ? 'keydown' : 'keyup'); } };
+const held = {}; let quiet = false; const hold = (c, on) => { if (quiet && on) return; if (!!held[c] !== !!on) { held[c] = !!on; K(c, on ? 'keydown' : 'keyup'); } };
 const relAll = () => { for (const c in held) hold(c, false); };
 const G = () => window.GH, ps = () => G().player.state, veh = () => ps().vehicle && !ps().onFoot ? ps().vehicle : null;
 const pos = () => { const v = veh(); return v ? { x: v.state.x, z: v.state.z, h: v.state.heading, s: v.state.speed || 0 } : { x: ps().x, z: ps().z, h: ps().heading || 0, s: 0 }; };
@@ -72,7 +72,7 @@ const Pl = window.PILOT = { st, tap, hold, relAll, pos, drive, beacons, route, l
       if (o.seen && f.phase === 'idle' && !f.cur) return { r: 'FAILED', sim };
       // dialogs opened by init() are visible before the policy's first frame:
       // let the policy register o.pick on this frame so picks are never random
-      if (o.pick == null && Pl.ui().dlg) { const c = window.__cur(); if (c) (Pl.policy[c.def.type] || Pl.policy._)(c, o); }
+      if (o.pick == null && Pl.ui().dlg) { const c = window.__cur(); quiet = true; try { if (c) (Pl.policy[c.def.type] || Pl.policy._)(c, o); } finally { quiet = false; } }   // left arrow = previous line
       if (Pl.uiTick(o.pick || (() => Math.floor(Math.random() * 3)))) { relAll(); if (n > 200000) return { r: 'UILOOP', sim }; continue; }
       if (f.phase === 'intro') { Pl.frames(0.5); tap('Enter'); continue; }
       if (f.phase === 'card') { tap('Enter'); continue; }
