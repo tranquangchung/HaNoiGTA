@@ -93,11 +93,14 @@ export function create(ctx) {
   function computeLevel(h) {
     const W = wanted();
     const stars = police.stars || 0;
+    if (police.maxed && (police.heat <= 0.001 || ps.dead || storyOn())) police.maxed = false;
     if (forceLevel !== null) return forceLevel;
     if (police.heat <= 0.001) { lvl3T = 0; return 0; }
+    if (police.maxed) { lvl3T = LVL5_T; return 5; }
     if (stars >= 3 && (!W || W.mode === 'chase')) lvl3T += h;
     else if (stars < 3) lvl3T = Math.max(0, lvl3T - 2 * h);
     if (stars < 3) return stars;
+    if (lvl3T >= LVL5_T && !storyOn()) { police.maxed = true; police.setHeat(3); }
     return 3 + (lvl3T >= LVL4_T ? 1 : 0) + (lvl3T >= LVL5_T ? 1 : 0);
   }
 
@@ -442,7 +445,7 @@ export function create(ctx) {
     chatT = Math.max(0, chatT - h);
     rb.cd = Math.max(0, rb.cd - h);
     level = computeLevel(h);
-    if (level > prevStars && level >= 4) toast('TRUY NÃ ' + level + ' SAO', 'Wanted level ' + level, '#ff5544');
+    if (level > prevStars && level >= 4) toast(level === 5 ? 'TRUY NÃ 5 SAO: hết đường thoát!' : 'TRUY NÃ 4 SAO: trốn ngay, lên 5 sao là hết đường thoát!', level === 5 ? '5 stars: there is no way out' : '4 stars: hide now, at 5 there is no way out', '#ff5544');
     prevStars = level;
 
     // roadblocks at 3+ stars while the police know where you are
@@ -564,7 +567,7 @@ export function create(ctx) {
     id: 'pursuit', update, frame,
     helpTitle: ['Truy đuổi', 'Police pursuit'],
     help: [
-      { key: '★4-5', vi: 'Bị truy đuổi 3 sao lâu: lên 4 sao (25 giây), 5 sao (55 giây)', en: 'A long 3-star chase escalates to 4 stars (25 s) and 5 stars (55 s)' },
+      { key: '★4-5', vi: 'Bị truy đuổi 3 sao lâu: lên 4 sao (25 giây), 5 sao (55 giây). 5 sao thì sao không tụt nữa, bị bắt là nằm viện', en: 'A long 3-star chase escalates to 4 stars (25 s) and 5 stars (55 s). At 5 the stars never cool down and an arrest ends in hospital' },
       { key: '—', vi: 'Từ 3 sao: chốt chặn xe cảnh sát + dải đinh phía trước (xì lốp 8 giây)', en: '3+ stars: police roadblocks with spike strips ahead (blown tyres 8 s)' },
       { key: '—', vi: 'Từ 4 sao: trực thăng soi đèn — trốn dưới gầm cầu Long Biên hoặc ngõ nhỏ phố cổ', en: '4+ stars: helicopter searchlight — hide under Long Biên bridge or in Old Quarter alleys' },
       { key: '—', vi: 'Cảnh sát nhớ màu xe: đổi xe khi không ai thấy để khó bị nhận ra', en: 'Police remember your ride: switch vehicles unseen to be harder to spot' },
