@@ -85,7 +85,7 @@ export function createPolice(THREE, city, opts) {
     // over in the last 30 s (pedT = sim time of the last ped ram).
     heatCap: 3,
     // 5 stars (addons/pursuit.js): the stars are locked, units outrun the player
-    // and the arrest ends in hospital. Never set while a story mission runs.
+    // and the arrest ends in hospital, in story missions as in free roam.
     maxed: false,
     chaseGate: null,
     pedT: -1e9,
