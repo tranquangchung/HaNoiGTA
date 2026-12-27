@@ -264,7 +264,7 @@ function runBranch(opts) {
   has(visit[0], 'Vy', 'saved: name present');
   has(visit[0], 'hóa đơn', 'saved: invoice');
   has(visit[0], 'hộp cơm', 'saved: rice box');
-  has(visit[1], 'Hóa đơn hộp cơm đấy', 'saved: rice box beat');
+  has(visit[1], 'Hóa đơn cái túi đấy', 'saved: bag invoice beat');
   has(visit[1], 'Nhớ là phải ra đấy', 'saved: verbatim beat');
 }
 {

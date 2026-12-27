@@ -134,7 +134,7 @@ export function create(ctx) {
         branch: 'saved', name,
         vi: [
           { sp: '', vi: 'Buổi thăm nuôi. ' + name + ' tới, đặt lên bàn một tờ hóa đơn và một hộp cơm, rồi ngồi im.' },
-          { sp: name, vi: '"Hóa đơn hộp cơm đấy. Em ứng trước rồi, ra tù thì trả em. Nhớ là phải ra đấy."' },
+          { sp: name, vi: '"Hóa đơn cái túi đấy. Em ứng trước rồi, ra tù thì trả em. Nhớ là phải ra đấy."' },
         ],
         en: [
           { sp: '', vi: 'Visiting hour. ' + name + ' arrives — sets down an invoice and a rice box, then sits quietly.' },
