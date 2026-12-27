@@ -804,7 +804,9 @@ export function create(ctx) {
     const zs = OQZ[j];
     const s = [], n = [];
     for (let i = 0; i <= 9; i++) { s.push(OQX[i]); if (i < 9) s.push(OQX[i] + 31); }
-    for (let i = 0; i < 9; i++) n.push(OQX[i] + 31);
+    // BUG_134541#2: the N row needs intersection poles too — without them its
+    // spans are 62 m and the sag drops the bundle into the signal-head / sign band
+    for (let i = 0; i <= 9; i++) { n.push(OQX[i]); if (i < 9) n.push(OQX[i] + 31); }
     POLES_S.push(s.map((x) => [x, zs + 5.8])); POLES_N.push(n.map((x) => [x, zs - 5.8]));
   }
   // ---- cables ----
@@ -1196,6 +1198,10 @@ export function create(ctx) {
   const TREE_TINT = [0xffffff, 0xe8f0d8, 0xd8e8c8, 0xf0f4e0, 0xc8dcb8];
   function addTree(x, z, s) {
     if (onBridge(x, z)) return;
+    // BUG_150556: the first tree of the Hàng Bè connector lands mid-walk at
+    // (311.9,-175.9) on the drawn pedestrian ribbon; drop it. Burn the 6 rng
+    // draws it would have consumed so every prop after it stays in place.
+    if (Math.hypot(x - 311.9, z + 175.9) < 2) { for (let q = 0; q < 6; q++) r01(); return; }
     addT(L_tree, x, 0.02, z, r01() * TAU, s * (0.9 + r01() * 0.2), s * (0.9 + r01() * 0.25), s * (0.9 + r01() * 0.2),
       pick(TREE_TINT), r01());
     logG(L_tree, x, z, 0.35);
