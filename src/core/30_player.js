@@ -1016,7 +1016,7 @@ export function createPlayer(THREE, city, opts) {
     bone.parent.getWorldQuaternion(_lp);
     const inv = _qA.copy(_lp).invert();
     inv.multiply(_lq).multiply(_lp);
-    bone.quaternion.premultiply(inv);
+    bone.quaternion.premultiply(inv).normalize();
   }
   const AX_X = new THREE.Vector3(1, 0, 0), AX_Z = new THREE.Vector3(0, 0, 1);
   function riderLeanPose(v) {
@@ -1107,7 +1107,7 @@ export function createPlayer(THREE, city, opts) {
     bone.parent.getWorldQuaternion(_qC);               // Qp
     _qA.copy(_qC).invert();
     _qA.multiply(_qB).multiply(_qC);                   // Qp^-1 * delta * Qp
-    bone.quaternion.premultiply(_qA);
+    bone.quaternion.premultiply(_qA).normalize();   // rounding error piles up frame after frame and swells the arm
   }
 
   function ikArm(upper, mid, handObj, gripW, side, vq) {
@@ -1177,7 +1177,7 @@ export function createPlayer(THREE, city, opts) {
       if (keep && hand[i]) {                 // the palm stays flat on the bar whatever the arm did
         hand[i].parent.updateWorldMatrix(true, false);
         hand[i].parent.getWorldQuaternion(_qC).invert();
-        hand[i].quaternion.copy(_qC).multiply(_vq).multiply(keep);
+        hand[i].quaternion.copy(_qC).multiply(_vq).multiply(keep).normalize();
       }
     }
   }
