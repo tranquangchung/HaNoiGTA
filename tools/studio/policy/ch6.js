@@ -1,5 +1,5 @@
 // Chapter 6: first live stream (ch6_live), solo deliveries (ch6_ship), the parcel chase
-// (ch6_bom), internet-café faker (ch6_faker) and carrying the team (ch6_team).
+// (ch6_bom), internet-café faker (ch6_timem) and the ride-home-before-mom run (ch6_trontme).
 (() => {
 const P = window.PILOT, pol = P.policy;
 const riding = () => { const s = GH.player.state; return s.vehicle && !s.onFoot; };
@@ -45,7 +45,7 @@ pol.ch6_bom = (c, o) => {
 // (i0/i4, 20m out): CW=(net.x±62, net.z-12) — the far grid road whose row crossing sits 42m
 // clear of every desk — then ride the row inward; the first desk reached is the target (0 wrongs).
 // Resulting wrongs per roll: i0:0 i1:1 i2:0 i3:1 i4:0, worst-case momT left ≈ 70 - travel.
-pol.ch6_faker = (c, o) => {
+pol.ch6_timem = (c, o) => {
   if (o.bad) return; // careless: don't move — mom arrives in 90s = fail
   const s = c.st, d = s.desks && s.desks[s.bro];
   if (!d) { o.leg = 0; P.relAll(); return; } // mission over (endFaker clears desks): release held keys
@@ -72,11 +72,28 @@ pol.ch6_faker = (c, o) => {
   P.drive(d, 4, 3); // walk the desk check (4.5m radius)
 };
 
-pol.ch6_team = (c, o) => {
-  if (riding()) { P.tapE(); return; } // on the scooter Space is the brake — dismount first
+// ch6_trontme: mount → ride to the kid (stop <13m, <10 m/s so he boards) →
+// veg stand (stop <9m for 1.5s) → shirt shop. The two STOPS are the danger:
+// mom patrols mid-route and spots at 24m, so while mom is within 55m of the
+// stop point the policy orbits it at r=55 until she moves away, then commits.
+// Once rolling, 13 m/s beats her 9 m/s chase — straight-line runs get spotted
+// but shake her off (chaseMax 12s / loseR 45m), which matches the medium bar.
+pol.ch6_trontme = (c, o) => {
+  if (o.bad) return; // careless: don't move — the 200s timer runs out = fail
+  if (!riding()) { P.mount(); return; }
   const s = c.st;
-  if (o.bad) { P.tap('Space'); return; } // careless: mash Space — every round counts as "too early", zero kills
-  if (s.phase === 'open') P.tap('Space'); // tap exactly on the "GANK!" cue (0.32s window = 19 sim steps)
+  const b = P.beacons()[0]; if (!b) return;
+  const p = P.pos(), m = s.mom;
+  const md = m ? Math.hypot(m.x - p.x, m.z - p.z) : 999;
+  const bd = Math.hypot(b.x - p.x, b.z - p.z);
+  const needStop = (!s.aboard || !s.hasVeg) && bd < 20; // pickup or veg stand: must slow to a halt
+  if (needStop && md < 55) {
+    o.orb = (o.orb || 0) + 0.45;
+    P.drive({ x: b.x + Math.cos(o.orb) * 55, z: b.z + Math.sin(o.orb) * 55 }, 12, 8);
+    return;
+  }
+  o.orb = 0;
+  P.drive(b, 13, 4);
 };
 
 // LOI #22: policy/ch9.js (loaded after this file on the QA base) wraps PILOT.uiTick as

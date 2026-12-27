@@ -332,7 +332,7 @@ async def play_mid(g, mid):
         return False
     # Persistent mission options (mission.py pattern): the SAME object every batch,
     # so a policy's window.O.pick reaches PILOT.play's o.pick (ch2_ghenhe/goat,
-    # ch5_home, ch6_live) and per-mission state (ch6_faker o.leg/o.lx) survives
+    # ch5_home, ch6_live) and per-mission state (ch6_timem o.leg/o.lx) survives
     # between calls. A fresh literal per batch reset both → random picks.
     await g.js('window.O={id:%s,T:900,wallMs:%d,max:13,foot:%s,bad:false};PILOT.trace.length=0;1'
                % (json.dumps(mid), int(PER * 1000), 'true' if mid in FOOT else 'false'))

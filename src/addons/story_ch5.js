@@ -348,7 +348,7 @@ function tickBet(h, st, def, K) {
         st.phase = 'done';
         K.setBeacon([]);
         // the kid shouts his three lines at the number 10 shirt; Minh just walks on
-        st.kid = K.makeNpc(K.KIT.shirt[4], false, 'Đế vương');
+        st.kid = K.makeNpc(K.KIT.shirt[4], false, 'Em trai Lan');
         K.addProp(st.kid, cp.x + 3, cp.z + 2);
         st.mine.push(st.kid);
         K.talk([

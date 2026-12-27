@@ -154,7 +154,7 @@ function makeWorld(opts = {}) {
     addMoney: (n) => { W.money = (W.money || 0) + n; player.state.money = (player.state.money || 0) + n; },
     hoso: (vi, en, kind) => { W.hoso = W.hoso || []; W.hoso.push({ vi, en, kind: kind || 'story' }); },
     succeed: (pre, opts) => { W.result = 'win'; W.succeedPre = pre; W.succeedOpts = opts; W.active = false; },
-    fail: () => { W.result = 'lose'; W.active = false; },
+    fail: (lines) => { W.result = 'lose'; W.failLines = lines || null; W.active = false; },
     save: {}, persist: () => {},
   };
   W.K = K;
@@ -231,7 +231,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(C.title === 'Chương 6 — Lan lên sóng', 'title dung: ' + C.title);
   ok(C.quote === 'Shop em mới thành công mỗi cái biển hiệu thôi anh ạ.', 'quote dung (KICH_BAN_50)');
   const wantIds = ['ch6m26', 'ch6m27', 'ch6m28', 'ch6m29', 'ch6m30'];
-  const wantTitles = ['Live đầu tiên', 'Tự ship đơn', 'Bom hàng', 'Faker Việt Nam', 'Gánh team'];
+  const wantTitles = ['Live đầu tiên', 'Tự ship đơn', 'Bom hàng', 'Trốn học', 'Về trước mẹ'];
   ok(C.missions.length === wantIds.length, 'so nhiem vu hien tai: ' + C.missions.length + ' (mong ' + wantIds.length + ')');
   C.missions.forEach((m, i) => {
     const n = 26 + i;
@@ -333,13 +333,13 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   }
   const j29 = byNum(29);
   if (j29) {
-    ok(j29.joke === 'Đế vương không sợ ai cả. Trừ mẹ.', 'joke 29');
-    ok(j29.captions[0].text === 'Hôm nay gặp Faker Việt Nam. Faker thật có 6 cúp, em ấy có 6 lần bị chủ quán nhắc trả tiền.' &&
-      j29.captions[0].comments[0].user === '@fakerVN' && j29.captions[0].comments[0].text === 'đế vương không chấp gà 👑', 'caption 29.1 verbatim');
-    ok(j29.captions[1].text === 'Quán net Hàng Bồ có một đế vương. Ngai vàng của em ấy là cái ghế nhựa.' &&
-      j29.captions[1].comments[0].user === '@fakerVN' && j29.captions[1].comments[0].text === 'ghế gaming nhé', 'caption 29.2 verbatim');
-    ok(j29.captions[2].text === '0/12 nhưng tự tin 100%. Thanh xuân là thế.' &&
-      j29.captions[2].comments[0].user === '@chu_quannet' && j29.captions[2].comments[0].text === 'đế vương trả tiền giờ chơi đi đã', 'caption 29.3 verbatim');
+    ok(j29.joke === 'Cô giáo hỏi: "Hôm qua sao em nghỉ học?" Thằng bé đáp: "Dạ, nhà em có việc." Việc đó là trốn mẹ.', 'joke 29');
+    ok(j29.captions[0].text === 'Đi tìm một cậu bé trốn học. Cậu bảo đang học Lịch sử, màn hình thì đang bắn nhau.' &&
+      j29.captions[0].comments[0].user === '@em_trai_lan' && j29.captions[0].comments[0].text === 'lịch sử có đánh nhau mà anh', 'caption 29.1 verbatim');
+    ok(j29.captions[1].text === 'Quán net Hàng Bồ: nghe tiếng dép của mẹ là cả quán im phăng phắc.' &&
+      j29.captions[1].comments[0].user === '@me_lan' && j29.captions[1].comments[0].text === 'Bác còn chưa vào tới cửa đấy.', 'caption 29.2 verbatim');
+    ok(j29.captions[2].text === 'Nó chơi game cả buổi sáng, thua cả buổi sáng.' &&
+      j29.captions[2].comments[0].user === '@chu_quannet' && j29.captions[2].comments[0].text === 'thua mà chưa trả tiền giờ chơi', 'caption 29.3 verbatim');
     ok(j29.giver.spot === 'hangdao', 'mission 29 giver ở shop Lan (canh dat o quan net Hang Bai)');
     const P9 = j29.params;
     ok(P9.momT === 90 && P9.wrongPenalty === 20 && P9.desks === 5 && P9.deskGap === 10 && P9.deskR === 4.5,
@@ -363,20 +363,32 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   }
   const j30 = byNum(30);
   if (j30) {
-    ok(j30.joke === 'Minh đánh 12 hiệp mới hạ được 7 mạng. Mẹ Lan chỉ đứng ở cửa mà cả quán bỏ máy.', 'joke 30');
-    ok(j30.captions[0].text === 'Cháu... cháu có phải con cô đâu ạ?' &&
-      j30.captions[0].comments[0].user === '@me_Lan' && j30.captions[0].comments[0].text === 'cả mày nữa à Minh 😤', 'caption 30.1 verbatim');
-    ok(j30.captions[1].text === 'Hôm nay tôi gánh cả đội. Xong mẹ Lan xách tai tôi về.' &&
-      j30.captions[1].comments[0].user === '@fakerVN' && j30.captions[1].comments[0].text === 'gà', 'caption 30.2 verbatim');
-    ok(j30.captions[2].text === 'Victory 🏆 (ảnh chụp màn hình, góc dưới có tay mẹ Lan)' &&
-      j30.captions[2].comments[0].user === '@lan_shop' && j30.captions[2].comments[0].text === 'anh về nhà em ăn mắng chung nhé', 'caption 30.3 verbatim');
-    ok(j30.giver.spot === 'hangbai' && j30.giver.objVi === 'Tìm đế vương — quán net Hàng Bồ (Q để nói chuyện)',
-      'mission 30 giver la de vuong ngay tai quan net Hang Bai');
+    ok(j30.joke === 'Mẹ Lan nhìn bó rau rồi hỏi: "Rau này bao nhiêu tiền?" Thằng bé bảo: "Con không biết, anh xe ôm trả." Thế là lộ.', 'joke 30 verbatim');
+    ok(j30.captions[0].text === 'Chở một cậu bé đi trốn mẹ. Đường 500 mét mà đi như phim hành động.' &&
+      j30.captions[0].comments[0].user === '@me_lan' && j30.captions[0].comments[0].text === 'Cháu đi xe màu gì để bác nhớ mặt?', 'caption 30.1 verbatim');
+    ok(j30.captions[1].text === 'Bó rau muống cứu một mạng người 🥬' &&
+      j30.captions[1].comments[0].user === '@lan_shop' && j30.captions[1].comments[0].text === 'em trai em cả đời chưa đi chợ bao giờ 😂', 'caption 30.2 verbatim');
+    ok(j30.captions[2].text === 'Từ nay ai nhờ chở về nhà, mình hỏi trước: mẹ em có mang chổi không?' &&
+      j30.captions[2].comments[0].user === '@em_trai_lan' && j30.captions[2].comments[0].text === 'có ạ', 'caption 30.3 verbatim');
+    ok(j30.giver.spot === 'hangbai' && j30.giver.name === 'Em trai Lan' &&
+      j30.giver.objVi === 'Tìm em trai Lan — quán net Hàng Bồ (Q để nói chuyện)',
+      'mission 30 giver khong doi: de vuong tai quan net Hang Bai');
+    ok(j30.type === 'ch6_trontme' && !j30.need && !j30.fee && !j30.needLine, 'mission 30: type ch6_trontme, bo need/fee/needLine');
     ok(j30.reward === 70000, 'mission 30 reward 70000');
+    // thoai verbatim (KICH_BAN_50)
+    ok(j30.intro.length === 5 &&
+      j30.intro[0].vi === 'Lên xe, anh chở về. Mẹ em đâu rồi?' &&
+      j30.intro[4].vi === '"Anh ghé mua hộ em bó rau. Mẹ hỏi thì em bảo em đi chợ."', 'intro 30 verbatim (lan dau + cuoi)');
+    ok(j30.objective.vi === 'Chở em trai Lan ghé mua bó rau rồi về shop áo Hàng Đào, trước khi mẹ về tới nhà. Mẹ đi xe máy xanh, đầu xe có cái chổi. Thấy mẹ thì rẽ phố khác, để mẹ bám sát là thua.', 'objective 30 verbatim');
+    ok(j30.success.length === 4 && j30.success[0].vi === 'Về tới nơi. Hai phút sau mẹ Lan về, thấy con trai đang ngồi nhặt rau.' &&
+      j30.success[3].vi === 'Thằng này diễn còn giỏi hơn chơi game.', 'success 30 verbatim (lan dau + cuoi)');
+    ok(j30.fail.length === 2 && j30.fail[0].vi === 'Mẹ Lan bắt được rồi. Thằng bé bị xách tai về, còn Minh bị chỉ chổi vào mặt.' &&
+      j30.fail[1].vi === 'Cháu chỉ là xe ôm thôi bác ơi!', 'fail 30 verbatim');
     const P = j30.params;
-    ok(P.rounds === 12 && P.need === 7 && P.win === 0.32 && P.leadMin === 0.9 && P.leadVar === 0.6 && P.momRound === 6,
-      'params: 12 hiep / can 7 mang / cua so 0.32s / lead 0.9+0.6 rnd / me xuat hien hiep 6');
-    ok(P.need < P.rounds && P.win < P.leadMin, 'can < so hiep, cua so < lead min (khong the chien thang bang cach bam lien tuc)');
+    ok(P.timer === 200 && P.patrol === 5 && P.chase === 8.5 && P.seeR === 24 && P.chaseMax === 12 && P.loseR === 45 && P.hideT === 4 &&
+      P.catchR === 5 && P.catchT === 2.5 && P.mapR === 120 && P.honks === 2 && P.vegT === 1.5,
+      'params 30: 200s / me 5->8.5 m/s / thay tu 24m / duoi 12s / mat 45m hoac 4s sau che / bat trong 5m qua 2.5s / map 120m / 2 lan ci ga / dung 1.5s mua rau');
+    ok(P.chase > P.patrol && P.loseR > P.seeR && P.catchR < P.seeR, 'params 30: me duoi nhanh hon tuan tra, vung thay > vung cut duoi');
   }
   // SPOTS
   ok(typeof mod.SPOTS.hangdao === 'function', 'SPOTS.hangdao la ham');
@@ -742,7 +754,7 @@ section('4. mission 29 — brute force 4 ban sai => WIN suot (momT ~9.5s con lai
 {
   const W = makeWorld();
   let st = null;
-  withRandom(0.999999, () => { st = begin(W, 'ch6_faker', mod.SPOTS.hangdao(W.city, W.LAYOUT)); });
+  withRandom(0.999999, () => { st = begin(W, 'ch6_timem', mod.SPOTS.hangdao(W.city, W.LAYOUT)); });
   const P = W.def.params;
   ok(st.momT === P.momT && st.desks.length === 5 && st.bro === 4, 'trang thai dau: momT=90, 5 ban, random dinh => de vuong o ban 4');
   ok(st.net.x === 509 && st.net.z === -439, 'init bo qua spot giver (Hang Dao) tu resolve quan net Hang Bai (509,-439)');
@@ -763,7 +775,7 @@ section('4. mission 29 — brute force 4 ban sai => WIN suot (momT ~9.5s con lai
   driveTo(W, st.desks[4].x, st.desks[4].z);
   ticks(W, 1);
   ok(W.ctx.state.paused === true, 'den man hinh sang nhat => mo hoi thoai voi de vuong');
-  ok(W.talks[W.talks.length - 1].lines.some((l) => l.vi.includes('Đế vương không đứng dậy')), 'thoai co cau "De vuong phai co long ngai"');
+  ok(W.talks[W.talks.length - 1].lines.some((l) => l.vi.includes('môn Lịch sử')), 'thoai co cau "De vuong phai co long ngai"');
   closeTalk(W);
   ok(W.result === 'win' && st.foundBro === true, 'gap duoc de vuong => WIN');
   ok(st.momT > 0, 'thang truoc khi me Lan toi (momT=' + st.momT.toFixed(1) + 's)');
@@ -775,7 +787,7 @@ section('4b. mission 29 — di thang tim man hinh sang nhat => WIN lan dau + hin
 {
   const W = makeWorld();
   let st = null;
-  withRandom(0.999999, () => { st = begin(W, 'ch6_faker', mod.SPOTS.hangdao(W.city, W.LAYOUT)); });
+  withRandom(0.999999, () => { st = begin(W, 'ch6_timem', mod.SPOTS.hangdao(W.city, W.LAYOUT)); });
   // hint: nguoi choi nam cach xa ban => chi toast, khong mo hoi thoai
   st.momT = W.def.params.hintAt + 0.05;
   ticks(W, 1);
@@ -798,7 +810,7 @@ section('4c. mission 29 — rang buoc: 90s dung yen => LOSE / paused / dead / ke
 {
   // dung yen => me Lan toi truoc
   const W = makeWorld();
-  const st = begin(W, 'ch6_faker', mod.SPOTS.hangdao(W.city, W.LAYOUT));
+  const st = begin(W, 'ch6_timem', mod.SPOTS.hangdao(W.city, W.LAYOUT));
   ticks(W, 901);
   ok(W.result === 'lose' && st.momT === 0, 'dung yen 90s => LOSE, momT clamp 0');
   ok(st.checked.every((c) => !c) && st.foundBro === false, 'dung yen khong tu tien trien');
@@ -808,7 +820,7 @@ section('4c. mission 29 — rang buoc: 90s dung yen => LOSE / paused / dead / ke
   // (ghim random: bro phai khac ban 0, neu khong "1 lan sai" that ra la ban thang)
   const W2 = makeWorld();
   let st2 = null;
-  withRandom(0.999999, () => { st2 = begin(W2, 'ch6_faker', mod.SPOTS.hangdao(W2.city, W2.LAYOUT)); });
+  withRandom(0.999999, () => { st2 = begin(W2, 'ch6_timem', mod.SPOTS.hangdao(W2.city, W2.LAYOUT)); });
   driveTo(W2, st2.desks[0].x, st2.desks[0].z);
   ticks(W2, 1);
   closeTalk(W2);
@@ -827,7 +839,7 @@ section('4c. mission 29 — rang buoc: 90s dung yen => LOSE / paused / dead / ke
 
   // key khong nuot phim
   const W3 = makeWorld();
-  const st3 = begin(W3, 'ch6_faker', mod.SPOTS.hangdao(W3.city, W3.LAYOUT));
+  const st3 = begin(W3, 'ch6_timem', mod.SPOTS.hangdao(W3.city, W3.LAYOUT));
   ok(W3.cur.key(KEY('Space'), st3, W3.def, W3.K) === false, 'key(Space) => false');
   // hud
   const hv = W3.cur.hud(st3, W3.def, false);
@@ -844,130 +856,193 @@ section('4c. mission 29 — rang buoc: 90s dung yen => LOSE / paused / dead / ke
 }
 
 // ==================================================================
-section('5. mission 30 — chơi chuẩn 12 hiệp => 12/12 kill => WIN + bóng cửa từ hiệp 6');
+section('5. mission 30 — về trước mẹ: ghé sạp rau mua bó rau rồi về shop => WIN');
 {
   const W = makeWorld();
-  setRide(W, false); // phải xuống xe mới đánh được
-  let st = null;
-  // ghim random: lead = 0.9 + 0.999999*0.6 ~ 1.5s => 15 tick thì mở cửa sổ
-  withRandom(0.999999, () => { st = begin(W, 'ch6_team', mod.SPOTS.hangbai(W.city, W.LAYOUT)); });
+  setRide(W, true);
+  const st = begin(W, 'ch6_trontme', mod.SPOTS.hangbai(W.city, W.LAYOUT));
   const P = W.def.params;
-  ok(st.round === 1 && st.kills === 0 && st.phase === 'lead' && st.finished === false, 'trang thai dau: hiep 1, 0 mang, phase lead');
-  ok(st.lead > P.leadMin && st.lead <= P.leadMin + P.leadVar, 'lead hiep 1 trong [0.9, 1.5] (' + st.lead.toFixed(2) + 's)');
-  ok(st.mine.length === 17 && st.mine.every((o) => o.parent === W.scene), 'init 17 prop (ban chuyen 5 + thanh nhip 2 + 3 ban khan gia x3 + quay net 1)');
-  ok(W.beacons.length === 1 && W.beacons[0].color === W.KIT.uiGold && W.beacons[0].h === 18, 'beacon vang h18 den ban chien cua de vuong');
-  ok(st.barFill.scale.x === 0.03, 'thanh nhip mo dau be nhat 0.03');
-  let momSeen = 0;
-  for (let r = 1; r <= P.rounds; r++) {
-    let guard = 0;
-    while (st.phase === 'lead' && guard < 25 && !W.result) { W.cur.tick(0.1, st, W.def, W.K); guard++; }
-    if (st.phase !== 'open') { ok(false, 'hiep ' + r + ': khong bao gio mo cua so'); break; }
-    if (r === 1) ok(st.barFill.scale.x === 1, 'thanh nhip day 1.0 khi mo cua so');
-    ok(W.cur.key(KEY('Space'), st, W.def, W.K) === true, 'hiep ' + r + ': SPACE trong cua so => kill');
-    if (st.mom && !momSeen) momSeen = r;
-    if (r === P.rounds) break;
-  }
-  ok(momSeen === 5, 'me Lan xuat hien o cua khi vao hiep 6 (sau kill thu 5)');
-  ok(hasToast(W, 'Có ai đó đứng ở cửa'), 'toast bao mot dang nguoi o cua');
-  ok(W.toasts.filter((t) => t.vi.includes('Có ai đó đứng ở cửa')).length === 1, 'dang nguoi o cua chi xuat hien dung 1 lan');
-  ok(st.kills === 12 && st.finished === true, 'het 12 hiep: 12 mang, tran ket thuc');
-  ok(st.mom && st.mom.position.x === st.base.x + 8 && st.mom.position.z === st.base.z + 8, 'nguoi o cua dung 8m cheo truoc ban chuyen');
-  ok(!hasToast(W, 'Chậm mất rồi'), 'chuan 12/12: khong le nhip lan nao');
-  ok(W.toasts.filter((t) => t.vi === 'GANK!').length === 12, '12 toast "GANK!" — nhip nhin thay ro tren man hinh');
-  ok(W.toasts.filter((t) => t.vi.startsWith('Hạ thêm')).length === 12, '12 toast "Hạ thêm"');
-  ok(W.ctx.state.paused === true && W.talks.length > 0, 'VICTORY => mo hoi thoai, game paused');
-  const lastT = W.talks[W.talks.length - 1];
-  ok(lastT.lines.length === 4 && lastT.lines[3].vi === 'Cháu... cháu có phải con cô đâu ạ?', 'cau cuoi WIN_TALKS giong caption 30.1');
-  ok(lastT.o && typeof lastT.o.after === 'function', 'hoi thoai WIN co after => succeed');
-  closeTalk(W);
-  ok(W.result === 'win' && W.active === false, 'dong hoi thoai xong => WIN');
-  ok(W.succeedOpts === undefined, 'succeed() khong opts — dung captions/joke cua def');
+  ok(st.time === P.timer && st.honkLeft === P.honks && st.hasVeg === false && st.finished === false,
+    'trang thai dau: 200s, 2 lan còi, chưa mua rau');
+  ok(st.aboard === true && st.kidP === null, 'headless (khong K.pax): nhóc coi như đã lên xe trước');
+  ok(st.mine.length === 3 && st.mine.every((o) => o.parent === W.scene), 'init 3 prop (sạp rau 1 group + mẹ Lan + bó rau) tren scene');
+  ok(W.beacons.length === 1 && W.beacons[0].x === st.veg.x && W.beacons[0].z === st.veg.z, 'beacon tro den sap rau');
+  const route = Math.hypot(st.veg.x - st.net.x, st.veg.z - st.net.z) + Math.hypot(st.shop.x - st.veg.x, st.shop.z - st.veg.z);
+  ok(route >= 500, 'duong di net→sạp→shop >= 500m (thuc te ' + route.toFixed(0) + 'm)');
+  ok(st.shop.x === 719 && st.shop.z === -399, 'dich den shop ao Lan — Hàng Đào');
+  ok(st.mom.state === 'patrol' && st.mom.lure === null, 'me Lan bat dau tuan tra');
+  // dừng ở sạp đủ 1.5s => mua rau; trước đó (1.0s) chưa mua
+  driveTo(W, st.veg.x, st.veg.z, 0);
+  ticks(W, 10);
+  ok(!st.hasVeg && st.vegT > 0.9, 'dung tai sap: vegT tang dan, chua mua sau 1.0s');
+  ticks(W, 10);
+  ok(st.hasVeg === true && st.greens.visible === true, 'dung du 1.5s => mua rau, bó rau hien len tren xe');
+  ok(hasToast(W, 'Mua xong bó rau muống'), 'toast "Mua xong bó rau muống"');
+  ok(W.beacons.length === 1 && W.beacons[0].x === st.shop.x, ' mua rau xong => beacon tro den shop');
+  // tuyến sạp→shop đi cách vệt tuần tra của mẹ ~100m: không đụng, đủ điều kiện WIN
+  driveTo(W, st.shop.x, st.shop.z, 0);
+  ticks(W, 5);
+  // hanh vi moi (code79+): thang den shop => goi THANG K.succeed(), khong con
+  // hoi thoai MOM_WIN trong minigame — story.js mo hoi thoai success tu def.
+  ok(st.finished === true && W.result === 'win' && W.active === false,
+    'den shop voi nhóc + rau => K.succeed() thang => WIN (khong cho hoi thoai trong minigame)');
+  ok(W.talks.length === 0, 'succeed() khong mo hoi thoai trong tick');
+  ok(Math.abs(st.greens.position.x - st.shop.x) < 5, 'bó rau bám theo xe den shop');
 }
 
 // ==================================================================
-section('5b. mission 30 — bam loan (BAD) => LOSE ngay (moi lan bam som an 1 mang)');
+section('5b. mission 30 — để mẹ bám sát <5m đủ 2.5s => bị bắt => LOSE');
 {
   const W = makeWorld();
-  setRide(W, false);
-  const st = begin(W, 'ch6_team', mod.SPOTS.hangbai(W.city, W.LAYOUT));
-  const P = W.def.params;
-  for (let i = 1; i <= P.rounds; i++) {
-    ok(W.cur.key(KEY('Space'), st, W.def, W.K) === true, 'bam lan ' + i + ' (som hon nhip) => mat 1 mang');
-    if (W.result) break;
+  setRide(W, true);
+  const st = begin(W, 'ch6_trontme', mod.SPOTS.hangbai(W.city, W.LAYOUT));
+  st.honkLeft = 0; // cách ly: không còi => mẹ không bị lure tới bắt nhanh
+  // dựng mẹ ngay trước mặt, người chơi đứng yên => mẹ thấy trong 24m rồi đuổi
+  driveTo(W, st.mom.x, st.mom.z + 10, 0);
+  let guard = 0;
+  while (!W.result && guard < 120) {
+    W.cur.tick(0.1, st, W.def, W.K);
+    if (W.talks.length) closeTalk(W);
+    guard++;
   }
-  ok(W.result === 'lose' && st.finished === true && st.kills === 0, 'bam loan 12 lan => 0/12 mang => LOSE');
-  ok(W.toasts.filter((t) => t.vi.startsWith('Bấm sớm quá')).length === P.rounds, '12 toast "Quá tay"');
-  ok(!hasToast(W, 'GANK!'), 'bam loan: khong bao gio thay cua so GANK!');
+  // hanh vi moi: câu "mẹ thấy" là TOAST, bị bắt => goi THANG K.fail() khong
+  // tham so — story.js mo hoi thoai fail tu def (khong con MOM_CAUGHT o day).
+  ok(hasToast(W, '"Đứng lại! Về nhà ngay cho mẹ!"'), 'mẹ thấy trong 24m => toast "Đứng lại! Về nhà ngay cho mẹ!"');
+  ok(W.result === 'lose' && st.finished === true, 'bám <5m đủ 2.5s => K.fail() => LOSE');
+  ok(W.failLines === null, 'K.fail() khong tham so => story.js dung loi fail trong def');
   ok(W.cur.key(KEY('Space'), st, W.def, W.K) === false, 'sau khi tran ket => key bo qua');
   ticks(W, 50);
   ok(W.result === 'lose', 'tick sau khi ket khong doi ket qua');
 }
 
 // ==================================================================
-section('5c. mission 30 — rang buoc: tre nhip / dung yen => LOSE / paused / dead / cuoi xe / key / hud / end');
+section('5c. mission 30 — het 200s => timeout LOSE / paused / dead dung dong ho / còi ×2 lure mẹ');
 {
-  // tre nhip => mat 1 mang, sang hiep 2
+  // timeout: chạy xa vệt tuần tra của mẹ, tắt còi để cô không bị lure tới bắt
   const W = makeWorld();
-  setRide(W, false);
-  const st = begin(W, 'ch6_team', mod.SPOTS.hangbai(W.city, W.LAYOUT));
-  let guard = 0;
-  while (st.phase === 'lead' && guard < 25) { W.cur.tick(0.1, st, W.def, W.K); guard++; }
-  ok(st.phase === 'open', 'hiep 1: sau lead => open');
-  ticks(W, 4); // 0.4s > cua so 0.32s
-  ok(hasToast(W, 'Chậm mất rồi') && st.round === 2 && st.kills === 0, 'tre nhip => toast "Tre nhip" + hiep 2, 0 mang');
-  ok(st.phase === 'lead' && st.barFill.scale.x === 0.03, 'hiep moi => ve lead, thanh reset');
+  setRide(W, true);
+  const st = begin(W, 'ch6_trontme', mod.SPOTS.hangbai(W.city, W.LAYOUT));
+  st.honkLeft = 0; // cách ly bài timeout với bài còi
+  driveTo(W, 1160, -160, 0);
+  W.ctx.state.paused = true;
+  const t0 = st.time;
+  ticks(W, 10);
+  ok(st.time === t0, 'paused => đồng hồ đứng');
+  W.ctx.state.paused = false;
+  W.player.state.dead = true;
+  ticks(W, 10);
+  ok(st.time === t0, 'dead => đồng hồ đứng');
+  W.player.state.dead = false;
+  ticks(W, 2001); // 200.1s
+  ok(st.finished === true && st.time === 0, 'hết 200s => trận kết thúc, đồng hồ 0');
+  // hanh vi moi: het gio => K.fail(MOM_TIMEOUT) — loi thua RIENG, khong qua
+  // hoi thoai trong minigame; story.js mo thoại với lines này.
+  ok(W.result === 'lose' && W.failLines && W.failLines.length === 1 &&
+    W.failLines[0].vi === 'Mẹ về tới nhà trước mất rồi, đang đứng ở cửa, tay cầm chổi.',
+    'het gio => K.fail(MOM_TIMEOUT) voi loi thua rieng (verbatim)');
+  ok(W.talks.length === 0, 'K.fail(MOM_TIMEOUT) khong mo hoi thoai trong tick');
 
-  // bar HUD theo roundT/lead trong luc lead (ghim lead ~1.5s)
-  const W1 = makeWorld();
-  setRide(W1, false);
-  let st1 = null;
-  withRandom(0.999999, () => { st1 = begin(W1, 'ch6_team', mod.SPOTS.hangbai(W1.city, W1.LAYOUT)); });
-  ticks(W1, 5); // roundT = 0.5, lead ~1.5
-  const bar1 = W1.cur.hud(st1, W1.def, false).bar;
-  ok(bar1 > 0.2 && bar1 < 0.45, 'hud bar = roundT/lead luc lead (~0.33, thuc te ' + bar1.toFixed(2) + ')');
-  // paused / dead => dong bang thoi gian
-  W1.ctx.state.paused = true;
-  const rt = st1.roundT;
-  ticks(W1, 10);
-  ok(st1.roundT === rt && st1.phase === 'lead', 'paused => roundT dung');
-  W1.ctx.state.paused = false;
-  W1.player.state.dead = true;
-  ticks(W1, 10);
-  ok(st1.roundT === rt, 'dead => roundT dung');
-  W1.player.state.dead = false;
-  // cuoi xe => hint throttle + dong bang + key bo qua
-  setRide(W1, true);
-  const rt2 = st1.roundT;
-  ticks(W1, 5);
-  ok(st1.roundT === rt2, 'cuoi xe => roundT dung');
-  ok(hasToast(W1, 'phi xe vào quán net'), 'cuoi xe => toast huong dan xuong xe');
-  const nHint = W1.toasts.filter((t) => t.vi.includes('phi xe vào quán net')).length;
-  ticks(W1, 41);
-  ok(W1.toasts.filter((t) => t.vi.includes('phi xe vào quán net')).length <= nHint + 1, 'hint cuoi xe chi ~1 lan/4s (throttle)');
-  ok(W1.cur.key(KEY('Space'), st1, W1.def, W1.K) === false, 'cuoi xe => Space bo qua (phanh cho main.js)');
-  setRide(W1, false);
-
-  // dung yen => het 12 hiep ma 0 mang => LOSE (nguoi o cua van xuat hien o hiep 6)
+  // còi ×2: báo trước 2s bằng câu của nhóc, rồi còi thật + lure mẹ tới chỗ có tiếng.
+  // Người chơi biết né: mỗi tiếng còi xong thì phi thẳng hướng xa mẹ ra (12 > 9 m/s)
+  // — đứng yên tại chỗ thì bị lure tới bắt trước tiếng còi thứ 2, đúng luật.
   const W2 = makeWorld();
-  setRide(W2, false);
-  const st2 = begin(W2, 'ch6_team', mod.SPOTS.hangbai(W2.city, W2.LAYOUT));
-  ticks(W2, 400); // 12 hiep × (1.5 + 0.4)s ~ 23s < 40s
-  ok(W2.result === 'lose' && st2.kills === 0 && st2.finished === true, 'dung yen => 0 mang => LOSE');
-  ok(st2.mom !== null, 'dung yen: nguoi o cua van xuat hien (hiep 6)');
-  // key khong nuot phim khac / repeat / null
-  ok(W2.cur.key(KEY('KeyE'), st2, W2.def, W2.K) === false, 'key(phim khac) => false');
-  ok(W2.cur.key({ code: 'Space', repeat: true }, st2, W2.def, W2.K) === false, 'key(repeat) => false');
-  ok(W2.cur.key(null, st2, W2.def, W2.K) === false, 'key(null) => false');
-  // hud vi/en exact
-  const hv = W2.cur.hud(st2, W2.def, false);
-  ok(hv.prog === 'Hiệp 12/12 — hạ mạng 0/7 — SPACE khi hiện "GANK!"', 'hud vi exact (round clamp 12)');
-  ok(W2.cur.hud(st2, W2.def, true).prog === 'Round 12/12 — kills 0/7 — SPACE when "GANK!" shows', 'hud en exact');
-  ok(hv.bar >= 0 && hv.bar <= 1, 'hud bar trong [0,1]');
+  setRide(W2, true);
+  const st2 = begin(W2, 'ch6_trontme', mod.SPOTS.hangbai(W2.city, W2.LAYOUT));
+  driveTo(W2, st2.veg.x, st2.veg.z, 0);
+  let sawLure = false, g2 = 0, flee = null;
+  while (W2.veh.honkCount < 2 && g2 < 700 && !W2.result) {
+    const h0 = W2.veh.honkCount;
+    if (flee) {   // chạy xa: 1.2 m mỗi tick 0.1s = 12 m/s
+      const dx = flee.x - W2.player.state.x, dz = flee.z - W2.player.state.z, L = Math.hypot(dx, dz);
+      if (L > 1) driveTo(W2, W2.player.state.x + dx / L * 1.2, W2.player.state.z + dz / L * 1.2, 12);
+    }
+    W2.cur.tick(0.1, st2, W2.def, W2.K);
+    if (W2.veh.honkCount > h0) {
+      const l = st2.mom.lure;   // lure phải đúng tọa độ người chơi lúc còi kêu
+      if (l && Math.abs(l.x - W2.player.state.x) < 0.01 && Math.abs(l.z - W2.player.state.z) < 0.01) sawLure = true;
+      const m = st2.mom, px = W2.player.state.x, pz = W2.player.state.z;
+      const dx = px - m.x, dz = pz - m.z, L = Math.hypot(dx, dz) || 1;
+      flee = { x: px + dx / L * 600, z: pz + dz / L * 600 };
+    }
+    if (W2.talks.length) closeTalk(W2);
+    g2++;
+  }
+  ok(W2.veh.honkCount === 2, 'đúng 2 tiếng còi thật trên xe (honkCount ' + W2.veh.honkCount + ')');
+  ok(hasToast(W2, '"Anh ơi cái còi này kêu to không? Để em thử."') && hasToast(W2, '"Em thử lại lần nữa nhé, nãy chưa kêu hết."'),
+    '2 câu báo trước của nhóc (verbatim)');
+  ok(W2.toasts.filter((t) => t.vi.includes('cái còi này kêu to')).length === 1 &&
+    W2.toasts.filter((t) => t.vi.includes('chưa kêu hết')).length === 1, 'mỗi câu báo trước đúng 1 lần');
+  ok(sawLure, 'mẹ có lure tới đúng tọa độ người chơi khi còi kêu');
+  ok(st2.honkLeft === 0 && st2.warned === false, 'het 2 lan còi => khong bao gio con ci ga nua');
+}
+
+// ==================================================================
+section('5d. mission 30 — cắt đuôi (chaseMax 12s / hideT 4s) + hud vi/en exact + key không nuốt phím + end() dọn dẹp');
+{
+  // chaseMax: giữ khoảng cách 44m (< loseR 45) cho tới khi mẹ đủ 12s => tự nản
+  const W = makeWorld();
+  setRide(W, true);
+  const st = begin(W, 'ch6_trontme', mod.SPOTS.hangbai(W.city, W.LAYOUT));
+  st.honkLeft = 0;
+  driveTo(W, st.mom.x, st.mom.z + 20, 0);
+  W.cur.tick(0.1, st, W.def, W.K);
+  if (W.talks.length) closeTalk(W);
+  ok(st.mom.state === 'chase', 'thấy trong 24m => chuyển sang đuổi');
+  let guard = 0;
+  while (st.reliefT <= 0 && guard < 300) {
+    driveTo(W, st.mom.x + 44, st.mom.z, 12); // "chạy" giữ 44m: không kích hoạt loseR
+    W.cur.tick(0.1, st, W.def, W.K);
+    guard++;
+  }
+  ok(st.reliefT > 0 && st.mom.state === 'patrol', 'mẹ đuổi đủ 12s (chaseMax) => quay lại tuần tra');
+  ok(hasToast(W, 'Thoát rồi. Mẹ Lan đang hỏi đường ông bán phở.'), 'toast "Thoát rồi..." verbatim');
+
+  // hideT: lẫn sau tòa nhà (LOS chắn) 4s => cũng thoát, dù mẹ còn bám
+  const W2 = makeWorld();
+  setRide(W2, true);
+  const st2 = begin(W2, 'ch6_trontme', mod.SPOTS.hangbai(W2.city, W2.LAYOUT));
+  st2.honkLeft = 0;
+  driveTo(W2, st2.mom.x, st2.mom.z + 20, 0);
+  W2.cur.tick(0.1, st2, W2.def, W2.K);
+  if (W2.talks.length) closeTalk(W2);
+  ok(st2.mom.state === 'chase', 'bài hideT: thấy => đuổi');
+  W2.city.colliders = { query: () => [{ minx: -9999, minz: -9999, miny: 0, maxx: 9999, maxz: 9999, maxy: 50 }] };
+  let g2 = 0;
+  while (st2.reliefT <= 0 && g2 < 300) {
+    driveTo(W2, st2.mom.x + 30, st2.mom.z, 12);
+    W2.cur.tick(0.1, st2, W2.def, W2.K);
+    g2++;
+  }
+  ok(st2.reliefT > 0 && st2.mom.state === 'patrol', 'ẩn sau tòa nhà 4s (hideT) => mẹ bỏ cuộc');
+
+  // hud vi/en exact theo trạng thái
+  const hRelief = W.cur.hud(st, W.def, false);
+  ok(hRelief.prog.startsWith('Cắt đuôi được rồi'), 'hud: reliefT => "Cắt đuôi được rồi"');
+  ok(W.cur.hud(st, W.def, true).prog.startsWith('Shaken her off!'), 'hud en: "Shaken her off!"');
+  st.reliefT = 0;
+  st.mom.state = 'chase';
+  ok(W.cur.hud(st, W.def, false).prog.startsWith('Mẹ thấy rồi, chạy!'), 'hud: đang bị đuổi => "Mẹ thấy rồi, chạy!"');
+  ok(W.cur.hud(st, W.def, true).prog.startsWith('Mom spotted you — RUN!'), 'hud en: "Mom spotted you — RUN!"');
+  st.mom.state = 'patrol';
+  st.hasVeg = true;
+  st.time = 42.3;
+  const hv = W.cur.hud(st, W.def, false);
+  ok(hv.prog === 'Mẹ chưa thấy — có rau trên xe — còn 43s', 'hud vi exact: ' + hv.prog);
+  ok(W.cur.hud(st, W.def, true).prog === 'Mom hasn\'t seen you | veg on board | 43s left', 'hud en exact');
+  ok(Math.abs(hv.bar - 42.3 / 200) < 1e-9, 'hud bar = time/200');
+
+  // key không nuốt phím nào (minigame SPACE cũ đã gỡ)
+  ok(W.cur.key(KEY('Space'), st, W.def, W.K) === false, 'key(Space) => false');
+  ok(W.cur.key(KEY('KeyE'), st, W.def, W.K) === false, 'key(phim khac) => false');
+  ok(W.cur.key({ code: 'Space', repeat: true }, st, W.def, W.K) === false, 'key(repeat) => false');
+  ok(W.cur.key(null, st, W.def, W.K) === false, 'key(null) => false');
+
   // cleanup end()
-  const before = W2.scene.children.length;
-  W2.cur.end(st2, W2.def, W2.K);
-  ok(st2.mine.length === 0 && W2.scene.children.length === before - 18, 'end(): go 18 prop (17 + nguoi o cua)');
-  ok(st2.op === null && st2.barBg === null && st2.barFill === null && st2.mom === null && st2.base === null, 'end(): xoa sach tham chieu');
+  const before = W.scene.children.length;
+  W.cur.end(st, W.def, W.K);
+  ok(st.mine.length === 0 && W.scene.children.length === before - 3, 'end(): go 3 prop (sạp rau group + mẹ Lan + bó rau)');
+  ok(st.mom === null && st.greens === null && st.kidP === null && st.veg === null && st.shop === null && st.pick === null,
+    'end(): xoa sach tham chieu');
 }
 
 // ==================================================================

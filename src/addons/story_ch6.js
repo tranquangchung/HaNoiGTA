@@ -7,10 +7,9 @@
 // sẽ dispose geometry chung). NPC/xe đỗ tạo bằng K.makeNpc/K.makeParkedScooter
 // (geometry mới mỗi lần) thì vẫn dùng K.addProp cho khung quản lý.
 //
-// Phím của chương: SPACE (canh nhịp — nhiệm vụ 30, yêu cầu xuống xe) và
-// DIGIT1–3 (chọn câu trả lời bình luận — pattern ch2/ch3/ch5). Space chỉ bị
-// nuốt khi đang ĐỨNG YÊN trong minigame nhịp; đang cưỡi xe trả false để
-// main.js còn cho phanh.
+// Phím của chương: DIGIT1–3 (chọn câu trả lời bình luận — pattern ch2/ch3/ch5).
+// SPACE không còn bị nuốt ở nhiệm vụ nào: minigame nhịp SPACE của nhiệm vụ 30
+// cũ đã gỡ, thay bằng "Về trước mẹ" (ch6_trontme) chạy xe thuần.
 
 // ------------------------------------------------------------------ shared props
 let SH = null;
@@ -576,45 +575,56 @@ function startChase(st, def, K) {
   K.toast('Thấy khách rồi, đang ở gần quán cà phê. Đuổi theo!', 'The customer is out — looping the café. Chase her!', '#ff4d6d');
   updateBeacon(st, K);
 }
+// -- shared road-network walker (m28 khách + m30 mẹ Lan dùng chung) -----------
+// buildNet: adjacency Map of road nodes within rad m of (cx,cz); attachNet snaps
+// a walker {x,z} to the nearest node; moveWalker walks node to node, keep-right,
+// random turns, no U-turn unless dead end. Returns false when no network.
+function buildNet(K, cx, cz, rad) {
+  const R = K.ctx.city && K.ctx.city.roads;
+  if (!R || !R.nodes || !R.edges || !R.nodes.length) return null;
+  const near = (n) => Math.hypot(n.x - cx, n.z - cz) < rad;
+  const adj = new Map(), add = (a, b) => { if (!adj.has(a)) adj.set(a, []); adj.get(a).push(b); };
+  for (const e of R.edges) { const a = R.nodes[e.a], b = R.nodes[e.b]; if (a && b && near(a) && near(b)) { add(e.a, e.b); add(e.b, e.a); } }
+  return { nodes: R.nodes, adj };
+}
+function attachNet(w, net) {
+  if (!net) return;
+  let best = -1, bd = Infinity;
+  for (const i of net.adj.keys()) { const d = Math.hypot(net.nodes[i].x - w.x, net.nodes[i].z - w.z); if (d < bd) { bd = d; best = i; } }
+  if (best >= 0) { w.net = { nodes: net.nodes, adj: net.adj, at: best, from: -1 }; w.x = net.nodes[best].x; w.z = net.nodes[best].z; }
+}
+function poseWalker(w, K, h) {
+  if (!w || !w.g) return;
+  w.g.position.set(w.x, groundAt(K, w.x, w.z), w.z);
+  if (w.want !== undefined) w.h += Math.atan2(Math.sin(w.want - w.h), Math.cos(w.want - w.h)) * Math.min(1, h * 6);
+  w.g.rotation.y = w.h;
+}
+function moveWalker(w, speed, h) {
+  const n = w.net;
+  if (!n) return false;
+  if (n.to === undefined || Math.hypot(w.tx - w.x, w.tz - w.z) < 0.6) {
+    if (n.to !== undefined) { n.from = n.at; n.at = n.to; }
+    const out = n.adj.get(n.at), go = out.filter((i) => i !== n.from);
+    n.to = (go.length ? go : out)[Math.floor(Math.random() * (go.length || out.length))];
+    const a = n.nodes[n.at], b = n.nodes[n.to], L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    w.tx = b.x - (b.z - a.z) / L * 1.4; w.tz = b.z + (b.x - a.x) / L * 1.4;   // keep right
+  }
+  const dx = w.tx - w.x, dz = w.tz - w.z, d = Math.hypot(dx, dz) || 1, s = Math.min(d, speed * h);
+  w.x += dx / d * s; w.z += dz / d * s; w.want = Math.atan2(dx, dz);
+  return true;
+}
 // the customer herself: a rider in Lan's beige shirt who keeps to the streets round the café
 function spawnCustomer(st, K) {
   const g = (K.biker && K.biker({ color: 0xc2185b, shirt: 0xe3cfa4, tpl: 1 })) || person(K, 0xe3cfa4, 1);
   const tag = K.tag && K.tag('Khách');
   if (tag) { tag.position.set(0, 2.5, 0); g.add(tag); }
   K.ctx.scene.add(g); st.mine.push(g); st.cust.g = g; st.cust.h = 0;
-  const R = K.ctx.city && K.ctx.city.roads;
-  if (R && R.nodes && R.edges && R.nodes.length) {
-    const c = st.clues[2], near = (n) => Math.hypot(n.x - c.x, n.z - c.z) < 90;
-    const adj = new Map(), add = (a, b) => { if (!adj.has(a)) adj.set(a, []); adj.get(a).push(b); };
-    for (const e of R.edges) { const a = R.nodes[e.a], b = R.nodes[e.b]; if (a && b && near(a) && near(b)) { add(e.a, e.b); add(e.b, e.a); } }
-    let best = -1, bd = Infinity;
-    for (const i of adj.keys()) { const d = Math.hypot(R.nodes[i].x - st.cust.x, R.nodes[i].z - st.cust.z); if (d < bd) { bd = d; best = i; } }
-    if (best >= 0) { st.cust.net = { nodes: R.nodes, adj, at: best, from: -1 }; st.cust.x = R.nodes[best].x; st.cust.z = R.nodes[best].z; }
-  }
+  attachNet(st.cust, buildNet(K, st.clues[2].x, st.clues[2].z, 90));
   poseCustomer(st, K, 0);
 }
-function poseCustomer(st, K, h) {
-  const c = st.cust;
-  if (!c || !c.g) return;
-  c.g.position.set(c.x, groundAt(K, c.x, c.z), c.z);
-  if (c.want !== undefined) c.h += Math.atan2(Math.sin(c.want - c.h), Math.cos(c.want - c.h)) * Math.min(1, h * 6);
-  c.g.rotation.y = c.h;
-}
+function poseCustomer(st, K, h) { poseWalker(st.cust, K, h); }
 function moveCustomer(st, P, h) {
-  const n = st.cust.net;
-  if (n) {   // node to node, no U-turn unless it is a dead end
-    const c = st.cust;
-    if (n.to === undefined || Math.hypot(c.tx - c.x, c.tz - c.z) < 0.6) {
-      if (n.to !== undefined) { n.from = n.at; n.at = n.to; }
-      const out = n.adj.get(n.at), go = out.filter((i) => i !== n.from);
-      n.to = (go.length ? go : out)[Math.floor(Math.random() * (go.length || out.length))];
-      const a = n.nodes[n.at], b = n.nodes[n.to], L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-      c.tx = b.x - (b.z - a.z) / L * 1.4; c.tz = b.z + (b.x - a.x) / L * 1.4;   // keep right
-    }
-    const dx = c.tx - c.x, dz = c.tz - c.z, d = Math.hypot(dx, dz) || 1, s = Math.min(d, P.rideSpeed * h);
-    c.x += dx / d * s; c.z += dz / d * s; c.want = Math.atan2(dx, dz);
-    return;
-  }
+  if (moveWalker(st.cust, P.rideSpeed, h)) return;
   const wp = st.wps[st.custWi];
   const dx = wp.x - st.cust.x, dz = wp.z - st.cust.z;
   const d = Math.hypot(dx, dz);
@@ -697,17 +707,17 @@ function endBom(st, def, K) {
 }
 
 // ==================================================================
-// 29. FAKER VIỆT NAM — tìm em trai Lan trốn học ở quán net Hàng Bồ trước
+// 29. TRỐN HỌC — tìm em trai Lan trốn học ở quán net Hàng Bồ trước
 // khi mẹ Lan tới. Trong quán có 5 bàn, màn hình của nhóc sáng nhất (nhóm
 // phát sáng trên đầu). Tới gần từng bàn để xác nhận: sai bàn thì mẹ Lan
 // "cắt đường" 20 giây; đồng hồ 90 giây về 0 là mẹ tới trước.
 // ==================================================================
-// Game thủ bàn bên không chỉ điểm — đế vương hay đổi chỗ, chỉ có màn hình
+// Game thủ bàn bên không chỉ điểm — nó dặn trước rồi, chỉ có màn hình
 // sáng nhất là không biết nói dối.
 const WRONG_TALKS = [
   [
-    { sp: 'Game thủ bàn bên', vi: '"Đế vương á? Nó thua xong là nó đổi chỗ, bảo tại cái ghế."' },
-    { sp: 'Game thủ bàn bên', vi: '"Cứ tìm cái màn hình sáng nhất quán ấy. Nó bảo để sáng mới nhìn rõ mình chết chỗ nào."' },
+    { sp: 'Game thủ bàn bên', vi: '"Em trai chị Lan á? Nó dặn em ai hỏi thì bảo không biết."' },
+    { sp: 'Game thủ bàn bên', vi: '"Em cũng không nói là nó ngồi bàn có màn hình sáng nhất đâu nhé."' },
   ],
   [
     { sp: 'Game thủ bàn bên', vi: '"Không phải em. Anh ơi tránh ra, em đang đánh trùm!"' },
@@ -723,13 +733,15 @@ const WRONG_TALKS = [
   ],
 ];
 const BRO_TALKS = [
-  { sp: '', vi: 'Bàn sáng nhất quán: một thằng nhóc ngả người trên ghế nhựa như ngồi ngai vàng. Màn hình ghi: hạ 0 mạng, chết 12 lần.' },
-  { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Đế vương không đứng dậy chào ai cả. Mấy con gà biết gì."' },
-  { sp: 'Minh', vi: 'Đế vương ơi, mẹ em sắp tới rồi kìa. Về thôi!' },
-  { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Mẹ... mẹ em á? Thôi được, nhưng anh gánh em thắng một trận đã. Chưa thắng trận nào mà về thì nhục lắm."' },
+  { sp: '', vi: 'Bàn sáng nhất quán: một thằng bé dán mắt vào màn hình, gọi ba lần không thưa.' },
+  { sp: 'Em trai Lan', vi: '"Chờ em tí, em đang học bài."' },
+  { sp: 'Minh', vi: 'Học bài gì mà bắn nhau ầm ầm thế?' },
+  { sp: 'Em trai Lan', vi: '"Dạ... môn Lịch sử ạ."' },
+  { sp: 'Minh', vi: 'Mẹ em đang cầm chổi tới kìa.' },
+  { sp: 'Em trai Lan', vi: '"Mẹ em á? Thôi, anh chở em về ngay đi, đi đường vòng nhé. Mẹ mà thấy em ở đây là xong đời."' },
 ];
 
-function initFaker(st, def, spot, K) {
+function initTimEm(st, def, spot, K) {
   const P = def.params;
   st.mine = []; st.momT = P.momT; st.wrong = 0; st.hinted = false; st.foundBro = false;
   st.checked = []; st.desks = [];
@@ -745,7 +757,7 @@ function initFaker(st, def, spot, K) {
     const dx = (i - (P.desks - 1) / 2) * P.deskGap;
     const d = K.dryPoint(st.net.x + dx, st.net.z);
     const isBro = i === st.bro;
-    // bàn + màn hình (màn đế vương sáng nhất) + ghế nhựa + game thủ
+    // bàn + màn hình (màn của em trai Lan sáng nhất) + ghế nhựa + game thủ
     st.mine.push(blk(K, 0x5a3d2b, 2.4, 0.8, 1.2, d.x, 0.4, d.z));
     st.mine.push(blk(K, isBro ? 0xd8f4ff : 0x223048, 1.0, 0.66, 0.12, d.x, 1.15, d.z - 0.35));
     if (isBro) st.mine.push(sphM(K, 0x9fd8ff, 1.4, d.x, 1.75, d.z - 0.35));
@@ -760,7 +772,7 @@ function initFaker(st, def, spot, K) {
   // beacon vàng dẫn tới quán net (phía trước dãy bàn, không chỉ vào bàn nào)
   K.setBeacon([{ x: st.net.x, z: st.net.z + 12, color: K.KIT.uiGold, h: 14 }]);
 }
-function tickFaker(h, st, def, K) {
+function tickTimEm(h, st, def, K) {
   const P = def.params;
   if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
   if (K.dead()) return;
@@ -770,7 +782,7 @@ function tickFaker(h, st, def, K) {
   if (!st.hinted && st.momT <= P.hintAt) {
     st.hinted = true;
     K.toast('Mẹ Lan sắp tới — tìm cái bàn có màn hình sáng nhất. Nhầm bàn thì mẹ Lan tới sớm hơn ' + P.wrongPenalty + ' giây.',
-      'Mom is almost here — the brightest screen is the Emperor. Wrong desk: Mom gets ' + P.wrongPenalty + 's closer.', '#ffd166');
+      'Mom is almost here — the brightest screen is his. Wrong desk: Mom gets ' + P.wrongPenalty + 's closer.', '#ffd166');
   }
   for (let i = 0; i < st.desks.length; i++) {
     if (st.checked[i] || K.dist(st.desks[i].x, st.desks[i].z) > P.deskR) continue;
@@ -790,7 +802,7 @@ function tickFaker(h, st, def, K) {
     return;
   }
 }
-function hudFaker(st, def, en) {
+function hudTimEm(st, def, en) {
   const P = def.params;
   const t = Math.max(0, Math.ceil(st.momT));
   return {
@@ -800,146 +812,423 @@ function hudFaker(st, def, en) {
     bar: Math.max(0, Math.min(1, st.momT / P.momT)),
   };
 }
-function keyFaker(e, st, def, K) {
+function keyTimEm(e, st, def, K) {
   return false;
 }
-function endFaker(st, def, K) {
+function endTimEm(st, def, K) {
   clearMine(st);
   st.desks = [];
 }
 
 // ==================================================================
-// 30. GÁNH TEAM — đế vương không chịu về nếu trận "Liên Minh Huyễn Hoặc"
-// chưa thắng. 12 hiệp, mỗi hiệp thanh nhịp vàng chạy 0,9–1,5 giây (ngẫu
-// nhiên) rồi mở đúng 0,32 giây: hiện "GANK!" là bấm SPACE. Cần 7/12 mạng.
-// Bấm sớm khi chưa mở hoặc trễ nhịp đều mất một mạng — bấm loạn là thua.
-// Từ hiệp 6: có bóng người đứng ở cửa (chưa ai dám nhìn lại).
+// 30. VỀ TRƯỚC MẸ — đón em trai Lan ở quán net Hàng Bồ, dừng 1,5 giây ở
+// sạp rau (bó rau muống hiện lên trên xe), rồi chở em về shop áo Hàng Đào
+// trước khi mẹ về tới. Mẹ Lan đi xe máy XANH, đầu xe dựng cái CHỔI, tuần
+// tra đường phố giữa quán net và shop (dùng lại walker đường phố của m28:
+// buildNet/attachNet/moveWalker). Thấy Minh (<24m, không tòa nhà chắn
+// giữa) thì đuổi 9 m/s tối đa 12s; cắt đuôi được (>45m hoặc kín tòa nhà
+// 4s) thì quay lại tuần tra; bám dưới 5m đủ 2.5s là bắt được — thua.
+// Mỗi nhiệm vụ nhóc bấm còi 2 lần (còi thật), mẹ lao tới chỗ vừa có tiếng.
 // ==================================================================
-const WIN_TALKS = [
-  { sp: '', vi: 'Hiệp cuối, Minh bấm đúng lúc. Màn hình hiện CHIẾN THẮNG! Cả quán net đứng dậy vỗ tay như xem chung kết.' },
-  { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Thấy chưa! Em nằm yên một chỗ cho anh dễ đánh đấy. Chiến thuật cả."' },
-  { sp: 'Mẹ Lan', vi: 'VỀ NHÀ. CẢ HAI.' },
-  { sp: 'Minh', vi: 'Cháu... cháu có phải con cô đâu ạ?' },
+const HONK_TALKS = [
+  { vi: '"Anh ơi cái còi này kêu to không? Để em thử."', en: '"Bro, is this horn loud? Let me try."' },
+  { vi: '"Em thử lại lần nữa nhé, nãy chưa kêu hết."', en: '"One more go — that honk didn\'t finish."' },
 ];
-
-function nextLead(P) { return P.leadMin + Math.random() * P.leadVar; }
-// Kết thúc một hiệp: sang hiệp kế, hoặc chốt trận (win/lose) sau hiệp cuối.
-function advanceRound(st, def, K) {
+const MOM_SEEN = { sp: 'Mẹ Lan', vi: '"Đứng lại! Về nhà ngay cho mẹ!"' };
+const MOM_TIMEOUT = [
+  { sp: '', vi: 'Mẹ về tới nhà trước mất rồi, đang đứng ở cửa, tay cầm chổi.' },
+];
+function vehOf(K) { const ps = K.ctx.player && K.ctx.player.state; return ps && ps.vehicle ? ps.vehicle : null; }
+// Có tòa nhà chắn giữa hai điểm không? Lấy mẫu dọc đoạn thẳng, gặp hộp
+// cao hơn đầu người (miny < 1.4 < 1.6 < maxy) là chắn.
+function momLosBlocked(K, x1, z1, x2, z2) {
+  const col = K.ctx.city && K.ctx.city.colliders;
+  if (!col || !col.query) return false;
+  for (let i = 1; i < 8; i++) {
+    const t = i / 8;
+    let bs = null;
+    try { bs = col.query(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t, 0.6); } catch (e) { return false; }
+    if (!bs || !bs.length) continue;
+    for (const b of bs) if (b.miny < 1.4 && b.maxy > 1.6) return true;
+  }
+  return false;
+}
+// Đứng trong hộp chắn cao hơn đầu người? (đi thẳng có thể cắt góc tòa nhà —
+// see momGo: bước nào lọt vào hộp thì lùi lại, ép rẽ theo mạng đường.)
+function momInBox(K, x, z) {
+  const col = K.ctx.city && K.ctx.city.colliders;
+  if (!col || !col.query) return false;
+  try {
+    for (const b of col.query(x, z, 0.3))
+      if (b.miny < 1.4 && b.maxy > 1.6 && x > b.minx && x < b.maxx && z > b.minz && z < b.maxz) return true;
+  } catch (e) { return false; }
+  return false;
+}
+// Minimap mẹ Lan: addMapLayer không có API gỡ — chỉ đăng ký MỘT lần cấp
+// module, và chỉ vẽ khi đang có nhiệm vụ ch6_trontme chạy và mẹ <120m.
+let TRONME_LAYER = false, TRONME_CUR = null;
+function ensureMomLayer(K) {
+  if (TRONME_LAYER || !K.ctx.hud || typeof K.ctx.hud.addMapLayer !== 'function') return;
+  TRONME_LAYER = true;
+  K.ctx.hud.addMapLayer((g, W2M, S, big) => {
+    const st = TRONME_CUR;
+    if (!st || !st.mom || st.time <= 0) return;
+    if (K.dist(st.mom.x, st.mom.z) > st.mapR) return;
+    let [mx, my] = W2M(st.mom.x, st.mom.z);
+    const pad = big ? 16 : 12;
+    const cl = mx < pad || mx > S - pad || my < pad || my > S - pad;
+    mx = K.clamp(mx, pad, S - pad); my = K.clamp(my, pad, S - pad);
+    const r = big ? S / 70 : (cl ? 5 : 7);
+    g.strokeStyle = 'rgba(0,0,0,0.85)';
+    g.lineWidth = big ? 2 : 1.6;
+    g.save();
+    g.translate(mx, my); g.rotate(-0.6);
+    g.fillStyle = '#8a5a2b'; g.fillRect(-1, -r, 2, r * 1.4);                        // cán chổi
+    g.fillStyle = '#41d673'; g.fillRect(-r * 0.55, r * 0.35, r * 1.1, r * 0.65);    // nét chổi
+    g.restore();
+    if (big) {
+      g.font = '700 ' + Math.round(S / 55) + 'px system-ui';
+      g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.lineWidth = 3;
+      g.strokeText('Mẹ Lan', mx + r + 4, my);
+      g.fillStyle = '#41d673';
+      g.imp = true;   // giữ tên marker như marker giver (code53)
+      g.fillText('Mẹ Lan', mx + r + 4, my);
+      g.imp = false;
+    }
+  });
+}
+function initTrontme(st, def, spot, K) {
   const P = def.params;
-  if (st.round >= P.rounds) {
-    st.finished = true;
-    if (st.kills >= P.need) K.talk(WIN_TALKS, { after: () => K.succeed() });
-    else K.fail();
+  st.mine = []; st.time = P.timer; st.hasVeg = false; st.vegT = 0;
+  st.honkLeft = P.honks; st.honkT = 18; st.warned = false; st.reliefT = 0; st.nagT = 0;
+  st.finished = false; st.mapR = P.mapR;
+  TRONME_CUR = st;
+  // shop áo Hàng Đào (đích) + quán net Hàng Bồ (spot của giver)
+  let shop = null;
+  try { shop = K.resolveSpot('hangdao'); } catch (e) { shop = null; }
+  if (!shop || !Number.isFinite(shop.x) || !Number.isFinite(shop.z)) shop = SPOTS.hangdao;
+  st.shop = { x: shop.x, z: shop.z };
+  st.net = { x: spot.x, z: spot.z };
+  // Sạp rau: vuông góc với đoạn net–shop, đẩy xa dần sao cho cả hành trình
+  // ≥500m (VIEC: gần quá thì dời sạp ra xa).
+  const dx = st.shop.x - st.net.x, dz = st.shop.z - st.net.z;
+  const L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L;
+  const mx = (st.net.x + st.shop.x) / 2, mz = (st.net.z + st.shop.z) / 2;
+  let vp = null;
+  for (let off = 160; off <= 520; off += 60) {
+    const d = K.dryPoint(mx + nx * off, mz + nz * off);
+    vp = K.kerb(K.snapPoint(d.x, d.z));   // kerb: đẩy lên vỉa hè, không giữa đường
+    if (Math.hypot(vp.x - st.net.x, vp.z - st.net.z) + Math.hypot(st.shop.x - vp.x, st.shop.z - vp.z) >= 500) break;
+  }
+  st.veg = vp;
+  // Hàng rau ra dáng: mẹt tre + vài bó rau + người bán + biển "RAU", gom một
+  // group cho end() dọn gọn; xoay mặt sạp về phía đường (về phía net–shop).
+  const stand = new K.THREE.Group();
+  stand.add(cylM(K, 0xc8a45a, 1.9, 0.09, 0, 0.78, 0));   // mẹt (mặt tre)
+  for (let i = 0; i < 3; i++) {                          // chân mẹt
+    const a = i * Math.PI * 2 / 3 + 0.5;
+    stand.add(cylM(K, 0x6b4a2b, 0.09, 0.74, Math.cos(a) * 0.7, 0.37, Math.sin(a) * 0.7));
+  }
+  for (let i = 0; i < 4; i++) {                          // vài bó rau trên mẹt
+    const a = i * 1.7 + 0.4;
+    stand.add(sphM(K, i % 2 ? 0x3f7d3a : 0x4f8a3b, 0.42, Math.cos(a) * 0.5, 0.98, Math.sin(a) * 0.5));
+    stand.add(cylM(K, 0x7a9a3a, 0.09, 0.5, Math.cos(a) * 0.66, 0.92, Math.sin(a) * 0.66));
+  }
+  stand.add(sphM(K, 0x4f8a3b, 0.55, 1.3, 0.28, 0.4));    // bó rau để bậc xuống
+  stand.add(sphM(K, 0x3f7d3a, 0.48, -1.25, 0.24, -0.25));
+  const vend = person(K, 0xd97b86, 1);                   // người bán
+  vend.position.set(-0.25, 0, -1.2);
+  stand.add(vend);
+  stand.add(cylM(K, 0x6b4a2b, 0.08, 1.9, 1.55, 0.95, -0.75));  // biển "RAU": 2 cọc
+  stand.add(cylM(K, 0x6b4a2b, 0.08, 1.9, -0.05, 0.95, -1.0));
+  stand.add(blk(K, 0x2f7d32, 1.75, 0.58, 0.06, 0.75, 1.62, -0.87));
+  try {
+    if (typeof document !== 'undefined' && K.THREE.CanvasTexture) {
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 84;
+      const g2 = cv.getContext('2d');
+      g2.fillStyle = '#2f7d32'; g2.fillRect(0, 0, 256, 84);
+      g2.fillStyle = '#fff'; g2.font = 'bold 58px sans-serif';
+      g2.textAlign = 'center'; g2.textBaseline = 'middle';
+      g2.fillText('RAU', 128, 46);
+      const tex = new K.THREE.CanvasTexture(cv);
+      const pl = new K.THREE.Mesh(new K.THREE.PlaneGeometry(1.7, 0.54),
+        new K.THREE.MeshBasicMaterial({ map: tex, side: K.THREE.DoubleSide }));
+      pl.position.set(0.75, 1.62, -0.83);
+      stand.add(pl);
+    }
+  } catch (e) { /* headless: biển gỗ trơn */ }
+  stand.position.set(st.veg.x, groundAt(K, st.veg.x, st.veg.z), st.veg.z);
+  stand.rotation.y = Math.atan2(-nx, -nz);   // mặt sạp hướng về phía đường net–shop
+  st.mine.push(stand);
+  // Mẹ Lan: xe máy xanh + chổi dựng đầu xe, tag "Mẹ Lan" trên đầu. Đặt ở
+  // trung điểm net–shop, tuần tra trên mạng đường phố quanh đó (mạng rỗng
+  // thì đi vòng quanh điểm spawn).
+  const md = K.dryPoint(mx, mz);
+  st.mom = { x: md.x, z: md.z, h: 0, want: 0, state: 'patrol', chaseT: 0, noLosT: 0, nearT: 0, lure: null, wi: 0 };
+  const g = (K.biker && K.biker({ color: 0x1f7a3d, shirt: 0xd97b86, tpl: 2 })) || person(K, 0xd97b86, 1);
+  const tag = K.tag && K.tag('Mẹ Lan');
+  if (tag) { tag.position.set(0, 2.5, 0); g.add(tag); }
+  const broom = new K.THREE.Group();
+  broom.add(cylM(K, 0x8a5a2b, 0.035, 1.5, 0, 0.75, 0));
+  broom.add(blk(K, 0x3f7d3a, 0.22, 0.3, 0.1, 0, 0.05, 0));
+  broom.position.set(0, 0.55, 1.15);
+  broom.rotation.x = 0.5;
+  g.add(broom);
+  K.ctx.scene.add(g); st.mine.push(g); st.mom.g = g;
+  attachNet(st.mom, buildNet(K, (md.x + st.veg.x) / 2, (md.z + st.veg.z) / 2, 260));
+  if (!st.mom.net) {
+    st.mom.wps = [0, 1, 2, 3].map((i) => {
+      const a = (i * Math.PI) / 2;
+      const d2 = K.dryPoint(md.x + Math.cos(a) * 40, md.z + Math.sin(a) * 40);
+      return K.snapPoint(d2.x, d2.z);
+    });
+  }
+  poseWalker(st.mom, K, 0);
+  // Em trai Lan: pax thật (tpl 4, ghế trước) chờ ở quán net; headless =>
+  // K.pax null => coi như đã đón (mission vẫn chạy được trong smoke test).
+  const p0 = K.dryPoint(spot.x + 3, spot.z + 2);
+  st.pick = K.snapPoint(p0.x, p0.z);
+  st.kidP = K.pax ? K.pax({ x: st.pick.x, z: st.pick.z, tpl: 4, scale: 0.76, palette: { shirt: 0x8aff6a }, slot: 2, front: true, name: 'Em trai Lan' }) : null;
+  st.aboard = !st.kidP;
+  // bó rau muống: ẩn đến khi mua ở sạp
+  const vg = new K.THREE.Group();
+  vg.add(cylM(K, 0x4f8a3b, 0.05, 0.7, -0.08, 0.35, 0));
+  vg.add(cylM(K, 0x5da34a, 0.05, 0.62, 0.08, 0.31, 0.04));
+  vg.add(sphM(K, 0x3f7d3a, 0.3, 0, 0.62, 0));
+  if (vg.scale && vg.scale.setScalar) vg.scale.setScalar(0.6);
+  vg.visible = false;
+  vg.position.set(st.veg.x, groundAt(K, st.veg.x, st.veg.z), st.veg.z);
+  K.ctx.scene.add(vg); st.mine.push(vg); st.greens = vg;
+  ensureMomLayer(K);
+  for (const o of st.mine) if (!o.parent) K.ctx.scene.add(o);
+  K.setBeacon(st.kidP ? [{ x: st.pick.x, z: st.pick.z, color: K.KIT.uiGold, h: 16 }]
+    : [{ x: st.veg.x, z: st.veg.z, color: K.KIT.uiGold, h: 18 }]);
+  K.toast('Dừng xe cạnh em trai Lan cho nó lên, rồi ghé hàng rau.',
+    'Stop close so the kid climbs on up front, then swing by the veg stand for the greens.', '#ffd166');
+}
+// Cổng đón/rước nhóc (pattern famGate ch4 + paxAboard gig.js): xuống xe, hết
+// xăng, chết, bị bắt — nhóc tự alight rồi chờ; dừng gần trên xe là lên lại.
+function kidGate(st, def, K) {
+  const p = st.kidP;
+  if (!p) { st.aboard = true; return; }
+  if (p.gone) { try { p.respawn(st.pick.x, st.pick.z); } catch (e) { /* headless */ } }
+  if (p.st === 'seat') {
+    if (!st.aboard) {
+      st.aboard = true;
+      K.setBeacon(st.hasVeg ? [{ x: st.shop.x, z: st.shop.z, color: K.KIT.uiGold, h: 20 }]
+        : [{ x: st.veg.x, z: st.veg.z, color: K.KIT.uiGold, h: 18 }]);
+    }
     return;
   }
-  st.round++;
-  st.phase = 'lead'; st.roundT = 0;
-  st.lead = nextLead(P);
-  if (st.barFill) { st.barFill.scale.x = 0.03; st.barFill.material = mat(K, K.KIT.uiGold); }
-  if (st.round === P.momRound && !st.mom) {
-    const mx = st.base.x + 8, mz = st.base.z + 8;
-    st.mom = person(K, 0x7a3a5a, 1, 'Cô bán hàng');
-    st.mom.position.set(mx, groundAt(K, mx, mz), mz);
-    K.ctx.scene.add(st.mom);
-    st.mine.push(st.mom);
-    K.toast('(Có ai đó đứng ở cửa từ giữa trận. Chưa ai dám quay lại nhìn.)',
-      '(Someone has been standing at the door since the second half... nobody dares look back.)', '#ffd166');
+  if (p.st === 'off' || p.st === 'home') return;   // đang bộ về — để em ấy về
+  if (p.st === 'wait' || p.st === 'idle') {
+    if (K.onScooter() && K.speed() < 10 && K.dist(st.pick.x, st.pick.z) < 13) {
+      if (p.board({})) st.phase = 'ride';
+    }
   }
 }
-function initTeam(st, def, spot, K) {
-  const P = def.params;
-  st.mine = []; st.round = 1; st.kills = 0; st.finished = false;
-  st.phase = 'lead'; st.roundT = 0; st.lead = nextLead(P); st.hintT = 0; st.mom = null;
-  const bs = K.kerb(spot);   // quán net + beacon: vỉa hè, không giữa lòng đường
-  const p0 = K.kerb(K.dryPoint(bs.x, bs.z));
-  st.base = { x: p0.x, z: p0.z };
-  const gy = groundAt(K, p0.x, p0.z);
-  // bàn chiến của đế vương + Minh: màn của nhóc sáng nhất (như mọi đế vương)
-  st.mine.push(blk(K, 0x5a3d2b, 3.4, 0.8, 1.3, p0.x, 0.4, p0.z));
-  st.mine.push(blk(K, 0xd8f4ff, 1.0, 0.66, 0.12, p0.x - 0.9, 1.15, p0.z - 0.4));
-  st.mine.push(blk(K, 0x223048, 1.0, 0.66, 0.12, p0.x + 0.9, 1.15, p0.z - 0.4));
-  st.mine.push(sphM(K, 0x9fd8ff, 1.4, p0.x - 0.9, 1.75, p0.z - 0.4));
-  st.op = person(K, K.KIT.shirt[4], 1, 'Đế vương'); // đế vương
-  st.op.position.set(p0.x - 0.9, gy, p0.z + 1.1);
-  K.ctx.scene.add(st.op);
-  st.mine.push(st.op);
-  // thanh nhịp phía trên bàn chiến: nền tối + thanh vàng đầy dần, mở = xanh
-  st.barBg = blk(K, 0x223048, 3.2, 0.14, 0.14, p0.x, 2.2, p0.z - 0.4);
-  st.barFill = blk(K, K.KIT.uiGold, 3.1, 0.1, 0.1, p0.x, 2.2, p0.z - 0.4);
-  st.barFill.scale.x = 0.03;
-  st.mine.push(st.barBg); st.mine.push(st.barFill);
-  // 3 bàn khách phía sau — khán giả của trận chung kết
-  for (let i = 0; i < 3; i++) {
-    const dx = (i - 1) * 10;
-    const d = K.dryPoint(p0.x + dx, p0.z - 9);
-    st.mine.push(blk(K, 0x5a3d2b, 2.4, 0.8, 1.2, d.x, 0.4, d.z));
-    st.mine.push(blk(K, 0x223048, 1.0, 0.66, 0.12, d.x, 1.15, d.z - 0.35));
-    const g = person(K, K.KIT.shirt[(i + 1) % K.KIT.shirt.length], 1);
-    g.position.set(d.x, groundAt(K, d.x, d.z), d.z + 1.6);
-    st.mine.push(g);
+// back onto the grid at the nearest corner in plain sight
+function momGrid(m, K) {
+  const n = m.net;
+  let best = -1, bd = Infinity;
+  for (const i of n.adj.keys()) {
+    const a = n.nodes[i], d = Math.hypot(a.x - m.x, a.z - m.z) + (momLosBlocked(K, m.x, m.z, a.x, a.z) ? 200 : 0);
+    if (d < bd) { bd = d; best = i; }
   }
-  // quầy net + cửa
-  st.mine.push(blk(K, 0x4a2f1d, 6, 1.1, 1.2, p0.x, 0.55, p0.z + 9));
-  for (const o of st.mine) K.ctx.scene.add(o);
-  K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 18 }]);
+  n.lost = false;
+  if (best < 0) return;
+  n.at = n.to = best; n.from = -1; m.tx = n.nodes[best].x; m.tz = n.nodes[best].z;
 }
-function tickTeam(h, st, def, K) {
+// She rides to (tx,tz) along the streets: straight only when nothing stands
+// between, otherwise corner to corner — never through a house.
+function momGo(m, K, tx, tz, s) {
+  const n = m.net;
+  const step = (x, z) => {
+    const dx = x - m.x, dz = z - m.z, L = Math.hypot(dx, dz) || 1, q = Math.min(L, s);
+    const ox = m.x, oz = m.z;
+    m.x += dx / L * q; m.z += dz / L * q; m.want = Math.atan2(dx, dz);
+    // corner clip: step would enter a tall box — revert, caller re-routes
+    if (momInBox(K, m.x, m.z) && !momInBox(K, ox, oz)) { m.x = ox; m.z = oz; return -1; }
+    return L;
+  };
+  // m.fg: bước thẳng vừa cắt góc → lát này ép đi theo mạng đường
+  if (!n || (!m.fg && !momLosBlocked(K, m.x, m.z, tx, tz))) {
+    if (step(tx, tz) < 0) m.fg = true;
+    if (n) n.lost = true; // direct move: grid route is stale
+    return;
+  }
+  m.fg = false;
+  if (n.lost || n.to === undefined) momGrid(m, K);
+  const r = step(m.tx, m.tz);
+  if (r < 0) {
+    // not reachable from here: treat the node as skipped, pick another
+    n.from = n.at; n.at = n.to;
+    let best = -1, bd = Infinity;
+    for (const i of n.adj.get(n.at) || []) {
+      const d = Math.hypot(n.nodes[i].x - tx, n.nodes[i].z - tz) + (i === n.from ? 500 : 0);
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best >= 0) { n.to = best; m.tx = n.nodes[best].x; m.tz = n.nodes[best].z; }
+    else n.lost = true;
+    return;
+  }
+  if (r < 1) {
+    n.from = n.at; n.at = n.to;
+    let best = -1, bd = Infinity;
+    for (const i of n.adj.get(n.at) || []) {
+      const d = Math.hypot(n.nodes[i].x - tx, n.nodes[i].z - tz) + (i === n.from ? 60 : 0);
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best >= 0) { n.to = best; m.tx = n.nodes[best].x; m.tz = n.nodes[best].z; }
+  }
+}
+// Mẹ Lan: lure (tiếng còi) → tuần tra/đuổi → phát hiện → cắt đuôi → bắt.
+function tickMom(st, def, K, h) {
+  const P = def.params, m = st.mom;
+  const px = K.px(), pz = K.pz();
+  const d = Math.hypot(px - m.x, pz - m.z);
+  const los = !momLosBlocked(K, m.x, m.z, px, pz);
+  if (m.lure) {   // nhóc vừa bấm còi — mẹ lao tới chỗ có tiếng
+    const dx = m.lure.x - m.x, dz = m.lure.z - m.z, L = Math.hypot(dx, dz);
+    if (L < 3) m.lure = null;
+    else {
+      const s = Math.min(L, P.chase * h);
+      momGo(m, K, m.lure.x, m.lure.z, s);
+      poseWalker(m, K, h);
+      m.lureT = (m.lureT || 0) + h;
+      if (m.lureT > 14 || d < P.seeR && los) { m.lure = null; m.lureT = 0; }
+      return;
+    }
+  }
+  if (m.state === 'chase') {
+    m.chaseT += h;
+    m.noLosT = los ? 0 : m.noLosT + h;
+    momGo(m, K, px, pz, Math.min(d, P.chase * h));
+    if (m.chaseT >= P.chaseMax || d > P.loseR || m.noLosT >= P.hideT) {
+      m.state = 'patrol'; m.chaseT = 0; m.noLosT = 0; m.nearT = 0;
+      st.reliefT = 8;
+      K.toast('Thoát rồi. Mẹ Lan đang hỏi đường ông bán phở.',
+        'Shaken her off. Lan\'s mom is asking the pho vendor for directions.', '#8aff6a');
+    }
+  } else {
+    if (m.net && m.net.lost) momGrid(m, K);
+    const ox = m.x, oz = m.z;
+    if (!moveWalker(m, P.patrol, h)) {   // không có mạng đường: đi vòng quanh spawn
+      const wps = m.wps;
+      if (wps && wps.length) {
+        const wp = wps[m.wi];
+        const dx = wp.x - m.x, dz = wp.z - m.z, L = Math.hypot(dx, dz), step = P.patrol * h;
+        if (L <= step + 0.01) { m.x = wp.x; m.z = wp.z; m.wi = (m.wi + 1) % wps.length; }
+        else { m.x += dx / L * step; m.z += dz / L * step; m.want = Math.atan2(dx, dz); }
+      }
+    } else if (momInBox(K, m.x, m.z) && !momInBox(K, ox, oz)) {
+      // corner clip when patrolling: back up, force moveWalker to re-pick a node
+      m.x = ox; m.z = oz; m.net.to = undefined;
+    }
+    if (d < P.seeR && los) {
+      m.state = 'chase'; m.chaseT = 0; m.noLosT = 0;
+      K.toast('Mẹ Lan: ' + MOM_SEEN.vi, 'Lan\'s mom: "Stop! Home, right now!"', '#ff8a7a');
+    }
+  }
+  // bắt được: bám dưới catchR đủ catchT giây
+  if (m.state === 'chase' && d < P.catchR) {
+    m.nearT += h;
+    if (m.nearT >= P.catchT) {
+      st.finished = true;
+      K.fail();
+      return;
+    }
+  } else m.nearT = 0;
+  poseWalker(m, K, h);
+}
+function tickTrontme(h, st, def, K) {
   const P = def.params;
   if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
-  if (K.dead()) return;
   if (st.finished) return;
-  if (K.onScooter()) {
-    st.hintT -= h;
-    if (st.hintT <= 0) {
-      st.hintT = 4;
-      K.toast('Xuống xe đã rồi hẵng chơi. Ai lại phi xe vào quán net!', 'No gaming on the bike — park it, the Emperor is watching.', '#ffd166');
-    }
+  if (K.dead()) return;
+  st.time -= h;
+  if (st.time <= 0) {
+    st.time = 0; st.finished = true;
+    K.fail(MOM_TIMEOUT);
     return;
   }
-  st.roundT += h;
-  if (st.phase === 'lead') {
-    if (st.barFill) st.barFill.scale.x = K.clamp(st.roundT / st.lead, 0.03, 1);
-    if (st.roundT >= st.lead) {
-      st.phase = 'open'; st.roundT = 0;
-      if (st.barFill) { st.barFill.scale.x = 1; st.barFill.material = mat(K, K.KIT.uiGreen); }
-      K.toast('GANK!', 'GANK!', '#8aff6a');
+  if (st.reliefT > 0) st.reliefT -= h;
+  kidGate(st, def, K);
+  st.nagT -= h;
+  // còi ×2: báo trước honkWarn giây bằng câu của nhóc, rồi còi thật — mẹ
+  // lao tới chỗ vừa có tiếng (lure), người chơi tranh thủ rẽ phố.
+  if (st.aboard && st.honkLeft > 0) {
+    st.honkT -= h;
+    if (!st.warned && st.honkT <= P.honkWarn) {
+      st.warned = true;
+      const t = HONK_TALKS[P.honks - st.honkLeft];   // honkLeft chưa trừ: 2=>câu 1, 1=>câu 2
+      K.toast(t.vi, t.en, '#ffd166');
     }
-  } else if (st.roundT > P.win) {
-    // trễ nhịp: để tuột một mạng
-    K.toast('Chậm mất rồi, hụt một mạng. Cả đội quay sang nhìn.', 'Missed the window — a kill slips away. The team says nothing.', '#ff4d6d');
-    advanceRound(st, def, K);
+    if (st.honkT <= 0) {
+      st.honkLeft--; st.warned = false; st.honkT = 30;
+      const v = vehOf(K);
+      if (v && v.honk) { try { v.honk(); } catch (e) { /* headless */ } }
+      st.mom.lure = { x: K.px(), z: K.pz() };
+    }
+  }
+  tickMom(st, def, K, h);
+  if (st.finished) return;
+  // sạp rau: dừng trong vegR đủ vegT giây — bó rau muống hiện lên trên xe
+  if (!st.hasVeg && st.aboard) {
+    if (K.dist(st.veg.x, st.veg.z) < P.vegR && K.speed() < 3) {
+      st.vegT += h;
+      if (st.vegT >= P.vegT) {
+        st.hasVeg = true;
+        st.greens.visible = true;
+        K.toast('Mua xong bó rau muống. Giờ thì trông như con ngoan rồi.',
+          'Water spinach secured. Now I look like a good boy.', '#8aff6a');
+        K.setBeacon([{ x: st.shop.x, z: st.shop.z, color: K.KIT.uiGold, h: 20 }]);
+      }
+    } else st.vegT = 0;
+  }
+  // bó rau buộc trên ghi đông: 0,8m trước xe, ~1m cao, nghiêng và xoay theo xe
+  if (st.hasVeg) {
+    const ps = K.ctx.player && K.ctx.player.state;
+    if (ps && ps.vehicle && !ps.onFoot) {
+      const hd = ps.vehicle.state ? ps.vehicle.state.heading : 0;
+      st.greens.position.set(K.px() + Math.sin(hd) * 0.55 - Math.cos(hd) * 0.42, groundAt(K, K.px(), K.pz()) + 0.98, K.pz() + Math.cos(hd) * 0.55 + Math.sin(hd) * 0.42);
+      st.greens.rotation.set(Math.PI, hd, 0.12);
+    }
+  }
+  // shop áo: đủ nhóc + rau mới được về
+  if (K.dist(st.shop.x, st.shop.z) < P.shopR) {
+    if (st.aboard && st.hasVeg) {
+      st.finished = true;
+      K.succeed();
+    } else if (st.nagT <= 0) {
+      st.nagT = P.nagT;
+      K.toast(st.hasVeg ? 'Có rau rồi mà quên người. Em trai Lan chưa lên xe.' : 'Chưa mua rau, mẹ hỏi một câu là lộ. Quay lại hàng rau đã.',
+        st.hasVeg ? 'The veg is on but the kid isn\'t — go pick him up.' : 'No veg yet — one question from Mom and you\'re exposed. Go back for the greens.', '#ffd166');
+    }
   }
 }
-function keyTeam(e, st, def, K) {
-  if (!e || e.code !== 'Space' || e.repeat) return false;
-  if (K.dead()) return false;
-  if (st.finished) return false;
-  if (K.onScooter()) return false; // đang cưỡi: Space là phanh, nhả cho main.js
+function hudTrontme(st, def, en) {
   const P = def.params;
-  if (st.phase === 'open') {
-    st.kills++;
-    K.toast('Hạ thêm một thằng! ' + st.kills + '/' + P.rounds + ' mạng, chuẩn!', 'Kill! ' + st.kills + '/' + P.rounds + ' — on the beat.', '#8aff6a');
-    advanceRound(st, def, K);
-    return true;
-  }
-  // bấm sớm khi chưa mở — lao vào chết trước
-  K.toast('Bấm sớm quá! Một mình lao vào năm thằng, chết luôn.', 'Too eager — pressed before the window, died on the engage. A kill lost.', '#ff4d6d');
-  advanceRound(st, def, K);
-  return true;
-}
-function hudTeam(st, def, en) {
-  const P = def.params;
-  const r = Math.min(st.round, P.rounds);
+  const t = Math.max(0, Math.ceil(st.time));
+  const mom = st.reliefT > 0
+    ? (en ? 'Shaken her off!' : 'Cắt đuôi được rồi')
+    : st.mom && st.mom.state === 'chase'
+      ? (en ? 'Mom spotted you — RUN!' : 'Mẹ thấy rồi, chạy!')
+      : (en ? 'Mom hasn\'t seen you' : 'Mẹ chưa thấy');
+  const veg = st.hasVeg ? (en ? 'veg on board' : 'có rau trên xe') : (en ? 'veg: not yet' : 'rau: chưa mua');
   return {
-    prog: en
-      ? 'Round ' + r + '/' + P.rounds + ' — kills ' + st.kills + '/' + P.need + ' — SPACE when "GANK!" shows'
-      : 'Hiệp ' + r + '/' + P.rounds + ' — hạ mạng ' + st.kills + '/' + P.need + ' — SPACE khi hiện "GANK!"',
-    bar: st.phase === 'open' ? 1 : Math.min(1, Math.max(0, st.roundT / st.lead)),
+    prog: en ? mom + ' | ' + veg + ' | ' + t + 's left' : mom + ' — ' + veg + ' — còn ' + t + 's',
+    bar: Math.max(0, Math.min(1, st.time / P.timer)),
   };
 }
-function endTeam(st, def, K) {
+function keyTrontme(e, st, def, K) {
+  return false;
+}
+function endTrontme(st, def, K) {
   clearMine(st);
-  st.op = null; st.barBg = null; st.barFill = null; st.mom = null; st.base = null;
+  if (TRONME_CUR === st) TRONME_CUR = null;
+  st.mom = null; st.greens = null; st.kidP = null; st.veg = null; st.shop = null; st.pick = null;
 }
 
 // ------------------------------------------------------------------ TYPES
@@ -947,8 +1236,8 @@ export const TYPES = {
   ch6_live: { init: initLive, tick: tickLive, hud: hudLive, key: keyLive, end: endLive },
   ch6_ship: { init: initShip, tick: tickShip, hud: hudShip, key: keyShip, end: endShip },
   ch6_bom: { init: initBom, tick: tickBom, hud: hudBom, key: keyBom, end: endBom },
-  ch6_faker: { init: initFaker, tick: tickFaker, hud: hudFaker, key: keyFaker, end: endFaker },
-  ch6_team: { init: initTeam, tick: tickTeam, hud: hudTeam, key: keyTeam, end: endTeam },
+  ch6_timem: { init: initTimEm, tick: tickTimEm, hud: hudTimEm, key: keyTimEm, end: endTimEm },
+  ch6_trontme: { init: initTrontme, tick: tickTrontme, hud: hudTrontme, key: keyTrontme, end: endTrontme },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -1068,7 +1357,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch6m29', num: 29, title: 'Faker Việt Nam', type: 'ch6_faker', reward: 65000,
+      id: 'ch6m29', num: 29, title: 'Trốn học', type: 'ch6_timem', reward: 65000,
       giver: {
         name: 'Lan (shop áo Hàng Đào)', short: 'Lan',
         where: { vi: 'Shop áo của Lan — phố Hàng Đào', en: "Lan's shirt shop — Hang Dao street" },
@@ -1077,9 +1366,9 @@ export const CHAPTER = {
         objEn: 'Find Lan — Hang Dao shirt shop (Q to talk)',
       },
       intro: [
-        { sp: 'Lan', vi: 'Anh Minh ơi... em trai em lại trốn học rồi. Nó đang ở quán net Hàng Bồ, tự xưng là đế vương ở đấy.' },
-        { sp: 'Minh', vi: 'À, cái thằng bấm còi suốt cầu Long Biên hôm nọ! Đế vương thì phải có lính chứ, sao lại trốn mẹ?' },
-        { sp: 'Lan', vi: 'Anh nhanh lên giúp em, mẹ em đang cầm chổi đi ra đấy rồi!' },
+        { sp: 'Lan', vi: 'Anh Minh ơi, em trai em lại trốn học rồi. Nó đang ngồi ở quán net Hàng Bồ.' },
+        { sp: 'Minh', vi: 'À, cái thằng bấm còi suốt cầu Long Biên hôm nọ! Sao em không ra gọi nó về?' },
+        { sp: 'Lan', vi: 'Em mà đi thì ai bán hàng? Anh nhanh lên, mẹ em cầm chổi đi ra đấy rồi!' },
       ],
       objective: {
         vi: 'Tìm em trai Lan ở quán net Hàng Bồ: có 5 bàn, tới gần từng bàn để xem. Nhầm bàn thì mẹ Lan tới sớm hơn 20 giây. Bạn có 90 giây.',
@@ -1087,55 +1376,59 @@ export const CHAPTER = {
       },
       params: { momT: 90, wrongPenalty: 20, deskR: 4.5, desks: 5, deskGap: 10, hintAt: 40 },
       success: [
-        { sp: '', vi: 'Tìm thấy đế vương rồi: ngai vàng là ghế nhựa, hạ 0 mạng, chết 12 lần, tự tin 100%.' },
-        { sp: 'Minh', vi: 'Chết 12 lần mà ngồi như có 6 cúp vô địch. Thôi được, thắng một trận thì có gì khó.' },
+        { sp: '', vi: 'Tìm thấy em trai Lan rồi. Nó tắt máy còn nhanh hơn lúc bật.' },
+        { sp: 'Minh', vi: 'Lên xe, về nhà trước khi mẹ em tới.' },
       ],
       fail: [
-        { sp: '', vi: 'Cửa quán net bật ra: mẹ Lan đứng đó, tay cầm chổi. Đế vương lặng lẽ đi theo mẹ về.' },
-        { sp: 'Minh', vi: 'Chậm mất một bước rồi. Đế vương ơi, bảo trọng.' },
+        { sp: '', vi: 'Cửa quán net bật ra: mẹ Lan đứng đó, tay cầm chổi. Thằng bé lặng lẽ đi theo mẹ về.' },
+        { sp: 'Minh', vi: 'Chậm mất một bước rồi. Em ơi, bảo trọng.' },
       ],
-      joke: 'Đế vương không sợ ai cả. Trừ mẹ.',
+      joke: 'Cô giáo hỏi: "Hôm qua sao em nghỉ học?" Thằng bé đáp: "Dạ, nhà em có việc." Việc đó là trốn mẹ.',
       captions: [
-        CAP('Hôm nay gặp Faker Việt Nam. Faker thật có 6 cúp, em ấy có 6 lần bị chủ quán nhắc trả tiền.', '@fakerVN', 'đế vương không chấp gà 👑'),
-        CAP('Quán net Hàng Bồ có một đế vương. Ngai vàng của em ấy là cái ghế nhựa.', '@fakerVN', 'ghế gaming nhé'),
-        CAP('0/12 nhưng tự tin 100%. Thanh xuân là thế.', '@chu_quannet', 'đế vương trả tiền giờ chơi đi đã'),
+        CAP('Đi tìm một cậu bé trốn học. Cậu bảo đang học Lịch sử, màn hình thì đang bắn nhau.', '@em_trai_lan', 'lịch sử có đánh nhau mà anh'),
+        CAP('Quán net Hàng Bồ: nghe tiếng dép của mẹ là cả quán im phăng phắc.', '@me_lan', 'Bác còn chưa vào tới cửa đấy.'),
+        CAP('Nó chơi game cả buổi sáng, thua cả buổi sáng.', '@chu_quannet', 'thua mà chưa trả tiền giờ chơi'),
       ],
     },
     {
-      id: 'ch6m30', num: 30, title: 'Gánh team', type: 'ch6_team', reward: 70000,
-      // code46 VIEC#6: 10.000₫ tiền giờ quán net — ví phải có trước, trừ trước khi vào chơi
-      need: 10000, fee: 10000,
-      needLine: { sp: 'Chủ quán net', vi: 'Quán net không cho ghi nợ. Kiếm chục nghìn rồi quay lại.' },
+      id: 'ch6m30', num: 30, title: 'Về trước mẹ', type: 'ch6_trontme', reward: 70000,
       giver: {
-        name: 'Faker Việt Nam (em trai Lan)', short: 'Đế vương',
+        name: 'Em trai Lan', short: 'Em trai Lan',
         where: { vi: 'Quán net Hàng Bồ', en: 'Net café, Hang Bo street' },
         spot: 'hangbai',
-        objVi: 'Tìm đế vương — quán net Hàng Bồ (Q để nói chuyện)',
-        objEn: 'Find the Emperor — Hang Bo net café (Q to talk)',
+        objVi: 'Tìm em trai Lan — quán net Hàng Bồ (Q để nói chuyện)',
+        objEn: 'Find Lan\'s brother — Hang Bo net café (Q to talk)',
       },
       intro: [
-        { sp: 'Minh', vi: 'Thắng một trận thì dễ — nhưng game gì đây?' },
-        { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Liên Minh Huyễn Hoặc! Thấy chữ GANK! thì bấm SPACE là hạ được một thằng. Anh cứ đánh, em lo phần... động viên."' },
-        { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Có 12 hiệp, hạ được 7 mạng là thắng. Thắng thì em về nhà, em hứa bằng danh dự đế vương."' },
+        { sp: 'Minh', vi: 'Lên xe, anh chở về. Mẹ em đâu rồi?' },
+        { sp: 'Em trai Lan', vi: '"Mẹ đang đi xe máy lùng em khắp phố. Xe màu xanh, đầu xe dựng cái chổi."' },
+        { sp: 'Minh', vi: 'Đi tìm con mà mang chổi làm gì?' },
+        { sp: 'Em trai Lan', vi: '"Để quét em về ạ."' },
+        { sp: 'Em trai Lan', vi: '"Anh ghé mua hộ em bó rau. Mẹ hỏi thì em bảo em đi chợ."' },
       ],
       objective: {
-        vi: 'Gánh team "Liên Minh Huyễn Hoặc": có 12 hiệp, thấy chữ "GANK!" thì bấm SPACE. Hạ được 7 mạng là thắng. Bấm sớm quá hay chậm quá đều hụt.',
-        en: 'Carry the "Liên Minh Huyễn Hoặc" team: 12 rounds — press SPACE on every "GANK!" to score a kill, and you need 7 of 12. Tapping early or missing the beat costs a kill.',
+        vi: 'Chở em trai Lan ghé mua bó rau rồi về shop áo Hàng Đào, trước khi mẹ về tới nhà. Mẹ đi xe máy xanh, đầu xe có cái chổi. Thấy mẹ thì rẽ phố khác, để mẹ bám sát là thua.',
+        en: 'Take Lan\'s brother past the veg stand, then to the Hang Dao shirt shop before Mom gets home. Mom rides a green scooter with a broom up front — turn down another street when she spots you; let her latch on and you lose.',
       },
-      params: { rounds: 12, need: 7, win: 0.32, leadMin: 0.9, leadVar: 0.6, momRound: 6 },
+      params: {
+        timer: 200, patrol: 5, chase: 8.5, seeR: 24, chaseMax: 12, loseR: 45, hideT: 4,
+        catchR: 5, catchT: 2.5, mapR: 120, honks: 2, honkWarn: 2, vegT: 1.5, vegR: 9, shopR: 12, nagT: 12,
+      },
       success: [
-        { sp: '', vi: 'Trên đường về: đế vương đi trước, Minh đi giữa, mẹ Lan cầm chổi đi sau cùng.' },
-        { sp: 'Faker Việt Nam (em trai Lan)', vi: '"Trận đầu tiên em thắng trong năm nay đấy anh ạ... Đáng để bị ăn chổi."' },
+        { sp: '', vi: 'Về tới nơi. Hai phút sau mẹ Lan về, thấy con trai đang ngồi nhặt rau.' },
+        { sp: 'Mẹ Lan', vi: '"Ơ, hôm nay ngoan thế con?"' },
+        { sp: 'Em trai Lan', vi: '"Con đi chợ giúp mẹ mà."' },
+        { sp: 'Minh', vi: 'Thằng này diễn còn giỏi hơn chơi game.' },
       ],
       fail: [
-        { sp: '', vi: 'Hết 12 hiệp mà chưa đủ 7 mạng. Đế vương gục xuống bàn phím: "Anh còn gà hơn cả em."' },
-        { sp: 'Minh', vi: 'Câu này đau hơn cả thua. Làm lại!' },
+        { sp: '', vi: 'Mẹ Lan bắt được rồi. Thằng bé bị xách tai về, còn Minh bị chỉ chổi vào mặt.' },
+        { sp: 'Minh', vi: 'Cháu chỉ là xe ôm thôi bác ơi!' },
       ],
-      joke: 'Minh đánh 12 hiệp mới hạ được 7 mạng. Mẹ Lan chỉ đứng ở cửa mà cả quán bỏ máy.',
+      joke: 'Mẹ Lan nhìn bó rau rồi hỏi: "Rau này bao nhiêu tiền?" Thằng bé bảo: "Con không biết, anh xe ôm trả." Thế là lộ.',
       captions: [
-        CAP('Cháu... cháu có phải con cô đâu ạ?', '@me_Lan', 'cả mày nữa à Minh 😤'),
-        CAP('Hôm nay tôi gánh cả đội. Xong mẹ Lan xách tai tôi về.', '@fakerVN', 'gà'),
-        CAP('Victory 🏆 (ảnh chụp màn hình, góc dưới có tay mẹ Lan)', '@lan_shop', 'anh về nhà em ăn mắng chung nhé'),
+        CAP('Chở một cậu bé đi trốn mẹ. Đường 500 mét mà đi như phim hành động.', '@me_lan', 'Cháu đi xe màu gì để bác nhớ mặt?'),
+        CAP('Bó rau muống cứu một mạng người 🥬', '@lan_shop', 'em trai em cả đời chưa đi chợ bao giờ 😂'),
+        CAP('Từ nay ai nhờ chở về nhà, mình hỏi trước: mẹ em có mang chổi không?', '@em_trai_lan', 'có ạ'),
       ],
     },
   ],
