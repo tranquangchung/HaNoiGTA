@@ -826,7 +826,7 @@ export const TYPES = {
         placeMine(st, K, g);
         const sl = { x: p.x - 0.2, z: p.z - 1.3 };
         K.addProp(K.makeNpc(sellCols[i % sellCols.length], null), sl.x, sl.z);
-        return { x: p.x, z: p.z, kind: s.kind, price: s.price, pitch: s.pitch, told: false };
+        return { x: p.x, z: p.z, kind: s.kind, cost: s.cost, price: s.price, pitch: s.pitch, told: false };
       });
       K.setBeacon(st.stalls.map((s) => ({ x: s.x, z: s.z, color: K.KIT.uiGold, h: 2.2 })));
     },
