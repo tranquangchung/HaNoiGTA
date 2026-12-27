@@ -45,7 +45,7 @@ export function create(ctx) {
   // ------------------------------------------------------------------ state
   const S = {
     v: 1, day: START_DAY, inv: {}, mk: {}, press: {}, dsales: [],
-    buyq: {},   // 'shopId|good' -> units bought back today (daily quota)
+    buyq: {},   // 'shopId' -> units bought back today, any goods (daily quota)
     robbedDay: -1, warnDay: -1, hinted: false, lastAbsHour: null,
     tickets: [], pawnStock: [], pawnDay: -1, ticketSeq: 1,
   };
@@ -191,7 +191,9 @@ export function create(ctx) {
     if (G.low) p = Math.min(p, r1k(G.base * 1.0625));
     return p;
   }
-  const buyRoom = (shopId, g) => Math.max(0, BUY_Q - (S.buyq[shopId + '|' + g] || 0));
+  // code66: hạn mức 24 món/phố/ngày tính CHUNG mọi mặt hàng (text + trade_data
+  // đã ghi vậy) — trước đây khoá theo 'shop|good' nên mỗi loại hàng còn 24 riêng
+  const buyRoom = (shopId, g) => Math.max(0, BUY_Q - (S.buyq[shopId] || 0));
 
   // ------------------------------------------------------------ markets
   function rollDay() {
@@ -561,7 +563,7 @@ export function create(ctx) {
     const paid = l.paid * n;
     removeInv(g, n);
     ps.money = (ps.money || 0) + got;
-    S.buyq[shop.id + '|' + g] = (S.buyq[shop.id + '|' + g] || 0) + n;
+    S.buyq[shop.id] = (S.buyq[shop.id] || 0) + n;   // code66: quota per street, any goods
     if (!G.market) S.press[shop.id + '|' + g] = Math.min(0.45, (S.press[shop.id + '|' + g] || 0) + n * 0.015);
     const pr = got - paid;
     toast('Đã bán ' + n + ' × ' + G.vi + ' — ' + fmt(got) + (paid > 0 ? (pr >= 0 ? '  (lãi ' : '  (lỗ ') + fmt(Math.abs(pr)) + ')' : ''),

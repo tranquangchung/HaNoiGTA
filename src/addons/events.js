@@ -8,7 +8,7 @@
 //   stalled  "Xe chết máy"        stay next to the dead scooter at the kerb 4 s
 //   puppet   "Múa rối nước"       19:00–22:00 on Hoàn Kiếm's north-east shore:
 //                                 floating stage, puppets, drum + flute loop;
-//                                 watch 20 s for a small reward once per night
+//                                 watch 20 s once per night: stamina + applause, no cash (code48 #6a)
 // Ambient layer (not an event slot):
 //   walking  "Phố đi bộ"          every 7th in-game day 19:00–24:00 the lake
 //                                 promenade gets extra walkers + performers
