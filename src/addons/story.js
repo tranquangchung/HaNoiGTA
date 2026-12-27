@@ -9,7 +9,7 @@
 // Enter/Space/Esc/chữ số chỉ bị "nuốt" khi UI cốt truyện (intro/hộp thoại/thẻ chương) đang mở.
 import { CHAPTERS, INTRO, SPOTS, TYPES } from './story_data.js';
 import { PAY_LINES, HOURS, GATES } from './story_pay.js';
-import { createCast } from './story_cast.js';
+import { createCast, lookOf } from './story_cast.js';
 import { makeFlag, makeGate, makePaint, makeTag, kerbSpot } from './waymark.js';
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { getLib } from '../world/35_chars.js';
@@ -2012,9 +2012,13 @@ export function create(ctx) {
     // tới nơi trèo lên sau xe người chơi. Headless không scene: pax trả null → giữ
     // đường primitive cũ để mission không kẹt trong smoke test.
     st.dropping = false;
-    st.h = paxSpawn({ x: st.pick.x, z: st.pick.z, tpl: 4, palette: { shirt: 0x7fd8ff }, satchel: true, name: 'John' });
+    // John phải đúng look trong story_cast.js — trước đây palette chỉ override
+    // shirt nên skin/hair/pants random mỗi lần spawn: khách Tây "đổi người"
+    // (da trắng trong thoại, da tối trên yên xe). lookOf trả CAST['John'].
+    const JL = lookOf('John');
+    st.h = paxSpawn({ x: st.pick.x, z: st.pick.z, tpl: JL.tpl, palette: { shirt: JL.shirt, pants: JL.pants, hair: JL.hair, skin: JL.skin }, satchel: true, scale: JL.sy, name: 'John' });
     if (!st.h) {
-      st.npc = makeNpc(0x7fd8ff, true);
+      st.npc = makeNpc(JL.shirt, true, 'John');
       addProp(st.npc, st.pick.x, st.pick.z);
     }
     updateTaxiBeacon();
