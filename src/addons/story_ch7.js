@@ -504,7 +504,7 @@ function initWheelie(st, def, spot, K) {
   // DOT2 bài 3: stats.crashes là số cộng dồn cả đời => ghi mốc gốc lúc init.
   st.lastCr = w ? w.stats.crashes : 0;
   if (!w) K.toast('Tập bốc đầu: giữ ↑ để lên ga, ← → giữ thăng bằng. Bánh trước chạm đất là làm lại đoạn đó',
-    'Wheelie practice at Ba Dinh square: hold ↑, balance with ← → — dropping the front resets the section', '#ffd166');
+    'Wheelie practice in the new district: hold ↑, balance with ← → — dropping the front resets the section', '#ffd166');
   else K.toast('Bấm phím / để bốc đầu — ↑ nâng đầu xe, ↓ hạ xuống, ← → giữ thăng bằng. Dựng quá 60 độ là lật!',
     'Press / to wheelie — ↑ lifts, ↓ lowers, ← → balances. Past 60 degrees you flip!', '#ffd166');
 }

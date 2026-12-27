@@ -1168,7 +1168,7 @@ export const CHAPTER = {
       fail: [
         { sp: '', vi: 'Muộn họp thật rồi. Anh khách gọi sếp: "Em đang trên đường." Thử lại nhé, đi êm và đừng để kẹt một chỗ quá lâu.' },
       ],
-      joke: 'Khách gọi sếp: "Em đang trên đường ạ." Không nói dối câu nào. Anh ấy ở trên đường 45 phút rồi.',
+      joke: 'Khách gọi sếp: "Em đang trên đường ạ." Không nói dối câu nào. Anh ấy ở trên đường 30 phút rồi.',
       captions: [
         CAP('Luồn lách như ninja 🥷', '@nhanvien_kimma', 'tới nơi sếp còn chưa tới 😎'),
         CAP('Kim Mã 8h sáng: 3 cây số, 45 phút, 1 khách khóc.', '@nhanvien_kimma', 'em không khóc, em đổ mồ hôi mắt'),

@@ -586,7 +586,8 @@ section('4. mission 19 — cả nhà: WIN duong dài (4 hanh vi noi tiep)');
   driveTo(W, st.dest.x + 5, st.dest.z, 5);
   W.cur.tick(0.1, st, W.def, W.K);
   ok(W.result === 'win', 'den ben kia cau => WIN');
-  ok(W.succeedPre && W.succeedPre[0] && W.succeedPre[0].vi.includes('Đủ cả nhà'), 'win kem pre-line "Ca nha du ca"');
+  // BUG_115325#1: dogLost=false (chó còn trên xe) => succeed trần + joke override, KHÔNG pre-line thiếu chó
+  ok(!W.succeedPre && W.succeedOpts && typeof W.succeedOpts.joke === 'string' && W.succeedOpts.joke.includes('Con chó'), 'win khi chó còn nguyên: không pre-line, joke override');
   ok(st.time > 0, 'con thoi gian (' + Math.round(st.time) + 's)');
   W.cur.end(st, W.def, W.K);
   ok(W.veh.group.children.length === 0 && st.mine.length === 0, 'end(): fam don sach');
@@ -611,7 +612,8 @@ section('4b. mission 19 — nhanh chó đuổi mèo (van thang) + LOE het gio');
   ok(st.cat && st.cat.parent === W.scene, 'meo van tai hienn (lan nay khong goi duoc)');
   driveTo(W, st.dest.x + 5, st.dest.z, 12);
   W.cur.tick(0.1, st, W.def, W.K);
-  ok(W.result === 'win' && W.succeedPre === undefined, 'van THANG du missing chó (K.succeed() khong pre-line)');
+  // BUG_115325#1: dogLost=true (chó bỏ đi) => succeed KÈM pre-line "con chó đâu"
+  ok(W.result === 'win' && W.succeedPre && W.succeedPre[0] && W.succeedPre[0].vi.includes('con chó đâu'), 'van THANG du missing chó => pre-line "con chó đâu"');
   W.cur.end(st, W.def, W.K);
   ok(st.dog.parent === null, 'end(): chó da goi');
   // LOE: het gio

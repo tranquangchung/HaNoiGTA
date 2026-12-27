@@ -436,17 +436,19 @@ function addRowProps(K, r) {
   return objs;
 }
 
-// m10: ba túi đồ ăn giấy xếp mép quán — geometry/material dùng chung, một
-// Group = một prop để lúc đón bạn thì dropProp gọn cả đống túi.
+// m10: túi đồ ăn giấy xếp mép quán (BAGS[quán] túi mỗi quán, tổng 6 túi khớp
+// lời thoại "ôm 6 túi") — geometry/material dùng chung, một Group = một prop
+// để lúc đón bạn thì dropProp gọn cả đống túi.
+const BAGS = [2, 2, 1, 1]; // 4 quán, tổng 6 túi (BUG_130142#5: trước đây 3×4=12)
 let bagGeo = null;
 let bagMat = null;
-function addFoodBags(K, x, z) {
+function addFoodBags(K, x, z, n) {
   if (!bagGeo) {
     bagGeo = new K.THREE.BoxGeometry(0.45, 0.6, 0.35);
     bagMat = new K.THREE.MeshLambertMaterial({ color: 0xc8a165 });
   }
   const tg = new K.THREE.Group();
-  for (let j = 0; j < 3; j++) {
+  for (let j = 0; j < (n == null ? 3 : n); j++) {
     const b = new K.THREE.Mesh(bagGeo, bagMat);
     b.position.set(j * 0.55, 0.3, 0);
     tg.add(b);
@@ -875,7 +877,7 @@ export const TYPES = {
         }
         return arr;
       });
-      st.shopProps = st.shopPts.map((p) => addFoodBags(K, p.x, p.z));
+      st.shopProps = st.shopPts.map((p, i) => addFoodBags(K, p.x, p.z, BAGS[i]));
       K.setBeacon([{ x: st.shopPts[0].x, z: st.shopPts[0].z, color: K.KIT.uiGold, h: 30 }]);
     },
     tick(h, st, def, K) {

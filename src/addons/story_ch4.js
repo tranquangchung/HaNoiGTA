@@ -809,8 +809,16 @@ function tickFamily(h, st, def, K) {
     // LOI #56: tới nơi thì khách xuống xe trước (alight), hết khách mới mở màn kết
     st.fin = true;
     const done = () => {
-      if (st.dogLost) K.succeed();
-      else K.succeed([{ sp: '', vi: 'Đủ cả nhà. Riêng con chó... khoan, con chó đâu?' }]);
+      // BUG_115325#1: nhánh dogLost mới là thiếu chó; chó còn nguyên thì succeed trần
+      if (st.dogLost) K.succeed([{ sp: '', vi: 'Đủ cả nhà. Riêng con chó... khoan, con chó đâu?' }]);
+      else K.succeed(null, {
+        joke: 'Cả nhà qua bên kia cầu an toàn. Con chó cũng thế — ngồi im trên xe, không đuổi con mèo nào.',
+        // BUG_130142#8: caption mặc định kể "chó tự về bằng xe ôm" — mâu thuẫn khi
+        // chó còn ngồi trên xe; thay đúng caption đó bằng chuyện chó nghe lời.
+        captions: [def.captions[0],
+          CAP('Chó ngồi im trên xe suốt đường. Không đuổi được con mèo nào.', '@lan_shop', 'ngoan hơn cả em trai'),
+          def.captions[2]],
+      });
     };
     const riders = [st.baP, st.meP, st.emP].filter((p) => p && !p.gone && p.st === 'seat');
     if (!riders.length) { done(); return; }
@@ -961,6 +969,28 @@ function marketSpotEncounter(K, st, def) {
     onPick: (c, i) => { st.talking = false; marketExcuse(K, st, def, i); },
   });
 }
+// BUG_130142#6: con cá ươn 80 nghìn giờ trừ tiền thật MỘT lần — cờ module
+// chống trừ lại khi chơi lại nhiệm vụ trong cùng một lượt (tải lại trang
+// thì reset, giống các cờ phiên khác). Ví không đủ: trừ hết số đang có,
+// phần thiếu ghi vào sổ nợ chung fuel.js như phạt bia hơi (biahoi.js caught()).
+const FISH_PRICE = 80000;
+let fishPaid = false;
+function payFish(K) {
+  if (fishPaid) return;
+  fishPaid = true;
+  // ví: cùng thứ tự ưu tiên với addMoneyGuard trong story.js (player → state)
+  const c = (K.ctx) || {};
+  const ps = [c.player, c.state, c.player && c.player.state]
+    .find((o) => o && typeof o.money === 'number') || null;
+  const money = ps ? ps.money : 0;
+  const paid = Math.min(money, FISH_PRICE);
+  if (ps) ps.money = money - paid;
+  const owe = FISH_PRICE - paid;
+  let F = null;
+  try { F = ((K.ctx && K.ctx.addons) || []).find((a) => a && a.id === 'fuel' && a.addDebt) || null; } catch { /* fuel off */ }
+  if (owe > 0 && F) F.addDebt(owe);
+  K.toast('Mua con cá ươn: −80.000đ', 'Rotten fish: −80,000đ', '#ff4d6d');
+}
 function marketExcuse(K, st, def, i) {
   const P = def.params;
   if (i === 0 && st.hasFish) {
@@ -972,6 +1002,7 @@ function marketExcuse(K, st, def, i) {
       after: () => {
         st.spotCool = P.spotCool;
         st.phongLeave = 6; // anh Phong bỏ đi, không tuần tra 6s
+        payFish(K);        // BUG_130142#6: con cá ươn 80k giờ trừ tiền thật
       },
     });
     return;

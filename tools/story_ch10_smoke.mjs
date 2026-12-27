@@ -841,8 +841,9 @@ section('6. mission 49 — WIN: 4 ly theo nhịp, anh Phong bước vào quán, 
   ok(st.time === 120 && st.clock === 0 && st.hold === 0 && st.ly === 0 && st.wasOn === null,
     'khoi dau: timer 120, clock/hold/ly = 0, wasOn=null (ep dong bo beacon)');
   ok(st.tx === spot.x && st.tz === spot.z, 'ban bia dat dung spot quatien');
-  ok(W.props.length === 3 && st.mine.length === 1,
-    '3 NPC hoi (Coi/Tung/Lan, K.addProp) + 1 ban bia shared geometry (st.mine)');
+  // BUG_115325#9: toast nói "Béo cùng Còi đi vệ sinh" => crew phải có Béo (4 NPC)
+  ok(W.props.length === 4 && st.mine.length === 1,
+    '4 NPC hoi (Coi/Tung/Lan/Beo, K.addProp) + 1 ban bia shared geometry (st.mine)');
   ok(W.beacons.length === 1 && W.beacons[0].x === spot.x && W.beacons[0].z === spot.z && W.beacons[0].h === 14,
     '1 beacon tai ban bia, h=14');
   ok(W.beacons[0].color === W.KIT.uiGold, 'beacon luc dau ma vang');
@@ -878,8 +879,8 @@ section('6. mission 49 — WIN: 4 ly theo nhịp, anh Phong bước vào quán, 
   // Đếm ngược đủ 4 ly => WIN (1 ly/1 chu ky 1.6s => ~4.2s nua, con 55 tick du trang)
   ticks(W, 60);
   ok(W.result === 'win' && st.ly === 4, 'du 4 ly => WIN (cheerWin)');
-  ok(W.props.length === 4 && W.props[3].userData.npc === true,
-    'anh Phong xuat hien NPC tai ban (prop thu 4)');
+  ok(W.props.length === 5 && W.props[4].userData.npc === true,
+    'anh Phong xuat hien NPC tai ban (prop thu 5 sau 4 crew)');
   ok(hasToast(W, 'Anh Phong bước vào quán'), 'toast: anh Phong bước vào quán (nguyen van §49)');
   ok(!W.succeedPre && W.succeedOpts === null,
     'K.succeed() Thuong — man Phay cua khung tu chon 3 caption (khong opts, giong 46)');

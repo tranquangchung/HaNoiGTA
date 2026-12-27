@@ -340,7 +340,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Béo', vi: 'Minh! Mày nhìn Facebook của mày đi, ba cái thích, hai cái là mẹ mày. Phải khoe đi chứ!' },
-        { sp: 'Béo', vi: 'Quanh hồ có ba góc chụp đẹp lắm. Vòng sáng ở đấy chuyển màu xanh là đúng giờ vàng, bước vào mà đăng.' },
+        { sp: 'Béo', vi: 'Quanh hồ có ba góc chụp đẹp lắm. Vạch sơn ở đấy chuyển màu xanh là đúng giờ vàng, bước vào mà đăng.' },
         { sp: 'Béo', vi: 'Chưa xanh mà đã vào thì ảnh nhìn giả lắm, hội bóc phốt nó soi ra ngay.' },
         { sp: 'Minh', vi: 'Nhưng tao có gì để khoe đâu?' },
         { sp: 'Béo', vi: 'Thì mới phải chụp cho khéo! Gọi một cốc cà phê trứng, chụp ba góc, thành ba cốc.' },
@@ -384,8 +384,8 @@ export const CHAPTER = {
         { sp: 'Quang Xích', vi: 'Khách thật hết đấy em ạ. Anh thuê... à nhầm, anh mời từ sáng.' },
       ],
       objective: {
-        vi: 'Để xe bên đường, đi bộ chen qua đám đông tới bàn chị Hằng rồi soi sổ đỏ. Phải tìm ra lỗi ở ít nhất 2 trong 3 trang. Chọn sai bị trừ giờ, hết 150 giây là thua.',
-        en: 'Park up, push through the crowd on FOOT to Ms. Hang\'s title table and spot real errors on at least 2 of 3 pages. Wrong picks cost time; miss the 150-second window and the slot is gone.',
+        vi: 'Để xe bên đường, đi bộ chen qua đám đông tới bàn chị Hằng rồi soi sổ đỏ. Phải tìm ra lỗi ở ít nhất 2 trong 3 trang. Chọn sai bị trừ giờ, chen đám đông cũng mất vài giây, hết 150 giây là thua.',
+        en: 'Park up, push through the crowd on FOOT to Ms. Hang\'s title table and spot real errors on at least 2 of 3 pages. Wrong picks and shoving through the crowd both cost time; miss the 150-second window and the slot is gone.',
       },
       params: {
         time: 150, tableR: 3.5, crowd: 12, sep: 5, scripters: 3,
@@ -675,7 +675,7 @@ export const TYPES = {
       st.asking = false;
       // Quang Xích đứng chờ ở điểm gặp (NPC geometry mới → K.addProp cho khung dọn)
       st.tung = { x: spot.x + 1.5, z: spot.z + 1.0 };
-      K.addProp(K.makeNpc(0x3fa34d, null, 'Tùng'), st.tung.x, st.tung.z);
+      K.addProp(K.makeNpc(0x3fa34d, null, 'Quang Xích'), st.tung.x, st.tung.z);
       // Bàn bán + băng rôn + sổ đỏ: sâu hơn spot ~30 m, ép lên đất khô rồi SNAP
       // về nút đường — đích phải tới được bằng đường thật (city test).
       const dp = K.dryPoint(spot.x + 30, spot.z + 22);
@@ -904,7 +904,7 @@ export const TYPES = {
       placeMine(st, K, g);
       // Quang Xích gọi điện ở phía BẮC quán (khứa tuần tra phía đó)
       st.tung = { x: q.x, z: q.z - 3.5 };
-      K.addProp(K.makeNpc(0x3fa34d, null, 'Tùng'), st.tung.x, st.tung.z);
+      K.addProp(K.makeNpc(0x3fa34d, null, 'Quang Xích'), st.tung.x, st.tung.z);
       // Lan chờ ở điểm gặp
       st.lan = { x: spot.x + 1.5, z: spot.z - 1.0 };
       K.addProp(K.makeNpc(0xe75480, null, 'Lan'), st.lan.x, st.lan.z);
@@ -987,9 +987,9 @@ export const TYPES = {
         if (st.hold >= P.holdNeed) {
           st.hold = P.holdNeed;
           K.toast('"Anh em mình cứ phải sống tử tế." Nói xong anh ấy chặn số Minh.',
-            '"Brothers just gotta live decently"... then he taps transfer.', '#ffd166');
+            '"Brothers just gotta live decently"... then he blocks Minh\'s number.', '#ffd166');
           K.toast('📱 50.000.000đ — tin nhắn báo tiền về máy Quang Xích. Trong đấy có 3 triệu tiền ăn sáng của Minh.',
-            '📱 50,000,000 dong — Ms. Hang\'s money. Quang Xich takes it; Lan can only shake her head.', '#ff4d6d');
+            '📱 50,000,000 dong — payment alert to Quang Xich\'s phone. That includes 3 million of Minh\'s breakfast money.', '#ff4d6d');
           K.succeed();
           return;
         }
