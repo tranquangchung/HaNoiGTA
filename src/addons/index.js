@@ -15,7 +15,7 @@ export const ADDONS = [
   'voice',       // spoken dialogue (before settings: it sets the volume)
   'settings',
   'feed',
-  'feedui',      // Phây board: open (C), resize, like, comment
+  'feedui',      // compat shim: C opens Facebook on the phone dock (VIEC code71)
   'radio',
   'phone',
   'grab',

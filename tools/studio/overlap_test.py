@@ -25,7 +25,7 @@ SETUP = """(()=>{
     for(const bid of ['sh-toasts','sh-toasts-corner']){const box=document.getElementById(bid);
       if(box)for(const c of box.children){const r=c.getBoundingClientRect();
         out.push({id:bid+'['+String(c.dataset.vi||'').slice(0,14)+']',x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height)})}}
-    for(const sel of ['.sh-tl','#st-panel']){const el=document.querySelector(sel);
+    for(const sel of ['.sh-tl','#st-panel','#ph-root']){const el=document.querySelector(sel);
       if(el&&getComputedStyle(el).display!=='none'){const r=el.getBoundingClientRect();
         if(r.width>1)out.push({id:sel,x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height)})}}
     return out};
@@ -139,6 +139,12 @@ async def run(g):
           el.style.display='block';return 1})()""")
         hint = 'injected'
     print('HINT', hint, flush=True)
+    # VIEC code83 mục 1: điện thoại dock + bảng nhiệm vụ phải cùng hiện mà không
+    # che nhau — bật ch1m5 (objective 5 dòng + progress bar) để #st-panel hiện
+    # kèm #ph-root trong mọi lần đo bên dưới.
+    mst = await g.js("(()=>{GH.story.debug.start('ch1m5');GH.hud.update(GH.player.state,GH.missions,null);"
+                     "return GH.story.debug.info().phase})()")
+    print('MST', mst, flush=True)
     nbad = 0
     for (w, hgt) in SIZES:
         await g.send('Emulation.setDeviceMetricsOverride', width=w, height=hgt, deviceScaleFactor=1, mobile=False)

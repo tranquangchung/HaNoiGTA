@@ -4,6 +4,9 @@
 
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { noEmoji } from '../core/noemoji.js';
+import { GUIDE_COL } from '../addons/guide.js';   // VIEC code72: shared guide colours
+// VIEC code72 lượt 2: one icon registry feeds the maps AND the legend
+import { MAP_ICONS, drawIcon, drawLegendIcon, iconOff, toggleIcon, nearestSpots, spotKinds } from '../addons/mapicons.js';
 
 const SAVE_KEY = 'hanoi36_save';
 const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
@@ -43,10 +46,10 @@ const CONTROLS = {
   // listing it on the title screen sent new players pressing dead keys.
   vi: [['↑ ↓ ← →', 'Đi bộ / lái xe'], ['Chuột', 'Nhìn xung quanh'], ['Shift', 'Chạy nhanh / tăng tốc'], ['Space', 'Phanh xe'],
     ['E', 'Lên / xuống xe'], ['Q', 'Nói chuyện, nhận nhiệm vụ'], ['L', 'Xem nhiệm vụ'], ['M', 'Bản đồ lớn'],
-    ['C', 'Mở to bảng Facebook'], ['Esc', 'Tạm dừng'], ['F1', 'Cách chơi và tất cả các phím']],
+    ['I', 'Điện thoại: mở to / thu gọn'], ['C', 'Mở Facebook trên điện thoại'], ['Esc', 'Tạm dừng'], ['F1', 'Cách chơi và tất cả các phím']],
   en: [['↑ ↓ ← →', 'Walk / drive'], ['Mouse', 'Look around'], ['Shift', 'Sprint / nitro'], ['Space', 'Brake'],
     ['E', 'Get on / off a vehicle'], ['Q', 'Talk, take a mission'], ['L', 'Mission board'], ['M', 'Big map'],
-    ['C', 'Enlarge the Facebook board'], ['Esc', 'Pause'], ['F1', 'How to play and all keys']],
+    ['I', 'Phone: enlarge / dock'], ['C', 'Open Facebook on the phone'], ['Esc', 'Pause'], ['F1', 'How to play and all keys']],
 };
 
 export function createHUD(ctx) {
@@ -92,6 +95,8 @@ export function createHUD(ctx) {
   let bigZoom = 1;          // wheel/+- zoom of the big map around the player (1 = whole town)
   let bigHover = null;      // code53: mouse over the big map, canvas px — drives shop hours
   let lastRects = [];       // code53: placed big-map name rects (overlap test hook)
+  // VIEC code72 lượt 2: icon-dedupe rects, hover notes and drawn-kinds record
+  let lastMarkRects = [], hoverHits = [], lastKinds = new Set();
   let toastTimer = [];
   // Phây board caches (LOI #57 / GOPY D 2026-12-22) — the board never rebuilds
   // per frame; these four are the only state it keeps between ticks.
@@ -163,17 +168,30 @@ export function createHUD(ctx) {
       '#sh-bighint{font-size:11px;opacity:.75;letter-spacing:1px}',
       // big-map legend (bản đồ không viết tắt): side panel on wide screens,
       // collapsible bottom-left sheet on narrow/short ones — never over the map
-      '#sh-legend{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:218px;',
+      '#sh-legend{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:212px;',
       '  max-height:94vh;overflow:auto;box-sizing:border-box;background:rgba(8,14,30,.9);',
-      '  border:1px solid rgba(255,209,102,.45);border-radius:9px;padding:6px 10px 8px;',
-      '  color:#f4efe4;font:600 11.5px system-ui}',
+      '  border:1px solid rgba(255,209,102,.45);border-radius:9px;padding:5px 9px 6px;',
+      '  color:#f4efe4;font:600 11px system-ui}',
       '#sh-legend .lg-h{display:flex;justify-content:space-between;gap:8px;cursor:pointer;',
       '  font-weight:800;letter-spacing:1.5px;color:#ffd166;font-size:12px;padding:2px 0 4px}',
-      '#sh-legend .lg-r{display:flex;align-items:center;gap:8px;padding:1.5px 0}',
+      '#sh-legend .lg-r{display:flex;align-items:center;gap:6px;padding:0;cursor:pointer}',
       '#sh-legend .lg-r span{white-space:normal;overflow-wrap:break-word}',
+      '#sh-legend .lg-r.off{opacity:.38}',
+      '#sh-legend .lg-r.off span{text-decoration:line-through}',
+      '#sh-legend .lg-n{flex:0 0 13px;text-align:center;font-size:9.5px;font-weight:800;',
+      '  color:#ffd166;border:1px solid rgba(255,209,102,.5);border-radius:3px;line-height:13px}',
       '#sh-legend.closed .lg-b{display:none}',
-      '@media (max-width:900px),(max-height:430px){#sh-legend{left:6px;top:auto;bottom:6px;transform:none;',
+      // VIEC code72: bottom-sheet only on phones — 900px-wide desktop windows
+      // (e.g. 900x560) keep the side panel, which now fits 24 compact rows
+      '@media (max-width:760px),(max-height:470px){#sh-legend{left:6px;top:auto;bottom:6px;transform:none;',
       '  width:min(250px,64vw);max-height:46vh}}',
+      // VIEC code83 muc 3: on short screens the docked phone (z:60, bottom-left)
+      // covers the last rows of the centred legend - anchor it to the top;
+      // the mission cluster behind is dimmed by the big-map overlay anyway.
+      // 880px: a 24-row legend (~417px) centred only clears the full dock
+      // (top = ih-230) while ih >= ~877; below that it would sit behind it.
+      '@media (min-width:761px) and (min-height:471px) and (max-height:880px){',
+      '  #sh-legend{top:8px;transform:none;max-height:calc(100vh - 186px)}}',
       // extra bottom padding: the street-name tag of streetnames.js sits in this
       // strip, below the canvas, so it can never cover the arrow or the N tick
       '#sh-mapwrap{position:absolute;top:12px;right:12px;padding:5px 5px 26px}',
@@ -212,31 +230,10 @@ export function createHUD(ctx) {
       // the mission board (right edge 360px) instead.
       '@media (max-height:650px){#sh-toasts-corner{top:270px;left:372px;width:min(240px,30vw)}}',
       '@keyframes sh-toast-in-l{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}',
-      // LOI #57 (GOPY D 2026-12-22): always-visible Phây board — bottom-left,
-      // ~320×186, newest 4 posts + follower count. Data from the feed addon;
-      // hidden while story/dialogue, menus, pause, phone, shop, big map, the
-      // mission-photo modal or the title own the screen. On coarse pointers the
-      // joystick owns bottom-left (top ≈ 158px from bottom) → board rides above.
-      '#sh-feed{position:absolute;left:12px;bottom:14px;width:320px;max-height:186px;',
-      '  display:none;overflow:hidden;pointer-events:auto;cursor:pointer;z-index:20;text-align:left;padding:7px 10px 8px}',
-      '#sh-feed .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;',
-      '  font-size:10px;font-weight:800;letter-spacing:1.5px;color:#4f8cff;margin-bottom:5px}',
-      '#sh-feed .fol{font-weight:600;letter-spacing:.2px;color:#9ad0ff;opacity:.92;',
-      '  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '#sh-feed .rows{display:flex;flex-direction:column;gap:4px}',
-      '#sh-feed .rw{display:flex;gap:6px;align-items:flex-start;font-size:var(--fs,13px);line-height:1.34;',
-      '  border-top:1px solid rgba(255,255,255,.1);padding-top:4px}',
-      '#sh-feed .rw:first-child{border-top:none;padding-top:0}',
-      '#sh-feed .rw.new{animation:sh-feed-in .3s ease-out}',
-      '@keyframes sh-feed-in{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}',
-      '#sh-feed .av{flex:none;width:8px;height:8px;border-radius:50%;margin-top:4px}',
-      '#sh-feed .nm{flex:none;max-width:84px;font-weight:800;color:#fff;overflow:hidden;',
-      '  text-overflow:ellipsis;white-space:nowrap}',
-      '#sh-feed .who{font-weight:800;color:#fff}',
-      '#sh-feed .tx{flex:1;min-width:0;color:#f4efe4;word-break:break-word;display:-webkit-box;',
-      '  -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
-      '#sh-feed .lk{flex:none;font-size:10.5px;font-weight:700;color:#ff8fa3;margin-top:1px}',
-      '@media (pointer:coarse){#sh-feed{bottom:172px;width:288px}}',
+      // VIEC code71: the old #sh-feed Phây board is removed — the always-visible
+      // phone dock (phone.js, bottom-left) took over that exact spot. The
+      // coarse-pointer joystick note moved with it: the dock is small (176×216)
+      // and sits left of the joystick zone.
       '.sh-tr{position:absolute;top:12px;right:206px;display:flex;gap:6px}',
       '.sh-icbtn{pointer-events:auto;cursor:pointer;padding:7px 11px;font-size:13px;font-weight:800;color:#ffd166;',
       '  background:rgba(8,14,30,.72);border:1px solid rgba(255,209,102,.35);border-radius:9px}',
@@ -378,16 +375,9 @@ export function createHUD(ctx) {
     el.mission = mp;
     // item 14 (2026-12-22): corner stack for police radio + tight-space hints
     el.toastsCorner = h('div', null, R); el.toastsCorner.id = 'sh-toasts-corner';
-    // LOI #57 (GOPY D): always-visible Phây board, bottom-left (re-renders
-    // only when feed.version changes). Separate from the old bottom-right
-    // notice panel (LOI #40, asserted by tools/studio/q2_loi40.py) — both stay.
-    const fb = h('div', 'sh-panel', R, ''); fb.id = 'sh-feed';
-    const fbhd = h('div', 'hd', fb);
-    h('span', null, fbhd, 'FACEBOOK');
-    el.feedHd = fbhd;
-    el.feedFol = h('span', 'fol', fbhd, '');
-    el.feedRows = h('div', 'rows', fb);
-    el.feed = fb;
+    // VIEC code71: the #sh-feed Phây board is removed — the phone addon's
+    // docked mini phone (phone.js) lives in that spot now. el.feed* stay
+    // undefined; updateFeedBoard()/feedRender() guard on them and no-op.
 
     // death overlay (user 2026-12-09: death now exists).
     // VIEC code48 #4: fully dark screen for the 2 s down-time (was a red tint),
@@ -660,32 +650,13 @@ export function createHUD(ctx) {
   // lastW2M = ánh xạ world→map của frame gần nhất (hook test mapXY).
   let mapRot = null;
   let lastW2M = null;
-  // objective marker: lantern = glowing 5-point star, start = gold diamond, else green diamond
+  // VIEC code72 lượt 2: objective markers are picture icons now, not bare
+  // diamonds — lantern = gold star, start = play triangle, target = flag
   function drawMarker(g, m, mx, my, s2) {
+    const key = m.kind === 'lantern' ? 'star' : m.kind === 'start' ? 'start' : 'dest';
     g.save();
-    g.translate(mx, my);
-    g.strokeStyle = 'rgba(0,0,0,0.85)';
-    g.lineWidth = 2;
-    if (m.kind === 'lantern') {
-      const R = s2 * 1.5, r = R * 0.45;
-      g.shadowColor = hex(KIT.lantern);
-      g.shadowBlur = 8;
-      g.fillStyle = hex(KIT.lantern);
-      g.beginPath();
-      for (let i = 0; i < 10; i++) {
-        const rr = i % 2 ? r : R, a = -Math.PI / 2 + i * Math.PI / 5;
-        g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-      }
-      g.closePath();
-      g.fill();
-      g.shadowBlur = 0;
-      g.stroke();
-    } else {
-      g.rotate(Math.PI / 4);
-      g.fillStyle = m.kind === 'start' ? hex(KIT.uiGold) : hex(KIT.uiGreen);
-      g.fillRect(-s2, -s2, s2 * 2, s2 * 2);
-      g.strokeRect(-s2, -s2, s2 * 2, s2 * 2);
-    }
+    if (m.kind === 'lantern') { g.shadowColor = hex(GUIDE_COL.mission.hex); g.shadowBlur = 8; }
+    drawIcon(g, key, mx, my, s2 * 1.45, null, true);
     g.restore();
   }
 
@@ -830,7 +801,7 @@ export function createHUD(ctx) {
         g.save();
         g.translate(ax, ay);
         g.rotate(as);
-        g.fillStyle = hex(KIT.lantern);
+        g.fillStyle = hex(GUIDE_COL.mission.hex);   // VIEC code72: mission gold
         g.strokeStyle = 'rgba(0,0,0,0.85)';
         g.lineWidth = 2;
         g.beginPath();
@@ -844,23 +815,19 @@ export function createHUD(ctx) {
         g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.85)';
         const txt = nd >= 1000 ? (nd / 1000).toFixed(1) + 'km' : Math.round(nd) + 'm';
         g.strokeText(txt, lx, ly);
-        g.fillStyle = hex(KIT.lantern);
+        g.fillStyle = hex(GUIDE_COL.mission.hex);
         g.fillText(txt, lx, ly);
       }
     }
     if (mDim) g.globalAlpha = 1;
-    // rival dots (batch 2026-12-09): race rivals in orange, under the player arrow
+    // VIEC code72 lượt 2: race rivals get the crossed-flags icon (raw: rivals
+    // stay visible even when bunched together), under the player arrow
     const rsv = raceState();
     if (rsv && rsv.rivals) {
-      g.fillStyle = '#f9a825';
-      g.strokeStyle = 'rgba(0,0,0,0.8)';
-      g.lineWidth = 2;
       for (const r of rsv.rivals) {
         const [rx, ry] = W2M(r.x, r.z);
         if (rx < -8 || rx > S + 8 || ry < -8 || ry > S + 8) continue;
-        g.beginPath();
-        g.arc(rx, ry, 5, 0, Math.PI * 2);
-        g.fill(); g.stroke();
+        drawIcon(g, 'rival', rx, ry, 6, null, true);
       }
     }
     drawMapLayers(g, W2M, S, false);
@@ -1216,12 +1183,10 @@ export function createHUD(ctx) {
     const pl = ctx.player, v = pl && pl.ownRide, ps = pl && pl.state;
     if (!v || !ps || !ps.onFoot || !v.state || v.onWater) return;
     if (Math.hypot(v.state.x - ps.x, v.state.z - ps.z) < 4) return;
-    const p = W2M(v.state.x, v.state.z), r = big ? S / 90 : 5;
+    const p = W2M(v.state.x, v.state.z), r = big ? S / 90 : 6;
     if (p[0] < r || p[0] > S - r || p[1] < r || p[1] > S - r) return;
     g.save(); g.globalAlpha = 1;
-    g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2);
-    g.fillStyle = '#e53935'; g.fill();
-    g.lineWidth = big ? 3 : 2; g.strokeStyle = '#fff'; g.stroke();
+    drawIcon(g, 'ride', p[0], p[1], r, null, true);   // scooter pictogram, not a bare dot
     if (big) { g.fillStyle = '#ff9a94'; g.textAlign = 'left'; g.mineName = true; g.imp = true; g.fillText(lang === 'en' ? 'Your scooter' : 'Xe của bạn', p[0] + r, p[1]); g.mineName = false; g.imp = false; }
     g.restore();
   }
@@ -1245,9 +1210,9 @@ export function createHUD(ctx) {
       const p = W2M(fr.line.x, fr.line.z), r = S / 60;
       if (p[0] > r && p[0] < S - r && p[1] > r && p[1] < S - r) flag(p[0], p[1], r);
     }
-    if (!big && fr.guide && px) {                     // guide route: dashed gold
+    if (!big && fr.guide && px) {                     // guide route: dashed violet (race = own colour)
       g.save();
-      g.strokeStyle = '#ffd54a'; g.lineWidth = 2.5;
+      g.strokeStyle = GUIDE_COL.race.css; g.lineWidth = 2.5;
       g.setLineDash([6, 5]);
       g.beginPath();
       g.moveTo(S / 2, S / 2);            // player arrow sits at the canvas centre
@@ -1263,7 +1228,7 @@ export function createHUD(ctx) {
       const tc = fr.cps[fr.nextCp || 0];
       if (tc) {
         g.save();
-        g.strokeStyle = 'rgba(255,213,74,0.9)'; g.lineWidth = 2;
+        g.strokeStyle = 'rgba(199,125,255,0.9)'; g.lineWidth = 2;   // race violet
         g.setLineDash([5, 5]);
         g.beginPath();
         g.moveTo(S / 2, S / 2);
@@ -1271,7 +1236,7 @@ export function createHUD(ctx) {
         g.lineTo(tp[0], tp[1]);
         g.stroke();
         g.setLineDash([]);
-        g.fillStyle = '#ffd54a';
+        g.fillStyle = GUIDE_COL.race.css;
         g.beginPath(); g.arc(tp[0], tp[1], 4, 0, Math.PI * 2); g.fill();
         g.restore();
       }
@@ -1282,86 +1247,41 @@ export function createHUD(ctx) {
     // LOI #40: during a story mission the minimap dims unrelated layers; the
     // story destination layer (flagged .storyDest) stays full brightness.
     const dim = storyActive() && !big;
+    // VIEC code72 lượt 2 (mục 3): the small map shows only what is needed —
+    // objectives, givers, police and at most 6 nearest useful places. Layers
+    // holding a registered POI kind ask g.miniOK(kind, wx, wz) per marker;
+    // unregistered (dynamic) markers always pass. No data is removed.
+    let allow = null;
+    if (!big) {
+      const ps2 = ctx.player && ctx.player.state;
+      allow = new Set(nearestSpots(ps2 ? ps2.x : 0, ps2 ? ps2.z : 0, VIEW, 6)
+        .map((s) => s.kind + Math.round(s.x) + ':' + Math.round(s.z)));
+    }
+    const poik = new Set(spotKinds());
+    g.miniOK = (kind, wx, wz) => big || !allow || !poik.has(kind) ||
+      allow.has(kind + Math.round(wx) + ':' + Math.round(wz));
     for (const fn of mapLayers) {
       g.save();
       if (dim && !fn.storyDest) g.globalAlpha = 0.3;
       try { fn(g, W2M, S, big, zoom || 1); } catch (e) { /* a broken layer must not kill the HUD */ }
       g.restore();
     }
+    delete g.miniOK;
     drawOwnRide(g, W2M, S, big);
   }
 
-  // ---- big-map legend: every mark used on the maps, drawn with the same
-  // shapes/colours as the map layers, full Vietnamese words (EN on lang switch)
-  const lgDot = (g, x, y, r, fill, stroke) => {
-    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
-    g.fillStyle = fill; g.fill(); g.lineWidth = 1.4; g.strokeStyle = stroke; g.stroke();
-  };
-  const lgStar = (g, x, y, ro, ri, col) => {
-    g.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? ri : ro;
-      const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
-      if (i) g.lineTo(px, py); else g.moveTo(px, py);
-    }
-    g.closePath(); g.fillStyle = col; g.fill();
-  };
-  const lgDia = (g, x, y, r, col) => {
-    g.save(); g.translate(x, y); g.rotate(Math.PI / 4);
-    g.fillStyle = col; g.fillRect(-r, -r, r * 2, r * 2); g.restore();
-  };
+  // ---- big-map legend (VIEC code72 lượt 2, mục 4): GENERATED from the icon
+  // registry in mapicons.js — the map and this table can never drift apart.
+  // Click a row (or press its number key 1..9,0 while the map is open) to
+  // toggle that marker type on both maps; the choice persists in localStorage.
   const LEGEND = [
-    { vi: 'Bạn ở đây', en: 'You are here', d: (g) => {
+    { key: null, vi: 'Bạn ở đây', en: 'You are here', d: (g) => {
       g.beginPath(); g.moveTo(13, 1); g.lineTo(18, 13); g.lineTo(13, 10.5); g.lineTo(8, 13); g.closePath();
       g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(0,0,0,.9)'; g.stroke(); } },
-    { vi: 'Điểm nhiệm vụ (vàng: bắt đầu, xanh: đích)', en: 'Mission points (gold: start, green: target)', d: (g) => {
-      lgDia(g, 7, 8, 4, hex(KIT.uiGold)); lgDia(g, 19, 8, 4, hex(KIT.uiGreen)); } },
-    { vi: 'Đèn lồng của nhiệm vụ', en: 'Mission lantern', d: (g) => lgStar(g, 13, 8, 6.5, 3, hex(KIT.lantern)) },
-    { vi: 'Đích nhiệm vụ chính', en: 'Story objective', d: (g) => {
-      lgStar(g, 13, 8, 7, 3.2, '#ffffff'); lgStar(g, 13, 8, 3.8, 1.7, '#ffd166'); } },
-    { vi: 'Xe của bạn', en: 'Your scooter', d: (g) => lgDot(g, 13, 8, 5, '#e53935', '#fff') },
-    { vi: 'Thuyền vịt', en: 'Swan pedal boat', d: (g) => lgDot(g, 13, 8, 5.5, '#f2a7b8', '#fff') },
-    { vi: 'Ca nô', en: 'Speedboat', d: (g) => lgDot(g, 13, 8, 5.5, '#38a0ff', '#fff') },
-    { vi: 'Trực thăng cảnh sát', en: 'Police helicopter', d: (g) => {
-      lgDot(g, 13, 8, 4.5, '#38a0ff', '#fff');
-      g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.beginPath();
-      g.moveTo(4, 8); g.lineTo(22, 8); g.moveTo(13, 2.5); g.lineTo(13, 13.5); g.stroke(); } },
-    { vi: 'Tiệm độ xe', en: 'Tuning shop', d: (g) => lgDot(g, 13, 8, 5.5, '#ff9a3c', '#1b1b1f') },
-    { vi: 'Cây xăng', en: 'Petrol station', d: (g) => lgDot(g, 13, 8, 5.5, '#f07a1a', '#1d4fa3') },
-    { vi: 'Ga metro', en: 'Metro station', d: (g) => {
-      g.strokeStyle = '#18a058'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(2, 8); g.lineTo(24, 8); g.stroke();
-      lgDot(g, 13, 8, 4.5, '#fff', '#0d6e3f'); } },
-    { vi: 'Tiệm vá xe', en: 'Tyre repair', d: (g) => lgDot(g, 13, 8, 5.5, '#ffd54a', '#000') },
-    { vi: 'Cửa hàng', en: 'Shops', d: (g) => {
-      lgDot(g, 13, 8, 5.5, '#f2c230', '#000');
-      g.fillStyle = '#1a1208'; g.font = '800 8px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('₫', 13, 8.5); } },
-    { vi: 'Quán ăn: mở (cam) / đóng (xám)', en: 'Eatery: open (orange) / closed (grey)', d: (g) => {
-      g.fillStyle = '#ff9f1c'; g.fillRect(3, 4, 8, 8); g.fillStyle = '#7a7f8a'; g.fillRect(15, 4, 8, 8); } },
-    { vi: 'Quán bia hơi', en: 'Bia hoi stall', d: (g) => lgDot(g, 13, 8, 5.5, '#ffb347', '#000') },
-    { vi: 'Việc hoặc sự kiện đang làm (!)', en: 'Active job or event (!)', d: (g) => {
-      lgDot(g, 13, 8, 5.5, '#ff4433', '#000');
-      g.fillStyle = '#000'; g.font = '800 8px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('!', 13, 8.5); } },
-    { vi: 'Camera phạt nguội (quá 70 km/h)', en: 'Speed camera (over 70 km/h)', d: (g) => {
-      lgDot(g, 13, 8, 6.8, '#e02020', '#fff');
-      g.fillStyle = '#fff'; g.fillRect(8.8, 5.8, 8.4, 5.4); g.fillRect(11, 4.3, 3.4, 1.8);
-      g.fillStyle = '#e02020'; g.beginPath(); g.arc(13, 8.5, 1.8, 0, Math.PI * 2); g.fill(); } },
-    { vi: 'Bắt đầu đua tính giờ', en: 'Time trial start', d: (g) => {
-      g.beginPath(); g.arc(13, 8, 5.5, 0, Math.PI * 2); g.lineWidth = 2; g.strokeStyle = '#ffc83a'; g.stroke(); } },
-    { vi: 'Đối thủ đua xe', en: 'Race rival', d: (g) => lgDot(g, 13, 8, 5, '#f9a825', 'rgba(0,0,0,.8)') },
-    { vi: 'Vạch xuất phát đua tự do', en: 'Free race start line', d: (g) => {
-      g.strokeStyle = '#fff'; g.lineWidth = 1.6;
-      g.beginPath(); g.moveTo(9, 14); g.lineTo(9, 2.5); g.stroke();
-      for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) {
-        g.fillStyle = (i + j) % 2 ? '#111' : '#fff';
-        g.fillRect(9 + j * 4, 2.5 + i * 4, 4, 4);
-      } } },
-    { vi: 'Vùng cảnh sát lùng sục', en: 'Police search zone', d: (g) => {
-      g.beginPath(); g.arc(13, 8, 6, 0, Math.PI * 2);
-      g.fillStyle = 'rgba(56,140,255,0.16)'; g.fill();
-      g.setLineDash([3, 2]); g.strokeStyle = 'rgba(255,70,70,0.9)'; g.lineWidth = 1.4; g.stroke();
-      g.setLineDash([]); } },
+    ...MAP_ICONS.map((it) => ({
+      key: it.key, vi: it.vi, en: it.en,
+      d: (g) => drawLegendIcon(g, it.key, 13, 8, 6.5),
+    })),
   ];
   let legendClosed = true, legendInit = false;
   function buildLegend(ov) {
@@ -1383,8 +1303,12 @@ export function createHUD(ctx) {
     const body = el.legendBody;
     body.innerHTML = '';
     if (legendClosed) return;
+    let num = 0;
     for (const it of LEGEND) {
-      const row = h('div', 'lg-r', body, '');
+      const row = h('div', 'lg-r' + (it.key && iconOff(it.key) ? ' off' : ''), body, '');
+      if (it.key) row.dataset.key = it.key;   // tests: match drawn kinds to rows
+      if (it.key && num < 10) h('span', 'lg-n', row, String(num === 9 ? 0 : num + 1));
+      if (it.key) num++;
       const cv = document.createElement('canvas');
       cv.width = 52; cv.height = 32;
       cv.style.cssText = 'width:26px;height:16px;flex:0 0 26px';
@@ -1393,6 +1317,12 @@ export function createHUD(ctx) {
       it.d(g);
       row.appendChild(cv);
       h('span', null, row, lang === 'en' ? it.en : it.vi);
+      if (it.key) row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleIcon(it.key);
+        paintLegend();
+        if (bigOn) drawBigMap();
+      });
     }
   }
 
@@ -1422,6 +1352,15 @@ export function createHUD(ctx) {
       if (!bigOn || e.repeat) return;
       if (e.code === 'Equal' || e.code === 'NumpadAdd') setBigZoom(bigZoom * 1.3);
       else if (e.code === 'Minus' || e.code === 'NumpadSubtract') setBigZoom(bigZoom / 1.3);
+      else {
+        // VIEC code72 lượt 2: number keys toggle legend rows 1..9,0
+        const m = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
+        if (m) {
+          const i = +m[1];
+          const it = MAP_ICONS[i === 0 ? 9 : i - 1];
+          if (it) { toggleIcon(it.key); paintLegend(); drawBigMap(); }
+        }
+      }
     });
     el.bigOv = ov;
   }
@@ -1449,8 +1388,9 @@ export function createHUD(ctx) {
     const W2M = (wx, wz) => [c + (wx - mx0) * scale, c + (wz - mz0) * scale];
     // names wait until every road, dot and badge is down, then each takes the first
     // free spot around its dot (the story goal chooses first); no room: dropped
-    const P2 = CanvasRenderingContext2D.prototype, taken = [], names = [];
+    const P2 = CanvasRenderingContext2D.prototype, taken = [], names = [], hard = [];
     lastRects = [];                              // code53: overlap-test hook, fresh per draw
+    lastMarkRects = []; hoverHits = []; lastKinds = new Set();   // VIEC code72 lượt 2
     const badge = (x, y, r) => taken.push([x - r, y - r, x + r, y + r]);
     g.strokeText = () => {};                    // the outline comes with the placed name
     g.fillText = function (txt, x, y) {
@@ -1461,7 +1401,7 @@ export function createHUD(ctx) {
       if (t.length < 3) { badge(x, y, S / 48); return P2.fillText.apply(this, arguments); }
       // code53: g.hoursLine rides along with the shop name so the opening hours
       // are ALWAYS glued right below it (one rect, one placement decision)
-      const n = { t, x: this.textAlign === 'center' ? x : x - S / 90, y, col: this.fillStyle, goal: !!g.goalName, pr: g.goalName ? 3 : g.riverName ? 2.4 : g.needName ? 2 : g.eatName ? 1.5 : g.mineName ? 1 : 0 };
+      const n = { t, x: this.textAlign === 'center' ? x : x - S / 90, y, col: this.fillStyle, goal: !!g.goalName, imp: !!g.imp, pr: g.goalName ? 3 : g.riverName ? 2.4 : g.needName ? 2 : g.eatName ? 1.5 : g.mineName ? 1 : 0 };
       if (g.hoursLine) n.sub = { t: String(g.hoursLine), col: g.hoursCol || 'rgba(159,211,160,0.9)' };
       names.push(n);
     };
@@ -1484,7 +1424,13 @@ export function createHUD(ctx) {
             g.font = (n.goal ? '800 ' : '700 ') + Math.round(px1) + 'px system-ui';
           }
           const r = [ax - 3, ay - th, ax + Math.max(tw, sw) + 3, ay + th + sh];
-          if (r[0] < 2 || r[2] > S - 2 || r[1] < 2 || r[3] > S - 2 || taken.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
+          if (r[0] < 2 || r[2] > S - 2 || r[1] < 2 || r[3] > S - 2) continue;
+          // VIEC code83 muc 3: imp names (e.g. 'Me Lan' of ch6m30) must never
+          // vanish silently - they overdraw a crowded badge instead; the old
+          // drop-when-no-room policy stays for ordinary names. The player
+          // arrow and the N tick (hard rects) stay clear for everybody.
+          const hits = (arr) => arr.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
+          if (hits(taken) && !(n.imp && !hits(hard))) continue;
           taken.push(r); lastRects.push(r.slice());
           g.lineWidth = px1 * 0.35; g.strokeStyle = 'rgba(8,13,28,0.95)'; P2.strokeText.call(g, n.t, ax, ay);
           g.fillStyle = n.col; P2.fillText.call(g, n.t, ax, ay);
@@ -1628,7 +1574,8 @@ export function createHUD(ctx) {
       g.fillText(nm, x + S / 90, y);
       g.imp = false;
     }
-    // objective markers (same diamonds as the minimap)
+    // objective markers (picture icons, same registry as the legend)
+    g.__kinds = lastKinds;                       // record every kind drawn (map_icon_test)
     const missions = ctx.missions;
     if (missions && missions.markers) {
       for (const m of missions.markers()) {
@@ -1639,12 +1586,46 @@ export function createHUD(ctx) {
       }
     }
     g.keep = (x0, y0, x1, y1) => taken.push([x0, y0, x1, y1]);
+    // VIEC code72 lượt 2: two badges never sit on top of each other (dedupe),
+    // and layers can g.note(x, y, r, name) so hovering pops the place name
+    g.markOK = (x, y, r) => {
+      if (taken.some((q) => x - r < q[2] && x + r > q[0] && y - r < q[3] && y + r > q[1])) return false;
+      taken.push([x - r, y - r, x + r, y + r]);
+      lastMarkRects.push([x - r, y - r, x + r, y + r]);
+      return true;
+    };
+    g.note = (x, y, r, name) => hoverHits.push({ x, y, r, name });
     drawMapLayers(g, W2M, S, true, bigZoom);
-    delete g.keep;
-    badge(...W2M(px, pz), S / 24);              // the player's arrow
-    badge(c, S / 20 - S / 40, S / 20);          // the corner 'N' tick, so names keep clear
+    delete g.keep; delete g.markOK; delete g.note; delete g.__kinds;
+    const ap = W2M(px, pz); badge(ap[0], ap[1], S / 24);   // the player's arrow
+    hard.push([ap[0] - S / 24, ap[1] - S / 24, ap[0] + S / 24, ap[1] + S / 24]);
+    const an = [c, S / 20 - S / 40]; badge(an[0], an[1], S / 20);   // the corner 'N' tick
+    hard.push([an[0] - S / 20, an[1] - S / 20, an[0] + S / 20, an[1] + S / 20]);
     placeNames();
     delete g.fillText; delete g.strokeText;
+    // VIEC code72 lượt 2 (mục 4): hover a marker -> its place name pops up
+    if (bigHover) {
+      let best = null, bd = 1e9;
+      for (const hn of hoverHits) {
+        const d = Math.hypot(bigHover[0] - hn.x, bigHover[1] - hn.y);
+        if (d < hn.r + 6 && d < bd) { bd = d; best = hn; }
+      }
+      if (best) {
+        g.save();
+        g.font = '700 ' + Math.round(S / 44) + 'px system-ui';
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        const tw = g.measureText(best.name).width;
+        const tx = clamp(best.x + S / 60, 4, S - tw - 12);
+        const ty = clamp(best.y - S / 34, S / 34, S - S / 34);
+        g.fillStyle = 'rgba(8,13,28,0.92)';
+        g.fillRect(tx - 5, ty - S / 30, tw + 10, S / 15);
+        g.lineWidth = 1; g.strokeStyle = 'rgba(255,209,102,0.65)';
+        g.strokeRect(tx - 5, ty - S / 30, tw + 10, S / 15);
+        g.fillStyle = '#ffd166';
+        g.fillText(best.name, tx, ty);
+        g.restore();
+      }
+    }
     // player arrow
     const hh = ps ? (ps.heading || 0) : 0;
     g.save();
@@ -2066,5 +2047,9 @@ export function createHUD(ctx) {
     // code53: hover point (canvas px) + placed big-map name rects (QA hooks)
     bigHoverPx() { return bigHover; },
     bigNameRects() { return lastRects; },
+    // VIEC code72 lượt 2: QA hooks for map_icon_test + programmatic legend toggle
+    mapIconKinds() { return [...lastKinds]; },
+    bigMarkRects() { return lastMarkRects.map((r) => r.slice()); },
+    toggleMapIcon(key) { toggleIcon(key); paintLegend(); if (bigOn) drawBigMap(); },
   };
 }

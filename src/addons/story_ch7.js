@@ -200,6 +200,9 @@ function ensureRaceMap(K, st) {
     for (const r of RACE_MAP.rivals) {
       const pt = W2M(r.x, r.z);
       if (!pt) continue;
+      // VIEC code72 NOTE: file này theo contract "KHÔNG import gì cả" nên không
+      // dùng được drawIcon của mapicons.js — chấm đỏ đối thủ giữ nguyên (chỉ
+      // hiện khi đua, có tên riêng bên cạnh nên không mơ hồ).
       g.fillStyle = '#ff4d6d';
       g.strokeStyle = 'rgba(0,0,0,0.85)';
       g.lineWidth = big ? 2 : 1.4;

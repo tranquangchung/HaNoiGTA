@@ -1,5 +1,11 @@
-// phone.js — in-game smartphone overlay (bottom-right), Vietnamese UI.
-//   I        open / close the phone (Esc also closes it)
+// phone.js — in-game smartphone (VIEC code71): ONE phone, always visible,
+// docked compact bottom-left (where the old #sh-feed Phây board lived),
+// Vietnamese UI.
+//   docked   mini phone: clock + newest post; a new post makes it blink /
+//            buzz gently; pointer-events:none — never eats keys or mouse
+//   I        enlarge in place / shrink back to the dock (Esc, arrows and I
+//            shrink it — the phone NEVER disappears during gameplay)
+//   C        enlarge straight into the Facebook app (read, like, comment)
 //   1..5     open an app from the home screen; inside an app, digits pick the n-th button
 //   Arrows close the phone and keep walking/driving (a key hint sits
 //            under the screen) — movement is never trapped behind it
@@ -42,9 +48,10 @@ const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
 const pad2 = (n) => (n < 10 ? '0' : '') + n;
 
 const CSS = `
-#ph-root{position:fixed;right:18px;bottom:18px;z-index:60;display:none;font:500 13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:#f2f2f2;user-select:none}
+#ph-root{position:fixed;left:14px;bottom:14px;z-index:60;display:none;font:500 13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:#f2f2f2;user-select:none}
 #ph-root .ph-frame{width:272px;height:max(380px,min(500px,calc(100vh - 230px)));border-radius:36px;padding:9px;background:#0d0d10;
- box-shadow:0 0 0 2px #3a3a42,0 18px 50px rgba(0,0,0,.6);animation:ph-in .22s ease-out;display:flex}
+ box-shadow:0 0 0 2px #3a3a42,0 18px 50px rgba(0,0,0,.6);animation:ph-in .22s ease-out;display:flex;
+ transition:width .2s ease,height .2s ease,border-radius .2s ease}
 @keyframes ph-in{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
 #ph-root .ph-scr{flex:1;border-radius:28px;overflow:hidden;display:flex;flex-direction:column;position:relative;
  background:linear-gradient(170deg,#1f2a5a 0%,#5b3a78 45%,#d9775a 100%)}
@@ -88,6 +95,45 @@ const CSS = `
 #ph-root .ph-post .meta{display:flex;align-items:center;gap:10px;font-size:11px;opacity:.9}
 #ph-root .ph-hint{font-size:10px;opacity:.55;text-align:center;margin-top:6px}
 #ph-root .ph-keys{font-size:9.5px;opacity:.62;text-align:center;padding:1px 12px 3px;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ---- docked mini phone (VIEC code71): compact, see-through to the game ---- */
+#ph-root.dock{pointer-events:none}
+#ph-root.dock .ph-frame{width:176px;height:216px;border-radius:26px;padding:6px;animation:none;
+ box-shadow:0 0 0 2px #3a3a42,0 10px 26px rgba(0,0,0,.55)}
+#ph-root.dock .ph-scr{border-radius:20px}
+#ph-root.dock .ph-notch{width:52px;height:13px;top:5px;border-radius:8px}
+#ph-root.dock .ph-bar{padding:8px 12px 2px;font-size:10.5px}
+#ph-root.dock .ph-keys,#ph-root.dock .ph-home-btn{display:none}
+#ph-root.dock .ph-body{padding:2px 10px 6px;overflow:hidden}
+#ph-root .ph-dclock{font-size:29px;font-weight:200;text-align:center;letter-spacing:1px;margin-top:2px;text-shadow:0 2px 8px rgba(0,0,0,.4)}
+#ph-root .ph-dsub{text-align:center;font-size:9.5px;opacity:.75;margin-bottom:6px}
+#ph-root .ph-dpost{background:rgba(10,10,20,.5);border-radius:12px;padding:7px 9px;font-size:10.5px;line-height:1.35}
+#ph-root .ph-dpost .who{display:flex;align-items:center;gap:6px;font-weight:800;font-size:10.5px}
+#ph-root .ph-dpost .av{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;background:rgba(255,255,255,.12);flex:none}
+#ph-root .ph-dpost .tx{margin-top:3px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+#ph-root .ph-dicons{display:flex;justify-content:space-around;margin-top:7px;font-size:15px}
+#ph-root .ph-dhint{font-size:8.5px;opacity:.6;text-align:center;margin-top:5px;letter-spacing:.2px}
+#ph-root.ph-buzz .ph-frame{animation:ph-buzz .45s ease-in-out 4}
+@keyframes ph-buzz{0%,100%{transform:none;box-shadow:0 0 0 2px #3a3a42,0 10px 26px rgba(0,0,0,.55)}
+ 30%{transform:translateX(-1.5px) rotate(-.5deg);box-shadow:0 0 0 2px #7db2ff,0 0 18px rgba(79,140,255,.55)}
+ 70%{transform:translateX(1.5px) rotate(.5deg);box-shadow:0 0 0 2px #7db2ff,0 0 18px rgba(79,140,255,.55)}}
+@media (pointer:coarse){#ph-root.dock{bottom:172px}}   /* touch: joystick owns the corner */
+/* VIEC code83 mục 1: short screens — dock shrinks to clock bar + one post + icon
+   row so it stays clear of the mission board (50_hud docks the board under the
+   top-left cluster, LOI #57) at 900x560 and other short viewports. */
+@media (max-height:700px){
+ #ph-root.dock .ph-frame{box-sizing:border-box;height:150px}
+ #ph-root.dock .ph-dclock{font-size:20px;margin-top:0}
+ #ph-root.dock .ph-dsub,#ph-root.dock .ph-dhint{display:none}
+ #ph-root.dock .ph-dpost{padding:5px 8px}
+ #ph-root.dock .ph-dpost .tx{-webkit-line-clamp:1}
+ #ph-root.dock .ph-dicons{margin-top:4px;font-size:13px}
+}
+/* ---- Facebook app: comments + comment input (old-board parity) ---- */
+#ph-root .ph-cm{margin:5px 0 0 10px;padding-left:8px;border-left:2px solid rgba(79,140,255,.5);font-size:11.5px;opacity:.95}
+#ph-root .ph-cm b{color:#9ad0ff}
+#ph-root .ph-wr{display:flex;gap:6px;margin-top:6px}
+#ph-root .ph-wr input{flex:1;min-width:0;font:inherit;font-size:12px;color:#fff;background:rgba(10,14,30,.85);
+ border:1px solid #4f8cff;border-radius:9px;padding:6px 9px;outline:none}
 `;
 
 export function create(ctx) {
@@ -112,11 +158,12 @@ export function create(ctx) {
   document.head.appendChild(style);
   const root = document.createElement('div');
   root.id = 'ph-root';
+  root.classList.add('dock');          // starts docked; frame() shows it in play
   root.style.display = 'none';
   root.innerHTML = '<div class="ph-frame"><div class="ph-scr"><div class="ph-notch"></div>' +
     '<div class="ph-bar"><span data-k="sb-time">--:--</span><span data-k="sb-right"></span></div>' +
     '<div class="ph-body"></div>' +
-    '<div class="ph-keys">mũi tên đi · chuột/số chọn · Esc tắt</div>' +
+    '<div class="ph-keys">mũi tên đi · chuột/số chọn · Esc thu gọn</div>' +
     '<div class="ph-home-btn" data-act="home"><i></i></div></div></div>';
   document.body.appendChild(root);
   const body = root.querySelector('.ph-body');
@@ -124,6 +171,11 @@ export function create(ctx) {
 
   let open = false, screen = 'home', sel = 0, msg = '', msgColor = '#fff', refreshT = 0;
   let calledVeh = null;
+  // VIEC code71: docked mini-phone state. isOpen stays TRUE only while
+  // enlarged — everything that gates on isOpen (life.js hunger, feed.js
+  // toasts, HUD) must keep working with the dock visible.
+  let cmFor = 0;                 // post id whose comment box is open (feed screen)
+  let lastDockSig = '';          // dock re-renders only on this change (post / minute / unread)
   const dbg = { opens: 0, acts: [], lastResult: null };
 
   const ps = () => (ctx.player ? ctx.player.state : null);
@@ -154,7 +206,7 @@ export function create(ctx) {
             `<div class="ph-app" data-act="app:${esc(a.id)}"><div class="ph-ico" style="background:${esc(a.bg)}">${esc(a.icon)}` +
             (a.id === 'feed' && unreadN() ? `<b class="ph-badge">${unreadN()}</b>` : '') + '</div>' +
             `<span>${i < 9 ? (i + 1) + '. ' : ''}${esc(a.vi)}</span></div>`).join('') + '</div>' +
-          `<div class="ph-hint">I / Esc: đóng · 1–${Math.min(9, APPS.length)}: mở ứng dụng · ←↑→↓ + Enter</div>`;
+          `<div class="ph-hint">I / Esc: thu gọn · 1–${Math.min(9, APPS.length)}: mở ứng dụng · ←↑→↓ + Enter</div>`;
       },
       live() { const w = weatherNow(); return { clock: clockStr(), wx: `${w.icon} ${w.vi} · ${Math.round(w.temp)}°C · Hà Nội` }; },
       sig() { return unreadN() + ':' + APPS.length; },
@@ -174,8 +226,12 @@ export function create(ctx) {
           `<div class="ph-post"><div class="who"><span class="av" style="color:${esc(p.col || '#fff')}">${esc(p.av || '🙂')}</span>` +
           `<span>${esc(p.user || 'Ẩn danh')}<div class="when" data-k="ago${p.id}">${ago(p.at)}</div></span></div>` +
           `<div class="txt">${esc(p.vi)}</div>${p.en ? `<div class="en">${esc(p.en)}</div>` : ''}` +
+          (p.cm || []).map((c) => `<div class="ph-cm"><b>${esc(c.u)}</b> ${esc(c.c)}</div>`).join('') +
           `<div class="meta"><button class="ph-btn${p.liked ? ' on' : ''}" data-act="like:${p.id}">${p.liked ? '❤️' : '🤍'} <span data-k="lk${p.id}">${F.likes(p)}</span></button>` +
-          `<span>💬 ${p.cmt | 0}</span></div></div>`).join('')
+          `<button class="ph-btn" data-act="cmt:${p.id}">💬 Bình luận (${p.cmt | 0})</button></div>` +
+          (cmFor === p.id ? `<div class="ph-wr"><input class="ph-cmin" data-cm="${p.id}" maxlength="140" placeholder="Viết bình luận rồi bấm Enter…">` +
+            `<button class="ph-btn" data-act="send:${p.id}" style="width:auto">Gửi</button></div>` : '') +
+          `</div>`).join('')
           : '<div class="ph-card">Chưa có bài đăng nào.</div>');
       },
       live() {
@@ -183,7 +239,7 @@ export function create(ctx) {
         if (F) for (const p of F.posts.slice(0, 25)) { o['lk' + p.id] = String(F.likes(p)); o['ago' + p.id] = ago(p.at); }
         return o;
       },
-      sig() { return ctx.feed ? String(ctx.feed.version) : ''; },
+      sig() { return ctx.feed ? ctx.feed.version + ':' + cmFor : ''; },
     },
     ride: {
       html() {
@@ -293,6 +349,10 @@ export function create(ctx) {
     if (sel >= n) sel = Math.max(0, n - 1);
     markSel();
     statusBar();
+    if (screen === 'feed' && cmFor) {          // keep the comment box focused
+      const inp = body.querySelector('.ph-cmin');
+      if (inp && document.activeElement !== inp) inp.focus();
+    }
   }
   function markSel(focusScroll) {
     const it = items();
@@ -302,6 +362,9 @@ export function create(ctx) {
   function patch() {
     const S = SCREENS[screen];
     if (!S) return;
+    // never re-render under the player while a comment is being typed
+    const a = document.activeElement;
+    if (a && a.classList && a.classList.contains('ph-cmin')) { statusBar(); return; }
     if (S.sig && S.sig() !== lastSig) { render(); return; }
     const v = S.live ? S.live() : null;
     if (v) for (const k in v) {
@@ -324,17 +387,61 @@ export function create(ctx) {
   }
   function go(scr) { screen = scr; sel = 0; msg = ''; render(); }
 
+  // ---- docked mini phone: clock + newest post + app icons (VIEC code71) ----
+  // Re-renders ONLY when the signature changes (new post / like / minute /
+  // unread) — never per frame.
+  function dockSig() {
+    const F = ctx.feed;
+    return clockStr() + ':' + (F ? F.version : 0) + ':' + unreadN() + ':' + APPS.length;
+  }
+  function renderDock() {
+    const F = ctx.feed, p = F && F.posts[0], un = unreadN();
+    const w = weatherNow();
+    body.innerHTML =
+      `<div class="ph-dclock">${clockStr()}</div>` +
+      `<div class="ph-dsub">${w.icon} ${Math.round(w.temp)}°C · Hà Nội</div>` +
+      (p ? `<div class="ph-dpost"><div class="who"><span class="av" style="color:${esc(p.col || '#fff')}">${esc(p.av || '🙂')}</span>` +
+        `<span>${esc(p.user || 'Facebook')}</span></div><div class="tx">${esc(p.vi)}</div></div>`
+        : '<div class="ph-dpost"><div class="tx">💬 Facebook — chưa có bài nào.</div></div>') +
+      `<div class="ph-dicons">${APPS.slice(0, 6).map((ap) => `<span style="position:relative">${esc(ap.icon)}` +
+        (ap.id === 'feed' && un ? `<b class="ph-badge" style="font-size:9px;min-width:14px;height:14px;line-height:14px;top:-4px;right:-8px">${un}</b>` : '') +
+        '</span>').join('')}</div>` +
+      '<div class="ph-dhint">I: mở to · C: Facebook</div>';
+    statusBar();
+  }
+  // new post while docked: gentle blink + buzz, like a vibrating phone
+  let buzzTO = 0;
+  function buzz() {
+    root.classList.add('ph-buzz');
+    clearTimeout(buzzTO);
+    buzzTO = setTimeout(() => root.classList.remove('ph-buzz'), 1900);
+  }
+
+  // VIEC code71: setOpen(true) = enlarge (isOpen true); setOpen(false) =
+  // shrink back to the DOCK, never hidden — frame() decides visibility and
+  // hides the root while title / pause / shop / big map / L-menu / dialogs own
+  // the screen.
   function setOpen(on) {
     if (on === open) return;
     open = on;
-    root.style.display = open ? 'block' : 'none';
-    if (open) {
+    cmFor = 0;
+    root.classList.toggle('dock', !on);
+    root.style.display = blocked() ? 'none' : 'block';
+    if (on) {
       dbg.opens++;
       // free the cursor so the phone is clickable (pointer lock hides it)
       if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
       screen = 'home'; sel = 0; msg = '';
       render();
+    } else {
+      lastDockSig = '';       // force a fresh dock render on the next frame
+      renderDock();
     }
+  }
+  // enlarge + jump straight into an app (C key → Facebook)
+  function openApp(id) {
+    if (!open) setOpen(true);
+    if (APPS.some((p) => p.id === id)) act('app:' + id);
   }
 
   // ---- app actions ----
@@ -369,6 +476,14 @@ export function create(ctx) {
     else if (kind === 'sleep') sleep();
     else if (kind === 'findbed') findBed();   // VIEC code48 #5
     else if (kind === 'like') { if (ctx.feed) { ctx.feed.like(+arg); render(); } }
+    else if (kind === 'cmt') { cmFor = cmFor === +arg ? 0 : +arg; render(); }
+    else if (kind === 'send') {
+      const inp = body.querySelector('.ph-cmin');
+      const t = inp ? inp.value : '';
+      cmFor = 0;
+      if (ctx.feed) ctx.feed.comment(+arg, t);
+      render();
+    }
     else if (kind === 'radio') {
       const r = radio(), p = ps();
       if (!r) return;
@@ -547,23 +662,48 @@ export function create(ctx) {
     return true;
   }
 
-  // new Phây posts refresh an open phone right away (badge / live feed), no frame wait
-  if (ctx.feed && ctx.feed.onPost) ctx.feed.onPost(() => { if (open) patch(); });
+  // new Phây posts refresh an open phone right away (badge / live feed);
+  // docked, they re-render it at once and make it blink (no frame wait)
+  if (ctx.feed && ctx.feed.onPost) ctx.feed.onPost(() => {
+    if (open) patch();
+    else if (root.style.display !== 'none') { lastDockSig = dockSig(); renderDock(); buzz(); }
+  });
 
   // ---- keyboard ----
   const typing = (e) => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
+  // the dock hides while a big panel or the title owns the screen (same list
+  // the old #sh-feed board used: title / pause / shop / big map / L-menu /
+  // story intro-card-talk-post)
+  function storyDialog() {
+    try {
+      const s = ctx.story;
+      if (s && s.debug && typeof s.debug.info === 'function') {
+        const i = s.debug.info(), phs = i && i.phase;
+        if (phs === 'intro' || phs === 'card' || phs === 'talk' || phs === 'post') return true;
+      }
+    } catch (e) { /* story addon absent */ }
+    return false;
+  }
+  // phay.busy(): modal ảnh thắng nhiệm vụ (#ps-root) — bảng lớn, điện thoại ẩn
   const blocked = () => !gs.started || gs.paused || !!(ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) ||
-    !!(ctx.mmenu && ctx.mmenu.isOpen);
+    !!(ctx.hud && ctx.hud.bigMapOpen) || !!(ctx.mmenu && ctx.mmenu.isOpen) || storyDialog() ||
+    !!(ctx.phay && ctx.phay.busy && ctx.phay.busy());
   function key(e) {
     if (typing(e)) return false;
-    if (e.code === 'KeyI') {
+    const c = e.code;
+    // C: enlarge and open the Facebook app directly (old board's C key)
+    if (c === 'KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey) {
+      if (blocked()) return false;
+      openApp('feed');
+      return true;
+    }
+    if (c === 'KeyI') {
       if (e.repeat) return true;
       if (!open && blocked()) return false;
       setOpen(!open);
       return true;
     }
     if (!open) return false;
-    const c = e.code;
     if (c === 'Escape') { setOpen(false); return true; }
     // Arrows = walk / drive: the phone gets out of the way on the
     // FIRST movement key (bug report: "dùng điện thoại là không di chuyển
@@ -574,7 +714,7 @@ export function create(ctx) {
     // Enter — those address every action directly, no highlight needed.
     if (e.auto) return true;            // still held from before the phone opened
     if (c === 'ArrowUp' || c === 'ArrowDown' || c === 'ArrowLeft' || c === 'ArrowRight') {
-      setOpen(false); return false;
+      setOpen(false); return false;     // shrink to the dock AND keep driving
     }
     if (c === 'Enter' || c === 'NumpadEnter') {
       if (!e.repeat) { const it = items()[sel]; if (it) act(it.dataset.act); }
@@ -602,6 +742,18 @@ export function create(ctx) {
     for (let i = 0; i < it.length; i++) if (it[i] === el) { sel = i; break; }
     act(el.dataset.act);
   });
+  // comment box: typing never drives the bike (old-board behaviour — the
+  // stopPropagation keeps the key off the movement map in main.js)
+  body.addEventListener('keydown', (e) => {
+    const inp = e.target;
+    if (!inp.classList || !inp.classList.contains('ph-cmin')) return;
+    e.stopPropagation();
+    if (e.key === 'Enter' && !e.isComposing) {
+      const t = inp.value; cmFor = 0;
+      if (ctx.feed) ctx.feed.comment(+inp.dataset.cm, t);
+      render();
+    } else if (e.key === 'Escape') { cmFor = 0; render(); }
+  });
 
   // ---- stat tracking (fixed step) ----
   function update(h) {
@@ -628,29 +780,44 @@ export function create(ctx) {
     id: 'phone',
     helpTitle: ['Điện thoại', 'Phone'],
     help: [
-      { key: 'I', vi: 'Mở / đóng điện thoại', en: 'Open / close the phone' },
+      { key: 'I', vi: 'Phóng to / thu gọn điện thoại (luôn hiện góc trái màn hình)', en: 'Enlarge / dock the phone (always visible bottom-left)' },
+      { key: 'C', vi: 'Mở Facebook trên điện thoại: đọc, thích, bình luận', en: 'Open Facebook on the phone: read, like, comment' },
       { key: '1 – 9', vi: 'Mở ứng dụng; trong ứng dụng chọn nút thứ n', en: 'Open an app; inside an app pick the n-th button' },
-      { key: '← ↑ → ↓', vi: 'Chuyển giữa các mục', en: 'Move the selection' },
+      { key: '← ↑ → ↓', vi: 'Đi bộ / lái xe — thu gọn điện thoại về góc màn hình', en: 'Walk / drive — shrinks the phone to the dock' },
       { key: 'Enter', vi: 'Bấm', en: 'Press' },
       { key: 'Backspace / 0', vi: 'Về màn hình chính', en: 'Back to home screen' },
-      { key: 'Esc', vi: 'Đóng điện thoại', en: 'Close the phone' },
+      { key: 'Esc', vi: 'Thu gọn điện thoại', en: 'Shrink the phone to the dock' },
       { key: '—', vi: 'Ứng dụng 6 (Facebook): mạng xã hội bàn tán về những gì bạn làm', en: 'App 6 (Facebook): a social feed reacting to what you do' },
     ],
-    get isOpen() { return open; },
+    get isOpen() { return open; },          // TRUE only while ENLARGED (phóng to)
+    get isDocked() { return !open; },       // docked compact phone (thu gọn)
     get screen() { return screen; },
     get sel() { return sel; },
     get stats() { return { ...stats }; },
     get calledVehicle() { return calledVeh; },
     get apps() { return APPS.map((a) => a.id); },
     registerApp,
-    debug() { return { open, screen, sel, msg, opens: dbg.opens, lastResult: dbg.lastResult, acts: dbg.acts.slice(), display: root.style.display }; },
+    debug() { return { open, screen, sel, msg, opens: dbg.opens, lastResult: dbg.lastResult, acts: dbg.acts.slice(), display: root.style.display, docked: !open, cmFor }; },
     setOpen, act, saveStats,
     key, update,
     frame(dt) {
-      if (!open) return;
-      if (gs.paused) { setOpen(false); return; }   // pause menu takes over
-      refreshT -= dt;
-      if (refreshT <= 0) { refreshT = 0.25; patch(); }
+      // VIEC code71: the dock lives on screen whenever gameplay does — it
+      // hides only while the title / pause / shop / big map / L-menu / story
+      // dialogs own the screen. Visibility is checked every frame (cheap),
+      // the dock CONTENT only re-renders when dockSig() changes.
+      if (blocked()) {
+        if (root.style.display !== 'none') root.style.display = 'none';
+        if (open && gs.paused) setOpen(false);     // pause menu takes over → dock
+        return;
+      }
+      if (root.style.display === 'none') { root.style.display = 'block'; lastDockSig = ''; }
+      if (open) {
+        refreshT -= dt;
+        if (refreshT <= 0) { refreshT = 0.25; patch(); }
+      } else {
+        const s = dockSig();
+        if (s !== lastDockSig) { lastDockSig = s; renderDock(); }
+      }
     },
   };
 }

@@ -16,6 +16,7 @@
 // ctx.events exposes debugSpawn(kind) etc. for tests.
 import { getLib } from '../world/35_chars.js';
 import { makePolicy } from './streetpolicy.js';
+import { drawIcon } from './mapicons.js';
 
 const LAKE = { x: 0, z: 0 };
 const PROM = { rx: 261, rz: 221 };            // lakeside promenade (lake 250/210, ring road 272/232)
@@ -685,12 +686,8 @@ export function create(ctx) {
       const edge = rad > rmax;
       if (edge) { x = cx + dx / rad * rmax; y = cy + dy / rad * rmax; }
       const col = ev.kind === 'puppet' ? '#ffd54a' : ev.kind === 'snatch' ? '#ff4433' : '#ffb347';
-      g.fillStyle = col;
-      g.strokeStyle = '#000'; g.lineWidth = 2 * k;
-      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.fillStyle = '#000'; g.font = 'bold ' + Math.round(10 * k) + 'px sans-serif';
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('!', x, y + 0.5);
+      // VIEC code72: side-job "!" badge, tinted per event kind
+      drawIcon(g, 'side', x, y, r, col, true);
       if (edge) {
         const a = Math.atan2(dy, dx);
         g.save();

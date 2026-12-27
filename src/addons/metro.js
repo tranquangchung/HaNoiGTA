@@ -9,6 +9,7 @@
 // accel/brake and dwell times. Riding = a short cinematic (ctx.freeCam) while
 // the sim runs; the player is moved to the destination's street exit.
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { drawIcon, addSpots } from './mapicons.js';
 
 const SAVE_KEY = 'hanoi36_metro';
 const FARE = 8000;
@@ -569,7 +570,9 @@ export function create(ctx) {
   }
 
   // ---------------- map layer ----------------
-  if (ctx.hud && ctx.hud.addMapLayer) ctx.hud.addMapLayer((g, w2m, S, big) => {
+  if (ctx.hud && ctx.hud.addMapLayer) {
+    addSpots('train', stations.map((st) => ({ x: PX[st.s], z: PZ[st.s], name: st.vi })));
+    ctx.hud.addMapLayer((g, w2m, S, big) => {
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (const [w, col] of [[Math.max(4, S / 70), 'rgba(255,255,255,.85)'], [Math.max(2, S / 130), '#18a058']]) {
       g.strokeStyle = col; g.lineWidth = w; g.beginPath();
@@ -577,14 +580,16 @@ export function create(ctx) {
       const [x, y] = w2m(PX[LEN], PZ[LEN]); g.lineTo(x, y);
       g.stroke();
     }
-    const r = Math.max(3, S / 80);
+    const r = Math.max(5, S / 70);
+    const en = ctx.hud && ctx.hud.lang === 'en';
     for (const st of stations) {
       const [x, y] = w2m(PX[st.s], PZ[st.s]);
-      g.fillStyle = '#fff'; g.strokeStyle = '#0d6e3f'; g.lineWidth = Math.max(1.5, r * 0.4);
-      g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
+      // VIEC code72: train icon instead of a bare white dot
+      if (!big && g.miniOK && !g.miniOK('train', PX[st.s], PZ[st.s])) continue;
+      drawIcon(g, 'train', x, y, r);
+      if (g.note) g.note(x, y, r, en ? st.en + ' station' : 'Ga ' + st.vi);
       if (big) {
         // full words: "Ga Cát Linh" instead of the old "M Cát Linh"
-        const en = ctx.hud && ctx.hud.lang === 'en';
         g.fillStyle = '#d9ffe9'; g.font = `bold ${Math.max(11, S / 60)}px sans-serif`;
         g.textAlign = 'left'; g.textBaseline = 'middle';
         g.fillText(en ? st.en + ' station' : 'Ga ' + st.vi, x + r * 1.6, y - r * 0.6);
@@ -592,7 +597,8 @@ export function create(ctx) {
     }
     const tp = at(train.s, train.off), [tx, ty] = w2m(tp.x, tp.z);
     g.fillStyle = '#ffd84a'; g.beginPath(); g.arc(tx, ty, r * 0.8, 0, 7); g.fill();
-  });
+    });
+  }
 
   // ---------------- hooks ----------------
   const RIDE_BLOCK = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',

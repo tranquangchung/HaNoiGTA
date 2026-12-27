@@ -10,6 +10,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../core/00_const.js';
 // VIEC 2026-12-26: hết cột sáng — điểm giao cam dùng cờ waymark.js chung
 import { makeFlag } from './waymark.js';
+// VIEC code72: roadside jobs share one orange-red guide colour
+import { GUIDE_COL } from './guide.js';
 
 export function create(ctx) {
   const { THREE: T } = ctx;
@@ -356,9 +358,10 @@ export function create(ctx) {
       spots.push({ x: cand.x, z: cand.z, got: false, beacon: null, who: null });
     }
     for (const s of spots) {
-      // VIEC 2026-12-26: cột sáng additive -> cờ vàng (spot đã lọc mép đường,
+      // VIEC 2026-12-26: cột sáng additive -> cờ dọc đường (spot đã lọc mép đường,
       // không nước, không collider nên dựng thẳng tại chỗ, không cần kerbSpot)
-      const b = makeFlag(T, 0xffd54a);
+      // VIEC code72: roadside job = CAM ĐỎ, không dùng vàng nhầm với nhiệm vụ
+      const b = makeFlag(T, GUIDE_COL.side.hex);
       b.position.set(s.x, gy(s.x, s.z), s.z);
       scene().add(b);
       s.beacon = b;
@@ -366,7 +369,7 @@ export function create(ctx) {
     mini.active = { vendor: v, spots, got: 0, t: 100, next: null, card: null };
     toast('Giao 3 túi cam cho khách quen của bà Sáu — trong 100 giây!', 'Deliver 3 orange bags — 100 s!', KIT_GOLD);
   }
-  const KIT_GOLD = 0xffd54a;
+  const KIT_GOLD = GUIDE_COL.side.hex;   // VIEC code72: toast colour = roadside-job colour
   function endWork(m, win) {
     for (const s of m.spots) {
       if (s.beacon && s.beacon.parent) s.beacon.parent.remove(s.beacon);
@@ -412,7 +415,7 @@ export function create(ctx) {
       for (const s of m.spots) if (!s.got && (!m.next || distXZ(pp.x, pp.z, s.x, s.z) < distXZ(pp.x, pp.z, m.next.x, m.next.z))) m.next = s;
       if (m.next && ctx.story && ctx.story.errand) {
         m.card = ctx.story.errand({ x: m.next.x, z: m.next.z, label: 'Khách nhận cam', title: 'Giao cam đền bà Sáu',
-          obj: 'Túi ' + (m.got + 1) + '/' + m.spots.length + ': đi theo mũi tên, chạy sát lá cờ vàng là giao xong', prog: '' });
+          obj: 'Túi ' + (m.got + 1) + '/' + m.spots.length + ': đi theo mũi tên, chạy sát lá cờ cam là giao xong', prog: '' });
       }
     }
     if (m.card) m.card.prog = 'còn ' + Math.ceil(m.t) + ' giây';

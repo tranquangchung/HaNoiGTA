@@ -10,6 +10,7 @@
 // Progress persists in localStorage 'hanoi36_collect'.
 // VIEC 2026-12-26: hết vòng sáng — cổng time-trial là 2 lá cờ (waymark.js chung)
 import { makeGate } from './waymark.js';
+import { drawIcon } from './mapicons.js';
 const SAVE_KEY = 'hanoi36_collect';
 const PICK_R = 2.0;           // stamp pickup radius (m)
 const CAM_R = 8.0;            // speed-camera trigger radius (m)
@@ -304,12 +305,13 @@ export function create(ctx) {
     const r = Math.max(3, S / 90);
     if (!big) {
       const p = ps();
-      g.fillStyle = 'rgba(255,209,102,.4)';
       for (const st of stamps) {
         if (got.has(st.id)) continue;
         const dx = st.x - p.x, dz = st.z - p.z;
         if (dx * dx + dz * dz > 60 * 60) continue;
-        const [x, y] = w2m(st.x, st.z); g.beginPath(); g.arc(x, y, r * 0.6, 0, 7); g.fill();
+        // VIEC code72: stamp icon (raw — transient, already 60 m-culled)
+        const [x, y] = w2m(st.x, st.z);
+        drawIcon(g, 'stamp', x, y, r * 0.9, null, true);
       }
     }
     // speed cameras: white camera on a red badge. code34 VIEC #5: on the big map
@@ -319,12 +321,9 @@ export function create(ctx) {
     for (const c of cams) {
       const [x, y] = w2m(c.x, c.z);
       if (x < -cr || y < -cr || x > S + cr || y > S + cr) continue;
-      g.fillStyle = '#e02020'; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.5, cr * 0.16);
-      g.beginPath(); g.arc(x, y, cr, 0, 7); g.fill(); g.stroke();
-      g.fillStyle = '#fff';
-      g.fillRect(x - cr * 0.62, y - cr * 0.32, cr * 1.24, cr * 0.8);          // body
-      g.fillRect(x - cr * 0.3, y - cr * 0.55, cr * 0.5, cr * 0.26);           // viewfinder
-      g.fillStyle = '#e02020'; g.beginPath(); g.arc(x, y + cr * 0.08, cr * 0.26, 0, 7); g.fill();  // lens
+      // VIEC code72: shared camspeed icon (distinct from red-light camrl)
+      drawIcon(g, 'camspeed', x, y, cr);
+      if (g.note) g.note(x, y, cr, 'Camera tốc độ');
       if (big && g.keep) g.keep(x - cr, y - cr, x + cr, y + cr);   // keep labels off the icon
       g.textBaseline = 'middle';
       if (!big) {

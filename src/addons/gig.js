@@ -13,6 +13,8 @@
 //   Rating: average of the last 20 orders; above 4.7 orders come faster.
 // API: ctx.gig = { state, stats(), fare, accept, reject, cancel, setWant, key, update, debug }.
 import { PLACES } from './life_data.js';
+// VIEC code72: shared guide colours + one-route/one-needle arbitration
+import { GUIDE_COL, setGuide, clearGuide, isGuide } from './guide.js';
 // VIEC code63: order-kind data + per-kind rules live in gig_types.js
 import {
   NORMAL_SHARE, SP_BY_ID, VO_INTACT, VO_GOODS, CHAIN_N, CHAIN_BONUS, GOODS_MENU,
@@ -356,11 +358,12 @@ export function create(ctx) {
     // accept() used to leave zero on-screen guidance — flag alone is 60-600 m off)
     trackEl = document.createElement('div');
     trackEl.id = 'grapTrack';
-    // VIEC code61: same compaction as the offer box; max-width 270->240 keeps the
-    // tracker's left edge clear of #grapBubble at 900x560
+    // VIEC code61: same compaction as the offer box. VIEC code72 r2: max-width
+    // 240->200 (min 210->170) so at 900x560 the tracker's left edge clears BOTH
+    // #grapBubble (centre, 70vw) and #sh-rcard (centre card, ~276px wide)
     trackEl.style.cssText = 'position:fixed;right:10px;bottom:164px;z-index:40;display:none;' +
       'background:rgba(10,14,20,.88);border:1px solid #00d26a;border-radius:10px;padding:6px 10px;' +
-      'color:#e8f5e9;font:11.5px/1.4 system-ui,sans-serif;min-width:210px;max-width:240px;pointer-events:none;';
+      'color:#e8f5e9;font:11.5px/1.4 system-ui,sans-serif;min-width:170px;max-width:200px;pointer-events:none;';
     document.body.appendChild(trackEl);
     bubbleEl = document.createElement('div');
     bubbleEl.id = 'grapBubble';
@@ -435,8 +438,9 @@ export function create(ctx) {
       else if (o.sp === 'bom' && o.leg === 2) extra = 'Trả người gửi';
     }
     const html =
-      `<div style="font-weight:800;color:${goPickup || backBom ? '#8ff5b2' : '#ffd166'}">${head}</div>` +
-      `<div>${goPickup || backBom ? 'Cờ xanh' : 'Cờ vàng'}: ${spot} · còn ${dm(d)}</div>` +
+      // VIEC code72: both legs are GREEN now — drop is told apart by shape+text, not colour
+      `<div style="font-weight:800;color:#8ff5b2">${head}</div>` +
+      `<div>Cờ xanh: ${spot} · còn ${dm(d)}</div>` +
       (extra ? `<div style="color:#7ec8ff">${extra}</div>` : '');
     if (html !== trackTxt) { trackEl.innerHTML = html; trackTxt = html; }
     if (trackEl.style.display !== 'block') trackEl.style.display = 'block';
@@ -531,7 +535,10 @@ export function create(ctx) {
         if (m.parent) m.parent.remove(m);
         m.traverse((n) => {
           if (n.geometry) n.geometry.dispose();
-          if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((x) => x.dispose());
+          if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((x) => {
+            if (x.map) x.map.dispose();   // sprite label texture (VIEC code72)
+            x.dispose();
+          });
         });
       } catch { /* ok */ }
     }
@@ -563,19 +570,49 @@ export function create(ctx) {
     g.position.set(x, y + 0.02, z);
     return g;
   }
-  function putMark(x, z, color) {
+  // VIEC code72 item 3: canvas label sprite ("ĐÓN"/"GIAO") — shape+text, not colour
+  function textSprite(text, css) {
+    const T = ctx.THREE;
+    const cv = document.createElement('canvas');
+    cv.width = 256; cv.height = 72;
+    const g2 = cv.getContext('2d');
+    g2.fillStyle = 'rgba(10,14,18,0.82)';
+    if (g2.roundRect) { g2.beginPath(); g2.roundRect(4, 4, 248, 64, 14); g2.fill(); g2.lineWidth = 4; g2.strokeStyle = css; g2.stroke(); }
+    else g2.fillRect(4, 4, 248, 64);
+    g2.font = 'bold 40px sans-serif';
+    g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    g2.fillStyle = '#ffffff';
+    g2.fillText(text, 128, 38);
+    const tex = new T.CanvasTexture(cv);
+    const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+    sp.scale.set(3.4, 0.95, 1);
+    return sp;
+  }
+  // word 'Đón' → painted square + ĐÓN label; else flag + GIAO label (VIEC item 3)
+  function putMark(x, z, color, word) {
     const T = ctx.THREE, sc = ctx.scene, c = ctx.city;
     if (!T || !sc) return;
     const gy = (x, z) => (c && c.groundY ? (c.groundY(x, z) || 0) : 0);
-    const paint = makePaintAt(x, z, gy(x, z), color);
-    const flag = makeFlagAt(x + 1.8, z, gy(x + 1.8, z), color);
-    sc.add(paint, flag);
-    marks.push(paint, flag);
+    const y = gy(x, z);
+    let a, b;
+    if (word === 'Đón') {
+      a = makePaintAt(x, z, y, color);
+      b = textSprite('ĐÓN', GUIDE_COL.grap.css);
+      b.position.set(x, y + 2.8, z);
+    } else {
+      a = makeFlagAt(x, z, y, color);
+      b = textSprite(word || 'GIAO', GUIDE_COL.grap.css);
+      b.position.set(x + 0.7, y + 2.8, z);
+    }
+    sc.add(a, b);
+    marks.push(a, b);
   }
   function spawnMarks(o) {
     clearMarks();
-    putMark(o.ptA.x, o.ptA.z, 0x00d26a);   // pickup: green flag + stop square
-    putMark(o.ptB.x, o.ptB.z, 0xffd166);   // drop: gold flag + stop square
+    // VIEC code72 item 3: Grap = XANH LÁ; trước khi đón chỉ hiện ĐIỂM ĐÓN (ô
+    // vuông), sau khi lấy/đón khách chỉ hiện ĐIỂM GIAO (lá cờ). Không vẽ cả hai.
+    if (S.phase === 'toPickup') putMark(o.ptA.x, o.ptA.z, GUIDE_COL.grap.hex, 'Đón');
+    else putMark(o.ptB.x, o.ptB.z, GUIDE_COL.grap.hex, 'Giao');
   }
 
   // ---- order lifecycle ----
@@ -617,10 +654,11 @@ export function create(ctx) {
     spawnMarks(o);
     // say WHAT to do next (bug report: pressing Y left the rider with no idea
     // how to deliver — the offer box vanishes and the flag is far away)
+    // VIEC code72: shape+text wording, not colour names (item 3/5)
     toast(o.kind === 'ong'
-      ? `Nhận đơn — đến CỜ XANH đón khách: ${o.spotA.vi} · cách ${dm(o.routeP.len)}`
-      : `Nhận đơn ${o.goods} — đến CỜ XANH lấy hàng: ${o.spotA.vi} · cách ${dm(o.routeP.len)}`,
-      'Order accepted — follow the green flag and the minimap arrow', '#00d26a');
+      ? `Nhận đơn — đến ĐIỂM ĐÓN (ô vuông) đón khách: ${o.spotA.vi} · cách ${dm(o.routeP.len)}`
+      : `Nhận đơn ${o.goods} — đến ĐIỂM ĐÓN (ô vuông) lấy hàng: ${o.spotA.vi} · cách ${dm(o.routeP.len)}`,
+      'Order accepted — follow the PICKUP square and the minimap arrow', GUIDE_COL.grap.css);
     return true;
   }
   // The customer steps off whenever the rider leaves the bike (fuel, a patch, a
@@ -655,6 +693,7 @@ export function create(ctx) {
     // voi/gap deadline starts AT pickup: S = lenD/9 + 20 (VIEC table)
     if (o.sp === 'voi' || o.sp === 'gap') o.par = Math.round(o.lenD / 9 + 20);
     S.phase = 'toDrop';
+    spawnMarks(o);   // VIEC code72 item 3: swap pickup square → drop flag on the street
   }
   // VIEC code63 'doi': house 1 handed over → swap target to house 2, re-route
   function doiLeg1(o) {
@@ -668,8 +707,9 @@ export function create(ctx) {
     if (r) { o.lenD = r.len; o.routeD = r; }
     o.ptB = { x: o.ptB2.x, z: o.ptB2.z };
     spawnMarks(o);
-    toast(`Đã giao nhà một — sang CỜ VÀNG nhà hai: ${o.spotA.vi} · cách ${dm(o.lenD)}`,
-      'House one done — follow the gold flag to house two', '#ffd166');
+    // VIEC code72: shape+text wording (item 3/5) — the flag always means GIAO
+    toast(`Đã giao nhà một — sang ĐIỂM GIAO (lá cờ) nhà hai: ${o.spotA.vi} · cách ${dm(o.lenD)}`,
+      'House one done — follow the DROP flag to house two', GUIDE_COL.grap.css);
   }
   function pickupReached(o) {
     if (o.kind === 'hang') {
@@ -688,8 +728,8 @@ export function create(ctx) {
       addCrate(o);
       beginDrop(o);
       const dest = o.sp === 'doi' && o.leg === 1 ? `${o.spotB.vi} rồi sang ${o.spotB2 ? o.spotB2.vi : ''}`.trim() : o.spotB.vi;
-      toast(`Đã lấy hàng — giao đến CỜ VÀNG: ${dest} · cách ${dm(o.lenD)}`,
-        'Goods loaded — follow the gold flag to the drop-off', '#ffd166');
+      toast(`Đã lấy hàng — giao đến ĐIỂM GIAO (lá cờ): ${dest} · cách ${dm(o.lenD)}`,
+        'Goods loaded — follow the DROP flag to the drop-off', GUIDE_COL.grap.css);
     } else {
       if (!o.pax) { beginDrop(o); return; }                 // headless: no pax system
       // story disposes a pax whose tick ever throws → respawn a fresh one at ptA
@@ -715,8 +755,8 @@ export function create(ctx) {
       let ok = false;
       try { ok = o.pax.board({ onSeated: done }); } catch { ok = false; }    // never wedge: retry next frame
       o.boarded = !!ok;                                    // pax climbs on in ~1 s
-      if (ok) toast(`Đã đón khách — chở đến CỜ VÀNG: ${o.spotB.vi} · cách ${dm(o.lenD)}`,
-        'Passenger aboard — head to the gold flag', '#ffd166');
+      if (ok) toast(`Đã đón khách — chở đến ĐIỂM GIAO (lá cờ): ${o.spotB.vi} · cách ${dm(o.lenD)}`,
+        'Passenger aboard — head to the DROP flag', GUIDE_COL.grap.css);
     }
   }
   function cleanOrder(o) {
@@ -834,6 +874,9 @@ export function create(ctx) {
   }
 
   function update(h) {
+    // VIEC code72: a live order claims the one route + one needle while it wins
+    if (S.phase === 'toPickup' || S.phase === 'toDrop') setGuide('grap');
+    else clearGuide('grap');
     // VIEC code61: the race result card (#sh-rcard) owns the screen centre — the
     // bubble yields (hide + pause countdown) and returns when the card closes
     const rcEl = document.getElementById('sh-rcard');
@@ -1016,8 +1059,8 @@ export function create(ctx) {
     if (r) { o.lenD = r.len; o.routeD = r; }
     o.ptB = { x: o.ptA.x, z: o.ptA.z };                   // target flips to ptA
     clearMarks();
-    putMark(o.ptA.x, o.ptA.z, 0x00d26a);                  // green flag at the sender
-    toast('Không ai đợi — quay lại CỜ XANH trả hàng cho người gửi', 'Nobody waits — return to the sender', '#ffb347');
+    putMark(o.ptA.x, o.ptA.z, GUIDE_COL.grap.hex, 'Đón');  // square at the sender — returning goods (VIEC code72)
+    toast('Không ai đợi — quay lại ĐIỂM ĐÓN (ô vuông) trả hàng cho người gửi', 'Nobody waits — return to the PICKUP square', '#ffb347');
   }
 
   function key(e) {
@@ -1037,41 +1080,81 @@ export function create(ctx) {
     return false;
   }
 
-  // ---- minimap: the route + both points (no pillars, no gold rings — VIEC H) ----
+  // ---- minimap: the route + the active point (no pillars, no gold rings — VIEC H).
+  // VIEC code72: Grap = xanh lá cả đón lẫn giao; đón/giao phân biệt bằng HÌNH và
+  // CHỮ (đón = ô vuông "Đón", giao = lá cờ "Giao"); chưa lấy hàng thì chưa hiện
+  // điểm giao; chỉ vẽ đường kẻ + kim khi Grap là việc thắng trọng tài. ----
   if (ctx.hud && ctx.hud.addMapLayer) {
-    ctx.hud.addMapLayer((g, W2M) => {
+    ctx.hud.addMapLayer((g, W2M, S2, big) => {
       const o = S.order;
       if (!o || (S.phase !== 'toPickup' && S.phase !== 'toDrop')) return;
+      const en = !!(ctx.state && ctx.state.lang === 'en');
+      const goPickup = S.phase === 'toPickup';
+      const backBom = !goPickup && o.sp === 'bom' && o.leg === 2;
+      const tgt = goPickup ? o.ptA : (backBom ? o.ptA : o.ptB);
+      const k = big ? (S2 || 360) / 360 : 1;
+      if (!isGuide('grap')) {
+        // not the winner: faint small dot only — no line, no needle
+        const [fx, fy] = W2M(tgt.x, tgt.z);
+        g.globalAlpha = 0.4; g.fillStyle = GUIDE_COL.grap.css;
+        g.beginPath(); g.arc(fx, fy, 2.5 * k, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = 1;
+        return;
+      }
       const line = (pts, col) => {
-        g.strokeStyle = col; g.lineWidth = 3; g.beginPath();
+        g.strokeStyle = col; g.lineWidth = 3 * k; g.beginPath();
         for (let i = 0; i < pts.length; i++) {
           const [x, y] = W2M(pts[i].x, pts[i].z);
           if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
         }
         g.stroke();
       };
-      if (S.phase === 'toPickup') line(o.routeP.pts, 'rgba(0,210,106,.85)');
-      else {
-        line(o.routeD.pts, 'rgba(255,209,102,.9)');
-        const [bx, by] = W2M(o.ptB.x, o.ptB.z);
-        g.fillStyle = '#ff5544'; g.fillRect(bx - 1, by - 12, 2, 12);
-        g.beginPath(); g.moveTo(bx + 1, by - 12); g.lineTo(bx + 9, by - 9); g.lineTo(bx + 1, by - 6); g.fill();
+      // one route line at a time — the active leg only, both legs GREEN
+      line(goPickup ? o.routeP.pts : o.routeD.pts, GUIDE_COL.grap.css);
+      const word = (vi, en2) => (en ? en2 : vi);
+      if (goPickup) {
+        // đón = ô vuông chữ "Đón" (no circles — VIEC code43 r2)
+        const [ax, ay] = W2M(o.ptA.x, o.ptA.z);
+        const r = 3.5 * k;
+        g.fillStyle = GUIDE_COL.grap.css; g.strokeStyle = '#000'; g.lineWidth = 1 * k;
+        g.fillRect(ax - r, ay - r, 2 * r, 2 * r); g.strokeRect(ax - r, ay - r, 2 * r, 2 * r);
+        g.font = '800 ' + Math.round(10 * k) + 'px system-ui,sans-serif';
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.lineWidth = 3 * k; g.strokeStyle = 'rgba(0,0,0,0.9)';
+        g.strokeText(word('Đón', 'Pick'), ax + r + 3 * k, ay);
+        g.fillStyle = '#eafff2'; g.fillText(word('Đón', 'Pick'), ax + r + 3 * k, ay);
+      } else {
+        // giao = lá cờ chữ "Giao"
+        const [bx, by] = W2M(tgt.x, tgt.z);
+        g.strokeStyle = '#000'; g.lineWidth = 2.2 * k;
+        g.beginPath(); g.moveTo(bx, by + 2 * k); g.lineTo(bx, by - 11 * k); g.stroke();
+        g.fillStyle = GUIDE_COL.grap.css; g.strokeStyle = '#000'; g.lineWidth = 1 * k;
+        g.beginPath();
+        g.moveTo(bx, by - 11 * k); g.lineTo(bx + 9 * k, by - 8.5 * k); g.lineTo(bx, by - 6 * k);
+        g.closePath(); g.fill(); g.stroke();
+        g.font = '800 ' + Math.round(10 * k) + 'px system-ui,sans-serif';
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.lineWidth = 3 * k; g.strokeStyle = 'rgba(0,0,0,0.9)';
+        g.strokeText(word('Giao', 'Drop'), bx + 11 * k, by - 8 * k);
+        g.fillStyle = '#eafff2'; g.fillText(word('Giao', 'Drop'), bx + 11 * k, by - 8 * k);
       }
-      // pickup marker: small green square (no circles — VIEC code43 r2)
-      const [ax, ay] = W2M(o.ptA.x, o.ptA.z);
-      g.fillStyle = '#00d26a'; g.strokeStyle = '#000'; g.lineWidth = 1;
-      g.fillRect(ax - 2.5, ay - 2.5, 5, 5); g.strokeRect(ax - 2.5, ay - 2.5, 5, 5);
-      // arrow at the rider pointing at the target + metre count (VIEC code43 r2)
+      // arrow (kim) at the rider pointing at the target + "Grap · Đón/Giao: <tên> · m"
       const p = ps();
       if (p) {
-        const tgt = S.phase === 'toPickup' ? o.ptA : o.ptB;
         const [px, py] = W2M(p.x, p.z);
         const [tx, ty] = W2M(tgt.x, tgt.z);
         g.save(); g.translate(px, py); g.rotate(Math.atan2(ty - py, tx - px));
-        g.beginPath(); g.moveTo(9, 0); g.lineTo(-4, 5.5); g.lineTo(-4, -5.5); g.closePath();
-        g.fillStyle = '#8ff5b2'; g.fill(); g.restore();
-        g.fillStyle = '#fff'; g.font = 'bold 11px system-ui,sans-serif';
-        g.fillText(Math.round(Math.hypot(p.x - tgt.x, p.z - tgt.z)) + ' m', tx + 6, ty + 4);
+        g.beginPath(); g.moveTo(9 * k, 0); g.lineTo(-4 * k, 5.5 * k); g.lineTo(-4 * k, -5.5 * k); g.closePath();
+        g.fillStyle = GUIDE_COL.grap.css; g.fill(); g.restore();
+        const dm = Math.round(Math.hypot(p.x - tgt.x, p.z - tgt.z));
+        const spot = (goPickup || backBom ? o.spotA : o.spotB).vi || '';
+        const lab = 'Grap · ' + word(goPickup ? 'Đón' : 'Giao', goPickup ? 'Pick' : 'Drop') +
+          (spot ? ': ' + spot : '') + ' · ' + (dm >= 1000 ? (dm / 1000).toFixed(1) + 'km' : dm + ' m');
+        g.font = 'bold ' + Math.round(11 * k) + 'px system-ui,sans-serif';
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.lineWidth = 3 * k; g.strokeStyle = 'rgba(0,0,0,0.9)';
+        g.strokeText(lab, tx + 8 * k, ty + 8 * k);
+        g.fillStyle = '#fff'; g.fillText(lab, tx + 8 * k, ty + 8 * k);
       }
     });
   }

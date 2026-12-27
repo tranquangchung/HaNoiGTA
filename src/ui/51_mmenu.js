@@ -15,6 +15,7 @@
 // code46 VIEC: mục TÀI CHÍNH đứng đầu bảng (trên Chương 1) — ví/xăng/bụng +
 // Chạy Grap / Buôn bán / (Đổ xăng, Ăn uống khi cần). data tĩnh lấy từ life_data.
 import { PLACES as LIFE_PLACES } from '../addons/life_data.js';
+import { drawIcon } from '../addons/mapicons.js';
 
 export function createMissionMenu(ctx) {
   // ---- state ----
@@ -488,13 +489,9 @@ export function createMissionMenu(ctx) {
       if (!logMark) return;
       const p = W2M(logMark.x, logMark.z);
       if (!p) return;
-      const r = big ? 8 : 5.5;
-      g.beginPath();
-      g.moveTo(p[0], p[1] - r); g.lineTo(p[0] + r, p[1]);
-      g.lineTo(p[0], p[1] + r); g.lineTo(p[0] - r, p[1]);
-      g.closePath();
-      g.fillStyle = '#4dd0e1'; g.fill();
-      g.strokeStyle = '#063a42'; g.lineWidth = big ? 2 : 1.5; g.stroke();
+      const r = big ? 8 : 6.5;
+      // VIEC code72: flag icon (user waypoint) in cyan instead of a diamond
+      drawIcon(g, 'dest', p[0], p[1], r, '#4dd0e1', true);   // raw: single dynamic marker
       if (big && logMark.label) {
         g.font = '600 11px system-ui, sans-serif';
         g.fillStyle = '#b2ebf2';
