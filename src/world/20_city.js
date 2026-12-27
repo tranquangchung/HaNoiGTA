@@ -3038,6 +3038,9 @@ export function buildCity(THREE, opts = {}) {
   // the rest stand where no roads cross (lake promenade, plain bends, street
   // ends): they are street lamps, not signals
   for (const p of lightsPoles) if (!p.sig) p.lampOnly = true;
+  // every thin post at street level: addons/softpole.js lets the player slip past them
+  const polePts = LI.wpole.map((p) => ({ x: p.x, z: p.z }));
+  for (const p of lightsPoles) if (p.sig) for (const q of p.sig) polePts.push({ x: q.x, z: q.z });
   for (const e of edges) {
     if (e.y || e.skip || (e.kind === 'arterial') || halfW(e) < 2) continue;   // arterials dashed above, skip ribbons drawn elsewhere, lanes too narrow
     const a = nodes[e.a], b = nodes[e.b], len = Math.hypot(b.x - a.x, b.z - a.z);
@@ -3458,6 +3461,6 @@ export function buildCity(THREE, opts = {}) {
   }
   for (const m of [].concat(mkInst('gapWall', T.unitBox, T.vmat, gapWalls) || [])) group.add(m);
 
-  return { group, colliders, slits, roads, pois, offRoad, riverX, riverHW: RIVER_HW, lightsPoles, roadMat, shopMat, oqFaces, roofSpots, nightU,
+  return { group, colliders, slits, roads, pois, offRoad, riverX, riverHW: RIVER_HW, lightsPoles, polePts, roadMat, shopMat, oqFaces, roofSpots, nightU,
            waterAt, shoreNear, groundY, update };
 }
