@@ -83,7 +83,7 @@ const CH1 = {
         ],
       },
       success: [
-        { sp: '', vi: 'Ba cái bánh mì, ba khách, còn nóng hổi. 20k đầu tiên trong đời.' },
+        { sp: '', vi: 'Ba cái bánh mì, ba khách, còn nóng hổi. Tiền công 20k, vừa đủ mua lại đúng một cái.' },
       ],
       fail: [
         { sp: '', vi: 'Bánh nguội hỏng mất... Giao đủ 3 cái trước khi thanh "độ nóng" về 0!' },
