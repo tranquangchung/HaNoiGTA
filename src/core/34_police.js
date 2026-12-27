@@ -84,6 +84,10 @@ export function createPolice(THREE, city, opts) {
     // chaseGate 'ped' blocks chaser spawns unless the player really ran someone
     // over in the last 30 s (pedT = sim time of the last ped ram).
     heatCap: 3,
+    // 4 = patrol cars join the bikes, 5 = more cars (the helicopter is in
+    // addons/pursuit.js, which sets this). Units then outrun the player.
+    tier: 0,
+    makeCar: null,
     chaseGate: null,
     pedT: -1e9,
   };
@@ -144,10 +148,19 @@ export function createPolice(THREE, city, opts) {
     };
   }
 
-  function spawnChaser(x, z) {
+  function buildCar(x, z, heading) {
+    const g = new THREE.Group(), body = police.makeCar();
+    g.add(body);
+    g.position.set(x, 0, z); g.rotation.y = heading; g.scale.setScalar(0.01);
+    group.add(g);
+    return { x, z, heading, speed: 0, steer: 0, throttle: 1, brake: 0, vx: 0, vz: 0,
+      targetSpeed: 12, group: g, body, matL: {}, matR: {}, char: null, car: true, phase: 0, mode: 'in', mt: 0 };
+  }
+
+  function spawnChaser(x, z, car) {
     const ps = opts.player && opts.player.state;
     const heading = ps ? Math.atan2(ps.x - x, ps.z - z) : 0;
-    const c = buildChaser(x, z, heading);
+    const c = car && police.makeCar ? buildCar(x, z, heading) : buildChaser(x, z, heading);
     chasers.push(c);
     const ctxAudio = police._ctxAudio;
     if (ctxAudio && ctxAudio.horn) ctxAudio.horn('police');
@@ -239,7 +252,8 @@ export function createPolice(THREE, city, opts) {
     // otherwise pursuit speed scales with distance
     c.targetSpeed = (distP < 3.5 && c.speed < 9)
       ? clamp(distP * 1.3 + 0.6, 1.0, 4.5)
-      : clamp(distP * 0.85, 5, police.stars >= 4 ? 14.3 : 13.5);  // code32 item 7: below city driving pace — a clean getaway can pull away
+      : police.tier >= 4 ? clamp(distP * 0.6 + Math.hypot(pvx, pvz), 8, police.tier >= 5 ? 26.5 : 24.5)   // the player tops out at 22.2
+        : clamp(distP * 0.85, 5, 13.5);  // code32 item 7: below city driving pace — a clean getaway can pull away
     // The turning circle has a fixed ~2.3 m radius at low speed, so a target
     // inside it was orbited forever. Up close, slow to what the arc to the
     // target allows and let the bike pivot (c.pivot) until it points at it.
@@ -259,7 +273,7 @@ export function createPolice(THREE, city, opts) {
   const fmtV = (n) => Math.round(n || 0).toLocaleString('vi-VN');
   function doBust(ps) {
     police.bustedCount++;
-    const stars = police.stars;                       // read BEFORE heat resets
+    const stars = Math.max(police.stars, police.stars >= 3 ? police.tier : 0);   // read BEFORE heat resets
     const m0 = ps ? Math.max(0, Math.round(ps.money || 0)) : 0;
     const baseFine = stars >= 4 ? 200000 : stars === 3 ? 100000 : stars === 2 ? 50000 : 20000;
     const fine = Math.max(baseFine, Math.round(m0 * 0.1));
@@ -441,7 +455,7 @@ export function createPolice(THREE, city, opts) {
       redT += dt;
       if (redT > 0.35 && redCd <= 0) { heat = clamp(heat + 0.9, 0, cap()); redCd = 6; redT = 0; violRed++; }
     } else redT = Math.max(0, redT - dt * 2);
-    if (speed < hs * 0.6) heat = clamp(heat - 0.035 * dt, 0, cap());
+    if (speed < hs * 0.6 && police.tier < 4) heat = clamp(heat - 0.035 * dt, 0, cap());
     ps.heat = heat;
 
     // ---- spawn chasers up to star count ----
@@ -456,7 +470,9 @@ export function createPolice(THREE, city, opts) {
     const racing = frPh === 'race' || frPh === 'count';
     ticketMode = stars >= 1 && stars < bustStars && !storyBusy() && !racing;
     spawnCd = Math.max(0, spawnCd - dt);
-    const active = chasers.filter((c) => c.mode !== 'out').length;
+    const active = chasers.filter((c) => c.mode !== 'out' && !c.car).length;
+    const nCars = chasers.filter((c) => c.mode !== 'out' && c.car).length, wantCars = stars < 3 ? 0 : police.tier >= 5 ? 2 : police.tier >= 4 ? 1 : 0;
+    if (nCars > wantCars) for (const c of chasers) if (c.car && c.mode !== 'out' && wantCars === 0) { c.mode = 'out'; c.mt = 0; }
     // the last star went out: nobody keeps hunting a player who shows 0 stars
     if (stars === 0) stolen = false;
     if (stars === 0 && active > 0) { clear(); ps.heat = 0; }
@@ -465,14 +481,15 @@ export function createPolice(THREE, city, opts) {
     // getaway that already pulled away clean
     let dMinA = 1e9;
     for (const c of chasers) { if (c.mode === 'out') continue; const d = Math.hypot(c.x - px, c.z - pz); if (d < dMinA) dMinA = d; }
-    if (stars > 0 && active < stars && spawnCd <= 0 && graceT <= 0 && (active === 0 || dMinA < 220) &&
+    const needCar = nCars < wantCars && active > 0;
+    if (stars > 0 && (active < stars || needCar) && spawnCd <= 0 && graceT <= 0 && (active === 0 || dMinA < 220) &&
         (stolen || police.chaseGate !== 'ped' || t - police.pedT < 30)) {   // LOI #48
       // code32 LOI item 7: while the player is hidden (wanted.js search mode)
       // fresh units join the SWEEP near the last-seen point — not next to the
       // player — or a good getaway could never cool the stars down.
       const sa = police.searchAt;
       const p = sa ? roadSpawnPoint(sa.x, sa.z) : roadSpawnPoint(px, pz);
-      spawnChaser(p.x, p.z);
+      spawnChaser(p.x, p.z, needCar);
       spawnCd = 2.5;
     }
 
@@ -513,7 +530,11 @@ export function createPolice(THREE, city, opts) {
         if (sa) chaserThink(c, dt, sa.x, sa.z, 0, 0);
         else chaserThink(c, dt, px, pz, pvx, pvz);
         const distH = Math.hypot(px - c.x, pz - c.z);
-        if (distH < 1.4) {
+        if (c.car && distH < 2.7) {              // a car stops alongside, never on top of the player
+          c.steer = 0; c.speed = 0; c.targetSpeed = 0;
+          const k = distH > 0.05 ? (2.6 - distH) / distH : 0;
+          if (k > 0) { c.x += (c.x - px) * k; c.z += (c.z - pz) * k; }
+        } else if (distH < 1.4) {
           // bust hover: turn onto the player and creep so the 2 s window
           // can complete instead of oscillating around them. The heading
           // turn is rate-limited (~4 rad/s, shortest path) so the render
@@ -548,7 +569,7 @@ export function createPolice(THREE, city, opts) {
         c.vz = Math.cos(c.heading) * c.speed;
         c.x += c.vx * dt;
         c.z += c.vz * dt;
-        collideCircle(c, 0.55);
+        collideCircle(c, c.car ? 1.05 : 0.55);
         // separation between chasers
         for (const o of chasers) {
           if (o === c || o.mode !== 'run') continue;
@@ -562,7 +583,7 @@ export function createPolice(THREE, city, opts) {
         }
         c.group.position.set(c.x, 0, c.z);
         c.group.rotation.y = c.heading;
-        c.body.rotation.z = -c.steer * 0.3 * clamp(c.speed / 12, 0, 1);
+        c.body.rotation.z = -c.steer * (c.car ? 0.04 : 0.3) * clamp(c.speed / 12, 0, 1);
         // siren flash (faster while about to get busted)
         const flashRate = bustT > 0 ? 14 : 7;
         c.phase += dt * flashRate;
@@ -571,7 +592,7 @@ export function createPolice(THREE, city, opts) {
         c.matR.emissiveIntensity = on ? 0.15 : 1.4;
         // ram / crash into police -> push + heat
         const dx = px - c.x, dz = pz - c.z;
-        const d = Math.hypot(dx, dz);
+        const d = Math.max(0, Math.hypot(dx, dz) - (c.car ? 1.6 : 0));   // measured from the car's side
         if (d < minDist) { minDist = d; closest = c; }
         if (d < minSeen && seen(c, d)) minSeen = d;
         if (d < 1.5 && c.speed > 3 && bumpCd <= 0) {
