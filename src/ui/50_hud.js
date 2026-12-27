@@ -146,11 +146,13 @@ export function createHUD(ctx) {
       '  text-shadow:0 6px 30px rgba(0,0,0,.85)}',
       '#sh-cd span{display:inline-block;animation:sh-cd-pop .45s ease-out}',
       '@keyframes sh-cd-pop{from{transform:scale(1.7);opacity:.15}to{transform:scale(1);opacity:1}}',
-      '#sh-rcard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 26px;',
+      // VIEC code61: padding 14->9 / hint 9->7 so the card's top edge clears the
+      // centre toast stack at 900x560 (card was 179px tall, toasts reached y194)
+      '#sh-rcard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:9px 26px;',
       '  text-align:center;min-width:260px}',
       '#sh-rcard h2{margin:0 0 8px;font-size:16px;font-weight:900;letter-spacing:2px;color:#ffd166}',
       '#sh-rcard .row{font-size:13px;padding:2.5px 0;color:#f4efe4;white-space:nowrap}',
-      '#sh-rcard .hint{margin-top:9px;font-size:11px;opacity:.7;letter-spacing:1px}',
+      '#sh-rcard .hint{margin-top:7px;font-size:11px;opacity:.7;letter-spacing:1px}',
       '#sh-bigmap{position:absolute;inset:0;display:none;align-items:center;justify-content:center;',
       '  background:rgba(4,8,20,.78);pointer-events:auto;backdrop-filter:blur(2px)}',
       '#sh-bigcard{padding:14px 18px 16px;display:flex;flex-direction:column;gap:9px;align-items:center}',
@@ -1086,6 +1088,28 @@ export function createHUD(ctx) {
       el.rcard.style.display = rph === 'done' ? '' : 'none';
       if (rph !== 'done') curRcKey = '';
     }
+    if (rph === 'done') {
+      // VIEC code61: at 900x560 the centred card lands on the docked quest panel
+      // #st-panel — centre it in the free band right of the panel instead
+      const p = document.getElementById('st-panel');
+      const pr = p && getComputedStyle(p).display !== 'none' ? p.getBoundingClientRect() : null;
+      if (pr && pr.width > 1) {
+        const half = (el.rcard.offsetWidth / 2) || 138;
+        const lo = pr.right + 10 + half, hi = window.innerWidth - 10 - half;
+        const c = Math.min(Math.max(window.innerWidth / 2, lo), Math.max(lo, hi));
+        el.rcard.style.left = Math.round(c) + 'px';
+      } else el.rcard.style.left = '50%';
+      // ...and below the centre toast stack (VIEC code61 task 3): at 900x560 two
+      // wrapped toasts reach y225 while the centred card top sits at y197
+      let topPx = window.innerHeight / 2;
+      if (el.toasts && el.toasts.children.length) {
+        const halfV = (el.rcard.offsetHeight / 2) || 84;
+        let b = 0;
+        for (const c of el.toasts.children) b = Math.max(b, c.getBoundingClientRect().bottom);
+        if (b + 10 + halfV > topPx) topPx = Math.min(b + 10 + halfV, window.innerHeight - 10 - halfV);
+      }
+      el.rcard.style.top = Math.round(topPx) + 'px';
+    }
     const tt = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') +
       '.' + Math.floor((t % 1) * 10);
     if (idleRow) {
@@ -1828,20 +1852,28 @@ export function createHUD(ctx) {
     const box = el.toasts;
     if (!box) return;
     const p = document.getElementById('st-panel');
+    const pUp = !!(p && getComputedStyle(p).display !== 'none');
+    // VIEC code61: the centred 560px stack also lands on the top-right minimap
+    // (at 900x560 two toasts covered #sh-mapwrap + street tag) — shift into the
+    // free band between the top-left cluster / st-panel and the minimap
+    const mw = document.getElementById('sh-mapwrap');
+    const mr = mw && getComputedStyle(mw).display !== 'none' ? mw.getBoundingClientRect() : null;
+    const w0 = Math.min(560, window.innerWidth * 0.92);
+    const left0 = (window.innerWidth - w0) / 2;
+    let minLeft = 10;
     let need = false;
-    if (p && getComputedStyle(p).display !== 'none') {
+    if (pUp) {
       const pr = p.getBoundingClientRect();
-      const w0 = Math.min(560, window.innerWidth * 0.92);
-      const left0 = (window.innerWidth - w0) / 2;
       need = pr.right + 10 > left0 && pr.top < 220;   // two rows reach ~y204
+      if (need) minLeft = Math.round(pr.right + 10);  // keep clear of the panel
     }
+    const tl = document.querySelector('.sh-tl');
+    const tlR = tl && getComputedStyle(tl).display !== 'none' ? tl.getBoundingClientRect().right : 0;
+    if (tlR + 10 > minLeft) minLeft = Math.round(tlR + 10);
+    if (mr && mr.width > 1 && mr.top < 230 && left0 + w0 > mr.left - 10) need = true;
     if (need) {
-      const pr = p.getBoundingClientRect();
-      const minLeft = Math.round(pr.right + 10);        // keep clear of the panel
       // code32 LOI: also keep clear of the top-right minimap, or the shifted
       // stack lands on it (hud57 A5/D5/E/G3)
-      const mw = document.getElementById('sh-mapwrap');
-      const mr = mw && mw.getBoundingClientRect();
       const right = mr && mr.width > 1 ? Math.round(mr.left) - 10 : window.innerWidth - 8;
       const w = Math.min(560, right - minLeft);
       if (w >= 260) {
@@ -1852,6 +1884,7 @@ export function createHUD(ctx) {
       box.style.left = ''; box.style.width = '';
     }
   }
+  const rcardUp = () => !!(el.rcard && el.rcard.style.display !== 'none');
   function toast(vi, en, color, opts) {
     if (!mounted || !el.toasts) return;
     // LOI #25: strip emoji at display time — headless QA fonts render them as
@@ -1860,6 +1893,14 @@ export function createHUD(ctx) {
     vi = noEmoji(vi); en = en != null ? noEmoji(en) : '';
     // Phây posts already show on the always-visible bottom-left board
     if (opts && opts.phay) return;
+    // VIEC code61 task 3: the race result card owns the screen centre — a corner
+    // toast lands right on it (badge box over #sh-rcard at 900x560). While the
+    // card is up, route corner toasts into the centre stack instead (toastShow
+    // re-derives corner from opts, so clear the flag on the routed copy).
+    if (opts && opts.corner && rcardUp()) {
+      toastShow(vi, en, color, Object.assign({}, opts, { corner: false }));
+      return;
+    }
     const corner = !!(opts && opts.corner);
     if (corner) { toastShow(vi, en, color, opts); return; }
     const box = el.toasts;
