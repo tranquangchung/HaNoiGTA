@@ -145,11 +145,12 @@ export function buildTraffic(THREE, city, opts = {}) {
   const P = poles.length;
   // where the heads stand: every corner of the junction (pole.sig, set by the
   // city), or the pole itself. All heads of one pole show the same phase.
-  const heads = [], headOf = [];
+  const heads = [], headOf = [], headJ = [];
   for (let j = 0; j < P; j++) {
     headOf.push([]);
     for (const s of poles[j].sig || [{ x: poles[j].x, z: poles[j].z, ry: 0 }]) {
       headOf[j].push(heads.length);
+      headJ.push(j);
       heads.push(s);
     }
   }
@@ -189,15 +190,22 @@ export function buildTraffic(THREE, city, opts = {}) {
   // Only the lamps in view and within 450 m (under one pixel) are submitted.
   // The city has thousands; a street view shows about a tenth of them.
   let lampTrim = null;
+  // code60: the road axis the player is on. Declared before packLamps() because
+  // the init pack now reads it (only the player's own road gets lit lamps).
+  let plX = NaN, plZ = NaN, plJ = -1, plAxis = 0;
+  let lampAxSig = '';
   function packLamps() {
     const v = lampTrim && lampTrim.view;
     let n = 0;
     for (let j = 0; j < NH; j++) {
       const { x, z, ry } = heads[j];
       if (v && v.x < 1e8 && ((x - v.x) ** 2 + (z - v.z) ** 2 > 450 * 450 || !lampTrim.sees(x, z, 1))) continue;
-      for (let k = 0; k < 6; k++, n++) {      // red, amber, green of axis 0, then of axis 1
-        setInst(lampMesh, n, x, HEAD_Y + (1 - k % 3) * LAMP_DY, z, (ry || 0) + ((k > 2 ? 1 : 0) === faceAxis[j] ? 0 : Math.PI / 2));
-        lampMesh.setColorAt(n, lampCols[j * 6 + k]);
+      // code60: light only the face pair of the player's own road, so a diagonal
+      // view across the junction can never see two colours at once
+      const ax = playerAxis(headJ[j]);
+      for (let k = 0; k < 3; k++, n++) {      // red, amber, green of the player's axis
+        setInst(lampMesh, n, x, HEAD_Y + (1 - k % 3) * LAMP_DY, z, (ry || 0) + (ax === faceAxis[j] ? 0 : Math.PI / 2));
+        lampMesh.setColorAt(n, lampCols[j * 6 + ax * 3 + k]);
       }
     }
     lampMesh.count = n;
@@ -233,7 +241,6 @@ export function buildTraffic(THREE, city, opts = {}) {
   const axisOf = (J, ux, uz) => (Math.abs(ux * J.dx + uz * J.dz) >= Math.abs(ux * J.dz - uz * J.dx) ? 0 : 1);
   // The light the player faces: the road they came in on, kept while they are
   // inside the junction so that turning there does not swap their light.
-  let plX = NaN, plZ = NaN, plJ = -1, plAxis = 0;
   function playerAxis(j) {
     if (j === plJ) return plAxis;
     const J = junctions[j];
@@ -997,6 +1004,10 @@ export function buildTraffic(THREE, city, opts = {}) {
     for (let j = 0; j < P; j++) if (setJunction(j, simT)) switched = true;
     if (switched) packLamps();
     trackPlayer(playerPos);
+    // code60: lamps show the player's road only — repack when that axis changes
+    let axSig = '';
+    for (let j = 0; j < P; j++) axSig += playerAxis(j);
+    if (axSig !== lampAxSig) { lampAxSig = axSig; packLamps(); }
     // trains
     for (const d of trainDefs) {
       const ph = mod(simT + d.off, d.period);

@@ -359,22 +359,29 @@ export function create(ctx) {
   const bM = new THREE.Matrix4();
   let bAt = -1;
   let board = null, bCv = null, bTex = null, bKey = '';
-  // left half of the picture on the +z/-z faces, right half on +x/-x: one road each
+  // code60: every face prints the same single number (the player's own road),
+  // so a diagonal view across the junction can no longer read two numbers
   function boardGeo() {
-    const g = new THREE.BoxGeometry(0.54, 0.4, 0.54), uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.5 + (i < 8 ? 0.5 : 0));
-    return g;
+    return new THREE.BoxGeometry(0.54, 0.4, 0.54);
   }
   function boardTick() {
     const p = ps();
     let best = -1, bd = BOARD_R2;
     if (p) for (let k = 0; k < nNear; k++) {
-      const i = near[k], dx = PX[i] - p.x, dz = PZ[i] - p.z, d2 = dx * dx + dz * dz;
-      if (d2 < bd) { bd = d2; best = i; }
+      const i = near[k], hs = SIG[i];
+      // code60: choose by the nearest HEAD, not the pole — standing between two
+      // junctions the post behind you can be closer than the one you face, and
+      // the countdown then hung on a head nobody was looking at
+      let hd = bd;
+      for (let q = 0; q < hs.length; q++) {
+        const dx = hs[q].x - p.x, dz = hs[q].z - p.z, d2 = dx * dx + dz * dz;
+        if (d2 < hd) hd = d2;
+      }
+      if (hd < bd) { bd = hd; best = i; }
     }
     if (best < 0 || cur[best] < 0) { if (board) board.visible = false; return; }
     if (!board) {
-      bCv = document.createElement('canvas'); bCv.width = 256; bCv.height = 96;
+      bCv = document.createElement('canvas'); bCv.width = 128; bCv.height = 96;
       bTex = new THREE.CanvasTexture(bCv); bTex.colorSpace = THREE.SRGBColorSpace;
       board = new THREE.InstancedMesh(boardGeo(), new THREE.MeshBasicMaterial({ map: bTex }), 8);
       board.frustumCulled = false;
@@ -382,7 +389,8 @@ export function create(ctx) {
       ctx.scene.add(board);
     }
     board.visible = true;
-    const two = ctx.traffic.lightPair(PX[best], PZ[best], 0.6);
+    // code60: one state + one countdown, for the road the player is on
+    const st = ctx.traffic.lightsAt(PX[best], PZ[best], 0.6);
     if (best !== bAt) {
       bAt = best;
       const hs = SIG[best];
@@ -390,22 +398,20 @@ export function create(ctx) {
       for (let k = 0; k < board.count; k++) {
         const gy = ctx.city && ctx.city.groundY ? ctx.city.groundY(hs[k].x, hs[k].z) || 0 : 0;
         const ry = hs[k].ry || 0;
-        bM.makeRotationY(ry + (two.axisOf(Math.sin(ry), Math.cos(ry)) ? Math.PI / 2 : 0)); bM.setPosition(hs[k].x, 3.78 + gy   /* above the eye line of the camera */, hs[k].z);
+        bM.makeRotationY(ry); bM.setPosition(hs[k].x, 3.78 + gy   /* above the eye line of the camera */, hs[k].z);
         board.setMatrixAt(k, bM);
       }
       board.instanceMatrix.needsUpdate = true;
     }
-    const txt = two.left.map((s) => String(Math.ceil(s)).padStart(2, '0'));
-    const key = txt.join() + two.st.join();
+    const txt = String(Math.max(0, Math.ceil(ctx.traffic.lightLeft(PX[best], PZ[best], 0.6)))).padStart(2, '0');
+    const key = txt + st;
     if (key === bKey) return;
     bKey = key;
     const g = bCv.getContext('2d');
-    g.fillStyle = '#0b0c0e'; g.fillRect(0, 0, 256, 96);
-    g.font = 'bold 84px "Courier New", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (let a = 0; a < 2; a++) {
-      g.fillStyle = two.st[a] === 'red' ? '#ff4a3d' : two.st[a] === 'amber' ? '#ffc21f' : '#3dff86';
-      g.fillText(txt[a], 64 + a * 128, 52);
-    }
+    g.fillStyle = '#0b0c0e'; g.fillRect(0, 0, 128, 96);
+    g.font = 'bold 72px "Courier New", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = st === 'red' ? '#ff4a3d' : st === 'amber' ? '#ffc21f' : '#3dff86';
+    g.fillText(txt, 64, 52);
     bTex.needsUpdate = true;
   }
 
