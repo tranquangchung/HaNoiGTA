@@ -1,7 +1,9 @@
 // phone.js — in-game smartphone overlay (bottom-right), Vietnamese UI.
 //   I        open / close the phone (Esc also closes it)
 //   1..5     open an app from the home screen; inside an app, digits pick the n-th button
-//   ←↑→↓     move the selection, Enter = press, Backspace / 0 = back to home
+//   WASD/arrows close the phone and keep walking/driving (a key hint sits
+//            under the screen) — movement is never trapped behind it
+//   mouse/số   click, Digit1-9 or Enter pick menu actions; Backspace / 0 = home
 // Apps: Bản đồ (big map), Gọi xe (paid vehicle delivery), Thống kê (tracked
 // stats, persisted), Thời tiết & Giờ (clock, weather, paid "sleep till morning"),
 // Radio (station picker for the radio addon). The phone pauses nothing; when
@@ -85,6 +87,7 @@ const CSS = `
 #ph-root .ph-post .ph-btn{padding:4px 9px;margin:0;font-size:11.5px;width:auto;display:inline-flex}
 #ph-root .ph-post .meta{display:flex;align-items:center;gap:10px;font-size:11px;opacity:.9}
 #ph-root .ph-hint{font-size:10px;opacity:.55;text-align:center;margin-top:6px}
+#ph-root .ph-keys{font-size:9.5px;opacity:.62;text-align:center;padding:1px 12px 3px;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 `;
 
 export function create(ctx) {
@@ -112,7 +115,9 @@ export function create(ctx) {
   root.style.display = 'none';
   root.innerHTML = '<div class="ph-frame"><div class="ph-scr"><div class="ph-notch"></div>' +
     '<div class="ph-bar"><span data-k="sb-time">--:--</span><span data-k="sb-right"></span></div>' +
-    '<div class="ph-body"></div><div class="ph-home-btn" data-act="home"><i></i></div></div></div>';
+    '<div class="ph-body"></div>' +
+    '<div class="ph-keys">WASD/mũi tên đi · chuột/số chọn · Esc tắt</div>' +
+    '<div class="ph-home-btn" data-act="home"><i></i></div></div></div>';
   document.body.appendChild(root);
   const body = root.querySelector('.ph-body');
   const sbTime = root.querySelector('[data-k="sb-time"]'), sbRight = root.querySelector('[data-k="sb-right"]');
@@ -555,15 +560,16 @@ export function create(ctx) {
     if (!open) return false;
     const c = e.code;
     if (c === 'Escape') { setOpen(false); return true; }
-    const n = items().length;
-    const cols = screen === 'home' ? 3 : 1;
-    if (c === 'ArrowRight' || c === 'ArrowDown' || c === 'ArrowLeft' || c === 'ArrowUp') {
-      if (n) {
-        const d = (c === 'ArrowRight' ? 1 : c === 'ArrowLeft' ? -1 : c === 'ArrowDown' ? cols : -cols);
-        sel = Math.max(0, Math.min(n - 1, sel + d));
-        markSel(true);
-      }
-      return true;
+    // WASD AND arrows = walk / drive: the phone gets out of the way on the
+    // FIRST movement key (bug report: "dùng điện thoại là không di chuyển
+    // được", follow-up: "WASD và mũi tên nữa" — the movement map in main.js
+    // binds both key sets, so swallowing arrows froze arrow players). Return
+    // false: the key still flows into the movement map, so the step starts on
+    // the same press. Menu selection lives on mouse clicks, Digit1-9 and
+    // Enter — those address every action directly, no highlight needed.
+    if (c === 'KeyW' || c === 'KeyA' || c === 'KeyS' || c === 'KeyD' ||
+        c === 'ArrowUp' || c === 'ArrowDown' || c === 'ArrowLeft' || c === 'ArrowRight') {
+      setOpen(false); return false;
     }
     if (c === 'Enter' || c === 'NumpadEnter') {
       if (!e.repeat) { const it = items()[sel]; if (it) act(it.dataset.act); }

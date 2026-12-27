@@ -54,6 +54,7 @@ const L_LATE = ['Phở hay là bún thế này? Nở hết cả rồi.', 'Is thi
 const L_SPILL = ['Nước dùng đâu hết rồi em?', 'Where did all the broth go?'];
 const fmt = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const dm = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m');
 
 // shared fare calculator (exported for tests / other addons)
 // kind: 'ong' (xe ôm) | 'hang' (giao hàng); d: road metres; o: {hours, raining, rng, late, spilled}
@@ -257,8 +258,8 @@ export function create(ctx) {
     o.ptB = { x: dpts[dpts.length - 1].x, z: dpts[dpts.length - 1].z };
   }
 
-  // ---- small DOM: corner offer box + speech bubble (never pauses) ----
-  let offerEl = null, bubbleEl = null, bubbleT = 0;
+  // ---- small DOM: corner offer box + order tracker + speech bubble (never pauses) ----
+  let offerEl = null, trackEl = null, bubbleEl = null, bubbleT = 0;
   function dom() {
     if (offerEl || !document.body) return;
     offerEl = document.createElement('div');
@@ -269,6 +270,15 @@ export function create(ctx) {
       'background:rgba(10,14,20,.88);border:1px solid #00d26a;border-radius:10px;padding:8px 10px;' +
       'color:#e8f5e9;font:12px/1.5 system-ui,sans-serif;min-width:210px;pointer-events:none;';
     document.body.appendChild(offerEl);
+    // live-order tracker: same slot as the offer box (they never show together),
+    // so after pressing Y the rider keeps seeing WHERE to go + how far (bug:
+    // accept() used to leave zero on-screen guidance — flag alone is 60-600 m off)
+    trackEl = document.createElement('div');
+    trackEl.id = 'grapTrack';
+    trackEl.style.cssText = 'position:fixed;right:10px;bottom:164px;z-index:40;display:none;' +
+      'background:rgba(10,14,20,.88);border:1px solid #00d26a;border-radius:10px;padding:8px 10px;' +
+      'color:#e8f5e9;font:12px/1.5 system-ui,sans-serif;min-width:210px;max-width:270px;pointer-events:none;';
+    document.body.appendChild(trackEl);
     bubbleEl = document.createElement('div');
     bubbleEl.id = 'grapBubble';
     bubbleEl.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:170px;z-index:40;display:none;' +
@@ -293,7 +303,6 @@ export function create(ctx) {
     // no icons/emoji in the order frame (VIEC code43 r2: headless fonts render
     // them as empty squares) — plain text only
     const kindVi = o.kind === 'ong' ? 'Xe ôm · khách' : ('Giao hàng · ' + o.goods);
-    const dm = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m');
     offerEl.innerHTML =
       `<div style="font-weight:800;color:#8ff5b2">Đơn Grap mới <span style="float:right;color:#ffd166">${Math.ceil(S.offerT)} s</span></div>` +
       `<div>${kindVi}</div>` +
@@ -302,6 +311,32 @@ export function create(ctx) {
       `<div style="font-weight:700">Tiền: ${fmt(o.pay)}${o.why.length ? ` <span style="color:#ffd166">${o.why.join(', ')}</span>` : ''}</div>` +
       `<div style="opacity:.75">Y đồng ý · N bỏ qua</div>`;
     offerEl.style.display = 'block';
+  }
+  // persistent "where to now" strip during a live order (toPickup / toDrop).
+  // plain text only, same no-emoji rule as the offer box. innerHTML is only
+  // touched when the string changes (distance updates ~1×/s while riding).
+  let trackTxt = '';
+  function syncTrack() {
+    dom();
+    if (!trackEl) return;
+    const o = S.order, p = ps();
+    if (!o || !p || (S.phase !== 'toPickup' && S.phase !== 'toDrop')) {
+      if (trackTxt !== '') { trackEl.style.display = 'none'; trackTxt = ''; }
+      return;
+    }
+    const goPickup = S.phase === 'toPickup';
+    const tgt = goPickup ? o.ptA : o.ptB;
+    const d = Math.hypot(p.x - tgt.x, p.z - tgt.z);
+    const head = goPickup
+      ? (o.kind === 'ong' ? 'ĐANG TỚI ĐÓN KHÁCH' : 'ĐANG TỚI LẤY HÀNG')
+      : (o.kind === 'ong' ? 'ĐANG CHỞ KHÁCH' : 'ĐANG CHỞ HÀNG · ' + o.goods);
+    const spot = goPickup ? o.spotA.vi : o.spotB.vi;
+    const html =
+      `<div style="font-weight:800;color:${goPickup ? '#8ff5b2' : '#ffd166'}">${head}</div>` +
+      `<div>${goPickup ? 'Cờ xanh' : 'Cờ vàng'}: ${spot} · còn ${dm(d)}</div>` +
+      `<div style="opacity:.7">Theo mũi tên + tuyến đường trên bản đồ nhỏ</div>`;
+    if (html !== trackTxt) { trackEl.innerHTML = html; trackTxt = html; }
+    if (trackEl.style.display !== 'block') trackEl.style.display = 'block';
   }
 
   // ---- people at pickup/drop: real skeletons, varied clothes ----
@@ -339,20 +374,47 @@ export function create(ctx) {
     if (d > 45 || w.t > 30) { try { p.dispose(); } catch { /* ok */ } }
   }
 
-  // ---- goods crate on the bike rack ----
+  // ---- goods box on the rear rack ----
+  // Body-local mounts (origin on ground, +z = forward). The old single brown
+  // box sat at (0, 0.18, -0.84): near the ground BEHIND the rear wheel, so it
+  // read as dragging on the road (bug report: "đơn để trên xe xấu"). Now a
+  // shipper's insulated box rides ON the rear cowl/tail, behind the rider:
+  //   scooter cowl top y=0.65 (z -0.65..-0.23) → box centre y=0.82, z=-0.46
+  //   motor   tail  top y=0.81 (z -0.73..-0.37) → box centre y=0.98, z=-0.55
+  const RACK = {
+    scooter: { y: 0.82, z: -0.46 },
+    motor: { y: 0.98, z: -0.55 },
+  };
   function addCrate(o) {
     const v = vOf(); if (!v || !v.group) return;
     const T = ctx.THREE; if (!T) return;
     const body = v.group.children[0] && v.group.children[0].isObject3D ? v.group.children[0] : v.group;
     const sl = v.seatLocal || { x: 0, y: 0.6, z: -0.12 };
-    const m = new T.Mesh(new T.BoxGeometry(0.42, 0.3, 0.5), new T.MeshLambertMaterial({ color: 0xb5854a }));
-    m.position.set(0, sl.y - 0.42, sl.z - 0.72);
-    body.add(m);
-    o.crate = m; o.crateBody = body;
+    const rk = RACK[v.type] || { y: sl.y + 0.22, z: sl.z - 0.34 };
+    // warm-white body + Grap-green lid + dark base band; the green patch on the
+    // REAR face is what the chase camera sees while riding
+    const g = new T.Group();
+    const put = (w, h, d, col, y, z) => {
+      const m = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshLambertMaterial({ color: col }));
+      m.position.set(0, y, z); g.add(m);
+    };
+    put(0.46, 0.28, 0.44, 0xf3efe6, 0, 0);            // insulated body
+    put(0.48, 0.07, 0.46, 0x00c853, 0.175, 0);        // lid
+    put(0.47, 0.05, 0.45, 0x37474f, -0.155, 0);       // base band (hugs the cowl)
+    put(0.22, 0.15, 0.02, 0x00c853, 0.01, -0.225);    // brand patch, rear face
+    g.position.set(0, rk.y, rk.z);
+    body.add(g);
+    o.crate = g; o.crateBody = body;
   }
   function dropCrate(o) {
     if (!o.crate) return;
-    try { o.crateBody.remove(o.crate); o.crate.geometry.dispose(); o.crate.material.dispose(); } catch { /* ok */ }
+    try {
+      o.crateBody.remove(o.crate);
+      o.crate.traverse((n) => {
+        if (n.geometry) n.geometry.dispose();
+        if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((x) => x.dispose());
+      });
+    } catch { /* ok */ }
     o.crate = null;
   }
 
@@ -450,6 +512,12 @@ export function create(ctx) {
       o.receiver = spawnPerson(o.ptB.x, o.ptB.z, { tpl: pick([2, 4, 6]), name: 'Người nhận' });   // waves at the destination (VIEC H)
     }
     spawnMarks(o);
+    // say WHAT to do next (bug report: pressing Y left the rider with no idea
+    // how to deliver — the offer box vanishes and the flag is far away)
+    toast(o.kind === 'ong'
+      ? `Nhận đơn — đến CỜ XANH đón khách: ${o.spotA.vi} · cách ${dm(o.routeP.len)}`
+      : `Nhận đơn ${o.goods} — đến CỜ XANH lấy hàng: ${o.spotA.vi} · cách ${dm(o.routeP.len)}`,
+      'Order accepted — follow the green flag and the minimap arrow', '#00d26a');
     return true;
   }
   function beginDrop(o) {
@@ -469,6 +537,8 @@ export function create(ctx) {
       if (o.sender) walkAway(o.sender);
       addCrate(o);
       beginDrop(o);
+      toast(`Đã lấy hàng — giao đến CỜ VÀNG: ${o.spotB.vi} · cách ${dm(o.lenD)}`,
+        'Goods loaded — follow the gold flag to the drop-off', '#ffd166');
     } else {
       if (!o.pax) { beginDrop(o); return; }                 // headless: no pax system
       // story disposes a pax whose tick ever throws → respawn a fresh one at ptA
@@ -490,6 +560,8 @@ export function create(ctx) {
       let ok = false;
       try { ok = o.pax.board({ onSeated: done }); } catch { ok = false; }    // never wedge: retry next frame
       o.boarded = !!ok;                                    // pax climbs on in ~1 s
+      if (ok) toast(`Đã đón khách — chở đến CỜ VÀNG: ${o.spotB.vi} · cách ${dm(o.lenD)}`,
+        'Passenger aboard — head to the gold flag', '#ffd166');
     }
   }
   function cleanOrder(o) {
@@ -737,6 +809,7 @@ export function create(ctx) {
     frame(dt) {
       if (!api.phoneApp && gs.started) tryRegister();
       if (S.phase === 'offer' && offerEl) { domOfferTick -= dt; if (domOfferTick <= 0) { domOfferTick = 0.25; showOffer(); } }
+      syncTrack();
     },
     debug: {
       // test hooks — bypass the delay, force a kind, force late/spill
