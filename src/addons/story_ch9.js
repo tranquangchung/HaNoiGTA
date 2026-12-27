@@ -171,7 +171,7 @@ function cafeTable(K, x, y, z) {
 // Soi sổ đỏ: 3 TRANG × 3 phương án xáo trộn, mỗi trang giấu một lỗi thật (trang 1
 // là lỗi gốc: quy hoạch là ĐẤT AO nhưng sổ ghi "đất ở" — gậy cho lô đất mất trắng
 // ở nhiệm vụ 45). Soi ra lỗi thật ở ít nhất sodoNeed trang → Quang Xích chốt vốn:
-// CẢ ba phương án góp đều dẫn tới góp 5 triệu — kết truyện không đổi (KICH_BAN_50
+// CẢ ba phương án góp đều dẫn tới góp 3 triệu — kết truyện không đổi (KICH_BAN_50
 // nhiệm vụ 42). Chọn sai trừ sodoPenalty giây; thiếu lỗi thì Quang Xích quay sang
 // khách khác — THUA.
 function landAsk(st, def, K) {
@@ -214,8 +214,8 @@ function landPitch(st, def, K) {
   K.talk([{
     sp: 'Quang Xích',
     vi: st.foundSodo
-      ? 'Em tinh mắt đấy! Nhưng mà sổ sai chứ đất có sai đâu. Đất đẹp, sắp có metro, sắp lên quận. Góp 5 triệu đi em!'
-      : 'Thấy chưa, sổ sạch bong! Đất này sắp có metro, sắp lên quận. Góp 5 triệu đi em!',
+      ? 'Em tinh mắt đấy! Nhưng mà sổ sai chứ đất có sai đâu. Đất đẹp, sắp có metro, sắp lên quận. Góp 3 triệu đi em!'
+      : 'Thấy chưa, sổ sạch bong! Đất này sắp có metro, sắp lên quận. Góp 3 triệu đi em!',
   }], {
     choices: st.optsNow,
     onPick: (c) => landInvest(st, def, c, K),
@@ -366,7 +366,8 @@ export const CHAPTER = {
     },
     // ---- 42. Đất nền ven đô ----
     {
-      id: 'ch9m42', num: 42, title: 'Đất nền ven đô', type: 'ch9_land', hoso: false,
+      id: 'ch9m42', num: 42, title: 'Đất nền ven đô', type: 'ch9_land', hoso: false, cost: 3000000,   // the share is really paid when the paper is signed
+      needLine: { sp: 'Quang Xích', vi: 'Ví em có {M} thôi à? Một suất góp là {N} em ơi! Đất thì anh giữ hộ được, chứ giá thì anh chịu. Đi kiếm thêm đi!' },
       giver: {
         name: 'Quang Xích',
         short: 'Quang Xích',
@@ -378,8 +379,8 @@ export const CHAPTER = {
       intro: [
         { sp: 'Quang Xích', vi: 'Minh ơi! Dạo này thấy em trên Facebook giàu lắm! Chiều nay anh mở bán đất ven đô, lô góc, sắp có metro!' },
         { sp: 'Quang Xích', vi: 'Đất có sổ đỏ hẳn hoi, chị Hằng giữ hết. Em cứ vào mà xem, xem thoải mái!' },
-        { sp: 'Minh', vi: 'Em chỉ có 5 triệu để dành ở nhà thôi, mua được mấy viên gạch hả anh?' },
-        { sp: 'Quang Xích', vi: '5 triệu là góp được một suất rồi! Em để xe ngoài đường, đi bộ chen vào nhé, khách đông lắm.' },
+        { sp: 'Minh', vi: 'Em chỉ có 3 triệu để dành ở nhà thôi, mua được mấy viên gạch hả anh?' },
+        { sp: 'Quang Xích', vi: '3 triệu là góp được một suất rồi! Em để xe ngoài đường, đi bộ chen vào nhé, khách đông lắm.' },
         { sp: 'Quang Xích', vi: 'Khách thật hết đấy em ạ. Anh thuê... à nhầm, anh mời từ sáng.' },
       ],
       objective: {
@@ -407,15 +408,15 @@ export const CHAPTER = {
           ] },
         ],
         pitchOpts: [
-          { vi: 'Góp luôn! Em ký ngay đây!', reply: { vi: 'Minh ký cái rẹt. Quang Xích bắt tay thật chặt, tay kia cầm 5 triệu.', en: 'Minh signs. 5 million changes hands, Quang Xich shakes his hand hard.' } },
+          { vi: 'Góp luôn! Em ký ngay đây!', reply: { vi: 'Minh ký cái rẹt. Quang Xích bắt tay thật chặt, tay kia cầm 3 triệu.', en: 'Minh signs. 3 million changes hands, Quang Xich shakes his hand hard.' } },
           { vi: 'Để em về nghĩ thêm đã anh.', reply: { vi: 'Quang Xích: "Nghĩ gì nữa, có người đang rút ví kìa!" Minh sợ mất phần, ký luôn.', en: 'Quang Xich: "What\'s there to think about, this plot has been held for barely an hour!" — by the time he thinks, the slot is under Minh\'s name.' } },
-          { vi: 'Em không góp đâu, tiền em còn việc khác.', reply: { vi: 'Quang Xích: "Ừ, anh có ép đâu. Tội cái metro, nó cứ chờ em mãi." Minh thấy có lỗi với cái metro, ký luôn.', en: 'Quang Xich: "5 million, we chip in together — consider it a night out!" — somehow Minh\'s hand is already holding the pen.' } },
+          { vi: 'Em không góp đâu, tiền em còn việc khác.', reply: { vi: 'Quang Xích: "Ừ, anh có ép đâu. Tội cái metro, nó cứ chờ em mãi." Minh thấy có lỗi với cái metro, ký luôn.', en: 'Quang Xich: "3 million, we chip in together — consider it a night out!" — somehow Minh\'s hand is already holding the pen.' } },
         ],
       },
       success: [
         { sp: 'Quang Xích', vi: 'Chúc mừng chủ đất! Từ giờ ra đường nhớ đi đứng cho ra dáng chủ đất nhé!' },
         { sp: 'Quang Xích', vi: 'À em ký nốt mặt sau cho anh. Thủ tục ấy mà, không phải đọc đâu!' },
-        { sp: 'Minh', vi: '5 triệu này là ba tháng em nhịn ăn sáng đấy anh ạ. Mà sao quyển sổ đỏ này phai màu ra tay em thế?' },
+        { sp: 'Minh', vi: '3 triệu này là ba tháng em nhịn ăn sáng đấy anh ạ. Mà sao quyển sổ đỏ này phai màu ra tay em thế?' },
       ],
       fail: [
         { sp: '', vi: 'Chưa soi ra lỗi thì chị Hằng đã gập sổ lại cái "bộp". Thử lại nhé: tìm chỗ nào trong sổ vô lý thì chọn!' },
@@ -529,7 +530,7 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Minh ơi! Tao vừa ra xem lô đất của mày. Nó là một cái AO CÁ!' },
         { sp: 'Minh', vi: 'Thế còn cái biển "SẮP CÓ METRO"?' },
         { sp: 'Béo', vi: 'Cắm ở giữa ao! Có con cá rô đang đậu... à con cò đang đậu. Mà tao cũng góp tiền vào đấy, tao cầm cả cái xe rồi!' },
-        { sp: 'Béo', vi: 'Còn tờ giấy mày ký hôm ấy: mặt trước là góp 5 triệu, mặt sau là vay Đại ca 500 triệu! Mày có đọc mặt sau không đấy?' },
+        { sp: 'Béo', vi: 'Còn tờ giấy mày ký hôm ấy: mặt trước là góp 3 triệu, mặt sau là vay Đại ca 500 triệu! Mày có đọc mặt sau không đấy?' },
         { sp: 'Minh', vi: 'Tao tưởng mặt sau là quảng cáo...' },
         { sp: 'Béo', vi: 'Người ta đang tới xiết xe mày, xiết luôn quán nước Bà Tư vì bà trót đứng ra bảo lãnh cho mày. Lan thì vừa biết mày giấu vụ này, giận đùng đùng. Mày chỉ kịp chạy tới MỘT chỗ thôi!' },
         { sp: 'Béo', vi: 'Chọn nhanh lên! Không kịp cái nào là mất trắng, còn đúng cái nịt đấy!' },
@@ -987,7 +988,7 @@ export const TYPES = {
           st.hold = P.holdNeed;
           K.toast('"Anh em mình cứ phải sống tử tế." Nói xong anh ấy chặn số Minh.',
             '"Brothers just gotta live decently"... then he taps transfer.', '#ffd166');
-          K.toast('📱 50.000.000đ — tin nhắn báo tiền về máy Quang Xích. Trong đấy có 5 triệu tiền ăn sáng của Minh.',
+          K.toast('📱 50.000.000đ — tin nhắn báo tiền về máy Quang Xích. Trong đấy có 3 triệu tiền ăn sáng của Minh.',
             '📱 50,000,000 dong — Ms. Hang\'s money. Quang Xich takes it; Lan can only shake her head.', '#ff4d6d');
           K.succeed();
           return;
