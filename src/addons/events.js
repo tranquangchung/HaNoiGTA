@@ -104,7 +104,19 @@ export function create(ctx) {
   const pfill = document.createElement('div');
   pfill.style.cssText = 'height:100%;width:0%;background:#ffd54a;transition:width .1s linear';
   ptrack.appendChild(pfill); pwrap.appendChild(plabel); pwrap.appendChild(ptrack);
+  // VIEC code60: the bar was built but never added to the page, so it could
+  // never show; append it right here.
   document.body.appendChild(pwrap);
+  // VIEC code60: live event chip — the spawn toast number went stale the moment
+  // the player moved; this one recomputes the metres and names the action every
+  // frame (far: distance, near: what to do). Hidden when no event runs.
+  const ehint = document.createElement('div');
+  ehint.id = 'ev-hint';
+  ehint.style.cssText = 'position:fixed;left:50%;bottom:152px;transform:translateX(-50%);' +
+    'max-width:70vw;display:none;z-index:30;pointer-events:none;text-align:center;' +
+    'background:rgba(0,0,0,.55);border-radius:6px;padding:4px 10px;' +
+    'font:600 13px system-ui,sans-serif;color:#ffd54a;text-shadow:0 1px 2px #000';
+  document.body.appendChild(ehint);
 
   // characters: skinned clones from the shared lib (few at a time), disposed on despawn
   function spawnPerson(pose, palette, hat) {
@@ -204,6 +216,7 @@ export function create(ctx) {
     if (e.kind === 'puppet') stopPuppetAudio();
     marker.visible = false;
     pwrap.style.display = 'none';
+    ehint.style.display = 'none';
     pol.release();                     // VIEC #1: stamps the 90 s shared gap
     cd = 90 + Math.random() * 60;      // VIEC #1: at most one event per 90 s
   }
@@ -246,6 +259,10 @@ export function create(ctx) {
     const bike = place(scooterB, (s.x + s.sx) / 2, (s.z + s.sz) / 2, s.heading + 0.7);
     bike.rotation.z = Math.PI / 2 - 0.15;
     bike.position.y = 0.32;
+    // VIEC code60: remember the fallen pose + help radius; frame() re-asserts the
+    // pose every frame so the bike can never "stand back up" mid-event
+    e.down = { obj: bike, rz: bike.rotation.z, ry: 0.32 };
+    e.helpR = 3.5;
     const rider = spawnPerson('sit', { shirt: 0x2980b9 }, 'helmet');
     place(rider.group, s.sx, s.sz, s.heading - 1.2);
     e.people.push(rider); e.objs.push(bike, rider.group);
@@ -263,6 +280,8 @@ export function create(ctx) {
     // broken scenery and the event never felt completable)
     const bike = place(scooterA, s.sx, s.sz, s.heading + 0.45);
     bike.rotation.z = 0.42;                            // leaning on the side stand
+    e.down = { obj: bike, rz: 0.42, ry: 0 };           // VIEC code60: stay down
+    e.helpR = 4.2;
     const L = Math.hypot(s.sx - s.x, s.sz - s.z) || 1;
     const ox = (s.sx - s.x) / L, oz = (s.sz - s.z) / L;   // kerb side = where the owner stands
     const owner = spawnPerson('stand', { shirt: 0x27ae60 }, null);
@@ -493,6 +512,7 @@ export function create(ctx) {
       if ((swing && pd < 2.4) || (!ps.onFoot && pd < 2.4 && Math.abs(ps.speed || 0) > 4)) {
         e.phase = 'down';
         th.bike.rotation.z = Math.PI / 2 - 0.2; th.bike.position.y = 0.3;
+        e.down = { obj: th.bike, rz: Math.PI / 2 - 0.2, ry: 0.3 };   // VIEC code60
         bagMesh.parent.remove(bagMesh);
         e.bag = { x: th.x + Math.cos(th.h) * 1.5, z: th.z - Math.sin(th.h) * 1.5 };
         bagMesh.position.set(e.bag.x, 0.15, e.bag.z);
@@ -614,8 +634,30 @@ export function create(ctx) {
       marker.rotation.y = ft * 2;
       for (const p of ev.people) if (p.char) p.char.update(dt);
       if (ev.kind === 'stalled' && ev.wave) waveStep(ev.wave, ft);   // VIEC code50 #3
-      // VIEC code50 #3: progress bar for the help-type events (push / call 115)
-      if (ev.need && ev.help > 0) {
+      // VIEC code60: the fallen pose is re-asserted every frame — bike and rider
+      // stay down until the event ends (helped or timeout), never mid-event
+      if (ev.down) { ev.down.obj.rotation.z = ev.down.rz; ev.down.obj.position.y = ev.down.ry; }
+      // VIEC code60: live distance chip + clear action prompt (the spawn toast
+      // number was frozen at spawn time; this one updates as the player moves)
+      let dHint = 0;
+      if (ev.kind !== 'puppet') {
+        dHint = distTo(ev.mx, ev.mz);
+        const near = ev.helpR ? dHint < ev.helpR + 2 : dHint < 4;
+        if (ev.kind === 'crash') ehint.textContent = near
+          ? 'Đứng yên cạnh người bị nạn — gọi 115'
+          : 'TAI NẠN GIAO THÔNG · cách bạn ' + dHint + ' m';
+        else if (ev.kind === 'stalled') ehint.textContent = near
+          ? 'Đứng yên cạnh xe — đẩy giúp'
+          : 'XE HỎNG · cách bạn ' + dHint + ' m · lại gần đẩy giúp';
+        else ehint.textContent = near
+          ? 'Tông hoặc xuống xe đấm (F/G)'
+          : 'CƯỚP GIẬT · cách bạn ' + dHint + ' m · tông hoặc xuống xe đấm (F/G)';
+        ehint.style.display = 'block';
+      } else ehint.style.display = 'none';
+      // VIEC code50 #3: progress bar for the help-type events (push / call 115);
+      // VIEC code60: also shown while standing near, so the action reads before
+      // any progress exists
+      if (ev.need && (ev.help > 0 || (ev.helpR && dHint < ev.helpR + 2))) {
         plabel.textContent = ev.kind === 'stalled' ? 'Đang đẩy xe hỏng…' : 'Đang gọi 115…';
         pfill.style.width = Math.min(100, Math.round(ev.help / ev.need * 100)) + '%';
         pwrap.style.display = 'block';
