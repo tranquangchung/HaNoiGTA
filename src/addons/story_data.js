@@ -83,14 +83,14 @@ const CH1 = {
         ],
       },
       success: [
-        { sp: '', vi: 'Ba cái bánh mì, ba khách, còn nóng hổi. Tiền công 20k, vừa đủ mua lại đúng một cái.' },
+        { sp: '', vi: 'Ba cái bánh mì, ba khách, còn nóng hổi. Tiền công 50k, vừa đủ mua lại đúng hai cái.' },
       ],
       fail: [
         { sp: '', vi: 'Bánh nguội hỏng mất... Giao đủ 3 cái trước khi thanh "độ nóng" về 0!' },
       ],
       joke: 'Khách thứ ba: "Sao còn nửa cái?" — "Dạ bánh nóng quá, cháu nếm hộ xem có bỏng không ạ."',
       captions: [
-        CAP('Thu nhập 20k, chi phí nửa cái bánh mì. Lãi ròng: kinh nghiệm 💪',
+        CAP('Thu nhập 50k, chi phí nửa cái bánh mì. Lãi ròng: kinh nghiệm 💪',
           '@baTu_nuocche', 'thằng này được, ăn vụng có nửa cái thôi 😂'),
         CAP('Tiền với tôi không là vấn đề. Vấn đề là tôi không có tiền.',
           '@beo_tahien', 'cho tao vay 50k'),
@@ -152,9 +152,9 @@ const CH1 = {
       ],
     },
 
-    // ---- 3. Kẽ hở ba mươi phân (park_gap) ----
+    // ---- 3. Kẽ hở bé tí (park_gap) ----
     {
-      id: 'ch1m3', num: 3, title: 'Kẽ hở ba mươi phân', type: 'park_gap', hoso: false, needBike: true,
+      id: 'ch1m3', num: 3, title: 'Kẽ hở bé tí', type: 'park_gap', hoso: false, needBike: true,
       giver: {
         name: 'Ông Tài (chủ chiếc xe máy bên trái)',
         where: { vi: 'Phố Hàng Mã, gần chợ', en: 'Hang Ma st., near the market' },
@@ -246,7 +246,7 @@ const CH1 = {
       },
       intro: [
         { sp: 'Minh', vi: 'Năm cuốc liền quanh hồ, mỗi khách một tật. Chạy hết là có tiền ăn tối.' },
-        { sp: 'Minh', vi: 'Khách nào bực quá bỏ xe giữa đường thì phải quay lại chở khách đó từ đầu.' },
+        { sp: 'Minh', vi: 'Khách nào bực quá bỏ đi giữa đường thì phải quay lại chở khách đó từ đầu.' },
       ],
       objective: {
         vi: 'Chở 5 khách quanh hồ Gươm, mỗi khách một yêu cầu: người say xe, người muộn giờ, người thèm trà sữa... Khách nào giận bỏ đi thì chở lại từ khách đó.',
@@ -274,7 +274,7 @@ const CH1 = {
         { sp: '', vi: 'Năm cuốc, một giờ. Ví dày lên, tim đập nhanh hơn. Hà Nội bắt đầu để ý tới Minh.' },
       ],
       fail: [
-        { sp: '', vi: 'Khách bỏ xe rồi! Quay lại chở khách này từ đầu nhé.' },
+        { sp: '', vi: 'Khách bỏ đi rồi! Quay lại chở khách này từ đầu nhé.' },
       ],
       joke: 'Khách cuối đeo kính đen, im lặng, bo 500k: "Không cần trả lại."',
       captions: [
@@ -282,7 +282,7 @@ const CH1 = {
           '@daica_hangbac', '👍 (0 bạn chung, ảnh đại diện con hổ)'),
         CAP('5 cuốc liền, 1 trà sữa, 1 lần say xe, 1 người lạ bo 500k. Hà Nội diệu kỳ.',
           '@khach_so4', 'trân châu em đâu anh'),
-        CAP('Ai là người đeo kính đen lúc 9h tối, cho em xin thông tin để cảm ơn 🙏',
+        CAP('Ai là người đeo kính đen, cho em xin thông tin để cảm ơn 🙏',
           '@daica_hangbac', 'rồi sẽ gặp lại'),
       ],
     },

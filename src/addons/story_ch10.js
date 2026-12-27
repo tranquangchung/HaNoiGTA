@@ -545,7 +545,7 @@ export const CHAPTER = {
           { dx: -380, dz: -190, vi: 'Góc tây bắc — sang Hoàng Diệu', en: 'NW corner — onto Hoang Dieu' },
           { dx: -380, dz: 0, vi: 'Giữa Hoàng Diệu', en: 'Mid Hoang Dieu' },
           { dx: -380, dz: 190, vi: 'Góc tây nam', en: 'SW corner' },
-          { dx: -190, dz: 190, vi: 'Về đích', en: 'Finish post — back to the rally point' },
+          { dx: -190, dz: 190, vi: 'Về đích — giữa cạnh nam', en: 'Finish post — mid south edge' },
         ],
       },
       success: [
@@ -581,8 +581,8 @@ export const CHAPTER = {
         { sp: 'Đại ca', vi: 'Anh cấm đăng Facebook! ...Cứ theo bốn cột cờ xanh mà đi. Muộn là hỏng việc đấy.' },
       ],
       objective: {
-        vi: 'Chở 300 túi "Lui Vuiton" qua cầu Long Biên tới kho bờ đông: đi qua đủ 4 mốc xanh theo thứ tự (vỉa hè có cờ, giữa cầu có vạch sơn). Hết 300 giây là thua.',
-        en: 'Haul 300 bags across the Long Bien bridge to the east-bank depot, passing all 4 green marks in order (flags on the kerb, paint mid-bridge). 300 seconds — late means the job is lost.',
+        vi: 'Chở 300 túi "Lui Vuiton" qua cầu Long Biên tới kho bờ đông: đi qua đủ 4 mốc xanh theo thứ tự (chân cầu, đầu dàn thép, bờ đông, cổng kho). Hết 300 giây là thua.',
+        en: 'Haul 300 bags across the Long Bien bridge to the east-bank depot, passing all 4 green marks in order (bridge foot, steel truss start, east bank, depot gate). 300 seconds — late means the job is lost.',
       },
       params: {
         time: 300, hitR: 10,
@@ -1028,13 +1028,16 @@ export const TYPES = {
       // nhóm: NPC geometry mới mỗi lần => K.addProp cho khung dọn (cleanupMission).
       const gy = groundAt(K, bs.x, bs.z);
       placeMine(t, K, cylM(K, 0x8a5a2b, 1.5, 0.85, bs.x, gy + 0.43, bs.z));
+      // BUG_115325#9: toast nói "Béo cùng Còi đi vệ sinh" nhưng crew thiếu Béo — thêm vào
       const crew = [
         { color: 0x4dd0e1, dx: 6, dz: 4, who: 'Còi' },
         { color: 0x7a4adf, dx: -6, dz: 3, who: 'Tùng' },
         { color: 0xe75480, dx: -2, dz: -6, who: 'Lan' },
+        { color: 0xffb84d, dx: 2, dz: 6, who: 'Béo' },
       ];
       const at = crew.map((m) => K.addProp(K.makeNpc(m.color, null, m.who), bs.x + m.dx, bs.z + m.dz));
       t.coi = at[0];
+      t.beo = at[3];
       K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 14 }]);
       K.toast('Ăn mừng Tạ Hiện — đứng sát bàn, vạch sơn dưới đất chuyển XANH thì đứng im để cạn cốc. Nhúc nhích là tràn cốc, bỏ đi là uống lại từ đầu. Đủ 4 cốc là xong.',
         'Ta Hien celebration — stand around the table and watch the paint stripe: it turns GREEN when you should drink; off-beat spills the glass, stepping away restarts it. Four glasses to finish.', '#ffd166');
@@ -1060,6 +1063,7 @@ export const TYPES = {
       if (st.ly >= P.lyNeed) { cheerWin(st, def, K); return; }
       if (st.ly === P.lyNeed - 1) {   // Béo với Còi chuồn từ cốc thứ ba
         if (st.coi) st.coi.visible = false;
+        if (st.beo) st.beo.visible = false;
         K.toast('🍻 Cạch! (cốc ' + st.ly + '/' + P.lyNeed + ') Béo nháy mắt lia lịa, rồi cùng Còi "đi vệ sinh". Hai đứa đi nhanh lắm.',
           '🍻 Clink! (glass ' + st.ly + '/' + P.lyNeed + ') Béo winks a lot, then he and Còi "go to the toilet". Very fast.', '#8aff6a');
         return;

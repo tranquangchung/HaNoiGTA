@@ -29,6 +29,8 @@ async def run(g):
     await T(g, "__T.half()"); await ride(g, 6)
     b = await T(g, "__Q()"); ck('rerouted, pax STILL seated', b and b['sw'] and b['st'] == 'seat', b)
     # dừng đổ xăng giữa đường: xuống xe -> khách đứng chờ; lên xe -> trèo lại
+    # (test cấp tiền — đầu trận người chơi chưa kiếm được đồng nào, không đủ 1 giọt xăng)
+    await g.js("GH.player.state.money += 500000;1")
     await T(g, "__T.setF(0)")
     await g.js("(()=>{const s=__T.A('fuel').stations[0];GH.gig.debug.teleportTo({x:s.x,z:s.z});return 1})()"); await ride(g, 30)
     await g.js("PILOT.tap('KeyE')"); await ride(g, 240)
@@ -39,9 +41,10 @@ async def run(g):
     await g.js("PILOT.tap('KeyB')"); await ride(g, 5)
     d = await T(g, "__Q()"); ck('after fuel stop: pax back on seat', d and d['st'] == 'seat' and d['sw'], d)
     # giao điểm mới, trả đúng tiền mới
+    q = await T(g, "__Q()")
     await T(g, "__T.chain0()"); m0 = await T(g, "GH.player.state.money")
     await g.js("(()=>{const o=GH.gig.state.order;GH.gig.debug.teleportTo(o.ptB);return 1})()"); await ride(g, 200)
     done = await T(g, "GH.gig.state.phase"); money = await T(g, "GH.player.state.money"); seat = await T(g, "__T.reg()")
     ck('new drop: pax off the seat', seat != 'seat', seat)
-    ck('delivered, paid the new pay', done != 'toDrop' and money - m0 == b['pay'], (done, money - m0, b['pay']))
+    ck('delivered, paid the new pay', done != 'toDrop' and money - m0 == b['pay'], (done, money - m0, b['pay'], q and q['pay']))
     await g.shot('doicho_fuel_after')

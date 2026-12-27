@@ -1754,6 +1754,7 @@ export function buildCity(THREE, opts = {}) {
 
   // ================= TRAIN STREET (x=560, z -700..-980) =================
   const trainCafes = [];
+  const tsLamps = [];   // wall-lantern spots: only where an awning actually exists
   (function trainStreet() {
     const z0 = -700, z1 = -980, zm = (z0 + z1) / 2, len = z0 - z1;
     flat.push(T.box(15, 0.06, len + 8, 560, 0, zm, 0x494339));          // dirty concrete, never washed-out white
@@ -1845,9 +1846,11 @@ export function buildCity(THREE, opts = {}) {
                             c: rng() < 0.5 ? KIT.leaf : KIT.leafDark });
         }
       }
-      if (rng() < 0.5)
+      if (rng() < 0.5) {
         LI.awning.push({ x: xf + faceE * 0.35, y: 2.9, z, rz: -faceE * 0.26, sx: 0.8, sy: 0.1, sz: 4.0,
                          c: awnCols[Math.floor(rng() * awnCols.length)] });
+        tsLamps.push({ x: xf + faceE * 0.35, y: 2.55, z });   // lantern hangs under this awning
+      }
       addBoxCol(x, z, d, 4.6, h, 0);
     }
     for (let z = z0 - 3; z > z1 + 3; z -= 5.6) {
@@ -1883,9 +1886,11 @@ export function buildCity(THREE, opts = {}) {
         LI.stool.push({ x: x0 + Math.cos(a) * 0.6, y: 0.28, z: z + Math.sin(a) * 1.2,
                         ry: rng() * TAU, c: stoolCols[(rng() * stoolCols.length) | 0] });
       }
-      if (rng() < 0.7)
+      if (rng() < 0.7) {
         LI.awning.push({ x: 560 + side * 2.9, y: 2.7, z, rz: side * 0.3, sx: 1.3, sy: 0.08, sz: 3.0,
                          c: awnCols[Math.floor(rng() * awnCols.length)] });
+        tsLamps.push({ x: 560 + side * 2.9, y: 2.35, z });    // under the cafe awning
+      }
     }
     // (red lantern strings over the street live in 27_props.js, on the shared
     // OQ lantern mesh, so they get the same night glow)
@@ -3461,6 +3466,6 @@ export function buildCity(THREE, opts = {}) {
   }
   for (const m of [].concat(mkInst('gapWall', T.unitBox, T.vmat, gapWalls) || [])) group.add(m);
 
-  return { group, colliders, slits, roads, pois, offRoad, riverX, riverHW: RIVER_HW, lightsPoles, polePts, roadMat, shopMat, oqFaces, roofSpots, nightU,
+  return { group, colliders, slits, roads, pois, offRoad, riverX, riverHW: RIVER_HW, lightsPoles, polePts, roadMat, shopMat, oqFaces, roofSpots, nightU, tsLamps,
            waterAt, shoreNear, groundY, update };
 }

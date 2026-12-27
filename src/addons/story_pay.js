@@ -4,7 +4,7 @@
 // nothing but get a no-money keepsake line, written verbatim without {P}.
 export const PAY_LINES = {
   ch1m1: 'Cô Lụa thưởng thêm ngày đầu đi làm, cộng cả tiền bánh là {P}.',
-  ch1m2: 'John trả {P}, còn tặng kèm tấm bản đồ. Minh nhận tiền, trả lại bản đồ.',
+  ch1m2: 'John trả {P}. Minh nhận tiền.',
   ch1m5: 'Bốn khách đầu gộp lại được {P}. Còn khách thứ năm...',
   ch2m6: 'Cô Hạnh trả {P}, dặn trích ra một ít mà giặt quần.',
   ch3m11: 'Anh khách trả {P}, vừa chạy vừa đếm, may mà không thiếu.',
