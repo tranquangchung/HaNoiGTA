@@ -271,7 +271,9 @@ export function create(ctx) {
   const pill = document.createElement('div');
   pill.className = 'sh-panel';
   pill.id = 'collect-pill';
-  pill.style.cssText = 'position:absolute;top:222px;right:12px;padding:5px 11px;font:800 13px system-ui,sans-serif;' +
+  // VIEC code61: top 222->226 so the TEM pill clears #sh-mapwrap's bottom edge
+  // (minimap got 26px of bottom padding for the street tag; pill overlapped 3px)
+  pill.style.cssText = 'position:absolute;top:226px;right:12px;padding:5px 11px;font:800 13px system-ui,sans-serif;' +
     'color:#ffd166;letter-spacing:.4px;pointer-events:none;white-space:pre;text-align:right;line-height:1.35';
   const hudRoot = document.getElementById('sh-root') || document.getElementById('ui') || document.body;
   hudRoot.appendChild(pill);

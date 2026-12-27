@@ -24,6 +24,7 @@ function districtAt(x, z) {
 
 export function create(ctx) {
   let tag = null, shown = '', T = 0, plates = 0, onRoadMode = true, PINFO = [];
+  let cand = '', candN = 0;   // VIEC code61 task 4: pending name + agreement count
 
   function atlas(names) {
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 1024;
@@ -149,9 +150,17 @@ export function create(ctx) {
       }
       onRoadMode = d < 22 ? true : d > 28 ? false : onRoadMode;
       const n = onRoadMode ? streetAt(s.x, s.z)[0] : districtAt(s.x, s.z);
-      shown = n;
+      // VIEC code61 task 4: the tag flickered between two street names around
+      // (306,-58) — lattice corners / the OQ boundary flip streetAt() every step.
+      // Commit a new name only after 3 consecutive 0.4 s ticks agree (1.2 s);
+      // placement is untouched.
+      if (!shown) shown = n;
+      else if (n !== shown) {
+        if (n === cand) { if (++candN >= 3) { shown = n; cand = ''; candN = 0; } }
+        else { cand = n; candN = 1; }
+      } else { cand = ''; candN = 0; }
       // write by dataset, not by shown-history: shown may be set before the tag exists
-      if (tag && tag.dataset.n !== n) { tag.dataset.n = n; tag.textContent = n[0].toUpperCase() + n.slice(1); }
+      if (tag && tag.dataset.n !== shown) { tag.dataset.n = shown; tag.textContent = shown[0].toUpperCase() + shown.slice(1); }
     },
   };
 }

@@ -266,18 +266,22 @@ export function create(ctx) {
     offerEl.id = 'grapOffer';
     // bottom:164 clears the 142px-tall speedo panel (#sh-spdwrap, right:14/bottom:14):
     // at 130 the offer box overlapped its top edge by 26px (hud57 E sweep, 3 sizes).
+    // VIEC code61: compact (6px pad, 11.5px/1.4) so at 900x560 the box clears
+    // #coords above and #sh-spdwrap below (was 126px tall, hit both)
     offerEl.style.cssText = 'position:fixed;right:10px;bottom:164px;z-index:40;display:none;' +
-      'background:rgba(10,14,20,.88);border:1px solid #00d26a;border-radius:10px;padding:8px 10px;' +
-      'color:#e8f5e9;font:12px/1.5 system-ui,sans-serif;min-width:210px;pointer-events:none;';
+      'background:rgba(10,14,20,.88);border:1px solid #00d26a;border-radius:10px;padding:6px 10px;' +
+      'color:#e8f5e9;font:11.5px/1.4 system-ui,sans-serif;min-width:210px;pointer-events:none;';
     document.body.appendChild(offerEl);
     // live-order tracker: same slot as the offer box (they never show together),
     // so after pressing Y the rider keeps seeing WHERE to go + how far (bug:
     // accept() used to leave zero on-screen guidance — flag alone is 60-600 m off)
     trackEl = document.createElement('div');
     trackEl.id = 'grapTrack';
+    // VIEC code61: same compaction as the offer box; max-width 270->240 keeps the
+    // tracker's left edge clear of #grapBubble at 900x560
     trackEl.style.cssText = 'position:fixed;right:10px;bottom:164px;z-index:40;display:none;' +
-      'background:rgba(10,14,20,.88);border:1px solid #00d26a;border-radius:10px;padding:8px 10px;' +
-      'color:#e8f5e9;font:12px/1.5 system-ui,sans-serif;min-width:210px;max-width:270px;pointer-events:none;';
+      'background:rgba(10,14,20,.88);border:1px solid #00d26a;border-radius:10px;padding:6px 10px;' +
+      'color:#e8f5e9;font:11.5px/1.4 system-ui,sans-serif;min-width:210px;max-width:240px;pointer-events:none;';
     document.body.appendChild(trackEl);
     bubbleEl = document.createElement('div');
     bubbleEl.id = 'grapBubble';
@@ -331,10 +335,11 @@ export function create(ctx) {
       ? (o.kind === 'ong' ? 'ĐANG TỚI ĐÓN KHÁCH' : 'ĐANG TỚI LẤY HÀNG')
       : (o.kind === 'ong' ? 'ĐANG CHỞ KHÁCH' : 'ĐANG CHỞ HÀNG · ' + o.goods);
     const spot = goPickup ? o.spotA.vi : o.spotB.vi;
+    // VIEC code61: dropped the "Theo mũi tên..." line — at 900x560 the 3rd wrapped
+    // line pushed the tracker onto #grapBubble/#tp-tip/corner toast
     const html =
       `<div style="font-weight:800;color:${goPickup ? '#8ff5b2' : '#ffd166'}">${head}</div>` +
-      `<div>${goPickup ? 'Cờ xanh' : 'Cờ vàng'}: ${spot} · còn ${dm(d)}</div>` +
-      `<div style="opacity:.7">Theo mũi tên + tuyến đường trên bản đồ nhỏ</div>`;
+      `<div>${goPickup ? 'Cờ xanh' : 'Cờ vàng'}: ${spot} · còn ${dm(d)}</div>`;
     if (html !== trackTxt) { trackEl.innerHTML = html; trackTxt = html; }
     if (trackEl.style.display !== 'block') trackEl.style.display = 'block';
   }
@@ -615,7 +620,20 @@ export function create(ctx) {
   }
 
   function update(h) {
-    if (bubbleT > 0) { bubbleT -= h; if (bubbleT <= 0 && bubbleEl) bubbleEl.style.display = 'none'; }
+    // VIEC code61: the race result card (#sh-rcard) owns the screen centre — the
+    // bubble yields (hide + pause countdown) and returns when the card closes
+    const rcEl = document.getElementById('sh-rcard');
+    const rcUp = !!(rcEl && rcEl.style.display !== 'none');
+    if (bubbleEl && bubbleT > 0) {
+      if (rcUp) bubbleEl.style.display = 'none';
+      else {
+        bubbleT -= h;
+        if (bubbleT <= 0) bubbleEl.style.display = 'none';
+        else if (bubbleEl.style.display === 'none' && bubbleEl.innerHTML) bubbleEl.style.display = 'block';
+      }
+    } else if (bubbleEl && rcUp && bubbleEl.style.display !== 'none' && bubbleEl.innerHTML) {
+      bubbleEl.style.display = 'none';   // re-shown while the card is up — yield again
+    }
     for (let i = walking.length - 1; i >= 0; i--) {
       const q = walking[i];
       tickWalkAway(q, h);
