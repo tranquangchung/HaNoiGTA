@@ -160,7 +160,7 @@ function fireLiveEvent(st, def, K) {
   st.eventT = P.eventCd;
   st.talking = true;
   const choices = shuffle(ev.choices.slice());
-  K.talk(ev.lines, {
+  K.talk(ev.lines, { recap: true,
     choices,
     onPick: (c) => {
       st.talking = false;
@@ -327,7 +327,7 @@ function tickStern(h, st, def, K) {
     st.evIdx++;
     st.talking = true;
     const choices = shuffle(ev.choices.slice());
-    K.talk(ev.lines, {
+    K.talk(ev.lines, { recap: true,
       choices,
       onPick: (c) => {
         st.talking = false;

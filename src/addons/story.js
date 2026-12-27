@@ -1126,7 +1126,7 @@ export function create(ctx) {
       '  padding:9px 13px 10px;border-radius:11px;background:rgba(10,12,20,.82);',
       '  border:1px solid rgba(255,209,102,.4);color:#fff;font:500 12.5px system-ui;pointer-events:none;display:none}',
       '@media (pointer:coarse){#st-panel{bottom:176px}}',
-      'body.mm-open #st-panel{visibility:hidden}',
+      'body.mm-open #st-panel,body.st-ask #st-panel{visibility:hidden!important}',
       '#st-p-title{font-weight:900;color:#ffd166;font-size:12.5px;letter-spacing:.4px}',
       '#st-p-obj{margin-top:3px;font-size:12.5px;line-height:1.35}',
       '#st-p-prog{margin-top:6px;font-size:11.5px;opacity:.92}',
@@ -1334,7 +1334,7 @@ export function create(ctx) {
       lines: lines || [], i: 0, chars: 0, full: '',
       choices: opts.choices || null, onPick: opts.onPick || null,
       after: opts.after || null, cancel: opts.cancel || null, closable: !!opts.closable,
-      title: opts.title || '',
+      title: opts.title || '', recap: !!opts.recap,
       wasPaused: !!(ctx.state && ctx.state.paused), t0: performance.now(),
     };
     if (ctx.state) ctx.state.paused = true;
@@ -1348,6 +1348,7 @@ export function create(ctx) {
     const L = dlg.lines[dlg.i] || { sp: '', vi: '' };
     dlg.full = L.vi != null ? L.vi : String(L);
     dlg.chars = 0;
+    el.dTx.style.whiteSpace = '';
     el.dSp.textContent = L.sp || '';
     el.dSp.style.display = L.sp ? 'block' : 'none';
     el.dTx.textContent = '';
@@ -1382,6 +1383,11 @@ export function create(ctx) {
   function showChoices() {
     el.dCh.textContent = '';
     el.dCh.style.display = 'flex';
+    if (dlg.recap && dlg.lines.length > 1) {   // the question and what was said after it, together above the replies
+      el.dSp.style.display = 'none';
+      el.dTx.style.whiteSpace = 'pre-line';
+      el.dTx.textContent = dlg.lines.map((l) => (l.sp ? l.sp + ': ' : '') + l.vi).join('\n');
+    }
     dlg.choices.forEach((c, i) => {
       const off = choiceOff(c);
       const o = elH('div', 'st-opt', el.dCh, '<b>' + (i + 1) + '.</b> ' + esc(c.vi) + (off && c.why ? ' <span style="opacity:.85">— ' + esc(c.why) + '</span>' : ''));
@@ -1389,6 +1395,8 @@ export function create(ctx) {
       o.addEventListener('click', (ev) => { ev.stopPropagation(); pickChoice(i); });
     });
     el.dHint.textContent = 'Bấm 1–3 hoặc bấm vào câu muốn chọn';
+    // the goal box would lie on top of the replies in a small window: out of the way until one is picked
+    document.body.classList.add('st-ask');
   }
   function pickChoice(i) {
     if (!dlg || !dlg.choices || i < 0 || i >= dlg.choices.length) return;
@@ -1405,6 +1413,7 @@ export function create(ctx) {
     dlg = null;
     if (ctx.voice) ctx.voice.stop();
     if (el.dlg) el.dlg.style.display = 'none';
+    document.body.classList.remove('st-ask');
     if (ctx.state) ctx.state.paused = d.wasPaused;
     if (phase === 'talk') phase = cur ? 'active' : 'idle';
     if (esc && d.cancel) { d.cancel(); return; }
