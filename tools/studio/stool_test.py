@@ -106,12 +106,12 @@ FOOT="""(()=>{try{
   for(let t=0;t<800;t++){
     const dx=tx-s.x,dz=tz-s.z,dd=Math.hypot(dx,dz);
     cam.yaw=Math.atan2(dx,dz)+yf;
-    PILOT.hold('KeyW',dd>0.8);__st(1);
+    PILOT.hold('ArrowUp',dd>0.8);__st(1);
     mD=Math.max(mD,Math.hypot(s.x-x0,s.z-z0));minD=Math.min(minD,Math.hypot(s.x-cx,s.z-cz));
     if(Math.hypot(s.x-lx,s.z-lz)<0.004)stall++;else stall=0;lx=s.x;lz=s.z;
     if(stall>150)break;
   }
-  PILOT.hold('ShiftLeft',0);PILOT.hold('KeyW',0);
+  PILOT.hold('ShiftLeft',0);PILOT.hold('ArrowUp',0);
   const dEndF=Math.hypot(s.x-cx,s.z-cz);
   o.foot={idx,cx:cx|0,cz:cz|0,onFoot:s.onFoot,moved:+mD.toFixed(1),minD:+minD.toFixed(1),dEnd:+dEndF.toFixed(1),
     crossed:minD<2.5&&dEndF>4,stall,hp:s.health,st:AD.stoolClusters()[idx][2]};

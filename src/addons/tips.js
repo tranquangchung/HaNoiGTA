@@ -17,11 +17,11 @@ const HINTS = [
   // GOPY (Q5) mục 2: đang ngồi trên xe thì bản "đi bộ" vô nghĩa — kèm bản lái
   // xe, update() tự đổi chữ khi trạng thái lên/xuống xe đổi (cùng bộ phím).
   { id: 'move', at: 4,
-    codes: ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'],
-    vi: 'Nhấn W A S D để đi bộ · Shift chạy nhanh.',
-    en: 'Press W A S D to walk — Shift to run.',
-    viR: 'Nhấn W A S D để lái xe · Shift nitro · Space phanh.',
-    enR: 'Press W A S D to drive — Shift nitro, Space to brake.' },
+    codes: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'],
+    vi: 'Nhấn ↑ ↓ ← → để đi bộ · Shift chạy nhanh.',
+    en: 'Press ↑ ↓ ← → to walk — Shift to run.',
+    viR: 'Nhấn ↑ ↓ ← → để lái xe · Shift nitro · Space phanh.',
+    enR: 'Press ↑ ↓ ← → to drive — Shift nitro, Space to brake.' },
   { id: 'ride', at: 16, codes: ['KeyE'],
     vi: 'Đứng gần xe thì nhấn E để lên — nhấn E nữa để xuống.',
     en: 'Stand near a vehicle and press E to ride — press E again to get off.' },
@@ -57,7 +57,7 @@ background:rgba(10,16,32,.88);border:1px solid rgba(154,208,255,.55);border-radi
 color:#eaf4ff;font:600 14px system-ui;max-width:min(440px,92vw);text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.45)}
 #tp-tip .en{opacity:.6;font-size:12px;margin-top:3px}
 /* narrow windows: the feed board and speedometer reach the centre, so sit above them */
-@media (max-width:1180px){#tp-tip{bottom:210px}}
+@media (max-width:1180px){#tp-tip{bottom:210px;left:41%;right:24%;transform:none;max-width:none}}
 @media (pointer:coarse){#tp-tip{bottom:330px}}`;
 
 export function create(ctx) {
@@ -75,6 +75,7 @@ export function create(ctx) {
   // idx bỏ qua các hint đã done từ phiên trước (save một phần: không hiện lại)
   let idx = 0; while (idx < HINTS.length && done[HINTS[idx].id]) idx++;
   let playT = 0, showT = 0, busyT = 0, nextAt = idx < HINTS.length ? HINTS[idx].at : Infinity;
+  let calls = 0, retBusy = 0, retBlocked = 0, busyWhy = '';   // VIEC code61 diag counters
   let cur = null;          // gợi ý đang chờ bấm phím (ẩn khi UI che, vẫn giữ cur)
   let busy = false;        // cache kiểm tra UI, làm mới mỗi 0.2s
   const riding = () => !!(ctx.player && ctx.player.state && ctx.player.state.vehicle);
@@ -103,12 +104,14 @@ export function create(ctx) {
   }
   function uiBusy() {
     const v = ctx.player && ctx.player.state && ctx.player.state.vehicle;
-    if (v && v.isBoat) return true;   // the boat has its own key line on the same spot
-    if (ctx.state.paused || !ctx.state.started) return true;
+    if (v && v.isBoat) { busyWhy = 'boat'; return true; }   // the boat has its own key line on the same spot
+    if (ctx.state.paused) { busyWhy = 'paused'; return true; }
+    if (!ctx.state.started) { busyWhy = 'notstarted'; return true; }
     for (const id of BUSY) {
       const n = document.getElementById(id);
-      if (n && getComputedStyle(n).display !== 'none') return true;
+      if (n && getComputedStyle(n).display !== 'none') { busyWhy = id; return true; }
     }
+    busyWhy = '';
     return false;
   }
   function renderTip() {                 // GOPY (Q5) mục 2: chữ theo dạng đi bộ/lái xe
@@ -148,6 +151,32 @@ export function create(ctx) {
     if (el) el.style.display = 'none';
     cur = null;
   }
+  // VIEC code61: hint never sits on another visible frame — bubble, gig offer/
+  // tracker, race card, toasts. Rect-intersects any of them -> yield (hide +
+  // pause clocks, same pattern as the busy branch below).
+  function blocked() {
+    if (!el) return false;
+    // probe rect kể cả khi đang ẩn (visibility:hidden giữ layout box) — nếu đọc
+    // rect khi display:none thì width=0 -> luôn "không bị chặn" -> hiện lại rồi
+    // bị chặn, nhấp nháy qua lại quanh khung khác
+    const hid = el.style.display === 'none';
+    if (hid) { el.style.visibility = 'hidden'; el.style.display = 'block'; }
+    const r = el.getBoundingClientRect();
+    if (hid) { el.style.display = 'none'; el.style.visibility = ''; }   // never left "shown": nearby.js reads display
+    if (r.width < 2) return false;
+    const hit = (q) => r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom;
+    for (const id of ['grapOffer', 'grapTrack', 'grapBubble', 'sh-rcard']) {
+      const b = document.getElementById(id);
+      if (!b || b.style.display === 'none' || !b.innerHTML) continue;
+      if (hit(b.getBoundingClientRect())) return true;
+    }
+    for (const id of ['sh-toasts', 'sh-toasts-corner']) {
+      const box = document.getElementById(id);
+      if (!box || !box.children.length) continue;
+      for (const c of box.children) if (hit(c.getBoundingClientRect())) return true;
+    }
+    return false;
+  }
 
   return {
     id: 'tips',
@@ -158,6 +187,7 @@ export function create(ctx) {
       return false;
     },
     update(h) {
+      calls++;   // VIEC code61 diag: step() gọi update thật không
       // code32 LOI: every mount/dismount counts (persisted). 3 actions ⇒ the
       // ride hint is done forever, even if the 60s onboarding clock never ran.
       const rr = riding();
@@ -178,6 +208,12 @@ export function create(ctx) {
         if (r !== curRide) { curRide = r; renderTip(); }
       }
       if (busy) {                        // UI nhiệm vụ/menu đang mở: ẩn + pause đồng hồ
+        retBusy++;
+        if (el && cur) el.style.display = 'none';
+        return;
+      }
+      if (cur && blocked()) {                   // VIEC code61: khung khac dung chung -> nhuong cho
+        retBlocked++;
         if (el && cur) el.style.display = 'none';
         return;
       }
@@ -199,6 +235,9 @@ export function create(ctx) {
     debug: {
       get playT() { return playT; }, get cur() { return cur; },
       get done() { return done; }, HINTS, STORE,
+      get calls() { return calls; }, get retBusy() { return retBusy; },   // VIEC code61 diag
+      get retBlocked() { return retBlocked; }, get busyFlag() { return busy; },
+      get busyWhy() { return busyWhy; },
     },
   };
 }

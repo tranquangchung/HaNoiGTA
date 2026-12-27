@@ -39,14 +39,14 @@ function drive(t, max, stopR) {
   let v = max; const f1 = ahead(8 + p.s * 1.1), a1 = Math.abs(wrap(Math.atan2(f1.x - p.x, f1.z - p.z) - p.h)); if (Math.abs(a) > 0.9) v = 3; else if (a1 > 0.3) v = Math.min(v, Math.max(5, 15 - a1 * 12));
   if (D < 25) v = Math.min(v, 2 + D * 0.3); if (D < (stopR || 3)) v = 0;
   if (!veh()) { if (st.yawFix == null) calibrateFoot(); // on foot: camera-relative; aim the camera at the target
-    const cam = G().player.camera; cam.yaw = st.yawFix != null ? Math.atan2(w.x - p.x, w.z - p.z) + st.yawFix : cam.yaw; hold('KeyW', D > (stopR || 1.5)); hold('KeyA', 0); hold('KeyD', 0); hold('ShiftLeft', max > 3); return D; }
-  if (st.rev > 0) { st.rev -= 1 / 60; hold('KeyW', 0); hold('KeyS', 1); hold('KeyA', st.revS); hold('KeyD', !st.revS); if (st.rev <= 0) { st.tgt = null; } return D; }
-  hold('KeyS', p.s > v + 1.5); hold('KeyW', p.s < v); hold('KeyA', a > 0.05); hold('KeyD', a < -0.05); hold('Space', p.s > v + 4);
+    const cam = G().player.camera; cam.yaw = st.yawFix != null ? Math.atan2(w.x - p.x, w.z - p.z) + st.yawFix : cam.yaw; hold('ArrowUp', D > (stopR || 1.5)); hold('ArrowLeft', 0); hold('ArrowRight', 0); hold('ShiftLeft', max > 3); return D; }
+  if (st.rev > 0) { st.rev -= 1 / 60; hold('ArrowUp', 0); hold('ArrowDown', 1); hold('ArrowLeft', st.revS); hold('ArrowRight', !st.revS); if (st.rev <= 0) { st.tgt = null; } return D; }
+  hold('ArrowDown', p.s > v + 1.5); hold('ArrowUp', p.s < v); hold('ArrowLeft', a > 0.05); hold('ArrowRight', a < -0.05); hold('Space', p.s > v + 4);
   if (v > 1 && Math.abs(p.s) < 0.6) { st.stuck += 1 / 60; if (st.stuck > 1.5) { st.stuck = 0; st.rev = 1.2; st.revS = Math.random() < 0.5; st.crashes++; Pl.trace.push('  STUCK at ' + p.x.toFixed(1) + ',' + p.z.toFixed(1) + ' by ' + (G().city.colliders.query(p.x, p.z, 1.5) || []).slice(0, 3).map((c) => JSON.stringify(c).slice(0, 170)).join(' ')); } } else st.stuck = 0;
   return D;
 }
 function calibrateFoot() { // find yaw offset: hold W, see where we go
-  const c = G().player.camera, a = pos(), y0 = c.yaw; K('KeyW'); for (let i = 0; i < 40; i++) window.__step(1 / 60); K('KeyW', 'keyup'); const b = pos();
+  const c = G().player.camera, a = pos(), y0 = c.yaw; K('ArrowUp'); for (let i = 0; i < 40; i++) window.__step(1 / 60); K('ArrowUp', 'keyup'); const b = pos();
   if (Math.hypot(b.x - a.x, b.z - a.z) > 0.3) st.yawFix = y0 - Math.atan2(b.x - a.x, b.z - a.z); }
 const Pl = window.PILOT = { st, tap, hold, relAll, pos, drive, beacons, route, log: [], trace: [], calibrateFoot,
   ui() { const vis = (id) => { const e = document.getElementById(id); return e && getComputedStyle(e).display !== 'none' ? e : null; };
@@ -54,7 +54,7 @@ const Pl = window.PILOT = { st, tap, hold, relAll, pos, drive, beacons, route, l
     return { dlg: d ? { sp: document.getElementById('st-d-sp').textContent, tx: document.getElementById('st-d-tx').textContent, ch: c ? [...c.children].map((o) => o.textContent) : null } : null, phay: !!(G().phay && G().phay.busy()) }; },
   frames(dt) { for (const a of G().addons) if (a.frame) a.frame(dt); },
   tapE() { relAll(); K('KeyE'); window.__step(1 / 60); window.__step(1 / 60); K('KeyE', 'keyup'); window.__step(1 / 60); },
-  mount() { const v = G().startVehicle; if (!v || veh()) return; const p = pos(); if (Math.hypot(v.state.x - p.x, v.state.z - p.z) < 1.9) Pl.tapE(); else { const w = v.state, c = G().player.camera; if (st.yawFix == null) calibrateFoot(); c.yaw = Math.atan2(w.x - p.x, w.z - p.z) + (st.yawFix || 0); hold('KeyW', 1); hold('KeyA', 0); hold('KeyD', 0); hold('KeyS', 0); } },
+  mount() { const v = G().startVehicle; if (!v || veh()) return; const p = pos(); if (Math.hypot(v.state.x - p.x, v.state.z - p.z) < 1.9) Pl.tapE(); else { const w = v.state, c = G().player.camera; if (st.yawFix == null) calibrateFoot(); c.yaw = Math.atan2(w.x - p.x, w.z - p.z) + (st.yawFix || 0); hold('ArrowUp', 1); hold('ArrowLeft', 0); hold('ArrowRight', 0); hold('ArrowDown', 0); } },
   // one tick: UI if open, else policy; returns sim seconds advanced
   uiTick(pick) { const u = Pl.ui();
     if (u.phay) { Pl.frames(0.5); window.__phn = (window.__phn || 0) + 1; for (const a of G().addons) if (a.id === 'phay' && a.update) a.update(0.5); tap('Enter'); return true; }
@@ -78,7 +78,7 @@ const Pl = window.PILOT = { st, tap, hold, relAll, pos, drive, beacons, route, l
       if (f.phase === 'card') { tap('Enter'); continue; }
       if (ps().dead) { relAll(); st.tgt = null; }
       if (f.phase === 'active') { o.seen = true; const c = window.__cur(); (Pl.policy[c.def.type] || Pl.policy._)(c, o); }
-      else if (f.phase === 'idle' && f.giverPos) { const p = pos(), d = Math.hypot(p.x - f.giverPos.x, p.z - f.giverPos.z); if (f.nearGiver) { relAll(); tap('KeyQ'); } else if (veh() && d < 9) { hold('KeyW', 0); hold('KeyA', 0); hold('KeyD', 0); hold('Space', 1); if (p.s < 0.8) { hold('Space', 0); Pl.tapE(); } } else { hold('Space', 0); if (!veh() && d > 25) Pl.mount(); else drive(f.giverPos, 9, 2); } }
+      else if (f.phase === 'idle' && f.giverPos) { const p = pos(), d = Math.hypot(p.x - f.giverPos.x, p.z - f.giverPos.z); if (f.nearGiver) { relAll(); tap('KeyQ'); } else if (veh() && d < 9) { hold('ArrowUp', 0); hold('ArrowLeft', 0); hold('ArrowRight', 0); hold('Space', 1); if (p.s < 0.8) { hold('Space', 0); Pl.tapE(); } } else { hold('Space', 0); if (!veh() && d > 25) Pl.mount(); else drive(f.giverPos, 9, 2); } }
       if (!Pl.hooked) { Pl.hooked = true; const h = G().hud, t0 = h.toast; h.toast = function (vi, en, c) { Pl.trace.push('  [' + (Pl.simT || 0).toFixed(0) + 's] TOAST ' + vi); return t0.apply(this, arguments); }; }
       window.__step(1 / 60); sim += 1 / 60; o.sim = Pl.simT = sim;
       // chunk knob (studio): hand control back mid-mission so the harness can
@@ -113,16 +113,16 @@ const Pl = window.PILOT = { st, tap, hold, relAll, pos, drive, beacons, route, l
         if (s === 'red' || (s === 'amber' && dx > Math.min(v, cap) * 2.0)) {
           const err = p.x - (g.x - 10);
           const a = wrap(Math.atan2(Math.max(dx, 1), rowZ - p.z) - p.h);
-          hold('KeyA', a > 0.06); hold('KeyD', a < -0.06);
-          if (v > 1.6) { hold('KeyW', 0); hold('KeyS', 1); }            // bleed entry speed
-          else if (err < 0) { hold('KeyW', v < 1.2); hold('KeyS', 0); } // forward toward anchor
-          else { hold('KeyW', 0); hold('KeyS', v < 0.9); }              // brake/reverse back
+          hold('ArrowLeft', a > 0.06); hold('ArrowRight', a < -0.06);
+          if (v > 1.6) { hold('ArrowUp', 0); hold('ArrowDown', 1); }            // bleed entry speed
+          else if (err < 0) { hold('ArrowUp', v < 1.2); hold('ArrowDown', 0); } // forward toward anchor
+          else { hold('ArrowUp', 0); hold('ArrowDown', v < 0.9); }              // brake/reverse back
           return;
         }
-        hold('KeyW', v < cap); hold('KeyS', 0);
+        hold('ArrowUp', v < cap); hold('ArrowDown', 0);
         const la = Math.min(b[0].x, p.x + 5 + v * 0.5);
         const a = wrap(Math.atan2(la - p.x, rowZ - p.z) - p.h);
-        hold('KeyA', a > 0.06); hold('KeyD', a < -0.06);
+        hold('ArrowLeft', a > 0.06); hold('ArrowRight', a < -0.06);
         return;
       }
       relAll();

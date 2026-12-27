@@ -9,7 +9,7 @@
 // each nearby light change state once (countdown appears after that).
 //
 //   Y  start / cancel the challenge (also a phone app "Vượt đèn")
-//      Y is free: core takes WASD/arrows/Shift/Space/E/F/G/H/J/K/L/M/N/P/R/T/V
+//      Y is free: core takes arrows/Shift/Space/E/F/G/H/J/K/L/M/N/P/R/T/V
 //      + Esc/F1, achieve takes ` (Backquote), perf takes F3/F4. Z X C O F2 are
 //      reserved for sibling panes, so nothing here touches them.
 // Phây tags: 'redcam' (fine), 'redrun5' (challenge won), 'redrunfail'.

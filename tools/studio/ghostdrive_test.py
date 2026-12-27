@@ -112,7 +112,7 @@ GD = """window.GD=(()=>{try{
     const na=GH.addons.find(a=>a.id==='nails');if(na&&na.fixFlat)na.fixFlat();
     const ox=v.x,oz=v.z;let steps=0,slow=0,prev=v.speed;
     const cap=Math.ceil(L/.5)+300;
-    PILOT.hold('KeyW',1);
+    PILOT.hold('ArrowUp',1);
     while(steps<cap){
       __step(1/30);steps++;
       const dv=prev-v.speed;prev=v.speed;
@@ -158,7 +158,7 @@ SPOTS = """(async()=>{try{
     const ca=GH.addons.find(a=>a.id==='coords');if(ca&&ca.start)ca.start();
     const na=GH.addons.find(a=>a.id==='nails');if(na&&na.fixFlat)na.fixFlat();
     let steps=0,prev=v.speed,ev=null;
-    PILOT.hold('KeyW',1);
+    PILOT.hold('ArrowUp',1);
     while(steps<260){__step(1/30);steps++;
       const dv=prev-v.speed;prev=v.speed;
       const dd=Math.hypot(v.x-t.x,v.z-t.z);
@@ -166,7 +166,7 @@ SPOTS = """(async()=>{try{
       if(dv>3){const c=GD.classify?GD.classify(v.x,v.z):{k:'?'};
         ev={t:'bump',dv:+dv.toFixed(1),x:+v.x.toFixed(1),z:+v.z.toFixed(1),c:c.k,geom:c.geom,box:c.box};break}
       if(W.waterAt(v.x,v.z)){ev={t:'splash',x:+v.x.toFixed(1),z:+v.z.toFixed(1)};break}}
-    PILOT.hold('KeyW',0);v.vx=v.vz=v.speed=0;
+    PILOT.hold('ArrowUp',0);v.vx=v.vz=v.speed=0;
     if(ev){ev.n=t.n;ev.tx=t.x;ev.tz=t.z;out.push(ev)}
   }
   return JSON.stringify({done:out.length,of:tg.length,out:out})}catch(e){return 'LOI '+e.stack}})()"""

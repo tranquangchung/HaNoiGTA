@@ -75,13 +75,13 @@ WALK = """(()=>{const e=__E[%d],off=%f,rev=%d;
   const s=GH.player.state;if(s.vehicle){GH.player.state.onFoot=true;s.vehicle=null}
   GH.player.teleport(p.x+ux*3-uz*off,p.z+uz*3+ux*off,Math.atan2(ux,uz));
   s.health=100;s.onFoot=true;GH.player.camera.yaw=Math.atan2(ux,uz);
-  PILOT.hold('KeyW',1);PILOT.hold('ShiftLeft',1);
+  PILOT.hold('ArrowUp',1);PILOT.hold('ShiftLeft',1);
   let far=0,stuck=0,px=s.x,pz=s.z;
   for(let i=0;i<Math.min(900,L/2.2*60|0);i++){s.health=100;window.__step(1/60);
     const d=Math.hypot(s.x-p.x- -uz*off*0,s.z-p.z);far=Math.max(far,Math.hypot(s.x-(p.x-uz*off),s.z-(p.z+ux*off)));
     if(i>60&&Math.hypot(s.x-px,s.z-pz)<0.015){stuck++;if(stuck>90)break}else stuck=0;
     px=s.x;pz=s.z}
-  PILOT.hold('KeyW',0);PILOT.hold('ShiftLeft',0);
+  PILOT.hold('ArrowUp',0);PILOT.hold('ShiftLeft',0);
   const end=[s.x|0,s.z|0];
   if(stuck>90)return {stuck:[+s.x.toFixed(1),+s.z.toFixed(1)],far:+far.toFixed(1),end,near:window.__near(s.x,s.z,5,s.heading).slice(0,4)};
   return {far:+far.toFixed(1),end}})()"""
@@ -114,7 +114,7 @@ DRIVE49 = """(()=>{const X=%f,Z=%f,ux=%f,uz=%f,R0=%f;
       for(const n of N){EB[0]=Math.min(EB[0],n.x-170);EB[1]=Math.max(EB[1],n.x+170);EB[2]=Math.min(EB[2],n.z-170);EB[3]=Math.max(EB[3],n.z+170)}}}catch(e){}
   const atEdge=v=>!!EB&&(Math.abs(v.x-EB[0])<.05||Math.abs(v.x-EB[1])<.05||Math.abs(v.z-EB[2])<.05||Math.abs(v.z-EB[3])<.05);
   let steps=0,prev=v.speed,slow=0,minD=1e9,ev=null,px=v.x,pz=v.z;
-  PILOT.hold('KeyW',1);
+  PILOT.hold('ArrowUp',1);
   while(steps<360){__step(1/30);steps++;
     s.health=100;
     const d=Math.hypot(v.x-X,v.z-Z);if(d<minD)minD=d;
@@ -143,7 +143,7 @@ DRIVE49 = """(()=>{const X=%f,Z=%f,ux=%f,uz=%f,R0=%f;
     if(v.speed<1.5&&steps>90&&minD<6){if(++slow>75){ev={t:'stuck',min:+minD.toFixed(1),x:+v.x.toFixed(1),z:+v.z.toFixed(1)};break}else continue}
     else slow=0;
     if(steps>45&&minD<10&&d>minD+15)break}
-  PILOT.hold('KeyW',0);v.vx=v.vz=v.speed=0;
+  PILOT.hold('ArrowUp',0);v.vx=v.vz=v.speed=0;
   return ev||{t:'through',min:+minD.toFixed(1),x:+v.x.toFixed(1),z:+v.z.toFixed(1)}})()"""
 
 # collider dump near a stop: id/bounds/name/prop/vis — the toast fix reads id+name
@@ -201,11 +201,11 @@ async def run(g):
             r = await g.js("""(()=>{const X=%f,Z=%f;const out=[];
               for(let d=0;d<4;d++){const H=d*1.5708;const s=GH.player.state;
                 GH.player.teleport(X,Z,H);s.health=100;s.onFoot=true;if(s.vehicle)s.vehicle=null;
-                GH.player.camera.yaw=H;PILOT.hold('KeyW',1);
+                GH.player.camera.yaw=H;PILOT.hold('ArrowUp',1);
                 let px=s.x,pz=s.z,st=0;
                 for(let i=0;i<150;i++){s.health=100;window.__step(1/60);
                   if(i>45&&Math.hypot(s.x-px,s.z-pz)<0.015){st++;if(st>60)break}else st=0;px=s.x;pz=s.z}
-                PILOT.hold('KeyW',0);
+                PILOT.hold('ArrowUp',0);
                 if(st>50)out.push([+s.x.toFixed(1),+s.z.toFixed(1),window.__near(s.x,s.z,4,s.heading).slice(0,3)])}
               return JSON.stringify(out)})()""" % (x, z))
             r = json.loads(r)

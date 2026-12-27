@@ -1709,7 +1709,7 @@ export function createPlayer(THREE, city, opts) {
         nosed = _cmd.throttle > 0 && !apCmd && v.state.speed < 0.6 ? nosed + dt : 0;
         if (nosed > 1.5) {
           nosed = -12;
-          if (ctx && ctx.hud && ctx.hud.toast) ctx.hud.toast('Vướng rồi — giữ S để lùi, kèm A/D để quay đầu xe', 'Blocked — hold S to back out, with A/D to turn round', '#ffb74d', { corner: true });
+          if (ctx && ctx.hud && ctx.hud.toast) ctx.hud.toast('Vướng rồi — giữ ↓ để lùi, kèm ← → để quay đầu xe', 'Blocked — hold ↓ to back out, with ← → to turn round', '#ffb74d', { corner: true });
         }
         const vs = v.state;
         // vehicle-vs-vehicle (other REAL bodies): resolve before syncing to state

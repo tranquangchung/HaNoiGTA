@@ -87,10 +87,10 @@ pol.ch10_team = (c, o) => {
 // 47 s left. Now band0/1, rear-block, corner-yield and the stuck-car hatch
 // creep 0.9 instead of 0 (the 0.72 bounce damping keeps post-contact speed
 // under ~0.9 too); red stays a FULL stop - that one is the tick's own law
-// (red && sp >= 4). The pilot's KeyS hysteresis brakes only above v+1.5,
+// (red && sp >= 4). The pilot's ArrowDown hysteresis brakes only above v+1.5,
 // leaving a 0-1.5 m/s coast band with no brake authority - iteration 11 died
 // there at vn 1.04, R7's v1.1 the same family - so every slow command
-// (max <= 1.05) also gets a hard brake after drive(): KeyW off, Space on
+// (max <= 1.05) also gets a hard brake after drive(): ArrowUp off, Space on
 // above 0.5 (hold() is exposed on PILOT; m50's manual brake proves it).
 // Flank caps split by side: right keeps the pull-out ladder, left (the
 // oncoming lane) only caps under 3 m - the symmetric ladder crawled the
@@ -111,7 +111,7 @@ pol.ch10_team = (c, o) => {
 // stopped/slow car (a 15 m/s car clears it in <1 s), so creep 0.9 toward a
 // lateral waypoint 12 m ahead on the side with more flank clearance, giving
 // up after 9 s if boxed in. Every touch during the squeeze is free contact
-// (<=1.0 in any geometry), so the squeeze cannot bust. Hard brake gains KeyS
+// (<=1.0 in any geometry), so the squeeze cannot bust. Hard brake gains ArrowDown
 // (m50's brake) so a band1 catch from base 10 stops inside the 17 m band.
 // Iteration 9 ramp limiter: the cap falls instantly but rises at only
 // 2.5 m/s per second - iteration 8 went 5 -> 10.1 in 3 s right after a
@@ -244,7 +244,7 @@ pol.ch10_lawful = (c, o) => {
   if (!st.crewIn && st.beo) {
     const b = P.beacons();
     if (b.length) {
-      if (dist(p, b[0]) < 6) { P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('Space', p.s > 2); return; }
+      if (dist(p, b[0]) < 6) { P.hold('ArrowUp', 0); P.hold('ArrowDown', 1); P.hold('Space', p.s > 2); return; }
       P.drive(b[0], 9, 2); return;
     }
   }
@@ -261,7 +261,7 @@ pol.ch10_lawful = (c, o) => {
       if (d < td) { td = d; tgt = q.grp.position; }
     }
     if (tgt) {
-      if (td < 6) { P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('Space', p.s > 2); return; }
+      if (td < 6) { P.hold('ArrowUp', 0); P.hold('ArrowDown', 1); P.hold('Space', p.s > 2); return; }
       P.drive(tgt, 12, 2); return;
     }
   }
@@ -436,11 +436,11 @@ pol.ch10_lawful = (c, o) => {
   // Hard brake under every slow command (iteration 12): the pilot only brakes
   // above v+1.5, so cap0/creep stops coasted through 1.5 -> 1.0 unbraked
   // (iteration 11's vn 1.04 kill; R10's v1.4 mid-route is the same family).
-  // KeyW off avoids a throttle/brake fight; steering set by drive() survives
+  // ArrowUp off avoids a throttle/brake fight; steering set by drive() survives
   // (m50's manual brake proves the hold-after-drive pattern). Iteration 13
-  // adds KeyS (m50's brake key) so a band1 catch from base 10 stops inside
+  // adds ArrowDown (m50's brake key) so a band1 catch from base 10 stops inside
   // the 17 m band; Space only above 2 m/s (m50's threshold).
-  if (max <= 1.05 && p.s > 0.5) { P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('Space', p.s > 2); }
+  if (max <= 1.05 && p.s > 0.5) { P.hold('ArrowUp', 0); P.hold('ArrowDown', 1); P.hold('Space', p.s > 2); }
 };
 
 // m48 drop — ride the four absolute checkpoints on the scooter; BAD loiters
@@ -476,7 +476,7 @@ pol.ch10_drop = (c, o) => {
       if (d < td) { td = d; tgt = q.grp.position; }
     }
     if (tgt) {
-      if (td < 6) { P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('Space', p.s > 2); return; }
+      if (td < 6) { P.hold('ArrowUp', 0); P.hold('ArrowDown', 1); P.hold('Space', p.s > 2); return; }
       P.drive(tgt, 12, 2); return;
     }
   }
@@ -496,7 +496,7 @@ pol.ch10_cheer = (c, o) => {
 // phase turns 'raise': creep fully inside the deck zone (x >= 995, contact can
 // land at x ~ 990) then HARD stop — the win needs speed < 0.6 held 2.5 s, but
 // drive()'s v-curve keeps a scooter circling at 1-3 m/s near its target, so
-// raise needs manual braking (KeyS/Space) and a full release once stopped.
+// raise needs manual braking (ArrowDown/Space) and a full release once stopped.
 // Coast past x 1325 is an instant lawFail, hence the slow final approach.
 // BAD is checked first (flees even in raise: hold never fills, clock drains,
 // 3x off-route — BAD can never win).
@@ -507,7 +507,7 @@ pol.ch10_chase = (c, o) => {
   if (st.phase === 'raise') {
     const p = P.pos();
     if (p.x < 1002) { P.drive({ x: 1008, z: -160 }, 5, 1); return; } // creep into the deck
-    if (p.s > 0.3) { P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('KeyA', 0); P.hold('KeyD', 0); P.hold('Space', p.s > 2); return; }
+    if (p.s > 0.3) { P.hold('ArrowUp', 0); P.hold('ArrowDown', 1); P.hold('ArrowLeft', 0); P.hold('ArrowRight', 0); P.hold('Space', p.s > 2); return; }
     P.relAll();
     return;
   }

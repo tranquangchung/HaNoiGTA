@@ -57,9 +57,9 @@ async def run(g):
           for(const o of gs){ up.set(0,1,0).applyQuaternion(o.quaternion); worst=Math.min(worst,up.y); } };
         GH.police.setHeat(3);
         const key=(t,c)=>dispatchEvent(new KeyboardEvent(t,{code:c,key:c.slice(-1).toLowerCase(),bubbles:true}));
-        key('keydown','KeyW'); key('keydown','KeyA');
+        key('keydown','ArrowUp'); key('keydown','ArrowLeft');
         for(let i=0;i<hz*secs;i++){ now+=1000/hz; __frame(now); }
-        key('keyup','KeyW'); key('keyup','KeyA');
+        key('keyup','ArrowUp'); key('keyup','ArrowLeft');
         out.push({hz,frames:n,riding:!s.onFoot,chasers,minUp:+worst.toFixed(3),headingErr:+off.toFixed(3),badN,badRun,maxD:+maxD.toFixed(2),paxN,paxBad,paxMaxD:+paxMaxD.toFixed(3),paxRide,paxExit,log,plog,phase:GH.story.debug.info().phase,paxSt:window.__pax().map(p=>p.st)});
       } window.SPIN_T=now; GH.renderer.render=real; return JSON.stringify(out[0])}""")
     paxon = bool(os.environ.get('PAX'))

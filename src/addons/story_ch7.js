@@ -503,10 +503,10 @@ function initWheelie(st, def, spot, K) {
   st.hasW = !!w;
   // DOT2 bài 3: stats.crashes là số cộng dồn cả đời => ghi mốc gốc lúc init.
   st.lastCr = w ? w.stats.crashes : 0;
-  if (!w) K.toast('Tập bốc đầu: giữ W để lên ga, A/D giữ thăng bằng. Bánh trước chạm đất là làm lại đoạn đó',
-    'Wheelie practice at Ba Dinh square: hold W, balance with A/D — dropping the front resets the section', '#ffd166');
-  else K.toast('Bấm phím / để bốc đầu — W nâng đầu xe, S hạ xuống, A/D giữ thăng bằng. Dựng quá 60 độ là lật!',
-    'Press / to wheelie — W lifts, S lowers, A/D balances. Past 60 degrees you flip!', '#ffd166');
+  if (!w) K.toast('Tập bốc đầu: giữ ↑ để lên ga, ← → giữ thăng bằng. Bánh trước chạm đất là làm lại đoạn đó',
+    'Wheelie practice at Ba Dinh square: hold ↑, balance with ← → — dropping the front resets the section', '#ffd166');
+  else K.toast('Bấm phím / để bốc đầu — ↑ nâng đầu xe, ↓ hạ xuống, ← → giữ thăng bằng. Dựng quá 60 độ là lật!',
+    'Press / to wheelie — ↑ lifts, ↓ lowers, ← → balances. Past 60 degrees you flip!', '#ffd166');
 }
 function wheelieSectionDone(st, def, K) {
   const P = def.params;
@@ -548,8 +548,8 @@ function tickWheelie(h, st, def, K) {
       st.nagCd -= h;
       if (st.nagCd <= 0) {
         st.nagCd = P.nagCd;
-        K.toast('Nhấn phím / để bốc đầu — W nâng đầu xe, S hạ xuống, A/D giữ thăng bằng',
-          'Press / to wheelie — W lifts, S lowers, A/D balances', '#7fd8ff');
+        K.toast('Nhấn phím / để bốc đầu — ↑ nâng đầu xe, ↓ hạ xuống, ← → giữ thăng bằng',
+          'Press / to wheelie — ↑ lifts, ↓ lowers, ← → balances', '#7fd8ff');
       }
     }
   } else {
@@ -1150,7 +1150,7 @@ export const CHAPTER = {
       intro: [
         { sp: 'Tùng', vi: 'Minh! Đua thì ai chả đua được. Bốc đầu mới là nghệ thuật! Tao dạy cho, miễn phí!' },
         { sp: 'Tùng', vi: 'Có ba đoạn, đoạn sau dài hơn đoạn trước. Ngã ở đâu thì làm lại đoạn đó. Tao ngã 200 lần rồi, có sao đâu, vẫn còn 4 cái răng cửa.' },
-        { sp: 'Tùng', vi: 'Bấm phím / để bốc đầu. Rồi W là nâng đầu xe, S hoặc Space là hạ xuống, A/D giữ thăng bằng.' },
+        { sp: 'Tùng', vi: 'Bấm phím / để bốc đầu. Rồi mũi tên lên là nâng đầu xe, mũi tên xuống hoặc Space là hạ xuống, trái phải giữ thăng bằng.' },
         { sp: 'Tùng', vi: 'Nhớ nhìn cái thanh thăng bằng trên màn hình. Dựng xe quá 60 độ là ngửa bụng đấy.' },
         { sp: 'Minh', vi: 'Miễn phí thật không đấy? Tiền thuốc đỏ ai trả?' },
       ],
@@ -1160,7 +1160,7 @@ export const CHAPTER = {
       },
       params: { need: [120, 180, 260], nagCd: 6 },
       success: [{ sp: '', vi: 'Xong cả ba đoạn bốc đầu. Tùng lau nước mắt: "Tao tập ba năm, mày tập có một buổi..."' }],
-      fail: [{ sp: '', vi: 'Tùng: "Còn đủ răng không? Đủ thì làm lại!" Thử lại nhé: nhấp W nhẹ thôi, đừng dựng xe quá 60 độ!' }],
+      fail: [{ sp: '', vi: 'Tùng: "Còn đủ răng không? Đủ thì làm lại!" Thử lại nhé: nhấp mũi tên lên nhẹ thôi, đừng dựng xe quá 60 độ!' }],
       joke: 'Bốc đầu đẹp nhất đời đúng lúc anh Phong đi qua. Anh vỗ tay. Rồi lấy sổ ra.',
       captions: [
         CAP('Nghệ thuật 🔥', '@anhPhong_CSKV', 'đẹp đấy em. Phạt 10% tài sản nhé 👏'),

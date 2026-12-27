@@ -32,7 +32,7 @@
 #     fires at=4) with no BUSY overlay open. Intro/card DOM hides are wall-clock
 #     setTimeouts → renderN() turns the event loop so they fire. Mounting uses
 #     the teleport-adjacent tapE branch: PILOT.mount's far-vehicle branch holds
-#     KeyW, and the move hint's dismiss codes are WASD/arrows only.
+#     ArrowUp, and the move hint's dismiss codes are WASD/arrows only.
 #   * P3: PLACE also sets camera.dist (orbit damp target 4.4/5.4) and sample()
 #     settles the camera (render until anchor NDC + camera pos are stable)
 #     before reading; run-1's off-screen raw (631,−1330) was an unsettled
@@ -330,7 +330,7 @@ async def run(g):
        tip and tip['disp'] == 'block' and 'đi bộ' in tip['txt'], (tip, w))
     await shot(g, 'gopy_muc2_walk')
     # Mount through the teleport-adjacent tapE branch (re-teleport inside the retry
-    # loop so PILOT.mount never takes its far-vehicle KeyW branch — KeyW would
+    # loop so PILOT.mount never takes its far-vehicle ArrowUp branch — ArrowUp would
     # dismiss the move hint, whose codes are WASD/arrows only).
     mounted = False
     for _ in range(6):

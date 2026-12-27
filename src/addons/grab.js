@@ -15,7 +15,7 @@ const FAST = 3;                                // fast-forward multiplier
 const LANE = 1.6;                              // keep right of the centre line
 const WAIT_MAX = 60;                           // driver waits this long at pickup (s)
 const SAVE_KEY = 'hanoi36_grab';
-const RIDE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+const RIDE_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
   'ShiftLeft', 'ShiftRight', 'Space', 'KeyJ', 'KeyK', 'KeyG']);
 
 const DESTS = [

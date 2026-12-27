@@ -33,7 +33,7 @@ async def run(g):
         await g.js(CAM % (a, d, d)); await snap(g, n)
     await g.js(CAM % (0, 0.9, 0.9)); await snap(g, 'b_front2')
     # running: hold W, shoot mid-stride
-    await g.js("PILOT.hold('KeyW',1);for(let i=0;i<50;i++)__step(1/60)"); await g.js(CAM % (0.4, 2.4, 2.4)); await snap(g, 'b_run'); await g.js("PILOT.hold('KeyW',0)")
+    await g.js("PILOT.hold('ArrowUp',1);for(let i=0;i<50;i++)__step(1/60)"); await g.js(CAM % (0.4, 2.4, 2.4)); await snap(g, 'b_run'); await g.js("PILOT.hold('ArrowUp',0)")
     # lod swap must keep the kit colours
     await g.js("GH.player.pchar.setLod(1)"); await g.js(CAM % (0, 2.2, 2.2)); await snap(g, 'b_lod1')
     await g.js("GH.player.pchar.setLod(0)")

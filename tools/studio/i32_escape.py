@@ -68,7 +68,7 @@ async def run(g):
     # Phase B: stand still at 4 stars -> police must still bust
     bust = await g.js("""(()=>{
       const police=GH.police, ps=GH.player.state, w=GH.addons.find(a=>a.id==='wanted');
-      for(const k of ['KeyW','KeyS','KeyA','KeyD','Space'])PILOT.hold(k,false);
+      for(const k of ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'])PILOT.hold(k,false);
       police.heatCap=4; police.chaseGate=null; police.setHeat(4); ps.heat=4;
       w.forceSeen=true;   // police keep watching: no search-decay before the bust
       const b1=police.bustedCount, t1=performance.now();

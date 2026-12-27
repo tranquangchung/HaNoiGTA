@@ -1,7 +1,7 @@
 // phone.js — in-game smartphone overlay (bottom-right), Vietnamese UI.
 //   I        open / close the phone (Esc also closes it)
 //   1..5     open an app from the home screen; inside an app, digits pick the n-th button
-//   WASD/arrows close the phone and keep walking/driving (a key hint sits
+//   Arrows close the phone and keep walking/driving (a key hint sits
 //            under the screen) — movement is never trapped behind it
 //   mouse/số   click, Digit1-9 or Enter pick menu actions; Backspace / 0 = home
 // Apps: Bản đồ (big map), Gọi xe (paid vehicle delivery), Thống kê (tracked
@@ -116,7 +116,7 @@ export function create(ctx) {
   root.innerHTML = '<div class="ph-frame"><div class="ph-scr"><div class="ph-notch"></div>' +
     '<div class="ph-bar"><span data-k="sb-time">--:--</span><span data-k="sb-right"></span></div>' +
     '<div class="ph-body"></div>' +
-    '<div class="ph-keys">WASD/mũi tên đi · chuột/số chọn · Esc tắt</div>' +
+    '<div class="ph-keys">mũi tên đi · chuột/số chọn · Esc tắt</div>' +
     '<div class="ph-home-btn" data-act="home"><i></i></div></div></div>';
   document.body.appendChild(root);
   const body = root.querySelector('.ph-body');
@@ -560,15 +560,15 @@ export function create(ctx) {
     if (!open) return false;
     const c = e.code;
     if (c === 'Escape') { setOpen(false); return true; }
-    // WASD AND arrows = walk / drive: the phone gets out of the way on the
+    // Arrows = walk / drive: the phone gets out of the way on the
     // FIRST movement key (bug report: "dùng điện thoại là không di chuyển
     // được", follow-up: "WASD và mũi tên nữa" — the movement map in main.js
     // binds both key sets, so swallowing arrows froze arrow players). Return
     // false: the key still flows into the movement map, so the step starts on
     // the same press. Menu selection lives on mouse clicks, Digit1-9 and
     // Enter — those address every action directly, no highlight needed.
-    if (c === 'KeyW' || c === 'KeyA' || c === 'KeyS' || c === 'KeyD' ||
-        c === 'ArrowUp' || c === 'ArrowDown' || c === 'ArrowLeft' || c === 'ArrowRight') {
+    if (e.auto) return true;            // still held from before the phone opened
+    if (c === 'ArrowUp' || c === 'ArrowDown' || c === 'ArrowLeft' || c === 'ArrowRight') {
       setOpen(false); return false;
     }
     if (c === 'Enter' || c === 'NumpadEnter') {

@@ -12,7 +12,7 @@ import { noEmoji } from '../core/noemoji.js';
 // four sections; addon help arrays still exist (collect()) but are not shown.
 const CORE = [
   { title: ['Đi lại', 'Getting around'], rows: [
-    { key: 'W A S D / ↑ ↓ ← →', vi: 'Đi bộ / lái xe', en: 'Walk / drive' },
+    { key: '↑ ↓ ← →', vi: 'Đi bộ / lái xe', en: 'Walk / drive' },
     { key: 'Shift', vi: 'Chạy nhanh · nitro khi đi xe', en: 'Sprint · nitro while riding' },
     { key: 'Space', vi: 'Phanh khi đi xe · nhấn theo nhịp khi dzô bia, rít thuốc lào', en: 'Brake while riding · on the beat to clink beers / hit the pipe' },
     { key: 'J / K', vi: 'Nhảy', en: 'Jump' },
