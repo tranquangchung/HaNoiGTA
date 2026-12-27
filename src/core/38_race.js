@@ -527,9 +527,15 @@ export function createRace(ctx) {
   // idle: locked toast | guide toggle | correct busy reason | at line → start
   // race/count: first R arms the quit, second R within QUIT_WIN s cancels
   // done: re-race from the line
+  // VIEC code70 (owner): leaving a live Grap customer to race loses the order,
+  // no pay — same cancel path as pressing N; a pending offer just drifts away.
+  function gigLeftForRace() {
+    if (ctx.gig && ctx.gig.cancel) ctx.gig.cancel('Bỏ khách đi đua — mất đơn Grap, không có tiền.',
+      'You left for a race — Grap order lost, no pay.');
+  }
   function pressR() {
     const ph = state.phase;
-    if (ph === 'done') { cancel(); start(); return; }
+    if (ph === 'done') { cancel(); if (start()) gigLeftForRace(); return; }
     if (ph === 'race' || ph === 'count') {
       if (quitArm > 0) {
         quitArm = 0;
@@ -581,7 +587,7 @@ export function createRace(ctx) {
         'Follow the route to the start line', '#ffd54a');
       return;
     }
-    start();
+    if (start()) gigLeftForRace();
   }
 
   return { state, start, cancel, update, pressR };

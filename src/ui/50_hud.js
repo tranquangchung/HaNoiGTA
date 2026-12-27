@@ -39,10 +39,12 @@ const STR = {
   },
 };
 const CONTROLS = {
-  vi: [['W A S D / ↑ ↓ ← →', 'Đi bộ / lái xe'], ['Chuột', 'Nhìn xung quanh'], ['Shift', 'Chạy nhanh / tăng tốc'], ['Space', 'Phanh xe'],
+  // VIEC code68: WASD is not bound anywhere (main.js KEY map = arrows only);
+  // listing it on the title screen sent new players pressing dead keys.
+  vi: [['↑ ↓ ← →', 'Đi bộ / lái xe'], ['Chuột', 'Nhìn xung quanh'], ['Shift', 'Chạy nhanh / tăng tốc'], ['Space', 'Phanh xe'],
     ['E', 'Lên / xuống xe'], ['Q', 'Nói chuyện, nhận nhiệm vụ'], ['L', 'Xem nhiệm vụ'], ['M', 'Bản đồ lớn'],
     ['C', 'Mở to bảng Facebook'], ['Esc', 'Tạm dừng'], ['F1', 'Cách chơi và tất cả các phím']],
-  en: [['W A S D / ↑ ↓ ← →', 'Walk / drive'], ['Mouse', 'Look around'], ['Shift', 'Sprint / nitro'], ['Space', 'Brake'],
+  en: [['↑ ↓ ← →', 'Walk / drive'], ['Mouse', 'Look around'], ['Shift', 'Sprint / nitro'], ['Space', 'Brake'],
     ['E', 'Get on / off a vehicle'], ['Q', 'Talk, take a mission'], ['L', 'Mission board'], ['M', 'Big map'],
     ['C', 'Enlarge the Facebook board'], ['Esc', 'Pause'], ['F1', 'How to play and all keys']],
 };
@@ -261,6 +263,13 @@ export function createHUD(ctx) {
       '#sh-title .ctl span{opacity:.85;text-align:left}',
       '#sh-title .ctl-title{margin:12px 0 2px;font-size:14px;font-weight:800;letter-spacing:2px;color:' + hex(KIT.uiGold) + '}',
       '#sh-title .cr{font-size:11px;color:#93a3bb;margin-top:16px}',
+      // VIEC code68: on short viewports (900x560) the title card was taller than
+      // the screen and flex centering clipped the logo top + credits line.
+      '@media (max-height:500px){#sh-title .sh-card{padding:10px 20px}',
+      '  #sh-title h1{font-size:44px}',
+      '  #sh-title .tag{margin:4px 0 8px}#sh-title .ctl-title{margin:6px 0 2px}',
+      '  #sh-title .ctl{gap:2px 14px;font-size:11.5px;margin:8px 0}',
+      '  #sh-title .cr{margin-top:6px}}',
       '#sh-touch{position:absolute;inset:0;pointer-events:none;display:none}',
       '#sh-touch.on{display:block}',
       '#sh-stickbase{position:absolute;left:26px;bottom:30px;width:128px;height:128px;border-radius:50%;',

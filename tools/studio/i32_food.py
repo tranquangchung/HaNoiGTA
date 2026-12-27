@@ -26,7 +26,11 @@ async def run(g):
       life.debug.setHour(3);
       const pl3=life.debug.places;
       out.nPlaces=pl3.length;
-      out.allClosed3=pl3.every(p=>p.open===false);
+      // VIEC code70: data gốc có Phở đêm (phodem) mở 18:00–04:00 — 03:00 chỉ
+      // quán đêm còn mở; đòi "tất cả đóng lúc 03:00" là kỳ vọng lỗi thời của test
+      const covers3=(p)=>(p.hours||[]).some(h=>h[0]<=h[1]?(h[0]<=3&&3<h[1]):(h[0]>3||h[1]<=3));
+      out.allClosed3=pl3.filter(p=>!covers3(p)).every(p=>p.open===false);
+      out.openNight3=pl3.filter(p=>p.open===true).map(p=>p.vi);
       out.hoursData=pl3.every(p=>Array.isArray(p.hours)&&p.hours.length>0);
       const names3=pl3.map(p=>p.vi);
       GH.player.teleport(bx,bz,0);
@@ -66,7 +70,8 @@ async def run(g):
         d=J.loads(r) if r and not str(r).startswith('JSERR') else {}
         ck=lambda name,ok: print(('OK  ' if ok else 'FAIL')+' '+name)
         ck(' eateries carry opening hours', d.get('nPlaces',0)>5 and d.get('hoursData') is True)
-        ck('03:00 all closed', d.get('allClosed3') is True and d.get('openCount12',0)>0)
+        ck('03:00 chỉ quán đêm còn mở (phở đêm), rest closed',
+           d.get('allClosed3') is True and d.get('openCount12',0)>0)
         ck('B panel opens with an uong row', d.get('pk1')=='near' and d.get('row3')=='Ăn uống')
         ck('03:00 route never to a closed eatery', d.get('route1') is not None and d.get('route1notClosed') is True)
         ck('silent: no "nothing around" toast when a vendor exists', d.get('t1none') is True)

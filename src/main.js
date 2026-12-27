@@ -701,9 +701,27 @@ function buyItem(item) {
   if (item.once === 'weapon' && ps.weapon) { ctx.hud.toast('Đã có gậy rồi', 'You already carry the stick'); return; }
   if (item.once === 'helmet' && ps.helmet) { ctx.hud.toast('Đã đội mũ rồi', 'You already wear a helmet'); return; }
   if ((ps.money || 0) < item.cost) { ctx.hud.toast('Không đủ tiền!', 'Not enough money!', '#ff5544'); return; }
+  // VIEC code73 #4: street-shop food follows the menu rule — hp + belly +
+  // stamina all full means no sale and no charge (gear is never "full")
+  if (item.id === 'rice' || item.id === 'nuoc') {
+    const ceil = typeof ps.stMax === 'number' ? Math.min(100, ps.stMax) : 100;
+    if ((ps.health || 0) >= 99.5 && (ps.fed || 0) >= 99.5 && (ps.stamina || 0) >= ceil - 0.5) {
+      ctx.hud.toast('No căng rồi, ăn nữa là lăn về nhà đấy.', 'Too full — one more bite and you will have to roll home.', '#ffb35c');
+      return;
+    }
+  }
   ps.money -= item.cost;
-  if (item.id === 'rice') ps.health = Math.min(100, ps.health + 40);
-  else if (item.id === 'nuoc') ps.health = Math.min(100, ps.health + 12);
+  if (item.id === 'rice' || item.id === 'nuoc') {
+    // VIEC code73 #5c: rice/water lift the belly too (was HP only, so a
+    // hunger-starved wallet could buy food and stay starving)
+    const hp = item.id === 'rice' ? 40 : 12, h0 = ps.health || 0;
+    ps.health = Math.min(100, h0 + hp);
+    ps.fed = Math.min(100, (typeof ps.fed === 'number' ? ps.fed : h0) + hp);
+    // VIEC code73 #5a: belly up -> stamina ceiling up NOW (the T shop keeps
+    // hunger() parked while it is open, so stMax would stay at the old value)
+    const lf = addons.find((a) => a && a.id === 'life');
+    if (lf && lf.debug && lf.debug.stCeil) lf.debug.stCeil(ps);
+  }
   else if (item.id === 'gay') ps.weapon = 'stick';
   else if (item.id === 'mu') ps.helmet = true;
   ctx.hud.toast('Đã mua: ' + item.vi, 'Bought: ' + item.en, '#8f8');

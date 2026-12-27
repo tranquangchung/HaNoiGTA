@@ -522,6 +522,11 @@ export function create(ctx) {
     if ((p.money || 0) < SLEEP_FEE) return result(false, 'Không đủ tiền thuê phòng! Cần ' + fmtVND(SLEEP_FEE), 'Not enough money for a room! Need ' + fmtVND(SLEEP_FEE));
     p.money -= SLEEP_FEE;
     lastMoney = p.money;
+    // VIEC code70 (owner): overslept with a live Grap order — the order is lost,
+    // no pay. Same cancel path as pressing N; only here, when sleep really starts
+    // (all refusals above already returned), a pending offer just drifts away.
+    if (ctx.gig && ctx.gig.cancel) ctx.gig.cancel('Ngủ quên mất khách — mất đơn Grap, không có tiền.',
+      'You overslept — Grap order lost, no pay.');
     gs.dayT = MORNING_DAYT;
     // VIEC code48: sleep always crosses the 06:00 day boundary, so bump the
     // day counter the world clock would have wrapped on its own (redlight.js

@@ -4,8 +4,9 @@
 #    "B: mua đồ ăn vặt"; quán đóng cửa -> "…: đóng cửa, mở …"
 #  - bấm B -> thực đơn hiện tác dụng tiếng Việt cạnh tên + giá
 #  - mua -> tiền trừ đúng, máu + HP, thể lực + ST; B nữa / Esc -> bảng đóng
-#  - đi xa -> gợi ý tắt; hết tiền -> không mua được; đầy -> "Đang no rồi…"
-#    không trừ tiền (trừ món hiệu ứng đặc biệt: cà phê)
+#  - đi xa -> gợi ý tắt; hết tiền -> không mua được; VIEC code73 #4: đầy máu +
+#    bụng + thể lực -> "No căng rồi…" không bán, không trừ tiền (trừ món có
+#    tác dụng riêng: cà phê, bia, trà đá/kem/chè)
 #  - T vẫn chạy như cũ tại hàng rong; bảng không chồng đôi
 #  - đang cưỡi xe > 5 km/h -> gợi ý tắt, gần dừng (< 5 km/h) -> hiện
 #  - bản đồ lớn: tên quán đầy đủ + chú giải "Quán ăn: mở (cam) / đóng (xám)"
@@ -189,16 +190,17 @@ async def run(g):
        s1['money'] == 3000 and s1['hp'] == 20 and any('Không đủ tiền' in t for t in tt), (s0, s1, tt))
     await g.js("PILOT.tap('KeyB')"); await T("(()=>{__T.steps(4);return 1})()")
 
-    # ---- 7. đầy máu + thể lực -> "Đang no rồi", không trừ tiền ----
+    # ---- 7. VIEC code73 #4 (ĐỔI LUẬT): đầy máu + BỤNG + thể lực -> "No căng
+    # rồi", không bán, không trừ tiền (trước đây: muốn ăn thì cứ ăn) ----
     v = await T("__T.vendor(0)")
-    await T("(()=>{__T.tp(%f,%f);const s=GH.player.state;s.money=500000;s.health=100;s.stamina=100;__T.steps(12);return 1})()" % (v['x'], v['z'] + 1.5))
+    await T("(()=>{__T.tp(%f,%f);const s=GH.player.state;s.money=500000;s.health=100;s.stamina=100;s.fed=100;__T.steps(12);return 1})()" % (v['x'], v['z'] + 1.5))
     await g.js("PILOT.tap('KeyB')")
     s0 = await T("__T.stat()")
     await g.js("__T.buyName('Kẹo lạc')")
     s1 = await T("__T.stat()")
     tt = await T("__T.toasts()")
-    ck('t28 no rồi vẫn mua được (muốn ăn thì cứ ăn)',
-       s1['money'] < s0['money'] and not any('đang đầy' in t for t in tt), (s0, s1, tt))
+    ck('t28 đầy hp+bụng+thể lực: không bán, không trừ tiền, toast "No căng rồi"',
+       s1['money'] == s0['money'] and any('No căng rồi' in t for t in tt), (s0, s1, tt))
     await g.js("PILOT.tap('KeyB')"); await T("(()=>{__T.steps(4);return 1})()")
 
     # ---- 8. đầy nhưng món đặc biệt (cà phê) -> vẫn mua được ----
