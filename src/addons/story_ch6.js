@@ -361,10 +361,8 @@ function tickLive(h, st, def, K) {
     st.asking = true;
     st.poolNow = pool.ch;
     st.optsNow = shuffleArr(pool.ch, Math.random);
-    K.talk([
-      { sp: 'Bình luận', vi: pool.c },
-      { sp: 'Minh', vi: 'Chọn một câu trả lời đi — người xem đang chờ:' },
-    ], { choices: st.optsNow, onPick: (c) => livePicked(st, def, K, c) });
+    // one line only: the question stays on screen right above the three replies
+    K.talk([{ sp: 'Bình luận', vi: pool.c }], { choices: st.optsNow, onPick: (c) => livePicked(st, def, K, c) });
   }
 }
 function hudLive(st, def, en) {
