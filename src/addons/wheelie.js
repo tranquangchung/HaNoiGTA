@@ -75,8 +75,8 @@ export function create(ctx) {
     body = v.group && v.group.children && v.group.children[0] ? v.group.children[0] : null;
     angle = 0; angVel = 0.3; wobT = 0; runT = 0; dist = 0; lifted = false;
     policeNoticed = false; policeT = 0; crowdT = 0;
-    toast('🏍️ BỐC ĐẦU! Giữ W nâng đầu xe · S/Space hạ xuống · A/D giữ thăng bằng — quá 60° là lật!',
-      'WHEELIE! W throttle up · S/Space down · A/D balance — past 60° you flip!', '#ffd166');
+    toast('🏍️ BỐC ĐẦU! Giữ ↑ nâng đầu xe · ↓/Space hạ xuống · ← → giữ thăng bằng — quá 60° là lật!',
+      'WHEELIE! ↑ throttle up · ↓/Space down · ← → balance — past 60° you flip!', '#ffd166');
     meter(true);
   }
 
@@ -248,9 +248,9 @@ export function create(ctx) {
     helpTitle: '🏍️ BỐC ĐẦU (WHEELIE)',
     help: [
       { key: '/', vi: 'Bốc đầu / hạ xuống (cần xe máy hoặc mô tô)', en: 'Pop a wheelie / land it (scooter or motorbike)' },
-      { key: 'W', vi: 'Ga — đầu xe ngóc lên cao dần', en: 'Throttle — the nose climbs higher' },
-      { key: 'S / Space', vi: 'Phanh — ép đầu xe xuống', en: 'Brake — push the nose back down' },
-      { key: 'A / D', vi: 'Nghiêng trái / phải để giữ thăng bằng, quá 60° là lật', en: 'Lean to balance before you flip at 60°' },
+      { key: '↑', vi: 'Ga — đầu xe ngóc lên cao dần', en: 'Throttle — the nose climbs higher' },
+      { key: '↓ / Space', vi: 'Phanh — ép đầu xe xuống', en: 'Brake — push the nose back down' },
+      { key: '← / →', vi: 'Nghiêng trái / phải để giữ thăng bằng, quá 60° là lật', en: 'Lean to balance before you flip at 60°' },
     ],
   };
 }

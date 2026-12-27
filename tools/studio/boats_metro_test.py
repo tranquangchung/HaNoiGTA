@@ -8,8 +8,8 @@ from lib import *
 PRE="window.__run=false;ghStart();while(GH.story.debug.info().phase==='intro'){PILOT.frames(.5);PILOT.tap('Enter')};for(let i=0;i<8;i++){PILOT.tap('Enter');PILOT.frames(.5)}"
 H="""window.ST=(n)=>{for(let i=0;i<n;i++){__step(1/60);if(i%15===0)PILOT.frames(.25)}};window.BO=()=>GH.addons.find(a=>a.id==='boats');
 window.GO=(gx,gz,max,near,sp)=>{const s=GH.player.state,c=GH.player.camera;let i=0;for(;i<max*60&&Math.hypot(s.x-gx,s.z-gz)>near;i++){const w=Math.atan2(gx-s.x,gz-s.z);
- if(s.onFoot){c.yaw=w;PILOT.hold('KeyW',1)}else{const v=s.vehicle.state;let e=w-v.heading;e=Math.atan2(Math.sin(e),Math.cos(e));PILOT.hold('KeyW',Math.abs(v.speed)<(sp||6)?1:0);PILOT.hold('KeyA',e>.08?1:0);PILOT.hold('KeyD',e<-.08?1:0)}
- __step(1/60);if(i%15===0)PILOT.frames(.25)}for(const k of ['KeyW','KeyA','KeyD'])PILOT.hold(k,0);return [+(i/60).toFixed(1),+Math.hypot(s.x-gx,s.z-gz).toFixed(1)]};
+ if(s.onFoot){c.yaw=w;PILOT.hold('ArrowUp',1)}else{const v=s.vehicle.state;let e=w-v.heading;e=Math.atan2(Math.sin(e),Math.cos(e));PILOT.hold('ArrowUp',Math.abs(v.speed)<(sp||6)?1:0);PILOT.hold('ArrowLeft',e>.08?1:0);PILOT.hold('ArrowRight',e<-.08?1:0)}
+ __step(1/60);if(i%15===0)PILOT.frames(.25)}for(const k of ['ArrowUp','ArrowLeft','ArrowRight'])PILOT.hold(k,0);return [+(i/60).toFixed(1),+Math.hypot(s.x-gx,s.z-gz).toFixed(1)]};
 window.EE=()=>{PILOT.hold('KeyE',1);for(let i=0;i<5;i++)__step(1/60);PILOT.hold('KeyE',0);for(let i=0;i<5;i++)__step(1/60)};
 window.SEE=()=>[...document.querySelectorAll('[class*=toast],#toasts *')].map(e=>e.textContent).filter(Boolean).slice(-4).join(' | ').slice(0,1200);
 // camera rig check: above the canopy, near-horizontal gaze, boat mesh clear of screen centre
@@ -54,8 +54,8 @@ async def run(g):
         await g.shot('sau_len_thuyen_'+k)
         print('CAM', await g.js("JSON.stringify(CAM())"))
         # --- measurements: W 5 s => >= 8 m ; W+D 6 s => >= 90 deg ---
-        print('DO W5S', await g.js("JSON.stringify(HOLD(5,['KeyW']))"))
-        print('DO WD6S', await g.js("JSON.stringify(HOLD(6,['KeyW','KeyD'],true))"))
+        print('DO W5S', await g.js("JSON.stringify(HOLD(5,['ArrowUp']))"))
+        print('DO WD6S', await g.js("JSON.stringify(HOLD(6,['ArrowUp','ArrowRight'],true))"))
         # --- ride >= 40 m from the dock, mid-lake shot, E refused in open water ---
         print('RA 40M', await g.js("(()=>{const s=GH.player.state;const a=[s.x,s.z];const r=GO(D.moor.x-D.out.x*55,D.moor.z-D.out.z*55,30,4,%s);return JSON.stringify([r,Math.hypot(s.x-a[0],s.z-a[1]).toFixed(0)])})()" % (30 if k=='canoe' else 6)))
         await g.js("for(let i=0;i<20;i++){__step(1/60);__render()}")

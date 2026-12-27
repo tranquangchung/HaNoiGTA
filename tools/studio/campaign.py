@@ -416,7 +416,7 @@ async def play_ending(g):
                      "paused:GH.state.paused,active:GH.storyEnding.active})")
     await g.js('GH.police.setHeat(0);GH.player.state.health=100;1')
     p0 = json.loads(await g.js('JSON.stringify(PILOT.pos())'))
-    await g.js("PILOT.hold('KeyW',true);for(let i=0;i<120;i++)__step(1/60);PILOT.hold('KeyW',false);void 0")
+    await g.js("PILOT.hold('ArrowUp',true);for(let i=0;i<120;i++)__step(1/60);PILOT.hold('ArrowUp',false);void 0")
     p1 = json.loads(await g.js('JSON.stringify(PILOT.pos())'))
     moved = math.hypot(p1['x'] - p0['x'], p1['z'] - p0['z'])
     await leak(g, 'after-ending', win=True)

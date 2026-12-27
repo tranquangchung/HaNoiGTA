@@ -29,7 +29,7 @@ async def run(g):
     a = await prompt(g); print('A ride-slow:', a)
     await snap(g, 'q5t1_A_ride_slow')
     # B: ride past fast — giu W cho vxat li tua toc 8 m/s that
-    await g.js("PILOT.hold('KeyW',1); PILOT.hold('KeyA',0); PILOT.hold('KeyD',0); void 0")
+    await g.js("PILOT.hold('ArrowUp',1); PILOT.hold('ArrowLeft',0); PILOT.hold('ArrowRight',0); void 0")
     await g.js("for(let i=0;i<40;i++)__step(1/60); void 0")
     spd = await g.js("String((GH.player.state.vehicle.state.speed||0).toFixed(1))")
     await g.js("PILOT.relAll(); void 0")

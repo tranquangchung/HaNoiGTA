@@ -22,9 +22,9 @@ pol.redline5 = (c, o) => {
     // On green we cross anyway, u-turn and cross again until a red comes around. Stuck -> reverse.
     if (Math.abs(p.s) < 0.6) stuck += 1 / 60; else stuck = 0;
     if (stuck > 1.5) { stuck = 0; rev = 1; revS = Math.random() < 0.5; }
-    if (rev > 0) { rev -= 1 / 60; P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('KeyA', revS); P.hold('KeyD', !revS); return; }
+    if (rev > 0) { rev -= 1 / 60; P.hold('ArrowUp', 0); P.hold('ArrowDown', 1); P.hold('ArrowLeft', revS); P.hold('ArrowRight', !revS); return; }
     const a = wrap(Math.atan2(t.x - p.x, t.z - p.z) - p.h);
-    P.hold('KeyW', 1); P.hold('KeyS', 0); P.hold('KeyA', a > 0.08); P.hold('KeyD', a < -0.08);
+    P.hold('ArrowUp', 1); P.hold('ArrowDown', 0); P.hold('ArrowLeft', a > 0.08); P.hold('ArrowRight', a < -0.08);
     return;
   }
   // Good play: slow to 2.5 m/s from 45m out (under the 5 m/s red-run speed), stop 7m short of the

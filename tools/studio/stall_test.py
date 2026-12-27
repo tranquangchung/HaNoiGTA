@@ -133,7 +133,7 @@ DRIVE = """(()=>{const s=GH.player.state;const style='%s';
   if(style==='slam'){
     // phase A: floor it down the run-up until the first hit (~10-11 m/s)
     for(;t<3&&imps.length===0;t+=.6){
-      PILOT.hold('KeyW',1);for(let i=0;i<36;i++){__step(1/60);poll()}PILOT.hold('KeyW',0);
+      PILOT.hold('ArrowUp',1);for(let i=0;i<36;i++){__step(1/60);poll()}PILOT.hold('ArrowUp',0);
     }
     // phase B: the ch41 moment — stuck at the stall row, wiggle out with
     // S/W + A/D; escape is measured from the hit point, not the drop point
@@ -141,7 +141,7 @@ DRIVE = """(()=>{const s=GH.player.state;const style='%s';
     let t2=0;
     for(;t2<9;t2+=.6){
       if(far2()>=6)break;
-      const k=(t2%%1.2)?'KeyS':'KeyW';const sk=(t2%%2.4<1.2)?'KeyA':'KeyD';
+      const k=(t2%%1.2)?'ArrowDown':'ArrowUp';const sk=(t2%%2.4<1.2)?'ArrowLeft':'ArrowRight';
       PILOT.hold(k,1);PILOT.hold(sk,1);
       for(let i=0;i<36;i++){__step(1/60);poll()}
       PILOT.hold(k,0);PILOT.hold(sk,0);
@@ -152,13 +152,13 @@ DRIVE = """(()=>{const s=GH.player.state;const style='%s';
     // rule 1 covers; the re-hits are the ch41 "moi lan co thoat mat mau" pattern
     let hits=0;
     for(;t<4.5&&hits<4;){
-      PILOT.hold('KeyW',1);for(let i=0;i<36;i++){__step(1/60);poll()}PILOT.hold('KeyW',0);t+=.6;
+      PILOT.hold('ArrowUp',1);for(let i=0;i<36;i++){__step(1/60);poll()}PILOT.hold('ArrowUp',0);t+=.6;
       if(imps.length>hits){hits=imps.length;
         for(let i=0;i<18;i++){__step(1/60);poll()}t+=.3}
     }
     for(;t<12&&far()<6;t+=.6){
-      if(open()){PILOT.hold('KeyW',1);for(let i=0;i<36;i++){__step(1/60);poll()}PILOT.hold('KeyW',0);continue}
-      const k=(t%%1.2)?'KeyS':'KeyW';const sk=(t%%2.4<1.2)?'KeyA':'KeyD';
+      if(open()){PILOT.hold('ArrowUp',1);for(let i=0;i<36;i++){__step(1/60);poll()}PILOT.hold('ArrowUp',0);continue}
+      const k=(t%%1.2)?'ArrowDown':'ArrowUp';const sk=(t%%2.4<1.2)?'ArrowLeft':'ArrowRight';
       PILOT.hold(k,1);PILOT.hold(sk,1);
       for(let i=0;i<36;i++){__step(1/60);poll()}
       PILOT.hold(k,0);PILOT.hold(sk,0);
@@ -166,8 +166,8 @@ DRIVE = """(()=>{const s=GH.player.state;const style='%s';
     esc=far()>=6;
   }else{
     for(;t<12&&far()<6;t+=.6){
-      if(open()){PILOT.hold('KeyW',1);for(let i=0;i<36;i++){__step(1/60);poll()}PILOT.hold('KeyW',0);continue}
-      const k=(t%%1.2)?'KeyS':'KeyW';const sk=(t%%2.4<1.2)?'KeyA':'KeyD';
+      if(open()){PILOT.hold('ArrowUp',1);for(let i=0;i<36;i++){__step(1/60);poll()}PILOT.hold('ArrowUp',0);continue}
+      const k=(t%%1.2)?'ArrowDown':'ArrowUp';const sk=(t%%2.4<1.2)?'ArrowLeft':'ArrowRight';
       PILOT.hold(k,1);PILOT.hold(sk,1);
       for(let i=0;i<36;i++){__step(1/60);poll()}
       PILOT.hold(k,0);PILOT.hold(sk,0);

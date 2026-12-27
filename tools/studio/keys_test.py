@@ -233,7 +233,7 @@ async def run(g):
     rd = await T("__T.A('boats').riding")
     ck('k33 E -> lên thuyền vịt', rd == 'swan', rd)
     h = await T("(()=>{__T.steps(15);return 1})()"); h = await T("__T.hint()")
-    ck('k34 đang đi thuyền: dòng điều khiển hiện ra', has(h, 'Thuyền vịt — W/S'), h)
+    ck('k34 đang đi thuyền: dòng điều khiển hiện ra', has(h, 'Thuyền vịt — ↑ ↓'), h)
     await T("(()=>{const b=__T.A('boats');const bt=b.boats.find(x=>x.type==='swan');"
             "bt.state.x=%f;bt.state.z=%f;bt.state.speed=0;__T.tp(%f,%f);__T.steps(10);return 1})()" % (dk['mx'], dk['mz'], dk['mx'], dk['mz']))
     await g.js("(()=>{PILOT.hold('KeyE',1);for(let i=0;i<5;i++)__step(1/60);PILOT.hold('KeyE',0);__T.steps(30);return 1})()")

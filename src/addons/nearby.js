@@ -305,8 +305,8 @@ export function create(ctx) {
         const b = A('boats');
         const kind = b ? b.riding : null;
         return kind === 'canoe'
-          ? 'Ca nô — W/S tiến · lùi, A/D quay · E ở bến để trả (100.000₫)'
-          : 'Thuyền vịt — W/S tiến · lùi, A/D quay · E ở bến để trả (20.000₫)';
+          ? 'Ca nô — ↑ ↓ tiến · lùi, ← → quay · E ở bến để trả (100.000₫)'
+          : 'Thuyền vịt — ↑ ↓ tiến · lùi, ← → quay · E ở bến để trả (20.000₫)';
       },
       usable() { return ridingBoat(); },
       act() { return false; },   // E đi qua input.enter như cũ (boats tự xử lý)

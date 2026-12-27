@@ -90,18 +90,18 @@ async def run(g):
     r = await J(g, """(()=>{const s=GH.player.state,v=window.__b,F=window.__F,N=window.__N;
       if(!v)return JSON.stringify({loi:'khong co xe muon'});
       const x0=v.state.x,z0=v.state.z;let best=0,stuck=0;
-      PILOT.hold('KeyW',1);
+      PILOT.hold('ArrowUp',1);
       for(let i=0;i<3600;i++){__step(1/60);
         const d=Math.hypot(v.state.x-x0,v.state.z-z0);if(d>best)best=d;
         if(best>=105)break;
         if(Math.abs(v.state.speed)<0.4)stuck++;else stuck=0;
-        if(stuck>60){PILOT.hold('KeyW',0);PILOT.hold('KeyS',1);
-          PILOT.hold(Math.random()<0.5?'KeyA':'KeyD',1);
+        if(stuck>60){PILOT.hold('ArrowUp',0);PILOT.hold('ArrowDown',1);
+          PILOT.hold(Math.random()<0.5?'ArrowLeft':'ArrowRight',1);
           for(let j=0;j<90&&best<105;j++){__step(1/60);
             const d2=Math.hypot(v.state.x-x0,v.state.z-z0);if(d2>best)best=d2}
-          PILOT.hold('KeyS',0);PILOT.hold('KeyA',0);PILOT.hold('KeyD',0);
-          v.state.heading+=(Math.random()*2-1)*2.2;PILOT.hold('KeyW',1);stuck=0}}
-      PILOT.hold('KeyW',0);for(let i=0;i<30;i++)__step(1/60);
+          PILOT.hold('ArrowDown',0);PILOT.hold('ArrowLeft',0);PILOT.hold('ArrowRight',0);
+          v.state.heading+=(Math.random()*2-1)*2.2;PILOT.hold('ArrowUp',1);stuck=0}}
+      PILOT.hold('ArrowUp',0);for(let i=0;i<30;i++)__step(1/60);
       window.__left=F.fuelOf(v);
       %s                                  %s// xuống xe
       return JSON.stringify({chay:Math.round(best),xangCon:Math.round(window.__left*100)/100,

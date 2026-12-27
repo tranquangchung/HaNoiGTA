@@ -7,7 +7,7 @@ from lib import *
 PRE="window.__run=false;ghStart();while(GH.story.debug.info().phase==='intro'){PILOT.frames(.5);PILOT.tap('Enter')};for(let i=0;i<8;i++){PILOT.tap('Enter');PILOT.frames(.5)}"
 JS = r"""(()=>{
   const P=GH.player, out=[];
-  PILOT.hold('KeyW',1); PILOT.hold('ShiftLeft',1);
+  PILOT.hold('ArrowUp',1); PILOT.hold('ShiftLeft',1);
   const info=()=>GH.story.debug.info();
   for(let i=0;i<600 && !info().dest;i++)__step(1/60);
   const d00=info().dest; if(!d00) return JSON.stringify({err:'no dest at start'});
@@ -36,7 +36,7 @@ JS = r"""(()=>{
     // max(destD, route length) and the route itself is replaced ~1 s in —
     // wait for BOTH to converge before sampling. W is RELEASED here: holding
     // it would walk the player off with a stale yaw.
-    PILOT.hold('KeyW',0);
+    PILOT.hold('ArrowUp',0);
     let still=0,conv=false,prevR='';
     for(let i=0;i<4200;i++){__step(1/60);P.camera.pitch=0.32;
       const I=info(),dd=I.dest; if(!dd)break;
@@ -46,7 +46,7 @@ JS = r"""(()=>{
       if(rk===prevR&&Math.abs(dd.way-Math.max(dd.d,L))<3)still++;else still=0;
       prevR=rk;
       if(still>60){conv=true;break;}}
-    PILOT.hold('KeyW',1);
+    PILOT.hold('ArrowUp',1);
     const d0=info().dest; if(!d0){out.push({sx,sz,err:'no dest'});continue;}
     let minM=1e9,minD=1e9,maxInc=0,steps=0,arrived=false,way0=d0.way;
     let badMeter=0,badAt=[],lx=P.state.x,lz=P.state.z,ld=d0.d,det=0,detDir=1,stuckN=0;
@@ -103,7 +103,7 @@ JS = r"""(()=>{
       maxInc:+maxInc.toFixed(1),badMeter,badAt,det,
       px:+P.state.x.toFixed(1),pz:+P.state.z.toFixed(1)});
   }
-  PILOT.hold('KeyW',0); PILOT.hold('ShiftLeft',0);
+  PILOT.hold('ArrowUp',0); PILOT.hold('ShiftLeft',0);
   return JSON.stringify(out);})()"""
 async def run(g):
     await patched(g, os.environ['GAME']); await g.js(PRE)

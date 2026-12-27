@@ -96,8 +96,8 @@
     }
     if (!t) {                                                       // nothing ahead: cruise the row east
       const a0 = wrap(Math.atan2(20, rowZ - p.z) - p.h);
-      P.hold('KeyA', a0 > 0.06); P.hold('KeyD', a0 < -0.06);
-      P.hold('KeyW', v < (nearRed ? 3.5 : 13)); P.hold('KeyS', 0);
+      P.hold('ArrowLeft', a0 > 0.06); P.hold('ArrowRight', a0 < -0.06);
+      P.hold('ArrowUp', v < (nearRed ? 3.5 : 13)); P.hold('ArrowDown', 0);
       return;
     }
     const d = t.x - p.x;
@@ -117,23 +117,23 @@
     // --- steer along the row (look-ahead point toward the next gate, never behind us) ---
     const la = Math.max(p.x + 4, Math.min(g.x, p.x + 5 + v * 0.55));
     const a = wrap(Math.atan2(la - p.x, rowZ - p.z) - p.h);
-    P.hold('KeyA', a > 0.06); P.hold('KeyD', a < -0.06);
+    P.hold('ArrowLeft', a > 0.06); P.hold('ArrowRight', a < -0.06);
     if (go) {
       const cap = nearRed ? 3.5 : (d < 40 ? 7 : 13);
-      P.hold('KeyW', v < cap); P.hold('KeyS', 0);
+      P.hold('ArrowUp', v < cap); P.hold('ArrowDown', 0);
       return;
     }
     if (d >= 16) {
       // pace to arrive ~1.5 s into the next green; floor 1.0 keeps spd above stopSpd 0.5
       const vt = Math.min(nearRed ? 3.5 : (d < 40 ? 7 : 13), Math.max(1, (d - 10) / Math.max(1.5, toGreen + 1.5)));
-      P.hold('KeyW', v < vt); P.hold('KeyS', v > vt + 1.5);
+      P.hold('ArrowUp', v < vt); P.hold('ArrowDown', v > vt + 1.5);
       return;
     }
     // see-saw hover around an anchor 10 m before the line (base pilot.js pattern)
     const err = p.x - (t.x - 10);
-    if (v > 1.6) { P.hold('KeyW', 0); P.hold('KeyS', 1); }
-    else if (err < 0) { P.hold('KeyW', v < 1.2); P.hold('KeyS', 0); }
-    else { P.hold('KeyW', 0); P.hold('KeyS', v < 0.9); }
+    if (v > 1.6) { P.hold('ArrowUp', 0); P.hold('ArrowDown', 1); }
+    else if (err < 0) { P.hold('ArrowUp', v < 1.2); P.hold('ArrowDown', 0); }
+    else { P.hold('ArrowUp', 0); P.hold('ArrowDown', v < 0.9); }
   };
 
   // m15 target is phase-aware (LOI #65): #56 added a physical pickup phase — the

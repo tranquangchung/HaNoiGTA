@@ -29,7 +29,7 @@ window.__walk=function(tx,tz,secs){ // real keys: aim camera, hold W, step sim
   for(let i=0;i<n;i++){
     const p=PILOT.pos();
     c.yaw=Math.atan2(tx-p.x,tz-p.z)+(PILOT.st.yawFix||0);c.pitch=0;
-    PILOT.hold('KeyW',1);PILOT.hold('KeyA',0);PILOT.hold('KeyD',0);
+    PILOT.hold('ArrowUp',1);PILOT.hold('ArrowLeft',0);PILOT.hold('ArrowRight',0);
     __step(1/60);
     if(Math.hypot(p.x-last.x,p.z-last.z)>0.4){last={x:p.x,z:p.z};stuck=0}else stuck++;
     if(stuck>110){out={stuck:1};break}

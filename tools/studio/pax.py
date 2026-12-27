@@ -97,8 +97,8 @@ JS_BOARD = r"""(()=>{const seated=window.PAXT.waitSeat(15);const s=window.PAXT.i
 # so its photo gate is 1, not 5).
 JS_BOARD2 = r"""(()=>{const seated=window.PAXT.waitN(@NEED@,15);const s=window.PAXT.info();return JSON.stringify({seated,s})})()"""
 JS_SPIN = r"""(()=>{const v=GH.player.state.vehicle;const h0=v.state.heading;const x0=v.state.x,z0=v.state.z;
-window.PAXT.hold('KeyW',true);window.PAXT.hold('KeyA',true);window.PAXT.step(2.5);
-window.PAXT.hold('KeyW',false);window.PAXT.hold('KeyA',false);window.PAXT.step(0.5);
+window.PAXT.hold('ArrowUp',true);window.PAXT.hold('ArrowLeft',true);window.PAXT.step(2.5);
+window.PAXT.hold('ArrowUp',false);window.PAXT.hold('ArrowLeft',false);window.PAXT.step(0.5);
 const s=window.PAXT.info();const moved=Math.hypot(v.state.x-x0,v.state.z-z0);const dh=Math.abs(window.PAXT.wrap(v.state.heading-h0));
 return JSON.stringify({moved:+moved.toFixed(1),dh:+dh.toFixed(2),crashed:!(GH.player.state.onFoot===false&&GH.player.state.vehicle),s})})()"""
 JS_ALIGHT = r"""(()=>{const sp=window.PAXT.stop(4);const P=window.__pax();const p=P[0];p.alight({});

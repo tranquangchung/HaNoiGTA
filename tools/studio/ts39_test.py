@@ -127,7 +127,7 @@ async def shots(g,tag):
     await g.js('GH.state.dayT=0.66;window.__sim(2)')   # 0.66 ~ 21:50 ban dem
     await g.js('window.__fix();window.__tp(558.6,-800,Math.PI)'); await shot2(g,tag+'ts_ban_dem')
     # --- 8 khung lien tiep khi di toi: di bo vao pho, tam dung khi tau chay ---
-    await g.js('PILOT.hold("KeyW",1);PILOT.hold("ShiftLeft",1)')
+    await g.js('PILOT.hold("ArrowUp",1);PILOT.hold("ShiftLeft",1)')
     for k in range(8):
         await g.js('window.__park()')
         w=0
@@ -141,4 +141,4 @@ async def shots(g,tag):
         await shot2(g,'%sts_k%d'%(tag,k))
         st=await g.js('JSON.stringify([GH.player.state.x|0,GH.player.state.z|0,GH.player.state.onFoot?1:0])')
         print('TS39 khung',k,st)
-    await g.js('PILOT.hold("KeyW",0);PILOT.hold("ShiftLeft",0)')
+    await g.js('PILOT.hold("ArrowUp",0);PILOT.hold("ShiftLeft",0)')

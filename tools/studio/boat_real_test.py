@@ -2,7 +2,7 @@
 import os,sys,asyncio,json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from lib import *
-VK={'KeyW':87,'KeyA':65,'KeyD':68,'KeyS':83,'KeyE':69,'Enter':13}
+VK={'ArrowUp':38,'ArrowLeft':37,'ArrowRight':39,'ArrowDown':40,'KeyE':69,'Enter':13}
 async def run(g):
     K=os.environ.get('K','swan'); await patched(g, os.environ['GAME'])
     async def k(c,d): await g.send('Input.dispatchKeyEvent',type='keyDown' if d else 'keyUp',code=c,key='Enter' if c=='Enter' else c[-1].lower(),windowsVirtualKeyCode=VK[c])
@@ -20,10 +20,10 @@ async def run(g):
         await sim(t); s=json.loads(await st()); await g.shot('that_%s_%s'%(K,n))
         for c in keys: await k(c,0)
         print(n,s); return s
-    b=await leg('1_thang',['KeyW'],6)
-    c=await leg('2_trai',['KeyW','KeyA'],5)
-    d=await leg('3_phai',['KeyW','KeyD'],7)
-    e=await leg('4_thang',['KeyW'],4)
+    b=await leg('1_thang',['ArrowUp'],6)
+    c=await leg('2_trai',['ArrowUp','ArrowLeft'],5)
+    d=await leg('3_phai',['ArrowUp','ArrowRight'],7)
+    e=await leg('4_thang',['ArrowUp'],4)
     D=lambda p,q:((p['x']-q['x'])**2+(p['z']-q['z'])**2)**.5
     import math
     T=lambda p,q:math.degrees(q['h']-p['h'])   # heading is not wrapped, a boat can turn more than half a circle

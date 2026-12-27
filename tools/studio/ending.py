@@ -75,7 +75,7 @@ async def run(g):
     assert dom['paused'] is False, 'game left paused after cinematic'
     # free roam: the scooter still drives
     p0 = json.loads(await g.js("JSON.stringify(PILOT.pos())"))
-    await g.js("PILOT.hold('KeyW',true); for(let i=0;i<120;i++)__step(1/60); PILOT.hold('KeyW',false); void 0")
+    await g.js("PILOT.hold('ArrowUp',true); for(let i=0;i<120;i++)__step(1/60); PILOT.hold('ArrowUp',false); void 0")
     p1 = json.loads(await g.js("JSON.stringify(PILOT.pos())"))
     moved = math.hypot(p1['x'] - p0['x'], p1['z'] - p0['z'])
     print('free-roam move: %.1fm' % moved)

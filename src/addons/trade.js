@@ -1031,10 +1031,11 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
       }
       if (c === 'KeyU') { if (mode === 'bag') close(); else open('bag'); return true; }
       if (e.repeat && (c === 'Enter' || c === 'NumpadEnter' || /^Digit/.test(c))) return true;
-      if (c === 'ArrowLeft' || c === 'KeyA' || (c === 'Tab' && e.shiftKey)) setTab(-1);
-      else if (c === 'ArrowRight' || c === 'KeyD' || c === 'Tab') setTab(1);
-      else if (c === 'ArrowUp' || c === 'KeyW') { sel = Math.max(0, sel - 1); render(true); scrollSel(); }
-      else if (c === 'ArrowDown' || c === 'KeyS') { sel = Math.min(Math.max(0, rowsCache.length - 1), sel + 1); render(true); scrollSel(); }
+      if (e.auto) return true;
+      if (c === 'ArrowLeft' || (c === 'Tab' && e.shiftKey)) setTab(-1);
+      else if (c === 'ArrowRight' || c === 'Tab') setTab(1);
+      else if (c === 'ArrowUp') { sel = Math.max(0, sel - 1); render(true); scrollSel(); }
+      else if (c === 'ArrowDown') { sel = Math.min(Math.max(0, rowsCache.length - 1), sel + 1); render(true); scrollSel(); }
       else if (mode === 'bag') {
         // dropping goods is destructive: only Delete/Backspace (or the mouse button), never Enter spam
         if ((c === 'Delete' || c === 'Backspace') && !e.repeat) act(sel, false);

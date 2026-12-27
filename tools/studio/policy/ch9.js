@@ -5,7 +5,7 @@
 const P = window.PILOT, pol = P.policy;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const mounted = () => { const s = GH.player.state; if (s.vehicle && !s.onFoot) return true; P.mount(); return false; };
-const brake = (p) => { P.hold('KeyW', false); P.hold('KeyA', false); P.hold('KeyD', false); P.hold('Space', false); P.hold('KeyS', p.s > 0.5); };
+const brake = (p) => { P.hold('ArrowUp', false); P.hold('ArrowLeft', false); P.hold('ArrowRight', false); P.hold('Space', false); P.hold('ArrowDown', p.s > 0.5); };
 
 // farNode(pts): road node maximizing the min distance to pts — the BAD "run away" spot.
 const farNode = (pts) => {

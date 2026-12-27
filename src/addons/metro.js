@@ -595,7 +595,7 @@ export function create(ctx) {
   });
 
   // ---------------- hooks ----------------
-  const RIDE_BLOCK = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
+  const RIDE_BLOCK = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
     'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyF', 'KeyG', 'KeyJ', 'KeyK', 'KeyH', 'KeyT', 'KeyR', 'KeyL', 'KeyQ', 'KeyI', 'KeyV']);
   const typing = (e) => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
   function key(e) {

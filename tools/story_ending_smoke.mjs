@@ -317,7 +317,7 @@ section('5. manual step / key / Esc skip');
   eq(ctx.storyEnding.debug.info().li, 1, 'Enter advances the line');
   eq(addon.key({ code: 'Enter', repeat: true }), true, 'repeat swallowed');
   eq(ctx.storyEnding.debug.info().li, 1, 'repeat does not advance');
-  eq(addon.key({ code: 'KeyW' }), true, 'other keys swallowed while cinematic is up');
+  eq(addon.key({ code: 'ArrowUp' }), true, 'other keys swallowed while cinematic is up');
   eq(ctx.storyEnding.debug.info().li, 1, 'other keys do not advance');
   // court: 3 lines -> cell -> visit (2) -> screen (big) -> credits -> finish
   addon.key({ code: 'Space' });                       // li 2

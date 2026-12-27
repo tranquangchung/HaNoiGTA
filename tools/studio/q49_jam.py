@@ -23,10 +23,10 @@ JAM = """(()=>{const X=%f,Z=%f,H=%f;
   v.y=GH.city.groundY(X,Z)+.2;s.x=X;s.z=Z;s.health=100;s.dead=false;
   const ca=GH.addons.find(a=>a.id==='coords');if(ca&&ca.start)ca.start();
   let maxD=0,sp=0;
-  PILOT.hold('KeyS',1);
+  PILOT.hold('ArrowDown',1);
   for(let i=0;i<240;i++){__step(1/60);s.health=100;
     const d=Math.hypot(v.x-X,v.z-Z);if(d>maxD)maxD=d;sp=Math.max(sp,Math.abs(v.speed))}
-  PILOT.hold('KeyS',0);v.vx=v.vz=v.speed=0;
+  PILOT.hold('ArrowDown',0);v.vx=v.vz=v.speed=0;
   return{x:+v.x.toFixed(2),z:+v.z.toFixed(2),maxD:+maxD.toFixed(2),sp:+sp.toFixed(2),
     verdict:(maxD>1&&sp>0.5)?'PASS':'JAM'}})()"""
 

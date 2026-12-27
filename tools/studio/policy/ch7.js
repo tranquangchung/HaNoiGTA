@@ -34,8 +34,8 @@
     // so careless speed still loses.
     if (pol._rev > 0) {
       pol._rev -= 1 / 60;
-      P.hold('KeyW', 0); P.hold('KeyS', 1); P.hold('Space', 0);
-      P.hold('KeyA', e < 0); P.hold('KeyD', e > 0);
+      P.hold('ArrowUp', 0); P.hold('ArrowDown', 1); P.hold('Space', 0);
+      P.hold('ArrowLeft', e < 0); P.hold('ArrowRight', e > 0);
       return;
     }
     // Consecutive-block escalation (LOI #60: R31 9122cad1 + cf758ace newtip,
@@ -90,8 +90,8 @@
     // floor by |e|>=1.13, so bends are taken at 7–17 m/s. BAD play keeps the
     // flat 6 m/s (no taper, no recovery) so careless speed still loses.
     const v = o.bad ? max : Math.max(7, max - Math.max(0, Math.abs(e) - 0.2) * 16);
-    P.hold('KeyA', e > 0.1); P.hold('KeyD', e < -0.1);
-    P.hold('KeyW', p.s < v); P.hold('KeyS', p.s > v + 1.5); P.hold('Space', p.s > v + 4);
+    P.hold('ArrowLeft', e > 0.1); P.hold('ArrowRight', e < -0.1);
+    P.hold('ArrowUp', p.s < v); P.hold('ArrowDown', p.s > v + 1.5); P.hold('Space', p.s > v + 4);
   };
 
   pol.ch7_tayrace = (c, o) => {
@@ -115,18 +115,18 @@
     pol._low = pol._low || 0; pol._rev = pol._rev || 0;
     if (pol._rev > 0) { // stuck recovery: reverse + steer only once the run has ended
       pol._rev -= 1 / 60;
-      P.hold('KeyW', 0); P.hold('KeyS', 1);
-      if (!w.active) { P.hold('KeyA', pol._revS); P.hold('KeyD', !pol._revS); } else { P.hold('KeyA', 0); P.hold('KeyD', 0); }
+      P.hold('ArrowUp', 0); P.hold('ArrowDown', 1);
+      if (!w.active) { P.hold('ArrowLeft', pol._revS); P.hold('ArrowRight', !pol._revS); } else { P.hold('ArrowLeft', 0); P.hold('ArrowRight', 0); }
       return;
     }
     if (!w.active) { P.relAll(); P.tap('Slash'); pol._low = 0; return; }
     if (p.s < 1.5) pol._low += 1 / 60; else pol._low = 0;
     if (pol._low > 2.5) { pol._low = 0; pol._rev = 1.3; pol._revS = Math.random() < 0.5; P.trace.push('  WHL stuck-rev'); return; }
     const a = w.angle, av = w.angVel, proj = a + av * 0.25;
-    P.hold('KeyS', proj > 0.85 && av > 0);
+    P.hold('ArrowDown', proj > 0.85 && av > 0);
     // wide lift band: narrow L3 window starved the throttle and the scooter sawed in place
-    P.hold('KeyW', a < 0.5 && av < 0.9);
-    P.hold('KeyA', 0); P.hold('KeyD', 0);
+    P.hold('ArrowUp', a < 0.5 && av < 0.9);
+    P.hold('ArrowLeft', 0); P.hold('ArrowRight', 0);
   };
 
   pol.ch7_tune = (c, o) => {

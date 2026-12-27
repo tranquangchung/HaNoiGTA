@@ -85,11 +85,11 @@ RUNJS = """(()=>{const lt0=GH.police.lastTicket?GH.police.lastTicket.id:-1;
  // chaser dung canh 2 m -> vong vat lang blocker; cho no "roi di" vacach xa
  const c=GH.police._chasers.find(c=>c.mode!=='out');
  if(c){c.mode='out';c.x=ps.x+30;c.z=ps.z;c.speed=0;}
- PILOT.hold('KeyW',1);PILOT.hold('ShiftLeft',1);
+ PILOT.hold('ArrowUp',1);PILOT.hold('ShiftLeft',1);
  for(let k=0;k<200;k++)__step(1/60);
- PILOT.hold('KeyW',0);PILOT.hold('ShiftLeft',0);
+ PILOT.hold('ArrowUp',0);PILOT.hold('ShiftLeft',0);
  const movedRun=+Math.hypot(ps.x-x0,ps.z-z0).toFixed(1);
- PILOT.hold('KeyS',1);   // phanh den dung (xe con lot duoc thi case sau khong the tich luy)
+ PILOT.hold('ArrowDown',1);   // phanh den dung (xe con lot duoc thi case sau khong the tich luy)
  for(let k=0;k<240&&GH.player.state.speed>0.5;k++)__step(1/60);
  PILOT.relAll();
  const lt=GH.police.lastTicket,lb=GH.police.lastBust;
@@ -121,10 +121,10 @@ RUNBUST3 = """(()=>{const lt0=GH.police.lastTicket?GH.police.lastTicket.id:-1;
    txt:document.getElementById('sh-bust').textContent.slice(0,300),
    psMoney:GH.player.state.money,fine:lb.fine,paid:lb.paid,broke:lb.broke,
    hold:+(GH.player.state.bustHold||0).toFixed(2)};};
- PILOT.hold('KeyW',1);PILOT.hold('ShiftLeft',1);
+ PILOT.hold('ArrowUp',1);PILOT.hold('ShiftLeft',1);
  for(let k=0;k<60;k++)__step(1/60);
- PILOT.hold('KeyW',0);PILOT.hold('ShiftLeft',0);
- PILOT.hold('KeyS',1);   // xe con lot ~19 m/s -> phanh den dung roi moi gan chaser lai
+ PILOT.hold('ArrowUp',0);PILOT.hold('ShiftLeft',0);
+ PILOT.hold('ArrowDown',1);   // xe con lot ~19 m/s -> phanh den dung roi moi gan chaser lai
  for(let k=0;k<300&&GH.player.state.speed>0.5;k++)__step(1/60);
  PILOT.relAll();
  let lb=GH.police.lastBust;

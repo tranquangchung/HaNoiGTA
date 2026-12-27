@@ -76,7 +76,7 @@ async def run(g):
     # ================= P: phone không nhốt chuyển động =================
     # P0 baseline: đi bộ được khi không mở phone
     p0 = await T(g, "__T.pos()")
-    await g.js("(()=>{PILOT.hold('KeyW',1);__T.steps(45);PILOT.hold('KeyW',0);return 1})()")
+    await g.js("(()=>{PILOT.hold('ArrowUp',1);__T.steps(45);PILOT.hold('ArrowUp',0);return 1})()")
     p1 = await T(g, "__T.pos()")
     d0 = math.hypot(p1['x'] - p0['x'], p1['z'] - p0['z'])
     ck('P0 không mở phone: W đi bộ được', d0 > 0.5, (p0, p1, round(d0, 2)))
@@ -100,14 +100,14 @@ async def run(g):
 
     # P3: WASD đóng phone VÀ tiếp tục đi (bug chính: mở phone là cứng)
     p2 = await T(g, "__T.pos()")
-    await g.js("(()=>{PILOT.hold('KeyW',1);return 1})()")           # keydown đầu tiên
+    await g.js("(()=>{PILOT.hold('ArrowUp',1);return 1})()")           # keydown đầu tiên
     vis3 = await T(g, "__T.phoneVis()")                              # đã đóng chưa?
-    await g.js("(()=>{__T.steps(45);PILOT.hold('KeyW',0);return 1})()")
+    await g.js("(()=>{__T.steps(45);PILOT.hold('ArrowUp',0);return 1})()")
     p3 = await T(g, "__T.pos()")
     d1 = math.hypot(p3['x'] - p2['x'], p3['z'] - p2['z'])
     ck('P3a W đang mở phone -> phone đóng ngay', vis3 == 'none', vis3)
     ck('P3b cùng lần nhấn W vẫn đi được', d1 > 0.5, (p2, p3, round(d1, 2)))
-    await g.js("(()=>{PILOT.tap('KeyI');__T.steps(4);PILOT.tap('KeyW');__T.steps(10);return 1})()")  # mở lại rồi đóng cho sạch
+    await g.js("(()=>{PILOT.tap('KeyI');__T.steps(4);PILOT.tap('ArrowUp');__T.steps(10);return 1})()")  # mở lại rồi đóng cho sạch
 
     # ================= G: đơn hàng — biết đường mà giao =================
     ck('G0 lên được xe', await mount(g))

@@ -284,7 +284,7 @@ async def s_fuel(g):
     # full throttle on an empty tank for 2 s: the engine cut means no thrust,
     # so speed stays ≈0. Window < RESCUE_WAIT(8s) of standing still — the
     # rescue van must not refuel mid-measurement.
-    await g.js('PILOT.hold("KeyW",1);for(let i=0;i<120;i++)__step(1/60);PILOT.hold("KeyW",0);1')
+    await g.js('PILOT.hold("ArrowUp",1);for(let i=0;i<120;i++)__step(1/60);PILOT.hold("ArrowUp",0);1')
     sp = await J(g, '(GH.player.state.vehicle&&GH.player.state.vehicle.state.speed)||0')
     slow = sp < 0.5
     r = None
@@ -517,7 +517,7 @@ async def s_abandon(g):
         res('bỏ xe đi mất', False, 'mission not active: %s' % f['phase']); return
     if not await mount_scooter(g):
         res('bỏ xe đi mất', False, 'could not mount'); return
-    await g.js('PILOT.hold("KeyW",1);for(let i=0;i<150;i++)__step(1/60);PILOT.hold("KeyW",0);1')
+    await g.js('PILOT.hold("ArrowUp",1);for(let i=0;i<150;i++)__step(1/60);PILOT.hold("ArrowUp",0);1')
     p0 = json.loads(await g.js('JSON.stringify(PILOT.pos())'))
     await g.js('PILOT.tapE();1'); await step(g, 20)                       # leave the vehicle
     onfoot = await J(g, 'GH.player.state.onFoot===true')
@@ -525,11 +525,11 @@ async def s_abandon(g):
     # blocked, so walk in legs, turning 90° between legs until clearly away
     dist = 0.0
     for _leg in range(4):
-        await g.js('PILOT.hold("KeyW",1);for(let i=0;i<450;i++)__step(1/60);PILOT.hold("KeyW",0);1')
+        await g.js('PILOT.hold("ArrowUp",1);for(let i=0;i<450;i++)__step(1/60);PILOT.hold("ArrowUp",0);1')
         p1 = json.loads(await g.js('JSON.stringify(PILOT.pos())'))
         dist = ((p1['x'] - p0['x']) ** 2 + (p1['z'] - p0['z']) ** 2) ** 0.5
         if dist > 8 or not onfoot: break
-        await g.js('PILOT.hold("KeyA",1);for(let i=0;i<60;i++)__step(1/60);PILOT.hold("KeyA",0);1')
+        await g.js('PILOT.hold("ArrowLeft",1);for(let i=0;i<60;i++)__step(1/60);PILOT.hold("ArrowLeft",0);1')
     f = await info(g)
     active = f['phase'] == 'active'
     okc, err = exc(g, mark)
@@ -599,7 +599,7 @@ async def s_reload(g):
     await g.js('GH.story.debug.start("%s");1' % RMID); await step(g, 10)
     f = await settle(g)
     started = f['phase'] == 'active'
-    await g.js('PILOT.hold("KeyW",1);for(let i=0;i<120;i++)__step(1/60);PILOT.hold("KeyW",0);1')
+    await g.js('PILOT.hold("ArrowUp",1);for(let i=0;i<120;i++)__step(1/60);PILOT.hold("ArrowUp",0);1')
     await patched(g, URL)                       # full reload mid-mission (re-patch + re-inject)
     await g.js('window.__run=false;if(window.ghStart)ghStart();1')
     await step(g, 40)

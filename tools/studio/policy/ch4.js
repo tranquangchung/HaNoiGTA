@@ -17,7 +17,7 @@ pol.ch4_pigs = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
   if (o.bad) { P.drive(st.dest, 24, 2); return; } // speed through every wave -> pigs jump
-  if (st.wave) { const p = P.pos(); P.hold('KeyW', false); P.hold('KeyA', false); P.hold('KeyD', false); P.hold('Space', false); P.hold('KeyS', p.s > 0.3); return; }
+  if (st.wave) { const p = P.pos(); P.hold('ArrowUp', false); P.hold('ArrowLeft', false); P.hold('ArrowRight', false); P.hold('Space', false); P.hold('ArrowDown', p.s > 0.3); return; }
   P.drive(st.dest, 7, 2);
 };
 
@@ -45,10 +45,10 @@ pol.ch4_cake = (c, o) => {
   // #38 (LOI, R18): the corridor traffic rams from behind; every ram at
   // 1.5-2.4 m/s cost 0.15 stability with no regen and the run died at ~50 s.
   // Root cause of the old "creep 1.0": drive()'s brake hysteresis (+1.5 m/s)
-  // holds KeyS only while p.s > v+1.5, so a commanded 1.0 never dropped below
+  // holds ArrowDown only while p.s > v+1.5, so a commanded 1.0 never dropped below
   // ~1.8 - above the 1.0 free-contact floor, so rams counted. Now: any car
-  // within 9 m gets a TRUE stop-and-yield (command -1: KeyS holds until
-  // p.s <= 0.5, KeyW never fires - real speed ~0.5, contacts are free at any
+  // within 9 m gets a TRUE stop-and-yield (command -1: ArrowDown holds until
+  // p.s <= 0.5, ArrowUp never fires - real speed ~0.5, contacts are free at any
   // geometry); 9-16 m caps at 2.5 (the game-side minImp 1.5 + slow regen cover
   // the rest); the probe window widens 12 -> 16 m so the stop arms before contact.
   let v = 6.5;

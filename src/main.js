@@ -318,9 +318,27 @@ function mod(path, tag) {
 }
 
 // ---------------- input ----------------
-const KEY = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'left', ArrowLeft: 'left',
-  KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', Space: 'brake',
+const KEY = { ArrowUp: 'f', ArrowDown: 'b', ArrowLeft: 'left', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', Space: 'brake',
   KeyE: 'enter', KeyJ: 'jump', KeyF: 'punch', KeyG: 'kick' };
+// Arrows / Shift / Space that are really down. The keyboard only repeats the LAST
+// key pressed, so an arrow held while Enter closed a panel was lost until pressed
+// again; frame() feeds it back through the same handlers (e.auto).
+const held = new Map();
+const HOLD = /^(Arrow|Shift|Space)/;
+const isField = (t) => !!t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '');
+addL(window, 'keydown', (e) => { if (HOLD.test(e.code) && !isField(e.target)) held.set(e.code, performance.now()); }, true);
+addL(window, 'keyup', (e) => { held.delete(e.code); }, true);
+addL(window, 'blur', () => { for (const c of held.keys()) input[KEY[c]] = 0; held.clear(); });
+function feedHeld() {
+  if (!held.size || !state.started || state.paused) return;
+  const now = performance.now();
+  for (const [code, t] of held) {
+    if (input[KEY[code]] || now - t < 120) continue;
+    held.set(code, now);
+    const e = { code, key: code, repeat: true, auto: true, target: document.body, preventDefault() {}, stopPropagation() {} };
+    if (!addons.some((a) => a.key && a.key(e) === true)) input[KEY[code]] = 1;
+  }
+}
 addL(window, 'keydown', (e) => {
   // the big map lies over every other panel, so Escape closes it first
   if (e.code === 'Escape' && ctx.hud && ctx.hud.bigMapOpen) {
@@ -952,6 +970,7 @@ function frame(now) {
   // true mid-step (dialog), and irpRestore used to re-check it at frame end --
   // the interpolated pose then stranded on the mesh and irpAdopt laundered it
   // into r1 next frame. Apply and restore must pair on the same frame.
+  feedHeld();
   const ran = !state.paused;
   if (ran) {
     irpSync();
