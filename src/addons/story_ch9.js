@@ -253,10 +253,10 @@ function giftPick(st, def, c, K) {
 // câu chốt và bài đăng theo đúng cái túi đã mua ("fake 1" dùng bản trong CHAPTER)
 const GIFT_END = {
   auth: {
-    joke: 'Túi thật 8 triệu, cô ấy cất kỹ trong tủ. Đi chợ vẫn xách túi ni lông.',
+    joke: 'Túi thật 3 triệu, cô ấy cất kỹ trong tủ. Đi chợ vẫn xách túi ni lông.',
     captions: [
       CAP('Tặng em chiếc túi hiệu nhân ngày sinh nhật 👜❤️', '@nguoithuong', 'đẹp lắm anh ạ, từ mai mình ăn mì tôm nhé'),
-      CAP('Món quà không quan trọng, quan trọng là tấm lòng.', '@beo_tahien', 'tấm lòng 8 triệu à mày'),
+      CAP('Món quà không quan trọng, quan trọng là tấm lòng.', '@beo_tahien', 'tấm lòng 3 triệu à mày'),
       CAP('Hàng hiệu, chuẩn thật, bao kiểm tra.', '@nguoithuong', 'kiểm tra rồi, thật ❤️'),
     ],
   },
@@ -290,7 +290,7 @@ function giftBuy(st, def, K) {
       sp: tgt,
       vi: st.forLan
         ? 'Quà đẹp lắm, cảm ơn anh nhé. Sinh nhật này vui hơn hẳn.'
-        : 'Hàng thật à? Anh lấy đâu ra 8 triệu thế? ...Thôi em không hỏi nữa, em thích lắm!',
+        : 'Hàng thật à? Anh lấy đâu ra 3 triệu thế? ...Thôi em không hỏi nữa, em thích lắm!',
     }], GIFT_END.auth);
     return;
   }
@@ -443,7 +443,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Béo', vi: 'Minh! Hôm nay sinh nhật người ta mà mày còn ngồi đây à? Đi mua quà đi! Con gái ai chẳng thích túi xách!' },
-        { sp: 'Béo', vi: 'Gần đây có ba chỗ bán: hàng thật 8 triệu, hàng "fake 1" 300 nghìn, hàng chợ 80 nghìn.' },
+        { sp: 'Béo', vi: 'Gần đây có ba chỗ bán: hàng thật 3 triệu, hàng "fake 1" 300 nghìn, hàng chợ 80 nghìn.' },
         { sp: 'Minh', vi: '"Fake 1" là giả một phần thôi hả?' },
         { sp: 'Béo', vi: 'Là giả một trăm phần trăm, nhưng giả rất có tâm. Mác nó ghi "Lui Vuiton", nhìn lướt qua thì cũng... thôi đừng để người ta nhìn kỹ.' },
         { sp: 'Béo', vi: 'Mua đồ giả hay đồ rẻ là người ta dỗi, dỗi đủ ba lần là chia tay đấy. Tính cả mấy lần trước nhé. Nhanh lên, sắp hết ngày rồi!' },
@@ -455,7 +455,7 @@ export const CHAPTER = {
       params: {
         time: 180, stallR: 3.5, sulkMax: 3, sep: 26,
         stalls: [
-          { kind: 'auth', cost: 8000000, price: '8.000.000đ', col: 0xffd166, pitch: 'Túi chính hãng 100%, có cả phiếu bảo hành! Em sờ thử đi, sờ thôi cũng thấy đắt!' },
+          { kind: 'auth', cost: 3000000, price: '3.000.000đ', col: 0xffd166, pitch: 'Túi chính hãng 100%, có cả phiếu bảo hành! Em sờ thử đi, sờ thôi cũng thấy đắt!' },
           { kind: 'fake', cost: 300000, price: '300.000đ', col: 0xc0c0c0, pitch: 'Hàng "fake 1" đây! Giống thật tới mức hàng thật nhìn vào còn phải ngượng!' },
           { kind: 're', cost: 80000, price: '80.000đ', col: 0x9aa0a6, pitch: '80 nghìn một cái, mua hai tính một! Cái quai rơi ra thì buộc lại, vẫn đẹp!' },
         ],

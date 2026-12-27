@@ -537,7 +537,7 @@ section('3. mission 43 — sinh nhật người thương (Nhi): WIN đường au
   driveTo(W, st.stalls[0].x, st.stalls[0].z, 0);
   W.cur.tick(0.1, st, W.def, W.K);
   ok(st.asking && W.talks.length === 1 && W.talks[0].o.choices.length === 2, 'tới sạp => mở lời mời 2 lựa chọn (xáo trộn)');
-  ok(hasToast(W, '8.000.000đ'), 'toast giá sạp auth');
+  ok(hasToast(W, '3.000.000đ'), 'toast giá sạp auth');
   const tBefore = st.time;
   ticks(W, 30);
   ok(st.time === tBefore, 'đồng hồ đứng khi thoại đang mở (asking)');
