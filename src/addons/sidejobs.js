@@ -346,13 +346,14 @@ export function create(ctx) {
     while (spots.length < 3 && tries++ < 300) {
       const a = rng() * Math.PI * 2, r = 50 + rng() * 90;
       const cand = kerb({ x: v.x + Math.cos(a) * r, z: v.z + Math.sin(a) * r });
-      if (c && c.offRoad && c.offRoad(cand.x, cand.z) < 1.6) continue;
+      // on the pavement: far from the road is a yard or a back wall nobody can ride to
+      if (c && c.offRoad) { const o = c.offRoad(cand.x, cand.z); if (o < 1.2 || o > 4) continue; }
       if (c && c.waterAt && c.waterAt(cand.x, cand.z)) continue;
       if (c && c.colliders && c.colliders.query(cand.x, cand.z, 0.8).length) continue;
       let ok = true;
       for (const s of spots) if (distXZ(s.x, s.z, cand.x, cand.z) < 18) { ok = false; break; }
       if (!ok) continue;
-      spots.push({ x: cand.x, z: cand.z, got: false, beacon: null });
+      spots.push({ x: cand.x, z: cand.z, got: false, beacon: null, who: null });
     }
     for (const s of spots) {
       // VIEC 2026-12-26: cột sáng additive -> cờ vàng (spot đã lọc mép đường,
@@ -362,16 +363,20 @@ export function create(ctx) {
       scene().add(b);
       s.beacon = b;
     }
-    mini.active = { vendor: v, spots, got: 0, t: 100 };
+    mini.active = { vendor: v, spots, got: 0, t: 100, next: null, card: null };
     toast('Giao 3 túi cam cho khách quen của bà Sáu — trong 100 giây!', 'Deliver 3 orange bags — 100 s!', KIT_GOLD);
   }
   const KIT_GOLD = 0xffd54a;
   function endWork(m, win) {
-    for (const s of m.spots) if (s.beacon && s.beacon.parent) s.beacon.parent.remove(s.beacon);
+    for (const s of m.spots) {
+      if (s.beacon && s.beacon.parent) s.beacon.parent.remove(s.beacon);
+      if (s.who && !s.who.gone) s.who.dispose();
+    }
     mini.active = null;
+    if (ctx.story && ctx.story.errand) ctx.story.errand(null);
     const v = m.vendor;
     v.st = 'done';
-    if (!ctx.story || !ctx.story.talk) return;
+    if (win === null || !ctx.story || !ctx.story.talk) return;
     if (win) {
       if (ctx.player && ctx.player.state) ctx.player.state.money += 30000;
       if (ctx.missions && ctx.missions.save) ctx.missions.save();
@@ -383,18 +388,34 @@ export function create(ctx) {
   function stepMini(h) {
     const m = mini.active;
     if (!m) return;
+    if (ctx.story && ctx.story.isActive && ctx.story.isActive()) { endWork(m, null); return; }   // a mission takes over
     m.t -= h;
     const pp = playerPos();
     for (const s of m.spots) {
       if (s.got) continue;
-      if (distXZ(pp.x, pp.z, s.x, s.z) < 6) {
+      const d = distXZ(pp.x, pp.z, s.x, s.z);
+      if (!s.who && d < 80 && ctx.story && ctx.story.pax) {      // the customer, waving by the flag
+        s.who = ctx.story.pax({ x: s.x + 0.9, z: s.z, tpl: VEND_TPL[m.spots.indexOf(s)] });
+        if (s.who && s.who.grp) s.who.grp.rotation.y = faceRoad(s.x, s.z);
+      }
+      if (d < 6) {
         s.got = true; m.got++;
         if (s.beacon) s.beacon.visible = false;
         toast(T21.to[(m.got - 1) % T21.to.length], '', KIT_GOLD);
       }
     }
     if (m.spots.length && m.got >= m.spots.length) { endWork(m, true); return; }
-    if (m.t <= 0) endWork(m, false);
+    if (m.t <= 0) { endWork(m, false); return; }
+    // arrow, street route, map star and the goal box: one customer at a time, nearest first
+    if (!m.next || m.next.got) {
+      m.next = null;
+      for (const s of m.spots) if (!s.got && (!m.next || distXZ(pp.x, pp.z, s.x, s.z) < distXZ(pp.x, pp.z, m.next.x, m.next.z))) m.next = s;
+      if (m.next && ctx.story && ctx.story.errand) {
+        m.card = ctx.story.errand({ x: m.next.x, z: m.next.z, label: 'Khách nhận cam', title: 'Giao cam đền bà Sáu',
+          obj: 'Túi ' + (m.got + 1) + '/' + m.spots.length + ': đi theo mũi tên, chạy sát lá cờ vàng là giao xong', prog: '' });
+      }
+    }
+    if (m.card) m.card.prog = 'còn ' + Math.ceil(m.t) + ' giây';
   }
 
   // ---------------- hooks ----------------
