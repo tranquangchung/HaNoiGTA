@@ -49,6 +49,7 @@ export const ADDONS = [
   'phay',        // Phây post screen — mission-end captions + wall
   'grap_tut',    // code46 VIEC#3: dẫn đơn Grap đầu tiên sau ch1m1
   'story',       // story framework — Chapter 1 pilot (prison intro + 5 missions)
+  'softpole',    // power poles and light posts: the bike slips past, never through
   'sidejobs',    // 5 bà bán hàng rong + việc đền gánh bà Sáu id 21 (VIEC code43 B: givers removed)
   'story_ending',// finale — prison cell court + Phây-wall credits (Q1.md mục D)
 ];
