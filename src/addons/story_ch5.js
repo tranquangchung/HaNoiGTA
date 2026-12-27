@@ -854,7 +854,11 @@ function tickHome(h, st, def, K) {
     if (!st.caught && st.cp && K.dist(st.cp.x, st.cp.z) <= P.cpR) {
       st.caught = true;
       const ps = K.ctx.player && K.ctx.player.state;
-      const fine = ps && ps.money > 0 ? Math.min(P.fine, ps.money) : P.fine;   // cannot fine more than the wallet holds
+      // fine can never exceed what the wallet holds (addMoneyGuard floors at 0) —
+      // say and charge the SAME number (an empty wallet used to be told "mất 100k")
+      const money = (ps && typeof ps.money === 'number') ? Math.max(0, ps.money) : P.fine;
+      const fine = Math.min(P.fine, money);
+      st.fine = fine;
       K.addMoney(-fine);
       K.hoso('Uống bia rồi mà vẫn tự lái xe về nhà', 'Drove myself home after drinking', 'drunk');
       K.setBeacon([{ x: st.homePt.x, z: st.homePt.z, color: K.KIT.uiGreen, h: 20 }]);
@@ -864,7 +868,11 @@ function tickHome(h, st, def, K) {
         { sp: '', vi: 'Minh thổi. Cái máy kêu tít tít như còi báo cháy. Anh công an im lặng ba giây:' },
         { sp: 'Anh CSGT', vi: 'Mời em lên phường uống chén trà cho tỉnh nhé.' },
       ], { after: () => {
-        K.toast('Bị phạt nồng độ cồn: mất ' + dong(fine) + ', anh Phong ghi sổ. Phạt xong vẫn phải tự về nhà.', 'Caught at the breathalyser: fine ' + dong(P.fine) + ' and a line in anh Phong\'s ledger — still heading home.', '#ff4d6d');
+        K.toast(fine > 0
+          ? 'Bị phạt nồng độ cồn: mất ' + dong(fine) + ', anh Phong ghi sổ. Phạt xong vẫn phải tự về nhà.'
+          : 'Bị phạt nồng độ cồn: ví không còn đồng nào để đóng, anh Phong ghi sổ. Vẫn phải tự về nhà.',
+          'Caught at the breathalyser: ' + (fine > 0 ? 'fine ' + dong(fine) : 'not a dong in the wallet to pay') + ' and a line in anh Phong\'s ledger — still heading home.',
+          '#ff4d6d');
       } });
     }
     // về tới cửa nhà thì xong — trót lọt hay bị bắt cũng phải về tới nhà
@@ -873,7 +881,7 @@ function tickHome(h, st, def, K) {
       K.setBeacon([]);
       K.succeed(null, {
         success: st.caught ? [
-          { sp: '', vi: 'Nộp phạt xong, xe còn, người còn, chỉ có ví là nhẹ đi ' + dong(P.fine) + '.' },
+          { sp: '', vi: st.fine > 0 ? 'Nộp phạt xong, xe còn, người còn, chỉ có ví là nhẹ đi ' + dong(st.fine) + '.' : 'Nộp phạt xong, xe còn, người còn — chỉ cái sổ của anh Phong là dày thêm.' },
           { sp: '', vi: '(Anh Phong ghi sổ: "Uống bia rồi mà vẫn tự lái." — và mời một chén trà phường.)' },
         ] : [
           { sp: '', vi: 'Về tới nhà, không gặp chốt nào. Nhưng tim thì đập thình thịch từ nãy tới giờ.' },
@@ -936,7 +944,16 @@ function keyHome(e, st, def, K) {
   // fallback số: nếu hộp thoại chọn đường bị đóng mất mà vẫn chờ chọn
   if (st.phase === 'ask' && st.asking && Array.isArray(st.optsNow)) {
     const d = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
-    if (d >= 0 && d < st.optsNow.length) { homePicked(st, def, K, st.optsNow[d]); return true; }
+    if (d >= 0 && d < st.optsNow.length) {
+      // mirror the engine's choiceOff lock: a ride that needs money stays locked
+      // even when the choice dialog is gone and digits are pressed
+      const c = st.optsNow[d];
+      if (c && typeof c.offNeed === 'number' && K.purse() < c.offNeed) {
+        K.toast(c.why || 'Lựa chọn này chưa làm được.', 'Not available yet.', '#ffb35c');
+        return true;
+      }
+      homePicked(st, def, K, c); return true;
+    }
   }
   return false;
 }
