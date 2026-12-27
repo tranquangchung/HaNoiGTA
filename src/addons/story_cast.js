@@ -29,7 +29,7 @@ const CAST = {
   'Ông sổ giải mơ': { tpl: 2, shirt: 0x7b6a58, pants: 0x3a3a3a, hair: GREY, add: ['glasses'] },
   'Ông cụ': { tpl: 2, shirt: 0xe8e2d2, pants: 0x4b4b52, hair: WHITE, sy: 0.93 },
   'Lan': { tpl: 6, shirt: 0xe75480, pants: 0x35527a, hair: 0x241612 },
-  'Đế vương': { tpl: 0, shirt: 0x6a4fb3, pants: 0x2b2f38, hair: BLACK, sy: 0.84, wide: 0.9 },
+  'Em trai Lan': { tpl: 0, shirt: 0x6a4fb3, pants: 0x2b2f38, hair: BLACK, sy: 0.84, wide: 0.9 },
   'Thợ Cường': { tpl: 0, shirt: 0x3b4e63, pants: 0x2a2d33, add: ['cap'], cap: 0xc0392b },
   'Quang Xích': { tpl: 1, shirt: 0x3ad5a0, pants: 0x17171b, bald: true, skin: 0xd99a5b, add: ['shades', 'chain'], wide: 1.1 },
   'Dân làng': { pants: 0x4a4036, add: ['sandal'] },

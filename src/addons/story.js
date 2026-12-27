@@ -1911,7 +1911,7 @@ export function create(ctx) {
       } catch (e) { /* guard */ }
     },
     succeed: (pre, opts) => succeed(pre, opts),
-    fail: () => failMission(),
+    fail: (lines) => failMission(Array.isArray(lines) ? lines : null),
     isActive: () => !!cur,
     save, persist,
   };
@@ -2332,14 +2332,14 @@ export function create(ctx) {
     }
     finish();
   }
-  function failMission() {
+  function failMission(lines) {
     if (!cur || phase === 'post') return;
     const def = cur.def;
     if (save.prog) { delete save.prog; persist(); }   // lose/abandon: progress is void, redo from scratch
     phase = 'post';
     cleanupMission();
     cur = null;
-    openTalk(def.fail, { closable: false, after: () => { phase = 'idle'; } });
+    openTalk(lines || def.fail, { closable: false, after: () => { phase = 'idle'; } });
   }
   // đứt chuỗi taxi_chain5: thử lại từ chính khách đó
   // Prop cua khach chi duoc goi boi cleanupMission() khi CA chuoi ket. Vi drops[i]===pax[i+1]
