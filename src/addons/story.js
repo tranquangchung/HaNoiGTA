@@ -201,6 +201,10 @@ export function create(ctx) {
       const d = arr[i];
       const col = d.color != null ? d.color : KIT.uiGold;
       let b, bx = d.x, bz = d.z;
+      if (d.bare) {      // a moving person is the target: guide to them, no flag in the street
+        beaconInfo.push({ x: d.x, z: d.z, color: col, h: d.h, label: d.label || '', guide: d.guide !== false });
+        continue;
+      }
       if (d.paint) {
         b = makePaint(THREE, col);
         // VIEC round 2 #2/#6: mission paint-only (ch9 step-on-stripe game...) vẫn
@@ -1882,6 +1886,7 @@ export function create(ctx) {
     kerb, // neo lên vỉa hè cho chương tự đặt prop/điểm đứng (không để giữa lòng đường)
     addProp, dropProp,
     makeNpc, makeParkedScooter, makePoliceCar,
+    tag: (text) => { try { return makeTag(THREE, text); } catch (e) { return null; } },
     biker: (o) => { try { return getLib() ? buildBiker(THREE, o) : null; } catch (e) { return null; } },
     realPerson: (shirt, who) => cast.make(shirt, false, who), dressPlayer: cast.dressPlayer,
     // LOI #56 (GOPY.md mục C): hệ khách lên xe thật — xem paxSpawn phía trên.
