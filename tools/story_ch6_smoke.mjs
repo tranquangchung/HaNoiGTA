@@ -15,7 +15,9 @@ const src = readFileSync(srcPath, 'utf8');
 const ALL_GEO = [];
 const ALL_MAT = [];
 function v3(x = 0, y = 0, z = 0) {
-  return { x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; } };
+  // setScalar: có trong Vector3 thật — story_ch6 dùng cho bó rau trên ghi đông
+  return { x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; },
+    setScalar(s) { this.x = s; this.y = s; this.z = s; return this; } };
 }
 class Obj {
   constructor() {
@@ -115,7 +117,7 @@ function makeWorld(opts = {}) {
     hangda: { x: 699, z: -279, name: 'Hang Da' },
     longbien: { x: 1160, z: -160, name: 'Long Bien' },
     hangdao: { x: 719, z: -399, name: 'shop áo Lan — Hàng Đào' },
-    hangbai: { x: 509, z: -439, name: 'quán net Hàng Bồ' },
+    hangbai: { x: 503.5, z: -444.2, name: 'quán net Hàng Bồ' },
   };
   const K = {
     ctx, THREE: FakeTHREE, KIT, LAYOUT,
@@ -342,23 +344,25 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
       j29.captions[2].comments[0].user === '@chu_quannet' && j29.captions[2].comments[0].text === 'thua mà chưa trả tiền giờ chơi', 'caption 29.3 verbatim');
     ok(j29.giver.spot === 'hangdao', 'mission 29 giver ở shop Lan (canh dat o quan net Hang Bai)');
     const P9 = j29.params;
-    ok(P9.momT === 90 && P9.wrongPenalty === 20 && P9.desks === 5 && P9.deskGap === 10 && P9.deskR === 4.5,
-      'params: 90s / sai ban -20s / 5 ban cach nhau 10m / ban kiem 4.5m');
-    ok(P9.deskR * 2 < P9.deskGap, 'ban kinh 4.5m < nua khoang cach ban => khong the dung giua 2 ban de check ca 2');
+    ok(P9.momT === 90 && P9.wrongPenalty === 20 && P9.desks === 5 && P9.deskGap === 2.7 && P9.deskR === 1.3,
+      'params: 90s / sai ban -20s / 5 ban cach nhau 2.7m / ban kiem 1.3m (VIEC: ban trong quán net vỉa hè)');
+    ok(P9.deskR * 2 < P9.deskGap, 'ban kinh 1.3m < nua khoang cach ban => khong the dung giua 2 ban de check ca 2');
     ok(P9.wrongPenalty * (P9.desks - 1) >= P9.momT - 15 && P9.wrongPenalty * P9.desks < P9.momT * 2,
       'brute force 4 ban sai (-80s) an het 90s, nhung van co lo vong 9.5s cho duong di thuan');
     // DOT2 #4: dai ban cach deu deskGap, xa giver Hang Dao
+    // VIEC 2026-12-27: ban noi quen net (hang bo theo chiec cua quán, noSnap) —
+    // doi chieu theo buildNetCafe: DX = net.x - 5.15, z_i = net.z - 1.35 + (i-2)*gap
     const W9 = makeWorld();
     const sp9 = mod.SPOTS.hangbai(W9.city, W9.LAYOUT);
     const giv9 = mod.SPOTS.hangdao(W9.city, W9.LAYOUT);
     const d9 = [];
-    for (let i = 0; i < P9.desks; i++) d9.push(W9.K.dryPoint(sp9.x + (i - (P9.desks - 1) / 2) * P9.deskGap, sp9.z));
+    for (let i = 0; i < P9.desks; i++) d9.push({ x: sp9.x - 5.15, z: sp9.z - 1.35 + (i - (P9.desks - 1) / 2) * P9.deskGap });
     let minPair9 = Infinity, minGiv9 = Infinity;
     for (let i = 0; i < d9.length; i++) {
       minGiv9 = Math.min(minGiv9, Math.hypot(d9[i].x - giv9.x, d9[i].z - giv9.z));
       for (let j = i + 1; j < d9.length; j++) minPair9 = Math.min(minPair9, Math.hypot(d9[i].x - d9[j].x, d9[i].z - d9[j].z));
     }
-    ok(minPair9 === P9.deskGap, '5 ban cach deu dung ' + P9.deskGap + 'm (thuc te ' + minPair9 + 'm)');
+    ok(Math.abs(minPair9 - P9.deskGap) < 1e-9, '5 ban cach deu dung ' + P9.deskGap + 'm (thuc te ' + minPair9 + 'm — lech float ~1e-14)');
     ok(minGiv9 > 150, 'dai ban xa giver Hang Dao (>150m, thuc te ' + minGiv9.toFixed(0) + 'm)');
   }
   const j30 = byNum(30);
@@ -412,11 +416,13 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(typeof mod.SPOTS.hangbai === 'function', 'SPOTS.hangbai la ham');
   const hb = mod.SPOTS.hangbai(W0.city, W0.LAYOUT);
   ok(Number.isFinite(hb.x) && Number.isFinite(hb.z) && hb.name === 'quán net Hàng Bồ', 'hangbai so lieu hop le + ten dung');
-  ok(hb.x === W0.city.pois.oqCenter.x - 90 && hb.z === W0.city.pois.oqCenter.z - 100, 'hangbai offset -90/-100 tu oqCenter (khong hard-code)');
+  ok(hb.x === W0.city.pois.oqCenter.x - 95.5 && hb.z === W0.city.pois.oqCenter.z - 105.2, 'hangbai offset -95.5/-105.2 tu oqCenter (cua quán net tren vi ha, khong hard-code)');
+  ok(hb.noSnap === true, 'hangbai noSnap — resolveSpot tra dung cua quen net, khong neo ve tim duong');
   const W0d = makeWorld();
   W0d.city.pois.oqCenter = { x: 100, z: 200 };
   const hb2 = mod.SPOTS.hangbai(W0d.city, W0d.LAYOUT);
-  ok(hb2.x === hb.x - (W0.city.pois.oqCenter.x - 100) && hb2.z === hb.z - (W0.city.pois.oqCenter.z - 200), 'hangbai offset tu oqCenter (doi oqCenter => doi spot)');
+  ok(Math.abs(hb2.x - (hb.x - (W0.city.pois.oqCenter.x - 100))) < 1e-9 &&
+    Math.abs(hb2.z - (hb.z - (W0.city.pois.oqCenter.z - 200))) < 1e-9, 'hangbai offset tu oqCenter (doi oqCenter => doi spot, sai so float <1e-9)');
   const hb3 = mod.SPOTS.hangbai(W0.city, W0.LAYOUT);
   ok(hb3.x === hb.x && hb3.z === hb.z && hb3.name === hb.name, 'hangbai deterministic');
   const W0e = makeWorld();
@@ -753,15 +759,18 @@ section('3c. mission 28 — rang buoc: het 5 phut / bo xe gan khach / paused / d
 section('4. mission 29 — brute force 4 ban sai => WIN suot (momT ~9.5s con lai)');
 {
   const W = makeWorld();
+  setRide(W, false); // check ban chi chay khi di bo (gate "xuong xe" moi)
   let st = null;
   withRandom(0.999999, () => { st = begin(W, 'ch6_timem', mod.SPOTS.hangdao(W.city, W.LAYOUT)); });
   const P = W.def.params;
   ok(st.momT === P.momT && st.desks.length === 5 && st.bro === 4, 'trang thai dau: momT=90, 5 ban, random dinh => de vuong o ban 4');
-  ok(st.net.x === 509 && st.net.z === -439, 'init bo qua spot giver (Hang Dao) tu resolve quan net Hang Bai (509,-439)');
-  ok(st.mine.length === 17 && st.mine.every((o) => o.parent === W.scene), '5 ban (15 prop) + glow + quay = 17 prop add vao scene');
+  ok(st.net.x === 503.5 && st.net.z === -444.2, 'init bo qua spot giver (Hang Dao) tu resolve quan net Hang Bai — cua tren vi he (503.5,-444.2)');
+  ok(st.mine.length === 28 && st.mine.every((o) => o.parent === W.scene), 'buildNetCafe: 7 ket cau (nen/tuong/mai/quay/bien) + 5 ban x4 + glow = 28 prop (headless, khong co mat bien canvas)');
   ok(st.desks.filter((d) => d.bro).length === 1 && st.desks[4].bro === true, 'dung 1 ban de vuong (ban 4)');
-  ok(Math.abs(st.desks[4].x - st.desks[3].x - P.deskGap) < 0.001, 'ban ke canh cach dung ' + P.deskGap + 'm');
-  ok(W.beacons.length === 1 && W.beacons[0].color === W.KIT.uiGold && W.beacons[0].z === st.net.z + 12, 'beacon vang dan toi quan net (phia truoc dai ban)');
+  ok(Math.abs(st.desks[4].z - st.desks[3].z - P.deskGap) < 0.001, 'ban ke canh cach dung ' + P.deskGap + 'm (dai ban noi-Bac)');
+  ok(W.beacons.length === 1 && W.beacons[0].color === W.KIT.uiGold &&
+    W.beacons[0].x === st.net.x + 0.8 && W.beacons[0].z === st.net.z, 'beacon vang dat tren vi he truoc cua quan net');
+  ok(st.gamers.length === 5, '5 game thu dung truoc man hinh (nhin chot ve phia tay -x)');
   for (const i of [0, 1, 2, 3]) {
     driveTo(W, st.desks[i].x, st.desks[i].z);
     ticks(W, 1);
@@ -783,9 +792,23 @@ section('4. mission 29 — brute force 4 ban sai => WIN suot (momT ~9.5s con lai
 }
 
 // ==================================================================
+section('4a. mission 29 — van dang di xe gan quan => khong check ban, toast nhac xuong xe');
+{
+  const W = makeWorld(); // mac dinh: dang di xe (onScooter true)
+  let st = null;
+  withRandom(0.999999, () => { st = begin(W, 'ch6_timem', mod.SPOTS.hangdao(W.city, W.LAYOUT)); });
+  driveTo(W, st.desks[4].x, st.desks[4].z);
+  ticks(W, 2);
+  ok(!st.checked[4] && W.result === null, 'di xe o du ban => gate chan check (khong mo hoi thoai)');
+  ok(hasToast(W, 'Xuống xe đã'), 'toast nhac "Xuống xe đã..." khi di xe trong 30m quanh quán');
+  ok(st.momT > 0 && st.momT < W.def.params.momT, 'dong ho 90s van chay khi di xe — gate khong bao gio');
+}
+
+// ==================================================================
 section('4b. mission 29 — di thang tim man hinh sang nhat => WIN lan dau + hint 1 lan');
 {
   const W = makeWorld();
+  setRide(W, false); // di bo — gate "xuong xe" se chan neu van di xe
   let st = null;
   withRandom(0.999999, () => { st = begin(W, 'ch6_timem', mod.SPOTS.hangdao(W.city, W.LAYOUT)); });
   // hint: nguoi choi nam cach xa ban => chi toast, khong mo hoi thoai
@@ -819,6 +842,7 @@ section('4c. mission 29 — rang buoc: 90s dung yen => LOSE / paused / dead / ke
   // 1 ban sai roi dung yen => van LOSE khi het gio
   // (ghim random: bro phai khac ban 0, neu khong "1 lan sai" that ra la ban thang)
   const W2 = makeWorld();
+  setRide(W2, false); // check ban sai chi chay khi di bo
   let st2 = null;
   withRandom(0.999999, () => { st2 = begin(W2, 'ch6_timem', mod.SPOTS.hangdao(W2.city, W2.LAYOUT)); });
   driveTo(W2, st2.desks[0].x, st2.desks[0].z);
@@ -851,7 +875,7 @@ section('4c. mission 29 — rang buoc: 90s dung yen => LOSE / paused / dead / ke
   // cleanup end()
   const before = W3.scene.children.length;
   W3.cur.end(st3, W3.def, W3.K);
-  ok(st3.mine.length === 0 && W3.scene.children.length === before - 17, 'end(): go 17 prop (5 ban + glow + quay)');
+  ok(st3.mine.length === 0 && W3.scene.children.length === before - 28, 'end(): go 28 prop (quán net: 7 ket cau + 5 ban x4 + glow)');
   ok(st3.desks.length === 0, 'end(): desks rong');
 }
 
@@ -865,7 +889,9 @@ section('5. mission 30 — về trước mẹ: ghé sạp rau mua bó rau rồi 
   ok(st.time === P.timer && st.honkLeft === P.honks && st.hasVeg === false && st.finished === false,
     'trang thai dau: 200s, 2 lan còi, chưa mua rau');
   ok(st.aboard === true && st.kidP === null, 'headless (khong K.pax): nhóc coi như đã lên xe trước');
-  ok(st.mine.length === 3 && st.mine.every((o) => o.parent === W.scene), 'init 3 prop (sạp rau 1 group + mẹ Lan + bó rau) tren scene');
+  ok(st.mine.length === 25 && st.mine.every((o) => o.parent === W.scene),
+    'init 25 prop: quán net buildNetCafe 22 (7 kết cấu + 5 bàn×3, không game thủ) + sạp rau group + mẹ Lan + bó rau');
+  ok(st.desks.length === 5 && st.gamers === undefined, 'm30: quán net có 5 bàn trống đứng trước cửa — không dựng game thủ');
   ok(W.beacons.length === 1 && W.beacons[0].x === st.veg.x && W.beacons[0].z === st.veg.z, 'beacon tro den sap rau');
   const route = Math.hypot(st.veg.x - st.net.x, st.veg.z - st.net.z) + Math.hypot(st.shop.x - st.veg.x, st.shop.z - st.veg.z);
   ok(route >= 500, 'duong di net→sạp→shop >= 500m (thuc te ' + route.toFixed(0) + 'm)');
@@ -1040,7 +1066,7 @@ section('5d. mission 30 — cắt đuôi (chaseMax 12s / hideT 4s) + hud vi/en e
   // cleanup end()
   const before = W.scene.children.length;
   W.cur.end(st, W.def, W.K);
-  ok(st.mine.length === 0 && W.scene.children.length === before - 3, 'end(): go 3 prop (sạp rau group + mẹ Lan + bó rau)');
+  ok(st.mine.length === 0 && W.scene.children.length === before - 25, 'end(): go 25 prop (quán net 22 + sạp rau group + mẹ Lan + bó rau)');
   ok(st.mom === null && st.greens === null && st.kidP === null && st.veg === null && st.shop === null && st.pick === null,
     'end(): xoa sach tham chieu');
 }
