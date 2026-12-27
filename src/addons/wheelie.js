@@ -12,15 +12,15 @@ const LIFT_T = 2.6, DOWN_T = 4.2, CORR_T = 1.0, DAMP = 1.7;
 const MIN_SCORE_T = 2;                  // seconds needed to count a run
 
 const POST_OK = [
-  ['🏍️ Cậu trai bốc đầu {t}s dài {d}m ngay giữa phố. Bình luận: "Kỹ sư bay chính hiệu" / "Cơ động đang trên đường tới, cậu ơi" / "Gọi cả nhà cùng xem chưa?"',
+  ['🏍️ Có cậu bốc đầu {t} giây, dài {d}m ngay giữa phố. Bình luận: "Mua xe hai bánh mà đi có một, phí lốp" / "Cơ động đang tới đấy cậu ơi" / "Có ai báo mẹ nó chưa?"',
     'A wheelie of {t}s over {d}m downtown. Comments: "certified street flyer" / "the traffic cops are on the way" / "did you call the whole family to watch?"'],
-  ['Cao bay {t}s, xa {d}m! Netizen: "bốc đầu thì phải có khiếu, không thì úp xe" / "em ơi xe cậu có đăng ký chưa?"',
+  ['Bốc đầu {t} giây, xa {d}m! Bình luận: "không có khiếu là úp xe đấy" / "bánh trước mua về để ngắm à?"',
     'A {t}s / {d}m wheelie! Netizens: "wheelies need talent, otherwise you flip" / "is that bike even registered?"'],
 ];
 const POST_CRASH = [
-  ['Úp xe vì bốc đầu quá {t}s rồi. Bình luận: "helmets exist, use them" / "cậu ổn không? xe thì chưa" / "10 điểm gan, 0 điểm kỹ thuật"',
+  ['Bốc đầu quá {t} giây nên úp xe. Bình luận: "người ổn không? Xe thì không" / "10 điểm gan, 0 điểm kỹ thuật"',
     'Flipped over after a {t}s wheelie. Comments: "helmets exist, use them" / "u ok? the bike though" / "10/10 courage, 0/10 technique"'],
-  ['Bốc đầu được {t}s thì úp ngay giây thứ {t2}. Netizen: "quá tham, xe bay trước người" / "hôm khác tập lại nha em"',
+  ['Bốc đầu được {t} giây, tới giây thứ {t2} thì úp. Bình luận: "tham quá, xe bay trước người" / "hôm khác tập lại em nhé"',
     'Wheelied {t}s then flipped instantly. Netizens: "greed is a virtue until it is not" / "practice another day, champ"'],
 ];
 
@@ -75,8 +75,8 @@ export function create(ctx) {
     body = v.group && v.group.children && v.group.children[0] ? v.group.children[0] : null;
     angle = 0; angVel = 0.3; wobT = 0; runT = 0; dist = 0; lifted = false;
     policeNoticed = false; policeT = 0; crowdT = 0;
-    toast('🏍️ BỐC ĐẦU! Giữ W ga lên · S/Space hạ · A/D cân bằng — quá 60° là úp!',
-      'WHEELIE! W throttle up · S/Space down · A/D balance — past 60° you flip!', '#ffd166');
+    toast('🏍️ BỐC ĐẦU! Giữ ↑ nâng đầu xe · ↓/Space hạ xuống · ← → giữ thăng bằng — quá 60° là lật!',
+      'WHEELIE! ↑ throttle up · ↓/Space down · ← → balance — past 60° you flip!', '#ffd166');
     meter(true);
   }
 
@@ -86,7 +86,7 @@ export function create(ctx) {
     ps.health = Math.max(1, (ps.health == null ? 100 : ps.health) - dmg);
     if (stv) { stv.vx *= 0.35; stv.vz *= 0.35; stv.speed *= 0.35; }
     if (ctx.audio && ctx.audio.impact) ctx.audio.impact();
-    toast('💥 Bốc đầu quá tay — úp ngay giữa lộ! (đội mũ thì đau nhẹ hơn)',
+    toast('💥 Bốc đầu quá tay — úp xe ngay giữa đường! (đội mũ thì đau nhẹ hơn)',
       'Flipped it! Ouch (helmet helps)', '#ff5f5f');
     endRun('crash');
   }
@@ -148,7 +148,7 @@ export function create(ctx) {
         if (Math.random() < 0.65 && ctx.police && ctx.police.addHeat) {
           ctx.police.addHeat(0.7);
           policeNoticed = true;
-          toast('👮 Cơ động thấy cậu bốc đầu từ sáng — rã đội đuổi theo kìa!',
+          toast('👮 Cơ động thấy cậu bốc đầu từ sáng — cả đội đuổi theo kìa!',
             'A traffic cop clocked your wheelie — chase incoming!', '#ff5f5f');
           if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('wheelie', 'Bốc đầu giữa phố — bị cơ động giao thông bắt gặp', 'Wheelie spotted by a traffic cop');
         }
@@ -192,7 +192,8 @@ export function create(ctx) {
   }
   function refreshMeter() {
     if (!mTxt || !active) return;
-    mTxt.textContent = `🏍️ BỐC ĐẦU ${fmt(runT)}s · ${Math.round(dist)}m · ${(angle * 57.2958).toFixed(0)}°`;
+    // LOI #25: custom meter DOM, no central stripper — plain text label
+    mTxt.textContent = `BỐC ĐẦU ${fmt(runT)}s · ${Math.round(dist)}m · ${(angle * 57.2958).toFixed(0)}°`;
     const p = Math.min(100, (angle / CRASH_ANG) * 100);
     mFill.style.width = p.toFixed(0) + '%';
     mFill.style.background = p > 76 ? '#ff5f5f' : p > 48 ? '#ffd166' : '#7dffa8';
@@ -247,9 +248,9 @@ export function create(ctx) {
     helpTitle: '🏍️ BỐC ĐẦU (WHEELIE)',
     help: [
       { key: '/', vi: 'Bốc đầu / hạ xuống (cần xe máy hoặc mô tô)', en: 'Pop a wheelie / land it (scooter or motorbike)' },
-      { key: 'W', vi: 'Ga — mũi xe bay lên cao dần', en: 'Throttle — the nose climbs higher' },
-      { key: 'S / Space', vi: 'Phanh — ép mũi xe xuống', en: 'Brake — push the nose back down' },
-      { key: 'A / D', vi: 'Nghiêng cân bằng giữa chừng 60°', en: 'Lean to balance before you flip at 60°' },
+      { key: '↑', vi: 'Ga — đầu xe ngóc lên cao dần', en: 'Throttle — the nose climbs higher' },
+      { key: '↓ / Space', vi: 'Phanh — ép đầu xe xuống', en: 'Brake — push the nose back down' },
+      { key: '← / →', vi: 'Nghiêng trái / phải để giữ thăng bằng, quá 60° là lật', en: 'Lean to balance before you flip at 60°' },
     ],
   };
 }

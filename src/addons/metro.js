@@ -175,7 +175,7 @@ export function create(ctx) {
     sleepers.count = k;
     sleepers.instanceMatrix.needsUpdate = true;
   }
-  sleepers.receiveShadow = true; sleepers.userData.noCast = true;
+  sleepers.receiveShadow = true; sleepers.userData.noCast = true; sleepers.name = 'sleepers'; sleepers.userData.thin = { k: 420 };
   group.add(sleepers);
 
   // ---------------- pillars: validated positions, instanced ----------------
@@ -304,9 +304,7 @@ export function create(ctx) {
     st.ex = en.x; st.ez = en.z;
     const out = at(st.s + so, side * (PLAT_OFF + 16.5));
     st.exitX = out.x; st.exitZ = out.z; st.exitH = Math.atan2(out.x - en.x, out.z - en.z);
-    const ring = new THREE.RingGeometry(1.55, 1.9, 28);
-    ring.rotateX(-Math.PI / 2); ring.translate(en.x, 0.08, en.z);
-    entG.push(ring);
+    // VIEC round 2: bỏ vòng tròn dưới lối vào ga — cột thép + hộp đèn trên cao đủ chỉ lối
     const py = at(st.s + so + 3.2, side * (PLAT_OFF + 13));
     steelG.push(obox(0.18, 3.2, 0.18, py.x, 1.6, py.z, h));
     entG.push(obox(0.9, 0.9, 0.9, py.x, 3.6, py.z, h));
@@ -423,11 +421,15 @@ export function create(ctx) {
     '#mt-ride{top:14px;padding:7px 16px;pointer-events:none}' +
     '#mt-menu{bottom:96px;padding:12px 14px;min-width:280px}' +
     '#mt-menu .t{font-size:15px;font-weight:800;margin-bottom:6px}#mt-menu .o{padding:5px 8px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:16px}' +
-    '#mt-menu .o:hover{background:rgba(41,209,127,.25)}#mt-menu .o.x{opacity:.4;cursor:default}#mt-menu .h{font-size:11px;opacity:.7;margin-top:6px}';
+    '#mt-menu .o:hover{background:rgba(41,209,127,.25)}#mt-menu .o.x{opacity:.4;cursor:default}#mt-menu .h{font-size:11px;opacity:.7;margin-top:6px}' +
+    // METRO text badge (the 🚇 emoji rendered as a square box on some systems)
+    '#mt-menu .bdg{display:inline-block;background:#29d17f;color:#05301c;font-weight:800;font-size:11px;' +
+    'letter-spacing:1px;border-radius:6px;padding:2px 7px;margin-right:8px}';
   document.head.appendChild(css);
   const mk = (id) => { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); return d; };
   const elPrompt = mk('mt-prompt'), elMenu = mk('mt-menu'), elRide = mk('mt-ride');
   let near = -1, menuAt = -1, ride = null, promptShown = false;
+  let brokeT = 0, vehHintT = 0;   // toasts: shortfall (no nagging) + arrival-by-vehicle hint
   elMenu.addEventListener('click', (e) => {
     const o = e.target.closest('[data-to]');
     if (o) board(+o.dataset.to);
@@ -435,7 +437,7 @@ export function create(ctx) {
   function openMenu(i) {
     menuAt = i;
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    elMenu.innerHTML = `<div class="t">🚇 Ga ${stations[i].vi} — chọn ga đến</div>` +
+    elMenu.innerHTML = `<div class="t"><span class="bdg">METRO</span> Ga ${stations[i].vi} — chọn ga đến</div>` +
       stations.map((s, k) => `<div class="o${k === i ? ' x' : ''}" ${k === i ? '' : `data-to="${k}"`}><span>${k + 1}. ${s.vi}</span><span>${k === i ? 'đang ở đây' : fmtVND(FARE)}</span></div>`).join('') +
       '<div class="h">Phím 1–5 chọn ga · O / Esc đóng · Fare 8.000₫, any station</div>';
     elMenu.style.display = 'block';
@@ -455,7 +457,16 @@ export function create(ctx) {
     const from = menuAt;
     if (to === from || !stations[to]) return 'same';
     if (heat() > 0) { closeMenu(); toast('Công an đang tìm bạn — không thể lên tàu', 'Police are looking for you — you cannot board', '#ff5544'); return 'heat'; }
-    if ((p.money || 0) < FARE) { toast('Không đủ tiền mua vé (' + fmtVND(FARE) + ')', 'Not enough money for a ticket', '#ff5544'); return 'money'; }
+    if ((p.money || 0) < FARE) {
+      // say the shortfall once, then stay quiet for 4 s (no nagging)
+      if (brokeT <= 0) {
+        brokeT = 4;
+        const lack = FARE - (p.money || 0);
+        toast('Không đủ tiền mua vé (' + fmtVND(FARE) + ') — còn thiếu ' + fmtVND(lack),
+          'Not enough for a ticket (' + fmtVND(FARE) + ') — short by ' + fmtVND(lack), '#ff5544');
+      }
+      return 'money';
+    }
     p.money -= FARE;
     closeMenu();
     ride = { from, to, phase: 'board', t: 0, cam: 0 };
@@ -470,7 +481,7 @@ export function create(ctx) {
       if (ctx.feed && ctx.feed.post) {
         const L = [
           ['Lần đầu đi tàu điện trên cao Cát Linh – Hà Đông! Nhìn phố từ trên cao thấy Hà Nội đẹp lạ 🚇✨', 'First ride on the Cat Linh – Ha Dong skytrain! Hanoi looks different from up here 🚇✨'],
-          ['Vé có ' + fmtVND(FARE) + ' mà được ngắm cả thành phố, lại không lo kẹt xe. Đáng tiền 💯🚇', 'A ' + fmtVND(FARE) + ' ticket, a city view and zero traffic jams. Worth it 💯🚇'],
+          ['Vé có ' + fmtVND(FARE) + ' mà được ngắm cả thành phố, lại không lo tắc đường. Đáng tiền 💯🚇', 'A ' + fmtVND(FARE) + ' ticket, a city view and zero traffic jams. Worth it 💯🚇'],
           ['Ai bảo Hà Nội không có metro? Vừa đi một chuyến êm ru, điều hòa mát rượi 😎', 'Who says Hanoi has no metro? Smooth ride, ice-cold AC 😎'],
         ];
         const l = L[Math.floor(Math.random() * L.length)];
@@ -478,7 +489,7 @@ export function create(ctx) {
       }
     }
     persist();
-    elRide.textContent = `🚇 ${stations[from].vi} → ${stations[to].vi} · O / Esc: bỏ qua (skip)`;
+    elRide.textContent = `METRO · ${stations[from].vi} → ${stations[to].vi} · O / Esc: bỏ qua (skip)`;
     elRide.style.display = 'block';
     toast('Đã mua vé ' + fmtVND(FARE) + ' — tàu đang vào ga', 'Ticket bought — the train is arriving', '#29d17f');
     return 'ok';
@@ -572,8 +583,11 @@ export function create(ctx) {
       g.fillStyle = '#fff'; g.strokeStyle = '#0d6e3f'; g.lineWidth = Math.max(1.5, r * 0.4);
       g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
       if (big) {
+        // full words: "Ga Cát Linh" instead of the old "M Cát Linh"
+        const en = ctx.hud && ctx.hud.lang === 'en';
         g.fillStyle = '#d9ffe9'; g.font = `bold ${Math.max(11, S / 60)}px sans-serif`;
-        g.fillText('M ' + st.vi, x + r * 1.6, y - r * 0.6);
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.fillText(en ? st.en + ' station' : 'Ga ' + st.vi, x + r * 1.6, y - r * 0.6);
       }
     }
     const tp = at(train.s, train.off), [tx, ty] = w2m(tp.x, tp.z);
@@ -581,7 +595,7 @@ export function create(ctx) {
   });
 
   // ---------------- hooks ----------------
-  const RIDE_BLOCK = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
+  const RIDE_BLOCK = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
     'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyF', 'KeyG', 'KeyJ', 'KeyK', 'KeyH', 'KeyT', 'KeyR', 'KeyL', 'KeyQ', 'KeyI', 'KeyV']);
   const typing = (e) => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
   function key(e) {
@@ -622,6 +636,20 @@ export function create(ctx) {
       }
     }
     if (menuAt >= 0 && near !== menuAt) closeMenu();
+    if (brokeT > 0) brokeT -= h;
+    if (vehHintT > 0) vehHintT -= h;
+    // arriving by vehicle (scooter/car) near an entrance: hint once per 12 s —
+    // the O prompt only appears on foot, so riders got no reminder before
+    if (p && !p.onFoot && p.vehicle && !p.dead && !ride && gs.started && vehHintT <= 0) {
+      for (const st of stations) {
+        if (Math.hypot(p.x - st.ex, p.z - st.ez) < 14) {
+          vehHintT = 12;
+          toast('Ga ' + st.vi + ' bên này — vé ' + fmtVND(FARE) + ', xuống xe rồi nhấn E',
+            st.en + ' station nearby — ticket ' + fmtVND(FARE) + ', stop and press E', '#29d17f');
+          break;
+        }
+      }
+    }
   }
   let pulse = 0;
   function frame(dt) {
@@ -629,21 +657,13 @@ export function create(ctx) {
     applyNight();
     pulse += dt;
     if (meshes.entrance) M.entrance.emissiveIntensity = (0.5 + 1.3 * (ctx.night || 0)) * (0.75 + 0.25 * Math.sin(pulse * 3));
-    const show = near >= 0 && menuAt < 0 && !ride && !gs.paused;
-    if (show !== promptShown || (show && elPrompt.dataset.st !== String(near))) {
-      promptShown = show;
-      elPrompt.style.display = show ? 'block' : 'none';
-      if (show) {
-        elPrompt.dataset.st = String(near);
-        elPrompt.textContent = `🚇 Ga ${stations[near].vi} — nhấn O để lên tàu (${fmtVND(FARE)}) · Press O to ride the metro`;
-      }
-    }
+    // the entrance "press E" prompt now comes from nearby.js (#nb-hint)
   }
 
   return {
     id: 'metro',
     help: [
-      { key: 'O', vi: 'Lên tàu điện trên cao (đứng ở lối vào ga, vé 8.000₫); khi đang đi: bỏ qua', en: 'Ride the metro (stand at a station entrance, 8,000₫ ticket); during a ride: skip' },
+      { key: 'E', vi: 'Lên tàu điện trên cao (đứng ở lối vào ga, vé 8.000₫); khi đang đi: bỏ qua', en: 'Ride the metro (stand at a station entrance, 8,000₫ ticket); during a ride: skip' },
     ],
     key, update, frame,
     stations, train, pillars,

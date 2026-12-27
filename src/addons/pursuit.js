@@ -8,7 +8,8 @@
 //     current direction), with a spike strip in front: crossing it blows the
 //     tyres (speed capped for 8 s). The cars are solid; the officers there
 //     count as police sight.
-//   * Helicopter (4+ stars): flies in, circles above the suspect and tracks
+//   * Patrol cars join the chase at 4 stars (core/34_police.js, police.tier).
+//   * Helicopter (5 stars): flies in, circles above the suspect and tracks
 //     him with a lagging searchlight cone at night. It sees the player unless
 //     he hides under Long Biên bridge or in the covered Old Quarter alleys.
 //   * Radio chatter: "📻 Đối tượng đi xe máy đỏ, hướng Hàng Bài" — real
@@ -16,6 +17,7 @@
 //     wanted.js remembers, roadblock and search calls.
 //   * Phây post when the player escapes a helicopter chase.
 // Everything is built once and pooled (2 cars, 1 strip, 1 helicopter).
+import { streetAt } from '../core/streets.js';
 import { KIT, LAYOUT } from '../core/00_const.js';
 
 const LVL4_T = 25, LVL5_T = 55;          // s at 3 stars (seen) before 4 / 5 stars
@@ -25,39 +27,6 @@ const FLAT_T = 8, FLAT_VMAX = 7;         // blown tyres: seconds, speed cap m/s
 const HELI_ALT = 55, HELI_R = 32;
 const CHATTER_GAP = 13;
 
-// ---- street names (Old Quarter lattice rows / columns, lake ring, arterials) ----
-const OQ_ROWS = ['Hàng Bông', 'Hàng Gai', 'Hàng Bạc', 'Hàng Đào', 'Hàng Quạt',
-  'Hàng Đường', 'Hàng Mã', 'Hàng Chiếu', 'Hàng Đậu', 'Phùng Hưng'];       // z = -60 - 62 j
-const OQ_COLS = ['Hàng Bè', 'Hàng Buồm', 'Tạ Hiện', 'Mã Mây', 'Lương Văn Can',
-  'Hàng Thiếc', 'Hàng Chĩnh', 'Hàng Giấy', 'Đào Duy Từ', 'Hàng Hòm'];      // x = 312 + 63.8 i
-const ascii = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
-export function streetAt(x, z) {
-  const LB = LAYOUT.longBien;
-  let n;
-  if (x > LB.x0 && x < LB.x1 && Math.abs(z - LB.z) < 14) n = 'cầu Long Biên';
-  else if (x > 1320) n = 'Gia Lâm';
-  else if (x > 1010 && x < 1300) n = 'sông Hồng';
-  else if (Math.abs(x - 1000) < 12 && z > -160 && z < 760) n = 'Trần Nhật Duật';
-  else if (Math.abs(x - 878) < 10 && z > -60 && z < 460) n = 'Trần Quang Khải';
-  else if (x > 300 && x < 892 && z > -630 && z < -50) {
-    const j = Math.round((-60 - z) / 62), i = Math.round((x - 312) / 63.8);
-    const dz = Math.abs(z - (-60 - 62 * j)), dx = Math.abs(x - (312 + 63.8 * i));
-    n = dz <= dx ? OQ_ROWS[Math.max(0, Math.min(9, j))] : OQ_COLS[Math.max(0, Math.min(9, i))];
-  } else {
-    const r = Math.hypot(x / 272, z / 232);
-    if (r > 0.8 && r < 1.3) {
-      const a = Math.atan2(z / 232, x / 272);                 // 0 = east, -pi/2 = north
-      n = Math.abs(a + Math.PI / 2) < Math.PI / 4 ? 'Cầu Gỗ' : Math.abs(a) <= Math.PI / 4 ? 'Đinh Tiên Hoàng'
-        : Math.abs(a - Math.PI / 2) < Math.PI / 4 ? 'Hàng Khay' : 'Lê Thái Tổ';
-    } else if (z > 232 && z < 560 && Math.abs(x) < 420) n = 'Hàng Bài';
-    else if (Math.hypot((x + 560) / 430, (z + 620) / 360) < 1.3) n = x > -560 ? 'Thanh Niên' : 'Lạc Long Quân';
-    else if (x < -400 && z > -90 && z < 330) n = 'Hùng Vương';
-    else if (x > 380 && x < 1000 && z > 410 && z < 990) n = 'Trần Duy Hưng';
-    else if (Math.abs(z - 760) < 20) n = 'Đại Cồ Việt';
-    else n = x < 0 ? 'Nguyễn Thái Học' : 'Lý Thường Kiệt';
-  }
-  return [n, ascii(n)];
-}
 // colour names from a hex (HSL buckets)
 export function colorName(hex) {
   if (hex === undefined || hex === null || hex < 0) return null;
@@ -88,17 +57,23 @@ export function create(ctx) {
   const ps = player.state;
   const R = city.roads;
   const wanted = () => (ctx.addons || []).find((a) => a && a.id === 'wanted') || null;
-  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // item 18 (story quiet): while a story mission is active the police do not add to
+  // the noise — no radio chatter, no new roadblocks, no new helicopter. Obstacles
+  // already deployed keep playing out; chatter/pursuit resumes when the story ends.
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
+  const toast = (vi, en, col, opts) => { if (storyOn()) return; if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col, opts); };
   const stats = { roadblocks: 0, spiked: 0, carHits: 0, helis: 0, heliEscapes: 0, chatter: 0 };
 
   // ---------------- radio chatter ----------------
   let chatT = 4, lastRadio = null;
   function radio(vi, en, force) {
+    if (storyOn()) return false;
     if (!force && chatT > 0) return false;
     chatT = CHATTER_GAP;
     lastRadio = { vi, en, t: ctx.state.t };
     stats.chatter++;
-    toast('📻 ' + vi, '📻 ' + en, '#9ad0ff');
+    // item 14 (2026-12-22): police radio chatter goes to the corner stack
+    toast('📻 ' + vi, '📻 ' + en, '#9ad0ff', { corner: true });
     return true;
   }
   function describe(d) {
@@ -153,6 +128,7 @@ export function create(ctx) {
     }
     return g;
   }
+  police.makeCar = policeCar;
   function spikeStrip() {
     const g = new THREE.Group();
     part(g, box, M.strip, 1, 0.06, 0.7, 0, 0.04, 0).castShadow = false;
@@ -230,7 +206,11 @@ export function create(ctx) {
     rb.street = streetAt(p.x, p.z);
     ctx.scene.add(rb.group);
     stats.roadblocks++;
-    radio('Lập chốt chặn tại ' + rb.street[0] + '! Rải đinh trên đường', 'Roadblock set up on ' + rb.street[1] + '! Spike strip down', true);
+    // LOI: "rải đinh" is the scatterer's crime (nails.js pays to bust him);
+    // police lay a spike strip, wording must not sound like the same crime
+    // code58 bug2: no blind radio at set-up time — the call is deferred (rb.said)
+    // and goes out from updateRb only once the player can see the block
+    rb.said = false;
     return true;
   }
   function clearRoadblock() {
@@ -238,7 +218,7 @@ export function create(ctx) {
     rb.on = false; rb.cd = RB_COOLDOWN;
     if (rb.group.parent) rb.group.parent.remove(rb.group);
   }
-  let flatT = 0;
+  let flatT = 0, tripT = 0;
   function stepRoadblock(h) {
     const v = ps.vehicle && !ps.onFoot ? ps.vehicle : null;
     // blown tyres: speed cap while the timer runs
@@ -249,8 +229,25 @@ export function create(ctx) {
         if (sp > FLAT_VMAX) { const k = Math.max(FLAT_VMAX / sp, Math.exp(-2.5 * h)); s.vx *= k; s.vz *= k; s.speed = sp * k; ps.speed = s.speed; }
       }
     }
+    // GOPY: spikes bite ankles too — a suspect crossing the strip on foot
+    // stumbles (speed bled off for a beat), not a free pass through
+    if (tripT > 0) {
+      tripT -= h;
+      if (ps.onFoot) {
+        const k = Math.exp(-6 * h);
+        ps.vx *= k; ps.vz *= k; ps.speed = Math.hypot(ps.vx, ps.vz);
+      }
+    }
     if (!rb.on) return;
     rb.t += h;
+    // code58 bug2: deferred radio — fire once the block is seen (<150 m, LOS, in frame)
+    if (!rb.said) {
+      const d0 = Math.hypot(ps.x - rb.x, ps.z - rb.z);
+      if (d0 < 150 && rbSeen()) {
+        rb.said = true;
+        radio('Lập chốt chặn tại ' + rb.street[0] + '! Trải dải đinh chặn đường', 'Roadblock set up on ' + rb.street[1] + '! Spike strip down', true);
+      }
+    }
     // spike strip: local road coordinates of the player
     const rx = ps.x - rb.sx, rz = ps.z - rb.sz;
     const along = rx * rb.ux + rz * rb.uz, across = rx * rb.uz - rz * rb.ux;
@@ -258,6 +255,11 @@ export function create(ctx) {
       flatT = FLAT_T; stats.spiked++;
       toast('DÍNH ĐINH! Xe xì lốp', 'Spike strip! Tyres blown', '#ff5544');
       if (ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', 6);
+    } else if (!v && ps.onFoot && Math.abs(along) < 0.9 && Math.abs(across) < rb.w / 2 + 0.6 &&
+        Math.abs(ps.speed || 0) > 2 && tripT <= 0) {
+      tripT = 1.1; stats.spiked++;
+      toast('DÍNH ĐINH! Vấp dải đinh, vấp cả người', 'Spike strip! You trip and sprawl', '#ff5544');
+      if (ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', 4);
     }
     // solid cars: circle push-out
     const r = v ? (v.dims ? v.dims.r : 0.6) : 0.35;
@@ -288,10 +290,17 @@ export function create(ctx) {
     const W = wanted();
     return !W || !W.losClear || W.losClear(rb.x, rb.z, x, z);
   };
+  // code58 bug2: the player-side view of a roadblock — line of sight, so the radio never announces a block hidden behind buildings
+  function rbSeen() {
+    const W = wanted();
+    if (W && W.losClear && !W.losClear(ps.x, ps.z, rb.x, rb.z)) return false;
+    return true;
+  }
 
   // ---------------- helicopter ----------------
   const heli = { on: false, leaving: false, x: 0, y: 0, z: 0, tx: 0, tz: 0, a: 0, t: 0, g: new THREE.Group(),
-    rotor: new THREE.Group(), tail: new THREE.Group(), cone: null, spot: null, sees: false, everInChase: false };
+    rotor: new THREE.Group(), tail: new THREE.Group(), cone: null, spot: null, sees: false, everInChase: false,
+    fuel: 0, lostT: 0, seenOnce: false };
   {
     const g = heli.g;
     part(g, new THREE.SphereGeometry(0.5, 14, 10), M.navy, 2.4, 2.0, 4.2, 0, 0, 0);
@@ -341,6 +350,7 @@ export function create(ctx) {
       stats.helis++;
     }
     heli.on = true; heli.leaving = false; heli.t = 0; heli.everInChase = true;
+    heli.fuel = 0; heli.lostT = 0; heli.seenOnce = false; heli.spent = false;   // code32 item 7
     const st = streetAt(ps.x, ps.z);
     radio('Trực thăng đã cất cánh, hỗ trợ truy đuổi khu vực ' + st[0], 'Helicopter airborne, supporting the pursuit near ' + st[1], true);
   }
@@ -364,6 +374,17 @@ export function create(ctx) {
     if (d > 1e-3) { heli.x += dx / d * mv; heli.z += dz / d * mv; }
     heli.y += dy * (1 - Math.exp(-0.8 * h));
     heli.sees = heliSees(ps.x, ps.z);
+    // code32 item 7: chases can't run forever — the heli flies home on fumes
+    // after ~45 s up, or once the suspect stays out of the searchlight 10 s
+    if (!heli.leaving) {
+      if (heli.sees) { heli.seenOnce = true; heli.lostT = 0; }
+      else if (heli.seenOnce) heli.lostT += h;
+      heli.fuel += h;
+      if (heli.fuel > 45 || heli.lostT > 10) {
+        heli.leaving = true; heli.spent = true; heli.t = 0; heli.a = Math.random() * Math.PI * 2;
+        radio('Trực thăng hết nhiên liệu, quay về căn cứ', 'Helicopter low on fuel, returning to base', true);
+      }
+    }
   }
   function hideLight() {
     if (heli.cone.parent) heli.cone.parent.remove(heli.cone);
@@ -423,21 +444,23 @@ export function create(ctx) {
     chatT = Math.max(0, chatT - h);
     rb.cd = Math.max(0, rb.cd - h);
     level = computeLevel(h);
-    if (level > prevStars && level >= 4) toast('TRUY NÃ ' + level + ' SAO', 'Wanted level ' + level, '#ff5544');
+    police.tier = storyOn() ? 0 : level;      // missions keep the plain 3-star chase
+    if (level > prevStars && level >= 4) toast(level === 5 ? 'TRUY NÃ 5 SAO: thêm trực thăng!' : 'TRUY NÃ 4 SAO: ô tô công an vào cuộc!', level === 5 ? '5 stars: the helicopter joins' : '4 stars: patrol cars join the chase', '#ff5544');
     prevStars = level;
 
     // roadblocks at 3+ stars while the police know where you are
-    if (level >= 3 && !rb.on && rb.cd <= 0 && ps.vehicle && !ps.onFoot && !(ps.vehicle.onWater) &&
+    if (level >= 3 && !storyOn() && !rb.on && rb.cd <= 0 && ps.vehicle && !ps.onFoot && !(ps.vehicle.onWater) &&
         Math.abs(ps.speed || 0) > 4 && (!W || W.mode === 'chase')) {
       const p = planRoadblock();
       if (!p || !placeRoadblock(p)) rb.cd = 4;
     }
     stepRoadblock(h);
 
-    // helicopter at 4+ stars; leaves when the level drops below 4
-    if (level >= 4 && (!heli.on || heli.leaving)) startHeli();
-    else if (level < 4 && heli.on && !heli.leaving) {
-      heli.leaving = true; heli.t = 0; heli.a = Math.random() * Math.PI * 2;
+    // helicopter at 5 stars; leaves when the level drops below 5 (or a story
+    // mission starts — it flies off quietly, the radio line is silent via storyOn)
+    if (level >= 5 && !storyOn() && !heli.spent && (!heli.on || heli.leaving)) startHeli();
+    else if ((level < 5 || storyOn()) && heli.on && !heli.leaving) {
+      heli.leaving = true; heli.spent = false; heli.t = 0; heli.a = Math.random() * Math.PI * 2;
       if (police.heat > 0) radio('Trực thăng hết nhiên liệu, quay về căn cứ', 'Helicopter low on fuel, returning to base', true);
     }
     stepHeli(h);
@@ -455,7 +478,7 @@ export function create(ctx) {
     // (GLOBAL_GAP 400 ms), but __demoStep advances game-time with almost no wall-clock,
     // so the single fire-and-forget attempt at postT<=0 can be rejected by a hair and
     // then never retried -> the Phây post silently never lands (regress bug 4).
-    if (postTry) {
+    if (postTry && !storyOn()) {   // item 18: the Phây escape post waits for the story to end
       postT -= h;
       if (postT <= 0) {
         let landed = false;
@@ -468,7 +491,7 @@ export function create(ctx) {
     if (police.heat <= 0.001) {
       // a bust also drops heat to 0 mid-chase; keep the chase memory while the
       // helicopter is still up so the genuine escape (heat -> 0 later) counts once.
-      if (!heli.on) heli.everInChase = false;
+      if (!heli.on) { heli.everInChase = false; heli.spent = false; }
       warnedSwap = false; lastDescKey = null;
     }
 
@@ -512,7 +535,7 @@ export function create(ctx) {
     if (W && W.sightHooks) W.sightHooks.push(rbSees, heliSees);
   }
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
-    ctx.hud.addMapLayer((g, W2M, S) => {
+    ctx.hud.addMapLayer((g, W2M, S, big) => {
       const k = S / 360;
       if (rb.on) {
         const [x, y] = W2M(rb.x, rb.z);
@@ -524,8 +547,18 @@ export function create(ctx) {
         const [x, y] = W2M(heli.x, heli.z);
         g.fillStyle = '#38a0ff'; g.strokeStyle = '#fff'; g.lineWidth = 2 * k;
         g.beginPath(); g.arc(x, y, 6 * k, 0, Math.PI * 2); g.fill(); g.stroke();
-        g.fillStyle = '#fff'; g.font = 'bold ' + Math.round(9 * k) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText('H', x, y + 0.5);
+        // rotor cross instead of the old lone "H" — self-explanatory mark
+        g.strokeStyle = '#fff'; g.lineWidth = 1.5 * k;
+        g.beginPath();
+        g.moveTo(x - 9 * k, y); g.lineTo(x + 9 * k, y);
+        g.moveTo(x, y - 9 * k); g.lineTo(x, y + 9 * k); g.stroke();
+        if (big) {
+          const en = ctx.hud && ctx.hud.lang === 'en';
+          g.fillStyle = '#cfe4ff'; g.textAlign = 'left'; g.textBaseline = 'middle';
+          g.needName = true;
+          g.fillText(en ? 'Helicopter' : 'Trực thăng', x + 10 * k, y);
+          g.needName = false;
+        }
       }
     });
   }
@@ -534,9 +567,9 @@ export function create(ctx) {
     id: 'pursuit', update, frame,
     helpTitle: ['Truy đuổi', 'Police pursuit'],
     help: [
-      { key: '★4-5', vi: 'Bị truy đuổi 3 sao lâu: lên 4 sao (25 giây), 5 sao (55 giây)', en: 'A long 3-star chase escalates to 4 stars (25 s) and 5 stars (55 s)' },
+      { key: '★4-5', vi: 'Bị truy đuổi 3 sao lâu: lên 4 sao (25 giây), 5 sao (55 giây). Từ 4 sao có ô tô công an, đuổi nhanh hơn xe của bạn: chạy thẳng không thoát, phải rẽ ngõ cho khuất mắt', en: 'A long 3-star chase escalates to 4 stars (25 s) and 5 stars (55 s). From 4 stars patrol cars join and every unit is faster than you: break their line of sight' },
       { key: '—', vi: 'Từ 3 sao: chốt chặn xe cảnh sát + dải đinh phía trước (xì lốp 8 giây)', en: '3+ stars: police roadblocks with spike strips ahead (blown tyres 8 s)' },
-      { key: '—', vi: 'Từ 4 sao: trực thăng soi đèn — trốn dưới gầm cầu Long Biên hoặc ngõ nhỏ phố cổ', en: '4+ stars: helicopter searchlight — hide under Long Biên bridge or in Old Quarter alleys' },
+      { key: '—', vi: '5 sao: trực thăng soi đèn — trốn dưới gầm cầu Long Biên hoặc ngõ nhỏ phố cổ', en: '5 stars: helicopter searchlight — hide under Long Biên bridge or in Old Quarter alleys' },
       { key: '—', vi: 'Cảnh sát nhớ màu xe: đổi xe khi không ai thấy để khó bị nhận ra', en: 'Police remember your ride: switch vehicles unseen to be harder to spot' },
     ],
     stats, streetAt, colorName,
@@ -555,3 +588,4 @@ export function create(ctx) {
   ctx.pursuit = api;
   return api;
 }
+export { streetAt };

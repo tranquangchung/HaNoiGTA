@@ -3,16 +3,18 @@
 //      Ride or walk within 2 m to collect; money reward, milestones at 10/20/30.
 //   2. "Camera phạt nguội": 6 roadside speed cameras on the longest roads. Passing
 //      one in a vehicle snaps your speed (personal best per camera); above
-//      100 km/h a small fine + a little police heat.
+//      70 km/h a small fine + a little police heat.
 //   3. "Đường đua thời gian": time trials between landmarks. Drive through the
-//      golden start gate, then through each cyan gate; best time is saved.
+//      gold-flag gate, then through each cyan flag gate; best time is saved.
 //      (Stunt ramps were not possible: vehicles are glued to city.groundY.)
 // Progress persists in localStorage 'hanoi36_collect'.
+// VIEC 2026-12-26: hết vòng sáng — cổng time-trial là 2 lá cờ (waymark.js chung)
+import { makeGate } from './waymark.js';
 const SAVE_KEY = 'hanoi36_collect';
 const PICK_R = 2.0;           // stamp pickup radius (m)
 const CAM_R = 8.0;            // speed-camera trigger radius (m)
 const CAM_MIN = 20 / 3.6;     // below this speed a camera does not bother (m/s)
-const FINE_KMH = 100;
+const FINE_KMH = 70;
 const FINE = 30000;
 const STAMP_REWARD = 20000;
 const MILESTONES = { 10: 100000, 20: 200000, 30: 500000 };
@@ -238,19 +240,17 @@ export function create(ctx) {
 
   // ---------------- time-trial gates ----------------
   for (const t of TRIALS) t.pts = t.pts.map((p) => { const q = settle(p[0], p[1]); return [q.x, q.z]; });
-  const gateGeo = new THREE.TorusGeometry(4.2, 0.22, 8, 36);
-  const startMat = new THREE.MeshBasicMaterial({ color: 0xffc83a, transparent: true, opacity: 0.85 });
-  const cpMat = new THREE.MeshBasicMaterial({ color: 0x38e1ff, transparent: true, opacity: 0.85 });
+  // VIEC 2026-12-26: vòng torus phát sáng -> cổng 2 lá cờ standing trên mặt đất
   const startGates = TRIALS.map((t) => {
-    const m = new THREE.Mesh(gateGeo, startMat);
+    const m = makeGate(THREE, 0xffc83a, 3.4);
     const [x, z] = t.pts[0], [nx, nz] = t.pts[1];
-    m.position.set(x, gy(x, z) + 4.4, z);
+    m.position.set(x, gy(x, z), z);
     m.rotation.y = Math.atan2(nx - x, nz - z);
     m.userData.noCast = true;
     ctx.scene.add(m);
     return m;
   });
-  const cpGate = new THREE.Mesh(gateGeo, cpMat);
+  const cpGate = makeGate(THREE, 0x38e1ff, 3.4);
   cpGate.visible = false; cpGate.userData.noCast = true;
   ctx.scene.add(cpGate);
   let trial = null;              // { t, idx, time }
@@ -260,9 +260,9 @@ export function create(ctx) {
     const nxt = t.pts[Math.min(idx + 1, t.pts.length - 1)], prv = t.pts[idx - 1];
     const dx = idx + 1 < t.pts.length ? nxt[0] - x : x - prv[0];
     const dz = idx + 1 < t.pts.length ? nxt[1] - z : z - prv[1];
-    cpGate.position.set(x, gy(x, z) + 4.4, z);
+    cpGate.position.set(x, gy(x, z), z);
     cpGate.rotation.y = Math.atan2(dx, dz);
-    cpMat.color.setHex(idx === t.pts.length - 1 ? 0x8aff6a : 0x38e1ff);
+    cpGate.userData.setColor(idx === t.pts.length - 1 ? 0x8aff6a : 0x38e1ff);
     cpGate.visible = true;
   }
   function endTrial() { trial = null; cpGate.visible = false; }
@@ -271,7 +271,9 @@ export function create(ctx) {
   const pill = document.createElement('div');
   pill.className = 'sh-panel';
   pill.id = 'collect-pill';
-  pill.style.cssText = 'position:absolute;top:222px;right:12px;padding:5px 11px;font:800 13px system-ui,sans-serif;' +
+  // VIEC code61: top 222->226 so the TEM pill clears #sh-mapwrap's bottom edge
+  // (minimap got 26px of bottom padding for the street tag; pill overlapped 3px)
+  pill.style.cssText = 'position:absolute;top:226px;right:12px;padding:5px 11px;font:800 13px system-ui,sans-serif;' +
     'color:#ffd166;letter-spacing:.4px;pointer-events:none;white-space:pre;text-align:right;line-height:1.35';
   const hudRoot = document.getElementById('sh-root') || document.getElementById('ui') || document.body;
   hudRoot.appendChild(pill);
@@ -287,7 +289,9 @@ export function create(ctx) {
   let uiT = 0;
   function refreshPill() {
     let s = 'TEM ' + got.size + '/' + stamps.length;
-    if (trial) s += '\n⏱ ' + fmtTime(trial.time) + '  ' + (trial.idx - 1) + '/' + (trial.t.pts.length - 1);
+    // LOI #19b: ASCII "Time" instead of the ⏱ glyph — headless/some phones render
+    // it as a tofu box "▯" next to the checkpoint counter ("▯ 0:12  1/2")
+    if (trial) s += '\nTime ' + fmtTime(trial.time) + '  ' + (trial.idx - 1) + '/' + (trial.t.pts.length - 1);
     if (s !== pillText) { pillText = s; pill.textContent = s; }
   }
   refreshPill();
@@ -308,12 +312,30 @@ export function create(ctx) {
         const [x, y] = w2m(st.x, st.z); g.beginPath(); g.arc(x, y, r * 0.6, 0, 7); g.fill();
       }
     }
+    // speed cameras: white camera on a red badge. code34 VIEC #5: on the big map
+    // the icon alone is enough — six "Camera phạt nguội" texts crowded every
+    // junction; the minimap keeps its short "Camera" tag (there is room there).
+    const cr = big ? Math.max(9, S / 58) : Math.max(7, S / 26);
     for (const c of cams) {
       const [x, y] = w2m(c.x, c.z);
-      g.fillStyle = '#f2f2ee';
-      g.fillRect(x - r * 1.1, y - r * 0.7, r * 2.2, r * 1.4);                 // body
-      g.fillRect(x - r * 0.5, y - r * 1.05, r * 0.8, r * 0.4);                // viewfinder
-      g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(x, y, r * 0.48, 0, 7); g.fill();  // lens
+      if (x < -cr || y < -cr || x > S + cr || y > S + cr) continue;
+      g.fillStyle = '#e02020'; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.5, cr * 0.16);
+      g.beginPath(); g.arc(x, y, cr, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = '#fff';
+      g.fillRect(x - cr * 0.62, y - cr * 0.32, cr * 1.24, cr * 0.8);          // body
+      g.fillRect(x - cr * 0.3, y - cr * 0.55, cr * 0.5, cr * 0.26);           // viewfinder
+      g.fillStyle = '#e02020'; g.beginPath(); g.arc(x, y + cr * 0.08, cr * 0.26, 0, 7); g.fill();  // lens
+      if (big && g.keep) g.keep(x - cr, y - cr, x + cr, y + cr);   // keep labels off the icon
+      g.textBaseline = 'middle';
+      if (!big) {
+        const fs = Math.max(11, Math.round(10 * S / 360 + 4));
+        g.font = 'bold ' + fs + 'px sans-serif';
+        const tw = g.measureText('Camera').width;
+        let lx = x + cr + 3; if (lx + tw > S - 4) lx = x - cr - 3 - tw;
+        const ly = Math.min(Math.max(y, fs), S - fs);
+        g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.9)';
+        g.strokeText('Camera', lx, ly); g.fillStyle = '#ff8a80'; g.fillText('Camera', lx, ly);
+      }
     }
     g.lineWidth = Math.max(1.5, r * 0.45);
     if (trial) {
@@ -364,14 +386,14 @@ export function create(ctx) {
     burst(st.x, st.y, st.z);
     tone([1046, 1318, 1568], 0.22, 0.12);
     const n = got.size;
-    toast('Tem Hà Nội xưa ' + n + '/' + stamps.length + '  +' + fmtMoney(STAMP_REWARD),
-      'Old Hanoi stamp ' + n + '/' + stamps.length, '#ffd166');
+    toast('Tem Hà Nội xưa ' + n + '/' + stamps.length + ', thưởng ' + fmtMoney(STAMP_REWARD) + '.',
+      'Old Hanoi stamp ' + n + '/' + stamps.length, '#ffd166'); // VIEC code48 #7
     if (MILESTONES[n]) {
       addMoney(MILESTONES[n]);
       tone([784, 988, 1175, 1568], 0.3, 0.12, 'triangle');
-      toast(n === stamps.length ? 'BỘ SƯU TẬP HOÀN CHỈNH! +' + fmtMoney(MILESTONES[n])
-        : 'Mốc ' + n + ' con tem! Thưởng +' + fmtMoney(MILESTONES[n]),
-      n === stamps.length ? 'Full stamp collection!' : n + ' stamps milestone bonus', '#8aff6a');
+      toast(n === stamps.length ? 'BỘ SƯU TẬP HOÀN CHỈNH! Thưởng ' + fmtMoney(MILESTONES[n]) + '.'
+        : 'Mốc ' + n + ' con tem! Thưởng ' + fmtMoney(MILESTONES[n]) + '.',
+      n === stamps.length ? 'Full stamp collection!' : n + ' stamps milestone bonus', '#8aff6a'); // VIEC code48 #7
       feedPost(FEED_STAMP, { n }, 'stamps');
     }
     placeStamps();
@@ -397,8 +419,8 @@ export function create(ctx) {
       const fine = Math.min(FINE, p.money || 0);
       addMoney(-fine);
       if (ctx.police && typeof ctx.police.addHeat === 'function') ctx.police.addHeat(0.4, { witnessed: true });   // the camera saw it
-      toast('PHẠT NGUỘI −' + fmtMoney(fine) + ' (quá ' + FINE_KMH + ' km/h)',
-        'Speeding ticket −' + fmtMoney(fine) + ' — worth it?', '#ff9d5c');
+      toast('PHẠT NGUỘI ' + fmtMoney(fine) + ' vì chạy quá ' + FINE_KMH + ' km/h.',
+        'Speeding ticket ' + fmtMoney(fine) + ' — worth it?', '#ff9d5c'); // VIEC code48 #7
     }
     return kmh;
   }
@@ -438,7 +460,7 @@ export function create(ctx) {
       const t = trial.t, [cx, cz] = t.pts[trial.idx];
       const dx = cx - x, dz = cz - z;
       if (!v || busy() || trial.time > 300 || dx * dx + dz * dz > 600 * 600) {
-        toast('Hủy đường đua thời gian', 'Time trial cancelled', '#ff9d5c');
+        toast('Đã hủy đua tính giờ', 'Time trial cancelled', '#ff9d5c');
         endTrial();
       } else if (dx * dx + dz * dz < GATE_R * GATE_R && Math.abs(gy(cx, cz) - y) < 5) {
         if (trial.idx === t.pts.length - 1) {
@@ -470,7 +492,7 @@ export function create(ctx) {
           showGate(trial.t, 1);
           const best = save.tt[TRIALS[i].id];
           tone([880, 1175], 0.15, 0.1);
-          toast('ĐƯỜNG ĐUA THỜI GIAN: ' + TRIALS[i].vi + (best ? ' — kỷ lục ' + fmtTime(best) : ''),
+          toast('ĐUA TÍNH GIỜ: ' + TRIALS[i].vi + (best ? ' — kỷ lục ' + fmtTime(best) : ''),
             'Time trial: ' + TRIALS[i].en + ' — drive through ' + (TRIALS[i].pts.length - 1) + ' gates', '#ffc83a');
           break;
         }
@@ -496,10 +518,7 @@ export function create(ctx) {
       }
     }
     if (camFlashT > 0) { camFlashT -= dt; headMat.emissiveIntensity = camFlashT > 0 ? 2.5 : 0; }
-    const pulse = 0.55 + 0.3 * Math.sin(animT * 4);
-    startMat.opacity = trial ? 0.25 : pulse + 0.1;
-    cpMat.opacity = pulse + 0.1;
-    if (cpGate.visible) cpGate.rotation.z = animT * 0.6;
+    // VIEC 2026-12-26: không còn vòng torus để pulse/xoay — cờ tự bay trong waymark.js
     uiT += dt;
     if (uiT > 0.1) { uiT = 0; refreshPill(); }
   }
@@ -509,8 +528,8 @@ export function create(ctx) {
     helpTitle: ['Sưu tầm', 'Collectibles'],
     help: [
       { key: '—', vi: 'Tem Hà Nội xưa: chạm vào 30 con tem ẩn khắp phố để nhận tiền', en: 'Old Hanoi stamps: touch 30 hidden stamps around town for cash' },
-      { key: '—', vi: 'Camera phạt nguội: chạy qua để ghi tốc độ (quá 100 km/h bị phạt)', en: 'Speed cameras: pass to log your speed (over 100 km/h means a fine)' },
-      { key: '—', vi: 'Đường đua thời gian: chạy qua cổng vàng để bắt đầu, qua các cổng xanh', en: 'Time trials: drive through the gold gate to start, then the cyan gates' },
+      { key: '—', vi: 'Camera phạt nguội: chạy qua để ghi tốc độ (quá 70 km/h bị phạt)', en: 'Speed cameras: pass to log your speed (over 70 km/h means a fine)' },
+      { key: '—', vi: 'Đua tính giờ: chạy qua cổng cờ vàng để bắt đầu, rồi lần lượt qua các cột cờ xanh', en: 'Time trials: drive through the gold-flag gate to start, then the cyan flag gates' },
     ],
     update, frame,
     // test/debug surface

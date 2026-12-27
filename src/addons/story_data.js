@@ -10,13 +10,26 @@
 //             objective{vi,en}, type, params, success[], fail[], joke,
 //             captions[{text, comments[{user,text}]}], hoso }
 
+// Điểm ghép chương: mỗi chương là 1 file story_chN.js xuất CHAPTER/SPOTS/TYPES
+// (giao ước CHUNG.md). Story.js chỉ đọc story_data.js, không import chương.
+import { CHAPTER as CH2, SPOTS as SPOTS_CH2, TYPES as TYPES_CH2 } from './story_ch2.js';
+import { CHAPTER as CH3, SPOTS as SPOTS_CH3, TYPES as TYPES_CH3 } from './story_ch3.js';
+import { CHAPTER as CH4, SPOTS as SPOTS_CH4, TYPES as TYPES_CH4 } from './story_ch4.js';
+import { CHAPTER as CH5, SPOTS as SPOTS_CH5, TYPES as TYPES_CH5 } from './story_ch5.js';
+import { CHAPTER as CH6, SPOTS as SPOTS_CH6, TYPES as TYPES_CH6 } from './story_ch6.js';
+import { CHAPTER as CH7, SPOTS as SPOTS_CH7, TYPES as TYPES_CH7 } from './story_ch7.js';
+import { CHAPTER as CH8, SPOTS as SPOTS_CH8, TYPES as TYPES_CH8 } from './story_ch8.js';
+import { CHAPTER as CH9, SPOTS as SPOTS_CH9, TYPES as TYPES_CH9 } from './story_ch9.js';
+import { CHAPTER as CH10, SPOTS as SPOTS_CH10, TYPES as TYPES_CH10 } from './story_ch10.js';
+import { HOURS, GATES } from './story_pay.js';
+
 // ---- Mở đầu: phòng giam (nguyên văn) ----
 export const INTRO = {
   place: { vi: 'Phòng giam', en: 'The cell' },
   lines: [
     { sp: 'Bạn tù', vi: 'Thế mày vào đây vì tội gì?' },
     { sp: 'Minh', vi: 'Chuyện dài lắm...' },
-    { sp: 'Minh', vi: '...Bắt đầu từ một ổ bánh mì.' },
+    { sp: 'Minh', vi: '...Bắt đầu từ một cái bánh mì.' },
   ],
 };
 
@@ -32,90 +45,103 @@ const CH1 = {
 
     // ---- 1. Ổ bánh mì đầu tiên (bread) ----
     {
-      id: 'ch1m1', num: 1, title: 'Ổ bánh mì đầu tiên', type: 'bread', hoso: false,
+      id: 'ch1m1', num: 1, title: 'Cái bánh mì đầu tiên', type: 'bread', hoso: false,
       giver: {
-        name: 'Cô Tư bánh mì',
-        short: 'Cô Tư',
+        name: 'Cô Lụa bánh mì',
+        short: 'Cô Lụa',
         where: { vi: 'Quán trà đá Hàng Bồ, phố cổ', en: 'Iced-tea stall, Hang Bo st., Old Quarter' },
         // dòng mục tiêu HUD khi cần tìm người phát nhiệm vụ (bug 2026-12-11: user
-        // không tìm thấy Cô Tư) — fallback chung ở panelTick nếu thiếu
-        objVi: 'Tìm Cô Tư — quán trà đá Hàng Bồ (Q để nói chuyện)',
-        objEn: 'Find Cô Tư — iced-tea stall, Hang Bo st. (Q to talk)',
+        // không tìm thấy Cô Lụa) — fallback chung ở panelTick nếu thiếu
+        objVi: 'Tìm Cô Lụa — quán trà đá Hàng Bồ (Q để nói chuyện)',
+        objEn: 'Find Cô Lụa — iced-tea stall, Hang Bo st. (Q to talk)',
         spot: 'hangbo',
       },
       intro: [
-        { sp: 'Cô Tư', vi: 'Minh! Ba ổ bánh mì nóng đây. Giao cho ba khách trong phố cổ.' },
-        { sp: 'Cô Tư', vi: 'Bánh nguội là khách mất hết khiếu nại đó nghe.' },
-        { sp: 'Minh', vi: 'Dạ, con đi liền!' },
+        { sp: 'Cô Lụa', vi: 'Minh! Ba cái bánh mì nóng đây. Giao cho ba khách trong phố cổ.' },
+        { sp: 'Cô Lụa', vi: 'Nhanh lên con nhé, bánh nguội là khách trả lại hết đấy!' },
+        { sp: 'Minh', vi: 'Dạ, con giao ngay đây!' },
       ],
       objective: {
-        vi: 'Giao 3 ổ bánh mì cho 3 khách ở phố cổ trước khi nguội — thanh "độ nóng" tụt dần theo giờ.',
+        vi: 'Giao 3 cái bánh mì cho 3 khách ở phố cổ trước khi nguội — thanh "độ nóng" cứ tụt dần, đừng la cà.',
         en: 'Deliver 3 banh mi to 3 customers in the Old Quarter before they go cold — the heat bar drains.',
       },
-      // F1 (v11fix pz11): heat0 100→150 — drain 1.15%/s cho ngân sách 87s sim,
-      // trong khi 3 chân giao (offs cũ ~465m, đi bộ 2.4 m/s) cần ~195s+: nhiệm
-      // vụ bất khả thi kể cả khi đường thông. 150 = 130s, khớp offs mới (~209m).
-      params: { count: 3, heat0: 150, drain: 1.15, arriveR: 9, arriveSpeed: 6 },
+      // Q5.md item 6 (2026-12-22): drain 1.15 => 87s budget, but the near-optimal
+      // road route (pilot.js autopilot) won at sim 79.25s with ~9% heat left —
+      // impossible for a first-time player. 0.5 => 200s (~2.5x best route).
+      // LOI #40 item 4 (2026-12-22): user asked to DOUBLE the timer for mission 1
+      // only: drain 0.5 => 0.25 (~400s). Other missions keep their timers.
+      // LOI #40 item 2: customers get real names + real Old Quarter streets (the
+      // names on the shop signs where they stand: Hang Quat / Hang Bac / Hang Duong) so the
+      // mission board can say WHO + WHERE; stop coords are still computed from
+      // the giver spot in story.js — nothing hard-coded here.
+      params: {
+        count: 3, heat0: 100, drain: 0.25, arriveR: 9, arriveSpeed: 6,
+        customers: [
+          { name: 'cô Hồng', street: 'Hàng Quạt' },
+          { name: 'chú Bình', street: 'Hàng Bạc' },
+          { name: 'bác Sen', street: 'Hàng Đường' },
+        ],
+      },
       success: [
-        { sp: '', vi: 'Ba ổ bánh mì, ba khách, còn nóng hổi. 20k đầu tiên trong đời.' },
+        { sp: '', vi: 'Ba cái bánh mì, ba khách, còn nóng hổi. Tiền công 20k, vừa đủ mua lại đúng một cái.' },
       ],
       fail: [
-        { sp: '', vi: 'Bánh nguội hỏng mất... Giao đủ 3 ổ trước khi thanh "độ nóng" về 0!' },
+        { sp: '', vi: 'Bánh nguội hỏng mất... Giao đủ 3 cái trước khi thanh "độ nóng" về 0!' },
       ],
-      joke: 'Khách thứ ba: "Sao còn nửa ổ?" — "Dạ bánh nóng quá, em thổi hộ."',
+      joke: 'Khách thứ ba: "Sao còn nửa cái?" — "Dạ bánh nóng quá, cháu nếm hộ xem có bỏng không ạ."',
       captions: [
-        CAP('Thu nhập 20k, chi phí nửa ổ bánh mì. Lãi ròng: kinh nghiệm 💪',
-          '@baTu_nuocche', 'thằng này được, ăn vụng có nửa ổ thôi 😂'),
+        CAP('Thu nhập 20k, chi phí nửa cái bánh mì. Lãi ròng: kinh nghiệm 💪',
+          '@baTu_nuocche', 'thằng này được, ăn vụng có nửa cái thôi 😂'),
         CAP('Tiền với tôi không là vấn đề. Vấn đề là tôi không có tiền.',
           '@beo_tahien', 'cho tao vay 50k'),
         CAP('Ngày đầu đi làm. Bánh mì nóng, tay nóng, ví lạnh 🥖',
-          '@khach_so3', 'trả em nửa ổ kia đây'),
+          '@khach_so3', 'trả bác nửa cái kia đây'),
       ],
     },
 
     // ---- 2. Khách Tây bản đồ giấy (taxi_map) ----
     {
-      id: 'ch1m2', num: 2, title: 'Khách Tây bản đồ giấy', type: 'taxi_map', hoso: false,
+      id: 'ch1m2', num: 2, title: 'Khách Tây bản đồ giấy', type: 'taxi_map', hoso: false, needBike: true,
       giver: {
         name: 'John (khách Tây)',
-        where: { vi: 'Đầu phố Nguyễn Hữu Huân, bờ đông hồ Gươm', en: 'Nguyen Huu Han st., east shore of Hoan Kiem lake' },
+        where: { vi: 'Đầu phố Đinh Tiên Hoàng, bờ đông hồ Gươm', en: 'Dinh Tien Hoang st., east shore of Hoan Kiem lake' },
         spot: 'nguyenhuuhan',
       },
       intro: [
         { sp: 'John', vi: 'Hi! I have map... 1998! Best map. Bridge — very far, very beautiful!' },
         { sp: 'John', vi: 'You drive, I navigate. OK?' },
-        { sp: 'Minh', vi: 'Dạ... được anh. (Cơ mà đường thì con thuộc hơn cơ.)' },
+        { sp: 'Minh', vi: 'Dạ... được anh. (Nhưng mà đường thì em thuộc hơn.)' },
       ],
       objective: {
-        vi: 'Chở John từ Nguyễn Hữu Huân đến cầu Long Biên. Mỗi lần anh ta chỉ đường theo bản đồ giấy 1998, chọn một câu trả lời — chọn sai là vòng xa thêm.',
-        en: 'Drive John from Nguyen Huu Han to Long Bien bridge. Each time he navigates by the 1998 paper map, pick a reply — wrong picks add detours.',
+        vi: 'Chở John từ Đinh Tiên Hoàng đến cầu Long Biên. Anh ấy chỉ đường theo bản đồ giấy năm 1998, Minh phải chọn câu trả lời. Chọn sai là đi vòng xa hơn.',
+        en: 'Drive John from Dinh Tien Hoang to Long Bien bridge. Each time he navigates by the 1998 paper map, pick a reply — wrong picks add detours.',
       },
       params: { legs: 3, time: 300, pickupR: 7, destR: 30, wrongToast: 'John kiên nhẫn chỉ lại đường...' },
       // mỗi lượt: 3 lựa chọn, đúng một cái ok:true; cái sai thêm điểm vòng xa (runtime tự tính toạ độ)
       choices: [
         [
-          { vi: '"Đi thẳng hướng cầu, chú tài xế lo được."', en: '"Straight toward the bridge, driver knows."', ok: true },
-          { vi: '"Đi theo biển một chiều kia chắc tắt hơn!"', en: '"The one-way sign looks shorter!"', detour: 1 },
-          { vi: '"Vòng qua hồ Tây cho rộng đường."', en: '"Loop past West Lake for space."', detour: 2 },
+          { vi: '"Cứ đi thẳng ra cầu, em thuộc đường mà anh."', en: '"Straight toward the bridge, leave it to me."', ok: true },
+          { vi: '"Mình rẽ vào đường một chiều kia cho gần!"', en: '"The one-way sign looks shorter!"', detour: 1 },
+          { vi: '"Vòng qua hồ Tây cho thoáng đường."', en: '"Loop past West Lake for space."', detour: 2 },
         ],
         [
           { vi: '"OK man, bridge. Very fast!"', en: '"OK man, bridge. Very fast!"', ok: true },
-          { vi: '"Luồn theo con hẻm nhỏ, shortcut nhé."', en: '"Cut through the small lanes, shortcut."', detour: 1 },
-          { vi: '"Đi vòng theo bờ hồ, ngắm cảnh đã."', en: '"Circle the lake, enjoy the view."', detour: 2 },
+          { vi: '"Chui qua ngõ này là tới, đường tắt đấy anh."', en: '"Cut through the small lanes, shortcut."', detour: 1 },
+          { vi: '"Đi vòng theo bờ hồ, ngắm cảnh cho đẹp."', en: '"Circle the lake, enjoy the view."', detour: 2 },
         ],
         [
-          { vi: '"Gần rồi! Đi thẳng, cây cầu kia là thật."', en: '"Almost! Straight on, that bridge is real."', ok: true },
+          { vi: '"Sắp tới rồi, đi thẳng thôi. Cầu ngay trước mặt kìa anh, không cần bản đồ đâu!"', en: '"Almost! Straight on, that bridge is real."', ok: true },
           { vi: '"Rẽ phải, đây là đường tắt... chắc vậy."', en: '"Turn right, this is the shortcut... probably."', detour: 1 },
-          { vi: '"Dừng đã, chụp lại bản đồ cái đã anh."', en: '"Stop first, let me re-photograph the map."', detour: 2 },
+          { vi: '"Khoan anh, cho em chụp tấm bản đồ này làm kỷ niệm đã."', en: '"Stop first, let me re-photograph the map."', detour: 2 },
         ],
       ],
       success: [
-        { sp: '', vi: 'John xuống cầu, chụp cầu Long Biên 47 tấm. "Very good driver!"' },
+        { sp: '', vi: 'John xuống xe, chụp cầu Long Biên 47 tấm. "Very good driver!"' },
       ],
       fail: [
         { sp: '', vi: 'Hết giờ. John giơ bản đồ lên: "Map... my map!" Thử lại nhé.' },
       ],
-      joke: 'Bản đồ vẽ cả cây cầu chưa xây. Anh ta vẫn đúng hơn Minh.',
+      joke: 'Bản đồ in từ năm 1998, đường đổi hết rồi. Thế mà John vẫn chỉ đúng nhiều hơn Minh.',
       captions: [
         CAP('Hôm nay chở khách quốc tế. Tiếng Anh của tôi: Yes, No, Phở.',
           '@john_backpack', "Very good driver. He say 'Phở' 47 times."),
@@ -128,34 +154,37 @@ const CH1 = {
 
     // ---- 3. Kẽ hở ba mươi phân (park_gap) ----
     {
-      id: 'ch1m3', num: 3, title: 'Kẽ hở ba mươi phân', type: 'park_gap', hoso: false,
+      id: 'ch1m3', num: 3, title: 'Kẽ hở ba mươi phân', type: 'park_gap', hoso: false, needBike: true,
       giver: {
         name: 'Ông Tài (chủ chiếc xe máy bên trái)',
         where: { vi: 'Phố Hàng Mã, gần chợ', en: 'Hang Ma st., near the market' },
         spot: 'hangma',
       },
       intro: [
-        { sp: 'Ông Tài', vi: 'Kẽ giữa hai chiếc xe máy này — đỗ vừa vào là tài.' },
-        { sp: 'Ông Tài', vi: 'Nhưng chạm phải xe nào thì cõng tiền bồi thường đó... à nhầm, tiền phạt đó.' },
-        { sp: 'Minh', vi: 'Chắc... dễ mà anh?' },
+        { sp: 'Ông Tài', vi: 'Kẽ giữa hai xe này bé tí. Cháu đỗ lọt vào được thì bác phục.' },
+        { sp: 'Ông Tài', vi: 'Mà quệt vào xe nào là đền xe đấy nhé. Cái bên trái là xe bác, đắt lắm.' },
+        { sp: 'Minh', vi: 'Chắc... dễ mà bác?' },
       ],
       objective: {
-        vi: 'Đỗ xe vào khe giữa hai xe máy ở Hàng Mã: dừng yên trong kẽ hở 1,5 giây mà không chạm xe nào (chạm = thử lại).',
+        vi: 'Đỗ xe vào khe giữa hai xe máy ở Hàng Mã: dừng yên trong khe 1,5 giây, không chạm xe nào. Chạm là phải làm lại.',
         en: 'Park in the gap between two scooters on Hang Ma: hold still inside for 1.5 s without touching either (touch = retry).',
       },
-      params: { hold: 1.5, slotR: 2.4, touchR: 1.7, gap: 1.0 },
+      // fix(v1-mis): touchR 1.7 -> 1.0. off (tu slot den moi xe) = touchR + gap (story.js)
+      // nen HINH hai xe giu nguyen (off = 2.0); chi mien an toan theo truc mo rong tu
+      // 2*(off-touchR) = 0.6 m len 2*gap = 2.0 m. gap truoc day khong noi nao doc (dead data).
+      params: { hold: 1.5, slotR: 2.4, touchR: 1.0, gap: 1.0 },
       // gag: đỗ xong không ra được xe (hiện bằng thoại + camera)
       gag: [
-        { sp: 'Minh', vi: '...Ơ. Vào được rồi. Mà sao xe không nhích ra được?' },
-        { sp: 'Minh', vi: 'Hai xe sát quá. Chắc tối nay ngủ trên xe.' },
+        { sp: 'Minh', vi: 'Ơ... vào được rồi. Mà giờ ra kiểu gì?' },
+        { sp: 'Minh', vi: 'Hai bên sát quá, xuống xe cũng không được. Chắc tối nay ngủ luôn ở đây.' },
       ],
       success: [
-        { sp: '', vi: 'Vừa khít từng phân. Cả phố Hàng Mã đứng lặng vì nể.' },
+        { sp: '', vi: 'Vừa khít từng phân. Cả phố Hàng Mã đứng xem, im phăng phắc.' },
       ],
       fail: [
         { sp: '', vi: 'Xước vào xe ai đó rồi. Thử lại — từ từ thôi!' },
       ],
-      joke: 'Đỗ vừa khít. Rồi nhận ra mình cũng không có cách nào để ra.',
+      joke: 'Đỗ vừa khít. Rồi Minh nhận ra: mình quên tính đường ra.',
       captions: [
         CAP('Đỗ xe đẳng cấp thế giới 😎',
           '@hangma_shop', 'anh ơi 3 tiếng rồi xe anh vẫn chắn cửa em'),
@@ -168,15 +197,15 @@ const CH1 = {
 
     // ---- 4. Đúng vạch trắng 📒 (redline5) ----
     {
-      id: 'ch1m4', num: 4, title: 'Đúng vạch trắng 📒', type: 'redline5', hoso: true,
+      id: 'ch1m4', num: 4, title: 'Đúng vạch trắng 📒', type: 'redline5', hoso: true, needBike: true,
       giver: {
         name: 'Chú bảo vệ (trạm Hàng Da)',
         where: { vi: 'Trạm bảo vệ đầu phố Hàng Da', en: 'Security post, Hang Da st.' },
         spot: 'hangda',
       },
       intro: [
-        { sp: 'Chú bảo vệ', vi: 'Nhóc, tài xế thực thụ là dừng đúng vạch khi đèn đỏ.' },
-        { sp: 'Chú bảo vệ', vi: 'Năm ngã tư quanh Hàng Da. Đèn đỏ mà cứ lao là gặp chuyện với CSGT đó.' },
+        { sp: 'Chú bảo vệ', vi: 'Nhóc, tay lái giỏi hay không, nhìn lúc dừng đèn đỏ là biết.' },
+        { sp: 'Chú bảo vệ', vi: 'Đi hết năm ngã tư quanh Hàng Da cho tao xem. Đèn đỏ mà cứ lao là công an tóm đấy.' },
       ],
       objective: {
         vi: 'Dừng đúng vạch ở 5 ngã tư liên tiếp quanh Hàng Da khi đèn đỏ. Vượt đèn = hỏng hết.',
@@ -184,7 +213,7 @@ const CH1 = {
       },
       params: { need: 5, areaR: 320, minSep: 70, stopR: 11, stopSpeed: 1.5, runSpeed: 5, stopHold: 0.8 },
       // lần gặp đầu tiên với anh Phong (nguyên văn)
-      phong: { sp: 'Anh Phong', vi: 'Dừng đúng vạch. Tốt. Anh nhớ mặt em rồi.' },
+      phong: { sp: 'Anh Phong', vi: 'Dừng đúng vạch, tốt. Tại anh mải nhìn em nên quên phanh. Anh nhớ mặt em rồi đấy.' },
       // 📒: ghi hồ sơ anh Phong khi xong nhiệm vụ
       hosoAdd: {
         vi: 'Dừng đúng vạch đèn đỏ ở 5 ngã tư quanh Hàng Da',
@@ -194,33 +223,33 @@ const CH1 = {
         { sp: '', vi: '5/5 đúng vạch. Và lần đầu tiên trong đời, bị tông vì... đi đúng luật.' },
       ],
       fail: [
-        { sp: '', vi: 'Vượt đèn đỏ! Chỗ này CSGT đứng chờ nhóc ơi. Thử lại.' },
+        { sp: '', vi: 'Vượt đèn đỏ rồi! Công an đứng ngay kia kìa nhóc. Làm lại đi.' },
       ],
-      joke: 'Dừng chuẩn đến mức xe sau tông vào. Xe sau là anh Phong. Lần gặp đầu tiên.',
+      joke: 'Dừng chuẩn quá, xe sau không kịp phanh nên tông luôn. Xe sau là xe công an. Minh và anh Phong quen nhau như thế.',
       captions: [
-        CAP('Hôm nay đi đúng luật mà vẫn bị tông. Luật quả táo à???',
-          '@anhPhong_CSKV', 'Dừng đúng vạch. Tốt. Anh nhớ mặt em rồi.'),
-        CAP('Bị công an tông xe. Đòi đền thì sợ, không đòi thì tiếc 🥲',
+        CAP('Hôm nay đi đúng luật mà vẫn bị tông. Luật quả táo đi vắng à??? 🍎',
+          '@anhPhong_CSKV', 'Dừng đúng vạch, tốt. Tại anh mải nhìn em nên quên phanh. Anh nhớ mặt em rồi đấy.'),
+        CAP('Bị công an tông xe. Đòi đền thì sợ, không đòi thì xót xe 🥲',
           '@anhPhong_CSKV', 'em cứ đòi đi'),
-        CAP('Lần đầu trong đời dừng đèn đỏ đủ 5 ngã tư. Có ai tin không?',
+        CAP('Lần đầu trong đời dừng đèn đỏ đủ cả 5 ngã tư. Nói ra không ai tin.',
           '@anhPhong_CSKV', 'anh tin. Anh đi sau mà.'),
       ],
     },
 
     // ---- 5. Năm khách một giờ (taxi_chain5) ----
     {
-      id: 'ch1m5', num: 5, title: 'Năm khách một giờ', type: 'taxi_chain5', hoso: false,
+      id: 'ch1m5', num: 5, title: 'Năm khách một giờ', type: 'taxi_chain5', hoso: false, needBike: true,
       giver: {
         name: 'Nhóm khách đợi xe (vòng hồ Gươm)',
         where: { vi: 'Vòng hồ Gươm, phía đường Lê Thái Tổ', en: 'Hoan Kiem lake ring, Le Thai To side' },
         spot: 'holuom',
       },
       intro: [
-        { sp: 'Minh', vi: 'Năm cuốc liên tiếp quanh hồ, mỗi khách một tính. Xong ca là ăn.' },
-        { sp: 'Minh', vi: 'Mà lỡ ai đó giữa chừng thì... đứt chuỗi, làm lại từ khách đó.' },
+        { sp: 'Minh', vi: 'Năm cuốc liền quanh hồ, mỗi khách một tật. Chạy hết là có tiền ăn tối.' },
+        { sp: 'Minh', vi: 'Khách nào bực quá bỏ xe giữa đường thì phải quay lại chở khách đó từ đầu.' },
       ],
       objective: {
-        vi: 'Chở 5 khách quanh hồ Gươm, mỗi khách một yêu cầu kỳ quặc (say xe, trễ giờ, trà sữa, nói nhiều, kính đen). Đứt một là thử lại từ khách đó.',
+        vi: 'Chở 5 khách quanh hồ Gươm, mỗi khách một yêu cầu: người say xe, người muộn giờ, người thèm trà sữa... Khách nào giận bỏ đi thì chở lại từ khách đó.',
         en: 'Chain 5 passengers around Hoan Kiem lake, each with a weird request (motion-sick, late, milk-tea, chatty, sunglasses man). Drop one and you retry from that passenger.',
       },
       params: {
@@ -233,19 +262,19 @@ const CH1 = {
       },
       // 5 khách + tính cách (thứ tự = thứ tự chuỗi)
       quirks: [
-        { key: 'sick', name: 'Cô gái say xe', vi: 'Đi nhẹ chân thôi, em say xe dữ lắm!', en: 'Drive gently, I get very motion-sick!' },
-        { key: 'late', name: 'Anh khách trễ giờ', vi: 'Nhanh giúp em, trễ cuộc họp mất!', en: 'Hurry, I will miss my meeting!' },
-        { key: 'tea', name: 'Chị khách trà sữa', vi: 'Tới nơi rồi ghé mua giúp em ly trà sữa nhé!', en: 'After the drop, grab me a milk tea!' },
-        { key: 'chatty', name: 'Bác khách nói nhiều', vi: 'À mà hồi thời bao cấp cái chỗ này biết bao là kỷ niệm...', en: 'Back in the subsidy era, oh the memories...' },
+        { key: 'sick', name: 'Cô gái say xe', vi: 'Đi nhẹ ga thôi, em say xe lắm đấy!', en: 'Drive gently, I get motion-sick!' },
+        { key: 'late', name: 'Anh khách muộn giờ', vi: 'Nhanh giúp em, kẻo muộn họp mất!', en: 'Hurry, I will miss my meeting!' },
+        { key: 'tea', name: 'Chị khách trà sữa', vi: 'Dọc đường ghé mua giúp em cốc trà sữa nhé!', en: 'Stop for a milk tea on the way, please!' },
+        { key: 'chatty', name: 'Bác khách nói nhiều', vi: 'Hồi bao cấp ấy cháu ạ, chỗ này nhé... mà cháu có vội không? Chuyện hơi dài.', en: 'Back in the subsidy era, oh the memories...' },
         { key: 'mystery', name: 'Người đàn ông kính đen', vi: '(im lặng)', en: '(silent)' },
       ],
       // khách cuối — nguyên văn
       mysteryLine: { sp: 'Người kính đen', vi: 'Không cần trả lại.' },
       success: [
-        { sp: '', vi: 'Năm cuốc, một giờ. Ví dày hơn, tim đập nhanh hơn. Hà Nội bắt đầu chơi với Minh.' },
+        { sp: '', vi: 'Năm cuốc, một giờ. Ví dày lên, tim đập nhanh hơn. Hà Nội bắt đầu để ý tới Minh.' },
       ],
       fail: [
-        { sp: '', vi: 'Đứt chuỗi rồi! Làm lại từ khách đang dở.' },
+        { sp: '', vi: 'Khách bỏ xe rồi! Quay lại chở khách này từ đầu nhé.' },
       ],
       joke: 'Khách cuối đeo kính đen, im lặng, bo 500k: "Không cần trả lại."',
       captions: [
@@ -253,11 +282,38 @@ const CH1 = {
           '@daica_hangbac', '👍 (0 bạn chung, ảnh đại diện con hổ)'),
         CAP('5 cuốc liền, 1 trà sữa, 1 lần say xe, 1 người lạ bo 500k. Hà Nội diệu kỳ.',
           '@khach_so4', 'trân châu em đâu anh'),
-        CAP('Ai là người đeo kính đen lúc 9h tối, cho em xin in4 để cảm ơn 🙏',
+        CAP('Ai là người đeo kính đen lúc 9h tối, cho em xin thông tin để cảm ơn 🙏',
           '@daica_hangbac', 'rồi sẽ gặp lại'),
       ],
     },
   ],
 };
 
-export const CHAPTERS = [CH1];
+export const CHAPTERS = [CH1, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9, CH10];
+
+// ---- registry hợp nhất các chương (story.js đọc, không import chương trực tiếp) ----
+// Mỗi chương là file story_chN.js xuất đúng 3 tên: CHAPTER, SPOTS, TYPES (giao ước CHUNG.md).
+// Thêm chương N sau này trong file này chỉ là:
+//   1) import { CHAPTER as CHN, SPOTS as SPOTS_N, TYPES as TYPES_N } from './story_chN.js';
+//   2) CHAPTERS = [CH1, ..., CHN]
+//   3) gộp SPOTS_N/ TYPES_N vào hai registry bên dưới
+// Tên spot và tên type phải duy nhất toàn game; type bắt buộc tiền tố `chN_`.
+export const SPOTS = { ...SPOTS_CH2, ...SPOTS_CH3, ...SPOTS_CH4, ...SPOTS_CH5, ...SPOTS_CH6, ...SPOTS_CH7, ...SPOTS_CH8, ...SPOTS_CH9, ...SPOTS_CH10 };
+export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH6, ...TYPES_CH7, ...TYPES_CH8, ...TYPES_CH9, ...TYPES_CH10 };
+
+// LOI #40 item 1 (2026-12-22): ngoại lệ dẫn đường — ch4 famFireBa có stage
+// 'ba_wrong' CỐ Ý để người chơi đi tìm (bà bán nhầm bánh), nên mark/route phải
+// tắt trong đúng stage đó. Patch tại đây để KHÔNG sửa story_ch4.js (file của Q4).
+// story.js đọc qua TYPES[cur.def.type].guideOff?.(cur.st) trong destTick().
+if (TYPES.ch4_family && typeof TYPES.ch4_family.guideOff === 'undefined') {
+  TYPES.ch4_family.guideOff = (st) => st && st.stage === 'ba_wrong';
+}
+
+// Q1 (DOT2): hook cho script studio — bản đóng gói (bundle) không còn phát
+// riêng src/addons/story_data.js nên mission/ending/campaign/chaos.py đọc
+// danh sách từ window.__HN_STORY__ thay vì import. Guard typeof window giữ
+// cho smoke test (round.sh + tools/story_*_smoke.mjs) import file này trong
+// node. Hook chạy lúc module được đánh giá (boot), trước khi GH.story tồn tại.
+if (typeof window !== 'undefined') {
+  window.__HN_STORY__ = { INTRO: INTRO, CHAPTERS: CHAPTERS, SPOTS: SPOTS, TYPES: TYPES, HOURS: HOURS, GATES: GATES };
+}

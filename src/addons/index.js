@@ -3,14 +3,19 @@
 // A failing addon is skipped with a console warning; the game keeps running.
 export const ADDONS = [
   'perf',
+  'talklog',     // "Xem lại thoại": first in line so its Esc wins while open
   'achieve',     // "Thành tựu" achievements, ` toggles the list
+  'nearby',      // central "what can I do here" hints + E/B/Q dispatch (yields to story)
+  'gig',         // "Grap": shipper / xe ôm gigs — early so its Y/N keys beat redlight/life/mute
   'boats',
-  'duo',
   'gfx',
   'metro',
   'help',
+  'tips',          // onboarding — 60s đầu, mỗi lần một gợi ý, bấm đúng phím là tắt
+  'voice',       // spoken dialogue (before settings: it sets the volume)
   'settings',
   'feed',
+  'feedui',      // Phây board: open (C), resize, like, comment
   'radio',
   'phone',
   'grab',
@@ -24,11 +29,11 @@ export const ADDONS = [
   'events',
   'festival',
   'mp',
-  'boats',
   'ambience',
-  'oqsound',
   'roofs',
   'dressing',
+  'streetnames',   // street plates, the street name under the minimap, names on the big map
+  'coords',        // position under the minimap + where the last bump was, for bug reports
   'vehdetail',
   'pursuit',
   'fuelsos',
@@ -37,11 +42,14 @@ export const ADDONS = [
   'bulky',
   'thuoclao',
   'biahoi',
-  'shipper',
+  'shipper',     // retired shift (;) — stats/console only; no help/achievement/map traces (VIEC code43 r2 #6)
   'wheelie',
   'redlight',    // "Vượt đèn đỏ": light countdown, red-light cameras, Y challenge
   'hoso',        // hồ sơ anh Phong — violation ledger (localStorage)
   'phay',        // Phây post screen — mission-end captions + wall
+  'grap_tut',    // code46 VIEC#3: dẫn đơn Grap đầu tiên sau ch1m1
   'story',       // story framework — Chapter 1 pilot (prison intro + 5 missions)
-  'devtools',   // ?dev=1 only: free-fly, teleport menu, super-speed, map-click TP, HUD
+  'softpole',    // power poles and light posts: the bike slips past, never through
+  'sidejobs',    // 5 bà bán hàng rong + việc đền gánh bà Sáu id 21 (VIEC code43 B: givers removed)
+  'story_ending',// finale — prison cell court + Phây-wall credits (Q1.md mục D)
 ];

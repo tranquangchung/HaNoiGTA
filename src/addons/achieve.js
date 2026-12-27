@@ -15,41 +15,41 @@ const DEFS = [
   ['first_ride', '🛵', 'Lên xe đi em ơi', 'Hop on, darling', 'Lần đầu leo lên xe', 'Ride a vehicle for the first time', 'rides', 1],
   ['km10', '🗺️', 'Xe ôm tập sự', 'Trainee xe ôm', 'Chạy xe 10 km', 'Ride 10 km', 'km', 10],
   ['km100', '🏍️', 'Phượt thủ Hà thành', 'Hanoi road warrior', 'Chạy xe 100 km', 'Ride 100 km', 'km', 100],
-  ['kmh80', '💨', 'Gió thổi bay mũ', 'Hat blown away', 'Đạt 80 km/h', 'Reach 80 km/h', 'topKmh', 80],
-  ['kmh120', '🚀', 'Tốc độ bàn thờ', 'Altar speed', 'Đạt 120 km/h (đừng thử ngoài đời!)', 'Reach 120 km/h (never in real life!)', 'topKmh', 120],
+  ['kmh80', '💨', 'Gió thổi bay mũ', 'Hat blown away', 'Đạt 60 km/h', 'Reach 60 km/h', 'topKmh', 60],
+  ['kmh120', '🚀', 'Tốc độ bàn thờ', 'Altar speed', 'Đạt 80 km/h (kịch kim, đừng thử ngoài đời!)', 'Reach 80 km/h (flat out, never in real life!)', 'topKmh', 80],
   ['walk5', '👟', 'Đi bộ cho khoẻ', 'Walking is healthy', 'Đi bộ 5 km', 'Walk 5 km', 'walkKm', 5],
   ['night20', '🦉', 'Cú đêm phố cổ', 'Old Quarter night owl', 'Chạy 20 km lúc trời tối', 'Ride 20 km at night', 'nightKm', 20],
   ['rain5', '🦇', 'Áo mưa cánh dơi', 'Bat-wing raincoat', 'Chạy 5 km dưới mưa', 'Ride 5 km in the rain', 'rainKm', 5],
   ['longbien', '🌉', 'Qua cầu gió bay', 'Windy bridge crossing', 'Chạy qua cầu Long Biên', 'Cross the Long Biên bridge', 'bridge', 1],
-  ['explorer', '🧭', 'Thổ địa Hà Nội', 'Local spirit of Hanoi', 'Ghé 6 khu: phố cổ, hồ Gươm, Ba Đình, hồ Tây, phố đường tàu, khu kính', 'Visit 6 districts: Old Quarter, Hoàn Kiếm, Ba Đình, West Lake, Train Street, glass towers', 'places', 6],
+  ['explorer', '🧭', 'Thổ địa Hà Nội', 'Local spirit of Hanoi', 'Ghé 6 khu: phố cổ, hồ Gươm, Ba Đình, hồ Tây, phố đường tàu, khu nhà cao tầng', 'Visit 6 districts: Old Quarter, Hoàn Kiếm, Ba Đình, West Lake, Train Street, glass towers', 'places', 6],
   ['honk100', '📯', 'Bấm còi như hơi thở', 'Honking is breathing', 'Bấm còi 100 lần', 'Honk 100 times', 'honks', 100],
   ['escape3', '🫥', 'Cắt đuôi 3 sao', 'Shook off 3 stars', 'Thoát khỏi truy đuổi 3 sao', 'Escape a 3-star police chase', 'escapes3', 1],
   ['busted', '🚓', 'Mời anh về phường', 'Down to the station', 'Bị cảnh sát tóm một lần', 'Get busted once', 'busted', 1],
   ['died', '🩹', 'Ngã đâu đứng dậy đấy', 'Fall down, get up', 'Gục ngã và hồi sinh', 'Go down and respawn', 'deaths', 1],
   ['mission1', '📋', 'Việc đầu tiên', 'First job', 'Hoàn thành 1 nhiệm vụ', 'Finish a mission', 'missions', 1],
-  ['mission15', '🏆', 'Huyền thoại 36 phố', 'Legend of the 36 streets', 'Hoàn thành cả 15 nhiệm vụ', 'Finish all 15 missions', 'missions', 15],
+  ['mission15', '🏆', 'Tay chạy Grap', 'Grap rider', 'Hoàn thành 20 đơn Grap', 'Finish 20 Grap orders', 'gigDone', 20],
   ['race_win', '🥇', 'Vua đường đua hồ Gươm', 'King of the lake race', 'Về nhất cuộc đua tự do', 'Win the free race', 'raceWins', 1],
   ['stamps10', '📮', 'Nhà sưu tầm tem', 'Stamp collector', 'Nhặt 10 con tem Hà Nội xưa', 'Collect 10 old Hanoi stamps', 'stamps', 10],
   ['stamps30', '🖼️', 'Bộ tem Hà Nội xưa', 'The full old Hanoi set', 'Nhặt đủ 30 con tem', 'Collect all 30 stamps', 'stamps', 30],
   ['speedcam', '📸', 'Lên ảnh phạt nguội', 'Starring on a speed camera', 'Bị camera phạt nguội chụp', 'Get snapped by a speed camera', 'speedcams', 1],
-  ['timetrial', '⏱️', 'Đua với đồng hồ', 'Racing the clock', 'Hoàn thành một đường đua thời gian', 'Finish a time trial', 'trials', 1],
+  ['timetrial', '⏱️', 'Đua với đồng hồ', 'Racing the clock', 'Chạy xong một lượt đua tính giờ', 'Finish a time trial', 'trials', 1],
   ['dogs3', '🐕', 'Hiệp sĩ cứu cún', 'Doggo knight', 'Cứu 3 chú chó khỏi bọn trộm', 'Rescue 3 dogs from thieves', 'dogs', 3],
-  ['banhmi', '🥖', 'Vua bánh mì', 'Bánh mì tycoon', 'Kiếm 1.000.000₫ từ bán bánh mì', 'Earn 1,000,000₫ selling bánh mì', 'banhmi', 1000000],
+  ['banhmi', '🥖', 'Vua bánh mì', 'Bánh mì tycoon', 'Kiếm 1.000.000₫ nhờ bán bánh mì', 'Earn 1,000,000₫ selling bánh mì', 'banhmi', 1000000],
   ['breath', '🍺', 'Thổi vào đây!', 'Blow into this!', 'Bị kiểm tra nồng độ cồn', 'Get breathalysed', 'breath', 1],
-  ['sos', '🆘', 'Được cả mạng xã hội cứu', 'Saved by social media', 'Đăng Phây cầu cứu khi hết xăng', 'Post a Phây SOS when dry', 'sos', 1],
-  ['thuoclao', '🪈', 'Biết say thuốc lào', 'Thuoc lao dizzy', 'Rít hơi thuốc lào đầu tiên', 'Take the first hit of the thuoc lao pipe', 'laoHits', 1],
+  ['sos', '🆘', 'Được cả mạng xã hội cứu', 'Saved by social media', 'Đăng Facebook cầu cứu khi hết xăng', 'Post a Facebook SOS when dry', 'sos', 1],
+  ['thuoclao', '🪈', 'Biết mùi thuốc lào', 'Thuoc lao dizzy', 'Rít hơi thuốc lào đầu tiên', 'Take the first hit of the thuoc lao pipe', 'laoHits', 1],
   ['trade10m', '🦈', 'Cá mập phố nghề', 'Craft-street shark', 'Lãi 10.000.000₫ khi buôn bán', 'Make 10,000,000₫ trading profit', 'tradeProfit', 10000000],
-  ['pawn', '🏦', 'Khách quen tiệm cầm đồ', 'Pawnshop regular', 'Cầm đồ một lần', 'Pawn something', 'pawns', 1],
+  ['pawn', '🏦', 'Bước chân vào tiệm cầm đồ', 'First time at the pawnshop', 'Cầm đồ một lần', 'Pawn something', 'pawns', 1],
   ['stage3', '✈️', 'Độ 3 kêu như máy bay', 'Stage 3, sounds like a jet', 'Độ máy lên Độ 3', 'Upgrade an engine to Stage 3', 'stage3', 1],
   ['metro', '🚇', 'Lên tàu điện', 'All aboard the metro', 'Đi tàu điện một chuyến', 'Ride the metro once', 'metro', 1],
-  ['grab', '🟢', 'Khách quen của Grab', 'Grab regular', 'Đi Grab tới nơi 3 lần', 'Finish 3 Grab rides', 'grab', 3],
+  ['grab', '🟢', 'Khách quen của Grap', 'Grap regular', 'Đi Grap tới nơi 3 lần', 'Finish 3 Grap rides', 'grab', 3],
   ['puppet', '🎭', 'Xem múa rối nước', 'Water puppet fan', 'Xem một buổi múa rối nước', 'Watch a water puppet show', 'puppet', 1],
-  ['fireworks', '🎆', 'Đón giao thừa bên hồ', 'New Year by the lake', 'Xem pháo hoa Giao thừa hồ Gươm', 'Watch the Giao thừa fireworks at the lake', 'fireworks', 1],
-  ['liondance', '🦁', 'Theo đuôi múa lân', 'Chasing the lion dance', 'Gặp đoàn múa lân Trung thu', 'Meet the Mid-Autumn lion dance', 'liondance', 1],
+  ['fireworks', '🎆', 'Đón giao thừa bên hồ', 'New Year by the lake', 'Xem pháo hoa Giao thừa ở hồ Gươm', 'Watch the Giao thừa fireworks at the lake', 'fireworks', 1],
+  ['liondance', '🦁', 'Chạy theo múa lân', 'Chasing the lion dance', 'Gặp đoàn múa lân Trung thu', 'Meet the Mid-Autumn lion dance', 'liondance', 1],
   ['millionaire', '💰', 'Triệu phú phố cổ', 'Old Quarter millionaire', 'Có 10.000.000₫ trong túi', 'Hold 10,000,000₫', 'maxMoney', 10000000],
-  ['dogcatch', '🐶', 'Xong vụ trộm chó', 'Dog-thief case closed', 'Bắt được 3 tên trộm chó', 'Bust 3 dog thieves', 'dogCatches', 3],
-  ['nailbust', '🔨', 'Dọn đường bắt đinh', 'Nail road sweeper', 'Tóm được 3 thằng rải đinh', 'Bust 3 nail scatterers', 'nailBusts', 3],
-  ['bulky3', '🛋️', 'Chở hàng cồng kềnh', 'Bulky-load legend', 'Giao thành công 3 đơn hàng cồng kềnh', 'Finish 3 bulky deliveries', 'bulkyDelivers', 3],
+  ['dogcatch', '🐶', 'Trộm chó nghe tên là chạy', 'Terror of dog thieves', 'Bắt được 3 tên trộm chó', 'Bust 3 dog thieves', 'dogCatches', 3],
+  ['nailbust', '🔨', 'Khắc tinh đinh tặc', 'Bane of the nail scatterers', 'Tóm được 3 thằng rải đinh', 'Bust 3 nail scatterers', 'nailBusts', 3],
+  ['bulky3', '🛋️', 'Chở hàng cồng kềnh', 'Bulky-load legend', 'Giao trọn 3 đơn hàng cồng kềnh', 'Finish 3 bulky deliveries', 'bulkyDelivers', 3],
 ].map(([id, icon, vi, en, hvi, hen, c, goal]) => ({ id, icon, vi, en, hvi, hen, c, goal }));
 
 const PLACES = [   // [key, x, z, radius]
@@ -85,7 +85,8 @@ export function create(ctx) {
   function add(k, n) { if (!(n > 0)) return; S.c[k] = get(k) + n; dirty = true; }
   function setMax(k, v) { if (Number.isFinite(v) && v > get(k)) { S.c[k] = v; dirty = true; } }
 
-  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // corner stack: a medal must not cover the road ahead or the traffic lights
+  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col, { corner: true }); };
 
   // ---------------------------------------------------------------- chime
   let own = null;   // private AudioContext only when the game's is not exposed
@@ -234,6 +235,7 @@ export function create(ctx) {
     const ls = lifeStats();
     if (ls) { setMax('dogs', ls.dogs || 0); setMax('banhmi', ls.earned || 0); }
     if (ctx.grab && ctx.grab.stats) { const g = ctx.grab.stats(); if (g && g.done) setMax('grab', g.done); }
+    if (ctx.gig && ctx.gig.stats) { const g = ctx.gig.stats(); if (g && g.done) setMax('gigDone', g.done); }
     const me = addon('metro');
     if (me) { const st = val(me, 'stats'); if (st && st.rides) setMax('metro', st.rides); }
     // festival: big show running while the player is near the lake

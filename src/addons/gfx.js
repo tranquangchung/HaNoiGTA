@@ -24,7 +24,7 @@ export function create(ctx) {
   function tier() {
     if (!ctx.post || !ctx.post.enabled) return 0;
     const perf = ctx.addons && ctx.addons.find((a) => a.id === 'perf');
-    if (perf) return (perf.quality === 'high' || (perf.quality === 'auto' && perf.autoLevel === 0)) ? 2 : 1;
+    if (perf) return perf.quality === 'high' ? 2 : 1;
     return ctx.post.gtao && ctx.post.gtao.enabled ? 2 : 1;
   }
 
@@ -192,7 +192,14 @@ export function create(ctx) {
     // ---- environment map: capture main.js's day HDRI, switch by sun elevation ----
     const cur = scene.environment;
     if (cur && !ours.has(cur) && cur !== env.day) env.day = cur;
-    if (env.day && st && st.started) startLoads();
+    // Q4 item 8: dusk/night HDRI (3 MB + two PMREM bakes) used to start ~1.2 s
+    // after begin, but the game opens mid-morning (dayT 0.32 -> elev ~0.90) and
+    // dusk (want='dusk' at elev 0.18) is ~73 s away — a daytime session never
+    // needs them. Gate on sun approach: elev < 0.55 fires ~31 s before dusk is
+    // wanted (ample for fetch+bake), and the want-chain below already falls
+    // back to env.day, so a setHour()/story jump to evening re-arms the gate on
+    // the next frame and degrades gracefully instead of pre-loading 3 MB.
+    if (env.day && st && st.started && elev < 0.55) startLoads();
     const want = elev > 0.18 ? 'day' : elev > -0.1 ? 'dusk' : 'night';
     const tex = env[want] || (want === 'night' ? env.dusk : null) || env.day;
     if (tex && scene.environment !== tex) { scene.environment = tex; envFade = 0; envName = tex === env.day ? 'day' : want; }
@@ -275,7 +282,7 @@ export function create(ctx) {
       // sun on screen (day sun only — at night the light is the moon)
       let rays = 0, flare = 0;
       if (w && w.sun && elev > -0.02) {
-        _v.copy(w.sun.position).sub(camera.position).normalize();
+        _v.copy(w.sunDir);
         camera.getWorldDirection(_f);
         const front = _v.dot(_f);
         if (front > 0.05) {

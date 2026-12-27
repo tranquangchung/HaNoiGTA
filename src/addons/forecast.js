@@ -3,6 +3,7 @@
 // plus an optional heads-up toast one game hour before a shower starts.
 // No keys; persists the alert switch in localStorage hanoi36_forecast.
 // API: ctx.forecast = { hours(n), nextRain(), alerts, setAlert(on) }.
+import { TUN } from '../core/00_const.js';
 const SAVE_KEY = 'hanoi36_forecast';
 const STEP_MIN = 5;                 // sample every 5 game minutes
 const ALERT_MIN = 60;               // warn this many game minutes ahead
@@ -22,7 +23,7 @@ function durEn(min) {
 export function create(ctx) {
   const gs = ctx.state;
   const W = () => (ctx.weather && typeof ctx.weather.rainAt === 'function' ? ctx.weather.rainAt : null);
-  const dayLen = () => (ctx.weather && ctx.weather.dayLen) || 480;
+  const dayLen = () => (ctx.weather && ctx.weather.dayLen) || TUN.dayLen;
   const hourNow = () => (6 + gs.dayT * 24) % 24;
   let alertOn = true;
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && typeof s.alert === 'boolean') alertOn = s.alert; } catch { /* fresh */ }
@@ -76,7 +77,7 @@ export function create(ctx) {
     const h0 = hourNow();
     if (n.now) return n.stop !== null
       ? { vi: `🌧️ Đang mưa · tạnh lúc ${clock(h0 + n.stop / 60)} (sau ${dur(n.stop)})`, en: `Raining · stops at ${clock(h0 + n.stop / 60)} (in ${durEn(n.stop)})` }
-      : { vi: '🌧️ Đang mưa · còn mưa dài', en: 'Raining for a while' };
+      : { vi: '🌧️ Đang mưa · còn mưa lâu', en: 'Raining for a while' };
     if (n.start !== null) {
       const len = n.stop !== null ? n.stop - n.start : null;
       return { vi: `☔ Mưa lúc ${clock(h0 + n.start / 60)} (sau ${dur(n.start)})${len ? ' · kéo dài ~' + dur(len) : ''}`,

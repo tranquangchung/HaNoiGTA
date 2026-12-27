@@ -5,8 +5,9 @@
 // Esc reverts the preview.
 //   paint (gloss / metallic / matte), decals "tem xe", rim colour, neon
 //   underglow (ground glow stronger at night), licence plate text (editable),
-//   engine tiers (+8/+16/+25 % accel and top speed), repair (heals the rider:
-//   vehicles have no damage state of their own; crash damage hits health).
+//   engine tiers (+8/+16/+25 % accel and top speed). No "repair" service:
+//   vehicles have no damage state of their own, and a bike shop must not
+//   heal the rider (code21: crash damage belongs to the hospital/rest, not here).
 // Engine tiers do not touch 32_vehicles.js: the vehicle's own update() is
 // wrapped and TUN.veh[type] is scaled only for the duration of that call
 // (synchronous, so no other vehicle ever sees the scaled numbers).
@@ -36,14 +37,14 @@ const DECALS = {
   top: { vi: 'Sọc giữa vàng', en: 'Gold centre stripe', price: 90000 },
 };
 const RIMS = [[0xD7DBDF, 'Crôm', 'Chrome'], [0xF2C230, 'Vàng', 'Gold'], [0x111111, 'Đen', 'Black'], [0xC0392B, 'Đỏ', 'Red']];
-const NEONS = [[0x38E1FF, 'Xanh', 'Cyan'], [0xFF3EC8, 'Hồng', 'Magenta'], [0x8AFF6A, 'Lục', 'Lime'], [0xFFB347, 'Cam', 'Amber']];
+const NEONS = [[0x38E1FF, 'Xanh ngọc', 'Cyan'], [0xFF3EC8, 'Hồng', 'Magenta'], [0x8AFF6A, 'Xanh lá', 'Lime'], [0xFFB347, 'Cam', 'Amber']];
 const TIERS = [
   { k: 1.00, vi: 'Zin', en: 'Stock', price: 0 },
   { k: 1.08, vi: 'Độ 1', en: 'Stage 1', price: 300000 },
   { k: 1.16, vi: 'Độ 2', en: 'Stage 2', price: 700000 },
   { k: 1.25, vi: 'Độ 3', en: 'Stage 3', price: 1500000 },
 ];
-const PRICE = { rims: 120000, neon: 200000, plate: 50000, repair: 30000 };
+const PRICE = { rims: 120000, neon: 200000, plate: 50000 };
 const PLATE_RE = /^\d{2}-[A-Z][A-Z0-9] \d{3}\.\d{2}$/;   // Hanoi bike format "29-X1 123.45"
 const CAN_CUSTOM = { scooter: 1, motor: 1, car: 1 };
 // rear plate anchor per type (body-local): x, y, z, width, height, twoLine
@@ -330,9 +331,14 @@ export function create(ctx) {
       const r = big ? 9 : 6;
       g.fillStyle = '#ff9a3c'; g.strokeStyle = '#1b1b1f'; g.lineWidth = 2;
       g.beginPath(); g.arc(mx, my, r, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.fillStyle = '#1b1b1f'; g.font = 'bold ' + (big ? 11 : 8) + 'px sans-serif';
-      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Đ', mx, my + 0.5);
-      if (big) { g.fillStyle = '#ffd24a'; g.font = 'bold 12px sans-serif'; g.fillText('Tiệm độ xe', mx, my - r - 8); }
+      // no lone letters any more — big map carries the full word (see legend)
+      if (big) {
+        const en = ctx.hud && ctx.hud.lang === 'en';
+        g.fillStyle = '#ffd24a'; g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.needName = true;
+        g.fillText(en ? 'Tuning shop' : 'Độ xe', mx + r + 4, my);
+        g.needName = false;
+      }
     });
   }
 
@@ -398,11 +404,6 @@ export function create(ctx) {
       const b = btn(r, (lg ? t.en : t.vi) + (i ? ' +' + Math.round((t.k - 1) * 100) + '%' : ''), d.perf === i, () => { d.perf = i; });
       if (i < c.perf) b.disabled = true, b.style.opacity = 0.4;   // no refunds for downgrades
     });
-    cat('Dịch vụ', 'Service');
-    r = el('div', 'row', p);
-    const hp = Math.round(ctx.player.state.health);
-    const rb = el('button', null, r, (lg ? 'Repair & patch up (' : 'Sửa xe & băng bó (') + hp + ' HP) ' + vnd(PRICE.repair));
-    rb.onclick = () => repair();
     const bar = el('div', 'bar', p);
     ui.tot = el('div', 'tot', bar);
     el('button', null, bar, lg ? 'Cancel (Esc)' : 'Hủy (Esc)').onclick = () => close(false);
@@ -420,7 +421,13 @@ export function create(ctx) {
   function open() {
     const ps = ctx.player.state, v = ps.vehicle;
     if (!v || !CAN_CUSTOM[v.type]) {
-      if (ctx.hud) ctx.hud.toast('Tiệm chỉ độ xe máy và ô tô', 'This garage only does scooters, bikes and cars', '#ff9a3c');
+      if (ctx.hud) ctx.hud.toast('Tiệm chỉ nhận độ xe máy và ô tô', 'This garage only does scooters, bikes and cars', '#ff9a3c');
+      return false;
+    }
+    // code16: mods only ever attach to the player's own vehicle — a borrowed
+    // roadside scooter is turned away at the door
+    if (v._borrowed) {
+      if (ctx.hud) ctx.hud.toast('Xe mượn không độ ở đây — mang xe của mình tới nhé', 'Borrowed bikes are not tuned here — bring your own scooter', '#ff9a3c');
       return false;
     }
     const committed = clone(gs(v).look);
@@ -436,6 +443,11 @@ export function create(ctx) {
     }
     ui.ov.style.display = 'flex';
     render();
+    // first visit: one line explains how to use the panel (VIEC code12 #8)
+    if (ctx.nearby && ctx.nearby.firstTip('garage')) {
+      say('Lần đầu tới tiệm: bấm vào món muốn độ, hiện tổng tiền rồi bấm Đồng ý — Esc bỏ ra',
+        'First time: click the upgrades you want, check the total, then confirm — Esc to leave');
+    }
     return true;
   }
   function close(bought) {
@@ -447,12 +459,12 @@ export function create(ctx) {
   }
   // Phây social feed (radio-phone addon): optional, guarded
   const FEED_STAGE3 = [
-    ['Có người vừa độ máy {veh} lên Độ 3 ở Hàng Bông. Tiếng pô nghe như máy bay Nội Bài cất cánh ✈️', 'Someone just took their {vehEn} to Stage 3 on Hang Bong. The exhaust sounds like a jet leaving Noi Bai ✈️'],
-    ['{veh} Độ 3 vừa ra lò, cả phố Hàng Bông bịt tai 🙉🔥', 'A Stage 3 {vehEn} just rolled out — all of Hang Bong is covering their ears 🙉🔥'],
+    ['Có người vừa độ {veh} lên Độ 3 ở Hàng Bông. Tiếng pô nghe như máy bay cất cánh ở Nội Bài ✈️', 'Someone just took their {vehEn} to Stage 3 on Hang Bong. The exhaust sounds like a jet leaving Noi Bai ✈️'],
+    ['Chiếc {veh} Độ 3 vừa ra lò, cả phố Hàng Bông bịt tai 🙉🔥', 'A Stage 3 {vehEn} just rolled out — all of Hang Bong is covering their ears 🙉🔥'],
     ['Thợ Hàng Bông bảo: "Độ 3 rồi, giờ chỉ thiếu cánh là bay" 🛠️🚀', 'Hang Bong mechanic: "Stage 3 done — it only lacks wings now" 🛠️🚀'],
   ];
   const FEED_LOOK = [
-    ['{veh} vừa lột xác ở tiệm độ Hàng Bông, đẹp tới mức hàng xóm không nhận ra 😍', 'A {vehEn} just got a makeover on Hang Bong — the neighbours no longer recognise it 😍'],
+    ['Chiếc {veh} vừa lột xác ở tiệm độ Hàng Bông, đẹp tới mức hàng xóm không nhận ra 😍', 'A {vehEn} just got a makeover on Hang Bong — the neighbours no longer recognise it 😍'],
     ['Xe mới, dáng mới, tự tin mới! Ai đi ngang Hàng Bông chắc thấy chiếc {veh} này rồi ✨', 'New paint, new vibe, new confidence! If you passed Hang Bong you saw this {vehEn} ✨'],
     ['Chi {money}₫ độ chiếc {veh}. Ví mỏng nhưng xe phải chất 💅', 'Spent {money}₫ customising a {vehEn}. Thin wallet, fresh ride 💅'],
   ];
@@ -464,7 +476,7 @@ export function create(ctx) {
   }
   function buy() {
     const ps = ctx.player.state, d = cur.draft;
-    if (d.plate && !PLATE_RE.test(d.plate)) { say('Biển số sai định dạng (vd 29-X1 123.45)', 'Plate format: 29-X1 123.45'); return false; }
+    if (d.plate && !PLATE_RE.test(d.plate)) { say('Biển số sai kiểu rồi (ví dụ đúng: 29-X1 123.45)', 'Plate format: 29-X1 123.45'); return false; }
     const total = priceOf(cur.committed, d);
     if ((ps.money || 0) < total) {
       say('Không đủ tiền!', 'Not enough money!');
@@ -478,21 +490,12 @@ export function create(ctx) {
     applyLook(cur.v, d);
     cur.v._garageOwn = true;
     writeSave(cur.v);
-    if (ctx.hud) ctx.hud.toast('Độ xe xong: −' + vnd(total) + '₫', 'Ride customised: −' + vnd(total) + 'đ', '#ffd24a');
+    if (ctx.hud) ctx.hud.toast('Độ xe xong, hết ' + vnd(total) + '₫.', 'Ride customised, paid ' + vnd(total) + '₫', '#ffd24a'); // VIEC code48 #7
     if (stage3) feedPost(FEED_STAGE3, { veh: vehName, vehEn }, 'garage');
     else if (total > 0) feedPost(FEED_LOOK, { veh: vehName, vehEn, money: vnd(total) }, 'garage');
     close(true);
     return true;
   }
-  function repair() {
-    const ps = ctx.player.state;
-    if (ps.health >= 100) { say('Xe và người đều ổn', 'Nothing to repair'); return false; }
-    if ((ps.money || 0) < PRICE.repair) { say('Không đủ tiền!', 'Not enough money!'); return false; }
-    ps.money -= PRICE.repair; ps.health = 100;
-    render();
-    return true;
-  }
-
   // ---- hooks -----------------------------------------------------------------
   let lockOut = false;       // auto-open once per visit; re-armed after leaving the bay
   const api = {
@@ -502,7 +505,7 @@ export function create(ctx) {
       { key: 'B', vi: 'Mở tiệm độ xe (khi đang đi xe trong ô của tiệm Hàng Bông; dừng lại trong ô cũng tự mở)', en: 'Open the custom garage (riding inside the Hàng Bông bay; stopping there opens it too)' },
       { key: 'Esc', vi: 'Hủy, trả lại kiểu xe cũ', en: 'Cancel and restore the old look' },
     ],
-    bay, applyLook, priceOf, live, open, close, buy, repair,
+    bay, applyLook, priceOf, live, open, close, buy,
     get isOpen() { return !!cur; },
     get draft() { return cur ? cur.draft : null; },
     key(e) {
@@ -522,7 +525,8 @@ export function create(ctx) {
     start() {
       const sv = loadSave();
       const ps = ctx.player && ctx.player.state;
-      if (sv && sv.own && ps && ps.vehicle && ps.vehicle.type === sv.own.type) {
+      // LOI: skip borrowed rides — a stolen bike must not get the paid garage look
+      if (sv && sv.own && ps && ps.vehicle && !ps.vehicle._borrowed && ps.vehicle.type === sv.own.type) {
         applyLook(ps.vehicle, sv.own.look);
         ps.vehicle._garageOwn = true;
       }

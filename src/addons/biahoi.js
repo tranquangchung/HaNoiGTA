@@ -3,7 +3,7 @@
 //   • drunk level → steering wobble, swaying/blurry vision, delayed braking
 //   • at night, police breathalyzer checkpoints (chốt thổi nồng độ cồn) appear
 //     on the wide roads: caught ON a vehicle = fine + comic bike impound;
-//     on foot (or as a Grab pillion — the game keeps you onFoot) = waved through
+//     on foot (or as a Grap pillion — the game keeps you onFoot) = waved through
 //   • reaching home = reward + Phây post; getting breathalysed posts with the
 //     'breathtest' tag (unlocks the existing 'breath' achievement)
 // Keys: , (Comma) = sit / dzô (on the beat), . (Period) = stand up & head home.
@@ -12,7 +12,8 @@ import { getLib } from '../world/35_chars.js';
 
 const SAVE_KEY = 'hanoi36_biahoi';
 const CUP_PRICE = 10000;        // ₫ per glass
-const HOME_REWARD = 50000;      // ₫ safe-arrival gift
+// VIEC code48 #6b: safe arrival pays no cash — the toast keeps the praise only
+const HOME_REWARD = 0;          // ₫ safe-arrival gift (kept as a knob, now 0)
 const FINE = 2000000;           // ₫ nồng độ cồn fine (comic-painful)
 const DRUNK_MAX = 6;            // glasses that fit in one head
 const DECAY_PER_S = 1 / 120;    // sober up: 1 glass per 2 min of sim
@@ -43,7 +44,7 @@ export function create(ctx) {
     cps: [],                    // checkpoints
     home: null,                 // {x,z}
   };
-  const stats = { drinks: 0, caught: 0, homes: 0, waved: 0 };
+  const stats = { drinks: 0, caught: 0, homes: 0, waved: 0, postDay: -1 };
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (d && typeof d === 'object') for (const k in stats) if (Number.isFinite(d[k])) stats[k] = d[k];
@@ -267,8 +268,14 @@ export function create(ctx) {
     S.rhythmClock = 0; S.beatN = -1;
     S.sitX = stl.x; S.sitZ = stl.z + 0.6; S.sitH = Math.PI;
     sndPour();
-    toast('🍺 Ngồi xuống đi bà con! Nhấn , đúng nhịp để dzô', 'Sit! Press , on the beat to dzô');
-    post('🍺 Tới quán bia hơi ven phố cổ, gọi liền 5 ly không cần menu — chủ quán còn tưởng đòi nợ 💸', 'At the Old Quarter bia hoi stall, ordering 5 glasses without looking at the menu', 'biahoi');
+    toast('🍺 Ngồi xuống đi bà con! Bấm phím phẩy [,] đúng nhịp để dzô', 'Sit! Press , on the beat to dzô');
+    // code66: feed post "gọi liền 5 cốc" chỉ một lần mỗi ngày in-game —
+    // trước đây cứ ngồi xuống là đăng lại một bài y hệt
+    const dayN = (ctx.state && ctx.state.dayN) || 0;
+    if (stats.postDay !== dayN) {
+      stats.postDay = dayN; saveDue = true;
+      post('🍺 Vào quán bia hơi phố cổ, gọi liền 5 cốc không cần nhìn thực đơn — chủ quán tưởng tôi tới đòi nợ 💸', 'At the Old Quarter bia hoi stall, ordering 5 glasses without looking at the menu', 'biahoi');
+    }
     return true;
   }
   function judgeDzo() {
@@ -278,7 +285,7 @@ export function create(ctx) {
       const ps = P().state;
       const money = (ps && ps.money) || 0;
       if (money < CUP_PRICE) {
-        toast('Hết tiền rồi — ly này trả bằng... ánh mắt 😅', 'Out of money — pay with eye contact this time', '#ff8a65');
+        toast('Hết tiền rồi — cốc này trả bằng... ánh mắt 😅', 'Out of money — pay with eye contact this time', '#ff8a65');
         sndSpill();
         return;
       }
@@ -287,27 +294,35 @@ export function create(ctx) {
       S.cups++; stats.drinks++;
       sndClink();
       if (S.drunk >= DRUNK_MAX) {
-        toast('🍺 Đủ 6 ly rồi! Chủ quán chốt sổ: "uống nữa lấy chồng à?" — đứng lên thôi (.)', 'Six glasses! "Any more and marry me?" — stand up (.)', '#ff8a65');
+        toast('🍺 Đủ 6 cốc rồi! Chủ quán chốt sổ: "Uống nữa là anh ở lại rửa cốc đấy!" — đứng lên thôi (.)', 'Six glasses! "Any more and marry me?" — stand up (.)', '#ff8a65');
       } else {
-        toast(`🍺 Cạch! Dzô! (ly ${S.cups}, say ${S.drunk}/${DRUNK_MAX}) — . để về nhà`, `Clink! Down it (cup ${S.cups}) — . to head home`);
+        toast(`🍺 Cạch! Dzô! (cốc ${S.cups}, say ${S.drunk}/${DRUNK_MAX}) — . để về nhà`, `Clink! Down it (cup ${S.cups}) — . to head home`);
       }
       saveDue = true;
     } else {
       sndSpill();
-      toast('💦 Tràn ra bàn rồi! Chủ quán: "tách bia hay tách ly vậy anh?"', 'Spilled it! "Was that the beer or the glass you missed?"', '#ff8a65');
+      toast('💦 Tràn ra bàn rồi! Chủ quán: "Anh uống bia hay tưới bàn đấy?"', 'Spilled it! "Was that the beer or the glass you missed?"', '#ff8a65');
     }
   }
   function standUp() {
     if (S.phase !== 'sitting') return;
     S.phase = S.drunk >= 1 ? 'gotohome' : 'idle';
-    toast(S.drunk >= 1 ? '🏠 Về nhà thôi — nhớ đừng tự lái xe nếu đã quá chén!' : 'Ra khỏi quán rồi. Dzô khi nào thèm lại ngồi xuống (,)', S.drunk >= 1 ? 'Heading home — do not drive if too drunk!' : 'Left the stall. Press , near it to dzô again');
+    toast(S.drunk >= 1 ? '🏠 Về nhà thôi — nhớ đừng tự lái xe nếu đã quá chén!' : 'Ra khỏi quán rồi. Khi nào thèm thì bấm phím phẩy [,] ngồi xuống dzô tiếp', S.drunk >= 1 ? 'Heading home — do not drive if too drunk!' : 'Left the stall. Press , near it to dzô again');
   }
 
   // ---------------------------------------------------------------- checkpoints
   function caught(cp) {
     const ps = P().state;
     const money = (ps && ps.money) || 0;
-    if (ps) ps.money = Math.max(0, money - FINE);
+    // code66: phạt 2 triệu nhưng ví không đủ thì phần thiếu vào sổ nợ chung
+    // (fuel.js addDebt — cùng cách nails.js ghi nợ khi vá xe), không im lặng xóa nợ
+    const paid = Math.min(money, FINE);
+    if (ps) ps.money = money - paid;
+    if (FINE - paid > 0) {
+      let F = null;
+      try { F = (ctx.addons || []).find((a) => a && a.id === 'fuel' && a.addDebt) || null; } catch { /* off */ }
+      if (F) F.addDebt(FINE - paid);
+    }
     stats.caught++;
     try { if (ctx.police && ctx.police.addHeat) ctx.police.addHeat(1); } catch { /* off */ }
     cp.cool = CP_COOL;
@@ -324,20 +339,20 @@ export function create(ctx) {
     }
     sndSiren();
     toast('🚨 Chốt thổi nồng độ cồn! Phạt 2 triệu, xe bị "gửi" ven đường 😭', 'Breathalyzer! 2M fine + your bike got "parked" by the police 😭', '#ff5252');
-    post(`🚨 Đêm nay chốt thổi nồng độ cồn kín đường, tôi vừa bị "mời" thổi — kết quả: xe mất, tiền mất, nhưng được cái tỉnh rượu hoàn toàn 🍺😭 Ai rảnh ghé lấy xe giùm tôi với!`, 'Breathalyzer checkpoint tonight: fine, bike impounded, at least now I am fully sober', 'breathtest');
+    post(`🚨 Đêm nay chốt thổi nồng độ cồn kín đường, tôi vừa được "mời" thổi. Kết quả: mất xe, mất tiền, được mỗi cái tỉnh rượu 🍺😭 Ai rảnh ra lấy xe giúp tôi với!`, 'Breathalyzer checkpoint tonight: fine, bike impounded, at least now I am fully sober', 'breathtest');
     saveDue = true;
   }
 
   // ---------------------------------------------------------------- arrive home
   function arriveHome() {
     const ps = P().state;
-    if (ps) ps.money = (ps.money || 0) + HOME_REWARD;
+    if (ps && HOME_REWARD > 0) ps.money = (ps.money || 0) + HOME_REWARD;
     stats.homes++;
     sndHome();
     S.drunk = 0;
     S.phase = 'idle';
-    toast(`🏠 Về đến nhà an toàn! +${HOME_REWARD.toLocaleString('vi')}đ tiền boa vía`, 'Home safe! +50,000đ tip for making it', '#7bd88a');
-    post('🏠 Về đến nhà sau tối bia hơi: đi bộ mà còn xe máy thì để ai giữ... à quên, đi Grab thôi. Ai đã từng "về nhà" bằng cách này giơ tay!!! 🍺🛵', 'Made it home after bia hoi night — Grab driver even wished me good night', 'biahoi');
+    toast('🏠 Về đến nhà an toàn! Đi một mạch không dừng ngả nào, giỏi lắm!', 'Home safe — straight through the night without stopping. Well done!', '#7bd88a');
+    post('🏠 Uống bia hơi xong đi bộ về cho lành. Tới cửa mới nhớ ra xe máy vẫn để ở quán. Ai từng như thế giơ tay!!! 🍺🛵', 'Made it home after bia hoi night — Grab driver even wished me good night', 'biahoi');
     saveDue = true;
   }
 
@@ -382,8 +397,8 @@ export function create(ctx) {
           }
         } else if (S.drunk >= 0.5 && !cp.waved) {
           cp.waved = true; stats.waved++;
-          toast('🚶 Đi bộ qua chốt: bác cảnh sát nhìn ly bia trong tay rồi... vẫy cho qua 😄', 'On foot: the officer sees your beer breath and waves you through');
-          post('🚶 Đêm nay đi bộ qua chốt thổi nồng độ cồn, bác còn cười vẫy tay. Bài học: tối bia hơi thì bắt Grab, hoặc đi bộ như tôi 😂', 'Walked past the breathalyzer tonight — the officer waved me through', 'biawai');
+          toast('🚶 Đi bộ qua chốt: bác cảnh sát nhìn cốc bia trên tay bạn rồi... vẫy cho qua 😄', 'On foot: the officer sees your beer breath and waves you through');
+          post('🚶 Đêm nay đi bộ qua chốt thổi nồng độ cồn, bác còn cười vẫy tay. Bài học: tối bia hơi thì bắt Grap, hoặc đi bộ như tôi 😂', 'Walked past the breathalyzer tonight — the officer waved me through', 'biawai');
         }
       }
     }
@@ -403,7 +418,7 @@ export function create(ctx) {
     S.hintT -= dt; S.homeHintT -= dt;
     if (S.phase === 'idle' && nearStall() && S.hintT <= 0) {
       S.hintT = 25;
-      toast('🍺 Quán bia hơi kìa! Nhấn , ngồi xuống dzô', 'Bia hoi stall nearby! Press , to sit and dzô');
+      toast('🍺 Quán bia hơi kìa! Bấm B để ngồi xuống dzô', 'Bia hoi stall nearby! Press B to sit and dzô');
     }
     if (S.phase === 'gotohome' && S.homeHintT <= 0) {
       S.homeHintT = 40;
@@ -449,24 +464,22 @@ export function create(ctx) {
   }
 
   function start() {
-    toast('🍺 Quán bia hơi gần phố cổ — tìm chấm 🍺 trên bản đồ, nhấn , ngồi dzô', 'Find the bia hoi stall (map dot), press , to sit down');
+    toast('🍺 Quán bia hơi gần phố cổ — tìm chấm 🍺 trên bản đồ, đứng trước quán bấm B để ngồi', 'Find the bia hoi stall (map dot), stand in front and press B to sit down');
   }
 
   // ---------------------------------------------------------------- map
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
     ctx.hud.addMapLayer((g, W2M, MS, big) => {
       const k = MS / 360;
-      const dot = (mx, mz, col, ch, pulse) => {
+      // plain coloured dots — the emoji glyphs never render in QA fonts (LOI #25)
+      const dot = (mx, mz, col, pulse) => {
         const [x, y] = W2M(mx, mz);
         const r = (big ? 6 : 5) * k * (pulse ? 1 + 0.25 * Math.sin(S.clock * 5) : 1);
         g.fillStyle = col; g.strokeStyle = '#000'; g.lineWidth = 2 * k;
         g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
-        g.fillStyle = '#000'; g.font = 'bold ' + Math.round(10 * k) + 'px sans-serif';
-        g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(ch, x, y + 0.5);
       };
-      if (S.stall) dot(S.stall.x, S.stall.z, '#ffb347', '🍺', false);
-      if (S.phase === 'gotohome' && S.home) dot(S.home.x, S.home.z, '#7bd88a', '🏠', true);
+      if (S.stall) dot(S.stall.x, S.stall.z, '#ffb347', false);
+      if (S.phase === 'gotohome' && S.home) dot(S.home.x, S.home.z, '#7bd88a', true);
     });
   }
 
@@ -499,14 +512,15 @@ export function create(ctx) {
 
   const api = {
     id: 'biahoi', key, start, update, frame,
-    helpTitle: ['Bia hơi về nhà 🍺', 'Bia hoi: drink & get home'],
+    helpTitle: ['Uống bia hơi rồi về nhà 🍺', 'Bia hoi: drink & get home'],
     help: [
-      { key: ',', vi: 'Ngồi quán bia hơi (gần chấm 🍺 trên bản đồ); khi đã ngồi: nhấn đúng nhịp để dzô', en: 'Sit at the bia hoi stall; then press , on the beat to clink' },
-      { key: '.', vi: 'Đứng lên khỏi quán, bắt đầu về nhà', en: 'Stand up and head home' },
-      { key: '—', vi: 'Ban đêm có chốt thổi nồng độ cồn: say mà lái xe = phạt 2 triệu + bị "gửi" xe; đi bộ/Grab thì an toàn', en: 'Night breathalyzer checks: drunk on a vehicle = 2M fine + impound; on foot or Grab = safe' },
-      { key: '—', vi: 'Về đến nhà an toàn: +50.000₫ và một bài đăng Phây', en: 'Get home safe: +50,000₫ and a Phây post' },
+      { key: 'B', vi: 'Ngồi quán bia hơi (gần chấm 🍺 trên bản đồ); khi đã ngồi: SPACE nhấn đúng nhịp để dzô', en: 'Sit at the bia hoi stall; then press SPACE on the beat to clink' },
+      { key: 'B', vi: 'Đứng lên khỏi quán, bắt đầu về nhà', en: 'Stand up and head home' },
+      { key: '—', vi: 'Ban đêm có chốt thổi nồng độ cồn: say mà lái xe = phạt 2 triệu + bị "gửi" xe; đi bộ/Grap thì an toàn', en: 'Night breathalyzer checks: drunk on a vehicle = 2M fine + impound; on foot or Grab = safe' },
+      { key: '—', vi: 'Về đến nhà an toàn: một bài đăng Facebook chúc mừng', en: 'Get home safe: a congratulatory Facebook post' },
     ],
     get phase() { return S.phase; },
+    get stall() { return S.stall ? { x: S.stall.x, z: S.stall.z } : null; },
     get drunk() { return S.drunk; },
     get cups() { return S.cups; },
     get home() { return S.home; },

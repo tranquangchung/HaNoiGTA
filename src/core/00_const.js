@@ -22,6 +22,7 @@ export const KIT = {
   rider: [0xe8b48c, 0xc98d5f, 0x8a5a3a, 0xf0c9a8],
   shirt: [0xff8fb1, 0x7fd8ff, 0xffe08a, 0x9dff9d, 0xffffff, 0xff6b4a],
   skin: 0xe8b48c, hair: 0x201612, denim: 0x33507a,
+  copCloth: 0xcfa23a, copPants: 0xbd922f,   // CSGT uniform: sand yellow, white helmet
   police: 0x27408a, policeStripe: 0xe8e8e8,
   trainBody: 0x7a2e2a, trainStripe: 0xd9c9a8, rail: 0x9a9aa0, tie: 0x4a3a2c,
   glass: 0x9fc4d8, towerLit: 0xffe9b0,
@@ -45,23 +46,28 @@ export const LAYOUT = {
   tranQuoc: { x: -250, z: -430 },                // pagoda on SE shore
   modern: { x0: 380, z0: 420, x1: 980, z1: 980 },// glass towers district
   ring: { z: 760, x0: -200, x1: 1100 },          // ring road + flyovers (south)
+  // VIEC code48 #4: wake-up point after going down — hospital gate on the east
+  // shore of Hoan Kiem lake; life.js snaps the gate props to the kerb and
+  // publishes the exact spot as ctx.hosp, this is the fallback.
+  hosp: { x: 292, z: 60 },
 };
 
 export const TUN = {
-  dayLen: 2400,                       // seconds per full day/night cycle (night runs at nightSpeed)
-  nightSpeed: 2,                      // daylight lasts 20 min, night 10 min
+  dayLen: 1200,                       // seconds per full day/night cycle (VIEC code48: 480 s made a 10–14 h lunch window last only 80 s)
   walk: 2.4, run: 5.0, jump: 5.4,
   veh: {                              // top speed m/s, accel, turn rate
-    // 2026-12-09 user request: motorized vehicles up to ~100 km/h (28 m/s).
+    // 2026-12-26 user request: 80 km/h at most (vehMax, with Shift); 70 km/h without.
     // accel raised so drag (0.18/s) doesn't cap them below v. Traffic AI scales
     // off these (25_traffic.js 0.45-0.9x); cyclo/bus stay slow by design.
-    scooter: { v: 28, a: 8, tr: 2.4 },
-    motor:   { v: 28, a: 9, tr: 2.1 },
-    car:     { v: 28, a: 7, tr: 1.5 },
+    scooter: { v: 19.5, a: 8, tr: 2.4 },
+    motor:   { v: 19.5, a: 9, tr: 2.1 },
+    car:     { v: 19.5, a: 7, tr: 1.5 },
     cyclo:   { v: 6.5, a: 3, tr: 2.0 },
     bus:     { v: 11, a: 3, tr: 1.1 },
   },
-  heatSpeed: 24,                      // on-foot fallback only; vehicles raise heat above 85% of their own vmax (34_police.js)
+  vehMax: 80.4 / 3.6,                 // hard cap for every vehicle, nitro and garage parts included
+  heatSpeed: 20,                      // on-foot fallback only; riding raises heat above speedLaw
+  speedLaw: 72 / 3.6,                 // police notice a rider above this
   rainChance: 0.25,                   // showers per day cycle
 };
 

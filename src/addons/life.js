@@ -10,9 +10,29 @@
 import { TUN, LAYOUT } from '../core/00_const.js';
 import { buildScooter, buildCar } from '../world/36_scooter.js';
 import { getLib } from '../world/35_chars.js';
-import { PLACES, BUFFS, TUNE, CHECKPOINTS, CHECK_HOURS, CUSTOMER_LINES } from './life_data.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { streetSellers, stallGeo } from './life_street.js';
+import { PLACES, BUFFS, TUNE, CHECKPOINTS, CHECK_HOURS, CUSTOMER_LINES, VENDOR_SNACKS, INNS } from './life_data.js';
 
 const SAVE_KEY = 'hanoi36_life';
+const HUNGER_RATE = 1 / 10.5, HUNGER_MIN = 0, FULL_FOR = 60;   // VIEC code51: belly can reach 0 (was floored at 20); 20→0 ≈ 3.5 min
+// VIEC code51 tiers: fed<=20 weak (no sprint, no rest-heal), fed<=0 drains HP 100→0 in ~3 min
+const FED_WEAK = 20, HP_DRAIN_RATE = 100 / 180, FED_REF = 20;
+const FED_MISSION = 5;                                          // belly never drops below this mid-mission (no faint)
+// fed sets the stamina CEILING (state.stMax): 25 at the weak tier, 100 when full (mapping unchanged, ref 20)
+const ST_CEIL_MIN = 25;
+// Hunger toasts: ONE line per milestone, merged health + stamina reminders —
+// before, fed 70/40/20 (HUNGER_SAY) and stMax 60/40 (CEIL_SAY) fired back to
+// back and the player saw 4 lines saying the same thing. Lowest first, so a
+// sudden drop says only the worst line.
+const HUNGER_SAY = [
+  [0, 'Hoa mắt rồi! Ăn ngay kẻo ngất.', 'Dizziness setting in! Eat now or you will pass out.'],
+  [20, 'Đói lả rồi! Không chạy nhanh được nữa. Bấm B để tìm quán gần nhất.', 'Starving! You can\'t sprint anymore. Press B to find the nearest eatery.'],
+  [70, 'Bụng Minh kêu to hơn cả còi xe. Kiếm gì ăn đi!', 'Minh\'s belly is growling louder than a car horn. Go find something to eat!'],
+];
+// floating place labels: hidden past LAB_OUT, name-only inside LAB_IN, the
+// "[B]" key line only inside the press radius; 2 m hysteresis on each border
+const LAB_IN = 30, LAB_OUT = 32, LAB_JOB = 110, LAB_FADE = 6, LAB_MAX = 2;
 const TAU = Math.PI * 2;
 const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
 const pad2 = (n) => (n < 10 ? '0' : '') + n;
@@ -64,7 +84,9 @@ export function create(ctx) {
     cv.width = w; cv.height = h;
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    // depthTest off: shopfront labels sit at the facade plane and got culled by
+    // awnings/walls (e.g. street food stalls embedded in a shop row)
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
     labelSprites.push(spr);
     return { cv, tex, spr };
   }
@@ -75,7 +97,8 @@ export function create(ctx) {
   function fadeLabels() {
     const cam = ctx.camera.position;
     for (const spr of labelSprites) {
-      if (!spr.parent) continue;
+      if (!spr.parent || spr.userData.noFade) continue;   // noFade: its owner decides (label budget, cheer)
+      if (spr.userData.off) { spr.visible = false; continue; }   // hidden by its owner: never bring it back
       spr.getWorldPosition(_lp);
       const d = _lp.distanceTo(cam);
       const o = Math.min(1, Math.max(0, (d - 5) / 5));
@@ -194,11 +217,14 @@ export function create(ctx) {
     } else box(g, wood, 1.0, 0.8, 0.55, -0.9, 0.4, -0.6);     // counter
     // sign board facing the road
     const sign = makeLabel(512, 128);
-    drawLabel(sign, d.vi, null, null, '#' + d.color.toString(16).padStart(6, '0'));
+    // code32 LOI: the signboard names the opening hours too — walking up to a
+    // closed eatery must not be a surprise.
+    drawLabel(sign, d.vi, d.hours ? 'mở cửa ' + fmtHours(d.hours) : null, '#9fd3a0', '#' + d.color.toString(16).padStart(6, '0'));
     const sm = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65),
-      new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true, side: THREE.DoubleSide }));
+      new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true }));
     sm.position.set(0, 2.75, 1.16);
     g.add(sm);
+    const back = sm.clone(); back.rotation.y = Math.PI; back.position.z -= 0.02; g.add(back);   // readable from behind
     // vendor (baked static pose: one draw call, no mixer)
     if (lib && lib.bake) {
       try {
@@ -211,10 +237,50 @@ export function create(ctx) {
     const lab = makeLabel(512, 160);
     lab.spr.scale.set(5.2, 1.62, 1);
     lab.spr.position.set(0, 4.1, 0);
+    lab.spr.userData.noFade = true;              // the label budget below owns visibility
     g.add(lab.spr);
     root.add(g);
-    places.push({ d, id: d.id, x: s.x, z: s.z, heading: s.heading, snapped: s.ok, g, lab, open: null });
+    places.push({ d, id: d.id, x: s.x, z: s.z, heading: s.heading, snapped: s.ok, g, lab, open: null,
+      labOn: false, labKey: false, labSig: '', labWant: false });
   }
+  // sellers of every street (life_street.js): the mesh is made the first time somebody
+  // comes near, hidden outside their hours
+  for (const q of streetSellers(roads, (x, z) => snapRoadside(x, z, 1.35, 14), (p) => taken.push(p)))
+    places.push({ d: q.d, id: q.d.id, x: q.x, z: q.z, heading: q.heading, snapped: true, g: null, lab: null, open: null,
+      labOn: false, labKey: false, labSig: '', labWant: false });
+  const stallGeos = new Map(), signMats = new Map();
+  const stallMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  function buildSeller(p) {
+    const d = p.d, g = new THREE.Group();
+    g.position.set(p.x, city.groundY ? city.groundY(p.x, p.z) : 0, p.z);
+    g.rotation.y = p.heading;
+    if (!stallGeos.has(d.type)) stallGeos.set(d.type, stallGeo(THREE, mergeGeometries, d.kind, d.color));
+    const m = new THREE.Mesh(stallGeos.get(d.type), stallMat);
+    m.castShadow = true; g.add(m);
+    if (!signMats.has(d.type)) {
+      const L = makeLabel(512, 128);
+      drawLabel(L, d.sign.toUpperCase(), null, null, '#' + d.color.toString(16).padStart(6, '0'));
+      signMats.set(d.type, new THREE.MeshBasicMaterial({ map: L.tex, transparent: true, side: THREE.DoubleSide }));
+    }
+    const sm = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.33), signMats.get(d.type));
+    sm.position.set(-0.55, 1.75, 0.45); g.add(sm);
+    if (lib && lib.bake) {
+      try {
+        const n = p.id.length + Math.round(p.x);
+        const vm = new THREE.Mesh(lib.bake(vendorTpl[Math.abs(n) % 3], 'stand', 1), lib.material);
+        vm.position.set(-0.45, 0, -0.35); g.add(vm);
+      } catch (e) { /* no figure */ }
+    }
+    p.lab = makeLabel(512, 160);
+    p.lab.spr.scale.set(4.2, 1.05, 1); p.lab.spr.position.set(0, 3.5, 0);
+    p.lab.spr.userData.noFade = true; p.lab.spr.visible = false;
+    g.add(p.lab.spr); root.add(g); p.g = g;
+  }
+  // a seller comes and goes while nobody is looking closely
+  const sellers = places.filter((p) => p.d.street);
+  const there = (p) => !p.d.street || p.here !== false;
+  // riders slip round the stalls (addons/softpole.js)
+  if (city.polePts) for (const p of places) city.polePts.push({ x: p.x, z: p.z, r: p.d.street ? 0.8 : 1.2, dx: Math.sin(p.heading), dz: Math.cos(p.heading), off: () => !there(p) });
   const placeById = (id) => places.find((p) => p.id === id);
   const jobPlace = places.find((p) => p.d.job);
 
@@ -234,7 +300,7 @@ export function create(ctx) {
     box(g, lam(0x1d2f6b), 1.66, 0.12, 2.2, 0, 0.66, 0).scale.y = 0.14;  // blue stripe
     if (lib && lib.bake) {
       try {
-        const om = new THREE.Mesh(lib.bake(5, 'stand', 2), lib.material);
+        const om = new THREE.Mesh(lib.bake(5, 'stand', 2, { shirt: 0xcfa23a, pants: 0xbd922f, shoes: 0x0e0e0e, hat: 0xf4f4f0 }), lib.material);
         om.position.set(1.6, 0, 0.4);
         om.rotation.y = -Math.PI / 2;
         g.add(om);
@@ -250,17 +316,171 @@ export function create(ctx) {
     checkpoints.push({ id: c.id, x: s.x, z: s.z, g, mL, mR, active: false });
   }
 
+  // ---------------- VIEC code48 #5: nhà nghỉ (inns) ----------------
+  // The only places you may sleep (phone.js enforces the 25 m rule). Snapped
+  // like the eateries so the door faces a road; published as ctx.inns for
+  // phone.js and drawn on the map layer below.
+  // world-space AABB collider for a box at local (lx,lz) inside a roadside
+  // group; snapRoadside headings are axis-aligned, so the AABB matches the shape
+  function addColRect(s, lx, lz, sx, sz, h) {
+    if (!city.colliders || !city.colliders.add) return;
+    const c = Math.cos(s.heading), sn = Math.sin(s.heading);
+    const wx = (x, z) => s.x + x * c + z * sn, wz = (x, z) => s.z - x * sn + z * c;
+    const xs = [], zs = [];
+    for (const dx of [-sx / 2, sx / 2]) for (const dz of [-sz / 2, sz / 2]) {
+      xs.push(wx(lx + dx, lz + dz)); zs.push(wz(lx + dx, lz + dz));
+    }
+    try { city.colliders.add([Math.min.apply(null, xs), 0, Math.min.apply(null, zs)], [Math.max.apply(null, xs), h, Math.max.apply(null, zs)]); } catch (e) { /* no collider store */ }
+  }
+  const inns = [];
+  for (const n of INNS) {
+    const s = snapRoadside(n.at[0], n.at[1], 2.2, 15);
+    taken.push(s);
+    const g = new THREE.Group();
+    g.position.set(s.x, city.groundY ? city.groundY(s.x, s.z) : 0, s.z);
+    g.rotation.y = s.heading;           // local +z faces the road
+    // VIEC code51 #11: three-storey narrow tube house, glass door, vertical
+    // "NHÀ NGHỈ" sign that glows at night, brick pavement in front
+    const wall = lam(0xe4cfa0), trim = lam(0x8c3b2e), brick = lam(0xa9603f);
+    box(g, wall, 4.6, 9.8, 3.6, 0, 4.9, 0);                     // shell
+    box(g, trim, 5.2, 0.35, 4.2, 0, 9.95, 0);                   // parapet roof
+    box(g, brick, 4.6, 1.1, 0.1, 0, 0.55, 1.81);                // ground brick band
+    box(g, lam(0x9fd4e8), 1.2, 2.1, 0.06, -1.1, 1.05, 1.86);    // glass door
+    box(g, lam(0x5c4630), 1.4, 0.12, 0.12, -1.1, 2.2, 1.86);    // door lintel
+    for (const fy of [3.9, 6.9]) for (const wx of [-1.1, 1.1])  // upper-floor windows
+      box(g, lam(0x7fb2d9), 1.0, 1.2, 0.06, wx, fy, 1.83);
+    box(g, lam(0x7fb2d9), 1.0, 1.2, 0.06, 1.2, 1.7, 1.83);      // ground window
+    // vertical sign — MeshBasicMaterial ignores scene light, so it glows at night
+    const vsign = makeLabel(128, 512);
+    {
+      const c = vsign.cv.getContext('2d');
+      c.fillStyle = '#7a1f14'; c.fillRect(0, 0, 128, 512);
+      c.strokeStyle = '#ffd166'; c.lineWidth = 8; c.strokeRect(6, 6, 116, 500);
+      c.fillStyle = '#ffd166'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = '800 62px system-ui, sans-serif';
+      const txt = 'NHÀNGHỈ';
+      for (let i = 0; i < txt.length; i++) c.fillText(txt[i], 64, 56 + i * 68);
+      vsign.tex.needsUpdate = true;
+    }
+    box(g, lam(0x3a2a1a), 0.12, 4.3, 1.15, 2.4, 6.5, 1.3);      // sign board on the facade
+    const vsm = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 4.2),
+      new THREE.MeshBasicMaterial({ map: vsign.tex }));
+    vsm.position.set(2.47, 6.5, 1.3); vsm.rotation.y = Math.PI / 2;
+    g.add(vsm);
+    box(g, brick, 4.6, 0.07, 2.8, 0, 0.035, 3.3);               // brick pavement, not grass
+    const lab = makeLabel(512, 160);
+    drawLabel(lab, n.vi, null, null, '#8fd16a');
+    lab.spr.scale.set(4.8, 1.5, 1);
+    lab.spr.position.set(0, 11.2, 0);
+    g.add(lab.spr);
+    root.add(g);
+    addColRect(s, 0, 0, 4.6, 3.6, 9.8);
+    inns.push({ id: n.id, vi: n.vi, x: s.x, z: s.z, h: s.heading, snapped: s.ok });
+  }
+  ctx.inns = inns;
+
+  // ---------------- VIEC code48 #4 + code51 #10: hospital (wake-up point) ----------------
+  // A real hospital by the kerb: 3-storey cream building with blue windows,
+  // entrance canopy, big readable "BỆNH VIỆN" sign, red cross, gate with
+  // pillars, parked ambulance, benches and a guard on a brick yard. life.js
+  // publishes the gate spot as ctx.hosp; 30_player.js wakes the player there.
+  {
+    let s = snapRoadside(LAYOUT.hosp.x, LAYOUT.hosp.z, 6.5, 25);
+    if (!s.ok) s = snapRoadside(LAYOUT.hosp.x, LAYOUT.hosp.z, 4.0, 25);
+    taken.push(s);
+    const g = new THREE.Group();
+    g.position.set(s.x, city.groundY ? city.groundY(s.x, s.z) : 0, s.z);
+    g.rotation.y = s.heading;            // local +z faces the road; gate at z=0
+    const cream = lam(0xf2ecdc), blue = lam(0x2f6bb0), trim = lam(0xd8d2c0);
+    const brick = lam(0xa9603f), steel = lam(0x8f959c);
+    // brick yard: gate (z=0) to building front (z=-6), plus a lip to the kerb
+    box(g, brick, 11, 0.07, 7.0, 0, 0.035, -2.4);
+    box(g, brick, 6, 0.06, 1.6, 0, 0.03, 2.2);
+    // three-storey white/cream building behind the yard
+    box(g, cream, 11, 9.6, 6, 0, 4.8, -9);
+    box(g, trim, 11.6, 0.4, 6.6, 0, 9.75, -9);                  // roof band
+    for (const fy of [2.0, 5.0, 8.0]) for (const fx of [-4.2, -1.4, 1.4, 4.2])  // blue windows
+      box(g, blue, 1.7, 1.7, 0.08, fx, fy, -5.96);
+    // entrance canopy over the glass doors
+    box(g, blue, 4.6, 0.25, 2.2, 0, 3.3, -4.9);
+    box(g, steel, 0.12, 3.2, 0.12, -2.1, 1.6, -4.0);
+    box(g, steel, 0.12, 3.2, 0.12, 2.1, 1.6, -4.0);
+    box(g, lam(0x9fd4e8), 2.2, 2.4, 0.1, 0, 1.2, -5.98);        // glass doors
+    // red cross on the facade
+    box(g, lam(0xd32f2f), 2.2, 0.7, 0.15, -3.4, 7.4, -5.92);
+    box(g, lam(0xd32f2f), 0.7, 2.2, 0.15, -3.4, 7.4, -5.92);
+    // BỆNH VIỆN sign — white board, red letters, readable from 40 m
+    const hs = makeLabel(1024, 192);
+    {
+      const c = hs.cv.getContext('2d');
+      c.fillStyle = '#f7f4ea'; c.fillRect(0, 0, 1024, 192);
+      c.strokeStyle = '#d32f2f'; c.lineWidth = 10; c.strokeRect(5, 5, 1014, 182);
+      c.fillStyle = '#d32f2f'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = '900 128px system-ui, sans-serif';
+      c.fillText('BỆNH VIỆN', 512, 100);
+      hs.tex.needsUpdate = true;
+    }
+    box(g, lam(0xf7f4ea), 8.4, 1.7, 0.16, 0.8, 7.4, -5.86);     // sign board
+    const hsm = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 1.55),
+      new THREE.MeshBasicMaterial({ map: hs.tex, color: 0x9c9890 }));   // full white blooms unreadable at night
+    hsm.position.set(0.8, 7.4, -5.76);
+    g.add(hsm);
+    // gate: two pillars + low brick wings, opening in the middle
+    for (const px of [-3, 3]) {
+      box(g, trim, 0.7, 2.6, 0.7, px, 1.3, 0);
+      box(g, lam(0x9a9484), 0.95, 0.25, 0.95, px, 2.72, 0);
+      box(g, brick, 2.2, 0.9, 0.4, px + (px < 0 ? -1.75 : 1.75), 0.45, 0);
+    }
+    // one parked ambulance in the yard, cab toward the gate
+    {
+      const amb = new THREE.Group();
+      amb.position.set(3.2, 0, -3.6);
+      const white = lam(0xf4f4f0), red = lam(0xd32f2f), dark = lam(0x22262b);
+      box(amb, white, 2.2, 2.2, 4.6, 0, 1.5, 0);                // patient box
+      box(amb, white, 2.2, 0.9, 1.2, 0, 0.85, 2.8);             // cab
+      box(amb, dark, 2.0, 0.8, 0.1, 0, 1.75, 3.36);             // windscreen
+      box(amb, red, 2.24, 0.35, 4.6, 0, 1.15, 0);               // red stripe
+      for (const sx of [1.13, -1.13]) {                         // side red crosses
+        box(amb, red, 0.14, 0.5, 0.16, sx, 2.0, -0.6);
+        box(amb, red, 0.14, 0.16, 0.5, sx, 2.0, -0.6);
+      }
+      for (const [wx, wz] of [[-1.0, 1.6], [1.0, 1.6], [-1.0, -1.6], [1.0, -1.6]]) {
+        const w = new THREE.Mesh(gCyl, dark); w.scale.set(0.7, 0.3, 0.7);
+        w.rotation.z = Math.PI / 2; w.position.set(wx, 0.35, wz); amb.add(w);
+      }
+      g.add(amb);
+    }
+    // two benches inside the yard + a security guard by the gate
+    for (const bx of [-1.6, 1.6]) {
+      box(g, lam(0x6b4a2f), 1.5, 0.08, 0.5, bx, 0.45, -1.4);
+      box(g, lam(0x6b4a2f), 1.5, 0.45, 0.08, bx, 0.68, -1.18);
+    }
+    if (lib && lib.bake) {
+      try {
+        const gm = new THREE.Mesh(lib.bake(5, 'stand', 3, { shirt: 0x2b3a55, pants: 0x1d2433, shoes: 0x0e0e0e, hat: 0xf4f4f0 }), lib.material);
+        gm.position.set(-1.8, 0, 0.6);
+        g.add(gm);
+      } catch (e) { /* no guard figure */ }
+    }
+    root.add(g);
+    addColRect(s, 0, -9, 11, 6, 9.8);                            // building
+    addColRect(s, 3.2, -3.1, 2.3, 5.8, 2.6);                     // ambulance
+    ctx.hosp = { x: s.x, z: s.z, h: s.heading };                 // wake spot: before the gate
+  }
+
   // ---------------- persistent state ----------------
   const S = {
     buffs: { coffee: 0, bunCha: 0, tipsy: 0, cups: 0 },
     stats: { meals: 0, served: 0, earned: 0, tips: 0, bestDay: 0, dogs: 0, escaped: 0, breath: 0 },
     today: { served: 0, earned: 0, tips: 0, lost: 0 },
+    fed: null,   // belly fullness (hunger level) survives a reload
   };
   try {
     const o = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (o && typeof o === 'object') {
       for (const k of ['buffs', 'stats', 'today'])
         if (o[k]) for (const kk of Object.keys(S[k])) if (typeof o[k][kk] === 'number' && isFinite(o[k][kk])) S[k][kk] = o[k][kk];
+      if (typeof o.fed === 'number' && isFinite(o.fed)) S.fed = o.fed;
     }
   } catch (e) { /* fresh */ }
   let dirty = false, saveT = 0;
@@ -312,7 +532,7 @@ export function create(ctx) {
   };
 
   // ---------------- HUD bits (buff icons, job / thief panel) ----------------
-  const ui = { tl: null, buffRow: null, job: null, mapCv: null, bigCv: null, ok: false };
+  const ui = { tl: null, buffRow: null, job: null, ok: false };
   function mountUI() {
     if (ui.ok) return;
     const tl = document.querySelector('#sh-root .sh-tl');
@@ -330,17 +550,10 @@ export function create(ctx) {
     tl.appendChild(ui.job);
     const mw = document.getElementById('sh-mapwrap');
     if (mw) {
-      ui.mapCv = document.createElement('canvas');
-      ui.mapCv.width = 360; ui.mapCv.height = 360;
-      ui.mapCv.style.cssText = 'position:absolute;left:5px;top:5px;width:180px;height:180px;pointer-events:none';
-      mw.appendChild(ui.mapCv);
     }
     const card = document.getElementById('sh-bigcard');
     if (card) {
       card.style.position = 'relative';
-      ui.bigCv = document.createElement('canvas');
-      ui.bigCv.style.cssText = 'position:absolute;pointer-events:none';
-      card.appendChild(ui.bigCv);
     }
     ui.ok = true;
   }
@@ -361,15 +574,15 @@ export function create(ctx) {
     }
     let j = '';
     if (job.on) {
-      j += '🥖 <b>BÁN BÁNH MÌ</b> · còn ' + job.stock + ' ổ · khách chờ ' + job.custs.length +
-        '<br><span style="opacity:.8">Hôm nay ' + fmtVND(S.today.earned) + ' (tip ' + fmtVND(S.today.tips) + ') · ' +
+      j += '<b>BÁN BÁNH MÌ</b> · còn ' + job.stock + ' ổ · khách chờ ' + job.custs.length +
+        '<br><span style="opacity:.8">Hôm nay ' + fmtVND(S.today.earned) + ' (bo ' + fmtVND(S.today.tips) + ') · ' +
         S.today.served + ' ổ</span>';
       if (job.stock <= 0) j += '<br><span style="color:#ff9d5c">Hết bánh — về quầy Bánh mì 25 lấy thêm</span>';
     }
     if (thief.on) {
       const pp = playerPos();
       const dist = Math.hypot(thief.x - pp.x, thief.z - pp.z);
-      j += (j ? '<br>' : '') + '<span style="color:#ff6b6b">🐕 <b>TRỘM CHÓ</b> · ' + Math.round(dist) + ' m · ' +
+      j += (j ? '<br>' : '') + '<span style="color:#ff6b6b"><b>TRỘM CHÓ</b> · ' + Math.round(dist) + ' m · ' +
         Math.max(0, Math.ceil(thief.timeLeft)) + 's</span>';
     }
     if (j !== jobHTML) {
@@ -379,78 +592,238 @@ export function create(ctx) {
     }
   }
 
+  // hint line for "near a place" used to live here (#life-hint); it now comes
+  // from the central nearby.js manager (#nb-hint)
+
   // ---------------- food menu (reuses the HUD shop panel) ----------------
   let menuPlace = null, shopTitleEl = null, shopTitleOrig = null;
   function nearestPlace(r) {
     const pp = playerPos();
     let best = null, bd = r * r;
     for (const p of places) {
+      if (!there(p)) continue;
       const d = (p.x - pp.x) ** 2 + (p.z - pp.z) ** 2;
       if (d <= bd) { bd = d; best = p; }
     }
     return best;
   }
+  // tác dụng món ăn — tiếng Việt, hiện ngay cạnh tên + giá trong thực đơn
   function itemLabel(it) {
-    let fx = '+' + it.hp + ' HP';
-    if (it.buff === 'coffee') fx += ', chạy nhanh 90s';
-    if (it.buff === 'bunCha') fx += ', giảm 40% sát thương 120s';
-    if (it.buff === 'tipsy') fx += ', ngà ngà say';
-    if (it.stamina) fx += ', đầy thể lực';
+    let fx = '+' + it.hp + ' máu';
+    if (it.st) fx += ' · +' + it.st + ' thể lực';
+    if (it.buff === 'coffee') fx += ' · chạy nhanh 90 giây';
+    if (it.buff === 'bunCha') fx += ' · bớt mất máu 40% trong 120 giây';
+    if (it.buff === 'tipsy') fx += ' · ngà ngà say';
     return fx;
   }
   function openMenu(p) {
     if (!ctx.hud || !ctx.hud.shopOpen) return false;
-    const items = p.d.items.map((it) => ({ id: it.id, vi: it.vi, en: it.en + ' (' + itemLabel(it) + ')', cost: it.cost, _it: it }));
+    const items = p.d.items.map((it) => ({ id: it.id, vi: it.vi + ' (' + itemLabel(it) + ')', en: it.en, cost: it.cost, _it: it }));
     ctx.hud.shopOpen(items, (it) => buy(p, it._it));
     const shop = document.getElementById('sh-shop');
     if (shop && shop.firstChild) {
       shopTitleEl = shop.firstChild;
       if (shopTitleOrig === null) shopTitleOrig = shopTitleEl.textContent;
-      shopTitleEl.textContent = p.d.vi.toUpperCase() + ' — ' + p.d.addr + ' · ' + fmtHours(p.d.hours) + '  [B] đóng';
+      shopTitleEl.textContent = ctx.hud.lang === 'en' ? p.d.en + ' · open ' + fmtHours(p.d.hours)
+        : p.d.vi + ' · ' + (p.d.addr === p.d.vi ? '' : p.d.addr + ' · ') + 'mở ' + fmtHours(p.d.hours);
     }
     menuPlace = p;
     return true;
   }
+  // hàng rong (xe bánh mì / quang gánh đứng yên): B mở được thực đơn ăn vặt
+  let menuVendor = null;
+  function nearestVendor(r) {
+    const pp = playerPos();
+    const vs = ctx.traffic && ctx.traffic.vendors;
+    if (!vs) return null;
+    let best = null, bd = r * r;
+    for (const v of vs) {
+      const d = (v.x - pp.x) ** 2 + (v.z - pp.z) ** 2;
+      if (d <= bd) { bd = d; best = v; }
+    }
+    return best;
+  }
+  function openVendorMenu(v) {
+    if (!ctx.hud || !ctx.hud.shopOpen) return false;
+    const items = VENDOR_SNACKS.map((it) => ({ id: it.id, vi: it.vi + ' (' + itemLabel(it) + ')', en: it.en, cost: it.cost, _it: it }));
+    ctx.hud.shopOpen(items, (it) => buyVendor(it._it));
+    const shop = document.getElementById('sh-shop');
+    if (shop && shop.firstChild) {
+      shopTitleEl = shop.firstChild;
+      if (shopTitleOrig === null) shopTitleOrig = shopTitleEl.textContent;
+      shopTitleEl.textContent = ctx.hud.lang === 'en' ? 'Street vendor' : 'Hàng rong · ăn vặt vỉa hè';
+    }
+    menuVendor = v;
+    return true;
+  }
   function closeMenu() {
-    if (menuPlace && ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) ctx.hud.shopClose();
+    if ((menuPlace || menuVendor) && ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) ctx.hud.shopClose();
     restoreTitle();
   }
   function restoreTitle() {
     if (shopTitleEl && shopTitleOrig !== null) shopTitleEl.textContent = shopTitleOrig;
     menuPlace = null;
+    menuVendor = null;
   }
-  // buy(place, item) -> 'ok' | 'closed' | 'money' | 'dead'
-  function buy(p, it) {
+  // tiếng nhai/uống ngắn — dùng lại âm thanh có sẵn, không nạp file mới
+  function eatSound() {
+    if (ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', 1.2);
+  }
+  // VIEC code73 #5a: fed sets the stamina ceiling — shared by hunger() and
+  // applyFood() so eating recomputes it AT ONCE, even while the menu is open
+  // (hunger() returns early whenever a menu blocks it: stMax used to stay at
+  // the old value and the just-added stamina was cut at the old ceiling).
+  function setStMax(st) {
+    st.stMax = ST_CEIL_MIN + (100 - ST_CEIL_MIN) * Math.max(0, Math.min(1, (st.fed - FED_REF) / (100 - FED_REF)));
+  }
+  // applyFood(item) -> 'ok' | 'money' | 'dead'
+  function applyFood(it) {
     const st = ps();
     if (!st || st.dead) return 'dead';
-    if (!inHours(p.d.hours, clockH())) {
-      toast(p.d.vi + ' đã đóng cửa', 'Closed — opens ' + fmtHours(p.d.hours), '#ff9d5c');
-      closeMenu();
-      return 'closed';
+    // VIEC code73 #4: hp + belly + stamina ALL full -> no sale, no charge.
+    // Items with their own effect (beer/coffee/bun cha buffs, cool tea/chè/kem)
+    // are exempt — they still do their thing when full.
+    const ceil = typeof st.stMax === 'number' ? Math.min(100, st.stMax) : 100;
+    if (!(it.buff || it.cool) && (st.health || 0) >= 99.5 && (st.fed || 0) >= 99.5 && (st.stamina || 0) >= ceil - 0.5) {
+      toast('No căng rồi, ăn nữa là lăn về nhà đấy.', 'Too full — one more bite and you will have to roll home.', '#ffb35c');
+      return 'ok';
     }
     if ((st.money || 0) < it.cost) { toast('Không đủ tiền!', 'Not enough money for ' + it.en, '#ff5544'); return 'money'; }
     st.money -= it.cost;
-    st.health = Math.min(100, (st.health || 0) + it.hp);
+    const hp0 = st.health || 0, st0 = typeof st.stamina === 'number' ? st.stamina : 0;
+    st.health = Math.min(100, hp0 + it.hp);
+    st.fed = Math.min(100, (st.fed === undefined ? st.health : st.fed) + it.hp);
+    fullT = FULL_FOR;
     lastHp = st.health;
-    if (it.stamina && typeof st.stamina === 'number') { st.stamina = 100; st.staminaLock = false; }
+    if (it.st && typeof st.stamina === 'number') {
+      st.stamina = Math.min(100, st.stamina + it.st);
+      if (st.stamina >= 30) st.staminaLock = false;
+    }
+    setStMax(st);                                  // ceiling follows the new belly NOW
     S.stats.meals++;
-    let vi = 'Ngon quá! ' + it.vi + ' +' + it.hp + ' máu', en = 'Delicious! ' + it.en;
+    // VIEC code73 #4: the toast quotes the numbers ACTUALLY gained (clamped),
+    // not the menu's nominal +hp/+st
+    let vi = (it.cool ? 'Mát quá! ' : 'Ngon quá! ') + it.vi + ': +' + Math.round(st.health - hp0) + ' máu, +' + Math.round((typeof st.stamina === 'number' ? st.stamina - st0 : 0)) + ' thể lực', en = 'Delicious! ' + it.en;
     if (it.buff === 'coffee') { S.buffs.coffee = TUNE.coffeeDur; vi += ' · tỉnh như sáo!'; }
     if (it.buff === 'bunCha') { S.buffs.bunCha = TUNE.bunChaDur; vi += ' · no căng bụng'; }
     if (it.buff === 'tipsy') {
       S.buffs.tipsy = Math.min(TUNE.tipsyMax, S.buffs.tipsy + TUNE.tipsyPerCup);
       S.buffs.cups = Math.min(6, S.buffs.cups + 1);
-      vi = 'Dô! Cốc thứ ' + S.buffs.cups + ' — đừng lái xe khi say!';
+      vi = 'Dzô! Cốc thứ ' + S.buffs.cups + ' — đừng lái xe khi say!';
       en = 'Cheers! Glass #' + S.buffs.cups + ' — don\'t ride drunk (police breath tests)';
     }
     toast(vi, en, '#8f8');
-    if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
+    eatSound();
     dirty = true;
     return 'ok';
+  }
+  // buy(place, item) -> 'ok' | 'closed' | 'money' | 'dead'
+  function buy(p, it) {
+    if (!inHours(p.d.hours, clockH())) {
+      toast(p.d.vi + ' đã đóng cửa', 'Closed — opens ' + fmtHours(p.d.hours), '#ff9d5c');
+      closeMenu();
+      return 'closed';
+    }
+    return applyFood(it);
+  }
+  function buyVendor(it) { return applyFood(it); }
+  // hospService() — VIEC code51 #10: B at the hospital gate, 50.000₫ full check-up
+  const HOSP_FEE = 50000;
+  function hospService() {
+    const st = ps(), h = ctx.hosp;
+    if (!st || st.dead || !h) return false;
+    const pp = playerPos();
+    if (Math.hypot(pp.x - h.x, pp.z - h.z) > 8) return false;
+    if ((st.health || 0) >= 99.5) {
+      toast('Khoẻ thế này thì về đi, nhường chỗ cho người khác.', 'You\'re healthy — let someone else have the bed.', '#9ad0ff');
+      return true;
+    }
+    if ((st.money || 0) < HOSP_FEE) {
+      toast('Không đủ tiền khám (' + fmtVND(HOSP_FEE) + ').', 'Not enough for the check-up (' + fmtVND(HOSP_FEE) + ').', '#ff5544');
+      return true;
+    }
+    st.money -= HOSP_FEE;
+    st.health = 100; st._prevHp = 100; st.lastHurtT = 0;
+    if (typeof st.stMax === 'number') st.stamina = st.stMax;
+    toast('Truyền nước xong khoẻ re! Máu 100, tiền vào "khám" ' + fmtVND(HOSP_FEE) + '.', 'IV drip done — full health, ' + fmtVND(HOSP_FEE) + ' paid.', '#8f8');
+    return true;
   }
 
   // ---------------- buffs ----------------
   let lastHp = null, swayT = 0, breathCd = 0, wasDead = false;
+  // Hunger: st.fed sinks with time, food lifts it. VIEC code51: it can reach 0 —
+  // at 0 HP drains (100→0 in ~3 min) and hitting 0 HP means fainting at the hospital.
+  let fullT = 0, hungerSaid = 100, fedInit = false;
+  // hunger holds still while a dialog / cutscene / table / map / phone / shop is
+  // open, or the game is paused or asleep (pause already freezes step())
+  let dlgEls = null;
+  function domShown(el) { return !!el && el.style.display !== '' && el.style.display !== 'none'; }
+  function menusOpen() {
+    if (ctx.state.paused) return true;
+    if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) return true;
+    if (ctx.hud && ctx.hud.bigMapOpen) return true;
+    if (ctx.mmenu && ctx.mmenu.isOpen) return true;
+    const ph = (ctx.addons || []).find((a) => a && a.id === 'phone');
+    if (ph && (ph.isOpen || ph.sleeping)) return true;
+    // VIEC code51: story dialog + cutscene (intro) freeze the belly too.
+    // Phase check is the reliable signal — st-intro stays 'flex' while it fades out.
+    try {
+      const sph = ctx.story.debug.info().phase;
+      if (sph === 'intro' || sph === 'talk') return true;
+    } catch (e) { /* story not ready — fall through */ }
+    if (!dlgEls) dlgEls = ['st-dlg'].map((id) => document.getElementById(id));
+    for (const el of dlgEls) if (domShown(el)) return true;
+    return false;
+  }
+  // mid-mission the belly floors at 5 so you can never faint mid-mission; a newbie
+  // (ch1m1 not done yet) keeps a 40 floor so early hunger is never a wipe-out
+  let newbieT = 0, newbie = true;
+  function refreshNewbie(h) {
+    newbieT -= h;
+    if (newbieT > 0) return;
+    newbieT = 2;
+    try { newbie = ctx.story.debug.info().done.indexOf('ch1m1') < 0; } catch (e) { /* keep last */ }
+  }
+  // VIEC code51 #5: the giver pre-warns when you accept a mission on an empty
+  // belly (still accepts). story.js is not mine to edit, so life.js watches
+  // story.debug.info().cur and says the line itself the moment it changes.
+  let missionCur = null, missionInit = false;
+  function giverWarn(st) {
+    let cur = null;
+    try { cur = ctx.story.debug.info().cur || null; } catch (e) { return; }
+    if (!missionInit) { missionInit = true; missionCur = cur; return; }
+    if (cur === missionCur) return;
+    missionCur = cur;
+    if (cur && st.fed < FED_WEAK)
+      toast('Ăn gì đi đã, mặt xanh như tàu lá kia kìa.', 'Eat something first — you look pale as grass!', '#ffb35c');
+  }
+  function hunger(st, h) {
+    if (st.dead || !(st.health > 0)) return;
+    if (menusOpen()) return;
+    if (!fedInit) {                                   // first tick: restore the saved hunger level
+      fedInit = true;
+      // VIEC code51: an old save (fed 20) must load WITHOUT an instant faint — no
+      // belly-caps-health clamp anymore; HP drains on its own only at fed<=0
+      if (typeof S.fed === 'number' && isFinite(S.fed)) st.fed = Math.max(HUNGER_MIN, Math.min(100, S.fed));
+      else st.fed = st.health;
+    }
+    refreshNewbie(h);
+    const inMission = !!(ctx.story.isActive() || (ctx.missions && ctx.missions.active));
+    const floor = newbie ? 40 : (inMission ? FED_MISSION : HUNGER_MIN);
+    if (st.fed > 0 && fullT > 0) fullT -= h;
+    else st.fed = Math.max(floor, st.fed - HUNGER_RATE * h);   // VIEC code51: sinks to 0, then hurts
+    if (st.fed < floor) st.fed = floor;
+    // fed 0: HP drains evenly 100→0 in ~3 min; ANY food stops it (fed rises again)
+    if (st.fed <= HUNGER_MIN && !inMission) st.health = Math.max(0, st.health - HP_DRAIN_RATE * h);
+    giverWarn(st);
+    // fed also sets the stamina ceiling the HUD and 30_player.js read
+    setStMax(st);
+    if (Math.abs((S.fed === null ? 101 : S.fed) - st.fed) >= 1) { S.fed = st.fed; dirty = true; }
+    if (st.fed > hungerSaid + 5) hungerSaid = 100;
+    for (const [lv, vi, en] of HUNGER_SAY) {
+      if (st.fed <= lv && hungerSaid > lv) { hungerSaid = lv; toast(vi, en, lv <= 0 ? '#ff5544' : '#ffb35c'); break; }
+    }
+  }
   function applyBuffs(h) {
     const st = ps();
     if (!st) return;
@@ -461,6 +834,7 @@ export function create(ctx) {
     // bún chả: refund part of every HP loss this step (all systems ran already)
     if (lastHp !== null && S.buffs.bunCha > 0 && !st.dead && st.health < lastHp && st.health > 0)
       st.health = Math.min(100, st.health + (lastHp - st.health) * TUNE.bunChaCut);
+    hunger(st, h);
     lastHp = st.health;
     for (const k of ['coffee', 'bunCha', 'tipsy']) {
       if (S.buffs[k] > 0) {
@@ -469,7 +843,7 @@ export function create(ctx) {
           dirty = true;
           if (k === 'tipsy') { S.buffs.cups = 0; toast('Đã tỉnh rượu', 'Sober again', '#9ad0ff'); }
           if (k === 'coffee') toast('Hết tác dụng cà phê', 'Caffeine wore off', '#9ad0ff');
-          if (k === 'bunCha') toast('Đói bụng rồi', 'Bún chả buff ended', '#9ad0ff');
+          if (k === 'bunCha') toast('Đói bụng rồi', 'The bun cha boost has worn off', '#9ad0ff');
         }
       }
     }
@@ -542,7 +916,7 @@ export function create(ctx) {
   function daySummary(reason) {
     const t = S.today;
     if (t.served > 0 || t.lost > 0) {
-      toast('TỔNG KẾT NGÀY: ' + t.served + ' ổ · ' + fmtVND(t.earned) + ' (tip ' + fmtVND(t.tips) + ')' +
+      toast('TỔNG KẾT NGÀY: ' + t.served + ' cái · ' + fmtVND(t.earned) + ' (khách bo ' + fmtVND(t.tips) + ')' +
         (t.lost ? ' · ' + t.lost + ' khách bỏ đi' : ''),
       'Day summary' + (reason ? ' (' + reason + ')' : '') + ': ' + t.served + ' sold, ' + fmtVND(t.earned) +
         ' incl. tips ' + fmtVND(t.tips), '#ffd54a');
@@ -619,7 +993,7 @@ export function create(ctx) {
     // restock at the stall
     if (jobPlace && job.stock < TUNE.jobStock && (jobPlace.x - pp.x) ** 2 + (jobPlace.z - pp.z) ** 2 < 64) {
       job.stock = TUNE.jobStock;
-      toast('Đã lấy thêm ' + TUNE.jobStock + ' ổ bánh mì', 'Restocked banh mi', '#8f8');
+      toast('Đã lấy thêm ' + TUNE.jobStock + ' cái bánh mì', 'Restocked banh mi', '#8f8');
     }
     // spawn waving customers
     job.spawnT -= h;
@@ -639,7 +1013,7 @@ export function create(ctx) {
         job.stock--;
         S.today.served++; S.today.earned += earn; S.today.tips += tip;
         S.stats.served++; S.stats.earned += earn; S.stats.tips += tip;
-        toast('Bán 1 ổ +' + fmtVND(earn) + (tip ? ' (tip ' + fmtVND(tip) + ' — giao nhanh!)' : ''),
+        toast('Bán được 1 cái, thu ' + fmtVND(earn) + (tip ? ' (bo ' + fmtVND(tip) + ' — giao nhanh!)' : ''),
           'Sold one banh mi' + (tip ? ', fast-service tip ' + fmtVND(tip) : ''), '#8f8');
         if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
         releaseCust(c); job.custs.splice(i, 1);
@@ -719,7 +1093,7 @@ export function create(ctx) {
   }
   // villagers cheering + rescued dog (short scene after a catch)
   const cheer = { on: false, t: 0, figs: [], dog: null, dogT: 0, x: 0, z: 0 };
-  function startCheer(x, z) {
+  function startCheer(x, z, noDog) {
     if (!cheer.figs.length) {
       for (let k = 0; k < 5; k++) {
         const g = new THREE.Group();
@@ -733,6 +1107,7 @@ export function create(ctx) {
       const lab = makeLabel(384, 96);
       drawLabel(lab, '👏 Hoan hô!', null, null, '#8aff6a');
       lab.spr.scale.set(3, 0.75, 1);
+      lab.spr.userData.noFade = true;   // fadeLabels() used to switch the shout back on forever
       cheer.lab = lab;
       root.add(lab.spr);
       cheer.dog = buildDog(new THREE.Group());
@@ -751,13 +1126,18 @@ export function create(ctx) {
     cheer.lab.spr.position.set(x, 3.2, z);
     cheer.lab.spr.visible = true;
     cheer.dog.position.set(x, 0, z);
-    cheer.dog.visible = true;
+    cheer.dog.visible = !noDog;
   }
   function updateCheer(h) {
     if (!cheer.on) return;
     cheer.t += h;
     for (let k = 0; k < cheer.figs.length; k++)
       cheer.figs[k].position.y = Math.abs(Math.sin(cheer.t * 7 + k)) * 0.35;
+    // the shout bounces with the crowd, drifts up and is gone after 4 s
+    const ls = cheer.lab.spr, lt = cheer.t;
+    ls.visible = lt < 4;
+    ls.position.y = 3.2 + lt * 0.35 + Math.abs(Math.sin(lt * 7)) * 0.25;
+    ls.material.opacity = Math.max(0, Math.min(1, (4 - lt) / 1.2));
     // the rescued dog trots after the player, tail wagging
     const pp = playerPos();
     const d = cheer.dog;
@@ -800,7 +1180,7 @@ export function create(ctx) {
     thief.body.rotation.set(0, 0, 0);
     thief.cage.visible = true;
     for (const c of thief.chars) { c.group.visible = true; c.group.rotation.set(0, 0, 0); c.group.position.y = -0.03; }
-    thief.lab.spr.visible = true;
+    thief.lab.spr.visible = true; thief.lab.spr.userData.off = false;
     thief.g.position.set(thief.x, 0, thief.z);
     toast('🐕 CÓ TRỘM CHÓ Ở PHỐ CỔ! Đuổi theo xe máy chở lồng chó — tông hoặc đấm (F) để cứu',
       'Dog thieves in the Old Quarter! Chase the scooter with the cage — ram it or punch (F)', '#ff4d6d');
@@ -829,13 +1209,13 @@ export function create(ctx) {
     } else {
       // caught: scooter tips over, thieves sprawl; scene clears after a few seconds
       thief.caught = { t: 0 };
-      thief.lab.spr.visible = false;
+      thief.lab.spr.visible = false; thief.lab.spr.userData.off = true;
       thief.cage.visible = false;
       const st = ps();
       if (st) st.money = (st.money || 0) + TUNE.thiefReward;
       S.stats.dogs++;
-      toast('BẮT ĐƯỢC TRỘM CHÓ! Cứu được chú chó — bà con vỗ tay +' + fmtVND(TUNE.thiefReward),
-        'Dog thieves stopped! Dog rescued, villagers cheer +' + fmtVND(TUNE.thiefReward), '#8aff6a');
+      toast('BẮT ĐƯỢC TRỘM CHÓ! Cứu được chú chó — bà con thưởng ' + fmtVND(TUNE.thiefReward) + '.',
+        'Dog thieves stopped! Dog rescued, villagers pay ' + fmtVND(TUNE.thiefReward), '#8aff6a'); // VIEC code48 #7
       feedPost(FEED_DOG, {}, 'dogrescue');
       if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
       startCheer(thief.x, thief.z);
@@ -852,7 +1232,8 @@ export function create(ctx) {
       thief.checkT -= h;
       if (thief.checkT <= 0) {
         thief.checkT = TUNE.thiefCheckEvery;
-        const busy = (ctx.race && ctx.race.state && ctx.race.state.phase !== 'idle') || (st && st.dead);
+        const busy = (ctx.race && ctx.race.state && ctx.race.state.phase !== 'idle') || (st && st.dead)
+          || !!(ctx.story && ctx.story.isActive && ctx.story.isActive());   // no chase in the middle of a story mission
         if (night && !busy && thief.gap <= 0 && Math.random() < TUNE.thiefChance) {
           if (spawnThief()) thief.gap = TUNE.thiefGap;
         }
@@ -902,27 +1283,75 @@ export function create(ctx) {
   }
 
   // ---------------- maps (minimap + big map overlays) ----------------
-  function drawDots(cv, S2, view, cx, cz, big) {
-    const g = cv.getContext('2d');
-    g.clearRect(0, 0, cv.width, cv.height);
-    const c = S2 / 2, sc = S2 / (view * 2);
-    const W2M = (x, z) => [c + (x - cx) * sc, c + (z - cz) * sc];
-    const r = big ? S2 / 150 : 7;
+  // one layer of the shared map, so the dots turn and shift with it
+  function drawDots(g, W2M, S2, big, zoom) {
+    const R0 = big ? S2 / 150 : 7, r = R0;
     const hr = clockH();
+    // code53 VIEC #1: zoom 1 = dots only (closed = grey); shop names from 2x;
+    // opening hours only on hover or at 4x, glued right below the name (the
+    // hours ride the name as g.hoursLine — 50_hud.js places them as one block)
+    const zm = zoom || 1;
+    const hv = big && ctx.hud && ctx.hud.bigHoverPx ? ctx.hud.bigHoverPx() : null;
     g.font = '700 ' + Math.round(big ? S2 / 60 : 18) + 'px system-ui';
     g.textBaseline = 'middle';
     for (const p of places) {
-      const [x, y] = W2M(p.x, p.z);
+      if (!there(p)) continue;
+      const [x, y] = W2M(p.x, p.z), r = (p.d.street ? 0.65 : 1) * R0;
       if (x < -10 || y < -10 || x > S2 + 10 || y > S2 + 10) continue;
-      g.fillStyle = inHours(p.d.hours, hr) ? '#ff9f1c' : '#7a7f8a';
+      const open = inHours(p.d.hours, hr);
+      g.fillStyle = open ? '#ff9f1c' : '#7a7f8a';
       g.strokeStyle = '#000'; g.lineWidth = 2;
       g.beginPath(); g.rect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6); g.fill(); g.stroke();
-      if (big) { g.fillStyle = 'rgba(255,233,168,0.95)'; g.fillText(p.d.vi, x + r * 1.3, y); }
+      if (big) {
+        const hov = hv && Math.hypot(x - hv[0], y - hv[1]) < S2 / 45;
+        const showName = zm >= 1.9 || hov;      // 1.9: one wheel notch = 1.9986, not exactly 2
+        const showHours = zm >= 3.9 || hov;
+        if (hov) {                                   // hover ring around the dot
+          g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 2;
+          g.beginPath(); g.arc(x, y, r * 1.7, 0, TAU); g.stroke();
+        }
+        if (showName) {
+          // tên quán đầy đủ; eatName = ưu tiên dưới needName (Thuyền vịt/Độ xe/Vá Xe
+          // bắt buộc sống sót ở zoom nhỏ) nhưng trên tên thường — xem 50_hud.js
+          g.fillStyle = 'rgba(255,233,168,0.95)';
+          g.eatName = true;
+          g.imp = true;   // code53 VIEC #1: hover at 1x must still place the name
+          if (showHours) {
+            // code32 LOI: giờ mở cửa ngay dưới tên — đi tới quán đóng là hết bất ngờ
+            g.hoursLine = (open ? 'mở ' : 'đóng · mở ') + fmtHours(p.d.hours);
+            g.hoursCol = open ? 'rgba(159,211,160,0.9)' : 'rgba(255,157,92,0.95)';
+          }
+          g.fillText(p.d.vi, x + r * 1.3, y);
+          g.hoursLine = null; g.hoursCol = null;
+          g.eatName = false;
+          g.imp = false;
+        }
+      }
     }
     for (const k of checkpoints) {
       if (!k.active) continue;
       const [x, y] = W2M(k.x, k.z);
       g.fillStyle = '#2f6bff'; g.beginPath(); g.arc(x, y, r * 0.8, 0, TAU); g.fill();
+    }
+    // VIEC code48 #5/#4: inn beds (green) + hospital cross (white/red) on the map
+    for (const n of inns) {
+      const [x, y] = W2M(n.x, n.z);
+      if (x < -10 || y < -10 || x > S2 + 10 || y > S2 + 10) continue;
+      g.fillStyle = '#8fd16a'; g.strokeStyle = '#000'; g.lineWidth = 2;
+      g.beginPath(); g.arc(x, y, r * 0.8, 0, TAU); g.fill(); g.stroke();
+      // code53 VIEC #1: guesthouses are on the "important at any zoom" list
+      if (big) { g.fillStyle = 'rgba(190,240,170,0.95)'; g.imp = true; g.fillText(n.vi, x + r * 1.3, y); g.imp = false; }
+    }
+    if (ctx.hosp) {
+      const [x, y] = W2M(ctx.hosp.x, ctx.hosp.z);
+      if (x > -10 && y > -10 && x < S2 + 10 && y < S2 + 10) {
+        g.fillStyle = '#f4f4f0'; g.strokeStyle = '#000'; g.lineWidth = 2;
+        g.beginPath(); g.arc(x, y, r * 0.9, 0, TAU); g.fill(); g.stroke();
+        g.fillStyle = '#d32f2f';
+        g.fillRect(x - r * 0.55, y - r * 0.18, r * 1.1, r * 0.36);
+        g.fillRect(x - r * 0.18, y - r * 0.55, r * 0.36, r * 1.1);
+        if (big) { g.fillStyle = 'rgba(255,220,220,0.95)'; g.imp = true; g.fillText('Bệnh viện', x + r * 1.3, y); g.imp = false; }
+      }
     }
     if (job.on) for (const cu of job.custs) {
       const [x, y] = W2M(cu.x, cu.z);
@@ -937,49 +1366,103 @@ export function create(ctx) {
       g.fill(); g.stroke();
     }
   }
-  let mapT = 0;
-  function drawMaps(dt) {
-    mapT += dt;
-    if (mapT < 0.1) return;
-    mapT = 0;
-    if (!ui.ok) return;
-    const st = ps();
-    if (!st) return;
-    if (ui.mapCv) drawDots(ui.mapCv, 360, 250, st.x, st.z, false);
-    if (ui.bigCv) {
-      const open = ctx.hud && ctx.hud.bigMapOpen;
-      ui.bigCv.style.display = open ? 'block' : 'none';
-      const bc = document.getElementById('sh-bigcanvas');
-      if (open && bc) {
-        ui.bigCv.style.left = bc.offsetLeft + 'px'; ui.bigCv.style.top = bc.offsetTop + 'px';
-        ui.bigCv.style.width = bc.offsetWidth + 'px'; ui.bigCv.style.height = bc.offsetHeight + 'px';
-        if (ui.bigCv.width !== bc.width || ui.bigCv.height !== bc.height) { ui.bigCv.width = bc.width; ui.bigCv.height = bc.height; }
-        drawDots(ui.bigCv, bc.width, 900, st.x, st.z, true);
-      }
-    }
-  }
+  if (ctx.hud && ctx.hud.addMapLayer) ctx.hud.addMapLayer(drawDots);
 
   // ---------------- per-frame visuals ----------------
   let visT = 0, prevDayT = ctx.state.dayT;
   function updateVisuals() {
     const pp = playerPos();
     const hr = clockH();
+    let built = false;                           // one new stall per pass: no hitch
     for (const p of places) {
       const d2 = (p.x - pp.x) ** 2 + (p.z - pp.z) ** 2;
-      p.g.visible = d2 < 260 * 260;
-      p.lab.spr.visible = d2 < 110 * 110;
-      const open = inHours(p.d.hours, hr);
-      if (open !== p.open) {
-        p.open = open;
-        drawLabel(p.lab, p.d.vi, open ? 'ĐANG MỞ · [B] gọi món' : 'ĐÓNG CỬA · mở ' + fmtHours(p.d.hours),
-          open ? '#8aff6a' : '#ff9d5c');
+      p.open = inHours(p.d.hours, hr);
+      if (p.d.street) {
+        if (p.here === undefined || d2 > 35 * 35) p.here = p.open;
+        if (p.here && !p.g && d2 < 150 * 150 && !built) { buildSeller(p); built = true; }
+        if (p.g) p.g.visible = p.here && d2 < 130 * 130;
+        continue;
       }
+      p.g.visible = d2 < 260 * 260;           // coordLabels redraws when the text changes
     }
     const active = inHours(CHECK_HOURS, hr);
     for (const k of checkpoints) {
       k.active = active;
       k.g.visible = active && (k.x - pp.x) ** 2 + (k.z - pp.z) ** 2 < 300 * 300;
     }
+  }
+
+  // ---------------- floating-label budget ----------------
+  // At most LAB_MAX floating labels at once: nearest first, in front of the
+  // camera, never overlapping on screen. Other addons hand over a provider
+  // via registerLabels(); the coordinator is the ONLY writer of spr.visible
+  // for managed labels, so nothing flickers between two update rhythms.
+  const labReg = [];
+  let labShown = 0;                             // managed labels visible this frame (debug)
+  let labErr = '';                              // last provider error (debug)
+  const _lc = new THREE.Vector3(), _ld = new THREE.Vector3();
+  // tier per place label: 0 hidden, 1 name (fades in), 2 name + key line
+  function updatePlaceLabel(p, pp) {
+    const spr = p.lab.spr;
+    const d = Math.hypot(p.x - pp.x, p.z - pp.z);
+    const job = !!p.d.job;                       // mission stall keeps its old long view
+    let tier;
+    if (job) { p.labWant = d < LAB_JOB; p.labKey = true; tier = 2; }
+    else {
+      if (!p.labOn) { if (d <= LAB_IN) p.labOn = true; } else if (d > LAB_OUT) p.labOn = false;
+      if (!p.labKey) { if (d <= TUNE.menuR) p.labKey = true; } else if (d > TUNE.menuR + 2) p.labKey = false;
+      p.labWant = p.labOn;
+      tier = p.labKey ? 2 : 1;
+    }
+    if (!p.labWant) return;
+    const sig = tier + (p.open ? 'o' : 'c');
+    if (sig !== p.labSig) {                      // redraw only when the text changes
+      p.labSig = sig;
+      if (tier === 2 && p.open) drawLabel(p.lab, p.d.vi, '[B] gọi món', '#8aff6a');
+      else if (tier === 2) drawLabel(p.lab, p.d.vi, 'ĐÓNG CỬA · mở ' + fmtHours(p.d.hours), '#ff9d5c');
+      else if (p.open) drawLabel(p.lab, p.d.vi, null);
+      else drawLabel(p.lab, p.d.vi, 'ĐÓNG CỬA', '#ff9d5c');
+    }
+    const big = tier === 2;
+    spr.scale.set(big ? 5.2 : 4.2, big ? 1.62 : 1.05, 1);
+    spr.material.opacity = job || big ? 1 : Math.min(1, Math.max(0, (LAB_OUT - d) / LAB_FADE));
+  }
+  function coordLabels() {
+    const cam = ctx.camera;
+    const pp = playerPos();
+    const cand = [];
+    for (const p of places) {
+      if (!p.lab || !there(p)) { if (p.lab) p.lab.spr.visible = false; continue; }
+      updatePlaceLabel(p, pp);
+      p.lab.spr.visible = false;
+      if (p.labWant) cand.push({ spr: p.lab.spr, x: p.x, y: 4.1, z: p.z, pri: p.d.job ? 0 : 1 });
+    }
+    for (const fn of labReg) {
+      let items = null;
+      try { items = fn(); } catch (e) { items = null; labErr = String((e && e.message) || e); }   // a broken provider just hides its labels
+      // hide all provider sprites first: the kept loop below is the only writer
+      // that turns them back on (a dropped/overlapped label must not linger)
+      if (items) for (const it of items) if (it && it.spr) { it.spr.visible = false; if (it.want) cand.push(it); }
+    }
+    cam.getWorldDirection(_ld);
+    for (const c of cand) {
+      _lc.set(c.x - cam.position.x, c.y - cam.position.y, c.z - cam.position.z);
+      c.d = _lc.length();
+      c.front = _lc.dot(_ld) > 0;
+      _lc.project(cam);                          // NDC centre, for the overlap test
+      c.nx = _lc.x; c.ny = _lc.y;
+    }
+    // mission labels first, then in-front nearest; behind-camera labels last
+    cand.sort((a, b) => ((a.pri || 1) - (b.pri || 1)) || ((a.front ? 0 : 1) - (b.front ? 0 : 1)) || (a.d - b.d));
+    const kept = [];
+    for (const c of cand) {
+      if (kept.length >= LAB_MAX) break;
+      // rough on-screen box: managed labels are a few metres wide/tall
+      if (kept.some((k) => Math.abs(k.nx - c.nx) < 0.22 && Math.abs(k.ny - c.ny) < 0.11)) continue;
+      c.spr.visible = true;
+      kept.push(c);
+    }
+    labShown = kept.length;
   }
 
   // ---------------- key handling ----------------
@@ -995,17 +1478,20 @@ export function create(ctx) {
   function keyB() {
     const shopOpen = ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen();
     if (shopOpen) {
-      if (menuPlace) { closeMenu(); return true; }
+      if (menuPlace || menuVendor) { closeMenu(); return true; }
       return false;                     // the T street shop owns the panel
     }
     const p = nearestPlace(TUNE.menuR);
-    if (!p) return false;               // not ours: let another addon use B
-    if (!inHours(p.d.hours, clockH())) {
-      toast(p.d.vi + ' — ĐÓNG CỬA, mở ' + fmtHours(p.d.hours), p.d.en + ' is closed — opens ' + fmtHours(p.d.hours), '#ff9d5c');
-      return true;
+    if (p) {
+      if (!inHours(p.d.hours, clockH())) {
+        toast(p.d.vi + ' — ĐÓNG CỬA, mở ' + fmtHours(p.d.hours), p.d.en + ' is closed — opens ' + fmtHours(p.d.hours), '#ff9d5c');
+        return true;
+      }
+      return openMenu(p);
     }
-    openMenu(p);
-    return true;
+    const v = nearestVendor(TUNE.menuR);
+    if (v) return openVendorMenu(v);
+    return false;                       // not ours: let another addon use B
   }
   function keyY() {
     if (!jobPlace) return false;
@@ -1013,7 +1499,7 @@ export function create(ctx) {
     const atStall = (jobPlace.x - pp.x) ** 2 + (jobPlace.z - pp.z) ** 2 < 8 * 8;
     if (!atStall) {
       if (job.on) {
-        toast('Về quầy Bánh mì 25 (Hàng Cá) và nhấn Y để nghỉ bán', 'Go back to Banh Mi 25 and press Y to stop the job', '#ffd54a');
+        toast('Về quầy Bánh mì 25 (Hàng Cá) và nhấn Q để nghỉ bán', 'Go back to Banh Mi 25 and press Q to stop the job', '#ffd54a');
         return true;
       }
       return false;
@@ -1024,17 +1510,32 @@ export function create(ctx) {
 
   const addon = {
     id: 'life',
+    cheer: startCheer,                         // nails.js: the street claps for that catch too
     helpTitle: ['Đời sống Hà Nội', 'Hanoi life'],
     help: [
-      { key: 'B', vi: 'Thực đơn quán ăn (khi đứng gần quán)', en: 'Food stall menu (near a stall)' },
-      { key: 'Y', vi: 'Bắt đầu / dừng việc bán bánh mì (ở quầy Bánh mì 25)', en: 'Start / stop the bánh mì job (at the Bánh mì 25 stall)' },
+      { key: 'B', vi: 'Mua đồ ăn khi đứng gần quán, hàng rong', en: 'Buy food near a restaurant or street vendor' },
+      { key: 'Q', vi: 'Bắt đầu / dừng việc bán bánh mì (ở quầy Bánh mì 25)', en: 'Start / stop the bánh mì job (at the Bánh mì 25 stall)' },
     ],
     key(e) {
+      // Esc đóng thực đơn ăn ngay tại chỗ (không chờ frame kế tiếp, không mở pause)
+      if (e.code === 'Escape' && (menuPlace || menuVendor)) {
+        if (e.repeat || blockedInput(e)) return false;
+        closeMenu(); return true;
+      }
+      // the list says "press a number": food places, vendors and the T street shop alike
+      const num = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+      if (num && ctx.hud && ctx.hud.shopPick && ctx.hud.shopIsOpen()) return !e.repeat && !blockedInput(e) ? ctx.hud.shopPick(+num[1]) : true;
       if (e.code !== 'KeyB' && e.code !== 'KeyY') return false;
       if (e.repeat || blockedInput(e)) return false;
       return e.code === 'KeyB' ? keyB() : keyY();
     },
     start() { mountUI(); updateVisuals(); },
+    // label bus: an addon hands over a provider returning [{spr, x, y, z, want}]
+    // so life.js can budget the floating labels (LAB_MAX on screen at once)
+    registerLabels(fn) {
+      labReg.push(fn);
+      return () => { const i = labReg.indexOf(fn); if (i >= 0) labReg.splice(i, 1); };
+    },
     update(h) {
       if (!ctx.state.started) return;
       swayT += h;
@@ -1055,17 +1556,18 @@ export function create(ctx) {
     },
     frame(dt) {
       fadeLabels();
+      coordLabels();                             // runs before start too: keeps labels hidden
       if (!ctx.state.started) return;
       // the shop panel was closed elsewhere (T / Esc / walking away) -> restore its title
-      if (menuPlace) {
+      const anchor = menuPlace || menuVendor;
+      if (anchor) {
         const open = ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen();
         const pp = playerPos();
         if (!open) restoreTitle();
-        else if ((menuPlace.x - pp.x) ** 2 + (menuPlace.z - pp.z) ** 2 > 12 * 12) closeMenu();
+        else if ((anchor.x - pp.x) ** 2 + (anchor.z - pp.z) ** 2 > 12 * 12) closeMenu();
       }
       visT += dt;
       if (visT > 0.25) { visT = 0; updateVisuals(); refreshUI(); }
-      drawMaps(dt);
       const st = ps();
       // cart / delivery box follows the player
       if (job.on && job.cart && st) {
@@ -1113,13 +1615,22 @@ export function create(ctx) {
     },
     // ---- debug / test hooks ----
     debug: {
-      get places() { return places.map((p) => ({ id: p.id, vi: p.d.vi, x: p.x, z: p.z, snapped: p.snapped, open: inHours(p.d.hours, clockH()), hours: p.d.hours })); },
+      get places() { return places.filter(there).map((p) => ({ id: p.id, vi: p.d.vi, x: p.x, z: p.z, heading: p.heading, snapped: p.snapped, open: inHours(p.d.hours, clockH()), hours: p.d.hours, job: !!p.d.job, minCost: Math.min.apply(null, p.d.items.map((i) => i.cost)), labVis: !!p.lab && p.lab.spr.visible, labTier: p.labWant ? (p.labKey ? 2 : 1) : 0,
+        labOp: p.lab ? +p.lab.spr.material.opacity.toFixed(2) : 0, street: p.d.street ? p.d.addr : '' })); },
+      get labelsShown() { return labShown; },
+      get labErr() { return labErr; },
+      get labRegs() { return labReg.length; },
       get checkpoints() { return checkpoints.map((k) => ({ id: k.id, x: k.x, z: k.z, active: k.active })); },
+      get inns() { return inns.map((n) => ({ id: n.id, vi: n.vi, x: n.x, z: n.z, h: n.h })); },   // VIEC code48 #5
+      get hosp() { return ctx.hosp || null; },                                              // VIEC code48 #4
+      hospService,                                                                            // VIEC code51 #10
       get buffs() { return Object.assign({}, S.buffs); },
       get stats() { return JSON.parse(JSON.stringify(S)); },
       get job() { return { on: job.on, stock: job.stock, custs: job.custs.map((c) => ({ x: c.x, z: c.z, wait: c.wait })) }; },
       get thief() { return { on: thief.on, x: thief.x, z: thief.z, timeLeft: thief.timeLeft, caught: !!thief.caught, outcome: thief.outcome, speed: thief.speed }; },
       get menuOpen() { return !!menuPlace; },
+      get menuVendorOpen() { return !!menuVendor; },
+      vendorsNear(r) { const v = nearestVendor(r || 8); return v ? { x: v.x, z: v.z } : null; },
       get cheering() { return cheer.on; },
       get run() { return TUN.run; },
       tipsyLevel,
@@ -1130,11 +1641,17 @@ export function create(ctx) {
         const it = p.d.items.find((i) => i.id === itemId) || p.d.items[0];
         return buy(p, it);
       },
+      buySnack(itemId) {
+        const it = VENDOR_SNACKS.find((i) => i.id === itemId) || VENDOR_SNACKS[0];
+        return buyVendor(it);
+      },
+      get snacks() { return VENDOR_SNACKS.map((i) => ({ id: i.id, vi: i.vi, cost: i.cost, hp: i.hp, st: i.st })); },
       spawnThief, endThief,
       setThiefTime(t) { thief.timeLeft = t; },
       ageCustomers(s) { for (const c of job.custs) c.wait += s; },
       spawnCustomer(r0, r1) { const pp = playerPos(); return !!spawnCustomer(pp.x, pp.z, r0 || 6, r1 || 40); },
       setBuff(k, v) { S.buffs[k] = v; if (k === 'tipsy' && v > 0 && !S.buffs.cups) S.buffs.cups = 3; },
+      stCeil: setStMax,                                                                           // VIEC code73 #5a: buyItem (main.js) cần trần thể lực nhảy theo bụng NGAY, bảng T còn mở
       save,
       blockedAt(x, z, r) { return blocked(x, z, r || 0.5); },
       onRoad(x, z) { return onRoad(x, z, 0); },

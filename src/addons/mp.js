@@ -4,7 +4,7 @@
 //   Enter  open chat (Enter sends, Esc cancels; every other key goes to the input)
 //   H      (riding) the existing horn is also sent to the room
 // Remote players: snapshot interpolation (~100 ms behind), short capped
-// extrapolation, each player's real character (duo's Minh/Lan, else a char-lib
+// extrapolation, each player's real character (Minh, else a char-lib
 // variant chosen by a hash of the NAME), a mesh-only clone of their vehicle in
 // its colour / garage paint, name tags that fade with distance, chat bubbles,
 // ride modes (metro = hidden, boat hull, Grab pillion), minimap dots.
@@ -30,7 +30,9 @@ const TAG_FADE0 = 60;          // name tags start fading here (m), gone at TAG_F
 const BUBBLE_S = 6;            // chat bubble lifetime (s)
 const SHARE_REWARD = 20000, SHARE_CD = 60000;   // co-op bounty per kind (₫, ms)
 const MODES = { metro: 1, 'boat:swan': 1, 'boat:canoe': 1, grab: 1, hidden: 1 };
-// duo.js looks (same templates/palettes), so a friend playing Lan looks like Lan
+// the protagonists' looks (same templates/palettes as the playable spawn).
+// Minh is the only playable character since LOI #31 removed duo.js; 'lan'
+// stays so snapshots from old duo-era peers still render.
 const LOOKS = {
   minh: { tpl: 5, palette: { skin: KIT.skin, shirt: KIT.shirt[1], pants: KIT.denim, shoes: KIT.steelDark }, hatColor: KIT.line },
   lan: { tpl: 6, palette: { skin: 0xE8B07E, shirt: 0x2B1D16, pants: 0x1B1B22, shoes: 0x8E1B1B }, hatColor: 0xC0392B },
@@ -188,10 +190,8 @@ export function create(ctx) {
   const tmpV = new THREE.Vector3();
   const fallbackGeo = { body: null, head: null };
   const fallbackMat = new THREE.MeshLambertMaterial({ color: 0x3a7bd5 });
-  const ringGeo = new THREE.RingGeometry(0.85, 1, 32);
-  ringGeo.rotateX(-Math.PI / 2);
+  // VIEC round 2: bỏ vòng vàng honk dưới chân — còi đổi thành nhấp nháy tên trên đầu
   const geoOwned = [];          // shared geometries created here, freed in dispose()
-  geoOwned.push(ringGeo);
 
   function makeTag(name, id) {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
@@ -216,8 +216,8 @@ export function create(ctx) {
     return s;
   }
 
-  // look: 'minh' | 'lan' -> duo's protagonist; otherwise a variant from the name
-  // hash (stable across reconnects, unlike the session id)
+  // look: 'minh' | 'lan' -> a protagonist look; otherwise a variant from the
+  // name hash (stable across reconnects, unlike the session id)
   function makeChar(p, look) {
     const lib = getLib();
     const h = hashStr(p.name || String(p.id));
@@ -377,12 +377,8 @@ export function create(ctx) {
     const tag = makeTag(p.name, p.id);
     tag.position.set(0, 2.25, 0);
     root.add(tag);
-    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
-      color: 0xffd54a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
-    ring.visible = false; ring.position.y = 0.15;
-    root.add(ring);
     scene.add(root);
-    p.av = { root, ch, tag, ring, veh: null, vehType: '', vehKey: '', honkT: -1, pose: '', look: '', mode: '', hull: null, grab: null, bubble: null };
+    p.av = { root, ch, tag, veh: null, vehType: '', vehKey: '', honkT: -1, pose: '', look: '', mode: '', hull: null, grab: null, bubble: null };
   }
   function disposeAvatar(p) {
     const a = p.av;
@@ -394,7 +390,6 @@ export function create(ctx) {
     if (a.ch && !a.ch.fallback) disposeChar(a.ch);
     if (a.bubble) { a.bubble.tex.dispose(); a.bubble.spr.material.dispose(); }
     a.tag.material.map.dispose(); a.tag.material.dispose();
-    a.ring.material.dispose();
   }
 
   // ---------------------------------------------------------------- peers
@@ -508,7 +503,7 @@ export function create(ctx) {
         a.bubble.spr.material.opacity = Math.min(1, a.bubble.t / 0.8);
       }
       if (!a.root.visible) continue;
-      // character: rebuild when the look changes (duo switch Minh <-> Lan)
+      // character: rebuild when the look changes (a remote peer's look)
       if ((smp.k || '') !== a.look && !a.ch.fallback) {
         disposeChar(a.ch);
         a.ch = makeChar(p, smp.k || ''); a.look = smp.k || ''; a.pose = '';
@@ -560,16 +555,12 @@ export function create(ctx) {
       a.tag.material.opacity = fade;
       a.tag.position.y = vt === 'bus' ? 3.6 : vt === 'car' ? 2.1 : rm === 'boat:swan' ? 2.6 : 2.25;
       if (a.bubble) a.bubble.spr.position.y = a.tag.position.y + 0.95;
-      // honk ring: expands and fades over 0.7 s
+      // honk: pulse the overhead name tag over 0.7 s (replaces the old ground ring)
       if (a.honkT >= 0) {
         a.honkT += dt;
         const k = a.honkT / 0.7;
-        if (k >= 1) { a.honkT = -1; a.ring.visible = false; }
-        else {
-          a.ring.visible = true;
-          a.ring.scale.setScalar(1 + k * 7);
-          a.ring.material.opacity = 0.85 * (1 - k);
-        }
+        if (k >= 1) { a.honkT = -1; a.tag.scale.setScalar(1); }
+        else a.tag.scale.setScalar(1 + 0.35 * Math.sin(Math.PI * k));
       }
     }
   }
@@ -716,8 +707,8 @@ export function create(ctx) {
     const r = (x) => Math.round((x || 0) * 100) / 100;
     // protocol-2 extras (an old server ignores unknown fields)
     const find = (id) => (ctx.addons || []).find((x) => x && x.id === id);
-    const duo = find('duo'), metro = find('metro');
-    const k = duo && LOOKS[duo.active] ? duo.active : '';
+    const metro = find('metro');
+    const k = 'minh';   // one playable protagonist since LOI #31 removed duo.js
     let m = '';
     if (metro && metro.ride) m = 'metro';
     else if (ctx.boats && ctx.boats.riding) m = MODES['boat:' + ctx.boats.riding] ? 'boat:' + ctx.boats.riding : 'boat:swan';

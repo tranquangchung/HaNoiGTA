@@ -351,7 +351,7 @@ export function create(ctx) {
   function area(x, z) {
     if (x > 900 && x < 1420 && Math.abs(z + 160) < 40) return ['cầu Long Biên', 'Long Bien bridge'];
     if (x > 320 && x < 878 && z > -618 && z < -60) return ['khu phố cổ', 'the Old Quarter'];
-    if ((x / 300) ** 2 + (z / 260) ** 2 < 1) return ['quanh hồ Hoàn Kiếm', 'around Hoan Kiem lake'];
+    if ((x / 300) ** 2 + (z / 260) ** 2 < 1) return ['khu hồ Hoàn Kiếm', 'Hoan Kiem lake'];
     if (Math.hypot(x + 560, z + 620) < 520) return ['khu hồ Tây', 'the West Lake area'];
     if (x > 1320) return ['bờ đông sông Hồng', 'the east bank'];
     return ['nội thành', 'downtown'];
@@ -367,14 +367,14 @@ export function create(ctx) {
     const c = [];
     const stars = ctx.police ? ctx.police.stars || 0 : 0;
     if (stars > 0) c.push(['police', `Cảnh sát đang truy đuổi một xe gần ${aVi} — ${stars} sao!`, `Police chasing a vehicle near ${aEn} — ${stars} star(s)!`]);
-    if (W && W.isRaining && W.isRaining()) c.push(['rain', `Mưa lớn ${aVi}, đường trơn trượt — bà con giảm tốc độ!`, `Heavy rain ${aEn}, slippery roads — slow down!`]);
+    if (W && W.isRaining && W.isRaining()) c.push(['rain', `Mưa lớn ở ${aVi}, đường trơn trượt — bà con giảm tốc độ!`, `Heavy rain near ${aEn}, slippery roads — slow down!`]);
     else if (W && W.wetness && W.wetness() > 0.3) c.push(['wet', 'Mặt đường còn ướt sau mưa, chú ý phanh sớm.', 'Roads still wet after the rain — brake early.']);
     const kmh = Math.round(Math.abs((ps.vehicle && ps.vehicle.state.speed) || 0) * 3.6);
-    if (kmh > 60) c.push(['speed', `Một tài xế đang chạy ${kmh} km/h ${aVi} — xin đừng là bạn!`, `Someone is doing ${kmh} km/h ${aEn} — hopefully not you!`]);
-    if ((hrs >= 7 && hrs < 9) || (hrs >= 17 && hrs < 19.5)) c.push(['rush', `Giờ cao điểm: ùn tắc ${aVi}, xe máy len lỏi khắp nơi.`, `Rush hour: congestion ${aEn}, scooters everywhere.`]);
+    if (kmh > 60) c.push(['speed', `Một tài xế đang chạy ${kmh} km/h ở ${aVi} — xin đừng là bạn!`, `Someone is doing ${kmh} km/h near ${aEn} — hopefully not you!`]);
+    if ((hrs >= 7 && hrs < 9) || (hrs >= 17 && hrs < 19.5)) c.push(['rush', `Giờ cao điểm: ùn tắc ở ${aVi}, xe máy len lỏi khắp nơi.`, `Rush hour: congestion near ${aEn}, scooters everywhere.`]);
     if (ctx.night > 0.5) c.push(['night', 'Đêm khuya, nhớ bật đèn và đội mũ bảo hiểm khi ra đường.', 'Late night — lights on and wear a helmet.']);
     if (!ps.helmet) c.push(['helmet', 'Nhắc nhở: đội mũ bảo hiểm giảm 40% chấn thương khi va chạm!', 'Reminder: a helmet cuts crash injuries by 40%!']);
-    c.push(['area', `Giao thông ${aVi} hiện tương đối thông thoáng.`, `Traffic ${aEn} is flowing smoothly right now.`]);
+    c.push(['area', `Giao thông ở ${aVi} hiện tương đối thông thoáng.`, `Traffic near ${aEn} is flowing smoothly right now.`]);
     let pick = c.find((x) => x[0] !== lastRepKey) || c[0];
     if (pick[0] === 'police') pick = c[0];           // a chase always leads the bulletin
     lastRepKey = pick[0];
@@ -434,8 +434,12 @@ export function create(ctx) {
   }
 
   // ---- on-screen station card ----
+  // LOI #57 (GOPY D 2026-12-22): the FM card moves from bottom-left to the
+  // right side, under the minimap (which ends ≈204px) — bottom-left now hosts
+  // the always-visible Phây board, and #sh-phay (bottom-right) starts ≈164px
+  // from the bottom, so the 214px anchor clears both at every QA resolution.
   const card = document.createElement('div');
-  card.style.cssText = 'position:fixed;left:14px;bottom:18px;z-index:45;pointer-events:none;opacity:0;' +
+  card.style.cssText = 'position:fixed;top:214px;right:14px;z-index:45;pointer-events:none;opacity:0;' +
     'transform:translateY(10px);transition:opacity .45s,transform .45s;min-width:220px;max-width:min(340px,80vw);' +
     'padding:9px 14px 10px;border-radius:12px;background:rgba(10,12,20,.78);backdrop-filter:blur(6px);' +
     'border-left:4px solid #b59cff;color:#eee;font:500 12px/1.35 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)';
@@ -449,11 +453,13 @@ export function create(ctx) {
     return { title: s[0], artist: s[1] };
   }
   function showCard() {
+    if (storyPanelUp()) { card.style.opacity = '0'; card.style.transform = 'translateY(10px)'; cardT = 0; return; }
     const def = STATIONS[idx], np = nowPlaying();
     card.style.borderLeftColor = def.color;
     card.innerHTML = def.id === 'off'
-      ? '<div style="font-size:10px;letter-spacing:2px;opacity:.6">📻 RADIO</div><div style="font-size:16px;font-weight:800">Tắt radio</div><div style="opacity:.6;font-size:11px">Radio off — Q để bật</div>'
-      : `<div style="font-size:10px;letter-spacing:2px;opacity:.65">📻 FM ${esc(def.freq)}</div>` +
+      // LOI #25: always-visible chrome card — 📻 rendered as a tofu box in QA
+      ? '<div style="font-size:10px;letter-spacing:2px;opacity:.6">RADIO</div><div style="font-size:16px;font-weight:800">Tắt radio</div><div style="opacity:.6;font-size:11px">Radio off — Q để bật</div>'
+      : `<div style="font-size:10px;letter-spacing:2px;opacity:.65">FM ${esc(def.freq)}</div>` +
         `<div style="font-size:16px;font-weight:800;color:${def.color}">${esc(def.vi)}</div>` +
         `<div style="opacity:.6;font-size:10.5px;margin-bottom:3px">${esc(def.en)}</div>` +
         `<div>♪ ${esc(np.title)}</div><div style="opacity:.7;font-size:11px">${esc(np.artist)}</div>`;
@@ -478,6 +484,17 @@ export function create(ctx) {
   };
   const menuOpen = () => gs.paused || !!(ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) ||
     !!(ctx.mmenu && ctx.mmenu.isOpen);
+  // LOI #20: the story objective panel owns the bottom-left corner while it is up
+  // (idle hint, active or post phase); the station card lives in the same corner
+  // and would pop over it on every song change, so keep the card hidden meanwhile.
+  const storyPanelUp = () => {
+    try {
+      const i = ctx.story && ctx.story.debug && ctx.story.debug.info();
+      if (!i) return false;
+      if (i.phase === 'active' || i.phase === 'post') return true;
+      return !!(i.phase === 'idle' && i.giver && i.giverPos);
+    } catch { return false; }
+  };
 
   // keep playback in step with the game: start on mount, stop on dismount/death
   function sync() {
@@ -489,13 +506,13 @@ export function create(ctx) {
     const now = ac.currentTime;
     const dt = menuOpen() ? 0.15 : (performance.now() < hornUntil ? 0.25 : 1);
     if (dt !== duckTarget) { duckTarget = dt; duckG.gain.setTargetAtTime(dt, now, 0.06); }
-    const bt = gs.muted ? 0 : BASE_VOL * userVol;
+    const bt = gs.muted ? 0 : BASE_VOL * userVol * (talking ? 0.25 : 1);
     if (bt !== busTarget) { busTarget = bt; bus.gain.setTargetAtTime(bt, now, 0.05); }
   }
 
   const typing = (e) => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
 
-  let userVol = 1;
+  let userVol = 1, talking = false;   // talking: a character is speaking, keep the radio low
   return {
     id: 'radio',
     helpTitle: ['Radio', 'Radio'],
@@ -505,6 +522,7 @@ export function create(ctx) {
     stations: STATIONS,
     // Music volume from the settings panel (0..1), applied on the next update.
     get vol() { return userVol; },
+    duckVoice(on) { talking = !!on; },
     setVolume(v) { if (Number.isFinite(v)) userVol = Math.min(1, Math.max(0, v)); },
     get index() { return idx; },
     get station() { return STATIONS[idx]; },
@@ -529,8 +547,8 @@ export function create(ctx) {
       // Checked before the riding branch: nearGiver can be true while riding slowly.
       if (ctx.story && ctx.story.nearGiver && ctx.story.nearGiver()) return false;
       if (!riding()) {
-        if (ctx.hud && ctx.hud.toast) ctx.hud.toast('Radio chỉ phát khi đang đi xe (đổi đài trong điện thoại: I)',
-          'Radio only plays while riding (change station in the phone: I)', '#9ad0ff');
+        if (ctx.hud && ctx.hud.toast) ctx.hud.toast('Chưa có ai để nói chuyện ở đây (đang đi xe thì Q đổi đài radio)',
+          'Nobody to talk to here (while riding, Q changes the radio station)', '#9ad0ff');
         return true;
       }
       setStation(idx + 1);
@@ -542,7 +560,12 @@ export function create(ctx) {
       sync();
       if (cardT > 0) {
         cardT -= dt;
+        const intro = document.getElementById('st-intro');   // never over the opening scenes
+        if (intro && intro.style.display === 'flex') cardT = 0;
         if (cardT <= 0) { card.style.opacity = '0'; card.style.transform = 'translateY(10px)'; }
+      } else if (storyPanelUp() && card.style.opacity !== '0') {
+        // the story panel took the corner while the card was still up (LOI #20)
+        card.style.opacity = '0'; card.style.transform = 'translateY(10px)';
       }
     },
   };

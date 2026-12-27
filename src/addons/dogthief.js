@@ -5,9 +5,12 @@
 // dog back to its owner, get paid. Comedy only — nobody gets hurt, seriously.
 // State: localStorage hanoi36_dogthief {runs, caught, failed, bestSec}.
 import { getLib } from '../world/35_chars.js';
+// VIEC 2026-12-26: hết cột sáng — điểm trả chó dùng cờ waymark.js chung
+import { makeFlag, makePaint, kerbSpot } from './waymark.js';
+import { makePolicy, edgeMark } from './streetpolicy.js';
 
 const SAVE_KEY = 'hanoi36_dogthief';
-const REWARD = 300000;          // base reward, + speed bonus up to +200k
+const REWARD = 40000;           // base reward, + speed bonus up to +30k (below a story mission)
 const CHASE_TIME = 110;         // seconds before the thief escapes
 const FAR_TIME = 6;             // seconds the thief may stay >150 m away
 const COOLDOWN = 75;            // seconds between runs
@@ -17,11 +20,11 @@ const VILLAGER_V = 5.2;         // villagers are slower but numerous & angry
 const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
 
 const FEED_CAUGHT = [
-  'Bắt xong trộm chó phố cổ! Thằng êm bay mất, cả làng rượt bằng gậy với dép tổ ong… Cún con về nhà, bà chủ thưởng ' + fmtVND(REWARD) + '. Comment: "dép tổ ong - vũ khí tối cao"',
+  'Bắt xong trộm chó phố cổ! Nó chạy chưa hết phố thì cả làng đã đuổi kịp, tay gậy tay dép tổ ong… Cún con về nhà, bà chủ thưởng ' + fmtVND(REWARD) + '. Bình luận: "dép tổ ong - vũ khí tối cao"',
   'Dog thief caught in the Old Quarter! He sped off on a scooter and the whole village chased him with sticks and sandals. Puppy home safe, grandma paid ' + fmtVND(REWARD) + '. Comments: "sandals, the ultimate weapon"',
 ];
 const FEED_FAIL = [
-  'Trộm chó chạy thoát mất rồi… Cún vẫn nằm trong lồng xe ôm. Cả làng đi dép tổ ong về nhà trống. Lần sau chạy nhanh hơn nhé thằng em!',
+  'Trộm chó chạy thoát mất rồi… Cún vẫn nằm trong lồng sau xe nó. Cả làng đi dép tổ ong về tay không. Lần sau chạy nhanh hơn nhé thằng em!',
   'The dog thief got away… the puppy is still in his scooter cage and the village went home empty-handed. Next time, drive faster!',
 ];
 
@@ -61,9 +64,6 @@ export function create(ctx) {
     box: lam(0xc49a6c), sandal: lam(0x2f6db5), stick: lam(0x7a5230),
     red: lam(0xb5453c), white: lam(0xeeeeea),
   };
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: 0xffd54a, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false,
-  });
   function part(parent, geo, mat, sx, sy, sz, x, y, z) {
     const m = new THREE.Mesh(geo, mat);
     m.scale.set(sx, sy, sz); m.position.set(x, y, z);
@@ -181,10 +181,12 @@ export function create(ctx) {
   let hintT = 0;
   let tackleT = 0;
 
-  const missionBusy = () => !!(ctx.missions && ctx.missions.active) ||
-    !!(ctx.race && ctx.race.state && ctx.race.state.phase && ctx.race.state.phase !== 'idle');
-  const busy = () => !!m || missionBusy() || ps.dead || cdT > 0 ||
-    !!(ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen());
+  // item 18 (story quiet): a running story mission must not be interrupted by
+  // world events — no new runs, and any in-flight chase freezes until the story ends.
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
+  const pol = makePolicy(ctx);   // code57 VIEC #1: mission/Grap/dialog gate
+  const missionBusy = () => storyOn() || pol.missionBusy();
+  const busy = () => !!m || missionBusy() || ps.dead || cdT > 0;
 
   // thrown-box pool (obstacles) and sandal pool (village weapons) — built once
   const obstacles = [];
@@ -201,15 +203,11 @@ export function create(ctx) {
     g.visible = false; root.add(g);
     sandals.push({ g, live: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0 });
   }
-  // owner beacon (return phase) — one reusable group
+  // owner marker (return phase) — VIEC round 2: bỏ disc vàng, chỉ còn cờ waymark
   const beacon = new THREE.Group();
-  const beam = new THREE.Mesh(cyl, beamMat);
-  beam.scale.set(1.3, 26, 1.3); beam.position.y = 13;
-  beacon.add(beam);
-  const disc = new THREE.Mesh(cyl, M.gold);
-  disc.scale.set(2.4, 0.08, 2.4); disc.position.y = 0.05;
-  beacon.add(disc);
+  let mark = null;   // cờ hoặc vạch sơn, thêm khi tóm được trộm
   beacon.visible = false; root.add(beacon);
+  function clearMark() { if (mark) { root.remove(mark); mark = null; } }
 
   function throwBox(fromX, fromZ, tx, tz) {
     for (const o of obstacles) {
@@ -246,13 +244,15 @@ export function create(ctx) {
     for (const o of obstacles) { o.live = false; o.g.visible = false; }
     for (const s of sandals) { s.live = false; s.g.visible = false; }
     beacon.visible = false;
+    clearMark();
     m = null;
+    pol.release();
   }
   function endRun(result) {
     if (!m) return;
     const tookSec = m.t;
     if (result === 'done') {
-      const bonus = Math.max(0, Math.round((1 - tookSec / 60) * 200000));
+      const bonus = Math.max(0, Math.round((1 - tookSec / 60) * 30000));
       const total = REWARD + bonus;
       ps.money = (ps.money || 0) + total;
       toast('Cún con được về nhà! Bà chủ thưởng ' + fmtVND(total), 'Puppy home safe! Grandma pays ' + fmtVND(total), '#8f8');
@@ -273,7 +273,11 @@ export function create(ctx) {
   function startRun() {
     const spot = findSpot(14, 44, 'kerb');
     if (!spot) {
-      toast('Cần đứng gần một con phố để kịp vụ trộm…', 'Stand near a street to catch the snatch in progress…', '#ff9d5c');
+      toast('Ra gần đường phố đã thì mới đuổi kịp trộm chứ…', 'Stand near a street to catch the snatch in progress…', '#ff9d5c');
+      return false;
+    }
+    if (!pol.claim('dogthief', true)) {
+      toast('Xong vụ đang dở kia đã nhé.', 'Finish the one going on first.', '#ffb74d');
       return false;
     }
     const people = [], objs = [];
@@ -332,7 +336,7 @@ export function create(ctx) {
       nextThrow: 2.5 + Math.random() * 2,
     };
     save.runs++; persist();
-    toast('Trộm chó vừa vớt cún của bà Lan giữa phố!!! Chase him!', 'A dog thief just grabbed grandma Lan\'s puppy!!! Chase him!', '#ff5544');
+    toast('Trộm chó vừa bắt cún của bà Nga giữa phố! Đuổi theo mau!', 'A dog thief just grabbed grandma Nga\'s puppy!!! Chase him!', '#ff5544');
     if (ctx.audio && ctx.audio.honk) { try { ctx.audio.honk(); } catch { /* muted */ } }
     return true;
   }
@@ -380,14 +384,26 @@ export function create(ctx) {
     m.scooter.position.set(th.x + 0.6, 0.1, th.z);
     m.driver.group.position.set(th.x - 0.6, 0.35, th.z + 0.8);
     m.driver.group.rotation.x = -1.25;
-    if (how === 'village') toast('Cả làng ập tới tóm gọn tên trộm! Village tackled him!', 'The whole village tackled him!', '#8f8');
+    if (how === 'village') toast('Cả làng ập tới tóm gọn tên trộm!', 'The whole village tackled him!', '#8f8');
     else toast('Tóm được trộm chó rồi! Cún con được tự do… giờ đưa bé về với bà chủ.', 'Dog thief caught! Puppy is free… now walk her home.', '#8f8');
     if (ctx.audio && ctx.audio.impact) { try { ctx.audio.impact('ped', 6); } catch { /* muted */ } }
     beacon.position.set(m.spot.sx, 0, m.spot.sz);
     beacon.visible = true;
+    clearMark();
+    // VIEC 2026-12-26: cờ vàng bên lề (spot.sx/sz đã là mép đường); fallback vạch sơn
+    const ks = ctx.city ? kerbSpot(ctx.city, m.spot.sx, m.spot.sz) : null;
+    if (ks) {
+      mark = makeFlag(THREE, 0xffd54a);
+      mark.position.set(ks.x, 0, ks.z);
+    } else {
+      mark = makePaint(THREE, 0xffd54a);
+      mark.position.set(m.spot.sx, 0, m.spot.sz);
+    }
+    root.add(mark);
     hintT = 0;
   }
   function update(h) {
+    if (storyOn()) return;   // item 18: quiet hold — chase and cooldown freeze during story missions
     if (cdT > 0) cdT -= h;
     if (!m) return;
     m.t += h;
@@ -462,7 +478,7 @@ export function create(ctx) {
       hintT -= h;
       if (hintT <= 0) {
         hintT = 7;
-        toast('Tên trộm còn cách ' + Math.round(pd) + ' m — tên đang zigzag!', 'Thief is ' + Math.round(pd) + ' m away — he is zigzagging!', '#ffd54a');
+        toast('Tên trộm còn cách ' + Math.round(pd) + ' m — nó đang lạng lách!', 'Thief is ' + Math.round(pd) + ' m away — he is zigzagging!', '#ffd54a');
       }
     } else if (m.phase === 'return') {
       // puppy trots behind the player; walk her home
@@ -505,7 +521,7 @@ export function create(ctx) {
           ps.speed = (ps.speed || 0) * 0.45;
           const ux = d > 0.01 ? (o.x - ps.x) / d : 1, uz = d > 0.01 ? (o.z - ps.z) / d : 0;
           o.vx = ux * 5; o.vz = uz * 5; o.vy = 2.2; o.rest = 0;
-          toast('Vấp phải hộp bìa của tên trộm!', 'Tripped over the thief\'s cardboard box!', '#ff9d5c');
+          toast('Vấp phải thùng bìa tên trộm ném lại!', 'Tripped over the thief\'s cardboard box!', '#ff9d5c');
           if (ctx.audio && ctx.audio.impact) { try { ctx.audio.impact('ped', 5); } catch { /* muted */ } }
         }
       }
@@ -528,12 +544,6 @@ export function create(ctx) {
       for (const v of m.villagers)
         v.stick.rotation.x = -0.5 + Math.sin(ft * 9 + v.ph) * 0.7;   // brandish!
     }
-    if (beacon.visible) {
-      const k = 1 + 0.22 * Math.sin(ft * 5);
-      beam.scale.set(1.3 * k, 26, 1.3 * k);
-      beamMat.opacity = 0.35 + 0.2 * Math.sin(ft * 5);
-      disc.rotation.y = ft * 1.2;
-    }
     if (m && m.phase === 'return') {
       const tail = m.dog.getObjectByName('tail');
       if (tail) tail.rotation.y = Math.sin(ft * 14) * 0.7;   // happy tail
@@ -550,7 +560,11 @@ export function create(ctx) {
       if (!m) return;
       const k = S / 360;
       if (m.phase === 'chase') {
-        const [x, y] = W2M(m.th.x, m.th.z);
+        const [x0, y0] = W2M(m.th.x, m.th.z);
+        // VIEC #1: edge-clamped dot + arrow + metres when it leaves the small map
+        const em = edgeMark(g, S, x0, y0, '#ff4433', k,
+          Math.round(Math.hypot(m.th.x - ps.x, m.th.z - ps.z)));
+        const x = em.x, y = em.y;
         const r = (big ? 6 : 7) * k * (1 + 0.25 * Math.sin(ft * 6));
         g.fillStyle = '#ff4433';
         g.strokeStyle = '#000'; g.lineWidth = 2 * k;
@@ -559,7 +573,10 @@ export function create(ctx) {
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText('!', x, y + 0.5);
       } else if (m.phase === 'return') {
-        const [x, y] = W2M(m.spot.sx, m.spot.sz);
+        const [x0, y0] = W2M(m.spot.sx, m.spot.sz);
+        const em = edgeMark(g, S, x0, y0, '#ffd54a', k,
+          Math.round(Math.hypot(m.spot.sx - ps.x, m.spot.sz - ps.z)));
+        const x = em.x, y = em.y;
         const r = (big ? 6 : 7) * k * (1 + 0.25 * Math.sin(ft * 6));
         g.fillStyle = '#ffd54a';
         g.strokeStyle = '#000'; g.lineWidth = 2 * k;
@@ -594,11 +611,19 @@ export function create(ctx) {
   return {
     id: 'dogthief',
     key,
-    start() { m = null; cdT = 0; },
+    start() {
+      m = null; cdT = 0;
+      // phone app — no street spot, so Q/E/B stay free (VIEC code12)
+      const ph = (ctx.addons || []).find((a) => a.id === 'phone');
+      if (ph && typeof ph.registerApp === 'function') {
+        try { ph.registerApp({ id: 'dogthief', icon: '🐕', vi: 'Trộm chó', en: 'Dog theft', bg: 'linear-gradient(135deg,#6d4c41,#3e2723)', open: () => { if (!busy() && cdT <= 0) startRun(); } }); } catch { /* optional */ }
+      }
+    },
     update, frame,
     helpTitle: ['Trộm chó', 'Dog thief'],
     help: [
-      { key: 'Z', vi: 'Nhận vụ trộm chó: bắt tên trộm, đưa cún về bà chủ (+300.000₫, nhanh còn thưởng thêm)', en: 'Take the dog-theft case: catch the thief, walk the puppy home (+300,000₫, speed bonus)' },
+      // LOI: help said +300k but REWARD is 40k (+ up to 30k speed bonus) — tell the truth
+      { key: 'Z', vi: 'Nhận vụ trộm chó: bắt tên trộm, đưa cún về bà chủ (+40.000₫, nhanh còn thưởng thêm)', en: 'Take the dog-theft case: catch the thief, walk the puppy home (+40,000₫, speed bonus)' },
       { key: 'F', vi: 'Tông xe hoặc đấm/đá tên trộm để tóm gọn — hoặc để cả làng xúm lại', en: 'Ram or punch/kick the thief — or let the whole village swarm him' },
     ],
   };

@@ -7,13 +7,16 @@
 // (a car keeps it dry), gold carried at night can attract a scooter thief.
 // Gold / silver / diamond prices drift every in-game hour (random walk + a
 // daily trend). Selling many diamonds at once makes the police ask questions.
-import { GOODS, MARKETS, SHOPS, PAWN, CAPACITY, DAYS_PER_MONTH, START_DAY, seasonInfo, festival } from './trade_data.js';
+import { GOODS, MARKETS, SHOPS, PAWN, CAPACITY, BUY_Q, DAYS_PER_MONTH, START_DAY, seasonInfo, festival } from './trade_data.js';
 
 const SAVE_KEY = 'hanoi36_trade';
 const MAIN_SAVE = 'hanoi36_save';
 const YEAR = DAYS_PER_MONTH * 12;
 const NEAR_R = 6.5;          // open-shop radius (m)
 const AWAY_R = 11;           // shop panel auto-closes beyond this
+// floating label tiers: name-only inside LAB_IN, "[B]" line inside NEAR_R,
+// 2 m hysteresis on each border so nothing flickers at the threshold
+const LAB_IN = 30, LAB_OUT = 32, LAB_FADE = 6;
 const HIST_N = 48;           // hourly price history points kept
 const VEH_VI = { foot: 'đi bộ', scooter: 'xe tay ga', motor: 'xe máy', cyclo: 'xích lô', car: 'ô tô', bus: 'xe buýt' };
 const VEH_EN = { foot: 'on foot', scooter: 'scooter', motor: 'motorbike', cyclo: 'cyclo', car: 'car', bus: 'bus' };
@@ -42,6 +45,7 @@ export function create(ctx) {
   // ------------------------------------------------------------------ state
   const S = {
     v: 1, day: START_DAY, inv: {}, mk: {}, press: {}, dsales: [],
+    buyq: {},   // 'shopId' -> units bought back today, any goods (daily quota)
     robbedDay: -1, warnDay: -1, hinted: false, lastAbsHour: null,
     tickets: [], pawnStock: [], pawnDay: -1, ticketSeq: 1,
   };
@@ -71,6 +75,7 @@ export function create(ctx) {
         if (!S.mk[k].hist.length) S.mk[k].hist = [S.mk[k].p];
       }
       if (d.press && typeof d.press === 'object') for (const k in d.press) if (Number.isFinite(d.press[k])) S.press[k] = d.press[k];
+      if (d.buyq && typeof d.buyq === 'object') for (const k in d.buyq) if (Number.isFinite(d.buyq[k])) S.buyq[k] = d.buyq[k];
       if (Array.isArray(d.dsales)) S.dsales = d.dsales.filter(Number.isFinite).slice(-20);
       const lotOk = (t) => t && GOODS[t.g] && t.q > 0 && Number.isFinite(t.price || t.loan);
       if (Array.isArray(d.tickets)) S.tickets = d.tickets.filter((t) => lotOk(t) && Number.isFinite(t.due)).slice(0, 40);
@@ -113,16 +118,16 @@ export function create(ctx) {
     ctx.feed.post(f(l[0]), f(l[1]), tag);
   }
   const FEED_ROBBED = [
-    ['Vừa thấy một vụ giật vàng ngay phố Hàng Bạc, mất {n} chỉ! Đi đêm nhớ cất vàng kỹ nha cả nhà 😱', 'Gold snatching on Hang Bac street — {n} chi gone! Hide your gold at night, folks 😱'],
+    ['Vừa thấy một vụ giật vàng ngay phố Hàng Bạc, mất {n} chỉ! Đi đêm nhớ cất vàng cho kỹ nhé cả nhà 😱', 'Gold snatching on Hang Bac street — {n} chi gone! Hide your gold at night, folks 😱'],
     ['Mang vàng đi xe máy lúc nửa đêm, và cái kết mất {n} chỉ… 🥲', 'Carrying gold on a scooter at midnight, and the ending: {n} chi gone… 🥲'],
   ];
   const FEED_ROB_ESCAPE = [
-    ['Tên cướp bám đuôi bị cắt đuôi ngọt xớt! Vàng vẫn còn nguyên trong túi 💪🪙', 'Shook off the gold thief like a pro! Every chi still in the bag 💪🪙'],
+    ['Tên cướp bám theo cả đoạn mà bị cắt đuôi ngọt xớt! Vàng vẫn còn nguyên trong túi 💪🪙', 'Shook off the gold thief like a pro! Every chi still in the bag 💪🪙'],
     ['Cướp đuổi theo mà hụt hơi, chắc phải về tập thể dục thêm 🏃‍♂️💨', 'The thief ran out of breath chasing — needs more cardio 🏃‍♂️💨'],
     ['Pha chạy trốn cướp đỉnh nhất phố cổ đêm nay. Ai quay được clip không? 🎥', 'Best getaway from a thief in the Old Quarter tonight. Anyone got it on video? 🎥'],
   ];
   const FEED_PROFIT = [
-    ['Có người vừa lãi {money} một phi vụ buôn bán phố nghề. Shark Tank gọi tên bạn 🦈💰', 'Someone just made {money} profit on one deal. Shark Tank is calling 🦈💰'],
+    ['Có người vừa lãi {money} từ một chuyến buôn ở phố nghề. Shark Tank gọi tên bạn 🦈💰', 'Someone just made {money} profit on one deal. Shark Tank is calling 🦈💰'],
     ['Mua rẻ bán đắt, lãi {money} — đúng chất con buôn Hà thành 😎', 'Buy low, sell high — {money} profit. True Hanoi merchant 😎'],
     ['Lãi {money} trong một nốt nhạc. Mai tôi nghỉ việc đi buôn luôn 🚚', '{money} profit in a heartbeat. I am quitting my job to go trading tomorrow 🚚'],
   ];
@@ -174,13 +179,21 @@ export function create(ctx) {
       return r10k(mktUnit(g) * (m + n));
     }
     const pr = Math.min(0.45, (S.press[shop.id + '|' + g] || 0) + k * 0.015);
+    let p;
     if (G.origin === shop.id) {
       const s = seas(g);
-      return r1k(G.base * 0.6 * (1 + (s.mult - 1) * 0.35) * cond * (1 - pr));
+      p = r1k(G.base * 0.6 * (1 + (s.mult - 1) * 0.35) * cond * (1 - pr));
+    } else {
+      const d = (shop.buy && shop.buy[g] != null) ? shop.buy[g] : shop.def;
+      p = r1k(G.base * d * seas(g).mult * (1 + noise(shop.id, g)) * (1 - pr) * cond);
     }
-    const d = (shop.buy && shop.buy[g] != null) ? shop.buy[g] : shop.def;
-    return r1k(G.base * d * seas(g).mult * (1 + noise(shop.id, g)) * (1 - pr) * cond);
+    // starter goods: cap buy-back so one flip pays 10–25 %, not a money loop
+    if (G.low) p = Math.min(p, r1k(G.base * 1.0625));
+    return p;
   }
+  // code66: hạn mức 24 món/phố/ngày tính CHUNG mọi mặt hàng (text + trade_data
+  // đã ghi vậy) — trước đây khoá theo 'shop|good' nên mỗi loại hàng còn 24 riêng
+  const buyRoom = (shopId, g) => Math.max(0, BUY_Q - (S.buyq[shopId] || 0));
 
   // ------------------------------------------------------------ markets
   function rollDay() {
@@ -190,14 +203,25 @@ export function create(ctx) {
       m.trend = (Math.random() * 2 - 1) * MARKETS[k].trend;
     }
     S.dsales = S.dsales.filter((h) => absHour() - h < 6);
+    S.buyq = {};                       // daily buy-back quota refills
     pawnDayTick();
   }
 
   // ------------------------------------------------------------ pawn shop
+  // item 3 (2026-12-22): spontaneous trade toasts stay silent during story
+  // missions — no new gold-thief chase starts, an active chase freezes quietly
+  // (same pattern as events.js item 18), the night-gold warning and the morning
+  // pawn tick are deferred until the story ends. Shop-UI feedback the player
+  // triggers (buy/sell/pawn inside the panel) still toasts as usual.
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
   // fair value of one unit (what the pawnbroker appraises): market price or base x condition
   const fairUnit = (g, cond = 1) => (GOODS[g].market ? mktUnit(g) : GOODS[g].base * cond);
   const loanUnit = (g, cond) => r1k(fairUnit(g, cond) * PAWN.loan);
   function pawnDayTick() {
+    // item 3: defer the whole morning tick during a story mission — the expired-
+    // ticket toast must not interrupt, and forfeiting goods silently would be
+    // worse; the next tick (after the story) processes it.
+    if (storyOn()) return;
     // expired tickets -> forfeited into the shop's sale stock
     const keep = [];
     for (const t of S.tickets) {
@@ -299,15 +323,14 @@ export function create(ctx) {
   const armGeo = new THREE.BoxGeometry(0.08, 0.08, 2.3);
   const lanGeo = new THREE.SphereGeometry(0.3, 14, 10);
   const capGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.08, 10);
-  const boardGeo = new THREE.PlaneGeometry(1.6, 0.4);
-  const ringGeo = new THREE.RingGeometry(2.3, 2.7, 40);
-  ringGeo.rotateX(-Math.PI / 2);
+  const boardGeo = new THREE.BoxGeometry(1.6, 0.4, 0.02);
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b2420, roughness: 0.7, metalness: 0.3 });
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.4, metalness: 0.6 });
   const lanMat = new THREE.MeshStandardMaterial({ color: 0xd8321e, emissive: 0xff4a1c, emissiveIntensity: 0.4, roughness: 0.6 });
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.45, depthWrite: false, fog: false });
 
-  function labelTexture(shop) {
+  // withKey: physical board + near label carry the "[B]" line; the far
+  // floating label is name-only (the key line shows inside press range only)
+  function labelTexture(shop, withKey) {
     const c = document.createElement('canvas');
     c.width = 512; c.height = 128;
     const g = c.getContext('2d');
@@ -317,10 +340,14 @@ export function create(ctx) {
     g.fillStyle = '#ffe9a8';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = '900 52px system-ui, sans-serif';
-    g.fillText(shop.vi.toUpperCase(), 256, 50, 480);
-    g.font = '600 25px system-ui, sans-serif';
-    g.fillStyle = '#fff';
-    g.fillText(shop.tag[0] + '  ·  [B]', 256, 99, 480);
+    if (withKey) {
+      g.fillText(shop.vi.toUpperCase(), 256, 50, 480);
+      g.font = '600 25px system-ui, sans-serif';
+      g.fillStyle = '#fff';
+      g.fillText(shop.tag[0] + '  ·  [B]', 256, 99, 480);
+    } else {
+      g.fillText(shop.vi.toUpperCase(), 256, 64, 480);
+    }
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
@@ -377,26 +404,30 @@ export function create(ctx) {
     const root = new THREE.Group();
     root.position.set(x, gy, z);
     root.rotation.y = Math.atan2(dx, dz);           // local +z = toward the road
-    const post = new THREE.Mesh(postGeo, darkMat); post.position.y = 1.65; root.add(post);
-    const arm = new THREE.Mesh(armGeo, darkMat); arm.position.set(0, 3.1, 1.15); root.add(arm);
-    const tex = labelTexture(shop);
+    const post = new THREE.Mesh(postGeo, darkMat); post.scale.y = 1.4; post.position.y = 1.65 * 1.4;   // the arm hangs above the chase camera (2.7 m) root.add(post);
+    const arm = new THREE.Mesh(armGeo, darkMat); arm.position.set(0, 4.4, 1.15); root.add(arm);
+    const tex = labelTexture(shop, true);        // physical board keeps name + [B]
+    const texName = labelTexture(shop, false);   // far floating label: name only
     const boardMat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff,
       emissiveIntensity: 0.35, side: THREE.DoubleSide, roughness: 0.8 });
     const board = new THREE.Mesh(boardGeo, boardMat);
-    board.position.set(0, 2.78, 0.95); board.rotation.y = Math.PI / 2;  // perpendicular to the street
+    board.position.set(0, 4.08, 0.95); board.rotation.y = Math.PI / 2;  // perpendicular to the street
     root.add(board);
-    const lan = new THREE.Mesh(lanGeo, lanMat); lan.scale.set(1, 1.25, 1); lan.position.set(0, 2.5, 2.1); root.add(lan);
-    const cap1 = new THREE.Mesh(capGeo, goldMat); cap1.position.set(0, 2.9, 2.1); root.add(cap1);
-    const cap2 = new THREE.Mesh(capGeo, goldMat); cap2.position.set(0, 2.1, 2.1); root.add(cap2);
-    const ring = new THREE.Mesh(ringGeo, ringMat); ring.position.set(0, 0.09, 2.0); root.add(ring);
-    const spMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false });
+    const lan = new THREE.Mesh(lanGeo, lanMat); lan.scale.set(1, 1.25, 1); lan.position.set(0, 3.95, 2.1); root.add(lan);
+    const cap1 = new THREE.Mesh(capGeo, goldMat); cap1.position.set(0, 4.35, 2.1); root.add(cap1);
+    const cap2 = new THREE.Mesh(capGeo, goldMat); cap2.position.set(0, 3.55, 2.1); root.add(cap2);
+    // VIEC round 2: bỏ vòng vàng dưới chân tiệm — đèn lồng + biển hiệu đủ nhận diện
+    // depthTest off so the shop name stays readable when awnings clip the sprite
+    const spMat = new THREE.SpriteMaterial({ map: texName, transparent: true, depthWrite: false, depthTest: false, fog: false });
     const label = new THREE.Sprite(spMat);
-    label.position.set(0, 5.2, 1.0); label.scale.set(6.4, 1.6, 1);
+    label.position.set(0, 6.0, 1.0); label.scale.set(5.2, 1.05, 1);
     label.renderOrder = 5;
+    label.visible = false;                       // life.js label budget owns visibility
     root.add(label);
     root.traverse((o) => { o.userData.noCast = true; o.castShadow = false; });
     group.add(root);
-    shopsLive.push({ shop, x, z, cx: x + dx * 2.0, cz: z + dz * 2.0, label, root });
+    shopsLive.push({ shop, x, z, cx: x + dx * 2.0, cz: z + dz * 2.0, label, root,
+      texKey: tex, texName, labOn: false, labKey: false, labHasKey: false });
   }
 
   // thief on a scooter (robbery event) — tiny shared-material model
@@ -431,6 +462,11 @@ export function create(ctx) {
     }
     return best;
   }
+  ctx.nearestShop = () => {
+    let b = null, bd = 1e18;
+    for (const s of shopsLive) { const d = distTo(s); if (d < bd) { bd = d; b = s; } }
+    return b && { vi: b.shop.vi || b.shop.name, en: b.shop.en, d: bd };
+  };
   const distTo = (s) => { const ps = pstate(); return ps ? Math.hypot(s.cx - ps.x, s.cz - ps.z) : 1e9; };
 
   // ------------------------------------------------------------ map layer
@@ -514,12 +550,20 @@ export function create(ctx) {
     if (buyPrice(shop, g, l.cond) == null) {
       toast(shop.vi + ' không thu mua món này', shop.en.split(' —')[0] + ' does not buy this', '#ff9d5c'); return 0;
     }
-    const n = Math.min(want, l.q);
+    // daily quota: no endless money loop off one street (resets each game day)
+    const room = buyRoom(shop.id, g);
+    if (room <= 0) {
+      toast(shop.vi + ' hôm nay mua đủ hàng rồi. Mai quay lại nhé',
+        shop.en.split(' —')[0] + ' stopped buying for today — come back tomorrow', '#ff9d5c');
+      return 0;
+    }
+    const n = Math.min(want, l.q, room);
     let got = 0;
     for (let k = 0; k < n; k++) got += buyPrice(shop, g, l.cond, k);
     const paid = l.paid * n;
     removeInv(g, n);
     ps.money = (ps.money || 0) + got;
+    S.buyq[shop.id] = (S.buyq[shop.id] || 0) + n;   // code66: quota per street, any goods
     if (!G.market) S.press[shop.id + '|' + g] = Math.min(0.45, (S.press[shop.id + '|' + g] || 0) + n * 0.015);
     const pr = got - paid;
     toast('Đã bán ' + n + ' × ' + G.vi + ' — ' + fmt(got) + (paid > 0 ? (pr >= 0 ? '  (lãi ' : '  (lỗ ') + fmt(Math.abs(pr)) + ')' : ''),
@@ -619,6 +663,9 @@ export function create(ctx) {
   let rob = null;
   const goldQty = () => (S.inv.vang_sjc ? S.inv.vang_sjc.q : 0) + (S.inv.vang_nhan ? S.inv.vang_nhan.q : 0);
   function maybeRob() {
+    // item 3: no NEW thief while a story mission runs — the night stays unspoiled
+    // (S.robbedDay is not consumed, so the night can still produce a chase later)
+    if (storyOn()) return;
     const ps = pstate();
     if (!ps || ps.dead || rob || goldQty() <= 0) return;
     if ((ctx.night || 0) < 0.55) return;
@@ -647,6 +694,10 @@ export function create(ctx) {
   function updateRob(h) {
     const ps = pstate();
     if (!rob) return;
+    // item 3: quiet hold — a chase that was already running when the story
+    // mission started freezes (thug parked, timer stopped) instead of stealing
+    // gold or firing escape toasts mid-mission; it resumes when the story ends.
+    if (storyOn()) return;
     if (!ps || ps.dead || goldQty() <= 0) { endRob('none'); return; }
     rob.t += h;
     rob.sp = Math.min(15.5, rob.sp + 1.6 * h);       // scooter at full throttle can outrun him
@@ -709,17 +760,11 @@ export function create(ctx) {
 #tr-panel .tag{font-size:10px;padding:1px 5px;border-radius:4px;background:#433;color:#fcc;margin-left:4px}
 #tr-panel .ft{padding:7px 16px 10px;font-size:11px;opacity:.6;text-align:center;border-top:1px solid #3a3226}
 #tr-panel .empty{padding:20px;text-align:center;opacity:.6}
-#tr-hint{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:45;pointer-events:none;display:none;
- background:rgba(20,14,8,.85);border:1px solid #d4a537;color:#ffe9a8;border-radius:10px;padding:6px 14px;
- font:700 14px system-ui,sans-serif;text-shadow:0 1px 3px #000;white-space:nowrap}
-#tr-hint small{display:block;font-weight:500;font-size:11px;color:#ddd;text-align:center}
 @media (max-width:520px){#tr-panel .row{flex-wrap:wrap}#tr-panel .row .pr{min-width:40%}}
 `;
   document.head.appendChild(css);
   const panel = document.createElement('div'); panel.id = 'tr-panel';
   document.body.appendChild(panel);
-  const hint = document.createElement('div'); hint.id = 'tr-hint';
-  document.body.appendChild(hint);
   panel.innerHTML = '<div class="hd"></div><div class="tabs"></div><div class="ls"></div><div class="ft"></div>';
   const elHd = panel.children[0], elTabs = panel.children[1], elLs = panel.children[2], elFt = panel.children[3];
 
@@ -733,10 +778,12 @@ export function create(ctx) {
   };
   const tabsFor = () => (mode === 'shop' && openShop && openShop.shop.pawn ? TABS.pawn : TABS[mode]);
 
+  let firstTipOn = false;   // one-time "how to buy" line (VIEC code12 #8)
   function open(m, live) {
     if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) ctx.hud.shopClose();
     if (ctx.hud && ctx.hud.bigMapOpen && ctx.hud.toggleBigMap) ctx.hud.toggleBigMap(false);
     mode = m; openShop = m === 'shop' ? live : null;
+    firstTipOn = m === 'shop' && !!ctx.nearby && !!ctx.nearby.firstTip('trade');
     tab = tabsFor()[0][0]; sel = 0; lastHTML = '';
     panel.classList.add('on');
     if (document.pointerLockElement && document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) { /* ok */ } }
@@ -783,7 +830,10 @@ export function create(ctx) {
       for (const g in S.inv) {
         const l = S.inv[g];
         const p = shop ? buyPrice(shop, g, l.cond) : null;
-        rows.push({ g, act: mode === 'bag' ? 'drop' : (p == null ? null : 'sell'), p, have: l.q, l });
+        const room = shop ? buyRoom(shop.id, g) : 0;
+        const act = mode === 'bag' ? 'drop' : (p == null || room <= 0 ? null : 'sell');
+        rows.push({ g, act, p, have: l.q, l, room,
+          extra: shop && p != null && room <= 0 ? '<span class="tag">hôm nay mua đủ rồi · full for today</span>' : '' });
       }
     } else if (tab === 'shops') {
       for (const s of shopsLive) rows.push({ shopRow: s });
@@ -805,7 +855,8 @@ export function create(ctx) {
     let title, sub;
     if (mode === 'shop') {
       title = esc(openShop.shop.vi.toUpperCase());
-      sub = esc(openShop.shop.en) + ' · ' + esc(openShop.shop.tag[0]);
+      sub = (firstTipOn ? 'Lần đầu mua hàng: bấm vào món để mua, Esc để đóng · ' : '') +
+        esc(openShop.shop.en) + ' · ' + esc(openShop.shop.tag[0]);
     } else { title = 'TÚI HÀNG · BAG'; sub = 'Mua rẻ, bán đắt giữa các phố nghề · Buy low on one guild street, sell high on another'; }
     const pct = clamp(w / cap, 0, 1) * 100;
     return `<div class="tt">${title}<button class="x" data-act="close">✕ Esc</button></div><div class="sub">${sub}</div>
@@ -858,7 +909,8 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
           const d = r.p / l.paid - 1;
           pl = `<span class="${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '+' : ''}${(d * 100).toFixed(0)}%</span>`;
         }
-        right = r.p != null ? `${fmt(r.p)} ${pl}<small>vốn ${fmt(l.paid)} · có ${l.q}</small>` : `<span style="color:#888">Không mua</span><small>có ${l.q}</small>`;
+        const qm = (shop && r.p != null) ? `<small>vốn ${fmt(l.paid)} · có ${l.q} · phố còn mua ${r.room}</small>` : `<small>vốn ${fmt(l.paid)} · có ${l.q}</small>`;
+        right = r.p != null ? `${fmt(r.p)} ${pl}${qm}` : `<span style="color:#888">Không mua</span><small>có ${l.q}</small>`;
         btns = `<button data-act="sell" data-i="${i}" data-n="1" ${r.act ? '' : 'disabled'}>Bán 1</button><button class="b2" data-act="sell" data-i="${i}" data-n="all" ${r.act ? '' : 'disabled'}>Hết</button>`;
       } else {
         const l = r.l;
@@ -872,7 +924,7 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
 
   function pricesHTML() {
     const hb = SHOP.hangbac;
-    let h = '<div class="row" style="font-size:11px;opacity:.7"><div class="nm">Thị trường (giá 1 đơn vị) · Market</div><div class="pr" style="color:#aaa">Hàng Bạc bán / mua</div><div style="width:90px;text-align:center">48 giờ</div></div>';
+    let h = '<div class="row" style="font-size:11px;opacity:.7"><div class="nm">Thị trường (giá 1 món) · Market</div><div class="pr" style="color:#aaa">Hàng Bạc bán / mua</div><div style="width:90px;text-align:center">48 giờ</div></div>';
     for (const g of ['vang_sjc', 'vang_nhan', 'bac', 'kimcuong']) {
       const G = GOODS[g], m = S.mk[G.market];
       const ch = m.p / m.open - 1;
@@ -883,6 +935,7 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
     // tips: where your goods (or this shop's goods) fetch the most today
     const goods = Object.keys(S.inv).filter((g) => !GOODS[g].market);
     if (openShop) for (const g in GOODS) if (GOODS[g].origin === openShop.shop.id && !GOODS[g].market && !goods.includes(g)) goods.push(g);
+    for (const g in GOODS) if (GOODS[g].low && !goods.includes(g)) goods.push(g);   // starter goods always listed
     if (goods.length) {
       h += '<div class="row" style="font-size:11px;opacity:.7;margin-top:6px"><div class="nm">Nơi trả giá cao nhất hôm nay · Best buyer today</div></div>';
       for (const g of goods.slice(0, 8)) {
@@ -891,7 +944,22 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
         if (best) h += `<div class="row"><div class="nm"><div class="vi">${esc(GOODS[g].vi)}</div><div class="en">${esc(GOODS[g].en)}</div></div><div class="pr">${fmt(bp)}<small style="color:${best.col}">${esc(best.vi)}</small></div></div>`;
       }
     }
-    h += '<div class="row" style="font-size:11px;opacity:.75;display:block">Mẹo: gốm dễ vỡ khi đâm xe · lụa mất giá khi dính mưa (ô tô che được) · mang vàng ban đêm dễ bị cướp · bán >2 viên kim cương liền bị công an hỏi.<br>Tips: pottery breaks in crashes · silk loses value in rain (cars keep it dry) · gold at night attracts thieves · selling >2 diamonds at once draws police.</div>';
+    // starter goods: every guild street has one that a 0đ wallet can start with
+    const lows = Object.keys(GOODS).filter((g) => GOODS[g].low);
+    if (lows.length) {
+      h += '<div class="row" style="font-size:11px;opacity:.7;margin-top:6px"><div class="nm">Ít tiền thì buôn mấy món này trước, lãi 10–25% · Starter goods, one per street</div></div>';
+      for (const g of lows) {
+        const os = SHOP[GOODS[g].origin];
+        const p0 = sellPrice(os, g);
+        let best = null, bp = 0;
+        for (const s of SHOPS) { const p = buyPrice(s, g); if (p != null && p > bp) { bp = p; best = s; } }
+        const tail = best && bp > (p0 || 0)
+          ? `<small>mua lại ${fmt(bp)} tại ${esc(best.vi)}</small>`
+          : '<small>bán lại ngay ở phố này</small>';
+        h += `<div class="row"><div class="nm"><div class="vi">${esc(GOODS[g].vi)}</div><div class="en">${esc(GOODS[g].en)} · mua ở ${esc(os.vi)}</div></div><div class="pr">${p0 != null ? fmt(p0) : '—'}${tail}</div></div>`;
+      }
+    }
+    h += `<div class="row" style="font-size:11px;opacity:.75;display:block">Mỗi phố mỗi ngày chỉ thu mua tối đa ${BUY_Q} món.<br>Each street buys at most ${BUY_Q} units a day. Mẹo: gốm dễ vỡ khi đâm xe · lụa mất giá khi dính mưa (ô tô che được) · mang vàng ban đêm dễ bị cướp · bán >2 viên kim cương liền bị công an hỏi.<br>Tips: pottery breaks in crashes · silk loses value in rain (cars keep it dry) · gold at night attracts thieves · selling >2 diamonds at once draws police.</div>`;
     return h;
   }
 
@@ -965,10 +1033,11 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
       }
       if (c === 'KeyU') { if (mode === 'bag') close(); else open('bag'); return true; }
       if (e.repeat && (c === 'Enter' || c === 'NumpadEnter' || /^Digit/.test(c))) return true;
-      if (c === 'ArrowLeft' || c === 'KeyA' || (c === 'Tab' && e.shiftKey)) setTab(-1);
-      else if (c === 'ArrowRight' || c === 'KeyD' || c === 'Tab') setTab(1);
-      else if (c === 'ArrowUp' || c === 'KeyW') { sel = Math.max(0, sel - 1); render(true); scrollSel(); }
-      else if (c === 'ArrowDown' || c === 'KeyS') { sel = Math.min(Math.max(0, rowsCache.length - 1), sel + 1); render(true); scrollSel(); }
+      if (e.auto) return true;
+      if (c === 'ArrowLeft' || (c === 'Tab' && e.shiftKey)) setTab(-1);
+      else if (c === 'ArrowRight' || c === 'Tab') setTab(1);
+      else if (c === 'ArrowUp') { sel = Math.max(0, sel - 1); render(true); scrollSel(); }
+      else if (c === 'ArrowDown') { sel = Math.min(Math.max(0, rowsCache.length - 1), sel + 1); render(true); scrollSel(); }
       else if (mode === 'bag') {
         // dropping goods is destructive: only Delete/Backspace (or the mouse button), never Enter spam
         if ((c === 'Delete' || c === 'Backspace') && !e.repeat) act(sel, false);
@@ -998,7 +1067,12 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
   }
 
   // ------------------------------------------------------------ hooks
-  let hintKey = '', wasDead = false, pulse = 0;
+  let wasDead = false;
+  // LOI #6: the one-shot trading onboarding toast must not fire mid story-mission
+  // (it competes with the objective panel and the story banner). Same rule as the
+  // gold-at-night warning below: the hint is DEFERRED while a story is active and
+  // S.hinted is only consumed when the toast actually goes out.
+  let hintT = -1;   // <0 idle; >0 seconds left; 0 = ready, waiting for the story to end
   function update(h) {
     if (!ctx.state.started) return;
     const ps = pstate();
@@ -1012,25 +1086,62 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
       endRob('none');
     }
     wasDead = !!(ps && ps.dead);
-    // gold-at-night warning once per evening
-    if (goldQty() > 0 && (ctx.night || 0) > 0.45 && S.warnDay !== S.day) {
+    // gold-at-night warning once per evening (item 3: deferred during a story
+    // mission — warnDay is not consumed, so the warning still comes after it)
+    if (goldQty() > 0 && (ctx.night || 0) > 0.45 && S.warnDay !== S.day && !storyOn()) {
       S.warnDay = S.day; dirty = true;
       toast('Trời tối — mang vàng đi đêm dễ bị cướp, đi ô tô an toàn hơn',
         'Night falls — carrying gold invites thieves; a car is safer', '#ffd24a');
+    }
+    if (hintT > 0) hintT = Math.max(0, hintT - h);   // clamp: the tick that empties the countdown must land ON 0, not past it into negative (a negative hintT would fall through both branches and the hint would never go out)
+    else if (hintT >= 0 && !storyOn()) {
+      hintT = -1; S.hinted = true; dirty = true;
+      toast('Buôn bán phố nghề: tìm biển ₫ trên bản đồ, bấm B để mua bán, bấm U xem túi hàng',
+        'Trading: find ₫ shops on the map, B to trade, U for your bag', '#ffd24a');
     }
     saveT += h;
     if (dirty && saveT > 5) save();
   }
 
+  // label provider for the life.js label budget (at most 2 labels on screen).
+  // Called every frame by life.js; handles tier + hysteresis + texture swap.
+  let labBus = false;
+  function tradeLabels() {
+    const cam = ctx.camera.position;
+    const out = [];
+    for (const s of shopsLive) {
+      const d = Math.hypot(s.cx - cam.x, s.cz - cam.z);
+      if (!s.labOn) { if (d <= LAB_IN) s.labOn = true; } else if (d > LAB_OUT) s.labOn = false;
+      if (!s.labKey) { if (d <= NEAR_R) s.labKey = true; } else if (d > NEAR_R + 2) s.labKey = false;
+      const want = s.labOn;
+      const key = want && s.labKey;
+      if (key !== s.labHasKey) {                 // swap texture only on tier change
+        s.labHasKey = key;
+        s.label.material.map = key ? s.texKey : s.texName;
+        s.label.material.needsUpdate = true;
+        s.label.scale.set(key ? 6.4 : 5.2, key ? 1.6 : 1.05, 1);
+      }
+      s.label.material.opacity = !want || key ? 1 : Math.min(1, Math.max(0, (LAB_OUT - d) / LAB_FADE));
+      out.push({ spr: s.label, x: s.x, y: 6.0, z: s.z, want });
+    }
+    return out;
+  }
+
   function frame(dt) {
-    pulse += dt;
     const nk = ctx.night || 0;
     lanMat.emissiveIntensity = 0.35 + 2.2 * nk;
-    ringMat.opacity = 0.3 + 0.2 * Math.sin(pulse * 3);
     const cam = ctx.camera.position;
-    for (const s of shopsLive) {
-      const d2 = (s.x - cam.x) ** 2 + (s.z - cam.z) ** 2;
-      s.label.visible = d2 < 300 * 300;
+    // hand the labels to life.js once; fall back to the old distance rule
+    // only when the life addon is not running
+    if (!labBus) {
+      const life = (ctx.addons || []).find((a) => a && a.id === 'life' && a.registerLabels);
+      if (life) { life.registerLabels(tradeLabels); labBus = true; }
+    }
+    if (!labBus) {
+      for (const s of shopsLive) {
+        const d2 = (s.x - cam.x) ** 2 + (s.z - cam.z) ** 2;
+        s.label.visible = d2 < 300 * 300;
+      }
     }
     if (rob) {
       const gy = ctx.city && ctx.city.groundY ? ctx.city.groundY(rob.x, rob.z) : 0;
@@ -1044,27 +1155,13 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
           (mode === 'shop' && openShop && distTo(openShop) > AWAY_R)) close();
       else { refreshT += dt; if (refreshT > 0.5) { refreshT = 0; render(false); } }
     }
-    // proximity hint
-    let hk = '';
-    let n = null;
-    if (!mode && ctx.state.started && !ctx.state.paused) { n = nearShop(); if (n) hk = n.shop.id; }
-    if (hk !== hintKey) {
-      hintKey = hk;
-      if (n) {
-        hint.innerHTML = `[B] ${esc(n.shop.vi)} — mua bán<small>Press B to trade · ${esc(n.shop.tag[1])}</small>`;
-        hint.style.display = 'block';
-      } else hint.style.display = 'none';
-    }
+    // no proximity hint here: nearby.js #nb-hint already shows "[B] mua bán"
   }
 
   function start() {
     lastDayT = ctx.state.dayT || 0;
     if (S.pawnDay !== S.day) pawnDayTick();
-    if (!S.hinted) {
-      S.hinted = true; dirty = true;
-      setTimeout(() => toast('Buôn bán phố nghề: tìm biển ₫ trên bản đồ, B mở tiệm, U xem túi hàng',
-        'Trading: find ₫ shops on the map, B to trade, U for your bag', '#ffd24a'), 4500);
-    }
+    if (!S.hinted && hintT < 0) hintT = 4.5;
   }
 
   // ------------------------------------------------------------ API (tests / other addons)
@@ -1073,12 +1170,12 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
     helpTitle: ['Buôn bán', 'Trading'],
     help: [
       { key: 'B', vi: 'Mở cửa hàng (khi đứng gần tiệm ₫ ở phố nghề)', en: 'Open the shop (near a ₫ guild-street shop)' },
-      { key: 'U', vi: 'Túi đồ: hàng mang theo, bảng giá, danh bạ tiệm', en: 'Bag: inventory, price board, shop directory' },
+      { key: 'U', vi: 'Túi đồ: hàng mang theo, bảng giá, danh sách cửa hàng', en: 'Bag: inventory, price board, shop directory' },
       { key: '← → / Tab', vi: 'Đổi tab trong bảng', en: 'Switch panel tab' },
       { key: '↑ ↓', vi: 'Chọn dòng', en: 'Select row' },
-      { key: 'Enter', vi: 'Mua / bán 1 đơn vị', en: 'Buy / sell 1 unit' },
+      { key: 'Enter', vi: 'Mua / bán 1 món', en: 'Buy / sell 1 unit' },
       { key: 'Shift+Enter', vi: 'Mua 5 / bán hết', en: 'Buy 5 / sell all' },
-      { key: '1 – 9', vi: 'Thao tác dòng tương ứng', en: 'Act on that row' },
+      { key: '1 – 9', vi: 'Mua / bán ngay món ở dòng số đó', en: 'Act on that row' },
       { key: 'Esc / B / U', vi: 'Đóng bảng', en: 'Close the panel' },
     ],
     key, start, update, frame,
@@ -1088,9 +1185,10 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
     get state() { return S; },
     get robbery() { return rob ? { x: rob.x, z: rob.z, t: rob.t } : null; },
     shops: shopsLive.map((s) => ({ id: s.shop.id, vi: s.shop.vi, x: s.cx, z: s.cz, px: s.x, pz: s.z })),
+    get labelStates() { return shopsLive.map((s) => ({ id: s.shop.id, vis: s.label.visible, key: s.labHasKey, on: s.labOn })); },
     nearShop: () => { const n = nearShop(); return n ? n.shop.id : null; },
     month, weight, capKg, vehKind,
-    price(shopId, g) { const s = SHOP[shopId]; return s ? { sell: sellPrice(s, g), buy: buyPrice(s, g, S.inv[g] ? S.inv[g].cond : 1) } : null; },
+    price(shopId, g) { const s = SHOP[shopId]; return s ? { sell: sellPrice(s, g), buy: buyPrice(s, g, S.inv[g] ? S.inv[g].cond : 1), room: buyRoom(s.id, g) } : null; },
     buy: (g, n) => doBuy(g, n || 1),
     sell: (g, n) => doSell(g, n || 1),
     open: (m) => { if (m === 'bag') open('bag'); else { const n = nearShop(); if (n) open('shop', n); } return !!mode; },

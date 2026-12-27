@@ -1,6 +1,8 @@
-// shipper.js — SHIPPER GIỜ CAO ĐIỂM: a rush-hour bubble-tea delivery shift.
+// shipper.js — RETIRED tea-shift (VIEC code43 G): no ';' key, no phone app;
+// kept for stats + the shipper10 achievement. Original notes below.
+// SHIPPER GIỜ CAO ĐIỂM: a rush-hour bubble-tea delivery shift.
 // Press ; on a scooter/motor/car to clock in: 10 orders ("15 phút giờ cao
-// điểm" — one shift minute = 10 real seconds, the world clock is TUN.dayLen
+// điểm" — one shift minute = 10 real seconds, the world clock at dayLen 480 s
 // would make 15 in-game minutes ~5 real seconds, unplayable) from a fictional
 // trà sữa stand to customers around the block. Mid-route the customer may
 // " đổi địa chỉ" (marker jumps) or ask "để ở cổng giúp em" (deliver from a
@@ -12,39 +14,39 @@
 const SAVE_KEY = 'hanoi36_shipper';
 const SHIFT_SEC = 150;                  // real seconds per shift = 15 shift minutes
 const ORDERS_N = 10;
-const PAY = 10000;                      // base pay per order (₫)
-const WIN_BONUS = 100000;
+const PAY = 2000;                      // base pay per order (₫)
+const WIN_BONUS = 20000;
 const PICK_R = 6, DROP_R = 5, GATE_R = 14;
 const SPILL_DROP = 8.5;                 // m/s lost from the rolling peak = spill
 
 const NAMES = ['chị Lan', 'anh Tuấn', 'bé Linh', 'bà Sáu', 'chú Ba', 'anh Minh',
   'chị Hoa', 'em Trang', 'bác sĩ Nam', 'anh shipper đối thủ'];
-const ADDR = ['ngõ 12 phố Cổ', 'cuối ngõ Hàng Bồ', 'góc phố Lý Quốc Sư',
+const ADDR = ['ngõ 12 phố cổ', 'cuối ngõ Hàng Bồ', 'góc phố Lý Quốc Sư',
   'đối diện hồ Gươm', 'chung cư mini phố Huế', 'sạp hoa chợ Đồng Xuân',
   'bờ hồ Tây', 'đối diện khách sạn Nhà Hát', 'bên kia sông Hồng', 'ngõ Hàng Than'];
 
 const CALL_REROUTE = [
-  ['Alo? Ừa em đổi địa chỉ rồi, giờ em ra {addr} nhé — tài ơi khỏi chạy qua chỗ cũ nha!',
+  ['Alo? Em đổi địa chỉ rồi, giờ em ở {addr} nhé — anh đừng chạy qua chỗ cũ nữa!',
     'Hello? Yeah I moved — I am at {addr} now, skip the old place, driver!'],
-  ['Em chuyển ra {addr} rồi nha! Tại mẹ em bắt đổi quán trà khác nên địa chỉ đổi theo 🙏',
+  ['Em chuyển ra {addr} rồi ạ! Người yêu cũ vừa vào đúng quán em ngồi, em phải chạy 🙏',
     'I relocated to {addr}! My mom switched the tea shop so the address moved 🙏'],
 ];
 const CALL_GATE = [
-  ['Cho em để ở cổng giúp em, em đang họp ơi là họp — để đó em xuống lấy sau!',
+  ['Anh để ở cổng giúp em, em đang họp. Họp để bàn xem bao giờ họp tiếp, lát em xuống lấy!',
     'Just leave it at the gate for me, I am in a meeting — I will grab it after!'],
-  ['Em bận lắm, để ở cổng giúp em nha — cổng màu xanh đó, dễ ợt!',
+  ['Em bận lắm, anh để ở cổng giúp em — cổng màu xanh ấy, cả phố có mỗi hai chục cái thôi!',
     'I am busy — leave it at the gate, please! The green gate, easy!'],
 ];
 const CALL_SPILL = [
-  ['Trà sữa của em ơi... em nghe tiếng em spill từ đây ra tới sổ đỏ luôn 😭',
+  ['Trà sữa của em ơi... cốc đổ một nửa, lòng em đổ nốt nửa còn lại 😭',
     'My bubble tea... I can hear it spill from here to the title deed 😭'],
-  ['Tài ơi, ly trà của em đang trôi lênh đênh trên đường kìa — 1 sao nhẹ nhàng nha ⭐',
+  ['Anh ơi, cốc trà của em đang trôi lềnh bềnh giữa đường kìa — em cho 1 sao, sao chổi ⭐',
     'Driver, my tea is drifting down the street — 1 star, gently ⭐'],
 ];
 const CALL_FIVE = [
-  ['Nhanh như gió, êm như không khí! 5 sao không sao nào, mai đặt tiếp 🧋',
+  ['Nhanh như gió mà cốc vẫn đầy! Em cho 5 sao, mai đặt tiếp 🧋',
     'Fast as wind, smooth as air! 5 stars, ordering again tomorrow 🧋'],
-  ['Đỉnh chóp! Trà còn đá, tim còn đập, em còn đặt nữa ⭐⭐⭐⭐⭐',
+  ['Đỉnh quá! Đá còn chưa kịp tan, mai em đặt nữa ⭐⭐⭐⭐⭐',
     'Legend! Ice intact, heart beating, ordering again ⭐⭐⭐⭐⭐'],
 ];
 
@@ -110,15 +112,13 @@ export function create(ctx) {
   ctx.scene.add(root);
   const cupGeo = new THREE.CylinderGeometry(0.17, 0.12, 0.44, 10);
   const strawGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.34, 6);
-  const ringGeo = new THREE.RingGeometry(0.8, 1.15, 20); ringGeo.rotateX(-Math.PI / 2);
   const matPink = new THREE.MeshBasicMaterial({ color: 0xff9ecf });
   const matGreen = new THREE.MeshBasicMaterial({ color: 0x7dffa8 });
-  const matRing = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
   function makeCup(mat) {
     const g = new THREE.Group();
     const c = new THREE.Mesh(cupGeo, mat); c.position.y = 1.15; g.add(c);
     const s = new THREE.Mesh(strawGeo, matPink); s.position.set(0.05, 1.5, 0); s.rotation.z = 0.25; g.add(s);
-    const r = new THREE.Mesh(ringGeo, matRing); r.position.y = 0.06; g.add(r);
+    // VIEC round 2: bỏ vòng vàng dưới ly — chỉ còn ly + ống hút bay
     root.add(g);
     return g;
   }
@@ -159,8 +159,8 @@ export function create(ctx) {
     rush = isRush();
     st.shifts++; dirty = true;
     shop = kerbSpot(ps.x, ps.z, 45, 150);
-    toast(rush ? '🧋 GIỜ CAO ĐIỂM! Giao ' + ORDERS_N + ' ly trà sữa trong 15 phút — tip x1.25!'
-      : '🧋 CA SHIPPER BẮT ĐẦU! Giao ' + ORDERS_N + ' ly trà sữa trong 15 phút!',
+    toast(rush ? '🧋 GIỜ CAO ĐIỂM! Giao ' + ORDERS_N + ' cốc trà sữa trong 15 phút — khách bo thêm 25%!'
+      : '🧋 VÀO CA! Giao ' + ORDERS_N + ' cốc trà sữa trong 15 phút!',
       rush ? 'RUSH HOUR! ' + ORDERS_N + ' teas in 15 minutes — tips x1.25!'
         : 'SHIPPER SHIFT! ' + ORDERS_N + ' teas in 15 minutes!', '#ff9ecf');
     newOrder();
@@ -176,14 +176,14 @@ export function create(ctx) {
     if (win) {
       ps.money = (ps.money || 0) + WIN_BONUS;
       st.wins++;
-      toast(`🏁 ĐỦ ${ORDERS_N} ĐƠN! Thưởng ${fmtVND(WIN_BONUS)} — ca nhất của ca, ${done} đơn, tip ${fmtVND(tipsEarned)}`,
+      toast(`🏁 ĐỦ ${ORDERS_N} ĐƠN! Thưởng ${fmtVND(WIN_BONUS)} — giao xong ${done} đơn, khách bo thêm ${fmtVND(tipsEarned)}`,
         `All ${ORDERS_N} orders done! ${fmtVND(WIN_BONUS)} bonus — best shift ever`, '#8f8');
-      feedPost(`Shipper giao đủ ${ORDERS_N} ly trà sữa giờ cao điểm, tip ${fmtVND(tipsEarned)} — dân chơi xe ôm giải nghệ làm shipper rồi 🧋🏆`,
+      feedPost(`Giao đủ ${ORDERS_N} cốc trà sữa giờ cao điểm, khách bo ${fmtVND(tipsEarned)} — bác xe ôm này chuyển nghề shipper được rồi 🧋🏆`,
         `A shipper just delivered all ${ORDERS_N} rush-hour teas, ${fmtVND(tipsEarned)} in tips — xe-om riders, take notes 🧋🏆`, 'shipper');
     } else if (!quiet) {
-      toast(`⏰ HẾT GIỜ! Mới giao ${done}/${ORDERS_N} đơn — khách đánh giá 1 sao hết bàn phím luôn`,
+      toast(`⏰ HẾT GIỜ! Mới giao ${done}/${ORDERS_N} đơn — khách bấm 1 sao mỏi cả tay`,
         `TIME! Only ${done}/${ORDERS_N} orders — customers are typing 1-star reviews`, '#ff5f5f');
-      feedPost(`Ca shipper hết giờ mới giao được ${done}/${ORDERS_N} ly trà sữa. Bình luận: "15 phút mà không xong thì đi bộ giao cho nhanh" 🚶`,
+      feedPost(`Hết ca mới giao được ${done}/${ORDERS_N} cốc trà sữa. Bình luận: "15 phút mà không xong thì đi bộ giao cho nhanh" 🚶`,
         `Shipper shift ran out of time at ${done}/${ORDERS_N} orders. Comments: "if 15 min is not enough, just walk it" 🚶`, 'shipper');
     }
     if (done > st.best) st.best = done;
@@ -205,8 +205,8 @@ export function create(ctx) {
     else if (el <= par * 1.6) s = 4;
     else if (el <= par * 2.4) s = 3;
     else s = 2;
-    let tip = s >= 5 ? 25000 + Math.random() * 25000 : s === 4 ? 12000 + Math.random() * 13000
-      : s === 3 ? 6000 : s === 2 ? 2000 : 0;
+    let tip = s >= 5 ? 2000 + Math.random() * 1500 : s === 4 ? 1000 + Math.random() * 1000
+      : s === 3 ? 500 : s === 2 ? 200 : 0;
     if (rush) tip *= 1.25;
     tip = Math.round(tip);
     ps.money = (ps.money || 0) + PAY + tip;
@@ -216,15 +216,15 @@ export function create(ctx) {
     bumpAch();
     if (s >= 5) {
       const c = pick(CALL_FIVE);
-      toast(`⭐⭐⭐⭐⭐ ${order.name}: "${fill(c[0], { addr: order.addr })}" +${fmtVND(PAY + tip)}`,
-        `5 stars from ${order.name} +${fmtVND(PAY + tip)}`, '#8f8');
+      toast(`⭐⭐⭐⭐⭐ ${order.name}: "${fill(c[0], { addr: order.addr })}" — trả ${fmtVND(PAY + tip)} tiền công.`,
+        `5 stars from ${order.name}, paid ${fmtVND(PAY + tip)}`, '#8f8'); // VIEC code48 #7: sentence, no +
     } else if (order.spill) {
       const c = pick(CALL_SPILL);
-      toast(`⭐ ${order.name}: "${fill(c[0], {})}" — ly này 1 sao, tip 0đ`,
+      toast(`⭐ ${order.name}: "${fill(c[0], {})}" — cốc này 1 sao, không được bo đồng nào`,
         `1 star — spilled, no tip`, '#ff9d5c');
     } else {
-      toast(`⭐ x${s} ${order.name} nhận hàng — +${fmtVND(PAY + tip)}${order.gate ? ' (để ở cổng)' : ''}`,
-        `${s} stars — +${fmtVND(PAY + tip)}${order.gate ? ' (gate drop)' : ''}`, '#ffd166');
+      toast(`⭐ x${s} ${order.name} nhận hàng — thu ${fmtVND(PAY + tip)}${order.gate ? ' (đã để ở cổng)' : ''}.`,
+        `${s} stars — earned ${fmtVND(PAY + tip)}${order.gate ? ' (gate drop)' : ''}`, '#ffd166'); // VIEC code48 #7
     }
     if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
     if (done >= ORDERS_N) { endShift(true); return; }
@@ -234,7 +234,7 @@ export function create(ctx) {
   function spillDrink(why) {
     if (!order || order.spill || phase !== 'toDest') return;
     order.spill = true;
-    toast(`💥 ${why} — trà sữa spill hết cả ly! Đơn này trắng tay rồi 😭`,
+    toast(`💥 ${why} — trà sữa đổ hết cả cốc! Đơn này trắng tay rồi 😭`,
       `${why} — the drink spilled! This order is toast 😭`, '#ff5f5f');
     const c = pick(CALL_SPILL);
     feedPost(fill(c[0], {}), c[1], 'shipper');
@@ -252,7 +252,7 @@ export function create(ctx) {
     if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
     if (order.gate) {
       const c = pick(CALL_GATE);
-      toast(`📞 ${order.name}: "${fill(c[0], {})}" — giao từ cách cổng ${GATE_R}m nhé!`,
+      toast(`📞 ${order.name}: "${fill(c[0], {})}" — tới cách cổng ${GATE_R}m là giao được!`,
         `${order.name}: "${fill(c[1], {})}" — drop from ${GATE_R}m away!`, '#9ad0ff');
     } else {
       toast(`🧋 Đã lấy trà sữa — giao tới ${order.addr} (còn ${Math.round(order.dist)}m)`,
@@ -270,7 +270,7 @@ export function create(ctx) {
     dest = p; order.dist = Math.hypot(dest.x - shop.x, dest.z - shop.z);
     cupDrop.position.set(dest.x, 0, dest.z);
     const c = pick(CALL_REROUTE);
-    toast(`📞 ${order.name} đổi địa chỉ: "${fill(c[0], { addr: order.addr })}" — marker đã nhảy đi ${Math.round(order.dist)}m!`,
+    toast(`📞 ${order.name} đổi địa chỉ: "${fill(c[0], { addr: order.addr })}" — chỗ giao vừa nhảy đi ${Math.round(order.dist)}m!`,
       `${order.name} changed address: "${fill(c[1], { addr: order.addr })}" — marker jumped!`, '#ffd166');
     if (ctx.audio && ctx.audio.bell) ctx.audio.bell();
   }
@@ -299,7 +299,6 @@ export function create(ctx) {
   let panelT = 0;
   function frame(dt) {
     cupT += dt;
-    // bob only the cup+straw children so the ground ring stays flat
     if (cupShop.visible) {
       const b = Math.sin(cupT * 2.6) * 0.18;
       cupShop.children[0].position.y = 1.15 + b; cupShop.children[1].position.y = 1.5 + b;
@@ -332,7 +331,7 @@ export function create(ctx) {
     const avg = done ? (starsSum / done).toFixed(1) : '–';
     const line = phase === 'toShop' ? `🧋 Lấy trà: ${order.name} — ${order.addr}`
       : `📦 Giao: ${order.addr}${order.gate ? ' (ĐỂ Ở CỔNG)' : ''}${order.spill ? ' 💥 spill!' : ''}`;
-    pTxt.textContent = `CA SHIPPER · đơn ${done}/${ORDERS_N} · ⏱ ${min} phút${rush ? ' · 🔥 CAO ĐIỂM' : ''}\n⭐ ${avg} · tip ${fmtVND(tipsEarned)}\n${line}`;
+    pTxt.textContent = `GIAO TRÀ SỮA · đơn ${done}/${ORDERS_N} · ⏱ ${min} phút${rush ? ' · 🔥 CAO ĐIỂM' : ''}/⭐ ${avg} · bo ${fmtVND(tipsEarned)}/${line}`;
   }
   function panel(show) {
     if (show) { if (!panelEl) buildPanel(); panelEl.style.display = 'block'; refreshPanel(); }
@@ -359,26 +358,15 @@ export function create(ctx) {
   function bumpAch() {
     if (ach && ach.bump) ach.bump('shipper10', 1);
   }
-  function key(e) {
-    if (!e || e.code !== 'Semicolon' || e.repeat) return false;
-    if (!ctx.state.started || ctx.state.paused) return false;
-    if ((ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) || (ctx.mmenu && ctx.mmenu.isOpen)) return false;
-    const t = e.target;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return false;
-    if (active) cancelShift(); else startShift();
-    return true;
-  }
-  function start() {
-    ach = (ctx.addons || []).find((a) => a.id === 'achieve') || null;
-    if (ach && ach.register) ach.register({
-      id: 'shipper10', icon: '🧋', vi: 'Shipper đủ duyên', en: 'Tea-destiny shipper',
-      hvi: 'Giao tổng cộng 10 ly trà sữa cho khách Hà Nội', hen: 'Deliver 10 bubble teas to Hanoi customers in total',
-      c: 'shipperOrders', goal: ORDERS_N,
-    });
-  }
+  // VIEC code43 G + r2: the ';' tea-shift key, its phone app AND its achievement
+  // are retired — gig work lives in the Grap app (src/addons/gig.js) and no
+  // trace of the old shipper may show in help/achievements/map. ctx.shipper
+  // stays for tests/console only.
+  function key() { return false; }
+  function start() { /* retired: no achievement registered any more (VIEC code43 r2 #6) */ }
   function disposeAll() {
-    cupGeo.dispose(); strawGeo.dispose(); ringGeo.dispose();
-    matPink.dispose(); matGreen.dispose(); matRing.dispose();
+    cupGeo.dispose(); strawGeo.dispose();
+    matPink.dispose(); matGreen.dispose();
     if (root.parent) root.parent.remove(root);
   }
 
@@ -401,13 +389,5 @@ export function create(ctx) {
     debugSetShiftT(v) { shiftT = Math.max(0.05, v); },
   };
 
-  return {
-    id: 'shipper',
-    key, start, update, frame,
-    helpTitle: '🧋 SHIPPER GIỜ CAO ĐIỂM',
-    help: [
-      { key: ';', vi: 'Bắt / nghỉ ca shipper trà sữa (cần xe máy, mô tô hoặc ô tô)', en: 'Start / stop a bubble-tea delivery shift (scooter, motor or car)' },
-      { key: ';', vi: 'Ca cao điểm: 10 đơn, tip x1.25 nếu đúng giờ cao điểm 11–13h / 17–19h', en: 'Rush shift: 10 orders, x1.25 tips during rush hour 11–13h / 17–19h' },
-    ],
-  };
+  return { id: 'shipper', key, start, update, frame };   // no helpTitle/help: retired (VIEC code43 r2 #6)
 }

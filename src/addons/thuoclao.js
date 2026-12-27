@@ -180,7 +180,7 @@ export function create(ctx) {
       stats.perfect++; S.perfectStreak++; saveDue = true;
       S.boostT = Math.min(BOOST_PER_HIT, S.boostT + PERFECT_BONUS);
       sndPerfect();
-      toast('✓ Rít đúng nhịp! Phê — sức bền bật thêm ' + PERFECT_BONUS + 's', 'On the beat! Sweet — +' + PERFECT_BONUS + 's stamina', '#9be7a5');
+      toast('✓ Rít đúng nhịp! Phê! Chạy không biết mệt thêm ' + PERFECT_BONUS + ' giây', 'On the beat! Sweet — +' + PERFECT_BONUS + 's stamina', '#9be7a5');
       if (S.perfectStreak === 3) {
         post('🎯 Anh này rít điếu cày đúng nhịp 3 hơi liên tiếp, cả quán bia hơi vỗ tay theo nhịp 🪈✨',
           'This guy hit the pipe exactly on the beat 3 times in a row — the whole beer stall clapped along 🪈✨', 'laoperfect');
@@ -191,7 +191,7 @@ export function create(ctx) {
       sndCough();
       toast('Khụ khụ khụ… rít sai nhịp, sặc thuốc lào rồi!', 'Cough cough… missed the beat, tobacco to the lungs!', '#ff9d6b');
       if (stats.coughs === 3) {
-        post('😅 Rít thuốc lào sai nhịp, sặc khụ làm cả con phố quay ra nhìn. Nhịp nó khó ghê nha bà con',
+        post('😅 Rít thuốc lào sai nhịp, ho sặc sụa làm cả phố quay ra nhìn. Khó phết các bác ạ',
           'Missed the beat, coughed so hard the whole street turned to look. Rhythm is hard, folks', 'laocough');
       }
     }
@@ -231,9 +231,9 @@ export function create(ctx) {
       const s = nearestStool(st.x, st.z);
       if (s) { try { pl.teleport(s.x + 0.4, s.z + 0.6, st.heading); } catch { /* keep place */ } }
     }
-    toast('🪑 Tỉnh dậy trên chiếc ghế nhựa bên đường, chủ quán cười: "Điếu cày mà rít như điếu cơ à bố?"',
+    toast('🪑 Tỉnh dậy trên chiếc ghế nhựa bên đường, chủ quán cười: "Điếu cày chứ có phải ống hút trà sữa đâu mà rít dữ thế bố?"',
       'Wakes up on a plastic stool by the road; the stall owner grins: "You smoke that pipe like it\'s a jet engine, dad?"', '#ffd54a');
-    post('🌀 Có bạn rít 4 hơi thuốc lào liên tiếp rồi lăn đùng ra ghế nhựa ven đường, dậy rồi vẫn cười :=))) Cả nhà ơi tuyệt đối đừng thử theo 🪈😂',
+    post('🌀 Có bạn rít 4 hơi thuốc lào liên tiếp rồi lăn đùng ra ghế nhựa ven đường, dậy rồi vẫn cười :))) Cả nhà ơi tuyệt đối đừng thử theo 🪈😂',
       'A guy hit the thuoc lao pipe 4 times, rolled out flat onto a sidewalk plastic stool, woke up still laughing :=))) Everybody, do NOT try this at home 🪈😂', 'laocollapse');
   }
 
@@ -249,7 +249,7 @@ export function create(ctx) {
       S.boostT -= h;
       // runs AFTER player.update in the step order → sprint never tires
       st.stamina = 100; st.staminaLock = false;
-      if (S.boostT <= 0) { S.boostT = 0; toast('Hết "phờ" thuốc lào rồi — sức bền về mức thường 🔁', 'Thuoc lao boost over — stamina back to normal', '#cfd8dc'); }
+      if (S.boostT <= 0) { S.boostT = 0; toast('Hết "phê" thuốc lào rồi — chạy lại biết mệt như thường 🔁', 'Thuoc lao boost over — stamina back to normal', '#cfd8dc'); }
     }
     if (S.dizzyT > 0) {
       S.dizzyT -= h;
@@ -282,7 +282,7 @@ export function create(ctx) {
     }
     if (!S.sessionPosted && S.sessionHits >= 6) {
       S.sessionPosted = true;
-      post('🪈 Session 6 hơi thuốc lào liên tục: hàng xóm bình luận "Bố chơi hàng tuyển hả bro?" — con cháu im lặng, điếu cày xin nghỉ phép',
+      post('🪈 Rít liền 6 hơi thuốc lào, hàng xóm hỏi: "Nhà bác đốt rơm à?" — đến cái điếu cày cũng xin nghỉ phép',
         'Six-hit thuoc lao session: neighbours comment "Dad smuggled the premium stuff?" — the kids stay silent, the pipe takes a holiday', 'laosession');
     }
   }
@@ -335,9 +335,9 @@ export function create(ctx) {
     id: 'thuoclao',
     helpTitle: ['Thuốc lào 🪈', 'Thuoc lao pipe'],
     help: [
-      { key: 'O', vi: 'Rít điếu cày: +60s sức bền không mệt, 20s say — màn hình quay, lái xe loạng choạng', en: 'Hit the pipe: +60s bottomless stamina, 20s of sway and wobbly steering' },
-      { key: 'O', vi: 'Trong 4,4s sau hơi rít: nhấn theo nhịp để rít đúng nhịp — sai nhịp là sặc khụ', en: 'Within 4.4s of a hit: press on the beat — miss it and you cough' },
-      { key: '—', vi: '4 hơi/45s: lăn đùng ra, tỉnh trên ghế nhựa — không vào viện, không mất tiền', en: '4 hits in 45s: roll out, wake up on a plastic stool — no hospital, no money lost' },
+      { key: 'O', vi: 'Rít điếu cày: 60 giây chạy không mệt, nhưng 20 giây say — màn hình quay, lái xe loạng choạng', en: 'Hit the pipe: +60s bottomless stamina, 20s of sway and wobbly steering' },
+      { key: 'SPACE', vi: 'Rít xong một hơi thì có hơn 4 giây để bấm SPACE cho đúng nhịp, sai nhịp là ho sặc sụa', en: 'Within 4.4s of a hit: press SPACE on the beat — miss it and you cough' },
+      { key: '—', vi: 'Rít 4 hơi trong 45 giây: lăn đùng ra, tỉnh dậy trên ghế nhựa — không vào viện, không mất tiền', en: '4 hits in 45s: roll out, wake up on a plastic stool — no hospital, no money lost' },
     ],
     start() { audioInit(); },
     key, update, frame,

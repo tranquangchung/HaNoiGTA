@@ -5,6 +5,8 @@
 // tumble and lie on the street. You are paid by what survives (plus a bonus
 // for a perfect run). One Phây post per outcome, one achievement hook, state
 // in localStorage hanoi36_bulky {runs, perfect, bestPay, fails}.
+// VIEC 2026-12-26: hết cột sáng — điểm giao dùng cờ/vạch từ waymark.js chung
+import { makeFlag, makePaint, kerbSpot } from './waymark.js';
 export function create(ctx) {
   const { THREE } = ctx;
   const city = ctx.city, player = ctx.player;
@@ -114,21 +116,21 @@ export function create(ctx) {
   // cargo catalogue: name, pay, builder, per-item grip, layout offsets
   const LOADS = [
     {
-      name: 'Tủ lạnh cũ', en: 'an old fridge', pay: 400000,
+      name: 'Tủ lạnh cũ', en: 'an old fridge', pay: 60000,
       items: [
         { make: itemFridge, ox: 0, oy: 0.1, oz: -0.1, grip: 0.9, half: 0.8 },
         { make: itemRice, ox: 0.55, oy: 0.1, oz: 0.25, grip: 0.6, half: 0.3 },
       ],
     },
     {
-      name: 'Cây quất bonsai', en: 'a kumquat tree', pay: 350000,
+      name: 'Cây quất bonsai', en: 'a kumquat tree', pay: 60000,
       items: [
         { make: itemTree, ox: 0, oy: 0.1, oz: 0, grip: 0.42, half: 0.9 },
         { make: itemCrates, ox: 0.6, oy: 0.1, oz: -0.3, grip: 0.65, half: 0.4 },
       ],
     },
     {
-      name: '50 thùng bia', en: 'fifty beer crates', pay: 300000,
+      name: '50 thùng bia', en: 'fifty beer crates', pay: 55000,
       items: [
         { make: itemCrates, ox: -0.35, oy: 0.1, oz: 0, grip: 0.6, half: 0.4 },
         { make: itemCrates, ox: 0.35, oy: 0.1, oz: 0, grip: 0.6, half: 0.4 },
@@ -136,21 +138,21 @@ export function create(ctx) {
       ],
     },
     {
-      name: 'Ghế sofa đỏ', en: 'a red sofa', pay: 450000,
+      name: 'Ghế sofa đỏ', en: 'a red sofa', pay: 65000,
       items: [
         { make: itemSofa, ox: 0, oy: 0.1, oz: -0.05, grip: 0.7, half: 0.5 },
         { make: itemRice, ox: -0.7, oy: 0.1, oz: 0.35, grip: 0.55, half: 0.3 },
       ],
     },
     {
-      name: 'Bể cá kính', en: 'a glass fish tank', pay: 500000,
+      name: 'Bể cá kính', en: 'a glass fish tank', pay: 70000,
       items: [
         { make: itemTank, ox: 0, oy: 0.1, oz: -0.1, grip: 0.38, half: 0.4 },
         { make: itemRice, ox: 0.55, oy: 0.1, oz: 0.3, grip: 0.6, half: 0.3 },
       ],
     },
     {
-      name: 'Bao gạo nếp', en: 'bags of sticky rice', pay: 250000,
+      name: 'Bao gạo nếp', en: 'bags of sticky rice', pay: 50000,
       items: [
         { make: itemRice, ox: -0.3, oy: 0.1, oz: -0.2, grip: 0.55, half: 0.3 },
         { make: itemRice, ox: 0.3, oy: 0.1, oz: -0.2, grip: 0.55, half: 0.3 },
@@ -194,16 +196,15 @@ export function create(ctx) {
     return null;
   }
 
-  // ---------------- destination beacon (shared, toggled) ----------------
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: 0xffd54a, transparent: true, opacity: 0.38,
-    blending: THREE.AdditiveBlending, depthWrite: false,
-  });
+  // ---------------- destination marker (shared, toggled) ----------------
+  // VIEC round 2: bỏ hẳn disc vàng (kể cả "bệ xoay") — chỉ còn cờ/vạch waymark
+  // đặt thêm khi nhận job (thấy ở startJob bên dưới). beacon giờ là nhóm rỗng
+  // giữ vị trí đích, toggled như cũ.
   const beacon = new THREE.Group();
-  const beam = part(beacon, cyl, beamMat, 1.1, 26, 1.1, 0, 13, 0);
-  const disc = part(beacon, cyl, M.gold, 3.2, 0.08, 3.2, 0, 0.06, 0);
+  let mark = null;   // cờ hoặc vạch sơn của job hiện tại
   beacon.visible = false;
   root.add(beacon);
+  function clearMark() { if (mark) { root.remove(mark); mark = null; } }
 
   // ---------------- job state ----------------
   let job = null;
@@ -221,7 +222,7 @@ export function create(ctx) {
   function startJob() {
     const spot = findSpot(110, 240);
     if (!spot) {
-      toast('Không tìm thấy địa chỉ giao hàng — đổi đầu phố khác thử lại!',
+      toast('Gần đây chưa có chỗ nào nhận hàng — ra đầu phố khác thử lại!',
         'No delivery address found — try from another street!', '#ffb74d');
       return false;
     }
@@ -252,10 +253,21 @@ export function create(ctx) {
     };
     beacon.position.set(spot.x, 0, spot.z);
     beacon.visible = true;
+    clearMark();
+    // VIEC 2026-12-26: cờ vàng trên vỉa hè (hoặc vạch sơn nếu không có vỉa)
+    const ks = ctx.city ? kerbSpot(ctx.city, spot.x, spot.z) : null;
+    if (ks) {
+      mark = makeFlag(THREE, 0xffd54a);
+      mark.position.set(ks.x, 0, ks.z);
+    } else {
+      mark = makePaint(THREE, 0xffd54a);
+      mark.position.set(spot.x, 0, spot.z);
+    }
+    root.add(mark);
     lastImpT = (ctx.state && ctx.state.impact) ? ctx.state.impact.t : -1;
     save.runs++;
     persist();
-    toast('Đơn hàng: ' + def.name + ' — tới điểm giao cách ' + Math.round(d) + 'm, hết ' + Math.ceil(time) + 's!',
+    toast('Đơn hàng: ' + def.name + ' — chỗ giao cách ' + Math.round(d) + 'm, có ' + Math.ceil(time) + ' giây!',
       'Job: ' + def.en + ' — drop-off ' + Math.round(d) + 'm away, ' + Math.ceil(time) + 's left!', '#ffd54a');
     return true;
   }
@@ -297,23 +309,23 @@ export function create(ctx) {
       ps.money += pay;
       save.perfect += perfect ? 1 : 0;
       if (pay > save.bestPay) save.bestPay = pay;
-      const tip = perfect ? ' Kèm tip vì chạy êm như rùa!' : '';
-      toast('Giao "' + def.name + '" tới nơi! Còn nguyên ' + alive + '/' + total + ' món — lương ' + fmtVND(pay) + '.' + tip,
+      const tip = perfect ? ' Khách cho thêm tiền vì chạy êm như ru!' : '';
+      toast('Giao "' + def.name + '" tới nơi! Còn nguyên ' + alive + '/' + total + ' món — tiền công ' + fmtVND(pay) + '.' + tip,
         'Delivered ' + def.en + '! ' + alive + '/' + total + ' items survived — pay ' + fmtVND(pay) + '.' + tip, '#ffd54a');
       feed(
-        'Giao "' + def.name + '" an toàn! Còn sống ' + alive + '/' + total + ' món, lương ' + fmtVND(pay) + '.' +
-        (perfect ? ' Chủ tiệm tip thêm vì đi êm.' : ' Mấy món rơi vỡ thì trừ vào lương tháng sau…') +
-        ' Comment: "chở vậy sao mà ăn được tiền"',
+        'Giao "' + def.name + '" xong! Còn nguyên ' + alive + '/' + total + ' món, tiền công ' + fmtVND(pay) + '.' +
+        (perfect ? ' Chủ tiệm cho thêm tiền vì đi êm.' : ' Món nào rơi vỡ thì trừ vào tiền công đấy…') +
+        ' Bình luận: "chở kiểu này mà vẫn có tiền à?"',
         'Delivered ' + def.en + ' intact-ish: ' + alive + '/' + total + ' items survived, pay ' + fmtVND(pay) + '.' +
         (perfect ? ' The shop threw in a tip for smooth riding.' : ' The broken bits come out of next month salary…') +
         ' Comments: "that pay barely covers the walk"',
         'bulky');
     } else {
       save.fails++;
-      toast('Hết giờ rồi! Khách hủy đơn "' + def.name + '" — mất công chở không…',
+      toast('Hết giờ! Khách hủy đơn "' + def.name + '" — coi như chở hàng đi dạo một vòng…',
         'Out of time! The customer cancelled the ' + def.en + ' job…', '#ff8a65');
       feed(
-        'Đơn "' + def.name + '" hết giờ, khách hủy rồi — chủ hàng mắng một hồi, không đồng nào!! Comment: "kiếp làm thuê"',
+        'Đơn "' + def.name + '" hết giờ, khách hủy. Chủ hàng mắng cho một trận, không được đồng nào! Bình luận: "kiếp làm thuê là thế"',
         'The ' + def.en + ' job ran out of time — customer cancelled and the shop owner yelled, not a single đồng!! Comments: "wage slave life"',
         'bulky');
     }
@@ -322,6 +334,7 @@ export function create(ctx) {
     for (let i = debris.length - 1; i >= 0; i--) root.remove(debris[i].g);
     debris.length = 0;
     beacon.visible = false;
+    clearMark();
     job = null;
     cdT = JOB_CD;
     persist();
@@ -351,8 +364,11 @@ export function create(ctx) {
       d.g.rotation.x += d.rx * h;
       d.g.rotation.y += d.ry * h;
       d.g.rotation.z += d.rz * h;
-      if (d.y <= d.half * 0.5) {
-        d.y = d.half * 0.5;
+      // LOI: land on the actual ground (bridge decks are raised, not y=0)
+      const gy0 = (city && city.groundY) ? (city.groundY(d.x, d.z) || 0) : 0;
+      const fl = gy0 + d.half * 0.5;
+      if (d.y <= fl) {
+        d.y = fl;
         if (Math.abs(d.vy) > 2.5) { d.vy = -d.vy * 0.28; d.vx *= 0.5; d.vz *= 0.5; d.rx *= 0.4; d.rz *= 0.4; }
         else {
           d.rest = 0.01;
@@ -371,7 +387,7 @@ export function create(ctx) {
     // walking off mid-job: the load waits for you (8s grace, then cancelled)
     if (onFoot) {
       if (job.onFootT === 0) {
-        toast('Hàng cồng kềnh lắm — phải có xe! Quay lại ngay (8s)',
+        toast('Hàng cồng kềnh, không vác bộ được đâu! Quay lại xe ngay (8 giây)',
           'This load is bulky — you need a vehicle! Get back (8s)', '#ff8a65');
       }
       job.onFootT += h;
@@ -399,7 +415,7 @@ export function create(ctx) {
       job.hitCd = 0.9;
       for (const it of job.items) if (!it.fallen) it.stress += 0.5;
       calm = false;
-      toast('Cú va! Hàng trên xe nảy lên tưng bừng…', 'Impact! The load bounced merrily…', '#ff8a65');
+      toast('Xóc quá! Hàng trên xe nảy tưng tưng…', 'Impact! The load bounced merrily…', '#ff8a65');
       if (ctx.audio && ctx.audio.impact) ctx.audio.impact('ped', 5);
     }
     const steerAbs = Math.abs(vs.steer || 0);
@@ -427,12 +443,6 @@ export function create(ctx) {
 
   function frame() {
     if (ctx.state.paused) return;
-    if (beacon.visible) {
-      const k = 1 + 0.2 * Math.sin(ft * 5);
-      beam.scale.x = beam.scale.z = 1.1 * k;
-      beamMat.opacity = 0.3 + 0.14 * Math.sin(ft * 5);
-      disc.rotation.y = ft * 1.2;
-    }
     if (job) {
       for (const it of job.items) {
         if (it.fallen) continue;
@@ -473,13 +483,13 @@ export function create(ctx) {
         'Hauling ' + job.def.en + ' — ' + Math.round(dd) + 'm to go, ' + Math.ceil(job.time - job.t) + 's left!', '#ffd54a');
       return true;
     }
-    if (cdT > 0) { toast('Chở xong một đơn đã nghỉ tay… còn ' + Math.ceil(cdT) + 's', 'One job at a time… ' + Math.ceil(cdT) + 's left', '#ffb74d'); return true; }
+    if (cdT > 0) { toast('Vừa chở xong, nghỉ tay chút đã… còn ' + Math.ceil(cdT) + ' giây', 'One job at a time… ' + Math.ceil(cdT) + 's left', '#ffb74d'); return true; }
     if (ps.onFoot || !ps.vehicle) {
-      toast('Phải có xe đã! Hàng này cồng kềnh lắm — ra chỗ đậu xe lấy xe',
+      toast('Phải có xe đã! Hàng này cồng kềnh lắm — ra chỗ đỗ xe lấy xe đi',
         'Get a vehicle first! This load is bulky', '#ffb74d');
       return true;
     }
-    if (missionBusy()) { toast('Đang có nhiệm vụ khác — chở hàng chờ chút', 'Finish the current mission first', '#ffb74d'); return true; }
+    if (missionBusy()) { toast('Đang dở nhiệm vụ khác — xong rồi hẵng chở hàng', 'Finish the current mission first', '#ffb74d'); return true; }
     return startJob();
   }
 
@@ -497,6 +507,11 @@ export function create(ctx) {
     id: 'bulky',
     key,
     start() {
+      // phone app — job pickup lives on the phone, F2 stays as legacy (VIEC code12)
+      const ph = (ctx.addons || []).find((a) => a.id === 'phone');
+      if (ph && typeof ph.registerApp === 'function') {
+        try { ph.registerApp({ id: 'bulky', icon: '🛋️', vi: 'Hàng cồng kềnh', en: 'Bulky load', bg: 'linear-gradient(135deg,#455a64,#263238)', open: () => { if (!job && cdT <= 0 && !ps.onFoot && ps.vehicle && !missionBusy()) startJob(); } }); } catch { /* optional */ }
+      }
       if (job) {
         root.remove(job.lg);
         for (let i = debris.length - 1; i >= 0; i--) root.remove(debris[i].g);
@@ -504,6 +519,7 @@ export function create(ctx) {
         job = null;
       }
       beacon.visible = false;
+      clearMark();
       cdT = 0;
     },
     update,
@@ -511,7 +527,7 @@ export function create(ctx) {
     helpTitle: ['Chở hàng cồng kềnh', 'Bulky-load deliveries'],
     help: [
       { key: 'F2', vi: 'Nhận đơn giao hàng cồng kềnh (tủ lạnh, cây quất, 50 thùng bia, sofa, bể cá…)', en: 'Take a bulky delivery job (fridge, kumquat tree, 50 beer crates, sofa, fish tank…)' },
-      { key: '—', vi: 'Phanh gấp / ôm cua gắt / va chạm làm hàng văng — trả công theo số món còn nguyên, đủ nguyên được tip!', en: 'Hard braking, sharp turns or crashes shake items loose — paid by what survives, perfect runs earn a tip!' },
+      { key: '—', vi: 'Phanh gấp, ôm cua gắt hay va chạm là hàng văng — trả công theo số món còn nguyên, đủ hết thì được thưởng thêm!', en: 'Hard braking, sharp turns or crashes shake items loose — paid by what survives, perfect runs earn a tip!' },
     ],
   };
 }

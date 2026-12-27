@@ -16,6 +16,7 @@
 // carts, stool+table clusters, tree trunks, lamp poles) get static AABB
 // colliders registered ONCE at start() in city.colliders (no per-frame cost);
 // see buildPropColliders() for the passability / crowd-route rules.
+import { createTrim, decimate } from '../world/39_trim.js';
 import { mulberry32, LAYOUT } from '../core/00_const.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -66,18 +67,9 @@ export function create(ctx) {
   const group = new THREE.Group();
   group.name = 'dressing';
   camera.layers.enable(PROP_LAYER);
-  // ...and the GTAO normal/depth pre-pass skips them too: centimetre-scale
-  // props add nothing visible to the AO but would double their draw calls
-  const gtao = ctx.post && ctx.post.gtao;
-  if (gtao && typeof gtao.render === 'function' && !gtao.__dressingWrapped) {
-    const orig = gtao.render;
-    gtao.render = function (renderer, writeBuffer, readBuffer, deltaTime, maskActive) {
-      camera.layers.disable(PROP_LAYER);
-      try { return orig.call(this, renderer, writeBuffer, readBuffer, deltaTime, maskActive); }
-      finally { camera.layers.enable(PROP_LAYER); }
-    };
-    gtao.__dressingWrapped = true;
-  }
+  // (The old GTAO pre-pass wrapper that hid props from the AO depth render is
+  // gone: 28_post.js now feeds GTAOPass the main pass's DepthTexture, so there
+  // is no second scene render to skip.)
   ctx.scene.add(group);
 
   // ===================== placement validity =====================
@@ -190,7 +182,7 @@ export function create(ctx) {
   const _ax = new THREE.Vector3(1, 0, 0), _d = new THREE.Vector3();
   function layer(name, geo, mat, o = {}) {
     const L = { name, geo, mat, radius: o.radius || 120, color: !!o.color, uv: !!o.uv, points: !!o.points,
-      cast: !!o.cast, mirror: !!o.mirror, nightOnly: !!o.nightOnly, ground: !!o.ground,
+      cast: !!o.cast, low: o.low || 0, lowR: o.lowR || 40, mirror: !!o.mirror, nightOnly: !!o.nightOnly, ground: !!o.ground, solid: !!o.solid, dens: o.dens || 1,
       m: [], c: [], u: [], k: [], r: [], mesh: null, n: 0, vis: 0 };
     layers.push(L);
     return L;
@@ -240,10 +232,20 @@ export function create(ctx) {
     L.C = L.color ? new Float32Array(n * 3) : null;
     L.U = L.uv ? new Float32Array(n * 4) : null;
     L.R = new Float32Array(n);
+    L.inv = new Int32Array(n);              // master index -> final (chunk-sorted) index
+    // how far an instance can reach out of its chunk
+    let reach = 0;
+    if (!L.points) {
+      L.geo.computeBoundingSphere();
+      const s = L.geo.boundingSphere, gr = s.radius + s.center.length();
+      for (let i = 0; i < n * 16; i += 16) reach = Math.max(reach, gr * Math.max(Math.hypot(L.m[i], L.m[i + 1], L.m[i + 2]), Math.hypot(L.m[i + 4], L.m[i + 5], L.m[i + 6]), Math.hypot(L.m[i + 8], L.m[i + 9], L.m[i + 10])));
+    }
+    L.reach = reach + CS * 0.71;
     L.start = new Int32Array(NCH + 1);
     const cnt = new Int32Array(NCH);
     for (let ii = 0; ii < n; ii++) {
       const i = ord[ii];
+      L.inv[i] = ii;
       for (let q = 0; q < stride; q++) L.M[ii * stride + q] = L.m[i * stride + q];
       if (L.C) for (let q = 0; q < 3; q++) L.C[ii * 3 + q] = L.c[i * 3 + q];
       if (L.U) for (let q = 0; q < 4; q++) L.U[ii * 4 + q] = L.u[i * 4 + q];
@@ -288,24 +290,72 @@ export function create(ctx) {
     if (!L.mirror) L.mesh.layers.set(PROP_LAYER);
     L.mesh.visible = false;
     group.add(L.mesh);
+    // far half of the layer: same material, a low-polygon copy of the prop
+    if (L.low) {
+      const F = L.far = new THREE.InstancedMesh(decimate(L.geo, L.low), L.mat, cap);
+      F.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (L.C) { F.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); F.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+      F.count = 0; F.visible = false; F.castShadow = L.cast; F.receiveShadow = true;
+      F.boundingSphere = L.sphere; F.name = L.mesh.name + '_far';
+      F.userData.noCast = !L.cast; F.layers.mask = L.mesh.layers.mask;
+      group.add(F);
+    }
   }
+  const _near = [], _sorted = [], byNear = (a, b) => a.d - b.d, CAST_R2 = 170 * 170;
+  // Props you can crash into are never thinned out this close: their colliders do
+  // not thin, and a hidden bike row was an invisible wall on low settings.
+  const SOLID_R2 = 60 * 60;
   function repack(L, px, pz, dens) {
     const rc = Math.ceil(L.radius / CS) + 1;
     const ccx = Math.floor((px - GX0) / CS), ccz = Math.floor((pz - GZ0) / CS);
     const lim = (L.radius + CS * 0.75) * (L.radius + CS * 0.75);
-    const st = L.stride, D = L.dst.array, M = L.M, R = L.R;
+    const st = L.stride, D = L.dst.array, M = L.M, R = L.R, dd = dens * L.dens;
     const DC = L.dstC ? L.dstC.array : null, DU = L.dstU ? L.dstU.array : null;
-    let n = 0;
+    const F = L.far, FD = F ? F.instanceMatrix.array : null, FC = F && DC ? F.instanceColor.array : null, r2 = L.lowR * L.lowR;
+    let n = 0, nf = 0, nq = 0;
+    // q49 fix B: undrawn => must not collide. Clear the shared visibility flags
+    // of every prop collider linked to this layer; the emit paths below set
+    // vis=1 again for each instance actually written (near OR far copy).
+    const CA = L.colAll;
+    if (CA) {
+      for (let k = 0; k < CA.length; k++) CA[k].vis = 0;
+      if (!enabled) return;                 // dressing hidden entirely => nothing collides
+    }
+    // chunks in view, nearest first (hidden props are then rejected before
+    // shading). Shadow casters stay all round: they shade the picture from
+    // behind. Mirrored layers too: the water looks the other way.
     for (let cz = ccz - rc; cz <= ccz + rc; cz++) {
       if (cz < 0 || cz >= NCZ) continue;
       for (let cx = ccx - rc; cx <= ccx + rc; cx++) {
         if (cx < 0 || cx >= NCX) continue;
         const mx = GX0 + (cx + 0.5) * CS - px, mz = GZ0 + (cz + 0.5) * CS - pz;
-        if (mx * mx + mz * mz > lim) continue;
+        const d2 = mx * mx + mz * mz;
+        if (d2 > lim) continue;
         const c = cz * NCX + cx;
+        if (L.start[c] === L.start[c + 1]) continue;
+        if (!L.mirror && !(L.cast && d2 < CAST_R2) && !trim.sees(px + mx, pz + mz, L.reach)) continue;
+        const q = _near[nq] || (_near[nq] = { c: 0, d: 0 });
+        q.c = c; q.d = d2; nq++;
+      }
+    }
+    _sorted.length = nq;
+    for (let i = 0; i < nq; i++) _sorted[i] = _near[i];
+    _sorted.sort(byNear);
+    {
+      for (let k = 0; k < nq; k++) {
+        const c = _sorted[k].c;
         for (let i = L.start[c], e = L.start[c + 1]; i < e; i++) {
-          if (R[i] >= dens) continue;
           const so = i * st, d = n * st;
+          if (R[i] >= dd && !(L.solid && (M[so + 12] - px) ** 2 + (M[so + 14] - pz) ** 2 < SOLID_R2)) continue;
+          const ci = L.colI ? L.colI[i] : null;
+          if (ci) ci.vis = 1;               // drawn (near copy below, or far copy next) => collider live
+          if (F && (M[so + 12] - px) ** 2 + (M[so + 14] - pz) ** 2 > r2) {
+            const fd = nf * 16;
+            for (let q = 0; q < 16; q++) FD[fd + q] = M[so + q];
+            if (FC) { FC[nf * 3] = L.C[i * 3]; FC[nf * 3 + 1] = L.C[i * 3 + 1]; FC[nf * 3 + 2] = L.C[i * 3 + 2]; }
+            nf++;
+            continue;
+          }
           for (let q = 0; q < st; q++) D[d + q] = M[so + q];
           if (DC) { DC[n * 3] = L.C[i * 3]; DC[n * 3 + 1] = L.C[i * 3 + 1]; DC[n * 3 + 2] = L.C[i * 3 + 2]; }
           if (DU) { const u = i * 4, v = n * 4; DU[v] = L.U[u]; DU[v + 1] = L.U[u + 1]; DU[v + 2] = L.U[u + 2]; DU[v + 3] = L.U[u + 3]; }
@@ -313,7 +363,12 @@ export function create(ctx) {
         }
       }
     }
-    L.vis = n;
+    L.vis = n + nf; L.nNear = n; L.nFar = nf;
+    if (nf > 0) {
+      F.instanceMatrix.clearUpdateRanges(); F.instanceMatrix.addUpdateRange(0, nf * 16); F.instanceMatrix.needsUpdate = true;
+      if (FC) { F.instanceColor.clearUpdateRanges(); F.instanceColor.addUpdateRange(0, nf * 3); F.instanceColor.needsUpdate = true; }
+    }
+    if (F) F.count = nf;
     if (n > 0) {
       L.dst.clearUpdateRanges(); L.dst.addUpdateRange(0, n * st); L.dst.needsUpdate = true;
       if (L.dstC) { L.dstC.clearUpdateRanges(); L.dstC.addUpdateRange(0, n * 3); L.dstC.needsUpdate = true; }
@@ -603,28 +658,45 @@ export function create(ctx) {
 
   // ===================== layers =====================
   const L_cable = layer('cable', cableGeo, matCable, { radius: 150 });
-  const L_knot = layer('knot', knotGeo, matV, { radius: 130 });
-  const L_bike = layer('scooter', scooterGeo, matV, { radius: 140, color: true, ground: true });
-  const L_helm = layer('helmet', helmetGeo, matPlastic, { radius: 80, color: true });
-  const L_stool = layer('stool', stoolGeo, matPlastic, { radius: 100, color: true, ground: true });
-  const L_table = layer('table', tableGeo, matPlastic, { radius: 100, color: true, ground: true });
-  const L_qg = layer('quanggánh', qgGeo, matV, { radius: 110, ground: true });
-  const L_cart = layer('cart', cartGeo, matV, { radius: 130, color: true, ground: true });
-  const L_plant = layer('plant', plantGeo, matV, { radius: 90, color: true, ground: true });
-  const L_ac = layer('ac', acGeo, matV, { radius: 120 });
-  const L_laundry = layer('laundry', laundryGeo, matV, { radius: 110, color: true });
+  const L_knot = layer('knot', knotGeo, matV, { radius: 130, low: 0.17, lowR: 34 });
+  // parked scooters are the single heaviest dressing layer (~208k tris at the
+  // perf.py probe point, 537 inst x 388): under lowfx the rank threshold drops
+  // to 0.5*0.32=0.16, keeping ~1/5 of the rows (the kerb rows at rankBase 0.2
+  // thin out first) — disclosed in BAO_CAO_Q4.md. Helmets carry their bike's
+  // rank, so both layers clear the same threshold together — a helmet never
+  // outlives its bike.
+  const BIKE_DENS = ctx.lowfx ? 0.32 : 1;
+  const L_bike = layer('scooter', scooterGeo, matV, { solid: true, radius: 140, color: true, ground: true, dens: BIKE_DENS, low: 0.19, lowR: 36 });
+  const L_helm = layer('helmet', helmetGeo, matPlastic, { solid: true, radius: 80, color: true, dens: BIKE_DENS });
+  const L_stool = layer('stool', stoolGeo, matPlastic, { solid: true, radius: 100, color: true, ground: true });
+  const L_table = layer('table', tableGeo, matPlastic, { solid: true, radius: 100, color: true, ground: true });
+  const L_qg = layer('quanggánh', qgGeo, matV, { radius: 110, ground: true, low: 0.1, lowR: 36 });
+  const L_cart = layer('cart', cartGeo, matV, { solid: true, radius: 130, color: true, ground: true });
+  const L_plant = layer('plant', plantGeo, matV, { radius: 90, color: true, ground: true, low: 0.1, lowR: 36 });
+  const L_ac = layer('ac', acGeo, matV, { radius: 120, dens: ctx.lowfx ? 0.5 : 1, low: 0.16, lowR: 40 });
+  const L_laundry = layer('laundry', laundryGeo, matV, { radius: 110, color: true, low: 0.14, lowR: 40 });
   const L_shut = layer('shutter', shutterGeo, matShutter, { radius: 120, color: true });
   const L_sign = layer('sign', signGeo, matSign, { radius: 180, uv: true });
-  const L_tree = layer('tree', treeGeo, matV, { radius: 330, color: true, cast: true, ground: true });
-  const L_lamp = layer('lamp', lampPoleGeo, matV, { radius: 330, ground: true });
-  const L_head = layer('lamphead', lampHeadGeo, matLampHead, { radius: 330 });
+  const L_tree = layer('tree', treeGeo, matV, { solid: true, radius: 330, color: true, cast: true, ground: true, low: 0.95, lowR: 75 });
+  const L_lamp = layer('lamp', lampPoleGeo, matV, { solid: true, radius: 330, ground: true });
+  const L_head = layer('lamphead', lampHeadGeo, matLampHead, { solid: true, radius: 330 });
   const L_glow = layer('glow', new THREE.BufferGeometry(), matGlow, { radius: 480, mirror: true, points: true, nightOnly: true });
+  // the light each lamp throws on the ground: without it the streets were black
+  const poolGeo = new THREE.PlaneGeometry(13, 13); poolGeo.rotateX(-Math.PI / 2);
+  const matPool = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffa548, transparent: true, opacity: 0.42,
+    depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const L_pool = layer('lamppool', poolGeo, matPool, { radius: 230, nightOnly: true });
   const LI = (L) => layers.indexOf(L);
   function logG(L, x, z, r) { groundLog.push(LI(L), x, z, r); occAdd(x, z, r); }
 
   // solid prop footprints recorded during placement: [kind, x, z, halfW, halfL, ry, height]
   // (halfW across the local x axis, halfL along local z); turned into colliders at start()
   const solid = [];
+  // one entry per placed bike (LOI code52 #3): solid idx + master instance idx of
+  // the bike and its helmet, so the separation pass can move or hide them
+  const bikeMeta = [];
+  // stool+table clusters that scatter when a vehicle (or a running player) hits them
+  const clusters = [];
   // ===================== Old Quarter: faces + existing props =====================
   // faces per (street j, side fs), sorted by x; open-shop widths read from the city shop mesh
   const shops = [];
@@ -659,15 +731,12 @@ export function create(ctx) {
     0x1e1f22, 0xe8e6e0, 0x9b1d22, 0x2c4f8a, 0xa9adb2, 0x7a2238, 0xe0c9a8];
   const HELM_COLS = [0xf2f2ee, 0xd02a2a, 0xf0c020, 0xf28ab8, 0x2a5ab8, 0x1a1a1a, 0x7ad0e0, 0x8a5a2a];
   // existing low-poly parked bikes from 20_city.js: upgrade them to the detailed
-  // model (same transforms + colours) and hide the old mesh
-  let upgradedBikes = 0, bikeMeshFound = false;
+  // model (same transforms + colours) and hide the old mesh(es). LI.motor may be
+  // cell-split into LI.motor#cx,cz (perf), so match by name prefix, not one mesh.
+  let upgradedBikes = 0;
   city.group.traverse((o) => {
-    if (!o.isInstancedMesh || bikeMeshFound || !o.instanceColor || o.count < 50) return;
-    o.geometry.computeBoundingBox();
-    const bb = o.geometry.boundingBox;
-    const sx = bb.max.x - bb.min.x, sy = bb.max.y - bb.min.y, sz = bb.max.z - bb.min.z;
-    if (Math.abs(sx - 0.66) > 0.03 || Math.abs(sy - 1.09) > 0.05 || Math.abs(sz - 1.5) > 0.05) return;
-    bikeMeshFound = true;
+    if (!o.isInstancedMesh || !o.instanceColor) return;
+    if (o.name !== 'LI.motor' && !o.name.startsWith('LI.motor#')) return;
     for (let i = 0; i < o.count; i++) {
       o.getMatrixAt(i, _m); _m.decompose(_p, _q, _s);
       o.getColorAt(i, _c);
@@ -683,12 +752,21 @@ export function create(ctx) {
     }
     o.visible = false;
   });
-  function addHelmet(x, z, ry) {
+  // rank ties the helmet's survival to its bike's (same threshold -> they appear
+  // and disappear together, no floating helmets when a layer thins)
+  function addHelmet(x, z, ry, rank) {
     const onSeat = r01() < 0.7;
     const lx = onSeat ? 0 : (r01() < 0.5 ? -0.29 : 0.29), ly = onSeat ? 1.08 : 1.3, lz = onSeat ? -0.3 + (r01() - 0.5) * 0.2 : 0.5;
     const c = Math.cos(ry), s = Math.sin(ry);
-    addT(L_helm, x + lx * c + lz * s, ly, z - lx * s + lz * c, ry + r01() * TAU, 1, 1, 1, pick(HELM_COLS), null,
-      onSeat ? (r01() - 0.5) * 0.4 : 0.5, 0);
+    // draw order matches the pre-tie build exactly (ry, colour, tilt, then the
+    // rank draw pushM used to make) so the rng stream — and every later
+    // placement in the world — is byte-identical; the drawn value is used only
+    // when no rank is given
+    const ry2 = ry + r01() * TAU;
+    const col = pick(HELM_COLS);
+    const rx = onSeat ? (r01() - 0.5) * 0.4 : 0.5;
+    const hr = rng();
+    addT(L_helm, x + lx * c + lz * s, ly, z - lx * s + lz * c, ry2, 1, 1, 1, col, rank == null ? hr : rank, rx, 0);
   }
   // a row of parked bikes from (x0,z0) along the unit direction (dx,dz); bikes side by side
   // perpendicular=false -> bike axis along the row (parallel parking at the kerb)
@@ -698,10 +776,14 @@ export function create(ctx) {
     const ex = ax * 0.72, ez = az * 0.72;
     if (!okGround(x + ex, z + ez, 0.36, 0.1) || !okGround(x - ex, z - ez, 0.36, 0.1)) return false;
     const ry = Math.atan2(ax, az) + ryExtra;
+    const si = solid.length;
     solid.push(['bike', x, z, 0.30, 0.80, ry, 1.1]);
+    const mi = L_bike.m.length / 16;
     addT(L_bike, x, 0.03, z, ry, 1, 1, 1, col, rank, 0, (r01() - 0.5) * 0.06);
     logG(L_bike, x + ex, z + ez, 0.36); logG(L_bike, x - ex, z - ez, 0.36);
-    if (r01() < 0.32) addHelmet(x, z, ry);
+    let hi = -1;
+    if (r01() < 0.32) { hi = L_helm.m.length / 16; addHelmet(x, z, ry, rank); }
+    bikeMeta.push({ x, z, ax, az, si, mi, hi });   // no rng draws here (LOI #3)
     return true;
   }
   // a row of bikes standing side by side along (dx,dz), each perpendicular to the row
@@ -790,12 +872,18 @@ export function create(ctx) {
   const TABLE_COLS = [0x2f63b8, 0xc8302c, 0xb9bec4, 0x3a8acb];
   const CART_COLS = [0x3f7fb5, 0xd84a3a, 0x3f9a62, 0xe8c040, 0xe6e6e0];
   function stoolCluster(cx, cz, dirX, dirZ) {
-    // low table + 3..6 stools around it; skip quietly if it doesn't fit
+    // low table + 3..6 stools around it; skip quietly if it doesn't fit.
+    // Master instance indices are recorded so the cluster can be scattered
+    // (knocked away) at runtime and put back afterwards.
     if (!okGround(cx, cz, 0.55, 0.15)) return false;
+    const cl = { x: cx, z: cz, hw: 0.85, ti: [], si: [], state: 0, awayT: 0, t2: 0, box: null };
     const tc = pick(TABLE_COLS), rk = r01();
     addT(L_table, cx, 0.03, cz, r01() * 0.4, 1, 1, 1, tc, rk);
+    cl.ti.push(L_table.m.length / 16 - 1);
     logG(L_table, cx, cz, 0.45);
-    solid.push(['stool', cx, cz, 0.85, 0.85, 0, 0.6]);
+    const se = ['stool', cx, cz, 0.85, 0.85, 0, 0.6];
+    se.__cl = cl;                       // link to the collider box (buildPropColliders)
+    solid.push(se);
     const nS = 3 + ((r01() * 4) | 0);
     const sc = r01() < 0.6 ? pick(STOOL_COLS) : null;
     for (let s = 0; s < nS; s++) {
@@ -803,6 +891,7 @@ export function create(ctx) {
       const x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
       if (!okGround(x, z, 0.18, 0.1)) continue;
       addT(L_stool, x, 0.03, z, r01() * TAU, 1, 1, 1, sc ?? pick(STOOL_COLS), rk);
+      cl.si.push(L_stool.m.length / 16 - 1);
       logG(L_stool, x, z, 0.2);
     }
     // a stack of spare stools against the wall side
@@ -810,10 +899,14 @@ export function create(ctx) {
       const x = cx + dirX * 1.4 + (r01() - 0.5), z = cz + dirZ * 1.4;
       if (okGround(x, z, 0.24, 0.1)) {
         const c = pick(STOOL_COLS);
-        for (let h = 0; h < 3 + ((r01() * 4) | 0); h++) addT(L_stool, x, 0.03 + h * 0.07, z, 0.1 * h, 1, 1, 1, c, rk);
+        for (let h = 0; h < 3 + ((r01() * 4) | 0); h++) {
+          addT(L_stool, x, 0.03 + h * 0.07, z, 0.1 * h, 1, 1, 1, c, rk);
+          cl.si.push(L_stool.m.length / 16 - 1);
+        }
         logG(L_stool, x, z, 0.24);
       }
     }
+    clusters.push(cl);
     return true;
   }
   for (let j = 0; j <= 9; j++) {
@@ -922,21 +1015,203 @@ export function create(ctx) {
     }
   }
 
+  // LOI code52 #3 — parked-bike separation pass (pure post-pass: zero rng() draws,
+  // so every placement above stays byte-identical and only these bikes change).
+  // Rules: >= 0.25 m between any two bike footprints (capsules r 0.30, len 1.6 m),
+  // none touching a wall / bench / pole / stool / cart, the 1.2 m kerb walkway of
+  // every E-W street stays clear (bikes move to the shop side of it) and open
+  // shop doorways stay reachable. A bike with no free spot nearby is hidden.
+  let bikeSepStats = null;
+  {
+    const BW = 0.30, BL = 0.80, KEEP = 0.46;
+    const GAPD = 2 * BW + 0.25;                       // 0.85: capsule centre distance
+    const WALK0 = 3.5, WALK1 = 4.7;                   // 1.2 m kerb walkway, kept bike-free
+    // distance between two 2-D segments (closest point, Ericson)
+    const segDist = (p0x, p0z, p1x, p1z, p2x, p2z, p3x, p3z) => {
+      const ux = p1x - p0x, uz = p1z - p0z, vx = p3x - p2x, vz = p3z - p2z;
+      const wx = p0x - p2x, wz = p0z - p2z;
+      const a = ux * ux + uz * uz, e = vx * vx + vz * vz, f = vx * wx + vz * wz;
+      if (a <= 1e-9 && e <= 1e-9) return Math.hypot(wx, wz);
+      const c = ux * wx + uz * wz, b = ux * vx + uz * vz;
+      let s = 0, t = 0;
+      if (a > 1e-9) {
+        if (e > 1e-9) {
+          const d = a * e - b * b;
+          s = d > 1e-9 ? Math.min(1, Math.max(0, (b * f - c * e) / d)) : Math.min(1, Math.max(0, -c / a));
+        } else s = Math.min(1, Math.max(0, -c / a));
+      }
+      if (e > 1e-9) {
+        t = (f + s * b) / e;
+        if (t < 0) { t = 0; if (a > 1e-9) s = Math.min(1, Math.max(0, -c / a)); }
+        else if (t > 1) { t = 1; if (a > 1e-9) s = Math.min(1, Math.max(0, (b - c) / a)); }
+      }
+      return Math.hypot(wx + s * ux - t * vx, wz + s * uz - t * vz);
+    };
+    const occDel = (x, z, r) => {
+      const k = Math.floor(x / OC) * 100003 + Math.floor(z / OC);
+      const a = occ.get(k); if (!a) return;
+      for (let i = 0; i < a.length; i += 3)
+        if (a[i] === x && a[i + 1] === z && a[i + 2] === r) { a.splice(i, 3); return; }
+    };
+    // 4 m grid buckets for the nearby-entry queries (any violation spans < 4 m)
+    const bkey = (x, z) => Math.floor(x / OC) * 100003 + Math.floor(z / OC);
+    const bucket = (G, x, z, v) => {
+      const k = bkey(x, z); let a = G.get(k); if (!a) G.set(k, a = []); a.push(v);
+    };
+    const nearBuf = [];
+    const cellNear = (G, x, z) => {
+      nearBuf.length = 0;
+      const cx = Math.floor(x / OC), cz = Math.floor(z / OC);
+      for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) {
+        const a = G.get((cx + ix) * 100003 + (cz + iz));
+        if (a) for (const v of a) nearBuf.push(v);
+      }
+      return nearBuf;
+    };
+    const accG = new Map();     // accepted bike capsules {x,z,ex,ez}
+    const propG = new Map();    // solid non-bike footprints as AABBs
+    for (const s of solid) {
+      if (!s || s[0] === 'bike') continue;
+      const p = footAABB(s);
+      bucket(propG, (p.minx + p.maxx) / 2, (p.minz + p.maxz) / 2, p);
+    }
+    const faceG = new Map();    // open shop doors {x, hw, dz}
+    for (const [fk, row] of faceRows) {
+      const j = fk >> 1;
+      for (const f of row) {
+        if (!f.open) continue;
+        const outN = Math.sign(OQZ[j] - f.z) || 1;
+        bucket(faceG, f.x, f.z, { x: f.x, hw: f.w / 2 + 0.25, dz: f.z + outN * 0.75 });
+      }
+    }
+    const liB = LI(L_bike);
+    let nMoved = 0, nHidden = 0;
+    const why = {};
+    for (const m of bikeMeta) {
+      const ex = m.ax * 0.72, ez = m.az * 0.72;
+      const ox = m.x, oz = m.z;
+      const o1x = ox + ex, o1z = oz + ez, o2x = ox - ex, o2z = oz - ez;
+      occDel(o1x, o1z, 0.36); occDel(o2x, o2z, 0.36);   // re-validate from scratch
+      const hxb = Math.abs(m.ax) * BL + Math.abs(m.az) * BW;   // bike AABB halves
+      const hzb = Math.abs(m.az) * BL + Math.abs(m.ax) * BW;
+      const bad = (x, z, rec) => {
+        const no = (w) => { if (rec) rec.push(w); return true; };
+        if (city.waterAt(x, z)) return no('water');
+        if (roadDist(x + ex, z + ez) < KEEP || roadDist(x - ex, z - ez) < KEEP) return no('road');
+        if (!occFree(x, z, 0.36)) return no('occ');
+        // no touching walls / benches / poles: bike AABB vs collider boxes, >= 5 cm
+        for (const it of city.colliders.query(x, z, 1.15)) {
+          if (!(it.maxy > 0.25 && it.miny < 2)) continue;
+          const gx = Math.max(0, it.minx - (x - hxb), (x - hxb) - it.maxx);
+          const gz = Math.max(0, it.minz - (z - hzb), (z - hzb) - it.maxz);
+          if (gx * gx + gz * gz < 0.0025) return no('wall');
+        }
+        // the 1.2 m kerb walkway of every E-W street stays clear
+        if (x > OQX[0] - 3 && x < OQX[9] + 3) {
+          for (let j = 0; j <= 9; j++) {
+            const oc = Math.abs(z - OQZ[j]);
+            if (oc > 7) continue;
+            if (oc - hzb < WALK1 && oc + hzb > WALK0) return no('band');
+          }
+        }
+        // open shop doorways stay reachable
+        for (const f of cellNear(faceG, x, z))
+          if (Math.abs(x - f.x) <= f.hw && Math.abs(z - f.dz) < 0.9) return no('door');
+        // >= 0.25 m gap to every accepted bike
+        for (const o of cellNear(accG, x, z))
+          if (segDist(x - ex, z - ez, x + ex, z + ez, o.x - o.ex, o.z - o.ez, o.x + o.ex, o.z + o.ez) < GAPD) return no('bike');
+        // solid props (carts, stool clusters, ...) keep their own gap
+        for (const p of cellNear(propG, x, z))
+          if (Math.hypot(Math.max(0, p.minx - (x - hxb), (x - hxb) - p.maxx),
+                         Math.max(0, p.minz - (z - hzb), (z - hzb) - p.maxz)) < 0.25) return no('prop');
+        return false;
+      };
+      const orec = [];
+      const okOrig = !bad(ox, oz, orec);
+      if (orec.length) why[orec[0]] = (why[orec[0]] || 0) + 1;
+      if (okOrig) {
+        const cap = { x: ox, z: oz, ex, ez };
+        bucket(accG, ox, oz, cap);
+        occAdd(o1x, o1z, 0.36); occAdd(o2x, o2z, 0.36);
+        continue;
+      }
+      // candidate spots: first push out of the kerb walkway, then slide along the
+      // row / along the bike axis, then a fixed spiral. All deterministic.
+      let pushDy = 0;
+      if (ox > OQX[0] - 3 && ox < OQX[9] + 3) {
+        for (let j = 0; j <= 9; j++) {
+          const oc = oz - OQZ[j], aoc = Math.abs(oc);
+          if (aoc > 7) continue;
+          if (aoc - hzb < WALK1 && aoc + hzb > WALK0) { pushDy = (Math.sign(oc) || 1) * (WALK1 + 0.05 + hzb - aoc); break; }
+        }
+      }
+      const rx = -m.az, rz = m.ax;                    // row direction (perp. to axis)
+      const bases = pushDy ? [[0, pushDy], [0, 0]] : [[0, 0]];
+      const slides = [[0, 0], [rx * 0.5, rz * 0.5], [-rx * 0.5, -rz * 0.5], [rx, rz], [-rx, -rz],
+        [rx * 1.5, rz * 1.5], [-rx * 1.5, -rz * 1.5], [m.ax * 0.5, m.az * 0.5], [-m.ax * 0.5, -m.az * 0.5],
+        [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4],
+        [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7], [2.1, 0], [-2.1, 0], [0, 2.1], [0, -2.1]];
+      let spot = null;
+      for (const [bx2, bz2] of bases) {
+        for (const [sx, sz] of slides) {
+          const nx = ox + bx2 + sx, nz = oz + bz2 + sz;
+          if (!bad(nx, nz)) { spot = [nx, nz]; break; }
+        }
+        if (spot) break;
+      }
+      if (spot) {
+        const [nx, nz] = spot;
+        m.x = nx; m.z = nz;
+        solid[m.si][1] = nx; solid[m.si][2] = nz;
+        const o = m.mi * 16;
+        L_bike.m[o + 12] = nx; L_bike.m[o + 14] = nz;
+        L_bike.k[m.mi] = chunkOf(nx, nz);
+        if (m.hi >= 0) {
+          const h = m.hi * 16;
+          L_helm.m[h + 12] += nx - ox; L_helm.m[h + 14] += nz - oz;
+          L_helm.k[m.hi] = chunkOf(L_helm.m[h + 12], L_helm.m[h + 14]);
+        }
+        // keep occupancy + ground log in sync (later placements / tests read both)
+        const n1x = nx + ex, n1z = nz + ez, n2x = nx - ex, n2z = nz - ez;
+        occAdd(n1x, n1z, 0.36); occAdd(n2x, n2z, 0.36);
+        bucket(accG, nx, nz, { x: nx, z: nz, ex, ez });
+        for (let i = 0; i < groundLog.length; i += 4) {
+          if (groundLog[i] !== liB) continue;
+          if (groundLog[i + 1] === o1x && groundLog[i + 2] === o1z) { groundLog[i + 1] = n1x; groundLog[i + 2] = n1z; }
+          else if (groundLog[i + 1] === o2x && groundLog[i + 2] === o2z) { groundLog[i + 1] = n2x; groundLog[i + 2] = n2z; }
+        }
+        nMoved++;
+      } else {
+        const o = m.mi * 16;
+        for (const q of [0, 1, 2, 4, 5, 6, 8, 9, 10]) L_bike.m[o + q] = 0;   // hidden
+        if (m.hi >= 0) { const h = m.hi * 16; for (const q of [0, 1, 2, 4, 5, 6, 8, 9, 10]) L_helm.m[h + q] = 0; }
+        solid[m.si] = null; m.h = 1;
+        nHidden++;
+      }
+    }
+    bikeSepStats = { total: bikeMeta.length, moved: nMoved, hidden: nHidden, why };
+  }
+
   // ===================== boulevards: trees + sodium lamps =====================
   const TREE_TINT = [0xffffff, 0xe8f0d8, 0xd8e8c8, 0xf0f4e0, 0xc8dcb8];
   function addTree(x, z, s) {
+    if (onBridge(x, z)) return;
     addT(L_tree, x, 0.02, z, r01() * TAU, s * (0.9 + r01() * 0.2), s * (0.9 + r01() * 0.25), s * (0.9 + r01() * 0.2),
       pick(TREE_TINT), r01());
     logG(L_tree, x, z, 0.35);
     solid.push(['tree', x, z, 0.3, 0.3, 0, 3.0]);
     occAdd(x, z, 2.2 * s);   // canopy footprint keeps trees apart
   }
+  // the ramps of Long Biên bridge: what stands on the ground there sticks out of the deck
+  const onBridge = (x, z) => x > 895 && x < 1425 && Math.abs(z - LAYOUT.longBien.z) < 9.5;
   function addLamp(x, z, dirX, dirZ, rank) {
+    if (onBridge(x, z)) return;
     const ry = Math.atan2(dirX, dirZ);
     addT(L_lamp, x, 0.02, z, ry, 1, 1, 1, null, rank);
     const hx = x + dirX * (ARM - 0.15), hz = z + dirZ * (ARM - 0.15);
     addT(L_head, hx, LAMP_H - 0.12, hz, ry, 1, 1, 1, null, rank);
     addPt(L_glow, hx, LAMP_H - 0.35, hz, rank);
+    addT(L_pool, hx, 0.09, hz, 0, 1, 1, 1, null, rank);
     logG(L_lamp, x, z, 0.3);
     solid.push(['lamp', x, z, 0.16, 0.16, 0, LAMP_H]);
   }
@@ -980,25 +1255,6 @@ export function create(ctx) {
       }
     }
   }
-  // LF10: Phố Cao Thắng (OSM roads[8223], cls4 hw 2.75, len 124 m) — its graph edge is
-  // skipped by the route loop above (lane kind / elevated), so both sidewalks stay bare;
-  // plant the kerb tree row here instead. +0 draws (same instanced tree pool).
-  {
-    const CT = [[-101.5, -1131.5], [-195.5, -1071.5], [-201.5, -1060.5]];
-    for (let s = 0; s < CT.length - 1; s++) {
-      const [ax, az] = CT[s], [bx, bz] = CT[s + 1];
-      const len = Math.hypot(bx - ax, bz - az);
-      const ux = (bx - ax) / len, uz = (bz - az) / len, nx = -uz, nz = ux;
-      for (const side of [-1, 1]) {
-        for (let t = 9 + r01() * 4; t < len - 8; t += 12 + r01() * 4) {
-          const x = ax + ux * t + nx * side * 4.5, z = az + uz * t + nz * side * 4.5;
-          if (!okGround(x, z, 0.6, 0.6)) continue;
-          if (hitsCollider(x, z, 2.4, 9)) continue;    // canopy clear of walls
-          addTree(x, z, 0.72 + r01() * 0.60);
-        }
-      }
-    }
-  }
   // lake promenade: vendors + tea stools between the benches and the lamp ring
   {
     const lk = LAYOUT.lake;
@@ -1025,6 +1281,185 @@ export function create(ctx) {
   }
 
   layers.forEach(finalize);
+
+  // ===================== knock-away stools (light plastic flies when hit) =====================
+  // Resolve each cluster's instance slots now that finalize() sorted the master
+  // arrays, and snapshot the home matrices so a scattered cluster can be put
+  // back once the player has wandered off (>80 m for >40 s).
+  for (const cl of clusters) {
+    cl.items = [];
+    for (const fi of cl.ti) cl.items.push({ L: L_table, fi: L_table.inv[fi], m: null, cr: 1, cg: 1, cb: 1 });
+    for (const fi of cl.si) cl.items.push({ L: L_stool, fi: L_stool.inv[fi], m: null, cr: 1, cg: 1, cb: 1 });
+    delete cl.ti; delete cl.si;
+    for (const it of cl.items) {
+      const o = it.fi * 16;
+      it.m = new Float32Array(16);
+      for (let q = 0; q < 16; q++) it.m[q] = it.L.M[o + q];
+      const c3 = it.fi * 3;
+      it.cr = it.L.C[c3]; it.cg = it.L.C[c3 + 1]; it.cb = it.L.C[c3 + 2];
+    }
+  }
+  // pooled flying props: two InstancedMeshes (stool / table), fixed 24 slots,
+  // no per-frame allocation
+  const FLY_MAX = 24;
+  const flyMesh = {};
+  for (const kind of ['stool', 'table']) {
+    const im = new THREE.InstancedMesh(kind === 'stool' ? stoolGeo : tableGeo, matPlastic, FLY_MAX);
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(FLY_MAX * 3), 3);
+    im.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    im.count = 0; im.visible = false; im.frustumCulled = false;
+    im.receiveShadow = true; im.userData.noCast = true;
+    im.layers.set(PROP_LAYER);
+    im.name = 'dressing_fly_' + kind;
+    group.add(im);
+    flyMesh[kind] = im;
+  }
+  const flyers = [];
+  for (let i = 0; i < FLY_MAX; i++) flyers.push({ on: false, rest: false, cl: null, it: null, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, m: new Float32Array(16) });
+  let flyBusy = false;
+  const SHOUTS = [
+    ['Ơ kìa, ghế của người ta!', 'Hey! Those are my stools!'],
+    ['Đi đứng kiểu gì đấy, ghế mới mua!', 'Watch it — those stools are brand new!'],
+    ['Trời ơi, bộ trà đá của tôi!', 'Oh no, my iced-tea set!'],
+    ['Ê, đi chậm thôi mà bà ơi!', 'Slow down, please!'],
+    ['Ghế bay mất rồi kìa!', 'My stools are flying away!'],
+  ];
+  let lastShoutT = -99;
+  function scatterCluster(cl, vx, vz, sp, vs) {
+    cl.state = 1; cl.awayT = 0; cl.t2 = 0.16;   // second clatter when the props hit the ground
+    if (cl.box) cl.box.maxy = 0.02;             // collider goes inert (32_vehicles.js y-skip)
+    if (vs) { vs.vx *= 0.85; vs.vz *= 0.85; }   // slow ~15%, once per cluster; no HP loss
+    const st = ctx.state;
+    // camera-shake contract only (30_player.js): low speed = light shake, and
+    // below story_ch4's minImp so delivery/cake missions do not punish it
+    if (st) st.impact = { t: st.t, speed: 1.35, x: cl.x, z: cl.z, kind: 'prop', fault: 'none' };
+    if (ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', Math.min(2 + sp * 0.3, 8));
+    const now = st && typeof st.t === 'number' ? st.t : 0;
+    if (now - lastShoutT > 15 && Math.random() < 0.6) {
+      lastShoutT = now;
+      const s = SHOUTS[(Math.random() * SHOUTS.length) | 0];
+      if (ctx.hud && ctx.hud.toast) ctx.hud.toast(s[0], s[1], '#ffd24a', { corner: true });
+    }
+    let n = 0;
+    for (const it of cl.items) {
+      let f = null;
+      for (const g of flyers) if (!g.on) { f = g; break; }
+      if (!f) break;                            // pool exhausted: the rest stay put
+      f.on = true; f.rest = false; f.cl = cl; f.it = it; n++;
+      const o = it.fi * 16, M = it.L.M;
+      f.x = M[o + 12]; f.y = M[o + 13]; f.z = M[o + 14];
+      f.rx = f.ry = f.rz = 0;
+      const a = Math.atan2(f.z - cl.z, f.x - cl.x) + (Math.random() - 0.5) * 1.2;
+      const out = 1.6 + sp * 0.22 + Math.random() * 0.8;
+      f.vx = Math.cos(a) * out + vx * 0.35;
+      f.vz = Math.sin(a) * out + vz * 0.35;
+      f.vy = 2.6 + Math.random() * 2.4;
+      f.wx = (Math.random() - 0.5) * 16; f.wy = (Math.random() - 0.5) * 10; f.wz = (Math.random() - 0.5) * 16;
+      for (let q = 0; q < 16; q++) M[o + q] = 0;   // hide the home instance (zero matrix)
+    }
+    if (n > 0) {
+      flyBusy = true;
+      repack(L_stool, camera.position.x, camera.position.z, dens);
+      repack(L_table, camera.position.x, camera.position.z, dens);
+    }
+  }
+  function restoreCluster(cl) {
+    cl.state = 0; cl.awayT = 0;
+    let touched = false;
+    for (const f of flyers) {
+      if (!f.on || f.cl !== cl) continue;
+      const it = f.it, o = it.fi * 16, M = it.L.M;
+      for (let q = 0; q < 16; q++) M[o + q] = it.m[q];
+      f.on = false; f.cl = null; f.it = null;
+      touched = true;
+    }
+    if (cl.box) cl.box.maxy = 0.6;
+    if (touched) {
+      repack(L_stool, camera.position.x, camera.position.z, dens);
+      repack(L_table, camera.position.x, camera.position.z, dens);
+    }
+  }
+  const GRAV = 9.8;
+  function flyUpdate(dt) {
+    if (!flyBusy) return;
+    let air = 0;
+    for (const f of flyers) {
+      if (!f.on || f.rest) continue;
+      air++;
+      f.vy -= GRAV * dt;
+      f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt;
+      f.rx += f.wx * dt; f.ry += f.wy * dt; f.rz += f.wz * dt;
+      if (f.y <= 0.03 && f.vy < 0) {
+        f.y = 0.03;
+        if (f.vy < -1.1) {                      // bounce
+          f.vy = -f.vy * 0.34; f.vx *= 0.72; f.vz *= 0.72;
+          f.wx *= 0.55; f.wz *= 0.55;
+        } else {                                // settle: roll to a stop on the ground
+          f.vy = 0;
+          const damp = Math.max(0, 1 - 3.2 * dt);
+          f.vx *= damp; f.vz *= damp;
+          f.rx += f.vz * 2.4 * dt; f.rz -= f.vx * 2.4 * dt;   // rolling approximation
+          f.wx *= damp; f.wz *= damp; f.wy *= damp;
+          if (f.vx * f.vx + f.vz * f.vz < 0.03) {
+            f.rest = true; f.vx = f.vz = 0; f.wx = f.wy = f.wz = 0;
+            f.rx = 0; f.rz = 0;                 // land flat-ish
+          }
+        }
+      }
+      _e.set(f.rx, f.ry, f.rz, 'YXZ'); _q.setFromEuler(_e);
+      _p.set(f.x, f.y, f.z); _s.set(1, 1, 1);
+      _m.compose(_p, _q, _s);
+      f.m.set(_m.elements);
+    }
+    packFly();
+    if (!air) flyBusy = false;
+  }
+  function packFly() {
+    let n0 = 0, n1 = 0;
+    const m0 = flyMesh.stool, m1 = flyMesh.table;
+    const A0 = m0.instanceMatrix.array, C0 = m0.instanceColor.array;
+    const A1 = m1.instanceMatrix.array, C1 = m1.instanceColor.array;
+    for (const f of flyers) {
+      if (!f.on) continue;
+      const tbl = f.it && f.it.L === L_table;
+      const A = tbl ? A1 : A0, C = tbl ? C1 : C0;
+      const n = tbl ? n1 : n0, o = n * 16;
+      for (let q = 0; q < 16; q++) A[o + q] = f.m[q];
+      C[n * 3] = f.it.cr; C[n * 3 + 1] = f.it.cg; C[n * 3 + 2] = f.it.cb;
+      if (tbl) n1 = n + 1; else n0 = n + 1;
+    }
+    m0.count = n0; m0.visible = n0 > 0;
+    m1.count = n1; m1.visible = n1 > 0;
+    if (n0) { m0.instanceMatrix.needsUpdate = true; m0.instanceColor.needsUpdate = true; }
+    if (n1) { m1.instanceMatrix.needsUpdate = true; m1.instanceColor.needsUpdate = true; }
+  }
+  function stoolUpdate(dt) {
+    flyUpdate(dt);
+    const ps = ctx.player && ctx.player.state;
+    const st = ctx.state;
+    const px = ps ? ps.x : 1e9, pz = ps ? ps.z : 1e9;
+    const riding = !!(ps && !ps.onFoot && ps.vehicle);
+    const vx = ps ? (ps.vx || 0) : 0, vz = ps ? (ps.vz || 0) : 0;
+    const sp2 = vx * vx + vz * vz;
+    const thr = riding ? 3.24 : 4.84;           // 1.8 m/s on a vehicle, 2.2 m/s on foot
+    for (const cl of clusters) {
+      if (cl.state === 1) {
+        if (cl.t2 > 0) {
+          cl.t2 -= dt;
+          if (cl.t2 <= 0 && ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', 1.5);
+        }
+        const dx = cl.x - px, dz = cl.z - pz;
+        if (dx * dx + dz * dz > 6400) {         // >80 m away …
+          cl.awayT += dt;
+          if (cl.awayT > 40) restoreCluster(cl); // … for >40 s: back to the original spot
+        } else cl.awayT = 0;
+      } else if (sp2 > thr) {
+        const dx = Math.max(0, Math.abs(px - cl.x) - cl.hw), dz = Math.max(0, Math.abs(pz - cl.z) - cl.hw);
+        if (dx * dx + dz * dz < 1.0) scatterCluster(cl, vx, vz, Math.sqrt(sp2), riding ? ps.vehicle.state : null);
+      }
+    }
+  }
 
   // ===================== prop colliders (built once at start) =====================
   // Rules: (1) footprint fully off the asphalt; (2) no crowd route (33_crowd
@@ -1121,7 +1556,7 @@ export function create(ctx) {
     const R = routeSegs();
     const st = (city.pois && city.pois.start) || null;
     const bikes = [], rest = [];
-    for (const e of solid) (e[0] === 'bike' ? bikes : rest).push(footAABB(e));
+    for (const e of solid) { if (!e) continue; const b = footAABB(e); b.src = e; (e[0] === 'bike' ? bikes : rest).push(b); }
     const ORDER = { lamp: 0, tree: 1, cart: 2, bike: 3, stool: 4 };
     const cand = rest.concat(mergeBikes(bikes)).sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
     const acc = new cols.constructor(16);       // accepted props (same SpatialHash class)
@@ -1143,10 +1578,50 @@ export function create(ctx) {
       acc.add([b.minx, 0, b.minz], [b.maxx, b.h, b.maxz]);
       propBoxes.push(b);
     }
+    // q49 fix B: link each accepted prop collider to the ground-level instances
+    // that DRAW it (solid layers, 0.4 m slack). repack() clears/sets it.vis per
+    // half-chunk step and collideCircle() skips vis===0, so an undrawn prop
+    // (LOD/density/quality cull) can never be an invisible wall again.
+    const solidL = layers.filter((L) => L.solid && L.total);
+    const bucket = new Map();                      // "gx,gz" (0.5 m) -> [{L,i,x,z}]
+    for (const L of solidL) {
+      const M = L.M, st2 = L.stride;
+      for (let i = 0; i < L.total; i++) {
+        if (M[i * st2 + 13] > 1.7) continue;       // lamp heads / canopies sit above the base
+        const ix = M[i * st2 + 12], iz = M[i * st2 + 14];
+        const k = Math.round(ix * 2) + ',' + Math.round(iz * 2);
+        let a = bucket.get(k); if (!a) bucket.set(k, a = []);
+        a.push({ L, i, x: ix, z: iz });
+      }
+    }
     for (const b of propBoxes) {
       const it = cols.add([b.minx, 0, b.minz], [b.maxx, b.h, b.maxz]);
+      if (it && b.h < 1.7) it.soft = true;          // a stuck bike may squeeze past (32_vehicles.js)
       it.prop = b.kind;
+      if (it && b.src && b.src.__cl) b.src.__cl.box = it;   // stool cluster -> scatter can flatten it
       pcStats[b.kind]++; pcStats.boxes++;
+      const x0 = Math.floor((b.minx - 0.4) * 2), x1 = Math.floor((b.maxx + 0.4) * 2);
+      const z0 = Math.floor((b.minz - 0.4) * 2), z1 = Math.floor((b.maxz + 0.4) * 2);
+      let live = false;
+      for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
+        const a = bucket.get(gx + ',' + gz);
+        if (!a) continue;
+        for (const e of a) {
+          if (e.x < b.minx - 0.4 || e.x > b.maxx + 0.4 || e.z < b.minz - 0.4 || e.z > b.maxz + 0.4) continue;
+          if (e.L.colI && e.L.colI[e.i]) continue;  // instance already claimed by another prop
+          if (!e.L.colI) e.L.colI = new Array(e.L.total).fill(null);
+          e.L.colI[e.i] = it;
+          live = true;
+        }
+      }
+      it.vis = live ? 1 : 0;                        // never drawn => never collides
+      if (!live) pcStats.orphan = (pcStats.orphan || 0) + 1;
+    }
+    for (const L of solidL) {
+      if (!L.colI) continue;
+      const all = [];
+      for (let i = 0; i < L.total; i++) if (L.colI[i] && all.indexOf(L.colI[i]) < 0) all.push(L.colI[i]);
+      L.colAll = all;
     }
     solid.length = 0;
   }
@@ -1161,8 +1636,10 @@ export function create(ctx) {
     if (ctx.lowfx) d = Math.min(d, 0.5);
     return d;
   }
+  const trim = ctx.trim = createTrim(ctx);   // distance trimming for the whole scene, driven from frame()
   let lastCX = -1e9, lastCZ = -1e9, lastDens = -1, enabled = true, dens = densityNow();
   let lastNight = -1;
+  trim.onView(() => refresh(true));
   function refresh(force) {
     const px = camera.position.x, pz = camera.position.z;
     const cx = Math.floor(px / (CS / 2)), cz = Math.floor(pz / (CS / 2));   // half-chunk hysteresis-free step
@@ -1173,16 +1650,21 @@ export function create(ctx) {
   }
   function applyVis() {
     const nk = ctx.night || 0;
-    for (const L of layers) L.mesh.visible = enabled && L.vis > 0 && (!L.nightOnly || nk > 0.03);
+    for (const L of layers) {
+      L.mesh.visible = enabled && L.nNear > 0 && (!L.nightOnly || nk > 0.03);
+      if (L.far) L.far.visible = enabled && L.nFar > 0;
+    }
   }
 
   return {
     id: 'dressing',
     help: [],
     start() { buildPropColliders(); refresh(true); },
-    frame() {
+    frame(dt) {
+      trim.frame(dt);
       dens = densityNow();   // two compares; a preset change applies on the next frame
       refresh(false);
+      stoolUpdate(dt);
       const nk = ctx.night || 0;
       if (Math.abs(nk - lastNight) > 0.004) {
         lastNight = nk;
@@ -1198,14 +1680,22 @@ export function create(ctx) {
     get enabled() { return enabled; },
     get density() { return dens; },
     upgradedBikes,
+    bikeSep() { return bikeSepStats ? Object.assign({}, bikeSepStats) : null; },
+    bikes() { return bikeMeta.map((m) => [m.x, m.z, m.ax, m.az, m.h ? 0 : 1]); },
     propColliders() { return Object.assign({}, pcStats); },
     propBoxes() { return propBoxes.map((b) => [b.kind, b.minx, b.minz, b.maxx, b.maxz, b.h]); },
+    stoolClusters() { return clusters.map((c) => [c.x, c.z, c.state, +c.awayT.toFixed(1), c.box ? c.box.maxy : -1]); },
+    flyInfo() {
+      let on = 0, rest = 0;
+      for (const f of flyers) if (f.on) { on++; if (f.rest) rest++; }
+      return { on, rest, busy: flyBusy, max: FLY_MAX };
+    },
     stats() {
       const o = {};
       for (const L of layers) o[L.name] = [L.total, L.vis];
       return o;
     },
-    drawLayers() { return layers.filter((L) => L.mesh.visible).length; },
+    drawLayers() { return layers.filter((L) => L.vis > 0 && (L.mesh.visible || (L.far && L.far.visible))).length; },
     groundPoints() {
       const out = [];
       for (let i = 0; i < groundLog.length; i += 4)
@@ -1213,5 +1703,10 @@ export function create(ctx) {
       return out;
     },
     roadDist,
+    nearScooter(x, z, r) {
+      const M = L_bike.M;
+      for (let i = 0; i < M.length; i += 16) if ((M[i + 12] - x) ** 2 + (M[i + 14] - z) ** 2 < r * r) return true;
+      return false;
+    },
   };
 }

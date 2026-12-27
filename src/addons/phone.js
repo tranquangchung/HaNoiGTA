@@ -1,7 +1,9 @@
 // phone.js — in-game smartphone overlay (bottom-right), Vietnamese UI.
 //   I        open / close the phone (Esc also closes it)
 //   1..5     open an app from the home screen; inside an app, digits pick the n-th button
-//   ←↑→↓     move the selection, Enter = press, Backspace / 0 = back to home
+//   Arrows close the phone and keep walking/driving (a key hint sits
+//            under the screen) — movement is never trapped behind it
+//   mouse/số   click, Digit1-9 or Enter pick menu actions; Backspace / 0 = home
 // Apps: Bản đồ (big map), Gọi xe (paid vehicle delivery), Thống kê (tracked
 // stats, persisted), Thời tiết & Giờ (clock, weather, paid "sleep till morning"),
 // Radio (station picker for the radio addon). The phone pauses nothing; when
@@ -29,7 +31,7 @@ const BUILTIN_APPS = [
   { id: 'stats', vi: 'Thống kê', en: 'Stats', icon: '📊', bg: 'linear-gradient(135deg,#5b8cff,#3a4fd6)' },
   { id: 'time', vi: 'Thời tiết', en: 'Weather', icon: '⛅', bg: 'linear-gradient(135deg,#ffb347,#ff7b39)' },
   { id: 'radio', vi: 'Radio', en: 'Radio', icon: '📻', bg: 'linear-gradient(135deg,#d16bff,#7b2fd6)' },
-  { id: 'feed', vi: 'Phây', en: 'Social feed', icon: '💬', bg: 'linear-gradient(135deg,#4f8cff,#1d4fd8)' },
+  { id: 'feed', vi: 'Facebook', en: 'Social feed', icon: '💬', bg: 'linear-gradient(135deg,#4f8cff,#1d4fd8)' },
 ];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function ago(ms) {
@@ -85,6 +87,7 @@ const CSS = `
 #ph-root .ph-post .ph-btn{padding:4px 9px;margin:0;font-size:11.5px;width:auto;display:inline-flex}
 #ph-root .ph-post .meta{display:flex;align-items:center;gap:10px;font-size:11px;opacity:.9}
 #ph-root .ph-hint{font-size:10px;opacity:.55;text-align:center;margin-top:6px}
+#ph-root .ph-keys{font-size:9.5px;opacity:.62;text-align:center;padding:1px 12px 3px;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 `;
 
 export function create(ctx) {
@@ -112,7 +115,9 @@ export function create(ctx) {
   root.style.display = 'none';
   root.innerHTML = '<div class="ph-frame"><div class="ph-scr"><div class="ph-notch"></div>' +
     '<div class="ph-bar"><span data-k="sb-time">--:--</span><span data-k="sb-right"></span></div>' +
-    '<div class="ph-body"></div><div class="ph-home-btn" data-act="home"><i></i></div></div></div>';
+    '<div class="ph-body"></div>' +
+    '<div class="ph-keys">mũi tên đi · chuột/số chọn · Esc tắt</div>' +
+    '<div class="ph-home-btn" data-act="home"><i></i></div></div></div>';
   document.body.appendChild(root);
   const body = root.querySelector('.ph-body');
   const sbTime = root.querySelector('[data-k="sb-time"]'), sbRight = root.querySelector('[data-k="sb-right"]');
@@ -162,10 +167,10 @@ export function create(ctx) {
     feed: {
       html() {
         const F = ctx.feed;
-        if (!F) return head('💬 Phây', 'Social feed') + '<div class="ph-card">Phây đang bảo trì.</div>';
+        if (!F) return head('💬 Facebook', 'Social feed') + '<div class="ph-card">Facebook đang bảo trì.</div>';
         F.markRead();
         const list = F.posts.slice(0, 25);
-        return head('💬 Phây', 'Hanoi social feed') + (list.length ? list.map((p) =>
+        return head('💬 Facebook', 'Hanoi social feed') + (list.length ? list.map((p) =>
           `<div class="ph-post"><div class="who"><span class="av" style="color:${esc(p.col || '#fff')}">${esc(p.av || '🙂')}</span>` +
           `<span>${esc(p.user || 'Ẩn danh')}<div class="when" data-k="ago${p.id}">${ago(p.at)}</div></span></div>` +
           `<div class="txt">${esc(p.vi)}</div>${p.en ? `<div class="en">${esc(p.en)}</div>` : ''}` +
@@ -208,19 +213,22 @@ export function create(ctx) {
           `<div class="ph-card" style="margin-top:10px"><div class="ph-row"><span>Thời tiết</span><b data-k="wx">${w.icon} ${w.vi}</b></div>` +
           `<div class="ph-row"><span>Nhiệt độ</span><b data-k="temp">${Math.round(w.temp)}°C</b></div>` +
           `<div class="ph-row"><span>Độ ướt mặt đường</span><b data-k="wet">${Math.round(w.wet * 100)}%</b></div></div>` +
-          `<button class="ph-btn" data-act="sleep"><span class="em">🛏️</span><span>Ngủ đến sáng<small>Sleep until 07:00 · hồi đầy máu / full health</small></span><span class="r">${fmtVND(SLEEP_FEE)}</span></button>` +
+          bedBtn() +
           msgHtml();
       },
       live() {
         const w = weatherNow();
         return { clock: clockStr(), phase: phaseText(), wx: `${w.icon} ${w.vi}`, temp: Math.round(w.temp) + '°C', wet: Math.round(w.wet * 100) + '%' };
       },
+      // VIEC code48 #5: near a bed -> sleep; far -> "tìm nhà nghỉ gần nhất"
+      sig() { const b = nearestBed(); return b.d <= SLEEP_R ? 'bed' : 'far'; },
     },
     radio: {
       html() {
         const r = radio();
         if (!r) return head('📻 Radio', 'Radio') + '<div class="ph-card">Radio không khả dụng.</div>';
-        const p = ps(), riding = p && !p.onFoot;
+        // LOI: match radio.js riding() — a dead rider is not "waiting to ride"
+        const p = ps(), riding = !!(p && !p.onFoot && p.vehicle && !p.dead);
         return head('📻 Radio', 'Radio') +
           `<div class="ph-card"><div style="font-size:10px;opacity:.65;letter-spacing:1px" data-k="rstate">${radioState()}</div>` +
           `<div style="font-weight:800" data-k="np">${npText()}</div></div>` +
@@ -231,7 +239,7 @@ export function create(ctx) {
           '<div class="ph-hint">Q khi đi xe: đổi đài · Q while riding: next station</div>';
       },
       live() { return { rstate: radioState(), np: npText() }; },
-      sig() { const r = radio(), p = ps(); return r ? r.index + ':' + !!(p && !p.onFoot) : ''; },
+      sig() { const r = radio(), p = ps(); return r ? r.index + ':' + !!(p && !p.onFoot && p.vehicle && !p.dead) : ''; },
     },
   };
   const unreadN = () => (ctx.feed ? ctx.feed.unread | 0 : 0);
@@ -359,6 +367,7 @@ export function create(ctx) {
       go(arg);
     } else if (kind === 'ride') callRide(RIDES.find((r) => r.type === arg));
     else if (kind === 'sleep') sleep();
+    else if (kind === 'findbed') findBed();   // VIEC code48 #5
     else if (kind === 'like') { if (ctx.feed) { ctx.feed.like(+arg); render(); } }
     else if (kind === 'radio') {
       const r = radio(), p = ps();
@@ -374,6 +383,7 @@ export function create(ctx) {
   const appApi = {
     close() { setOpen(false); },
     home() { go('home'); },
+    go(scr) { go(scr); },          // registered apps can jump to a built-in screen (gig → ride)
     render() { if (open) render(); },
     msg(vi, ok) { setMsg(vi, ok === false ? '#ff8a7a' : ok ? '#8f8' : '#fff'); },
     head, fmtVND, esc, hours, clockStr, msgHtml: () => msgHtml(),
@@ -442,25 +452,97 @@ export function create(ctx) {
     lastMoney = p.money;
     ctx.player.attachVehicle(v);
     saveStats();
-    result(true, `${def.icon} ${def.vi} đã tới! −${fmtVND(def.fee)}`, `${def.en} delivered! −${fmtVND(def.fee)}`);
+    result(true, `${def.icon} ${def.vi} đã tới! Đã trả ${fmtVND(def.fee)} tiền xe.`, `${def.en} delivered! Paid ${fmtVND(def.fee)}.`); // VIEC code48 #7
     setOpen(false);
     return true;
+  }
+  // ---- VIEC code48 #5: sleep only within 25 m of an inn or Minh's house ----
+  const SLEEP_R = 25, TAU = Math.PI * 2;
+  function minhHouse() {
+    const oqc = ctx.city && ctx.city.pois && ctx.city.pois.oqCenter;
+    return oqc ? { x: oqc.x + 85, z: oqc.z + 55 } : { x: 684, z: -284 };   // story_ch5 fallback
+  }
+  function playerXZ() {
+    const p = ps();
+    if (!p) return { x: 0, z: 0 };
+    if (!p.onFoot && p.vehicle) return { x: p.vehicle.state.x, z: p.vehicle.state.z };
+    return { x: p.x, z: p.z };
+  }
+  function nearestBed() {
+    const pp = playerXZ();
+    let best = { d: Infinity, vi: '', x: 0, z: 0 };
+    for (const n of ctx.inns || []) {
+      const d = Math.hypot(n.x - pp.x, n.z - pp.z);
+      if (d < best.d) best = { d, vi: n.vi, x: n.x, z: n.z };
+    }
+    const m = minhHouse();
+    const dm = Math.hypot(m.x - pp.x, m.z - pp.z);
+    if (dm < best.d) best = { d: dm, vi: 'nhà Minh', x: m.x, z: m.z };
+    return best;
+  }
+  function dirTo(x, z) {   // compass word; +x = east, +z = south (life_data.js)
+    const pp = playerXZ();
+    const a = Math.atan2(x - pp.x, z - pp.z);
+    const D = ['phía Nam', 'đông Nam', 'phía Đông', 'đông Bắc', 'phía Bắc', 'tây Bắc', 'phía Tây', 'tây Nam'];
+    return D[Math.round((((a % TAU) + TAU) % TAU) / (Math.PI / 4)) % 8];
+  }
+  function sleepBusy() {   // reason a running job/mission blocks sleep ('' = clear)
+    if (ctx.story && ctx.story.isActive && ctx.story.isActive()) return 'Đang làm nhiệm vụ — xong việc rồi ngủ nhé!';
+    if (ctx.missions && ctx.missions.active) return 'Đang có nhiệm vụ đang chạy — hoàn thành rồi hẵng ngủ!';
+    const life = (ctx.addons || []).find((a) => a && a.id === 'life');
+    if (life && life.debug && life.debug.job && life.debug.job.on) return 'Đang bán bánh mì dở — ngủ gì mà bán!';
+    return '';
+  }
+  function bedBtn() {
+    const b = nearestBed();
+    if (b.d <= SLEEP_R)
+      return `<button class="ph-btn" data-act="sleep"><span class="em">🛏️</span><span>Ngủ đến sáng<small>Sleep until 07:00 · ${b.vi} · dậy không no</small></span><span class="r">${fmtVND(SLEEP_FEE)}</span></button>`;
+    return `<button class="ph-btn" data-act="findbed"><span class="em">🛏️</span><span>Tìm nhà nghỉ gần nhất<small>Find the nearest guesthouse · chỉ ngủ được khi ở gần</small></span><span class="r">${b.vi ? Math.round(b.d) + ' m' : '—'}</span></button>`;
+  }
+  function findBed() {
+    const b = nearestBed();
+    if (!b.vi) return result(false, 'Không tìm thấy nhà nghỉ nào', 'No guesthouse found');
+    return result(true, `Nhà nghỉ gần nhất: ${b.vi}, cách ${Math.round(b.d)} m, đi về ${dirTo(b.x, b.z)}. Chỉ ngủ được khi ở gần trong ${SLEEP_R} m!`,
+      'Nearest guesthouse ' + Math.round(b.d) + ' m away — sleep works within ' + SLEEP_R + ' m');
   }
   function sleep() {
     const p = ps();
     if (!p || p.dead) return result(false, 'Không thể ngủ lúc này', 'You cannot sleep right now');
+    // code21: you cannot check into a room while still riding — no mid-drive
+    // teleport to 07:00 with the bike under you (callRide has the same gate)
+    if (!p.onFoot || p.vehicle) return result(false, 'Đang ngồi trên xe thì không ngủ được!', 'Not while you are riding!');
     if (ctx.police && (ctx.police.stars || 0) > 0) return result(false, 'Đang bị truy đuổi, ngủ sao được!', 'Police are after you — no sleeping!');
-    const h = hours();
-    if (h >= 6 && h < 10) return result(false, 'Trời đã sáng rồi!', 'It is already morning!');
+    // VIEC code48 #5: nhà nghỉ/nhà Minh only, and not mid-job
+    const busy = sleepBusy();
+    if (busy) return result(false, busy, 'Finish the job first');
+    const bed = nearestBed();
+    if (!bed.vi || bed.d > SLEEP_R)
+      return result(false, 'Chỗ này không ngủ được! ' + (bed.vi ? `${bed.vi} xa quá (${Math.round(bed.d)} m) — về ${dirTo(bed.x, bed.z)} nhé.` : 'Không tìm thấy nhà nghỉ nào.'),
+        'Sleep works only near an inn or Minh\'s house');
     if ((p.money || 0) < SLEEP_FEE) return result(false, 'Không đủ tiền thuê phòng! Cần ' + fmtVND(SLEEP_FEE), 'Not enough money for a room! Need ' + fmtVND(SLEEP_FEE));
     p.money -= SLEEP_FEE;
     lastMoney = p.money;
+    // VIEC code70 (owner): overslept with a live Grap order — the order is lost,
+    // no pay. Same cancel path as pressing N; only here, when sleep really starts
+    // (all refusals above already returned), a pending offer just drifts away.
+    if (ctx.gig && ctx.gig.cancel) ctx.gig.cancel('Ngủ quên mất khách — mất đơn Grap, không có tiền.',
+      'You overslept — Grap order lost, no pay.');
     gs.dayT = MORNING_DAYT;
-    p.health = 100;
-    if (typeof p.stamina === 'number') p.stamina = 100;
+    // VIEC code48: sleep always crosses the 06:00 day boundary, so bump the
+    // day counter the world clock would have wrapped on its own (redlight.js
+    // once-per-day gate reads state.dayN).
+    gs.dayN = (gs.dayN || 0) + 1;
+    // VIEC code51 #8: sleep HEALS — wake at full HP (60 if starving), stamina full
+    // to the hunger ceiling, and the night burns 25 belly (never below 15)
+    if (typeof p.stamina === 'number') p.stamina = Math.min(100, typeof p.stMax === 'number' ? p.stMax : 100);
+    const starving = typeof p.fed === 'number' && p.fed <= 20;
+    p.health = Math.min(100, Math.max(p.health || 0, starving ? 60 : 100));
+    p._prevHp = p.health;
+    if (typeof p.fed === 'number') p.fed = Math.max(15, p.fed - 25);
     stats.sleeps++;
     saveStats();
-    result(true, '🛏️ Ngủ một giấc ngon — đã 07:00 sáng', 'Slept well — it is 07:00');
+    if (starving) result(true, '🛏️ Ngủ mà bụng réo cả đêm. Dậy ăn sáng đi.', 'Restless sleep on an empty belly — eat breakfast');
+    else result(true, '🛏️ Ngủ một giấc ngon — đã 07:00 sáng', 'Slept well — it is 07:00');
     render();
     return true;
   }
@@ -483,15 +565,16 @@ export function create(ctx) {
     if (!open) return false;
     const c = e.code;
     if (c === 'Escape') { setOpen(false); return true; }
-    const n = items().length;
-    const cols = screen === 'home' ? 3 : 1;
-    if (c === 'ArrowRight' || c === 'ArrowDown' || c === 'ArrowLeft' || c === 'ArrowUp') {
-      if (n) {
-        const d = (c === 'ArrowRight' ? 1 : c === 'ArrowLeft' ? -1 : c === 'ArrowDown' ? cols : -cols);
-        sel = Math.max(0, Math.min(n - 1, sel + d));
-        markSel(true);
-      }
-      return true;
+    // Arrows = walk / drive: the phone gets out of the way on the
+    // FIRST movement key (bug report: "dùng điện thoại là không di chuyển
+    // được", follow-up: "WASD và mũi tên nữa" — the movement map in main.js
+    // binds both key sets, so swallowing arrows froze arrow players). Return
+    // false: the key still flows into the movement map, so the step starts on
+    // the same press. Menu selection lives on mouse clicks, Digit1-9 and
+    // Enter — those address every action directly, no highlight needed.
+    if (e.auto) return true;            // still held from before the phone opened
+    if (c === 'ArrowUp' || c === 'ArrowDown' || c === 'ArrowLeft' || c === 'ArrowRight') {
+      setOpen(false); return false;
     }
     if (c === 'Enter' || c === 'NumpadEnter') {
       if (!e.repeat) { const it = items()[sel]; if (it) act(it.dataset.act); }
@@ -547,11 +630,11 @@ export function create(ctx) {
     help: [
       { key: 'I', vi: 'Mở / đóng điện thoại', en: 'Open / close the phone' },
       { key: '1 – 9', vi: 'Mở ứng dụng; trong ứng dụng chọn nút thứ n', en: 'Open an app; inside an app pick the n-th button' },
-      { key: '← ↑ → ↓', vi: 'Di chuyển lựa chọn', en: 'Move the selection' },
+      { key: '← ↑ → ↓', vi: 'Chuyển giữa các mục', en: 'Move the selection' },
       { key: 'Enter', vi: 'Bấm', en: 'Press' },
       { key: 'Backspace / 0', vi: 'Về màn hình chính', en: 'Back to home screen' },
       { key: 'Esc', vi: 'Đóng điện thoại', en: 'Close the phone' },
-      { key: '—', vi: 'Ứng dụng 6 (Phây): mạng xã hội bàn tán về những gì bạn làm', en: 'App 6 (Phây): a social feed reacting to what you do' },
+      { key: '—', vi: 'Ứng dụng 6 (Facebook): mạng xã hội bàn tán về những gì bạn làm', en: 'App 6 (Facebook): a social feed reacting to what you do' },
     ],
     get isOpen() { return open; },
     get screen() { return screen; },

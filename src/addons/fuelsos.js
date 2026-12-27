@@ -6,8 +6,8 @@
 // - Key 9 (X belongs to nails): dry + stopped shows the
 //   prompt "Hết xăng! [9] Đăng Phây cầu cứu". 9 opens a small phone-style
 //   panel (bottom-right, ~300x420, Phây look) where the player picks 1 of 3
-//   funny captions (keys 1/2/3). The post is written BY the current duo.js
-//   protagonist (Minh or Lan — name + avatar colour), first person, self-
+//   funny captions (keys 1/2/3). The post is written BY the protagonist
+//   Minh (name + avatar colour), first person, self-
 //   mocking, with the area name, a comic selfie line and "Vừa xong"; likes
 //   tick up and netizens reply TO the character by name; then "Em đang tới,
 //   3 phút!" and a real
@@ -20,10 +20,11 @@
 //   the panel (9 brings it back).
 // - Stats persist in localStorage 'hanoi36_fuelsos'. Low preset: no shadows,
 //   no extra lights on the knight.
+import { edgeMark } from './streetpolicy.js';
 const SAVE_KEY = 'hanoi36_fuelsos';
 const KEY = 'Digit9';
 const SPEED = 11;                    // knight m/s (~40 km/h, "3 phút" is a joke)
-const RING_MIN = 110, RING_MAX = 190;   // spawn ring around the player
+const RING_MIN = 110, RING_MAX = 160;   // spawn ring around the player (code57 VIEC #1: within 40–160 m)
 const ARRIVE = 6;                    // stop distance to the player
 const POUR_T = 2.6;                  // "tiếp xăng" moment, s
 const COMMENT_T = [1.0, 2.2, 3.4, 4.6];  // when each comment pops in
@@ -36,19 +37,18 @@ const USERS = [   // fictional netizens (panel comments)
   ['Hiệp Sĩ Đường Phố', '💪', '#ff5f5f'], ['Bà Láng Xế', '👵', '#c59cff'],
   ['Shipper 5 Sao', '📦', '#ffc857'], ['Thánh Soi Camera', '📸', '#ffd54a'],
 ];
-// the post is written BY the protagonist (Minh/Lan from duo.js), first person,
+// the post is written BY the protagonist (Minh), first person,
 // self-mocking; the player picks 1 of 3 captions with keys 1/2/3
 const CAPTIONS = [
-  ['Ai cứu em với, xe hết xăng giữa {area}, hứa không quên đổ xăng nữa 😭',
-    'Someone save me, dry in {area} — I promise never to skip a refuel again 😭'],
-  ['Check-in: {area} · cảm thấy cạn kiệt (cả xăng lẫn tiền) 🙃',
+  ['Ai cứu em với, xe em hết xăng {area}, em hứa không quên đổ xăng nữa 😭',
+    'Someone save me, dry {area} — I promise never to skip a refuel again 😭'],
+  ['Đang {area} · cảm thấy cạn kiệt (cả xăng lẫn tiền) 🙃',
     'Check-in: {area} · feeling drained (fuel AND wallet) 🙃'],
   ['Tuyển gấp 1 hiệp sĩ có 1 lít xăng, lương: 1 cái ôm 🤗',
     'Hiring urgently: 1 knight with 1 litre of fuel, pay: 1 hug 🤗'],
 ];
 const SELFFIE = {
   minh: ['[ảnh: Minh ngồi bệt cạnh xe, mặt đau khổ]', '[photo: Minh slumped beside the bike, face of despair]'],
-  lan: ['[ảnh: Lan chống nạnh đứng cạnh xe, mắt nhìn trời thương]', '[photo: Lan hands on hips beside the bike, eyes on the merciful sky]'],
 };
 // comment thread: [userIdx, text] — netizens reply TO the protagonist by name
 const THREAD = [
@@ -58,19 +58,22 @@ const THREAD = [
   [2, 'Hiệp sĩ đường phố đây! {name} để đó em lo 💪'],
 ];
 const THANKS = [
-  ['Cảm ơn hiệp sĩ mạng xã hội vừa tiếp xăng cho mình ở {area} — miễn phí, không bạc đãi! Mạng xã hội ơi là mạng xã hội 🥹🛵',
-    'Shoutout to the social-media knight who topped me up in {area} — free, no bill! Social media, what can I say 🥹🛵'],
-  ['Hết xăng ở {area}, đăng Phây có mấy phút là hiệp sĩ tới liền: 1/4 bình, không tiền không nợ, chỉ xin một tim ❤️',
-    'Dry in {area}: my Phây SOS got a knight here in minutes — a quarter tank, no money, no debt, just one heart ❤️'],
-  ['Hứa với Phây: lần này đổ xăng thật. Mà này, cảm ơn hiệp sĩ đã cứu mình ở {area} 😂🙌',
-    'Promising Phây I will refuel from now on. But first — thanks knight for saving me in {area} 😂🙌'],
+  ['Cảm ơn hiệp sĩ trên mạng vừa tiếp xăng cho mình {area} — miễn phí, còn hỏi mình ăn cơm chưa! Trên mạng cũng có người tốt 🥹🛵',
+    'Shoutout to the social-media knight who topped me up {area} — free, no bill! Social media, what can I say 🥹🛵'],
+  ['Hết xăng {area}, đăng Facebook có mấy phút là hiệp sĩ tới liền: cho hẳn 1/4 bình, không lấy tiền, chỉ xin một tim ❤️',
+    'Dry {area}: my Facebook SOS got a knight here in minutes — a quarter tank, no money, no debt, just one heart ❤️'],
+  ['Hứa với cả Facebook: lần này đổ xăng thật. Cảm ơn hiệp sĩ đã cứu mình {area} 😂🙌',
+    'Promising Facebook I will refuel from now on. But first — thanks knight for saving me {area} 😂🙌'],
 ];
 
 export function create(ctx) {
   const { THREE } = ctx;
   const player = ctx.player, ps = player.state, city = ctx.city, R = city && city.roads;
   if (!R || !R.nodes || !R.nodes.length) return null;
-  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
+  // item 18 (story quiet): story missions get the HUD to themselves — no new
+  // fuel-SOS sessions, no prompt, and any running session goes silent (no toasts).
+  const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
+  const toast = (vi, en, col) => { if (storyOn()) return; if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
   const rnd = (n) => Math.floor(Math.random() * n);
   const pick = (a) => a[rnd(a.length)];
 
@@ -219,20 +222,20 @@ export function create(ctx) {
     document.head.appendChild(st);
     prompt = document.createElement('div');
     prompt.id = 'fs-prompt';
-    prompt.textContent = '⛽ Hết xăng! [9] Đăng Phây cầu cứu';
+    prompt.textContent = 'Hết xăng! [9] Đăng Facebook cầu cứu';
     root.appendChild(prompt);
     panel = document.createElement('div');
     panel.id = 'fs-root';
     panel.innerHTML =
-      '<div class="fs-head"><div class="fs-av" id="fs-av">🛵</div><div><div class="fs-nm" id="fs-nm">…</div>' +
-      '<div class="fs-ts">Phây · Vừa xong</div></div></div>' +
+      '<div class="fs-head"><div class="fs-av" id="fs-av">M</div><div><div class="fs-nm" id="fs-nm">…</div>' +
+      '<div class="fs-ts">Facebook · Vừa xong</div></div></div>' +
       '<div class="fs-post" id="fs-po"><div class="fs-body"><span id="fs-bd"></span>' +
       '<div class="fs-en" id="fs-en"></div><div class="fs-self" id="fs-sf"></div></div>' +
       '<div class="fs-loc" id="fs-loc"></div></div>' +
       '<div class="fs-choose" id="fs-ch"></div>' +
-      '<div class="fs-likes" id="fs-lk"><span id="fs-lu">👍 0</span><span id="fs-lh">❤️ 0</span><span id="fs-lf">😆 0</span></div>' +
+      '<div class="fs-likes" id="fs-lk"><span id="fs-lu">+1 0</span><span id="fs-lh">&lt;3 0</span><span id="fs-lf">:D 0</span></div>' +
       '<div class="fs-cmts" id="fs-cmts"></div>' +
-      '<div class="fs-reply" id="fs-rp"><b>💬 Em đang tới, 3 phút!</b><div class="fs-st" id="fs-st"></div></div>';
+      '<div class="fs-reply" id="fs-rp"><b>Em đang tới, 3 phút!</b><div class="fs-st" id="fs-st"></div></div>';
     root.appendChild(panel);
     elAv = panel.querySelector('#fs-av'); elName = panel.querySelector('#fs-nm');
     elBody = panel.querySelector('#fs-bd'); elEn = panel.querySelector('#fs-en');
@@ -245,9 +248,9 @@ export function create(ctx) {
   }
   function renderLikes() {
     if (!elLikes) return;
-    elLikes[0].textContent = '👍 ' + S.likes.u;
-    elLikes[1].textContent = '❤️ ' + S.likes.h;
-    elLikes[2].textContent = '😆 ' + S.likes.f;
+    elLikes[0].textContent = '+1 ' + S.likes.u;
+    elLikes[1].textContent = '<3 ' + S.likes.h;
+    elLikes[2].textContent = ':D ' + S.likes.f;
   }
   function renderComment(i) {
     if (!elCmts) return;
@@ -378,16 +381,8 @@ export function create(ctx) {
     const tank = F2.tankOf(ps.vehicle);
     return !!tank && F2.fuelOf(ps.vehicle) <= 0 && Math.abs(ps.vehicle.state.speed || 0) < 0.5;
   }
-  // the protagonist currently played in duo.js (Minh or Lan) — name + avatar
-  function hero() {
-    try {
-      const D = (ctx.addons || []).find((a) => a && a.id === 'duo');
-      const k = (D && D.active) || 'minh';
-      const r = (D && D.rec && D.rec[k]) || null;
-      const name = (r && typeof r.name === 'string' && r.name) || (k === 'lan' ? 'Lan' : 'Minh');
-      return { k: k === 'lan' ? 'lan' : 'minh', name, av: k === 'lan' ? '🏍️' : '🛵', col: k === 'lan' ? '#ff6fa8' : '#ffc857' };
-    } catch { return { k: 'minh', name: 'Minh', av: '🛵', col: '#ffc857' }; }
-  }
+  // the protagonist — Minh, the only playable character (LOI #31 removed duo.js)
+  function hero() { return { k: 'minh', name: 'Minh', av: 'M', col: '#ffc857' }; }
   function renderChoose() {
     if (!elChoose) return;
     elChoose.textContent = '';
@@ -432,22 +427,22 @@ export function create(ctx) {
     elBody.textContent = tpl[0].replace(/\{area\}/g, S.area[0]);
     elEn.textContent = tpl[1].replace(/\{area\}/g, S.area[1]);
     elSelf.textContent = SELFFIE[S.hero.k][0];
-    elLoc.textContent = '📍 ' + S.area[0];
+    elLoc.textContent = S.area[0];
     elCmts.textContent = '';
     elReply.style.display = 'none';
     elStatus.textContent = '';
     renderLikes();
     S.phase = 'panel';
     setPhaseUI();
-    toast('Đã đăng bài lên Phây 📱', 'Posted to Phây 📱', '#4f8cff');
+    toast('Đã đăng bài lên Facebook 📱', 'Posted to Facebook 📱', '#4f8cff');
     return true;
   }
   function statusText() {
     if (!elStatus) return;
     if (S.phase === 'driving' && S.resc) {
-      elStatus.textContent = '🛵 Hiệp sĩ cách ' + Math.max(1, Math.round(S.dist)) + ' m';
-    } else if (S.phase === 'pouring') elStatus.textContent = '⛽ Đang tiếp xăng…';
-    else if (S.phase === 'leaving') elStatus.textContent = '✅ Xăng đầy rồi, hiệp sĩ đi đây!';
+      elStatus.textContent = 'Hiệp sĩ cách ' + Math.max(1, Math.round(S.dist)) + ' m';
+    } else if (S.phase === 'pouring') elStatus.textContent = 'Đang tiếp xăng…';
+    else if (S.phase === 'leaving') elStatus.textContent = 'Xăng đầy rồi, hiệp sĩ đi đây!';
   }
   function showReply() {
     if (!elReply) return;
@@ -511,8 +506,8 @@ export function create(ctx) {
     if (F2 && v && F2.tankOf(v)) {
       const L = Math.max(1, F2.tankOf(v) * 0.25);
       F2.setFuel(v, F2.fuelOf(v) + L);
-      toast('Hiệp sĩ Phây tiếp xăng: +' + L.toFixed(1) + ' L — miễn phí, không lấy tiền ❤️',
-        'Phây knight topped you up: +' + L.toFixed(1) + ' L — free, no payment ❤️', '#7dff9a');
+      toast('Hiệp sĩ Facebook tiếp xăng: +' + L.toFixed(1) + ' L — miễn phí, không lấy tiền ❤️',
+        'Facebook knight topped you up: +' + L.toFixed(1) + ' L — free, no payment ❤️', '#7dff9a');
     }
     stats.posts++; stats.saves++; dirty = true;
     sndChime();
@@ -552,15 +547,15 @@ export function create(ctx) {
     const ph = S.phase;
     if (ph === 'panel' || ph === 'choose') {
       S.phase = 'idle'; showPanel(false);
-      if (reason === 'esc') toast('Đã thu panel. Để yên 8 giây thì cứu hộ trả tiền vẫn tới 😏',
+      if (reason === 'esc') toast('Đã đóng bảng. Đứng yên 8 giây thì cứu hộ vẫn tới, nhưng mất tiền 😏',
         'Panel closed. Stay dry 8 s and the paid rescue still rolls in 😏', '#ffd54a');
       return;
     }
     disposeRescuer(); finish();
     const msgs = {
-      changed: ['Hiệp sĩ dừng lại: bạn xuống xe/đổi xe rồi à? 🤷', 'Knight stops: you are off the scooter? 🤷'],
-      nofuel: ['Xe có xăng rồi, hiệp sĩ vui vẻ về nhà 🛵', 'Tank refilled, knight heads home 🛵'],
-      spawnfail: ['Hiệp sĩ không tìm được đường, để bạn chờ cứu hộ trả tiền 😅', 'Knight could not find a route — paid rescue on standby 😅'],
+      changed: ['Hiệp sĩ dừng lại: "Ơ, xe hết xăng đâu rồi bạn ơi?" 🤷', 'Knight stops: you are off the scooter? 🤷'],
+      nofuel: ['Xe có xăng rồi, hiệp sĩ quay về ngủ tiếp 🛵', 'Tank refilled, knight heads home 🛵'],
+      spawnfail: ['Hiệp sĩ bị lạc đường rồi, bạn đành chờ cứu hộ mất tiền vậy 😅', 'Knight could not find a route — paid rescue on standby 😅'],
       dead: ['', ''],
     };
     const m = msgs[reason] || ['', ''];
@@ -590,7 +585,7 @@ export function create(ctx) {
         showReply();
         if (spawnRescuer()) {
           statusText();
-          toast('Hiệp sĩ Phây đang trên đường tới! 🛵', 'The Phây knight is on the way! 🛵', '#6fd3ff');
+          toast('Hiệp sĩ Facebook đang trên đường tới! 🛵', 'The Facebook knight is on the way! 🛵', '#6fd3ff');
         } else cancel('spawnfail');
       }
     } else if (S.phase === 'driving') {
@@ -627,11 +622,12 @@ export function create(ctx) {
     if (fT < 0.2) return;
     fT = 0;
     if (!prompt) return;
-    prompt.style.display = S.phase === 'idle' && dryStopped() ? 'block' : 'none';
+    prompt.style.display = S.phase === 'idle' && !storyOn() && dryStopped() ? 'block' : 'none';
   }
   function key(e) {
     if (S.phase === 'idle') {
       if (e.code !== KEY || e.repeat) return false;
+      if (storyOn()) return true;   // item 18: no new fuel-SOS session during a story mission
       if (!dryStopped()) return false;
       audioInit();
       return openChoose();
@@ -650,7 +646,7 @@ export function create(ctx) {
       if (S.phase === 'panel') { audioInit(); cancel('esc'); return true; }
       if (S.phase === 'driving') {
         showPanel(false);
-        toast('Đã thu panel — hiệp sĩ vẫn đang tới (9 mở lại)', 'Panel hidden — knight still coming (9 reopens)', '#ffd54a');
+        toast('Đã đóng bảng — hiệp sĩ vẫn đang tới (bấm 9 để mở lại)', 'Panel hidden — knight still coming (9 reopens)', '#ffd54a');
         return true;
       }
     }
@@ -662,9 +658,13 @@ export function create(ctx) {
       if (!S.resc || (S.phase !== 'driving' && S.phase !== 'leaving')) return;
       const p = W2M(S.resc.x, S.resc.z);
       if (!p) return;
-      const r = (big ? 6 : 4.5) * (MS / 360);
+      const k = MS / 360;
+      // VIEC #1: edge-clamped dot + arrow + metres when it leaves the small map
+      const em = edgeMark(g, MS, p[0], p[1], '#4f8cff', k,
+        Math.round(Math.hypot(S.resc.x - ctx.player.state.x, S.resc.z - ctx.player.state.z)));
+      const r = (big ? 6 : 4.5) * k;
       g.beginPath();
-      g.arc(p[0], p[1], r, 0, Math.PI * 2);
+      g.arc(em.x, em.y, r, 0, Math.PI * 2);
       g.fillStyle = '#4f8cff'; g.fill();
       g.lineWidth = Math.max(1, r * 0.3); g.strokeStyle = '#fff'; g.stroke();
     });
@@ -677,13 +677,13 @@ export function create(ctx) {
   const api = {
     id: 'fuelsos',
     update, frame, key,
-    helpTitle: ['Cầu cứu Phây 🆘', 'Phây SOS when dry'],
+    helpTitle: ['Cầu cứu Facebook 🆘', 'Facebook SOS when dry'],
     help: [
-      'Xe hết xăng và đã dừng? Nhấn 9 để soạn bài cầu cứu lên Phây (chọn 1/2/3 để đăng).',
-      'Dry and stopped? Press 9 to draft a Phây SOS (pick 1/2/3 to post).',
-      'Hiệp sĩ mạng xã hội chạy xe máy tới tiếp xăng 1/4 bình — miễn phí, không nợ.',
+      'Xe hết xăng và đã dừng? Nhấn 9 để soạn bài cầu cứu lên Facebook (chọn 1/2/3 để đăng).',
+      'Dry and stopped? Press 9 to draft a Facebook SOS (pick 1/2/3 to post).',
+      'Hiệp sĩ trên mạng chạy xe máy tới tiếp cho 1/4 bình xăng — miễn phí, không nợ.',
       'A netizen knight rides over with a free quarter tank — no bill, no debt.',
-      'Esc đóng panel trước khi hiệp sĩ tới; cứu hộ trả tiền sau 8 giây vẫn là phương án dự phòng.',
+      'Esc để đóng bảng. Đứng yên 8 giây thì cứu hộ vẫn tới, nhưng mất tiền.',
       'Esc closes the panel before the knight spawns; the paid 8 s rescue stays as fallback.',
     ],
     busy: () => S.phase !== 'idle',

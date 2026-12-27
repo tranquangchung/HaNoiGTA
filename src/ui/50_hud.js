@@ -3,6 +3,7 @@
 // No top-level side effects: everything is built in mount(rootEl).
 
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
+import { noEmoji } from '../core/noemoji.js';
 
 const SAVE_KEY = 'hanoi36_save';
 const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
@@ -19,29 +20,33 @@ const STR = {
   vi: {
     pauseTitle: 'TẠM DỪNG', resume: 'Tiếp tục', restart: 'Chơi lại nhiệm vụ',
     language: 'Ngôn ngữ', sound: 'Âm thanh', on: 'Bật', off: 'Tắt',
-    savedNote: 'Tiến trình & tiền đã lưu vào máy (localStorage).',
-    missions: 'Nhiệm vụ', none: 'Tự do lang thang — tìm cột mốc vàng',
-    start: 'BẮT ĐẦU', tagline: 'Open world Hà Nội — xe máy, cảnh sát, bánh mì nóng.',
+    savedNote: 'Tiến trình và tiền được lưu trên máy này.',
+    missions: 'Nhiệm vụ', none: 'Tự do lang thang — tìm lá cờ vàng',
+    start: 'BẮT ĐẦU', tagline: 'Dạo Hà Nội thoải mái — xe máy, cảnh sát, bánh mì nóng.',
     controlsTitle: 'Điều khiển',
-    credits: 'three.js · Web Audio · code thuần — không tài nguyên ngoài',
+    credits: 'Bấm Enter hoặc nút bên trên để vào phố',
     heat: 'Nóng',
   },
   en: {
     pauseTitle: 'PAUSED', resume: 'Resume', restart: 'Restart mission',
     language: 'Language', sound: 'Sound', on: 'On', off: 'Off',
     savedNote: 'Progress & money saved on this device (localStorage).',
-    missions: 'Missions', none: 'Free roam — follow the gold beacons',
+    missions: 'Missions', none: 'Free roam — follow the gold flags',
     start: 'START', tagline: 'An open-world Hanoi ride-\'em-up — scooters, police, hot banh mi.',
     controlsTitle: 'Controls',
-    credits: 'three.js · Web Audio · pure code — no external assets',
+    credits: 'three.js · Web Audio · press Enter or the button to ride',
     heat: 'Heat',
   },
 };
 const CONTROLS = {
-  vi: [['W / ↑', 'Ga (accelerate)'], ['S / ↓', 'Phanh / lùi (brake)'], ['A D / ← →', 'Lái (steer)'],
-    ['Space', 'Nhún (jump)'], ['E', 'Lên/xuống xe (enter/exit)'], ['Esc', 'Tạm dừng (pause)']],
-  en: [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake / reverse'], ['A D / ← →', 'Steer'],
-    ['Space', 'Jump'], ['E', 'Enter / exit vehicle'], ['Esc', 'Pause']],
+  // VIEC code68: WASD is not bound anywhere (main.js KEY map = arrows only);
+  // listing it on the title screen sent new players pressing dead keys.
+  vi: [['↑ ↓ ← →', 'Đi bộ / lái xe'], ['Chuột', 'Nhìn xung quanh'], ['Shift', 'Chạy nhanh / tăng tốc'], ['Space', 'Phanh xe'],
+    ['E', 'Lên / xuống xe'], ['Q', 'Nói chuyện, nhận nhiệm vụ'], ['L', 'Xem nhiệm vụ'], ['M', 'Bản đồ lớn'],
+    ['C', 'Mở to bảng Facebook'], ['Esc', 'Tạm dừng'], ['F1', 'Cách chơi và tất cả các phím']],
+  en: [['↑ ↓ ← →', 'Walk / drive'], ['Mouse', 'Look around'], ['Shift', 'Sprint / nitro'], ['Space', 'Brake'],
+    ['E', 'Get on / off a vehicle'], ['Q', 'Talk, take a mission'], ['L', 'Mission board'], ['M', 'Big map'],
+    ['C', 'Enlarge the Facebook board'], ['Esc', 'Pause'], ['F1', 'How to play and all keys']],
 };
 
 export function createHUD(ctx) {
@@ -68,8 +73,11 @@ export function createHUD(ctx) {
   let titleOn = false;
   let onStartCb = null;
   let curMoney = 0;
+  let debtAddon = null, curDebt = -1, curDebtLang = ''; // rescue-debt row cache
   let curHp = -1;
   let curSt = -1; // stamina cache (batch 2026-12-09)
+  let curStCeil = -1; // stamina ceiling cache (hunger, life.js stMax)
+  let curDizzy = null; // VIEC code51 #3: fed-0 red flash cache
   // race HUD caches (batch 2026-12-09)
   let curRacePh = '';  // last race phase
   let curRaceTxt = ''; // last race row text
@@ -77,8 +85,20 @@ export function createHUD(ctx) {
   let curRcKey = '';   // results card content key
   let curClock = '';
   let curDead = null;
+  let curBustId = -1, curBustVis = null, curBustWarn = null, curBustW = -1, bustSkipId = -1;
+  // ticket box (1–2 sao "lập biên bản"): same diff-cache idea as the bust screen
+  let curTicketId = -1, curTicketVis = null, curBustKind = '';
   let bigOn = false;
+  let bigZoom = 1;          // wheel/+- zoom of the big map around the player (1 = whole town)
+  let bigHover = null;      // code53: mouse over the big map, canvas px — drives shop hours
+  let lastRects = [];       // code53: placed big-map name rects (overlap test hook)
   let toastTimer = [];
+  // Phây board caches (LOI #57 / GOPY D 2026-12-22) — the board never rebuilds
+  // per frame; these four are the only state it keeps between ticks.
+  let curFeedVer = -1;        // feed.version at the last render
+  let curFeedNew = 0;         // newest post id rendered (drives the slide-in)
+  let curFeedVis = null;      // last board visibility (null = not computed yet)
+  let feedLikeT = 0;          // ticks since the last in-place like refresh
 
   const tState = { f: 0, b: 0, left: 0, right: 0, run: 0, brake: 0, jump: 0, enter: 0 };
 
@@ -93,6 +113,12 @@ export function createHUD(ctx) {
       '  box-shadow:0 2px 10px rgba(0,0,0,.45);color:#f4efe4;text-shadow:0 1px 2px rgba(0,0,0,.85)}',
       '.sh-tl{position:absolute;top:12px;left:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}',
       '#sh-money{padding:6px 12px;font-size:19px;font-weight:800;color:#ffd166;letter-spacing:.4px}',
+      // rescue-debt line (fuel.js ledger): red, right under the money, hidden
+      // at 0₫; static flex flow in .sh-tl so it can never overlap other cells
+      '#sh-debt{display:none;padding:4px 12px;font-size:14px;font-weight:700;color:#ff6b5e;border-color:rgba(255,107,94,.55)}',
+      // narrow (phone portrait) screens: shrink the debt row so it stays left
+      // of the 180px minimap instead of sliding under it
+      '@media (max-width:520px){#sh-debt{font-size:12px;padding:3px 8px}}',
       '#sh-heat{padding:4px 10px;font-size:17px;letter-spacing:3px;display:flex;gap:2px;align-items:center}',
       '#sh-heat .lab{font-size:10px;letter-spacing:1px;opacity:.75;margin-right:5px;font-weight:700}',
       '.sh-star{color:rgba(255,255,255,.22)}.sh-star.on{color:' + hex(KIT.uiRed) + ';text-shadow:0 0 7px ' + hex(KIT.uiRed) + '}',
@@ -105,9 +131,16 @@ export function createHUD(ctx) {
       // stamina bar CSS (batch 2026-12-09): same geometry as the hp bar
       '#sh-stamina{padding:5px 10px;display:flex;align-items:center;gap:7px}',
       '#sh-stamina .lab{font-size:10px;letter-spacing:1px;opacity:.75;margin-right:2px;font-weight:700}',
-      '#sh-stbar{width:84px;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}',
+      '#sh-stbar{width:84px;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden;position:relative}',
       '#sh-stfill{height:100%;width:100%;border-radius:4px;background:#39d98a}',
+      // hunger-lost slice of the stamina bar (life.js stMax ceiling): dim, over the empty tail
+      '#sh-stlost{position:absolute;top:0;height:100%;background:rgba(8,14,30,.55);display:none}',
       '#sh-sval{font-size:12px;font-weight:800;color:#fff;min-width:28px;text-align:right}',
+      // small "Đói" tag in the stamina row while the ceiling is low (< 60)
+      '#sh-sthungry{display:none;font-size:10px;font-weight:800;color:#ffcf5c;letter-spacing:.5px}',
+      // VIEC code51 #3: fed 0 — mild red flash on the stamina row (dizziness)
+      '#sh-stamina.sh-dizzy{animation:shdizzy 1.3s ease-in-out infinite}',
+      '@keyframes shdizzy{0%,100%{background:rgba(255,70,70,0)}50%{background:rgba(255,70,70,.30)}}',
       // race HUD CSS (batch 2026-12-09)
       '#sh-race{padding:4px 10px;font-size:13px;font-weight:800;color:#9ad0ff;letter-spacing:.3px}',
       '#sh-cd{position:absolute;inset:0;display:none;align-items:center;justify-content:center;',
@@ -115,23 +148,44 @@ export function createHUD(ctx) {
       '  text-shadow:0 6px 30px rgba(0,0,0,.85)}',
       '#sh-cd span{display:inline-block;animation:sh-cd-pop .45s ease-out}',
       '@keyframes sh-cd-pop{from{transform:scale(1.7);opacity:.15}to{transform:scale(1);opacity:1}}',
-      '#sh-rcard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 26px;',
+      // VIEC code61: padding 14->9 / hint 9->7 so the card's top edge clears the
+      // centre toast stack at 900x560 (card was 179px tall, toasts reached y194)
+      '#sh-rcard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:9px 26px;',
       '  text-align:center;min-width:260px}',
       '#sh-rcard h2{margin:0 0 8px;font-size:16px;font-weight:900;letter-spacing:2px;color:#ffd166}',
       '#sh-rcard .row{font-size:13px;padding:2.5px 0;color:#f4efe4;white-space:nowrap}',
-      '#sh-rcard .hint{margin-top:9px;font-size:11px;opacity:.7;letter-spacing:1px}',
+      '#sh-rcard .hint{margin-top:7px;font-size:11px;opacity:.7;letter-spacing:1px}',
       '#sh-bigmap{position:absolute;inset:0;display:none;align-items:center;justify-content:center;',
       '  background:rgba(4,8,20,.78);pointer-events:auto;backdrop-filter:blur(2px)}',
       '#sh-bigcard{padding:14px 18px 16px;display:flex;flex-direction:column;gap:9px;align-items:center}',
       '#sh-bigcap{font-size:13px;font-weight:800;letter-spacing:3px;color:' + hex(KIT.uiGold) + '}',
       '#sh-bigcanvas{display:block;width:min(76vmin,680px);height:min(76vmin,680px);border-radius:8px}',
       '#sh-bighint{font-size:11px;opacity:.75;letter-spacing:1px}',
-      '#sh-mapwrap{position:absolute;top:12px;right:12px;padding:5px}',
+      // big-map legend (bản đồ không viết tắt): side panel on wide screens,
+      // collapsible bottom-left sheet on narrow/short ones — never over the map
+      '#sh-legend{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:218px;',
+      '  max-height:94vh;overflow:auto;box-sizing:border-box;background:rgba(8,14,30,.9);',
+      '  border:1px solid rgba(255,209,102,.45);border-radius:9px;padding:6px 10px 8px;',
+      '  color:#f4efe4;font:600 11.5px system-ui}',
+      '#sh-legend .lg-h{display:flex;justify-content:space-between;gap:8px;cursor:pointer;',
+      '  font-weight:800;letter-spacing:1.5px;color:#ffd166;font-size:12px;padding:2px 0 4px}',
+      '#sh-legend .lg-r{display:flex;align-items:center;gap:8px;padding:1.5px 0}',
+      '#sh-legend .lg-r span{white-space:normal;overflow-wrap:break-word}',
+      '#sh-legend.closed .lg-b{display:none}',
+      '@media (max-width:900px),(max-height:430px){#sh-legend{left:6px;top:auto;bottom:6px;transform:none;',
+      '  width:min(250px,64vw);max-height:46vh}}',
+      // extra bottom padding: the street-name tag of streetnames.js sits in this
+      // strip, below the canvas, so it can never cover the arrow or the N tick
+      '#sh-mapwrap{position:absolute;top:12px;right:12px;padding:5px 5px 26px}',
       '#sh-map{display:block;width:180px;height:180px;border-radius:7px}',
       '#sh-spdwrap{position:absolute;right:14px;bottom:14px;padding:4px}',
       '#sh-spd{display:block;width:132px;height:132px}',
-      '#sh-mission{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);min-width:300px;max-width:520px;',
-      '  padding:9px 16px 11px;text-align:center}',
+      // LOI #57 (GOPY D 2026-12-22): the mission board moves INTO the top-left
+      // cluster (flex flow under TIỀN/NÓNG/MÁU/THỂ LỰC/race) — static, so no
+      // other element can overlap it at any resolution; the freed bottom-centre
+      // slot is reused by the bust-warning meter (#sh-bustwarn, LOI #58).
+      '#sh-mission{position:static;min-width:250px;max-width:320px;',
+      '  padding:8px 13px 10px;text-align:center}',
       '#sh-m-vi{font-size:16px;font-weight:800;color:#fff}',
       '#sh-m-en{font-size:11.5px;opacity:.82;margin-top:1px}',
       '#sh-m-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.14);margin-top:7px;overflow:hidden}',
@@ -143,11 +197,51 @@ export function createHUD(ctx) {
       '.sh-toast .vi{font-size:15px;font-weight:800}.sh-toast .en{font-size:11px;opacity:.8;margin-top:1px}',
       '.sh-toast.bye{opacity:0;transform:translateY(-14px)}',
       '@keyframes sh-toast-in{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}',
+      // item 14 (2026-12-22): corner stack (top-left) for police radio chatter
+      // and tight-space hints — small, left-aligned, quick fade.
+      // LOI #57 (GOPY D): the cluster grew (mission board moved in), so the
+      // stack starts at 330px — below the worst case (money 34 + clock 26 +
+      // heat 27 + hp 25 + stam 25 + race 25 + mission 98 + 6×6 gaps + 12
+      // top ≈ 308px) and above the Phây board top (~460px at 660px height).
+      '#sh-toasts-corner{position:absolute;top:330px;left:12px;display:flex;flex-direction:column;',
+      '  gap:5px;align-items:flex-start;width:min(320px,44vw)}',
+      '#sh-toasts-corner .sh-toast{text-align:left;padding:6px 12px;animation-name:sh-toast-in-l}',
+      '#sh-toasts-corner .sh-toast .vi{font-size:12.5px}#sh-toasts-corner .sh-toast .en{font-size:10px}',
+      '#sh-toasts-corner .sh-toast.bye{transform:translateX(-14px)}',
+      // Short windows: the stack would land on the Phây board, so it moves beside
+      // the mission board (right edge 360px) instead.
+      '@media (max-height:650px){#sh-toasts-corner{top:270px;left:372px;width:min(240px,30vw)}}',
+      '@keyframes sh-toast-in-l{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}',
+      // LOI #57 (GOPY D 2026-12-22): always-visible Phây board — bottom-left,
+      // ~320×186, newest 4 posts + follower count. Data from the feed addon;
+      // hidden while story/dialogue, menus, pause, phone, shop, big map, the
+      // mission-photo modal or the title own the screen. On coarse pointers the
+      // joystick owns bottom-left (top ≈ 158px from bottom) → board rides above.
+      '#sh-feed{position:absolute;left:12px;bottom:14px;width:320px;max-height:186px;',
+      '  display:none;overflow:hidden;pointer-events:auto;cursor:pointer;z-index:20;text-align:left;padding:7px 10px 8px}',
+      '#sh-feed .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;',
+      '  font-size:10px;font-weight:800;letter-spacing:1.5px;color:#4f8cff;margin-bottom:5px}',
+      '#sh-feed .fol{font-weight:600;letter-spacing:.2px;color:#9ad0ff;opacity:.92;',
+      '  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '#sh-feed .rows{display:flex;flex-direction:column;gap:4px}',
+      '#sh-feed .rw{display:flex;gap:6px;align-items:flex-start;font-size:var(--fs,13px);line-height:1.34;',
+      '  border-top:1px solid rgba(255,255,255,.1);padding-top:4px}',
+      '#sh-feed .rw:first-child{border-top:none;padding-top:0}',
+      '#sh-feed .rw.new{animation:sh-feed-in .3s ease-out}',
+      '@keyframes sh-feed-in{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}',
+      '#sh-feed .av{flex:none;width:8px;height:8px;border-radius:50%;margin-top:4px}',
+      '#sh-feed .nm{flex:none;max-width:84px;font-weight:800;color:#fff;overflow:hidden;',
+      '  text-overflow:ellipsis;white-space:nowrap}',
+      '#sh-feed .who{font-weight:800;color:#fff}',
+      '#sh-feed .tx{flex:1;min-width:0;color:#f4efe4;word-break:break-word;display:-webkit-box;',
+      '  -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+      '#sh-feed .lk{flex:none;font-size:10.5px;font-weight:700;color:#ff8fa3;margin-top:1px}',
+      '@media (pointer:coarse){#sh-feed{bottom:172px;width:288px}}',
       '.sh-tr{position:absolute;top:12px;right:206px;display:flex;gap:6px}',
       '.sh-icbtn{pointer-events:auto;cursor:pointer;padding:7px 11px;font-size:13px;font-weight:800;color:#ffd166;',
       '  background:rgba(8,14,30,.72);border:1px solid rgba(255,209,102,.35);border-radius:9px}',
       '.sh-icbtn:hover{background:rgba(255,209,102,.18)}',
-      '.sh-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;',
+      '.sh-overlay{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;',
       '  background:rgba(4,8,20,.66);pointer-events:auto;backdrop-filter:blur(2px)}',
       '.sh-card{padding:26px 34px;min-width:320px;max-width:560px;text-align:center}',
       '.sh-card h2{margin:0 0 14px;font-size:26px;letter-spacing:2px;color:' + hex(KIT.uiGold) + '}',
@@ -169,6 +263,13 @@ export function createHUD(ctx) {
       '#sh-title .ctl span{opacity:.85;text-align:left}',
       '#sh-title .ctl-title{margin:12px 0 2px;font-size:14px;font-weight:800;letter-spacing:2px;color:' + hex(KIT.uiGold) + '}',
       '#sh-title .cr{font-size:11px;color:#93a3bb;margin-top:16px}',
+      // VIEC code68: on short viewports (900x560) the title card was taller than
+      // the screen and flex centering clipped the logo top + credits line.
+      '@media (max-height:500px){#sh-title .sh-card{padding:10px 20px}',
+      '  #sh-title h1{font-size:44px}',
+      '  #sh-title .tag{margin:4px 0 8px}#sh-title .ctl-title{margin:6px 0 2px}',
+      '  #sh-title .ctl{gap:2px 14px;font-size:11.5px;margin:8px 0}',
+      '  #sh-title .cr{margin-top:6px}}',
       '#sh-touch{position:absolute;inset:0;pointer-events:none;display:none}',
       '#sh-touch.on{display:block}',
       '#sh-stickbase{position:absolute;left:26px;bottom:30px;width:128px;height:128px;border-radius:50%;',
@@ -208,8 +309,13 @@ export function createHUD(ctx) {
     // top-left: money + heat
     const tl = h('div', 'sh-tl', R);
     el.money = h('div', 'sh-panel', tl, '0₫'); el.money.id = 'sh-money';
+    // rescue debt (fuel.js 'hanoi36_fuel' ledger) — red line under the money,
+    // shown only while debt > 0 so the player always knows rescue is not free
+    el.debt = h('div', 'sh-panel', tl, ''); el.debt.id = 'sh-debt';
     // clock (user 2026-12-09: "hiển thị thời gian... để biết tối sáng")
-    el.clock = h('div', 'sh-panel', tl, '☀ 12:00'); el.clock.id = 'sh-clock';
+    // LOI #25: placeholder was '☀ 12:00' — the ☀ rendered as tofu until the
+    // first clock update; ASCII day word matches the #19b clock format below.
+    el.clock = h('div', 'sh-panel', tl, 'NGÀY 12:00'); el.clock.id = 'sh-clock';
     const heatRow = h('div', 'sh-panel', tl); heatRow.id = 'sh-heat';
     el.heatLab = h('span', 'lab', heatRow, 'HEAT');
     el.stars = [];
@@ -222,10 +328,13 @@ export function createHUD(ctx) {
     el.hpVal = h('span', null, hpRow, '100'); el.hpVal.id = 'sh-hval';
     // stamina bar (batch 2026-12-09): mirrors the hp row
     const stRow = h('div', 'sh-panel', tl); stRow.id = 'sh-stamina';
+    el.stRow = stRow;
     el.stLab = h('span', 'lab', stRow, 'THỂ LỰC');
     const stBar = h('div', null, stRow); stBar.id = 'sh-stbar';
     el.stFill = h('div', null, stBar); el.stFill.id = 'sh-stfill';
+    el.stLost = h('div', null, stBar); el.stLost.id = 'sh-stlost';
     el.stVal = h('span', null, stRow, '100'); el.stVal.id = 'sh-sval';
+    el.stHungry = h('span', null, stRow, 'Đói'); el.stHungry.id = 'sh-sthungry';
     // race HUD (batch 2026-12-09): row under stamina bar, hidden until racing
     el.race = h('div', 'sh-panel', tl, 'Hạng - · Vòng -'); el.race.id = 'sh-race';
     el.race.style.display = 'none';
@@ -237,7 +346,7 @@ export function createHUD(ctx) {
     el.rcard = rc;
     h('h2', null, rc, 'KẾT THÚC CUỘC ĐUA');
     el.rcRows = h('div', null, rc);
-    h('div', 'hint', rc, 'Nhấn R để thoát');
+    h('div', 'hint', rc, '[R] đua lại · [Esc] thôi');
 
     // top-right: minimap
     const mw = h('div', 'sh-panel', R, ''); mw.id = 'sh-mapwrap';
@@ -256,8 +365,9 @@ export function createHUD(ctx) {
     el.spd = h('canvas', null, sw); el.spd.id = 'sh-spd';
     el.spd.width = 264; el.spd.height = 264; // CSS 132px
 
-    // bottom-center: mission panel
-    const mp = h('div', 'sh-panel', R); mp.id = 'sh-mission';
+    // LOI #57 (GOPY D): mission board joins the top-left cluster (below the
+    // race row) instead of bottom-centre — flex flow guarantees no overlap.
+    const mp = h('div', 'sh-panel', tl); mp.id = 'sh-mission';
     el.mVi = h('div', null, mp, '—'); el.mVi.id = 'sh-m-vi';
     el.mEn = h('div', null, mp, ''); el.mEn.id = 'sh-m-en';
     const bar = h('div', null, mp); bar.id = 'sh-m-bar';
@@ -265,22 +375,75 @@ export function createHUD(ctx) {
 
     // toasts
     el.toasts = h('div', null, R); el.toasts.id = 'sh-toasts';
+    el.mission = mp;
+    // item 14 (2026-12-22): corner stack for police radio + tight-space hints
+    el.toastsCorner = h('div', null, R); el.toastsCorner.id = 'sh-toasts-corner';
+    // LOI #57 (GOPY D): always-visible Phây board, bottom-left (re-renders
+    // only when feed.version changes). Separate from the old bottom-right
+    // notice panel (LOI #40, asserted by tools/studio/q2_loi40.py) — both stay.
+    const fb = h('div', 'sh-panel', R, ''); fb.id = 'sh-feed';
+    const fbhd = h('div', 'hd', fb);
+    h('span', null, fbhd, 'FACEBOOK');
+    el.feedHd = fbhd;
+    el.feedFol = h('span', 'fol', fbhd, '');
+    el.feedRows = h('div', 'rows', fb);
+    el.feed = fb;
 
-    // death overlay (user 2026-12-09: death now exists)
+    // death overlay (user 2026-12-09: death now exists).
+    // VIEC code48 #4: fully dark screen for the 2 s down-time (was a red tint),
+    // wake happens at the hospital gate — no "respawning" promise.
     el.dead = h('div', null, R); el.dead.id = 'sh-dead';
-    el.dead.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(70,0,0,.42);pointer-events:none;z-index:40';
+    el.dead.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(0,0,0,.97);pointer-events:none;z-index:40';
     const dVi = h('div', null, el.dead, 'BẠN ĐÃ GỤC');
     dVi.style.cssText = 'font:900 44px system-ui;color:#ff4433;text-shadow:0 2px 10px #000;letter-spacing:2px';
-    const dEn = h('div', null, el.dead, 'You went down — respawning…');
-    dEn.style.cssText = 'font:600 15px system-ui;color:#ffdddd;margin-top:6px;text-shadow:0 1px 4px #000';
+    const dEn = h('div', null, el.dead, '');   // VIEC code48 #4: darkness only, no subtitle
+    dEn.style.cssText = 'display:none';
+
+    // GOPY E (#58): arrest screen — "BỊ BẮT" for ~4 s: the real violations,
+    // the star-scaled fine, what is left in the wallet and whether the running
+    // mission survives. Enter skips once, auto-hide at 4.2 s; pointer-events
+    // none so gameplay keys keep flowing underneath.
+    el.bust = h('div', null, R); el.bust.id = 'sh-bust';
+    el.bust.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(8,8,26,.66);pointer-events:none;z-index:42;text-align:center';
+    const bVi = h('div', null, el.bust, 'BỊ BẮT');
+    bVi.style.cssText = 'font:900 46px system-ui;color:#ff3344;text-shadow:0 2px 12px #000;letter-spacing:3px';
+    const bEn = h('div', null, el.bust, 'BUSTED — the police caught up with you');
+    bEn.style.cssText = 'font:600 14px system-ui;color:#ffd7d7;margin-top:4px;text-shadow:0 1px 4px #000';
+    el.bustLines = h('div', null, el.bust, '');
+    // VIEC code57 #4: keep long broke-wording lines inside the viewport
+    el.bustLines.style.cssText = 'font:600 15px system-ui;color:#fff;margin-top:10px;text-shadow:0 1px 4px #000;line-height:1.55;max-width:min(560px,92vw);overflow-wrap:break-word;padding:0 12px';
+    // "ĐANG BỊ BẮT" meter — fills while a chaser holds the 2 s arrest window.
+    el.bustWarn = h('div', null, R); el.bustWarn.id = 'sh-bustwarn';
+    el.bustWarn.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:132px;display:none;flex-direction:column;align-items:center;pointer-events:none;z-index:21';
+    const bwT = h('div', null, el.bustWarn, 'ĐANG BỊ BẮT');
+    el.bustWarnT = bwT;   // label swaps to "Đang bị lập biên bản..." at 1–2 sao
+    bwT.style.cssText = 'font:800 13px system-ui;color:#ff6b6b;text-shadow:0 1px 3px #000;letter-spacing:1px';
+    const bwTr = h('div', null, el.bustWarn, '');
+    bwTr.style.cssText = 'width:220px;height:7px;margin-top:4px;background:rgba(0,0,0,.55);border:1px solid #7a1f1f;border-radius:4px;overflow:hidden';
+    el.bustWarnFill = h('div', null, bwTr, '');
+    el.bustWarnFill.style.cssText = 'width:0%;height:100%;background:linear-gradient(90deg,#ff9d4d,#ff3344)';
+    // Ticket box (1–2 sao "lập biên bản"): a short notice, NOT the full-screen
+    // BỊ BẮT overlay — fine, real faults, and the broke warning. ~4 s, then gone.
+    el.ticket = h('div', null, R); el.ticket.id = 'sh-ticket';
+    el.ticket.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:170px;display:none;flex-direction:column;align-items:center;gap:3px;pointer-events:none;z-index:22;background:rgba(10,12,24,.88);border:1px solid #d4a537;border-radius:10px;padding:10px 16px;max-width:min(560px,92vw);text-align:center';
+    el.ticketLines = h('div', null, el.ticket, '');
+    el.ticketLines.style.cssText = 'font:600 14px system-ui;color:#ffe9b0;text-shadow:0 1px 3px #000;line-height:1.5';
+    // Enter skips the arrest screen once (capture phase: beats dialogue keys
+    // that would otherwise swallow the first Enter).
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || el.bust.style.display !== 'flex') return;
+      const lb = ctx.police && ctx.police.lastBust;
+      bustSkipId = lb ? lb.id : bustSkipId;
+      e.preventDefault(); e.stopPropagation();
+    }, true);
 
     // shop panel (user 2026-12-09: "có tiền thì mua được gì")
     el.shop = h('div', null, R); el.shop.id = 'sh-shop';
     el.shop.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:none;background:rgba(12,14,20,.95);border:1px solid #d4a537;border-radius:12px;padding:14px 16px;min-width:320px;max-width:92vw;z-index:50;color:#eee;font:500 13px system-ui;box-shadow:0 8px 40px #000';
-    const shT = h('div', null, el.shop, 'TIỆM HÀNG — STREET SHOP');
+    const shT = h('div', null, el.shop, 'CỬA HÀNG — STREET SHOP');
     shT.style.cssText = 'font-weight:900;color:#ffd24a;font-size:15px;margin-bottom:8px;letter-spacing:1px';
     el.shopList = h('div', null, el.shop);
-    const shH = h('div', null, el.shop, 'Nhấn [T] hoặc [ESC] để đóng');
+    const shH = el.shopFoot = h('div', null, el.shop, '');
     shH.style.cssText = 'opacity:.6;font-size:11px;margin-top:8px;text-align:center';
 
     buildBigMap(R);
@@ -291,14 +454,24 @@ export function createHUD(ctx) {
     applyMuteUI();
     // gate-2 fix: main.js's fixed-step loop never ticks the HUD, so the
     // minimap/speedo canvases stayed blank all session. Drive update() from
-    // our own rAF loop instead (update is cheap and idempotent).
+    // our own loop instead (update is cheap and idempotent).
+    // LOI #29: the QA harness gates rAF into a ONE-slot queue (lib.py) and
+    // steps frames with __one(); a self-re-registering rAF loop here would
+    // own that slot forever, starving main.js frame() — camera.update and
+    // render then never run during mission runs and QA shots catch a stale
+    // or cleared canvas ("player-less" frames). Under the gate (__run===false)
+    // schedule with setTimeout so the slot stays reserved for frame();
+    // real browsers (no gate, __run undefined) keep the rAF path unchanged.
+    const loop = () => {
+      if (window.__run === false) setTimeout(tick, 16); else requestAnimationFrame(tick);
+    };
     const tick = () => {
-      requestAnimationFrame(tick);
+      loop();
       if (!mounted) return;
       update(ctx.player ? ctx.player.state : null, ctx.missions, null);
       if (bigOn) drawBigMap();
     };
-    requestAnimationFrame(tick);
+    loop();
   }
 
   // ---- pause menu ----
@@ -308,6 +481,11 @@ export function createHUD(ctx) {
     el.pTitle = h('h2', null, card, 'TẠM DỪNG');
     el.pResume = h('button', 'sh-btn primary', card, 'Tiếp tục');
     el.pRestart = h('button', 'sh-btn', card, 'Chơi lại nhiệm vụ');
+    el.pQuit = h('button', 'sh-btn', card, 'Bỏ nhiệm vụ đang làm');
+    el.pQuit.addEventListener('click', () => {
+      pause(false); if (ctx.setPaused) ctx.setPaused(false);
+      if (ctx.story && ctx.story.giveUp) ctx.story.giveUp();
+    });
     const rowL = h('div', 'sh-row', card);
     el.pLangVi = h('button', 'sh-btn', rowL, 'Tiếng Việt');
     el.pLangEn = h('button', 'sh-btn', rowL, 'English');
@@ -353,6 +531,9 @@ export function createHUD(ctx) {
       hideTitle();
       if (onStartCb) { const f = onStartCb; onStartCb = null; f(); }
     });
+    window.addEventListener('keydown', (e) => {   // Enter works as well as the mouse
+      if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && onStartCb && ov.style.display !== 'none') { e.preventDefault(); e.stopImmediatePropagation(); el.tStart.click(); }
+    }, true);
     el.titleOv = ov;
     fillTexts();
   }
@@ -360,7 +541,9 @@ export function createHUD(ctx) {
     const S = STR[lang];
     if (el.tTag) el.tTag.textContent = S.tagline;
     if (el.tStart) el.tStart.textContent = S.start;
-    if (el.tCr) el.tCr.textContent = S.credits;
+    // the release bundle is game.<hash>.js: show its first 4 characters, so a player can tell which build is open
+    const b = document.querySelector('link[rel="modulepreload"][href*="game."]'), m = b && /game\.([0-9a-f]{4})/.exec(b.getAttribute('href'));
+    if (el.tCr) el.tCr.textContent = S.credits + (m ? ' · ' + (S === STR.en ? 'build ' : 'bản ') + m[1] : '');
     if (el.tCtlTitle) el.tCtlTitle.textContent = S.controlsTitle;
     if (el.tCtl) {
       el.tCtl.innerHTML = '';
@@ -376,7 +559,8 @@ export function createHUD(ctx) {
     if (el.heatLab) el.heatLab.textContent = lang === 'vi' ? 'NÓNG' : 'HEAT';
     if (el.hpLab) el.hpLab.textContent = lang === 'vi' ? 'MÁU/HP' : 'HEALTH/MÁU';
     if (el.bigCap) el.bigCap.textContent = lang === 'vi' ? 'BẢN ĐỒ — PHỐ HÀ NỘI' : 'MAP — HANOI STREETS';
-    if (el.bigHint) el.bigHint.textContent = lang === 'vi' ? 'Lăn chuột để phóng to · M hoặc click để đóng' : 'Wheel to zoom · M or click to close';
+    if (el.bigHint) el.bigHint.textContent = lang === 'vi' ? 'Lăn chuột hoặc +- để phóng to · M hoặc bấm chuột để đóng' : 'Wheel or +- to zoom · Press M or click to close';
+    paintLegend();   // keep legend words in the new language
     applyMuteUI();
   }
 
@@ -471,6 +655,11 @@ export function createHUD(ctx) {
 
   // ---- minimap ----
   const VIEW = 250; // metres from player to map edge
+  // GOPY #54 (LOI #54): minimap xoay kiểu GTA — hướng đi luôn chỉ LÊN trên màn hình,
+  // toàn bộ bản đồ xoay quanh người chơi. mapRot = góc nhìn đã làm mượt (rad);
+  // lastW2M = ánh xạ world→map của frame gần nhất (hook test mapXY).
+  let mapRot = null;
+  let lastW2M = null;
   // objective marker: lantern = glowing 5-point star, start = gold diamond, else green diamond
   function drawMarker(g, m, mx, my, s2) {
     g.save();
@@ -507,25 +696,48 @@ export function createHUD(ctx) {
     const S = cv.width, c = S / 2;
     const scale = S / (VIEW * 2);
     const px = ps ? ps.x : 0, pz = ps ? ps.z : 0;
-    const W2M = (wx, wz) => [c + (wx - px) * scale, c + (wz - pz) * scale];
+    // GOPY #54: góc xoay = hướng nhìn (camera khi lái/đi bộ, heading khi thiếu camera).
+    // Nội suy cung ngắn nhất qua ±180° (không giật), snap khi đã khớp ⇒ đứng yên không rung.
+    const cam0 = ctx.player && ctx.player.camera;
+    const hh = (cam0 && typeof cam0.yaw === 'number') ? cam0.yaw
+      : (ps ? (ps.heading || 0) : 0);
+    if (mapRot === null) mapRot = hh;
+    else {
+      const dd = Math.atan2(Math.sin(hh - mapRot), Math.cos(hh - mapRot));
+      mapRot = Math.abs(dd) < 2e-3 ? hh : mapRot + dd * 0.22;
+    }
+    // forward thế giới = (sin h, cos h); sau khi xoay theo th = h + π thì forward
+    // chạm (0,−1) = trên màn hình. Bắc thật = world −z ⇒ chữ N chạy quanh viền.
+    const th = mapRot + Math.PI, ct = Math.cos(th), sth = Math.sin(th);
+    const W2M = (wx, wz) => {
+      const dx = (wx - px) * scale, dz = (wz - pz) * scale;
+      return [c + dx * ct - dz * sth, c + dx * sth + dz * ct];
+    };
+    lastW2M = W2M;
     g.clearRect(0, 0, S, S);
-    // a map base (e.g. the real-Hanoi street map under ?map=osm) replaces the
-    // schematic backdrop/lakes/road graph below
-    if (!(mapBase && mapBase(g, px, pz, scale, S, S, false))) {
     // backdrop
     g.fillStyle = 'rgba(10,17,34,0.92)';
     g.fillRect(0, 0, S, S);
-    // water bodies for context
+    // water bodies for context (ellipse xoay theo th để hồ không "đứng" khi map xoay)
     const pois = (ctx.city && ctx.city.pois) || {};
     const tay = pois.tayLake || LAYOUT.tayLake;
     const lk = pois.lake || LAYOUT.lake;
     g.fillStyle = 'rgba(46,111,106,0.75)';
     g.beginPath();
-    g.ellipse(...W2M(tay.x, tay.z), tay.rx * scale, tay.rz * scale, 0, 0, Math.PI * 2);
+    g.ellipse(...W2M(tay.x, tay.z), tay.rx * scale, tay.rz * scale, th, 0, Math.PI * 2);
     g.fill();
     g.beginPath();
-    g.ellipse(...W2M(lk.x, lk.z), lk.rx * scale, lk.rz * scale, 0, 0, Math.PI * 2);
+    g.ellipse(...W2M(lk.x, lk.z), lk.rx * scale, lk.rz * scale, th, 0, Math.PI * 2);
     g.fill();
+    // code53 VIEC #2: the Red River on the minimap too — water colour, under roads
+    if (ctx.city && ctx.city.riverX) {
+      const hw = ctx.city.riverHW || 110;
+      g.fillStyle = 'rgba(126,78,50,0.85)';   // silt-brown like the world water
+      g.beginPath();
+      for (let z = -1240; z <= 1240; z += 40) g.lineTo(...W2M(ctx.city.riverX(z) - hw, z));
+      for (let z = 1240; z >= -1240; z -= 40) g.lineTo(...W2M(ctx.city.riverX(z) + hw, z));
+      g.closePath(); g.fill();
+    }
     // roads
     const roads = ctx.city && ctx.city.roads;
     if (roads && roads.nodes && roads.edges) {
@@ -556,8 +768,46 @@ export function createHUD(ctx) {
         if (any) g.stroke();
       }
     }
+    // code53 VIEC #2: bridges read as bridges on the minimap (red, like the big
+    // map) + the "Sông Hồng" name pinned toward the river (edge when off-view)
+    {
+      const roads2 = ctx.city && ctx.city.roads;
+      if (roads2 && roads2.edges) {
+        const nodes2 = roads2.nodes;
+        g.strokeStyle = hex(KIT.bridgeRed);
+        g.lineWidth = 2.6 * (S / 360);
+        g.lineCap = 'round';
+        g.beginPath();
+        let anyB = false;
+        for (const e of roads2.edges) {
+          if (!e.y) continue;
+          const na = nodes2[e.a], nb = nodes2[e.b];
+          if (!na || !nb) continue;
+          g.moveTo(...W2M(na.x, na.z)); g.lineTo(...W2M(nb.x, nb.z)); anyB = true;
+        }
+        const hb = LAYOUT.hucBridge;
+        if (hb) { g.moveTo(...W2M(hb.x0, hb.z0)); g.lineTo(...W2M(hb.x1, hb.z1)); anyB = true; }
+        if (anyB) g.stroke();
+      }
+      if (ctx.city && ctx.city.riverX) {
+        const lz = clamp(pz, -1150, 1150), mg = S / 9;
+        const [lx, ly] = W2M(ctx.city.riverX(lz), lz);
+        g.font = '700 ' + Math.round(S / 30) + 'px system-ui';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.lineWidth = 3; g.strokeStyle = 'rgba(8,13,28,0.9)';
+        if (lx > 4 && lx < S - 4 && ly > 4 && ly < S - 4 && Math.abs(ctx.city.riverX(lz) - px) < 420) {   // the name belongs on the water: no river in view, no name
+          const tx = clamp(lx, mg * 1.6, S - mg * 1.6), ty = clamp(ly, mg, S - mg);
+          g.strokeText('Sông Hồng', tx, ty);
+          g.fillStyle = 'rgba(150,205,225,0.95)';
+          g.fillText('Sông Hồng', tx, ty);
+        }
+      }
     }
     // mission markers: diamonds (gold = start, green = target), lantern stars
+    // LOI #40: dim unrelated mission dots on the MINIMAP while a story mission
+    // runs so the destination star (story.js map layer) reads clearly; rivals stay bright.
+    const mDim = storyActive();
+    if (mDim) g.globalAlpha = 0.3;
     if (missions && missions.markers) {
       let nl = null, nd = Infinity;
       for (const m of missions.markers()) {
@@ -574,11 +824,12 @@ export function createHUD(ctx) {
       // edge arrow + distance to the nearest uncollected lantern
       if (nl) {
         const a = Math.atan2(nl.z - pz, nl.x - px);
+        const as = a + th;                 // GOPY #54: hướng trên map đã xoay
         const r = c - 20;
-        const ax = c + Math.cos(a) * r, ay = c + Math.sin(a) * r;
+        const ax = c + Math.cos(as) * r, ay = c + Math.sin(as) * r;
         g.save();
         g.translate(ax, ay);
-        g.rotate(a);
+        g.rotate(as);
         g.fillStyle = hex(KIT.lantern);
         g.strokeStyle = 'rgba(0,0,0,0.85)';
         g.lineWidth = 2;
@@ -586,8 +837,8 @@ export function createHUD(ctx) {
         g.moveTo(11, 0); g.lineTo(-7, -8); g.lineTo(-3, 0); g.lineTo(-7, 8); g.closePath();
         g.fill(); g.stroke();
         g.restore();
-        const lx = clamp(c + Math.cos(a) * (r - 22), 22, S - 22);
-        const ly = clamp(c + Math.sin(a) * (r - 22), 12, S - 12);
+        const lx = clamp(c + Math.cos(as) * (r - 22), 22, S - 22);
+        const ly = clamp(c + Math.sin(as) * (r - 22), 12, S - 12);
         g.font = 'bold ' + Math.round(S / 16) + 'px sans-serif';
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.85)';
@@ -597,6 +848,7 @@ export function createHUD(ctx) {
         g.fillText(txt, lx, ly);
       }
     }
+    if (mDim) g.globalAlpha = 1;
     // rival dots (batch 2026-12-09): race rivals in orange, under the player arrow
     const rsv = raceState();
     if (rsv && rsv.rivals) {
@@ -612,11 +864,9 @@ export function createHUD(ctx) {
       }
     }
     drawMapLayers(g, W2M, S, false);
-    // player arrow (heading h -> forward (sin h, cos h); screen up = -z)
-    const hh = ps ? (ps.heading || 0) : 0;
+    // player arrow — GOPY #54: trên map đã xoay, hướng đi luôn chỉ LÊN (không rotate)
     g.save();
     g.translate(c, c);
-    g.rotate(Math.PI - hh);
     g.fillStyle = '#ffffff';
     g.strokeStyle = 'rgba(0,0,0,0.9)';
     g.lineWidth = 2.5;
@@ -625,21 +875,28 @@ export function createHUD(ctx) {
     g.closePath();
     g.fill(); g.stroke();
     g.restore();
-    // north tick
+    // north tick — GOPY #54: chữ N chạy quanh viền theo hướng Bắc thật
+    // (Bắc = world −z ⇒ góc viền = mapRot + π/2; quay mặt về Bắc thì N ở trên)
+    const na = mapRot + Math.PI / 2;
+    const ncx = c + Math.cos(na) * (c - 16), ncy = c + Math.sin(na) * (c - 16);
     g.fillStyle = 'rgba(255,255,255,0.9)';
     g.font = '700 17px system-ui';
-    g.textAlign = 'center';
-    g.fillText('N', c, 20);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('N', ncx, ncy);
     g.strokeStyle = 'rgba(255,255,255,0.55)';
     g.lineWidth = 2;
-    g.beginPath(); g.moveTo(c, 24); g.lineTo(c, 32); g.stroke();
+    g.beginPath();
+    g.moveTo(c + Math.cos(na) * (c - 27), c + Math.sin(na) * (c - 27));
+    g.lineTo(c + Math.cos(na) * (c - 35), c + Math.sin(na) * (c - 35));
+    g.stroke();
     // frame
     g.strokeStyle = 'rgba(255,209,102,0.4)';
     g.lineWidth = 2;
     g.strokeRect(1, 1, S - 2, S - 2);
   }
 
-  // ---- speedometer ----
+  // ---- speedometer (only while riding) ----
+  let spdOn = true;
   function drawSpeedo(ps) {
     const cv = el.spd;
     if (!cv) return;
@@ -692,7 +949,7 @@ export function createHUD(ctx) {
     g.font = '700 14px system-ui';
     g.fillText('km/h', c, c + S * 0.20);
     const onFoot = ps && ps.onFoot;
-    const gear = onFoot ? 'N' : kmh < 2 ? 'N' : kmh < 25 ? '1' : kmh < 50 ? '2' : kmh < 75 ? '3' : '4';
+    const gear = onFoot ? 'N' : kmh < 2 ? 'N' : kmh < 20 ? '1' : kmh < 40 ? '2' : kmh < 60 ? '3' : '4';
     g.fillStyle = hex(KIT.uiGold);
     g.font = '800 22px system-ui';
     g.fillText(gear, c, c - S * 0.13);
@@ -706,11 +963,25 @@ export function createHUD(ctx) {
     const money = (ps && typeof ps.money === 'number') ? ps.money
       : (missions && missions.money) || 0;
     if (money !== curMoney) { curMoney = money; el.money.textContent = fmtVND(money); }
+    // rescue debt row (fuel.js ledger) — red, right under the money; static
+    // flow inside .sh-tl so it can never overlap other cells at any size
+    if (!debtAddon) debtAddon = (ctx.addons || []).find((a) => a && a.id === 'fuel' && typeof a.debt === 'number') || null;
+    const dv = debtAddon && debtAddon.debt > 0 ? Math.round(debtAddon.debt) : 0;
+    if (dv !== curDebt || lang !== curDebtLang) {
+      curDebt = dv; curDebtLang = lang;
+      el.debt.style.display = dv > 0 ? 'block' : 'none';
+      if (dv > 0) el.debt.textContent = (lang === 'en' ? 'Rescue debt: ' : 'Nợ cứu hộ: ') + fmtVND(dv);
+    }
     // clock: dayT 0=sunrise 06:00, .25=noon, .5=sunset, .75=midnight
     const dayT = (ctx && ctx.state && typeof ctx.state.dayT === 'number') ? ctx.state.dayT : 0.25;
     const hrs = (6 + dayT * 24) % 24;
-    const night = dayT > 0.52 && dayT < 0.98;
-    const clk = (night ? '🌙 ' : '☀ ') + String(Math.floor(hrs)).padStart(2, '0') +
+    // LOI: use the real darkness factor (same source as radio/feed) — the old
+    // dayT window said NGÀY through dusk 18:00-19:12 and pre-dawn 05:31-06:00
+    const night = ((ctx && ctx.night) || 0) > 0.5;
+    // LOI #19b: day/night word — the 🌙/☀ emoji rendered as tofu boxes in every
+    // headless shot without an emoji font; LOI #30 restores the diacritics
+    // (ĐÊM/NGÀY) — letters are not tofu, only emoji-range codepoints were
+    const clk = (night ? 'ĐÊM ' : 'NGÀY ') + String(Math.floor(hrs)).padStart(2, '0') +
       ':' + String(Math.floor((hrs % 1) * 60)).padStart(2, '0');
     if (clk !== curClock) { curClock = clk; el.clock.textContent = clk; }
     // death overlay
@@ -718,6 +989,57 @@ export function createHUD(ctx) {
     if (dead !== curDead) {
       curDead = dead;
       el.dead.style.display = dead ? 'flex' : 'none';
+    }
+    // GOPY E (#58): arrest overlay + "ĐANG BỊ BẮT" meter. Diff-cached —
+    // lastBust is written once per bust and the meter width only moves when
+    // the rounded percent changes, so there is no per-frame DOM rebuild.
+    const pol = ctx.police || null;
+    const lb = pol ? pol.lastBust : null;
+    if (lb && lb.id !== curBustId) {
+      curBustId = lb.id;
+      el.bustLines.textContent = '';
+      for (const s of lb.vi) {
+        const d = document.createElement('div');
+        d.textContent = s;
+        el.bustLines.appendChild(d);
+      }
+    }
+    const bustVis = !!(lb && lb.id !== bustSkipId && Date.now() - lb.at < 4200);
+    if (bustVis !== curBustVis) {
+      curBustVis = bustVis;
+      el.bust.style.display = bustVis ? 'flex' : 'none';
+    }
+    const prog = (pol && pol.bustProg) ? pol.bustProg : 0;
+    const warn = !bustVis && prog > 0.02 && prog < 1;
+    if (warn !== curBustWarn) {
+      curBustWarn = warn;
+      el.bustWarn.style.display = warn ? 'flex' : 'none';
+    }
+    if (warn) {
+      const w = Math.round(prog * 100);
+      if (w !== curBustW) { curBustW = w; el.bustWarnFill.style.width = w + '%'; }
+      // 1–2 sao: the same meter means a ticket is being written
+      const kind = (pol && pol.bustKind) ? pol.bustKind() : 'bust';
+      if (kind !== curBustKind) {
+        curBustKind = kind;
+        el.bustWarnT.textContent = kind === 'ticket' ? 'Đang bị lập biên bản...' : 'ĐANG BỊ BẮT';
+      }
+    }
+    // ticket notice (1–2 sao): short box for ~4.2 s, diff-cached on lastTicket.id
+    const lt = pol ? pol.lastTicket : null;
+    if (lt && lt.id !== curTicketId) {
+      curTicketId = lt.id;
+      el.ticketLines.textContent = '';
+      for (const s of lt.vi) {
+        const d = document.createElement('div');
+        d.textContent = s;
+        el.ticketLines.appendChild(d);
+      }
+    }
+    const tVis = !!(lt && Date.now() - lt.at < 4200);
+    if (tVis !== curTicketVis) {
+      curTicketVis = tVis;
+      el.ticket.style.display = tVis ? 'flex' : 'none';
     }
     const heat = ps ? clamp(Math.round(ps.heat || 0), 0, 3) : 0;
     el.stars.forEach((s, i) => s.classList.toggle('on', i < heat));
@@ -730,50 +1052,118 @@ export function createHUD(ctx) {
       el.hpFill.style.background = hp < 30 ? hex(KIT.uiRed)
         : 'linear-gradient(90deg,' + hex(KIT.uiGreen) + ',' + hex(KIT.uiGold) + ')';
     }
-    // stamina bar (batch 2026-12-09): player.state.stamina 0..100, undefined = 100
-    const st = ps && typeof ps.stamina === 'number' ? clamp(ps.stamina, 0, 100) : 100;
+    // stamina bar (batch 2026-12-09): player.state.stamina 0..100, undefined = 100.
+    // hunger ceiling (life.js stMax) applies FIRST: the number and the fill both
+    // show the effective min(st, stMax) — before, the number read raw stamina
+    // (e.g. 100 in autopilot, which skips the ceiling drain) while the bar was
+    // cut at stMax (e.g. 25), so number and bar disagreed when hungry.
+    const stCeil = ps && typeof ps.stMax === 'number' ? clamp(ps.stMax, 0, 100) : 100;
+    const st = Math.min(ps && typeof ps.stamina === 'number' ? clamp(ps.stamina, 0, 100) : 100, stCeil);
     if (st !== curSt) {
       curSt = st;
       el.stFill.style.width = st + '%';
       el.stVal.textContent = String(Math.round(st));
       el.stFill.style.background = st < 25 ? '#8a93a5' : '#39d98a';
     }
+    // dim the lost tail past the ceiling, tag the row "Đói" below 60
+    if (stCeil !== curStCeil) {
+      curStCeil = stCeil;
+      el.stLost.style.left = stCeil + '%';
+      el.stLost.style.width = (100 - stCeil) + '%';
+      el.stLost.style.display = stCeil >= 99.5 ? 'none' : 'block';
+      el.stHungry.style.display = stCeil < 60 ? 'inline' : 'none';
+    }
+    // VIEC code51 #3: belly at 0 — the stamina row flashes mild red (dizziness)
+    const dizzy = !!(ps && typeof ps.fed === 'number' && ps.fed <= 0);
+    if (dizzy !== curDizzy) {
+      curDizzy = dizzy;
+      el.stRow.classList.toggle('sh-dizzy', dizzy);
+    }
     // ---- race HUD (batch 2026-12-09): everything gated on window.GH.race.state ----
+    // VIEC code47: when idle the row also carries the free-race guide line
+    // ("Tới vạch xuất phát ... m") or the at-line prompt "[R] Xuất phát".
     const rs = raceState();
     const rph = rs ? rs.phase : 'idle';
-    if (rph !== curRacePh) {
-      curRacePh = rph;
-      el.race.style.display = rph === 'idle' ? 'none' : '';
+    const fr0 = ((typeof window !== 'undefined' && window.GH) || {}).race;
+    const frs = (fr0 && fr0.state) || null;
+    let idleRow = '';
+    if (rph === 'idle' && frs && frs.unlocked) {
+      if (frs.nearLine) idleRow = '[R] Xuất phát';
+      else if (frs.guide) idleRow = 'Tới vạch xuất phát ở hồ Gươm, ' +
+        Math.round(frs.guideD) + ' m. Bấm R lần nữa để thôi.';
+    }
+    const visKey = rph + '|' + idleRow;
+    if (visKey !== curRacePh) {
+      curRacePh = visKey;
+      el.race.style.display = (rph !== 'idle' || idleRow) ? '' : 'none';
       el.rcard.style.display = rph === 'done' ? '' : 'none';
       if (rph !== 'done') curRcKey = '';
     }
-    if (rph !== 'idle' && rs) {
-      const t = Math.max(0, rs.time || 0);
-      const tTxt = Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') +
-        '.' + Math.floor((t % 1) * 10);
+    if (rph === 'done') {
+      // VIEC code61: at 900x560 the centred card lands on the docked quest panel
+      // #st-panel — centre it in the free band right of the panel instead
+      const p = document.getElementById('st-panel');
+      const pr = p && getComputedStyle(p).display !== 'none' ? p.getBoundingClientRect() : null;
+      if (pr && pr.width > 1) {
+        const half = (el.rcard.offsetWidth / 2) || 138;
+        const lo = pr.right + 10 + half, hi = window.innerWidth - 10 - half;
+        const c = Math.min(Math.max(window.innerWidth / 2, lo), Math.max(lo, hi));
+        el.rcard.style.left = Math.round(c) + 'px';
+      } else el.rcard.style.left = '50%';
+      // ...and below the centre toast stack (VIEC code61 task 3): at 900x560 two
+      // wrapped toasts reach y225 while the centred card top sits at y197
+      let topPx = window.innerHeight / 2;
+      if (el.toasts && el.toasts.children.length) {
+        const halfV = (el.rcard.offsetHeight / 2) || 84;
+        let b = 0;
+        for (const c of el.toasts.children) b = Math.max(b, c.getBoundingClientRect().bottom);
+        if (b + 10 + halfV > topPx) topPx = Math.min(b + 10 + halfV, window.innerHeight - 10 - halfV);
+      }
+      el.rcard.style.top = Math.round(topPx) + 'px';
+    }
+    const tt = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') +
+      '.' + Math.floor((t % 1) * 10);
+    if (idleRow) {
+      if (idleRow !== curRaceTxt) { curRaceTxt = idleRow; el.race.textContent = idleRow; }
+    } else if (rph !== 'idle' && rs) {
       const rTxt = 'Hạng ' + (rs.pos != null ? rs.pos : '-') + '/' + (rs.total != null ? rs.total : '-') +
         ' · Vòng ' + (rs.lap != null ? rs.lap : '-') + '/' + (rs.laps != null ? rs.laps : '-') +
-        ' · ' + tTxt;
+        ' · ' + tt(Math.max(0, rs.time || 0));
       if (rTxt !== curRaceTxt) { curRaceTxt = rTxt; el.race.textContent = rTxt; }
     }
     // countdown / GO! overlay
     if (rph === 'count') setCd(String(Math.max(1, Math.ceil(rs.countdown || 0))));
     else if (rph === 'race' && (rs.time || 0) < 0.9) setCd('GO!');
     else setCd('');
-    // results card rows
+    // results card rows (VIEC code47: no +/- signs, plus time/record/half rows)
     if (rph === 'done' && rs && rs.results && rs.results.length) {
-      const key = rs.results.map(r => r.name + '|' + r.pos + '|' + r.money).join(';');
+      const key = rs.results.map(r => r.name + '|' + r.pos + '|' + r.money).join(';') +
+        '|' + (rs.time || 0).toFixed(1) + '|' + (rs.record || 0) + '|' + (rs.halfPrize ? 1 : 0);
       if (key !== curRcKey) {
         curRcKey = key;
         el.rcRows.textContent = '';
         for (const r of rs.results) {
           h('div', 'row', el.rcRows,
             r.pos + '. ' + r.name +
-            (r.money > 0 ? '  +' + r.money.toLocaleString('vi-VN') + '₫' : ''));
+            (r.money > 0 ? '  ' + r.money.toLocaleString('vi-VN') + '₫' : ''));
+        }
+        h('div', 'row', el.rcRows, 'Giờ: ' + tt(Math.max(0, rs.time || 0)));
+        if (rs.record > 0) {
+          h('div', 'row', el.rcRows,
+            'Kỷ lục: ' + tt(rs.record) + (rs.newRecord ? ' (mới!)' : ''));
+        }
+        if (rs.halfPrize) {
+          h('div', 'row', el.rcRows, 'Đua lại cùng ngày: nửa thưởng.');
         }
       }
     }
     // mission panel
+    // item 14 (2026-12-22): while a story mission runs, hide the free-roam
+    // board — the story's own bottom-left panel already carries the objective.
+    // item 3 (2026-12-22): also hide it while the story panel shows the idle
+    // "find the next giver" hint — one objective panel at a time; at narrow
+    // widths (390px) the two boards physically overlap (both bottom:16px).
+    el.mission.style.display = storyPanelShown() ? 'none' : '';
     const act = missions && missions.active;
     if (act) {
       const ld = act.data;
@@ -781,10 +1171,23 @@ export function createHUD(ctx) {
         ? act.vi + '  ·  Đèn: ' + (ld.count || 0) + '/' + ld.got.length
         : act.vi;
       el.mEn.textContent = act.en + '  ·  ' + fmtVND(act.reward);
-      const total = act.timerMax || 90;
-      const frac = clamp((act.timer || 0) / total, 0, 1);
+      // 2026-12-15 N7D (N7-MIS-8): nhiệm vụ lantern (m4 "Sưu tầm 10 đèn lồng", 250000đ;
+      // m12 "Thắp đèn đêm hội", 350000đ) KHÔNG có đồng hồ: nhánh 'lantern' trong start()
+      // (40_missions.js:629-636) không gán a.timer/a.timerMax, nên hai trường này đứng yên
+      // ở 0 (:563) còn `a.timer -= dt` (:688) lại kéo timer thành ÂM suốt nhiệm vụ.
+      // Hai dòng dưới đây thì `total = 0 || 90 = 90` và `frac = clamp(timer/90, 0, 1) = 0`
+      // => thanh đồng hồ vẽ rộng 0.0% + MÀU ĐỎ (frac < 0.25) xuyên suốt nhiệm vụ — đúng cái
+      // người chơi luôn hiểu là "sắp hết giờ / sắp thua", trên một nhiệm vụ không có giờ và
+      // không bao giờ thua vì giờ (updLantern :869-886 không đọc timer, không finish(false)).
+      // Đây là hai dòng ĐỌC .timer/.timerMax duy nhất nằm ngoài 40_missions.js.
+      // KHÔNG thêm giới hạn giờ: DEFS m4/m12 cũng không khai báo p.timer, và thêm một điều
+      // kiện thua là quyết định data/scope của chủ tịch. Ở đây chỉ hết hiện: không có giờ
+      // thì thanh đầy + màu thường; tiến độ thật đã có chữ "Đèn: n/N" ở trên (:780-781).
+      const hasTimer = act.timerMax > 0;
+      const total = hasTimer ? act.timerMax : 90;
+      const frac = hasTimer ? clamp((act.timer || 0) / total, 0, 1) : 1;
       el.mFill.style.width = (frac * 100).toFixed(1) + '%';
-      el.mFill.style.background = frac < 0.25
+      el.mFill.style.background = (hasTimer && frac < 0.25)
         ? hex(KIT.uiRed)
         : 'linear-gradient(90deg,' + hex(KIT.uiGold) + ',' + hex(KIT.uiGreen) + ')';
     } else {
@@ -792,8 +1195,15 @@ export function createHUD(ctx) {
       el.mEn.textContent = STR[lang === 'vi' ? 'en' : 'vi'].none;
       el.mFill.style.width = '0%';
     }
+    // LOI #57 (GOPY D): always-visible Phây board bottom-left (diff-cached) +
+    // story objective panel docked under the cluster (self-throttled)
+    updateFeedBoard();
+    dockStoryPanel();
     // speedo + minimap (minimap at ~30 fps is plenty)
-    drawSpeedo(ps);
+    // LOI: was !(ps && ps.onFoot) — true when ps is null, drawing a ghost speedo
+    const ride = !!(ps && !ps.onFoot);
+    if (ride !== spdOn) { spdOn = ride; el.spd.parentNode.style.visibility = ride ? '' : 'hidden'; }
+    if (ride) drawSpeedo(ps);
     mapTick++;
     if (mapTick % 2 === 0) drawMinimap(ps, missions);
   }
@@ -801,35 +1211,225 @@ export function createHUD(ctx) {
   // ---- addon map layers: fn(g, worldToMap, size, isBigMap) drawn under the player arrow ----
   const mapLayers = [];
   function addMapLayer(fn) { if (typeof fn === 'function') mapLayers.push(fn); }
-  // map base: fn(g, px, pz, pxPerMetre, w, h, isBigMap) -> true when it drew the
-  // whole background (then the built-in schematic map is skipped)
-  let mapBase = null;
-  function setMapBase(fn) { mapBase = typeof fn === 'function' ? fn : null; }
-  function drawMapLayers(g, W2M, S, big) {
+  // where the player's own scooter was left: a red dot with a white rim, while on foot
+  function drawOwnRide(g, W2M, S, big) {
+    const pl = ctx.player, v = pl && pl.ownRide, ps = pl && pl.state;
+    if (!v || !ps || !ps.onFoot || !v.state || v.onWater) return;
+    if (Math.hypot(v.state.x - ps.x, v.state.z - ps.z) < 4) return;
+    const p = W2M(v.state.x, v.state.z), r = big ? S / 90 : 5;
+    if (p[0] < r || p[0] > S - r || p[1] < r || p[1] > S - r) return;
+    g.save(); g.globalAlpha = 1;
+    g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2);
+    g.fillStyle = '#e53935'; g.fill();
+    g.lineWidth = big ? 3 : 2; g.strokeStyle = '#fff'; g.stroke();
+    if (big) { g.fillStyle = '#ff9a94'; g.textAlign = 'left'; g.mineName = true; g.imp = true; g.fillText(lang === 'en' ? 'Your scooter' : 'Xe của bạn', p[0] + r, p[1]); g.mineName = false; g.imp = false; }
+    g.restore();
+  }
+  // VIEC code47 free race: checkered-flag icon at the start line (big map,
+  // once unlocked) + gold dashed guide route to it (minimap while guiding,
+  // and the checkpoint route during a race). No storyDest: dims with the rest.
+  function drawRaceLineLayer(g, W2M, S, big) {
+    const fr = (ctx.race && ctx.race.state) || null;
+    if (!fr) return;
+    const px = ctx.player && ctx.player.state;
+    const flag = (x, y, r) => {                       // pole + checkered flag
+      g.strokeStyle = '#fff'; g.lineWidth = big ? 2.4 : 1.8;
+      g.beginPath(); g.moveTo(x, y + r); g.lineTo(x, y - r); g.stroke();
+      const s = r * 0.5, x0 = x, y0 = y - r;
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) {
+        g.fillStyle = (i + j) % 2 ? '#111' : '#fff';
+        g.fillRect(x0 + j * s, y0 + i * s, s, s);
+      }
+    };
+    if (fr.unlocked && big) {
+      const p = W2M(fr.line.x, fr.line.z), r = S / 60;
+      if (p[0] > r && p[0] < S - r && p[1] > r && p[1] < S - r) flag(p[0], p[1], r);
+    }
+    if (!big && fr.guide && px) {                     // guide route: dashed gold
+      g.save();
+      g.strokeStyle = '#ffd54a'; g.lineWidth = 2.5;
+      g.setLineDash([6, 5]);
+      g.beginPath();
+      g.moveTo(S / 2, S / 2);            // player arrow sits at the canvas centre
+      const lp = W2M(fr.line.x, fr.line.z);
+      g.lineTo(lp[0], lp[1]);
+      g.stroke();
+      g.restore();
+      const p = W2M(fr.line.x, fr.line.z), r = 6;
+      if (p[0] > r && p[0] < S - r && p[1] > r && p[1] < S - r) flag(p[0], p[1], r + 2);
+    }
+    if (!big && (fr.phase === 'race' || fr.phase === 'count') && px && fr.cps) {
+      // in-race route: line to the next checkpoint, then on around the circuit
+      const tc = fr.cps[fr.nextCp || 0];
+      if (tc) {
+        g.save();
+        g.strokeStyle = 'rgba(255,213,74,0.9)'; g.lineWidth = 2;
+        g.setLineDash([5, 5]);
+        g.beginPath();
+        g.moveTo(S / 2, S / 2);
+        const tp = W2M(tc.x, tc.z);
+        g.lineTo(tp[0], tp[1]);
+        g.stroke();
+        g.setLineDash([]);
+        g.fillStyle = '#ffd54a';
+        g.beginPath(); g.arc(tp[0], tp[1], 4, 0, Math.PI * 2); g.fill();
+        g.restore();
+      }
+    }
+  }
+  addMapLayer(drawRaceLineLayer);
+  function drawMapLayers(g, W2M, S, big, zoom) {
+    // LOI #40: during a story mission the minimap dims unrelated layers; the
+    // story destination layer (flagged .storyDest) stays full brightness.
+    const dim = storyActive() && !big;
     for (const fn of mapLayers) {
       g.save();
-      try { fn(g, W2M, S, big); } catch (e) { /* a broken layer must not kill the HUD */ }
+      if (dim && !fn.storyDest) g.globalAlpha = 0.3;
+      try { fn(g, W2M, S, big, zoom || 1); } catch (e) { /* a broken layer must not kill the HUD */ }
       g.restore();
+    }
+    drawOwnRide(g, W2M, S, big);
+  }
+
+  // ---- big-map legend: every mark used on the maps, drawn with the same
+  // shapes/colours as the map layers, full Vietnamese words (EN on lang switch)
+  const lgDot = (g, x, y, r, fill, stroke) => {
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = fill; g.fill(); g.lineWidth = 1.4; g.strokeStyle = stroke; g.stroke();
+  };
+  const lgStar = (g, x, y, ro, ri, col) => {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? ri : ro;
+      const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+      if (i) g.lineTo(px, py); else g.moveTo(px, py);
+    }
+    g.closePath(); g.fillStyle = col; g.fill();
+  };
+  const lgDia = (g, x, y, r, col) => {
+    g.save(); g.translate(x, y); g.rotate(Math.PI / 4);
+    g.fillStyle = col; g.fillRect(-r, -r, r * 2, r * 2); g.restore();
+  };
+  const LEGEND = [
+    { vi: 'Bạn ở đây', en: 'You are here', d: (g) => {
+      g.beginPath(); g.moveTo(13, 1); g.lineTo(18, 13); g.lineTo(13, 10.5); g.lineTo(8, 13); g.closePath();
+      g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(0,0,0,.9)'; g.stroke(); } },
+    { vi: 'Điểm nhiệm vụ (vàng: bắt đầu, xanh: đích)', en: 'Mission points (gold: start, green: target)', d: (g) => {
+      lgDia(g, 7, 8, 4, hex(KIT.uiGold)); lgDia(g, 19, 8, 4, hex(KIT.uiGreen)); } },
+    { vi: 'Đèn lồng của nhiệm vụ', en: 'Mission lantern', d: (g) => lgStar(g, 13, 8, 6.5, 3, hex(KIT.lantern)) },
+    { vi: 'Đích nhiệm vụ chính', en: 'Story objective', d: (g) => {
+      lgStar(g, 13, 8, 7, 3.2, '#ffffff'); lgStar(g, 13, 8, 3.8, 1.7, '#ffd166'); } },
+    { vi: 'Xe của bạn', en: 'Your scooter', d: (g) => lgDot(g, 13, 8, 5, '#e53935', '#fff') },
+    { vi: 'Thuyền vịt', en: 'Swan pedal boat', d: (g) => lgDot(g, 13, 8, 5.5, '#f2a7b8', '#fff') },
+    { vi: 'Ca nô', en: 'Speedboat', d: (g) => lgDot(g, 13, 8, 5.5, '#38a0ff', '#fff') },
+    { vi: 'Trực thăng cảnh sát', en: 'Police helicopter', d: (g) => {
+      lgDot(g, 13, 8, 4.5, '#38a0ff', '#fff');
+      g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.beginPath();
+      g.moveTo(4, 8); g.lineTo(22, 8); g.moveTo(13, 2.5); g.lineTo(13, 13.5); g.stroke(); } },
+    { vi: 'Tiệm độ xe', en: 'Tuning shop', d: (g) => lgDot(g, 13, 8, 5.5, '#ff9a3c', '#1b1b1f') },
+    { vi: 'Cây xăng', en: 'Petrol station', d: (g) => lgDot(g, 13, 8, 5.5, '#f07a1a', '#1d4fa3') },
+    { vi: 'Ga metro', en: 'Metro station', d: (g) => {
+      g.strokeStyle = '#18a058'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(2, 8); g.lineTo(24, 8); g.stroke();
+      lgDot(g, 13, 8, 4.5, '#fff', '#0d6e3f'); } },
+    { vi: 'Tiệm vá xe', en: 'Tyre repair', d: (g) => lgDot(g, 13, 8, 5.5, '#ffd54a', '#000') },
+    { vi: 'Cửa hàng', en: 'Shops', d: (g) => {
+      lgDot(g, 13, 8, 5.5, '#f2c230', '#000');
+      g.fillStyle = '#1a1208'; g.font = '800 8px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('₫', 13, 8.5); } },
+    { vi: 'Quán ăn: mở (cam) / đóng (xám)', en: 'Eatery: open (orange) / closed (grey)', d: (g) => {
+      g.fillStyle = '#ff9f1c'; g.fillRect(3, 4, 8, 8); g.fillStyle = '#7a7f8a'; g.fillRect(15, 4, 8, 8); } },
+    { vi: 'Quán bia hơi', en: 'Bia hoi stall', d: (g) => lgDot(g, 13, 8, 5.5, '#ffb347', '#000') },
+    { vi: 'Việc hoặc sự kiện đang làm (!)', en: 'Active job or event (!)', d: (g) => {
+      lgDot(g, 13, 8, 5.5, '#ff4433', '#000');
+      g.fillStyle = '#000'; g.font = '800 8px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('!', 13, 8.5); } },
+    { vi: 'Camera phạt nguội (quá 70 km/h)', en: 'Speed camera (over 70 km/h)', d: (g) => {
+      lgDot(g, 13, 8, 6.8, '#e02020', '#fff');
+      g.fillStyle = '#fff'; g.fillRect(8.8, 5.8, 8.4, 5.4); g.fillRect(11, 4.3, 3.4, 1.8);
+      g.fillStyle = '#e02020'; g.beginPath(); g.arc(13, 8.5, 1.8, 0, Math.PI * 2); g.fill(); } },
+    { vi: 'Bắt đầu đua tính giờ', en: 'Time trial start', d: (g) => {
+      g.beginPath(); g.arc(13, 8, 5.5, 0, Math.PI * 2); g.lineWidth = 2; g.strokeStyle = '#ffc83a'; g.stroke(); } },
+    { vi: 'Đối thủ đua xe', en: 'Race rival', d: (g) => lgDot(g, 13, 8, 5, '#f9a825', 'rgba(0,0,0,.8)') },
+    { vi: 'Vạch xuất phát đua tự do', en: 'Free race start line', d: (g) => {
+      g.strokeStyle = '#fff'; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(9, 14); g.lineTo(9, 2.5); g.stroke();
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) {
+        g.fillStyle = (i + j) % 2 ? '#111' : '#fff';
+        g.fillRect(9 + j * 4, 2.5 + i * 4, 4, 4);
+      } } },
+    { vi: 'Vùng cảnh sát lùng sục', en: 'Police search zone', d: (g) => {
+      g.beginPath(); g.arc(13, 8, 6, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(56,140,255,0.16)'; g.fill();
+      g.setLineDash([3, 2]); g.strokeStyle = 'rgba(255,70,70,0.9)'; g.lineWidth = 1.4; g.stroke();
+      g.setLineDash([]); } },
+  ];
+  let legendClosed = true, legendInit = false;
+  function buildLegend(ov) {
+    const box = h('div', null, ov); box.id = 'sh-legend';
+    box.addEventListener('click', (e) => e.stopPropagation());   // overlay click closes the map
+    const hd = h('div', 'lg-h', box, '');
+    el.legendTtl = h('span', null, hd, '');
+    el.legendTg = h('span', null, hd, '▾');
+    el.legendBody = h('div', 'lg-b', box, '');
+    hd.addEventListener('click', () => { legendClosed = !legendClosed; paintLegend(); });
+    paintLegend();
+  }
+  function paintLegend() {
+    if (!el.legendBody) return;
+    el.legendTtl.textContent = lang === 'en' ? 'LEGEND' : 'CHÚ THÍCH';
+    el.legendTg.textContent = legendClosed ? '▸' : '▾';
+    el.legendBox0 = el.legendTtl.parentNode.parentNode;
+    el.legendBox0.classList.toggle('closed', legendClosed);
+    const body = el.legendBody;
+    body.innerHTML = '';
+    if (legendClosed) return;
+    for (const it of LEGEND) {
+      const row = h('div', 'lg-r', body, '');
+      const cv = document.createElement('canvas');
+      cv.width = 52; cv.height = 32;
+      cv.style.cssText = 'width:26px;height:16px;flex:0 0 26px';
+      const g = cv.getContext('2d');
+      g.scale(2, 2); g.lineJoin = 'round';
+      it.d(g);
+      row.appendChild(cv);
+      h('span', null, row, lang === 'en' ? it.en : it.vi);
     }
   }
 
   // ---- big map (M toggle) ----
-  const BIGVIEW = 900; // default metres from player to big-map edge
-  let bigView = BIGVIEW; // mouse wheel zooms the big map
-  const BIG_POIS = [['baDinh', 'Ba Đình'], ['tranQuoc', 'Trần Quốc'],
-    ['longBien', 'Long Biên'], ['modern', 'Modern']];
+  const BIGVIEW = 900; // metres from player to big-map edge
+  const BIG_POIS = [['baDinh', 'Ba Đình'], ['tranQuoc', 'Chùa Trấn Quốc'],
+    ['longBien', 'Long Biên'], ['modern', 'Khu mới']];
   function buildBigMap(R) {
     const ov = h('div', 'sh-overlay', R); ov.id = 'sh-bigmap';
     const card = h('div', 'sh-panel', ov); card.id = 'sh-bigcard';
     el.bigCap = h('div', null, card, ''); el.bigCap.id = 'sh-bigcap';
     el.bigmap = h('canvas', null, card); el.bigmap.id = 'sh-bigcanvas';
     el.bigHint = h('div', null, card, ''); el.bigHint.id = 'sh-bighint';
+    buildLegend(ov);   // side panel — never covers the canvas
     ov.addEventListener('click', () => toggleBigMap(false));
-    ov.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      bigView = clamp(bigView * (e.deltaY > 0 ? 1.18 : 1 / 1.18), 250, 3600);
-    }, { passive: false });
+    // wheel / +- zoom around the player; street names only appear once zoomed in
+    ov.addEventListener('wheel', (e) => { e.preventDefault(); setBigZoom(bigZoom * Math.exp(-e.deltaY * 0.0025)); }, { passive: false });
+    // code53: hover a shop dot -> its opening hours appear (drawBigMap runs per frame)
+    ov.addEventListener('mousemove', (e) => {
+      const rc = el.bigmap.getBoundingClientRect();
+      if (!rc.width || !rc.height) { bigHover = null; return; }
+      bigHover = [(e.clientX - rc.left) * (el.bigmap.width / rc.width),
+        (e.clientY - rc.top) * (el.bigmap.height / rc.height)];
+    });
+    ov.addEventListener('mouseleave', () => { bigHover = null; });
+    window.addEventListener('keydown', (e) => {
+      if (!bigOn || e.repeat) return;
+      if (e.code === 'Equal' || e.code === 'NumpadAdd') setBigZoom(bigZoom * 1.3);
+      else if (e.code === 'Minus' || e.code === 'NumpadSubtract') setBigZoom(bigZoom / 1.3);
+    });
     el.bigOv = ov;
+  }
+  function setBigZoom(z) {
+    const nz = clamp(z, 1, 5);
+    if (nz === bigZoom) return;
+    bigZoom = nz;
+    if (bigOn) drawBigMap();
   }
   function drawBigMap() {
     const cv = el.bigmap;
@@ -843,10 +1443,63 @@ export function createHUD(ctx) {
     const S = cv.width, c = S / 2;
     const ps = ctx.player ? ctx.player.state : null;
     const px = ps ? ps.x : 0, pz = ps ? ps.z : 0;
-    const scale = S / (bigView * 2);
-    const W2M = (wx, wz) => [c + (wx - px) * scale, c + (wz - pz) * scale];
+    const scale = S / (BIGVIEW * 2) * bigZoom;
+    // the sheet follows the player but stops at the edges of the town
+    const mx0 = clamp(px, -650, 650), mz0 = clamp(pz, -330, 330);
+    const W2M = (wx, wz) => [c + (wx - mx0) * scale, c + (wz - mz0) * scale];
+    // names wait until every road, dot and badge is down, then each takes the first
+    // free spot around its dot (the story goal chooses first); no room: dropped
+    const P2 = CanvasRenderingContext2D.prototype, taken = [], names = [];
+    lastRects = [];                              // code53: overlap-test hook, fresh per draw
+    const badge = (x, y, r) => taken.push([x - r, y - r, x + r, y + r]);
+    g.strokeText = () => {};                    // the outline comes with the placed name
+    g.fillText = function (txt, x, y) {
+      const t = String(txt);
+      // code53 VIEC #1: below 2x only the important names survive (g.imp /
+      // goal / river); shop and POI addon labels wait for the zoom-in
+      if (bigZoom < 1.9 && !g.imp && !g.goalName && !g.riverName) return;
+      if (t.length < 3) { badge(x, y, S / 48); return P2.fillText.apply(this, arguments); }
+      // code53: g.hoursLine rides along with the shop name so the opening hours
+      // are ALWAYS glued right below it (one rect, one placement decision)
+      const n = { t, x: this.textAlign === 'center' ? x : x - S / 90, y, col: this.fillStyle, goal: !!g.goalName, pr: g.goalName ? 3 : g.riverName ? 2.4 : g.needName ? 2 : g.eatName ? 1.5 : g.mineName ? 1 : 0 };
+      if (g.hoursLine) n.sub = { t: String(g.hoursLine), col: g.hoursCol || 'rgba(159,211,160,0.9)' };
+      names.push(n);
+    };
+    const placeNames = () => {
+      names.sort((a, b) => b.pr - a.pr);
+      g.save(); g.globalAlpha = 1; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      for (const n of names) {
+        const px1 = Math.max(11 * dpr, S / 52) * (n.goal ? 1.15 : 1), th = px1 * 0.62, gap = S / (n.goal ? 22 : 60);
+        g.font = (n.goal ? '800 ' : '700 ') + Math.round(px1) + 'px system-ui';
+        const tw = g.measureText(n.t).width;
+        const at = [];
+        for (const k of [1, 2]) for (const dy of [0, th + gap, -th - gap]) at.push([n.x + gap * k, n.y + dy * k], [n.x - gap * k - tw, n.y + dy * k], [n.x - tw / 2, n.y + (dy || th + gap) * k]);
+        for (const [ax, ay] of at) {
+          // code53: the hours sub-line extends the rect downwards, never apart
+          const sh = n.sub ? px1 * 0.62 : 0;
+          let sw = 0;
+          if (n.sub) {
+            g.font = '600 ' + Math.round(px1 * 0.62) + 'px system-ui';
+            sw = g.measureText(n.sub.t).width;
+            g.font = (n.goal ? '800 ' : '700 ') + Math.round(px1) + 'px system-ui';
+          }
+          const r = [ax - 3, ay - th, ax + Math.max(tw, sw) + 3, ay + th + sh];
+          if (r[0] < 2 || r[2] > S - 2 || r[1] < 2 || r[3] > S - 2 || taken.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
+          taken.push(r); lastRects.push(r.slice());
+          g.lineWidth = px1 * 0.35; g.strokeStyle = 'rgba(8,13,28,0.95)'; P2.strokeText.call(g, n.t, ax, ay);
+          g.fillStyle = n.col; P2.fillText.call(g, n.t, ax, ay);
+          if (n.sub) {
+            g.font = '600 ' + Math.round(px1 * 0.62) + 'px system-ui';
+            g.lineWidth = px1 * 0.22; P2.strokeText.call(g, n.sub.t, ax, ay + th + sh * 0.62);
+            g.fillStyle = n.sub.col; P2.fillText.call(g, n.sub.t, ax, ay + th + sh * 0.62);
+            g.font = (n.goal ? '800 ' : '700 ') + Math.round(px1) + 'px system-ui';
+          }
+          break;
+        }
+      }
+      g.restore();
+    };
     g.clearRect(0, 0, S, S);
-    if (!(mapBase && mapBase(g, px, pz, scale, S, S, true))) {
     g.fillStyle = 'rgba(10,17,34,0.95)';
     g.fillRect(0, 0, S, S);
     // water bodies
@@ -858,6 +1511,45 @@ export function createHUD(ctx) {
       g.beginPath();
       g.ellipse(...W2M(b.x, b.z), b.rx * scale, b.rz * scale, 0, 0, Math.PI * 2);
       g.fill();
+    }
+    // the Red River
+    if (ctx.city && ctx.city.riverX) {
+      const hw = ctx.city.riverHW || 110;
+      g.fillStyle = 'rgba(126,78,50,0.85)';   // silt-brown like the world water
+      g.beginPath();
+      for (let z = -1240; z <= 1240; z += 40) g.lineTo(...W2M(ctx.city.riverX(z) - hw, z));
+      for (let z = 1240; z >= -1240; z -= 40) g.lineTo(...W2M(ctx.city.riverX(z) + hw, z));
+      g.closePath(); g.fill();
+      // code53: "Sông Hồng" — on the water when in view, else pinned to the
+      // canvas edge toward the river so the name is never lost at any zoom
+      const lz = clamp(pz - 430 / Math.max(1, bigZoom), -1150, 1150), mrg = S / 14;   // upstream of the bridge names
+      const [lx0, ly0] = W2M(ctx.city.riverX(lz), lz);
+      g.fillStyle = 'rgba(150,205,225,0.95)';
+      g.riverName = true;
+      if (lx0 > 0 && lx0 < S) g.fillText('Sông Hồng', clamp(lx0 - S / 16, 4, S - S / 7), clamp(ly0, mrg, S - mrg));
+      g.riverName = false;
+    }
+    // LOI code52 #9: the railway street (Phố đường tàu) at x=560, z -700..-980
+    // exists in the world (20_city.js trainStreet) but was never drawn here.
+    {
+      const rx = 560, rz0 = -700, rz1 = -980;
+      const [x0, y0] = W2M(rx, rz0), [x1, y1] = W2M(rx, rz1);
+      if (!(y0 < -40 && y1 < -40) && !(y0 > S + 40 && y1 > S + 40)) {
+        g.strokeStyle = 'rgba(196,178,140,0.9)';
+        g.lineWidth = Math.max(1, S / 240);
+        g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+        const n = 28;                                    // sleepers across the rails
+        g.lineWidth = Math.max(1, S / 360);
+        g.beginPath();
+        for (let i = 0; i <= n; i++) {
+          const [sx, sy] = W2M(rx, rz0 + (rz1 - rz0) * (i / n));
+          g.moveTo(sx - S / 180, sy); g.lineTo(sx + S / 180, sy);
+        }
+        g.stroke();
+        g.fillStyle = 'rgba(244,239,228,0.9)';
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.fillText('Phố đường tàu', x0 + S / 60, (y0 + y1) / 2);
+      }
     }
     // roads (same kinds/widths as the minimap, scaled to the big canvas)
     const roads = ctx.city && ctx.city.roads;
@@ -887,6 +1579,23 @@ export function createHUD(ctx) {
         }
         if (any) g.stroke();
       }
+      // VIEC code50 #5: bridges read as bridges — elevated decks (e.y, e.g. the
+      // Long Bien truss) and the Thê Húc footbridge (geometry only, not in the
+      // road graph) get their own red stroke over the plain road pass.
+      g.strokeStyle = hex(KIT.bridgeRed);
+      g.lineWidth = 3.4 * (S / 720) * 1.6;
+      g.beginPath();
+      let anyB = false;
+      for (const e of roads.edges) {
+        if (!e.y) continue;
+        const na = nodes[e.a], nb = nodes[e.b];
+        if (!na || !nb) continue;
+        const [ax, ay] = W2M(na.x, na.z), [bx, by] = W2M(nb.x, nb.z);
+        g.moveTo(ax, ay); g.lineTo(bx, by); anyB = true;
+      }
+      const hb = LAYOUT.hucBridge;
+      if (hb) { g.moveTo(...W2M(hb.x0, hb.z0)); g.lineTo(...W2M(hb.x1, hb.z1)); anyB = true; }
+      if (anyB) g.stroke();
     }
     // POI dots + names
     g.font = '700 ' + Math.round(S / 46) + 'px system-ui';
@@ -899,8 +1608,25 @@ export function createHUD(ctx) {
       g.fillStyle = hex(KIT.uiGold);
       g.beginPath(); g.arc(x, y, S / 180, 0, Math.PI * 2); g.fill();
       g.fillStyle = 'rgba(244,239,228,0.9)';
+      g.imp = true;                                   // code53: Ba Đình & co keep their name at 1x
       g.fillText(name, x + S / 90, y);
+      g.imp = false;
     }
+    // code53 VIEC #1: important places keep dot + name at EVERY zoom level
+    // (zoomed out the shop dots stay nameless until 2x)
+    const lb = pois.longBien;
+    const LM = [['Hồ Gươm', lk.x, lk.z], ['Hồ Tây', tay.x, tay.z],
+      lb ? ['Cầu Long Biên', (lb.x0 + lb.x1) / 2, lb.z] : null,
+      ['Phố đường tàu', 560, -840]].filter(Boolean);
+    for (const [nm, wx, wz] of LM) {
+      const [x, y] = W2M(wx, wz);
+      if (x < -40 || x > S + 40 || y < -40 || y > S + 40) continue;
+      g.fillStyle = hex(KIT.uiGold);
+      g.beginPath(); g.arc(x, y, S / 180, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(244,239,228,0.9)';
+      g.imp = true;                                   // code53: landmark names live at 1x too
+      g.fillText(nm, x + S / 90, y);
+      g.imp = false;
     }
     // objective markers (same diamonds as the minimap)
     const missions = ctx.missions;
@@ -912,11 +1638,17 @@ export function createHUD(ctx) {
         drawMarker(g, m, mx, my, S / 90);
       }
     }
-    drawMapLayers(g, W2M, S, true);
+    g.keep = (x0, y0, x1, y1) => taken.push([x0, y0, x1, y1]);
+    drawMapLayers(g, W2M, S, true, bigZoom);
+    delete g.keep;
+    badge(...W2M(px, pz), S / 24);              // the player's arrow
+    badge(c, S / 20 - S / 40, S / 20);          // the corner 'N' tick, so names keep clear
+    placeNames();
+    delete g.fillText; delete g.strokeText;
     // player arrow
     const hh = ps ? (ps.heading || 0) : 0;
     g.save();
-    g.translate(c, c);
+    g.translate(...W2M(px, pz));
     g.rotate(Math.PI - hh);
     const k = S / 240;
     g.fillStyle = '#ffffff';
@@ -940,24 +1672,299 @@ export function createHUD(ctx) {
     if (!el.bigOv) return;
     bigOn = (on == null) ? !bigOn : !!on;
     el.bigOv.style.display = bigOn ? 'flex' : 'none';
-    if (bigOn) drawBigMap();
+    document.body.classList.toggle('mm-open', bigOn);   // the task panel would lie over the map
+    if (bigOn) {
+      bigZoom = 1; drawBigMap();
+      // small screens: legend starts collapsed so it never crowds the map
+      if (!legendInit) { legendInit = true; legendClosed = (window.innerWidth < 900 || window.innerHeight < 430); }
+      paintLegend();
+    }
   }
 
   // ---- toasts ----
-  function toast(vi, en, color) {
+  // item 14 (2026-12-22): toast discipline. During a story mission the center
+  // stack holds at most ONE short toast (a new one replaces the old); identical
+  // text never stacks (it refreshes in place); police radio chatter and
+  // tight-space hints pass {corner:true} and land in a small top-left stack.
+  function storyActive() {
+    try {
+      const s = ctx.story;
+      if (s && s.debug && typeof s.debug.info === 'function') {
+        const ph = s.debug.info().phase;
+        return ph === 'active' || ph === 'post';
+      }
+    } catch (e) { /* story addon absent */ }
+    return false;
+  }
+  // item 3 (2026-12-22): true whenever the story's own bottom-left panel is on
+  // screen — an active/post mission, or the idle "find the next giver" hint
+  // (story.js panelTick shows it for idle && giverDef && giverSpot). The
+  // free-roam board must yield to it so only ONE objective panel is visible.
+  function storyPanelShown() {
+    try {
+      const s = ctx.story;
+      if (s && s.debug && typeof s.debug.info === 'function') {
+        const i = s.debug.info();
+        const ph = i && i.phase;
+        // during a talk or a title card there is no panel at all: the free-roam board must not pop in
+        if (ph && ph !== 'idle') return true;
+        if (ph === 'idle' && i.giver && i.giverPos) return true;
+      }
+    } catch (e) { /* story addon absent */ }
+    return false;
+  }
+  // LOI #57 (GOPY D 2026-12-22): story.js owns #st-panel with its own fixed
+  // CSS (bottom-left, left:12/bottom:16) — the very corner the Phây board now
+  // owns. Dock it under the top-left cluster instead: inline top = measured
+  // cluster bottom + 6 px. Re-checked every ~20 ticks and re-measured only
+  // when the cluster's visible-row signature changes — never per frame, so no
+  // layout thrash ("không làm giật"). story.js itself stays untouched.
+  let tlSig = null, stDockT = 0, stDocked = false;
+  function dockStoryPanel() {
+    const p = document.getElementById('st-panel');
+    const tlEl = document.querySelector('.sh-tl');
+    if (!p || !tlEl) return;
+    if (getComputedStyle(p).display === 'none') { stDocked = false; tlSig = null; fitToasts(); return; }
+    // Dock the SAME tick the panel turns visible: story.js reveals #st-panel
+    // from its own CSS corner (bottom-left) and a plain throttle would let it
+    // flash over the Phây board for up to 20 ticks first (run 2 caught it in
+    // feed_idle). The child loop is style-only (no layout read); the rect is
+    // measured only when the cluster's visible rows change or every ~20 ticks
+    // — no per-frame layout thrash ("không làm giật").
+    let sig = '';
+    for (const c of tlEl.children) if (c.style.display !== 'none') sig += (c.id || c.className) + ';';
+    if (stDocked && sig === tlSig && --stDockT > 0) return;
+    stDockT = 20; tlSig = sig; stDocked = true;
+    p.style.bottom = 'auto';
+    p.style.top = Math.round(tlEl.getBoundingClientRect().bottom + 6) + 'px';
+    fitToasts();   // code32 LOI: re-fit the centre toast stack around the panel
+  }
+  // ---- always-visible Phây board (LOI #57 / GOPY D, 2026-12-22) ----
+  // The feed addon owns the data (posts, likes); the HUD re-renders ONLY when
+  // feed.version changes and refreshes like-counts/followers in place every
+  // ~3 s (180 ticks) — never a per-frame DOM rebuild. Hidden while dialogue /
+  // story, menus, pause, phone, shop, big map, the mission-photo modal or the
+  // title own the screen ("chỉ ẩn khi có hội thoại, menu, tạm dừng").
+  function feedBoardHidden() {
+    if (titleOn || bigOn || shopOn) return true;
+    try {
+      if (el.pauseOv && el.pauseOv.style.display === 'flex') return true;   // pause menu (Esc)
+      if (ctx.state && ctx.state.paused === true) return true;
+      const s = ctx.story;
+      if (s && s.debug && typeof s.debug.info === 'function') {
+        const i = s.debug.info();
+        const phs = i && i.phase;
+        // LOI #57 (GOPY D): "chỉ ẩn khi có hội thoại, menu, tạm dừng" — the
+        // talk/post dialogs and the intro/card cinematics hide the board, but
+        // a RUNNING story mission is gameplay: its objective panel #st-panel
+        // docks under the top-left cluster (dockStoryPanel below), so the
+        // board stays visible while the mission runs.
+        if (phs === 'intro' || phs === 'card' || phs === 'talk' || phs === 'post') return true;
+      }
+      if (ctx.mmenu && ctx.mmenu.isOpen) return true;
+      const pho = (ctx.addons || []).find((a) => a && a.id === 'phone');
+      if (pho && pho.isOpen) return true;
+      // NOT ctx.phay.busy(): a Phây toast/panel is a notification, not a
+      // dialogue/menu/pause, and it lives bottom-RIGHT while the board is
+      // bottom-left — no overlap. (Run 1 hid the board here for 3.6 s after
+      // the welcome toast; GOPY D says the board is always visible.)
+    } catch (e) { /* addon absent */ }
+    return false;
+  }
+  const fmtFeedLikes = (n) => (n >= 1000 ? '+' + (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : '+' + n);
+  let folShown = 0;
+  function feedFolText(posts) {
+    const f = ctx.feed;
+    let n = 1200;
+    for (const p of posts) n += f.likes(p);
+    n = folShown = Math.max(folShown, n);       // old posts drop off the board, followers stay
+    return n.toLocaleString('vi-VN') + ' người theo dõi';
+  }
+  function feedRender() {
+    const f = ctx.feed;
+    if (!f || !el.feedRows) return;
+    const open = el.feed.classList.contains('open');
+    if (open && el.feed.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;   // typing a comment
+    const keepY = el.feedRows.scrollTop;
+    const posts = f.posts.slice(0, open ? 40 : 14);   // newest first (feed.js unshifts)
+    el.feedFol.textContent = feedFolText(posts);
+    el.feedRows.textContent = '';
+    if (!posts.length) {
+      const rw = h('div', 'rw', el.feedRows);
+      const av = h('span', 'av', rw); av.style.background = '#4f8cff';
+      h('span', 'nm', rw, 'Facebook');
+      h('span', 'tx', rw, 'Yên ả — ra đường một vòng là có bài mới.');
+      return;
+    }
+    posts.forEach((p, i) => {
+      const rw = h('div', 'rw' + (i === 0 && p.id > curFeedNew ? ' new' : ''), el.feedRows);
+      const av = h('span', 'av', rw);
+      av.style.background = p.col || '#4f8cff';
+      const tx = h('span', 'tx', rw);                  // the whole name first, then the post on the same lines
+      h('b', 'who', tx, String(p.user || 'Facebook') + ': ');
+      tx.appendChild(document.createTextNode(noEmoji(String(p.vi || ''))));
+      h('span', 'lk', rw, fmtFeedLikes(f.likes(p)));
+      if (open && ctx.feedUi) ctx.feedUi.row(rw, p);
+    });
+    if (open) el.feedRows.scrollTop = keepY;
+    else {                                         // compact: only rows that fit whole
+      const lim = el.feed.getBoundingClientRect().bottom - 6;
+      while (el.feedRows.children.length > 1 && el.feedRows.lastChild.getBoundingClientRect().bottom > lim) el.feedRows.lastChild.remove();
+    }
+    curFeedNew = posts[0].id;
+  }
+  function feedRefresh() {   // in place — likes keep trickling, no DOM rebuild
+    const f = ctx.feed;
+    if (!f || !el.feedRows) return;
+    const rows = el.feedRows.children;
+    for (let i = 0; i < rows.length; i++) {
+      const p = f.posts[i];
+      if (!p) break;
+      const lk = rows[i].querySelector('.lk');
+      if (lk && lk.classList && lk.classList.contains('lk')) lk.textContent = fmtFeedLikes(f.likes(p));
+    }
+    el.feedFol.textContent = feedFolText(f.posts.slice(0, rows.length));
+  }
+  function updateFeedBoard() {
+    if (!el.feed || !ctx.feed) return;
+    const vis = !feedBoardHidden();
+    if (vis !== curFeedVis) {
+      curFeedVis = vis;
+      el.feed.style.display = vis ? (el.feed.classList.contains('open') ? 'flex' : 'block') : 'none';
+      if (vis) curFeedVer = -1;          // force a full render on show
+    }
+    if (!vis) return;
+    if (ctx.feed.version !== curFeedVer) { curFeedVer = ctx.feed.version; feedRender(); feedLikeT = 0; return; }
+    if (el.feed.dataset.dirty) { delete el.feed.dataset.dirty; feedRender(); return; }
+    if (++feedLikeT >= 180) { feedLikeT = 0; feedRefresh(); }
+  }
+
+  // code32 LOI item 3: at most TWO centre lines at once, important news (police,
+  // missions, fines) jumps the queue, trivia waits — and anything still queued
+  // after 6 s is dropped instead of piling up.
+  const TOAST_IMPORTANT_RE = /CSGT|cảnh sát|công an|truy nã|bắt|nhiệm vụ|phạt|camera|THOÁT TRUY NÃ/i;
+  let toastQueue = [];   // {vi,en,color,opts,at}
+  const toastImportant = (vi, opts) => !!(opts && opts.important === true) || TOAST_IMPORTANT_RE.test(vi || '');
+  function toastFlush() {
+    const box = el.toasts;
+    if (!box) return;
+    const now = performance.now();
+    while (toastQueue.length && box.children.length < 2) {
+      const q = toastQueue.shift();
+      if (now - q.at > 6000) continue;           // stale: dropped silently
+      toastShow(q.vi, q.en, q.color, q.opts);
+    }
+    if (toastQueue.length) toastQueue = toastQueue.filter((q) => now - q.at <= 6000);
+  }
+  // keep the centre stack clear of the docked quest frame #st-panel (which sits
+  // under the top-left cluster): shift/narrow the stack into the space right of
+  // the panel whenever the panel is up; no-op when there is room anyway.
+  function fitToasts() {
+    const box = el.toasts;
+    if (!box) return;
+    const p = document.getElementById('st-panel');
+    const pUp = !!(p && getComputedStyle(p).display !== 'none');
+    // VIEC code61: the centred 560px stack also lands on the top-right minimap
+    // (at 900x560 two toasts covered #sh-mapwrap + street tag) — shift into the
+    // free band between the top-left cluster / st-panel and the minimap
+    const mw = document.getElementById('sh-mapwrap');
+    const mr = mw && getComputedStyle(mw).display !== 'none' ? mw.getBoundingClientRect() : null;
+    const w0 = Math.min(560, window.innerWidth * 0.92);
+    const left0 = (window.innerWidth - w0) / 2;
+    let minLeft = 10;
+    let need = false;
+    if (pUp) {
+      const pr = p.getBoundingClientRect();
+      need = pr.right + 10 > left0 && pr.top < 220;   // two rows reach ~y204
+      if (need) minLeft = Math.round(pr.right + 10);  // keep clear of the panel
+    }
+    const tl = document.querySelector('.sh-tl');
+    const tlR = tl && getComputedStyle(tl).display !== 'none' ? tl.getBoundingClientRect().right : 0;
+    if (tlR + 10 > minLeft) minLeft = Math.round(tlR + 10);
+    if (mr && mr.width > 1 && mr.top < 230 && left0 + w0 > mr.left - 10) need = true;
+    if (need) {
+      // code32 LOI: also keep clear of the top-right minimap, or the shifted
+      // stack lands on it (hud57 A5/D5/E/G3)
+      const right = mr && mr.width > 1 ? Math.round(mr.left) - 10 : window.innerWidth - 8;
+      const w = Math.min(560, right - minLeft);
+      if (w >= 260) {
+        box.style.width = w + 'px';
+        box.style.left = Math.round(minLeft + (right - minLeft) / 2) + 'px';
+      } else { box.style.left = ''; box.style.width = ''; }   // no room: stay centred
+    } else if (box.style.left) {
+      box.style.left = ''; box.style.width = '';
+    }
+  }
+  const rcardUp = () => !!(el.rcard && el.rcard.style.display !== 'none');
+  function toast(vi, en, color, opts) {
     if (!mounted || !el.toasts) return;
-    const t = h('div', 'sh-toast', el.toasts);
-    h('div', 'vi', t, vi != null ? String(vi) : '');
-    if (en) h('div', 'en', t, String(en));
+    // LOI #25: strip emoji at display time — headless QA fonts render them as
+    // tofu boxes (wheelie/mission toasts). Data strings keep their emoji.
+    if (vi === '') return;                       // emptied in the text sheet
+    vi = noEmoji(vi); en = en != null ? noEmoji(en) : '';
+    // Phây posts already show on the always-visible bottom-left board
+    if (opts && opts.phay) return;
+    // VIEC code61 task 3: the race result card owns the screen centre — a corner
+    // toast lands right on it (badge box over #sh-rcard at 900x560). While the
+    // card is up, route corner toasts into the centre stack instead (toastShow
+    // re-derives corner from opts, so clear the flag on the routed copy).
+    if (opts && opts.corner && rcardUp()) {
+      toastShow(vi, en, color, Object.assign({}, opts, { corner: false }));
+      return;
+    }
+    const corner = !!(opts && opts.corner);
+    if (corner) { toastShow(vi, en, color, opts); return; }
+    const box = el.toasts;
+    if (box.children.length >= 2) {
+      if (toastImportant(vi, opts)) {            // news that matters goes first
+        box.removeChild(box.firstChild);
+        toastShow(vi, en, color, opts);
+      } else if (toastQueue.length < 3) {
+        toastQueue.push({ vi, en, color, opts, at: performance.now() });
+      }
+      toastFlush();
+      return;
+    }
+    toastShow(vi, en, color, opts);
+    toastFlush();
+  }
+  function toastShow(vi, en, color, opts) {
+    const corner = !!(opts && opts.corner);
+    const box = corner ? el.toastsCorner : el.toasts;
+    if (!box) return;
+    if (!corner) fitToasts();
+    for (let i = box.children.length - 1; i >= 0; i--) {
+      const c = box.children[i];
+      if (c && c.dataset && c.dataset.vi === vi) box.removeChild(c);
+    }
+    const t = h('div', 'sh-toast', box);
+    t.dataset.vi = vi;
+    // VIEC code51 #11: '\n' inside vi renders as extra lines in ONE toast
+    // (the merged faint/wake notice)
+    for (const ln of String(vi).split('\n')) h('div', 'vi', t, ln);
+    if (en) h('div', 'en', t, en);
     if (color != null) {
       t.style.borderColor = hex(color);
       const viEl = t.firstChild;
       if (viEl) viEl.style.color = hex(color);
     }
-    const id1 = setTimeout(() => t.classList.add('bye'), 3200);
-    const id2 = setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, 3900);
+    // long lines stay long enough to be read: ~60 ms a letter, 3.2 s at least, 9 s at most
+    const life = corner ? 2400 : Math.min(9000, Math.max(3200, 1400 + vi.length * 60));
+    t.dataset.until = String(performance.now() + life * 0.75);
+    if (!corner && vi.length >= 40 && storyActive() && ctx.talkLog) ctx.talkLog.add('', vi);
+    const id1 = setTimeout(() => t.classList.add('bye'), life);
+    const id2 = setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); toastFlush(); }, life + 700);
     toastTimer.push(id1, id2);
-    while (el.toasts.children.length > 4) el.toasts.removeChild(el.toasts.firstChild);
+    const cap = 2;                               // two lines max, always
+    while (box.children.length > cap) box.removeChild(box.firstChild);
+  }
+  // VIEC code51 #11: wiping the screen on a faint — every visible toast and the
+  // whole queue go, and their removal timers are cancelled with them.
+  function clearToasts() {
+    toastQueue = [];
+    for (const box of [el.toasts, el.toastsCorner]) if (box) while (box.firstChild) box.removeChild(box.firstChild);
+    for (const id of toastTimer) clearTimeout(id);
+    toastTimer = [];
   }
 
   // ---- language / pause / title / visibility ----
@@ -970,6 +1977,11 @@ export function createHUD(ctx) {
   function pause(open) {
     if (!el.pauseOv) return;
     el.pauseOv.style.display = open ? 'flex' : 'none';
+    if (open && el.pQuit) {
+      el.pQuit.textContent = lang === 'en' ? 'Give up this mission' : 'Bỏ nhiệm vụ đang làm';
+      el.pQuit.style.display = ctx.story && ctx.story.isActive && ctx.story.isActive() ? '' : 'none';
+      el.pRestart.style.display = ctx.missions && ctx.missions.active ? '' : 'none';
+    }
     if (open) savePrefs();
   }
   function showTitle(onStart) {
@@ -989,23 +2001,42 @@ export function createHUD(ctx) {
 
   // ---- shop panel (2026-12-09) ----
   let shopOn = false;
+  let shopBuy = [];
   function shopOpen(items, onBuy) {
     if (!mounted || !el.shopList) return;
     shopOn = true;
+    // while riding the mouse is locked to the camera: without this there is no
+    // cursor on screen and no price button can be clicked
+    try { if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); } catch { /* ok */ }
+    el.shop.style.pointerEvents = 'auto';
     el.shopList.innerHTML = '';
+    const vi = lang === 'vi';
+    el.shopFoot.textContent = vi ? 'Bấm số hoặc bấm chuột để mua, Esc để đóng' : 'Press a number or click to buy, Esc to close';
+    shopBuy = [];
     for (const it of items) {
       const row = h('div', null, el.shopList);
-      row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid #333';
+      row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid #333;cursor:pointer';
       const lab = h('div', null, row);
-      lab.innerHTML = '<b style="color:#ffd24a">' + it.vi + '</b> — ' + it.en;
+      const n = shopBuy.length + 1;
+      lab.innerHTML = (n < 10 ? '<span style="display:inline-block;min-width:20px;text-align:center;margin-right:8px;border:1px solid #777;border-radius:5px;font-weight:800">' + n + '</span>' : '') +
+        '<b style="color:#ffd24a">' + (vi ? it.vi : it.en) + '</b>';
       const btn = h('button', null, row, fmtVND(it.cost));
       btn.style.cssText = 'margin-left:auto;background:#d4a537;border:0;border-radius:7px;padding:5px 12px;font-weight:800;cursor:pointer;color:#14161c;white-space:nowrap';
-      btn.onclick = () => { if (onBuy) onBuy(it); };
+      const buy = () => { if (onBuy) onBuy(it); };
+      row.onclick = buy;                    // the whole line buys, not only the price
+      btn.onclick = (e) => { e.stopPropagation(); buy(); };
+      shopBuy.push(buy);
     }
     el.shop.style.display = 'block';
   }
   function shopClose() { shopOn = false; if (el.shop) el.shop.style.display = 'none'; }
   function shopIsOpen() { return shopOn; }
+  // number keys: buy row n (1-based); false when the shop is shut or has no such row
+  function shopPick(n) {
+    if (!shopOn || !shopBuy[n - 1]) return false;
+    shopBuy[n - 1]();
+    return true;
+  }
 
   // ---- photo mode (batch 2026-12-09): hide the whole HUD for screenshots ----
   let photoOn = false;
@@ -1018,13 +2049,22 @@ export function createHUD(ctx) {
   function photoIsOn() { return photoOn; }
 
   return {
-    mount, update, toast, setLang, pause, showTitle, hideTitle, visible,
-    toggleBigMap, addMapLayer, setMapBase,
-    shopOpen, shopClose, shopIsOpen,
+    mount, update, toast, clearToasts, setLang, pause, showTitle, hideTitle, visible,
+    toggleBigMap, addMapLayer,
+    shopOpen, shopClose, shopIsOpen, shopPick,
     photoToggle, photoIsOn,
+    // GOPY #54: hook test tự động — góc xoay map hiện hành + world→minimap
+    mapRotDeg() { return mapRot === null ? null : Math.round((mapRot * 180 / Math.PI) * 10) / 10; },
+    mapXY(wx, wz) {
+      const p = lastW2M ? lastW2M(wx, wz) : null;
+      return p ? [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10] : null;
+    },
     get lang() { return lang; },
     get touchState() { return tState; },
     get muted() { return muted; },
     get bigMapOpen() { return bigOn; },
+    // code53: hover point (canvas px) + placed big-map name rects (QA hooks)
+    bigHoverPx() { return bigHover; },
+    bigNameRects() { return lastRects; },
   };
 }
