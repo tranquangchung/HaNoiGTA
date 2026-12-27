@@ -97,13 +97,17 @@ export function createMissionMenu(ctx) {
     return best ? { s: best, d: bd } : null;
   }
   function nearestShop() {
-    const T = ctx.trade;
+    // code66: trade addon không gắn ctx.trade — tìm trong ctx.addons như fuelNow()
+    let T = ctx.trade;
+    if (!T) { for (const a of (ctx.addons || [])) if (a && a.id === 'trade') { T = a; break; } }
     if (!T || !Array.isArray(T.shops) || !T.shops.length) return null;
     const n = nearestOf(T.shops, (s) => s.x, (s) => s.z);
     return n ? { vi: n.s.vi, x: n.s.x, z: n.s.z, d: n.d } : null;
   }
   function nearestFuel() {
-    const F = ctx.fuel;
+    // code66: fuel addon không gắn ctx.fuel — tìm trong ctx.addons như fuelNow()
+    let F = ctx.fuel;
+    if (!F) { for (const a of (ctx.addons || [])) if (a && a.id === 'fuel') { F = a; break; } }
     if (!F || !Array.isArray(F.stations) || !F.stations.length) return null;
     const n = nearestOf(F.stations, (s) => s.x, (s) => s.z);
     return n ? { x: n.s.x, z: n.s.z, d: n.d, price: F.PRICE } : null;
@@ -123,7 +127,12 @@ export function createMissionMenu(ctx) {
     const byId = {};
     for (const p of lp) byId[p.id] = p;
     let clock = 12;
-    try { if (L && L.debug && typeof L.debug.clock === 'number') clock = L.debug.clock; } catch (e) { /* ignore */ }
+    // code66: life.js gắn debug.clock là HÀM (clockH), không phải số — gọi nó
+    try {
+      const c = L && L.debug ? L.debug.clock : null;
+      if (typeof c === 'number') clock = c;
+      else if (typeof c === 'function') clock = c();
+    } catch (e) { /* ignore */ }
     const ps = (ctx.player && ctx.player.state) || {};
     let best = null;
     for (const pl of (LIFE_PLACES || [])) {
@@ -146,7 +155,8 @@ export function createMissionMenu(ctx) {
     let base = null;
     try { base = JSON.parse(localStorage.getItem(FIN_KEY) || 'null'); } catch (e) { base = null; }
     const day = (ctx.state && ctx.state.dayN) || 0;
-    const done = (g.stats && g.stats.done) || 0, money = (g.stats && g.stats.money) || 0;
+    const n = typeof g.stats === 'function' ? g.stats() : g.stats || {};   // gig.stats is a function
+    const done = n.done || 0, money = n.money || 0;
     if (!base || base.day !== day || done < (base.done || 0)) {
       base = { day, done, money };
       try { localStorage.setItem(FIN_KEY, JSON.stringify(base)); } catch (e) { /* private mode */ }
@@ -853,6 +863,8 @@ export function createMissionMenu(ctx) {
     if (Math.hypot((ps.x || 0) - logMark.x, (ps.z || 0) - logMark.z) < 15) logMark = null;
   }
   setInterval(markTickClear, 500);
+  // "Hôm nay" counts from the start of the day, not from the first time the board is opened
+  setInterval(() => { try { const g = ctx.gig; if (ctx.state.started && g) finToday(g); } catch (e) { /* no gig */ } }, 3000);
 
   // VIEC code43 B: the odd jobs are gone — trySelect is kept only as a hook
   // (msList() is empty now, so it always returns early; missions.start/select

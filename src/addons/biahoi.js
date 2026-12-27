@@ -44,7 +44,7 @@ export function create(ctx) {
     cps: [],                    // checkpoints
     home: null,                 // {x,z}
   };
-  const stats = { drinks: 0, caught: 0, homes: 0, waved: 0 };
+  const stats = { drinks: 0, caught: 0, homes: 0, waved: 0, postDay: -1 };
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (d && typeof d === 'object') for (const k in stats) if (Number.isFinite(d[k])) stats[k] = d[k];
@@ -269,7 +269,13 @@ export function create(ctx) {
     S.sitX = stl.x; S.sitZ = stl.z + 0.6; S.sitH = Math.PI;
     sndPour();
     toast('🍺 Ngồi xuống đi bà con! Bấm phím phẩy [,] đúng nhịp để dzô', 'Sit! Press , on the beat to dzô');
-    post('🍺 Vào quán bia hơi phố cổ, gọi liền 5 cốc không cần nhìn thực đơn — chủ quán tưởng tôi tới đòi nợ 💸', 'At the Old Quarter bia hoi stall, ordering 5 glasses without looking at the menu', 'biahoi');
+    // code66: feed post "gọi liền 5 cốc" chỉ một lần mỗi ngày in-game —
+    // trước đây cứ ngồi xuống là đăng lại một bài y hệt
+    const dayN = (ctx.state && ctx.state.dayN) || 0;
+    if (stats.postDay !== dayN) {
+      stats.postDay = dayN; saveDue = true;
+      post('🍺 Vào quán bia hơi phố cổ, gọi liền 5 cốc không cần nhìn thực đơn — chủ quán tưởng tôi tới đòi nợ 💸', 'At the Old Quarter bia hoi stall, ordering 5 glasses without looking at the menu', 'biahoi');
+    }
     return true;
   }
   function judgeDzo() {
@@ -308,7 +314,15 @@ export function create(ctx) {
   function caught(cp) {
     const ps = P().state;
     const money = (ps && ps.money) || 0;
-    if (ps) ps.money = Math.max(0, money - FINE);
+    // code66: phạt 2 triệu nhưng ví không đủ thì phần thiếu vào sổ nợ chung
+    // (fuel.js addDebt — cùng cách nails.js ghi nợ khi vá xe), không im lặng xóa nợ
+    const paid = Math.min(money, FINE);
+    if (ps) ps.money = money - paid;
+    if (FINE - paid > 0) {
+      let F = null;
+      try { F = (ctx.addons || []).find((a) => a && a.id === 'fuel' && a.addDebt) || null; } catch { /* off */ }
+      if (F) F.addDebt(FINE - paid);
+    }
     stats.caught++;
     try { if (ctx.police && ctx.police.addHeat) ctx.police.addHeat(1); } catch { /* off */ }
     cp.cool = CP_COOL;
