@@ -780,11 +780,11 @@ section('5b. mission 25 — route tự lái: bị chốt thổi gọi => phạt 
   ticks(W, 45);
   ok(st.routeT === 0 && W.toasts.filter((t) => t.vi.includes('phải lên xe đã')).length === 1, 'đứng bộ: đồng hồ dừng + toast nhắc (1 lần/4s)');
   setRide(W, true);
-  W.money = 0; W.player.state.money = 0;
+  W.money = 0; W.player.state.money = 500000;
   driveTo(W, mid.x, mid.z); // driveTo = teleport (fake không có vật lý lái xe)
   ticks(W, 1);
   ok(st.caught === true, 'vào bán kính chốt => bị bắt');
-  ok(W.money === -100000 && W.player.state.money === -100000, 'đóng phạt: -100k');
+  ok(W.money === -100000 && W.player.state.money === 400000, 'đóng phạt: -100k');
   ok(W.hoso && W.hoso.length === 1 && W.hoso[0].kind === 'drunk', 'ghi sổ "drunk": uống bia rồi mà vẫn tự lái');
   ok(W.talks.length === 1 && !W.talks[0].o.choices, 'hộp thoại CSGT (không choices)');
   ok(W.talks[0].lines.some((l) => l.vi.includes('uống chén trà')), 'hộp thoại CSGT: mời chén trà phường');

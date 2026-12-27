@@ -13,6 +13,42 @@ for f in sorted(glob.glob('src/**/*.js', recursive=True)):
     s = re.sub(r"'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\"", "''", s)
     s = re.sub(r'`(?:\\.|[^`\\])*`', lambda m: ' '.join(re.findall(r'\$\{([^}]*)\}', m.group(0))) + '\n' * m.group(0).count('\n'), s)
     s = re.sub(r'(^|[^:\\])//[^\n]*', r'\1', s)
+    # strip regex literals (keep newlines): /\B(?=...)/ etc. — a '/' starts a regex
+    # only after an operator/punctuation or at line start, else it is division.
+    def _strip_regex(txt):
+        out, i, n, in_re = [], 0, len(txt), False
+        while i < n:
+            c = txt[i]
+            if in_re:
+                if c == '\\': i += 2; continue
+                if c == '[':
+                    i += 1
+                    while i < n and txt[i] != ']':
+                        i += 2 if txt[i] == '\\' else 1
+                    i += 1; continue
+                if c == '\n': in_re = False; out.append(c)   # unterminated: not a regex
+                elif c == '/': in_re = False
+                i += 1; continue
+            if c == '/' and i + 1 < n and txt[i + 1] not in '/*':
+                prev = next((ch for ch in reversed(out) if not ch.isspace()), '')
+                if prev == '' or prev in '(,=:[!&|?{};+-*%~^<>' or txt[max(0, i - 7):i].rstrip().endswith(('return', 'case', 'typeof')):
+                    j, ok = i + 1, False
+                    while j < n and txt[j] != '\n':
+                        if txt[j] == '\\': j += 2; continue
+                        if txt[j] == '[':
+                            j += 1
+                            while j < n and txt[j] != ']':
+                                j += 2 if txt[j] == '\\' else 1
+                            j += 1; continue
+                        if txt[j] == '/': ok = True; break
+                        j += 1
+                    if ok:
+                        i = j + 1
+                        while i < n and txt[i].isalpha(): i += 1   # flags gimsuyd
+                        out.append('RE'); continue
+            out.append(c); i += 1
+        return ''.join(out)
+    s = _strip_regex(s)
     for n in sorted(set(re.findall(r'(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(', s))):
         if n in KW or n in GL: continue
         q = re.escape(n)

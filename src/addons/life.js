@@ -669,13 +669,29 @@ export function create(ctx) {
   function eatSound() {
     if (ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', 1.2);
   }
+  // VIEC code73 #5a: fed sets the stamina ceiling — shared by hunger() and
+  // applyFood() so eating recomputes it AT ONCE, even while the menu is open
+  // (hunger() returns early whenever a menu blocks it: stMax used to stay at
+  // the old value and the just-added stamina was cut at the old ceiling).
+  function setStMax(st) {
+    st.stMax = ST_CEIL_MIN + (100 - ST_CEIL_MIN) * Math.max(0, Math.min(1, (st.fed - FED_REF) / (100 - FED_REF)));
+  }
   // applyFood(item) -> 'ok' | 'money' | 'dead'
   function applyFood(it) {
     const st = ps();
     if (!st || st.dead) return 'dead';
+    // VIEC code73 #4: hp + belly + stamina ALL full -> no sale, no charge.
+    // Items with their own effect (beer/coffee/bun cha buffs, cool tea/chè/kem)
+    // are exempt — they still do their thing when full.
+    const ceil = typeof st.stMax === 'number' ? Math.min(100, st.stMax) : 100;
+    if (!(it.buff || it.cool) && (st.health || 0) >= 99.5 && (st.fed || 0) >= 99.5 && (st.stamina || 0) >= ceil - 0.5) {
+      toast('No căng rồi, ăn nữa là lăn về nhà đấy.', 'Too full — one more bite and you will have to roll home.', '#ffb35c');
+      return 'ok';
+    }
     if ((st.money || 0) < it.cost) { toast('Không đủ tiền!', 'Not enough money for ' + it.en, '#ff5544'); return 'money'; }
     st.money -= it.cost;
-    st.health = Math.min(100, (st.health || 0) + it.hp);
+    const hp0 = st.health || 0, st0 = typeof st.stamina === 'number' ? st.stamina : 0;
+    st.health = Math.min(100, hp0 + it.hp);
     st.fed = Math.min(100, (st.fed === undefined ? st.health : st.fed) + it.hp);
     fullT = FULL_FOR;
     lastHp = st.health;
@@ -683,8 +699,11 @@ export function create(ctx) {
       st.stamina = Math.min(100, st.stamina + it.st);
       if (st.stamina >= 30) st.staminaLock = false;
     }
+    setStMax(st);                                  // ceiling follows the new belly NOW
     S.stats.meals++;
-    let vi = (it.cool ? 'Mát quá! ' : 'Ngon quá! ') + it.vi + ': +' + it.hp + ' máu, +' + (it.st || 0) + ' thể lực', en = 'Delicious! ' + it.en;
+    // VIEC code73 #4: the toast quotes the numbers ACTUALLY gained (clamped),
+    // not the menu's nominal +hp/+st
+    let vi = (it.cool ? 'Mát quá! ' : 'Ngon quá! ') + it.vi + ': +' + Math.round(st.health - hp0) + ' máu, +' + Math.round((typeof st.stamina === 'number' ? st.stamina - st0 : 0)) + ' thể lực', en = 'Delicious! ' + it.en;
     if (it.buff === 'coffee') { S.buffs.coffee = TUNE.coffeeDur; vi += ' · tỉnh như sáo!'; }
     if (it.buff === 'bunCha') { S.buffs.bunCha = TUNE.bunChaDur; vi += ' · no căng bụng'; }
     if (it.buff === 'tipsy') {
@@ -798,7 +817,7 @@ export function create(ctx) {
     if (st.fed <= HUNGER_MIN && !inMission) st.health = Math.max(0, st.health - HP_DRAIN_RATE * h);
     giverWarn(st);
     // fed also sets the stamina ceiling the HUD and 30_player.js read
-    st.stMax = ST_CEIL_MIN + (100 - ST_CEIL_MIN) * Math.max(0, Math.min(1, (st.fed - FED_REF) / (100 - FED_REF)));
+    setStMax(st);
     if (Math.abs((S.fed === null ? 101 : S.fed) - st.fed) >= 1) { S.fed = st.fed; dirty = true; }
     if (st.fed > hungerSaid + 5) hungerSaid = 100;
     for (const [lv, vi, en] of HUNGER_SAY) {
@@ -1632,6 +1651,7 @@ export function create(ctx) {
       ageCustomers(s) { for (const c of job.custs) c.wait += s; },
       spawnCustomer(r0, r1) { const pp = playerPos(); return !!spawnCustomer(pp.x, pp.z, r0 || 6, r1 || 40); },
       setBuff(k, v) { S.buffs[k] = v; if (k === 'tipsy' && v > 0 && !S.buffs.cups) S.buffs.cups = 3; },
+      stCeil: setStMax,                                                                           // VIEC code73 #5a: buyItem (main.js) cần trần thể lực nhảy theo bụng NGAY, bảng T còn mở
       save,
       blockedAt(x, z, r) { return blocked(x, z, r || 0.5); },
       onRoad(x, z) { return onRoad(x, z, 0); },

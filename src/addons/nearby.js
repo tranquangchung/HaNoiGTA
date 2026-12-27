@@ -470,6 +470,17 @@ export function create(ctx) {
     if (s.id.indexOf('nail:') === 0) return CAT_VI['nail:'];
     return s.id;
   }
+  // VIEC code70 (BUG_092805 mục 3): hàng trong bảng "Hai chỗ sát nhau — chọn:"
+  // phải có TÊN rõ ràng của chỗ ("mua bán (Hàng Quạt)"), không chỉ tên loại —
+  // chủ game phải biết mình đang chọn QUÁN NÀO / SẠP NÀO. Lấy từ chính dòng
+  // gợi ý của dịch vụ, bỏ tiền tố phím ("B: "); không có chữ thì mới dùng loại.
+  function pickName(c) {
+    // reachable() không kèm txt (khác candidates()) — phải tự gọi s.text()
+    let t = c && c.txt ? String(c.txt) : '';
+    if (!t && c && c.s && c.s.text) { try { t = String(c.s.text() || ''); } catch (e) { t = ''; } }
+    t = t.replace(/^[A-Za-z]:\s*/, '');
+    return t || catOf(c && c.s ? c.s : { id: '?' });
+  }
   function busyB() {
     if (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) return true;
     if (ctx.mmenu && ctx.mmenu.isOpen) return true;
@@ -590,6 +601,9 @@ export function create(ctx) {
       '#nb-pick .row.need{color:#ffd54a}' +
       '#nb-pick .hintx{color:#8fa3bf;font-weight:500;font-size:11px;margin-top:4px}' +
       '@media (max-width:1180px){#nb-pick{bottom:254px}}' +
+      // VIEC code68: on short viewports the 254px lift put the panel over the
+      // top hint banner; keep it low there (bottom HUD is side-anchored, clear).
+      '@media (max-width:1180px) and (max-height:520px){#nb-pick{bottom:64px}}' +
       '@media (pointer:coarse){#nb-pick{bottom:374px}}';
     document.head.appendChild(st);
     pickEl = document.createElement('div');
@@ -760,10 +774,16 @@ export function create(ctx) {
       const pr = pos();
       if (!pr || Math.hypot(pr.x - route.x, pr.z - route.z) < 15) route = null;
     }
-    if (pick && busyUi()) closePick();
+    // VIEC code68: auto-close must use BUSY_B (not BUSY): mission cues and
+    // onboarding tips must not yank an open panel away (same intent as code31).
+    if (pick && busyB()) closePick();
     scanT += h;
     if (scanT < SCAN_H) return;
     scanT = 0;
+    // VIEC code68: "Tìm chỗ gần nhất" froze the distances computed at open time,
+    // so the panel kept showing stale metres while the player walked or rode.
+    // Refresh on the scan tick; the panel stays truthful on foot AND on the bike.
+    if (pick && pick.mode === 'near' && pick.rows.some((r) => r.dest)) openPick('near');
     let lines = [];
     const ok = ctx.state.started && !ctx.state.paused && !busyUi();
     if (ok) {
@@ -831,7 +851,12 @@ export function create(ctx) {
     // what it does not use still buys petrol, food, a train ride...
     if (story && story.isActive && story.isActive()) {
       if (story.key && story.key(e) === true) return true;
-      if (story.debug && story.debug.info().phase !== 'active') return false;
+      if (story.debug && story.debug.info().phase !== 'active') {
+        // code70: intro/thẻ chương từng nuốt B im lặng — nhắc một dòng (dùng
+        // nguyên remindB, không thêm câu chữ mới) rồi vẫn trả false như cũ
+        if (e.code === 'KeyB') remindB();
+        return false;
+      }
     }
     if (panelOpen()) return false;
     const m = A('metro');
@@ -880,7 +905,7 @@ export function create(ctx) {
           const sit = ctx.biahoi && ctx.biahoi.phase === 'sitting'
             ? byCat.find((x) => x.cat === CAT_VI.biahoi) : null;
           if (sit) return runCand(sit.c);
-          openPick('pick', byCat.map((x) => ({ vi: x.cat, d: x.c.d, c: x.c })));
+          openPick('pick', byCat.map((x) => ({ vi: pickName(x.c), d: x.c.d, c: x.c })));
           return true;
         }
         return runCand(reach[0]);
