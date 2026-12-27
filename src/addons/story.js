@@ -250,6 +250,7 @@ export function create(ctx) {
   //   • cảnh mù tìm đường (sương dày): fog.density > 0.008 → tắt dẫn đường
   //   • type khai báo guideOff(st) → tắt theo giai đoạn (ch4_family 'ba_wrong' cố tình
   //     chỉ sai đường làm trò cười — hook vá vào registry ở story_data.js, không đụng story_ch4.js)
+  let errand = null;      // a small job outside the story ({x,z,label,title,obj,prog}); guided like a mission while no mission runs
   let destOn = false, destX = 0, destZ = 0, destY = 0, destD = 0, destInView = false;
   let destLabel = '', destColor = 0xffd166;
   let routePts = null, routeN = 0, routeMs = 0;
@@ -465,9 +466,9 @@ export function create(ctx) {
     clock += h;
     destOn = false;
     const live = (phase === 'active' && !!cur && !pDead()) ||
-      (phase === 'idle' && !!giverDef && !!giverSpot && !pDead());
+      (phase === 'idle' && (!!errand || (!!giverDef && !!giverSpot)) && !pDead());
     if (!live) return hideDestLabel();
-    const b = beaconInfo[0];
+    const b = phase === 'idle' && errand ? errand : beaconInfo[0];
     if (!b || !b.guide || fogBlind() || guideOff()) return hideDestLabel();
     destOn = true;
     destX = b.x; destZ = b.z; destColor = b.color;
@@ -2808,11 +2809,19 @@ export function create(ctx) {
   // ---------------- panel HUD: objective + timer/bar (góc dưới trái) ----------------
   function panelTick() {
     if (phase === 'talk') return;             // keep the task on screen while people talk
+    const job = phase === 'idle' ? errand : null;
     const give = phase === 'idle' && !!giverDef && !!giverSpot;
-    const show = (phase === 'active' && cur) || give;
+    const show = (phase === 'active' && cur) || give || job;
     el.panel.style.display = show ? 'block' : 'none';
     if (!show) return;
     const en = !!(ctx.state && ctx.state.lang === 'en');
+    if (job) {
+      el.pTitle.textContent = job.title;
+      el.pObj.textContent = job.obj;
+      el.pProg.textContent = (destOn ? fmtDist(goD()) + ' · ' : '') + job.prog;
+      el.pBar.style.display = 'none';
+      return;
+    }
     if (give) {
       // dòng mục tiêu: tìm người phát nhiệm vụ kế tiếp (cùng panel góc dưới-trái)
       el.pTitle.textContent = plainTitle(giverDef.title);
@@ -3156,6 +3165,7 @@ export function create(ctx) {
   // (xe chết máy chắn lộ trình...) tự hủy, không làm kẹt người lái.
   const api = { key, start, update, frame, debug, titleOf: (id) => { for (const c of CHAPTERS) for (const m of (c && c.missions) || []) if (m.id === id) return typeof m.title === 'string' ? m.title : (m.title && m.title.vi) || ''; return ''; }, nearGiver: () => nearGiverNow, isActive: () => !!cur, racing: () => !!cur && /^ch7_(tayrace|bet)$/.test(cur.def.type), busy: () => phase === 'active' || phase === 'talk',
     // sidejobs.js dùng lại khung thoại + hành khách của cốt truyện (VIEC A.2/A.4)
+    errand(e) { errand = e ? Object.assign({ guide: true, color: 0xffd54a }, e) : null; return errand; },
     talk: (lines, opts) => openTalk(lines, opts), pax: (opts) => paxSpawn(opts),
     giveUp() { if (phase === 'active') failMission(); } };
   ctx.story = api;

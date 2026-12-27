@@ -97,7 +97,10 @@ async def run(g):
       vs.vx=0;vs.vz=0;st(200);
       R.pick=window.__dlg(1);   // Giao cam đền bà
       R.mini=GH.sidejobs.debug.miniPos();
-      for(const s of (R.mini||[])){GH.player.teleport(s.x,s.z,0);st(10);}
+      st(20);PILOT.frames(.3);
+      R.dest=GH.story.debug.info().dest;R.panel=(document.getElementById('st-panel')||{}).innerText||'';
+      R.far=(R.mini||[]).map(s=>+GH.city.offRoad(s.x,s.z).toFixed(1));R.way=[];
+      for(let k=0;k<3;k++){const d=GH.story.debug.info().dest;if(!d)break;R.way.push(d.way);GH.player.teleport(d.x,d.z,0);st(20);}
       st(30);
       R.money=GH.player.state.money;
       const td=window.__lines(24);
@@ -108,6 +111,9 @@ async def run(g):
       return JSON.stringify(R)}catch(e){return 'LOI '+e.stack}})()""")
     print('B2', r)
     ck('B2 chọn Giao cam -> 3 điểm', isinstance(r.get('mini'), list) and len(r.get('mini')) == 3, r)
+    ck('B2 có mũi tên + đường vẽ tới khách', bool(r.get('dest')) and r['dest'].get('label')=='Khách nhận cam' and len(r.get('way') or [])==3, r)
+    ck('B2 khung mục tiêu ghi túi + giây còn lại', 'Túi 1/3' in r.get('panel','') and 'giây' in r.get('panel',''), r.get('panel'))
+    ck('B2 khách đứng sát đường', all(0.8<=x<=4.1 for x in r.get('far') or [9]), r.get('far'))
     ck('B2 giao đủ -> +30.000₫ + cảm ơn', r.get('money') == 500000 and r.get('thanks') and '₫' in str(r.get('thanks')), r)
     ck('B2 xong nhiệm vụ cam', r.get('st') == 'done' and r.get('miniSach') is True, r)
 
