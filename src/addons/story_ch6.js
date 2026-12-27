@@ -513,7 +513,7 @@ const NBR_TALKS = [
 const CLUE_TOASTS = [
   ['Đầu mối 1/3: khách đi về phía hồ, mặc cái áo giống hệt áo của shop.', 'Clue 1/3: she headed toward the lake — left a shop bag behind.', '#8aff6a'],
   ['Đầu mối 2/3: khách nói qua điện thoại: "Bên kia rẻ hơn mà!"', 'Clue 2/3: where she took the call — "I\'m not buying anymore".', '#8aff6a'],
-  ['Đầu mối 3/3: khách đang đi vòng quanh quán cà phê. Đi theo lá cờ đỏ!', 'Clue 3/3: the café. She\'s looping around — follow the red flag!', '#8aff6a'],
+  ['Đầu mối 3/3: khách đang đi vòng quanh quán cà phê. Tìm cô mặc áo màu be, đi xe máy!', 'Clue 3/3: the café. She\'s looping around on a scooter — look for the beige shirt!', '#8aff6a'],
 ];
 
 function initBom(st, def, spot, K) {
@@ -540,7 +540,7 @@ function initBom(st, def, spot, K) {
 }
 function updateBeacon(st, K) {
   if (st.phase === 'duoi' && st.cust) {
-    K.setBeacon([{ x: st.cust.x, z: st.cust.z, color: K.KIT.uiRed, h: 16 }]);
+    K.setBeacon([{ x: st.cust.x, z: st.cust.z, color: K.KIT.uiRed, h: 16, bare: true, label: 'Khách bom hàng' }]);
     return;
   }
   let best = -1, bd = Infinity;
@@ -572,10 +572,49 @@ function startChase(st, def, K) {
   // khách xuất hiện ở waypoint đầu (cách đầu mối 35m) — không đứng sẵn trước mặt người chơi
   st.cust = { x: st.wps[0].x, z: st.wps[0].z };
   st.custWi = 1;
+  spawnCustomer(st, K);
   K.toast('Thấy khách rồi, đang ở gần quán cà phê. Đuổi theo!', 'The customer is out — looping the café. Chase her!', '#ff4d6d');
   updateBeacon(st, K);
 }
+// the customer herself: a rider in Lan's beige shirt who keeps to the streets round the café
+function spawnCustomer(st, K) {
+  const g = (K.biker && K.biker({ color: 0xc2185b, shirt: 0xe3cfa4, tpl: 1 })) || person(K, 0xe3cfa4, 1);
+  const tag = K.tag && K.tag('Khách');
+  if (tag) { tag.position.set(0, 2.5, 0); g.add(tag); }
+  K.ctx.scene.add(g); st.mine.push(g); st.cust.g = g; st.cust.h = 0;
+  const R = K.ctx.city && K.ctx.city.roads;
+  if (R && R.nodes && R.edges && R.nodes.length) {
+    const c = st.clues[2], near = (n) => Math.hypot(n.x - c.x, n.z - c.z) < 90;
+    const adj = new Map(), add = (a, b) => { if (!adj.has(a)) adj.set(a, []); adj.get(a).push(b); };
+    for (const e of R.edges) { const a = R.nodes[e.a], b = R.nodes[e.b]; if (a && b && near(a) && near(b)) { add(e.a, e.b); add(e.b, e.a); } }
+    let best = -1, bd = Infinity;
+    for (const i of adj.keys()) { const d = Math.hypot(R.nodes[i].x - st.cust.x, R.nodes[i].z - st.cust.z); if (d < bd) { bd = d; best = i; } }
+    if (best >= 0) { st.cust.net = { nodes: R.nodes, adj, at: best, from: -1 }; st.cust.x = R.nodes[best].x; st.cust.z = R.nodes[best].z; }
+  }
+  poseCustomer(st, K, 0);
+}
+function poseCustomer(st, K, h) {
+  const c = st.cust;
+  if (!c || !c.g) return;
+  c.g.position.set(c.x, groundAt(K, c.x, c.z), c.z);
+  if (c.want !== undefined) c.h += Math.atan2(Math.sin(c.want - c.h), Math.cos(c.want - c.h)) * Math.min(1, h * 6);
+  c.g.rotation.y = c.h;
+}
 function moveCustomer(st, P, h) {
+  const n = st.cust.net;
+  if (n) {   // node to node, no U-turn unless it is a dead end
+    const c = st.cust;
+    if (n.to === undefined || Math.hypot(c.tx - c.x, c.tz - c.z) < 0.6) {
+      if (n.to !== undefined) { n.from = n.at; n.at = n.to; }
+      const out = n.adj.get(n.at), go = out.filter((i) => i !== n.from);
+      n.to = (go.length ? go : out)[Math.floor(Math.random() * (go.length || out.length))];
+      const a = n.nodes[n.at], b = n.nodes[n.to], L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      c.tx = b.x - (b.z - a.z) / L * 1.4; c.tz = b.z + (b.x - a.x) / L * 1.4;   // keep right
+    }
+    const dx = c.tx - c.x, dz = c.tz - c.z, d = Math.hypot(dx, dz) || 1, s = Math.min(d, P.rideSpeed * h);
+    c.x += dx / d * s; c.z += dz / d * s; c.want = Math.atan2(dx, dz);
+    return;
+  }
   const wp = st.wps[st.custWi];
   const dx = wp.x - st.cust.x, dz = wp.z - st.cust.z;
   const d = Math.hypot(dx, dz);
@@ -608,6 +647,7 @@ function tickBom(h, st, def, K) {
     st.chaseT += h;
     if (st.chaseT >= P.chaseT) { K.fail(); return; }
     moveCustomer(st, P, h);
+    poseCustomer(st, K, h);
     const d = K.dist(st.cust.x, st.cust.z);
     if (d <= P.catchR) {
       if (K.onScooter()) { catchCustomer(st, def, K); return; }
@@ -1005,11 +1045,11 @@ export const CHAPTER = {
         { sp: 'Lan', vi: 'Anh nhớ tìm xong trước 10 giờ nhé, em đóng cửa lúc đó. Mà đừng mắng người ta đấy, biết đâu mai họ lại mua.' },
       ],
       objective: {
-        vi: 'Vụ bom hàng: hỏi 3 người hàng xóm, mỗi người biết một ít. Hỏi xong ai thì tới lá cờ xanh xem dấu vết. Đủ 3 rồi thì đi xe đuổi theo khách (lá cờ đỏ) trước khi hết giờ.',
-        en: 'The order-bomber case: ask the 3 neighbours, each points to a lead — reach the green flag for the next clue. After all 3, chase the customer on a bike (red flag) before time runs out.',
+        vi: 'Vụ bom hàng: hỏi 3 người hàng xóm, mỗi người biết một ít. Hỏi xong ai thì tới lá cờ xanh xem dấu vết. Đủ 3 rồi thì đi xe đuổi theo khách (áo màu be, đi xe máy) trước khi hết giờ.',
+        en: 'The order-bomber case: ask the 3 neighbours, each points to a lead — reach the green flag for the next clue. After all 3, chase the customer (beige shirt, on a scooter) before time runs out.',
       },
       params: {
-        timer: 300, chaseT: 120, askR: 6, clueR: 10, catchR: 7, custSpeed: 2.4, loopR: 35, beacT: 1,
+        timer: 300, chaseT: 120, askR: 6, clueR: 10, catchR: 7, custSpeed: 2.4, rideSpeed: 3.8, loopR: 35, beacT: 1,
         nbrAngles: [0.4, 2.5, 4.4], nbrR: 10, clueDxs: [[-50, 30], [-20, -60], [35, -20]],
       },
       success: [
