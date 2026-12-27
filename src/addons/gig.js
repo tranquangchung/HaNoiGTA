@@ -532,6 +532,26 @@ export function create(ctx) {
       'Order accepted — follow the green flag and the minimap arrow', '#00d26a');
     return true;
   }
+  // The customer steps off whenever the rider leaves the bike (fuel, a patch, a
+  // snack) and climbs back on once the bike stops beside them. true = on board.
+  let paxSay = 0;
+  function paxAboard(o, h, spd) {
+    const q = o.pax;
+    if (o.kind !== 'ong' || !q || q.gone || o.bail || q.st === 'seat') { paxSay = 0; return true; }
+    paxSay -= h;
+    const p = ps(), g = q.grp.position, d = Math.hypot(p.x - g.x, p.z - g.z);
+    if (q.st === 'wait' || q.st === 'idle' || q.st === 'home') {
+      if (twoWheeler() && spd < SPEED_OK && d < 14) {
+        q.home = { x: g.x, z: g.z };          // a failed climb waits here, not back at the pickup
+        if (q.st === 'home') q.st = 'idle';
+        try { q.board({}); } catch { /* next frame */ }
+      } else if (paxSay <= 0 && twoWheeler() && d >= 14) {
+        paxSay = 12;
+        toast(`Khách còn đứng chờ cách ${dm(d)} — quay lại đón đã.`, `Your customer is still waiting ${dm(d)} back — go and pick them up.`, '#ffb347');
+      }
+    }
+    return false;
+  }
   function beginDrop(o) {
     o.t0 = 0; S.roughT = 0;
     const p = ps();
@@ -684,6 +704,7 @@ export function create(ctx) {
     if (S.phase === 'toDrop' && spd > 18.5) { S.roughT += h; if (S.roughT > 2.5) o.rough = true; }
     else S.roughT = Math.max(0, S.roughT - h * 0.5);
     if (o.late === false && o.t0 > o.par + 25) o.late = true;
+    if (S.phase === 'toDrop' && !paxAboard(o, h, spd)) return;   // the customer stands somewhere: no ride, no drop
     const tgt = S.phase === 'toPickup' ? o.ptA : o.ptB;
     const d = Math.hypot(p.x - tgt.x, p.z - tgt.z);
     if (S.phase === 'toPickup') {
