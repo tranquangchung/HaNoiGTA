@@ -155,6 +155,7 @@ export function create(ctx) {
     lastX = x; lastZ = z;
     if (mode === 'search') { radius = Math.max(60, radius * 0.7); pickT = 0; }
   }
+  let slow = 0;                          // s of hiding the stars take to go out after a 4-5 star chase
   function startSearch() {
     mode = 'search';
     radius = 55 + 25 * police.stars;
@@ -168,6 +169,7 @@ export function create(ctx) {
   let escapes = 0, everSeen = false, searchT = 0;
   const MIN_SEARCH = 12;                 // s: nobody gives up after two seconds
   function endWanted(escaped) {
+    slow = 0;
     everSeen = false;
     mode = 'none'; police.searchAt = null; unseenT = 0; radius = 0; desc = null;
     if (escaped) escapes++;
@@ -225,6 +227,7 @@ export function create(ctx) {
       mode = 'chase'; unseenT = 0; lastX = ps.x; lastZ = ps.z;
       desc = curDesc();                    // the crime report describes the current ride
     }
+    slow = Math.max(slow, police.tier >= 5 ? 60 : police.tier >= 4 ? 40 : 0);
     // sight check at 5 Hz
     seenT += h;
     if (seenT >= 0.2) {
@@ -253,7 +256,8 @@ export function create(ctx) {
       // code32 item 7: a hidden getaway must not be re-found by every sweep —
       // push sweep points off the player's current position (>=140 m away)
       const dpx = tx - ps.x, dpz = tz - ps.z, dpl = Math.hypot(dpx, dpz);
-      if (dpl < 140) { tx = ps.x + dpx / (dpl || 1) * 140; tz = ps.z + dpz / (dpl || 1) * 140; }
+      const gap = slow ? 60 : 140;       // after a big chase the sweep comes much closer
+      if (dpl < gap) { tx = ps.x + dpx / (dpl || 1) * gap; tz = ps.z + dpz / (dpl || 1) * gap; }
       target.x = tx; target.z = tz;
       police.searchAt = target;
     }
@@ -284,7 +288,8 @@ export function create(ctx) {
       if (d < dMin) dMin = d;
     }
     const farK = dMin > 90 ? 1 + Math.min(1.5, (dMin - 90) / 110) : 1;
-    const k = (alleyRes ? 3 : 1) * (outside ? 1.6 : 1) * farK;
+    let k = (alleyRes ? 3 : 1) * (outside ? 1.6 : 1) * farK;
+    if (slow) k = Math.min(k, 2.5 / slow / DECAY);
     let nh = police.heat - DECAY * k * h;
     if (searchT < MIN_SEARCH) nh = Math.max(nh, 0.55);
     // below half a point the HUD shows 0 stars: the hunt ends with the last star

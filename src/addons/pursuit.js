@@ -8,7 +8,8 @@
 //     current direction), with a spike strip in front: crossing it blows the
 //     tyres (speed capped for 8 s). The cars are solid; the officers there
 //     count as police sight.
-//   * Helicopter (4+ stars): flies in, circles above the suspect and tracks
+//   * Patrol cars join the chase at 4 stars (core/34_police.js, police.tier).
+//   * Helicopter (5 stars): flies in, circles above the suspect and tracks
 //     him with a lagging searchlight cone at night. It sees the player unless
 //     he hides under Long Biên bridge or in the covered Old Quarter alleys.
 //   * Radio chatter: "📻 Đối tượng đi xe máy đỏ, hướng Hàng Bài" — real
@@ -127,6 +128,7 @@ export function create(ctx) {
     }
     return g;
   }
+  police.makeCar = policeCar;
   function spikeStrip() {
     const g = new THREE.Group();
     part(g, box, M.strip, 1, 0.06, 0.7, 0, 0.04, 0).castShadow = false;
@@ -442,7 +444,8 @@ export function create(ctx) {
     chatT = Math.max(0, chatT - h);
     rb.cd = Math.max(0, rb.cd - h);
     level = computeLevel(h);
-    if (level > prevStars && level >= 4) toast('TRUY NÃ ' + level + ' SAO', 'Wanted level ' + level, '#ff5544');
+    police.tier = storyOn() ? 0 : level;      // missions keep the plain 3-star chase
+    if (level > prevStars && level >= 4) toast(level === 5 ? 'TRUY NÃ 5 SAO: thêm trực thăng!' : 'TRUY NÃ 4 SAO: ô tô công an vào cuộc!', level === 5 ? '5 stars: the helicopter joins' : '4 stars: patrol cars join the chase', '#ff5544');
     prevStars = level;
 
     // roadblocks at 3+ stars while the police know where you are
@@ -453,10 +456,10 @@ export function create(ctx) {
     }
     stepRoadblock(h);
 
-    // helicopter at 4+ stars; leaves when the level drops below 4 (or a story
+    // helicopter at 5 stars; leaves when the level drops below 5 (or a story
     // mission starts — it flies off quietly, the radio line is silent via storyOn)
-    if (level >= 4 && !storyOn() && !heli.spent && (!heli.on || heli.leaving)) startHeli();
-    else if ((level < 4 || storyOn()) && heli.on && !heli.leaving) {
+    if (level >= 5 && !storyOn() && !heli.spent && (!heli.on || heli.leaving)) startHeli();
+    else if ((level < 5 || storyOn()) && heli.on && !heli.leaving) {
       heli.leaving = true; heli.spent = false; heli.t = 0; heli.a = Math.random() * Math.PI * 2;
       if (police.heat > 0) radio('Trực thăng hết nhiên liệu, quay về căn cứ', 'Helicopter low on fuel, returning to base', true);
     }
@@ -564,9 +567,9 @@ export function create(ctx) {
     id: 'pursuit', update, frame,
     helpTitle: ['Truy đuổi', 'Police pursuit'],
     help: [
-      { key: '★4-5', vi: 'Bị truy đuổi 3 sao lâu: lên 4 sao (25 giây), 5 sao (55 giây)', en: 'A long 3-star chase escalates to 4 stars (25 s) and 5 stars (55 s)' },
+      { key: '★4-5', vi: 'Bị truy đuổi 3 sao lâu: lên 4 sao (25 giây), 5 sao (55 giây). Từ 4 sao có ô tô công an, đuổi nhanh hơn xe của bạn: chạy thẳng không thoát, phải rẽ ngõ cho khuất mắt', en: 'A long 3-star chase escalates to 4 stars (25 s) and 5 stars (55 s). From 4 stars patrol cars join and every unit is faster than you: break their line of sight' },
       { key: '—', vi: 'Từ 3 sao: chốt chặn xe cảnh sát + dải đinh phía trước (xì lốp 8 giây)', en: '3+ stars: police roadblocks with spike strips ahead (blown tyres 8 s)' },
-      { key: '—', vi: 'Từ 4 sao: trực thăng soi đèn — trốn dưới gầm cầu Long Biên hoặc ngõ nhỏ phố cổ', en: '4+ stars: helicopter searchlight — hide under Long Biên bridge or in Old Quarter alleys' },
+      { key: '—', vi: '5 sao: trực thăng soi đèn — trốn dưới gầm cầu Long Biên hoặc ngõ nhỏ phố cổ', en: '5 stars: helicopter searchlight — hide under Long Biên bridge or in Old Quarter alleys' },
       { key: '—', vi: 'Cảnh sát nhớ màu xe: đổi xe khi không ai thấy để khó bị nhận ra', en: 'Police remember your ride: switch vehicles unseen to be harder to spot' },
     ],
     stats, streetAt, colorName,
