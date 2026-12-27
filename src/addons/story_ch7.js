@@ -1145,7 +1145,7 @@ export const CHAPTER = {
         where: { vi: 'Khu đô thị mới — đường vừa làm xong, rộng mà vắng', en: 'The new district — freshly built roads, wide and empty' },
         spot: 'dothi',
         objVi: 'Tìm Tùng Bốc Đầu — khu đô thị mới (Q để nói chuyện)',
-        objEn: 'Find Tung Boc Dau — Ba Dinh square (Q to talk)',
+        objEn: 'Find Tung Boc Dau — the new district (Q to talk)',
       },
       intro: [
         { sp: 'Tùng', vi: 'Minh! Đua thì ai chả đua được. Bốc đầu mới là nghệ thuật! Tao dạy cho, miễn phí!' },
