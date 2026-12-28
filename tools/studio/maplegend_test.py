@@ -114,7 +114,9 @@ async def run(g):
         await g.js("document.querySelector('#sh-legend .lg-h').click();1")
         await asyncio.sleep(0.15)
         lg = await legend_state(g)
-    ck('M1a 1280x660: legend expanded with rows', lg and not lg.get('closed') and lg.get('rows', 0) >= 15,
+    # VIEC code97 l4 muc 2: star/start/dest/giver rows joined the dynamic set
+    # (row only while the mark exists), so the idle legend is 14 rows, not 15+.
+    ck('M1a 1280x660: legend expanded with rows', lg and not lg.get('closed') and lg.get('rows', 0) >= 14,
        lg and [lg.get('closed'), lg.get('rows')])
     await no_cover(g, 'M1b 1280x660')
     # VIEC code97 l3: heli row is now dynamic (only during a chase) — gone from

@@ -234,14 +234,24 @@ export function drawIcon(g, key, x, y, r, col, raw) {
     // (HUD sets g.__minR ~11 px at 1440x790); red-light diamonds bypass this
     // (they are drawn raw by redlight.js, kept small and under everything).
     if (g.__minR && r < g.__minR) r = g.__minR;
-    if (g.__buf) { g.__buf.push({ key, x, y, r, col, raw: !!raw }); return; }
+    if (g.__buf) {
+      // l4 muc 1: remember the buffered entry — the HUD's g.note (called right
+      // after drawIcon by every layer) hangs the place name on it, so a merged
+      // cluster can re-note its painted spot for hover.
+      const b = { key, x, y, r, col, raw: !!raw };
+      g.__buf.push(b); g.__lastBuf = b; return;
+    }
   }
   if (!raw && g.markOK && !g.markOK(x, y, r * 1.2)) return;
-  paintIcon(g, key, x, y, r, col, 0);
+  paintIcon(g, key, x, y, r, col);
 }
 
-// badge + glyph (+ small count badge when merged); records the drawn kind
-function paintIcon(g, key, x, y, r, col, count) {
+// badge + glyph; records the drawn kind.
+// VIEC code97 l4 muc 1: the merged-cluster count badge is GONE — it left a
+// blank white disc beside the icon (the number did not render). A cluster now
+// paints ONE representative badge; bigIconFlush re-notes its painted spot so
+// hovering still reads the name.
+function paintIcon(g, key, x, y, r, col) {
   const it = BY_KEY[key];
   if (g.__kinds) g.__kinds.add(key);
   g.save(); g.translate(x, y);
@@ -250,24 +260,15 @@ function paintIcon(g, key, x, y, r, col, count) {
   const gl = GLYPH[it.glyph];
   if (gl) { g.fillStyle = it.cross || '#fff'; gl(g, r * 0.82); }
   g.restore();
-  if (count > 1) {                     // VIEC code97 l2 muc 1: count must be READABLE
-    const cr = Math.max(6, r * 0.6), cx = x + r * 0.8, cy = y + r * 0.8;
-    g.save();
-    g.fillStyle = '#fff'; g.strokeStyle = DARK; g.lineWidth = Math.max(1.2, cr * 0.32);
-    circle(g, cx, cy, cr); g.fill(); g.stroke();
-    g.fillStyle = '#14141a'; g.font = '800 ' + Math.round(cr * 1.25) + 'px system-ui';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(String(count), cx, cy + cr * 0.08);
-    g.restore();
-  }
 }
 
 // ---- big-map merge pass (VIEC code97 muc 2) ----
 // The HUD (drawBigMap) sets g.__big + g.__buf before any layer runs; every
 // drawIcon call on the big map is buffered here instead of painted. Flush once
 // per frame: same-kind icons whose centres are < 0.9 badge-widths apart merge
-// into one badge carrying a small count; zooming in spreads them past that
-// distance and they draw apart again (clusters rebuild every frame). Icons
+// into ONE representative badge (VIEC code97 l4 muc 1: no count disc — hover
+// on the badge reads the name); zooming in spreads them past that distance
+// and they draw apart again (clusters rebuild every frame). Icons
 // drawn raw (flags, quests, the player, your vehicle, rivals, police) are
 // never merged and paint LAST, so nothing can cover them.
 let LAST_CL = [];
@@ -290,8 +291,9 @@ export function bigIconFlush(g) {
     let c = null;
     for (const q of cls)
       if (q.key === b.key && Math.hypot(q.x - b.x, q.y - b.y) < 1.8 * q.r) { c = q; break; }
-    if (c) { const n = c.n + 1; c.x = (c.x * c.n + b.x) / n; c.y = (c.y * c.n + b.y) / n; c.n = n; }
-    else cls.push({ key: b.key, x: b.x, y: b.y, r: b.r, col: b.col, n: 1 });
+    if (c) { const n = c.n + 1; c.x = (c.x * c.n + b.x) / n; c.y = (c.y * c.n + b.y) / n; c.n = n;
+      if (!c.name && b.name) c.name = b.name; }
+    else cls.push({ key: b.key, x: b.x, y: b.y, r: b.r, col: b.col, n: 1, name: b.name || null });
   }
   const jit = g.__jit || 14;
   const OK = (x, y, r) => !g.markOK || g.markOK(x, y, r * 1.2);
@@ -316,10 +318,12 @@ export function bigIconFlush(g) {
       g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(px, py); g.stroke();
       g.restore();
     }
-    paintIcon(g, c.key, px, py, c.r, c.col, c.n);
+    paintIcon(g, c.key, px, py, c.r, c.col);
+    // l4 muc 1: hover on the painted spot reads the name (count badge is gone)
+    if (c.name && g.note) g.note(px, py, c.r * 1.4, c.name);
     drawn += c.n;
   }
-  for (const b of buf) if (b.raw) { paintIcon(g, b.key, b.x, b.y, b.r, b.col, 0); drawn++; }
+  for (const b of buf) if (b.raw) { paintIcon(g, b.key, b.x, b.y, b.r, b.col); drawn++; }
   LAST_CL = cls;
   LAST_STAT = { in: buf.length, drawn, merged: buf.length - rawN - cls.length, raw: rawN, jitter, byKey };
 }

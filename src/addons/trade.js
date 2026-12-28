@@ -535,9 +535,11 @@ export function create(ctx) {
       for (const s of shopsLive) {
         const [x, y] = W2M(s.cx, s.cz);
         if (x < -20 || x > S2 + 20 || y < -20 || y > S2 + 20) continue;
-        // VIEC code72: shopping-bag icon, kept in the shop's own colour
+        // VIEC code97 l4 muc 3: bags use the legend colour (registry col), not the
+        // shop's own colour — 6 different bag colours confused the legend.
+        // (SHOPS have no hours/closed state, so there is nothing to hide.)
         if (!big && g.miniOK && !g.miniOK('bag', s.cx, s.cz)) continue;
-        drawIcon(g, 'bag', x, y, r, s.shop.col);
+        drawIcon(g, 'bag', x, y, r);
         if (g.note) g.note(x, y, r, s.shop.vi);
         if (big) {
           g.textAlign = 'left'; g.fillStyle = 'rgba(255,240,210,.95)';

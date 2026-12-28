@@ -38,6 +38,9 @@ export function winnerId() {
   return best;
 }
 export function isGuide(id) { return winnerId() === id; }
+// VIEC code97 l4 muc 2: is the job REGISTERED at all (not necessarily winning)?
+// The big-map legend uses it to hide a row while its marker is nowhere on the map.
+export function hasGuide(id) { return reg.has(id); }
 // seam cho automated test (tools/studio/guide_color_test.py) đọc trọng tài
 try {
   if (typeof window !== 'undefined') {
