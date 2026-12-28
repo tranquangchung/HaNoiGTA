@@ -80,6 +80,15 @@ export function buildTraffic(THREE, city, opts = {}) {
     _lo[0] = px + lx * cs + lz * sn; _lo[1] = ly; _lo[2] = pz - lx * sn + lz * cs;
     return _lo;
   }
+  // task-4: place one muon instanced set (all its InstancedMeshes) on the road
+  // deck — same groundY lift as setInst, y = 0 because the GLBs sit on their wheels
+  function muPut(set, i, x, z, h) {
+    let y = 0;
+    if (_gyf) y += _gyf(x, z);
+    _e.set(0, h, 0); _q.setFromEuler(_e); _v.set(x, y, z);
+    _m.compose(_v, _q, _one);
+    set.set(i, _m);
+  }
 
   // ---- road graph ----
   const roads = (city && city.roads && city.roads.edges && city.roads.edges.length) ? city.roads : fallbackRoads();
@@ -415,6 +424,10 @@ export function buildTraffic(THREE, city, opts = {}) {
     scooters.push(v);
   }
   for (let i = 0; i < N_CAR; i++) cars.push(spawn('car'));
+  // task-4 (VIEC code107 #4): GLB skin subtypes, index-based so the rng stream
+  // and spawn order stay bit-identical. null = keep the procedural car mesh.
+  const SUBS = ['vf', 'vf', 'vf', 'mail', 'vf', 'vf', 'vf', 'vf', 'mail', 'vf'];
+  for (let i = 0; i < cars.length; i++) cars[i].sub = SUBS[i % 10];
   for (let i = 0; i < N_BUS; i++) buses.push(spawn('bus'));
   for (let i = 0; i < N_CYCLO; i++) cyclos.push(spawn('cyclo'));
 
@@ -748,13 +761,20 @@ export function buildTraffic(THREE, city, opts = {}) {
     const cs = mesh.userData.cols;
     if (cs) mesh.setColorAt(slot, cs[orig] || _white);
   };
+  // task-4: GLB skins installed by addons/trafmuon.js via useMuon(); null keeps
+  // every procedural path below bit-identical (headless __step included)
+  let mu = null, muSets = null;
+  const VF_COL = [0xf2f0ea, 0x37b3a4, 0xe39aa2, 0xc93636, 0x8f979e, 0xf0c33c, 0x4d7fb5].map((c) => new THREE.Color(c));   // body only
+  const MU_FAR2 = 32 * 32;                       // near GLB set within, far beyond
+  const LAMP_Z = { vf: 1.71, mail: 2.61 };   // head/tail lamp z per sub
   function writeVehicles(px, pz, all) {
     wpx = px; wpz = pz; wall = !!all;
     // item 6 render interpolation: A<1 (set by main.js write()) draws each
     // vehicle between the previous and current physics snapshot. Culling and
     // colour stamping stay on physics values; A=1 fast path is unchanged.
     const A = renderAlpha, interp = A < 0.999;
-    let n = 0, nr = 0, nBoxN = 0, nBasN = 0, nMatN = 0, cN = 0, bN = 0, yN = 0;
+    let n = 0, nr = 0, nBoxN = 0, nBasN = 0, nMatN = 0, cN = 0, cLN = 0, bN = 0, yN = 0;
+    const muN = mu ? { vf: [0, 0], mail: [0, 0], bus: [0, 0] } : null;
     for (let i = 0; i < scooters.length; i++) {
       const v = scooters[i];
       if (!isNearW(v.x, v.z)) continue;
@@ -807,18 +827,40 @@ export function buildTraffic(THREE, city, opts = {}) {
       const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
       let ix = v.x, iz = v.z, ih = h;
       if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, h, A); }
+      // task-4: GLB skin when installed — near set within MU_FAR2, far beyond
+      let gs = null, fi = 0;
+      if (mu && v.sub && mu.car[v.sub]) {
+        fi = (v.x - px) * (v.x - px) + (v.z - pz) * (v.z - pz) > MU_FAR2 ? 1 : 0;
+        gs = mu.car[v.sub][fi];
+      }
+      if (gs) {
+        muPut(gs, muN[v.sub][fi], ix, iz, ih);
+        if (gs.tint) gs.tint(muN[v.sub][fi], VF_COL[i % VF_COL.length]);
+        muN[v.sub][fi]++;
+        const lz = LAMP_Z[v.sub];               // lamps survive the skin swap (night readable)
+        localOff(ix, iz, ih, -0.5, 0.62, lz);
+        setInst(carHead, cLN * 2, _lo[0], _lo[1], _lo[2], ih);
+        localOff(ix, iz, ih, 0.5, 0.62, lz);
+        setInst(carHead, cLN * 2 + 1, _lo[0], _lo[1], _lo[2], ih);
+        localOff(ix, iz, ih, -0.5, 0.66, -lz);
+        setInst(carTail, cLN * 2, _lo[0], _lo[1], _lo[2], ih);
+        localOff(ix, iz, ih, 0.5, 0.66, -lz);
+        setInst(carTail, cLN * 2 + 1, _lo[0], _lo[1], _lo[2], ih);
+        cLN++;
+        continue;
+      }
       setInst(carBody, cN, ix, 0, iz, ih); setC(carBody, cN, i);
       setInst(carCabin, cN, ix, 0, iz, ih);
       setInst(carSkirt, cN, ix, 0, iz, ih);
       localOff(ix, iz, ih, -0.55, 0.62, 1.81);
-      setInst(carHead, cN * 2, _lo[0], _lo[1], _lo[2], ih);
+      setInst(carHead, cLN * 2, _lo[0], _lo[1], _lo[2], ih);
       localOff(ix, iz, ih, 0.55, 0.62, 1.81);
-      setInst(carHead, cN * 2 + 1, _lo[0], _lo[1], _lo[2], ih);
+      setInst(carHead, cLN * 2 + 1, _lo[0], _lo[1], _lo[2], ih);
       localOff(ix, iz, ih, -0.6, 0.66, -1.81);
-      setInst(carTail, cN * 2, _lo[0], _lo[1], _lo[2], ih);
+      setInst(carTail, cLN * 2, _lo[0], _lo[1], _lo[2], ih);
       localOff(ix, iz, ih, 0.6, 0.66, -1.81);
-      setInst(carTail, cN * 2 + 1, _lo[0], _lo[1], _lo[2], ih);
-      cN++;
+      setInst(carTail, cLN * 2 + 1, _lo[0], _lo[1], _lo[2], ih);
+      cN++; cLN++;
     }
     for (let i = 0; i < buses.length; i++) {
       const v = buses[i];
@@ -827,6 +869,12 @@ export function buildTraffic(THREE, city, opts = {}) {
       const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
       let ix = v.x, iz = v.z, ih = h;
       if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, h, A); }
+      if (mu && mu.bus) {                        // task-4: GLB bus replaces body/win/skirt
+        const fi = (v.x - px) * (v.x - px) + (v.z - pz) * (v.z - pz) > MU_FAR2 ? 1 : 0;
+        muPut(mu.bus[fi], muN.bus[fi], ix, iz, ih);
+        muN.bus[fi]++;
+        continue;
+      }
       setInst(busBody, bN, ix, 0, iz, ih); setC(busBody, bN, i);
       setInst(busWin, bN, ix, 0, iz, ih);
       setInst(busSkirt, bN, ix, 0, iz, ih);
@@ -852,13 +900,22 @@ export function buildTraffic(THREE, city, opts = {}) {
     cargoBox.count = nBoxN; cargoBasket.count = nBasN;
     cargoFlower.count = nBasN; cargoMatt.count = nMatN;
     carBody.count = cN; carCabin.count = cN; carSkirt.count = cN;
-    carHead.count = cN * 2; carTail.count = cN * 2;
+    carHead.count = cLN * 2; carTail.count = cLN * 2;
     busBody.count = bN; busWin.count = bN; busSkirt.count = bN;
     cySeat.count = yN; cyHood.count = yN; cyWheels.count = yN * 2;
+    if (mu) for (const s of muSets) {            // task-4: commit GLB prefix counts
+      const nn = muN[s[2]][0], nf = muN[s[2]][1];
+      s[0].count(nn); s[1].count(nf);
+      s[0].group.visible = nn > 0; s[1].group.visible = nf > 0;
+      if (nn) s[0].flush();
+      if (nf) s[1].flush();
+    }
   }
 
   // ---- state ----
   const HALF = { scooter: [0.35, 0.9], cyclo: [0.42, 1.05], car: [0.85, 1.8], bus: [1.2, 4.8] };   // half width, half length as drawn
+  // task-4: collision halves matched to the GLB skins (half width, half length)
+  const SUB_HALF = { vf: [0.95, 1.71], mail: [0.95, 2.61] };
   let simT = 0;
   let honkCd = 1;
   let honkCb = null;
@@ -924,7 +981,7 @@ export function buildTraffic(THREE, city, opts = {}) {
         // Contact follows the drawn shapes: the other vehicle is its real rectangle, the player's
         // is as wide and long as the bike (or car). Circles stopped you beside a bus without
         // touching it and let you ride into its nose.
-        const e = E[v.edge], half = HALF[v.kind] || HALF.scooter;
+        const e = E[v.edge], half = (v.sub && SUB_HALF[v.sub]) || HALF[v.kind] || HALF.scooter;
         const lat = dx * e.uz - dz * e.ux, lon = dx * e.ux + dz * e.uz;
         let ol = lat - clamp(lat, -half[0], half[0]), of = lon - clamp(lon, -half[1], half[1]);
         let d = Math.hypot(ol, of), push;
@@ -1230,6 +1287,20 @@ export function buildTraffic(THREE, city, opts = {}) {
     },
     peds, vendors, hitPed,          // melee + shop (2026-12-09 user features)
     honkHook(cb) { honkCb = cb; },
+    // task-4 (VIEC code107 #4): addons/trafmuon.js installs the GLB skins.
+    // api = { car: { vf: [nearSet, farSet], khach, mail, am }, bus: [near, far] }
+    // — a missing entry keeps that vehicle procedural. null disables everything.
+    useMuon(api) {
+      if (!api && muSets) for (const s of muSets) {   // uninstall: hide the GLB groups
+        s[0].group.visible = false; s[1].group.visible = false;
+      }
+      mu = api || null;
+      muSets = [];
+      if (mu) {
+        for (const k in mu.car) muSets.push([mu.car[k][0], mu.car[k][1], k]);
+        if (mu.bus) muSets.push([mu.bus[0], mu.bus[1], 'bus']);
+      }
+    },
     honkAt(x, z, r) {                 // player horn (batch 2026-12-09): peds flee, traffic honks back
       const R = r || 12;
       let n = 0;

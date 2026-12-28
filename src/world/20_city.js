@@ -368,6 +368,8 @@ export function buildCity(THREE, opts = {}) {
   };
   const flat = [];       // painted static geos -> one vertex-color mesh
   const flatDS = [];     // ribbon-ish geos -> DoubleSide vertex-color mesh
+  const boatFB = [];     // task-5: sampan boxes -> fallback mesh, swapped for GLB boats
+  const boatSpots = [];  // task-5: mooring spots for the wooden-boat GLB instances
   const roadG = [];      // UV road ribbons -> one asphalt-textured mesh
   const walkG = [];      // UV sidewalk ribbons -> one tiled-texture mesh
   const lightsPoles = [];
@@ -965,9 +967,12 @@ export function buildCity(THREE, opts = {}) {
       for (let k = 0; k < 6; k++)
         flatDS.push(T.box(1.4, 0.35, 3.2, wx - s * (1.5 + k * 2.1), 0.3 - k * 0.28, sz, 0x6a655c));
       const bx = wx - s * 16, bz = sz + 8;                     // sampan floating on the water
-      flatDS.push(T.box(2.2, 0.6, 6.5, bx, -0.22, bz, 0x7a5636));
-      flatDS.push(T.box(1.9, 0.12, 6.0, bx, 0.10, bz, 0x6e5638));
-      flatDS.push(T.box(1.6, 0.9, 2.2, bx, 0.62, bz - 1.2, 0x6b4a2f));
+      // task-5 (VIEC code107 #5): boxes go to boatFB (fallback mesh) and the
+      // spot joins boatSpots — addons/citymuon.js swaps in the wooden-boat GLB
+      boatSpots.push({ x: bx, z: bz });
+      boatFB.push(T.box(2.2, 0.6, 6.5, bx, -0.22, bz, 0x7a5636));
+      boatFB.push(T.box(1.9, 0.12, 6.0, bx, 0.10, bz, 0x6e5638));
+      boatFB.push(T.box(1.6, 0.9, 2.2, bx, 0.62, bz - 1.2, 0x6b4a2f));
       for (const dz of [-16, 16]) {                            // stone benches, backs to land
         const px = wx + s * 13;
         flatDS.push(T.box(0.55, 0.12, 1.9, px, 0.45, sz + dz, 0x6e675a));
@@ -977,9 +982,10 @@ export function buildCity(THREE, opts = {}) {
     // code53: two more moored boats — sin-hash spots, no rng() calls
     for (const [bz2, s2] of [[-520, 1], [340, -1]]) {
       const bx2 = riverX(bz2) + s2 * (RIVER_HW - 18), zz = bz2 + 26;
-      flatDS.push(T.box(2.0, 0.5, 5.6, bx2, -0.15, zz, 0x6b4a2f));
-      flatDS.push(T.box(1.7, 0.1, 5.0, bx2, 0.12, zz, 0x8a6a42));
-      flatDS.push(T.box(0.9, 0.5, 1.4, bx2, 0.4, zz - 0.8, 0x7a5636));
+      boatSpots.push({ x: bx2, z: zz });                       // task-5: GLB boat spot
+      boatFB.push(T.box(2.0, 0.5, 5.6, bx2, -0.15, zz, 0x6b4a2f));
+      boatFB.push(T.box(1.7, 0.1, 5.0, bx2, 0.12, zz, 0x8a6a42));
+      boatFB.push(T.box(0.9, 0.5, 1.4, bx2, 0.4, zz - 0.8, 0x7a5636));
     }
     T.srgb(false);
     // islets: stone base + grass top
@@ -3444,6 +3450,13 @@ export function buildCity(THREE, opts = {}) {
   meshOf(flatDS, true, 'flatDSVC');
   // code117: procedural Turtle Tower as its own layer so an addon can retire it
   meshOf(thapG, false, 'thap_cu');
+  // task-5: sampan fallback boxes on their own mesh so addons/citymuon.js can
+  // hide them once the wooden-boat GLB instances are up (kept visible on load
+  // fail, so a missing file or offline fetch leaves the old boats in place)
+  if (boatFB.length) {
+    meshOf(boatFB, true, 'boatFB');
+    pois.boatSpots = boatSpots;
+  }
   // textured asphalt + tiled sidewalk ribbons (UV-preserving merge)
   // wet look (driven by nightU.wet from addons/gfx.js): darker surface, glossy
   // puddles from world-space noise, rain ripples. k = puddle threshold (higher =

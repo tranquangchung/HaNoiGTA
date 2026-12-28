@@ -11,6 +11,7 @@ import { makePolicy, edgeMark } from './streetpolicy.js';
 // VIEC code72: roadside job colour + one-route/one-needle arbitration
 import { GUIDE_COL, setGuide, clearGuide, isGuide } from './guide.js';
 import { drawIcon } from './mapicons.js';
+import { createMuon } from './muon_xe.js';
 
 const SAVE_KEY = 'hanoi36_dogthief';
 const REWARD = 40000;           // base reward, + speed bonus up to +30k (below a story mission)
@@ -42,6 +43,7 @@ export function create(ctx) {
     try { if (ctx.feed && typeof ctx.feed.post === 'function') ctx.feed.post(vi, en, tag); } catch { /* optional */ }
   };
   const charLib = getLib();   // loaded by main.js before addons; null -> box figures
+  const muon = createMuon(ctx);
 
   // ---------------- persistence ----------------
   let save = { runs: 0, caught: 0, failed: 0, bestSec: 0 };
@@ -300,6 +302,16 @@ export function create(ctx) {
     dog.scale.setScalar(0.8);
     dog.position.set(0, 0.04, 0);
     cage.add(dog);
+    // borrowed Shiba (assets/muon/shiba.glb) replaces the box puppy once it
+    // loads; scale 0.6 keeps it inside the cage (0.4 m inner height) and the
+    // trot bob below (return phase) is unchanged — no sliding
+    muon.get('shiba', (sh) => {
+      if (!sh) return;
+      dog.clear();
+      sh.scale.setScalar(0.6);
+      sh.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      dog.add(sh);
+    });
     root.add(scoot); objs.push(scoot);
     const driver = spawnPerson('drive', { shirt: 0x263238 });
     driver.group.position.set(tx, 0.42, tz);
@@ -553,6 +565,13 @@ export function create(ctx) {
     if (m && m.phase === 'return') {
       const tail = m.dog.getObjectByName('tail');
       if (tail) tail.rotation.y = Math.sin(ft * 14) * 0.7;   // happy tail
+      // VIEC code107 #3: the borrowed Shiba's front legs swing while trotting
+      // (split_shiba.py cuts leg_l/leg_r nodes pivoted at the shoulders)
+      const swing = Math.sin(ft * 10) * 0.3;
+      const ll = m.dog.getObjectByName('leg_l');
+      const lr = m.dog.getObjectByName('leg_r');
+      if (ll) ll.rotation.x = swing;
+      if (lr) lr.rotation.x = -swing;
       // villagers cheer around the fallen thief
       for (const v of m.villagers) {
         const g = v.p.group;

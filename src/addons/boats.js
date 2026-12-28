@@ -13,6 +13,7 @@
 import { LAYOUT } from '../core/00_const.js';
 import { vehiclesNear } from '../core/32_vehicles.js';
 import { drawIcon, addSpots } from './mapicons.js';
+import { createMuon } from './muon_xe.js';
 
 const SAVE_KEY = 'hanoi36_boats';
 const BOARD_T = 2;                 // seconds standing on the dock to board
@@ -32,6 +33,7 @@ export function create(ctx) {
   const city = ctx.city, player = ctx.player;
   if (!city || !player || typeof city.waterAt !== 'function') return null;
   const ps = player.state;
+  const muon = createMuon(ctx);
   const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') || {}; } catch { saved = {}; }
@@ -115,21 +117,24 @@ export function create(ctx) {
     return m;
   }
   // grips: 30_player.js aims the rider's hands at vehicle-local (±0.225, 1.0, 0.31)
+  // parts tagged userData.shell are swapped out when assets/muon/swan.glb loads;
+  // deck/bench/backrest/tiller stay (seat heights must not move — seatY is 0.78)
   function buildSwan(body) {
-    part(body, sph, M.white, 1.8, 0.9, 3.0, 0, 0.2, 0);                 // hull
+    const sh = (m) => { m.userData.shell = true; return m; };
+    sh(part(body, sph, M.white, 1.8, 0.9, 3.0, 0, 0.2, 0));              // hull
     part(body, box, M.pink, 1.5, 0.12, 1.6, 0, 0.62, -0.25);            // deck seat area
     part(body, box, M.seat, 1.2, 0.18, 0.5, 0, 0.7, -0.4);              // bench
     part(body, box, M.seat, 1.2, 0.5, 0.12, 0, 0.92, -0.66);            // backrest
     // wings
-    part(body, sph, M.white, 0.35, 0.7, 1.9, 0.82, 0.75, -0.2, 0, 0, -0.35);
-    part(body, sph, M.white, 0.35, 0.7, 1.9, -0.82, 0.75, -0.2, 0, 0, 0.35);
+    sh(part(body, sph, M.white, 0.35, 0.7, 1.9, 0.82, 0.75, -0.2, 0, 0, -0.35));
+    sh(part(body, sph, M.white, 0.35, 0.7, 1.9, -0.82, 0.75, -0.2, 0, 0, 0.35));
     // curved neck: stacked segments leaning back then forward
     const neck = [[0, 0.8, 1.05], [0, 1.15, 1.2], [0, 1.5, 1.22], [0, 1.82, 1.12], [0, 2.05, 1.18]];
-    for (const [x, y, z] of neck) part(body, sph, M.white, 0.34, 0.42, 0.34, x, y, z);
-    part(body, sph, M.white, 0.42, 0.36, 0.5, 0, 2.22, 1.3);           // head
-    part(body, cone, M.beak, 0.16, 0.36, 0.16, 0, 2.18, 1.66, Math.PI / 2, 0, 0);
-    part(body, sph, M.black, 0.07, 0.07, 0.07, 0.17, 2.3, 1.38);
-    part(body, sph, M.black, 0.07, 0.07, 0.07, -0.17, 2.3, 1.38);
+    for (const [x, y, z] of neck) sh(part(body, sph, M.white, 0.34, 0.42, 0.34, x, y, z));
+    sh(part(body, sph, M.white, 0.42, 0.36, 0.5, 0, 2.22, 1.3));        // head
+    sh(part(body, cone, M.beak, 0.16, 0.36, 0.16, 0, 2.18, 1.66, Math.PI / 2, 0, 0));
+    sh(part(body, sph, M.black, 0.07, 0.07, 0.07, 0.17, 2.3, 1.38));
+    sh(part(body, sph, M.black, 0.07, 0.07, 0.07, -0.17, 2.3, 1.38));
     // handlebar tiller at the grips
     part(body, box, M.seat, 0.08, 0.32, 0.08, 0, 0.84, 0.31);
     part(body, box, M.seat, 0.5, 0.05, 0.05, 0, 1.0, 0.31);
@@ -206,7 +211,19 @@ export function create(ctx) {
     const isWater = waterOf(dock.kind);
     const group = new THREE.Group(), body = new THREE.Group();
     group.add(body);
-    if (dock.kind === 'swan') buildSwan(body); else buildCanoe(body);
+    if (dock.kind === 'swan') {
+      buildSwan(body);
+      // borrowed Sketchfab swan replaces the outer shell once it loads (never
+      // at boot); on failure the procedural shell simply stays
+      muon.get('swan', (root) => {
+        if (!root) return;
+        const kill = [];
+        body.traverse((o) => { if (o.userData.shell) kill.push(o); });
+        for (const o of kill) if (o.parent) o.parent.remove(o);   // shared geos/mats: no dispose
+        root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+        body.add(root);
+      });
+    } else buildCanoe(body);
     const st = {
       x: dock.moor.x, z: dock.moor.z, y: K.waterY, heading: dock.heading,
       speed: 0, vx: 0, vz: 0, steer: 0, throttle: 0, brake: 0, occupied: false,

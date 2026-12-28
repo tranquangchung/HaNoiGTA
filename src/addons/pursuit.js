@@ -20,6 +20,7 @@
 import { streetAt } from '../core/streets.js';
 import { KIT, LAYOUT } from '../core/00_const.js';
 import { drawIcon } from './mapicons.js';
+import { createMuon } from './muon_xe.js';
 
 const LVL4_T = 25, LVL5_T = 55;          // s at 3 stars (seen) before 4 / 5 stars
 const RB_AHEAD = 140;                    // m along the route to the roadblock
@@ -64,6 +65,7 @@ export function create(ctx) {
   const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
   const toast = (vi, en, col, opts) => { if (storyOn()) return; if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col, opts); };
   const stats = { roadblocks: 0, spiked: 0, carHits: 0, helis: 0, heliEscapes: 0, chatter: 0 };
+  const muon = createMuon(ctx);
 
   // ---------------- radio chatter ----------------
   let chatT = 4, lastRadio = null;
@@ -304,19 +306,51 @@ export function create(ctx) {
     fuel: 0, lostT: 0, seenOnce: false };
   {
     const g = heli.g;
-    part(g, new THREE.SphereGeometry(0.5, 14, 10), M.navy, 2.4, 2.0, 4.2, 0, 0, 0);
-    part(g, new THREE.SphereGeometry(0.5, 12, 8), M.glass, 1.9, 1.3, 1.8, 0, 0.2, 1.3);
-    part(g, box, M.white, 2.42, 0.3, 3.0, 0, -0.2, -0.2);
-    part(g, box, M.navy, 0.35, 0.35, 5.2, 0, 0.3, -4.2);
-    part(g, box, M.navy, 0.12, 1.3, 0.9, 0, 0.9, -6.6);
-    for (const x of [-0.9, 0.9]) part(g, box, M.dark, 0.1, 0.1, 3.6, x, -1.35, 0);
-    part(g, box, M.dark, 0.3, 0.6, 0.3, 0, 1.25, 0);
+    // body-shell parts (userData.heli) are swapped for assets/muon/heli.glb when
+    // it loads; rotors/tail/searchlight are kept so spin + night cone logic
+    // and chase behaviour stay exactly as before
+    const sh = (m) => { m.userData.heli = true; return m; };
+    sh(part(g, new THREE.SphereGeometry(0.5, 14, 10), M.navy, 2.4, 2.0, 4.2, 0, 0, 0));
+    sh(part(g, new THREE.SphereGeometry(0.5, 12, 8), M.glass, 1.9, 1.3, 1.8, 0, 0.2, 1.3));
+    sh(part(g, box, M.white, 2.42, 0.3, 3.0, 0, -0.2, -0.2));
+    sh(part(g, box, M.navy, 0.35, 0.35, 5.2, 0, 0.3, -4.2));
+    sh(part(g, box, M.navy, 0.12, 1.3, 0.9, 0, 0.9, -6.6));
+    for (const x of [-0.9, 0.9]) sh(part(g, box, M.dark, 0.1, 0.1, 3.6, x, -1.35, 0));
+    sh(part(g, box, M.dark, 0.3, 0.6, 0.3, 0, 1.25, 0));
     part(heli.rotor, box, M.dark, 0.35, 0.06, 11, 0, 0, 0);
     part(heli.rotor, box, M.dark, 11, 0.06, 0.35, 0, 0, 0);
     heli.rotor.position.set(0, 1.6, 0); g.add(heli.rotor);
     part(heli.tail, box, M.dark, 0.05, 2.0, 0.2, 0, 0, 0);
     heli.tail.position.set(0.15, 0.9, -6.6); g.add(heli.tail);
-    part(g, box, M.red, 0.2, 0.2, 0.2, -1.2, -0.3, 0.3); part(g, box, M.blue, 0.2, 0.2, 0.2, 1.2, -0.3, 0.3);
+    sh(part(g, box, M.red, 0.2, 0.2, 0.2, -1.2, -0.3, 0.3));
+    sh(part(g, box, M.blue, 0.2, 0.2, 0.2, 1.2, -0.3, 0.3));
+    muon.get('heli', (root) => {                 // body-only GLB, 8 m long z±4
+      if (!root) return;
+      const kill = [];
+      g.traverse((o) => { if (o.userData.heli) kill.push(o); });
+      for (const o of kill) if (o.parent) o.parent.remove(o);   // shared geos: no dispose
+      root.position.y = -1.35;                   // GLB skids sit where the procedural ones were
+      root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      g.add(root);
+      heli.rotor.position.set(0, 0.35, 0.9);     // on top of the GLB cabin
+      heli.rotor.scale.setScalar(0.75);
+      heli.tail.position.set(0.15, 0.45, -3.85); // tail boom end (GLB z = -4)
+      // "CÔNG AN" canvas decals, one per cabin side
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+      const c2 = cv.getContext('2d');
+      c2.font = 'bold 84px sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
+      c2.fillStyle = '#123c8c'; c2.fillText('CÔNG AN', 256, 68);
+      const tex = new THREE.CanvasTexture(cv);
+      const dm = new THREE.MeshLambertMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+      const pg = new THREE.PlaneGeometry(2.4, 0.6);
+      for (const s of [1, -1]) {
+        const p = new THREE.Mesh(pg, dm);
+        p.position.set(s * 0.8, -0.5, 1.4);
+        p.rotation.y = s * Math.PI / 2;
+        p.userData.noCast = true; p.frustumCulled = false;
+        g.add(p);
+      }
+    });
     // searchlight: unit cone with the apex at the origin, opening along -Y
     const cg = new THREE.ConeGeometry(1, 1, 20, 1, true); cg.translate(0, -0.5, 0);
     const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, opacity: 0.13, depthWrite: false,
@@ -575,7 +609,7 @@ export function create(ctx) {
     get roadblock() { return rb.on ? { x: rb.x, z: rb.z, ux: rb.ux, uz: rb.uz, w: rb.w, sx: rb.sx, sz: rb.sz, circles: rb.circles.slice(), street: rb.street } : null; },
     get flatT() { return flatT; },
     get heli() { return heli.on ? { x: heli.x, y: heli.y, z: heli.z, tx: heli.tx, tz: heli.tz, leaving: heli.leaving,
-      sees: heli.sees, light: !!heli.cone.parent } : null; },
+      sees: heli.sees, light: !!heli.cone.parent, rot: heli.rotor.rotation.y, tail: heli.tail.rotation.x } : null; },
     get lastRadio() { return lastRadio; },
     heliCovered,
     // test hook: a roadblock that stays even without heat (until passed / 75 s)

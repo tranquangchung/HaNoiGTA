@@ -142,8 +142,8 @@ export function create(ctx) {
     }
     el('h3', null, panel, T('Ghi nhận', 'Credits'));
     el('div', 'cf', panel, T(
-      'Mô hình 3D từ Sketchfab, giấy phép CC BY 4.0, đã chỉnh sửa: xe máy của untitled.vvti, Han66st, Azimut Cheng, ashminggu; Tháp Rùa của minhduc26119931. Chi tiết: assets/CREDITS.md',
-      '3D models from Sketchfab, CC BY 4.0, modified: motorbikes by untitled.vvti, Han66st, Azimut Cheng, ashminggu; Turtle Tower by minhduc26119931. Details: assets/CREDITS.md'));
+      'Mô hình 3D từ Sketchfab, giấy phép CC BY 4.0, đã chỉnh sửa: xe máy của untitled.vvti, Han66st, Azimut Cheng, ashminggu; Tháp Rùa của minhduc26119931; ô tô, thuyền, trực thăng, nhà chờ, chó Shiba của Hoàng Huy, asian3dmodel, RimiChama, Coozy, donnichols, Polygonal_64, LeftysArt, zixisun02. Chi tiết: assets/CREDITS.md',
+      '3D models from Sketchfab, CC BY 4.0, modified: motorbikes by untitled.vvti, Han66st, Azimut Cheng, ashminggu; Turtle Tower by minhduc26119931; cars, boats, helicopter, bus stop, Shiba by Hoàng Huy, asian3dmodel, RimiChama, Coozy, donnichols, Polygonal_64, LeftysArt, zixisun02. Details: assets/CREDITS.md'));
     el('h3', null, panel, T('Dữ liệu', 'Data'));
     const rb = el('button', 'danger', panel, T('Xóa dữ liệu lưu', 'Delete saved data'));
     rb.id = 'st-reset';
