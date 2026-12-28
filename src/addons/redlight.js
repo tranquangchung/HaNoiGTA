@@ -488,6 +488,9 @@ export function create(ctx) {
       if (big && g.keep) g.keep(x - r, y - r, x + r, y + r);
     }
   }
+  // VIEC code97 l2 muc 2: red-light diamonds stay small (old size) but paint
+  // UNDER every other badge — most numerous, least important kind.
+  rlMapLayer.under = true;
   if (ctx.hud && ctx.hud.addMapLayer) ctx.hud.addMapLayer(rlMapLayer);
 
   let started = false;

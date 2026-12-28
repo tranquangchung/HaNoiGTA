@@ -935,7 +935,7 @@ let TRONME_LAYER = false, TRONME_CUR = null;
 function ensureMomLayer(K) {
   if (TRONME_LAYER || !K.ctx.hud || typeof K.ctx.hud.addMapLayer !== 'function') return;
   TRONME_LAYER = true;
-  K.ctx.hud.addMapLayer((g, W2M, S, big) => {
+  const momLayer = (g, W2M, S, big) => {
     const st = TRONME_CUR;
     if (!st || !st.mom || st.time <= 0) return;
     if (K.dist(st.mom.x, st.mom.z) > st.mapR) return;
@@ -957,11 +957,13 @@ function ensureMomLayer(K) {
       g.lineWidth = 3;
       g.strokeText('Mẹ Lan', mx + r + 4, my);
       g.fillStyle = '#41d673';
-      g.imp = true;   // giữ tên marker như marker giver (code53)
+      g.goalName = g.imp = true;   // giữ tên marker như marker giver (code53)
       g.fillText('Mẹ Lan', mx + r + 4, my);
-      g.imp = false;
+      g.goalName = g.imp = false;
     }
-  });
+  };
+  momLayer.over = true;
+  K.ctx.hud.addMapLayer(momLayer);
 }
 function initTrontme(st, def, spot, K) {
   const P = def.params;

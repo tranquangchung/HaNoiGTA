@@ -216,13 +216,33 @@ export const MAP_ICONS = [
 const BY_KEY = {};
 for (const it of MAP_ICONS) BY_KEY[it.key] = it;
 
+// VIEC code97 muc 1: ONE knob for the big-map (M) icon size — the owner asked
+// for the icons "to hơn xíu" (~40%). Applied inside drawIcon while the HUD
+// flags the canvas with g.__big, so no caller hardcodes its own bonus; the
+// minimap and every other canvas keep the old sizes.
+export const BIG_ICON_SCALE = 1.4;
+
 // draw one icon: badge + glyph, thick dark outline. r = badge radius (px).
 // col overrides the badge colour (per-instance variants); raw = skip the
 // big-map overlap dedupe (dynamic markers like rivals must never vanish).
 // The HUD sets g.markOK on the big map and g.__kinds to record what was drawn.
 export function drawIcon(g, key, x, y, r, col, raw) {
   const it = BY_KEY[key]; if (!it || it.off || iconOff(key)) return;
+  if (g.__big) {                       // big map: shared size knob + merge pass
+    r *= BIG_ICON_SCALE;
+    // VIEC code97 l2 muc 2: every kind gets a readable minimum badge radius
+    // (HUD sets g.__minR ~11 px at 1440x790); red-light diamonds bypass this
+    // (they are drawn raw by redlight.js, kept small and under everything).
+    if (g.__minR && r < g.__minR) r = g.__minR;
+    if (g.__buf) { g.__buf.push({ key, x, y, r, col, raw: !!raw }); return; }
+  }
   if (!raw && g.markOK && !g.markOK(x, y, r * 1.2)) return;
+  paintIcon(g, key, x, y, r, col, 0);
+}
+
+// badge + glyph (+ small count badge when merged); records the drawn kind
+function paintIcon(g, key, x, y, r, col, count) {
+  const it = BY_KEY[key];
   if (g.__kinds) g.__kinds.add(key);
   g.save(); g.translate(x, y);
   g.fillStyle = col || it.col; g.strokeStyle = DARK; g.lineWidth = Math.max(1, r * 0.22);
@@ -230,6 +250,78 @@ export function drawIcon(g, key, x, y, r, col, raw) {
   const gl = GLYPH[it.glyph];
   if (gl) { g.fillStyle = it.cross || '#fff'; gl(g, r * 0.82); }
   g.restore();
+  if (count > 1) {                     // VIEC code97 l2 muc 1: count must be READABLE
+    const cr = Math.max(6, r * 0.6), cx = x + r * 0.8, cy = y + r * 0.8;
+    g.save();
+    g.fillStyle = '#fff'; g.strokeStyle = DARK; g.lineWidth = Math.max(1.2, cr * 0.32);
+    circle(g, cx, cy, cr); g.fill(); g.stroke();
+    g.fillStyle = '#14141a'; g.font = '800 ' + Math.round(cr * 1.25) + 'px system-ui';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(count), cx, cy + cr * 0.08);
+    g.restore();
+  }
+}
+
+// ---- big-map merge pass (VIEC code97 muc 2) ----
+// The HUD (drawBigMap) sets g.__big + g.__buf before any layer runs; every
+// drawIcon call on the big map is buffered here instead of painted. Flush once
+// per frame: same-kind icons whose centres are < 0.9 badge-widths apart merge
+// into one badge carrying a small count; zooming in spreads them past that
+// distance and they draw apart again (clusters rebuild every frame). Icons
+// drawn raw (flags, quests, the player, your vehicle, rivals, police) are
+// never merged and paint LAST, so nothing can cover them.
+let LAST_CL = [];
+let LAST_STAT = { in: 0, drawn: 0, merged: 0, raw: 0, jitter: 0 };
+export function bigIconClusters() { return LAST_CL; }
+export function bigIconStats() { return LAST_STAT; }
+// VIEC code97 l2 muc 1: NOTHING is ever dropped. A cluster whose true spot is
+// taken is nudged up to g.__jit px (~14 at 1440x790) along 8 directions with a
+// thin leader line back to the true spot; if every nudge collides it still
+// paints (worst case: slight overlap) so the count of drawn points always
+// equals the count buffered — the test compares in vs drawn per zoom.
+export function bigIconFlush(g) {
+  const buf = g.__buf || []; g.__buf = [];
+  const cls = [];
+  const byKey = {};                           // per-kind point counts (test hook)
+  let rawN = 0;
+  for (const b of buf) {
+    byKey[b.key] = (byKey[b.key] || 0) + 1;
+    if (b.raw) { rawN++; continue; }
+    let c = null;
+    for (const q of cls)
+      if (q.key === b.key && Math.hypot(q.x - b.x, q.y - b.y) < 1.8 * q.r) { c = q; break; }
+    if (c) { const n = c.n + 1; c.x = (c.x * c.n + b.x) / n; c.y = (c.y * c.n + b.y) / n; c.n = n; }
+    else cls.push({ key: b.key, x: b.x, y: b.y, r: b.r, col: b.col, n: 1 });
+  }
+  const jit = g.__jit || 14;
+  const OK = (x, y, r) => !g.markOK || g.markOK(x, y, r * 1.2);
+  let drawn = 0, jitter = 0;
+  for (const c of cls) {
+    let px = c.x, py = c.y, ok = OK(px, py, c.r);
+    if (!ok) {
+      outer:
+      for (const f of [0.36, 0.64, 1]) for (let a = 0; a < 8; a++) {
+        const t = a * TAU / 8 + 0.4, rad = jit * f;
+        const nx = c.x + Math.cos(t) * rad, ny = c.y + Math.sin(t) * rad;
+        if (OK(nx, ny, c.r)) { px = nx; py = ny; ok = true; break outer; }
+      }
+      if (!ok) OK(px, py, c.r);           // reserve-ish; paint regardless
+    }
+    if (px !== c.x || py !== c.y) {       // thin leader back to the true spot
+      jitter++;
+      g.save();
+      g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(px, py); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,.85)';
+      g.fillRect(c.x - 1.2, c.y - 1.2, 2.4, 2.4);
+      g.restore();
+    }
+    paintIcon(g, c.key, px, py, c.r, c.col, c.n);
+    drawn += c.n;
+  }
+  for (const b of buf) if (b.raw) { paintIcon(g, b.key, b.x, b.y, b.r, b.col, 0); drawn++; }
+  LAST_CL = cls;
+  LAST_STAT = { in: buf.length, drawn, merged: buf.length - rawN - cls.length, raw: rawN, jitter, byKey };
 }
 
 // legend row painter (bigger, for #sh-legend): icon or line sample

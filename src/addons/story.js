@@ -783,6 +783,7 @@ export function create(ctx) {
         g.goalName = false;
       }
     };
+    destLayer.over = true;
     destLayer.storyDest = true; // HUD làm mờ marker không liên quan khi có story — lớp này giữ sáng
     ctx.hud.addMapLayer(destLayer);
   }
