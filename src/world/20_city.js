@@ -3512,6 +3512,7 @@ export function buildCity(THREE, opts = {}) {
     else if (gz > 0.05 && gz < 1.8 && x1 - x0 > 2) it = colliders.add([x0, 0, a[3]], [x1, Math.min(a[4], o.maxy), o.minz]);
     if (!it) continue;
     it.slit = true; slits++;
+    it.name = 'tường nhà';   // q49: the gap-wall mesh below is visible — name its collider too
     // the closed gap shows: a garden wall between the two houses, never an invisible one
     if (Math.min(it.maxx - it.minx, it.maxz - it.minz) > 0.25)
       gapWalls.push({ x: (it.minx + it.maxx) / 2, y: 0, z: (it.minz + it.maxz) / 2,

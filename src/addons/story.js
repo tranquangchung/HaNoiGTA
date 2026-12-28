@@ -495,7 +495,8 @@ export function create(ctx) {
       const gs = ctx.gig && ctx.gig.state;
       const go = gs && gs.order;
       if (go && (gs.phase === 'toPickup' || gs.phase === 'toDrop')) {
-        const goP = gs.phase === 'toPickup';
+        // sua2 bug3: bom leg 2 returns to the sender — tag/color/label flip to Đón
+        const goP = gs.phase === 'toPickup' || (go.sp === 'bom' && go.leg === 2);
         const tp = goP ? go.ptA : go.ptB;
         if (tp && tp.x != null) {
           const enG = !!(ctx.state && ctx.state.lang === 'en');
@@ -2940,7 +2941,10 @@ export function create(ctx) {
     if (job) {
       el.pTitle.textContent = job.title;
       el.pObj.textContent = job.obj;
-      el.pProg.textContent = (destOn ? fmtDist(goD()) + ' · ' : '') + job.prog;
+      // sua2 bug4 (choiC-1 mục 3): khoảng cách tới đích CỦA VIỆC itself —
+      // goD() bám theo guide winner nên đơn Grap đang bật sẽ đè số của sidejob
+      const jd = (job.x != null && isFinite(job.x)) ? fmtDist(dist(job.x, job.z)) + ' · ' : '';
+      el.pProg.textContent = jd + job.prog;
       el.pBar.style.display = 'none';
       return;
     }
@@ -2948,8 +2952,9 @@ export function create(ctx) {
       // dòng mục tiêu: tìm người phát nhiệm vụ kế tiếp (cùng panel góc dưới-trái)
       el.pTitle.textContent = plainTitle(giverDef.title);
       el.pObj.textContent = giverObjLine();
-      // LOI #40 item 2: khi dẫn đường bật, thêm khoảng cách tới người phát nhiệm vụ
-      el.pProg.textContent = destOn ? fmtDist(goD()) : '';
+      // sua2 bug4 (choiC-1 mục 3): LUÔN hiện khoảng cách tới người phát nhiệm vụ
+      // itself — trước đây goD() bị đơn Grap đè số khi Grap thắng guide
+      el.pProg.textContent = giverSpot ? fmtDist(dist(giverSpot.x, giverSpot.z)) : '';
       el.pBar.style.display = 'none';
       return;
     }
@@ -3007,8 +3012,10 @@ export function create(ctx) {
         Math.ceil(st.time) + 's';
       bar = st.time / P.time;
     }
-    // LOI #40 item 2: dòng tiến độ + khoảng cách còn lại tới đích (m) khi dẫn đường bật
-    if (prog && destOn) prog += ' · ' + fmtDist(goD());
+    // LOI #40 item 2: dòng tiến độ + khoảng cách còn lại tới đích (m) khi dẫn đường bật.
+    // sua2 bug4 (choiC-1 mục 3): chỉ khi chính nhiệm vụ đang thắng guide — nếu
+    // không goD() là đích của guide khác (VD đơn Grap) và đè sai số lên panel
+    if (prog && destOn && isGuide('mission')) prog += ' · ' + fmtDist(goD());
     el.pProg.textContent = prog;
     if (bar >= 0) {
       el.pBar.style.display = 'block';
