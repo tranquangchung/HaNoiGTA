@@ -6,11 +6,12 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # game/
 ANH = os.path.join(os.path.dirname(ROOT), 'anh')  # ../anh
 
+# VIEC code97 l4: before = the L3-after state (what the user saw), after = l4 fixes
 COLS = [
-    ('m97_l3before_1440x790_z1.jpg', 'm97_l3after_1440x790_z1.jpg', '1440x790 zoom 1'),
-    ('m97_l3before_1440x790_z2.jpg', 'm97_l3after_1440x790_z2.jpg', '1440x790 zoom 2'),
-    ('m97_l3before_1280x660_z1.jpg', 'm97_l3after_1280x660_z1.jpg', '1280x660 zoom 1'),
-    ('m97_l3before_mini.jpg', 'm97_l3after_mini.jpg', 'Bản đồ nhỏ'),
+    ('m97_l3after_1440x790_z1.jpg', 'm97_l4after_1440x790_z1.jpg', '1440x790 zoom 1'),
+    ('m97_l3after_1440x790_z2.jpg', 'm97_l4after_1440x790_z2.jpg', '1440x790 zoom 2'),
+    ('m97_l3after_1440x790_z3.jpg', 'm97_l4after_1440x790_z3.jpg', '1440x790 zoom 3'),
+    ('m97_l3after_mini.jpg', 'm97_l4after_mini.jpg', 'Bản đồ nhỏ'),
 ]
 W = 460          # scaled column width
 PAD = 8

@@ -5,7 +5,7 @@
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { noEmoji } from '../core/noemoji.js';
 // VIEC code72: shared guide colours
-import { GUIDE_COL } from '../addons/guide.js';
+import { GUIDE_COL, hasGuide } from '../addons/guide.js';
 // VIEC code72 lượt 2: one icon registry feeds the maps AND the legend
 import { MAP_ICONS, drawIcon, drawLegendIcon, iconOff, toggleIcon, nearestSpots, spotKinds,
   BIG_ICON_SCALE, bigIconFlush, bigIconClusters, bigIconStats } from '../addons/mapicons.js';
@@ -1338,7 +1338,9 @@ export function createHUD(ctx) {
   // merge into one "Camera phat nguoi" row, and dynamic rows (doi thu dua,
   // viet dang lam, cong an truy duoi, vung lung suc) appear only while that
   // marker is really on the map. Number keys follow this same row list.
-  const DYN_KEYS = { rival: 1, side: 1, heli: 1, search: 1 };
+  // VIEC code97 l4 muc 2: mission rows (star/start/dest/giver) join the dynamic
+  // set — the row shows ONLY while that mark really exists on the map.
+  const DYN_KEYS = { rival: 1, side: 1, heli: 1, search: 1, star: 1, start: 1, dest: 1, giver: 1 };
   const ad = (id) => (ctx.addons || []).find((a) => a && a.id === id);
   let legendShown = [];   // rows of the last paint — number keys index this
   let dynSig = '';        // presence signature; repaint legend only on change
@@ -1347,6 +1349,18 @@ export function createHUD(ctx) {
     if (key === 'heli') { const p = ad('pursuit'); return !!(p && p.heli); }
     if (key === 'side') { const e = ad('events'), d = ad('dogthief'); return !!(e && e.active) || !!(d && d.active); }
     if (key === 'search') { const w = ad('wanted'); return !!(w && w.mode === 'search'); }
+    if (key === 'star' || key === 'start' || key === 'dest') {
+      // l4 muc 2: the marker layer decides — lantern->star, beacon->start, target->dest
+      const mk = (ctx.missions && ctx.missions.markers) ? ctx.missions.markers() : [];
+      const want = key === 'star' ? 'lantern' : key === 'start' ? 'start' : 'target';
+      if (mk.some((m) => m.kind === want)) return true;
+      // l4 muc 2 (b): the story dest star is drawn by story.js, not by markers()
+      if (key === 'dest' && ctx.story && ctx.story.debug) {
+        const i = ctx.story.debug.info(); return !!(i && i.dest);
+      }
+      return false;
+    }
+    if (key === 'giver') return hasGuide('giver');   // l4 muc 2: story giver registered
     return false;
   }
   const YOU_ROW = { key: null, vi: 'Bạn ở đây', en: 'You are here', d: (g) => {
@@ -1749,13 +1763,37 @@ export function createHUD(ctx) {
       lastMarkRects.push([x - r, y - r, x + r, y + r]);
       return true;
     };
-    g.note = (x, y, r, name) => hoverHits.push({ x, y, r, name });
+    g.note = (x, y, r, name) => {
+      hoverHits.push({ x, y, r, name });
+      // VIEC code97 l4 muc 1: the name rides the just-buffered icon so a merged
+      // cluster can re-note its painted spot (hover still reads the name)
+      const lb = g.__lastBuf;
+      if (lb && Math.hypot(lb.x - x, lb.y - y) < 2) lb.name = name;
+    };
     drawMapLayers(g, W2M, S, true, bigZoom);
     if (g.__buf.length) bigIconFlush(g);   // VIEC code97 l2 muc 1: nudge-or-merge, never drop
     delete g.__big; delete g.__buf; delete g.__minR; delete g.__jit;
     delete g.keep; delete g.markOK; delete g.note; delete g.__kinds;
     const ap = W2M(px, pz); badge(ap[0], ap[1], S / 24);   // the player's arrow
     const an = [c, S / 20 - S / 40]; badge(an[0], an[1], S / 20);   // the corner 'N' tick
+    // VIEC code97 l4 muc 4: draw the arrow BEFORE placeNames() — it stays on top
+    // of every map icon, but mission/goal name text (drawn by placeNames) can no
+    // longer be buried under it at game start.
+    {
+      const hh = ps ? (ps.heading || 0) : 0;
+      g.save();
+      g.translate(...W2M(px, pz));
+      g.rotate(Math.PI - hh);
+      const k = S / 240;
+      g.fillStyle = '#ffffff';
+      g.strokeStyle = 'rgba(0,0,0,0.9)';
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.moveTo(0, -11 * k); g.lineTo(7.5 * k, 9 * k); g.lineTo(0, 4.5 * k); g.lineTo(-7.5 * k, 9 * k);
+      g.closePath();
+      g.fill(); g.stroke();
+      g.restore();
+    }
     placeNames();
     delete g.fillText; delete g.strokeText;
     // VIEC code72 lượt 2 (mục 4): hover a marker -> its place name pops up
@@ -1781,20 +1819,6 @@ export function createHUD(ctx) {
         g.restore();
       }
     }
-    // player arrow
-    const hh = ps ? (ps.heading || 0) : 0;
-    g.save();
-    g.translate(...W2M(px, pz));
-    g.rotate(Math.PI - hh);
-    const k = S / 240;
-    g.fillStyle = '#ffffff';
-    g.strokeStyle = 'rgba(0,0,0,0.9)';
-    g.lineWidth = 2.5;
-    g.beginPath();
-    g.moveTo(0, -11 * k); g.lineTo(7.5 * k, 9 * k); g.lineTo(0, 4.5 * k); g.lineTo(-7.5 * k, 9 * k);
-    g.closePath();
-    g.fill(); g.stroke();
-    g.restore();
     // north tick + frame
     g.fillStyle = 'rgba(255,255,255,0.9)';
     g.font = '700 ' + Math.round(S / 40) + 'px system-ui';
