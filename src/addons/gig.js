@@ -1085,7 +1085,7 @@ export function create(ctx) {
   // CHỮ (đón = ô vuông "Đón", giao = lá cờ "Giao"); chưa lấy hàng thì chưa hiện
   // điểm giao; chỉ vẽ đường kẻ + kim khi Grap là việc thắng trọng tài. ----
   if (ctx.hud && ctx.hud.addMapLayer) {
-    ctx.hud.addMapLayer((g, W2M, MS, big) => {
+    const flagLayer = (g, W2M, MS, big) => {
       const o = S.order;
       if (!o || (S.phase !== 'toPickup' && S.phase !== 'toDrop')) return;
       const en = !!(ctx.state && ctx.state.lang === 'en');
@@ -1175,7 +1175,9 @@ export function create(ctx) {
         g.strokeText(lab, tx + 8 * k, ty + 8 * k);
         g.fillStyle = '#fff'; g.fillText(lab, tx + 8 * k, ty + 8 * k);
       }
-    });
+    };
+    flagLayer.over = true;
+    ctx.hud.addMapLayer(flagLayer);
   }
 
   // ---- phone app: "Grap" — Gọi xe (như cũ) + Chạy kiếm tiền ----

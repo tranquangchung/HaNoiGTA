@@ -7,7 +7,8 @@ import { noEmoji } from '../core/noemoji.js';
 // VIEC code72: shared guide colours
 import { GUIDE_COL } from '../addons/guide.js';
 // VIEC code72 lượt 2: one icon registry feeds the maps AND the legend
-import { MAP_ICONS, drawIcon, drawLegendIcon, iconOff, toggleIcon, nearestSpots, spotKinds } from '../addons/mapicons.js';
+import { MAP_ICONS, drawIcon, drawLegendIcon, iconOff, toggleIcon, nearestSpots, spotKinds,
+  BIG_ICON_SCALE, bigIconFlush, bigIconClusters, bigIconStats } from '../addons/mapicons.js';
 
 const SAVE_KEY = 'hanoi36_save';
 const fmtVND = (n) => Math.round(n || 0).toLocaleString('vi-VN') + '₫';
@@ -172,6 +173,13 @@ export function createHUD(ctx) {
       '#sh-bigcap{font-size:13px;font-weight:800;letter-spacing:3px;color:' + hex(KIT.uiGold) + '}',
       '#sh-bigcanvas{display:block;width:min(76vmin,680px);height:min(76vmin,680px);border-radius:8px;' +
       '  cursor:grab;touch-action:none}',   // VIEC code88: kéo pan được cả bằng chuột lẫn chạm
+      // VIEC code97 l2 muc 3: on roomy screens the big map grows to ~88% of the
+      // screen height (card ≈ 88vh) and its width stops short of the legend;
+      // small screens keep the old 76vmin square. Pointer maths uses the live
+      // bounding rect, so drag/zoom/click stay correct at any size.
+      '@media (min-width:1000px) and (min-height:600px){#sh-bigcanvas{' +
+      '  width:min(calc(88vh - 78px),calc(100vw - 476px),880px);' +
+      '  height:min(calc(88vh - 78px),calc(100vw - 476px),880px)}}',
       '#sh-bighint{font-size:11px;opacity:.75;letter-spacing:1px}',
       // big-map legend (bản đồ không viết tắt): side panel on wide screens,
       // collapsible bottom-left sheet on narrow/short ones — never over the map
@@ -1302,7 +1310,14 @@ export function createHUD(ctx) {
     const poik = new Set(spotKinds());
     g.miniOK = (kind, wx, wz) => big || !allow || !poik.has(kind) ||
       allow.has(kind + Math.round(wx) + ':' + Math.round(wz));
-    for (const fn of mapLayers) {
+    // VIEC code97 l2 muc 2: layers flagged .under paint first (red-light
+    // diamonds — most numerous, least important — sit under every badge)
+    // .over layers (Grap flags, mission goal, Lan's mother) paint after the icon pass, so no badge hides them
+    const rank = (f) => (f.under ? 0 : f.over ? 2 : 1);
+    const order = mapLayers.slice().sort((a, b) => rank(a) - rank(b));
+    let flushed = !big;
+    for (const fn of order) {
+      if (!flushed && fn.over) { flushed = true; bigIconFlush(g); }
       g.save();
       if (dim && !fn.storyDest) g.globalAlpha = 0.3;
       try { fn(g, W2M, S, big, zoom || 1); } catch (e) { /* a broken layer must not kill the HUD */ }
@@ -1316,13 +1331,17 @@ export function createHUD(ctx) {
   // registry in mapicons.js — the map and this table can never drift apart.
   // Click a row (or press its number key 1..9,0 while the map is open) to
   // toggle that marker type on both maps; the choice persists in localStorage.
+  // VIEC code97 muc 3: legend icons grow with the shared big-map knob so the
+  // table matches the map; rows stay 18px tall so 24 rows still fit 1280x660.
   const LEGEND = [
     { key: null, vi: 'Bạn ở đây', en: 'You are here', d: (g) => {
+      g.save(); g.translate(13, 9); g.scale(BIG_ICON_SCALE, BIG_ICON_SCALE); g.translate(-13, -7);
       g.beginPath(); g.moveTo(13, 1); g.lineTo(18, 13); g.lineTo(13, 10.5); g.lineTo(8, 13); g.closePath();
-      g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(0,0,0,.9)'; g.stroke(); } },
+      g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(0,0,0,.9)'; g.stroke();
+      g.restore(); } },
     ...MAP_ICONS.map((it) => ({
       key: it.key, vi: it.vi, en: it.en,
-      d: (g) => drawLegendIcon(g, it.key, 13, 8, 6.5),
+      d: (g) => drawLegendIcon(g, it.key, 13, 9, 6.5 * BIG_ICON_SCALE),
     })),
   ];
   let legendClosed = true, legendInit = false;
@@ -1352,8 +1371,8 @@ export function createHUD(ctx) {
       if (it.key && num < 10) h('span', 'lg-n', row, String(num === 9 ? 0 : num + 1));
       if (it.key) num++;
       const cv = document.createElement('canvas');
-      cv.width = 52; cv.height = 32;
-      cv.style.cssText = 'width:26px;height:16px;flex:0 0 26px';
+      cv.width = 52; cv.height = 36;
+      cv.style.cssText = 'width:26px;height:18px;flex:0 0 26px';
       const g = cv.getContext('2d');
       g.scale(2, 2); g.lineJoin = 'round';
       it.d(g);
@@ -1473,7 +1492,8 @@ export function createHUD(ctx) {
     const W2M = (wx, wz) => [c + (wx - mx0) * scale, c + (wz - mz0) * scale];
     // names wait until every road, dot and badge is down, then each takes the first
     // free spot around its dot (the story goal chooses first); no room: dropped
-    const P2 = CanvasRenderingContext2D.prototype, taken = [], names = [], hard = [];
+    const P2 = CanvasRenderingContext2D.prototype, taken = [], names = [];
+    const keeps = [];                            // VIEC code97 l2: label-keep rects only
     lastRects = [];                              // code53: overlap-test hook, fresh per draw
     lastMarkRects = []; hoverHits = []; lastKinds = new Set();   // VIEC code72 lượt 2
     const badge = (x, y, r) => taken.push([x - r, y - r, x + r, y + r]);
@@ -1510,13 +1530,13 @@ export function createHUD(ctx) {
           }
           const r = [ax - 3, ay - th, ax + Math.max(tw, sw) + 3, ay + th + sh];
           if (r[0] < 2 || r[2] > S - 2 || r[1] < 2 || r[3] > S - 2) continue;
-          // VIEC code83 muc 3: imp names (e.g. 'Me Lan' of ch6m30) must never
-          // vanish silently - they overdraw a crowded badge instead; the old
-          // drop-when-no-room policy stays for ordinary names. The player
-          // arrow and the N tick (hard rects) stay clear for everybody.
+          // VIEC code97 l2 muc 4: names never sit on another name, icon or
+          // keep-rect (camera labels) - crowded ones are hidden (they come
+          // back when the player zooms in), icons are never hidden for them.
+          // Exception: n.goal names (pickup, drop-off, mission) always show.
           const hits = (arr) => arr.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
-          if (hits(taken) && !(n.imp && !hits(hard))) continue;
-          taken.push(r); lastRects.push(r.slice());
+          if ((hits(taken) || hits(keeps)) && !n.goal) continue;
+          taken.push(r); lastRects.push(n.goal ? [...r, 1] : r.slice());   // 5th value: goal name, may cover badges
           g.lineWidth = px1 * 0.35; g.strokeStyle = 'rgba(8,13,28,0.95)'; P2.strokeText.call(g, n.t, ax, ay);
           g.fillStyle = n.col; P2.fillText.call(g, n.t, ax, ay);
           if (n.sub) {
@@ -1661,6 +1681,10 @@ export function createHUD(ctx) {
     }
     // objective markers (picture icons, same registry as the legend)
     g.__kinds = lastKinds;                       // record every kind drawn (map_icon_test)
+    g.__big = true; g.__buf = [];                // VIEC code97: big-map icon pass (mapicons.js)
+    // VIEC code97 l2 muc 2: min badge radius 11 px at the 600 px reference map
+    // (scales with canvas size); muc 1: nudge budget ~14 px, same scaling.
+    g.__minR = 11 * S / 600; g.__jit = 14 * S / 600;
     const missions = ctx.missions;
     if (missions && missions.markers) {
       for (const m of missions.markers()) {
@@ -1670,7 +1694,9 @@ export function createHUD(ctx) {
         drawMarker(g, m, mx, my, S / 90);
       }
     }
-    g.keep = (x0, y0, x1, y1) => taken.push([x0, y0, x1, y1]);
+    // VIEC code97 l2 muc 1: keep-rects only block NAMES, never icons — in
+    // lượt 1 the red-light/camera keep rects fed markOK and made icons vanish.
+    g.keep = (x0, y0, x1, y1) => keeps.push([x0, y0, x1, y1]);
     // VIEC code72 lượt 2: two badges never sit on top of each other (dedupe),
     // and layers can g.note(x, y, r, name) so hovering pops the place name
     g.markOK = (x, y, r) => {
@@ -1681,11 +1707,11 @@ export function createHUD(ctx) {
     };
     g.note = (x, y, r, name) => hoverHits.push({ x, y, r, name });
     drawMapLayers(g, W2M, S, true, bigZoom);
+    if (g.__buf.length) bigIconFlush(g);   // VIEC code97 l2 muc 1: nudge-or-merge, never drop
+    delete g.__big; delete g.__buf; delete g.__minR; delete g.__jit;
     delete g.keep; delete g.markOK; delete g.note; delete g.__kinds;
     const ap = W2M(px, pz); badge(ap[0], ap[1], S / 24);   // the player's arrow
-    hard.push([ap[0] - S / 24, ap[1] - S / 24, ap[0] + S / 24, ap[1] + S / 24]);
     const an = [c, S / 20 - S / 40]; badge(an[0], an[1], S / 20);   // the corner 'N' tick
-    hard.push([an[0] - S / 20, an[1] - S / 20, an[0] + S / 20, an[1] + S / 20]);
     placeNames();
     delete g.fillText; delete g.strokeText;
     // VIEC code72 lượt 2 (mục 4): hover a marker -> its place name pops up
@@ -2145,6 +2171,12 @@ export function createHUD(ctx) {
     // VIEC code72 lượt 2: QA hooks for map_icon_test + programmatic legend toggle
     mapIconKinds() { return [...lastKinds]; },
     bigMarkRects() { return lastMarkRects.map((r) => r.slice()); },
+    // VIEC code97: shared big-map icon knob + last merge clusters (mapicon_to_test)
+    bigIconScale() { return BIG_ICON_SCALE; },
+    bigClusters() { return bigIconClusters().map((c) => ({ key: c.key, n: c.n, x: c.x, y: c.y, r: c.r })); },
+    // VIEC code97 l2 muc 1: buffered vs drawn point counts of the last big-map
+    // frame — drawn must equal in (nothing dropped), merged/jitter for QA
+    bigIconStats() { return bigIconStats(); },
     toggleMapIcon(key) { toggleIcon(key); paintLegend(); if (bigOn) drawBigMap(); },
   };
 }

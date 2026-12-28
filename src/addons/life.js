@@ -334,49 +334,113 @@ export function create(ctx) {
     try { city.colliders.add([Math.min.apply(null, xs), 0, Math.min.apply(null, zs)], [Math.max.apply(null, xs), h, Math.max.apply(null, zs)]); } catch (e) { /* no collider store */ }
   }
   const inns = [];
+  // VIEC code96: vertical "NHÀ NGHỈ" sign canvas — MeshBasicMaterial ignores
+  // scene light, so it glows at night; shared by all four inns
+  function vsignTex() {
+    const t = makeLabel(128, 512);
+    const c = t.cv.getContext('2d');
+    c.fillStyle = '#7a1f14'; c.fillRect(0, 0, 128, 512);
+    c.strokeStyle = '#ffd166'; c.lineWidth = 8; c.strokeRect(6, 6, 116, 500);
+    c.fillStyle = '#ffd166'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '800 62px system-ui, sans-serif';
+    const txt = 'NHÀNGHỈ';
+    for (let i = 0; i < txt.length; i++) c.fillText(txt[i], 64, 56 + i * 68);
+    t.tex.needsUpdate = true;
+    return t.tex;
+  }
+  // name plate above the door (same name as the map label — unchanged)
+  function nameTex(vi) {
+    const t = makeLabel(512, 96);
+    const c = t.cv.getContext('2d');
+    c.fillStyle = '#f3e9d2'; c.fillRect(0, 0, 512, 96);
+    c.strokeStyle = '#7a1f14'; c.lineWidth = 6; c.strokeRect(3, 3, 506, 90);
+    c.fillStyle = '#7a1f14'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '700 38px system-ui, sans-serif';
+    c.fillText(vi, 256, 50);
+    t.tex.needsUpdate = true;
+    return t.tex;
+  }
   for (const n of INNS) {
-    const s = snapRoadside(n.at[0], n.at[1], 2.2, 15);
+    if (n.id === 'ngha_phoco') {
+      // VIEC code96 #1: no new block — dress the existing Old Quarter house at
+      // x=513.9, facade plane z=-176.8 (faces the z=-184 street). Door, name
+      // plate, vertical sign and wall lamps sit tight on that facade; the
+      // sidewalk in front is clear and the house collider is reused as-is.
+      const g = new THREE.Group();
+      g.position.set(513.9, city.groundY ? city.groundY(513.9, -178.6) : 0, -176.8);
+      const trim = lam(0x8c3b2e);
+      box(g, lam(0x9fd4e8), 1.2, 2.1, 0.08, 0, 1.05, -0.06);     // glass door on the facade
+      box(g, trim, 1.5, 0.12, 0.14, 0, 2.22, -0.08);             // door lintel
+      const np = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.64),
+        new THREE.MeshLambertMaterial({ map: nameTex(n.vi) }));
+      np.position.set(0, 2.85, -0.05); np.rotation.y = Math.PI;  // name plate, faces -z
+      g.add(np);
+      box(g, trim, 1.15, 4.3, 0.12, 1.75, 5.6, -0.06);           // vertical sign board
+      const vsm = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 4.2),
+        new THREE.MeshBasicMaterial({ map: vsignTex() }));
+      vsm.position.set(1.75, 5.6, -0.13); vsm.rotation.y = Math.PI;
+      g.add(vsm);
+      for (const lx of [-1.05, 1.05]) {                          // wall lamps, tight to facade
+        box(g, lam(0x2b2b2b), 0.16, 0.3, 0.18, lx, 2.6, -0.1);
+        box(g, new THREE.MeshBasicMaterial({ color: 0xffd9a0 }), 0.1, 0.14, 0.1, lx, 2.42, -0.13);
+      }
+      const lab = makeLabel(512, 160);
+      drawLabel(lab, n.vi, null, null, '#8fd16a');
+      lab.spr.scale.set(4.8, 1.5, 1);
+      lab.spr.position.set(0, 13.2, -0.4);
+      g.add(lab.spr);
+      root.add(g);
+      // sleep point on the sidewalk in front of the door
+      inns.push({ id: n.id, vi: n.vi, x: 513.9, z: -178.6, h: Math.PI, snapped: true });
+      continue;
+    }
+    // VIEC code96 #2: substantial inn (3 storeys, yard, parking) set back behind
+    // the sidewalk; lot centres and facings measured from the road ribbons so
+    // nothing touches road or walkway except the flat entry path.
+    // headings stay axis-aligned so the AABB collider matches the box exactly
+    const lot = n.id === 'ngha_tayho' ? { x: -418, z: -60, nx: -1, nz: 0 }
+      : n.id === 'ngha_gialam' ? { x: 265.0, z: 82.4, nx: -1, nz: 0 }
+      : { x: 76.0, z: 233.5, nx: 0, nz: -1 };
+    const s = { x: lot.x, z: lot.z, heading: Math.atan2(lot.nx, lot.nz), ok: true };
     taken.push(s);
     const g = new THREE.Group();
     g.position.set(s.x, city.groundY ? city.groundY(s.x, s.z) : 0, s.z);
     g.rotation.y = s.heading;           // local +z faces the road
-    // VIEC code51 #11: three-storey narrow tube house, glass door, vertical
-    // "NHÀ NGHỈ" sign that glows at night, brick pavement in front
     const wall = lam(0xe4cfa0), trim = lam(0x8c3b2e), brick = lam(0xa9603f);
-    box(g, wall, 4.6, 9.8, 3.6, 0, 4.9, 0);                     // shell
-    box(g, trim, 5.2, 0.35, 4.2, 0, 9.95, 0);                   // parapet roof
-    box(g, brick, 4.6, 1.1, 0.1, 0, 0.55, 1.81);                // ground brick band
-    box(g, lam(0x9fd4e8), 1.2, 2.1, 0.06, -1.1, 1.05, 1.86);    // glass door
-    box(g, lam(0x5c4630), 1.4, 0.12, 0.12, -1.1, 2.2, 1.86);    // door lintel
-    for (const fy of [3.9, 6.9]) for (const wx of [-1.1, 1.1])  // upper-floor windows
-      box(g, lam(0x7fb2d9), 1.0, 1.2, 0.06, wx, fy, 1.83);
-    box(g, lam(0x7fb2d9), 1.0, 1.2, 0.06, 1.2, 1.7, 1.83);      // ground window
-    // vertical sign — MeshBasicMaterial ignores scene light, so it glows at night
-    const vsign = makeLabel(128, 512);
-    {
-      const c = vsign.cv.getContext('2d');
-      c.fillStyle = '#7a1f14'; c.fillRect(0, 0, 128, 512);
-      c.strokeStyle = '#ffd166'; c.lineWidth = 8; c.strokeRect(6, 6, 116, 500);
-      c.fillStyle = '#ffd166'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.font = '800 62px system-ui, sans-serif';
-      const txt = 'NHÀNGHỈ';
-      for (let i = 0; i < txt.length; i++) c.fillText(txt[i], 64, 56 + i * 68);
-      vsign.tex.needsUpdate = true;
-    }
-    box(g, lam(0x3a2a1a), 0.12, 4.3, 1.15, 2.4, 6.5, 1.3);      // sign board on the facade
+    box(g, wall, 10.5, 10.2, 8, 0, 5.1, 0);                     // 3-storey shell
+    box(g, trim, 11.1, 0.4, 8.6, 0, 10.35, 0);                  // parapet roof
+    box(g, brick, 10.5, 1.1, 0.12, 0, 0.55, 4.02);              // ground brick band
+    box(g, lam(0x9fd4e8), 1.8, 2.2, 0.08, 0, 1.1, 4.06);        // glass double door
+    box(g, trim, 2.2, 0.14, 0.14, 0, 2.32, 4.06);               // door lintel
+    box(g, trim, 3.0, 0.12, 1.2, 0, 2.62, 4.55);                // entry canopy
+    for (const fy of [4.3, 7.5]) for (const wx of [-3.5, -1.2, 1.2, 3.5])
+      box(g, lam(0x7fb2d9), 1.1, 1.3, 0.08, wx, fy, 4.03);      // upper-floor windows
+    for (const wz of [-2, 2]) for (const wx of [-5.26, 5.26])   // side windows
+      box(g, lam(0x7fb2d9), 0.08, 1.3, 1.1, wx, 4.3, wz);
+    // Ho Tay: tree canopy covers the north end of the facade — sign goes south
+    const sx = n.id === 'ngha_tayho' ? -3.9 : 3.9;
+    box(g, trim, 1.15, 4.3, 0.12, sx, 6.4, 4.06);               // vertical sign board
     const vsm = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 4.2),
-      new THREE.MeshBasicMaterial({ map: vsign.tex }));
-    vsm.position.set(2.47, 6.5, 1.3); vsm.rotation.y = Math.PI / 2;
+      new THREE.MeshBasicMaterial({ map: vsignTex() }));
+    vsm.position.set(sx, 6.4, 4.13);
     g.add(vsm);
-    box(g, brick, 4.6, 0.07, 2.8, 0, 0.035, 3.3);               // brick pavement, not grass
+    const np = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.68),
+      new THREE.MeshLambertMaterial({ map: nameTex(n.vi) }));
+    np.position.set(0, 3.15, 4.12);
+    g.add(np);
+    box(g, brick, 2.4, 0.06, 2.4, 0, 0.03, 5.2);                // flat entry path
+    box(g, lam(0x3f6b35), 1.0, 0.5, 1.0, -1.9, 0.25, 4.7);      // planters by the path
+    box(g, lam(0x3f6b35), 1.0, 0.5, 1.0, 1.9, 0.25, 4.7);
+    box(g, lam(0x55565a), 4.6, 0.05, 7, -7.9, 0.025, 0.5);      // parking pad, side yard
     const lab = makeLabel(512, 160);
     drawLabel(lab, n.vi, null, null, '#8fd16a');
     lab.spr.scale.set(4.8, 1.5, 1);
-    lab.spr.position.set(0, 11.2, 0);
+    lab.spr.position.set(0, 12.6, 0);
     g.add(lab.spr);
     root.add(g);
-    addColRect(s, 0, 0, 4.6, 3.6, 9.8);
-    inns.push({ id: n.id, vi: n.vi, x: s.x, z: s.z, h: s.heading, snapped: s.ok });
+    addColRect(s, 0, 0, 10.5, 8, 10.2);
+    // sleep point in front of the door, on the yard side
+    inns.push({ id: n.id, vi: n.vi, x: s.x + 5.6 * lot.nx, z: s.z + 5.6 * lot.nz, h: s.heading, snapped: true });
   }
   ctx.inns = inns;
 
