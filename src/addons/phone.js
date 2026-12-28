@@ -57,7 +57,12 @@ const CSS = `
  background:linear-gradient(170deg,#1f2a5a 0%,#5b3a78 45%,#d9775a 100%)}
 /* choiA#1: the fat notch pill sat on the status row and ate the money text
    ("1.250.000đ" read as "0.000đ") — notch is a thin slit above the row now */
-#ph-root .ph-bar{display:flex;justify-content:space-between;align-items:center;padding:17px 18px 4px;font-size:12px;font-weight:700}
+#ph-root .ph-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:17px 18px 4px;font-size:12px;font-weight:700}
+/* choiB lap4 #2: a 12-digit purse overflowed the dock bar and glued onto the
+   clock ("07:0998.999.800.000đ") — clamp the right span with an ellipsis */
+#ph-root .ph-bar span{white-space:nowrap}
+#ph-root .ph-bar [data-k="sb-time"]{flex:none}
+#ph-root .ph-bar [data-k="sb-right"]{min-width:0;overflow:hidden;text-overflow:ellipsis}
 #ph-root .ph-notch{position:absolute;top:5px;left:50%;transform:translateX(-50%);width:64px;height:10px;border-radius:6px;background:#0d0d10}
 #ph-root .ph-body{flex:1;overflow-y:auto;padding:8px 14px 6px}
 #ph-root .ph-home-btn{height:22px;display:flex;align-items:center;justify-content:center;cursor:pointer}

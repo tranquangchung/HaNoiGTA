@@ -327,6 +327,12 @@ export function buildTraffic(THREE, city, opts = {}) {
   ]);
   const pedBodyGeo = new THREE.CapsuleGeometry(0.15, 0.75, 3, 8); pedBodyGeo.translate(0, 0.62, 0);
   const pedHeadGeo = new THREE.SphereGeometry(0.13, 8, 6); pedHeadGeo.translate(0, 1.28, 0);
+  // BUG.md #2: simple peds must read as head + shirt + PANTS, never a white pill.
+  // Slightly fatter capsule over the torso lower half = denim legs (single colour).
+  const pedPantsGeo = new THREE.CapsuleGeometry(0.155, 0.34, 2, 8); pedPantsGeo.translate(0, 0.28, 0);
+  // local ped/rider shirt palette: KIT.shirt contains pure white (1-in-6 pills);
+  // keep every simple figure tinted so shirts never blend into fog/sky
+  const PED_SHIRT = [0xff8fb1, 0x7fd8ff, 0xffe08a, 0x9dff9d, 0xff6b4a, 0x8ab4f8, 0xc792ea, 0x4dd0b1];
   const venBodyGeo = new THREE.CapsuleGeometry(0.17, 0.6, 3, 8); venBodyGeo.translate(0, 0.55, 0);
   const venHatGeo = new THREE.ConeGeometry(0.34, 0.24, 12); venHatGeo.translate(0, 1.32, 0);
   const venPoleGeo = new THREE.CylinderGeometry(0.025, 0.025, 2.0, 6);
@@ -345,7 +351,7 @@ export function buildTraffic(THREE, city, opts = {}) {
 
   const scWheels = inst(wheelGeo, lam(0x1a1c20), N_SCOOT * 2);
   const scBody = inst(scBodyGeo, lam(0xffffff), N_SCOOT, colArr(N_SCOOT, () => pick(KIT.scooter)));
-  const scTorso = inst(torsoGeo, lam(0xffffff), N_SCOOT + r2Count, colArr(N_SCOOT + r2Count, () => pick(KIT.shirt)));
+  const scTorso = inst(torsoGeo, lam(0xffffff), N_SCOOT + r2Count, colArr(N_SCOOT + r2Count, () => pick(PED_SHIRT)));
   const scHead = inst(rHeadGeo, lam(0xffffff), N_SCOOT + r2Count, colArr(N_SCOOT + r2Count, () => pick(KIT.rider)));
   const cargoBox = inst(boxGeo, lam(0xffffff), Math.max(1, nBox), colArr(Math.max(1, nBox), () => 0xbf9455));
   const cargoBasket = inst(basketGeo, lam(0xc9a05a), Math.max(1, nBas));
@@ -371,15 +377,16 @@ export function buildTraffic(THREE, city, opts = {}) {
   const cySeat = inst(cySeatGeo, lam(0xffffff), N_CYCLO, colArr(N_CYCLO, () => pick([0xa8322a, 0x2f6e4f, 0x2f6ea5])));
   const cyHood = inst(cyHoodGeo, lam(0xffffff), N_CYCLO, colArr(N_CYCLO, () => pick([KIT.shutter, KIT.roofTile, 0x2f6e4f])));
   const cyWheels = inst(cyWheelGeo, lam(0x1a1c20), N_CYCLO * 2);
-  const pedBody = inst(pedBodyGeo, lam(0xffffff), N_PED, colArr(N_PED, () => pick(KIT.shirt)));
+  const pedBody = inst(pedBodyGeo, lam(0xffffff), N_PED, colArr(N_PED, () => pick(PED_SHIRT)));
   const pedHead = inst(pedHeadGeo, lam(0xffffff), N_PED, colArr(N_PED, () => pick(KIT.rider)));
+  const pedPants = inst(pedPantsGeo, lam(KIT.denim), N_PED);   // denim legs, one colour
   const venBody = inst(venBodyGeo, lam(0xffffff), N_VEND, colArr(N_VEND, () => pick(KIT.shirt)));
   const venHat = inst(venHatGeo, lam(0xd9c08a), N_VEND);
   const venPole = inst(venPoleGeo, lam(KIT.trunk), N_VEND);
   const venBasket = inst(venBasketGeo, lam(0xc9a05a), N_VEND * 2);
   const dynMeshes = [scWheels, scBody, scTorso, scHead, cargoBox, cargoBasket, cargoFlower, cargoMatt,
     scLight, carBody, carCabin, carSkirt, carHead, carTail,
-    busBody, busWin, busSkirt, cySeat, cyHood, cyWheels, pedBody, pedHead];
+    busBody, busWin, busSkirt, cySeat, cyHood, cyWheels, pedBody, pedHead, pedPants];
   for (const m of dynMeshes) group.add(m);
 
   // ---- vehicle spawn ----
@@ -964,7 +971,8 @@ export function buildTraffic(THREE, city, opts = {}) {
             Math.sin(pvs.heading) * nvx + Math.cos(pvs.heading) * nvz > 0.5 &&
             nx * nvx + nz * nvz < -0.5;
           if (rearEnd) {
-            v.cur = Math.min(v.cur + 1.5, v.base * 1.25);
+            // faster than the chaser too, or a slow bus is caught again right after
+            v.cur = Math.min(Math.max(v.cur + 2, v.base * 1.3, pvs.speed * 1.08), TUN.vehMax);
             v.dodge = 3.0; v.dodgeLat0 = v.lat;
           } else {
             v.cur *= 0.45;                               // slows / reacts — once per hit
@@ -993,6 +1001,7 @@ export function buildTraffic(THREE, city, opts = {}) {
         if (isNearP(p.x, p.z)) {
           setInst(pedBody, pn, p.x, sy, p.z, p.h); setC(pedBody, pn, i);
           setInst(pedHead, pn, p.x, sy, p.z, p.h); setC(pedHead, pn, i);
+          setInst(pedPants, pn, p.x, sy, p.z, p.h);   // no setC: single denim colour
           pn++;
         }
         continue;
@@ -1064,10 +1073,11 @@ export function buildTraffic(THREE, city, opts = {}) {
       if (isNearP(p.x, p.z)) {
         setInst(pedBody, pn, p.x, bob, p.z, p.h); setC(pedBody, pn, i);
         setInst(pedHead, pn, p.x, bob, p.z, p.h); setC(pedHead, pn, i);
+        setInst(pedPants, pn, p.x, bob, p.z, p.h);   // no setC: single denim colour
         pn++;
       }
     }
-    pedBody.count = pn; pedHead.count = pn;
+    pedBody.count = pn; pedHead.count = pn; pedPants.count = pn;
     // honks: global throttle, max ~2/s
     honkCd -= dt;
     if (honkCd <= 0 && rng() < 0.06) {
