@@ -3,7 +3,7 @@
 // road plus a parked row by the Thê Húc approach. Far traffic keeps its
 // instanced silhouettes; this fleet is what the camera sees up close.
 import { getLib } from './35_chars.js';
-import { buildScooter } from './36_scooter.js';
+import { buildScooter, upgradeScooter } from './36_scooter.js';
 import { LAYOUT, mulberry32 } from '../core/00_const.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -98,19 +98,33 @@ function aimArmsAtBars(THREE, g, c) {
   c.group.updateMatrixWorld(true);
 }
 
+// seat a spawned rider on g's current seat/bars (code108: called again after
+// a GLB shape swap moves seat/bars to the new bike)
+function seatRider(THREE, g, c) {
+  // code108 L2: freeze the clip FIRST — the mixer rewrites bone positions, so
+  // measuring Hips before c.update() put the rider floating above the saddle.
+  if (c.action) { c.update(0.3 * c.action.duration); c.action.paused = true; }
+  c.group.updateMatrixWorld(true);
+  const hips = c.group.getObjectByName('Hips');
+  const seat = g.userData.seat;
+  const hipsY = hips ? hips.getWorldPosition(new THREE.Vector3()).y : 0.9;
+  // +0.24 forward + 8.6 deg torso lean: the grips sit ~0.3 m beyond the
+  // template arm reach at seat.z+0.18 (round-4 IK residual probe max 0.33)
+  c.group.position.set(0, seat.y - hipsY + 0.02, seat.z + 0.24);
+  c.group.rotation.x = 0.15;
+  c.group.updateMatrixWorld(true);
+  aimArmsAtBars(THREE, g, c);
+}
+
 // one bike with a real rider in the saddle, hands on the bar (race rivals in the story)
 export function buildBiker(THREE, o) {
   const lib = getLib();
   if (!lib) return null;
   const g = buildScooter(THREE, { color: o.color });
   const c = lib.spawn(o.tpl || 0, { pose: 'drive', hat: 'helmet', hatColor: o.color, palette: lib.randomColors(Math.random, { shirt: o.shirt }) });
-  c.group.updateMatrixWorld(true);
-  const hips = c.group.getObjectByName('Hips'), seat = g.userData.seat;
-  c.group.position.set(0, seat.y - (hips ? hips.getWorldPosition(new THREE.Vector3()).y : 0.9) + 0.04, seat.z + 0.24);
-  c.group.rotation.x = 0.15;
   c.group.traverse((q) => { if (q.isSkinnedMesh) q.frustumCulled = false; });
   g.add(c.group);
-  aimArmsAtBars(THREE, g, c);
+  seatRider(THREE, g, c);
   return g;
 }
 
@@ -130,23 +144,22 @@ export function buildScootFleet(THREE, opts = {}) {
       pose: 'drive', hat: 'helmet',
       hatColor: SCOOT_COLORS[(rng() * SCOOT_COLORS.length) | 0],
     });
-    c.group.updateMatrixWorld(true);
-    const hips = c.group.getObjectByName('Hips');
-    const seat = g.userData.seat;
-    const hipsY = hips ? hips.getWorldPosition(new THREE.Vector3()).y : 0.9;
-    // +0.24 forward + 8.6 deg torso lean: the grips sit ~0.3 m beyond the
-    // template arm reach at seat.z+0.18 (round-4 IK residual probe max 0.33)
-    c.group.position.set(0, seat.y - hipsY + 0.04, seat.z + 0.24);
-    c.group.rotation.x = 0.15;
-    c.group.updateMatrixWorld(true);
     g.add(c.group);
-    aimArmsAtBars(THREE, g, c);
+    c.group.userData.bikeRider = true;   // survives a code108 GLB shape swap
+    seatRider(THREE, g, c);
     return c;
   }
 
+  // code108 kind mix: mostly xe số (wave/dau), some ga (air), few Cub,
+  // very few Vespa. Road LOD '_r' (<=900 tris each, ~14 draws -> ~4).
+  const KIND_MOVE = ['wave', 'wave', 'dau', 'air', 'wave', 'dau', 'air', 'cub'];
+  // code119 VIEC#2: 'vespa' lite model failed close-up inspection (single-colour
+  // plastic, body-coloured wheels) -> replaced by passing 'dau'.
+  const KIND_PARK = ['air', 'wave', 'dau', 'wave', 'cub', 'air'];
 
-  function makeScooter(x, z, yaw, moving, tpl) {
-    const g = buildScooter(THREE, { color: SCOOT_COLORS[(rng() * SCOOT_COLORS.length) | 0] });
+  function makeScooter(x, z, yaw, moving, tpl, kind) {
+    const col = SCOOT_COLORS[(rng() * SCOOT_COLORS.length) | 0];
+    const g = buildScooter(THREE, { color: col });
     mergeStatic(THREE, g);
     g.position.set(x, 0, z);
     g.rotation.y = yaw;
@@ -155,6 +168,17 @@ export function buildScootFleet(THREE, opts = {}) {
     group.add(g);
     const v = { g, wheels, rider, a: 0, speed: moving ? 7.5 + rng() * 3 : 0 };
     (moving ? movers : parked).push(v);
+    // code108 L2: lod '' — the '_r' decimated GLBs render as torn shards /
+    // slabs at close range (round-2 screenshots); the full mesh is the only
+    // kind that reads as a bike. Templates stay shared across the 14 bikes.
+    // loaded on first approach (see cull), so opening the game downloads nothing more
+    v.upgrade = () => upgradeScooter(THREE, g, kind || 'wave', {
+      color: col, lod: '',
+      onSwap: (gg) => {
+        v.wheels = gg.userData.wheels || [];
+        if (v.rider) seatRider(THREE, gg, v.rider);
+      },
+    });
     return v;
   }
 
@@ -168,28 +192,42 @@ export function buildScootFleet(THREE, opts = {}) {
     const x = AX * Math.cos(a), z = AZ * Math.sin(a);
     // tangent heading (forward = +Z of the scooter)
     const tx = -AX * Math.sin(a), tz = AZ * Math.cos(a);
-    makeScooter(x, z, Math.atan2(tx, tz), true, (i * 3) % NC);
+    makeScooter(x, z, Math.atan2(tx, tz), true, (i * 3) % NC, KIND_MOVE[i % KIND_MOVE.length]);
   }
   // parked row on the promenade sidewalk just SOUTH of the Thê Húc causeway
   // landing (252,-20): promenade centreline ~x 258.8 at z -21, width 8.5, so
   // x 257 keeps the row on the walk, clear of the causeway colliders (x<=243)
   // and of the lamp at (257.8,-40.8) / bench at (247.5,-58). Facing -Z along
   // the promenade tangent.
-  for (let i = 0; i < 6; i++) {
-    makeScooter(257.0, -21 - i * 2.4, Math.PI + 0.1, false, (i * 5 + 1) % NC);
+  for (let i = 0; i < 4; i++) {   // four: a fifth and sixth stood inside the Pen Tower base (z -32)
+    makeScooter(257.0, -21 - i * 2.4, Math.PI + 0.1, false, (i * 5 + 1) % NC, KIND_PARK[i % KIND_PARK.length]);
   }
 
   // distance cull (perf/drawcalls): beyond ~120 m a fleet scooter + rider is
   // a few pixels (the instanced traffic silhouettes cover the far view) but
   // still cost ~25 draws in each pass. Hysteresis 115/125 m; camPos optional.
+  let introSeen = false, simT = 0;   // code119 VIEC#7 intro gate (see cull)
   function cull(v, camPos) {
     if (!camPos) return;
     const dx = v.g.position.x - camPos.x, dz = v.g.position.z - camPos.z;
     const d2 = dx * dx + dz * dz;
+    if (v.upgrade && d2 < 115 * 115) {
+      // code119 VIEC#7: the intro cinematic flies the camera past movers, so a
+      // pure distance gate downloaded air/dau GLBs while the game "opened".
+      // Hold fleet swaps until the story leaves the intro phase; Minh's own
+      // wave.glb is the only model on the opening network log.
+      const gh = window.GH;
+      const ph = (gh && gh.story && gh.story.debug) ? gh.story.debug.info().phase : null;
+      if (ph === 'intro') introSeen = true;
+      // hold until the intro has actually played (or 2 min safety valve, in
+      // case a skip path never reports the intro phase)
+      if ((introSeen && ph !== 'intro') || simT > 120) { v.upgrade(); v.upgrade = null; }
+    }
     if (v.g.visible && d2 > 125 * 125) v.g.visible = false;
     else if (!v.g.visible && d2 < 115 * 115) v.g.visible = true;
   }
   function update(dt, camPos) {
+    simT += dt;
     for (const v of parked) cull(v, camPos);
     for (const v of movers) {
       cull(v, camPos);
@@ -198,10 +236,13 @@ export function buildScootFleet(THREE, opts = {}) {
       const tx = -AX * Math.sin(v.a), tz = AZ * Math.cos(v.a);
       v.g.position.set(x, 0, z);
       v.g.rotation.y = Math.atan2(tx, tz);
-      const spin = (v.speed / 0.33) * dt;
+      const spin = (v.speed / (v.g.userData.wheelR || 0.33)) * dt;
       for (const w of v.wheels) {
-        const hub = w.children[0];
-        if (hub) hub.rotation.z -= spin;
+        if (w.userData && w.userData.bikeWheel) w.rotation.x -= spin;   // GLB wheel node
+        else {
+          const hub = w.children[0];
+          if (hub) hub.rotation.z -= spin;
+        }
       }
       if (v.rider && v.g.visible) v.rider.update(dt);   // action paused: mixer holds frozen pose
     }

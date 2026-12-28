@@ -13,7 +13,7 @@
 // at 60.000₫ and halved on a same-game-day re-race.
 
 import { getLib } from '../world/35_chars.js';
-import { buildScooter } from '../world/36_scooter.js';
+import { buildScooter, upgradeScooter } from '../world/36_scooter.js';
 import { LAYOUT, KIT, clamp, mulberry32 } from './00_const.js';
 
 const N_CP = 10;            // checkpoints per lap
@@ -22,6 +22,11 @@ const LAPS = 2;
 const TOTAL = 4;            // player + 3 rivals
 const RIVAL_NAMES = ['Hùng', 'Lan', 'Tú'];
 const RIVAL_COLORS = [0x1565c0, 0xf9a825, 0x6a1b9a];
+// code108: cool bikes with separated wheels (assets/muon). r3's scan source
+// has the rear wheel merged into the body mesh -> no spin, kept for fleet only.
+// code119 VIEC#2: 'ninja' lite model failed close-up inspection (torn body,
+// mismatched wheels) -> replaced by passing 'air'.
+const RIVAL_KINDS = ['air', 'wave', 'dau'];
 const RIVAL_SPEED = 13;     // base target m/s
 const TURN_MAX = 2.4;       // max heading change rad/s
 const PRIZES = [60000, 25000, 0, 0];   // VIEC code47: max 60.000₫, below a story mission
@@ -101,11 +106,9 @@ export function createRace(ctx) {
     return rivalGroup;
   }
 
-  // seated char, hips level with the seat, hands toward the bars
-  function addRider(g, tpl, hatColor) {
-    const lib = getLib();
-    if (!lib || !lib.count) return null;        // no charlib -> riderless rival
-    const c = lib.spawn(tpl % lib.count, { pose: 'drive', hat: 'helmet', hatColor });
+  // seat a rider on g's current seat/bars (code108: re-run after a GLB
+  // shape swap moves seat/bars onto the new bike)
+  function seatRival(g, c) {
     c.group.updateMatrixWorld(true);
     const hips = c.group.getObjectByName('Hips');
     const seat = g.userData.seat;
@@ -114,8 +117,17 @@ export function createRace(ctx) {
     c.group.position.set(0, seat.y - hipsY + 0.04, seat.z + 0.24);
     c.group.rotation.x = 0.15;
     c.group.updateMatrixWorld(true);
-    g.add(c.group);
     aimArmsAtBars(g, c);
+  }
+
+  // seated char, hips level with the seat, hands toward the bars
+  function addRider(g, tpl, hatColor) {
+    const lib = getLib();
+    if (!lib || !lib.count) return null;        // no charlib -> riderless rival
+    const c = lib.spawn(tpl % lib.count, { pose: 'drive', hat: 'helmet', hatColor });
+    g.add(c.group);
+    c.group.userData.bikeRider = true;   // survives a code108 GLB shape swap
+    seatRival(g, c);
     return c;
   }
 
@@ -196,6 +208,15 @@ export function createRace(ctx) {
       const grp = ensureGroup();
       if (grp) grp.add(g);
       else throw new Error('no scene host for rival group');
+      // code108: swap in the cool bike shape once loaded (player LOD,
+      // separated wheels spin via userData.wheels)
+      upgradeScooter(THREE, g, RIVAL_KINDS[i % RIVAL_KINDS.length], {
+        color: col,
+        onSwap: (gg) => {
+          r.wheels = gg.userData.wheels || [];
+          if (r.rider) seatRival(gg, r.rider);
+        },
+      });
     } catch (e) {
       // FIX race bug: a failed build used to leave the rival logic-only — an
       // invisible ghost with no console trace whatsoever ("the player sees no
@@ -296,6 +317,8 @@ export function createRace(ctx) {
         g.position.set(wx, 0, wz + 0.4);
         g.rotation.y = 0.35;                 // parked askew, nose toward the road
         lineGroup.add(g);
+        upgradeScooter(THREE, g, RIVAL_KINDS[i % RIVAL_KINDS.length],
+          { color: RIVAL_COLORS[i] });       // code108: cool bike shapes
       }
     } catch (e) { /* no charlib/scooter: line stays bare */ }
     host.add(lineGroup);
@@ -425,8 +448,11 @@ export function createRace(ctx) {
       r.y = groundY(r.x, r.z);
       r.g.position.set(r.x, r.y, r.z);
       r.g.rotation.y = r.heading;
-      const spin = (r.speed / 0.33) * dt;        // wheel radius, like the fleet
-      for (const w of r.wheels) { const hub = w.children[0]; if (hub) hub.rotation.z -= spin; }
+      const spin = (r.speed / ((r.g && r.g.userData.wheelR) || 0.33)) * dt;
+      for (const w of r.wheels) {
+        if (w.userData && w.userData.bikeWheel) w.rotation.x -= spin;   // GLB wheel node
+        else { const hub = w.children[0]; if (hub) hub.rotation.z -= spin; }
+      }
       if (r.rider && r.rider.update) r.rider.update(dt);
     }
   }

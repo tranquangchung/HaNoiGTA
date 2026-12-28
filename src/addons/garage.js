@@ -87,14 +87,37 @@ export function create(ctx) {
     const body = bodyOf(v);
     const col = KIT.scooter[v.colorIdx % KIT.scooter.length];
     const paintMeshes = [], origMats = [], wheels = [];
+    // code119: GLB scooter (36_scooter upgradeScooter) — paint panels are
+    // multi-material meshes tagged by a material named paint*; recolour those
+    // materials in place instead of swapping whole materials.
+    const glb = !!(body.userData && body.userData.bikeUpgraded);
+    const paintMats = [];
     for (const o of body.children) {
-      if (o.isMesh && o.material && o.material.color && o.material.color.getHex() === col) {
+      if (!o.isMesh) continue;
+      const list = Array.isArray(o.material) ? o.material : [o.material];
+      if (glb) {
+        let has = false;
+        for (const m of list) if (m && m.name && m.name.indexOf('paint') === 0) {
+          has = true;
+          if (paintMats.indexOf(m) < 0) paintMats.push(m);
+        }
+        if (has) { paintMeshes.push(o); origMats.push(o.material); }
+      } else if (o.material && o.material.color && o.material.color.getHex() === col) {
         paintMeshes.push(o); origMats.push(o.material);
-      } else if (o.isGroup) {
-        for (const w of o.children) if (w.isMesh && w.geometry && w.geometry.type === 'CylinderGeometry') wheels.push(w);
       }
     }
-    v._g = { body, paintMeshes, origMats, wheels, paintMat: null, rimMat: null, rims: [],
+    if (glb) {
+      // GLB wheels: tagged nodes (wheelFront/wheelRear), nested under steer
+      for (const w of body.userData.wheels || []) if (w) wheels.push(w);
+    } else {
+      for (const o of body.children) {
+        if (o.isGroup) for (const w of o.children)
+          if (w.isMesh && w.geometry && w.geometry.type === 'CylinderGeometry') wheels.push(w);
+      }
+    }
+    // original look of each GLB paint material, for "paint: null" restore
+    const paintOrig = paintMats.map((m) => ({ c: m.color.getHex(), r: m.roughness, mt: m.metalness }));
+    v._g = { body, glb, paintMats, paintOrig, paintMeshes, origMats, wheels, paintMat: null, rimMat: null, rims: [],
       decal: null, decalKey: 'none', neon: null, plate: null, plateText: '',
       look: stock(), perfK: 1 };
     return v._g;
@@ -130,19 +153,39 @@ export function create(ctx) {
 
   function buildDecal(S, key, type) {
     const base = S.paintMeshes[0];
-    if (!base || key === 'none' || !base.geometry.parameters) return null;
-    const p = base.geometry.parameters;
-    const w = p.width, h = p.height, d = p.depth;
+    if (!base || key === 'none') return null;
+    let w, h, d, cx = base.position.x, cy = base.position.y, cz = base.position.z;
+    if (S.glb) {
+      // code119: GLB panels have no BoxGeometry.parameters — take the union
+      // bbox of the paint meshes (body-local) as the stripe volume
+      const box = new THREE.Box3();
+      const t = new THREE.Vector3();
+      for (const m of S.paintMeshes) {
+        const geo = m.geometry;
+        if (!geo.boundingBox) geo.computeBoundingBox();
+        const b = geo.boundingBox.clone().applyMatrix4(m.matrix);
+        box.union(b);
+      }
+      if (box.isEmpty()) return null;
+      box.getSize(t); w = t.x; h = t.y; d = t.z;
+      box.getCenter(t); cx = t.x; cy = t.y; cz = t.z;
+    } else {
+      if (!base.geometry.parameters) return null;
+      const p = base.geometry.parameters;
+      w = p.width; h = p.height; d = p.depth;
+    }
     const grp = new THREE.Group();
     const color = key === 'top' ? 0xF2C230 : key === 'double' ? 0xFFFFFF : 0xF4F4F4;
     const mat = mkMat(new THREE.MeshLambertMaterial({ color }));
     grp.userData.mat = mat;
     const add = (gw, gh, gd, x, y, z) => {
       const m = new THREE.Mesh(mkGeo(new THREE.BoxGeometry(gw, gh, gd)), mat);
-      m.position.set(base.position.x + x, base.position.y + y, base.position.z + z);
+      m.position.set(cx + x, cy + y, cz + z);
       grp.add(m);
     };
-    const len = d * 0.92, th = 0.006;
+    // code119: GLB bodies are curved/open-frame — a full-length stripe floats
+    // off the sides (grey slab past front/rear); keep it over the mid-body.
+    const len = d * (S.glb ? 0.55 : 0.92), th = 0.006;
     if (key === 'side') {
       for (const s of [-1, 1]) add(th, h * 0.14, len, s * (w / 2 + th / 2), h * 0.12, 0);
     } else if (key === 'double') {
@@ -169,7 +212,23 @@ export function create(ctx) {
     const S = gs(v);
     look = clone(look);
     // paint
-    if (look.paint === null) {
+    if (S.glb) {
+      // GLB: multi-material meshes — recolour the paint* materials in place
+      // (swapping o.material would drop the tyre/dark materials of the array)
+      if (look.paint === null) {
+        S.paintMats.forEach((m, i) => {
+          const o = S.paintOrig[i];
+          m.color.setHex(o.c); m.roughness = o.r; m.metalness = o.mt;
+        });
+      } else {
+        const f = FINISH[look.finish] || FINISH.gloss;
+        for (const m of S.paintMats) {
+          m.color.setHex(look.paint);
+          if ('metalness' in m) m.metalness = f.metal;
+          if ('roughness' in m) m.roughness = f.rough;
+        }
+      }
+    } else if (look.paint === null) {
       S.paintMeshes.forEach((m, i) => { m.material = S.origMats[i]; });
       if (S.paintMat) { freeMat(S.paintMat); S.paintMat = null; }
     } else {
@@ -189,9 +248,29 @@ export function create(ctx) {
       S.rimMat.color.setHex(look.rims);
       if (!S.rims.length) {
         for (const w of S.wheels) {
-          const pp = w.geometry.parameters || {};
-          const r = (pp.radiusTop || 0.3) * 0.62, hh = (pp.height || 0.1) * 1.08;
-          const disc = new THREE.Mesh(mkGeo(new THREE.CylinderGeometry(r, r, hh, 14)), S.rimMat);
+          let r, hh, disc;
+          if (S.glb) {
+            // code119: GLB wheel node — disc coaxial with the tyre: axle = the
+            // thinnest local geometry axis, disc centred on the geometry bbox.
+            // The wheel node is a Group in most GLBs: take its first mesh.
+            const wm = w.isMesh ? w : w.getObjectByProperty('isMesh', true);
+            if (!wm || !wm.geometry) continue;
+            const geo = wm.geometry;
+            if (!geo.boundingBox) geo.computeBoundingBox();
+            const bb = geo.boundingBox, sz = bb.getSize(new THREE.Vector3());
+            const c = bb.getCenter(new THREE.Vector3());
+            const axX = sz.x <= sz.y && sz.x <= sz.z, axZ = sz.z < sz.x && sz.z <= sz.y;
+            const dia = axX ? (sz.y + sz.z) / 2 : axZ ? (sz.x + sz.y) / 2 : (sz.x + sz.z) / 2;
+            const wide = axX ? sz.x : axZ ? sz.z : sz.y;
+            r = dia * 0.31; hh = wide * 1.15;
+            disc = new THREE.Mesh(mkGeo(new THREE.CylinderGeometry(r, r, hh, 14)), S.rimMat);
+            if (axX) disc.rotation.z = Math.PI / 2; else if (axZ) disc.rotation.x = Math.PI / 2;
+            disc.position.copy(c);
+          } else {
+            const pp = w.geometry.parameters || {};
+            r = (pp.radiusTop || 0.3) * 0.62; hh = (pp.height || 0.1) * 1.08;
+            disc = new THREE.Mesh(mkGeo(new THREE.CylinderGeometry(r, r, hh, 14)), S.rimMat);
+          }
           w.add(disc); S.rims.push(disc);
         }
       }
@@ -536,6 +615,13 @@ export function create(ctx) {
     update() {
       const ps = ctx.player && ctx.player.state;
       if (!ps || !ctx.state.started) return;
+      // code119: the async GLB swap in 32_vehicles nulls v._g after the look
+      // was applied to the box mesh — re-apply the saved look to the new body
+      const v0 = ps.vehicle;
+      if (v0 && v0._garageOwn && !v0._g) {
+        const sv = loadSave();
+        if (sv && sv.own && sv.own.type === v0.type) applyLook(v0, sv.own.look);
+      }
       const here = !!ps.vehicle && inBay(ps.x, ps.z);
       if (!here) lockOut = false;
       else if (!cur && !lockOut && !ps.dead && Math.abs(ps.vehicle.state.speed) < 0.5 &&

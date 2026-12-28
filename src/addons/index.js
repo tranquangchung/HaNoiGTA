@@ -8,6 +8,7 @@ export const ADDONS = [
   'danfolk_dacau',  // folk game: đá cầu, its keys come before 'nearby' while a rally is on
   'danfolk_kite',   // folk game: kites on the river bank
   'danfolk_loco',   // folk game: hopscotch in the Old Quarter
+  'muon_dia_danh',  // borrowed landmark models (Turtle Tower), loaded only near them
   'nearby',      // central "what can I do here" hints + E/B/Q dispatch (yields to story)
   'gig',         // "Grap": shipper / xe ôm gigs — early so its Y/N keys beat redlight/life/mute
   'boats',
