@@ -307,13 +307,13 @@ export function bigIconFlush(g) {
       }
       if (!ok) OK(px, py, c.r);           // reserve-ish; paint regardless
     }
-    if (px !== c.x || py !== c.y) {       // thin leader back to the true spot
+    if (px !== c.x || py !== c.y) {       // faint leader back to the true spot
+      // VIEC code97 l3 muc 4: dropped the white anchor dot (noise); leader line
+      // dimmed so it reads as a hint, not a mark of its own.
       jitter++;
       g.save();
-      g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1;
+      g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 1;
       g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(px, py); g.stroke();
-      g.fillStyle = 'rgba(255,255,255,.85)';
-      g.fillRect(c.x - 1.2, c.y - 1.2, 2.4, 2.4);
       g.restore();
     }
     paintIcon(g, c.key, px, py, c.r, c.col, c.n);

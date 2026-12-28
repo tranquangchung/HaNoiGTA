@@ -76,7 +76,8 @@ async def run(g):
         text:rs.map(r=>r.innerText.replace(/\\s+/g,' ').trim())});})()""", 'ROWS')
     if rows is None:
         ck('I1 legend rows readable', False, rows); sys.exit(1)
-    rowkeys = set(rows['keys'])
+    # VIEC code97 l3: the merged camera row carries data-key="camrl camspeed"
+    rowkeys = set(k for s in rows['keys'] for k in s.split(' ') if k)
     orphan = [k for k in kinds if k not in rowkeys]
     ck('I1 every drawn kind has a legend row (%d kinds, %d rows)' % (len(kinds), len(rowkeys)),
        not orphan, orphan)
@@ -87,11 +88,14 @@ async def run(g):
 
     # ---- I4: toggle one drawn kind off, verify marks + .off row, toggle back ----
     if kinds:
-        k0 = kinds[0]
+        # l3: skip camera kinds — their legend row is merged (off only when BOTH
+        # kinds are off), so a single toggleMapIcon would not dim the row
+        k0 = next((k for k in kinds if k not in ('camrl', 'camspeed')),
+                  kinds[0] if kinds else None)
         before = len(rects)
         d2 = await J(g, "(()=>{GH.hud.toggleMapIcon(%s);for(let i=0;i<4;i++)__step(1/60);"
                        "const rs=GH.hud.bigMarkRects();"
-                       "const off=!!document.querySelector('#sh-legend .lg-r[data-key=\"%s\"].off');"
+                       "const off=!!document.querySelector('#sh-legend .lg-r[data-key~=\"%s\"].off');"
                        "GH.hud.toggleMapIcon(%s);for(let i=0;i<4;i++)__step(1/60);"
                        "return JSON.stringify({rs:rs.length,off});})()" % (json.dumps(k0), k0, json.dumps(k0)), 'TOG')
         ck('I4 toggle off: %s marks drop + row dims' % k0,
