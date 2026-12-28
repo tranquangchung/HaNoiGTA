@@ -112,7 +112,7 @@ async def rate(g, hz, mode):
       GH.state.paused=paused;r.render=oR;if(p)p.render=oP;performance.now=on;window.__run=run0;window.requestAnimationFrame=raf;return v})()""" % (hz, 1 if mode == 'paused' else 0))
 
 async def run(g):
-    q, dpr = os.environ.get('Q', ''), float(os.environ.get('DPR', '1'))
+    q, dpr = os.environ.get('Q', 'auto'), float(os.environ.get('DPR', '1'))
     w, h = [int(x) for x in os.environ.get('SIZE', '1280,800').split(',')]
     await g.send('Emulation.setDeviceMetricsOverride', width=w, height=h, deviceScaleFactor=dpr, mobile=False)
     await g.send('Page.addScriptToEvaluateOnNewDocument', source=SEED % ("localStorage.setItem('hanoi36_gfx','%s')" % q if q else ''))

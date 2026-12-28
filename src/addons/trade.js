@@ -439,11 +439,14 @@ export function create(ctx) {
       faceB.position.set(-0.056, 4.15, 1.15); faceB.rotation.y = -Math.PI / 2; root.add(faceB);
       // BUG_035001 #7: horizontal gold-on-red sign over the door, facing the
       // street (the blade above only reads from the two street ends)
+      // code100: the block-center power pole (599,-178.2) stood exactly behind
+      // the door centre — slide the board one bay west so the pole clears the
+      // text instead of cutting it in half (VIEC photo: pole through the name).
       const hsign = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.95, 0.1),
         new THREE.MeshStandardMaterial({ color: 0x8f1616, roughness: 0.7 }));
-      hsign.position.set(0, 4.35, -1.0); root.add(hsign);
+      hsign.position.set(2.2, 4.35, -1.0); root.add(hsign);
       const faceH = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.9), smat);
-      faceH.position.set(0, 4.35, -0.94); root.add(faceH);   // local +z = toward the road
+      faceH.position.set(2.2, 4.35, -0.94); root.add(faceH);   // local +z = toward the road
       // glass display case on the sidewalk, to one side of the post —
       // longer + brighter so the gold reads from across the street
       const caseX = 1.9;

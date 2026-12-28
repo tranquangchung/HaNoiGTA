@@ -325,7 +325,9 @@ export function createTrim(ctx) {
       if (o.isInstancedMesh) {
         const nm = /^LI\.(\w+)/.exec(o.name), spec = o.userData.thin || (nm && LI[nm[1]]);
         if (spec && o.visible && !o.userData.taken) {
-          const key = [nm ? nm[1] : o.name.replace(/#.*/, ''), o.geometry.uuid, o.castShadow, o.receiveShadow, !!o.instanceColor, o.parent.uuid].join();
+          // a batch draws with ONE material: meshes that differ in it (the 8 shop
+          // sign pictures) must not share a batch, or every sign shows the first one
+          const key = [nm ? nm[1] : o.name.replace(/#.*/, ''), o.geometry.uuid, o.castShadow, o.receiveShadow, !!o.instanceColor, o.parent.uuid, o.material.uuid].join();
           let f = found.get(key);
           if (!f) found.set(key, f = { spec, list: [] });
           f.list.push(o);
