@@ -626,7 +626,11 @@ export function buildCity(THREE, opts = {}) {
       const bg = barGeo.clone();
       bg.scale(rx, 1, rz);
       bg.translate(bx, 0.18, z);   // above the +0.06 water sheet (amp 0.09 waves)
+      // srgb(true): linear paint made the sand read as a white/cream disc in
+      // the brown river (player report) — show the authored hex instead
+      T.srgb(true);
       flat.push(T.paint(bg, k % 3 ? 0xb39a6e : 0xc0aa7d));   // sand bars, not grass
+      T.srgb(false);
       bars.push({ bx, z, rx, rz });
     }
     for (const b of bars) {
@@ -2072,7 +2076,11 @@ export function buildCity(THREE, opts = {}) {
   // ================= BA DINH =================
   (function baDinh() {
     const cx = L.baDinh.x, cz = L.baDinh.z;                    // (-620, 120)
+    // srgb(true): the linear-painted concrete sheet blew out to white against
+    // the green grass (player report) — plaza now shows the authored hex
+    T.srgb(true);
     flat.push(T.box(264, 0.07, 264, cx, 0, cz, KIT.concrete)); // plaza
+    T.srgb(false);
     // stately colonial building helper
     function stately(x, z, ry, w, d, h, col) {
       const fx = (lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry),

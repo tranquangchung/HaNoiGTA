@@ -147,7 +147,8 @@ async def run(g):
     # phone.js is a dynamic import that lands AFTER window.ready — wait for the
     # dock to appear instead of assuming it (old board waited the same way).
     born = False
-    for _ in range(130):                   # up to 40 s: the import is slow on a busy machine
+    for _ in range(50):
+        await step(g, 1)                   # the dock shows itself in its own frame hook: keep the game ticking
         if (await J(g, PHDISP, 'WB')) == 'block': born = True; break
         await asyncio.sleep(.3)
     ck('A0b phone dock appears after boot', born)

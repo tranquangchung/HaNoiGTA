@@ -55,8 +55,10 @@ const CSS = `
 @keyframes ph-in{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
 #ph-root .ph-scr{flex:1;border-radius:28px;overflow:hidden;display:flex;flex-direction:column;position:relative;
  background:linear-gradient(170deg,#1f2a5a 0%,#5b3a78 45%,#d9775a 100%)}
-#ph-root .ph-bar{display:flex;justify-content:space-between;align-items:center;padding:10px 18px 4px;font-size:12px;font-weight:700}
-#ph-root .ph-notch{position:absolute;top:7px;left:50%;transform:translateX(-50%);width:78px;height:20px;border-radius:12px;background:#0d0d10}
+/* choiA#1: the fat notch pill sat on the status row and ate the money text
+   ("1.250.000đ" read as "0.000đ") — notch is a thin slit above the row now */
+#ph-root .ph-bar{display:flex;justify-content:space-between;align-items:center;padding:17px 18px 4px;font-size:12px;font-weight:700}
+#ph-root .ph-notch{position:absolute;top:5px;left:50%;transform:translateX(-50%);width:64px;height:10px;border-radius:6px;background:#0d0d10}
 #ph-root .ph-body{flex:1;overflow-y:auto;padding:8px 14px 6px}
 #ph-root .ph-home-btn{height:22px;display:flex;align-items:center;justify-content:center;cursor:pointer}
 #ph-root .ph-home-btn i{display:block;width:96px;height:4px;border-radius:3px;background:rgba(255,255,255,.75)}
@@ -100,8 +102,8 @@ const CSS = `
 #ph-root.dock .ph-frame{width:176px;height:216px;border-radius:26px;padding:6px;animation:none;
  box-shadow:0 0 0 2px #3a3a42,0 10px 26px rgba(0,0,0,.55)}
 #ph-root.dock .ph-scr{border-radius:20px}
-#ph-root.dock .ph-notch{width:52px;height:13px;top:5px;border-radius:8px}
-#ph-root.dock .ph-bar{padding:8px 12px 2px;font-size:10.5px}
+#ph-root.dock .ph-notch{width:44px;height:8px;top:4px;border-radius:5px}
+#ph-root.dock .ph-bar{padding:12px 12px 2px;font-size:10.5px}
 #ph-root.dock .ph-keys,#ph-root.dock .ph-home-btn{display:none}
 #ph-root.dock .ph-body{padding:2px 10px 6px;overflow:hidden}
 #ph-root .ph-dclock{font-size:29px;font-weight:200;text-align:center;letter-spacing:1px;margin-top:2px;text-shadow:0 2px 8px rgba(0,0,0,.4)}
