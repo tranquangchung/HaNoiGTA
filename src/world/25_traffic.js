@@ -830,7 +830,11 @@ export function buildTraffic(THREE, city, opts = {}) {
       // task-4: GLB skin when installed — near set within MU_FAR2, far beyond
       let gs = null, fi = 0;
       if (mu && v.sub && mu.car[v.sub]) {
-        fi = (v.x - px) * (v.x - px) + (v.z - pz) * (v.z - pz) > MU_FAR2 ? 1 : 0;
+        // code145: 10% hysteresis — far set only past 32 m, back to near only
+        // inside 28.8 m, so cars crossing the boundary never flicker
+        const d2 = (v.x - px) * (v.x - px) + (v.z - pz) * (v.z - pz);
+        fi = v.muf ? (d2 > MU_FAR2 * 0.81 ? 1 : 0) : (d2 > MU_FAR2 ? 1 : 0);
+        v.muf = fi === 1;
         gs = mu.car[v.sub][fi];
       }
       if (gs) {

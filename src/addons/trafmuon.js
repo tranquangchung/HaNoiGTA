@@ -6,9 +6,9 @@
 import { createMuon } from './muon_xe.js';
 
 const CAP = 64;                    // >= N_CAR (60) / N_BUS (8), covers lowfx too
-// [glb name, traffic sub key, geometry rotY, tinted material]
+// [glb name, traffic sub key, geometry rotY, tinted material, far glb override]
 const WANTS = [
-  ['car_vf', 'vf', 0, 'Material.001'],   // 4th = body material, tinted per car
+  ['car_vf', 'vf', 0, 'Material.001', 'car_vf_far3'],   // 4th = body material, tinted per car; 5th = 152-tri far LOD (code145)
   ['mail', 'mail', 0],
 ];
 
@@ -31,10 +31,10 @@ export function create(ctx) {
       ctx.scene.add(bus[0].group); ctx.scene.add(bus[1].group);
     }
   };
-  const pair = (name, opts) => Promise.all([muon.inst(name, CAP, opts), muon.inst(name + '_far', CAP, opts)]);
-  for (const [name, key, rotY, tint] of WANTS) {
+  const pair = (name, opts, far) => Promise.all([muon.inst(name, CAP, opts), muon.inst(far || name + '_far', CAP, opts)]);
+  for (const [name, key, rotY, tint, far] of WANTS) {
     const opts = { rotY, tint };
-    pair(name, opts).then(([a, b]) => { if (a && b) car[key] = [a, b]; install(); }).catch(install);
+    pair(name, opts, far).then(([a, b]) => { if (a && b) car[key] = [a, b]; install(); }).catch(install);
   }
   pair('bus', {}).then(([a, b]) => { if (a && b) bus = [a, b]; install(); }).catch(install);
   return {};

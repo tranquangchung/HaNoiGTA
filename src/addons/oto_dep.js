@@ -302,6 +302,10 @@ export function buildDepots(ctx) {
     // display cars: streamed <200 m in, disposed >300 m out
     const slots = [null, null, null];
     let spawnT = 0;
+    // code145 VIEC: per-car LOD — >35 m swap to the far model, >150 m hide
+    // (10% hysteresis so nothing flickers at the boundary). Ridden car: near.
+    const CARP = CAR_Z.map((cz) => w2l(CAR_X, cz));
+    const LOD2 = 35 * 35, HID2 = 150 * 150;
     const carHeading = Math.atan2(-dirx, -dirz);     // nose out, toward the road
     function spawnCar(i) {
       if (slots[i]) return slots[i];
@@ -346,6 +350,17 @@ export function buildDepots(ctx) {
           }
         } else if (d > 300) {
           for (let i = 0; i < 3; i++) dropCar(i);
+        }
+        for (let i = 0; i < 3; i++) {              // code145: car LOD by dist
+          const v = slots[i];
+          if (!v) continue;
+          const ridden = p && p.vehicle === v;
+          const cp = CARP[i];
+          const dc2 = (cp.x - px) * (cp.x - px) + (cp.z - pz) * (cp.z - pz);
+          const far = ridden ? false : (v._far ? dc2 > LOD2 * 1.21 : dc2 > LOD2);
+          if (far !== !!v._far) { v._far = far; v.setLod(far); }
+          const hid = ridden ? false : (v._hid ? dc2 > HID2 * 1.21 : dc2 > HID2);
+          if (hid !== !!v._hid) { v._hid = hid; v.group.visible = !hid; }
         }
         if (ch && ch.update) ch.update(h);
       },

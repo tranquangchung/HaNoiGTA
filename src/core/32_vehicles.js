@@ -246,6 +246,28 @@ function vf3Bakes() {
   return p;
 }
 
+// code145 VIEC: far LOD bake from car_vf_far2 (1027 tris vs ~10800 for the
+// full bake) — same split so the paint body keeps its per-car tint.
+let _vf3FarBake = null;
+function vf3FarBakes() {
+  if (_vf3FarBake) return _vf3FarBake;
+  const p = (async () => {
+    const ctx = window.GH;
+    if (!ctx || !ctx.THREE) return false;
+    const { createMuon } = await import('../addons/muon_xe.js');
+    const muon = createMuon(ctx);
+    const root = await new Promise((res) => muon.get('car_vf_far2', res));
+    if (!root) return false;
+    const rest = muon.bake(root, 0, (n) => n !== 'Material.001');
+    const body = muon.bake(root, 0, (n) => n === 'Material.001');
+    if (!rest || !body) return false;
+    return { rest, body };
+  })();
+  p.catch(() => {});
+  _vf3FarBake = p;
+  return p;
+}
+
 // One merged lamp mesh (front x2 + rear x2) with idle/brake COLOR arrays.
 // Positions match the baked car_vf faces (body z ±1.69..1.70, y 0.34..1.73):
 // compact strips sitting just proud of the front/rear panels, above the
@@ -441,6 +463,8 @@ function buildVehicle(type, opts) {
       if (parts.dispose) parts.dispose();   // VF3: free the per-car lamp geo
     },
   };
+  // code145 VIEC: far-LOD switch for the rental depot (no-op until bake lands)
+  if (type === 'car') veh.setLod = (far) => { if (parts.lod) parts.lod(far); };
   _live.push(veh);
 
   // code108 L2: Minh's scooter = the "wave" xe-số GLB, not the box kit.
@@ -719,19 +743,21 @@ function buildTypeModel(type, opts, body) {
     // lazy GLB swap: baked rest + tinted body replace the boxes, lamp mesh
     // joins (4 draws/car, same split the traffic cars use).
     let lres = null, dead = false;
+    let rest = null, bm = null, lampM = null;   // code145: near-LOD refs
     vf3Bakes().then((res) => {
       if (dead || !res) return;
       for (const m of fb) m.visible = false;
-      const rest = new _T.Mesh(res.rest.geometry, res.rest.material);
+      rest = new _T.Mesh(res.rest.geometry, res.rest.material);
       rest.userData.noCast = true;
       body.add(rest);
-      const bm = new _T.Mesh(res.body.geometry, res.rest.material.clone());
+      bm = new _T.Mesh(res.body.geometry, res.rest.material.clone());
       bm.material.color.setHex(VF3_COLORS[ci]);   // white body x tint = paint
       bm.userData.noCast = true;
       body.add(bm);
       if (!_vf3LightMat) _vf3LightMat = new _T.MeshBasicMaterial({ vertexColors: true });
       lres = vf3LightGeo();
-      body.add(new _T.Mesh(lres.geo, _vf3LightMat));
+      lampM = new _T.Mesh(lres.geo, _vf3LightMat);
+      body.add(lampM);
       let brakeOn = false;
       parts.tick = (dt, st) => {                 // brake/reverse lamp state
         const on = st.brake > 0.05 || st.throttle < -0.05;
@@ -742,6 +768,21 @@ function buildTypeModel(type, opts, body) {
         }
       };
     }).catch(() => { /* fetch failed: boxes stay, no lamp mesh */ });
+    // code145 VIEC: far LOD — car_vf_far2 (1027 tris) replaces rest+body+
+    // wheels+lamps when the caller (oto_dep) flags the car as far.
+    vf3FarBakes().then((fr) => {
+      if (dead || !fr) return;
+      const fr1 = new _T.Mesh(fr.rest.geometry, fr.rest.material);
+      const fr2 = new _T.Mesh(fr.body.geometry, fr.rest.material.clone());
+      fr2.material.color.setHex(VF3_COLORS[ci]);
+      fr1.visible = fr2.visible = false;
+      body.add(fr1); body.add(fr2);
+      parts.lod = (far) => {
+        for (const m of [rest, bm, lampM, im]) if (m) m.visible = !far;
+        for (const m of fb) m.visible = !far;
+        fr1.visible = fr2.visible = far;
+      };
+    }).catch(() => { /* far bake failed: near model only */ });
     parts.dispose = () => { dead = true; if (lres) lres.geo.dispose(); };
   } else if (type === 'cyclo') {
     const cc = KIT.neon[(_live.length + 2) % KIT.neon.length];

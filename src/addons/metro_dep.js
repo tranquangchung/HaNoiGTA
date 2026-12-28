@@ -3,21 +3,23 @@
 // within 150 m of a station and are dropped again past 300 m; every piece is
 // optional — a missing file or a load error leaves the procedural look intact.
 //   • station: entrance kiosk + turnstiles + big "GA …" sign + waiting pax
-//   • train:   green/white model cars (head + middle) replacing the box train
-//   • ride:    interior car + sitting/standing passengers + cab console
+//   • ride:    sitting/standing passengers (the car itself is procedural — metro.js)
 //   • route:   sparse mid-rise buildings, 2 InstancedMesh draws total
+// VIEC code140: the borrowed car models (tau_dau/tau_giua) and toa.glb are gone —
+// the train and its cabin are built procedurally in metro.js; only the kiosk,
+// turnstiles and station sign still come from glb here.
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // resolve against this module's URL, not the document: a relative 'assets/...'
 // here would point into src/addons/ and 404
 const MUON = 'assets/muon/';
-const FILES = ['tau_dau', 'tau_giua', 'so_ve', 'cua_ga'];
+const FILES = ['so_ve', 'cua_ga'];
 const LOAD_R = 150, UNLOAD_R = 300;      // metres: stream in / out
 const SIT_DROP = 0.42;                   // origin -> seat offset (35_chars.js)
 
 export function create(ctx, api) {
-  const THREE = ctx.THREE, scene = ctx.scene;
+  const THREE = ctx.THREE, scene = ctx.scene, city = ctx.city;
   const { at, stations, RAIL_Y, PLAT_OFF, CARS } = api;
   let disposed = false, loaded = null, loading = null;
   const inst = {};                       // instanced/mesh parts currently live
@@ -28,31 +30,6 @@ export function create(ctx, api) {
   let lastDist = Infinity;
 
   // ---------------- glb templates (cached; instances rebuilt on demand) ----------------
-  function livery(g) {                   // car sides ship blank white AND are
-    const bands = [                      // one giant quad per side, so per-vertex
-      [1.11, 0.78, 0.10, 0.62, 0.35],    // yMid, h, rgb — painting corners just
-      [1.78, 0.56, 0.95, 0.96, 0.96],    // blends; add crisp box strips instead
-      [2.34, 0.58, 0.05, 0.06, 0.08],
-    ];                                   // (green skirt / white belt / windows)
-    const parts = [g.index ? g.toNonIndexed() : g];
-    for (const s of [-1, 1]) for (const bd of bands) {
-      // one-sided planes just outside the blank side: crisp bands from the street,
-      // backface-culled from the ride camera so the interior windows stay clear
-      const q = new THREE.PlaneGeometry(15.8, bd[1]).toNonIndexed();
-      q.deleteAttribute('uv');
-      q.rotateY(s * Math.PI / 2);
-      q.translate(s * 1.54, bd[0], 0);   // shell half-width is 1.51 — sit just proud of it
-      const n = q.attributes.position.count;
-      const c = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { c[i * 3] = bd[2]; c[i * 3 + 1] = bd[3]; c[i * 3 + 2] = bd[4]; }
-      q.setAttribute('color', new THREE.BufferAttribute(c, 3));
-      parts.push(q);
-    }
-    const m = mergeGeometries(parts, false);
-    if (!m) return g;
-    for (let i = 0; i < parts.length; i++) parts[i].dispose();
-    return m;
-  }
   function extract(gltf) {               // one merged vertex-coloured geometry
     const geos = [];
     gltf.scene.updateMatrixWorld(true);
@@ -129,30 +106,34 @@ export function create(ctx, api) {
     return t;
   }
   function buildStationParts() {
-    // entrance kiosk (1 draw) at each street entrance, facing the street
+    // entrance kiosk (1 draw) beside each street entrance (st.kx/kz, 8 m along
+    // the line — VIEC code140 moved it OFF the entrance point so the door, the
+    // ticket-menu camera and the arrival teleport all stay in the open), facing
+    // the street; it gets a collider so nobody walks through it
     if (loaded.cua_ga) {
       const im = new THREE.InstancedMesh(loaded.cua_ga, vcMat({ roughness: 0.8 }), stations.length);
       const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
       stations.forEach((st, i) => {
         e.set(0, st.exitH + Math.PI, 0); q.setFromEuler(e);
-        v.set(st.ex, 0, st.ez); mtx.compose(v, q, one);
+        v.set(st.kx, 0, st.kz); mtx.compose(v, q, one);
         im.setMatrixAt(i, mtx);
+        if (city && city.colliders) st.kcol = city.colliders.add([st.kx - 4.5, 0, st.kz - 4.5], [st.kx + 4.5, 3.6, st.kz + 4.5]);
       });
       im.instanceMatrix.needsUpdate = true;
       im.castShadow = true; im.userData.noCast = true; im.name = 'dep-kiosk';
       scene.add(im); inst.kiosk = im;   // shares the cached template geometry
     }
-    // turnstiles: two per station in front of the kiosk (1 draw)
+    // turnstiles: two per station flanking the entrance light pole (1 draw)
     if (loaded.so_ve) {
       const im = new THREE.InstancedMesh(loaded.so_ve, vcMat({ metalness: 0.4, roughness: 0.4 }), stations.length * 2);
       const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
       let k = 0;
       for (const st of stations) {
-        const hx = Math.sin(st.exitH), hz = Math.cos(st.exitH);       // street dir
-        const rx = Math.cos(st.exitH), rz = -Math.sin(st.exitH);      // right dir
+        const tb = api.at(st.s + st.so + 3.2, st.side * (PLAT_OFF + 13));   // beside the light pole
+        const rx = Math.cos(st.exitH), rz = -Math.sin(st.exitH);      // along the line
         for (const sd of [-1, 1]) {
           e.set(0, st.exitH + Math.PI, 0); q.setFromEuler(e);
-          v.set(st.ex + rx * sd * 0.9 + hx * 2.2, 0, st.ez + rz * sd * 0.9 + hz * 2.2);
+          v.set(tb.x + rx * sd * 1.3, 0, tb.z + rz * sd * 1.3);
           mtx.compose(v, q, one); im.setMatrixAt(k++, mtx);
         }
       }
@@ -160,17 +141,17 @@ export function create(ctx, api) {
       im.name = 'dep-turnstiles';
       scene.add(im); inst.turns = im;
     }
-    // big station-name signs above the kiosks (merged, 1 draw, atlas UVs)
+    // big station-name signs on the kiosk roofs (merged, 1 draw, atlas UVs) —
+    // 11×2 m at 4.4 m high so the station reads from ~40 m down the street
     if (loaded.cua_ga) {
       const tex = signAtlas(), gs = [];
       stations.forEach((st, i) => {
-        const g = new THREE.PlaneGeometry(7, 1.1);
+        const g = new THREE.PlaneGeometry(11, 2.0);
         const uv = g.attributes.uv, n = stations.length;
         const v1 = 1 - i / n, v0 = 1 - (i + 1) / n;
         for (let k2 = 0; k2 < uv.count; k2++) uv.setY(k2, uv.getY(k2) > 0.5 ? v1 : v0);
-        const hx = Math.sin(st.exitH), hz = Math.cos(st.exitH);
         g.rotateY(st.exitH);                       // front face toward the street…
-        g.translate(st.ex + hx * 1.2, 3.9, st.ez + hz * 1.2);   // …on the street side of the kiosk
+        g.translate(st.kx, 4.4, st.kz);            // …sitting on the kiosk roof (3.4 m)
         gs.push(g);
       });
       const m = new THREE.Mesh(mergeGeometries(gs, false),
@@ -210,97 +191,43 @@ export function create(ctx, api) {
     }
   }
 
-  // ---------------- model train (replaces the procedural boxes on success) ----------------
+  // ---------------- shared matrix scratch (buildings) ----------------
   const mtx = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler(), vv = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-  function centered(g, lift) {           // recentre x/z on the origin; lift puts y min at `lift`
-    g.computeBoundingBox();
-    const b = g.boundingBox, c = new THREE.Vector3();
-    b.getCenter(c);
-    g.translate(-c.x, lift - b.min.y, -c.z);
-    g.boundingBox = null;
-    return g;
-  }
-  function buildTrain() {
-    if (!loaded.tau_dau || !loaded.tau_giua || inst.head) return;
-    // source front faces −X; rotateY(π/2) puts it on +Z (the travel heading);
-    // the exported slabs are off-centre, so recentre and lift to the box-train floor
-    const gd = livery(centered(loaded.tau_dau.clone().rotateY(Math.PI / 2), 0.7));
-    const gm = livery(centered(loaded.tau_giua.clone().rotateY(Math.PI / 2), 0.7));
-    // FrontSide: from the ride camera the blank outer shell culls away, so the
-    // interior window openings look straight out at the city
-    const head = new THREE.InstancedMesh(gd, vcMat({ roughness: 0.35, metalness: 0.25 }), 1);
-    const mid = new THREE.InstancedMesh(gm, vcMat({ roughness: 0.35, metalness: 0.25 }), CARS - 1);
-    for (const im of [head, mid]) {
-      im.frustumCulled = false;          // instances travel the whole 1.7 km line
-      im.name = 'dep-train';
-      scene.add(im); owned.push(im.geometry);
-    }
-    inst.head = head; inst.mid = mid;
-    api.setTrainVisible(false);          // swap: old shapes leave the frame at once
-  }
-  function train(cars) {                 // cars: [{x,z,h}] centres, per frame
-    if (!inst.head) return;
-    const c0 = cars[0];
-    ee.set(0, c0.h, 0); qq.setFromEuler(ee); vv.set(c0.x, RAIL_Y, c0.z);
-    mtx.compose(vv, qq, one); inst.head.setMatrixAt(0, mtx);
-    for (let i = 1; i < CARS; i++) {
-      const c = cars[i];
-      ee.set(0, c.h, 0); qq.setFromEuler(ee); vv.set(c.x, RAIL_Y, c.z);
-      mtx.compose(vv, qq, one); inst.mid.setMatrixAt(i - 1, mtx);
-    }
-    inst.head.instanceMatrix.needsUpdate = true;
-    inst.mid.instanceMatrix.needsUpdate = true;
-  }
 
-  // ---------------- ride interior ----------------
-  const carG = new THREE.Group();        // interior + cab fittings, moved per frame
-  carG.name = 'dep-car'; carG.visible = false;
-  const IN_S = 0.85, IN_Y = RAIL_Y + 0.55 + 0.76 * IN_S;   // floor at RAIL_Y+0.55
+  // ---------------- ride passengers (the cabin itself is procedural, metro.js) ----------------
+  // VIEC code140: 6 sitters on the two benches + 2 standers, all clear of the
+  // ride camera seat (right bench at local z −2.6) and of the head-car cab view.
+  // code140: −x sitter at −0.4 (was −1.6) keeps ≥2 m from the ride cam seat at −2.6
+  const SITZ = [[-1.0, -4.6], [-1.0, -0.4], [-1.0, 1.4], [1.0, 1.4], [1.0, 4.4], [1.0, -4.6]];
   let inPax = [];
-  function buildInterior() {
-    if (!loaded || !loaded.toa || carG.children.length) return;
-    const tg = loaded.toa.clone();
-    tg.computeBoundingBox();
-    const tb = tg.boundingBox, tc = new THREE.Vector3();
-    tb.getCenter(tc);
-    tg.translate(-tc.x, 0, -tc.z);          // recentre laterally; y origin stays the floor
-    tg.boundingBox = null;
-    const shell = new THREE.Mesh(tg, vcMat({ roughness: 0.7, side: THREE.DoubleSide }));
-    carG.add(shell); owned.push(shell.geometry);
-    // cab console + thin windscreen glass at the head car's front end
-    const cons = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.5, 0.45),
-      new THREE.MeshStandardMaterial({ color: 0x30343a, roughness: 0.5 }));
-    cons.position.set(0, 0.35, 7.2); carG.add(cons); owned.push(cons.geometry, cons.material);
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.95),
-      new THREE.MeshStandardMaterial({ color: 0xcfe6ee, transparent: true, opacity: 0.18, roughness: 0.05, side: THREE.DoubleSide }));
-    glass.position.set(0, 1.05, 7.45); carG.add(glass); owned.push(glass.geometry, glass.material);
-    scene.add(carG);
-  }
   function rideOn(cars, carIdx) {
-    buildInterior();
     const c = cars[carIdx] || cars[1];
-    carG.visible = true;
-    carG.position.set(c.x, IN_Y, c.z);
-    carG.rotation.set(0, c.h, 0);
-    carG.scale.setScalar(IN_S);
-    // seat the pooled passengers: 6 sit along the sides, up to 4 stand mid-car
     const cc = crowd();
-    if (!cc || !inPax.length) return;
-    const sh = Math.sin(c.h), ch = Math.cos(c.h);
-    const floorY = IN_Y;                       // toa local y 0 = interior floor
+    if (!cc || !api.cab || !inPax.length) return;
+    const ch = Math.cos(c.h), sh = Math.sin(c.h);
+    const seatY = api.cab.seat - SIT_DROP, floorY = api.cab.floor;
     let k = 0;
     for (const p of inPax) {
       if (p.kind !== 'car') continue;
       const i = k++;
-      let lx, lz, y;
-      if (i < 6) { lx = (i % 2 ? 0.78 : -0.78); lz = -4.4 + ((i / 2) | 0) * 2.9; y = floorY + 0.36 - SIT_DROP; cc.setPose(p.e, 'sit'); }
-      else { lx = (i % 2 ? 0.5 : -0.5); lz = -2 + (i - 6) * 2.4; y = floorY + 0.02; cc.setPose(p.e, 'stand'); }
+      let lx, lz, y, hh;
+      if (i < SITZ.length) {
+        [lx, lz] = SITZ[i];
+        y = seatY;                             // origin sits SIT_DROP below the bench top
+        hh = c.h + (lx < 0 ? Math.PI / 2 : -Math.PI / 2);   // face the aisle
+        cc.setPose(p.e, 'sit');
+      } else if (i === SITZ.length) {          // stander near the far door
+        lx = 0.85; lz = 5.8; y = floorY; hh = c.h + Math.PI;
+        cc.setPose(p.e, 'stand');
+      } else {                                 // stander near the near door, clear of a pole
+        lx = -0.55; lz = -6.0; y = floorY; hh = c.h;
+        cc.setPose(p.e, 'stand');
+      }
       // car local (x lateral, z along) -> world: right = (cos h, −sin h), fwd = (sin h, cos h)
-      cc.set(p.e, c.x + ch * lx + sh * lz, y, c.z - sh * lx + ch * lz, c.h + (i % 2 ? 0 : Math.PI), 0);
+      cc.set(p.e, c.x + ch * lx + sh * lz, y, c.z - sh * lx + ch * lz, hh, 0);
     }
   }
   function rideOff() {
-    carG.visible = false;
     const cc = crowd();
     if (cc) for (const p of pax) if (p.kind === 'car') cc.set(p.e, 1e6, 0, 1e6, 0, 0);
     inPax = [];
@@ -366,16 +293,17 @@ export function create(ctx, api) {
     if (inst.mounted || !loaded) return;
     inst.mounted = true;
     buildStationParts();
-    buildTrain();
     buildBuildings();
     poolCarPax();
-    if (inst.head) api.setTrainVisible(false);
   }
   function drop() {
     if (!inst.mounted) return;
     inst.mounted = false;
     rideOff();
-    for (const k of ['kiosk', 'turns', 'signs', 'head', 'mid', 'bld', 'bldRoof']) {
+    for (const st of stations) {         // kiosk colliders go away with the kiosk
+      if (st.kcol && city && city.colliders) { city.colliders.remove(st.kcol); st.kcol = null; }
+    }
+    for (const k of ['kiosk', 'turns', 'signs', 'bld', 'bldRoof']) {
       const m = inst[k];
       if (m) scene.remove(m);
       inst[k] = null;
@@ -383,7 +311,6 @@ export function create(ctx, api) {
     // signs + buildings are rebuilt on every mount: dispose their own resources
     for (const o of mountOwned) { try { o.dispose(); } catch (e) { /* ok */ } }
     mountOwned.length = 0;
-    api.setTrainVisible(true);           // fallback back to the procedural train
   }
   async function ensure() {
     if (disposed || loaded || loading) return;
@@ -411,15 +338,12 @@ export function create(ctx, api) {
     } else if (!riding && distToLine(p) > UNLOAD_R) {
       drop();
     }
-    if (inst.head) {                 // cab view looks through the open nose: hide
-      const r0 = api.getRide ? api.getRide() : null;   // the head shell so the cab
-      inst.head.visible = !(r0 && r0.view === 1);      // console frames the track
-    }
     if (riding) {
       const r = api.getRide();
       if (r && r.phase === 'run') {
         const cars = api.getCarXforms ? api.getCarXforms() : null;
-        if (cars) rideOn(cars, r.view === 1 ? 0 : (r.car | 0));
+        // pax always ride car `r.car` — view 1 (head-car front) looks through an empty car
+        if (cars) rideOn(cars, r.car | 0);
       }
     }
   }
@@ -433,16 +357,13 @@ export function create(ctx, api) {
   }
 
   return {
-    train,                                   // per-frame car placement from metro.js
     update, frame,
     rideOff,
     get ready() { return !!loaded; },
-    get inY() { return IN_Y; },          // interior floor height (metro.js ride camera)
-    info() { return { loaded: loaded ? Object.keys(loaded) : null, mounted: !!inst.mounted, hasHead: !!inst.head }; },
+    info() { return { loaded: loaded ? Object.keys(loaded) : null, mounted: !!inst.mounted }; },
     dispose() {
       disposed = true;
       drop();
-      scene.remove(carG);
       for (const o of owned) { try { o.dispose(); } catch (e) { /* ok */ } }
       const cc = crowd();
       if (cc) for (const p of pax) { try { cc.set(p.e, 1e6, 0, 1e6, 0, 0); } catch (e2) { /* ok */ } }

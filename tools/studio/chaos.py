@@ -206,7 +206,7 @@ async def s_bust(g):
     f = await info(g)
     # bust giữa nhiệm vụ: có phạt, nhiệm vụ còn active, có ghi chú "KHÔNG bị hỏng"
     safe = 'KHÔNG bị hỏng' in d['note']
-    good = busted and d['money'] <= 910000 and (not d['dead']) and d['hp'] > 0 and okc \
+    good = busted and d['money'] == 980000 and (not d['dead']) and d['hp'] > 0 and okc \
         and f['phase'] == 'active' and safe
     # vé phạt 1-2 sao (luật mới cho free roam, "1-2 sao giờ là vé phạt, không
     # giải về đồn"): hết nhiệm vụ → 2 sao, cảnh sát bám <2.5 m → lập biên bản

@@ -27,6 +27,7 @@ TICK = ("(()=>{for(let k=0;k<6;k++)window.__rl.frame(0.3);"
         "phase:GH.story.debug.info().phase,started:GH.state.started,paused:GH.state.paused});})()")
 async def run(g):
     await patched(g, os.environ['GAME'])
+    await g.js("localStorage.setItem('hn_c46_gaptut','1');1")   # grap_tut talk would park phase='talk' (chip hidden by design)
     await g.js('window.__run=false; ghStart()'); await asyncio.sleep(.3)
     await g.js("while(GH.story.debug.info().phase==='intro'){PILOT.frames(.5);PILOT.tap('Enter')}")
     await g.js("GH.story.debug.load({introSeen:true,done:['ch1m1']}); void 0")

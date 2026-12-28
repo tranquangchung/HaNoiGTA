@@ -261,7 +261,7 @@ export function create(ctx) {
   }
   function regMetro() {
     specs.push({
-      id: 'metro', key: 'KeyE', r: 8, greet: G.metro,   // VIEC code130: board shows within 8 m
+      id: 'metro', key: 'KeyE', r: 10, greet: G.metro,  // VIEC code140: board shows within 10 m (match metro.ENTRANCE_R)
       pos() {
         const m = A('metro');
         if (!m || m.near < 0) return null;

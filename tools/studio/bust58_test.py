@@ -1,18 +1,21 @@
 # LOI #58 (GOPY E) verification: arrest consequences. Coverage:
-#   T1  1-star bust with a full wallet: fine ladder (max(base, 10% money)),
+#   LOI 30 #21: bust fine is a FIXED ladder now — 20k/50k/100k, capped at
+#   100k, no 10%-of-wallet rule. LOI 30 #30: only 3+ star busts get a
+#   hoso (hồ sơ) entry.
+#   T1  1-star bust with a full wallet: fine = 20k,
 #       overlay "BỊ BẮT" shows stars/fine/remaining/violations/Enter line,
 #       auto-hides after ~4.2 s, siren called once, money never negative.
 #   T2  2-star bust with a small wallet: "ĐANG BỊ BẮT" meter fills while the
 #       chaser closes in (sampled live), broke path pays all + hold 5 s,
 #       player frozen during the hold, hold expires by itself.
-#   T3  3-star bust: fine = max(100k, 10%) branch.
-#   T4  4-star bust (heatCap raised): fine = max(200k, 10%) branch.
+#   T3  3-star bust: fine = 100k (cap).
+#   T4  4-star bust (heatCap raised): fine still 100k — cap holds.
 #   T5  wallet 0: fine still charged, paid 0, broke, hold 5 s, money stays 0.
 #   T6  bust mid-story-mission: overlay carries the "mission NOT broken" note,
 #       story phase stays active afterwards (mission rules unchanged).
 #   X   Enter skips the overlay before the 4.2 s window.
 #   F   feed: detailed busted post lands via postForce (bypasses gates);
-#       hoso: exactly one ledger entry per bust.
+#       hoso: one ledger entry per 3+ star bust only.
 #   H   no uncaught exceptions for the whole run.
 # Bust trigger: heat set to the star count (heatCap raised per case so the
 # min(3, heatCap) bust threshold matches), one chaser teleported to 0.7 m —
@@ -110,8 +113,8 @@ async def bust_fast(g, stars, cap, money):
     return st
 
 def expect(stars, money):
-    base = 200000 if stars >= 4 else 100000 if stars == 3 else 50000 if stars == 2 else 20000
-    fine = max(base, round(money * 0.1))
+    # LOI 30 #21: fixed ladder, no 10%-of-wallet rule
+    fine = 100000 if stars >= 3 else 50000 if stars == 2 else 20000
     paid = min(fine, money)
     return fine, paid, paid < fine, money - paid
 
@@ -144,8 +147,8 @@ async def run(g):
     fine, paid, broke, left = expect(1, 1000000)
     ck('T1a bust fired at 1 star', st and st['id'] is not None and st['lbStars'] == 1,
        st and (st['id'], st['lbStars']))
-    ck('T1b fine = max(20k, 10% of 1M) = 100k', st and st['fine'] == fine, st and (st['fine'], fine))
-    ck('T1c paid 100k, left 900k, not broke', st and st['paid'] == paid and st['money'] == left
+    ck('T1b fine = 20k flat (cap rule, no 10%)', st and st['fine'] == fine, st and (st['fine'], fine))
+    ck('T1c paid 20k, left 980k, not broke', st and st['paid'] == paid and st['money'] == left
        and not st['broke'] and st['psMoney'] == left, st and (st['paid'], st['money'], st['psMoney']))
     ck('T1d wanted level 0 after bust', st and st['heat'] == 0 and st['stars'] == 0,
        st and (st['heat'], st['stars']))
@@ -212,12 +215,12 @@ async def run(g):
        and 'Không đủ tiền' in ov['txt'] and 'đứng phạt 5 giây' in ov['txt'], ov and ov['txt'][:160])
     busts += 1
 
-    # ---- T3: 3 stars, 2M wallet — fine = 10% branch (200k) ----
+    # ---- T3: 3 stars, 2M wallet — fine = 100k cap ----
     # no police before the first job is done (story.js): this case needs a player past it
     await g.js("GH.story.debug.load({introSeen:true,done:['ch1m1']});1"); await step(g, 5)
     st = await bust_fast(g, 3, 3, 2000000)
     fine, paid, broke, left = expect(3, 2000000)
-    ck('T3 3-star bust fine = max(100k, 200k) = 200k, left 1.8M',
+    ck('T3 3-star bust fine = 100k cap, left 1.9M',
        st and st['fine'] == fine and st['paid'] == paid and st['money'] == left
        and st['psMoney'] == left and not st['broke'],
        st and (st['fine'], st['money'], st['psMoney']))
@@ -225,10 +228,10 @@ async def run(g):
     await snap(g, 'bust_3star')
     busts += 1
 
-    # ---- T4: 4 stars (heatCap 4), 5M wallet — fine = 500k ----
+    # ---- T4: 4 stars (heatCap 4), 5M wallet — fine stays 100k (cap) ----
     st = await bust_fast(g, 4, 4, 5000000)
     fine, paid, broke, left = expect(4, 5000000)
-    ck('T4 4-star bust fine = max(200k, 500k) = 500k, left 4.5M',
+    ck('T4 4-star bust fine = 100k (cap holds), left 4.9M',
        st and st['lbStars'] == 4 and st['fine'] == fine and st['money'] == left
        and st['psMoney'] == left, st and (st['lbStars'], st['fine'], st['money']))
     busts += 1
@@ -276,8 +279,10 @@ async def run(g):
       return p?{vi:p.vi.slice(0,120),n:ps.length}:null;})()""", 'FP')
     ck('F1 detailed busted post in feed', fp and fp['vi'].startswith('Bị bắt: phạt'), fp)
     h1 = await J(g, 'GH.hoso.count("bust")', 'H1')
-    ck('F2 one hoso entry per bust', isinstance(h1, int) and isinstance(h0, int)
-       and h1 - h0 == busts, (h0, h1, busts))
+    # LOI 30 #30: only 3+ star busts enter the hồ sơ — of the busts above
+    # (T1,T2,T3,T4,T5,X,T6) only T3 (3★) and T4 (4★) qualify
+    ck('F2 hoso entries = 3+ star busts only (2 of 7)', isinstance(h1, int) and isinstance(h0, int)
+       and h1 - h0 == 2, (h0, h1, busts))
     ck('F3 siren called once per bust', (await J(g, 'GH.audio.__sc', 'SCF')) == busts,
        await J(g, 'GH.audio.__sc', 'SCF2'))
 

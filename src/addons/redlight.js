@@ -321,6 +321,7 @@ export function create(ctx) {
   function hudTick() {
     const p = ps();
     if (!p || !N) return setHud('', '');
+    for (const q of ctx.addons || []) if (q && q.id === 'metro' && q.ride) return setHud('', '');   // on the train: no street-light chip
     if (ch.on) {
       const s = Math.max(0, Math.ceil(ch.t)), mm = (s / 60) | 0, ss = s % 60;
       const tm = mm + ':' + (ss < 10 ? '0' : '') + ss;

@@ -76,7 +76,7 @@ async def run(g):
         text:rs.map(r=>r.innerText.replace(/\\s+/g,' ').trim())});})()""", 'ROWS')
     if rows is None:
         ck('I1 legend rows readable', False, rows); sys.exit(1)
-    # VIEC code97 l3: the merged camera row carries data-key="camrl camspeed"
+    # LOI 30 #9/#26: camera kinds (camrl/camspeed) are gone — rows are 1:1 again
     rowkeys = set(k for s in rows['keys'] for k in s.split(' ') if k)
     orphan = [k for k in kinds if k not in rowkeys]
     ck('I1 every drawn kind has a legend row (%d kinds, %d rows)' % (len(kinds), len(rowkeys)),
@@ -88,10 +88,8 @@ async def run(g):
 
     # ---- I4: toggle one drawn kind off, verify marks + .off row, toggle back ----
     if kinds:
-        # l3: skip camera kinds — their legend row is merged (off only when BOTH
-        # kinds are off), so a single toggleMapIcon would not dim the row
-        k0 = next((k for k in kinds if k not in ('camrl', 'camspeed')),
-                  kinds[0] if kinds else None)
+        # LOI 30 #9/#26: no merged camera rows any more — any kind toggles fine
+        k0 = kinds[0]
         before = len(rects)
         d2 = await J(g, "(()=>{GH.hud.toggleMapIcon(%s);for(let i=0;i<4;i++)__step(1/60);"
                        "const rs=GH.hud.bigMarkRects();"

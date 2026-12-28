@@ -12,22 +12,19 @@ async def run(g):
       GH.hud.toast=(v,e,c,o)=>{window.__tt.push(String(v));return ot(v,e,c,o)};
       // clean slate: fresh profile => no save; confirm
       const had=localStorage.getItem('hanoi36_redlight');
-      // story period: heatCap 0
+      // story period: heatCap 0 -> warn only, never a fine (LOI 30 #9/#10:
+      // phạt nguội is gone; the warn-once toast stays, driven via debugRed)
       GH.police.heatCap=0;
-      // find a pole that is red RIGHT NOW, stand on it in a "vehicle"
-      let idx=-1,L=null;
-      for(let k=0;k<(rl.stats.poles||0);k++){const q=rl.light(k);if(!q)break;
-        if(tr.lightsAt(q[0],q[1],0.6)==='red'){idx=k;L=q;break}}
-      if(idx<0) return JSON.stringify({err:'no red pole'});
-      GH.player.teleport(L[0],L[1],0);
-      st.onFoot=false; st.dead=false; st.vehicle={state:{vx:0,vz:0,speed:0}}; st.speed=8;
-      rl.update(0.11);                       // poll learns the red + run #1
+      const idx=0;
+      if(!rl.light(idx)) return JSON.stringify({err:'no pole'});
+      st.onFoot=true; st.dead=false; st.vehicle=null; st.speed=0;
+      rl.debugRed(idx);                      // run #1
       const n1=window.__tt.filter(v=>v.includes('Đèn đỏ kìa')).length;
       const save1=localStorage.getItem('hanoi36_redlight')||'';
       // 2nd run after 10 s of game time: must be SILENT
-      rl.update(10); rl.update(0.11);
+      rl.update(10); rl.debugRed(idx);
       const n2=window.__tt.filter(v=>v.includes('Đèn đỏ kìa')).length;
-      rl.update(10); rl.update(0.11);
+      rl.update(10); rl.debugRed(idx);
       const n3=window.__tt.filter(v=>v.includes('Đèn đỏ kìa')).length;
       rl.flush();
       const save2=JSON.parse(localStorage.getItem('hanoi36_redlight')||'{}');
