@@ -2000,7 +2000,8 @@ export function create(ctx) {
     paxCount: () => paxes.length,
     setBeacon,
     // K.cue: hiệu lệnh nhịp cỡ lớn giữa màn hình (vi, en, màu, giây). Headless: no-op.
-    cue: (vi, en, col, secs) => cueShow(vi, en, col, secs),
+    // code133: tham số scale = chữ to dần theo chuỗi combo (mặc định 1)
+    cue: (vi, en, col, secs, scale) => cueShow(vi, en, col, secs, scale),
     talk: (lines, opts) => openTalk(lines, opts),
     addMoney: (n) => addMoneyGuard(n),
     purse,   // code46: chương cần biết ví để mở/khoá lựa chọn (off/why của choice)
@@ -2227,10 +2228,14 @@ export function create(ctx) {
     setBeacon([{ x: st.slot.x, z: st.slot.z, color: 0x8aff6a, h: 10 }]);
   }
 
-  // ---- 4. redline5: 5 ngã tư quanh Hàng Da, dừng đúng vạch khi đèn đỏ ----
+  // ---- 4. redline5: 3 ngã tư quanh Hàng Da, dừng đúng vạch khi đèn đỏ ----
+  // code133: mỗi ngã tư một thử thách (ngã tư 2: xe sau bấm còi giục, ngã tư 3:
+  // bà gánh băng qua lúc đèn vàng sát giờ). Vượt đèn = trừ một strike tại chính
+  // ngã tư đó, sai đủ P.strikes lần mới thua — bỏ hết kiểu "sai 1 lần hỏng cả chuỗi".
   function initRedline(st, def, spot) {
     const P = def.params;
     st.i = 0; st.count = 0; st.done = false; st.watch = { stopT: 0 }; st.bump = null;
+    st.strikes = 0; st.chalKind = null; st.chalT = 0;
     st.targets = pickLights(spot, P.need, P.areaR, P.minSep);
     if (!st.targets.length) {
       toast('Quanh Hàng Da chưa thấy đèn đỏ nào — chưa làm được nhiệm vụ này',
@@ -2507,7 +2512,7 @@ export function create(ctx) {
       'The passenger got off mid-ride — go back to the pickup point.');
   }
 
-  // ---- redline5: xe CSGT (anh Phong) chạm nhẹ sau lần dừng thứ 5 ----
+  // ---- redline5: xe CSGT (anh Phong) chạm nhẹ sau lần dừng cuối ----
   function phongSequence() {
     if (!cur || cur.def.type !== 'redline5') return;
     const st = cur.st;
@@ -2593,7 +2598,7 @@ export function create(ctx) {
     if (t === 'bread') updBread(h);
     else if (t === 'taxi_map') updTaxiMap(h);
     else if (t === 'park_gap') updPark(h);
-    else if (t === 'redline5') { updRed(h); updBump(h); }
+    else if (t === 'redline5') { updRed(h); updRedChal(h); updBump(h); }
     else if (t === 'taxi_chain5') updChain(h);
   }
 
@@ -2763,21 +2768,86 @@ export function create(ctx) {
       return;
     }
     if (col === 'red') {
-      if (d < P.stopR && s > P.runSpeed) { failMission(); return; } // vượt đèn
+      if (d < P.stopR && s > P.runSpeed) { redStrike(); return; } // code133: vượt đèn = 1 strike, không thua luôn
       if (d < P.stopR && s < P.stopSpeed) {
         st.watch.stopT += h;
         if (st.watch.stopT >= P.stopHold) redPassed();
       } else st.watch.stopT = Math.max(0, st.watch.stopT - h);
     } else st.watch.stopT = Math.max(0, st.watch.stopT - h * 2);
   }
+  // code133: vượt đèn đỏ chỉ trừ một strike tại chính ngã tư đó; beacon giữ nguyên
+  // đích cũ nên người chơi quay lại dừng đúng vạch là xong. Đủ P.strikes lần mới thua.
+  function redStrike() {
+    const st = cur.st, P = cur.def.params;
+    st.strikes = (st.strikes || 0) + 1;
+    st.watch.stopT = 0;
+    redClearChal(st);
+    const n = P.strikes || 3;
+    if (st.strikes >= n) { failMission(); return; }
+    toast('Vượt đèn đỏ! Làm lại ngã tư này (' + st.strikes + '/' + n + ')',
+      'Ran the red! Retry this crossing (' + st.strikes + '/' + n + ')', '#ff4d6d');
+  }
+  // code133: thử thách per ngã tư — đạo cụ tạo một lần lúc init, ẩn/hiện để khỏi
+  // dispose material chung của cast (bài học pax: dropProp người = chết material).
+  function redMakeChal(st) {
+    st.hornProp = addProp(makeParkedScooter(0x2b6cb0), 0, 0);
+    st.hornProp.visible = false;
+    st.grannyProp = addProp(makeNpc(0xb0623d, true, 'Bà gánh'), 0, 0);
+    st.grannyProp.visible = false;
+  }
+  function redClearChal(st) {
+    if (!st.chalKind) return;
+    if (st.hornProp) st.hornProp.visible = false;
+    if (st.grannyProp) st.grannyProp.visible = false;
+    st.chalKind = null; st.chalT = 0;
+  }
+  function updRedChal(h) {
+    // code133: updRed có thể kết thúc nhiệm vụ ngay tick này (cur -> null), giống updBump
+    if (!cur) return;
+    const st = cur.st, P = cur.def.params;
+    if (st.done || st.bump || !st.targets) return;
+    if (!st.hornProp) redMakeChal(st);
+    const tgt = st.targets[st.i];
+    if (!tgt) return;
+    const d = dist(tgt.x, tgt.z);
+    if (d > P.stopR * 2.2) { redClearChal(st); return; }
+    const kind = st.i === 1 ? 'horn' : st.i === 2 ? 'granny' : null;
+    if (!kind) { redClearChal(st); return; }
+    let col = redState(tgt);
+    if (col == null) col = 'red';
+    if (!st.chalKind) {
+      if (kind === 'horn' && col === 'red') {
+        st.chalKind = 'horn'; st.chalT = 0;
+        // xe máy đậu ngay sau lưng, bấm còi giục cho qua đèn đỏ
+        const ps = ctx.player.state;
+        const hh = (ps.vehicle && !ps.onFoot) ? ps.vehicle.state.heading : (ps.heading || 0);
+        st.hornProp.visible = true;
+        st.hornProp.position.set(tgt.x - Math.sin(hh) * 6.5, st.hornProp.position.y, tgt.z - Math.cos(hh) * 6.5);
+        try { if (ctx.audio && ctx.audio.honk) ctx.audio.honk(); } catch (e) { /* no audio */ }
+        toast('Xe sau bấm còi: "Đi đi còn chờ gì nữa!" Kệ nó, đèn vẫn đỏ, cứ đứng im.',
+          'A scooter honks behind: "Move it!" — the light is still red, holding still wins', '#ffd166');
+      } else if (kind === 'granny' && col === 'amber') {
+        st.chalKind = 'granny'; st.chalT = 0;
+        st.grannyProp.visible = true;
+        st.grannyProp.position.set(tgt.x - 7.5, st.grannyProp.position.y, tgt.z + 1.2);
+        toast('Đèn vàng rồi! Có bà gánh hàng đang băng qua, dừng lại!', 'Amber at the last second: a street vendor crosses!', '#ffd166');
+      }
+    }
+    if (!st.chalKind) return;
+    st.chalT += h;
+    if (st.chalKind === 'granny') st.grannyProp.position.x += 1.35 * h;   // bà đi bộ ngang ~1.35 m/s
+    const col2 = redState(tgt);
+    if ((st.chalKind === 'horn' && col2 !== 'red') || (st.chalKind === 'granny' && col2 !== 'amber') || st.chalT > 18) redClearChal(st);
+  }
   function redPassed() {
     const st = cur.st, P = cur.def.params;
     st.watch.stopT = 0;
+    redClearChal(st);
     st.count++;
     st.i++;
     if (st.count >= P.need) {
       st.done = true;
-      toast('5/5 đúng vạch trắng!', '5/5 on the white line!', '#8aff6a');
+      toast(P.need + '/' + P.need + ' đúng vạch trắng!', P.need + '/' + P.need + ' on the white line!', '#8aff6a');
       phongSequence();
       return;
     }
@@ -3004,6 +3074,7 @@ export function create(ctx) {
       bar = st.hold / P.hold;
     } else if (def.type === 'redline5') {
       prog = (en ? 'On the line: ' : 'Đúng vạch: ') + st.count + '/' + P.need +
+        (st.strikes ? ' · ' + (en ? 'violations ' : 'vượt đèn ') + st.strikes + '/' + (P.strikes || 3) : '') +
         (st.bump ? (en ? ' — police car bumping!' : ' — đang bị xe công an đâm!') : '');
       bar = st.count / P.need;
     } else if (def.type === 'taxi_chain5') {
@@ -3139,12 +3210,15 @@ export function create(ctx) {
   // ---------------- K.cue: hiệu lệnh nhịp lớn giữa màn hình ----------------
   // Chương gọi lúc cửa sổ nhịp mở ('open'): chữ to + màu nổi, tự mờ dần rồi ẩn.
   // Headless (smoke test không DOM): no-op — không ảnh hưởng logic thắng/thua.
-  function cueShow(vi, en, col, secs) {
+  function cueShow(vi, en, col, secs, scale) {
     if (!hasDom || !domBuilt || !el.cue) return;
     cueMax = cueT = secs > 0 ? secs : 0.8;
     el.cue.innerHTML = String(vi == null ? '' : vi) +
       (en ? '<small>' + String(en) + '</small>' : '');
     el.cue.style.color = col || '#ffd166';
+    // code133: combo chữ to dần — scale 2, 3, 4… nhân với cỡ gốc của #st-cue
+    el.cue.style.fontSize = scale > 1
+      ? 'calc(clamp(30px,6vw,64px) * ' + Math.min(scale, 4) + ')' : '';
     el.cue.style.opacity = '1';
     el.cue.style.display = 'block';
   }

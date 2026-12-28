@@ -1062,7 +1062,10 @@ export function buildCity(THREE, opts = {}) {
       g2.translate(Math.cos(a) * r, 10.4 + (rng() - 0.5) * 2.6, Math.sin(a) * r);
       gs.push(g2);
     }
-    return mergeGeometries(gs, false);
+    // code143 loi1: leafMat runs vertexColors, and a merged PlaneGeometry with no
+    // color attribute feeds the shader (0,0,0) — the whole crown read as black
+    // rags. White paint keeps instanceColor (the green tint) on top of it.
+    return T.paint(mergeGeometries(gs, false), 0xffffff);
   })();
   const cropGeo = (() => {                    // corn / banana clump for the river sandbars
     const gs = [];
@@ -2867,33 +2870,62 @@ export function buildCity(THREE, opts = {}) {
   for (let i = 0; i < nodes.length; i++) nodes[i].type = deg[i] >= 3 ? 'j' : 'p';
   // ---- no tree stands on a road: one that does steps back from the kerb, or goes ----
   {
-    const KEEP = 2.2;
-    const kerb = (x, z) => {                    // [distance to the nearest kerb, way out x, z]
+    // code143 loi2: clearance = mirror of dressing.js roadDist (asphalt edges as
+    // drawn + junction plates + the four extra ribbons), so trunk centre AND root
+    // base stay >= 1 m past the asphalt edge and out of the junction box.
+    // need = 1 m + trunk root radius, so the buttress flare never overhangs.
+    const inOQ = (n) => n.x >= 319 && n.x <= 879 && n.z <= -59 && n.z >= -619;
+    const segs = [], plates = [];
+    for (const e of edges) {
+      if (e.y) continue;
+      const a = nodes[e.a], b = nodes[e.b];
+      let hw = e.w / 2;
+      if (inOQ(a) && inOQ(b)) hw = a.z === b.z ? 3.5 : 1.3;   // OQ streets painted 7 m, lanes 2.6 m
+      segs.push([a.x, a.z, b.x, b.z, hw]);
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      if (!(deg[i] >= 3 || i < 100)) continue;
+      let mw = 0;
+      for (const e of edges) if (e.a === i || e.b === i) mw = Math.max(mw, e.w);
+      plates.push([nodes[i].x, nodes[i].z, mw / 2 + 3.5]);
+    }
+    segs.push([-620, 760, 1100, 760, 8]);                                   // ring road ribbon
+    for (let j = 0; j <= 9; j++) segs.push([312, -60 - 62 * j, 886, -60 - 62 * j, 3.5]);
+    for (let i = 0; i <= 9; i++) segs.push([320 + 62 * i, -54, 320 + 62 * i, -624, 1.3]);
+    segs.push([560, -700, 560, -980, 7.5]);                                 // train strip
+    const clr = (x, z) => {                    // [gap past asphalt/plate, way out x, z]
       let best = [1e9, 0, 0];
-      for (const e of edges) {
-        if (e.y) continue;
-        const p = nodes[e.a], q = nodes[e.b], dx = q.x - p.x, dz = q.z - p.z, l2 = dx * dx + dz * dz;
-        if (!l2) continue;
-        const t = clamp(((x - p.x) * dx + (z - p.z) * dz) / l2, 0, 1);
-        const ox = x - p.x - t * dx, oz = z - p.z - t * dz, d = Math.hypot(ox, oz);
-        const k = d - (e.w === 4.5 ? 3.5 : e.w / 2);          // Old Quarter streets are painted 7 m wide
+      for (const s of segs) {
+        const dx = s[2] - s[0], dz = s[3] - s[1], l2 = dx * dx + dz * dz || 1;
+        const t = clamp(((x - s[0]) * dx + (z - s[1]) * dz) / l2, 0, 1);
+        const ox = x - s[0] - dx * t, oz = z - s[1] - dz * t, d = Math.hypot(ox, oz);
+        const k = d - s[4];
         if (k < best[0]) best = [k, d ? ox / d : 1, d ? oz / d : 0];
+      }
+      for (const p of plates) {
+        const ex = Math.abs(x - p[0]) - p[2], ez = Math.abs(z - p[1]) - p[2];
+        if (ex > 40 && ez > 40) continue;
+        const k = Math.max(ex, ez);
+        if (k < best[0]) best = [k, ex > ez ? (x >= p[0] ? 1 : -1) : 0, ex > ez ? 0 : (z >= p[1] ? 1 : -1)];
       }
       return best;
     };
+    const ROOT = { treeT: 0.36, willT: 0.46, kapokT: 0.9 };   // trunk root radius at s=1
     const spot = new Map();
     for (const name of ['treeT', 'treeC', 'willT', 'willC', 'kapokT', 'kapokF']) {
+      const base = ROOT[name[0] === 'k' ? 'kapokT' : name[0] === 'w' ? 'willT' : 'treeT'];
       LI[name] = LI[name].filter((it) => {
+        const need = 1 + base * (it.s || 1);
         const id = it.x + '|' + it.z;
         let s = spot.get(id);
         if (!s) {
           s = [it.x, it.z];
-          for (let n = 0; n < 3 && s; n++) {
-            const k = kerb(s[0], s[1]);
-            if (k[0] >= KEEP - 0.01) break;
-            s = n < 2 ? [s[0] + k[1] * (KEEP - k[0]), s[1] + k[2] * (KEEP - k[0])] : null;
+          for (let n = 0; n < 4; n++) {
+            const k = clr(s[0], s[1]);
+            if (k[0] >= need - 0.01) break;
+            s = n < 3 ? [s[0] + k[1] * (need - k[0]), s[1] + k[2] * (need - k[0])] : [];
           }
-          spot.set(id, s = s || []);
+          spot.set(id, s);
         }
         // code125 loi19 push-out (code138 kept: cityscan chk proves it moved
         // one tree +1.7 m x out of a wall, so not redundant). NOTE: no tree
@@ -2910,6 +2942,13 @@ export function buildCity(THREE, opts = {}) {
             s = [dxl > 0 ? hit.maxx + 0.9 : hit.minx - 0.9, s[1]];
           else
             s = [s[0], dzl > 0 ? hit.maxz + 0.9 : hit.minz - 0.9];
+        }
+        // code143 loi2: the wall push can land a trunk back on the road — two
+        // more clearance nudges, and a tree that still violates gets dropped.
+        for (let n = 0; n < 2 && s.length; n++) {
+          const k = clr(s[0], s[1]);
+          if (k[0] >= need - 0.01) break;
+          s = n < 1 ? [s[0] + k[1] * (need - k[0]), s[1] + k[2] * (need - k[0])] : [];
         }
         if (!s.length) return false;
         it.x = s[0]; it.z = s[1];

@@ -408,11 +408,11 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Ba người. Chở cho khéo, xước xe là lộ ngay.' },
       ],
       objective: {
-        vi: 'Lái ô tô đón rồi trả 3 người trong 7 phút. Va mạnh 4 lần là móp xe, thua.',
-        en: 'Drive the car to pick up and drop off 3 people within 7 minutes. Four hard hits dent the car — you lose.',
+        vi: 'Lái ô tô đón rồi trả 3 người trong 9 phút. Va mạnh 4 lần là móp xe, thua.',
+        en: 'Drive the car to pick up and drop off 3 people within 9 minutes. Four hard hits dent the car — you lose.',
       },
       params: {
-        time: 420, crashMax: 4, pickR: 7, dropR: 7, backR: 8, sep: 45,
+        time: 540, crashMax: 4, pickR: 7, dropR: 7, backR: 8, sep: 45,
         // 6 điểm trên vòng hồ (home 1.35 rad, bước 2π/7 — mỗi chặng ~250-300 m đường đủ rộng)
         angles: [2.248, 3.145, 4.043, 4.94, 5.838, 0.453],
         pax: [
@@ -447,7 +447,7 @@ export const CHAPTER = {
         { sp: '', vi: 'Xe móp đầu, cửa hàng gọi ba cuộc. Cả phố biết là xe đi thuê.' },
       ],
       timeoutFail: [
-        { sp: '', vi: 'Hết 7 phút. Béo gọi ba cuộc: "Muộn giờ trả xe rồi! Cả phố biết là mày đi thuê đấy."' },
+        { sp: '', vi: 'Hết 9 phút. Béo gọi ba cuộc: "Muộn giờ trả xe rồi! Cả phố biết là mày đi thuê đấy."' },
       ],
       joke: 'Khoe ô tô mới. Bình luận đầu tiên: "Hôm qua còn nợ tao 20k."',
       captions: [

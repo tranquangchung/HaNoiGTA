@@ -67,7 +67,14 @@ if(!window.__winShot){const s=GH.story.debug.state();if(s&&s.phase==='raise'){wi
 return r;};w.__fm=raw.__fm;window.__step=w;})()""")
     await g.js("GH.player.state.money=%d;1" % int(os.environ.get("MONEY","5000000" if MID in ("ch9m42","ch9m43") else "500000")))   # jobs that cost money refuse an empty wallet
     await g.js("window.O={id:'%s',T:900,wallMs:9000,max:%s,foot:%s,bad:%s,chunk:%s}"%(MID,mx,'true' if MID in('ch4m20',) else 'false','true' if os.environ.get('BAD') else 'false',os.environ.get('CHUNK','0')))
-    ph=''; k=0; t0=time.time(); r='{}'; WALL=float(os.environ.get('WALL','70'))
+    # code133: the reworked missions teach the autopilot new tricks (ch2m8's 90 s
+    # deadline is the longest in-game clock the pilot must survive to reach the
+    # mission's own fail reason; ch2m10/ch3m13/ch1m4 finish inside the default).
+    # Floor WALL from that clock so a standalone run is not cut by CAT_WALL
+    # before the game clock expires. round.sh scales WALL too; WALL env wins.
+    _WFLOOR={'ch2m8':90}   # code133: in-game deadline (s) per reworked mission
+    _w=float(os.environ.get('WALL') or 0) or max(70.0, _WFLOOR.get(MID,0)*0.9+20)
+    ph=''; k=0; t0=time.time(); r='{}'; WALL=_w
     while time.time()-t0 < WALL:
         r=await g.js("JSON.stringify(Object.assign(PILOT.play(O),{pos:PILOT.pos(),b:PILOT.beacons().length,rev:PILOT.st.crashes,hp:GH.player.state.health|0,money:GH.player.state.money,phase:GH.story.debug.info().phase,cur:GH.story.debug.info().cur,st:GH.story.debug.state(),hud:(document.querySelector('#st-panel')||{}).innerText}))")
         d=json.loads(r) if r and r[0]=='{' else {'r':r}

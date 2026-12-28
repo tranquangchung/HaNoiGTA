@@ -61,4 +61,6 @@ export const ADDONS = [
   'trafmuon',    // task-4 (VIEC code107 #4): GLB skins for traffic cars/buses
   'citymuon',    // task-5 (VIEC code107 #5): GLB bus stops + wooden moored boats
   'muon_cau',    // code121: Long Bien bridge from the original Sketchfab model (lazy, < 450 m)
+  'oto',         // thuê/trả ô tô điện VF tại 2 điểm (VIEC code115) — chạy cuối để
+                 // nhận KeyE/KeyH sau nearby/feedui/redlight, không nuốt phím của ai
 ];
