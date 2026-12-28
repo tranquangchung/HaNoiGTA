@@ -96,6 +96,8 @@ try {
           lake: { x: 0, z: 0, rx: 250, rz: 210 },
           start: { x: 506, z: -60 },
         },
+        // solid boxes a mission adds while it runs (tables in ch2m8)
+        colliders: { live: new Set(), added: 0, add(min, max) { const c = { min, max }; this.live.add(c); this.added++; return c; }, remove(c) { this.live.delete(c); } },
       },
       player: {
         state: { x: 506, z: -60, y: 0, heading: 0, onFoot: true, speed: 0, dead: false, vehicle: null, money: 0 },
@@ -829,6 +831,12 @@ try {
       { stage: 'meet', picked: 10, shop: 4, shopPts: [{}, {}, {}, {}], timeLeft: 55 });
     assert.strictEqual(meet.en.prog, 'Friends 10/10 · to the meeting point · 55s left');
     assert.strictEqual(meet.vi.prog, 'Bạn 10/10 · về điểm họp · còn 55s');
+  });
+
+  test('ch2m8 thắng, thua hay bỏ dở đều gỡ hết khối chặn (không để lại vật cản vô hình)', () => {
+    const c = ctx.city.colliders;
+    assert.ok(c.added >= 9, 'mỗi lượt m8 phải dựng 3 khối, thấy ' + c.added);
+    assert.strictEqual(c.live.size, 0, 'còn sót ' + c.live.size + ' khối chặn');
   });
 
   console.log('---');
