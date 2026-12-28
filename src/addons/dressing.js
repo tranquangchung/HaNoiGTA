@@ -1196,7 +1196,10 @@ export function create(ctx) {
 
   // ===================== boulevards: trees + sodium lamps =====================
   const TREE_TINT = [0xffffff, 0xe8f0d8, 0xd8e8c8, 0xf0f4e0, 0xc8dcb8];
-  function addTree(x, z, s) {
+  // occX/occZ: optional override for the canopy occupancy footprint (BUG_165752
+  // pushed trunks mirror their occ disc at the ORIGINAL spot so downstream
+  // okGround/occFree checks see the same state as the unfixed code).
+  function addTree(x, z, s, occX, occZ) {
     if (onBridge(x, z)) return;
     // BUG_150556: the first tree of the Hàng Bè connector lands mid-walk at
     // (311.9,-175.9) on the drawn pedestrian ribbon; drop it. Burn the 6 rng
@@ -1206,7 +1209,7 @@ export function create(ctx) {
       pick(TREE_TINT), r01());
     logG(L_tree, x, z, 0.35);
     solid.push(['tree', x, z, 0.3, 0.3, 0, 3.0]);
-    occAdd(x, z, 2.2 * s);   // canopy footprint keeps trees apart
+    occAdd(occX !== undefined ? occX : x, occZ !== undefined ? occZ : z, 2.2 * s);   // canopy footprint keeps trees apart
   }
   // the ramps of Long Biên bridge: what stands on the ground there sticks out of the deck
   const onBridge = (x, z) => x > 895 && x < 1425 && Math.abs(z - LAYOUT.longBien.z) < 9.5;
@@ -1235,6 +1238,22 @@ export function create(ctx) {
     }
     routes.push([LAYOUT.ring.x0 - 420, LAYOUT.ring.z, LAYOUT.ring.x1, LAYOUT.ring.z, 8, 'ring']);
   }
+  // BUG_165752: pedestrian ribbons drawn by 20_city.js walkG that are WIDER than
+  // the boulevard tree offset hw+1.75 - trunks at hw+1.75 stand mid-pavement on
+  // these. [ax,az,bx,bz,halfWidth]; kept in sync with tools/studio/trees_test.py.
+  const WALK_RIBS = [
+    [304, -178.1, 212.7, -144.6, 5.2],   // Hang Be connector walk (20_city.js walkG)
+    [-120, -620, 304, -618.1, 5.2],      // SW connector walk
+    [878, -54, 878, 409.9, 5.7],         // A1 arterial shoulder
+    [1000, 752, 1000, -150, 5.7],        // A2 arterial shoulder
+  ];
+  // signed clearance of (x,z) past a ribbon edge: <0 = inside the paved band
+  function ribOff(x, z, r) {
+    const dx = r[2] - r[0], dz = r[3] - r[1], L2 = dx * dx + dz * dz;
+    let t = ((x - r[0]) * dx + (z - r[1]) * dz) / L2;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return Math.hypot(x - r[0] - dx * t, z - r[1] - dz * t) - r[4];
+  }
   for (const [ax, az, bx, bz, hw, kind] of routes) {
     const len = Math.hypot(bx - ax, bz - az);
     if (len < 24) continue;
@@ -1244,9 +1263,34 @@ export function create(ctx) {
     for (const side of [-1, 1]) {
       // trees on the shoulder / sidewalk
       for (let t = 10 + r01() * 4; t < len - 10; t += treeStep + r01() * 4) {
-        const off = ring ? 12.0 : hw + 1.75;
+        const off0 = ring ? 12.0 : hw + 1.75;
+        let off = off0, pushed = false;
+        // BUG_165752: on streets whose drawn sidewalk ribbon is wider than hw+1.75
+        // (the 5.2/5.7 bands in WALK_RIBS) the trunk stood mid-pavement - the
+        // Hàng Bè connector defect class. Push such trunks out to the ribbon
+        // edge + 0.6 m. Ring curb bands (2.1, tree line deliberately at the
+        // outer edge) and park promenades (lake 7/9) are not in the table.
+        if (!ring) for (const r of WALK_RIBS)
+          if (ribOff(ax + ux * t + nx * side * off0, az + uz * t + nz * side * off0, r) < 0) { off = r[4] + 0.6; pushed = true; break; }
         const x = ax + ux * t + nx * side * off, z = az + uz * t + nz * side * off;
         if (ring && flyover(x, z)) continue;
+        if (pushed) {
+          // Stream discipline (as BUG_150556): draw consumption must match the
+          // unfixed code EXACTLY - 7 draws when the ORIGINAL spot passed the
+          // ground/collider checks (1 scale draw here + 6 inside addTree),
+          // 0 draws when that spot was rejected. The canopy occ disc must also
+          // stay at the ORIGINAL spot: lamp okGround/occFree tests read it, and
+          // letting the disc cross an occ cell boundary silently flipped 8 lamp
+          // placements on the A1 arterial (each lamp = 1 rng draw), shifting
+          // every prop downstream. The disc still covers the pushed trunk
+          // (it sits 1.05 m inside the old radius), so gameplay stays honest.
+          const ox = ax + ux * t + nx * side * off0, oz = az + uz * t + nz * side * off0;
+          if (!okGround(ox, oz, 0.6, 0.6) || hitsCollider(ox, oz, 2.4, 9)) continue;
+          const s = 0.85 + r01() * 0.35;
+          if (okGround(x, z, 0.6, 0.6) && !hitsCollider(x, z, 2.4, 9)) addTree(x, z, s, ox, oz);
+          else { for (let q = 0; q < 6; q++) r01(); occAdd(ox, oz, 2.2 * s); }
+          continue;
+        }
         if (!okGround(x, z, 0.6, 0.6)) continue;
         if (hitsCollider(x, z, 2.4, 9)) continue;    // canopy clear of walls / piers
         addTree(x, z, ring ? 0.95 + r01() * 0.2 : 0.85 + r01() * 0.35);

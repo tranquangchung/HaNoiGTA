@@ -198,9 +198,13 @@ export function buildTraffic(THREE, city, opts = {}) {
     for (let j = 0; j < NH; j++) {
       const { x, z, ry } = heads[j];
       if (v && v.x < 1e8 && ((x - v.x) ** 2 + (z - v.z) ** 2 > 450 * 450 || !lampTrim.sees(x, z, 1))) continue;
-      // both roads are lit, each on its own faces: one green, the crossing one red
-      for (let ax = 0; ax < 2; ax++) for (let k = 0; k < 3; k++, n++) {      // red, amber, green
-        setInst(lampMesh, n, x, HEAD_Y + (1 - k % 3) * LAMP_DY, z, (ry || 0) + (ax === faceAxis[j] ? 0 : Math.PI / 2));
+      // One post shows ONE road: only the stack facing its own road is drawn.
+      // The crossed stack used to glow beside it (both roads on one post), so a
+      // 45-degree view saw two colours at once. The crossing road is lit by the
+      // heads that face IT at the other corners — opposite, never side by side.
+      const ax = faceAxis[j];
+      for (let k = 0; k < 3; k++, n++) {      // red, amber, green
+        setInst(lampMesh, n, x, HEAD_Y + (1 - k % 3) * LAMP_DY, z, ry || 0);
         lampMesh.setColorAt(n, lampCols[j * 6 + ax * 3 + k]);
       }
     }

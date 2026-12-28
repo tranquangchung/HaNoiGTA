@@ -1085,14 +1085,14 @@ export function create(ctx) {
   // CHỮ (đón = ô vuông "Đón", giao = lá cờ "Giao"); chưa lấy hàng thì chưa hiện
   // điểm giao; chỉ vẽ đường kẻ + kim khi Grap là việc thắng trọng tài. ----
   if (ctx.hud && ctx.hud.addMapLayer) {
-    ctx.hud.addMapLayer((g, W2M, S2, big) => {
+    ctx.hud.addMapLayer((g, W2M, MS, big) => {
       const o = S.order;
       if (!o || (S.phase !== 'toPickup' && S.phase !== 'toDrop')) return;
       const en = !!(ctx.state && ctx.state.lang === 'en');
       const goPickup = S.phase === 'toPickup';
       const backBom = !goPickup && o.sp === 'bom' && o.leg === 2;
       const tgt = goPickup ? o.ptA : (backBom ? o.ptA : o.ptB);
-      const k = big ? (S2 || 360) / 360 : 1;
+      const k = big ? (MS || 360) / 360 : 1;
       if (!isGuide('grap')) {
         // not the winner: faint small dot only — no line, no needle
         const [fx, fy] = W2M(tgt.x, tgt.z);
@@ -1109,43 +1109,62 @@ export function create(ctx) {
         }
         g.stroke();
       };
-      // one route line at a time — the active leg only, both legs GREEN
-      line(goPickup ? o.routeP.pts : o.routeD.pts, GUIDE_COL.grap.css);
+      // one route line at a time — the active leg only, in the colour of the flag it leads to
+      line(goPickup ? o.routeP.pts : o.routeD.pts, goPickup ? '#00d26a' : '#ffd166');
       const word = (vi, en2) => (en ? en2 : vi);
-      if (goPickup) {
-        // đón = ô vuông chữ "Đón" (no circles — VIEC code43 r2)
-        const [ax, ay] = W2M(o.ptA.x, o.ptA.z);
-        const r = 3.5 * k;
-        g.fillStyle = GUIDE_COL.grap.css; g.strokeStyle = '#000'; g.lineWidth = 1 * k;
-        g.fillRect(ax - r, ay - r, 2 * r, 2 * r); g.strokeRect(ax - r, ay - r, 2 * r, 2 * r);
-        g.font = '800 ' + Math.round(10 * k) + 'px system-ui,sans-serif';
-        g.textAlign = 'left'; g.textBaseline = 'middle';
-        g.lineWidth = 3 * k; g.strokeStyle = 'rgba(0,0,0,0.9)';
-        g.strokeText(word('Đón', 'Pick'), ax + r + 3 * k, ay);
-        g.fillStyle = '#eafff2'; g.fillText(word('Đón', 'Pick'), ax + r + 3 * k, ay);
-      } else {
-        // giao = lá cờ chữ "Giao"
-        const [bx, by] = W2M(tgt.x, tgt.z);
-        g.strokeStyle = '#000'; g.lineWidth = 2.2 * k;
-        g.beginPath(); g.moveTo(bx, by + 2 * k); g.lineTo(bx, by - 11 * k); g.stroke();
-        g.fillStyle = GUIDE_COL.grap.css; g.strokeStyle = '#000'; g.lineWidth = 1 * k;
+      // VIEC code86: from accept on, BOTH flags on both maps — green at the
+      // pickup, yellow at the drop. Scale with map size (MS) like other layers.
+      // Orders run 300-900 m: outside the ±250 m minimap the flag would be off
+      // the frame, so pin it to the edge (same trick as the story star).
+      const fh = big ? Math.max(26, MS / 20) : MS / 14;  // flag height in px
+      const pad = fh + 6;
+      // both maps are square: only a spot really outside the frame is moved,
+      // along the line from the centre, so it still shows the right direction
+      const pin = (wx, wz) => {
+        const [x, y] = W2M(wx, wz);
+        const dx = x - MS / 2, dy = y - MS / 2;
+        const r = Math.max(Math.abs(dx), Math.abs(dy)), lim = MS / 2 - pad;
+        return r > lim ? [MS / 2 + dx * lim / r, MS / 2 + dy * lim / r] : [x, y];
+      };
+      const flag = (x, y, col) => {
+        g.lineCap = 'round'; g.lineJoin = 'round';
+        // pole: dark rim + light core, else it vanishes on the dark map
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - fh);
+        g.strokeStyle = '#141414'; g.lineWidth = big ? 5 : 4; g.stroke();
+        g.strokeStyle = '#f2f2f2'; g.lineWidth = big ? 2.4 : 1.8; g.stroke();
+        // triangular pennant: chunky (≈0.7 fh tall), dark rim then colour fill
+        const fw = fh * 0.9;
         g.beginPath();
-        g.moveTo(bx, by - 11 * k); g.lineTo(bx + 9 * k, by - 8.5 * k); g.lineTo(bx, by - 6 * k);
-        g.closePath(); g.fill(); g.stroke();
-        g.font = '800 ' + Math.round(10 * k) + 'px system-ui,sans-serif';
-        g.textAlign = 'left'; g.textBaseline = 'middle';
-        g.lineWidth = 3 * k; g.strokeStyle = 'rgba(0,0,0,0.9)';
-        g.strokeText(word('Giao', 'Drop'), bx + 11 * k, by - 8 * k);
-        g.fillStyle = '#eafff2'; g.fillText(word('Giao', 'Drop'), bx + 11 * k, by - 8 * k);
-      }
-      // arrow (kim) at the rider pointing at the target + "Grap · Đón/Giao: <tên> · m"
+        g.moveTo(x + 1, y - fh);
+        g.lineTo(x + 1 + fw, y - fh * 0.68);
+        g.lineTo(x + 1, y - fh * 0.3);
+        g.closePath();
+        g.strokeStyle = '#141414'; g.lineWidth = big ? 3.2 : 2.4; g.stroke();
+        g.fillStyle = col; g.fill();
+      };
+      const [ax, ay] = pin(o.ptA.x, o.ptA.z);
+      const [bx, by] = pin(o.ptB.x, o.ptB.z);
+      flag(ax, ay, '#00d26a');
+      flag(bx, by, '#ffd166');
+      const cap = (x, y, t, col) => {
+        g.goalName = g.imp = true;   // the big map keeps only important names
+        g.font = '800 ' + Math.round((big ? 13 : 10) * k) + 'px system-ui,sans-serif';
+        const rt = x > MS * 0.72;
+        g.textAlign = rt ? 'right' : 'left'; g.textBaseline = 'middle';
+        const cx = x + (rt ? -5 : fh + 5), cy = y - fh * 0.68;
+        g.lineWidth = 3 * k; g.strokeStyle = 'rgba(0,0,0,0.9)'; g.strokeText(t, cx, cy);
+        g.fillStyle = col; g.fillText(t, cx, cy); g.textAlign = 'left';
+        g.goalName = g.imp = false;
+      };
+      cap(ax, ay, word('Đón', 'Pick'), '#5dffa8'); cap(bx, by, word('Giao', 'Drop'), '#ffd166');
+      // arrow at the rider pointing at the target + metre count (VIEC code43 r2)
       const p = ps();
       if (p) {
         const [px, py] = W2M(p.x, p.z);
-        const [tx, ty] = W2M(tgt.x, tgt.z);
+        const [tx, ty] = pin(tgt.x, tgt.z);
         g.save(); g.translate(px, py); g.rotate(Math.atan2(ty - py, tx - px));
         g.beginPath(); g.moveTo(9 * k, 0); g.lineTo(-4 * k, 5.5 * k); g.lineTo(-4 * k, -5.5 * k); g.closePath();
-        g.fillStyle = GUIDE_COL.grap.css; g.fill(); g.restore();
+        g.fillStyle = (goPickup ? '#00d26a' : '#ffd166'); g.fill(); g.restore();
         const dm = Math.round(Math.hypot(p.x - tgt.x, p.z - tgt.z));
         const spot = (goPickup || backBom ? o.spotA : o.spotB).vi || '';
         const lab = 'Grap · ' + word(goPickup ? 'Đón' : 'Giao', goPickup ? 'Pick' : 'Drop') +

@@ -742,6 +742,16 @@ function initNails(st, def, spot, K) {
   K.toast('Rải đinh ở 4 điểm trước tiệm vá xe ông Ba. Tới lá cờ đầu tiên đi!',
     'Scatter nails in front of Ong Ba\'s repair shop — 4 spots along the way. First one is marked, ride!', '#ffd166');
 }
+// BUG_165752: public hook into the nails addon (setFlat/fixFlat are its public
+// API). The m40 script says a nail rolls out of Minh's pocket at the alley
+// mouth - without this call the puncture stayed narrative only and the scooter
+// kept full throttle through the "walk" phase. Returns null when the addon
+// isn't loaded so the mission never hard-depends on it.
+function nailsApi(K) {
+  try {
+    return (K.ctx.addons || []).find((a) => a && a.id === 'nails' && typeof a.setFlat === 'function') || null;
+  } catch (e) { return null; }
+}
 function tickNails(h, st, def, K) {
   const P = def.params;
   if (st.over) return;
@@ -771,6 +781,10 @@ function tickNails(h, st, def, K) {
       'Nails are down — ride back, feet stay up!', P.nagCd)) return;
     if (st.dHome < P.leaveR) {
       st.phase = 'walk';
+      // BUG_165752: make the puncture real at the pivot - nails.setFlat(true)
+      // caps the ridden vehicle at FLAT_V (6 m/s), so "dắt bộ" is enforced.
+      // setFlat clears flatV, so the cap applies to whatever the player rides.
+      const na = nailsApi(K); if (na) na.setFlat(true);
       st.dw0 = Math.max(1, K.dist(st.hx, st.hz));
       K.setBeacon([{ x: st.hx, z: st.hz, color: K.KIT.uiRed, h: 14 }]);
       K.toast('Một cái đinh rơi từ túi áo Minh xuống ngay trước bánh xe... XẸP!',
@@ -823,7 +837,13 @@ function hudNails(st, def, en) {
     bar: 0.9 + 0.1 * Math.max(0, Math.min(1, 1 - (st.dShop || 0) / Math.max(1, st.dw0 || 1))),
   };
 }
-function endNails(st) { st.over = true; }
+// BUG_165752: the bike was walked into Ong Ba's shop - repair the tire on
+// mission end so the player isn't left permanently flat (nails.fixFlat is the
+// public API; story.js calls end(st, def, K) so K is available here).
+function endNails(st, def, K) {
+  st.over = true;
+  const na = K && nailsApi(K); if (na) na.fixFlat();
+}
 
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {

@@ -264,6 +264,7 @@ export function create(ctx) {
   let destFaint = null;   // VIEC code72: story đích ThUA trọng tài -> chỉ dấu nhỏ mờ, không đường/kim
   let destCat = 'mission';   // VIEC code72: which guide claim owns the line+needle (mission/side/giver/grap)
   let destTag = '';          // VIEC code83: category tag for the needle text ("Nhiệm vụ · ", "Đón · ", …)
+  let guideRouteOn = false;   // VIEC code86: mission route line OFF by default; "Chỉ đường" toggles it
   let destLabel = '', destColor = 0xffd166;
   let routePts = null, routeN = 0, routeMs = 0;
   let routePX = 1e9, routePZ = 1e9, routeDX = 1e9, routeDZ = 1e9, routeAt = -1e9;
@@ -487,6 +488,7 @@ export function create(ctx) {
     // VIEC code83: a won Grap order takes the one needle — the edge arrow points at
     // the pickup/drop spot ("Đón · …m" / "Giao · …m") instead of stale giver text.
     // The minimap line + marker stay gig's own layer (destLayer skips grap).
+    if (!live) guideRouteOn = false;   // VIEC code86: mission over → route line off
     let b = null, cat = null;
     destTag = '';
     if (isGuide('grap')) {
@@ -498,7 +500,7 @@ export function create(ctx) {
         if (tp && tp.x != null) {
           const enG = !!(ctx.state && ctx.state.lang === 'en');
           destTag = enG ? (goP ? 'Pick · ' : 'Drop · ') : (goP ? 'Đón · ' : 'Giao · ');
-          b = { x: tp.x, z: tp.z, color: GUIDE_COL.grap.hex, label: (goP ? go.spotAvi : go.spotBvi) || '', guide: true };
+          b = { x: tp.x, z: tp.z, color: goP ? 0x00d26a : 0xffd166, label: (goP ? go.spotAvi : go.spotBvi) || '', guide: true };
           cat = 'grap';
         }
       }
@@ -729,7 +731,8 @@ export function create(ctx) {
         return;
       }
       // tuyến đường theo đường phố thật (giảm còn ≤64 đoạn để giữ ngân sách vẽ)
-      if (routePts && routePts.length > 1) {
+      // VIEC code86: only while "Chỉ đường" is on (owner: it hid under the Grap line)
+      if (guideRouteOn && routePts && routePts.length > 1) {
         const step = Math.max(1, Math.ceil(routePts.length / 64));
         // VIEC code72: route line takes the guide colour of the winning job (mission gold, side orange-red…)
         g.strokeStyle = cssCol(destColor);
@@ -1832,6 +1835,10 @@ export function create(ctx) {
     }
     el.arrow.style.transform = 'translate(' + X.toFixed(1) + 'px,' + Y.toFixed(1) + 'px)';
     el.aG.style.transform = 'rotate(' + (th * 180 / Math.PI).toFixed(1) + 'deg)';
+    if (el.aT.dataset.gc !== String(destColor)) {   // pointer and words in the colour of the flag they lead to
+      el.aT.dataset.gc = String(destColor);
+      el.aT.style.color = cssCol(destColor); el.aG.querySelector('path').setAttribute('fill', cssCol(destColor));
+    }
     el.aT.textContent = tagA + (d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm') + (backOn ? ' · quay lại' : '');
     el.arrow.style.display = 'block';
   }
@@ -3184,6 +3191,7 @@ export function create(ctx) {
         // LOI #40: đích + route hiện hành cho automated test (headless chạy được)
         dest: destOn ? { x: destX, z: destZ, label: destLabel, d: Math.round(destD), way: Math.round(goD()), inView: destInView, aim: aimOn ? { x: aimX, z: aimZ } : null } : null,
         routeN, routeMs: Math.round(routeMs * 10) / 10,
+        guideRoute: guideRouteOn,   // VIEC code86: tuyến vàng nhiệm vụ đang bật/tắt
         // LOI #47: toạ độ tuyến (world, 0.1 m) để test kiểm tra tuyến bám đường phố
         route: routePts ? routePts.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10]) : null,
         obj: phase === 'idle' && giverDef ? giverObjLine() : null,
@@ -3274,6 +3282,9 @@ export function create(ctx) {
   const api = { key, start, update, frame, debug, titleOf: (id) => { for (const c of CHAPTERS) for (const m of (c && c.missions) || []) if (m.id === id) return typeof m.title === 'string' ? m.title : (m.title && m.title.vi) || ''; return ''; }, nearGiver: () => nearGiverNow, isActive: () => !!cur, racing: () => !!cur && /^ch7_(tayrace|bet)$/.test(cur.def.type), busy: () => phase === 'active' || phase === 'talk',
     // sidejobs.js dùng lại khung thoại + hành khách của cốt truyện (VIEC A.2/A.4)
     errand(e) { errand = e ? Object.assign({ guide: true, color: GUIDE_COL.side.hex }, e) : null; return errand; },
+    // VIEC code86: mission route line — 51_mmenu.js toggles it from "Chỉ đường"; returns new state
+    toggleGuideRoute() { guideRouteOn = !guideRouteOn; return guideRouteOn; },
+    setGuideRoute(on) { guideRouteOn = !!on; return guideRouteOn; },
     talk: (lines, opts) => openTalk(lines, opts), pax: (opts) => paxSpawn(opts),
     giveUp() { if (phase === 'active') failMission(); } };
   ctx.story = api;

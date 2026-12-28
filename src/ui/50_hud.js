@@ -94,6 +94,11 @@ export function createHUD(ctx) {
   let bigOn = false;
   let bigZoom = 1;          // wheel/+- zoom of the big map around the player (1 = whole town)
   let bigHover = null;      // code53: mouse over the big map, canvas px — drives shop hours
+  // VIEC code88: kéo chuột để pan cả big map lẫn minimap. Pan lưu theo mét (big
+  // map, offset so với player — bất biến với zoom) hoặc px canvas (minimap).
+  // Sau khi nhả chuột: player chạy quá 20 m khỏi điểm nhả ⇒ map tự về tâm.
+  let bigPanX = 0, bigPanZ = 0, bigPanAnchor = null, bigDragged = false;
+  let miniPanX = 0, miniPanY = 0, miniPanAnchor = null;
   let lastRects = [];       // code53: placed big-map name rects (overlap test hook)
   // VIEC code72 lượt 2: icon-dedupe rects, hover notes and drawn-kinds record
   let lastMarkRects = [], hoverHits = [], lastKinds = new Set();
@@ -164,7 +169,8 @@ export function createHUD(ctx) {
       '  background:rgba(4,8,20,.78);pointer-events:auto;backdrop-filter:blur(2px)}',
       '#sh-bigcard{padding:14px 18px 16px;display:flex;flex-direction:column;gap:9px;align-items:center}',
       '#sh-bigcap{font-size:13px;font-weight:800;letter-spacing:3px;color:' + hex(KIT.uiGold) + '}',
-      '#sh-bigcanvas{display:block;width:min(76vmin,680px);height:min(76vmin,680px);border-radius:8px}',
+      '#sh-bigcanvas{display:block;width:min(76vmin,680px);height:min(76vmin,680px);border-radius:8px;' +
+      '  cursor:grab;touch-action:none}',   // VIEC code88: kéo pan được cả bằng chuột lẫn chạm
       '#sh-bighint{font-size:11px;opacity:.75;letter-spacing:1px}',
       // big-map legend (bản đồ không viết tắt): side panel on wide screens,
       // collapsible bottom-left sheet on narrow/short ones — never over the map
@@ -195,7 +201,9 @@ export function createHUD(ctx) {
       // extra bottom padding: the street-name tag of streetnames.js sits in this
       // strip, below the canvas, so it can never cover the arrow or the N tick
       '#sh-mapwrap{position:absolute;top:12px;right:12px;padding:5px 5px 26px}',
-      '#sh-map{display:block;width:180px;height:180px;border-radius:7px}',
+      // VIEC code88: minimap kéo được — nhận pointer riêng (gốc #sh-root là none)
+      '#sh-map{display:block;width:180px;height:180px;border-radius:7px;' +
+      '  pointer-events:auto;touch-action:none;cursor:grab}',
       '#sh-spdwrap{position:absolute;right:14px;bottom:14px;padding:4px}',
       '#sh-spd{display:block;width:132px;height:132px}',
       // LOI #57 (GOPY D 2026-12-22): the mission board moves INTO the top-left
@@ -349,6 +357,34 @@ export function createHUD(ctx) {
     const mw = h('div', 'sh-panel', R, ''); mw.id = 'sh-mapwrap';
     el.map = h('canvas', null, mw); el.map.id = 'sh-map';
     el.map.width = 360; el.map.height = 360; // 2x for crispness (CSS 180px)
+    // VIEC code88: kéo minimap để xem quanh; nhả chuột rồi player chạy là map
+    // tự về tâm (kiểm tra trong drawMinimap). Double-click cũng về tâm ngay.
+    let miniDrag = null;
+    const cap = (t, id) => { try { t.setPointerCapture(id); } catch (e) { /* synthetic pointer */ } };
+    el.map.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      miniDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      cap(el.map, e.pointerId);
+      e.preventDefault();
+    });
+    el.map.addEventListener('pointermove', (e) => {
+      if (!miniDrag || e.pointerId !== miniDrag.id) return;
+      const rc = el.map.getBoundingClientRect();
+      const k = el.map.width / (rc.width || 1);          // client px -> canvas px
+      miniPanX += (e.clientX - miniDrag.x) * k;
+      miniPanY += (e.clientY - miniDrag.y) * k;
+      miniPanAnchor = null;                              // đang kéo: chưa xét về tâm
+      miniDrag.x = e.clientX; miniDrag.y = e.clientY;
+    });
+    const miniDragEnd = (e) => {
+      if (!miniDrag || e.pointerId !== miniDrag.id) return;
+      miniDrag = null;
+      const ps = ctx.player && ctx.player.state;
+      miniPanAnchor = ps ? { x: ps.x, z: ps.z } : null;  // về tâm khi player chạy xa
+    };
+    el.map.addEventListener('pointerup', miniDragEnd);
+    el.map.addEventListener('pointercancel', miniDragEnd);
+    el.map.addEventListener('dblclick', () => { miniPanX = miniPanY = 0; miniPanAnchor = null; });
 
     // top-right buttons under/next to map
     const tr = h('div', 'sh-tr', R);
@@ -549,7 +585,7 @@ export function createHUD(ctx) {
     if (el.heatLab) el.heatLab.textContent = lang === 'vi' ? 'NÓNG' : 'HEAT';
     if (el.hpLab) el.hpLab.textContent = lang === 'vi' ? 'MÁU/HP' : 'HEALTH/MÁU';
     if (el.bigCap) el.bigCap.textContent = lang === 'vi' ? 'BẢN ĐỒ — PHỐ HÀ NỘI' : 'MAP — HANOI STREETS';
-    if (el.bigHint) el.bigHint.textContent = lang === 'vi' ? 'Lăn chuột hoặc +- để phóng to · M hoặc bấm chuột để đóng' : 'Wheel or +- to zoom · Press M or click to close';
+    if (el.bigHint) el.bigHint.textContent = lang === 'vi' ? 'Kéo chuột để xem chỗ khác · Lăn chuột hoặc +- để phóng to · M hoặc bấm chuột để đóng' : 'Drag to look around · Wheel or +- to zoom · Press M or click to close';
     paintLegend();   // keep legend words in the new language
     applyMuteUI();
   }
@@ -680,9 +716,13 @@ export function createHUD(ctx) {
     // forward thế giới = (sin h, cos h); sau khi xoay theo th = h + π thì forward
     // chạm (0,−1) = trên màn hình. Bắc thật = world −z ⇒ chữ N chạy quanh viền.
     const th = mapRot + Math.PI, ct = Math.cos(th), sth = Math.sin(th);
+    // VIEC code88: sau khi kéo thả, player chạy quá 20 m khỏi điểm nhả ⇒ về tâm
+    if (miniPanAnchor && Math.hypot(px - miniPanAnchor.x, pz - miniPanAnchor.z) > 20) {
+      miniPanX = miniPanY = 0; miniPanAnchor = null;
+    }
     const W2M = (wx, wz) => {
       const dx = (wx - px) * scale, dz = (wz - pz) * scale;
-      return [c + dx * ct - dz * sth, c + dx * sth + dz * ct];
+      return [c + dx * ct - dz * sth + miniPanX, c + dx * sth + dz * ct + miniPanY];
     };
     lastW2M = W2M;
     g.clearRect(0, 0, S, S);
@@ -832,8 +872,9 @@ export function createHUD(ctx) {
     }
     drawMapLayers(g, W2M, S, false);
     // player arrow — GOPY #54: trên map đã xoay, hướng đi luôn chỉ LÊN (không rotate)
+    // VIEC code88: mũi tên đi theo pan (nằm đúng vị trí player trên map đã kéo)
     g.save();
-    g.translate(c, c);
+    g.translate(c + miniPanX, c + miniPanY);
     g.fillStyle = '#ffffff';
     g.strokeStyle = 'rgba(0,0,0,0.9)';
     g.lineWidth = 2.5;
@@ -1337,9 +1378,48 @@ export function createHUD(ctx) {
     el.bigmap = h('canvas', null, card); el.bigmap.id = 'sh-bigcanvas';
     el.bigHint = h('div', null, card, ''); el.bigHint.id = 'sh-bighint';
     buildLegend(ov);   // side panel — never covers the canvas
-    ov.addEventListener('click', () => toggleBigMap(false));
+    // VIEC code88: click đóng map, nhưng kéo (≥5 px) KHÔNG phải click
+    ov.addEventListener('click', (e) => {
+      if (bigDragged) { bigDragged = false; return; }
+      toggleBigMap(false);
+    });
     // wheel / +- zoom around the player; street names only appear once zoomed in
     ov.addEventListener('wheel', (e) => { e.preventDefault(); setBigZoom(bigZoom * Math.exp(-e.deltaY * 0.0025)); }, { passive: false });
+    // VIEC code88: kéo chuột pan bản đồ (mét, offset so với player ⇒ hợp zoom).
+    // Kéo ≥5 px thì bigDragged=true và click đóng map bị bỏ qua một lần.
+    let bigDrag = null;
+    const capBig = (id) => { try { ov.setPointerCapture(id); } catch (e) { /* synthetic pointer */ } };
+    ov.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (el.legendBox0 && el.legendBox0.contains(e.target)) return;   // legend giữ click riêng
+      bigDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      bigDragged = false;
+      capBig(e.pointerId);
+    });
+    ov.addEventListener('pointermove', (e) => {
+      if (!bigDrag || e.pointerId !== bigDrag.id) return;
+      const dx = e.clientX - bigDrag.x, dy = e.clientY - bigDrag.y;
+      if (!bigDragged && Math.hypot(dx, dy) < 5) return;
+      bigDragged = true;
+      const rc = el.bigmap.getBoundingClientRect();
+      if (rc.width) {
+        const k = el.bigmap.width / rc.width;                     // client px -> canvas px
+        const scale = el.bigmap.width / (BIGVIEW * 2) * bigZoom;  // canvas px / mét
+        bigPanX -= dx * k / scale;
+        bigPanZ -= dy * k / scale;
+        bigPanAnchor = null;
+      }
+      bigDrag.x = e.clientX; bigDrag.y = e.clientY;
+      if (bigOn) drawBigMap();
+    });
+    const bigDragEnd = (e) => {
+      if (!bigDrag || e.pointerId !== bigDrag.id) return;
+      bigDrag = null;
+      const ps = ctx.player && ctx.player.state;
+      bigPanAnchor = ps ? { x: ps.x, z: ps.z } : null;   // player chạy xa ⇒ về tâm
+    };
+    ov.addEventListener('pointerup', bigDragEnd);
+    ov.addEventListener('pointercancel', bigDragEnd);
     // code53: hover a shop dot -> its opening hours appear (drawBigMap runs per frame)
     ov.addEventListener('mousemove', (e) => {
       const rc = el.bigmap.getBoundingClientRect();
@@ -1383,8 +1463,12 @@ export function createHUD(ctx) {
     const ps = ctx.player ? ctx.player.state : null;
     const px = ps ? ps.x : 0, pz = ps ? ps.z : 0;
     const scale = S / (BIGVIEW * 2) * bigZoom;
-    // the sheet follows the player but stops at the edges of the town
-    const mx0 = clamp(px, -650, 650), mz0 = clamp(pz, -330, 330);
+    // VIEC code88: sau khi kéo thả, player chạy quá 20 m khỏi điểm nhả ⇒ về tâm
+    if (bigPanAnchor && Math.hypot(px - bigPanAnchor.x, pz - bigPanAnchor.z) > 20) {
+      bigPanX = bigPanZ = 0; bigPanAnchor = null;
+    }
+    // the sheet follows the player (plus any drag pan) but stops at the town edges
+    const mx0 = clamp(px + bigPanX, -650, 650), mz0 = clamp(pz + bigPanZ, -330, 330);
     const W2M = (wx, wz) => [c + (wx - mx0) * scale, c + (wz - mz0) * scale];
     // names wait until every road, dot and badge is down, then each takes the first
     // free spot around its dot (the story goal chooses first); no room: dropped
@@ -1655,7 +1739,7 @@ export function createHUD(ctx) {
     el.bigOv.style.display = bigOn ? 'flex' : 'none';
     document.body.classList.toggle('mm-open', bigOn);   // the task panel would lie over the map
     if (bigOn) {
-      bigZoom = 1; drawBigMap();
+      bigZoom = 1; bigPanX = bigPanZ = 0; bigPanAnchor = null; bigDragged = false; drawBigMap();
       // small screens: legend starts collapsed so it never crowds the map
       if (!legendInit) { legendInit = true; legendClosed = (window.innerWidth < 900 || window.innerHeight < 430); }
       paintLegend();
@@ -2046,6 +2130,16 @@ export function createHUD(ctx) {
     get bigMapOpen() { return bigOn; },
     // code53: hover point (canvas px) + placed big-map name rects (QA hooks)
     bigHoverPx() { return bigHover; },
+    // VIEC code88: drag-pan offsets (QA hook) — [big metres x,z, mini canvas px x,y]
+    panOffset() { return [bigPanX, bigPanZ, miniPanX, miniPanY]; },
+    // VIEC code88: synchronous redraw (QA) — headless setTimeout ticks throttle
+    // to ~1 s, so probes force update + big-map draw after a teleport
+    redraw() {
+      const ps = ctx.player ? ctx.player.state : null;
+      update(ps, ctx.missions, null);
+      drawMinimap(ps, ctx.missions);   // update draws it only every 2nd tick
+      if (bigOn) drawBigMap();
+    },
     bigNameRects() { return lastRects; },
     // VIEC code72 lượt 2: QA hooks for map_icon_test + programmatic legend toggle
     mapIconKinds() { return [...lastKinds]; },
