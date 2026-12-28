@@ -23,7 +23,11 @@ SEED = ('(()=>{try{localStorage.clear();%s}catch(e){}let a=42;Math.random=()=>{a
         't=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};})();')
 # name: x, z, yaw, time of day (0 sunrise .25 noon .5 sunset .75 midnight), rain
 PLACES = {'street': (None, None, None, .32, 0), 'oldq': (470, -184, 1.57, .32, 0), 'lake': (0, -262, 0, .32, 0),
-          'night': (470, -184, 1.57, .75, 0), 'dusk': (0, -262, 0, .485, 0), 'rain': (None, None, None, .32, 1)}
+          'night': (470, -184, 1.57, .75, 0), 'dusk': (0, -262, 0, .485, 0), 'rain': (None, None, None, .32, 1),
+          # code111: West Lake shore + Long Bien deck, day and rainy night
+          'tay': (-560, -270, 3.14, .32, 0), 'lb': (1160, -160, 1.57, .32, 0),
+          'tayrain': (-560, -270, 3.14, .75, 1), 'lbrn': (1160, -160, 1.57, .75, 1),
+          'oqrn': (470, -184, 1.57, .75, 1), 'lkrn': (0, -262, 0, .75, 1)}
 
 HOOK = r"""(()=>{
 const r=GH.renderer,gl=r.getContext(),C={on:false,tab:{},cur:null};window.__GC=C;

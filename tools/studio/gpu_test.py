@@ -46,7 +46,7 @@ async def run(g):
     feed = lambda ms, s: "(()=>{const P=%s;for(let i=0;i<%d;i++){P.gpu.ok=true;P.gpu.ms=%s;FK.go(60,1/60)}return JSON.stringify([P.pixelRatio,P.autoLevel])})()" % (P, s * 60, ms)
     r = json.loads(await J(feed(6, 20))); ck('auto: 6 ms of 16.7 is fine, nothing changes', r == [top, 0], r)
     r = json.loads(await J(feed(12, 4))); ck('auto: 60 fps but GPU busy 12 ms: steps down', r[0] < top, r)
-    r = json.loads(await J(feed(12, 25))); ck('auto: still hot: ladder reaches the bottom', r[0] <= .62 and r[1] == 4, r)
+    r = json.loads(await J(feed(12, 25))); ck('auto: still hot: ladder reaches the bottom (real Low)', r[0] <= .62 and r[1] == 5, r)
     r = json.loads(await J(feed(2, 200))); ck('auto: cool again: climbs back', r[1] == 0 and r[0] > .62, r)
     # ---- presets really draw, no GL error, and the idle chain gives its memory back
     await J("FK.stub(false);window.__run=false")

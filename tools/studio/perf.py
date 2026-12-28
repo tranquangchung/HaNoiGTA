@@ -41,8 +41,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # a fresh boot measured at phase 'card' (iters=6): different meshes, 455 vs
 # 415 calls. Clearing at document start makes every navigation a true fresh
 # profile — the same state every historical number was measured from.
-SEED_JS = ('(()=>{try{localStorage.clear()}catch(e){}let a=%d>>>0;Math.random=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);'
-           't=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};})();')
+# code111: Q=low|med|high|auto pre-selects the quality preset (default: first visit)
+_Q = os.environ.get('Q', '')
+SEED_JS = ('(()=>{try{localStorage.clear()%s}catch(e){}let a=%%d>>>0;Math.random=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);'
+           't=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};})();') % (
+    (";localStorage.setItem('hanoi36_gfx','%s')" % _Q) if _Q else '',)
 SEEDS = [20261222, 1, 7, 42, 99]       # fixed five; 42 = heaviest known scenery
 SPLIT = 3                               # seeds on the outer page; the rest to the worker
 WORKER = os.environ.get('PERF_WORKER')  # '42,99' — set by the orchestrator's inner run

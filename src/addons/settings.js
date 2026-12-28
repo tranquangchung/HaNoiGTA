@@ -126,6 +126,13 @@ export function create(ctx) {
           b.onclick = () => { perf.setFps(n); render(); };
         }
       }
+      // code111: MacBook keyboards swallow F3 — a button for the FPS overlay too
+      if (typeof perf.toggleStats === 'function') {
+        const sr = el('div', 'row', panel); sr.id = 'st-stats'; sr.style.marginTop = '6px';
+        const b = el('button', perf.statsOn ? 'on' : null, sr, T('Hiện FPS (F3)', 'Show FPS (F3)'));
+        b.id = 'st-fpsbtn';
+        b.onclick = () => { perf.toggleStats(); render(); };
+      }
     }
     el('h3', null, panel, T('Ngôn ngữ', 'Language'));
     const lr = el('div', 'row', panel);

@@ -79,6 +79,10 @@ async def main():
             task = asyncio.create_task(g.pump())
             for m in ('Page', 'Runtime', 'Network'): await g.send(m + '.enable')
             await g.send('Network.setCacheDisabled', cacheDisabled=True)
+            # The software renderer here counts as a weak card, which would boot every test
+            # at Low. Tests keep the normal Auto picture unless GFX names a level; GFX=none = first visit.
+            gfx = os.environ.get('GFX', 'auto')
+            if gfx != 'none': await g.send('Page.addScriptToEvaluateOnNewDocument', source="try{if(!localStorage.getItem('hanoi36_gfx'))localStorage.setItem('hanoi36_gfx','%s')}catch(e){}" % gfx)
             if not hasattr(sc, 'patched'):
                 await g.send('Page.navigate', url=URL + q); print('ready', await g.until('window.ready===true', 90), flush=True)
             try: await sc.run(g)
