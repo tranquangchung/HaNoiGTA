@@ -453,7 +453,9 @@ function addFoodBags(K, x, z, n) {
     b.position.set(j * 0.55, 0.3, 0);
     tg.add(b);
   }
-  return K.addProp(tg, x + 2, z - 1);
+  // code98: keep the bag pile on the pavement when the anchor is near kerb
+  const a = K.kerb({ x: x + 2, z: z - 1 });
+  return K.addProp(tg, a.x, a.z);
 }
 
 // snapPoint đẩy điểm về node đường gần nhất — đồ thị đường thưa thì nhiều
@@ -878,7 +880,9 @@ export const TYPES = {
       const taken = [{ x: spot.x, z: spot.z }];
       st.shopPts = P.shops.map((s) => {
         const p0 = K.resolveSpot(s.spot);
-        const p = spreadPoint(p0.x, p0.z, P.meetR + P.shopR, taken, K);
+        // code98: a resolved shop point can sit on the carriageway — anchor it
+        // to the pavement so queued friends and bags never stand in traffic
+        const p = K.kerb(spreadPoint(p0.x, p0.z, P.meetR + P.shopR, taken, K));
         taken.push(p);
         return p;
       });
@@ -887,7 +891,9 @@ export const TYPES = {
         const arr = [];
         for (let j = 0; j < P.shops[i].n; j++) {
           const npc = K.makeNpc(0x7fd8ff, false);
-          K.addProp(npc, p.x + 1 + j * 1.2, p.z + 1);
+          // code98: snap each queued friend to the kerb too (queue runs +x)
+          const q = K.kerb({ x: p.x + 1 + j * 1.2, z: p.z + 1 });
+          K.addProp(npc, q.x, q.z);
           arr.push(npc);
         }
         return arr;
