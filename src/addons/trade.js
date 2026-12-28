@@ -597,7 +597,9 @@ export function create(ctx) {
     ps.money -= cost;
     addInv(g, n, 1, cost / n);
     if (!G.market) S.press['b|' + shop.id + '|' + g] = Math.min(0.3, (S.press['b|' + shop.id + '|' + g] || 0) + n * 0.008);
-    toast('Đã mua ' + n + ' × ' + G.vi + ' — ' + fmt(cost), 'Bought ' + n + ' × ' + G.en, '#8f8');
+    // VIEC lỗi 15: sau khi mua (nhất là vàng) phải biết xem lại ở đâu
+    toast('Đã mua ' + n + ' × ' + G.vi + ' — ' + fmt(cost) + (G.gold ? '. Xem lại: phím U hoặc điện thoại, mục Túi đồ.' : ''),
+      'Bought ' + n + ' × ' + G.en + (G.gold ? '. Review: press U or the phone, Bag.' : ''), '#8f8');
     if (ctx.audio && ctx.audio.coin) ctx.audio.coin();
     save(); syncMoney(); render(true);
     return n;
@@ -909,6 +911,20 @@ export function create(ctx) {
     return rows;
   }
 
+  // VIEC lỗi 15: tóm tắt vàng trong túi — mấy chỉ, vốn bao nhiêu, nay đáng giá
+  function goldLine() {
+    let q = 0, cost = 0, val = 0;
+    for (const g of ['vang_sjc', 'vang_nhan']) {
+      const l = S.inv[g]; if (!l) continue;
+      q += l.q; cost += l.paid * l.q;
+      val += sellPrice(SHOP.hangbac, g) * l.q;
+    }
+    if (!q) return '';
+    const d = cost > 0 ? val / cost - 1 : 0;
+    return `<div class="fest">🥇 Vàng đang giữ: <b>${q} chỉ</b> · vốn ${fmt(cost)} · giá hôm nay ${fmt(val)} · ` +
+      `<span class="${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? 'lãi' : 'lỗ'} ${fmt(Math.abs(val - cost))} (${(d * 100).toFixed(1)}%)</span></div>`;
+  }
+
   function headHTML() {
     const ps = pstate();
     const w = weight(), cap = capKg(), vk = vehKind();
@@ -925,7 +941,7 @@ export function create(ctx) {
 <div class="st"><span>Tiền · Money: <b>${fmt(ps ? ps.money : 0)}</b></span>
 <span>Hàng · Load: <b>${fmtKg(w)} / ${cap} kg</b> <span class="cap"><i style="width:${pct.toFixed(0)}%;${w > cap ? 'background:#ff6b5a' : ''}"></i></span> (${VEH_VI[vk]} · ${VEH_EN[vk]})</span>
 <span>Ngày ${S.day + 1} · tháng ${mo} âm lịch · ${hh}:00</span></div>
-${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}`;
+${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}${mode === 'bag' ? goldLine() : ''}`;
   }
 
   function listHTML(rows) {
@@ -976,7 +992,13 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
         btns = `<button data-act="sell" data-i="${i}" data-n="1" ${r.act ? '' : 'disabled'}>Bán 1</button><button class="b2" data-act="sell" data-i="${i}" data-n="all" ${r.act ? '' : 'disabled'}>Hết</button>`;
       } else {
         const l = r.l;
-        right = `×${l.q}<small>${fmtKg(G.kg * l.q)} · vốn ${fmt(l.paid)}</small>`;
+        // VIEC lỗi 15: in túi phải thấy giá hôm nay + lãi lỗ, không chỉ giá vốn
+        const mkt = G.market ? sellPrice(SHOP.hangbac, r.g) : null;
+        const pl = (mkt != null && l.paid > 0) ? mkt / l.paid - 1 : null;
+        right = `×${l.q}<small>${fmtKg(G.kg * l.q)} · vốn ${fmt(l.paid)}` +
+          (mkt != null ? ` · nay ${fmt(mkt)}` : '') +
+          (pl != null ? ` · <span class="${pl >= 0 ? 'up' : 'dn'}">${pl >= 0 ? 'lãi' : 'lỗ'} ${(Math.abs(pl) * 100).toFixed(0)}%</span>` : '') +
+          '</small>';
         btns = `<button class="b2" data-act="drop" data-i="${i}" data-n="1">Vứt 1</button>`;
       }
       h += `<div class="${cls}" data-i="${i}"><span class="n">${num}</span><div class="nm"><div class="vi">${esc(G.vi)}${r.extra || ''}${r.l ? condTag(r.g, r.l) : ''}</div><div class="en">${esc(G.en)}</div></div><div class="pr">${right}</div>${btns}</div>`;

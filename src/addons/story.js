@@ -600,7 +600,12 @@ export function create(ctx) {
       cam.updateMatrixWorld();
       destV.project(cam);
       const vw = window.innerWidth || 1280, vh = window.innerHeight || 720;
-      destInView = destV.z < 1 && Math.abs(destV.x) <= 0.9 && Math.abs(destV.y) <= 0.85;
+      // VIEC lỗi 28: thêm trễ (hysteresis) cho destInView — mép cũ 0.9/0.85 làm
+      // nhãn và mũi tên đổi nhau từng frame khi mục tiêu chạy sát mép màn hình.
+      // Đang TRONG thì phải vào khung hẹp (0.73/0.69) mới giữ nhãn; đang NGOÀI
+      // thì vào khung rộng (0.95/0.90) mới đổi sang nhãn → không còn nhấp nháy.
+      const mx2 = destInView ? 0.815 : 1.06, my2 = destInView ? 0.815 : 1.06;
+      destInView = destV.z < 1 && Math.abs(destV.x) <= 0.9 * mx2 && Math.abs(destV.y) <= 0.85 * my2;
       // behind the houses: the name would point through the walls while the arrows turn off
       if (!direct()) destInView = false;
       if (!destInView) return hideDestLabelEl();
@@ -739,7 +744,7 @@ export function create(ctx) {
       }
       // tuyến đường theo đường phố thật (giảm còn ≤64 đoạn để giữ ngân sách vẽ)
       // VIEC code86: only while "Chỉ đường" is on (owner: it hid under the Grap line)
-      if (guideRouteOn && routePts && routePts.length > 1) {
+      if (guideRouteOn && !rideBusy() && routePts && routePts.length > 1) {   // VIEC lỗi 28: ẩn đường dẫn khi đang đi tàu / chơi trò
         const step = Math.max(1, Math.ceil(routePts.length / 64));
         // VIEC code72: route line takes the guide colour of the winning job (mission gold, side orange-red…)
         g.strokeStyle = cssCol(destColor);
@@ -1850,9 +1855,32 @@ export function create(ctx) {
     el.aT.textContent = tagA + (d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm') + (backOn ? ' · quay lại' : '');
     el.arrow.style.display = 'block';
   }
+  // VIEC lỗi 28: đang đi tàu / thuyền / ca nô / trực thăng (truy đuổi) hoặc đang
+  // chơi trò phụ (bốc đầu, trộm chó, hàng cồng kềnh, thả diều, đá cầu, đua) →
+  // mũi tên + đường dẫn ẩn đi, xuống khỏi trò là hiện lại.
+  function rideBusy() {
+    const st = pst();
+    if (st && (st.onWater || (st.vehicle && st.vehicle.onWater))) return true;   // thuyền / ca nô
+    for (const a of (ctx.addons || [])) {
+      if (a && a.id === 'metro' && a.ride) return true;                          // tàu điện
+    }
+    const pu = ctx.pursuit;
+    if (pu && pu.heli && !pu.heli.leaving) return true;                          // trực thăng công an
+    if (ctx.missions && ctx.missions.active) return true;                        // đua tự do (R)
+    if (cur && /^ch7_(tayrace|bet)$/.test(cur.def.type)) return true;            // đua chuyện chính
+    if (ctx.wheelie && ctx.wheelie.active) return true;                          // bốc đầu
+    if (ctx.dogthief && ctx.dogthief.active) return true;                        // trộm chó
+    if (ctx.bulky && ctx.bulky.job) return true;                                 // hàng cồng kềnh
+    try {
+      if (ctx.danfolk && ctx.danfolk.kite && ctx.danfolk.kite.state().active) return true;
+      if (ctx.danfolkDacau && ctx.danfolkDacau.debug && ctx.danfolkDacau.debug.state().active) return true;
+    } catch { /* addon optional */ }
+    return false;
+  }
   function arrowTick(dt) {
     const hide = () => { if (el.arrow && el.arrow.style.display !== 'none') el.arrow.style.display = 'none'; backT = 0; backOn = false; };
     if (!hasDom || !el.arrow) return hide();
+    if (rideBusy()) return hide();          // VIEC lỗi 28
     // LOI #40: mũi tên mép màn hình bám theo ĐÍCH hiện hành (destOn — cùng nguồn với
     // sao/trên minimap): khi đích trong khung nhìn → ẩn (đã có mark #st-dest),
     // ngoài khung → mũi tên + khoảng cách. Idle: đích = người phát nhiệm vụ.

@@ -4,7 +4,7 @@
 //      when the phone addon exposes registerApp().
 // Data: read-only polling of public state every 0.5 s (player, police, missions,
 // race, other addons' stats — all guarded) PLUS ctx.feed.onPost(cb) when the
-// Phây feed exists (tags: speedcam, stamps, timetrial, dogrescue, banhmi,
+// Phây feed exists (tags: stamps, timetrial, dogrescue, banhmi,
 // breathtest, tradeprofit, pawn, garage, metro, wanted, fireworks, liondance…).
 // Nothing here writes to other systems.
 const SAVE_KEY = 'hanoi36_achieve';
@@ -31,6 +31,8 @@ const DEFS = [
   ['race_win', '🥇', 'Vua đường đua hồ Gươm', 'King of the lake race', 'Về nhất cuộc đua tự do', 'Win the free race', 'raceWins', 1],
   ['stamps10', '📮', 'Nhà sưu tầm tem', 'Stamp collector', 'Nhặt 10 con tem Hà Nội xưa', 'Collect 10 old Hanoi stamps', 'stamps', 10],
   ['stamps30', '🖼️', 'Bộ tem Hà Nội xưa', 'The full old Hanoi set', 'Nhặt đủ 30 con tem', 'Collect all 30 stamps', 'stamps', 30],
+  // LOI #26: phạt nguội cameras removed — 'speedcam' is retired (already-unlocked
+  // saves keep showing it; it no longer counts toward the total).
   ['speedcam', '📸', 'Lên ảnh phạt nguội', 'Starring on a speed camera', 'Bị camera phạt nguội chụp', 'Get snapped by a speed camera', 'speedcams', 1],
   ['timetrial', '⏱️', 'Đua với đồng hồ', 'Racing the clock', 'Chạy xong một lượt đua tính giờ', 'Finish a time trial', 'trials', 1],
   ['dogs3', '🐕', 'Hiệp sĩ cứu cún', 'Doggo knight', 'Cứu 3 chú chó khỏi bọn trộm', 'Rescue 3 dogs from thieves', 'dogs', 3],
@@ -50,7 +52,7 @@ const DEFS = [
   ['dogcatch', '🐶', 'Trộm chó nghe tên là chạy', 'Terror of dog thieves', 'Bắt được 3 tên trộm chó', 'Bust 3 dog thieves', 'dogCatches', 3],
   ['nailbust', '🔨', 'Khắc tinh đinh tặc', 'Bane of the nail scatterers', 'Tóm được 3 thằng rải đinh', 'Bust 3 nail scatterers', 'nailBusts', 3],
   ['bulky3', '🛋️', 'Chở hàng cồng kềnh', 'Bulky-load legend', 'Giao trọn 3 đơn hàng cồng kềnh', 'Finish 3 bulky deliveries', 'bulkyDelivers', 3],
-].map(([id, icon, vi, en, hvi, hen, c, goal]) => ({ id, icon, vi, en, hvi, hen, c, goal }));
+].map(([id, icon, vi, en, hvi, hen, c, goal]) => ({ id, icon, vi, en, hvi, hen, c, goal, retired: id === 'speedcam' }));
 
 const PLACES = [   // [key, x, z, radius]
   ['oq', 599, -339, 260], ['lake', 0, 0, 300], ['badinh', -620, 120, 200],
@@ -123,7 +125,7 @@ export function create(ctx) {
   function check() {
     let fresh = false;
     for (const d of DEFS) {
-      if (S.un[d.id]) continue;
+      if (S.un[d.id] || d.retired) continue;
       if (get(d.c) >= d.goal) {
         S.un[d.id] = Date.now();
         dirty = true;
@@ -142,7 +144,6 @@ export function create(ctx) {
     if (!p) return;
     const tag = String(p.tag || ''), txt = (p.vi || '') + ' ' + (p.en || '');
     switch (tag) {
-      case 'speedcam': add('speedcams', 1); break;
       case 'stamps': add('stampPosts', 1); if (!addon('collect')) setMax('stamps', get('stampPosts')); break;
       case 'timetrial': add('trials', 1); break;
       case 'dogrescue': if (!lifeStats()) add('dogs', 1); break;
@@ -276,13 +277,17 @@ export function create(ctx) {
     return [Math.min(v, d.goal), shown + ' / ' + d.goal + (d.c === 'topKmh' ? ' km/h' : d.c.toLowerCase().endsWith('km') ? ' km' : '')];
   }
   function render() {
-    const n = DEFS.filter((d) => S.un[d.id]).length;
-    root.querySelector('h2').textContent = '🏅 THÀNH TỰU · ACHIEVEMENTS  ' + n + '/' + DEFS.length;
+    // LOI #26: retired defs (speedcam) count toward nothing — the total is the
+    // active list; an already-unlocked retired def still shows with its date.
+    const active = DEFS.filter((d) => !d.retired);
+    const n = active.filter((d) => S.un[d.id]).length;
+    root.querySelector('h2').textContent = '🏅 THÀNH TỰU · ACHIEVEMENTS  ' + n + '/' + active.length;
     root.querySelector('.sub').textContent = 'Nhấn ` hoặc Esc để đóng · Press ` or Esc to close';
     const ls = root.querySelector('.ls');
     ls.textContent = '';
     for (const d of DEFS) {
       const u = !!S.un[d.id];
+      if (d.retired && !u) continue;
       const [v, txt] = prog(d);
       const r = document.createElement('div'); r.className = 'r' + (u ? ' u' : ''); r.dataset.id = d.id;
       const ic = document.createElement('div'); ic.className = 'ic'; ic.textContent = d.icon;
@@ -323,7 +328,7 @@ export function create(ctx) {
     helpTitle: ['Thành tựu', 'Achievements'],
     help: [
       { key: '`', vi: 'Mở / đóng danh sách thành tựu (Esc cũng đóng)', en: 'Open / close the achievements list (Esc closes too)' },
-      { key: '—', vi: DEFS.length + ' thành tựu: chạy xe, cảnh sát, nhiệm vụ, sưu tầm, lễ hội, buôn bán…', en: DEFS.length + ' achievements: riding, police, missions, collecting, festivals, trading…' },
+      { key: '—', vi: DEFS.filter((d) => !d.retired).length + ' thành tựu: chạy xe, cảnh sát, nhiệm vụ, sưu tầm, lễ hội, buôn bán…', en: DEFS.filter((d) => !d.retired).length + ' achievements: riding, police, missions, collecting, festivals, trading…' },
     ],
     unlocks: 0, chimes: 0, phoneApp: false,
     defs: DEFS,

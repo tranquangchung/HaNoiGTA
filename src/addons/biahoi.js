@@ -15,7 +15,7 @@ const SAVE_KEY = 'hanoi36_biahoi';
 const CUP_PRICE = 10000;        // ₫ per glass
 // VIEC code48 #6b: safe arrival pays no cash — the toast keeps the praise only
 const HOME_REWARD = 0;          // ₫ safe-arrival gift (kept as a knob, now 0)
-const FINE = 2000000;           // ₫ nồng độ cồn fine (comic-painful)
+const FINE = 100000;           // ₫ nồng độ cồn fine (owner rule: no police fine above 100.000đ)
 const DRUNK_MAX = 6;            // glasses that fit in one head
 const DECAY_PER_S = 1 / 120;    // sober up: 1 glass per 2 min of sim
 const BEAT = 1.0;               // s per dzô beat while sitting
@@ -315,7 +315,7 @@ export function create(ctx) {
   function caught(cp) {
     const ps = P().state;
     const money = (ps && ps.money) || 0;
-    // code66: phạt 2 triệu nhưng ví không đủ thì phần thiếu vào sổ nợ chung
+    // code66: phạt 100.000đ nhưng ví không đủ thì phần thiếu vào sổ nợ chung
     // (fuel.js addDebt — cùng cách nails.js ghi nợ khi vá xe), không im lặng xóa nợ
     const paid = Math.min(money, FINE);
     if (ps) ps.money = money - paid;
@@ -339,7 +339,7 @@ export function create(ctx) {
       if (typeof p.detachVehicle === 'function') p.detachVehicle();
     }
     sndSiren();
-    toast('🚨 Chốt thổi nồng độ cồn! Phạt 2 triệu, xe bị "gửi" ven đường 😭', 'Breathalyzer! 2M fine + your bike got "parked" by the police 😭', '#ff5252');
+    toast('🚨 Chốt thổi nồng độ cồn! Phạt 100.000đ, xe để lại ven đường, đi bộ cho tỉnh rượu 😭', 'Breathalyzer! 100k fine + your bike got "parked" by the police 😭', '#ff5252');
     post(`🚨 Đêm nay chốt thổi nồng độ cồn kín đường, tôi vừa được "mời" thổi. Kết quả: mất xe, mất tiền, được mỗi cái tỉnh rượu 🍺😭 Ai rảnh ra lấy xe giúp tôi với!`, 'Breathalyzer checkpoint tonight: fine, bike impounded, at least now I am fully sober', 'breathtest');
     saveDue = true;
   }
@@ -517,7 +517,7 @@ export function create(ctx) {
     help: [
       { key: 'B', vi: 'Ngồi quán bia hơi (gần chấm 🍺 trên bản đồ); khi đã ngồi: SPACE nhấn đúng nhịp để dzô', en: 'Sit at the bia hoi stall; then press SPACE on the beat to clink' },
       { key: 'B', vi: 'Đứng lên khỏi quán, bắt đầu về nhà', en: 'Stand up and head home' },
-      { key: '—', vi: 'Ban đêm có chốt thổi nồng độ cồn: say mà lái xe = phạt 2 triệu + bị "gửi" xe; đi bộ/Grap thì an toàn', en: 'Night breathalyzer checks: drunk on a vehicle = 2M fine + impound; on foot or Grab = safe' },
+      { key: '—', vi: 'Ban đêm có chốt thổi nồng độ cồn: say mà lái xe thì phạt 100.000đ, xe để lại ven đường. Đi bộ về cho lành', en: 'Night breathalyzer checks: drunk on a vehicle = 100k fine + impound; on foot or Grab = safe' },
       { key: '—', vi: 'Về đến nhà an toàn: một bài đăng Facebook chúc mừng', en: 'Get home safe: a congratulatory Facebook post' },
     ],
     get phase() { return S.phase; },

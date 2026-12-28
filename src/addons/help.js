@@ -40,6 +40,10 @@ const CORE = [
 
 // how to play, above the key list; also opens by itself the first time
 const HOW = [
+  // VIEC lỗi 29: giải thích rõ ba thanh — trước giờ chủ game không hiểu chúng liên quan thế nào
+  ['MÁU (thanh đỏ): chỉ mất khi tông xe, ngã, bị đánh hoặc rơi xuống nước. Hết máu thì vào viện, mất tiền.', 'HEALTH (red bar): only drops from crashes, falls, hits or water. At zero you wake at the hospital, out of pocket.'],
+  ['NO BỤNG (thanh cam): tụt dần theo giờ. Ăn ở quán hoặc hàng rong (phím B) là đầy lại. Dưới 20 là đói, thể lực không tự hồi nữa.', 'BELLY (orange bar): drains over time. Eat (B at shops / vendors) to fill it; below 20 your stamina stops refilling on its own.'],
+  ['THỂ LỰC (thanh xanh): giữ Shift chạy nhanh thì tụt. Bụng còn no thì đứng nghỉ là tự hồi, muốn nhanh thì uống trà đá, cà phê.', 'STAMINA: spent by holding Shift to sprint, refills when you rest with a full belly. Out of breath? Drink coffee or iced tea, or eat.'],
   ['Đi theo lá cờ vàng và mũi tên trên bản đồ để tới người giao nhiệm vụ.', 'Follow the gold flag and the marker on the map to the person with the mission.'],
   ['Tới nơi thì bấm Q để nói chuyện. Việc cần làm luôn ghi ở góc trên bên trái.', 'Press Q there to talk. What to do next is always written at the top left.'],
   ['Bấm E để lên hoặc xuống xe. Quên việc đang làm thì bấm L.', 'Press E to get on or off a vehicle. Lost track of your task? Press L.'],

@@ -1,8 +1,11 @@
-# VIEC code51: đói lả thì ngất, tỉnh ở cổng bệnh viện + bệnh viện/nhà nghỉ thật.
-# Kiểm: 3 mốc đói (70/20/0), ăn dừng tụt máu, ngất -> bv bụng >=50, ví 0₫ cháo miễn
-# phí, không ngất khi đang nhiệm vụ (sàn 5) / người mới (sàn 40), pause+điện thoại
-# không tụt bụng, save cũ fed=20 không ngất tức thì, Grap không bị đói chặn,
-# B ở cổng bv: khám 50.000₫ -> máu 100 / khoẻ -> từ chối.
+# VIEC 2026-12-28 (lỗi 16): spec MỚI — đói KHÔNG rút máu, KHÔNG ngất vì đói nữa.
+# MÁU chỉ mất khi tông/ngã/bị đánh/nước; gục vì đòn -> bệnh viện như trước
+# (viện phí 45.000₫, bụng >=50, thể lực đầy). Fed 0 chỉ làm thể lực tụt chậm.
+# Kiểm: 3 mốc đói (70/20/0) theo luật mới, ăn dừng tụt thể lực, chết vì đòn -> bv,
+# ví 0₫ miễn viện phí, không tụt bụng khi đang nhiệm vụ (sàn 5) / người mới (sàn 40),
+# pause+điện thoại không tụt bụng, save cũ fed=20 không bị phạt, Grap không bị đói
+# chặn, B ở cổng bv: khám 50.000₫ -> máu 100 / khoẻ -> từ chối.
+# (Test cũ code51 mã hoá "đói -> ngất -> cháo" nên viết lại theo spec mới.)
 # Chạy: OUT=../anh timeout 90 python3 -u tools/studio/play.py tools/studio/faint_test.py
 import sys, os, asyncio, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,7 +18,7 @@ HELP = """(()=>{
   window.__T={
     steps(sec){const n=Math.round(sec*60);for(let i=0;i<n;i++)__step(1/60)},
     stat(){const s=GH.player.state;return {money:s.money,hp:+s.health.toFixed(2),fed:+(s.fed||0).toFixed(2),
-      stMax:+(s.stMax||0).toFixed(2),dead:!!s.dead,x:Math.round(s.x),z:Math.round(s.z)}},
+      st:+(s.stamina||0).toFixed(2),dead:!!s.dead,x:Math.round(s.x),z:Math.round(s.z)}},
     tp(x,z){GH.player.teleport(x,z,GH.player.state.heading||0);this.steps(.2)},
     life(){return GH.addons.find(a=>a.id==='life')},
     hosp(){return this.life().debug.hosp},
@@ -42,6 +45,11 @@ async def run(g):
     await g.js("localStorage.setItem('hn_c46_gaptut','1');1")   # first-Grap lesson would pause the sim
     await g.js("PILOT.frames(2)")
     await js(g, "(()=>{const s=GH.player.state;s.money=200000;s.health=100;window.__T.open(false);return 1})()")
+    # thể lực chỉ chạy khi đi bộ (30_player.js) — xuống xe nếu đang ngồi lên
+    for _ in range(10):
+        if await g.js("GH.player.state.onFoot?1:0"): break
+        await g.js("PILOT.tapE()")
+        await js(g, "window.__T.steps(.4)")
     # ---------- 6 (chạy ĐẦU TIÊN). người mới (chưa xong ch1m1): sàn 40 ----------
     r = await js(g, "(()=>{const info=window.__T.storyInfo();const s=GH.player.state;"
                     "s.fed=0.05;s.health=100;window.__T.steps(5);const a=window.__T.stat();return {done:info.done,a}})()")
@@ -55,47 +63,47 @@ async def run(g):
     n70 = sum('Bụng Minh kêu' in t for t in r['ts'])
     ck('1 mốc 70: đúng MỘT dòng nhắc, máu 100 giữ nguyên',
        n70 == 1 and r['a']['hp'] == 100 and r['b']['hp'] == 100, r)
-    # ---------- 2. mốc 20: đói lả, không chạy nhanh, trần thể lực 25 ----------
-    r = await js(g, "(()=>{const s=GH.player.state;s.fed=19.8;window.__T.steps(3);"
-                    "const st=window.__T.stat();return {st,ts:window.__T.toasts()}})()")
-    ck('2 mốc 20: dòng "Đói lả rồi! ... Bấm B"',
-       any('Đói lả rồi' in t and 'Bấm B' in t for t in r['ts']), r)
-    ck('2 fed<=20 -> trần thể lực 25 (không sprint nổi nữa)', abs(r['st']['stMax'] - 25) < 0.6, r)
-    src = open('src/core/30_player.js').read()
-    ck('2 30_player.js chặn run khi fed<=20', 'state.fed <= 20) run = false' in src)
-    # ---------- 3. mốc 0: máu tụt đều 100->0 ~3 phút; ăn dừng lại ngay ----------
-    r = await js(g, "(()=>{const s=GH.player.state;s.fed=0;s.health=100;window.__T.toasts();window.__T.steps(60);"
-                    "const a=window.__T.stat();return {a,rate:(100-a.hp)/60,ts:window.__T.toasts()}})()")
+    # ---------- 2. mốc 20: hết no — thể lực KHÔNG tự hồi (spec mới, không còn trần 25) ----------
+    r = await js(g, "(()=>{const s=GH.player.state;s.fed=19.8;s.stamina=50;s.staminaLock=false;window.__T.steps(3);"
+                    "const st=window.__T.stat();window.__T.steps(2);const st2=window.__T.stat();return {st,st2,ts:window.__T.toasts()}})()")
+    ck('2 mốc 20: dòng "Đói rồi! Thể lực không tự hồi nữa. Bấm B ..."',
+       any('Đói rồi!' in t and 'bấm b' in t.lower() for t in r['ts']), r)
+    ck('2 fed<=20 -> thể lực đứng im (50 giữ nguyên sau 2s), không còn trần stMax',
+       abs(r['st2']['st'] - 50) < 1.0 and abs(r['st2']['hp'] - 100) < 0.01, r)
+    # ---------- 3. mốc 0: KHÔNG rút máu — thể lực tụt chậm 4/giây; ăn là dừng ----------
+    r = await js(g, "(()=>{const s=GH.player.state;s.fed=0;s.health=100;s.stamina=100;window.__T.toasts();window.__T.steps(5);"
+                    "const a=window.__T.stat();return {a,hp:s.health,rate:(100-a.st)/5,ts:window.__T.toasts()}})()")
     r3ts = r['ts']
-    ck('3 fed=0: máu tụt ~100/180 mỗi giây', abs(r['rate'] - 100 / 180) < 0.02, r)
+    ck('3 fed=0: MÁU giữ 100 (đói không rút máu nữa)', r['hp'] == 100, r)
+    ck('3 fed=0: thể lực tụt ~4 mỗi giây', 3.5 < r['rate'] < 4.5, r)
     r = await js(g, "(()=>{const d=window.__T.life().debug;const s=GH.player.state;"
                     "s.money=100000;const sn=d.snacks[0];const before=window.__T.stat();"
                     "d.buySnack(sn.id);window.__T.steps(20);const after=window.__T.stat();"
                     "window.__T.steps(20);const after2=window.__T.stat();return {sn,before,after,after2}})()")
     ck('3 ăn xong bụng vượt 0 -> máu đứng im',
        r['after2']['fed'] > 0 and abs(r['after']['hp'] - r['after2']['hp']) < 0.01, r)
-    ck('3 dòng "Hoa mắt rồi! Ăn ngay kẻo ngất."',
-       any('Hoa mắt rồi' in t for t in r3ts + (await js(g, "window.__T.toasts()"))), r3ts)
-    # ---------- 4. ngất vì đói -> bệnh viện, bụng >= 50, cháo tính phí ----------
+    ck('3 dòng mốc 0 "Đói lả rồi! Thể lực đang tụt"',
+       any('Đói lả rồi' in t and 'đang tụt' in t for t in r3ts + (await js(g, "window.__T.toasts()"))), r3ts)
+    # ---------- 4. gục vì đòn/tai nạn -> bệnh viện, bụng >= 50, viện phí 45.000 ----------
     hosp = await js(g, "window.__T.hosp()")
-    r = await js(g, "(()=>{const s=GH.player.state;s.money=50000;s.fed=0;s.health=2;window.__T.tp(300,200);"
-                    "window.__T.steps(5);const d=window.__T.stat();window.__T.steps(2.5);"
+    r = await js(g, "(()=>{const s=GH.player.state;s.money=50000;s.fed=0;s.health=0;window.__T.tp(300,200);"
+                    "window.__T.steps(.2);const d=window.__T.stat();window.__T.steps(2.5);"
                     "const w=window.__T.stat();const ts=window.__T.toasts();"
                     "return {dead:d.dead,w,ts,hosp:window.__T.hosp()}})()")
-    ck('4 đói -> gục thật (không tự hồi)', r['dead'], r)
+    ck('4 máu 0 -> gục thật (không tự hồi)', r['dead'], r)
     ck('4 tỉnh ở cổng bệnh viện', abs(r['w']['x'] - r['hosp']['x']) < 15 and abs(r['w']['z'] - r['hosp']['z']) < 15, r)
     ck('4 dậy bụng >= 50 (80 nếu cao hơn)', r['w']['fed'] >= 50, r)
     ck('4 máu về 60, tiền 50000-45000', r['w']['hp'] == 60 and r['w']['money'] == 5000, r)
-    ck('4 dòng "Đói quá ngất xỉu...bát cháo...45.000"',
-       any('Đói quá ngất xỉu' in t and 'cháo' in t and '45.000' in t for t in r['ts']), r['ts'])
+    ck('4 dòng "Tỉnh dậy ở bệnh viện. Viện phí 45.000₫" (không còn câu cháo vì đói)',
+       any('Tỉnh dậy ở bệnh viện' in t and '45.000' in t for t in r['ts']) and not any('ngất xỉu' in t for t in r['ts']), r['ts'])
     await snap(g, 'faint_hosp')
-    # ---------- 5. ví 0₫ + đói: cháo miễn phí ----------
-    r = await js(g, "(()=>{const s=GH.player.state;s.money=0;s.fed=0;s.health=2;window.__T.steps(5);"
+    # ---------- 5. ví 0₫: viện phí 0 — miễn, ví không âm ----------
+    r = await js(g, "(()=>{const s=GH.player.state;s.money=0;s.fed=0;s.health=0;window.__T.steps(.2);"
                     "window.__T.steps(2.5);const w=window.__T.stat();const ts=window.__T.toasts();return {w,ts}})()")
     ck('5 ví 0₫ -> miễn phí, ví không âm, bụng >= 50',
        r['w']['money'] == 0 and r['w']['hp'] == 60 and r['w']['fed'] >= 50, r)
-    ck('5 dòng "bát cháo miễn phí. Lần sau nhớ ăn sáng nhé."',
-       any('miễn phí' in t and 'ăn sáng' in t for t in r['ts']), r['ts'])
+    ck('5 dòng "May là lần này miễn phí."',
+       any('miễn phí' in t for t in r['ts']), r['ts'])
     # ---------- 7. đang nhiệm vụ (đã biết chạy xe): sàn 5, không ngất ----------
     r = await js(g, "(()=>{const ok=window.__T.startM('ch3m11');const s=GH.player.state;"
                     "s.fed=0.05;s.health=100;window.__T.steps(30);"

@@ -434,6 +434,7 @@ export function create(ctx) {
     renderLikes();
     S.phase = 'panel';
     setPhaseUI();
+    showPanel(false);   // VIEC lỗi 5: board disappears the moment the post is out
     toast('Đã đăng bài lên Facebook 📱', 'Posted to Facebook 📱', '#4f8cff');
     return true;
   }
@@ -568,6 +569,10 @@ export function create(ctx) {
     if (dirty && saveT > 3) { saveT = 0; save(); }
     if (S.phase === 'idle') return;
     if (ps.dead) { cancel('dead'); return; }
+    // VIEC lỗi 5: a story mission starting closes the board silently
+    if (storyOn() && (S.phase === 'choose' || S.phase === 'panel')) {
+      S.phase = 'idle'; showPanel(false); return;
+    }
     S.t += h;
     if (S.phase === 'panel') {
       S.tickT += h;

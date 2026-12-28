@@ -194,7 +194,7 @@ export function create(ctx) {
   };
   const origAdd = police.addHeat;
   // addHeat(n, { witnessed: true }) — the caller is itself the witness
-  // (speed camera, CSGT breath test, a shopkeeper reporting you), so the
+  // (CSGT breath test, a shopkeeper reporting you), so the
   // line-of-sight check is skipped.
   police.addHeat = function (n, opts) {
     const seen = !!(opts && opts.witnessed);

@@ -50,7 +50,7 @@ export const ADDONS = [
   'biahoi',
   'shipper',     // retired shift (;) — stats/console only; no help/achievement/map traces (VIEC code43 r2 #6)
   'wheelie',
-  'redlight',    // "Vượt đèn đỏ": light countdown, red-light cameras, Y challenge
+  'redlight',    // "Vượt đèn đỏ": light countdown boards, red-run scan, Y challenge (LOI #26: no cameras)
   'hoso',        // hồ sơ anh Phong — violation ledger (localStorage)
   'phay',        // Phây post screen — mission-end captions + wall
   'grap_tut',    // code46 VIEC#3: dẫn đơn Grap đầu tiên sau ch1m1

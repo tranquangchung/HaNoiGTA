@@ -9,6 +9,14 @@ export const NORMAL_SHARE = 0.45;      // share of offers that stay 'ong'/'hang'
 export const VO_INTACT = 3;            // vo: breaks needed before pay = 0
 export const HO_MIN = 30000, HO_MAX = 80000;   // ho: advance paid up-front
 export const CHAIN_N = 5, CHAIN_BONUS = 50000; // 5 clean orders in a row
+// ĐƠN TO (LOI_CHU_GAME_30 #23): ~1/12 of ALL offers, never two in a row,
+// long route (>=1200 m), pays exactly the quote (1,000,000–1,500,000đ) when
+// on time; late = half. Rolled in gig.js makeOrder, NOT in pickSpecial.
+export const TO_REASONS = [
+  { vi: 'Đại gia chuyển nhà gấp, vợ sắp về', en: 'A VIP is moving house, urgently', goods: 'đồ nhà VIP' },
+  { vi: 'Mang váy cưới tới kịp giờ rước dâu, cô dâu đang mặc quần đùi chờ', en: 'Wedding dress, in time for the ceremony', goods: 'váy cưới' },
+  { vi: 'Chở bánh sinh nhật 5 tầng, tới nơi còn đủ 5 tầng nhé', en: 'A five-tier birthday cake', goods: 'bánh sinh nhật 5 tầng' },
+];
 
 // liquid goods spill on a hard hit / rough ride (bug fix: o.spilled never set)
 export const LIQUID = ['phở', 'bún chả', 'lẩu', 'trà sữa', 'cháo đêm'];
@@ -42,6 +50,8 @@ export const SPECIALS = [
   { id: 'gap', base: 'ong', weight: 1, line: (S) => `Khách vội: tới trong ${S} giây`, mult: 1.5 },
   { id: 'doicho', base: 'ong', weight: 1, line: () => 'Khách hay đổi ý' },
   { id: 'khuya', base: 'ong', weight: 1, night: true, line: () => 'Khách say: đừng lạng lách', mult: 1.6 },
+  // 'to' — weight 0 so pickSpecial never picks it; gig.js rolls it separately
+  { id: 'to', base: 'hang', weight: 0, line: (S) => `ĐƠN TO: đường xa. Đúng giờ trả đủ, trễ trả một nửa`, mult: 1 },
 ];
 export const SP_BY_ID = {};
 for (const k of SPECIALS) SP_BY_ID[k.id] = k;
@@ -90,6 +100,8 @@ export function specialPay(id, basePay, ev) {
     case 'doicho': return r1k(ev.pay != null ? ev.pay : basePay);   // recomputed live, always > old
     case 'bom': return r1k(basePay * 0.5);                          // paid on return to sender
     case 'khuya': return ev.vomit ? r1k(basePay * 1.6 / 2) : r1k(basePay * 1.6);
+    // ĐƠN TO: ev.pay is the exact quoted price; late = half (still losable)
+    case 'to': return ev.late ? r1k((ev.pay || basePay) / 2) : r1k(ev.pay != null ? ev.pay : basePay);
   }
   return basePay;
 }

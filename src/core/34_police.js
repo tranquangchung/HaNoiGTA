@@ -3,7 +3,8 @@
 // crashing into police. Chasers pursue along city.roads with lookahead, ram
 // you. Lose them by getting >120 m away for 6 s or crossing Long Bien bridge.
 // Bust: a chaser holds within 1.2 m for 2 s at min(3, heatCap) stars (3 as
-// before; story missions 1–2 are capped at 1 — LOI #50): flash, -10% money,
+// before; story missions 1–2 are capped at 1 — LOI #50): flash, fixed fine
+// 20k/50k/100k by stars (LOI #21: police fines cap at 100k),
 // heat reset, respawn at nearest road. No gore, no weapons.
 // Ticket (player report "1, 2 sao sao không bị bắt?"): in free roam below the
 // bust threshold (stars 1–2 with heatCap 3, story/dialogue untouched) a cop
@@ -267,16 +268,15 @@ export function createPolice(THREE, city, opts) {
 
   // GOPY E (#58): arrest now has visible consequences — the "BỊ BẮT" screen
   // (hud #sh-bust) names the real violations, the star-scaled fine, what is
-  // left in the wallet and whether the running mission survives. Fine ladder:
-  // 1 sao 20k, 2 sao 50k, 3 sao 100k, ≥4 sao 200k, or 10% of the wallet when
-  // that is larger; the wallet never goes negative.
+  // left in the wallet and whether the running mission survives. Fine ladder
+  // (LOI_CHU_GAME_30 #21 — police fines cap at 100k per incident):
+  // 1 sao 20k, 2 sao 50k, ≥3 sao 100k; the wallet never goes negative.
   const fmtV = (n) => Math.round(n || 0).toLocaleString('vi-VN');
   function doBust(ps) {
     police.bustedCount++;
     const stars = Math.max(police.stars, police.stars >= 3 ? police.tier : 0);   // read BEFORE heat resets
     const m0 = ps ? Math.max(0, Math.round(ps.money || 0)) : 0;
-    const baseFine = stars >= 4 ? 200000 : stars === 3 ? 100000 : stars === 2 ? 50000 : 20000;
-    const fine = Math.max(baseFine, Math.round(m0 * 0.1));
+    const fine = stars >= 3 ? 100000 : stars === 2 ? 50000 : 20000;   // LOI #21: max 100k
     const paid = Math.min(fine, m0);                  // never overdraw the wallet
     const broke = paid < fine;
     const lines = [];
@@ -313,7 +313,8 @@ export function createPolice(THREE, city, opts) {
       viFeed: 'Bị bắt: phạt ' + fmtV(fine) + 'đ' + (broke ? ', hết tiền nên bị giữ xe' : '') +
         ' vì ' + lines.slice(0, 2).join('; '),
     };
-    try { if (window.GH && window.GH.hoso && window.GH.hoso.add) window.GH.hoso.add('bust', 'Bị bắt — phạt ' + fmtV(fine) + 'đ' + (broke ? ' (không đủ tiền, bị giữ xe)' : ''), 'Busted — fined ' + fine + ' VND'); } catch { /* hồ sơ off */ }
+    // LOI #30: only 3+ star busts go in the hồ sơ (profile) record
+    if (stars >= 3) try { if (window.GH && window.GH.hoso && window.GH.hoso.add) window.GH.hoso.add('bust', 'Bị bắt — phạt ' + fmtV(fine) + 'đ' + (broke ? ' (không đủ tiền, bị giữ xe)' : ''), 'Busted — fined ' + fine + ' VND'); } catch { /* hồ sơ off */ }
     try {
       const f = window.GH && window.GH.feed;
       if (f && f.postForce) f.postForce(police.lastBust.viFeed,
@@ -386,9 +387,9 @@ export function createPolice(THREE, city, opts) {
     violReset();
     const vi = [];
     if (faults.length) vi.push('Lỗi vi phạm: ' + faults.join('; '));
-    vi.push('Lập biên bản: phạt ' + fmtV(fine) + '₫.' +
+    vi.push('Phạt ' + fmtV(fine) + '₫.' +
       (stars >= 2 ? ' Còn tái phạm là giữ xe đấy!' : ' Lần sau đi đứng cho cẩn thận nhé!'));
-    if (broke) vi.push('Hết tiền thì cảnh cáo, lần này tha. — nộp hết ' + fmtV(paid) + '₫');
+    if (broke) vi.push('Không đủ tiền nộp phạt nên lần này tha. Đã nộp ' + fmtV(paid) + '₫');
     police.lastTicket = {
       id: (police.lastTicket ? police.lastTicket.id : 0) + 1, at: Date.now(),
       stars, fine, paid, broke, money: m0 - paid, vi,

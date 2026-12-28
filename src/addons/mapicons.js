@@ -84,24 +84,7 @@ const GLYPH = {
     g.lineWidth = r * 0.2;
     g.beginPath(); g.moveTo(-r * 0.5, r * 0.85); g.lineTo(r * 0.5, r * 0.85); g.stroke();
   },
-  // red-light camera: camera body + lens + red signal dot
-  camrl(g, r) {
-    g.fillRect(-r * 0.75, -r * 0.35, r * 1.2, r * 0.8);
-    g.beginPath(); g.moveTo(r * 0.45, -r * 0.1); g.lineTo(r * 0.85, -r * 0.35);
-    g.lineTo(r * 0.85, r * 0.45); g.lineTo(r * 0.45, r * 0.2); g.closePath(); g.fill();
-    g.fillStyle = '#ff3b30'; circle(g, -r * 0.45, -r * 0.62, r * 0.26); g.fill();
-    g.strokeStyle = DARK; g.lineWidth = r * 0.12;
-    circle(g, -r * 0.45, -r * 0.62, r * 0.26); g.stroke();
-  },
-  // speed camera: camera + motion lines
-  camspeed(g, r) {
-    g.fillRect(-r * 0.6, -r * 0.3, r * 0.95, r * 0.72);
-    g.beginPath(); g.moveTo(r * 0.35, -r * 0.05); g.lineTo(r * 0.75, -r * 0.3);
-    g.lineTo(r * 0.75, r * 0.42); g.lineTo(r * 0.35, r * 0.2); g.closePath(); g.fill();
-    g.lineWidth = r * 0.18;
-    g.beginPath(); g.moveTo(-r * 0.95, -r * 0.15); g.lineTo(-r * 0.72, -r * 0.15); g.stroke();
-    g.beginPath(); g.moveTo(-r * 0.9, r * 0.2); g.lineTo(-r * 0.68, r * 0.2); g.stroke();
-  },
+  // (camrl / camspeed glyphs removed — LOI #26: no phạt nguội cameras)
   // stamp: perforated frame + star
   stamp(g, r) {
     g.fillRect(-r * 0.62, -r * 0.75, r * 1.24, r * 1.5);
@@ -203,8 +186,6 @@ export const MAP_ICONS = [
   { key: 'boat',     vi: 'Bến thuyền',      en: 'Boat dock',        col: '#38a0ff', glyph: 'boat' },
   { key: 'train',    vi: 'Ga metro',        en: 'Metro station',    col: '#18a058', glyph: 'train' },
   { key: 'stamp',    vi: 'Con tem',         en: 'Stamp',            col: '#e8b84b', glyph: 'stamp' },
-  { key: 'camrl',    vi: 'Camera đèn đỏ',   en: 'Red-light camera', col: '#ffb300', glyph: 'camrl' },
-  { key: 'camspeed', vi: 'Camera tốc độ',   en: 'Speed camera',     col: '#e02020', glyph: 'camspeed' },
   { key: 'ride',     vi: 'Xe của bạn',      en: 'Your vehicle',     col: '#e53935', glyph: 'ride' },
   { key: 'rival',    vi: 'Đối thủ đua',     en: 'Rival racer',      col: '#f9a825', glyph: 'rival' },
   { key: 'tune',     vi: 'Tiệm độ xe',      en: 'Tuning shop',      col: '#ff9a3c', glyph: 'gear' },

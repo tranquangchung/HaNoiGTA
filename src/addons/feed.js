@@ -1,12 +1,12 @@
 // feed.js — "Phây": an in-game social feed that reacts to what the player does.
-// Fictional Hanoi users post (Vietnamese + English) about speed records, police
+// Fictional Hanoi users post (Vietnamese + English) about police
 // chases, busts, races, finished missions, big money moves, rain and nightfall.
 // The phone addon renders it (app "Phây", with an unread badge).
 //
 // Public API for other addons (always guard: `if (ctx.feed && ctx.feed.post) ...`):
 //   ctx.feed.post(textVi, textEn, tag) -> post id, or null when rejected/rate-limited
 //     textVi/textEn: plain text (HTML is escaped on render, max 220 chars),
-//     tag: short [a-z0-9_-] label (e.g. 'speedcam', 'trade'); same tag at most every 3 s.
+//     tag: short [a-z0-9_-] label (e.g. 'chase', 'trade'); same tag at most every 3 s.
 // Game state is read only through public ctx fields; nothing is written back.
 const SAVE_KEY = 'hanoi36_radio_feed';
 const MAX_POSTS = 50;
@@ -24,11 +24,7 @@ const USERS = [
 
 // templates per event: [vi, en]; placeholders {kmh} {area} {n} {money} {stars} {pos}
 const T = {
-  speedcam: [
-    ['Camera phạt nguội vừa chụp được một con xe chạy {kmh} km/h {area}. Bay chứ không phải chạy 😱', 'Speed camera just caught someone doing {kmh} km/h {area}. That was flying, not riding 😱'],
-    ['Ai vừa phóng {kmh} km/h {area} thế, gió thổi bay cả mẹt bún của tôi 😭', 'Who just zoomed through {area} at {kmh} km/h? Blew my noodle tray away 😭'],
-    ['Kỷ lục mới {area}: {kmh} km/h. Phiếu phạt chắc dài hơn sớ Táo Quân 📜', 'New record {area}: {kmh} km/h. That ticket will be longer than a New Year comedy script 📜'],
-  ],
+  // LOI #26: speedcam template removed with phạt nguội cameras
   chase: [
     ['Có biến {area}! Cảnh sát đang rượt một thanh niên, {stars} sao truy nã 🚨🚨', 'Drama {area}! Police chasing some guy, {stars}-star wanted level 🚨🚨'],
     ['Đang ngồi trà đá {area} thì cả đoàn xe cảnh sát hú còi chạy qua. Phim hành động miễn phí 🍿', 'Sipping iced tea when a whole police convoy screams past {area}. Free action movie 🍿'],
@@ -233,7 +229,7 @@ export function create(ctx) {
 
   // ---- event detectors (read-only on public ctx state) ----
   let init = false, prevStars = 0, maxStars = 0, prevBusted = 0, prevPhase = 'idle', prevDone = 0;
-  let prevMoney = 0, prevRain = false, prevNight = false, peak = 0, peakT = 0, saveT = 0, camCd = 0;
+  let prevMoney = 0, prevRain = false, prevNight = false, saveT = 0;
   let prevV = 0, crashCd = 0;   // LOI #57: crash detector (m/s, cooldown s)
   // feature addons that post their own (better) version of an event: skip ours
   const hasAddon = (id) => (ctx.addons || []).some((a) => a && a.id === id);
@@ -258,9 +254,6 @@ export function create(ctx) {
       return;
     }
     let ev = false;
-    // speed camera: post the peak once the rider eases off a new record (>= 60 km/h)
-    camCd -= h;
-    const kmh = !p.onFoot && p.vehicle ? Math.abs(p.vehicle.state.speed || 0) * 3.6 : 0;
     // tông xe (LOI #57 / GOPY D): losing ≥7 m/s in ONE frame is far beyond
     // braking (~10 m/s² ⇒ ≤0.2 m/s per frame) — that is a crash. h ≥ 0.5
     // skips stalled frames (tab refocus) that would look like a fake crash.
@@ -271,16 +264,6 @@ export function create(ctx) {
       ev = event('crash', {}) != null || ev;
     }
     prevV = vs;
-    if (kmh >= 60 && kmh > record + 5 && kmh < 400) { if (kmh > peak) { peak = kmh; peakT = 0; } }
-    if (peak > 0 && hasAddon('collect')) peak = 0;         // real speed cameras post instead
-    if (peak > 0) {
-      peakT += h;
-      if ((kmh < peak * 0.8 || peakT > 2.5) && camCd <= 0) {
-        record = peak; camCd = 20; saveDue = true;
-        ev = event('speedcam', { kmh: Math.round(peak) }) != null || ev;
-        peak = 0;
-      } else if (camCd > 0 && kmh < peak * 0.8) peak = 0;
-    }
     // police
     // GOPY E (#58): the generic "busted" template is retired — doBust posts
     // the detailed line itself (fine + violations) via GH.feed.postForce.

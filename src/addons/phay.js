@@ -9,8 +9,8 @@
 // fires onDone({posted, caption, id}). Every post persists to localStorage
 // 'hanoi36_phay' (newest-first wall, cap 50; photos stripped if quota bites).
 // A "Phây" phone app is registered lazily (id 'phay' — the built-in feed app
-// already owns the name) with two tabs:_WALL (all posts, newest first) and
-//_Hồ sơ (per-kind counts read from ctx.hoso, guarded when hoso.js is absent).
+// already owns the name). LOI #30: ONE profile page — Minh's posts, badges,
+// done missions, friends; the ledger is a single small line at the bottom.
 // While the modal is open the game is NOT paused (fuelsos-style input block):
 // movement input is zeroed and a capture-phase key listener swallows every
 // key (same pattern as 51_mmenu.js) so neither core nor later addons (story
@@ -73,7 +73,7 @@ export function create(ctx) {
   function hero() { return { k: 'minh', name: 'Minh', av: 'M', col: '#ffc857' }; }
   // req.who — nhiệm vụ cốt truyện chỉ định người ĐĂNG bài: nhiệm vụ 47 Béo lén
   // đăng hộ Minh (Đại ca cấm), nhiệm vụ 50 anh Phong đăng hộ. Shape {av,name,col}
-  // (k tùy chọn); thiếu/không hợp lệ → hero() như cũ. wallHtml vốn đã chịu
+  // (k tùy chọn); thiếu/không hợp lệ → hero() như cũ. postsHtml vốn đã chịu
   // entry không có who nên tường cũ không ảnh hưởng.
   function reqWho(req) {
     try {
@@ -293,26 +293,66 @@ export function create(ctx) {
   }
 
   // ---------------- Phây phone app (registered lazily — phone may load later) ----------------
-  const HOSO_FALLBACK = [
-    ['redlight', '🚦 Vượt đèn đỏ', 'Red-light runs'], ['wheelie', '🏍️ Bốc đầu bị bắt gặp', 'Wheelies spotted'],
-    ['streetrace', '🏁 Đua xe tốc độ', 'Street races'], ['bust', '🚔 Bị công an bắt', 'Busts'],
-    ['dog', '🐕 Vụ trộm chó', 'Dog-theft jobs'], ['nails', '🔩 Vụ rải đinh', 'Nail-scatterer jobs'],
-    ['overload', '📦 Chở hàng quá tải', 'Overloading'], ['drunk', '🍺 Nồng độ cồn', 'Drunk riding'],
-    ['story', '📒 Cốt truyện', 'Story missions'],
-  ];
+  // LOI_CHU_GAME_30 #30: the profile shows Minh's life — posts, badges, done
+  // missions, friends. The ledger ("sổ anh Phong") is ONE small line at the
+  // bottom, not a tab of violation counts any more.
   let page = null, phoneApp = null, regT = 0;
-  function tabBtn(id, vi, en) {
-    const on = page && page.tab === id;
-    return `<button class="ph-btn" data-act="x:tab:${id}" style="flex:1;padding:7px 4px;border-radius:10px;cursor:pointer;` +
-      `font:12px system-ui,sans-serif;color:${on ? '#0d0e12' : '#e8e9ee'};background:${on ? '#4f8cff' : '#1d1f27'};` +
-      `border:1px solid ${on ? '#4f8cff' : '#2c2f3a'};" title="${esc(en)}">${vi}</button>`;
+  function chip(n) {
+    return `<span style="display:inline-block;margin:2px 4px 2px 0;padding:3px 8px;border:1px solid #2c2f3a;border-radius:999px;background:#1d1f27;font-size:11.5px;">${n}</span>`;
   }
-  function tabsHtml() {
-    return `<div style="display:flex;gap:6px;margin-bottom:10px;">${tabBtn('wall', '📰 Trang cá nhân', 'Wall')}${tabBtn('hoso', '📒 Hồ sơ', 'Ledger')}</div>`;
+  function badgesHtml(E) {
+    try {
+      const ach = (ctx.addons || []).find((a) => a && a.id === 'achieve');
+      if (!ach || typeof ach.unlocked !== 'function') return '';
+      const defs = Array.isArray(ach.defs) ? ach.defs : [];
+      const un = ach.unlocked();
+      const total = defs.filter((d) => d && !d.retired).length;
+      const chips = un.slice(0, 10).map((id) => {
+        const d = defs.find((x) => x && x.id === id);
+        return chip(E(noEmoji((d && d.vi) || id)));
+      }).join('');
+      const more = un.length > 10 ? ` <span style="color:#8b8fa3;font-size:11px;">+${un.length - 10} nữa</span>` : '';
+      return `<div class="ph-card"><b>Huy hiệu</b> — ${un.length}/${total}` +
+        `<div style="margin-top:6px">${chips || '<span style="color:#8b8fa3">Chưa có huy hiệu nào. Ra đường chạy vài vòng đi!</span>'}${more}</div></div>`;
+    } catch { return ''; }
   }
-  function wallHtml(api) {
+  function missionsHtml(E) {
+    let sv = 0, titles = [];
+    try {
+      const st = ctx.story;
+      if (st && st.debug && typeof st.debug.info === 'function') {
+        const i = st.debug.info();
+        if (i && Array.isArray(i.done)) {
+          sv = i.done.length;
+          titles = i.done.slice(-3).map((id) => { try { return st.titleOf(id) || id; } catch { return id; } });
+        }
+      }
+    } catch { /* guard */ }
+    let mm = 0;
+    try { if (ctx.missions && Array.isArray(ctx.missions.doneIds)) mm = ctx.missions.doneIds.length; } catch { /* guard */ }
+    const tl = titles.length ? `<div style="color:#8b8fa3;font-size:11.5px;margin-top:4px;">Gần đây: ${E(noEmoji(titles.join(' · ')))}</div>` : '';
+    return `<div class="ph-card"><b>Nhiệm vụ đã xong</b> — cốt truyện ${sv} · việc thiện ${mm}${tl}</div>`;
+  }
+  function friendsHtml(E) {
+    // "bạn bè" = people met on the wall (posters + commenters), Minh excluded
+    const seen = [];
+    for (let i = wall.length - 1; i >= 0 && seen.length < 14; i--) {
+      const e = wall[i];
+      const w = (e.who && e.who.name) || 'Minh';
+      if (w !== 'Minh' && seen.indexOf(w) < 0) seen.push(w);
+      if (Array.isArray(e.cmts)) for (const c of e.cmts) {
+        const u = c && c.user;
+        if (u && u !== 'Minh' && seen.indexOf(u) < 0) seen.push(u);
+      }
+    }
+    const show = seen.slice(0, 10);
+    const more = seen.length > 10 ? ` <span style="color:#8b8fa3;font-size:11px;">+${seen.length - 10} nữa</span>` : '';
+    return `<div class="ph-card"><b>Bạn bè</b> — ${seen.length} người` +
+      `<div style="margin-top:6px">${show.map((n) => chip(E(noEmoji(n)))).join('') || '<span style="color:#8b8fa3">Chưa có ai. Đăng một bài lên là có người vào ngay</span>'}${more}</div></div>`;
+  }
+  function postsHtml(api) {
     const E = api.esc || esc;
-    let h = tabsHtml();
+    let h = '';
     if (!wall.length) h += `<div class="ph-hint">Chưa có bài nào — chạy nghề đã, bài vở tự đăng</div>`;
     for (let i = wall.length - 1; i >= 0; i--) {                            // newest first
       const e = wall[i], w = e.who || { av: 'M', name: 'Minh', col: '#ffc857' };
@@ -330,40 +370,31 @@ export function create(ctx) {
     }
     return h;
   }
-  function hosoHtml(api) {
+  function profileHtml(api) {
     const E = api.esc || esc;
-    const H = ctx.hoso;
-    let h = tabsHtml();
-    if (!H || typeof H.count !== 'function') {
-      return h + `<div class="ph-hint">Hồ sơ chưa sẵn sàng — addon hoso.js chưa được nạp</div>`;
-    }
-    const kinds = Array.isArray(H.kinds) && H.kinds.length ? H.kinds : HOSO_FALLBACK;
-    h += `<div class="ph-card"><b>Hồ sơ anh Phong</b> — anh ghi lại hết đồ cậu làm ngoài đường</div>`;
-    for (const k of kinds) {
-      const kind = Array.isArray(k) ? k[0] : k, vi = (Array.isArray(k) && k[1]) || kind, en = (Array.isArray(k) && k[2]) || '';
-      const n = H.count(kind);
-      h += `<div class="ph-row" style="display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-bottom:1px solid #23252e;">` +
-        // hoso KINDS labels carry emoji (data) — strip when shown on the wall
-        `<span>${E(noEmoji(vi))} <span style="color:#8b8fa3;font-size:11px;">(${E(noEmoji(en))})</span></span><b>${n}</b></div>`;
-    }
-    h += `<div class="ph-row" style="display:flex;justify-content:space-between;padding:8px 10px;"><span><b>Tổng cộng</b></span><b>${H.count()}</b></div>` +
-      `<div class="ph-hint">Cuối game tòa án đọc hồ sơ này — cư xử cho tử tế vào nhé</div>`;
-    return h;
+    let hn = null;
+    try { if (ctx.hoso && typeof ctx.hoso.count === 'function') hn = ctx.hoso.count(); } catch { /* guard */ }
+    // one small grey line at the bottom: the ledger, not a violations tab
+    const hosoLine = hn == null ? '' :
+      `<div style="text-align:center;color:#5a6078;font-size:11px;margin-top:10px;">Sổ anh Phong: ${hn} chuyện. Mày làm gì ngoài đường anh ghi lại hết</div>`;
+    return `<div class="ph-card" style="display:flex;align-items:center;gap:10px;">` +
+      `<span class="av" style="font-size:22px;">M</span><div><b style="font-size:15px;">Minh</b>` +
+      `<div style="color:#8b8fa3;font-size:11px;">Chạy Grap ở Hà Nội. Nghèo nhưng vui tính</div></div></div>` +
+      badgesHtml(E) + missionsHtml(E) + friendsHtml(E) + postsHtml(api) + hosoLine;
   }
   function buildPage() {
     page = {
-      tab: 'wall',
-      html(api) { return this.tab === 'hoso' ? hosoHtml(api) : wallHtml(api); },
+      html(api) { return profileHtml(api); },
       sig() {
         const H = ctx.hoso;
         let hs = '-';
         try { if (H && H.count) { const l = H.list(); hs = H.count() + ':' + (l.length ? l[l.length - 1].t : 0); } } catch { hs = '?'; }
-        return this.tab + '|' + wall.length + '|' + hs;
+        let sv = 0, bd = 0;
+        try { const st = ctx.story; if (st && st.debug) sv = (st.debug.info().done || []).length; } catch { /* guard */ }
+        try { const ach = (ctx.addons || []).find((a) => a && a.id === 'achieve'); if (ach) bd = ach.unlocked().length; } catch { /* guard */ }
+        return wall.length + '|' + hs + '|' + sv + '|' + bd;
       },
-      act(name) {
-        const [a, arg] = String(name).split(':');
-        if (a === 'tab') this.tab = arg === 'hoso' ? 'hoso' : 'wall';
-      },
+      act(name) { /* single page — no tabs (LOI #30) */ },
     };
   }
   function tryRegister() {
@@ -372,7 +403,7 @@ export function create(ctx) {
     if (!ph || typeof ph.registerApp !== 'function') return;
     try {
       phoneApp = !!ph.registerApp({
-        id: 'phay', icon: '🖼️', vi: 'Trang cá nhân của Minh', en: 'Facebook wall & ledger',
+        id: 'phay', icon: '🖼️', vi: 'Trang cá nhân của Minh', en: "Minh's Facebook profile",
         bg: 'linear-gradient(135deg,#ff5f6d,#7b2fd6)', open: () => page,
       });
     } catch (e) { console.warn('[phay] registerApp', e); phoneApp = false; }
@@ -408,7 +439,7 @@ export function create(ctx) {
     update, frame, key,
     helpTitle: '📱 FACEBOOK',
     help: [
-      { key: 'App Facebook', vi: 'Mở điện thoại → app Facebook: trang cá nhân của Minh + sổ ghi tội của anh Phong', en: "Phone → Facebook app: your wall + Brother Phong’s ledger" },
+      { key: 'App Facebook', vi: 'Mở điện thoại → app Facebook: trang cá nhân của Minh (bài, huy hiệu, bạn bè)', en: "Phone → Facebook app: Minh's profile — posts, badges, friends" },
       { key: '1 / 2 / 3', vi: 'Chọn câu để đăng bài nhiệm vụ', en: 'Pick a caption on mission post screens' },
       { key: 'Enter', vi: 'Đăng / đóng', en: 'Post / close' },
       { key: 'Esc', vi: 'Bỏ qua bài đăng (nhiệm vụ vẫn tính là xong)', en: 'Skip the post (mission continues anyway)' },

@@ -554,7 +554,7 @@ export function create(ctx) {
       if (e.watch >= 20) {
         e.paid = true; puppetPaidDay = day;
         // VIEC code48 #6a: no cash from a free show — a good night's rest instead
-        if (typeof ps.stamina === 'number') ps.stamina = typeof ps.stMax === 'number' ? ps.stMax : 100;
+        if (typeof ps.stamina === 'number') ps.stamina = 100;   // VIEC 2026-12-28: stMax gone, full refill
         toast('Chú Tễu cúi chào. Xem ké mà vỗ tay to nhất đám!',
           'Chú Tễu bows — the loudest applause from the cheap seats!', '#8f8');
         feed('Vừa xem múa rối nước bên hồ Gươm 🎭', 'Just watched the water puppets at Hoàn Kiếm 🎭');
@@ -592,7 +592,7 @@ export function create(ctx) {
       // fix 1285f26c). An earlier freeze (return before this line) hid that path,
       // kept e.t frozen and left physical obstacles (stalled cars) blocking story
       // routes; missionBusy() already covers storyOn(), so no freeze is needed.
-      if (missionBusy()) { end('cancel', 'Sự kiện đường phố bị hủy (đang làm nhiệm vụ)', 'Street event cancelled (mission running)'); return; }
+      if (missionBusy()) { end('cancel', '', ''); return; }
       if (ps.dead) return;
       const e = ev;
       e.t += h;

@@ -1,23 +1,26 @@
 // hoso.js — HỒ SƠ ANH PHONG: the ledger anh Phong keeps of everything the
 // player does on the road (KICH_BAN_50.md: "anh Phong ghi sổ mọi vi phạm"; at
 // the end of the game the court reads it — the trial itself is V2, not now).
-// Other addons hook one guarded line each: `if (ctx.hoso && ctx.hoso.add)
-// ctx.hoso.add(kind, vi, en)` — red-light camera fines (redlight.js), police
-// busts (34_police.js doBust), wheelies spotted by a cop (wheelie.js), dog-
-// theft jobs (dogthief.js), nail-scatterer jobs (nails.js), story missions
-// (story.js). Every add pops the toast "📒 Anh Phong đã ghi sổ".
+// LOI_CHU_GAME_30 #30: the ledger only keeps STORY missions and BUSTS at 3+
+// stars (the caller gates the stars). Every other kind (redlight, wheelie,
+// dog, nails…) is refused, and old saves drop those lines on load. The toast
+// "📒 Anh Phong vừa ghi chuyện này vào sổ" fires once per kind (first entry only), not every
+// time. Other addons keep their guarded one-liner hooks; add() filters.
 // API (ctx.hoso, exposed right at create(); GH === ctx):
 //   add(kind, vi, en) -> true   append one line (cap 500, persisted at once)
 //   count(kind)       -> n      lines of that kind (no arg: total lines)
 //   list(kind?)       -> array  lines oldest-first (copy; all kinds or one)
 //   kinds             -> table  [kind, vi, en] labels for the UI/tests
-// Kinds: redlight | wheelie | streetrace | bust | dog | nails | overload |
-// drunk | story (streetrace/overload/drunk have no hook yet — future addons
-// use the same one-liner). Persisted in localStorage 'hanoi36_hoso'. The Phây
-// phone app (phay.js) reads count()/kinds for its "Hồ sơ" tab and guards when
+// Kinds: story | drunk | streetrace | dog | nails | bust (see KEEP below —
+// violation kinds are refused). Persisted in localStorage 'hanoi36_hoso'. The
+// Phây app (phay.js) reads count() for one small bottom line and guards when
 // this addon is missing or failed to load.
 const SAVE_KEY = 'hanoi36_hoso';
 const CAP = 500;
+// LOI #30: story missions (incl. the chapter kinds story.js passes through
+// K.hoso) + busts (3+ stars, gated at the caller). Violation kinds —
+// redlight, wheelie — are refused and dropped from old saves.
+const KEEP = ['story', 'drunk', 'streetrace', 'dog', 'nails', 'bust'];
 const KINDS = [
   ['redlight', '🚦 Vượt đèn đỏ', 'Red-light runs'],
   ['wheelie', '🏍️ Bốc đầu bị bắt gặp', 'Wheelies spotted'],
@@ -39,7 +42,7 @@ export function create(ctx) {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (Array.isArray(raw)) {
       lines = raw
-        .filter((l) => l && typeof l.kind === 'string' && typeof l.vi === 'string')
+        .filter((l) => l && typeof l.kind === 'string' && typeof l.vi === 'string' && KEEP.indexOf(l.kind) >= 0)
         .map((l) => ({ kind: l.kind, vi: l.vi, en: typeof l.en === 'string' ? l.en : '', t: +l.t || 0 }))
         .slice(-CAP);
     }
@@ -53,10 +56,12 @@ export function create(ctx) {
     kinds: KINDS,
     add(kind, vi, en) {
       if (!kind || typeof kind !== 'string' || typeof vi !== 'string') return false;
+      if (KEEP.indexOf(kind) < 0) return false;                    // LOI #30
+      const first = !lines.some((l) => l.kind === kind);           // LOI #30: toast once per kind
       lines.push({ kind, vi, en: typeof en === 'string' ? en : '', t: Date.now() });
       if (lines.length > CAP) lines.splice(0, lines.length - CAP);
       save();
-      toast('📒 Anh Phong đã ghi sổ', 'Brother Phong wrote it down in his ledger', '#ffd54a');
+      if (first) toast('📒 Anh Phong vừa ghi chuyện này vào sổ', 'Brother Phong wrote it down in his ledger', '#ffd54a');
       return true;
     },
     count(kind) {
