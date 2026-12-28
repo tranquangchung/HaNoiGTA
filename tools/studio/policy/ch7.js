@@ -133,7 +133,26 @@
     o.pick = firstPick;
     if (!mounted()) return;
     const b = P.beacons();
-    if (b.length) P.drive(b[0], 14, -1);
+    if (!b.length) return;
+    // Traffic avoidance (2026-12-28 ch7m34 crash-loop bug): the old policy pinned
+    // the throttle at 14 m/s along the road centreline; the lake-ring buses run
+    // 3–7 m/s and got rear-ended in a bounce→re-accelerate→hit-again cycle every
+    // ~2 s, −11..−15 HP each, until death (instrumented: every fatal hit was a
+    // fault='player' rear-end, same bus hit repeatedly). Now the policy matches
+    // the speed of the slowest vehicle in its path corridor. BAD play keeps the
+    // old blind flat-out so careless speed still loses.
+    let v = 16;
+    if (!o.bad) {
+      const p = P.pos(), fx = Math.sin(p.h), fz = Math.cos(p.h), T = GH.traffic;
+      if (T) for (const arr of [T.cars, T.buses, T.scooters, T.cyclos]) for (const q of arr) {
+        const dx = q.x - p.x, dz = q.z - p.z, d = dx * fx + dz * fz;   // along heading
+        if (d < 0 || d > 26) continue;
+        if (Math.abs(dx * fz - dz * fx) > 2.6) continue;               // off to the side
+        const cand = (q.cur || 0) + Math.max(0, d - 5) * 0.45;         // slowest-ahead ramp
+        if (cand < v) v = Math.max(5, cand);
+      }
+    }
+    P.drive(b[0], v, -1);
   };
 
   pol.ch7_escape = (c, o) => {
