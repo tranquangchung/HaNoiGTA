@@ -358,17 +358,15 @@ export function createMuon(ctx) {
       if (k.status !== 'ok') continue;
       for (const e of k.ims) {
         let ch = false;
-        e.list.forEach((p, i) => {
+        e.list.forEach((p) => {
           const dx = p.x - plx, dz = p.z - plz;
           const near = dx * dx + dz * dz <= SHOW_R * SHOW_R;
           // on-state per IM: sibling material groups share placements, so a
-          // single p.on flag would skip their matrix writes (zero = invisible)
+          // single p.on flag would skip their state changes
           if (!p.onBy) p.onBy = new Map();
           const prev = p.onBy.get(e.mesh.uuid);
           if (near === prev) return;
           ch = true; p.on = near; p.onBy.set(e.mesh.uuid, near);
-          const y = gy(p.x, p.z) + (p.yOff || 0);
-          put(e.mesh, i, p.x, y, p.z, p.ry, near ? _s1 : _s0);
           if (p.plinth) { p.plinth.position.set(p.x, gy(p.x, p.z) + 0.08, p.z); p.plinth.scale.setScalar(near ? 1 : 0); }
           if (near) {
             if (!p.colItems && p.cgeo) p.colItems = clusterCols(THREE, city, p.cgeo, p.x, p.z, p.ry);
@@ -378,10 +376,20 @@ export function createMuon(ctx) {
           }
           if (p.vendorGrp) p.vendorGrp.visible = near;   // vendor follows its cart
         });
-        // frustumCulled=false above means a fully-far IM would still be drawn
-        // (degenerate scale-0 instances cost calls) — hide the whole mesh
-        e.mesh.visible = e.list.some((p) => p.on);
-        if (ch) e.mesh.instanceMatrix.needsUpdate = true;
+        // code145: compact near instances into the prefix and count() the rest
+        // away — degenerate scale-0 instances would still be drawn and counted;
+        // frustumCulled=false above, so hiding the whole mesh matters too
+        if (ch || !e.comp) {
+          e.comp = true;
+          let w = 0;
+          for (const p of e.list) {
+            if (!p.onBy.get(e.mesh.uuid)) continue;
+            put(e.mesh, w++, p.x, gy(p.x, p.z) + (p.yOff || 0), p.z, p.ry, _s1);
+          }
+          e.mesh.count = w;
+          e.mesh.instanceMatrix.needsUpdate = true;
+          e.mesh.visible = w > 0;
+        }
       }
     }
   }

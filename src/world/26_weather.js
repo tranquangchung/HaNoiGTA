@@ -153,9 +153,11 @@ export function buildWeather(THREE, scene, opts = {}) {
   // night is purple-black (local override; KIT stays untouched for other modules)
   // code122 loi 8: night floor lifted (was 0x160b24/0x120a1c/0x3a3550 = pitch
   // black, road unreadable past ~15 m) — still reads as night, road visible at 40 m
-  const cDay = new THREE.Color(KIT.skyDay), cDusk = new THREE.Color(KIT.skyDusk), cNight = new THREE.Color(0x201433);
-  const fDay = new THREE.Color(KIT.fogDay), fNight = new THREE.Color(0x1a1128);
-  const gDay = new THREE.Color(0x6b5335), gNight = new THREE.Color(0x5f5878); // code141 loi 8: night ground bounce up
+  // code144 loi 2: night = deep blue (xanh đậm), not purple-brown; ground
+  // bounce cool blue-grey so the road never reads brown at night
+  const cDay = new THREE.Color(KIT.skyDay), cDusk = new THREE.Color(KIT.skyDusk), cNight = new THREE.Color(0x0d1c3d);
+  const fDay = new THREE.Color(KIT.fogDay), fNight = new THREE.Color(0x0a1730);
+  const gDay = new THREE.Color(0x6b5335), gNight = new THREE.Color(0x46536e); // code141 loi 8: night ground bounce up; code144: cool tint
   const wDay = new THREE.Color(0xffdcb4), wDusk = new THREE.Color(0xff9a4a), wMoon = new THREE.Color(0x9fb4ff);
   const white = new THREE.Color(0xffffff);
 
@@ -282,15 +284,17 @@ export function buildWeather(THREE, scene, opts = {}) {
   }
 
   // ---- night: red lantern strings over streets ----
-  const lanGeo = new THREE.SphereGeometry(0.34, 8, 6); lanGeo.scale(1, 0.82, 1);
+  // code144 loi 1: big flat x1.6 spheres read as orange blobs in night shots;
+  // smaller + dimmer + denser so strings read as lanterns, not floating discs
+  const lanGeo = new THREE.SphereGeometry(0.16, 8, 6); lanGeo.scale(1, 1.12, 1);
   const lanMat = new THREE.MeshBasicMaterial({ color: KIT.lantern, transparent: true, opacity: 0 });
-  lanMat.color.multiplyScalar(1.6);
+  lanMat.color.multiplyScalar(0.95);
   const lanList = [];
   const addString = (cx, cz, horiz) => {
-    const span = 15, nL = 7;
+    const span = 15, nL = 12;
     for (let i = 0; i < nL; i++) {
       const u = i / (nL - 1), along = (u - 0.5) * span;
-      lanList.push(horiz ? cx + along : cx, 5.6 - Math.sin(Math.PI * u) * 0.9, horiz ? cz : cz + along);
+      lanList.push(horiz ? cx + along : cx, 6.4 - Math.sin(Math.PI * u) * 0.8, horiz ? cz : cz + along);
     }
   };
   for (let k = 0; k < 14; k++) {

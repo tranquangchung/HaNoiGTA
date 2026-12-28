@@ -23,8 +23,11 @@ const CAR_LEN = 16.34, CAR_GAP = 0.5, CARS = 4;
 const VMAX = 16, VMAX_RIDE = 28, ACC = 1.1, DEC = 1.2;
 const ACC_E = 2.2, DEC_E = 2.4;          // express: one stop 25–35 s, longest < 75 s
 const DWELL = 14, DWELL_END = 20;
-const ENTRANCE_R = 8;              // VIEC code130: the "Mua vé … bấm E" board shows within 8 m
+const ENTRANCE_R = 10;             // VIEC code140: board shows within 10 m — no need to stand in one narrow spot
 const PIER_STEP = 30;
+// VIEC code140: procedural car interior (the borrowed toa.glb was dropped).
+// Local y, origin = rail top: floor / ceiling / bench seat top / seated eye.
+const CAB = { fl: 0.9, ce: 3.15, seat: 1.35, eye: 2.05 };
 
 // route: straight south along x=-632, quarter turn, then east along z=772
 // (ring road asphalt ends at z 768, its south sidewalk spans 768.4..772.6)
@@ -307,6 +310,14 @@ export function create(ctx) {
     st.ex = en.x; st.ez = en.z;
     const out = at(st.s + so, side * (PLAT_OFF + 16.5));
     st.exitX = out.x; st.exitZ = out.z; st.exitH = Math.atan2(out.x - en.x, out.z - en.z);
+    // VIEC code140: the station kiosk sits 8 m along the line beside the entrance
+    // (not ON it) so the door, the menu cam and the arrival exit all stay clear.
+    let kc = at(st.s + so + 8, side * (PLAT_OFF + 13));
+    if (onRoad(kc.x, kc.z, 2)) {
+      const kb = at(st.s + so - 8, side * (PLAT_OFF + 13));
+      if (!onRoad(kb.x, kb.z, 2)) kc = kb;
+    }
+    st.kx = kc.x; st.kz = kc.z;
     // VIEC round 2: bỏ vòng tròn dưới lối vào ga — cột thép + hộp đèn trên cao đủ chỉ lối
     const py = at(st.s + so + 3.2, side * (PLAT_OFF + 13));
     steelG.push(obox(0.18, 3.2, 0.18, py.x, 1.6, py.z, h));
@@ -340,8 +351,16 @@ export function create(ctx) {
   // ---------------- train: 5 instanced parts x 4 cars ----------------
   const carParts = {
     body: [obox(2.9, 2.6, CAR_LEN, 0, 2.05, 0, 0)],
-    win: [obox(2.96, 0.95, CAR_LEN - 1.6, 0, 2.55, 0, 0), obox(2.3, 1.0, 0.1, 0, 2.55, CAR_LEN / 2 + 0.02, 0), obox(2.3, 1.0, 0.1, 0, 2.55, -CAR_LEN / 2 - 0.02, 0)],
-    stripe: [obox(2.97, 0.28, CAR_LEN + 0.04, 0, 1.45, 0, 0), obox(2.97, 0.12, CAR_LEN + 0.04, 0, 3.15, 0, 0)],
+    // code140: side/end panels only — a solid ring would cap the cab interior
+    // (its top/bottom faces read as fake floor/ceiling from the ride camera)
+    // dark window band = one-sided planes (outward normal): dark skin outside,
+    // culled from the ride camera so the street stays visible through the glass
+    win: [new THREE.PlaneGeometry(CAR_LEN - 1.6, 0.95).rotateY(Math.PI / 2).translate(1.48, 2.55, 0),
+      new THREE.PlaneGeometry(CAR_LEN - 1.6, 0.95).rotateY(-Math.PI / 2).translate(-1.48, 2.55, 0)],
+    stripe: [obox(0.06, 0.28, CAR_LEN + 0.04, 1.46, 1.45, 0, 0), obox(0.06, 0.28, CAR_LEN + 0.04, -1.46, 1.45, 0, 0),
+      obox(2.97, 0.28, 0.06, 0, 1.45, CAR_LEN / 2 + 0.02, 0), obox(2.97, 0.28, 0.06, 0, 1.45, -CAR_LEN / 2 - 0.02, 0),
+      obox(0.06, 0.12, CAR_LEN + 0.04, 1.46, 3.15, 0, 0), obox(0.06, 0.12, CAR_LEN + 0.04, -1.46, 3.15, 0, 0),
+      obox(2.97, 0.12, 0.06, 0, 3.15, CAR_LEN / 2 + 0.02, 0), obox(2.97, 0.12, 0.06, 0, 3.15, -CAR_LEN / 2 - 0.02, 0)],
     dark: [obox(2.5, 0.35, CAR_LEN - 1, 0, 3.5, 0, 0), obox(2.2, 0.55, 3.2, 0, 0.55, CAR_LEN / 2 - 3, 0), obox(2.2, 0.55, 3.2, 0, 0.55, -CAR_LEN / 2 + 3, 0)],
     head: [obox(0.35, 0.2, 0.08, -0.95, 1.1, CAR_LEN / 2 + 0.03, 0), obox(0.35, 0.2, 0.08, 0.95, 1.1, CAR_LEN / 2 + 0.03, 0),
       obox(0.35, 0.2, 0.08, -0.95, 1.1, -CAR_LEN / 2 - 0.03, 0), obox(0.35, 0.2, 0.08, 0.95, 1.1, -CAR_LEN / 2 - 0.03, 0)],
@@ -356,6 +375,95 @@ export function create(ctx) {
     if (k === 'head' || k === 'win') im.userData.noCast = true;
     owned.push(g); trainMeshes.push(im); group.add(im);
     trainByKey[k] = im;
+  }
+
+  // ---------------- VIEC code140: procedural car interior (3 instanced draws) ----------------
+  // The borrowed toa.glb is gone, so the car body is built here from plain boxes:
+  // grey floor, ivory walls + green band, big side windows, ceiling light strips,
+  // blue benches, yellow handrails, sliding doors, next-station board. Vertex
+  // colours + one emissive canvas (lights / sign) keep it to 3 draw calls, ~660
+  // triangles per car. FrontSide culling hides the shell from the ride camera,
+  // so the interior reads straight through the window openings.
+  const vcol = (g, hex) => {
+    const c = new THREE.Color(hex), n = g.attributes.position.count;
+    const a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    return g;
+  };
+  const uvr = (g, u0, v0, u1, v1) => {          // remap every uv into one canvas region
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0));
+    return g;
+  };
+  const IV = 0xe8e2d4, GRN = 0x0d6e3f;
+  const cabG = [];
+  {
+    const B = (w, h, l, x, y, z, col) => cabG.push(vcol(new THREE.BoxGeometry(w, h, l).translate(x, y, z), col));
+    B(2.76, 0.10, 16.2, 0, 0.85, 0, 0x8f8f8c);                       // floor
+    B(2.76, 0.10, 16.2, 0, 3.20, 0, 0xd8d4ca);                       // ceiling
+    for (const sz of [-1, 1]) {                                      // end walls w/ window band 1.9..2.9
+      B(2.76, 1.00, 0.08, 0, 1.40, sz * 8.11, IV);
+      B(2.76, 0.25, 0.08, 0, 3.025, sz * 8.11, IV);
+      B(0.28, 1.00, 0.08, -1.24, 2.40, sz * 8.11, IV);
+      B(0.28, 1.00, 0.08, 1.24, 2.40, sz * 8.11, IV);
+    }
+    for (const sx of [-1, 1]) {                                      // side walls: window gap 1.80..2.60
+      B(0.08, 0.70, 16.2, sx * 1.38, 1.25, 0, IV);
+      B(0.08, 0.20, 16.2, sx * 1.38, 1.70, 0, GRN);
+      B(0.08, 0.55, 16.2, sx * 1.38, 2.875, 0, IV);
+      for (const z of [-6.72, -3.36, 0, 3.36, 6.72]) B(0.08, 0.80, 0.55, sx * 1.38, 2.20, z, IV);
+      for (const sz of [-1, 1]) for (const dz of [-0.30, 0.30]) {    // sliding-door leaves + windows
+        B(0.06, 1.85, 0.58, sx * 1.34, 1.825, sz * 7.5 + dz, 0xcfd4d8);
+        B(0.03, 0.55, 0.42, sx * 1.30, 2.30, sz * 7.5 + dz, 0x2a3a44);
+      }
+      B(0.55, 0.10, 13.0, sx * 1.05, 1.30, 0, 0x2f6ea6);       // bench seat (top = CAB.seat)
+      B(0.08, 0.55, 13.0, sx * 1.30, 1.625, 0, 0x27598a);      // bench back (top 1.90, below seated eye)
+      for (const sz of [-1, 1]) B(0.06, 2.10, 0.06, sx * 0.75, 1.95, sz * 6.6, 0xd8b021);
+      B(0.05, 0.05, 13.2, sx * 0.75, 3.00, 0, 0xd8b021);             // hand rail
+    }
+  }
+  const cabGlassG = [];
+  for (const sx of [-1, 1]) cabGlassG.push(new THREE.PlaneGeometry(13.4, 0.80).rotateY(sx * Math.PI / 2).translate(sx * 1.36, 2.20, 0));
+  for (const sz of [-1, 1]) cabGlassG.push(new THREE.PlaneGeometry(2.2, 1.0).translate(0, 2.40, sz * 8.06));
+  const trimCv = document.createElement('canvas');
+  trimCv.width = trimCv.height = 256;
+  const trimTex = new THREE.CanvasTexture(trimCv);
+  trimTex.colorSpace = THREE.SRGBColorSpace;
+  let trimTxt = 'GA ' + stations[0].vi;
+  function drawTrim(t) {
+    if (t) trimTxt = t;
+    const g = trimCv.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 128);             // top half: ceiling light strips
+    g.fillStyle = '#0d6e3f'; g.fillRect(0, 128, 256, 128);           // bottom half: next-station board
+    g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.strokeRect(9, 137, 238, 110);
+    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    // code145: shrink the font until the whole name fits the 238px panel —
+    // long names ("GA THƯỢNG ĐÌNH") used to be clipped at the canvas edges
+    const maxW = 224;
+    let fs = 44;
+    g.font = 'bold ' + fs + 'px sans-serif';
+    const tw = g.measureText(trimTxt).width;
+    if (tw > maxW) { fs = Math.max(15, Math.floor(fs * maxW / tw)); g.font = 'bold ' + fs + 'px sans-serif'; }
+    g.fillText(trimTxt, 128, 194);
+    trimTex.needsUpdate = true;
+  }
+  drawTrim();
+  owned.push(trimTex);
+  const trimG = [];
+  for (const sx of [-1, 1]) trimG.push(uvr(new THREE.BoxGeometry(0.22, 0.05, 14.5).translate(sx * 0.55, 3.125, 0), 0.02, 0.56, 0.98, 0.94));
+  trimG.push(uvr(new THREE.PlaneGeometry(2.0, 0.5).rotateY(Math.PI).translate(0, 2.55, 8.02), 0.02, 0.06, 0.98, 0.44));
+  // DoubleSide: instanced cab boxes get culled as backfaces from the seated cam
+  // under FrontSide; boxes are closed solids so double-sided is safe outside too
+  M.cab = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05, side: THREE.DoubleSide });
+  M.cabglass = new THREE.MeshStandardMaterial({ color: 0xbfd8e2, roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
+  M.cabtrim = new THREE.MeshStandardMaterial({ map: trimTex, emissive: 0xffffff, emissiveMap: trimTex, emissiveIntensity: 0.35, roughness: 0.5 });
+  for (const [geos, mat, nm] of [[cabG, M.cab, 'cab'], [cabGlassG, M.cabglass, 'cabglass'], [trimG, M.cabtrim, 'cabtrim']]) {
+    const g = mergeGeometries(geos, false);
+    for (const x of geos) x.dispose();
+    const im = new THREE.InstancedMesh(g, mat, CARS);
+    im.frustumCulled = false; im.name = nm; im.userData.noCast = true;
+    owned.push(g); group.add(im); trainMeshes.push(im);
   }
   ctx.scene.add(group);
 
@@ -413,7 +521,6 @@ export function create(ctx) {
       for (const im of trainMeshes) im.setMatrixAt(c, _m);
     }
     for (const im of trainMeshes) im.instanceMatrix.needsUpdate = true;
-    if (dep) dep.train(carXf);
   }
   placeTrain();
 
@@ -430,7 +537,9 @@ export function create(ctx) {
     'font:600 13px/1.4 system-ui,sans-serif;color:#fff;background:rgba(8,40,26,.86);border:1px solid #29d17f;border-radius:12px;' +
     'box-shadow:0 6px 24px rgba(0,0,0,.45);text-shadow:0 1px 2px #000}' +
     '#mt-prompt{bottom:96px;padding:8px 16px;pointer-events:none}' +
-    '#mt-ride{top:14px;padding:7px 16px;pointer-events:none}' +
+    // code145: ride banner moved from top:14px (it covered the "? Hướng dẫn"
+    // button in .sh-tr at 1280x800 and 900x560) to the clear bottom centre
+    '#mt-ride{bottom:14px;padding:7px 16px;pointer-events:none}' +
     // VIEC code130: the ticket board is BIG (22 px title, 18 px rows, 440 px wide)
     '#mt-menu{bottom:96px;padding:18px 22px;min-width:440px}' +
     '#mt-menu .t{font-size:22px;font-weight:800;margin-bottom:10px}#mt-menu .o{padding:9px 12px;border-radius:10px;cursor:pointer;display:flex;justify-content:space-between;gap:16px;font-size:18px}' +
@@ -517,14 +626,31 @@ export function create(ctx) {
       stations.map((s, k) => `<div class="o${k === i ? ' x' : k === sel ? ' sel' : ''}" ${k === i ? '' : `data-to="${k}"`}><span>${k === sel && k !== i ? '▶ ' : ''}${s.vi}</span><span>${k === i ? 'đang ở đây' : fmtVND(FARE)}</span></div>`).join('') +
       '<div class="h">↑↓ chọn ga · E lên tàu · Esc huỷ — vé ' + fmtVND(FARE) + ', ga nào cũng vậy</div>';
   }
+  // VIEC code140: ticket-menu camera — stands on the street side of the entrance
+  // so the player, the kiosk and the big sign are all in frame (no wall in camera).
+  let menuCss = null;
+  function menuCam() {
+    const st = stations[menuAt]; if (!st) return;
+    const hx = Math.sin(st.exitH), hz = Math.cos(st.exitH);
+    ctx.freeCam = { menu: true, p: [st.ex + hx * 8, 2.4, st.ez + hz * 8], l: [(st.ex + st.kx) / 2, 2.2, (st.ez + st.kz) / 2] };
+  }
   function openMenu(i) {
     menuAt = i;
     sel = (i + 1) % stations.length;
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
     renderMenu();
     elMenu.style.display = 'block';
+    // hide the walk prompt with a stylesheet rule (inline style stays untouched)
+    menuCss = document.createElement('style');
+    menuCss.textContent = '#nb-hint{display:none!important}';
+    document.head.appendChild(menuCss);
+    menuCam();
   }
-  function closeMenu() { menuAt = -1; elMenu.style.display = 'none'; }
+  function closeMenu() {
+    menuAt = -1; elMenu.style.display = 'none';
+    if (menuCss) { menuCss.remove(); menuCss = null; }
+    if (ctx.freeCam && ctx.freeCam.menu) ctx.freeCam = null;
+  }
 
   const ps = () => (ctx.player ? ctx.player.state : null);
   function canBoardHere() {
@@ -551,6 +677,7 @@ export function create(ctx) {
     }
     p.money -= FARE;
     closeMenu();
+    drawTrim('GA ' + stations[to].vi);      // next-station board shows the destination
     ride = { from, to, phase: 'board', t: 0, view: 0, yaw: 0, car: 1, lines: pickChatter(), l1: false, l2: false, ann: false };
     hudOff();
     ting();                              // "ting ting" — the doors are open
@@ -585,6 +712,7 @@ export function create(ctx) {
     ctx.freeCam = null;
     hudOn(); hideSub();
     if (dep) dep.rideOff();
+    drawTrim('GA ' + st.vi);              // board resets to the arrival station
     sub('Ga ' + st.vi + '.', 4);          // platform announcement, on screen
     ting();                              // arrival chime
     if (ctx.player) {
@@ -616,30 +744,29 @@ export function create(ctx) {
     return st;
   }
 
-  // ride camera: 0 = seated inside a car (default), 1 = cab, 2 = external chase. C cycles.
+  // ride camera: 0 = seated inside a car (default), 1 = head-car front, 2 = external. C cycles.
   const cam = { p: [0, 0, 0], l: [0, 0, 0] };
   function rideCam(h) {
     ride.t += h;
-    const head = train.s + train.dir * (CARS / 2) * (CAR_LEN + CAR_GAP);
-    const fy = (dep && dep.inY) || RAIL_Y + 1.2;   // interior floor height
-    if (ride.view === 0) {        // seated in car ride.car; ←/→ swing the head up to ±2.8 rad
+    const eye = RAIL_Y + CAB.eye;            // seated eye height inside the procedural cabin
+    if (ride.view === 0) {        // mid-aisle at seated eye height; ←/→ swing the head ±2.8 rad
       const c = carXf[ride.car] || carXf[1];
       const sh = Math.sin(c.h), ch = Math.cos(c.h);
-      const bz = -1.2, bx = 0.55;                  // sit just behind centre, right-hand seat
-      cam.p[0] = c.x + sh * bz + ch * bx; cam.p[1] = fy + 1.15; cam.p[2] = c.z + ch * bz - sh * bx;
+      const bx = 0.0, bz = -2.6;                   // cam mid-aisle at seated eye height (side views at 1.3 m)
+      cam.p[0] = c.x + ch * bx + sh * bz; cam.p[1] = eye; cam.p[2] = c.z - sh * bx + ch * bz;
       const hh = c.h + ride.yaw;
-      cam.l[0] = cam.p[0] + Math.sin(hh) * 8; cam.l[1] = fy + 0.85; cam.l[2] = cam.p[2] + Math.cos(hh) * 8;
-    } else if (ride.view === 1) { // cab: behind the thin glass + console, looking down the line
+      cam.l[0] = cam.p[0] + Math.sin(hh) * 8; cam.l[1] = eye - 0.3; cam.l[2] = cam.p[2] + Math.cos(hh) * 8;
+    } else if (ride.view === 1) { // head car (empty): standing at the front window, down the line
       const c = carXf[0];
-      const fz = 5.7;                 // behind console (6.12) + glass (6.33)
-      cam.p[0] = c.x + Math.sin(c.h) * fz; cam.p[1] = fy + 1.25; cam.p[2] = c.z + Math.cos(c.h) * fz;
+      const fz = 6.9;
+      cam.p[0] = c.x + Math.sin(c.h) * fz; cam.p[1] = eye + 0.1; cam.p[2] = c.z + Math.cos(c.h) * fz;
       const hh = c.h + ride.yaw;
-      cam.l[0] = cam.p[0] + Math.sin(hh) * 10; cam.l[1] = fy + 0.45; cam.l[2] = cam.p[2] + Math.cos(hh) * 10;
-    } else {                      // chase: behind and above the last car
-      const a = at(train.s - train.dir * 70, train.off * 3 + 6);
-      const b = at(head, train.off);
-      cam.p[0] = a.x; cam.p[1] = RAIL_Y + 9; cam.p[2] = a.z;
-      cam.l[0] = b.x; cam.l[1] = RAIL_Y + 1; cam.l[2] = b.z;
+      cam.l[0] = cam.p[0] + Math.sin(hh) * 10; cam.l[1] = eye - 0.75; cam.l[2] = cam.p[2] + Math.cos(hh) * 10;
+    } else {                      // external: side of the train running over the viaduct
+      const a = at(train.s, train.off + 30);
+      const b = at(train.s, train.off);
+      cam.p[0] = a.x; cam.p[1] = RAIL_Y + 7; cam.p[2] = a.z;
+      cam.l[0] = b.x; cam.l[1] = RAIL_Y + 1.8; cam.l[2] = b.z;
     }
     ctx.freeCam = cam;
     if (ctx.player && ctx.player.group) ctx.player.group.visible = false;   // player.update re-shows it
@@ -659,6 +786,7 @@ export function create(ctx) {
     M.win.emissiveIntensity = 0.05 + 0.9 * n;
     M.board.emissiveIntensity = 0.2 + 0.7 * n;
     M.entrance.emissiveIntensity = 0.5 + 1.3 * n;
+    M.cabtrim.emissiveIntensity = 0.3 + 1.1 * n;   // cabin lights + station board glow at night
   }
 
   // ---------------- map layer ----------------
@@ -729,6 +857,7 @@ export function create(ctx) {
   function update(h) {
     simT += h;
     stepTrain(h);
+    if (menuAt >= 0) menuCam();       // ticket menu: camera stays outside the station wall
     // nearby.js may re-show its hint every frame — keep it hidden for the whole ride
     if (hudSaved) for (const el of hudSaved.els) el.style.visibility = 'hidden';
     const p = ps();
@@ -794,9 +923,7 @@ export function create(ctx) {
         onRoad, blocked,
         getRide: () => ride,
         getCarXforms: () => carXf,
-        setTrainVisible: (v) => {
-          for (const k of ['body', 'win', 'stripe', 'dark']) if (trainByKey[k]) trainByKey[k].visible = v;
-        },
+        cab: { floor: RAIL_Y + CAB.fl, seat: RAIL_Y + CAB.seat },  // cabin heights (world) for pax
       });
     } catch (e) { dep = null; console.warn('metro_dep unavailable:', e); }
   }).catch(() => { /* no models: the procedural train stays */ });

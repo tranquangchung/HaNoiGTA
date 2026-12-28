@@ -74,6 +74,7 @@ async def run(g):
     w, hgt = (int(x) for x in os.environ.get('SIZE', '1280,800').split(','))
     await g.send('Emulation.setDeviceMetricsOverride',
                  width=w, height=hgt, deviceScaleFactor=1, mobile=w < 600)
+    await g.js("localStorage.setItem('hn_c46_gaptut','1');1")   # grap_tut talk would park phase='talk' (chip hidden by design)
     await g.js('window.__run=false; ghStart()'); await asyncio.sleep(.3)
     await g.js("window.__rl=GH.addons.find(a=>a.id==='redlight'); void 0")
     sz = os.environ.get('SIZE', '1280,800').replace(',', 'x')

@@ -3590,8 +3590,16 @@ export function buildCity(THREE, opts = {}) {
       waterCol(Math.min(x0, x1) - 1, z - 0.5, Math.max(x0, x1) + 1, z + 4.5, 1.2);
       // code125 VIEC loi22: same fix as the lakes — a low stone kerb on the
       // (invisible) collider line at ±(HW+2), stair gaps included above.
-      flat.push(T.box(Math.hypot(x1 - x0, 4) + 0.4, 0.55, 0.45, (x0 + x1) / 2, 0.24, z + 2,
-        0x7a7466, Math.atan2(-4, x1 - x0)));
+      // code145: one 40 m box per 10 colliders (curvature ~2 km, chord error
+      // ~0.1 m) — 124 boxes instead of 1234, −13k tris in flatVC, looks same.
+      if (((z + 1240) % 40) === 0) {
+        const zs = z, ze = z + 40;
+        if (!STEPZ.some(([sz, ss]) => ss === side && Math.abs(zs + 20 - sz) < 24)) {
+          const y0 = riverX(zs) + side * (RIVER_HW + 2), y1 = riverX(ze) + side * (RIVER_HW + 2);
+          flat.push(T.box(Math.hypot(y1 - y0, 40) + 0.4, 0.55, 0.45, (y0 + y1) / 2, 0.24, zs + 20,
+            0x7a7466, Math.atan2(-40, y1 - y0)));
+        }
+      }
     }
   }
 

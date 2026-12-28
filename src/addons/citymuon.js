@@ -58,12 +58,55 @@ export function create(ctx) {
     set.flush();
   };
 
+  // code145: distance cull per instance — hidden with 10% hysteresis so the
+  // swap never flickers at the boundary. Saves 35k (boats) + 17k (stops) tris
+  // when the player is far from the river / ring road.
+  function culler(set, spots, rotY, y, R) {
+    if (!set) return () => {};
+    const on = spots.map(() => true);
+    const sc = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3();
+    const R2 = R * R, R2o = R2 * 1.21;
+    let n = 0;
+    return () => {
+      const pl = ctx.player && ctx.player.state;
+      if (!pl || ((n++ & 7) !== 0)) return;             // ~8 Hz is plenty
+      let px = 1e9, pz = 1e9;
+      if (!pl.onFoot && pl.vehicle) { px = pl.vehicle.state.x; pz = pl.vehicle.state.z; }
+      else { px = pl.x; pz = pl.z; }
+      let dirty = false;
+      for (let i = 0; i < spots.length; i++) {
+        const s = spots[i];
+        const dx = px - s.x, dz = pz - s.z, d2 = dx * dx + dz * dz;
+        if (on[i] && d2 > R2o) { on[i] = false; dirty = true; }
+        else if (!on[i] && d2 < R2) { on[i] = true; dirty = true; }
+      }
+      if (!dirty) return;
+      // code145: pack visible spots into the instance prefix, count() the rest
+      // away — scaled-0 degenerate instances still cost tris in the draw count
+      let k = 0;
+      for (let i = 0; i < spots.length; i++) {
+        if (!on[i]) continue;
+        const s = spots[i];
+        p.set(s.x, y, s.z);
+        q.setFromAxisAngle(up, rotY + (s.ry || 0));
+        m.compose(p, q, sc);
+        set.set(k++, m);
+      }
+      set.count(k);
+      set.group.visible = k > 0;
+      set.flush();
+    };
+  }
+  let cullStops = () => {}, cullBoats = () => {};
+
   // ---- bus stops ----
   muon.inst('busstop', MAX_STOPS, {}).then((set) => {
     if (!set) return;
     place(set, stops, STOP_ROT, 0, 0);
     set.group.name = 'muon_stops';
     ctx.scene.add(set.group);
+    cullStops = culler(set, stops, STOP_ROT, 0, 150);
     // solid footprint per stop (rotated AABB), like every other street prop
     if (city.colliders)
       for (const s of stops) {
@@ -80,9 +123,10 @@ export function create(ctx) {
     place(set, bspots, BOAT_ROT, BOAT_Y, 0);
     set.group.name = 'muon_boats';
     ctx.scene.add(set.group);
+    cullBoats = culler(set, bspots, BOAT_ROT, BOAT_Y, 250);
     const fb = ctx.scene.getObjectByName('boatFB');   // fallback boxes: retired
     if (fb) fb.visible = false;
   }).catch(() => {});
 
-  return {};
+  return { update: () => { cullStops(); cullBoats(); } };
 }

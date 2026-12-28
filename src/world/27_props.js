@@ -152,7 +152,8 @@ export function buildProps(THREE, city, opts = {}) {
   group.add(noCast(acMesh));
 
   // ================= lanterns (visible by day, emissive at night) =================
-  const lanGeo = new THREE.SphereGeometry(0.3, 8, 6); lanGeo.scale(1, 0.82, 1);
+  // code145: 6x3 sphere = 24 tris (was 8x6 = 80) — still reads round at 0.3 m
+  const lanGeo = new THREE.SphereGeometry(0.3, 6, 3); lanGeo.scale(1, 0.82, 1);
   const lanMat = new THREE.MeshStandardMaterial({
     color: 0xc8352a, emissive: 0xff4a20, emissiveIntensity: 0.3, roughness: 0.5, metalness: 0,
   });
@@ -180,35 +181,97 @@ export function buildProps(THREE, city, opts = {}) {
   // where an awning actually got built (a fixed 10.5 m grid left red balls
   // floating in the gaps between houses — code69 saw them "in the sky")
   for (const s of ((city && city.tsLamps) || [])) lanList.push(s.x, s.y, s.z);
+  // code144 loi 1: red lanterns flanking some OQ shop doors (every 12th facade,
+  // offset from the wall lamps below — no rng: keeps the stream untouched).
+  // Drawn at 0.55 scale further down: full-size spheres read as giant orange
+  // blobs when the camera passes under them.
+  let doorLan0 = 0, doorLanN = 0;
+  {
+    const oqf = (city && city.oqFaces) || [];
+    doorLan0 = lanList.length / 3;
+    oqf.forEach((f, k) => {
+      if (k % 12 !== 5) return;   // "some" shops only — keeps day tris/scene lean
+      const off = Math.max(Math.min(f.w * 0.5 - 0.3, 1.5), 0.8);
+      lanList.push(f.x - off, 3.05, f.z + f.fs * 0.35, f.x + off, 3.05, f.z + f.fs * 0.35);
+    });
+    doorLanN = lanList.length / 3 - doorLan0;
+  }
   const lanMesh = new THREE.InstancedMesh(lanGeo, lanMat, lanList.length / 3);
   for (let i = 0; i < lanList.length / 3; i++) {
     put(lanMesh, i, lanList[i * 3], lanList[i * 3 + 1], lanList[i * 3 + 2]);
     streakSrc.push([lanList[i * 3], lanList[i * 3 + 2], 3.5, 0.7, 0xff9040]);
   }
+  for (let i = doorLan0; i < doorLan0 + doorLanN; i++) {   // shrink the door lanterns
+    _e.set(0, 0, 0); _q.setFromEuler(_e);
+    _v.set(lanList[i * 3], lanList[i * 3 + 1], lanList[i * 3 + 2]);
+    _s.set(0.55, 0.55, 0.55);
+    _m.compose(_v, _q, _s); lanMesh.setMatrixAt(i, _m);
+    _s.set(1, 1, 1);
+  }
   lanMesh.instanceMatrix.needsUpdate = true;
   group.add(noCast(lanMesh));
 
   // ================= street-lamp heads + additive night glow =================
-  // a lamp head needs a pole under it: power poles only (dressing.js brings its own lamps)
-  const poles = ((city && city.lightsPoles) || []).filter((p) => p.wp);
+  // code144 loi 1: OQ lamps use the EXISTING poles — intersection poles (south
+  // side) + block-center north-side poles, alternating ~30 m apart; pools shift
+  // toward the roadway so the yellow pool lands on asphalt, not just pavement.
+  // Plus wall lamps on OQ shop facades and lamp posts ringing Hoan Kiem lake.
+  const lampSpots = [];   // {x, z, pz, y} — pz = pool centre (road side)
+  for (const p of ((city && city.lightsPoles) || []).filter((p) => p.wp))
+    lampSpots.push({ x: p.x, z: p.z, pz: p.z - 4.6, y: 7.1 });
+  for (let j = 0; j <= 9; j++)
+    for (let i = 0; i < 9; i++)
+      lampSpots.push({ x: OQX[i] + 31, z: OQZ[j] - 5.8, pz: OQZ[j] - 1.2, y: 7.1 });
+  // Hoan Kiem: the city lists 18 promenade lamp spots but never built posts;
+  // the ring sits at ellipse-unit u≈1, nothing else in lightsPoles does
+  const lakeSpots = [];
+  for (const p of ((city && city.lightsPoles) || [])) {
+    if (p.wp) continue;
+    const u = (p.x * p.x) / (263 * 263) + (p.z * p.z) / (223 * 223);
+    if (u > 0.85 && u < 1.15) lakeSpots.push(p);
+  }
+  // OQ wall lamps: every 5th facade (~22 m apart) gets a bracket + spill on the walk
+  const wallSpots = [];
+  const oqFacesAll = (city && city.oqFaces) || [];
+  for (let k = 0; k < oqFacesAll.length; k += 5) {
+    const f = oqFacesAll[k];
+    wallSpots.push({ x: f.x, z: f.z + f.fs * 0.5, pz: f.z + f.fs * 2.7, y: 3.5 });
+  }
+  // slim lamp posts for the lake promenade — the only new geometry here
+  const lpGeo = new THREE.CylinderGeometry(0.06, 0.09, 4.3, 6);
+  lpGeo.translate(0, 2.15, 0);
+  const lpMat = new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.6, metalness: 0.4 });
+  const lpMesh = new THREE.InstancedMesh(lpGeo, lpMat, Math.max(lakeSpots.length, 1));
+  lakeSpots.forEach((p, i) => put(lpMesh, i, p.x, 0, p.z));
+  lpMesh.count = lakeSpots.length;
+  lpMesh.instanceMatrix.needsUpdate = true;
+  group.add(noCast(lpMesh));
+
+  // heads: OQ poles + lake posts + wall brackets — one instanced mesh.
+  // Halo sprites only for the elevated street/lake lamps: an eye-level wall
+  // halo read as a floating orange disc when the camera passed close (code144).
+  const headSpots = lampSpots
+    .concat(lakeSpots.map((p) => ({ x: p.x, z: p.z, y: 4.42 })))
+    .concat(wallSpots);
+  const glowSrc = lampSpots.concat(lakeSpots.map((p) => ({ x: p.x, z: p.z, y: 4.27 })));
   const headGeo = new THREE.BoxGeometry(0.36, 0.15, 0.36);
   const headMat = new THREE.MeshStandardMaterial({
     color: 0x8a8f96, emissive: 0xffd9a0, emissiveIntensity: 0.4, roughness: 0.4, metalness: 0.4,
   });
-  const headMesh = new THREE.InstancedMesh(headGeo, headMat, Math.max(poles.length, 1));
-  const glowPos = new Float32Array(Math.max(poles.length, 1) * 3);
-  poles.forEach((p, i) => {
-    put(headMesh, i, p.x, 7.1, p.z);
-    glowPos[i * 3] = p.x; glowPos[i * 3 + 1] = 6.95; glowPos[i * 3 + 2] = p.z;
+  const headMesh = new THREE.InstancedMesh(headGeo, headMat, Math.max(headSpots.length, 1));
+  const glowPos = new Float32Array(Math.max(glowSrc.length, 1) * 3);
+  headSpots.forEach((p, i) => put(headMesh, i, p.x, p.y, p.z));
+  glowSrc.forEach((p, i) => {
+    glowPos[i * 3] = p.x; glowPos[i * 3 + 1] = p.y; glowPos[i * 3 + 2] = p.z;
   });
-  headMesh.count = poles.length;
+  headMesh.count = headSpots.length;
   headMesh.instanceMatrix.needsUpdate = true;
   group.add(noCast(headMesh));
 
   const glowGeo = new THREE.BufferGeometry();
   glowGeo.setAttribute('position', new THREE.BufferAttribute(glowPos, 3));
   const glowMat = new THREE.PointsMaterial({
-    map: TX.glow, color: 0xffd9a0, size: 2.6, sizeAttenuation: true,
+    map: TX.glow, color: 0xffd9a0, size: 1.7, sizeAttenuation: true,  // code144: 2.6 read as a solid orange disc when standing under a pole
     transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const glowPts = new THREE.Points(glowGeo, glowMat);
@@ -216,16 +279,30 @@ export function buildProps(THREE, city, opts = {}) {
   glowPts.userData.noCast = true;
   group.add(glowPts);
 
-  // fake light pools on the ground under each lamp (night street-light falloff)
-  const poolGeo = new THREE.PlaneGeometry(7.5, 7.5);
+  // fake light pools on the ground under each lamp (night street-light falloff);
+  // unit quad + per-instance scale: OQ street pools, lake promenade pools,
+  // and smaller warm spill in front of the wall-lamped OQ shopfronts
+  const poolGeo = new THREE.PlaneGeometry(1, 1);
   poolGeo.rotateX(-Math.PI / 2);
   const poolMat = new THREE.MeshBasicMaterial({
     map: TX.glow, color: 0xffd9a0, transparent: true, opacity: 0,
     depthWrite: false, blending: THREE.AdditiveBlending,
   });
-  const poolMesh = new THREE.InstancedMesh(poolGeo, poolMat, Math.max(poles.length, 1));
-  poles.forEach((p, i) => put(poolMesh, i, p.x, 0.07, p.z));
-  poolMesh.count = poles.length;
+  const poolSrc = [];
+  lampSpots.forEach((p) => poolSrc.push([p.x, p.pz, 9.0, 9.0]));
+  lakeSpots.forEach((p) => poolSrc.push([p.x, p.z, 6.5, 6.5]));
+  wallSpots.forEach((w) => poolSrc.push([w.x, w.pz, 4.6, 4.2]));
+  const poolMesh = new THREE.InstancedMesh(poolGeo, poolMat, Math.max(poolSrc.length, 1));
+  {
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+    const pv = new THREE.Vector3(), sv = new THREE.Vector3();
+    poolSrc.forEach((s, i) => {
+      pv.set(s[0], 0.07, s[1]); sv.set(s[2], 1, s[3]);
+      m4.compose(pv, q, sv);
+      poolMesh.setMatrixAt(i, m4);
+    });
+  }
+  poolMesh.count = poolSrc.length;
   poolMesh.instanceMatrix.needsUpdate = true;
   poolMesh.frustumCulled = false; poolMesh.visible = false;
   poolMesh.userData.noCast = true;
@@ -235,7 +312,8 @@ export function buildProps(THREE, city, opts = {}) {
   // Emissive sprites never show up in the PBR road's specular, so the
   // "reflections" of lamps / neon signs / lanterns on wet asphalt are faked
   // with soft additive quads stretched along the street under each light.
-  poles.forEach((p) => streakSrc.push([p.x, p.z, 6.5, 0.8, 0xffd9a0]));
+  lampSpots.forEach((p) => streakSrc.push([p.x, p.pz, 6.5, 0.8, 0xffd9a0]));
+  lakeSpots.forEach((p) => streakSrc.push([p.x, p.z, 5.5, 0.7, 0xffd9a0]));
   const streakGeo = new THREE.PlaneGeometry(1, 1);
   streakGeo.rotateX(-Math.PI / 2);
   const streakMat = new THREE.MeshBasicMaterial({
