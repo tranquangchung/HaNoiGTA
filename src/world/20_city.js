@@ -1098,6 +1098,7 @@ export function buildCity(THREE, opts = {}) {
     [252, -20, 271, -16], [568, -618, 560, -980], [320, -60, 266, -48],
     [192, -164, 320, -184], [-207.5, -403.8, -240, -424], [1420, -160, 1420, -40],
     [940, -160, 900, -160], [380, 760, 980, 760],
+    [880, -160, 1440, -160],   // GIAO LẠI #5: Long Bien deck + both ramps — ground trees poking through
     [420, 460, 900, 460], [420, 940, 900, 940], [420, 440, 420, 960], [900, 440, 900, 960],
   ];
   function nearSeg(x, z, x0, z0, x1, z1, r) {
@@ -1624,9 +1625,11 @@ export function buildCity(THREE, opts = {}) {
       const ac = awnCols[Math.floor(rng() * awnCols.length)];
       LI.awning.push({ x, y: 2.95, z: zf + faceS * 0.85, rx: faceS * 0.28,
                        sx: w - 0.4, sy: 0.1, sz: 1.7, c: ac });
-      // two steel posts hold the awning up — no floating tarps
-      LI.awPost.push({ x: x - (w / 2 - 0.45), y: 0, z: zf + faceS * 1.55, sx: 0.07, sy: 2.9, sz: 0.07, c: 0x3a3f44 });
-      LI.awPost.push({ x: x + (w / 2 - 0.45), y: 0, z: zf + faceS * 1.55, sx: 0.07, sy: 2.9, sz: 0.07, c: 0x3a3f44 });
+      // two steel posts hold the awning up — no floating tarps.
+      // GIAO LẠI #2: 2.9 left the tip poking through the tilted tarp (outer edge
+      // dips to ~2.71 at the post line); 2.72 ends inside the tarp, no knob.
+      LI.awPost.push({ x: x - (w / 2 - 0.45), y: 0, z: zf + faceS * 1.55, sx: 0.07, sy: 2.72, sz: 0.07, c: 0x3a3f44 });
+      LI.awPost.push({ x: x + (w / 2 - 0.45), y: 0, z: zf + faceS * 1.55, sx: 0.07, sy: 2.72, sz: 0.07, c: 0x3a3f44 });
     }
     addBoxCol(x, zc, w, d, h, 0);
   }
@@ -2080,6 +2083,21 @@ export function buildCity(THREE, opts = {}) {
     // the green grass (player report) — plaza now shows the authored hex
     T.srgb(true);
     flat.push(T.box(264, 0.07, 264, cx, 0, cz, KIT.concrete)); // plaza
+    T.srgb(false);
+    // GIAO LẠI #1: the bare sheet read as blank paper — pave it with the
+    // existing brick tile (the one extra draw), stone rim, four lawn plots
+    // leaving the cross + ring paths open, and corner planters at the rim.
+    tiledPatch(264, 264, cx, cz, 0.045, 4);
+    T.srgb(true);   // authored colours: without this the lawns wash out to near white
+    for (const s of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      flat.push(T.box(264, 0.1, 1.4, cx, 0.06, cz + s[1] * 131.3, KIT.concrete));
+      flat.push(T.box(1.4, 0.1, 261.2, cx + s[0] * 131.3, 0.06, cz, KIT.concrete));
+      flat.push(T.box(64, 0.1, 64, cx + s[0] * 64, 0.07, cz + s[1] * 64, KIT.grass));
+      const px = cx + s[0] * 120, pz = cz + s[1] * 120;
+      flat.push(T.box(2.6, 0.9, 2.6, px, 0.45, pz, KIT.concrete));
+      flat.push(T.box(2.2, 0.7, 2.2, px, 1.15, pz, KIT.leaf));
+      addBoxCol(px, pz, 2.6, 2.6, 1.5, 0);
+    }
     T.srgb(false);
     // stately colonial building helper
     function stately(x, z, ry, w, d, h, col) {
