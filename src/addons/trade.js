@@ -413,11 +413,56 @@ export function create(ctx) {
       emissiveIntensity: 0.35, side: THREE.DoubleSide, roughness: 0.8 });
     const board = new THREE.Mesh(boardGeo, boardMat);
     board.position.set(0, 4.08, 0.95); board.rotation.y = Math.PI / 2;  // perpendicular to the street
-    root.add(board);
+    // VIEC code89: window.__VB_OFF__ restores the old storefront for before/after shots
+    if (shop.id !== 'hangbac' || window.__VB_OFF__) root.add(board);   // gold shop gets a big blade instead
+    if (shop.id === 'hangbac' && !window.__VB_OFF__) {
+      // VIEC code89: the gold shop must read from BOTH street ends — big
+      // double-sided "TIỆM VÀNG HÀNG BẠC" blade hanging under the arm
+      // (perpendicular to the street) + glass display case, gold-red.
+      // Sidewalk footprint only; nothing above covers the facade.
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 288;
+      const g2 = c.getContext('2d');
+      g2.fillStyle = '#8f1616'; roundRect(g2, 6, 6, 1012, 276, 26); g2.fill();
+      g2.lineWidth = 12; g2.strokeStyle = '#ffd24a'; g2.stroke();
+      g2.fillStyle = '#ffd24a'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+      g2.font = '900 104px system-ui, sans-serif';
+      g2.fillText('TIỆM VÀNG HÀNG BẠC', 512, 148, 950);
+      const st = new THREE.CanvasTexture(c); st.colorSpace = THREE.SRGBColorSpace; st.anisotropy = 4;
+      const smat = new THREE.MeshStandardMaterial({ map: st, emissiveMap: st, emissive: 0xffffff,
+        emissiveIntensity: 0.5, roughness: 0.7, side: THREE.FrontSide });
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.95, 3.2),
+        new THREE.MeshStandardMaterial({ color: 0x8f1616, roughness: 0.7 }));
+      blade.position.set(0, 4.15, 1.15); root.add(blade);
+      const faceF = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 0.87), smat);
+      faceF.position.set(0.056, 4.15, 1.15); faceF.rotation.y = Math.PI / 2; root.add(faceF);
+      const faceB = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 0.87), smat);
+      faceB.position.set(-0.056, 4.15, 1.15); faceB.rotation.y = -Math.PI / 2; root.add(faceB);
+      // glass display case on the sidewalk, to one side of the post
+      const caseX = 1.9;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.55, 0.7),
+        new THREE.MeshStandardMaterial({ color: 0x5a3a1a, roughness: 0.6 }));
+      base.position.set(caseX, 0.275, 0.9); root.add(base);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.5, 0.6),
+        new THREE.MeshStandardMaterial({ color: 0xbfe0f5, transparent: true, opacity: 0.38, roughness: 0.08, metalness: 0.1 }));
+      glass.position.set(caseX, 0.8, 0.9); root.add(glass);
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 0.7), goldMat);
+      rim.position.set(caseX, 1.08, 0.9); root.add(rim);
+      for (let i = 0; i < 3; i++) {           // gold ingots inside the case
+        const ing = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.2), goldMat);
+        ing.position.set(caseX - 0.5 + i * 0.5, 0.61, 0.9); root.add(ing);
+      }
+      // red valance over the entrance, gold trim —ties the gold-red scheme
+      const val = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.4, 0.08),
+        new THREE.MeshStandardMaterial({ color: 0xc01818, roughness: 0.7 }));
+      val.position.set(0, 3.35, -0.15); root.add(val);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.07, 0.1), goldMat);
+      trim.position.set(0, 3.12, -0.15); root.add(trim);
+    }
     const lan = new THREE.Mesh(lanGeo, lanMat); lan.scale.set(1, 1.25, 1); lan.position.set(0, 3.95, 2.1); root.add(lan);
     const cap1 = new THREE.Mesh(capGeo, goldMat); cap1.position.set(0, 4.35, 2.1); root.add(cap1);
     const cap2 = new THREE.Mesh(capGeo, goldMat); cap2.position.set(0, 3.55, 2.1); root.add(cap2);
-    // VIEC round 2: bỏ vòng vàng dưới chân tiệm — đèn lồng + biển hiệu đủ nhận diện
+    if (shop.id === 'hangbac' && !window.__VB_OFF__) { lan.visible = false; cap1.visible = false; cap2.visible = false; }  // lanterns would sit on the blade sign
+    // VIEC round 2: bỏ vòng vàng dưới chân tiệm — biển hiệu + tủ kính đủ nhận diện
     // depthTest off so the shop name stays readable when awnings clip the sprite
     const spMat = new THREE.SpriteMaterial({ map: texName, transparent: true, depthWrite: false, depthTest: false, fog: false });
     const label = new THREE.Sprite(spMat);

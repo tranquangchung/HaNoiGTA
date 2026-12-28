@@ -677,6 +677,38 @@ export function create(ctx) {
   const L_laundry = layer('laundry', laundryGeo, matV, { radius: 110, color: true, low: 0.14, lowR: 40 });
   const L_shut = layer('shutter', shutterGeo, matShutter, { radius: 120, color: true });
   const L_sign = layer('sign', signGeo, matSign, { radius: 180, uv: true });
+  // VIEC code89: placed-sign log (tools/studio/bien_hieu_test.py) + skip table —
+  // a random street sign must not claim a different trade next to a B buy point.
+  // { x, z, r, keep }: within r of (x,z) only signs whose word includes one of
+  // `keep` survive; keep = [] drops every random sign there. rng draws are never
+  // skipped, so the rest of the seeded world stays byte-identical.
+  const signLog = [];
+  // VIEC code89 #3 audit (tools/studio/bien_hieu_test.py): 13 buy points had a
+  // random sign of a DIFFERENT trade within 6 m. keep = food/repair words that
+  // may still pass; everything else there is dropped (draws untouched).
+  const FOOD = ['PHỞ', 'CƠM', 'BÚN', 'BÁNH', 'CHÈ', 'XÔI', 'LẨU', 'NƯỚNG', 'NHẬU',
+    'GÀ', 'VỊT', 'HẢI SẢN', 'NEM', 'TRỨNG', 'PATE', 'RƯỢU', 'TRÀ', 'CAFÉ'];
+  const signSkip = window.__VB_OFF__ ? [] : [   // __VB_OFF__: pre-fix world for before/after shots
+    { x: 599, z: -178.4, r: 6, keep: [] },      // Hàng Bạc (tiệm vàng): biển TẠP HOÁ 3.7 m
+    { x: 413, z: -116.4, r: 6, keep: [] },      // Hàng Gai: biển BIA HƠI 1.9 m
+    { x: 537, z: -375.6, r: 6, keep: [] },      // Hàng Đường: biển CAFE 1.5 m
+    { x: 661, z: -561.6, r: 6, keep: [] },      // cầm đồ: biển NHÀ NGHỈ 2.5 m
+    { x: 348, z: -302.1, r: 6, keep: FOOD },    // Phở Bát Đàn: biển GIÀY DÉP 2.2 m
+    { x: 458, z: -178.1, r: 6, keep: FOOD },    // Ốc luộc Đinh Liệt: biển GIẶT LÀ 1.9 m
+    { x: 470, z: -189.4, r: 6, keep: FOOD },    // Cháo sườn bà Hợi: biển NHÀ NGHỈ 1.0 m
+    { x: 466, z: -364.6, r: 6, keep: FOOD },    // Bún riêu chị Thu: biển TẠP HOÁ 4.1 m
+    { x: 732, z: -437.4, r: 6, keep: FOOD },    // Chè chị Dung: biển ĐIỆN NƯỚC 5.7 m
+    { x: 466, z: -550.6, r: 6, keep: FOOD },    // Bún đậu chị Huệ: biển GIẶT LÀ 1.9 m
+    { x: 466, z: -612.6, r: 6, keep: FOOD },    // Cháo sườn cô Vân: biển TẠP HOÁ 4.0 m
+    { x: 785, z: -303.4, r: 6, keep: ['SỬA', 'XE', 'KHOÁ', 'VÁ'] }, // quán vá xe: biển BIA HƠI 2.3 m
+    { x: 613.8, z: -304.3, r: 6, keep: ['BIA'] },                   // quán bia hơi: biển TẠP HOÁ 3.4 m
+  ];
+  const signAllowed = (x, z, word) => {
+    for (const s of signSkip)
+      if ((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) < s.r * s.r)
+        return s.keep.some((w) => word.includes(w));   // keep:[] drops every sign there
+    return true;
+  };
   const L_tree = layer('tree', treeGeo, matV, { solid: true, radius: 330, color: true, cast: true, ground: true, low: 0.95, lowR: 75 });
   const L_lamp = layer('lamp', lampPoleGeo, matV, { solid: true, radius: 330, ground: true });
   const L_head = layer('lamphead', lampHeadGeo, matLampHead, { solid: true, radius: 330 });
@@ -987,10 +1019,15 @@ export function create(ctx) {
           const vi = (r01() * signUV.v.length) | 0;
           const side = r01() < 0.5 ? -1 : 1;
           const h = 1.7 + r01() * 0.8;
-          addT(L_sign, f.x + side * (half - 0.25), 4.0 + h / 2 + r01() * 1.6, f.z + out * 0.5, Math.PI / 2,
-            0.62, h, 0.07, null, r01() * 0.9, 0, 0, signUV.v[vi]);
-          // bracket rod into the wall
-          addSeg(L_cable, f.x + side * (half - 0.25), 4.2, f.z, f.x + side * (half - 0.25), 4.2, f.z + out * 0.85, 0.025, 0);
+          const sy = 4.0 + h / 2 + r01() * 1.6;
+          const srk = r01() * 0.9;
+          const sx = f.x + side * (half - 0.25), sz = f.z + out * 0.5;
+          if (signAllowed(sx, sz, V_WORDS[vi].join(' '))) {
+            addT(L_sign, sx, sy, sz, Math.PI / 2, 0.62, h, 0.07, null, srk, 0, 0, signUV.v[vi]);
+            // bracket rod into the wall
+            addSeg(L_cable, sx, 4.2, f.z, sx, 4.2, f.z + out * 0.85, 0.025, 0);
+            signLog.push({ k: 'v', x: sx, z: sz, y: sy, w: V_WORDS[vi].join(' ') });
+          }
         }
         // horizontal board: over open shop (below the existing awning signs) or upper-floor banner
         if (r01() < (f.open ? 0.45 : 0.25)) {
@@ -998,7 +1035,12 @@ export function create(ctx) {
           const upper = !f.open || r01() < 0.4;
           const w = Math.min(f.w - 0.5, 3.6);
           const y = upper ? 3.15 + 1.9 + r01() * 2.8 : 2.95;
-          addT(L_sign, f.x, y, f.z + out * (upper ? 0.1 : 0.3), ryF, w, w * 0.3125, 0.06, null, r01(), 0, 0, signUV.h[hi]);
+          const rk = r01();
+          const hword = H_WORDS[hi % H_WORDS.length][0];
+          if (signAllowed(f.x, f.z, hword)) {
+            addT(L_sign, f.x, y, f.z + out * (upper ? 0.1 : 0.3), ryF, w, w * 0.3125, 0.06, null, rk, 0, 0, signUV.h[hi]);
+            signLog.push({ k: 'h', x: f.x, z: f.z + out * (upper ? 0.1 : 0.3), y, w: hword });
+          }
         }
       }
     }
@@ -1698,6 +1740,24 @@ export function create(ctx) {
     for (const L of layers) repack(L, px, pz, dens);
     applyVis();
   }
+  // VIEC code89: collapse sign instances within r of (x,z) to zero scale and
+  // drop them from the audit log. nails.js places its stalls with UNSEEDED
+  // Math.random after dressing is built, so a coordinate signSkip cannot cover
+  // them — this runs once from frame() as soon as the stalls exist.
+  function hideSignsNear(x, z, r) {
+    const L = L_sign, M = L.M, r2 = r * r;
+    let hit = 0;
+    for (let i = 0; i < L.total; i++) {
+      const o = i * 16, dx = M[o + 12] - x, dz = M[o + 14] - z;
+      if (dx * dx + dz * dz < r2) { M[o] = 0; M[o + 5] = 0; M[o + 10] = 0; hit++; }
+    }
+    for (let i = signLog.length - 1; i >= 0; i--) {
+      const s = signLog[i], dx = s.x - x, dz = s.z - z;
+      if (dx * dx + dz * dz < r2) signLog.splice(i, 1);
+    }
+    return hit;
+  }
+  let nailSignDone = false;
   function applyVis() {
     const nk = ctx.night || 0;
     for (const L of layers) {
@@ -1714,6 +1774,11 @@ export function create(ctx) {
       trim.frame(dt);
       dens = densityNow();   // two compares; a preset change applies on the next frame
       refresh(false);
+      if (!window.__VB_OFF__ && !nailSignDone && ctx.nails && ctx.nails.stalls && ctx.nails.stalls.length) {
+        nailSignDone = true;
+        for (const s of ctx.nails.stalls) hideSignsNear(s.x, s.z, 6);
+        refresh(true);
+      }
       stoolUpdate(dt);
       const nk = ctx.night || 0;
       if (Math.abs(nk - lastNight) > 0.004) {
@@ -1753,6 +1818,7 @@ export function create(ctx) {
       return out;
     },
     roadDist,
+    signs() { return signLog.map((s) => [s.k, +s.x.toFixed(2), +s.z.toFixed(2), +s.y.toFixed(2), s.w]); },
     nearScooter(x, z, r) {
       const M = L_bike.M;
       for (let i = 0; i < M.length; i += 16) if ((M[i + 12] - x) ** 2 + (M[i + 14] - z) ** 2 < r * r) return true;
