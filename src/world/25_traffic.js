@@ -643,6 +643,18 @@ export function buildTraffic(THREE, city, opts = {}) {
     const latE = v.lat * v.dir;
     px += e.uz * latE; pz -= e.ux * latE;
     v.x = px; v.z = pz;
+    // code118: rear-end dodge — after a moving NPC is rear-ended it drifts to
+    // the right edge of its lane and eases back over ~3 s (sin curve), and
+    // ignores the player-repel slowdown so it really pulls away (ch3m14
+    // death-loop fix). Stays inside the ±0.4 w lane clamp = still on roadway.
+    let dodging = false;
+    if (v.dodge > 0) {
+      dodging = true;
+      v.dodge -= dt;
+      const s = Math.sin(Math.PI * clamp(1 - Math.max(v.dodge, 0) / 3, 0, 1));
+      v.lat = clamp(v.dodgeLat0 - 1.1 * s, -e.w * 0.4, e.w * 0.4);
+      if (v.dodge <= 0) { v.dodge = 0; dodging = false; }
+    }
     let target = v.base;
     // everybody stops at red (each at their own distance, so they do not pile up), creeps through amber
     const dEnd = v.dir > 0 ? (1 - v.t) * e.len : v.t * e.len;
@@ -658,8 +670,9 @@ export function buildTraffic(THREE, city, opts = {}) {
     // BUG_035001 #5: car-following cap — a leader within ~14 m ahead on the
     // same edge limits this vehicle's speed (set by the pair pass in update)
     if (v.fc != null && target > v.fc) target = v.fc;
-    // slow-down repel so traffic parts around the player
-    if (pp) {
+    // slow-down repel so traffic parts around the player (skipped while
+    // dodging: the rear-ended NPC must accelerate away, not brake again)
+    if (pp && !dodging) {
       const dx = px - pp.x, dz = pz - pp.z, d2 = dx * dx + dz * dz;
       if (d2 < 49) {
         const d = Math.sqrt(d2) || 0.001;
@@ -701,6 +714,7 @@ export function buildTraffic(THREE, city, opts = {}) {
       const frac = clamp(over / ne.len, 0, 1);
       v.t = v.dir > 0 ? frac : 1 - frac;
       v.lat = -ne.w * 0.22 * (0.7 + 0.6 * rng());
+      if (v.dodge > 0) v.dodge = 0;   // code118: dodge lat0 does not carry across edges
     }
   }
   // ---- per-frame instance matrix writes ----
@@ -899,7 +913,7 @@ export function buildTraffic(THREE, city, opts = {}) {
       for (let i = 0; i < allV.length; i++) {
         const v = allV[i];
         const dx = pvs.x - v.x, dz = pvs.z - v.z;
-        if (dx * dx + dz * dz > 49) continue;
+        if (dx * dx + dz * dz > 49) { v.hitLock = 0; continue; }   // code118: out of range → unlock
         // Contact follows the drawn shapes: the other vehicle is its real rectangle, the player's
         // is as wide and long as the bike (or car). Circles stopped you beside a bus without
         // touching it and let you ride into its nose.
@@ -911,10 +925,20 @@ export function buildTraffic(THREE, city, opts = {}) {
         const nx = ol * e.uz + of * e.ux, nz = -ol * e.ux + of * e.uz;
         const along = Math.abs(Math.sin(pvs.heading) * nx + Math.cos(pvs.heading) * nz);
         const reach = pr < 1 ? 0.35 + 0.5 * along : 0.85 + 0.95 * along;
-        if (d >= reach) continue;
+        // code118: one hit per contact — the same vehicle counts again only
+        // after a real separation (> 1 m past contact reach). Push-out and
+        // bounce below still run every frame so physics is unchanged.
+        if (d >= reach) { if (v.hitLock && d - reach > 1) v.hitLock = 0; continue; }
         push += reach - d;
         pvs.x += nx * push; pvs.z += nz * push;           // push the player out
         const vn = pvs.vx * nx + pvs.vz * nz, rel = Math.abs(vn);
+        if (vn < 0) {                                     // closing → bounce + slow
+          pvs.vx -= nx * vn * 1.4; pvs.vz -= nz * vn * 1.4;
+          pvs.vx *= 0.72; pvs.vz *= 0.72;
+          pvs.speed = Math.hypot(pvs.vx, pvs.vz);
+        }
+        if (v.hitLock) continue;                          // already counted this contact
+        v.hitLock = 1;
         // LOI #53: attribute fault so law missions can excuse NPC aggression.
         // NPC velocity is exact — moveVehicle integrates v.t along edge
         // E[v.edge] at rate v.dir * v.cur, so the vector is (ux, uz)*dir*cur.
@@ -928,16 +952,23 @@ export function buildTraffic(THREE, city, opts = {}) {
         const ev = E[v.edge];
         const vnpc = (ev.ux * v.dir * v.cur) * nx + (ev.uz * v.dir * v.cur) * nz;
         _imp.fault = (vnpc >= 1.0 && vnpc > -vn + 0.5) ? 'npc' : 'player';
-        if (vn < 0) {                                     // closing → bounce + slow
-          pvs.vx -= nx * vn * 1.4; pvs.vz -= nz * vn * 1.4;
-          pvs.vx *= 0.72; pvs.vz *= 0.72;
-          pvs.speed = Math.hypot(pvs.vx, pvs.vz);
-        }
         if (vehHitCd <= 0) {                              // honk + brake (throttled 0.4 s)
           vehHitCd = 0.4;
-          v.cur *= 0.45;                                  // slows / reacts — once per hit:
-                                                          // per-frame braking deadlocked the
-                                                          // player behind a creeping AI car
+          // code118: rear-end, same direction — braking the NPC (old
+          // v.cur *= 0.45) made it crawl and the player re-impact every
+          // ~2.5 s (ch3m14 death loop). Now a MOVING same-direction NPC it
+          // rear-ended honks, nudges its speed up and drifts right for ~3 s.
+          // Stopped/slow NPCs, head-on and side hits keep the old brake.
+          const nvx = ev.ux * v.dir, nvz = ev.uz * v.dir;
+          const rearEnd = v.cur > 1.0 && vn < 0 &&
+            Math.sin(pvs.heading) * nvx + Math.cos(pvs.heading) * nvz > 0.5 &&
+            nx * nvx + nz * nvz < -0.5;
+          if (rearEnd) {
+            v.cur = Math.min(v.cur + 1.5, v.base * 1.25);
+            v.dodge = 3.0; v.dodgeLat0 = v.lat;
+          } else {
+            v.cur *= 0.45;                               // slows / reacts — once per hit
+          }
           if (audio && audio.horn) audio.horn(v.kind === 'car' ? 'car' : v.kind === 'bus' ? 'bus' : 'scooter');
           if (honkCb) honkCb(v.kind, v.x, v.z);
           stats.honks++;
