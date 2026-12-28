@@ -189,8 +189,15 @@ function jamShove(q, city, v) {
     const sx = Math.sin(fd.a), sz = Math.cos(fd.a);
     // q49 E2: nudge as far as the free march allows (was capped at 1.0 m, too
     // short to clear the corner pocket at -418,491)
+    // sua2 bug1: anchor the march to a FIXED origin. q.x/q.z move each probe,
+    // so adding d each time accumulated quadratically: d=0.2..2.4 summed to
+    // 15.6 m in ONE shove (watcher: single 1/60 s step of exactly 15.6 m).
+    const ox = q.x, oz = q.z;
+    const isWater = typeof city.waterAt === 'function';
     for (let d = 0.2; d <= Math.min(2.4, fd.d); d += 0.2) {
-      const px = q.x + sx * d, pz = q.z + sz * d;
+      const px = ox + sx * d, pz = oz + sz * d;
+      // sua2 bug1: never march into the lake — stop at the water edge
+      if (isWater && city.waterAt(px, pz, q.y || 0)) break;
       const hits = city.colliders.query(px, pz, R2 + 0.25) || [];
       let blocked = false;
       for (const o of hits) {

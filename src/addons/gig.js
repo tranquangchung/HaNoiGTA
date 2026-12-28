@@ -297,13 +297,21 @@ export function create(ctx) {
       let payLen = rd.len;
       if (spId === 'doi') payLen = rd.len + rd2.len;                 // both legs
       const f = fare(kind, Math.round(payLen), { hours: hours(), raining: raining() });
-      let pay = f.pay;
-      if (spId === 'doi') pay += 15000;
-      else if (spId === 'voi') pay = Math.round(pay * 1.6 / 1000) * 1000;
-      else if (spId === 'vo') pay = Math.round(pay * 1.4 / 1000) * 1000;
-      else if (spId === 'ho') pay = Math.round(pay * 1.2 / 1000) * 1000;
-      else if (spId === 'cham' || spId === 'gap') pay = Math.round(pay * 1.5 / 1000) * 1000;
-      else if (spId === 'khuya') pay = Math.round(pay * 1.6 / 1000) * 1000;
+      // sua2 bug2: the offer must show what complete() actually pays. complete()
+      // re-runs fare with mult:o.mult, so peak/rain/night apply twice there; the
+      // quote mirrors that same call with a clean on-time outcome, so quoted =
+      // paid (owner: keep the PAID amount, fix the QUOTED one). tip/late/spill
+      // stay as separate toast lines in complete().
+      let pay;
+      if (spId === 'bom') pay = f.pay;                    // rare kind: still never announced
+      else if (spId === 'doicho') {
+        const q = Math.max(60, Math.round(payLen));       // quote over planned len (traveled ~= len)
+        const evQ = Math.round(fare('ong', q, { hours: hours(), raining: raining(), mult: f.mult }).pay / 1000) * 1000 + 10000;
+        pay = specialPay('doicho', 0, { pay: evQ });      // same rule as complete()'s never-switched pay
+      } else {
+        const baseQ = fare(kind, Math.round(payLen), { hours: hours(), raining: raining(), mult: f.mult }).pay;
+        pay = specialPay(spId, baseQ, { late: false, spilled: false, fell: false, rough: false, intact: spId === 'vo' ? VO_INTACT : null, bail: false, vomit: false });
+      }
       recent.push(a.id, b.id);
       if (b2) recent.push(b2.id);
       while (recent.length > 10) recent.shift();       // 5 orders × 2 spots
@@ -406,6 +414,22 @@ export function create(ctx) {
   // plain text only, same no-emoji rule as the offer box. innerHTML is only
   // touched when the string changes (distance updates ~1×/s while riding).
   let trackTxt = '';
+  // sua2 bug4: MỘT chuẩn khoảng cách cho tracker + nhãn map = độ dài ĐƯỜNG ĐI
+  // (cùng chuẩn với offer/toast), không phải khoảng thẳng. route() là Dijkstra
+  // nên cache lại: chỉ tính mới ~1.6 lần/giây hoặc khi đích/người đi đổi nhiều.
+  const liveC = { t: -9, px: 0, pz: 0, tx: NaN, tz: NaN, d: 0 };
+  function liveD(p, tgt) {
+    const straight = Math.hypot(p.x - tgt.x, p.z - tgt.z);
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+    if (now - liveC.t > 0.6 || liveC.tx !== tgt.x || liveC.tz !== tgt.z ||
+        Math.hypot(p.x - liveC.px, p.z - liveC.pz) > 12) {
+      liveC.t = now; liveC.px = p.x; liveC.pz = p.z; liveC.tx = tgt.x; liveC.tz = tgt.z;
+      const a = snap(p.x, p.z), b = snap(tgt.x, tgt.z);
+      const r = (a && b) ? route(a, b) : null;
+      liveC.d = r ? r.len : straight;
+    }
+    return liveC.d;
+  }
   function syncTrack() {
     dom();
     if (!trackEl) return;
@@ -418,7 +442,8 @@ export function create(ctx) {
     // bom leg 2: the target flips back to the sender (green flag)
     const backBom = o.sp === 'bom' && o.leg === 2 && !goPickup;
     const tgt = goPickup ? o.ptA : o.ptB;
-    const d = Math.hypot(p.x - tgt.x, p.z - tgt.z);
+    // sua2 bug4: route length (same standard as offer/toast), not straight-line
+    const d = liveD(p, tgt);
     const head = backBom ? 'TRẢ HÀNG — NGƯỜI GỬI' : goPickup
       ? (o.kind === 'ong' ? 'ĐANG TỚI ĐÓN KHÁCH' : 'ĐANG TỚI LẤY HÀNG')
       : (o.kind === 'ong' ? 'ĐANG CHỞ KHÁCH' : 'ĐANG CHỞ HÀNG · ' + o.goods);
@@ -438,9 +463,10 @@ export function create(ctx) {
       else if (o.sp === 'bom' && o.leg === 2) extra = 'Trả người gửi';
     }
     const html =
-      // VIEC code72: both legs are GREEN now — drop is told apart by shape+text, not colour
+      // sua2 bug3: the caption uses the SAME word as the flag (Đón/Giao) — the
+      // hard-coded "Cờ xanh:" lied on the drop leg and read like the race gate
       `<div style="font-weight:800;color:#8ff5b2">${head}</div>` +
-      `<div>Cờ xanh: ${spot} · còn ${dm(d)}</div>` +
+      `<div>${goPickup || backBom ? 'Đón' : 'Giao'}: ${spot} · còn ${dm(d)}</div>` +
       (extra ? `<div style="color:#7ec8ff">${extra}</div>` : '');
     if (html !== trackTxt) { trackEl.innerHTML = html; trackTxt = html; }
     if (trackEl.style.display !== 'block') trackEl.style.display = 'block';
@@ -1110,7 +1136,7 @@ export function create(ctx) {
         g.stroke();
       };
       // one route line at a time — the active leg only, in the colour of the flag it leads to
-      line(goPickup ? o.routeP.pts : o.routeD.pts, goPickup ? '#00d26a' : '#ffd166');
+      line(goPickup ? o.routeP.pts : o.routeD.pts, (goPickup || backBom) ? '#00d26a' : '#ffd166');
       const word = (vi, en2) => (en ? en2 : vi);
       // VIEC code86: from accept on, BOTH flags on both maps — green at the
       // pickup, yellow at the drop. Scale with map size (MS) like other layers.
@@ -1145,7 +1171,9 @@ export function create(ctx) {
       const [ax, ay] = pin(o.ptA.x, o.ptA.z);
       const [bx, by] = pin(o.ptB.x, o.ptB.z);
       flag(ax, ay, '#00d26a');
-      flag(bx, by, '#ffd166');
+      // sua2 bug3: bom leg 2 — ptB was flipped onto the sender, so a yellow
+      // "Giao" flag there would double-mark the Đón square; draw it only on leg 1
+      if (!backBom) flag(bx, by, '#ffd166');
       const cap = (x, y, t, col) => {
         g.goalName = g.imp = true;   // the big map keeps only important names
         g.font = '800 ' + Math.round((big ? 13 : 10) * k) + 'px system-ui,sans-serif';
@@ -1156,7 +1184,8 @@ export function create(ctx) {
         g.fillStyle = col; g.fillText(t, cx, cy); g.textAlign = 'left';
         g.goalName = g.imp = false;
       };
-      cap(ax, ay, word('Đón', 'Pick'), '#5dffa8'); cap(bx, by, word('Giao', 'Drop'), '#ffd166');
+      cap(ax, ay, word('Đón', 'Pick'), '#5dffa8');
+      if (!backBom) cap(bx, by, word('Giao', 'Drop'), '#ffd166');
       // arrow at the rider pointing at the target + metre count (VIEC code43 r2)
       const p = ps();
       if (p) {
@@ -1164,10 +1193,12 @@ export function create(ctx) {
         const [tx, ty] = pin(tgt.x, tgt.z);
         g.save(); g.translate(px, py); g.rotate(Math.atan2(ty - py, tx - px));
         g.beginPath(); g.moveTo(9 * k, 0); g.lineTo(-4 * k, 5.5 * k); g.lineTo(-4 * k, -5.5 * k); g.closePath();
-        g.fillStyle = (goPickup ? '#00d26a' : '#ffd166'); g.fill(); g.restore();
-        const dm = Math.round(Math.hypot(p.x - tgt.x, p.z - tgt.z));
+        g.fillStyle = ((goPickup || backBom) ? '#00d26a' : '#ffd166'); g.fill(); g.restore();
+        // sua2 bug4: same route-length standard as the tracker (choiC-1 mục 4)
+        const dm = Math.round(liveD(p, tgt));
         const spot = (goPickup || backBom ? o.spotA : o.spotB).vi || '';
-        const lab = 'Grap · ' + word(goPickup ? 'Đón' : 'Giao', goPickup ? 'Pick' : 'Drop') +
+        // sua2 bug3: bom leg 2 leads back to the sender — say Đón, not Giao
+        const lab = 'Grap · ' + word((goPickup || backBom) ? 'Đón' : 'Giao', (goPickup || backBom) ? 'Pick' : 'Drop') +
           (spot ? ': ' + spot : '') + ' · ' + (dm >= 1000 ? (dm / 1000).toFixed(1) + 'km' : dm + ' m');
         g.font = 'bold ' + Math.round(11 * k) + 'px system-ui,sans-serif';
         g.textAlign = 'left'; g.textBaseline = 'middle';

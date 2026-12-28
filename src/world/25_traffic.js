@@ -525,7 +525,9 @@ export function buildTraffic(THREE, city, opts = {}) {
     if (city && city.colliders && typeof city.colliders.add === 'function') {
       const ch = Math.abs(Math.cos(h)), sh = Math.abs(Math.sin(h));
       const ex = 1.05 * ch + 0.4 * sh, ez = 1.05 * sh + 0.4 * ch;
-      city.colliders.add([x - ex, 0, z - ez], [x + ex, 2.1, z + ez]).soft = true;   // a stuck bike squeezes past
+      const it = city.colliders.add([x - ex, 0, z - ez], [x + ex, 2.1, z + ez]);
+      it.soft = true;   // a stuck bike squeezes past
+      it.name = 'sạp hàng';   // q49: crash toast should name the stall, not "vật cản"
     }
     setInst(venBody, i, x, 0, z, h);
     setInst(venHat, i, x, 0, z, h);
