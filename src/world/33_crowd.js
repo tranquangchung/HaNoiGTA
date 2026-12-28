@@ -48,6 +48,8 @@ const OQX = (i) => 320 + 62 * i;
 const OQZ = (j) => -60 - 62 * j;
 
 export function buildCrowd(THREE, city, opts = {}) {
+  const _t0 = performance.now();          // build-time budget check (debug.buildMs)
+  let CLEAN = 0;                          // ms spent by the sidewalk-clearing pass
   const rng = mulberry32(opts.seed ?? 20261209);
   const group = new THREE.Group();
   group.name = 'crowd';
@@ -299,17 +301,23 @@ export function buildCrowd(THREE, city, opts = {}) {
     return w;
   }
   // sidewalk segment walker: axis 'z' walks east-west at fixed z, 'x' north-south
+  // each call records a route descriptor so the one-time sidewalk-clearing pass
+  // (see "sidewalk clearing" below) can shift/split the whole route together
+  const ROUTES = [];
   function segWalker(axis, fixed, from, to, kind, n, band, rnd) {
     const R = rnd || rng;
+    const rt = { axis, fixed, from, to, kind: kind || 'walk', band: band || 0, ws: [] };
+    ROUTES.push(rt);
     for (let k = 0; k < n; k++) {
       const s0 = from + R() * (to - from);
-      addWalker({
+      const w = addWalker({
         kind: kind || 'walk', axis, fixed: fixed + (band ? (R() - 0.5) * 2 * band : 0),
         from, to, s: s0, dir: R() < 0.5 ? 1 : -1,
         speed: kind === 'jog' ? 2.0 + R() * 0.5
           : kind === 'vend' ? 0.55 + R() * 0.2
           : kind === 'push' ? 0.9 + R() * 0.3 : 1.0 + R() * 0.6,
       }, rnd);
+      rt.ws.push(w);
     }
   }
   // ring walker around the lake promenade (ellipse 260 x 220 + radial offset)
@@ -377,11 +385,11 @@ export function buildCrowd(THREE, city, opts = {}) {
     segWalker('x', 500 + k * 38 + rng() * 10, S3 - 6.0, S3 + 5.0, 'walk', 1, 0);
   for (let c = 0; c < 6; c++) {                           // chat clusters of 3
     const ccx = 500 + c * 30 + rng() * 10;
-    const ccz = S3 + (rng() < 0.5 ? 4.8 : -5.9);
+    const ccz = S3 + (rng() < 0.5 ? 4.3 : -4.4);   // clear of the parked-bike rows at S3 +- 6.1/6.3
     for (let m = 0; m < 3; m++) {
       const a = (m / 3) * TAU + rng() * 0.8;
       addWalker({
-        kind: 'stand', axis: 'z', fixed: ccz + Math.sin(a) * 0.9,
+        kind: 'stand', axis: 'z', fixed: ccz + Math.sin(a) * 0.75,
         s: ccx + Math.cos(a) * 0.9, from: ccx, to: ccx, dir: 1, speed: 0,
         faceX: ccx, faceZ: ccz,
       });
@@ -421,14 +429,15 @@ export function buildCrowd(THREE, city, opts = {}) {
       s: JZ0 + rng() * 14, from: 0, to: 0, dir: 1, speed: 0,
       faceLake: false, y0: JY,
     });
-  // ---- populate: train street (margins beside the rails, corridor stays clear) ----
-  for (let k = 0; k < 6; k++) segWalker('x', 557.85 + (rng() - 0.5) * 0.3, -968, -712, 'walk', 3, 0.25);
-  for (let k = 0; k < 6; k++) segWalker('x', 562.15 + (rng() - 0.5) * 0.3, -968, -712, 'walk', 3, 0.25);
+  // ---- populate: train street (margins beside the rails, corridor stays clear;
+  // lanes sit 1 m off the worst-case house fronts at x 557.7 / 562.3) ----
+  for (let k = 0; k < 6; k++) segWalker('x', 558.75 + (rng() - 0.5) * 0.3, -968, -712, 'walk', 3, 0.25);
+  for (let k = 0; k < 6; k++) segWalker('x', 561.25 + (rng() - 0.5) * 0.3, -968, -712, 'walk', 3, 0.25);
   // cafe-local clusters: the shot-05 window is ~25 m of a 256 m street, so the
   // sparse bands alone leave fewer than 15 pedestrians in frame
   for (const c of (pois.trainCafes || []).slice(0, 3)) {
-    segWalker('x', 557.9, c.z - 14, c.z + 14, 'walk', 2, 0.3);
-    segWalker('x', 562.1, c.z - 14, c.z + 14, 'walk', 2, 0.3);
+    segWalker('x', 558.75, c.z - 14, c.z + 14, 'walk', 2, 0.3);
+    segWalker('x', 561.25, c.z - 14, c.z + 14, 'walk', 2, 0.3);
   }
   // a vendor strolling the trackside
   addWalker({
@@ -437,15 +446,15 @@ export function buildCrowd(THREE, city, opts = {}) {
   });
   // dense band around the cafe cluster the shot-05 camera stands next to
   for (let k = 0; k < 12; k++)
-    segWalker('x', 557.85 + (rng() - 0.5) * 0.3, -880, -715, 'walk', 2, 0.3);
+    segWalker('x', 558.75 + (rng() - 0.5) * 0.3, -880, -715, 'walk', 2, 0.3);
   for (let k = 0; k < 12; k++)
-    segWalker('x', 562.15 + (rng() - 0.5) * 0.3, -880, -715, 'walk', 2, 0.3);
+    segWalker('x', 561.25 + (rng() - 0.5) * 0.3, -880, -715, 'walk', 2, 0.3);
   for (let k = 0; k < 2; k++) {
     const ccz = -855 + rng() * 110;
     for (let m = 0; m < 3; m++) {
       const a = (m / 3) * TAU + rng() * 0.8;
       addWalker({
-        kind: 'stand', axis: 'x', fixed: 557.2 + (m % 2) * 5.4,
+        kind: 'stand', axis: 'x', fixed: 558.9 + (m % 2) * 2.2,
         s: ccz + Math.cos(a) * 1.0, from: ccz, to: ccz, dir: 1, speed: 0,
         faceX: 560, faceZ: ccz,
       });
@@ -894,6 +903,281 @@ export function buildCrowd(THREE, city, opts = {}) {
   }
   for (let k = 0; k < sign.length; k++) setInst(W.sign, k, sign[k].x, 0, sign[k].z, sign[k].h);
 
+  // ---- one-time sidewalk clearing (VIEC code98 l3): runs ONCE here at build
+  // time, adds nothing to updateCrowd. Every segWalker route is a 0.9 m strip;
+  // 1) score lateral shifts (<=1.6 m, whole route together, kept offRoad>=0.3)
+  //    against obstacles found through an 8 m grid (crowd items) + the city
+  //    collider grid (hard boxes); 2) small items still in the strip get pushed
+  //    away from the road or dropped (mesh zero-scaled + collider unregistered,
+  //    cap 12% of all crowd props); 3) routes cut around immovable hard boxes
+  //    are split into clear segments so walkers turn around 1 m before them.
+  //    No rng() calls anywhere below: the spawn stream is untouched.
+  const _tc0 = performance.now();
+  const SKIPCLEAN = false;
+  const STRIP = 0.45, SHIFT_MAX = 1.6, OFF_MIN = 0.3, TURN = 1.0;
+  const OBS = [];                                  // small/synthetic obstacles
+  const addObs = (o) => { OBS.push(o); return o; };
+  const zeroInst = (mesh, k) => { if (mesh) put(mesh, k, 0, -999, 0, 0, 0, 0); };
+  for (let k = 0; k < SITS.length; k++) {
+    const s = SITS[k];
+    addObs({ x: s.x, z: s.z, ex: 0.5, ez: 0.5, prio: 3, dead: false, ref: s,
+      move(nx, nz) {
+        s.x = nx; s.z = nz; this.x = nx; this.z = nz;
+        if (CH) cr.set(s.e, s.x, s.sy - SEAT_DROP, s.z, s.h, 0);
+        else if (W.sitT) {
+          setInst(W.sitT, k, s.x, 0, s.z, s.h); setInst(W.sitH, k, s.x, 0, s.z, s.h);
+          setInst(W.sitL, k, s.x, 0, s.z, s.h);
+          if (s.hat) setInst(W.sitHat, hatSits.indexOf(s), s.x, 0, s.z, s.h);
+        }
+      },
+      kill() {
+        s.dead = true; this.dead = true;
+        if (CH) cr.set(s.e, 1e5, -60, 1e5, s.h, 0);   // far off: never near, never drawn
+        else if (W.sitT) {
+          zeroInst(W.sitT, k); zeroInst(W.sitH, k); zeroInst(W.sitL, k);
+          if (s.hat) zeroInst(W.sitHat, hatSits.indexOf(s));
+        }
+      } });
+  }
+  for (let k = 0; k < BENCH.length; k++) {
+    const b = BENCH[k], c = Math.abs(Math.cos(b.bh)), sn = Math.abs(Math.sin(b.bh));
+    addObs({ x: b.x, z: b.z, ex: 0.9 * c + 0.6 * sn, ez: 0.9 * sn + 0.6 * c,
+      prio: 2, dead: false, ref: b,
+      move(nx, nz) { b.x = nx; b.z = nz; this.x = nx; this.z = nz; setInst(W.bench, k, nx, 0, nz, b.bh); },
+      kill() { b.dead = true; this.dead = true; zeroInst(W.bench, k); } });
+  }
+  for (let k = 0; k < PARK.length; k++) {
+    const p = PARK[k], c = Math.abs(Math.cos(p.h)), sn = Math.abs(Math.sin(p.h));
+    addObs({ x: p.x, z: p.z, ex: 1.0 * c + 0.4 * sn, ez: 1.0 * sn + 0.4 * c,
+      prio: 2, dead: false, ref: p,
+      move(nx, nz) { p.x = nx; p.z = nz; this.x = nx; this.z = nz;
+        setInst(W.pkF, k, nx, 0, nz, p.h); setInst(W.pkW, k, nx, 0, nz, p.h); },
+      kill() { p.dead = true; this.dead = true; zeroInst(W.pkF, k); zeroInst(W.pkW, k); } });
+  }
+  for (let k = 0; k < foam.length; k++) {
+    const f = foam[k];
+    addObs({ x: f.x, z: f.z, ex: 0.34, ez: 0.34, prio: 1, dead: false, ref: f,
+      move(nx, nz) { f.x = nx; f.z = nz; this.x = nx; this.z = nz; setInst(W.foam, k, nx, 0, nz, f.h); },
+      kill() { f.dead = true; this.dead = true; zeroInst(W.foam, k); } });
+  }
+  for (let k = 0; k < pot.length; k++) {
+    const p = pot[k];
+    addObs({ x: p.x, z: p.z, ex: 0.26, ez: 0.26, prio: 1, dead: false, ref: p,
+      move(nx, nz) { p.x = nx; p.z = nz; this.x = nx; this.z = nz;
+        setInst(W.pot, k, nx, 0, nz, p.h); setInst(W.plant, k, nx, 0.24, nz, p.h); },
+      kill() { p.dead = true; this.dead = true; zeroInst(W.pot, k); zeroInst(W.plant, k); } });
+  }
+  for (let k = 0; k < sign.length; k++) {
+    const g = sign[k];
+    addObs({ x: g.x, z: g.z, ex: 0.3, ez: 0.26, prio: 1, dead: false, ref: g,
+      move(nx, nz) { g.x = nx; g.z = nz; this.x = nx; this.z = nz; setInst(W.sign, k, nx, 0, nz, g.h); },
+      kill() { g.dead = true; this.dead = true; zeroInst(W.sign, k); } });
+  }
+  // synthetic bands: the city's parked-motorbike rows (LI.motor, no colliders,
+  // not exposed) hug the kerb at OQZ(j) +- 4.35..4.9. Used ONLY to keep pushed
+  // items out of those rows — never scored for shifts (they flank both kerbs,
+  // so scoring on them would freeze every route at zero shift).
+  if (city) {
+    for (let j = 0; j <= 9; j++) for (const side of [1, -1]) {
+      for (let i = 0; i < 9; i++) {
+        const x0 = OQX(i) + 7, x1 = OQX(i + 1) - 7;
+        addObs({ x: (x0 + x1) / 2, z: OQZ(j) + side * 4.625,
+          ex: (x1 - x0) / 2, ez: 0.62, prio: 9, dead: false, syn: true,
+          move() {}, kill() {} });
+      }
+    }
+  }
+  // 8 m grid over the small obstacles (broad phase, no pairwise sweeps)
+  const grid = new Map();
+  const gAdd = (o) => {
+    const a0 = Math.floor((o.x - o.ex) / 8), a1 = Math.floor((o.x + o.ex) / 8);
+    const b0 = Math.floor((o.z - o.ez) / 8), b1 = Math.floor((o.z + o.ez) / 8);
+    for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) {
+      const k = a + '|' + b; let arr = grid.get(k);
+      if (!arr) { arr = []; grid.set(k, arr); }
+      arr.push(o);
+    }
+  };
+  for (const o of OBS) gAdd(o);
+  const _near = [];
+  const nearObs = (x0, z0, x1, z1) => {
+    _near.length = 0;
+    const a0 = Math.floor(x0 / 8), a1 = Math.floor(x1 / 8);
+    const b0 = Math.floor(z0 / 8), b1 = Math.floor(z1 / 8);
+    for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) {
+      const arr = grid.get(a + '|' + b);
+      if (arr) for (const o of arr) if (_near.indexOf(o) < 0) _near.push(o);
+    }
+    return _near;
+  };
+  const offRoad = city && city.offRoad;
+  // does obstacle o (live pos) intersect a strip {lateral lat, along [f0,f1]}?
+  const hits = (o, latZ, lat, f0, f1, m) => {
+    const ol = latZ ? o.z : o.x, oe = latZ ? o.ez : o.ex;
+    if (Math.abs(ol - lat) >= STRIP + m + oe) return false;
+    const oa = latZ ? o.x : o.z, oae = latZ ? o.ex : o.ez;
+    return oa + oae >= f0 && oa - oae <= f1;
+  };
+  // ---- pass A: shift each route to its least-obstructed parallel line, then
+  // split it into the clear segments between hard city boxes ----
+  const FIN = [];
+  const queue = SKIPCLEAN ? [] : ROUTES.slice();
+  let nShift = 0, nSplit = 0;
+  while (queue.length) {
+    const rt = queue.pop();
+    const latZ = rt.axis === 'z';
+    let minOff = 1e9, toward = 1;
+    if (offRoad && !rt.noShift) {
+      const mid = (rt.from + rt.to) / 2;
+      for (let a = rt.from; a <= rt.to; a += 6) {
+        const o0 = offRoad(latZ ? a : rt.fixed, latZ ? rt.fixed : a);
+        if (o0 < minOff) minOff = o0;
+      }
+      toward = offRoad(latZ ? mid : rt.fixed + 0.8, latZ ? rt.fixed + 0.8 : mid)
+        < offRoad(latZ ? mid : rt.fixed, latZ ? rt.fixed : mid) ? 1 : -1;
+    }
+    rt.toward = toward;
+    const canShift = offRoad && !rt.noShift && minOff >= OFF_MIN + 0.05;
+    // hard city boxes near the strip (city collider grid), boxy = walkable-height
+    const hard = [];
+    if (city.colliders && !rt.noShift) {
+      const seenH = new Set();
+      const steps = Math.max(1, Math.ceil((rt.to - rt.from) / 8));
+      for (let i = 0; i <= steps; i++) {
+        const a = rt.from + (rt.to - rt.from) * i / steps;
+        for (const o of city.colliders.query(latZ ? a : rt.fixed, latZ ? rt.fixed : a, 6.5)) {
+          if (o.soft || seenH.has(o.id)) continue;
+          if ((o.maxy || 0) <= 0.35 || (o.miny || 0) >= 1.5) continue;
+          seenH.add(o.id); hard.push(o);
+        }
+      }
+    }
+    // score lateral shifts: small items weigh 1+prio, hard boxes weigh 4
+    let bestD = 0;
+    if (canShift) {
+      let dMin = -SHIFT_MAX, dMax = SHIFT_MAX;
+      const lim = Math.min(SHIFT_MAX, Math.max(0, minOff - OFF_MIN));
+      if (toward > 0) dMax = Math.min(dMax, lim); else dMin = Math.max(dMin, -lim);
+      // train street: never shift toward the rails (corridor x=560 stays clear)
+      if (rt.to < -690 && Math.abs(rt.fixed - 560) < 8) {
+        if (rt.fixed < 560) dMax = 0; else dMin = 0;
+      }
+      let bestS = Infinity;
+      for (let d = dMin; d <= dMax + 1e-6; d += 0.2) {
+        const lat = rt.fixed + d;
+        let n = 0;
+        const x0 = latZ ? rt.from : lat - 2.4, x1 = latZ ? rt.to : lat + 2.4;
+        const z0 = latZ ? lat - 2.4 : rt.from, z1 = latZ ? lat + 2.4 : rt.to;
+        for (const o of nearObs(x0, z0, x1, z1)) {
+          if (o.dead || o.syn) continue;
+          // small items: score over the walkers' full lateral spread (band + body)
+          if (hits(o, latZ, lat, rt.from, rt.to, (rt.band || 0) + 0.3)) n += 1 + o.prio;
+        }
+        for (const o of hard) {
+          const hb = { x: (o.minx + o.maxx) / 2, z: (o.minz + o.maxz) / 2,
+            ex: (o.maxx - o.minx) / 2, ez: (o.maxz - o.minz) / 2 };
+          if (hits(hb, latZ, lat, rt.from, rt.to, 0)) n += 4;
+        }
+        n -= d * 0.01;                             // hair preference: stay put
+        if (n < bestS) { bestS = n; bestD = d; }
+      }
+    }
+    if (bestD) { for (const w of rt.ws) w.fixed += bestD; nShift++; }
+    const lat = rt.fixed + bestD;
+    // blocked along-intervals from hard boxes (walkers turn TURN m before them)
+    const blocks = [];
+    if (!rt.noShift) for (const o of hard) {
+      const hb = { x: (o.minx + o.maxx) / 2, z: (o.minz + o.maxz) / 2,
+        ex: (o.maxx - o.minx) / 2, ez: (o.maxz - o.minz) / 2 };
+      if (!hits(hb, latZ, lat, rt.from - TURN, rt.to + TURN, 0.15)) continue;
+      blocks.push([(latZ ? o.minx : o.minz) - TURN, (latZ ? o.maxx : o.maxz) + TURN]);
+    }
+    let cut = false;
+    if (blocks.length) {
+      blocks.sort((a, b) => a[0] - b[0]);
+      const gaps = [];
+      let cur = rt.from;
+      for (const [b0, b1] of blocks) {
+        if (b0 > cur) gaps.push([cur, Math.min(b0, rt.to)]);
+        cur = Math.max(cur, b1);
+      }
+      if (cur < rt.to) gaps.push([cur, rt.to]);
+      const ok = gaps.filter((g) => g[1] - g[0] >= 6);
+      let okLen = 0; for (const g of ok) okLen += g[1] - g[0];
+      if (ok.length && okLen >= 0.6 * (rt.to - rt.from)) {
+        // split: every walker joins the clear segment its start s falls in
+        cut = true; nSplit++;
+        for (const g of ok) {
+          const rt2 = { axis: rt.axis, fixed: lat, from: g[0], to: g[1], kind: rt.kind,
+            band: rt.band || 0, ws: [], noShift: true, toward: rt.toward };
+          FIN.push(rt2); queue.push(rt2);
+        }
+        for (const w of rt.ws) {
+          let bg = ok[0], bd = 1e9;
+          for (const g of ok) {
+            const d = w.s < g[0] ? g[0] - w.s : w.s > g[1] ? w.s - g[1] : 0;
+            if (d < bd) { bd = d; bg = g; }
+          }
+          w.from = bg[0]; w.to = bg[1];
+          if (w.s < w.from) w.s = w.from;
+          if (w.s > w.to) w.s = w.to;
+        }
+        continue;
+      }
+    }
+    FIN.push({ axis: rt.axis, fixed: lat, from: rt.from, to: rt.to, kind: rt.kind,
+      band: rt.band || 0, ws: rt.ws, noShift: cut, toward: rt.toward });
+  }
+  // ---- pass B: small items still inside a final strip: push away from the
+  // road (toward the shop line), else drop them (cap 12% of crowd props) ----
+  const totalProps = SITS.length + BENCH.length + PARK.length
+    + foam.length + pot.length + sign.length;
+  const REM_CAP = Math.ceil(totalProps * 0.12);
+  let nMoved = 0, nRem = 0, nStuck = 0;
+  for (const rt of FIN) {
+    const latZ = rt.axis === 'z', lat = rt.fixed;
+    const x0 = latZ ? rt.from : lat - 2.6, x1 = latZ ? rt.to : lat + 2.6;
+    const z0 = latZ ? lat - 2.6 : rt.from, z1 = latZ ? lat + 2.6 : rt.to;
+    for (const o of nearObs(x0, z0, x1, z1).slice()) {
+      if (o.dead || o.syn) continue;
+      if (!hits(o, latZ, lat, rt.from, rt.to, (rt.band || 0) + 0.3)) continue;
+      // push: away from the road first, then toward it (never onto the road)
+      const tw = rt.toward || 1;
+      let moved = false;
+      for (const dir of [-tw, tw]) {
+        for (let t = 0.6; t <= 1.95 && !moved; t += 0.45) {
+          const nx = latZ ? o.x : o.x + dir * t, nz = latZ ? o.z + dir * t : o.z;
+          if (offRoad && offRoad(nx, nz) < OFF_MIN + 0.15) continue;
+          if (o.ref && o.ref.side !== undefined && Math.abs(nx - 560) < 2.6) continue;
+          let clash = false;
+          for (const f of FIN) {        // candidate spot must clear every final strip
+            const lz = f.axis === 'z';
+            const ol = lz ? nz : nx, oe = lz ? o.ez : o.ex;
+            const oa = lz ? nx : nz, oae = lz ? o.ex : o.ez;
+            if (Math.abs(ol - f.fixed) < STRIP + (f.band || 0) + oe
+              && oa + oae >= f.from && oa - oae <= f.to) { clash = true; break; }
+          }
+          if (clash) continue;
+          for (const p of OBS) {        // and must not land on top of another item
+            if (p === o || p.dead) continue;
+            if (Math.abs(p.x - nx) < p.ex + o.ex + 0.05
+              && Math.abs(p.z - nz) < p.ez + o.ez + 0.05) { clash = true; break; }
+          }
+          if (clash) continue;
+          o.move(nx, nz); gAdd(o); moved = true; nMoved++;
+        }
+        if (moved) break;
+      }
+      if (!moved) {
+        if (nRem < REM_CAP) { o.kill(); nRem++; }
+        else nStuck++;
+      }
+    }
+  }
+  CLEAN = performance.now() - _tc0;
+  N.clean = { shift: nShift, split: nSplit, moved: nMoved, removed: nRem,
+    stuck: nStuck, cap: REM_CAP, ms: +CLEAN.toFixed(1) };
+
   // ---- motorbike swarm: rectangle loops through the hot district ----
   const LOOPS = [
     // x0, z0, x1, z1 with z0 < z1: the other way round the perimeter came out short and
@@ -1200,9 +1484,19 @@ export function buildCrowd(THREE, city, opts = {}) {
       if (!w.tr) {
         w.tr = 1;
         if (w.rs === 0 || w.rs === 4) { startState(w, 1, 30); w.rk = 0; RSTAT.train++; trig = true; }
+        // back off the rails, but never shove peds into the house fronts flanking
+        // the street: try 0.9 m, then smaller steps, and stand put as a last resort
+        // the applied offset is world ±x for every axis-'x' walker in this zone,
+        // so test the same world direction (lx/lz would flip with the heading)
+        const sgn = x < 560 ? -1 : 1;
+        let twx = 0;
+        for (const m of [0.9, 0.55, 0.25]) {
+          if (!blockedAt(x + sgn * m, z)) { twx = sgn * m; break; }
+        }
+        w.twx = twx;
       }
       w.rt = Math.min(w.rt, 28);                                 // never time out mid-service
-      const wx = (x < 560 ? -0.9 : 0.9);                         // world offset away from the rails
+      const wx = w.twx || 0;
       w.lt = wx * lx; w.lft = wx * fx;
     } else if (w.tr) {
       w.tr = 0;
@@ -1749,6 +2043,7 @@ export function buildCrowd(THREE, city, opts = {}) {
     // street); writes stop once everyone is back home so idle frames cost 8 compares
     let sitMoved = false;
     for (const s of TSITS) {
+      if (s.dead) continue;               // dropped by the sidewalk-clearing pass
       const ro = s.ro || 0;
       if (!RF.train && ro === 0) continue;
       const tgt = RF.train ? s.side * 0.55 : 0;
@@ -1811,12 +2106,15 @@ export function buildCrowd(THREE, city, opts = {}) {
   if (city && city.colliders && typeof city.colliders.add === 'function') {
     const reg = (a, b) => { const it = city.colliders.add(a, b); it.soft = true; clutterCols.push(it); };
     for (let k = 0; k < foam.length; k++) {
+      if (foam[k].dead) continue;         // cleared from the sidewalk: no collider
       reg([foam[k].x - 0.34, 0, foam[k].z - 0.34], [foam[k].x + 0.34, 0.36, foam[k].z + 0.34]);
     }
     for (let k = 0; k < pot.length; k++) {
+      if (pot[k].dead) continue;
       reg([pot[k].x - 0.26, 0, pot[k].z - 0.26], [pot[k].x + 0.26, 0.78, pot[k].z + 0.26]);
     }
     for (let k = 0; k < sign.length; k++) {
+      if (sign[k].dead) continue;
       reg([sign[k].x - 0.30, 0, sign[k].z - 0.26], [sign[k].x + 0.30, 0.76, sign[k].z + 0.26]);
     }
   }
@@ -1881,8 +2179,14 @@ export function buildCrowd(THREE, city, opts = {}) {
   };
   debug.reactStats = RSTAT;
   debug.bubbles = debugShout;
+  // read-only prop lists for the overlap probes (vong98.py); .dead marks items
+  // the sidewalk-clearing pass removed (mesh zero-scaled, collider unregistered)
+  debug.sits = SITS; debug.bench = BENCH; debug.park = PARK;
+  debug.cleanMs = +CLEAN.toFixed(1);
+  debug.buildMs = +(performance.now() - _t0).toFixed(1);
   debug.reacting = () => { let n = 0; for (const w of walkers) if (w.rs) n++; return n; };
   return { group, update: updateCrowd, stats: N, walkers, debug, cr, honkAt, clutterCols,
-    nearScooter: (x, z, r) => PARK.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r),
+    nearScooter: (x, z, r) => PARK.some((p) => !p.dead
+      && (p.x - x) ** 2 + (p.z - z) ** 2 < r * r),
     crStats: () => (cr ? cr.stats() : null) };
 }
