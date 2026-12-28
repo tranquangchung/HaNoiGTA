@@ -653,6 +653,9 @@ export function buildTraffic(THREE, city, opts = {}) {
         else if (st === 'amber') target *= 0.35;
       }
     }
+    // BUG_035001 #5: car-following cap — a leader within ~14 m ahead on the
+    // same edge limits this vehicle's speed (set by the pair pass in update)
+    if (v.fc != null && target > v.fc) target = v.fc;
     // slow-down repel so traffic parts around the player
     if (pp) {
       const dx = px - pp.x, dz = pz - pp.z, d2 = dx * dx + dz * dz;
@@ -853,8 +856,35 @@ export function buildTraffic(THREE, city, opts = {}) {
     dt = clamp(dt, 0, 0.1);
     if (ctx && typeof ctx.t === 'number') simT = ctx.t; else simT += dt;
     const audio = ctx && ctx.audio;
+    // BUG_035001-4: headlamps only glow after dark (game clock); daytime = off
+    const nightOn = (ctx && ctx.night ? ctx.night : 0) > 0.15;
+    if (scLight.visible !== nightOn) { scLight.visible = nightOn; carHead.visible = nightOn; }
     const pp = playerPos || (ctx && ctx.playerPos) || null;
     ppNear = pp;   // Q4 item 7: feeds the hoisted isNearP ped-cull test
+    // BUG_035001 #3: the camera trails the player, so peds need keeping off
+    // the CAMERA too, not just off pp (a ped at the lens = giant yellow hat)
+    const camP = (ctx && ctx.camera && ctx.camera.position) || null;
+    // BUG_035001 #5: car-following pair pass — traffic used to drive THROUGH
+    // each other (junction pile-ups, ch8m37). Same edge + same dir + leader
+    // within 14 m ahead caps the follower's speed. Nearby vehicles only.
+    for (let i = 0; i < allV.length; i++) allV[i].fc = null;
+    if (pp) {
+      for (let i = 0; i < allV.length; i++) {
+        const a = allV[i];
+        const adx = a.x - pp.x, adz = a.z - pp.z;
+        if (adx * adx + adz * adz > 6400) continue;   // 80 m: only what is drawn
+        for (let j = 0; j < allV.length; j++) {
+          if (i === j) continue;
+          const b = allV[j];
+          if (b.edge !== a.edge || b.dir !== a.dir) continue;
+          let d = (b.t - a.t) * E[a.edge].len;
+          if (d <= 0 || d > 14) continue;
+          if (Math.abs(b.lat * b.dir - a.lat * a.dir) > 2.5) continue;  // other lane
+          const cap = Math.max(b.cur * 0.9, d < 4.5 ? 0 : b.cur * ((d - 1.5) / 3));
+          if (a.fc == null || cap < a.fc) a.fc = cap;
+        }
+      }
+    }
     for (let i = 0; i < allV.length; i++) moveVehicle(allV[i], dt, pp);
     // --- player vehicle vs traffic stream: hard collision + reaction (gate 1) ---
     // traffic.update runs BEFORE player.update, so bouncing pp.vehicle.state here
@@ -954,6 +984,12 @@ export function buildTraffic(THREE, city, opts = {}) {
             const ev = E[v.edge];
             if (ax2 * ev.ux * v.dir + az2 * ev.uz * v.dir > 0) { hold = true; break; }
           }
+          // BUG_035001 #3: hold at the kerb before the camera as well — the
+          // lens trails ~6 m behind the player, so peds cross the view freely
+          if (!hold && camP) {
+            const hx = lx - camP.x, hz = lz - camP.z;
+            if (hx * hx + hz * hz < 6.25) hold = true;   // probe within 2.5 m
+          }
           if (hold) {
             p.holdT = (p.holdT || 0) + dt;
             if (p.holdT < 6) p.wait = Math.max(p.wait, 0.3);
@@ -977,6 +1013,17 @@ export function buildTraffic(THREE, city, opts = {}) {
           p.x += dx / d * sp * dt; p.z += dz / d * sp * dt;
           p.h = angLerp(p.h, Math.atan2(dx, dz), clamp(dt * 6, 0, 1));
           moving = true; p.mv = sp;
+        }
+      }
+      // BUG_035001 #3: never let a ped end up inside the camera's near plane
+      // (spawn-on-camera or walked-through) — slide it out to 1.6 m. Rigs read
+      // p.x/p.z each frame (33_crowd.js), so this covers both draw paths.
+      if (camP) {
+        const kx = p.x - camP.x, kz = p.z - camP.z;
+        const kd2 = kx * kx + kz * kz;
+        if (kd2 < 2.56 && kd2 > 1e-6) {
+          const kd = Math.sqrt(kd2);
+          p.x = camP.x + (kx / kd) * 1.6; p.z = camP.z + (kz / kd) * 1.6;
         }
       }
       if (!moving) p.mv = 0;

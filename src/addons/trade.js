@@ -2,7 +2,7 @@
 //   B  open the shop when standing near a trade shop (Hàng Bạc, Hàng Đào, ...)
 //   U  bag: inventory, price board, shop directory
 // Inside a panel: ←/→ or Tab switch tab, ↑/↓ select, Enter = 1 unit,
-// Shift+Enter = 5 (buy) / all (sell), 1..9 = act on that row, Esc / B / U close.
+// Shift+Enter = 5 (buy) / all (sell), 1..9 = select that row only, Esc / B / U close.
 // Item personalities: pottery breaks on crashes, silk loses value in rain
 // (a car keeps it dry), gold carried at night can attract a scooter thief.
 // Gold / silver / diamond prices drift every in-game hour (random walk + a
@@ -437,19 +437,28 @@ export function create(ctx) {
       faceF.position.set(0.056, 4.15, 1.15); faceF.rotation.y = Math.PI / 2; root.add(faceF);
       const faceB = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 0.87), smat);
       faceB.position.set(-0.056, 4.15, 1.15); faceB.rotation.y = -Math.PI / 2; root.add(faceB);
-      // glass display case on the sidewalk, to one side of the post
+      // BUG_035001 #7: horizontal gold-on-red sign over the door, facing the
+      // street (the blade above only reads from the two street ends)
+      const hsign = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.95, 0.1),
+        new THREE.MeshStandardMaterial({ color: 0x8f1616, roughness: 0.7 }));
+      hsign.position.set(0, 4.35, -1.0); root.add(hsign);
+      const faceH = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.9), smat);
+      faceH.position.set(0, 4.35, -0.94); root.add(faceH);   // local +z = toward the road
+      // glass display case on the sidewalk, to one side of the post —
+      // longer + brighter so the gold reads from across the street
       const caseX = 1.9;
-      const base = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.55, 0.7),
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.55, 0.7),
         new THREE.MeshStandardMaterial({ color: 0x5a3a1a, roughness: 0.6 }));
       base.position.set(caseX, 0.275, 0.9); root.add(base);
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.5, 0.6),
-        new THREE.MeshStandardMaterial({ color: 0xbfe0f5, transparent: true, opacity: 0.38, roughness: 0.08, metalness: 0.1 }));
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.5, 0.6),
+        new THREE.MeshStandardMaterial({ color: 0xbfe0f5, transparent: true, opacity: 0.5,
+          emissive: 0x9fd8ff, emissiveIntensity: 0.22, roughness: 0.08, metalness: 0.1 }));
       glass.position.set(caseX, 0.8, 0.9); root.add(glass);
-      const rim = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 0.7), goldMat);
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, 0.7), goldMat);
       rim.position.set(caseX, 1.08, 0.9); root.add(rim);
-      for (let i = 0; i < 3; i++) {           // gold ingots inside the case
+      for (let i = 0; i < 4; i++) {           // gold ingots inside the case
         const ing = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.2), goldMat);
-        ing.position.set(caseX - 0.5 + i * 0.5, 0.61, 0.9); root.add(ing);
+        ing.position.set(caseX - 0.9 + i * 0.6, 0.61, 0.9); root.add(ing);
       }
       // red valance over the entrance, gold trim —ties the gold-red scheme
       const val = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.4, 0.08),
@@ -1091,7 +1100,8 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
         if ((c === 'Delete' || c === 'Backspace') && !e.repeat) act(sel, false);
       }
       else if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') act(sel, e.shiftKey);
-      else if (/^(Digit|Numpad)[1-9]$/.test(c)) { const i = +c.slice(-1) - 1; if (i < rowsCache.length) { sel = i; act(i, e.shiftKey); render(true); } }
+      // BUG_035001-6: digits only select a row — Enter (as labelled) buys/sells
+      else if (/^(Digit|Numpad)[1-9]$/.test(c)) { const i = +c.slice(-1) - 1; if (i < rowsCache.length) { sel = i; render(true); scrollSel(); } }
       return true;   // panel swallows the rest (no driving / other overlays behind it)
     }
     if (e.repeat) return false;
@@ -1223,7 +1233,7 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
       { key: '↑ ↓', vi: 'Chọn dòng', en: 'Select row' },
       { key: 'Enter', vi: 'Mua / bán 1 món', en: 'Buy / sell 1 unit' },
       { key: 'Shift+Enter', vi: 'Mua 5 / bán hết', en: 'Buy 5 / sell all' },
-      { key: '1 – 9', vi: 'Mua / bán ngay món ở dòng số đó', en: 'Act on that row' },
+      { key: '1 – 9', vi: 'Chọn dòng số đó (Enter để mua/bán)', en: 'Select that row (Enter to buy/sell)' },
       { key: 'Esc / B / U', vi: 'Đóng bảng', en: 'Close the panel' },
     ],
     key, start, update, frame,

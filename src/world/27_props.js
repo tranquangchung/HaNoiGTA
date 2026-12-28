@@ -67,14 +67,25 @@ export function buildProps(THREE, city, opts = {}) {
             const fz = faceAt(zs, faceS, x);
             const zSign = fz !== null ? fz + faceS * 0.1 : zs - faceS * 6.9;
             const v = (rng() * signMats.length) | 0;
-            signLists[v].push([x + (rng() - 0.5) * 0.8, 3.3 + rng() * 1.3, zSign,
-              (faceS > 0 ? 0 : Math.PI) + (rng() - 0.5) * 0.12]);
-            streakSrc.push([x, zSign + faceS * 4.2, 4.0, 0.9, NEON[v % NEON.length]]);
+            // BUG_050301: nhà nghỉ An Bình — the PHỞ BÒ shop sign hung over the
+            // guesthouse facade (513.9, z≈-176.8) covered its name plate. Drop
+            // signs near that point; every rng draw below still happens in the
+            // same order, so the rest of the seeded world is byte-identical.
+            const skipAnBinh = Math.abs(x - 513.9) < 4.5 && Math.abs(zSign + 176.8) < 2.5;
+            const bx = x + (rng() - 0.5) * 0.8, by = 3.3 + rng() * 1.3;
+            const br = (faceS > 0 ? 0 : Math.PI) + (rng() - 0.5) * 0.12;
+            if (!skipAnBinh) {
+              signLists[v].push([bx, by, zSign, br]);
+              streakSrc.push([x, zSign + faceS * 4.2, 4.0, 0.9, NEON[v % NEON.length]]);
+            }
             if (rng() < 0.28) {   // second overlapping sign — cluttered old facades
               const v2 = (rng() * signMats.length) | 0;
-              signLists[v2].push([x + (rng() - 0.5) * 1.4, 2.35 + rng() * 0.65, zSign + faceS * 0.1,
-                (faceS > 0 ? 0 : Math.PI) + (rng() - 0.5) * 0.3]);
-              streakSrc.push([x, zSign + faceS * 3.4, 3.2, 0.8, NEON[v2 % NEON.length]]);
+              const bx2 = x + (rng() - 0.5) * 1.4, by2 = 2.35 + rng() * 0.65;
+              const br2 = (faceS > 0 ? 0 : Math.PI) + (rng() - 0.5) * 0.3;
+              if (!skipAnBinh) {
+                signLists[v2].push([bx2, by2, zSign + faceS * 0.1, br2]);
+                streakSrc.push([x, zSign + faceS * 3.4, 3.2, 0.8, NEON[v2 % NEON.length]]);
+              }
             }
           }
         }

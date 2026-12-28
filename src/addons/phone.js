@@ -608,10 +608,13 @@ export function create(ctx) {
     if (life && life.debug && life.debug.job && life.debug.job.on) return 'Đang bán bánh mì dở — ngủ gì mà bán!';
     return '';
   }
+  // VIEC code70 (BUG_050301, owner 28/12): sleeping at Minh's own house is FREE —
+  // inns (nhà nghỉ) still charge SLEEP_FEE. Same check drives sleep() below.
+  const isMinhHome = (bed) => !!bed && bed.vi === 'nhà Minh';
   function bedBtn() {
     const b = nearestBed();
     if (b.d <= SLEEP_R)
-      return `<button class="ph-btn" data-act="sleep"><span class="em">🛏️</span><span>Ngủ đến sáng<small>Sleep until 07:00 · ${b.vi} · dậy không no</small></span><span class="r">${fmtVND(SLEEP_FEE)}</span></button>`;
+      return `<button class="ph-btn" data-act="sleep"><span class="em">🛏️</span><span>Ngủ đến sáng<small>Sleep until 07:00 · ${b.vi} · dậy không no</small></span><span class="r">${isMinhHome(b) ? 'Miễn phí' : fmtVND(SLEEP_FEE)}</span></button>`;
     return `<button class="ph-btn" data-act="findbed"><span class="em">🛏️</span><span>Tìm nhà nghỉ gần nhất<small>Find the nearest guesthouse · chỉ ngủ được khi ở gần</small></span><span class="r">${b.vi ? Math.round(b.d) + ' m' : '—'}</span></button>`;
   }
   function findBed() {
@@ -634,8 +637,11 @@ export function create(ctx) {
     if (!bed.vi || bed.d > SLEEP_R)
       return result(false, 'Chỗ này không ngủ được! ' + (bed.vi ? `${bed.vi} xa quá (${Math.round(bed.d)} m) — về ${dirTo(bed.x, bed.z)} nhé.` : 'Không tìm thấy nhà nghỉ nào.'),
         'Sleep works only near an inn or Minh\'s house');
-    if ((p.money || 0) < SLEEP_FEE) return result(false, 'Không đủ tiền thuê phòng! Cần ' + fmtVND(SLEEP_FEE), 'Not enough money for a room! Need ' + fmtVND(SLEEP_FEE));
-    p.money -= SLEEP_FEE;
+    // BUG_050301: Minh's house is his own — free; inns charge SLEEP_FEE.
+    if (!isMinhHome(bed)) {
+      if ((p.money || 0) < SLEEP_FEE) return result(false, 'Không đủ tiền thuê phòng! Cần ' + fmtVND(SLEEP_FEE), 'Not enough money for a room! Need ' + fmtVND(SLEEP_FEE));
+      p.money -= SLEEP_FEE;
+    }
     lastMoney = p.money;
     // VIEC code70 (owner): overslept with a live Grap order — the order is lost,
     // no pay. Same cancel path as pressing N; only here, when sleep really starts
@@ -798,7 +804,12 @@ export function create(ctx) {
     get apps() { return APPS.map((a) => a.id); },
     registerApp,
     debug() { return { open, screen, sel, msg, opens: dbg.opens, lastResult: dbg.lastResult, acts: dbg.acts.slice(), display: root.style.display, docked: !open, cmFor }; },
-    setOpen, act, saveStats,
+    // BUG_035001-8: nearby.js B-at-inn calls sleep() directly — all refusal
+    // rules (riding, pursuit, busy, distance, money) stay inside sleep()
+    setOpen, act, saveStats, sleep,
+    // BUG_050301: nearby.js adds a "B: Ngủ đến sáng" spec at Minh's house and
+    // life.js maps it — one shared formula, no drift.
+    minhHouse,
     key, update,
     frame(dt) {
       // VIEC code71: the dock lives on screen whenever gameplay does — it

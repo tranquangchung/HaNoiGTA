@@ -359,6 +359,56 @@ export function create(ctx) {
       });
     }
   }
+  function regInns() {
+    // BUG_035001-8: B trước nhà nghỉ → gọi phone.sleep() thẳng. Mọi điều kiện
+    // từ chối (trên xe, bị rượt, đang bận, xa giường, hết tiền) nằm trong sleep()
+    // — nó tự toast lý do, nên act() trả false là xong, không cần why().
+    // ctx.inns chỉ có sau khi life.js chạy — pos() giải quyết lười theo index.
+    // BUG_050301: life_data.js INNS vẫn 4 chỗ (An Bình dựng lại + 3 nhà mới
+    // Hồ Tây/Gia Lâm/Vĩnh Tuy); chạy tới 6 cho phép thêm sau này không phải
+    // sửa vòng lặp, pos() trả null nếu chưa có.
+    for (let i = 0; i < 6; i++) {
+      specs.push({
+        id: 'inn:' + i, key: 'KeyB', r: 8,
+        pos() { const n = (ctx.inns || [])[i]; return n ? { x: n.x, z: n.z } : null; },
+        text() {
+          const st = ps();
+          if (st && !st.onFoot && st.vehicle) return 'B: Xuống xe để vào nhà nghỉ';
+          return 'B: Ngủ đến sáng — 20.000đ';
+        },
+        act() {
+          const st = ps();
+          if (st && !st.onFoot && st.vehicle) {
+            toast('Xuống xe để vào nhà nghỉ đã!', 'Get off the vehicle to check in!', '#9ad0ff');
+            return true;
+          }
+          const ph = A('phone');
+          return !!(ph && ph.sleep && ph.sleep());
+        },
+      });
+    }
+    // BUG_050301 (owner 28/12): nhà Minh cũng là mục B — ngủ miễn phí ở nhà
+    // mình. toạ độ lấy từ phone.minhHouse() (một công thức duy nhất), mọi điều
+    // kiện từ chối vẫn nằm trong sleep().
+    specs.push({
+      id: 'inn:minh', key: 'KeyB', r: 8,
+      pos() { const ph = A('phone'); return ph && ph.minhHouse ? ph.minhHouse() : null; },
+      text() {
+        const st = ps();
+        if (st && !st.onFoot && st.vehicle) return 'B: Xuống xe để vào nhà';
+        return 'B: Ngủ đến sáng';
+      },
+      act() {
+        const st = ps();
+        if (st && !st.onFoot && st.vehicle) {
+          toast('Xuống xe để vào nhà đã!', 'Get off the vehicle to go inside!', '#9ad0ff');
+          return true;
+        }
+        const ph = A('phone');
+        return !!(ph && ph.sleep && ph.sleep());
+      },
+    });
+  }
 
   // ---------------- candidate scan ----------------
   function candidates() {
@@ -466,10 +516,11 @@ export function create(ctx) {
   // (c) nothing around -> "Tìm chỗ gần nhất" panel, choosing draws a route;
   // during dialog/race/chase: never cover the screen — ONE reminder line.
   const CAT_VI = { fuel: 'Đổ xăng', nails: 'Vá xe', 'nail:': 'Vá xe', food: 'Ăn uống',
-    vendor: 'Ăn uống', garage: 'Độ xe', trade: 'Buôn bán', biahoi: 'Quán bia hơi' };
+    vendor: 'Ăn uống', garage: 'Độ xe', trade: 'Buôn bán', biahoi: 'Quán bia hơi', 'inn:': 'Nhà nghỉ' };
   function catOf(s) {
     if (CAT_VI[s.id]) return CAT_VI[s.id];
     if (s.id.indexOf('nail:') === 0) return CAT_VI['nail:'];
+    if (s.id.indexOf('inn:') === 0) return CAT_VI['inn:'];
     return s.id;
   }
   // VIEC code74 #3: the chooser must NAME the place, not just the category —
@@ -963,7 +1014,7 @@ export function create(ctx) {
   }
 
   regFood(); regFuel(); regGarage(); regTrade(); regBiaHoi();
-  regMetro(); regBoats(); regLifeJob(); regNails(); regHospital();
+  regMetro(); regBoats(); regLifeJob(); regNails(); regInns(); regHospital();
 
   const api = {
     id: 'nearby',

@@ -580,7 +580,10 @@ export function create(ctx) {
     let ach = null;
     const ac = document.getElementById('ach');
     if (ac && getComputedStyle(ac).display !== 'none') ach = visRect(ac.querySelector('.pn'));
-    zoneCache = { band, tip: visRect(document.getElementById('tp-tip')), ach };
+    // BUG_035001-1: half-width of the label as drawn (prefix makes it wide) —
+    // cached with the zones so showDestLabel never reads offsetWidth per frame
+    const hw = Math.max(90, ((el.dest && el.dest.offsetWidth) || 180) / 2 + 6);
+    zoneCache = { band, tip: visRect(document.getElementById('tp-tip')), ach, hw };
     return zoneCache;
   }
   function showDestLabel() {
@@ -600,12 +603,11 @@ export function create(ctx) {
       // behind the houses: the name would point through the walls while the arrows turn off
       if (!direct()) destInView = false;
       if (!destInView) return hideDestLabelEl();
-      // VIEC code72 mục 4: chữ nói rõ dẫn tới việc gì — "Nhiệm vụ · Cô Lụa · 93 m"
-      const enL = !!(ctx.state && ctx.state.lang === 'en');
-      const pre = destCat === 'mission' ? (enL ? 'Mission' : 'Nhiệm vụ')
-        : destCat === 'giver' ? (enL ? 'Quest giver' : 'Người giao nhiệm vụ') : '';
-      // VIEC code83: grap tag ("Đón · " / "Giao · ") wins over the category prefix
-      el.dN.textContent = (destTag || (pre ? pre + ' · ' : '')) + (destLabel || '');
+      // VIEC code72 mục 4: chữ nói rõ dẫn tới việc gì — "Nhiệm vụ · Cô Lụa · 93 m".
+      // BUG_035001-1: destLabel ĐÃ mang tiền tố loại việc (khối ~dòng 520, dùng cho
+      // bản đồ lớn + debug) — cộng thêm `pre` ở đây là in tiền tố hai lần.
+      // VIEC code83: grap tag ("Đón · " / "Giao · ") vẫn đứng trước.
+      el.dN.textContent = destTag ? destTag + destLabel : (destLabel || '');
       if (el.dN.dataset.gc !== String(destColor)) {   // màu chữ = màu việc (không đổi mỗi frame)
         el.dN.dataset.gc = String(destColor);
         el.dN.style.color = cssCol(destColor);
@@ -618,9 +620,14 @@ export function create(ctx) {
       let lx = (destV.x * 0.5 + 0.5) * vw;
       let ly = (-destV.y * 0.5 + 0.5) * vh;
       const z = destZones();
-      const HW = 90, LH = 42;
+      const LH = 42;
+      // BUG_035001-1: ước lượng 90 px quá hẹp cho nhãn có tiền tố (~340 px thật)
+      const HW = z.hw || 90;
       const hit = (r) => r && lx + HW > r.left && lx - HW < r.right && ly > r.top && ly - LH < r.bottom;
       if (hit(z.ach)) { destInView = false; return hideDestLabelEl(); }   // mark ẩn => minimap nhận lại kim chỉ
+      // clamp xuống dưới hàng nút TRƯỚC khi né dải trên: clamping sau né đẩy nhãn
+      // (đang trên dải toast) vào đúng giữa dải — hit() đã miss vì ly <= r.top
+      ly = Math.max(ly, 104);
       if (hit(z.band)) ly = z.band.bottom + LH + 4;
       else if (hit(z.tip)) ly = z.tip.top - 4;
       // status column (top left) and minimap (top right): slide sideways off them
@@ -630,7 +637,6 @@ export function create(ctx) {
         if (r.left > vw / 2) lx = r.left - HW - 8;
         else if (r.right < vw / 2) lx = r.right + HW + 8;
       }
-      ly = Math.max(ly, 104);                  // below the row of buttons along the top
       el.dest.style.left = lx.toFixed(0) + 'px';
       el.dest.style.top = ly.toFixed(0) + 'px';
       el.dest.style.display = 'block';

@@ -1348,6 +1348,10 @@ export function create(ctx) {
   }
 
   // ---------------- maps (minimap + big map overlays) ----------------
+  // BUG_050301: Minh's house spot for the map marker — same formula as
+  // phone.js minhHouse() / story_ch5.js SPOTS.nhaminh (oqCenter + 85,+55).
+  const oqcMh = city && city.pois && city.pois.oqCenter;
+  const minhSpot = { vi: 'Nhà Minh', x: oqcMh ? oqcMh.x + 85 : 684, z: oqcMh ? oqcMh.z + 55 : -284 };
   // one layer of the shared map, so the dots turn and shift with it
   function drawDots(g, W2M, S2, big, zoom) {
     const R0 = big ? S2 / 150 : 7, r = R0;
@@ -1410,6 +1414,17 @@ export function create(ctx) {
       // code53 VIEC #1: guesthouses are on the "important at any zoom" list
       if (big) { g.fillStyle = 'rgba(190,240,170,0.95)'; g.imp = true; g.fillText(n.vi, x + r * 1.3, y); g.imp = false; }
     }
+    // BUG_050301 (owner 28/12): nhà Minh không có biển hiệu cũng như không có
+    // điểm nhận diện trên bản đồ -> thêm icon giường "Nhà Minh" (ngủ miễn phí,
+    // xem phone.js). Toạ độ dùng đúng công thức minhHouse() của phone.js.
+    if (minhSpot) {
+      const [x, y] = W2M(minhSpot.x, minhSpot.z);
+      if (x >= -10 && y >= -10 && x <= S2 + 10 && y <= S2 + 10 && (big || !g.miniOK || g.miniOK('bed', minhSpot.x, minhSpot.z))) {
+        drawIcon(g, 'bed', x, y, r * 0.9);
+        if (g.note) g.note(x, y, r * 0.9, minhSpot.vi);
+        if (big) { g.fillStyle = 'rgba(190,240,170,0.95)'; g.imp = true; g.fillText(minhSpot.vi, x + r * 1.3, y); g.imp = false; }
+      }
+    }
     if (ctx.hosp) {
       const [x, y] = W2M(ctx.hosp.x, ctx.hosp.z);
       if (x > -10 && y > -10 && x < S2 + 10 && y < S2 + 10) {
@@ -1434,7 +1449,9 @@ export function create(ctx) {
   if (ctx.hud && ctx.hud.addMapLayer) {
     // VIEC code72: register static POIs so the minimap can cull to the nearest 6
     addSpots('bowl', places.map((p) => ({ x: p.x, z: p.z, name: p.d.vi })));
-    addSpots('bed', inns.map((n) => ({ x: n.x, z: n.z, name: n.vi })));
+    // BUG_050301: Minh's house joins the bed POI list so the minimap can cull
+    // to it like any inn (free sleep there — see phone.js sleep()).
+    addSpots('bed', inns.map((n) => ({ x: n.x, z: n.z, name: n.vi })).concat([{ x: minhSpot.x, z: minhSpot.z, name: minhSpot.vi }]));
     ctx.hud.addMapLayer(drawDots);
   }
 

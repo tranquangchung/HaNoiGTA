@@ -3,7 +3,7 @@
 #   T2  m42 nhận + trừ: ví 5tr -> nhận được, complete -> ví đúng 2tr (trừ đúng 3tr, 1 lần)
 #   T3  m43 cổng chặn: ví 50k < need 80k  -> Q không cho nhận việc
 #   T4  m43 mua thật: ví 4tr, vào sạp auth 3tr, chọn "Mua ngay!" -> ví đúng 1tr
-#   T5  m30 phí nhận việc 10k: ví 20k -> nhận, ví 10k; fail, nhận lại -> ví 0k, không âm
+#   T5  m30 không thu phí nhận việc: ví giữ nguyên, ví 0đ vẫn nhận được
 #   T6  m27 (PAID) trả 1 lần: complete -> +50k; complete lại -> +0 (save.paid chặn)
 #   T7  các mission PAID khác: m31/m36/m39/m48 đều CÓ tiền vào ví; m48 đúng 50k
 #       (rút từ vali 500tr — KHÔNG thể là 500.000.000)
@@ -147,14 +147,14 @@ return JSON.stringify({idx:idx,taps:taps,money:GH.player.state.money,asking:!!st
     ck('T4 mua túi auth: 4tr->1tr (trừ đúng 3tr)', r and r.get('money') == 1_000_000, r)
     await g.js('window.__one();window.__one();1'); await g.shot('logicb_m43_mua')
 
-    # ---- T5: m30 phí nhận việc 10k — trừ thật, không âm ví khi nhận lại ----
+    # ---- T5: m30 "Về trước mẹ" không thu phí nhận việc: ví giữ nguyên ----
     s = await J(g, SETUP('ch6m30', 20_000), 'T5-setup'); ck('T5 setup giver=m30', s and s.get('giver') == 'ch6m30', s)
     r = await TALK2(g, 'T5-talk')
-    ck('T5 m30 nhận việc trừ phí 10k: 20k->10k', r and r.get('cur') == 'ch6m30' and r.get('money') == 10_000, r)
+    ck('T5 m30 nhận việc miễn phí: 20k->20k', r and r.get('cur') == 'ch6m30' and r.get('money') == 20_000, r)
     await J(g, "GH.story.debug.fail();for(let i=0;i<30;i++)__step(1/60);1", 'T5-fail')
-    s2 = await J(g, SETUP('ch6m30', 10_000), 'T5-setup2')
+    s2 = await J(g, SETUP('ch6m30', 0), 'T5-setup2')
     r = await TALK2(g, 'T5-talk2')
-    ck('T5 m30 nhận lại lần 2: 10k->0k, ví không âm', s2 and s2.get('giver') == 'ch6m30' and r and r.get('money') == 0 and r.get('money') >= 0, (s2, r))
+    ck('T5 m30 ví 0đ vẫn nhận lại được', s2 and s2.get('giver') == 'ch6m30' and r and r.get('cur') == 'ch6m30' and r.get('money') == 0, (s2, r))
 
     # ---- T6: m27 (PAID) trả đúng một lần ----
     await J(g, SETUP('ch6m27', 0), 'T6-setup')
