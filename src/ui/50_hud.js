@@ -4,7 +4,8 @@
 
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { noEmoji } from '../core/noemoji.js';
-import { GUIDE_COL } from '../addons/guide.js';   // VIEC code72: shared guide colours
+// VIEC code72: shared guide colours
+import { GUIDE_COL } from '../addons/guide.js';
 // VIEC code72 lượt 2: one icon registry feeds the maps AND the legend
 import { MAP_ICONS, drawIcon, drawLegendIcon, iconOff, toggleIcon, nearestSpots, spotKinds } from '../addons/mapicons.js';
 
