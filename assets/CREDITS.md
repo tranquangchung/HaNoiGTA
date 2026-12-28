@@ -61,3 +61,11 @@ the `J-Ponzo/gltf-universal-animation-library` mirror (README: CC0 1.0, Quaterni
 | cub.glb | Honda Super CUB | Azimut Cheng | lighter, wheels split, no logo | https://sketchfab.com/3d-models/none-dfac2b92b05746709674bea223ee596d |
 | dau.glb | Yamaha RX115 (White) | ashminggu | lighter, wheels split, no logo | https://sketchfab.com/3d-models/none-f7c99cafa3b44d1ea8ff4c28c3fb1de5 |
 | thap_rua.glb | Tháp Rùa - Turtle Tower on Hoan Kiem Lake | minhduc26119931 | smaller textures | https://sketchfab.com/3d-models/none-a22adcd051914e2e911debf0730cab28 |
+| car_vf.glb (+_far) | Vinfast Vf3 | Hoàng Huy | lighter, logo and plate removed, body recoloured | https://sketchfab.com/3d-models/none-6a2caea4505347d18c47ef4d47840859 |
+| mail.glb (+_far) | Vietnamese Isuzu Mail Truck | asian3dmodel | lighter, relabelled, no logo | https://sketchfab.com/3d-models/none-bd15fc6c55d64746831e9950cb34d195 |
+| bus.glb (+_far) | Low Poly Vietnamese Bus, Hanoi Bus | RimiChama | smaller textures | https://sketchfab.com/3d-models/none-bd40cceb9abe48e38fdaca5a28a7adf6 |
+| busstop.glb | Old Soviet Bus Stop | Coozy | lighter | https://sketchfab.com/3d-models/none-fe4d132434c24e1c8447a6d1190e8c6d |
+| boat.glb | Wooden Boat | donnichols | lighter | https://sketchfab.com/3d-models/none-627ba38e06aa4536b90706a8626c74d4 |
+| swan.glb | Swan Boat | Polygonal_64 | smaller textures | https://sketchfab.com/3d-models/none-4005d64c3f7b44878802aca82b7e2678 |
+| heli.glb | helicopter Police | LeftysArt | relabelled | https://sketchfab.com/3d-models/none-595f18c1672c44049deb3be2cabaf169 |
+| shiba.glb | Shiba | zixisun02 | lighter, front legs split | https://sketchfab.com/3d-models/none-faef9fe5ace445e7b2989d1c1ece361c |
