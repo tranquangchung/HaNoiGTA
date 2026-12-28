@@ -38,6 +38,11 @@ const HELM = [0xd8d4c8, 0x22262c, 0xc23b3b, 0x2f6ea5, 0xe0a52c, 0x3f9b57,
 // 5-15 m (the old grey/brown palette made parked rows look like benches)
 const SCOOT = [0xb03a2e, 0x2e6da4, 0xd9d9d2, 0x2f855a, 0x1c1e22, 0xc0c4c8,
   0x8d3b72, 0x394049, 0xd97b2f, 0x4a5a68];
+// VIEC rain/night palettes: umbrella canopies, vendor tarps (bạt), and the
+// classic blue "áo mưa cánh dơi" poncho riders wear while it rains
+const UMB_COL = [0xd94f3d, 0x2f6fb2, 0xe8c33a, 0x3f9a55, 0x7a4fb5, 0x2b2f36, 0xe07a9a];
+const TARP_COL = [0x2e6f8e, 0x3a7d44, 0xb5533c, 0x5a67a8];
+const PONCHO = 0x3f74c9, PONCHO_P = 0x2f5fa8;
 
 const OQX = (i) => 320 + 62 * i;
 const OQZ = (j) => -60 - 62 * j;
@@ -58,7 +63,9 @@ export function buildCrowd(THREE, city, opts = {}) {
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(),
     _e = new THREE.Euler(0, 0, 0, 'YXZ'), _v = new THREE.Vector3(),
     _s = new THREE.Vector3(1, 1, 1), _c = new THREE.Color(),
-    _white = new THREE.Color(0xffffff);
+    _white = new THREE.Color(0xffffff),
+    // VIEC r3: balloon-sway scratch (never allocated per frame)
+    _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _v2 = new THREE.Vector3();
   // full put: world pos, euler X-tilt + Y-heading, uniform scale
   function put(mesh, slot, x, y, z, tiltX, head, sc) {
     _e.set(tiltX, head, 0); _q.setFromEuler(_e); _v.set(x, y, z);
@@ -67,25 +74,52 @@ export function buildCrowd(THREE, city, opts = {}) {
     mesh.setMatrixAt(slot, _m);
   }
   function setInst(mesh, i, x, y, z, h) { put(mesh, i, x, y, z, 0, h, 1); }
-  // merge geos (position/normal/uv) into one non-indexed geometry
+  // merge geos (position/normal/uv, + color when ANY part carries one) into
+  // one non-indexed geometry — VIEC r3: the cart/balloon paints live in vertex
+  // colours, parts without a color attribute default to white
   function mergeGeos(list) {
     const parts = []; let n = 0;
     for (const g0 of list) { const g = g0.index ? g0.toNonIndexed() : g0; parts.push(g); n += g.attributes.position.count; }
+    const hasC = parts.some((g) => g.attributes.color);
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    const col = hasC ? new Float32Array(n * 3).fill(1) : null;
     let o = 0;
     for (const g of parts) {
       const c = g.attributes.position.count;
       pos.set(g.attributes.position.array, o * 3);
       if (g.attributes.normal) nor.set(g.attributes.normal.array, o * 3);
       if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2);
+      if (col && g.attributes.color) col.set(g.attributes.color.array, o * 3);
       o += c;
     }
     const out = new THREE.BufferGeometry();
     out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    if (col) out.setAttribute('color', new THREE.BufferAttribute(col, 3));
     return out;
   }
+  // VIEC r3 helpers: flat vertex paint + pink/white striped cone (ice cart)
+  const paint = (g, hx) => {
+    const c = new THREE.Color(hx), n = g.attributes.position.count;
+    const a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    return g;
+  };
+  const stripeCone = (r, h, seg) => {   // alternating pink/white gores, flat shaded
+    const g = new THREE.ConeGeometry(r, h, seg, 1, false).toNonIndexed();
+    const p = g.attributes.position, a = new Float32Array(p.count * 3);
+    const pk = new THREE.Color(0xe85d8a), wh = new THREE.Color(0xf7f3ea);
+    for (let f = 0; f < p.count; f += 3) {
+      const cx = (p.getX(f) + p.getX(f + 1) + p.getX(f + 2)) / 3;
+      const cz = (p.getZ(f) + p.getZ(f + 1) + p.getZ(f + 2)) / 3;
+      const c = (Math.floor((Math.atan2(cz, cx) + Math.PI) / (Math.PI * 2) * seg) & 1) ? pk : wh;
+      for (let v = 0; v < 3; v++) { a[(f + v) * 3] = c.r; a[(f + v) * 3 + 1] = c.g; a[(f + v) * 3 + 2] = c.b; }
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    return g;
+  };
   const lam = (c) => new THREE.MeshStandardMaterial({
     color: c, emissive: c, emissiveIntensity: 0.05, roughness: 0.62, metalness: 0.03,
   });
@@ -101,6 +135,11 @@ export function buildCrowd(THREE, city, opts = {}) {
   }
   const colArr = (n, fn) => { const a = new Array(n); for (let i = 0; i < n; i++) a[i] = new THREE.Color(fn()); return a; };
   const pick = (arr) => arr[(rng() * arr.length) | 0];
+  // VIEC: secondary random stream for the rain/night additions — the rng()
+  // draw order of every pre-existing entity stays byte-identical
+  const R2 = mulberry32(((opts.seed ?? 20261209) ^ 0x9E3779B9) >>> 0);
+  const pick2 = (arr) => arr[(R2() * arr.length) | 0];
+  const dens = opts.lowfx ? 0.55 : 1;   // low graphics: fewer added peds
 
   // ---- geometry (nominal height 1.7 m, origin at feet, +z forward) ----
   // limbs pivot at their top (hip / shoulder) so the swing rotates about the joint
@@ -221,22 +260,29 @@ export function buildCrowd(THREE, city, opts = {}) {
   // walker record builder — kinds: walk | stand | jog | vend | push
   const walkers = [];
   const hatSlots = [], capSlots = [], maskSlots = [], dressSlots = [];
-  function addWalker(w) {
+  // rnd: optional alternate stream (VIEC additions pass R2 so the main rng()
+  // order is untouched); w.h2 forces a height (kids / elders), w.dress may be
+  // pre-set by the caller (the draw still happens, only the choice changes)
+  function addWalker(w, rnd) {
     w.i = walkers.length;
-    const r = rng();
-    w.shirt = pick(SHIRT); w.pants = pick(PANTS); w.skin = pick(SKIN);
-    w.h = r < 0.12 ? 1.12 + rng() * 0.24          // children
-      : r > 0.90 ? 1.50 + rng() * 0.16 : 1.58 + rng() * 0.22;   // elders / adults
+    const R = rnd || rng;
+    const pk = (arr) => arr[(R() * arr.length) | 0];
+    w.rnd = rnd || null;
+    const r = R();
+    w.shirt = pk(SHIRT); w.pants = pk(PANTS); w.skin = pk(SKIN);
+    w.h = w.h2 || (r < 0.12 ? 1.12 + R() * 0.24          // children
+      : r > 0.90 ? 1.50 + R() * 0.16 : 1.58 + R() * 0.22);   // elders / adults
     // NB: scale lives in w.sc — w.s is the walker's position along its segment
     // (overwriting it here once clamped every walker to a segment endpoint)
     w.sc = w.h / 1.7;                               // uniform scale
-    const hr = rng();
+    const hr = R();
     w.hat = w.kind === 'stand' ? (hr < 0.3 ? 1 : hr < 0.45 ? 2 : 0)
       : hr < 0.38 ? 1 : hr < 0.60 ? 2 : 0;
-    w.mask = rng() < 0.22 ? 1 : 0;
-    w.dress = rng() < 0.30 ? 1 : 0;
-    w.ph = rng() * TAU;
-    w.freq = 6.5 * (0.85 + rng() * 0.3);
+    w.mask = R() < 0.22 ? 1 : 0;
+    const dr = R();
+    w.dress = w.dress === undefined ? dr < 0.30 ? 1 : 0 : w.dress ? 1 : 0;
+    w.ph = R() * TAU;
+    w.freq = 6.5 * (0.85 + R() * 0.3);
     // gate-1 knock-down state (0 = upright; downT counts the lie, riseT the get-up)
     w.downT = 0; w.riseT = -1; w.fall = 0; w.ox = 0; w.oz = 0; w.kvx = 0; w.kvz = 0;
     // npc-reactions state (see "NPC reactions" below): rs = 0 none | 1 dodge |
@@ -253,27 +299,29 @@ export function buildCrowd(THREE, city, opts = {}) {
     return w;
   }
   // sidewalk segment walker: axis 'z' walks east-west at fixed z, 'x' north-south
-  function segWalker(axis, fixed, from, to, kind, n, band) {
+  function segWalker(axis, fixed, from, to, kind, n, band, rnd) {
+    const R = rnd || rng;
     for (let k = 0; k < n; k++) {
-      const s0 = from + rng() * (to - from);
+      const s0 = from + R() * (to - from);
       addWalker({
-        kind: kind || 'walk', axis, fixed: fixed + (band ? (rng() - 0.5) * 2 * band : 0),
-        from, to, s: s0, dir: rng() < 0.5 ? 1 : -1,
-        speed: kind === 'jog' ? 2.0 + rng() * 0.5
-          : kind === 'vend' ? 0.55 + rng() * 0.2
-          : kind === 'push' ? 0.9 + rng() * 0.3 : 1.0 + rng() * 0.6,
-      });
+        kind: kind || 'walk', axis, fixed: fixed + (band ? (R() - 0.5) * 2 * band : 0),
+        from, to, s: s0, dir: R() < 0.5 ? 1 : -1,
+        speed: kind === 'jog' ? 2.0 + R() * 0.5
+          : kind === 'vend' ? 0.55 + R() * 0.2
+          : kind === 'push' ? 0.9 + R() * 0.3 : 1.0 + R() * 0.6,
+      }, rnd);
     }
   }
   // ring walker around the lake promenade (ellipse 260 x 220 + radial offset)
-  function ringWalker(th, off, kind, span) {
+  function ringWalker(th, off, kind, span, rnd) {
+    const R = rnd || rng;
     addWalker({
       kind: kind || 'walk', ring: true, th, off,
       from: span ? th - span : 0, to: span ? th + span : TAU,
-      dir: rng() < 0.5 ? 1 : -1,
-      speed: kind === 'jog' ? 2.1 + rng() * 0.5 : 1.0 + rng() * 0.6,
+      dir: R() < 0.5 ? 1 : -1,
+      speed: kind === 'jog' ? 2.1 + R() * 0.5 : 1.0 + R() * 0.6,
       jogLoop: kind === 'jog',
-    });
+    }, rnd);
   }
 
   // ---- populate: Old Quarter hot district ----
@@ -403,6 +451,69 @@ export function buildCrowd(THREE, city, opts = {}) {
       });
     }
   }
+  // ---- VIEC: rain + night life (all on the R2 stream; existing rng order
+  // above and below is untouched). Gates live in updateCrowd: w.rain = only
+  // while it rains, w.win = only inside the [h0, h1) hour window. ----
+  const EVE = [19, 22];                     // evening lake life
+  // (a) rain shelter: onlookers tucked under the OQ shop awnings (south side,
+  // heads under the 2.75 m canopy line) — they only appear while it rains
+  for (let k = 0, n = Math.max(4, Math.round(10 * dens)); k < n; k++) {
+    const zs = OQZ(2 + ((R2() * 4) | 0));
+    const sx = HOT.x0 + 12 + R2() * (HOT.x1 - HOT.x0 - 24);
+    addWalker({
+      kind: 'stand', rain: true, axis: 'z', fixed: zs + 5.4 + R2() * 0.9,
+      s: sx, from: sx, to: sx, dir: 1, speed: 0, faceX: sx, faceZ: zs - 30,
+    }, R2);
+  }
+  // (b) evening lake strollers on the promenade (19-22 h)
+  for (let k = 0, n = Math.max(4, Math.round(9 * dens)); k < n; k++)
+    ringWalker(R2() * TAU, -0.5 + R2() * 4, 'walk', 0.18 + R2() * 0.3, R2);
+  for (let q = walkers.length - Math.max(4, Math.round(9 * dens)); q < walkers.length; q++)
+    walkers[q].win = EVE;
+  // (c) kids zig-zagging laps of the lake in the evening (small, fast)
+  for (let k = 0, n = Math.max(2, Math.round(5 * dens)); k < n; k++) {
+    const w = (ringWalker(R2() * TAU, 0.5 + R2() * 3, 'jog', 0, R2), walkers[walkers.length - 1]);
+    w.win = EVE; w.speed = 2.3 + R2() * 0.7;
+    w.h = 1.12 + R2() * 0.24; w.sc = w.h / 1.7;
+  }
+  // (d) ice-cream + balloon vendors standing on the evening promenade
+  const iceV = [], balV = [];
+  for (let k = 0, n = Math.max(1, Math.round(2 * dens)); k < n; k++) {
+    const th = SHOT_TH - 0.9 + R2() * 1.8, off = 1.4 + R2() * 1.8;
+    // VIEC r2: the seller stands 0.7 m BEHIND the cart (land side); both face
+    // the lake, where the customers are
+    addWalker({
+      kind: 'stand', ring: true, th, off: off + 0.7, speed: 0, dir: 1,
+      from: th, to: th, faceLake: true, win: EVE,
+    }, R2);
+    iceV.push({ x: Math.cos(th) * (260 + off), z: Math.sin(th) * (220 + off), h: Math.atan2(-Math.cos(th), -Math.sin(th)) });
+  }
+  for (let k = 0, n = Math.max(1, Math.round(2 * dens)); k < n; k++) {
+    const th = SHOT_TH + 0.4 + R2() * 1.4, off = 1.2 + R2() * 1.6;
+    R2();   // was a random heading; the seller now faces the lake (R2 order kept)
+    // VIEC r3: 'bal' marks the balloon seller — the rig plays the raised-arm
+    // pose so the bunch strings land in the hand (BAL_HAND below)
+    const wq = addWalker({
+      kind: 'stand', ring: true, th, off, speed: 0, dir: 1,
+      from: th, to: th, faceLake: true, win: EVE, bal: true,
+    }, R2);
+    balV.push({ x: Math.cos(th) * (260 + off), z: Math.sin(th) * (220 + off), h: Math.atan2(-Math.cos(th), -Math.sin(th)) });
+  }
+  // VIEC r2: expose the two vendor spots for the shot tools (studio only)
+  N.iceV = iceV; N.balV = balV;
+  // (e) morning dưỡng sinh grandmas (5-7 h): a row facing the lake; the 'tai'
+  // kind plays the jog clip at playback-rate floor => slow-motion tai-chi
+  for (let k = 0, n = Math.max(3, Math.round(6 * dens)); k < n; k++) {
+    // VIEC r2 fix: ~2 m apart so the class reads as ONE row (0.22 rad spread
+    // put neighbours ~10 m apart at r=223 — no row visible from 4-6 m)
+    const th = SHOT_TH + Math.PI - 0.5 + (k / Math.max(1, n - 1)) * 0.045
+      + (R2() - 0.5) * 0.008;
+    addWalker({
+      kind: 'tai', ring: true, th, off: 2.0 + R2() * 1.4, speed: 0, dir: 1,
+      from: th, to: th, faceLake: true, win: [5, 7],
+      h2: 1.50 + R2() * 0.14, dress: 1,
+    }, R2);
+  }
   N.walk = walkers.length;
 
   // only adults walk motorbikes — a child wheeling a scooter read wrong (VIEC 33)
@@ -410,21 +521,41 @@ export function buildCrowd(THREE, city, opts = {}) {
     w.h = 1.60 + rng() * 0.18; w.sc = w.h / 1.7;
   }
 
+  // VN street dress (VIEC): áo dài / khăn vấn / học sinh / xe ôm gear on a
+  // random template; null result => plain passer-by, caller keeps fallbacks.
+  const dressOf = (tpl, hat) => {
+    const vd = lib.vnDress ? lib.vnDress(tpl, rng) : null;
+    return vd
+      ? { hat: vd.hat === undefined ? hat : vd.hat, mask: !!vd.mask,
+          // dress = palette + acc: the near path reads e.dress.acc, the impostor
+          // bake reads dress.shirt/dress.acc (see 35_chars bakePose)
+          palette: vd.palette,
+          dress: vd.acc ? Object.assign({}, vd.palette, { acc: vd.acc })
+                        : vd.palette }
+      : { hat, mask: false, palette: null, dress: null };
+  };
+
   // ---- round-4 character entries for the walkers (same placement, real rigs)
   if (CH) {
     const WF = 6;                                  // women templates start at 6
     for (const w of walkers) {
-      w.tpl = w.dress ? WF + ((rng() * 3) | 0) : (rng() * lib.count) | 0;
-      w.pal = lib.randomColors(rng,
+      // VIEC: additions carry their own rnd stream so the main rng() order
+      // (and every pre-existing look) is untouched
+      const wr = w.rnd || rng;
+      const pkW = w.rnd ? (arr) => arr[(wr() * arr.length) | 0] : pick;
+      w.tpl = w.dress ? WF + ((wr() * 3) | 0) : (wr() * lib.count) | 0;
+      w.pal = lib.randomColors(wr,
         { shirt: w.shirt, pants: w.pants, skin: w.skin });
-      w.hatC = pick(HELM);
+      w.hatC = pkW(HELM);
+      const d = dressOf(w.tpl, w.hat === 1 ? 1 : w.hat === 2 ? 2 : 0);
       w.e = cr.add({
         tpl: w.tpl, scale: clamp(w.sc, 0.85, 1.1),
-        pose: w.kind === 'stand' ? 'stand' : w.kind === 'jog' ? 'jog'
-          : w.kind === 'push' ? 'pushbike'
+        pose: w.bal ? 'raise' : w.kind === 'stand' ? 'stand' : w.kind === 'jog'
+          ? 'jog' : w.kind === 'tai' ? 'tai' : w.kind === 'push' ? 'pushbike'
             : 'walk',      // pushers walk their bike: leaning two-hand grip clip
-        hat: w.hat === 1 ? 1 : w.hat === 2 ? 2 : 0, hatColor: w.hatC,
-        mask: !!w.mask, palette: w.pal,
+        hat: d.hat, hatColor: w.hatC,
+        mask: d.palette ? d.mask : !!w.mask,
+        palette: d.palette || w.pal, dress: d.dress,
       });
     }
   }
@@ -459,6 +590,120 @@ export function buildCrowd(THREE, city, opts = {}) {
   // two wheel instances per walked bike (front/rear) so each can spin (draw loop)
   addInst('pww', bikeWheel1Geo, nPush * 2, colArr(nPush * 2, () => 0xffffff));
 
+  // ---- VIEC rain/night props: umbrellas, vendor tarps, ice-cream carts,
+  // balloon bunches. All four start hidden; updateCrowd shows them while it
+  // rains / in the evening window. 4 extra draw calls, ~1 % of the budget.
+  let nUmb = 0;
+  const umbCols = [];
+  for (const w of walkers) {
+    // rain gear: ~half the plain walkers get an umbrella (no bike-pushers, no
+    // window-gated or already-sheltered peds — they are not out in the rain)
+    if (w.kind === 'push' || w.win || w.rain) continue;
+    if (R2() < 0.5) {
+      w.umb = pick2(UMB_COL); w.umbI = nUmb++; umbCols.push(w.umb);
+      // VIEC r3: remember the pre-rain pose so the grip can be switched back
+      // off when it stops (rigs only; instanced fallback has no poses)
+      if (w.e) w.pose0 = w.e.pose;
+      // VIEC r2: the shaft goes through the hand — a nón lá/cap would sit
+      // inside it, so umbrella holders go bareheaded (rigs spawn lazily and
+      // read e.hat then; the instanced slot is zeroed once hatM exists)
+      if (w.hat === 1 || w.hat === 2) {
+        w.hatOff = w.hat; w.hat = 0;
+        if (w.e) w.e.hat = 0;
+      }
+    }
+  }
+  // VIEC r3: the shaft now runs from below the hand UP INTO the cone (no
+  // floating gap) and white vertex colours switch off the lam() emissive, so
+  // the canopy never glows in daytime (instance colours still tint each one)
+  const umbGeo = mergeGeos([
+    paint(new THREE.ConeGeometry(0.54, 0.40, 10).translate(0, 0.32, 0), 0xffffff),  // canopy (deeper than a nón lá)
+    paint(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 5).translate(0, -0.06, 0), 0xffffff),  // shaft: fist..cone, short tail
+  ]);
+  addInst('umb', umbGeo, nUmb, umbCols.map((c) => new THREE.Color(c)));
+  W.umb.visible = false;
+  const tarpGeo = new THREE.BoxGeometry(1.8, 0.05, 2.6);
+  addInst('tarp', tarpGeo, nVend, colArr(nVend, () => pick2(TARP_COL)));
+  W.tarp.visible = false;
+  // VIEC r3: the ice-cream cart is a LOW THREE-WHEELED handcart — a 1.1 m long
+  // box (0.75 high x 0.6 wide) on two thin side wheels standing in the rolling
+  // direction (+z, toward the lake) plus a small front wheel, pink trim bands,
+  // a pink/white striped canopy on a pole and a "KEM BỜ HỒ" sign facing the
+  // lake. All paint lives in vertex colours: one instanced mesh, no glow.
+  const cartGeo = mergeGeos([
+    paint(new THREE.BoxGeometry(0.60, 0.75, 1.10).translate(0, 0.66, 0), 0xf6efe0),  // body box
+    paint(new THREE.BoxGeometry(0.66, 0.05, 1.16).translate(0, 1.06, 0), 0xe85d8a),  // pink rim trim
+    paint(new THREE.BoxGeometry(0.63, 0.09, 1.13).translate(0, 0.82, 0), 0xe85d8a),  // pink waist band
+    paint(new THREE.CylinderGeometry(0.30, 0.30, 0.05, 14).rotateZ(Math.PI / 2).translate(-0.34, 0.30, -0.10), 0x33333a),  // left wheel
+    paint(new THREE.CylinderGeometry(0.30, 0.30, 0.05, 14).rotateZ(Math.PI / 2).translate(0.34, 0.30, -0.10), 0x33333a),   // right wheel
+    paint(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 10).rotateZ(Math.PI / 2).translate(0, 0.14, 0.58), 0x44444c),       // front wheel
+    paint(new THREE.CylinderGeometry(0.02, 0.02, 0.60, 5).translate(0.22, 1.35, -0.35), 0x8a8f96),  // canopy pole
+    stripeCone(0.68, 0.34, 12).translate(0, 1.68, 0.05),                                // striped canopy
+  ]);
+  addInst('cart', cartGeo, iceV.length, null);
+  W.cart.visible = false;
+  // "KEM BỜ HỒ" sign: one tiny canvas texture on a plane, instanced with the
+  // carts (max 2) — +1 draw call, ~90 KB VRAM, zero network load
+  const signTex = (() => {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 88;
+    const c2 = cv.getContext('2d');
+    c2.fillStyle = '#fff6e8'; c2.fillRect(0, 0, 256, 88);
+    c2.strokeStyle = '#e85d8a'; c2.lineWidth = 8; c2.strokeRect(4, 4, 248, 80);
+    c2.fillStyle = '#d43f77'; c2.font = 'bold 40px sans-serif';
+    c2.textAlign = 'center'; c2.textBaseline = 'middle';
+    c2.fillText('KEM BỜ HỒ', 128, 46);
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  })();
+  const iceSignGeo = new THREE.PlaneGeometry(0.52, 0.18).translate(0, 0.72, 0.556);
+  // (key 'iceSign', NOT 'sign' — W.sign is the Old Quarter A-frame board)
+  W.iceSign = new THREE.InstancedMesh(iceSignGeo, new THREE.MeshLambertMaterial({
+    map: signTex, emissive: 0x444444, emissiveMap: signTex,
+  }), iceV.length);
+  W.iceSign.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  W.iceSign.frustumCulled = false;
+  group.add(W.iceSign); W.iceSign.visible = false;
+  // VIEC r3: a bunch of 8 multicolour balloons (0.3 m across) floating
+  // 0.5-1.0 m ABOVE the seller's raised right hand, white strings converging
+  // on that one hand (BAL_HAND = the raiseArm wrist, local -x side); the
+  // golden-angle spread reads from every side. updateCrowd sways the bunch.
+  const BAL_HAND = new THREE.Vector3(-0.30, 1.95, 0.10);
+  const balParts = [];
+  {
+    const up = new THREE.Vector3(0, 1, 0);
+    const str = (a, b) => {
+      const dir = new THREE.Vector3().subVectors(b, a), len = dir.length();
+      const g = new THREE.CylinderGeometry(0.005, 0.005, len, 4);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, dir.normalize()));
+      g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+      return paint(g, 0xffffff);
+    };
+    const BC = [0xe0483e, 0xf2b134, 0x3f9ad9, 0x59b459, 0xe87ab8, 0x9b6dd6, 0xf07830, 0x40c8c0];
+    for (let q = 0; q < 8; q++) {
+      const ang = q * 2.399963;                          // golden angle: even spread
+      const rr = 0.15 + 0.16 * (((q * 5) % 8) / 7);
+      const b = new THREE.Vector3(
+        BAL_HAND.x + Math.cos(ang) * rr,
+        BAL_HAND.y + 0.50 + 0.48 * (((q * 3) % 8) / 7),  // 0.50..0.98 above the hand
+        BAL_HAND.z + Math.sin(ang) * rr);
+      const g = new THREE.SphereGeometry(0.15, 8, 6);
+      g.scale(1, 1.15, 1);                               // slightly oval balloon
+      g.translate(b.x, b.y, b.z);
+      balParts.push(paint(g, BC[q % BC.length]));
+      balParts.push(str(BAL_HAND, b));
+    }
+  }
+  addInst('balloon', mergeGeos(balParts), balV.length, null);
+  for (let k = 0; k < iceV.length; k++) {
+    setInst(W.cart, k, iceV[k].x, 0, iceV[k].z, iceV[k].h);
+    setInst(W.iceSign, k, iceV[k].x, 0, iceV[k].z, iceV[k].h);
+  }
+  for (let k = 0; k < balV.length; k++)
+    setInst(W.balloon, k, balV[k].x, 0, balV[k].z, balV[k].h);
+  W.balloon.visible = false;
+
   // ---- sitters (static): OQ plastic stools, lake benches, train-street cafes ----
   const SITS = [];
   const stools = (pois.stoolSpots || []).filter((s) => s.x > HOT.x0 && s.x < HOT.x1
@@ -476,13 +721,16 @@ export function buildCrowd(THREE, city, opts = {}) {
     const off = -6.0;
     const x = Math.cos(th) * (260 + off), z = Math.sin(th) * (220 + off);
     const tx = -Math.sin(th), tz = Math.cos(th);
-    BENCH.push({ x, z, bh: Math.atan2(tx, tz) });
+    BENCH.push({ x, z, bh: Math.atan2(tx, tz), tx, tz, sits: [] });
     const ns = 1 + (rng() < 0.4 ? 1 : 0);
     for (let m = 0; m < ns; m++) {
       const o = (m - (ns - 1) / 2) * 0.7;
-      SITS.push({ x: x + tx * o, z: z + tz * o, h: Math.atan2(-x, -z),
+      const s = { x: x + tx * o, z: z + tz * o, h: Math.atan2(-x, -z),
         hat: rng() < 0.25 ? 1 : 0, sy: 0.495,
-        shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN) });
+        shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN) };
+      s.bi = k; s.bo = o;                    // bench index + along-seat offset
+      BENCH[k].sits.push(s);
+      SITS.push(s);
     }
   }
   const cafes = pois.trainCafes || [];
@@ -499,6 +747,36 @@ export function buildCrowd(THREE, city, opts = {}) {
     s.side = side; s.k = SITS.length;
     SITS.push(s); TSITS.push(s);
   }
+  // VIEC r2: evening couples on the lake stone benches (19-22 h) — THREE
+  // couples of two, each pair side by side on its own bench; existing sitters
+  // on a couple bench slide over so everyone keeps >= 0.55 m of seat. The 2.1 m
+  // slab holds offsets up to +-0.96. All draws stay on the R2 stream.
+  const COUPLES = [];
+  {
+    const cands = [];
+    for (let k = 0; k < 10 && cands.length < 6; k++) if (BENCH[k].sits.length <= 1) cands.push(k);
+    for (let k = 0; k < 10; k++) if (!cands.includes(k)) cands.push(k);
+    for (let c = 0; c < 3; c++) {
+      const j = (R2() * cands.length) | 0;
+      const b = BENCH[cands.splice(j, 1)[0]];
+      const offs = b.sits.length === 2 ? [-0.78, -0.20] : b.sits.length === 1 ? [-0.58] : [];
+      for (let m = 0; m < b.sits.length; m++) {
+        const s = b.sits[m];
+        s.x = b.x + b.tx * offs[m]; s.z = b.z + b.tz * offs[m]; s.bo = offs[m];
+      }
+      const cp = [];
+      for (const o of b.sits.length === 2 ? [0.38, 0.96] : [0, 0.58]) {
+        const s = {
+          x: b.x + b.tx * o, z: b.z + b.tz * o, h: Math.atan2(-b.x, -b.z),
+          hat: R2() < 0.25 ? 1 : 0, sy: 0.495, shirt: pick2(SHIRT),
+          pants: pick2(PANTS), skin: pick2(SKIN), win: EVE, rnd: R2, on: false,
+        };
+        SITS.push(s); cp.push(s);
+      }
+      COUPLES.push({ x: b.x, z: b.z, tx: b.tx, tz: b.tz, s: cp });   // studio shots use this
+    }
+  }
+  N.couples = COUPLES;
   N.sit = SITS.length;
   if (!CH) {
     addInst('sitT', sitTorsoGeo, N.sit, SITS.map((s) => new THREE.Color(s.shirt)));
@@ -512,26 +790,41 @@ export function buildCrowd(THREE, city, opts = {}) {
   for (const s of TSITS) s.hi = s.hat ? hatSits.indexOf(s) : -1;
   for (let k = 0; k < SITS.length; k++) {
     const s = SITS[k];
+    // VIEC: evening bench sitters start parked far away; updateCrowd toggles
+    // them in during 19-22 h (same hide machinery as the walkers)
     if (CH) {
+      // VIEC: additions carry their own rnd stream (see the walker rig loop)
+      const sr = s.rnd || rng;
+      const pkS = s.rnd ? (arr) => arr[(sr() * arr.length) | 0] : pick;
       // sit pose origin sits ~SIT_DROP below the seat top (35_chars.js)
+      const tpl = sr() < 0.5 ? 6 + ((sr() * 3) | 0) : (sr() * lib.count) | 0;
+      const d = dressOf(tpl, s.hat ? 1 : 0);
       s.e = cr.add({
-        tpl: rng() < 0.5 ? 6 + ((rng() * 3) | 0) : (rng() * lib.count) | 0,
-        pose: 'sit', hat: s.hat ? 1 : 0, hatColor: pick(HELM),
-        palette: lib.randomColors(rng, { shirt: s.shirt, pants: s.pants, skin: s.skin }),
-        scale: 0.85 + rng() * 0.25,
+        tpl, pose: 'sit', hat: d.hat, hatColor: pkS(HELM),
+        palette: d.palette
+          || lib.randomColors(sr, { shirt: s.shirt, pants: s.pants, skin: s.skin }),
+        mask: d.palette ? d.mask : false, dress: d.dress,
+        scale: 0.85 + sr() * 0.25,
       });
-      cr.set(s.e, s.x, s.sy - SEAT_DROP, s.z, s.h, 0);
+      if (!s.win) cr.set(s.e, s.x, s.sy - SEAT_DROP, s.z, s.h, 0);
+      else cr.set(s.e, 1e6, 0, 1e6, 0, 0);
       continue;
     }
+    if (s.win) { put(W.sitT, k, 0, -50, 0, 0, 0, 0); put(W.sitH, k, 0, -50, 0, 0, 0, 0); put(W.sitL, k, 0, -50, 0, 0, 0, 0); continue; }
     setInst(W.sitT, k, s.x, 0, s.z, s.h);
     setInst(W.sitH, k, s.x, 0, s.z, s.h);
     setInst(W.sitL, k, s.x, 0, s.z, s.h);
   }
   if (!CH) {
     for (let k = 0; k < hatSits.length; k++) {
-      const s = hatSits[k]; setInst(W.sitHat, k, s.x, 0, s.z, s.h);
+      const s = hatSits[k];
+      if (s.win) { put(W.sitHat, k, 0, -50, 0, 0, 0, 0); continue; }
+      setInst(W.sitHat, k, s.x, 0, s.z, s.h);
     }
   }
+  // VIEC: evening-only sitters (toggle list kept next to the walker windows)
+  const WSITS = SITS.filter((s) => s.win);
+  for (const s of WSITS) { s.k = SITS.indexOf(s); s.hi = s.hat ? hatSits.indexOf(s) : -1; }
   addInst('bench', benchGeo, BENCH.length, colArr(BENCH.length, () => 0x9a968c));
   for (let k = 0; k < BENCH.length; k++)
     setInst(W.bench, k, BENCH[k].x, 0, BENCH[k].z, BENCH[k].bh);
@@ -657,13 +950,21 @@ export function buildCrowd(THREE, city, opts = {}) {
   // real figures for the traffic scooters next to the camera: 25_traffic.js draws
   // its riders as a capsule and a ball, fine from afar and silly from 3 m
   const RIDERS = [], RIDE_R2 = 34 * 34;
-  if (CH) for (let i = 0; i < 16; i++) RIDERS.push({ v: null, two: false, e: cr.add({
-    tpl: (rng() * lib.count) | 0, pose: 'drive', hat: 2, hatColor: pick(HELM),
-    palette: lib.randomColors(rng, { shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN) }), scale: 0.95, x: 1e6, z: 1e6 }) });
+  if (CH) for (let i = 0; i < 16; i++) {
+    const tpl = (rng() * lib.count) | 0, d = dressOf(tpl, 2);
+    RIDERS.push({ v: null, two: false, e: cr.add({
+      tpl, pose: 'drive', hat: d.hat, hatColor: pick(HELM),
+      palette: d.palette || lib.randomColors(rng, { shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN) }),
+      mask: d.palette ? d.mask : false, dress: d.dress, scale: 0.95, x: 1e6, z: 1e6 }) });
+  }
   const STROLL = [];
-  if (CH) for (let i = 0; i < 14; i++) STROLL.push({ v: null, e: cr.add({
-    tpl: (rng() * lib.count) | 0, pose: 'walk', hat: rng() < 0.25 ? 1 : 0, hatColor: pick(HELM),
-    palette: lib.randomColors(rng, { shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN) }), scale: 0.9 + rng() * 0.15, x: 1e6, z: 1e6 }) });
+  if (CH) for (let i = 0; i < 14; i++) {
+    const tpl = (rng() * lib.count) | 0, d = dressOf(tpl, rng() < 0.25 ? 1 : 0);
+    STROLL.push({ v: null, e: cr.add({
+      tpl, pose: 'walk', hat: d.hat, hatColor: pick(HELM),
+      palette: d.palette || lib.randomColors(rng, { shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN) }),
+      mask: d.palette ? d.mask : false, dress: d.dress, scale: 0.9 + rng() * 0.15, x: 1e6, z: 1e6 }) });
+  }
   function strollAlong(list, d2, scan) {
     for (const r of STROLL) if (r.v && d2(r.v) > RIDE_R2 * 1.3) { r.v.rig = false; r.v = null; cr.set(r.e, 1e6, 0, 1e6, 0, 0); }
     if (scan) {
@@ -724,10 +1025,12 @@ export function buildCrowd(THREE, city, opts = {}) {
     for (const b of SW) {
       b.re = [];
       for (let r = 0; r < b.riders; r++) {
+        const tpl = (rng() * lib.count) | 0, d = dressOf(tpl, 2);
         b.re.push(cr.add({
-          tpl: (rng() * lib.count) | 0, pose: 'drive', hat: 2, hatColor: pick(HELM),
-          palette: lib.randomColors(rng,
+          tpl, pose: 'drive', hat: d.hat, hatColor: pick(HELM),
+          palette: d.palette || lib.randomColors(rng,
             { shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN) }),
+          mask: d.palette ? d.mask : false, dress: d.dress,
           scale: 0.9 + rng() * 0.15,
         }));
       }
@@ -738,10 +1041,59 @@ export function buildCrowd(THREE, city, opts = {}) {
     addInst('hm', helmGeo, nRide, colArr(nRide, () => pick(HELM)));
   }
 
+  // VIEC: "áo mưa cánh dơi" — while it rains every motorbike rider swaps to
+  // the classic blue bat-wing poncho. The entry palette object is shared with
+  // the spawned char (35_chars.js), so mutating it + dress() on the live char
+  // recolors the rig; far impostors pick the palette up on their next bake.
+  const RIDER_ES = [];
+  if (CH) {
+    for (const r of RIDERS) RIDER_ES.push(r.e);
+    for (const r of STROLL) RIDER_ES.push(r.e);
+    for (const b of SW) if (b.re) for (const e of b.re) RIDER_ES.push(e);
+  }
+  let rtCol0 = null;                               // original rider-torso colors
+  function setPoncho(on) {
+    if (CH) {
+      for (const e of RIDER_ES) {
+        if (!e.palette) continue;
+        if (on) {
+          if (!e.pal0) e.pal0 = { shirt: e.palette.shirt, pants: e.palette.pants };
+          e.palette.shirt = PONCHO; e.palette.pants = PONCHO_P;
+          if (e.char) e.char.dress({ shirt: PONCHO, pants: PONCHO_P });
+        } else if (e.pal0) {
+          e.palette.shirt = e.pal0.shirt; e.palette.pants = e.pal0.pants;
+          if (e.char) e.char.dress(e.pal0);
+          e.pal0 = null;
+        }
+      }
+    } else if (W.rt) {
+      if (on) {
+        if (!rtCol0) rtCol0 = new Float32Array(W.rt.instanceColor.array);
+        for (let i = 0; i < nRide; i++) W.rt.setColorAt(i, _c.setHex(PONCHO));
+      } else if (rtCol0) {
+        for (let i = 0; i < nRide; i++) W.rt.setColorAt(i, _c.fromArray(rtCol0, i * 3));
+      }
+      W.rt.instanceColor.needsUpdate = true;
+    }
+  }
+  // VIEC: rain/evening state seen by the last updateCrowd frame — props and
+  // ponchos only toggle when the state actually changes
+  let crowdRain = false, crowdEve = false;
+  // VIEC r2: solid boxes for the ice-cream carts, added/removed together with
+  // the cart visibility (no invisible obstacle in daylight)
+  const cartCols = [];
+
   // ---- per-frame animation: walk cycle, avoidance, swarm flow ----
   const slotOf = (arr) => { const m = new Map(); arr.forEach((wi, k) => m.set(wi, k)); return m; };
   const hatM = slotOf(hatSlots), capM = slotOf(capSlots);
   const maskM = slotOf(maskSlots), dressM = slotOf(dressSlots);
+  // VIEC r2: umbrella holders dropped their nón lá/cap (w.hat = 0) — zero the
+  // now-unused instanced slots once, or they would render at the world origin
+  if (!CH) for (const w of walkers) if (w.hatOff) {
+    const slot = (w.hatOff === 1 ? hatM : capM).get(w.i);
+    if (slot !== undefined)
+      put(w.hatOff === 1 ? W.hat : W.cap, slot, 0, -50, 0, 0, 0, 0);
+  }
   // Q4 item 7: buckets are static after this build loop (nothing else ever
   // adds a key), so cache the values as a plain array — the per-frame
   // buckets.values() Map iterator was garbage every updateCrowd call.
@@ -1026,10 +1378,83 @@ export function buildCrowd(THREE, city, opts = {}) {
     const hr = ctx && ctx.state ? (6 + (ctx.state.dayT || 0) * 24) % 24 : 12;
     const keepPct = hr >= 23 || hr < 4 ? 0.16 : hr < 5 ? 0.38 : 1;
     const thinned = keepPct < 1;
+    // VIEC: rain + hour-window gates (see the populate block above)
+    const rainy = !!(ctx && ctx.weather && ctx.weather.isRaining && ctx.weather.isRaining());
+    const inWin = (win) => hr >= win[0] && hr < win[1];
+    if (rainy !== crowdRain) {
+      crowdRain = rainy;
+      W.umb.visible = rainy;             // umbrellas + vendor tarps
+      W.tarp.visible = rainy;
+      setPoncho(rainy);                  // áo mưa cánh dơi on the riders
+      // VIEC r3: holders switch to the one-arm umbrella-grip pose (right arm
+      // only, legs keep walking); w.bp feeds reactFrame's return-to-pose
+      if (CH) for (const w of walkers)
+        if (w.umbI !== undefined && w.e) {
+          w.bp = rainy ? 'umb' : (w.pose0 || w.bp);
+          cr.setPose(w.e, w.bp);
+        }
+    }
+    const eveOn = hr >= 19 && hr < 22;   // evening lake life (carts, balloons, couples)
+    if (eveOn !== crowdEve) {
+      crowdEve = eveOn;
+      W.cart.visible = eveOn;
+      W.balloon.visible = eveOn;
+      if (W.iceSign) W.iceSign.visible = eveOn;
+      // VIEC r2: cart collider lives only while the carts are visible
+      // (19–22 h) — no invisible obstacle in daylight. VIEC r3: named 'xe kem',
+      // rotated half-extents follow the cart heading (0.38 half-wide × 0.62
+      // half-long), and the cart appearing on top of the player pushes them out.
+      if (city && city.colliders) {
+        while (cartCols.length) city.colliders.remove(cartCols.pop());
+        if (eveOn) for (const c of iceV) {
+          const ca = Math.cos(c.h || 0), sa = Math.sin(c.h || 0);
+          const ex = Math.abs(ca) * 0.38 + Math.abs(sa) * 0.62;
+          const ez = Math.abs(sa) * 0.38 + Math.abs(ca) * 0.62;
+          const it = city.colliders.add(
+            { x: c.x - ex, y: 0, z: c.z - ez },
+            { x: c.x + ex, y: 1.10, z: c.z + ez });
+          if (it) it.name = 'xe kem';
+          cartCols.push(it);
+          // push the player (on foot or riding) out of the new cart
+          const dx = ppx - c.x, dz = ppz - c.z;
+          if (Math.abs(dx) < ex + 0.45 && Math.abs(dz) < ez + 0.45 && pst) {
+            const px2 = ex + 0.46, pz2 = ez + 0.46;
+            const ox = px2 - Math.abs(dx), oz = pz2 - Math.abs(dz);
+            if (ox < oz) ppx = c.x + (dx < 0 ? -px2 : px2);
+            else ppz = c.z + (dz < 0 ? -pz2 : pz2);
+            if (pst.onFoot === false && pst.vehicle && pst.vehicle.group) {
+              pst.vehicle.group.position.x = ppx;
+              pst.vehicle.group.position.z = ppz;
+              pst.vehicle.state.x = ppx; pst.vehicle.state.z = ppz;
+            } else { pst.x = ppx; pst.z = ppz; }
+          }
+        }
+      }
+      for (const s of WSITS) {
+        s.on = eveOn;
+        if (CH) {
+          if (eveOn) cr.set(s.e, s.x, s.sy - SEAT_DROP, s.z, s.h, 0);
+          else cr.set(s.e, 1e6, 0, 1e6, 0, 0);
+        } else {
+          const y = eveOn ? 0 : -50;
+          put(W.sitT, s.k, s.x, y, s.z, 0, s.h, 1);
+          put(W.sitH, s.k, s.x, y, s.z, 0, s.h, 1);
+          put(W.sitL, s.k, s.x, y, s.z, 0, s.h, 1);
+          if (s.hi >= 0) put(W.sitHat, s.hi, s.x, y, s.z, 0, s.h, 1);
+        }
+      }
+      if (!CH) {
+        W.sitT.instanceMatrix.needsUpdate = true;
+        W.sitH.instanceMatrix.needsUpdate = true;
+        W.sitL.instanceMatrix.needsUpdate = true;
+        if (W.sitHat) W.sitHat.instanceMatrix.needsUpdate = true;
+      }
+    }
     let vI = 0, pI = 0;
     for (const w of walkers) {
-      if (thinned && w.kind !== 'vend' && w.kind !== 'push' &&
-          ((w.i * 2654435761) >>> 0) % 100 >= keepPct * 100) {
+      if ((thinned && w.kind !== 'vend' && w.kind !== 'push' &&
+          ((w.i * 2654435761) >>> 0) % 100 >= keepPct * 100) ||
+          (w.win && !inWin(w.win)) || (w.rain && !rainy)) {
         // park the hidden ped: skinned rig far away, instanced slots zeroed,
         // excluded from debug near/nearest counts, shout bubble cleared
         if (CH) {
@@ -1047,6 +1472,9 @@ export function buildCrowd(THREE, city, opts = {}) {
           else if (w.hat === 2) put(W.cap, capM.get(w.i), 0, -50, 0, 0, 0, 0);
           if (w.mask) put(W.mask, maskM.get(w.i), 0, -50, 0, 0, 0, 0);
         }
+        // an umbrella in hand must not stay hanging where the ped vanished
+        if (rainy && W.umb && w.umbI !== undefined)
+          put(W.umb, w.umbI, 0, -50, 0, 0, 0, 0);
         for (const b of bubbles) if (b.w === w) { b.t = 0; b.sp.visible = false; }
         w.cx = undefined; w.cz = undefined;
         continue;
@@ -1121,6 +1549,19 @@ export function buildCrowd(THREE, city, opts = {}) {
           if (d < 2.6 && w.kind !== 'stand') w.flee = 1.7;
         }
       }
+      // VIEC r2: walking pedestrians detour around the ice-cream carts (only
+      // while the carts are out, 19–22 h — the push itself is visual)
+      if (crowdEve && !wDown && w.kind === 'walk') {
+        for (let ci = 0; ci < iceV.length; ci++) {
+          const c = iceV[ci];
+          const cdx = x - c.x, cdz = z - c.z;
+          const cd2 = cdx * cdx + cdz * cdz;
+          if (cd2 < 1.21 && cd2 > 0.0001) {
+            const cd = Math.sqrt(cd2), k = (1.1 - cd) / 1.1 / cd;
+            x += cdx * k; z += cdz * k;
+          }
+        }
+      }
       if (wDown) { x += (w.ox || 0); z += (w.oz || 0); }
       // run-over detection: a fast player (on foot or vehicle) plowing into this
       // ped knocks them down + flings them and fires the 'ped' impact contract
@@ -1141,7 +1582,9 @@ export function buildCrowd(THREE, city, opts = {}) {
           applyImpact(ctx, pst, _imp);
         }
       }
-      const moving = w.kind !== 'stand' && !wDown && w.rk > 0.05;
+      // 'tai' (dưỡng sinh) never travels: they stand on the promenade and
+      // practise slowly raising/lowering their arms (own 'tai' pose clip)
+      const moving = w.kind !== 'stand' && w.kind !== 'tai' && !wDown && w.rk > 0.05;
       w.ph += (moving ? w.freq * (w.kind === 'jog' ? 1.25 : 1) : 0.6) * dt;
       const rx = Math.cos(h), rz = -Math.sin(h);
       const pS = w.sc, pB = w.y0 || 0;   // prop anchors for vend/push (both modes)
@@ -1166,6 +1609,13 @@ export function buildCrowd(THREE, city, opts = {}) {
         cr.set(w.e, x, w.y0 || 0, z, h,
           moving ? w.speed * (w.slow || 1) * (w.flee || 1) * w.rk
             : (w.rs === 1 && w.rt < 0.35 ? 3 : 0));   // quick sidestep stride
+        // VIEC r2: the whole dưỡng sinh row shares ONE clip phase — every
+        // TaiChi-clipped walker is rewound to the global T so they move in sync
+        if (w.kind === 'tai' && w.e && w.e.char) {
+          const a = w.e.char.action;
+          if (a && a.getClip && a.getClip().name.indexOf('TaiChi') === 0)
+            a.time = T % a.getClip().duration;
+        }
       } else {
       const sw = moving ? (w.kind === 'jog' ? 0.75 : w.kind === 'vend' ? 0.3 : 0.55) : 0;
       const swing = Math.sin(w.ph) * sw;
@@ -1176,13 +1626,17 @@ export function buildCrowd(THREE, city, opts = {}) {
       put(W.head, i, x, bob, z, 0, h, s);
       // legGeo pivots at the hip (top at y=0), so the instance sits at hip
       // height — placing it at bob buried both legs under the ground plane
-      put(W.legs, i * 2, x + rx * 0.09 * s, 0.80 * s + bob, z + rz * 0.09 * s, swing, h, s);
-      put(W.legs, i * 2 + 1, x - rx * 0.09 * s, 0.80 * s + bob, z - rz * 0.09 * s, -swing, h, s);
+      // VIEC r2: 'tai' stands with legs wide apart (no stride — they practise
+      // slowly raising/lowering both arms, one shared phase for the whole row)
+      const lg = w.kind === 'tai' ? 0.17 : 0.09;
+      put(W.legs, i * 2, x + rx * lg * s, 0.80 * s + bob, z + rz * lg * s, swing, h, s);
+      put(W.legs, i * 2 + 1, x - rx * lg * s, 0.80 * s + bob, z - rz * lg * s, -swing, h, s);
       // pushers hold the bars: both arms forward, right arm shifted toward the
       // bike (on their right) instead of swinging
       const push = w.kind === 'push';
-      const aL = push ? -0.5 : w.kind === 'vend' ? -0.35 : -swing * 0.85;
-      const aR = push ? -0.55 : w.kind === 'vend' ? swing * 0.85 : swing * 0.85;
+      const taiS = w.kind === 'tai' ? 0.5 - 0.5 * Math.cos(T * Math.PI / 3) : 0;
+      const aL = push ? -0.5 : w.kind === 'vend' ? -0.35 : w.kind === 'tai' ? -(0.2 + 1.1 * taiS) : -swing * 0.85;
+      const aR = push ? -0.55 : w.kind === 'vend' ? swing * 0.85 : w.kind === 'tai' ? -(0.2 + 1.1 * taiS) : swing * 0.85;
       const ar = push ? 0.30 : 0.23;
       put(W.arms, i * 2, x + rx * 0.23 * s, 1.32 * s + bob, z + rz * 0.23 * s, aL, h, s);
       put(W.arms, i * 2 + 1, x - rx * ar * s, 1.32 * s + bob, z - rz * ar * s, aR, h, s);
@@ -1200,6 +1654,9 @@ export function buildCrowd(THREE, city, opts = {}) {
           put(W.basket, vI * 2 + q, x + Math.sin(h) * o, wDown ? 0.12 * pS + pB : 0.75 * pS + pB + (moving ? Math.sin(w.ph * 2 + q) * 0.02 : 0),
             z + Math.cos(h) * o, 0, h, pS);
         }
+        // VIEC: while it rains the vendor throws a tarp (bạt) over the cart
+        if (rainy && !wDown)
+          put(W.tarp, vI, x - Math.sin(h) * 0.2, pB + 2.05 * pS, z - Math.cos(h) * 0.2, 0.06, h, pS);
         vI++;
       }
       if (w.kind === 'push') {
@@ -1218,6 +1675,20 @@ export function buildCrowd(THREE, city, opts = {}) {
           put(W.pww, pI * 2 + q, bx + sh * o, 0.28, bz + ch2 * o, w.spin, h, 1);
         }
         pI++;
+      }
+      // VIEC: umbrella over the shoulder while it rains (canopy tilt wobbles
+      // with the walk phase; dropped out of sight when the ped is knocked down)
+      if (rainy && w.umbI !== undefined) {
+        if (wDown) put(W.umb, w.umbI, 0, -50, 0, 0, 0, 0);
+        else {
+          // VIEC r3: instance origin sits AT the right hand (local -0.20, 1.30,
+          // +0.26 — matches the umbGrip wrist target); the shaft (local
+          // -0.70..+0.30) runs through the fist, canopy apex ~1.83 m covers head
+          const ux = x + pS * (-0.20 * rx - 0.26 * rz);
+          const uz = z + pS * (0.26 * rx - 0.20 * rz);
+          put(W.umb, w.umbI, ux, 1.34 * pS + pB + Math.sin(w.ph * 0.5) * 0.02,
+            uz, 0.10 + Math.sin(w.ph * 0.31) * 0.03, h + 0.2, pS);
+        }
       }
       w.cx = x; w.cz = z;
     }
@@ -1303,6 +1774,28 @@ export function buildCrowd(THREE, city, opts = {}) {
     for (let di = 0; di < dynUse.length; di++) {
       const key = dynUse[di];
       if (W[key]) W[key].instanceMatrix.needsUpdate = true;
+    }
+    // VIEC: umbrella/tarp matrices only churn while it rains
+    if (crowdRain) {
+      if (W.umb) W.umb.instanceMatrix.needsUpdate = true;
+      if (W.tarp) W.tarp.instanceMatrix.needsUpdate = true;
+    }
+    // VIEC r3: the balloon bunch sways gently around the raised hand while the
+    // evening lot is up — only visible instances touch the matrix buffer
+    if (crowdEve && W.balloon && W.balloon.visible) {
+      for (let k = 0; k < balV.length; k++) {
+        const b = balV[k], ph2 = k * 1.7;
+        _e.set(Math.sin(T * 0.9 + ph2) * 0.05, 0, Math.cos(T * 0.72 + ph2) * 0.05);
+        _q2.setFromEuler(_e);                       // sway Rt
+        _q3.setFromEuler(_e.set(0, b.h, 0));        // heading Ry
+        _v2.copy(BAL_HAND).applyQuaternion(_q2).sub(BAL_HAND).negate();
+        _v2.applyQuaternion(_q3);                   // keep the hand pinned
+        _q3.multiply(_q2);                          // Ry * Rt
+        _s.set(1, 1, 1);
+        _m.compose(_v.set(b.x + _v2.x, 0, b.z + _v2.z), _q3, _s);
+        W.balloon.setMatrixAt(k, _m);
+      }
+      W.balloon.instanceMatrix.needsUpdate = true;
     }
   }
   // LOI #33: sidewalk clutter was visual-only - instanced meshes outside

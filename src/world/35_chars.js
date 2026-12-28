@@ -16,6 +16,24 @@ import { decimate, decimateSkinned } from './39_trim.js';
 
 const MEN = ['Casual', 'Casual2', 'Farmer', 'Punk', 'Suit', 'Worker'];
 const WOMEN = ['Casual', 'Formal', 'Worker'];
+// VIEC: at most 3500 near triangles per template; the muon pack arrives at
+// 5-12k, so loadTemplate clusters it down until it fits.
+const BUDGET_TRIS = 3500;
+// muon VN pack (tools/release/muon_chars.py -> assets/muon/*.glb). Loaded
+// AFTER the 9 base templates and appended to the live list, so the crowd can
+// spawn while it downloads. The converter already normalises heights in the
+// file (adults 1.85 m like the base templates, kids 1.28 m — VIEC item 4);
+// the scene root scale stays 1 because spawnChar overwrites it per instance.
+// DROPPED (VIEC fallback "tay chan meo ... thi BO"): the muon candidates were
+// converted, loaded and inspected in-game (tools/studio/vn_test6/7) — kid1..4
+// render as exploded geometry (hair blob + stretched triangles, metres wide)
+// and polo renders with an untextured white head that ignores the palette.
+// The Vietnamese flavour therefore ships as vnDress() styling on the 9 base
+// skeletons only; the loader below stays for a future, verified pack.
+const VN_PACK = [];
+// Vietnamese skin tones + the near-black hair most VN templates get (VIEC 3)
+const VN_SKIN = [0xE8C39E, 0xDDB08A, 0xCF9E74, 0xC08F63];
+const VN_HAIR = 0x171310;
 
 // UAL (DEF-*) -> Modular rig bone names. Unmapped tracks (root, DEF-f_*,
 // DEF-thumb.*, DEF-toe.*) are dropped: fingers/toes barely read at game scale.
@@ -48,11 +66,15 @@ const POSE_CLIP = {
   jog: ['Jog_Fwd_Loop'], run: ['Sprint_Loop'], sit: ['Sitting_Idle_Loop'],
   crouch: ['Crouch_Idle_Loop'], drive: ['Driving_Loop'], push: ['Push_Loop', 'Idle_Loop'],
   pushbike: ['Walk_Push', 'Walk_Loop'],   // walking a motorbike beside you (33_crowd)
+  tai: ['TaiChi', 'Idle_Loop'],           // dưỡng sinh: slow arm practice, no run (33_crowd)
+  umb: ['Walk_Umb', 'Walk_Loop'],         // rain: right hand on the umbrella shaft (33_crowd)
+  raise: ['RaiseArm', 'Idle_Loop'],       // balloon seller: right arm up, strings in hand
 };
 // clip base speeds (m/s) — playbackRate = actualSpeed / base, kills foot-slide
 export const SPEED_BASE = {
   walk: 1.25, walkF: 1.05, jog: 2.3, run: 4.2,
-  stand: 1, sit: 1, crouch: 1, drive: 1, push: 1, pushbike: 1.25,
+  stand: 1, sit: 1, crouch: 1, drive: 1, push: 1, pushbike: 1.25, tai: 1,
+  umb: 1.25, raise: 1,
 };
 
 export const SKIN_TONES = [0xE8B07E, 0xD99A5B, 0xC68642, 0xB5763A, 0x9C5F2E];
@@ -208,6 +230,8 @@ function retargetSwing(THREE, ualScene, ourScene, srcClip, revMap) {
 // clothing-role of a primitive, from mesh name + material name
 // (Quaternius materials are flat-color: Skin / Hair / Eye / Eyebrows / <hue>)
 function roleFor(meshName, matName) {
+  const vn = /^vn:(\w+)$/.exec(meshName || '');       // muon pack names its meshes
+  if (vn) return vn[1] === 'keep' ? 'keep' : vn[1];
   const m = (meshName || '').toLowerCase();
   const skinPrim = /skin/i.test(matName || '');
   if (m.includes('head')) return skinPrim ? 'skin' : /^hair/i.test(matName || '') ? 'hair' : 'keep';   // eyes keep
@@ -218,12 +242,10 @@ function roleFor(meshName, matName) {
 }
 
 function colorOf(role, palette) {
-  if (role === 'skin') return palette.skin;
-  if (role === 'shirt') return palette.shirt;
-  if (role === 'pants') return palette.pants;
-  if (role === 'shoes') return palette.shoes;
-  if (role === 'hair' && palette.hair !== undefined) return palette.hair;      // only the story cast names one
-  return null;                                        // keep baked original
+  // hair: only the story cast and the VN pack name one; everything else falls
+  // back to the baked original (null / undefined both mean "keep").
+  const v = palette[role];
+  return v === undefined || v === null ? null : v;
 }
 
 // one GLB template -> keep the ORIGINAL skinned meshes (proven render path:
@@ -255,7 +277,8 @@ function retryLoad(fn, tag) {
 }
 
 async function loadTemplate(THREE, loader, base, fam, name, material) {
-  const gltf = await retryLoad(() => loader.loadAsync(`${base}${fam}/${name}.glb`), fam + '/' + name);
+  const url = fam ? `${base}${fam}/${name}.glb` : `${base}${name}.glb`;
+  const gltf = await retryLoad(() => loader.loadAsync(url), fam ? fam + '/' + name : name);
   const scene = gltf.scene;
   const meshes = [];
   scene.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); });
@@ -267,29 +290,51 @@ async function loadTemplate(THREE, loader, base, fam, name, material) {
     // the stripped files carry normals as 4 signed bytes
     if (g.attributes._normal8) { g.setAttribute('normal', g.attributes._normal8); g.deleteAttribute('_normal8'); }
     for (const k of Object.keys(g.attributes))
-      if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k))
+      if (!['position', 'normal', 'skinIndex', 'skinWeight', 'color'].includes(k))
         g.deleteAttribute(k);
     const role = roleFor(sm.name, sm.material && sm.material.name);
     const n = g.attributes.position.count;
-    const arr = new Float32Array(n * 3);
-    col.copy(sm.material ? sm.material.color : new THREE.Color(0xffffff));
-    for (let i = 0; i < n; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3));
+    if (!g.attributes.color) {                        // muon pack bakes COLOR_0
+      const arr = new Float32Array(n * 3);
+      col.copy(sm.material ? sm.material.color : new THREE.Color(0xffffff));
+      for (let i = 0; i < n; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3));
+    }
     parts.push({ mesh: sm, role });
     sm.material = material;                 // shared vertex-color Lambert
     sm.castShadow = true;
   }
-  const merged = mergeParts(meshes, parts, material);
+  let merged = mergeParts(meshes, parts, material);
+  let outParts = parts;
   scene.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(scene);
-  let full = null, unit = 1;
+  let full = null, unit = 1, smMesh = null;
+  if (!merged && meshes.length === 1) {
+    // single-mesh VN template (the split kids): fake the merged shape so the
+    // budget decimation and the merged spawn path below both work
+    merged = true;
+    smMesh = meshes[0];
+    full = smMesh.geometry;
+    outParts = parts.map((p) => ({ role: p.role, start: 0, count: full.attributes.position.count, mesh: null }));
+  }
   if (merged) {
-    scene.traverse((o) => { if (o.isSkinnedMesh) full = o.geometry; });
+    if (!full) scene.traverse((o) => { if (o.isSkinnedMesh) { full = o.geometry; smMesh = o; } });
     full.computeBoundingBox();
     const s = full.boundingBox.getSize(new THREE.Vector3());
     unit = Math.max(s.x, s.y, s.z) / 1.75;          // geometry units per metre
+    // budget (VIEC): at most 3500 near triangles per template — the muon pack
+    // arrives dense (5-12k), so cluster it down until it fits
+    let cell = unit * 0.05;
+    while (full.index && full.index.count / 3 > BUDGET_TRIS && cell < unit * 0.8) {
+      const r = decimateSkinned(full, outParts, cell);
+      full = r.geo; outParts = r.parts; smMesh.geometry = full; cell *= 1.4;
+    }
   }
-  return { name, fam, scene, parts, merged, full, unit, height: bb.max.y - bb.min.y };
+  // world scale of a head bone: 100 on the Quaternius armature chain, ~1 on the
+  // muon pack — accessories inside bone space divide it out (see buildHat)
+  const hb = scene.getObjectByName('Head');
+  const armScale = hb ? hb.getWorldScale(new THREE.Vector3()).x : 100;
+  return { name, fam, scene, parts: outParts, merged, full, unit, armScale, height: bb.max.y - bb.min.y };
 }
 
 // The source clip drives a car: hands in the air, fingers spread. Rewrite its arms,
@@ -412,6 +457,154 @@ function pushGrip(THREE, scene, clip) {
   return hands;
 }
 
+// Umbrella-hold pose for 33_crowd rain walkers (VIEC round 3): Walk_Loop legs
+// keep walking, ONLY the right arm is frozen — elbow bent, fist wrapped on a
+// vertical shaft in front of the shoulder. The wrist lands on local
+// (side*0.20, 1.30, 0.26); 33_crowd puts the umbrella instance shaft through
+// that same point, so canopy + shaft read as held, not hovering.
+function umbGrip(THREE, scene, clip) {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const inst = skelClone(scene), mixer = new THREE.AnimationMixer(inst);
+  mixer.clipAction(clip).play(); mixer.update(0.5 * clip.duration);
+  inst.updateMatrixWorld(true);
+  const B = (n) => inst.getObjectByName(n), P = (o) => o.getWorldPosition(V());
+  const turn = (bone, dq) => {          // rotate a bone by a world-space delta
+    const pw = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    bone.quaternion.premultiply(pw.clone().invert().multiply(dq).multiply(pw));
+    bone.updateWorldMatrix(false, true);
+  };
+  const aim = (bone, child, to) => turn(bone, new THREE.Quaternion()
+    .setFromUnitVectors(P(child).sub(P(bone)).normalize(), to.clone().sub(P(bone)).normalize()));
+  const s = 'R';
+  const ua = B('UpperArm' + s), la = B('LowerArm' + s), hd = B('Hand' + s),
+    k = B('Index1' + s) ? 1 : 2, mid = B('Middle' + k + s), ix = B('Index' + k + s),
+    pk = B('Pinky' + k + s);   // first knuckles: 1 (women) or 2 (men)
+  if (!ua || !la || !hd || !mid || !ix || !pk) return null;
+  const side = P(ua).x >= 0 ? 1 : -1;
+  const done = [];
+  const W = V(side * 0.20, 1.30, 0.26), S = P(ua);
+  const L1 = S.distanceTo(P(la)), L2 = P(la).distanceTo(P(hd));
+  const dir = W.clone().sub(S), d = Math.min(dir.length(), L1 + L2 - 0.012); dir.normalize();
+  // elbow pole: down, out and a little back — the natural bent-elbow carry
+  const pole = V(0.55 * side, -0.75, -0.30); pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+  const c = Math.min(1, Math.max(-1, (d * d + L1 * L1 - L2 * L2) / (2 * d * L1)));
+  aim(ua, la, S.clone().addScaledVector(dir, L1 * c).addScaledVector(pole, L1 * Math.sqrt(1 - c * c)));
+  aim(la, hd, W);
+  // fist on a VERTICAL shaft: knuckles forward, thumbs towards the body
+  const basis = (f, a) => { f.normalize(); a.addScaledVector(f, -a.dot(f)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(a, f, a.clone().cross(f))); };
+  const now = basis(P(mid).sub(P(hd)), P(ix).sub(P(pk)));
+  const want = basis(V(0, 0.2, 1), V(-side, 0, 0));
+  turn(hd, want.multiply(now.invert()));
+  done.push(ua, la, hd);
+  const curl = (n, a) => { const b = B(n + s); if (b) { turn(b, new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), a)); done.push(b); } };
+  for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) { curl(f + k, 0.85); curl(f + (k + 1), 1.2); curl(f + (k + 2), 0.95); }
+  curl('Thumb1', 0.4); curl('Thumb2', 0.55); curl('Thumb3', 0.4);
+  const names = new Set(done.map((b) => b.name));
+  clip.tracks = clip.tracks.filter((t) => !names.has(t.name.slice(0, t.name.lastIndexOf('.'))));
+  for (const b of done) { const q = b.quaternion.toArray(); clip.tracks.push(new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', [0, clip.duration], [...q, ...q])); }
+}
+
+// Balloon-seller pose for 33_crowd (VIEC round 3): Idle_Loop with ONLY the
+// right arm frozen raised overhead — the balloon strings converge on that
+// hand at local (side*0.30, 1.95, 0.10) = BAL_HAND in 33_crowd. Legs and the
+// left arm keep the idle breathing; no walk cycle (the seller stands).
+function raiseArm(THREE, scene, clip) {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const inst = skelClone(scene), mixer = new THREE.AnimationMixer(inst);
+  mixer.clipAction(clip).play(); mixer.update(0.25 * clip.duration);
+  inst.updateMatrixWorld(true);
+  const B = (n) => inst.getObjectByName(n), P = (o) => o.getWorldPosition(V());
+  const turn = (bone, dq) => {
+    const pw = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    bone.quaternion.premultiply(pw.clone().invert().multiply(dq).multiply(pw));
+    bone.updateWorldMatrix(false, true);
+  };
+  const aim = (bone, child, to) => turn(bone, new THREE.Quaternion()
+    .setFromUnitVectors(P(child).sub(P(bone)).normalize(), to.clone().sub(P(bone)).normalize()));
+  const s = 'R';
+  const ua = B('UpperArm' + s), la = B('LowerArm' + s), hd = B('Hand' + s),
+    k = B('Index1' + s) ? 1 : 2, mid = B('Middle' + k + s), ix = B('Index' + k + s),
+    pk = B('Pinky' + k + s);
+  if (!ua || !la || !hd || !mid || !ix || !pk) return null;
+  const side = P(ua).x >= 0 ? 1 : -1;
+  const done = [];
+  const W = V(side * 0.30, 1.95, 0.10), S = P(ua);
+  const L1 = S.distanceTo(P(la)), L2 = P(la).distanceTo(P(hd));
+  const dir = W.clone().sub(S), d = Math.min(dir.length(), L1 + L2 - 0.012); dir.normalize();
+  // elbow pole: out to the side and slightly down/back keeps the raise natural
+  const pole = V(0.8 * side, -0.3, -0.25); pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+  const c = Math.min(1, Math.max(-1, (d * d + L1 * L1 - L2 * L2) / (2 * d * L1)));
+  aim(ua, la, S.clone().addScaledVector(dir, L1 * c).addScaledVector(pole, L1 * Math.sqrt(1 - c * c)));
+  aim(la, hd, W);
+  done.push(ua, la, hd);
+  // loose fist around the string knot: light curl, no bar-grip crush
+  const curl = (n, a) => { const b = B(n + s); if (b) { turn(b, new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), a)); done.push(b); } };
+  for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) { curl(f + k, 0.5); curl(f + (k + 1), 0.7); curl(f + (k + 2), 0.5); }
+  curl('Thumb1', 0.25); curl('Thumb2', 0.35); curl('Thumb3', 0.25);
+  const names = new Set(done.map((b) => b.name));
+  clip.tracks = clip.tracks.filter((t) => !names.has(t.name.slice(0, t.name.lastIndexOf('.'))));
+  for (const b of done) { const q = b.quaternion.toArray(); clip.tracks.push(new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', [0, clip.duration], [...q, ...q])); }
+}
+
+// Dưỡng sinh (tai-chi) pose for the 33_crowd 'tai' walkers (VIEC round 2):
+// built ON TOP of Idle_Loop — the torso/head keep the idle breathing, only the
+// leg and arm tracks are replaced. Legs freeze in a wide stance with knees
+// slightly bent; both arms raise slowly to horizontal in front and lower again
+// over exactly one clip cycle (seamless loop, no jog stride anywhere).
+function taiChi(THREE, scene, clip) {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const inst = skelClone(scene), mixer = new THREE.AnimationMixer(inst);
+  mixer.clipAction(clip).play();
+  const B = (n) => inst.getObjectByName(n);
+  const AX = V(1, 0, 0), AZ = V(0, 0, 1);
+  const qt = (a, t) => new THREE.Quaternion().setFromAxisAngle(a, t);
+  const _pw = new THREE.Quaternion(), _d = new THREE.Quaternion();
+  // apply a WORLD-space delta dq on top of the bone's current local pose
+  const local = (b, dq) => {
+    b.parent.getWorldQuaternion(_pw);
+    return _d.copy(_pw).invert().multiply(dq).multiply(_pw).multiply(b.quaternion);
+  };
+  const T = clip.duration, N = 17, dtS = T / (N - 1);
+  const times = [];
+  for (let i = 0; i < N; i++) times.push(i * dtS);
+  const armU = { L: [], R: [] }, armLo = { L: [], R: [] };
+  let legQ = null;
+  for (let i = 0; i < N; i++) {
+    if (i) mixer.update(dtS);
+    inst.updateMatrixWorld(true);
+    if (!legQ) {
+      // wide stance + soft knees, sampled once (legs never move)
+      legQ = {};
+      for (const sd of ['L', 'R']) {
+        const ul = B('UpperLeg' + sd), kn = B('LowerLeg' + sd);
+        if (!ul) continue;
+        const side = ul.getWorldPosition(V()).x >= 0 ? 1 : -1;
+        legQ[ul.name] = local(ul, qt(AZ, 0.13 * side).multiply(qt(AX, -0.08))).toArray();
+        if (kn) legQ[kn.name] = local(kn, qt(AX, 0.16)).toArray();
+      }
+    }
+    // arms: s eases 0 -> 1 -> 0 across the cycle; -pitch about X lifts the
+    // arm forward, small +Z roll opens it away from the body
+    const u = i / (N - 1), s = 0.5 - 0.5 * Math.cos(Math.PI * 2 * u);
+    for (const sd of ['L', 'R']) {
+      const ua = B('UpperArm' + sd), la = B('LowerArm' + sd);
+      if (!ua) continue;
+      const side = ua.getWorldPosition(V()).x >= 0 ? 1 : -1;
+      armU[sd].push(local(ua, qt(AX, -(0.15 + 1.35 * s)).multiply(qt(AZ, 0.10 * side))).toArray());
+      if (la) armLo[sd].push(local(la, qt(AX, -(0.10 + 0.25 * s))).toArray());
+    }
+  }
+  const keep = new Set(['UpperArmL', 'LowerArmL', 'UpperArmR', 'LowerArmR',
+    'UpperLegL', 'LowerLegL', 'UpperLegR', 'LowerLegR']);
+  clip.tracks = clip.tracks.filter((t) => !keep.has(t.name.slice(0, t.name.lastIndexOf('.'))));
+  for (const n of Object.keys(legQ))
+    clip.tracks.push(new THREE.QuaternionKeyframeTrack(n + '.quaternion', [0, T], [...legQ[n], ...legQ[n]]));
+  for (const sd of ['L', 'R']) {
+    if (armU[sd].length) clip.tracks.push(new THREE.QuaternionKeyframeTrack('UpperArm' + sd + '.quaternion', times, armU[sd].flat()));
+    if (armLo[sd].length) clip.tracks.push(new THREE.QuaternionKeyframeTrack('LowerArm' + sd + '.quaternion', times, armLo[sd].flat()));
+  }
+}
+
 export async function loadCharLib(THREE, base = 'assets/lite/characters/') {
   const loader = new GLTFLoader();
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -447,6 +640,20 @@ export async function loadCharLib(THREE, base = 'assets/lite/characters/') {
     const w = tpls.find((t) => t.fam === 'women');
     if (w) { clips.Walk_Push_W = clips.Walk_Loop.clone(); clips.Walk_Push_W.name = 'Walk_Push_W'; pushGrip(THREE, w.scene, clips.Walk_Push_W); }
     clips.Walk_Push = clips.Walk_Loop.clone(); pushGrip(THREE, ourScene, clips.Walk_Push);
+    // VIEC r3: umbrella-hold clip — legs keep the walk, right arm frozen on
+    // the shaft (same per-family pattern as the push clips)
+    if (w) { clips.Walk_Umb_W = clips.Walk_Loop.clone(); clips.Walk_Umb_W.name = 'Walk_Umb_W'; umbGrip(THREE, w.scene, clips.Walk_Umb_W); }
+    clips.Walk_Umb = clips.Walk_Loop.clone(); clips.Walk_Umb.name = 'Walk_Umb'; umbGrip(THREE, ourScene, clips.Walk_Umb);
+  }
+  // VIEC round 2: dưỡng sinh (tai-chi) pose for 33_crowd 'tai' — Idle_Loop
+  // based, one clip per family (same pattern as the driving/push clips)
+  if (clips.Idle_Loop) {
+    const w = tpls.find((t) => t.fam === 'women');
+    if (w) { clips.TaiChi_W = clips.Idle_Loop.clone(); clips.TaiChi_W.name = 'TaiChi_W'; taiChi(THREE, w.scene, clips.TaiChi_W); }
+    clips.TaiChi = clips.Idle_Loop.clone(); clips.TaiChi.name = 'TaiChi'; taiChi(THREE, ourScene, clips.TaiChi);
+    // VIEC r3: balloon seller — idle with the right arm raised over the head
+    if (w) { clips.RaiseArm_W = clips.Idle_Loop.clone(); clips.RaiseArm_W.name = 'RaiseArm_W'; raiseArm(THREE, w.scene, clips.RaiseArm_W); }
+    clips.RaiseArm = clips.Idle_Loop.clone(); clips.RaiseArm.name = 'RaiseArm'; raiseArm(THREE, ourScene, clips.RaiseArm);
   }
   const lib = {
     driveHand,
@@ -459,8 +666,13 @@ export async function loadCharLib(THREE, base = 'assets/lite/characters/') {
   lib.clipFor = (pose, tplIdx) => {
     const t = tpls[tplIdx] || tpls[0];
     const formal = t && t.name === 'Suit';
+    if (pose === 'drive' && t && t.vn) return clips.Driving_VN ? 'Driving_VN' : 'Driving_Loop';
+    if (pose === 'pushbike' && t && t.vn) return clips.Walk_Push_VN ? 'Walk_Push_VN' : 'Walk_Push';
     if (pose === 'drive' && t && t.fam === 'women' && clips.Driving_W) return 'Driving_W';
     if (pose === 'pushbike' && t && t.fam === 'women' && clips.Walk_Push_W) return 'Walk_Push_W';
+    if (pose === 'tai' && t && t.fam === 'women' && clips.TaiChi_W) return 'TaiChi_W';
+    if (pose === 'umb' && t && t.fam === 'women' && clips.Walk_Umb_W) return 'Walk_Umb_W';
+    if (pose === 'raise' && t && t.fam === 'women' && clips.RaiseArm_W) return 'RaiseArm_W';
     const list = POSE_CLIP[pose] || POSE_CLIP.stand;
     for (const cn of list) if (clips[cn]) return cn;
     if (formal && clips.Walk_Formal_Loop) return 'Walk_Formal_Loop';
@@ -473,7 +685,70 @@ export async function loadCharLib(THREE, base = 'assets/lite/characters/') {
       shoes: p(SHOE_COLORS),
     }, over || {});
   };
+  // VN street archetypes (VIEC item 3): dress a passer-by in the clothes you
+  // actually see on Hanoi streets. Returns {palette, acc?, hat?, mask?} or
+  // null (~40% stay plain so the mix keeps its variety). palette roles left
+  // out keep the model's baked colours (see colorOf).
+  lib.vnDress = (tplIdx, rnd) => {
+    const t = lib.templates[tplIdx];
+    if (!t || rnd() < 0.4) return null;
+    const p = (arr) => arr[Math.floor(rnd() * arr.length) % arr.length];
+    const skin = p(VN_SKIN);
+    const base = { skin, hair: VN_HAIR };
+    if (t.vn) {
+      if (t.name.indexOf('kid') === 0)         // học sinh: white shirt, red scarf, book bag
+        return { palette: Object.assign(base, { shirt: 0xF4F1E8, pants: p([0x263238, 0x1A237E, 0x37474F]), shoes: 0x212121 }),
+          acc: { hs: 0xC62828, bag: p([0x4E342E, 0x1565C0, 0x37474F]) } };
+      return rnd() < 0.5                        // xe ôm driver: jacket + helmet
+        ? { palette: Object.assign(base, { shirt: p([0x1565C0, 0x37474F, 0x455A64]), pants: 0x263238, shoes: 0x212121 }), hat: 2 }
+        : { palette: Object.assign(base, { shirt: p([0xECEFF1, 0xB0BEC5, 0x78909C]), pants: p([0x5D4037, 0x455A64]), shoes: 0x3E2723 }) };  // ông già: áo ba lỗ + short + dép
+    }
+    if (t.fam === 'women') {
+      const r = rnd();
+      if (r < 0.45) {                           // áo dài + nón lá
+        const c = p([0xECEFF1, 0xF8BBD0, 0x80DEEA, 0xFFF59D, 0xB39DDB]);
+        return { palette: Object.assign(base, { shirt: c, pants: 0xFAFAFA, shoes: 0x4E342E }), acc: { aodai: c }, hat: 1 };
+      }
+      if (r < 0.8)                              // street grandma: áo bà ba + khăn vấn
+        return { palette: Object.assign(base, { shirt: p([0x4E342E, 0x212121, 0x37474F]), pants: 0x212121, shoes: 0x212121 }),
+          acc: { khan: p([0x6D4C41, 0x8D6E63, 0x5D4037]) } };
+      return { palette: Object.assign(base, { shirt: 0xECEFF1, pants: 0x37474F, shoes: 0x212121 }), mask: true };  // office lady
+    }
+    if (t.fam === 'men' && rnd() < 0.5)         // old man: tank top + shorts + flip-flops
+      return { palette: Object.assign(base, { shirt: p([0xECEFF1, 0x90A4AE, 0xFFCC80]), pants: p([0x5D4037, 0x455A64, 0x263238]), shoes: 0x3E2723 }) };
+    return null;
+  };
   setLib(lib);
+  // muon VN pack: appended to the LIVE template list once it loads (the crowd
+  // reads lib.count on every spawn), so new faces appear without a restart.
+  // Fire-and-forget: any failure only logs — the 9 base templates stay (VIEC).
+  (async () => {
+    try {
+      for (const name of VN_PACK) {
+        const t = await loadTemplate(THREE, loader, 'assets/muon/', '', name, material);
+        t.fam = 'vn';
+        t.vn = true;
+        lib.templates.push(t);
+        lib.count++;
+      }
+      // ride/push clips: the VN rigs have their own finger bones, so re-grip a
+      // copy on the first VN scene (same trick as the women clips above)
+      const v0 = lib.templates[MEN.length + WOMEN.length];
+      if (v0 && clips.Driving_Loop) {
+        clips.Driving_VN = clips.Driving_Loop.clone();
+        clips.Driving_VN.name = 'Driving_VN';
+        driveHand.vn = gripBars(THREE, v0.scene, clips.Driving_VN);
+      }
+      if (v0 && clips.Walk_Loop) {
+        clips.Walk_Push_VN = clips.Walk_Loop.clone();
+        clips.Walk_Push_VN.name = 'Walk_Push_VN';
+        pushGrip(THREE, v0.scene, clips.Walk_Push_VN);
+      }
+      console.log('[chars] vn pack ready,', lib.count, 'templates');
+    } catch (e) {
+      console.warn('[chars] vn pack failed, keeping base templates -:', e && e.message);
+    }
+  })();
   return lib;
 }
 // ---- spawn a skinned character instance -----------------------------------
@@ -546,9 +821,9 @@ function paintGeo(geo, hex) {
 // Head-bone children live in bone space whose world scale is 100 (the
 // CharacterArmature node carries S=100), so accessories are modeled in
 // meters inside a 0.01-scaled wrapper group.
-function buildHat(THREE, lib, kind, colorHex) {
+function buildHat(THREE, lib, kind, colorHex, s) {
   const wrap = new THREE.Group();
-  wrap.scale.setScalar(0.01);
+  wrap.scale.setScalar(s === undefined ? 0.01 : s);
   if (kind === 'cone') {
     const mat = lib._coneMat || (lib._coneMat =
       new THREE.MeshLambertMaterial({ color: CONE_COLOR }));
@@ -574,9 +849,9 @@ function buildHat(THREE, lib, kind, colorHex) {
   return null;
 }
 
-function buildMask(THREE) {
+function buildMask(THREE, s) {
   const wrap = new THREE.Group();
-  wrap.scale.setScalar(0.01);
+  wrap.scale.setScalar(s === undefined ? 0.01 : s);
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 0.03),
     new THREE.MeshLambertMaterial({ color: 0xF2F2F2 }));
   m.position.set(0, 0.015, FACE_Z * 0.115);
@@ -584,7 +859,56 @@ function buildMask(THREE) {
   return wrap;
 }
 
-const LOCO = { walk: 1, walkF: 1, jog: 1, run: 1, pushbike: 1 };
+// VN street accessories, modeled in METERS with the origin at the bone they
+// hang from, so the same geometry works on the 100x Quaternius armature chain
+// and the ~1x muon rigs (the wrapper divides the bone world scale out):
+//   aodai — áo dài skirt over the pants (Hips), khan — khăn vấn head scarf
+//   (Head), hs — red scarf + chest flap (Chest), bag — school book bag (Chest).
+const _accGeo = new Map(), _accMats = new Map();
+function accGeo(THREE, kind) {
+  let g = _accGeo.get(kind);
+  if (g !== undefined) return g;
+  g = null;
+  if (kind === 'aodai') {
+    const c = new THREE.CylinderGeometry(0.155, 0.235, 0.74, 10);
+    c.translate(0, -0.37, 0);
+    g = { geo: c, bone: 'Hips' };
+  } else if (kind === 'khan') {
+    const t = new THREE.TorusGeometry(0.1, 0.04, 8, 14);
+    t.rotateX(Math.PI / 2); t.translate(0, 0.125, 0);
+    const k = new THREE.SphereGeometry(0.035, 8, 6);
+    k.translate(0, 0.165, 0.05);
+    g = { geo: BGU.mergeGeometries([t, k], false), bone: 'Head' };
+  } else if (kind === 'hs') {
+    const t = new THREE.TorusGeometry(0.07, 0.021, 6, 12);
+    t.rotateX(Math.PI / 2); t.translate(0, 0.075, 0.01);
+    const f = new THREE.BoxGeometry(0.14, 0.17, 0.012);
+    f.translate(0, -0.045, 0.088);
+    g = { geo: BGU.mergeGeometries([t, f], false), bone: 'Chest' };
+  } else if (kind === 'bag') {
+    const b = new THREE.BoxGeometry(0.23, 0.26, 0.1);
+    b.translate(0, -0.02, -0.125);
+    g = { geo: b, bone: 'Chest' };
+  }
+  _accGeo.set(kind, g);
+  return g;
+}
+function buildAcc(THREE, kind, colorHex, armScale) {
+  const a = colorHex === null || colorHex === undefined ? null : accGeo(THREE, kind);
+  if (!a) return null;
+  const key = kind + '|' + colorHex;
+  let mat = _accMats.get(key);
+  if (!mat) _accMats.set(key, mat = new THREE.MeshLambertMaterial({ color: colorHex }));
+  const wrap = new THREE.Group();
+  wrap.scale.setScalar(1 / (armScale || 100));
+  const m = new THREE.Mesh(a.geo, mat);
+  m.castShadow = true;
+  wrap.add(m);
+  wrap.userData.accBone = a.bone;
+  return wrap;
+}
+
+const LOCO = { walk: 1, walkF: 1, jog: 1, run: 1, pushbike: 1, umb: 1 };
 function spawnChar(lib, tplIdx, opts) {
   opts = opts || {};
   const THREE = lib.THREE;
@@ -593,6 +917,7 @@ function spawnChar(lib, tplIdx, opts) {
   const palette = opts.palette || lib.randomColors(Math.random);
   const inst = skelClone(tpl.scene);
   let pi = 0, sm = null;
+  const unpainted = [];                 // unmerged rigs: [geo, role] per mesh
   // per-character buffers for the full (0) and the distant (1) body, painted
   // with this character's colours the first time that level is shown
   const lodGeo = [null, null];
@@ -623,6 +948,7 @@ function spawnChar(lib, tplIdx, opts) {
       const p = tpl.parts[pi++] || { role: 'keep' };
       const hex = colorOf(p.role, palette);
       if (hex !== null) paintGeo(geo, hex);
+      unpainted.push({ geo, role: p.role });      // VIEC r2: dress() repaints
     }
     o.geometry = geo;
     o.castShadow = opts.shadow !== false;
@@ -633,14 +959,26 @@ function spawnChar(lib, tplIdx, opts) {
     actions: {}, action: null, pose: null, speed: 0, rate: 1,
     headBone: inst.getObjectByName('Head') || null,
   };
+  if (unpainted.length) char._unp = unpainted;
+  // accessories: wrapper scale undoes the rig's bone-space world scale
+  const accS = 1 / (tpl.armScale || 100);
   if (opts.hat) {
-    const h = buildHat(THREE, lib, opts.hat, opts.hatColor);
+    const h = buildHat(THREE, lib, opts.hat, opts.hatColor, accS);
     if (h) ((char.headBone || inst).add(h), char.hat = h);
   }
   if (opts.mask) {
-    const mk = buildMask(THREE);
+    const mk = buildMask(THREE, accS);
     (char.headBone || inst).add(mk);
     char.mask = mk;
+  }
+  if (opts.acc) {
+    char.accs = [];
+    for (const kind of Object.keys(opts.acc)) {
+      const a = buildAcc(THREE, kind, opts.acc[kind], tpl.armScale);
+      if (!a) continue;
+      (inst.getObjectByName(a.userData.accBone) || inst).add(a);
+      char.accs.push(a);
+    }
   }
   inst.scale.setScalar(opts.scale || 1);
 
@@ -682,6 +1020,12 @@ function spawnChar(lib, tplIdx, opts) {
   // change clothes on the spot: repaints this character's own colour buffers
   char.dress = function (over) {
     Object.assign(palette, over);
+    // VIEC r2: unmerged rigs paint per-mesh at spawn — repaint those buffers
+    // too, or setPoncho() left them in their original colours for ever
+    if (char._unp) for (const u of char._unp) {
+      const hx = colorOf(u.role, palette);
+      if (hx !== null) paintGeo(u.geo, hx);
+    }
     if (!tpl.merged) return;
     for (let l = 0; l < 2; l++) {
       if (!lodGeo[l] || !lodGeo[l].attributes.color) continue;
@@ -710,7 +1054,8 @@ function spawnChar(lib, tplIdx, opts) {
 const _bakeCache = new Map();
 const BAKE_T = {
   stand: 0.3, walk: 0.42, walkF: 0.42, jog: 0.35, run: 0.3,
-  sit: 0.5, crouch: 0.5, drive: 0.5, push: 0.5, pushbike: 0.42,
+  sit: 0.5, crouch: 0.5, drive: 0.5, push: 0.5, pushbike: 0.42, tai: 0.3,
+  umb: 0.42, raise: 0.3,
 };
 
 function hatGeometry(THREE, hat) {
@@ -766,7 +1111,12 @@ function bakePose(lib, tplIdx, pose, hat, dress) {
         sk.boneInverses[i]);
     return ms;
   };
-  const palette = lib.randomColors(seeded(idx * 2654435761 + 7919), dress);
+  // VN templates bake their source colours (uniforms, textures): a far figure
+  // keeps them unless the caller dressed it with an explicit shirt colour.
+  const palette = tpl.vn && !(dress && dress.shirt)
+    ? { skin: null, shirt: null, pants: null, shoes: null, hair: null }
+    : lib.randomColors(seeded(idx * 2654435761 + 7919), dress);
+  const accS = 1 / (tpl.armScale || 100);
   const p4 = new THREE.Vector4(), acc = new THREE.Vector4();
   const baked = [];
   let pi = 0;
@@ -817,10 +1167,11 @@ function bakePose(lib, tplIdx, pose, hat, dress) {
       hg = hg.toNonIndexed();
       hg.deleteAttribute('uv');
       hg.deleteAttribute('normal');
-      // hatGeometry is metric and hb.matrixWorld carries the S=100 armature
-      // chain, so undo the 100 like buildHat's 0.01 wrapper does (near path)
+      // hatGeometry is metric and hb.matrixWorld carries the armature scale
+      // (100 on Quaternius, ~1 on the muon pack), so undo it like buildHat's
+      // wrapper does (near path)
       hg.applyMatrix4(new THREE.Matrix4()
-        .multiplyMatrices(hb.matrixWorld, new THREE.Matrix4().makeScale(0.01, 0.01, 0.01)));
+        .multiplyMatrices(hb.matrixWorld, new THREE.Matrix4().makeScale(accS, accS, accS)));
       const n = hg.attributes.position.count;
       const carr = new Float32Array(n * 3);
       const c = new THREE.Color(dress && dress.hat ? dress.hat : hat === 1 ? CONE_COLOR : 0xC62828);
@@ -828,6 +1179,29 @@ function bakePose(lib, tplIdx, pose, hat, dress) {
       hg.setAttribute('color', new THREE.BufferAttribute(carr, 3));
       if (baked.length && baked[0].index) hg.setIndex([...Array(n).keys()]);   // merge wants all indexed or none
       baked.push(hg);
+    }
+  }
+  // VN street accessories (dress.acc: {kind: colorHex}), same metric->bone
+  // transform as the hat above
+  if (dress && dress.acc) {
+    for (const kind of Object.keys(dress.acc)) {
+      const hx = dress.acc[kind];
+      const a = hx === null || hx === undefined ? null : accGeo(THREE, kind);
+      if (!a) continue;
+      const bn = inst.getObjectByName(a.bone);
+      if (!bn) continue;
+      let g = a.geo.toNonIndexed();
+      g.deleteAttribute('uv');
+      g.deleteAttribute('normal');
+      g.applyMatrix4(new THREE.Matrix4()
+        .multiplyMatrices(bn.matrixWorld, new THREE.Matrix4().makeScale(accS, accS, accS)));
+      const n = g.attributes.position.count;
+      const carr = new Float32Array(n * 3);
+      const c = new THREE.Color(hx);
+      for (let i = 0; i < n; i++) { carr[i * 3] = c.r; carr[i * 3 + 1] = c.g; carr[i * 3 + 2] = c.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(carr, 3));
+      if (baked.length && baked[0].index) g.setIndex([...Array(n).keys()]);
+      baked.push(g);
     }
   }
   let outGeo = baked.length === 1 ? baked[0] : BGU.mergeGeometries(baked, false);
@@ -852,9 +1226,10 @@ const IMP_CELL = [0.045, 0.085], IMP_LOD2 = 55 * 55;
 
 const _impCache = new Map();
 function impostorGeo(lib, e, lod) {
-  const key = lib.uid + '|' + e.tpl + '|' + e.pose + '|' + (e.hat || 0) + '|' + lod;
+  const dk = e.dress ? '|' + JSON.stringify(e.dress) : '';
+  const key = lib.uid + '|' + e.tpl + '|' + e.pose + '|' + (e.hat || 0) + dk + '|' + lod;
   let g = _impCache.get(key);
-  if (!g) _impCache.set(key, g = decimate(bakePose(lib, e.tpl, e.pose, e.hat), IMP_CELL[lod]));
+  if (!g) _impCache.set(key, g = decimate(bakePose(lib, e.tpl, e.pose, e.hat, e.dress), IMP_CELL[lod]));
   return g;
 }
 
@@ -872,13 +1247,15 @@ function CharRenderer(lib, parent) {
   const batches = [null, null];
   const geoIds = new Map();
   function geoId(e, lod) {
-    const key = e.tpl + '|' + e.pose + '|' + (e.hat || 0) + '|' + lod;
+    const key = e.tpl + '|' + e.pose + '|' + (e.hat || 0) +
+      (e.dress ? '|' + JSON.stringify(e.dress) : '') + '|' + lod;
     let id = geoIds.get(key);
     if (id !== undefined) return id;
     const g = impostorGeo(lib, e, lod), n = g.attributes.position.count;
     let batch = batches[lod];
     if (!batch) {
-      batch = batches[lod] = new THREE.BatchedMesh(64, 65536, 0, new THREE.MeshLambertMaterial({ vertexColors: true }));
+      // 256 geometry slots: the VN dress variants add baked-combination keys
+      batch = batches[lod] = new THREE.BatchedMesh(256, 65536, 0, new THREE.MeshLambertMaterial({ vertexColors: true }));
       batch.name = 'crowd_far' + lod; batch.frustumCulled = false; batch.sortObjects = false;
       batch.castShadow = lod === 0; batch.receiveShadow = false;
       parent.add(batch);
@@ -891,13 +1268,13 @@ function CharRenderer(lib, parent) {
   function showImpostor(e) {
     const lod = e.d2 > IMP_LOD2 * (e.lod === 1 ? 0.8 : 1) ? 1 : 0;
     if (e.slot !== null && e.lod !== lod) { batches[e.lod].deleteInstance(e.slot); e.slot = null; }
-    if (e.slot === null || e.kPose !== e.pose || e.kHat !== e.hat) {
+    if (e.slot === null || e.kPose !== e.pose || e.kHat !== e.hat || e.kDress !== e.dress) {
       const id = geoId(e, lod), batch = batches[lod];
       if (e.slot === null) {
         if (batch.instanceCount >= batch.maxInstanceCount) batch.setInstanceCount(batch.maxInstanceCount * 2);
         e.slot = batch.addInstance(id); e.mx = NaN; e.shown = true;
       } else batch.setGeometryIdAt(e.slot, id);
-      e.lod = lod; e.kPose = e.pose; e.kHat = e.hat;
+      e.lod = lod; e.kPose = e.pose; e.kHat = e.hat; e.kDress = e.dress;
     }
     const batch = batches[lod];
     if (!e.shown) { batch.setVisibleAt(e.slot, true); e.shown = true; }
@@ -935,7 +1312,7 @@ function CharRenderer(lib, parent) {
       const e = Object.assign({
         x: 0, y: 0, z: 0, heading: 0, speed: 0, pose: 'stand', scale: 1,
         d2: 1e18, near: false, char: null, slot: null, hat: 0, hatColor: 0,
-        mask: false, palette: null,
+        mask: false, palette: null, dress: null,
       }, spec);
       entries.push(e);
       return e;
@@ -964,6 +1341,7 @@ function CharRenderer(lib, parent) {
               palette: e.palette,
               hat: e.hat === 1 ? 'cone' : e.hat === 2 ? 'helmet' : null,
               hatColor: e.hatColor, mask: e.mask, scale: e.scale, pose: e.pose,
+              acc: e.dress ? e.dress.acc : null,
               lod: e.d2 > RIG_LOD2,
             });
             e.char.managed = true;

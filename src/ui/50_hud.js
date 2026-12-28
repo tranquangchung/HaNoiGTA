@@ -526,6 +526,8 @@ export function createHUD(ctx) {
     el.pLangEn = h('button', 'sh-btn', rowL, 'English');
     el.pMute = h('button', 'sh-btn', card, 'Âm thanh: Bật');
     el.pNote = h('div', 'sh-note', card, '');
+    // No third-party 3D models ship (the muon VN pack was evaluated and
+    // dropped as deformed — see assets/CREDITS.md), so no credit line here.
     el.pResume.addEventListener('click', () => { pause(false); if (ctx.setPaused) ctx.setPaused(false); });
     el.pRestart.addEventListener('click', () => {
       const m = ctx.missions;

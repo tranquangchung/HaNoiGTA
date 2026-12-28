@@ -248,7 +248,7 @@ function upgradeChars(lib, mCrowd) {
         // throws, the old crowd (visuals + its colliders) stays intact — no
         // collider-without-geometry state. Old clutter boxes are removed so a
         // rebuild never doubles them in city.colliders.
-        const next = mCrowd.buildCrowd(THREE, ctx.city, { lib: lib });
+        const next = mCrowd.buildCrowd(THREE, ctx.city, { lib: lib, lowfx });
         const old = ctx.crowd;
         scene.remove(old.group);
         old.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
@@ -548,7 +548,7 @@ async function boot() {
   lp(60, 'Đang thả xe máy ra đường…', 'Building traffic…');
   // pedestrians + motorbike swarm + sidewalk clutter (round-3 BỔ SUNG)
   if (mCrowd && ctx.city && !osmMode) {
-    ctx.crowd = mCrowd.buildCrowd(THREE, ctx.city, {});
+    ctx.crowd = mCrowd.buildCrowd(THREE, ctx.city, { lowfx });
     scene.add(ctx.crowd.group);
   }
   // round 4 §2: near-detail scooters with real CC0 riders around the lake
