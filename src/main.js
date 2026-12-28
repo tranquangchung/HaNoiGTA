@@ -157,7 +157,7 @@ const pmrem = renderer ? new THREE.PMREMGenerator(renderer) : null;
 let envRT = null;
 function applyEnvIntensity() {
   const nk = ctx.night || 0;   // getter over weather.night() (defined below)
-  scene.environmentIntensity = 0.55 - 0.36 * nk;
+  scene.environmentIntensity = 0.55 - 0.5 * nk;   // BUG#1: day HDRI leaked light at night (was 0.19 floor)
   // wet-road hook: rain-soaked (and night-lit) asphalt gets glossy -> neon/sodium reflections
   if (ctx.city && ctx.city.roadMat && ctx.weather)
     ctx.city.roadMat.roughness = 1.0 - 0.6 * Math.min(1, ctx.weather.wetness() + 0.3 * nk);
@@ -822,6 +822,7 @@ function step(h) {
   }
   // weather phase is driven by dayT (0 sunrise .25 noon .5 sunset .75 midnight)
   if (ctx.weather) ctx.weather.update(h, ((state.dayN || 0) + state.dayT) * TUN.dayLen, state.dayT);
+  applyEnvIntensity();   // BUG#1: was load-time only — day HDRI stayed lit through the night
   if (ctx.traffic) ctx.traffic.update(h, ctx, ctx.player ? ctx.player.state : null);
   if (ctx.player) ctx.player.update(h, i, ctx);
   input.enterTap = 0;   // a press lives one step: the player may have read the copy, not the real input

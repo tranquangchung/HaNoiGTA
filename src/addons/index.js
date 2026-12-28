@@ -6,6 +6,8 @@ export const ADDONS = [
   'talklog',     // "Xem lại thoại": first in line so its Esc wins while open
   'achieve',     // "Thành tựu" achievements, ` toggles the list
   'danfolk_dacau',  // folk game: đá cầu, its keys come before 'nearby' while a rally is on
+  'danfolk_kite',   // folk game: kites on the river bank
+  'danfolk_loco',   // folk game: hopscotch in the Old Quarter
   'nearby',      // central "what can I do here" hints + E/B/Q dispatch (yields to story)
   'gig',         // "Grap": shipper / xe ôm gigs — early so its Y/N keys beat redlight/life/mute
   'boats',
