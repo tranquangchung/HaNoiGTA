@@ -615,7 +615,9 @@ export function create(ctx) {
     } else if (!busy()) {
       const hr = hourOf(ctx.state.dayT);
       if (hr >= 19 && hr < 22 && Math.hypot(ps.x - STAGE.x, ps.z - STAGE.z) < 300) spawn('puppet');
-      else {
+      // VIEC code136: khuya 23:00-06:00 phố vắng — không sinh sự kiện đường phố
+      // mới (nạn nhân đứng một mình 2 giờ đêm là vô lý); sự kiện đang chạy vẫn chạy hết
+      else if (hr >= 6 && hr < 23) {
         cd -= h;
         if (cd <= 0) {
           cd = 15;   // retry soon if no valid spot was found

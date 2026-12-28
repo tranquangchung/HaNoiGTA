@@ -567,14 +567,17 @@ function endDe(st, def, K) {
 }
 
 // ==================================================================
-// 24. THUỐC LÀO ĐẦU NGÕ — rít điếu cày đúng nhịp ở quán nước Hàng Bồ để
-// lấy sức chạy ca đêm. SPACE lúc "RÍT!" hiện lên; rít đủ 4 điếu là xong.
-// Bấm sớm khi chưa hô (quá tay) hoặc trôi nhịp (ông cụ ép rít bù) đều
-// làm thanh say tăng — say đầy là lăn ra, tỉnh dậy trên ghế đá đầu ngõ.
+// 24. THUỐC LÀO ĐẦU NGÕ — rít điếu cày ở quán nước Hàng Bồ. Chỉ 2 điếu:
+// điếu đầu bấm SPACE đúng nhịp "RÍT!", xong là màn hình lảo đảo — vào
+// pha GIỮ THĂNG BẰNG: thanh thăng bằng trôi lung tung, nhấn ←/→ ngược
+// hướng nghiêng để giữ giữa trong balT giây. Điếu thứ hai lại SPACE
+// đúng nhịp. Khác hẳn trò nhịp SPACE của ch5m21 dzô.
 // ==================================================================
 function initLao(st, def, spot, K) {
   st.mine = []; st.pipes = 0; st.sick = 0;
   st.round = 'lead'; st.roundT = 0; st.hintT = 0;
+  // pha giữ thăng bằng sau điếu đầu: bal trôi lung tung, ←/→ để chống
+  st.bal = 0; st.balT = 0; st.balDir = 1; st.balDirT = 0; st.tipT = 0;
   const bs = K.kerb(spot);   // quán nước + beacon lên vỉa hè đầu ngõ
   const p0 = K.kerb(K.dryPoint(bs.x + 2, bs.z + 2));
   const gy = groundAt(K, p0.x, p0.z);
@@ -613,6 +616,32 @@ function tickLao(h, st, def, K) {
     return;
   }
   st.roundT += h;
+  if (st.round === 'can') {
+    // pha lảo đảo: bàn + đầu ông cụ lắc lư, thanh thăng bằng trôi lung tung
+    const inp = K.ctx.input || {};
+    st.balT -= h;
+    st.balDirT -= h;
+    if (st.balDirT <= 0) { st.balDirT = 1.2; st.balDir = Math.random() < 0.5 ? -1 : 1; }
+    st.bal += st.balDir * P.balPush * h;
+    if (inp.left) st.bal -= P.balKey * h;
+    if (inp.right) st.bal += P.balKey * h;
+    if (st.table) st.table.rotation.z = Math.sin(st.t * 7) * 0.07;
+    if (st.op) st.op.rotation.z = Math.sin(st.t * 7 + 1.3) * 0.09;
+    if (Math.abs(st.bal) >= 1) {
+      // quá tay nghiêng — suýt lăn, say thêm (lý do thua luôn rõ)
+      st.bal = 0; st.tipT = 1.2;
+      st.sick = K.clamp(st.sick + P.dTip, 0, 1);
+      K.toast('Suýt ngã khỏi ghế! Bấm ← → ngược hướng nghiêng.', 'You nearly toppled the table — counter the lean with the arrow keys.', '#ff4d6d');
+      if (st.sick >= 1) { K.fail(); return; }
+    }
+    if (st.balT <= 0) {
+      st.round = 'lead'; st.roundT = 0;
+      if (st.table) st.table.rotation.z = 0;
+      if (st.op) st.op.rotation.z = 0;
+      K.toast('Tỉnh lại rồi! Còn một điếu nữa thôi.', 'The room stops spinning. One pipe to go.', '#8aff6a');
+    }
+    return;
+  }
   if (st.round === 'lead') {
     if (st.roundT >= P.lead) {
       st.round = 'open'; st.roundT = 0;
@@ -633,13 +662,18 @@ function keyLao(e, st, def, K) {
   if (!e || e.code !== 'Space' || e.repeat) return false;
   if (K.onScooter()) return false; // đang cưỡi: Space là phanh, nhả cho main.js
   const P = def.params;
+  if (st.round === 'can') return true;   // đang giữ thăng bằng — SPACE vô tác dụng
   if (st.round === 'open') {
     st.pipes++;
     st.sick = K.clamp(st.sick + P.dPuff, 0, 1);
     K.toast('RÍT! Điếu ' + st.pipes + '/' + P.pipes + ' — đúng nhịp.', 'PUFF! Pipe ' + st.pipes + '/' + P.pipes + ' — on the beat.', '#8aff6a');
-    st.round = 'lead'; st.roundT = 0;
     if (st.sick >= 1) { K.fail(); return true; }
     if (st.pipes >= P.pipes) { K.succeed(); return true; }
+    // điếu đầu xong → cả quán quay mòng mòng: pha giữ thăng bằng
+    st.round = 'can'; st.balT = P.balT; st.bal = 0; st.balDir = 1; st.balDirT = 1.2;
+    K.toast('Rít xong một hơi, cả quán quay mòng mòng! Bấm ← → ngược hướng nghiêng để ngồi vững.',
+      'One puff and the whole stall spins! Press the arrow keys against the lean to stay upright.', '#ffd166');
+    if (K.cue) K.cue('LẢO ĐẢO!', 'WOAH!', '#ff4d6d', 1.6);
     return true;
   }
   if (st.round === 'lead') {
@@ -652,6 +686,15 @@ function keyLao(e, st, def, K) {
 }
 function hudLao(st, def, en) {
   const P = def.params;
+  if (st.round === 'can') {
+    // thanh biến mất thành thanh thăng bằng — trôi theo ←/→
+    return {
+      prog: en
+        ? 'Pipe 1/' + P.pipes + ' done — BALANCE: hold the arrows against the lean (' + Math.round((1 - Math.abs(st.bal)) * 100) + '%), ' + Math.max(0, Math.ceil(st.balT)) + 's'
+        : 'Điếu 1/' + P.pipes + ' xong. NGỒI VỮNG, bấm ← → (' + Math.round((1 - Math.abs(st.bal)) * 100) + '%), còn ' + Math.max(0, Math.ceil(st.balT)) + 's',
+      bar: Math.max(0, 1 - Math.abs(st.bal)),
+    };
+  }
   return {
     prog: en
       ? 'Pipes: ' + st.pipes + '/' + P.pipes + ' — dizzy ' + Math.round(st.sick * 100) + '% (SPACE when "PUFF!" shows)'
@@ -1117,12 +1160,12 @@ export const CHAPTER = {
         { sp: 'Ông cụ', vi: 'Bác ấy rít sai nhịp. Đưa ông 10 nghìn đã, rồi chờ ông hô "RÍT!" thì hẵng rít.' },
       ],
       objective: {
-        vi: 'Rít điếu cày ở quán nước Hàng Bồ lấy sức chạy ca đêm: đủ 4 điếu là xong. Thấy chữ "RÍT!" thì bấm SPACE. Bấm sớm hay bỏ lỡ đều say thêm, say quá là lăn ra ngủ.',
-        en: 'Puff the water pipe at the Hang Bo tea stand to power the night shift: four puffs and you are done. Hit SPACE when "PUFF!" shows — rushing or drifting off beat grows the buzz.',
+        vi: 'Rít 2 điếu thuốc lào ở quán nước Hàng Bồ. Thấy chữ "RÍT!" thì bấm SPACE. Say quá thì bấm ← → ngược hướng nghiêng để ngồi vững. Say đầy là lăn ra ngủ.',
+        en: 'Puff the water pipe at the Hang Bo tea stand: just two puffs. Hit SPACE on "PUFF!" for the first. After it the room spins — hold the arrow keys against the lean until it stops, then puff again. Get too dizzy and you sleep it off.',
       },
-      params: { pipes: 4, lead: 1.1, win: 0.22, dPuff: 0.12, dNoTap: 0.1, dSlip: 0.22 },
+      params: { pipes: 2, lead: 1.1, win: 0.22, dPuff: 0.12, dNoTap: 0.1, dSlip: 0.22, balT: 5, balPush: 0.45, balKey: 0.95, dTip: 0.3 },
       success: [
-        { sp: '', vi: 'Đủ bốn điếu. Mắt Minh mở to, đếm được cả số hạt dưa trên bàn.' },
+        { sp: '', vi: 'Đủ hai điếu. Mắt Minh mở to, đếm được cả số hạt dưa trên bàn.' },
         { sp: 'Ông cụ', vi: 'Thấy chưa! Mà cháu đừng nghiện như ông, tốn tiền lắm.' },
       ],
       fail: [

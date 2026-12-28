@@ -261,7 +261,7 @@ export function create(ctx) {
   }
   function regMetro() {
     specs.push({
-      id: 'metro', key: 'KeyE', r: 40, greet: G.metro,
+      id: 'metro', key: 'KeyE', r: 8, greet: G.metro,   // VIEC code130: board shows within 8 m
       pos() {
         const m = A('metro');
         if (!m || m.near < 0) return null;
@@ -272,7 +272,7 @@ export function create(ctx) {
         const m = A('metro');
         if (!m || m.near < 0) return null;
         const st = m.stations[m.near];
-        return st ? 'E: lên tàu điện (Ga ' + st.vi + ' — vé 8.000₫)' : null;
+        return st ? 'Mua vé 8.000₫, bấm E' : null;   // VIEC code130 wording
       },
       usable() { const m = A('metro'); const p = ps(); return !!(m && p && p.onFoot && !m.ride); },
       act() { return synth('metro', 'KeyO'); },
@@ -815,7 +815,9 @@ export function create(ctx) {
       'background:rgba(10,16,32,.88);border:1px solid rgba(255,213,74,.55);border-radius:10px;padding:8px 14px;' +
       'color:#fff4d0;font:600 14px system-ui;max-width:min(460px,92vw);text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.45)}' +
       '@media (max-width:1180px){#nb-hint{bottom:210px}}' +
-      '@media (pointer:coarse){#nb-hint{bottom:330px}}';
+      '@media (pointer:coarse){#nb-hint{bottom:330px}}' +
+      // VIEC code130: the metro ticket board is a BIG sign
+      '#nb-hint.mtbig{font-size:21px;padding:14px 28px;background:rgba(8,40,26,.92);border:2px solid #29d17f;letter-spacing:.3px}';
     document.head.appendChild(st);
     el = document.createElement('div');
     el.id = 'nb-hint';
@@ -828,6 +830,8 @@ export function create(ctx) {
     if (txt === shown) return;
     shown = txt;
     const e = ensureEl();
+    // VIEC code130: enlarge the sign when the metro ticket board is showing
+    e.classList.toggle('mtbig', lines.includes('Mua vé 8.000₫, bấm E'));
     if (!lines.length) { e.style.display = 'none'; return; }
     e.textContent = '';
     for (const l of lines) {
@@ -937,8 +941,8 @@ export function create(ctx) {
     if (panelOpen()) return false;
     const m = A('metro');
     if (m && m.menuOpen) {
-      // metro menu owns digits/Esc; E also closes it (same as O)
-      if (e.code === 'KeyE') return synth('metro', 'KeyO');
+      // VIEC code130: metro menu owns ↑↓/Esc; E confirms the picked station
+      if (e.code === 'KeyE') return synth('metro', 'KeyE');
       if (e.code === 'KeyB') return true;   // consume — no off-topic "Chưa tới tiệm"
       return false;
     }

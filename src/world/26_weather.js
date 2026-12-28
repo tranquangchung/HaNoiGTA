@@ -151,9 +151,11 @@ export function buildWeather(THREE, scene, opts = {}) {
 
   const _ct = new THREE.Color(), _cb = new THREE.Color(), _cf = new THREE.Color();
   // night is purple-black (local override; KIT stays untouched for other modules)
-  const cDay = new THREE.Color(KIT.skyDay), cDusk = new THREE.Color(KIT.skyDusk), cNight = new THREE.Color(0x160b24);
-  const fDay = new THREE.Color(KIT.fogDay), fNight = new THREE.Color(0x120a1c);
-  const gDay = new THREE.Color(0x6b5335), gNight = new THREE.Color(0x3a3550);
+  // code122 loi 8: night floor lifted (was 0x160b24/0x120a1c/0x3a3550 = pitch
+  // black, road unreadable past ~15 m) — still reads as night, road visible at 40 m
+  const cDay = new THREE.Color(KIT.skyDay), cDusk = new THREE.Color(KIT.skyDusk), cNight = new THREE.Color(0x201433);
+  const fDay = new THREE.Color(KIT.fogDay), fNight = new THREE.Color(0x1a1128);
+  const gDay = new THREE.Color(0x6b5335), gNight = new THREE.Color(0x5f5878); // code141 loi 8: night ground bounce up
   const wDay = new THREE.Color(0xffdcb4), wDusk = new THREE.Color(0xff9a4a), wMoon = new THREE.Color(0x9fb4ff);
   const white = new THREE.Color(0xffffff);
 
@@ -403,12 +405,12 @@ export function buildWeather(THREE, scene, opts = {}) {
       sun.color.copy(wDusk).lerp(wDay, clamp(elev / 0.35, 0, 1));
     } else {
       placeSun(fx, fz, -sx, Math.max(-sy, 60), -120);
-      sun.intensity = 0.22;                                  // BUG#1: moon was 0.55 — ground stayed day-bright
+      sun.intensity = 0.3;                                   // BUG#1: moon was 0.55; code122 loi 8: 0.22 left road black
       sun.color.copy(wMoon);
     }
     skyMat.uniforms.uSunDir.value.copy(sunDir);
-    hemi.intensity = lerp(0.3, 0.8, day) + dusk * 0.7;       // BUG#1: lerp args were swapped — night got 1.45, noon 0.8
-    hemi.color.copy(_ct).lerp(wMoon, nightK * 0.85);
+    hemi.intensity = lerp(0.80, 0.9, day) + dusk * 0.7;      // code141 loi 8: suburb/lake night also lifts      // code141 loi 8: night 0.42 -> 0.68 so road reads 5-40 m out
+    hemi.color.copy(_ct).lerp(wMoon, nightK);                 // code141 loi 8: full moon tint at night (was .85)
     hemi.groundColor.copy(gDay).lerp(gNight, nightK);
 
     // night decor

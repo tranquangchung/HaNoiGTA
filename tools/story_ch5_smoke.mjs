@@ -623,12 +623,12 @@ section('3b. mission 23 — so khong phai 73 cung thua + rang buoc (paused/dead/
 }
 
 // ==================================================================
-section('4. mission 24 — thuan lao: rit dung nhip 4 diau => WIN');
+section('4. mission 24 — thuan lao: 2 diau, giua duong co pha giu thang bang => WIN');
 {
   const W = makeWorld({ onFoot: true });
   const spot = W.K.resolveSpot('hangbo');
   const st = begin(W, 'ch5_lao', spot);
-  ok(st.pipes === 0 && st.sick === 0 && st.round === 'lead', 'trang thai dau: 0 diau, 0 say, round lead');
+  ok(st.pipes === 0 && st.sick === 0 && st.round === 'lead' && st.bal === 0, 'trang thai dau: 0 diau, 0 say, round lead, bal 0');
   ok(st.mine.length === 2 && st.table.parent === W.scene && st.op.parent === W.scene, 'ban nuoc + ong cu add vao scene (st.mine = 2)');
   ok(st.table.children.length === 5, 'bo ban co 5 khoi (mat + chan + ong + bat + binh nuoc)');
   ok(Math.abs(st.table.children[2].rotation.z - Math.PI / 2) < 1e-9, 'ong dieu cay nam ngang (rotation.z = PI/2)');
@@ -636,19 +636,37 @@ section('4. mission 24 — thuan lao: rit dung nhip 4 diau => WIN');
   // round lead -> open (hien "RÍT!") sau P.lead giay
   ticks(W, 12); // 1.2s >= lead 1.1
   ok(st.round === 'open' && hasToast(W, 'RÍT!'), 'het lead => round open + toast RÍT!');
-  // 4 lan rit dung nhip => WIN
-  for (let i = 0; i < 4 && !W.result; i++) {
-    if (st.round !== 'open') { st.round = 'open'; st.roundT = 0; }
-    const used = W.cur.key(KEY('Space'), st, W.def, W.K);
-    ok(used === true, 'key Space trong open => true (nuot phim)');
-    if (st.round !== 'open') ticks(W, 12); // cho cua so moi mo
+  // diau 1 rit dung nhip => vao pha can (giu thang bang)
+  st.round = 'open'; st.roundT = 0;
+  ok(W.cur.key(KEY('Space'), st, W.def, W.K) === true, 'key Space trong open => true (nuot phim)');
+  ok(st.pipes === 1 && st.round === 'can' && st.balT === 5, 'diau 1 xong => round can, balT = 5');
+  ok(hasToast(W, 'cả quán quay mòng mòng'), 'toast bao hieu vao pha can');
+  ok(W.cur.key(KEY('Space'), st, W.def, W.K) === true && st.pipes === 1, 'Space luc can => nuot nhung khong tinh diau');
+  // choi minipolicy: nhan ←/→ chong lai bal
+  W.ctx.input = {};
+  let guard = 0;
+  while (st.round === 'can' && !W.result && guard < 80) {
+    W.ctx.input.left = st.bal > 0.05; W.ctx.input.right = st.bal < -0.05;
+    ticks(W, 1); guard++;
   }
-  ok(W.result === 'win', 'rit du 4 diau => WIN');
-  ok(Math.abs(st.sick - 0.48) < 1e-9, '4 diau sach => say 0.48 (duoi 1.0 — truc tuyen win)');
-  ok(hasToast(W, 'Điếu 4/4'), 'toast diau 4/4');
+  W.ctx.input.left = false; W.ctx.input.right = false;
+  ok(st.round === 'lead' && !W.result, 'giu bang du balT => quay lai lead, chua thua');
+  ok(hasToast(W, 'Tỉnh lại rồi'), 'toast het can');
+  ok(Math.abs(st.table.rotation.z) < 1e-9 && Math.abs(st.op.rotation.z) < 1e-9, 'het can: ban + ông cụ hết lắc lư');
+  // diau 2 => WIN
+  st.round = 'open'; st.roundT = 0;
+  W.cur.key(KEY('Space'), st, W.def, W.K);
+  ok(W.result === 'win' && st.pipes === 2, 'rit du 2 diau => WIN');
+  ok(Math.abs(st.sick - 0.24) < 1e-9, '2 diau sach => say 0.24 (duoi 1.0 — truc tuyen win)');
+  ok(hasToast(W, 'Điếu 2/2'), 'toast diau 2/2');
   const hud = W.cur.hud(st, W.def, false);
-  ok(hud.prog.includes('Điếu: 4/4') && hud.prog.includes('say: 48%') && Math.abs(hud.bar - 0.52) < 1e-9, 'hud VI: prog + bar = 1 - say');
-  ok(W.cur.hud(st, W.def, true).prog.includes('Pipes: 4/4'), 'hud EN co tieng Anh');
+  ok(hud.prog.includes('Điếu: 2/2') && hud.prog.includes('say: 24%') && Math.abs(hud.bar - 0.76) < 1e-9, 'hud VI: prog + bar = 1 - say');
+  ok(W.cur.hud(st, W.def, true).prog.includes('Pipes: 2/2'), 'hud EN co tieng Anh');
+  // hud luc can: thanh thang bang
+  st.round = 'can'; st.bal = 0.4; st.balT = 3;
+  const hudC = W.cur.hud(st, W.def, false);
+  ok(hudC.prog.includes('NGỒI VỮNG') && hudC.prog.includes('60%') && hudC.prog.includes('3s') && Math.abs(hudC.bar - 0.6) < 1e-9, 'hud luc can: prog + bar thang bang');
+  st.round = 'lead';
   const tb = st.table, op = st.op;
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0 && tb.parent === null && op.parent === null, 'end(): ban + ong cu goi khoi scene');
@@ -709,8 +727,24 @@ section('4d. mission 24 — rang buoc: dang cuoi xe / paused / dead / phim khac 
   ok(W4.cur.key({ code: 'Space', repeat: true }, st4, W4.def, W4.K) === false, 'Space repeat => false');
   ok(W4.cur.key(null, st4, W4.def, W4.K) === false, 'key(null) => false (khong nem)');
   const hud0 = W4.cur.hud(st4, W4.def, false);
-  ok(hud0.prog.includes('Điếu: 0/4') && hud0.prog.includes('say: 0%') && hud0.bar === 1, 'hud mac dinh: 0/4 + say 0% + bar 1');
+  ok(hud0.prog.includes('Điếu: 0/2') && hud0.prog.includes('say: 0%') && hud0.bar === 1, 'hud mac dinh: 0/2 + say 0% + bar 1');
   W4.cur.end(st4, W4.def, W4.K);
+}
+
+section('4e. mission 24 — LOE: khong giu bang luc can => nghieng => say day => LOSE');
+{
+  const W = makeWorld({ onFoot: true });
+  const st = begin(W, 'ch5_lao', W.K.resolveSpot('hangbo'));
+  st.round = 'open'; st.roundT = 0;
+  W.cur.key(KEY('Space'), st, W.def, W.K); // diau 1 => can
+  ok(st.round === 'can', 'vao pha can sau diau 1');
+  W.ctx.input = {};
+  let tips = 0;
+  while (!W.result && tips < 6) { st.bal = 0.99; ticks(W, 1); tips++; } // de no nghieng, khong chong
+  ok(W.result === 'lose', 'de nghieng lien tuc => LOSE sau ' + tips + ' lan nghieng');
+  ok(st.sick >= 1, 'say >= 1 (' + st.sick.toFixed(2) + ')');
+  ok(hasToast(W, 'Suýt ngã'), 'toast loi thua noi ro vi sao');
+  W.cur.end(st, W.def, W.K);
 }
 
 // ==================================================================

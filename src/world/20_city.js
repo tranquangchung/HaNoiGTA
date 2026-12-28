@@ -892,8 +892,11 @@ export function buildCity(THREE, opts = {}) {
       const a = (k / 30) * TAU + 0.42;
       if (angDiff(a, hucGapA) < 0.3) continue;
       if (angDiff(a, jettyA) < 0.25) continue;
-      const bx = L.lake.x + Math.cos(a) * (L.lake.rx + 6.8);
-      const bz = L.lake.z + Math.sin(a) * (L.lake.rz + 6.8);
+      // code125 VIEC loi3: the bench ring stood at rx+6.8, mid-promenade, so the
+      // slabs blocked the walk. Move it to the water-side edge (rx+4.2, on the
+      // grass strip beside the revetment) and keep the 7 m promenade clear.
+      const bx = L.lake.x + Math.cos(a) * (L.lake.rx + 4.2);
+      const bz = L.lake.z + Math.sin(a) * (L.lake.rz + 4.2);
       const ry = -(a + Math.PI / 2);                       // long axis tangential
       const lx = Math.cos(ry), lz = -Math.sin(ry);
       flat.push(T.box(2.1, 0.14, 0.55, bx, 0.52, bz, BST, ry));   // seat slab
@@ -2180,7 +2183,84 @@ export function buildCity(THREE, opts = {}) {
       villa(vx, -38, 0, 15 + (vi % 3), 11, 2 + (vi % 2), VC[vi++ % 4]);            // north strip, face plaza
       villa(vx, 270, Math.PI, 15 + (vi % 3), 11, 2 + (vi % 2), VC[vi++ % 4]);       // south strip
     }
-    stately(cx, cz - 152, 0, 44, 20, 13, 0xfdf3c9);             // palace, north, faces plaza
+    // code125 VIEC loi11: the old pale stately() box read as an ugly palace,
+    // not Lăng Bác. Hand-built mausoleum: grey stepped base, 20 square
+    // columns, three-tier roof, "CHỦ TỊCH HỒ CHÍ MINH" board, lawn plot,
+    // flagpole, tree rows and floodlights — solemn granite, front faces +z.
+    T.srgb(true);
+    const MX = cx, MZ = cz - 152;                                // mausoleum centre
+    const GR1 = 0x8f8d86, GR2 = 0x999790, GR3 = 0xa3a199, GRD = 0x6e6c66;
+    flat.push(T.box(50, 0.5, 30, MX, 0.25, MZ, GR1));            // stepped base ×3
+    flat.push(T.box(47, 0.5, 27, MX, 0.75, MZ, GR2));
+    flat.push(T.box(44, 0.6, 24, MX, 1.3, MZ, GR3));
+    flat.push(T.box(40, 8.8, 20, MX, 6.0, MZ, GR3));             // hall y 1.6..10.4
+    for (let i = 0; i < 10; i++)                                 // 20 square columns
+      flat.push(T.box(1.0, 8.0, 1.0, MX - 18 + i * 4, 5.6, MZ + 10.75, 0xb0aea6));
+    for (const sx of [-1, 1]) for (let i = 0; i < 5; i++)
+      flat.push(T.box(1.0, 8.0, 1.0, MX + sx * 20.75, 5.6, MZ - 8 + i * 3.5, 0xb0aea6));
+    flat.push(T.box(42, 1.3, 22, MX, 10.25, MZ, GR1));           // entablature
+    flat.push(T.box(43, 0.7, 23, MX, 11.25, MZ, GRD));           // three-tier roof
+    flat.push(T.box(35, 0.7, 17, MX, 11.95, MZ, 0x75736c));
+    flat.push(T.box(27, 0.7, 11, MX, 12.65, MZ, GRD));
+    flat.push(T.box(12, 0.9, 6, MX, 13.45, MZ, 0x75736c));       // crown block
+    // plaque "CHỦ TỊCH HỒ CHÍ MINH" — gold on red, south face of entablature
+    {
+      const cv = document.createElement('canvas');
+      cv.width = 512; cv.height = 64;
+      const g2 = cv.getContext('2d');
+      g2.fillStyle = '#8e1f14'; g2.fillRect(0, 0, 512, 64);
+      g2.strokeStyle = '#f5d76e'; g2.lineWidth = 4; g2.strokeRect(4, 4, 504, 56);
+      g2.fillStyle = '#f5d76e'; g2.font = 'bold 40px serif';
+      g2.textAlign = 'center'; g2.textBaseline = 'middle';
+      const txt = 'CHỦ TỊCH HỒ CHÍ MINH';
+      const tw = g2.measureText(txt).width;
+      if (tw > 470) g2.font = 'bold ' + Math.floor(40 * 470 / tw) + 'px serif';
+      g2.fillText(txt, 256, 34);
+      const tx = new THREE.CanvasTexture(cv);
+      tx.colorSpace = THREE.SRGBColorSpace;
+      const sg = new THREE.PlaneGeometry(16, 2.0);
+      sg.translate(MX, 10.25, MZ + 11.06);
+      group.add(new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ map: tx })));
+    }
+    flat.push(T.box(36, 0.14, 4.6, MX, 0.1, MZ + 17.4, KIT.grass));   // lawn plot
+    for (let i = 0; i < 8; i++)                                            // flower rows
+      flat.push(T.box(1.6, 0.3, 1.0, MX - 14 + i * 4, 0.2, MZ + 19.4,
+                      [0xd0699a, 0xe8c56a, 0xffffff, 0xd23c2a][i % 4]));
+    flat.push(T.cyl(0.14, 0.22, 18, 6, MX - 27.5, 9, MZ + 18.5, KIT.steelDark));  // flagpole
+    flat.push(T.box(3.6, 2.2, 0.12, MX - 25.6, 16.6, MZ + 18.5, 0xd23c2a));
+    // code138 VIEC loi5: yellow five-point star on BOTH flag faces; pole shifted
+    // 3.5 m west so the head-on front view of the mausoleum stays unblocked
+    {
+      const cv = document.createElement('canvas');
+      cv.width = 128; cv.height = 128;
+      const g2 = cv.getContext('2d');
+      g2.fillStyle = '#ffcd00';
+      g2.beginPath();
+      for (let i = 0; i < 10; i++) {                       // 10-gon: 5 outer + 5 inner
+        const rr = i % 2 ? 24 : 60, an = -Math.PI / 2 + i * Math.PI / 5;
+        const px = 64 + rr * Math.cos(an), py = 64 + rr * Math.sin(an);
+        if (i) g2.lineTo(px, py); else g2.moveTo(px, py);
+      }
+      g2.closePath(); g2.fill();
+      const stx = new THREE.CanvasTexture(cv);
+      stx.colorSpace = THREE.SRGBColorSpace;
+      for (const s of [1, -1]) {                           // front + back faces
+        const sm = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7),
+          new THREE.MeshBasicMaterial({ map: stx, transparent: true }));
+        sm.position.set(MX - 25.6, 16.6, MZ + 18.5 + s * 0.08);
+        sm.rotation.y = s > 0 ? 0 : Math.PI;
+        group.add(sm);
+      }
+    }
+    for (let i = 0; i < 5; i++) for (const sx of [-1, 1]) {          // tree rows (no rng: keep the stream)
+      const tx2 = MX + sx * 29, tz2 = MZ + 12 - i * 6, ts = 0.85 + 0.05 * (i % 3);
+      LI.treeT.push({ x: tx2, z: tz2, ry: i * 0.7, s: ts });
+      LI.treeC.push({ x: tx2, z: tz2, ry: i * 0.7, s: ts, c: shade(i % 2 ? KIT.leaf : KIT.leafDark, 0.9 + 0.06 * (i % 3)) });
+    }
+    lightsPoles.push({ x: MX - 30, z: MZ + 18 }, { x: MX + 30, z: MZ + 18 },
+                     { x: MX - 30, z: MZ - 18 }, { x: MX + 30, z: MZ - 18 });   // floodlights
+    T.srgb(false);
+    addBoxCol(MX, MZ, 44, 24, 14, 0);
     stately(cx + 152, cz, -Math.PI / 2, 34, 15, 11, 0xf8e0c8);  // east, faces west
     stately(cx - 152, cz, Math.PI / 2, 34, 15, 11, 0xfbe6c4);   // west, faces east
     stately(cx, cz + 152, Math.PI, 34, 15, 11, 0xcde8f6);       // south, faces north
@@ -2815,6 +2895,22 @@ export function buildCity(THREE, opts = {}) {
           }
           spot.set(id, s = s || []);
         }
+        // code125 loi19 push-out (code138 kept: cityscan chk proves it moved
+        // one tree +1.7 m x out of a wall, so not redundant). NOTE: no tree
+        // exists at the reported (702,-177) in either build - that "tree" is
+        // building geometry; the push-out is a general wall-bed fix.
+        // maxy > 1.5 keeps the 1.5 m shore colliders and ground props out.
+        for (let n = 0; n < 2 && s.length; n++) {
+          const hit = colliders.query(s[0], s[1], 0.5).find((b) =>
+            s[0] > b.minx - 0.6 && s[0] < b.maxx + 0.6 &&
+            s[1] > b.minz - 0.6 && s[1] < b.maxz + 0.6 && b.maxy > 1.5);
+          if (!hit) break;
+          const dxl = s[0] - (hit.minx + hit.maxx) / 2, dzl = s[1] - (hit.minz + hit.maxz) / 2;
+          if (Math.abs(dxl) * (hit.maxz - hit.minz) > Math.abs(dzl) * (hit.maxx - hit.minx))
+            s = [dxl > 0 ? hit.maxx + 0.9 : hit.minx - 0.9, s[1]];
+          else
+            s = [s[0], dzl > 0 ? hit.maxz + 0.9 : hit.minz - 0.9];
+        }
         if (!s.length) return false;
         it.x = s[0]; it.z = s[1];
         return true;
@@ -3404,6 +3500,17 @@ export function buildCity(THREE, opts = {}) {
       const a0 = (k / n) * TAU, a1 = ((k + 1) / n) * TAU, am = (a0 + a1) / 2;
       const mx = cx + Math.cos(am) * rx, mz = cz + Math.sin(am) * rz;
       const open = distToPolyline(mx, mz, crossPts) < D;
+      // code125 VIEC loi22: the 1.5 m collider ring was invisible — riders hit a
+      // wall in mid-air at the waterline (-246,41). Draw a low stone kerb
+      // (kè đá) exactly on the collider line so the boundary reads visually;
+      // same corridor gap as the colliders, merged into flat = zero extra calls.
+      if (!open) {
+        const ax = cx + Math.cos(a0) * rx, az = cz + Math.sin(a0) * rz;
+        const bx = cx + Math.cos(a1) * rx, bz = cz + Math.sin(a1) * rz;
+        const len = Math.hypot(bx - ax, bz - az) + 0.3;
+        flat.push(T.box(len, 0.55, 0.45, (ax + bx) / 2, 0.28, (az + bz) / 2, 0x7a7466,
+          Math.atan2(-(bz - az), bx - ax)));
+      }
       // a 13 m slanted chord makes a box that reaches 5 m up the bank, a wall
       // nobody can see: cut every chord into short pieces that hug the waterline
       // q49: 6 sub-pieces made 1.7 m chords; an axis-aligned box around a 45°
@@ -3442,6 +3549,10 @@ export function buildCity(THREE, opts = {}) {
       if (STEPZ.some(([sz, ss]) => ss === side && Math.abs(z + 2 - sz) < 5)) continue;  // stair gap
       const x0 = riverX(z) + side * (RIVER_HW + 2), x1 = riverX(z + 4) + side * (RIVER_HW + 2);
       waterCol(Math.min(x0, x1) - 1, z - 0.5, Math.max(x0, x1) + 1, z + 4.5, 1.2);
+      // code125 VIEC loi22: same fix as the lakes — a low stone kerb on the
+      // (invisible) collider line at ±(HW+2), stair gaps included above.
+      flat.push(T.box(Math.hypot(x1 - x0, 4) + 0.4, 0.55, 0.45, (x0 + x1) / 2, 0.24, z + 2,
+        0x7a7466, Math.atan2(-4, x1 - x0)));
     }
   }
 

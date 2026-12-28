@@ -47,41 +47,57 @@ window.PICK = () => {
 const _uiTick = P.uiTick;
 P.uiTick = (pick) => _uiTick.call(P, window.PICK || pick);
 
-// m41 flex — enter the ring only inside the golden window (sin(phase) >= 0.4,
-// ph in [0.4115, 2.7301] = 2.32 s per 6.28 s cycle). The window is SHORT: an
-// entry ordered from far away accelerates too slowly and crosses after grey
-// (the 569 s R4 win and the 610 s bust both died this way). So GOOD pre-
-// positions: waits ~10 m out, creeps to the lip (7.6 m) once green is within
-// 2.6 s, then dashes the <=1.6 m crossing at green start — but ONLY while
-// >1.0 s of green remains (a dash ordered at rem<1 lands after grey = bust;
-// the 463 s win burned 2 of 3 busts that way). Backs out below 7 m (a car
-// nudging the scooter inward on grey busts it) and skips any window it cannot
-// reach in time. The dash gate is ETA-aware: fe4fc69d's fixed rem>1.0 still
-// bust 1/3 at R7 (a slow dash from the 8-11 m creep lands after grey).
-// BAD charges on grey and eats three busts.
-pol.ch9_flex = (c, o) => {
-  if (!mounted()) return;
-  const st = c.st;
-  const TAU = Math.PI * 2, LO = 0.4115, HI = Math.PI - 0.4115;
-  const ph = ((st.phase % TAU) + TAU) % TAU;
-  const inWin = ph >= LO && ph <= HI;
-  const rem = inWin ? HI - ph : (TAU - ph) + LO;
-  const spot = st.spots[st.i], p = P.pos();
-  const D = dist(p, spot), D0 = D || 1;
-  const ring = (d) => ({ x: spot.x + ((p.x - spot.x) / D0) * d, z: spot.z + ((p.z - spot.z) / D0) * d });
-  if (o.bad) { P.drive(inWin ? ring(9) : spot, 6, 2); return; }
-  if (inWin) {
-    // Bust = entering spotR 6 while not green, judged once per entry (the
-    // crossing event in story_ch9.js). Dash only when the crossing completes
-    // inside the remaining window: eta uses the real speed, +0.35 s reaction
-    // lag, +0.25 s margin. A fixed rem gate lets slow/blocked dashes bust.
-    const eta = (D - 6) / Math.max(p.s, 5.5) + 0.35;
-    if (D <= 12 && p.s >= 2.5 && rem > eta + 0.25) { P.drive(spot, 6, 2); return; }
-    P.drive(ring(12), 8, 2); return;               // unreachable OR window closing: bail/hold out
+// m41 car (Đại gia một ngày) — the rented white car: dismount the scooter,
+// walk to the car beside Béo, E onto it (vehiclesNear sorts by distance, the
+// car is the closest), then drive the lake ring: pick up and drop 3 pax at
+// pts[i], return home at st.home. Gates need speed < 2 within pickR/dropR
+// (backR home) — drive()'s D<25 bleed-off (v = 2 + D*0.3, 0 at stopR) gets
+// under 2 m/s well inside 7 m. BAD variants share o.bad and are told apart
+// by o.max (MAX env, mission.py passes it through): max >= 50 = sit still
+// until the 420 s clock expires (timeout loss); max < 50 = floor it into the
+// nearest tall wall until 4 dents (crash loss).
+const tallBox = (p) => {
+  const bs = GH.city.colliders.query(p.x, p.z, 40) || [];
+  let best = null, bd = 1e9;
+  for (const b of bs) {
+    if (b.vis === 0) continue;
+    let x0, x1, z0, z1, y0, y1;
+    if (b.min && b.max) { x0 = b.min.x; x1 = b.max.x; z0 = b.min.z; z1 = b.max.z; y0 = b.min.y; y1 = b.max.y; }
+    else if (b.minx !== undefined) { x0 = b.minx; x1 = b.maxx; z0 = b.minz; z1 = b.maxz; y0 = b.miny; y1 = b.maxy; }
+    else continue;
+    // low clutter (kerbs/steps) is climbed over with no impact — only tall
+    // boxes can deliver impact > 6 to the onCrash counter
+    if (y1 !== undefined && (y1 < 1.2 || (y1 - y0 < 0.25 && y1 <= 0.3))) continue;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = Math.hypot(cx - p.x, cz - p.z);
+    if (d < bd) { bd = d; best = { x: cx, z: cz }; }
   }
-  if (D < 7.5) { P.drive(ring(10), 6, 1); return; } // pushed inside the lip: retreat
-  if (rem < 3.2 && D <= 15) { P.drive(ring(8), 3.2, 1); return; } // green imminent: roll to the ring
-  P.drive(ring(11), D > 18 ? 12 : 3, 1);            // wait ring ~11 m out; travel fast
+  return best;
+};
+pol.ch9_car = (c, o) => {
+  const st = c.st, s = GH.player.state, p = P.pos();
+  if (st.over || st.done) { P.relAll(); return; }
+  if (o.bad && (o.max || 0) >= 50) { P.relAll(); return; } // timeout loss: idle till the clock dies
+  const onCar = !s.onFoot && !!s.vehicle && s.vehicle === st.veh;
+  if (!onCar) {
+    if (s.vehicle && !s.onFoot) {                        // own scooter: stand it down first
+      if (p.s > 0.5) { brake(p); return; }
+      brake(p); P.tapE(); return;
+    }
+    if (dist(p, st.home) > 2) { P.drive(st.home, 3, 1); return; } // on foot: walk to the rental
+    P.tapE(); return;                                    // E beside it: the car is the nearest
+  }
+  if (o.bad) {                                           // crash loss: ram the nearest tall wall
+    const t = tallBox(p);
+    if (!t) { P.drive(st.home, 12, 2); return; }
+    let a = Math.atan2(t.x - p.x, t.z - p.z) - p.h;
+    a = Math.atan2(Math.sin(a), Math.cos(a));
+    P.hold('ArrowUp', true); P.hold('ArrowDown', false);
+    P.hold('ArrowLeft', a > 0.1); P.hold('ArrowRight', a < -0.1);
+    return;
+  }
+  const tgt = st.i >= 6 ? st.home : st.pts[st.i];        // pick and drop legs both aim at pts[i]
+  if (!tgt) { P.relAll(); return; }
+  P.drive(tgt, 10, 2);
 };
 
 // m42 land — ride to the table, hop off, walk in; dialogs answered by PICK.

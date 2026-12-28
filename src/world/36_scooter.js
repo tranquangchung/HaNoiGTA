@@ -296,34 +296,9 @@ export function upgradeScooter(THREE, g, kind, opts) {
         }
       });
     }
-    // code119 VIEC#4: player-only night lights — red tail lens, warm head
-    // lens and an additive red streak lying on the road behind the bike.
-    // The streak is hidden here and revealed at night by 32_vehicles update()
-    // (window.GH.night); lenses stay on like the old box-kit lamp.
-    // +3 draws, player bike only (fleet keeps 0 extra draws).
-    if (opts.lights) {
-      clone.updateMatrixWorld(true);   // clone not parented yet -> local space
-      const bb = new THREE.Box3().setFromObject(clone);
-      const lg = new THREE.Group();
-      lg.name = 'bikeLights';
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.05),
-        new THREE.MeshBasicMaterial({ color: 0xff2a1a }));
-      tail.position.set(0, info.seat[1] - 0.12, bb.min.z + 0.12);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.10, 0.05),
-        new THREE.MeshBasicMaterial({ color: 0xfff0b8 }));
-      head.position.set(0, info.bars[1] - 0.14, bb.max.z - 0.10);
-      const streak = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 2.4),
-        new THREE.MeshBasicMaterial({
-          color: 0xff2a1a, transparent: true, opacity: 0.5,
-          blending: THREE.AdditiveBlending, depthWrite: false }));
-      streak.rotation.x = -Math.PI / 2;
-      streak.position.set(0, 0.03, bb.min.z - 1.05);
-      streak.visible = false;
-      lg.add(tail, head, streak);
-      lg.userData.streak = streak;
-      g.add(lg);
-      g.userData.bikeLights = lg;
-    }
+    // code141 loi 8 (extra): the red road streak is gone entirely (owner
+    // hates it); tail-light glow now comes only from vehdetail.js pooled
+    // lamp instances. bikeLights group removed with it.
     g.add(clone);
     const wf = clone.getObjectByName('wheelFront');
     const wr = clone.getObjectByName('wheelRear');

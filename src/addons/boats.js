@@ -14,6 +14,7 @@ import { LAYOUT } from '../core/00_const.js';
 import { vehiclesNear } from '../core/32_vehicles.js';
 import { drawIcon, addSpots } from './mapicons.js';
 import { createMuon } from './muon_xe.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const SAVE_KEY = 'hanoi36_boats';
 const BOARD_T = 2;                 // seconds standing on the dock to board
@@ -23,7 +24,7 @@ const KINDS = {
   swan:  { vi: 'Thuyền vịt', en: 'Swan pedal boat', fee: 20000, vmax: 3, acc: 1.6, turn: 1.1,
     r: 1.1, hx: 0.9, hz: 1.5, seatY: 0.78, seatZ: -0.25, waterY: -0.4 },
   canoe: { vi: 'Ca nô', en: 'Speedboat', fee: 100000, vmax: 18, acc: 5.5, turn: 0.9,
-    r: 1.4, hx: 1.0, hz: 2.6, seatY: 0.8, seatZ: -0.3, waterY: 0.06 },
+    r: 1.4, hx: 1.05, hz: 2.15, seatY: 0.8, seatZ: -0.3, waterY: -0.08 },
 };
 const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -102,6 +103,8 @@ export function create(ctx) {
     seat: lam(0x9a6b3f), motor: lam(0x4a5563),
     glass: new THREE.MeshLambertMaterial({ color: 0x9fd4ff, transparent: true, opacity: 0.45 }),
     wood: lam(0x7a5636), post: lam(0x4e3a26), sign: lam(0xffd54a, 0xffd54a, 0.2), lamp: lam(0xfff1c0, 0xffe0a0, 0.1),
+    roof: lam(0x8a4632), skin: lam(0xd9a877), hair: lam(0x241a12),
+    shirts: [lam(0x3f7fbf), lam(0xc0563c), lam(0x5d8f4a), lam(0xb8a03c)],
   };
   const box = new THREE.BoxGeometry(1, 1, 1);
   const sph = new THREE.SphereGeometry(0.5, 14, 10);
@@ -154,14 +157,46 @@ export function create(ctx) {
     part(body, box, M.white, 0.44, 0.1, 0.38, 0, 0.62, -2.55);          // cowling cap
   }
 
+  // ---------------- canoe GLB (assets/muon/canoe.glb), lazy within 200 m ----------------
+  // Processed jet-cruiser: origin at hull-bottom centre, bow +Z, metres.
+  // The box hull above is the fallback until / unless the file loads; the swap
+  // replaces visuals only — physics, price and seat numbers stay untouched.
+  // Offsets put the wheel rim on the FIXED grips (±0.225, 1.0, 0.31) of
+  // 30_player.js and the seat cushion under the rider's hips.
+  const CANOE_OFF = new THREE.Vector3(0, -0.12, 0.10);
+  let canoeTpl = null, canoeTried = false;
+  const canoeBoats = [];
+  function applyCanoeTpl(b) {
+    if (!canoeTpl || b.group.userData.canoeGlb) return;
+    b.group.userData.canoeGlb = true;
+    const m = canoeTpl.clone(true);
+    m.position.copy(CANOE_OFF);
+    b.group.children[0].add(m);
+    // GLB seat cushion sits lower than the box fallback's: move the hip point
+    b.seatLocal.set(0, 0.61, -0.6);
+    if (b.dims) { b.dims.seatY = 0.61; b.dims.seatZ = -0.6; }
+  }
+  function wantCanoeTpl() {
+    if (canoeTried) return;
+    canoeTried = true;
+    new GLTFLoader().loadAsync('assets/muon/canoe.glb').then((g) => {
+      canoeTpl = g.scene;
+      for (const b of canoeBoats) applyCanoeTpl(b);
+    }).catch(() => { /* missing file: keep the box hull, no crash */ });
+  }
+
   // ---------------- wake + spray (one InstancedMesh each, pooled) ----------------
   const WAKE_N = 64, SPRAY_N = 48;
   const quad = new THREE.PlaneGeometry(1, 1); quad.rotateX(-Math.PI / 2);
-  const wakeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55,
-    depthWrite: false, blending: THREE.AdditiveBlending });
+  // Wake foam: two thin V strips off the stern + bow spray, NormalBlending and
+  // a soft off-white — the old AdditiveBlending white read as glare at night.
+  const WAKE_DAY = new THREE.Color(0xdfe9ec), WAKE_NIGHT = new THREE.Color(0x76888f);
+  const wakeMat = new THREE.MeshBasicMaterial({ color: 0xdfe9ec, transparent: true, opacity: 0.34,
+    depthWrite: false, blending: THREE.NormalBlending });
   const wakeIM = new THREE.InstancedMesh(quad, wakeMat, WAKE_N);
-  const sprayIM = new THREE.InstancedMesh(new THREE.SphereGeometry(0.5, 5, 4),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending }), SPRAY_N);
+  const sprayMat = new THREE.MeshBasicMaterial({ color: 0xeef4f6, transparent: true, opacity: 0.5,
+    depthWrite: false, blending: THREE.NormalBlending });
+  const sprayIM = new THREE.InstancedMesh(new THREE.SphereGeometry(0.5, 5, 4), sprayMat, SPRAY_N);
   for (const im of [wakeIM, sprayIM]) {
     im.frustumCulled = false; im.userData.noCast = true; im.castShadow = false;
     im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(im.count * 3), 3);
@@ -190,7 +225,7 @@ export function create(ctx) {
       _q.setFromAxisAngle(_up, w.h);
       _p.set(w.x, w.y, w.z); _s.set(s * 0.9, 1, s * 1.6);
       _m.compose(_p, _q, _s); wakeIM.setMatrixAt(i, _m);
-      _c.setScalar(k * 0.8); wakeIM.setColorAt(i, _c);
+      _c.setScalar(k * k * 0.5); wakeIM.setColorAt(i, _c);
     }
     for (let i = 0; i < SPRAY_N; i++) {
       const p = spray[i];
@@ -199,7 +234,7 @@ export function create(ctx) {
       if (k > 0) { p.vy -= 9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; }
       _q.identity(); _p.set(p.x, p.y, p.z); _s.setScalar(k > 0 ? 0.25 + 0.3 * (1 - k) : 0);
       _m.compose(_p, _q, _s); sprayIM.setMatrixAt(i, _m);
-      _c.setScalar(k); sprayIM.setColorAt(i, _c);
+      _c.setScalar(k * 0.65); sprayIM.setColorAt(i, _c);
     }
     wakeIM.instanceMatrix.needsUpdate = true; wakeIM.instanceColor.needsUpdate = true;
     sprayIM.instanceMatrix.needsUpdate = true; sprayIM.instanceColor.needsUpdate = true;
@@ -387,8 +422,15 @@ export function create(ctx) {
       st.wakeT -= dt;
       if (st.speed > 0.6 && st.wakeT <= 0) {
         st.wakeT = dock.kind === 'canoe' ? 0.05 : 0.18;
-        const sx = st.x - nfx * K.hz * 0.95, sz = st.z - nfz * K.hz * 0.95;
-        emitWake(sx, K.waterY + 0.08, sz, st.heading, dock.kind === 'canoe' ? 0.6 + st.speed * 0.08 : 0.7, dock.kind === 'canoe' ? 2.2 : 3);
+        // two thin strips off the stern corners, angled outward: a fading V
+        const sx = st.x - nfx * K.hz * 0.85, sz = st.z - nfz * K.hz * 0.85;
+        const wsz = dock.kind === 'canoe' ? 0.55 + st.speed * 0.06 : 0.4;
+        const wlife = dock.kind === 'canoe' ? 2.2 : 1.8;
+        const wy = dock.kind === 'canoe' ? 0.08 : K.waterY + 0.06;
+        for (const sgn of [-1, 1]) {
+          emitWake(sx + nfz * sgn * K.hx * 0.55, wy, sz - nfx * sgn * K.hx * 0.55,
+            st.heading + sgn * 0.32, wsz, wlife);
+        }
         if (dock.kind === 'canoe' && st.speed > 7) {
           for (const sgn of [-1, 1]) {
             const ox = nfz * sgn * K.hx, oz = -nfx * sgn * K.hx;
@@ -411,6 +453,7 @@ export function create(ctx) {
     };
     place();
     ctx.scene.add(group);
+    if (dock.kind === 'canoe') { canoeBoats.push(boat); if (canoeTpl) applyCanoeTpl(boat); }
     return boat;
   }
 
@@ -455,6 +498,21 @@ export function create(ctx) {
     pier.add(f1); pier.add(f2);
     part(pier, sph, M.lamp, 0.3, 0.3, 0.3, -1.3, 2.2, 0);
     part(pier, box, M.post, 0.1, 2.1, 0.1, -1.3, 1.05, 0);
+    // canopy roof over the waiting spot + two passengers waiting on the pier
+    const cz0 = clamp(L - 5.2, 1.2, 4.0);
+    if (L > 6.5) {
+      for (const cz of [cz0, cz0 + 2.6]) for (const cx of [-1.0, 1.0])
+        part(pier, cyl, M.post, 0.12, 2.5, 0.12, cx, y + 1.3, cz);
+      part(pier, box, M.roof, 2.9, 0.12, 3.2, 0, y + 2.62, cz0 + 1.3, 0.05, 0, 0);
+    }
+    [[-0.7, 1.3, 0], [0.75, 2.1, 1]].forEach(([nx, nz, si], i) => {
+      const sh = M.shirts[(si + i + (d.kind === 'swan' ? 2 : 0)) % M.shirts.length];
+      part(pier, cyl, M.black, 0.15, 0.5, 0.15, nx - 0.09, y + 0.34, nz);
+      part(pier, cyl, M.black, 0.15, 0.5, 0.15, nx + 0.09, y + 0.34, nz);
+      part(pier, cyl, sh, 0.44, 0.6, 0.3, nx, y + 0.88, nz);
+      part(pier, sph, M.skin, 0.26, 0.3, 0.26, nx, y + 1.32, nz);
+      part(pier, sph, M.hair, 0.27, 0.17, 0.27, nx, y + 1.42, nz - 0.02);
+    });
     pier.position.set(d.land.x, 0, d.land.z);
     pier.rotation.y = Math.atan2(d.moor.x - d.land.x, d.moor.z - d.land.z);
     g.add(pier);
@@ -462,8 +520,39 @@ export function create(ctx) {
     return g;
   }
 
+  // ---------------- moored yacht beside the canoe dock ----------------
+  // Free Low Poly Yacht, processed to assets/muon/yacht.glb (bow +Z, metres).
+  // A box hull shows until the file loads; a shape-matching collider (AABB of
+  // the rotated 9.2 x 2.9 m hull) goes in either way so boats bounce off it.
+  let yachtTpl = null, yachtTried = false;
+  const yachts = [];
+  function wantYacht() {
+    if (yachtTried) return;
+    yachtTried = true;
+    new GLTFLoader().loadAsync('assets/muon/yacht.glb').then((g) => {
+      yachtTpl = g.scene;
+      for (const y of yachts) if (y.userData.box) { y.remove(y.userData.box); y.add(yachtTpl.clone(true)); }
+    }).catch(() => { /* missing file: keep the box hull, no crash */ });
+  }
+  function buildYacht(d) {
+    const K = KINDS[d.kind];
+    const ox = d.moor.x + d.out.z * (K.hx + 2.1), oz = d.moor.z - d.out.x * (K.hx + 2.1);
+    const g = new THREE.Group();
+    g.position.set(ox, -0.32, oz);
+    g.rotation.y = d.heading;
+    const fx = Math.abs(Math.sin(d.heading)), fz = Math.abs(Math.cos(d.heading));
+    const hx = fx * 4.6 + fz * 1.45, hz = fz * 4.6 + fx * 1.45;
+    if (city.colliders && city.colliders.add)
+      try { city.colliders.add([ox - hx, 0, oz - hz], [ox + hx, 1.5, oz + hz]); } catch (e) { /* no collider store */ }
+    const b = new THREE.Group();
+    part(b, box, M.hull, 2.6, 0.9, 8.4, 0, 0.45, 0);
+    part(b, box, M.white, 1.8, 0.7, 3.2, 0, 1.2, -0.6);
+    g.add(b); g.userData.box = b;
+    ctx.scene.add(g); yachts.push(g);
+  }
+
   const boats = [];
-  for (const d of docks) { buildDock(d); boats.push(makeBoat(d)); }
+  for (const d of docks) { buildDock(d); boats.push(makeBoat(d)); if (d.kind === 'canoe') buildYacht(d); }
   const boatOf = (v) => (v && v.isBoat && boats.includes(v) ? v : null);
 
   // ---------------- riding: wrap player.update (enter/exit + no mid-water exit) ----------------
@@ -572,6 +661,12 @@ export function create(ctx) {
   let hintT = 0, prevPX = ps.x, prevPZ = ps.z;
   function update(h) {
     if (!ctx.state.started) return;
+    // lazy model loads: only within 200 m of a dock, so no load stutter far away
+    for (const d of docks) {
+      if (d.kind === 'canoe' && Math.hypot(ps.x - d.land.x, ps.z - d.land.z) < 200) {
+        wantCanoeTpl(); wantYacht();
+      }
+    }
     let riding = boatOf(ps.vehicle);
     // something teleported the player while boating (police bust, mission
     // start): a boat on dry land could never move or reach its dock again, so
@@ -613,15 +708,9 @@ export function create(ctx) {
       const d = nearDock();
       if (d && d === dockNear) { /* stepped off the boat here: wait until they leave */ }
       else if (d) {
-        if (!standing) { dockT = 0; hintT -= 2; return; }
+        if (!standing) { dockT = 0; return; }
         dockT += h;
-        hintT -= h;
-        if (hintT <= 0 && dockT < 0.1) {
-          hintT = 6;
-          const K = KINDS[d.kind];
-          toast('Bến ' + K.vi + ' — đứng yên 2 giây hoặc nhấn E để thuê (' + fmtVND(K.fee) + ')',
-            K.en + ' dock — stand still 2 s or press E to rent (' + fmtVND(K.fee) + ')', '#ffd54a');
-        }
+        // item 6: the only dock key-hint is nearby.js #nb-hint — no second toast here
         if (dockT >= BOARD_T) { dockT = -3; board(d); }   // -3: no instant retry if broke
       } else { dockT = 0; dockNear = null; }
     }
@@ -639,7 +728,11 @@ export function create(ctx) {
   function frame(dt) {
     drawFx(Math.min(dt, 0.1));
     const n = ctx.night || 0;
-    if (Math.abs(n - night) > 0.02) { night = n; M.lamp.emissiveIntensity = 0.1 + 1.8 * n; M.sign.emissiveIntensity = 0.2 + 0.8 * n; }
+    if (Math.abs(n - night) > 0.02) {
+      night = n; M.lamp.emissiveIntensity = 0.1 + 1.8 * n; M.sign.emissiveIntensity = 0.2 + 0.8 * n;
+      wakeMat.color.lerpColors(WAKE_DAY, WAKE_NIGHT, n);
+      sprayMat.opacity = 0.5 - 0.22 * n;
+    }
   }
 
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {

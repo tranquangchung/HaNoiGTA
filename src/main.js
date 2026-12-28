@@ -743,6 +743,18 @@ async function boot() {
       // không có resource nào hoàn tất để reset watchdog 20s.
       lp(90, 'Đang chuẩn bị…', 'Preparing…');
     }
+    // code120: street dressing with the original CC-BY models — loads nothing
+    // at boot; 41_muon.js downloads a kind only near the player, in game
+    try {
+      const mMuon = await mod('./world/41_muon.js', 'muon');
+      if (mMuon && mMuon.createMuon) {
+        const a = mMuon.createMuon(ctx);
+        // id 'muon' is already taken by addons/muon_dia_danh.js (map labels),
+        // so the street dressing registers as 'muon_do' — nothing may find the
+        // wrong one by id.
+        if (a) { a.id = 'muon_do'; addons.push(a); }
+      }
+    } catch (e) { console.warn('[main] muon off:', e.message); }
   } catch (e) { console.warn('[main] addons off:', e.message); }
   // shadows + sky-based environment map
   shadowize(ctx.city && ctx.city.group);

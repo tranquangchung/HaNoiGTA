@@ -562,9 +562,11 @@ function initFamily(st, def, spot, K) {
   st.mine = []; st.stage = 'ba'; st.time = P.time; st.prog = 0;
   st.dogLost = false; st.honk = false; st.calm = 0; st.honkRep = 0;
   st.emT = 0; st.leafT = 0; st.warnT = 0; st.catSeen = false; st.dogRun = null;
+  st.emDir = 1; st.emDirT = 0; st.cayWarn = 0;
   st.start = { x: spot.x, z: spot.z };
   const b = (K.ctx.city && K.ctx.city.pois && K.ctx.city.pois.longBien) || K.LAYOUT.longBien;
-  const dp = K.dryPoint(b.x1 - 60, b.z);
+  // đường ngắn lại một nửa so với bản cũ (b.x1-60): nhiệm vụ cũ chạy loanh quanh cả cầu
+  const dp = K.dryPoint(b.x0 + 190, b.z);
   st.dest = K.snapPoint(dp.x, dp.z);
   st.total = Math.max(1, dpt(st.start, st.dest));
   const p0 = K.dryPoint(spot.x + 4, spot.z + 2);
@@ -581,7 +583,7 @@ function initFamily(st, def, spot, K) {
   st.meP = K.pax({ x: p0.x + 0.4, z: p0.z - 1.2, tpl: 7, palette: { shirt: 0x7fd8ff }, slot: 1, name: 'Mẹ' });
   st.emP = K.pax({ x: p0.x - 0.6, z: p0.z + 1.2, tpl: 4, scale: 0.76, palette: { shirt: 0x8aff6a }, slot: 2, front: true, name: 'Em trai' });
   const hasPax = !!(st.baP || st.meP || st.emP);
-  st.famIn = false; st.famNag = null;
+  st.famIn = false; st.famNag = null; st.farT = 0; st.giveWarn = false;
   // cả nhà + hàng hóa, một group duy nhất để attach vào xe
   const fam = new K.THREE.Group();
   if (!hasPax) {
@@ -646,10 +648,11 @@ function famFireBa(K, st) {
 }
 function famFireEm(K, st) {
   st.stage = 'em'; st.honk = true; st.calm = 0; st.honkRep = 0; st.emT = st.t;
+  st.emDir = 1; st.emDirT = 0;
   const v = vehOf(K);
   if (v && v.honk) { try { v.honk(); } catch (e) { /* headless */ } }
-  K.toast('Em trai ngồi trước bấm còi inh ỏi! Chạy chậm lại là nó chán, nó thôi.',
-    'Little brother is honking nonstop! Slow down to calm him.', '#ffd166');
+  K.toast('Em trai giật tay lái, xe nghiêng rồi! Bấm ← → ngược hướng nghiêng để giữ xe.',
+    'Little brother is wrestling the handlebars! Steer with the arrows AGAINST the lean to settle him.', '#ffd166');
 }
 function famFireCho(K, st) {
   st.stage = 'cho';
@@ -692,13 +695,28 @@ function famDogLeave(K, st, toCat) {
 }
 // LOI #56: cổng đón — cả nhà phải ngồi yên vị trên mới chạy; headless (không
 // pax) trả true ngay để nhiệm vụ chạy như đường cũ.
-function famGate(h, st, K, onReady) {
+function famGate(h, st, K, P, onReady) {
   const ps = [st.baP, st.meP, st.emP].filter(Boolean);
   if (!ps.length) return true;
   const seated = (p) => p && !p.gone && p.st === 'seat';
   if (ps.every(seated)) {
     if (!st.famIn) { st.famIn = true; if (onReady) onReady(); }
     return true;
+  }
+  // VIEC 2026-12-28: cổng đón đóng băng đồng hồ đến khi cả nhà lên xe — nhiệm
+  // vụ không thể thua nếu bỏ mặc cả nhà. Cho nên lái xe ra xa điểm đón quá
+  // giveR trong giveT giây thì bà gọi điện hủy: thua có lý do, rõ ràng.
+  const waiting = ps.find((p) => !p.gone && (p.st === 'wait' || p.st === 'idle'));
+  if (waiting && K.onScooter()) {
+    const df = K.dist(waiting.grp.position.x, waiting.grp.position.z);
+    if (df > P.giveR) st.farT += h; else st.farT = Math.max(0, st.farT - h * 2);
+    if (st.farT > P.giveR * 0.15 && !st.giveWarn) {
+      st.giveWarn = true;
+      K.toast('Bà gọi: "Cháu đi đâu thế? Quay lại đi, nhầm đường rồi!"', 'Grandma calls: "Where are you off to, so far from the family? Come back and pick us up!"', '#ff6a6a');
+    }
+    if (st.farT >= P.giveT) { K.fail(); return false; }
+  } else {
+    st.farT = Math.max(0, st.farT - h);
   }
   // they got off on the way (the driver was knocked down or arrested): the gold
   // beam goes back to them until everybody is on again
@@ -732,7 +750,7 @@ function tickFamily(h, st, def, K) {
   const P = def.params;
   if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
   if (st.fin) { ridePlace(K, st, st.cargo, 0, 0.5, -1.05); return; } // khách đang xuống, chờ kết
-  if (!famGate(h, st, K, () => {
+  if (!famGate(h, st, K, P, () => {
     const to = st.stage === 'ba_wrong' && st.wrong ? st.wrong : st.dest;
     K.setBeacon([{ x: to.x, z: to.z, color: K.KIT.uiGold, h: 26 }]);
   })) return;
@@ -759,10 +777,14 @@ function tickFamily(h, st, def, K) {
     const v = vehOf(K);
     st.honkRep -= h;
     if (st.honkRep <= 0 && v && v.honk) { st.honkRep = 1.4; try { v.honk(); } catch (e) { /* headless */ } }
-    // xe hơi dao động theo nhịp còi — phải chống lái hoặc chậm lại
-    if (v && v.state) v.state.heading += Math.sin(st.t * 10) * 1.1 * h;
-    if (riding && spd <= 7) st.calm += h; else st.calm = Math.max(0, st.calm - h * 0.6);
-    if (st.calm >= 1.6 || st.t - st.emT > 60) {
+    // em trai giật tay lái từng hướng random — chống lái ngược hướng mới ngồi yên
+    st.emDirT -= h;
+    if (st.emDirT <= 0) { st.emDirT = 1.6; st.emDir = Math.random() < 0.5 ? -1 : 1; }
+    if (v && v.state) v.state.heading += st.emDir * 0.5 * h + Math.sin(st.t * 10) * 0.4 * h;
+    const inp = K.ctx.input || {};
+    const counter = (inp.left && st.emDir < 0) || (inp.right && st.emDir > 0);
+    if (riding && counter) st.calm += h * 1.5; else st.calm = Math.max(0, st.calm - h * 0.4);
+    if (st.calm >= 3 || st.t - st.emT > 60) {
       st.honk = false;
       K.toast('Em trai chán quá, ngủ gật trên ghi đông. Yên hẳn.', 'Little brother gives up and dozes off. Silence.', '#8aff6a');
       st.stage = 'cho_wait';
@@ -785,18 +807,18 @@ function tickFamily(h, st, def, K) {
       st.stage = 'cay_wait'; st.emT = st.t + 2;
     }
   } else if (st.stage === 'cay_wait' && st.t >= st.emT) {
-    st.stage = 'cay'; st.leafT = P.leafT;
+    st.stage = 'cay'; st.leafT = P.leafT; st.cayWarn = 0;
     st.leaf.visible = true;
-    K.toast('Cây quất che hết đường rồi! Chạy chậm lại!',
-      'The kumquat tree blocks the view! Slow down!', '#ffd166');
+    K.toast('Cây quất đổ ra trước, che hết mặt rồi! Phóng nhanh lên cho gió thổi cành dạt ra.',
+      'The kumquat branches block the whole road! Floor it through the canopy — slow down and they close back in.', '#ffd166');
   } else if (st.stage === 'cay') {
-    st.leafT -= h;
-    if (riding && spd > 11) {
-      st.warnT -= h;
-      if (st.warnT <= 0) {
-        st.warnT = 2.5;
-        K.toast('Chỉ thấy toàn quất là quất! Chậm lại!', 'The kumquat wipes out your view! Slow down!', '#ff4d6d');
-      }
+    // pha ga: giữ tốc độ cao để vọt qua tán quất, chậm thì cành rủ phủ lại
+    if (riding && spd >= P.caySpd) st.leafT -= h * 1.6;
+    else st.leafT -= h * 0.2;
+    st.cayWarn -= h;
+    if (riding && spd < P.caySpd && st.cayWarn <= 0) {
+      st.cayWarn = 3;
+      K.toast('Vẫn toàn quất là quất! Phóng nhanh nữa lên.', 'The kumquat closes back in! Keep the throttle wide open to blast through.', '#ff4d6d');
     }
     if (st.leafT <= 0) {
       st.leaf.visible = false;
@@ -838,8 +860,8 @@ function tickFamily(h, st, def, K) {
 function hudFamily(st, def, en) {
   const tl = Math.max(0, Math.round(st.time));
   const names = en
-    ? { ba: 'grandma points the wrong way', em: 'little brother keeps honking', cho: 'the dog wants to chase a cat', cay: 'the kumquat tree blocks the view', done: 'everyone sits still' }
-    : { ba: 'bà chỉ sai đường', em: 'em trai bấm còi', cho: 'chó đòi đuổi mèo', cay: 'cây quất che tầm nhìn', done: 'cả nhà ngồi im' };
+    ? { ba: 'grandma points the wrong way', em: 'little brother wrestles the bars — steer against the lean', cho: 'the dog wants to chase a cat', cay: 'kumquat blocks the road — floor it!', done: 'everyone sits still' }
+    : { ba: 'bà chỉ sai đường', em: 'em trai giật tay lái: bấm ← → giữ xe', cho: 'chó đòi đuổi mèo', cay: 'cây quất che mặt: phóng nhanh lên!', done: 'cả nhà ngồi im' };
   let cur = names[st.stage] || '';
   if (st.stage === 'ba_wrong') cur = en ? "following grandma's (wrong) directions" : 'đi theo chỉ dẫn (sai) của bà';
   if (st.stage === 'em_wait' || st.stage === 'cho_wait' || st.stage === 'cay_wait') cur = '...';
@@ -1297,21 +1319,21 @@ export const CHAPTER = {
       intro: [
         { sp: 'Bà', vi: 'Cháu ơi, cả nhà muốn sang bên kia cầu, giúp con Lan bán hàng bên đó. Cháu chở nổi không?' },
         { sp: 'Bà', vi: 'Có mỗi ba người, một con chó, hai bao gạo với cây quất thôi mà.' },
-        { sp: 'Bà', vi: 'Bà dặn trước: thằng bé hay bấm còi, con chó hay đuổi mèo, cây quất thì che hết đường. Còn chỉ đường thì cứ để bà!' },
+        { sp: 'Bà', vi: 'Bà dặn trước: thằng bé hay giật tay lái, con chó hay đuổi mèo, cây quất thì che hết đường. Còn chỉ đường thì cứ để bà!' },
         { sp: 'Minh', vi: '...Dạ. Hay là cháu chở cái xe, còn cả nhà đi bộ ạ?' },
       ],
       objective: {
-        vi: 'Chở cả nhà bà sang bên kia cầu Long Biên trước khi hết giờ. Dọc đường mỗi người bày một trò. Trò nào cũng thế, cứ chạy chậm lại là êm.',
-        en: 'Get grandma\'s whole family across the Long Bien bridge before time runs out. Each member causes a bit of chaos — keep the ride smooth and them calm.',
+        vi: 'Chở cả nhà bà qua cầu Long Biên trước khi hết giờ. Trên xe mỗi người bày một trò, làm theo chữ hiện trên màn hình là qua.',
+        en: 'Get the family across the Long Bien bridge before time runs out — the route is short now, but every member plays a different trick. When it is someone\'s turn, the screen tells you what to do.',
       },
-      params: { time: 540, arriveR: 26, baFrac: 0.1, baSkipFrac: 0.24, wrongR: 14, choFrac: 0.55, leafT: 9 },
+      params: { time: 540, arriveR: 26, baFrac: 0.1, baSkipFrac: 0.24, wrongR: 14, choFrac: 0.55, leafT: 12, caySpd: 9, giveR: 80, giveT: 20 },
       success: [{ sp: '', vi: 'Cả nhà sang bên kia cầu an toàn. Lan chạy ra ôm bà, ôm mẹ, ôm em, ôm cả cây quất. Minh đứng đợi mãi không tới lượt.' }],
       fail: [{ sp: '', vi: 'Hết giờ! Cả nhà xuống ngồi nghỉ, mở luôn bao gạo ra nấu cơm. Thử lại nhé!' }],
       joke: 'Tới nơi mới thấy thiếu con chó. Nó đã bắt xe ôm khác sang trước rồi.',
       captions: [
         CAP('Kỷ lục cá nhân: 4 người, 1 chó, 2 bao gạo, 1 cây quất 🏆', '@lan_shop', 'anh chở cả nhà em mà không rơi ai, chỉ rơi mất liêm sỉ 😂'),
         CAP('Chó tự về bằng xe ôm khác. Nó còn trả tiền.', '@xeom_longbien', 'con chó bo 10k'),
-        CAP('Bà chỉ đường, em trai bấm còi, chó chỉ huy. Tôi chỉ là tài xế.', '@anhPhong_CSKV', 'và là người bị ghi sổ 📒'),
+        CAP('Bà chỉ đường, em trai giật tay lái, chó chỉ huy. Tôi chỉ là tài xế.', '@anhPhong_CSKV', 'và là người bị ghi sổ 📒'),
       ],
     },
     {

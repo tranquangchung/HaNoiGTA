@@ -443,13 +443,23 @@ pol.ch10_lawful = (c, o) => {
   if (max <= 1.05 && p.s > 0.5) { P.hold('ArrowUp', 0); P.hold('ArrowDown', 1); P.hold('Space', p.s > 2); }
 };
 
-// m48 drop — ride the four absolute checkpoints on the scooter; BAD loiters
-// far away until the clock dies.
+// m48 drop — ride the two absolute checkpoints on the scooter. BAD = careless:
+// full throttle + swerving zig-zag so the bag stack sways and spills (VIEC:
+// carelessness must be able to LOSE on its own, not only on the clock).
 pol.ch10_drop = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
   if (st.won || st.i >= st.cps.length) return;
-  if (o.bad) { P.drive(farNode(st.cps), 9, 3); return; }
+  if (o.bad) {
+    const p = P.pos();
+    const t = st.cps[Math.min(st.i, st.cps.length - 1)];
+    const dx = t.x - p.x, dz = t.z - p.z;
+    const L = Math.hypot(dx, dz) || 1;
+    const side = (Math.floor((P.simT || 0) / 1.1) % 2) ? 1 : -1;
+    const nx = (-dz / L) * side, nz = (dx / L) * side;
+    P.drive({ x: p.x + dx * 0.4 + nx * 55, z: p.z + dz * 0.4 + nz * 55 }, 20, 3);
+    return;
+  }
   // LOI #67: crewGate freezes the 300 s clock until Beo & Coy are both seated
   // (board needs onScooter + speed<10 + dist<13) and the gold beacon sits at
   // the assembly spot until crewIn -- then it switches to cps[0]. Follow the
@@ -483,13 +493,25 @@ pol.ch10_drop = (c, o) => {
   P.drive(st.cps[st.i], 12, 2);
 };
 
-// m49 cheer — loiter at the beer table (stopR 2 < talkR 4) and let the beat
-// hold stack up; BAD sits far away and misses every beat.
+// m49 cheer — dismount, then walk the lap: head for the nearest undone friend
+// (st.friends[i].prop.position) and tap E inside clinkR; BAD never dismounts
+// and stays far, so the 120 s clock runs out with 0/4 clinks.
 pol.ch10_cheer = (c, o) => {
-  if (!mounted()) return;
+  const s0 = GH.player.state;
+  if (s0.vehicle && !s0.onFoot) { P.tapE(); return; } // dismount, the clink needs feet
   const st = c.st;
+  const fr = st.friends;
+  if (!fr) return;
   if (o.bad) { P.drive(farNode([{ x: st.tx, z: st.tz }]), 9, 3); return; }
-  P.drive({ x: st.tx, z: st.tz }, 6, 2);
+  let bi = -1, bd = 1e9;
+  for (let i = 0; i < fr.length; i++) {
+    if (st.done[i]) continue;
+    const d = dist(P.pos(), fr[i].prop.position);
+    if (d < bd) { bd = d; bi = i; }
+  }
+  if (bi < 0) { P.relAll(); return; }
+  if (bd < 2.5) { P.relAll(); P.tapE(); return; }
+  P.drive({ x: fr[bi].prop.position.x, z: fr[bi].prop.position.z }, 3.2, 2);
 };
 
 // m50 chase — ride the checkpoint run staying on route. On the last cp the

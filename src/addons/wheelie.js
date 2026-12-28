@@ -1,15 +1,36 @@
-// wheelie.js — BỐC ĐẦU: pop a wheelie on a scooter/motor with / (Slash). Balance
-// minigame: W throttle lifts the nose, S/Space pushes it down, A/D correct;
-// past ~60° you flip over (crash: -HP, speed halved, funny Phây post). Score
-// by hold time + distance; crowd honks and cheers along the way, and if a
-// cơ động cop spots the show it adds heat -> a chaser spawns. Best time/distance
-// persist in localStorage 'hanoi36_wheelie'. Visuals are pure transform writes
-// on the player's own vehicle (core resets them next step) — nothing to leak.
+// wheelie.js — BỐC ĐẦU: pop a wheelie on a scooter/motor with / (Slash). VIEC
+// code137: / eases the nose straight into a 25°..45° BALANCE ZONE where the
+// bike nearly holds itself (light wobble that grows after 15 s); ↑/↓ nudge,
+// ←/→ still steer, speed keeps climbing. Past the zone the lift runs away —
+// flip only if you over-do it, with a red-bar warning first; dropping under
+// the zone leaves ~1 s of grace before a gentle landing. Score by hold time +
+// distance; crowd honks along the way, and only a real cơ động cop with line
+// of sight adds heat. Best time/distance persist in localStorage
+// 'hanoi36_wheelie'. Visuals are pure transform writes on the player's own
+// vehicle (core resets them next step) — nothing to leak.
 const SAVE_KEY = 'hanoi36_wheelie';
 const CRASH_ANG = 1.05;                 // rad (~60°) — past this, you flip
-const REST_TORQUE = 1.2, SELF_BIAS = -0.3;
-const LIFT_T = 2.6, DOWN_T = 4.2, CORR_T = 1.0, DAMP = 1.7;
+// VIEC code137: a real BALANCE ZONE 25°..45° (target 35°). Inside it the bike
+// self-stabilises (spring to mid + damping, only a light wobble); below it the
+// nose drops back gently; above it the lift runs away, so holding throttle
+// forever flips you — with a red-bar warning before the flip. Wobble grows
+// slowly after 15 s so there is still something to practise, never impossible.
+const LO_ANG = 0.4363, HI_ANG = 0.7854, MID_ANG = 0.6109, WARN_ANG = 0.91;
+const INERT = 0.55;                     // base instability torque per rad
+const ZK = 3.0, ZD = 2.6;               // zone spring / damping
+const FALL_T = 0.55;                    // nose-drop accel below the zone
+const OVERK = 6.0;                      // runaway lift past the zone (per rad over)
+const LIFT_T = 0.6, DOWN_T = 1.5, DAMP = 1.2;
+const WOB = 0.5;                        // wobble torque amplitude (grows after 15 s)
+const LOW_GRACE = 1.0;                  // s to pull back up after dropping under
 const MIN_SCORE_T = 2;                  // seconds needed to count a run
+// 5/10/20/30 s milestones: honk + one short fun line (VIEC code137 #4)
+const MILES = [
+  [5, '5 giây rồi, ổn đấy!', '5 s held — nice!'],
+  [10, '10 giây — dân chơi thật!', '10 s — certified street rider!'],
+  [20, '20 giây — xe như biết đi luôn!', '20 s — the bike walks by itself!'],
+  [30, '30 giây — huyền thoại phố cổ!', '30 s — old quarter legend!'],
+];
 
 const POST_OK = [
   ['🏍️ Có cậu bốc đầu {t} giây, dài {d}m ngay giữa phố. Bình luận: "Mua xe hai bánh mà đi có một, phí lốp" / "Cơ động đang tới đấy cậu ơi" / "Có ai báo mẹ nó chưa?"',
@@ -56,6 +77,9 @@ export function create(ctx) {
   let active = false, veh = null, body = null;
   let angle = 0, angVel = 0, wobT = 0, runT = 0, dist = 0, lifted = false;
   let policeNoticed = false, policeT = 0, crowdT = 0;
+  let pop = 0, lowT = 0, warned = false, msIdx = 0;   // VIEC code137: pop-in, grace, warn, milestones
+  let idleT = 0, spdPrev = null;                      // idle sink (no-input descent), speed hold
+  let wantedApi = null;                                // cached wanted addon (police-sees gate)
 
   const rideType = () => {
     const v = !ps.onFoot && ps.vehicle ? ps.vehicle : null;
@@ -73,10 +97,13 @@ export function create(ctx) {
     active = true; veh = v;
     // body = the pitch node inside group (buildVehicle: group.add(body) first)
     body = v.group && v.group.children && v.group.children[0] ? v.group.children[0] : null;
-    angle = 0; angVel = 0.3; wobT = 0; runT = 0; dist = 0; lifted = false;
+    angle = 0; angVel = 0; wobT = 0; runT = 0; dist = 0; lifted = false;
     policeNoticed = false; policeT = 0; crowdT = 0;
-    toast('🏍️ BỐC ĐẦU! Giữ ↑ nâng đầu xe · ↓/Space hạ xuống · ← → giữ thăng bằng — quá 60° là lật!',
-      'WHEELIE! ↑ throttle up · ↓/Space down · ← → balance — past 60° you flip!', '#ffd166');
+    // VIEC code137 #2: one key = smooth pop straight into the balance zone
+    pop = 0.7; lowT = 0; warned = false; msIdx = 0; idleT = 0; spdPrev = null;
+    wantedApi = (ctx.addons || []).find((a) => a.id === 'wanted') || null;
+    toast('🏍️ BỐC ĐẦU! Giữ kim trong vùng xanh: ↑ nâng lên, ↓ hạ xuống. Quá tay là lật đấy!',
+      'WHEELIE! Pops into the 25–45° zone · ↑ lift · ↓ lower · past 60° you flip!', '#ffd166');
     meter(true);
   }
 
@@ -119,6 +146,7 @@ export function create(ctx) {
     }
     if (dirty) save();
     veh = null; body = null; angle = 0; angVel = 0; lifted = false;
+    pop = 0; lowT = 0; warned = false; msIdx = 0; idleT = 0; spdPrev = null;
   }
 
   // ---------------- balance physics (fixed step, after core vehicle physics) ----------------
@@ -127,28 +155,69 @@ export function create(ctx) {
     if (ps.dead || ps.onFoot || !veh || ps.vehicle !== veh) { endRun('off'); return; }
     runT += h; wobT += h;
     const inp = ctx.input || {};
-    angVel += (angle * REST_TORQUE + SELF_BIAS) * h;      // inverted pendulum
-    if (inp.f) angVel += LIFT_T * h;                       // throttle lifts
-    if (inp.brake || inp.b) angVel -= DOWN_T * h;          // brake / S pushes down
-    if (inp.left) angVel += CORR_T * h;                    // A/D lean corrections
-    if (inp.right) angVel -= CORR_T * h;
-    angVel -= angVel * DAMP * h;
-    angle += angVel * h;
+    if (inp.f || inp.brake || inp.b) idleT = 0; else idleT += h;
+    if (pop > 0) {                             // one-key smooth ease into the zone
+      pop -= h;
+      angle += (MID_ANG - angle) * Math.min(1, 6 * h);
+      angVel = 0;
+    } else {
+      let t = angle * INERT;                   // base instability
+      if (angle >= LO_ANG && angle <= HI_ANG) {
+        // balance zone: spring to mid + damping, bike nearly holds itself
+        t += (MID_ANG - angle) * ZK - angVel * ZD;
+        const w = Math.min(1, Math.max(0, (runT - 15) / 30));   // harder after 15 s
+        t += (Math.sin(wobT * 6.3) + 0.6 * Math.sin(wobT * 11.7 + 2)) * WOB * (0.25 + w);
+        // VIEC code137: touch nothing -> after 3 s the nose sinks slowly and
+        // the run ends in a gentle landing (untouched runs last ~9-11 s)
+        t -= Math.min(1.2, Math.max(0, idleT - 3) * 0.15);
+      } else if (angle < LO_ANG) t -= FALL_T;  // below: nose drops back gently
+      else t += (angle - HI_ANG) * OVERK;      // above: runaway lift -> flip
+      if (inp.f) t += LIFT_T;                  // throttle nudges up (light taps)
+      if (inp.brake || inp.b) t -= DOWN_T;     // brake / S pushes down
+      angVel += t * h;
+      angVel -= angVel * DAMP * h;
+      angle += angVel * h;
+    }
     if (angle > CRASH_ANG) { crash(); return; }
+    if (angle > WARN_ANG && !warned) {         // red-bar warning before the flip
+      warned = true;
+      toast('⚠️ Sắp lật! Hạ ga ngay!', 'About to flip! Ease off now!', '#ff5f5f');
+    }
+    if (angle < WARN_ANG - 0.1) warned = false;
     if (angle < 0) { angle = 0; if (angVel < 0) angVel = 0; }
-    const spd = Math.abs((veh.state && veh.state.speed) || 0);
+    // VIEC code137 #3: speed must not self-drop mid-wheelie — coast drag in
+    // the core would otherwise force you to keep feeding the throttle
+    const stv = veh.state;
+    if (stv && !inp.brake && !inp.b) {
+      if (spdPrev != null && stv.speed < spdPrev) stv.speed = spdPrev;
+      spdPrev = stv.speed;
+    } else spdPrev = null;
+    const spd = Math.abs((stv && stv.speed) || 0);
     if (angle > 0.05) lifted = true;
     if (lifted) {
       dist += spd * h;
+      while (msIdx < MILES.length && runT >= MILES[msIdx][0]) {
+        const m = MILES[msIdx++];
+        if (ctx.audio && ctx.audio.honk) ctx.audio.honk();
+        toast(m[1], m[2], '#8f8');
+      }
+      // VIEC code137 #2: under the zone there is ~1 s of grace to pull back up
+      if (angle < LO_ANG && pop <= 0) {
+        lowT += h;
+        if (lowT > LOW_GRACE) { endRun('land'); return; }
+      } else lowT = 0;
       if (angle <= 0.02 && angVel <= 0) { endRun('land'); return; }
-      if (runT > 2 && spd < 0.8) { endRun('stopped'); return; }
+      if (runT > 2 && spd < 0.5) { endRun('stopped'); return; }
       policeT += h;
       if (!policeNoticed && policeT > 3.5) {
         policeT = 0;
-        if (Math.random() < 0.65 && ctx.police && ctx.police.addHeat) {
+        // VIEC code137 #6: only a REAL chaser cop with line of sight counts —
+        // the old 65% coin flip raised heat even with nobody around
+        if (wantedApi && wantedApi.policeSees && wantedApi.policeSees(ps.x, ps.z) &&
+            ctx.police && ctx.police.addHeat) {
           ctx.police.addHeat(0.7);
           policeNoticed = true;
-          toast('👮 Cơ động thấy cậu bốc đầu từ sáng — cả đội đuổi theo kìa!',
+          toast('👮 Công an thấy cậu bốc đầu rồi, đang đuổi theo kìa!',
             'A traffic cop clocked your wheelie — chase incoming!', '#ff5f5f');
           if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('wheelie', 'Bốc đầu giữa phố — bị cơ động giao thông bắt gặp', 'Wheelie spotted by a traffic cop');
         }
@@ -193,29 +262,50 @@ export function create(ctx) {
   }
 
   // ---------------- balance meter (DOM, 10Hz) ----------------
-  let meterEl = null, mFill = null, mTxt = null, meterT = 0;
+  // VIEC code137 #4: same meter, but readable at a glance — big seconds, a
+  // green band for the 25°..45° zone, a white needle, and a red alert state
+  // when about to flip.
+  let meterEl = null, mFill = null, mNeedle = null, mBig = null, mInfo = null, meterT = 0;
   function buildMeter() {
     const host = document.getElementById('ui') || document.body;
     meterEl = document.createElement('div');
     meterEl.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:132px;z-index:41;' +
-      'pointer-events:none;width:250px;background:rgba(10,14,24,.82);border:1px solid #ffd16666;' +
+      'pointer-events:none;width:300px;background:rgba(10,14,24,.85);border:1px solid #ffd16666;' +
       'border-radius:10px;padding:6px 10px;color:#ffe9c9;font:11px/1.4 system-ui,sans-serif;text-align:center;';
-    mTxt = document.createElement('div');
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:baseline;justify-content:center;gap:8px;';
+    mBig = document.createElement('span');
+    mBig.style.cssText = 'font:700 22px/1 system-ui,sans-serif;color:#fff;';
+    mInfo = document.createElement('span');
+    mInfo.style.cssText = 'color:#cfd6e4;';
+    row.appendChild(mBig); row.appendChild(mInfo);
+    meterEl.appendChild(row);
     const bar = document.createElement('div');
-    bar.style.cssText = 'height:7px;border-radius:4px;background:#2a3040;margin-top:4px;overflow:hidden;';
-    mFill = document.createElement('div');
-    mFill.style.cssText = 'height:100%;width:0%;background:#7dffa8;';
-    bar.appendChild(mFill);
-    meterEl.appendChild(mTxt); meterEl.appendChild(bar);
+    bar.style.cssText = 'position:relative;height:12px;border-radius:6px;background:#2a3040;margin-top:4px;overflow:hidden;';
+    const zone = document.createElement('div');   // green balance band 25°..45°
+    zone.style.cssText = 'position:absolute;top:0;bottom:0;left:' + (LO_ANG / CRASH_ANG * 100).toFixed(1) +
+      '%;width:' + ((HI_ANG - LO_ANG) / CRASH_ANG * 100).toFixed(1) + '%;background:#2e8b57;opacity:.75;';
+    mFill = document.createElement('div');        // soft fill up to the needle
+    mFill.style.cssText = 'position:absolute;top:0;bottom:0;left:0;width:0%;background:#7dffa8;opacity:.3;';
+    mNeedle = document.createElement('div');      // the needle
+    mNeedle.style.cssText = 'position:absolute;top:0;bottom:0;left:0;width:3px;background:#fff;';
+    bar.appendChild(zone); bar.appendChild(mFill); bar.appendChild(mNeedle);
+    meterEl.appendChild(bar);
     host.appendChild(meterEl);
   }
   function refreshMeter() {
-    if (!mTxt || !active) return;
+    if (!mBig || !active) return;
     // LOI #25: custom meter DOM, no central stripper — plain text label
-    mTxt.textContent = `BỐC ĐẦU ${fmt(runT)}s · ${Math.round(dist)}m · ${(angle * 57.2958).toFixed(0)}°`;
-    const p = Math.min(100, (angle / CRASH_ANG) * 100);
-    mFill.style.width = p.toFixed(0) + '%';
-    mFill.style.background = p > 76 ? '#ff5f5f' : p > 48 ? '#ffd166' : '#7dffa8';
+    mBig.textContent = fmt(runT) + 's';
+    mInfo.textContent = (angle * 57.2958).toFixed(0) + '° · ' + Math.round(dist) + 'm';
+    const p = Math.max(0, Math.min(100, (angle / CRASH_ANG) * 100));
+    mFill.style.width = p.toFixed(1) + '%';
+    mNeedle.style.left = 'calc(' + p.toFixed(1) + '% - 1px)';
+    const danger = angle > WARN_ANG;
+    const inZone = angle >= LO_ANG && angle <= HI_ANG;
+    mFill.style.background = danger ? '#ff5f5f' : inZone ? '#7dffa8' : '#ffd166';
+    meterEl.style.borderColor = danger ? '#ff5f5f' : '#ffd16666';
+    meterEl.style.background = danger ? 'rgba(70,12,12,.9)' : 'rgba(10,14,24,.85)';
   }
   function meter(show) {
     if (show) { if (!meterEl) buildMeter(); meterEl.style.display = 'block'; refreshMeter(); }
@@ -266,10 +356,10 @@ export function create(ctx) {
     key, start, update, frame,
     helpTitle: '🏍️ BỐC ĐẦU (WHEELIE)',
     help: [
-      { key: '/', vi: 'Bốc đầu / hạ xuống (cần xe máy hoặc mô tô)', en: 'Pop a wheelie / land it (scooter or motorbike)' },
-      { key: '↑', vi: 'Ga — đầu xe ngóc lên cao dần', en: 'Throttle — the nose climbs higher' },
-      { key: '↓ / Space', vi: 'Phanh — ép đầu xe xuống', en: 'Brake — push the nose back down' },
-      { key: '← / →', vi: 'Nghiêng trái / phải để giữ thăng bằng, quá 60° là lật', en: 'Lean to balance before you flip at 60°' },
+      { key: '/', vi: 'Bốc đầu — tự lên vùng thăng bằng 25–45°', en: 'Pop a wheelie — eases into the 25–45° balance zone' },
+      { key: '↑', vi: 'Nâng nhẹ đầu xe (giữ mãi là lật đấy!)', en: 'Nudge the nose up (hold it too long and you flip!)' },
+      { key: '↓ / Space', vi: 'Hạ đầu xe xuống', en: 'Push the nose back down' },
+      { key: '← / →', vi: 'Vẫn lái được bình thường khi đang bốc đầu', en: 'Steering still works mid-wheelie' },
     ],
   };
 }

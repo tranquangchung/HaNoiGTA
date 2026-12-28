@@ -58,7 +58,11 @@
   };
 
   pol.ch8_nails = (c, o) => {
-    o.pick = firstPick;
+    // m40 one-shot dialog at the first flag: good waits for the guard, bad
+    // scatters in the open → caught red-handed (deterministic loss)
+    o.pick = o.bad
+      ? (dlg) => pickIdx(dlg, /Rải đại/)
+      : (dlg) => pickIdx(dlg, /Chờ ông ta quay đi/);
     const s = c.st;
     if (s.phase === 'walk') {
       if (riding()) { P.tapE(); return; } // dismount, then walk to the shop on foot

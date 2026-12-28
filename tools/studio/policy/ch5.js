@@ -15,7 +15,24 @@ const rhythm = (c, o) => {
   if (b && dTo(b) > 3) P.drive(b, 3.2, 2); // walk to the table (taps count from anywhere, but play it straight)
 };
 pol.ch5_dzo = rhythm;
-pol.ch5_lao = rhythm;
+
+// ch5_lao: same puff rhythm, plus the new wobble round — hold the arrow that
+// counters the lean (bal>0 drifts right, ArrowLeft pushes it back) and Space is inert.
+const lao = (c, o) => {
+  if (riding()) { P.tapE(); return; }
+  const s = c.st;
+  if (o.bad) { P.tap('Space'); return; } // mash Space: drunk from early taps / tip-overs, fails
+  if (s.round === 'can') {
+    P.hold('ArrowLeft', s.bal > 0.05);
+    P.hold('ArrowRight', s.bal < -0.05);
+    return;
+  }
+  P.hold('ArrowLeft', 0); P.hold('ArrowRight', 0);
+  if (s.round === 'open') { P.tap('Space'); return; }
+  const b = P.beacons()[0];
+  if (b && dTo(b) > 3) P.drive(b, 3.2, 2);
+};
+pol.ch5_lao = lao;
 
 pol.ch5_de = () => {}; // scripted dream sequence: no fail branch exists — let the dialogs run
 

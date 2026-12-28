@@ -35,7 +35,7 @@ const TL = [
   { name: 'scooter', head: [], headAlways: false, tail: [[0, 0.56, -0.58]], tailS: [0.14, 0.08],
     ind: [0.19, 0.76, 0.47, 0.15, 0.56, -0.58], exh: [0.16, 0.25, -0.58], smoke: 1,
     wheels: [[0, 0.3, 0.62, 0.3, 0.12], [0, 0.3, -0.62, 0.3, 0.12]], tyre: false,
-    glow: [2.4, 4.2, 3.4], cone: [[0, 0.74, 0.62]], coneS: [1.5, 8], len: 1.3, lean: true },
+    glow: [2.4, 4.2, 3.4], cone: [[0, 0.74, 0.62]], coneS: [1.5, 11], len: 1.3, lean: true },
   { name: 'car', head: [], headAlways: false, tail: [[0.6, 0.66, -1.846], [-0.6, 0.66, -1.846]], tailS: [0.3, 0.1],
     ind: [0.8, 0.62, 1.8, 0.82, 0.66, -1.81], exh: null, smoke: 0,
     wheels: [[0.79, 0.33, 1.2, 0.33, 0.2], [-0.79, 0.33, 1.2, 0.33, 0.2], [0.79, 0.33, -1.2, 0.33, 0.2], [-0.79, 0.33, -1.2, 0.33, 0.2]], tyre: true,
@@ -53,7 +53,7 @@ const TL = [
 const LL = {   // 32_vehicles.js box models (player / spawned)
   scooter: { head: [[0, 0.78, 0.61]], headS: [0.12, 0.1], tail: [[0, 0.6, -0.67]], tailS: [0.14, 0.08],
     ind: [0.29, 0.94, 0.5, 0.12, 0.6, -0.665], exh: [0.15, 0.24, -0.62], smoke: 1,
-    glow: [2.4, 4.2, 3.4], cone: [[0, 0.78, 0.64]], coneS: [1.5, 8], len: 1.3 },
+    glow: [2.4, 4.2, 3.4], cone: [[0, 0.78, 0.64]], coneS: [1.5, 11], len: 1.3 },
   motor: { head: [[0, 0.72, 0.6]], headS: [0.14, 0.12], tail: [[0, 0.76, -0.74]], tailS: [0.16, 0.08],
     ind: [0.31, 0.9, 0.42, 0.12, 0.74, -0.74], exh: [0.16, 0.26, -0.62], smoke: 0.8,
     glow: [2.4, 4.5, 3.6], cone: [[0, 0.72, 0.62]], coneS: [1.5, 9], len: 1.5 },
@@ -67,8 +67,26 @@ const LL = {   // 32_vehicles.js box models (player / spawned)
     ind: [1.0, 0.75, 4.32, 1.0, 0.75, -4.32], exh: [-0.8, 0.3, -4.36], smoke: 0.7,
     glow: [4.2, 7.5, 7.8], cone: [[0.7, 0.75, 4.35], [-0.7, 0.75, 4.35]], coneS: [2.0, 11], len: 8.6 },
 };
-const FL = { head: [], tail: [], ind: null, exh: [0.16, 0.3, -0.72], smoke: 1,   // 36_scooter fleet (own lamps)
-  glow: [2.4, 4.2, 3.5], cone: [[0, 0.86, 0.84]], coneS: [1.5, 8], len: 1.85 };
+const FL = { head: [], tail: [], ind: null, exh: [0.16, 0.3, -0.72], smoke: 1,   // 36_scooter fleet, box model
+  glow: [2.4, 4.2, 3.5], cone: [[0, 0.86, 0.84]], coneS: [1.5, 11], len: 1.85 };
+// code122 loi 2/6/7/8: GLB scooter lamp anchors (vertex-cluster measurements of
+// the Sketchfab-lite models, local metres). Overlays LL.scooter / FL whenever a
+// live or fleet bike carries userData.bikeKind, so each swapped bike keeps
+// exactly one head lamp and one tail lamp fitted to the new model.
+const GB = {
+  wave: { head: [[0, 0.66, 0.70]], headS: [0.13, 0.1], tail: [[0, 0.72, -0.87]], tailS: [0.13, 0.07],
+    ind: [0.2, 0.72, 0.66, 0.14, 0.6, -0.86], exh: [0.15, 0.24, -0.8], smoke: 1,
+    glow: [2.4, 4.2, 3.6], cone: [[0, 0.68, 0.72]], coneS: [1.5, 11], len: 1.5 },
+  air: { head: [[0, 0.66, 0.67]], headS: [0.13, 0.1], tail: [[0, 0.67, -0.88]], tailS: [0.13, 0.07],
+    ind: [0.2, 0.72, 0.63, 0.14, 0.6, -0.87], exh: [0.15, 0.24, -0.81], smoke: 1,
+    glow: [2.4, 4.2, 3.6], cone: [[0, 0.68, 0.69]], coneS: [1.5, 11], len: 1.5 },
+  cub: { head: [[0, 0.69, 0.73]], headS: [0.13, 0.1], tail: [[0, 0.62, -0.72]], tailS: [0.13, 0.07],
+    ind: [0.2, 0.75, 0.69, 0.14, 0.56, -0.71], exh: [0.15, 0.24, -0.66], smoke: 1,
+    glow: [2.4, 4.2, 3.4], cone: [[0, 0.71, 0.75]], coneS: [1.5, 11], len: 1.4 },
+  dau: { head: [[0, 0.73, 0.64]], headS: [0.13, 0.1], tail: [[0, 0.65, -0.94]], tailS: [0.13, 0.07],
+    ind: [0.2, 0.79, 0.6, 0.14, 0.6, -0.93], exh: [0.15, 0.24, -0.88], smoke: 1,
+    glow: [2.4, 4.2, 3.8], cone: [[0, 0.75, 0.66]], coneS: [1.5, 11], len: 1.6 },
+};
 
 export function create(ctx) {
   const { THREE } = ctx;
@@ -225,10 +243,15 @@ export function create(ctx) {
   let live = [], liveT = 0;
   const liveInfo = new WeakMap();   // veh -> { wheels:[{m,r,w,rear}] , ang }
   function infoOf(v) {
-    let inf = liveInfo.get(v);
-    if (inf) return inf;
-    inf = { wheels: [] };
     const body = v.group.children[0] || v.group;
+    const bk = body.userData.bikeKind || '';
+    let inf = liveInfo.get(v);
+    // code141 loi 1: capture is rebuilt after the async GLB swap. The old
+    // permanent cache kept the box-model wheel meshes that the swap detaches
+    // and disposes; their frozen matrixWorld then drew hub instances lying
+    // flat near spawn - the "loose wheel" in the owner's longbanh.jpg.
+    if (inf && inf.bk === bk) return inf;
+    inf = { wheels: [], bk };
     body.traverse((o) => {
       const g = o.geometry;
       if (o.isMesh && g && g.type === 'CylinderGeometry' && g.parameters.radialSegments === 12 &&
@@ -238,6 +261,12 @@ export function create(ctx) {
     });
     liveInfo.set(v, inf);
     return inf;
+  }
+  // code141 loi 1: true only while the mesh is still in the vehicle's scene
+  function attachedTo(o, root) {
+    let p = o;
+    while (p) { if (p === root) return true; p = p.parent; }
+    return false;
   }
 
   // lake scooter fleet (36_scooter models with their own lamps / spoked wheels)
@@ -399,7 +428,10 @@ export function create(ctx) {
     if (engine) {
       const headK = L.headAlways ? 1.6 + night * 0.8 : night * 2.2;
       if (headK > 0.15 && L.head) for (const p of L.head) addLamp(p[0], p[1], p[2], L.headS[0], L.headS[1], HEAD[0] * headK, HEAD[1] * headK, HEAD[2] * headK);
-      const tk = brake ? 3.4 : 0.6 + night * 1.0;
+      // code122 loi 6: tail lamp dim by day (was 0.6 -> a bright red sticker),
+      // only truly bright at night / under braking
+      // night gain kept <=1 so tone-mapping keeps the core RED (1.5 washed to orange)
+      const tk = brake ? 3.4 : 0.22 + night * 0.8;
       if (L.tail) for (const p of L.tail) addLamp(p[0], p[1], p[2], L.tailS[0] * (brake ? 1.06 : 1), L.tailS[1] * (brake ? 1.1 : 1), RED[0] * tk, RED[1] * tk, RED[2] * tk);
       if (ind && blinkOn && L.ind) {
         const s = ind, q = L.ind, k = 2.8;
@@ -516,9 +548,12 @@ export function create(ctx) {
           if (fx && w[2] < 0) { loc(w[0], w[1], w[2]); wheelFx(spd, w[3]); }
         }
       } else if (kind === 4) {
-        const v = live[i], st = v.state, L = LL[v.type] || LL.scooter;
+        const v = live[i], st = v.state;
         v.group.updateMatrixWorld(true);
         const body = v.group.children[0] || v.group;
+        // code122 loi 2/7: swapped bikes (GLB) use the per-kind GB anchors
+        const bk = body.userData.bikeKind;
+        const L = (bk && GB[bk]) || LL[v.type] || LL.scooter;
         basisFromMatrix(body.matrixWorld.elements);
         const engine = !!st.occupied || (ps && ps.vehicle === v);
         const spd = st.speed || 0;
@@ -532,6 +567,11 @@ export function create(ctx) {
           for (let k = 0; k < inf.wheels.length; k++) {
             const w = inf.wheels[k];
             const e = w.m.matrixWorld.elements;   // includes the body's own wheel spin
+            // code141 loi 1: drop stale captures - detached mesh (GLB swap),
+            // non-horizontal wheel axis (identity matrixWorld before first
+            // scene update), or wheel not sitting on this vehicle.
+            if (!attachedTo(w.m, v.group) || Math.abs(e[5]) > 0.5 ||
+                Math.hypot(e[12] - st.x, e[14] - st.z) > 4) continue;
             // hub axis (x) = wheel axis (local y); right-handed: hub y -> wheel z, hub z -> wheel x
             if (nHub < hub.instanceMatrix.count) {
               put(hub, nHub++, e[4] * w.w, e[5] * w.w, e[6] * w.w, e[8] * w.r, e[9] * w.r, e[10] * w.r, e[0] * w.r, e[1] * w.r, e[2] * w.r, e[12], e[13], e[14]);
@@ -551,7 +591,9 @@ export function create(ctx) {
         const roll = Q.lean ? -clamp(F.yaw[i] * spd * 0.055, -0.3, 0.3) : 0;
         F.roll[i] = roll; g.rotation.z = roll;
         basisYawRoll(F.ox[i], g.position.y, F.oz[i], F.oh[i], roll);
-        decorate(FL, spd, 0, false, 0, spd > 0.5, d2);
+        // code122 loi 2/7: fleet bikes are GLB-swapped too (userData.bikeKind)
+        const fbk = g.userData.bikeKind;
+        decorate((fbk && GB[fbk]) || FL, spd, 0, false, 0, spd > 0.5, d2);
       }
     }
     stats.leaned = leaned;

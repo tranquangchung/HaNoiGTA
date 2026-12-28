@@ -28,6 +28,7 @@ export const PAY_LINES = {
 // the clock moves on to the third number when the job starts, so an evening beer is not
 // drunk at noon and a school-day hunt is not at midnight. Jobs not listed suit any hour.
 export const HOURS = {
+  ch2m6: [6, 11, 8], ch2m10: [10, 18, 14], ch4m17: [6, 17, 9],   // no 2 a.m. pho / class reunion / pig run
   ch1m5: [12, 19, 15], ch2m7: [12, 18, 15], ch2m8: [7, 18, 9], ch2m9: [15, 19, 16], ch3m11: [7, 7.9, 7.5],
   ch3m14: [18, 23, 19], ch3m15: [15, 21, 17], ch4m16: [6, 18, 8], ch4m18: [6, 17, 9], ch4m20: [6, 18, 8],
   ch5m21: [17, 23, 19], ch5m22: [18, 23, 20], ch5m23: [15, 18.25, 17], ch5m24: [20, 3, 22], ch5m25: [22, 3, 23],
