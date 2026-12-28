@@ -229,10 +229,14 @@ export function buildWeather(THREE, scene, opts = {}) {
   const neonMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
   neonMat.color.multiplyScalar(1.7);   // >1 so neon survives into the HDR buffer and blooms
   const neonTime = { value: 0 };
+  // VIEC: late night (23:00-05:00) most shop signs sleep — uLate ramps 0..1
+  // and each tube decides by its own hash whether it switched off
+  const uLate = { value: 0 };
   neonMat.onBeforeCompile = (sh) => {
     sh.uniforms.uNTime = neonTime;
+    sh.uniforms.uLate = uLate;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uNTime; varying float vNFlick;')
+      .replace('#include <common>', '#include <common>\nuniform float uNTime; uniform float uLate; varying float vNFlick;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         {
           float id = float(gl_InstanceID);
@@ -242,6 +246,9 @@ export function buildWeather(THREE, scene, opts = {}) {
           float br = step(0.93, hh) * step(0.55, fract(sin(floor(uNTime * 9.0 + hh * 40.0) * 7.13 + hh) * 9187.3));
           float burst = step(0.6, sin(uNTime * 0.7 + hh * 20.0));
           vNFlick = buzz * (1.0 - 0.85 * br * burst);
+          // deep night: ~62% of the signs go dark (the rest keep buzzing)
+          float slept = step(hh, uLate * 0.62);
+          vNFlick = mix(vNFlick, vNFlick * 0.03 + 0.01, slept);
         }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vNFlick;')
@@ -349,7 +356,9 @@ export function buildWeather(THREE, scene, opts = {}) {
   }
   scene.add(smokeMesh);
   // ---- per-frame update (zero allocation) ----
-  function update(dt, t) {
+  // dayTArg: optional state.dayT (0 = 06:00) so late-night sign sleep can key
+  // off wall-clock hour; main.js already passes it
+  function update(dt, t, dayTArg) {
     lastT = t;
     dt = clamp(dt, 0, 0.1);
     const p = mod(t, dayLen) / dayLen;
@@ -407,6 +416,13 @@ export function buildWeather(THREE, scene, opts = {}) {
     neonMesh.visible = nightOn;
     neonMat.opacity = nightK * 0.95;
     neonTime.value = t;
+    // VIEC: late-night sign sleep — ramp in over 23:00-01:00, hold till 04:00,
+    // ramp out till 05:00 (h = local wall-clock hour, 0 = 06:00 in dayT terms)
+    if (dayTArg !== undefined) {
+      const hw = (6 + (dayTArg || 0) * 24) % 24;
+      const late = hw < 4 ? 1 : hw < 5 ? 5 - hw : hw >= 23 ? hw - 23 : 0;
+      uLate.value += (late - uLate.value) * Math.min(1, dt * 2);
+    }
     lanMesh.visible = nightOn;
     lanMat.opacity = nightK;
     smokeMesh.visible = nightOn;
