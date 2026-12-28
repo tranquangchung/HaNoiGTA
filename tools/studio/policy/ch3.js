@@ -161,4 +161,72 @@
     }
     P.drive(t, 10, -1);
   };
+  // m14 "Giọng nói trong sương" (ch3_fog): 2-leg half-lake ride in fog (code139
+  // shortened it from 4 legs). Beacon-driven as before; two new reads on the
+  // mission state: (a) the strange-voice fork dialog has 2 choices and pilot's
+  // default picker is random over 3 keys — a missing Digit3 key would loop the
+  // dialog forever, so pin o.pick to 0 (trust the familiar voice, no detour);
+  // (b) the scripted oncoming car (st.car {x,z}) is a prop with no physics, but
+  // a polite rider slows for it: cap 7 m/s within 45 m, 4 m/s within 18 m.
+  // This type had NO policy, so the generic `_` ran o.max=13 flat out — against
+  // the voice's own "đi chậm thôi nhé". The lake ring's traffic mixes cyclos and
+  // buses (2.9–9.9 m/s) and cars that queue at red lights; a flat-out rider
+  // closes them at 11–14 m/s and keeps fault='player' (32_vehicles.js applyImpact:
+  // closing > 5.5 m/s costs (v−5)×1.7 HP → 10–14 per hit). code132 probe log:
+  // 8 hits between 62–174 s ≈ 100 HP → hp 0 on leg 4 (code127's two deaths
+  // around (-290,-908)). Fog density is NOT the cause (every hit was kind=vehicle
+  // on the road graph) and hunger is NOT the cause (fed 83–99; life.js already
+  // blocks the HP drain inside missions). Fix = ride the way the voice asks:
+  // cruise 11, but yield to what is actually on the road — red/amber ahead:
+  // creep/stop; slow or stopped same-direction vehicle ahead: match its speed
+  // with a braking margin. Route, waypoints and fog are untouched. Bad play
+  // keeps the old flat-out behaviour (it must still be able to fail).
+  pol.ch3_fog = (c, o) => {
+    if (!mounted()) return;
+    o.pick = o.pick || (() => 0);          // fork 2 choices: always the familiar voice
+    const b = P.beacons();
+    if (!b.length) { P.relAll(); return; }
+    const p = P.pos();
+    b.sort((m, n) => Math.hypot(m.x - p.x, m.z - p.z) - Math.hypot(n.x - p.x, n.z - p.z));
+    let want = o.bad ? 13 : 11;
+    if (!o.bad) {
+      const sc = c.st;                      // oncoming car prop: slow and let it pass
+      if (sc && sc.car) {
+        const dc = Math.hypot(sc.car.x - p.x, sc.car.z - p.z);
+        if (dc < 45) want = Math.min(want, dc < 18 ? 4 : 7);
+      }
+      const fx = Math.sin(p.h || 0), fz = Math.cos(p.h || 0);
+      const T = GH.traffic;
+      // lights on our axis ahead: sample two points down the heading
+      try {
+        for (const L of [16, 34]) {
+          const s = T.lightsAt(p.x + fx * L, p.z + fz * L, 9, fx, fz);
+          if (s === 'red') want = Math.min(want, L < 20 ? 0 : 4);
+          else if (s === 'amber') want = Math.min(want, 5);
+        }
+      } catch (e) { /* no traffic addon */ }
+      // vehicles ahead (dbgE is the test-hook road graph). Same direction:
+      // follow at max(their speed, gap-based brake budget — steep slope so the
+      // brake deadband in P.drive still bites). Crossing traffic (dot ~ 0)
+      // at junctions caused the two leg-1 hits in the first probe (rel 11.0
+      // and 8.6 at (-709,-274)/(-753,-290)): creep within 20 m. Head-on
+      // traffic is skipped — it passes on the left. |lat|>4 skips parallel
+      // paths beside the ring road.
+      try {
+        const E = T.dbgE, rx = Math.cos(p.h || 0), rz = -Math.sin(p.h || 0);
+        for (const arr of [T.cars, T.buses, T.cyclos, T.scooters]) {
+          for (const v of arr) {
+            const dx = v.x - p.x, dz = v.z - p.z, d = Math.hypot(dx, dz);
+            if (d > 34 || d < 0.01) continue;
+            if (Math.abs(dx * rx + dz * rz) > 4) continue;
+            const e = E && E[v.edge]; if (!e) continue;
+            const dot = (e.ux * v.dir) * fx + (e.uz * v.dir) * fz;
+            if (dot > 0.25) want = Math.min(want, Math.max(v.cur || 0, Math.max(0, d - 6) * 1.6));
+            else if (dot > -0.25 && d < 20) want = Math.min(want, 5);
+          }
+        }
+      } catch (e) { /* keep cruising */ }
+    }
+    P.drive(b[0], Math.max(0, want), 2);
+  };
 })();

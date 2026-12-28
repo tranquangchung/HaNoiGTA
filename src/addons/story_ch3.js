@@ -90,6 +90,51 @@ function makeIceCart(K) {
   g.add(scoop);
   return g;
 }
+// code131 (SUA ch3m12): true when a traffic vehicle/ped is within r metres of
+// (x,z) — a nearby NPC makes an engine stall unfair, not the player's fault.
+function floodObstacleNear(K, x, z, r) {
+  const T = K.ctx && K.ctx.traffic;
+  if (!T) return false;
+  const A = [T.cars, T.buses, T.scooters, T.cyclos, T.peds];
+  for (let i = 0; i < A.length; i++) {
+    const a = A[i]; if (!a) continue;
+    for (let j = 0; j < a.length; j++) {
+      const o = a[j], dx = o.x - x, dz = o.z - z;
+      if (dx * dx + dz * dz < r * r) return true;
+    }
+  }
+  return false;
+}
+// code131 (SUA ch3m12): traffic must not stand and block the flooded lane.
+// A vehicle nearly stopped inside the corridor (and near the player) is nudged
+// sideways along its edge's lateral axis, away from the lane centre line.
+function floodClearLane(st, def, K, px, pz, h) {
+  const T = K.ctx && K.ctx.traffic;
+  if (!T || !T.dbgE) return;
+  const P = def.params;
+  const A = [T.cars, T.buses, T.scooters, T.cyclos];
+  for (let i = 0; i < A.length; i++) {
+    const a = A[i]; if (!a) continue;
+    for (let j = 0; j < a.length; j++) {
+      const v = a[j];
+      if ((v.cur || 0) >= 1.5) continue;                        // rolling: leave it
+      if (v.x < st.zx0 - 30 || v.x > st.zx1 + 30) continue;
+      if (Math.abs(v.z - st.rowZ) > P.laneTol) continue;
+      const dx = v.x - px;
+      if (Math.abs(dx) > 40 || Math.abs(v.z - pz) > 14) continue; // only near the player
+      const e = T.dbgE[v.edge]; if (!e) continue;
+      // lateral axis of +lat is (e.uz,-e.ux)*v.dir; push away from the lane
+      // centre line (east-west edges) or away from the player (N-S edges).
+      const lx = e.uz * v.dir, lz = -e.ux * v.dir;
+      const eastWest = Math.abs(e.ux) >= Math.abs(e.uz);
+      const s = eastWest ? (v.z >= st.rowZ ? 1 : -1) : (dx >= 0 ? 1 : -1);
+      const proj = eastWest ? s * lz : s * lx;
+      const w = e.w || 10;
+      v.lat = Math.max(-w * 0.4, Math.min(w * 0.4, v.lat + proj * 2 * h));
+    }
+  }
+}
+
 // trả mưa về như cũ: forceRain(0) = forceUntil <= lastT => hu ngay, lịch trời tự nhiên chạy tiếp
 function restoreRain(st, K) {
   if (st.cleaned) return;
@@ -225,6 +270,21 @@ const LEG_TALKS = [
     { sp: 'Minh', vi: '"Sương dày mấy anh cũng tới. Giọng em hay thế này, bảo chạy ra sông Hồng anh cũng chạy."' },
   ],
 ];
+// SUA V3 (code139): ngã rẽ giọng lạ ở chặng cuối. Giọng quen bảo rẽ phải; một
+// giọng khác bảo rẽ trái "đường tắt". Theo giọng lạ => beacon dẫn sang điểm vòng
+// (lệch ~80m, vẫn trong tầm kiểm lạc đã nới), tới nơi thì thoại "vũng nước mắm"
+// rồi quay lại tuyến chính — không fail. Giọng lạ chỉ là người thử vui, KHÔNG
+// nói trước màn ba cô gái (FINALE_TALK) để giữ bất ngờ của m14/m15.
+const FORK_TALK = [
+  { sp: '', vi: 'Kia rồi, đường chia hai ngả. Sương đặc lại, sóng điện thoại rè rè.' },
+  { sp: 'Giọng trong sương', vi: '"Anh rẽ phải nhé, cứ men theo bờ hồ là tới."' },
+  { sp: 'Một giọng khác', vi: '"Đừng nghe nó! Rẽ trái đi anh, đường tắt đấy, hai phút là tới!"' },
+];
+const DECOY_TALK = [
+  { sp: '', vi: 'Đường tắt càng đi càng hẹp... Cuối đường là một cái chuồng gà.' },
+  { sp: 'Một giọng khác', vi: '"Hi hi, em đùa đấy. Anh tin người thế!"' },
+  { sp: 'Giọng trong sương', vi: '"Thấy chưa? Nghe người lạ là vào chuồng gà. Anh quay lại bờ hồ đi, em chỉ tiếp cho."' },
+];
 const FINALE_TALK = [
   { sp: '', vi: 'Sương thưa dần. Ba cô gái đứng chờ ở điểm hẹn — cùng một kiểu cười.' },
   { sp: 'Giọng trong sương', vi: '"Alo... tới rồi à? Ba đứa bọn em thay nhau gọi chỉ đường cho anh. Giờ chọn đi: tối nay chở ai?"' },
@@ -339,8 +399,119 @@ function buyIce(h, st, def, K) {
   return true;
 }
 
+// SUA V3 (code139): ngã rẽ giọng lạ. Chọn "rẽ trái" => beacon dẫn sang điểm
+// vòng lệch ~80m ra phía NGOÀI hồ (ra ngoài nhiều đường nhánh hơn, snapPoint
+// kéo về nút đường gần nhất); tới nơi thì thoại DECOY_TALK rồi beacon quay về
+// mốc cuối. Chọn phải (mặc định/headless) => giữ nguyên tuyến.
+function fogFork(st, def, K) {
+  const pick = (c, i) => {
+    if (st.forkPicked) return;
+    st.forkPicked = true;
+    if (Math.min(Math.max(i | 0, 0), 1) !== 1) return;
+    const w = st.wps[2];
+    const fx = w.x - K.px(), fz = w.z - K.pz();
+    const fl = Math.hypot(fx, fz) || 1;
+    let sx = -fz / fl, sz = fx / fl;                    // vuông góc hướng đi
+    const tl = K.LAYOUT.tayLake;
+    if (sx * (K.px() - tl.x) + sz * (K.pz() - tl.z) < 0) { sx = -sx; sz = -sz; }
+    const dx = K.px() + fx * 0.45 + sx * 80;
+    const dz = K.pz() + fz * 0.45 + sz * 80;
+    st.decoy = K.snapPoint(dx, dz) || { x: dx, z: dz };
+    K.setBeacon([{ x: st.decoy.x, z: st.decoy.z, color: K.KIT.uiGold, h: 14 }]);
+    K.toast('Giọng lạ: "Đi theo em, gần lắm!"',
+      'The strange voice: "Follow me, it is close!" — the fog hides every sign.', '#ffd166');
+  };
+  K.talk(FORK_TALK, {
+    choices: [
+      { vi: 'Tin giọng quen: rẽ phải, men theo bờ hồ.', en: 'Trust the voice I know — right, the lake road.' },
+      { vi: 'Tin giọng lạ: rẽ trái, đi đường tắt.', en: 'The other voice promises a shortcut — try it.' },
+    ],
+    onPick: pick,
+    after: () => pick(null, 0),   // headless không có onPick => mặc định rẽ phải
+  });
+}
+
+// SUA V3 (code139): xe ngược chiều trong sương — prop tự dựng bằng box (không
+// model nặng): thân + cabin + 2 đèn pha nhấp nháy. Hiện từ ~70m phía trước,
+// còi từ 70m và lần nữa khi còn 32m; chạy về phía mình 6 m/s, tới gần 14m thì
+// đánh giá: >7 m/s => rít ga + nhắc đi chậm, chậm => giọng trong sương khen.
+// Trôi qua rồi (16s) thì dropProp dọn sạch.
+function fogCarMesh(K) {
+  const T = K.THREE;
+  const g = new T.Group();
+  const body = new T.Mesh(new T.BoxGeometry(1.8, 0.7, 4),
+    new T.MeshLambertMaterial({ color: 0x36424e }));
+  body.position.y = 0.75;
+  const cab = new T.Mesh(new T.BoxGeometry(1.6, 0.5, 1.8),
+    new T.MeshLambertMaterial({ color: 0x6b7684 }));
+  cab.position.set(0, 1.25, -0.4);
+  const hlm = new T.MeshLambertMaterial({ color: 0xffe9a8 });
+  const l1 = new T.Mesh(new T.BoxGeometry(0.42, 0.2, 0.12), hlm);
+  l1.position.set(-0.55, 0.8, 2);
+  const l2 = new T.Mesh(new T.BoxGeometry(0.42, 0.2, 0.12), hlm);
+  l2.position.set(0.55, 0.8, 2);
+  g.add(body); g.add(cab); g.add(l1); g.add(l2);
+  g.userData = { lights: [l1, l2] };   // gán cả object: fake THREE trong smoke không sẵn userData
+  return g;
+}
+function fogCarSpawn(st, def, K) {
+  const w = st.wps[2];
+  const fx = w.x - K.px(), fz = w.z - K.pz();
+  const fl = Math.hypot(fx, fz) || 1;
+  const ux = fx / fl, uz = fz / fl;
+  // bên trái mình = (uz, -ux): xe ngược chiều chạy lọt vào đó, mình nép phải
+  const g = fogCarMesh(K);
+  const sx = K.px() + ux * 70 + uz * 3, sz = K.pz() + uz * 70 - ux * 3;
+  g.position.set(sx, 0, sz);
+  g.rotation.y = Math.atan2(-ux, -uz);
+  st.car = {
+    g, x: sx, z: sz, ux: -ux, uz: -uz,
+    t: 0, blink: 0, honk: false, passed: false,
+  };
+  K.addProp(g, sx, sz);   // addProp đặt position theo x/z — phải truyền vào
+  const A = K.ctx && K.ctx.audio;
+  if (A && A.horn) A.horn('car', 0.9);
+  K.toast('Có đèn xe ngược chiều! Đi chậm lại, nép sang phải.',
+    'Headlights in the fog — oncoming car! Ease off and keep right.', '#ffd166');
+}
+function fogCarTick(h, st, def, K) {
+  const c = st.car;
+  if (!c) return;
+  c.t += h;
+  c.blink += h;
+  if (c.blink > 0.3) {                       // nhấp nháy đèn pha cho thấy từ xa
+    c.blink = 0;
+    const ls = c.g.userData && c.g.userData.lights;
+    if (ls) for (const l of ls) l.visible = !l.visible;
+  }
+  const spd = (def.params && def.params.carSpd) || 6;
+  c.x += c.ux * spd * h;
+  c.z += c.uz * spd * h;
+  c.g.position.set(c.x, 0, c.z);
+  const d = K.dist(c.x, c.z);
+  if (!c.honk && d < 32) {
+    c.honk = true;
+    const A = K.ctx && K.ctx.audio;
+    if (A && A.horn) A.horn('car', 0.7);
+  }
+  if (!c.passed && d < 14) {
+    c.passed = true;
+    if (K.speed() > 7) {
+      K.toast('Kéttt! Suýt nữa thì đâm. Đi chậm lại, sương dày lắm!',
+        'A long screech!! Slow down — the fog is thick!', '#ff4d6d');
+    } else {
+      K.toast('Giọng trong sương: "Đúng rồi, cứ chậm mà chắc anh nhé."',
+        'Fog voice: "Good. Slow and sure — the fog is thick."', '#ffd166');
+    }
+  }
+  if (c.t > 16 || (c.passed && d > 30)) {    // trôi qua rồi: dọn prop
+    st.car = null;
+    K.dropProp(c.g);
+  }
+}
+
 function fogFinale(st, K) {
-  const w = st.wps[4], tl = K.LAYOUT.tayLake;
+  const w = st.wps[st.wps.length - 1], tl = K.LAYOUT.tayLake;
   let ix = tl.x - w.x, iz = tl.z - w.z;
   const il = Math.hypot(ix, iz) || 1;
   ix /= il; iz /= il;
@@ -624,6 +795,7 @@ export const TYPES = {
       st.zx1 = L.modern.x1 - P.zonePad1;
       st.stalls = 0; st.waves = 0; st.lowT = 0; st.hiT = 0;
       st.warned = false; st.cleaned = false; st.rainForced = false;
+      st.graceT = 0; st.lastPx = null; // code131: unfair-stall guard state
       st.end = K.snapPoint(L.modern.x1 - 60, rowZ);
       st.hudP = 0;
       // mốc lội nước chia đều đoạn ngập (mặc định 3 mốc 25/50/75%):
@@ -658,7 +830,12 @@ export const TYPES = {
       const P = def.params;
       if (!bikeGate(h, st, K)) return; // SUA mục 5: xuống xe là đóng băng
       const px = K.px(), pz = K.pz(), spd = K.speed();
+      // code131: westward drift = being bulldozed backwards or reversing —
+      // the stall counter must not eat strikes for that (speed is unsigned).
+      const drift = st.lastPx == null ? 0 : (st.lastPx - px) / Math.max(h, 1e-4);
+      st.lastPx = px;
       st.hudP = K.clamp((px - st.zx0) / (st.zx1 - st.zx0), 0, 1);
+      floodClearLane(st, def, K, px, pz, h); // code131: keep the lane clear
       if (st.mt >= P.time) { restoreRain(st, K); K.fail(); return; }
 
       if (!st.warned && px > st.zx0 - 20 && Math.abs(pz - st.rowZ) < 45) {
@@ -671,16 +848,24 @@ export const TYPES = {
 
       const inZone = px > st.zx0 && px < st.zx1 && Math.abs(pz - st.rowZ) < P.laneTol;
       if (inZone) {
+        if (st.graceT > 0) st.graceT -= h; // code131: post-stall grace window
         // chết máy: quá chậm
         if (spd < P.minSpd) {
           st.lowT += h;
           if (st.lowT >= P.stallHold) {
-            st.lowT = -1.5; st.stalls++;
-            // lỗi tính TỔNG (chết máy + sóng): đúng "Sai 3 lần là toi" (SUA mục 4)
-            const total = st.stalls + st.waves;
-            K.toast('Chết máy giữa dòng nước! (' + total + '/' + P.strikes + ')',
-              'Stalled in the middle of the water! (' + total + '/' + P.strikes + ')', '#ff4d6d');
-            if (total >= P.strikes) { restoreRain(st, K); K.fail(); return; }
+            // code131: a stall only counts when the water is really the cause —
+            // not when a vehicle/ped blocks the way, the player is pushed or
+            // reversing backwards, or the last strike is still in its grace.
+            if (drift > 0.6 || st.graceT > 0 || floodObstacleNear(K, px, pz, 7.5)) {
+              st.lowT = 0;
+            } else {
+              st.lowT = -1.5; st.stalls++; st.graceT = 3;
+              // lỗi tính TỔNG (chết máy + sóng): đúng "Sai 3 lần là toi" (SUA mục 4)
+              const total = st.stalls + st.waves;
+              K.toast('Chết máy giữa dòng nước! (' + total + '/' + P.strikes + ')',
+                'Stalled in the middle of the water! (' + total + '/' + P.strikes + ')', '#ff4d6d');
+              if (total >= P.strikes) { restoreRain(st, K); K.fail(); return; }
+            }
           }
         } else if (st.lowT < 0) st.lowT = Math.min(0, st.lowT + h * 2);
         else st.lowT = 0;
@@ -701,7 +886,7 @@ export const TYPES = {
       // mốc lội nước: chỉ tính khi băng qua vạch MÀ đang ở trong làn
       // (|pz - rowZ| < laneTol). Chạy song song ngoài làn sẽ không đếm mốc nào.
       // Lên xe lại (SUA mục 5): đồng bộ vạch về vị trí hiện tại, không đếm nhầm.
-      if (st.prevPx === null || st.resyncPx) { st.prevPx = px; st.resyncPx = false; }
+      if (st.prevPx === null || st.resyncPx) { st.prevPx = px; st.resyncPx = false; st.lastPx = null; }
       if (st.cpIdx < st.cps.length && st.prevPx < st.cps[st.cpIdx] && px >= st.cps[st.cpIdx] &&
         Math.abs(pz - st.rowZ) < P.laneTol) {
         st.cpIdx++;
@@ -864,32 +1049,42 @@ export const TYPES = {
   },
 
   // ---- 14. Giọng nói trong sương: sương dày, cô gái chỉ đường từng chặng ----
-  // Tuyến: 4 chặng quanh hồ Tây (Thanh Niên thay thế), mốc suy ra từ LAYOUT.tayLake
-  // rồi snapPoint kéo về nút đường gần nhất — không hard-code tọa độ.
+  // SUA V3 (code139): RÚT NGẮN tuyến còn nửa vành hồ — 3 mốc (xuất phát, giữa,
+  // cuối), 2 chặng; đi chậm ~120-150s thay cho 330-415s của vòng kín 4 chặng
+  // (code132 đo). Trong sương có hai chuyện: ngã rẽ GIỌNG LẠ (FORK_TALK — theo
+  // giọng lạ thì vòng lại một đoạn ngắn, không fail) và xe ngược chiều hiện đèn
+  // + còi từ xa (fogCarSpawn/fogCarTick) để kịp giảm tốc mà né. Va chạm trong
+  // nhiệm vụ luôn kèm nhắc "Đi chậm lại, sương dày lắm!".
+  // Tuyến mốc suy ra từ LAYOUT.tayLake rồi snapPoint kéo về nút đường gần nhất
+  // — không hard-code tọa độ.
   // "Lạc" = cách MỌI đoạn của tuyến quá lostR trong lostHold giây (đo theo đoạn
-  // thẳng tới polyline; không dùng khoảng cách tới điểm vì các mốc cách nhau ~600m).
-  // SUA mục 8: polyline kiểm lạc gồm 5 mốc chặng + 4 mốc giữa (im lặng). Chỉ với
-  // 4 mốc, khoảng cách lớn nhất từ đường vành hồ tới polyline ~143m (lostR 160 —
-  // dư 17m là quá sát); thêm mốc giữa còn ~41m. Số đo trên bản đồ mặc định:
-  // tools/story_ch3_geo14.mjs.
+  // thẳng tới polyline; không dùng khoảng cách tới điểm vì các mốc cách nhau
+  // ~500m). polyline gồm 3 mốc chặng + 2 mốc giữa (mỗi 45°) — khoảng cách lớn
+  // nhất từ đường vành hồ tới polyline ~41m, dư mái so với lostR 160. Khi đang
+  // theo giọng lạ (st.decoy) thì nới lostR vì điểm vòng cố tình lệch ~80m.
   ch3_fog: {
     init(st, def, spot, K) {
       const P = def.params, tl = K.LAYOUT.tayLake;
       const ringPt = (a) =>
         K.snapPoint(tl.x + Math.cos(a) * tl.rx * 1.1, tl.z + Math.sin(a) * tl.rz * 1.12);
       const a0 = 0.6;                                  // phía Trấn Quốc — đầu đường Thanh Niên
-      st.wps = [ringPt(a0)];
-      for (let k = 1; k <= 4; k++) st.wps.push(ringPt(a0 + (k * TAU) / 4));
+      st.wps = [ringPt(a0), ringPt(a0 + Math.PI / 2), ringPt(a0 + Math.PI)];
       // mốc giữa: xen kẽ giữa hai mốc chặng (mỗi 45°) — không phải điểm đến,
       // không kích hoạt thoại/chặng, chỉ cho polyline bám sát vành hồ.
-      st.line = [st.wps[0]];
-      for (let k = 1; k <= 4; k++) {
-        st.line.push(ringPt(a0 + ((k - 1) * TAU) / 4 + TAU / 8));
-        st.line.push(st.wps[k]);
-      }
+      st.line = [st.wps[0], ringPt(a0 + Math.PI / 4), st.wps[1],
+        ringPt(a0 + (3 * Math.PI) / 4), st.wps[2]];
       st.wp = 1; st.lostT = 0; st.warned = false;
       st.done = false; st.picked = false; st.cleaned = false;
+      st.forkDone = false; st.forkPicked = false;
+      st.carDone = false; st.car = null; st.decoy = null;
+      // va chạm: nhớ mức impact lúc vào để chỉ báo khi nó NHẢY (crash mới)
+      st.impT = (K.ctx.state && K.ctx.state.impact && K.ctx.state.impact.t) || 0;
+      st.impAt = -99;
       st.hudL = 0; st.hudD = 0;
+      // chơi lại thì mốc giữa nói câu khác (đổi theo lượt chơi) — mỗi lượt một giọng
+      K.save.ch3 = K.save.ch3 || {};
+      st.run = K.save.ch3.fogRuns || 0;
+      K.save.ch3.fogRuns = st.run + 1;
       const sc = K.ctx.scene;
       st.fogOn = !!(sc && sc.fog);
       st.fog0 = st.fogOn ? sc.fog.density : null;
@@ -903,25 +1098,52 @@ export const TYPES = {
       if (st.done) return;
       if (st.fogOn && K.ctx.scene && K.ctx.scene.fog) K.ctx.scene.fog.density = P.fogDensity;
       st.hudL = st.wp - 1;
-      if (st.wp > 4) return;
+      // va chạm trong sương:impact.t nhảy = có cú đâm mới -> nhắc đi chậm lại
+      const imp = K.ctx.state && K.ctx.state.impact;
+      const it = (imp && imp.t) || 0;
+      if (it !== st.impT) {
+        st.impT = it;
+        if (st.t - st.impAt > 4) {
+          st.impAt = st.t;
+          K.toast('Đi chậm lại, sương dày lắm!', 'Slow down — the fog is thick!', '#ff4d6d');
+        }
+      }
+      if (st.wp > 2) return;
       const w = st.wps[st.wp];
       const d = K.dist(w.x, w.z);
       st.hudD = Math.round(d);
-      // tới mốc chặng -> giọng nói chỉ đường chặng kế tiếp (dialogue tạm dừng game)
+      fogCarTick(h, st, def, K);
+      // đang theo giọng lạ: tới "đường tắt" thì thoại vũng nước mắm, quay lại tuyến
+      if (st.decoy && K.dist(st.decoy.x, st.decoy.z) < P.legR) {
+        st.decoy = null;
+        K.talk(DECOY_TALK, {
+          after: () => K.setBeacon([{ x: st.wps[2].x, z: st.wps[2].z, color: K.KIT.uiGold, h: 14 }]),
+        });
+        return;
+      }
+      // tới mốc chặng giữa -> giọng nói chỉ chặng cuối (dialogue tạm dừng game)
+      if (st.wp === 1 && d < P.legR) {
+        st.wp = 2;
+        K.talk(LEG_TALKS[st.run % LEG_TALKS.length], {
+          after: () => K.setBeacon([{ x: st.wps[2].x, z: st.wps[2].z, color: K.KIT.uiGold, h: 14 }]),
+        });
+        return;
+      }
+      // ngã rẽ giọng lạ (chặng cuối, trước đích): chọn hướng nào cũng tới, không thua
+      if (st.wp === 2 && !st.forkDone && d < P.forkAt) {
+        st.forkDone = true;
+        fogFork(st, def, K);
+        return;
+      }
+      // xe ngược chiều: đèn + còi từ xa để kịp né (chỉ khi không đang vòng giọng lạ)
+      if (st.wp === 2 && !st.carDone && !st.decoy && d < P.carAt) {
+        st.carDone = true;
+        fogCarSpawn(st, def, K);
+      }
+      // tới mốc cuối -> màn ba cô gái
       if (d < P.legR) {
-        const leg = st.wp;
-        st.wp++;
-        if (leg < 4) {
-          K.talk(LEG_TALKS[leg - 1], {
-            after: () => {
-              const nw = st.wps[st.wp];
-              if (nw) K.setBeacon([{ x: nw.x, z: nw.z, color: K.KIT.uiGold, h: 14 }]);
-            },
-          });
-        } else {
-          st.done = true;
-          fogFinale(st, K);
-        }
+        st.done = true;
+        fogFinale(st, K);
         return;
       }
       // lạc đường? — khoảng cách gần nhất tới polyline của tuyến (kèm mốc giữa)
@@ -932,7 +1154,7 @@ export const TYPES = {
         const dd = distSeg(px, pz, a.x, a.z, b.x, b.z);
         if (dd < dm) dm = dd;
       }
-      if (dm > P.lostR) {
+      if (dm > (st.decoy ? P.lostR + 80 : P.lostR)) {
         st.lostT += h;
         if (!st.warned && st.lostT > 6) {
           st.warned = true;
@@ -951,10 +1173,10 @@ export const TYPES = {
     },
 
     hud(st, def, en) {
-      const leg = Math.min((st.hudL || 0) + 1, 4);
+      const leg = Math.min((st.hudL || 0) + 1, 2);
       return en
-        ? { prog: 'Leg ' + leg + '/4 · ' + (st.hudD || 0) + 'm · thick fog — follow the voice', bar: (st.hudL || 0) / 4 }
-        : { prog: 'Chặng ' + leg + '/4 · còn ' + (st.hudD || 0) + 'm · sương dày — theo giọng nói', bar: (st.hudL || 0) / 4 };
+        ? { prog: 'Leg ' + leg + '/2 · ' + (st.hudD || 0) + 'm · thick fog — follow the voice', bar: (st.hudL || 0) / 2 }
+        : { prog: 'Chặng ' + leg + '/2 · còn ' + (st.hudD || 0) + 'm · sương dày — theo giọng nói', bar: (st.hudL || 0) / 2 };
     },
 
     end(st, def, K) { restoreFog(st, K); },
@@ -1272,10 +1494,10 @@ export const CHAPTER = {
         { sp: 'Minh', vi: '"Vâng. Anh chạy theo giọng em."' },
       ],
       objective: {
-        vi: 'Lái xe quanh hồ theo giọng chỉ đường: tới đủ 4 mốc là gặp cô ấy. Đi lạc khỏi đường ven hồ quá 15 giây là mất sóng, lỡ luôn cuộc hẹn.',
-        en: 'Ride around the lake following the voice: reach all 4 marks and you meet her. Stray too far off the route for 15 seconds and the call drops — the date is over.',
+        vi: 'Chạy quanh hồ theo giọng chỉ đường để gặp cô ấy. Sương dày lắm, đi nhanh là đâm, cứ chậm thôi. Lạc khỏi bờ hồ quá 15 giây là mất sóng, lỡ hẹn.',
+        en: 'Ride around the lake following the voice: reach the last mark and meet her. The fog is thick — speed means crashes, so ride slow. Off the lake route for 15 seconds and the call drops — date over.',
       },
-      params: { legR: 30, lostR: 160, lostHold: 15, fogDensity: 0.02 },
+      params: { legR: 30, lostR: 160, lostHold: 15, fogDensity: 0.02, forkAt: 240, carAt: 120, carSpd: 6 },
       success: [
         { sp: '', vi: 'Xin được số điện thoại rồi! Béo nhắn: "Cưới nhớ mời tao."' },
       ],

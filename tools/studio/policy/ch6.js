@@ -16,14 +16,25 @@ pol.ch6_live = (c, o) => {
 };
 
 pol.ch6_ship = (c, o) => {
-  if (o.bad) return; // careless: don't move — the 480s delivery timer runs out = fail
+  // careless: mount, then never deliver. The needBike clock gate (story.js curUpd:
+  // the mission timer holds until the FIRST ride) means standing still on foot would
+  // freeze waitT forever — so bad play must at least get on the bike, then idle:
+  // after waitT 90s a customer cancels = reasoned fast fail.
+  if (o.bad) { if (!riding()) P.mount(); return; }
   if (!riding()) { P.mount(); return; } // deliveries need the scooter
   const b = P.beacons()[0]; if (!b) return;
-  P.drive(b, 13, 6); // drop radius is 12m — ride through it; the beacon re-routes itself once per stop
+  const s = c.st;
+  const pt = s.pts && s.pts.find((q) => !q.done);
+  const kind = pt && pt.kind;
+  // fragile parcel: roll into the zone under fragSpd (5) so it survives, then stop
+  if (kind === 'mong') { P.drive(b, 3.5, 2); return; }
+  // dog order: 13 keeps the throttle above dogSpd (7) so it never bites; the
+  // haggle stop pauses the sim and the default pick completes the delivery
+  P.drive(b, 13, 6);
 };
 
 pol.ch6_bom = (c, o) => {
-  if (o.bad) return; // careless: don't move — the 300s timer runs out = fail
+  if (o.bad) return; // careless: don't move — after hoiT 130s the customer slips away = fail
   if (!riding()) { P.mount(); return; } // asking witnesses and picking clues works from the scooter too
   const b = P.beacons()[0]; if (!b) return;
   const s = c.st;

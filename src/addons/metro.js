@@ -18,10 +18,12 @@ const DECK_W = 10;            // deck width (two tracks)
 const TRACK_OFF = 2.1;        // track centre offset from the line centre
 const PLAT_OFF = 5.6;         // platform centre offset (inner edge 0.45 m from the car side)
 const PLAT_LEN = 80;
-const CAR_LEN = 17.6, CAR_GAP = 1.2, CARS = 4;
-const VMAX = 16, VMAX_RIDE = 22, ACC = 1.1, DEC = 1.2;
+// car size matches the recoloured model cars in assets/muon (tau_*.glb, 16.34 m)
+const CAR_LEN = 16.34, CAR_GAP = 0.5, CARS = 4;
+const VMAX = 16, VMAX_RIDE = 28, ACC = 1.1, DEC = 1.2;
+const ACC_E = 2.2, DEC_E = 2.4;          // express: one stop 25–35 s, longest < 75 s
 const DWELL = 14, DWELL_END = 20;
-const ENTRANCE_R = 2.6;
+const ENTRANCE_R = 8;              // VIEC code130: the "Mua vé … bấm E" board shows within 8 m
 const PIER_STEP = 30;
 
 // route: straight south along x=-632, quarter turn, then east along z=772
@@ -345,6 +347,7 @@ export function create(ctx) {
       obox(0.35, 0.2, 0.08, -0.95, 1.1, -CAR_LEN / 2 - 0.03, 0), obox(0.35, 0.2, 0.08, 0.95, 1.1, -CAR_LEN / 2 - 0.03, 0)],
   };
   const trainMeshes = [];
+  const trainByKey = {};                 // 'body' -> InstancedMesh, for metro_dep fallback swap
   for (const k in carParts) {
     const g = mergeGeometries(carParts[k], false);
     for (const x of carParts[k]) x.dispose();
@@ -352,6 +355,7 @@ export function create(ctx) {
     im.frustumCulled = false;            // instances move along a 1.7 km line
     if (k === 'head' || k === 'win') im.userData.noCast = true;
     owned.push(g); trainMeshes.push(im); group.add(im);
+    trainByKey[k] = im;
   }
   ctx.scene.add(group);
 
@@ -387,22 +391,29 @@ export function create(ctx) {
     const tgt = stations[train.target].s;
     const d = (tgt - train.s) * train.dir;
     if (d <= 0.02) { arrive(train.target); return; }
+    const acc = train.express ? ACC_E : ACC, dec = train.express ? DEC_E : DEC;
     const vmax = train.express ? VMAX_RIDE : VMAX;
-    const vb = Math.sqrt(2 * DEC * Math.max(0, d - 0.01));
-    train.v = Math.min(vmax, train.v + ACC * h, vb);
+    const vb = Math.sqrt(2 * dec * Math.max(0, d - 0.01));
+    train.v = Math.min(vmax, train.v + acc * h, vb);
     if (train.v < 0.4 && d > 0.05) train.v = Math.min(0.4, vb + 0.4);       // creep into the stop
     train.s += train.dir * Math.min(train.v * h, d);
   }
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
+  const carXf = [];                      // per-car {x, z, h} — shared with metro_dep
+  for (let c = 0; c < CARS; c++) carXf.push({ x: 0, z: 0, h: 0 });
+  let dep = null;                        // metro_dep.js (optional model dressing)
   function placeTrain() {
     for (let c = 0; c < CARS; c++) {
       const cs = train.s + train.dir * ((CARS - 1) / 2 - c) * (CAR_LEN + CAR_GAP);
       const p = at(cs, train.off);
-      _e.set(0, p.h + (train.dir < 0 ? Math.PI : 0), 0); _q.setFromEuler(_e);
+      carXf[c].x = p.x; carXf[c].z = p.z;
+      carXf[c].h = p.h + (train.dir < 0 ? Math.PI : 0);
+      _e.set(0, carXf[c].h, 0); _q.setFromEuler(_e);
       _v.set(p.x, RAIL_Y, p.z); _m.compose(_v, _q, _one);
       for (const im of trainMeshes) im.setMatrixAt(c, _m);
     }
     for (const im of trainMeshes) im.instanceMatrix.needsUpdate = true;
+    if (dep) dep.train(carXf);
   }
   placeTrain();
 
@@ -420,27 +431,97 @@ export function create(ctx) {
     'box-shadow:0 6px 24px rgba(0,0,0,.45);text-shadow:0 1px 2px #000}' +
     '#mt-prompt{bottom:96px;padding:8px 16px;pointer-events:none}' +
     '#mt-ride{top:14px;padding:7px 16px;pointer-events:none}' +
-    '#mt-menu{bottom:96px;padding:12px 14px;min-width:280px}' +
-    '#mt-menu .t{font-size:15px;font-weight:800;margin-bottom:6px}#mt-menu .o{padding:5px 8px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:16px}' +
-    '#mt-menu .o:hover{background:rgba(41,209,127,.25)}#mt-menu .o.x{opacity:.4;cursor:default}#mt-menu .h{font-size:11px;opacity:.7;margin-top:6px}' +
+    // VIEC code130: the ticket board is BIG (22 px title, 18 px rows, 440 px wide)
+    '#mt-menu{bottom:96px;padding:18px 22px;min-width:440px}' +
+    '#mt-menu .t{font-size:22px;font-weight:800;margin-bottom:10px}#mt-menu .o{padding:9px 12px;border-radius:10px;cursor:pointer;display:flex;justify-content:space-between;gap:16px;font-size:18px}' +
+    '#mt-menu .o:hover{background:rgba(41,209,127,.25)}#mt-menu .o.sel{background:rgba(41,209,127,.38);outline:2px solid #29d17f}' +
+    '#mt-menu .o.x{opacity:.4;cursor:default}#mt-menu .h{font-size:15px;opacity:.85;margin-top:10px}' +
     // METRO text badge (the 🚇 emoji rendered as a square box on some systems)
     '#mt-menu .bdg{display:inline-block;background:#29d17f;color:#05301c;font-weight:800;font-size:11px;' +
-    'letter-spacing:1px;border-radius:6px;padding:2px 7px;margin-right:8px}';
+    'letter-spacing:1px;border-radius:6px;padding:2px 7px;margin-right:8px}' +
+    // ride subtitles: station announcements + passenger chatter
+    '#mt-sub{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:56;display:none;' +
+    'max-width:min(640px,86vw);padding:8px 18px;border-radius:12px;pointer-events:none;' +
+    'font:600 15px/1.45 system-ui,sans-serif;color:#fff;background:rgba(8,10,14,.78);' +
+    'border:1px solid rgba(255,255,255,.25);text-shadow:0 1px 2px #000;text-align:center}';
   document.head.appendChild(css);
   const mk = (id) => { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); return d; };
-  const elPrompt = mk('mt-prompt'), elMenu = mk('mt-menu'), elRide = mk('mt-ride');
+  const elPrompt = mk('mt-prompt'), elMenu = mk('mt-menu'), elRide = mk('mt-ride'), elSub = mk('mt-sub');
   let near = -1, menuAt = -1, ride = null, promptShown = false;
+  let sel = 0;                    // VIEC code130: destination picked with ↑↓ in the ticket menu
   let brokeT = 0, vehHintT = 0;   // toasts: shortfall (no nagging) + arrival-by-vehicle hint
+
+  // ---- ride subtitles: station announcements + ≤2 passenger lines per ride ----
+  const CHATTER = [
+    'Ngồi tàu nhìn xuống đường tắc, thấy đời mình lên hương hẳn.',
+    'Con ơi đừng lắc tay nắm, tàu chứ có phải đu quay đâu.',
+    'Tám nghìn mà có cả điều hòa. Quạt nhà tôi còn đắt hơn.',
+    'Anh ơi tàu này có dừng trước cửa nhà em không?',
+    'Lần đầu đi làm đúng giờ, sếp tưởng tôi ốm.',
+    'Đứng giữa toa đi cháu, đứng cửa là bác lại phải xin lỗi.',
+    'Trên này sóng khỏe, tôi họp xong hai cuộc rồi.',
+    'Đi hết tuyến rồi đi về, coi như du lịch.',
+  ];
+  let lastChatter = [], subT = 0;
+  function sub(text, secs) { elSub.textContent = text; elSub.style.display = 'block'; subT = secs; }
+  function hideSub() { elSub.style.display = 'none'; subT = 0; }
+  function pickChatter() {            // two distinct lines, avoiding the last ride's pair
+    const pool = CHATTER.filter((s) => !lastChatter.includes(s));
+    const one = () => pool.length ? pool.splice((Math.random() * pool.length) | 0, 1)[0]
+      : CHATTER[(Math.random() * CHATTER.length) | 0];
+    const a = one(), b = one();
+    lastChatter = [a, b];
+    return [a, b];
+  }
+  // ---- during a ride: hide the walk prompt, trade ads and mission arrows ----
+  let hudSaved = null;
+  let hudCss = null;
+  function hudOff() {
+    const hud = ctx.hud;
+    hudSaved = { toast: hud && hud.toast ? hud.toast : null, way: [], els: [] };
+    if (hudSaved.toast) hud.toast = () => {};
+    for (const id of ['nb-hint', 'tr-panel', 'tp-tip', 'st-arrow', 'st-dest']) {
+      const el = document.getElementById(id);
+      if (el) { el.style.visibility = 'hidden'; hudSaved.els.push(el); }
+    }
+    // tips.js re-shows #tp-tip with an inline display AFTER metro.update runs,
+    // so visibility alone flickers — a !important rule wins for the whole ride
+    hudCss = document.createElement('style');
+    hudCss.textContent = '#tp-tip{display:none!important}';
+    document.head.appendChild(hudCss);
+    ctx.scene.traverse((o) => {
+      if (o.userData && o.userData.waymark) { hudSaved.way.push(o); o.visible = false; }
+    });
+  }
+  function hudOn() {
+    if (!hudSaved) return;
+    if (ctx.hud && hudSaved.toast) ctx.hud.toast = hudSaved.toast;
+    for (const id of ['nb-hint', 'tr-panel', 'tp-tip', 'st-arrow', 'st-dest']) {
+      const el = document.getElementById(id);
+      if (el) el.style.visibility = '';
+    }
+    for (const o of hudSaved.way) o.visible = true;
+    if (hudCss) { hudCss.remove(); hudCss = null; }
+    hudSaved = null;
+  }
+  const ting = () => { try { if (ctx.audio && ctx.audio.bell) ctx.audio.bell(); } catch (e) { /* silent */ } };
   elMenu.addEventListener('click', (e) => {
     const o = e.target.closest('[data-to]');
     if (o) board(+o.dataset.to);
   });
+  // VIEC code130: arrows + E only. Press E at the entrance (1st press) -> this
+  // board; ↑↓ pick the destination; E again (2nd press) -> buy + board the train.
+  function renderMenu() {
+    const i = menuAt;
+    elMenu.innerHTML = `<div class="t"><span class="bdg">METRO</span> Ga ${stations[i].vi} — chọn ga đến</div>` +
+      stations.map((s, k) => `<div class="o${k === i ? ' x' : k === sel ? ' sel' : ''}" ${k === i ? '' : `data-to="${k}"`}><span>${k === sel && k !== i ? '▶ ' : ''}${s.vi}</span><span>${k === i ? 'đang ở đây' : fmtVND(FARE)}</span></div>`).join('') +
+      '<div class="h">↑↓ chọn ga · E lên tàu · Esc huỷ — vé ' + fmtVND(FARE) + ', ga nào cũng vậy</div>';
+  }
   function openMenu(i) {
     menuAt = i;
+    sel = (i + 1) % stations.length;
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    elMenu.innerHTML = `<div class="t"><span class="bdg">METRO</span> Ga ${stations[i].vi} — chọn ga đến</div>` +
-      stations.map((s, k) => `<div class="o${k === i ? ' x' : ''}" ${k === i ? '' : `data-to="${k}"`}><span>${k + 1}. ${s.vi}</span><span>${k === i ? 'đang ở đây' : fmtVND(FARE)}</span></div>`).join('') +
-      '<div class="h">Phím 1–5 chọn ga · O / Esc đóng · Fare 8.000₫, any station</div>';
+    renderMenu();
     elMenu.style.display = 'block';
   }
   function closeMenu() { menuAt = -1; elMenu.style.display = 'none'; }
@@ -470,7 +551,9 @@ export function create(ctx) {
     }
     p.money -= FARE;
     closeMenu();
-    ride = { from, to, phase: 'board', t: 0, cam: 0 };
+    ride = { from, to, phase: 'board', t: 0, view: 0, yaw: 0, car: 1, lines: pickChatter(), l1: false, l2: false, ann: false };
+    hudOff();
+    ting();                              // "ting ting" — the doors are open
     // the train pulls in at the departure platform (cut), boards for 3 s
     train.dir = to > from ? 1 : -1;
     train.s = stations[from].s; train.v = 0; train.at = from; train.mode = 'dwell'; train.t = 3;
@@ -490,7 +573,7 @@ export function create(ctx) {
       }
     }
     persist();
-    elRide.textContent = `METRO · ${stations[from].vi} → ${stations[to].vi} · O / Esc: bỏ qua (skip)`;
+    elRide.textContent = `METRO · ${stations[from].vi} → ${stations[to].vi} · ← → nhìn quanh · C đổi góc nhìn · O / Esc: bỏ qua (skip)`;
     elRide.style.display = 'block';
     toast('Đã mua vé ' + fmtVND(FARE) + ' — tàu đang vào ga', 'Ticket bought — the train is arriving', '#29d17f');
     return 'ok';
@@ -500,6 +583,10 @@ export function create(ctx) {
     ride = null;
     const st = stations[r.to];
     ctx.freeCam = null;
+    hudOn(); hideSub();
+    if (dep) dep.rideOff();
+    sub('Ga ' + st.vi + '.', 4);          // platform announcement, on screen
+    ting();                              // arrival chime
     if (ctx.player) {
       ctx.player.teleport(st.exitX, st.exitZ, st.exitH);
       const p = ps(); if (p) { p.vx = p.vz = 0; }
@@ -519,6 +606,8 @@ export function create(ctx) {
     if (!ride) return;
     const st = stations[ride.from];
     ride = null; ctx.freeCam = null;
+    hudOn(); hideSub();
+    if (dep) dep.rideOff();
     if (ctx.player) {
       if (ctx.player.group) ctx.player.group.visible = true;
       if (ctx.player.camera) ctx.player.camera.snap = true;
@@ -527,27 +616,30 @@ export function create(ctx) {
     return st;
   }
 
-  // ride camera: outside chase -> cab view -> side aerial, cycling
+  // ride camera: 0 = seated inside a car (default), 1 = cab, 2 = external chase. C cycles.
   const cam = { p: [0, 0, 0], l: [0, 0, 0] };
   function rideCam(h) {
     ride.t += h;
-    const mode = Math.floor(ride.t / 9) % 3;
     const head = train.s + train.dir * (CARS / 2) * (CAR_LEN + CAR_GAP);
-    if (mode === 1) {            // inside the front car, looking down the line
-      const a = at(train.s + train.dir * ((CARS - 1) / 2 * (CAR_LEN + CAR_GAP) + 4), train.off);
-      const b = at(train.s + train.dir * ((CARS - 1) / 2 * (CAR_LEN + CAR_GAP) + 60), train.off);
-      cam.p[0] = a.x; cam.p[1] = RAIL_Y + 2.6; cam.p[2] = a.z;
-      cam.l[0] = b.x; cam.l[1] = RAIL_Y + 1.5; cam.l[2] = b.z;
-    } else if (mode === 0) {     // chase: behind and above the last car
+    const fy = (dep && dep.inY) || RAIL_Y + 1.2;   // interior floor height
+    if (ride.view === 0) {        // seated in car ride.car; ←/→ swing the head up to ±2.8 rad
+      const c = carXf[ride.car] || carXf[1];
+      const sh = Math.sin(c.h), ch = Math.cos(c.h);
+      const bz = -1.2, bx = 0.55;                  // sit just behind centre, right-hand seat
+      cam.p[0] = c.x + sh * bz + ch * bx; cam.p[1] = fy + 1.15; cam.p[2] = c.z + ch * bz - sh * bx;
+      const hh = c.h + ride.yaw;
+      cam.l[0] = cam.p[0] + Math.sin(hh) * 8; cam.l[1] = fy + 0.85; cam.l[2] = cam.p[2] + Math.cos(hh) * 8;
+    } else if (ride.view === 1) { // cab: behind the thin glass + console, looking down the line
+      const c = carXf[0];
+      const fz = 5.7;                 // behind console (6.12) + glass (6.33)
+      cam.p[0] = c.x + Math.sin(c.h) * fz; cam.p[1] = fy + 1.25; cam.p[2] = c.z + Math.cos(c.h) * fz;
+      const hh = c.h + ride.yaw;
+      cam.l[0] = cam.p[0] + Math.sin(hh) * 10; cam.l[1] = fy + 0.45; cam.l[2] = cam.p[2] + Math.cos(hh) * 10;
+    } else {                      // chase: behind and above the last car
       const a = at(train.s - train.dir * 70, train.off * 3 + 6);
       const b = at(head, train.off);
       cam.p[0] = a.x; cam.p[1] = RAIL_Y + 9; cam.p[2] = a.z;
       cam.l[0] = b.x; cam.l[1] = RAIL_Y + 1; cam.l[2] = b.z;
-    } else {                     // street-level side view looking up at the viaduct
-      const a = at(train.s + train.dir * 25, (ride.from < 2 ? 1 : -1) * 34);
-      const b = at(train.s, train.off);
-      cam.p[0] = a.x; cam.p[1] = 3; cam.p[2] = a.z;
-      cam.l[0] = b.x; cam.l[1] = RAIL_Y + 2; cam.l[2] = b.z;
     }
     ctx.freeCam = cam;
     if (ctx.player && ctx.player.group) ctx.player.group.visible = false;   // player.update re-shows it
@@ -601,7 +693,7 @@ export function create(ctx) {
   }
 
   // ---------------- hooks ----------------
-  const RIDE_BLOCK = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
+  const RIDE_BLOCK = new Set(['ArrowUp', 'ArrowDown', 'Space',
     'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyF', 'KeyG', 'KeyJ', 'KeyK', 'KeyH', 'KeyT', 'KeyR', 'KeyL', 'KeyQ', 'KeyI', 'KeyV']);
   const typing = (e) => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
   function key(e) {
@@ -609,13 +701,22 @@ export function create(ctx) {
     const c = e.code;
     if (ride) {
       if ((c === 'KeyO' || c === 'Escape') && !e.repeat) { skipRide(); return true; }
+      if (c === 'KeyC' && !e.repeat) { ride.view = (ride.view + 1) % 3; ride.yaw = 0; return true; }
+      if (c === 'ArrowLeft') { ride.yaw = Math.min(2.8, ride.yaw + 0.1); return true; }
+      if (c === 'ArrowRight') { ride.yaw = Math.max(-2.8, ride.yaw - 0.1); return true; }
       return RIDE_BLOCK.has(c);
     }
     if (menuAt >= 0) {
+      // VIEC code130: ↑↓ pick the destination, E boards, Esc/O cancels — nothing else
       if (c === 'KeyO' || c === 'Escape') { closeMenu(); return true; }
-      const m = /^(?:Digit|Numpad)([1-9])$/.exec(c);
-      if (m) { if (!e.repeat) board(+m[1] - 1); return true; }
-      return false;
+      if (c === 'ArrowUp' || c === 'ArrowDown') {
+        const d = c === 'ArrowUp' ? -1 : 1;
+        do { sel = (sel + d + stations.length) % stations.length; } while (sel === menuAt);
+        renderMenu();
+        return true;
+      }
+      if (c === 'KeyE') { if (!e.repeat) board(sel); return true; }
+      return true;
     }
     if (c !== 'KeyO' || e.repeat) return false;
     if (!gs.started || gs.paused || (ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) || (ctx.mmenu && ctx.mmenu.isOpen)) return false;
@@ -628,11 +729,28 @@ export function create(ctx) {
   function update(h) {
     simT += h;
     stepTrain(h);
+    // nearby.js may re-show its hint every frame — keep it hidden for the whole ride
+    if (hudSaved) for (const el of hudSaved.els) el.style.visibility = 'hidden';
     const p = ps();
     if (ride) {
       if (!p || p.dead) abortRide();
-      else rideCam(h);
+      else {
+        rideCam(h);
+        // ride subtitles: passenger chatter, then the next-station announcement
+        if (ride.phase === 'run') {
+          if (!ride.l1 && ride.t > 5) { ride.l1 = true; sub(ride.lines[0], 5); }
+          if (!ride.l2 && ride.t > 16) { ride.l2 = true; sub(ride.lines[1], 5); }
+          const d0 = Math.abs(stations[ride.to].s - stations[ride.from].s);
+          const d = Math.abs(stations[ride.to].s - train.s);
+          if (!ride.ann && d < d0 * 0.35) {
+            ride.ann = true;
+            sub('Ga tiếp theo: ' + stations[ride.to].vi + '.', 4.5);
+          }
+        }
+      }
     }
+    if (subT > 0) { subT -= h; if (subT <= 0) hideSub(); }
+    if (dep) dep.update(h);
     // nearest entrance (on foot)
     near = -1;
     if (p && p.onFoot && !p.dead && gs.started) {
@@ -661,15 +779,32 @@ export function create(ctx) {
   function frame(dt) {
     placeTrain();
     applyNight();
+    if (dep) dep.frame(dt);
     pulse += dt;
     if (meshes.entrance) M.entrance.emissiveIntensity = (0.5 + 1.3 * (ctx.night || 0)) * (0.75 + 0.25 * Math.sin(pulse * 3));
     // the entrance "press E" prompt now comes from nearby.js (#nb-hint)
   }
 
+  // ---------------- model dressing (metro_dep.js, optional, streams in after boot) ----------------
+  import('./metro_dep.js').then((m) => {
+    if (dep) return;
+    try {
+      dep = m.create(ctx, {
+        at, stations, LEN, RAIL_Y, PLAT_OFF, CARS,
+        onRoad, blocked,
+        getRide: () => ride,
+        getCarXforms: () => carXf,
+        setTrainVisible: (v) => {
+          for (const k of ['body', 'win', 'stripe', 'dark']) if (trainByKey[k]) trainByKey[k].visible = v;
+        },
+      });
+    } catch (e) { dep = null; console.warn('metro_dep unavailable:', e); }
+  }).catch(() => { /* no models: the procedural train stays */ });
+
   return {
     id: 'metro',
     help: [
-      { key: 'E', vi: 'Lên tàu điện trên cao (đứng ở lối vào ga, vé 8.000₫); khi đang đi: bỏ qua', en: 'Ride the metro (stand at a station entrance, 8,000₫ ticket); during a ride: skip' },
+      { key: 'E', vi: 'Tàu điện trên cao (vé 8.000₫): E mở bảng, ↑↓ chọn ga đến, E lên tàu; khi đang đi: ← → nhìn quanh, C đổi góc, O/Esc bỏ qua', en: 'Skytrain (8,000₫ ticket): E opens the board, ↑↓ pick a station, E boards; mid-ride: arrows look, C cycles views, O/Esc skips' },
     ],
     key, update, frame,
     stations, train, pillars,
@@ -683,13 +818,16 @@ export function create(ctx) {
         train: { s: +train.s.toFixed(2), v: +train.v.toFixed(2), t: +train.t.toFixed(2), dir: train.dir, mode: train.mode, at: train.at, target: train.target },
         stops: stopLog.slice(), simT: +simT.toFixed(2), pillars: pillars.length, maxSpan, groupChildren: group.children.length, ride: ride ? { ...ride } : null, menu: menuAt, near,
         rides: save.rides, first: save.first, sleepers: sleepers.count, meshes: group.children.length,
+        dep: dep ? dep.info() : null,
       };
     },
     dispose() {
+      hudOn(); hideSub();
+      if (dep) { try { dep.dispose(); } catch (e) { /* optional */ } dep = null; }
       ctx.scene.remove(group);
       for (const o of owned) o.dispose();
       for (const k in M) M[k].dispose();
-      css.remove(); elPrompt.remove(); elMenu.remove(); elRide.remove();
+      css.remove(); elPrompt.remove(); elMenu.remove(); elRide.remove(); elSub.remove();
     },
   };
 }

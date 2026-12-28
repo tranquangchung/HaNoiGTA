@@ -563,7 +563,14 @@ export function create(ctx) {
     Cy(0.17, 0.19, 3.1, 7, 0x5b4632, 0, 2.7, 0),
     Cy(0.06, 0.1, 1.6, 5, 0x5b4632, 0.45, 4.4, 0.1, 0, 0, -0.6),
     Cy(0.06, 0.1, 1.5, 5, 0x5b4632, -0.4, 4.3, -0.2, 0.3, 0, 0.6),
-    B(1.1, 0.1, 1.1, 0x8a8c86, 0, 0.05, 0),                             // tree pit kerb
+    // code125 VIEC loi24: the old flat grey pit plate read as a floating
+    // plinth. Real planter instead - stone rim block, soil bed proud of it,
+    // two grass tufts - flush with the pavement (rim 0.22 m ≈ kerb height).
+    // Only 4 boxes: this geo is instanced city-wide, tri budget is tight.
+    B(1.2, 0.22, 1.2, 0xa8a294, 0, 0.11, 0),                             // planter rim block
+    B(0.94, 0.12, 0.94, 0x4a3a28, 0, 0.24, 0),                           // soil bed proud of the rim
+    B(0.16, 0.16, 0.16, 0x4f8a3a, 0.26, 0.32, 0.2),                      // grass tuft
+    B(0.14, 0.18, 0.14, 0x457c33, -0.24, 0.33, -0.18),                   // grass tuft
   ]);
   const treeGeo = (function () {
     const gs = [trunkGeo];
@@ -1363,13 +1370,16 @@ export function create(ctx) {
       }
     }
   }
-  // lake promenade: vendors + tea stools between the benches and the lamp ring
+  // lake promenade: vendors + tea stools on the LAND-side verge (code125 VIEC
+  // loi3: the ring used to sit at rx+10, dead centre of the 7 m promenade, so
+  // tables and carts blocked the walk; rx+15.2 is the grass verge outside the
+  // lamp ring, benches stay on the water-side edge and the path stays clear)
   {
     const lk = LAYOUT.lake;
     for (let k = 0; k < 22; k++) {
       const a = (k / 22) * TAU + 0.11 + r01() * 0.12;
       const ox = Math.cos(a), oz = Math.sin(a);
-      const x = lk.x + ox * (lk.rx + 10), z = lk.z + oz * (lk.rz + 10);
+      const x = lk.x + ox * (lk.rx + 15.2), z = lk.z + oz * (lk.rz + 15.2);
       if (k % 2 === 0) {
         if (okGround(x, z, 0.75, 0.3)) { addT(L_qg, x, 0.03, z, -a, 1, 1, 1, null, r01() * 0.7); logG(L_qg, x, z, 0.75); }
       } else stoolCluster(x, z, ox, oz);
@@ -1806,9 +1816,10 @@ export function create(ctx) {
       const nk = ctx.night || 0;
       if (Math.abs(nk - lastNight) > 0.004) {
         lastNight = nk;
-        matSign.emissiveIntensity = 0.06 + nk * 0.85;
+        matSign.emissiveIntensity = 0.06 + nk * 1.1;   // code122 loi 8: shop fronts light the sidewalk
         matLampHead.emissiveIntensity = nk * 3.2;
-        matGlow.opacity = nk * 0.85;
+        matGlow.opacity = nk * 0.95;
+        matPool.opacity = 0.42 + nk * 0.2;             // code122 loi 8: lamp pools on the pavement
         applyVis();
       }
     },

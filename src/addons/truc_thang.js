@@ -1,0 +1,701 @@
+// code114: sightseeing helicopter — buy a ticket at a pad, fly it yourself for 3 min.
+// Pads: one by Ba Dinh square, one on the Red River bank by the canoe dock.
+// Flight: arrows steer, Space climbs, Shift descends; auto-hover when hands off.
+// No crash/damage: buildings push you out gently, map edge turns you back.
+import { LAYOUT } from '../core/00_const.js';
+import { addSpots } from './mapicons.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const FEE = 200000;          // dong per ticket
+const RIDE_S = 180;          // 3 minutes
+const VMAX = 25;             // m/s horizontal cap
+const AMIN = 8, AMAX = 90;   // altitude window
+const PAD_R = 9;             // pad disc radius
+const LAND_R = 5.5;          // must be over the H to finish landing
+
+const RADIO = [
+  { id: 'guom', x: -30, z: 150, r: 140, vi: 'Dưới kia là Hồ Gươm. Cụ Rùa đi vắng, em chụp ảnh giúp cụ.' },
+  { id: 'longbien', x: 1160, z: -160, r: 230, vi: 'Cầu Long Biên đấy. Hơn trăm tuổi rồi, đừng bay sát, cụ giật mình.' },
+  { id: 'tranquoc', x: -250, z: -430, r: 130, vi: 'Chùa Trấn Quốc. Bay khẽ thôi, các thầy đang ngủ trưa.' },
+  { id: 'badinh', x: -620, z: 120, r: 210, vi: 'Ba Đình đây. Ngồi thẳng lưng lên em.' },
+];
+const INVITE = 'Hai trăm nghìn, ba phút, không tắc đường. Cả Hà Nội chỉ có chỗ này hứa được câu đấy.';
+
+const fmtVND = (n) => n.toLocaleString('vi-VN') + 'đ';
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+// merge non-indexed geometries with a flat vertex color into one draw call
+function mergeColored(THREE, parts) {
+  const pos = [], nor = [], col = [];
+  for (const g of parts) {
+    const ng = g.index ? g.toNonIndexed() : g;
+    pos.push(ng.attributes.position.array);
+    nor.push(ng.attributes.normal.array);
+    const c = ng.attributes.color;
+    col.push(c ? c.array : new Float32Array(ng.attributes.position.count * 3).fill(1));
+  }
+  const cat = (arr) => {
+    let n = 0;
+    for (const a of arr) n += a.length;
+    const out = new Float32Array(n);
+    let o = 0;
+    for (const a of arr) { out.set(a, o); o += a.length; }
+    return out;
+  };
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(cat(pos), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(cat(nor), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(cat(col), 3));
+  return geo;
+}
+
+export function create(ctx) {
+  const { THREE, scene, city, player, hud } = ctx;
+  const ps = player.state;          // money/onFoot/x/z live on the player state (like boats.js)
+  const toast = (vi, en, col) => { try { hud && hud.toast && hud.toast(vi, en || '', col || '#9ad0ff'); } catch { /* hud off */ } };
+
+  // ---------------- pad placement: first clear spot on a ring around a landmark
+  const clearSpot = (cx, cz, r0, r1) => {
+    for (let r = r0; r <= r1; r += 6) {
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + r * 0.13;
+        const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+        let gy = 0;
+        try { gy = city.groundY(x, z); } catch { gy = NaN; }
+        if (!isFinite(gy) || gy > 6) continue;
+        if (city.waterAt && city.waterAt(x, z)) continue;
+        const hits = city.colliders ? city.colliders.query(x, z, PAD_R + 4) : [];
+        if (hits.some((b) => b.maxy > gy + 0.4 && b.miny < gy + 3)) continue;
+        return { x, z, y: gy };
+      }
+    }
+    return { x: cx, z: cz, y: 0 };
+  };
+  const bd = LAYOUT.baDinh || { x: -620, z: 120 };
+  const pads = [
+    Object.assign(clearSpot(bd.x + 150, bd.z, 40, 150), { name: 'Bãi Ba Đình' }),
+    Object.assign(clearSpot(1120, -300, 10, 60), { name: 'Bãi sông Hồng' }),
+  ];
+  try { addSpots('heli', pads.map((p) => ({ x: p.x, z: p.z, name: p.name }))); } catch { /* map off */ }
+
+  // ---------------- pad visuals: 4 draws each (disc, windsock, lights, seller)
+  const padGroup = new THREE.Group();
+  scene.add(padGroup);
+  const discTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#3a3d42'; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = '#e8c832'; g.lineWidth = 14;
+    g.beginPath(); g.arc(128, 128, 108, 0, 7); g.stroke();
+    g.strokeStyle = '#f2f2f2'; g.lineWidth = 5;
+    g.setLineDash([16, 12]);
+    g.beginPath(); g.arc(128, 128, 88, 0, 7); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = '#f2f2f2';                       // painted H
+    g.fillRect(96, 78, 16, 100); g.fillRect(144, 78, 16, 100); g.fillRect(96, 120, 64, 16);
+    const t = new THREE.CanvasTexture(c);
+    t.anisotropy = 4;
+    return t;
+  })();
+  const matVC = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const paint = (geo, rgb) => {
+    const n = geo.attributes.position.count;
+    const arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { arr[i * 3] = rgb[0]; arr[i * 3 + 1] = rgb[1]; arr[i * 3 + 2] = rgb[2]; }
+    geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    return geo;
+  };
+  const at = (geo, x, y, z) => { geo.translate(x, y, z); return geo; };
+  const lightMat = new THREE.MeshLambertMaterial({ color: 0x552222, emissive: 0xff3322, emissiveIntensity: 0.15 });
+  const padsVis = pads.map((p) => {
+    const g = new THREE.Group();
+    g.position.set(p.x, p.y + 0.06, p.z);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(PAD_R, 40),
+      new THREE.MeshLambertMaterial({ map: discTex }));
+    disc.rotation.x = -Math.PI / 2;
+    g.add(disc);
+    // windsock: pole + tilted cone, one merged mesh
+    const sock = paint(new THREE.ConeGeometry(0.5, 2.4, 10, 1, true), [0.95, 0.35, 0.1]);
+    sock.rotateZ(Math.PI / 2 - 0.35);
+    sock.translate(0.9, 4.6, 0);
+    const pole = paint(new THREE.CylinderGeometry(0.09, 0.12, 4.8, 6), [0.8, 0.8, 0.82]);
+    pole.translate(0, 2.4, 0);
+    g.add(new THREE.Mesh(mergeColored(THREE, [pole, sock]), matVC));
+    // night edge lights: 8 bulbs, one instanced draw
+    const inst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 6, 5), lightMat, 8);
+    const m4 = new THREE.Matrix4();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      m4.makeTranslation(Math.cos(a) * (PAD_R - 0.6), 0.25, Math.sin(a) * (PAD_R - 0.6));
+      inst.setMatrixAt(i, m4);
+    }
+    g.add(inst);
+    // ticket seller: body + head + kiosk + sign board, one merged mesh
+    const body = paint(new THREE.CylinderGeometry(0.26, 0.32, 1.05, 8), [0.92, 0.92, 0.95]);
+    body.translate(0, 0.55, 0);
+    const head = paint(new THREE.SphereGeometry(0.19, 8, 6), [0.87, 0.7, 0.55]);
+    head.translate(0, 1.25, 0);
+    const cap = paint(new THREE.CylinderGeometry(0.2, 0.21, 0.1, 8), [0.8, 0.12, 0.15]);
+    cap.translate(0, 1.38, 0);
+    const kiosk = paint(new THREE.BoxGeometry(1.5, 1.15, 0.9), [0.75, 0.14, 0.18]);
+    kiosk.translate(1.6, 0.58, 0);
+    const sign = paint(new THREE.BoxGeometry(1.4, 0.5, 0.08), [0.95, 0.95, 0.9]);
+    sign.translate(1.6, 1.5, 0);
+    g.add(new THREE.Mesh(mergeColored(THREE, [body, head, cap, kiosk, sign]), matVC));
+    g.visible = false;
+    padGroup.add(g);
+    return { g, inst };
+  });
+  // painted target ring shown while flying near a pad
+  const ring = new THREE.Mesh(new THREE.RingGeometry(LAND_R - 0.7, LAND_R, 32),
+    new THREE.MeshBasicMaterial({ color: 0x7fff9f, transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.visible = false;
+  scene.add(ring);
+
+  // ---------------- flight state
+  let phase = 'parked';        // parked | fly | return | land
+  let rideT = 0;               // seconds flown
+  let takeoffT = 0;            // seconds since leaving the pad (allow low hover)
+  let camMode = 0;             // 0 chase, 1 cockpit, 2 top-down
+  let autoLand = false;        // true when the game is flying home
+  let radioDone = {};          // landmark lines fired this flight
+  let loadTried = false;
+  let heliMesh = null;         // loaded gltf scene root (or null -> fallback)
+  let rotorMesh = null;        // spinning rotor (fallback only)
+  let glbRotors = [];          // GLB rotor discs: { mesh, axis, speed } (VIEC code130)
+  let hudSpd = 0;              // true ground speed for the HUD
+  let camInit = false;
+  const camPos = { x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0 };
+  const wPrev = { seen: null, wit: null };
+  let edgeSaid = false;
+
+  const heliGroup = new THREE.Group();
+  const tiltG = new THREE.Group();     // nose pitch / bank tilt inside heliGroup
+  heliGroup.add(tiltG);
+  heliGroup.visible = false;
+  scene.add(heliGroup);
+
+  // fallback low-poly helicopter (used until the GLB arrives, or if it fails)
+  const fbParts = [];
+  function buildFallback() {
+    const white = [0.92, 0.92, 0.95], red = [0.78, 0.13, 0.17], dark = [0.2, 0.22, 0.25];
+    const fus = paint(new THREE.CapsuleGeometry(1.0, 2.2, 4, 10), white);
+    fus.rotateX(Math.PI / 2); fus.scale(1, 0.85, 1); fus.translate(0, 1.3, 0);
+    const nose = paint(new THREE.SphereGeometry(0.82, 10, 8), dark);
+    nose.translate(0, 1.42, 1.45);
+    const tail = paint(new THREE.CylinderGeometry(0.16, 0.34, 3.4, 8), red);
+    tail.rotateX(Math.PI / 2); tail.translate(0, 1.55, -2.7);
+    const fin = paint(new THREE.BoxGeometry(0.12, 1.3, 0.8), red);
+    fin.translate(0, 2.1, -4.3);
+    const mast = paint(new THREE.CylinderGeometry(0.12, 0.16, 0.8, 6), dark);
+    mast.translate(0, 2.4, 0.2);
+    const mBody = new THREE.Mesh(mergeColored(THREE, [fus, nose, tail, fin, mast]), matVC);
+    const sk1 = paint(new THREE.CylinderGeometry(0.07, 0.07, 3.4, 6), dark);
+    sk1.rotateX(Math.PI / 2); sk1.translate(-0.9, 0.28, 0.2);
+    const sk2 = sk1.clone(); sk2.translate(1.8, 0, 0);
+    const mSkids = new THREE.Mesh(mergeColored(THREE, [sk1, sk2]), matVC);
+    rotorMesh = new THREE.Mesh(mergeColored(THREE, [
+      at(paint(new THREE.BoxGeometry(7.6, 0.06, 0.42), dark), 0, 0, 0),
+      at(paint(new THREE.BoxGeometry(0.42, 0.06, 7.6), dark), 0, 0, 0),
+    ]), matVC);
+    rotorMesh.position.set(0, 2.82, 0.2);
+    const tr = paint(new THREE.BoxGeometry(0.05, 1.5, 0.2), dark);
+    tr.translate(0.22, 2.1, -4.3);
+    const mTail = new THREE.Mesh(tr, matVC);
+    fbParts.push(mBody, mSkids, rotorMesh, mTail);
+    tiltG.add(mBody, mSkids, rotorMesh, mTail);
+  }
+  // load the painted model lazily: only within 200 m of a pad (perf rule)
+  function tryLoadHeli() {
+    if (loadTried) return;
+    const p = nearestPad({ x: ps.x, z: ps.z });
+    if (!p || Math.hypot(p.x - ps.x, p.z - ps.z) >= 200) return;
+    loadTried = true;
+    buildFallback();
+    new GLTFLoader().load('assets/muon/tructhang.glb', (g) => {
+      heliMesh = g.scene;
+      heliMesh.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+      // normalize: the source export is ~3x too big and off-origin. Scale to a
+      // ~9.5 m rotor disc, centre x/z on the origin, skids ~1 m below it.
+      // (still detached from the scene, so world == local here)
+      heliMesh.updateWorldMatrix(true, true);
+      const sz = new THREE.Box3().setFromObject(heliMesh).getSize(new THREE.Vector3());
+      heliMesh.scale.setScalar(9.5 / Math.max(sz.x, sz.z, 0.001));
+      heliMesh.updateWorldMatrix(true, true);
+      const bb = new THREE.Box3().setFromObject(heliMesh);
+      const c = bb.getCenter(new THREE.Vector3());
+      heliMesh.position.set(-c.x, -bb.min.y - 1.0, -c.z);
+      // VIEC code130: the GLB carries two flat discs (main + tail rotor). Find them
+      // by shape — the thinnest bbox axis is the spin axis — and spin them in flight.
+      glbRotors = [];
+      heliMesh.traverse((o) => {
+        if (!o.isMesh || !o.geometry) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        const s = o.geometry.boundingBox.getSize(new THREE.Vector3());
+        const w = o.getWorldScale(new THREE.Vector3());
+        const ws = [s.x * w.x, s.y * w.y, s.z * w.z];
+        let mi = 0;
+        if (ws[1] < ws[mi]) mi = 1;
+        if (ws[2] < ws[mi]) mi = 2;
+        const rest = ws.filter((_, i) => i !== mi);
+        const big = Math.max(rest[0], rest[1]);
+        if (big > 0.5 && ws[mi] < big * 0.22) glbRotors.push({ mesh: o, axis: 'xyz'[mi], r: big, speed: 0 });
+      });
+      glbRotors.sort((a, b) => b.r - a.r);          // widest disc = main rotor
+      if (glbRotors.length > 2) glbRotors.length = 2;
+      if (glbRotors[0]) glbRotors[0].speed = 24;
+      if (glbRotors[1]) glbRotors[1].speed = -38;   // tail rotor counter-spins
+      tiltG.add(heliMesh);
+      for (const m of fbParts) m.visible = false;   // GLB replaces the fallback
+    }, undefined, () => { /* keep the fallback */ });
+  }
+
+  // ---------------- the vehicle the player rides (contract like boats.js)
+  const heli = {
+    type: 'heli',
+    group: heliGroup,
+    state: { x: pads[0].x, y: pads[0].y, z: pads[0].z, heading: 0, speed: 0, vx: 0, vy: 0, vz: 0, occupied: false,
+      aabb: { minX: 0, minZ: 0, maxX: 0, maxZ: 0 } },   // player.update reads vs.aabb (30_player.js:1732)
+    dims: { r: 2.6, seatY: 0.5, seatZ: 0.8 },
+    seatLocal: new THREE.Vector3(0, 0.5, 0.8),
+    onWater: true,            // skip town-edge clamp and the water net
+    honk() {}, idle() {}, dispose() {},
+    update(dt, cmd) { heliPhysics(dt, cmd || {}); },
+  };
+
+  const nearestPad = (p) => {
+    let best = null, bd2 = Infinity;
+    for (const q of pads) {
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (d < bd2) { bd2 = d; best = q; }
+    }
+    return best;
+  };
+
+  // town bounds from road nodes, for the turn-back-at-edge rule
+  let edgeBox = null;
+  function getEdge() {
+    if (edgeBox) return edgeBox;
+    try {
+      const ns = city.roads.nodes;
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (const n of ns) {
+        if (n.x < x0) x0 = n.x; if (n.x > x1) x1 = n.x;
+        if (n.z < z0) z0 = n.z; if (n.z > z1) z1 = n.z;
+      }
+      edgeBox = [x0 - 150, x1 + 150, z0 - 150, z1 + 150];
+    } catch { edgeBox = [-1500, 2600, -1500, 1500]; }
+    return edgeBox;
+  }
+
+  // gentle push out of building/bridge/tree boxes: no crash, no wedging
+  function pushOut(s) {
+    if (!city.colliders) return;
+    const R = 2.0;
+    const hits = city.colliders.query(s.x, s.z, R + 3) || [];
+    for (const b of hits) {
+      if (b.maxy < s.y - 1 || b.miny > s.y + 1.8) continue;   // above/below us
+      const x0 = b.minx - R, x1 = b.maxx + R, z0 = b.minz - R, z1 = b.maxz + R;
+      if (s.x <= x0 || s.x >= x1 || s.z <= z0 || s.z >= z1) continue;
+      const dx0 = s.x - x0, dx1 = x1 - s.x, dz0 = s.z - z0, dz1 = z1 - s.z;
+      const m = Math.min(dx0, dx1, dz0, dz1);
+      const B = 0.45;                       // VIEC code130: bounce off gently, never wedge
+      if (m === dx0) { s.x = x0; s.vx = Math.max(Math.abs(s.vx) * B, 1.5); s.vz *= 0.6; }
+      else if (m === dx1) { s.x = x1; s.vx = -Math.max(Math.abs(s.vx) * B, 1.5); s.vz *= 0.6; }
+      else if (m === dz0) { s.z = z0; s.vz = Math.max(Math.abs(s.vz) * B, 1.5); s.vx *= 0.6; }
+      else { s.z = z1; s.vz = -Math.max(Math.abs(s.vz) * B, 1.5); s.vx *= 0.6; }
+    }
+  }
+
+  const wrapAng = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+
+  // ---------------- physics: arrows steer, Space climbs, Shift descends, auto-hover
+  function heliPhysics(dt, cmd) {
+    const s = heli.state;
+    const pad = nearestPad(s);
+    const dPad = pad ? Math.hypot(pad.x - s.x, pad.z - s.z) : 999;
+    const overPad = dPad < PAD_R + 2;
+
+    // manual landing: Shift held low over a pad while descending
+    if (phase === 'fly' && cmd.boost && dPad < LAND_R + 3 && s.y < pad.y + 12) {
+      phase = 'land'; autoLand = false;
+      toast('Đang hạ cánh…', 'Landing…', '#7fff9f');
+    }
+
+    let thr = clamp(cmd.throttle || 0, -1, 1);
+    let steer = clamp(cmd.steer || 0, -1, 1);
+    let vyA = null;
+    if (phase === 'return') {
+      // autopilot home: turn to the pad, climb out of the way, then descend
+      const want = Math.atan2(pad.x - s.x, pad.z - s.z);
+      const err = wrapAng(want - s.heading);
+      steer = clamp(err * 2, -1, 1);
+      thr = dPad > 15 ? 0.7 : 0;
+      if (s.y < 62) { vyA = 5; } else if (dPad < 26) { phase = 'land'; autoLand = true; }
+    } else if (phase === 'land') {
+      vyA = -3.5;
+      // keep nudging toward the H until touchdown; a 0 threshold here could
+      // stall the heli on the pad ground just outside LAND_R (never lands)
+      thr = dPad > LAND_R ? 0.5 : 0;
+      const want = Math.atan2(pad.x - s.x, pad.z - s.z);
+      steer = clamp(wrapAng(want - s.heading) * 2, -1, 1);
+      if (dPad < LAND_R && s.y - pad.y < 1.4) { touchdown(); return; }
+      if (!autoLand && dPad > LAND_R + 5) { phase = 'fly'; toast('Hủy hạ cánh.', 'Landing aborted.', '#ffd27f'); }
+    }
+
+    // player controls (fly only)
+    if (phase === 'fly') {
+      s.heading += steer * 1.15 * dt;
+      const fx = Math.sin(s.heading), fz = Math.cos(s.heading);
+      let acc = thr > 0 ? 9 * thr : -5 * thr;                 // forward / reverse
+      const drag = acc === 0 ? 1.7 : 0.35;
+      const k = Math.exp(-drag * dt);
+      s.vx = s.vx * k + fx * acc * dt;
+      s.vz = s.vz * k + fz * acc * dt;
+      let vy = s.vy || 0;
+      if (cmd.hold) vy += 9 * dt;                             // Space: climb
+      else if (cmd.boost) vy -= 9 * dt;                       // Shift: descend
+      else vy *= Math.exp(-2.4 * dt);                         // auto-hover
+      s.vy = clamp(vy, -9, 9);
+      // altitude window 8..90 m (pad altitude counts as ground)
+      const lo = overPad || takeoffT < 4 ? pad.y : pad.y + AMIN;
+      const gy = Math.max(lo, s.y + s.vy * dt);
+      s.y = clamp(gy, lo, pad.y + AMAX);
+      // edge of the map: gentle turn back + slow down
+      const eb = getEdge();
+      if (s.x < eb[0] || s.x > eb[1] || s.z < eb[2] || s.z > eb[3]) {
+        const cx = (eb[0] + eb[1]) / 2, cz = (eb[2] + eb[3]) / 2;
+        const want = Math.atan2(cx - s.x, cz - s.z);
+        steer = clamp(wrapAng(want - s.heading), -1, 1);
+        s.heading += steer * 1.2 * dt;
+        s.vx *= Math.exp(-1.2 * dt); s.vz *= Math.exp(-1.2 * dt);
+        if (!edgeSaid) { edgeSaid = true; toast('Hết địa bàn rồi, quay về thôi.', 'Map edge — turning back.', '#ffd27f'); }
+      } else edgeSaid = false;
+      s.x += s.vx * dt; s.z += s.vz * dt;
+      pushOut(s);
+    } else if (phase === 'return' || phase === 'land') {
+      s.heading += steer * 1.15 * dt;
+      const fx = Math.sin(s.heading), fz = Math.cos(s.heading);
+      const k = Math.exp(-0.9 * dt);
+      s.vx = s.vx * k + fx * thr * 7 * dt;
+      s.vz = s.vz * k + fz * thr * 7 * dt;
+      s.vy = vyA === null ? (s.vy || 0) * Math.exp(-2.4 * dt) : vyA;
+      s.x += s.vx * dt; s.z += s.vz * dt; s.y += s.vy * dt;
+      if (pad && s.y < pad.y + 1.2) s.y = pad.y + 1.2;
+      pushOut(s);
+    }
+
+    // clamp horizontal speed, store the true value for the HUD
+    const sp = Math.hypot(s.vx, s.vz);
+    if (sp > VMAX) { s.vx *= VMAX / sp; s.vz *= VMAX / sp; }
+    hudSpd = sp;
+    s.speed = phase === 'parked' ? 0 : Math.max(hudSpd, 2);   // lie: hides street hints
+    s.occupied = phase !== 'parked';
+    // keep the AABB player.update copies from (boats.js place() pattern)
+    const er = heli.dims.r;
+    s.aabb.minX = s.x - er; s.aabb.maxX = s.x + er;
+    s.aabb.minZ = s.z - er; s.aabb.maxZ = s.z + er;
+
+    // visuals: position, nose pitch, bank, rotor
+    heliGroup.position.set(s.x, s.y - 0.4, s.z);
+    heliGroup.rotation.y = s.heading;
+    const fwd = s.vx * Math.sin(s.heading) + s.vz * Math.cos(s.heading);
+    tiltG.rotation.x += (clamp(-fwd * 0.014, -0.3, 0.3) - tiltG.rotation.x) * Math.min(1, 3 * dt);
+    tiltG.rotation.z += (clamp(-steer * 0.28, -0.42, 0.42) - tiltG.rotation.z) * Math.min(1, 3 * dt);
+    if (rotorMesh) rotorMesh.rotation.y += (phase === 'parked' ? 0.6 : 26) * dt;
+    const rK = phase === 'parked' ? 0.15 : 1;       // idle spin on the pad, full speed in flight
+    for (const r of glbRotors) r.mesh.rotation[r.axis] += r.speed * rK * dt;
+  }
+
+  function touchdown() {
+    const pad = nearestPad(heli.state);
+    endFlight(pad, true);
+  }
+
+  // ---------------- wanted level: police must not chase a flying player
+  function wantedApi() {
+    try { return (ctx.addons || []).find((a) => a && a.id === 'wanted'); } catch { return null; }
+  }
+  let wActive = false;
+  function wantedSet(on) {
+    const w = wantedApi();
+    if (!w || !('forceSeen' in w) || on === wActive) return;
+    if (on) {
+      wPrev.seen = w.forceSeen; wPrev.wit = w.forceWitness;
+      w.forceSeen = false; w.forceWitness = false; wActive = true;
+    } else {
+      if (wPrev.seen !== null && wPrev.seen !== undefined) w.forceSeen = wPrev.seen;
+      if (wPrev.wit !== null && wPrev.wit !== undefined) w.forceWitness = wPrev.wit;
+      wPrev.seen = null; wPrev.wit = null; wActive = false;
+    }
+  }
+
+  // ---------------- end of flight: player stands on the ground beside the pad
+  function endFlight(p, landed) {
+    if (!p) return;
+    phase = 'parked'; autoLand = false; rideT = 0;
+    const s = heli.state;
+    s.occupied = false; s.vx = s.vy = s.vz = 0; s.speed = 0;
+    s.x = p.x; s.z = p.z; s.y = p.y + 0.4; s.heading = 0.6;
+    try { player.detachVehicle(); } catch { /* already off */ }
+    try { player.teleport(p.x + 6.5, p.z + 2.0, Math.atan2(-6.5, -2.0)); } catch { /* teleport off */ }
+    heliGroup.visible = false;
+    ring.visible = false;
+    try { ctx.freeCam = null; } catch { /* no freeCam */ }
+    rotorStop();
+    wantedSet(false);
+    toast(landed ? 'Cảm ơn quý khách! Hẹn bay lại nhé.' : 'Đã về lại bãi đáp.',
+      landed ? 'Thanks for flying with us!' : 'Back on the pad.', '#7fff9f');
+  }
+
+  // ---------------- ticket office
+  function refuseReason() {
+    try {
+      if (ctx.police && (ctx.police.stars || 0) > 0) return 'Đang bị truy nã, trực thăng không cất cánh lúc này.';
+      const story = (ctx.addons || []).find((a) => a && a.id === 'story');
+      if (story && story.isActive && story.isActive()) return 'Đang làm nhiệm vụ cốt truyện, mua vé được khi xong nhiệm vụ.';
+      const gig = (ctx.addons || []).find((a) => a && a.id === 'gig');
+      if (gig && gig.state && gig.state.order) return 'Đang chạy Grap cho khách, chưa nhận bay được.';
+      if (!ps.onFoot) return 'Đang trên xe, xuống xe rồi lại mua vé nhé.';
+    } catch { /* apis missing */ }
+    return null;
+  }
+  function board() {
+    const r = refuseReason();
+    if (r) { toast(r, '', '#ff8f8f'); return true; }
+    if (ps.money < FEE) {
+      toast('Không đủ tiền! Thiếu ' + fmtVND(FEE - ps.money) + ' để mua vé bay.', 'Not enough money.', '#ff8f8f');
+      return true;
+    }
+    ps.money -= FEE;
+    const p = nearestPad({ x: ps.x, z: ps.z }) || pads[0];
+    const s = heli.state;
+    s.x = p.x; s.z = p.z; s.y = p.y + 0.4; s.heading = 0.6;
+    s.vx = s.vy = s.vz = 0; s.speed = 0;
+    phase = 'fly'; rideT = 0; takeoffT = 0; radioDone = {}; camInit = false; edgeSaid = false;
+    heliGroup.visible = true;
+    try { player.attachVehicle(heli); } catch { /* mount failed */ }
+    wantedSet(true);
+    rotorStart();
+    toast('Vé 3 phút! Mũi tên điều hướng, Space lên cao, Shift hạ xuống.', 'Ticket OK — enjoy the view!', '#9ad0ff');
+    toast('📻 ' + INVITE, '', '#ffd27f');
+    return true;
+  }
+
+  // ticket seller hint at both pads (ride:true so the lie keeps street hints hidden)
+  try {
+    pads.forEach((p, i) => {
+      ctx.nearby && ctx.nearby.register && ctx.nearby.register({
+        id: 'truc_thang' + i, key: 'KeyE', r: PAD_R + 6, ride: true,
+        pos: () => p,
+        text: () => 'Bay trực thăng, ' + fmtVND(FEE) + ', 3 phút',
+        usable: () => phase === 'parked',
+        act: () => board(),
+        greet: { name: 'Bán vé trực thăng', lines: [INVITE] },
+      });
+    });
+  } catch { /* nearby addon off */ }
+
+  // ---------------- keys: C camera, O/Esc return home, everything else belongs to flight
+  function key(e) {
+    if (phase === 'parked') return false;
+    if (e.repeat) return false;          // one-shots only fire on the first press
+    if (e.code === 'KeyC') {
+      camMode = (camMode + 1) % 3;
+      toast(camMode === 0 ? 'Camera: sau lưng' : camMode === 1 ? 'Camera: buồng lái' : 'Camera: từ trên xuống',
+        '', '#9ad0ff');
+      return true;
+    }
+    if (e.code === 'KeyO' || e.code === 'Escape') {
+      if (phase === 'fly') {
+        phase = 'return'; autoLand = true;
+        toast('Trở về bãi đáp gần nhất…', 'Returning to pad…', '#ffd27f');
+      }
+      return true;
+    }
+    if (e.code === 'KeyE') { toast('Đang bay! Nhấn O để về bãi đáp.', '', '#9ad0ff'); return true; }
+    // swallow keys that must not fire mid-flight; arrows/Space/Shift pass through
+    if (e.code === 'KeyK' || e.code === 'KeyT' || e.code === 'KeyB' || e.code === 'KeyL' ||
+        e.code === 'KeyQ' || e.code === 'Tab' || e.code === 'KeyM') return true;
+    return false;
+  }
+
+  // ---------------- per-frame logic hooks
+  function update(h) {
+    if (phase === 'parked') return;
+    rideT += h; takeoffT += h;
+    const s = heli.state;
+    // landmark radio lines, once per flight
+    for (const r of RADIO) {
+      if (!radioDone[r.id] && Math.hypot(r.x - s.x, r.z - s.z) < r.r) {
+        radioDone[r.id] = true;
+        toast('📻 ' + r.vi, '', '#ffd27f');
+      }
+    }
+    if (rideT >= RIDE_S && phase === 'fly') {
+      phase = 'return'; autoLand = true;
+      toast('Hết 3 phút! Tự động bay về bãi đáp.', 'Time is up — auto-landing.', '#ffd27f');
+    }
+  }
+
+  // ---------------- HUD: one compact line, shown only while flying
+  let hudEl = null;
+  function showHud() {
+    if (hudEl) return;
+    hudEl = document.createElement('div');
+    hudEl.id = 'heli-hud';
+    hudEl.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);' +
+      'z-index:40;padding:5px 14px;border-radius:8px;background:rgba(10,14,20,.62);' +
+      'color:#eaf2ff;font:600 13px system-ui;letter-spacing:.3px;pointer-events:none;white-space:nowrap';
+    ((document.getElementById('sh-root')) || document.body).appendChild(hudEl);
+  }
+  function hideHud() { if (hudEl) { hudEl.remove(); hudEl = null; } }
+  const fmtT = (sec) => {
+    sec = Math.max(0, Math.ceil(sec));
+    return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  };
+
+  // ---------------- rotor sound: two oscillators through a lowpass into master
+  let rotNodes = null;
+  function rotorStart() {
+    try {
+      const ac = ctx.audio && ctx.audio.context, out = ctx.audio && ctx.audio.master;
+      if (!ac || !out || rotNodes) return;
+      const g = ac.createGain(); g.gain.value = 0;
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 340;
+      const o1 = ac.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 24;
+      const o2 = ac.createOscillator(); o2.type = 'square'; o2.frequency.value = 48;
+      const g2 = ac.createGain(); g2.gain.value = 0.35;
+      const lfo = ac.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 7;
+      const lfoG = ac.createGain(); lfoG.gain.value = 0.05;
+      o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(g); g.connect(out);
+      lfo.connect(lfoG); lfoG.connect(g.gain);
+      o1.start(); o2.start(); lfo.start();
+      g.gain.setTargetAtTime(0.3, ac.currentTime, 0.14);
+      rotNodes = { g, o1, o2, lfo };
+    } catch { rotNodes = null; }
+  }
+  function rotorStop() {
+    if (!rotNodes) return;
+    const { g, o1, o2, lfo } = rotNodes; rotNodes = null;
+    try {
+      const ac = ctx.audio && ctx.audio.context;
+      g.gain.setTargetAtTime(0, ac.currentTime, 0.1);
+      setTimeout(() => { try { o1.stop(); o2.stop(); lfo.stop(); g.disconnect(); } catch { /* gone */ } }, 600);
+    } catch { /* audio gone */ }
+  }
+
+  // ---------------- camera: chase / cockpit / top-down, never inside a building
+  function camBlocked(x, y, z) {
+    try {
+      const hits = city.colliders && city.colliders.query(x, z, 0.8) || [];
+      return hits.some((b) => b.miny - 0.3 < y && b.maxy + 0.3 > y);
+    } catch { return false; }
+  }
+  function flyCamera(dt) {
+    const s = heli.state;
+    const fx = Math.sin(s.heading), fz = Math.cos(s.heading);
+    let px, py, pz, lx, ly, lz;
+    if (camMode === 1) {                      // cockpit: clear view ahead, no nose in frame
+      px = s.x + fx * 1.1; py = s.y + 1.5; pz = s.z + fz * 1.1;
+      lx = s.x + fx * 40; ly = s.y - 1.5; lz = s.z + fz * 40;
+    } else if (camMode === 2) {               // top-down
+      px = s.x; py = s.y + 55; pz = s.z + 6;
+      lx = s.x; ly = s.y; lz = s.z;
+    } else {                                  // chase
+      px = s.x - fx * 11; py = s.y + 4.2; pz = s.z - fz * 11;
+      lx = s.x + fx * 6; ly = s.y + 0.5; lz = s.z + fz * 6;
+    }
+    if (camMode !== 1 && camBlocked(px, py, pz)) {   // pull in toward the heli
+      px += (s.x - px) * 0.7; py += (s.y + 2 - py) * 0.7; pz += (s.z - pz) * 0.7;
+    }
+    const k = !camInit ? 1 : Math.min(1, 6 * dt);
+    camInit = true;
+    camPos.x += (px - camPos.x) * k; camPos.y += (py - camPos.y) * k; camPos.z += (pz - camPos.z) * k;
+    camPos.lx += (lx - camPos.lx) * k; camPos.ly += (ly - camPos.ly) * k; camPos.lz += (lz - camPos.lz) * k;
+    try { ctx.freeCam = { p: [camPos.x, camPos.y, camPos.z], l: [camPos.lx, camPos.ly, camPos.lz] }; } catch { /* no freeCam */ }
+  }
+
+  // ---------------- frame: pad visibility, night lights, HUD, camera
+  function frame(dt) {
+    const s = heli.state;
+    for (const v of padsVis) {
+      const g = v.g;
+      const d = Math.hypot(g.position.x - ps.x, g.position.z - ps.z);
+      g.visible = d < 220;
+    }
+    lightMat.emissiveIntensity = 0.15 + (ctx.night || 0) * 1.5;
+    if (phase === 'parked') {
+      tryLoadHeli();
+      const p = nearestPad({ x: ps.x, z: ps.z });
+      if (p) {
+        heliGroup.position.set(p.x, p.y + 0.8, p.z);
+        heliGroup.rotation.y = 0.6;
+        heliGroup.visible = Math.hypot(p.x - ps.x, p.z - ps.z) < 220;
+      }
+      hideHud();
+      return;
+    }
+    // flying: landing ring + HUD line + camera
+    const pad = nearestPad(s);
+    const d = pad ? Math.hypot(pad.x - s.x, pad.z - s.z) : 999;
+    ring.visible = d < 26 && !!pad;
+    if (ring.visible) ring.position.set(pad.x, pad.y + 0.12, pad.z);
+    heliGroup.visible = camMode !== 1;
+    const alt = Math.max(0, Math.round(s.y - (pad ? pad.y : 0) - 1.2));
+    const left = fmtT(RIDE_S - rideT);
+    let line = 'CAO ' + alt + ' m · TỐC ' + Math.round(hudSpd) + ' m/s · còn ' + left;
+    if (phase === 'fly' && d < 14 && cmdBoostHeld()) line += ' · Giữ Shift để hạ cánh';
+    if (phase !== 'fly') line = 'Đang tự động về bãi đáp… còn ' + left;
+    showHud();
+    if (hudEl) hudEl.textContent = line;
+    flyCamera(dt);
+  }
+  // Shift held right now? (input is authoritative; cmd.boost is only passed on update)
+  const cmdBoostHeld = () => { try { return !!ctx.input && !!ctx.input.run; } catch { return false; } };
+
+  // VIEC code130: ONE line of key instructions (was six entries)
+  const help = [
+    ['E', 'Trực thăng 200.000đ/3 phút: ↑↓←→ bay · Space lên · Shift hạ · C camera · O về bãi', 'Heli 200k/3 min: arrows fly · Space up · Shift down · C camera · O return'],
+  ];
+
+  function debug() {
+    const s = heli.state;
+    return {
+      phase, rideT: Math.round(rideT), alt: Math.round(s.y), spd: Math.round(hudSpd), cam: camMode,
+      x: Math.round(s.x), z: Math.round(s.z), money: ps.money,
+      model: (() => {   // diag: is the aircraft actually in the scene, and how big?
+        const b = new THREE.Box3().setFromObject(heliGroup);
+        const sz = b.getSize(new THREE.Vector3());
+        return { vis: heliGroup.visible, kids: heliGroup.children.length, tk: tiltG.children.length,
+          glb: !!heliMesh, fbVis: fbParts.filter((o) => o.visible).length,
+          size: [Math.round(sz.x * 10) / 10, Math.round(sz.y * 10) / 10, Math.round(sz.z * 10) / 10],
+          pos: [Math.round(heliGroup.position.x), Math.round(heliGroup.position.y), Math.round(heliGroup.position.z)],
+          meshes: (() => {   // diag: why is nothing drawn?
+            const a = [];
+            if (heliMesh) heliMesh.traverse((o) => {
+              if (!o.isMesh) return;
+              const w = o.getWorldPosition(new THREE.Vector3());
+              a.push({ v: o.visible, op: o.material ? o.material.opacity : -1,
+                tr: !!(o.material && o.material.transparent), side: o.material ? o.material.side : -1,
+                bs: o.geometry && o.geometry.boundingSphere ? +o.geometry.boundingSphere.radius.toFixed(1) : -1,
+                wy: Math.round(w.y * 10) / 10, wz: Math.round(w.z * 10) / 10 });
+            });
+            return a;
+          })(),
+          wbox: (() => {   // diag: true world extents of the aircraft
+            if (!heliMesh) return null;
+            const b = new THREE.Box3().setFromObject(heliMesh);
+            const r = (n) => Math.round(n * 10) / 10;
+            return [r(b.min.x), r(b.min.y), r(b.min.z), r(b.max.x), r(b.max.y), r(b.max.z)];
+          })() };
+      })(),
+      pads: pads.map((p) => ({ x: Math.round(p.x), z: Math.round(p.z), y: +p.y.toFixed(1), name: p.name })),
+    };
+  }
+  function start() { camInit = false; }
+
+  return { id: 'truc_thang', key, start, update, frame, help, debug, _heli: heli };
+}

@@ -241,15 +241,18 @@ export function create(ctx) {
     // [material, sx, sy, sz, x, y, z]
     // tops sit on the shared >= 15 mm ladder: slab 0.086 clears a 0.068 pavement
     // by 18 mm (stations can land on a pavement strip); apron 0.072 clears the
-    // 0.052 arterial by 20 mm where it laps 1.1 m onto the road. Apron-to-slab
-    // 14 mm is same-material (invisible), like the old 0.06/0.08 pair.
+    // 0.052 arterial by 20 mm up to the kerb line. Apron-to-slab 14 mm is
+    // same-material (invisible), like the old 0.06/0.08 pair.
     [mSlab, 11, 0.086, 14, 0, 0.043, 0],                  // forecourt slab
     // code34 VIEC #4: asphalt apron from the road edge (local x −7.5) onto the
     // slab — before, ~2 m of bare grass sat between road and forecourt and the
     // station looked like it stood in a field; kerb strips edge the entrance.
-    [mSlab, 4.1, 0.072, 5.0, -6.55, 0.036, 0],            // apron (1.1 m onto the road)
-    [mWhite, 4.3, 0.2, 0.2, -6.55, 0.1, -2.6],            // kerb, left of entrance
-    [mWhite, 4.3, 0.2, 0.2, -6.55, 0.1, 2.6],             // kerb, right of entrance
+    // code125 VIEC loi17: the apron and the white kerb strips used to lap 1.1-1.2 m
+    // onto the asphalt (centres at -6.55). Pull every part back so the outer edge
+    // sits exactly on the kerb line (local x -7.5): nothing sticks into the road.
+    [mSlab, 4.1, 0.072, 5.0, -5.45, 0.036, 0],            // apron, edge on the kerb
+    [mWhite, 4.3, 0.2, 0.2, -5.35, 0.1, -2.6],            // kerb, left of entrance
+    [mWhite, 4.3, 0.2, 0.2, -5.35, 0.1, 2.6],             // kerb, right of entrance
     [mWhite, 10, 0.5, 13, 0, 5.0, 0],                     // canopy roof
     [mBlue, 10.1, 0.35, 13.1, 0, 4.75, 0],                // canopy band (blue)
     [mLight, 8.5, 0.04, 11.5, 0, 4.55, 0],                // underside light panel

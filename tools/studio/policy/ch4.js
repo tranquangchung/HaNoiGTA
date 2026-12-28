@@ -58,7 +58,8 @@ pol.ch4_cake = (c, o) => {
   P.drive(st.dest, v, 2);
 };
 
-// m19 — family ride: GOOD never exceeds 7 (calms the dog); BAD rides away to timeout.
+// m19 — family ride: cruise 6.5 (calms the dog at the cat crossing), floor it
+// during the kumquat stage (needs speed >= caySpd); BAD rides away to timeout.
 pol.ch4_family = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
@@ -70,6 +71,6 @@ pol.ch4_family = (c, o) => {
   // famIn the drive to dest continues as before. Headless: famIn never flips
   // but the beacon already tracks dest, so this stays correct.
   if (!st.famIn) { const b = P.beacons(); if (b.length) { P.drive(b[0], 6.5, 2); return; } }
-  P.drive(st.dest, 6.5, 2);
+  P.drive(st.dest, st.stage === 'cay' ? 12 : 6.5, 2);
 };
 })();

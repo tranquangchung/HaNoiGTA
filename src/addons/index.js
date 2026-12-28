@@ -10,8 +10,10 @@ export const ADDONS = [
   'danfolk_loco',   // folk game: hopscotch in the Old Quarter
   'muon_dia_danh',  // borrowed landmark models (Turtle Tower), loaded only near them
   'nearby',      // central "what can I do here" hints + E/B/Q dispatch (yields to story)
+  'truc_thang',  // code114: sightseeing helicopter — early so flight keys C/O/Esc beat thuoclao(KeyO)/feedui+phone(KeyC); parked keys pass through
   'gig',         // "Grap": shipper / xe ôm gigs — early so its Y/N keys beat redlight/life/mute
   'boats',
+  'thuyen_dep',    // Thuyen Big Van: cruise boat on West Lake past Tran Quoc Pagoda
   'gfx',
   'metro',
   'help',
@@ -58,4 +60,5 @@ export const ADDONS = [
   'story_ending',// finale — prison cell court + Phây-wall credits (Q1.md mục D)
   'trafmuon',    // task-4 (VIEC code107 #4): GLB skins for traffic cars/buses
   'citymuon',    // task-5 (VIEC code107 #5): GLB bus stops + wooden moored boats
+  'muon_cau',    // code121: Long Bien bridge from the original Sketchfab model (lazy, < 450 m)
 ];

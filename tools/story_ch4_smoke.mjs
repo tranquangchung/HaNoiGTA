@@ -184,6 +184,15 @@ function driveTo(W, x, z, spd = 0) {
 function ticks(W, n, h = 0.1) {
   for (let i = 0; i < n && !W.result; i++) W.cur.tick(h, W.st, W.def, W.K);
 }
+// m19 em stage: giu phim chong lai huong em xoay ghi dong => calm tang
+function counterEm(W, st, n) {
+  for (let i = 0; i < n && st.stage === 'em' && !W.result; i++) {
+    W.ctx.input = W.ctx.input || {};
+    W.ctx.input.right = st.emDir > 0; W.ctx.input.left = st.emDir < 0;
+    W.cur.tick(0.1, st, W.def, W.K);
+  }
+  W.ctx.input.left = false; W.ctx.input.right = false;
+}
 // đóng hội thoại đang mở, đúng semantics khung: có choices -> onPick(c,i), KHÔNG gọi after
 function closeTalk(W, pick) {
   const t = W.talks[W.talks.length - 1];
@@ -543,7 +552,7 @@ section('4. mission 19 — cả nhà: WIN duong dài (4 hanh vi noi tiep)');
   const spot = mod.SPOTS.nhalan(W.city, W.LAYOUT);
   const st = begin(W, 'ch4_family', spot);
   ok(st.stage === 'ba' && Math.abs(st.time - 540) < 1e-9, 'stage bat dau = ba, 540s');
-  ok(st.dest.x === 1360 && st.dest.z === -160, 'den = longBien.x1-60 (1360,-160)');
+  ok(st.dest.x === 1090 && st.dest.z === -160, 'den rut ngan = longBien.x0+190 (1090,-160)');
   setRide(W, true);
   driveTo(W, spot.x, spot.z, 5);
   W.cur.tick(0.1, st, W.def, W.K);
@@ -558,17 +567,17 @@ section('4. mission 19 — cả nhà: WIN duong dài (4 hanh vi noi tiep)');
   ok(W.beacons[0].color === 0xffb347 && st.wrong, 'beacon chuyen den diem sai cua bà');
   closeTalk(W);
   ok(!W.ctx.state.paused, 'dong talk cua ba');
-  // 2) em trai bấm còi — phải chạy chậm để nó ngồi im
+  // 2) em trai xoay ghi đông — phải chống lái ngược hướng để nó ngồi im
   st.prog = st.total * 0.25;
   W.cur.tick(0.1, st, W.def, W.K);
   ok(st.stage === 'em_wait' && W.talks.length === 1, 'ba_wrong resolve => em_wait (frac >= 0.24)');
   closeTalk(W);
   ticks(W, 25); // cho qua emT
-  ok(st.stage === 'em' && W.veh.honkCount >= 1, 'hanh vi 2: em trai bao coi (stage em, honk goi)');
+  ok(st.stage === 'em' && W.veh.honkCount >= 1, 'hanh vi 2: em trai xoay ghi dong (stage em, honk goi)');
   const honks0 = W.veh.honkCount;
-  driveTo(W, W.player.state.x, W.player.state.z, 5); // cham lai
-  ticks(W, 20);
-  ok(st.stage === 'cho_wait' && st.calm >= 1.6, 'cham (spd<=7) 1.6s => em trai ngu (cho_wait)');
+  driveTo(W, W.player.state.x, W.player.state.z, 5);
+  counterEm(W, st, 40); // chong lai ~4s => calm >= 3
+  ok(st.stage === 'cho_wait' && st.calm >= 3, 'chong lai 3s => em trai ngu (cho_wait)');
   ok(W.veh.honkCount > honks0, 'còi lap lai trong khi no');
   ticks(W, 25);
   ok(st.stage === 'cho' && st.cat && st.cat.parent === W.scene, 'hanh vi 3: chó thay mèo (cat prop xuat hien)');
@@ -578,9 +587,10 @@ section('4. mission 19 — cả nhà: WIN duong dài (4 hanh vi noi tiep)');
   ok(st.cat === null && hasToast(W, 'Cún!'), 'goi Cun! gan mèo => chó im, mèo bien');
   ok(st.stage === 'cay_wait', '=> cay_wait');
   ticks(W, 25);
-  ok(st.stage === 'cay' && st.leaf.visible === true, 'hanh vi 4: cay quat che tam nhìn (leaf visible)');
-  ticks(W, 95); // leafT = 9s
-  ok(st.stage === 'done' && st.leaf.visible === false, 'het 9s cay quat => done, leaf an');
+  ok(st.stage === 'cay' && st.leaf.visible === true, 'hanh vi 4: cay quat che duong — phai ga (leaf visible)');
+  driveTo(W, W.player.state.x, W.player.state.z, 12); // ga >= caySpd 9
+  ticks(W, 80); // leafT = 12 / (1.6 * 0.1) = 75 ticks
+  ok(st.stage === 'done' && st.leaf.visible === false, 'giu ga 7.5s => done, leaf an');
   // WIN — đủ cả nhà, không mất chó
   ok(st.dogLost === false, 'chó van tren xe');
   driveTo(W, st.dest.x + 5, st.dest.z, 5);
@@ -603,7 +613,7 @@ section('4b. mission 19 — nhanh chó đuổi mèo (van thang) + LOE het gio');
   st.prog = st.total * 0.12; W.cur.tick(0.1, st, W.def, W.K); closeTalk(W);
   st.prog = st.total * 0.25; W.cur.tick(0.1, st, W.def, W.K); closeTalk(W);
   ticks(W, 25); // em
-  ticks(W, 20); // calm => cho_wait
+  counterEm(W, st, 40); // chong lai => cho_wait
   ticks(W, 25); // cho
   ok(st.stage === 'cho', 'den stage cho');
   driveTo(W, st.catPt.x, st.catPt.z, 12); // nhanh => chó nhay xuong duoi mèo

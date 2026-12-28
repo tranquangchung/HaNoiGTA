@@ -228,14 +228,7 @@ function buildVehicle(type, opts) {
     const br = clamp(cmd.brake || 0, 0, 1);
     const sr = clamp(cmd.steer || 0, -1, 1);
     st.throttle = th; st.brake = br; st.steer = sr;
-    // code119 VIEC#4: red road streak under the player bike, night only
-    const bl = body.userData.bikeLights;
-    if (bl) {
-      const gh = window.GH;
-      const nk = (gh && gh.night !== undefined) ? gh.night : 0;
-      const s = bl.userData.streak;
-      if (s) s.visible = nk > 0.35;
-    }
+    // code141 loi 8 (extra): red road streak removed entirely
     const bK = (cmd && cmd.boost) ? 1.35 : 1;   // nitro (batch 2026-12-09)
 
     // decompose velocity into forward / lateral

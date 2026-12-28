@@ -665,7 +665,7 @@ const STALL = (() => {
   const d = Math.hypot(dx, dz);
   return { x: VA.x + (dx / d) * 6, z: VA.z + (dz / d) * 6 }; // trước tiệm, 6 m về phía điểm hẹn
 })();
-const STOPS_EXP = [0.35, 0.6, 0.85, 1.0].map((f) => ({
+const STOPS_EXP = [0.45, 0.9].map((f) => ({
   x: HBAC.x + (STALL.x - HBAC.x) * f,
   z: HBAC.z + (STALL.z - HBAC.z) * f,
 }));
@@ -673,46 +673,56 @@ function nailsStart(W) {
   setRide(W, true);
   return begin(W, 'ch8_nails', mod.SPOTS.hangbac(W.city, W.LAYOUT));
 }
-function nailsScatter4(W, st) {
-  for (let i = 0; i < 4; i++) {
+function nailsScatter2(W, st) {
+  for (let i = 0; i < 2; i++) {
+    // Duong bay ong bao ve ra xa phia cuoi tuyen -> khong the nhin thay (deterministic)
+    st.patT = i === 0 ? 1 : 0;
+    st.patDir = i === 0 ? -1 : 1;
     driveTo(W, st.stops[i].x, st.stops[i].z, 0);
     ticks(W, 1);
+    if (i === 0 && W.talks.length) { closeTalk(W, 0); ticks(W, 1); } // chon "cho bao ve quay di"
   }
 }
-section('17. m40 ch8_nails — init + hud + stops + tiệm vá');
+section('17. m40 ch8_nails — init + ong bao ve + hud + 2 stops + tiệm vá');
 {
   const W = makeWorld();
   const st = nailsStart(W);
   ok(W.result === null, 'm40: init khong ket thuc');
   ok(st.phase === 'scatter' && st.i === 0, 'm40: phase scatter, i=0');
-  ok(W.props.length === 1, 'm40: 1 prop luc init (tiem vai)');
+  ok(W.props.length === 2, 'm40: 2 props luc init (tiem vai + ong bao ve)');
+  ok(st.pat && st.pat.userData.npc === true, 'm40: ong bao ve la npc');
+  ok(st.time === 300 && st.seen === false, 'm40: dong ho 300s, chua bi nhin');
+  ok(st.patT >= 0.15 && st.patT <= 0.85 && st.patSpd > 0, 'm40: vi tri + toc do tuan random');
+  ok(Math.abs(Math.hypot(st.patOff.x, st.patOff.z) - 6) < 1e-6, 'm40: bao ve di lech 6m mot ben duong');
   ok(Math.abs(st.hx - STALL.x) < 0.5 && Math.abs(st.hz - STALL.z) < 0.5, 'm40: mat tien = va + 6m ve diem hen');
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 2; i++) {
     ok(Math.abs(st.stops[i].x - STOPS_EXP[i].x) < 0.5 && Math.abs(st.stops[i].z - STOPS_EXP[i].z) < 0.5,
       'm40: mố ' + (i + 1) + ' = fractions[' + i + '] tren tuyen hen->tiem');
   }
   ok(W.beacons.length === 1 && Math.abs(W.beacons[0].x - st.stops[0].x) < 0.01, 'm40: beacon toi mố 1');
+  ok(W.beacons[0].label && W.beacons[0].label.includes('1/2'), 'm40: label beacon 1/2');
+  ok(hasToast(W, 'bảo vệ'), 'm40: toast canh bao ong bao ve');
   const h = W.cur.hud(st, W.def, false);
-  ok(h && h.bar === 0 && h.prog.includes('1/4'), 'm40: hud mố 1/4, bar 0');
+  ok(h && h.bar === 0 && h.prog.includes('1/2') && h.prog.includes('còn 300s'), 'm40: hud mố 1/2 + dong ho');
   const hEn = W.cur.hud(st, W.def, true);
-  ok(hEn.prog.includes('spot 1/4'), 'm40: hud en');
+  ok(hEn.prog.includes('spot 1/2'), 'm40: hud en');
   ok(W.hoso === undefined, 'm40: khong ghi ho so luc init');
   mod.TYPES.ch8_nails.end(st, W.def, W.K);
   ok(st.over === true, 'm40: end() dat over');
 }
-section('18. m40 ch8_nails — rải 4 mố -> leave -> cán đinh -> dắt bộ WIN + hoso nails');
+section('18. m40 ch8_nails — rải 2 mố -> leave -> cán đinh -> dắt bộ WIN + hoso nails');
 {
   const W = makeWorld();
   const st = nailsStart(W);
-  nailsScatter4(W, st);
-  ok(st.phase === 'leave', 'm40: het 4 mố -> phase leave');
-  ok(W.props.length === 5, 'm40: 5 props (tiem + 4 mố đinh)');
-  ok(hasToast(W, 'Rải xong điểm 1/4') && hasToast(W, 'Rải xong điểm 3/4'), 'm40: toast tung mố');
-  ok(hasToast(W, 'Rải xong cả 4 điểm'), 'm40: toast xong 4/4');
+  nailsScatter2(W, st);
+  ok(st.phase === 'leave', 'm40: het 2 mố -> phase leave');
+  ok(W.props.length === 4, 'm40: 4 props (tiem + bao ve + 2 mố đinh)');
+  ok(hasToast(W, 'Rải xong điểm 1/2'), 'm40: toast mố 1/2');
+  ok(hasToast(W, 'Rải xong cả 2 điểm'), 'm40: toast xong 2/2');
   ok(Math.abs(W.beacons[0].x - HBAC.x) < 0.01 && Math.abs(W.beacons[0].z - HBAC.z) < 0.01, 'm40: beacon ve diem hen');
   ok(!W.toasts.some((t) => t.vi.includes('đừng xuống xe')), 'm40: đang lái -> khong nag');
   const hl = W.cur.hud(st, W.def, false);
-  ok(hl && hl.bar >= 0.8 && hl.prog.includes('4/4'), 'm40: hud leave bar >= 0.8, prog 4/4');
+  ok(hl && hl.bar >= 0.8 && hl.prog.includes('2/2'), 'm40: hud leave bar >= 0.8, prog 2/2');
   // leave: phi về điểm hẹn -> cán đinh của mình (kịch bản cố định)
   driveTo(W, HBAC.x, HBAC.z, 0);
   ticks(W, 1);
@@ -738,8 +748,8 @@ section('19. m40 ch8_nails — đi bộ: scatter không nag, leave có nag');
   const W = makeWorld();
   setRide(W, false);
   const st = begin(W, 'ch8_nails', mod.SPOTS.hangbac(W.city, W.LAYOUT));
-  nailsScatter4(W, st);
-  ok(st.phase === 'leave', 'm40: di bo van cai du 4 mố (scatter khong yeu cau lai xe)');
+  nailsScatter2(W, st);
+  ok(st.phase === 'leave', 'm40: di bo van cai du 2 mố (scatter khong yeu cau lai xe)');
   ok(!W.toasts.some((t) => t.vi.includes('đừng xuống xe')), 'm40: scatter khong nag');
   driveTo(W, HBAC.x, HBAC.z, 0);
   ticks(W, 3);
@@ -749,6 +759,51 @@ section('19. m40 ch8_nails — đi bộ: scatter không nag, leave có nag');
   setRide(W, true);
   ticks(W, 1);
   ok(st.phase === 'walk', 'm40: len lai xe -> toi dau ngo -> can đinh -> walk');
+}
+section('19b. m40 ch8_nails — ông bảo vệ nhìn thì không rải được + hết giờ thì THUA');
+{
+  const W = makeWorld();
+  const st = nailsStart(W);
+  // Dat ong bao ve 10m sau mố 1, quay VE PHIA mố -> player dung tren mố vung sight cone
+  const ax = st.hx - st.home.x, az = st.hz - st.home.z;
+  const rl = Math.max(1, Math.hypot(ax, az));
+  st.patT = 0.45 - 10 / rl; st.patDir = 1;
+  driveTo(W, st.stops[0].x, st.stops[0].z, 0);
+  ticks(W, 1);
+  // Den lu co dau -> dialog mot lan: cho vs hai (rải vội = bắt quả tang)
+  ok(W.talks.length === 1 && st.asked === true, 'm40: toi co dau -> dialog choice mo mot lan');
+  ok(W.talks[0].o.choices.length === 2 && W.talks[0].o.choices[0].ok === true && W.talks[0].o.choices[1].ok === false,
+    'm40: 2 lua chon, chon 1 dung (cho), chon 2 sai (rải vội)');
+  closeTalk(W, 0); // chon CHO
+  ok(hasToast(W, 'buộc dây giày'), 'm40: chon cho -> toast lui lai cho quay di');
+  ticks(W, 1); // game freeze tick khi dialog mo; o day tick lai sau khi chon
+  ok(st.seen === true, 'm40: bao ve quay lại -> seen=true');
+  ok(st.i === 0 && W.props.length === 2, 'm40: bi nhin -> khong cai duoc mố đinh nao');
+  ok(hasToast(W, 'đang nhìn'), 'm40: toast yeu cau CHO den khi bao ve quay di');
+  const h = W.cur.hud(st, W.def, false);
+  ok(h && h.prog.includes('CHỜ đã'), 'm40: hud bao dang bi nhin');
+  // Ong quay di -> scatter duoc
+  st.patDir = -1;
+  ticks(W, 1);
+  ok(st.i === 1 && W.props.length === 3, 'm40: bao ve quay di -> cai duoc mố 1/2');
+  ok(hasToast(W, 'Rải xong điểm 1/2'), 'm40: toast sau khi cai duoc');
+  // Chon RẢI VỘI -> bi bao ve bat qua tang -> LO
+  const WB = makeWorld();
+  const stB = nailsStart(WB);
+  stB.patT = 0.45 - 10 / rl; stB.patDir = 1;
+  driveTo(WB, stB.stops[0].x, stB.stops[0].z, 0);
+  ticks(WB, 1);
+  ok(WB.talks.length === 1, 'm40: dialog mo truoc khi scatter');
+  closeTalk(WB, 1); // chon "Rải đại cho nhanh"
+  ok(WB.result === 'lose' && stB.over === true, 'm40: chon rải vội -> bị bắt quả tang -> LO');
+  ok(hasToast(WB, 'thấy hết'), 'm40: toast bao ve thay het');
+  ok(WB.props.length === 2, 'm40: khong co mố đinh nao duoc cai');
+  // Dong ho: de tat ca tu do, cho het gio -> LO
+  const W2 = makeWorld();
+  const st2 = nailsStart(W2);
+  for (let i = 0; i < 3200 && !W2.result; i++) W2.cur.tick(0.1, st2, W2.def, W2.K);
+  ok(W2.result === 'lose', 'm40: het 300s ma chua xong -> LO');
+  ok(st2.time === 0 && st2.over === true, 'm40: dong ho ve 0, over=true');
 }
 
 console.log('\n========================================');

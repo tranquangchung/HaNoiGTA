@@ -167,40 +167,102 @@ function cafeTable(K, x, y, z) {
   return g;
 }
 
+// ---- 41. Đại gia một ngày — ô tô thuê: GLB car_vf thay thân hộp, decal "XE CHO THUÊ" ----
+// Geometry/material GLB thuộc cache dùng chung của muon_xe (xe giao thông cũng dùng) →
+// KHÔNG dispose ở đây. Chỉ dispose geometry xe hộp bị thay (precedent keepMats của
+// upgradeScooter — material trong _mats là cache chung) và material clone khi tint trắng.
+const CAR_WHITE = 0xd8d4ca;
+function swapCarGlb(st, K) {
+  const v = st.veh;
+  if (!v || !v.group || !K.ctx.scene) return;
+  const body = v.group.children[0];
+  if (!body || body.userData.carVf) return;
+  import('./muon_xe.js').then((m) => {
+    m.createMuon(K.ctx).get('car_vf', (root) => {
+      // xe hộp vẫn còn trong scene + nhiệm vụ chưa kết thúc mới thay
+      if (!root || st.done || !st.veh || !st.veh.group || !st.veh.group.parent) return;
+      const bb = new K.THREE.Box3().setFromObject(root);
+      const dx = bb.max.x - bb.min.x, dz = bb.max.z - bb.min.z;
+      if (!(dz > 1.0) || dz < dx * 0.6) { console.warn('[m41] swap: bad orient', dx, dz); return; } // model sai hướng/dẹt — giữ xe hộp
+      const k = 3.8 / dz;
+      root.scale.setScalar(k);
+      root.position.set(-((bb.max.x + bb.min.x) / 2) * k, -bb.min.y * k, -((bb.max.z + bb.min.z) / 2) * k);
+      const mcache = new Map();
+      root.traverse((o) => {
+        if (!o.isMesh || !o.material || o.material.name !== 'Material.001') return;
+        let nm = mcache.get(o.material);
+        if (!nm) { nm = o.material.clone(); nm.color.setHex(CAR_WHITE); mcache.set(o.material, nm); }
+        o.material = nm;
+      });
+      for (let i = body.children.length - 1; i >= 0; i--) {
+        const c = body.children[i];
+        c.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); // chỉ geometry
+        body.remove(c);
+      }
+      body.add(root);
+      body.userData.carVf = root;
+      st.glb = root;
+      st.glbMats = Array.from(mcache.values());
+      if (st.decal) st.decal.mesh.position.z = -(dz * k) / 2 - 0.02;
+    });
+  }).catch((e) => console.warn('[m41] swap: import fail', e && e.message)); // chưa có GLB — giữ nguyên xe hộp
+}
+function addDecal(st, K) {
+  const v = st.veh;
+  if (!v || !v.group || !K.ctx.scene || typeof document === 'undefined') return;
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 128;
+  const g2 = cv.getContext('2d');
+  g2.fillStyle = '#141a24'; g2.fillRect(0, 0, 512, 128);
+  g2.strokeStyle = '#ffd166'; g2.lineWidth = 6; g2.strokeRect(6, 6, 500, 116);
+  g2.fillStyle = '#ffd166';
+  g2.font = 'bold 64px sans-serif';
+  g2.textAlign = 'center'; g2.textBaseline = 'middle';
+  g2.fillText('XE CHO THUÊ', 256, 68);
+  const tex = new K.THREE.CanvasTexture(cv);
+  if ('colorSpace' in tex && K.THREE.SRGBColorSpace) tex.colorSpace = K.THREE.SRGBColorSpace;
+  const geo = new K.THREE.PlaneGeometry(0.84, 0.21);
+  const mat = new K.THREE.MeshBasicMaterial({ map: tex, side: K.THREE.FrontSide });
+  const mesh = new K.THREE.Mesh(geo, mat);
+  mesh.position.set(0, 0.60, -1.89);
+  mesh.rotation.y = Math.PI; // hướng ra sau xe: nhìn từ sau đọc đúng chiều, không ngược
+  v.group.add(mesh);
+  st.decal = { mesh, geo, mat, tex };
+}
+
 // ------------------------------------------------------------------ chuỗi thoại 42
-// Soi sổ đỏ: 3 TRANG × 3 phương án xáo trộn, mỗi trang giấu một lỗi thật (trang 1
-// là lỗi gốc: quy hoạch là ĐẤT AO nhưng sổ ghi "đất ở" — gậy cho lô đất mất trắng
-// ở nhiệm vụ 45). Soi ra lỗi thật ở ít nhất sodoNeed trang → Quang Xích chốt vốn:
-// CẢ ba phương án góp đều dẫn tới góp 3 triệu — kết truyện không đổi (KICH_BAN_50
-// nhiệm vụ 42). Chọn sai trừ sodoPenalty giây; thiếu lỗi thì Quang Xích quay sang
-// khách khác — THUA.
+// Soi sổ đỏ THẬT: mỗi TRANG là một sổ đỏ hiện lên từng dòng (diện tích, chủ sử
+// dụng, ngày cấp…) — người chơi chỉ ra dòng VÔ LÝ bằng 1–3 hoặc chuột. Trang 1 cố
+// định giấu lỗi gốc (quy hoạch là ĐẤT AO nhưng sổ ghi "đất ở" — gậy cho nhiệm vụ
+// 45); trang 2-3 có 2 biến thể ngẫu nhiên mỗi lượt. Bắt đúng >= sodoNeed trang →
+// Quang Xích chốt vốn: CẢ ba phương án góp đều dẫn tới góp 3 triệu — kết truyện
+// không đổi (KICH_BAN_50 nhiệm vụ 42). Không còn đồng hồ; thiếu lỗi → THUA.
 function landAsk(st, def, K) {
   st.asking = true;
-  const page = def.params.sodoPages[st.page];
-  st.optsNow = shuffled(page.opts);
-  K.talk([{ sp: 'Chị Hằng', vi: 'Trang ' + (st.page + 1) + ' — ' + page.title + '. Em cứ xem đi, nhưng xem kỹ quá là chị buồn đấy.' }], {
-    choices: st.optsNow,
-    onPick: (c) => landReply(st, def, c, K),
-  });
+  const pg = st.pageData[st.page];
+  st.optsNow = shuffled(pg.opts);
+  const lines = [{ sp: 'Chị Hằng', vi: 'Trang ' + (st.page + 1) + ' đây: ' + pg.title + '. Em cứ xem thoải mái, sổ thật trăm phần trăm!' }];
+  lines.push({ sp: 'Minh', vi: pg.ask });
+  K.talk(lines, { choices: st.optsNow, onPick: (c) => landReply(st, def, c, K) });
 }
 function landReply(st, def, c, K) {
   if (!st.asking) return;
   st.asking = false;
   const P = def.params;
+  const q = st.pageData[st.page].quip;
   if (c && c.ok) {
     st.found++;
-    K.toast('Soi ra một lỗi thật! (' + st.found + '/' + P.sodoPages.length + ')',
-      'Found a real error! (' + st.found + '/' + P.sodoPages.length + ')', '#8aff6a');
+    K.toast((q ? q.vi + ' ' : '') + 'Đúng rồi! (' + st.found + '/' + P.sodoNeed + ')',
+      (q ? q.en + ' ' : '') + 'Got it! (' + st.found + '/' + P.sodoNeed + ')', '#8aff6a');
   } else {
-    st.time -= P.sodoPenalty;
-    K.toast('Soi thế thì không ra lỗi đâu, mất ' + P.sodoPenalty + ' giây. Chị Hằng: "Chị lật trang nhé em, nhìn lâu mỏi mắt."',
-      'Nothing on this page — lost ' + P.sodoPenalty + ' seconds. Ms. Hang: "Turn to the next page?"', '#ffd166');
+    K.toast('Dòng này bình thường mà. Chị Hằng cười: "Chị lật trang sau nhé."',
+      'That line checks out — wrong page. Ms. Hang: "No worries, next page."', '#ffd166');
   }
   st.page++;
   if (st.page < P.sodoPages.length) { landAsk(st, def, K); return; }
   if (st.found >= P.sodoNeed) {
     st.foundSodo = true;
-    K.toast('Tổng kết: trên quy hoạch là CÁI AO, trong sổ lại ghi là "đất ở". Có vấn đề rồi!',
+    K.toast('Trên quy hoạch, mảnh này là CÁI AO! Có vấn đề rồi!',
       'Verdict: the zoning says FISH POND but the title says "residential land" — that\'s the real error!', '#8aff6a');
     landPitch(st, def, K);
   } else {
@@ -327,9 +389,9 @@ export const CHAPTER = {
   title: 'Chương 9 — Đỉnh nóc kịch trần',
   quote: 'Nhìn ngoài là cái ao, nhìn kỹ thì... đúng là cái ao thật.',
   missions: [
-    // ---- 41. Flex ----
+    // ---- 41. Đại gia một ngày (trước là "Flex" chụp ảnh — đã thay bằng nhiệm vụ lái ô tô) ----
     {
-      id: 'ch9m41', num: 41, title: 'Flex', type: 'ch9_flex', hoso: false,
+      id: 'ch9m41', num: 41, title: 'Đại gia một ngày', type: 'ch9_car', hoso: false,
       giver: {
         name: 'Béo',
         short: 'Béo',
@@ -339,29 +401,59 @@ export const CHAPTER = {
         spot: 'dangphay',
       },
       intro: [
-        { sp: 'Béo', vi: 'Minh! Mày nhìn Facebook của mày đi, ba cái thích, hai cái là mẹ mày. Phải khoe đi chứ!' },
-        { sp: 'Béo', vi: 'Quanh hồ có ba góc chụp đẹp lắm. Vạch sơn ở đấy chuyển màu xanh là đúng giờ vàng, bước vào mà đăng.' },
-        { sp: 'Béo', vi: 'Chưa xanh mà đã vào thì ảnh nhìn giả lắm, hội bóc phốt nó soi ra ngay.' },
-        { sp: 'Minh', vi: 'Nhưng tao có gì để khoe đâu?' },
-        { sp: 'Béo', vi: 'Thì mới phải chụp cho khéo! Gọi một cốc cà phê trứng, chụp ba góc, thành ba cốc.' },
+        { sp: 'Béo', vi: 'Minh! Tao thuê cho mày con ô tô một ngày. Cả phố sẽ tưởng mày giàu.' },
+        { sp: 'Minh', vi: 'Đi thuê thì giàu kiểu gì?' },
+        { sp: 'Béo', vi: 'Thì đừng nói là thuê! Tao lỡ đăng Facebook: "Minh mới mua ô tô, ai đi nhờ cứ gọi."' },
+        { sp: 'Minh', vi: 'Thế có ai gọi không?' },
+        { sp: 'Béo', vi: 'Ba người. Chở cho khéo, xước xe là lộ ngay.' },
       ],
       objective: {
-        vi: 'Đăng 3 bài khoe ở quanh hồ Gươm: bước vào vạch sơn đúng lúc nó chuyển XANH. Vào lúc chưa xanh là bị bóc phốt, bị 3 lần là thua.',
-        en: 'Post 3 photos around Hoan Kiem Lake: step on the paint stripe exactly when it turns GREEN. Walk in too early and you get exposed — 3 exposures and you\'re done.',
+        vi: 'Lái ô tô đón rồi trả 3 người trong 7 phút. Va mạnh 4 lần là móp xe, thua.',
+        en: 'Drive the car to pick up and drop off 3 people within 7 minutes. Four hard hits dent the car — you lose.',
       },
-      params: { good: 3, bust: 3, spotR: 6, greenLo: 0.7, wave: 1.0, sep: 45, angles: [0.35, 2.444, 4.538] },
+      params: {
+        time: 420, crashMax: 4, pickR: 7, dropR: 7, backR: 8, sep: 45,
+        // 6 điểm trên vòng hồ (home 1.35 rad, bước 2π/7 — mỗi chặng ~250-300 m đường đủ rộng)
+        angles: [2.248, 3.145, 4.043, 4.94, 5.838, 0.453],
+        pax: [
+          {
+            name: 'Bà Tư', who: 'Bà Tư', shirt: 0x8d5a97,
+            pick: 'Ô tô mới à? Sao thơm mùi xe khách thế con?',
+            pickEn: 'Is this car new? Why does it smell like a tourist bus, dear?',
+            drop: 'Bà thấy tờ giấy thuê xe dưới ghế rồi. Bà không nói đâu.',
+            dropEn: 'I saw the rental papers under the seat. I won\'t say a word.',
+          },
+          {
+            name: 'anh Phong', who: 'anh Phong', shirt: 0x2f4a6a,
+            pick: 'Xe đẹp đấy. Cho anh đi nhờ về phường, tiện thể xem giấy tờ xe luôn.',
+            pickEn: 'Nice car. Give me a lift back to my ward — and let me see the papers too.',
+            drop: 'Giấy tờ ghi tên cửa hàng cho thuê. Anh em mình biết thế thôi nhé.',
+            dropEn: 'The papers are in the rental shop\'s name. Just between us, yeah.',
+          },
+          {
+            name: 'Lan', who: 'Lan', shirt: 0xe75480,
+            pick: 'Anh Minh mua xe thật à? Sao sau xe dán chữ XE CHO THUÊ?',
+            pickEn: 'Did Minh really buy a car? Why does the back say FOR HIRE?',
+            drop: 'Đi xe máy với anh vẫn vui hơn. Đỡ phải giả vờ.',
+            dropEn: 'Rolling pillion with you is still more fun. Less pretending.',
+          },
+        ],
+      },
       success: [
-        { sp: 'Béo', vi: 'Ba bài lên xu hướng hết! Cả Hà Nội tưởng mày giàu rồi, bác tao vừa nhắn hỏi vay tiền mày kìa.' },
+        { sp: 'Béo', vi: 'Cả phố tin mày giàu rồi! Bác tao vừa nhắn hỏi vay tiền mày kìa.' },
         { sp: 'Minh', vi: 'Đỉnh nóc kịch trần! ...Khoan, vay bao nhiêu cơ?' },
       ],
       fail: [
-        { sp: '', vi: 'Bị bóc phốt ba lần, cả hội vào thả mặt cười. Minh khóa Facebook, tắt máy, đi ngủ sớm.' },
+        { sp: '', vi: 'Xe móp đầu, cửa hàng gọi ba cuộc. Cả phố biết là xe đi thuê.' },
       ],
-      joke: 'Khoe cốc cà phê trứng 80k. Bình luận đầu tiên: "Hôm qua còn nợ tao 20k."',
+      timeoutFail: [
+        { sp: '', vi: 'Hết 7 phút. Béo gọi ba cuộc: "Muộn giờ trả xe rồi! Cả phố biết là mày đi thuê đấy."' },
+      ],
+      joke: 'Khoe ô tô mới. Bình luận đầu tiên: "Hôm qua còn nợ tao 20k."',
       captions: [
-        CAP('Cuộc sống đơn giản: một cốc cà phê, một chiếc xe máy LED, một trái tim ☕', '@anh_xeom2', 'trả 20k đi rồi đơn giản'),
-        CAP('Đỉnh nóc kịch trần bay phấp phới 🚀', '@baTu_nuocche', 'trần nhà mày dột'),
-        CAP('Không cần nhiều tiền. Chỉ cần nhiều... like.', '@lan_shop', 'like nhưng không tin'),
+        CAP('Xe mới đây cả phố ơi! Ai đi nhờ cứ gọi Minh 👑', '@anh_xeom2', 'giấy đăng ký xe đâu rồi anh?'),
+        CAP('Đỉnh nóc kịch trần 🚗💨', '@baTu_nuocche', 'bà vừa thấy tờ thuê xe dưới ghế'),
+        CAP('Có ô tô rồi, từ nay mưa nắng không lo.', '@lan_shop', 'sau xe dán chữ XE CHO THUÊ kìa anh'),
       ],
     },
     // ---- 42. Đất nền ven đô ----
@@ -384,28 +476,46 @@ export const CHAPTER = {
         { sp: 'Quang Xích', vi: 'Khách thật hết đấy em ạ. Anh thuê... à nhầm, anh mời từ sáng.' },
       ],
       objective: {
-        vi: 'Để xe bên đường, đi bộ chen qua đám đông tới bàn chị Hằng rồi soi sổ đỏ. Phải tìm ra lỗi ở ít nhất 2 trong 3 trang. Chọn sai bị trừ giờ, chen đám đông cũng mất vài giây, hết 150 giây là thua.',
-        en: 'Park up, push through the crowd on FOOT to Ms. Hang\'s title table and spot real errors on at least 2 of 3 pages. Wrong picks and shoving through the crowd both cost time; miss the 150-second window and the slot is gone.',
+        vi: 'Để xe bên đường, đi bộ tới bàn chị Hằng. Soi 3 trang sổ đỏ, mỗi trang chỉ ra một dòng vô lý. Đúng 2 trang là được.',
+        en: 'Park up, push through the crowd on FOOT to Ms. Hang\'s table. Inspect 3 title-deed pages and point out the absurd line — 2 pages correct is a pass.',
       },
       params: {
-        time: 150, tableR: 3.5, crowd: 12, sep: 5, scripters: 3,
-        sodoNeed: 2, sodoPenalty: 10,
+        tableR: 3.5, crowd: 12, sep: 5, scripters: 3,
+        sodoNeed: 2,
+        // trang 1 CỐ ĐỊNH (gậy nhiệm vụ 45); trang 2-3 random 1 trong 2 biến thể
         sodoPages: [
-          { title: 'trang quy hoạch', opts: [
-            { vi: '"Bản đồ vẽ chỗ này là cái ao, sao sổ ghi là đất ở?"', ok: true },
-            { vi: 'Khen cái bìa sổ đỏ tươi', ok: false },
-            { vi: 'Lật sổ thật nhanh cho kịp giờ', ok: false },
-          ] },
-          { title: 'trang số thửa', opts: [
-            { vi: '"Số thửa đất trong sổ khác với số trên tờ rơi mà chị?"', ok: true },
-            { vi: 'Ngửi trang giấy, khen thơm mùi mới', ok: false },
-            { vi: 'Khen chữ ký của chị Hằng bay bướm', ok: false },
-          ] },
-          { title: 'trang bản đồ', opts: [
-            { vi: '"Sao mảnh đất này trên bản đồ có hình con cá hả chị?"', ok: true },
-            { vi: 'Khen bản đồ tô màu đẹp', ok: false },
-            { vi: 'Gấp bản đồ lại cho gọn', ok: false },
-          ] },
+          Object.assign({ title: 'thông tin đất' }, { lines: ['Diện tích: 32 m²', 'Loại đất: đất ở, khu dân cư mới', 'Ghi chú: bốn phía là ao, ở giữa cũng là ao'], ask: 'Dòng nào vô lý nhỉ?',
+              quip: { vi: 'Minh: "Thế em mua đất hay mua cái ao hả chị?"', en: 'Minh: "So am I buying land or a pond?"' },
+              opts: [
+                { vi: 'Diện tích: 32 m²', ok: false },
+                { vi: 'Loại đất: đất ở, khu dân cư mới', ok: false },
+                { vi: 'Ghi chú: bốn phía là ao, ở giữa cũng là ao', ok: true } ] }),
+          { title: 'số thửa', variants: [
+            { lines: ['Số thửa: 128', 'Diện tích: 32 m²', 'Ngày cấp: 32/13/2021'], ask: 'Dòng nào vô lý nhỉ?',
+              quip: { vi: 'Minh: "Ngày 32 tháng 13 là ngày nào hả chị?"', en: 'Minh: "Which day is 32/13?"' },
+              opts: [
+                { vi: 'Số thửa: 128', ok: false },
+                { vi: 'Diện tích: 32 m²', ok: false },
+                { vi: 'Ngày cấp: 32/13/2021', ok: true } ] },
+            { lines: ['Ngày cấp: 10/10/2020', 'Số thửa: 128', 'Nguồn gốc: đất do cá trôi bồi lên'], ask: 'Dòng nào vô lý nhỉ?',
+              quip: { vi: 'Minh: "Cá trôi nào bồi được cả mảnh đất hả chị?"', en: 'Minh: "What fish builds a whole plot?"' },
+              opts: [
+                { vi: 'Ngày cấp: 10/10/2020', ok: false },
+                { vi: 'Số thửa: 128', ok: false },
+                { vi: 'Nguồn gốc: đất do cá trôi bồi lên', ok: true } ] } ] },
+          { title: 'bản đồ', variants: [
+            { lines: ['Hình vẽ: một con cá chép', 'Tỉ lệ: 1/200', 'Hướng nhà: Đông Nam'], ask: 'Dòng nào vô lý nhỉ?',
+              quip: { vi: 'Minh: "Bản đồ đất mà lại vẽ con cá chép ạ?"', en: 'Minh: "Why is the land map a drawing of a carp?"' },
+              opts: [
+                { vi: 'Hình vẽ: một con cá chép', ok: true },
+                { vi: 'Tỉ lệ: 1/200', ok: false },
+                { vi: 'Hướng nhà: Đông Nam', ok: false } ] },
+            { lines: ['Tỉ lệ: 1/200', 'Hướng nhà: Đông Nam', 'Đường vào: chèo thuyền 5 phút'], ask: 'Dòng nào vô lý nhỉ?',
+              quip: { vi: 'Minh: "Sáng em đi làm bằng thuyền à chị?"', en: 'Minh: "So I row to work every morning?"' },
+              opts: [
+                { vi: 'Tỉ lệ: 1/200', ok: false },
+                { vi: 'Hướng nhà: Đông Nam', ok: false },
+                { vi: 'Đường vào: chèo thuyền 5 phút', ok: true } ] } ] },
         ],
         pitchOpts: [
           { vi: 'Góp luôn! Em ký ngay đây!', reply: { vi: 'Minh ký cái rẹt. Quang Xích bắt tay thật chặt, tay kia cầm 3 triệu.', en: 'Minh signs. 3 million changes hands, Quang Xich shakes his hand hard.' } },
@@ -419,7 +529,7 @@ export const CHAPTER = {
         { sp: 'Minh', vi: '3 triệu này là ba tháng em nhịn ăn sáng đấy anh ạ. Mà sao quyển sổ đỏ này phai màu ra tay em thế?' },
       ],
       fail: [
-        { sp: '', vi: 'Chưa soi ra lỗi thì chị Hằng đã gập sổ lại cái "bộp". Thử lại nhé: tìm chỗ nào trong sổ vô lý thì chọn!' },
+        { sp: '', vi: 'Chưa tìm ra chỗ sai thì chị Hằng đã gập sổ lại cái "bộp". Thử lại nhé, đọc kỹ từng dòng.' },
       ],
       joke: '"Toàn khách thật em ạ." Một khách thật cầm tờ giấy đọc to: "Ôi đất đẹp quá, mở ngoặc, cười to, đóng ngoặc."',
       captions: [
@@ -590,75 +700,169 @@ function rescuePre(kind) {
 }
 
 export const TYPES = {
-  // ---- 41. Flex — đăng bài quanh hồ đúng "giờ vàng", sai nhịp là bị bóc ----
-  ch9_flex: {
+  // ---- 41. Đại gia một ngày — lái ô tô thuê đón/trả 3 người quanh hồ, xước 4 lần là lộ ----
+  ch9_car: {
     init(st, def, spot, K) {
       const P = def.params;
       st.mine = [];
-      st.good = 0; st.bust = 0; st.i = 0; st.inside = false;
-      st.phase = -Math.PI / 2; // bắt đầu từ đáy sóng: giờ vàng sẽ mở dần
-      st.wasGreen = null; st.lastI = -1; st.hintT = -99;
+      st.i = 0; st.time = P.time; st.crash = 0;
+      st.lastCrash = -99; st.nagT = -99; st.lastLeg = -1; st.lastBx = 0; st.lastBz = 0;
+      st.over = false; st.done = false;
+      st.veh = null; st.glb = null; st.glbMats = null; st.decal = null;
       const lake = lakeOf(K);
       const taken = [{ x: spot.x, z: spot.z }];
-      st.spots = P.angles.map((a) => {
+      st.pts = P.angles.map((a) => {
         const d = K.dryPoint(lake.x + Math.cos(a) * lake.rx * 1.22, lake.z + Math.sin(a) * lake.rz * 1.22);
         const p = spreadPoint(d.x, d.z, P.sep, taken, K);
         taken.push(p);
         return p;
       });
-      for (const p of st.spots) {
-        placeMine(st, K, cafeTable(K, p.x, groundAt(K, p.x, p.z), p.z));
+      // onCrash bắn MỖI khung hình khi impact > 6 → nguội 1.2 s theo đồng hồ nhiệm vụ
+      st.onHit = (imp) => {
+        if (st.over || st.done) return;
+        if (st.t - st.lastCrash < 1.2) return;
+        st.lastCrash = st.t;
+        st.crash++;
+        K.toast('Xước xe rồi! (' + st.crash + '/' + P.crashMax + ')',
+          'The car got dented! (' + st.crash + '/' + P.crashMax + ')', '#ff4d6d');
+        if (st.crash >= P.crashMax) { st.over = true; K.fail(); }
+      };
+      // Xe thuê trắng cạnh điểm gặp, theo hướng người chơi đang nhìn
+      const pl = (K.ctx && K.ctx.player) || {};
+      const ps = pl.state || pl;
+      const h = ps.heading || 0;
+      const fx = Math.sin(h), fz = Math.cos(h);
+      st.home = { x: spot.x + fx * 2.4, z: spot.z + fz * 2.4 };
+      if (K.ctx && K.ctx.vehicleTypes && K.ctx.vehicleTypes.car) {
+        try {
+          st.veh = K.ctx.vehicleTypes.car({
+            x: st.home.x, z: st.home.z, heading: h, colorIdx: 6,
+            onCrash: (imp) => { try { st.onHit(imp); } catch (_) {} },
+          });
+        } catch (_) { st.veh = null; }
       }
-      K.setBeacon([{ x: st.spots[0].x, z: st.spots[0].z, color: 0x9aa0a6, h: 2.2, paint: true }]);
+      if (st.veh) { swapCarGlb(st, K); addDecal(st, K); }
+      // Béo đứng cạnh xe (xe máy của Minh vẫn để chỗ cũ — không đụng gì)
+      st.beo = { x: spot.x + fz * 1.6, z: spot.z - fx * 1.6 };
+      K.addProp(K.makeNpc(0xffb84d, null, 'Béo'), st.beo.x, st.beo.z);
+      // 3 hành khách chờ tại 6 điểm trên vòng hồ (đón ở điểm chẵn, trả ở điểm lẻ)
+      st.paxL = P.pax.map((q, i2) => {
+        const pt = st.pts[i2 * 2];
+        // stub nguyên thủy: chế độ không scene (smoke) — board/alight đồng bộ
+        const stub = {
+          gone: false, st: 'wait', name: q.name,
+          grp: { position: { x: pt.x, y: 0, z: pt.z } },
+          board(o) {
+            if (this.st === 'wait' || this.st === 'idle') { this.st = 'seat'; if (o && o.onSeated) o.onSeated(this); }
+          },
+          alight(o) {
+            if (this.st === 'seat') { this.st = 'idle'; if (o && o.after) o.after(this); }
+          },
+          respawn() {}, dispose() { this.gone = true; },
+        };
+        if (!K.pax) return stub;
+        const custom = K.realPerson ? K.realPerson(q.shirt, q.who) : undefined;
+        const p = K.pax({ x: pt.x, z: pt.z, custom: custom || undefined, name: q.name });
+        return p || stub;
+      });
+      K.setBeacon([{ x: st.pts[0].x, z: st.pts[0].z, color: 0x9aa0a6, h: 2.2 }]);
+      K.toast('Xe thuê màu trắng ngay cạnh Béo, bấm E để lên',
+        'The white rental car is next to Beo — press E to get in', '#ffd166');
     },
     tick(h, st, def, K) {
-      if (K.dead()) return;
+      if (K.dead() || st.over) return;
       const P = def.params;
-      st.phase += h * P.wave;
-      const timing = (Math.sin(st.phase) + 1) / 2;
-      const green = timing >= P.greenLo;
-      if (green && st.wasGreen === false && st.t - st.hintT > 4) {
-        st.hintT = st.t;
-        K.toast('Giờ vàng mở — vạch sơn xanh rồi!', 'Golden window is open — the stripe turned green!', '#8aff6a');
+      st.time -= h;
+      if (st.time <= 0) { st.time = 0; st.over = true; K.fail(def.timeoutFail); return; }
+      const v = st.veh;
+      const pl = (K.ctx && K.ctx.player) || {};
+      const ps = pl.state || pl;
+      const onCar = !ps.onFoot && !!ps.vehicle && (!v || ps.vehicle === v);
+      const wrongVeh = !ps.onFoot && !!ps.vehicle && v && ps.vehicle !== v;
+      if (wrongVeh && st.t - st.nagT > 6) {
+        st.nagT = st.t;
+        K.toast('Nhầm xe rồi, quay lại cái xe trắng!',
+          "That's not the rental car — get back to the white one!", '#ffd166');
       }
-      if (green !== st.wasGreen || st.i !== st.lastI) {
-        st.wasGreen = green; st.lastI = st.i;
-        K.setBeacon([{ x: st.spots[st.i].x, z: st.spots[st.i].z, color: green ? K.KIT.uiGreen : 0x9aa0a6, h: 2.2, paint: true }]);
+      // Chặng: st.i chẵn = đón người st.i/2; lẻ = trả người (st.i−1)/2; 6 = trả xe
+      const i = st.i;
+      let tx, tz, tcol;
+      if (i >= 6) { tx = st.home.x; tz = st.home.z; tcol = 0xffd166; }
+      else if (i % 2 === 0) {
+        const p = st.paxL[i / 2];
+        const gp = (p && p.grp && p.grp.position) || st.pts[i];
+        tx = gp.x; tz = gp.z; tcol = 0x9aa0a6;
+      } else { tx = st.pts[i].x; tz = st.pts[i].z; tcol = 0xffd166; }
+      if (i !== st.lastLeg || Math.abs(tx - st.lastBx) > 1.5 || Math.abs(tz - st.lastBz) > 1.5) {
+        st.lastLeg = i; st.lastBx = tx; st.lastBz = tz;
+        K.setBeacon([{ x: tx, z: tz, color: tcol, h: 2.2 }]);
       }
-      const p = st.spots[st.i];
-      const inside = K.dist(p.x, p.z) <= P.spotR;
-      if (inside && !st.inside) {
-        st.inside = true;
-        if (green) {
-          st.good++;
-          K.toast('Ảnh đẹp quá, lên xu hướng rồi! (' + st.good + '/' + P.good + ')',
-            'Posted at the golden moment! (' + st.good + '/' + P.good + ')', '#8aff6a');
-          if (st.good >= P.good) { K.succeed(); return; }
-        } else {
-          st.bust++;
-          K.toast('Vòng chưa xanh mà! Ảnh nhìn giả quá, bị bóc phốt rồi! (' + st.bust + '/' + P.bust + ')',
-            'Stepped in before green — over-flexed, exposed! (' + st.bust + '/' + P.bust + ')', '#ff4d6d');
-          if (st.bust >= P.bust) { K.fail(); return; }
+      if (!onCar || K.speed() >= 2) return;
+      const d = K.dist(tx, tz);
+      if (i >= 6) {
+        if (d <= P.backR) { st.over = true; K.succeed(); }
+        return;
+      }
+      if (i % 2 === 0) {
+        const q = P.pax[i / 2];
+        const p = st.paxL[i / 2];
+        if ((p.st === 'wait' || p.st === 'idle') && d <= P.pickR) {
+          st.i++;
+          K.toast('Đón ' + q.name + ' lên xe…', 'Picking up ' + q.name + '…', '#8aff6a');
+          if (p.board) p.board({ onSeated: () => K.talk([{ sp: q.name, vi: q.pick }]) });
         }
-        st.i = (st.i + 1) % st.spots.length;
-      } else if (!inside) {
-        st.inside = false;
+      } else {
+        const q = P.pax[(i - 1) / 2];
+        const p = st.paxL[(i - 1) / 2];
+        if (p.st === 'seat') {
+          if (d <= P.dropR) {
+            st.i++;
+            if (p.alight) p.alight({ after: () => K.talk([{ sp: q.name, vi: q.drop }]) });
+            const done = st.i / 2;
+            if (done < 3) {
+              K.toast('Đã trả ' + q.name + '. Còn ' + (3 - done) + ' người nữa.',
+                'Dropped off ' + q.name + '. ' + (3 - done) + ' to go.', '#8aff6a');
+            } else {
+              K.toast('Đủ 3 người rồi — trả xe lại chỗ Béo!',
+                'All 3 dropped off — return the car to Beo!', '#ffd166');
+            }
+          }
+        } else if (p.st === 'wait' || p.st === 'idle' || p.st === 'home') {
+          st.i--; // khách bị rơi khỏi xe (bị bắt/chết/quá lâu) → đón lại
+        }
       }
     },
     hud(st, def, en) {
       const P = def.params;
-      const timing = (Math.sin(st.phase) + 1) / 2;
-      const green = timing >= P.greenLo;
-      const head = en
-        ? (green ? 'POST NOW!' : 'wait for the golden window...')
-        : (green ? 'ĐÚNG LÚC — VÀO VÒNG!' : 'chờ giờ vàng…');
-      const tail = en
-        ? ' · good ' + st.good + '/' + P.good + ' · exposed ' + st.bust + '/' + P.bust
-        : ' · tốt ' + st.good + '/' + P.good + ' · bị bóc ' + st.bust + '/' + P.bust;
-      return { prog: head + tail, bar: timing };
+      const tsec = Math.max(0, Math.ceil(st.time));
+      const mm = Math.floor(tsec / 60), ss = String(tsec % 60).padStart(2, '0');
+      let phase;
+      if (st.i >= 6) phase = en ? 'return the car to Beo' : 'trả xe lại chỗ Béo';
+      else if (st.i % 2 === 0) phase = (en ? 'pick up ' : 'đón ') + P.pax[st.i / 2].name;
+      else phase = (en ? 'drop off ' : 'trả ') + P.pax[(st.i - 1) / 2].name;
+      const prog = phase + ' · ' + (en ? 'hits ' : 'va chạm ') + st.crash + '/' + P.crashMax +
+        ' · ' + mm + ':' + ss;
+      return { prog, bar: Math.max(0, Math.min(1, st.time / P.time)) };
     },
     end(st, def, K) {
+      st.done = true;
       clearMine(st);
+      // nếu còn ngồi trong xe thuê thì cho xuống trước khi xóa xe
+      try {
+        const pl = K.ctx && K.ctx.player;
+        const ps = (pl && (pl.state || pl)) || {};
+        if (!ps.onFoot && ps.vehicle && st.veh && ps.vehicle === st.veh && pl.detachVehicle) pl.detachVehicle();
+      } catch (_) {}
+      if (st.decal) {
+        try {
+          if (st.decal.mesh.parent) st.decal.mesh.parent.remove(st.decal.mesh);
+          st.decal.geo.dispose(); st.decal.mat.dispose(); st.decal.tex.dispose();
+        } catch (_) {}
+        st.decal = null;
+      }
+      if (st.glbMats) { for (const m of st.glbMats) { try { m.dispose(); } catch (_) {} } st.glbMats = null; }
+      st.glb = null; // geometry/material GLB là cache chung — không dispose
+      if (st.veh) { try { st.veh.dispose(); } catch (_) {} st.veh = null; }
     },
   },
   // ---- 42. Đất nền ven đô — chen đám đông tới bàn, soi sổ đỏ, vẫn góp vốn ----
@@ -667,9 +871,13 @@ export const TYPES = {
       const P = def.params;
       st.mine = [];
       st.phase = 'crowd';
-      st.time = P.time;
       st.foundSodo = false;
       st.found = 0; st.page = 0;
+      // random biến thể trang 2-3 mỗi lượt chơi (trang 1 cố định — gậy nhiệm vụ 45)
+      st.pageData = P.sodoPages.map((pg) => {
+        const v = pg.variants ? pg.variants[Math.floor(Math.random() * pg.variants.length)] : pg;
+        return { title: pg.title, lines: v.lines, quip: v.quip, ask: v.ask, opts: v.opts };
+      });
       st.npcCool = -99;
       st.parkT = -99; // throttle toast "phải xuống xe"
       st.asking = false;
@@ -719,12 +927,10 @@ export const TYPES = {
     },
     tick(h, st, def, K) {
       if (K.dead()) return;
-      if (st.asking) return; // thoại đang mở: đồng hồ đứng
+      if (st.asking) return; // thoại đang mở: đứng đây chờ chọn
       const P = def.params;
-      st.time -= h;
-      if (st.time <= 0) { st.time = 0; K.fail(); return; }
       if (st.phase !== 'crowd') return;
-      // Chen đám đông: sát nhau là có toast gag TRỪ GIỜ — đám đông là cản trở thật
+      // Chen đám đông: sát nhau là có toast gag cho vui — KHÔNG trừ gì hết
       let near = null, nd = 2.2;
       for (const c of st.crowd) {
         const d = Math.hypot(c.x - K.px(), c.z - K.pz());
@@ -732,14 +938,12 @@ export const TYPES = {
       }
       if (near && st.t - st.npcCool > 2.5) {
         st.npcCool = st.t;
-        const pen = near.script ? 3 : 2;
-        st.time -= pen;
         if (near.script) {
-          K.toast('Một khách thật cầm giấy đọc: "Ôi đất đẹp quá, mở ngoặc, cười to." Chen qua mất ' + pen + ' giây.',
-            'A real customer is reading the wrong script: "What a beautiful plot... (flips page) ...laughs out loud." — pushing past costs ' + pen + 's.', '#ffd166');
+          K.toast('Một khách thật cầm giấy đọc to: "Ôi đất đẹp quá, mở ngoặc, cười to, đóng ngoặc." Chen qua mất cả buổi.',
+            'A real customer is reading the wrong script out loud: "What a beautiful plot... (flips page) ...laughs out loud." — squeezing past takes ages.', '#ffd166');
         } else {
-          K.toast('Đông quá, chen mãi mới qua, mất ' + pen + ' giây.',
-            'The crowd is packed tight — you squeeze through, but it costs ' + pen + 's.', '#ffd166');
+          K.toast('Đông quá, chen mãi mới qua được một chút.',
+            'The crowd is packed tight — you squeeze through, barely.', '#ffd166');
         }
       }
       if (K.dist(st.table.x, st.table.z) <= P.tableR) {
@@ -757,18 +961,19 @@ export const TYPES = {
     },
     hud(st, def, en) {
       const P = def.params;
-      const t = Math.max(0, Math.ceil(st.time));
+      const pgN = Math.min(st.page + 1, P.sodoPages.length);
       const where = en
         ? (st.phase === 'crowd' ? 'Push through the crowd to Ms. Hang\'s table'
-          : st.phase === 'sodo' ? 'Inspect the land title — find the real error'
+          : st.phase === 'sodo' ? 'Inspect the title deed — point out the absurd line'
             : 'Quang Xich is closing the investment')
         : (st.phase === 'crowd' ? 'Chen đám đông tới bàn chị Hằng'
-          : st.phase === 'sodo' ? 'Soi sổ đỏ — tìm lỗi thật'
+          : st.phase === 'sodo' ? 'Soi sổ đỏ — chỉ ra dòng vô lý'
             : 'Quang Xích đang mời góp tiền');
       const tail = en
-        ? ' · ' + t + 's left · errors found ' + st.found + '/' + P.sodoPages.length
-        : ' · ' + t + ' giây · lỗi đã soi ra ' + st.found + '/' + P.sodoPages.length;
-      return { prog: where + tail, bar: Math.max(0, st.time / P.time) };
+        ? ' · page ' + pgN + '/' + P.sodoPages.length + ' · caught ' + st.found + '/' + P.sodoNeed
+        : ' · trang ' + pgN + '/' + P.sodoPages.length + ' · bắt đúng ' + st.found + '/' + P.sodoNeed;
+      const bar = st.phase === 'invest' ? 1 : st.found / P.sodoNeed;
+      return { prog: where + tail, bar: Math.min(1, Math.max(0, bar)) };
     },
     key(e, st, def, K) {
       if (!st.asking) return false;

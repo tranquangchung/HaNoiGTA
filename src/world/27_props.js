@@ -266,9 +266,9 @@ export function buildProps(THREE, city, opts = {}) {
     for (let i = 0; i < signMats.length; i++) signMats[i].emissiveIntensity = 0.12 + nk * 1.0;
     lanMat.emissiveIntensity = 0.04 + nk * 2.1;   // daylight: unlit red silk, not glowing discs
     headMat.emissiveIntensity = 0.4 + nk * 2.6;
-    glowMat.opacity = nk * 0.8;
+    glowMat.opacity = nk;               // code141 loi 8: full-strength lamp glow sprites
     glowPts.visible = nk > 0.03;
-    poolMat.opacity = nk * 0.30;
+    poolMat.opacity = nk;                // code141 loi 8: pools at full strength (no real lights)
     poolMesh.visible = nk > 0.03;
     const wet = (ctx && ctx.weather && ctx.weather.wetness) ? ctx.weather.wetness() : 0;
     streakMat.opacity = nk * (0.10 + 0.45 * wet);

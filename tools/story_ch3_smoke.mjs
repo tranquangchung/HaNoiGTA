@@ -170,7 +170,10 @@ function makeK(env) {
     props: [],
     kerb: (p) => ({ ...p }),   // no streets in this stub: the spot is already off the road
     addProp: (obj, x, z) => { K.props.push({ obj, x, z }); return obj; },
-    dropProp: () => {},
+    dropProp: (obj) => {
+      const i = K.props.findIndex((p) => p.obj === obj);
+      if (i >= 0) K.props.splice(i, 1);
+    },
     makeNpc: (color, bag) => ({ npc: true, color, bag }),
     makeParkedScooter: (color) => ({ scooter: true, color }),
     // LOI #64: K.pax trả null — đúng contract headless của hệ pax (#56): không
@@ -891,31 +894,42 @@ section('T10f — m13 SUA mục 17: HUD báo số giây đèn (redlight ưu tiê
   checkHud(r2, 'T10f-ii');
 }
 
-// ---------------- m14 ch3_fog: T13 thắng + chọn người thương, T14 lạc đường ----------------
-section('T13 — m14 vòng hồ Tây trong sương: 4 chặng, chọn Nhi, sương trả về');
+// ---------------- m14 ch3_fog: T13 thắng + chọn người thương, T13b giọng lạ, T14 lạc đường ----------------
+section('T13 — m14 nửa vòng hồ Tây trong sương: 2 chặng, ngã rẽ + xe ngược chiều, chọn Nhi');
 {
   const env = makeEnv();
-  const drive = followWps((s) => (s.wp <= 4 ? s.wps[s.wp] : null), 10);
+  const drive = followWps((s) => (s.wp <= 2 ? s.wps[s.wp] : null), 10);
   let fogSeen = null;
+  let impT = 5;
   const r = runMission(env, 'ch3_fog', 'thannien', (st, K, bot, t, h) => {
     if (t > 2 && fogSeen === null) fogSeen = env.ctx.scene.fog.density;
+    // SUA V3: hai cú va chạm giả (t=5, t=60) — nhiệm vụ phải nhắc đi chậm lại
+    if (t >= 5 && impT === 5) { impT += 1; env.ctx.state.impact = { t: impT, speed: 25, x: bot.x, z: bot.z }; }
+    if (t >= 60 && impT === 6) { impT += 1; env.ctx.state.impact = { t: impT, speed: 25, x: bot.x, z: bot.z }; }
     drive(st, K, bot, t, h);
-  }, 350);
+  }, 300);
   ok(r.K.won, 'thắng (won)');
   ok(r.K.failCount === 0 && r.K.succeedCount === 1, 'succeed đúng 1 lần');
-  ok(r.st.wps.length === 5, '5 mốc (4 chặng + khép vòng) — nhận ' + r.st.wps.length);
-  // SUA mục 8: polyline kiểm "lạc" gồm mốc giữa im lặng (5 mốc chặng + 4 giữa)
-  ok(r.st.line && r.st.line.length === 9,
-    'T13: polyline lạc = 9 điểm (5 mốc + 4 giữa) — nhận ' + (r.st.line ? r.st.line.length : 'undefined'));
+  // SUA V3 (code139): tuyến rút ngắn còn nửa vành hồ — 3 mốc, 2 chặng
+  ok(r.st.wps.length === 3, '3 mốc (xuất phát + giữa + cuối) — nhận ' + r.st.wps.length);
+  ok(r.st.line && r.st.line.length === 5,
+    'T13: polyline lạc = 5 điểm (3 mốc + 2 giữa) — nhận ' + (r.st.line ? r.st.line.length : 'undefined'));
   ok(r.st.line && r.st.line[0] === r.st.wps[0] && r.st.line[2] === r.st.wps[1] &&
-    r.st.line[4] === r.st.wps[2] && r.st.line[6] === r.st.wps[3] && r.st.line[8] === r.st.wps[4],
-    'T13: mốc chặng ở chỉ số chẵn, mốc giữa xen kẽ (SUA mục 8)');
+    r.st.line[4] === r.st.wps[2],
+    'T13: mốc chặng ở chỉ số chẵn, mốc giữa xen kẽ');
   ok(r.st.done === true, 'cờ done đã bật');
-  ok(r.K.talkCalls.length === 4, '4 lần thoại (3 chặng + final) — nhận ' + r.K.talkCalls.length);
+  ok(r.st.forkDone === true && r.st.forkPicked === true, 'T13: ngã rẽ giọng lạ đã hỏi và được chọn');
+  ok(r.st.carDone === true && r.st.car === null, 'T13: xe ngược chiều đã xuất hiện và dọn sạch');
+  ok(r.K.talkCalls.length === 3, '3 lần thoại (giữa chặng + ngã rẽ + final) — nhận ' + r.K.talkCalls.length);
+  ok(countToasts(r.K, 'Đi chậm lại, sương dày lắm!') === 3,
+    'T13: 2 cú va chạm + 1 lần vượt xe nhanh đều nhắc "Đi chậm lại, sương dày lắm!" — nhận ' +
+    countToasts(r.K, 'Đi chậm lại, sương dày lắm!'));
+  ok(countToasts(r.K, 'Kéttt! Suýt nữa thì đâm') === 1, 'T13: vượt xe ngược chiều nhanh có rít ga');
   // SUA mục 7: lời các chặng trong sương — Minh xưng "anh", gọi giọng nói "em", không "chị"
   ok(r.K.talkCalls.every((tc) => tc.lines.every((l) => l.sp !== 'Minh' || l.vi.indexOf('chị') < 0)),
     'T13: Minh không gọi giọng trong sương là "chị" (SUA mục 7)');
-  ok(r.K.talkCalls.some((tc) => tc.lines.some((l) => l.sp === 'Minh' && l.vi.indexOf(' em ') >= 0)),
+  ok(r.K.talkCalls.some((tc) => tc.lines.some((l) => l.sp === 'Minh' &&
+    (l.vi.indexOf(' em ') >= 0 || l.vi.indexOf('Em ') >= 0))),
     'T13: Minh gọi giọng trong sương là "em" (ít nhất 1 câu)');
   ok(fogSeen === 0.02, 'sương dày 0.02 trong lúc chạy — nhận ' + fogSeen);
   ok(env.ctx.scene.fog.density === 0.0018, 'mật độ sương trả về như cũ sau end');
@@ -930,8 +944,30 @@ section('T13 — m14 vòng hồ Tây trong sương: 4 chặng, chọn Nhi, sươ
     'T13: toast mở đầu dùng "nhé" không dùng "nha" (SUA V2 mục 3)');
   ok(r.K.talkCalls.every((tc) => tc.lines.every((l) => String(l.vi).indexOf('cho anh đó') < 0)),
     'T13: lời thoại (gồm FINALE) không còn "đó" cuối câu (SUA V2 mục 3)');
-  ok(r.t > 150 && r.t < 300, 'vòng hồ ~2.1km ở 10 m/s — nhận ' + r.t.toFixed(1) + 's');
+  ok(r.t > 90 && r.t < 200, 'nửa vòng hồ ~1.15km ở 10 m/s (SUA V3 rút ngắn) — nhận ' + r.t.toFixed(1) + 's');
   checkHud(r, 'T13');
+}
+
+section('T13b — m14 theo GIỌNG LẠ: vòng lại "vũng chuồng gà" rồi về tuyến, vẫn thắng');
+{
+  const env = makeEnv();
+  env.pickIdx = 1;   // chọn "đường tắt bên trái"
+  const drive = followWps((s) => s.decoy || (s.wp <= 2 ? s.wps[s.wp] : null), 10);
+  let sawDecoy = false, backOnRoute = false;
+  const r = runMission(env, 'ch3_fog', 'thannien', (st, K, bot, t, h) => {
+    if (st.decoy) sawDecoy = true;
+    else if (sawDecoy && st.wp === 2 && !st.done) backOnRoute = true;
+    drive(st, K, bot, t, h);
+  }, 300);
+  ok(r.K.won, 'T13b: theo giọng lạ vẫn thắng (không fail)');
+  ok(sawDecoy && backOnRoute, 'T13b: beacon sang điểm vòng rồi quay lại tuyến chính');
+  ok(r.K.talkCalls.length === 4, 'T13b: 4 lần thoại (giữa + ngã rẽ + chuồng gà + final) — nhận ' + r.K.talkCalls.length);
+  ok(r.K.talkCalls[2] && r.K.talkCalls[2].lines[0] &&
+    r.K.talkCalls[2].lines[0].vi.indexOf('chuồng gà') >= 0,
+    'T13b: thoại vòng lại nói về vũng chuồng gà');
+  ok(r.K.failCount === 0, 'T13b: không fail');
+  ok(r.t > 90 && r.t < 240, 'T13b: quãng vòng ngắn — nhận ' + r.t.toFixed(1) + 's');
+  checkHud(r, 'T13b');
 }
 
 section('T14 — m14 rời tuyến quá 15s trong sương: thua, sương vẫn trả về');
@@ -946,6 +982,7 @@ section('T14 — m14 rời tuyến quá 15s trong sương: thua, sương vẫn t
   ok(r.st.done === true, 'cờ done đã bật trước khi fail');
   ok(countToasts(r.K, 'Sương dày quá') === 1, 'có toast cảnh báo lạc');
   ok(r.K.talkCalls.length === 0, 'chưa chặng nào hoàn thành');
+  ok(countToasts(r.K, 'Đi chậm lại, sương dày lắm!') === 0, 'T14: không va chạm thì không nhắc đi chậm');
   ok(env.ctx.scene.fog.density === 0.0018, 'mật độ sương trả về như cũ khi thua');
   ok(Math.abs(r.t - 15) < 0.5, 'thua đúng 15s lạc — nhận ' + r.t.toFixed(1) + 's');
   checkHud(r, 'T14');

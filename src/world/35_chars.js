@@ -342,7 +342,9 @@ async function loadTemplate(THREE, loader, base, fam, name, material) {
 // riders, far figures) holds a motorbike bar. BAR is in the rider's own frame
 // (origin at the feet of the standing figure, +z forward); bike models put their
 // bar there. Returns the two hand orientations in that frame, for the player's IK.
-export const BAR = { x: 0.24, y: 1.13, z: 0.40, wristUp: 0.05, wristBack: 0.08 };
+// code122 loi 18: wrists on the GLB bar grip ENDS (x +-0.29, tube y 1.06, z 0.42),
+// not inboard-and-high (old 0.24/1.13), which read as crossed arms in front view
+export const BAR = { x: 0.29, y: 1.06, z: 0.42, wristUp: 0.045, wristBack: 0.07 };
 function gripBars(THREE, scene, clip) {
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const inst = skelClone(scene), mixer = new THREE.AnimationMixer(inst);
@@ -365,7 +367,9 @@ function gripBars(THREE, scene, clip) {
     const W = V(side * BAR.x, BAR.y + BAR.wristUp, BAR.z - BAR.wristBack), S = P(ua);
     const L1 = S.distanceTo(P(la)), L2 = P(la).distanceTo(P(hd));
     const dir = W.clone().sub(S), d = Math.min(dir.length(), L1 + L2 - 0.012); dir.normalize();
-    const pole = V(0.75 * side, -0.6, -0.25); pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+    // code122 loi 18: elbow down + barely out (old 0.75/-0.6 flared the elbows
+    // outward so the forearms crossed in front of the chest)
+    const pole = V(0.45 * side, -0.7, -0.15); pole.addScaledVector(dir, -pole.dot(dir)).normalize();
     const c = Math.min(1, Math.max(-1, (d * d + L1 * L1 - L2 * L2) / (2 * d * L1)));
     aim(ua, la, S.clone().addScaledVector(dir, L1 * c).addScaledVector(pole, L1 * Math.sqrt(1 - c * c)));
     aim(la, hd, W);

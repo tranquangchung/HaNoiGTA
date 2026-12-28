@@ -715,6 +715,8 @@ function shopStallProp(K) {
 function initNails(st, def, spot, K) {
   const P = def.params;
   st.phase = 'scatter'; st.i = 0; st.over = false; st.nagCd = 0;
+  st.time = P.time; st.seen = false; st.seenT = -99;
+  st.asked = false; // one-shot choice dialog at the first flag
   if (!st.home) st.home = { x: spot.x, z: spot.z };
   const va = K.resolveSpot('va');
   // Trước tiệm ("trước tiệm nó"): 6 m từ nút va về phía điểm hẹn
@@ -733,14 +735,32 @@ function initNails(st, def, spot, K) {
     st.stops.push({ x: p.x, z: p.z });
   }
   st.heading = Math.atan2(st.hx - st.home.x, st.hz - st.home.z);
+  // Ông bảo vệ đi tuần: qua lại dọc tuyến, lệch một bên đường — random phía + vị
+  // đầu mỗi lượt chơi để lần sau không giống lần trước.
+  st.routeLen = Math.max(1, d);
+  st.patSide = Math.random() < 0.5 ? 1 : -1;
+  st.patT = 0.15 + Math.random() * 0.7; st.patDir = Math.random() < 0.5 ? 1 : -1;
+  st.patSpd = P.patrolSpd * (0.85 + Math.random() * 0.3);
+  const rx = -(st.hz - st.home.z), rz = (st.hx - st.home.x);
+  const rl = Math.max(0.001, Math.hypot(rx, rz));
+  st.patOff = { x: (rx / rl) * P.patrolOff * st.patSide, z: (rz / rl) * P.patrolOff * st.patSide };
+  const pp = patrolPoint(st);
+  st.pat = K.addProp(K.makeNpc(0x2f6fb3, null, 'Bảo vệ'), pp.x, pp.z);
   // Khoảng cách cho HUD — tick cập nhật lại mỗi giây; hud(st,def,en) không có K.
   st.dStop = K.dist(st.stops[0].x, st.stops[0].z);
   st.dHome = K.dist(st.home.x, st.home.z);
   st.dShop = K.dist(st.hx, st.hz);
   // label rõ ràng — tránh nearName gán tên phố gần đó (sai phố thật của điểm rải đinh)
-  K.setBeacon([{ x: st.stops[0].x, z: st.stops[0].z, color: K.KIT.uiGold, h: 14, label: 'Điểm rải đinh 1/4' }]);
-  K.toast('Rải đinh ở 4 điểm trước tiệm vá xe ông Ba. Tới lá cờ đầu tiên đi!',
-    'Scatter nails in front of Ong Ba\'s repair shop — 4 spots along the way. First one is marked, ride!', '#ffd166');
+  K.setBeacon([{ x: st.stops[0].x, z: st.stops[0].z, color: K.KIT.uiGold, h: 14, label: 'Điểm rải đinh 1/2' }]);
+  K.toast('Rải đinh ở 2 lá cờ vàng. Ông bảo vệ nhìn sang thì chờ đã!',
+    'Scatter nails at 2 spots in front of Ong Ba\'s shop. A guard patrols the street — wait until he looks away!', '#ffd166');
+}
+// Vị trí ông bảo vệ tại thời điểm hiện tại (trục home→tiệm, lệch bên patOff)
+function patrolPoint(st) {
+  return {
+    x: st.home.x + (st.hx - st.home.x) * st.patT + st.patOff.x,
+    z: st.home.z + (st.hz - st.home.z) * st.patT + st.patOff.z,
+  };
 }
 // BUG_165752: public hook into the nails addon (setFlat/fixFlat are its public
 // API). The m40 script says a nail rolls out of Minh's pocket at the alley
@@ -755,10 +775,61 @@ function nailsApi(K) {
 function tickNails(h, st, def, K) {
   const P = def.params;
   if (st.over) return;
+  // Long clock (300s): careless play can still lose, newcomers get plenty of time
+  st.time -= h;
+  if (st.time <= 0) { st.time = 0; st.over = true; K.fail(); return; }
+  // Ông bảo vệ đi tuần qua lại + soi tầm nhìn (trong P.sightR và đang quay về phía người chơi)
+  st.patT += st.patDir * st.patSpd * h / st.routeLen;
+  if (st.patT > 1) { st.patT = 1; st.patDir = -1; }
+  if (st.patT < 0) { st.patT = 0; st.patDir = 1; }
+  const pp = patrolPoint(st);
+  if (st.pat) {
+    st.pat.position.set(pp.x, st.pat.position.y, pp.z);
+    st.pat.rotation.y = Math.atan2((st.hx - st.home.x) * st.patDir, (st.hz - st.home.z) * st.patDir);
+  }
+  const vx = K.px() - pp.x, vz = K.pz() - pp.z;
+  const vd = Math.max(0.001, Math.hypot(vx, vz));
+  const fx = Math.sin(st.pat.rotation.y), fz = Math.cos(st.pat.rotation.y);
+  st.seen = vd < P.sightR && ((vx / vd) * fx + (vz / vd) * fz) > P.sightDot;
   if (st.phase === 'scatter') {
     const s = st.stops[st.i];
     st.dStop = K.dist(s.x, s.z);
     if (st.dStop < P.stopR) {
+      // Một lần chọn lựa ở lá cờ đầu: chờ ông bảo vệ quay đi vs rải vội.
+      // Chọn rải vội = bị bắt quả tang ngay (lối THUA của lối chơi cẩu thả).
+      if (!st.asked) {
+        st.asked = true;
+        const opts = [
+          { vi: 'Chờ ông ấy quay đi đã.', ok: true },
+          { vi: 'Rải luôn cho nhanh, ông ấy không thấy đâu.', ok: false },
+        ];
+        st.optsNow = opts;
+        K.talk([{ sp: 'Minh', vi: 'Đến điểm rải đinh đầu tiên. Ông bảo vệ vẫn đang đi tuần kia...' }], {
+          choices: opts,
+          onPick: (c) => {
+            st.optsNow = null;
+            if (c && c.ok) {
+              K.toast('Minh giả vờ buộc dây giày, chờ ông bảo vệ quay đi.',
+                'Ease back and hold your breath until the guard turns away.', '#8aff6a');
+            } else {
+              st.over = true;
+              K.toast('Vừa cúi xuống thì ông bảo vệ quay lại. Ông ấy thấy hết!',
+                'The instant you crouched to scatter, the guard turned around — he saw all of it.', '#ff4d6d');
+              K.fail();
+            }
+          },
+        });
+        return;
+      }
+      if (st.seen) {
+        // Đang bị nhìn: không rải được — chờ ông bảo vệ quay đi (throttle toast)
+        if (st.t - st.seenT > P.nagSeenCd) {
+          st.seenT = st.t;
+          K.toast('Ông bảo vệ đang nhìn! Chờ ông ấy quay đi đã.',
+            'The guard is looking right at you — hold still until he turns away!', '#ffd166');
+        }
+        return;
+      }
       const g = K.addProp(nailStripProp(K), s.x, s.z);
       g.rotation.y = st.heading + (st.i % 2 ? 0.3 : -0.3);
       st.i++;
@@ -766,11 +837,11 @@ function tickNails(h, st, def, K) {
         st.phase = 'leave';
         st.dl0 = Math.max(1, K.dist(st.home.x, st.home.z));
         K.setBeacon([{ x: st.home.x, z: st.home.z, color: K.KIT.uiGold, h: 14 }]);
-        K.toast('Rải xong cả 4 điểm! Giờ đi thẳng về điểm hẹn, đừng dừng lại.',
-          'All 4 spots down! Now ride straight back to the meeting point — no stopping, no looking back.', '#8aff6a');
+        K.toast('Rải xong cả 2 điểm! Giờ đi thẳng về điểm hẹn, đừng dừng lại.',
+          'Both spots down! Now ride straight back to the meeting point — no stopping, no looking back.', '#8aff6a');
       } else {
-        K.toast('Rải xong điểm ' + st.i + '/4.', 'Nail strip down — ' + st.i + '/4.', '#8aff6a');
-        K.setBeacon([{ x: st.stops[st.i].x, z: st.stops[st.i].z, color: K.KIT.uiGold, h: 14, label: 'Điểm rải đinh ' + (st.i + 1) + '/4' }]);
+        K.toast('Rải xong điểm ' + st.i + '/2.', 'Nail strip down — ' + st.i + '/2.', '#8aff6a');
+        K.setBeacon([{ x: st.stops[st.i].x, z: st.stops[st.i].z, color: K.KIT.uiGold, h: 14, label: 'Điểm rải đinh ' + (st.i + 1) + '/2' }]);
       }
     }
     return;
@@ -814,26 +885,30 @@ function tickNails(h, st, def, K) {
 function hudNails(st, def, en) {
   const P = def.params;
   const n = P.fractions.length;
+  const t = Math.max(0, Math.ceil(st.time || 0));
   if (st.phase === 'scatter') {
     const d = Math.round(st.dStop || 0);
     return {
-      prog: en ? 'Scatter nails — spot ' + (st.i + 1) + '/' + n + ', ' + d + ' m'
-        : 'Rải đinh: điểm ' + (st.i + 1) + '/' + n + ', còn ' + d + ' m',
+      prog: st.seen
+        ? (en ? 'GUARD IS LOOKING — wait, then scatter spot ' + (st.i + 1) + '/' + n + ' · ' + t + 's'
+          : 'Ông bảo vệ đang nhìn, CHỜ đã! Điểm ' + (st.i + 1) + '/' + n + ' · còn ' + t + 's')
+        : (en ? 'Scatter nails — spot ' + (st.i + 1) + '/' + n + ', ' + d + ' m · ' + t + 's'
+          : 'Rải đinh: điểm ' + (st.i + 1) + '/' + n + ', còn ' + d + ' m · còn ' + t + 's'),
       bar: st.i / n * 0.8,
     };
   }
   if (st.phase === 'leave') {
     const dh = Math.round(st.dHome || 0);
     return {
-      prog: en ? 'Nails down 4/4 — ride out, ' + dh + ' m to the alley mouth'
-        : 'Rải xong 4/4, đi thẳng về, còn ' + dh + ' m ra đầu ngõ',
+      prog: en ? 'Nails down ' + n + '/' + n + ' — ride out, ' + dh + ' m to the alley mouth · ' + t + 's'
+        : 'Rải xong ' + n + '/' + n + ', đi thẳng về, còn ' + dh + ' m ra đầu ngõ · còn ' + t + 's',
       bar: 0.8 + 0.1 * Math.max(0, Math.min(1, 1 - (st.dHome || 0) / Math.max(1, st.dl0 || 1))),
     };
   }
   const dw = Math.round(st.dShop || 0);
   return {
-    prog: en ? 'FLAT TIRE — walk the bike to the shop, ' + dw + ' m'
-      : 'XẸP LỐP! Dắt xe tới tiệm vá, còn ' + dw + ' m',
+    prog: en ? 'FLAT TIRE — walk the bike to the shop, ' + dw + ' m · ' + t + 's'
+      : 'XẸP LỐP! Dắt xe tới tiệm vá, còn ' + dw + ' m · còn ' + t + 's',
     bar: 0.9 + 0.1 * Math.max(0, Math.min(1, 1 - (st.dShop || 0) / Math.max(1, st.dw0 || 1))),
   };
 }
@@ -1035,24 +1110,29 @@ export const CHAPTER = {
       giver: {
         name: 'Đại ca Hàng Bạc', short: 'Đại ca',
         where: { vi: 'số 5 Hàng Bạc, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
-        objVi: 'Rải đinh 4 điểm dọc đường, phi thẳng về điểm hẹn rồi dắt bộ xe tới tiệm vá',
-        objEn: 'Scatter nails at 4 spots, ride straight back, then walk the bike into the repair shop',
+        objVi: 'Rải đinh ở 2 điểm trước tiệm vá ông Ba, chờ ông bảo vệ quay đi rồi hãy rải. Có 5 phút.',
+        objEn: 'Scatter nails at 2 spots by the repair shop — wait until the guard looks away. You have 5 minutes.',
       },
       intro: [
-        { sp: 'Đại ca', vi: 'Việc hôm nay: ra trước tiệm vá xe của ông Ba, rải đinh ở bốn lá cờ vàng, rồi đi thẳng về.' },
+        { sp: 'Đại ca', vi: 'Việc hôm nay: ra trước tiệm vá xe của ông Ba, rải đinh ở hai lá cờ vàng. Có ông bảo vệ hay đi tuần, ông ấy nhìn sang thì đứng im.' },
         { sp: 'Minh', vi: 'Rải đinh trước tiệm vá xe thì... ông ấy càng đông khách chứ ạ?' },
-        { sp: 'Đại ca', vi: '...Không hỏi, không mở, không chậm. Đi đi, để anh nghĩ lại cái kế này.' },
+        { sp: 'Đại ca', vi: 'Không hỏi nhiều. Cầm lấy cái túi, đi nhanh lên.' },
       ],
       objective: {
-        vi: 'Rải đinh ở 4 lá cờ vàng, rồi đi thẳng về điểm hẹn. Coi chừng cái đinh trong túi áo.',
-        en: 'Scatter nails at 4 spots, then ride straight back to the meeting point — no stopping. Run over your own nail and walk the bike into the shop.',
+        vi: 'Rải đinh ở 2 lá cờ vàng. Ông bảo vệ nhìn sang thì chờ ông ấy quay đi. Có 5 phút. Cẩn thận đinh trong túi áo.',
+        en: 'Scatter nails at 2 spots. If the guard is looking at you, wait until he turns away. 5 minutes — run over your own nail and walk the bike into the shop.',
       },
-      params: { fractions: [0.35, 0.6, 0.85, 1.0], stopR: 10, leaveR: 12, walkR: 12, nagCd: 5 },
+      params: {
+        fractions: [0.45, 0.9], stopR: 10, leaveR: 12, walkR: 12, nagCd: 5,
+        time: 300, patrolSpd: 1.5, patrolOff: 6, sightR: 17, sightDot: 0.55, nagSeenCd: 4,
+      },
       success: [
         { sp: '', vi: 'Ông Ba rút cái đinh ra, ngắm một lúc rồi ngắm Minh: "Đinh này quen lắm. Giá đặc biệt cho cháu: gấp đôi!"' },
+        { sp: 'Minh', vi: 'Cháu... cháu sai rồi ạ. Cháu quét đinh, cháu trả tiền vá, cháu không dám làm thế nữa đâu ạ.' },
+        { sp: 'Ông Ba', vi: 'Biết sai là tốt. Quét sạch đinh cho chú, còn tiền vá thì vẫn gấp đôi.' },
       ],
       fail: [
-        { sp: '', vi: 'Chưa xong việc rồi. Thử lại nhé: rải đủ 4 điểm rồi đi thẳng về điểm hẹn.' },
+        { sp: '', vi: 'Không xong rồi. Thử lại nhé: chờ ông bảo vệ quay đi rồi hãy rải.' },
       ],
       joke: 'Minh tự cán phải đinh của mình. Tiệm vá gần nhất chính là tiệm vừa bị rải đinh.',
       captions: [

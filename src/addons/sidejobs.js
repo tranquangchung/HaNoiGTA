@@ -61,6 +61,25 @@ export function create(ctx) {
   const busyNow = () => !!(ctx.missions && ctx.missions.active) ||
     !!(ctx.story && ctx.story.isActive && ctx.story.isActive()) || raceBusy() || !!mini.active;
 
+  // VIEC code136 (LOI #31): bà Sáu chỉ bán 5:00-21:00 — ngoài giờ thì cả người,
+  // gánh, vùng tông đều không có. Flip giờ CHỈ khi người chơi xa > 60 m khỏi mọi
+  // gánh, khỏi biến mất/hiện ra ngay trước mắt. Kiểu openNow ở danfolk_*.js.
+  const hour = () => (6 + ((ctx.state && ctx.state.dayT) || 0) * 24) % 24;
+  const openNow = () => hour() >= 5 && hour() < 21;
+  const gate = { open: null };
+  function gateStep() {
+    const want = openNow();
+    if (gate.open === null) { gate.open = want; return; }
+    if (gate.open === want) return;
+    const pp = playerPos();
+    for (const v of vendors) if (distXZ(pp.x, pp.z, v.x, v.z) < 60) return;   // chờ ra xa
+    gate.open = want;
+    if (!want) for (const v of vendors) {
+      // đổ gánh dở mà tới giờ đóng: xử lý xong im lặng, khuya không truy nã ma
+      if (v.st === 'crashed' && !v.done) { v.done = true; v.st = 'silent'; }
+    }
+  }
+
   // ---------------- xong / thua: thoại thanks-fail + {P} tiền thật (VIEC A.5) ----------------
   const toast = (vi, en, color) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, color); };
   const playerPos = () => {
@@ -283,7 +302,12 @@ export function create(ctx) {
           if (ctx.story && ctx.story.talk) ctx.story.talk(mkLines(T21.pay), { title: T21.who });
           v.st = 'done';
         } else if (i === (canPay ? 1 : 0)) {
-          startWork(v);
+          // VIEC code136: không sinh việc giao mà khách nhận sau 21:30 (chạy 100 s
+          // + buffers; thoại mở từ 20:5x có thể kéo qua giờ đóng gánh)
+          if (hour() + 25 / 60 >= 21.5) {
+            toast('Giờ này khách ngủ rồi — mai cháu giao cam nhé!', '', 0xff7043);
+            v.st = 'done';
+          } else startWork(v);
         }
       },
     });
@@ -426,7 +450,14 @@ export function create(ctx) {
     if (!scene()) return;
     if (!vendors.length && !loadMesh) spawnVendors();
     initOranges();
-    stepVendors(h);
+    gateStep();
+    if (gate.open) stepVendors(h);
+    else {
+      // VIEC code136: đóng giờ — người + gánh + vùng tông không tồn tại.
+      // Việc giao cam đang chạy dở (stepMini) vẫn giao đủ + nhận tiền bình thường.
+      for (const v of vendors) v.grp.visible = false;
+      if (loadMesh) loadMesh.visible = false;
+    }
     stepMini(h);
     stepOranges(h);
   }
@@ -457,7 +488,9 @@ export function create(ctx) {
       stats() {
         return { vendors: vendors.length, oranges: oranges.length };
       },
-      vpos() { return vendors.map((v) => ({ x: v.x, z: v.z, st: v.st, tip: v.tip, rounds: v.rounds, b: v.baskets })); },
+      vpos() { return vendors.map((v) => ({ x: v.x, z: v.z, st: v.st, tip: v.tip, rounds: v.rounds, face: v.face, b: v.baskets })); },
+      // VIEC code136: giờ gánh đang mở + người/gánh có hiện ra không (test b31)
+      gateOpen() { return { open: gate.open, vis: vendors.length ? vendors[0].grp.visible : null, load: loadMesh ? loadMesh.visible : null }; },
       miniPos() { return mini.active ? mini.active.spots.map((s) => ({ x: s.x, z: s.z, got: s.got })) : null; },
       // ép người ngồi bán vào render list trước khi chụp ảnh test
       vreassert(i) {
