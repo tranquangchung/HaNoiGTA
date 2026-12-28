@@ -552,8 +552,11 @@ function buildHat(THREE, lib, kind, colorHex) {
   if (kind === 'cone') {
     const mat = lib._coneMat || (lib._coneMat =
       new THREE.MeshLambertMaterial({ color: CONE_COLOR }));
-    const m = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.17, 14), mat);
-    m.position.set(0, 0.17, 0);
+    // taller cone (base unchanged at 0.085): the hair crown poked through the
+    // old 0.17/0.21 apexes (player report, top + close views); H=0.30 keeps the
+    // cone wall outside the crown at every hair height
+    const m = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.30, 14), mat);
+    m.position.set(0, 0.235, 0);
     m.castShadow = true;
     wrap.add(m);
     return wrap;
@@ -712,8 +715,8 @@ const BAKE_T = {
 
 function hatGeometry(THREE, hat) {
   if (hat === 1) {
-    const g = new THREE.ConeGeometry(0.34, 0.17, 12);
-    g.translate(0, 0.17, 0);
+    const g = new THREE.ConeGeometry(0.34, 0.30, 12);   // matches buildHat cone
+    g.translate(0, 0.235, 0);
     return g;
   }
   if (hat === 2) {
