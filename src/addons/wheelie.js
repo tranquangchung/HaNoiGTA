@@ -164,13 +164,32 @@ export function create(ctx) {
 
   // core rewrites body.rotation.x = st.pitch every step; subtract our angle
   // (nose-up = negative) and lift the body so the tail stays on the ground.
+  // The rider mesh is NOT a child of the bike: 30_player.js:1751-1772 writes
+  // its pose from the body's world matrix BEFORE this addon runs (addons go
+  // after player.update, main.js:822/838). So after tilting the body we must
+  // carry the rider along with the SAME rigid delta. The old code wrote
+  // player.group.rotation.x here — while mounted the group is quaternion-
+  // driven and its Euler is stale (sync suppressed), so the -= accumulated
+  // every step and re-derived the quaternion from stale values -> the rider
+  // spun round its own origin instead of riding the bike (user 2026-12-27).
+  const _mOld = new THREE.Matrix4(), _mNew = new THREE.Matrix4(), _mDelta = new THREE.Matrix4();
+  const _qBike = new THREE.Quaternion(), _qLean = new THREE.Quaternion();
+  const _axX = new THREE.Vector3(1, 0, 0);
   function applyVisual() {
     if (!body || !veh) return;
     const a = angle + Math.sin(wobT * 9.7) * angle * 0.045;   // wobble is display-only
+    _mOld.copy(body.matrixWorld);
     body.rotation.x -= a;
     const hz = (veh.dims && veh.dims.hz) || 0.9;
     body.position.y += Math.sin(a) * hz * 0.9;
-    if (player.group) player.group.rotation.x -= angle * 0.45;  // rider leans back
+    body.updateWorldMatrix(true, false);
+    const g = player.group;
+    if (!g) return;
+    _mDelta.multiplyMatrices(_mNew.copy(body.matrixWorld), _mOld.invert());
+    g.position.applyMatrix4(_mDelta);                          // seat rides the tilt+lift
+    _qBike.setFromRotationMatrix(_mNew);
+    g.quaternion.copy(_qBike);
+    g.quaternion.multiply(_qLean.setFromAxisAngle(_axX, angle * 0.35));  // rider leans forward over the bars, stays upright
   }
 
   // ---------------- balance meter (DOM, 10Hz) ----------------

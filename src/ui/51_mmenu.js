@@ -830,8 +830,13 @@ export function createMissionMenu(ctx) {
     if (!sm) { toastIt('Chưa có nhiệm vụ để chỉ đường', 'No mission to guide to', 0xef5350); return; }
     const info = sm.info;
     if (info.dest && !force) {
-      toastIt('Đích: ' + (info.dest.label || '?') + ' — còn ' + fmtD(info.dest.way || info.dest.d) + ', đi theo lá cờ và bản đồ nhỏ',
-        'Follow the marker on the minimap', 0x4dd0e1);
+      // VIEC code86: mission route line is OFF by default (it used to always
+      // show and overlap the yellow Grap drop route) — the button now toggles it
+      const st = ctx.story;
+      const on = st && typeof st.toggleGuideRoute === 'function' ? !!st.toggleGuideRoute() : false;
+      toastIt(on ? 'Đã BẬT chỉ đường — tuyến vàng tới đích hiện trên bản đồ'
+        : 'Đã TẮT chỉ đường',
+        on ? 'Route line ON — follow the yellow line' : 'Route line OFF', 0x4dd0e1);
       close();
       return;
     }
