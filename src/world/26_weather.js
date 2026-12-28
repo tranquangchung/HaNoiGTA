@@ -403,11 +403,11 @@ export function buildWeather(THREE, scene, opts = {}) {
       sun.color.copy(wDusk).lerp(wDay, clamp(elev / 0.35, 0, 1));
     } else {
       placeSun(fx, fz, -sx, Math.max(-sy, 60), -120);
-      sun.intensity = 0.55;
+      sun.intensity = 0.22;                                  // BUG#1: moon was 0.55 — ground stayed day-bright
       sun.color.copy(wMoon);
     }
     skyMat.uniforms.uSunDir.value.copy(sunDir);
-    hemi.intensity = lerp(1.45, 0.8, day) + dusk * 0.7;      // night: dark blue, but the ground must stay readable
+    hemi.intensity = lerp(0.3, 0.8, day) + dusk * 0.7;       // BUG#1: lerp args were swapped — night got 1.45, noon 0.8
     hemi.color.copy(_ct).lerp(wMoon, nightK * 0.85);
     hemi.groundColor.copy(gDay).lerp(gNight, nightK);
 
