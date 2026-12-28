@@ -11,10 +11,10 @@
 //     again when the prop hides beyond 90 m (city.colliders.remove exists)
 //   • every banhmi cart gets a REAL vendor from 35_chars.js standing behind it
 //   • visuals only: positions, names, mission/B spots untouched
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; // glTF loader (same as 35_chars)
-import * as BGU from 'three/addons/utils/BufferGeometryUtils.js'; // merge for multi-file kinds
-import { LAYOUT } from '../core/00_const.js'; // lake ellipse for the Hồ Gươm spots
-import { getLib } from './35_chars.js'; // real characters for the cart vendors
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as BGU from 'three/addons/utils/BufferGeometryUtils.js';
+import { LAYOUT } from '../core/00_const.js';
+import { getLib } from './35_chars.js';
 
 const LOAD_R = 120;   // m — start downloading a kind this close to a spot
 const SHOW_R = 90;    // m — hide (and drop colliders) beyond this

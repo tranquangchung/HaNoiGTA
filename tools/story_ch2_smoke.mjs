@@ -442,17 +442,17 @@ try {
 
   const M8_ROWS = mdef('ch2m8').params.offs.map((o) => ({ x: HANG_BO.x + o[0], z: HANG_BO.z + o[1] }));
 
-  test('m8 init: 3 hàng bàn ghế (15 prop) + beacon, timeLeft=60, hold=0', () => {
+  test('m8 init: 3 hàng bàn ghế (15 prop) + khách ngồi + beacon, timeLeft=90, hold=0', () => {
     api.debug.reset();
     ctx.scene.adds.length = 0;
     onFootAt(HANG_BO.x, HANG_BO.z);
     assert.strictEqual(api.debug.start('ch2m8'), true);
     const st8 = api.debug.state();
-    assert.strictEqual(st8.timeLeft, 60);
+    assert.strictEqual(st8.timeLeft, 90);
     assert.strictEqual(st8.row, 0);
     assert.strictEqual(st8.hold, 0);
-    // mỗi hàng: 1 Group bàn + 4 ghế = 5 prop; 3 hàng + 1 beacon = 16
-    assert.strictEqual(ctx.scene.adds.length, 16, 'đúng 16 obj (' + ctx.scene.adds.length + ')');
+    // mỗi hàng: 1 Group bàn + 4 ghế = 5 prop; 3 hàng + khách seated + 1 beacon = 17
+    assert.strictEqual(ctx.scene.adds.length, 17, 'đúng 17 obj (' + ctx.scene.adds.length + ')');
   });
 
   test('m8 dừng yên ở mỗi hàng đủ holdNeed → dọn cả 3 hàng → thắng, không trả (ch2m8 ngoài whitelist code45), done có ch2m8', () => {
@@ -490,7 +490,7 @@ try {
     const s = api.debug.state();
     assert.strictEqual(s.hold, 0, 'hold tụt về 0 khi thông tốc độ');
     assert.strictEqual(s.row, 0, 'không hàng nào được dọn');
-    assert.ok(s.timeLeft < 57, 'đồng hồ vẫn chạy (' + s.timeLeft + ')');
+    assert.ok(s.timeLeft < 87, 'đồng hồ vẫn chạy (' + s.timeLeft + ')');
     api.debug.reset();
   });
 
@@ -499,8 +499,8 @@ try {
     onFootAt(506, -60); // đứng xa mọi hàng
     assert.strictEqual(api.debug.start('ch2m8'), true);
     let guard = 0;
-    while (info().phase === 'active' && guard < 1400) { api.update(0.05); guard++; }
-    assert.ok(guard < 1400, '60s = 1200 tick, phải hết giờ trong 1400');
+    while (info().phase === 'active' && guard < 1900) { api.update(0.05); guard++; }
+    assert.ok(guard < 1900, '90s = 1800 tick, phải hết giờ trong 1900');
     assert.strictEqual(info().cur, null);
     assert.strictEqual(info().phase, 'idle');
     assert.ok(info().done.indexOf('ch2m8') < 0, 'fail → KHÔNG vào done');
@@ -605,18 +605,18 @@ try {
     z: LAKE.z + Math.sin(2.35) * LAKE.rz * 1.16,
   };
 
-  test('m10 init: 10 bạn + 4 túi đồ + beacon vào scene; timeLeft=420, stage=shops', () => {
+  test('m10 init: 10 bạn + 2 túi đồ + beacon vào scene; timeLeft=300, stage=shops', () => {
     api.debug.reset();
     ctx.scene.adds.length = 0;
     onFootAt(HOME.x, HOME.z);
     assert.strictEqual(api.debug.start('ch2m10'), true);
     const st10 = api.debug.state();
-    assert.strictEqual(st10.timeLeft, 420, 'params.time = 420');
+    assert.strictEqual(st10.timeLeft, 300, 'params.time = 300');
     assert.strictEqual(st10.stage, 'shops');
     assert.strictEqual(st10.shop, 0);
     assert.strictEqual(st10.picked, 0);
     assert.strictEqual(st10.hold, 0);
-    assert.strictEqual(ctx.scene.adds.length, 15, '10 NPC + 4 túi đồ ăn + 1 beacon');
+    assert.strictEqual(ctx.scene.adds.length, 13, '10 NPC + 2 túi đồ ăn + 1 beacon');
   });
 
   test('m10 đón đủ 10 bạn ở 4 quán rồi về điểm họp → thắng, không reward', () => {
@@ -627,8 +627,10 @@ try {
     let lastMeet = null, guard = 0;
     while (info().phase === 'active' && guard < 600) {
       const s = api.debug.state();
+      // code133: sau quán đầu có màn cãi nhau — chọn câu dàn hoà (ok) bằng Digit
+      if (s && s.asking) api.key({ code: 'Digit' + (s.okIdx + 1), repeat: false });
       // phải ở trên xe mới đón được bạn / họp mặt (SUA mục 4)
-      if (s && s.stage === 'shops') rideTo(SHOP_PTS[s.shop].x, SHOP_PTS[s.shop].z);
+      else if (s && s.stage === 'shops') rideTo(SHOP_PTS[s.shop].x, SHOP_PTS[s.shop].z);
       else if (s && s.stage === 'meet') {
         if (!lastMeet) lastMeet = s;
         rideTo(HOME.x, HOME.z);
@@ -636,9 +638,9 @@ try {
       api.update(0.05);
       guard++;
     }
-    assert.ok(guard < 600, '4 quán × 1.2s + về điểm họp ≪ 420s');
+    assert.ok(guard < 600, '2 quán × 1.2s + cãi nhau + về điểm họp ≪ 300s');
     assert.ok(lastMeet, 'phải đi qua stage meet với picked = 10');
-    assert.strictEqual(lastMeet.picked, 10, '3+3+2+2 = 10 bạn');
+    assert.strictEqual(lastMeet.picked, 10, '5+5 = 10 bạn');
     assert.strictEqual(info().phase, 'post', 'đến điểm họp → succeed');
     assert.strictEqual(ctx.player.state.money, 0, 'ch2m10 không nằm trong 16 nhiệm vụ được trả (code45) → tiền công 0');
     finishPost();
@@ -681,7 +683,7 @@ try {
     rideTo(SHOP_PTS[0].x, SHOP_PTS[0].z);
     for (let i = 0; i < 40; i++) api.update(0.05); // 2s ≥ pickupHold 1.2
     s = api.debug.state();
-    assert.strictEqual(s.picked, 3, 'lên xe rồi → đón quán đầu (3 bạn)');
+    assert.strictEqual(s.picked, 5, 'lên xe rồi → đón quán đầu (5 bạn)');
     assert.strictEqual(s.shop, 1);
     api.debug.reset();
   });
@@ -694,12 +696,13 @@ try {
     let guard = 0;
     while (info().phase === 'active' && guard < 600) {
       const s = api.debug.state();
-      if (s && s.stage === 'meet') break;
-      rideTo(SHOP_PTS[s.shop].x, SHOP_PTS[s.shop].z);
+      if (s && s.asking) api.key({ code: 'Digit' + (s.okIdx + 1), repeat: false });
+      else if (s && s.stage === 'meet') break;
+      else rideTo(SHOP_PTS[s.shop].x, SHOP_PTS[s.shop].z);
       api.update(0.05);
       guard++;
     }
-    assert.strictEqual(api.debug.state().stage, 'meet', 'xong 4 quán trên xe → stage meet');
+    assert.strictEqual(api.debug.state().stage, 'meet', 'xong 2 quán trên xe → stage meet');
     onFootAt(HOME.x, HOME.z); // xuống xe đi bộ tới điểm họp
     for (let i = 0; i < 60 && info().phase === 'active'; i++) api.update(0.05);
     assert.strictEqual(info().phase, 'active', 'đi bộ tới điểm họp KHÔNG thắng');
@@ -719,8 +722,8 @@ try {
     assert.strictEqual(api.debug.start('ch2m10'), true);
     api.update(0.5); onFootAt(HOME.x, HOME.z);
     let guard = 0;
-    while (info().phase === 'active' && guard < 900) { api.update(0.5); guard++; } // 0.5×840 = 420s
-    assert.ok(guard < 900, 'phải hết giờ trong ~840 tick');
+    while (info().phase === 'active' && guard < 700) { api.update(0.5); guard++; } // 0.5×600 = 300s
+    assert.ok(guard < 700, 'phải hết giờ trong ~640 tick');
     assert.strictEqual(info().cur, null);
     assert.strictEqual(info().phase, 'idle', 'headless: fail → idle ngay');
     assert.ok(info().done.indexOf('ch2m10') < 0, 'fail → KHÔNG vào done');
@@ -772,21 +775,21 @@ try {
       }
       api.debug.reset();
 
-      // ---- m10: 4 quán (NPC đầu mỗi quán ở adds 0, 3, 6, 8 — lệch (+1,+1) so với điểm quán) ----
+      // ---- m10: 2 quán × 5 bạn (NPC đầu mỗi quán ở adds 0, 5 — lệch (+1,+1) so với điểm quán) ----
       const P10 = mdef('ch2m10').params;
       ctx.scene.adds.length = 0;
       rideTo(HOME.x, HOME.z);
       assert.strictEqual(api.debug.start('ch2m10'), true);
       const giver10 = snapOf(HOME.x, HOME.z);
       const minSep = P10.meetR + P10.shopR;
-      const shops = [0, 3, 6, 8].map((i) => ({ x: ctx.scene.adds[i].position.x - 1, z: ctx.scene.adds[i].position.z - 1 }));
+      const shops = [0, 5].map((i) => ({ x: ctx.scene.adds[i].position.x - 1, z: ctx.scene.adds[i].position.z - 1 }));
       assert.ok(onGrid(giver10) && shops.every(onGrid), 'điểm quán phải snap về node đường');
       for (const s of shops) {
         assert.ok(Math.hypot(s.x - giver10.x, s.z - giver10.z) >= minSep,
           'quán phải cách chỗ lớp trưởng (điểm họp) ≥ meetR+shopR');
       }
-      for (let i = 0; i < 4; i++) {
-        for (let j = i + 1; j < 4; j++) {
+      for (let i = 0; i < 2; i++) {
+        for (let j = i + 1; j < 2; j++) {
           assert.ok(Math.hypot(shops[i].x - shops[j].x, shops[i].z - shops[j].z) >= minSep,
             'quán ' + i + ' và quán ' + j + ' không được trùng nhau');
         }
@@ -824,11 +827,11 @@ try {
     assert.strictEqual(m9.en.prog, 'Tension 48% · Glasses down · round 3/' + n9);
     assert.strictEqual(m9.vi.prog, 'Căng thẳng 48% · Đã đặt cốc xuống · lượt 3/' + n9);
     const m10 = hudOf('ch2m10',
-      { stage: 'shops', picked: 6, shop: 2, shopPts: [{}, {}, {}, {}], timeLeft: 99.2 });
-    assert.strictEqual(m10.en.prog, 'Friends 6/10 · cafe 3/4 · 100s left');
-    assert.strictEqual(m10.vi.prog, 'Bạn 6/10 · quán 3/4 · còn 100s');
+      { stage: 'shops', picked: 6, shop: 1, shopPts: [{}, {}], timeLeft: 99.2 });
+    assert.strictEqual(m10.en.prog, 'Friends 6/10 · cafe 2/2 · 100s left');
+    assert.strictEqual(m10.vi.prog, 'Bạn 6/10 · quán 2/2 · còn 100s');
     const meet = hudOf('ch2m10',
-      { stage: 'meet', picked: 10, shop: 4, shopPts: [{}, {}, {}, {}], timeLeft: 55 });
+      { stage: 'meet', picked: 10, shop: 2, shopPts: [{}, {}], timeLeft: 55 });
     assert.strictEqual(meet.en.prog, 'Friends 10/10 · to the meeting point · 55s left');
     assert.strictEqual(meet.vi.prog, 'Bạn 10/10 · về điểm họp · còn 55s');
   });

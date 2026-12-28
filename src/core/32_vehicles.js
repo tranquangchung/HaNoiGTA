@@ -3,6 +3,7 @@
 // wobble), bus. Everything procedural, deterministic, no top-level side effects.
 import { KIT, TUN, clamp, lerp, damp } from './00_const.js';
 import { upgradeScooter } from '../world/36_scooter.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 let _T = null;        // THREE captured by buildVehicleTypes()
 let _world = null;    // { colliders } via setVehicleWorld()
@@ -43,6 +44,19 @@ const VEH_DEFS = {
   car:     { hx: 0.84, hz: 1.90, r: 1.10, seatY: 0.52, seatZ:  0.15 },
   cyclo:   { hx: 0.58, hz: 1.30, r: 0.80, seatY: 0.72, seatZ: -0.72 },
   bus:     { hx: 1.10, hz: 4.40, r: 1.45, seatY: 0.85, seatZ:  3.10 },
+};
+
+// VF3 drive feel ("lái ô tô": heavy but planted). Only type 'car' reads it;
+// TUN.veh stays untouched so the speed cap and crash math are unchanged.
+const CAR_FEEL = {
+  aMul: 0.62,        // smoother pull-away, top speed untouched
+  steerMul: 0.55,    // slower yaw rate: heavy, not twitchy
+  steerSmooth: 4.5,  // input lag before the wheels bite
+  grip: 9.5,         // high grip: no sliding around in old-quarter alleys
+  driftGrip: 2.6,    // still slides on brake+steer, but recoverable
+  noKick: true,      // no tail-kick impulse while drifting
+  pitchK: 0.011,     // stronger nose-dive under braking
+  leanAmp: 0.11,     // gentle body roll in corners
 };
 
 function angDiff(a, b) {
@@ -187,6 +201,80 @@ function wheel(r, w) {
   return m;
 }
 
+// ---- VF electric rental car (assets/muon/car_vf.glb — see assets/CREDITS.md)
+// Same model + shared muon_xe atlas bake as the traffic cars: the first spawn
+// bakes the GLB ONCE into two merged geometries (everything except the paint
+// body, and the paint body itself so each car can be tinted). The procedural
+// boxes in buildTypeModel stay as the stand-in until the bake lands (or
+// forever if the fetch fails). Wheels stay procedural cylinders so the shared
+// spin/steer proxy code keeps working.
+const VF3_COLORS = [0xd92b2b, 0xf2b705, 0x18a999];   // đỏ / vàng / xanh ngọc
+let _vf3Bake = null;          // Promise<{rest,body}> once started; false = failed
+let _vf3WheelGeo = null;
+let _vf3LightMat = null;
+
+function vf3WheelGeo() {
+  if (!_vf3WheelGeo) {
+    _vf3WheelGeo = new _T.CylinderGeometry(0.363, 0.363, 0.19, 14);
+    _vf3WheelGeo.rotateZ(Math.PI / 2);   // axle along x, like wheel()
+  }
+  return _vf3WheelGeo;
+}
+
+// One-shot bake via the addon loader (dynamic import: no static core->addon
+// coupling, zero boot bytes). Material names carry dots ('Material.001' =
+// paint body, 'BANH' = wheels) — bake()'s `only` predicate receives the
+// MATERIAL name, same convention as trafmuon's WANTS table. A failed bake
+// resolves false and is re-tried cheaply on the next spawn (muon.get caches
+// the failure, so no network hammering).
+function vf3Bakes() {
+  if (_vf3Bake) return _vf3Bake;
+  const p = (async () => {
+    const ctx = window.GH;
+    if (!ctx || !ctx.THREE) return false;
+    const { createMuon } = await import('../addons/muon_xe.js');
+    const muon = createMuon(ctx);
+    const root = await new Promise((res) => muon.get('car_vf', res));
+    if (!root) return false;
+    const rest = muon.bake(root, 0, (n) => n !== 'Material.001' && n !== 'BANH');
+    const body = muon.bake(root, 0, (n) => n === 'Material.001');
+    if (!rest || !body) return false;
+    return { rest, body };
+  })();
+  p.catch(() => {});   // a failed bake keeps the box model, no unhandled reject
+  _vf3Bake = p;
+  return p;
+}
+
+// One merged lamp mesh (front x2 + rear x2) with idle/brake COLOR arrays.
+// Positions match the baked car_vf faces (body z ±1.69..1.70, y 0.34..1.73):
+// compact strips sitting just proud of the front/rear panels, above the
+// number plates (front plate y 0.39..0.50, rear y 0.47..0.65).
+function vf3LightGeo() {
+  const lamp = (w, h, d, x, y, z) => {
+    const g = new _T.BoxGeometry(w, h, d).toNonIndexed();
+    g.deleteAttribute('uv'); g.deleteAttribute('normal');
+    g.translate(x, y, z);
+    return g;
+  };
+  const geo = mergeGeometries([
+    lamp(0.30, 0.09, 0.05, 0.58, 0.80, 1.705), lamp(0.30, 0.09, 0.05, -0.58, 0.80, 1.705),
+    lamp(0.26, 0.09, 0.05, 0.60, 0.82, -1.705), lamp(0.26, 0.09, 0.05, -0.60, 0.82, -1.705),
+  ]);
+  const n = geo.attributes.position.count;   // 4 boxes * 36 verts
+  const idle = new Float32Array(n * 3), brake = new Float32Array(n * 3);
+  const set = (arr, i0, rgb) => {
+    for (let i = i0; i < i0 + 36; i++) { arr[i * 3] = rgb[0]; arr[i * 3 + 1] = rgb[1]; arr[i * 3 + 2] = rgb[2]; }
+  };
+  const HEAD = [1.0, 0.92, 0.72], TAILD = [0.42, 0.08, 0.08], TAILB = [1.0, 0.16, 0.16];
+  for (const arr of [idle, brake]) {
+    set(arr, 0, HEAD); set(arr, 36, HEAD); set(arr, 72, TAILD); set(arr, 108, TAILD);
+  }
+  set(brake, 72, TAILB); set(brake, 108, TAILB);
+  geo.setAttribute('color', new _T.Float32BufferAttribute(idle, 3));
+  return { geo, idle, brake };
+}
+
 // ---- vehicle factory ------------------------------------------------------
 // vehicle = { type, group, state, update(dt,cmd), honk(), dims, seatLocal }
 function buildVehicle(type, opts) {
@@ -230,6 +318,7 @@ function buildVehicle(type, opts) {
     st.throttle = th; st.brake = br; st.steer = sr;
     // code141 loi 8 (extra): red road streak removed entirely
     const bK = (cmd && cmd.boost) ? 1.35 : 1;   // nitro (batch 2026-12-09)
+    const feel = type === 'car' ? CAR_FEEL : null;   // VF3 heavy-but-planted feel
 
     // decompose velocity into forward / lateral
     const fx = Math.sin(st.heading), fz = Math.cos(st.heading);
@@ -238,9 +327,10 @@ function buildVehicle(type, opts) {
     let vt = st.vx * rx + st.vz * rz;
     const vlPrev = vl;
 
-    // engine / brake / reverse
-    if (th > 0) vl += tun.a * bK * th * dt * (1 - 0.25 * clamp(vl / tun.v, 0, 1));  // nitro (batch 2026-12-09)
-    else if (th < 0) vl += tun.a * 0.5 * th * dt;
+    // engine / brake / reverse (car: aM softens the pull-away, cap untouched)
+    const aM = feel ? feel.aMul : 1;
+    if (th > 0) vl += tun.a * aM * bK * th * dt * (1 - 0.25 * clamp(vl / tun.v, 0, 1));  // nitro (batch 2026-12-09)
+    else if (th < 0) vl += tun.a * aM * 0.5 * th * dt;
     if (br > 0) {
       if (vl > 0.4) vl -= tun.a * 2.4 * br * dt;
       else if (cmd.hold) vl = vl > 0 ? 0 : Math.min(0, vl + tun.a * 2.4 * br * dt);   // Space only stops the bike
@@ -249,16 +339,18 @@ function buildVehicle(type, opts) {
     vl -= vl * 0.18 * dt;                          // rolling drag
     vl = clamp(vl, -tun.v * 0.3, Math.min(tun.v * bK, TUN.vehMax));   // forward clamp raised by nitro (batch 2026-12-09)
 
-    // speed-sensitive steering
+    // speed-sensitive steering (car: smoothed input, reduced rate — heavy feel)
+    const srI = feel ? (st._srS = damp(st._srS || 0, sr, feel.steerSmooth, dt)) : sr;
     const sf = clamp(Math.abs(vl) / 5, 0, 1) * (1 - 0.32 * clamp(Math.abs(vl) / tun.v, 0, 1));
-    const drifting = br > 0.1 && Math.abs(sr) > 0.25 && Math.abs(vl) > 4;
-    const steerK = tun.tr * (drifting ? 1.55 : 1);
-    st.heading += sr * steerK * sf * dt * (vl < -0.3 ? -1 : 1);
+    const drifting = br > 0.1 && Math.abs(srI) > 0.25 && Math.abs(vl) > 4;
+    const steerK = tun.tr * (drifting ? 1.55 : 1) * (feel ? feel.steerMul : 1);
+    st.heading += srI * steerK * sf * dt * (vl < -0.3 ? -1 : 1);
 
     // lateral grip: normal high, drifting low -> slide (drift feel)
-    const gripK = drifting ? 1.3 : (type === 'cyclo' ? 8 : 6.5);
+    const gripK = drifting ? (feel ? feel.driftGrip : 1.3)
+      : (feel ? feel.grip : (type === 'cyclo' ? 8 : 6.5));
     vt *= Math.exp(-gripK * dt);
-    if (drifting) vt += sr * Math.abs(vl) * 0.55 * dt; // kick the tail out
+    if (drifting && !(feel && feel.noKick)) vt += sr * Math.abs(vl) * 0.55 * dt; // kick the tail out
 
     const nfx = Math.sin(st.heading), nfz = Math.cos(st.heading);
     st.vx = nfx * vl + nfz * vt;
@@ -301,10 +393,11 @@ function buildVehicle(type, opts) {
     // the bridge corridors (city.groundY), so behaviour is unchanged elsewhere
     const gy = (_world && typeof _world.groundY === 'function') ? _world.groundY(st.x, st.z) : 0;
     st.y = gy + Math.abs(Math.sin(st.bobT * 3.1)) * bobA;
-    const leanT = -sr * clamp(st.speed / tun.v, 0, 1) * (type === 'bus' ? 0.12 : 0.34);
-    st.lean = damp(st.lean, leanT, 6, dt);
+    const leanA = feel ? feel.leanAmp : (type === 'bus' ? 0.12 : 0.34);
+    const leanT = -srI * clamp(st.speed / tun.v, 0, 1) * leanA;
+    st.lean = damp(st.lean, leanT, feel ? 4.5 : 6, dt);
     const accel = (vl - vlPrev) / Math.max(dt, 1e-4);
-    st.pitch = damp(st.pitch, clamp(-accel * 0.006, -0.07, 0.09), 5, dt);
+    st.pitch = damp(st.pitch, clamp(-accel * (feel ? feel.pitchK : 0.006), feel ? -0.05 : -0.07, 0.09), 5, dt);
 
     // cyclo funny wobble
     let wob = 0;
@@ -320,13 +413,14 @@ function buildVehicle(type, opts) {
     body.rotation.x = st.pitch;
     body.position.y = Math.sin(st.bobT * 6.2) * 0.008;
 
-    // wheels spin + front steer
+    // wheels spin + front steer (car: proxies rewrite the instanced matrices)
     const spin = (vl / 0.32) * dt;
     for (let i = 0; i < parts.wheels.length; i++) parts.wheels[i].rotation.x += spin;
     if (parts.steerWheels) {
       for (let i = 0; i < parts.steerWheels.length; i++)
-        parts.steerWheels[i].rotation.y = damp(parts.steerWheels[i].rotation.y, sr * 0.45, 10, dt);
+        parts.steerWheels[i].rotation.y = damp(parts.steerWheels[i].rotation.y, srI * 0.45, 10, dt);
     }
+    if (parts.tick) parts.tick(dt, st);   // VF3 brake/reverse lamps
 
     // axis-aligned bounding box for traffic-agent collisions
     const ca = Math.abs(Math.cos(st.heading)), sa = Math.abs(Math.sin(st.heading));
@@ -344,6 +438,7 @@ function buildVehicle(type, opts) {
       const i = _live.indexOf(veh);
       if (i >= 0) _live.splice(i, 1);
       if (group.parent) group.parent.remove(group);
+      if (parts.dispose) parts.dispose();   // VF3: free the per-car lamp geo
     },
   };
   _live.push(veh);
@@ -534,6 +629,7 @@ function buildTypeModel(type, opts, body) {
   const col = KIT.scooter[opts.colorIdx !== undefined ? opts.colorIdx
     : (_live.length % KIT.scooter.length)];
   const wheels = [], steerWheels = [];
+  const parts = { wheels, steerWheels };   // car branch adds .tick/.dispose below
   const add = (m, x, y, z) => { m.position.set(x, y, z); body.add(m); return m; };
   const wheelAt = (r, w, x, y, z, steer) => {
     const g = new _T.Group();
@@ -578,19 +674,75 @@ function buildTypeModel(type, opts, body) {
     wheelAt(0.30, 0.12, 0, 0.30, 0.70, true);
     wheelAt(0.30, 0.12, 0, 0.30, -0.60, false);
   } else if (type === 'car') {
-    add(box(1.68, 0.48, 3.70, col), 0, 0.56, 0);               // lower body
-    add(box(1.50, 0.46, 1.90, col), 0, 1.02, -0.15);           // cabin
-    add(box(1.56, 0.34, 1.70, KIT.glass, 'glass'), 0, 1.04, -0.15); // window band
-    add(box(1.70, 0.12, 0.30, KIT.steelDark), 0, 0.36, 1.80);  // bumpers
-    add(box(1.70, 0.12, 0.30, KIT.steelDark), 0, 0.36, -1.80);
-    add(box(0.30, 0.10, 0.06, KIT.lamp), 0.55, 0.62, 1.86);
-    add(box(0.30, 0.10, 0.06, KIT.lamp), -0.55, 0.62, 1.86);
-    add(box(0.26, 0.10, 0.06, KIT.uiRed), 0.58, 0.62, -1.86);
-    add(box(0.26, 0.10, 0.06, KIT.uiRed), -0.58, 0.62, -1.86);
-    wheelAt(0.34, 0.24, 0.82, 0.34, 1.22, true);
-    wheelAt(0.34, 0.24, -0.82, 0.34, 1.22, true);
-    wheelAt(0.34, 0.24, 0.82, 0.34, -1.22, false);
-    wheelAt(0.34, 0.24, -0.82, 0.34, -1.22, false);
+    // VF: box stand-in (3 paint colours) until the car_vf bake lands.
+    const ci = (((opts.colorIdx !== undefined ? opts.colorIdx : 0) % 3) + 3) % 3;
+    const cc = VF3_COLORS[ci];
+    const fb = [];
+    const fbAdd = (m, x, y, z) => { add(m, x, y, z); fb.push(m); return m; };
+    fbAdd(box(1.68, 0.48, 3.70, cc), 0, 0.56, 0);              // lower body
+    fbAdd(box(1.50, 0.46, 1.90, cc), 0, 1.02, -0.15);          // cabin
+    fbAdd(box(1.56, 0.34, 1.70, KIT.glass, 'glass'), 0, 1.04, -0.15); // window band
+    fbAdd(box(1.70, 0.12, 0.30, KIT.steelDark), 0, 0.36, 1.80); // bumpers
+    fbAdd(box(1.70, 0.12, 0.30, KIT.steelDark), 0, 0.36, -1.80);
+    fbAdd(box(0.30, 0.10, 0.06, KIT.lamp), 0.55, 0.62, 1.86);
+    fbAdd(box(0.30, 0.10, 0.06, KIT.lamp), -0.55, 0.62, 1.86);
+    fbAdd(box(0.26, 0.10, 0.06, KIT.uiRed), 0.58, 0.62, -1.86);
+    fbAdd(box(0.26, 0.10, 0.06, KIT.uiRed), -0.58, 0.62, -1.86);
+    // wheels: ONE InstancedMesh (1 draw) driven through rotation proxies, so
+    // the shared spin/steer code in update() keeps working untouched. Positions
+    // = baked car_vf tyre centres (r 0.363, track ±0.92, wheelbase ±1.16).
+    const wpos = [[0.92, 0.363, 1.16, true], [-0.92, 0.363, 1.16, true],
+      [0.92, 0.363, -1.16, false], [-0.92, 0.363, -1.16, false]];
+    const im = new _T.InstancedMesh(vf3WheelGeo(), M(KIT.steelDark), wpos.length);
+    im.instanceMatrix.setUsage(_T.DynamicDrawUsage);
+    im.frustumCulled = false;
+    body.add(im);
+    const _wm = new _T.Matrix4(), _wq = new _T.Quaternion(), _wp = new _T.Vector3();
+    const _we = new _T.Euler(0, 0, 0, 'YXZ'), _w1 = new _T.Vector3(1, 1, 1);
+    wpos.forEach((p, i) => {
+      const s = { x: 0, y: 0 };
+      const write = () => {
+        _we.set(s.x, s.y, 0);                    // Ry(steer) * Rx(spin)
+        _wq.setFromEuler(_we);
+        _wm.compose(_wp.set(p[0], p[1], p[2]), _wq, _w1);
+        im.setMatrixAt(i, _wm);
+        im.instanceMatrix.needsUpdate = true;
+      };
+      write();
+      const rot = {};
+      Object.defineProperty(rot, 'x', { get: () => s.x, set: (v) => { s.x = v; write(); } });
+      Object.defineProperty(rot, 'y', { get: () => s.y, set: (v) => { s.y = v; write(); } });
+      const proxy = { rotation: rot };
+      wheels.push(proxy);
+      if (p[3]) steerWheels.push(proxy);
+    });
+    // lazy GLB swap: baked rest + tinted body replace the boxes, lamp mesh
+    // joins (4 draws/car, same split the traffic cars use).
+    let lres = null, dead = false;
+    vf3Bakes().then((res) => {
+      if (dead || !res) return;
+      for (const m of fb) m.visible = false;
+      const rest = new _T.Mesh(res.rest.geometry, res.rest.material);
+      rest.userData.noCast = true;
+      body.add(rest);
+      const bm = new _T.Mesh(res.body.geometry, res.rest.material.clone());
+      bm.material.color.setHex(VF3_COLORS[ci]);   // white body x tint = paint
+      bm.userData.noCast = true;
+      body.add(bm);
+      if (!_vf3LightMat) _vf3LightMat = new _T.MeshBasicMaterial({ vertexColors: true });
+      lres = vf3LightGeo();
+      body.add(new _T.Mesh(lres.geo, _vf3LightMat));
+      let brakeOn = false;
+      parts.tick = (dt, st) => {                 // brake/reverse lamp state
+        const on = st.brake > 0.05 || st.throttle < -0.05;
+        if (on !== brakeOn) {
+          brakeOn = on;
+          lres.geo.setAttribute('color',
+            new _T.Float32BufferAttribute(on ? lres.brake : lres.idle, 3));
+        }
+      };
+    }).catch(() => { /* fetch failed: boxes stay, no lamp mesh */ });
+    parts.dispose = () => { dead = true; if (lres) lres.geo.dispose(); };
   } else if (type === 'cyclo') {
     const cc = KIT.neon[(_live.length + 2) % KIT.neon.length];
     add(box(1.00, 0.46, 1.00, cc), 0, 0.52, 0.55);             // passenger box
@@ -623,7 +775,7 @@ function buildTypeModel(type, opts, body) {
     wheelAt(0.50, 0.30, 1.00, 0.50, -3.20, false);
     wheelAt(0.50, 0.30, -1.00, 0.50, -3.20, false);
   }
-  return { wheels, steerWheels };
+  return parts;
 }
 
 // ---- knockables: plastic stools + fruit carts that topple ----------------

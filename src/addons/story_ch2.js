@@ -188,19 +188,26 @@ export const CHAPTER = {
         spot: 'hangbo',
       },
       intro: [
-        { sp: 'Bà Tư', vi: 'Minh ơi! Đoàn trật tự đô thị đang tới Hàng Bồ kìa, còn 60 giây nữa thôi!' },
+        { sp: 'Bà Tư', vi: 'Minh ơi! Đoàn trật tự đô thị đang tới Hàng Bồ kìa, còn 90 giây nữa thôi!' },
         { sp: 'Bà Tư', vi: 'Dọn hộ bà ba hàng bàn ghế vào trong, nhanh con ơi!' },
         { sp: 'Minh', vi: 'Dạ con phi xe ra ngay!' },
       ],
       objective: {
-        vi: 'Có 60 giây để dọn 3 hàng bàn ghế ở Hàng Bồ. Tới từng hàng rồi dừng yên một lát là dọn xong. Hết giờ là thua.',
-        en: 'In 60 seconds, stop still at each of the 3 rows of tables & chairs on Hang Bo and hold to push them in. Time up = fail.',
+        vi: 'Dọn 3 hàng bàn ghế ở Hàng Bồ trong 90 giây: tới từng hàng rồi dừng yên. Có khách ngồi lì, có chủ quán lén bê bàn ra lại. Hết giờ là thua.',
+        en: 'In 90 seconds clear the 3 rows of tables & chairs on Hang Bo. Each row plays differently: the first has a seated guest — stop still to let him stand up; the last row, the owner sneaks the tables back out once. Hold still at each row. Time up = fail.',
       },
       // time: giây. rowR: bán kính hàng (m). holdNeed: giây dừng yên để dọn
       // xong 1 hàng. speedCap: m/s tối đa khi dọn. offs: 3 hàng tính theo
       // Spot giver (x,z) — khung dryPoint+snapPoint lại sau.
       // 3 hàng đặt dọc trục Hàng Bồ (cột x=506) để khớp tên phố trong lời thoại
-      params: { time: 60, rowR: 8, holdNeed: 2.0, speedCap: 2.5, offs: [[0, -62], [0, 62], [0, -124]] },
+      // kinds: trò riêng của từng hàng theo thứ tự — seated: khách ngồi chờ mời
+      // đứng lên; clean: dọn bình thường; sneak: dọn xong chủ quán lén bê ra lại
+      // một lần. code133: hết kiểu "3 hàng y nhau, chỉ khác số thứ tự".
+      params: {
+        time: 90, rowR: 8, holdNeed: 2.0, speedCap: 2.5,
+        kinds: ['seated', 'clean', 'sneak'],
+        offs: [[0, -62], [0, 62], [0, -124]],
+      },
       success: [
         { sp: 'Bà Tư', vi: 'Xong! Vỉa hè sạch bong. Đoàn đi qua còn khen phố mình gương mẫu.' },
       ],
@@ -338,22 +345,37 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Lớp trưởng', vi: 'Minh đấy à! 10 năm rồi còn gì! Hôm nay họp lớp, nghe nói mày chạy xe ôm nên tao mừng quá!' },
-        { sp: 'Lớp trưởng', vi: '10 đứa đang ngồi ở 4 quán quanh hồ, mày đón hết về đây nhé. Tiền thì không ai trả đâu, nhưng tình bạn thì có!' },
+        { sp: 'Lớp trưởng', vi: '10 đứa đang ngồi ở 2 quán quanh hồ, mày đón hết về đây nhé. Tiền thì không ai trả đâu, nhưng tình bạn thì có!' },
         { sp: 'Minh', vi: 'Ừ... để tao đi đón. Tình bạn có đổ được xăng không nhỉ?' },
       ],
       objective: {
-        vi: 'Đón 10 bạn cũ ở 4 quán quanh hồ Gươm rồi tới điểm họp trước khi hết giờ. Ngồi trên xe, dừng yên trước quán là bạn lên. Đi bộ thì không đón được.',
-        en: 'Pick up 10 classmates at 4 cafes around Hoan Kiem lake, then reach the meeting point before time runs out. Stay on the scooter and stop still at each cafe — on foot nobody boards.',
+        vi: 'Đón 10 bạn cũ ở 2 quán quanh Hồ Gươm, rồi chở tới chỗ họp lớp trước khi hết giờ. Dừng xe trước quán là bạn lên. Dọc đường có hai đứa cãi nhau, chọn câu dàn hoà.',
+        en: 'Pick up 10 classmates at 2 cafes around Hoan Kiem lake, then reach the meeting point before time runs out. Stay on the scooter and stop still at each cafe. Riding along, two old friends start arguing — pick a smoothing line that keeps the class happy.',
       },
       // time: giây chơi cho "1 giờ" giờ truyện (420s = 7 phút). total: bạn.
       // shopR: bán kính quán. pickupHold/pickupSpeed: dừng yên để đón.
-      // meetR/meetSpeed: điều kiện tới điểm họp. shops: 4 quán + số bạn.
+      // meetR/meetSpeed: điều kiện tới điểm họp. shops: 2 quán + số bạn.
+      // code133: 4 quán → 2 quán cho đỡ chạy vòng; đổi lấy màn cãi nhau trên
+      // xe sau quán đầu — chọn câu dàn hoà (ok) thì cả lớp hò reo + mười giây.
       params: {
-        time: 420, total: 10, shopR: 10, pickupHold: 1.2, pickupSpeed: 2.5,
+        time: 300, total: 10, shopR: 10, pickupHold: 1.2, pickupSpeed: 2.5,
         meetR: 12, meetSpeed: 3.0,
         shops: [
-          { spot: 'hoplop_q1', n: 3 }, { spot: 'hoplop_q2', n: 3 },
-          { spot: 'hoplop_q3', n: 2 }, { spot: 'hoplop_q4', n: 2 },
+          { spot: 'hoplop_q1', n: 5 }, { spot: 'hoplop_q2', n: 5 },
+        ],
+      },
+      // cãi nhau trên xe: lines kể, opts để người chơi chọn câu dàn hoà
+      argue: {
+        lines: [
+          { sp: '', vi: 'Vừa lên xe, Tú với Vy đã cãi nhau xem ngày xưa đứa nào học giỏi nhất lớp.', en: 'Barely on the bike, Tu and Vy argue about who was top of the class.' },
+          { sp: 'Tú', vi: 'Tao chứ ai! Bài nào tao chẳng được 10!', en: 'Me, obviously! I got full marks every time!' },
+          { sp: 'Vy', vi: 'Mày chép bài tao mà! Chép luôn cả tên tao vào bài mày!', en: 'You copied me! You even copied my name onto your paper!' },
+        ],
+        opts: [
+          { vi: 'Vy giỏi làm bài, Tú giỏi chép bài. Hai đứa đều nhất, được chưa?', en: 'Vy was best at homework, Tu was best at copying it. Both number one, happy?', ok: true },
+          // code133: worst = câu chạm tự ái — chọn là lớp trưởng bỏ về (thua rõ lý do)
+          { vi: 'Giỏi thế mà giờ hai đứa vẫn phải đi nhờ xe tao à?', en: 'So smart, and you both still need a ride from me?', worst: true },
+          { vi: 'Cãi nữa là tao cho xuống đi bộ đấy!', en: 'Keep arguing and you both walk!' },
         ],
       },
       success: [
@@ -555,6 +577,46 @@ function ghReply(st, def, c, K) {
   }
 }
 
+// m10 (code133): cãi nhau trên xe sau quán đầu — hỏi (headless không hiện hộp
+// thoại choices nên chờ TYPES.key Digit1–3). Đáp hay: cả lớp hò reo +10 giây.
+function hlAsk(st, def, K) {
+  st.asking = true;
+  st.optsNow = shuffled(def.argue.opts);
+  st.okIdx = st.optsNow.findIndex((o) => o && o.ok);
+  // code133: worst = câu khiêu khích riêng (không phải mọi câu không-ok)
+  st.worstIdx = st.optsNow.findIndex((o) => o && o.worst);
+  if (st.worstIdx < 0) st.worstIdx = st.optsNow.findIndex((o) => o && !o.ok);
+  K.talk(def.argue.lines, {
+    choices: st.optsNow,
+    onPick: (c) => hlReply(st, def, c, K),
+  });
+}
+// gọi từ onPick (DOM) hoặc TYPES.key (headless); xong việc thì dẫn đến quán kế
+function hlReply(st, def, c, K) {
+  if (!st.asking) return;
+  st.asking = false;
+  // code133: câu khiêu khích = thua, nói rõ vì sao — lớp trưởng bỏ về thật
+  if (c && c.worst) {
+    K.toast('Cả xe im bặt. Tú với Vy tự ái, bỏ xuống đi bộ về. Họp lớp thiếu người, hỏng rồi!',
+      'Dead silence. The class rep gets off: "That line ends it. We are going home."', '#ff4d6d');
+    K.fail();
+    return;
+  }
+  if (c && c.ok) {
+    st.timeLeft += 10;
+    K.toast('Cả xe cười ầm lên, hết cãi nhau! Được thêm 10 giây.',
+      'The whole class cheers — the ride gets ten seconds easier.', '#8aff6a');
+  } else {
+    K.toast('Im được đúng ba giây, rồi hai đứa lại cãi tiếp.',
+      'The class groans — the argument drags on and so does the ride.', '#ffd166');
+  }
+  const P = def.params;
+  const s = st.shopPts[st.shop];
+  K.setBeacon([{ x: s.x, z: s.z, color: K.KIT.uiGold, h: 30 }]);
+  K.toast('Đón xong ' + st.picked + '/' + P.total + ' đứa. Sang quán tiếp theo!',
+    st.picked + '/' + P.total + ' aboard — next cafe.', '#8aff6a');
+}
+
 // m9: một lượt khiêu khích — hỏi (headless không hiện thoại nên chờ TYPES.key).
 function goatAsk(st, def, K) {
   const c = def.clashes[st.turn];
@@ -746,8 +808,19 @@ export const TYPES = {
       // chặn mỗi hàng, phủ cả bàn (x±1.95, z±0.35) lẫn ghế (x−2.45..+2.65,
       // z+0.85..+1.35); gỡ khi dọn xong hàng đó hoặc trong end().
       const cols = K.ctx.city.colliders;
-      st.rowCols = st.rows.map((r) =>
-        cols.add([r.x - 2.5, 0, r.z - 0.45], [r.x + 2.7, 1.0, r.z + 1.45]));
+      // code133: giữ nguyên ô collider để hàng sneak bê ra lại thì add lại đúng ô cũ
+      st.rowBoxes = st.rows.map((r) => [[r.x - 2.5, 0, r.z - 0.45], [r.x + 2.7, 1.0, r.z + 1.45]]);
+      st.rowCols = st.rows.map((r, i) => cols.add(st.rowBoxes[i][0], st.rowBoxes[i][1]));
+      // code133: hàng seated có khách còn ngồi — dừng yên mời bạn ấy đứng lên
+      st.kinds = def.params.kinds || [];
+      st.sneakRow = st.kinds.indexOf('sneak');
+      st.sneakDone = false; st.sneakT = 0; st.guestGone = false;
+      const gi = st.kinds.indexOf('seated');
+      st.guestProp = null;
+      if (gi >= 0 && st.rows[gi]) {
+        const r = st.rows[gi];
+        st.guestProp = K.addProp(K.makeNpc(0x88c0ff, false, 'Khách'), r.x + 0.7, r.z + 1.1);
+      }
       K.setBeacon([{ x: st.rows[0].x, z: st.rows[0].z, color: K.KIT.uiGold, h: 22 }]);
     },
     tick(h, st, def, K) {
@@ -762,9 +835,37 @@ export const TYPES = {
         return;
       }
       const r = st.rows[st.row];
+      const kind = st.kinds[st.row] || 'clean'; // code133: mỗi hàng một trò
       if (K.dist(r.x, r.z) <= P.rowR && K.speed() <= P.speedCap) {
         st.hold += h;
+        // hàng seated: dừng yên ~1s thì khách tự giác đứng lên, hàng mới dọn được
+        if (kind === 'seated' && !st.guestGone && st.hold >= 1) {
+          st.guestGone = true;
+          if (st.guestProp) st.guestProp.visible = false;
+          K.toast('Khách đứng dậy: "Chờ tí, cho tôi uống nốt cốc trà đã!" Dọn được rồi!',
+            'The seated guest stands up right away — clear the row!', '#8aff6a');
+        }
+        // sneak: bàn vừa bị chủ quán lén bê ra lại — chưa dọn được, chờ bàn "ra" hẳn
+        if (st.row === st.sneakRow && st.sneakT > 0) {
+          st.hold = 0; st.sneakT -= h;
+          if (st.sneakT <= 0) {
+            for (const o of st.rowProps[st.row]) o.visible = true;
+            st.rowCols[st.row] = K.ctx.city.colliders.add(st.rowBoxes[st.row][0], st.rowBoxes[st.row][1]);
+            K.toast('Vừa quay lưng, chủ quán lại lén bê bàn ra! Dọn lại đi!',
+              'The tables are back out — the owner sneaked them behind your back. Push again!', '#ffd166');
+          }
+          return;
+        }
         if (st.hold < P.holdNeed) return;
+        // sneak lần đầu dọn xong: chủ quán lén bê ra lại MỘT lần rồi mới chịu vào
+        if (kind === 'sneak' && !st.sneakDone) {
+          st.sneakDone = true; st.sneakT = 1.2; st.hold = 0;
+          for (const o of st.rowProps[st.row]) o.visible = false;
+          K.ctx.city.colliders.remove(st.rowCols[st.row]);
+          K.toast('Vừa dọn xong, chủ quán lại lén bê bàn ra! Dọn thêm lần nữa!',
+            'The owner sneaks the tables back out! One more push to finish this row.', '#ffd166');
+          return;
+        }
         for (const o of st.rowProps[st.row]) K.dropProp(o);
         K.ctx.city.colliders.remove(st.rowCols[st.row]);
         st.hold = 0;
@@ -786,8 +887,15 @@ export const TYPES = {
       const P = def.params;
       const row = Math.min(st.row + 1, st.rows.length) + '/' + st.rows.length;
       const t = Math.ceil(st.timeLeft) + 's';
+      // code133: nói trước trò của hàng đang tới để người mới không đoán
+      const kind = (st.kinds && st.kinds[st.row]) || 'clean';
+      const tag = kind === 'seated' && !st.guestGone
+        ? (en ? ' · guest seated, hold to invite' : ' · có khách ngồi lì, dừng lại mời họ đứng lên')
+        : kind === 'sneak' && !st.sneakDone
+          ? (en ? ' · owner may sneak tables back' : ' · coi chừng chủ quán lén bê bàn ra')
+          : '';
       return {
-        prog: en ? 'Row ' + row + ' · ' + t + ' left' : 'Hàng ' + row + ' · còn ' + t,
+        prog: (en ? 'Row ' + row + ' · ' + t + ' left' : 'Hàng ' + row + ' · còn ' + t) + tag,
         bar: Math.max(0, st.timeLeft) / P.time,
       };
     },
@@ -874,7 +982,11 @@ export const TYPES = {
       st.picked = 0;
       st.hold = 0;
       st.hintT = -99; // toast nhắc "lên xe" khi đi bộ tại quán/điểm họp (chống spam)
-      // 4 quán cách nhau ≥ meetR+shopR và cách chỗ lớp trưởng (spot cũng là
+      // code133: màn cãi nhau trên xe sau quán đầu — asking/optsNow/okIdx/worstIdx
+      // theo đúng khuôn ch2_ghenhe (headless chọn bằng TYPES.key Digit1–3)
+      st.asking = false; st.argued = false; st.optsNow = null;
+      st.okIdx = 0; st.worstIdx = 1;
+      // 2 quán cách nhau ≥ meetR+shopR và cách chỗ lớp trưởng (spot cũng là
       // điểm họp) — đồ thị đường thưa thì nhiều quán cùng rơi vào một node,
       // spreadPoint dồn chúng ra
       const taken = [{ x: spot.x, z: spot.z }];
@@ -902,7 +1014,7 @@ export const TYPES = {
       K.setBeacon([{ x: st.shopPts[0].x, z: st.shopPts[0].z, color: K.KIT.uiGold, h: 30 }]);
     },
     tick(h, st, def, K) {
-      if (K.dead()) return;
+      if (K.dead() || st.asking) return; // code133: đang chọn câu dàn hoà thì đóng băng
       const P = def.params;
       st.timeLeft -= h;
       if (st.timeLeft <= 0) {
@@ -930,6 +1042,7 @@ export const TYPES = {
       }
       const s = st.shopPts[st.shop];
       if (K.dist(s.x, s.z) <= P.shopR && K.speed() <= P.pickupSpeed) {
+        // (hold tích ở dưới; asking đã return từ đầu tick)
         if (!K.onScooter()) {
           // đi bộ thì bạn học không "lên xe" được — chỉ nhắc, không tích hold
           if (st.t - st.hintT > 4) {
@@ -947,6 +1060,12 @@ export const TYPES = {
         st.picked += P.shops[st.shop].n;
         st.hold = 0;
         st.shop++;
+        // code133: sau quán đầu, bạn cũ cãi nhau trên xe — hỏi trước khi dẫn đi
+        if (st.shop === 1 && !st.argued && def.argue) {
+          st.argued = true;
+          hlAsk(st, def, K);
+          return;
+        }
         if (st.shop >= st.shopPts.length) {
           st.stage = 'meet';
           K.setBeacon([{ x: st.home.x, z: st.home.z, color: K.KIT.uiGold, h: 30 }]);
@@ -955,11 +1074,20 @@ export const TYPES = {
           return;
         }
         K.setBeacon([{ x: st.shopPts[st.shop].x, z: st.shopPts[st.shop].z, color: K.KIT.uiGold, h: 30 }]);
-        K.toast('Đón xong ' + st.picked + '/' + P.total + ' đứa — qua quán kế tiếp.',
+        K.toast('Đón xong ' + st.picked + '/' + P.total + ' đứa. Sang quán tiếp theo!',
           st.picked + '/' + P.total + ' aboard — next cafe.', '#8aff6a');
       } else {
         st.hold = Math.max(0, st.hold - h * 1.5);
       }
+    },
+    // code133: headless chọn câu dàn hoà bằng Digit1–3 (khuôn ch2_ghenhe)
+    key(e, st, def, K) {
+      if (!st.asking) return false;
+      const idx = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
+      const opts = st.optsNow;
+      if (idx < 0 || idx >= opts.length) return false;
+      hlReply(st, def, opts[idx], K);
+      return true;
     },
     hud(st, def, en) {
       const P = def.params;

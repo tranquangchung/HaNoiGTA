@@ -332,7 +332,7 @@ section('1. mission 41 — đại gia một ngày: WIN (đón 3 + trả 3 + tr�
     'beacon XAM tro toi diem don 1');
   ok(W.props.length === 1 && W.props[0].parent === W.scene, 'Beo dung canh xe (K.addProp)');
   ok(hasToast(W, 'bấm E để lên'), 'toast huong dan len xe');
-  ok(W.def.objective.vi === 'Lái ô tô đón rồi trả 3 người trong 7 phút. Va mạnh 4 lần là móp xe, thua.', 'objective vi verbatim');
+  ok(W.def.objective.vi === 'Lái ô tô đón rồi trả 3 người trong 9 phút. Va mạnh 4 lần là móp xe, thua.', 'objective vi verbatim');
   ok(W.def.intro.length === 5 && W.def.intro[0].vi === 'Minh! Tao thuê cho mày con ô tô một ngày. Cả phố sẽ tưởng mày giàu.', 'intro 5 dong, dong 1 verbatim');
   ok(P.pax[0].pick === 'Ô tô mới à? Sao thơm mùi xe khách thế con?' &&
      P.pax[0].drop === 'Bà thấy tờ giấy thuê xe dưới ghế rồi. Bà không nói đâu.', 'Ba Tu vi verbatim');
@@ -340,7 +340,7 @@ section('1. mission 41 — đại gia một ngày: WIN (đón 3 + trả 3 + tr�
      P.pax[1].drop === 'Giấy tờ ghi tên cửa hàng cho thuê. Anh em mình biết thế thôi nhé.', 'anh Phong vi verbatim');
   ok(P.pax[2].pick === 'Anh Minh mua xe thật à? Sao sau xe dán chữ XE CHO THUÊ?' &&
      P.pax[2].drop === 'Đi xe máy với anh vẫn vui hơn. Đỡ phải giả vờ.', 'Lan vi verbatim');
-  ok(P.time === 420 && P.crashMax === 4, 'params: 420s, 4 lan va cham');
+  ok(P.time === 540 && P.crashMax === 4, 'params: 540s, 4 lan va cham');
   // 3 vòng đón -> trả
   for (let k = 0; k < 3; k++) {
     driveTo(W, st.pts[k * 2].x, st.pts[k * 2].z, 0);

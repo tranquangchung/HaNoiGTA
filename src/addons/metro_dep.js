@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // resolve against this module's URL, not the document: a relative 'assets/...'
 // here would point into src/addons/ and 404
-const MUON = new URL('../../assets/muon/', import.meta.url).href;
+const MUON = 'assets/muon/';
 const FILES = ['tau_dau', 'tau_giua', 'so_ve', 'cua_ga'];
 const LOAD_R = 150, UNLOAD_R = 300;      // metres: stream in / out
 const SIT_DROP = 0.42;                   // origin -> seat offset (35_chars.js)

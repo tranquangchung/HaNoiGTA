@@ -41,7 +41,9 @@ window.PICK = () => {
     }
   }
   const want = o.bad ? (op) => op.ok === false : (op) => op.ok === true;
-  const j = opts.findIndex(want);
+  let j = o.bad ? opts.findIndex((op) => op && op.worst) : -1;   // a line marked worst = the deliberate bad pick
+  if (j < 0) j = opts.findIndex(want);
+  if (j < 0 && o.bad) j = opts.findIndex((op) => op && !op.ok);
   return j < 0 ? 0 : j;
 };
 const _uiTick = P.uiTick;

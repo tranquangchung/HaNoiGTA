@@ -205,25 +205,26 @@ const CH1 = {
       },
       intro: [
         { sp: 'Chú bảo vệ', vi: 'Nhóc, tay lái giỏi hay không, nhìn lúc dừng đèn đỏ là biết.' },
-        { sp: 'Chú bảo vệ', vi: 'Đi hết năm ngã tư quanh Hàng Da cho tao xem. Đèn đỏ mà cứ lao là công an tóm đấy.' },
+        { sp: 'Chú bảo vệ', vi: 'Đi qua ba ngã tư quanh Hàng Da cho chú xem. Đèn đỏ mà cứ lao là công an tóm đấy.' },
+        { sp: 'Chú bảo vệ', vi: 'Có đứa bấm còi giục, có bà gánh hàng băng ngang. Kệ hết, cứ đèn đỏ là đứng im cho chú.' },
       ],
       objective: {
-        vi: 'Dừng đúng vạch ở 5 ngã tư liên tiếp quanh Hàng Da khi đèn đỏ. Vượt đèn = hỏng hết.',
-        en: 'Stop on the white line at 5 consecutive crossings around Hang Da when the light is red. Running a red = mission failed.',
+        vi: 'Dừng trước vạch trắng khi đèn đỏ ở 3 ngã tư quanh Hàng Da. Ai bấm còi giục cũng kệ. Vượt đèn đỏ 3 lần là thua.',
+        en: 'Stop on the white line at 3 crossings around Hang Da when the light is red. Each crossing has its own twist; 3 line violations = mission failed.',
       },
-      params: { need: 5, areaR: 320, minSep: 70, stopR: 11, stopSpeed: 1.5, runSpeed: 5, stopHold: 0.8 },
+      params: { need: 3, areaR: 320, minSep: 70, stopR: 11, stopSpeed: 1.5, runSpeed: 5, stopHold: 0.8, strikes: 3 },
       // lần gặp đầu tiên với anh Phong (nguyên văn)
       phong: { sp: 'Anh Phong', vi: 'Dừng đúng vạch, tốt. Tại anh mải nhìn em nên quên phanh. Anh nhớ mặt em rồi đấy.' },
       // 📒: ghi hồ sơ anh Phong khi xong nhiệm vụ
       hosoAdd: {
-        vi: 'Dừng đúng vạch đèn đỏ ở 5 ngã tư quanh Hàng Da',
-        en: 'Stopped correctly at red lights, 5 crossings around Hang Da',
+        vi: 'Dừng đúng vạch đèn đỏ ở 3 ngã tư quanh Hàng Da',
+        en: 'Stopped correctly at red lights, 3 crossings around Hang Da',
       },
       success: [
-        { sp: '', vi: '5/5 đúng vạch. Và lần đầu tiên trong đời, bị tông vì... đi đúng luật.' },
+        { sp: '', vi: '3/3 đúng vạch. Và lần đầu tiên trong đời, bị tông vì... đi đúng luật.' },
       ],
       fail: [
-        { sp: '', vi: 'Vượt đèn đỏ rồi! Công an đứng ngay kia kìa nhóc. Làm lại đi.' },
+        { sp: '', vi: 'Vượt đèn đỏ ba lần. Chú bảo vệ lắc đầu: "Mắt cháu mù màu à? Về đi, mai tập lại."' },
       ],
       joke: 'Dừng chuẩn quá, xe sau không kịp phanh nên tông luôn. Xe sau là xe công an. Minh và anh Phong quen nhau như thế.',
       captions: [
@@ -231,7 +232,7 @@ const CH1 = {
           '@anhPhong_CSKV', 'Dừng đúng vạch, tốt. Tại anh mải nhìn em nên quên phanh. Anh nhớ mặt em rồi đấy.'),
         CAP('Bị công an tông xe. Đòi đền thì sợ, không đòi thì xót xe 🥲',
           '@anhPhong_CSKV', 'em cứ đòi đi'),
-        CAP('Lần đầu trong đời dừng đèn đỏ đủ cả 5 ngã tư. Nói ra không ai tin.',
+        CAP('Lần đầu trong đời dừng đèn đỏ đủ cả 3 ngã tư. Nói ra không ai tin.',
           '@anhPhong_CSKV', 'anh tin. Anh đi sau mà.'),
       ],
     },

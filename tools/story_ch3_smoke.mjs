@@ -150,6 +150,9 @@ function makeK(env) {
     dead: () => false,
     toasts: [],
     toast: (vi, en, color) => { K.toasts.push({ vi: String(vi), en: String(en), color: String(color) }); },
+    // K.cue (code133 ch3m13): ghi lại để test được — thật vẽ chữ to giữa màn
+    cues: [],
+    cue: (vi, en, color, secs, scale) => { K.cues.push({ vi: String(vi), en: String(en), secs, scale }); },
     resolveSpot: (name) => {
       if (!SPOTS[name]) throw new Error('unknown spot: ' + name);
       const s = SPOTS[name](env.city, LAYOUT);
@@ -613,7 +616,7 @@ section('T4c — m12 xuống xe trong làn nước: không chết máy, lên xe 
 }
 
 // ---------------- m13 ch3_wave: T8 toàn xanh, T9 vượt đèn, T10 dừng sai luật ----------------
-section('T8 — m13 toàn đèn xanh: vượt 9 cổng, thắng');
+section('T8 — m13 toàn đèn xanh: vượt 5 cổng (tuyến còn 60% của 9), thắng');
 {
   const env = makeEnv(); // lightFn mặc định: 'green'
   const r = runMission(env, 'ch3_wave', 'dcv', (st, K, bot, t, h) => {
@@ -622,10 +625,10 @@ section('T8 — m13 toàn đèn xanh: vượt 9 cổng, thắng');
   }, 150);
   ok(r.K.won, 'thắng (won)');
   ok(r.K.failCount === 0 && r.K.succeedCount === 1, 'succeed đúng 1 lần');
-  ok(r.st.gates.length === 9, '9 cổng lấy từ lightsPoles (mồi nhử ngoài hàng bị lọc) — nhận ' + r.st.gates.length);
-  ok(r.st.gate === 9, 'đếm đủ 9/9 — nhận ' + r.st.gate);
-  ok(countToasts(r.K, 'Đèn ') === 9 && countToasts(r.K, '— XANH') === 9, '9 toast vượt đèn xanh');
-  ok(r.t > 85 && r.t < 100, 'thắng sau ~93s chạy thuần — nhận ' + r.t.toFixed(1) + 's');
+  ok(r.st.gates.length === 5, '5 cổng = 60% của 9 cổng lightsPoles (mồi nhử ngoài hàng bị lọc) — nhận ' + r.st.gates.length);
+  ok(r.st.gate === 5, 'đếm đủ 5/5 — nhận ' + r.st.gate);
+  ok(countToasts(r.K, 'Đèn ') === 5 && countToasts(r.K, '— XANH') === 5, '5 toast vượt đèn xanh');
+  ok(r.t > 45 && r.t < 60, 'thắng sau ~52s chạy thuần (tuyến 60%) — nhận ' + r.t.toFixed(1) + 's');
   checkHud(r, 'T8');
 }
 
@@ -645,7 +648,7 @@ section('T8b — m13 SUA mục 17: cổng/beacon giữa lòng đường (rowZ), 
     bot.x += 6 * h;
   }, 30);
   const rowZ = -122;
-  ok(r.st.gates.length === 9, '9 cổng — nhận ' + r.st.gates.length);
+  ok(r.st.gates.length === 5, '5 cổng (60%) — nhận ' + r.st.gates.length);
   ok(r.st.gates.every((g) => g.z === rowZ), 'mọi cổng đặt giữa lòng đường rowZ=-122 (không phải chân cột bên lề)');
   ok(r.st.gates.every((g) => Math.abs(g.pz + 116.2) < 1e-9), 'tọa độ cột đèn pz=-116.2 vẫn được nhớ để soi đèn');
   ok(r.K.beacons.length === 1 && Math.abs(r.K.beacons[0].z - rowZ) < 1e-9,
@@ -757,12 +760,12 @@ section('T11 — m13 người lái canh tốc độ theo chu kỳ đèn THẬT (
   }, 310);
   ok(r.K.won, 'thắng (won)');
   ok(r.K.failCount === 0 && r.K.succeedCount === 1, 'không lần fail nào, succeed đúng 1 lần');
-  ok(r.st.gate === 9, 'đếm đủ 9/9 — nhận ' + r.st.gate);
-  ok(countToasts(r.K, 'Đèn ') === 9, '9 toast vượt cổng');
+  ok(r.st.gate === 5, 'đếm đủ 5/5 — nhận ' + r.st.gate);
+  ok(countToasts(r.K, 'Đèn ') === 5, '5 toast vượt cổng');
   ok(countToasts(r.K, 'Vượt đèn đỏ') === 0, 'không lần nào vượt đèn đỏ');
   ok(redSeen, 'tuyến thực sự có đèn đỏ (thắng là do canh giờ, không phải toàn xanh)');
   ok(minSpd >= 0.8, 'chưa bao giờ dừng hẳn (spd tối thiểu sau khi chạy ' + minSpd + ' m/s > stopSpd 0.5)');
-  ok(r.t > 90 && r.t < 295, 'thắng trong hạn 300s — nhận ' + r.t.toFixed(1) + 's (waitTicks=' + waitTicks + ')');
+  ok(r.t > 50 && r.t < 295, 'thắng trong hạn 300s — nhận ' + r.t.toFixed(1) + 's (waitTicks=' + waitTicks + ')');
   checkHud(r, 'T11');
 }
 
@@ -775,8 +778,8 @@ section('T12 — m13 không có hệ thống đèn (traffic thiếu): cho qua, v
     bot.x += 6 * h;
   }, 120);
   ok(r.K.won, 'thắng (won)');
-  ok(r.st.gate === 9, 'vượt đủ 9 cổng');
-  ok(countToasts(r.K, '— không đèn') === 9, '9 toast "không đèn"');
+  ok(r.st.gate === 5, 'vượt đủ 5 cổng');
+  ok(countToasts(r.K, '— không đèn') === 5, '5 toast "không đèn"');
   // SUA mục 17: không có đèn thì không có gì để đếm — HUD không được đoán giây
   ok(r.st.hudSec === -1, 'T12: hudSec = -1 (không đèn -> không đoán giây)');
   ok(r.hudVi.prog.indexOf('xanh sau') < 0 && r.hudVi.prog.indexOf('(còn') < 0,
@@ -834,7 +837,7 @@ section('T10d — m13 xuống xe trước khi lăn bánh: đóng băng như cũ,
   ok(cap && cap.mt === mtAtOff && mtAtOff >= 3, 'T10d: đồng hồ nhiệm vụ đóng băng khi xuống xe — ' + mtAtOff.toFixed(2) + 's');
   ok(cap && cap.remind >= 1, 'T10d: có toast nhắc quay lại xe — nhận ' + (cap && cap.remind));
   ok(r.K.won && r.K.failCount === 0, 'T10d: lên xe lại rồi chạy hết tuyến -> thắng, không fail');
-  ok(r.st.gate === 9, 'T10d: vượt đủ 9 cổng — nhận ' + r.st.gate);
+  ok(r.st.gate === 5, 'T10d: vượt đủ 5 cổng — nhận ' + r.st.gate);
   checkHud(r, 'T10d');
 }
 
@@ -856,7 +859,7 @@ section('T10e — m13 SUA mục 17: dừng vì va nhẹ ngay khi mới lăn bán
   ok(cap && cap.stopT === 0, 'T10e: stopT không tích trong grace — nhận ' + (cap && cap.stopT));
   ok(cap && cap.graceT > 0.9, 'T10e: tới t=8 grace vẫn còn — nhận ' + (cap && cap.graceT.toFixed(3)) + 's');
   ok(r.K.won && r.K.failCount === 0, 'T10e: chạy tiếp vẫn thắng, không fail');
-  ok(r.st.gate === 9, 'T10e: vượt đủ 9 cổng');
+  ok(r.st.gate === 5, 'T10e: vượt đủ 5 cổng');
   checkHud(r, 'T10e');
 }
 

@@ -135,6 +135,24 @@ function floodClearLane(st, def, K, px, pz, h) {
   }
 }
 
+// code133: buýt tấp bến + ba gác chắn làn — chướng ngại giữa tuyến ch3m13
+function makeWaveBus(K) {
+  const g = new K.THREE.Group();
+  g.add(box(K, 0x2f9e8f, 6.6, 2.2, 2.3, 0, 1.4, 0));        // thân buýt
+  g.add(box(K, 0xf2f2f2, 6.0, 0.7, 2.35, 0, 2.1, 0));       // dải cửa sổ
+  g.add(box(K, 0x333333, 6.2, 0.5, 2.1, 0, 0.28, 0));       // gầm xe
+  return g;
+}
+function makeWaveTrike(K) {
+  const g = new K.THREE.Group();
+  g.add(box(K, 0x8d6e4f, 1.9, 0.5, 1.2, -0.35, 0.55, 0));   // thùng hàng
+  g.add(box(K, 0xb03a2e, 0.9, 1.0, 1.1, 0.85, 0.85, 0));    // cabin lái
+  const pole = new K.THREE.Mesh(G(K, 'cyl', (T) => new T.CylinderGeometry(0.5, 0.5, 1, 8)),
+    M(K, 'lam', 0x9a9a9a));
+  pole.scale.set(0.06, 1.1, 0.06); pole.position.set(0.85, 1.9, 0);
+  g.add(pole);
+  return g;
+}
 // trả mưa về như cũ: forceRain(0) = forceUntil <= lastT => hu ngay, lịch trời tự nhiên chạy tiếp
 function restoreRain(st, K) {
   if (st.cleaned) return;
@@ -950,8 +968,12 @@ export const TYPES = {
         for (let x = L.oq.x0 + L.oqStreet; x <= L.oq.x1 + 1; x += L.oqStreet)
           gates.push({ x, z: rowZ, pz: rowZ + 5.8 });
       }
+      // code133: tuyến rút còn ~60% cho đỡ lặp — phần cuối phố để cho nhiệm vụ khác
+      if (gates.length > 5) gates = gates.slice(0, Math.max(4, Math.round(gates.length * 0.6)));
       const start = K.snapPoint(startX, rowZ);
       st.rowZ = rowZ; st.gates = gates; st.gate = 0;
+      // code133: chuỗi "Xanh x2, x3…" — qua cổng lúc xanh cộng chuỗi, đèn khác đứt
+      st.combo = 0; st.best = 0;
       st.prevPx = start.x; st.stopT = 0; st.moved = false;
       // SUA mục 5: đồng hồ nhiệm vụ chạy khi đang trên xe (st.mt)
       st.mt = 0; st.wasOn = true; st.remindAt = -99;
@@ -961,6 +983,24 @@ export const TYPES = {
       st.graceT = 0; st.hudSec = -1; st.lsS = null; st.lsT0 = 0; st.lsSeen = false;
       st.hudG = 1; st.hudD = gates.length ? Math.max(0, Math.round(gates[0].x - start.x)) : 0; st.hudS = null;
       if (gates.length) K.setBeacon([gateBeacon(gates[0], lightState(K, gates[0], P.checkR), K)]);
+      // code133: chướng ngại giữa đường — buýt tấp bến đỗ sát làn bắc (có collider,
+      // phải lách), ba gác từ từ tấp vào làn nam khi khách tới gần. Đạo cụ dọn
+      // bằng clearProps cuối nhiệm vụ; collider buýt/ba gác gỡ ở hook end.
+      st.waveCols = [];
+      if (gates.length > 2) {
+        const span = gates[gates.length - 1].x - gates[0].x;
+        const busX = gates[0].x + span * 0.42, trikeX = gates[0].x + span * 0.72;
+        const busZ = rowZ - 3.4, trikeZ0 = rowZ + 5.0, trikeZ1 = rowZ + 2.2;
+        K.addProp(makeWaveBus(K), busX, busZ);
+        st.trikeProp = K.addProp(makeWaveTrike(K), trikeX, trikeZ0);
+        st.trikeX = trikeX; st.trikeZ1 = trikeZ1; st.trikeIn = false; st.trikeDir = 0;
+        // code133: collider chỉ khi có thành phố thật (stub smoke không có)
+        const cols = K.ctx.city && K.ctx.city.colliders;
+        if (cols) {
+          st.waveCols.push(cols.add([busX - 3.5, 0, busZ - 1.3], [busX + 3.5, 2.4, busZ + 1.3]));
+          st.waveCols.push(cols.add([trikeX - 1.2, 0, trikeZ1 - 0.8], [trikeX + 1.2, 1.5, trikeZ1 + 0.8]));
+        }
+      }
       K.toast('Tùng Bốc Đầu: "Luật đây: chạy một mạch hết tuyến. Dừng quá một giây, xuống xe hay vượt đèn đỏ là thua. Mày thắng thì tao bao cà phê."',
         'Tung: "Green wave: roll through, hit the gas only on green — a full stop over a second, getting off the bike, or a red light and you lose. Coffee is on me."', '#ffd166');
     },
@@ -997,9 +1037,30 @@ export const TYPES = {
         st.gate++;
         K.toast('Đèn ' + st.gate + '/' + st.gates.length + ' — ' + stateLabel(s),
           'Light ' + st.gate + '/' + st.gates.length + ' — ' + stateLabelEn(s), '#8aff6a');
+        // code133: qua cổng lúc XANH thì cộng chuỗi, đèn khác là đứt; chuỗi từ x2
+        // thì có chữ to dần + tiếng còi reo
+        st.combo = s === 'green' ? (st.combo || 0) + 1 : 0;
+        st.best = Math.max(st.best || 0, st.combo);
+        if (st.combo >= 2) {
+          K.cue('Xanh x' + st.combo + '!', 'Green x' + st.combo + '!', '#8aff6a', 0.9, 0.45 + Math.min(st.combo, 5) * 0.05);
+          try { if (K.ctx.audio && K.ctx.audio.honk) K.ctx.audio.honk(); } catch (e) { /* tắt tiếng */ }
+        }
         if (st.gate >= st.gates.length) { K.succeed(); return; }
       }
       st.prevPx = px;
+
+      // code133: ba gác từ từ tấp vào làn khi khách tới gần (~38m) — thấy nó
+      // là lách kịp; collider đã đặt sẵn ở vị trí tấp xong
+      if (st.trikeProp && !st.trikeIn && px > st.trikeX - 38) st.trikeIn = true;
+      if (st.trikeIn && st.trikeDir === 0 && st.trikeProp.position.z > st.trikeZ1) {
+        st.trikeDir = 1;
+        K.toast('Xe ba gác tạt ra giữa đường, lách qua đi!',
+          'A slow cargo trike pulls into your lane — weave past!', '#ffd166');
+      }
+      if (st.trikeDir === 1 && st.trikeProp) {
+        st.trikeProp.position.z = Math.max(st.trikeZ1, st.trikeProp.position.z - h * 1.1);
+        if (st.trikeProp.position.z <= st.trikeZ1) st.trikeDir = 0;
+      }
 
       // đèn của cổng kế tiếp: dẫn beacon, fed HUD và luật dừng
       const ng = st.gates[st.gate];
@@ -1042,9 +1103,18 @@ export const TYPES = {
           : (en ? ' (' + n + 's left)' : ' (còn ' + n + 's)');
       }
       const tip = en ? ' — never stop, time it' : ' — đừng dừng, canh giờ mà chạy';
+      // code133: chuỗi xanh đang chạy thì hiện luôn trên HUD
+      const combo = (st.combo || 0) >= 2 ? (en ? ' · Green x' + st.combo : ' · Xanh x' + st.combo) : '';
       return en
-        ? { prog: 'Light ' + st.hudG + '/' + total + ' · ' + st.hudD + 'm · ' + lbl + secTxt + tip, bar: (st.hudG - 1) / total }
-        : { prog: 'Đèn ' + st.hudG + '/' + total + ' · còn ' + st.hudD + 'm · ' + lbl + secTxt + tip, bar: (st.hudG - 1) / total };
+        ? { prog: 'Light ' + st.hudG + '/' + total + ' · ' + st.hudD + 'm · ' + lbl + secTxt + combo + tip, bar: (st.hudG - 1) / total }
+        : { prog: 'Đèn ' + st.hudG + '/' + total + ' · còn ' + st.hudD + 'm · ' + lbl + secTxt + combo + tip, bar: (st.hudG - 1) / total };
+    },
+
+    end(st, def, K) {
+      // code133: gỡ collider buýt/ba gác (đạo cụ được clearProps dọn sẵn)
+      for (const c of st.waveCols || []) {
+        try { K.ctx.city.colliders.remove(c); } catch (e) { /* remove idempotent */ }
+      }
     },
   },
 
@@ -1453,12 +1523,12 @@ export const CHAPTER = {
       intro: [
         { sp: 'Tùng Bốc Đầu', vi: 'Tao thách mày: chạy hết tuyến phố cổ này một mạch, đèn nào cũng xanh. Không dừng, không xuống xe, không vượt đèn đỏ.' },
         { sp: 'Tùng Bốc Đầu', vi: 'Làm được thì tao công nhận mày là tay lái cứng. Không làm được thì bao cà phê cả tuần.' },
-        { sp: 'Tùng Bốc Đầu', vi: 'Đã chạy là không được đứng yên quá một giây, hết giờ cũng thua. Thấy đèn đỏ từ xa thì đi chậm lại mà chờ nó xanh.' },
+        { sp: 'Tùng Bốc Đầu', vi: 'Đã chạy là không được đứng yên quá một giây, hết giờ cũng thua. Có xe buýt đỗ bến với xe ba gác chắn đường, lách mà đi. Phanh là hèn!' },
         { sp: 'Minh', vi: 'Được. Mày chuẩn bị tiền cà phê đi, tao uống loại đắt nhất.' },
       ],
       objective: {
-        vi: 'Chạy một mạch hết tuyến: không dừng, không xuống xe, không vượt đèn đỏ. Thấy đèn đỏ thì đi chậm lại, canh cho nó xanh.',
-        en: 'Ride the whole route on the green wave: no stopping, no dismounting, no running reds.',
+        vi: 'Chạy một mạch qua hết các đèn: không dừng, không xuống xe, không vượt đèn đỏ. Thấy đèn đỏ thì đi chậm lại, canh cho nó xanh. Nhớ lách xe buýt và xe ba gác.',
+        en: 'Ride through every light in one go: no stopping, no dismounting, no reds. Slow down before a red and let it turn green. Dodge the bus and the trike.',
       },
       // SUA mục 17: grace = 8s cửa thứ tha sau khi lăn bánh (mặc định nếu thiếu)
       params: { time: 300, stopSpd: 0.5, stopHold: 1.0, laneTol: 20, checkR: 8, grace: 8 },
