@@ -117,10 +117,21 @@ async def run(g):
     ck('M1a 1280x660: legend expanded with rows', lg and not lg.get('closed') and lg.get('rows', 0) >= 15,
        lg and [lg.get('closed'), lg.get('rows')])
     await no_cover(g, 'M1b 1280x660')
-    need_vi = ['Thuyền vịt', 'Ca nô', 'Trực thăng', 'Tiệm độ xe', 'Cây xăng', 'Ga metro',
-               'Tiệm vá xe', 'Xe của bạn', 'Bạn ở đây', 'Quán bia hơi']
-    missing = [s for s in need_vi if s not in (lg or {}).get('txt', '')]
+    # VIEC code97 l3: heli row is now dynamic (only during a chase) — gone from
+    # the always-on list; wrench registry wording is "Vá xe"; "Thuyền vịt"/
+    # "Ca nô" are map labels (checked in M4), never legend rows.
+    need_vi = ['Tiệm độ xe', 'Cây xăng', 'Ga metro',
+               'Vá xe', 'Xe của bạn', 'Bạn ở đây', 'Quán bia hơi',
+               'Camera phạt nguội']
+    txt6 = (lg or {}).get('txt', '')
+    missing = [s for s in need_vi if s not in txt6]
     ck('M6  legend rows carry full Vietnamese words', lg is not None and not missing, missing)
+    # l3 muc 3 + camera merge: stamp row gone, one merged camera row, no bare
+    # camera-kind rows, and dynamic rows (rival/side/heli/search) hidden while idle
+    gone_vi = ['Con tem', 'Camera đèn đỏ', 'Camera tốc độ',
+               'Đối thủ đua', 'Việc dọc đường', 'Công an truy đuổi', 'Vùng lùng sục']
+    still = [s for s in gone_vi if s in txt6]
+    ck('M6b l3: removed/dynamic rows absent from legend', lg is not None and not still, still)
 
     for w, h in ((1366, 768), (1920, 1080)):
         await size(g, w, h)

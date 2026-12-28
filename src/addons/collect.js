@@ -341,13 +341,9 @@ export function create(ctx) {
       const [cx, cz] = trial.t.pts[trial.idx], [x, y] = w2m(cx, cz);
       g.strokeStyle = trial.idx === trial.t.pts.length - 1 ? '#8aff6a' : '#38e1ff';
       g.beginPath(); g.arc(x, y, r * 1.3, 0, 7); g.stroke();
-    } else {
-      g.strokeStyle = '#ffc83a';
-      for (const t of TRIALS) {
-        const [x, y] = w2m(t.pts[0][0], t.pts[0][1]);
-        g.beginPath(); g.arc(x, y, r * 1.2, 0, 7); g.stroke();
-      }
     }
+    // VIEC code97 l3 muc 2: the anonymous gold trial-gate rings that showed for
+    // ALL trials while idle are gone — only the active trial's gate ring remains.
   }
   if (ctx.hud && ctx.hud.addMapLayer) ctx.hud.addMapLayer(mapLayer);
 

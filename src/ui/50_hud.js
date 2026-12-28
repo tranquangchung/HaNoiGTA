@@ -1333,17 +1333,57 @@ export function createHUD(ctx) {
   // toggle that marker type on both maps; the choice persists in localStorage.
   // VIEC code97 muc 3: legend icons grow with the shared big-map knob so the
   // table matches the map; rows stay 18px tall so 24 rows still fit 1280x660.
-  const LEGEND = [
-    { key: null, vi: 'Bạn ở đây', en: 'You are here', d: (g) => {
-      g.save(); g.translate(13, 9); g.scale(BIG_ICON_SCALE, BIG_ICON_SCALE); g.translate(-13, -7);
-      g.beginPath(); g.moveTo(13, 1); g.lineTo(18, 13); g.lineTo(13, 10.5); g.lineTo(8, 13); g.closePath();
-      g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(0,0,0,.9)'; g.stroke();
-      g.restore(); } },
-    ...MAP_ICONS.map((it) => ({
-      key: it.key, vi: it.vi, en: it.en,
-      d: (g) => drawLegendIcon(g, it.key, 13, 9, 6.5 * BIG_ICON_SCALE),
-    })),
-  ];
+  // VIEC code97 l3: rows are built per paint, not from the whole registry —
+  // no "Con tem" row (stamps are minimap-only, muc 3), the two camera kinds
+  // merge into one "Camera phat nguoi" row, and dynamic rows (doi thu dua,
+  // viet dang lam, cong an truy duoi, vung lung suc) appear only while that
+  // marker is really on the map. Number keys follow this same row list.
+  const DYN_KEYS = { rival: 1, side: 1, heli: 1, search: 1 };
+  const ad = (id) => (ctx.addons || []).find((a) => a && a.id === id);
+  let legendShown = [];   // rows of the last paint — number keys index this
+  let dynSig = '';        // presence signature; repaint legend only on change
+  function dynRowOn(key) {
+    if (key === 'rival') { const r = raceState(); return !!(r && r.rivals && r.rivals.length); }
+    if (key === 'heli') { const p = ad('pursuit'); return !!(p && p.heli); }
+    if (key === 'side') { const e = ad('events'), d = ad('dogthief'); return !!(e && e.active) || !!(d && d.active); }
+    if (key === 'search') { const w = ad('wanted'); return !!(w && w.mode === 'search'); }
+    return false;
+  }
+  const YOU_ROW = { key: null, vi: 'Bạn ở đây', en: 'You are here', d: (g) => {
+    g.save(); g.translate(13, 9); g.scale(BIG_ICON_SCALE, BIG_ICON_SCALE); g.translate(-13, -7);
+    g.beginPath(); g.moveTo(13, 1); g.lineTo(18, 13); g.lineTo(13, 10.5); g.lineTo(8, 13); g.closePath();
+    g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(0,0,0,.9)'; g.stroke();
+    g.restore(); } };
+  function legendItems() {
+    const out = [YOU_ROW];
+    for (const it of MAP_ICONS) {
+      if (it.key === 'stamp') continue;                       // l3 muc 3
+      if (it.key === 'camrl') {                               // l3: one camera row
+        out.push({ keys: ['camrl', 'camspeed'], vi: 'Camera phạt nguội', en: 'Red-light / speed camera',
+          d: (g) => { drawLegendIcon(g, 'camrl', 9, 10, 5.5 * BIG_ICON_SCALE);
+            drawLegendIcon(g, 'camspeed', 18, 9, 5.5 * BIG_ICON_SCALE); } });
+        continue;
+      }
+      if (it.key === 'camspeed') continue;
+      if (DYN_KEYS[it.key] && !dynRowOn(it.key)) continue;    // l3: only while present
+      out.push({ key: it.key, vi: it.vi, en: it.en,
+        d: (g) => drawLegendIcon(g, it.key, 13, 9, 6.5 * BIG_ICON_SCALE) });
+    }
+    return out;
+  }
+  function toggleRowKeys(ks) {   // merged row: every key follows key[0]'s flip
+    const want = iconOff(ks[0]);
+    for (const k of ks) if (iconOff(k) === want) toggleIcon(k);
+  }
+  // dynamic rows follow the map: repaint only when the signature changes
+  // (drawBigMap runs every frame while open — this must stay cheap)
+  function syncDynRows() {
+    let sig = '';
+    for (const k in DYN_KEYS) if (dynRowOn(k)) sig += k;
+    if (sig === dynSig) return;
+    dynSig = sig;
+    if (!legendClosed) paintLegend();
+  }
   let legendClosed = true, legendInit = false;
   function buildLegend(ov) {
     const box = h('div', null, ov); box.id = 'sh-legend';
@@ -1363,13 +1403,16 @@ export function createHUD(ctx) {
     el.legendBox0.classList.toggle('closed', legendClosed);
     const body = el.legendBody;
     body.innerHTML = '';
+    legendShown = legendClosed ? [] : legendItems();
     if (legendClosed) return;
     let num = 0;
-    for (const it of LEGEND) {
-      const row = h('div', 'lg-r' + (it.key && iconOff(it.key) ? ' off' : ''), body, '');
-      if (it.key) row.dataset.key = it.key;   // tests: match drawn kinds to rows
-      if (it.key && num < 10) h('span', 'lg-n', row, String(num === 9 ? 0 : num + 1));
-      if (it.key) num++;
+    for (const it of legendShown) {
+      const ks = it.keys || (it.key ? [it.key] : []);
+      const off = ks.length > 0 && ks.every((k) => iconOff(k));
+      const row = h('div', 'lg-r' + (off ? ' off' : ''), body, '');
+      if (ks.length) row.dataset.key = ks.join(' ');   // tests: match drawn kinds to rows
+      if (ks.length && num < 10) h('span', 'lg-n', row, String(num === 9 ? 0 : num + 1));
+      if (ks.length) num++;
       const cv = document.createElement('canvas');
       cv.width = 52; cv.height = 36;
       cv.style.cssText = 'width:26px;height:18px;flex:0 0 26px';
@@ -1378,9 +1421,9 @@ export function createHUD(ctx) {
       it.d(g);
       row.appendChild(cv);
       h('span', null, row, lang === 'en' ? it.en : it.vi);
-      if (it.key) row.addEventListener('click', (e) => {
+      if (ks.length) row.addEventListener('click', (e) => {
         e.stopPropagation();
-        toggleIcon(it.key);
+        toggleRowKeys(ks);
         paintLegend();
         if (bigOn) drawBigMap();
       });
@@ -1453,12 +1496,15 @@ export function createHUD(ctx) {
       if (e.code === 'Equal' || e.code === 'NumpadAdd') setBigZoom(bigZoom * 1.3);
       else if (e.code === 'Minus' || e.code === 'NumpadSubtract') setBigZoom(bigZoom / 1.3);
       else {
-        // VIEC code72 lượt 2: number keys toggle legend rows 1..9,0
+        // VIEC code72 lượt 2: number keys toggle legend rows 1..9,0.
+        // VIEC code97 l3: keys follow the VISIBLE row list, so the number
+        // printed on a row is always the key that toggles it.
         const m = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
         if (m) {
           const i = +m[1];
-          const it = MAP_ICONS[i === 0 ? 9 : i - 1];
-          if (it) { toggleIcon(it.key); paintLegend(); drawBigMap(); }
+          const rows = legendShown.filter((r) => r.key || r.keys);
+          const it = rows[i === 0 ? 9 : i - 1];
+          if (it) { toggleRowKeys(it.keys || [it.key]); paintLegend(); drawBigMap(); }
         }
       }
     });
@@ -1656,8 +1702,7 @@ export function createHUD(ctx) {
       if (!p || p.x == null) continue;
       const [x, y] = W2M(p.x, p.z);
       if (x < -40 || x > S + 40 || y < -40 || y > S + 40) continue;
-      g.fillStyle = hex(KIT.uiGold);
-      g.beginPath(); g.arc(x, y, S / 180, 0, Math.PI * 2); g.fill();
+      // VIEC code97 l3 muc 6: bare gold dot next to the name is gone — name only
       g.fillStyle = 'rgba(244,239,228,0.9)';
       g.imp = true;                                   // code53: Ba Đình & co keep their name at 1x
       g.fillText(name, x + S / 90, y);
@@ -1672,8 +1717,7 @@ export function createHUD(ctx) {
     for (const [nm, wx, wz] of LM) {
       const [x, y] = W2M(wx, wz);
       if (x < -40 || x > S + 40 || y < -40 || y > S + 40) continue;
-      g.fillStyle = hex(KIT.uiGold);
-      g.beginPath(); g.arc(x, y, S / 180, 0, Math.PI * 2); g.fill();
+      // VIEC code97 l3 muc 6: landmark name only, no gold dot
       g.fillStyle = 'rgba(244,239,228,0.9)';
       g.imp = true;                                   // code53: landmark names live at 1x too
       g.fillText(nm, x + S / 90, y);
@@ -1759,6 +1803,7 @@ export function createHUD(ctx) {
     g.strokeStyle = 'rgba(255,209,102,0.45)';
     g.lineWidth = 2;
     g.strokeRect(1, 1, S - 2, S - 2);
+    syncDynRows();   // VIEC code97 l3: legend rows for rival/side/heli/search follow the map
   }
   function toggleBigMap(on) {
     if (!el.bigOv) return;

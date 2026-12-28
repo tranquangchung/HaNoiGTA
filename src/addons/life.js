@@ -1367,10 +1367,11 @@ export function create(ctx) {
       if (!there(p)) continue;
       const [x, y] = W2M(p.x, p.z), r = (p.d.street ? 0.65 : 1) * R0;
       if (x < -10 || y < -10 || x > S2 + 10 || y > S2 + 10) continue;
-      const open = inHours(p.d.hours, hr);
-      // VIEC code72: bowl icon instead of a grey/orange square; grey = closed
+      // VIEC code97 l3 muc 5: closed bowls are hidden entirely (was a grey
+      // bowl); the icon appears again once the shop reopens.
+      if (!inHours(p.d.hours, hr)) continue;
       if (!big && g.miniOK && !g.miniOK('bowl', p.x, p.z)) continue;
-      drawIcon(g, 'bowl', x, y, r, open ? '#ff9f1c' : '#7a7f8a');
+      drawIcon(g, 'bowl', x, y, r, '#ff9f1c');
       if (g.note) g.note(x, y, r, p.d.vi);
       if (big) {
         const hov = hv && Math.hypot(x - hv[0], y - hv[1]) < S2 / 45;
@@ -1388,8 +1389,9 @@ export function create(ctx) {
           g.imp = true;   // code53 VIEC #1: hover at 1x must still place the name
           if (showHours) {
             // code32 LOI: giờ mở cửa ngay dưới tên — đi tới quán đóng là hết bất ngờ
-            g.hoursLine = (open ? 'mở ' : 'đóng · mở ') + fmtHours(p.d.hours);
-            g.hoursCol = open ? 'rgba(159,211,160,0.9)' : 'rgba(255,157,92,0.95)';
+            // closed shops never reach here (hidden above), so always "mở"
+            g.hoursLine = 'mở ' + fmtHours(p.d.hours);
+            g.hoursCol = 'rgba(159,211,160,0.9)';
           }
           g.fillText(p.d.vi, x + r * 1.3, y);
           g.hoursLine = null; g.hoursCol = null;
