@@ -26,6 +26,8 @@ const FILES = [
   ['src/addons/story_data.js', 'story_data.mjs'],
   ['src/addons/story_pay.js', 'story_pay.mjs'],
   ['src/addons/story_cast.js', 'story_cast.mjs'],
+  ['src/addons/guide.js', 'guide.mjs'],
+  ['src/addons/mapicons.js', 'mapicons.mjs'],
   // every chapter module, so registering a new chapter needs no edit here
   ...readdirSync(path.join(ROOT, 'src/addons')).filter((f) => /^story_ch\d+\.js$/.test(f))
     .map((f) => ['src/addons/' + f, f.replace(/\.js$/, '.mjs')]),
