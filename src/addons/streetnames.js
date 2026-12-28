@@ -66,8 +66,10 @@ export function create(ctx) {
     // (BUG_015701: the -2.6 / -4.7 offsets track the pole PX in 20_city.js)
     for (let j = 0; j < 10; j++) for (let i = 0; i < 10; i++) {
       const x = OQ_X0 + OQ_STEP * i - (i === 9 && j === 0 ? 4.7 : 2.6), z = OQ_Z0 - OQ_STEP * j + 5.8;
-      plate(OQ_ROWS[j], x - W / 2 - 0.2, 3.3, z, 1, 0, 'r' + j);
-      plate(OQ_COLS[i], x, 2.8, z + W / 2 + 0.2, 0, 1, 'c' + i);
+      // GIAO LẠI #3: pull each plate onto the corner pole (edge used to stop
+      // 0.2 m short, so both read as floating tilted signs); panels stay upright.
+      plate(OQ_ROWS[j], x - W / 2 + 0.1, 3.3, z, 1, 0, 'r' + j);
+      plate(OQ_COLS[i], x, 2.8, z + W / 2 - 0.1, 0, 1, 'c' + i);
     }
     // the lake ring: two plates on posts of their own for each of its four streets
     RING.forEach((n, q) => {
