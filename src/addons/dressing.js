@@ -404,10 +404,13 @@ export function create(ctx) {
     B(0.40, 0.34, 0.78, BODY, 0, 0.64, -0.33),                          // rear cowl
     B(0.34, 0.16, 0.30, BODY, 0, 0.86, -0.62, -0.25),                   // tail
     B(0.30, 0.07, 0.52, 0x3a3a3a, 0, 0.38, 0.16),                       // floorboard
-    B(0.44, 0.72, 0.10, BODY, 0, 0.70, 0.46, -0.22),                    // leg shield
+    // code108 L2: curved leg shield (open 6-seg shell, same 12 tris as the
+    // flat box) + small grey-blue windscreen instead of pure boxes
+    part(new THREE.CylinderGeometry(0.30, 0.25, 0.72, 6, 1, true, -1.05, 2.1), BODY, 0, 0.70, 0.42, 0.22),
     B(0.13, 0.42, 0.13, BODY, 0, 1.02, 0.55, -0.22),                    // steering column
     B(0.30, 0.16, 0.18, BODY, 0, 1.18, 0.60, -0.1),                     // headlight cowl
-    B(0.16, 0.08, 0.03, 0xf4f0dc, 0, 1.17, 0.70),                       // headlight
+    B(0.26, 0.15, 0.02, 0x8fb0bc, 0, 1.30, 0.575, -0.4),                // windscreen
+    B(0.16, 0.08, 0.03, 0xc9c3a2, 0, 1.17, 0.70),                       // headlight (dim lens, no night flare)
     B(0.70, 0.04, 0.04, DARK, 0, 1.24, 0.55),                           // handlebar
     B(0.04, 0.16, 0.04, DARK, -0.27, 1.34, 0.53), B(0.04, 0.16, 0.04, DARK, 0.27, 1.34, 0.53),
     B(0.10, 0.06, 0.03, DARK, -0.29, 1.43, 0.53), B(0.10, 0.06, 0.03, DARK, 0.29, 1.43, 0.53),  // mirrors
@@ -763,8 +766,10 @@ export function create(ctx) {
     return bd < 3.2 ? best : null;
   }
 
-  const BIKE_COLS = [0xb5453c, 0x3d6a96, 0x4a8a58, 0xc99a3e, 0x6d5590, 0x5a6068, 0xd8d4ca,
-    0x1e1f22, 0xe8e6e0, 0x9b1d22, 0x2c4f8a, 0xa9adb2, 0x7a2238, 0xe0c9a8];
+  // code108 L2: the three near-whites dimmed — at night the whole parked row
+  // used to glare white under the lamp pools
+  const BIKE_COLS = [0xb5453c, 0x3d6a96, 0x4a8a58, 0xc99a3e, 0x6d5590, 0x5a6068, 0xb9b5ab,
+    0x1e1f22, 0xc9c7c1, 0x9b1d22, 0x2c4f8a, 0x8f9398, 0x7a2238, 0xcab596];
   const HELM_COLS = [0xf2f2ee, 0xd02a2a, 0xf0c020, 0xf28ab8, 0x2a5ab8, 0x1a1a1a, 0x7ad0e0, 0x8a5a2a];
   // existing low-poly parked bikes from 20_city.js: upgrade them to the detailed
   // model (same transforms + colours) and hide the old mesh(es). LI.motor may be

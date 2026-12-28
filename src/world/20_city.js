@@ -1437,6 +1437,11 @@ export function buildCity(THREE, opts = {}) {
 
   // ---- Turtle Tower (Tháp Rùa) on its planted mound islet ----
   const plasG = [];   // tower plaster tiers -> worn_plaster_wall PBR mesh (ochre-tinted)
+  // code117: the podium/railing/cornices/tiled roofs/finial used to be merged
+  // into the city-wide 'flatVC' mesh, so addons could not hide them. Split out
+  // into their own mesh 'thap_cu' so muon_dia_danh.js can retire the procedural
+  // tower when the real Sketchfab model takes over (and bring it back beyond 350 m).
+  const thapG = [];   // procedural Turtle Tower stonework -> mesh 'thap_cu'
   (function turtleTower() {
     const cx = L.turtle.x, cz = L.turtle.z, y0 = ISLE_Y;
     const MOSS = 0x66743f, STONE = 0x948d78, OPEN = 0x241d16, TILE = 0x8a4a30;
@@ -1445,16 +1450,16 @@ export function buildCity(THREE, opts = {}) {
     // stone cornices, a small tiled pyramid roof per tier, podium railing.
     flat.push(T.cyl(9.5, 15.5, 1.8, 28, cx, y0 + 0.9, cz, KIT.grassDark));  // grass mound
     const my = y0 + 1.8;                                                     // mound top
-    flat.push(T.box(10.5, 1.1, 10.5, cx, my + 0.55, cz, STONE));             // stone podium
-    flat.push(T.box(9.2, 0.35, 9.2, cx, my + 1.27, cz, shade(STONE, 1.12))); // podium cap
+    thapG.push(T.box(10.5, 1.1, 10.5, cx, my + 0.55, cz, STONE));             // stone podium
+    thapG.push(T.box(9.2, 0.35, 9.2, cx, my + 1.27, cz, shade(STONE, 1.12))); // podium cap
     // railing ring on the podium terrace (round-4 §3 "lan can")
     const rh = my + 1.45;
     for (const s of [-1, 1]) {
-      flat.push(T.box(9.0, 0.09, 0.09, cx, rh + 0.62, cz + s * 4.4, shade(STONE, 1.1)));
-      flat.push(T.box(0.09, 0.09, 9.0, cx + s * 4.4, rh + 0.62, cz, shade(STONE, 1.1)));
+      thapG.push(T.box(9.0, 0.09, 0.09, cx, rh + 0.62, cz + s * 4.4, shade(STONE, 1.1)));
+      thapG.push(T.box(0.09, 0.09, 9.0, cx + s * 4.4, rh + 0.62, cz, shade(STONE, 1.1)));
       for (const p of [-3.6, -1.2, 1.2, 3.6]) {
-        flat.push(T.box(0.11, 0.62, 0.11, cx + p, rh + 0.31, cz + s * 4.4, shade(STONE, 1.02)));
-        flat.push(T.box(0.11, 0.62, 0.11, cx + s * 4.4, rh + 0.31, cz + p, shade(STONE, 1.02)));
+        thapG.push(T.box(0.11, 0.62, 0.11, cx + p, rh + 0.31, cz + s * 4.4, shade(STONE, 1.02)));
+        thapG.push(T.box(0.11, 0.62, 0.11, cx + s * 4.4, rh + 0.31, cz + p, shade(STONE, 1.02)));
       }
     }
     // three tiers: [width, wall height, opening wall height]
@@ -1465,27 +1470,27 @@ export function buildCity(THREE, opts = {}) {
       const bg = new THREE.BoxGeometry(tw, th, tw);
       bg.translate(cx, y + th / 2, cz);
       plasG.push(bg);                                          // ochre plaster body
-      flat.push(T.box(tw + 0.16, 0.5, tw + 0.16, cx, y + 0.25, cz, MOSS));  // moss wicking
+      thapG.push(T.box(tw + 0.16, 0.5, tw + 0.16, cx, y + 0.25, cz, MOSS));  // moss wicking
       // arched openings on all four faces (door-scale on tier 1, windows above)
       const aw = i === 0 ? 1.5 : 1.05, rh2 = wallH - aw / 2;
       for (const f of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const ox = cx + f[0] * (tw / 2 + 0.04), oz = cz + f[1] * (tw / 2 + 0.04);
-        if (f[0]) flat.push(T.box(0.2, rh2, aw, ox, y + 0.5 + rh2 / 2, oz, OPEN));
-        else      flat.push(T.box(aw, rh2, 0.2, ox, y + 0.5 + rh2 / 2, oz, OPEN));
+        if (f[0]) thapG.push(T.box(0.2, rh2, aw, ox, y + 0.5 + rh2 / 2, oz, OPEN));
+        else      thapG.push(T.box(aw, rh2, 0.2, ox, y + 0.5 + rh2 / 2, oz, OPEN));
         const cap = new THREE.CylinderGeometry(aw / 2, aw / 2, 0.2, 12);
         if (f[0]) cap.rotateZ(Math.PI / 2); else cap.rotateX(Math.PI / 2);
         cap.translate(ox, y + 0.5 + rh2, oz);
-        flat.push(T.paint(cap, OPEN));
+        thapG.push(T.paint(cap, OPEN));
       }
       // stone cornice + small tiled pyramid roof per tier
-      flat.push(T.box(tw + 0.75, 0.32, tw + 0.75, cx, y + th + 0.16, cz, shade(STONE, 1.05)));
-      flat.push(T.box(tw + 1.5, 0.16, tw + 1.5, cx, y + th + 0.4, cz, TILE));
-      flat.push(T.cyl(0, tw * 0.74, 1.35, 4, cx, y + th + 1.13, cz, TILE, Math.PI / 4));
+      thapG.push(T.box(tw + 0.75, 0.32, tw + 0.75, cx, y + th + 0.16, cz, shade(STONE, 1.05)));
+      thapG.push(T.box(tw + 1.5, 0.16, tw + 1.5, cx, y + th + 0.4, cz, TILE));
+      thapG.push(T.cyl(0, tw * 0.74, 1.35, 4, cx, y + th + 1.13, cz, TILE, Math.PI / 4));
       y += th + 1.15;
     }
     // gold lotus-bud finial on the top roof
-    flat.push(T.cyl(0.1, 0.22, 1.9, 6, cx, y + 0.55, cz, KIT.templeGold));
-    flat.push(T.cyl(0.3, 0.22, 0.55, 6, cx, y + 1.7, cz, KIT.templeGold));
+    thapG.push(T.cyl(0.1, 0.22, 1.9, 6, cx, y + 0.55, cz, KIT.templeGold));
+    thapG.push(T.cyl(0.3, 0.22, 0.55, 6, cx, y + 1.7, cz, KIT.templeGold));
     addBoxCol(cx, cz, 8.5, 8.5, 15, y0);
     // trees on and around the mound
     addTree(cx + 12, cz + 6, 0.85, false);
@@ -3437,6 +3442,8 @@ export function buildCity(THREE, opts = {}) {
   // merged static surfaces LAST — road ribbons/plates above pushed into flat/flatDS meanwhile
   meshOf(flat, false, 'flatVC');
   meshOf(flatDS, true, 'flatDSVC');
+  // code117: procedural Turtle Tower as its own layer so an addon can retire it
+  meshOf(thapG, false, 'thap_cu');
   // textured asphalt + tiled sidewalk ribbons (UV-preserving merge)
   // wet look (driven by nightU.wet from addons/gfx.js): darker surface, glossy
   // puddles from world-space noise, rain ripples. k = puddle threshold (higher =

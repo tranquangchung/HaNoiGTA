@@ -6,6 +6,9 @@
 //   wheels, lights. buildBus(THREE, {color}) — box body + window strip.
 // Units METERS, origin at ground center between wheels, front toward +Z.
 // userData = { seat:Vector3, bars:Vector3, wheelR, len } for rider/physics.
+// code108: upgradeScooter() swaps the hand-built mesh for a Sketchfab-lite
+//   GLB (assets/muon/) once loaded; see the BIKE section below buildScooter.
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 function MAT(THREE, color, extra) {
   return new THREE.MeshLambertMaterial(Object.assign({ color }, extra || {}));
@@ -45,10 +48,11 @@ function WHEEL(THREE, o) {
   const g = new THREE.Group();
   const ring = o.R - o.tire;
   g.add(new THREE.Mesh(new THREE.TorusGeometry(ring, o.tire, 10, 26), o.tireM || MAT(THREE, 0x1b1b1d)));
-  g.add(new THREE.Mesh(new THREE.CylinderGeometry(o.R * 0.16, o.R * 0.16, o.tire * 2.4, 10), o.hubM || MAT(THREE, 0x9aa0a6))
+  // code108 L2: de-glare — hubs/spokes were near-white and flared in daylight
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(o.R * 0.16, o.R * 0.16, o.tire * 2.4, 10), o.hubM || MAT(THREE, 0x60656a))
     .rotateX(Math.PI / 2));
   if (o.mag > 0) {
-    g.add(new THREE.Mesh(new THREE.CylinderGeometry(o.mag, o.mag, o.tire * 1.5, 18), o.spokeM || MAT(THREE, 0xb9bec4))
+    g.add(new THREE.Mesh(new THREE.CylinderGeometry(o.mag, o.mag, o.tire * 1.5, 18), o.spokeM || MAT(THREE, 0x7e838a))
       .rotateX(Math.PI / 2));
   } else {
     const n = o.n || 8, r0 = o.R * 0.16, r1 = ring - o.tire * 0.4;
@@ -56,7 +60,7 @@ function WHEEL(THREE, o) {
       const a = (i / n) * Math.PI * 2;
       const sp = new THREE.Mesh(
         new THREE.CylinderGeometry(o.R * 0.035, o.R * 0.035, r1 - r0, 6),
-        o.spokeM || MAT(THREE, 0xc8ccd2));
+        o.spokeM || MAT(THREE, 0x7d8288));
       sp.position.set(Math.cos(a) * (r0 + r1) / 2, Math.sin(a) * (r0 + r1) / 2, 0);
       sp.rotation.z = a + Math.PI / 2;
       g.add(sp);
@@ -128,13 +132,15 @@ export function buildScooter(THREE, opts) {
   hl.rotation.x = Math.PI / 2;
   hl.position.set(0, 0.78, 0.48);
   g.add(hl);
+  // code108 L2: lens was emissive 0.9 -> white flare in daylight; dim to a
+  // soft glow that still reads as "on" at night
   const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.074, 0.02, 14),
-    MAT(THREE, 0x554d2a, { emissive: 0xffee9a, emissiveIntensity: 0.9 }));
+    MAT(THREE, 0x554d2a, { emissive: 0xffee9a, emissiveIntensity: 0.22 }));
   lens.rotation.x = Math.PI / 2;
   lens.position.set(0, 0.78, 0.525);
   g.add(lens);
   const tl = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.035),
-    MAT(THREE, 0x5a1410, { emissive: 0xff2a1a, emissiveIntensity: 0.8 }));
+    MAT(THREE, 0x5a1410, { emissive: 0xff2a1a, emissiveIntensity: 0.3 }));   // L2: dim, no day flare
   tl.position.set(0, 0.56, -0.945);
   g.add(tl);
   // exhaust: header + muffler along right side
@@ -170,6 +176,180 @@ export function buildScooter(THREE, opts) {
     wheelR: R, len: 1.85,
   };
   return g;
+}
+
+// ---- code108 BIKE: Sketchfab-lite shapes from assets/muon/ ----------------
+// Lazy per-kind template cache + async swap onto an existing buildScooter
+// group. The old hand-built mesh stays until the GLB is ready and stays
+// forever if loading fails (never blank). userData is mutated IN PLACE so
+// rider placement / arm IK / physics code keeps working; after a swap
+// userData.wheels = [wheelFront, wheelRear] nodes (spin about local X, tagged
+// userData.bikeWheel) and userData.steer (handlebar cluster, rotate about Y)
+// appear for separated kinds. 'paint' materials are cloned per instance and
+// tinted to opts.color; every other material stays shared with the cached
+// template (LUẬT NẶNG NHẸ: old geometry disposed on swap, new geometry shared).
+// kind: wave|air|dau|cub|r3|ninja|vespa. lod: '' player | '_r' road | '_f' far.
+const BIKE_INFO = {
+  // seat/bars measured off the built GLBs (see tools/release/moto_lite.py)
+  wave:  { seat: [0, 0.73, -0.40], bars: [0, 0.98, 0.27], wheelR: 0.28 },
+  air:   { seat: [0, 0.76, -0.48], bars: [0, 0.95, 0.33], wheelR: 0.24 },
+  dau:   { seat: [0, 0.71, -0.28], bars: [0, 0.90, 0.34], wheelR: 0.28 },
+  cub:   { seat: [0, 0.77, -0.31], bars: [0, 0.92, 0.35], wheelR: 0.25 },
+  r3:    { seat: [0, 0.75, -0.26], bars: [0, 0.84, 0.58], wheelR: 0.28 },
+  ninja: { seat: [0, 0.76, -0.18], bars: [0, 0.86, 0.46], wheelR: 0.245 },
+  vespa: { seat: [0, 0.84, -0.30], bars: [0, 0.88, 0.30], wheelR: 0.24 },
+};
+export const BIKE_KINDS = Object.keys(BIKE_INFO);
+// distance -> lod name (VIEC: player '' / road '_r' <=900 tris / far '_f')
+export function bikeLodFor(dist) {
+  return dist < 45 ? '' : dist < 130 ? '_r' : '_f';
+}
+
+let _bikeLoader = null;
+const _bikeTpl = new Map();   // 'kind|lod' -> Promise<THREE.Group template>
+
+function bikeTpl(kind, lod) {
+  const key = kind + '|' + lod;
+  let p = _bikeTpl.get(key);
+  if (p) return p;
+  if (!_bikeLoader) _bikeLoader = new GLTFLoader();
+  const url = 'assets/muon/' + kind + lod + '.glb';
+  p = (async () => {
+    let last;
+    for (let i = 0; i < 3; i++) {
+      try {
+        const gltf = await _bikeLoader.loadAsync(url);
+        const s = gltf.scene;
+        s.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+        // code108 L2: de-glare — wheel textures come back white/mirror-like and
+        // blow out in daylight + night reflections. Force grey-black rubber,
+        // kill maps/emissive on non-paint mats (lights in GLBs are non-emissive).
+        const seen = new Set();
+        s.traverse((o) => {
+          if (!o.isMesh) return;
+          const list = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of list) {
+            if (!m || seen.has(m) || !m.name || m.name.indexOf('paint') === 0) continue;
+            seen.add(m);
+            if (m.name.indexOf('wheelTex') === 0) {
+              m.map = null;
+              m.color.setHex(0x26282b);          // grey-black tyre/rims
+              if ('emissive' in m) m.emissive.setHex(0x000000);
+              m.metalness = 0; m.roughness = 0.92;
+            }
+            if ('emissive' in m && m.emissive) m.emissive.setHex(0x000000);
+          }
+        });
+        return s;
+      } catch (e) {
+        last = e;
+        if (i < 2) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+      }
+    }
+    throw last;
+  })();
+  p.catch(() => { _bikeTpl.delete(key); });   // allow a later retry after a fail
+  _bikeTpl.set(key, p);
+  return p;
+}
+
+// Swap the mesh inside a buildScooter group `g` for the kind's GLB.
+// opts = { color, lod, onSwap(g, kind) }. Resolves to the clone, or null when
+// the old mesh was kept (load failed / group detached / already upgraded).
+// Rider figures added by callers must be tagged userData.bikeRider = true so
+// the swap keeps them (they are re-seated via opts.onSwap).
+export function upgradeScooter(THREE, g, kind, opts) {
+  opts = opts || {};
+  const info = BIKE_INFO[kind];
+  if (!info || !g || g.userData.bikeUpgraded) return Promise.resolve(null);
+  g.userData.bikeUpgraded = true;
+  return bikeTpl(kind, opts.lod || '').then((tpl) => {
+    if (!g.parent) return null;                 // detached while loading
+    const col = opts.color === undefined ? 0xc0392b : opts.color;
+    const clone = tpl.clone(true);
+    clone.traverse((o) => {
+      if (!o.isMesh) return;
+      const list = Array.isArray(o.material) ? o.material : [o.material];
+      const out = list.map((m) => {
+        if (m && typeof m.name === 'string' && m.name.indexOf('paint') === 0) {
+          const c = m.clone();
+          c.color.setHex(col);
+          return c;
+        }
+        return m;
+      });
+      o.material = Array.isArray(o.material) ? out : out[0];
+    });
+    // drop + dispose the old hand-built mesh (keep tagged riders)
+    const dead = new Set();
+    for (const c of g.children.slice()) {
+      if (c.userData && c.userData.bikeRider) continue;
+      g.remove(c);
+      c.traverse((o) => {
+        if (!o.isMesh) return;
+        if (o.geometry) o.geometry.dispose();
+        // code108 L2: keepMats — 32_vehicles shares materials via its _mats
+        // cache, so its callers must not let the swap dispose them.
+        if (!opts.keepMats) {
+          const mm = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mm) if (m && m.dispose && !dead.has(m)) { dead.add(m); m.dispose(); }
+        }
+      });
+    }
+    // code119 VIEC#4: player-only night lights — red tail lens, warm head
+    // lens and an additive red streak lying on the road behind the bike.
+    // The streak is hidden here and revealed at night by 32_vehicles update()
+    // (window.GH.night); lenses stay on like the old box-kit lamp.
+    // +3 draws, player bike only (fleet keeps 0 extra draws).
+    if (opts.lights) {
+      clone.updateMatrixWorld(true);   // clone not parented yet -> local space
+      const bb = new THREE.Box3().setFromObject(clone);
+      const lg = new THREE.Group();
+      lg.name = 'bikeLights';
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.05),
+        new THREE.MeshBasicMaterial({ color: 0xff2a1a }));
+      tail.position.set(0, info.seat[1] - 0.12, bb.min.z + 0.12);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.10, 0.05),
+        new THREE.MeshBasicMaterial({ color: 0xfff0b8 }));
+      head.position.set(0, info.bars[1] - 0.14, bb.max.z - 0.10);
+      const streak = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 2.4),
+        new THREE.MeshBasicMaterial({
+          color: 0xff2a1a, transparent: true, opacity: 0.5,
+          blending: THREE.AdditiveBlending, depthWrite: false }));
+      streak.rotation.x = -Math.PI / 2;
+      streak.position.set(0, 0.03, bb.min.z - 1.05);
+      streak.visible = false;
+      lg.add(tail, head, streak);
+      lg.userData.streak = streak;
+      g.add(lg);
+      g.userData.bikeLights = lg;
+    }
+    g.add(clone);
+    const wf = clone.getObjectByName('wheelFront');
+    const wr = clone.getObjectByName('wheelRear');
+    const st = clone.getObjectByName('steer');
+    if (wf) wf.userData.bikeWheel = true;
+    if (wr) wr.userData.bikeWheel = true;
+    const ud = g.userData;
+    if (!ud.seat) ud.seat = new THREE.Vector3();
+    if (!ud.bars) ud.bars = new THREE.Vector3();
+    ud.seat.set(info.seat[0], info.seat[1], info.seat[2]);
+    ud.bars.set(info.bars[0], info.bars[1], info.bars[2]);
+    ud.wheelR = info.wheelR;
+    ud.len = 1.85;
+    ud.wheels = [wf, wr].filter(Boolean);
+    ud.steer = st || null;
+    ud.bikeKind = kind;
+    if (opts.onSwap) {
+      try { opts.onSwap(g, kind); } catch (e) { console.warn('[bike] onSwap failed:', e && e.message); }
+    }
+    return clone;
+  }).catch((e) => {
+    // VIEC #6: load failed -> old mesh stays, game keeps running
+    console.warn('[bike] ' + kind + (opts.lod || '') + ': load failed, keeping old mesh —',
+      (e && e.message) || e);
+    return null;
+  });
 }
 
 export function buildCar(THREE, opts) {

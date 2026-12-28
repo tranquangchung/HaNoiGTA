@@ -2,6 +2,7 @@
 // Five types per TUN.veh: scooter (nimble default), motor, car, cyclo (slow+funny
 // wobble), bus. Everything procedural, deterministic, no top-level side effects.
 import { KIT, TUN, clamp, lerp, damp } from './00_const.js';
+import { upgradeScooter } from '../world/36_scooter.js';
 
 let _T = null;        // THREE captured by buildVehicleTypes()
 let _world = null;    // { colliders } via setVehicleWorld()
@@ -227,6 +228,14 @@ function buildVehicle(type, opts) {
     const br = clamp(cmd.brake || 0, 0, 1);
     const sr = clamp(cmd.steer || 0, -1, 1);
     st.throttle = th; st.brake = br; st.steer = sr;
+    // code119 VIEC#4: red road streak under the player bike, night only
+    const bl = body.userData.bikeLights;
+    if (bl) {
+      const gh = window.GH;
+      const nk = (gh && gh.night !== undefined) ? gh.night : 0;
+      const s = bl.userData.streak;
+      if (s) s.visible = nk > 0.35;
+    }
     const bK = (cmd && cmd.boost) ? 1.35 : 1;   // nitro (batch 2026-12-09)
 
     // decompose velocity into forward / lateral
@@ -345,6 +354,35 @@ function buildVehicle(type, opts) {
     },
   };
   _live.push(veh);
+
+  // code108 L2: Minh's scooter = the "wave" xe-số GLB, not the box kit.
+  // Async: the box model stays until the GLB is ready and stays forever if
+  // loading fails (VIEC #6). keepMats: the box kit shares materials via _mats.
+  if (type === 'scooter') {
+    const colHex = KIT.scooter[colorIdx % KIT.scooter.length];
+    upgradeScooter(_T, body, 'wave', { color: colHex, lod: '', keepMats: true, lights: true }).then((clone) => {
+      if (!clone) return;                       // load failed — box kit kept
+      const ud = body.userData;
+      // Attach the static paint panels directly under body so the garage
+      // picker (which scans body's DIRECT children for KIT-colour meshes)
+      // can still repaint the GLB. Wheels/steer stay nested for animation.
+      body.updateMatrixWorld(true);
+      const paints = [];
+      clone.traverse((o) => {
+        if (!o.isMesh) return;
+        const list = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of list) if (m && m.name && m.name.indexOf('paint') === 0) { paints.push(o); break; }
+      });
+      for (const m of paints) body.attach(m);
+      // rewire the per-frame spin + steer that update() drives
+      parts.wheels.length = 0;
+      for (const w of ud.wheels || []) parts.wheels.push(w);
+      parts.steerWheels.length = 0;
+      if (ud.steer) parts.steerWheels.push(ud.steer);
+      veh.seatLocal.set(ud.seat.x, ud.seat.y, ud.seat.z);
+      veh._g = null;                            // garage re-collects on next use
+    });
+  }
   return veh;
 }
 
