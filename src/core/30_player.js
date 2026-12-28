@@ -267,8 +267,9 @@ export function createPlayer(THREE, city, opts) {
     health: 100,                     // HUD (gate 2) displays it; collision/water systems subtract, clamp 0..100
     dead: false, deadT: 0,           // death sequence: 0 HP -> 2 s dark -> hospital gate (VIEC code48 #4)
     weapon: null, helmet: false,     // shop items: 'stick' = melee x2 reach; helmet = crash dmg -40%
-    stamina: 100, staminaLock: false, // sprint battery (batch 2026-12-09): lockout at ~0, unlock at 30
-    stMax: 100,                     // stamina ceiling set by hunger (life.js); regen/refill never pass it
+    stamina: 100, staminaLock: false, // sprint battery: lockout at ~0, unlock at 30
+                                      // VIEC 2026-12-28: hidden stMax ceiling REMOVED (lỗi 20) —
+                                      // food/drink adds stamina directly, up to 100 only
     combo: 0, comboT: -99,           // melee combo chain (batch 2026-12-09): 2.5 s window, +15%/hit
     lastHurtT: -99, _prevHp: 100,    // damage watchdog -> HP regen after 6 s calm (code54 #4)
     vx: 0, vz: 0, vy: 0, onGround: true,
@@ -1270,8 +1271,9 @@ export function createPlayer(THREE, city, opts) {
       const fee = Math.min(m0, 45000);
       state.money = m0 - fee;
       state._deathFee = fee;
-      // VIEC code51 #4: a belly at 0 means this collapse was hunger — wake line differs
-      state._deathHunger = typeof state.fed === 'number' && state.fed <= 0;
+      // VIEC 2026-12-28 (lỗi 16): hunger no longer drains HP — every collapse is
+      // from a hit/fall/water, so the old "starved unconscious" wake line never fires
+      state._deathHunger = false;
       // VIEC code48 #4: any job in progress fails through its normal fail path
       // (story failMission / missions finish(false)) — chapter progress untouched.
       let jobName = '';
@@ -1448,18 +1450,23 @@ export function createPlayer(THREE, city, opts) {
       // empty bar keeps it pinned at 0 (no regen oscillation) — release to
       // recover. Autopilot (demo recordings) ignores stamina.
       if (!apCmd) {
+        // VIEC 2026-12-28 (lỗi 14 + luật mới): NO hidden ceiling, NO belly block —
+        // sprint works whenever stamina > 0. Drain while running; refill while
+        // resting AND the belly (NO) is above 20; NO 1..20 holds steady; NO 0
+        // sinks stamina slowly to 0. Empty bar -> one "hết hơi" line + lock until 30.
         const wantRun = run;
-        // hunger caps the bar (stMax, life.js): above the ceiling it drains
-        // gradually back down; regen and refills only reach the ceiling
-        const ceil = typeof state.stMax === 'number' ? clamp(state.stMax, 0, 100) : 100;
-        if (wantRun && ml > 0.01 && state.onGround && Math.hypot(state.vx, state.vz) > 2.5) state.stamina = clamp(state.stamina - 10 * dt, 0, 100);
-        else if (state.stamina > ceil) state.stamina = Math.max(ceil, state.stamina - 5 * dt);
-        else state.stamina = clamp(state.stamina + 14 * dt, 0, ceil);
-        if (state.stamina <= 0.5) state.staminaLock = true;
-        else if (state.stamina >= Math.min(30, ceil)) state.staminaLock = false;
+        const fedV = typeof state.fed === 'number' ? state.fed : 100;
+        const moving = ml > 0.01 && state.onGround && Math.hypot(state.vx, state.vz) > 2.5;
+        if (wantRun && moving) state.stamina = clamp(state.stamina - 10 * dt, 0, 100);
+        else if (fedV > 20) state.stamina = clamp(state.stamina + 14 * dt, 0, 100);
+        else if (fedV <= 0) state.stamina = Math.max(0, state.stamina - 4 * dt);
+        if (state.stamina <= 0.5) {
+          if (!state.staminaLock && ctx && ctx.hud && ctx.hud.toast)
+            ctx.hud.toast('Hết hơi rồi. Uống gì đó hoặc đứng nghỉ một lát.',
+              'Out of breath — drink something or rest a while', '#ffb35c');
+          state.staminaLock = true;
+        } else if (state.stamina >= 30) state.staminaLock = false;
         if (state.staminaLock) run = false;
-        // VIEC code51 #2: a starving belly (fed <= 20) blocks sprint — walk stays 2.4 m/s
-        if (typeof state.fed === 'number' && state.fed <= 20) run = false;
       }
       const spd = ml > 0.01 ? (run ? TUN.run : TUN.walk) : 0;
       // natural-movement: acceleration-limited velocity (start/stop inertia)

@@ -1,9 +1,7 @@
 // collect.js — open-world side activities (no keys needed):
 //   1. "Tem Hà Nội xưa": 30 hidden old-Hanoi postage stamps (one InstancedMesh).
 //      Ride or walk within 2 m to collect; money reward, milestones at 10/20/30.
-//   2. "Camera phạt nguội": 6 roadside speed cameras on the longest roads. Passing
-//      one in a vehicle snaps your speed (personal best per camera); above
-//      70 km/h a small fine + a little police heat.
+//   2. (removed — phạt nguội speed cameras are gone, LOI_CHU_GAME_30 #9/#10/#26)
 //   3. "Đường đua thời gian": time trials between landmarks. Drive through the
 //      gold-flag gate, then through each cyan flag gate; best time is saved.
 //      (Stunt ramps were not possible: vehicles are glued to city.groundY.)
@@ -13,10 +11,6 @@ import { makeGate } from './waymark.js';
 import { drawIcon } from './mapicons.js';
 const SAVE_KEY = 'hanoi36_collect';
 const PICK_R = 2.0;           // stamp pickup radius (m)
-const CAM_R = 8.0;            // speed-camera trigger radius (m)
-const CAM_MIN = 20 / 3.6;     // below this speed a camera does not bother (m/s)
-const FINE_KMH = 70;
-const FINE = 30000;
 const STAMP_REWARD = 20000;
 const MILESTONES = { 10: 100000, 20: 200000, 30: 500000 };
 const GATE_R = 9.0;
@@ -185,59 +179,7 @@ export function create(ctx) {
     } catch { /* audio unavailable */ }
   }
 
-  // ---------------- speed cameras from the road graph ----------------
-  const cams = [];
-  {
-    const R = city.roads;
-    const cand = [];
-    if (R && R.edges) for (const e of R.edges) {
-      if (e.kind === 'lane') continue;
-      const a = R.nodes[e.a], b = R.nodes[e.b];
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      if (len < 150) continue;
-      cand.push({ a, b, len, w: e.w || 5 });
-    }
-    cand.sort((p, q) => q.len - p.len);
-    for (const c of cand) {
-      if (cams.length >= 6) break;
-      const dx = (c.b.x - c.a.x) / c.len, dz = (c.b.z - c.a.z) / c.len;
-      // slide along the edge from its middle until 35 m either side of the
-      // camera is a clear straight run (no pillar / building on the centreline)
-      let mx = 0, mz = 0, found = false;
-      for (let k = 0; k < 12 && !found; k++) {
-        const t = 0.5 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.04;
-        mx = c.a.x + (c.b.x - c.a.x) * t; mz = c.a.z + (c.b.z - c.a.z) * t;
-        found = true;
-        for (let d = -35; d <= 35 && found; d += 2.5) if (!spotOK(mx + dx * d, mz + dz * d)) found = false;
-      }
-      if (!found) continue;
-      if (cams.some((k) => Math.hypot(k.x - mx, k.z - mz) < 250)) continue;
-      // keep clear of time-trial gates so starting/racing a trial never snaps a camera
-      if (TRIALS.some((t) => t.pts.some((p) => Math.hypot(p[0] - mx, p[1] - mz) < 80))) continue;
-      const off = c.w / 2 + 1.4;
-      // pole on the side without a collider (prefer right of travel)
-      let px = mx + dz * off, pz = mz - dx * off;
-      if (!spotOK(px, pz) && spotOK(mx - dz * off, mz + dx * off)) { px = mx - dz * off; pz = mz + dx * off; }
-      cams.push({ id: 'c' + cams.length, x: mx, z: mz, y: gy(mx, mz), px, pz, py: gy(px, pz),
-        heading: Math.atan2(dx, dz), armed: true, len: Math.round(c.len) });
-    }
-  }
-  const poleGeo = new THREE.CylinderGeometry(0.09, 0.11, 5.2, 8);
-  poleGeo.translate(0, 2.6, 0);
-  const headGeo = new THREE.BoxGeometry(0.5, 0.42, 0.75);
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x8b9097, roughness: 0.5, metalness: 0.6 });
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.5,
-    emissive: 0xff2a2a, emissiveIntensity: 0.0 });
-  const poles = new THREE.InstancedMesh(poleGeo, poleMat, Math.max(1, cams.length));
-  const heads = new THREE.InstancedMesh(headGeo, headMat, Math.max(1, cams.length));
-  poles.count = heads.count = cams.length;
-  cams.forEach((c, i) => {
-    _q.setFromEuler(_e.set(0, c.heading, 0));
-    _m.compose(_p.set(c.px, c.py, c.pz), _q, _s.set(1, 1, 1)); poles.setMatrixAt(i, _m);
-    _q.setFromEuler(_e.set(0.25, c.heading + Math.PI, 0));
-    _m.compose(_p.set(c.px, c.py + 5.0, c.pz), _q, _s.set(1, 1, 1)); heads.setMatrixAt(i, _m);
-  });
-  ctx.scene.add(poles, heads);
+  // (speed cameras removed — LOI_CHU_GAME_30 #9/#10/#26)
 
   // ---------------- time-trial gates ----------------
   for (const t of TRIALS) t.pts = t.pts.map((p) => { const q = settle(p[0], p[1]); return [q.x, q.z]; });
@@ -268,7 +210,7 @@ export function create(ctx) {
   }
   function endTrial() { trial = null; cpGate.visible = false; }
 
-  // ---------------- DOM: HUD pill + flash ----------------
+  // ---------------- DOM: HUD pill ----------------
   const pill = document.createElement('div');
   pill.className = 'sh-panel';
   pill.id = 'collect-pill';
@@ -279,14 +221,6 @@ export function create(ctx) {
   const hudRoot = document.getElementById('sh-root') || document.getElementById('ui') || document.body;
   hudRoot.appendChild(pill);
   let pillText = '';
-  const flash = document.createElement('div');
-  flash.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:45;transition:opacity .35s ease-out';
-  document.body.appendChild(flash);
-  function doFlash() {
-    flash.style.transition = 'none'; flash.style.opacity = '0.85';
-    void flash.offsetWidth;   // restart the fade
-    flash.style.transition = 'opacity .35s ease-out'; flash.style.opacity = '0';
-  }
   let uiT = 0;
   function refreshPill() {
     let s = 'TEM ' + got.size + '/' + stamps.length;
@@ -299,8 +233,8 @@ export function create(ctx) {
 
   // ---------------- map markers (HUD addMapLayer API, when present) ----------------
   // Stamps stay hidden: only uncollected ones within 60 m show, as a faint dot,
-  // and only on the minimap (never the big map). Cameras get a small camera
-  // icon; the active trial's next gate (or idle start gates) a ring.
+  // and only on the minimap (never the big map). The active trial's next gate
+  // gets a ring.
   function mapLayer(g, w2m, S, big) {
     const r = Math.max(3, S / 90);
     if (!big) {
@@ -312,28 +246,6 @@ export function create(ctx) {
         // VIEC code72: stamp icon (raw — transient, already 60 m-culled)
         const [x, y] = w2m(st.x, st.z);
         drawIcon(g, 'stamp', x, y, r * 0.9, null, true);
-      }
-    }
-    // speed cameras: white camera on a red badge. code34 VIEC #5: on the big map
-    // the icon alone is enough — six "Camera phạt nguội" texts crowded every
-    // junction; the minimap keeps its short "Camera" tag (there is room there).
-    const cr = big ? Math.max(9, S / 58) : Math.max(7, S / 26);
-    for (const c of cams) {
-      const [x, y] = w2m(c.x, c.z);
-      if (x < -cr || y < -cr || x > S + cr || y > S + cr) continue;
-      // VIEC code72: shared camspeed icon (distinct from red-light camrl)
-      drawIcon(g, 'camspeed', x, y, cr);
-      if (g.note) g.note(x, y, cr, 'Camera tốc độ');
-      if (big && g.keep) g.keep(x - cr, y - cr, x + cr, y + cr);   // keep labels off the icon
-      g.textBaseline = 'middle';
-      if (!big) {
-        const fs = Math.max(11, Math.round(10 * S / 360 + 4));
-        g.font = 'bold ' + fs + 'px sans-serif';
-        const tw = g.measureText('Camera').width;
-        let lx = x + cr + 3; if (lx + tw > S - 4) lx = x - cr - 3 - tw;
-        const ly = Math.min(Math.max(y, fs), S - fs);
-        g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.9)';
-        g.strokeText('Camera', lx, ly); g.fillStyle = '#ff8a80'; g.fillText('Camera', lx, ly);
       }
     }
     g.lineWidth = Math.max(1.5, r * 0.45);
@@ -357,11 +269,6 @@ export function create(ctx) {
     const f = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? vars[k] : m));
     ctx.feed.post(f(l[0]), f(l[1]), tag);
   }
-  const FEED_CAM = [
-    ['Camera phạt nguội vừa chụp được một xe {kmh} km/h. Ảnh mờ quá, chỉ thấy mỗi vệt khói 💨', 'Speed camera clocked someone at {kmh} km/h. The photo is just a smoke trail 💨'],
-    ['Kỷ lục camera mới: {kmh} km/h! Đề nghị trao giải "Tay lái lụa" kèm biên bản phạt 🏅📄', 'New camera record: {kmh} km/h! Award: "Silk hands" plus a ticket 🏅📄'],
-    ['Đứng bán xôi cạnh cột camera, vừa nghe "tách" một cái là xe đã mất hút. {kmh} km/h các bác ạ 😳', 'Selling sticky rice next to the camera — "click", and the bike was gone. {kmh} km/h, folks 😳'],
-  ];
   const FEED_STAMP = [
     ['Có người đã gom được {n} con tem Hà Nội xưa! Bưu điện Bờ Hồ xin nhận làm con nuôi 📮', 'Someone collected {n} old Hanoi stamps! The Lake post office wants to adopt them 📮'],
     ['{n} con tem rồi đấy, sắp đủ bộ để mở bảo tàng tại gia 🖼️', '{n} stamps already — almost enough for a home museum 🖼️'],
@@ -395,32 +302,6 @@ export function create(ctx) {
     refreshPill();
   }
 
-  let camHits = 0;
-  function camHit(c, speed) {
-    camHits++;
-    const kmh = Math.round(speed * 3.6);
-    const prev = save.cam[c.id] || 0;
-    const rec = kmh > prev;
-    if (rec) { save.cam[c.id] = kmh; persist(); }
-    doFlash();
-    tone([1800], 0.08, 0.1, 'square');
-    camFlashT = 0.6; camFlashIdx = cams.indexOf(c);
-    toast('CAMERA ' + kmh + ' km/h — kỷ lục ' + Math.max(kmh, prev) + (rec && prev ? ' (MỚI!)' : ''),
-      'Speed camera ' + kmh + ' km/h — best ' + Math.max(kmh, prev) + (rec && prev ? ' (new record!)' : ''),
-      rec ? '#ffd166' : '#ffffff');
-    if (rec && (prev > 0 || kmh >= 60)) feedPost(FEED_CAM, { kmh }, 'speedcam');
-    if (kmh > FINE_KMH) {
-      const p = ps();
-      const fine = Math.min(FINE, p.money || 0);
-      addMoney(-fine);
-      if (ctx.police && typeof ctx.police.addHeat === 'function') ctx.police.addHeat(0.4, { witnessed: true });   // the camera saw it
-      toast('PHẠT NGUỘI ' + fmtMoney(fine) + ' vì chạy quá ' + FINE_KMH + ' km/h.',
-        'Speeding ticket ' + fmtMoney(fine) + ' — worth it?', '#ff9d5c'); // VIEC code48 #7
-    }
-    return kmh;
-  }
-  let camFlashT = 0, camFlashIdx = -1;
-
   function busy() {
     const m = ctx.missions && ctx.missions.active;
     const r = ctx.race && ctx.race.state && ctx.race.state.phase !== 'idle';
@@ -433,20 +314,12 @@ export function create(ctx) {
     if (!p || p.dead) { if (trial) { endTrial(); refreshPill(); } return; }
     const v = (!p.onFoot && p.vehicle) ? p.vehicle.state : null;
     const x = v ? v.x : p.x, z = v ? v.z : p.z, y = v ? (v.y || 0) : (p.y || 0);
-    const speed = v ? (v.speed || 0) : 0;
 
     // stamps
     for (const st of stamps) {
       if (got.has(st.id)) continue;
       const dx = st.x - x, dz = st.z - z;
       if (dx * dx + dz * dz < PICK_R * PICK_R && Math.abs(st.y - 1.1 - y) < 3) collect(st);
-    }
-
-    // speed cameras (vehicle only)
-    for (const c of cams) {
-      const dx = c.x - x, dz = c.z - z, d2 = dx * dx + dz * dz;
-      if (d2 > 16 * 16 || Math.abs(c.y - y) > 4) { c.armed = true; continue; }
-      if (c.armed && v && d2 < CAM_R * CAM_R && speed >= CAM_MIN) { c.armed = false; camHit(c, speed); }
     }
 
     // time trials
@@ -512,7 +385,6 @@ export function create(ctx) {
         spMat.opacity = 1 - spT / 0.9;
       }
     }
-    if (camFlashT > 0) { camFlashT -= dt; headMat.emissiveIntensity = camFlashT > 0 ? 2.5 : 0; }
     // VIEC 2026-12-26: không còn vòng torus để pulse/xoay — cờ tự bay trong waymark.js
     uiT += dt;
     if (uiT > 0.1) { uiT = 0; refreshPill(); }
@@ -523,14 +395,12 @@ export function create(ctx) {
     helpTitle: ['Sưu tầm', 'Collectibles'],
     help: [
       { key: '—', vi: 'Tem Hà Nội xưa: chạm vào 30 con tem ẩn khắp phố để nhận tiền', en: 'Old Hanoi stamps: touch 30 hidden stamps around town for cash' },
-      { key: '—', vi: 'Camera phạt nguội: chạy qua để ghi tốc độ (quá 70 km/h bị phạt)', en: 'Speed cameras: pass to log your speed (over 70 km/h means a fine)' },
       { key: '—', vi: 'Đua tính giờ: chạy qua cổng cờ vàng để bắt đầu, rồi lần lượt qua các cột cờ xanh', en: 'Time trials: drive through the gold-flag gate to start, then the cyan flag gates' },
     ],
     update, frame,
     // test/debug surface
-    stamps, cams, trials: TRIALS, spotOK, mapLayer,
+    stamps, trials: TRIALS, spotOK, mapLayer,
     get collected() { return got.size; },
-    get camHits() { return camHits; },
     get save() { return save; },
     get trial() { return trial ? { id: trial.t.id, idx: trial.idx, time: trial.time } : null; },
   };

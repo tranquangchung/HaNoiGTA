@@ -152,13 +152,8 @@ const BIG_TEXT = 'Đừng khóc vì nó kết thúc. Cười lên nào, vì nó 
 
   const court = viLines(log, 'court');
   eq(court.length, 3, 'court has 3 lines');
-  has(court[1], 'Tòa: "Bị cáo có ', 'court opens the real ledger');
-  has(court[1], '47 lần vượt đèn đỏ', 'reads redlight 47');
-  has(court[1], '12 lần bốc đầu bị bắt gặp', 'reads wheelie 12');
-  has(court[1], '1 lần dính vụ trộm chó', 'reads dog 1');
-  has(court[1], '1 lần dính vụ rải đinh', 'reads nails 1');
-  has(court[1], '3 điều nữa ghi trong sổ', 'story line uses the ledger phrasing');
-  has(court[1], 'Và tội chính: vận chuyển 300 cái túi Lui Vuiton.', 'verbatim main charge (Lui Vuiton)');
+  has(court[1], '300 cái túi hiệu giả', 'one fixed court sentence names the main charge');
+  ok(!/lần vượt đèn đỏ|bốc đầu|trộm chó|rải đinh/.test(court[1]), 'court no longer reads the fault list (owner point 30)');
   hasNot(court[1], 'đua xe tốc độ', 'zero-count kind excluded: streetrace');
   hasNot(court[1], 'bị công an bắt', 'zero-count kind excluded: bust');
   hasNot(court[1], 'quá tải', 'zero-count kind excluded: overload');
@@ -198,8 +193,7 @@ section('3. cong thuc an + bien so lo ho so');
   eq(inf.total, 0, 'empty ledger: total 0');
   eq(inf.years, 2, 'empty ledger: 2 years (base)');
   const court = viLines(inf.headlessLog, 'court');
-  has(court[1], 'Hồ sơ mỏng dính', 'thin ledger gets the thin-file line');
-  has(court[1], 'vận chuyển 300 cái túi Lui Vuiton.', 'still names the main charge');
+  has(court[1], '300 cái túi hiệu giả', 'same fixed sentence with an empty ledger');
   has(court[2], 'Tòa tuyên: 2 năm tù.', 'verdict 2 nam');
 }
 {
@@ -237,7 +231,7 @@ section('3. cong thuc an + bien so lo ho so');
   ctx.storyEnding.run({ save: {} });
   const inf = ctx.storyEnding.debug.info();
   eq(inf.total, 4, 'unknown-kind lines counted via total');
-  has(viLines(inf.headlessLog, 'court')[1], 'Hồ sơ mỏng dính', 'unknown kind not listed per-kind');
+  has(viLines(inf.headlessLog, 'court')[1], '300 cái túi hiệu giả', 'unknown kind not listed per-kind');
 }
 {
   // every count() throws -> empty ledger, run still fine
@@ -456,10 +450,10 @@ section('7. ve sinh chu (vi): khong CJK, khong duoi cam');
   ok(!/U+2212|−/.test(joined), 'no U+2212 minus in emitted text');
   // full-court read-out with every kind > 0
   const court = viLines(inf.headlessLog, 'court')[1];
-  has(court, '2 lần đua xe tốc độ', 'streetrace listed when > 0');
-  has(court, '1 lần bị công an bắt', 'bust listed when > 0');
-  has(court, '4 lần chở hàng quá tải', 'overload listed when > 0');
-  has(court, '6 lần uống say vẫn lái xe', 'drunk listed when > 0');
+  hasNot(court, '2 lần đua xe tốc độ', 'streetrace not read out (point 30)');
+  hasNot(court, '1 lần bị công an bắt', 'bust not read out (point 30)');
+  hasNot(court, '4 lần chở hàng quá tải', 'overload not read out (point 30)');
+  hasNot(court, '6 lần uống say vẫn lái xe', 'drunk not read out (point 30)');
 }
 
 console.log('\nKET QUA: ' + pass + ' PASS / ' + fail + ' FAIL');

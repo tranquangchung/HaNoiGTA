@@ -58,7 +58,7 @@ window.PAXT = {
   mount(tries){ for (let i=0;i<(tries||8);i++){ const s=GH.player.state; if(!s.onFoot&&s.vehicle) return true;
     window.PAXT.hold('KeyE',true); window.PAXT.step(0.2); window.PAXT.hold('KeyE',false); window.PAXT.step(0.2); }
     const s=GH.player.state; return !s.onFoot && !!s.vehicle; },
-  waitSeat(maxSec){ for (let i=0;i<Math.round((maxSec||10)*60);i++){ window.PAXT.step(1/60); if (window.PAXT.seatAll()) return true; } return window.PAXT.seatAll(); },
+  waitSeat(maxSec){ for (let i=0;i<Math.round((maxSec||10)*60);i++){ if (i%15===0 && GH.story.debug.info().phase==='talk') window.PAXT.clearTalk(12); window.PAXT.step(1/60); if (window.PAXT.seatAll()) return true; } return window.PAXT.seatAll(); },
   tapEnter(){ window.PAXT.hold('Enter',true); window.PAXT.hold('Enter',false); },
   // Dialog-gated boarding only advances on Enter (ch8m39: intro talk, then the
   // ownerMeet talk before startFlee boards the dog); chain missions seat ONE

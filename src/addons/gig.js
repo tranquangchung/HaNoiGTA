@@ -18,7 +18,7 @@ import { GUIDE_COL, setGuide, clearGuide, isGuide } from './guide.js';
 // VIEC code63: order-kind data + per-kind rules live in gig_types.js
 import {
   NORMAL_SHARE, SP_BY_ID, VO_INTACT, VO_GOODS, CHAIN_N, CHAIN_BONUS, GOODS_MENU,
-  goodsAt, paxAt, isLiquid, hoAdvance, pickSpecial, specialPay, LINES,
+  goodsAt, paxAt, isLiquid, hoAdvance, pickSpecial, specialPay, LINES, TO_REASONS,
 } from './gig_types.js';
 
 const SAVE_KEY = 'hanoi36_gig';
@@ -224,6 +224,7 @@ export function create(ctx) {
     const p = ps(); if (!p) return null;
     let kind = forceKind || null;
     let spId = forceSp || null;
+    let toR = null;                                // ĐƠN TO reason (LOI #23)
     if (!forceKind) {
       const kinds = [];
       if (S.wang) kinds.push('hang');
@@ -238,6 +239,10 @@ export function create(ctx) {
         if (cand === 'ho') {
           const adv = hoAdvance();
           if ((p.money || 0) < adv) cand = null;   // too poor to front the goods
+        }
+        // LOI_CHU_GAME_30 #23: ĐƠN TO ~1/12 of ALL offers, never two in a row
+        if (kinds.indexOf('hang') >= 0 && S.lastSp !== 'to' && Math.random() < 1 / 12) {
+          cand = 'to'; kind = 'hang'; toR = pick(TO_REASONS);
         }
         spId = cand;
       }
@@ -270,6 +275,8 @@ export function create(ctx) {
       if (avoid && avoid.length && (avoid.indexOf(a.id) >= 0 || avoid.indexOf(b.id) >= 0)) continue;
       const rd = route(snap(a.x, a.z), snap(b.x, b.z));
       if (!rd || rd.len < 250 || rd.len > 1800) continue;
+      // LOI #23: ĐƠN TO = long route (1200-1800 m); keep trying for a far pair
+      if (spId === 'to' && rd.len < 1200) continue;
       // doi: a second drop 250-1800 m past the first ("Hai nhà")
       let b2 = null, rd2 = null;
       if (spId === 'doi') {
@@ -289,6 +296,7 @@ export function create(ctx) {
       if (kind === 'hang') {
         if (spId === 'vo') gName = pick(VO_GOODS);
         else if (spId === 'ho') gName = 'mua hộ';
+        else if (spId === 'to' && toR) gName = toR.goods;   // LOI #23
         else gName = pick(goodsAt(hours(), ALWAYS_GOODS));
       }
       const gIcon = gName ? (GOOD_IC[gName] || '📦') : '';
@@ -304,6 +312,7 @@ export function create(ctx) {
       // stay as separate toast lines in complete().
       let pay;
       if (spId === 'bom') pay = f.pay;                    // rare kind: still never announced
+      else if (spId === 'to') pay = 1000000 + 100000 * Math.floor(Math.random() * 6);  // LOI #23: exact quote 1.0-1.5M
       else if (spId === 'doicho') {
         const q = Math.max(60, Math.round(payLen));       // quote over planned len (traveled ~= len)
         const evQ = Math.round(fare('ong', q, { hours: hours(), raining: raining(), mult: f.mult }).pay / 1000) * 1000 + 10000;
@@ -328,6 +337,7 @@ export function create(ctx) {
         adv: advAmt, intact: spId === 'vo' ? VO_INTACT : null,
         overT: 0, traveled: 0, leg: 1, switched: false, bail: false, vomit: false,
         spotB2: b2, lenD2: rd2 ? rd2.len : 0, routeD2: rd2, ptB2: null, lenDall: payLen,
+        toR: spId === 'to' ? toR : null,               // LOI #23: ĐƠN TO reason
       };
       if (rd2) o.ptB2 = { x: rd2.pts[rd2.pts.length - 1].x, z: rd2.pts[rd2.pts.length - 1].z };
       // voi/gap deadline: S = distance/9 + 20 (VIEC table), no +25 s grace
@@ -400,8 +410,12 @@ export function create(ctx) {
     // VIEC code63: "Dòng luật" row — the rule of the special kind; 'bom' has
     // none and is never announced (empty line = row hidden)
     const rule = o.sp ? SP_BY_ID[o.sp].line(Math.max(1, Math.round(o.par)), { adv: fmt(o.adv) }) : '';
+    // LOI #23: ĐƠN TO banner — big, red, on top; reason right under it
+    const isTo = o.sp === 'to';
     offerEl.innerHTML =
+      (isTo ? `<div style="font-weight:900;font-size:15px;color:#ff5d5d;letter-spacing:1px">★ ĐƠN TO ★</div>` : '') +
       `<div style="font-weight:800;color:#8ff5b2">Đơn Grap mới <span style="float:right;color:#ffd166">${Math.ceil(S.offerT)} s</span></div>` +
+      (isTo && o.toR ? `<div style="color:#ffd166;font-weight:700">${o.toR.vi}</div>` : '') +
       `<div>${kindVi}</div>` +
       (rule ? `<div style="color:#7ec8ff">${rule}</div>` : '') +
       `<div>Đón: ${o.spotA.vi} · ${dm(o.routeP.len)}</div>` +
@@ -454,6 +468,7 @@ export function create(ctx) {
       const left = Math.max(0, Math.round((o.par || 0) - o.t0));
       if (o.sp === 'voi') extra = `Hoả tốc: còn ${left} s`;
       else if (o.sp === 'gap') extra = `Khách vội: còn ${left} s`;
+      else if (o.sp === 'to') extra = `ĐƠN TO: giao đúng giờ mới được trọn tiền · còn ${left} s`;   // LOI #23
       else if (o.sp === 'vo') extra = `Dễ vỡ: còn ${o.intact}/${VO_INTACT} phần`;
       else if (o.sp === 'ho') extra = `Mua hộ: ứng ${fmt(o.adv)}`;
       else if (o.sp === 'doi') extra = `Hai nhà: điểm ${o.leg === 2 ? 2 : 1}`;
@@ -885,7 +900,8 @@ export function create(ctx) {
     dropCrate(o);
     // plain-money wording (VIEC code43 r2): "Đơn xong: 36.000₫, khách bo 17.000₫"
     toast(`Đơn xong: ${fmt(total)}${tip ? `, khách bo ${fmt(tip)}` : ''}` +
-      (o.sp === 'voi' ? late ? ' (trễ, nửa công)' : '' :
+      (o.sp === 'to' ? late ? ' (giao trễ, chỉ được nửa tiền)' : ' (đơn to, đủ tiền như đã báo)' :
+        o.sp === 'voi' ? late ? ' (trễ, nửa công)' : '' :
         o.sp === 'vo' ? (o.intact > 0 ? '' : ' (mọi thứ vỡ — không tiền)') :
           o.sp === 'ho' ? ' (đã trả tiền ứng)' :
             o.sp === 'cham' && o.bail ? ' (khách xuống giữa đường)' :
@@ -1283,6 +1299,7 @@ export function create(ctx) {
           sp: o.sp, adv: o.adv, intact: o.intact, leg: o.leg, bail: o.bail, vomit: o.vomit,
           switched: o.switched, traveled: Math.round(o.traveled), lenDall: Math.round(o.lenDall),
           spotB2: o.spotB2 ? o.spotB2.id : null,
+          toR: o.toR ? o.toR.vi : null,   // LOI #23: ĐƠN TO reason for tests
         } : null,
         chain: S.chain, lastSp: S.lastSp,   // VIEC code63
       };

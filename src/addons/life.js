@@ -17,18 +17,17 @@ import { drawIcon, addSpots } from './mapicons.js';
 
 const SAVE_KEY = 'hanoi36_life';
 const HUNGER_RATE = 1 / 10.5, HUNGER_MIN = 0, FULL_FOR = 60;   // VIEC code51: belly can reach 0 (was floored at 20); 20→0 ≈ 3.5 min
-// VIEC code51 tiers: fed<=20 weak (no sprint, no rest-heal), fed<=0 drains HP 100→0 in ~3 min
-const FED_WEAK = 20, HP_DRAIN_RATE = 100 / 180, FED_REF = 20;
+// VIEC 2026-12-28 (lỗi 16 + luật mới): hunger NEVER drains HP. fed<=20: stamina
+// stops refilling by itself; fed 0: stamina sinks slowly to 0 (30_player.js).
+// The old stMax stamina ceiling is gone — HP_DRAIN_RATE / FED_REF / ST_CEIL_MIN deleted.
+const FED_WEAK = 20;
 const FED_MISSION = 5;                                          // belly never drops below this mid-mission (no faint)
-// fed sets the stamina CEILING (state.stMax): 25 at the weak tier, 100 when full (mapping unchanged, ref 20)
-const ST_CEIL_MIN = 25;
-// Hunger toasts: ONE line per milestone, merged health + stamina reminders —
-// before, fed 70/40/20 (HUNGER_SAY) and stMax 60/40 (CEIL_SAY) fired back to
-// back and the player saw 4 lines saying the same thing. Lowest first, so a
-// sudden drop says only the worst line.
+// Hunger toasts: ONE line per milestone, lowest first, so a sudden drop says
+// only the worst line. Wording follows the NEW rules (2026-12-28): the NO bar
+// is its own bar under MÁU; it gates stamina REGEN, never HP, never sprint.
 const HUNGER_SAY = [
-  [0, 'Hoa mắt rồi! Ăn ngay kẻo ngất.', 'Dizziness setting in! Eat now or you will pass out.'],
-  [20, 'Đói lả rồi! Không chạy nhanh được nữa. Bấm B để tìm quán gần nhất.', 'Starving! You can\'t sprint anymore. Press B to find the nearest eatery.'],
+  [0, 'Đói lả rồi! Thể lực đang tụt, kiếm gì ăn ngay đi.', 'Starving! Stamina is sinking — eat now or you will run out of breath.'],
+  [20, 'Đói rồi! Thể lực không tự hồi nữa. Bấm B tìm quán ăn gần nhất.', 'Belly empty! Stamina stops refilling — press B to find the nearest eatery.'],
   [70, 'Bụng Minh kêu to hơn cả còi xe. Kiếm gì ăn đi!', 'Minh\'s belly is growling louder than a car horn. Go find something to eat!'],
 ];
 // floating place labels: hidden past LAB_OUT, name-only inside LAB_IN, the
@@ -734,13 +733,8 @@ export function create(ctx) {
   function eatSound() {
     if (ctx.audio && ctx.audio.impact) ctx.audio.impact('prop', 1.2);
   }
-  // VIEC code73 #5a: fed sets the stamina ceiling — shared by hunger() and
-  // applyFood() so eating recomputes it AT ONCE, even while the menu is open
-  // (hunger() returns early whenever a menu blocks it: stMax used to stay at
-  // the old value and the just-added stamina was cut at the old ceiling).
-  function setStMax(st) {
-    st.stMax = ST_CEIL_MIN + (100 - ST_CEIL_MIN) * Math.max(0, Math.min(1, (st.fed - FED_REF) / (100 - FED_REF)));
-  }
+  // VIEC 2026-12-28 (lỗi 20): the hidden stMax ceiling is REMOVED everywhere —
+  // food/drink adds stamina directly, clamped at 100 only. setStMax() deleted.
   // applyFood(item) -> 'ok' | 'money' | 'dead'
   function applyFood(it) {
     const st = ps();
@@ -748,27 +742,29 @@ export function create(ctx) {
     // VIEC code73 #4: hp + belly + stamina ALL full -> no sale, no charge.
     // Items with their own effect (beer/coffee/bun cha buffs, cool tea/chè/kem)
     // are exempt — they still do their thing when full.
-    const ceil = typeof st.stMax === 'number' ? Math.min(100, st.stMax) : 100;
-    if (!(it.buff || it.cool) && (st.health || 0) >= 99.5 && (st.fed || 0) >= 99.5 && (st.stamina || 0) >= ceil - 0.5) {
+    if (!(it.buff || it.cool) && (st.health || 0) >= 99.5 && (st.fed || 0) >= 99.5 && (st.stamina || 0) >= 99.5) {
       toast('No căng rồi, ăn nữa là lăn về nhà đấy.', 'Too full — one more bite and you will have to roll home.', '#ffb35c');
       return 'ok';
     }
     if ((st.money || 0) < it.cost) { toast('Không đủ tiền!', 'Not enough money for ' + it.en, '#ff5544'); return 'money'; }
     st.money -= it.cost;
     const hp0 = st.health || 0, st0 = typeof st.stamina === 'number' ? st.stamina : 0;
+    const fed0 = typeof st.fed === 'number' ? st.fed : (st.health || 0);
     st.health = Math.min(100, hp0 + it.hp);
-    st.fed = Math.min(100, (st.fed === undefined ? st.health : st.fed) + it.hp);
+    st.fed = Math.min(100, fed0 + it.hp);
+    S.fed = st.fed; dirty = true;                   // VIEC lỗi 12: sync NOW — hunger() is parked while the menu is open
     fullT = FULL_FOR;
     lastHp = st.health;
     if (it.st && typeof st.stamina === 'number') {
       st.stamina = Math.min(100, st.stamina + it.st);
       if (st.stamina >= 30) st.staminaLock = false;
     }
-    setStMax(st);                                  // ceiling follows the new belly NOW
     S.stats.meals++;
-    // VIEC code73 #4: the toast quotes the numbers ACTUALLY gained (clamped),
-    // not the menu's nominal +hp/+st
-    let vi = (it.cool ? 'Mát quá! ' : 'Ngon quá! ') + it.vi + ': +' + Math.round(st.health - hp0) + ' máu, +' + Math.round((typeof st.stamina === 'number' ? st.stamina - st0 : 0)) + ' thể lực', en = 'Delicious! ' + it.en;
+    // VIEC 2026-12-28 (lỗi 12): the toast quotes the numbers ACTUALLY gained on
+    // the three bars — "+X no, +Y thể lực" per the new rule (máu only when it moved)
+    let vi = (it.cool ? 'Mát quá! ' : 'Ngon quá! ') + it.vi + ': +' + Math.round(st.fed - fed0) + ' no, +'
+      + Math.round((typeof st.stamina === 'number' ? st.stamina - st0 : 0)) + ' thể lực'
+      + (st.health > hp0 ? ', +' + Math.round(st.health - hp0) + ' máu' : ''), en = 'Delicious! ' + it.en;
     if (it.buff === 'coffee') { S.buffs.coffee = TUNE.coffeeDur; vi += ' · tỉnh như sáo!'; }
     if (it.buff === 'bunCha') { S.buffs.bunCha = TUNE.bunChaDur; vi += ' · no căng bụng'; }
     if (it.buff === 'tipsy') {
@@ -809,15 +805,15 @@ export function create(ctx) {
     }
     st.money -= HOSP_FEE;
     st.health = 100; st._prevHp = 100; st.lastHurtT = 0;
-    if (typeof st.stMax === 'number') st.stamina = st.stMax;
+    st.stamina = 100;                              // VIEC 2026-12-28: stMax gone — full refill, cap 100
     toast('Truyền nước xong khoẻ re! Máu 100, tiền vào "khám" ' + fmtVND(HOSP_FEE) + '.', 'IV drip done — full health, ' + fmtVND(HOSP_FEE) + ' paid.', '#8f8');
     return true;
   }
 
   // ---------------- buffs ----------------
   let lastHp = null, swayT = 0, breathCd = 0, wasDead = false;
-  // Hunger: st.fed sinks with time, food lifts it. VIEC code51: it can reach 0 —
-  // at 0 HP drains (100→0 in ~3 min) and hitting 0 HP means fainting at the hospital.
+  // Hunger: st.fed sinks with time, food lifts it. VIEC 2026-12-28: it can reach
+  // 0, but 0 no longer costs HP — only stamina (slowly sinks, 30_player.js).
   let fullT = 0, hungerSaid = 100, fedInit = false;
   // hunger holds still while a dialog / cutscene / table / map / phone / shop is
   // open, or the game is paused or asleep (pause already freezes step())
@@ -867,8 +863,8 @@ export function create(ctx) {
     if (menusOpen()) return;
     if (!fedInit) {                                   // first tick: restore the saved hunger level
       fedInit = true;
-      // VIEC code51: an old save (fed 20) must load WITHOUT an instant faint — no
-      // belly-caps-health clamp anymore; HP drains on its own only at fed<=0
+      // VIEC 2026-12-28: old saves load as-is — hunger never touches HP anymore,
+      // so a low fed on load can no longer faint anyone
       if (typeof S.fed === 'number' && isFinite(S.fed)) st.fed = Math.max(HUNGER_MIN, Math.min(100, S.fed));
       else st.fed = st.health;
     }
@@ -876,13 +872,12 @@ export function create(ctx) {
     const inMission = !!(ctx.story.isActive() || (ctx.missions && ctx.missions.active));
     const floor = newbie ? 40 : (inMission ? FED_MISSION : HUNGER_MIN);
     if (st.fed > 0 && fullT > 0) fullT -= h;
-    else st.fed = Math.max(floor, st.fed - HUNGER_RATE * h);   // VIEC code51: sinks to 0, then hurts
+    else st.fed = Math.max(floor, st.fed - HUNGER_RATE * h);   // VIEC code51: sinks to 0
     if (st.fed < floor) st.fed = floor;
-    // fed 0: HP drains evenly 100→0 in ~3 min; ANY food stops it (fed rises again)
-    if (st.fed <= HUNGER_MIN && !inMission) st.health = Math.max(0, st.health - HP_DRAIN_RATE * h);
+    // VIEC 2026-12-28 (lỗi 16): the old "fed 0 drains HP 100→0" line is REMOVED —
+    // MÁU only drops from hits/falls/water. At fed 0 stamina slowly sinks instead
+    // (30_player.js), and ANY food stops both.
     giverWarn(st);
-    // fed also sets the stamina ceiling the HUD and 30_player.js read
-    setStMax(st);
     if (Math.abs((S.fed === null ? 101 : S.fed) - st.fed) >= 1) { S.fed = st.fed; dirty = true; }
     if (st.fed > hungerSaid + 5) hungerSaid = 100;
     for (const [lv, vi, en] of HUNGER_SAY) {
@@ -1740,7 +1735,6 @@ export function create(ctx) {
       ageCustomers(s) { for (const c of job.custs) c.wait += s; },
       spawnCustomer(r0, r1) { const pp = playerPos(); return !!spawnCustomer(pp.x, pp.z, r0 || 6, r1 || 40); },
       setBuff(k, v) { S.buffs[k] = v; if (k === 'tipsy' && v > 0 && !S.buffs.cups) S.buffs.cups = 3; },
-      stCeil: setStMax,                                                                           // VIEC code73 #5a: buyItem (main.js) cần trần thể lực nhảy theo bụng NGAY, bảng T còn mở
       save,
       blockedAt(x, z, r) { return blocked(x, z, r || 0.5); },
       onRoad(x, z) { return onRoad(x, z, 0); },

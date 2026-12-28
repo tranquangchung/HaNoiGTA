@@ -148,7 +148,7 @@ async def run(g):
     # dock to appear instead of assuming it (old board waited the same way).
     born = False
     for _ in range(50):
-        await step(g, 1)                   # the dock shows itself in its own frame hook: keep the game ticking
+        await step(g, 1); await frames(g)  # the dock shows itself in its own frame hook: keep the game ticking
         if (await J(g, PHDISP, 'WB')) == 'block': born = True; break
         await asyncio.sleep(.3)
     ck('A0b phone dock appears after boot', born)

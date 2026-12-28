@@ -38,6 +38,8 @@ const BUILTIN_APPS = [
   { id: 'time', vi: 'Thời tiết', en: 'Weather', icon: '⛅', bg: 'linear-gradient(135deg,#ffb347,#ff7b39)' },
   { id: 'radio', vi: 'Radio', en: 'Radio', icon: '📻', bg: 'linear-gradient(135deg,#d16bff,#7b2fd6)' },
   { id: 'feed', vi: 'Facebook', en: 'Social feed', icon: '💬', bg: 'linear-gradient(135deg,#4f8cff,#1d4fd8)' },
+  // VIEC lỗi 15: xem lại vàng / hàng đã mua — mở bảng Túi đồ của trade.js
+  { id: 'bag', vi: 'Túi đồ', en: 'Bag', icon: '🎒', bg: 'linear-gradient(135deg,#ffd24a,#c9861b)' },
 ];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function ago(ms) {
@@ -478,6 +480,12 @@ export function create(ctx) {
         if (ctx.hud && ctx.hud.toggleBigMap) ctx.hud.toggleBigMap(true);
         return;
       }
+      if (arg === 'bag') {          // VIEC lỗi 15: hand off to the trade bag panel
+        setOpen(false);
+        const tr = (ctx.addons || []).find((a) => a && a.id === 'trade');
+        if (tr && tr.open) tr.open('bag');
+        return;
+      }
       go(arg);
     } else if (kind === 'ride') callRide(RIDES.find((r) => r.type === arg));
     else if (kind === 'sleep') sleep();
@@ -660,9 +668,9 @@ export function create(ctx) {
     // day counter the world clock would have wrapped on its own (redlight.js
     // once-per-day gate reads state.dayN).
     gs.dayN = (gs.dayN || 0) + 1;
-    // VIEC code51 #8: sleep HEALS — wake at full HP (60 if starving), stamina full
-    // to the hunger ceiling, and the night burns 25 belly (never below 15)
-    if (typeof p.stamina === 'number') p.stamina = Math.min(100, typeof p.stMax === 'number' ? p.stMax : 100);
+    // VIEC code51 #8: sleep HEALS — wake at full HP (60 if starving), stamina full,
+    // and the night burns 25 belly (never below 15). VIEC 2026-12-28: stMax gone.
+    if (typeof p.stamina === 'number') p.stamina = 100;
     const starving = typeof p.fed === 'number' && p.fed <= 20;
     p.health = Math.min(100, Math.max(p.health || 0, starving ? 60 : 100));
     p._prevHp = p.health;

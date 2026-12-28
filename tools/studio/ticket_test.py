@@ -168,11 +168,11 @@ async def matrix(g, foot):
                            t.get('heat') == 0 and t.get('stk') == 0 and t.get('nch') == 0,
                            (t.get('heat'), t.get('stk'), t.get('nch')))
                         ck(nm + ' message + real fault + no teleport + no bustedCount',
-                           t.get('fired') and MSG[stars] in t.get('txt', '') and 'Lập biên bản' in t.get('txt', '')
+                           t.get('fired') and MSG[stars] in t.get('txt', '') and 'Phạt' in t.get('txt', '')
                            and (('Tông người đi bộ' in t['txt']) if foot else ('Lấy xe không hỏi' in t['txt']))
                            and (t.get('moved') if t.get('moved') is not None else 9) < .5
                            and t.get('dbc') == 0
-                           and ('Hết tiền thì cảnh cáo, lần này tha.' in t.get('txt', '')) == (mk == 'broke'),
+                           and ('Không đủ tiền nộp phạt nên lần này tha.' in t.get('txt', '')) == (mk == 'broke'),
                            t.get('txt', '')[:200])
                     else:
                         b = await J(g, BUSTWATCH3, 'B' + nm) or {}

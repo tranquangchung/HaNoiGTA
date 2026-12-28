@@ -35,19 +35,9 @@ const FALLBACK_KINDS = [
   ['story', '📒 Cốt truyện — nhiệm vụ', 'Story missions'],
 ];
 
-// Câu đọc của tòa theo từng loại hồ sơ (vi/en). 'story' dùng mẫu riêng vì là
-// "điều ghi trong sổ" chứ không phải "lần vi phạm".
-const COURT_PHRASE = {
-  redlight: ['lần vượt đèn đỏ', 'times running red lights'],
-  wheelie: ['lần bốc đầu bị bắt gặp', 'times spotted doing wheelies'],
-  streetrace: ['lần đua xe tốc độ', 'times street racing'],
-  bust: ['lần bị công an bắt', 'times getting busted by police'],
-  dog: ['lần dính vụ trộm chó', 'times caught up in a dog-theft case'],
-  nails: ['lần dính vụ rải đinh', 'times caught up in a nail-scatter case'],
-  overload: ['lần chở hàng quá tải', 'times overloading'],
-  drunk: ['lần uống say vẫn lái xe', 'times riding over the limit'],
-  story: [' điều nữa ghi trong sổ', ' more incidents in the ledger'],
-};
+// LOI_CHU_GAME_30 #30: the court reads exactly ONE fixed sentence (see
+// courtSentence below) — the per-kind COURT_PHRASE table is gone with it.
+// The sentence + the years verdict are the only ledger-linked lines left.
 
 const FINAL_POST = { name: 'baTu_nuocche', cap: 'ra tù về bà vẫn để cho cái ghế.' };
 const BIG_TEXT = 'Đừng khóc vì nó kết thúc. Cười lên nào, vì nó kết thúc rồi.';
@@ -91,19 +81,11 @@ export function create(ctx) {
   }
 
   function courtSentence(L, i) {
-    const parts = L.counts.map((c) => {
-      const p = COURT_PHRASE[c.kind];
-      if (c.kind === 'story') return c.n + (p ? p[i] : ' điều nữa ghi trong sổ');
-      return c.n + ' ' + (p ? p[i] : c.vi);
-    });
-    if (!parts.length) {
-      return i === 0
-        ? 'Tòa: "Hồ sơ mỏng dính, bị cáo sống khá ngoan. Chỉ có mỗi tội vận chuyển 300 cái túi Lui Vuiton."'
-        : 'The court: "A ledger thin as paper — but the chief charge is enough: transporting 300 bags of Lui Vuiton."';
-    }
+    // LOI #30: exactly one sentence, ledger-independent; friends + memories
+    // follow in the visit and credits stages (unchanged).
     return i === 0
-      ? 'Tòa: "Bị cáo có ' + parts.join(', ') + '... Và tội chính: vận chuyển 300 cái túi Lui Vuiton."'
-      : 'The court: "The defendant has ' + parts.join(', ') + '... and the chief charge: transporting 300 bags of Lui Vuiton."';
+      ? 'Toà: "Bị cáo Minh chở 300 cái túi hiệu giả. Các lỗi khác đọc hết thì trễ giờ cơm, thôi bỏ qua."'
+      : 'The court: "Defendant Minh delivered 300 fake designer bags. Reading out the rest would make us late for dinner, so never mind."';
   }
 
   function yearsText(years) {

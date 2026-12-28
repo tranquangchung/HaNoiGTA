@@ -843,8 +843,8 @@ function buyItem(item) {
   // VIEC code73 #4: street-shop food follows the menu rule — hp + belly +
   // stamina all full means no sale and no charge (gear is never "full")
   if (item.id === 'rice' || item.id === 'nuoc') {
-    const ceil = typeof ps.stMax === 'number' ? Math.min(100, ps.stMax) : 100;
-    if ((ps.health || 0) >= 99.5 && (ps.fed || 0) >= 99.5 && (ps.stamina || 0) >= ceil - 0.5) {
+    // VIEC 2026-12-28: no stMax ceiling any more — "full" means 100 on all bars
+    if ((ps.health || 0) >= 99.5 && (ps.fed || 0) >= 99.5 && (ps.stamina || 0) >= 99.5) {
       ctx.hud.toast('No căng rồi, ăn nữa là lăn về nhà đấy.', 'Too full — one more bite and you will have to roll home.', '#ffb35c');
       return;
     }
@@ -856,10 +856,6 @@ function buyItem(item) {
     const hp = item.id === 'rice' ? 40 : 12, h0 = ps.health || 0;
     ps.health = Math.min(100, h0 + hp);
     ps.fed = Math.min(100, (typeof ps.fed === 'number' ? ps.fed : h0) + hp);
-    // VIEC code73 #5a: belly up -> stamina ceiling up NOW (the T shop keeps
-    // hunger() parked while it is open, so stMax would stay at the old value)
-    const lf = addons.find((a) => a && a.id === 'life');
-    if (lf && lf.debug && lf.debug.stCeil) lf.debug.stCeil(ps);
   }
   else if (item.id === 'gay') ps.weapon = 'stick';
   else if (item.id === 'mu') ps.helmet = true;

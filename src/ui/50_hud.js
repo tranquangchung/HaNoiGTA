@@ -81,7 +81,7 @@ export function createHUD(ctx) {
   let debtAddon = null, curDebt = -1, curDebtLang = ''; // rescue-debt row cache
   let curHp = -1;
   let curSt = -1; // stamina cache (batch 2026-12-09)
-  let curStCeil = -1; // stamina ceiling cache (hunger, life.js stMax)
+  let curFed = -1; // VIEC 2026-12-28 (lỗi 12): NO BỤNG bar cache — reads state.fed
   let curDizzy = null; // VIEC code51 #3: fed-0 red flash cache
   // race HUD caches (batch 2026-12-09)
   let curRacePh = '';  // last race phase
@@ -140,16 +140,19 @@ export function createHUD(ctx) {
       '#sh-hbar{width:84px;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}',
       '#sh-hfill{height:100%;width:100%;border-radius:4px;background:' + hex(KIT.uiGreen) + '}',
       '#sh-hval{font-size:12px;font-weight:800;color:#fff;min-width:28px;text-align:right}',
+      // NO BỤNG bar CSS (VIEC 2026-12-28, lỗi 12): sits right under MÁU, same
+      // geometry as the hp/stamina rows — one more 7px div, no extra assets
+      '#sh-fedrow{padding:5px 10px;display:flex;align-items:center;gap:7px}',
+      '#sh-fedrow .lab{font-size:10px;letter-spacing:1px;opacity:.75;margin-right:2px;font-weight:700}',
+      '#sh-fedbar{width:84px;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}',
+      '#sh-fedfill{height:100%;width:100%;border-radius:4px;background:#ffb35c}',
+      '#sh-fval{font-size:12px;font-weight:800;color:#fff;min-width:28px;text-align:right}',
       // stamina bar CSS (batch 2026-12-09): same geometry as the hp bar
       '#sh-stamina{padding:5px 10px;display:flex;align-items:center;gap:7px}',
       '#sh-stamina .lab{font-size:10px;letter-spacing:1px;opacity:.75;margin-right:2px;font-weight:700}',
       '#sh-stbar{width:84px;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden;position:relative}',
       '#sh-stfill{height:100%;width:100%;border-radius:4px;background:#39d98a}',
-      // hunger-lost slice of the stamina bar (life.js stMax ceiling): dim, over the empty tail
-      '#sh-stlost{position:absolute;top:0;height:100%;background:rgba(8,14,30,.55);display:none}',
       '#sh-sval{font-size:12px;font-weight:800;color:#fff;min-width:28px;text-align:right}',
-      // small "Đói" tag in the stamina row while the ceiling is low (< 60)
-      '#sh-sthungry{display:none;font-size:10px;font-weight:800;color:#ffcf5c;letter-spacing:.5px}',
       // VIEC code51 #3: fed 0 — mild red flash on the stamina row (dizziness)
       '#sh-stamina.sh-dizzy{animation:shdizzy 1.3s ease-in-out infinite}',
       '@keyframes shdizzy{0%,100%{background:rgba(255,70,70,0)}50%{background:rgba(255,70,70,.30)}}',
@@ -340,15 +343,20 @@ export function createHUD(ctx) {
     const hpBar = h('div', null, hpRow); hpBar.id = 'sh-hbar';
     el.hpFill = h('div', null, hpBar); el.hpFill.id = 'sh-hfill';
     el.hpVal = h('span', null, hpRow, '100'); el.hpVal.id = 'sh-hval';
+    // NO BỤNG bar (VIEC 2026-12-28, lỗi 12): right under MÁU — the belly is its
+    // own visible bar now, so "đói" can never be a mystery again
+    const fedRow = h('div', 'sh-panel', tl); fedRow.id = 'sh-fedrow';
+    el.fedLab = h('span', 'lab', fedRow, 'NO BỤNG');
+    const fedBar = h('div', null, fedRow); fedBar.id = 'sh-fedbar';
+    el.fedFill = h('div', null, fedBar); el.fedFill.id = 'sh-fedfill';
+    el.fedVal = h('span', null, fedRow, '100'); el.fedVal.id = 'sh-fval';
     // stamina bar (batch 2026-12-09): mirrors the hp row
     const stRow = h('div', 'sh-panel', tl); stRow.id = 'sh-stamina';
     el.stRow = stRow;
     el.stLab = h('span', 'lab', stRow, 'THỂ LỰC');
     const stBar = h('div', null, stRow); stBar.id = 'sh-stbar';
     el.stFill = h('div', null, stBar); el.stFill.id = 'sh-stfill';
-    el.stLost = h('div', null, stBar); el.stLost.id = 'sh-stlost';
     el.stVal = h('span', null, stRow, '100'); el.stVal.id = 'sh-sval';
-    el.stHungry = h('span', null, stRow, 'Đói'); el.stHungry.id = 'sh-sthungry';
     // race HUD (batch 2026-12-09): row under stamina bar, hidden until racing
     el.race = h('div', 'sh-panel', tl, 'Hạng - · Vòng -'); el.race.id = 'sh-race';
     el.race.style.display = 'none';
@@ -1071,29 +1079,26 @@ export function createHUD(ctx) {
       el.hpFill.style.background = hp < 30 ? hex(KIT.uiRed)
         : 'linear-gradient(90deg,' + hex(KIT.uiGreen) + ',' + hex(KIT.uiGold) + ')';
     }
+    // NO BỤNG bar (VIEC 2026-12-28, lỗi 12): reads state.fed DIRECTLY — bar and
+    // hunger lines finally tell the same story. undefined = 100 (fresh start)
+    const fed = ps && typeof ps.fed === 'number' ? clamp(ps.fed, 0, 100) : 100;
+    if (fed !== curFed) {
+      curFed = fed;
+      el.fedFill.style.width = fed + '%';
+      el.fedVal.textContent = String(Math.round(fed));
+      el.fedFill.style.background = fed <= 20 ? '#ff6b5e' : '#ffb35c';
+    }
     // stamina bar (batch 2026-12-09): player.state.stamina 0..100, undefined = 100.
-    // hunger ceiling (life.js stMax) applies FIRST: the number and the fill both
-    // show the effective min(st, stMax) — before, the number read raw stamina
-    // (e.g. 100 in autopilot, which skips the ceiling drain) while the bar was
-    // cut at stMax (e.g. 25), so number and bar disagreed when hungry.
-    const stCeil = ps && typeof ps.stMax === 'number' ? clamp(ps.stMax, 0, 100) : 100;
-    const st = Math.min(ps && typeof ps.stamina === 'number' ? clamp(ps.stamina, 0, 100) : 100, stCeil);
+    // VIEC 2026-12-28 (lỗi 20): stMax ceiling REMOVED — bar shows raw stamina
+    const st = ps && typeof ps.stamina === 'number' ? clamp(ps.stamina, 0, 100) : 100;
     if (st !== curSt) {
       curSt = st;
       el.stFill.style.width = st + '%';
       el.stVal.textContent = String(Math.round(st));
       el.stFill.style.background = st < 25 ? '#8a93a5' : '#39d98a';
     }
-    // dim the lost tail past the ceiling, tag the row "Đói" below 60
-    if (stCeil !== curStCeil) {
-      curStCeil = stCeil;
-      el.stLost.style.left = stCeil + '%';
-      el.stLost.style.width = (100 - stCeil) + '%';
-      el.stLost.style.display = stCeil >= 99.5 ? 'none' : 'block';
-      el.stHungry.style.display = stCeil < 60 ? 'inline' : 'none';
-    }
-    // VIEC code51 #3: belly at 0 — the stamina row flashes mild red (dizziness)
-    const dizzy = !!(ps && typeof ps.fed === 'number' && ps.fed <= 0);
+    // VIEC code51 #3: belly at 0 — the stamina row flashes mild red (out of breath)
+    const dizzy = fed <= 0;
     if (dizzy !== curDizzy) {
       curDizzy = dizzy;
       el.stRow.classList.toggle('sh-dizzy', dizzy);
@@ -1336,10 +1341,10 @@ export function createHUD(ctx) {
   // VIEC code97 muc 3: legend icons grow with the shared big-map knob so the
   // table matches the map; rows stay 18px tall so 24 rows still fit 1280x660.
   // VIEC code97 l3: rows are built per paint, not from the whole registry —
-  // no "Con tem" row (stamps are minimap-only, muc 3), the two camera kinds
-  // merge into one "Camera phat nguoi" row, and dynamic rows (doi thu dua,
-  // viet dang lam, cong an truy duoi, vung lung suc) appear only while that
-  // marker is really on the map. Number keys follow this same row list.
+  // no "Con tem" row (stamps are minimap-only, muc 3), and dynamic rows
+  // (doi thu dua, viet dang lam, cong an truy duoi, vung lung suc) appear only
+  // while that marker is really on the map. Number keys follow this same row
+  // list. LOI #26: the camera row is gone — phạt nguội cameras removed.
   // VIEC code97 l4 muc 2: mission rows (star/start/dest/giver) join the dynamic
   // set — the row shows ONLY while that mark really exists on the map.
   const DYN_KEYS = { rival: 1, side: 1, heli: 1, search: 1, star: 1, start: 1, dest: 1, giver: 1 };
@@ -1374,13 +1379,7 @@ export function createHUD(ctx) {
     const out = [YOU_ROW];
     for (const it of MAP_ICONS) {
       if (it.key === 'stamp') continue;                       // l3 muc 3
-      if (it.key === 'camrl') {                               // l3: one camera row
-        out.push({ keys: ['camrl', 'camspeed'], vi: 'Camera phạt nguội', en: 'Red-light / speed camera',
-          d: (g) => { drawLegendIcon(g, 'camrl', 9, 10, 5.5 * BIG_ICON_SCALE);
-            drawLegendIcon(g, 'camspeed', 18, 9, 5.5 * BIG_ICON_SCALE); } });
-        continue;
-      }
-      if (it.key === 'camspeed') continue;
+      // LOI #26: camrl/camspeed rows gone with phạt nguội cameras
       if (DYN_KEYS[it.key] && !dynRowOn(it.key)) continue;    // l3: only while present
       out.push({ key: it.key, vi: it.vi, en: it.en,
         d: (g) => drawLegendIcon(g, it.key, 13, 9, 6.5 * BIG_ICON_SCALE) });
