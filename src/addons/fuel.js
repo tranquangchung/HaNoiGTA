@@ -16,7 +16,8 @@
 //   once money comes in — the wallet never goes negative (never soft-locked).
 // - Fuel of the player's own vehicle (the scooter given at start) and the debt
 //   persist in localStorage 'hanoi36_fuel'.
-import { drawIcon, addSpots } from './mapicons.js';   // VIEC code72 lượt 2: map icons
+// VIEC code72 lượt 2: map icons
+import { drawIcon, addSpots } from './mapicons.js';
 
 const SAVE_KEY = 'hanoi36_fuel';
 const PRICE = 23000;                     // ₫ per litre, RON95
