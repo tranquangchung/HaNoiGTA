@@ -609,13 +609,17 @@ export function buildCrowd(THREE, city, opts = {}) {
     [444, -370, 568, -308], [630, -370, 754, -308], [506, -122, 630, -60],
   ];
   const loopPer = (L0) => 2 * ((L0[2] - L0[0]) + (L0[3] - L0[1]));
+  // code111: shared result buffer — loopPos ran ~100x per frame (every swarm bike,
+  // every red-light probe) and each call used to allocate a fresh 4-array.
+  const _lp = [0, 0, 0, 0];
   function loopPos(L0, u) {
     const w = L0[2] - L0[0], d = L0[3] - L0[1], P = loopPer(L0);
     u = mod(u, P);
-    if (u < w) return [L0[0] + u, L0[1], 1, 0];
-    if (u < w + d) return [L0[2], L0[1] + (u - w), 0, 1];
-    if (u < 2 * w + d) return [L0[2] - (u - w - d), L0[3], -1, 0];
-    return [L0[0], L0[3] - (u - 2 * w - d), 0, -1];
+    if (u < w) { _lp[0] = L0[0] + u; _lp[1] = L0[1]; _lp[2] = 1; _lp[3] = 0; }
+    else if (u < w + d) { _lp[0] = L0[2]; _lp[1] = L0[1] + (u - w); _lp[2] = 0; _lp[3] = 1; }
+    else if (u < 2 * w + d) { _lp[0] = L0[2] - (u - w - d); _lp[1] = L0[3]; _lp[2] = -1; _lp[3] = 0; }
+    else { _lp[0] = L0[0]; _lp[1] = L0[3] - (u - 2 * w - d); _lp[2] = 0; _lp[3] = -1; }
+    return _lp;
   }
   // red lights on the loops: where along each one a lit junction lies (found on the first frames)
   let loopStops = null;
@@ -634,12 +638,11 @@ export function buildCrowd(THREE, city, opts = {}) {
   }
   // metres to the next junction showing red ahead of bike b, or -1
   function redAhead(b, L0, traffic) {
-    const P = loopPer(L0);
+    const P = loopPer(L0), q = loopPos(L0, b.u), qx = q[2], qz = q[3];
     for (const s of loopStops[b.li]) {
       const d = mod((s.u - b.u) * b.dir, P);
       if (d < 5 || d > 28) continue;                       // under 5 m: already in it, clear the junction
-      const q = loopPos(L0, b.u);
-      if (traffic.lightsAt(s.x, s.z, 12, q[2], q[3]) === 'red') return d;
+      if (traffic.lightsAt(s.x, s.z, 12, qx, qz) === 'red') return d;
     }
     return -1;
   }
@@ -678,10 +681,12 @@ export function buildCrowd(THREE, city, opts = {}) {
   }
   let rideT = 0, dtNow = 0;
   const free = (r) => { if (r.v) { if (r.two) r.v.rig2 = false; else r.v.rig = false; r.v = null; cr.set(r.e, 1e6, 0, 1e6, 0, 0); } };
+  let rideCX = 0, rideCZ = 0;   // code111: camera spot, so d2 needs no per-frame closure
+  const d2 = (v) => (v.x - rideCX) ** 2 + (v.z - rideCZ) ** 2;
   function rideAlong(traffic, cp, dt) {
     const sc = traffic && traffic.scooters;
     if (!sc) return;
-    const d2 = (v) => (v.x - cp.x) ** 2 + (v.z - cp.z) ** 2;
+    rideCX = cp.x; rideCZ = cp.z;
     const shown = traffic.group.visible !== false;
     dtNow = dt;
     if (shown && traffic.peds) strollAlong(traffic.peds, d2, rideT - dt <= 0);
@@ -973,20 +978,27 @@ export function buildCrowd(THREE, city, opts = {}) {
   }
   const debugShout = () => { let n = 0; for (const b of bubbles) if (b.t > 0) n++; return n; };
 
-  let T = 0;
+  let T = 0, nearTick = 0, perfA;   // perfA: cached perf addon (quality gate below)
   function updateCrowd(dt, ctx) {
     T += dt;
-    // same-band neighbours too close: the trailing one eases off (no overlap)
-    for (let bi = 0; bi < bucketList.length; bi++) {
-      const list = bucketList[bi];
-      for (let a = 0; a < list.length; a++) {
-        const wa = list[a];
-        wa.slow = 1;
-        for (let b = a + 1; b < list.length; b++) {
-          const wb = list[b];
-          if (wa.dir !== wb.dir) continue;
-          const sa = wa.ring ? wa.th : wa.s, sb = wb.ring ? wb.th : wb.s;
-          if (Math.abs(sa - sb) < (wa.ring ? 0.02 : 0.85)) wa.slow = 0.35;
+    // same-band neighbours too close: the trailing one eases off (no overlap).
+    // code111: this O(n^2) pass over ~1300 peds only feeds a soft speed flag,
+    // so on Low/Auto it runs every other frame — the flag then lives one extra
+    // frame, which at walking speed nobody can see. Med and High keep the
+    // per-frame pass so their pictures stay pixel-identical to the old build.
+    if (perfA === undefined && ctx && ctx.addons) perfA = ctx.addons.find(a => a && a.id === 'perf') || null;
+    if (!perfA || (perfA.quality !== 'low' && perfA.quality !== 'auto') || nearTick++ % 2 === 0) {
+      for (let bi = 0; bi < bucketList.length; bi++) {
+        const list = bucketList[bi];
+        for (let a = 0; a < list.length; a++) {
+          const wa = list[a];
+          wa.slow = 1;
+          for (let b = a + 1; b < list.length; b++) {
+            const wb = list[b];
+            if (wa.dir !== wb.dir) continue;
+            const sa = wa.ring ? wa.th : wa.s, sb = wb.ring ? wb.th : wb.s;
+            if (Math.abs(sa - sb) < (wa.ring ? 0.02 : 0.85)) wa.slow = 0.35;
+          }
         }
       }
     }

@@ -28,10 +28,24 @@ export function create(ctx) {
     high: { pr: () => Math.min(1.5, dpr),  post: 'full', shadow: 4096, every: 2, half: 80, ahead: 0 },
   };
   const autoTop = () => Math.min(1, dpr, Math.sqrt(AUTO_PIXELS / Math.max(1, window.innerWidth * window.innerHeight)));
+  // A weak machine (software GL, old integrated GPU, little RAM) must not watch the
+  // auto tuner climb in front of the player: it starts at Low instead. An explicit
+  // saved choice (F4 or Settings) always wins over the boot guess.
+  function weakGPU() {
+    try {
+      const gl = renderer.getContext();
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const n = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+      if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(n)) return true;
+      if (/GMA|i915/i.test(n) || /intel.*\(r\)? ?(hd|uhd) graphics/i.test(n)) return true;
+    } catch { /* info blocked: fall through to the RAM check */ }
+    return (navigator.deviceMemory || 8) <= 4;   // office laptops with 4 GB or less
+  }
   let quality = 'auto', fps = 60;
-  try { const s = localStorage.getItem(SAVE_KEY); if (ORDER.includes(s)) quality = s; } catch { /* private mode */ }
+  let saved = null;
+  try { saved = localStorage.getItem(SAVE_KEY); if (ORDER.includes(saved)) quality = saved; } catch { /* private mode */ }
   try { const f = localStorage.getItem(FPS_KEY); if (f === '30' || f === '0') fps = +f; } catch { /* private mode */ }
-  if (ctx.lowfx && quality === 'auto') quality = 'low';
+  if (quality === 'auto' && (ctx.lowfx || (!saved && weakGPU()))) quality = 'low';
   if (ctx.pace) ctx.pace.fps = fps;
 
   // ---- applied state ----
@@ -77,7 +91,7 @@ export function create(ctx) {
     prFail.clear(); lvlFail.clear();             // ... and forgets past failure streaks
   }
 
-  // ---- far small things (Auto and Medium) ----
+  // ---- far small things (Auto, Medium and Low — everything but High) ----
   // Stools, awning posts, balcony rails, rice clumps and rooftop clutter are smaller
   // than a pixel from a few hundred metres, yet every triangle still went through the
   // card. A 512 m block of them is skipped when even its nearest edge is past the limit.
@@ -86,7 +100,7 @@ export function create(ctx) {
     motor: 350, rpost: 450, paraBal: 550, tank: 600, roof: 500 };
   let farList = null, farT = 0, farOn = false;
   function cullFar(dt) {
-    const on = quality === 'auto' || quality === 'med';
+    const on = quality !== 'high';
     farT -= dt;
     if (on === farOn && (!on || farT > 0)) return;
     farT = 0.5; farOn = on;
@@ -158,7 +172,8 @@ export function create(ctx) {
 
   // ---- auto ladder: 0 = the auto preset, 1 = smaller shadow map refreshed every 3rd
   //      frame, 2 = 1024 map every 4th frame (+ less vehicle detail), 3 = no bloom,
-  //      4 = post-processing off (last resort).
+  //      4 = post-processing off, 5 = the real Low preset as well: no shadow map at
+  //      all. A machine still hot after step 4 lands on exactly the Low picture.
   // Consumers only test autoLevel >= 2 (vehdetail.js) and post.enabled (gfx.js tier 0).
   let autoLevel = 0, slowT = 0, fastT = 0, avg = 0;
   // Anti-flicker memory: every hot/slow episode records the resolution or ladder
@@ -172,8 +187,8 @@ export function create(ctx) {
       ctx.post.enabled = autoLevel < 4;
       if (ctx.post.lean) ctx.post.lean.bloomOn = autoLevel < 3;
     }
-    shadowEvery = [2, 3, 4, 4, 4][autoLevel];
-    setShadow([2048, 1536, 1024, 1024, 1024][autoLevel]);
+    shadowEvery = [2, 3, 4, 4, 4, 1][autoLevel];
+    setShadow([2048, 1536, 1024, 1024, 1024, 0][autoLevel]);
   }
   function autoTune(dt) {
     // the frame time the pacing in main.js aims at (16.7 ms at 60 fps)
@@ -191,7 +206,7 @@ export function create(ctx) {
       if (pr > AUTO_MIN + 0.02) {              // resolution first: cheapest thing to lose
         bump(prFail, pr.toFixed(2));
         setPR(Math.max(AUTO_MIN, pr - 0.1));
-      } else if (autoLevel < 4) {              // then one ladder step per 1.5 s hot episode
+      } else if (autoLevel < 5) {              // then one ladder step per 1.5 s hot episode
         bump(lvlFail, autoLevel);
         autoLevel++;
         applyAutoLevel();
@@ -221,6 +236,7 @@ export function create(ctx) {
     'pointer-events:none;white-space:pre;display:none';
   document.body.appendChild(box);
   let showStats = false, statT = 0, frames = 0, drawn0 = 0, last = performance.now();
+  const winT = [], winMs = [];                 // drawn-frame times of the last 5 s (worst-frame row)
 
   // renderer.info resets on every render() by default; the composer renders
   // several passes, so count a whole frame instead.
@@ -253,8 +269,15 @@ export function create(ctx) {
       try { localStorage.setItem(FPS_KEY, String(fps)); } catch { /* private mode */ }
     },
     setQuality(q) { if (ORDER.includes(q)) { quality = q; apply(); } },
+    get statsOn() { return showStats; },
+    toggleStats(v) {              // F3 and the Settings button share this switch
+      showStats = v === undefined ? !showStats : !!v;
+      box.style.display = showStats ? 'block' : 'none';
+      if (!showStats) { winT.length = 0; winMs.length = 0; }
+      return showStats;
+    },
     key(e) {
-      if (e.code === 'F3') { showStats = !showStats; box.style.display = showStats ? 'block' : 'none'; return true; }
+      if (e.code === 'F3') { this.toggleStats(); return true; }
       if (e.code === 'F4' && !e.repeat) {
         quality = ORDER[(ORDER.indexOf(quality) + 1) % ORDER.length];
         try { localStorage.setItem(SAVE_KEY, quality); } catch { /* private mode */ }
@@ -287,14 +310,19 @@ export function create(ctx) {
       }
       if (showStats) {
         frames = ctx.pace ? frames + (ctx.pace.drawn - drawn0) : frames + 1; drawn0 = ctx.pace ? ctx.pace.drawn : 0; statT += real;
+        winT.push(now); winMs.push(1000 * real);
+        while (winT.length && now - winT[0] > 5000) { winT.shift(); winMs.shift(); }
         if (statT >= 0.5) {
           const i = renderer.info;
+          const worst = winMs.length ? Math.max.apply(null, winMs) : 0;
           box.textContent =
             `FPS ${(frames / statT).toFixed(0)}  ${(1000 * statT / Math.max(1, frames)).toFixed(1)} ms\n` +
+            `chậm nhất 5s: ${worst.toFixed(1)} ms\n` +
             `GPU ${gpu.ok ? gpu.ms.toFixed(1) + ' ms' : 'n/a'}\n` +
             `draw ${i.render.calls}  tri ${(i.render.triangles / 1000).toFixed(0)}k\n` +
             `geo ${i.memory.geometries}  tex ${i.memory.textures}\n` +
-            `res ×${pr.toFixed(2)}  ${NAMES[quality][1]}${quality === 'auto' ? ' L' + autoLevel : ''}`;
+            `mức: ${NAMES[quality][0]}${quality === 'auto' ? ' (tự động L' + autoLevel + ')' : ''}\n` +
+            `res ×${pr.toFixed(2)}  ${NAMES[quality][1]}`;
           frames = 0; statT = 0;
         }
       }

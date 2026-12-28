@@ -69,7 +69,11 @@ try { gfxSaved = localStorage.getItem('hanoi36_gfx'); } catch { /* private mode 
     '( directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 ) ? getShadow( directionalShadowMap[ i ]');
 }
 
-const renderer = DUP ? null : new THREE.WebGLRenderer({ canvas, antialias: lowfx || gfxSaved === 'low',
+// code111: no MSAA anywhere. Low used to ask for it, but at pixel ratio 0.75 the
+// browser upscale already softens edges, and 4x MSAA more than doubled the fill
+// cost on weak cards (Old Quarter: 1631 ms -> 635 ms of software render). Med and
+// High draw through post-processing, where canvas MSAA never applied anyway.
+const renderer = DUP ? null : new THREE.WebGLRenderer({ canvas, antialias: false,
   powerPreference: gfxSaved === 'high' ? 'high-performance' : 'default' });
 if (renderer) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, gfxSaved === 'high' ? 1.5 : 1));
