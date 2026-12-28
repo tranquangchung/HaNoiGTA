@@ -740,6 +740,12 @@ export const TYPES = {
         return p;
       });
       st.rowProps = st.rows.map((r) => addRowProps(K, r));
+      // Bàn/ghế prop không có collider → xe lún vào khối bàn (B-A1). Một khối
+      // chặn mỗi hàng, phủ cả bàn (x±1.95, z±0.35) lẫn ghế (x−2.45..+2.65,
+      // z+0.85..+1.35); gỡ khi dọn xong hàng đó hoặc trong end().
+      const cols = K.ctx.city.colliders;
+      st.rowCols = st.rows.map((r) =>
+        cols.add([r.x - 2.5, 0, r.z - 0.45], [r.x + 2.7, 1.0, r.z + 1.45]));
       K.setBeacon([{ x: st.rows[0].x, z: st.rows[0].z, color: K.KIT.uiGold, h: 22 }]);
     },
     tick(h, st, def, K) {
@@ -758,6 +764,7 @@ export const TYPES = {
         st.hold += h;
         if (st.hold < P.holdNeed) return;
         for (const o of st.rowProps[st.row]) K.dropProp(o);
+        K.ctx.city.colliders.remove(st.rowCols[st.row]);
         st.hold = 0;
         st.row++;
         if (st.row >= st.rows.length) {
@@ -781,6 +788,14 @@ export const TYPES = {
         prog: en ? 'Row ' + row + ' · ' + t + ' left' : 'Hàng ' + row + ' · còn ' + t,
         bar: Math.max(0, st.timeLeft) / P.time,
       };
+    },
+    // dọn collider các hàng chưa dọn ở mọi đường kết thúc (thua/bỏ/chết)
+    end(st, def, K) {
+      if (st.rowCols) {
+        const cols = K.ctx.city.colliders;
+        for (const c of st.rowCols) cols.remove(c); // remove() idempotent
+        st.rowCols = null;
+      }
     },
   },
 

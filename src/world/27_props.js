@@ -72,9 +72,12 @@ export function buildProps(THREE, city, opts = {}) {
             // signs near that point; every rng draw below still happens in the
             // same order, so the rest of the seeded world is byte-identical.
             const skipAnBinh = Math.abs(x - 513.9) < 4.5 && Math.abs(zSign + 176.8) < 2.5;
+            // code100: tiệm vàng Hàng Bạc (599,-178) — the random PHỞ BÒ board on
+            // the neighbouring facade juts in beside the gold blade; drop it.
+            const skipHangBac = Math.abs(x - 599) < 4.5 && Math.abs(zSign + 177.5) < 2.5;
             const bx = x + (rng() - 0.5) * 0.8, by = 3.3 + rng() * 1.3;
             const br = (faceS > 0 ? 0 : Math.PI) + (rng() - 0.5) * 0.12;
-            if (!skipAnBinh) {
+            if (!skipAnBinh && !skipHangBac) {
               signLists[v].push([bx, by, zSign, br]);
               streakSrc.push([x, zSign + faceS * 4.2, 4.0, 0.9, NEON[v % NEON.length]]);
             }
@@ -82,7 +85,7 @@ export function buildProps(THREE, city, opts = {}) {
               const v2 = (rng() * signMats.length) | 0;
               const bx2 = x + (rng() - 0.5) * 1.4, by2 = 2.35 + rng() * 0.65;
               const br2 = (faceS > 0 ? 0 : Math.PI) + (rng() - 0.5) * 0.3;
-              if (!skipAnBinh) {
+              if (!skipAnBinh && !skipHangBac) {
                 signLists[v2].push([bx2, by2, zSign + faceS * 0.1, br2]);
                 streakSrc.push([x, zSign + faceS * 3.4, 3.2, 0.8, NEON[v2 % NEON.length]]);
               }

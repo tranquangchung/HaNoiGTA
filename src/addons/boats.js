@@ -463,7 +463,9 @@ export function create(ctx) {
     // parked scooter on the pier — swallow E for 1.2 s so a held E neither
     // re-charges the dock nor instantly mounts the scooter (item: E confusion).
     if (retCool > 0 && enter) {
-      Object.assign(cut, input); cut.enter = 0;
+      // enterTap rides along in the copy too — zero it or the player's own
+      // tap-counted handlers fire anyway (LOI code100: mid-lake E ejected us)
+      Object.assign(cut, input); cut.enter = 0; cut.enterTap = 0;
       const r0 = origUpdate.call(this, dt, cut, c);
       input.mouseDx = cut.mouseDx; input.mouseDy = cut.mouseDy;
       return r0;
@@ -472,7 +474,7 @@ export function create(ctx) {
     if (b && !ps.dead) {
       // the player's own E handling would drop us into the water: intercept it
       if (enter) {
-        Object.assign(cut, input); cut.enter = 0;
+        Object.assign(cut, input); cut.enter = 0; cut.enterTap = 0;
         if (edge) tryExit(b);
         const r = origUpdate.call(this, dt, cut, c);
         input.mouseDx = cut.mouseDx; input.mouseDy = cut.mouseDy;
@@ -486,7 +488,7 @@ export function create(ctx) {
       if (d && vehiclesNear(ps.x, ps.z, 2.5).length) d = null;
       if (d) {
         board(d);
-        Object.assign(cut, input); cut.enter = 0;
+        Object.assign(cut, input); cut.enter = 0; cut.enterTap = 0;
         const r = origUpdate.call(this, dt, cut, c);
         input.mouseDx = cut.mouseDx; input.mouseDy = cut.mouseDy;
         return r;
