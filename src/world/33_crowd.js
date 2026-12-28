@@ -1242,6 +1242,8 @@ export function buildCrowd(THREE, city, opts = {}) {
       mask: d.palette ? d.mask : false, dress: d.dress, scale: 0.95, x: 1e6, z: 1e6 }) });
   }
   const STROLL = [];
+  // BUG.md #2: walking figures must cover 45 m (RIDERS stay 34 m — scooters ride past faster)
+  const STROLL_R2 = 45 * 45;
   if (CH) for (let i = 0; i < 14; i++) {
     const tpl = (rng() * lib.count) | 0, d = dressOf(tpl, rng() < 0.25 ? 1 : 0);
     STROLL.push({ v: null, e: cr.add({
@@ -1250,10 +1252,10 @@ export function buildCrowd(THREE, city, opts = {}) {
       mask: d.palette ? d.mask : false, dress: d.dress, scale: 0.9 + rng() * 0.15, x: 1e6, z: 1e6 }) });
   }
   function strollAlong(list, d2, scan) {
-    for (const r of STROLL) if (r.v && d2(r.v) > RIDE_R2 * 1.3) { r.v.rig = false; r.v = null; cr.set(r.e, 1e6, 0, 1e6, 0, 0); }
+    for (const r of STROLL) if (r.v && d2(r.v) > STROLL_R2 * 1.3) { r.v.rig = false; r.v = null; cr.set(r.e, 1e6, 0, 1e6, 0, 0); }
     if (scan) {
       const near = [];
-      for (const p of list) { const d = d2(p); if (!p.rig && d < RIDE_R2) near.push([d, p]); }
+      for (const p of list) { const d = d2(p); if (!p.rig && d < STROLL_R2) near.push([d, p]); }
       near.sort((a, b) => a[0] - b[0]);
       for (const [, p] of near) { const r = STROLL.find((q) => !q.v); if (!r) break; r.v = p; p.rig = true; }
     }

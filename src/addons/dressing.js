@@ -1698,27 +1698,34 @@ export function create(ctx) {
       }
     }
     for (const b of propBoxes) {
-      const it = cols.add([b.minx, 0, b.minz], [b.maxx, b.h, b.maxz]);
-      if (it && b.h < 1.7) it.soft = true;          // a stuck bike may squeeze past (32_vehicles.js)
-      it.prop = b.kind;
-      if (it && b.src && b.src.__cl) b.src.__cl.box = it;   // stool cluster -> scatter can flatten it
-      pcStats[b.kind]++; pcStats.boxes++;
+      // link the drawn instances FIRST (q49 fix B semantics): a box with no live
+      // instance is never created at all — a collider without geometry is exactly
+      // the "invisible wall" report class (BUG.md #1). acc.add above already ran,
+      // so pinch semantics for later boxes are unchanged.
       const x0 = Math.floor((b.minx - 0.4) * 2), x1 = Math.floor((b.maxx + 0.4) * 2);
       const z0 = Math.floor((b.minz - 0.4) * 2), z1 = Math.floor((b.maxz + 0.4) * 2);
-      let live = false;
+      const links = [];
       for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
         const a = bucket.get(gx + ',' + gz);
         if (!a) continue;
         for (const e of a) {
           if (e.x < b.minx - 0.4 || e.x > b.maxx + 0.4 || e.z < b.minz - 0.4 || e.z > b.maxz + 0.4) continue;
           if (e.L.colI && e.L.colI[e.i]) continue;  // instance already claimed by another prop
-          if (!e.L.colI) e.L.colI = new Array(e.L.total).fill(null);
-          e.L.colI[e.i] = it;
-          live = true;
+          links.push(e);
         }
       }
-      it.vis = live ? 1 : 0;                        // never drawn => never collides
-      if (!live) pcStats.orphan = (pcStats.orphan || 0) + 1;
+      if (!links.length) { pcStats.orphan = (pcStats.orphan || 0) + 1; continue; }
+      const it = cols.add([b.minx, 0, b.minz], [b.maxx, b.h, b.maxz]);
+      if (it && b.h < 1.7) it.soft = true;          // a stuck bike may squeeze past (32_vehicles.js)
+      it.prop = b.kind;
+      if (it && b.src && b.src.__cl) b.src.__cl.box = it;   // stool cluster -> scatter can flatten it
+      pcStats[b.kind]++; pcStats.boxes++;
+      for (const e of links) {
+        if (e.L.colI && e.L.colI[e.i]) continue;    // claimed while cols.add ran
+        if (!e.L.colI) e.L.colI = new Array(e.L.total).fill(null);
+        e.L.colI[e.i] = it;
+      }
+      it.vis = 1;                                   // at least one drawn instance is linked
     }
     for (const L of solidL) {
       if (!L.colI) continue;

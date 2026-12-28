@@ -82,6 +82,12 @@ if (renderer) {
   renderer.toneMappingExposure = 1.06;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // code101: no shader info-log queries in the shipped build. On software GL
+  // (SwiftShader) getProgramInfoLog/getShaderInfoLog forces a synchronous
+  // link and alone burned 4.9 s of main thread in the first 12 s (CDP
+  // profile, bootprof prof8). Purely diagnostic flag: programs and pixels
+  // are byte-identical with it on.
+  renderer.debug.checkShaderErrors = false;
 }
 
 const scene = new THREE.Scene();
@@ -108,7 +114,12 @@ function paceDue(now) {
     pace.d[pace.i] = gap; pace.i = (pace.i + 1) % 31;
     if (++pace.c >= 31 && pace.c % 15 === 0) { pace.s.set(pace.d); pace.s.sort(); pace.period = pace.s[15]; }
   }
-  const idle = !state.started || state.paused;
+  // code101: title screen runs NO frames at all. The opaque title card covers
+  // the canvas (body bg #0a1226 matches it), and simming at 30 fps + 2 fps
+  // draws there saturated the main thread for ~7 s after ready (prof7 beats).
+  // The first frame after BẮT ĐẦU is force-drawn anyway (pace.key change).
+  if (!state.started) return false;
+  const idle = state.paused;
   let want = pace.fps;
   if (idle) want = want ? Math.min(want, 30) : 30;      // menus: enough for typed text and fades
   if (pace.away) want = want ? Math.min(want, 20) : 20;
@@ -241,6 +252,11 @@ function shadowize(root) {
 // Q1C ("có sẵn màu thay thế"); thư viện vẫn nằm trong bộ nhớ, lần tải lại
 // sau sẽ dùng hàng thật.
 function upgradeChars(lib, mCrowd) {
+  // VIEC code101 lượt 2 mục 4: KHÔNG được cho người chơi thấy người hình hộp
+  // rồi mới đổi thành người thật. Upgrade = dựng crowd mới xong rồi hoán đổi trong MỘT
+  // khung hình (đổi một phát, không có khung nào hiện cả hai) — buildCrowd
+  // vẫn là một block dài, nhưng nó xảy ra TRƯỚC khi người chơi bấm bắt đầu
+  // (lib đến ~7.5 s, ready ~8.5 s) chứ không giật giữa lúc chơi.
   const run = () => {
     try {
       if (ctx.crowd && mCrowd && ctx.city) {
@@ -264,11 +280,78 @@ function upgradeChars(lib, mCrowd) {
             shoes: KIT.steelDark },
           hatColor: KIT.line });
       }
+      prewarmShaders();
     } catch (e) { console.warn('[main] charlib upgrade failed:', (e && e.message) || e); }
   };
-  // chạy khi main thread rảnh, để không rớt frame ngay lúc người chơi vừa vào
-  if (window.requestIdleCallback) window.requestIdleCallback(run);
-  else setTimeout(run, 200);
+  // chạy ở CUỐI khung hiện tại (setTimeout 0), KHÔNG dùng requestIdleCallback:
+  // rIC chỉ chạy lúc main thread rảnh — nếu người chơi bấm BẮT ĐẦU trước thì
+  // nó dồn vào giữa khung hình sau cú click thành giật >200 ms (đo được bằng
+  // longtask recorder: 284 ms ngay sau click).
+  setTimeout(run, 0);
+}
+
+// compileAsync cho MỌI vật liệu trong scene tại thời điểm gọi — VIEC code101
+// lượt 2 mục 1: sau khi nút BẮT ĐẦU hiện, không việc gì được chiếm main
+// thread >200 ms; compile đồng loạt lúc vào game (shader thành phố, xe máy,
+// crowd, post) là khoản phải trả ngay sau click. Gọi trước khi ready (world
+// đã dựng xong) để driver compile nền trong lúc người chơi đọc tiêu đề.
+function prewarmShaders() {
+  try {
+    if (!renderer || typeof renderer.compileAsync !== 'function') return;
+    renderer.compileAsync(scene, camera).catch(() => { /* WebGL2 always there in practice */ });
+  } catch (e) { /* prewarm là tối ưu, không được làm sập boot */ }
+}
+
+// VIEC code101 lượt 2 mục 1 — flush shader THẬT trước khi nút hiện. Đo được
+// (pd4/pd6, máy load 80): compile()/compileAsync chỉ QUEUE link (67 program =
+// 358 ms), SwiftShader compile thật lúc getProgramParameter(LINK_STATUS) đầu
+// tiên — sau click 112 lời gọi = 6,9 s chặn luồng chính. Thêm nữa scene.
+// environment (PMREM) có thể về SAU prewarm: material PBR đổi cacheKey và link
+// lại (compile lần 2 tìm ra +27 program mới) — sóng compile sau click.
+// Trình tự ở đây chạy trước ready nên không phạm luật 200 ms (chưa có nút):
+// chờ env (có deadline) → compile lại với cacheKey cuối → flush từng program
+// theo lát ~120 ms, nhường giữa các lát → một render warm theo đúng đường
+// render của frame (post + shadow depth link lười lúc render) → flush nốt.
+async function warmShaders() {
+  const t0 = performance.now();
+  const CAP = 4500; // overall cap: boot không được kẹt vì driver bệnh lý
+  try {
+    // 1) chờ scene.environment (bounded): PMREM lands mid-loader usually, but
+    //    a slow fetch must not stall ready forever.
+    while (!scene.environment && performance.now() - t0 < CAP / 2)
+      await new Promise((r) => setTimeout(r, 40));
+    // 2) queue links with the FINAL cacheKeys (synchronous traverse, ~60 ms).
+    try { renderer.compile(scene, camera); } catch { /* keep booting */ }
+    // 3) force the driver's deferred compiles in ~120 ms slices.
+    const gl = renderer.getContext();
+    const flushSlice = () => {
+      const ts = performance.now();
+      const ps = renderer.info.programs;
+      let n = 0;
+      for (let i = 0; i < ps.length; i++) {
+        const p = ps[i];
+        if (!p.program || p.__c101w) continue;
+        gl.getProgramParameter(p.program, gl.LINK_STATUS);
+        p.__c101w = 1; n++;
+        if (performance.now() - ts > 120) break;
+      }
+      return n;
+    };
+    let guard = 0;
+    while (flushSlice() && performance.now() - t0 < CAP && guard++ < 200)
+      await new Promise((r) => setTimeout(r, 0));
+    // 4) one warm render through the game's own path so shadow-depth and post
+    //    programs link too, then flush whatever appeared.
+    try {
+      if (ctx.post && ctx.post.enabled) ctx.post.render();
+      else renderer.render(scene, camera);
+    } catch {
+      try { renderer.render(scene, camera); } catch { /* ignore */ }
+    }
+    guard = 0;
+    while (flushSlice() && performance.now() - t0 < CAP && guard++ < 200)
+      await new Promise((r) => setTimeout(r, 0));
+  } catch (e) { console.warn('[main] shader warm-up failed:', (e && e.message) || e); }
 }
 
 // LOI #39(a): retry gắn bust ?r=N — Chromium nhớ lỗi fetch của một URL trong
@@ -281,8 +364,11 @@ function upgradeChars(lib, mCrowd) {
 // thắng; reject nhanh (522) -> thử lại ngay sau 150 ms. Tối đa 3 lần thử
 // lại; tất cả thất bại -> warn 'module missing' + null (giữ hợp đồng cũ cho
 // missCore).
-function mod(path, tag) {
-  const HANG_MS = 6000, MAXR = 3;
+function mod(path, tag, hangMs) {
+  // hangMs: optional override — the addon prefetch imports while the main
+  // thread can be blocked for many seconds (GLB parse + crowd build), which
+  // used to trip the 6 s timer and cause a pointless parallel retry.
+  const HANG_MS = hangMs || 6000, MAXR = 3;
   const bust = (i) => (i === 0 ? path : path + (path.indexOf('?') < 0 ? '?' : '&') + 'r' + i);
   return new Promise((resolve) => {
     let settled = false, started = 0, pending = 0;
@@ -301,7 +387,7 @@ function mod(path, tag) {
       try { p = Promise.resolve(import(bust(i))); } catch (e) { p = Promise.reject(e); }
       if (i < MAXR) {
         hangTimer = setTimeout(() => {
-          console.warn('[main] module load >6s, parallel retry', i + 1, '-:', tag);
+          console.warn('[main] module load >' + (HANG_MS / 1000) + 's, parallel retry', i + 1, '-:', tag);
           attempt();
         }, HANG_MS);
       }
@@ -505,6 +591,43 @@ async function boot() {
     lfail(vi, en);
     return;
   }
+  // VIEC code101: start every download boot() awaits later right here, so the
+  // bytes land while the main thread is busy with buildCity instead of
+  // serialising after it. Module eval is definitions-only (RNG-safe); every
+  // create()/build call stays at its original position and order below.
+  // charlib: 35_chars.js is already evaluated (static dep of 33_crowd.js in the
+  // core Promise.all above), so this await resolves in a microtask — calling
+  // loadCharLib HERE kicks the ~3.3 MB GLB fetches before buildCity blocks the
+  // main thread (a .then() continuation would be queued behind it). Parse and
+  // retarget still run after buildCity (see the await below).
+  const mChars = await mod('./world/35_chars.js', 'chars');
+  let libP = mChars
+    ? mChars.loadCharLib(THREE).catch((e) => { console.warn('charlib load failed', e); return null; })
+    : Promise.resolve(null);
+  // mục 4: libP không bao giờ reject/treo vô hạn — quá 12 s coi như hỏng
+  // (mạng chậm) để boot không mắc kẹt ở await này.
+  libP = Promise.race([libP, new Promise((r) => setTimeout(() => r(null), 12000))]);
+  const preFleet = osmMode ? Promise.resolve(null) : mod('./world/37_scootfleet.js', 'scootfleet');
+  const prePost = lowfx ? Promise.resolve(null) : mod('./fx/28_post.js', 'post');
+  const preRace = osmMode ? Promise.resolve(null) : mod('./core/38_race.js', 'race');
+  const preMmenu = mod('./ui/51_mmenu.js', 'mmenu');
+  const preAddonsP = (async () => {
+    try {
+      const mA = await import('./addons/index.js');
+      // coordinate-bound addons (hand-placed coords / hand-city layout) — off under ?map=osm
+      const osmOff = new Set(['boats', 'pursuit', 'metro', 'dressing', 'festival', 'life', 'streetnames']);
+      const mods = await Promise.all(mA.ADDONS.map((name) =>
+        (osmMode && osmOff.has(name)) ? Promise.resolve(null)
+          : mod(`./addons/${name}.js`, 'addon:' + name, 20000)));
+      return { mA, mods };
+    } catch (e) { console.warn('[main] addon prefetch off:', e.message); return null; }
+  })();
+  // HDRI + PMREM now instead of at the old post-addons spot: a warming fetch()
+  // did NOT share RGBELoader's cache entry (smoke test: HDRI downloaded twice),
+  // so call loadEnv itself. Env lands mid-loader instead of mid-intro and PBR
+  // materials compile once with IBL — no recompile wave after the click.
+  // applyEnvIntensity is null-guarded and runs every frame anyway.
+  loadEnv();
   lp(30, 'Đang dựng phố Hà Nội…', 'Building Hanoi…');
   if (osmMode) {
     try {
@@ -526,25 +649,21 @@ async function boot() {
     scene.add(ctx.props.group);
   }
   // round 4: CC0 character library (Quaternius GLB + UAL retargeted anims).
-  // Q1C mục 3: thư viện nhân vật (~11 MB) KHÔNG chặn màn hình chính — JS +
-  // bản đồ xong là bấm được ngay; crowd + player tạm dùng hình hộp màu palette
-  // thay thế. Thư viện đến trong 2 s thì getLib() tại lúc spawn đã có hàng;
-  // đến muộn hơn thì nâng cấp trễ qua upgradeChars() phía dưới.
-  const mChars = await mod('./world/35_chars.js', 'chars');
-  let lib = null, libP = null;
-  if (mChars) {
-    libP = mChars.loadCharLib(THREE).catch((e) => { console.warn('charlib load failed', e); return null; });
-    lib = await Promise.race([libP, new Promise((r) => setTimeout(() => r(null), 2000))]);
-  }
-  if (!lib && libP) libP.then((l2) => {
-    if (l2) { upgradeChars(l2, mCrowd); return; }
-    // LOI #46: chuỗi retryLoad hỏng hết lần này lần khác -> đám đông hộp màu
-    // vĩnh viễn (không có gì bật lại). Thử lại nguyên thư viện đúng một lần,
-    // muộn 12 s, khi main thread đã thoát các khung parse GLB đầu.
+  // VIEC code101 lượt 2 mục 4: cửa sổ 300 ms trước đây luôn thua (GLB parse
+  // chạy trên main thread, không bao giờ xong trước buildCity) nên đám đông
+  // hộp màu LUÔN hiện rồi mới đổi — cấm. Giờ chờ libP thật: thư viện về
+  // trước khi người chơi bấm được nút nào (ready chỉ bật sau) nên crowd
+  // người thật là crowd duy nhất từng được vẽ. mạng hỏng/chậm -> libP trả
+  // null: loadCharLib bắt lỗi và trả null ngay khi fetch/parse hỏng —
+  // không bao giờ treo mãi màn loader.
+  const lib = await libP;
+  if (mChars && !lib && libP) {
+    // LOI #46: thử lại nguyên thư viện đúng một lần, muộn 12 s, khi main
+    // thread đã thoát các khung parse GLB đầu.
     setTimeout(() => {
       mChars.loadCharLib(THREE).then((l3) => { if (l3) upgradeChars(l3, mCrowd); }, () => {});
     }, 12000);
-  });
+  }
   lp(60, 'Đang thả xe máy ra đường…', 'Building traffic…');
   // pedestrians + motorbike swarm + sidewalk clutter (round-3 BỔ SUNG)
   if (mCrowd && ctx.city && !osmMode) {
@@ -553,7 +672,7 @@ async function boot() {
   }
   // round 4 §2: near-detail scooters with real CC0 riders around the lake
   if (!osmMode) try {
-    const mFleet = await mod('./world/37_scootfleet.js', 'scootfleet');
+    const mFleet = await preFleet;
     if (mFleet) {
       ctx.fleet = mFleet.buildScootFleet(THREE, {});
       scene.add(ctx.fleet.group);
@@ -562,7 +681,7 @@ async function boot() {
   // post-processing (skipped on lowfx); failure degrades to direct rendering
   if (!lowfx) {
     try {
-      const mPost = await mod('./fx/28_post.js', 'post');
+      const mPost = await prePost;
       if (mPost) ctx.post = mPost.buildPost(THREE, renderer, scene, camera);
     } catch (e) { console.warn('[main] post-processing off:', e.message); }
   }
@@ -596,40 +715,34 @@ async function boot() {
   if (ctx.missions && ctx.missions.load) ctx.missions.load();
   // race mode (batch 2026-12-09): created last so player/hud/audio ctx are live
   if (!osmMode) try {
-    const mRace = await mod('./core/38_race.js', 'race');
+    const mRace = await preRace;
     if (mRace && mRace.createRace) ctx.race = mRace.createRace(ctx);
   } catch (e) { console.warn('[main] race mode off:', e.message); }
   // mission menu (story batch 2026-12-09): DOM overlay, self-pausing; needs ctx.missions + hud
   // (pure DOM, no coordinates — also runs under ?map=osm)
   try {
-    const mMM = await mod('./ui/51_mmenu.js', 'mmenu');
+    const mMM = await preMmenu;
     if (mMM && mMM.createMissionMenu) ctx.mmenu = mMM.createMissionMenu(ctx);
   } catch (e) { console.warn('[main] mission menu off:', e.message); }
   lp(85, 'Đang bày hàng quán ra vỉa hè…', 'Loading modules…');
   try {
-    const mA = await import('./addons/index.js');
-    // coordinate-bound addons (hand-placed coords / hand-city layout) — off under ?map=osm
-    const osmOff = new Set(['boats', 'pursuit', 'metro', 'dressing', 'festival', 'life', 'streetnames']);
-    // Q4 item 8: the 45 sequential `await import`s were a network waterfall
-    // (669 ms quiet, 1004 ms loaded, 4916 ms worst — one stalled request
-    // serialized everything after it). Fetch every module in parallel (the dev
-    // server is threaded; the browser caps concurrency anyway), then create()
-    // in the original order so addon init sequence and update priority are
-    // unchanged. Measured: waterfall span 4.9 s -> 0.14 s worst case.
-    const mods = await Promise.all(mA.ADDONS.map((name) =>
-      (osmMode && osmOff.has(name)) ? Promise.resolve(null)
-        : mod(`./addons/${name}.js`, 'addon:' + name)));
-    mA.ADDONS.forEach((name, i) => {
-      const m = mods[i];
-      if (!m) return;
-      try {
-        const a = m.create(ctx);
-        if (a) { a.id = a.id || name; addons.push(a); }
-      } catch (e) { console.warn('[main] addon off:', name, '-', e.message); }
-    });
-    // LOI #39: nhịp cho stall watchdog — vòng create() addon là CPU thuần,
-    // không có resource nào hoàn tất để reset watchdog 20s.
-    lp(90, 'Đang chuẩn bị…', 'Preparing…');
+    // Q4 item 8: parallel fetch, create() in the original order. VIEC code101:
+    // the fetch moved to preAddonsP at boot start (whole addon batch + story
+    // chain now overlaps buildCity); only the pure-CPU create() loop stays here.
+    const pre = await preAddonsP;
+    if (pre) {
+      pre.mA.ADDONS.forEach((name, i) => {
+        const m = pre.mods[i];
+        if (!m) return;
+        try {
+          const a = m.create(ctx);
+          if (a) { a.id = a.id || name; addons.push(a); }
+        } catch (e) { console.warn('[main] addon off:', name, '-', e.message); }
+      });
+      // LOI #39: nhịp cho stall watchdog — vòng create() addon là CPU thuần,
+      // không có resource nào hoàn tất để reset watchdog 20s.
+      lp(90, 'Đang chuẩn bị…', 'Preparing…');
+    }
   } catch (e) { console.warn('[main] addons off:', e.message); }
   // shadows + sky-based environment map
   shadowize(ctx.city && ctx.city.group);
@@ -637,8 +750,14 @@ async function boot() {
   shadowize(ctx.player && ctx.player.group);
   shadowize(ctx.police && ctx.police.group);
   shadowize(ctx.props && ctx.props.group);
-  loadEnv();
+  // crowd đã có người thật từ buildCrowd(opts.lib) ở trên (mục 4) — không còn
+  // hộp màu để nâng cấp; nếu lib hỏng thì buildCrowd trả crowd hộp màu và
+  // retry 12 s phía trên sẽ upgradeChars khi có hàng.
+  // loadEnv() moved to the prefetch block at boot start (VIEC code101)
   loadSave();
+  // VIEC code101 lượt 2 mục 1: flush shader thật trước khi nút hiện (xem
+  // warmShaders) — cú click BẮT ĐẦU không còn trả giá compile đồng loạt.
+  await warmShaders();
   window.GH = ctx;
   window.ghStart = startGame;
   lp(98, 'Sắp xong…', 'Almost there…');
