@@ -1545,12 +1545,26 @@ export function buildCity(THREE, opts = {}) {
                         ry: rng() * TAU, sx: 0.5 + rng() * 0.25, sy: 0.4 + rng() * 0.2,
                         sz: 0.45, c: rng() < 0.5 ? 0x9a7b52 : 0x7d6244 });
     } else {
-      LI.band.push({ x, y: 0.05, z: zf + faceS * 0.14, sx: w - 0.5, sy: 2.7, sz: 0.28,
-                     c: rng() < 0.5 ? 0x7d6a56 : 0x68767e });   // closed shutters
+      // BUG_050301: nhà nghỉ An Bình lot (x≈513.9, zc=-170.5, facade z≈-176.8
+      // facing the z=-184 street) — the closed grey shutter band sat IN FRONT
+      // of the glass door life.js hangs on that facade and hid it. Skip the
+      // band there; the colour draw still happens so the seeded world stays
+      // byte-identical.
+      const abInn = faceS < 0 && zc > -173 && zc < -168 && Math.abs(x - 513.9) < 3;
+      const bc = rng() < 0.5 ? 0x7d6a56 : 0x68767e;   // closed shutters
+      if (!abInn)
+        LI.band.push({ x, y: 0.05, z: zf + faceS * 0.14, sx: w - 0.5, sy: 2.7, sz: 0.28, c: bc });
     }
-    if (rng() < 0.8)
-      LI.band.push({ x, y: 3.4, z: zf + faceS * 0.2, sx: w - 1.0, sy: 0.75, sz: 0.16,
-                     c: awnCols[Math.floor(rng() * awnCols.length)] });
+    // BUG_035001 #7: Hàng Bạc gold-shop lot — the blue fascia band made the
+    // storefront unreadable; trade.js hangs a gold-on-red sign over the door.
+    // rng draws below are NOT skipped, so the seeded world stays identical.
+    const hbGold = faceS < 0 && zc > -173 && zc < -168 && Math.abs(x - 599) < 4;
+    if (rng() < 0.8) {
+      if (!hbGold)
+        LI.band.push({ x, y: 3.4, z: zf + faceS * 0.2, sx: w - 1.0, sy: 0.75, sz: 0.16,
+                       c: awnCols[Math.floor(rng() * awnCols.length)] });
+      else rng();   // keep the palette draw so later lots stay byte-identical
+    }
     // roof: 55% pitched (corrugated iron / old tile), else flat concrete + parapet
     const pitched = rng() < 0.55;
     let roofTop = h, ridge = h;
@@ -1645,15 +1659,16 @@ export function buildCity(THREE, opts = {}) {
     ];
     return mergeGeometries(gs, false);
   })();
-  // the crossing lanes are 2.6 m wide: the corner poles stand on the pavement beside them
-  const PX = -2.1;
+  // the crossing lanes are 2.6 m wide: the corner poles stand on the pavement beside them.
+  // BUG_015701: -2.1 left the base 0.8 m off the lane edge (< 1 m); -2.6 gives 1.3 m.
+  const PX = -2.6;
   function addPole(x, z) {
     LI.wpole.push({ x, y: 0, z, ry: rng() * TAU });
     lightsPoles.push({ x, z, wp: true });      // wp: a real power pole stands here
   }
   for (let j = 0; j <= 9; j++) {
     const zs = OQZ[j];
-    for (let i = 0; i <= 9; i++) addPole(OQX[i] + (i === 9 && j === 0 ? PX - 2.6 : PX), zs + 5.8);   // intersection poles, south side (one steps clear of the avenue)
+    for (let i = 0; i <= 9; i++) addPole(OQX[i] + (i === 9 && j === 0 ? PX - 2.1 : PX), zs + 5.8);   // intersection poles, south side (the A1 corner keeps its total -4.7 step-aside)
     for (let i = 0; i < 9; i++) {
       const xc = OQX[i] + 31;
       LI.wpole.push({ x: xc, y: 0, z: zs + 5.8, ry: rng() * TAU });     // block-center poles, south
@@ -2362,8 +2377,16 @@ export function buildCity(THREE, opts = {}) {
     }
     for (let x = 450; x <= 930; x += 80) { addTree(x, 442, 0.8 + rng() * 0.3, false); addTree(x + 40, 958, 0.8 + rng() * 0.3, false); }
     for (const gx of [420, 540, 660, 780, 900])
-      for (const gz of [460, 580, 700, 820, 940])
-        if (gx !== 780 || gz !== 700) lightsPoles.push({ x: gx, z: gz });
+      for (const gz of [460, 580, 700, 820, 940]) {
+        if (gx === 780 && gz === 700) continue;
+        // BUG_015701: the four grid CORNERS have only two arms, so they never
+        // get signal posts and the bare record stood on the carriageway centre
+        // (invisible - lampOnly, no mesh - but the occupancy disc sat mid-junction).
+        // Stand them 5 m out on the pavement corner, away from the grid interior.
+        const ox = gx === 420 ? -5 : gx === 900 ? 5 : 0;
+        const oz = gz === 460 ? -5 : gz === 940 ? 5 : 0;
+        lightsPoles.push({ x: gx + ox, z: gz + oz });
+      }
     pois.modern = { x: 690, z: 700 };
   })();
 
@@ -3028,10 +3051,14 @@ export function buildCity(THREE, opts = {}) {
     if (posts.length < 2) continue;
     // LOI code52 #7: a corner post must never stand in the carriageway —
     // nudge it straight out from the junction until it clears the kerb.
+    // BUG_015701: the clearance target is 1.0 m past the edge (the old 0.4
+    // left posts 0.4-0.8 m out, inside the 1 m brief). 8 steps (2 m) is ample:
+    // the tightest corner (878,-184 NE, foot street hw 2.5 + lane) settles at
+    // ~1.0-1.1 m without exhausting the budget.
     for (const q of posts) {
       let ox = q.x - n.x, oz = q.z - n.z; const ol = Math.hypot(ox, oz) || 1;
       ox /= ol; oz /= ol;
-      for (let k = 0; k < 8 && offRoad(q.x, q.z) < 0.4; k++) { q.x += ox * 0.25; q.z += oz * 0.25; }
+      for (let k = 0; k < 16 && offRoad(q.x, q.z) < 1.0; k++) { q.x += ox * 0.25; q.z += oz * 0.25; }
     }
     pole.sig = posts;
     // centre and main road (the widest arm): the crossing road gets the opposite light

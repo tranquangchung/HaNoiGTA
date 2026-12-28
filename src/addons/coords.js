@@ -26,6 +26,13 @@ export function create(ctx) {
       if (bumpT > 0 && (bumpT -= h) <= 0) bump = null;
       if ((t -= h) > 0) return;
       t = 0.2;
+      // BUG_035001-2: sit just below the collect pill — it grows a 2nd line
+      // ("Time m:ss i/j") during a trial and used to cover the coords label
+      const pill = document.getElementById('collect-pill');
+      if (pill) {
+        const pr = pill.getBoundingClientRect();
+        if (pr.height > 0) el.style.top = Math.round(pr.bottom + 4) + 'px';
+      }
       const vi = !(ctx.hud && ctx.hud.lang === 'en');
       const s = (vi ? 'Toạ độ ' : 'Position ') + at(ps.x, ps.z) + (build ? ' · ' + build : '') + (bump ? (vi ? '\nVừa đâm ở ' : '\nBumped at ') + at(bump.x, bump.z) : '');
       if (s !== shown) { shown = s; el.textContent = s; }

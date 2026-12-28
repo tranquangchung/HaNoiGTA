@@ -702,6 +702,10 @@ export function create(ctx) {
     { x: 466, z: -612.6, r: 6, keep: FOOD },    // Cháo sườn cô Vân: biển TẠP HOÁ 4.0 m
     { x: 785, z: -303.4, r: 6, keep: ['SỬA', 'XE', 'KHOÁ', 'VÁ'] }, // quán vá xe: biển BIA HƠI 2.3 m
     { x: 613.8, z: -304.3, r: 6, keep: ['BIA'] },                   // quán bia hơi: biển TẠP HOÁ 3.4 m
+    { x: 513.9, z: -178.6, r: 6, keep: [] },  // BUG_050301: nhà nghỉ An Bình — biển PHỞ BÒ
+                                              // random đè tên "Nhà nghỉ An Bình" (code96 đã
+                                              // dựng lại mặt tiền 513.9,-178.6); quán ăn khác
+                                              // không nằm trong 6 m nên không bị ảnh hưởng.
   ];
   const signAllowed = (x, z, word) => {
     for (const s of signSkip)
@@ -1343,7 +1347,14 @@ export function create(ctx) {
         const x = ax + ux * t + nx * side * off, z = az + uz * t + nz * side * off;
         if (ring && flyover(x, z)) continue;
         if (!okGround(x, z, 0.3, 0.25)) continue;
-        addLamp(x, z, -nx * side, -nz * side, r01() * 0.4);
+        // BUG_015701: the post stood 0.65 m off the kerb - the brief wants >= 1 m.
+        // The post now stands at hw+1.1, but EVERY gate above (flyover / ground /
+        // occ / the r01 draw) is still judged at the ORIGINAL spot, so the rng
+        // stream stays bit-identical. The bridge re-check inside addLamp cannot
+        // flip either: no E-W boulevard near the Long Bien band has hw in
+        // (8.4, 9.3), and the N-S ones sit far from the x 895/1425 edges.
+        const off2 = ring ? 9.0 : hw + 1.1;
+        addLamp(ax + ux * t + nx * side * off2, az + uz * t + nz * side * off2, -nx * side, -nz * side, r01() * 0.4);
       }
     }
   }

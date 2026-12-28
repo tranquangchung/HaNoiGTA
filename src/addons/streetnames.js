@@ -63,8 +63,9 @@ export function create(ctx) {
       plates++;
     };
     // the corner power poles of the lattice carry both names, each along its own street
+    // (BUG_015701: the -2.6 / -4.7 offsets track the pole PX in 20_city.js)
     for (let j = 0; j < 10; j++) for (let i = 0; i < 10; i++) {
-      const x = OQ_X0 + OQ_STEP * i - (i === 9 && j === 0 ? 4.7 : 2.1), z = OQ_Z0 - OQ_STEP * j + 5.8;
+      const x = OQ_X0 + OQ_STEP * i - (i === 9 && j === 0 ? 4.7 : 2.6), z = OQ_Z0 - OQ_STEP * j + 5.8;
       plate(OQ_ROWS[j], x - W / 2 - 0.2, 3.3, z, 1, 0, 'r' + j);
       plate(OQ_COLS[i], x, 2.8, z + W / 2 + 0.2, 0, 1, 'c' + i);
     }

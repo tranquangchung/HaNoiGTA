@@ -25,10 +25,11 @@ async def run(g):
     # warm-up: the story intro beat pulls the player away from the start spot
     # (506,-60) on the first stepped frames — burn it here, before assertions
     await g.js("GH.player.teleport(506,-300,0);for(let i=0;i<30;i++)__step(1/60)")
-    # the tag under the minimap follows the street we stand on; step 0.5 s of
-    # game time by hand (headless rAF does not tick during sleeps) to pass the 0.4 s throttle
+    # the tag under the minimap follows the street we stand on; step game time
+    # by hand (headless rAF does not tick during sleeps). 100 frames = 1.67 s:
+    # passes the 0.4 s throttle AND code61's 3-tick (1.2 s) commit hysteresis.
     for x, z, want in [(506, -60, 'Hàng Bông'), (506, -300, 'Hàng Bồ'), (278, 0, 'Đinh Tiên Hoàng'), (150, 196, 'Hàng Khay')]:
-        await g.js("GH.player.teleport(%f,%f,0);for(let i=0;i<30;i++)__step(1/60)" % (x, z))
+        await g.js("GH.player.teleport(%f,%f,0);for(let i=0;i<100;i++)__step(1/60)" % (x, z))
         t = await g.js("(()=>{const e=document.getElementById('sn-tag');return e?e.textContent:''})()")
         if t != want: bad.append('tag@%d,%d=%r' % (x, z, t))
         if os.environ.get('SNDEBUG'):
