@@ -275,7 +275,8 @@ const CH1 = {
         { sp: '', vi: 'Năm cuốc, một giờ. Ví dày lên, tim đập nhanh hơn. Hà Nội bắt đầu để ý tới Minh.' },
       ],
       fail: [
-        { sp: '', vi: 'Khách bỏ đi rồi! Quay lại chở khách này từ đầu nhé.' },
+        // code160: thua thật khi hết giờ (updChain), khách giận chỉ quay lại chở từ khách đó
+        { sp: '', vi: 'Hết giờ rồi! Chưa chở hết 5 khách quanh hồ Gươm — còn mấy khách nữa đứng chờ bên hồ. Thử lại nhé!' },
       ],
       joke: 'Khách cuối đeo kính đen, im lặng, bo 500k: "Không cần trả lại."',
       captions: [

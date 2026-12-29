@@ -1304,8 +1304,9 @@ export const CHAPTER = {
     },
     {
       id: 'ch4m19', num: 19, title: 'Cả nhà 📒', type: 'ch4_family', reward: 60000, hoso: true, needBike: true,
-      hosoVi: 'Chở cả nhà bà qua cầu Long Biên: 4 người, 1 chó, 2 bao gạo, 1 cây quất',
-      hosoEn: 'Carried grandma\'s whole family — 4 people, 1 dog, 2 rice bags, 1 kumquat tree over the Long Bien bridge',
+      // code160: trong xe chỉ spawn 3 người + 1 chó (bà cũng nói "có mỗi ba người")
+      hosoVi: 'Chở cả nhà bà qua cầu Long Biên: ba người, 1 chó, 2 bao gạo, 1 cây quất',
+      hosoEn: 'Carried grandma\'s whole family — 3 people, 1 dog, 2 rice bags, 1 kumquat tree over the Long Bien bridge',
       giver: {
         name: 'Bà', short: 'Bà',
         where: { vi: 'Góc Hàng Gai, gần đầu cầu Long Biên', en: 'Hang Gai corner, near the Long Bien bridge end' },
@@ -1328,7 +1329,7 @@ export const CHAPTER = {
       fail: [{ sp: '', vi: 'Hết giờ! Cả nhà xuống ngồi nghỉ, mở luôn bao gạo ra nấu cơm. Thử lại nhé!' }],
       joke: 'Tới nơi mới thấy thiếu con chó. Nó đã bắt xe ôm khác sang trước rồi.',
       captions: [
-        CAP('Kỷ lục cá nhân: 4 người, 1 chó, 2 bao gạo, 1 cây quất 🏆', '@lan_shop', 'anh chở cả nhà em mà không rơi ai, chỉ rơi mất liêm sỉ 😂'),
+        CAP('Kỷ lục cá nhân: ba người, 1 chó, 2 bao gạo, 1 cây quất 🏆', '@lan_shop', 'anh chở cả nhà em mà không rơi ai, chỉ rơi mất liêm sỉ 😂'),
         CAP('Chó tự về bằng xe ôm khác. Nó còn trả tiền.', '@xeom_longbien', 'con chó bo 10k'),
         CAP('Bà chỉ đường, em trai giật tay lái, chó chỉ huy. Tôi chỉ là tài xế.', '@anhPhong_CSKV', 'và là người bị ghi sổ 📒'),
       ],
@@ -1344,7 +1345,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Bà bán quà', vi: 'Cháu giao thúng quà sang sạp phía đông chợ nhé.' },
-        { sp: 'Bà bán quà', vi: 'Mà cẩn thận, chú công an đang tìm cái thằng hôm qua chở 4 người 1 chó. Có gặp thì cứ giả vờ đang đi mua cá nhé.' },
+        { sp: 'Bà bán quà', vi: 'Mà cẩn thận, chú công an đang tìm cái thằng hôm qua chở ba người 1 chó. Có gặp thì cứ giả vờ đang đi mua cá nhé.' },
         { sp: 'Minh', vi: 'Cháu... cháu có quen thằng nào thế đâu ạ.' },
       ],
       objective: {

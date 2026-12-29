@@ -3403,7 +3403,8 @@ export function create(ctx) {
     toggleGuideRoute() { guideRouteOn = !guideRouteOn; return guideRouteOn; },
     setGuideRoute(on) { guideRouteOn = !!on; return guideRouteOn; },
     talk: (lines, opts) => openTalk(lines, opts), pax: (opts) => paxSpawn(opts),
-    giveUp() { if (phase === 'active') failMission(); } };
+    // code160: bỏ giữa chừng ≠ hết giờ — thoại nói đúng nguyên nhân
+    giveUp() { if (phase === 'active') failMission([{ sp: '', vi: 'Bỏ nhiệm vụ giữa chừng rồi. Khi nào sẵn sàng thì nhận việc lại nhé!' }]); } };
   ctx.story = api;
   // Q1C mục 5: hook native cho QA đọc trạng thái chuyện — bản đóng gói không
   // còn file src riêng để Fetch interception cần tìm, hook này chạy thẳng.

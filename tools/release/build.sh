@@ -49,6 +49,12 @@ tar -C "$STAGE" --exclude='assets/three' --exclude='assets/pbr' --exclude='asset
   --exclude='assets/hdri' --exclude='assets/lite/hdri' -cf - assets | tar -x -C "$OUT"
 mkdir -p "$OUT/assets/hdri"
 cp -a "$STAGE"/assets/lite/hdri/*.hdr "$OUT/assets/hdri/"
+#    models/ ở thư mục gốc (vd models/ban_tai.glb mà addons/police_car.js nạp)
+#    là tài sản runtime nên cũng phải nằm trong bản phát hành, không thì 404.
+if [ -d "$STAGE/models" ]; then
+  mkdir -p "$OUT/models"
+  tar -C "$STAGE" -cf - models | tar -x -C "$OUT"
+fi
 cp -a "$STAGE/sw.js" "$OUT/sw.js"   # stub tự unregister: dọn SW cũ của trình duyệt đã cài
 
 # 3) sửa index.html: bỏ importmap, khối modulepreload -> 1 preload bundle,
@@ -77,6 +83,9 @@ PYEOF
 #    phần còn lại giữ như repo (asset không băm -> 1 ngày, sau đó dùng bản cũ trong lúc hỏi lại server)
 cat > "$OUT/_headers" <<'EOF'
 /assets/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/models/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
 /game.*.js

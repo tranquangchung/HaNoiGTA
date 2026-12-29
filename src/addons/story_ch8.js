@@ -777,7 +777,8 @@ function tickNails(h, st, def, K) {
   if (st.over) return;
   // Long clock (300s): careless play can still lose, newcomers get plenty of time
   st.time -= h;
-  if (st.time <= 0) { st.time = 0; st.over = true; K.fail(); return; }
+  // code160: hết giờ ≠ bị bảo vệ bắt quả tang — thoại riêng cho hết giờ
+  if (st.time <= 0) { st.time = 0; st.over = true; K.fail([{ sp: '', vi: 'Hết giờ rồi! Rải đinh chậm quá, chưa xong cả 2 điểm rải. Thử lại nhé!' }]); return; }
   // Ông bảo vệ đi tuần qua lại + soi tầm nhìn (trong P.sightR và đang quay về phía người chơi)
   st.patT += st.patDir * st.patSpd * h / st.routeLen;
   if (st.patT > 1) { st.patT = 1; st.patDir = -1; }
