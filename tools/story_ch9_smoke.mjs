@@ -43,17 +43,25 @@ class Mesh extends Obj {
 }
 class Geo {
   constructor(...args) { this.args = args; this.disposed = 0; ALL_GEO.push(this); }
+  rotateX() { return this; } rotateY() { return this; } rotateZ() { return this; } translate() { return this; } scale() { return this; }
   dispose() { this.disposed++; }
 }
 class Mat {
   constructor(p) { Object.assign(this, p || {}); this.disposed = 0; ALL_MAT.push(this); }
   dispose() { this.disposed++; }
 }
+// a canvas that swallows every drawing call (signs are painted with it)
+const ctx2d = new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => ({ width: 10, addColorStop() {} })), set: (o, k, v) => { o[k] = v; return true; } });
+globalThis.document = globalThis.document || { createElement: () => ({ width: 0, height: 0, getContext: () => ctx2d }) };
 const FakeTHREE = {
   Group, Mesh,
   BoxGeometry: Geo, CylinderGeometry: Geo, SphereGeometry: Geo, CircleGeometry: Geo,
   MeshLambertMaterial: Mat, MeshBasicMaterial: Mat,
-  DoubleSide: 2,
+  DoubleSide: 2, FrontSide: 0, SRGBColorSpace: 'srgb',
+  MeshStandardMaterial: Mat, PlaneGeometry: Geo, ConeGeometry: Geo, ExtrudeGeometry: Geo, ShapeGeometry: Geo,
+  CanvasTexture: Mat, Object3D: class extends Obj { updateMatrix() {} },
+  Shape: class { moveTo() {} lineTo() {} closePath() {} quadraticCurveTo() {} },
+  InstancedMesh: class extends Mesh { constructor(g, m, n) { super(g, m); this.count = n; this.instanceMatrix = {}; } setMatrixAt() {} dispose() {} },
 };
 
 // ------------------------------------------------------------------ fake world + K
@@ -222,6 +230,7 @@ function begin(W, type, spot) {
   const raw = mod.TYPES[type];
   W.cur = { ...raw, tick: (h, s, d, k) => { s.t += h; return raw.tick(h, s, d, k); } };
   W.cur.init(st, def, spot, W.K);
+  for (const o of st.own || []) o.own = true;      // the mission's own shapes: end() must free them, shared ones never
   return st;
 }
 
@@ -773,11 +782,11 @@ section('5. mission 45 — Mất trắng: WIN cứu QUAN (save ch9.saved=quan)')
   const spot = mod.SPOTS.lodat(W.city, W.LAYOUT);
   const st = begin(W, 'ch9_ruin', spot);
   const P = W.def.params;
-  ok(P.time === 150 && P.reachR === 6 && P.sep === undefined && P.pondR === 24, 'params time/reachR/pondR (khong con sep)');
+  ok(P.time === 150 && P.reachR === 6 && P.sep === undefined && P.pondR === 11, 'params time/reachR/pondR (khong con sep)');
   ok(spot.x === 780 && spot.z === 460, 'spot lodat = (780,460)');
   ok(st.time === 150 && st.signTold === false && st.mine.length === 2, 'init: timer 150 + ao ca & quan trong st.mine');
   ok(st.targets.length === 3 && st.targets.map((t) => t.kind).join(',') === 'quan,xe,lan', '3 diem cuu: quan, xe, lan');
-  ok(st.lot.x === 780 && st.lot.z === 460, 'ao ca dung tai spot gap Béo');
+  ok(st.lot.x === 786 && st.lot.z === 436, 'ao ca nam ngoai long duong, canh spot gap Béo');
   // Ba diem cuu nam o BA GOC PHO CO (fake K: snapPoint danh tinh => tọa độ tuyệt đối)
   const OQ = W.LAYOUT.oq;
   const inOQ = (p) => p.x >= OQ.x0 && p.x <= OQ.x1 && p.z >= OQ.z0 && p.z <= OQ.z1;
@@ -863,10 +872,10 @@ section('5d. mission 45 — LOSE (hết 150s không cứu được gì: MẤT TR
 // ==================================================================
 section('6. tai nguyen chung: shared geometry khong bi dispose');
 {
-  const badG = ALL_GEO.filter((g) => g.disposed > 0);
-  const badM = ALL_MAT.filter((m) => m.disposed > 0);
-  ok(badG.length === 0, 'khong geometry nao bi dispose (' + ALL_GEO.length + ' geometry, 0 dispose)');
-  ok(badM.length === 0, 'khong material nao bi dispose (' + ALL_MAT.length + ' material, 0 dispose)');
+  const badG = ALL_GEO.filter((g) => (g.own ? g.disposed !== 1 : g.disposed > 0));
+  const badM = ALL_MAT.filter((m) => (m.own ? m.disposed !== 1 : m.disposed > 0));
+  ok(badG.length === 0, 'geometry chung khong bi dispose, do rieng dispose dung 1 lan (' + ALL_GEO.length + ')');
+  ok(badM.length === 0, 'material chung khong bi dispose, do rieng dispose dung 1 lan (' + ALL_MAT.length + ')');
 }
 
 // ------------------------------------------------------------------ summary
