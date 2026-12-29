@@ -1492,8 +1492,10 @@ export function create(ctx) {
           for (let q = 0; q < 16; q++) { a[at * 16 + q] = a[lrec.slot * 16 + q]; b2[at * 16 + q] = b2[lrec.slot * 16 + q]; }
           for (let q = 0; q < 3; q++) ca[at * 3 + q] = ca[lrec.slot * 3 + q];
           lrec.slot = at;
+          // the list must follow the move: splicing here dropped 'last' from the
+          // list and shifted the rest, so bikes vanished but still blocked the way
+          u[at] = last;
         }
-        u.splice(at, 1);
       }
       K.mp.count = K.mr.count = u.length;
       if (!u.length) { K.mp.visible = false; K.mr.visible = false; }
@@ -1681,8 +1683,8 @@ export function create(ctx) {
           im.instanceMatrix.needsUpdate = true;
         }
         lrec.slot = at;
+        ncUsed[at] = last;                             // same slip as the parked bikes: follow the move
       }
-      ncUsed.splice(at, 1);
       for (const im of ncParts) {
         im.count = ncUsed.length;
         if (!ncUsed.length) im.visible = false;
