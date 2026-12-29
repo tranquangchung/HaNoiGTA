@@ -2491,6 +2491,8 @@ export function create(ctx) {
     if (ctx.phay && ctx.phay.post) {
       try {
         const req = { id: def.id, title: def.title, photo: null, captions, onDone: finish };
+        // ảnh tự vẽ cho thẻ Facebook (dataURL string) — mission nào có thì gửi kèm
+        if (typeof o.photo === 'string' && o.photo) req.photo = o.photo;
         if (o.who && typeof o.who === 'object') req.who = o.who;
         if (ctx.phay.post(req)) return;
       } catch (e) { /* rơi xuống finish */ }

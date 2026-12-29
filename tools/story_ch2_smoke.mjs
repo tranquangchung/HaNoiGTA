@@ -25,6 +25,7 @@ const FILES = [
   ...readdirSync(path.join(ROOT, 'src/addons')).filter((f) => /^story_ch\d+\.js$/.test(f))
     .map((f) => ['src/addons/' + f, f.replace(/\.js$/, '.mjs')]),
   ['src/core/00_const.js', '00_const.mjs'],
+  ['src/addons/tro_matphanh.js', 'tro_matphanh.mjs'],
 ];
 
 const tmp = mkdtempSync(path.join(tmpdir(), 'story-ch2-smoke-'));

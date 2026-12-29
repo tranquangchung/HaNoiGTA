@@ -53,10 +53,45 @@ class Mat {
   constructor(p) { Object.assign(this, p || {}); this.disposed = 0; ALL_MAT.push(this); }
   dispose() { this.disposed++; }
 }
+// Vector/Euler/Quat/Matrix/Color + InstancedMesh cho tro_matphanh (scratch SC).
+class Vec3 {
+  constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+  set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; }
+  setScalar(s) { this.x = this.y = this.z = s; return this; }
+}
+class Eul {
+  constructor() { this.x = 0; this.y = 0; this.z = 0; }
+  set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+}
+class Quat {
+  constructor() { this.x = 0; this.y = 0; this.z = 0; this.w = 1; this.e = null; }
+  setFromEuler(e) { this.e = e; return this; }
+}
+class M4 {
+  constructor() { this.p = null; this.q = null; this.s = null; }
+  compose(p, q, s) { this.p = p; this.q = q; this.s = s; return this; }
+}
+class Col {
+  constructor() { this.hex = 0; }
+  setHex(h) { this.hex = h >>> 0; return this; }
+}
+class InstMesh extends Obj {
+  constructor(g, m, count) {
+    super();
+    this.geometry = g; this.material = m; this.count = count;
+    this.instanceMatrix = { setUsage() {}, needsUpdate: false };
+    this.instanceColor = null; this.imDisposed = 0;
+  }
+  setMatrixAt() {}
+  setColorAt() { if (!this.instanceColor) this.instanceColor = { needsUpdate: false }; }
+  dispose() { this.imDisposed++; } // mesh-level: khong day vao ALL_GEO/ALL_MAT
+}
 const FakeTHREE = {
-  Group, Mesh,
+  Group, Mesh, InstancedMesh: InstMesh,
   BoxGeometry: Geo, CylinderGeometry: Geo, SphereGeometry: Geo, CircleGeometry: Geo,
   MeshLambertMaterial: Mat, MeshBasicMaterial: Mat,
+  Vector3: Vec3, Euler: Eul, Quaternion: Quat, Matrix4: M4, Color: Col,
+  DynamicDrawUsage: 35048,
   DoubleSide: 2,
 };
 
@@ -74,7 +109,11 @@ function lakeRoads(n = 24, R = 405, cx = -560, cz = -620) {
   return { nodes, edges, rings: [{ x: cx, z: cz, r: R }] };
 }
 function makeWorld(opts = {}) {
-  const W = { toasts: [], result: null, succeedPre: undefined, beacons: [], props: [], talks: [], active: true };
+  const W = {
+    toasts: [], result: null, succeedPre: undefined, beacons: [], props: [], talks: [], active: true,
+    cues: [], impacts: 0, lastImpact: null, honks: 0, vehDisposed: 0, apStopped: 0, apCmd: null,
+    failLines: undefined,
+  };
   const scene = new Group();
   const tay = opts.tay || { x: -560, z: -620, rx: 400, rz: 330 };
   const city = {
@@ -86,6 +125,13 @@ function makeWorld(opts = {}) {
     groundY: () => 0,
     waterAt: () => false,
     roads: opts.roads || lakeRoads(),
+    // colliders that: city.colliders.add({min},{max}) — tro_matphanh dung tuong mem
+    colliders: {
+      items: [],
+      add(a, b) { const it = { a, b }; this.items.push(it); return it; },
+      remove(it) { const i = this.items.indexOf(it); if (i >= 0) this.items.splice(i, 1); return i >= 0; },
+      query() { return []; },
+    },
   };
   const LAYOUT = {
     tayLake: tay,
@@ -106,8 +152,28 @@ function makeWorld(opts = {}) {
   const player = {
     group: new Group(),
     state: { x: opts.px ?? -168.7, z: opts.pz ?? -515.1, heading: 0, speed: opts.vspeed ?? 0, onFoot: !!opts.onFoot, vehicle: opts.noVeh ? null : veh, dead: false, money: opts.money ?? 0 },
+    // autopilot that (30_player.js): ap.set fully override player input
+    autopilot: {
+      set(cmd) { W.apCmd = cmd; },
+      stop() { W.apStopped++; },
+    },
   };
-  const ctx = { THREE: FakeTHREE, scene, city, player, state: { paused: false, lang: 'vi', impact: null } };
+  // xe NPC factory cho tro_matphanh (ctx.vehicleTypes.car/bus)
+  const vehFac = (r) => (spawn) => ({
+    group: new Group(),
+    state: { x: spawn.x || 0, z: spawn.z || 0, y: 0, heading: spawn.heading || 0, speed: 0, vx: 0, vz: 0, occupied: false },
+    dims: { r },
+    honk() { W.honks++; },
+    dispose() { W.vehDisposed++; },
+  });
+  const ctx = {
+    THREE: FakeTHREE, scene, city, player,
+    state: { paused: false, lang: 'vi', impact: null, t: 0 },
+    input: { left: false, right: false },
+    audio: { impact(kind) { W.impacts++; W.lastImpact = kind; } },
+    police: { heat: 0, addHeat(d) { this.heat = Math.max(0, this.heat + d); } },
+    vehicleTypes: { car: vehFac(1.1), bus: vehFac(1.45) },
+  };
   if (opts.hud) ctx.hud = { layers: [], addMapLayer(fn) { this.layers.push(fn); } };
   Object.assign(W, { ctx, scene, city, LAYOUT, KIT, veh, player });
   const K = {
@@ -121,6 +187,7 @@ function makeWorld(opts = {}) {
     dead: () => !!player.state.dead,
     isActive: () => W.active,
     toast: (vi, en, color) => { W.toasts.push({ vi, en: en || '', color }); },
+    cue: (vi, en, color, a, b) => { W.cues.push({ vi, en: en || '', color, a, b }); },
     // like khung that (story.js resolveSpot): chay SPOTS[name] neu co, khong thi diem mac dinh
     resolveSpot: (name) => {
       const f = mod.SPOTS && mod.SPOTS[name];
@@ -152,7 +219,7 @@ function makeWorld(opts = {}) {
     addMoney: (n) => { W.money = (W.money || 0) + n; },
     hoso: (vi, en, kind) => { W.hoso = W.hoso || []; W.hoso.push({ vi, en, kind }); },
     succeed: (pre) => { W.result = 'win'; W.succeedPre = pre; W.active = false; },
-    fail: () => { W.result = 'lose'; W.active = false; },
+    fail: (lines) => { W.result = 'lose'; W.failLines = lines || null; W.active = false; },
     save: {}, persist: () => {},
   };
   W.K = K;
@@ -168,6 +235,34 @@ function driveTo(W, x, z, spd = 0) {
 }
 function ticks(W, n, h = 0.1) {
   for (let i = 0; i < n && !W.result; i++) W.cur.tick(h, W.st, W.def, W.K);
+}
+// Diem tren path cua tro_matphanh tai cung s (doc px_/pz_/cum cua st).
+function ptAt(st, s) {
+  const cum = st.cum;
+  let i = 0;
+  while (i < st.pn - 1 && cum[i + 1] <= s) i++;
+  const t = (s - cum[i]) / st.segLen[i];
+  const j = (i + 1) % st.pn;
+  return { x: st.px_[i] + (st.px_[j] - st.px_[i]) * t, z: st.pz_[i] + (st.pz_[j] - st.pz_[i]) * t };
+}
+// Leo xe chay deu theo path toi cung s (moi buoc 5m) — giai doan ride cua m34.
+function ridePath(W, st, sFrom, sTo, spd = 11) {
+  for (let s = sFrom; s <= sTo; s += 5) {
+    const p = ptAt(st, s);
+    driveTo(W, p.x, p.z, spd);
+    ticks(W, 1);
+    if (W.result) return;
+  }
+}
+// Chay toi s=60 roi dam bao phase='auto' (phong khi proj floating point lech
+// xuong duoi 60 thi cham moi buoc tiep theo tai s=65).
+function toAuto(W, st) {
+  ridePath(W, st, 5, 60);
+  if (st.phase === 'ride' && !W.result) {
+    const p = ptAt(st, 65);
+    driveTo(W, p.x, p.z, 11);
+    ticks(W, 1);
+  }
 }
 // bỏ qua giai đoạn đếm ngược (cd mặc định 3.2s => 33 tick 0.1s)
 function raceStart(W, h = 0.1) {
@@ -188,16 +283,6 @@ function closeTalk(W, pick) {
   }
 }
 function hasToast(W, frag) { return W.toasts.some((t) => t.vi.includes(frag)); }
-// Bo qua viec dispose LED cua nhi vu m34 trong section 11 (end() co diet da dung dan):
-// goi TRUOC khi end() de lay danh sach part, roi danh dau __ledExempt sau khi end().
-function exemptLed(W) {
-  const parts = [];
-  if (W.st.led) W.st.led.traverse((p) => {
-    if (p.geometry) parts.push(p.geometry);
-    if (p.material) parts.push(p.material);
-  });
-  return parts;
-}
 // Fake ctx.wheelie — đúng hình API addon wheelie.js dùng trong nhiệm vụ 33:
 // active/lifted + stats.crashes (số cộng dồn, tăng mỗi cú úp) + debugCrash().
 function fakeWheelie(W) {
@@ -230,12 +315,25 @@ function ok(cond, msg) {
 }
 function section(name) { console.log('\n[' + name + ']'); }
 
-// ------------------------------------------------------------------ load module (zero-import)
-if (/^\s*import\s/m.test(src)) {
-  console.error('FAIL: story_ch7.js co import — hop dong CHUNG.md yeu cau zero-import');
+// ------------------------------------------------------------------ load module
+// story_ch7.js duoc phep co DUNG MOT import: tro_matphanh.js (ban than tro khong
+// import gi ca). Data: URL khong resolve duoc import tuong doi => doc tro, ma hoa
+// base64 (khong chua ky tu './' nen khong bi thay nham), thay specifier bang
+// data: URL cua no, roi import story_ch7 qua data: URL.
+const troPath = path.join(__dir, '..', 'src', 'addons', 'tro_matphanh.js');
+const troSrc = readFileSync(troPath, 'utf8');
+if (/^\s*import\s/m.test(troSrc)) {
+  console.error('FAIL: tro_matphanh.js co import — tro phai tu chay, khong import gi ca');
   process.exit(1);
 }
-const mod = await import('data:text/javascript;base64,' + Buffer.from(src, 'utf8').toString('base64'));
+const imps = [...src.matchAll(/^\s*import\s+[\s\S]*?from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]);
+if (imps.length !== 1 || imps[0] !== './tro_matphanh.js') {
+  console.error('FAIL: story_ch7.js phai co dung 1 import ./tro_matphanh.js (thuc te: ' + JSON.stringify(imps) + ')');
+  process.exit(1);
+}
+const troUrl = 'data:text/javascript;base64,' + Buffer.from(troSrc, 'utf8').toString('base64');
+const src7 = src.split(imps[0]).join(troUrl);
+const mod = await import('data:text/javascript;base64,' + Buffer.from(src7, 'utf8').toString('base64'));
 
 const defOf = (type) => mod.CHAPTER.missions.find((m) => m.type === type);
 function begin(W, type, spot) {
@@ -267,9 +365,9 @@ const WANT = [
     joke: 'Bốc đầu đẹp nhất đời đúng lúc anh Phong đi qua. Anh vỗ tay. Rồi lấy sổ ra.',
   },
   {
-    id: 'ch7m34', num: 34, title: 'Độ xe trước giải', type: 'ch7_tune', reward: 85000,
+    id: 'ch7m34', num: 34, title: 'Phanh mới, ăn lắm', type: 'ch7_matphanh', reward: 85000,
     giverName: 'Thợ Cường (tiệm độ xe Hồ Tây)', spot: 'garage',
-    joke: 'Dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
+    joke: 'Minh về tới nhà, trên người có hai cái áo, một cái ga giường và một cái quần không rõ của ai.',
   },
   {
     id: 'ch7m35', num: 35, title: 'Trốn anh Phong 📒', type: 'ch7_escape', reward: 95000,
@@ -318,9 +416,22 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     'm33 caption verbatim theo KICH_BAN_50');
   const m34 = C.missions.find((m) => m.num === 34);
   ok(!!m34 && !m34.hoso && !m34.hosoVi && !m34.hosoEn, 'm34: khong dat def.hoso — khong co loai hoso phu hop (streetrace/wheelie/dog/nails)');
-  ok(!!m34 && m34.params.cpsTarget === 12 && m34.params.cpR === 15, 'm34 params: cpsTarget 12 + cpR 15');
-  ok(!!m34 && m34.captions.some((c) => c.text === 'Đèn 7 màu. Đi tới đâu người ta tưởng đám cưới tới đó.' && c.comments[0].text === 'cảm ơn anh'),
-    'm34 caption verbatim theo KICH_BAN_50');
+  ok(!!m34 && m34.params && Object.keys(m34.params).length === 0, 'm34 params rong {} (seed random theo VIEC)');
+  ok(!!m34 && m34.intro[0].vi === 'Minh đấy hả? Tùng bảo mày sắp đua nên cần độ xe. Đưa xe đây anh xem... ôi, xe này còn chạy được là giỏi rồi.'
+    && m34.intro[1].vi === 'Anh cho nợ 500k tiền độ. Mày muốn chạy nhanh, chạy chắc hay chạy cho người ta nhìn?',
+    'm34 intro 2 cau cu giu nguyen verbatim (doi cau 3+4 theo yeu cau moi)');
+  ok(!!m34 && m34.intro[2].vi === 'À, anh khuyến mãi cho bộ phanh mới. Phanh này ăn lắm, em bóp nhẹ thôi!'
+    && m34.intro[3].vi === 'Ăn lắm là ăn cái gì hả anh?',
+    'm34 intro cau 3+4 verbatim theo VIEC.md');
+  ok(!!m34 && m34.objective.vi === 'Phanh rơi mất rồi! Lái né người và ô tô, tông vào đồ mềm cho xe chậm dần tới lúc dừng hẳn.'
+    && !!m34.objective.en, 'm34 objective verbatim + ban anh');
+  ok(!!m34 && m34.success.length === 3 && m34.success[0].vi === 'Em ơi! Em đánh rơi đồ này!'
+    && m34.success[1].vi === 'Anh bảo phanh ăn lắm cơ mà?' && m34.success[2].vi === 'Ăn thật mà. Ăn mất con ốc rồi.',
+    'm34 success 3 loi verbatim');
+  ok(!!m34 && m34.fail.length === 1 && m34.fail[0].vi === 'Xe dừng rồi. Dừng trong hàng chăn ga gối đệm. Thợ Cường: "Để anh lắp lại, lần này anh vặn ốc."',
+    'm34 fail verbatim');
+  ok(!!m34 && m34.captions.some((c) => c.text === 'Xe mất phanh thật rồi, nhưng mà xe vẫn đẹp 🛑' && c.comments[0].text === 'phanh đâu không thấy, thấy rơi thì có'),
+    'm34 caption verbatim theo VIEC.md');
   const m35 = C.missions.find((m) => m.num === 35);
   ok(!!m35 && m35.hoso === true && !!m35.hosoVi && !!m35.hosoEn,
     'm35: dat def.hoso=true + hosoVi/hosoEn (khung tu ghi so loai "story" khi succeed)');
@@ -697,105 +808,257 @@ section('9. mission 33 — KHONG co addon: thanh thang bang tu lam (steer 0 => v
 }
 
 // ==================================================================
-section('10. mission 34 — do xe: chon build => LED gan vao xe => chay thu het moc => WIN; end() gui LED + dispose');
+section('10. m34 matphanh — init/choose => ride 60m ra duong => PHANH RO => brake lan lui => end don dep');
 {
   const W = makeWorld();
   const spot = mod.SPOTS.garage(W.city, W.LAYOUT);
-  const st = begin(W, 'ch7_tune', spot);
-  ok(st.phase === 'choose' && st.build === -1, 'init: phase choose, build -1');
-  ok(W.props.length === 3, 'init: 3 dao cu tiem (ban may + 2 xe cho) qua K.addProp');
-  ok(W.talks.length === 1 && W.talks[0].o.choices && W.talks[0].o.choices.length === 3,
-    'init: hoi thoai 3 lua chon chia tien do xe');
+  const st = begin(W, 'ch7_matphanh', spot);
+  ok(st.phase === 'choose' && st.pack === null && st.hearts === 3, 'init: phase choose, pack null, 3 tim');
+  ok(W.props.length === 6, 'init: 3 dao cu tiem + 3 duong di bo qua K.addProp');
+  const t0 = W.talks[0];
+  ok(t0.lines.length === 1 && t0.lines[0].sp === 'Thợ Cường' &&
+    t0.lines[0].vi === 'Thế chốt đi em! 500k, ba gói phanh mới — gói nào cũng kèm "ăn" cả.',
+    'init: loi mo dau giu nguyen y kich ban');
+  ok(t0.o.choices && t0.o.choices.length === 3 && t0.o.choices.every((c) => c.vi) &&
+    t0.o.choices[0].vi.includes('Tốc độ là trên hết'),
+    'init: 3 lua chon gói phanh — giu nguyen 3 lua chon cu');
+  ok(W.beacons.length === 1 && W.beacons[0].h === 20 && W.beacons[0].color === 0xffd166 &&
+    Number.isFinite(W.beacons[0].x) && Number.isFinite(W.beacons[0].z), 'init: beacon vang cot co');
+  ok(W.city.colliders.items.length > 100 && W.city.colliders.items.every((it) => it.soft === true),
+    'init: tuong mem 2 ben ho (>100 hop) — khong roi xuong ho');
+  ok(st.obs.length > 8 && Math.abs(st.obs[0].s - 95) < 1e-9 &&
+    ['foam', 'straw', 'line', 'stall'].includes(st.obs[0].kind),
+    'init: do vat mem dau tien o s=95 (foam/straw/line/stall)');
+  ok(st.npcs.length === 3 && st.npcs[0].type === 'car' && st.npcs[1].type === 'bus' && st.npcs[2].type === 'car',
+    'init: 3 xe NPC (xe con + xe tan + xe con)');
+  ok(st.npcs.every((n) => W.scene.children.includes(n.veh.group)), 'xe NPC duoc add vao scene');
+  ok(st.peds.length === 3 && st.peds[2].cross === true, 'init: 3 duong di, nguoi i=2 băng qua đường');
+  ok(W.scene.children.includes(st.iC) && W.scene.children.includes(st.iB) && W.scene.children.includes(st.iS),
+    'init: 3 InstancedMesh duoc add vao scene');
   const hud0 = W.cur.hud(W.st, W.def, false);
-  ok(hud0.prog.includes('Chọn cách chia tiền') && hud0.bar === -1, 'hud luc choose: bao chon build, bar -1');
+  ok(hud0.prog.includes('Chọn gói phanh 500k') && hud0.bar === -1, 'hud luc choose: bao chon gói, bar -1');
+  ok(W.cur.key({ code: 'Space' }, st, W.def, W.K) === false &&
+    W.cur.key({ code: 'ArrowLeft' }, st, W.def, W.K) === false, 'choose: khong nuot phim');
   ticks(W, 5);
-  ok(W.result === null && W.beacons.length === 0, 'chua chon build => tick khong chay, chua co beacon');
-  // chon LED qua closeTalk (dong hoi thoai => tra paused); onPick cu goi lan 2 => bo qua
+  ok(W.result === null && st.phase === 'choose', 'chua chon gói => tick khong chay luong chinh');
+  // chon gói nhanh qua closeTalk; onPick cu goi lan 2 => bo qua
   const o = W.talks[0].o;
-  closeTalk(W, 2);
-  o.onPick(o.choices[0], 0);
-  ok(st.phase === 'ride' && st.build === 2, 'pick LED (2) => phase ride, build 2; onPick cu bi bo qua');
-  ok(Array.isArray(st.cps) && st.cps.length === 12, 'cps = 12 moc (24 node ring / stride 2), thuc te ' + (st.cps || []).length);
-  ok(W.beacons.length === 1, 'beacon moc tiep theo sau khi chot build');
-  ok(W.st.led && W.st.led.parent === W.veh.group, 'LED duoc gan vao xe (veh.group) ngay luc chon');
-  ok(W.st.led.children.length === 7, 'build LED = 7 bong');
-  ok(hasToast(W, 'Bảy bóng LED'), 'toast bao da gan LED 7 mau');
-  ok(W.def.joke === 'Dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
-    'build LED giu nguyen joke verbatim theo KICH_BAN_50');
-  // doi xe => LED gan lai vao xe moi (khong con treo o xe cu)
-  const veh2 = { type: 'scooter', group: new FakeTHREE.Group(), honk() {}, honkCount: 0, state: W.veh.state };
-  W.player.state.vehicle = veh2; W.veh = veh2;
-  ticks(W, 1);
-  ok(st.led.parent === veh2.group, 'doi xe giua duong => LED duoc gan lai vao xe moi');
-  // chay het 12 moc => win
-  for (let i = 1; i <= 12 && !W.result; i++) {
-    const c = st.cps[i % st.cps.length];
-    driveTo(W, c.x, c.z, 12);
-    ticks(W, 1);
-    if (i === 3 && !W.result) ok(W.beacons.length === 1 && Math.abs(W.beacons[0].x - st.cps[4 % st.cps.length].x) < 1e-9,
-      'beacon nhay toi moc ke tiep sau khi qua moc');
-  }
-  ok(W.result === 'win', 'qua het 12 moc chay thu => WIN');
-  ok(Array.isArray(W.succeedPre) && W.succeedPre.length === 1 && W.succeedPre[0].sp === 'Thợ Cường',
-    'succeed pre = loi nhan xet theo build cua tho Cuong');
-  ok(!W.hoso, 'm34 khong ghi hoso (khong co loai phu hop trong hoso.js)');
-  const hud1 = W.cur.hud(W.st, W.def, false);
-  ok(hud1.prog.includes('LED 7 màu') && hud1.bar > 0, 'hud hien build + tien do');
-  // end() => LED go khoi xe + dispose (dao cu geometry MOC thuoc ve chuong, khong addProp)
-  const ledParts = [];
-  W.st.led.traverse((p) => { if (p.geometry) ledParts.push(p.geometry); if (p.material) ledParts.push(p.material); });
-  ok(ledParts.length === 14, 'LED 7 bong => 14 geometry/material de dispose, thuc te ' + ledParts.length);
+  closeTalk(W, 0);
+  o.onPick(o.choices[2], 2);
+  ok(st.phase === 'ride' && st.pack.key === 'nhanh' && st.packIdx === 0 &&
+    Math.abs(st.pack.notch - st.pack.spdMax / 16) < 1e-9 && st.hearts === 3,
+    'pick gói nhanh => phase ride, notch = spdMax/16');
+  ok(hasToast(W, 'Chốt gói tốc độ!'), 'toast chot gói nhanh');
+  const hudR = W.cur.hud(W.st, W.def, false);
+  ok(hudR.prog.includes('Leo ra đường lớn') && hudR.bar >= 0 && hudR.bar <= 1, 'hud luc ride: con N m ra duong');
+  // roi xe => nhac len xe, khong chay luong chinh
+  setRide(W, false);
+  ticks(W, 2);
+  ok(hasToast(W, 'Xe đây! Lên xe chạy theo cột cờ vàng') && st.phase === 'ride', 'roi xe => nhac len xe');
+  setRide(W, true);
+  toAuto(W, st);
+  ok(st.phase === 'auto' && st.spd === 11.5 && st.s >= 60,
+    'den s>=60 => PHANH RO, xe tu chay, spd = toc do khoi dong 11.5');
+  ok(W.beacons.length === 0, 'phanh roi => setBeacon([])');
+  st.glance = 0.05; ticks(W, 1);       // liếc xong thì Minh mới kêu
+  const cue0 = (W.talks[W.talks.length - 1] || { lines: [] }).lines[0];
+  ok(cue0 && cue0.vi === 'Ơ... cái gì vừa rơi đấy? ...PHANH!' && cue0.en.includes('THE BRAKE!'),
+    'cue PHANH verbatim (vi + en)');
+  ok(hasToast(W, 'Mất phanh rồi! Tông vào thúng xốp, đống rơm, quần áo để chậm lại.'),
+    'toast huong dan mat phanh verbatim');
+  ok(st.brk && st.brk.s <= 58 && st.brk.s > 55 && st.brk.v > 2 && W.lastImpact === 'wall',
+    'phanh roi xuong duong sau xe (s=58), tieng "cạch"');
+  const b0 = { s: st.brk.s, v: st.brk.v };
+  ticks(W, 10);
+  ok(st.brk.v < b0.v && st.brk.s < b0.s, 'phanh lan loi ve sau cham dan');
+  ok(W.scene.children.includes(st.iC), 'iC van trong scene sau khi chay');
   W.cur.end(W.st, W.def, W.K);
-  ok(W.st.led === null && W.st.ledV === null, 'end(): LED duoc go khoi xe');
-  ok(ledParts.every((p) => p.disposed > 0), 'end(): toan bo geometry/material LED bi dispose');
-  ledParts.forEach((p) => { p.__ledExempt = true; }); // m34 co kiem soat viec dispose => exempt khoi section 11
-  ok(W.st.build === -1 && W.st.phase === 'idle', 'end(): tra build/phase');
-  ok(W.props.length === 3, 'end() khong cham dao cu addProp (khung tu don qua clearProps)');
+  ok(st.phase === 'idle' && W.city.colliders.items.length === 0 && st.iC === null,
+    'end(): phase idle, ga tuong mem, go iC');
+  ok(W.apStopped >= 1 && st._veh === null && st._K === null && W.vehDisposed === 3,
+    'end(): ap.stop, tra _veh/_K, dispose 3 xe NPC');
 }
 
 // ==================================================================
-section('10b. mission 34 — build toc do + bam duong: def doi theo build, roi xe => nhac, init ke => tra def');
+section('10b. m34 matphanh — tông 3 phát (notch) => TỐC ĐỘ về 0 => WIN; hero giu lai; choi lai => LED gan vao xe');
 {
-  // build 0 (toc do): joke/captions doi, end() KHONG tra def, init ke tra ban Nguyen
   const W = makeWorld();
   const spot = mod.SPOTS.garage(W.city, W.LAYOUT);
-  const st = begin(W, 'ch7_tune', spot);
-  const origJ = W.def.joke;
-  closeTalk(W, 0);
-  ok(st.build === 0 && W.def.joke !== origJ && W.def.joke.includes('tốc độ'), 'pick build 0 => def.joke ban toc do');
-  ok(W.st.led.children.length === 3, 'build 0 => 3 bong LED don sac');
-  // roi xe giua duong => nhac, tien do dong bang
-  setRide(W, false);
-  const c1 = st.cps[1];
-  driveTo(W, c1.x, c1.z, 12);
-  ticks(W, 3);
-  ok(hasToast(W, 'phải ngồi trên xe'), 'roi xe => nhac len xe');
-  ok(st.me.cp === 0, 'roi xe => khong tinh tien do');
+  const st = begin(W, 'ch7_matphanh', spot);
+  closeTalk(W, 0); // gói nhanh: mỗi phát bớt 1/16 tốc độ tối đa
   setRide(W, true);
-  for (let i = 1; i <= 12 && !W.result; i++) {
-    const c = st.cps[i % st.cps.length];
-    driveTo(W, c.x, c.z, 12);
+  toAuto(W, st);
+  ok(st.phase === 'auto', 'vao giai doan tu chay');
+  // bo qua duong di: dich 3 duong di ra xa, giu lat cao (khong cham ngoai y)
+  st.peds.forEach((p, i) => { p.s = st.s + 300 + i * 50; p.lat = p.baseLat = 6.5; });
+  const FRAG = { foam: 'thúng xốp', straw: 'ống rơm', line: 'Dây phơi', stall: 'Sạp chăn' };
+  const kinds = [];
+  for (let k = 0; k < 3; k++) {
+    const ob = st.obs.find((o) => !o.hit);
+    kinds.push(ob.kind);
+    const spdB = st.spd;
+    driveTo(W, ob.x, ob.z, 11);
     ticks(W, 1);
+    ok(st.hits === k + 1 && ob.hit >= 1 && st.spd <= Math.max(0, spdB - st.pack.notch) + 0.2,
+      'phát tông ' + (k + 1) + ' (' + ob.kind + '): hits=' + st.hits + ', toc do giam dung 1 notch');
   }
-  ok(W.result === 'win', 'build 0 cung win');
-  ok(W.def.joke !== origJ, 'end() KHONG tra def — khung doc joke/captions sau cleanupMission');
-  const exA = exemptLed(W);
+  ok(st.decor.length === 3 && st.slotUse.filter((v) => v !== -1).length === 3,
+    'do mem tung vao xe: 3 slot decor gan vao than xe');
+  kinds.forEach((kd) => ok(hasToast(W, FRAG[kd]), 'toast do dính theo loai: ' + kd));
+  let more = 0;
+  for (; more < 30 && st.spd > 0 && st.phase === 'auto'; more++) {
+    const ob = st.obs.find((o) => !o.hit);
+    if (!ob) { ticks(W, 5); continue; }
+    st.peds.forEach((p, i) => { p.s = st.s + 300 + i * 50; p.lat = p.baseLat = 6.5; });
+    driveTo(W, ob.x, ob.z, 11); ticks(W, 1);
+  }
+  ok(st.spd === 0 && st.hits <= 16, 'tông tiếp tới lúc TỐC ĐỘ = 0 (tổng ' + st.hits + ' phát)');
+  ticks(W, 2);
+  ok(st.phase === 'stop', 'spd = 0 => phase stop (xe tự chạy chậm lại, Thợ Cường chạy lại)');
+  ok(W.apCmd && W.apCmd.brake === 1 && !(W.apCmd.throttle > 0), 'stop: autopilot ban');
+  ok(st.hero && W.scene.children.includes(st.hero), 'Thợ Cường cầm phanh chạy lại (hero trong scene)');
+  for (let i = 0; i < 20 && !W.result; i++) ticks(W, 1);
+  ok(W.result === 'win' && st.phase === 'won' && st._keepHero === 1, 'WIN => succeed + _keepHero=1');
+  ok(Number.isFinite(st.hero.position.x) && Number.isFinite(st.hero.position.z), 'hero dat vi tri hop le');
+  const hudW = W.cur.hud(W.st, W.def, false);
+  ok(hudW.prog.includes('Dừng rồi!') && hudW.bar === 0, 'hud luc won: "Dừng rồi!"');
+  const heroRef = st.hero;
   W.cur.end(W.st, W.def, W.K);
-  exA.forEach((p) => { p.__ledExempt = true; });
-  const st2 = begin(W, 'ch7_tune', spot);
-  ok(W.def.joke === origJ, 'init luot choi ke => tra def.joke ban Nguyen (M34_ORIG)');
+  ok(st.phase === 'idle' && st.iC === null && st.hero === null, 'end(): don dep InstancedMesh + tra hero');
+  ok(W.scene.children.includes(heroRef), 'end() VOI _keepHero: hero van trong scene');
+  // choi lai => hero cu bi go; chon gói đẹp => LED 7 bong gan vao xe
+  W.result = null;
+  const st2 = begin(W, 'ch7_matphanh', spot);
+  ok(st2.phase === 'choose' && !W.scene.children.includes(heroRef), 'choi lai: init heroKill go hero cu');
+  closeTalk(W, 2); // gói đẹp
+  ok(st2.pack.key === 'dep' && st2.hearts === 3, 'pick gói đẹp: 3 tim');
+  setRide(W, true);
+  ticks(W, 1);
+  ok(st2.led && st2.led.parent === W.veh.group && st2.led.count === 7, 'LED 7 bong gan vao xe ngay tick dau phase ride');
   W.cur.end(W.st, W.def, W.K);
-  // build 1 (bam duong)
-  const W1 = makeWorld();
-  const st1 = begin(W1, 'ch7_tune', mod.SPOTS.garage(W1.city, W1.LAYOUT));
-  closeTalk(W1, 1);
-  ok(st1.build === 1 && W1.def.joke.includes('bám đường'), 'pick build 1 => ban bam duong');
-  ok(W1.st.led.children.length === 3 && W1.st.led.children.every((m) => m.material.color === 0x38e1ff),
-    'build 1 => 3 bong LED xanh');
-  ok(hasToast(W1, 'Chọn an toàn'), 'toast chot build 1');
-  const exB = exemptLed(W1);
-  W1.cur.end(W1.st, W1.def, W1.K);
-  exB.forEach((p) => { p.__ledExempt = true; });
+  ok(st2.led === null && st2.ledV === null, 'end(): LED duoc gui + go khoi xe');
+}
+
+// ==================================================================
+section('10c. m34 matphanh — het tim: va nguoi + 2 lan va xe => LOSE; phaseLost keo vat mem ra sau xe');
+{
+  const W = makeWorld();
+  const st = begin(W, 'ch7_matphanh', mod.SPOTS.garage(W.city, W.LAYOUT));
+  closeTalk(W, 0);
+  setRide(W, true);
+  toAuto(W, st);
+  ok(st.phase === 'auto' && st.hearts === 3, 'vao auto, con 3 tim');
+  // tat ca vat mem => hit=2 (khong the tông lai), chi giu obs[9] de phaseLost keo ra sau
+  for (const o of st.obs) o.hit = 2;
+  st.obs[9].hit = 0;
+  st.obs[9].s = st.s + 300;
+  // dich duong di i=0 ra khoi vung xe NPC (s≈120) roi moi test chamnguoi
+  const pd = st.peds[0];
+  pd.s = st.s + 30; pd.lat = pd.baseLat = 4.5;
+  ticks(W, 1); // placePed cap nhat pd.x/pd.z (ds=30 => khong né, lat ve baseLat)
+  driveTo(W, pd.x, pd.z, 10);
+  ticks(W, 1);
+  ok(st.hearts === 2 && pd.down > 0 && hasToast(W, 'Ai vậy!! Va phải người — còn 2 tim.'),
+    'cham nguoi => mat 1 tim, ngã, toast (khong bay nguoi di)');
+  const n0 = st.npcs[0];
+  n0.hurt = 0; n0.hurtCd = 0;
+  driveTo(W, n0.x, n0.z, 10);
+  ticks(W, 1);
+  ok(st.hearts === 1 && n0.hurt > 0 && hasToast(W, 'Rủi rồi! Va phải xe — còn 1 tim.'),
+    'cham xe con => mat 1 tim + hú');
+  const n1 = st.npcs[1];
+  n1.hurt = 0; n1.hurtCd = 0;
+  driveTo(W, n1.x, n1.z, 10);
+  ticks(W, 1);
+  ok(st.hearts === 0 && st.phase === 'lost' && hasToast(W, 'Rủi rồi! Va phải xe — còn 0 tim.'),
+    'het tim => phase lost');
+  ok(W.honks >= 2, '2 lan cham xe => 2 tiếng hú');
+  const sLost = st.s;
+  ok(st.obs[9].hit === 0 && Math.abs(st.obs[9].s - (sLost + 16)) < 1e-6 && Math.abs(st.obs[9].lat) <= 2.5,
+    'phaseLost: vat mem chua tông duoc keo ra sau xe (s+16, lat trong ±2.5)');
+  driveTo(W, W.veh.state.x, W.veh.state.z, 0); // xe dung really => lostDone
+  ticks(W, 3);
+  ok(W.result === 'lose' && W.failLines === null && st.phase === 'lostDone',
+    'dung xe => lose (fail mac dinh cua def, khong ghi de loi)');
+  W.cur.end(W.st, W.def, W.K);
+  ok(st.phase === 'idle' && W.city.colliders.items.length === 0, 'end() sau lose: ga tuong mem');
+}
+
+// ==================================================================
+section('10d. m34 matphanh — roi xe giua duong (faint) => LOSE loi funny; watchdog st.t > 300 => LOSE');
+{
+  const W = makeWorld();
+  const st = begin(W, 'ch7_matphanh', mod.SPOTS.garage(W.city, W.LAYOUT));
+  closeTalk(W, 1); // gói chắc: 4 tim
+  ok(st.pack.key === 'chac' && st.hearts === 4, 'pick gói chắc: 4 tim');
+  setRide(W, true);
+  toAuto(W, st);
+  ok(st.phase === 'auto', 'vao auto');
+  setRide(W, false);
+  ticks(W, 6);
+  ok(W.result === 'lose' && st.phase === 'lostDone' && W.failLines && W.failLines.length === 1 &&
+    W.failLines[0].vi === 'Xe tự chạy mất, Minh thì xuống xe giữa đường tự lúc nào. Thợ Cường: "Kệ nó, anh vác xe về."',
+    'roi xe giua duong => lose voi loi funny verbatim');
+  W.cur.end(W.st, W.def, W.K);
+  ok(st.phase === 'idle', 'end() sau faint');
+  const W2 = makeWorld();
+  const st2 = begin(W2, 'ch7_matphanh', mod.SPOTS.garage(W2.city, W2.LAYOUT));
+  closeTalk(W2, 0);
+  setRide(W2, true);
+  toAuto(W2, st2);
+  st2.t = 299.95;
+  ticks(W2, 1); // wrapper cong +0.1 => st.t = 300.05 > 300
+  ok(W2.result === 'lose' && st2.phase === 'lostDone' && W2.failLines === null,
+    'watchdog st.t > 300 => LOSE (khong mac ket dinh)');
+  W2.cur.end(W2.st, W2.def, W2.K);
+}
+
+// ==================================================================
+section('10e. m34 matphanh — nua duong: tam ga giường bay vao mat => gat bang SPACE (success) / khong gat (fail)');
+{
+  const W = makeWorld();
+  const st = begin(W, 'ch7_matphanh', mod.SPOTS.garage(W.city, W.LAYOUT));
+  closeTalk(W, 0);
+  setRide(W, true);
+  toAuto(W, st);
+  ok(W.cur.key({ code: 'Space' }, st, W.def, W.K) === true && W.lastImpact === 'soft',
+    'auto: SPACE chi phat tieng "cạch", bi nuot');
+  ok(W.cur.key({ code: 'ArrowLeft' }, st, W.def, W.K) === false, 'auto: mui ten luon thoang (khong nuot)');
+  // tao dieu kien trong: khong vat mem chua tông, khong xe gan => sheetBegin
+  for (const o of st.obs) o.hit = 2;
+  for (const n of st.npcs) n.s = st.s + 100;
+  st.sheetArmed = 1; st.glance = 0;   // hết đoạn liếc nhìn cái phanh rơi
+  st.spd = 6;
+  ticks(W, 1);
+  ok(st.phase === 'sheet' && st.sheetT < 4.0 && hasToast(W, 'Tấm ga giường bay vào mặt!'),
+    'nua duong: ga giường bay vao mat => phase sheet, 4s');
+  ok(W.cur.key({ code: 'Space' }, st, W.def, W.K) === true && st.sheetHits === 1 && st.sheetT < 3.9,
+    'SPACE trong sheet: gat 1 cai, sheetT giam 0.55');
+  ok(W.cur.key({ code: 'KeyE' }, st, W.def, W.K) === true, 'KeyE bi nuot khi dang choi');
+  for (let i = 0; i < 7; i++) W.cur.key({ code: 'Space' }, st, W.def, W.K);
+  ok(st.sheetHits === 8, '8 lan gat');
+  ticks(W, 1);
+  ok(st.phase === 'auto' && st.sheetDone === 1 && st.dense === 1,
+    'gat duoc (>=5) => ve auto, dense=1 (doan sau dày xe hơn)');
+  ok(hasToast(W, 'Giật được tấm ga giường rồi!'), 'cue + toast gat thanh cong');
+  W.cur.end(W.st, W.def, W.K);
+  // fail path: khong gat => ga din, van vao doan dày
+  const W2 = makeWorld();
+  const st2 = begin(W2, 'ch7_matphanh', mod.SPOTS.garage(W2.city, W2.LAYOUT));
+  closeTalk(W2, 0);
+  setRide(W2, true);
+  toAuto(W2, st2);
+  for (const o of st2.obs) o.hit = 2;
+  for (const n of st2.npcs) n.s = st2.s + 100;
+  st2.sheetArmed = 1; st2.glance = 0;
+  st2.spd = 6;
+  ticks(W2, 1);
+  ok(st2.phase === 'sheet', 'W2: vao sheet');
+  ticks(W2, 41); // > 4s khong gat => het thoi gian
+  ok(st2.phase === 'auto' && st2.sheetDone === 1 && st2.dense === 1 && st2.sheetHits === 0 &&
+    hasToast(W2, 'Giật không kịp — ga giường dính cứng luôn'),
+    'khong gat kip => fail funny, van vao doan dày');
+  W2.cur.end(W2.st, W2.def, W2.K);
 }
 
 // ==================================================================
@@ -929,12 +1192,12 @@ section('11. mission 35 — tron anh Phong: hanh lang + xean tuan + tuong ngo + 
 }
 
 // ==================================================================
-section('12. tai nguyen chung: geometry chi dispose noi kiem soat (LED m34), con lai nguyen vin');
+section('12. tai nguyen chung: geometry/material chi dispose qua kiem soat (tro tu dispose + exempt tags), con lai nguyen vin');
 {
   const badG = ALL_GEO.filter((g) => g.disposed > 0 && !g.__ledExempt);
   const badM = ALL_MAT.filter((m) => m.disposed > 0 && !m.__ledExempt);
-  ok(badG.length === 0, 'khong geometry nao bi dispose ngoai LED m34 (' + ALL_GEO.length + ' geometry)');
-  ok(badM.length === 0, 'khong material nao bi dispose ngoai LED m34 (' + ALL_MAT.length + ' material)');
+  ok(badG.length === 0, 'khong geometry nao bi dispose ngoai kiem soat (' + ALL_GEO.length + ' geometry)');
+  ok(badM.length === 0, 'khong material nao bi dispose ngoai kiem soat (' + ALL_MAT.length + ' material)');
 }
 
 // ------------------------------------------------------------------ summary

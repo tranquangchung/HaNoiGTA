@@ -1,12 +1,14 @@
 // src/addons/story_ch7.js
 // Chương 7 — "Tốc độ Hồ Tây" — nhiệm vụ 31–35.
 // Hợp đồng module: CHUNG.md (export đúng 3 tên: CHAPTER, SPOTS, TYPES).
-// KHÔNG import gì cả — mọi thứ lấy từ K (toolkit do khung cấp): THREE, KIT, LAYOUT...
+// Nhiệm vụ 34 (mất phanh) nằm ở tro_matphanh.js — file này chỉ import và gọi.
+// Phần còn lại không import gì — mọi thứ lấy từ K (toolkit do khung cấp).
 // Đạo cụ xe đua/đạo cụ cảnh ở chương này dùng geometry MỚI mỗi lần tạo nên đăng ký
 // qua K.addProp được (khung tự dispose khi kết thúc nhiệm vụ). thứ nào dùng geometry
 // chung (cache SH) thì track trong st.mine và gỡ tay trong end() — KHÔNG addProp.
 // Ghi sổ (hoso): nhiệm vụ nào có loại riêng (streetrace/wheelie/dog/nails) thì tự gọi
 // K.hoso(vi, en, kind) trước khi succeed và KHÔNG đặt def.hoso (tránh ghi trùng 'story').
+import { MATPHANH } from './tro_matphanh.js';
 
 // ------------------------------------------------------------------ toán học nhỏ
 function dpt(a, b) { return Math.hypot(b.x - a.x, b.z - a.z); }
@@ -603,168 +605,8 @@ function endWheelie(st, def, K) {
 }
 
 // ==================================================================
-// 34. ĐỘ XE TRƯỚC GIẢI — chia 500k tiền độ ở tiệm giữa tốc độ / bám đường /
-// LED rồi chạy thử một vòng theo mốc vàng. "Độ" là chọn thoại lúc init
-// (phase 'choose' => 'ride'), tiệm ứng trước nên KHÔNG đụng tiền thật của
-// người chơi (không gọi K.addMoney). Chạy thử dùng lại lõi mốc (hitCp/
-// raceBeacon) nhưng không đối thủ, không đếm ngược — qua hết mốc là xong,
-// không có nhánh thua (theo KỊCH BẢN: nhiệm vụ hài, nhẹ).
-// Đèn LED là đạo cụ GẮN VÀO XE (veh.group): build 3 = 7 bóng nhiều màu,
-// build 1/2 = 3 bóng đơn sắc. Chọn build => đổi def.joke/captions sang bản
-// theo build (chiến thuật M32_ORIG: chụp + trả ở init kế; end() KHÔNG trả
-// def vì khung đọc def sau cleanupMission).
+// 34. PHANH MẤT — play style ở src/addons/tro_matphanh.js (file này chỉ import + gọi)
 // ==================================================================
-let M34_ORIG = null; // bản nguyên bản def.joke/captions của nhiệm vụ 34
-
-// LED7 — mảng màu viết thẳng: không phụ thuộc KIT.neon (KIT thật chỉ có 5
-// màu và fake KIT trong smoke test không có neon).
-const LED7 = [0xff4d6d, 0xff8a3d, 0xffd166, 0x8aff6a, 0x38e1ff, 0x3ad5d0, 0xc77dff];
-
-// Gỡ + dispose đạo cụ geometry MỚI (LED gắn trên xe — không nằm trong
-// st.mine/addProp nên end() phải tự gỡ khỏi xe và dispose).
-function unpropFresh(obj) {
-  if (!obj) return;
-  if (obj.parent) obj.parent.remove(obj);
-  obj.traverse((o) => {
-    if (o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose();
-    if (o.material && typeof o.material.dispose === 'function') o.material.dispose();
-  });
-}
-// Bộ đèn LED: n bóng Box nhỏ xếp dọc theo xe, MeshBasicMaterial => tự sáng.
-function ledRig(K, colors) {
-  const T = K.THREE;
-  const g = new T.Group();
-  const n = colors.length;
-  for (let i = 0; i < n; i++) {
-    const m = new T.Mesh(new T.BoxGeometry(0.12, 0.06, 0.3), new T.MeshBasicMaterial({ color: colors[i] }));
-    m.position.set(0, 0.24 + (i % 2) * 0.06, (i - (n - 1) / 2) * 0.34);
-    g.add(m);
-  }
-  g.userData.ledRig = true;
-  return g;
-}
-// Gắn LED vào xe hiện tại — gọi mỗi tick: xe chưa có thì thử lại sau, đổi
-// xe thì gắn lại (three tự gỡ khỏi parent cũ). Chỉ toast một lần đầu.
-function ledTryAttach(K, st) {
-  if (!st.led) return;
-  const v = vehOf(K);
-  if (!v || !v.group) return;
-  if (st.ledV === v.group && st.led.parent === v.group) return;
-  v.group.add(st.led);
-  st.ledV = v.group;
-  if (!st.ledDone) {
-    st.ledDone = true;
-    const b = TUNE_BUILDS[st.build] || TUNE_BUILDS[2];
-    K.toast(b.ledVi, b.ledEn, '#8aff6a');
-  }
-}
-// Đạo cụ tiệm độ xe: bàn máy + hộp đồ nghề + 2 xe để chờ (geometry mới =>
-// K.addProp an toàn, khung dispose khi kết thúc nhiệm vụ).
-function makeGarageProps(K, spot) {
-  const T = K.THREE;
-  const colors = (K.KIT && K.KIT.scooter && K.KIT.scooter.length) ? K.KIT.scooter : [0x3a7bd5, 0xd53a3a];
-  const bench = new T.Group();
-  const top = new T.Mesh(new T.BoxGeometry(2.4, 0.12, 1.0), new T.MeshLambertMaterial({ color: 0x8a6a4a }));
-  top.position.y = 0.86;
-  const legM = new T.MeshLambertMaterial({ color: 0x4a4f5a });
-  const l1 = new T.Mesh(new T.BoxGeometry(0.12, 0.8, 0.12), legM);
-  l1.position.set(-1.05, 0.4, 0);
-  const l2 = new T.Mesh(new T.BoxGeometry(0.12, 0.8, 0.12), new T.MeshLambertMaterial({ color: 0x4a4f5a }));
-  l2.position.set(1.05, 0.4, 0);
-  const toolbox = new T.Mesh(new T.BoxGeometry(0.5, 0.28, 0.3), new T.MeshLambertMaterial({ color: 0xc94a3e }));
-  toolbox.position.set(0.7, 1.06, 0.1);
-  bench.add(top, l1, l2, toolbox);
-  K.addProp(bench, (spot.x || 0) + 3.2, (spot.z || 0) + 2.2);
-  for (let i = 0; i < 2; i++) {
-    const p = K.makeParkedScooter(colors[(i + 3) % colors.length]);
-    K.addProp(p, (spot.x || 0) - 2.4 - i * 2.6, (spot.z || 0) + 1.4 + i * 1.1);
-  }
-}
-// Lộ trình chạy thử: lấy vòng Hồ Tây rồi lấy mỗi stride mốc => ~cpsTarget
-// mốc (24 node => stride 2 => 12 mốc trải hết một vòng ring).
-function tuneSetup(K, st, spot, def) {
-  const P = def.params;
-  const full = lakeCircuit(K, spot);
-  const stride = Math.max(1, Math.floor(full.length / Math.max(4, P.cpsTarget || 12)));
-  st.cps = full.filter((p, i) => i % stride === 0);
-  if (st.cps.length < 4) st.cps = full; // đường thật ít mốc => dùng hết
-  st.laps = 1;
-  st.cpR = P.cpR;
-  st.me = { x: K.px(), z: K.pz(), cp: 0, lap: 1 };
-  st.nagCd = 0;
-  st.beacCp = -1;
-  raceBeacon(K, st);
-}
-function applyTuneBuild(def, i) {
-  const b = TUNE_BUILDS[i] || TUNE_BUILDS[2];
-  def.joke = b.joke;
-  def.captions = b.captions;
-}
-function initTune(st, def, spot, K) {
-  if (!M34_ORIG) M34_ORIG = { j: def.joke, c: def.captions };
-  def.joke = M34_ORIG.j;
-  def.captions = M34_ORIG.c;
-  st.mine = [];
-  st.build = -1;
-  st.phase = 'choose';
-  st.led = null; st.ledV = null; st.ledDone = false;
-  makeGarageProps(K, spot);
-  K.talk([
-    { sp: 'Thợ Cường', vi: 'Chốt chưa em? 500k chia ba phần: chạy nhanh, bám đường với đèn. Muốn cái nào nhiều thì nói.' },
-  ], {
-    choices: TUNE_BUILDS.map((b) => ({ vi: b.choice })),
-    onPick: (c, i) => {
-      if (st.phase !== 'choose') return; // callback cũ, bỏ qua
-      st.build = i;
-      st.phase = 'ride';
-      applyTuneBuild(def, i);
-      st.led = ledRig(K, TUNE_BUILDS[i].led);
-      tuneSetup(K, st, spot, def);
-      ledTryAttach(K, st);
-      K.toast(TUNE_BUILDS[i].pickVi, TUNE_BUILDS[i].pickEn, '#ffd166');
-    },
-  });
-}
-function tickTune(h, st, def, K) {
-  if (st.phase !== 'ride') return; // chờ chọn cách chia tiền
-  if (K.ctx.state && K.ctx.state.paused) return;
-  ledTryAttach(K, st);
-  if (!ridingOf(K)) {
-    rideNag(K, st, h, 'Chạy thử xe độ — phải ngồi trên xe đã!', 'Test ride the tuned bike — get on the scooter first!');
-    return;
-  }
-  st.me.x = K.px(); st.me.z = K.pz();
-  if (hitCp(st.me, st.cps, st.cpR)) st.me.lap++;
-  raceBeacon(K, st);
-  if (st.me.lap > st.laps) {
-    K.succeed([TUNE_BUILDS[st.build].pre]);
-    return;
-  }
-  st.dLast = nextCpD(st, st.me);
-}
-function hudTune(st, def, en) {
-  if (st.phase !== 'ride' || !st.cps || !st.me) {
-    return {
-      prog: en ? 'Split the tuning money with Tho Cuong...' : 'Chọn cách chia tiền độ xe với thợ Cường...',
-      bar: -1,
-    };
-  }
-  const total = st.cps.length;
-  const done = Math.min(total, (st.me.lap - 1) * total + st.me.cp);
-  const b = TUNE_BUILDS[st.build] || TUNE_BUILDS[2];
-  return {
-    prog: en
-      ? 'Test ride (' + b.labelEn + ') — mark ' + done + '/' + total + ' — next mark ' + Math.round(st.dLast || 0) + ' m'
-      : 'Chạy thử xe độ (' + b.label + ') — mốc ' + done + '/' + total + ' — mốc kế tiếp ' + Math.round(st.dLast || 0) + ' m',
-    bar: Math.max(0, Math.min(1, done / total)),
-  };
-}
-function endTune(st, def, K) {
-  unpropFresh(st.led); // LED gắn trên xe thật => phải tự gỡ + dispose
-  st.led = null; st.ledV = null; st.ledDone = false;
-  st.build = -1;
-  st.phase = 'idle';
-}
 
 // ==================================================================
 // 35. TRỐN ANH PHONG 📒 — đi từ Hồ Tây về Phố Cổ ban đêm, tránh tầm nhìn
@@ -1018,66 +860,12 @@ export const TYPES = {
   ch7_tayrace: { init: initTayRace, tick: tickTayRace, hud: hudTayRace, key: () => false, end: endTayRace },
   ch7_bet: { init: initBet, tick: tickBet, hud: hudBet, key: () => false, end: endTayRace },
   ch7_wheelie: { init: initWheelie, tick: tickWheelie, hud: hudWheelie, key: () => false, end: endWheelie },
-  ch7_tune: { init: initTune, tick: tickTune, hud: hudTune, key: () => false, end: endTune },
+  ch7_matphanh: { init: MATPHANH.init, tick: MATPHANH.tick, hud: MATPHANH.hud, key: MATPHANH.key, end: MATPHANH.end },
   ch7_escape: { init: initEscape, tick: tickEscape, hud: hudEscape, key: () => false, end: endEscape },
 };
 
 // ------------------------------------------------------------------ CHAPTER
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
-
-// Ba cách chia 500k tiền độ xe (nhiệm vụ 34) — tiệm ứng trước nên chỉ là
-// chọn thoại + đạo cụ LED; joke/captions build 3 (LED 7 màu) verbatim theo
-// KỊCH BẢN, build 1/2 là biến thể song hành.
-const TUNE_BUILDS = [
-  {
-    label: 'bản tốc độ', labelEn: 'speed build',
-    choice: 'Tốc độ là trên hết — 350k tốc độ, 100k bám đường, 50k LED',
-    led: [LED7[0], LED7[0], LED7[0]],
-    ledVi: 'Đèn LED đã gắn lên xe, 3 bóng đỏ cho có',
-    ledEn: 'LED rig mounted — three red lights, exactly the 10% budget',
-    pickVi: 'Chọn tốc độ! Thợ Cường làm lại cái pô ngay.',
-    pickEn: 'Locked in: speed first. Tho Cuong refits the exhaust right away.',
-    pre: { sp: 'Thợ Cường', vi: 'Xong! Giờ xe này nhanh lắm. Phanh thì anh chưa đụng tới, mày tự lo nhé.' },
-    joke: 'Dồn hết vào tốc độ. Xe nhanh hơn thật, nhưng anh Phong nghe tiếng pô từ cách 2 cây số.',
-    captions: [
-      CAP('Độ xong xe chạy như bay 🏁', '@hoi_hotay', 'chưa bay, nhưng pô thì kêu'),
-      CAP('Nhanh hơn 5%. Tự tin hơn 50%. Như tôi.', '@lan_shop', '🤡'),
-      CAP('Pô mới độ — cả bờ đông Hồ Tây đều nghe thấy 📢', '@tung_bocdau', 'pô to thế thì khỏi cần cảnh sát'),
-    ],
-  },
-  {
-    label: 'bản bám đường', labelEn: 'grip build',
-    choice: 'An toàn là chính — 100k tốc độ, 350k bám đường, 50k LED',
-    led: [LED7[4], LED7[4], LED7[4]],
-    ledVi: 'Đèn LED đã gắn lên xe, 3 bóng xanh cho có',
-    ledEn: 'LED rig mounted — three blue lights, saving part of the budget',
-    pickVi: 'Chọn an toàn! Thợ Cường thay lốp ngay.',
-    pickEn: 'Locked in: safety first. Tho Cuong fits a fresh front tire.',
-    pre: { sp: 'Thợ Cường', vi: 'Xong! Giờ xe bám đường như keo dính. Chọn thế này là mẹ mày vui đấy.' },
-    joke: 'Dồn hết vào bám đường. Xe vào cua không trượt tí nào. Minh khoái quá, vòng đi vòng lại 9 lần trước mặt anh Phong.',
-    captions: [
-      CAP('Thay lốp xong, vào cua không trượt tí nào 🌀', '@hoi_hotay', 'chạy chậm thôi anh Minh ơi'),
-      CAP('Chậm mà chắc. Như lương của tôi.', '@lan_shop', '🤡'),
-      CAP('Đường Hồ Tây đêm nay là của tôi 🌀', '@beo_tahien', 'đường của nhà nước em ạ'),
-    ],
-  },
-  {
-    label: 'bản LED 7 màu', labelEn: 'LED build',
-    choice: 'LED 7 màu trước đã — 50k tốc độ, 50k bám đường, 400k LED',
-    led: LED7,
-    ledVi: 'Bảy bóng LED nhiều màu gắn kín xe — đi đêm không cần đèn đường!',
-    ledEn: 'Seven-color LED rig mounted — night rides need no streetlights!',
-    pickVi: 'Chọn đèn LED! Thợ Cường gắn đèn kín cả xe.',
-    pickEn: 'Locked in: rainbow LEDs first. Tho Cuong wraps the whole bike in lights.',
-    pre: { sp: 'Thợ Cường', vi: 'Xong! Nhìn từ xa cứ tưởng quán karaoke. Anh tự hào quá.' },
-    joke: 'Dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
-    captions: [
-      CAP('Xe mới độ, sáng nhất Hà Nội 🌈', '@anhPhong_CSKV', 'anh thấy rồi 👀'),
-      CAP('Không nhanh hơn, nhưng đẹp hơn. Như tôi.', '@lan_shop', '🤡'),
-      CAP('Đèn 7 màu. Đi tới đâu người ta tưởng đám cưới tới đó.', '@dien_luc_HN', 'cảm ơn anh'),
-    ],
-  },
-];
 
 export const CHAPTER = {
   id: 7,
@@ -1174,7 +962,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch7m34', num: 34, title: 'Độ xe trước giải', type: 'ch7_tune', reward: 85000, needBike: true,
+      id: 'ch7m34', num: 34, title: 'Phanh mới, ăn lắm', type: 'ch7_matphanh', reward: 85000, needBike: true,
       giver: {
         name: 'Thợ Cường (tiệm độ xe Hồ Tây)', short: 'Thợ Cường',
         where: { vi: 'Hồ Tây, bờ đông bắc — tiệm độ xe bám đường vòng quanh hồ', en: 'West Lake, northeast shore — the tuning shop on the ring road' },
@@ -1185,21 +973,25 @@ export const CHAPTER = {
       intro: [
         { sp: 'Thợ Cường', vi: 'Minh đấy hả? Tùng bảo mày sắp đua nên cần độ xe. Đưa xe đây anh xem... ôi, xe này còn chạy được là giỏi rồi.' },
         { sp: 'Thợ Cường', vi: 'Anh cho nợ 500k tiền độ. Mày muốn chạy nhanh, chạy chắc hay chạy cho người ta nhìn?' },
-        { sp: 'Thợ Cường', vi: 'Chọn gì thì chọn, độ xong phải chạy thử một vòng cho anh xem. Có rơi con ốc nào thì nhặt về nhé.' },
-        { sp: 'Minh', vi: 'Có gói nào vừa nhanh, vừa chắc, vừa đẹp mà rẻ không anh? ...Vâng, thế để em nghĩ đã.' },
+        { sp: 'Thợ Cường', vi: 'À, anh khuyến mãi cho bộ phanh mới. Phanh này ăn lắm, em bóp nhẹ thôi!' },
+        { sp: 'Minh', vi: 'Ăn lắm là ăn cái gì hả anh?' },
       ],
       objective: {
-        vi: 'Chọn cách chia 500k tiền độ với thợ Cường, rồi chạy thử theo các cổng cờ vàng. Qua hết mốc là xong nhiệm vụ.',
-        en: 'Pick how to split the 500k with Tho Cuong, then take the test ride along the gold flags. Pass every mark to finish.',
+        vi: 'Phanh rơi mất rồi! Lái né người và ô tô, tông vào đồ mềm cho xe chậm dần tới lúc dừng hẳn.',
+        en: 'The brake fell off! Steer around people and cars, smash into soft stuff until the bike slows to a full stop.',
       },
-      params: { cpsTarget: 12, cpR: 15 },
-      success: [{ sp: '', vi: 'Xong vụ độ xe trước giải. Chạy thử một vòng chỉ rơi có hai con ốc. Thợ Cường bảo: "Hai con đấy thừa mà."' }],
-      fail: [{ sp: '', vi: 'Chưa chạy thử xong. Thợ Cường: "Chạy lại đi, anh còn chưa đếm ốc."' }],
-      joke: 'Dồn hết vào LED 7 màu. Xe không nhanh hơn, nhưng anh Phong thấy từ cách 2 cây số.',
+      params: {},
+      success: [
+        { sp: 'Thợ Cường', vi: 'Em ơi! Em đánh rơi đồ này!' },
+        { sp: 'Minh', vi: 'Anh bảo phanh ăn lắm cơ mà?' },
+        { sp: 'Thợ Cường', vi: 'Ăn thật mà. Ăn mất con ốc rồi.' },
+      ],
+      fail: [{ sp: '', vi: 'Xe dừng rồi. Dừng trong hàng chăn ga gối đệm. Thợ Cường: "Để anh lắp lại, lần này anh vặn ốc."' }],
+      joke: 'Minh về tới nhà, trên người có hai cái áo, một cái ga giường và một cái quần không rõ của ai.',
       captions: [
-        CAP('Xe mới độ, sáng nhất Hà Nội 🌈', '@anhPhong_CSKV', 'anh thấy rồi 👀'),
-        CAP('Không nhanh hơn, nhưng đẹp hơn. Như tôi.', '@lan_shop', '🤡'),
-        CAP('Đèn 7 màu. Đi tới đâu người ta tưởng đám cưới tới đó.', '@dien_luc_HN', 'cảm ơn anh'),
+        CAP('Xe mất phanh thật rồi, nhưng mà xe vẫn đẹp 🛑', '@hoi_hotay', 'phanh đâu không thấy, thấy rơi thì có'),
+        CAP('Không nhanh hơn, nhưng sáng hơn. Như tôi.', '@lan_shop', '🤡'),
+        CAP('Dây phơi nhà tôi bay mất một cái áo vì vụ này.', '@beo_tahien', 'bồi thường đi em'),
       ],
     },
     {
