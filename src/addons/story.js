@@ -10,7 +10,7 @@
 import { CHAPTERS, INTRO, SPOTS, TYPES } from './story_data.js';
 import { PAY_LINES, HOURS, GATES } from './story_pay.js';
 import { createCast, lookOf } from './story_cast.js';
-import { makeFlag, makeGate, makePaint, makeTag, kerbSpot } from './waymark.js';
+import { makeFlag, makeGate, makePaint, makeTag, kerbSpot, clearSpot } from './waymark.js';
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { getLib } from '../world/35_chars.js';
 import { buildBiker } from '../world/37_scootfleet.js';
@@ -2023,6 +2023,14 @@ export function create(ctx) {
     toast,
     resolveSpot, snapPoint, dryPoint, roadDist,
     kerb, // neo lên vỉa hè cho chương tự đặt prop/điểm đứng (không để giữa lòng đường)
+    // VIEC 2026-12-29: tìm chỗ đất trống đủ rộng cho prop (bán kính radius, quét tới
+    // maxDist) — tránh đường/nước/collider/ghế dân buôn; trả {x,z,fx,fz} hướng ra
+    // đường hoặc null. Chương (zero-import) dùng qua đây.
+    clearSpot: (x, z, radius, maxDist) => {
+      let seats = [];
+      try { seats = (ctx.sidejobs && ctx.sidejobs.seats && ctx.sidejobs.seats()) || []; } catch (e) { seats = []; }
+      return clearSpot(ctx.city, x, z, radius, maxDist, seats);
+    },
     addProp, dropProp,
     makeNpc, makeParkedScooter, makePoliceCar,
     tag: (text) => { try { return makeTag(THREE, text); } catch (e) { return null; } },
@@ -2235,7 +2243,14 @@ export function create(ctx) {
     st.hold = 0;
     const P = def.params || {};
     st.slot = snapPoint(spot.x, spot.z);
-    const d = 0.6; // hướng hai xe đỗ (radian)
+    // VIEC 2026-12-29 (đồ đạc giữa lòng đường): chuyển kẽ đỗ sang chỗ trống gần đó
+    // — cả kẽ xe (slot ± off) nằm ngoài tim đường, đầu xe hướng ra đường; ông Tài
+    // đứng phía sau lưng xe (phía ngược đường), vẫn tra chỗ trống cho người.
+    let _pkSeats = [];
+    try { _pkSeats = (ctx.sidejobs && ctx.sidejobs.seats && ctx.sidejobs.seats()) || []; } catch (e) { _pkSeats = []; }
+    const _cs = clearSpot(ctx.city, st.slot.x, st.slot.z, 3.2, 25, _pkSeats);
+    if (_cs) st.slot = { x: _cs.x, z: _cs.z, y: st.slot.y };
+    const d = _cs ? Math.atan2(_cs.fx, _cs.fz) : 0.6; // hướng kẽ xe: hướng ra đường (cũ: 0.6 cứng)
     const ux = Math.cos(d), uz = Math.sin(d);
     // fix(v1-mis): off la literal 2.0, khong lien quan gi den touchR 1.7 => mien an toan
     // theo truc chi rong 2*(off - touchR) = 0.6 m (do that 0.56 m trong probe S14).
@@ -2260,7 +2275,13 @@ export function create(ctx) {
     addProp(s1, p1.x, p1.z); s1.rotation.y = Math.PI / 2 - d;
     addProp(s2, p2.x, p2.z); s2.rotation.y = Math.PI / 2 - d;
     st.watcher = makeNpc(KIT.shirt[2], false, 'Ông Tài');
-    addProp(st.watcher, spot.x - ux * 3.5, spot.z - uz * 3.5);
+    // sau lưng kẽ xe theo hướng ra đường; nếu chỗ đó bí thì giữ vị trí cũ
+    let _wx = spot.x - ux * 3.5, _wz = spot.z - uz * 3.5;
+    if (_cs) {
+      const _w = clearSpot(ctx.city, st.slot.x - _cs.fx * 3.5, st.slot.z - _cs.fz * 3.5, 0.6, 10, _pkSeats);
+      if (_w) { _wx = _w.x; _wz = _w.z; }
+    }
+    addProp(st.watcher, _wx, _wz);
     setBeacon([{ x: st.slot.x, z: st.slot.z, color: 0x8aff6a, h: 10 }]);
   }
 

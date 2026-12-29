@@ -1193,7 +1193,13 @@ function initTrontme(st, def, spot, K) {
   // trung điểm net–shop, tuần tra trên mạng đường phố quanh đó (mạng rỗng
   // thì đi vòng quanh điểm spawn).
   const md = K.dryPoint(mx, mz);
-  st.mom = { x: md.x, z: md.z, h: 0, want: 0, state: 'patrol', chaseT: 0, noLosT: 0, nearT: 0, lure: null, wi: 0 };
+  // Điểm bắt đầu của mẹ: tránh giữa lòng đường (trung điểm có thể rơi vào
+  // nút giao); tìm chỗ trống gần vỉa hè nhất, không có thì giữ nguyên.
+  let mds = { x: md.x, z: md.z };
+  if (K.clearSpot) {
+    try { const cs = K.clearSpot(md.x, md.z, 0.7, 12); if (cs) mds = { x: cs.x, z: cs.z }; } catch (e) { /* giữ md */ }
+  }
+  st.mom = { x: mds.x, z: mds.z, h: 0, want: 0, state: 'patrol', chaseT: 0, noLosT: 0, nearT: 0, lure: null, wi: 0 };
   const g = (K.biker && K.biker({ color: 0x1f7a3d, shirt: 0xd97b86, tpl: 2 })) || person(K, 0xd97b86, 1);
   const tag = K.tag && K.tag('Mẹ Lan');
   if (tag) { tag.position.set(0, 2.5, 0); g.add(tag); }
@@ -1205,6 +1211,15 @@ function initTrontme(st, def, spot, K) {
   g.add(broom);
   K.ctx.scene.add(g); st.mine.push(g); st.mom.g = g;
   attachNet(st.mom, buildNet(K, (md.x + st.veg.x) / 2, (md.z + st.veg.z) / 2, 260));
+  // attachNet kéo mẹ vào đúng giữa nút đường; nếu vừa bị snap thì kéo chỗ đứng
+  // ra vỉa hè sâu (ưu tiên cách lòng đường ≥~5m để mẹ không nằm giữa đường
+  // khi nhiệm vụ vừa bắt đầu) — tuần tra vẫn theo mạng đường như cũ.
+  if (st.mom.net && K.clearSpot) {
+    try {
+      const cs = K.clearSpot(st.mom.x, st.mom.z, 4.5, 15) || K.clearSpot(st.mom.x, st.mom.z, 0.7, 12);
+      if (cs && (Math.abs(cs.x - st.mom.x) > 0.01 || Math.abs(cs.z - st.mom.z) > 0.01)) { st.mom.x = cs.x; st.mom.z = cs.z; }
+    } catch (e) { /* giữ node */ }
+  }
   if (!st.mom.net) {
     st.mom.wps = [0, 1, 2, 3].map((i) => {
       const a = (i * Math.PI) / 2;

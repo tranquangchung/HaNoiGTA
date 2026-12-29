@@ -168,3 +168,59 @@ export function kerbSpot(city, x, z, fromX, fromZ) {
   }
   return best;
 }
+
+// VIEC 2026-12-29 (đồ đạc giữa lòng đường): clearSpot — tìm khoảng đất trống gần
+// (x,z) đủ chỗ cho một vật bán kính `radius`: nguyên vật phải ngoài tim đường
+// (offRoad >= radius+0.4), không nước, không dính collider, không bịt ghế dân
+// buôn (seats: mảng {x,z} từ ctx.sidejobs.seats()). Quét vòng tròn lan ra tới
+// maxDist; trả {x, z, fx, fz} — (fx,fz) là vector đơn vị hướng về tim đường gần
+// nhất để xoay vật hướng ra đường; null khi không tìm thấy (gọi tự rơi về điểm cũ).
+export function clearSpot(city, x, z, radius, maxDist, seats) {
+  const c = city || {};
+  if (typeof c.offRoad !== 'function') return null;
+  const R = radius || 1;
+  const maxD = maxDist || 20;
+  const need = R + 0.4;
+  const sk = (seats || []).filter((s) => s && s.x != null);
+  const faceRoad = (px, pz) => {                     // unit vector towards nearest road centre
+    let fx = 0, fz = 1;
+    try {
+      const nr = c.roads && c.roads.nearest ? c.roads.nearest(px, pz) : null;
+      const e = nr && nr.edge, na = e && c.roads.nodes[e.a], nb = e && c.roads.nodes[e.b];
+      let tx, tz;
+      if (na && nb) {
+        const dx = nb.x - na.x, dz = nb.z - na.z, L2 = dx * dx + dz * dz || 1;
+        let t = ((px - na.x) * dx + (pz - na.z) * dz) / L2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        tx = na.x + dx * t; tz = na.z + dz * t;
+      } else if (nr && nr.node) { tx = nr.node.x; tz = nr.node.z; }
+      if (tx != null) {
+        const dx = tx - px, dz = tz - pz, dl = Math.hypot(dx, dz);
+        if (dl > 0.01) { fx = dx / dl; fz = dz / dl; }
+      }
+    } catch (e) { /* keep default */ }
+    return { fx, fz };
+  };
+  const good = (px, pz) => {
+    try {
+      if (c.offRoad(px, pz) < need) return false;
+      if (c.waterAt && c.waterAt(px, pz)) return false;
+      const near = c.colliders && c.colliders.query ? c.colliders.query(px, pz, need + 0.3) : null;
+      if (near && near.length) return false;
+      for (const s of sk) if (Math.hypot(s.x - px, s.z - pz) < 2.6) return false;
+      return true;
+    } catch (e) { return false; }
+  };
+  if (good(x, z)) { const f = faceRoad(x, z); return { x, z, fx: f.fx, fz: f.fz }; }
+  for (let r = 1.5; r <= maxD; r += (r < 14 ? 1 : 2)) {
+    const steps = Math.max(12, Math.round(r * 2.2));
+    for (let k = 0; k < steps; k++) {
+      const a = (k / steps) * Math.PI * 2 + r * 0.37;   // rotate each ring — no grid alignment
+      const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      if (!good(px, pz)) continue;
+      const f = faceRoad(px, pz);
+      return { x: px, z: pz, fx: f.fx, fz: f.fz };
+    }
+  }
+  return null;
+}

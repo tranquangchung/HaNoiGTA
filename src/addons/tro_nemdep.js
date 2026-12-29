@@ -4,7 +4,7 @@
 //   — không phụ thuộc THREE hay DOM, test trực tiếp bằng node (data-URL) được.
 // MOUNT (phần trình duyệt): dựng đấu trường, camera nhìn ngang, listener phím capture,
 //   visuals (lá bay, chấm mờ, dép), freeCam; dispose() trả nguyên phím/camera/xe.
-// Quy ước CHUNG_TRO: không import.meta, không vay tên/hình/sound game khác,
+// Quy ước CHUNG_TRO: không vay tên/hình/sound game khác,
 //   ≤25 draw call thêm, không tạo object mới mỗi frame, people dùng K.realPerson.
 //
 // Toạ độ cục bộ: s = mét tính từ SẠP về phía trong làng (+s), y = độ cao.
