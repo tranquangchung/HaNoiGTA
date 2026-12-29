@@ -120,6 +120,7 @@ function makeWorld(opts = {}) {
   };
   const save = opts.save || {};
   const K = {
+    clearSpot: () => null,   // null = giữ nguyên chỗ cũ (thành phố giả không có vỉa hè)
     ctx, THREE: FakeTHREE, KIT, LAYOUT,
     clamp: (v, a, b) => Math.min(b, Math.max(a, v)),
     px: () => player.state.x,

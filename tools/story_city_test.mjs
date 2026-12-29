@@ -69,6 +69,9 @@ globalThis.document = {
   addEventListener() {}, removeEventListener() {},
 };
 globalThis.window = globalThis;
+// tro_anhphong (m40) đăng ký phím trên window — node không có sẵn
+globalThis.addEventListener = globalThis.addEventListener || (() => {});
+globalThis.removeEventListener = globalThis.removeEventListener || (() => {});
 globalThis.HTMLCanvasElement = function () {};
 globalThis.OffscreenCanvas = undefined;
 console.log('[2] fake canvas document installed, ' + el());
@@ -128,6 +131,9 @@ const player = {
   state: pState,
   camera: { yaw: 0, pitch: -0.2 },
   position: { x: pois.start.x, y: 0, z: pois.start.z },
+  teleport(x, z, hd) { pState.x = x; pState.z = z; if (hd != null) pState.heading = hd; },
+  detachVehicle() { pState.vehicle = null; },
+  attachVehicle(v) { pState.vehicle = v; },
 };
 const toastLog = [];
 const hosoAddLog = [];

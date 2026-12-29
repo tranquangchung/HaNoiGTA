@@ -59,6 +59,10 @@ try {
   writeFileSync(path.join(tmp, '35_chars.mjs'),
     'export function getLib() { return null; }\n');
 
+  // m40 dùng tro_anhphong.js (kéo theo three thật) — ở đây chỉ cần đăng ký chương nên thay bằng stub.
+  writeFileSync(path.join(tmp, 'tro_anhphong.mjs'),
+    'export const troAnhPhong = { init() {}, tick() {}, hud() { return { prog: "", bar: 0 }; }, key() { return false; }, end() {} };\n');
+
   // ---- THREE mock: class bất kỳ → mock node (position/rotation/add/traverse/dispose) ----
   const threeCache = new Map();
   function mockNode(name) {
