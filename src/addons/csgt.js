@@ -34,7 +34,7 @@ export function create(ctx) {
       const boards = [];
       for (const s of p.sig) {                 // s.ry looks down the approach it speaks to
         const ux = Math.sin(s.ry), uz = Math.cos(s.ry);
-        const side = (s.x - p.cx) * uz - (s.z - p.cz) * ux + 0.5;     // the driver's right-hand kerb
+        const side = Math.abs((s.x - p.cx) * uz - (s.z - p.cz) * ux) + 0.5;     // the driver's right-hand kerb
         for (const d of [38, 32, 26, 20]) {
           const x = p.cx + ux * d + uz * side, z = p.cz + uz * d - ux * side;
           if (freeAt(x, z)) { boards.push({ x, z, ry: s.ry }); break; }
@@ -114,11 +114,11 @@ export function create(ctx) {
       board.setMatrixAt(i, M.compose(P.set(b.x + Math.sin(b.ry) * 0.08, 3.9, b.z + Math.cos(b.ry) * 0.08), Q, ONE));
       pole.setMatrixAt(i, M.compose(P.set(b.x, 2.2, b.z), Q, ONE));
     });
-    // the camera itself: a white tube with a dark lens on the signal arm
+    // the camera itself: a white tube with a dark lens on top of the signal post
     const eye = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.17, 0.17, 0.6, 10).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xf2f2f2 }), cams.length);
     const lens = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 10).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x10131a }), cams.length);
     cams.forEach((k, i) => {
-      const s = k.sig, x = (s.hx === undefined ? s.x : (s.x + s.hx) / 2), z = (s.hz === undefined ? s.z : (s.z + s.hz) / 2);
+      const s = k.sig, x = s.x, z = s.z;
       Q.setFromAxisAngle(UP, s.ry);
       eye.setMatrixAt(i, M.compose(P.set(x, 6.5, z), Q, ONE));
       lens.setMatrixAt(i, M.compose(P.set(x + Math.sin(s.ry) * 0.31, 6.5, z + Math.cos(s.ry) * 0.31), Q, ONE));

@@ -337,30 +337,24 @@ export function create(ctx) {
   }
 
   // ---- countdown boards: one box under every head of the nearest junction ----
-  // LOI 30 #13: each board's number takes ITS OWN head's light state and
-  // countdown (25_traffic lights one face-pair per head), so the digits are
-  // always the same colour as the lamps lit on that head — đỏ / vàng / xanh.
-  // One merged mesh (1 draw): an 8-cell atlas (4×2 of 64×48), each head's box
-  // UV-remapped to its own cell, geometry rebuilt only when the junction swaps.
-  const CELL_W = 64, CELL_H = 48, CELLS = 8, COLS = 4;
+  // Each side of a box counts for the road it faces, in the colour of the lamps above
+  // it: opposite sides agree, neighbouring sides show the other road's colour and number.
+  // One merged mesh (1 draw); the atlas has two cells, one per road of the junction.
+  const CELL_W = 64, CELL_H = 48;
   let bAt = -1, bCnt = 0;
   let board = null, bCv = null, bTex = null, bKey = '';
-  function cellUV(geo, k) {
-    const ROWS = CELLS / COLS;                    // 2 rows of cells
-    const col = k % COLS, row = (k / COLS) | 0;
-    const vTop = 1 - row / ROWS, vh = 1 / ROWS;
-    const uv = geo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (col + uv.getX(i)) / COLS, vTop - vh + vh * uv.getY(i));
-    uv.needsUpdate = true;
-  }
-  function buildBoard(hs) {
+  function buildBoard(hs, pair) {
     const geos = [];
-    for (let k = 0; k < hs.length; k++) {
-      const g = new THREE.PlaneGeometry(0.54, 0.4).translate(0, 0, 0.28);   // on the lit side only, like the lamps
-      cellUV(g, k);
-      const gy = ctx.city && ctx.city.groundY ? ctx.city.groundY(hs[k].x, hs[k].z) || 0 : 0;
-      g.rotateY(hs[k].ry || 0);
-      g.translate(hs[k].hx === undefined ? hs[k].x : hs[k].hx, 4.03 + gy   /* the box under the lamps, 25_traffic.js */, hs[k].hz === undefined ? hs[k].z : hs[k].hz);
+    for (const h of hs) {
+      const ry = h.ry || 0, ax = pair.axisOf(Math.sin(ry), Math.cos(ry));
+      const g = new THREE.BoxGeometry(0.54, 0.4, 0.54), uv = g.attributes.uv, nm = g.attributes.normal;
+      for (let i = 0; i < uv.count; i++) {
+        if (Math.abs(nm.getY(i)) > 0.5) { uv.setXY(i, 0.01, 0.01); continue; }     // top and bottom stay dark
+        uv.setXY(i, ((Math.abs(nm.getX(i)) > 0.5 ? 1 - ax : ax) + uv.getX(i)) / 2, uv.getY(i));
+      }
+      const gy = ctx.city && ctx.city.groundY ? ctx.city.groundY(h.x, h.z) || 0 : 0;
+      g.rotateY(ry);
+      g.translate(h.x, 3.78 + gy   /* above the eye line of the camera */, h.z);
       geos.push(g);
     }
     const merged = mergeGeometries(geos, false);
@@ -388,22 +382,20 @@ export function create(ctx) {
     }
     const pair = best >= 0 ? ctx.traffic.lightPair(PX[best], PZ[best], 30) : null;
     if (!pair) { if (board) board.visible = false; bAt = -1; return; }
-    const hs = SIG[best].slice(0, CELLS);
+    const hs = SIG[best];
     if (best !== bAt || hs.length !== bCnt) {
       if (!bCv) {
-        bCv = document.createElement('canvas'); bCv.width = CELL_W * COLS; bCv.height = CELL_H * 2;
+        bCv = document.createElement('canvas'); bCv.width = CELL_W * 2; bCv.height = CELL_H;
         bTex = new THREE.CanvasTexture(bCv); bTex.colorSpace = THREE.SRGBColorSpace;
       }
       bAt = best; bCnt = hs.length; bKey = '';
-      buildBoard(hs);
+      buildBoard(hs, pair);
     }
     board.visible = true;
-    // per-head cell: state + seconds left of the axis THAT head faces
+    // one cell per road: its colour and its seconds left
     const cells = [];
     let key = '';
-    for (let k = 0; k < hs.length; k++) {
-      const ry = hs[k].ry || 0;
-      const ax = pair.axisOf(Math.sin(ry), Math.cos(ry));
+    for (let ax = 0; ax < 2; ax++) {
       const st = pair.st[ax] || 'red';
       const txt = String(Math.max(0, Math.ceil(pair.left[ax]))).padStart(2, '0');
       cells.push([txt, st]);
@@ -414,8 +406,7 @@ export function create(ctx) {
     const g = bCv.getContext('2d');
     g.font = 'bold 36px "Courier New", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (let k = 0; k < cells.length; k++) {
-      const col = k % COLS, row = (k / COLS) | 0;
-      const x0 = col * CELL_W, y0 = row * CELL_H;
+      const x0 = k * CELL_W, y0 = 0;
       g.fillStyle = '#0b0c0e'; g.fillRect(x0, y0, CELL_W, CELL_H);
       g.fillStyle = lampCol(cells[k][1]);
       g.fillText(cells[k][0], x0 + CELL_W / 2, y0 + CELL_H / 2 + 2);
