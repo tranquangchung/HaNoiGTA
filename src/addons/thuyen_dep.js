@@ -290,7 +290,7 @@ export function create(ctx) {
       raw.push({ x: dock.moor.x, z: dock.moor.z });
       // resample ~1 m and validate
       const pts = [{ x: raw[0].x, z: raw[0].z }];
-      let bad = 0, minPg = 1e9;
+      let bad = 0, minPg = 1e9, minPt = null;
       for (let i = 1; i < raw.length; i++) {
         const ax = raw[i - 1].x, az = raw[i - 1].z, bx = raw[i].x, bz = raw[i].z;
         const seg = Math.hypot(bx - ax, bz - az) || 1e-6;
@@ -301,10 +301,10 @@ export function create(ctx) {
           if (!ptOk(x, z, tx2, tz2)) { bad++; continue; }
           pts.push({ x, z });
           const dp = Math.hypot(x - pg.x, z - pg.z);
-          if (dp < minPg) minPg = dp;
+          if (dp < minPg) { minPg = dp; minPt = { x, z }; }
         }
       }
-      const cand = { pts, bad, minPg };
+      const cand = { pts, bad, minPg, nearPg: minPt };
       if (!best || cand.bad < best.bad) best = cand;
       if (best.bad === 0 && pts.length > 8) break;
     }
@@ -667,6 +667,8 @@ export function create(ctx) {
     get route() {
       return route ? { ok: route.ok, len: Math.round(route.len), speed: +routeSpeed.toFixed(2),
         bad: route.bad, minPg: Math.round(route.minPg), tries: routeTries,
+        // point of the real route nearest the pagoda (bi_an places the sandal there)
+        nearPg: route.nearPg ? { x: +route.nearPg.x.toFixed(1), z: +route.nearPg.z.toFixed(1) } : null,
         // live autopilot state, for the studio tests
         d: Math.round(routeD), sp: +st.speed.toFixed(2), arr: st.arrived, n: updN } : null;
     },
