@@ -1,0 +1,621 @@
+// bi_an.js — VIỆC BÍ ẨN (VIEC code146: ported from code116 to the current build).
+// Occasional errands texted by "Số lạ". Rules: never touches story progress/save
+// keys; badge rewards only, no money, no penalties; tickets/rental fees are paid
+// at the real prices (metro 8k, cruise boat 30k, canoe 100k, VF car 150k, heli
+// 200k); abandonable anytime; first message only after story mission ch1m5, then
+// at least 3 in-game days apart; never while on a mission, carrying a passenger,
+// holding a Grap order, being chased, or riding train/boat/heli. Story mission
+// or Grap order taken mid-errand -> errand auto-stashes and comes back.
+// Private save key 'hanoi36_bian'; old v1 saves open. Zero scene draws idle.
+import { getLib } from '../world/35_chars.js';
+import { LAYOUT } from '../core/00_const.js';
+
+const KEY = 'hanoi36_bian';
+const ORDER = ['tau_dien', 'dep', 'thung', 'oto', 'truc_thang', 'gap'];
+// what each errand costs at the real price (the addons charge it themselves;
+// bi_an only shows the price up front when the player cannot pay yet)
+const FEE = { tau_dien: 8000, dep: 30000, thung: 100000, oto: 150000, truc_thang: 200000, gap: 0 };
+const PRICE = { tau_dien: 'Vé tàu điện', dep: 'Thuê thuyền', thung: 'Thuê ca nô', oto: 'Thuê ô tô', truc_thang: 'Thuê trực thăng' };
+
+// exact message texts required by VIEC.md — do not reword
+const MSG = {
+  tau_dien: 'Có người để quên cái ô đỏ ở ga Cát Linh. Mang đi tàu điện tới ga Thái Hà, trả ông cụ đứng ở cửa ga. Đừng hỏi tôi là ai.',
+  dep: 'Giữa hồ Tây có chiếc dép tổ ong đang trôi. Thuê thuyền ra vớt hộ tôi. Vớt một chiếc thôi, chiếc kia chủ nó đang đi.',
+  thung: 'Ba thùng xốp trôi trên sông Hồng, gần cầu Long Biên. Thuê ca nô vớt cho sạch sông. Bên trong không có gì đâu, tôi xem rồi.',
+  oto: 'Có bà cụ gần ga Cát Linh muốn đi ô tô một vòng Hồ Gươm. Thuê xe rồi chở bà đi hộ tôi. Chạy êm thôi, bà đang bế con gà.',
+  truc_thang: 'Bay qua hồ Gươm xem hộ Cụ Rùa có nhà không. Tôi gọi mãi cụ không nghe máy.',
+  gap: 'Cảm ơn nhé, đi đủ cả rồi. Ra ga Thái Hà gặp tôi.',
+};
+const TITLES = {
+  tau_dien: ['Chiếc ô đỏ', 'The red umbrella'],
+  dep: ['Chiếc dép tổ ong', 'The honeycomb sandal'],
+  thung: ['Ba thùng xốp', 'Three foam boxes'],
+  oto: ['Bà cụ và con gà', 'The grandma and her chicken'],
+  truc_thang: ['Cụ Rùa từ trên trời', 'Turtle Tower from above'],
+  gap: ['Gặp Số lạ', 'Meeting the stranger'],
+};
+// [icon, vi, en] — registered through achieve.register(), bumped on completion
+const BADGE = {
+  tau_dien: ['☂️', 'Người trả ô', 'Umbrella returned'],
+  dep: ['🩴', 'Cứu hộ dép tổ ong', 'Honeycomb-sandal rescue'],
+  thung: ['📦', 'Sạch một khúc sông', 'One stretch of river cleaned'],
+  oto: ['🐔', 'Tài xế của gà', "The chicken's driver"],
+  truc_thang: ['🚁', 'Thăm Cụ Rùa từ trên trời', 'Turtle Tower visit from above'],
+  gap: ['🤝', 'Bạn của số lạ', 'Friend of the unknown number'],
+};
+const DONE_LINE = {
+  tau_dien: 'Ông cụ: “Ô của tôi đây rồi. Trời nắng chang chang, may quá.”',
+  dep: 'Vớt được chiếc dép tổ ong rồi. Chủ nó hết phải đi cà nhắc.',
+  thung: 'Sông sạch rồi. Ba thùng xốp đã vào bờ.',
+  oto: 'Bà cụ: “Êm quá. Con gà ngủ mất rồi.”',
+  truc_thang: 'Số lạ: "Cụ không có nhà à? Thế để tôi nhắn cụ sau."',
+  gap: 'Số lạ hoá ra là ông cụ quên ô: "Tôi về hưu, chân đau, chẳng đi đâu được. Nhờ cháu đi hộ rồi về kể tôi nghe. Vui lắm!"',
+};
+
+export function create(ctx) {
+  // hand-placed coordinates (metro stations, docks, river) — meaningless under ?map=osm
+  try { if (new URLSearchParams(location.search).get('map') === 'osm') return null; } catch { /* no location */ }
+  const T = ctx.THREE;
+  if (!T) return null;
+
+  // ---------------- save (private key, never touches story saves) ----------------
+  function load() {
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return s; } catch { /* fresh */ }
+    return null;
+  }
+  const sv0 = load();
+  const sv = Object.assign({ v: 1, done: {}, cur: null, parked: null, offer: null, lastAt: 0, playT: 0, need: 0, seen: 0 }, sv0 || {});
+  if (sv0) {
+    // old v1 saves (code116 era): messages were already going out — treat them as
+    // seen and replace the old 10-15 min spacing with the 3 in-game day spacing
+    if (sv.lastAt > 0) sv.seen = 1;
+    if (!sv.seen) sv.need = 0;
+    else if (sv.need < 3600) sv.need = 3600 + Math.random() * 300;
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch { /* full/blocked */ } }
+
+  const A = (id) => (ctx.addons || []).find((a) => a && a.id === id);
+  const gy = (x, z) => { const c = ctx.city; return c && c.groundY ? c.groundY(x, z) : 0; };
+  const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col || '#c39bff'); };
+  const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+
+  // ---------------- fixed spots (resolved lazily once city + addons exist) ----------------
+  let SP = null;
+  function spots() {
+    if (SP) return SP;
+    const c = ctx.city; if (!c) return null;
+    const m = A('metro');
+    const s0 = m && m.stations ? m.stations.find((s) => /Cát Linh/i.test(s.vi || '')) : null;
+    const s2 = m && m.stations ? m.stations.find((s) => /Thái Hà/i.test(s.vi || '')) : null;
+    const lake = LAYOUT.lake || { x: 0, z: 0, rx: 250, rz: 210 };
+    const tb = LAYOUT.turtle || { x: -30, z: 150 };
+    // carDest: drop-off ON LAND beside the east shore of Hoan Kiem.
+    // Scan inland→water along z = lake.z+40, then back off 8 m onto the shore.
+    let carDest = { x: lake.x + lake.rx * 1.05, z: lake.z + 40 };
+    if (c.waterAt) {
+      for (let x = lake.x + lake.rx * 1.35; x > lake.x; x -= 4) {
+        if (c.waterAt(x, lake.z + 40)) { carDest = { x: x + 8, z: lake.z + 40 }; break; }
+      }
+    }
+    const o = {
+      iCat: s0 ? s0.i : 0, iThai: s2 ? s2.i : 2,
+      // plaza in front of the gate: the +0.6 point sat INSIDE the station
+      // building's collider (umbrella spawned unseen inside a wall — probe dbg10)
+      umb: s0 ? { x: s0.ex + 3.2, z: s0.ez + 7.0 } : null,
+      man: s2 ? { x: s2.exitX + 2.4, z: s2.exitZ + 0.4 } : null, // just outside the Thái Hà exit
+      grandma: s0 ? { x: s0.ex - 4.2, z: s0.ez - 1.0 } : null,
+      carDest,
+      turtle: { x: tb.x, z: tb.z },
+      sandal: null, boxes: [],
+    };
+    // dep errand: the sandal floats where the West Lake cruise boat (thuyen_dep)
+    // passes closest to Tran Quoc pagoda — the route ellipse's vertex on the
+    // pagoda axis. The boat loops past it every ~90 s, so a rider picks it up.
+    const th = ctx.thuyen;
+    if (th && th.pg && th.route && th.route.nearPg) {
+      // exact route point: the boat physically passes over the sandal
+      o.sandal = { x: th.route.nearPg.x, z: th.route.nearPg.z };
+    } else if (th && th.pg) {
+      const tl = LAYOUT.tayLake || { x: -560, z: -620 };
+      const ux = tl.x - th.pg.x, uz = tl.z - th.pg.z;
+      const ul = Math.hypot(ux, uz) || 1;
+      const mp = (th.route && th.route.minPg) || 30;
+      let sx = th.pg.x + ux / ul * mp, sz = th.pg.z + uz / ul * mp;
+      if (c.waterAt && !c.waterAt(sx, sz)) {           // safety: walk out to open water
+        for (let r = mp; r <= mp + 60; r += 5) {
+          const qx = th.pg.x + ux / ul * r, qz = th.pg.z + uz / ul * r;
+          if (c.waterAt(qx, qz)) { sx = qx; sz = qz; break; }
+        }
+      }
+      o.sandal = { x: sx, z: sz };
+    }
+    if (c.waterAt) {                                   // three foam boxes on the Red River near Long Bien
+      for (const bx of [1040, 1130, 1220]) {
+        for (let z = -420; z <= -60; z += 10) {
+          if (c.waterAt(bx, z)) { o.boxes.push({ x: bx, z }); break; }
+        }
+      }
+    }
+    if (!o.boxes.length) o.boxes = null;
+    SP = o;
+    return o;
+  }
+  function taskOk(id) {
+    const s = spots(); if (!s) return false;
+    if (id === 'tau_dien' || id === 'gap') return !!(s.umb || s.man) && !!s.man;
+    if (id === 'dep') return !!s.sandal;
+    if (id === 'thung') return !!s.boxes;
+    if (id === 'oto') return !!s.grandma;
+    if (id === 'truc_thang') return !!A('truc_thang');  // errand 5 only when the heli addon exists
+    return false;
+  }
+  function nextTask() {
+    for (const id of ORDER) {
+      if (sv.done[id]) continue;
+      if (id === 'gap' && !ORDER.slice(0, 5).every((k) => sv.done[k])) continue; // 6 waits for all five
+      if (!taskOk(id)) continue;
+      return id;
+    }
+    return null;
+  }
+
+  // ---------------- idle gate — checked at most every 2 s, zero draws ----------------
+  function storyBusyNow() {
+    const ms = ctx.missions;
+    const story = A('story');
+    return !!(ms && ms.active) || !!(story && story.busy && story.busy());
+  }
+  function gigBusyNow() {
+    const g = A('gig');
+    return !!(g && g.state && g.state.order);
+  }
+  function grabBusyNow() {                             // player is a passenger on the scooter
+    const g = ctx.grab;
+    return !!(g && g.state && g.state.phase === 'riding');
+  }
+  function rideBusyNow() {                             // on a train, boat or helicopter
+    const m = A('metro'); if (m && m.ride) return true;
+    if (ctx.thuyen && ctx.thuyen.riding) return true;
+    const p = ctx.player && ctx.player.state;
+    const v = p && p.vehicle;
+    if (v && (v.type === 'heli' || v.type === 'swan' || v.type === 'canoe' || v.onWater)) return true;
+    return false;
+  }
+  function ch1m5Done() {                               // first message only after story mission 5
+    const story = A('story');
+    try { if (story && story.debug && story.debug.info) { const d = story.debug.info().done; if (Array.isArray(d) && d.indexOf('ch1m5') >= 0) return true; } } catch { /* guard */ }
+    try { const s = JSON.parse(localStorage.getItem('hanoi36_story')); if (s && Array.isArray(s.done) && s.done.indexOf('ch1m5') >= 0) return true; } catch { /* guard */ }
+    return false;
+  }
+  function idleNow() {
+    const st = ctx.state; if (!st || !st.started || st.paused) return false;
+    const p = ctx.player && ctx.player.state; if (!p || p.dead) return false;
+    if (storyBusyNow() || gigBusyNow() || grabBusyNow() || rideBusyNow()) return false;
+    const pol = ctx.police;
+    if (pol && ((pol.stars || 0) > 0 || (pol.heat || 0) > 0)) return false;
+    const hud = ctx.hud;
+    if (hud && ((hud.shopIsOpen && hud.shopIsOpen()) || hud.bigMapOpen)) return false;
+    if (ctx.mmenu && ctx.mmenu.isOpen) return false;
+    return true;
+  }
+  function gateOk() {                                  // full offer conditions
+    if (sv.cur || sv.parked || sv.offer) return false;
+    if (!idleNow()) return false;
+    if (!ch1m5Done()) return false;                    // sau khi xong nhiệm vụ 5
+    if (sv.seen && sv.playT - sv.lastAt < sv.need) return false;   // >= 3 in-game days apart
+    const id = nextTask(); if (!id) return false;
+    return id;                                        // money no longer blocks: the phone shows the price
+  }
+  function buzz() {                                    // phone vibrates gently (same CSS class)
+    const root = document.getElementById('ph-root');
+    if (!root) return;
+    root.classList.add('ph-buzz');
+    clearTimeout(buzz._t);
+    buzz._t = setTimeout(() => root.classList.remove('ph-buzz'), 1900);
+  }
+  function makeOffer(id) {
+    sv.offer = id; sv.seen = 1; sv.lastAt = sv.playT; sv.need = 3600 + Math.random() * 300; save();
+    buzz();
+    toast('Có tin nhắn từ Số lạ. Bấm I mở điện thoại ra đọc.', 'New message from an unknown number — press I to read it', '#c39bff');
+  }
+
+  // ---------------- props & NPCs — only while an errand is active (≤4 extra draws) ----------------
+  const lam = (c) => new T.MeshLambertMaterial({ color: c });
+  let sceneFor = null;                 // errand id currently built
+  let sceneObjs = [];                  // groups added to the scene
+  let props = [];                      // bobbing water props {g, y0, ph}
+
+  function keep(g) { if (ctx.scene) ctx.scene.add(g); sceneObjs.push(g); return g; }
+  function clearScene() {
+    for (const g of sceneObjs) {
+      if (ctx.scene) ctx.scene.remove(g);
+      g.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
+      });
+    }
+    sceneObjs = []; props = [];
+  }
+
+  // closed red umbrella stuck in the ground (visible from ~15 m)
+  function propUmbrella(x, z, tilt) {
+    const g = new T.Group();
+    const shaft = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.95, 6), lam(0x37474F));
+    shaft.position.y = 0.47;
+    const bundle = new T.Mesh(new T.CylinderGeometry(0.055, 0.08, 0.5, 8), lam(0xC62828));
+    bundle.position.y = 0.62;
+    const tip = new T.Mesh(new T.ConeGeometry(0.06, 0.18, 8), lam(0xC62828));
+    tip.position.y = 0.95;
+    g.add(shaft, bundle, tip);
+    g.position.set(x, gy(x, z), z);
+    g.rotation.z = tilt || 0.08;
+    g.name = 'bianprop';
+    return keep(g);
+  }
+  // honeycomb slide sandal floating on the water
+  function propSandal(x, z) {
+    const g = new T.Group();
+    const sole = new T.Mesh(new T.BoxGeometry(0.46, 0.06, 0.22), lam(0xFF7043));
+    const strap = new T.Mesh(new T.BoxGeometry(0.2, 0.05, 0.24), lam(0xE64A19));
+    strap.position.set(-0.06, 0.05, 0);
+    g.add(sole, strap);
+    const y0 = -0.36;
+    g.position.set(x, y0, z);
+    g.rotation.y = 1.1;
+    g.name = 'bianprop';
+    keep(g);
+    props.push({ g, y0, ph: Math.random() * 6 });
+    return g;
+  }
+  // white styrofoam box floating on the river
+  function propBox(x, z, i) {
+    const g = new T.Mesh(new T.BoxGeometry(0.5, 0.42, 0.5), lam(0xF5F5F0));
+    const y0 = 0.1;
+    g.position.set(x, y0, z);
+    g.rotation.y = i * 0.7;
+    g.name = 'bianprop';
+    keep(g);
+    props.push({ g, y0, ph: i * 2.1 });
+    return g;
+  }
+
+  // skinned NPC from the shared char lib; returns the wrapper group or null
+  function makeNPC(tpl, pal, x, z, face, extra) {
+    const lib = getLib();
+    if (!lib || !lib.spawn || !ctx.scene) return null;
+    const grp = new T.Group();
+    let ch = null;
+    try { ch = lib.spawn(tpl, { palette: pal, shadow: false, pose: 'stand' }); } catch { ch = null; }
+    if (!ch) return null;
+    grp.add(ch.group);
+    grp.position.set(x, gy(x, z), z);
+    grp.rotation.y = face || 0;
+    if (extra) extra(grp);
+    grp.name = 'biannpc';
+    keep(grp);
+    grp.updateMatrixWorld(true);                       // warm-up like sidejobs/story
+    ch.group.traverse((o) => { if (o.isSkinnedMesh && o.skeleton) { try { o.skeleton.update(); } catch (e) { /* warm only */ } } });
+    return grp;
+  }
+  const OLD_MAN = { skin: 0xD99A5B, shirt: 0x78909C, pants: 0x455A64, shoes: 0x33261E, hair: 0xE0E0E0 };
+  // lighter browns than the literal áo-nâu hex: 0x5D4037 rendered near-black
+  // in shots (probe bs_ba) — spec says a clearly brown áo
+  const GRANDMA = { skin: 0xE8B07E, shirt: 0x8D6E63, pants: 0x6D4C41, shoes: 0x3E2723, hair: 0xBDBDBD };
+  function cane(grp) {
+    const c = new T.Mesh(new T.CylinderGeometry(0.018, 0.022, 1.0, 6), lam(0x6D4C41));
+    c.position.set(0.34, 0.5, 0.14);
+    grp.add(c);
+  }
+  function chicken(grp) {                              // in the grandma's arms
+    const body = new T.Mesh(new T.SphereGeometry(0.12, 10, 8), lam(0xF5F5F5));
+    body.position.set(0.3, 1.02, 0.16);
+    body.scale.set(1, 0.9, 1.25);
+    const head = new T.Mesh(new T.SphereGeometry(0.06, 8, 6), lam(0xF5F5F5));
+    head.position.set(0.3, 1.17, 0.3);
+    const beak = new T.Mesh(new T.ConeGeometry(0.02, 0.06, 5), lam(0xF39C12));
+    beak.position.set(0.3, 1.17, 0.38);
+    beak.rotation.x = Math.PI / 2;
+    grp.add(body, head, beak);
+  }
+
+  function rebuildScene(force) {
+    const id = sv.cur ? sv.cur.id : null;
+    if (!force && id === sceneFor) return;
+    if (id && !spots()) return;        // city/addons not ready yet — retry next tick
+    clearScene();
+    sceneFor = id;
+    if (!id) return;
+    const s = spots();
+    const d = sv.cur.data || {};
+    if (id === 'tau_dien') {
+      if (!d.got && s.umb) propUmbrella(s.umb.x, s.umb.z, 0.1);
+      if (s.man) makeNPC(0, OLD_MAN, s.man.x, s.man.z, Math.PI * 0.5, cane);
+    } else if (id === 'dep') {
+      if (s.sandal && !d.got) propSandal(s.sandal.x, s.sandal.z);
+    } else if (id === 'thung') {
+      (s.boxes || []).forEach((b, i) => { if (!d.got || !d.got[i]) propBox(b.x, b.z, i); });
+    } else if (id === 'oto') {
+      if (!d.picked && s.grandma) makeNPC(7, GRANDMA, s.grandma.x, s.grandma.z, Math.PI * 1.5, chicken);
+    } else if (id === 'gap') {
+      if (s.man) { makeNPC(0, OLD_MAN, s.man.x, s.man.z, Math.PI * 0.5, cane); propUmbrella(s.man.x + 0.6, s.man.z + 0.3, -0.06); }
+    }
+  }
+
+  // ---------------- badge + completion ----------------
+  function finish(id) {
+    sv.done[id] = Date.now();
+    const ach = A('achieve');
+    if (ach && typeof ach.bump === 'function') { try { ach.bump('bian_' + id); } catch (e) { /* badge optional */ } }
+    sv.cur = null; sv.parked = null; save();
+    rebuildScene(true);
+    // the achieve addon shows its own "🏅 THÀNH TỰU" toast on bump — don't double up
+    toast(DONE_LINE[id], 'Badge: ' + BADGE[id][1], '#8f8');
+  }
+  function abandon(quiet) {
+    if (!sv.cur && !sv.parked) return;
+    sv.cur = null; sv.parked = null; save();
+    rebuildScene(true);
+    if (!quiet) toast('Bỏ việc này rồi. Không sao, hôm khác Số lạ lại nhắn.', 'Errand dropped — the stranger will text again another day.', '#c39bff');
+  }
+
+  // ---------------- progress — 2 checks per second while an errand is active ----------------
+  function target() {
+    if (!sv.cur) return null;
+    const s = spots(); if (!s) return null;
+    const d = sv.cur.data || {};
+    switch (sv.cur.id) {
+      case 'tau_dien': return d.stage === 1 ? s.man : (s.umb || s.man);
+      case 'dep': return s.sandal;
+      case 'thung': {
+        const p = ctx.player && ctx.player.state;
+        let best = null, bd = Infinity;
+        (s.boxes || []).forEach((b, i) => {
+          if (d.got && d.got[i]) return;
+          const dd = p ? dist(p.x, p.z, b.x, b.z) : 0;
+          if (dd < bd) { bd = dd; best = b; }
+        });
+        return best;
+      }
+      case 'oto': return d.stage === 1 ? s.carDest : s.grandma;
+      case 'truc_thang': return s.turtle;
+      case 'gap': return s.man;
+    }
+    return null;
+  }
+
+  function progress() {
+    const p = ctx.player && ctx.player.state; if (!p) return;
+    rebuildScene();
+    // story mission or Grap order taken mid-errand -> stash, restore when clear
+    if (sv.cur && !sv.parked && (storyBusyNow() || gigBusyNow())) {
+      sv.parked = sv.cur; sv.cur = null; save(); rebuildScene(true);
+      toast('Việc của Số lạ tạm để đó, xong nhiệm vụ này rồi làm tiếp.', 'Errand stashed — it comes back after this mission.', '#c39bff');
+      return;
+    }
+    if (sv.parked && !sv.cur && !storyBusyNow() && !gigBusyNow() && !p.dead) {
+      sv.cur = sv.parked; sv.parked = null; save(); rebuildScene(true);
+      toast('Số lạ: “Việc mình nhờ làm đến đâu rồi?”', 'The stranger asks about the stashed errand.', '#c39bff');
+    }
+    const cur = sv.cur; if (!cur) return;
+    if (p.dead) { abandon(true); toast('Số lạ: “Thôi, để dịp khác vậy.”', 'Errand cancelled — no penalty.', '#c39bff'); return; }
+    const s = spots(); if (!s) return;
+    cur.data = cur.data || {};
+    const d = cur.data;
+    if (cur.id === 'tau_dien') {
+      if (d.stage === 0 && s.umb && dist(p.x, p.z, s.umb.x, s.umb.z) < 2.6) {
+        d.stage = 1; d.got = 1; save(); rebuildScene(true);
+        toast('Nhặt được cái ô đỏ rồi. Đi tàu điện tới ga Thái Hà trả ông cụ.', 'Red umbrella in hand — take the metro to Thai Ha.', '#8f8');
+      }
+      const m = A('metro');
+      if (m && m.ride) {
+        if (m.ride.from === s.iCat) d.fromIdx = s.iCat;
+        if (m.ride.to === s.iThai) d.toIdx = s.iThai;
+      } else if (d.fromIdx === s.iCat && d.toIdx === s.iThai) d.rode = true;
+      if (d.stage === 1 && s.man) {
+        const dm = dist(p.x, p.z, s.man.x, s.man.z);
+        if (dm < 3.0 && d.rode) { finish('tau_dien'); return; }
+        if (dm < 3.0 && !d.hinted) {
+          d.hinted = 1; save();
+          toast('Ông cụ: "Ô này phải đi tàu điện tới mới đúng ô của tôi." Ra ga Cát Linh đi tàu đã.', 'The old man waits — ride the metro from Cat Linh first.', '#ffb74d');
+        }
+      }
+    } else if (cur.id === 'dep') {
+      if (s.sandal && !d.got && dist(p.x, p.z, s.sandal.x, s.sandal.z) < 4.0) {
+        d.got = 1; finish('dep');
+      }
+    } else if (cur.id === 'thung') {
+      d.got = d.got || [0, 0, 0];
+      let changed = false;
+      (s.boxes || []).forEach((b, i) => {
+        if (d.got[i]) return;
+        if (dist(p.x, p.z, b.x, b.z) < 5.5) { d.got[i] = 1; changed = true; }
+      });
+      if (changed) { save(); rebuildScene(true); toast('Vớt được một thùng xốp rồi.', 'One foam box scooped.', '#8f8'); }
+      if (d.got[0] && d.got[1] && d.got[2]) finish('thung');
+    } else if (cur.id === 'oto') {
+      const vt = p.vehicle && p.vehicle.type;
+      if (d.stage === 0 && vt === 'car' && s.grandma && dist(p.x, p.z, s.grandma.x, s.grandma.z) < 3.5) {
+        d.stage = 1; d.picked = 1; save(); rebuildScene(true);
+        toast('Bà cụ đã lên xe, tay còn bế con gà. Chạy êm thôi.', 'Grandma is in, chicken and all — drive smoothly.', '#8f8');
+      }
+      if (d.stage === 1) {
+        const sp = p.speed || 0;
+        if (!d.rude && d.prevSp !== undefined && d.prevSp - sp > 9 && sp < 7) {
+          d.rude = 1; save();
+          toast('Bà cụ: "Từ từ thôi cháu, gà nó đẻ ra xe bây giờ!"', 'Grandma: slow down, mind the chicken!', '#ffb74d');
+        }
+        d.prevSp = sp;
+        if (dist(p.x, p.z, s.carDest.x, s.carDest.z) < 18) { finish('oto'); return; }
+      }
+    } else if (cur.id === 'truc_thang') {
+      const py = p.y || (p.vehicle && p.vehicle.state && p.vehicle.state.y) || 0;
+      if (dist(p.x, p.z, s.turtle.x, s.turtle.z) < 40 && py > 12) {
+        d.t = (d.t || 0) + 0.5;               // progress() ticks at 2 Hz
+        if (d.t >= 5) finish('truc_thang');
+      }
+    } else if (cur.id === 'gap') {
+      if (s.man && dist(p.x, p.z, s.man.x, s.man.z) < 3.0) finish('gap');
+    }
+  }
+
+  function gateTick() {
+    if (sv.offer || sv.cur || sv.parked) return;
+    const id = gateOk();
+    if (id) makeOffer(id);
+  }
+  let gateT = 0, progT = 0, saveT = 0, bobT = 0;
+  function update(h) {
+    if (!ctx.state || !ctx.state.started || ctx.state.paused) return;
+    gateT += h; progT += h;
+    if (progT >= 0.5) { progT = 0; progress(); }
+    if (gateT >= 2) { gateT = 0; gateTick(); }
+  }
+  function frame(dt) {
+    if (!ctx.state || !ctx.state.started || ctx.state.paused) return;
+    sv.playT += dt;                                  // real play seconds for the 3-day gap
+    bobT += dt;
+    for (const pr of props) {                        // bob with the water — active errands only
+      pr.g.position.y = pr.y0 + Math.sin(bobT * 1.8 + pr.ph) * 0.07;
+      pr.g.rotation.z = Math.sin(bobT * 1.3 + pr.ph) * 0.09;
+    }
+    saveT += dt;
+    if (saveT > 30) { saveT = 0; save(); }
+  }
+
+  // ---------------- phone app "Số lạ" ----------------
+  function appScreen() {
+    return {
+      html(api) {
+        const h = api.head('Số lạ', 'Unknown number');
+        if (sv.offer) {
+          const id = sv.offer;
+          // short of money for the ticket/rental? say the price BEFORE the ask
+          const money = (ctx.player && ctx.player.state && ctx.player.state.money) || 0;
+          const fee = FEE[id] || 0;
+          const price = fee > 0 && money < fee
+            ? `<div class="ph-hint" style="margin-bottom:6px">${PRICE[id]} ${api.fmtVND(fee)}. Cháu đang thiếu ${api.fmtVND(fee - money)}.</div>`
+            : '';
+          return h + price +
+            `<div class="ph-card" style="text-align:left"><div style="font-size:10px;opacity:.65;letter-spacing:1px;margin-bottom:5px">SỐ LẠ · BÂY GIỜ</div>` +
+            `<div style="font-size:12.5px;line-height:1.5">${api.esc(MSG[id])}</div></div>` +
+            `<div style="display:flex;gap:8px;margin-top:9px">` +
+            `<button class="ph-btn" data-act="x:go" style="flex:1"><span class="em">👍</span>Đi</button>` +
+            `<button class="ph-btn" data-act="x:later" style="flex:1"><span class="em">🕐</span>Để sau</button></div>` +
+            `<div class="ph-hint">Một việc mỗi lần · vé/thuê trả đúng giá thường · chỉ thưởng huy hiệu</div>` + api.msgHtml();
+        }
+        if (sv.cur) {
+          const t = TITLES[sv.cur.id] || ['', ''];
+          return h +
+            `<div class="ph-card" style="text-align:left"><div style="font-weight:800">${api.esc(t[0])}</div>` +
+            `<div style="font-size:11px;opacity:.8;margin-top:5px;line-height:1.45">${api.esc(MSG[sv.cur.id])}</div></div>` +
+            (sv.parked ? '<div class="ph-hint">Việc đang tạm cất — xong nhiệm vụ chính sẽ tự quay lại.</div>' : '') +
+            `<button class="ph-btn" data-act="x:drop" style="margin-top:9px"><span class="em">🗑</span>Bỏ việc này</button>` + api.msgHtml();
+        }
+        const n = ORDER.filter((k) => sv.done[k]).length;
+        return h + `<div class="ph-card" style="text-align:center;opacity:.75">Không có tin nhắn mới.` +
+          `<br><span style="font-size:10.5px">Đã giúp số lạ ${n}/6 việc</span></div>`;
+      },
+      act(a, api) {
+        if (a === 'go' && sv.offer) {
+          const id = sv.offer;
+          sv.cur = { id, data: { stage: 0 } }; sv.offer = null; sv.need = 3600 + Math.random() * 300; save();
+          rebuildScene(true);
+          api.close();
+          toast('Nhận rồi! Bấm M, tìm dấu "?" màu tím.', 'Accepted — press M, look for the purple "?" mark.', '#c39bff');
+          return;
+        }
+        if (a === 'later' && sv.offer) {
+          sv.offer = null; sv.lastAt = sv.playT; sv.need = 3600 + Math.random() * 300; save();
+          api.msg('Để sau. Số lạ nhắn lại sau vậy.');
+          return;
+        }
+        if (a === 'drop') {
+          abandon();                              // toasts the "bỏ việc" line
+        }
+      },
+    };
+  }
+
+  // purple "?" map mark — only after pressing "Đi" (canvas 2D, no extra GL draws)
+  function mapLayer(g, W2M, S, big) {
+    if (!sv.cur || sv.parked) return;
+    const t = target(); if (!t) return;
+    const xy = W2M(t.x, t.z);
+    if (!xy) return;
+    const k = S / 360;
+    const r = (big ? 9 : 7.5) * k;
+    // pin style: the '?' bubble sits ABOVE the spot. Buffered POI icons (metro
+    // stations, cameras — mapicons flush runs after every layer) would swallow
+    // a bubble centred on the spot itself.
+    const by = xy[1] - r * 1.7;
+    g.save();
+    g.strokeStyle = '#8e44ad'; g.lineWidth = Math.max(1.5, 2.2 * k);
+    g.beginPath(); g.moveTo(xy[0], xy[1]); g.lineTo(xy[0], by + r * 0.6); g.stroke();
+    g.beginPath(); g.arc(xy[0], xy[1], Math.max(2, r * 0.38), 0, Math.PI * 2);
+    g.fillStyle = '#8e44ad'; g.fill();
+    g.beginPath(); g.arc(xy[0], by, r, 0, Math.PI * 2);
+    g.fillStyle = '#8e44ad'; g.fill();
+    g.lineWidth = Math.max(1, 1.6 * k); g.strokeStyle = 'rgba(255,255,255,.92)'; g.stroke();
+    g.fillStyle = '#fff';
+    g.font = `800 ${Math.round(r * 1.35)}px system-ui, sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    // big map discards fillText below 1.9x zoom unless g.imp
+    g.imp = true; g.fillText('?', xy[0], by + r * 0.06); g.imp = false;
+    g.restore();
+  }
+
+  // small test/debug handle — GH === ctx (same idea as the dogthief addon's ctx.dogthief)
+  ctx.bian = {
+    get sv() { return sv; },
+    get target() { return target(); },
+    spots: () => spots(),
+    fees: FEE,
+    force(id) { if (ORDER.includes(id)) { sv.cur = null; sv.parked = null; makeOffer(id); } },
+    accept() {                                    // mirrors the phone "Đi" button, for tests
+      if (!sv.offer) return false;
+      sv.cur = { id: sv.offer, data: { stage: 0 } }; sv.offer = null;
+      sv.need = 3600 + Math.random() * 300; save(); rebuildScene(true); return true;
+    },
+    drop() { abandon(); },
+    mature() { sv.seen = 1; sv.lastAt = sv.playT - 999999; sv.need = 0; },  // test only: the 3-day gap is up
+  };
+
+  return {
+    id: 'bi_an',
+    key() { return false; },                       // never eats a key
+    start() {
+      const ph = A('phone');
+      if (ph && typeof ph.registerApp === 'function') {
+        try {
+          ph.registerApp({
+            id: 'sola', icon: '❓', vi: 'Số lạ', en: 'Unknown number',
+            bg: 'linear-gradient(135deg,#8e24aa,#4a148c)', open: () => appScreen(),
+          });
+        } catch { /* optional */ }
+      }
+      const ach = A('achieve');
+      if (ach && typeof ach.register === 'function') {
+        for (const id of ORDER) {
+          const b = BADGE[id];
+          try {
+            ach.register({
+              id: 'bian_' + id, icon: b[0], vi: b[1], en: b[2],
+              hvi: 'Việc bí ẩn: ' + TITLES[id][0], hen: 'Mystery errand: ' + TITLES[id][1],
+              c: 'bian_' + id, goal: 1,
+            });
+          } catch { /* badge optional */ }
+        }
+      }
+      if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
+        try { ctx.hud.addMapLayer(mapLayer); } catch { /* optional */ }
+      }
+      rebuildScene(true);                          // restore an active errand after a page reload
+    },
+    update, frame,
+    helpTitle: ['Việc bí ẩn', 'Mystery errands'],
+    help: [
+      { key: 'I', vi: 'Điện thoại → app “Số lạ”: đọc tin nhắn, chọn Đi hoặc Để sau', en: 'Phone → "Unknown number" app: read the text, pick Go or Later' },
+      { key: '', vi: 'Nhận rồi thì dấu “?” tím trên bản đồ chỉ chỗ cần tới — bỏ bất cứ lúc nào trong app', en: 'Once accepted, a purple "?" on the map marks the spot — quit anytime in the app' },
+    ],
+  };
+}

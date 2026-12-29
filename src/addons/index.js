@@ -64,4 +64,5 @@ export const ADDONS = [
   'muon_cau',    // code121: Long Bien bridge from the original Sketchfab model (lazy, < 450 m)
   'oto',         // thuê/trả ô tô điện VF tại 2 điểm (VIEC code115) — chạy cuối để
                  // nhận KeyE/KeyH sau nearby/feedui/redlight, không nuốt phím của ai
+ 'bi_an',       // việc bí ẩn "Số lạ" nhắn (VIEC code146) — chạy cuối, không nuốt phím
 ];
