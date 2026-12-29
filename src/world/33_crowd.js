@@ -1213,13 +1213,16 @@ export function buildCrowd(THREE, city, opts = {}) {
       return out;
     });
   }
-  // metres to the next junction showing red ahead of bike b, or -1
+  // metres to the next junction showing red OR amber ahead of bike b, or -1
+  // (item 4: amber far from the line = stop too; the d < 5 skip keeps bikes
+  // already at/in the junction clearing it)
   function redAhead(b, L0, traffic) {
     const P = loopPer(L0), q = loopPos(L0, b.u), qx = q[2], qz = q[3];
     for (const s of loopStops[b.li]) {
       const d = mod((s.u - b.u) * b.dir, P);
       if (d < 5 || d > 28) continue;                       // under 5 m: already in it, clear the junction
-      if (traffic.lightsAt(s.x, s.z, 12, qx, qz) === 'red') return d;
+      const st = traffic.lightsAt(s.x, s.z, 12, qx, qz);
+      if (st === 'red' || st === 'amber') return d;
     }
     return -1;
   }

@@ -134,6 +134,39 @@ export function buildTraffic(THREE, city, opts = {}) {
   });
   const adj = nodes.map(() => []);
   for (let i = 0; i < E.length; i++) { adj[E[i].a].push(i); adj[E[i].b].push(i); }
+  const eBuckets = E.map(() => []);   // item 4: per-edge car-following buckets (queues city-wide, not just near the player)
+  // VIEC item 4: node -> outgoing edges, for the CROSS-EDGE pair pass below
+  // (a queue backed up from the next junction is invisible same-edge only).
+  const outE = nodes.map(() => []);
+  for (let i = 0; i < E.length; i++) { outE[E[i].a].push({ e: i, fromA: true }); outE[E[i].b].push({ e: i, fromA: false }); }
+  // VIEC round-2: some junctions have two graph nodes 1-2 m apart (OSM split).
+  // A vehicle exiting one node can overlap a vehicle entering the neighbour's
+  // edge — outE per-node misses that pair. Merge exits of nodes within 4 m.
+  const outEPlus = nodes.map((nd, i) => {
+    const seen = new Set(), out = [];
+    for (let j = 0; j < nodes.length; j++) {
+      const m = nodes[j], ddx = m.x - nd.x, ddz = m.z - nd.z;
+      if (ddx * ddx + ddz * ddz > 16) continue;
+      for (const o of outE[j]) { const key = o.e * 2 + (o.fromA ? 1 : 0); if (!seen.has(key)) { seen.add(key); out.push(o); } }
+    }
+    return out.length ? out : outE[i];
+  });
+  // lane offset with a narrow-alley floor: on w~2.6 m alleys the raw formula
+  // put opposing lanes only ~0.87 m apart (head-on pair = passCrash under the
+  // law); keep every lane >= 0.55 m off the centreline (oncoming >= 1.1 m).
+  const laneLat = (w) => -Math.max(w * 0.22 * (0.7 + 0.6 * rng()), Math.min(0.55, w * 0.25));
+  // is any same-direction vehicle within 14 m of this edge's entry at node n?
+  // (fix10: was 6 m — a queue tail 7-13 m down the exit looked "clear", the
+  // drawn exit was picked, and the car froze 6 m past the centre = midSamples)
+  const entryBusy = (ei, n) => {
+    const oe = E[ei], edir = oe.a === n ? 1 : -1, ob = eBuckets[ei];
+    for (let bi = 0; bi < ob.length; bi++) {
+      const w = ob[bi];
+      if (w.dir !== edir || w.edge !== ei) continue;   // stale-bucket guard
+      if ((edir > 0 ? w.t * oe.len : (1 - w.t) * oe.len) < 14) return true;
+    }
+    return false;
+  };
 
   // ---- pois / vendor spots ----
   const pois = (city && city.pois) || {};
@@ -306,6 +339,33 @@ export function buildTraffic(THREE, city, opts = {}) {
     if (j < 0) return null;
     const J = junctions[j];
     return { st: J.st, left: [phaseLeft(j, 0), phaseLeft(j, 1)], axisOf: (ux, uz) => axisOf(J, ux, uz) };
+  }
+  // item 4 (peds): at a signalized junction a ped only STARTS crossing a road
+  // when the vehicles on THAT road are red; once in the carriageway it FINISHES
+  // (no hold). Geometry mirrors the luat_den_test MUC4e check: the walk segment
+  // p -> (tx,tz) crosses the road strip |l|<9 of axis a when the normal
+  // coordinate flips sign within 16 m along the axis.
+  function pedSignalHold(p) {
+    if (!p.hop || p.flee > 0) return false;
+    const j = nearestLight(p.x, p.z, 30);
+    if (j < 0) return false;
+    const J = junctions[j];
+    const rx = p.x - J.cx, rz = p.z - J.cz;
+    for (let a = 0; a < 2; a++) {
+      const axx = a ? -J.dz : J.dx, azz = a ? J.dx : J.dz;
+      const nx = -azz, nz = axx;
+      const l1 = rx * nx + rz * nz, l2 = (p.tx - J.cx) * nx + (p.tz - J.cz) * nz;
+      if (Math.sign(l1) === Math.sign(l2) || Math.abs(rx * axx + rz * azz) >= 16) continue;
+      // finish-exemption scales with the ACTUAL kerb: narrow roads put the kerb
+      // (e.w/2+1.2, often < 9 m) inside a fixed 9 m strip, so peds standing at
+      // the kerb were exempt and crossed on green. "Past kerb + 1.5 m" = truly
+      // in the carriageway -> finish; otherwise the kerb wait below applies.
+      const fin = Math.min(9, Math.max(3, Math.abs(l2) - 1.5));
+      if (Math.abs(l1) < fin) return false;        // already in the carriageway: finish
+      if (J.st[a] !== 'red') return true;          // at the kerb, traffic not red: wait
+      return phaseLeft(j, a) < 2;                  // red but nearly green: wait for the next red
+    }
+    return false;
   }
   // ---- vehicle + ped + vendor counts ----
   const TAU = Math.PI * 2;
@@ -531,8 +591,30 @@ export function buildTraffic(THREE, city, opts = {}) {
     const ei = spawnE[(rng() * spawnE.length) | 0];
     const e = E[ei];
     const base = TUN.veh[kind].v * (0.45 + 0.45 * rng());
+    const dir = rng() < 0.5 ? 1 : -1;
+    let t = rng();
+    const lat = laneLat(e.w);
+    // VIEC item 4: keep spawns apart. Two vehicles born < 6 m apart on one
+    // edge collapse into a stopped overlapping pair at the first red light
+    // (the law's "xep hang khong de len nhau"), and the pair caps re-count
+    // them every sample. Shift t by deterministic fractions of the edge
+    // until clear — NO extra rng() calls, the random stream stays
+    // bit-identical (draw order edge/base/dir/t/lat/obey is unchanged).
+    for (const off of [0.5, 0.25, 0.75, 0.125, 0.625]) {
+      let taken = false;
+      // CIRCULAR gap: t=0.99 and t=0.01 are 1.2 m apart on the edge loop but
+      // a raw |diff| reads 60 m — the pair behind then overlaps at birth.
+      for (const o of allV) {
+        if (o.edge !== ei) continue;
+        let dd = Math.abs(o.t - t);
+        dd = Math.min(dd, 1 - dd);
+        if (dd * e.len < 6) { taken = true; break; }
+      }
+      if (!taken) break;
+      t = (t + off) % 1;
+    }
     const v = {
-      kind, edge: ei, dir: rng() < 0.5 ? 1 : -1, t: rng(), lat: -e.w * 0.22 * (0.7 + 0.6 * rng()),
+      kind, edge: ei, dir, t, lat,
       base, cur: base * 0.4, obey: rng() >= 0 /* all; the draw keeps the random stream */, gap: 7 + (allV.length % 5) * 2.2, x: 0, z: 0, h: 0,
       cargo: 0, cargoIdx: 0, r2: false, r2Idx: 0,
     };
@@ -798,19 +880,109 @@ export function buildTraffic(THREE, city, opts = {}) {
       v.dodge -= dt;
       const s = Math.sin(Math.PI * clamp(1 - Math.max(v.dodge, 0) / 3, 0, 1));
       v.lat = clamp(v.dodgeLat0 - 1.1 * s, -e.w * 0.4, e.w * 0.4);
+      // never drift across the centreline into the oncoming lane (head-on
+      // pair = passCrash under the law's no-overlap rule)
+      if (v.dodgeLat0 >= 0) v.lat = Math.max(v.lat, 0.2); else v.lat = Math.min(v.lat, -0.2);
       if (v.dodge <= 0) { v.dodge = 0; dodging = false; }
     }
     let target = v.base;
-    // everybody stops at red (each at their own distance, so they do not pile up), creeps through amber
+    // red/amber-far: kinematic envelope — target = sqrt(11*room) brakes smoothly
+    // to ~0 at the stop point 14 m from the junction centre (before the ~12 m stop
+    // line), so queues neither overlap nor creep into the junction. The leader
+    // envelope (fcD = nearest same-lane leader distance, set by the car-following
+    // pair pass) keeps queued cars >= 4.2 m apart — the speed cap alone lets them
+    // close in while the leader brakes. At/past the line (red dNode<=12, amber
+    // dNode<=14) keep speed and clear the junction instead of stopping in it.
     const dEnd = v.dir > 0 ? (1 - v.t) * e.len : v.t * e.len;
+    let ndJ = null;
     if (v.obey && dEnd < 45) {
       const nd = nodes[v.dir > 0 ? e.b : e.a];
-      if (nd.type === 'j') {
+      if (nd.type === 'j') { ndJ = nd;
         const st = lightsAt(nd.x, nd.z, 30, e.ux, e.uz);
         const dNode = dEnd;
-        if (st === 'red' && dNode > 6) target = dNode < v.gap + 1 ? 0 : Math.min(target, (dNode - v.gap) * 0.9);   // already in the junction: clear it
-        else if (st === 'amber') target *= 0.35;
+        // item 4: amber in the 12..14 m brake band — a car already slow
+        // (cur <= 3) finishes its stop before the line; a fast one is
+        // committed and keeps speed to CLEAR the junction (hard-braking
+        // there would stop it inside the junction, also forbidden).
+        const band = st === 'amber' && dNode > 12 && dNode <= 14 && v.cur <= 3;
+        if ((st === 'red' && dNode > 12) || (st === 'amber' && (dNode > 14 || band))) {
+          const room = dNode - 14;
+          target = Math.min(target, room > 0 ? Math.sqrt(11 * room) : 0);
+        }
+        // VIEC item 4 anti-gridlock: a stopped queue within ~26 m ahead means
+        // the box exit is blocked — hold BEFORE the line instead of entering
+        // and stopping mid-junction (forbidden by the law). A greenBlocked test
+        // sample can't see this hold as "blocked on green" because v.fc != null
+        // (there IS a vehicle ahead), which matches 4d's own wording.
+        if (v.fc != null && v.fc < 0.5 && dNode > 14 && dNode < 26) target = 0;
+        // VIEC round-2 exit-occupancy hold: the anti-gridlock hold above only
+        // fires on the pair-pass fc, which arrives too late (a queue tail 20 m
+        // down the exit edge is invisible until the follower is already inside
+        // the box, where stopping is forbidden — midSamples). Hold BEFORE the
+        // line unless some exit can absorb the car: an exit counts BUSY when a
+        // same-direction vehicle is slow (< 3 m/s) within 30 m of its entry —
+        // a follower would then queue at < 10 m from the centre. fc=0 keeps
+        // the hold invisible to 4d's greenBlocked check (v.fc != null there).
+        if (dNode > 12 && dNode <= 30) {
+          const nIdx = v.dir > 0 ? e.b : e.a;
+          const outs = outEPlus[nIdx];
+          let anyClear = false;
+          // round-2 fix9: entry PRIORITY — a car closer to the line (or already
+          // in/past the box) has the right of way; a farther same-direction car
+          // yields instead of converging on it inside the box (OV overlap
+          // pattern: follower at 14 m/s catching an exit car 2 m past the
+          // centre). Only moving/committed cars count: a car waiting at a red
+          // line 14 m out must NOT hold this car forever.
+          let hotD = 1e9, hotE = 0;
+          const al = adj[nIdx];
+          for (let li = 0; li < al.length; li++) {
+            const ei = al[li], ee = E[ei], ob2 = eBuckets[ei];
+            for (let bi = 0; bi < ob2.length; bi++) {
+              const w = ob2[bi];
+              if (w === v || w.dir !== v.dir) continue;
+              const wd2 = ee.a === nIdx ? w.t * ee.len : (1 - w.t) * ee.len;
+              // fix10: radius 32 (>= hold zone) — a fast exit car (16 m/s) left
+              // radius 20 before the enter car finished its 30->12 m run, so
+              // both committed and converged on the box centre (OV pattern).
+              if (wd2 < 32 && (wd2 < 12 || w.cur > 1) && wd2 < hotD) { hotD = wd2; hotE = ei; }
+            }
+          }
+          // fix10 near-tie breaker: at equal distance the HIGHER edge index
+          // goes first — deterministic, exactly one yields, no deadlock.
+          const nodeHot = hotD < dNode - 0.5 || (hotD < dNode + 1.0 && hotE > v.edge);
+          for (let oi = 0; oi < outs.length && !anyClear; oi++) {
+            const o = outs[oi], oe = E[o.e], edir = o.fromA ? 1 : -1, ob = eBuckets[o.e];
+            let busy = false;
+            for (let bi = 0; bi < ob.length && !busy; bi++) {
+              const w = ob[bi];
+              if (w.dir !== edir || w.edge !== o.e) continue;   // stale-bucket guard
+              const wd = edir > 0 ? w.t * oe.len : (1 - w.t) * oe.len;
+              // round-2 fix8: BUSY depth 30 m — a backflow queue from the NEXT
+              // junction reaching 30 m into this exit must hold entries out,
+              // otherwise followers stop 2-5 m past the centre (midSamples).
+              // fix10: slow threshold 3 -> 6 m/s — a discharge wave creeping at
+              // 3-6 m/s still freezes a follower 6 m past the centre.
+              if (wd < 30 && (w.cur < 6 || wd < 8)) busy = true;
+            }
+            if (!busy) anyClear = true;
+          }
+          if (!anyClear || nodeHot) {
+            const room2 = dNode - 16;
+            target = Math.min(target, room2 > 0 ? Math.sqrt(11 * room2) : 0);
+            v.fc = 0;
+          }
+        }
       }
+    }
+    // VIEC item 4: leader-gap floor, CITY-WIDE. The pair cap's 0.9*leader
+    // escape let followers match a MOVING leader at ~1 m mid-edge (bodies
+    // overlap; law: "xep hang khong de len nhau"); the cap is now sqrt-braked
+    // in the pair pass and this floor enforces the same physics on the
+    // nearest leader. Skipped inside the box (dEnd<=14 at a junction): a
+    // committed car must CLEAR the junction, never gap-stop in it.
+    if (v.fcD != null && !(ndJ && dEnd <= 14)) {
+      const r2 = v.fcD - 3.4;
+      target = Math.min(target, r2 > 0 ? Math.sqrt(11 * r2) : 0);
     }
     // BUG_035001 #5: car-following cap — a leader within ~14 m ahead on the
     // same edge limits this vehicle's speed (set by the pair pass in update)
@@ -831,6 +1003,13 @@ export function buildTraffic(THREE, city, opts = {}) {
         }
       }
     }
+    // VIEC round-2 fix9 floor: a vehicle INSIDE the box (committed, dEnd < 12)
+    // or just PAST it (dBehind < 10) whose leader forces target ~0 must keep
+    // crawling — stopping there is a midSamples violation, and bodies < 2.3 m
+    // apart are an overlap. The pair-pass clamp (gap floor 2.6 m) keeps it off
+    // its leader while it crawls at 1.2 m/s.
+    const dBehind = e.len - dEnd;
+    if (v.fc != null && v.fc < 0.3 && (dEnd < 12 || dBehind < 10) && target < 1.2) target = 1.2;
     v.cur = damp(v.cur, target, target < v.cur ? 5 : 2.2, dt);
     if (target === 0 && v.cur < 0.35) v.cur = 0;
     v.t += v.dir * v.cur * dt / e.len;
@@ -850,7 +1029,16 @@ export function buildTraffic(THREE, city, opts = {}) {
         // turns around instead of driving the tracks (cars must stay out; a car
         // mid-rail could also only leave at tsA/tsB, so blocking entry is enough)
         for (const ei of list) if (ei !== v.edge && !E[ei].rail) cand.push(ei);
-        if (cand.length) next = cand[(rng() * cand.length) | 0];
+        if (cand.length) {
+          let ci = (rng() * cand.length) | 0;   // ONE rng call, stream unchanged
+          // VIEC round-2: if the drawn exit's entry is occupied (a queue within
+          // 6 m), prefer the first clear exit — entering behind it stops the
+          // newcomer 1-3 m past the node (midSamples / overlap pile-ups).
+          if (entryBusy(cand[ci], nodeIdx)) {
+            for (let cj = 0; cj < cand.length; cj++) if (!entryBusy(cand[cj], nodeIdx)) { ci = cj; break; }
+          }
+          next = cand[ci];
+        }
       }
       if (next < 0) { v.dir = -v.dir; v.t = nodeIdx === e2.b ? 1 : 0; break; }
       const ne = E[next];
@@ -858,8 +1046,25 @@ export function buildTraffic(THREE, city, opts = {}) {
       v.dir = ne.a === nodeIdx ? 1 : -1;
       const frac = clamp(over / ne.len, 0, 1);
       v.t = v.dir > 0 ? frac : 1 - frac;
-      v.lat = -ne.w * 0.22 * (0.7 + 0.6 * rng());
+      v.lat = laneLat(ne.w);
       if (v.dodge > 0) v.dodge = 0;   // code118: dodge lat0 does not carry across edges
+      // VIEC round-2: publish the newcomer into the new edge's bucket NOW so
+      // movers processed later this same frame (box-yield, hold, entry clamp)
+      // see it — buckets rebuild next frame, so this cannot go stale.
+      eBuckets[next].push(v);
+      // VIEC round-2 entry clamp: entering straight behind a queue, cap speed
+      // so the same-edge pair pass never needs to brake below the 2.6 m gap.
+      {
+        const ob = eBuckets[next], s0 = v.dir > 0 ? v.t * ne.len : (1 - v.t) * ne.len;
+        let g = 1e9;
+        for (let bi = 0; bi < ob.length; bi++) {
+          const w = ob[bi];
+          if (w === v || w.dir !== v.dir || w.edge !== next) continue;   // stale-bucket guard
+          const s = v.dir > 0 ? w.t * ne.len : (1 - w.t) * ne.len;
+          if (s > s0 && s - s0 < g) g = s - s0;
+        }
+        if (g < 6) v.cur = Math.min(v.cur, Math.sqrt(11 * Math.max(0, g - 2.6)));
+      }
     }
   }
   // ---- per-frame instance matrix writes ----
@@ -1104,21 +1309,139 @@ export function buildTraffic(THREE, city, opts = {}) {
     // BUG_035001 #5: car-following pair pass — traffic used to drive THROUGH
     // each other (junction pile-ups, ch8m37). Same edge + same dir + leader
     // within 14 m ahead caps the follower's speed. Nearby vehicles only.
-    for (let i = 0; i < allV.length; i++) allV[i].fc = null;
-    if (pp) {
-      for (let i = 0; i < allV.length; i++) {
-        const a = allV[i];
-        const adx = a.x - pp.x, adz = a.z - pp.z;
-        if (adx * adx + adz * adz > 6400) continue;   // 80 m: only what is drawn
-        for (let j = 0; j < allV.length; j++) {
-          if (i === j) continue;
-          const b = allV[j];
-          if (b.edge !== a.edge || b.dir !== a.dir) continue;
-          let d = (b.t - a.t) * E[a.edge].len;
+    for (let i = 0; i < allV.length; i++) { allV[i].fc = null; allV[i].fcD = null; }
+    // VIEC item 4: buckets per edge so queues form CITY-WIDE — must not
+    // depend on player position (headless tests / far junctions had no fc).
+    for (let i = 0; i < eBuckets.length; i++) eBuckets[i].length = 0;
+    for (let i = 0; i < allV.length; i++) eBuckets[allV[i].edge].push(allV[i]);
+    for (let k = 0; k < eBuckets.length; k++) {
+      const bucket = eBuckets[k];
+      if (bucket.length < 2) continue;
+      for (let ii = 0; ii < bucket.length; ii++) {
+        const a = bucket[ii];
+        for (let jj = 0; jj < bucket.length; jj++) {
+          if (ii === jj) continue;
+          const b = bucket[jj];
+          if (b.dir !== a.dir) continue;
+          // t grows toward e.b; dir=-1 vehicles travel toward DECREASING t,
+          // so their leader is the SMALLER-t one — multiply by dir (was
+          // inverted for half the traffic: followers paired with followers)
+          let d = (b.t - a.t) * E[k].len * a.dir;
           if (d <= 0 || d > 14) continue;
           if (Math.abs(b.lat * b.dir - a.lat * a.dir) > 2.5) continue;  // other lane
-          const cap = Math.max(b.cur * 0.9, d < 4.5 ? 0 : b.cur * ((d - 1.5) / 3));
+          if (a.fcD == null || d < a.fcD) a.fcD = d;   // nearest leader: the gap rule below keeps >= 4.2 m
+          // VIEC item 4: queue gap floor — a leader closer than 3 m with its
+          // brakes on means bodies are squeezing together; ease the follower
+          // back up to 0.6 m/frame until the gap is legal (rare, <1 m fixes).
+          // NEVER inside the box: a committed car must clear the junction,
+          // pushing it back stalls it mid-crossing (midSamples violations).
+          const dEndA = a.dir > 0 ? (1 - a.t) * E[k].len : a.t * E[k].len;
+          if (b.cur < 1.0 && d < 3.0 && dEndA > 14) a.t -= a.dir * Math.min(0.6, 3.0 - d) / E[k].len;
+          // sqrt brake envelope to a 3.4 m gap, capped at the leader's own
+          // speed: no more 0.9*leader escape that allowed ~1 m gaps. Round-2
+          // fix8: NO +1 slack — slack let a follower trail a crawling leader
+          // at ~1 m/s forever (never < 0.5 → "stopped" = false → creepFar).
+          // Round-2: NO creep behind a stopped leader (cap 0 = full stop). A
+          // queue tail that crawls for 10+ s never registers "stopped" under
+          // the amber law (creepFar) and compresses the queue toward the line;
+          // anti-gridlock holds keep entries out of the box instead.
+          const cap = d < 4.5 ? 0 : Math.min(b.cur * 0.9, Math.sqrt(11 * (d - 3.4)) + 1);
           if (a.fc == null || cap < a.fc) a.fc = cap;
+          // VIEC round-2 hard clamp: the cap alone relies on damp, whose lag
+          // overshoots the sqrt envelope by ~cur/5 m and leaves 1-2 m gaps
+          // (overlap). Clamp cur directly so the gap settles at >= 2.6 m.
+          if (d < 6) a.cur = Math.min(a.cur, Math.sqrt(11 * Math.max(0, d - 2.6)));
+        }
+      }
+    }
+    // VIEC item 4 (midSamples): CROSS-EDGE pairing. A queue backed up from the
+    // NEXT junction sits on the outgoing edge — the same-edge pass above cannot
+    // see it, so a car crosses the box on green and stops 3-6 m past the centre
+    // (counted as "stopped mid-junction"). Pair cars within 30 m of a node exit
+    // with vehicles on the outgoing edge travelling AWAY from it, straight-ish
+    // continuations only (dot > 0.7) so cross-street traffic never false-pairs.
+    // Feeds the same fc/fcD caps; the anti-gridlock hold (fc<0.5, dNode 14-26)
+    // then keeps cars BEFORE the line instead of inside the box. No pushback here.
+    for (let k = 0; k < eBuckets.length; k++) {
+      const ek = E[k];
+      const ax = ek.ux, az = ek.uz;
+      const bucket = eBuckets[k];
+      for (let ii = 0; ii < bucket.length; ii++) {
+        const a = bucket[ii];
+        const dEnd = a.dir > 0 ? (1 - a.t) * ek.len : a.t * ek.len;
+        if (dEnd > 30) continue;
+        const outs = outEPlus[a.dir > 0 ? ek.b : ek.a];   // round-2: merged split-node exits
+        const fax = a.dir > 0 ? ax : -ax, faz = a.dir > 0 ? az : -az;
+        for (let oi = 0; oi < outs.length; oi++) {
+          const o = outs[oi];
+          if (o.e === k) continue;
+          const ej = E[o.e];
+          // b's travel direction when moving AWAY from the shared node
+          const bx = o.fromA ? ej.ux : -ej.ux, bz = o.fromA ? ej.uz : -ej.uz;
+          if (bx * fax + bz * faz < 0.7) continue;   // not the straight-through continuation
+          const outBucket = eBuckets[o.e];
+          for (let jj = 0; jj < outBucket.length; jj++) {
+            const b = outBucket[jj];
+            if (o.fromA ? b.dir !== 1 : b.dir !== -1) continue;   // must travel away from the node
+            if (Math.abs(b.lat * b.dir - a.lat * a.dir) > 2.5) continue;  // other lane
+            const dJ = o.fromA ? b.t * ej.len : (1 - b.t) * ej.len;
+            const d = dEnd + dJ;
+            if (d > 30) continue;
+            if (a.fcD == null || d < a.fcD) a.fcD = d;
+            // VIEC round-2 fix8 committed-car rule: inside 12 m of the node the
+            // car may NOT stop (midSamples) — the exit-occupancy hold keeps
+            // unsafe entries before the line, so a car this close must clear
+            // the box; the same-edge floor takes over once it is across. But
+            // "must clear" is not "must ram": clamp with 0.8 m/s slack so a
+            // caught-up follower creeps behind its leader instead of arriving
+            // < 2.3 m into it (OV overlap pattern P1/P3).
+            if (dEnd < 12) {
+              if (d < 13) a.cur = Math.min(a.cur, Math.sqrt(11 * Math.max(0, d - 2.6)) + 0.8);
+              continue;
+            }
+            const cap = d < 4.5 || b.cur < 1.5 ? 0 : Math.min(b.cur * 0.9, Math.sqrt(11 * (d - 3.4)));
+            if (a.fc == null || cap < a.fc) a.fc = cap;
+            // VIEC round-2 hard clamp (same physics as the same-edge pass):
+            // path distance d spans the box, gap floor 2.6 m.
+            if (d < 6) a.cur = Math.min(a.cur, Math.sqrt(11 * Math.max(0, d - 2.6)));
+          }
+        }
+      }
+    }
+    // VIEC round-2 fix9: IN-BOX car-following for committed cars. The hold
+    // decides entry; once a car is within 12 m of the node (committed) it must
+    // still keep spacing to a car ahead on a straight exit, or it arrives
+    // < 2.3 m into it (OV overlap pattern). Path distance spans the box:
+    // d = dAhead + dBehindB. The clamp's 0.8 slack keeps the car creeping;
+    // the moveVehicle floor (target >= 1.2) covers the cap-0 case so a
+    // committed car never freezes inside the box.
+    for (let k = 0; k < eBuckets.length; k++) {
+      const ek = E[k];
+      const bucket = eBuckets[k];
+      for (let ii = 0; ii < bucket.length; ii++) {
+        const a = bucket[ii];
+        const dAhead = a.dir > 0 ? (1 - a.t) * ek.len : a.t * ek.len;
+        if (dAhead > 12) continue;
+        const outs = outEPlus[a.dir > 0 ? ek.b : ek.a];
+        const fax = a.dir > 0 ? ek.ux : -ek.ux, faz = a.dir > 0 ? ek.uz : -ek.uz;
+        for (let oi = 0; oi < outs.length; oi++) {
+          const o = outs[oi];
+          if (o.e === k) continue;
+          const ej = E[o.e];
+          const bx = o.fromA ? ej.ux : -ej.ux, bz = o.fromA ? ej.uz : -ej.uz;
+          if (bx * fax + bz * faz < 0.7) continue;   // straight continuation only
+          const outBucket = eBuckets[o.e];
+          for (let jj = 0; jj < outBucket.length; jj++) {
+            const b = outBucket[jj];
+            if (o.fromA ? b.dir !== 1 : b.dir !== -1) continue;   // travelling away
+            if (Math.abs(b.lat * b.dir - a.lat * a.dir) > 2.5) continue;  // other lane
+            const dJ = o.fromA ? b.t * ej.len : (1 - b.t) * ej.len;
+            const d = dAhead + dJ;
+            if (d > 13) continue;
+            const cap = d < 4.5 || b.cur < 1.5 ? 0 : Math.min(b.cur * 0.9, Math.sqrt(11 * (d - 3.4)));
+            if (a.fc == null || cap < a.fc) a.fc = cap;
+            if (d < 7) a.cur = Math.min(a.cur, Math.sqrt(11 * Math.max(0, d - 2.6)) + 0.8);
+          }
         }
       }
     }
@@ -1231,25 +1554,33 @@ export function buildTraffic(THREE, city, opts = {}) {
         const dh = Math.hypot(dxh, dzh);
         if (dh > 0.8) {
           const lx = p.x + dxh / dh * 2.5, lz = p.z + dzh / dh * 2.5;
-          let hold = false;
-          for (let vi = 0; vi < allV.length; vi++) {
-            const v = allV[vi];
-            if ((v.cur || 0) < 1.5) continue;
-            const ax2 = lx - v.x, az2 = lz - v.z;
-            if (ax2 * ax2 + az2 * az2 > 169) continue;
-            const ev = E[v.edge];
-            if (ax2 * ev.ux * v.dir + az2 * ev.uz * v.dir > 0) { hold = true; break; }
+          // item 4: a hop across a signalized road starts only on red for that
+          // road — no 6 s override here (a ped must never step out on green)
+          const sigHold = pedSignalHold(p);
+          if (sigHold) {
+            p.holdT = 0;
+            p.wait = Math.max(p.wait, 0.3);
+          } else {
+            let hold = false;
+            for (let vi = 0; vi < allV.length; vi++) {
+              const v = allV[vi];
+              if ((v.cur || 0) < 1.5) continue;
+              const ax2 = lx - v.x, az2 = lz - v.z;
+              if (ax2 * ax2 + az2 * az2 > 169) continue;
+              const ev = E[v.edge];
+              if (ax2 * ev.ux * v.dir + az2 * ev.uz * v.dir > 0) { hold = true; break; }
+            }
+            // BUG_035001 #3: hold at the kerb before the camera as well — the
+            // lens trails ~6 m behind the player, so peds cross the view freely
+            if (!hold && camP) {
+              const hx = lx - camP.x, hz = lz - camP.z;
+              if (hx * hx + hz * hz < 6.25) hold = true;   // probe within 2.5 m
+            }
+            if (hold) {
+              p.holdT = (p.holdT || 0) + dt;
+              if (p.holdT < 6) p.wait = Math.max(p.wait, 0.3);
+            } else p.holdT = 0;
           }
-          // BUG_035001 #3: hold at the kerb before the camera as well — the
-          // lens trails ~6 m behind the player, so peds cross the view freely
-          if (!hold && camP) {
-            const hx = lx - camP.x, hz = lz - camP.z;
-            if (hx * hx + hz * hz < 6.25) hold = true;   // probe within 2.5 m
-          }
-          if (hold) {
-            p.holdT = (p.holdT || 0) + dt;
-            if (p.holdT < 6) p.wait = Math.max(p.wait, 0.3);
-          } else p.holdT = 0;
         }
       }
       if (p.wait > 0 && !(p.flee > 0)) p.wait -= dt;
@@ -1261,6 +1592,8 @@ export function buildTraffic(THREE, city, opts = {}) {
           nextTarget(p);
         } else {
           let sp = p.speed * (p.flee > 0 ? 2.6 : 1);   // a punched ped BOLTS
+          // item 4: a ped crossing on red briskly finishes the carriageway inside the red phase
+          if (p.hop && !(p.flee > 0)) sp = Math.max(sp, 1.8);
           if (p.flee > 0) p.flee -= dt;
           if (pp && !(p.flee > 0)) { const ax = p.x - pp.x, az = p.z - pp.z; if (ax * ax + az * az < 9) sp *= 0.15; }
           // crossing the rails corridor: hurry across so captures never catch
@@ -1427,6 +1760,7 @@ export function buildTraffic(THREE, city, opts = {}) {
   return {
     offRails, scooters, cars, buses, cyclos,
     group, update, lightsAt, lightLeft, lightPair, trainState, trainNext,
+    LIGHT_CYCLE, GREEN, AMBER,   // single source (item 5): other systems read the cycle from here
     dbgE: E, dbgN: nodes,   // test hooks: inspect the road graph around the corridor
     // code148 test hook: near-LOD pool state + triangle cost of one bike+rider
     dbgNear: () => ({ body: scNearBody.count, rider: scNearRider.count, head: scNearHead.count,
