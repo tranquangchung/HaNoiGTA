@@ -6,7 +6,7 @@ import { applyImpact } from '../core/32_vehicles.js';
 const LAMP_ON = [0xff0a12, 0xffb020, 0x3aff6e]; // red / amber / green
 const LAMP_OFF = 0x15171c;
 // s: green 10, amber 3, red 13. Two equal halves, so crossing roads alternate exactly.
-const LIGHT_CYCLE = 28, GREEN = 10, AMBER = 3;   // 1 s of all-red between the two roads, as on a real street
+const LIGHT_CYCLE = 26, GREEN = 10, AMBER = 3;   // the two roads never show the same colour
 const mod = (a, n) => ((a % n) + n) % n;
 
 // Minimal road graph used when city.roads is missing (standalone / stub safety).
@@ -189,19 +189,16 @@ export function buildTraffic(THREE, city, opts = {}) {
   const NH = heads.length;
   const junctions = poles.map((p) => ({ x: p.x, z: p.z, cx: p.cx === undefined ? p.x : p.cx, cz: p.cz === undefined ? p.z : p.cz,
     dx: p.dx === undefined ? 0 : p.dx, dz: p.dz === undefined ? 1 : p.dz, off: rng() * LIGHT_CYCLE, st: ['', ''] }));
-  const poleGeo = mergeGeos([new THREE.CylinderGeometry(0.07, 0.1, 6.4, 6, 1, true),
-    new THREE.CylinderGeometry(0.045, 0.06, 2.5, 5, 1, true).rotateZ(Math.PI / 2).translate(-1.22, 3.05, 0)]);   // the arm over the lane
-  // signal head: lamps on ONE face, turned to the drivers it speaks to; the back is dark and
-  // side hoods hide the lamps from the crossing road.
-  const HEAD_Y = 5.2, LAMP_DY = 0.54;
+  const poleGeo = new THREE.CylinderGeometry(0.07, 0.1, 6.4, 6, 1, true);
+  // signal head: a four-sided housing round the corner post. Each side speaks to the
+  // road it faces: opposite sides agree, neighbouring sides never do.
+  // One lamp instance = the two opposite sides that look along one road.
+  const HEAD_Y = 4.95, LAMP_DY = 0.54;
   const plateGeo = mergeGeos([
     new THREE.BoxGeometry(0.62, 1.74, 0.62),
     new THREE.BoxGeometry(0.78, 0.06, 0.78).translate(0, 0.9, 0),     // cap
-    new THREE.BoxGeometry(0.05, 2.3, 0.4).translate(-0.285, -0.3, 0.5), // hoods
-    new THREE.BoxGeometry(0.05, 2.3, 0.4).translate(0.285, -0.3, 0.5),
-    new THREE.BoxGeometry(0.62, 0.46, 0.5).translate(0, -1.17, 0.02),  // countdown box
   ]);
-  const lampGeo = new THREE.CircleGeometry(0.23, 12).translate(0, 0, 0.325);
+  const lampGeo = mergeGeos([0, 1].map((k) => new THREE.CircleGeometry(0.21, 9).translate(0, 0, 0.325).rotateY(k * Math.PI)));
   const poleMesh = inst(poleGeo, lam(KIT.pole), NH);
   const plateMesh = inst(plateGeo, lam(0x23262c), NH);
   poleMesh.userData.thin = plateMesh.userData.thin = { k: 420 };   // 39_trim.js: only what the camera can see
@@ -211,10 +208,9 @@ export function buildTraffic(THREE, city, opts = {}) {
   const lampMesh = inst(lampGeo, lampMat, NH * 6, lampCols);
   lampMesh.userData.noCast = true;      // flat discs on the housing, whose shadow covers theirs
   for (let j = 0; j < NH; j++) {
-    const h = heads[j];
-    if (h.hx === undefined) { h.hx = h.x - Math.cos(h.ry || 0) * 2.4; h.hz = h.z + Math.sin(h.ry || 0) * 2.4; }
-    setInst(poleMesh, j, h.x, 3.2, h.z, h.ry || 0);
-    setInst(plateMesh, j, h.hx, HEAD_Y, h.hz, h.ry || 0);
+    const { x: px, z: pz, ry } = heads[j];
+    setInst(poleMesh, j, px, 3.2, pz, 0);
+    setInst(plateMesh, j, px, HEAD_Y, pz, ry || 0);
   }
   // the two face pairs of a head: ry (road the post was aligned to) and across it
   const faceAxis = heads.map(() => 0);
@@ -233,16 +229,14 @@ export function buildTraffic(THREE, city, opts = {}) {
     const v = lampTrim && lampTrim.view;
     let n = 0;
     for (let j = 0; j < NH; j++) {
-      const { hx: x, hz: z, ry } = heads[j];
+      const { x, z, ry } = heads[j];
       if (v && v.x < 1e8 && ((x - v.x) ** 2 + (z - v.z) ** 2 > 450 * 450 || !lampTrim.sees(x, z, 1))) continue;
-      // One post shows ONE road: only the stack facing its own road is drawn.
-      // The crossed stack used to glow beside it (both roads on one post), so a
-      // 45-degree view saw two colours at once. The crossing road is lit by the
-      // heads that face IT at the other corners — opposite, never side by side.
-      const ax = faceAxis[j];
-      for (let k = 0; k < 3; k++, n++) {      // red, amber, green
-        setInst(lampMesh, n, x, HEAD_Y + (1 - k % 3) * LAMP_DY, z, ry || 0);
-        lampMesh.setColorAt(n, lampCols[j * 6 + ax * 3 + k]);
+      for (let a = 0; a < 2; a++) {           // its own road, then the road across it
+        const ax = a ? 1 - faceAxis[j] : faceAxis[j], fy = (ry || 0) + a * Math.PI / 2;
+        for (let k = 0; k < 3; k++, n++) {    // red, amber, green
+          setInst(lampMesh, n, x, HEAD_Y + (1 - k) * LAMP_DY, z, fy);
+          lampMesh.setColorAt(n, lampCols[j * 6 + ax * 3 + k]);
+        }
       }
     }
     lampMesh.count = n;

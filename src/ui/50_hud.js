@@ -249,6 +249,9 @@ export function createHUD(ctx) {
       // Short windows: the stack would land on the Phây board, so it moves beside
       // the mission board (right edge 360px) instead.
       '@media (max-height:650px){#sh-toasts-corner{top:270px;left:372px;width:min(240px,30vw)}}',
+      // VIEC code151 #8: at <=600px tall the board shifts right (story.js) into
+      // this corner stack's slot — drop it below every cluster instead
+      '@media (max-height:600px){#sh-toasts-corner{top:412px}}',
       '@keyframes sh-toast-in-l{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}',
       // VIEC code71: the old #sh-feed Phây board is removed — the always-visible
       // phone dock (phone.js, bottom-left) took over that exact spot. The
@@ -1898,6 +1901,19 @@ export function createHUD(ctx) {
     stDockT = 20; tlSig = sig; stDocked = true;
     p.style.bottom = 'auto';
     p.style.top = Math.round(tlEl.getBoundingClientRect().bottom + 6) + 'px';
+    // VIEC code151 #8: on short windows the lifted docked phone can reach up
+    // into this board. When they share vertical space, push the board right of
+    // the phone (inline, beats the story.js corner) so both stay readable.
+    // Vertical-only test = stable hysteresis: a full rect test un-shifts the
+    // board once it clears the phone and re-shifts it 20 ticks later (flicker).
+    // Runs on the <=20-tick re-measure below, never per frame.
+    const phR = document.getElementById('ph-root');
+    const qr = phR && getComputedStyle(phR).display !== 'none' ? phR.getBoundingClientRect() : null;
+    const pr = p.getBoundingClientRect();
+    const hit = !!qr && window.innerHeight <= 600 && qr.left < 200 &&
+      pr.bottom > qr.top && qr.bottom > pr.top;
+    if (hit) { p.style.left = '200px'; p.style.maxWidth = '190px'; }
+    else { p.style.left = ''; p.style.maxWidth = ''; }
     fitToasts();   // code32 LOI: re-fit the centre toast stack around the panel
   }
   // ---- always-visible Phây board (LOI #57 / GOPY D, 2026-12-22) ----

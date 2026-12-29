@@ -13,5 +13,7 @@ async def run(g):
     b = await T(g, "(()=>{let n=0;while(GH.story.busy()&&n++<60){key('Enter');key('Enter',true);__T.steps(20)}return [n,GH.story.busy()]})()"); print('THOAI', b)
     R = {}
     for fed in (60, 0):
+        # the mission talk may open late: close whatever is there right before the ride
+        await T(g, "(()=>{for(let k=0;k<40;k++){__T.steps(10);if(GH.story.busy()||GH.state.paused||GH.story.debug.info().phase!=='idle'){key('Enter');key('Enter',true)}}return 1})()")
         R[fed] = await T(g, "(()=>{if(S_.vehicle)GH.player.detachVehicle();GH.player.attachVehicle(GH.vehicleTypes.scooter({x:890,z:-157.5,heading:Math.PI/2}));S_.fed=%d;S_.health=90;S_.stamina=%d;key('ArrowUp');let m=0;for(let i=0;i<480;i++){__T.steps(1);const v=S_.vehicle;if(!v)break;v.state.heading=Math.PI/2;m=Math.max(m,v.state.speed*3.6)}key('ArrowUp',true);const f=GH.addons.find(a=>a.id==='fuel');return {kmh:+m.toFixed(1),fed:Math.round(S_.fed),st:S_.stamina,fuel:S_.vehicle&&f.fuelOf(S_.vehicle),busy:!!(GH.story.busy&&GH.story.busy()),x:Math.round(S_.x)}})()" % (fed, 80 if fed else 0))
     ck('D4 starving never slows the bike', R[0]['kmh'] >= 69 and abs(R[0]['kmh'] - R[60]['kmh']) < 1, R)

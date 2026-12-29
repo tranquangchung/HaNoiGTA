@@ -206,11 +206,11 @@ async def s_bust(g):
     f = await info(g)
     # bust giữa nhiệm vụ: có phạt, nhiệm vụ còn active, có ghi chú "KHÔNG bị hỏng"
     safe = 'KHÔNG bị hỏng' in d['note']
-    good = busted and d['money'] == 980000 and (not d['dead']) and d['hp'] > 0 and okc \
+    good = busted and d['money'] == 950000 and (not d['dead']) and d['hp'] > 0 and okc \
         and f['phase'] == 'active' and safe
     # vé phạt 1-2 sao (luật mới cho free roam, "1-2 sao giờ là vé phạt, không
     # giải về đồn"): hết nhiệm vụ → 2 sao, cảnh sát bám <2.5 m → lập biên bản
-    # tại chỗ (20k/50k), KHÔNG bust, KHÔNG màn bắt, nhiệm vụ không liên quan.
+    # tại chỗ (50k/100k), KHÔNG bust, KHÔNG màn bắt, nhiệm vụ không liên quan.
     # free roam thật sự = đã xong nhiệm vụ truyện: story.js:2933 ép heatCap=0
     # khi idle CHƯA xong nhiệm vụ nào (luật người chơi mới) — reset suông rồi
     # đặt heatCap=3 sẽ bị addon đè về 0 ngay frame sau, setHeat(2) kẹp về 0.
