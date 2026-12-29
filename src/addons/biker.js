@@ -58,10 +58,6 @@ export function seatRider(THREE, g, c) {
   const seat = g.userData && g.userData.seat;
   if (!seat) return false;
   if (c.action) { c.update(0.3 * c.action.getClip().duration); c.action.paused = true; }
-  c.group.updateMatrixWorld(true);
-  const hips = c.group.getObjectByName('Hips');
-  const hipsY = hips ? hips.getWorldPosition(new THREE.Vector3()).y : 0.9;
-  c.group.position.set(0, seat.y - hipsY + 0.02, seat.z + 0.24);
   c.group.rotation.x = 0.15;
   // code155 r2: the frozen car-clip torso sits bolt upright, which put the
   // grips ~0.28 m out of arm reach (aimErr). Pitch the spine chain forward so
@@ -70,6 +66,14 @@ export function seatRider(THREE, g, c) {
     const b = c.group.getObjectByName(n);
     if (b) b.rotateX(a);
   }
+  // Put the HIPS on the saddle, measured in the bike's own frame: a chaser is
+  // spawned at scale 0.01 and pops in, so world heights are ~0 at that moment
+  // and the rider ended up a metre above the bike (owner report 29/12).
+  c.group.position.set(0, 0, 0);
+  g.updateMatrixWorld(true);
+  const hips = c.group.getObjectByName('Hips');
+  const h = hips ? g.worldToLocal(hips.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3(0, 0.9, 0);
+  c.group.position.set(0, seat.y + 0.03 - h.y, seat.z + 0.06 - h.z);
   c.group.updateMatrixWorld(true);
   aimArmsAtBars(THREE, g, c);
   return true;
