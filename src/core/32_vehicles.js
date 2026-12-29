@@ -670,7 +670,7 @@ export function applyImpact(ctx, ps, info) {
         // Unknown name => console.error once per collider so the sweep catches it.
         const CN = { tree: 'gốc cây', lamp: 'cột đèn', bike: 'xe máy', cart: 'xe đẩy', stool: 'ghế nhựa', table: 'cái bàn' };
         const EN = { tree: 'a tree trunk', lamp: 'a lamp post', bike: 'a parked motorbike', cart: 'a street cart', stool: 'a plastic stool', table: 'a table' };
-        const NEN = { 'tòa nhà': 'a building', 'thành cầu': 'a bridge parapet', 'bờ nước': 'the water edge', 'sạp hàng': 'a street stall', 'tường nhà': 'a house wall' };
+        const NEN = { 'trụ cầu': 'a bridge pier', 'cột đường ray': 'a rail pillar', 'cầu thang ga': 'the station stairs', 'hàng rào': 'a fence', 'thùng xốp': 'a foam box', 'chậu cây': 'a plant pot', 'biển quảng cáo': 'a signboard', 'nhà chờ xe buýt': 'a bus shelter', 'quầy vé thuyền': 'a ticket booth', 'quầy hàng': 'a counter', 'bồn cây': 'a planter', 'cột mái che': 'a post', 'quầy thuê xe': 'the rental desk', 'tòa nhà': 'a building', 'thành cầu': 'a bridge parapet', 'bờ nước': 'the water edge', 'sạp hàng': 'a street stall', 'tường nhà': 'a house wall' };
         const box = info.box || null;
         let nm = null, nmEn = null;
         if (box && box.prop) { nm = CN[box.prop] || null; nmEn = EN[box.prop] || null; }

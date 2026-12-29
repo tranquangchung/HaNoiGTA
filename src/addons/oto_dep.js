@@ -271,10 +271,10 @@ export function buildDepots(ctx) {
     if (C.colliders && C.colliders.add) {
       for (const p of POSTS) {
         const w = w2l(p[0], p[1]);
-        colItems.push(C.colliders.add([w.x - 0.35, gy, w.z - 0.35], [w.x + 0.35, gy + 3.5, w.z + 0.35]));
+        colItems.push(C.colliders.add([w.x - 0.35, gy, w.z - 0.35], [w.x + 0.35, gy + 3.5, w.z + 0.35], 'cột mái che'));
       }
       const cw = w2l(COUNTER.x, COUNTER.z);
-      colItems.push(C.colliders.add([cw.x - 1.0, gy, cw.z - 1.2], [cw.x + 1.0, gy + 1.2, cw.z + 1.2]));
+      colItems.push(C.colliders.add([cw.x - 1.0, gy, cw.z - 1.2], [cw.x + 1.0, gy + 1.2, cw.z + 1.2], 'quầy thuê xe'));
     }
 
     // rental staff — stands beside the counter, faces the road (+x local)

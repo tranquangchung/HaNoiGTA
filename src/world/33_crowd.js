@@ -2109,18 +2109,18 @@ export function buildCrowd(THREE, city, opts = {}) {
   // as clutterCols so a crowd rebuild can drop the old boxes.
   const clutterCols = [];
   if (city && city.colliders && typeof city.colliders.add === 'function') {
-    const reg = (a, b) => { const it = city.colliders.add(a, b); it.soft = true; clutterCols.push(it); };
+    const reg = (a, b, name) => { const it = city.colliders.add(a, b, name); it.soft = true; clutterCols.push(it); };
     for (let k = 0; k < foam.length; k++) {
       if (foam[k].dead) continue;         // cleared from the sidewalk: no collider
-      reg([foam[k].x - 0.34, 0, foam[k].z - 0.34], [foam[k].x + 0.34, 0.36, foam[k].z + 0.34]);
+      reg([foam[k].x - 0.34, 0, foam[k].z - 0.34], [foam[k].x + 0.34, 0.36, foam[k].z + 0.34], 'thùng xốp');
     }
     for (let k = 0; k < pot.length; k++) {
       if (pot[k].dead) continue;
-      reg([pot[k].x - 0.26, 0, pot[k].z - 0.26], [pot[k].x + 0.26, 0.78, pot[k].z + 0.26]);
+      reg([pot[k].x - 0.26, 0, pot[k].z - 0.26], [pot[k].x + 0.26, 0.78, pot[k].z + 0.26], 'chậu cây');
     }
     for (let k = 0; k < sign.length; k++) {
       if (sign[k].dead) continue;
-      reg([sign[k].x - 0.30, 0, sign[k].z - 0.26], [sign[k].x + 0.30, 0.76, sign[k].z + 0.26]);
+      reg([sign[k].x - 0.30, 0, sign[k].z - 0.26], [sign[k].x + 0.30, 0.76, sign[k].z + 0.26], 'biển quảng cáo');
     }
   }
 

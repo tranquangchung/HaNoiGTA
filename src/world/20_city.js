@@ -22,7 +22,7 @@ export class SpatialHash {
     this.items = [];        // all aabb {minx,miny,minz,maxx,maxy,maxz,id}
     this._nid = 0;          // id source, keeps ids unique after remove()
   }
-  add(min, max) {
+  add(min, max, name) {                 // name: what the crash message calls it
     const a = pt3(min), b = pt3(max);
     const it = {
       id: this._nid++,
@@ -30,6 +30,7 @@ export class SpatialHash {
       miny: Math.min(a[1], b[1]), maxy: Math.max(a[1], b[1]),
       minz: Math.min(a[2], b[2]), maxz: Math.max(a[2], b[2]),
     };
+    if (name) it.name = name;
     this.items.push(it);
     const c = this.cell;
     const x0 = Math.floor(it.minx / c), x1 = Math.floor(it.maxx / c);
@@ -376,11 +377,11 @@ export function buildCity(THREE, opts = {}) {
   const waters = [];
   const pois = {};
 
-  function addBoxCol(x, z, w, d, h, y0 = 0, ry = 0) {
+  function addBoxCol(x, z, w, d, h, y0 = 0, ry = 0, name = '') {
     const c = Math.abs(Math.cos(ry || 0)), s = Math.abs(Math.sin(ry || 0));
     const ex = (w / 2) * c + (d / 2) * s, ez = (w / 2) * s + (d / 2) * c;
     const it = colliders.add([x - ex, y0, z - ez], [x + ex, y0 + h, z + ez]);
-    if (it && h >= 3) it.name = 'tòa nhà';        // q49: named crash toast "Đâm vào tòa nhà"
+    if (it && (name || h >= 3)) it.name = name || 'tòa nhà';        // q49: named crash toast "Đâm vào tòa nhà"
     if (y0 === 0 && h > 4 && ex > 1 && ez > 1) houses.push([x - ex, x + ex, z - ez, z + ez, h]);
   }
   const houses = [];
@@ -1737,7 +1738,7 @@ export function buildCity(THREE, opts = {}) {
       LI.stool.push({ x: sx, y: 0, z: sz, ry: rng() * TAU, c: rng() < 0.5 ? 0xc94040 : (rng() < 0.5 ? 0x3f6fb5 : 0x3f9b57) });
       if (stoolSpots.length < 60) stoolSpots.push({ x: sx, z: sz });
     }
-    addBoxCol(cx, cz, 2, 1.4, 1.2, 0);
+    addBoxCol(cx, cz, 2, 1.4, 1.2, 0, 0, 'quầy hàng');
   }
   // parked motorbikes: dense rows hugging the curb, the way Old Quarter sidewalks look
   for (let j = 0; j <= 9; j++) {
@@ -2063,7 +2064,7 @@ export function buildCity(THREE, opts = {}) {
       if (inRiver) T.srgb(false);
       // top 8.7 (was 9.5): below the 9.0 deck surface so y-aware collideCircle
       // lets deck entities pass while ground/swim entities still hit the pier
-      colliders.add([px - 2.2, -1.5, bz - 8], [px + 2.2, 8.7, bz + 8]);
+      colliders.add([px - 2.2, -1.5, bz - 8], [px + 2.2, 8.7, bz + 8], 'trụ cầu');
     }
     // railings as colliders (segments of 20)
     // Q5-13: on the ramps the old band [ym-0.5, ym+1.5] floated 4 m above the
@@ -2113,7 +2114,7 @@ export function buildCity(THREE, opts = {}) {
       const px = cx + s[0] * 120, pz = cz + s[1] * 120;
       flat.push(T.box(2.6, 0.9, 2.6, px, 0.45, pz, KIT.concrete));
       flat.push(T.box(2.2, 0.7, 2.2, px, 1.15, pz, KIT.leaf));
-      addBoxCol(px, pz, 2.6, 2.6, 1.5, 0);
+      addBoxCol(px, pz, 2.6, 2.6, 1.5, 0, 0, 'bồn cây');
     }
     T.srgb(false);
     // stately colonial building helper
@@ -2533,7 +2534,7 @@ export function buildCity(THREE, opts = {}) {
     for (let x = -20; x <= 920; x += 60) {
       for (const s of [-1, 1]) {
         flat.push(T.box(2.4, 6.45, 2.4, x, 3.225, rz + s * 10, KIT.concrete));
-        colliders.add([x - 1.2, 0, rz + s * 10 - 1.2], [x + 1.2, 6.45, rz + s * 10 + 1.2]);
+        colliders.add([x - 1.2, 0, rz + s * 10 - 1.2], [x + 1.2, 6.45, rz + s * 10 + 1.2], 'cột đường ray');
       }
       flat.push(T.box(2.4, 0.6, 22.4, x, 6.75, rz, KIT.concrete));
     }
@@ -2558,7 +2559,7 @@ export function buildCity(THREE, opts = {}) {
         // a pier every 20 m or so, never on the ring road, its pavement or A2
         if (ys[i] > 2.6 && i % 5 === 0 && Math.abs(xz[i][1] - rz) > 14 && Math.abs(xz[i][0] - 1000) > 10) {
           flat.push(T.box(2.2, ys[i] - 0.3, 2.6, xz[i][0], (ys[i] - 0.3) / 2, xz[i][1], KIT.concrete));
-          colliders.add([xz[i][0] - 1.4, 0, xz[i][1] - 1.6], [xz[i][0] + 1.4, ys[i], xz[i][1] + 1.6]);
+          colliders.add([xz[i][0] - 1.4, 0, xz[i][1] - 1.6], [xz[i][0] + 1.4, ys[i], xz[i][1] + 1.6], 'cầu thang ga');
         }
       }
       // (removed) per-segment colliders (user bug 2026-12-09): each segment
@@ -2584,15 +2585,15 @@ export function buildCity(THREE, opts = {}) {
         if (yAt(i) > 2.6 || h < 0.1) continue;
         const cx = (a[0] + b[0]) / 2, cz = (a[1] + b[1]) / 2, w = Math.abs(b[0] - a[0]) + 0.05;
         flat.push(T.box(w, h, 9.2, cx, h / 2, cz, KIT.concrete));
-        colliders.add([cx - w / 2, 0, cz - 4.6], [cx + w / 2, yAt(i) + 0.8, cz + 4.6]);
+        colliders.add([cx - w / 2, 0, cz - 4.6], [cx + w / 2, yAt(i) + 0.8, cz + 4.6], 'cầu thang ga');
       }
       const foot = xz[48];                              // closed to traffic
       for (const o of [-3, 0, 3]) flat.push(T.box(0.5, 0.9, 2.6, foot[0] - s * 1, 0.45, foot[1] + o, o ? 0xd8d4c8 : 0xc8452f));
-      colliders.add([foot[0] - s * 1 - 0.3, 0, foot[1] - 4.4], [foot[0] - s * 1 + 0.3, 1.2, foot[1] + 4.4]);
+      colliders.add([foot[0] - s * 1 - 0.3, 0, foot[1] - 4.4], [foot[0] - s * 1 + 0.3, 1.2, foot[1] + 4.4], 'cầu thang ga');
     }
     // the ring road ends here: red and white blocks across the asphalt
     for (let k = -3; k <= 3; k++) flat.push(T.box(0.7, 0.95, 2.2, 1106, 0.47, rz + k * 2.4, k % 2 ? 0xd8d4c8 : 0xc8452f));
-    colliders.add([1105.6, 0, rz - 8.4], [1106.4, 1.2, rz + 8.4]);
+    colliders.add([1105.6, 0, rz - 8.4], [1106.4, 1.2, rz + 8.4], 'hàng rào');
     lightsPoles.push({ x: -200, z: 748 }, { x: 1100, z: 748 }, { x: 380, z: 772 }, { x: 700, z: 772 });
   })();
 
@@ -3350,10 +3351,10 @@ export function buildCity(THREE, opts = {}) {
   // to 80 m BEHIND the fence — an invisible wall well before the fence itself
   // (ghostmap noShape/over flags). Corner zones stay sealed: N/S boxes span the
   // full fence length and overlap the E/W boxes.
-  colliders.add([-1519.9, 0, -1220.4], [-1519.1, 4, 1220.4]);   // west fence
-  colliders.add([1919.1, 0, -1220.4], [1919.9, 4, 1220.4]);     // east fence
-  colliders.add([-1520.4, 0, -1219.9], [1920.4, 4, -1219.1]);   // north fence
-  colliders.add([-1520.4, 0, 1219.1], [1920.4, 4, 1219.9]);     // south fence
+  colliders.add([-1519.9, 0, -1220.4], [-1519.1, 4, 1220.4], 'hàng rào');   // west fence
+  colliders.add([1919.1, 0, -1220.4], [1919.9, 4, 1220.4], 'hàng rào');     // east fence
+  colliders.add([-1520.4, 0, -1219.9], [1920.4, 4, -1219.1], 'hàng rào');   // north fence
+  colliders.add([-1520.4, 0, 1219.1], [1920.4, 4, 1219.9], 'hàng rào');     // south fence
 
   // ... and a fence you can see in front of them. Panels now span the full
   // collider lines (x -1520..1920, z -1220.5..1220.5) including the corners,

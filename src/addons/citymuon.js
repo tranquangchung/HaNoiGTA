@@ -112,7 +112,7 @@ export function create(ctx) {
       for (const s of stops) {
         const c = Math.abs(Math.cos(s.ry)), sn = Math.abs(Math.sin(s.ry));
         const hx = 1.5 * c + 0.7 * sn, hz = 1.5 * sn + 0.7 * c;
-        city.colliders.add([s.x - hx, 0, s.z - hz], [s.x + hx, 2.4, s.z + hz]);
+        city.colliders.add([s.x - hx, 0, s.z - hz], [s.x + hx, 2.4, s.z + hz], 'nhà chờ xe buýt');
       }
   }).catch(() => {});
 

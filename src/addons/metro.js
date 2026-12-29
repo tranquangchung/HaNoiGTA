@@ -209,7 +209,7 @@ export function create(ctx) {
       e.set(0, p.h, 0); q.setFromEuler(e);
       v.set(p.x, PH_ / 2, p.z); mtx.compose(v, q, one); pillarMesh.setMatrixAt(i, mtx);
       v.set(p.x, PH_ - 0.2, p.z); mtx.compose(v, q, one); capMesh.setMatrixAt(i, mtx);
-      if (city.colliders) p.col = city.colliders.add([p.x - 1.0, 0, p.z - 1.0], [p.x + 1.0, PH_, p.z + 1.0]);
+      if (city.colliders) p.col = city.colliders.add([p.x - 1.0, 0, p.z - 1.0], [p.x + 1.0, PH_, p.z + 1.0], 'cột đường ray');
     });
     pillarMesh.instanceMatrix.needsUpdate = true; capMesh.instanceMatrix.needsUpdate = true;
   }
@@ -303,7 +303,7 @@ export function create(ctx) {
     glassG.push(obox(3.2, 2.6, 2.9, br.x, RAIL_Y + 2.1, br.z, h));
     if (city.colliders) {
       const hw = 3.5;
-      st.col = city.colliders.add([tw.x - hw, 0, tw.z - hw], [tw.x + hw, RAIL_Y + 1, tw.z + hw]);
+      st.col = city.colliders.add([tw.x - hw, 0, tw.z - hw], [tw.x + hw, RAIL_Y + 1, tw.z + hw], 'cầu thang ga');
     }
     // street entrance in front of the tower (further out from the line)
     const en = at(st.s + so, side * (PLAT_OFF + 13));

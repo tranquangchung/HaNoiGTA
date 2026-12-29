@@ -342,7 +342,7 @@ export function create(ctx) {
     for (const dx of [-sx / 2, sx / 2]) for (const dz of [-sz / 2, sz / 2]) {
       xs.push(wx(lx + dx, lz + dz)); zs.push(wz(lx + dx, lz + dz));
     }
-    try { city.colliders.add([Math.min.apply(null, xs), 0, Math.min.apply(null, zs)], [Math.max.apply(null, xs), h, Math.max.apply(null, zs)]); } catch (e) { /* no collider store */ }
+    try { city.colliders.add([Math.min.apply(null, xs), 0, Math.min.apply(null, zs)], [Math.max.apply(null, xs), h, Math.max.apply(null, zs)], h > 4 ? 'tòa nhà' : 'quầy hàng'); } catch (e) { /* no collider store */ }
   }
   const inns = [];
   // VIEC code96: vertical "NHÀ NGHỈ" sign canvas — MeshBasicMaterial ignores
