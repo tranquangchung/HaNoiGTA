@@ -1556,9 +1556,15 @@ export function create(ctx) {
   // spots snap to road nodes, the middle of a crossing: stand on the pavement beside it
   // somebody already sits here (street vendors use the same kerb search and get the same point)
   const seatTaken = (x, z) => !!(ctx.sidejobs && ctx.sidejobs.seats && ctx.sidejobs.seats().some((v) => Math.hypot(v.x - x, v.z - z) < 2.6));
+  // inside (or hugging the wall of) a house: nobody can reach a person standing there
+  const indoors = (x, z) => {
+    const q = ctx.city && ctx.city.colliders && ctx.city.colliders.query ? ctx.city.colliders.query(x, z, 0.6) : null;
+    return !!q && q.some((o) => o.vis !== 0 && !o.prop && Math.min(o.maxx - o.minx, o.maxz - o.minz) > 1.2
+      && x > o.minx - 0.3 && x < o.maxx + 0.3 && z > o.minz - 0.3 && z < o.maxz + 0.3);
+  };
   function kerb(p) {
     const c = ctx.city || {};
-    if (!p || typeof c.offRoad !== 'function' || (c.offRoad(p.x, p.z) > 0.8 && !seatTaken(p.x, p.z))) return p;
+    if (!p || typeof c.offRoad !== 'function' || (c.offRoad(p.x, p.z) > 0.8 && !seatTaken(p.x, p.z) && !indoors(p.x, p.z))) return p;
     for (let r = 3; r <= 11; r += 0.5) for (let k = 0; k < 16; k++) {
       const x = p.x + Math.cos((k + 0.5) * Math.PI / 8) * r, z = p.z + Math.sin((k + 0.5) * Math.PI / 8) * r;
       if (c.offRoad(x, z) < 1.6 || (c.waterAt && c.waterAt(x, z)) || seatTaken(x, z)) continue;

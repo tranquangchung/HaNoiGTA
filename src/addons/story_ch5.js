@@ -597,7 +597,15 @@ function initLao(st, def, spot, K) {
   st.mine.push(set);
   st.table = set;
   // ông cụ quán nước ngồi cạnh — người hô nhịp và ép rít bù khi trôi nhịp
-  const ox = p0.x + 1.3, oz = p0.z + 0.9;
+  // beside the table, on whichever side is free (a fixed side put him indoors)
+  let ox = p0.x + 1.3, oz = p0.z + 0.9;
+  const cc = K.ctx.city && K.ctx.city.colliders;
+  for (let k = 0; cc && cc.query && k < 8; k++) {
+    const a = 0.605 + k * Math.PI / 4, x = p0.x + Math.cos(a) * 1.58, z = p0.z + Math.sin(a) * 1.58;
+    if (cc.query(x, z, 0.5).some((o) => o.vis !== 0 && x > o.minx - 0.4 && x < o.maxx + 0.4 && z > o.minz - 0.4 && z < o.maxz + 0.4)) continue;
+    if (K.ctx.city.offRoad && K.ctx.city.offRoad(x, z) < 0.4) continue;
+    ox = x; oz = z; break;
+  }
   st.op = person(K, K.KIT.shirt[2], 1, 'Ông cụ');
   st.op.position.set(ox, groundAt(K, ox, oz), oz);
   K.ctx.scene.add(st.op);
