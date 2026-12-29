@@ -27,7 +27,8 @@ const LVL4_T = 25, LVL5_T = 55;          // s at 3 stars (seen) before 4 / 5 sta
 const RB_AHEAD = 140;                    // m along the route to the roadblock
 const RB_COOLDOWN = 15;
 const FLAT_T = 8, FLAT_VMAX = 7;         // blown tyres: seconds, speed cap m/s
-const HELI_ALT = 55, HELI_R = 32;
+// low and ahead of the suspect: at 55 m overhead nobody ever saw it (owner 29/12)
+const HELI_ALT = 9.5, HELI_R = 42, HELI_FUEL = 90;
 const CHATTER_GAP = 13;
 
 // colour names from a hex (HSL buckets)
@@ -325,9 +326,25 @@ export function create(ctx) {
       root.position.y = -1.35;                   // GLB skids sit where the procedural ones were
       root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
       g.add(root);
-      heli.rotor.position.set(0, 0.35, 0.9);     // on top of the GLB cabin
-      heli.rotor.scale.setScalar(0.75);
-      heli.tail.position.set(0.15, 0.45, -3.85); // tail boom end (GLB z = -4)
+      // the model's own blades are one still mesh: cut it into main + tail rotor, each on its hub
+      let fan = null;
+      root.traverse((o) => { if (o.isMesh && (!fan || o.geometry.attributes.position.count < fan.geometry.attributes.position.count)) fan = o; });
+      root.updateMatrixWorld(true);
+      const P = fan.geometry.attributes.position, ix = fan.geometry.index, cut = { rotor: [], tail: [] };
+      for (let i = 0; i < ix.count; i += 3) cut[P.getZ(ix.getX(i)) < -2 ? 'tail' : 'rotor'].push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2));
+      for (const k of ['rotor', 'tail']) {
+        const hub = new THREE.Vector3(), v = new THREE.Vector3(), used = new Set(cut[k]);
+        for (const i of used) hub.add(v.fromBufferAttribute(P, i));
+        hub.divideScalar(used.size);
+        const geo = new THREE.BufferGeometry();
+        for (const n in fan.geometry.attributes) geo.setAttribute(n, fan.geometry.attributes[n]);
+        geo.setIndex(cut[k]);
+        const m = new THREE.Mesh(geo, fan.material);
+        m.position.copy(hub).negate(); m.frustumCulled = false;
+        heli[k].clear(); heli[k].add(m);
+        heli[k].position.copy(hub).add(root.position);
+      }
+      fan.parent.remove(fan);
       // "CÔNG AN" canvas decals, one per cabin side
       const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
       const c2 = cv.getContext('2d');
@@ -368,13 +385,24 @@ export function create(ctx) {
     if (heliCovered(x, z)) return false;
     return Math.hypot(heli.tx - x, heli.tz - z) < 24;                // the light / camera is on him
   }
+  const HELI_GAPS = [[0, 42], [0, 32], [0.2, 40], [-0.2, 40], [0.4, 34], [-0.4, 34], [0, 54]];
+  // top of the tallest house under the rotor disc, 0 over open street
+  const roofAt = (x, z) => {
+    let top = 0;
+    for (const o of city.colliders.query(x, z, 4.5)) {
+      if (o.maxy < 5 || o.maxx - o.minx < 2 || o.maxz - o.minz < 2) continue;
+      if (Math.hypot(Math.max(o.minx - x, 0, x - o.maxx), Math.max(o.minz - z, 0, z - o.maxz)) < 4.5) top = Math.max(top, o.maxy);
+    }
+    return top;
+  };
+  const headingOf = () => (ps.vehicle && !ps.onFoot && ps.vehicle.state ? ps.vehicle.state.heading : ps.heading) || 0;
   function startHeli() {
     if (heli.on && !heli.leaving) return;
     if (!heli.on) {
-      const a = Math.random() * Math.PI * 2;
-      heli.x = ps.x + Math.cos(a) * 320; heli.z = ps.z + Math.sin(a) * 320; heli.y = 95;
+      heli.dir = headingOf();                      // comes in from the front, in plain view
+      heli.x = ps.x + Math.sin(heli.dir) * 190; heli.z = ps.z + Math.cos(heli.dir) * 190; heli.y = 62;
       heli.tx = ps.x; heli.tz = ps.z;
-      ctx.scene.add(heli.g);
+      ctx.scene.add(heli.g); heli.yaw = undefined;
       stats.helis++;
     }
     heli.on = true; heli.leaving = false; heli.t = 0; heli.everInChase = true;
@@ -393,22 +421,38 @@ export function create(ctx) {
       gx = heli.x + Math.sin(heli.a) * 60; gz = heli.z + Math.cos(heli.a) * 60; gy = 140;
       if (heli.t > 12) { heli.on = false; heli.leaving = false; if (heli.g.parent) heli.g.parent.remove(heli.g); hideLight(); return; }
     } else {
-      heli.a += 0.18 * h;
-      gx = heli.tx + Math.cos(heli.a) * HELI_R; gz = heli.tz + Math.sin(heli.a) * HELI_R; gy = HELI_ALT;
+      // hover ahead along the street, swaying from side to side, nose to the suspect
+      heli.a += 0.55 * h;
+      const dh = headingOf() - heli.dir;
+      heli.dir += Math.atan2(Math.sin(dh), Math.cos(dh)) * (1 - Math.exp(-1.1 * h));
+      heli.pickT = (heli.pickT || 0) - h;
+      if (heli.pickT <= 0) {                       // the open gap closest to straight ahead
+        heli.pickT = 0.4;
+        let best = null;
+        for (const [da, r] of HELI_GAPS) {
+          const a = heli.dir + da, top = roofAt(heli.tx + Math.sin(a) * r, heli.tz + Math.cos(a) * r);
+          if (!best || top < best.top - 1) best = { da, r, top };
+          if (top <= 0) break;
+        }
+        heli.gap = best;
+      }
+      const b = heli.gap, sw = heli.dir + b.da + Math.sin(heli.a) * 0.05;
+      gx = heli.tx + Math.sin(sw) * b.r; gz = heli.tz + Math.cos(sw) * b.r;
+      gy = Math.max(HELI_ALT + Math.sin(heli.a * 1.7) * 0.8, b.top + 4, roofAt(heli.x, heli.z) + 4);
     }
     const dx = gx - heli.x, dz = gz - heli.z, dy = gy - heli.y, d = Math.hypot(dx, dz);
-    const vmax = 34 * h;
+    const vmax = (heli.leaving ? 34 : 48) * h;
     const mv = Math.min(d, vmax);
     if (d > 1e-3) { heli.x += dx / d * mv; heli.z += dz / d * mv; }
-    heli.y += dy * (1 - Math.exp(-0.8 * h));
+    heli.y += dy * (1 - Math.exp((dy > 0 ? -2.4 : -0.9) * h));
     heli.sees = heliSees(ps.x, ps.z);
     // code32 item 7: chases can't run forever — the heli flies home on fumes
-    // after ~45 s up, or once the suspect stays out of the searchlight 10 s
+    // after HELI_FUEL s up, or once the suspect stays out of the searchlight 10 s
     if (!heli.leaving) {
       if (heli.sees) { heli.seenOnce = true; heli.lostT = 0; }
       else if (heli.seenOnce) heli.lostT += h;
       heli.fuel += h;
-      if (heli.fuel > 45 || heli.lostT > 10) {
+      if (heli.fuel > HELI_FUEL || heli.lostT > 10) {
         heli.leaving = true; heli.spent = true; heli.t = 0; heli.a = Math.random() * Math.PI * 2;
         radio('Trực thăng hết nhiên liệu, quay về căn cứ', 'Helicopter low on fuel, returning to base', true);
       }
@@ -419,25 +463,56 @@ export function create(ctx) {
     if (heli.spot.parent) heli.spot.parent.remove(heli.spot);
   }
   let rotA = 0;
+  // rotor chop, louder as it closes in; silent when paused or gone
+  let rot = null;
+  function rotorSound() {
+    const ac = ctx.audio && ctx.audio.context, out = ctx.audio && ctx.audio.master;
+    if (!ac || !out) return;
+    const on = heli.on && !ctx.state.paused;
+    try {
+      if (!on) {
+        if (!rot) return;
+        const n = rot; rot = null;
+        n.g.gain.setTargetAtTime(0, ac.currentTime, 0.15);
+        setTimeout(() => { try { n.o.stop(); n.lfo.stop(); n.g.disconnect(); } catch { /* gone */ } }, 900);
+        return;
+      }
+      if (!rot) {
+        const g = ac.createGain(), chop = ac.createGain(), lp = ac.createBiquadFilter(), o = ac.createOscillator(), lfo = ac.createOscillator(), depth = ac.createGain();
+        g.gain.value = 0; chop.gain.value = 0.5; depth.gain.value = 0.5; lp.type = 'lowpass'; lp.frequency.value = 420;
+        o.type = 'sawtooth'; o.frequency.value = 62; lfo.type = 'sine'; lfo.frequency.value = 11;
+        o.connect(lp); lp.connect(chop); lfo.connect(depth); depth.connect(chop.gain); chop.connect(g); g.connect(out);
+        o.start(); lfo.start(); rot = { g, o, lfo };
+      }
+      const d = Math.hypot(heli.x - ps.x, heli.y, heli.z - ps.z);
+      rot.g.gain.setTargetAtTime(0.26 * Math.max(0, 1 - d / 230), ac.currentTime, 0.12);
+    } catch { rot = null; }
+  }
   function drawHeli(dt) {
+    rotorSound();
     if (!heli.on) return;
     rotA += dt * 28;
     heli.g.position.set(heli.x, heli.y, heli.z);
     const fx = heli.tx - heli.x, fz = heli.tz - heli.z;
-    heli.g.rotation.set(0.12, Math.atan2(fx, fz), 0);
+    // the nose turns gently towards him: the cabin never whips round like a fan
+    const yaw = Math.atan2(fx, fz) - (heli.yaw === undefined ? Math.atan2(fx, fz) : heli.yaw);
+    heli.yaw = (heli.yaw === undefined ? Math.atan2(fx, fz) : heli.yaw) + Math.max(-1.1 * dt, Math.min(1.1 * dt, Math.atan2(Math.sin(yaw), Math.cos(yaw))));
+    heli.g.rotation.set(0.12, heli.yaw, 0);
     heli.rotor.rotation.y = rotA; heli.tail.rotation.x = rotA * 1.6;
     const night = ctx.night || 0;
     if (night > 0.3 && !heli.leaving) {
       if (!heli.cone.parent) ctx.scene.add(heli.cone, heli.spot);
-      const len = Math.max(1, Math.hypot(heli.tx - heli.x, heli.y, heli.tz - heli.z));
-      _v.set(heli.tx - heli.x, -heli.y + 0.1, heli.tz - heli.z).normalize();
+      const hx = heli.x - heli.tx, hz = heli.z - heli.tz, hd = Math.max(1, Math.hypot(hx, hz));
+      const lx = heli.tx + hx / hd * 7, lz = heli.tz + hz / hd * 7;      // the pool of light lies 7 m ahead of him
+      const len = Math.max(1, Math.hypot(lx - heli.x, heli.y, lz - heli.z));
+      _v.set(lx - heli.x, -heli.y + 0.1, lz - heli.z).normalize();
       _q.setFromUnitVectors(_up.set(0, -1, 0), _v);
       heli.cone.position.set(heli.x, heli.y - 1.2, heli.z);
       heli.cone.quaternion.copy(_q);
-      const rad = len * 0.12;
+      const rad = Math.min(2, len * 0.05);
       heli.cone.scale.set(rad, len, rad);
-      heli.spot.position.set(heli.tx, 0.12 + (city.groundY ? city.groundY(heli.tx, heli.tz) || 0 : 0), heli.tz);
-      heli.spot.scale.setScalar(rad * 1.1);
+      heli.spot.position.set(lx, 0.12 + (city.groundY ? city.groundY(lx, lz) || 0 : 0), lz);
+      heli.spot.scale.setScalar(3);
       heli.cone.material.opacity = 0.08 + 0.1 * night;
     } else hideLight();
   }
@@ -473,7 +548,7 @@ export function create(ctx) {
     rb.cd = Math.max(0, rb.cd - h);
     level = computeLevel(h);
     police.tier = storyOn() ? 0 : level;      // missions keep the plain 3-star chase
-    if (level > prevStars && level >= 4) toast(level === 5 ? 'TRUY NÃ 5 SAO: thêm trực thăng!' : 'TRUY NÃ 4 SAO: ô tô công an vào cuộc!', level === 5 ? '5 stars: the helicopter joins' : '4 stars: patrol cars join the chase', '#ff5544');
+    if (level > prevStars && level >= 4) toast(level === 5 ? '5 SAO! Công an điều cả trực thăng đi bắt một mình Minh.' : '4 SAO! Ô tô công an vào cuộc.', level === 5 ? '5 stars: the helicopter joins' : '4 stars: patrol cars join the chase', '#ff5544');
     prevStars = level;
 
     // roadblocks at 3+ stars while the police know where you are
