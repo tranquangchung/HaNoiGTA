@@ -1,5 +1,6 @@
 // Q2 real-play policies — ch8: m36 live (talk only), m37 đi giải quyết (stern ride),
-// m38 nhận việc Đại ca (talk only), m39 mang chó đi chơi (dog flee), m40 rải đinh (nails).
+// m38 nhận việc Đại ca (talk only), m39 mang chó đi chơi (dog flee),
+// m40 một ngày làm anh Phong (tro_anhphong: quay ← → + thổi còi Space).
 // All ch8 choice dialogs are SHUFFLED at runtime → picks match by keyword, never index,
 // and every pick is clamped to dlg.ch.length-1 (a 2-choice dialog + index 2 = UILOOP).
 // Good/Bad intent: good picks keep viewers up / tension down / outrun the villagers;
@@ -97,22 +98,41 @@
     if (b.length) P.drive(b[0], o.bad ? 6 : 16, -1);
   };
 
-  pol.ch8_nails = (c, o) => {
-    // m40 one-shot dialog at the first flag: good waits for the guard, bad
-    // scatters in the open → caught red-handed (deterministic loss)
+  pol.tro_anhphong = (c, o) => {
+    // m40 dream junction: real keys only — hold ← → to turn, tap Space to whistle.
+    // good: aim at violators (b.viol) only → catches 10, wins.
+    // bad: whistle only compliant riders + let violators slip → deterministic loss.
     o.pick = o.bad
-      ? (dlg) => pickIdx(dlg, /Rải đại/)
-      : (dlg) => pickIdx(dlg, /Chờ ông ta quay đi/);
+      ? (dlg) => pickIdx(dlg, /Ờ|để anh xem đã/)
+      : (dlg) => pickIdx(dlg, /Cất đi|Ký vào đây/);
     const s = c.st;
-    if (s.phase === 'walk') {
-      if (riding()) { P.tapE(); return; } // dismount, then walk to the shop on foot
-      const b = P.beacons();
-      if (b.length) P.drive(b[0], 3, 2);
-      return;
+    if (!s || s.over || !s.j) return;
+    if (s.stage !== 'play' && s.stage !== 'chase') { P.hold('ArrowLeft', 0); P.hold('ArrowRight', 0); return; }
+    let tgt = null, bd = 1e9;
+    for (const b of s.bikes || []) {
+      const st8 = b.state === 'run' || (s.stage === 'chase' && b.state === 'cargo');
+      if (!st8 || b.caught) continue;
+      // clumsy bot whistles ONLY compliant riders (wrong-whistle penalty) and lets
+      // every violator slip (slip penalty) → trust drains → deterministic loss
+      if (o.bad) { if (b.viol || b.kind === 'cargo') continue; }
+      else if (!b.viol && b.kind !== 'cargo') continue; // good bot ignores compliant riders
+      const p = b.g && b.g.position;
+      if (!p) continue;
+      const d = Math.hypot(p.x - s.j.x, p.z - s.j.z);
+      if (d < bd) { bd = d; tgt = b; }
     }
-    if (!mounted()) return;
-    const b = P.beacons();
-    if (b.length) P.drive(b[0], 12, 2); // scatter + leave phases: ride to each gold beacon
+    if (!tgt) { P.hold('ArrowLeft', 0); P.hold('ArrowRight', 0); return; }
+    const p = tgt.g.position;
+    const want = Math.atan2(p.x - s.j.x, p.z - s.j.z);
+    let da = want - s.yaw;
+    while (da > Math.PI) da -= 2 * Math.PI;
+    while (da < -Math.PI) da += 2 * Math.PI;
+    P.hold('ArrowLeft', da > 0.04);
+    P.hold('ArrowRight', da < -0.04);
+    if (Math.abs(da) < 0.22 && bd < 44) {
+      P.hold('ArrowLeft', 0); P.hold('ArrowRight', 0);
+      P.tap('Space');
+    }
   };
 
   // LOI#17: policy/ch9.js is injected AFTER this file and wraps PILOT.uiTick as
