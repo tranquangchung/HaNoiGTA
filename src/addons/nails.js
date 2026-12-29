@@ -8,10 +8,6 @@
 // trip on the nails instead (traffic.peds is exposed) and honk for the comedy.
 // State: localStorage hanoi36_nails {busts, escapes, patches, stallRuns, profit}.
 import { getLib } from '../world/35_chars.js';
-// VIEC code155 #3: real cub-style bike + seated rider instead of a floating
-// box — the swap keeps tagged riders (userData.bikeRider) on the new clone.
-import { upgradeScooter } from '../world/36_scooter.js';
-import { seatRider } from './biker.js';
 import { streetAt } from '../core/streets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makePolicy, edgeMark } from './streetpolicy.js';
@@ -485,19 +481,12 @@ export function create(ctx) {
     scooter.position.set(spot.x, 0, spot.z);
     scooter.rotation.y = spot.heading;
     root.add(scooter);
-    const bag = part(scooter, box, M.bag, 0.42, 0.4, 0.34, 0, 0.78, -0.78);
+    const bag = part(scooter, box, M.bag, 0.42, 0.4, 0.34, 0, 0.85, -0.42);
     bag.rotation.x = 0.2;
-    // VIEC code155 #3: rider rides ON the bike (local child), tagged so
-    // upgradeScooter keeps him; world placement below is the box-bike fallback.
-    bag.userData.bikeRider = true;
     const driver = spawnPerson('drive', { shirt: 0x263238 });
-    driver.group.position.set(0, 0.42, -0.20);
-    driver.group.userData.bikeRider = true;
-    scooter.add(driver.group);
-    upgradeScooter(THREE, scooter, 'cub', {
-      color: 0x4a2c5e, lod: '', keepMats: true,
-      onSwap: (g) => { if (!seatRider(THREE, g, driver.char)) bag.position.set(0, 0.62, -0.85); },
-    }).then((ok) => { if (!ok) { /* model load failed — box bike stays, rider already seated */ } });
+    driver.group.position.set(spot.x, 0.42, spot.z);
+    driver.group.rotation.y = spot.heading;
+    root.add(driver.group);
     const na = R.nodes[spot.ia], nb = R.nodes[spot.ib];
     const far = Math.hypot(na.x - ps.x, na.z - ps.z) > Math.hypot(nb.x - ps.x, nb.z - ps.z) ? spot.ia : spot.ib;
     const near = far === spot.ia ? spot.ib : spot.ia;
@@ -749,9 +738,8 @@ export function create(ctx) {
       job.scooter.position.set(sc.x, 0, sc.z);
       job.scooter.rotation.y = sc.h;
       job.scooter.rotation.z = Math.sin(job.t * 4.7) * 0.05;
-      // VIEC code155 #3: rider is a local child of the scooter now — only the
-      // glance-back twist is left; the scooter transform carries him along.
-      if (job.driver.group.parent === job.scooter) job.driver.group.rotation.y = -gl * 1.9;
+      job.driver.group.position.set(sc.x - Math.sin(sc.h) * 0.06, 0.42, sc.z - Math.cos(sc.h) * 0.06);
+      job.driver.group.rotation.y = sc.h - gl * 1.9;   // torso twists to look back
       if (job.driver.char) job.driver.char.update(h);
       job.nextDrop -= h;
       if (job.nextDrop <= 0) {
@@ -1092,7 +1080,7 @@ export function create(ctx) {
 
   // small test/debug handle — GH === ctx
   ctx.nails = {
-    get job() { return job ? { x: job.sc.x, z: job.sc.z, h: job.sc.h } : null; },   // code155: +h for shot scripts
+    get job() { return job ? { x: job.sc.x, z: job.sc.z } : null; },
     get livePatches() { let n = 0; for (const p of patches) if (p.live) n++; return n; },
     get patchList() { const r = []; for (const p of patches) if (p.live) r.push({ x: p.x, z: p.z }); return r; },
     get stalls() { return stalls.map((s) => ({ x: s.x, z: s.z })); },
