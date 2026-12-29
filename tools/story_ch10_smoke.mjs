@@ -963,9 +963,12 @@ section('6. mission 49 — WIN: đi bộ vòng bàn, 4 lần bấm E cụng ly, 
     '4 NPC ban (Coi/Tung/Lan/Beo, K.addProp) + 1 ban bia shared geometry (st.mine)');
   ok(st.friends.length === 4 && st.friends.every((f) => f.prop && f.mem && f.sp),
     'moi ban co prop + loi ke chuyen cu (mem) + ten dang noi (sp)');
-  ok(W.beacons.length === 1 && W.beacons[0].x === spot.x + 6 && W.beacons[0].z === spot.z + 4 &&
+  ok(W.beacons.length === 1 && W.beacons[0].x === f0.x && W.beacons[0].z === f0.z &&
     W.beacons[0].color === W.KIT.uiGold && W.beacons[0].h === 14,
-    'beacon vang tro sang ban Còi dau tien (dx 6, dz 4)');
+    'beacon vang tro sang ban Còi dau tien');
+  ok(st.friends.every((f, i) => Math.hypot(f.prop.position.x - st.tx, f.prop.position.z - st.tz) <= 5.1
+    && st.friends.every((g, j) => i === j || Math.hypot(f.prop.position.x - g.prop.position.x, f.prop.position.z - g.prop.position.z) >= 1)),
+    '4 ban dung quanh ban (<= 5 m), khong ai chong len ai');
   ok(hasToast(W, 'Đi tới cạnh từng người bạn') && hasToast(W, 'bấm E để cụng ly'),
     'init toast: di bo + E cụng ly + du 4 ly anh chung');
   ok(!('reward' in W.def), 'def khong co reward (49 chi la an mung, khong tien)');
@@ -986,7 +989,7 @@ section('6. mission 49 — WIN: đi bộ vòng bàn, 4 lần bấm E cụng ly, 
     W.talks[0].lines[0].vi.includes('dừng đèn đỏ'),
     'Còi ke chuyen cu canon (anh cong an nod dau o Ba Dinh)');
   closeTalk(W); // sau hoi thoai => toast (1/4) + beacon chuyen sang ban ke
-  ok(hasToast(W, '🍻 Cạch! (1/4)') && W.beacons[0].x === spot.x - 6 && W.beacons[0].z === spot.z + 3,
+  ok(hasToast(W, '🍻 Cạch! (1/4)') && W.beacons[0].x === f1.x && W.beacons[0].z === f1.z,
     'toast cạch 1/4 + beacon tro sang ban Tùng');
   const hudV = W.cur.hud(st, W.def, false);
   const hudE = W.cur.hud(st, W.def, true);
