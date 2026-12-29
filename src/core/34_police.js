@@ -19,7 +19,7 @@ import { getLib } from '../world/35_chars.js';
 // and off-limits), so the police bike is the existing cub GLB, repainted white
 // with the light bar re-mounted over the handlebar. Box bike stays as fallback.
 import { upgradeScooter } from '../world/36_scooter.js';
-import { seatRider, aimArmsAtBars } from '../addons/biker.js';
+import { seatRider } from '../addons/biker.js';
 
 // round 4: cop riders render through 35_chars.js when the lib is loaded
 // (worker / suits / casual templates, dark-navy recolor + helmet)
@@ -157,17 +157,12 @@ export function createPolice(THREE, city, opts) {
     for (const m of [hbM, stM, barM, liL, liR]) m.userData.bikeRider = true;
     // code155 r2: 'wave' (the real VN police motorbike) — the cub read as a
     // bicycle next to the rider; flasher rack goes BEHIND the seat (VIEC r2),
-    // rider slides back onto the saddle after seatRider's forward hip offset.
     upgradeScooter(THREE, body, 'wave', {
       color: 0xe8ecef, lod: '', keepMats: true,
       onSwap: (g2) => {
         seatRider(THREE, body, cchar);
         const u = body.userData, st = u.seat;
         hbM.visible = false;                        // the bike has its own bars
-        if (cchar && cchar.group) {
-          cchar.group.position.z -= 0.14;           // sit ON the saddle, not ahead
-          aimArmsAtBars(THREE, body, cchar);        // re-aim hands at the grips
-        }
         // flasher rack: post + bar mounted right behind the saddle (VIEC r2)
         const bz = st ? st.z - 0.16 : -0.52, by = st ? st.y + 0.24 : 0.97;
         stM.visible = true; stM.rotation.set(0, 0, 0);
