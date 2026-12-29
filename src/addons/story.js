@@ -1864,7 +1864,7 @@ export function create(ctx) {
     el.arrow.style.display = 'block';
   }
   // VIEC lỗi 28: đang đi tàu / thuyền / ca nô / trực thăng (truy đuổi) hoặc đang
-  // chơi trò phụ (bốc đầu, trộm chó, hàng cồng kềnh, thả diều, đá cầu, đua) →
+  // chơi trò phụ (bốc đầu, trộm chó, thả diều, đá cầu, đua) →
   // mũi tên + đường dẫn ẩn đi, xuống khỏi trò là hiện lại.
   function rideBusy() {
     const st = pst();
@@ -1878,7 +1878,6 @@ export function create(ctx) {
     if (cur && /^ch7_(tayrace|bet)$/.test(cur.def.type)) return true;            // đua chuyện chính
     if (ctx.wheelie && ctx.wheelie.active) return true;                          // bốc đầu
     if (ctx.dogthief && ctx.dogthief.active) return true;                        // trộm chó
-    if (ctx.bulky && ctx.bulky.job) return true;                                 // hàng cồng kềnh
     try {
       if (ctx.danfolk && ctx.danfolk.kite && ctx.danfolk.kite.state().active) return true;
       if (ctx.danfolkDacau && ctx.danfolkDacau.debug && ctx.danfolkDacau.debug.state().active) return true;

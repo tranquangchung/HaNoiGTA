@@ -34,7 +34,6 @@ async def run(g):
     if K == 'bat':
         await j('nails posts x3', "const L=[];for(let k=0;k<3;k++){foot();GH.nails.debug.summon();st(5);const b0=GH.nails.busts;for(let i=0;i<40&&GH.nails.busts===b0&&GH.nails.job;i++){const n=GH.nails.job;GH.player.teleport(n.x,n.z,0);S_.attackT=0;st(1);S_.attackT=.4;st(1)}L.push(GH.nails.busts);st(200)}return L", "['nailbust']")
         await j('thief posts x3', "const vi='Bắt xong trộm chó phố cổ! Nó chạy chưa hết phố',L=[];for(let k=0;k<3;k++){L.push(GH.feed.post(vi,'Dog thief caught','dogthief'));}return L", "['dogcatch']")
-        await j('bulky posts x3', "const L=[];for(let k=0;k<3;k++)L.push(GH.feed.post('Giao \"Tủ lạnh\" xong!','Delivered a fridge','bulky'));return L", "['bulky3']")
         await j('failures do not count', "const a=un('dogcatch')[0],b=un('nailbust')[0];GH.feed.post('Trộm chó chạy thoát mất rồi… Cún vẫn nằm trong lồng sau xe nó.','The dog thief got away…','dogthief');GH.feed.post('Thằng rải đinh chạy thoát','The nail scatterer escaped','nails');if(un('dogcatch')[0]!==a||un('nailbust')[0]!==b)throw new Error('counted a miss');return 1", "[]")
     if K == 'choi':
         await j('thuoc lao', "foot();const r=GH.thuoclao.debugHit();st(120);return r", "['thuoclao']")
