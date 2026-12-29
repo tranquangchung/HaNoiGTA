@@ -5,7 +5,7 @@ const KEY = 'hanoigta_talklog', MAX = 300;
 const noEmoji = (s) => String(s == null ? '' : s).trim();
 
 export function create(ctx) {
-  let list = [], open = false, wasPaused = false, dirty = false, saveT = 0, phoneApp = false;
+  let list = [], open = false, wasPaused = false, dirty = false, saveT = 0;
   try { const a = JSON.parse(localStorage.getItem(KEY) || '[]'); if (Array.isArray(a)) list = a.filter((x) => x && x.t).slice(-MAX); } catch { /* fresh */ }
   const curTitle = () => {
     try { const i = ctx.story.debug.info(); return ctx.story.titleOf ? ctx.story.titleOf(i.cur || i.giver) || '' : ''; } catch { return ''; }
@@ -71,16 +71,12 @@ export function create(ctx) {
       const ref = document.getElementById('st-pausebtn');
       if (ref) ref.after(b); else card.appendChild(b);
     }
-    const ph = ctx.addons && ctx.addons.find ? ctx.addons.find((a) => a && a.id === 'phone') : null;
-    if (!phoneApp && ph && typeof ph.registerApp === 'function') {
-      try { phoneApp = !!ph.registerApp({ id: 'talklog', icon: '💬', vi: 'Xem lại thoại', en: 'Dialogue log', bg: '#3b4a7a', open: () => setOpen(true) }); } catch { /* optional */ }
-    }
   }
   window.addEventListener('pagehide', save);
   return {
     id: 'talklog',
     helpTitle: ['Xem lại thoại', 'Dialogue log'],
-    help: [{ key: 'I / Esc', vi: 'Đọc lại các câu đã qua: mở điện thoại hoặc bảng tạm dừng, chọn "Xem lại thoại"', en: 'Read past lines: phone or pause menu, "Xem lại thoại"' }],
+    help: [{ key: 'Esc', vi: 'Đọc lại các câu đã qua: bấm Esc mở bảng tạm dừng, chọn "Xem lại thoại"', en: 'Read past lines: pause menu, "Xem lại thoại"' }],
     get isOpen() { return open; }, setOpen,
     key(e) {
       if (!open) return false;

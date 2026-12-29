@@ -46,5 +46,5 @@ async def run(g):
     await asyncio.sleep(.4); await g.shot('tl_log')
     await g.js("PILOT.tap('Escape')"); ck('Esc đóng',await g.js("document.getElementById('tlog').style.display")=='none')
     ck('bảng tạm dừng còn đó',await g.js("GH.state.paused")==True)
-    ck('có trong điện thoại',await g.js("(()=>{const p=GH.addons.find(a=>a.id==='phone');return JSON.stringify(p.apps||p.list||Object.keys(p)).includes('talklog')||document.body.innerHTML.includes('Xem lại thoại')})()"))
+    ck('không còn trong điện thoại',await g.js("![...document.querySelectorAll('#ph-root .ph-app')].some(e=>/Xem lại thoại/.test(e.textContent))"))
     print('== talklog: %d/%d %s'%(sum(map(bool,R)),len(R),'PASS' if all(R) else 'FAIL'))

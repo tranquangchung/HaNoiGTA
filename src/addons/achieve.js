@@ -22,7 +22,7 @@ const DEFS = [
   ['rain5', '🦇', 'Áo mưa cánh dơi', 'Bat-wing raincoat', 'Chạy 5 km dưới mưa', 'Ride 5 km in the rain', 'rainKm', 5],
   ['longbien', '🌉', 'Qua cầu gió bay', 'Windy bridge crossing', 'Chạy qua cầu Long Biên', 'Cross the Long Biên bridge', 'bridge', 1],
   ['explorer', '🧭', 'Thổ địa Hà Nội', 'Local spirit of Hanoi', 'Ghé 6 khu: phố cổ, hồ Gươm, Ba Đình, hồ Tây, phố đường tàu, khu nhà cao tầng', 'Visit 6 districts: Old Quarter, Hoàn Kiếm, Ba Đình, West Lake, Train Street, glass towers', 'places', 6],
-  ['honk100', '📯', 'Bấm còi như hơi thở', 'Honking is breathing', 'Bấm còi 100 lần', 'Honk 100 times', 'honks', 100],
+  ['honk100', '📯', 'Nghiện bấm còi', 'Honking is breathing', 'Bấm còi 100 lần', 'Honk 100 times', 'honks', 100],
   ['escape3', '🫥', 'Cắt đuôi 3 sao', 'Shook off 3 stars', 'Thoát khỏi truy đuổi 3 sao', 'Escape a 3-star police chase', 'escapes3', 1],
   ['busted', '🚓', 'Mời anh về phường', 'Down to the station', 'Bị cảnh sát tóm một lần', 'Get busted once', 'busted', 1],
   ['died', '🩹', 'Ngã đâu đứng dậy đấy', 'Fall down, get up', 'Gục ngã và hồi sinh', 'Go down and respawn', 'deaths', 1],
@@ -41,7 +41,7 @@ const DEFS = [
   ['thuoclao', '🪈', 'Biết mùi thuốc lào', 'Thuoc lao dizzy', 'Rít hơi thuốc lào đầu tiên', 'Take the first hit of the thuoc lao pipe', 'laoHits', 1],
   ['trade10m', '🦈', 'Cá mập phố nghề', 'Craft-street shark', 'Lãi 10.000.000₫ khi buôn bán', 'Make 10,000,000₫ trading profit', 'tradeProfit', 10000000],
   ['pawn', '🏦', 'Bước chân vào tiệm cầm đồ', 'First time at the pawnshop', 'Cầm đồ một lần', 'Pawn something', 'pawns', 1],
-  ['stage3', '✈️', 'Độ 3 kêu như máy bay', 'Stage 3, sounds like a jet', 'Độ máy lên Độ 3', 'Upgrade an engine to Stage 3', 'stage3', 1],
+  ['stage3', '✈️', 'Độ xe hết cỡ', 'Stage 3, sounds like a jet', 'Nâng máy xe lên Độ 3 (mức cao nhất) ở tiệm độ xe Hàng Bông', 'Upgrade an engine to Stage 3', 'stage3', 1],
   ['metro', '🚇', 'Lên tàu điện', 'All aboard the metro', 'Đi tàu điện một chuyến', 'Ride the metro once', 'metro', 1],
   ['grab', '🟢', 'Khách quen của Grap', 'Grap regular', 'Đi Grap tới nơi 3 lần', 'Finish 3 Grap rides', 'grab', 3],
   ['puppet', '🎭', 'Xem múa rối nước', 'Water puppet fan', 'Xem một buổi múa rối nước', 'Watch a water puppet show', 'puppet', 1],
@@ -288,7 +288,7 @@ export function create(ctx) {
       const ic = document.createElement('div'); ic.className = 'ic'; ic.textContent = d.icon;
       const mid = document.createElement('div'); mid.style.flex = '1';
       const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = d.vi;
-      const en = document.createElement('div'); en.className = 'en'; en.textContent = d.en + ' — ' + d.hvi + ' / ' + d.hen;
+      const en = document.createElement('div'); en.className = 'en'; en.textContent = ctx.hud && ctx.hud.lang === 'en' ? d.en + ' — ' + d.hen : d.hvi;
       const bar = document.createElement('div'); bar.className = 'bar';
       const fill = document.createElement('i'); fill.style.width = (u ? 100 : Math.floor(100 * v / d.goal)) + '%';
       bar.appendChild(fill);
@@ -371,7 +371,7 @@ export function create(ctx) {
         const now = performance.now();
         if (now >= queueT) {
           const d = queue.shift();
-          toast('🏅 THÀNH TỰU: ' + d.icon + ' ' + d.vi, 'Achievement unlocked: ' + d.en + ' — ' + d.hen, '#ffd24a');
+          toast('🏅 THÀNH TỰU: ' + d.icon + ' ' + d.vi + ' (' + d.hvi + ')', 'Achievement unlocked: ' + d.en + ' — ' + d.hen, '#ffd24a');
           chime();
           queueT = now + 2200;
         }
