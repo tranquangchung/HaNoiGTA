@@ -154,11 +154,14 @@ export function createRace(ctx) {
       const hd = c.group.getObjectByName('Hand' + s);
       if (!ua || !la || !hd) continue;
       const S = wpos(ua), E0 = wpos(la), H0 = wpos(hd);
-      const T = g.localToWorld(new THREE.Vector3(s === 'L' ? -0.16 : 0.16, bars.y, bars.z + 0.02));
+      // the rig faces +z, so its LEFT arm is at +x: take the side from the shoulder
+      // itself (fixed signs sent each hand to the far grip = crossed arms)
+      const side = g.worldToLocal(S.clone()).x >= 0 ? 1 : -1;
+      const T = g.localToWorld(new THREE.Vector3(side * 0.16, bars.y, bars.z + 0.02));
       const L1 = S.distanceTo(E0), L2 = E0.distanceTo(H0);
       const d = Math.min(Math.max(S.distanceTo(T), Math.abs(L1 - L2) + 1e-3), L1 + L2 - 1e-3);
       const dir = T.clone().sub(S).normalize();
-      const pole = g.localToWorld(new THREE.Vector3(s === 'L' ? -0.8 : 0.8, -0.25, -0.75))
+      const pole = g.localToWorld(new THREE.Vector3(side * 0.8, -0.25, -0.75))
         .sub(g.getWorldPosition(new THREE.Vector3())).normalize();
       const perp = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));
       if (perp.lengthSq() < 1e-6) perp.set(0, 0, 1).sub(dir.clone().multiplyScalar(dir.z));
