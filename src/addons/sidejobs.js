@@ -134,7 +134,8 @@ export function create(ctx) {
     _q.setFromEuler(_e);
     _q2.setFromAxisAngle(_axZ, -1.35 * v.tip);
     _q.multiply(_q2);
-    _v3.set(v.x, gy(v.x, v.z) + 1.02 - 0.55 * v.tip, v.z);
+    // she is seated: the baskets stand on the ground, the pole lies in front of her knees
+    _v3.set(v.x + Math.sin(v.face) * 0.62, gy(v.x, v.z) + 0.53 - 0.12 * v.tip, v.z + Math.cos(v.face) * 0.62);
     _m4.compose(_v3, _q, _s1);
     loadMesh.setMatrixAt(idx, _m4);
     loadMesh.instanceMatrix.needsUpdate = true;
@@ -171,6 +172,11 @@ export function create(ctx) {
     loadMesh.name = 'sjloads';
     loadMesh.visible = false;
     scene().add(loadMesh);
+    const stoolGeo = new T.CylinderGeometry(0.15, 0.2, 0.4, 8), stoolMat = new T.MeshLambertMaterial({ color: 0xc62828 });
+    stoolGeo.translate(0, 0.2, 0);
+    const stools = new T.InstancedMesh(stoolGeo, stoolMat, 5);    // one draw for all five; shown and hidden with the loads
+    stools.frustumCulled = false; stools.count = 0;
+    loadMesh.add(stools);
     picks.forEach((n, i) => {
       const p = kerb(n);                           // ngồiAtA vỉa hè, không chắn đường
       const face = faceRoad(p.x, p.z);
@@ -183,6 +189,7 @@ export function create(ctx) {
         });
       } catch (e) { ch = null; }
       if (!ch) return;
+      ch.group.position.y = -0.5;                  // the sit clip keeps the hips 1 m up: down onto the stool
       grp.add(ch.group);
       grp.position.set(p.x, gy(p.x, p.z), p.z);
       grp.rotation.y = face;
@@ -192,7 +199,7 @@ export function create(ctx) {
       ch.group.traverse((o) => { if (o.isSkinnedMesh && o.skeleton) { try { o.skeleton.update(); } catch (e) { /* warm only */ } } });
       const baskets = [];
       for (const s of [-1, 1]) {
-        baskets.push({ x: p.x + Math.cos(face) * (s * 0.78), z: p.z - Math.sin(face) * (s * 0.78) });
+        baskets.push({ x: p.x + Math.cos(face) * (s * 0.78) + Math.sin(face) * 0.62, z: p.z - Math.sin(face) * (s * 0.78) + Math.cos(face) * 0.62 });
       }
       const v = {
         i, ch, grp, x: p.x, z: p.z, face, baskets,
@@ -201,6 +208,7 @@ export function create(ctx) {
       };
       vendors.push(v);
       setLoadMatrix(v);
+      stools.setMatrixAt(stools.count++, _m4.makeTranslation(p.x, gy(p.x, p.z), p.z));
     });
     return vendors.length >= 3;
   }
@@ -478,6 +486,7 @@ export function create(ctx) {
   }
 
   ctx.sidejobs = {
+    seats() { return vendors; },     // { x, z }: story givers keep clear of them
     debug: {
       // draw-call test: ẩn/hiện mọi thứ sidejobs thêm vào scene
       setVisible(on) {
