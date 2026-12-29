@@ -412,9 +412,9 @@ export function create(ctx) {
     renderChoose();
     elAv.textContent = S.hero.av; elAv.style.background = S.hero.col + '33';
     elName.textContent = S.hero.name;
+    S.phase = 'choose';   // before setPhaseUI: it shows the 3 captions only in this phase
     setPhaseUI();
     showPanel(true);
-    S.phase = 'choose';
     sndPost();
     return true;
   }
@@ -572,6 +572,11 @@ export function create(ctx) {
     // VIEC lỗi 5: a story mission starting closes the board silently
     if (storyOn() && (S.phase === 'choose' || S.phase === 'panel')) {
       S.phase = 'idle'; showPanel(false); return;
+    }
+    // tank filled some other way, or the rider walked off: the board must not linger
+    if (S.phase === 'choose' || S.phase === 'panel') {
+      const F2 = fuelApi();
+      if (ps.onFoot || ps.vehicle !== S.home || (F2 && F2.fuelOf(ps.vehicle) > 0)) { S.phase = 'idle'; showPanel(false); return; }
     }
     S.t += h;
     if (S.phase === 'panel') {
