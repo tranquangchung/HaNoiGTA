@@ -285,8 +285,9 @@ function dropWin(st, def, K) {
   st.won = true;
   // LOI #56: Béo & Còi xuống xe, bước vào lề rồi mới mở thoại kết
   rideFinish(K, st, () => {
-    K.toast('📩 Nhận phong bì 500 triệu, trả nợ 500 triệu. Minh chỉ còn tiền xăng.',
-      '📩 The 500-million envelope — story money, NOT added to your wallet.', '#ffd166');
+    // code158#46: nợ CHƯA trả lúc này — phải kịp đưa phong bì cho Đại ca mới hết nợ (xem success)
+    K.toast('📩 Nhận phong bì 500 triệu. Cầm chưa ấm tay đã phải đưa Đại ca trả nợ.',
+      '📩 The 500-million envelope — story money, NOT added to your wallet. The big job now: hand it to Dai ca.', '#ffd166');
     const caps = shuffled(def.captions);
     // VIEC: còn nhiều túi thì được khen nhiều — 3 mức theo số túi giữ được
     const left = st.left == null ? def.params.bags : st.left;
@@ -427,8 +428,9 @@ function memJoin(st, def, m, K) {
   const savedLan = !!(K.save && K.save.ch9 && K.save.ch9.saved === 'lan');
   if (m.key === 'lan' && !savedLan && !st.lanMad) {
     st.lanMad = true;
+    // code158#42: en trước đây hardcode "saved the scooter" — nhưng ch9m45 còn cứu quán/xe/mất trắng
     K.toast('Lan khoanh tay nhìn Minh: "Hôm đó anh không chạy tới chỗ em. Giờ cần người thì mới nhớ ra em à? Hợp đồng đâu, đưa đây em đọc từng chữ."',
-      'Lan watches you with folded arms: "You saved the scooter but not the friendship, didn\'t you? Fine — hand over the contract. Once I\'m over it, I\'ll sign."', '#ff4d6d');
+      'Lan watches you with folded arms: "That day you did not come running to me. Now you need someone, so you remember me? Fine — hand over the contract. Once I\'m over it, I\'ll sign."', '#ff4d6d');
     K.toast('Lan vẫn còn giận. Đi ra xa một lúc rồi quay lại mời lần nữa nhé.',
       'Lan has not signed yet — walk away, then come back and ask once more.', '#ffd166');
     return;
@@ -494,10 +496,11 @@ export const CHAPTER = {
             pitchEn: 'I\'m in — but my condition is riding behind Beo. The two of them go together on one bike, keeps it simple.',
             refuse: 'Còi: "Không được ngồi sau Béo thì tao cảm lạnh mất. Tao về đây."',
             refuseEn: 'Coy: "I said behind Beo. Otherwise no thanks — I\'m heading back."',
-            join: 'Còi ngồi thử sau lưng Béo: "Ấm thật. Đi đâu cũng được."',
-            joinEn: 'Coy tries the seat behind Beo right away: "OK, the lineup works."',
+            // code158#47: Béo và Còi đứng hai cờ cách nhau ~62m — bỏ động tác tiếp xúc
+            join: 'Còi: "Ngồi sau Béo thì chuẩn rồi. Ấm thật, đi đâu cũng được."',
+            joinEn: 'Coy: "Behind Beo it is — warm, out of the wind. OK with me."',
             opts: [
-              { vi: 'Yên tâm, mày ngồi sau Béo.', ok: true, reply: { vi: 'Còi vỗ lưng Béo bồm bộp: "Nghe thấy chưa? Từ giờ mày là cái chắn gió của tao."', en: 'Coy pats Beo: "Hear that? Behind Beo." The two of them giggle.' } },
+              { vi: 'Yên tâm, mày ngồi sau Béo.', ok: true, reply: { vi: 'Còi gật gù: "Béo nghe thấy chưa? Từ giờ mày là cái chắn gió của tao."', en: 'Coy nods: "Hear that? Behind Beo." The two of them giggle.' } },
               { vi: 'Mày ngồi sau tao, còn Béo chạy bộ theo.', ok: false },
               { vi: 'Ngồi đâu chẳng được, lắm chuyện!', ok: false },
             ],

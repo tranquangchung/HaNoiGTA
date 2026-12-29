@@ -583,7 +583,7 @@ export const CHAPTER = {
       ],
       joke: 'Mua túi "fake 1". Cô ấy lật đáy túi lên đọc: "Lui Vuiton à anh?"',
       captions: [
-        CAP('Tặng em chiếc túi hiệu nhân ngày sinh nhật 👜❤️', '@nguoithuong', 'Lui Vuiton 🙂 (dỗi lần 1/3)'),
+        CAP('Tặng em chiếc túi hiệu nhân ngày sinh nhật 👜❤️', '@nguoithuong', 'Lui Vuiton 🙂'), // code165: bỏ "(dỗi lần 1/3)" hardcode — số dỗi thật tích luỹ xuyên chương, hiện ở toast riêng
         CAP('Món quà không quan trọng, quan trọng là tấm lòng.', '@nguoithuong', 'tấm lòng cũng fake à anh'),
         CAP('Hàng hiệu, chuẩn thật, bao kiểm tra.', '@nguoithuong', 'kiểm tra rồi 🙂'),
       ],
@@ -1288,15 +1288,16 @@ export const TYPES = {
         K.toast('📞 Điện thoại reo liên tục: Béo, Đại ca, Lan, chủ nợ... và một cuộc mời mua đất nền.',
           '📞 The phone keeps ringing — Beo, Dai ca, Lan... but by the time he answers, who can he still save?', '#ffd166');
       }
-      // Chạm điểm cứu nào => cứu điểm đó; hai điểm còn lại mất trắng
+      // Chạm điểm cứu nào => cứu điểm đó; hai điểm còn lại không cứu được
+      // (code158#45: không có phạt cơ chế nào — chỉ Lan giận ở ch10m46 — nên bỏ chữ "mất trắng")
       for (const t of st.targets) {
         if (K.dist(t.x, t.z) > P.reachR) continue;
         K.save.ch9 = K.save.ch9 || {};
         K.save.ch9.saved = t.kind;
         K.persist();
         const lost = st.targets.filter((o) => o !== t);
-        K.toast('CỨU được ' + t.label + '! Còn mất: ' + lost.map((o) => o.label).join(', ') + ' — mất trắng.',
-          'SAVED ' + t.en + '! Lost for good: ' + lost.map((o) => o.en).join(', ') + '.', '#8aff6a');
+        K.toast('CỨU được ' + t.label + '! Còn mất: ' + lost.map((o) => o.label).join(', ') + '.',
+          'SAVED ' + t.en + '! Lost: ' + lost.map((o) => o.en).join(', ') + '.', '#8aff6a');
         K.succeed(rescuePre(t.kind));
         return;
       }

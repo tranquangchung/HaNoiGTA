@@ -3396,7 +3396,7 @@ export function create(ctx) {
   // fuelsos, pursuit, feed) can stay quiet while a story mission runs.
   // busy(): cho events.js biết đang giữa nhiệm vụ truyện — sự kiện đường phố
   // (xe chết máy chắn lộ trình...) tự hủy, không làm kẹt người lái.
-  const api = { key, start, update, frame, debug, titleOf: (id) => { for (const c of CHAPTERS) for (const m of (c && c.missions) || []) if (m.id === id) return typeof m.title === 'string' ? m.title : (m.title && m.title.vi) || ''; return ''; }, nearGiver: () => nearGiverNow, isActive: () => !!cur, racing: () => !!cur && /^ch7_(tayrace|bet)$/.test(cur.def.type), busy: () => phase === 'active' || phase === 'talk',
+  const api = { key, start, update, frame, debug, titleOf: (id) => { for (const c of CHAPTERS) for (const m of (c && c.missions) || []) if (m.id === id) return typeof m.title === 'string' ? m.title : (m.title && m.title.vi) || ''; return ''; }, nearGiver: () => nearGiverNow, isActive: () => !!cur, racing: () => !!cur && /^ch7_(tayrace|bet)$/.test(cur.def.type), busy: () => phase === 'active' || phase === 'talk' || phase === 'post',   // con_lai #3: 'post' = bảng chọn caption FB đang mở — sự kiện đường phố phải im
     // sidejobs.js dùng lại khung thoại + hành khách của cốt truyện (VIEC A.2/A.4)
     errand(e) { errand = e ? Object.assign({ guide: true, color: GUIDE_COL.side.hex }, e) : null; return errand; },
     // VIEC code86: mission route line — 51_mmenu.js toggles it from "Chỉ đường"; returns new state

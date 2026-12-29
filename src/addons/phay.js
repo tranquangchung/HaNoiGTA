@@ -11,10 +11,12 @@
 // A "Phây" phone app is registered lazily (id 'phay' — the built-in feed app
 // already owns the name). LOI #30: ONE profile page — Minh's posts, badges,
 // done missions, friends; the ledger is a single small line at the bottom.
-// While the modal is open the game is NOT paused (fuelsos-style input block):
-// movement input is zeroed and a capture-phase key listener swallows every
-// key (same pattern as 51_mmenu.js) so neither core nor later addons (story
-// included) see them. post() while a modal is already open -> FIFO queue; each
+// While the modal is open the game self-pauses (con_lai #3 — before: input was
+// blocked but traffic/time kept running, Minh stood mid-road and got run over):
+// movement input is zeroed, a capture-phase key listener swallows every key
+// (same pattern as 51_mmenu.js), and ctx.state.paused freezes the sim. The
+// like/comment tick moves to frame(dt), which main.js runs even while paused.
+// post() while a modal is already open -> FIFO queue; each
 // entry opens in turn and fires its own onDone.
 import { noEmoji } from '../core/noemoji.js';
 const SAVE_KEY = 'hanoi36_phay';
@@ -119,6 +121,7 @@ export function create(ctx) {
   //         capIdx, cap, cmts, entry, posted }   queue = post() calls that arrived mid-modal
   let cur = null;
   const queue = [];
+  let wasPaused = false;   // con_lai #3: trạng thái pause trước khi modal tự pause
 
   function renderChoose() {
     const req = cur.req, h = reqWho(req);
@@ -217,6 +220,11 @@ export function create(ctx) {
       likes: { u: 0, h: 0, f: 0 }, tickT: 0, likeN: 0, capIdx: -1, cap: null, entry: null,
     };
     zeroInput();
+    // con_lai #3: modal phủ kín màn hình mà thế giới vẫn chạy → Minh đứng giữa
+    // đường bị xe tông, đồng hồ vẫn nhích. Tự pause như 51_mmenu; tick của modal
+    // chuyển sang frame() (chạy cả khi pause) nên tim/bình vẫn nhảy bình thường.
+    wasPaused = !!(ctx.state && ctx.state.paused);
+    if (ctx.state) ctx.state.paused = true;
     renderChoose();
     root.style.display = 'flex';
     window.addEventListener('keydown', onKey, true);                        // capture phase — beats main.js bubble dispatch
@@ -249,10 +257,7 @@ export function create(ctx) {
     if (ctx.feed && ctx.feed.post) { try { ctx.feed.post(cap.text, req.title || '', 'phay'); } catch { /* rate limit */ } }
   }
 
-  function update(h) {
-    // Register the phone app on sim ticks: index order puts phay(43) after grab/forecast/redlight,
-    // so phay is always the LAST phone app and digit 1–9 assignments of the others never shift.
-    if (!phoneApp && ctx.state && ctx.state.started) tryRegister();
+  function tickPosted(h) {
     if (!cur || cur.phase !== 'posted') return;
     cur.t += h;
     // like counter ticks up, cycling 👍 → ❤️ → 😆 (fuelsos pattern)
@@ -276,12 +281,20 @@ export function create(ctx) {
     if (btn && cur.shown >= cur.cmts.length && cur.t >= allIn) btn.style.display = 'inline-block';
   }
 
+  function update(h) {
+    // Register the phone app on sim ticks: index order puts phay(43) after grab/forecast/redlight,
+    // so phay is always the LAST phone app and digit 1–9 assignments of the others never shift.
+    if (!phoneApp && ctx.state && ctx.state.started) tryRegister();
+    tickPosted(h);   // chỉ nhích khi KHÔNG pause — modal mở thì pause, frame() lo phần đó
+  }
+
   function closeModal(posted) {
     if (!cur) return;
     window.removeEventListener('keydown', onKey, true);
     if (cur.entry) { cur.entry.likes = cur.likes; saveWall(); }             // wall shows the final ticked-up count
     const req = cur.req, entry = cur.entry;
     cur = null;
+    if (ctx.state) ctx.state.paused = wasPaused;                             // con_lai #3: trả pause TRƯỚC onDone — finish() → openTalk tự pause lại đúng cách
     if (root) root.style.display = 'none';
     sndClose();
     if (req && typeof req.onDone === 'function') {
@@ -428,6 +441,10 @@ export function create(ctx) {
   function frame(dt) {
     regT += dt;
     if (regT > 0.5) { regT = 0; if (!page) buildPage(); }   // registration moved to update() — keep phay last
+    // con_lai #3: modal tự pause nên update(h) đứng — tick tim/bình luận phải
+    // nhích tiếp qua frame() (main.js gọi cả khi pause). Chỉ tick khi pause để
+    // không tính đôi với update(h) lúc game chạy.
+    if (cur && ctx.state && ctx.state.paused) tickPosted(Math.min(dt, 0.1));
   }
 
   const api = {
@@ -449,6 +466,7 @@ export function create(ctx) {
       if (cur) {
         window.removeEventListener('keydown', onKey, true);
         const req = cur.req; cur = null;
+        if (ctx.state) ctx.state.paused = wasPaused;                          // con_lai #3
         try { if (req && typeof req.onDone === 'function') req.onDone({ posted: false, caption: null, id: null, reqId: req.id || null }); } catch { /* gone */ }
       }
       if (root && root.parentNode) root.parentNode.removeChild(root);

@@ -885,7 +885,7 @@ function makeStall(K, color) {
 function initMarket(st, def, spot, K) {
   const P = def.params;
   st.mine = []; st.miss = 0; st.hasFish = false; st.talking = false;
-  st.spotCool = 3; st.phongLeave = 0; st.exitNag = 0;
+  st.spotCool = 3; st.phongLeave = 0; st.exitNag = 0; st.paidFish = false; // code165: reset theo lượt chơi
   st.ax = spot.x; st.az = spot.z;
   const ax = st.ax, az = st.az;
   // hai hàng sạp che tầm nhìn (không có collider trong K — sạp chặn sight, không chặn bước)
@@ -1030,6 +1030,7 @@ function marketExcuse(K, st, def, i) {
         st.spotCool = P.spotCool;
         st.phongLeave = 6; // anh Phong bỏ đi, không tuần tra 6s
         payFish(K);        // BUG_130142#6: con cá ươn 80k giờ trừ tiền thật
+        st.paidFish = true; // code165: đánh dấu đã mua cá — thắng sạch không được nói "mua cá"
       },
     });
     return;
@@ -1140,7 +1141,18 @@ function tickMarket(h, st, def, K) {
       }
       return;
     }
-    K.succeed();
+    // code165: thoại con cá 80k chỉ đúng khi thật sự bị bắt quả tang + trả tiền.
+    // Thắng sạch (không vơ cá, không trả 80k) => joke/caption/success phải nói chuyện khác.
+    if (st.paidFish) { K.succeed(); } else {
+      K.succeed(null, {
+        success: [{ sp: '', vi: 'Giao xong gói quà, không ai nhận ra. Trót lọt cả buổi.' }],
+        joke: 'Đi hết chợ không mua gì, không nói câu nào. Bà hàng cá nhìn theo: "Thằng này chắc hết tiền."',
+        captions: [
+          CAP('Hôm nay đi chợ mà không tốn đồng nào. Mẹ biết chắc khen.', '@me_Minh', 'không mua thì không mất tiền anh ơi'),
+          CAP('Mẹo đi chợ: thấy người quen thì cúi mặt đi tiếp.', '@anhPhong_CSKV', 'cá ươn'),
+        ],
+      });
+    }
     return;
   }
 }
@@ -1344,7 +1356,7 @@ export const CHAPTER = {
         objEn: 'Find the snack vendor — Dong Xuan market (Q to talk)',
       },
       intro: [
-        { sp: 'Bà bán quà', vi: 'Cháu giao thúng quà sang sạp phía đông chợ nhé.' },
+        { sp: 'Bà bán quà', vi: 'Cháu giao gói quà sang sạp phía đông chợ nhé.' }, // code165: thúng→gói, khỏi hứa cái thúng không tồn tại
         { sp: 'Bà bán quà', vi: 'Mà cẩn thận, chú công an đang tìm cái thằng hôm qua chở ba người 1 chó. Có gặp thì cứ giả vờ đang đi mua cá nhé.' },
         { sp: 'Minh', vi: 'Cháu... cháu có quen thằng nào thế đâu ạ.' },
       ],
@@ -1353,9 +1365,9 @@ export const CHAPTER = {
         en: 'Sneak on foot through Dong Xuan market, out of anh Phong\'s line of sight. Stalls and crowds hide you. If seen head-on, grab a fish and talk your way out — 3 misses = lose. He lingers near the exit — wait until he moves away before you slip out.',
       },
       params: { visionR: 19, visionHalf: 0.62, patrolSpd: 2.4, maxMiss: 3, crowdR: 3.6, exitDx: 46, exitR: 9, stallR: 2.3, spotCool: 8, fishR: 2.4, exitGuardR: 30 },
-      success: [{ sp: '', vi: 'Giao xong thúng quà, không ai nhận ra. Chỉ có điều người Minh toàn mùi cá.' }],
+      success: [{ sp: '', vi: 'Giao xong gói quà, không ai nhận ra. Chỉ có điều người Minh toàn mùi cá.' }], // code165: thúng→gói; "toàn mùi cá" chỉ đúng nhánh đã mua (thắng sạch bị override ở trên)
       fail: [{ sp: '', vi: 'Bị anh Phong bắt ba lần. "Lại là em à? Anh ghi sổ nhé!" Thử lại, nhớ vơ con cá.' }],
-      joke: 'Quà thì giao xong. Còn con cá ươn 80 nghìn, Minh phải tự ăn.',
+      joke: 'Quà thì giao xong. Còn con cá ươn 80 nghìn, Minh phải tự ăn.', // code165: chỉ hiện khi thật sự trả tiền (st.paidFish); thắng sạch dùng joke riêng
       captions: [
         CAP('Hôm nay đi chợ mua được con cá. Tôi có định mua đâu.', '@ba_banca', 'con cá đấy 80k nhé cháu'),
         CAP('Mẹo đi chợ: thấy người quen thì cầm ngay một con cá.', '@anhPhong_CSKV', 'cá ươn'),

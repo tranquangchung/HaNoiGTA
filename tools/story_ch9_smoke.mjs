@@ -263,7 +263,8 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const j43 = C.missions.find((m) => m.num === 43).joke;
   ok(j43 === 'Mua túi "fake 1". Cô ấy lật đáy túi lên đọc: "Lui Vuiton à anh?"', 'joke 43 verbatim');
   const c43 = C.missions.find((m) => m.num === 43).captions;
-  ok(c43[0].comments[0].text === 'Lui Vuiton 🙂 (dỗi lần 1/3)', 'caption 43 giu nguyen "(doi lan 1/3)" trong comment');
+  // code165: bỏ "(dỗi lần 1/3)" hardcode — số dỗi thật tích luỹ, hiện ở toast riêng (S9:586)
+  ok(c43[0].comments[0].text === 'Lui Vuiton 🙂', 'caption 43 comment khong con so "doi lan 1/3" hardcode');
   const j44 = C.missions.find((m) => m.num === 44).joke;
   ok(j44 === 'Đất thì ảo. Nút chặn thì bấm thật.', 'joke 44 verbatim');
   const c44 = C.missions.find((m) => m.num === 44).captions;
@@ -805,7 +806,8 @@ section('5. mission 45 — Mất trắng: WIN cứu QUAN (save ch9.saved=quan)')
   ok(W.K.save.ch9 && W.K.save.ch9.saved === 'quan', 'ghi save ch9.saved = "quan"');
   ok((W.persistCount || 0) >= 1, 'K.persist() sau khi ghi save');
   ok(hasToast(W, 'CỨU được quán nước Bà Tư!'), 'toast xanh CỨU được quán nước');
-  ok(hasToast(W, 'cái xe, tình bạn với Lan — mất trắng'), 'toast: hai thứ còn lại mất trắng');
+  // code165: bỏ "mất trắng" — code158#45 không có phạt cơ chế nào, nói quá thực tế (S9:1299)
+  ok(hasToast(W, 'Còn mất: cái xe, tình bạn với Lan.'), 'toast: liệt kê phần mất, không chữ "mất trắng"');
   ok(W.succeedPre && W.succeedPre[0].sp === 'Béo' && W.succeedPre[0].vi.includes('Quán Bà Tư còn nguyên'), 'pre success cua quan (loi Beo)');
   ok(W.succeedOpts == null, 'mission 45 succeed khong can opts');
   const h = W.cur.hud(st, W.def, false);

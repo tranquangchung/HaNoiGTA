@@ -834,7 +834,7 @@ export const TYPES = {
   },
 
   // ---- 12. Ét o ét ngày mưa: lội đoạn ngập, giữ tốc độ trong dải ----
-  // quá chậm → chết máy, quá nhanh → tạo sóng; mỗi loại 3 lần là thua.
+  // quá chậm → chết máy, quá nhanh → tạo sóng; TỔNG 3 lần (chết máy + sóng) là thua.
   // Mưa: bật bằng API thời tiết có sẵn (forceRain), trả lại như cũ trong end.
   ch3_flood: {
     init(st, def, spot, K) {
@@ -1532,7 +1532,7 @@ export const CHAPTER = {
         { sp: '', vi: 'Bún chả giao đúng giờ, còn nóng. Riêng mình thì ướt như chuột lột.' },
       ],
       fail: [
-        { sp: '', vi: 'Chết máy giữa dòng rồi, bún chả thành bún nước. Thử lại nhé: đi đều ga, đừng nhanh quá cũng đừng chậm quá.' },
+        { sp: '', vi: 'Kẹt giữa dòng rồi, bún chả thành bún nước. Thử lại nhé: đi đều ga, đừng nhanh quá cũng đừng chậm quá.' }, // code165: lỗi 3 là tổng chết máy + sóng, không chỉ chết máy
       ],
       joke: 'Sóng của Minh hất ướt cả hàng phở. Cống rãnh mà đòi sóng sánh với đại dương. Hôm nay cống thắng.',
       captions: [
@@ -1608,7 +1608,7 @@ export const CHAPTER = {
       fail: [
         { sp: '', vi: 'Đang nói chuyện thì điện thoại "tút" một cái, mất sóng. Thử lại nhé: đi sát đường ven hồ.' },
       ],
-      joke: 'Cô chỉ "rẽ phải" đúng chỗ đường một chiều. Hai người cùng lạc, cùng cười, rồi cho nhau số điện thoại.',
+      joke: 'Sương mù quá, lạc mãi mới gặp được nhau. Hai người cùng cười, rồi cho nhau số điện thoại.', // code165: giọng lạ mới chỉ sai, giọng cô ấy chỉ đúng
       captions: [
         CAP('Hôm nay lạc đường. Nhưng tìm được số điện thoại ❤️', '@nguoithuong', 'ai lạc đường thì tự biết 🙂'),
         CAP('Sương mù Hà Nội đẹp lắm. Nhất là khi có người chỉ đường sai.', '@nguoithuong', 'em chỉ đúng mà 😤'),
