@@ -14,8 +14,8 @@ export const CHAIN_N = 5, CHAIN_BONUS = 50000; // 5 clean orders in a row
 // on time; late = half. Rolled in gig.js makeOrder, NOT in pickSpecial.
 export const TO_REASONS = [
   { vi: 'Đại gia chuyển nhà gấp, vợ sắp về', en: 'A VIP is moving house, urgently', goods: 'đồ nhà VIP' },
-  { vi: 'Mang váy cưới tới kịp giờ rước dâu, cô dâu đang mặc quần đùi chờ', en: 'Wedding dress, in time for the ceremony', goods: 'váy cưới' },
-  { vi: 'Chở bánh sinh nhật 5 tầng, tới nơi còn đủ 5 tầng nhé', en: 'A five-tier birthday cake', goods: 'bánh sinh nhật 5 tầng' },
+  { vi: 'Mang váy cưới tới kịp giờ rước dâu, cô dâu đang mặc quần đùi chờ', en: 'Wedding dress, in time for the ceremony', goods: 'váy cưới', win: [5, 16] },
+  { vi: 'Chở bánh sinh nhật 5 tầng, tới nơi còn đủ 5 tầng nhé', en: 'A five-tier birthday cake', goods: 'bánh sinh nhật 5 tầng', win: [8, 21] },
 ];
 
 // liquid goods spill on a hard hit / rough ride (bug fix: o.spilled never set)
@@ -46,8 +46,8 @@ export const SPECIALS = [
   { id: 'doi', base: 'hang', weight: 1, line: () => 'Hai nhà: giao xong nhà một tới nhà hai' },
   { id: 'ho', base: 'hang', weight: 1, line: (S, o) => `Mua hộ: ứng trước ${o.adv}, nhận lại khi giao`, mult: 1.2 },
   { id: 'bom', base: 'hang', weight: 1, line: () => '', mult: 0.5 },   // never announced
-  { id: 'cham', base: 'ong', weight: 1, line: () => 'Khách sợ xe: đi dưới 40 km/h', mult: 1.5 },
-  { id: 'gap', base: 'ong', weight: 1, line: (S) => `Khách vội: tới trong ${S} giây`, mult: 1.5 },
+  { id: 'cham', base: 'ong', weight: 1, win: [5, 21], line: () => 'Khách sợ xe: đi dưới 40 km/h', mult: 1.5 },
+  { id: 'gap', base: 'ong', weight: 1, win: [7, 17], line: (S) => `Khách vội: tới trong ${S} giây`, mult: 1.5 },
   { id: 'doicho', base: 'ong', weight: 1, line: () => 'Khách hay đổi ý' },
   { id: 'khuya', base: 'ong', weight: 1, night: true, line: () => 'Khách say: đừng lạng lách', mult: 1.6 },
   // 'to' — weight 0 so pickSpecial never picks it; gig.js rolls it separately
@@ -58,6 +58,9 @@ for (const k of SPECIALS) SP_BY_ID[k.id] = k;
 
 const r1k = (n) => Math.round((n || 0) / 1000) * 1000;
 const inWin = (h, w) => (w[1] > 24 ? (h >= w[0] || h < w[1] - 24) : (h >= w[0] && h < w[1]));
+
+// win = giờ hợp lý ([từ, tới)): không họp lúc nửa đêm, không rước dâu lúc 3 giờ sáng
+export const inHours = (w, h) => !w || inWin(h, w);
 
 // goods name pool for a delivery order at hour h (menu ∪ always-on extras)
 export function goodsAt(h, always) {
@@ -77,7 +80,7 @@ export function isNight(h) { return h >= 21 || h < 4; }
 // same special never repeats back-to-back. Returns id or null.
 export function pickSpecial(base, h, lastSp, rng) {
   const r = rng || Math.random;
-  const pool = SPECIALS.filter((k) => k.base === base && (!k.night || isNight(h)) && k.id !== lastSp);
+  const pool = SPECIALS.filter((k) => k.base === base && (!k.night || isNight(h)) && inHours(k.win, h) && k.id !== lastSp);
   if (!pool.length) return null;
   let tot = 0; for (const k of pool) tot += k.weight;
   let x = r() * tot;
