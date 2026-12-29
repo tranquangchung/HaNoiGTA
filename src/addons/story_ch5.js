@@ -85,7 +85,7 @@ function shuffleArr(arr, rnd) {
 }
 const dong = (n) => Math.round(n / 1000) + 'k';
 const BACXA = 0x0a4595, BACXA2 = 0xa0123c;       // the Bác Xa shirt: half blue, half maroon (24/25 home)
-const RIVAL_RED = 0xd53a3a; // áo M10 — phe đối thủ
+const RIVAL_RED = 0xd53a3a; // áo đỏ fan phe đối thủ (m22); còn áo Minh mặc khi thua là bộ BACXA
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
 // nv25 — mỗi kiểu về nhà một bộ caption riêng (KICH_BAN #25, theo lựa chọn):
 // [0] xe ôm, [1] dắt bộ, [2] tự lái (bị bắt). def.captions gộp cả 3 bộ.
@@ -166,7 +166,7 @@ function initDzo(st, def, spot, K) {
   K.ctx.scene.add(table);
   st.mine.push(table);
   st.table = table;
-  // bạn nhậu vây bàn: Béo + 2 — cuối buổi cả bàn quay sang nhìn Minh
+  // bạn nhậu vây bàn: 3 người thường (không tag Béo) — cuối buổi cả bàn quay sang nhìn Minh
   st.buds = [];
   const cols = [K.KIT.shirt[0], K.KIT.shirt[2], K.KIT.shirt[3]];
   for (let i = 0; i < 3; i++) {
@@ -246,14 +246,14 @@ function endDzo(st, def, K) { clearMine(st); }
 // ==================================================================
 // 22. CƯỢC TRẬN CẦU — cá độ với hội fan ở góc Phố Cổ: kèo luôn thua 95%.
 // Thua => mặc áo phe đối thủ (M10) + đi qua 4 cột mốc một vòng Phố Cổ
-// trước khi hết giờ; giữa vòng bắt gặp Cậu bé Rung Động "Siuuu..." buồn.
+// trước khi hết giờ; cột cuối bắt gặp Cậu bé Rung Động reo "SIUUU! RONALDO 1000 BÀN!".
 // Thắng (5%) => ăn tiền, thắng luôn, không phải mặc áo.
 // ==================================================================
 function initBet(st, def, spot, K) {
   st.mine = []; st.phase = 'ask'; st.asking = false; st.waitT = 0;
   st.pick = null; st.optsNow = null; st.matchT = 0; st.result = null; st.lose = null; st.said = 0;
   st.lapT = 0; st.cp = 0; st.cps = []; st.shirt = null; st.kid = null;
-  // hội fan: 3 thường dân + 1 fan phe đối thủ (áo đỏ M10) đứng quanh góc phố
+  // hội fan: 2 thường dân + 1 fan phe đối thủ (áo đỏ) đứng quanh góc phố
   const bs = K.kerb(spot);   // nhóm fan + beacon lên vỉa hè góc phố
   const cols = [K.KIT.shirt[1], K.KIT.shirt[5], RIVAL_RED];
   for (let i = 0; i < 3; i++) {
@@ -403,8 +403,9 @@ function endBet(st, def, K) {
 
 // ==================================================================
 // 23. GIẤC MƠ SỐ ĐỀ — ngủ gục ở sạp sổ giải mơ, mơ thấy mèo vàng, tra sổ ra
-// số 73, đánh lô — nhưng luôn thua (về 37, đảo ngược 73). Thua xong trả
-// nốt nợ sạp đề; Bà Tư đứng chờ để nhắc "Đã bảo rồi mà." rồi mới cho qua.
+// số 73, đánh lô — nhưng luôn thua (về 37, đảo ngược 73). Tiền chỉ mất một
+// lần lúc ghi số (20k); thua xong Bà Tư đứng chờ nhắc "Đã bảo rồi mà." rồi
+// mới cho qua — không có bước trả nợ riêng.
 // ==================================================================
 function initDe(st, def, spot, K) {
   st.mine = []; st.spot = { x: spot.x, z: spot.z };
@@ -933,7 +934,9 @@ function tickHome(h, st, def, K) {
         joke: st.caught
           ? 'Đã uống mà còn tự lái: tiền phạt đủ uống bia cả tháng.'
           : 'Lần này may thôi. Lần sau gọi xe ôm, đồng nghiệp cả mà.',
-        captions: [CAPS25[2]],
+        // code165: caption "uống trà ở phường" chỉ đúng nhánh bị bắt (anh Phong mời trà);
+        // thắng sạch không gặp chốt nào => caption về nhà an toàn.
+        captions: st.caught ? [CAPS25[2]] : [CAP('Tự lái một mạch về nhà, không gặp chốt nào. Xe nguyên, người nguyên, tim thì vẫn còn run. 🛵', '@me_Minh', 'lần này may, lần sau không tự nhận tài xế nữa')],
       });
     }
     return;
@@ -1117,7 +1120,7 @@ export const CHAPTER = {
       ],
       objective: {
         vi: 'Ngủ một giấc ở sạp sổ giải mơ, mơ thấy gì thì chọn số đó mà đánh. Trượt là mất tiền.',
-        en: 'Doze off at the dream-book stall and play the golden-cat number — the draw never matches. After losing you still must pay off the stall tab.',
+        en: 'Doze off at the dream-book stall and play the golden-cat number — the draw never matches. After losing, Ba Tu is still waiting to remind you: "I told you so."', // code165: không có bước "trả nốt nợ" — tiền chỉ mất một lần lúc ghi số
       },
       params: {
         bet: 20000, dreamT: 0.8, drawT: 3.0, debtT: 1.2, result: '37',
@@ -1217,7 +1220,7 @@ export const CHAPTER = {
       ],
       fail: [
         { sp: '', vi: 'Quá nửa đêm, Minh vẫn chưa về tới nhà. Hình như đang gõ nhầm cửa nhà ai đó.' },
-        { sp: 'Béo', vi: 'Đã bảo là chọn xe ôm mà. Để tao gọi taxi nhé?' },
+        { sp: 'Béo', vi: 'Quá nửa đêm rồi mà chưa thấy mặt mày. Để tao gọi taxi nhé?' }, // code165: intro không có ai khuyên chọn xe ôm, bỏ "đã bảo"
       ],
       joke: 'Đi xe ôm tốn tiền. Đi bộ tốn chân. Tự lái thì tốn cả tháng lương.',
       captions: [CAPS25[0], CAPS25[1], CAPS25[2]],

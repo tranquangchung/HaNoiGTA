@@ -373,7 +373,7 @@ export const CHAPTER = {
         ],
         opts: [
           { vi: 'Hà giỏi làm bài, Tú giỏi chép bài. Hai đứa đều nhất, được chưa?', en: 'Ha was best at homework, Tu was best at copying it. Both number one, happy?', ok: true },
-          // code133: worst = câu chạm tự ái — chọn là lớp trưởng bỏ về (thua rõ lý do)
+          // code133: worst = câu chạm tự ái — Tú với Hà bỏ về (thua rõ lý do)
           { vi: 'Giỏi thế mà giờ hai đứa vẫn phải đi nhờ xe tao à?', en: 'So smart, and you both still need a ride from me?', worst: true },
           { vi: 'Cãi nữa là tao cho xuống đi bộ đấy!', en: 'Keep arguing and you both walk!' },
         ],
@@ -461,7 +461,7 @@ function addRowProps(K, r) {
 // m10: túi đồ ăn giấy xếp mép quán (BAGS[quán] túi mỗi quán, tổng 6 túi khớp
 // lời thoại "ôm 6 túi") — geometry/material dùng chung, một Group = một prop
 // để lúc đón bạn thì dropProp gọn cả đống túi.
-const BAGS = [2, 2, 1, 1]; // 4 quán, tổng 6 túi (BUG_130142#5: trước đây 3×4=12)
+const BAGS = [3, 3]; // code165: chỉ còn 2 quán (params.shops) => 2×3 = 6 túi khớp thoại "ôm 6 túi"
 let bagGeo = null;
 let bagMat = null;
 function addFoodBags(K, x, z, n) {
@@ -595,10 +595,10 @@ function hlAsk(st, def, K) {
 function hlReply(st, def, c, K) {
   if (!st.asking) return;
   st.asking = false;
-  // code133: câu khiêu khích = thua, nói rõ vì sao — lớp trưởng bỏ về thật
+  // code133: câu khiêu khích = thua, nói rõ vì sao — Tú với Hà bỏ về thật
   if (c && c.worst) {
     K.toast('Cả xe im bặt. Tú với Hà tự ái, bỏ xuống đi bộ về. Họp lớp thiếu người, hỏng rồi!',
-      'Dead silence. The class rep gets off: "That line ends it. We are going home."', '#ff4d6d');
+      'Dead silence. Tu and Ha get off: "That line ends it. We are going home."', '#ff4d6d');
     // code160: thua vì Tú với Hà tự ái bỏ về, không phải hết giờ
     K.fail([{ sp: '', vi: 'Tú với Hà tự ái bỏ về rồi — lớp thiếu 2 đứa, không đủ 10 để họp. Thử lại nhé!' }]);
     return;

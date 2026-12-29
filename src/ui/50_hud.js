@@ -1910,9 +1910,22 @@ export function createHUD(ctx) {
     const phR = document.getElementById('ph-root');
     const qr = phR && getComputedStyle(phR).display !== 'none' ? phR.getBoundingClientRect() : null;
     const pr = p.getBoundingClientRect();
-    const hit = !!qr && window.innerHeight <= 600 && qr.left < 200 &&
-      pr.bottom > qr.top && qr.bottom > pr.top;
-    if (hit) { p.style.left = '200px'; p.style.maxWidth = '190px'; }
+    // con_lai #2: yield to the phone whenever it shares the corner — docked OR
+    // enlarged (I key). The enlarged body is ~304px wide, so the old fixed
+    // left:200 (sized for the 190px dock) still sat under it: shift off the
+    // phone's measured right edge instead.
+    const hit = !!qr && qr.left < 200 && pr.bottom > qr.top && qr.bottom > pr.top &&
+      (phR.classList.contains('dock') ? window.innerHeight <= 600 : true);
+    if (hit) {
+      const L = Math.round(qr.right + 10);
+      // cap at the minimap's left edge too, or the shifted board's top-right
+      // corner lands under the map tag strip (900x560: board hit "Hàng Bạc")
+      const mw = document.getElementById('sh-mapwrap');
+      const mr = mw && getComputedStyle(mw).display !== 'none' ? mw.getBoundingClientRect() : null;
+      const R = mr && mr.width > 1 ? Math.round(mr.left) - 10 : window.innerWidth - 16;
+      p.style.left = L + 'px';
+      p.style.maxWidth = Math.max(190, Math.min(window.innerWidth - L - 26, R - L)) + 'px';
+    }
     else { p.style.left = ''; p.style.maxWidth = ''; }
     fitToasts();   // code32 LOI: re-fit the centre toast stack around the panel
   }

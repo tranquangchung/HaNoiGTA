@@ -118,7 +118,7 @@ function buildNetCafe(K, st, net, opt) {
       // khung không có pose 'sit' (cast tick ghi đè stand) — game thủ đứng
       // tại ghế, xoay mặt về màn hình; tickTimEm xoay li ti mỗi frame để cast
       // giữ rotation.y của mission (p.own) thay vì tự quay về phía player
-      const g = person(K, K.KIT.shirt[(i + 2) % K.KIT.shirt.length], 1);
+      const g = person(K, K.KIT.shirt[(i + 2) % K.KIT.shirt.length], 1, isBro ? 'Em trai Lan' : null); // code165: bro = Em trai Lan, đúng diện mạo cast
       g.position.set(DX + 1.45, groundAt(K, DX + 1.45, z), z);
       g.rotation.y = -Math.PI / 2;
       mine.push(g);
@@ -397,11 +397,11 @@ function tickLive(h, st, def, K) {
   }
   st.liveT += h;
   if (st.liveT >= P.dur) { st.liveT = P.dur; K.succeed(); return; }
-  // đơn đầu tiên lúc 11 giờ đêm — "Ship không anh?" (KICH_BAN #26)
+  // đơn đầu tiên khi khung chat đã im — "Ship không anh?" (KICH_BAN #26)
   if (!st.orderDone && st.liveT >= P.firstOrder) {
     st.orderDone = true;
     K.talk([
-      { sp: '', vi: '11 giờ đêm. Khung chat im từ lâu, bỗng hiện lên một tin nhắn.' },
+      { sp: '', vi: 'Khuya rồi, khung chat im từ lâu, bỗng hiện lên một tin nhắn.' }, // code165: bỏ "11 giờ đêm" — nhận việc 18:00-21:30, đồng hồ không bao giờ tới 23h
       { sp: '@khach_dem', vi: 'Ship không anh?' },
       { sp: 'Minh', vi: 'Có! Shop có đúng một shipper, là anh đây.' },
       { sp: 'Lan', vi: 'Anh ơi, đơn THẬT kìa! Không phải mẹ em đặt đâu!' },
@@ -452,7 +452,7 @@ function endLive(st, def, K) {
 const SHIP_LINES = [
   ['Khách: "Anh để ở cổng giúp em." Ngõ này có 40 cái cổng.', 'Customer: "Leave it at the gate." — Which gate? This block has 40 of them.'],
   ['Khách: "5 phút nữa em xuống." 30 phút sau vẫn là "5 phút nữa em xuống".', 'Customer: "5 more minutes." — 30 minutes later, still "5 more minutes".'],
-  ['Địa chỉ: "Nhà có cây bàng, cửa xanh, hỏi bà bán xôi." Phố này có 7 cây bàng và 3 bà bán xôi.', 'Address: "Tropical almond tree, green door, ask the sticky-rice lady." — This street has 7 tropical almond trees.'],
+  ['Địa chỉ: "Nhà có cây bàng, cửa xanh, hỏi bà bán xôi." Phố này có 7 cây bàng và 3 bà bán xôi.', 'Address: "Tropical almond tree, green door, ask the sticky-rice lady." — This street has 7 tropical almond trees and 3 xôi sellers.'], // code165: bản EN đủ ý như bản VI
   ['Khách: "Cảm ơn anh shipper nhiều nhé!" Rồi đóng cửa. Minh vẫn đứng đợi tiền bo.', 'Customer: "Thanks so much!" — That polite, right? Tip incoming?'],
 ];
 
@@ -1049,7 +1049,7 @@ function endTimEm(st, def, K) {
 // trước khi mẹ về tới. Mẹ Lan đi xe máy XANH, đầu xe dựng cái CHỔI, tuần
 // tra đường phố giữa quán net và shop (dùng lại walker đường phố của m28:
 // buildNet/attachNet/moveWalker). Thấy Minh (<24m, không tòa nhà chắn
-// giữa) thì đuổi 9 m/s tối đa 12s; cắt đuôi được (>45m hoặc kín tòa nhà
+// giữa) thì đuổi 8.5 m/s tối đa 12s; cắt đuôi được (>45m hoặc kín tòa nhà
 // 4s) thì quay lại tuần tra; bám dưới 5m đủ 2.5s là bắt được — thua.
 // Mỗi nhiệm vụ nhóc bấm còi 2 lần (còi thật), mẹ lao tới chỗ vừa có tiếng.
 // ==================================================================
@@ -1217,7 +1217,9 @@ function initTrontme(st, def, spot, K) {
   // K.pax null => coi như đã đón (mission vẫn chạy được trong smoke test).
   const p0 = K.dryPoint(spot.x + 3, spot.z + 2);
   st.pick = K.snapPoint(p0.x, p0.z);
-  st.kidP = K.pax ? K.pax({ x: st.pick.x, z: st.pick.z, tpl: 4, scale: 0.76, palette: { shirt: 0x8aff6a }, slot: 2, front: true, name: 'Em trai Lan' }) : null;
+  // code165: theo hợp đồng CAST — 'Em trai Lan' là áo tím 0x6a4fb3, quần 0x2b2f38, tóc đen, tpl 0
+  // (trước đây pax xanh lá 0x8aff6a => cùng một thằng bé hai diện mạo trong ch6m30)
+  st.kidP = K.pax ? K.pax({ x: st.pick.x, z: st.pick.z, tpl: 0, scale: 0.76, palette: { shirt: 0x6a4fb3, pants: 0x2b2f38, hair: 0x1a1614 }, slot: 2, front: true, name: 'Em trai Lan' }) : null;
   st.aboard = !st.kidP;
   // bó rau muống: ẩn đến khi mua ở sạp
   const vg = new K.THREE.Group();
@@ -1539,7 +1541,7 @@ export const CHAPTER = {
         ringAngles: [1.6, 2.6, 3.9, 4.6, 5.3], ringRadii: [130, 120, 135, 125, 115],
       },
       success: [
-        { sp: '', vi: 'Giao xong cả 5 đơn! Vị khách cuối cùng cũng chịu xuống, sau 30 phút "5 phút nữa em xuống".' },
+        { sp: '', vi: 'Giao xong cả 5 đơn! Vị khách cuối còn dặn: "Lần sau đến sớm nhé, chị đợi tận năm phút rồi đấy."' }, // code165: khách cuối là kind 'kien' (mặc cả); "5 phút nữa em xuống" là đơn số 2
         { sp: 'Lan', vi: 'Trời ơi, giao hết thật à! Anh là shipper giỏi nhất của shop em! Shop em có mỗi anh thôi, nhưng vẫn là giỏi nhất!' },
         { sp: 'Minh', vi: 'Nhất trong một người vẫn là nhất. Mai có đơn lại gọi anh nhé.' },
       ],

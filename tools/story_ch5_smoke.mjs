@@ -853,7 +853,9 @@ section('5c. mission 25 — route tự lái: né được chốt => vẫn WIN, k
   ok(W.hoso === undefined, 'trót lọt: không ghi sổ');
   const o = W.succeedOpts;
   ok(o && o.success[0].vi.includes('không gặp chốt nào') && o.joke.includes('may thôi'), 'trót lọt: success sạch + joke');
-  ok(o && o.captions[0] === W.def.captions[2], 'trót lọt vẫn là bộ caption tự lái');
+  // code165: caption "uống trà phường" chỉ còn cho nhánh bị bắt (S25:939);
+  // trót lọt dùng caption về nhà an toàn => so nội dung, không so def.captions[2].
+  ok(o && o.captions.length === 1 && o.captions[0].text.includes('không gặp chốt nào') && !o.captions[0].text.includes('trà'), 'trót lọt: caption về nhà an toàn, không phải caption "trà phường"');
   W.cur.end(st, W.def, W.K);
   ok(st.mine.length === 0, 'end(): sạch');
 }

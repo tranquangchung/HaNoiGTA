@@ -1030,7 +1030,7 @@ export const CHAPTER = {
         vi: 'Chở Quang Xích tới Hàng Buồm mà vẫn giữ được mặt ngầu. Phóng nhanh, bẻ lái gấp hay xử lý dở là thanh căng thẳng tăng. Đầy 100% là thua.',
         en: 'Drive Quang Xich to Hang Buom (flag) without losing your face. Tension at 100% = fail.',
       },
-      params: { goalR: 16, safeSpd: 11, spdK: 0.006, strK: 0.05, relax: 0.045, warnT: 0.7, gates: [0.25, 0.55, 0.85], nagCd: 5 },
+      params: { safeSpd: 11, spdK: 0.006, strK: 0.05, relax: 0.045, warnT: 0.7, gates: [0.25, 0.55, 0.85], nagCd: 5 }, // code165: bỏ goalR chết — điều kiện thắng dùng dGoal<9 cứng ở trên
       success: [
         { sp: '', vi: 'Hóa ra hai bên cãi nhau vì hôm trước tính nhầm tiền lẩu. Giải quyết bằng cách đi ăn lẩu tiếp.' },
       ],

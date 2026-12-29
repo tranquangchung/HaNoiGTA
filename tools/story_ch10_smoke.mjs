@@ -805,7 +805,8 @@ section('4. mission 48 — WIN: 2 moc theo thu tu, khong cui => du 300 túi, pho
       'beacon xanh chuyen den moc ' + (i + 2));
   }
   // Moc thu 2 => toast phong bì + thoại chọn caption (chua succeed)
-  ok(hasToast(W, 'phong bì 500 triệu') && hasToast(W, 'Minh chỉ còn tiền xăng'), 'toast phong bì: 500 trieu — tien truyen, khong cong vi');
+  // code165: toast mới nói rõ đây là việc lớn — đưa cho Đại ca (S10:289)
+  ok(hasToast(W, 'phong bì 500 triệu') && hasToast(W, 'đưa Đại ca trả nợ'), 'toast phong bì: 500 trieu — viec lon la dua cho Dai ca');
   ok(W.money === undefined, 'KHONG goi addMoney luc gan hang (phong bì chi la tien truyen)');
   ok(st.won === true && W.result === null && W.talks.length === 1, 'du 2 moc => st.won, mo thoại chon caption (chua succeed)');
   const t48 = W.talks[0];
