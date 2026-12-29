@@ -33,7 +33,7 @@ const SLEEP_FEE = 20000;
 const MORNING_DAYT = 1 / 24;          // clock = (6 + dayT*24) % 24 -> 07:00
 const BUILTIN_APPS = [
   { id: 'map', vi: 'Bản đồ', en: 'Map', icon: '🗺️', bg: 'linear-gradient(135deg,#2ecc71,#1a8f5a)' },
-  { id: 'ride', vi: 'Gọi xe', en: 'Ride', icon: '🛵', bg: 'linear-gradient(135deg,#00b14f,#00733a)' },
+  { id: 'ride', vi: 'Giao xe tới', en: 'Get a vehicle', icon: '🛵', bg: 'linear-gradient(135deg,#00b14f,#00733a)' },
   { id: 'stats', vi: 'Thống kê', en: 'Stats', icon: '📊', bg: 'linear-gradient(135deg,#5b8cff,#3a4fd6)' },
   { id: 'time', vi: 'Thời tiết', en: 'Weather', icon: '⛅', bg: 'linear-gradient(135deg,#ffb347,#ff7b39)' },
   { id: 'radio', vi: 'Radio', en: 'Radio', icon: '📻', bg: 'linear-gradient(135deg,#d16bff,#7b2fd6)' },
@@ -253,8 +253,8 @@ export function create(ctx) {
     ride: {
       html() {
         const p = ps();
-        return head('🛵 Gọi xe', 'Ride delivery') +
-          '<div class="ph-card" style="font-size:11.5px">Xe được giao ngay cạnh bạn, bạn lên xe luôn.<br><span style="opacity:.7">The vehicle is delivered next to you — you hop straight on.</span></div>' +
+        return head('🛵 Giao xe tới', 'Get a vehicle') +
+          '<div class="ph-card" style="font-size:11.5px">Trả tiền là có xe ngay bên cạnh để tự lái. Gọi xe mới thì xe cũ bị thu về.<br><span style="opacity:.7">Pay and drive it yourself. A new one replaces the last.</span></div>' +
           RIDES.map((r) => `<button class="ph-btn" data-act="ride:${r.type}"><span class="em">${r.icon}</span>` +
             `<span>${r.vi}<small>${r.en}</small></span><span class="r">${fmtVND(r.fee)}</span></button>`).join('') +
           `<div class="ph-card"><div class="ph-row"><span>Số dư · Balance</span><b data-k="money">${fmtVND(p ? p.money : 0)}</b></div></div>` +
@@ -338,7 +338,7 @@ export function create(ctx) {
       ['top', 'Tốc độ cao nhất', 'Top speed', Math.round(stats.top * 3.6) + ' km/h'],
       ['earned', 'Tiền kiếm được', 'Money earned', fmtVND(stats.earned)],
       ['done', 'Nhiệm vụ hoàn thành', 'Missions done', String(done)],
-      ['rides', 'Số lần gọi xe', 'Rides called', String(stats.rides)],
+      ['rides', 'Số lần giao xe tới', 'Rides called', String(stats.rides)],
       ['play', 'Thời gian chơi', 'Play time', `${Math.floor(t / 3600)}g ${pad2(Math.floor(t / 60) % 60)}p ${pad2(t % 60)}s`],
     ];
   }

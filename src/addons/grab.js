@@ -226,7 +226,7 @@ export function create(ctx) {
     if (!d || !p) return fail('Không đặt được xe', 'Booking failed');
     if (S.phase !== 'idle' && S.phase !== 'leaving') return fail('Bạn đang có một chuyến rồi', 'You already have a ride');
     if (p.dead) return fail('Không thể đặt xe lúc này', 'Cannot book right now');
-    if (!p.onFoot || p.vehicle) return fail('Xuống xe trước đã rồi mới gọi Grap!', 'Get off your vehicle first!');
+    if (!p.onFoot || p.vehicle) return fail('Xuống xe trước đã rồi mới gọi xe ôm được!', 'Get off your vehicle first!');
     if (ctx.police && (ctx.police.stars || 0) >= 2) return fail('Tài xế từ chối: bạn đang bị công an truy đuổi!', 'Drivers refuse: the police are after you!');
     if (!graph() || !buildRider()) return fail('Grap mất sóng ở khu này', 'No Grap service here');
     const q = quotes().find((k) => k.d === d);
@@ -422,7 +422,7 @@ export function create(ctx) {
   function tryRegister() {
     const ph = (ctx.addons || []).find((a) => a.id === 'phone');
     if (!ph || typeof ph.registerApp !== 'function' || api.phoneApp) return;
-    api.phoneApp = !!ph.registerApp({ id: 'grab', icon: '🛵', vi: 'Gọi Grap', en: 'Grap ride', bg: 'linear-gradient(135deg,#00c853,#00873a)', open: () => page });
+    api.phoneApp = !!ph.registerApp({ id: 'grab', icon: '🛵', vi: 'Đi xe ôm', en: 'Taxi bike', bg: 'linear-gradient(135deg,#00c853,#00873a)', open: () => page });
   }
 
   // minimap: driver dot + destination flag
@@ -445,7 +445,7 @@ export function create(ctx) {
     phoneApp: false,
     helpTitle: ['Grap (điện thoại)', 'Grap (phone)'],
     help: [
-      { key: 'I → Grap', vi: 'Gọi xe ôm, chọn điểm đến; cước theo km (mưa/đêm đắt hơn)', en: 'Book a motorbike taxi; fare per km (rain/night surcharge)' },
+      { key: 'I → Đi xe ôm', vi: 'Gọi xe ôm, chọn điểm đến; cước theo km (mưa/đêm đắt hơn)', en: 'Book a motorbike taxi; fare per km (rain/night surcharge)' },
       { key: 'E / F', vi: 'Đang ngồi sau: xuống xe giữa đường', en: 'As a passenger: get off early' },
     ],
     get state() { return { phase: S.phase, dest: S.dest && S.dest.id, destPt: S.destPt, s: S.s, len: S.len, x: S.x, z: S.z, fare: S.fare, fast: S.fast, waitT: S.waitT }; },
