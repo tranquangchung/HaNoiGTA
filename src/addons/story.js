@@ -2901,7 +2901,7 @@ export function create(ctx) {
     if (st.idx >= 4) {
       st.stage = 'end';
       addMoneyGuard(P.tip);
-      toast('Người kính đen bo ' + Math.round(P.tip / 1000) + 'k...', 'The man in sunglasses tips 500k...', '#ffd166');
+      toast('Khách kính đen bo ' + Math.round(P.tip / 1000) + 'k...', 'The man in sunglasses tips 500k...', '#ffd166');
       openTalk([cur.def.mysteryLine], { closable: false, after: () => succeed() });
       return;
     }

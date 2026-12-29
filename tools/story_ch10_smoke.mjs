@@ -292,7 +292,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(c48[0].text === '500 TRIỆU 💰 Đời là bể khổ, qua được bể khổ là... qua cầu Long Biên' &&
     c48[0].comments.length === 1 && c48[0].comments[0].user === '@anhPhong_CSKV' &&
     c48[0].comments[0].text === '❤️', 'caption 48-1 verbatim');
-  ok(c48[1].text === 'Từ cái bánh mì 20k đến 500 triệu. Đừng bao giờ bỏ cuộc 🙏' &&
+  ok(c48[1].text === 'Từ cuốc bánh mì 50k đến 500 triệu. Đừng bao giờ bỏ cuộc 🙏' &&
     c48[1].comments.length === 2 &&
     c48[1].comments[0].user === '@anhPhong_CSKV' && c48[1].comments[0].text === '❤️' &&
     c48[1].comments[1].user === '@baTu_nuocche' && c48[1].comments[1].text === 'cháu xóa đi, xóa nhanh lên', 'caption 48-2 verbatim');
@@ -302,7 +302,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
     c48[2].comments[1].user === '@daica_hangbac' && c48[2].comments[1].text === 'mày điên à', 'caption 48-3 verbatim');
   // joke + caption verbatim — nhiem vu 49 (nguyen van §49)
   const j49 = C.missions.find((m) => m.num === 49).joke;
-  ok(j49 === 'Tới cốc thứ tư thì anh Phong bước vào. Béo với Còi đã chạy từ cốc thứ ba.', 'joke 49 verbatim');
+  ok(j49 === 'Cụng xong cốc thứ tư thì anh Phong bước vào. Quay ra, Béo với Còi đã biến mất từ lúc nào.', 'joke 49 verbatim');
   const c49 = C.missions.find((m) => m.num === 49).captions;
   ok(c49[0].text === 'Ăn mừng cùng anh em 🍻 (ảnh có anh Phong đứng ở góc)' &&
     c49[0].comments.length === 1 && c49[0].comments[0].user === '@beo_tahien' &&
@@ -805,7 +805,7 @@ section('4. mission 48 — WIN: 2 moc theo thu tu, khong cui => du 300 túi, pho
       'beacon xanh chuyen den moc ' + (i + 2));
   }
   // Moc thu 2 => toast phong bì + thoại chọn caption (chua succeed)
-  ok(hasToast(W, 'phong bì 500 triệu') && hasToast(W, 'KHÔNG có thêm đồng nào'), 'toast phong bì: 500 trieu — tien truyen, khong cong vi');
+  ok(hasToast(W, 'phong bì 500 triệu') && hasToast(W, 'Minh chỉ còn tiền xăng'), 'toast phong bì: 500 trieu — tien truyen, khong cong vi');
   ok(W.money === undefined, 'KHONG goi addMoney luc gan hang (phong bì chi la tien truyen)');
   ok(st.won === true && W.result === null && W.talks.length === 1, 'du 2 moc => st.won, mo thoại chon caption (chua succeed)');
   const t48 = W.talks[0];

@@ -471,7 +471,7 @@ export const CHAPTER = {
       intro: [
         { sp: 'Quang Xích', vi: 'Minh ơi! Dạo này thấy em trên Facebook giàu lắm! Chiều nay anh mở bán đất ven đô, lô góc, sắp có metro!' },
         { sp: 'Quang Xích', vi: 'Đất có sổ đỏ hẳn hoi, chị Hằng giữ hết. Em cứ vào mà xem, xem thoải mái!' },
-        { sp: 'Minh', vi: 'Em chỉ có 3 triệu để dành ở nhà thôi, mua được mấy viên gạch hả anh?' },
+        { sp: 'Minh', vi: 'Em chỉ có 3 triệu để dành thôi, mua được mấy viên gạch hả anh?' },
         { sp: 'Quang Xích', vi: '3 triệu là góp được một suất rồi! Em để xe ngoài đường, đi bộ chen vào nhé, khách đông lắm.' },
         { sp: 'Quang Xích', vi: 'Khách thật hết đấy em ạ. Anh thuê... à nhầm, anh mời từ sáng.' },
       ],
@@ -642,7 +642,7 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Cắm ở giữa ao! Có con cá rô đang đậu... à con cò đang đậu. Mà tao cũng góp tiền vào đấy, tao cầm cả cái xe rồi!' },
         { sp: 'Béo', vi: 'Còn tờ giấy mày ký hôm ấy: mặt trước là góp 3 triệu, mặt sau là vay Đại ca 500 triệu! Mày có đọc mặt sau không đấy?' },
         { sp: 'Minh', vi: 'Tao tưởng mặt sau là quảng cáo...' },
-        { sp: 'Béo', vi: 'Người ta đang tới xiết xe mày, xiết luôn quán nước Bà Tư vì bà trót đứng ra bảo lãnh cho mày. Lan thì vừa biết mày giấu vụ này, giận đùng đùng. Mày chỉ kịp chạy tới MỘT chỗ thôi!' },
+        { sp: 'Béo', vi: 'Người ta đang tới xiết xe mày, xiết luôn quán nước Bà Tư vì bà trót đứng ra bảo lãnh cho mày. Lan vừa nghe tin mày ký vay 500 triệu mà không đọc, giận đùng đùng. Mày chỉ kịp chạy tới MỘT chỗ thôi!' },
         { sp: 'Béo', vi: 'Chọn nhanh lên! Không kịp cái nào là mất trắng, còn đúng cái nịt đấy!' },
       ],
       objective: {

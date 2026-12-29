@@ -1501,9 +1501,9 @@ export const CHAPTER = {
         { sp: '', vi: 'Khung chat im re. Khách bỏ đi hết, chỉ còn mẹ Lan xem bằng 3 cái điện thoại.' },
         { sp: 'Minh', vi: 'Thôi mai mình làm lại. Ít ra mẹ em xem từ đầu tới cuối.' },
       ],
-      joke: '4 người xem, 1 người mua. Tỉ lệ này đại gia cũng phải nể.',
+      joke: 'Live cả tối, bán được đúng một đơn. Tỉ lệ này đại gia cũng phải nể.',
       captions: [
-        CAP('Live 3 tiếng, 4 người xem, 3 người là mẹ Lan đăng nhập 3 máy.', '@lan_shop', 'mẹ em mua 2 áo rồi đấy 😂'),
+        CAP('Live 3 tiếng, bán được 1 đơn. Trong đám người xem có 3 máy là của mẹ Lan.', '@lan_shop', 'mẹ em mua 2 áo rồi đấy 😂'),
         CAP('Chốt đơn cho em với cả nhà ơi 🔥 (cả nhà có mỗi mẹ)', '@khach_dem', 'ship không anh'),
         CAP('Bán hàng online dễ lắm. Khó là có người mua.', '@lan_shop', 'mai live tiếp'),
       ],
@@ -1603,7 +1603,7 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Lan', vi: 'Anh Minh ơi, em trai em lại trốn học rồi. Nó đang ngồi ở quán net Hàng Bồ.' },
-        { sp: 'Minh', vi: 'À, cái thằng bấm còi suốt cầu Long Biên hôm nọ! Sao em không ra gọi nó về?' },
+        { sp: 'Minh', vi: 'À, cái thằng giật tay lái của anh suốt cầu Long Biên hôm nọ! Sao em không ra gọi nó về?' },
         { sp: 'Lan', vi: 'Em mà đi thì ai bán hàng? Anh nhanh lên, mẹ em cầm chổi đi ra đấy rồi!' },
       ],
       objective: {

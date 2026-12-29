@@ -259,8 +259,8 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const byNum = (n) => C.missions.find((m) => m.num === n);
   const j26 = byNum(26);
   if (j26) {
-    ok(j26.joke === '4 người xem, 1 người mua. Tỉ lệ này đại gia cũng phải nể.', 'joke 26');
-    ok(j26.captions[0].text === 'Live 3 tiếng, 4 người xem, 3 người là mẹ Lan đăng nhập 3 máy.' &&
+    ok(j26.joke === 'Live cả tối, bán được đúng một đơn. Tỉ lệ này đại gia cũng phải nể.', 'joke 26');
+    ok(j26.captions[0].text === 'Live 3 tiếng, bán được 1 đơn. Trong đám người xem có 3 máy là của mẹ Lan.' &&
       j26.captions[0].comments[0].user === '@lan_shop' && j26.captions[0].comments[0].text === 'mẹ em mua 2 áo rồi đấy 😂', 'caption 26.1 verbatim');
     ok(j26.captions[1].text === 'Chốt đơn cho em với cả nhà ơi 🔥 (cả nhà có mỗi mẹ)' &&
       j26.captions[1].comments[0].user === '@khach_dem' && j26.captions[1].comments[0].text === 'ship không anh', 'caption 26.2 verbatim');

@@ -1192,7 +1192,7 @@ export const CHAPTER = {
         objEn: 'Find Beo — Ta Hien beer street (Q to talk)',
       },
       intro: [
-        { sp: 'Béo', vi: 'Minh ơi, mày đang bắt tay cái cột điện đấy. Say thế này về kiểu gì?' },
+        { sp: 'Béo', vi: 'Minh ơi, mới uống với tao thêm ba cốc mà mày đã bắt tay cái cột điện rồi à? Say thế này về kiểu gì?' },
         { sp: 'Minh', vi: 'Tao lái được mà. Mày bảo hai cái xe kia đứng yên cho tao chọn đã.' },
         { sp: 'Béo', vi: 'Có một cái xe thôi! Thôi chọn cách về đi, tao còn về ngủ.' },
       ],

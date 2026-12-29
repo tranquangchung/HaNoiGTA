@@ -14,14 +14,14 @@ export const PAY_LINES = {
   ch4m17: 'Thương lái đếm lợn trước, đếm tiền sau: {P}.',
   ch4m18: 'Thợ bánh trả {P}, tay còn run hơn cả tay lái của Minh.',
   ch4m20: 'Bà bán quà trả {P}, một tay đưa tiền, một tay bịt mũi.',
-  ch6m27: 'Mười đơn được {P} tiền ship. Tính ra mỗi "5 phút nữa em xuống" cũng được mấy nghìn.',
+  ch6m27: 'Năm đơn được {P} tiền ship. Riêng khách "5 phút nữa em xuống" đáng ra phải tính thêm tiền trông xe.',
   ch7m31: 'Tiền thưởng về nhất: {P}. Tùng đưa mà tay không chịu buông.',
   ch7m34: 'Thợ Cường xóa luôn nợ 500k, nhờ Minh đi loanh quanh cho người ta hỏi "độ ở đâu đấy".',
   ch8m36: 'Quang Xích trả {P}, tặng thêm hai chai nước thần kỳ. Minh chỉ lấy tiền.',
   ch8m39: 'Đại ca trả {P}: một nửa là tiền xe, một nửa là tiền con chó vui.',
   ch9m45: 'Béo dúi cho nửa cái nịt: "Cầm lấy, làm lại từ đầu."',
   ch10m47: 'Đại ca gật gù: "Anh sống từng này tuổi mới thấy xe của anh dừng đèn đỏ."',
-  ch10m48: 'Đại ca cầm vali 500 triệu, rút ra cho Minh {P} đổ xăng.',
+  ch10m48: 'Đại ca cầm phong bì 500 triệu, rút ra cho Minh {P} đổ xăng.',
 };
 
 // The hour the story says it is: [earliest, latest, hour to wait until]. Outside that window

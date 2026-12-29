@@ -279,7 +279,7 @@ function dropWin(st, def, K) {
   st.won = true;
   // LOI #56: Béo & Còi xuống xe, bước vào lề rồi mới mở thoại kết
   rideFinish(K, st, () => {
-    K.toast('📩 Nhận phong bì 500 triệu, trả nợ 500 triệu. Trong ví KHÔNG có thêm đồng nào.',
+    K.toast('📩 Nhận phong bì 500 triệu, trả nợ 500 triệu. Minh chỉ còn tiền xăng.',
       '📩 The 500-million envelope — story money, NOT added to your wallet.', '#ffd166');
     const caps = shuffled(def.captions);
     // VIEC: còn nhiều túi thì được khen nhiều — 3 mức theo số túi giữ được
@@ -512,7 +512,7 @@ export const CHAPTER = {
           },
           {
             key: 'lan', name: 'Lan', color: 0xe75480, dx: -24, dz: -34,
-            pitch: 'Em đi, nhưng phải có hợp đồng. Lần trước anh hứa miệng với em, xong mất cả lô đất.',
+            pitch: 'Em đi, nhưng phải có hợp đồng. Lần trước anh ký mà không đọc, xong mất cả lô đất.',
             pitchEn: 'I\'m in when there\'s a contract: who does what, how it\'s split, and nobody walks out midway. Handwritten is fine, fully signed.',
             refuse: 'Lan: "Không có hợp đồng thì em không đi. Em tin anh, nhưng em không tin trí nhớ của anh."',
             refuseEn: 'Lan: "No contract, no ride. Come back when you\'re ready to sign properly."',
@@ -661,7 +661,7 @@ export const CHAPTER = {
       success: [
         { sp: 'Còi', vi: 'Giao xong rồi! 500 triệu! Tao đếm mãi mà tay vẫn run!' },
         { sp: 'Minh', vi: 'Đếm cho sướng tay thôi. Tí nữa đưa Đại ca là hết nợ, mà cũng hết tiền.' },
-        { sp: 'Béo', vi: 'Hồi đầu mày còn đi giao bánh mì lấy 20 nghìn. Mà hồi đấy đêm nào mày cũng ngủ ngon nhỉ?' },
+        { sp: 'Béo', vi: 'Hồi đầu mày còn đi giao bánh mì lấy 50 nghìn. Mà hồi đấy đêm nào mày cũng ngủ ngon nhỉ?' },
       ],
       fail: [
         { sp: 'Đại ca', vi: 'Muộn giờ, hay là rơi hết hàng rồi? Quay lại lấy hàng, chạy lại! Vào cua chậm thôi.' },
@@ -669,7 +669,7 @@ export const CHAPTER = {
       joke: 'Anh Phong là người thả tim đầu tiên.',
       captions: [
         CAP('500 TRIỆU 💰 Đời là bể khổ, qua được bể khổ là... qua cầu Long Biên', '@anhPhong_CSKV', '❤️'),
-        CAP2('Từ cái bánh mì 20k đến 500 triệu. Đừng bao giờ bỏ cuộc 🙏',
+        CAP2('Từ cuốc bánh mì 50k đến 500 triệu. Đừng bao giờ bỏ cuộc 🙏',
           { user: '@anhPhong_CSKV', text: '❤️' }, { user: '@baTu_nuocche', text: 'cháu xóa đi, xóa nhanh lên' }),
         CAP2('Tiền với tôi không còn là vấn đề 😎',
           { user: '@anhPhong_CSKV', text: '❤️' }, { user: '@daica_hangbac', text: 'mày điên à' }),
@@ -708,7 +708,7 @@ export const CHAPTER = {
       fail: [
         { sp: 'Tùng Bốc Đầu', vi: 'Mày đi cụng ly chậm quá, bia thành nước lã rồi! Rót lại, làm lại từ đầu!' },
       ],
-      joke: 'Tới cốc thứ tư thì anh Phong bước vào. Béo với Còi đã chạy từ cốc thứ ba.',
+      joke: 'Cụng xong cốc thứ tư thì anh Phong bước vào. Quay ra, Béo với Còi đã biến mất từ lúc nào.',
       captions: [
         CAP('Ăn mừng cùng anh em 🍻 (ảnh có anh Phong đứng ở góc)', '@beo_tahien', 'tao với Còi không liên quan nhé các bác 🙏'),
         CAP('Mãi keo 🍻', '@anhPhong_CSKV', 'keo thật. Không chạy được đâu.'),
@@ -724,14 +724,14 @@ export const CHAPTER = {
     {
       id: 'ch10m50', num: 50, title: 'Không được chạy!', type: 'ch10_chase', hoso: false, needBike: true,
       giver: {
-        name: 'Béo', short: 'Béo',
+        name: 'Tùng Bốc Đầu', short: 'Tùng',
         where: { vi: 'Quán bia — góc phố Tạ Hiện', en: 'Beer stall — Ta Hien street corner' },
-        objVi: 'Tìm Béo — quán bia Tạ Hiện (Q để nói chuyện)',
-        objEn: 'Find Beo — the Ta Hien beer stall (press Q to talk)',
+        objVi: 'Tìm Tùng Bốc Đầu — quán bia Tạ Hiện (Q để nói chuyện)',
+        objEn: 'Find Tung — the Ta Hien beer stall (press Q to talk)',
         spot: 'quatien',
       },
       intro: [
-        { sp: 'Béo', vi: '(gọi điện) Chạy đi Minh ơi! Tao với Còi chạy từ cốc thứ ba rồi, giờ đang ở nhà, đắp chăn rồi!' },
+        { sp: 'Béo', vi: '(gọi điện) Chạy đi Minh ơi! Tao với Còi vừa thấy anh Phong là chạy rồi, giờ về tới nhà, đắp chăn rồi!' },
         { sp: 'Minh', vi: 'Sao chúng mày thấy anh Phong mà không bảo tao?' },
         { sp: 'Béo', vi: 'Tao có nháy mắt mà! Thôi chạy theo mấy lá cờ xanh, luồn phố cổ ra cầu Long Biên. Đường khác bị chặn hết rồi, đừng rẽ lung tung!' },
         { sp: 'Tùng Bốc Đầu', vi: 'Nghe tao này Minh. Phim hay là phải biết kết ở đâu. Ra tới giữa cầu thì dừng lại, giơ tay lên. Đẹp nhất là đoạn đấy.' },
