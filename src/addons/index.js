@@ -47,7 +47,6 @@ export const ADDONS = [
   'fuelsos',
   'dogthief',
   'nails',
-  'bulky',
   'thuoclao',
   'biahoi',
   'shipper',     // retired shift (;) — stats/console only; no help/achievement/map traces (VIEC code43 r2 #6)

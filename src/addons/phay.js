@@ -318,7 +318,7 @@ export function create(ctx) {
       const ach = (ctx.addons || []).find((a) => a && a.id === 'achieve');
       if (!ach || typeof ach.unlocked !== 'function') return '';
       const defs = Array.isArray(ach.defs) ? ach.defs : [];
-      const un = ach.unlocked();
+      const un = ach.unlocked().filter((id) => defs.some((d) => d && d.id === id && !d.retired));
       const total = defs.filter((d) => d && !d.retired).length;
       const chips = un.slice(0, 10).map((id) => {
         const d = defs.find((x) => x && x.id === id);

@@ -50,7 +50,6 @@ const DEFS = [
   ['millionaire', '💰', 'Triệu phú phố cổ', 'Old Quarter millionaire', 'Có 10.000.000₫ trong túi', 'Hold 10,000,000₫', 'maxMoney', 10000000],
   ['dogcatch', '🐶', 'Trộm chó nghe tên là chạy', 'Terror of dog thieves', 'Bắt được 3 tên trộm chó', 'Bust 3 dog thieves', 'dogCatches', 3],
   ['nailbust', '🔨', 'Khắc tinh đinh tặc', 'Bane of the nail scatterers', 'Tóm được 3 thằng rải đinh', 'Bust 3 nail scatterers', 'nailBusts', 3],
-  ['bulky3', '🛋️', 'Chở hàng cồng kềnh', 'Bulky-load legend', 'Giao trọn 3 đơn hàng cồng kềnh', 'Finish 3 bulky deliveries', 'bulkyDelivers', 3],
 ].map(([id, icon, vi, en, hvi, hen, c, goal]) => ({ id, icon, vi, en, hvi, hen, c, goal, retired: false }));
 
 const PLACES = [   // [key, x, z, radius]
@@ -156,7 +155,6 @@ export function create(ctx) {
       case 'liondance': add('liondance', 1); break;
       case 'dogthief': if (/bắt|caught/i.test(txt)) add('dogCatches', 1); break;
       case 'nails': if (/tóm|bắt được|caught/i.test(txt)) add('nailBusts', 1); break;
-      case 'bulky': if (/giao|deliver/i.test(txt)) add('bulkyDelivers', 1); break;
       default: break;
     }
     if (/rối nước|water puppet/i.test(txt)) add('puppet', 1);
