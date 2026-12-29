@@ -7,7 +7,7 @@
 // and 3 display VF cars (colorIdx 0/1/2) streamed in when the player is
 // <200 m and disposed when >300 m (0 draws far away).
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { spawnVehicle } from '../core/32_vehicles.js';
+import { spawnVehicle, vehiclesNear } from '../core/32_vehicles.js';
 import { getLib } from '../world/35_chars.js';
 import { mulberry32 } from '../core/00_const.js';
 
@@ -332,6 +332,7 @@ export function buildDepots(ctx) {
       rx: -dirx, rz: -dirz, // slab -> road (for test shots)
       slots,
       takeCar(i) { return spawnCar(i); },
+      release(v) { const i = slots.indexOf(v); if (i >= 0) slots[i] = null; },   // rented out: no longer ours to hide or drop
       near(x, z, r) { return Math.hypot(x - spot.x, z - spot.z) <= r; },
       update(h, dt) {
         if (!ch) { staffT -= dt; if (staffT <= 0) { staffT = 1; tryStaff(); } }
@@ -345,7 +346,8 @@ export function buildDepots(ctx) {
         if (d < 200) {
           spawnT -= dt;
           if (spawnT <= 0) {
-            const i = slots.findIndex((s) => !s);
+            // not on top of a rented car still standing in its bay
+            const i = slots.findIndex((s, k) => !s && !vehiclesNear(CARP[k].x, CARP[k].z, 3).length);
             if (i >= 0) { spawnCar(i); spawnT = 0.35; }   // stagger: no frame spike
           }
         } else if (d > 300) {
