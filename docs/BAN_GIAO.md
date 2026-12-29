@@ -12,16 +12,15 @@
 |---|---|---|---|
 | 39 | Ném dép với dân làng | `src/addons/tro_nemdep.js` | xong |
 | 40 | Một ngày làm anh Phong, thổi còi ở ngã tư | `src/addons/tro_anhphong.js` | xong |
-| 34 | Mất phanh, tông đồ mềm cho xe chậm lại | `src/addons/tro_matphanh.js` | xem mục Việc còn lại |
-| 9 | Đá luân lưu với bà Tư (đoạn cãi nhau giữ nguyên từng chữ) | `src/addons/tro_luanluu.js` | xem mục Việc còn lại |
+| 34 | Mất phanh, tông đồ mềm cho xe chậm lại | `src/addons/tro_matphanh.js` | xong |
+| 9 | Đá luân lưu với bà Tư (đoạn cãi nhau giữ nguyên từng chữ) | `src/addons/tro_luanluu.js` | xong |
 
 Đợt 2 CHƯA được duyệt, phải hỏi sau khi chủ game chơi đợt 1: 10, 12, 16, 18, 25, 36, 48, 27, rồi 47, 20, 15, 7.
 
 ## Việc còn lại
-- Bản trên link: `d853`, thắng 50/50, 371 lần vẽ, 1,16 triệu tam giác, góc nặng nhất 589 lần vẽ.
-- Nhiệm vụ 34 và 9: trò mới đang làm dở. Nếu chưa có file `tro_matphanh.js` / `tro_luanluu.js` trong `src/addons` thì phải làm lại từ đầu.
-- Câu thoại mới ở nhiệm vụ 39, 40, 44 chưa có giọng đọc.
-- `tools/studio/bi_an_test.py` báo việc bí ẩn đầu tiên không được gửi sau nhiệm vụ 5: chưa rõ bài thử cũ hay lỗi thật.
+- Bản đang ở trên link và số đo: xem commit mới nhất của nhánh; chủ game được báo mã bản sau mỗi lần lên.
+- Hỏi chủ game chơi thử đợt 1 (9, 34, 39, 40) thấy sao, rồi mới bàn đợt 2.
+- Việc bí ẩn của Số lạ vẫn gửi đúng sau nhiệm vụ 5 (đã thử trên game thật); bài thử cũ `bi_an_test.py` báo nhầm và không có trong repo.
 - Xe máy đỗ gần (510, -181) còn vuông như hộp. Biển "Nhà nghỉ Gia Lâm" trên bản đồ nằm trong Hồ Gươm.
 - Chủ game chưa trả lời: có giới hạn tiền phạt 300k trong 5 phút không; bụng 0 thì Grap có ngừng nổ đơn không.
 
