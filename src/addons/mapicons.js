@@ -84,7 +84,12 @@ const GLYPH = {
     g.lineWidth = r * 0.2;
     g.beginPath(); g.moveTo(-r * 0.5, r * 0.85); g.lineTo(r * 0.5, r * 0.85); g.stroke();
   },
-  // (camrl / camspeed glyphs removed — LOI #26: no phạt nguội cameras)
+  // fine camera: body, lens, viewfinder (signposted ones only, addons/csgt.js)
+  camera(g, r) {
+    g.fillRect(-r * 0.7, -r * 0.4, r * 1.1, r * 0.85);
+    g.beginPath(); g.moveTo(r * 0.42, 0); g.lineTo(r * 0.85, -r * 0.35); g.lineTo(r * 0.85, r * 0.4); g.closePath(); g.fill();
+    g.fillStyle = DARK; circle(g, -r * 0.18, r * 0.02, r * 0.24); g.fill();
+  },
   // stamp: perforated frame + star
   stamp(g, r) {
     g.fillRect(-r * 0.62, -r * 0.75, r * 1.24, r * 1.5);
@@ -191,6 +196,7 @@ export const MAP_ICONS = [
   { key: 'tune',     vi: 'Tiệm độ xe',      en: 'Tuning shop',      col: '#ff9a3c', glyph: 'gear' },
   { key: 'side',     vi: 'Việc dọc đường',  en: 'Side job / event', col: '#ff5a2a', glyph: 'bang' },
   { key: 'heli',     vi: 'Công an truy đuổi', en: 'Police chase',   col: '#38a0ff', glyph: 'heli' },
+  { key: 'camera',   vi: 'Camera phạt nguội', en: 'Fine camera',    col: '#5b6cff', glyph: 'camera' },
   { key: 'route',    vi: 'Đường dẫn',       en: 'Route',            col: '#ffd166', off: true, line: 'dash' },
   { key: 'search',   vi: 'Vùng lùng sục',   en: 'Search zone',      col: '#ff3344', off: true, line: 'zone' },
 ];

@@ -31,8 +31,7 @@ const DEFS = [
   ['race_win', '🥇', 'Vua đường đua hồ Gươm', 'King of the lake race', 'Về nhất cuộc đua tự do', 'Win the free race', 'raceWins', 1],
   ['stamps10', '📮', 'Nhà sưu tầm tem', 'Stamp collector', 'Nhặt 10 con tem Hà Nội xưa', 'Collect 10 old Hanoi stamps', 'stamps', 10],
   ['stamps30', '🖼️', 'Bộ tem Hà Nội xưa', 'The full old Hanoi set', 'Nhặt đủ 30 con tem', 'Collect all 30 stamps', 'stamps', 30],
-  // LOI #26: phạt nguội cameras removed — 'speedcam' is retired (already-unlocked
-  // saves keep showing it; it no longer counts toward the total).
+  // cameras are back since 2026-12-29, signposted (addons/csgt.js)
   ['speedcam', '📸', 'Lên ảnh phạt nguội', 'Starring on a speed camera', 'Bị camera phạt nguội chụp', 'Get snapped by a speed camera', 'speedcams', 1],
   ['timetrial', '⏱️', 'Đua với đồng hồ', 'Racing the clock', 'Chạy xong một lượt đua tính giờ', 'Finish a time trial', 'trials', 1],
   ['dogs3', '🐕', 'Hiệp sĩ cứu cún', 'Doggo knight', 'Cứu 3 chú chó khỏi bọn trộm', 'Rescue 3 dogs from thieves', 'dogs', 3],
@@ -52,7 +51,7 @@ const DEFS = [
   ['dogcatch', '🐶', 'Trộm chó nghe tên là chạy', 'Terror of dog thieves', 'Bắt được 3 tên trộm chó', 'Bust 3 dog thieves', 'dogCatches', 3],
   ['nailbust', '🔨', 'Khắc tinh đinh tặc', 'Bane of the nail scatterers', 'Tóm được 3 thằng rải đinh', 'Bust 3 nail scatterers', 'nailBusts', 3],
   ['bulky3', '🛋️', 'Chở hàng cồng kềnh', 'Bulky-load legend', 'Giao trọn 3 đơn hàng cồng kềnh', 'Finish 3 bulky deliveries', 'bulkyDelivers', 3],
-].map(([id, icon, vi, en, hvi, hen, c, goal]) => ({ id, icon, vi, en, hvi, hen, c, goal, retired: id === 'speedcam' }));
+].map(([id, icon, vi, en, hvi, hen, c, goal]) => ({ id, icon, vi, en, hvi, hen, c, goal, retired: false }));
 
 const PLACES = [   // [key, x, z, radius]
   ['oq', 599, -339, 260], ['lake', 0, 0, 300], ['badinh', -620, 120, 200],

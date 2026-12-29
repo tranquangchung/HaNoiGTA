@@ -2,8 +2,8 @@
 #
 # Luuat moi (VIEC.md):
 #  * 1 sao: canh sat tap hon 2.5 m, nguoi choi dung yen / cham hon 5 km/h trong
-#    3 s  -> LAP BIEN BAN, phat 20.000d, heat ve 0, di tiep ngay tai cho.
-#  * 2 sao: tuong tu, 2.5 s, phat 50.000d.
+#    3 s  -> LAP BIEN BAN, phat 50.000d, heat ve 0, di tiep ngay tai cho.
+#  * 2 sao: tuong tu, 2.5 s, phat 100.000d.
 #  * 3+ sao: doBust cu (khong doi).
 #  * Dong ho "Dang bi lap bien ban..." xuat hien o 1-2 sao; chay dau -> thanh
 #    tram giam; phong đi khi dang bi ap sat -> +0.5 sao, cách nhau >= 10 s.
@@ -136,7 +136,7 @@ RUNBUST3 = """(()=>{const lt0=GH.police.lastTicket?GH.police.lastTicket.id:-1;
   if(lb&&lb.id!==lid0)return cap(lb);}
  return {fired:false};})()"""
 
-FINE = {1: 20000, 2: 50000}
+FINE = {1: 50000, 2: 100000}
 MSG = {1: 'Lần sau đi đứng cho cẩn thận nhé!', 2: 'Còn tái phạm là giữ xe đấy!'}
 
 async def matrix(g, foot):
@@ -179,7 +179,7 @@ async def matrix(g, foot):
                         ck(nm + ' 3-star stand = bust, no ticket box',
                            b.get('fired') and b.get('noTicket') and b.get('disp') == 'flex' and b.get('tdisp') == 'none',
                            (b.get('fired'), b.get('noTicket'), b.get('disp'), b.get('tdisp')))
-                        ck(nm + ' bust fine ladder', b.get('fine') == max(100000, round(money * .1))
+                        ck(nm + ' bust fine ladder', b.get('fine') == 200000
                            and b.get('psMoney') == money - min(b.get('fine') or 0, money)
                            and (b.get('psMoney') or 0) >= 0, (b.get('fine'), b.get('psMoney')))
                 else:

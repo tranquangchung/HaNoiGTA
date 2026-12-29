@@ -1344,7 +1344,7 @@ export function createHUD(ctx) {
   // no "Con tem" row (stamps are minimap-only, muc 3), and dynamic rows
   // (doi thu dua, viet dang lam, cong an truy duoi, vung lung suc) appear only
   // while that marker is really on the map. Number keys follow this same row
-  // list. LOI #26: the camera row is gone — phạt nguội cameras removed.
+  // list. The camera row is back (owner 2026-12-29): only signposted ones.
   // VIEC code97 l4 muc 2: mission rows (star/start/dest/giver) join the dynamic
   // set — the row shows ONLY while that mark really exists on the map.
   const DYN_KEYS = { rival: 1, side: 1, heli: 1, search: 1, star: 1, start: 1, dest: 1, giver: 1 };
@@ -1379,7 +1379,6 @@ export function createHUD(ctx) {
     const out = [YOU_ROW];
     for (const it of MAP_ICONS) {
       if (it.key === 'stamp') continue;                       // l3 muc 3
-      // LOI #26: camrl/camspeed rows gone with phạt nguội cameras
       if (DYN_KEYS[it.key] && !dynRowOn(it.key)) continue;    // l3: only while present
       out.push({ key: it.key, vi: it.vi, en: it.en,
         d: (g) => drawLegendIcon(g, it.key, 13, 9, 6.5 * BIG_ICON_SCALE) });

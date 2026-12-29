@@ -114,7 +114,7 @@ async def bust_fast(g, stars, cap, money):
 
 def expect(stars, money):
     # LOI 30 #21: fixed ladder, no 10%-of-wallet rule
-    fine = 100000 if stars >= 3 else 50000 if stars == 2 else 20000
+    fine = 200000 if stars >= 3 else 100000 if stars == 2 else 50000
     paid = min(fine, money)
     return fine, paid, paid < fine, money - paid
 
@@ -220,7 +220,7 @@ async def run(g):
     await g.js("GH.story.debug.load({introSeen:true,done:['ch1m1']});1"); await step(g, 5)
     st = await bust_fast(g, 3, 3, 2000000)
     fine, paid, broke, left = expect(3, 2000000)
-    ck('T3 3-star bust fine = 100k cap, left 1.9M',
+    ck('T3 3-star bust fine = 200k cap, left 1.8M',
        st and st['fine'] == fine and st['paid'] == paid and st['money'] == left
        and st['psMoney'] == left and not st['broke'],
        st and (st['fine'], st['money'], st['psMoney']))
@@ -231,15 +231,15 @@ async def run(g):
     # ---- T4: 4 stars (heatCap 4), 5M wallet — fine stays 100k (cap) ----
     st = await bust_fast(g, 4, 4, 5000000)
     fine, paid, broke, left = expect(4, 5000000)
-    ck('T4 4-star bust fine = 100k (cap holds), left 4.9M',
+    ck('T4 4-star bust fine = 200k (cap holds), left 4.8M',
        st and st['lbStars'] == 4 and st['fine'] == fine and st['money'] == left
        and st['psMoney'] == left, st and (st['lbStars'], st['fine'], st['money']))
     busts += 1
 
     # ---- T5: wallet 0 — fine charged, paid 0, broke, hold ----
     st = await bust_fast(g, 1, 1, 0)
-    ck('T5 wallet 0: fine 20k, paid 0, broke, hold 5, money stays 0',
-       st and st['fine'] == 20000 and st['paid'] == 0 and st['broke'] and st['hold'] == 5
+    ck('T5 wallet 0: fine 50k, paid 0, broke, hold 5, money stays 0',
+       st and st['fine'] == 50000 and st['paid'] == 0 and st['broke'] and st['hold'] == 5
        and st['psMoney'] == 0 and st['money'] == 0, st and (st['fine'], st['paid'], st['psMoney']))
     await g.js(REFRESH)
     await snap(g, 'bust_broke')
