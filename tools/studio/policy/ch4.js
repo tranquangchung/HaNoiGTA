@@ -53,7 +53,13 @@ pol.ch4_cake = (c, o) => {
   // the rest); the probe window widens 12 -> 16 m so the stop arms before contact.
   let v = 6.5;
   const pr = (GH.traffic && GH.traffic.probe) ? GH.traffic.probe(p.x, p.z, 16) : { n: 0, nearest: 99 };
-  if (pr.n > 0 && pr.nearest < 9) { P.drive(st.dest, -1, 2); return; }
+  // Cars now queue at red lights, so somebody can stay within 9 m for minutes:
+  // after 5 s of yielding creep past at 1.4 (below minImp 1.5) for 6 s, as a rider would.
+  if (pr.n > 0 && pr.nearest < 9) {
+    if (!(st.t >= pol._cakeT0) || st.t - pol._cakeT0 > 11) pol._cakeT0 = st.t;
+    if (st.t - pol._cakeT0 < 5) P.drive(st.dest, -1, 2); else P.drive(st.dest, 1.4, 2);
+    return;
+  }
   if (pr.n > 0 && pr.nearest < 16) v = Math.min(v, 2.5);
   P.drive(st.dest, v, 2);
 };
