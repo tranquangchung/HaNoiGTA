@@ -198,6 +198,9 @@ const BIKE_INFO = {
   r3:    { seat: [0, 0.75, -0.26], bars: [0, 0.84, 0.58], wheelR: 0.28 },
   ninja: { seat: [0, 0.76, -0.18], bars: [0, 0.86, 0.46], wheelR: 0.245 },
   vespa: { seat: [0, 0.84, -0.30], bars: [0, 0.88, 0.30], wheelR: 0.24 },
+  // code154: Kawasaki Z1000 (mau/z1000.glb, CC BY) — big-bike rental 'motor'.
+  // seat/bars measured off the rebuilt GLB (tools/moto/build_moto.py prints).
+  moto_to: { seat: [0, 0.674, -0.284], bars: [0, 1.003, 0.328], wheelR: 0.28 },
 };
 export const BIKE_KINDS = Object.keys(BIKE_INFO);
 // distance -> lod name (VIEC: player '' / road '_r' <=900 tris / far '_f')

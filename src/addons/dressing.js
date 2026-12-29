@@ -968,7 +968,8 @@ export function create(ctx) {
         // extra kerb-side bikes filling gaps between the existing rows
         for (let t = 0; t < 2; t++) {
           const x0 = xa + r01() * (xb - xa - 6);
-          bikeRow(x0, zs + toWall * (4.8 + r01() * 0.25), 1, 0, 3 + ((r01() * 7) | 0), 0.78, t * 0.25);
+          // bug153 #2: pitch 0.78..0.96 < bike footprint 0.88 (bars+nose jitter) -> corners interpenetrated
+          bikeRow(x0, zs + toWall * (4.8 + r01() * 0.25), 1, 0, 3 + ((r01() * 7) | 0), 1.05, t * 0.25);
         }
         // stool clusters (street food / trà đá)
         const nC = r01() < 0.7 ? 1 + ((r01() * 2) | 0) : 0;
@@ -1067,7 +1068,9 @@ export function create(ctx) {
       for (const sd of [-1, 1]) {
         if (r01() < 0.35) continue;
         const z0 = OQZ[j] - 9 - r01() * 6;
-        bikeRow(OQX[i] + sd * (2.6 + r01() * 0.2), z0, 0, -1, 3 + ((r01() * 6) | 0), 0.8, 0.2);
+        // bug153 #2: same overlap as the E-W kerb rows — widen the pitch;
+        // okGround rejects shift, so the downstream rng stream moves (disclosed)
+        bikeRow(OQX[i] + sd * (2.6 + r01() * 0.2), z0, 0, -1, 3 + ((r01() * 6) | 0), 1.05, 0.2);
       }
       if (r01() < 0.35) {   // trà đá corner in the lane
         stoolCluster(OQX[i] + (r01() < 0.5 ? -3.2 : 3.2), OQZ[j] - 12 - r01() * 10, 0, 0);

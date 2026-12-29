@@ -69,6 +69,7 @@ the `J-Ponzo/gltf-universal-animation-library` mirror (README: CC0 1.0, Quaterni
 | swan.glb | Swan Boat | Polygonal_64 | smaller textures | https://sketchfab.com/3d-models/none-4005d64c3f7b44878802aca82b7e2678 |
 | heli.glb | helicopter Police | LeftysArt | relabelled | https://sketchfab.com/3d-models/none-595f18c1672c44049deb3be2cabaf169 |
 | shiba.glb | Shiba | zixisun02 | lighter, front legs split | https://sketchfab.com/3d-models/none-faef9fe5ace445e7b2989d1c1ece361c |
+| moto_to.glb | Kawasaki Z1000 2014 | EmanuelRestrepoVelez | lighter, wheels/steer split, logo covered | https://sketchfab.com/3d-models/none-70cecfa5568347428c5ad72e9a156be9 |
 
 ## Metro dressing (assets/muon — Sketchfab, CC BY 4.0, modified)
 

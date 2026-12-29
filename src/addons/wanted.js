@@ -168,12 +168,17 @@ export function create(ctx) {
   }
   let escapes = 0, everSeen = false, searchT = 0;
   const MIN_SEARCH = 12;                 // s: nobody gives up after two seconds
+  const ESC_GRACE = 15;                  // s after a clean escape: passive heat stays down
+  let escapeT = -1e9;                    // missions that force speeding re-hunt instantly without it
   function endWanted(escaped) {
     slow = 0;
     everSeen = false;
     mode = 'none'; police.searchAt = null; unseenT = 0; radius = 0; desc = null;
-    if (escaped) escapes++;
-    if (escaped) { toast('THOÁT TRUY NÃ', 'You lost the police', '#8f8'); feedPost(FEED_ESCAPE, {}, 'wanted'); }
+    if (escaped) {
+      escapes++;
+      escapeT = ctx.state.t;
+      toast('THOÁT TRUY NÃ', 'You lost the police', '#8f8'); feedPost(FEED_ESCAPE, {}, 'wanted');
+    }
   }
 
   // ---------------- wrap heat sources ----------------
@@ -184,7 +189,10 @@ export function create(ctx) {
     const after = police.heat;
     if (after > before + 1e-6) {
       // speeding and red lights count only when the police see them, not passers-by
-      if (witnessed() && wWho !== 'ped') { stats.passed++; report(ps.x, ps.z); }
+      // grace window after a clean escape: passive heat (speeding, red lights)
+      // must not restart the chase, else the player is re-hunted ~2 s after THOÁT TRUY NÃ
+      const inGrace = ctx.state.t - escapeT < ESC_GRACE;
+      if (!inGrace && witnessed() && wWho !== 'ped') { stats.passed++; report(ps.x, ps.z); }
       else {
         stats.blocked++;
         police.setHeat(before);

@@ -606,6 +606,9 @@ export function create(ctx) {
       feed(f[0], f[1], 'nails');
     } else if (left) {
       toast('Bỏ tiệm giữa buổi — khách ngồi chờ dài cổ!', 'Abandoned the stall — customers kept waiting!', '#ff8a65');
+    } else {
+      // bug153 #9: closed voluntarily with zero customers — feedback is mandatory
+      toast('Đóng tiệm vá xe: phiên này không có khách nào cả.', 'Closed the patch stall: no customers showed up this time.', '#ffb74d');
     }
     biz = null;
     persist();
@@ -1056,8 +1059,15 @@ export function create(ctx) {
     const st = nearestStall(6);
     if (st) {
       if (flat) {
-        toast('Đang ở tiệm vá xe — dừng xe lại để vá (30.000₫)',
-          'You are at the patch stall — stop to get patched (30,000₫)', '#ffd54a');
+        // bug153 #8: repair only runs for the flat bike itself, stopped — be honest
+        if (ps.onFoot || !ps.vehicle) {
+          toast('Đang đi bộ — phải ngồi trên xe mới vá được', 'On foot — you must be on the bike to patch it', '#ffb74d');
+        } else if (flatV && flatV !== ps.vehicle) {
+          toast('Xe này không phải chiếc bị thủng — về lại xe đó rồi dừng để vá', 'Not the flat bike — get back on it and stop to patch', '#ffb74d');
+        } else {
+          toast('Đang ở tiệm vá xe — dừng xe lại để vá (30.000₫)',
+            'You are at the patch stall — stop to get patched (30,000₫)', '#ffd54a');
+        }
       } else {
         startBiz(st);
       }

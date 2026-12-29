@@ -86,6 +86,11 @@ const GB = {
   dau: { head: [[0, 0.73, 0.64]], headS: [0.13, 0.1], tail: [[0, 0.65, -0.94]], tailS: [0.13, 0.07],
     ind: [0.2, 0.79, 0.6, 0.14, 0.6, -0.93], exh: [0.15, 0.24, -0.88], smoke: 1,
     glow: [2.4, 4.2, 3.8], cone: [[0, 0.75, 0.66]], coneS: [1.5, 11], len: 1.6 },
+  // code154: Z1000 rental bike (moto_to). Anchors measured off the rebuilt GLB
+  // (tools/moto/build_moto.py prints head/tail/exh); len = 2.05 m real size.
+  moto_to: { head: [[0, 0.64, 0.72]], headS: [0.14, 0.1], tail: [[0, 0.70, -0.90]], tailS: [0.15, 0.08],
+    ind: [0.2, 0.70, 0.62, 0.14, 0.62, -0.88], exh: [0.15, 0.28, 0.22], smoke: 1,
+    glow: [2.6, 4.4, 3.8], cone: [[0, 0.66, 0.74]], coneS: [1.6, 12], len: 2.05 },
 };
 
 export function create(ctx) {

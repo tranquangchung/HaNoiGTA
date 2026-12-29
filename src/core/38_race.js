@@ -80,6 +80,7 @@ export function createRace(ctx) {
   let pProg = { x: cps[0].x, z: cps[0].z, cp: 0, lap: 1 };
   let cdLast = 4, doneT = 0;
   let quitArm = 0;                              // s left to confirm a quit with R
+  let wasStoryLive = false;                     // bug153 #10: story-active edge tracker
   let best = 0;                                 // best 2-lap time (s), localStorage
   let lastPrizeDay = -1;                        // game day of the last payout
   try { best = parseFloat(localStorage.getItem(BEST_KEY)) || 0; } catch (e) { /* storage */ }
@@ -530,6 +531,14 @@ export function createRace(ctx) {
       toast('Đã bỏ cuộc đua', 'Race quit', '#ff9d5c');
       return;
     }
+    // bug153 #10: a story mission starting mid-race stops the free race
+    let storyNow = false;
+    try { storyNow = !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { storyNow = false; }
+    if (storyNow && !wasStoryLive) {
+      cancel();
+      toast('Nhiệm vụ cốt truyện bắt đầu — đua tự do đã dừng', 'Story mission started — free race stopped', '#ff9d5c');
+    }
+    wasStoryLive = storyNow;
     if (state.phase === 'count') {
       state.countdown = Math.max(0, state.countdown - dt);
       const w = Math.ceil(state.countdown + 1e-9);
