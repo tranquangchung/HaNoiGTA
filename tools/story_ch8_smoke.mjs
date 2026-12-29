@@ -11,6 +11,17 @@ const __dir = path.dirname(fileURLToPath(import.meta.url));
 const srcPath = path.join(__dir, '..', 'src', 'addons', 'story_ch8.js');
 const src = readFileSync(srcPath, 'utf8');
 
+// tro_anhphong.js dang ky listener keydown/keyup/blur tren window — node khong co
+// window, dung ban ghi gia (AP_LISTEN) de kiem tra end() tha listener het.
+const AP_LISTEN = [];
+globalThis.window = {
+  addEventListener: (t, fn) => { AP_LISTEN.push([t, fn]); },
+  removeEventListener: (t, fn) => {
+    const i = AP_LISTEN.findIndex((e) => e[0] === t && e[1] === fn);
+    if (i >= 0) AP_LISTEN.splice(i, 1);
+  },
+};
+
 // ------------------------------------------------------------------ fake THREE
 const ALL_GEO = [];
 const ALL_MAT = [];
@@ -55,7 +66,7 @@ class Mat {
 }
 const FakeTHREE = {
   Group, Mesh,
-  BoxGeometry: Geo, CylinderGeometry: Geo, SphereGeometry: Geo, CircleGeometry: Geo,
+  BoxGeometry: Geo, CylinderGeometry: Geo, SphereGeometry: Geo, CircleGeometry: Geo, ConeGeometry: Geo,
   MeshLambertMaterial: Mat, MeshBasicMaterial: Mat,
   DoubleSide: 2,
 };
@@ -80,6 +91,7 @@ function makeWorld(opts = {}) {
   };
   const KIT = {
     skin: 0xf0c8a0, uiGold: 0xffd166, uiRed: 0xff4d6d, uiGreen: 0x8aff6a,
+    copCloth: 0xf9d854, policeStripe: 0xb3e5fc, copPants: 0x1a237e, // tro_anhphong (ao vang)
   };
   const veh = {
     type: 'scooter', group: new Group(), honkCount: 0,
@@ -89,6 +101,10 @@ function makeWorld(opts = {}) {
   const player = {
     group: new Group(),
     state: { x: opts.px ?? 506, z: opts.pz ?? -184, heading: 0, speed: opts.vspeed ?? 0, onFoot: !!opts.onFoot, vehicle: opts.noVeh ? null : veh, dead: false, money: opts.money ?? 0 },
+    // tro_anhphong: bay toi ngat tu + roi/gan lai xe (init detaches, end() restores)
+    teleport(x, z, hd) { player.state.x = x; player.state.z = z; player.state.heading = hd; },
+    detachVehicle() { W.detached = (W.detached || 0) + 1; player.state.vehicle = null; },
+    attachVehicle(v) { W.attached = (W.attached || 0) + 1; player.state.vehicle = v; },
   };
   const ctx = { THREE: FakeTHREE, scene, city, player, state: { paused: false, lang: 'vi', impact: null } };
   if (opts.hud) ctx.hud = { layers: [], addMapLayer(fn) { this.layers.push(fn); } };
@@ -136,6 +152,9 @@ function makeWorld(opts = {}) {
     // thật) + QA nhiệm vụ trong trình duyệt, không qua smoke này.
     pax: () => null,
     makePoliceCar: () => new Group(),
+    // tro_anhphong: doi ao CSGT (tra ve ham "undress") + chu de dang (cue)
+    dressPlayer: () => { W.dressed = (W.dressed || 0) + 1; return () => { W.undressed = (W.undressed || 0) + 1; }; },
+    cue: (vi, en, color, dur, y) => { W.cues = W.cues || []; W.cues.push({ vi, en: en || '', dur }); },
     setBeacon: (list) => { W.beacons = list || []; },
     talk: (lines, o) => { W.talks.push({ lines: lines || [], o: o || {} }); ctx.state.paused = true; },
     addMoney: (n) => { W.money = (W.money || 0) + n; },
@@ -196,12 +215,52 @@ function ok(cond, msg) {
 }
 function section(name) { console.log('\n[' + name + ']'); }
 
-// ------------------------------------------------------------------ load module (zero-import)
-if (/^\s*import\s/m.test(src)) {
-  console.error('FAIL: story_ch8.js co import — hop dong CHUNG.md yeu cau zero-import');
+// ------------------------------------------------------------------ load module
+// CHUNG.md: file chuong zero-import. CHUNG_TRO.md #3 ngoai le: story_chN.js duoc
+// import va goi tro_<ten>.js — cac import khac van caem.
+const importSpecs = [...src.matchAll(/^\s*import\s[^;]*?from\s*'([^']+)'/gm)].map((m) => m[1]);
+const badSpecs = importSpecs.filter((s) => !/^\.\.?\/tro_[a-z0-9_]+\.js$/.test(s));
+if (badSpecs.length) {
+  console.error('FAIL: story_ch8.js import ' + badSpecs.join(', ') + ' — CHUNG.md yeu cau zero-import (chi duoc import ./tro_*.js)');
   process.exit(1);
 }
-const mod = await import('data:text/javascript;base64,' + Buffer.from(src, 'utf8').toString('base64'));
+// tro_anhphong.js noi vung cung data:URL: bo 4 import cua no (bare 'three' node khong
+// giai quoc duoc) + ha export thanh const thuong; stub headless dung truoc no.
+const troPath = path.join(__dir, '..', 'src', 'addons', 'tro_anhphong.js');
+const troSrc = readFileSync(troPath, 'utf8')
+  .replace(/^\s*import\s[^;]*;/gm, '')
+  .replace('export const troAnhPhong', 'const troAnhPhong');
+const apStub = `
+// ---- stub headless cho 4 import chi-dung-o-trinh-duyet cua tro_anhphong.js ----
+const getLib = () => ({
+  count: 4,
+  randomColors: () => ({}),
+  spawn: () => ({ group: {
+    children: [], parent: null, visible: true, userData: {},
+    position: { x: 0, y: 0, z: 0, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; } },
+    rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 },
+    add(o) { if (o.parent) o.parent.remove(o); o.parent = this; this.children.push(o); },
+    remove(o) { const i = this.children.indexOf(o); if (i >= 0) { this.children.splice(i, 1); o.parent = null; } },
+    traverse(cb) { cb(this); for (const c of this.children.slice()) c.traverse(cb); },
+  } }),
+});
+const buildScooter = (THREE) => { const g = new THREE.Group(); g.userData.seat = { y: 0.78, z: -0.38 }; return g; };
+const upgradeScooter = (THREE, g, kind, opts) => { g.userData.bikeKind = kind; if (opts && opts.onSwap) opts.onSwap(g); };
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const seatRider = (THREE, g, c) => { g.userData.rider = c; };
+const spokeBikeWheels = () => {};
+`;
+const ch8Body = src.replace(/^\s*import\s[^;]*;/gm, '');
+const combined = apStub + '\n' + troSrc + '\n' + ch8Body;
+const mod = await import('data:text/javascript;base64,' + Buffer.from(combined, 'utf8').toString('base64'));
 // tro_nemdep.js (minigame NÉM DÉP của m39): nạp thẳng lõi thuần bằng data URL để
 // test logic + lái bot headless qua nhánh stepGame của tickDog (không mount DOM).
 const ndSrc = readFileSync(path.join(__dir, '..', 'src', 'addons', 'tro_nemdep.js'), 'utf8');
@@ -262,13 +321,13 @@ const WANT = [
     ],
   },
   {
-    id: 'ch8m40', num: 40, title: 'Rải đinh 📒', type: 'ch8_nails', reward: 95000,
+    id: 'ch8m40', num: 40, title: 'Một ngày làm anh Phong', type: 'tro_anhphong', reward: 95000,
     giverName: 'Đại ca Hàng Bạc', spot: 'hangbac',
-    joke: 'Minh tự cán phải đinh của mình. Tiệm vá gần nhất chính là tiệm vừa bị rải đinh.',
+    joke: 'Đêm ấy Minh nhắn Đại ca: "Vụ đinh em xin thôi." Đại ca trả lời: "Anh cũng vừa bị xịt lốp."',
     captions: [
-      ['Luật quả táo không chừa một ai 🍎', '@tiemva_ongBa', 'vá cho cháu giá đặc biệt: gấp đôi 😏'],
-      ['Hôm nay đi bộ. Lý do: kỹ thuật.', '@anhPhong_CSKV', '📒'],
-      ['Gieo gió gặt bão. Gieo đinh gặt... đinh.', '@baTu_nuocche', 'đúng rồi'],
+      ['Một ngày làm anh Phong: bắt 10 vụ vi phạm, 0 cái mũ bảo hiểm cho người khác', '@tiemva_ongBa', 'vá cho cháu giá đặc biệt: gấp đôi 😏'],
+      ['Nghệ danh giao thông: "anh Phong". Người quen nhận ra: 0. Uy tín: hết.', '@anhPhong_CSKV', '📒'],
+      ['Gieo gió gặt bão. Gieo đinh gặt... xịt lốp.', '@baTu_nuocche', 'đúng rồi'],
     ],
   },
 ];
@@ -295,7 +354,7 @@ section('0. hop dong file (CHUNG.md)');
     ok(m.objective && typeof m.objective.vi === 'string' && typeof m.objective.en === 'string', w.id + ': objective {vi,en}');
     ok(Array.isArray(m.success) && m.success.length >= 1 && Array.isArray(m.fail) && m.fail.length >= 1, w.id + ': success/fail non-empty');
     ok(m.params && typeof m.params === 'object', w.id + ': params ton tai');
-    ok(!m.hoso, w.id + ': khong dat def.hoso (chương 8 tu goi K.hoso cho dog/nails)');
+    ok(!m.hoso, w.id + ': khong dat def.hoso (chương 8 tu goi K.hoso cho dog/anhphong)');
     ok(Array.isArray(m.captions) && m.captions.length === 3, w.id + ': 3 captions');
     for (let j = 0; j < Math.min(3, m.captions.length); j++) {
       const c = m.captions[j]; const wv = w.captions[j];
@@ -784,152 +843,204 @@ section('16. m39 ch8_dog — xuong xe giua flight -> nag, cún di theo xe');
   ok(st.dog && Math.abs(st.dog.position.x - W.player.state.x) < 1e-6 && Math.abs(st.dog.position.z - W.player.state.z) < 1e-6, 'm39: cún di theo xe');
 }
 
-// ------------------------------------------------------------------ m40: rải đinh
-const VA = { x: 630, z: -370 }; // va = oq.x0+5*62, oq.z1-5*62 (fixture)
-const STALL = (() => {
-  const dx = HBAC.x - VA.x, dz = HBAC.z - VA.z;
-  const d = Math.hypot(dx, dz);
-  return { x: VA.x + (dx / d) * 6, z: VA.z + (dz / d) * 6 }; // trước tiệm, 6 m về phía điểm hẹn
-})();
-const STOPS_EXP = [0.45, 0.9].map((f) => ({
-  x: HBAC.x + (STALL.x - HBAC.x) * f,
-  z: HBAC.z + (STALL.z - HBAC.z) * f,
-}));
-function nailsStart(W) {
-  setRide(W, true);
-  return begin(W, 'ch8_nails', mod.SPOTS.hangbac(W.city, W.LAYOUT));
+// ------------------------------------------------------------------ m40: một ngày làm anh Phong
+// Tro chay trong giaoc mo: fixture khong co duong nen ngat tu = {0,0} (fallback
+// pickJunction). Xe bi ep vao st.bikes truc tiep (apBike) de kiem dinh huong.
+function apStart(W, onFoot = false) {
+  AP_LISTEN.length = 0;                  // section truoc khong goi end() -> listener cu con sot
+  setRide(W, !onFoot);
+  return begin(W, 'tro_anhphong', mod.SPOTS.hangbac(W.city, W.LAYOUT));
 }
-function nailsScatter2(W, st) {
-  for (let i = 0; i < 2; i++) {
-    // Duong bay ong bao ve ra xa phia cuoi tuyen -> khong the nhin thay (deterministic)
-    st.patT = i === 0 ? 1 : 0;
-    st.patDir = i === 0 ? -1 : 1;
-    driveTo(W, st.stops[i].x, st.stops[i].z, 0);
-    ticks(W, 1);
-    if (i === 0 && W.talks.length) { closeTalk(W, 0); ticks(W, 1); } // chon "cho bao ve quay di"
-  }
+function apPlay(W, st) {           // dong hoi thoai mo -> the Man 1 (card) -> stage play
+  closeTalk(W, null);
+  if (st.stage === 'card') { st.cardT = 0; W.cur.tick(0.1, st, W.def, W.K); }
+  st.spawnT = 1e9;                 // khong cho xe tu xuat hien lam loan lan test
+  return st;
 }
-section('17. m40 ch8_nails — init + ong bao ve + hud + 2 stops + tiệm vá');
+function apBike(W, st, kind, d = 20) {
+  const j = st.j;
+  const g = new Group();
+  const b = { g, driver: null, kind, viol: kind !== 'clean' && kind !== 'cargo', fx: 0, fz: 1, lane: 0, d, spd: 10, state: 'run' };
+  g.position.set(j.x, 0.02, j.z - d);   // dung phia sau, di den ngat tu (giong spawnBike)
+  W.scene.add(g);
+  st.bikes.push(b);
+  st.spawnT = 1e9;
+  return b;
+}
+function apAim(st, b) {            // xoay nguoi choi nhìn thẳng vào xe
+  st.yaw = Math.atan2(b.g.position.x - st.j.x, b.g.position.z - st.j.z);
+}
+function apWhistle(W, st) {
+  return mod.TYPES.tro_anhphong.key({ code: 'Space', preventDefault() {} }, st, W.def, W.K);
+}
+function apTick(W, st, n, h = 0.1) {
+  for (let i = 0; i < n && !W.result; i++) W.cur.tick(h, st, W.def, W.K);
+}
+section('17. m40 tro_anhphong — init: mo uoc giac mo (dong bang, ao vang, teleport)');
 {
   const W = makeWorld();
-  const st = nailsStart(W);
+  const st = apStart(W);
   ok(W.result === null, 'm40: init khong ket thuc');
-  ok(st.phase === 'scatter' && st.i === 0, 'm40: phase scatter, i=0');
-  ok(W.props.length === 2, 'm40: 2 props luc init (tiem vai + ong bao ve)');
-  ok(st.pat && st.pat.userData.npc === true, 'm40: ong bao ve la npc');
-  ok(st.time === 300 && st.seen === false, 'm40: dong ho 300s, chua bi nhin');
-  ok(st.patT >= 0.15 && st.patT <= 0.85 && st.patSpd > 0, 'm40: vi tri + toc do tuan random');
-  ok(Math.abs(Math.hypot(st.patOff.x, st.patOff.z) - 6) < 1e-6, 'm40: bao ve di lech 6m mot ben duong');
-  ok(Math.abs(st.hx - STALL.x) < 0.5 && Math.abs(st.hz - STALL.z) < 0.5, 'm40: mat tien = va + 6m ve diem hen');
-  for (let i = 0; i < 2; i++) {
-    ok(Math.abs(st.stops[i].x - STOPS_EXP[i].x) < 0.5 && Math.abs(st.stops[i].z - STOPS_EXP[i].z) < 0.5,
-      'm40: mố ' + (i + 1) + ' = fractions[' + i + '] tren tuyen hen->tiem');
-  }
-  ok(W.beacons.length === 1 && Math.abs(W.beacons[0].x - st.stops[0].x) < 0.01, 'm40: beacon toi mố 1');
-  ok(W.beacons[0].label && W.beacons[0].label.includes('1/2'), 'm40: label beacon 1/2');
-  ok(hasToast(W, 'bảo vệ'), 'm40: toast canh bao ong bao ve');
+  ok(st.stage === 'dream' && st.over === false, 'm40: stage dream, chua over');
+  ok(W.ctx.state.clockRate === 0, 'm40: dong ho mo bang 0 (clockRate=0)');
+  ok(W.dressed === 1 && typeof st.undress === 'function', 'm40: doi ao CSGT (dressPlayer)');
+  ok(W.player.state.x === st.j.x && W.player.state.z === st.j.z, 'm40: bay toi ngat tu (teleport)');
+  ok(W.detached === 1, 'm40: roi khoi xe — Minh de xe lai, di bo trong gio');
+  ok(W.props.length === 1 && W.props[0].children && W.props[0].children.length === 2, 'm40: marker mui ten vang (Group chop + vành, addProp)');
+  ok(W.talks.length === 1 && W.talks[0].lines[0].vi === 'Minh ngủ thật. Và mơ thấy mình mặc áo vàng.', 'm40: loi dan mo verbatim');
+  ok(!W.cues || W.cues.length === 0, 'm40: bo chu vang lon giua man (khong cue — muc 1)');
+  ok(AP_LISTEN.length === 3, 'm40: 3 listener (keydown/keyup/blur)');
+  ok(W.ctx.freeCam == null, 'm40: chua co freeCam truoc tick dau');
   const h = W.cur.hud(st, W.def, false);
-  ok(h && h.bar === 0 && h.prog.includes('1/2') && h.prog.includes('còn 300s'), 'm40: hud mố 1/2 + dong ho');
+  ok(h && h.bar === 0 && h.prog.includes('Bắt đúng 0/10') && h.prog.includes('Uy tín 5'), 'm40: hud 0/10, uy tin 5');
   const hEn = W.cur.hud(st, W.def, true);
-  ok(hEn.prog.includes('spot 1/2'), 'm40: hud en');
+  ok(hEn.prog.includes('Caught 0/10') && hEn.prog.includes('trust 5'), 'm40: hud en');
+  apTick(W, st, 1);
+  ok(W.ctx.freeCam && W.ctx.freeCam.p[1] === 1.78, 'm40: tick dau -> camera qua vai (freeCam)');
+  ok(W.player.state.x === st.j.x && Math.abs(W.st.yaw) < 1e-9, 'm40: dinh Minh tai tam ngat tu');
+  closeTalk(W, null);
+  ok(st.stage === 'card' && st.cardT > 0, 'm40: dong hoi thoai mo -> the Man 1 (card, world frozen)');
+  ok(hasToast(W, 'Màn 1: thổi còi ai vượt đèn đỏ'), 'm40: toast the nguyen van + nho (muc 1+2)');
+  apTick(W, st, 29);                 // 2.9s > cardT 2.8
+  ok(st.stage === 'play', 'm40: het the -> stage play');
   ok(W.hoso === undefined, 'm40: khong ghi ho so luc init');
-  mod.TYPES.ch8_nails.end(st, W.def, W.K);
-  ok(st.over === true, 'm40: end() dat over');
 }
-section('18. m40 ch8_nails — rải 2 mố -> leave -> cán đinh -> dắt bộ WIN + hoso nails');
+section('18. m40 tro_anhphong — toi coi: bat dung +1, toi sai -1, het uy tin -> LOSE');
 {
   const W = makeWorld();
-  const st = nailsStart(W);
-  nailsScatter2(W, st);
-  ok(st.phase === 'leave', 'm40: het 2 mố -> phase leave');
-  ok(W.props.length === 4, 'm40: 4 props (tiem + bao ve + 2 mố đinh)');
-  ok(hasToast(W, 'Rải xong điểm 1/2'), 'm40: toast mố 1/2');
-  ok(hasToast(W, 'Rải xong cả 2 điểm'), 'm40: toast xong 2/2');
-  ok(Math.abs(W.beacons[0].x - HBAC.x) < 0.01 && Math.abs(W.beacons[0].z - HBAC.z) < 0.01, 'm40: beacon ve diem hen');
-  ok(!W.toasts.some((t) => t.vi.includes('đừng xuống xe')), 'm40: đang lái -> khong nag');
-  const hl = W.cur.hud(st, W.def, false);
-  ok(hl && hl.bar >= 0.8 && hl.prog.includes('2/2'), 'm40: hud leave bar >= 0.8, prog 2/2');
-  // leave: phi về điểm hẹn -> cán đinh của mình (kịch bản cố định)
-  driveTo(W, HBAC.x, HBAC.z, 0);
-  ticks(W, 1);
-  ok(st.phase === 'walk', 'm40: toi dau ngo -> can đinh -> phase walk');
-  ok(hasToast(W, 'XẸP'), 'm40: toast cán đúng sợi đinh của mình');
-  ok(Math.abs(W.beacons[0].x - st.hx) < 0.01 && Math.abs(W.beacons[0].z - st.hz) < 0.01, 'm40: beacon ve tiem vá');
-  // walk: còn lái xe -> nag
-  ticks(W, 2);
-  ok(hasToast(W, 'Xe xẹp lốp rồi, xuống dắt bộ thôi!'), 'm40: walk khi con lai xe -> nag');
-  ok(W.result === null, 'm40: chua xong khi con lai xe');
-  // xuống xe, dắt bộ tới tiệm -> WIN
-  setRide(W, false);
-  driveTo(W, st.hx, st.hz, 0);
-  ticks(W, 1);
-  ok(W.result === 'win', 'm40: dat toi tiem khi dang bot -> WIN');
-  ok(W.hoso && W.hoso.length === 1 && W.hoso[0].kind === 'nails', 'm40: K.hoso kind nails');
-  ok(W.succeedPre && W.succeedPre.length === 0, 'm40: succeed([])');
-  const hw = W.cur.hud(st, W.def, false);
-  ok(hw && hw.bar >= 0.9 && hw.prog.includes('XẸP LỐP'), 'm40: hud walk bar >= 0.9');
+  const st = apStart(W);
+  apPlay(W, st);
+  const b1 = apBike(W, st, 'red', 20);
+  apAim(st, b1);
+  apTick(W, st, 1);
+  ok(st.aimed === b1 && st.marker.visible === true, 'm40: nhin thang xe sai -> aimed + marker');
+  ok(apWhistle(W, st) === true, 'm40: Space bi nuot khi dang choi (true)');
+  ok(st.caught === 1 && b1.caught === true && b1.state === 'blared', 'm40: bat dung vu vuot den -> +1, xe con lao tiep 2-3 buoc (blared, muc 5)');
+  ok(W.talks.length === 1 && W.talks[0].lines[0].vi.includes('đèn nó đỏ sớm'), 'm40: cau dai cua nguoi bi bat (red) verbatim, bang hop thoai');
+  apTick(W, st, 4);                  // blareT 0.32s
+  ok(b1.state === 'stopping', 'm40: het blareT -> tap lem ven (stopping)');
+  const hb = W.cur.hud(st, W.def, false);
+  ok(hb && hb.bar === 0.1 && hb.prog.includes('Bắt đúng 1/10'), 'm40: hud 1/10 sau khi bat');
+  // toi sai: mot nguoi di dung
+  const b2 = apBike(W, st, 'clean', 15);
+  apAim(st, b2);
+  apTick(W, st, 1);
+  ok(st.aimed === b2, 'm40: quay huong -> aimed sang xe khac (xe da bat khong con danh dau)');
+  apWhistle(W, st);
+  ok(st.caught === 1 && st.trust === 4 && st.wrongs === 1, 'm40: toi sai -> uy tin -1, caught nguyen');
+  ok(W.talks.length === 2 && W.talks[1].lines[0].vi.includes('Em đi đúng mà anh'), 'm40: cau xin loi nguoi bi toi oan (hop thoai)');
+  // het uy tin -> LOSE
+  st.trust = 1;
+  const b3 = apBike(W, st, 'clean', 12);
+  apAim(st, b3);
+  apTick(W, st, 1);
+  apWhistle(W, st);
+  ok(W.result === 'lose' && st.over === true && st.trust === 0, 'm40: uy tin ve 0 -> LOSE');
+  // end() (khung goi moi loi ra: thang/thua/bo giua) tra het
+  mod.TYPES.tro_anhphong.end(st, W.def, W.K);
+  ok(W.ctx.freeCam === null, 'm40: end() tra freeCam');
+  ok(AP_LISTEN.length === 0, 'm40: end() tha 3 listener');
+  ok(W.undressed === 1 && st.undress === null, 'm40: end() doi lai quan ao cu');
+  ok(W.player.state.x === 506 && W.player.state.z === -184, 'm40: end() tele ve vi tri cu (506,-184)');
+  ok(W.attached === 1 && W.player.state.vehicle === W.veh, 'm40: end() gan lai xe cu');
+  ok(st.bikes.length === 0 && st.marker === null, 'm40: end() xa het xe + marker');
+  // de luot nguoi vi pham -> cung mat 1 uy tin
+  const WS = makeWorld();
+  const stS = apStart(WS);
+  apPlay(WS, stS);
+  const bs = apBike(WS, stS, 'nohelmet', 5);
+  bs.spd = 600;                     // vut qua ngat tu trong 1 tick
+  apTick(WS, stS, 1);
+  ok(stS.trust === 4 && stS.slips === 1 && stS.bikes.length === 0, 'm40: de luot nguoi sai -> uy tin -1, xe bien');
+  ok(hasToast(WS, 'Để lọt một vụ sai phạm'), 'm40: toast bao luot mat');
 }
-section('19. m40 ch8_nails — đi bộ: scatter không nag, leave có nag');
+section('19. m40 tro_anhphong — the vong 2 + phong bi (chon 2) + finale xeTai -> WIN + hoso');
 {
   const W = makeWorld();
-  setRide(W, false);
-  const st = begin(W, 'ch8_nails', mod.SPOTS.hangbac(W.city, W.LAYOUT));
-  nailsScatter2(W, st);
-  ok(st.phase === 'leave', 'm40: di bo van cai du 2 mố (scatter khong yeu cau lai xe)');
-  ok(!W.toasts.some((t) => t.vi.includes('đừng xuống xe')), 'm40: scatter khong nag');
-  driveTo(W, HBAC.x, HBAC.z, 0);
-  ticks(W, 3);
-  ok(st.phase === 'leave', 'm40: leave khi di bo -> chua can đinh');
-  ok(hasToast(W, 'Rải xong rồi thì đi xe về'), 'm40: nag yeu cau len xe');
-  ok(st.nagCd > 0, 'm40: cooldown nag du dat');
-  setRide(W, true);
-  ticks(W, 1);
-  ok(st.phase === 'walk', 'm40: len lai xe -> toi dau ngo -> can đinh -> walk');
+  const st = apStart(W);
+  apPlay(W, st);
+  st.caught = 3;                          // bat lan thu 4 -> the vong 2
+  const b1 = apBike(W, st, 'threeup', 20);
+  apAim(st, b1);
+  apTick(W, st, 1);
+  apWhistle(W, st);
+  ok(st.caught === 4 && st.round === 1 && st.stage === 'card' && st.cardT > 0, 'm40: bat du 4 -> the vong 2 (card, world frozen)');
+  const hc = W.cur.hud(st, W.def, false);
+  ok(hc && hc.bar === -1 && hc.prog.includes('Màn 2: bắt thêm người không đội mũ'), 'm40: hud hien the vong 2 (nguyen van muc 2)');
+  closeTalk(W, null);                     // dong cau bat duoc cua lan 4 (khong co after)
+  apTick(W, st, 41);                      // 4.1s > cardT 2.8
+  ok(st.stage === 'play', 'm40: the het -> choi tiep');
+  const b2 = apBike(W, st, 'red', 18);
+  apAim(st, b2);
+  apTick(W, st, 1);
+  apWhistle(W, st);                       // bat thu 5 -> hop thoai cau bat (after -> phong bi)
+  ok(st.caught === 5 && W.talks.length === 1 && W.talks[0].lines.length === 1, 'm40: bat thu 5 -> cau bat duoc (hop thoai)');
+  closeTalk(W, null);                     // dong cau bat -> after -> offerEnvelope
+  ok(st.stage === 'env' && W.talks.length === 1, 'm40: bat thu 5 -> nguoi bi bat lua phong bi');
+  ok(W.talks[0].lines[0].vi === 'Anh thông cảm, em có chút quà cho anh uống nước.', 'm40: loi moi biu nguyen van (muc 8)');
+  ok(W.talks[0].o.choices.length === 2 && W.talks[0].o.choices[1].vi.includes('để anh xem đã'), 'm40: 2 lua chon, chon 2 = "Ờ... để anh xem đã."');
+  closeTalk(W, 1);
+  ok(st.envelope === true && st.trust === 7 && st.stage === 'play' && st.envDone === true, 'm40: chon 2 -> +2 uy tin (5->7), envelope=true');
+  ok(hasToast(W, 'Nhận phong bì'), 'm40: toast nhan phong bi');
+  st.caught = 9;
+  const b3 = apBike(W, st, 'nohelmet', 18);
+  apAim(st, b3);
+  apTick(W, st, 1);
+  apWhistle(W, st);
+  ok(st.caught === 10 && st.stage === 'finale' && st.finT > 0, 'm40: du 10 -> finale');
+  closeTalk(W, null);                     // dong cau bat thu 10
+  apTick(W, st, 11);                      // finT 1.0s -> xe cho hang xuat hien
+  ok(st.stage === 'chase' && st.bikes.length === 1 && st.bikes[0].kind === 'cargo', 'm40: finale -> chi con mot xe Tai (Minh) di den');
+  ok(st.bikes[0].g.children.some((c) => c.userData.bikeRider && c.children && c.children.length >= 8), 'm40: xe cho tan xi da + 2 he + cay quat');
+  for (let i = 0; i < 60 && st.bikes[0].d > 9.01; i++) apTick(W, st, 1);
+  ok(Math.abs(st.bikes[0].d - 9) < 0.01 && st.bikes[0].spd === 0, 'm40: xe Tai diep den canh Minh (d=9)');
+  apAim(st, st.bikes[0]);                 // xe Tai tu phi +z di den -> quay lai
+  apTick(W, st, 1);
+  ok(st.aimed === st.bikes[0], 'm40: aimBike trong chase -> nhin thay xe Tai');
+  ok(apWhistle(W, st) === true, 'm40: thai coi xe Tai');
+  ok(W.talks.length === 1 && W.talks[0].lines.length === 2 && W.talks[0].lines[0].vi.includes('chở cả cái chợ'), 'm40: doi thoai xe Tai verbatim (Minh + nguoi quen quen, hop thoai thuong)');
+  closeTalk(W, null);                     // after -> closeup
+  ok(st.stage === 'closeup' && st.closeT > 0, 'm40: -> closeup (mat Minh + toan bo hang, muc 6)');
+  apTick(W, st, 1);                       // closeup camera chi dat o tick ke tieu
+  ok(W.ctx.freeCam && W.ctx.freeCam.l[1] === 1.40 && W.ctx.freeCam.p[1] >= 1.5 && W.ctx.freeCam.p[2] < st.bikes[0].g.position.z, 'm40: camera cheo 3/4 PHIA TRUOC xe, ngang mat — thay mat + ca hang (muc 6)');
+  apTick(W, st, 27);                      // closeT 2.6s -> Anh Phong dung truoc mat
+  ok(st.stage === 'wakescene' && st.wakeNpc && st.wakeT > 0, 'm40: -> wakescene: thay Anh Phong DUNG TRUOC MAT truoc khi noi (muc 7)');
+  ok(W.ctx.freeCam && W.ctx.freeCam.l[1] === 1.42, 'm40: camera nhan vao mat Anh Phong');
+  apTick(W, st, 33);                      // wakeT 3.2s -> tinh day
+  ok(W.result === 'win' && st.over === true && st.wakeNpc === null, 'm40: TINH DAY -> WIN (NPC da goi khoi scene)');
+  ok(W.succeedPre && W.succeedPre.length === 5 && W.succeedPre[0].vi === 'Có người lay vai. Minh mở mắt ra.' && W.succeedPre[1].sp === 'Anh Phong' && W.succeedPre[1].vi.includes('toét, toét'), 'm40: pre-talk 5 dong, cau ke + Anh Phong verbatim (muc 7)');
+  ok(W.hoso && W.hoso.length === 1 && W.hoso[0].kind === 'story' && W.hoso[0].vi === 'Nằm mơ làm công an mà vẫn nhận phong bì', 'm40: K.hoso kind story (nhan phong bi)');
+  ok(W.ctx.freeCam && W.ctx.freeCam.l[1] === 1.42, 'm40: win xong freeCam CON NGUYEN (khong bi tao lai sau end)');
+  mod.TYPES.tro_anhphong.end(st, W.def, W.K);
+  ok(W.ctx.freeCam === null && AP_LISTEN.length === 0 && st.marker === null && st.bikes.length === 0, 'm40: end() don dep sau khi WIN');
 }
-section('19b. m40 ch8_nails — ông bảo vệ nhìn thì không rải được + hết giờ thì THUA');
+section('19b. m40 tro_anhphong — phong bi chon 1 (khong nhan) + key routing');
 {
   const W = makeWorld();
-  const st = nailsStart(W);
-  // Dat ong bao ve 10m sau mố 1, quay VE PHIA mố -> player dung tren mố vung sight cone
-  const ax = st.hx - st.home.x, az = st.hz - st.home.z;
-  const rl = Math.max(1, Math.hypot(ax, az));
-  st.patT = 0.45 - 10 / rl; st.patDir = 1;
-  driveTo(W, st.stops[0].x, st.stops[0].z, 0);
-  ticks(W, 1);
-  // Den lu co dau -> dialog mot lan: cho vs hai (rải vội = bắt quả tang)
-  ok(W.talks.length === 1 && st.asked === true, 'm40: toi co dau -> dialog choice mo mot lan');
-  ok(W.talks[0].o.choices.length === 2 && W.talks[0].o.choices[0].ok === true && W.talks[0].o.choices[1].ok === false,
-    'm40: 2 lua chon, chon 1 dung (cho), chon 2 sai (rải vội)');
-  closeTalk(W, 0); // chon CHO
-  ok(hasToast(W, 'buộc dây giày'), 'm40: chon cho -> toast lui lai cho quay di');
-  ticks(W, 1); // game freeze tick khi dialog mo; o day tick lai sau khi chon
-  ok(st.seen === true, 'm40: bao ve quay lại -> seen=true');
-  ok(st.i === 0 && W.props.length === 2, 'm40: bi nhin -> khong cai duoc mố đinh nao');
-  ok(hasToast(W, 'đang nhìn'), 'm40: toast yeu cau CHO den khi bao ve quay di');
-  const h = W.cur.hud(st, W.def, false);
-  ok(h && h.prog.includes('CHỜ đã'), 'm40: hud bao dang bi nhin');
-  // Ong quay di -> scatter duoc
-  st.patDir = -1;
-  ticks(W, 1);
-  ok(st.i === 1 && W.props.length === 3, 'm40: bao ve quay di -> cai duoc mố 1/2');
-  ok(hasToast(W, 'Rải xong điểm 1/2'), 'm40: toast sau khi cai duoc');
-  // Chon RẢI VỘI -> bi bao ve bat qua tang -> LO
-  const WB = makeWorld();
-  const stB = nailsStart(WB);
-  stB.patT = 0.45 - 10 / rl; stB.patDir = 1;
-  driveTo(WB, stB.stops[0].x, stB.stops[0].z, 0);
-  ticks(WB, 1);
-  ok(WB.talks.length === 1, 'm40: dialog mo truoc khi scatter');
-  closeTalk(WB, 1); // chon "Rải đại cho nhanh"
-  ok(WB.result === 'lose' && stB.over === true, 'm40: chon rải vội -> bị bắt quả tang -> LO');
-  ok(hasToast(WB, 'thấy hết'), 'm40: toast bao ve thay het');
-  ok(WB.props.length === 2, 'm40: khong co mố đinh nao duoc cai');
-  // Dong ho: de tat ca tu do, cho het gio -> LO
-  const W2 = makeWorld();
-  const st2 = nailsStart(W2);
-  for (let i = 0; i < 3200 && !W2.result; i++) W2.cur.tick(0.1, st2, W2.def, W2.K);
-  ok(W2.result === 'lose', 'm40: het 300s ma chua xong -> LO');
-  ok(st2.time === 0 && st2.over === true, 'm40: dong ho ve 0, over=true');
+  const st = apStart(W);
+  apPlay(W, st);
+  st.caught = 4;
+  const b = apBike(W, st, 'red', 20);
+  apAim(st, b);
+  apTick(W, st, 1);
+  apWhistle(W, st);                       // bat thu 5 -> hop thoai cau bat (after -> phong bi)
+  ok(st.caught === 5 && st.stage === 'play' && W.talks.length === 1, 'm40: bat thu 5 -> cau bat duoc (hop thoai)');
+  closeTalk(W, null);                     // dong cau bat -> after -> offerEnvelope
+  ok(st.stage === 'env' && W.talks.length === 1, 'm40: -> dialog phong bi (stage env)');
+  ok(mod.TYPES.tro_anhphong.key({ code: 'Space', preventDefault() {} }, st, W.def, W.K) === false,
+    'm40: stage env -> Space khong con thai coi duoc');
+  closeTalk(W, 0);                        // chon 1: 'Cất đi. Ký vào đây.'
+  ok(st.envelope === false && st.trust === 5 && st.envDone === true && st.stage === 'play',
+    'm40: chon 1 -> tu choi phong bi, uy tin giu nguyen (5)');
+  ok(hasToast(W, 'Ký phạt cho sub'), 'm40: toast chon 1 verbatim');
+  // key routing: chi arrow + Space moi consume, stage khong dung -> false
+  ok(mod.TYPES.tro_anhphong.key({ code: 'KeyW', preventDefault() {} }, st, W.def, W.K) === false, 'm40: KeyW -> false (khong consume)');
+  ok(mod.TYPES.tro_anhphong.key({ code: 'ArrowLeft', preventDefault() {} }, st, W.def, W.K) === true, 'm40: ArrowLeft -> true');
+  ok(mod.TYPES.tro_anhphong.key({ code: 'Space', preventDefault() {} }, st, W.def, W.K) === true, 'm40: Space stage play -> true (whistle)');
+  st.stage = 'dream';
+  ok(mod.TYPES.tro_anhphong.key({ code: 'Space', preventDefault() {} }, st, W.def, W.K) === false, 'm40: stage dream -> Space false');
+  st.stage = 'play'; st.over = true;
+  ok(mod.TYPES.tro_anhphong.key({ code: 'Space', preventDefault() {} }, st, W.def, W.K) === false, 'm40: over=true -> Space false');
 }
 
 console.log('\n========================================');

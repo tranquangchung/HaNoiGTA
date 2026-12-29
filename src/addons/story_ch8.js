@@ -1,11 +1,10 @@
 // src/addons/story_ch8.js
-// Chương 8 — Giang hồ là bể thính (nhiệm vụ 36–40). File SẠCH: không import tĩnh —
-// mọi thứ lấy từ K (toolkit do khung story.js cấp), ngoại lệ DUY NHẤT là import động
-// tro_nemdep.js cho minigame NÉM DÉP ở m39 (có .catch, thiếu là chơi thường).
+// Chương 8 — Giang hồ là bể thính (nhiệm vụ 36–40). Mọi thứ lấy từ K (toolkit story.js cấp),
+// trừ hai trò riêng: tro_nemdep.js (m39, ném dép) và tro_anhphong.js (m40, làm anh Phong).
 // Xem CHUNG.md cho hợp đồng chương.
 // Đạo cụ (camera rig, NPC đầu hói, cổng làng, chó, vệt đinh, xe vá) đều dùng geometry
 // MỚI mỗi lần tạo nên đăng ký qua K.addProp được (khung tự dispose khi kết thúc nhiệm vụ).
-// Nhiệm vụ nào có loại riêng (dog/nails) thì tự gọi K.hoso(vi, en, kind) trước khi
+// Nhiệm vụ nào có loại riêng (dog/anhphong) thì tự gọi K.hoso(vi, en, kind) trước khi
 // succeed và KHÔNG đặt def.hoso (tránh ghi trùng 'story').
 //
 // Ghi chú thiết kế:
@@ -17,8 +16,11 @@
 //   mất cơ hội (fail nhưng nhiệm vụ thử lại được).
 // - m39 (chó): mượn chó ở làng ven đô, dân làng cầm dép đuổi; chạm nhau thì hội thoại
 //   thoát; về tới cổng làng là xong, ghi sổ loại 'dog'.
-// - m40 (rải đinh): rải 4 điểm trong con ngõ, rời đi, tự cán đinh của mình rồi dắt bộ
-//   tới tiệm vá; ghi sổ loại 'nails'. Không có nhánh thua (như m33/m34 chương 7).
+// - m40 (một ngày làm anh Phong): Minh ngủ gục và mơ làm CSGT giữa ngã tư Hàng Bạc —
+//   thổi còi bắt 10 người vi phạm, mất 5 uy tín nếu thổi oan/bỏ lọt. Trò nằm trong
+//   tro_anhphong.js; chương này chỉ đăng ký type + thoại. Nhánh thua có (hết uy tín).
+
+import { troAnhPhong } from './tro_anhphong.js';
 
 // ------------------------------------------------------------------ helper chung
 function dpt(a, b) { return Math.hypot(b.x - a.x, b.z - a.z); }
@@ -438,7 +440,8 @@ function endDeal(st) { st.talking = false; st.over = true; }
 // tro_nemdep.js import động (như story_ch2.js); nếu không nạp được (smoke/headless) thì
 // bỏ qua minigame, vẫn ra cổng được. Đạo cụ dựng hình fresh qua K.THREE rồi addProp.
 let NDP_MOD = null;
-import('./tro_nemdep.js').then((m) => { NDP_MOD = m; }).catch(() => null);
+const NDP = import('./tro_nemdep.js').catch(() => null);
+NDP.then((m) => { NDP_MOD = m; });
 const VILL_SHIRTS = [0xb5453c, 0x33507a, 0x3ad5a0, 0xc49a6c, 0x80868e];
 
 function boxIn(g, T, mat, sx, sy, sz, x, y, z) {
@@ -806,251 +809,6 @@ function endDog(st) {
   }
 }
 
-// ------------------------------------------------------------------ m40: rải đinh 📒
-// Tiệm vá xe đối thủ "ông Ba" ở spot 'va' (trục lộ Phố Cổ). Tuyến: điểm hẹn (hangbac)
-// -> 4 điểm rải đinh dọc đường -> điểm cuối là trước tiệm. Rải xong phi thẳng về điểm
-// hẹn; ra tới đầu ngõ tự cán sợi đinh của mình (kịch bản cố định, không fail) rồi DẮT BỘ xe
-// tới tiệm vá. Không có nhánh thua theo thiết kế (như m33/m34 ch7) — ghi vào báo cáo.
-// Props dựng hình khối mới qua K.THREE (quy ước như m39); hình khối vay mượn từ
-// dogthief.js / nails.js, KHÔNG import.
-function nailStripProp(K) {
-  const T = K.THREE;
-  const g = new T.Group();
-  const stripM = new T.MeshLambertMaterial({ color: 0x3a3f44 });
-  const glintM = new T.MeshLambertMaterial({ color: 0xd8dce2, emissive: 0x9aa4b0, emissiveIntensity: 0.8 });
-  boxIn(g, T, stripM, 1.1, 0.03, 0.3, 0, 0.02, 0);
-  boxIn(g, T, glintM, 0.07, 0.05, 0.07, -0.3, 0.06, 0.05);
-  boxIn(g, T, glintM, 0.07, 0.05, 0.07, 0.1, 0.06, -0.06);
-  boxIn(g, T, glintM, 0.07, 0.05, 0.07, 0.4, 0.06, 0.02);
-  return g;
-}
-function shopStallProp(K) {
-  const T = K.THREE;
-  const g = new T.Group();
-  const woodM = new T.MeshLambertMaterial({ color: 0x7a5230 });
-  const roofM = new T.MeshLambertMaterial({ color: 0xb5453c });
-  const goldM = new T.MeshLambertMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.25 });
-  const tireM = new T.MeshLambertMaterial({ color: 0x202326 });
-  boxIn(g, T, woodM, 1.6, 0.9, 0.7, 0, 0.45, 0);           // quầy vá
-  boxIn(g, T, woodM, 0.08, 2.05, 0.08, -1.0, 1.02, 0.62);  // cột mái
-  boxIn(g, T, woodM, 0.08, 2.05, 0.08, 1.0, 1.02, 0.62);   // cột mái
-  boxIn(g, T, roofM, 2.3, 0.1, 1.6, 0, 2.1, 0.15);         // mái che
-  boxIn(g, T, goldM, 1.5, 0.45, 0.08, 0, 1.62, 0.44);      // biển "vá xe"
-  for (const sx of [-1.05, 1.05]) {                        // lốp xếp bên quầy
-    const tire = new T.Mesh(new T.CylinderGeometry(0.35, 0.35, 0.16, 14), tireM);
-    tire.position.set(sx, 0.35, -0.4); tire.rotation.z = Math.PI / 2; g.add(tire);
-  }
-  return g;
-}
-function initNails(st, def, spot, K) {
-  const P = def.params;
-  st.phase = 'scatter'; st.i = 0; st.over = false; st.nagCd = 0;
-  st.time = P.time; st.seen = false; st.seenT = -99;
-  st.asked = false; // one-shot choice dialog at the first flag
-  if (!st.home) st.home = { x: spot.x, z: spot.z };
-  const va = K.resolveSpot('va');
-  // Trước tiệm ("trước tiệm nó"): 6 m từ nút va về phía điểm hẹn
-  const dx = st.home.x - va.x, dz = st.home.z - va.z;
-  const d = Math.max(1, Math.hypot(dx, dz));
-  st.hx = va.x + (dx / d) * 6; st.hz = va.z + (dz / d) * 6;
-  st.shop = K.addProp(shopStallProp(K), st.hx, st.hz);
-  st.shop.rotation.y = Math.atan2(-dx, -dz); // quay mặt ra đường (về phía điểm hẹn)
-  st.stops = [];
-  for (let i = 0; i < P.fractions.length; i++) {
-    const f = P.fractions[i];
-    const fx = st.home.x + (st.hx - st.home.x) * f;
-    const fz = st.home.z + (st.hz - st.home.z) * f;
-    const dp = K.dryPoint(fx, fz);
-    const p = K.snapPoint(dp.x, dp.z);
-    st.stops.push({ x: p.x, z: p.z });
-  }
-  st.heading = Math.atan2(st.hx - st.home.x, st.hz - st.home.z);
-  // Ông bảo vệ đi tuần: qua lại dọc tuyến, lệch một bên đường — random phía + vị
-  // đầu mỗi lượt chơi để lần sau không giống lần trước.
-  st.routeLen = Math.max(1, d);
-  st.patSide = Math.random() < 0.5 ? 1 : -1;
-  st.patT = 0.15 + Math.random() * 0.7; st.patDir = Math.random() < 0.5 ? 1 : -1;
-  st.patSpd = P.patrolSpd * (0.85 + Math.random() * 0.3);
-  const rx = -(st.hz - st.home.z), rz = (st.hx - st.home.x);
-  const rl = Math.max(0.001, Math.hypot(rx, rz));
-  st.patOff = { x: (rx / rl) * P.patrolOff * st.patSide, z: (rz / rl) * P.patrolOff * st.patSide };
-  const pp = patrolPoint(st);
-  st.pat = K.addProp(K.makeNpc(0x2f6fb3, null, 'Bảo vệ'), pp.x, pp.z);
-  // Khoảng cách cho HUD — tick cập nhật lại mỗi giây; hud(st,def,en) không có K.
-  st.dStop = K.dist(st.stops[0].x, st.stops[0].z);
-  st.dHome = K.dist(st.home.x, st.home.z);
-  st.dShop = K.dist(st.hx, st.hz);
-  // label rõ ràng — tránh nearName gán tên phố gần đó (sai phố thật của điểm rải đinh)
-  K.setBeacon([{ x: st.stops[0].x, z: st.stops[0].z, color: K.KIT.uiGold, h: 14, label: 'Điểm rải đinh 1/2' }]);
-  K.toast('Rải đinh ở 2 lá cờ vàng. Ông bảo vệ nhìn sang thì chờ đã!',
-    'Scatter nails at 2 spots in front of Ong Ba\'s shop. A guard patrols the street — wait until he looks away!', '#ffd166');
-}
-// Vị trí ông bảo vệ tại thời điểm hiện tại (trục home→tiệm, lệch bên patOff)
-function patrolPoint(st) {
-  return {
-    x: st.home.x + (st.hx - st.home.x) * st.patT + st.patOff.x,
-    z: st.home.z + (st.hz - st.home.z) * st.patT + st.patOff.z,
-  };
-}
-// BUG_165752: public hook into the nails addon (setFlat/fixFlat are its public
-// API). The m40 script says a nail rolls out of Minh's pocket at the alley
-// mouth - without this call the puncture stayed narrative only and the scooter
-// kept full throttle through the "walk" phase. Returns null when the addon
-// isn't loaded so the mission never hard-depends on it.
-function nailsApi(K) {
-  try {
-    return (K.ctx.addons || []).find((a) => a && a.id === 'nails' && typeof a.setFlat === 'function') || null;
-  } catch (e) { return null; }
-}
-function tickNails(h, st, def, K) {
-  const P = def.params;
-  if (st.over) return;
-  // Long clock (300s): careless play can still lose, newcomers get plenty of time
-  st.time -= h;
-  // code160: hết giờ ≠ bị bảo vệ bắt quả tang — thoại riêng cho hết giờ
-  if (st.time <= 0) { st.time = 0; st.over = true; K.fail([{ sp: '', vi: 'Hết giờ rồi! Rải đinh chậm quá, chưa xong cả 2 điểm rải. Thử lại nhé!' }]); return; }
-  // Ông bảo vệ đi tuần qua lại + soi tầm nhìn (trong P.sightR và đang quay về phía người chơi)
-  st.patT += st.patDir * st.patSpd * h / st.routeLen;
-  if (st.patT > 1) { st.patT = 1; st.patDir = -1; }
-  if (st.patT < 0) { st.patT = 0; st.patDir = 1; }
-  const pp = patrolPoint(st);
-  if (st.pat) {
-    st.pat.position.set(pp.x, st.pat.position.y, pp.z);
-    st.pat.rotation.y = Math.atan2((st.hx - st.home.x) * st.patDir, (st.hz - st.home.z) * st.patDir);
-  }
-  const vx = K.px() - pp.x, vz = K.pz() - pp.z;
-  const vd = Math.max(0.001, Math.hypot(vx, vz));
-  const fx = Math.sin(st.pat.rotation.y), fz = Math.cos(st.pat.rotation.y);
-  st.seen = vd < P.sightR && ((vx / vd) * fx + (vz / vd) * fz) > P.sightDot;
-  if (st.phase === 'scatter') {
-    const s = st.stops[st.i];
-    st.dStop = K.dist(s.x, s.z);
-    if (st.dStop < P.stopR) {
-      // Một lần chọn lựa ở lá cờ đầu: chờ ông bảo vệ quay đi vs rải vội.
-      // Chọn rải vội = bị bắt quả tang ngay (lối THUA của lối chơi cẩu thả).
-      if (!st.asked) {
-        st.asked = true;
-        const opts = [
-          { vi: 'Chờ ông ấy quay đi đã.', ok: true },
-          { vi: 'Rải luôn cho nhanh, ông ấy không thấy đâu.', ok: false },
-        ];
-        st.optsNow = opts;
-        K.talk([{ sp: 'Minh', vi: 'Đến điểm rải đinh đầu tiên. Ông bảo vệ vẫn đang đi tuần kia...' }], {
-          choices: opts,
-          onPick: (c) => {
-            st.optsNow = null;
-            if (c && c.ok) {
-              K.toast('Minh giả vờ buộc dây giày, chờ ông bảo vệ quay đi.',
-                'Ease back and hold your breath until the guard turns away.', '#8aff6a');
-            } else {
-              st.over = true;
-              K.toast('Vừa cúi xuống thì ông bảo vệ quay lại. Ông ấy thấy hết!',
-                'The instant you crouched to scatter, the guard turned around — he saw all of it.', '#ff4d6d');
-              K.fail();
-            }
-          },
-        });
-        return;
-      }
-      if (st.seen) {
-        // Đang bị nhìn: không rải được — chờ ông bảo vệ quay đi (throttle toast)
-        if (st.t - st.seenT > P.nagSeenCd) {
-          st.seenT = st.t;
-          K.toast('Ông bảo vệ đang nhìn! Chờ ông ấy quay đi đã.',
-            'The guard is looking right at you — hold still until he turns away!', '#ffd166');
-        }
-        return;
-      }
-      const g = K.addProp(nailStripProp(K), s.x, s.z);
-      g.rotation.y = st.heading + (st.i % 2 ? 0.3 : -0.3);
-      st.i++;
-      if (st.i >= st.stops.length) {
-        st.phase = 'leave';
-        st.dl0 = Math.max(1, K.dist(st.home.x, st.home.z));
-        K.setBeacon([{ x: st.home.x, z: st.home.z, color: K.KIT.uiGold, h: 14 }]);
-        K.toast('Rải xong cả 2 điểm! Giờ đi thẳng về điểm hẹn, đừng dừng lại.',
-          'Both spots down! Now ride straight back to the meeting point — no stopping, no looking back.', '#8aff6a');
-      } else {
-        K.toast('Rải xong điểm ' + st.i + '/2.', 'Nail strip down — ' + st.i + '/2.', '#8aff6a');
-        K.setBeacon([{ x: st.stops[st.i].x, z: st.stops[st.i].z, color: K.KIT.uiGold, h: 14, label: 'Điểm rải đinh ' + (st.i + 1) + '/2' }]);
-      }
-    }
-    return;
-  }
-  if (st.phase === 'leave') {
-    st.dHome = K.dist(st.home.x, st.home.z);
-    if (rideNag(K, st, h, 'Rải xong rồi thì đi xe về, đừng xuống xe!',
-      'Nails are down — ride back, feet stay up!', P.nagCd)) return;
-    if (st.dHome < P.leaveR) {
-      st.phase = 'walk';
-      // BUG_165752: make the puncture real at the pivot - nails.setFlat(true)
-      // caps the ridden vehicle at FLAT_V (6 m/s), so "dắt bộ" is enforced.
-      // setFlat clears flatV, so the cap applies to whatever the player rides.
-      const na = nailsApi(K); if (na) na.setFlat(true);
-      st.dw0 = Math.max(1, K.dist(st.hx, st.hz));
-      K.setBeacon([{ x: st.hx, z: st.hz, color: K.KIT.uiRed, h: 14 }]);
-      K.toast('Một cái đinh rơi từ túi áo Minh xuống ngay trước bánh xe... XẸP!',
-        'At the alley mouth a nail rolls out of your own pocket... PSSH! — you just ran over YOUR nail.', '#ff4d6d');
-    }
-    return;
-  }
-  if (st.phase === 'walk') {
-    // Ngược với rideNag: giai đoạn này phải DẮT BỘ — còn lái xe thì nag bắt xuống.
-    st.dShop = K.dist(st.hx, st.hz);
-    if (ridingOf(K)) {
-      st.nagCd = (st.nagCd || 0) - h;
-      if (st.nagCd <= 0) {
-        st.nagCd = P.nagCd;
-        K.toast('Xe xẹp lốp rồi, xuống dắt bộ thôi!', 'Flat tire — get off and walk the bike!', '#ffd166');
-      }
-      return;
-    }
-    if (st.dShop < P.walkR) {
-      st.over = true;
-      K.hoso('Rải đinh rồi tự cán đinh, dắt xe vào tiệm ông Ba vá',
-        'Scattered your own nails and ran over one — walked the bike into Ong Ba\'s shop', 'nails');
-      K.succeed([]);
-    }
-  }
-}
-function hudNails(st, def, en) {
-  const P = def.params;
-  const n = P.fractions.length;
-  const t = Math.max(0, Math.ceil(st.time || 0));
-  if (st.phase === 'scatter') {
-    const d = Math.round(st.dStop || 0);
-    return {
-      prog: st.seen
-        ? (en ? 'GUARD IS LOOKING — wait, then scatter spot ' + (st.i + 1) + '/' + n + ' · ' + t + 's'
-          : 'Ông bảo vệ đang nhìn, CHỜ đã! Điểm ' + (st.i + 1) + '/' + n + ' · còn ' + t + 's')
-        : (en ? 'Scatter nails — spot ' + (st.i + 1) + '/' + n + ', ' + d + ' m · ' + t + 's'
-          : 'Rải đinh: điểm ' + (st.i + 1) + '/' + n + ', còn ' + d + ' m · còn ' + t + 's'),
-      bar: st.i / n * 0.8,
-    };
-  }
-  if (st.phase === 'leave') {
-    const dh = Math.round(st.dHome || 0);
-    return {
-      prog: en ? 'Nails down ' + n + '/' + n + ' — ride out, ' + dh + ' m to the alley mouth · ' + t + 's'
-        : 'Rải xong ' + n + '/' + n + ', đi thẳng về, còn ' + dh + ' m ra đầu ngõ · còn ' + t + 's',
-      bar: 0.8 + 0.1 * Math.max(0, Math.min(1, 1 - (st.dHome || 0) / Math.max(1, st.dl0 || 1))),
-    };
-  }
-  const dw = Math.round(st.dShop || 0);
-  return {
-    prog: en ? 'FLAT TIRE — walk the bike to the shop, ' + dw + ' m · ' + t + 's'
-      : 'XẸP LỐP! Dắt xe tới tiệm vá, còn ' + dw + ' m · còn ' + t + 's',
-    bar: 0.9 + 0.1 * Math.max(0, Math.min(1, 1 - (st.dShop || 0) / Math.max(1, st.dw0 || 1))),
-  };
-}
-// BUG_165752: the bike was walked into Ong Ba's shop - repair the tire on
-// mission end so the player isn't left permanently flat (nails.fixFlat is the
-// public API; story.js calls end(st, def, K) so K is available here).
-function endNails(st, def, K) {
-  st.over = true;
-  const na = K && nailsApi(K); if (na) na.fixFlat();
-}
-
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {
   // Phố Cổ — điểm hẹn Quang Xích (khung tự snap về nút đường gần nhất).
@@ -1105,7 +863,7 @@ export const TYPES = {
   // _ndp: smoke/testInject module tro_nemdep thật (dynamic import không chạy được
   // khi nạp file qua data-URL); trình duyệt thì import động tự nạp.
   ch8_dog: { init: initDog, tick: tickDog, hud: hudDog, key: () => false, end: endDog, _ndp: (m) => { NDP_MOD = m; } },
-  ch8_nails: { init: initNails, tick: tickNails, hud: hudNails, key: () => false, end: endNails },
+  tro_anhphong: troAnhPhong,
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -1239,39 +997,37 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch8m40', num: 40, title: 'Rải đinh 📒', type: 'ch8_nails', reward: 95000, needBike: true,
+      id: 'ch8m40', num: 40, title: 'Một ngày làm anh Phong', type: 'tro_anhphong', reward: 95000,
       giver: {
         name: 'Đại ca Hàng Bạc', short: 'Đại ca',
         where: { vi: 'số 5 Hàng Bạc, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
-        objVi: 'Rải đinh ở 2 điểm trước tiệm vá ông Ba, chờ ông bảo vệ quay đi rồi hãy rải. Có 5 phút.',
-        objEn: 'Scatter nails at 2 spots by the repair shop — wait until the guard looks away. You have 5 minutes.',
+        objVi: 'Đứng ngã tư làm anh Phong: quay ← → nhìn cho kỹ, thấy ai sai thì bấm Space thổi còi. Bắt đúng 10 người.',
+        objEn: 'Stand at the junction as traffic officer Phong: turn with ← → and look carefully — whoever breaks the rules, hit Space to whistle. Catch 10 of them.',
       },
       intro: [
-        { sp: 'Đại ca', vi: 'Việc hôm nay: ra trước tiệm vá xe của ông Ba, rải đinh ở hai lá cờ vàng. Có ông bảo vệ hay đi tuần, ông ấy nhìn sang thì đứng im.' },
-        { sp: 'Minh', vi: 'Rải đinh trước tiệm vá xe thì... ông ấy càng đông khách chứ ạ?' },
-        { sp: 'Đại ca', vi: 'Không hỏi nhiều. Cầm lấy cái túi, đi nhanh lên.' },
+        { sp: 'Đại ca', vi: 'Việc hôm nay: ra trước tiệm vá xe của ông Ba, rải túi đinh này.', en: "Today's job: go out in front of Mr. Ba's tyre-repair shop and scatter this bag of nails." },
+        { sp: 'Minh', vi: 'Rải đinh cho người ta ngã ạ? ...Đại ca cho em ngồi nghĩ một tí.', en: 'Scatter nails so people fall over? ...Boss, let me sit and think for a bit.' },
+        { sp: 'Đại ca', vi: 'Nghĩ nhanh lên. Mà đừng có ngủ đấy.', en: 'Think fast. But do not fall asleep on the job.' },
       ],
       objective: {
-        vi: 'Rải đinh ở 2 lá cờ vàng. Ông bảo vệ nhìn sang thì chờ ông ấy quay đi. Có 5 phút. Cẩn thận đinh trong túi áo.',
-        en: 'Scatter nails at 2 spots. If the guard is looking at you, wait until he turns away. 5 minutes — run over your own nail and walk the bike into the shop.',
+        vi: 'Đứng ngã tư làm anh Phong: quay ← → nhìn cho kỹ, thấy ai sai thì bấm Space thổi còi. Bắt đúng 10 người.',
+        en: 'Stand at the junction as traffic officer Phong: turn with ← → and look carefully — whoever breaks the rules, hit Space to whistle. Catch 10 of them.',
       },
-      params: {
-        fractions: [0.45, 0.9], stopR: 10, leaveR: 12, walkR: 12, nagCd: 5,
-        time: 300, patrolSpd: 1.5, patrolOff: 6, sightR: 17, sightDot: 0.55, nagSeenCd: 4,
-      },
+      params: { seed: 162 },
       success: [
-        { sp: '', vi: 'Ông Ba rút cái đinh ra, ngắm một lúc rồi ngắm Minh: "Đinh này quen lắm. Giá đặc biệt cho cháu: gấp đôi!"' },
-        { sp: 'Minh', vi: 'Cháu... cháu sai rồi ạ. Cháu quét đinh, cháu trả tiền vá, cháu không dám làm thế nữa đâu ạ.' },
-        { sp: 'Ông Ba', vi: 'Biết sai là tốt. Quét sạch đinh cho chú, còn tiền vá thì vẫn gấp đôi.' },
+        { sp: '', vi: 'Minh tỉnh dậy, thấy mình vẫn ngồi bệt ở cửa tiệm vá ông Ba, túi đinh còn nguyên trong tay.', en: 'Minh wakes up, still slumped at the door of Mr. Ba\'s tyre shop, the bag of nails intact in his hands.' },
+        { sp: 'Ông Ba', vi: '"Ngủ giữa cửa tiệm vá xe tôi mà mồm vẫn lẩm bẩm "toét toét". Mơ được gì thế em?"', en: '"Sleeping in the middle of my tyre shop and still muttering \'toot toot\'. What did you dream about, kid?"' },
+        { sp: 'Minh', vi: 'Dạ... em mơ làm công an giao thông. Mà anh ơi, cái nghề đó hay thật, em không làm nữa đâu.', en: 'Yes... I dreamt I was a traffic cop. It is a great job, sir, but I am not doing it again.' },
+        { sp: 'Ông Ba', vi: '"Hay chỗ nào thì không rõ, chứ xịt lốp thì cả thành phố này ai cũng biết tay chú."', en: '"Great in what way, who knows — but one thing is sure: everyone in this city knows my puncture-repair skills."' },
       ],
       fail: [
-        { sp: '', vi: 'Không xong rồi. Thử lại nhé: chờ ông bảo vệ quay đi rồi hãy rải.' },
+        { sp: '', vi: 'Uy tín hết sạch. Cả ngã tư tự đi theo ý mình, mà lại còn đỡ tắc hơn. Mơ lại nhé!', en: 'Out of trust. Everyone at the junction does their own thing — and traffic is smoother for it. Dream again!' },
       ],
-      joke: 'Minh tự cán phải đinh của mình. Tiệm vá gần nhất chính là tiệm vừa bị rải đinh.',
+      joke: 'Đêm ấy Minh nhắn Đại ca: "Vụ đinh em xin thôi." Đại ca trả lời: "Anh cũng vừa bị xịt lốp."',
       captions: [
-        CAP('Luật quả táo không chừa một ai 🍎', '@tiemva_ongBa', 'vá cho cháu giá đặc biệt: gấp đôi 😏'),
-        CAP('Hôm nay đi bộ. Lý do: kỹ thuật.', '@anhPhong_CSKV', '📒'),
-        CAP('Gieo gió gặt bão. Gieo đinh gặt... đinh.', '@baTu_nuocche', 'đúng rồi'),
+        CAP('Một ngày làm anh Phong: bắt 10 vụ vi phạm, 0 cái mũ bảo hiểm cho người khác', '@tiemva_ongBa', 'vá cho cháu giá đặc biệt: gấp đôi 😏'),
+        CAP('Nghệ danh giao thông: "anh Phong". Người quen nhận ra: 0. Uy tín: hết.', '@anhPhong_CSKV', '📒'),
+        CAP('Gieo gió gặt bão. Gieo đinh gặt... xịt lốp.', '@baTu_nuocche', 'đúng rồi'),
       ],
     },
   ],
