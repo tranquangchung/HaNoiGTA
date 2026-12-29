@@ -304,7 +304,7 @@ export function create(ctx) {
     const g = new THREE.Group();
     g.position.set(s.x, 0, s.z);
     g.rotation.y = s.heading + Math.PI / 2;     // car parallel to the road
-    const car = (window.__pcar ? window.__pcar() : buildCar(THREE, { color: 0xe8e8e8 }));   // code155: shared police pickup
+    const car = buildCar(THREE, { color: 0xe8e8e8 });
     g.add(car);
     const mL = new THREE.MeshBasicMaterial({ color: 0xff2030 }), mR = new THREE.MeshBasicMaterial({ color: 0x2060ff });
     box(g, mL, 0.4, 0.12, 0.25, -0.25, 1.52, -0.4);

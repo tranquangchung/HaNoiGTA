@@ -27,7 +27,6 @@ export const ADDONS = [
   'grab',
   'forecast',
   'trade',
-  'police_car',
   'life',
   'fuel',
   'wanted',
