@@ -1166,7 +1166,7 @@ export const CHAPTER = {
       fail: [{ sp: '', vi: 'Tùng: "Còn đủ răng không? Đủ thì làm lại!" Thử lại nhé: nhấp mũi tên lên nhẹ thôi, đừng dựng xe quá 60 độ!' }],
       joke: 'Bốc đầu đẹp nhất đời đúng lúc anh Phong đi qua. Anh vỗ tay. Rồi lấy sổ ra.',
       captions: [
-        CAP('Nghệ thuật 🔥', '@anhPhong_CSKV', 'đẹp đấy em. Phạt 10% tài sản nhé 👏'),
+        CAP('Nghệ thuật 🔥', '@anhPhong_CSKV', 'đẹp đấy em. Lên phường biểu diễn lại cho anh xem nhé 👏'),
         CAP('Bánh trước lên trời, tiền xuống đất.', '@tung_bocdau', 'tuyệt đối điện ảnh 🎬'),
         CAP('Hôm nay được công an vỗ tay.', '@anhPhong_CSKV', 'và ghi sổ'),
       ],
@@ -1234,7 +1234,7 @@ export const CHAPTER = {
       fail: [{ sp: '', vi: 'Bị anh Phong tóm ba lần. Anh bảo: "Sổ hết chỗ ghi tên em rồi." Thử lại nhé, tránh từ xa, đi chậm thôi!' }],
       joke: '"Không được chạy!" Minh dừng hẳn, dắt bộ: "Em có chạy đâu, em đi bộ."',
       captions: [
-        CAP('Hôm nay đi bộ thể dục buổi tối 🚶 (không liên quan gì đến đua xe)', '@anhPhong_CSKV', 'đi bộ dắt xe LED 7 màu à'),
+        CAP('Hôm nay đi bộ thể dục buổi tối 🚶 (không liên quan gì đến đua xe)', '@anhPhong_CSKV', 'đi bộ mà pô xe kêu to thế à'),
         CAP("Cảnh sát nói 'không được chạy'. Tôi nghe lời.", '@anhPhong_CSKV', 'ngoan đấy 📒'),
         CAP('Ngõ Phố Cổ là nhà tôi. Tôi thuộc từng con mèo.', '@baTu_nuocche', 'mèo nó cũng thuộc mày'),
       ],

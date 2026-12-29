@@ -253,13 +253,12 @@ function runBranch(opts) {
   return { inf, visit: viLines(inf.headlessLog, 'visit') };
 }
 {
-  const { inf, visit } = runBranch({ save: { ch3: { love: { name: 'Vy' } }, ch9: { saved: true } } });
-  eq(inf.branch, 'saved', 'saved beats sulk/love');
-  has(visit[0], 'Vy', 'saved: name present');
-  has(visit[0], 'hóa đơn', 'saved: invoice');
-  has(visit[0], 'hộp cơm', 'saved: rice box');
-  has(visit[1], 'Hóa đơn cái túi đấy', 'saved: bag invoice beat');
-  has(visit[1], 'Nhớ là phải ra đấy', 'saved: verbatim beat');
+  const { inf, visit } = runBranch({ save: { ch3: { love: { name: 'Vy' } }, ch9: { saved: 'quan' } } });
+  eq(inf.branch, 'quan', 'saved the tea stall: Ba Tu visits');
+  has(visit[0], 'Bà Tư', 'saved stall: visitor'); has(visit[1], 'cứu quán cho bà', 'saved stall: she remembers');
+  eq(runBranch({ save: { ch3: { love: { name: 'Vy' } }, ch9: { saved: 'xe' } } }).inf.branch, 'love', 'saved the bike: the girlfriend visits');
+  eq(runBranch({ save: { ch3: { love: { name: 'Vy' }, breakup: true }, ch9: { saved: 'quan', sulk: 3 } } }).inf.branch, 'sulk', 'after a breakup she never visits');
+  eq(runBranch({ save: { ch3: { love: { name: 'Vy' } }, ch9: { sulk: 1 } } }).inf.branch, 'love', 'one sulk is not a breakup');
 }
 {
   const { inf, visit } = runBranch({ save: { ch3: { love: { name: 'Vy' } }, ch9: { saved: 'lan' } } });
@@ -268,18 +267,18 @@ function runBranch(opts) {
   has(visit[1], 'Điều 7', 'saved friendship: clause 7 of the contract');
 }
 {
-  const { inf, visit } = runBranch({ save: { ch9: { saved: true, sulk: true } } });
-  eq(inf.branch, 'saved', 'priority: saved > sulk');
+  const { inf, visit } = runBranch({ save: { ch3: { breakup: true }, ch9: { saved: 'lan', sulk: 3 } } });
+  eq(inf.branch, 'saved', 'priority: Lan > breakup');
 }
 {
-  const { inf, visit } = runBranch({ save: { ch3: { love: { name: 'Vy' } }, ch9: { sulk: true } } });
+  const { inf, visit } = runBranch({ save: { ch3: { love: { name: 'Vy' }, breakup: true }, ch9: { sulk: 3 } } });
   eq(inf.branch, 'sulk', 'sulk branch');
   has(visit[0], 'Bà Tư', 'sulk: only Ba Tu brings iced tea');
   has(visit[1], 'may mà chia tay sớm 🙏', 'sulk: ex posted on Facebook');
   has(visit[1], 'Vy', 'sulk: ex named');
 }
 {
-  const { inf, visit } = runBranch({ save: { ch9: { sulk: true } } });
+  const { inf, visit } = runBranch({ save: { ch3: { breakup: true }, ch9: { sulk: 3 } } });
   eq(inf.branch, 'sulk', 'sulk without love info');
   has(visit[1], 'người cũ', 'sulk: name fallback "người cũ"');
 }
@@ -429,7 +428,7 @@ section('7. ve sinh chu (vi): khong CJK, khong duoi cam');
   const ctx = makeCtx({
     ledger: { redlight: 47, wheelie: 12, dog: 1, nails: 1, story: 3, streetrace: 2, bust: 1, overload: 4, drunk: 6 },
     wall: [{ cap: 'Bài có ký hiệu <b>đặc biệt</b> & "dấu"' }, { cap: 'Bài thứ hai' }],
-    save: { ch3: { love: { name: 'Trang' } }, ch9: { sulk: true } },
+    save: { ch3: { love: { name: 'Trang' }, breakup: true }, ch9: { sulk: 3 } },
   });
   create(ctx);
   ctx.storyEnding.run({ save: ctx.save });

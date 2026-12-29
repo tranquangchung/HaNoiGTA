@@ -71,7 +71,7 @@ export const CHAPTER = {
         arriveR: 8, pay: 100000, dx: 150, dz: -110,
       },
       success: [
-        { sp: 'Cô Hạnh', vi: 'Ừ, phở còn nóng... mà sao quần con thơm hơn bát phở của cô thế?' },
+        { sp: 'Khách mạt chược', vi: 'Ừ, phở còn nóng... mà sao quần cháu thơm hơn cả bát phở thế?' },
       ],
       fail: [
         { sp: '', vi: 'Nước dùng đổ sạch dọc đường. Hai bát phở nước thành hai bát phở khô, cô Hạnh thở dài.' },
@@ -190,7 +190,7 @@ export const CHAPTER = {
       intro: [
         { sp: 'Bà Tư', vi: 'Minh ơi! Đoàn trật tự đô thị đang tới Hàng Bồ kìa, còn 90 giây nữa thôi!' },
         { sp: 'Bà Tư', vi: 'Dọn hộ bà ba hàng bàn ghế vào trong, nhanh con ơi!' },
-        { sp: 'Minh', vi: 'Dạ con phi xe ra ngay!' },
+        { sp: 'Minh', vi: 'Dạ để con, bà cứ ngồi yên!' },
       ],
       objective: {
         vi: 'Dọn 3 hàng bàn ghế ở Hàng Bồ trong 90 giây: tới từng hàng rồi dừng yên. Có khách ngồi lì, có chủ quán lén bê bàn ra lại. Hết giờ là thua.',
@@ -367,12 +367,12 @@ export const CHAPTER = {
       // cãi nhau trên xe: lines kể, opts để người chơi chọn câu dàn hoà
       argue: {
         lines: [
-          { sp: '', vi: 'Vừa lên xe, Tú với Vy đã cãi nhau xem ngày xưa đứa nào học giỏi nhất lớp.', en: 'Barely on the bike, Tu and Vy argue about who was top of the class.' },
+          { sp: '', vi: 'Vừa lên xe, Tú với Hà đã cãi nhau xem ngày xưa đứa nào học giỏi nhất lớp.', en: 'Barely on the bike, Tu and Ha argue about who was top of the class.' },
           { sp: 'Tú', vi: 'Tao chứ ai! Bài nào tao chẳng được 10!', en: 'Me, obviously! I got full marks every time!' },
-          { sp: 'Vy', vi: 'Mày chép bài tao mà! Chép luôn cả tên tao vào bài mày!', en: 'You copied me! You even copied my name onto your paper!' },
+          { sp: 'Hà', vi: 'Mày chép bài tao mà! Chép luôn cả tên tao vào bài mày!', en: 'You copied me! You even copied my name onto your paper!' },
         ],
         opts: [
-          { vi: 'Vy giỏi làm bài, Tú giỏi chép bài. Hai đứa đều nhất, được chưa?', en: 'Vy was best at homework, Tu was best at copying it. Both number one, happy?', ok: true },
+          { vi: 'Hà giỏi làm bài, Tú giỏi chép bài. Hai đứa đều nhất, được chưa?', en: 'Ha was best at homework, Tu was best at copying it. Both number one, happy?', ok: true },
           // code133: worst = câu chạm tự ái — chọn là lớp trưởng bỏ về (thua rõ lý do)
           { vi: 'Giỏi thế mà giờ hai đứa vẫn phải đi nhờ xe tao à?', en: 'So smart, and you both still need a ride from me?', worst: true },
           { vi: 'Cãi nữa là tao cho xuống đi bộ đấy!', en: 'Keep arguing and you both walk!' },
@@ -597,7 +597,7 @@ function hlReply(st, def, c, K) {
   st.asking = false;
   // code133: câu khiêu khích = thua, nói rõ vì sao — lớp trưởng bỏ về thật
   if (c && c.worst) {
-    K.toast('Cả xe im bặt. Tú với Vy tự ái, bỏ xuống đi bộ về. Họp lớp thiếu người, hỏng rồi!',
+    K.toast('Cả xe im bặt. Tú với Hà tự ái, bỏ xuống đi bộ về. Họp lớp thiếu người, hỏng rồi!',
       'Dead silence. The class rep gets off: "That line ends it. We are going home."', '#ff4d6d');
     K.fail();
     return;

@@ -145,7 +145,7 @@ const CH1 = {
       captions: [
         CAP('Hôm nay chở khách quốc tế. Tiếng Anh của tôi: Yes, No, Phở.',
           '@john_backpack', "Very good driver. He say 'Phở' 47 times."),
-        CAP('Bản đồ giấy năm 1998 chỉ đường chuẩn hơn tôi. Tôi sinh năm 2002.',
+        CAP('Bản đồ giấy năm 1998 chỉ đường chuẩn hơn tôi. Tôi cũng sinh năm 1998.',
           '@app_chiduong', '🙂'),
         CAP('Hội nhập quốc tế thành công 🌏',
           '@john_backpack', 'where is the bridge 😭'),
@@ -267,10 +267,10 @@ const CH1 = {
         { key: 'late', name: 'Anh khách muộn giờ', vi: 'Nhanh giúp em, kẻo muộn họp mất!', en: 'Hurry, I will miss my meeting!' },
         { key: 'tea', name: 'Chị khách trà sữa', vi: 'Dọc đường ghé mua giúp em cốc trà sữa nhé!', en: 'Stop for a milk tea on the way, please!' },
         { key: 'chatty', name: 'Bác khách nói nhiều', vi: 'Hồi bao cấp ấy cháu ạ, chỗ này nhé... mà cháu có vội không? Chuyện hơi dài.', en: 'Back in the subsidy era, oh the memories...' },
-        { key: 'mystery', name: 'Người đàn ông kính đen', vi: '(im lặng)', en: '(silent)' },
+        { key: 'mystery', name: 'Khách kính đen', vi: '(im lặng)', en: '(silent)' },
       ],
       // khách cuối — nguyên văn
-      mysteryLine: { sp: 'Người kính đen', vi: 'Không cần trả lại.' },
+      mysteryLine: { sp: 'Khách kính đen', vi: 'Không cần trả lại.' },
       success: [
         { sp: '', vi: 'Năm cuốc, một giờ. Ví dày lên, tim đập nhanh hơn. Hà Nội bắt đầu để ý tới Minh.' },
       ],
@@ -282,7 +282,7 @@ const CH1 = {
         CAP('Hôm nay có khách bo 500k. Đời bắt đầu lên hương rồi anh em ơi 🚀',
           '@daica_hangbac', '👍 (0 bạn chung, ảnh đại diện con hổ)'),
         CAP('5 cuốc liền, 1 trà sữa, 1 lần say xe, 1 người lạ bo 500k. Hà Nội diệu kỳ.',
-          '@khach_so4', 'trân châu em đâu anh'),
+          '@khach_tra_sua', 'trân châu em đâu anh'),
         CAP('Ai là người đeo kính đen, cho em xin thông tin để cảm ơn 🙏',
           '@daica_hangbac', 'rồi sẽ gặp lại'),
       ],

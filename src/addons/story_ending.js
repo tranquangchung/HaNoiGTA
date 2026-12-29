@@ -111,20 +111,7 @@ export function create(ctx) {
         ],
       };
     }
-    if (ch9 && ch9.saved) {
-      return {
-        branch: 'saved', name,
-        vi: [
-          { sp: '', vi: 'Buổi thăm nuôi. ' + name + ' tới, đặt lên bàn một tờ hóa đơn và một hộp cơm, rồi ngồi im.' },
-          { sp: name, vi: '"Hóa đơn cái túi đấy. Em ứng trước rồi, ra tù thì trả em. Nhớ là phải ra đấy."' },
-        ],
-        en: [
-          { sp: '', vi: 'Visiting hour. ' + name + ' arrives — sets down an invoice and a rice box, then sits quietly.' },
-          { sp: name, vi: '"There — the birthday-gift invoice, interest included. The rice box is yours; I am not taking it back."' },
-        ],
-      };
-    }
-    if (ch9 && ch9.sulk) {
+    if (ch3 && ch3.breakup) {   // three sulks: they really broke up
       return {
         branch: 'sulk', name,
         vi: [
@@ -134,6 +121,19 @@ export function create(ctx) {
         en: [
           { sp: '', vi: 'Visiting hour. Only Ba Tu brings iced tea — sits a while, then gets up and leaves first.' },
           { sp: 'Ba Tu nuoc che', vi: '"Drink it while it\u2019s cold. On Facebook, ' + (name === 'Cô ấy' ? 'your ex' : name) + ' already posted: \u201cglad we broke up early \ud83d\ude4f\u201d."' },
+        ],
+      };
+    }
+    if (ch9 && ch9.saved === 'quan') {   // mission 45: he ran to save her stall
+      return {
+        branch: 'quan', name: 'Bà Tư',
+        vi: [
+          { sp: '', vi: 'Buổi thăm nuôi. Bà Tư đóng quán nửa buổi, mang cốc trà đá tới, đá tan gần hết.' },
+          { sp: 'Bà Tư', vi: '"Hôm ấy con chạy tới cứu quán cho bà, bà nhớ chứ. Uống đi. Ghế của con bà vẫn để đấy, không cho ai ngồi."' },
+        ],
+        en: [
+          { sp: '', vi: 'Visiting hour. Ba Tu closed the stall for the morning and brings iced tea, the ice nearly gone.' },
+          { sp: 'Ba Tu nuoc che', vi: '"You ran to save my stall that day, I remember. Drink up. I keep your stool, nobody else sits on it."' },
         ],
       };
     }
@@ -192,7 +192,7 @@ export function create(ctx) {
     stages.push({
       id: 'court', kind: 'talk',
       lines: [
-        { sp: '', vi: 'Phòng xử án. Tòa mở quyển sổ của anh Phong ra. Những gì bạn đã làm từ đầu tới giờ, anh ghi lại hết.', en: 'An empty courtroom. The court opens Brother Phong\u2019s ledger \u2014 the numbers come from how you actually played.' },
+        { sp: '', vi: 'Phòng xử án. Tòa mở quyển sổ của anh Phong ra. Những gì Minh đã làm từ đầu tới giờ, anh ghi lại hết.', en: 'An empty courtroom. The court opens Brother Phong\u2019s ledger \u2014 the numbers come from how you actually played.' },
         { sp: 'Thư ký tòa', vi: courtSentence(L, 0), en: courtSentence(L, 1) },
         { sp: 'Thư ký tòa', vi: 'Tòa tuyên: ' + yt + ' năm tù. Quyển sổ của anh Phong được mang đi đóng bìa cứng.', en: 'The court: ' + yt + ' years in prison. The thicker the ledger, the heavier the sentence \u2014 the law does not joke.' },
       ],
