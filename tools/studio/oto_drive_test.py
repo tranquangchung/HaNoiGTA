@@ -182,6 +182,7 @@ async def run(g):
         const x=st.x+(Math.random()*2-1)*120, z=st.z+(Math.random()*2-1)*120;
         const L=C.query(x-2.4,z,0.6)||[], R=C.query(x+2.4,z,0.6)||[];
         if(!(L.length&&R.length)) continue;                      // sides pinched
+        if((C.query(x,z,1.3)||[]).length) continue;              // the car itself must fit (never start inside a wall)
         if((C.query(x,z-3,0.6)||[]).length) continue;            // rear corridor…
         if((C.query(x,z-6,0.6)||[]).length) continue;            // …open 6 m back
         spot=[x,z];

@@ -742,19 +742,24 @@ export function create(ctx) {
     o.leg = 2;
     bubble(LINES.doi_1, 'Người nhận');
     if (o.receiver) { walkAway(o.receiver); o.receiver = null; }
-    o.spotA = o.spotB2 || o.spotB;                 // the sender of leg 2
+    o.spotB = o.spotB2 || o.spotB;                 // tracker, map and toast all name house two now
     const from = { x: o.ptB.x, z: o.ptB.z };
     const r = o.routeD2 || route(snap(from.x, from.z), snap(o.ptB2.x, o.ptB2.z));
     if (r) { o.lenD = r.len; o.routeD = r; }
     o.ptB = { x: o.ptB2.x, z: o.ptB2.z };
     spawnMarks(o);
     // VIEC code72: shape+text wording (item 3/5) — the flag always means GIAO
-    toast(`Đã giao nhà một — sang ĐIỂM GIAO (lá cờ) nhà hai: ${o.spotA.vi} · cách ${dm(o.lenD)}`,
+    toast(`Đã giao nhà một — sang ĐIỂM GIAO (lá cờ) nhà hai: ${o.spotB.vi} · cách ${dm(o.lenD)}`,
       'House one done — follow the DROP flag to house two', GUIDE_COL.grap.css);
   }
   function pickupReached(o) {
     if (o.kind === 'hang') {
       if (o.pickedUp) return;
+      // the wallet was fine when the order came in, but the rider has spent it since
+      if (o.sp === 'ho' && o.adv > 0 && ((ps() || {}).money || 0) < o.adv) {
+        cancelOrder(`Không đủ ${fmt(o.adv)} để ứng tiền hàng, đơn Grap bị huỷ.`, 'Not enough cash for the advance: order cancelled');
+        return;
+      }
       o.pickedUp = true;
       // VIEC code63: per-kind pickup line; ho deducts the advance A from the wallet
       if (o.sp === 'ho' && o.adv > 0) {
@@ -800,6 +805,12 @@ export function create(ctx) {
         'Passenger aboard — head to the DROP flag', GUIDE_COL.grap.css);
     }
   }
+  // a seated customer gets down and walks away instead of vanishing off the seat
+  function stepOff(o) {
+    const q = o.pax;
+    if (!q || q.gone || q.st !== 'seat') return;
+    try { q.alight({ after: () => walkAway(q) }); o.pax = null; } catch { /* cleanOrder removes it */ }
+  }
   function cleanOrder(o) {
     dropCrate(o);
     for (const key of ['pax', 'sender', 'receiver']) {
@@ -813,7 +824,7 @@ export function create(ctx) {
     if (!o || (S.phase !== 'toPickup' && S.phase !== 'toDrop')) return false;
     stats.cancels++; save();
     S.chain = 0;                                   // VIEC code63: cancel breaks the streak
-    if (o.pax && o.pax.st === 'seat') { try { o.pax.alight({}); } catch { /* ok */ } }
+    stepOff(o);
     // 'ho' cancelled after pickup: the advance A is lost and the rider eats (+25 no)
     let hoLost = false;
     if (o.sp === 'ho' && o.pickedUp && o.adv > 0) {
@@ -908,7 +919,7 @@ export function create(ctx) {
               o.sp === 'gap' && late ? ' (trễ — không phạt)' :
                 o.sp === 'khuya' && o.vomit ? ' (khách nôn — nửa tiền)' :
                   o.sp === 'bom' ? ' (trả người gửi — nửa công)' :
-                    late ? ' (trễ -30%)' : spilled || fell ? ' (rơi đổ -50%)' : ''),
+                    late ? ' (trễ -30%)' : spilled ? ' (rơi đổ -50%)' : fell ? ' (khách kêu chạy ẩu)' : ''),
       `Order done: ${fmt(total)} earned · ${star} star`, '#00d26a');
     if (chainMsg) toast('Thưởng chuỗi 5 đơn: 50.000₫', 'Chain bonus: 5 in a row', '#ffd166');
     S.order = null; S.phase = 'idle'; S.nextT = newDelay(); S.cool = 0;
@@ -1048,7 +1059,7 @@ export function create(ctx) {
     o.bail = true;
     const p = ps();
     bubble(LINES.cham_bail, 'Khách');
-    if (o.pax) { try { o.pax.alight({}); } catch { /* ok */ } }
+    stepOff(o);
     const paid = specialPay('cham', 0, { bail: true, bailPay: bailPayOf(o) });
     if (p) p.money = (p.money || 0) + paid;
     stats.done++; stats.money += paid;
@@ -1082,6 +1093,7 @@ export function create(ctx) {
     const newFare = fare('ong', Math.round(o.traveled + best.r.len), { hours: hours(), raining: raining(), mult: o.mult });
     o.pay = Math.max(oldPay + 10000, r1kLocal(newFare.pay) + 10000);   // always higher
     o.spotB = best.s;
+    o.par += best.r.len / 9;                              // farther to go: more time before it counts as late
     o.lenD = best.r.len; o.routeD = best.r;
     o.ptB = { x: best.r.pts[best.r.pts.length - 1].x, z: best.r.pts[best.r.pts.length - 1].z };
     bubble(LINES.doicho_sw, 'Khách');
