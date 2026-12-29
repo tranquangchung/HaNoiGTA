@@ -1,7 +1,7 @@
 // Q2 real-play policies — ch7: m31 tay đua (race), m32 ván cược (bet race), m33 bốc đầu
-// (wheelie), m34 độ xe (tune ride), m35 trốn anh Phong (patrol escape).
+// (wheelie), m34 mất phanh (lost-brake auto-drive), m35 trốn anh Phong (patrol escape).
 // All policies drive via PILOT (real keys, real routing); no state edits, no teleports.
-// Wheelie control law validated offline (/tmp/wheelie_sim.mjs): predictive bang-bang
+// Wheelie control law validated offline (offline simulation): predictive bang-bang
 // S when a+0.25*av > 0.85 && av > 0, W when a < 0.35 && av < 0.6 → 0 crashes / 0 lands
 // over 2400 simulated s with input dropout + angle noise. Custom stuck recovery because
 // the law never steers (drive()'s built-in recovery is inside drive() only).
@@ -129,30 +129,89 @@
     P.hold('ArrowLeft', 0); P.hold('ArrowRight', 0);
   };
 
-  pol.ch7_tune = (c, o) => {
+  // m34 lost brakes (PHANH MAT): after the brake falls off the bike AUTO-drives;
+  // throttle/brake are the mission's, so the policy only STEERS with real arrows.
+  // It grid-searches a lateral aim (±3.4 m, 0.2 m steps) scoring: heavy penalty
+  // inside NPC car/bus/ped contact radii weighted by time-to-arrival, bonus for
+  // sitting inside the nearest unhit soft obstacle's hit band (smashing them =
+  // speed notches; 3 notches = full stop = WIN), small centring/effort costs.
+  // Sheet phase: mash Space (each tap tears 0.55 s off the 4 s snare). BAD play
+  // ploughs dead straight — hits vehicles, loses hearts, loses the run.
+  pol.ch7_matphanh = (c, o) => {
     o.pick = firstPick;
     if (!mounted()) return;
-    const b = P.beacons();
-    if (!b.length) return;
-    // Traffic avoidance (2026-12-28 ch7m34 crash-loop bug): the old policy pinned
-    // the throttle at 14 m/s along the road centreline; the lake-ring buses run
-    // 3–7 m/s and got rear-ended in a bounce→re-accelerate→hit-again cycle every
-    // ~2 s, −11..−15 HP each, until death (instrumented: every fatal hit was a
-    // fault='player' rear-end, same bus hit repeatedly). Now the policy matches
-    // the speed of the slowest vehicle in its path corridor. BAD play keeps the
-    // old blind flat-out so careless speed still loses.
-    let v = 16;
-    if (!o.bad) {
-      const p = P.pos(), fx = Math.sin(p.h), fz = Math.cos(p.h), T = GH.traffic;
-      if (T) for (const arr of [T.cars, T.buses, T.scooters, T.cyclos]) for (const q of arr) {
-        const dx = q.x - p.x, dz = q.z - p.z, d = dx * fx + dz * fz;   // along heading
-        if (d < 0 || d > 26) continue;
-        if (Math.abs(dx * fz - dz * fx) > 2.6) continue;               // off to the side
-        const cand = (q.cur || 0) + Math.max(0, d - 5) * 0.45;         // slowest-ahead ramp
-        if (cand < v) v = Math.max(5, cand);
-      }
+    const s = c.st;
+    if (!s) return;
+    pol._mN = (pol._mN || 0) + 1;
+    const ph = s.phase;
+    if (pol._mN % 45 === 0 && (ph === 'auto' || ph === 'sheet')) {
+      P.trace.push('  BRK ' + ph + ' v' + (s.spd || 0).toFixed(1) + '/' + (s.pack ? s.pack.spdMax : '?') + ' hp' + s.hearts + ' hit' + s.hits + ' e' + (s.e || 0).toFixed(1) + ' s' + Math.round(s.s || 0) + (s.dense ? ' DENSE' : '') + (s.sheetArmed && !s.sheetDone ? ' ARMED' : ''));
     }
-    P.drive(b[0], v, -1);
+    if (ph === 'choose' || ph === 'stop' || ph === 'lost' || ph === 'won' || ph === 'idle') { P.relAll(); return; }
+    if (ph === 'ride') {
+      const b = P.beacons();
+      if (b.length) P.drive(b[0], o.bad ? 15 : 9, 0);
+      return;
+    }
+    if (ph === 'sheet') {
+      P.relAll();
+      if (!o.bad) P.tap('Space');   // mash to tear the sheet off; bad play lets it stick
+      return;
+    }
+    if (ph !== 'auto') { P.relAll(); return; }
+    if (o.bad) { P.relAll(); return; }   // straight plough → hearts out → lose
+    const plen = s.plen || 1, S0 = s.s, v = Math.abs(s.real || 0);
+    // threats: NPC vehicles + upright peds, weighted by time-to-arrival
+    const th = [];
+    for (const n of s.npcs) {
+      let rel = n.s - S0;
+      while (rel > plen / 2) rel -= plen;
+      while (rel < -plen / 2) rel += plen;
+      if (rel < -6 || rel > 45) continue;
+      const closing = n.dir > 0 ? Math.max(1.2, v - n.spd) : v + n.spd;
+      const tta = rel / closing;
+      if (tta > 4) continue;
+      th.push({ lat: n.lat, r: n.r + 1.5, w: Math.min(1.6, 0.5 + 2.2 / (0.6 + tta)) });
+    }
+    for (const p of s.peds) {
+      if (p.down > 0) continue;
+      let rel = p.s - S0;
+      while (rel > plen / 2) rel -= plen;
+      while (rel < -plen / 2) rel += plen;
+      if (rel < -5 || rel > 30) continue;
+      const tta = rel / Math.max(1.2, v);
+      if (tta > 4) continue;
+      th.push({ lat: p.lat, r: 1.9, w: Math.min(1.4, 0.4 + 1.8 / (0.6 + tta)) });
+    }
+    // nearest unhit soft obstacle ahead = the notch target
+    let tgt = null, trel = 1e9;
+    for (const ob of s.obs) {
+      if (ob.hit) continue;
+      const rel = ob.s - S0;
+      if (rel < 1 || rel > 55) continue;
+      if (rel < trel) { trel = rel; tgt = ob; }
+    }
+    // grid-search the safest aim: avoid threats, still line up the obstacle band
+    let best = 0, bsc = -1e9;
+    for (let cand = -3.4; cand <= 3.401; cand += 0.2) {
+      let sc = 0;
+      for (const t of th) {
+        const ov = t.r + 0.9 - Math.abs(cand - t.lat);
+        if (ov > 0) sc -= ov * 10 * t.w;
+      }
+      if (tgt) {
+        if (Math.abs(cand - tgt.lat) < tgt.r + 0.55) sc += 2.2;
+        sc -= Math.abs(cand - tgt.lat) * 0.06;
+      }
+      sc -= Math.abs(cand) * 0.04;
+      sc -= Math.abs(cand - (s.e || 0)) * 0.25;
+      if (sc > bsc) { bsc = sc; best = cand; }
+    }
+    const err = best - (s.e || 0);
+    // ArrowLeft raises e (left-positive lateral); autopilot owns throttle/brake
+    P.hold('ArrowLeft', err > 0.18);
+    P.hold('ArrowRight', err < -0.18);
+    P.hold('ArrowUp', 0); P.hold('ArrowDown', 0); P.hold('Space', 0);
   };
 
   pol.ch7_escape = (c, o) => {
