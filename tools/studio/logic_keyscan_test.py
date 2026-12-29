@@ -117,6 +117,7 @@ async def run(g):
     await T(g, "(()=>{if(GH.gig.state.phase!=='toPickup'){GH.gig.debug.make('hang');GH.gig.accept();}return 1})()")
     await T(g, "(()=>{window.__wrap=[];return 1})()")
     await T(g, "__T.key('KeyN')")
+    await T(g, "__T.key('KeyN')")
     n = await T(g, "__T.st()")
     print('   wrap(N)=%s paused=%s' % (await T(g, "window.__wrap.slice()"), await T(g, "GH.state.paused")), flush=True)
     ck('K3 N khi toPickup hủy đơn (idle, cool>0)', n and n[0] == 'idle' and n[2] > 0, n)

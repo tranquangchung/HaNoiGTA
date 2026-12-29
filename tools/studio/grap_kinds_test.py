@@ -222,6 +222,7 @@ async def logic(g):
     ck('K5d nguyên văn "lần trước bảo gửi mà gửi mãi"', bb and 'gửi mãi' in bb, bb)
     fed0 = await T(g, "GH.player.state.fed")
     await g.js("PILOT.tap('KeyN')")   # hủy giữa đường
+    await g.js("PILOT.tap('KeyN')")   # hủy giữa đường
     tt = await T(g, "__T.toasts()")
     fed1 = await T(g, "GH.player.state.fed")
     m2 = await T(g, "__T.money()")

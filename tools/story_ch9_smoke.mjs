@@ -245,7 +245,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   ok(C.quote === 'Nhìn ngoài là cái ao, nhìn kỹ thì... đúng là cái ao thật.', 'quote dung');
   ok(Array.isArray(C.missions) && C.missions.length === 5, '5 nhiem vu 41-45 (hien tai: ' + C.missions.length + ')');
   const wantIds = ['ch9m41', 'ch9m42', 'ch9m43', 'ch9m44', 'ch9m45'];
-  const wantTitles = ['Đại gia một ngày', 'Đất nền ven đô', 'Sinh nhật người thương', 'Người phản bội', 'Mất trắng'];
+  const wantTitles = ['Đại gia một ngày', 'Đất nền ven đô', 'Sinh nhật người thương', 'Nghe lén ông bán đất', 'Mất trắng'];
   const wantTypes = ['ch9_car', 'ch9_land', 'ch9_gift', 'ch9_listen', 'ch9_ruin'];
   C.missions.forEach((m, i) => {
     ok(m.id === wantIds[i] && m.num === 41 + i && m.title === wantTitles[i] && m.type === wantTypes[i],
@@ -694,7 +694,7 @@ section('3d. mission 43 — LOSE (hết 180s không mua được quà)');
 }
 
 // ==================================================================
-section('4. mission 44 — Người phản bội: WIN (đi bộ nấp sau quán, nghe đủ 4s)');
+section('4. mission 44 — Nghe lén ông bán đất: WIN (đi bộ nấp sau quán, nghe đủ 4s)');
 {
   const W = makeWorld();
   const spot = mod.SPOTS.nghelo(W.city, W.LAYOUT);
@@ -733,8 +733,7 @@ section('4. mission 44 — Người phản bội: WIN (đi bộ nấp sau quán,
   ticks(W, 15); // => hold >= 4
   ok(W.result === 'win', 'giữ đủ 4s => WIN');
   ok(W.succeedPre == null && W.succeedOpts == null, 'succeed không cần pre/opts');
-  ok(hasToast(W, '"Anh em mình cứ phải sống tử tế." Nói xong anh ấy chặn số Minh.'), 'toast verbatim câu "sống tử tế"');
-  ok(hasToast(W, '50.000.000đ — tin nhắn báo tiền về'), 'toast chuyển khoản 50tr của chị Hằng');
+  ok(hasToast(W, 'Quang Xích lừa Minh thật'), 'nghe đủ thì biết Quang Xích lừa');
   const h = W.cur.hud(st, W.def, false);
   ok(h.bar === 1, 'hud bar = hold/holdNeed = 1');
   ok(h.prog.includes('giữ 4.0/4s') && h.prog.includes('bị thấy 0/3'), 'hud VI: giữ + bị thấy');
