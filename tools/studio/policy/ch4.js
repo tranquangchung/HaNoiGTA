@@ -58,8 +58,9 @@ pol.ch4_cake = (c, o) => {
   P.drive(st.dest, v, 2);
 };
 
-// m19 — family ride: cruise 6.5 (calms the dog at the cat crossing), floor it
-// during the kumquat stage (needs speed >= caySpd); BAD rides away to timeout.
+// m19 — family ride: gentle 4.8 cruise keeps the four tricks 25-35s apart,
+// counter-steer through the handlebar-wrestle stage, floor it during the
+// kumquat stage (needs speed >= caySpd 9); BAD rides away to timeout.
 pol.ch4_family = (c, o) => {
   if (!mounted()) return;
   const st = c.st;
@@ -71,6 +72,13 @@ pol.ch4_family = (c, o) => {
   // famIn the drive to dest continues as before. Headless: famIn never flips
   // but the beacon already tracks dest, so this stays correct.
   if (!st.famIn) { const b = P.beacons(); if (b.length) { P.drive(b[0], 6.5, 2); return; } }
-  P.drive(st.dest, st.stage === 'cay' ? 12 : 6.5, 2);
+  if (st.stage === 'ba_wrong' && st.wrong) { P.drive(st.wrong, 4.8, 2); return; }
+  P.drive(st.dest, st.stage === 'cay' ? 10.5 : 4.8, 2);
+  // em stage: hold the arrow AGAINST the lean. drive() writes the steer keys
+  // every tick (last-write-wins), so these holds go AFTER it -- and must only
+  // run during 'em', or the false-holds would cancel drive()'s steering.
+  if (st.stage === 'em') {
+    P.hold('ArrowLeft', st.emDir < 0); P.hold('ArrowRight', st.emDir > 0); st.emK = true;
+  } else if (st.emK) { st.emK = false; P.hold('ArrowLeft', false); P.hold('ArrowRight', false); }
 };
 })();

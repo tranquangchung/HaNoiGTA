@@ -280,7 +280,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
   const hb = mod.SPOTS.hangbong(W0.city, W0.LAYOUT);
   ok(hb.x === 629 && hb.z === -60, 'SPOTS.hangbong = oqCenter+(30,279)');
   const nl = mod.SPOTS.nhalan(W0.city, W0.LAYOUT);
-  ok(nl.x === 820 && nl.z === -120, 'SPOTS.nhalan = longBien.x0-80, z+40');
+  ok(nl.x === 874 && nl.z === -182, 'SPOTS.nhalan = longBien.x0-26, z-22 (sap lai node cao 878,-184)');
   const nd = mod.SPOTS.nhadahang(W0.city, W0.LAYOUT);
   ok(Number.isFinite(nd.x) && Number.isFinite(nd.z), 'SPOTS.nhadahang so lieu hop le');
 }
@@ -551,8 +551,8 @@ section('4. mission 19 — cả nhà: WIN duong dài (4 hanh vi noi tiep)');
   const W = makeWorld();
   const spot = mod.SPOTS.nhalan(W.city, W.LAYOUT);
   const st = begin(W, 'ch4_family', spot);
-  ok(st.stage === 'ba' && Math.abs(st.time - 540) < 1e-9, 'stage bat dau = ba, 540s');
-  ok(st.dest.x === 1090 && st.dest.z === -160, 'den rut ngan = longBien.x0+190 (1090,-160)');
+  ok(st.stage === 'ba' && Math.abs(st.time - 430) < 1e-9, 'stage bat dau = ba, 430s');
+  ok(st.dest.x === 1410 && st.dest.z === -160, 'den = longBien.x1-10 (1410,-160), snap thuc te ve node 1420,-160');
   setRide(W, true);
   driveTo(W, spot.x, spot.z, 5);
   W.cur.tick(0.1, st, W.def, W.K);
@@ -568,9 +568,9 @@ section('4. mission 19 — cả nhà: WIN duong dài (4 hanh vi noi tiep)');
   closeTalk(W);
   ok(!W.ctx.state.paused, 'dong talk cua ba');
   // 2) em trai xoay ghi đông — phải chống lái ngược hướng để nó ngồi im
-  st.prog = st.total * 0.25;
+  st.prog = st.total * 0.35;
   W.cur.tick(0.1, st, W.def, W.K);
-  ok(st.stage === 'em_wait' && W.talks.length === 1, 'ba_wrong resolve => em_wait (frac >= 0.24)');
+  ok(st.stage === 'em_wait' && W.talks.length === 1, 'ba_wrong resolve => em_wait (frac >= baSkipFrac 0.30)');
   closeTalk(W);
   ticks(W, 25); // cho qua emT
   ok(st.stage === 'em' && W.veh.honkCount >= 1, 'hanh vi 2: em trai xoay ghi dong (stage em, honk goi)');
@@ -579,6 +579,7 @@ section('4. mission 19 — cả nhà: WIN duong dài (4 hanh vi noi tiep)');
   counterEm(W, st, 40); // chong lai ~4s => calm >= 3
   ok(st.stage === 'cho_wait' && st.calm >= 3, 'chong lai 3s => em trai ngu (cho_wait)');
   ok(W.veh.honkCount > honks0, 'còi lap lai trong khi no');
+  st.prog = st.total * 0.6; // qua cong choFrac 0.55
   ticks(W, 25);
   ok(st.stage === 'cho' && st.cat && st.cat.parent === W.scene, 'hanh vi 3: chó thay mèo (cat prop xuat hien)');
   // gọi "Cún! Ngồi im!" — chạy chậm gần mèo => chó ngồi im, không mất
@@ -586,6 +587,7 @@ section('4. mission 19 — cả nhà: WIN duong dài (4 hanh vi noi tiep)');
   W.cur.tick(0.1, st, W.def, W.K);
   ok(st.cat === null && hasToast(W, 'Cún!'), 'goi Cun! gan mèo => chó im, mèo bien');
   ok(st.stage === 'cay_wait', '=> cay_wait');
+  st.prog = st.total * 0.8; // qua cong cayFrac 0.75
   ticks(W, 25);
   ok(st.stage === 'cay' && st.leaf.visible === true, 'hanh vi 4: cay quat che duong — phai ga (leaf visible)');
   driveTo(W, W.player.state.x, W.player.state.z, 12); // ga >= caySpd 9
@@ -611,9 +613,10 @@ section('4b. mission 19 — nhanh chó đuổi mèo (van thang) + LOE het gio');
   setRide(W, true);
   driveTo(W, W.player.state.x, W.player.state.z, 5);
   st.prog = st.total * 0.12; W.cur.tick(0.1, st, W.def, W.K); closeTalk(W);
-  st.prog = st.total * 0.25; W.cur.tick(0.1, st, W.def, W.K); closeTalk(W);
+  st.prog = st.total * 0.35; W.cur.tick(0.1, st, W.def, W.K); closeTalk(W);
   ticks(W, 25); // em
   counterEm(W, st, 40); // chong lai => cho_wait
+  st.prog = st.total * 0.6; // qua cong choFrac
   ticks(W, 25); // cho
   ok(st.stage === 'cho', 'den stage cho');
   driveTo(W, st.catPt.x, st.catPt.z, 12); // nhanh => chó nhay xuong duoi mèo
