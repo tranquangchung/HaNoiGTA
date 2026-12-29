@@ -409,7 +409,7 @@ export function createPlayer(THREE, city, opts) {
         // auto-follow vehicle heading while driving, unless mouse used recently
         // (LOI code52 #1: rate 1.7 -> 3.2 so the chase cam keeps up when
         // accelerating instead of lagging behind the scooter)
-        if (!state.onFoot && state.speed > 2.5 && this.t - this.lastMouseT > 2.0)
+        if (((!state.onFoot && state.speed > 2.5) || state.ride) && this.t - this.lastMouseT > 2.0)
           this.yaw += angDiff(this.yaw, state.heading) * (1 - Math.exp(-3.2 * dt));
         // boats: fixed chase rig ABOVE the canopy (the generic boom sank into
         // the swan roof / canoe motor and the water plane ate the view).
@@ -478,7 +478,8 @@ export function createPlayer(THREE, city, opts) {
         if (scn && this.t - this.propT > 0.5) {
           this.propT = this.t;
           propBlocks.length = 0;
-          const skip = [group, city && city.group, crw && crw.group,
+          // state.ride: the hired bike carrying us — its stale box sat right on the boom
+          const skip = [group, state.ride, city && city.group, crw && crw.group,
             gh && gh.props && gh.props.group, gh && gh.fleet && gh.fleet.group,
             gh && gh.traffic && gh.traffic.group];
           if (!_scanBox) _scanBox = new THREE.Box3();
@@ -498,7 +499,8 @@ export function createPlayer(THREE, city, opts) {
               y0: _scanBox.min.y, y1: _scanBox.max.y });
           }
         }
-        for (let i = 0; i < propBlocks.length; i++) nb.push(propBlocks[i]);
+        if (state.ride) nb.length = 0;   // carried past people: nobody stands still long enough to hide us
+        else for (let i = 0; i < propBlocks.length; i++) nb.push(propBlocks[i]);
         // Q5-13: is (x,y,z) inside geometry? City colliders (y-aware) plus
         // anything below the walkable surface — city.groundY follows the Long
         // Bien / Thê Húc decks, so "under the surface" also means "under a deck".
@@ -541,7 +543,7 @@ export function createPlayer(THREE, city, opts) {
         } else {
         // LOI code52 #1: speed pull-back capped at +25 % of the slow base (5.4 ->
         // 6.6 m) so the rider never shrinks to an ant at 64-70 km/h
-        const distT = (state.onFoot ? 4.4 : 5.4) + clamp(state.speed / 22, 0, 1) * 1.2;
+        const distT = (state.onFoot && !state.ride ? 4.4 : 5.4) + clamp(state.speed / 22, 0, 1) * 1.2;
         this.dist = damp(this.dist, distT, 3, dt);
         const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
         // wall right behind the player: the boom swings to the side (see below)
