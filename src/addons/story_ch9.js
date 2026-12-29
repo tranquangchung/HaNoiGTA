@@ -649,7 +649,7 @@ export const CHAPTER = {
         vi: 'Chỉ kịp cứu MỘT trong ba thứ: quán nước Bà Tư, cái xe, hay tình bạn với Lan. Tới lá cờ nào là cứu được thứ đó. Hết 150 giây mà chưa tới đâu là mất trắng.',
         en: 'Save only ONE of three things in the Old Quarter before the 150 seconds run out — reach its flag to save it. Save nothing and you lose everything.',
       },
-      params: { time: 150, reachR: 6, pondR: 24 },
+      params: { time: 150, reachR: 6, pondR: 11 },
       success: [
         { sp: 'Béo', vi: 'Còn người là còn của mày ạ. Tao thì còn đúng cái nịt.' },
       ],
@@ -1224,18 +1224,73 @@ export const TYPES = {
       st.time = P.time;
       st.signTold = false;
       st.gagT = -99;
-      // Ao cá + biển "SẮP CÓ METRO" giữa ao — geometry chung => st.mine
-      const lot = K.dryPoint(spot.x, spot.z);
+      // Ao cá nằm trên bãi cỏ trống phía bắc đường (786,436): cách mép đường ~7 m,
+      // không vật cản nào trong 18 m. Trước đây ao 48 m đặt đè lên lòng đường.
+      const lot = { x: spot.x + 6, z: spot.z - 24 };
       st.lot = lot;
-      const pond = new K.THREE.Group();
-      pond.add(cylM(K, 0x2a6fb0, P.pondR * 2, 0.3, 0, 0.15, 0));    // mặt nước
-      pond.add(cylM(K, 0x8a5a2b, P.pondR * 0.4, 0.7, 0, 0.35, 0));  // gò đất giữa ao
-      pond.add(blk(K, 0x5a3a1b, 0.12, 2.4, 0.12, 0, 1.55, 0));      // cột biển
-      pond.add(blk(K, K.KIT.uiGold, 2.0, 0.9, 0.08, 0, 2.75, 0));   // tấm biển
+      const pond = new K.THREE.Group(), D = P.pondR * 2;
+      const own = [];                                               // geometry riêng, end() dispose
+      const blob = (R, h, seed) => {                                // đĩa bờ cong không đều
+        const sh2 = new K.THREE.Shape();
+        for (let i = 0; i <= 56; i++) {
+          const a = i / 56 * Math.PI * 2, q = R + Math.sin(a * 3 + seed) * 0.7 + Math.sin(a * 5 + 1) * 0.35;
+          if (i) sh2.lineTo(Math.cos(a) * q, Math.sin(a) * q); else sh2.moveTo(Math.cos(a) * q, Math.sin(a) * q);
+        }
+        const g = new K.THREE.ExtrudeGeometry(sh2, { depth: h, bevelEnabled: false });
+        g.rotateX(-Math.PI / 2); own.push(g); return g;
+      };
+      const flat = (color, rough) => { const m = new K.THREE.MeshStandardMaterial({ color, roughness: rough }); own.push(m); return m; };
+      const bank = new K.THREE.Mesh(blob(D / 2 + 1.1, 0.2, 0), flat(0x6d5636, 1));
+      const water = new K.THREE.Mesh(blob(D / 2 - 0.2, 0.23, 0), flat(0x3d6b5c, 0.25));
+      bank.receiveShadow = water.receiveShadow = true;
+      pond.add(bank, water);
+      pond.add(cylM(K, 0x6d5636, 3.2, 0.5, 0, 0.25, 0));            // gò đất giữa ao
+      for (let i = 0; i < 9; i++) {                                 // lá sen
+        const a = i * 2.4, r = 4 + (i % 4) * 1.7;
+        pond.add(cylM(K, 0x4f9a45, 0.9 + (i % 3) * 0.25, 0.04, Math.cos(a) * r, 0.33, Math.sin(a) * r));
+      }
+      const blade = new K.THREE.ConeGeometry(0.06, 1, 4); blade.translate(0, 0.5, 0); own.push(blade);
+      const reeds = new K.THREE.InstancedMesh(blade, flat(0x6f9440, 1), 11 * 14); own.push(reeds);
+      const o3 = new K.THREE.Object3D();
+      for (let c = 0; c < 11; c++) {                                // 11 bụi cỏ lau, mỗi bụi 14 lá
+        const a = c * 0.571 + Math.sin(c * 7) * 0.2;
+        for (let i = 0; i < 14; i++) {
+          const w = i * 2.4, q = 0.08 + (i % 5) * 0.13;
+          o3.position.set(Math.cos(a) * (P.pondR + 0.3) + Math.cos(w) * q, 0.1, Math.sin(a) * (P.pondR + 0.3) + Math.sin(w) * q);
+          o3.rotation.set(Math.sin(w) * 0.28, w, Math.cos(w) * 0.28);
+          o3.scale.set(1, 0.9 + ((i * 5 + c) % 7) * 0.13, 1);
+          o3.updateMatrix(); reeds.setMatrixAt(c * 14 + i, o3.matrix);
+        }
+      }
+      pond.add(reeds);
+      pond.add(blk(K, 0x5a3a1b, 0.07, 3, 0.07, -1.3, 1.7, 0));      // hai cột biển
+      pond.add(blk(K, 0x5a3a1b, 0.07, 3, 0.07, 1.3, 1.7, 0));
+      pond.add(blk(K, 0x8c6a1a, 3.7, 1.5, 0.08, 0, 2.7, 0));        // khung biển
+      pond.add(sphM(K, 0xf4f4f0, 0.36, 1.2, 3.95, 0));              // con cò đậu trên biển
+      pond.add(blk(K, 0xf4f4f0, 0.07, 0.42, 0.07, 1.34, 4.2, 0));
+      pond.add(sphM(K, 0xf4f4f0, 0.16, 1.36, 4.42, 0));
+      pond.add(blk(K, 0xe08a1e, 0.22, 0.04, 0.04, 1.52, 4.41, 0));
+      pond.add(blk(K, 0x3a3a3a, 0.03, 0.36, 0.03, 1.2, 3.62, 0));
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 208;
+      const c2 = cv.getContext('2d');
+      c2.fillStyle = '#ffd23f'; c2.fillRect(0, 0, 512, 208);
+      c2.strokeStyle = '#b3261e'; c2.lineWidth = 10; c2.strokeRect(9, 9, 494, 190);
+      c2.fillStyle = '#b3261e'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
+      c2.font = 'bold 66px system-ui,sans-serif'; c2.fillText('SẮP CÓ METRO', 256, 80, 470);
+      c2.font = 'bold 34px system-ui,sans-serif'; c2.fillText('Lô góc, view hồ', 256, 152, 470);
+      const tex = new K.THREE.CanvasTexture(cv);
+      if ('colorSpace' in tex && K.THREE.SRGBColorSpace) tex.colorSpace = K.THREE.SRGBColorSpace;
+      const sg = new K.THREE.PlaneGeometry(3.5, 1.36), sm = new K.THREE.MeshBasicMaterial({ map: tex });
+      own.push(tex, sg, sm); st.own = own;
+      for (const k of [0, 1]) {
+        const m = new K.THREE.Mesh(sg, sm);
+        m.position.set(0, 2.7, k ? -0.06 : 0.06); m.rotation.y = k ? Math.PI : 0;
+        pond.add(m);
+      }
       pond.position.set(lot.x, groundAt(K, lot.x, lot.z), lot.z);
       placeMine(st, K, pond);
-      // Béo đứng ở điểm gặp (geometry mới => K.addProp)
-      st.beo = { x: spot.x + 1.5, z: spot.z - 1.0 };
+      // Béo đứng trên lề phía ao, không đứng dưới lòng đường
+      st.beo = { x: spot.x + 2, z: spot.z - 6 };
       K.addProp(K.makeNpc(0xffb84d, null, 'Béo'), st.beo.x, st.beo.z);
       // Ba điểm cứu nằm ở BA GÓC PHỐ CỔ (tọa độ tuyệt đối, snap về nút đường) —
       // cách lô đất từ vài trăm mét tới hơn km, 150 giây chỉ đủ cho MỘT điểm.
@@ -1263,7 +1318,7 @@ export const TYPES = {
         }
         return { x: p.x, z: p.z, kind: m.kind, label: m.label, en: m.en };
       });
-      K.setBeacon(st.targets.map((t) => ({ x: t.x, z: t.z, color: K.KIT.uiGold, h: 2.2 })));
+      K.setBeacon(st.targets.map((t) => ({ x: t.x, z: t.z, color: K.KIT.uiGold, h: 2.2, tag: { quan: 'Quán Bà Tư', xe: 'Cái xe', lan: 'Lan' }[t.kind], label: t.label })));
       K.toast('Lô đất là MỘT CÁI AO CÁ! Có ba lá cờ vàng ở phố cổ: quán nước, cái xe, tình bạn với Lan. Chỉ kịp cứu MỘT, tới cờ nào là cứu được cái đó.',
         'The plot is A FISH POND — with a "METRO COMING SOON" sign in the middle. Three golden flags spread across THREE corners of the Old Quarter: the drinks stand, the scooter, your friendship with Lan — there is time for only ONE. Reach one to save it.', '#ffd166');
     },
@@ -1314,6 +1369,8 @@ export const TYPES = {
     },
     end(st, def, K) {
       clearMine(st);
+      for (const o of st.own || []) o.dispose();
+      st.own = null;
     },
   },
 };

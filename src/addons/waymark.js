@@ -106,17 +106,17 @@ export function makePaint(THREE, color) {
 }
 
 // tên + "!" trên đầu người: sprite canvas, chỉ hiện khi gần (gọi setVisible)
-export function makeTag(THREE, text) {
+export function makeTag(THREE, text, plain) {
   const cv = document.createElement('canvas');
   cv.width = 256; cv.height = 72;
   const c2 = cv.getContext('2d');
   c2.font = 'bold 40px sans-serif';
   c2.textAlign = 'center'; c2.textBaseline = 'middle';
   c2.lineWidth = 6; c2.strokeStyle = 'rgba(0,0,0,0.85)';
-  const s = String(text || '') + ' !';
-  c2.strokeText(s, 128, 36);
+  const s = String(text || '') + (plain ? '' : ' !');
+  c2.strokeText(s, 128, 36, 246);
   c2.fillStyle = '#ffd166';
-  c2.fillText(s, 128, 36);
+  c2.fillText(s, 128, 36, 246);
   const tex = new THREE.CanvasTexture(cv);
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
   const sp = new THREE.Sprite(mat);

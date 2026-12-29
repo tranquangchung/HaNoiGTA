@@ -242,6 +242,11 @@ export function create(ctx) {
           beacons.push(pm);
         } else b = makePaint(THREE, col);    // giữa cầu/sàn: chỉ vạch sơn sát đất
       }
+      // several flags at once: a name over each says which is which
+      if (d.tag) {
+        const tg = makeTag(THREE, d.tag, true);
+        tg.position.y = 5.5; tg.scale.set(3.6, 1, 1); b.add(tg);
+      }
       addProp(b, bx, bz);
       beacons.push(b);
       beaconInfo.push({
@@ -1549,12 +1554,14 @@ export function create(ctx) {
     if (el.prompt) el.prompt.style.display = 'none';
   }
   // spots snap to road nodes, the middle of a crossing: stand on the pavement beside it
+  // somebody already sits here (street vendors use the same kerb search and get the same point)
+  const seatTaken = (x, z) => !!(ctx.sidejobs && ctx.sidejobs.seats && ctx.sidejobs.seats().some((v) => Math.hypot(v.x - x, v.z - z) < 2.6));
   function kerb(p) {
     const c = ctx.city || {};
-    if (!p || typeof c.offRoad !== 'function' || c.offRoad(p.x, p.z) > 0.8) return p;
+    if (!p || typeof c.offRoad !== 'function' || (c.offRoad(p.x, p.z) > 0.8 && !seatTaken(p.x, p.z))) return p;
     for (let r = 3; r <= 11; r += 0.5) for (let k = 0; k < 16; k++) {
       const x = p.x + Math.cos((k + 0.5) * Math.PI / 8) * r, z = p.z + Math.sin((k + 0.5) * Math.PI / 8) * r;
-      if (c.offRoad(x, z) < 1.6 || (c.waterAt && c.waterAt(x, z))) continue;
+      if (c.offRoad(x, z) < 1.6 || (c.waterAt && c.waterAt(x, z)) || seatTaken(x, z)) continue;
       const near = c.colliders && c.colliders.query ? c.colliders.query(x, z, 0.8) : null;
       if (near && near.length) continue;
       return Object.assign({}, p, { x, z });
