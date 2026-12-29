@@ -15,6 +15,11 @@
 import { KIT, LAYOUT, TUN, clamp, damp } from './00_const.js';
 import { collideCircle } from './32_vehicles.js';
 import { getLib } from '../world/35_chars.js';
+// VIEC code155 #4: mau/xe_ca.glb is outside the served root (assets are shared
+// and off-limits), so the police bike is the existing cub GLB, repainted white
+// with the light bar re-mounted over the handlebar. Box bike stays as fallback.
+import { upgradeScooter } from '../world/36_scooter.js';
+import { seatRider, aimArmsAtBars } from '../addons/biker.js';
 
 // round 4: cop riders render through 35_chars.js when the lib is loaded
 // (worker / suits / casual templates, dark-navy recolor + helmet)
@@ -123,20 +128,55 @@ export function createPolice(THREE, city, opts) {
       // goes 0.81 below the seat: 0.655 - 0.81 = -0.155. If the lib restores
       // root motion / applies DRIVE_DROP internally, change back to 0.235.
       cchar.group.position.set(0, -0.155, -0.12);
+      cchar.group.userData.bikeRider = true;   // code155: survive the bike swap
       body.add(cchar.group);
     } else {
-      add(gTorso, lam(KIT.copCloth), 0, 0.92, -0.12);
-      add(gHead, mSkin, 0, 1.22, -0.10);
-      add(new THREE.SphereGeometry(0.115, 10, 8), mHelmet, 0, 1.26, -0.10);
+      // box rider in its own tagged group so a successful bike swap keeps him
+      const fb = new THREE.Group();
+      fb.userData.bikeRider = true;
+      body.add(fb);
+      const addf = (geo, mat, px, py, pz) => {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(px, py, pz);
+        fb.add(m);
+        return m;
+      };
+      addf(gTorso, lam(KIT.copCloth), 0, 0.92, -0.12);
+      addf(gHead, mSkin, 0, 1.22, -0.10);
+      addf(new THREE.SphereGeometry(0.115, 10, 8), mHelmet, 0, 1.26, -0.10);
     }
     // light bar (per-chaser cloned materials so flash phase is independent)
-    add(gHbar, mDark, 0, 0.975, 0.28);                                     // handlebar under the hands
-    add(gStem, mDark, 0, 0.88, 0.37).rotation.x = -0.75;
-    add(gBar, mDark, 0, 1.06, 0.30);
+    const hbM = add(gHbar, mDark, 0, 0.975, 0.28);                         // handlebar under the hands
+    const stM = add(gStem, mDark, 0, 0.88, 0.37); stM.rotation.x = -0.75;
+    const barM = add(gBar, mDark, 0, 1.06, 0.30);
     const matL = lam(KIT.uiRed, KIT.uiRed);
     const matR = lam(0x38e1ff, 0x38e1ff);
-    add(gLight, matL, -0.11, 1.12, 0.30);
-    add(gLight, matR, 0.11, 1.12, 0.30);
+    const liL = add(gLight, matL, -0.11, 1.12, 0.30);
+    const liR = add(gLight, matR, 0.11, 1.12, 0.30);
+    // code155 #4: the bar rides above whatever handlebar the bike has
+    for (const m of [hbM, stM, barM, liL, liR]) m.userData.bikeRider = true;
+    // code155 r2: 'wave' (the real VN police motorbike) — the cub read as a
+    // bicycle next to the rider; flasher rack goes BEHIND the seat (VIEC r2),
+    // rider slides back onto the saddle after seatRider's forward hip offset.
+    upgradeScooter(THREE, body, 'wave', {
+      color: 0xe8ecef, lod: '', keepMats: true,
+      onSwap: (g2) => {
+        seatRider(THREE, body, cchar);
+        const u = body.userData, st = u.seat;
+        hbM.visible = false;                        // the bike has its own bars
+        if (cchar && cchar.group) {
+          cchar.group.position.z -= 0.14;           // sit ON the saddle, not ahead
+          aimArmsAtBars(THREE, body, cchar);        // re-aim hands at the grips
+        }
+        // flasher rack: post + bar mounted right behind the saddle (VIEC r2)
+        const bz = st ? st.z - 0.16 : -0.52, by = st ? st.y + 0.24 : 0.97;
+        stM.visible = true; stM.rotation.set(0, 0, 0);
+        stM.position.set(0, by - 0.14, bz + 0.02);
+        barM.position.set(0, by, bz);
+        liL.position.set(-0.11, by + 0.07, bz);
+        liR.position.set(0.11, by + 0.07, bz);
+      },
+    });   // load failed -> box bike + hand-placed rider stay, silently
     g.position.set(x, 0, z);
     g.rotation.y = heading;
     g.scale.setScalar(0.01);
@@ -152,10 +192,13 @@ export function createPolice(THREE, city, opts) {
   function buildCar(x, z, heading) {
     const g = new THREE.Group(), body = police.makeCar();
     g.add(body);
-    g.position.set(x, 0, z); g.rotation.y = heading; g.scale.setScalar(0.01);
+    g.position.set(x, 0, z); g.rotation.y = heading;   // code155: makeCar() returns metres now
     group.add(g);
     return { x, z, heading, speed: 0, steer: 0, throttle: 1, brake: 0, vx: 0, vz: 0,
-      targetSpeed: 12, group: g, body, matL: {}, matR: {}, char: null, car: true, phase: 0, mode: 'in', mt: 0 };
+      // code155 #4: flash materials come from the car body (baked or box)
+      targetSpeed: 12, group: g, body,
+      matL: (body.userData && body.userData.matL) || {}, matR: (body.userData && body.userData.matR) || {},
+      char: null, car: true, phase: 0, mode: 'in', mt: 0 };
   }
 
   function spawnChaser(x, z, car) {
