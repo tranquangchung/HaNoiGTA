@@ -117,9 +117,12 @@ export function create(ctx) {
   const cut = {};
   player.update = function (dt, input, c) {
     const v = ps.vehicle;
-    if (v && !ps.onFoot && tankOf(v) && fuelOf(v) <= 0 && (input.f || input.run)) {
+    if (v && !ps.onFoot && tankOf(v) && fuelOf(v) <= 0 && (input.f || input.run || input.b)) {
       Object.assign(cut, input);
       cut.f = 0; cut.run = 0;
+      // the down arrow still brakes a coasting bike, but a dry engine cannot reverse
+      const st = v.state, fwd = (st.vx || 0) * Math.sin(st.heading || 0) + (st.vz || 0) * Math.cos(st.heading || 0);   // speed is unsigned
+      if (input.b && fwd < 0.6) { cut.b = 0; cut.brake = 1; }
       const r = origUpdate.call(this, dt, cut, c);
       input.mouseDx = cut.mouseDx; input.mouseDy = cut.mouseDy;
       return r;
