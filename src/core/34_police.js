@@ -463,6 +463,9 @@ export function createPolice(THREE, city, opts) {
   // Purely additive: nothing in core calls it, so with no callers the behaviour
   // of this module is unchanged.
   police.addHeat = function (n, o) { if (o && o.steal) stolen = true; heat = clamp(heat + (n || 0), 0, cap()); if (o && o.ped) { police.pedT = t; violPed++; } if (o && o.steal) violSteal++; };
+  // redlight addon calls this when a red run was SEEN (cop or camera sign):
+  // the addon is the single judge (item 5), core only counts it for the ticket
+  police.noteRed = function () { violRed++; };
   // a taken bike is 3 stars at once, even in the gentle first missions where the
   // cap is 0 or 1: the owner is standing right there and calls it in
 
@@ -492,13 +495,10 @@ export function createPolice(THREE, city, opts) {
     bumpCd = Math.max(0, bumpCd - dt);
     fleeCd = Math.max(0, fleeCd - dt);
     graceT = Math.max(0, graceT - dt);
-    const light = ctx.traffic && ctx.traffic.lightsAt ? ctx.traffic.lightsAt(px, pz, 6) : null;
-    // both the road they came in on and the way they are heading must show red
-    if (light === 'red' && speed > 4 && ps.vehicle && !ps.onFoot &&
-        ctx.traffic.lightsAt(px, pz, 6, pvx / speed, pvz / speed) === 'red') {   // running across on foot is no offence
-      redT += dt;
-      if (redT > 0.35 && redCd <= 0) { heat = clamp(heat + 0.9, 0, cap()); redCd = 6; redT = 0; violRed++; }
-    } else redT = Math.max(0, redT - dt * 2);
+    // red-light judging lives in src/addons/redlight.js alone (item 5: one
+    // source — it counts crossings, checks who saw it, then calls addHeat and
+    // noteRed). The old inline judge here fined ANY red run with no witness
+    // requirement and missed left turns; removed, see police.noteRed above.
     if (speed < hs * 0.6 && police.tier < 4) heat = clamp(heat - 0.035 * dt, 0, cap());
     ps.heat = heat;
 

@@ -153,7 +153,10 @@ export function create(ctx) {
     if (ctx.traffic && ctx.traffic.lightLeft) return ctx.traffic.lightLeft(PX[i], PZ[i], 0.6);
     if (!(t0[i] === t0[i])) return -1;              // NaN: not learned yet
     const tr = ctx.traffic;
-    const r = DUR[cur[i]] - (tr.time - t0[i]);
+    // item 5 single source: cycle lengths come from 25_traffic.js; local DUR is
+    // only the no-traffic-module fallback
+    const c = tr && tr.GREEN ? [tr.GREEN, tr.AMBER, tr.LIGHT_CYCLE - tr.GREEN - tr.AMBER] : DUR;
+    const r = c[cur[i]] - (tr.time - t0[i]);
     return r < 0 ? 0 : r;
   }
 
@@ -234,6 +237,10 @@ export function create(ctx) {
     const seen = copNear(p.x, p.z, SEEN_R2) || !!(cs && cs.sees(p.x, p.z));
     if (seen && ctx.police && ctx.police.addHeat) {
       ctx.police.addHeat(0.6);
+      // the single judge (this addon) also feeds the police violation counter
+      // so the ticket line "Vượt đèn đỏ ×N" still works — 34_police.js no
+      // longer runs its own red-light judge (item 5: one source only).
+      if (ctx.police.noteRed) ctx.police.noteRed();
       toast('🚓 Công an đứng ngay đấy, thấy mày vượt đèn đỏ rồi!', 'A patrol car right next to you saw the red run!', '#ff5252');
     }
     // LOI #57 (GOPY D): residents film red-runners and post about it on Phây.
@@ -257,9 +264,10 @@ export function create(ctx) {
   // LOI 30 #21/#25: a red run counts ONLY when the player's own vehicle crosses
   // the stop line (STOP_R around the junction CENTRE, pole.cx/cz) while its heading
   // sees red, above 8 km/h, not reversing — and only once it actually reaches
-  // mid-junction going the same way (a >45° change of heading = turning: no
-  // count). Waiting at the line, being already inside when the light turns red,
-  // walking or pushing the bike never count; NPC vehicles are never scanned.
+  // mid-junction going straight OR LEFT (a RIGHT turn, crs clearly negative, is
+  // allowed on red: no count). Waiting at the line, being already inside when the
+  // light turns red, walking or pushing the bike never count; NPC vehicles are
+  // never scanned.
   function redRunScan(p) {
     if (p.dead || p.onFoot || !p.vehicle) {
       for (let k = 0; k < nNear; k++) { prevD[near[k]] = NaN; pend[near[k]] = 0; }
@@ -290,13 +298,20 @@ export function create(ctx) {
         } else pend[i] = 0;
         continue;
       }
-      if (pend[i] && d < MID_R) {
-        pend[i] = 0;
-        if (moving) {
-          const ux = v.vx / spd, uz = v.vz / spd;
-          const dot = ux * dirX[i] + uz * dirZ[i];
-          // still going the way it crossed: mid-junction, red was seen — count it
-          if (dot > 0.7 && gt - lastRun[i] >= 10) { lastRun[i] = gt; onRedRun(i); }
+      if (pend[i] && d < STOP_R) {
+        const ux = v.vx / spd, uz = v.vz / spd;
+        const dot = ux * dirX[i] + uz * dirZ[i];
+        // crs > 0 = turned LEFT since the line, crs < 0 = turned RIGHT (item 3:
+        // a right turn on red is allowed, straight AND left count as violations)
+        const crs = dirX[i] * uz - dirZ[i] * ux;
+        // still going the way it crossed: mid-junction, red was seen — count it.
+        // Straight: only once it reaches the middle (d < MID_R) — creeping over
+        // the line and stopping never counts. A car clearly TURNING LEFT (crs >
+        // 0.3) inside the junction counts right away: a left-turn arc can stay
+        // farther than MID_R from the centre the whole way through.
+        if (moving && dot > -0.2 && crs >= -0.2 && (d < MID_R || crs > 0.3)) {
+          pend[i] = 0;
+          if (gt - lastRun[i] >= 10) { lastRun[i] = gt; onRedRun(i); }
         }
       } else if (pend[i] && d > STOP_R + 6) pend[i] = 0;  // crossed but backed out / never reached
     }
@@ -466,6 +481,7 @@ export function create(ctx) {
       { key: '📱', vi: 'Thử thách vượt đèn đỏ: mở app 🚦 "Vượt đèn" trên điện thoại (hoặc bấm Y)', en: 'Red-light challenge: open the 🚦 app on your phone (or press Y)' },
       { key: '—', vi: 'Đồng hồ đếm ngược trên đèn luôn cùng màu với đèn đang sáng: đỏ, vàng, xanh', en: 'The countdown always matches the lit colour: red, amber, green' },
       { key: '🏅', vi: 'Thành tựu "Đèn đỏ chỉ là gợi ý": thắng thử thách vượt đèn đỏ', en: 'Achievement "Red is just a suggestion": win the red-light challenge' },
+      { key: '🚦', vi: 'Nhìn đèn quay về phía mình: đỏ thì dừng trước vạch — được rẽ phải khi đỏ; đi thẳng hay rẽ trái khi đỏ là vượt đèn đỏ', en: 'Watch the light facing you: red means stop before the line — a RIGHT turn on red is allowed; going straight or turning LEFT on red is a red-light run' },
     ],
     get achievement() { return { id: 'redrun5', vi: 'Đèn đỏ chỉ là gợi ý', en: 'Red is just a suggestion', unlocked: !!S.ach, at: S.achAt || 0 }; },
     get stats() { return { runs: S.runs, wins: S.wins, ach: S.ach, poles: N }; },
