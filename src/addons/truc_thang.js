@@ -562,6 +562,7 @@ export function create(ctx) {
       return true;
     }
     if (e.code === 'KeyE') { toast('Đang bay! Nhấn O để về bãi đáp.', '', '#9ad0ff'); return true; }
+    if (e.code === 'KeyB') { toast('Đang bay thì không mua bán được. Đáp xuống bãi đã.', 'No trading in mid-air — land first.', '#9ad0ff'); return true; }
     // swallow keys that must not fire mid-flight; arrows/Space/Shift pass through
     if (e.code === 'KeyK' || e.code === 'KeyT' || e.code === 'KeyB' || e.code === 'KeyL' ||
         e.code === 'KeyQ' || e.code === 'Tab' || e.code === 'KeyM') return true;

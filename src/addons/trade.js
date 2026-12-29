@@ -516,7 +516,7 @@ export function create(ctx) {
 
   function nearShop() {
     const ps = pstate();
-    if (!ps) return null;
+    if (!ps || (ps.vehicle && !ps.onFoot && ps.vehicle.type === 'heli')) return null;   // no trading from the air
     let best = null, bd = NEAR_R * NEAR_R;
     for (const s of shopsLive) {
       const d = (s.cx - ps.x) ** 2 + (s.cz - ps.z) ** 2;
