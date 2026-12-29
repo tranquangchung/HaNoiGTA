@@ -8,15 +8,18 @@
 import { TUN } from '../core/00_const.js';
 import { getLib } from '../world/35_chars.js';
 import { drawIcon, iconOff } from './mapicons.js';
+import { buildBooth } from './bot_ca.js';
 
 const SPACING = 95, SEE = 60, SHIFT = 6, SHARE = 0.7, FAR = 170;
 const CAMS = 8, CAM_GAP = 260, CAM_FEE = 50000, CAM_R = 28, CAM_CD = 20;
 
 export function create(ctx) {
   const THREE = ctx.THREE, city = ctx.city;
-  const posts = [];            // { x, z, ry, on }
+  const posts = [];            // { x, z, ry, on, n, bx, bz, bry, ox, oz, ory, cx, cz }
+                               // x,z,ry: officer now (in booth, or out when busy); ox..: door spot; bx..: booth
   const cams = [];             // { x, z, sig, boards, cd, told }
-  let mesh = null, wanted = null, scanT = 0;
+  let mesh = null, bmesh = null, bglass = null, wanted = null, scanT = 0, placed = false;
+  const BO = 0.71;             // booth collider half-width: octagon circumradius + 1 cm
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
   const P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
 
@@ -24,7 +27,7 @@ export function create(ctx) {
     x > o.minx - 0.5 && x < o.maxx + 0.5 && z > o.minz - 0.5 && z < o.maxz + 0.5 && o.miny < 1.8) &&
     !(city.waterAt && city.waterAt(x, z));
 
-  // on the pavement behind a signal post, facing the middle of the junction
+  // camera junctions: a board on every approach, none within 40 m of a booth post
   function choose() {
     const four = (city.lightsPoles || []).filter((p) => p.sig && p.sig.length > 3)
       .sort((a, b) => Math.hypot(a.cx - 560, a.cz + 250) - Math.hypot(b.cx - 560, b.cz + 250));
@@ -43,37 +46,126 @@ export function create(ctx) {
       if (boards.length < p.sig.length) continue;   // no camera that cannot announce itself
       cams.push({ x: p.cx, z: p.cz, sig: p.sig[0], boards, cd: 0, told: false });
     }
+  }
+
+  // A booth on the pavement at a signalised corner: >= 0.8 m back from the
+  // carriageway (offRoad >= 1.5 at the centre of a 1.3 m footprint), clear of
+  // colliders and water, a metre left for pedestrians. The officer then stands
+  // right next to the door, on the junction side, facing the junction. Every
+  // corner of a junction is tried before the spot is dropped. Runs on the
+  // first update tick, once dressing has registered its prop colliders.
+  function placePosts() {
+    const offRoad = city.offRoad || (() => 99);
+    const clear = (x, z, r) => !city.colliders.query(x, z, r).some((o) =>
+      o.maxy > 0.25 && o.miny < 2.4 && x + r > o.minx && x - r < o.maxx && z + r > o.minz && z - r < o.maxz);
+    // every thin post in the city: signal posts, street lamps, power poles
+    const poles = [];
+    for (const q of city.lightsPoles || []) {
+      poles.push([q.x, q.z]);
+      if (q.sig) for (const s of q.sig) poles.push([s.x, s.z]);
+    }
+    const A6 = 6 * Math.PI / 180;
     for (const p of city.lightsPoles || []) {
       if (!p.sig || !p.sig.length) continue;
       if (cams.some((c) => Math.hypot(c.x - p.cx, c.z - p.cz) < 40)) continue;
-      if (posts.some((q) => Math.hypot(q.x - p.cx, q.z - p.cz) < SPACING)) continue;
+      if (posts.some((q) => Math.hypot(q.bx - p.cx, q.bz - p.cz) < SPACING)) continue;
+      let done = false;
       for (const s of p.sig) {
         const dx = s.x - p.cx, dz = s.z - p.cz, l = Math.hypot(dx, dz) || 1;
-        // beside the signal post, not behind it
-        const at = [1, -1].map((k) => [s.x + dx / l * 0.7 + dz / l * k, s.z + dz / l * 0.7 - dx / l * k]).find((a) => freeAt(a[0], a[1]));
-        if (!at) continue;
-        const x = at[0], z = at[1];
-        posts.push({ x, z, ry: Math.atan2(-dx, -dz), on: false, n: posts.length });
-        break;
+        const ux = dx / l, uz = dz / l, tx = -uz, tz = ux;   // out of the junction / along the pavement
+        for (const d of [2.5, 3.3, 4.2, 1.7]) {
+          // lateral offsets tried first: seen from the junction centre a post
+          // must not stand in front of the booth (>= 6 deg apart, owner round 2)
+          for (const e of [3.2, -3.2, 1.8, -1.8, 4.8, -4.8, 0]) {
+            const x = s.x + ux * d + tx * e, z = s.z + uz * d + tz * e;
+            if (offRoad(x, z) < 1.5) continue;
+            if (city.waterAt && city.waterAt(x, z)) continue;
+            if (city.groundY && Math.abs(city.groundY(x, z) || 0) > 0.5) continue;
+            if (!clear(x, z, BO + 0.1)) continue;            // no pole, stall, tree or wall under it
+            if (posts.some((q) => Math.hypot(q.bx - x, q.bz - z) < SPACING)) continue;
+            // booth centre >= 2.5 m from every pole of the city
+            if (poles.some(([px, pz]) => Math.hypot(px - x, pz - z) < 2.5)) continue;
+            // and no signal post of this junction within 6 deg of the booth's bearing
+            const aB = Math.atan2(x - p.cx, z - p.cz);
+            if (p.sig.some((t) => { let da = Math.atan2(t.x - p.cx, t.z - p.cz) - aB; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; return Math.abs(da) < A6; })) continue;
+            const bry = Math.atan2(p.cx - x, p.cz - z);      // front face turned to the junction
+            // officer's door spot (used when a fine or a chase is on): beside
+            // the booth, 1.15 m out, outside its collider; idle he stands inside
+            const ox = x + 1.06 * Math.cos(bry) - 0.45 * Math.sin(bry);
+            const oz = z - 1.06 * Math.sin(bry) - 0.45 * Math.cos(bry);
+            const ory = Math.atan2(p.cx - ox, p.cz - oz);
+            if (!freeAt(ox, oz) || offRoad(ox, oz) < 0.3) continue;
+            let open = 0;                                    // keep >= 1 m for pedestrians
+            for (const w of [[tx, tz], [-tx, -tz], [-ux, -uz]])
+              if (offRoad(x + w[0] * 1.35, z + w[1] * 1.35) >= 0 && clear(x + w[0] * 1.35, z + w[1] * 1.35, 0.5)) open++;
+            if (open < 2) continue;
+            posts.push({ x, z, ry: bry, on: false, n: posts.length, bx: x, bz: z, bry, ox, oz, ory, cx: p.cx, cz: p.cz });
+            done = true; break;
+          }
+          if (done) break;
+        }
+        if (done) break;
       }
     }
+  }
+  // two InstancedMeshes for the whole city (solid + glass), nothing past 200 m
+  function buildBooths() {
+    if (!posts.length) return;
+    try {
+      const B = buildBooth(THREE), grp = ctx.scene || city.group;
+      bmesh = new THREE.InstancedMesh(B.solid, new THREE.MeshLambertMaterial({ vertexColors: true, map: B.tex }), posts.length);
+      bmesh.name = 'botca'; bmesh.frustumCulled = false;
+      // clear glass (owner round 2): the officer inside must read through it
+      bglass = new THREE.InstancedMesh(B.glass, new THREE.MeshLambertMaterial({ color: 0x9fc8dd, transparent: true, opacity: 0.18, depthWrite: false }), posts.length);
+      bglass.name = 'botca_glass'; bglass.frustumCulled = false;
+      grp.add(bmesh); grp.add(bglass);
+      // collider = the booth footprint, 1.5 m high: vehicles must stop on it, and
+      // (wanted.js losClear ignoring boxes under 1.6 m) it never blocks the officer's eyes
+      if (city.colliders && city.colliders.add)
+        for (const q of posts) city.colliders.add([q.bx - BO, 0, q.bz - BO], [q.bx + BO, 1.5, q.bz + BO], 'bốt công an');
+    } catch (e) { bmesh = bglass = null; }
   }
   const duty = (q) => {
     const st = ctx.state, k = Math.floor((st.dayT || 0) * 24 / SHIFT) + 4 * (st.dayN || 0);
     return ((q.n * 7 + k * 3) % 10) < SHARE * 10;
   };
-  // only the officers near enough to be seen are drawn
+  // owner round 2: an idle officer stands INSIDE his booth (chest-up through
+  // the glass, face to the junction); when the player is being fined or chased
+  // (heat/stars above 0) the on-duty officers nearby step out to the door spot
+  const busy = () => { const pl = ctx.police; return !!pl && ((pl.heat || 0) > 0.25 || (pl.stars || 0) > 0); };
+  // only the officers near enough to be seen are drawn; booths reach twice as far
   function draw() {
-    if (!mesh) return;
-    const p = ctx.player.state;
-    let n = 0;
+    const p = ctx.player.state, out = busy();
+    // every on-duty officer takes his current spot first (in booth, or out at
+    // the door while a fine/chase is on) so sees() and the tests never read a
+    // stale position, however far the player is
     for (const q of posts) {
-      if (!q.on || Math.hypot(q.x - p.x, q.z - p.z) > 130) continue;
-      P.set(q.x, 0, q.z); Q.setFromAxisAngle(UP, q.ry);
-      mesh.setMatrixAt(n++, M.compose(P, Q, ONE));
+      if (!q.on) continue;
+      const w = out && Math.hypot(q.bx - p.x, q.bz - p.z) < 90;
+      q.x = w ? q.ox : q.bx; q.z = w ? q.oz : q.bz; q.ry = w ? q.ory : q.bry;
     }
-    mesh.count = n; mesh.visible = n > 0;
-    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh) {
+      let n = 0;
+      for (const q of posts) {
+        if (!q.on || Math.hypot(q.bx - p.x, q.bz - p.z) > 130) continue;
+        P.set(q.x, q.x === q.bx && q.z === q.bz ? 0.075 : 0, q.z); Q.setFromAxisAngle(UP, q.ry);
+        mesh.setMatrixAt(n++, M.compose(P, Q, ONE));
+      }
+      mesh.count = n; mesh.visible = n > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    if (bmesh) {
+      let n = 0;
+      for (const q of posts) {
+        if (Math.hypot(q.bx - p.x, q.bz - p.z) > 200) continue;
+        P.set(q.bx, 0, q.bz); Q.setFromAxisAngle(UP, q.bry);
+        const mm = M.compose(P, Q, ONE);
+        bmesh.setMatrixAt(n, mm); bglass.setMatrixAt(n, mm); n++;
+      }
+      bmesh.count = n; bmesh.visible = n > 0;
+      bglass.count = n; bglass.visible = n > 0;
+      bmesh.instanceMatrix.needsUpdate = true; bglass.instanceMatrix.needsUpdate = true;
+    }
   }
   function refresh(all) {
     const p = ctx.player.state;
@@ -163,15 +255,7 @@ export function create(ctx) {
       choose();
       wanted = (ctx.addons || []).find((a) => a && a.id === 'wanted') || null;
       if (wanted && wanted.sightHooks) wanted.sightHooks.push((x, z) => sees(x, z));
-      try {
-        const lib = getLib();
-        const geo = lib.bake(5, 'stand', 2, { shirt: 0xcfa23a, pants: 0xbd922f, shoes: 0x0e0e0e, hat: 0xf4f4f0 });
-        mesh = new THREE.InstancedMesh(geo, lib.material, posts.length);
-        mesh.name = 'csgt';
-        mesh.frustumCulled = false;
-        (ctx.scene || city.group).add(mesh);
-      } catch (e) { mesh = null; }
-      refresh(true); draw();
+      placed = false;   // posts, booths and colliders wait for the first update tick
       if (cams.length) try { buildCams(); } catch (e) { cams.length = 0; }    // no boards, no fines
       if (ctx.hud && ctx.hud.addMapLayer) ctx.hud.addMapLayer((g, W2M, S, big) => {
         if (iconOff('camera')) return;
@@ -186,6 +270,20 @@ export function create(ctx) {
       });
     },
     update(h) {
+      if (!placed) {
+        placed = true;
+        placePosts();
+        try {
+          const lib = getLib();
+          const geo = lib.bake(5, 'stand', 2, { shirt: 0xcfa23a, pants: 0xbd922f, shoes: 0x0e0e0e, hat: 0xf4f4f0 });
+          mesh = new THREE.InstancedMesh(geo, lib.material, Math.max(1, posts.length));
+          mesh.name = 'csgt';
+          mesh.frustumCulled = false;
+          (ctx.scene || city.group).add(mesh);
+        } catch (e) { mesh = null; }
+        buildBooths();
+        refresh(true); draw();
+      }
       camTick(h);
       scanT -= h;
       if (scanT > 0) return;
