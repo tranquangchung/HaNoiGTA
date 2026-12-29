@@ -274,7 +274,7 @@ export function create(ctx) {
   function sitDown() {
     const p = P(), st = p && p.state;
     if (!st || !nearStall()) return false;
-    if (p.vehicle && typeof p.detachVehicle === 'function') p.detachVehicle();
+    if (st.vehicle && typeof p.detachVehicle === 'function') p.detachVehicle();
     const stl = S.stall;
     p.teleport(stl.x, stl.z + 0.6, Math.PI);      // face the table
     S.phase = 'sitting';
@@ -343,8 +343,8 @@ export function create(ctx) {
     S.catchCd = CATCH_CD;
     // comic impound: park the bike crooked just past the barrier, hop off
     const p = P();
-    if (p.vehicle && p.vehicle.state) {
-      const v = p.vehicle.state;
+    if (ps.vehicle && ps.vehicle.state) {
+      const v = ps.vehicle.state;
       v.speed = 0; v.vx = 0; v.vz = 0;
       v.x = cp.x + cp.ux * 18 - cp.uz * (cp.w / 2 + 2);
       v.z = cp.z + cp.uz * 18 + cp.ux * (cp.w / 2 + 2);
@@ -390,10 +390,10 @@ export function create(ctx) {
       S.wobPhase += h * (2.5 + 3.5 * wob);
       const w = Math.sin(S.wobPhase) * wob;
       st.heading += w * 0.9 * h;
-      if (p.vehicle && p.vehicle.state) {
-        p.vehicle.state.heading += w * 0.8 * h;
+      if (st.vehicle && st.vehicle.state) {
+        st.vehicle.state.heading += w * 0.8 * h;
         const inp = ctx.input;
-        if (inp && (inp.b || inp.brake)) p.vehicle.state.speed += 4.5 * wob * h;
+        if (inp && (inp.b || inp.brake)) st.vehicle.state.speed += 4.5 * wob * h;
       }
     }
     // night breathalyzer checkpoints
@@ -403,7 +403,7 @@ export function create(ctx) {
         const dx = st.x - cp.x, dz = st.z - cp.z;
         if (dx * dx + dz * dz > CATCH_R * CATCH_R) continue;
         if (S.catchCd > 0 || cp.cool > 0) continue;
-        if (p.vehicle) {
+        if (st.vehicle) {
           if (S.drunk >= 0.5) caught(cp);
           else if (!cp.passed) {
             cp.passed = true;
