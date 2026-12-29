@@ -889,7 +889,12 @@ export const TYPES = {
       // Bàn bán + băng rôn + sổ đỏ: sâu hơn spot ~30 m, ép lên đất khô rồi SNAP
       // về nút đường — đích phải tới được bằng đường thật (city test).
       const dp = K.dryPoint(spot.x + 30, spot.z + 22);
-      const t = K.snapPoint(dp.x, dp.z);
+      const t0 = K.snapPoint(dp.x, dp.z);
+      // VIEC 2026-12-29 (đồ đạc giữa lòng đường): bàn bán đất không nằm giữa tim
+      // đường — đẩy ra khoảnh trống gần nhất, mặt bàn (mặt trước +z local) hướng ra
+      // đường; null thì giữ nguyên như cũ.
+      const cs = K.clearSpot(t0.x, t0.z, 3.4, 30);
+      const t = cs ? { x: cs.x, z: cs.z, fx: cs.fx, fz: cs.fz } : { x: t0.x, z: t0.z, fx: 0, fz: 1 };
       st.table = t;
       const tg = new K.THREE.Group();
       tg.add(blk(K, 0x8a5a2b, 3.2, 0.12, 1.1, 0, 0.78, 0));        // mặt bàn
@@ -900,9 +905,10 @@ export const TYPES = {
       tg.add(blk(K, 0x5a3a1b, 0.1, 2.2, 0.1, 2.4, 1.1, -1.3));
       tg.add(blk(K, 0xc22b3f, 5.0, 1.6, 0.06, 0, 2.4, -1.3));      // băng rôn
       tg.position.set(t.x, groundAt(K, t.x, t.z), t.z);
+      tg.rotation.y = Math.atan2(t.fx, t.fz);   // mặt bàn hướng ra đường
       placeMine(st, K, tg);
-      // Chị Hằng Sổ Đỏ ngồi sau bàn
-      st.hang = { x: t.x, z: t.z - 1.5 };
+      // Chị Hằng Sổ Đỏ ngồi sau bàn (phía ngược đường so với mặt bàn)
+      st.hang = { x: t.x - t.fx * 1.5, z: t.z - t.fz * 1.5 };
       K.addProp(K.makeNpc(0xd4506a, null, 'Hằng'), st.hang.x, st.hang.z);
       K.setBeacon([{ x: t.x, z: t.z, color: K.KIT.uiGold, h: 2.4 }]);
       // Đám đông: NPC rải quanh bàn (minSep P.sep, tránh điểm đã chiếm), 3 người cầm
@@ -1021,7 +1027,11 @@ export const TYPES = {
       st.stalls = P.stalls.map((s, i) => {
         const a = GA * i + 0.4;
         const r = 16 + i * 9;
-        const p = spreadPoint(spot.x + Math.cos(a) * r, spot.z + Math.sin(a) * r, P.sep, taken, K);
+        const p0 = spreadPoint(spot.x + Math.cos(a) * r, spot.z + Math.sin(a) * r, P.sep, taken, K);
+        // VIEC 2026-12-29 (đồ đạc giữa lòng đường): sạp quà không nằm giữa tim
+        // đường — đẩy ra khoảnh trống gần nhất, mặt bàn (+z local) hướng ra đường.
+        const cs = K.clearSpot(p0.x, p0.z, 1.9, 25);
+        const p = cs ? { x: cs.x, z: cs.z, fx: cs.fx, fz: cs.fz } : { x: p0.x, z: p0.z, fx: 0, fz: 1 };
         taken.push(p);
         const g = new K.THREE.Group();
         g.add(blk(K, 0x8a5a2b, 1.7, 0.1, 0.9, 0, 0.76, 0));        // mặt bàn
@@ -1031,8 +1041,10 @@ export const TYPES = {
         g.add(blk(K, s.col, 1.5, 0.7, 0.05, 0, 1.75, -0.55));      // biển bảng
         g.add(sphM(K, s.kind === 'auth' ? 0xe75480 : s.kind === 'fake' ? 0xc084fc : 0x9aa0a6, 0.5, 0.3, 0.95, 0.1)); // túi
         g.position.set(p.x, groundAt(K, p.x, p.z), p.z);
+        g.rotation.y = Math.atan2(p.fx, p.fz);   // mặt bàn hướng ra đường
         placeMine(st, K, g);
-        const sl = { x: p.x - 0.2, z: p.z - 1.3 };
+        // chủ sạp đứng sau bàn (phía ngược đường) — cùng phép quay với group
+        const sl = { x: p.x - 0.2 * p.fz - 1.3 * p.fx, z: p.z + 0.2 * p.fx - 1.3 * p.fz };
         K.addProp(K.makeNpc(sellCols[i % sellCols.length], null), sl.x, sl.z);
         return { x: p.x, z: p.z, kind: s.kind, cost: s.cost, price: s.price, pitch: s.pitch, told: false };
       });
@@ -1098,7 +1110,12 @@ export const TYPES = {
       // nghe, Quang Xích, vòng tuần tra) đều tương đối q nên snap không phá công
       // thức chắn tầm nhìn. Geometry riêng → st.mine, end() dọn bằng clearMine.
       const dp = K.dryPoint(spot.x + 34, spot.z + 18);
-      const q = K.snapPoint(dp.x, dp.z);
+      const q0 = K.snapPoint(dp.x, dp.z);
+      // VIEC 2026-12-29 (đồ đạc giữa lòng đường): quán hẻm không nằm giữa tim
+      // đường — tìm khoảnh trống trong bán kính 120 m (quanh điểm cũ, theo yêu
+      // cầu khu phố cổ), mặt quán hướng ra đường; null thì giữ nguyên như cũ.
+      const cs = K.clearSpot(q0.x, q0.z, 4.0, 120);
+      const q = cs ? { x: cs.x, z: cs.z, fx: cs.fx, fz: cs.fz } : { x: q0.x, z: q0.z, fx: 0, fz: 1 };
       st.q = q;
       const g = new K.THREE.Group();
       g.add(blk(K, 0x8a5a2b, 2.2, 0.1, 1.1, 0, 0.76, 0));        // mặt bàn
@@ -1108,6 +1125,7 @@ export const TYPES = {
       g.add(blk(K, 0x5a3a1b, 0.09, 2.2, 0.09, 1.3, 1.1, -0.9));  // cột 2
       g.add(blk(K, 0xb0413e, 3.0, 0.08, 2.0, 0, 2.25, 0));       // mái che đỏ
       g.position.set(q.x, groundAt(K, q.x, q.z), q.z);
+      g.rotation.y = Math.atan2(q.fx, q.fz);   // mặt quán hướng ra đường
       placeMine(st, K, g);
       // Quang Xích gọi điện ở phía BẮC quán (khứa tuần tra phía đó)
       st.tung = { x: q.x, z: q.z - 3.5 };
@@ -1118,19 +1136,42 @@ export const TYPES = {
       // Điểm nghe lén: NAM quán — quán chắn giữa người nghe và hai tên canh
       st.eave = { x: q.x, z: q.z + 2.8 };
       K.setBeacon([{ x: st.eave.x, z: st.eave.z, color: K.KIT.uiGold, h: 2.2 }]);
-      // Hai tên canh đường tuần tra hai hướng, mặt quay theo hướng đi
+      // Hai tên canh đường tuần tra hai hướng, mặt quay theo hướng đi.
+      // VIEC 2026-12-29: quán đã dời khỏi tim đường — vòng 8 góc quanh quán tìm
+      // hướng tuần tra không cắt nhà/nước (quét collider mỗi 0.5 m); không chọn
+      // được thì dùng bố cục gốc tịnh tiến theo q.
       const wcols = [0x7a4a3a, 0x4a6a7a];
-      const wps = [
-        [{ x: q.x - 10, z: q.z - 8 }, { x: q.x + 10, z: q.z - 8 }],
-        [{ x: q.x + 9, z: q.z + 1 }, { x: q.x + 9, z: q.z + 9 }],
-      ];
+      const city = K.ctx.city || {};
+      const segFree = (ax, az, bx, bz) => {
+        const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5));
+        for (let i = 0; i <= n; i++) {
+          const px = ax + (bx - ax) * i / n, pz = az + (bz - az) * i / n;
+          try {
+            if (city.waterAt && city.waterAt(px, pz)) return false;
+            const near = city.colliders && city.colliders.query ? city.colliders.query(px, pz, 0.5) : null;
+            if (near && near.length) return false;
+          } catch (e) { return false; }
+        }
+        return true;
+      };
+      const baseWps = [[{ x: -10, z: -8 }, { x: 10, z: -8 }], [{ x: 9, z: 1 }, { x: 9, z: 9 }]];
+      let wps = null;
+      for (let k = 0; k < 8 && !wps; k++) {
+        const a = k * Math.PI / 4, ca = Math.cos(a), sa = Math.sin(a);
+        const cand = baseWps.map((w) => w.map((pt) => ({
+          x: q.x + pt.x * ca + pt.z * sa,
+          z: q.z - pt.x * sa + pt.z * ca,
+        })));
+        if (cand.every((w) => segFree(w[0].x, w[0].z, w[1].x, w[1].z))) wps = cand;
+      }
+      if (!wps) wps = baseWps.map((w) => w.map((pt) => ({ x: q.x + pt.x, z: q.z + pt.z })));
       st.watches = wps.map((w, i) => {
         const obj = K.makeNpc(wcols[i], null);
         K.addProp(obj, w[0].x, w[0].z);
+        const dx = w[1].x - w[0].x, dz = w[1].z - w[0].z, dl = Math.hypot(dx, dz) || 1;
         return {
           x: w[0].x, z: w[0].z, obj,
-          fx: (w[1].x - w[0].x) > 0 ? 1 : 0,
-          fz: (w[1].z - w[0].z) > 0 ? 1 : 0,
+          fx: dx / dl, fz: dz / dl,
           wps: w, wi: 0,
         };
       });
@@ -1299,7 +1340,12 @@ export const TYPES = {
         { kind: 'lan', label: 'tình bạn với Lan', en: 'your friendship with Lan', x: 754, z: -122 },
       ];
       st.targets = plan.map((m) => {
-        const p = K.snapPoint(m.x, m.z);
+        const p0 = K.snapPoint(m.x, m.z);
+        // VIEC 2026-12-29 (đồ đạc giữa lòng đường): quán nước và chiếc xe không
+        // nằm giữa tim đường — đẩy ra khoảnh trống gần nhất, hướng ra đường.
+        // Điểm Lan là người đứng (không phải đồ đạc) — giữ nguyên như cũ.
+        const cs = m.kind === 'lan' ? null : K.clearSpot(p0.x, p0.z, m.kind === 'quan' ? 2.4 : 1.4, 30);
+        const p = cs ? { x: cs.x, z: cs.z, fx: cs.fx, fz: cs.fz } : { x: p0.x, z: p0.z, fx: 0, fz: 1 };
         if (m.kind === 'quan') {
           const g = new K.THREE.Group();
           g.add(blk(K, 0x8a5a2b, 1.6, 0.1, 0.9, 0, 0.75, 0));       // mặt bàn
@@ -1308,10 +1354,14 @@ export const TYPES = {
           g.add(blk(K, 0x5a3a1b, 0.09, 2.2, 0.09, 0, 1.1, 0));      // cột dù
           g.add(blk(K, 0xd53a3a, 2.6, 0.08, 2.6, 0, 2.2, 0));       // ô dù đỏ
           g.position.set(p.x, groundAt(K, p.x, p.z), p.z);
+          g.rotation.y = Math.atan2(p.fx, p.fz);   // mặt quán hướng ra đường
           placeMine(st, K, g);
-          K.addProp(K.makeNpc(0xe07b39, null), p.x + 1.3, p.z + 1.3); // chủ quán
+          // chủ quán đứng chéo sau bàn (phía ngược đường) — cùng phép quay
+          K.addProp(K.makeNpc(0xe07b39, null), p.x + 1.3 * (p.fx + p.fz), p.z + 1.3 * (p.fz - p.fx)); // chủ quán
         } else if (m.kind === 'xe') {
-          K.addProp(K.makeParkedScooter(0x3a7bd5), p.x, p.z);        // chiếc xe thế chấp
+          const sc = K.makeParkedScooter(0x3a7bd5);
+          K.addProp(sc, p.x, p.z);                            // chiếc xe thế chấp
+          sc.rotation.y = Math.atan2(p.fx, p.fz);             // đầu xe hướng ra đường
         } else {
           K.addProp(K.makeNpc(0xe75480, null, 'Lan'), p.x, p.z);            // Lan chờ
         }

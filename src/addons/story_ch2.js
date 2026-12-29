@@ -411,8 +411,17 @@ export const SPOTS = {
 // Lưu ý: khung (curUpd) đã tự cộng st.t mỗi tick — tick của chương KHÔNG cộng lại.
 
 // Hai bát phở đặt ở điểm trả hàng (khối đơn giản, dropProp của khung sẽ dispose).
-function addBowls(K, x, z) {
-  for (const o of [[0, 0], [2.2, 1.1]]) {
+// VIEC 2026-12-29: có face ({fx,fz} hướng ra đường) thì cặp bát xếp song song
+// lề (offset vuông góc với hướng đường) để cả hai bát ra khỏi tim đường.
+function addBowls(K, x, z, face) {
+  let o2 = [2.2, 1.1];
+  if (face) {
+    const L = Math.hypot(o2[0], o2[1]);
+    let px = face.fz, pz = -face.fx;                 // vuông góc hướng ra đường
+    if (px * o2[0] + pz * o2[1] < 0) { px = -px; pz = -pz; }
+    o2 = [px * L, pz * L];
+  }
+  for (const o of [[0, 0], o2]) {
     const g = new K.THREE.Group();
     const bowl = new K.THREE.Mesh(
       new K.THREE.CylinderGeometry(1.1, 0.7, 0.5, 12),
@@ -700,8 +709,13 @@ export const TYPES = {
       st.accSm = 0;
       st.hintT = -99;
       const d = K.dryPoint(spot.x + P.dx, spot.z + P.dz);
-      st.dest = K.snapPoint(d.x, d.z);
-      addBowls(K, st.dest.x, st.dest.z);
+      const d0 = K.snapPoint(d.x, d.z);
+      // VIEC 2026-12-29 (đồ đạc giữa lòng đường): điểm giao phở không nằm giữa
+      // tim đường — đẩy hai bát phở ra khoảnh trống gần nhất; xe vẫn tới được
+      // mép đường rồi lẻn vào (arriveR giữ nguyên). null thì giữ nguyên như cũ.
+      const cs = K.clearSpot(d0.x, d0.z, 2.0, 20);
+      st.dest = cs ? { x: cs.x, z: cs.z } : d0;
+      addBowls(K, st.dest.x, st.dest.z, cs);
       K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
     },
     tick(h, st, def, K) {
