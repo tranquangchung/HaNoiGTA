@@ -304,10 +304,12 @@ export function create(ctx) {
     dirty = true;
     maybeRob();
   }
-  let lastDayT = ctx.state.dayT || 0;
+  let lastDayT = ctx.state.dayT || 0, lastDayN = ctx.state.dayN || 0;
   function clockTick() {
     const dt = ctx.state.dayT || 0;
-    if (dt < lastDayT - 0.5) { S.day++; rollDay(); dirty = true; }
+    // dayN is the game's own day counter: it also ticks when you go to bed in the afternoon
+    const dn = ctx.state.dayN || 0;
+    if (dn !== lastDayN) { lastDayN = dn; S.day++; rollDay(); dirty = true; }
     lastDayT = dt;
     const ah = absHour();
     if (S.lastAbsHour == null || ah < S.lastAbsHour) S.lastAbsHour = ah;

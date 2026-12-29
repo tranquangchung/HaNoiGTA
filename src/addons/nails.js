@@ -748,7 +748,7 @@ export function create(ctx) {
       const pd = Math.hypot(ps.x - sc.x, ps.z - sc.z);
       const pspd = ps.speed || 0;   // NOTE: ps.vx/vz are NOT synced while riding — speed is
       const swing = (ps.attackT || 0) > lastAttack + 0.05 && ps.onFoot;
-      lastAttack = Math.max(lastAttack, ps.attackT || 0);
+      lastAttack = ps.attackT || 0;   // attackT counts down: a running max swallowed every punch after the first
       if (pd < 2.6 && !ps.onFoot && pspd > 4.5) endJob(true);
       else if (pd < 2.3 && ps.onFoot && swing) endJob(true);
       else {
@@ -863,7 +863,8 @@ export function create(ctx) {
             c.p.group.position.set(c.x, 0, c.z);
             c.p.group.rotation.y = c.h;
             if (c.p.char) c.p.char.setSpeed(sp);
-            if (d > 26) { disposePerson(c.p); biz.custs.splice(i, 1); }
+            if (d < 1 || Math.hypot(c.x - stall.x, c.z - stall.z) > 20) {   // walked off: frees the queue slot
+              disposePerson(c.p); biz.custs.splice(i, 1); }
           }
         }
         if (!biz.heatDone && biz.served >= 2) {

@@ -587,7 +587,7 @@ export function create(ctx) {
       if (v.state.occupied) v.moor();       // dropped by something else (death etc.)
       else idleTick(h);
       if (!hinted && ps.onFoot && !ps.vehicle && !ps.dead &&
-          Math.hypot(ps.x - dock.land.x, ps.z - dock.land.z) < 12) {
+          Math.hypot(ps.x - dock.land.x, ps.z - dock.land.z) < 5) {   // 12 m also covered the pedal-boat dock
         hinted = true;
         say('Thuyền thiên nga lớn — du lịch Hồ Tây ' + fmtVND(FEE) + ', nhấn E lên thuyền',
           'Big swan cruise boat — West Lake tour ' + fmtVND(FEE) + ', press E to board', '#ffd54a');

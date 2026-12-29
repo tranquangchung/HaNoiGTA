@@ -825,7 +825,7 @@ export function create(ctx) {
     deco = want === 'tet' ? buildTet() : want === 'trungthu' ? buildTrungThu() : buildQuocKhanh();
     if (announce) toast(NAMES[want][0], NAMES[want][1], want === 'quockhanh' ? '#ff5a4a' : '#ffd54a');
   }
-  let lastDayT = ctx.state.dayT || 0;
+  let lastDayT = ctx.state.dayT || 0, lastDayN = ctx.state.dayN || 0;
   let glowT = 0;
 
   const api = {
@@ -864,8 +864,9 @@ export function create(ctx) {
     start() { refresh(true); },
     update(h) {
       const dt = ctx.state.dayT || 0;
-      if (dt < lastDayT - 0.5) {                 // 06:00 wrap: a new day
-        S.day++; save(); refresh(true);
+      const dn = ctx.state.dayN || 0;            // the game's own day counter: 06:00, or a sleep until morning
+      if (dn !== lastDayN) {
+        lastDayN = dn; S.day++; save(); refresh(true);
       } else if (ctx.state.started) {
         // scheduled shows: Giao thừa at 00:00, weekend show at 21:00
         const crossed = (hh) => { const x = dayTAt(hh); return lastDayT < x && dt >= x; };

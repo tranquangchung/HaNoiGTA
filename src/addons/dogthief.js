@@ -486,7 +486,7 @@ export function create(ctx) {
       // player catch: ram him or punch him
       const pspd = ps.speed || 0;   // NOTE: ps.vx/vz are NOT synced while riding — speed is
       const swing = (ps.attackT || 0) > lastAttack + 0.05 && ps.onFoot;
-      lastAttack = Math.max(lastAttack, ps.attackT || 0);
+      lastAttack = ps.attackT || 0;   // attackT counts down: a running max swallowed every punch after the first
       if (pd < 2.6 && !ps.onFoot && pspd > 4.5) { doCatch('ram'); return; }
       if (pd < 2.3 && swing) { doCatch('punch'); return; }
       // fail conditions

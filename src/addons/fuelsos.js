@@ -632,7 +632,7 @@ export function create(ctx) {
   function key(e) {
     if (S.phase === 'idle') {
       if (e.code !== KEY || e.repeat) return false;
-      if (storyOn()) return true;   // item 18: no new fuel-SOS session during a story mission
+      if (storyOn()) return dryStopped();   // item 18: no new fuel-SOS session during a story mission
       if (!dryStopped()) return false;
       audioInit();
       return openChoose();
@@ -645,7 +645,7 @@ export function create(ctx) {
       const n = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code];
       if (n != null) { audioInit(); return chooseCaption(n); }
       if (e.code === 'Escape') { cancel('esc'); return true; }
-      return true;   // picking a caption: swallow the number keys
+      return /^(Digit|Numpad)\d$/.test(e.code);   // picking a caption: swallow the number keys only
     }
     if (e.code === 'Escape' && !e.repeat && S.panelVis) {
       if (S.phase === 'panel') { audioInit(); cancel('esc'); return true; }
