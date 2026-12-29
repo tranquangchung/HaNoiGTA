@@ -660,11 +660,6 @@ export function create(ctx) {
     key,
     start() {
       m = null; cdT = 0;
-      // phone app — no street spot, so Q/E/B stay free (VIEC code12)
-      const ph = (ctx.addons || []).find((a) => a.id === 'phone');
-      if (ph && typeof ph.registerApp === 'function') {
-        try { ph.registerApp({ id: 'dogthief', icon: '🐕', vi: 'Bắt trộm chó', en: 'Catch dog thieves', bg: 'linear-gradient(135deg,#6d4c41,#3e2723)', open: () => { take(); } }); } catch { /* optional */ }
-      }
     },
     update, frame,
     helpTitle: ['Bắt trộm chó', 'Dog thief'],
