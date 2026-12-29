@@ -145,14 +145,11 @@ export function create(ctx) {
     const tag = String(p.tag || ''), txt = (p.vi || '') + ' ' + (p.en || '');
     switch (tag) {
       case 'stamps': add('stampPosts', 1); if (!addon('collect')) setMax('stamps', get('stampPosts')); break;
-      case 'timetrial': add('trials', 1); break;
       case 'dogrescue': if (!lifeStats()) add('dogs', 1); break;
       case 'banhmi': if (!lifeStats()) add('banhmi', parseMoney(p.vi) || parseMoney(p.en)); break;
       case 'breathtest': add('breath', 1); break;
       case 'fuelsos': add('sos', 1); break;
       case 'thuoclao': add('laoHits', 1); break;   // thuoclao.js: first pipe hit
-      case 'tradeprofit': add('tradeProfit', parseMoney(p.vi) || parseMoney(p.en)); break;
-      case 'pawn': add('pawns', 1); break;
       case 'garage': if (/độ\s*3|stage\s*3/i.test(txt)) add('stage3', 1); break;
       case 'metro': add('metro', 1); break;
       case 'grab': add('grabPosts', 1); if (!ctx.grab) setMax('grab', get('grabPosts')); break;
@@ -169,7 +166,7 @@ export function create(ctx) {
   function trySubscribe() {
     if (subscribed || !ctx.feed || typeof ctx.feed.onPost !== 'function') return;
     subscribed = true;
-    try { ctx.feed.onPost(onPost); } catch { subscribed = false; }
+    try { (ctx.feed.onTry || ctx.feed.onPost)(onPost); } catch { subscribed = false; }
   }
 
   // ---------------------------------------------------------------- polling
@@ -203,7 +200,7 @@ export function create(ctx) {
     if (v) setMax('topKmh', Math.abs(s.speed || 0) * 3.6);
     if (v && wasOnFoot) add('rides', 1);
     wasOnFoot = !v;
-    if (ps.dead && !wasDead) add('deaths', 1);
+    if (ps.dead && !wasDead) { add('deaths', 1); maxStars = 0; }   // going down wipes the stars: that is no escape
     wasDead = !!ps.dead;
     setMax('maxMoney', ps.money || 0);
     for (const [k, x, z, r] of PLACES) {
@@ -223,6 +220,7 @@ export function create(ctx) {
     // missions
     const m = ctx.missions;
     if (m) { const d = val(m, 'doneIds'); if (d && typeof d.length === 'number') setMax('missions', d.length); }
+    try { setMax('missions', ctx.story.debug.info().done.length); } catch { /* story not ready */ }   // the missions of today live in the story
     // race
     const rs = ctx.race && ctx.race.state;
     if (rs) {

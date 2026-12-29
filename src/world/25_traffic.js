@@ -6,7 +6,7 @@ import { applyImpact } from '../core/32_vehicles.js';
 const LAMP_ON = [0xff0a12, 0xffb020, 0x3aff6e]; // red / amber / green
 const LAMP_OFF = 0x15171c;
 // s: green 10, amber 3, red 13. Two equal halves, so crossing roads alternate exactly.
-const LIGHT_CYCLE = 26, GREEN = 10, AMBER = 3;
+const LIGHT_CYCLE = 28, GREEN = 10, AMBER = 3;   // 1 s of all-red between the two roads, as on a real street
 const mod = (a, n) => ((a % n) + n) % n;
 
 // Minimal road graph used when city.roads is missing (standalone / stub safety).
@@ -40,25 +40,48 @@ export function buildTraffic(THREE, city, opts = {}) {
     _e.set(0, h, 0); _q.setFromEuler(_e); _v.set(x, y, z);
     _m.compose(_v, _q, _one); mesh.setMatrixAt(i, _m);
   }
-  // merge geos (position/normal/uv) into one non-indexed geometry
+  // merge geos (position/normal/uv, +color when any part carries one) into one
+  // non-indexed geometry; parts without color fall back to white
   function mergeGeos(list) {
-    const parts = []; let n = 0;
-    for (const g0 of list) { const g = g0.index ? g0.toNonIndexed() : g0; parts.push(g); n += g.attributes.position.count; }
+    const parts = []; let n = 0, hasC = false;
+    for (const g0 of list) { const g = g0.index ? g0.toNonIndexed() : g0; parts.push(g); n += g.attributes.position.count; if (g.attributes.color) hasC = true; }
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    const col = hasC ? new Float32Array(n * 3) : null;
     let o = 0;
     for (const g of parts) {
       const c = g.attributes.position.count;
       pos.set(g.attributes.position.array, o * 3);
       if (g.attributes.normal) nor.set(g.attributes.normal.array, o * 3);
       if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2);
+      if (col) { if (g.attributes.color) col.set(g.attributes.color.array, o * 3); else col.fill(1, o * 3, (o + c) * 3); }
       o += c;
     }
     const out = new THREE.BufferGeometry();
     out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    if (col) out.setAttribute('color', new THREE.BufferAttribute(col, 3));
     return out;
   }
+  // code148: vertex-colour helper for the near-LOD kit (white parts take the
+  // per-instance tint, dark parts stay dark under any tint)
+  const _pm = new THREE.Matrix4(), _pe = new THREE.Euler();
+  function vc(g, hex) {
+    if (g.index) g = g.toNonIndexed();
+    const n = g.attributes.position.count, a = new Float32Array(n * 3);
+    _c.setHex(hex);
+    for (let i = 0; i < n; i++) { a[i * 3] = _c.r; a[i * 3 + 1] = _c.g; a[i * 3 + 2] = _c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    return g;
+  }
+  function put(g, hex, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+    if (rx || ry || rz) { _pe.set(rx, ry, rz); g.applyMatrix4(_pm.makeRotationFromEuler(_pe)); }
+    g.translate(x, y, z);
+    return vc(g, hex);
+  }
+  const PB = (w, h, d, hex, x, y, z, rx, ry, rz) => put(new THREE.BoxGeometry(w, h, d), hex, x, y, z, rx, ry, rz);
+  const PC = (rt, rb, h, seg, hex, x, y, z, rx, ry, rz, open, ts, tl) =>
+    put(new THREE.CylinderGeometry(rt, rb, h, seg, 1, !!open, ts, tl), hex, x, y, z, rx, ry, rz);
   // Standard (not Lambert): slight emissive keeps the stylized flat look readable
   const lam = (c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.16, roughness: 0.55, metalness: 0.05 });
   function inst(geo, mat, count, colors) {
@@ -166,15 +189,19 @@ export function buildTraffic(THREE, city, opts = {}) {
   const NH = heads.length;
   const junctions = poles.map((p) => ({ x: p.x, z: p.z, cx: p.cx === undefined ? p.x : p.cx, cz: p.cz === undefined ? p.z : p.cz,
     dx: p.dx === undefined ? 0 : p.dx, dz: p.dz === undefined ? 1 : p.dz, off: rng() * LIGHT_CYCLE, st: ['', ''] }));
-  const poleGeo = new THREE.CylinderGeometry(0.07, 0.1, 6.4, 6, 1, true);
-  // signal head: a four-sided housing round the pole, so it reads from every
-  // approach. One lamp instance = the two opposite faces that look along one road.
-  const HEAD_Y = 4.95, LAMP_DY = 0.54;
+  const poleGeo = mergeGeos([new THREE.CylinderGeometry(0.07, 0.1, 6.4, 6, 1, true),
+    new THREE.CylinderGeometry(0.045, 0.06, 2.5, 5, 1, true).rotateZ(Math.PI / 2).translate(-1.22, 3.05, 0)]);   // the arm over the lane
+  // signal head: lamps on ONE face, turned to the drivers it speaks to; the back is dark and
+  // side hoods hide the lamps from the crossing road.
+  const HEAD_Y = 5.2, LAMP_DY = 0.54;
   const plateGeo = mergeGeos([
     new THREE.BoxGeometry(0.62, 1.74, 0.62),
     new THREE.BoxGeometry(0.78, 0.06, 0.78).translate(0, 0.9, 0),     // cap
+    new THREE.BoxGeometry(0.05, 2.3, 0.4).translate(-0.285, -0.3, 0.5), // hoods
+    new THREE.BoxGeometry(0.05, 2.3, 0.4).translate(0.285, -0.3, 0.5),
+    new THREE.BoxGeometry(0.62, 0.46, 0.5).translate(0, -1.17, 0.02),  // countdown box
   ]);
-  const lampGeo = mergeGeos([0, 1].map((k) => new THREE.CircleGeometry(0.21, 9).translate(0, 0, 0.325).rotateY(k * Math.PI)));
+  const lampGeo = new THREE.CircleGeometry(0.23, 12).translate(0, 0, 0.325);
   const poleMesh = inst(poleGeo, lam(KIT.pole), NH);
   const plateMesh = inst(plateGeo, lam(0x23262c), NH);
   poleMesh.userData.thin = plateMesh.userData.thin = { k: 420 };   // 39_trim.js: only what the camera can see
@@ -184,9 +211,10 @@ export function buildTraffic(THREE, city, opts = {}) {
   const lampMesh = inst(lampGeo, lampMat, NH * 6, lampCols);
   lampMesh.userData.noCast = true;      // flat discs on the housing, whose shadow covers theirs
   for (let j = 0; j < NH; j++) {
-    const { x: px, z: pz, ry } = heads[j];
-    setInst(poleMesh, j, px, 3.2, pz, 0);
-    setInst(plateMesh, j, px, HEAD_Y, pz, ry);
+    const h = heads[j];
+    if (h.hx === undefined) { h.hx = h.x - Math.cos(h.ry || 0) * 2.4; h.hz = h.z + Math.sin(h.ry || 0) * 2.4; }
+    setInst(poleMesh, j, h.x, 3.2, h.z, h.ry || 0);
+    setInst(plateMesh, j, h.hx, HEAD_Y, h.hz, h.ry || 0);
   }
   // the two face pairs of a head: ry (road the post was aligned to) and across it
   const faceAxis = heads.map(() => 0);
@@ -205,7 +233,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     const v = lampTrim && lampTrim.view;
     let n = 0;
     for (let j = 0; j < NH; j++) {
-      const { x, z, ry } = heads[j];
+      const { hx: x, hz: z, ry } = heads[j];
       if (v && v.x < 1e8 && ((x - v.x) ** 2 + (z - v.z) ** 2 > 450 * 450 || !lampTrim.sees(x, z, 1))) continue;
       // One post shows ONE road: only the stack facing its own road is drawn.
       // The crossed stack used to glow beside it (both roads on one post), so a
@@ -374,6 +402,67 @@ export function buildTraffic(THREE, city, opts = {}) {
   const scLightGeo = new THREE.BoxGeometry(0.16, 0.12, 0.1);
   const scLightMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff2cc).multiplyScalar(1.6) });
   const scLight = inst(scLightGeo, scLightMat, N_SCOOT);
+
+  // ---- code148: near LOD (within 30 m) — cub-style bike + detailed rider ----
+  // vertex-coloured kit: white parts take the instance tint (bike paint, shirt,
+  // skin, helmet), dark parts (tyres, seat, gloves, eyes) stay dark under it.
+  // ~650 tris per bike+rider, 4 draw calls; >30 m keeps the old boxes.
+  const PNT = 0xffffff, TIRE = 0x181a1e, CHR = 0x9aa0a6, DK = 0x23252a, SEA = 0x2b2420;
+  const scNearGeo = mergeGeos([
+    PC(0.28, 0.28, 0.09, 10, TIRE, 0, 0.3, 0.62, 0, 0, Math.PI / 2),          // front wheel
+    PC(0.28, 0.28, 0.09, 10, TIRE, 0, 0.3, -0.62, 0, 0, Math.PI / 2),         // rear wheel
+    PB(0.05, 0.55, 0.06, DK, 0, 0.6, 0.58, -0.25),                            // front fork
+    PB(0.2, 0.05, 0.36, PNT, 0, 0.52, 0.62, -0.15),                           // front fender
+    PC(0.24, 0.2, 0.6, 6, PNT, 0, 0.74, 0.4, 0.18, 0, 0, true, -1.0, 2.0),    // curved leg shield
+    PB(0.09, 0.32, 0.09, PNT, 0, 0.92, 0.46, -0.2),                           // steering column
+    PB(0.22, 0.14, 0.14, PNT, 0, 0.94, 0.54, -0.12),                          // headlamp cowl
+    PB(0.14, 0.1, 0.03, 0xf2ecc8, 0, 0.93, 0.62),                             // headlamp lens
+    PC(0.02, 0.02, 0.56, 6, DK, 0, 1.05, 0.44, 0, 0, Math.PI / 2),            // handlebar
+    PB(0.02, 0.15, 0.02, DK, -0.21, 1.13, 0.43), PB(0.02, 0.15, 0.02, DK, 0.21, 1.13, 0.43),
+    PB(0.09, 0.06, 0.02, DK, -0.21, 1.21, 0.43), PB(0.09, 0.06, 0.02, DK, 0.21, 1.21, 0.43),   // mirrors
+    PB(0.26, 0.06, 0.5, DK, 0, 0.42, 0.1),                                    // floorboard
+    PB(0.18, 0.18, 0.75, PNT, 0, 0.55, -0.1),                                 // frame spine
+    PB(0.06, 0.24, 0.5, PNT, -0.16, 0.62, -0.35), PB(0.06, 0.24, 0.5, PNT, 0.16, 0.62, -0.35),
+    PB(0.3, 0.16, 0.42, PNT, 0, 0.68, -0.5),                                  // rear cowl
+    PB(0.3, 0.09, 0.62, SEA, 0, 0.84, -0.28),                                 // seat
+    PB(0.2, 0.05, 0.3, PNT, 0, 0.62, -0.78, 0.12),                            // rear fender
+    PB(0.12, 0.06, 0.03, 0xb01818, 0, 0.72, -0.86),                           // tail light
+    PC(0.04, 0.045, 0.5, 6, CHR, 0.18, 0.34, -0.5, Math.PI / 2 - 0.1),        // exhaust
+  ]);
+  // rider: shirt = instance tint, arms end on the bar grips with dark gloves,
+  // denim legs down to the floorboard, feet on the boards
+  const scNearRiderGeo = mergeGeos([
+    put(new THREE.CapsuleGeometry(0.15, 0.34, 3, 8), PNT, 0, 0.97, -0.02),
+    ...[-1, 1].flatMap((s) => [
+      vc(limb(0.045, [s * 0.15, 1.18, 0.0], [s * 0.28, 1.06, 0.2]), PNT),
+      vc(limb(0.04, [s * 0.28, 1.06, 0.2], [s * 0.26, 1.04, 0.4]), PNT),
+      put(new THREE.IcosahedronGeometry(0.05, 0), 0x26282c, s * 0.26, 1.04, 0.42),   // gloved hands
+      vc(limb(0.06, [s * 0.1, 0.8, 0.02], [s * 0.13, 0.66, 0.28]), 0x2c3a55),   // thigh
+      vc(limb(0.05, [s * 0.13, 0.66, 0.28], [s * 0.13, 0.42, 0.2]), 0x2c3a55),  // shin
+      PB(0.09, 0.06, 0.2, DK, s * 0.13, 0.4, 0.24),                             // shoe
+    ]),
+  ]);
+  // head: skin tint + static dark eyes (multiply keeps them dark under any tint)
+  const scNearHeadGeo = mergeGeos([
+    put(new THREE.SphereGeometry(0.115, 8, 6), PNT, 0, 1.42, 0),
+    PB(0.028, 0.032, 0.02, 0x14161a, -0.045, 1.45, 0.112), PB(0.028, 0.032, 0.02, 0x14161a, 0.045, 1.45, 0.112),
+    PB(0.06, 0.014, 0.02, 0x2a1e16, 0, 1.49, 0.1),                              // unibrow hint
+  ]);
+  // code148: rim raised above the eyes + band only round the back so the face
+  // and eyes stay visible under the helmet
+  const scNearHelmGeo = mergeGeos([
+    put(new THREE.SphereGeometry(0.135, 10, 5, 0, TAU, 0, Math.PI / 2), PNT, 0, 1.47, -0.01),
+    PC(0.137, 0.137, 0.05, 10, PNT, 0, 1.465, -0.01, 0, 0, 0, true, Math.PI / 2, Math.PI),
+    PB(0.16, 0.02, 0.08, 0x2a2c30, 0, 1.485, 0.12),                             // peak
+  ]);
+  // helmet palette without touching the rng stream (deterministic by slot)
+  const HELM = [0xd8402a, 0x2f6ea5, 0xe8e4da, 0x22242a, 0x3f9b57, 0xe0a52c, 0x8ab4f8];
+  const triN = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;   // code148: tri budget hook
+  const lamVC = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.6, metalness: 0.05 });
+  const scNearBody = inst(scNearGeo, lamVC, N_SCOOT, scBody.userData.cols);
+  const scNearRider = inst(scNearRiderGeo, lamVC, N_SCOOT + r2Count, scTorso.userData.cols);
+  const scNearHead = inst(scNearHeadGeo, lamVC, N_SCOOT + r2Count, scHead.userData.cols);
+  const scNearHelm = inst(scNearHelmGeo, lamVC, N_SCOOT + r2Count, colArr(N_SCOOT + r2Count, (i) => HELM[i % HELM.length]));
   const carLampGeo = new THREE.BoxGeometry(0.3, 0.1, 0.07);
   const carHeadMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff6dd).multiplyScalar(1.6) });
   const carTailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2211).multiplyScalar(2.0) });
@@ -396,6 +485,9 @@ export function buildTraffic(THREE, city, opts = {}) {
   const dynMeshes = [scWheels, scBody, scTorso, scHead, cargoBox, cargoBasket, cargoFlower, cargoMatt,
     scLight, carBody, carCabin, carSkirt, carHead, carTail,
     busBody, busWin, busSkirt, cySeat, cyHood, cyWheels, pedBody, pedHead, pedPants];
+  // code148 near-LOD pools go AFTER this list: vehdetail.js binds the traffic
+  // decoration block by child order (scWheels..cyWheels), indices must not shift
+  for (const m of [scNearBody, scNearRider, scNearHead, scNearHelm]) dynMeshes.push(m);
   for (const m of dynMeshes) group.add(m);
 
   // ---- vehicle spawn ----
@@ -766,6 +858,8 @@ export function buildTraffic(THREE, city, opts = {}) {
   let mu = null, muSets = null;
   const VF_COL = [0xf2f0ea, 0x37b3a4, 0xe39aa2, 0xc93636, 0x8f979e, 0xf0c33c, 0x4d7fb5].map((c) => new THREE.Color(c));   // body only
   const MU_FAR2 = 32 * 32;                       // near GLB set within, far beyond
+  const SC_NEAR2 = 30 * 30;                      // code148: near-LOD scooter radius
+  let nearOff = false;                           // code148: test hook — before/after shots
   const LAMP_Z = { vf: 1.71, mail: 2.61 };   // head/tail lamp z per sub
   function writeVehicles(px, pz, all) {
     wpx = px; wpz = pz; wall = !!all;
@@ -774,6 +868,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     // colour stamping stay on physics values; A=1 fast path is unchanged.
     const A = renderAlpha, interp = A < 0.999;
     let n = 0, nr = 0, nBoxN = 0, nBasN = 0, nMatN = 0, cN = 0, cLN = 0, bN = 0, yN = 0;
+    let nn = 0, nrn = 0;   // code148 near-LOD slot counters
     const muN = mu ? { vf: [0, 0], mail: [0, 0], bus: [0, 0] } : null;
     for (let i = 0; i < scooters.length; i++) {
       const v = scooters[i];
@@ -782,16 +877,30 @@ export function buildTraffic(THREE, city, opts = {}) {
       const h = v.h = Math.atan2(e.ux * fd, e.uz * fd);
       let ix = v.x, iz = v.z, ih = h;
       if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, h, A); }
+      // code148: near LOD within 30 m, 10 % hysteresis (stays near past 33.3 m);
+      // real figures (v.rig / v.rig2) keep the old body — their pose is sized for it
+      const d2 = (v.x - px) * (v.x - px) + (v.z - pz) * (v.z - pz);
+      const near = !nearOff && (v.nuf ? d2 <= SC_NEAR2 / 0.81 : d2 <= SC_NEAR2);
+      v.nuf = near;
+      const swap = near && !v.rig && !v.rig2;
+      if (swap) {
+        setInst(scNearBody, nn, ix, 0, iz, ih); setC(scNearBody, nn, i);
+        setInst(scNearRider, nn, ix, 0, iz, ih); setC(scNearRider, nn, i);
+        setInst(scNearHead, nn, ix, 0, iz, ih); setC(scNearHead, nn, i);
+        setInst(scNearHelm, nn, ix, 0, iz, ih); setC(scNearHelm, nn, i);
+        nn++;
+      }
+      const hy = swap ? -60 : 0.3;              // hidden wheels: the near bike has its own
       localOff(ix, iz, ih, 0, 0, 0.62);
-      setInst(scWheels, n * 2, _lo[0], 0.3, _lo[2], ih);
+      setInst(scWheels, n * 2, _lo[0], hy, _lo[2], ih);
       localOff(ix, iz, ih, 0, 0, -0.62);
-      setInst(scWheels, n * 2 + 1, _lo[0], 0.3, _lo[2], ih);
-      setInst(scBody, n, ix, 0, iz, ih); setC(scBody, n, i);
-      const ty = v.rig ? -60 : 0;               // a real figure rides this one (33_crowd.js)
+      setInst(scWheels, n * 2 + 1, _lo[0], hy, _lo[2], ih);
+      setInst(scBody, n, ix, swap ? -60 : 0, iz, ih); setC(scBody, n, i);
+      const ty = (v.rig || swap) ? -60 : 0;     // a real figure rides this one (33_crowd.js)
       setInst(scTorso, n, ix, ty, iz, ih); setC(scTorso, n, i);
       setInst(scHead, n, ix, ty, iz, ih); setC(scHead, n, i);
       localOff(ix, iz, ih, 0, 0, 0.55);
-      setInst(scLight, n, _lo[0], 0.74, _lo[2], ih);
+      setInst(scLight, n, _lo[0], swap ? 0.95 : 0.74, _lo[2], ih);
       if (v.cargo === 1) {
         localOff(ix, iz, ih, 0, 0, -0.72);
         setInst(cargoBox, nBoxN, _lo[0], 0.6, _lo[2], ih); setC(cargoBox, nBoxN, v.cargoIdx);
@@ -816,8 +925,16 @@ export function buildTraffic(THREE, city, opts = {}) {
       let ix = v.x, iz = v.z, ih = v.h;
       if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, v.h, A); }
       localOff(ix, iz, ih, 0, 0, -0.35);
+      // code148: the pillion keeps the old torso (its arms/legs would clip the
+      // driver) but gets the near head + helmet when the driver is near too
+      const swap2 = v.nuf && !v.rig2;
       setInst(scTorso, n + nr, _lo[0], v.rig2 ? -60 : 0, _lo[2], ih); setC(scTorso, n + nr, N_SCOOT + v.r2Idx);
-      setInst(scHead, n + nr, _lo[0], v.rig2 ? -60 : 0, _lo[2], ih); setC(scHead, n + nr, N_SCOOT + v.r2Idx);
+      setInst(scHead, n + nr, _lo[0], (v.rig2 || swap2) ? -60 : 0, _lo[2], ih); setC(scHead, n + nr, N_SCOOT + v.r2Idx);
+      if (swap2) {
+        setInst(scNearHead, nn + nrn, _lo[0], 0, _lo[2], ih); setC(scNearHead, nn + nrn, N_SCOOT + v.r2Idx);
+        setInst(scNearHelm, nn + nrn, _lo[0], 0, _lo[2], ih); setC(scNearHelm, nn + nrn, N_SCOOT + v.r2Idx);
+        nrn++;
+      }
       nr++;
     }
     for (let i = 0; i < cars.length; i++) {
@@ -901,6 +1018,8 @@ export function buildTraffic(THREE, city, opts = {}) {
     }
     scWheels.count = n * 2; scBody.count = n; scLight.count = n;
     scTorso.count = n + nr; scHead.count = n + nr;
+    scNearBody.count = nn; scNearRider.count = nn;   // code148 near-LOD pools
+    scNearHead.count = nn + nrn; scNearHelm.count = nn + nrn;
     cargoBox.count = nBoxN; cargoBasket.count = nBasN;
     cargoFlower.count = nBasN; cargoMatt.count = nMatN;
     carBody.count = cN; carCabin.count = cN; carSkirt.count = cN;
@@ -1275,6 +1394,12 @@ export function buildTraffic(THREE, city, opts = {}) {
     offRails, scooters, cars, buses, cyclos,
     group, update, lightsAt, lightLeft, lightPair, trainState, trainNext,
     dbgE: E, dbgN: nodes,   // test hooks: inspect the road graph around the corridor
+    // code148 test hook: near-LOD pool state + triangle cost of one bike+rider
+    dbgNear: () => ({ body: scNearBody.count, rider: scNearRider.count, head: scNearHead.count,
+      helm: scNearHelm.count, bt: triN(scNearGeo), rt: triN(scNearRiderGeo),
+      ht: triN(scNearHeadGeo), hm: triN(scNearHelmGeo),
+      tris: triN(scNearGeo) + triN(scNearRiderGeo) + triN(scNearHeadGeo) + triN(scNearHelmGeo) }),
+    setNearOff: (v) => { nearOff = !!v; },   // code148: force the old look for before shots
     // item 6: render-time matrix write with interpolation alpha. main.js
     // frame() calls this every rendered frame (including zero-step frames) so
     // instanced traffic slides between physics steps. update() keeps its own

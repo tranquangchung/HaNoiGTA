@@ -3154,7 +3154,7 @@ export function buildCity(THREE, opts = {}) {
 
   // ---- painted markings + signal corners, both read off the graph ----
   // Every edge gets a centre line, every junction arm a zebra and a stop line;
-  // signals: one post per corner of each junction that has a light.
+  // signals: one post per approach of each junction that has a light.
   const paintP = [], paintI = [], signals = [];
   function quad(cx, cz, ux, uz, hl, hw) {          // centre, unit direction, half length, half width
     const b = paintP.length / 3, vx = -uz, vz = ux;
@@ -3211,14 +3211,18 @@ export function buildCity(THREE, opts = {}) {
       }
     }
     if (!pole) continue;
-    A.sort((p, q) => Math.atan2(p.uz, p.ux) - Math.atan2(q.uz, q.ux));
+    // As on a real street (QCVN 41): every approach has its own signal, across the junction on
+    // the driver's right, turned towards that driver only. The other roads see its dark back or side.
     const posts = [];
-    for (let k = 0; k < A.length; k++) {
-      const p = A[k], q = A[(k + 1) % A.length];
-      const sn = p.ux * q.uz - p.uz * q.ux;
-      if (sn < 0.35) continue;                     // no corner on a straight side
-      posts.push({ x: n.x + (p.ux * (q.hw + 0.8) + q.ux * (p.hw + 0.8)) / sn,
-                   z: n.z + (p.uz * (q.hw + 0.8) + q.uz * (p.hw + 0.8)) / sn, ry: Math.atan2(p.ux, p.uz) });
+    for (const r of A) {
+      let cross = 0, own = r.hw;
+      for (const o of A) if (o !== r) {
+        if (Math.abs(o.ux * r.uz - o.uz * r.ux) > 0.35) cross = Math.max(cross, o.hw);
+        else own = Math.max(own, o.hw);            // the same road going on past the junction
+      }
+      if (!cross) continue;
+      const f = cross + 0.8, q = own + 0.8;
+      posts.push({ x: n.x - r.ux * f + r.uz * q, z: n.z - r.uz * f - r.ux * q, ry: Math.atan2(r.ux, r.uz) });
     }
     if (posts.length < 2) continue;
     // LOI code52 #7: a corner post must never stand in the carriageway —
@@ -3232,6 +3236,8 @@ export function buildCity(THREE, opts = {}) {
       ox /= ol; oz /= ol;
       for (let k = 0; k < 16 && offRoad(q.x, q.z) < 1.0; k++) { q.x += ox * 0.25; q.z += oz * 0.25; }
     }
+    // the head hangs from a 2.4 m arm over the lane, or the post at the near corner would hide it
+    for (const q of posts) { q.hx = q.x - Math.cos(q.ry) * 2.4; q.hz = q.z + Math.sin(q.ry) * 2.4; }
     pole.sig = posts;
     // centre and main road (the widest arm): the crossing road gets the opposite light
     let main = A[0];

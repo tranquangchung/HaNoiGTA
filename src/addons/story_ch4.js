@@ -64,12 +64,6 @@ function clearMine(st) {
 
 // ------------------------------------------------------------------ toán học nhỏ
 function dpt(a, b) { return Math.hypot(b.x - a.x, b.z - a.z); }
-// Point A→B vuông góc với AB, dài len (bên trái hoặc phải tuỳ dấu).
-function perpPt(a, b, len) {
-  const dx = b.x - a.x, dz = b.z - a.z;
-  const L = Math.hypot(dx, dz) || 1e-6;
-  return { x: (a.x + b.x) / 2 + (-dz / L) * len, z: (a.z + b.z) / 2 + (dx / L) * len };
-}
 // Tọa độ local trong group xe (rotation.y = heading) ra thế giới.
 function localToWorld(vs, lx, lz) {
   const c = Math.cos(vs.heading), s = Math.sin(vs.heading);
@@ -210,7 +204,7 @@ export const SPOTS = {
   // Nhà bà — đầu cầu Long Biên, phía này sông (cả nhà sang bên kia giúp con Lan bán hàng).
   nhalan: (city, LAYOUT) => {
     const b = (city && city.pois && city.pois.longBien) || LAYOUT.longBien;
-    return { x: b.x0 - 80, z: b.z + 40, name: 'nhà bà' };
+    return { x: b.x0 - 26, z: b.z - 22, name: 'nhà bà' };
   },
 };
 
@@ -565,8 +559,9 @@ function initFamily(st, def, spot, K) {
   st.emDir = 1; st.emDirT = 0; st.cayWarn = 0;
   st.start = { x: spot.x, z: spot.z };
   const b = (K.ctx.city && K.ctx.city.pois && K.ctx.city.pois.longBien) || K.LAYOUT.longBien;
-  // đường ngắn lại một nửa so với bản cũ (b.x1-60): nhiệm vụ cũ chạy loanh quanh cả cầu
-  const dp = K.dryPoint(b.x0 + 190, b.z);
+  // route shortened: pickup at the bridge approach, drop-off right at the east
+  // end of Long Bien bridge (node 1420,-160) — no wandering over the whole span
+  const dp = K.dryPoint(b.x1 - 10, b.z);
   st.dest = K.snapPoint(dp.x, dp.z);
   st.total = Math.max(1, dpt(st.start, st.dest));
   const p0 = K.dryPoint(spot.x + 4, spot.z + 2);
@@ -638,9 +633,11 @@ function initFamily(st, def, spot, K) {
   }
 }
 function famFireBa(K, st) {
-  const wrong = perpPt(st.start, st.dest, 130);
-  const dp = K.dryPoint(wrong.x, wrong.z);
-  st.wrong = K.snapPoint(dp.x, dp.z);
+  // deterministic wrong turn: the junction node just north of the bridge
+  // approach (1000,-150) — perpPt+dryPoint used to land in the river and
+  // snap to a poorly connected node 340m off route
+  const b = (K.ctx.city && K.ctx.city.pois && K.ctx.city.pois.longBien) || K.LAYOUT.longBien;
+  st.wrong = K.snapPoint(b.x0 + 100, b.z + 14);
   K.setBeacon([{ x: st.wrong.x, z: st.wrong.z, color: 0xffb347, h: 18 }]);
   K.toast('Bà bắt đầu chỉ đường. Giọng rất tự tin...', 'Grandma is giving directions. Sounds very authoritative...', '#ffd166');
   K.talk([{ sp: 'Bà', vi: 'Rẽ đây cháu! Ngõ này thông ra cầu, bà đi cả đời rồi!' }], {});
@@ -772,7 +769,7 @@ function tickFamily(h, st, def, K) {
       st.stage = 'em_wait';
       st.emT = st.t + 2;
     }
-  } else if (st.stage === 'em_wait' && st.t >= st.emT) famFireEm(K, st);
+  } else if (st.stage === 'em_wait' && st.t >= st.emT && frac >= P.emFrac) famFireEm(K, st);
   else if (st.stage === 'em') {
     const v = vehOf(K);
     st.honkRep -= h;
@@ -790,7 +787,7 @@ function tickFamily(h, st, def, K) {
       st.stage = 'cho_wait';
       st.emT = st.t + 2;
     }
-  } else if (st.stage === 'cho_wait' && st.t >= st.emT) famFireCho(K, st);
+  } else if (st.stage === 'cho_wait' && st.t >= st.emT && frac >= P.choFrac) famFireCho(K, st);
   else if (st.stage === 'cho') {
     const dc = st.catPt ? dpt({ x: K.px(), z: K.pz() }, st.catPt) : 1e9;
     if (dc < 45) st.catSeen = true;
@@ -801,12 +798,12 @@ function tickFamily(h, st, def, K) {
         unprop(st.cat); st.cat = null;
         st.stage = 'cay_wait'; st.emT = st.t + 2;
       }
-    } else if (frac >= P.choFrac + 0.12 || d < P.arriveR) {
+    } else if (frac >= P.choFrac + 0.15 || d < P.arriveR) {
       // bỏ lỡ mèo (hoặc tới nơi) — chó vẫn đi trước (kịch bản), không kẹt stage
       famDogLeave(K, st, false);
       st.stage = 'cay_wait'; st.emT = st.t + 2;
     }
-  } else if (st.stage === 'cay_wait' && st.t >= st.emT) {
+  } else if (st.stage === 'cay_wait' && st.t >= st.emT && frac >= P.cayFrac) {
     st.stage = 'cay'; st.leafT = P.leafT; st.cayWarn = 0;
     st.leaf.visible = true;
     K.toast('Cây quất đổ ra trước, che hết mặt rồi! Phóng nhanh lên cho gió thổi cành dạt ra.',
@@ -1326,7 +1323,7 @@ export const CHAPTER = {
         vi: 'Chở cả nhà bà qua cầu Long Biên trước khi hết giờ. Trên xe mỗi người bày một trò, làm theo chữ hiện trên màn hình là qua.',
         en: 'Get the family across the Long Bien bridge before time runs out — the route is short now, but every member plays a different trick. When it is someone\'s turn, the screen tells you what to do.',
       },
-      params: { time: 540, arriveR: 26, baFrac: 0.1, baSkipFrac: 0.24, wrongR: 14, choFrac: 0.55, leafT: 12, caySpd: 9, giveR: 80, giveT: 20 },
+      params: { time: 430, arriveR: 26, baFrac: 0.09, baSkipFrac: 0.30, wrongR: 14, emFrac: 0.32, choFrac: 0.55, cayFrac: 0.75, leafT: 12, caySpd: 9, giveR: 80, giveT: 20 },
       success: [{ sp: '', vi: 'Cả nhà sang bên kia cầu an toàn. Lan chạy ra ôm bà, ôm mẹ, ôm em, ôm cả cây quất. Minh đứng đợi mãi không tới lượt.' }],
       fail: [{ sp: '', vi: 'Hết giờ! Cả nhà xuống ngồi nghỉ, mở luôn bao gạo ra nấu cơm. Thử lại nhé!' }],
       joke: 'Tới nơi mới thấy thiếu con chó. Nó đã bắt xe ôm khác sang trước rồi.',

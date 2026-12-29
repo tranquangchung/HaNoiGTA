@@ -441,10 +441,14 @@ export function create(ctx) {
       // night: ground pools + cones
       if (night > 0.2) {
         const gk = night * 0.55;
-        addGlow(L.glow[0], L.glow[1], L.glow[2], HEAD[0] * gk, HEAD[1] * gk, HEAD[2] * gk);
+        // one lamp = ONE patch of light: the short pool plus the cone hitting the road further on
+        // looked like two headlights, so single-lamp bikes get a longer pool and no cone
+        const one = L.cone.length === 1;
+        if (one) addGlow(L.glow[0] * 1.15, L.glow[1] * 1.8, L.glow[2] + L.glow[1] * 0.4, HEAD[0] * gk, HEAD[1] * gk, HEAD[2] * gk);
+        else addGlow(L.glow[0], L.glow[1], L.glow[2], HEAD[0] * gk, HEAD[1] * gk, HEAD[2] * gk);
         const rk = night * (brake ? 0.55 : 0.22);
         addGlow(L.glow[0] * 0.5, 1.6, -L.len * 0.5 - 0.7, RED[0] * rk, RED[1] * rk * 2, RED[2] * rk * 2);
-        if (Q.cones) for (const p of L.cone) addCone(p[0], p[1], p[2], L.coneS[0], L.coneS[1], night);
+        if (Q.cones && !one) for (const p of L.cone) addCone(p[0], p[1], p[2], L.coneS[0], L.coneS[1], night);
       }
     }
     // particles (only close to the camera and while the sim runs)

@@ -258,6 +258,7 @@ export function create(ctx) {
     const t = { id: S.ticketSeq++, g, q: n, cond: l.cond, paid: l.paid, loan, due: S.day + PAWN.days };
     S.tickets.push(t);
     removeInv(g, n);
+    { const ach = (ctx.addons || []).find((x) => x && x.id === 'achieve'); if (ach) ach.bump('pawn', 1); }
     ps.money = (ps.money || 0) + loan;
     toast('Cầm ' + n + ' × ' + GOODS[g].vi + ' — nhận ' + fmt(loan) + ' · biên nhận #' + t.id + ', hạn ngày ' + (t.due + 1),
       'Pawned for ' + fmt(loan) + ' — ticket #' + t.id + ', redeem by day ' + (t.due + 1) + ' (+' + Math.round(PAWN.interest * 100) + '%)', '#ffd24a');
@@ -636,6 +637,7 @@ export function create(ctx) {
     toast('Đã bán ' + n + ' × ' + G.vi + ' — ' + fmt(got) + (paid > 0 ? (pr >= 0 ? '  (lãi ' : '  (lỗ ') + fmt(Math.abs(pr)) + ')' : ''),
       'Sold ' + n + ' × ' + G.en + (paid > 0 ? (pr >= 0 ? ' — profit ' : ' — loss ') + fmt(Math.abs(pr)) : ''),
       pr >= 0 ? '#8f8' : '#ffb35c');
+    if (paid > 0 && pr > 0) { const ach = (ctx.addons || []).find((x) => x && x.id === 'achieve'); if (ach) ach.bump('trade10m', pr); }
     if (paid > 0 && pr > 1000000) feedPost(FEED_PROFIT, { money: fmt(pr) }, 'tradeprofit');
     if (G.market === 'diamond') diamondHeat(n);
     if (rob) endRob('shop');

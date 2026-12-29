@@ -126,6 +126,10 @@ export function create(ctx) {
   const lastTag = new Map();
   let lastAny = 0, toastAt = 0, lastExternal = 0;
   const listeners = [];
+  // every event an addon reports, even when the post itself is dropped (rate gap, repeated
+  // sentence, story quiet): achievements must count what the player DID, not what got posted
+  const tries = [];
+  const tell = (vi, en, tag) => { for (const cb of tries) { try { cb({ vi, en, tag }); } catch (e) { console.warn('[feed] try listener', e); } } };
   function add(vi, en, tag, user, base, force) {
     // GOPY E (#58): force bypasses the story-quiet and rate gates — the bust
     // line ("BỊ BẮT" consequences) must land even mid-mission and immediately.
@@ -184,6 +188,7 @@ export function create(ctx) {
         const en = textEn == null ? '' : String(textEn).replace(/\s+/g, ' ').trim().slice(0, 220);
         const tg = (typeof tag === 'string' ? tag.toLowerCase().replace(/[^a-z0-9_-]/g, '') : '').slice(0, 20) || 'misc';
         lastExternal = Date.now();
+        tell(vi, en, tg);
         return add(vi, en, tg);
       } catch (e) { console.warn('[feed] post failed', e); return null; }
     },
@@ -197,6 +202,7 @@ export function create(ctx) {
         const e = en == null ? '' : String(en).replace(/\s+/g, ' ').trim().slice(0, 220);
         const tg = (typeof tag === 'string' ? tag.toLowerCase().replace(/[^a-z0-9_-]/g, '') : '').slice(0, 20) || 'misc';
         lastExternal = Date.now();
+        tell(v, e, tg);
         return add(v, e, tg, null, null, true);
       } catch (e2) { console.warn('[feed] postForce failed', e2); return null; }
     },
@@ -224,6 +230,7 @@ export function create(ctx) {
     },
     markRead() { if (unread) { unread = 0; saveDue = true; } },
     onPost(cb) { if (typeof cb === 'function') listeners.push(cb); },
+    onTry(cb) { if (typeof cb === 'function') tries.push(cb); },
   };
   if (!ctx.feed) ctx.feed = feed;
 
