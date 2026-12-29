@@ -1239,7 +1239,7 @@ export function create(ctx) {
     ctx.hud.addMapLayer(flagLayer);
   }
 
-  // ---- phone app: "Grap" — Gọi xe (như cũ) + Chạy kiếm tiền ----
+  // ---- phone app: "Grap" — Chạy kiếm tiền ----
   const page = {
     html(api) {
       const st = stats;
@@ -1252,8 +1252,6 @@ export function create(ctx) {
         `<button class="ph-btn${on ? ' on' : ''}" data-act="x:${act}"><span class="em">${icon}</span>` +
         `<span>${vi}<small>${en}</small></span><span class="r">${on ? 'BẬT' : 'TẮT'}</span></button>`;
       return `<div class="ph-card" style="font-weight:800">🟢 GRAP — chạy kiếm tiền</div>` +
-        `<div class="ph-card"><div style="font-weight:700;margin-bottom:4px">GỌI XE</div>` +
-        `<button class="ph-btn" data-act="x:goride"><span class="em">🛵</span><span>Gọi xe<small>Màn hình gọi xe như cũ</small></span></button></div>` +
         `<div class="ph-card"><div style="font-weight:700;margin-bottom:4px">CHẠY KIẾM TIỀN <span style="float:right;color:#8ff5b2">${stVi}</span></div>` +
         tog(S.wang, 'want:hang', '📦', 'Nhận đơn giao hàng', 'Take delivery orders') +
         tog(S.wkh, 'want:khach', '🛵', 'Nhận khách', 'Take passengers') +
@@ -1268,7 +1266,6 @@ export function create(ctx) {
     sig() { return S.phase + ':' + S.wang + S.wkh + ':' + Math.ceil(S.cool) + ':' + (S.order ? S.order.pay : 0) + ':' + S.chain; },
     act(name, api) {
       const [a, arg] = name.split(':');
-      if (a === 'goride') { if (api.go) api.go('ride'); return undefined; }
       if (a === 'want') {
         if (arg === 'hang') S.wang = !S.wang;
         else if (arg === 'khach') S.wkh = !S.wkh;
@@ -1285,7 +1282,7 @@ export function create(ctx) {
     const ph = (ctx.addons || []).find((a) => a.id === 'phone');
     if (!ph || typeof ph.registerApp !== 'function' || api.phoneApp) return;
     api.phoneApp = !!ph.registerApp({
-      id: 'grap', icon: '🟢', vi: 'Grap', en: 'Grap — earn money',
+      id: 'grap', icon: '🟢', vi: 'Chạy Grap', en: 'Grap — earn money',
       bg: 'linear-gradient(135deg,#00c853,#00873a)', open: () => page,
     });
   }
@@ -1295,7 +1292,7 @@ export function create(ctx) {
     phoneApp: false,
     helpTitle: ['Grap (điện thoại)', 'Grap (phone)'],
     help: [
-      { key: 'I → Grap', vi: 'Bật nhận đơn giao hàng / nhận khách, đơn tự hiện sau 5-20 s', en: 'Toggle delivery/passenger orders; one pops every 5-20 s' },
+      { key: 'I → Chạy Grap', vi: 'Bật nhận đơn giao hàng / nhận khách, đơn tự hiện sau 5-20 s', en: 'Toggle delivery/passenger orders; one pops every 5-20 s' },
       { key: 'Y / N', vi: 'Nhận / bỏ đơn mới (12 s); giữa đơn: N = hủy', en: 'Accept / reject an offer; N mid-order = cancel' },
     ],
     get state() {
