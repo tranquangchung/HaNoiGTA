@@ -20,6 +20,7 @@ const FILES = [
   ['src/addons/story_cast.js', 'story_cast.mjs'],
   ['src/addons/guide.js', 'guide.mjs'],
   ['src/addons/mapicons.js', 'mapicons.mjs'],
+  ['src/addons/tro_luanluu.js', 'tro_luanluu.mjs'],
   // every chapter module, so registering a new chapter needs no edit here
   ...readdirSync(path.join(ROOT, 'src/addons')).filter((f) => /^story_ch\d+\.js$/.test(f))
     .map((f) => ['src/addons/' + f, f.replace(/\.js$/, '.mjs')]),
@@ -33,10 +34,16 @@ let passed = 0;
 try {
   for (const [rel, out] of FILES) {
     const src = readFileSync(path.join(ROOT, rel), 'utf8');
-    const fixed = src.replace(/from\s+'([^']+)'/g, (m, spec) => {
-      const base = path.basename(spec).replace(/\.js$/, '.mjs');
-      return "from './" + base + "'";
-    });
+    const fixed = src
+      .replace(/from\s+'([^']+)'/g, (m, spec) => {
+        const base = path.basename(spec).replace(/\.js$/, '.mjs');
+        return "from './" + base + "'";
+      })
+      // import động ('./tro_luanluu.js', './goat_scene.js'...) cũng phải trỏ .mjs
+      .replace(/import\(\s*'([^']+)'\s*\)/g, (m, spec) => {
+        const base = path.basename(spec).replace(/\.js$/, '.mjs');
+        return "import('./" + base + "')";
+      });
     writeFileSync(path.join(tmp, out), fixed);
   }
 
@@ -135,8 +142,10 @@ try {
     p.onDone();
   };
   const toastCount = (vi) => ctx.hud.toasts.filter((t) => t.vi === vi).length;
-  function test(name, fn) {
-    try { fn(); passed++; console.log('PASS  ' + name); }
+  // async để các test lái mini-game (luân lưu) được: promise của dynamic import
+  // (LUx) chỉ chạy khi vòng lặp nhường microtask/macrotask — xem goatRun.
+  async function test(name, fn) {
+    try { await fn(); passed++; console.log('PASS  ' + name); }
     catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + (((e && e.stack) || e) + '').split('\n').slice(0, 5).join('\n      ')); }
   }
   // lên xe ở toạ độ cho trước (trước khi start để init đọc đúng tốc độ ban đầu)
@@ -159,7 +168,7 @@ try {
 
   // ================= m6 Hai tô phở (ch2_phobo) =================
 
-  test('m6 init: dest từ spot + params.dx/dz (không hard-code), beacon + 2 tô phở vào scene', () => {
+  await test('m6 init: dest từ spot + params.dx/dz (không hard-code), beacon + 2 tô phở vào scene', () => {
     api.debug.reset();
     ctx.scene.adds.length = 0;
     rideTo(HANG_BO.x, HANG_BO.z);
@@ -174,7 +183,7 @@ try {
     assert.strictEqual(near(M6_DEST.x + 2.2, M6_DEST.z + 1.1), 1, 'tô 2 lệch (2.2, 1.1) như thiết kế');
   });
 
-  test('m6 chạy mượt: nước dùng không tụt, st.t chỉ khung cộng, đến nơi trên xe → thắng + tip 100000', () => {
+  await test('m6 chạy mượt: nước dùng không tụt, st.t chỉ khung cộng, đến nơi trên xe → thắng + tip 100000', () => {
     api.debug.reset();
     ctx.player.state.money = 0;
     rideTo(HANG_BO.x, HANG_BO.z);
@@ -201,7 +210,7 @@ try {
     assert.strictEqual(info().phase, 'idle');
   });
 
-  test('m6 xóc mạnh: nước dùng cạn → 0 → fail, không vào done, game không kẹt', () => {
+  await test('m6 xóc mạnh: nước dùng cạn → 0 → fail, không vào done, game không kẹt', () => {
     api.debug.reset();
     rideTo(HANG_BO.x, HANG_BO.z);
     assert.strictEqual(api.debug.start('ch2m6'), true);
@@ -222,7 +231,7 @@ try {
     api.debug.reset();
   });
 
-  test('m6 đến nơi khi ĐANG ĐI BỘ: không thắng, có toast nhắc; lên xe rồi → thắng', () => {
+  await test('m6 đến nơi khi ĐANG ĐI BỘ: không thắng, có toast nhắc; lên xe rồi → thắng', () => {
     api.debug.reset();
     ctx.player.state.money = 0;
     onFootAt(M6_DEST.x, M6_DEST.z);
@@ -255,7 +264,7 @@ try {
 
   // ================= m7 Giữ chỗ ghế nhựa (ch2_ghenhe) =================
 
-  test('m7 init: 4 ghế nhựa + beacon vào scene, st.chairs=4; phím số khi chưa hỏi → không dùng', () => {
+  await test('m7 init: 4 ghế nhựa + beacon vào scene, st.chairs=4; phím số khi chưa hỏi → không dùng', () => {
     api.debug.reset();
     ctx.scene.adds.length = 0;
     onFootAt(HANG_BO.x, HANG_BO.z);
@@ -268,7 +277,7 @@ try {
     assert.ok(ctx.scene.adds.length >= 5, '4 ghế + 1 beacon (thực tế ' + ctx.scene.adds.length + ' obj)');
   });
 
-  test('m7 5 lượt trả lời khéo (bấm theo okIdx) → thắng, không trả (ch2m7 ngoài whitelist code45), done có ch2m7', () => {
+  await test('m7 5 lượt trả lời khéo (bấm theo okIdx) → thắng, không trả (ch2m7 ngoài whitelist code45), done có ch2m7', () => {
     api.debug.reset();
     ctx.player.state.money = 0;
     onFootAt(HANG_BO.x, HANG_BO.z);
@@ -293,7 +302,7 @@ try {
     assert.strictEqual(info().phase, 'idle');
   });
 
-  test('m7 trả lời tệ liên tục (bấm theo badIdx) → mất ghế (rời scene); hết ghế → fail, không vào done', () => {
+  await test('m7 trả lời tệ liên tục (bấm theo badIdx) → mất ghế (rời scene); hết ghế → fail, không vào done', () => {
     api.debug.reset();
     onFootAt(HANG_BO.x, HANG_BO.z);
     assert.strictEqual(api.debug.start('ch2m7'), true);
@@ -319,7 +328,7 @@ try {
     api.debug.reset();
   });
 
-  test('m7 để cụ ngồi lượt đầu (seatsIdx) → lượt sau sai mất 2 ghế, hết ghế ở lượt 3', () => {
+  await test('m7 để cụ ngồi lượt đầu (seatsIdx) → lượt sau sai mất 2 ghế, hết ghế ở lượt 3', () => {
     api.debug.reset();
     onFootAt(HANG_BO.x, HANG_BO.z);
     assert.strictEqual(api.debug.start('ch2m7'), true);
@@ -346,7 +355,7 @@ try {
     api.debug.reset();
   });
 
-  test('m7 từ chối thẳng lượt đầu (không cho cụ ngồi) → không bị phạt 2 ghế về sau', () => {
+  await test('m7 từ chối thẳng lượt đầu (không cho cụ ngồi) → không bị phạt 2 ghế về sau', () => {
     api.debug.reset();
     ctx.hud.toasts.length = 0; // toast của test trước còn sót — xoá để đếm đúng
     onFootAt(HANG_BO.x, HANG_BO.z);
@@ -388,7 +397,7 @@ try {
     try { return fn(); } finally { Math.random = orig; }
   }
 
-  test('m7/m9 đảo thứ tự lựa chọn: câu đúng xuất hiện ở cả 3 vị trí; luôn bấm 1 không chắc thắng', () => {
+  await test('m7/m9 đảo thứ tự lựa chọn: câu đúng xuất hiện ở cả 3 vị trí; luôn bấm 1 không chắc thắng', () => {
     // chạy m9 nhiều lượt với seed cố định, thu okIdx → phải thấy đủ 0,1,2
     const seen = new Set();
     withSeed(20261222, () => {
@@ -446,7 +455,7 @@ try {
 
   const M8_ROWS = mdef('ch2m8').params.offs.map((o) => ({ x: HANG_BO.x + o[0], z: HANG_BO.z + o[1] }));
 
-  test('m8 init: 3 hàng bàn ghế (15 prop) + khách ngồi + beacon, timeLeft=90, hold=0', () => {
+  await test('m8 init: 3 hàng bàn ghế (15 prop) + khách ngồi + beacon, timeLeft=90, hold=0', () => {
     api.debug.reset();
     ctx.scene.adds.length = 0;
     onFootAt(HANG_BO.x, HANG_BO.z);
@@ -459,7 +468,7 @@ try {
     assert.strictEqual(ctx.scene.adds.length, 17, 'đúng 17 obj (' + ctx.scene.adds.length + ')');
   });
 
-  test('m8 dừng yên ở mỗi hàng đủ holdNeed → dọn cả 3 hàng → thắng, không trả (ch2m8 ngoài whitelist code45), done có ch2m8', () => {
+  await test('m8 dừng yên ở mỗi hàng đủ holdNeed → dọn cả 3 hàng → thắng, không trả (ch2m8 ngoài whitelist code45), done có ch2m8', () => {
     api.debug.reset();
     ctx.player.state.money = 0;
     ctx.scene.removes.length = 0;
@@ -481,7 +490,7 @@ try {
     assert.strictEqual(info().phase, 'idle');
   });
 
-  test('m8 chạy nhanh qua hàng (speed > speedCap) → hold tụt về 0, không hàng nào xong', () => {
+  await test('m8 chạy nhanh qua hàng (speed > speedCap) → hold tụt về 0, không hàng nào xong', () => {
     api.debug.reset();
     assert.strictEqual(api.debug.start('ch2m8'), true);
     onFootAt(M8_ROWS[0].x, M8_ROWS[0].z);
@@ -498,7 +507,7 @@ try {
     api.debug.reset();
   });
 
-  test('m8 hết giờ (không dọn) → fail, không vào done, game không kẹt', () => {
+  await test('m8 hết giờ (không dọn) → fail, không vào done, game không kẹt', () => {
     api.debug.reset();
     onFootAt(506, -60); // đứng xa mọi hàng
     assert.strictEqual(api.debug.start('ch2m8'), true);
@@ -518,19 +527,57 @@ try {
   // trả lời theo pick(s) rồi dừng khi nhiệm vụ kết thúc; trả về lượt cuối và
   // tension đọc được ở lần hỏi cuối (tension tại thời điểm hỏi, chưa += rise).
   // pick nhận state hiện tại (có okIdx/badIdx/worstIdx của hoán vị đã đảo).
-  function goatRun(pick) {
-    let guard = 0, lastT = null, lastTurn = -1;
-    while (info().phase === 'active' && guard < 300) {
+  // Qua hết 5 lượt thì mini-game luân lưu (tro_luanluu.js) mở ra và cũng chạy
+  // ở đây — driver bấm phím THẬT qua api.key:
+  //  · chờ bà Tư nghiêng người (L.time ≥ L.leanAt), đọc hướng nghiêng qua L.lean;
+  //  · giữ ←/→ (mỗi lần bấm = 1 nudges 0.12) đá NGƯỢC hướng nghiêng tới |aim| ≥ 0.8;
+  //  · quả mèo (quả 4–5) chưa qua hết thì KHÔNG đá (chờ L.cat.done);
+  //  · đá thường: bấm Space 1 lần — headless không có keyup nên cơ chế tự thả
+  //    KEEP_T nhả ở powT 0.3 → lực 0.6 = khoảng giữa → vào bóng;
+  //  · opts.loseFirst: set đầu đá YẾU (giữ Space tới powT 0.72 rồi thả →
+  //    lực ≈ 0.04 → bà Tư chặn hết) để test đường thua-đá-lại.
+  async function goatRun(pick, opts) {
+    opts = opts || {};
+    let guard = 0, lastT = null, lastTurn = -1, llSets = 0, llGoals = 0;
+    while (info().phase === 'active' && guard < 4000) {
       api.update(0.05);
+      // nhường event loop để promise nạp tro_luanluu.js (LUx) và các .then
+      // trong story_ch2 chạy được — vòng lặp sync thuần sẽ bỏ đói microtask.
+      await new Promise((r) => setImmediate(r));
       const s = api.debug.state();
       if (s && s.asking) {
         lastT = s.tension;
         lastTurn = s.turn;
         api.key({ code: pick(s), repeat: false });
+      } else if (s && s.llOn && s.ll) {
+        const L = s.ll;
+        llSets = Math.max(llSets, L.set);
+        llGoals = Math.max(llGoals, L.goals);
+        const weak = opts.loseFirst && L.set === 1;
+        if (L.phase === 'aim' && !L.done && !(L.cat && !L.cat.done) && L.time >= L.leanAt + 0.05) {
+          const tgt = -Math.sign(L.lean || 1);            // đá ngược hướng bà nghiêng
+          if (Math.abs(L.aim) < 0.8 || Math.sign(L.aim) !== tgt) {
+            api.key({ code: tgt < 0 ? 'ArrowLeft' : 'ArrowRight', repeat: false });
+          } else {
+            api.key({ code: 'Space', repeat: false });    // nạp lực
+          }
+        } else if (L.phase === 'power' && L.powT < (weak ? 0.72 : 0.4)) {
+          // story.js lọc e.repeat trước TYPES.key nên không "giữ" được phím —
+          // tap Space mới liên tục: mỗi tap đẩy lastSpaceT = time nên auto-release
+          // (KEEP_T 0.3s) chưa kịp firing; charge() chỉ hoạt động khi phase 'aim'
+          // nên tap trong lúc power chỉ prolong, không làm powT reset. Ngừng tap
+          // khi powT đủ → thả sau ~0.35s sim (7 tick × 0.05):
+          //  · thường (ngừng ở 0.40): powT ≈ 0.75 → u = 1.5 → power 0.5 = giữa;
+          //  · yếu (ngừng ở 0.72): powT ≈ 1.07 → u ≈ 0.14 → power < 1/3 →
+          //    bà Tư cản bằng chân (test đường thua → đá lại).
+          // Browser dt ≈ 0.016 + keyup thật nên không cần tap; đây là chuyện
+          // riêng của vòng sim dt = 0.05 trong smoke.
+          api.key({ code: 'Space', repeat: false });
+        }
       }
       guard++;
     }
-    return { lastT, lastTurn };
+    return { lastT, lastTurn, llSets, llGoals, guard };
   }
   const pickOk = (s) => {
     assert.ok(s.okIdx >= 0, 'mỗi lượt phải có phương án hòa giải');
@@ -541,7 +588,7 @@ try {
     return 'Digit' + (s.worstIdx + 1);
   };
 
-  test('m9 init: tension=35, turn=0; chỉ beacon vào scene (2 fan do goat_scene.js dựng); phím số khi chưa hỏi → không dùng', () => {
+  await test('m9 init: tension=35, turn=0; chỉ beacon vào scene (2 fan do goat_scene.js dựng); phím số khi chưa hỏi → không dùng', () => {
     api.debug.reset();
     ctx.scene.adds.length = 0;
     onFootAt(HANG_BO.x, HANG_BO.z);
@@ -556,26 +603,44 @@ try {
     assert.strictEqual(ctx.scene.adds.length, 1, '1 beacon (fan thuộc goat_scene.js)');
   });
 
-  test('m9 5 lượt hòa giải (bấm theo okIdx) → thắng, không reward, done có ch2m9', () => {
+  await test('m9 5 lượt hòa giải (bấm theo okIdx) → thắng, không reward, done có ch2m9', async () => {
     api.debug.reset();
     ctx.player.state.money = 0;
     onFootAt(HANG_BO.x, HANG_BO.z);
     assert.strictEqual(api.debug.start('ch2m9'), true);
-    const r = goatRun(pickOk);
+    const r = await goatRun(pickOk);
     assert.strictEqual(info().phase, 'post', '5 lượt → succeed');
     assert.strictEqual(r.lastTurn, 4, 'lượt hỏi cuối là turn index 4');
     assert.strictEqual(r.lastT, 7, 'tension tại lượt 5 = 7 (28→21→14→7)');
+    assert.ok(r.guard < 3000, 'luân lưu phải xong trong ~150s sim, không kẹt');
+    assert.strictEqual(r.llSets, 1, 'thắng ngay set 1 → không phải đá lại');
+    assert.strictEqual(r.llGoals, 5, 'đá ngược hướng nghiêng + né mèo → 5/5 bàn');
     assert.strictEqual(ctx.player.state.money, 0, 'ch2m9 không nằm trong 16 nhiệm vụ được trả (code45) → tiền công 0');
     finishPost();
     assert.ok(info().done.indexOf('ch2m9') >= 0);
     assert.strictEqual(info().phase, 'idle');
   });
 
-  test('m9 trả lời tệ liên tục → tension vượt max ở lượt 3 → fail, không vào done', () => {
+  await test('m9 luân lưu: set 1 đá yếu → thua, TỰ ĐỘNG đá lại (không cãi lại); set 2 đá khéo → thắng', async () => {
+    api.debug.reset();
+    ctx.player.state.money = 0;
+    onFootAt(HANG_BO.x, HANG_BO.z);
+    assert.strictEqual(api.debug.start('ch2m9'), true);
+    const r = await goatRun(pickOk, { loseFirst: true });
+    assert.strictEqual(info().phase, 'post', 'thắng set 2 → succeed');
+    assert.ok(r.llSets >= 2, 'phải qua ≥2 set (thua set 1 rồi đá lại ngay)');
+    assert.ok(r.llGoals >= 3, 'set 2 phải vào ≥3 quả');
+    // câu mắng của bà Tư giờ là hội thoại (K.talk), ll_lose.py kiểm trên game thật
+    finishPost();
+    assert.ok(info().done.indexOf('ch2m9') >= 0);
+    assert.strictEqual(info().phase, 'idle');
+  });
+
+  await test('m9 trả lời tệ liên tục → tension vượt max ở lượt 3 → fail, không vào done', async () => {
     api.debug.reset();
     onFootAt(HANG_BO.x, HANG_BO.z);
     assert.strictEqual(api.debug.start('ch2m9'), true);
-    const r = goatRun(pickWorst);
+    const r = await goatRun(pickWorst);
     assert.strictEqual(r.lastTurn, 2, 'phải fail ngay ở lượt hỏi thứ 3 (index 2)');
     assert.strictEqual(r.lastT, 91, 'tension lượt 3 = 91 (63→91), rồi +rise 8 +add 20 = 119 ≥ 100');
     assert.strictEqual(info().cur, null);
@@ -585,12 +650,12 @@ try {
     api.debug.reset();
   });
 
-  test('m9 xen kẽ tệ-khéo vẫn sống sót (2 tệ + 3 khéo) → thắng', () => {
+  await test('m9 xen kẽ tệ-khéo vẫn sống sót (2 tệ + 3 khéo) → thắng', async () => {
     api.debug.reset();
     onFootAt(HANG_BO.x, HANG_BO.z);
     assert.strictEqual(api.debug.start('ch2m9'), true);
     // tệ, khéo, tệ, khéo, khéo: 63 → 56 → 84 → 77 → 70 < 100
-    const r = goatRun((s) => (s.turn < 3 ? (s.turn % 2 === 0 ? pickWorst(s) : pickOk(s)) : pickOk(s)));
+    const r = await goatRun((s) => (s.turn < 3 ? (s.turn % 2 === 0 ? pickWorst(s) : pickOk(s)) : pickOk(s)));
     assert.strictEqual(info().phase, 'post', '70% < max → còn sống sau lượt 5');
     assert.strictEqual(r.lastTurn, 4);
     finishPost();
@@ -609,7 +674,7 @@ try {
     z: LAKE.z + Math.sin(2.35) * LAKE.rz * 1.16,
   };
 
-  test('m10 init: 10 bạn + 2 túi đồ + beacon vào scene; timeLeft=300, stage=shops', () => {
+  await test('m10 init: 10 bạn + 2 túi đồ + beacon vào scene; timeLeft=300, stage=shops', () => {
     api.debug.reset();
     ctx.scene.adds.length = 0;
     onFootAt(HOME.x, HOME.z);
@@ -623,7 +688,7 @@ try {
     assert.strictEqual(ctx.scene.adds.length, 13, '10 NPC + 2 túi đồ ăn + 1 beacon');
   });
 
-  test('m10 đón đủ 10 bạn ở 4 quán rồi về điểm họp → thắng, không reward', () => {
+  await test('m10 đón đủ 10 bạn ở 4 quán rồi về điểm họp → thắng, không reward', () => {
     api.debug.reset();
     ctx.player.state.money = 0;
     onFootAt(HOME.x, HOME.z);
@@ -652,7 +717,7 @@ try {
     assert.strictEqual(info().phase, 'idle');
   });
 
-  test('m10 dừng quán chưa đủ hold rồi phóng đi → hold tụt, không đón ai', () => {
+  await test('m10 dừng quán chưa đủ hold rồi phóng đi → hold tụt, không đón ai', () => {
     api.debug.reset();
     rideTo(SHOP_PTS[0].x, SHOP_PTS[0].z);
     assert.strictEqual(api.debug.start('ch2m10'), true);
@@ -667,7 +732,7 @@ try {
     api.debug.reset();
   });
 
-  test('m10 đến quán mà đi bộ → nhắc lên xe, không tích hold, không đón; lên xe là đón được', () => {
+  await test('m10 đến quán mà đi bộ → nhắc lên xe, không tích hold, không đón; lên xe là đón được', () => {
     api.debug.reset();
     ctx.hud.toasts.length = 0;
     onFootAt(SHOP_PTS[0].x, SHOP_PTS[0].z);
@@ -692,7 +757,7 @@ try {
     api.debug.reset();
   });
 
-  test('m10 về điểm họp mà đi bộ → không thắng, có toast nhắc; lên xe là thắng', () => {
+  await test('m10 về điểm họp mà đi bộ → không thắng, có toast nhắc; lên xe là thắng', () => {
     api.debug.reset();
     ctx.hud.toasts.length = 0;
     rideTo(HOME.x, HOME.z);
@@ -720,7 +785,7 @@ try {
     api.debug.reset();
   });
 
-  test('m10 hết giờ (đứng im ở điểm họp khi chưa đón ai) → fail, không vào done', () => {
+  await test('m10 hết giờ (đứng im ở điểm họp khi chưa đón ai) → fail, không vào done', () => {
     api.debug.reset();
     rideTo(HOME.x, HOME.z);                 // the clock waits for the first ride, then runs for good
     assert.strictEqual(api.debug.start('ch2m10'), true);
@@ -738,7 +803,7 @@ try {
 
   // ================= SUA mục 5: đồ thị đường thưa — điểm không dồn vào một node =================
 
-  test('m8 & m10 trên đồ thị đường thưa (lưới 140m): điểm tách biệt, cách chỗ người giao, vẫn snap về node', () => {
+  await test('m8 & m10 trên đồ thị đường thưa (lưới 140m): điểm tách biệt, cách chỗ người giao, vẫn snap về node', () => {
     // đồ thị giả thưa: lưới 140m — map thật dày nên snapPoint tìm node sát điểm
     // ý định, còn đồ thị thưa thì nhiều điểm ý định cùng rơi vào một node
     // (hàng bàn / quán chồng lên nhau, kể cả nằm ngay chỗ người giao).
@@ -806,7 +871,7 @@ try {
 
   // ================= SUA mục 6: HUD tiếng Anh cho cả 5 type =================
 
-  test('hud(m6..m10): en=true → prog tiếng Anh, en=false → tiếng Việt; bar như cũ', () => {
+  await test('hud(m6..m10): en=true → prog tiếng Anh, en=false → tiếng Việt; bar như cũ', () => {
     const hudOf = (id, st) => {
       const def = mdef(id);
       const T = T2[def.type];
@@ -840,7 +905,7 @@ try {
     assert.strictEqual(meet.vi.prog, 'Bạn 10/10 · về điểm họp · còn 55s');
   });
 
-  test('ch2m8 thắng, thua hay bỏ dở đều gỡ hết khối chặn (không để lại vật cản vô hình)', () => {
+  await test('ch2m8 thắng, thua hay bỏ dở đều gỡ hết khối chặn (không để lại vật cản vô hình)', () => {
     const c = ctx.city.colliders;
     assert.ok(c.added >= 9, 'mỗi lượt m8 phải dựng 3 khối, thấy ' + c.added);
     assert.strictEqual(c.live.size, 0, 'còn sót ' + c.live.size + ' khối chặn');

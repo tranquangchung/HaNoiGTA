@@ -3,7 +3,8 @@ chụp ảnh mỗi lượt + đoạn thắng + đoạn thua, kiểm camera trở
 Game chạy THẬT (rAF, không set window.__run=false) để ảnh có hình.
 
 Env: GOAT=win (mặc định) | GOAT=lose — chạy một nhánh trong mỗi lần chạy
-(90 s budget). OUT chứa các .jpg: goat_turn1..5, goat_win_*, goat_lose_*, ...
+(90 s budget). OUT chứa goat_turn1..5 (.png GL, glsnap cho nhanh) và các
+.jpg khác: goat_win_*, goat_lose_*, ...
 Vòng 3 (VIEC): GFX=low|high chỉnh chất lượng đồ hoạ trước khi chụp;
 AP=0|1|2 đổi vị trí người chơi khi bấm Q (3 vị trí Minh đứng khác nhau).
 Kiểm thêm: camera sạch chắn (H.strict), Minh đứng cạnh bàn, không người đi
@@ -11,6 +12,9 @@ bộ nào còn trong 6 m quanh camera khi diễn, crowd hiện lại sau khi d�
 import asyncio, json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *
+
+_T0 = time.time()
+def _el(): return '%.1fs' % (time.time() - _T0)   # chẩn đoán 90 s budget
 
 GOAT = os.environ.get('GOAT', 'win')
 GFX = os.environ.get('GFX', '')          # '' | 'low' | 'high'
@@ -87,6 +91,14 @@ async def start_mission(g):
     # đặt người + xe ngay cạnh bà Tư rồi xuống xe (nearGiver cần onFoot);
     # AP đổi hướng tiếp cận → minhLocal chọn 3 vị trí Minh đứng khác nhau
     ox, oz = APPOS[AP % 3]
+    # Race khi REPLAY (chạy start_mission lần 2 trong cùng một phiên): vừa thắng
+    # ch2m9 xong, story đã spawn giver của nhiệm vụ kế (ch2m10 — Lớp trưởng, vòng
+    # hồ Gươm ~(-215,149)); debug.load chưa kịp đổi giverDef → giverPos cũ không
+    # null, code cũ teleport nhầm ra hồ. giverDef+giverSpot set nguyên tử
+    # (story.js:1577-1578) nên chờ đúng danh tính: giver==='ch2m9'.
+    okq = await wait_js(g, "(function(){const i=GH.story.debug.info();"
+                           "return i.giver==='ch2m9'&&i.giverPos!=null;})()", 20)
+    assert okq, 'giver ch2m9 (bà Tư) không xuất hiện sau load'
     await g.js("""(()=>{const q=GH.story.debug.info().giverPos;const P=GH.player;
 P.state.x=q.x+%d;P.state.z=q.z+%d;P.state.y=0;P.state.speed=0;P.state.vx=P.state.vz=0;
 const v=P.state.vehicle;if(v){v.state.x=q.x+%d;v.state.z=q.z+%d;v.state.speed=0;v.state.vx=v.state.vz=0;}})()""" % (ox, oz, ox, oz))
@@ -96,7 +108,14 @@ const v=P.state.vehicle;if(v){v.state.x=q.x+%d;v.state.z=q.z+%d;v.state.speed=0;
             break
         await g.js("PILOT.tapE(); for(let i=0;i<30;i++)__step(1/60); void 0")
         await asyncio.sleep(0.2)
-    assert await wait_js(g, "GH.story.debug.info().nearGiver===true", 10), 'không tới được bà Tư'
+    okng = await wait_js(g, "GH.story.debug.info().nearGiver===true", 10)
+    if not okng:   # chẩn đoán: khoảng cách, onFoot, dead, phase, giverPos
+        dg = json.loads(await g.js("(()=>{const i=GH.story.debug.info(),s=GH.player.state;"
+          "return JSON.stringify({d:i.giverPos?Math.hypot(s.x-i.giverPos.x,s.z-i.giverPos.z):-1,"
+          "ng:i.nearGiver,of:!!s.onFoot,dead:!!s.dead,ph:i.phase,x:+s.x.toFixed(1),z:+s.z.toFixed(1),"
+          "gx:i.giverPos?+i.giverPos.x.toFixed(1):-9,gz:i.giverPos?+i.giverPos.z.toFixed(1):-9});})()"))
+        print('NEARGIVER diag:', dg, flush=True)
+    assert okng, 'không tới được bà Tư'
     await g.js("PILOT.tap('KeyQ'); void 0")
     # bấm Enter qua intro thoại; mission bắt đầu khi phase=active HOẶC câu hỏi
     # đầu tiên hiện (asking=true) — goatAsk mở panel ngay khi init, lúc đó phase
@@ -166,9 +185,13 @@ async def win_run(g):
     await asyncio.sleep(0.5)   # đập bàn (cửa sổ 1.1 s) — chụp sớm để bắt động tác
     assert await mode_of(g) == 'slam', 'lượt 1 không vào mode đập bàn (mode=%s)' % await mode_of(g)
     assert await ped_near_cam(g) == 0, 'người đi bộ chắn ống kính lượt 1'
-    await snap(g, 'goat_turn1')
+    # ảnh các lượt dùng glsnap (framebuffer GL): Page.captureScreenshot mất
+    # 5-6 s/ảnh trên swiftshader — 6 ảnh vượt ngân sách 90 s của một lượt chạy
+    await glsnap(g, 'goat_turn1')
+    print(_el(), 'turn1 snap', flush=True)
     for i in range(5):         # trả lời đủ 5 lượt hỏi
         await pick(g, False)
+        print(_el(), 'pick', i + 1, flush=True)
         if i < 4:
             assert await wait_js(g, "(GH.story.debug.state()||{}).asking===true", 15), 'thiếu lượt hỏi %d' % (i + 2)
             m = await mode_of(g)   # VIEC vòng 3 #4: mỗi lượt một động tác rõ
@@ -183,11 +206,27 @@ async def win_run(g):
                 await glsnap(g, 'goat_turn4_jump')
             await asyncio.sleep(0.9)  # để animation của lượt kế chạy rồi chụp
             assert await ped_near_cam(g) == 0, 'người đi bộ chắn ống kính lượt %d' % (i + 2)
-            await snap(g, 'goat_turn%d' % (i + 2))
+            await glsnap(g, 'goat_turn%d' % (i + 2))
+            print(_el(), 'turn', i + 2, 'snap', flush=True)
+    # VIEC code163: từ lượt cãi thứ 5, mini-game luân lưu (tro_luanluu.js) bắt
+    # đầu — thắng LU thì K.succeed() mới nổ. Đá bằng phím thật qua policy khéo
+    # (PILOT.play, từng lát wall nhỏ để không lao xuyên khoảnh khắc outro).
+    assert await wait_js(g, "(GH.story.debug.state()||{}).llOn===true", 15), 'hết 5 lượt cãi mà không vào luân lưu'
+    print(_el(), 'llOn', flush=True)
+    await g.js("window.O=Object.assign(window.O||{},{id:'ch2m9',T:300,chunk:0,wallMs:80});void 0")
+    won = False
+    for _ in range(150):
+        r = json.loads(await g.js("(function(){var r=PILOT.play(window.O);return JSON.stringify({r:r.r});})()"))
+        ph = await g.js("GH.story.debug.info().phase")
+        if ph == 'post' or r['r'] == 'WON':
+            won = True
+            break
+        assert r['r'] not in ('FAILED', 'TIMEOUT', 'UILOOP'), 'LU giữa goat win: %s' % r['r']
+    assert won, 'không thắng (luân lưu)'
+    print(_el(), 'LU won', flush=True)
     # thắng: outro thằng bé đi tới + hai fan ngồi xuống (~6.5 s).
     # chụp GL ngay (glsnap) vì outro chỉ sống vài giây; win_after chụp sau khi
     # dọn xong — camera phải quay về bám người chơi, cảnh sạch.
-    assert await wait_js(g, "GH.story.debug.info().phase==='post'", 15), 'không thắng'
     await asyncio.sleep(2.0)   # kid đi tới ~giữa khung hình lúc này
     await glsnap(g, 'goat_win_kid')
     await asyncio.sleep(2.6)   # fan ngồi xuống từ 3.5 s — chụp lúc ~4.6 s
@@ -197,12 +236,14 @@ async def win_run(g):
     cam = await g.js("!!(GH.freeCam&&GH.freeCam.goat)")
     scn = await g.js(SCENE_ON)
     assert okc, 'cảnh không tự dọn sau outro thắng'
-    print('WIN outro done: goat freeCam=%s scene=%s (mong đợi cả hai false)' % (cam, scn))
+    print(_el(), 'WIN outro done: goat freeCam=%s scene=%s (mong đợi cả hai false)' % (cam, scn))
     assert cam is False and scn is False, 'outro thắng không dọn cảnh/camera'
     await crowd_restored(g)   # VIEC vòng 3 #2: người đi bộ hiện lại như cũ
     await glsnap(g, 'goat_win_after')
+    print(_el(), 'outro done', flush=True)
     # chơi lại: mount lại được như lần đầu
     await start_mission(g)
+    print(_el(), 'replay started', flush=True)
     await asyncio.sleep(1.0)
     await snap(g, 'goat_replay')
     print('REPLAY ok')

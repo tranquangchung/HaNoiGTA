@@ -3104,14 +3104,14 @@ export function create(ctx) {
       pObj += en ? ' · far: your own scooter is close — press E beside it'
         : ' · còn xa, ra xe của mình bấm E mà đi cho nhanh';
     }
-    el.pObj.textContent = pObj;
     let prog = '', bar = -1;
-    // type của chương tự vẽ tiến độ qua hud(st, def, en) → {prog, bar}
+    // type của chương tự vẽ tiến độ qua hud(st, def, en) → {prog, bar, obj?}
     const T = TYPES ? TYPES[def.type] : null;
     if (T && typeof T.hud === 'function') {
       let r = null;
       try { r = T.hud(st, def, en); } catch (e) { r = null; }
       r = r || {};
+      if (r.obj != null) pObj = String(r.obj);   // mini-game ghi đè dòng mục tiêu (VIEC code163 v2)
       prog = r.prog != null ? String(r.prog) : '';
       bar = typeof r.bar === 'number' ? r.bar : -1;
     }
@@ -3140,10 +3140,12 @@ export function create(ctx) {
         Math.ceil(st.time) + 's';
       bar = st.time / P.time;
     }
+    el.pObj.textContent = pObj;
     // LOI #40 item 2: dòng tiến độ + khoảng cách còn lại tới đích (m) khi dẫn đường bật.
     // sua2 bug4 (choiC-1 mục 3): chỉ khi chính nhiệm vụ đang thắng guide — nếu
     // không goD() là đích của guide khác (VD đơn Grap) và đè sai số lên panel
-    if (prog && destOn && isGuide('mission')) prog += ' · ' + fmtDist(goD());
+    // mini-game đá luân lưu không có đích đi bộ → không phụ khoảng cách
+    if (prog && destOn && isGuide('mission') && !st.llOn) prog += ' · ' + fmtDist(goD());
     el.pProg.textContent = prog;
     if (bar >= 0) {
       el.pBar.style.display = 'block';
@@ -3274,8 +3276,9 @@ export function create(ctx) {
       (en ? '<small>' + String(en) + '</small>' : '');
     el.cue.style.color = col || '#ffd166';
     // code133: combo chữ to dần — scale 2, 3, 4… nhân với cỡ gốc của #st-cue
-    el.cue.style.fontSize = scale > 1
-      ? 'calc(clamp(30px,6vw,64px) * ' + Math.min(scale, 4) + ')' : '';
+    // VIEC code163 v2: cho phép scale < 1 ("VÀOOOO!" nhỏ lại 0,5 để không che khung thành)
+    el.cue.style.fontSize = scale && Math.abs(scale - 1) > 0.01
+      ? 'calc(clamp(30px,6vw,64px) * ' + Math.min(Math.max(scale, 0.4), 4) + ')' : '';
     el.cue.style.opacity = '1';
     el.cue.style.display = 'block';
   }
@@ -3356,6 +3359,18 @@ export function create(ctx) {
       if (cur.st.watch) o.watchT = cur.st.watch.stopT;
       // LOI #40: toạ độ 3 điểm giao bánh (test Teleport tới từng đích để chụp màn hình)
       if (cur.def.type === 'bread' && Array.isArray(cur.st.stops)) o.stops = cur.st.stops.map((p) => ({ x: Math.round(p.x), z: Math.round(p.z) }));
+      // VIEC code163: st.ll (mini-game luân lưu ch2m9) là object nên vòng trên bỏ
+      // qua — expose bản sao các trường cần để smoke test/bot lái được trò.
+      if (cur.st.ll) {
+        const l = cur.st.ll;
+        o.ll = {
+          phase: l.phase, kick: l.kick, goals: l.goals, set: l.set,
+          time: l.time, aim: l.aim, power: l.power, powT: l.powT,
+          lean: l.lean, leanSide: l.leanSide, leanAt: l.leanAt,
+          lastSpaceT: l.lastSpaceT, done: l.done,
+          cat: l.cat ? { lat: l.cat.lat, done: l.cat.done, t0: l.cat.t0 } : null,
+        };
+      }
       // LOI #56: handle pax là object nên vòng trên bỏ qua — hiện lại trạng thái cho test
       o.paxCount = paxes.length;
       if (paxes.length) o.pax = paxes.map((p) => p.st);

@@ -17,6 +17,11 @@ const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] })
 // m9: cảnh bàn trà + 2 fan ngồi (goat_scene.js) — nạp động để smoke test
 // headless (thư mục tmp không có file này) chỉ nhận reject rồi chạy như cũ.
 const GS = import('./goat_scene.js').catch(() => null);
+// m9 cuối: mini-game đá luân lưu (tro_luanluu.js) — cũng nạp động, headless
+// không có file thì LUx giữ nguyên null và nhiệm vụ chạy theo kết quả cũ.
+let LUx = null;
+const LUF = import('./tro_luanluu.js').catch(() => null);
+const LUM = LUF.then((m) => { LUx = m && m.LU; });
 // caption 2 comment (nhiệm vụ 9)
 // caption không comment (nhiệm vụ 10: "0 bình luận, 12 người đã xem")
 const CAP0 = (text) => ({ text, comments: [] });
@@ -241,8 +246,8 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Dạ để con. Vụ này cả thế giới cãi gần hai chục năm chưa xong, con chỉ xin hòa thôi.' },
       ],
       objective: {
-        vi: 'Vượt qua 5 lượt cà khịa. Mỗi lượt chọn một câu (phím 1–3) để hạ nhiệt. Căng thẳng lên 100% là hai phe đánh nhau, hỏng nhiệm vụ.',
-        en: 'Survive 5 rounds of trash talk. Pick one line each round (keys 1–3) to cool them down. At 100% tension they fight and you fail.',
+        vi: 'Vượt qua 5 lượt cà khịa. Mỗi lượt chọn một câu (phím 1–3) để hạ nhiệt. Căng thẳng lên 100% là hai phe đánh nhau, hỏng nhiệm vụ. Sau đó đá 5 quả luân lưu với bà Tư, vào 3 quả là xong.',
+        en: 'Survive 5 rounds of trash talk. Pick one line each round (keys 1–3) to cool them down. At 100% tension they fight and you fail. Then take 5 penalties against Bà Tư — score 3 to finish.',
       },
       // chữ trên thanh căng thẳng: [từ mức, vi, en]
       moods: [
@@ -681,10 +686,15 @@ function goatReply(st, def, o, K) {
   const next = () => {
     st.busy = false;
     if (!last) return;
-    K.toast('Qua đủ 5 lượt cà khịa — hai phe ngồi lại uống trà.',
-      'All 5 rounds passed — both sides sit back down for tea.', '#8aff6a');
-    st.goatWin = true; // cờ cho T.end: outro "thằng bé đi tới, hai fan ngồi xuống"
-    K.succeed();
+    // Qua hết 5 lượt: mở mini-game đá luân lưu với bà Tư (VIEC.md); nếu file
+    // trò không nạp được (headless) thì chạy thẳng kết thúc cũ như trước.
+    const endOld = () => {
+      K.toast('Qua đủ 5 lượt cà khịa — hai phe ngồi lại uống trà.',
+        'All 5 rounds passed — both sides sit back down for tea.', '#8aff6a');
+      st.goatWin = true; // cờ cho T.end: outro "thằng bé đi tới, hai fan ngồi xuống"
+      K.succeed();
+    };
+    LUM.then(() => { if (LUx) LUx.startSet(st, def, K); else endOld(); });
   };
   if (o && o.ok && c.baTu) {   // bà Tư góp một câu, chỉ khi hòa giải khéo
     st.busy = true;
@@ -950,10 +960,14 @@ export const TYPES = {
       K.setBeacon([{ x: spot.x + 1.2, z: spot.z + 1.2, color: K.KIT.uiGold, h: 10 }]);
     },
     tick(h, st, def, K) {
+      // mini-game luân lưu (cuối m9): delegated sang tro_luanluu.js khi đang chạy
+      if (st.llOn) { if (!K.dead() && LUx) LUx.tick(h, st, K); return; }
       if (K.dead() || st.asking || st.busy || st.turn >= def.params.turns) return;
       goatAsk(st, def, K);
     },
     key(e, st, def, K) {
+      // chỉ nuốt phím khi trò đang chạy; lúc đó ←/→/Space là phím của trò
+      if (st.llOn) return LUx ? LUx.key(e, st, K) : true;
       if (!st.asking) return false;
       const idx = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
       const opts = st.optsNow;
@@ -962,6 +976,10 @@ export const TYPES = {
       return true;
     },
     hud(st, def, en) {
+      if (st.llOn && LUx) {
+        const h2 = LUx.hud(st, def, en);
+        if (h2) return h2;
+      }
       const P = def.params;
       const turn = Math.min(st.turn + 1, P.turns) + '/' + P.turns;
       return {
@@ -975,6 +993,9 @@ export const TYPES = {
     // outro thằng bé tới + fan ngồi xuống; thua → cốc trà đổ; còn lại dọn ngay.
     end(st, def, K) {
       st.gsDone = true;
+      // trả phím/camera/bà Tư về nguyên trạng TRƯỚC khi dọn cảnh
+      // (LU.end tự guard nếu trò chưa từng chạy)
+      if (st.llOn && LUx) LUx.end(st, K);
       if (st.gs) {
         try { st.gs.finish(st.goatWin ? 'win' : st.goatFail ? 'lose' : 'abandon'); } catch (e) { console.warn('goat end err:', e && e.message || e); /* không bao giờ kẹt game */ }
         st.gs = null;
