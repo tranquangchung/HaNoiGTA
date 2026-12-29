@@ -543,7 +543,7 @@ export function create(ctx) {
     const fx = Math.abs(Math.sin(d.heading)), fz = Math.abs(Math.cos(d.heading));
     const hx = fx * 4.6 + fz * 1.45, hz = fz * 4.6 + fx * 1.45;
     if (city.colliders && city.colliders.add)
-      try { city.colliders.add([ox - hx, 0, oz - hz], [ox + hx, 1.5, oz + hz]); } catch (e) { /* no collider store */ }
+      try { city.colliders.add([ox - hx, 0, oz - hz], [ox + hx, 1.5, oz + hz], 'quầy vé thuyền'); } catch (e) { /* no collider store */ }
     const b = new THREE.Group();
     part(b, box, M.hull, 2.6, 0.9, 8.4, 0, 0.45, 0);
     part(b, box, M.white, 1.8, 0.7, 3.2, 0, 1.2, -0.6);
