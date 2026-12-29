@@ -18,7 +18,7 @@ import { GUIDE_COL, setGuide, clearGuide, isGuide } from './guide.js';
 // VIEC code63: order-kind data + per-kind rules live in gig_types.js
 import {
   NORMAL_SHARE, SP_BY_ID, VO_INTACT, VO_GOODS, CHAIN_N, CHAIN_BONUS, GOODS_MENU,
-  goodsAt, paxAt, isLiquid, hoAdvance, pickSpecial, specialPay, LINES, TO_REASONS,
+  goodsAt, paxAt, isLiquid, hoAdvance, pickSpecial, specialPay, LINES, TO_REASONS, inHours,
 } from './gig_types.js';
 
 const SAVE_KEY = 'hanoi36_gig';
@@ -226,6 +226,7 @@ export function create(ctx) {
     let kind = forceKind || null;
     let spId = forceSp || null;
     let toR = null;                                // ĐƠN TO reason (LOI #23)
+    const adv0 = hoAdvance();                      // one roll: the sum checked is the sum asked
     if (!forceKind) {
       const kinds = [];
       if (S.wang) kinds.push('hang');
@@ -238,18 +239,17 @@ export function create(ctx) {
         const hNow = hours();
         let cand = Math.random() < NORMAL_SHARE ? null : pickSpecial(kind, hNow, S.lastSp);
         if (cand === 'ho') {
-          const adv = hoAdvance();
-          if ((p.money || 0) < adv) cand = null;   // too poor to front the goods
+          if ((p.money || 0) < adv0) cand = null;   // too poor to front the goods
         }
         // LOI_CHU_GAME_30 #23: ĐƠN TO ~1/12 of ALL offers, never two in a row
         if (kinds.indexOf('hang') >= 0 && S.lastSp !== 'to' && Math.random() < 1 / 12) {
-          cand = 'to'; kind = 'hang'; toR = pick(TO_REASONS);
+          cand = 'to'; kind = 'hang'; toR = pick(TO_REASONS.filter((t) => inHours(t.win, hNow)));
         }
         spId = cand;
       }
     }
     // ho advance is fixed per order (30.000-80.000, wallet-gated above)
-    const advAmt = (spId === 'ho' || forceSp === 'ho') ? hoAdvance() : 0;
+    const advAmt = (spId === 'ho' || forceSp === 'ho') ? adv0 : 0;
     const sp = spots();
     if (sp.length < 4) return null;
     const A0 = snap(p.x, p.z);

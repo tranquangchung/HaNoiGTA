@@ -631,14 +631,18 @@ export function create(ctx) {
     });
   }
 
+  // phím Z và app điện thoại dùng chung: không nhận được thì phải nói vì sao
+  function take() {
+    if (m) toast('Đang đuổi dở một vụ rồi, bắt cho xong đã', 'Finish the case you are on first', '#9ad0ff');
+    else if (missionBusy()) toast('Đang dở nhiệm vụ, xong rồi hẵng đi bắt trộm chó', 'Finish the current mission first', '#9ad0ff');
+    else if (cdT > 0) toast('Bình tĩnh đã… còn ' + Math.ceil(cdT) + ' giây nữa mới có vụ trộm mới', 'Hold on… a new snatch needs ' + Math.ceil(cdT) + ' s', '#9ad0ff');
+    if (busy()) return true;
+    return startRun();
+  }
   function key(e) {
     if (e.code !== 'KeyZ' || e.repeat) return false;
     if (!ctx.state || !ctx.state.started || ctx.state.paused) return false;
-    if (busy()) {
-      if (cdT > 0) toast('Bình tĩnh đã… còn ' + Math.ceil(cdT) + ' s nữa mới có vụ trộm mới', 'Hold on… a new snatch needs ' + Math.ceil(cdT) + ' s', '#9ad0ff');
-      return true;
-    }
-    return startRun();
+    return take();
   }
 
   // small test/debug handle — GH === ctx (same idea as the wheelie addon's GH.wheelie)
@@ -659,11 +663,11 @@ export function create(ctx) {
       // phone app — no street spot, so Q/E/B stay free (VIEC code12)
       const ph = (ctx.addons || []).find((a) => a.id === 'phone');
       if (ph && typeof ph.registerApp === 'function') {
-        try { ph.registerApp({ id: 'dogthief', icon: '🐕', vi: 'Trộm chó', en: 'Dog theft', bg: 'linear-gradient(135deg,#6d4c41,#3e2723)', open: () => { if (!busy() && cdT <= 0) startRun(); } }); } catch { /* optional */ }
+        try { ph.registerApp({ id: 'dogthief', icon: '🐕', vi: 'Bắt trộm chó', en: 'Catch dog thieves', bg: 'linear-gradient(135deg,#6d4c41,#3e2723)', open: () => { take(); } }); } catch { /* optional */ }
       }
     },
     update, frame,
-    helpTitle: ['Trộm chó', 'Dog thief'],
+    helpTitle: ['Bắt trộm chó', 'Dog thief'],
     help: [
       // LOI: help said +300k but REWARD is 40k (+ up to 30k speed bonus) — tell the truth
       { key: 'Z', vi: 'Nhận vụ trộm chó: bắt tên trộm, đưa cún về bà chủ (+40.000₫, nhanh còn thưởng thêm)', en: 'Take the dog-theft case: catch the thief, walk the puppy home (+40,000₫, speed bonus)' },
