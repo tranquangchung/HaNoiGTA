@@ -1127,6 +1127,7 @@ export function create(ctx) {
     toast('Không ai đợi — quay lại ĐIỂM ĐÓN (ô vuông) trả hàng cho người gửi', 'Nobody waits — return to the PICKUP square', '#ffb347');
   }
 
+  let askN = null;
   function key(e) {
     if (e.code !== 'KeyY' && e.code !== 'KeyN') return false;
     const t = e.target;
@@ -1145,7 +1146,11 @@ export function create(ctx) {
       return true;
     }
     if (e.code === 'KeyN' && !e.repeat && (S.phase === 'toPickup' || S.phase === 'toDrop')) {
-      cancelOrder();
+      // one stray press must not throw away a 1.5M order: ask once, second press within 5 s cancels
+      const now = performance.now();
+      if (askN && askN.o === S.order && now - askN.t < 5000) { askN = null; cancelOrder(); return true; }
+      askN = { o: S.order, t: now };
+      toast(`Bấm N lần nữa để huỷ đơn ${fmt(S.order.pay)}.`, 'Press N again to cancel this order', '#ffb347');
       return true;
     }
     return false;
@@ -1310,7 +1315,7 @@ export function create(ctx) {
     helpTitle: ['Grap (điện thoại)', 'Grap (phone)'],
     help: [
       { key: 'I → Chạy Grap', vi: 'Bật nhận đơn giao hàng / nhận khách, đơn tự hiện sau 5-20 s', en: 'Toggle delivery/passenger orders; one pops every 5-20 s' },
-      { key: 'Y / N', vi: 'Nhận / bỏ đơn mới (12 s); giữa đơn: N = hủy', en: 'Accept / reject an offer; N mid-order = cancel' },
+      { key: 'Y / N', vi: 'Nhận / bỏ đơn mới (12 s); giữa đơn: bấm N hai lần = hủy', en: 'Accept / reject an offer; N twice mid-order = cancel' },
     ],
     get state() {
       const o = S.order;

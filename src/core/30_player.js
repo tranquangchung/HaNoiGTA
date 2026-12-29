@@ -1465,8 +1465,8 @@ export function createPlayer(THREE, city, opts) {
         else if (fedV <= 0) state.stamina = Math.max(0, state.stamina - 4 * dt);
         if (state.stamina <= 0.5) {
           if (!state.staminaLock && ctx && ctx.hud && ctx.hud.toast)
-            ctx.hud.toast('Hết hơi rồi. Uống gì đó hoặc đứng nghỉ một lát.',
-              'Out of breath — drink something or rest a while', '#ffb35c');
+            ctx.hud.toast(fedV > 20 ? 'Hết hơi rồi. Uống gì đó hoặc đứng nghỉ một lát.' : 'Hết hơi rồi, mà bụng đói thì nghỉ cũng không lại sức. Kiếm gì ăn đi.',
+              fedV > 20 ? 'Out of breath — drink something or rest a while' : 'Out of breath, and resting will not help on an empty belly. Go eat something.', '#ffb35c');
           state.staminaLock = true;
         } else if (state.stamina >= 30) state.staminaLock = false;
         if (state.staminaLock) run = false;

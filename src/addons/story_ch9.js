@@ -588,9 +588,9 @@ export const CHAPTER = {
         CAP('Hàng hiệu, chuẩn thật, bao kiểm tra.', '@nguoithuong', 'kiểm tra rồi 🙂'),
       ],
     },
-    // ---- 44. Người phản bội ----
+    // ---- 44. Nghe lén ông bán đất ----
     {
-      id: 'ch9m44', num: 44, title: 'Người phản bội', type: 'ch9_listen', hoso: false,
+      id: 'ch9m44', num: 44, title: 'Nghe lén ông bán đất', type: 'ch9_listen', hoso: false,
       giver: {
         name: 'Lan',
         short: 'Lan',
@@ -600,19 +600,21 @@ export const CHAPTER = {
         spot: 'nghelo',
       },
       intro: [
-        { sp: 'Lan', vi: 'Anh Minh, em thấy ông Quang Xích lạ lắm. Bán đất mà không bao giờ dẫn ai ra xem đất.' },
-        { sp: 'Lan', vi: 'Ông ấy hay ra cái quán trong ngõ gọi điện. Anh đi bộ tới, nấp sau quán nghe thử xem ông ấy nói gì.' },
+        { sp: 'Lan', vi: 'Anh góp cho ông Quang Xích 3 triệu mua đất rồi mà chưa được xem đất lần nào. Em sợ ông ấy lừa anh.' },
+        { sp: 'Lan', vi: 'Ông ấy đang gọi điện ở cái quán trong ngõ. Anh ra nấp sau quán, nghe thử xem ông ấy có lừa anh không.' },
         { sp: 'Minh', vi: 'Nghe lén thì kỳ cục lắm em ơi. Mà... quán ấy có trà đá không?' },
         { sp: 'Lan', vi: 'Anh đi bộ nhé, xe anh nổ to cả phố nghe thấy. Với lại quanh quán có hai người canh đấy, đừng để họ nhìn thấy.' },
       ],
       objective: {
-        vi: 'Đi bộ tới quán trong ngõ, đứng nấp sau quán nghe Quang Xích gọi điện. Bị người canh nhìn thấy 3 lần hoặc hết 150 giây là thua.',
+        vi: 'Đi bộ tới quán trong ngõ, nấp sau quán, nghe xem Quang Xích có lừa tiền đất của Minh không. Bị người canh nhìn thấy 3 lần hoặc hết 150 giây là thua.',
         en: 'Walk to the alley eatery and hide behind it to eavesdrop on Quang Xich\'s call. Three sightings by the lookouts, or 150 seconds gone, and it\'s over.',
       },
       params: {
         time: 150, eaveR: 2.5, holdNeed: 4, seeMax: 3, visionR: 14, halfFov: 0.6, spotCool: 6, stallR: 5, patrolSpd: 2.2,
       },
       success: [
+        { sp: 'Quang Xích', vi: 'Nó góp 3 triệu rồi chị ạ. Đất đâu mà đất, cái ao cá ấy mà! Để em chặn số nó luôn.' },
+        { sp: 'Minh', vi: 'Ơ... số vừa bị chặn là số tao đấy.' },
         { sp: 'Lan', vi: 'Em bảo rồi mà... Thôi, anh đừng buồn. Để em pha cho cốc trà, không lấy tiền.' },
       ],
       fail: [
@@ -1080,7 +1082,7 @@ export const TYPES = {
     },
   },
 
-  // ---- 44. Người phản bội — nấp sau quán hẻm nghe lén Quang Xích ----
+  // ---- 44. Nghe lén ông bán đất — nấp sau quán hẻm nghe lén Quang Xích ----
   ch9_listen: {
     init(st, def, spot, K) {
       const P = def.params;
@@ -1173,7 +1175,7 @@ export const TYPES = {
       // Thoại điện thoại lộ ra khi tới gần Quang Xích (26 m), mỗi 11 giây một câu
       if (K.dist(st.tung.x, st.tung.z) < 26 && st.t - st.gagT > 11) {
         st.gagT = st.t;
-        K.toast('Quang Xích nói vào điện thoại: "Chị Hằng à? Nó tin rồi chị ạ. Cái ao ấy, em bảo sắp có metro là nó góp luôn..."',
+        K.toast('Quang Xích nói vào điện thoại: "Chị Hằng à? Em bảo chỗ ấy sắp có metro, thế là nó góp luôn..."',
           'Quang Xich on the phone: "Hello, Ms. Hang, right? That plot is a sure thing — the metro is coming..."', '#ffd166');
       }
       // Nghe lén: chỉ khi ĐANG BỘ trong bán kính eaveR; trên xe là máy to tiếng
@@ -1191,10 +1193,7 @@ export const TYPES = {
         st.hold += h;
         if (st.hold >= P.holdNeed) {
           st.hold = P.holdNeed;
-          K.toast('"Anh em mình cứ phải sống tử tế." Nói xong anh ấy chặn số Minh.',
-            '"Brothers just gotta live decently"... then he blocks Minh\'s number.', '#ffd166');
-          K.toast('📱 50.000.000đ — tin nhắn báo tiền về máy Quang Xích. Trong đấy có 3 triệu tiền ăn sáng của Minh.',
-            '📱 50,000,000 dong — payment alert to Quang Xich\'s phone. That includes 3 million of Minh\'s breakfast money.', '#ff4d6d');
+          K.toast('Nghe rõ rồi! Quang Xích lừa Minh thật.', 'Got it! Quang Xich really is cheating Minh.', '#ff4d6d');
           K.succeed();
           return;
         }
