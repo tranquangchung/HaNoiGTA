@@ -133,8 +133,9 @@ function lowOf(g, spec) {
 }
 const byQ = (a, b) => (a.q || 0) - (b.q || 0);
 class Batch {
-  constructor(list, spec) {
+  constructor(list, spec, kind, lowOn) {
     const src0 = list[0], g = src0.geometry;
+    this.kind = kind;
     if (!g.boundingBox) g.computeBoundingBox();
     if (!g.boundingSphere) g.computeBoundingSphere();
     const sz = g.boundingBox.getSize(_sz), gr = g.boundingSphere.radius + g.boundingSphere.center.length();
@@ -168,7 +169,10 @@ class Batch {
     }
     this.cells = [...cells.values()];
     this.near = this.make(g, n);
-    this.far = spec.low ? this.make(lowOf(g, spec), n) : null;
+    // Low: tree batches without a texture also get a decimated far copy
+    const sm = src0.material;
+    this.far = spec.low ? this.make(lowOf(g, spec), n)
+      : (lowOn && LOWDEC[kind] && !(sm && (sm.map || sm.emissiveMap || sm.alphaMap))) ? this.make(lowOf(g, { low: LOWDEC[kind] }), n) : null;
     for (const m of list) m.visible = false;
   }
   make(geo, n) {
@@ -198,11 +202,15 @@ class Batch {
   update(v, force) {
     let dirty = force;
     this.vx = v.x; this.vz = v.z;
-    const L2 = this.spec.lodR || 0;
+    let L2 = this.spec.lodR || 0;
+    // Low: the decimated far copy (if any) kicks in sooner
+    if (lowOn && this.far) L2 = L2 ? Math.min(L2, LOWLOD) : LOWLOD;
+    const cap = lowOn ? LOWD[this.kind] : 0;
     for (const e of this.cells) {
       const dx = Math.max(e.x0 - v.x, 0, v.x - e.x1), dz = Math.max(e.z0 - v.z, 0, v.z - e.z1);
       const d = Math.sqrt(dx * dx + dz * dz);
       let on = d < (e.on ? e.d * 1.05 + 4 : e.d);
+      if (on && cap && d > cap) on = false;   // VIEC code152: small stuff far away goes on Low
       if (on && d > NEAR && !v.wide) {
         const cx = (e.x0 + e.x1) / 2 - v.x, cz = (e.z0 + e.z1) / 2 - v.z, r = Math.hypot(e.x1 - e.x0, e.z1 - e.z0) / 2 + e.r;
         const f = cx * v.fx + cz * v.fz, s = Math.abs(cx * v.fz - cz * v.fx);
@@ -254,6 +262,17 @@ const LI = {
   awPost: { k: 420, low: 'cyl', lodR: 40 }, rpost: { k: 420, low: 'cyl', lodR: 60 }, tank: { k: 500, low: 'cyl', cap: 1, lodR: 90 },
   crop: { k: 420, low: 0.35, lodR: 70 }, cartBody: { k: 500 }, cartCan: { k: 500 }, wpole: { k: 520 },
 };
+
+// VIEC code152 — Low preset only: small clutter stops being drawn past these
+// ranges (metres from the camera to the nearest cell edge). Houses, shops,
+// roofs, trees and ground are NOT in this list: the streets must not go bare.
+const LOWD = { paraBal: 35, band: 45, capSlp: 35, plant: 35, stool: 35, goods: 35, awPost: 35,
+  cartBody: 45, cartCan: 45, rpost: 40, tank: 90, crop: 35, wpole: 45,
+  'g:crowd': 35, 'g:props': 40 };   // unnamed thin batches keyed by group (kerb pots, shop props)
+// tree kinds get a decimated far copy on Low, past LOWLOD metres (silhouette kept)
+const LOWDEC = { treeT: 0.5, treeC: 0.5, willT: 0.5, willC: 0.5, kapokT: 0.5, kapokF: 0.5 };
+const LOWLOD = 50;
+let lowOn = false;   // set by createTrim.frame() from the perf addon's quality
 
 const RIG_FAR = 240, RIG_LOW = 14, RIG_CAST = 55;
 // Draw order. three.js sorts solid things by material id, so the ground was
@@ -327,9 +346,13 @@ export function createTrim(ctx) {
         if (spec && o.visible && !o.userData.taken) {
           // a batch draws with ONE material: meshes that differ in it (the 8 shop
           // sign pictures) must not share a batch, or every sign shows the first one
-          const key = [nm ? nm[1] : o.name.replace(/#.*/, ''), o.geometry.uuid, o.castShadow, o.receiveShadow, !!o.instanceColor, o.parent.uuid, o.material.uuid].join();
+          let kind = nm ? nm[1] : o.name.replace(/#.*/, '');
+          // VIEC code152: unnamed thin meshes (kerb clutter, shop props) get a
+          // group-based kind so Low can cull them by distance like the named ones
+          if (!kind) kind = 'g:' + ((o.parent && o.parent.name) || '?');
+          const key = [kind, o.geometry.uuid, o.castShadow, o.receiveShadow, !!o.instanceColor, o.parent.uuid, o.material.uuid].join();
           let f = found.get(key);
-          if (!f) found.set(key, f = { spec, list: [] });
+          if (!f) found.set(key, f = { spec, kind, list: [] });
           f.list.push(o);
         } else if (o.instanceMatrix.usage === THREE.DynamicDrawUsage && !o.userData.trimmed && !o.name.startsWith('dressing_')) dyn.push(o);
       } else if (!o.isSkinnedMesh && !o.isBatchedMesh && smallOk(o)) small.push(o);
@@ -343,7 +366,7 @@ export function createTrim(ctx) {
     for (const f of found.values()) {
       if (f.list.reduce((s, m) => s + m.instanceMatrix.count, 0) < 24) continue;
       for (const m of f.list) m.userData.taken = true;
-      const b = new Batch(f.list, f.spec);
+      const b = new Batch(f.list, f.spec, f.kind, lowOn);
       batches.push(b);
       splitMaterial(b.near); if (b.far) splitMaterial(b.far);
       b.update(view, true);
@@ -424,6 +447,8 @@ export function createTrim(ctx) {
     onView(f) { onView.push(f); },       // called while rendering, when the wedge moved
     frame(dt) {
       if (!ctx.state.started) return;
+      const pa = ctx.addons && ctx.addons.find((a) => a && a.id === 'perf');
+      lowOn = !!pa && pa.quality === 'low';
       scanT -= dt; tickT -= dt;
       const p = camera.position;
       const jump = (p.x - tx) ** 2 + (p.z - tz) ** 2 > 400;

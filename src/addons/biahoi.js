@@ -10,6 +10,7 @@
 // Save: localStorage 'hanoi36_biahoi'. Debug: ctx.biahoi.
 import { getLib } from '../world/35_chars.js';
 import { drawIcon } from './mapicons.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SAVE_KEY = 'hanoi36_biahoi';
 const CUP_PRICE = 10000;        // ₫ per glass
@@ -158,26 +159,38 @@ export function create(ctx) {
     const g = new THREE.Group();
     g.position.set(spot.x, 0, spot.z);
     root.add(g);
-    const red = lam(0xc0392b), wood = lam(0x8a5a2b), stoolM = lam(0xd84343);
-    const steel = lam(0xb8c9d9), bulbM = lam(0x664422, 0xffd27f, 2.2), signM = lam(0xf2c230);
+    const bulbM = lam(0x664422, 0xffd27f, 2.2);
+    // VIEC code152: one merged vertex-coloured mesh instead of ~12 Lambert parts
+    const gs = [];
+    const put = (geo, c, sx, sy, sz, x, y, z) => {
+      geo = geo.clone();
+      geo.scale(sx, sy, sz); geo.translate(x, y, z);
+      geo.deleteAttribute('uv');
+      const n = geo.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(c);
+      for (let i = 0; i < n; i++) { a[i * 3] = k.r; a[i * 3 + 1] = k.g; a[i * 3 + 2] = k.b; }
+      geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      gs.push(geo);
+    };
     // canopy + poles
-    part(g, box, red, 3.4, 0.1, 2.4, 0, 2.5, 0);
-    for (const px of [-1.5, 1.5]) for (const pz of [-1.0, 1.0]) part(g, cyl, wood, 0.09, 2.5, 0.09, px, 1.25, pz);
-    // table + bench stools
-    part(g, box, wood, 2.2, 0.08, 0.9, 0, 0.75, 0);
-    part(g, box, wood, 0.12, 0.75, 0.12, -0.9, 0.37, 0);
-    part(g, box, wood, 0.12, 0.75, 0.12, 0.9, 0.37, 0);
+    put(box, 0xc0392b, 3.4, 0.1, 2.4, 0, 2.5, 0);
+    for (const px of [-1.5, 1.5]) for (const pz of [-1.0, 1.0]) put(cyl, 0x8a5a2b, 0.09, 2.5, 0.09, px, 1.25, pz);
+    // table + legs + bench stools
+    put(box, 0x8a5a2b, 2.2, 0.08, 0.9, 0, 0.75, 0);
+    put(box, 0x8a5a2b, 0.12, 0.75, 0.12, -0.9, 0.37, 0);
+    put(box, 0x8a5a2b, 0.12, 0.75, 0.12, 0.9, 0.37, 0);
     const nSt = lowfx() ? 3 : 5;
     for (let i = 0; i < nSt; i++) {
       const a = (i / nSt) * Math.PI * 2;
-      part(g, cyl, stoolM, 0.34, 0.42, 0.34, Math.cos(a) * 1.5, 0.21, Math.sin(a) * 1.2 + 0.2);
+      put(cyl, 0xd84343, 0.34, 0.42, 0.34, Math.cos(a) * 1.5, 0.21, Math.sin(a) * 1.2 + 0.2);
     }
-    // the bia hơi tank + tap + hanging bulb + sign
-    part(g, cyl, steel, 0.9, 1.3, 0.9, 1.55, 0.65, -0.2);
-    part(g, cyl, steel, 0.06, 0.22, 0.06, 1.55, 0.5, 0.32);
+    // bia hơi tank + tap + sign pole + sign; bulb stays separate (emissive)
+    put(cyl, 0xb8c9d9, 0.9, 1.3, 0.9, 1.55, 0.65, -0.2);
+    put(cyl, 0xb8c9d9, 0.06, 0.22, 0.06, 1.55, 0.5, 0.32);
     part(g, sph, bulbM, 0.16, 0.16, 0.16, 0, 2.25, 0.4);
-    part(g, cyl, wood, 0.07, 2.9, 0.07, -1.9, 1.45, 1.1);
-    part(g, box, signM, 0.9, 0.55, 0.06, -1.9, 2.6, 1.1);
+    put(cyl, 0x8a5a2b, 0.07, 2.9, 0.07, -1.9, 1.45, 1.1);
+    put(box, 0xf2c230, 0.9, 0.55, 0.06, -1.9, 2.6, 1.1);
+    g.add(new THREE.Mesh(mergeGeometries(gs, false),
+      new THREE.MeshLambertMaterial({ vertexColors: true })));
     // bà chủ quán
     const lady = spawnPerson('stand', { shirt: 0x7a4988, pants: 0x333344 });
     lady.group.position.set(spot.x + 0.2, 0, spot.z - 1.0);

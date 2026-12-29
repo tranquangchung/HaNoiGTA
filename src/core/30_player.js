@@ -1385,6 +1385,9 @@ export function createPlayer(THREE, city, opts) {
     // VIEC code51 #2: rest heals normally, but a weak belly (fed <= 20) stops regen entirely
     if (state.health > 0 && state.health < 100 && cam.t - state.lastHurtT > 6 && !(typeof state.fed === 'number' && state.fed <= 20))
       state.health = Math.min(100, state.health + 2.5 * dt);
+    // an empty belly wears the rider out too, at the walking rate (the on-foot rule is below)
+    if (!state.onFoot && !state.dead && typeof state.fed === 'number' && state.fed <= 0 && typeof state.stamina === 'number')
+      state.stamina = Math.max(0, state.stamina - 4 * dt);
     // mouse orbit (consume deltas so main can pass raw movementX/Y — from
     // pointer lock OR drag-orbit). lastMouseT makes the vehicle auto-follow
     // below yield to the user IMMEDIATELY and never fight it.

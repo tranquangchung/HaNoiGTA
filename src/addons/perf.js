@@ -98,6 +98,10 @@ export function create(ctx) {
   // Layers are used, not .visible, so nobody else's visibility logic is disturbed.
   const FAR = { crop: 600, capSlp: 350, plant: 350, stool: 250, goods: 300, awPost: 300, cartBody: 350, cartCan: 350,
     motor: 350, rpost: 450, paraBal: 550, tank: 600, roof: 500 };
+  // VIEC code152: on Low, small clutter past ~40 m goes first — houses and roads
+  // are plain city geometry and are never touched here.
+  const FARL = { crop: 40, capSlp: 40, plant: 40, stool: 40, goods: 40, awPost: 40, cartBody: 45, cartCan: 45,
+    motor: 60, rpost: 40, paraBal: 60, tank: 120, roof: 60 };
   let farList = null, farT = 0, farOn = false;
   function cullFar(dt) {
     const on = quality !== 'high';
@@ -108,18 +112,19 @@ export function create(ctx) {
       if (!ctx.city || !ctx.city.group) return;
       farList = [];
       ctx.scene.traverse((o) => {
-        const lim = o.isInstancedMesh && o.frustumCulled ? FAR[o.name.replace('LI.', '').split('#')[0]] : 0;
-        if (lim && o.layers.mask === 1) farList.push({ o, lim, c: null, r: 0 });
+        const k = o.isInstancedMesh && o.frustumCulled ? o.name.replace('LI.', '').split('#')[0] : '';
+        if (FAR[k] && o.layers.mask === 1) farList.push({ o, k, c: null, r: 0 });
       });
     }
-    const p = ctx.camera.position;
+    const p = ctx.camera.position, lo = quality === 'low';
     for (const f of farList) {
       if (!f.c) {
         if (!f.o.boundingSphere) f.o.computeBoundingSphere();
         const b = f.o.boundingSphere.clone().applyMatrix4(f.o.matrixWorld);
         f.c = b.center; f.r = b.radius;
       }
-      f.o.layers.mask = on && f.c.distanceTo(p) - f.r > f.lim ? 0 : 1;
+      const lim = lo ? FARL[f.k] : FAR[f.k];
+      f.o.layers.mask = on && f.c.distanceTo(p) - f.r > lim ? 0 : 1;
     }
   }
 
