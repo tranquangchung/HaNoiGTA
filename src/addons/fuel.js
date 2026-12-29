@@ -1,11 +1,11 @@
-// fuel.js — fuel tanks for ridden vehicles + Petrolimex petrol stations.
+// fuel.js — fuel tanks for ridden vehicles + roadside fuel stations.
 // - Every motor vehicle the player rides gets a tank (scooter 4 L, motor 6 L,
 //   car 45 L, bus 120 L; cyclos are pedal-powered and need none).
 //   Consumption scales with throttle and speed; Shift-boost burns 60% more.
 // - Empty tank: the vehicle coasts and cannot accelerate (the throttle and
 //   boost the player passes to the vehicle are zeroed by wrapping
 //   player.update — no core edits). Steering and brakes still work.
-// - Petrolimex stations at 12 roadside spots (6 spread wide + 6 in the busy
+// - Stations at 12 roadside spots (6 spread wide + 6 in the busy
 //   centre district, VIEC code31): within ~12 m and nearly stopped, press B
 //   to refuel (23,000 ₫/L RON95); press B again or drive off to cancel.
 // - Dry tank OR flat tyre (nails.js), stopped for 8 s with no cheaper option:
@@ -18,6 +18,7 @@
 //   persist in localStorage 'hanoi36_fuel'.
 // VIEC code72 lượt 2: map icons
 import { drawIcon, addSpots } from './mapicons.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SAVE_KEY = 'hanoi36_fuel';
 const PRICE = 23000;                     // ₫ per litre, RON95
@@ -215,23 +216,22 @@ export function create(ctx) {
 
   // ---------------- station meshes (InstancedMesh, shared geometry) ----------------
   const group = new THREE.Group();
-  group.name = 'petrolimex';
+  group.name = 'fuelstations';
   const box = new THREE.BoxGeometry(1, 1, 1);
   const mWhite = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.6 });
   const mBlue = new THREE.MeshStandardMaterial({ color: 0x1d4fa3, roughness: 0.5, emissive: 0x2a6cff, emissiveIntensity: 0 });
-  const mOrange = new THREE.MeshStandardMaterial({ color: 0xf07a1a, roughness: 0.55, emissive: 0xf07a1a, emissiveIntensity: 0 });
   const mGrey = new THREE.MeshStandardMaterial({ color: 0x5b6068, roughness: 0.8 });
   const mLight = new THREE.MeshStandardMaterial({ color: 0xfaf6e8, emissive: 0xfff3d0, emissiveIntensity: 0.1 });
   const mSlab = new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.95 });
-  // sign board: one shared canvas texture "PETROLIMEX"
-  let mSign = mOrange;
+  // sign board: one shared canvas texture — generic wording, no real brand (VIEC code156 task3)
+  let mSign = new THREE.MeshStandardMaterial({ color: 0xf07a1a, roughness: 0.55 });   // no-canvas fallback: plain orange board
   try {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
     const g = cv.getContext('2d');
     g.fillStyle = '#1d4fa3'; g.fillRect(0, 0, 256, 64);
     g.fillStyle = '#f07a1a'; g.fillRect(0, 50, 256, 14);
     g.fillStyle = '#fff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('PETROLIMEX', 128, 27);
+    g.fillText('CÂY XĂNG', 128, 27);
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     mSign = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.15 });
@@ -259,8 +259,8 @@ export function create(ctx) {
     [mGrey, 0.35, 4.6, 0.35, -3.8, 2.3, -5.2], [mGrey, 0.35, 4.6, 0.35, 3.8, 2.3, -5.2],
     [mGrey, 0.35, 4.6, 0.35, -3.8, 2.3, 5.2], [mGrey, 0.35, 4.6, 0.35, 3.8, 2.3, 5.2],
     [mGrey, 0.9, 0.25, 4.2, 0, 0.12, -2.6], [mGrey, 0.9, 0.25, 4.2, 0, 0.12, 2.6], // pump islands
-    [mOrange, 0.55, 1.5, 0.8, 0, 0.95, -2.6], [mOrange, 0.55, 1.5, 0.8, 0, 0.95, 2.6], // pumps
-    [mBlue, 0.6, 0.35, 0.85, 0, 1.55, -2.6], [mBlue, 0.6, 0.35, 0.85, 0, 1.55, 2.6],   // pump heads
+    // code156 VIEC task3: the old orange box pumps moved out of PARTS — they are
+    // now proper pump geometry (buildPumps below), 2 draw calls total.
     [mGrey, 0.25, 6.5, 0.25, -4.6, 3.25, 7.6],                                         // sign pole
     [mSign, 0.3, 1.2, 4.8, -4.6, 7.0, 7.6],                                            // sign board
   ];
@@ -293,6 +293,101 @@ export function create(ctx) {
     }
     ctx.scene.add(group);
   }
+
+  // ------- code156 VIEC task3: modern generic fuel pumps -------
+  // Rounded pillar body + orange band + dark crown, digital screen facing the
+  // road, curved hose with nozzle in a side holster. All solid parts merge into
+  // ONE vertex-coloured geometry -> a single InstancedMesh for every pump
+  // (2 per station); the screen face is a second InstancedMesh with a canvas
+  // texture. Net cost vs the old orange box pumps: +1 draw call.
+  let matScreen = null;
+  (function buildPumps() {
+    if (!stations.length) return;
+    const gs = [];
+    const paint = (g, hex) => {
+      const c = new THREE.Color(hex);
+      const n = g.attributes.position.count;
+      const arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      gs.push(g);
+    };
+    const box = (w, h, d, x, y, z, hex, rz) => {
+      const g = new THREE.BoxGeometry(w, h, d);
+      if (rz) g.applyMatrix4(new THREE.Matrix4().makeRotationZ(rz));
+      g.translate(x, y, z);
+      paint(g, hex);
+    };
+    const cyl = (rt, rb, h, seg, x, y, z, hex, sz) => {
+      const g = new THREE.CylinderGeometry(rt, rb, h, seg);
+      if (sz) g.scale(1, 1, sz);
+      g.translate(x, y, z);
+      paint(g, hex);
+    };
+    // pump-local space: base at y=0, -x faces the road
+    box(0.62, 0.1, 0.88, 0, 0.05, 0, 0x3a3f46);                                  // plinth
+    cyl(0.24, 0.30, 1.15, 14, 0, 0.675, 0, 0xf4f2ec, 0.82);                      // rounded body
+    cyl(0.262, 0.262, 0.14, 14, 0, 1.02, 0, 0xf07a1a, 0.82);                     // orange band
+    cyl(0.27, 0.245, 0.14, 14, 0, 1.32, 0, 0x2b2f36, 0.82);                      // dark cap
+    box(0.26, 0.06, 0.30, 0, 1.42, 0, 0xf07a1a);                                 // crown light
+    box(0.14, 0.36, 0.46, -0.235, 1.02, 0, 0x22262c);                            // screen housing
+    const hose = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.22, 0.72, 0.14), new THREE.Vector3(0.46, 0.34, 0.26),
+      new THREE.Vector3(0.42, 0.62, 0.30), new THREE.Vector3(0.33, 0.92, 0.24),
+    ]);
+    paint(new THREE.TubeGeometry(hose, 14, 0.026, 6, false), 0x17191d);          // curved hose
+    box(0.10, 0.05, 0.12, 0.33, 0.88, 0.24, 0x2b2f36);                           // holster bracket
+    box(0.07, 0.20, 0.10, 0.33, 1.00, 0.24, 0xb9bec6);                           // nozzle grip
+    const spout = new THREE.CylinderGeometry(0.013, 0.02, 0.16, 6);
+    spout.applyMatrix4(new THREE.Matrix4().makeRotationZ(0.45));
+    spout.translate(0.37, 1.14, 0.24);
+    paint(spout, 0xb9bec6);                                                       // nozzle spout
+    const pumpGeo = mergeGeometries(gs, false);
+
+    // digital screen face (generic: RON 95 + price, no brand)
+    const faceGeo = new THREE.PlaneGeometry(0.38, 0.30);
+    faceGeo.applyMatrix4(new THREE.Matrix4().makeRotationY(-Math.PI / 2));
+    faceGeo.translate(-0.31, 1.02, 0);
+    matScreen = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.35, emissive: 0xffffff, emissiveIntensity: 0.25 });
+    try {
+      const cv = document.createElement('canvas'); cv.width = 128; cv.height = 96;
+      const g2 = cv.getContext('2d');
+      g2.fillStyle = '#0a1410'; g2.fillRect(0, 0, 128, 96);
+      g2.strokeStyle = '#2c3a33'; g2.lineWidth = 4; g2.strokeRect(2, 2, 124, 92);
+      g2.fillStyle = '#39d98a'; g2.textAlign = 'center';
+      g2.font = 'bold 22px sans-serif'; g2.fillText('RON 95', 64, 28);
+      g2.font = 'bold 26px sans-serif'; g2.fillText(PRICE.toLocaleString('vi-VN'), 64, 60);
+      g2.font = '16px sans-serif'; g2.fillText('₫ / L', 64, 84);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      matScreen.map = tex; matScreen.emissiveMap = tex;
+    } catch { /* no canvas: dark screen */ }
+
+    const matPump = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.18 });
+    const imP = new THREE.InstancedMesh(pumpGeo, matPump, stations.length * 2);
+    const imS = new THREE.InstancedMesh(faceGeo, matScreen, stations.length * 2);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(),
+      one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3();
+    let k = 0;
+    for (const s of stations) {
+      // same yaw as the PARTS loop: local +x points away from the road
+      const yaw = Math.atan2(s.x - s.rx, s.z - s.rz) - Math.PI / 2;
+      q.setFromAxisAngle(up, yaw);
+      for (const zc of [-2.6, 2.6]) {
+        v.set(0, 0.245, zc).applyQuaternion(q);      // stands on the island top
+        pos.set(s.x + v.x, v.y, s.z + v.z);
+        m4.compose(pos, q, one);
+        imP.setMatrixAt(k, m4);
+        imS.setMatrixAt(k++, m4);
+      }
+    }
+    imP.instanceMatrix.needsUpdate = true;
+    imS.instanceMatrix.needsUpdate = true;
+    imP.computeBoundingSphere(); imS.computeBoundingSphere();
+    imP.castShadow = true; imP.receiveShadow = true;
+    imS.castShadow = false; imS.receiveShadow = false;
+    group.add(imP); group.add(imS);
+  })();
 
   // minimap / big map: petrol-pump icon (VIEC code72 lượt 2 — no bare dots)
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
@@ -545,8 +640,8 @@ export function create(ctx) {
       return true;
     }
     fill = { v, litres: 0, cost: 0, charged: 0 };
-    toast('Petrolimex — đang đổ xăng RON95 · ' + fmtVND(PRICE) + '/L (nhấn B lần nữa hoặc lái đi để dừng)',
-      'Petrolimex — refuelling RON95 · ' + fmtVND(PRICE) + '/L (press B again or drive off to stop)', '#f07a1a');
+    toast('Cây xăng — đang đổ xăng RON95 · ' + fmtVND(PRICE) + '/L (nhấn B lần nữa hoặc lái đi để dừng)',
+      'Fuel station — refuelling RON95 · ' + fmtVND(PRICE) + '/L (press B again or drive off to stop)', '#f07a1a');
     return true;
   }
 
@@ -603,7 +698,7 @@ export function create(ctx) {
     // warnings
     if (f / tank < LOW && f > 0 && !lowWarned) {
       lowWarned = true;
-      toast('Sắp hết xăng! Tìm cây xăng Petrolimex', 'Low fuel — find a Petrolimex station', '#ffb347');
+      toast('Sắp hết xăng! Tìm cây xăng gần nhất', 'Low fuel — find the nearest fuel station', '#ffb347');
     } else if (f / tank > LOW + 0.1) lowWarned = false;
     if (f <= 0 && !dryWarned) {
       dryWarned = true;
@@ -644,7 +739,7 @@ export function create(ctx) {
     helpTitle: ['Xăng xe', 'Fuel'],
     help: [
       { key: '—', vi: 'Xăng giảm khi đi xe; hết xăng thì xe chỉ trôi, không tăng tốc được', en: 'Riding burns fuel; on an empty tank the vehicle only coasts' },
-      { key: 'B', vi: 'Đổ xăng: dừng gần cây xăng Petrolimex (23.000 ₫/L) rồi bấm B; bấm B lần nữa hoặc lái đi để dừng', en: 'Refuel: stop near a Petrolimex station (23,000 ₫/L) and press B; press B again or drive off to stop' },
+      { key: 'B', vi: 'Đổ xăng: dừng gần cây xăng (23.000 ₫/L) rồi bấm B; bấm B lần nữa hoặc lái đi để dừng', en: 'Refuel: stop near a fuel station (23,000 ₫/L) and press B; press B again or drive off to stop' },
       { key: '—', vi: 'Hết xăng hoặc xe dính đinh: đứng yên 8 giây gọi cứu hộ (xăng: 50.000₫ phí cộng tiền xăng; vá bánh: 60.000₫). Có đếm ngược trước khi gọi, không cần thì cứ chạy đi', en: 'Dry tank or flat tyre: stand still 8 s for roadside rescue (fuel 50,000₫ fee + fuel, tyre patch 60,000₫); a countdown shows first — ride off to handle it yourself' },
       { key: '—', vi: 'Không đủ tiền thì thiếu bao nhiêu ghi nợ bấy nhiêu (dòng đỏ dưới số tiền); có tiền là tự trừ dần, ví không bao giờ âm. Trần nợ 100.000₫ — chạm trần thì cứu hộ chỉ kéo xe ra cây xăng gần nhất, rót 0,5 L miễn phí một lần mỗi ngày', en: 'Short on cash? The shortfall goes on DEBT (red line under your money); it is auto-deducted as you earn — the wallet never goes negative. Debt caps at 100,000₫; past the cap rescue only tows you to the nearest station with 0.5 L free, once a day' },
     ],
@@ -668,8 +763,8 @@ export function create(ctx) {
       const n = ctx.night || 0;
       mLight.emissiveIntensity = 0.1 + 1.6 * n;
       mBlue.emissiveIntensity = 0.5 * n;
-      mOrange.emissiveIntensity = 0.25 * n;
-      if (mSign !== mOrange) mSign.emissiveIntensity = 0.15 + 0.9 * n;
+      mSign.emissiveIntensity = 0.15 + 0.9 * n;
+      if (matScreen) matScreen.emissiveIntensity = 0.25 + 0.9 * n;
     },
     // test / integration API — addDebt() is the shared ledger entry point
     // (nails.js records patch-stall shortfalls through it)

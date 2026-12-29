@@ -1,12 +1,17 @@
 # contact sheet of everything that may still be plain boxes
-import sys, os, math
+import sys, os, math, asyncio
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *
 from gig_test import PRE, HELP, T
 async def run(g):
     P = os.environ.get('PART', 'a')
+    NT = os.environ.get('NIGHT', '0') == '1'   # code156: NIGHT=1 -> dayT .75 + gfx light files
     await patched(g, os.environ['GAME']); await g.js(PRE); await g.js(HELP)
-    await T(g, "(()=>{GH.state.dayT=9/24;window.S_=GH.player.state;if(S_.vehicle)GH.player.detachVehicle();return 1})()")
+    await T(g, "(()=>{GH.state.dayT=%s;window.S_=GH.player.state;if(S_.vehicle)GH.player.detachVehicle();return 1})()" % ('.75' if NT else '9/24'))
+    if NT:
+        await g.js("GH.addons.find(a=>a.id==='gfx').loadAll()")
+        await g.until("GH.addons.find(a=>a.id==='gfx').envReady", 60)
+        await g.js("(()=>{for(let i=0;i<4;i++){__step(1/60);__render()}for(let i=0;i<120;i++)GH.addons.find(a=>a.id==='gfx').frame(1/30);})()")
     async def snap(name, x, y, z, h=0, d=4.0, up=1.5, ang=0.7):
         b = h + ang
         await g.js("(()=>{document.querySelectorAll('body>div').forEach(e=>e.style.visibility='hidden');GH.hud.visible(false);GH.freeCam={p:[%f,%f,%f],l:[%f,%f,%f]};for(let i=0;i<3;i++)__render();return 1})()" % (x+math.sin(b)*d, y+up, z+math.cos(b)*d, x, y+.7, z))
@@ -44,15 +49,24 @@ async def run(g):
                 if q: await snap('xedo%d%d' % (i, j), *q, d=4)
     if P == 'c':
         await at(560, -184)
-        await T(g, "(()=>{const v=GH.vehicleTypes.scooter({x:560,z:-184,heading:0});GH.player.attachVehicle(v);GH.police.heatCap=100;GH.police.setHeat(100);for(let i=0;i<20&&GH.police._chasers.length<3;i++){GH.police.setHeat(100);S_.health=100;__T.steps(60)}return 1})()")
-        await g.js("new Promise(r=>setTimeout(r,2500))")
-        r = await T(g, "(()=>GH.police._chasers.map(c=>[c.x,c.y||0,c.z,c.h||c.heading||0,c.kind||c.type||'?']))()"); print('CA', r)
+        # code155: pin wanted level 5 (patrol cars) and poll past the 15 s
+        # graceT a bust leaves behind — the old fixed loop always ended inside
+        # a post-bust grace window, so CA read empty.
+        # code155: chaseGate 'ped' (story LOI #48, active after the intro)
+        # blocks ALL natural chaser spawns — clear it so the shot can summon.
+        r = await T(g, "(()=>{const v=GH.vehicleTypes.scooter({x:560,z:-184,heading:0});GH.player.attachVehicle(v);GH.police.heatCap=100;GH.pursuit.forceLevel=5;GH.police.chaseGate=null;let i=0;for(;i<400;i++){GH.police.setHeat(100);S_.health=100;__T.steps(30);GH.police.chaseGate=null;const a=GH.police._chasers.filter(c=>c.mode!=='out');if(a.filter(c=>c.car).length&&a.filter(c=>!c.car).length)break}return [i,GH.police._chasers.length,GH.police._chasers.map(c=>[c.car?1:0,c.mode])]})()"); print('SPAWN', r)
+        # code155: pause right after spawning — the old 2.5 s real-time sleep let
+        # chasers reach the player and BUST-clear before we could read them.
+        await g.js("(()=>{GH.state.paused=true;return 1})()")
+        r = await T(g, "(()=>GH.police._chasers.filter(c=>c.mode!=='out').map(c=>[c.x,c.y||0,c.z,c.h||c.heading||0,c.car?'o_to' :'bike']))()"); print('CA', r)
         seen = {}
         for q in r or []:
             if seen.get(q[4], 0) < 2: seen[q[4]] = seen.get(q[4], 0) + 1; await snap('ca_%s%d' % (q[4], seen[q[4]]), *q[:4], d=5)
-        await T(g, "(()=>{GH.police.setHeat(0);__T.steps(60);return 1})()")
+        await T(g, "(()=>{GH.state.paused=false;GH.police.setHeat(0);__T.steps(60);return 1})()")
         r = await T(g, "(()=>{GH.nails.debug.summon();__T.steps(60);const j=GH.nails.job;return j?[j.x,0,j.z,j.h||j.heading||0]:null})()"); print('DINH', r)
-        if r: await at(r[0]+3, r[2]+3, 3); r = await T(g, "(()=>{const j=GH.nails.job;return j?[j.x,0,j.z,j.h||j.heading||0]:null})()"); await snap('dinhtac', *r, d=4)
+        if r:
+            await g.js("new Promise(r=>setTimeout(r,2000))")   # code155: let cub.glb load+swap before the shot
+            await at(r[0]+3, r[2]+3, 3); r = await T(g, "(()=>{const j=GH.nails.job;return j?[j.x,0,j.z,j.h||j.heading||0]:null})()"); await snap('dinhtac', *r, d=4)
     if P == 'd':
         L = await T(g, "(()=>{const d=GH.addons.find(a=>a.id==='life');return ([].concat(d.debug.vendorsNear(3000)||[])).slice(0,6).map(v=>[v.x,0,v.z,v.h||v.ry||0,v.kind||''])})()"); print('HANG', L)
         for i, q in enumerate((L or [])[:4]): await at(q[0]+4, q[2]+4); await snap('rong%d' % i, *q[:4], d=4)

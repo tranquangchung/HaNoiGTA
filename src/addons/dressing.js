@@ -19,6 +19,8 @@
 import { createTrim, decimate } from '../world/39_trim.js';
 import { mulberry32, LAYOUT } from '../core/00_const.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bikeTpl } from '../world/36_scooter.js';   // code156: cached GLB templates for near parked bikes
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';   // code156: banhmi cart GLB (task2)
 
 const TAU = Math.PI * 2;
 const CS = 48;                       // chunk size (m)
@@ -1403,6 +1405,320 @@ export function create(ctx) {
 
   layers.forEach(finalize);
 
+  // ===================== code156: near parked bikes -> GLB (wave/air/cub) =====================
+  // Parked bikes beyond ~30 m stay the cheap merged boxes. The NEAR_MAX bikes
+  // nearest the camera (<=27 m) swap to the real GLB templates (same cache as
+  // 36_scooter), baked to two vertex-colour InstancedMeshes per kind: paint
+  // parts stay white and take the box layer's per-instance colour, the rest
+  // bake their material colour. The box matrix is zeroed but its POSITION kept,
+  // so nearScooter()/E-borrow keep working; load failure keeps the boxes.
+  // Hysteresis: enter 27 m / leave 33 m + 0.4 s dwell -> no flicker.
+  // cub (5934 tri) dropped: at 24 nearby instances it alone could blow the
+  // night triangle cap; wave+air still give two distinct silhouettes.
+  const NB_KINDS = [['wave', 0.42], ['air', 0.58]];   // weight ~ 1/tris
+  const NEAR_MAX = 24, NEAR_R2 = 27 * 27, EXIT_R2 = 33 * 33, NB_DWELL = 0.4;
+  const ZERO9 = [0, 1, 2, 4, 5, 6, 8, 9, 10];
+  const matNBP = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.28 });
+  const matNBR = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.12 });
+  const swapMap = new Map();          // bikeIdx -> { K, mi, hi, slot, saved, hsaved }
+  const dwellT = new Map();           // bikeIdx -> seconds continuously within NEAR_R2
+  let nbReady = false, nbT = 0;
+  const nbK = NB_KINDS.map(([kind, w]) => ({ kind, w, used: [], ok: false, mp: null, mr: null }));
+
+  function bakeBike(tpl) {
+    tpl.updateMatrixWorld(true);
+    const paints = [], rests = [];
+    tpl.traverse((o) => {
+      if (!o.isMesh) return;
+      const m0 = Array.isArray(o.material) ? o.material[0] : o.material;
+      let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      g.applyMatrix4(o.matrixWorld);
+      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const white = !!(m0 && typeof m0.name === 'string' && m0.name.indexOf('paint') === 0);
+      const r = white ? 1 : (m0 ? m0.color.r : 1), gr = white ? 1 : (m0 ? m0.color.g : 1), b = white ? 1 : (m0 ? m0.color.b : 1);
+      const col = new Float32Array(g.attributes.position.count * 3);
+      for (let i = 0; i < col.length; i += 3) { col[i] = r; col[i + 1] = gr; col[i + 2] = b; }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      (white ? paints : rests).push(g);
+    });
+    return {
+      mp: paints.length ? mergeGeometries(paints, false) : null,
+      mr: rests.length ? mergeGeometries(rests, false) : null,
+    };
+  }
+
+  {
+    let nbLeft = nbK.length;
+    for (const K of nbK) {
+      bikeTpl(K.kind, '').then((tpl) => {
+        const baked = bakeBike(tpl);
+        const mk = (geo, mat, tint) => {
+          const im = new THREE.InstancedMesh(geo, mat, NEAR_MAX);
+          im.name = 'dressing_nearbike_' + K.kind + (tint ? '_p' : '_r');
+          im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          if (tint) {
+            im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(NEAR_MAX * 3), 3);
+            im.instanceColor.setUsage(THREE.DynamicDrawUsage);
+          }
+          im.count = 0; im.visible = false;
+          im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false;
+          im.layers.set(PROP_LAYER);
+          group.add(im);
+          return im;
+        };
+        if (baked.mp && baked.mr) { K.mp = mk(baked.mp, matNBP, true); K.mr = mk(baked.mr, matNBR, false); K.ok = true; }
+        else console.warn('[dressing] near-bike ' + K.kind + ': bake incomplete, keeping boxes');
+      }).catch((e) => {
+        console.warn('[dressing] near-bike ' + K.kind + ' load failed, keeping boxes —', (e && e.message) || e);
+      }).finally(() => {
+        if (--nbLeft === 0) nbReady = nbK.some((K) => K.ok);
+      });
+    }
+  }
+
+  function nbRelease(bi) {
+    const rec = swapMap.get(bi);
+    if (!rec) return;
+    const K = rec.K, u = K.used, at = u.indexOf(bi);
+    if (at >= 0) {
+      const last = u.pop();
+      if (last !== bi) {
+        if (at < u.length) {   // dense pack: move the last instance into the freed slot
+          const lrec = swapMap.get(last);
+          const a = K.mp.instanceMatrix.array, b2 = K.mr.instanceMatrix.array, ca = K.mp.instanceColor.array;
+          for (let q = 0; q < 16; q++) { a[at * 16 + q] = a[lrec.slot * 16 + q]; b2[at * 16 + q] = b2[lrec.slot * 16 + q]; }
+          for (let q = 0; q < 3; q++) ca[at * 3 + q] = ca[lrec.slot * 3 + q];
+          lrec.slot = at;
+        }
+        u.splice(at, 1);
+      }
+      K.mp.count = K.mr.count = u.length;
+      if (!u.length) { K.mp.visible = false; K.mr.visible = false; }
+      K.mp.instanceMatrix.needsUpdate = K.mr.instanceMatrix.needsUpdate = true;
+      K.mp.instanceColor.needsUpdate = true;
+    }
+    swapMap.delete(bi);
+  }
+
+  function nbSwap(bi) {
+    const m = bikeMeta[bi], M = L_bike.M;
+    const fi = L_bike.inv[m.mi], o = fi * 16;
+    const okK = nbK.filter((K) => K.ok);
+    let h = (Math.sin(m.x * 12.9898 + m.z * 78.233) * 43758.5453) % 1;
+    if (h < 0) h += 1;
+    let acc = 0, K = okK[okK.length - 1];
+    for (const k2 of okK) { acc += k2.w; if (h < acc) { K = k2; break; } }
+    const slot = K.used.length;
+    K.used.push(bi);
+    const a = K.mp.instanceMatrix.array, b2 = K.mr.instanceMatrix.array, ca = K.mp.instanceColor.array;
+    for (let q = 0; q < 16; q++) { a[slot * 16 + q] = M[o + q]; b2[slot * 16 + q] = M[o + q]; }
+    ca[slot * 3] = L_bike.C[fi * 3]; ca[slot * 3 + 1] = L_bike.C[fi * 3 + 1]; ca[slot * 3 + 2] = L_bike.C[fi * 3 + 2];
+    const saved = new Float32Array(16);
+    for (let q = 0; q < 16; q++) saved[q] = M[o + q];
+    for (const q of ZERO9) M[o + q] = 0;                 // hide box, keep position
+    let hsaved = null;
+    if (m.hi >= 0) {
+      const HM = L_helm.M, ho = L_helm.inv[m.hi] * 16;
+      hsaved = new Float32Array(16);
+      for (let q = 0; q < 16; q++) hsaved[q] = HM[ho + q];
+      for (const q of ZERO9) HM[ho + q] = 0;
+    }
+    swapMap.set(bi, { K, mi: m.mi, hi: m.hi, slot, saved, hsaved });
+    K.mp.count = K.mr.count = K.used.length;
+    K.mp.visible = K.mr.visible = true;
+    K.mp.instanceMatrix.needsUpdate = K.mr.instanceMatrix.needsUpdate = K.mp.instanceColor.needsUpdate = true;
+  }
+
+  function nearBikeUpdate(dt) {
+    nbT += dt;
+    if (nbT < 0.2) return;
+    const step = nbT; nbT = 0;
+    if (!nbReady || !enabled) return;
+    const ps = ctx.player && ctx.player.state;               // player, not camera:
+    const px = ps ? ps.x : camera.position.x, pz = ps ? ps.z : camera.position.z;
+    const M = L_bike.M;
+    let changed = false;
+    for (const [bi, rec] of swapMap) {                   // release far ones
+      const o = L_bike.inv[rec.mi] * 16;
+      const dx = M[o + 12] - px, dz = M[o + 14] - pz;
+      if (dx * dx + dz * dz > EXIT_R2) {
+        for (let q = 0; q < 16; q++) M[o + q] = rec.saved[q];
+        if (rec.hsaved) { const HM = L_helm.M, ho = L_helm.inv[rec.hi] * 16; for (let q = 0; q < 16; q++) HM[ho + q] = rec.hsaved[q]; }
+        nbRelease(bi);
+        changed = true;
+      }
+    }
+    if (swapMap.size < NEAR_MAX) {
+      const cand = [];
+      for (let bi = 0; bi < bikeMeta.length; bi++) {
+        if (swapMap.has(bi)) { dwellT.delete(bi); continue; }
+        const o = L_bike.inv[bikeMeta[bi].mi] * 16;
+        if (M[o] === 0 && M[o + 1] === 0 && M[o + 2] === 0) { dwellT.delete(bi); continue; }   // hidden by bikeSep
+        const dx = M[o + 12] - px, dz = M[o + 14] - pz, d2 = dx * dx + dz * dz;
+        if (d2 > EXIT_R2) { dwellT.delete(bi); continue; }
+        dwellT.set(bi, (dwellT.get(bi) || 0) + step);
+        if (d2 <= NEAR_R2 && dwellT.get(bi) >= NB_DWELL) cand.push([d2, bi]);
+      }
+      if (cand.length) {
+        cand.sort((a2, b2) => a2[0] - b2[0]);
+        const room = NEAR_MAX - swapMap.size;
+        for (let i = 0; i < cand.length && i < room; i++) { nbSwap(cand[i][1]); changed = true; }
+      }
+    }
+    if (changed) refresh(true);
+  }
+
+  // ===================== code156 VIEC task2: near food carts -> banhmi GLB =====================
+  // The city's 13 bánh mì carts (LI.cartBody + LI.cartCan) are a plain white
+  // box + tinted umbrella disc. Within NEAR_R2 the box body and canopy hide
+  // (position kept, same zero-basis trick as the bikes) and a baked banhmi.glb
+  // instance stands in — textured, so uv/normal + the GLB material/map are
+  // kept instead of baking to vertex colour. The requested second model
+  // mau/xe_hang.glb is NOT in assets/muon, so "alternate two types" degrades
+  // to banhmi-near / box-far; a load failure keeps the boxes, no error.
+  // Same hysteresis as near-bikes: enter 27 m / leave 33 m + 0.4 s dwell.
+  const NC_MAX = 6, NC_S = 2.3;   // 13 carts city-wide; model bbox 0.8x1.0x0.44 (h=umbrella top)
+  const ncSwapMap = new Map();    // cartIdx -> { slot, bSaved, cSaved }
+  const ncDwell = new Map();      // cartIdx -> seconds continuously within NEAR_R2
+  const ncUsed = [];              // cartIdx per instance slot (dense)
+  const ncParts = [];             // one InstancedMesh per banhmi material
+  let ncReady = false, ncT = 0;
+  const cartList = [];            // { x, z, ry, bIM, bI, cIM, cI }
+  {
+    const B = [], C = [];
+    city.group.traverse((o) => {
+      if (!o.isInstancedMesh) return;
+      if (o.name === 'LI.cartBody' || o.name.startsWith('LI.cartBody#')) B.push(o);
+      else if (o.name === 'LI.cartCan' || o.name.startsWith('LI.cartCan#')) C.push(o);
+    });
+    // body uses stripC(LI.cart), canopy LI.cart — same order; pair canopy by position
+    const canAt = new Map();
+    for (const im of C) for (let i = 0; i < im.count; i++) {
+      im.getMatrixAt(i, _m); _m.decompose(_p, _q, _s);
+      canAt.set(_p.x.toFixed(2) + '|' + _p.z.toFixed(2), { im, i });
+    }
+    for (const im of B) for (let i = 0; i < im.count; i++) {
+      im.getMatrixAt(i, _m); _m.decompose(_p, _q, _s);
+      _e.setFromQuaternion(_q, 'YXZ');
+      const c = canAt.get(_p.x.toFixed(2) + '|' + _p.z.toFixed(2));
+      cartList.push({ x: _p.x, z: _p.z, ry: _e.y, bIM: im, bI: i, cIM: c ? c.im : null, cI: c ? c.i : -1 });
+    }
+  }
+  {
+    const byMat = new Map();
+    new GLTFLoader().loadAsync('assets/muon/banhmi.glb').then((g) => {
+      g.scene.updateMatrixWorld(true);
+      g.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        const m0 = Array.isArray(o.material) ? o.material[0] : o.material;
+        let geo = o.geometry.clone();
+        geo.applyMatrix4(o.matrixWorld);
+        for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') geo.deleteAttribute(k);
+        if (!byMat.has(m0.uuid)) byMat.set(m0.uuid, { mat: m0, gs: [] });
+        byMat.get(m0.uuid).gs.push(geo.index ? geo.toNonIndexed() : geo);
+      });
+      for (const { mat, gs } of byMat.values()) {
+        const geo = gs.length === 1 ? gs[0] : mergeGeometries(gs, false);
+        const im = new THREE.InstancedMesh(geo, mat, NC_MAX);
+        im.name = 'dressing_nearcart';
+        im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        im.count = 0; im.visible = false;
+        im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false;
+        im.layers.set(PROP_LAYER);
+        group.add(im);
+        ncParts.push(im);
+      }
+      ncReady = ncParts.length > 0;
+    }).catch((e) => {
+      console.warn('[dressing] near-cart banhmi load failed, keeping boxes —', (e && e.message) || e);
+    });
+  }
+  const _ncM = new THREE.Matrix4(), _ncP = new THREE.Vector3(), _ncQ = new THREE.Quaternion(), _ncS = new THREE.Vector3(NC_S, NC_S, NC_S);
+
+  function ncHide(rec, on) {
+    const pairs = [[rec.bIM, rec.bI, rec.bSaved], [rec.cIM, rec.cI, rec.cSaved]];
+    for (const [im, i, saved] of pairs) {
+      if (!im || i < 0) continue;
+      const a = im.instanceMatrix.array, o = i * 16;
+      if (on) {
+        for (let q = 0; q < 16; q++) saved[q] = a[o + q];
+        for (const z of ZERO9) a[o + z] = 0;            // hide box, keep position
+      } else for (let q = 0; q < 16; q++) a[o + q] = saved[q];
+      im.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  function ncSwap(ci) {
+    const c = cartList[ci];
+    const slot = ncUsed.length;
+    ncUsed.push(ci);
+    _ncP.set(c.x, 0, c.z);
+    _ncQ.setFromEuler(_e.set(0, c.ry, 0));
+    _ncM.compose(_ncP, _ncQ, _ncS);
+    const bSaved = new Float32Array(16), cSaved = new Float32Array(16);
+    for (const im of ncParts) { im.setMatrixAt(slot, _ncM); im.instanceMatrix.needsUpdate = true; }
+    const rec = { slot, bSaved, cSaved, bIM: c.bIM, bI: c.bI, cIM: c.cIM, cI: c.cI };
+    ncHide(rec, true);
+    ncSwapMap.set(ci, rec);
+    for (const im of ncParts) { im.count = ncUsed.length; im.visible = true; }
+  }
+
+  function ncRelease(ci) {
+    const rec = ncSwapMap.get(ci);
+    if (!rec) return;
+    ncHide(rec, false);
+    const at = ncUsed.indexOf(ci);
+    if (at >= 0) {
+      const last = ncUsed.pop();
+      if (last !== ci && at < ncUsed.length) {         // dense pack: move last into the freed slot
+        const lrec = ncSwapMap.get(last);
+        for (const im of ncParts) {
+          const a = im.instanceMatrix.array;
+          for (let q = 0; q < 16; q++) a[at * 16 + q] = a[lrec.slot * 16 + q];
+          im.instanceMatrix.needsUpdate = true;
+        }
+        lrec.slot = at;
+      }
+      ncUsed.splice(at, 1);
+      for (const im of ncParts) {
+        im.count = ncUsed.length;
+        if (!ncUsed.length) im.visible = false;
+      }
+    }
+    ncSwapMap.delete(ci);
+  }
+
+  function nearCartUpdate(dt) {
+    ncT += dt;
+    if (ncT < 0.2) return;
+    const step = ncT; ncT = 0;
+    if (!ncReady || !enabled) return;
+    const ps = ctx.player && ctx.player.state;
+    const px = ps ? ps.x : camera.position.x, pz = ps ? ps.z : camera.position.z;
+    for (const ci of [...ncSwapMap.keys()]) {          // release far ones
+      const c = cartList[ci];
+      const dx = c.x - px, dz = c.z - pz;
+      if (dx * dx + dz * dz > EXIT_R2) { ncRelease(ci); ncDwell.delete(ci); }
+    }
+    if (ncUsed.length < NC_MAX) {
+      const cand = [];
+      for (let ci = 0; ci < cartList.length; ci++) {
+        if (ncSwapMap.has(ci)) { ncDwell.delete(ci); continue; }
+        const c = cartList[ci];
+        const dx = c.x - px, dz = c.z - pz, d2 = dx * dx + dz * dz;
+        if (d2 > EXIT_R2) { ncDwell.delete(ci); continue; }
+        ncDwell.set(ci, (ncDwell.get(ci) || 0) + step);
+        if (d2 <= NEAR_R2 && ncDwell.get(ci) >= NB_DWELL) cand.push([d2, ci]);
+      }
+      if (cand.length) {
+        cand.sort((a2, b2) => a2[0] - b2[0]);
+        const room = NC_MAX - ncUsed.length;
+        for (let i = 0; i < cand.length && i < room; i++) ncSwap(cand[i][1]);
+      }
+    }
+  }
+
   // ===================== knock-away stools (light plastic flies when hit) =====================
   // Resolve each cluster's instance slots now that finalize() sorted the master
   // arrays, and snapshot the home matrices so a scattered cluster can be put
@@ -1816,6 +2132,8 @@ export function create(ctx) {
         refresh(true);
       }
       stoolUpdate(dt);
+      nearBikeUpdate(dt);
+      nearCartUpdate(dt);   // code156 task2
       const nk = ctx.night || 0;
       if (Math.abs(nk - lastNight) > 0.004) {
         lastNight = nk;
@@ -1833,7 +2151,63 @@ export function create(ctx) {
     get density() { return dens; },
     upgradedBikes,
     bikeSep() { return bikeSepStats ? Object.assign({}, bikeSepStats) : null; },
+    nbAt(x, z, r) {
+      let n = 0;
+      for (const [, rec] of swapMap) {
+        const o = L_bike.inv[rec.mi] * 16;
+        const dx = L_bike.M[o + 12] - x, dz = L_bike.M[o + 14] - z;
+        if (dx * dx + dz * dz < r * r) n++;
+      }
+      return n;
+    },
+    nbInfo() {
+      let inR = 0, minD2 = 1e18;
+      const ps = ctx.player && ctx.player.state;
+      const px = ps ? ps.x : camera.position.x, pz = ps ? ps.z : camera.position.z;
+      for (let bi = 0; bi < bikeMeta.length; bi++) {
+        const o = L_bike.inv[bikeMeta[bi].mi] * 16;
+        const dx = L_bike.M[o + 12] - px, dz = L_bike.M[o + 14] - pz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < minD2) minD2 = d2;
+        if (d2 <= NEAR_R2 && !(L_bike.M[o] === 0 && L_bike.M[o + 1] === 0 && L_bike.M[o + 2] === 0)) inR++;
+      }
+      // centroid of the swapped (GLB) bikes — test harness aims cameras at it
+      let cx = 0, cz = 0;
+      for (const [, rec] of swapMap) { const o = L_bike.inv[rec.mi] * 16; cx += L_bike.M[o + 12]; cz += L_bike.M[o + 14]; }
+      if (swapMap.size) { cx /= swapMap.size; cz /= swapMap.size; }
+      return { ready: nbReady, active: swapMap.size, dwell: dwellT.size, inR, minD: Math.round(Math.sqrt(minD2)),
+               kinds: nbK.map((K) => [K.kind, K.used.length]), cx: +cx.toFixed(2), cz: +cz.toFixed(2) };
+    },
     bikes() { return bikeMeta.map((m) => [m.x, m.z, m.ax, m.az, m.h ? 0 : 1]); },
+    // code156 task2 debug: near-cart swap state
+    ncInfo() {
+      let minD = 1e9;
+      const ps = ctx.player && ctx.player.state;
+      const px = ps ? ps.x : camera.position.x, pz = ps ? ps.z : camera.position.z;
+      for (const c of cartList) { const d = Math.hypot(c.x - px, c.z - pz); if (d < minD) minD = d; }
+      return { ready: ncReady, active: ncUsed.length, carts: cartList.length,
+               parts: ncParts.length, minD: Math.round(minD) };
+    },
+    ncAt(x, z, r) {
+      let n = 0;
+      for (const [ci] of ncSwapMap) {
+        const c = cartList[ci];
+        if (Math.hypot(c.x - x, c.z - z) < r) n++;
+      }
+      return n;
+    },
+    // code156 debug: per swapped bike — position, helmet master idx, helmet hidden?
+    nbDbg() {
+      const out = [];
+      for (const [bi, rec] of swapMap) {
+        const o = L_bike.inv[rec.mi] * 16;
+        const m = bikeMeta[bi];
+        let hz = null;
+        if (m.hi >= 0) { const ho = L_helm.inv[m.hi] * 16; hz = L_helm.M[ho] === 0 && L_helm.M[ho + 1] === 0 && L_helm.M[ho + 2] === 0; }
+        out.push([+L_bike.M[o + 12].toFixed(1), +L_bike.M[o + 14].toFixed(1), m.hi, hz]);
+      }
+      return out;
+    },
     propColliders() { return Object.assign({}, pcStats); },
     propBoxes() { return propBoxes.map((b) => [b.kind, b.minx, b.minz, b.maxx, b.maxz, b.h]); },
     stoolClusters() { return clusters.map((c) => [c.x, c.z, c.state, +c.awayT.toFixed(1), c.box ? c.box.maxy : -1]); },

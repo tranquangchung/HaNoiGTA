@@ -211,7 +211,9 @@ export function bikeLodFor(dist) {
 let _bikeLoader = null;
 const _bikeTpl = new Map();   // 'kind|lod' -> Promise<THREE.Group template>
 
-function bikeTpl(kind, lod) {
+// code156: exported so dressing.js can bake the same cached GLB templates
+// into instanced near-swap meshes for parked bikes (no second fetch).
+export function bikeTpl(kind, lod) {
   const key = kind + '|' + lod;
   let p = _bikeTpl.get(key);
   if (p) return p;

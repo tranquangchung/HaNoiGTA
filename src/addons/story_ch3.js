@@ -137,6 +137,15 @@ function floodClearLane(st, def, K, px, pz, h) {
 
 // code133: buýt tấp bến + ba gác chắn làn — chướng ngại giữa tuyến ch3m13
 function makeWaveBus(K) {
+  // code155: the real bus model instead of a box pile; old boxes stay as fallback
+  const vt = K.ctx && K.ctx.vehicleTypes;
+  if (vt && vt.bus) {
+    const g = new K.THREE.Group();
+    const v = vt.bus({ x: 0, z: 0, heading: 0 });
+    v.group.rotation.y = Math.PI / 2;              // length along x like the old box
+    g.add(v.group);
+    return g;
+  }
   const g = new K.THREE.Group();
   g.add(box(K, 0x2f9e8f, 6.6, 2.2, 2.3, 0, 1.4, 0));        // thân buýt
   g.add(box(K, 0xf2f2f2, 6.0, 0.7, 2.35, 0, 2.1, 0));       // dải cửa sổ
@@ -144,6 +153,15 @@ function makeWaveBus(K) {
   return g;
 }
 function makeWaveTrike(K) {
+  // code155: cyclo model (cargo trike) instead of boxes; fallback below
+  const vt = K.ctx && K.ctx.vehicleTypes;
+  if (vt && vt.cyclo) {
+    const g = new K.THREE.Group();
+    const v = vt.cyclo({ x: 0, z: 0, heading: 0 });
+    v.group.rotation.y = Math.PI / 2;              // cab toward +x like the old box
+    g.add(v.group);
+    return g;
+  }
   const g = new K.THREE.Group();
   g.add(box(K, 0x8d6e4f, 1.9, 0.5, 1.2, -0.35, 0.55, 0));   // thùng hàng
   g.add(box(K, 0xb03a2e, 0.9, 1.0, 1.1, 0.85, 0.85, 0));    // cabin lái
@@ -456,6 +474,21 @@ function fogFork(st, def, K) {
 // Trôi qua rồi (16s) thì dropProp dọn sạch.
 function fogCarMesh(K) {
   const T = K.THREE;
+  // code155: real car model with two blink boxes for the fog headlights;
+  // old boxes stay as fallback when vehicleTypes is missing (smoke mode)
+  const vt = K.ctx && K.ctx.vehicleTypes;
+  if (vt && vt.car) {
+    const g = new T.Group();
+    g.add(vt.car({ x: 0, z: 0, heading: 0 }).group);
+    const hlm = new T.MeshLambertMaterial({ color: 0xffe9a8 });
+    const l1 = new T.Mesh(new T.BoxGeometry(0.3, 0.16, 0.1), hlm);
+    l1.position.set(-0.55, 0.7, 2.15);
+    const l2 = new T.Mesh(new T.BoxGeometry(0.3, 0.16, 0.1), hlm);
+    l2.position.set(0.55, 0.7, 2.15);
+    g.add(l1, l2);
+    g.userData = { lights: [l1, l2] };
+    return g;
+  }
   const g = new T.Group();
   const body = new T.Mesh(new T.BoxGeometry(1.8, 0.7, 4),
     new T.MeshLambertMaterial({ color: 0x36424e }));
