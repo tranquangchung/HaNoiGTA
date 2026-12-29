@@ -111,13 +111,24 @@ export function create(ctx, api) {
     // ticket-menu camera and the arrival teleport all stay in the open), facing
     // the street; it gets a collider so nobody walks through it
     if (loaded.cua_ga) {
+      // canopy sat at 1.5 m, below a rider's head: lift everything above the stairs once
+      const kg = loaded.cua_ga, kp = kg.attributes.position;
+      if (!kg.userData.lifted) {
+        kg.userData.lifted = true;
+        for (let i = 0; i < kp.count; i++) if (kp.getY(i) > 1.45) kp.setY(i, kp.getY(i) + 1.0);
+        kp.needsUpdate = true; kg.computeBoundingSphere(); kg.computeBoundingBox();
+      }
       const im = new THREE.InstancedMesh(loaded.cua_ga, vcMat({ roughness: 0.8 }), stations.length);
       const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
       stations.forEach((st, i) => {
         e.set(0, st.exitH + Math.PI, 0); q.setFromEuler(e);
         v.set(st.kx, 0, st.kz); mtx.compose(v, q, one);
         im.setMatrixAt(i, mtx);
-        if (city && city.colliders) st.kcol = city.colliders.add([st.kx - 4.5, 0, st.kz - 4.5], [st.kx + 4.5, 3.6, st.kz + 4.5]);
+        // only the stair core is solid (local x ±0.9, z -4…1.5); the canopy is a
+        // roof to ride under — a 9 x 9 m box here read as an invisible wall
+        const cs = Math.cos(e.y), sn = Math.sin(e.y), xs = [], zs = [];
+        for (const lx of [-0.95, 0.95]) for (const lz of [-4.05, 1.55]) { xs.push(st.kx + lx * cs + lz * sn); zs.push(st.kz - lx * sn + lz * cs); }
+        if (city && city.colliders) st.kcol = city.colliders.add([Math.min(...xs), 0, Math.min(...zs)], [Math.max(...xs), 3.6, Math.max(...zs)], 'cửa ga');
       });
       im.instanceMatrix.needsUpdate = true;
       im.castShadow = true; im.userData.noCast = true; im.name = 'dep-kiosk';
@@ -151,7 +162,7 @@ export function create(ctx, api) {
         const v1 = 1 - i / n, v0 = 1 - (i + 1) / n;
         for (let k2 = 0; k2 < uv.count; k2++) uv.setY(k2, uv.getY(k2) > 0.5 ? v1 : v0);
         g.rotateY(st.exitH);                       // front face toward the street…
-        g.translate(st.kx, 4.4, st.kz);            // …sitting on the kiosk roof (3.4 m)
+        g.translate(st.kx, 5.4, st.kz);            // …sitting on the kiosk roof (4.4 m)
         gs.push(g);
       });
       const m = new THREE.Mesh(mergeGeometries(gs, false),

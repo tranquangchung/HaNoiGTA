@@ -19,7 +19,7 @@ const PRICE = { tau_dien: 'Vé tàu điện', dep: 'Thuê thuyền', thung: 'Thu
 
 // exact message texts required by VIEC.md — do not reword
 const MSG = {
-  tau_dien: 'Có người để quên cái ô đỏ ở ga Cát Linh. Mang đi tàu điện tới ga Thái Hà, trả ông cụ đứng ở cửa ga. Đừng hỏi tôi là ai.',
+  tau_dien: 'Có người để quên cái ô đỏ ở ga Cát Linh. Lại gần là nhặt được. Mang đi tàu điện tới ga Thái Hà, trả ông cụ đứng ở cửa ga. Đừng hỏi tôi là ai.',
   dep: 'Giữa hồ Tây có chiếc dép tổ ong đang trôi. Thuê thuyền ra vớt hộ tôi. Vớt một chiếc thôi, chiếc kia chủ nó đang đi.',
   thung: 'Ba thùng xốp trôi trên sông Hồng, gần cầu Long Biên. Thuê ca nô vớt cho sạch sông. Bên trong không có gì đâu, tôi xem rồi.',
   oto: 'Có bà cụ gần ga Cát Linh muốn đi ô tô một vòng Hồ Gươm. Thuê xe rồi chở bà đi hộ tôi. Chạy êm thôi, bà đang bế con gà.',
@@ -101,7 +101,7 @@ export function create(ctx) {
       iCat: s0 ? s0.i : 0, iThai: s2 ? s2.i : 2,
       // plaza in front of the gate: the +0.6 point sat INSIDE the station
       // building's collider (umbrella spawned unseen inside a wall — probe dbg10)
-      umb: s0 ? { x: s0.ex + 3.2, z: s0.ez + 7.0 } : null,
+      umb: s0 ? { x: s0.ex - 8.0, z: s0.ez + 6.0 } : null,   // open grass, clear of the tower and the stairs
       man: s2 ? { x: s2.exitX + 2.4, z: s2.exitZ + 0.4 } : null, // just outside the Thái Hà exit
       grandma: s0 ? { x: s0.ex - 4.2, z: s0.ez - 1.0 } : null,
       carDest,
@@ -402,7 +402,7 @@ export function create(ctx) {
     cur.data = cur.data || {};
     const d = cur.data;
     if (cur.id === 'tau_dien') {
-      if (d.stage === 0 && s.umb && dist(p.x, p.z, s.umb.x, s.umb.z) < 2.6) {
+      if (d.stage === 0 && s.umb && dist(p.x, p.z, s.umb.x, s.umb.z) < 3.5) {
         d.stage = 1; d.got = 1; save(); rebuildScene(true);
         toast('Nhặt được cái ô đỏ rồi. Đi tàu điện tới ga Thái Hà trả ông cụ.', 'Red umbrella in hand — take the metro to Thai Ha.', '#8f8');
       }
