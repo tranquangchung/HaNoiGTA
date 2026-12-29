@@ -49,7 +49,7 @@ const VEH_DEFS = {
 // VF3 drive feel ("lái ô tô": heavy but planted). Only type 'car' reads it;
 // TUN.veh stays untouched so the speed cap and crash math are unchanged.
 const CAR_FEEL = {
-  aMul: 0.62,        // smoother pull-away, top speed untouched
+  aMul: 0.62,        // smoother pull-away; fades out by 12 m/s, or drag would hold the car at 60 km/h
   steerMul: 0.55,    // slower yaw rate: heavy, not twitchy
   steerSmooth: 4.5,  // input lag before the wheels bite
   grip: 9.5,         // high grip: no sliding around in old-quarter alleys
@@ -349,8 +349,8 @@ function buildVehicle(type, opts) {
     let vt = st.vx * rx + st.vz * rz;
     const vlPrev = vl;
 
-    // engine / brake / reverse (car: aM softens the pull-away, cap untouched)
-    const aM = feel ? feel.aMul : 1;
+    // engine / brake / reverse (car: aM softens the pull-away, full power from 12 m/s)
+    const aM = feel ? feel.aMul + (1 - feel.aMul) * clamp(vl / 12, 0, 1) : 1;
     if (th > 0) vl += tun.a * aM * bK * th * dt * (1 - 0.25 * clamp(vl / tun.v, 0, 1));  // nitro (batch 2026-12-09)
     else if (th < 0) vl += tun.a * aM * 0.5 * th * dt;
     if (br > 0) {

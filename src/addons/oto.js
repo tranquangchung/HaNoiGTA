@@ -1,7 +1,8 @@
 // oto.js — VIEC code115: the VF electric-car rental flow.
-//   line 2: rent at the two depots (150.000đ, same price as the phone ride),
-//           return ANYWHERE with E while stopped; the player's old scooter
-//           is never touched.
+//   line 2: rent at the two depots (150.000đ, same price as the phone ride) for
+//           RENT_S of play. E only gets off: the car stays where it was left.
+//           Hand it back at either depot; late = LATE_FEE a minute, LATE_MAX
+//           times, then the shop takes it back. The clock rests during missions.
 //   line 5: quiet electric hum on the master volume bus, car horn (KeyH while
 //           driving a car), the old fuel gauge relabelled "PIN" and kept full
 //           while the VF is rented (never dies mid-rental).
@@ -15,6 +16,8 @@ import { buildDepots } from './oto_dep.js';
 import { vehiclesNear } from '../core/32_vehicles.js';
 
 const FEE = 150000;
+const RENT_S = 480, LATE_FEE = 50000, LATE_MAX = 3;
+const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + 'đ';
 
 // One E press reaches BOTH key() and nearby.act(). Without a lock the second
@@ -30,6 +33,8 @@ export function create(ctx) {
   let hum = null;              // { o1, o2, whine, filt, gain }
   let gaugeVF = false;         // did we relabel the fuel gauge to PIN?
   let gigT = 0, gigNoticed = false;
+  let loan = null;             // { v, left, late, prev, warned, told }
+  let chip = null;
 
   const ps = () => ctx.player && ctx.player.state;
   const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col); };
@@ -42,6 +47,10 @@ export function create(ctx) {
   function rent(d) {
     const p = ps();
     if (!p || p.dead || !p.onFoot || !d) return false;
+    if (loan) {
+      toast('Cháu đang thuê một xe rồi. Mang xe đó về đây trả đã.', 'You already have a rental. Bring that one back first.', '#ff9d5c');
+      return true;
+    }
     const money = p.money || 0;
     if (money < FEE) {
       toast('Chưa đủ tiền thuê ô tô điện VF — thiếu ' + fmtVND(FEE - money) +
@@ -58,27 +67,89 @@ export function create(ctx) {
     if (!v) return false;
     p.money = money - FEE;
     v._vf = true;
+    d.release(v);
+    loan = { v, left: RENT_S, late: 0, prev: ctx.player.ownRide, warned: false, told: false };
     const f = getFuel();
     if (f && f.setFuel && f.tankOf) f.setFuel(v, f.tankOf(v));   // PIN đầy khi thuê
     ctx.player.attachVehicle(v);
     toast('Thuê ô tô điện VF — 150.000đ. PIN đầy, cháu lái vui vẻ!',
           'VF electric rented — 150,000đ. Fully charged!', '#8f8');
+    toast('Thuê ' + RENT_S / 60 + ' phút. Trả ở điểm thuê VF; quá giờ mất ' + fmtVND(LATE_FEE) + ' mỗi phút.',
+          RENT_S / 60 + ' minutes. Return it at a VF depot; late costs ' + fmtVND(LATE_FEE) + ' a minute.', '#ffd166');
     return true;
   }
 
-  // ---- return: anywhere, while stopped. At a depot the slot refills. ----
-  function returnCar() {
+  // the rented car stands at a depot, stopped, with the player in or beside it
+  function canReturn() {
     const p = ps();
-    const v = p && p.vehicle;
-    if (!v || !v._vf) return false;
-    if (Math.abs(v.state.speed || 0) >= 2.5) return false;       // moving: normal dismount
-    ctx.player.detachVehicle();
+    if (!loan || !p || p.dead || !depots) return false;
+    const vs = loan.v.state;
+    if (Math.abs(vs.speed || 0) >= 2.5 || !depots.nearest(vs.x, vs.z, 14)) return false;
+    return p.vehicle === loan.v || (p.onFoot && Math.hypot(p.x - vs.x, p.z - vs.z) < 14);
+  }
+  function endLoan() {
+    const p = ps(), { v, prev } = loan;
+    loan = null;
+    if (p && p.vehicle === v) ctx.player.detachVehicle();
     v._vf = false;
-    if (v._depot && v._depot.slots[v._slot] === v) v._depot.slots[v._slot] = null;
     v.dispose();
+    // the map points at the player's own bike again
+    if (ctx.player.ownRide === v) ctx.player.ownRide = prev && prev.group && prev.group.parent ? prev : null;
+  }
+  function returnCar() {
+    if (!canReturn()) return false;
+    endLoan();
     toast('Còn nguyên bốn bánh. Cháu là khách quý đấy.',
           'All four wheels intact. You are a dear customer.', '#9f9');
     return true;
+  }
+  const inMission = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch (e) { return false; } };
+  function tickLoan(h) {
+    const p = ps(), v = loan.v;
+    if (!v.group || !v.group.parent) { loan = null; return; }     // removed by someone else: no fine
+    const riding = p.vehicle === v;
+    const far = !riding && Math.hypot(p.x - v.state.x, p.z - v.state.z) > (v._far ? 38 : 35);
+    if (far !== !!v._far) { v._far = far; if (v.setLod) v.setLod(far); }
+    if (v.group.visible === false) v.group.visible = true;
+    if (p.dead || inMission()) return;
+    loan.left -= h;
+    if (!riding && !loan.told) {
+      loan.told = true;
+      toast('Xe vẫn đỗ ở đây, bấm E để lên lại. Nhớ mang về điểm thuê VF để trả.', 'The car stays here, E to get back in. Return it at a VF depot.', '#ffd166');
+    }
+    if (!loan.warned && loan.left <= 120) {
+      loan.warned = true;
+      toast('Còn 2 phút phải trả ô tô. Bấm M tìm dấu VF.', '2 minutes left to return the car. Press M and look for VF.', '#ffb35c');
+    }
+    if (loan.late < LATE_MAX && loan.left <= -60 * loan.late) {
+      loan.late++;
+      const pay = Math.min(p.money || 0, LATE_FEE);
+      p.money = (p.money || 0) - pay;
+      toast('Quá giờ trả ô tô: mất ' + fmtVND(pay) + '.', 'Car is overdue: ' + fmtVND(pay) + ' charged.', '#ff5252');
+    }
+    if (loan.left <= -60 * LATE_MAX && (!riding || Math.abs(v.state.speed || 0) < 2.5)) {
+      endLoan();
+      toast('Quá giờ lâu quá, chủ xe tới lấy ô tô về rồi.', 'Far too late: the owner has taken the car back.', '#ff5252');
+    }
+  }
+  function drawChip() {
+    const show = !!loan && !inMission();
+    if (!show) { if (chip && chip.style.display !== 'none') chip.style.display = 'none'; return; }
+    if (!chip) {
+      chip = document.createElement('div');
+      chip.id = 'oto-chip';
+      chip.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);padding:3px 10px;white-space:nowrap;' +
+        'font:bold 14px/1.3 system-ui,sans-serif;background:rgba(10,10,12,.72);border:2px solid #18a999;border-radius:6px;color:#fff;' +
+        'pointer-events:none;z-index:20;font-variant-numeric:tabular-nums';
+      document.body.appendChild(chip);
+    }
+    if (chip.style.display !== 'block') chip.style.display = 'block';
+    const en = ctx.hud && ctx.hud.lang === 'en', l = loan.left;
+    const t = l > 0 ? (en ? 'Return car in ' : 'Trả ô tô: còn ') + mmss(l) : (en ? 'Car overdue ' : 'Quá giờ trả ô tô ') + mmss(-l);
+    if (chip.textContent !== t) { chip.textContent = t; chip.style.borderColor = l > 120 ? '#18a999' : l > 0 ? '#ffb35c' : '#ff5252'; }
+    const tb = document.getElementById('sh-toasts'), rl = document.getElementById('rl-chip');
+    const top = (tb && tb.children.length ? 72 + tb.offsetHeight : 64) + (rl && rl.style.display === 'block' ? 34 : 0) + 'px';
+    if (chip.style.top !== top) chip.style.top = top;
   }
 
   // ---- quiet electric hum (WebAudio, straight into the master bus) ----
@@ -129,8 +200,9 @@ export function create(ctx) {
         // second handler of the same press (nearby.act already acted): swallow
         // it so the core can't free-mount the demo car either
         if (eLocked()) return true;
-        // driving the rented VF, stopped -> hand it back (anywhere)
-        if (!p.onFoot && p.vehicle && p.vehicle._vf) { eTake(); return returnCar(); }
+        // the rented VF stands at a depot -> hand it back; anywhere else E just gets off or on
+        if (canReturn()) { eTake(); return returnCar(); }
+        if (loan && p.onFoot && Math.hypot(p.x - loan.v.state.x, p.z - loan.v.state.z) < 2.6) return false;
         // on foot next to a display car -> that IS the rental counter:
         // take the E press so the core can't free-mount the demo car
         if (p.onFoot && depots) {
@@ -169,8 +241,8 @@ export function create(ctx) {
           text() {
             const p = ps();
             if (!p) return null;
-            if (!p.onFoot && p.vehicle && p.vehicle._vf) return 'E: Trả xe ô tô điện VF';
-            return 'E: Thuê ô tô điện VF, 150.000đ';
+            if (loan) return canReturn() ? 'E: Trả xe ô tô điện VF' : 'Mang ô tô đang thuê về đây để trả';
+            return 'E: Thuê ô tô điện VF, 150.000đ / ' + RENT_S / 60 + ' phút';
           },
           usable() {
             const p = ps();
@@ -181,7 +253,7 @@ export function create(ctx) {
           act() {
             const p = ps();
             if (!p || !depots || eLocked()) return false;
-            if (!p.onFoot && p.vehicle && p.vehicle._vf) { eTake(); return returnCar(); }
+            if (canReturn()) { eTake(); return returnCar(); }
             const d = depots.nearest(p.x, p.z, 12);
             if (!d) return false;
             eTake();
@@ -222,9 +294,12 @@ export function create(ctx) {
 
     update(h) {
       if (depots) depots.update(h, h);
+      const st = ctx.state;
+      if (loan && st && st.started && !st.paused && ps()) tickLoan(h);
     },
 
     frame(dt) {
+      drawChip();
       const st = ctx.state;
       if (!st || !st.started || st.paused) { setHum(false, 0); return; }
       const p = ps();
@@ -279,6 +354,8 @@ export function create(ctx) {
     // test hooks
     debug: {
       get fee() { return FEE; },
+      get loan() { return loan; },
+      endLoan() { if (loan) endLoan(); },
       get depots() { return depots ? depots.list.length : 0; },
       get spots() { return depots ? depots.list.map(d => ({ x: d.x | 0, z: d.z | 0, ix: d.ix | 0, iz: d.iz | 0, rx: +d.rx.toFixed(2), rz: +d.rz.toFixed(2) })) : []; },
       rentAt(i) { const d = depots && depots.list[i]; return d ? rent(d) : false; },

@@ -57,7 +57,7 @@ async def run(g):
 
     # ---------- t03 re-rent, drive 150 m+ through the Old Quarter ----------
     r = json.loads(await J(g, """(()=>{
-      const oto=GH.addons.find(a=>a&&a.id==='oto');
+      const oto=GH.addons.find(a=>a&&a.id==='oto');oto.debug.endLoan();
       const p=GH.player.state; p.money=500000;
       const s=oto.debug.spots[0];
       GH.player.teleport(s.x+6, s.z, 0);
@@ -259,6 +259,7 @@ async def run(g):
       // keydown handler runs synchronously (main.js:444, addons first), so read
       // the speed and dispatch E with NO step in between — a perfect brake.
       const sp=v?+Math.abs(v.state.speed).toFixed(2):-1;
+      const D=GH.addons.find(a=>a&&a.id==='oto').debug.spots[0]; if(v){v.state.x=D.x;v.state.z=D.z;}   // returns only at a depot
       const p=GH.player.state; const had=!!(p.vehicle&&p.vehicle._vf);
       window.__toasts.length=0;
       window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE'}));
