@@ -9,7 +9,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const FEE = 200000;          // dong per ticket
 const RIDE_S = 180;          // 3 minutes
 const VMAX = 25;             // m/s horizontal cap
-const AMIN = 8, AMAX = 90;   // altitude window
+const AMIN = 8, AMAX = 160;  // altitude window
 const PAD_R = 9;             // pad disc radius
 const VHOME = 42;            // m/s on the way back by itself (was stuck at 5.4 = 20 km/h)
 const LAND_R = 5.5;          // must be over the H to finish landing
@@ -378,7 +378,7 @@ export function create(ctx) {
       thr = dPad > 15 ? 0.7 : 0;
       if (s.y < 62) { vyA = 11; } else if (dPad < 26) { phase = 'land'; autoLand = true; }
     } else if (phase === 'land') {
-      vyA = s.y - pad.y > 14 ? -10 : -3.5;           // quick down, soft on the last metres
+      vyA = s.y - pad.y > 40 ? -18 : s.y - pad.y > 14 ? -10 : -3.5;           // quick down, soft on the last metres
       // keep nudging toward the H until touchdown; a 0 threshold here could
       // stall the heli on the pad ground just outside LAND_R (never lands)
       thr = dPad > LAND_R ? 0.5 : 0;
@@ -398,11 +398,11 @@ export function create(ctx) {
       s.vx = s.vx * k + fx * acc * dt;
       s.vz = s.vz * k + fz * acc * dt;
       let vy = s.vy || 0;
-      if (cmd.hold) vy += 9 * dt;                             // Space: climb
-      else if (cmd.boost) vy -= 9 * dt;                       // Shift: descend
+      if (cmd.hold) vy += 14 * dt;                            // Space: climb
+      else if (cmd.boost) vy -= 14 * dt;                      // Shift: descend
       else vy *= Math.exp(-2.4 * dt);                         // auto-hover
-      s.vy = clamp(vy, -9, 9);
-      // altitude window 8..90 m (pad altitude counts as ground)
+      s.vy = clamp(vy, -14, 14);
+      // altitude window AMIN..AMAX (pad altitude counts as ground)
       const lo = overPad || takeoffT < 4 ? pad.y : pad.y + AMIN;
       const gy = Math.max(lo, s.y + s.vy * dt);
       s.y = clamp(gy, lo, pad.y + AMAX);
@@ -693,7 +693,7 @@ export function create(ctx) {
     heliGroup.visible = camMode !== 1;
     const alt = Math.max(0, Math.round(s.y - (pad ? pad.y : 0) - 1.2));
     const left = fmtT(RIDE_S - rideT);
-    let line = 'CAO ' + alt + ' m · TỐC ' + Math.round(hudSpd) + ' m/s · còn ' + left;
+    let line = 'Độ cao ' + alt + ' m · Tốc độ ' + Math.round(hudSpd * 3.6) + ' km/h · Còn ' + left;
     if (phase === 'fly' && d < 14 && !cmdBoostHeld()) line += ' · Giữ Shift để hạ cánh';
     if (phase !== 'fly') line = 'Đang tự động về bãi đáp… còn ' + left;
     showHud();
