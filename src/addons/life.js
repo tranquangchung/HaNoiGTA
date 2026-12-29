@@ -69,7 +69,6 @@ export function create(ctx) {
   };
   const gBox = new THREE.BoxGeometry(1, 1, 1);
   const gCyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
-  const gPole = new THREE.CylinderGeometry(0.04, 0.04, 1, 6);
   const box = (parent, mat, sx, sy, sz, x, y, z) => {
     const m = new THREE.Mesh(gBox, mat);
     m.scale.set(sx, sy, sz); m.position.set(x, y, z);
@@ -195,6 +194,33 @@ export function create(ctx) {
   const places = [];
   const plastic = [0x1e63c8, 0xd32f2f, 0x1e63c8, 0x2e7d32];
   const vendorTpl = [7, 6, 8, 2, 0, 3];
+  // VIEC code152 #1: one merged vertex-coloured mesh per eatery instead of
+  // ~13 boxes/cylinders — same colours/positions, far fewer draw calls.
+  const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const paint = (g, c) => {
+    const n = g.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(c);
+    for (let i = 0; i < n; i++) { a[i * 3] = k.r; a[i * 3 + 1] = k.g; a[i * 3 + 2] = k.b; }
+    g.deleteAttribute('uv');
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    return g;
+  };
+  const pbox = (gs, c, sx, sy, sz, x, y, z) => gs.push(paint(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z), c));
+  const pcyl = (gs, c, r, h, x, y, z, seg) => gs.push(paint(new THREE.CylinderGeometry(r, r, h, seg).translate(x, y, z), c));
+  function eateryGeo(d) {
+    const gs = [], wood = 0x6b4a2f, steel = 0x8f959c;
+    pbox(gs, d.color, 3.0, 0.08, 2.3, 0, 2.35, 0);                       // awning
+    pbox(gs, d.color, 3.0, 0.32, 0.05, 0, 2.18, 1.15);
+    for (const [sx, sz] of [[-1.4, 1.05], [1.4, 1.05], [-1.4, -1.05], [1.4, -1.05]])
+      pcyl(gs, steel, 0.04, 2.35, sx, 1.17, sz, 6);                      // poles
+    pbox(gs, wood, 1.4, 0.05, 0.7, 0.2, 0.45, 0.35);                     // low table
+    for (let k = 0; k < 4; k++)
+      pbox(gs, plastic[k], 0.3, 0.3, 0.3, -0.5 + k * 0.48, 0.15, k & 1 ? 0.95 : -0.25);
+    if (d.pot) {
+      pcyl(gs, steel, 0.275, 0.5, -1.0, 0.75, -0.5, 12);                 // pot
+      pbox(gs, wood, 0.8, 0.5, 0.6, -1.0, 0.25, -0.5);
+    } else pbox(gs, wood, 1.0, 0.8, 0.55, -0.9, 0.4, -0.6);              // counter
+    return mergeGeometries(gs, false);
+  }
   for (let i = 0; i < PLACES.length; i++) {
     const d = PLACES[i];
     const s = snapRoadside(d.at[0], d.at[1], 1.9, 12);
@@ -202,29 +228,16 @@ export function create(ctx) {
     const g = new THREE.Group();
     g.position.set(s.x, city.groundY ? city.groundY(s.x, s.z) : 0, s.z);
     g.rotation.y = s.heading;           // local +z faces the road
-    const awn = lam(d.color), wood = lam(0x6b4a2f), steel = lam(0x8f959c);
-    box(g, awn, 3.0, 0.08, 2.3, 0, 2.35, 0);
-    box(g, awn, 3.0, 0.32, 0.05, 0, 2.18, 1.15);
-    for (const [sx, sz] of [[-1.4, 1.05], [1.4, 1.05], [-1.4, -1.05], [1.4, -1.05]]) {
-      const p = new THREE.Mesh(gPole, steel); p.scale.y = 2.35; p.position.set(sx, 1.17, sz); g.add(p);
-    }
-    box(g, wood, 1.4, 0.05, 0.7, 0.2, 0.45, 0.35);            // low table
-    for (let k = 0; k < 4; k++)
-      box(g, lam(plastic[k]), 0.3, 0.3, 0.3, -0.5 + k * 0.48, 0.15, k & 1 ? 0.95 : -0.25);
-    if (d.pot) {
-      const pot = new THREE.Mesh(gCyl, steel); pot.scale.set(0.55, 0.5, 0.55); pot.position.set(-1.0, 0.75, -0.5); g.add(pot);
-      box(g, wood, 0.8, 0.5, 0.6, -1.0, 0.25, -0.5);
-    } else box(g, wood, 1.0, 0.8, 0.55, -0.9, 0.4, -0.6);     // counter
-    // sign board facing the road
+    g.add(new THREE.Mesh(eateryGeo(d), vcMat));               // awning+poles+table+stools+pot/counter, 1 draw
+    // sign board facing the road (front + back merged: one draw)
     const sign = makeLabel(512, 128);
     // code32 LOI: the signboard names the opening hours too — walking up to a
     // closed eatery must not be a surprise.
     drawLabel(sign, d.vi, d.hours ? 'mở cửa ' + fmtHours(d.hours) : null, '#9fd3a0', '#' + d.color.toString(16).padStart(6, '0'));
-    const sm = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65),
-      new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true }));
-    sm.position.set(0, 2.75, 1.16);
-    g.add(sm);
-    const back = sm.clone(); back.rotation.y = Math.PI; back.position.z -= 0.02; g.add(back);   // readable from behind
+    const sfg = new THREE.PlaneGeometry(2.6, 0.65).translate(0, 2.75, 1.16);
+    const sbg = new THREE.PlaneGeometry(2.6, 0.65).rotateY(Math.PI).translate(0, 2.75, 1.14);   // readable from behind
+    g.add(new THREE.Mesh(mergeGeometries([sfg, sbg], false),
+      new THREE.MeshBasicMaterial({ map: sign.tex, transparent: true })));
     // vendor (baked static pose: one draw call, no mixer)
     if (lib && lib.bake) {
       try {
@@ -249,13 +262,12 @@ export function create(ctx) {
     places.push({ d: q.d, id: q.d.id, x: q.x, z: q.z, heading: q.heading, snapped: true, g: null, lab: null, open: null,
       labOn: false, labKey: false, labSig: '', labWant: false });
   const stallGeos = new Map(), signMats = new Map();
-  const stallMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   function buildSeller(p) {
     const d = p.d, g = new THREE.Group();
     g.position.set(p.x, city.groundY ? city.groundY(p.x, p.z) : 0, p.z);
     g.rotation.y = p.heading;
     if (!stallGeos.has(d.type)) stallGeos.set(d.type, stallGeo(THREE, mergeGeometries, d.kind, d.color));
-    const m = new THREE.Mesh(stallGeos.get(d.type), stallMat);
+    const m = new THREE.Mesh(stallGeos.get(d.type), vcMat);
     m.castShadow = true; g.add(m);
     if (!signMats.has(d.type)) {
       const L = makeLabel(512, 128);
