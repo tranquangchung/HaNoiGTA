@@ -33,10 +33,50 @@
     // talk only; declining re-asks up to maxDecline then fails
   };
 
+  // NÉM DÉP (code164): real-key minigame bot. G lives at st.nd.G; the mount
+  // swallows ArrowUp/ArrowDown/Space in capture phase, so PILOT.hold drives it
+  // directly. Aim: hold an arrow until G.angle matches the cached solveThrow
+  // solution, then hold Space until G.power reaches the solution and release
+  // (release = launch). Duck: tap ArrowDown inside the 0.7 s duck window.
+  // o.bad = clumsy: never ducks, throws min-power at min angle → loses the
+  // segment (story replays it; the mission itself already failed earlier in
+  // flee mode at speed 6, so bad runs never reach here in practice).
+  let ndActive = false;
+  const nemdepBot = (c, o, s) => {
+    const nd = s.nd, G = nd && nd.G, mod = nd && nd.mod;
+    if (!ndActive) { ndActive = true; P.relAll(); }
+    if (!mod || !G || G.over) { P.hold('ArrowUp', 0); P.hold('ArrowDown', 0); P.hold('Space', 0); return; }
+    const ph = G.phase;
+    if (ph === 'villFly' && G.duckWin && G.duckT <= 0 && !o.bad) P.tap('ArrowDown');
+    if (ph !== 'minhAim') { P.hold('ArrowUp', 0); P.hold('ArrowDown', 0); P.hold('Space', 0); return; }
+    // cache the solution per aim (solveThrow is a brute-force search)
+    const key = G.round + ':' + G.thrower + ':' + G.throwsLeft + ':' + G.down + ':' + (G.trayUp ? 1 : 0);
+    if (G.solvedKey !== key) {
+      let tgt = null;
+      for (const v of G.vill) if (!v.down && (tgt === null || v.s < tgt)) tgt = v.s;
+      const sol = tgt === null ? null : mod.solveThrow(G, tgt);
+      G.solvedKey = key;
+      G.sol = sol || { angle: 55 * Math.PI / 180, power: 1, smash: false };
+    }
+    const sol = o.bad ? { angle: 0.12, power: 0.25 } : G.sol;
+    if (G.power > 0 || G.charging) {
+      // charging: release once power reaches the solution
+      P.hold('Space', G.power < sol.power - 1e-4);
+      return;
+    }
+    // aiming: trim the angle first, then start charging
+    const da = sol.angle - G.angle;
+    P.hold('ArrowUp', da > 0.012); P.hold('ArrowDown', da < -0.012);
+    if (Math.abs(da) <= 0.012) P.hold('Space', 1);
+  };
+
   pol.ch8_dog = (c, o) => {
     o.pick = (dlg) => o.bad ? pickIdx(dlg, /Phanh lại giải thích/) : pickIdx(dlg, /Vít ga|Bấm còi/);
     const s = c.st;
     if (s.phase === 'meet') return; // choiceless talk — uiTick presses Enter
+    if (s.phase === 'nemdep') { nemdepBot(c, o, s); return; }
+    if (s.phase === 'nemtalk' || s.phase === 'nemwin') return; // talk — uiTick presses Enter
+    ndActive = false;
     if (!mounted()) return;
     // LOI #67: while the pup is unseated in flee phase tickDog freezes the
     // chase (dGoal/villagers/completion) and its re-board gate needs the

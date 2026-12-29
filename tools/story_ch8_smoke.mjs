@@ -202,6 +202,10 @@ if (/^\s*import\s/m.test(src)) {
   process.exit(1);
 }
 const mod = await import('data:text/javascript;base64,' + Buffer.from(src, 'utf8').toString('base64'));
+// tro_nemdep.js (minigame NÉM DÉP của m39): nạp thẳng lõi thuần bằng data URL để
+// test logic + lái bot headless qua nhánh stepGame của tickDog (không mount DOM).
+const ndSrc = readFileSync(path.join(__dir, '..', 'src', 'addons', 'tro_nemdep.js'), 'utf8');
+const ndm = await import('data:text/javascript;base64,' + Buffer.from(ndSrc, 'utf8').toString('base64'));
 
 const defOf = (type) => mod.CHAPTER.missions.find((m) => m.type === type);
 function begin(W, type, spot) {
@@ -584,10 +588,11 @@ section('12. m39 ch8_dog — init + hud + props');
   mod.TYPES.ch8_dog.end(st, W.def, W.K);
   ok(st.over === true && st.talking === false, 'm39: end() dat over/talking');
 }
-section('13. m39 ch8_dog — mượn chó -> fleeing ra cổng -> WIN + hoso dog');
+section('13. m39 ch8_dog — mượn chó -> fleeing -> gần cổng: nemtalk verbatim -> fallback headless -> gate -> WIN + hoso dog');
 {
   const W = makeWorld();
   const st = dogStart(W);
+  ok(W.def.objective.vi === 'Tới làng ven đô mượn con chó rồi chở nó về. Dân làng tưởng trộm chó, ném dép chặn cổng: ném trả cho họ tin là được.', 'm39: objective verbatim');
   ok(dogToMeet(W, st) === 'meet' && W.talks.length === 1, 'm39: den lang -> meet talk');
   ok(W.talks[0].lines.length === 3 && !W.talks[0].o.choices, 'm39: meet talk 3 dong, khong choices');
   dogAfterMeet(W, st);
@@ -599,11 +604,132 @@ section('13. m39 ch8_dog — mượn chó -> fleeing ra cổng -> WIN + hoso dog
   ok(Math.abs(st.dg0 - 170) < 1, 'm39: dg0 ~ gateD=170 m');
   const h = W.cur.hud(st, W.def, false);
   ok(h && h.bar >= 0 && h.prog.includes('còn'), 'm39: hud flee co bar + con');
-  driveTo(W, st.gx, st.gz, 0);
+  // gần cổng (dGoal < nemTrig=26) -> dân làng chặn đường: nemtalk verbatim
+  driveTo(W, g.x, g.z, 0);
+  ticks(W, 1);
+  ok(st.phase === 'nemtalk' && st.talking === true, 'm39: toi gan cong -> nemtalk');
+  ok(W.talks.length === 1 && W.talks[0].lines.length === 3 && !W.talks[0].o.choices, 'm39: nemtalk 3 dong, khong choices');
+  ok(W.talks[0].lines[0].vi === 'Thằng kia! Bỏ con chó xuống!', 'm39: nemtalk dong 1 verbatim');
+  ok(W.talks[0].lines[1].vi === 'Cháu mượn thật mà! Cháu có hỏi rồi!', 'm39: nemtalk dong 2 verbatim');
+  ok(W.talks[0].lines[2].vi === 'Trộm nào chẳng bảo thế! Bà con đâu, tháo dép ra!', 'm39: nemtalk dong 3 verbatim');
+  closeTalk(W, null);
+  // headless: FakeTHREE khong co Points -> mount nemdep bo qua, ra cổng ngay
+  ok(st.phase === 'gate' && st.ndDone === true && st.nd === null, 'm39: headless -> bo qua minigame, phase gate');
+  ok(W.beacons.length === 1 && Math.abs(W.beacons[0].x - st.gx) < 0.01, 'm39: beacon lai toi gate');
   ticks(W, 1);
   ok(W.result === 'win', 'm39: den gate khi dang lai -> WIN');
   ok(W.succeedPre && W.succeedPre.length === 0, 'm39: succeed([])');
   ok(W.hoso && W.hoso.length === 1 && W.hoso[0].kind === 'dog', 'm39: K.hoso kind dog');
+}
+// ------------------------------------------------------------------ NÉM DÉP headless
+// Bot lái lõi thuần qua nhánh stepGame cua tickDog (st.nd = {mod, G, handle:null}).
+function ndBotStep(W, duck, bad) {
+  const G = W.st.nd && W.st.nd.G;
+  if (!G) return;
+  if (G.phase === 'minhAim' && !G.solved) {
+    G.solved = true;
+    let ang = 55 * Math.PI / 180, pow = 1;
+    if (bad) { ang = 0.15; pow = 0.2; } // ném đại, trúng gì thì trúng
+    else {
+      const alive = G.vill.filter((v) => !v.down);
+      const tgt = alive.length ? Math.min.apply(null, alive.map((v) => v.s)) : 6.4;
+      const sol = ndm.solveThrow(G, tgt);
+      if (sol) { ang = sol.angle; pow = sol.power; }
+    }
+    // press() reset power=0 → phải set góc/lực SAU press, trước release
+    ndm.press(G, 'Space');
+    G.angle = ang; G.power = pow;
+    ndm.release(G, 'Space');
+  } else if (G.phase !== 'minhFly') G.solved = false;
+  if (duck && G.phase === 'villFly' && G.duckWin && G.duckT <= 0) ndm.press(G, 'ArrowDown');
+}
+function nemdepSetup(W) {
+  const st = dogStart(W);
+  dogToMeet(W, st); dogAfterMeet(W, st);
+  st.nd = { mod: ndm, G: ndm.newGame(20261229), handle: null };
+  st.phase = 'nemdep'; st.talking = false;
+  return st;
+}
+section('13b. m39 NÉM DÉP — bot giỏi THẮNG -> nemwin verbatim -> gate -> WIN');
+{
+  const W = makeWorld();
+  const st = nemdepSetup(W);
+  const h = W.cur.hud(st, W.def, false);
+  ok(h && h.prog.includes('hạ 0/4') && h.prog.includes('dính 0/3') && h.prog.includes('tổ ong'), 'm39: hud nemdep vi 0/4, 0/3, to ong');
+  const hEn = W.cur.hud(st, W.def, true);
+  ok(hEn && hEn.prog.includes('down 0/4') && hEn.prog.includes('hits 0/3'), 'm39: hud nemdep en');
+  let t = 0;
+  while (t < 200 && !W.result && st.phase === 'nemdep') {
+    W.cur.tick(0.05, st, W.def, W.K); t += 0.05;
+    ndBotStep(W, true, false);
+  }
+  ok(st.phase === 'nemwin' && st.talking === true, 'm39: bot gioi thang -> nemwin (' + t.toFixed(1) + 's)');
+  ok(t < 120, 'm39: ca trong duoi 120s');
+  ok(W.talks.length === 1 && W.talks[0].lines.length === 3, 'm39: nemwin talk 3 dong');
+  ok(W.talks[0].lines[0].vi === 'Khoan! Nó ném trả dép à? Trộm chó ai lại trả dép bao giờ!', 'm39: truong lang verbatim 1');
+  ok(W.talks[0].lines[1].vi === 'Ừ nhỉ. Mà trả đúng đôi nữa.', 'm39: dan lang verbatim');
+  ok(W.talks[0].lines[2].vi === 'Thế thì đi đi cháu. Chiều nhớ đưa nó về, với cả đưa hộ bác chiếc bên trái.', 'm39: truong lang verbatim 3');
+  closeTalk(W, null);
+  ok(st.phase === 'gate' && st.winT > 0, 'm39: sau nemwin -> gate, cho mo sap (winT)');
+  ticks(W, 20); // winT 1.4s het -> finishNem
+  ok(st.nd === null && st.ndDone === true, 'm39: finishNem don mount, ndDone');
+  driveTo(W, st.gx, st.gz, 0);
+  ticks(W, 1);
+  ok(W.result === 'win' && W.hoso && W.hoso[0].kind === 'dog', 'm39: choi cho ra cong -> WIN + hoso dog');
+}
+section('13c. m39 NÉM DÉP — bot khong ne -> DINH 3 -> toast verbatim + replay, khong fail nhiem vu');
+{
+  const W = makeWorld();
+  const st = nemdepSetup(W);
+  const G0 = st.nd.G;
+  let t = 0;
+  while (t < 120 && st.nd && st.nd.G === G0 && !W.result) {
+    W.cur.tick(0.05, st, W.def, W.K); t += 0.05;
+    ndBotStep(W, false, true); // khong nu, nem dai
+  }
+  ok(W.result === null, 'm39: thua minigame khong fail nhiem vu');
+  ok(st.phase === 'nemdep' && st.nd && st.nd.G !== G0, 'm39: lose -> replay game moi (' + t.toFixed(1) + 's)');
+  ok(st.nd.G.hits === 0 && st.nd.G.down === 0 && st.nd.G.round === 0, 'm39: game moi reset hits/down/round');
+  ok(hasToast(W, 'Tổ ong trúng trán! Có cả vân.'), 'm39: toast to ong trung tran verbatim');
+  ok(hasToast(W, 'Dính ba phát dép, cún nhảy xuống đứng về phe dân làng. Ném lại nhé!'), 'm39: toast thua verbatim');
+}
+section('13d. tro_nemdep loi thuan — twist con 2 + fetch + dep lua phien + guoc do sap');
+{
+  const G = ndm.newGame(31337);
+  ok(G.vill.length === 4 && G.vill.filter((v) => v.hat).length === 2, 'ndp: 4 dan lang, 2 cai non');
+  ok(ndm.sandalOf(G).id === 'ong', 'ndp: round 0 -> to ong');
+  G.down = 1; G.vill[0].down = true; G.twist = false;
+  // bat twist qua stepGame: hitVill khi down dat 2 -> emit twist + trayUp
+  const before = G.evq.length;
+  G.phase = 'minhFly';
+  // dep bay tu Minh (s=-20) ve dan lang: cat qua vill cuoi (s=6.4) voi yc ~1.0
+  G.proj = { from: 'minh', s: 6.2, y: 1.0, vs: 14, vy: 0, g: 16, type: 'lao' };
+  ndm.stepGame(G, 1 / 60);
+  ok(G.down === 2, 'ndp: hitVill tang down');
+  ok(G.twist === true && G.trayUp === true, 'ndp: con 2 -> twist + tray up');
+  ok(G.evq.slice(before).some((e) => e.t === 'twist'), 'ndp: emit twist');
+  // fetch: villDone transition voi rnd thap -> throwsLeft 2 + event fetch (deterministic)
+  const G3 = ndm.newGame(5);
+  G3.twist = true; G3.rnd = () => 0.1; // chac chan < 0.35
+  G3.phase = 'villFly';
+  G3.proj = { from: 'vill', s: -19.5, y: 0.5, vs: -1, vy: 0, g: 9.8, type: 'lao' };
+  let sawFetch = false;
+  for (let k = 0; k < 120 && !sawFetch; k++) {
+    ndm.stepGame(G3, 1 / 30);
+    for (const e of ndm.drainEvents(G3)) if (e.t === 'fetch') sawFetch = true;
+  }
+  ok(sawFetch && G3.throwsLeft === 2, 'ndp: twist + rnd thap -> fetch, 2 luot nem');
+  ok(G3.hits === 1, 'ndp: khong nei -> tinh 1 pham');
+  ok(G3.round === 1 && ndm.sandalOf(G3).id === 'lao', 'ndp: round++ -> dep lua phien (lao)');
+  // guoc: nam tren sap -> do sap
+  const G2 = ndm.newGame(99);
+  G2.phase = 'minhFly';
+  G2.proj = { from: 'minh', s: -0.2, y: 1.0, vs: 13, vy: -2, g: 26, type: 'guoc' };
+  ndm.stepGame(G2, 1 / 60);
+  ok(G2.stallDown === true, 'ndp: guoc trung sap -> stallDown');
+  // replayGame: seed khac, over false
+  const Gr = ndm.replayGame(G2);
+  ok(Gr !== G2 && Gr.over === false && Gr.hits === 0 && Gr.seed !== G2.seed, 'ndp: replayGame tao game moi');
 }
 section('14. m39 ch8_dog — bi chan bat -> chon thoat -> dan lang bi day lui');
 {
