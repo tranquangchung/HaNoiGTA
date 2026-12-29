@@ -323,6 +323,37 @@ function nextFriend(st) {
   for (let i = 0; i < st.friends.length; i++) if (!st.done[i]) return i;
   return -1;
 }
+// Free standing places round the table: near enough to see, never inside a
+// house, on the road or behind a wall (fixed offsets put one friend indoors).
+function roundTable(K, bs, n) {
+  const c = (K.ctx && K.ctx.city) || {}, out = [];
+  const hit = (x, z, r) => {
+    try {
+      for (const o of c.colliders.query(x, z, r + 0.5)) {
+        if (o.vis === 0) continue;
+        if (x > o.minx - r && x < o.maxx + r && z > o.minz - r && z < o.maxz + r) return true;
+      }
+    } catch (e) { /* headless */ }
+    return false;
+  };
+  const free = (x, z) => {
+    if (typeof c.offRoad === 'function' && c.offRoad(x, z) < 0.6) return false;
+    if (c.waterAt && c.waterAt(x, z)) return false;
+    if (hit(x, z, 0.45)) return false;
+    for (let t = 0.3; t < 1; t += 0.1) if (hit(bs.x + (x - bs.x) * t, bs.z + (z - bs.z) * t, 0.1)) return false;
+    return true;
+  };
+  for (const gap of [2.2, 1.5, 1]) {
+    for (const r of [2.2, 2.8, 3.4, 4.2, 5]) for (let k = 0; k < 16 && out.length < n; k++) {
+      const a = k * Math.PI / 8 + 0.4, x = bs.x + Math.cos(a) * r, z = bs.z + Math.sin(a) * r;
+      if (free(x, z) && out.every((q) => Math.hypot(q.x - x, q.z - z) >= gap)) out.push({ x, z });
+    }
+    if (out.length >= n) break;
+  }
+  while (out.length < n) out.push({ x: bs.x + 1.4 * Math.cos(out.length * 1.6), z: bs.z + 1.4 * Math.sin(out.length * 1.6) });
+  return out;
+}
+
 function clinkOne(st, def, K, i) {
   const f = st.friends[i];
   st.done[i] = true;
@@ -1161,16 +1192,17 @@ export const TYPES = {
       placeMine(t, K, cylM(K, 0x8a5a2b, 1.5, 0.85, bs.x, gy + 0.43, bs.z));
       // Mỗi bạn mang theo MỘT kỷ niệm canon để kể khi cụng ly (xem clinkOne).
       const crew = [
-        { color: 0x4dd0e1, dx: 6, dz: 4, who: 'Còi', sp: 'Còi', mem: 'Nhớ hôm Ba Đình không? Cả đời tao chưa bao giờ dừng đèn đỏ nhiều thế.' },
-        { color: 0x7a4adf, dx: -6, dz: 3, who: 'Tùng', sp: 'Tùng Bốc Đầu', mem: 'Phim này tao đặt tên đấy: "Tuyệt đối điện ảnh". Mày đóng chính, sau tao.' },
-        { color: 0xe75480, dx: -2, dz: -6, who: 'Lan', sp: 'Lan', mem: 'Hợp đồng của em ghi rồi, Điều 7: anh phải về an toàn. Hôm nay tính là xong điều đấy.' },
-        { color: 0xffb84d, dx: 2, dz: 6, who: 'Béo', sp: 'Béo', mem: 'Nhớ hôm mày giữ cho tao 4 cái ghế nhựa không? Hôm nay đủ người ngồi rồi đấy.' },
+        { color: 0x4dd0e1, who: 'Còi', sp: 'Còi', mem: 'Nhớ hôm Ba Đình không? Cả đời tao chưa bao giờ dừng đèn đỏ nhiều thế.' },
+        { color: 0x7a4adf, who: 'Tùng', sp: 'Tùng Bốc Đầu', mem: 'Phim này tao đặt tên đấy: "Tuyệt đối điện ảnh". Mày đóng chính, sau tao.' },
+        { color: 0xe75480, who: 'Lan', sp: 'Lan', mem: 'Hợp đồng của em ghi rồi, Điều 7: anh phải về an toàn. Hôm nay tính là xong điều đấy.' },
+        { color: 0xffb84d, who: 'Béo', sp: 'Béo', mem: 'Nhớ hôm mày giữ cho tao 4 cái ghế nhựa không? Hôm nay đủ người ngồi rồi đấy.' },
       ];
-      t.friends = crew.map((m) => ({
+      const seats = roundTable(K, bs, crew.length);
+      t.friends = crew.map((m, i) => ({
         who: m.who, sp: m.sp, mem: m.mem,
-        prop: K.addProp(K.makeNpc(m.color, null, m.who), bs.x + m.dx, bs.z + m.dz),
+        prop: K.addProp(K.makeNpc(m.color, null, m.who), seats[i].x, seats[i].z),
       }));
-      K.setBeacon([{ x: bs.x + crew[0].dx, z: bs.z + crew[0].dz, color: K.KIT.uiGold, h: 14 }]);
+      K.setBeacon([{ x: seats[0].x, z: seats[0].z, color: K.KIT.uiGold, h: 14 }]);
       K.toast('Đi tới cạnh từng người bạn, bấm E để cụng ly.',
         'Ta Hien celebration — walk a lap around the table and press E beside each friend to clink a glass and hear one old story. Four clinks, then the group photo.', '#ffd166');
     },
