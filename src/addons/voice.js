@@ -4,6 +4,7 @@
 import { VOICE_IDS } from './voice_data.js';
 
 const HAVE = new Set(VOICE_IDS.split(' '));
+const CACHE_MAX = 16;                                   // decoded lines kept for fast Enter presses
 export function voiceId(sp, vi) {
   const s = (sp || '') + '|' + (vi || '');
   let h = 0x811c9dc5;
@@ -16,15 +17,41 @@ export function voiceId(sp, vi) {
 }
 
 export function create(ctx) {
-  let vol = 1, cur = null, next = null;
+  let vol = 1, cur = null, seq = 0;
+  const cache = new Map();                  // id -> entry {a, ready, tries}; survives stop()
   const root = new URL('assets/voice/', typeof document !== 'undefined' ? document.baseURI : 'http://x/').href;
-  function load(id) {
-    if (next && next.id === id) { const n = next; next = null; return n; }
-    const a = new Audio(root + id + '.mp3');
-    a.preload = 'auto';
-    return { id, a };
-  }
   function duck(on) { const r = (ctx.addons || []).find((x) => x && x.id === 'radio'); if (r && r.duckVoice) r.duckVoice(on); }
+  function make(id, tries) {
+    const e = { id, a: new Audio(root + id + '.mp3'), ready: false, tries: tries || 0 };
+    e.a.preload = 'auto';
+    e.a.addEventListener('canplaythrough', () => { e.ready = true; });
+    e.a.addEventListener('ended', () => { if (cur && cur.e === e) api.stop(); });
+    e.a.addEventListener('error', () => {
+      if (e.tries < 1) { const n = make(id, e.tries + 1); cache.set(id, n); n.a.load(); }   // one retry
+      else if (cache.get(id) === e) cache.delete(id);
+    });
+    return e;
+  }
+  function get(id) {
+    let e = cache.get(id);
+    if (e) return e;
+    e = make(id, 0);
+    cache.set(id, e);
+    while (cache.size > CACHE_MAX) {        // drop the oldest line nobody is playing
+      let victim = null;
+      for (const k of cache.keys()) { if (!(cur && cur.e === cache.get(k))) { victim = k; break; } }
+      if (victim === null) break;
+      cache.get(victim).a.pause(); cache.delete(victim);
+    }
+    return e;
+  }
+  function play(e, my) {
+    if (!cur || cur.my !== my) return;      // advanced past this line — never play it late
+    try { e.a.currentTime = 0; } catch (err) { /* seek before load: ignore */ }
+    duck(true); api.last = e.id;
+    const p = e.a.play();
+    if (p && p.catch) p.catch(() => { if (cur && cur.my === my) api.stop(); });   // no click on the page yet
+  }
   const api = {
     id: 'voice',
     last: '',                                   // id of the line playing now (tests)
@@ -33,28 +60,32 @@ export function create(ctx) {
       api.stop();
       const id = voiceId(sp, vi);
       if (typeof Audio === 'undefined' || !HAVE.has(id) || vol <= 0 || (ctx.audio && ctx.audio.muted)) return false;
-      cur = load(id);
-      const me = cur;
-      me.a.volume = vol;
-      me.a.onended = me.a.onerror = () => { if (cur === me) api.stop(); };
-      duck(true); api.last = id;
-      const p = me.a.play();
-      if (p && p.catch) p.catch(() => { if (cur === me) api.stop(); });   // no click on the page yet
+      const e = get(id);
+      const my = ++seq; cur = { e, my };
+      e.a.volume = vol;
+      if (e.ready) play(e, my);
+      else e.a.addEventListener('canplaythrough', () => play(e, my), { once: true });   // slow net: play when it lands
       return true;
     },
-    // fetch the following line early so it starts at once
+    // fetch the following line(s) early so they start at once
     prepare(sp, vi) {
       const id = voiceId(sp, vi);
-      if (typeof Audio === 'undefined' || !HAVE.has(id) || vol <= 0 || (next && next.id === id)) return;
-      next = null; next = load(id);
+      if (typeof Audio === 'undefined' || !HAVE.has(id) || vol <= 0) return;
+      get(id);
+    },
+    prepareAll(lines) {
+      if (!lines) return;
+      for (const L of lines) {
+        const vi = L && L.vi != null ? L.vi : (typeof L === 'string' ? L : '');
+        if (vi) api.prepare(L && L.sp, vi);
+      }
     },
     stop() {
       if (!cur) return;
-      const a = cur.a; cur = null; api.last = '';
-      a.onended = a.onerror = null;
-      a.pause(); duck(false);
+      const e = cur.e; cur = null; api.last = '';
+      e.a.pause(); duck(false);
     },
-    setVolume(v) { vol = Math.min(1, Math.max(0, +v || 0)); if (cur) { if (vol > 0) cur.a.volume = vol; else api.stop(); } },
+    setVolume(v) { vol = Math.min(1, Math.max(0, +v || 0)); if (cur) { if (vol > 0) cur.e.a.volume = vol; else api.stop(); } },
     update() { if (cur && ctx.audio && ctx.audio.muted) api.stop(); },
   };
   ctx.voice = api;

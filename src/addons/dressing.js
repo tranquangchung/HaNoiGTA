@@ -19,8 +19,10 @@
 import { createTrim, decimate } from '../world/39_trim.js';
 import { mulberry32, LAYOUT } from '../core/00_const.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bikeTpl } from '../world/36_scooter.js';   // code156: cached GLB templates for near parked bikes
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';   // code156: banhmi cart GLB (task2)
+// code156: cached GLB templates for near parked bikes
+import { bikeTpl } from '../world/36_scooter.js';
+// code156: banhmi cart GLB (task2)
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const TAU = Math.PI * 2;
 const CS = 48;                       // chunk size (m)
