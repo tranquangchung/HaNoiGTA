@@ -843,9 +843,10 @@ function buildHat(THREE, lib, kind, colorHex, s) {
   if (kind === 'helmet') {
     const mat = new THREE.MeshLambertMaterial({ color: colorHex || 0xC62828 });
     const m = new THREE.Mesh(
-      new THREE.SphereGeometry(0.152, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), mat);
-    m.scale.set(1, 0.96, 1.1);
-    m.position.set(0, 0.085, -0.005);
+      new THREE.SphereGeometry(0.152, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.53), mat);
+    m.scale.set(1.06, 1.12, 1.2);           // big enough to cover the hair
+    m.position.set(0, 0.118, -0.014);
+    m.rotation.x = -0.32;                   // open at the face, low at the back of the neck
     m.castShadow = true;
     wrap.add(m);
     return wrap;

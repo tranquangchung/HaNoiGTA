@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // their scatterer/thief riders sit on the saddle with hands on the grips
 // instead of floating over the old box scooter (code155 VIEC #3).
 // Rider arms: frozen clip + two-bone IK onto the grips (see 37_scootfleet).
+const GRIP_X = 0.27, GRIP_Y = 0.06, GRIP_Z = -0.07;   // the grip ends sit wide of, above and behind the bar centre
 function aimArmsAtBars(THREE, g, c) {
   const bars = g.userData.bars;
   if (!bars) return;
@@ -32,10 +33,12 @@ function aimArmsAtBars(THREE, g, c) {
     // itself (fixed signs sent each hand to the far grip = crossed arms)
     const side = g.worldToLocal(S.clone()).x >= 0 ? 1 : -1;
     const T = g.localToWorld(new THREE.Vector3(
-      side * 0.16, bars.y, bars.z + 0.02));
+      side * GRIP_X, bars.y + GRIP_Y, bars.z + GRIP_Z));
+    // a police bike pops in at scale 0.01: fixed 1 mm margins then ate a fifth of
+    // the arm, so the elbows folded and both hands met in the middle
     const L1 = S.distanceTo(E0), L2 = E0.distanceTo(H0);
-    const d = Math.min(Math.max(S.distanceTo(T), Math.abs(L1 - L2) + 1e-3),
-      L1 + L2 - 1e-3);
+    const d = Math.min(Math.max(S.distanceTo(T), Math.abs(L1 - L2) * 1.005),
+      (L1 + L2) * 0.995);
     const dir = T.clone().sub(S).normalize();
     // elbow pole: out to the side and slightly back so elbows read natural
     const pole = g.localToWorld(new THREE.Vector3(
@@ -72,12 +75,25 @@ export function seatRider(THREE, g, c) {
   // Put the HIPS on the saddle, measured in the bike's own frame: a chaser is
   // spawned at scale 0.01 and pops in, so world heights are ~0 at that moment
   // and the rider ended up a metre above the bike (owner report 29/12).
-  c.group.position.set(0, 0, 0);
-  g.updateMatrixWorld(true);
-  const hips = c.group.getObjectByName('Hips');
-  const h = hips ? g.worldToLocal(hips.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3(0, 0.9, 0);
-  c.group.position.set(0, seat.y + 0.03 - h.y, seat.z + 0.06 - h.z);
-  c.group.updateMatrixWorld(true);
+  const at = (n) => { const o = c.group.getObjectByName(n); return o && g.worldToLocal(o.getWorldPosition(new THREE.Vector3())); };
+  const bars = g.userData.bars, tilt = 0.15;
+  let lean = tilt;
+  // lean from the hips until the arms reach the grips
+  for (; ; lean += 0.05) {
+    c.group.rotation.x = lean;
+    c.group.position.set(0, 0, 0);
+    g.updateMatrixWorld(true);
+    const h = at('Hips') || new THREE.Vector3(0, 0.9, 0);
+    c.group.position.set(0, seat.y + 0.03 - h.y, seat.z + 0.06 - h.z);
+    c.group.updateMatrixWorld(true);
+    const u = at('UpperArmL'), e = at('LowerArmL'), w = at('HandL');
+    if (!bars || !u || !e || !w || lean >= 0.5) break;
+    const need = Math.hypot(Math.abs(u.x) - GRIP_X, u.y - bars.y - GRIP_Y, u.z - bars.z - GRIP_Z);
+    if (need <= (u.distanceTo(e) + e.distanceTo(w)) * 0.985) break;
+  }
+  // eyes stay on the road however far the back bends
+  const head = c.group.getObjectByName('Head');
+  if (head && lean > tilt) { head.rotateX(tilt - lean); c.group.updateMatrixWorld(true); }
   aimArmsAtBars(THREE, g, c);
   return true;
 }

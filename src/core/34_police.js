@@ -23,7 +23,7 @@ import { seatRider } from '../addons/biker.js';
 
 // round 4: cop riders render through 35_chars.js when the lib is loaded
 // (worker / suits / casual templates, dark-navy recolor + helmet)
-const COP_TPL = [5, 0, 1];
+const COP_TPL = [1, 4];   // long trousers, no hat of their own (5 has a builder's hat, 0 wears shorts)
 
 function angDiff(a, b) {
   let d = (b - a) % (Math.PI * 2);
