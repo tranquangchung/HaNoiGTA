@@ -476,7 +476,7 @@ export const CHAPTER = {
         { sp: 'Quang Xích', vi: 'Khách thật hết đấy em ạ. Anh thuê... à nhầm, anh mời từ sáng.' },
       ],
       objective: {
-        vi: 'Để xe bên đường, đi bộ tới bàn chị Hằng. Soi 3 trang sổ đỏ, mỗi trang chỉ ra một dòng vô lý. Đúng 2 trang là được.',
+        vi: 'Để xe bên đường, đi bộ tới bàn chị Hằng. Xem 3 trang sổ đỏ, mỗi trang có một chỗ sai. Chỉ đúng 2 trang là được.',
         en: 'Park up, push through the crowd on FOOT to Ms. Hang\'s table. Inspect 3 title-deed pages and point out the absurd line — 2 pages correct is a pass.',
       },
       params: {
@@ -484,33 +484,33 @@ export const CHAPTER = {
         sodoNeed: 2,
         // trang 1 CỐ ĐỊNH (gậy nhiệm vụ 45); trang 2-3 random 1 trong 2 biến thể
         sodoPages: [
-          Object.assign({ title: 'thông tin đất' }, { lines: ['Diện tích: 32 m²', 'Loại đất: đất ở, khu dân cư mới', 'Ghi chú: bốn phía là ao, ở giữa cũng là ao'], ask: 'Dòng nào vô lý nhỉ?',
+          Object.assign({ title: 'thông tin đất' }, { lines: ['Diện tích: 32 m²', 'Loại đất: đất ở, khu dân cư mới', 'Ghi chú: bốn phía là ao, ở giữa cũng là ao'], ask: 'Sổ đỏ này sai ở chỗ nào?',
               quip: { vi: 'Minh: "Thế em mua đất hay mua cái ao hả chị?"', en: 'Minh: "So am I buying land or a pond?"' },
               opts: [
                 { vi: 'Diện tích: 32 m²', ok: false },
                 { vi: 'Loại đất: đất ở, khu dân cư mới', ok: false },
                 { vi: 'Ghi chú: bốn phía là ao, ở giữa cũng là ao', ok: true } ] }),
           { title: 'số thửa', variants: [
-            { lines: ['Số thửa: 128', 'Diện tích: 32 m²', 'Ngày cấp: 32/13/2021'], ask: 'Dòng nào vô lý nhỉ?',
+            { lines: ['Số thửa: 128', 'Diện tích: 32 m²', 'Ngày cấp: 32/13/2021'], ask: 'Sổ đỏ này sai ở chỗ nào?',
               quip: { vi: 'Minh: "Ngày 32 tháng 13 là ngày nào hả chị?"', en: 'Minh: "Which day is 32/13?"' },
               opts: [
                 { vi: 'Số thửa: 128', ok: false },
                 { vi: 'Diện tích: 32 m²', ok: false },
                 { vi: 'Ngày cấp: 32/13/2021', ok: true } ] },
-            { lines: ['Ngày cấp: 10/10/2020', 'Số thửa: 128', 'Nguồn gốc: đất do cá trôi bồi lên'], ask: 'Dòng nào vô lý nhỉ?',
+            { lines: ['Ngày cấp: 10/10/2020', 'Số thửa: 128', 'Nguồn gốc: đất do cá trôi bồi lên'], ask: 'Sổ đỏ này sai ở chỗ nào?',
               quip: { vi: 'Minh: "Cá trôi nào bồi được cả mảnh đất hả chị?"', en: 'Minh: "What fish builds a whole plot?"' },
               opts: [
                 { vi: 'Ngày cấp: 10/10/2020', ok: false },
                 { vi: 'Số thửa: 128', ok: false },
                 { vi: 'Nguồn gốc: đất do cá trôi bồi lên', ok: true } ] } ] },
           { title: 'bản đồ', variants: [
-            { lines: ['Hình vẽ: một con cá chép', 'Tỉ lệ: 1/200', 'Hướng nhà: Đông Nam'], ask: 'Dòng nào vô lý nhỉ?',
+            { lines: ['Hình vẽ: một con cá chép', 'Tỉ lệ: 1/200', 'Hướng nhà: Đông Nam'], ask: 'Sổ đỏ này sai ở chỗ nào?',
               quip: { vi: 'Minh: "Bản đồ đất mà lại vẽ con cá chép ạ?"', en: 'Minh: "Why is the land map a drawing of a carp?"' },
               opts: [
                 { vi: 'Hình vẽ: một con cá chép', ok: true },
                 { vi: 'Tỉ lệ: 1/200', ok: false },
                 { vi: 'Hướng nhà: Đông Nam', ok: false } ] },
-            { lines: ['Tỉ lệ: 1/200', 'Hướng nhà: Đông Nam', 'Đường vào: chèo thuyền 5 phút'], ask: 'Dòng nào vô lý nhỉ?',
+            { lines: ['Tỉ lệ: 1/200', 'Hướng nhà: Đông Nam', 'Đường vào: chèo thuyền 5 phút'], ask: 'Sổ đỏ này sai ở chỗ nào?',
               quip: { vi: 'Minh: "Sáng em đi làm bằng thuyền à chị?"', en: 'Minh: "So I row to work every morning?"' },
               opts: [
                 { vi: 'Tỉ lệ: 1/200', ok: false },
@@ -967,7 +967,7 @@ export const TYPES = {
           : st.phase === 'sodo' ? 'Inspect the title deed — point out the absurd line'
             : 'Quang Xich is closing the investment')
         : (st.phase === 'crowd' ? 'Chen đám đông tới bàn chị Hằng'
-          : st.phase === 'sodo' ? 'Soi sổ đỏ — chỉ ra dòng vô lý'
+          : st.phase === 'sodo' ? 'Xem sổ đỏ, tìm chỗ sai'
             : 'Quang Xích đang mời góp tiền');
       const tail = en
         ? ' · page ' + pgN + '/' + P.sodoPages.length + ' · caught ' + st.found + '/' + P.sodoNeed

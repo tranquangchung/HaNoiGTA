@@ -461,7 +461,7 @@ section('2. mission 42 — dat nen ven do: soi so that, khong dong ho, tren xe k
   ok(st.phase === 'sodo' && st.asking && W.talks.length === 1 && W.talks[0].o.choices, 'di bo toi ban => phase sodo, hoi thoai soi so mo');
   ok(W.talks[0].lines[0].vi.includes('Trang 1'), 'hoi thoai mo dau bang trang 1');
   ok(W.talks[0].o.choices.some((c) => c.vi.includes('Diện tích')), 'trang 1 hien cac dong so that (dien tich...) — dong so nay Chinh la 3 lua chon');
-  ok(W.talks[0].lines.some((l) => l.vi.includes('Dòng nào vô lý')), 'trang 1 co cau hoi chi ra dong vo ly');
+  ok(W.talks[0].lines.some((l) => l.vi.includes('sai ở chỗ nào')), 'trang 1 co cau hoi tim cho sai');
   // chon SAI trang 1 => flip trang 2, khong tru gi, khong thua ngay
   const badIdx = st.optsNow.findIndex((o) => !o.ok);
   closeTalk(W, badIdx);

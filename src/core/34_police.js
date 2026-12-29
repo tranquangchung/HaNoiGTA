@@ -4,12 +4,12 @@
 // you. Lose them by getting >120 m away for 6 s or crossing Long Bien bridge.
 // Bust: a chaser holds within 1.2 m for 2 s at min(3, heatCap) stars (3 as
 // before; story missions 1–2 are capped at 1 — LOI #50): flash, fixed fine
-// 20k/50k/100k by stars (LOI #21: police fines cap at 100k),
+// 50k/100k/200k by stars (owner 2026-12-29: police fines cap at 200k),
 // heat reset, respawn at nearest road. No gore, no weapons.
 // Ticket (player report "1, 2 sao sao không bị bắt?"): in free roam below the
 // bust threshold (stars 1–2 with heatCap 3, story/dialogue untouched) a cop
 // within 2.5 m of a standing / <5 km/h player for 3 s (2.5 s at 2 stars)
-// writes a ticket — fixed fine 20k/50k, wallet never negative ("hết tiền thì
+// writes a ticket — fixed fine 50k/100k, wallet never negative ("hết tiền thì
 // cảnh cáo, lần này tha"), heat reset, chasers stand off, no re-hunt for 15 s.
 // Fleeing the stand-off adds +0.5 heat (≥10 s apart) so running has a cost.
 import { KIT, LAYOUT, TUN, clamp, damp } from './00_const.js';
@@ -269,14 +269,14 @@ export function createPolice(THREE, city, opts) {
   // GOPY E (#58): arrest now has visible consequences — the "BỊ BẮT" screen
   // (hud #sh-bust) names the real violations, the star-scaled fine, what is
   // left in the wallet and whether the running mission survives. Fine ladder
-  // (LOI_CHU_GAME_30 #21 — police fines cap at 100k per incident):
-  // 1 sao 20k, 2 sao 50k, ≥3 sao 100k; the wallet never goes negative.
+  // (owner 2026-12-29, police fines cap at 200k per incident):
+  // 1 sao 50k, 2 sao 100k, ≥3 sao 200k; the wallet never goes negative.
   const fmtV = (n) => Math.round(n || 0).toLocaleString('vi-VN');
   function doBust(ps) {
     police.bustedCount++;
     const stars = Math.max(police.stars, police.stars >= 3 ? police.tier : 0);   // read BEFORE heat resets
     const m0 = ps ? Math.max(0, Math.round(ps.money || 0)) : 0;
-    const fine = stars >= 3 ? 100000 : stars === 2 ? 50000 : 20000;   // LOI #21: max 100k
+    const fine = stars >= 3 ? 200000 : stars === 2 ? 100000 : 50000;   // owner 2026-12-29: max 200k
     const paid = Math.min(fine, m0);                  // never overdraw the wallet
     const broke = paid < fine;
     const lines = [];
@@ -374,7 +374,7 @@ export function createPolice(THREE, city, opts) {
   // foot included.
   function doTicket(ps) {
     const stars = police.stars;                       // read BEFORE heat resets
-    const fine = stars >= 2 ? 50000 : 20000;
+    const fine = stars >= 2 ? 100000 : 50000;   // same ladder as the bust below 3 stars
     const m0 = ps ? Math.max(0, Math.round(ps.money || 0)) : 0;
     const paid = Math.min(fine, m0);                  // never overdraw the wallet
     const broke = paid < fine;

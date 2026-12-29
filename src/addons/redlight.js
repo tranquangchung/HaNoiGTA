@@ -226,10 +226,12 @@ export function create(ctx) {
       return;
     }
     S.runs++; dirty = true;
+    { const c = (ctx.addons || []).find((a) => a && a.id === 'csgt'); if (c && c.redRun) c.redRun(); }   // a signposted camera, if there is one
     // a patrol car close by watched it: extra heat on top of the core's own
     // red-light bump (34_police.js already adds +0.9 for ANY red run; this is
     // the "and a cop was right there" part, through the addHeat hook).
-    const seen = copNear(p.x, p.z, SEEN_R2);
+    const cs = (ctx.addons || []).find((a) => a && a.id === 'csgt');
+    const seen = copNear(p.x, p.z, SEEN_R2) || !!(cs && cs.sees(p.x, p.z));
     if (seen && ctx.police && ctx.police.addHeat) {
       ctx.police.addHeat(0.6);
       toast('🚓 Công an đứng ngay đấy, thấy mày vượt đèn đỏ rồi!', 'A patrol car right next to you saw the red run!', '#ff5252');

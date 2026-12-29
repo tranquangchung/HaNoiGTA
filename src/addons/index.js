@@ -30,6 +30,7 @@ export const ADDONS = [
   'life',
   'fuel',
   'wanted',
+  'csgt',        // traffic police at the junctions, seen by 'wanted'
   'collect',
   'garage',
   'events',

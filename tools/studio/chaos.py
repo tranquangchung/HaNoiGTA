@@ -249,7 +249,7 @@ async def s_bust(g):
           if(!n)GH.police.spawnChaser(p.x+1.8,p.z);return 1;})()''')
     dt2 = json.loads(await g.js('JSON.stringify({money:Math.round(GH.player.state.money),busted:GH.police.bustedCount||0,'
                                 'fine:(GH.police.lastTicket&&GH.police.lastTicket.fine)||0})'))
-    t_ok = ticketed and dt2['busted'] == bc1 and dt2['fine'] in (20000, 50000) \
+    t_ok = ticketed and dt2['busted'] == bc1 and dt2['fine'] in (50000, 100000) \
         and dt2['money'] == 1000000 - dt2['fine']
     res('bắt giữa nhiệm vụ', good and t_ok,
         'nhiệm vụ 1 sao: busted=%s heat→%s money=%s phase=%s note=%r dmin=%s | '

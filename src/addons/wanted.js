@@ -183,7 +183,8 @@ export function create(ctx) {
     const r = origUpdate.call(this, dt, c, playerState);
     const after = police.heat;
     if (after > before + 1e-6) {
-      if (witnessed()) { stats.passed++; report(ps.x, ps.z); }
+      // speeding and red lights count only when the police see them, not passers-by
+      if (witnessed() && wWho !== 'ped') { stats.passed++; report(ps.x, ps.z); }
       else {
         stats.blocked++;
         police.setHeat(before);
