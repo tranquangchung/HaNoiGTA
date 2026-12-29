@@ -315,7 +315,7 @@ function fuseColored(entries) {
 }
 // Thin spoked wheel: rim torus + hub + 8 spokes, axle baked along x.
 let _spokeGeoCache = null;
-function spokeWheelGeo(r) {
+export function spokeWheelGeo(r) {   // code155 r2: exported for bike-wheel swaps
   if (!_spokeGeoCache) _spokeGeoCache = {};
   if (_spokeGeoCache[r]) return _spokeGeoCache[r];
   const hub = new _T.CylinderGeometry(0.035, 0.035, 0.10, 8);
@@ -941,7 +941,13 @@ function buildTypeModel(type, opts, body) {
     let dead = false;
     busBakes().then((res) => {
       if (dead || !res) return;
-      for (const m of fb) m.visible = false;
+      // code155 r2: REMOVE (not hide) the fallback wheel groups — vehdetail.js
+      // captures their cylinder geometry into its hub list at spawn (it does
+      // not check visibility then) and the orphan hub stars popped out as a
+      // "spare wheel" beside the baked bus's own wheels; its render-time
+      // attachedTo() guard drops them once they leave the scene graph.
+      for (const m of fb) { if (m.isGroup) body.remove(m); else m.visible = false; }
+      wheels.length = 0; steerWheels.length = 0;
       const bm = new _T.Mesh(res.rest.geometry, res.rest.material);
       bm.userData.noCast = true;
       body.add(bm);

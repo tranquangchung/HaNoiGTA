@@ -21,6 +21,7 @@ import { streetAt } from '../core/streets.js';
 import { KIT, LAYOUT } from '../core/00_const.js';
 import { drawIcon } from './mapicons.js';
 import { createMuon } from './muon_xe.js';
+import { makeCar } from './police_car.js';
 
 const LVL4_T = 25, LVL5_T = 55;          // s at 3 stars (seen) before 4 / 5 stars
 const RB_AHEAD = 140;                    // m along the route to the roadblock
@@ -118,19 +119,11 @@ export function create(ctx) {
     const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z);
     m.castShadow = true; p.add(m); return m;
   }
-  function policeCar() {
-    const g = new THREE.Group();
-    part(g, box, M.white, 1.8, 0.7, 4.3, 0, 0.62, 0);
-    part(g, box, M.navy, 1.82, 0.22, 4.32, 0, 0.6, 0);            // livery band
-    part(g, box, M.glass, 1.6, 0.55, 2.1, 0, 1.24, -0.2);
-    part(g, box, M.dark, 1.0, 0.08, 0.3, 0, 1.56, -0.2);
-    part(g, box, M.red, 0.42, 0.14, 0.28, -0.28, 1.65, -0.2);
-    part(g, box, M.blue, 0.42, 0.14, 0.28, 0.28, 1.65, -0.2);
-    for (const [x, z] of [[-0.85, 1.4], [0.85, 1.4], [-0.85, -1.4], [0.85, -1.4]]) {
-      const w = part(g, cyl, M.dark, 0.64, 0.24, 0.64, x, 0.32, z); w.rotation.z = Math.PI / 2;
-    }
-    return g;
-  }
+  // VIEC code155 DOC_TRUOC: police car = the shared white pickup from
+  // addons/police_car.js (ban_tai.glb repacked) with stripe, door words and
+  // self-flashing light bar; userData.matL/matR are read by 34_police and the
+  // box fallback inside makeCar stays forever if the load fails.
+  function policeCar() { return makeCar(); }
   police.makeCar = policeCar;
   function spikeStrip() {
     const g = new THREE.Group();
