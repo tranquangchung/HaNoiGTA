@@ -926,6 +926,9 @@ export function create(ctx) {
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return false;
     const st = ps();
     if (!st || st.dead) return false;
+    // in the helicopter every street service is out of reach (B used to open the
+    // shop under the aircraft at any height)
+    if (!st.onFoot && st.vehicle && st.vehicle.type === 'heli') return false;
     const story = ctx.story;
     // a running mission gets the key first (ice cream B, market E, choices);
     // what it does not use still buys petrol, food, a train ride...
