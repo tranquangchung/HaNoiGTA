@@ -185,7 +185,7 @@ export function create(ctx) {
   for (const t of TRIALS) t.pts = t.pts.map((p) => { const q = settle(p[0], p[1]); return [q.x, q.z]; });
   // VIEC 2026-12-26: vòng torus phát sáng -> cổng 2 lá cờ standing trên mặt đất
   const startGates = TRIALS.map((t) => {
-    const m = makeGate(THREE, 0xffc83a, 3.4);
+    const m = makeGate(THREE, 0x38e1ff, 3.4);   // cyan like the checkpoints: gold flags belong to missions only
     const [x, z] = t.pts[0], [nx, nz] = t.pts[1];
     m.position.set(x, gy(x, z), z);
     m.rotation.y = Math.atan2(nx - x, nz - z);
@@ -305,7 +305,10 @@ export function create(ctx) {
   function busy() {
     const m = ctx.missions && ctx.missions.active;
     const r = ctx.race && ctx.race.state && ctx.race.state.phase !== 'idle';
-    return !!(m || r);
+    // a story mission or a Grap order: no time trial may start, and its gates are hidden
+    const st = ctx.story && ctx.story.isActive && ctx.story.isActive();
+    const o = ctx.gig && ctx.gig.state && ctx.gig.state.order;
+    return !!(m || r || st || o);
   }
 
   function update(h) {
@@ -323,6 +326,7 @@ export function create(ctx) {
     }
 
     // time trials
+    { const show = !busy() && !trial; for (const m of startGates) m.visible = show; }
     if (trial) {
       trial.time += h;
       const t = trial.t, [cx, cz] = t.pts[trial.idx];
@@ -396,7 +400,7 @@ export function create(ctx) {
     helpTitle: ['Sưu tầm', 'Collectibles'],
     help: [
       { key: '—', vi: 'Tem Hà Nội xưa: chạm vào 30 con tem ẩn khắp phố để nhận tiền', en: 'Old Hanoi stamps: touch 30 hidden stamps around town for cash' },
-      { key: '—', vi: 'Đua tính giờ: chạy qua cổng cờ vàng để bắt đầu, rồi lần lượt qua các cột cờ xanh', en: 'Time trials: drive through the gold-flag gate to start, then the cyan flag gates' },
+      { key: '—', vi: 'Đua tính giờ: chạy qua cổng 2 lá cờ xanh dương để bắt đầu, rồi lần lượt qua các cột cờ xanh', en: 'Time trials: drive through the blue two-flag gate to start, then the cyan flag gates' },
     ],
     update, frame,
     // test/debug surface
