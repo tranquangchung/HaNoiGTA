@@ -79,6 +79,7 @@ export function create(ctx) {
   let policeNoticed = false, policeT = 0, crowdT = 0;
   let pop = 0, lowT = 0, warned = false, msIdx = 0;   // VIEC code137: pop-in, grace, warn, milestones
   let idleT = 0, spdPrev = null;                      // idle sink (no-input descent), speed hold
+  let prevX = 0, prevZ = 0;                           // last vehicle pos (real-displacement dist)
   let wantedApi = null;                                // cached wanted addon (police-sees gate)
 
   const rideType = () => {
@@ -101,6 +102,7 @@ export function create(ctx) {
     policeNoticed = false; policeT = 0; crowdT = 0;
     // VIEC code137 #2: one key = smooth pop straight into the balance zone
     pop = 0.7; lowT = 0; warned = false; msIdx = 0; idleT = 0; spdPrev = null;
+    prevX = (v.state && v.state.x) || 0; prevZ = (v.state && v.state.z) || 0;
     wantedApi = (ctx.addons || []).find((a) => a.id === 'wanted') || null;
     toast('🏍️ BỐC ĐẦU! Giữ kim trong vùng xanh: ↑ nâng lên, ↓ hạ xuống. Quá tay là lật đấy!',
       'WHEELIE! Pops into the 25–45° zone · ↑ lift · ↓ lower · past 60° you flip!', '#ffd166');
@@ -185,17 +187,36 @@ export function create(ctx) {
     }
     if (angle < WARN_ANG - 0.1) warned = false;
     if (angle < 0) { angle = 0; if (angVel < 0) angVel = 0; }
-    // VIEC code137 #3: speed must not self-drop mid-wheelie — coast drag in
-    // the core would otherwise force you to keep feeding the throttle
+    // VIEC code151 #1: the core recomputes speed from vx/vz every step, so
+    // only compensate the tiny rolling-drag loss by rescaling BOTH vx and vz;
+    // a real drop (wall/car hit) is accepted and re-marked next step
     const stv = veh.state;
-    if (stv && !inp.brake && !inp.b) {
-      if (spdPrev != null && stv.speed < spdPrev) stv.speed = spdPrev;
-      spdPrev = stv.speed;
-    } else spdPrev = null;
+    if (stv) {
+      if (inp.brake || inp.b) {
+        spdPrev = null;                            // braking: real speed wins
+      } else if (spdPrev == null) {
+        spdPrev = stv.speed;
+      } else {
+        const drop = spdPrev - stv.speed;
+        const allow = stv.speed * 0.25 * h + 0.05; // rolling drag is ~0.18/s
+        if (drop > allow) {
+          spdPrev = null;                          // hard loss: accept it
+          if (drop > 2.5) { endRun('hit'); return; }
+        } else if (drop > 0.001 && stv.speed > 0.01) {
+          const k = spdPrev / stv.speed;           // drag only: rescale vx AND vz
+          stv.vx *= k; stv.vz *= k; stv.speed = spdPrev;
+        } else {
+          spdPrev = stv.speed;                     // throttling up: move the mark
+        }
+      }
+    }
     const spd = Math.abs((stv && stv.speed) || 0);
     if (angle > 0.05) lifted = true;
     if (lifted) {
-      dist += spd * h;
+      if (stv) dist += Math.hypot(stv.x - prevX, stv.z - prevZ);
+    }
+    if (stv) { prevX = stv.x; prevZ = stv.z; }
+    if (lifted) {
       while (msIdx < MILES.length && runT >= MILES[msIdx][0]) {
         const m = MILES[msIdx++];
         if (ctx.audio && ctx.audio.honk) ctx.audio.honk();
