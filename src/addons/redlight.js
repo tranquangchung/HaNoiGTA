@@ -1,6 +1,6 @@
 // redlight.js — "Vượt đèn đỏ": Hanoi-style countdown boards (each board's number
-// matches the colour of the lamps lit on that head), red-run counting, and a
-// cheeky challenge "vượt 5 đèn đỏ không bị bắt". No cameras, no phạt nguội
+// matches the colour of the lamps lit on that head) and red-run counting.
+// No challenge (owner dropped it 29/12). No cameras, no phạt nguội
 // fines (LOI 30 #9/#10/#26): only the police fine on an actual bust.
 //
 // The core already owns the lights: poles + lamps, the green 10 s / amber 3 s /
@@ -9,11 +9,6 @@
 // per-junction phase offset is private there, so it is learned by watching
 // each nearby light change state once (countdown appears after that).
 //
-//   Y  start / cancel the challenge (also a phone app "Vượt đèn")
-//      Y is free: core takes arrows/Shift/Space/E/F/G/H/J/K/L/M/N/P/R/T/V
-//      + Esc/F1, achieve takes ` (Backquote), perf takes F3/F4. Z X C O F2 are
-//      reserved for sibling panes, so nothing here touches them.
-// Phây tags: 'redrun5' (challenge won), 'redrunfail'.
 // Saves in localStorage 'hanoi36_redlight'.
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -27,25 +22,6 @@ const SPD_MIN = 8 / 3.6;             // m/s — slower than 8 km/h is not a "run
 const SEEN_R2 = 60 * 60;             // a patrol this close watched the red run
 const NEAR_R2 = 220 * 220;           // poles we track phases for
 const BOARD_R2 = 110 * 110;          // nearest light this close shows its countdown board
-// VIEC code48 #6c: 70.000 -> 30.000, one payout per game day (state.dayN)
-const CH_GOAL = 5, CH_TIME = 180, CH_REWARD = 30000;
-const fmt = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '₫';
-const pick = (a) => a[(Math.random() * a.length) | 0];
-// feed.post() silently drops anything over 220 chars, which would eat the whole
-// Phây payoff, so clamp before building the string
-const clip = (s) => (s.length > 214 ? s.slice(0, 213) + '…' : s);
-
-const WIN_CMTS = [
-  ['"Thế bằng lái để làm gì hả bạn?"', '"So what is the licence for?"'],
-  ['"Đề nghị CSGT xem lại clip"', '"Traffic police, please review the clip"'],
-  ['"Không dám khen, nhưng mà sợ thật"', '"Can\'t praise it, but wow"'],
-  ['"Mẹ bạn có biết bạn chạy thế này không?"', '"Does your mum know?"'],
-];
-const FAIL_CMTS = [
-  ['"Luật nhân quả đến nhanh ghê"', '"Karma has fast delivery"'],
-  ['"Về phường uống trà đá đi bạn"', '"Enjoy the iced tea at the station"'],
-  ['"Đèn đỏ 1 – Bạn 0"', '"Red light 1 – You 0"'],
-];
 
 function area(x, z) {
   if (x * x / 90000 + z * z / 67600 < 1) return ['quanh hồ Gươm', 'around Hoàn Kiếm lake'];
@@ -58,14 +34,11 @@ function area(x, z) {
 
 export function create(ctx) {
   const THREE = ctx.THREE;
-  const S = { runs: 0, wins: 0, ach: false, achAt: 0, warned: false, payDay: -999 };
+  const S = { runs: 0, warned: false };
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && typeof s === 'object') Object.assign(S, s); } catch { /* private */ }
   // LOI 30 #9/#10: phạt nguội is gone — old saves' queued fines are dropped, never delivered
   S.pending = [];
-  delete S.fines; delete S.paid;
-  if (typeof S.payDay !== 'number') S.payDay = -999;
-  // VIEC code48 #6c: game-day counter (state.dayN ticks when dayT wraps at 06:00)
-  const gday = () => (ctx.state && ctx.state.dayN) || 0;
+  delete S.fines; delete S.paid; delete S.wins; delete S.ach; delete S.achAt; delete S.payDay;
   let dirty = false;
   let feedPostAt = 0;   // LOI #57: Phây post cooldown for red-run clips
   function save() { dirty = false; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* private */ } }
@@ -160,48 +133,6 @@ export function create(ctx) {
     return r < 0 ? 0 : r;
   }
 
-  // ---- challenge ----
-  const ch = { on: false, n: 0, t: 0, busted0: 0, phase: 'run' };
-  function startChallenge() {
-    const p = ps();
-    if (!p || p.dead) return false;
-    if (ch.on) { ch.on = false; toast('🚦 Đã huỷ thử thách. Ngoan rồi đấy!', 'Challenge cancelled. Good citizen!', '#aaaaaa'); return true; }
-    if (p.onFoot || !p.vehicle) { toast('🚦 Lên xe trước đã (E) rồi bấm Y', 'Get on a vehicle first (E), then press Y', '#ffb74d'); return true; }
-    if (!N) { toast('🚦 Chưa thấy cột đèn nào, đi thêm một đoạn nữa nhé!', 'No traffic-light poles found yet — is the traffic module loaded?', '#ffb74d'); return true; }
-    // VIEC code48 #6c: the ward pays once per game day, not once per run
-    if (S.payDay === gday()) { toast('🚦 Hôm nay hưởng thưởng vượt đèn đỏ rồi, mai quay lại nhé!', 'Already paid out today — come back tomorrow!', '#ffb74d'); return true; }
-    ch.on = true; ch.n = 0; ch.t = CH_TIME; ch.phase = 'run';
-    ch.busted0 = (ctx.police && ctx.police.bustedCount) || 0;
-    toast('🚦 THỬ THÁCH: vượt ' + CH_GOAL + ' đèn đỏ trong ' + CH_TIME / 60 + ' phút, không bị bắt! (Y để huỷ)',
-      'CHALLENGE: run ' + CH_GOAL + ' red lights in ' + CH_TIME / 60 + ' min without getting busted! (Y cancels)', '#ff5252');
-    return true;
-  }
-  function endChallenge(win, whyVi, whyEn) {
-    ch.on = false;
-    const p = ps();
-    if (win) {
-      S.wins++; dirty = true;
-      // VIEC code48 #6c: ward bonus, halved, once per game day, plain sentence
-      S.payDay = gday(); dirty = true;
-      if (p) p.money = (p.money || 0) + CH_REWARD;
-      toast('🏁 Xong ' + CH_GOAL + ' đèn đỏ mà không bị tóm! Phường thưởng ' + fmt(CH_REWARD) + ' (đừng bắt chước ngoài đời nhé)',
-        'Ran ' + CH_GOAL + ' reds and got away! The ward pays ' + fmt(CH_REWARD) + ' (do not try this in real life)', '#66bb6a');
-      const c = pick(WIN_CMTS);
-      post(clip('Clip nóng: một con xe vượt liền ' + CH_GOAL + ' đèn đỏ ' + area(p ? p.x : 0, p ? p.z : 0)[0] + ' mà CSGT không đuổi kịp 😳 💬 ' + c[0]),
-        clip('Hot clip: someone ran ' + CH_GOAL + ' red lights in a row and the police could not keep up 😳 💬 ' + c[1]), 'redrun5');
-      if (!S.ach) {
-        S.ach = true; S.achAt = Date.now(); dirty = true;
-        toast('🏅 THÀNH TỰU MỞ KHOÁ: 🚦 Đèn đỏ chỉ là gợi ý — vượt ' + CH_GOAL + ' đèn đỏ mà không bị bắt',
-          'ACHIEVEMENT UNLOCKED: Red is just a suggestion — ' + CH_GOAL + ' red lights and got away', '#ffd24a');
-      }
-    } else {
-      toast('🚦 Thử thách thất bại: ' + whyVi, 'Challenge failed: ' + whyEn, '#ff7043');
-      const c = pick(FAIL_CMTS);
-      post(clip('Thanh niên định vượt ' + CH_GOAL + ' đèn đỏ nhưng ' + whyVi + '. 💬 ' + c[0]),
-        clip('Someone tried to run ' + CH_GOAL + ' red lights but ' + whyEn + '. 💬 ' + c[1]), 'redrunfail');
-    }
-  }
-
   // Is a police chaser within r2? 34_police.js keeps `chasers` private, but
   // every chaser group is a direct child of ctx.police.group parked at
   // (x, 0, z); a scale below .9 means it is still spawning or already leaving.
@@ -254,10 +185,6 @@ export function create(ctx) {
           'Caught a red-light run in traffic on camera — the clip is spreading on Facebook and everyone is talking!',
           'redrun');
       } catch { /* rate limit */ }
-    }
-    if (ch.on && ch.phase === 'run') {
-      ch.n++;
-      if (ch.n >= CH_GOAL) ch.phase = 'escape';
     }
   }
 
@@ -324,29 +251,12 @@ export function create(ctx) {
     pollT -= h;
     if (pollT <= 0) { pollT = 0.1; poll(); }
     redRunScan(p);
-    // challenge
-    if (ch.on) {
-      ch.t -= h;
-      const pol = ctx.police;
-      if (pol && (pol.bustedCount || 0) > ch.busted0) endChallenge(false, 'bị CSGT tóm', 'got busted');
-      else if (p.dead) endChallenge(false, 'ngã sấp mặt', 'crashed hard');
-      else if (ch.phase === 'escape' && (!pol || pol.stars === 0)) endChallenge(true);
-      else if (ch.t <= 0) endChallenge(false, 'hết giờ', 'ran out of time');
-    }
   }
 
   function hudTick() {
     const p = ps();
     if (!p || !N) return setHud('', '');
     for (const q of ctx.addons || []) if (q && q.id === 'metro' && q.ride) return setHud('', '');   // on the train: no street-light chip
-    if (ch.on) {
-      const s = Math.max(0, Math.ceil(ch.t)), mm = (s / 60) | 0, ss = s % 60;
-      const tm = mm + ':' + (ss < 10 ? '0' : '') + ss;
-      // LOI #19b: no 🚦//🚓 prefix — same tofu problem as the light glyph
-      return setHud(ch.phase === 'run'
-        ? 'Vượt đèn đỏ ' + ch.n + '/' + CH_GOAL + ' · ' + tm
-        : 'Cắt đuôi CSGT! · ' + tm, '#ff5252');
-    }
     // no light colour on the screen: the player reads the real signal, as on a real street
     return setHud('', '');
   }
@@ -473,19 +383,14 @@ export function create(ctx) {
   // LOI 30 #9/#10/#26: the camera map marks are gone with the cameras.
 
   let started = false;
-  const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
   const api = {
     id: 'redlight',
     helpTitle: ['Vượt đèn đỏ', 'Red lights'],
     help: [
-      { key: '📱', vi: 'Thử thách vượt đèn đỏ: mở app 🚦 "Vượt đèn" trên điện thoại (hoặc bấm Y)', en: 'Red-light challenge: open the 🚦 app on your phone (or press Y)' },
       { key: '—', vi: 'Đồng hồ đếm ngược trên đèn luôn cùng màu với đèn đang sáng: đỏ, vàng, xanh', en: 'The countdown always matches the lit colour: red, amber, green' },
-      { key: '🏅', vi: 'Thành tựu "Đèn đỏ chỉ là gợi ý": thắng thử thách vượt đèn đỏ', en: 'Achievement "Red is just a suggestion": win the red-light challenge' },
       { key: '🚦', vi: 'Nhìn đèn quay về phía mình: đỏ thì dừng trước vạch — được rẽ phải khi đỏ; đi thẳng hay rẽ trái khi đỏ là vượt đèn đỏ', en: 'Watch the light facing you: red means stop before the line — a RIGHT turn on red is allowed; going straight or turning LEFT on red is a red-light run' },
     ],
-    get achievement() { return { id: 'redrun5', vi: 'Đèn đỏ chỉ là gợi ý', en: 'Red is just a suggestion', unlocked: !!S.ach, at: S.achAt || 0 }; },
-    get stats() { return { runs: S.runs, wins: S.wins, ach: S.ach, poles: N }; },
-    get challenge() { return { on: ch.on, n: ch.n, t: ch.t, phase: ch.phase }; },
+    get stats() { return { runs: S.runs, poles: N }; },
     get hudText() { return hudText; },
     // test/debug: learned state of light i: [pole x, pole z, state 0..2, seconds
     // left or -1, 0, junction-centre x, junction-centre z]
@@ -510,14 +415,7 @@ export function create(ctx) {
           ? ctx.traffic.lightsAt(PX[i], PZ[i], 0.6, v.vx / Math.hypot(v.vx, v.vz), v.vz / Math.hypot(v.vx, v.vz)) : null }
         : null;
     },
-    startChallenge,
     flush() { save(); },
-    key(e) {
-      if (e.code !== 'KeyY' || e.repeat) return false;
-      if (!ctx.state.started || ctx.state.paused || typing()) return false;
-      if ((ctx.hud && ctx.hud.shopIsOpen && ctx.hud.shopIsOpen()) || (ctx.mmenu && ctx.mmenu.isOpen)) return false;
-      return startChallenge();
-    },
     start() {
       if (started) return;
       started = true;
@@ -528,10 +426,6 @@ export function create(ctx) {
         'font:bold 15px/1.3 system-ui,sans-serif;background:rgba(10,10,12,.72);border:2px solid #fff;border-radius:6px;' +
         'pointer-events:none;z-index:20;letter-spacing:.5px;font-variant-numeric:tabular-nums';
       document.body.appendChild(hud);
-      const ph = (ctx.addons || []).find((a) => a.id === 'phone');
-      if (ph && typeof ph.registerApp === 'function') {
-        try { ph.registerApp({ id: 'redlight', icon: '🚦', vi: 'Vượt đèn', en: 'Red run', bg: 'linear-gradient(135deg,#c62828,#4e1010)', open: () => { startChallenge(); } }); } catch { /* optional */ }
-      }
       window.addEventListener('beforeunload', save);
     },
     update(h) { if (ctx.state.started && !ctx.state.paused) step(h); },
