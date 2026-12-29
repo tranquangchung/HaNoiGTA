@@ -673,7 +673,7 @@ export function create(ctx) {
   }
   // tác dụng món ăn — tiếng Việt, hiện ngay cạnh tên + giá trong thực đơn
   function itemLabel(it) {
-    let fx = '+' + it.hp + ' máu';
+    let fx = '+' + it.hp + ' no · +' + it.hp + ' máu';   // eating fills the belly bar too
     if (it.st) fx += ' · +' + it.st + ' thể lực';
     if (it.buff === 'coffee') fx += ' · chạy nhanh 90 giây';
     if (it.buff === 'bunCha') fx += ' · bớt mất máu 40% trong 120 giây';

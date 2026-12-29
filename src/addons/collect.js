@@ -340,6 +340,7 @@ export function create(ctx) {
           toast('VỀ ĐÍCH ' + fmtTime(tm) + (rec ? ' — KỶ LỤC MỚI!' : ' — kỷ lục ' + fmtTime(best)),
             'Finish ' + fmtTime(tm) + (rec ? ' — new record! +' + fmtMoney(100000) : ' +' + fmtMoney(40000)),
             rec ? '#8aff6a' : '#38e1ff');
+          { const ach = (ctx.addons || []).find((q) => q && q.id === 'achieve'); if (ach) ach.bump('timetrial', 1); }
           if (rec) feedPost(FEED_TT, { track: t.vi, time: fmtTime(tm) }, 'timetrial');
           trialArmed[TRIALS.indexOf(t)] = false;
           endTrial();

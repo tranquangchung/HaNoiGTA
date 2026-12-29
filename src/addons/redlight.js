@@ -330,30 +330,8 @@ export function create(ctx) {
         ? 'Vượt đèn đỏ ' + ch.n + '/' + CH_GOAL + ' · ' + tm
         : 'Cắt đuôi CSGT! · ' + tm, '#ff5252');
     }
-    // LOI 30 #13: the small on-screen box counts down too — same colour word
-    // and hue as the lit lamp (ĐỎ / VÀNG / XANH), matching the pole boards
-    const tr = ctx.traffic;
-    let best = -1, bd = BOARD_R2;
-    for (let k = 0; k < nNear; k++) {
-      const i = near[k], hs = SIG[i];
-      let hd = bd;                       // pick by the nearest HEAD, like the board
-      for (let q = 0; q < hs.length; q++) {
-        const dx = hs[q].x - p.x, dz = hs[q].z - p.z, d2 = dx * dx + dz * dz;
-        if (d2 < hd) hd = d2;
-      }
-      if (hd < bd) { bd = hd; best = i; }
-    }
-    const pair = best >= 0 && tr && tr.lightPair ? tr.lightPair(PX[best], PZ[best], 30) : null;
-    if (!pair) return setHud('', '');
-    let h0 = SIG[best][0], hd0 = Infinity;
-    for (const h of SIG[best]) {
-      const dx = h.x - p.x, dz = h.z - p.z, d2 = dx * dx + dz * dz;
-      if (d2 < hd0) { hd0 = d2; h0 = h; }
-    }
-    const ax = pair.axisOf(Math.sin(h0.ry || 0), Math.cos(h0.ry || 0));
-    const s = pair.st[ax] || 'red';
-    const w = s === 'red' ? 'ĐỎ' : s === 'amber' ? 'VÀNG' : 'XANH';
-    setHud(w + ' ' + String(Math.max(0, Math.ceil(pair.left[ax]))).padStart(2, '0'), lampCol(s));
+    // no light colour on the screen: the player reads the real signal, as on a real street
+    return setHud('', '');
   }
 
   // ---- countdown boards: one box under every head of the nearest junction ----
@@ -376,11 +354,11 @@ export function create(ctx) {
   function buildBoard(hs) {
     const geos = [];
     for (let k = 0; k < hs.length; k++) {
-      const g = new THREE.BoxGeometry(0.54, 0.4, 0.54);
+      const g = new THREE.PlaneGeometry(0.54, 0.4).translate(0, 0, 0.28);   // on the lit side only, like the lamps
       cellUV(g, k);
       const gy = ctx.city && ctx.city.groundY ? ctx.city.groundY(hs[k].x, hs[k].z) || 0 : 0;
       g.rotateY(hs[k].ry || 0);
-      g.translate(hs[k].x, 3.78 + gy   /* above the eye line of the camera */, hs[k].z);
+      g.translate(hs[k].hx === undefined ? hs[k].x : hs[k].hx, 4.03 + gy   /* the box under the lamps, 25_traffic.js */, hs[k].hz === undefined ? hs[k].z : hs[k].hz);
       geos.push(g);
     }
     const merged = mergeGeometries(geos, false);

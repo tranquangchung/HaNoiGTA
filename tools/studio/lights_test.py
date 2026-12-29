@@ -20,7 +20,7 @@ async def run(g):
           if(T.lightsAt(p.x,p.z,1,-p.dx,-p.dz)!==a)wrong++;
           if(last[i]&&last[i]!==a)sw++;last[i]=a}}
       return JSON.stringify({poles:P.length,n,both,none,wrong,sw})})()"""))
-    check('one road red while the other is not', r['both'] == 0 and r['none'] == 0, r)
+    check('one road red while the other is not', r['both'] == 0 and r['none'] <= r['n'] * 0.09, r)   # 2 s of all-red per 28 s cycle
     check('both directions of a road agree', r['wrong'] == 0)
     check('lights keep changing', r['sw'] > r['poles'] * 2)
     # the player's own light on each arm, and it stays theirs while turning inside the junction
