@@ -1349,7 +1349,7 @@ export function create(ctx) {
     intro.full = L.vi;
     intro.chars = 0;
     el.inSp.textContent = L.sp || '';
-    if (ctx.voice) { ctx.voice.say(L.sp, L.vi); const n = INTRO.lines[intro.i + 1]; if (n) ctx.voice.prepare(n.sp, n.vi); }
+    if (ctx.voice) { ctx.voice.say(L.sp, L.vi); ctx.voice.prepareAll(INTRO.lines.slice(intro.i + 1)); }   // preload the rest of the intro
     el.inTx.textContent = '';
   }
   function introAdvance() {
@@ -1445,6 +1445,7 @@ export function create(ctx) {
     el.dlg.style.display = 'block';
     el.dCh.style.display = 'none';
     el.dCh.textContent = '';
+    if (ctx.voice && ctx.voice.prepareAll) ctx.voice.prepareAll(lines);   // preload every line of this talk, not just the next
     showDlgLine();
   }
   function showDlgLine() {

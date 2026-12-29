@@ -269,6 +269,7 @@ export function create(ctx) {
     bigEl.style.display = 'none';
     credWrap.style.display = 'none';
     if (!st) return;
+    if (st.kind !== 'talk' && ctx.voice) ctx.voice.stop();   // leaving a talk: silence before big/credits
     if (st.kind === 'talk') {
       box.style.display = 'block';
       const L = st.lines[S.li] || { sp: '', vi: '' };
@@ -276,6 +277,7 @@ export function create(ctx) {
       spEl.style.display = L.sp ? 'block' : 'none';
       txEl.textContent = L.vi || '';
       txEl.style.fontStyle = L.sp ? 'normal' : 'italic';
+      if (ctx.voice) ctx.voice.say(L.sp, L.vi || '');   // ending lines were silent before — read them now
       const e = (st.enLines && st.enLines[S.li] && st.enLines[S.li].vi) || L.en || '';
       enEl.textContent = e;
       enEl.style.display = e ? 'block' : 'none';
@@ -332,6 +334,7 @@ export function create(ctx) {
     S = null;
     active = false;
     if (root) root.style.display = 'none';
+    if (ctx.voice) ctx.voice.stop();
     if (ctx.state) ctx.state.paused = wasPaused;
     // Thành tựu "Luật quả táo không chừa một ai" — dù xem hết hay bấm Esc.
     try {
@@ -386,6 +389,8 @@ export function create(ctx) {
       lastInfo = info();
       if (hasDom) {
         buildDom();
+        // preload every spoken ending line up front (say() re-uses the cache)
+        if (ctx.voice && ctx.voice.prepareAll) ctx.voice.prepareAll(script.stages.flatMap((st) => (st.kind === 'talk' ? st.lines : [])));
         if (ctx.state) ctx.state.paused = true;
         root.style.display = 'block';
         renderStage();
