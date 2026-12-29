@@ -614,6 +614,7 @@ export function create(ctx) {
     const ps = pstate();
     const l = S.inv[g];
     if (!live || !ps || !l) return 0;
+    if (distTo(live) > NEAR_R + 3) { close(); return 0; }
     const shop = live.shop, G = GOODS[g];
     if (buyPrice(shop, g, l.cond) == null) {
       toast(shop.vi + ' không thu mua món này', shop.en.split(' —')[0] + ' does not buy this', '#ff9d5c'); return 0;
@@ -993,7 +994,7 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
           pl = `<span class="${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '+' : ''}${(d * 100).toFixed(0)}%</span>`;
         }
         const qm = (shop && r.p != null) ? `<small>vốn ${fmt(l.paid)} · có ${l.q} · phố còn mua ${r.room}</small>` : `<small>vốn ${fmt(l.paid)} · có ${l.q}</small>`;
-        right = r.p != null ? `${fmt(r.p)} ${pl}${qm}` : `<span style="color:#888">Không mua</span><small>có ${l.q}</small>`;
+        right = r.p != null ? `${fmt(r.p)} ${pl}${qm}` : `<span style="color:#888">Không mua</span><small>${G.market ? 'mang ra Hàng Bạc · ' : ''}có ${l.q}</small>`;
         btns = `<button data-act="sell" data-i="${i}" data-n="1" ${r.act ? '' : 'disabled'}>Bán 1</button><button class="b2" data-act="sell" data-i="${i}" data-n="all" ${r.act ? '' : 'disabled'}>Hết</button>`;
       } else {
         const l = r.l;
@@ -1176,6 +1177,12 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
       endRob('none');
     }
     wasDead = !!(ps && ps.dead);
+    // rời quầy mà bảng còn mở (trôi xe, bị đưa đi chỗ khác) thì đóng: không thì bán được
+    // vàng theo giá Hàng Bạc ở tận kho gốm
+    if (mode === 'shop' && openShop && distTo(openShop) > NEAR_R + 3) {
+      const nm = openShop.shop; close();
+      toast('Đi xa ' + nm.vi + ' rồi, quầy đóng lại', 'Too far from ' + nm.en.split(' —')[0] + ' — shop closed', '#ff9d5c');
+    }
     // gold-at-night warning once per evening (item 3: deferred during a story
     // mission — warnDay is not consumed, so the warning still comes after it)
     if (goldQty() > 0 && (ctx.night || 0) > 0.45 && S.warnDay !== S.day && !storyOn()) {
