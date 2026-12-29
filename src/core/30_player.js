@@ -1915,7 +1915,8 @@ export function createPlayer(THREE, city, opts) {
     // screen was filled with the inside of a shirt
     const cp = ctx && ctx.camera ? ctx.camera.position : null;
     const inside = cp && Math.hypot(cp.x - state.x, cp.z - state.z) < 0.75 && cp.y - state.y < 2.3 && cp.y > state.y;
-    group.visible = !player.camera.fpv && !inside;
+    const shut = state.vehicle && state.vehicle.closedCabin;    // sits inside: he stuck out through the rotor
+    group.visible = !player.camera.fpv && !inside && !shut;
 
     // on-foot AABB for traffic-agent collisions
     if (state.onFoot) {

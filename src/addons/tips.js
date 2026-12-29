@@ -118,8 +118,9 @@ export function create(ctx) {
     if (!el || !cur) return;
     const en = ctx.hud && ctx.hud.lang === 'en';
     const ride = curRide && !!cur.viR;
-    const vi = ride ? cur.viR : cur.vi;
-    const en2 = ride ? (cur.enR || cur.viR) : (cur.en || cur.vi);
+    const fly = ride && cur.id === 'move' && ctx.player.state.vehicle && ctx.player.state.vehicle.type === 'heli';
+    const vi = fly ? 'Nhấn ↑ ↓ ← → để bay · Space lên cao · Shift hạ xuống.' : ride ? cur.viR : cur.vi;
+    const en2 = fly ? 'Press ↑ ↓ ← → to fly — Space climbs, Shift descends.' : ride ? (cur.enR || cur.viR) : (cur.en || cur.vi);
     el.textContent = '';
     const a = document.createElement('div'); a.className = 'vi';
     a.textContent = en ? en2 : vi;
