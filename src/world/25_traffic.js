@@ -318,7 +318,15 @@ export function buildTraffic(THREE, city, opts = {}) {
 
   // ---- geometry (local frame: +z forward, +x right, y up, origin on ground) ----
   const wheelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.12, 10); wheelGeo.rotateZ(Math.PI / 2);
-  const cyWheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.1, 10); cyWheelGeo.rotateZ(Math.PI / 2);
+  // code155 task-2b: thin spoked wheel (rim + hub + 6 spokes), axle along x
+  function cySpokeWheel(r, hex) {
+    const rim = new THREE.TorusGeometry(r, 0.026, 5, 14); rim.rotateY(Math.PI / 2);
+    const hub = new THREE.CylinderGeometry(0.05, 0.05, 0.1, 8); hub.rotateZ(Math.PI / 2);
+    const parts = [vc(rim, hex), vc(hub, hex)];
+    for (let i = 0; i < 3; i++) parts.push(vc(new THREE.BoxGeometry(0.024, r * 2 - 0.05, 0.03).rotateX((i * Math.PI) / 3), hex));
+    return mergeGeos(parts);
+  }
+  const cyWheelGeo = cySpokeWheel(0.3, 0x1a1c20);   // front wheels: 2 instances per cyclo
   const scBodyGeo = mergeGeos([
     new THREE.BoxGeometry(0.44, 0.2, 1.1).translate(0, 0.5, 0),
     new THREE.BoxGeometry(0.3, 0.34, 0.1).translate(0, 0.74, 0.42),
@@ -350,11 +358,39 @@ export function buildTraffic(THREE, city, opts = {}) {
   const busBodyGeo = new THREE.BoxGeometry(2.4, 2.4, 9.6); busBodyGeo.translate(0, 1.6, 0);
   const busWinGeo = new THREE.BoxGeometry(2.46, 0.75, 8.9); busWinGeo.translate(0, 2.15, 0);
   const busSkirtGeo = new THREE.BoxGeometry(2.3, 0.5, 9.4); busSkirtGeo.translate(0, 0.45, 0);
-  const cySeatGeo = new THREE.BoxGeometry(0.66, 0.16, 0.85); cySeatGeo.translate(0, 0.62, -0.1);
+  // code155 task-2b: cyclo rebuilt — passenger tub + cushion + backrest up front,
+  // pedaler saddle high at the back, rear spoked wheel merged into this mesh so
+  // cyWheels keeps exactly 2 instances (the two front wheels). White parts take
+  // the per-instance tint; dark parts (beam, saddle, wheel) stay dark under any tint.
+  const cySeatGeo = mergeGeos([
+    PB(0.62, 0.3, 0.92, 0xffffff, 0, 0.57, 0.28),          // passenger tub
+    PB(0.56, 0.07, 0.8, 0x8c2f39, 0, 0.75, 0.28),          // cushion
+    PB(0.62, 0.45, 0.09, 0xffffff, 0, 0.92, -0.16),        // backrest
+    PB(0.55, 0.05, 0.3, 0xffffff, 0, 0.42, 0.92),          // footboard
+    PB(0.12, 0.1, 1.9, 0x3a3f45, 0, 0.4, -0.12),           // main beam
+    PB(0.09, 0.34, 0.09, 0x3a3f45, 0, 0.56, -0.72),        // saddle post
+    PB(0.24, 0.07, 0.44, 0x2a2d31, 0, 0.74, -0.72),        // saddle
+    PC(0.02, 0.02, 0.52, 6, 0x2a2d31, 0, 0.95, -0.4, 0, 0, Math.PI / 2),   // pedaler bars
+    ...[-1, 1].map((s) => vc(limb(0.03, [s * 0.06, 0.42, 0.6], [s * 0.48, 0.32, 0.72]), 0x3a3f45)),   // front forks
+    cySpokeWheel(0.3, 0x24262a).translate(0, 0.3, -0.72),  // rear wheel
+  ]);
+  // curved canopy: half-cylinder shell over the passenger + thin side panels
   const cyHoodGeo = mergeGeos([
-    new THREE.BoxGeometry(0.82, 0.1, 1.2).translate(0, 1.34, 0.25),
-    new THREE.BoxGeometry(0.06, 0.55, 1.15).translate(-0.38, 1.05, 0.25),
-    new THREE.BoxGeometry(0.06, 0.55, 1.15).translate(0.38, 1.05, 0.25),
+    new THREE.CylinderGeometry(0.42, 0.42, 1.05, 12, 1, true, -Math.PI / 2, Math.PI)
+      .scale(1, 1, 0.72).rotateX(-Math.PI / 2).translate(0, 0.88, 0.28),   // code155: low arch, not a wagon top
+    new THREE.BoxGeometry(0.05, 0.5, 1).translate(-0.4, 0.63, 0.28),
+    new THREE.BoxGeometry(0.05, 0.5, 1).translate(0.4, 0.63, 0.28),
+  ]);
+  // code155 task-2b: pedaler seated on the rear saddle, hands on the bars
+  const cyPedGeo = mergeGeos([
+    vc(new THREE.CapsuleGeometry(0.13, 0.34, 3, 8).rotateX(0.3).translate(0, 1.02, -0.64), 0xffffff),
+    vc(new THREE.SphereGeometry(0.11, 8, 6).translate(0, 1.32, -0.58), 0xd9a066),
+    vc(new THREE.ConeGeometry(0.21, 0.11, 10).translate(0, 1.41, -0.58), 0xd9c08a),   // nón lá
+    ...[-1, 1].flatMap((s) => [
+      vc(limb(0.04, [s * 0.14, 1.12, -0.6], [s * 0.2, 0.96, -0.4]), 0xffffff),        // arms to bars
+      vc(limb(0.05, [s * 0.1, 0.8, -0.7], [s * 0.12, 0.6, -0.44]), 0x2c3a55),         // thigh
+      vc(limb(0.045, [s * 0.12, 0.6, -0.44], [s * 0.12, 0.38, -0.56]), 0x2c3a55),     // shin to pedal
+    ]),
   ]);
   const pedBodyGeo = new THREE.CapsuleGeometry(0.15, 0.75, 3, 8); pedBodyGeo.translate(0, 0.62, 0);
   const pedHeadGeo = new THREE.SphereGeometry(0.13, 8, 6); pedHeadGeo.translate(0, 1.28, 0);
@@ -466,9 +502,11 @@ export function buildTraffic(THREE, city, opts = {}) {
   const busBody = inst(busBodyGeo, lam(0xffffff), N_BUS, colArr(N_BUS, () => pick([0x2f6ea5, 0x3f9b57, 0xd23c3c, 0xe0a52c])));
   const busWin = inst(busWinGeo, lam(0x27323c), N_BUS);
   const busSkirt = inst(busSkirtGeo, lam(0x1c1e22), N_BUS);
-  const cySeat = inst(cySeatGeo, lam(0xffffff), N_CYCLO, colArr(N_CYCLO, () => pick([0xa8322a, 0x2f6e4f, 0x2f6ea5])));
-  const cyHood = inst(cyHoodGeo, lam(0xffffff), N_CYCLO, colArr(N_CYCLO, () => pick([KIT.shutter, KIT.roofTile, 0x2f6e4f])));
+  const cySeat = inst(cySeatGeo, lamVC, N_CYCLO, colArr(N_CYCLO, () => pick([0xa8322a, 0x2f6e4f, 0x2f6ea5])));
+  const cyHoodMat = lam(0xffffff); cyHoodMat.side = THREE.DoubleSide;   // canopy shell reads from inside too
+  const cyHood = inst(cyHoodGeo, cyHoodMat, N_CYCLO, colArr(N_CYCLO, () => pick([KIT.shutter, KIT.roofTile, 0x2f6e4f])));
   const cyWheels = inst(cyWheelGeo, lam(0x1a1c20), N_CYCLO * 2);
+  const cyPed = inst(cyPedGeo, lamVC, N_CYCLO, colArr(N_CYCLO, () => pick([0xe8e4da, 0x4a6fa5, 0x8c6f4e, 0x3f6e5a])));
   const pedBody = inst(pedBodyGeo, lam(0xffffff), N_PED, colArr(N_PED, () => pick(PED_SHIRT)));
   const pedHead = inst(pedHeadGeo, lam(0xffffff), N_PED, colArr(N_PED, () => pick(KIT.rider)));
   const pedPants = inst(pedPantsGeo, lam(KIT.denim), N_PED);   // denim legs, one colour
@@ -482,6 +520,7 @@ export function buildTraffic(THREE, city, opts = {}) {
   // code148 near-LOD pools go AFTER this list: vehdetail.js binds the traffic
   // decoration block by child order (scWheels..cyWheels), indices must not shift
   for (const m of [scNearBody, scNearRider, scNearHead, scNearHelm]) dynMeshes.push(m);
+  dynMeshes.push(cyPed);   // code155 task-2b: appended last — bound child order must not shift
   for (const m of dynMeshes) group.add(m);
 
   // ---- vehicle spawn ----
@@ -1004,10 +1043,11 @@ export function buildTraffic(THREE, city, opts = {}) {
       if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, h, A); }
       setInst(cySeat, yN, ix, 0, iz, ih); setC(cySeat, yN, i);
       setInst(cyHood, yN, ix, 0, iz, ih); setC(cyHood, yN, i);
-      localOff(ix, iz, ih, 0, 0, 0.72);
-      setInst(cyWheels, yN * 2, _lo[0], 0.33, _lo[2], ih);
-      localOff(ix, iz, ih, 0, 0, -0.62);
-      setInst(cyWheels, yN * 2 + 1, _lo[0], 0.33, _lo[2], ih);
+      setInst(cyPed, yN, ix, 0, iz, ih); setC(cyPed, yN, i);
+      localOff(ix, iz, ih, -0.48, 0.3, 0.72);
+      setInst(cyWheels, yN * 2, _lo[0], 0.3, _lo[2], ih);
+      localOff(ix, iz, ih, 0.48, 0.3, 0.72);
+      setInst(cyWheels, yN * 2 + 1, _lo[0], 0.3, _lo[2], ih);
       yN++;
     }
     scWheels.count = n * 2; scBody.count = n; scLight.count = n;
@@ -1019,7 +1059,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     carBody.count = cN; carCabin.count = cN; carSkirt.count = cN;
     carHead.count = cLN * 2; carTail.count = cLN * 2;
     busBody.count = bN; busWin.count = bN; busSkirt.count = bN;
-    cySeat.count = yN; cyHood.count = yN; cyWheels.count = yN * 2;
+    cySeat.count = yN; cyHood.count = yN; cyPed.count = yN; cyWheels.count = yN * 2;
     if (mu) for (const s of muSets) {            // task-4: commit GLB prefix counts
       const nn = muN[s[2]][0], nf = muN[s[2]][1];
       s[0].count(nn); s[1].count(nf);

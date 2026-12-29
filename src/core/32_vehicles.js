@@ -268,6 +268,71 @@ function vf3FarBakes() {
   return p;
 }
 
+// ---- city bus (assets/muon/bus.glb — same file the traffic buses use) -----
+// One-shot bake, same pattern as vf3Bakes: the procedural boxes stay as the
+// stand-in until the bake lands (or forever if the fetch fails).
+let _busBake = null;
+function busBakes() {
+  if (_busBake) return _busBake;
+  const p = (async () => {
+    const ctx = window.GH;
+    if (!ctx || !ctx.THREE) return false;
+    const { createMuon } = await import('../addons/muon_xe.js');
+    const muon = createMuon(ctx);
+    const root = await new Promise((res) => muon.get('bus', res));
+    if (!root) return false;
+    const rest = muon.bake(root, 0, null);
+    if (!rest) return false;
+    return { rest };
+  })();
+  p.catch(() => {});
+  _busBake = p;
+  return p;
+}
+
+// ---- code155 VIEC: Hanoi cyclo (xe ích lô) parts --------------------------
+// Static body parts fuse into ONE vertex-coloured mesh (1 draw), the curved
+// canvas canopy and the spoked wheels stay separate so spin/steer still work.
+let _vcMat = null;
+function vcMat() {
+  if (!_vcMat) _vcMat = new _T.MeshLambertMaterial({ vertexColors: true });
+  return _vcMat;
+}
+// entries: { g: geometry, c: hex color, p: [x,y,z], r?: [rx,ry,rz] }
+function fuseColored(entries) {
+  const geos = entries.map((e) => {
+    const g = e.g.toNonIndexed();
+    if (e.r) g.applyQuaternion(new _T.Quaternion().setFromEuler(new _T.Euler(e.r[0], e.r[1], e.r[2])));
+    g.translate(e.p[0], e.p[1], e.p[2]);
+    const n = g.attributes.position.count;
+    const col = new Float32Array(n * 3), c = new _T.Color(e.c);
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new _T.Float32BufferAttribute(col, 3));
+    g.deleteAttribute('uv');
+    return g;
+  });
+  return mergeGeometries(geos);
+}
+// Thin spoked wheel: rim torus + hub + 8 spokes, axle baked along x.
+let _spokeGeoCache = null;
+function spokeWheelGeo(r) {
+  if (!_spokeGeoCache) _spokeGeoCache = {};
+  if (_spokeGeoCache[r]) return _spokeGeoCache[r];
+  const hub = new _T.CylinderGeometry(0.035, 0.035, 0.10, 8);
+  hub.rotateX(Math.PI / 2);                        // axle along z (pre-rotate)
+  const parts = [new _T.TorusGeometry(r - 0.02, 0.022, 6, 16).toNonIndexed(), hub.toNonIndexed()];
+  for (let i = 0; i < 4; i++) {
+    const s = new _T.BoxGeometry(0.014, (r - 0.03) * 2, 0.014);
+    s.rotateZ(i * Math.PI / 4);
+    parts.push(s.toNonIndexed());
+  }
+  const g = mergeGeometries(parts);
+  g.deleteAttribute('uv');
+  g.rotateY(Math.PI / 2);                          // axle along x, like wheel()
+  _spokeGeoCache[r] = g;
+  return g;
+}
+
 // One merged lamp mesh (front x2 + rear x2) with idle/brake COLOR arrays.
 // Positions match the baked car_vf faces (body z ±1.69..1.70, y 0.34..1.73):
 // compact strips sitting just proud of the front/rear panels, above the
@@ -811,36 +876,77 @@ function buildTypeModel(type, opts, body) {
     }).catch(() => { /* far bake failed: near model only */ });
     parts.dispose = () => { dead = true; if (lres) lres.geo.dispose(); };
   } else if (type === 'cyclo') {
+    // code155 VIEC: Hanoi xe ích lô — passenger compartment up front (cushioned
+    // seat + curved canvas canopy), pedaler high on the rear saddle over one
+    // thin spoked rear wheel, two thin spoked front wheels. Body parts fuse
+    // into one vertex-coloured mesh (5 draws total for the whole cyclo).
     const cc = KIT.neon[(_live.length + 2) % KIT.neon.length];
-    add(box(1.00, 0.46, 1.00, cc), 0, 0.52, 0.55);             // passenger box
-    add(box(0.90, 0.30, 0.28, cc), 0, 0.42, 1.10);             // front cowl
-    add(box(1.06, 0.05, 1.15, KIT.line), 0, 1.38, 0.55);       // canopy
-    add(box(0.80, 0.10, 0.55, KIT.steelDark), 0, 0.78, 0.45);  // passenger seat
-    for (const sx of [-0.48, 0.48]) for (const sz of [0.05, 1.05])
-      add(cyl(0.02, 0.02, 0.85, KIT.steelDark, 6), sx, 0.95, sz);
-    add(box(0.14, 0.08, 1.10, KIT.steelDark), 0, 0.42, -0.55); // bike frame
-    add(box(0.24, 0.07, 0.42, KIT.steelDark), 0, 0.80, -0.72); // saddle
-    const bar = add(cyl(0.016, 0.016, 0.50, KIT.steelDark), 0, 1.02, -0.18);
+    const bodyG = fuseColored([
+      { g: new _T.BoxGeometry(0.95, 0.34, 1.05), c: cc, p: [0, 0.66, 0.50] },       // passenger tub
+      { g: new _T.BoxGeometry(0.80, 0.22, 0.16), c: cc, p: [0, 0.74, 1.08] },       // front cowl
+      { g: new _T.BoxGeometry(0.78, 0.12, 0.60), c: 0x8c2f39, p: [0, 0.88, 0.44] }, // cushion
+      { g: new _T.BoxGeometry(0.78, 0.42, 0.12), c: 0x8c2f39, p: [0, 1.02, 0.10] }, // backrest
+      { g: new _T.BoxGeometry(0.70, 0.06, 0.28), c: KIT.line, p: [0, 0.52, 1.06] }, // footrest
+      { g: new _T.BoxGeometry(0.14, 0.10, 1.90), c: KIT.steelDark, p: [0, 0.44, -0.10] },  // main beam
+      { g: new _T.BoxGeometry(0.26, 0.08, 0.44), c: KIT.steelDark, p: [0, 0.72, -0.72] },  // saddle
+      { g: new _T.CylinderGeometry(0.03, 0.03, 0.30, 6), c: KIT.steelDark, p: [0, 0.52, -0.72] },
+      { g: new _T.CylinderGeometry(0.02, 0.02, 0.52, 6), c: KIT.steelDark, p: [0.52, 0.52, 0.95], r: [0.12, 0, 0] },
+      { g: new _T.CylinderGeometry(0.02, 0.02, 0.52, 6), c: KIT.steelDark, p: [-0.52, 0.52, 0.95], r: [0.12, 0, 0] },
+      { g: new _T.CylinderGeometry(0.045, 0.045, 0.07, 8), c: KIT.lamp, p: [0, 0.76, 1.14], r: [Math.PI / 2, 0, 0] },
+    ]);
+    const bodyM = new _T.Mesh(bodyG, vcMat());
+    bodyM.userData.noCast = true;
+    body.add(bodyM);
+    // curved canvas canopy: half-tube arch springing over the passenger seat
+    const canM = M(0x2e5d46, 'cycloCanopy');
+    canM.side = _T.DoubleSide;
+    const can = new _T.Mesh(new _T.CylinderGeometry(0.60, 0.60, 1.05, 14, 1, true, Math.PI / 2, Math.PI), canM);
+    can.rotation.x = Math.PI / 2;
+    can.scale.z = 0.62;   // code155: squash the arch vertically (low hood, not a wagon top)
+    can.position.set(0, 0.90, 0.44);
+    body.add(can);
+    const bar = add(cyl(0.016, 0.016, 0.50, KIT.steelDark), 0, 1.00, -0.22);
     bar.rotation.z = Math.PI / 2;
-    add(cyl(0.04, 0.04, 0.05, KIT.lamp, 8), 0, 0.62, 1.24);
-    wheelAt(0.28, 0.10, 0.52, 0.28, 0.95, true);
-    wheelAt(0.28, 0.10, -0.52, 0.28, 0.95, true);
-    wheelAt(0.30, 0.10, 0, 0.30, -1.05, false);
+    add(box(0.10, 0.05, 0.05, KIT.wire), 0.25, 1.00, -0.22);   // grips
+    add(box(0.10, 0.05, 0.05, KIT.wire), -0.25, 1.00, -0.22);
+    // thin spoked wheels: two front (steer), one rear
+    const wf = spokeWheelGeo(0.28), wr = spokeWheelGeo(0.30);
+    const wAt = (geo, x, y, z, steer) => {
+      const g = new _T.Group();
+      const wm = new _T.Mesh(geo, M(KIT.steelDark));
+      g.add(wm);
+      add(g, x, y, z);
+      wheels.push(wm);
+      if (steer) steerWheels.push(g);
+    };
+    wAt(wf, 0.52, 0.28, 0.95, true);
+    wAt(wf, -0.52, 0.28, 0.95, true);
+    wAt(wr, 0, 0.30, -1.05, false);
   } else { // bus
-    add(box(2.10, 2.10, 8.60, KIT.shutter), 0, 1.50, 0);       // body
-    add(box(2.14, 0.80, 7.60, KIT.glass, 'glass'), 0, 1.95, 0); // window band
-    add(box(2.14, 0.18, 8.62, KIT.line), 0, 1.10, 0);          // stripe
-    add(box(2.00, 0.12, 8.40, KIT.line), 0, 2.62, 0);          // roof
-    add(box(1.20, 0.30, 0.90, KIT.steelDark), 0, 2.80, -1.5);  // roof box
-    add(box(1.60, 0.50, 0.10, KIT.steelDark), 0, 2.30, 4.31);  // destination panel
-    add(box(0.34, 0.12, 0.06, KIT.lamp), 0.70, 0.75, 4.31);
-    add(box(0.34, 0.12, 0.06, KIT.lamp), -0.70, 0.75, 4.31);
-    wheelAt(0.50, 0.30, 1.00, 0.50, 3.00, true);
-    wheelAt(0.50, 0.30, -1.00, 0.50, 3.00, true);
-    wheelAt(0.50, 0.30, 1.00, 0.50, -2.10, false);
-    wheelAt(0.50, 0.30, -1.00, 0.50, -2.10, false);
-    wheelAt(0.50, 0.30, 1.00, 0.50, -3.20, false);
-    wheelAt(0.50, 0.30, -1.00, 0.50, -3.20, false);
+    // Box stand-in until the bus.glb bake lands (code155 VIEC): same lazy
+    // swap as the car — the baked mesh hides the boxes and their wheels.
+    const fb = [];
+    const fbAdd = (m, x, y, z) => { add(m, x, y, z); fb.push(m); return m; };
+    fbAdd(box(2.10, 2.10, 8.60, KIT.shutter), 0, 1.50, 0);       // body
+    fbAdd(box(2.14, 0.80, 7.60, KIT.glass, 'glass'), 0, 1.95, 0); // window band
+    fbAdd(box(2.14, 0.18, 8.62, KIT.line), 0, 1.10, 0);          // stripe
+    fbAdd(box(2.00, 0.12, 8.40, KIT.line), 0, 2.62, 0);          // roof
+    fbAdd(box(1.20, 0.30, 0.90, KIT.steelDark), 0, 2.80, -1.5);  // roof box
+    fbAdd(box(1.60, 0.50, 0.10, KIT.steelDark), 0, 2.30, 4.31);  // destination panel
+    fbAdd(box(0.34, 0.12, 0.06, KIT.lamp), 0.70, 0.75, 4.31);
+    fbAdd(box(0.34, 0.12, 0.06, KIT.lamp), -0.70, 0.75, 4.31);
+    for (const w of [[1.00, 3.00, true], [-1.00, 3.00, true], [1.00, -2.10, false],
+      [-1.00, -2.10, false], [1.00, -3.20, false], [-1.00, -3.20, false]])
+      fb.push(wheelAt(0.50, 0.30, w[0], 0.50, w[1], w[2]));
+    let dead = false;
+    busBakes().then((res) => {
+      if (dead || !res) return;
+      for (const m of fb) m.visible = false;
+      const bm = new _T.Mesh(res.rest.geometry, res.rest.material);
+      bm.userData.noCast = true;
+      body.add(bm);
+    }).catch(() => { /* fetch failed: boxes stay */ });
+    parts.dispose = () => { dead = true; };
   }
   return parts;
 }

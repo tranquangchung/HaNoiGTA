@@ -3006,6 +3006,35 @@ export function buildCity(THREE, opts = {}) {
   // ~103k tris at the perf.py probe point; filtering happens AFTER the district
   // builders ran, so the rng stream is untouched. Disclosed in BAO_CAO_Q4.md.
   const keepLI = (list, thin) => (!opts.lowfx ? list : thin ? list.filter((_, i) => (i & 1) === 0) : []);
+  // code156 VIEC task4: balcony plants (LI.plant) were flat green boxes; a
+  // 4-blob octahedron clump reads as foliage at the same footprint (+20 tri
+  // each — 3 icosahedrons = +48 blew the 1.16 M day triangle cap at ~940 plants).
+  // Base-origin unit cube (y 0..1) so per-instance sx/sy/sz keep working;
+  // vertex colours are a white top-down gradient, instanceColor still supplies
+  // the leaf hue (KIT.leaf / KIT.leafDark).
+  const plantGeo = (() => {
+    const gs = [];
+    const blobs = [[-0.22, 0.35, 0.0, 0.28], [0.08, 0.45, 0.1, 0.26], [0.22, 0.38, -0.08, 0.24], [-0.02, 0.68, 0.02, 0.22]];
+    for (const [bx, by, bz, r] of blobs) {
+      const g = new THREE.OctahedronGeometry(r, 0);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {          // deterministic jitter: organic, not ball-like
+        const h = Math.sin(i * 12.9898 + bx * 78.233) * 43758.5453;
+        const f = 1 + (h - Math.floor(h) - 0.5) * 0.2;
+        p.setXYZ(i, p.getX(i) * f + bx, p.getY(i) * f * 0.9 + by, p.getZ(i) * f + bz);
+      }
+      g.computeVertexNormals();
+      const col = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) {
+        const t = Math.min(1, Math.max(0, p.getY(i)));   // 0..1 up the clump
+        const v = 0.68 + 0.32 * t;
+        col[i * 3] = v; col[i * 3 + 1] = v; col[i * 3 + 2] = v;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      gs.push(g);
+    }
+    return mergeGeometries(gs, false);
+  })();
   const insts = [
     mkInst('facade', facadeGeo, facadeMat, LI.facade),
     mkInst('band', T.unitBox, T.vmatLit, LI.band),
@@ -3015,7 +3044,7 @@ export function buildCity(THREE, opts = {}) {
     // clutter (cap+sleeper). Fewer cells = fewer draws in main and shadow.
     mkInst('paraBal', T.unitBox, T.vmat, LI.parapet.concat(LI.balcony, LI.awning)),
     mkInst('capSlp', T.unitBox, T.vmat, LI.cap.concat(LI.sleeper)),
-    mkInst('plant', T.unitBox, T.vmat, LI.plant),
+    mkInst('plant', plantGeo, T.vmat, LI.plant),   // code156 task4: leaf clumps, not boxes
     mkInst('cartBody', cartGeo.body, T.vmat, stripC(LI.cart)),
     mkInst('cartCan', cartGeo.can, T.vmat, LI.cart),   // canopy keeps its awning tint
     mkInst('motor', motorGeo, T.vmat, LI.motor),

@@ -12,6 +12,10 @@ import { makePolicy, edgeMark } from './streetpolicy.js';
 import { GUIDE_COL, setGuide, clearGuide, isGuide } from './guide.js';
 import { drawIcon } from './mapicons.js';
 import { createMuon } from './muon_xe.js';
+// VIEC code155 #3: real cub-style bike + seated thief instead of a floating
+// box rider (same pattern as nails.js).
+import { upgradeScooter } from '../world/36_scooter.js';
+import { seatRider } from './biker.js';
 
 const SAVE_KEY = 'hanoi36_dogthief';
 const REWARD = 40000;           // base reward, + speed bonus up to +30k (below a story mission)
@@ -296,7 +300,8 @@ export function create(ctx) {
     const scoot = makeScooter(M.thief);
     scoot.position.set(tx, 0, tz);
     const cage = makeCage();
-    cage.position.set(0, 0.62, -0.62);
+    cage.position.set(0, 0.66, -1.0);   // VIEC code155: behind the rear wheel of the cub clone
+    cage.userData.bikeRider = true;     // survive the upgradeScooter swap
     scoot.add(cage);
     const dog = makeDog();
     dog.scale.setScalar(0.8);
@@ -313,9 +318,16 @@ export function create(ctx) {
       dog.add(sh);
     });
     root.add(scoot); objs.push(scoot);
+    // VIEC code155 #3: thief rides ON the scooter (local child, tagged so the
+    // bike swap keeps him); 0.42/-0.20 is the box-bike seat fallback.
     const driver = spawnPerson('drive', { shirt: 0x263238 });
-    driver.group.position.set(tx, 0.42, tz);
-    root.add(driver.group); people.push(driver);
+    driver.group.position.set(0, 0.42, -0.20);
+    driver.group.userData.bikeRider = true;
+    scoot.add(driver.group); people.push(driver);
+    upgradeScooter(THREE, scoot, 'cub', {
+      color: 0x37474f, lod: '', keepMats: true,
+      onSwap: (g) => { seatRider(THREE, g, driver.char); },
+    });
     // the whole village answers the call (sticks in hand, sandals loaded)
     const nv = ctx.lowfx ? 4 : 8;
     const villagers = [];
@@ -397,6 +409,7 @@ export function create(ctx) {
     // scooter on its side, driver sitting in the gutter contemplating life
     m.scooter.rotation.z = 1.35;
     m.scooter.position.set(th.x + 0.6, 0.1, th.z);
+    root.add(m.driver.group);   // VIEC code155: un-parent from the fallen scooter
     m.driver.group.position.set(th.x - 0.6, 0.35, th.z + 0.8);
     m.driver.group.rotation.x = -1.25;
     if (how === 'village') toast('Cả làng ập tới tóm gọn tên trộm!', 'The whole village tackled him!', '#8f8');
@@ -435,8 +448,7 @@ export function create(ctx) {
       m.scooter.position.set(th.x, 0, th.z);
       m.scooter.rotation.y = th.h;
       m.scooter.rotation.z = Math.sin(m.t * 5.1) * 0.06;   // wobble on two wheels
-      m.driver.group.position.set(th.x - Math.sin(th.h) * 0.1, 0.42, th.z - Math.cos(th.h) * 0.1);
-      m.driver.group.rotation.y = th.h;
+      // VIEC code155 #3: driver is a local child of the scooter — no world placement
       // thrown obstacles
       m.nextThrow -= h;
       if (m.nextThrow <= 0 && Math.hypot(th.x - ps.x, th.z - ps.z) < 34) {
