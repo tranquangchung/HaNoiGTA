@@ -1006,6 +1006,8 @@ function irpSync() {
   if (pl.group) irpWant.push(pl.group);
   const vs = (pl.state && !pl.state.onFoot && pl.state.vehicle) ? pl.state.vehicle : null;
   if (vs && vs.group && vs.group.isObject3D) irpWant.push(vs.group);
+  // hired bike carrying the player: unsmoothed it shook against the smooth camera
+  if (ctx.rideGroup && ctx.rideGroup.isObject3D && ctx.rideGroup !== (vs && vs.group)) irpWant.push(ctx.rideGroup);
   const ch = (ctx.police && ctx.police._chasers) || IRP_EMPTY;
   for (let i = 0; i < ch.length; i++) {
     const g = ch[i] && ch[i].group;

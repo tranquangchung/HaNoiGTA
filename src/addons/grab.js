@@ -9,7 +9,7 @@
 import { buildScooter } from '../world/36_scooter.js';
 import { getLib } from '../world/35_chars.js';
 
-const OPEN_FEE = 12000, PER_KM = 6000;          // ₫
+const OPEN_FEE = 24000, PER_KM = 120000;        // ₫ — same rate the player earns carrying a passenger (gig.js fare 'ong')
 const SPD = 12.5, SPD_TURN = 5.5, ACC = 4, BRAKE = 7;   // m/s, m/s²
 const FAST = 3;                                // fast-forward multiplier
 const LANE = 1.6;                              // keep right of the centre line
@@ -129,7 +129,25 @@ export function create(ctx) {
     }
     return out;
   }
-  function setPath(pts) {
+  // round the corners: a bike leans through a bend, it does not pivot on a point
+  function rounded(pts) {
+    if (pts.length < 3) return pts;
+    const out = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+      const l1 = Math.hypot(a.x - b.x, a.z - b.z), l2 = Math.hypot(c.x - b.x, c.z - b.z), r = Math.min(6, l1 * 0.45, l2 * 0.45);
+      if (r < 0.4) { out.push(b); continue; }
+      const p = { x: b.x + (a.x - b.x) / l1 * r, z: b.z + (a.z - b.z) / l1 * r }, q = { x: b.x + (c.x - b.x) / l2 * r, z: b.z + (c.z - b.z) / l2 * r };
+      for (let k = 0; k <= 8; k++) {
+        const t = k / 8, u = 1 - t;
+        out.push({ x: u * u * p.x + 2 * u * t * b.x + t * t * q.x, z: u * u * p.z + 2 * u * t * b.z + t * t * q.z });
+      }
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+  function setPath(raw) {
+    const pts = rounded(raw);
     S.path = pts; S.cum = [0];
     for (let i = 1; i < pts.length; i++) S.cum.push(S.cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
     S.len = S.cum[S.cum.length - 1]; S.s = 0;
@@ -217,6 +235,8 @@ export function create(ctx) {
     S.y = gy(S.x, S.z);
     M.g.position.set(S.x, S.y, S.z);
     M.g.rotation.y = S.heading;
+    const p = ps(); if (p) p.ride = S.phase === 'riding' ? M.g : null;
+    ctx.rideGroup = S.phase === 'riding' ? M.g : null;   // smoothed between steps with the camera (main.js)
   }
 
   // ---- booking flow ----
@@ -277,7 +297,11 @@ export function create(ctx) {
     p.x = S.x - Math.sin(S.heading) * 0.72; p.z = S.z - Math.cos(S.heading) * 0.72;
     p.y = S.y; p.heading = S.heading; p.vx = p.vz = p.vy = 0; p.speed = 0;
     // player.update re-shows its model every step; keep it hidden on the pillion
-    if (ctx.player && ctx.player.group) ctx.player.group.visible = false;
+    if (ctx.player && ctx.player.group) {
+      const g = ctx.player.group;
+      g.visible = false;
+      g.position.set(p.x, p.y, p.z);   // the camera follows this group: same step, same spot as the bike
+    }
   }
   function alight(paid, early) {
     const p = ps();
@@ -315,6 +339,7 @@ export function create(ctx) {
   function reset() {
     S.phase = 'idle'; S.path = null; S.dest = null;
     if (M.g) M.g.visible = false;
+    ctx.rideGroup = null; const p = ps(); if (p) p.ride = null;
   }
 
   // ---- movement (fixed step) ----
@@ -325,10 +350,12 @@ export function create(ctx) {
     const rem = S.len - S.s;
     at(S.s, _p);
     const P = S.path, c = S.cum;
+    let turn = 0;
     for (let i = _p.i; i < P.length - 1 && c[i] - S.s < 14; i++) {
       const a = Math.atan2(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z), b = Math.atan2(P[i + 1].x - P[i].x, P[i + 1].z - P[i].z);
-      let d = Math.abs(a - b); if (d > Math.PI) d = 2 * Math.PI - d;
-      if (d > 0.6) { target = Math.min(target, SPD_TURN + (c[i] - S.s) * 0.5); break; }
+      let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d));
+      turn += d;                          // the bend is spread over many short pieces
+      if (Math.abs(turn) > 0.6) { target = Math.min(target, SPD_TURN + (c[i] - S.s) * 0.5); break; }
     }
     target = Math.min(target, Math.sqrt(2 * BRAKE * 0.6 * Math.max(0, rem)) + 0.3);
     S.v += Math.max(-BRAKE * h, Math.min(ACC * h, target - S.v));
