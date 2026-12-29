@@ -599,7 +599,8 @@ function hlReply(st, def, c, K) {
   if (c && c.worst) {
     K.toast('Cả xe im bặt. Tú với Hà tự ái, bỏ xuống đi bộ về. Họp lớp thiếu người, hỏng rồi!',
       'Dead silence. The class rep gets off: "That line ends it. We are going home."', '#ff4d6d');
-    K.fail();
+    // code160: thua vì Tú với Hà tự ái bỏ về, không phải hết giờ
+    K.fail([{ sp: '', vi: 'Tú với Hà tự ái bỏ về rồi — lớp thiếu 2 đứa, không đủ 10 để họp. Thử lại nhé!' }]);
     return;
   }
   if (c && c.ok) {

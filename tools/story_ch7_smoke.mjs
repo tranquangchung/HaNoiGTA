@@ -653,7 +653,7 @@ section('8. mission 33 — CO addon wheelie: 3 doan dan dai, up xe => lam lai do
   ticks(W, 400);
   ok(W.result === 'win', 'het ca 3 doan => WIN');
   ok(Array.isArray(W.succeedPre) && W.succeedPre.length === 0, 'succeed pre rong');
-  ok(W.hoso && W.hoso.length === 1 && W.hoso[0].kind === 'wheelie' && W.hoso[0].vi.includes('bốc đầu'), 'hoso dung 1 lan, loai wheelie');
+  ok(W.hoso && W.hoso.length === 1 && W.hoso[0].kind === 'story' && W.hoso[0].vi.includes('bốc đầu'), 'hoso dung 1 lan, loai story (truoc day "wheelie" bi hoso.js tu choi)');
   W.cur.end(W.st, W.def, W.K);
   ok(W.st.seg === 0 && W.st.d === 0 && W.props.length === 0, 'end() don dep');
   // Roi xe giua duong => nhac, tien do dong bang
@@ -691,7 +691,7 @@ section('9. mission 33 — KHONG co addon: thanh thang bang tu lam (steer 0 => v
   W.veh.state.steer = 0;
   ticks(W, 300); // can >= 180+260 = 440m => win
   ok(W.result === 'win', 'thả steer => vuot het doan con lai => WIN');
-  ok(W.hoso && W.hoso.length === 1 && W.hoso[0].kind === 'wheelie', 'hoso loai wheelie (che do fallback)');
+  ok(W.hoso && W.hoso.length === 1 && W.hoso[0].kind === 'story', 'hoso loai story (che do fallback)');
   W.cur.end(W.st, W.def, W.K);
   ok(W.st.seg === 0 && W.st.d === 0, 'end() don dep');
 }

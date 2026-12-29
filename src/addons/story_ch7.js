@@ -518,7 +518,9 @@ function wheelieSectionDone(st, def, K) {
   st.d = 0;
   if (st.seg >= P.need.length) {
     K.hoso('Học bốc đầu: qua 3 đoạn, đoạn sau dài hơn đoạn trước',
-      'Learned to wheelie — three ever-longer sections, no flips', 'wheelie');
+      'Learned to wheelie — three ever-longer sections, no flips',
+      // code160: hoso.js từ chối kind lạ (LOI #30 là chủ ý) — 'wheelie' làm mất sổ
+      'story');
     K.succeed([]);
     return true;
   }

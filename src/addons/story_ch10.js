@@ -249,7 +249,8 @@ function lawWin(st, def, K) {
   rideFinish(K, st, () => {
     const caps = shuffled(def.captions);
     K.talk([
-      { sp: 'Béo', vi: 'Không một lỗi nào! Đại ca cấm đăng Facebook, nhưng mà... đăng một cái thôi, chắc không ai để ý đâu.' },
+      // code160: được tha 1 lỗi thì vẫn thắng — không nói "không một lỗi nào" ở đây
+      { sp: 'Béo', vi: 'Xong chặng rồi! Đại ca cấm đăng Facebook, nhưng mà... đăng một cái thôi, chắc không ai để ý đâu.' },
       { sp: 'Còi', vi: 'Đăng đi! Tao giơ cái túi "Lui Vuiton" lên cho sang!' },
     ], {
       choices: caps.map((c) => ({ vi: c.text, cap: c })),
@@ -262,7 +263,12 @@ function lawPost(st, def, cap, K) {
   if (!st.won || st.posted) return;
   st.posted = true;
   // Hợp đồng DOT2: opts.captions = caption được chọn; opts.who = tài khoản Béo.
+  // code160: tha 1 lỗi (strikes>0) thì thoại kết không được nói "không một lỗi nào"
+  const okLines = st.strikes > 0
+    ? [{ sp: 'Béo', vi: 'Chạy sạch luật, dù có lần suýt trượt. Tao ngồi sau mà cứ tưởng lên nhầm xe người khác.' }, def.success[1]]
+    : null;
   K.succeed(null, {
+    success: okLines || undefined,
     captions: cap ? [cap] : def.captions.slice(0, 1),
     who: { av: '@beo_tahien', name: 'Béo', col: 0xffb84d },
   });
@@ -918,7 +924,8 @@ export const TYPES = {
         })) return;
       const P = def.params;
       st.time -= h;
-      if (st.time <= 0) { st.time = 0; K.fail(); return; }
+      // code160: hết giờ ≠ sai 2 lỗi — thoại riêng cho hết giờ
+      if (st.time <= 0) { st.time = 0; K.fail([{ sp: 'Béo', vi: 'Hết giờ rồi! Đại ca mà thấy xe về chậm thì toi. Chạy lại từ đầu thôi.' }]); return; }
       // Mũ: tuột ra là lỗi — lần 1 tự đội lại được tha, lần 2 thua
       const pl = K.ctx && K.ctx.player && K.ctx.player.state;
       if (pl && pl.helmet === false) {
