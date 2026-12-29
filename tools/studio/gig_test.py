@@ -172,7 +172,10 @@ async def run(g):
 
     # ---- G9: đang bị truy nã -> đơn mới không hiện, đơn đang chờ bay mất ----
     diag0 = await T(g, "(()=>{const ok=__T.mk('hang');GH.police.addHeat(1.2,{steal:true,witnessed:true});const s0=GH.police.stars;__T.steps(30);return [ok,s0,GH.police.stars,GH.gig.state.phase]})()")
-    ck('G9a bị rượt -> đơn chờ bay mất', diag0 and diag0[3] == 'idle', diag0)
+    ck('G9a 1-2 sao: hộp mời đơn vẫn còn', diag0 and 1 <= diag0[2] < 3 and diag0[3] == 'offer', diag0)
+    diag3 = await T(g, "(()=>{GH.police.heatCap=100;GH.police.setHeat(3);__T.steps(30);return [GH.police.stars,GH.gig.state.phase,__T.toasts().slice(-4)]})()")
+    ck('G9a2 3 sao bị rượt -> đơn chờ mất, có báo lý do', diag3 and diag3[0] >= 3 and diag3[1] == 'idle' and any('Công an đang đuổi' in t for t in diag3[2]), diag3)
+    await T(g, "(()=>{GH.police.setHeat(1);__T.steps(5);return 1})()")
     diag = await T(g, "(()=>{GH.gig.reject();const ok=GH.gig.debug.offerNow();__T.steps(120);return [ok,GH.police.stars,GH.police.heatCap,GH.gig.state.phase]})()")
     ck('G9b đang bị rượt -> không pops đơn mới', diag and diag[3] == 'idle', diag)
     await T(g, "(()=>{GH.police.setHeat(0);return 1})()")

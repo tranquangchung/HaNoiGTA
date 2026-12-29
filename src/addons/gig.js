@@ -111,6 +111,7 @@ export function create(ctx) {
     }
   } catch { /* fresh */ }
   const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...stats, wang: S.wang, wkh: S.wkh })); } catch { /* private */ } };
+  let lostT = 0;                    // s left in which a late Y is answered by Grap
   const dbg = { lastMsg: '', offers: 0, expired: 0, rejected: 0 };
   const recent = [];              // last 5 spot ids, no repeat within
 
@@ -927,6 +928,7 @@ export function create(ctx) {
   }
 
   function update(h) {
+    if (lostT > 0) lostT -= h;
     // VIEC code72: a live order claims the one route + one needle while it wins
     if (S.phase === 'toPickup' || S.phase === 'toDrop') setGuide('grap');
     else clearGuide('grap');
@@ -962,9 +964,17 @@ export function create(ctx) {
     }
     if (S.phase === 'offer') {
       // a mission / dialogue / wanted state swallows the pending offer
-      if (wanted() || missionOn() || storyBusy() || gs.paused) { dbg.expired++; toIdle(2); return; }
+      // same limit as an accepted order: 1-2 stars is only a ticket, 3 is a chase
+      const chased = ((ctx.police && ctx.police.stars) || 0) >= 3;
+      if (chased || missionOn() || storyBusy() || gs.paused) {
+        dbg.expired++; lostT = 6;
+        // never let the box vanish without a word (owner lost a 1.5M order, 29/12)
+        toast(chased ? 'Công an đang đuổi, đơn Grap chuyển cho tài xế khác rồi.' : 'Đang bận việc khác, đơn Grap chuyển cho tài xế khác rồi.',
+          chased ? 'Police are on you — the Grap offer went to another driver' : 'You are busy — the Grap offer went to another driver', '#ffb347');
+        toIdle(2); return;
+      }
       S.offerT -= h;
-      if (S.offerT <= 0) { dbg.expired++; toast('Chậm tay, đơn sang tài xế khác rồi.', 'Too slow — another driver grabbed it', '#ffb347'); toIdle(); }
+      if (S.offerT <= 0) { dbg.expired++; lostT = 6; toast('Chậm tay, đơn sang tài xế khác rồi.', 'Too slow — another driver grabbed it', '#ffb347'); toIdle(); }
       return;
     }
     // live order: toPickup | toDrop
@@ -1122,6 +1132,13 @@ export function create(ctx) {
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return false;
     if (!gs.started || gs.paused) return false;
+    // Y answers Grap only: a second press on a live order, or one just after the
+    // offer ran out, must not fall through to another feature of the same key
+    if (e.code === 'KeyY' && (S.phase === 'toPickup' || S.phase === 'toDrop' || (lostT > 0 && S.phase !== 'offer'))) {
+      if (!e.repeat) toast(S.order ? 'Đơn này nhận rồi, cứ chạy tiếp đi.' : 'Đơn vừa hết giờ nhận, chờ đơn sau nhé.',
+        S.order ? 'Already accepted — keep going' : 'That offer just ran out — wait for the next one', '#ffb347');
+      return true;
+    }
     if (S.phase === 'offer') {
       if (e.code === 'KeyY') { if (!e.repeat) accept(); return true; }
       if (!e.repeat) reject();
