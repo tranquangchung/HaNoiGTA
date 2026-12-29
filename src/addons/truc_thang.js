@@ -647,7 +647,7 @@ export function create(ctx) {
     const alt = Math.max(0, Math.round(s.y - (pad ? pad.y : 0) - 1.2));
     const left = fmtT(RIDE_S - rideT);
     let line = 'CAO ' + alt + ' m · TỐC ' + Math.round(hudSpd) + ' m/s · còn ' + left;
-    if (phase === 'fly' && d < 14 && cmdBoostHeld()) line += ' · Giữ Shift để hạ cánh';
+    if (phase === 'fly' && d < 14 && !cmdBoostHeld()) line += ' · Giữ Shift để hạ cánh';
     if (phase !== 'fly') line = 'Đang tự động về bãi đáp… còn ' + left;
     showHud();
     if (hudEl) hudEl.textContent = line;

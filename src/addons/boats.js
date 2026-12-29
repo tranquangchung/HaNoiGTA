@@ -587,7 +587,7 @@ export function create(ctx) {
         return r;
       }
     } else if (edge && ps.onFoot && !ps.dead) {
-      const d = nearDock();
+      let d = nearDock();
       // VIEC code54 #6: standing near a dock WITH a nearer rideable vehicle —
       // E must mount the vehicle, not scold about the boat fee (player at
       // (1000,-306): wanted the scooter 19 m away, got "không đủ tiền thuê").

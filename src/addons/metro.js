@@ -678,6 +678,7 @@ export function create(ctx) {
     p.money -= FARE;
     closeMenu();
     drawTrim('GA ' + stations[to].vi);      // next-station board shows the destination
+    toast('Đã mua vé ' + fmtVND(FARE) + ' — tàu đang vào ga', 'Ticket bought — the train is arriving', '#29d17f');   // before hudOff() mutes toasts
     ride = { from, to, phase: 'board', t: 0, view: 0, yaw: 0, car: 1, lines: pickChatter(), l1: false, l2: false, ann: false };
     hudOff();
     ting();                              // "ting ting" — the doors are open
@@ -702,7 +703,6 @@ export function create(ctx) {
     persist();
     elRide.textContent = `METRO · ${stations[from].vi} → ${stations[to].vi} · ← → nhìn quanh · C đổi góc nhìn · O / Esc: bỏ qua (skip)`;
     elRide.style.display = 'block';
-    toast('Đã mua vé ' + fmtVND(FARE) + ' — tàu đang vào ga', 'Ticket bought — the train is arriving', '#29d17f');
     return 'ok';
   }
   function finishRide() {

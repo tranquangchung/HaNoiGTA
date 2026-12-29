@@ -405,7 +405,8 @@ export function create(ctx) {
     const root = new THREE.Group();
     root.position.set(x, gy, z);
     root.rotation.y = Math.atan2(dx, dz);           // local +z = toward the road
-    const post = new THREE.Mesh(postGeo, darkMat); post.scale.y = 1.4; post.position.y = 1.65 * 1.4;   // the arm hangs above the chase camera (2.7 m) root.add(post);
+    const post = new THREE.Mesh(postGeo, darkMat); post.scale.y = 1.4; post.position.y = 1.65 * 1.4;   // the arm hangs above the chase camera (2.7 m)
+    if (!shop.street) root.add(post);   // old-quarter signs already hang on the power poles
     const arm = new THREE.Mesh(armGeo, darkMat); arm.position.set(0, 4.4, 1.15); root.add(arm);
     const tex = labelTexture(shop, true);        // physical board keeps name + [B]
     const texName = labelTexture(shop, false);   // far floating label: name only
