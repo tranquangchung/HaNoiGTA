@@ -495,6 +495,32 @@ function buildVehicle(type, opts) {
       veh._g = null;                            // garage re-collects on next use
     });
   }
+
+  // code154: the box "motor" was ugly (owner) — same async GLB swap as the
+  // scooter: kind 'moto_to' = assets/muon/moto_to.glb (Kawasaki Z1000, CC BY,
+  // rebuilt offline by tools/moto/build_moto.py: 0.55 MB, 8 draw calls).
+  // On load failure the box kit stays forever, no error (VIEC #6 pattern).
+  if (type === 'motor') {
+    const colHex = KIT.scooter[colorIdx % KIT.scooter.length];
+    upgradeScooter(_T, body, 'moto_to', { color: colHex, lod: '', keepMats: true, lights: true }).then((clone) => {
+      if (!clone) return;                       // load failed — box kit kept
+      const ud = body.userData;
+      body.updateMatrixWorld(true);
+      const paints = [];
+      clone.traverse((o) => {
+        if (!o.isMesh) return;
+        const list = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of list) if (m && m.name && m.name.indexOf('paint') === 0) { paints.push(o); break; }
+      });
+      for (const m of paints) body.attach(m);   // garage recolor scans direct children
+      parts.wheels.length = 0;
+      for (const w of ud.wheels || []) parts.wheels.push(w);
+      parts.steerWheels.length = 0;
+      if (ud.steer) parts.steerWheels.push(ud.steer);
+      veh.seatLocal.set(ud.seat.x, ud.seat.y, ud.seat.z);
+      veh._g = null;
+    });
+  }
   return veh;
 }
 

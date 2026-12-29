@@ -315,65 +315,65 @@ const TOPIC_SETS = [
   {
     q: '"Trên xe của anh, chuyện gì là vui nhất?"',
     choices: [
-      { vi: '"Có anh Tây mang bản đồ năm 1998 ra chỉ đường cho anh. Mà anh ấy chỉ đúng mới đau."', d: 12, rep: 'Haha, anh thật thà ghê.' },
-      { vi: '"Hôm nào được khách bo, tối đó anh gọi bánh mì có cả trứng lẫn pate."', d: 7, rep: 'Sang thế cơ à.' },
-      { vi: '"Vui nhất là lúc hết ca, được về nhà ngủ."', d: -15, rep: 'Vâng... thế em có làm phiền anh không?' },
+      { vi: '"Có anh Tây mang bản đồ năm 1998 ra chỉ đường cho anh. Mà anh ấy chỉ đúng mới đau."', d: 12, rep: 'Haha, anh thật thà ghê.', en: 'Haha, you are so honest.' },
+      { vi: '"Hôm nào được khách bo, tối đó anh gọi bánh mì có cả trứng lẫn pate."', d: 7, rep: 'Sang thế cơ à.', en: 'That fancy, huh.' },
+      { vi: '"Vui nhất là lúc hết ca, được về nhà ngủ."', d: -15, rep: 'Vâng... thế em có làm phiền anh không?', en: 'Yes... am I bothering you?' },
     ],
   },
   {
     q: '"Anh đã bao giờ nhìn hoàng hôn trên cầu Long Biên chưa?"',
     choices: [
-      { vi: '"Rồi, nhưng toàn ngắm một mình. Hôm nào rảnh anh đưa em đi nhé?"', d: 12, rep: 'Anh hứa rồi đấy nhé.' },
-      { vi: '"Rồi, có khách trả tiền là anh chạy tới đó."', d: 7, rep: 'Ra là phải trả tiền cơ ạ.' },
-      { vi: '"Xa lắm em ơi, giờ đó cầu tắc cứng."', d: -15, rep: 'Vâng. Thế thôi vậy.' },
+      { vi: '"Rồi, nhưng toàn ngắm một mình. Hôm nào rảnh anh đưa em đi nhé?"', d: 12, rep: 'Anh hứa rồi đấy nhé.', en: 'You promised, got it.' },
+      { vi: '"Rồi, có khách trả tiền là anh chạy tới đó."', d: 7, rep: 'Ra là phải trả tiền cơ ạ.', en: 'So it costs money.' },
+      { vi: '"Xa lắm em ơi, giờ đó cầu tắc cứng."', d: -15, rep: 'Vâng. Thế thôi vậy.', en: 'Yeah. That is that then.' },
     ],
   },
   {
     q: '"Sao anh biết đường đến chỗ hẹn nhanh thế?"',
     choices: [
-      { vi: '"Anh thuộc đường từ đầu rồi. Giả vờ lạc để em chỉ đường lâu hơn thôi."', d: 12, rep: 'Ghê thật. Thế mà em cứ lo.' },
-      { vi: '"Anh chạy xe ôm mà, đường nào chẳng biết."', d: 7, rep: 'Ừ nhỉ, em quên mất.' },
-      { vi: '"Đợi anh chút, anh xem đơn đã."', d: -15, rep: '...xem đơn.' },
+      { vi: '"Anh thuộc đường từ đầu rồi. Giả vờ lạc để em chỉ đường lâu hơn thôi."', d: 12, rep: 'Ghê thật. Thế mà em cứ lo.', en: 'Amazing. I was worried for nothing.' },
+      { vi: '"Anh chạy xe ôm mà, đường nào chẳng biết."', d: 7, rep: 'Ừ nhỉ, em quên mất.', en: 'True, I forgot.' },
+      { vi: '"Đợi anh chút, anh xem đơn đã."', d: -15, rep: '...xem đơn.', en: '...checking orders.' },
     ],
   },
   {
     q: '"Nếu trời đổ mưa ngay bây giờ thì anh làm gì?"',
     choices: [
-      { vi: '"Anh có một cái áo mưa. Em mặc, còn anh mặc... tinh thần."', d: 12, rep: 'Tinh thần thì ướt lắm anh ơi.' },
-      { vi: '"Mình tấp vào quán trà đá, chờ tạnh rồi đi tiếp."', d: 7, rep: 'Cũng được, em thích trà đá.' },
-      { vi: '"Mưa thì giá cuốc xe tăng gấp rưỡi em ạ."', d: -15, rep: 'Anh định tính tiền em đấy à?' },
+      { vi: '"Anh có một cái áo mưa. Em mặc, còn anh mặc... tinh thần."', d: 12, rep: 'Tinh thần thì ướt lắm anh ơi.', en: 'Spirits get soaked too, you know.' },
+      { vi: '"Mình tấp vào quán trà đá, chờ tạnh rồi đi tiếp."', d: 7, rep: 'Cũng được, em thích trà đá.', en: 'Not bad, I like iced tea.' },
+      { vi: '"Mưa thì giá cuốc xe tăng gấp rưỡi em ạ."', d: -15, rep: 'Anh định tính tiền em đấy à?', en: 'Were you about to charge me?' },
     ],
   },
   {
     q: '"Hồi đi học anh giỏi môn gì nhất?"',
     choices: [
-      { vi: '"Môn Địa. Đường nào anh cũng thuộc, trừ đường về nhà lúc mẹ đang giận."', d: 12, rep: 'Haha, đường đó em cũng hay lạc.' },
-      { vi: '"Thể dục, nhất là đoạn chạy khỏi bác bảo vệ."', d: 7, rep: 'Bảo sao anh đi nhanh thế.' },
-      { vi: '"Anh giỏi hết. Em hỏi câu nào khó hơn đi."', d: -15, rep: 'Vâng, thưa giáo sư.' },
+      { vi: '"Môn Địa. Đường nào anh cũng thuộc, trừ đường về nhà lúc mẹ đang giận."', d: 12, rep: 'Haha, đường đó em cũng hay lạc.', en: 'Haha, I get lost on that road too.' },
+      { vi: '"Thể dục, nhất là đoạn chạy khỏi bác bảo vệ."', d: 7, rep: 'Bảo sao anh đi nhanh thế.', en: 'No wonder you ride so fast.' },
+      { vi: '"Anh giỏi hết. Em hỏi câu nào khó hơn đi."', d: -15, rep: 'Vâng, thưa giáo sư.', en: 'Yes, professor.' },
     ],
   },
   {
     q: '"Anh thấy em hôm nay có gì khác không?"',
     choices: [
-      { vi: '"Có. Hôm nay em ngồi sau xe anh."', d: 12, rep: 'Ừ... câu này em chấm mười điểm.' },
-      { vi: '"Em cắt tóc à? Hay là... mới gội?"', d: 7, rep: 'Mới gội. Đoán cũng gần đúng.' },
-      { vi: '"Hình như em nặng hơn, xe hơi xệ bánh sau."', d: -15, rep: 'Anh dừng xe cho em xuống thử xem còn xệ không nhé?' },
+      { vi: '"Có. Hôm nay em ngồi sau xe anh."', d: 12, rep: 'Ừ... câu này em chấm mười điểm.', en: 'Mm... that one gets ten points.' },
+      { vi: '"Em cắt tóc à? Hay là... mới gội?"', d: 7, rep: 'Mới gội. Đoán cũng gần đúng.', en: 'Just washed it. Close guess.' },
+      { vi: '"Hình như em nặng hơn, xe hơi xệ bánh sau."', d: -15, rep: 'Anh dừng xe cho em xuống thử xem còn xệ không nhé?', en: 'Stop the bike so I can test the sag?' },
     ],
   },
   {
     q: '"Bạn anh bảo anh kể chuyện cười hay lắm. Kể em nghe đi!"',
     choices: [
-      { vi: '"Có anh xe ôm chở người mình thích đi một vòng hồ, hồi hộp quá quên cả gạt chân chống. Để anh gạt đã."', d: 12, rep: 'Ơ, chuyện thật à? Gạt lên nhanh đi anh!' },
-      { vi: '"Thằng Béo ăn hết ba bát phở rồi bảo đang giảm cân: giảm từ bốn xuống ba."', d: 7, rep: 'Anh ấy có ý chí đấy chứ.' },
-      { vi: '"Chuyện của anh em không hiểu được đâu."', d: -15, rep: 'Thế thôi, em ngắm hồ vậy.' },
+      { vi: '"Có anh xe ôm chở người mình thích đi một vòng hồ, hồi hộp quá quên cả gạt chân chống. Để anh gạt đã."', d: 12, rep: 'Ơ, chuyện thật à? Gạt lên nhanh đi anh!', en: 'Oh, is that true? Kickstand up, go!' },
+      { vi: '"Thằng Béo ăn hết ba bát phở rồi bảo đang giảm cân: giảm từ bốn xuống ba."', d: 7, rep: 'Anh ấy có ý chí đấy chứ.', en: 'He has some willpower.' },
+      { vi: '"Chuyện của anh em không hiểu được đâu."', d: -15, rep: 'Thế thôi, em ngắm hồ vậy.', en: 'Fine, I will watch the lake then.' },
     ],
   },
   {
     q: '"Sau này anh muốn làm gì?"',
     choices: [
-      { vi: '"Mở một quán trà đá có đúng hai ghế: anh một ghế, em một ghế."', d: 12, rep: 'Thế khách ngồi đâu? Mà thôi, khỏi cần khách.' },
-      { vi: '"Trả hết nợ đã. Xong rồi mới dám ước tiếp."', d: 7, rep: 'Thật thà thế này thì em tin.' },
-      { vi: '"Anh chỉ mong hết vòng hồ này cho nhanh."', d: -15, rep: 'Em cũng bắt đầu mong thế rồi đấy.' },
+      { vi: '"Mở một quán trà đá có đúng hai ghế: anh một ghế, em một ghế."', d: 12, rep: 'Thế khách ngồi đâu? Mà thôi, khỏi cần khách.', en: 'Then where do customers sit? Forget it, no customers.' },
+      { vi: '"Trả hết nợ đã. Xong rồi mới dám ước tiếp."', d: 7, rep: 'Thật thà thế này thì em tin.', en: 'That honesty, I believe you.' },
+      { vi: '"Anh chỉ mong hết vòng hồ này cho nhanh."', d: -15, rep: 'Em cũng bắt đầu mong thế rồi đấy.', en: 'I am starting to hope that too.' },
     ],
   },
 ];
@@ -1386,7 +1386,8 @@ export const TYPES = {
           const ch = c && typeof c.d === 'number' ? c : set.choices[1];   // headless: mặc định đáp án giữa
           st.aff = K.clamp(st.aff + ch.d, 0, 100);
           st.hudA = st.aff;
-          K.toast(loveName(K) + ': "' + ch.rep + '"', loveName(K) + ': "' + ch.rep + '"', '#ffd166');
+          // bug153 #7: en slot must be English, not the vi reaction again
+          K.toast(loveName(K) + ': "' + ch.rep + '"', loveName(K) + ': "' + (ch.en || ch.rep) + '"', '#ffd166');
         };
         K.talk([{ sp: loveName(K), vi: set.q }], {
           choices: set.choices,
