@@ -541,6 +541,13 @@ const OFF_UP = [Z3, [-2.3, 0, -0.15], Z3, [-0.35, 0, 0]];                       
 const OFF_OUT = [[0, 0, 1.0], [0, 0, -1.0], [0, 0, 0.3], [0, 0, -0.3]];                       // bung rộng khi đáp
 const OFF_HIPS = [[0.25, 0, 0.6], [0.25, 0, -0.6], [-1.7, 0, 0], [-1.7, 0, 0]];               // bà Tư chống nạnh
 function wantOff(H, p) {
+  // mini-game luân lưu (tro_luanluu.js): đè offset tay khi bà Tư đổ người cản
+  // bóng (L.arms) hoặc hai fan bật lên ăn mừng (L.fans)
+  const L = H.st && H.st.ll;
+  if (L) {
+    if (p === H.btu && L.arms) return L.arms;
+    if (L.fans && (p === H.ro || p === H.m10)) return L.fans;
+  }
   if (p === H.btu) return OFF_HIPS;                       // đứng sau bàn chống nạnh từ đầu tới cuối
   if (p === H.kid) return OFF_REST;
   const m = H.mode;
