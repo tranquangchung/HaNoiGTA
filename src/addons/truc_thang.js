@@ -11,6 +11,7 @@ const RIDE_S = 180;          // 3 minutes
 const VMAX = 25;             // m/s horizontal cap
 const AMIN = 8, AMAX = 90;   // altitude window
 const PAD_R = 9;             // pad disc radius
+const VHOME = 42;            // m/s on the way back by itself (was stuck at 5.4 = 20 km/h)
 const LAND_R = 5.5;          // must be over the H to finish landing
 
 const RADIO = [
@@ -375,9 +376,9 @@ export function create(ctx) {
       const err = wrapAng(want - s.heading);
       steer = clamp(err * 2, -1, 1);
       thr = dPad > 15 ? 0.7 : 0;
-      if (s.y < 62) { vyA = 5; } else if (dPad < 26) { phase = 'land'; autoLand = true; }
+      if (s.y < 62) { vyA = 11; } else if (dPad < 26) { phase = 'land'; autoLand = true; }
     } else if (phase === 'land') {
-      vyA = -3.5;
+      vyA = s.y - pad.y > 14 ? -10 : -3.5;           // quick down, soft on the last metres
       // keep nudging toward the H until touchdown; a 0 threshold here could
       // stall the heli on the pad ground just outside LAND_R (never lands)
       thr = dPad > LAND_R ? 0.5 : 0;
@@ -420,10 +421,10 @@ export function create(ctx) {
       moveBlocked(s, ox, oz, dt, thr > 0);
     } else if (phase === 'return' || phase === 'land') {
       s.heading += steer * 1.15 * dt;
-      const fx = Math.sin(s.heading), fz = Math.cos(s.heading);
-      const k = Math.exp(-0.9 * dt);
-      s.vx = s.vx * k + fx * thr * 7 * dt;
-      s.vz = s.vz * k + fz * thr * 7 * dt;
+      // fly straight at the pad: fast when far and above the roofs, easing off near it
+      const v = phase === 'land' ? Math.min(8, dPad * 0.8) : s.y < 45 ? Math.min(12, dPad * 0.8) : clamp(dPad * 0.6, 4, VHOME);
+      const k = 1 - Math.exp(-1.6 * dt), ux = dPad > 0.1 ? (pad.x - s.x) / dPad : 0, uz = dPad > 0.1 ? (pad.z - s.z) / dPad : 0;
+      s.vx += (ux * v - s.vx) * k; s.vz += (uz * v - s.vz) * k;
       s.vy = vyA === null ? (s.vy || 0) * Math.exp(-2.4 * dt) : vyA;
       const ox = s.x, oz = s.z;
       s.x += s.vx * dt; s.z += s.vz * dt; s.y += s.vy * dt;
@@ -433,7 +434,8 @@ export function create(ctx) {
 
     // clamp horizontal speed, store the true value for the HUD
     const sp = Math.hypot(s.vx, s.vz);
-    if (sp > VMAX) { s.vx *= VMAX / sp; s.vz *= VMAX / sp; }
+    const cap = phase === 'fly' ? VMAX : VHOME;
+    if (sp > cap) { s.vx *= cap / sp; s.vz *= cap / sp; }
     hudSpd = sp;
     s.speed = phase === 'parked' ? 0 : Math.max(hudSpd, 2);   // lie: hides street hints
     s.occupied = phase !== 'parked';
