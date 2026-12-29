@@ -1,6 +1,8 @@
 // src/addons/story_ch8.js
-// Chương 8 — Giang hồ là bể thính (nhiệm vụ 36–40). File SẠCH: không import gì cả —
-// mọi thứ lấy từ K (toolkit do khung story.js cấp). Xem CHUNG.md cho hợp đồng chương.
+// Chương 8 — Giang hồ là bể thính (nhiệm vụ 36–40). File SẠCH: không import tĩnh —
+// mọi thứ lấy từ K (toolkit do khung story.js cấp), ngoại lệ DUY NHẤT là import động
+// tro_nemdep.js cho minigame NÉM DÉP ở m39 (có .catch, thiếu là chơi thường).
+// Xem CHUNG.md cho hợp đồng chương.
 // Đạo cụ (camera rig, NPC đầu hói, cổng làng, chó, vệt đinh, xe vá) đều dùng geometry
 // MỚI mỗi lần tạo nên đăng ký qua K.addProp được (khung tự dispose khi kết thúc nhiệm vụ).
 // Nhiệm vụ nào có loại riêng (dog/nails) thì tự gọi K.hoso(vi, en, kind) trước khi
@@ -427,14 +429,16 @@ function endDeal(st) { st.talking = false; st.over = true; }
 
 // ------------------------------------------------------------------ nhiệm vụ 39 — Mang chó đi chơi 📒
 // Mượn con chó hay sủa của đối thủ ở làng ven đô (rìa phía bắc khu đô thị mới — bản đồ
-// không có POI Việt Hưng, xem báo cáo). Ba pha: 'go' — đạp xe tới giữa làng (beacon xanh);
+// không có POI Việt Hưng, xem báo cáo). Các pha: 'go' — đạp xe tới giữa làng (beacon xanh);
 // 'meet' — chú Chiến chủ chó vui vẻ cho mượn (hội thoại); 'flee' — cún ngồi sau xe, dân làng
-// cầm gậy dép đuổi theo; bị bắt thì mở hội thoại 3 lựa chọn (2 thoát: đuổi dân làng ra xa,
-// 1 phanh gấp: dép trúng xe = cún hoảng + miss). Miss đủ maxMiss là hỏng việc (fail).
-// Thắng: chở chó tới cổng làng (cách tâm làng gateD mét, hướng về chỗ Đại ca) khi đang
-// ngồi trên xe — gọi K.hoso(vi, en, 'dog') rồi mới succeed.
-// Đạo cụ dựng hình fresh qua K.THREE rồi addProp — mượn thước đo hình khối từ dogthief.js
-// (chó/dép/gậy/người) chứ KHÔNG import và không kích hoạt nhiệm vụ của nó.
+// cầm gậy dép đuổi theo; 'nemtalk'/'nemdep' — code164: gần cổng làng dân làng chặn đường
+// bằng sạp hàng, minigame NÉM DÉP (tro_nemdep.js, lượt chơi-Minh-dân làng, nhìn ngang);
+// 'gate' — sạp mở, chở cún ra cổng làng khi đang ngồi trên xe — K.hoso(vi, en, 'dog')
+// rồi succeed. Thua minigame (dính 3 phát) chỉ ném lại đoạn đó, không hỏng nhiệm vụ.
+// tro_nemdep.js import động (như story_ch2.js); nếu không nạp được (smoke/headless) thì
+// bỏ qua minigame, vẫn ra cổng được. Đạo cụ dựng hình fresh qua K.THREE rồi addProp.
+let NDP_MOD = null;
+import('./tro_nemdep.js').then((m) => { NDP_MOD = m; }).catch(() => null);
 const VILL_SHIRTS = [0xb5453c, 0x33507a, 0x3ad5a0, 0xc49a6c, 0x80868e];
 
 function boxIn(g, T, mat, sx, sy, sz, x, y, z) {
@@ -583,6 +587,75 @@ function dogCaught(st, def, K) {
     },
   });
 }
+// ---- minigame NÉM DÉP (code164): đối thoại mở màn + mount/pha gate ----
+function startNemdep(st, def, K) {
+  st.phase = 'nemtalk'; st.talking = true;
+  st.nd = { mod: NDP_MOD, G: null, handle: null };
+  K.talk([
+    { sp: 'Dân làng', vi: 'Thằng kia! Bỏ con chó xuống!' },
+    { sp: 'Minh', vi: 'Cháu mượn thật mà! Cháu có hỏi rồi!' },
+    { sp: 'Dân làng', vi: 'Trộm nào chẳng bảo thế! Bà con đâu, tháo dép ra!' },
+  ], { after: () => mountNemdep(st, def, K) });
+}
+function mountNemdep(st, def, K) {
+  st.talking = false; st.phase = 'nemdep';
+  const mod = st.nd.mod;
+  if (!mod || !K.ctx || !K.ctx.scene || !K.THREE || !K.THREE.Points) {
+    // headless/smoke: không mount được — bỏ qua minigame, ra cổng luôn
+    st.ndDone = true; st.nd = null; st.phase = 'gate'; st.winT = 0;
+    K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
+    return;
+  }
+  // sạp chặn cổng, đặt trong làng 8 m; +s hướng từ Minh về phía cổng
+  const dx = st.gx - st.cx, dz = st.gz - st.cz;
+  const d = Math.max(1, Math.hypot(dx, dz));
+  const ux = dx / d, uz = dz / d;
+  const O = { x: st.gx - ux * 8, z: st.gz - uz * 8 };
+  const G = mod.newGame((Math.random() * 1e9) | 0);
+  st.nd.G = G;
+  st.nd.handle = mod.mount(K, {
+    O, u: { x: ux, z: uz }, G,
+    villagers: (st.vills || []).map((v) => v.g),
+    onEvent: (ev, g) => ndEvent(st, def, K, ev, g),
+  });
+  if (st.h && st.h.grp) st.h.grp.visible = false;   // cún do mount vẽ, pax giữ nguyên ghế
+  K.setBeacon([]);
+  K.toast(mod.INSTR.vi, mod.INSTR.en, '#ffd166');
+}
+function ndEvent(st, def, K, ev, G) {
+  if (ev.t === 'lose') {
+    K.toast('Dính ba phát dép, cún nhảy xuống đứng về phe dân làng. Ném lại nhé!',
+      'Three sandals hit — the pup jumps down and sides with the villagers. Throw them back!', '#ff4d6d');
+    const nd = st.nd;
+    if (nd) {
+      const ng = nd.handle ? nd.handle.replay() : (nd.mod ? nd.mod.replayGame(G) : null);
+      if (ng) nd.G = ng;
+    }
+  } else if (ev.t === 'win') {
+    nemWin(st, def, K);
+  } else if (ev.t === 'hitMinh' && ev.type === 'ong') {
+    K.toast('Tổ ong trúng trán! Có cả vân.', 'Honeycomb slipper right on the forehead — you can even see the weave.', '#ff4d6d');
+  }
+}
+function nemWin(st, def, K) {
+  st.phase = 'nemwin'; st.talking = true;
+  K.talk([
+    { sp: 'Trưởng làng', vi: 'Khoan! Nó ném trả dép à? Trộm chó ai lại trả dép bao giờ!' },
+    { sp: 'Dân làng', vi: 'Ừ nhỉ. Mà trả đúng đôi nữa.' },
+    { sp: 'Trưởng làng', vi: 'Thế thì đi đi cháu. Chiều nhớ đưa nó về, với cả đưa hộ bác chiếc bên trái.' },
+  ], {
+    after: () => {
+      st.talking = false; st.phase = 'gate'; st.winT = 1.4;
+      K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
+      if (st.nd && st.nd.handle) st.nd.handle.openStall();
+    },
+  });
+}
+function finishNem(st, K) {
+  if (st.nd && st.nd.handle) { try { st.nd.handle.dispose(); } catch (e) { /* ignore */ } }
+  if (st.h && st.h.grp) st.h.grp.visible = true;
+  st.nd = null; st.ndDone = true;
+}
 function tickDog(h, st, def, K) {
   const P = def.params;
   if (st.over) return;
@@ -591,6 +664,45 @@ function tickDog(h, st, def, K) {
   if (st.phase === 'go') {
     st.dGoal = K.dist(st.cx, st.cz);
     if (st.dGoal < P.goR) ownerMeet(st, def, K);
+    return;
+  }
+  if (st.phase === 'nemdep') {
+    const nd = st.nd;
+    if (!nd) { st.phase = 'gate'; return; }
+    if (nd.handle) return;                    // trình duyệt: mount tự dẫn sim + event
+    const G = nd.G;
+    if (!G || G.over) return;
+    if (!nd.mod) { st.ndDone = true; st.nd = null; st.phase = 'gate'; st.winT = 0; return; }
+    let rem = h;
+    while (rem > 1e-6) { const s2 = Math.min(rem, 1 / 30); nd.mod.stepGame(G, s2); rem -= s2; }
+    for (const ev of nd.mod.drainEvents(G)) ndEvent(st, def, K, ev, G);
+    return;
+  }
+  if (st.phase === 'gate') {
+    if (st.winT > 0) {                        // chờ sạp mở ra (mount còn ghim người chơi)
+      st.winT -= h;
+      if (st.winT <= 0) finishNem(st, K);
+      return;
+    }
+    const dh = st.h;
+    if (dh && !dh.gone && dh.st !== 'seat') {
+      if (dh.st === 'idle' || dh.st === 'wait' || dh.st === 'home') {
+        if (K.onScooter() && K.speed() < 10
+          && K.dist(dh.grp.position.x, dh.grp.position.z) < 13) dh.board({});
+      }
+      return;
+    }
+    st.dGoal = K.dist(st.gx, st.gz);
+    if (st.dGoal < P.goalR) {
+      st.over = true;
+      const fin = () => {
+        K.hoso('Mượn chó đi chơi, trả lại nguyên vẹn',
+          'Joyride with the village pup — dog returned safe, bike unscratched', 'dog');
+        K.succeed([]);
+      };
+      if (dh && !dh.gone && dh.st === 'seat') { dh.alight({ after: fin }); return; }
+      fin();
+    }
     return;
   }
   if (st.phase !== 'flee') return;
@@ -615,6 +727,8 @@ function tickDog(h, st, def, K) {
   }
   if (st.dog) st.dog.position.set(K.px(), 0, K.pz());   // headless: prop cũ bám chân
   st.dGoal = K.dist(st.gx, st.gz);
+  // code164: gần cổng làng thì dân làng chặn đường — mở minigame NÉM DÉP
+  if (st.dGoal < (P.nemTrig || 26) && !st.nd && !st.ndDone) { startNemdep(st, def, K); return; }
   if (st.dGoal < P.goalR) {
     st.over = true;
     // LOI #56: cún nhảy xuống cổng, chạy bộ vào lề rồi mới kết — "trả nó nguyên vẹn".
@@ -655,6 +769,18 @@ function hudDog(st, def, en) {
   if (st.phase === 'meet') {
     return { prog: en ? 'Talking with the dog owner...' : 'Đang nói chuyện với chủ chó...', bar: -1 };
   }
+  if (st.phase === 'nemdep' || st.phase === 'nemtalk' || st.phase === 'nemwin') {
+    const nd = st.nd, G = nd && nd.G, mod = nd && nd.mod;
+    if (!G || !mod) return { prog: en ? 'Villagers block the gate!' : 'Dân làng chặn cổng!', bar: -1 };
+    const sand = mod.SANDALS[G.round % mod.SANDALS.length];
+    const wind = G.wind > 0.3 ? ' →' : (G.wind < -0.3 ? ' ←' : ' ·');
+    const prog = en
+      ? 'Sandal fight — down ' + G.down + '/4 · hits ' + G.hits + '/3 · ' + sand.en + ' · wind' + wind
+      : 'Ném dép — hạ ' + G.down + '/4 · dính ' + G.hits + '/3 · ' + sand.vi + ' · gió' + wind;
+    const bar = G.charging ? Math.max(0, Math.min(1, G.power))
+      : (G.phase === 'nemdep' ? Math.max(0, Math.min(1, (G.aimLeft == null ? 6 : G.aimLeft) / (mod.AIM_TIME || 6))) : 0);
+    return { prog, bar };
+  }
   return {
     prog: en ? 'Fleeing with the pup — gate ' + Math.round(st.dGoal || 0) + ' m (hit by slippers ' + (st.miss || 0) + '/' + P.maxMiss + ')'
       : 'Chở cún ra khỏi làng, còn ' + Math.round(st.dGoal || 0) + ' m tới cổng (dính dép ' + (st.miss || 0) + '/' + P.maxMiss + ')',
@@ -663,6 +789,10 @@ function hudDog(st, def, en) {
 }
 function endDog(st) {
   st.talking = false; st.over = true;
+  // code164: minigame NÉM DÉP có thể còn đang chạy (giveUp/fail/thắng) —
+  // dispose trả phím, camera, xe, dân làng về nguyên trạng trước khi cleanup.
+  if (st.nd && st.nd.handle) { try { st.nd.handle.dispose(); } catch (e) { /* ignore */ } }
+  st.nd = null;
   // LOI #56: visual chó do chương tự dựng — pax.dispose() chỉ gỡ mesh khỏi scene,
   // nên dispose geometry/material tại đây. T.end chạy TRƯỚC khi cleanupMission
   // dispose pax trong cùng một tác vụ đồng bộ, không có frame render nào ở giữa.
@@ -972,7 +1102,9 @@ export const TYPES = {
   ch8_live: { init: initLive, tick: tickLive, hud: hudLive, key: () => false, end: endLive },
   ch8_stern: { init: initStern, tick: tickStern, hud: hudStern, key: () => false, end: endStern },
   ch8_deal: { init: initDeal, tick: tickDeal, hud: hudDeal, key: () => false, end: endDeal },
-  ch8_dog: { init: initDog, tick: tickDog, hud: hudDog, key: () => false, end: endDog },
+  // _ndp: smoke/testInject module tro_nemdep thật (dynamic import không chạy được
+  // khi nạp file qua data-URL); trình duyệt thì import động tự nạp.
+  ch8_dog: { init: initDog, tick: tickDog, hud: hudDog, key: () => false, end: endDog, _ndp: (m) => { NDP_MOD = m; } },
   ch8_nails: { init: initNails, tick: tickNails, hud: hudNails, key: () => false, end: endNails },
 };
 
@@ -1080,8 +1212,8 @@ export const CHAPTER = {
       giver: {
         name: 'Đại ca Hàng Bạc', short: 'Đại ca',
         where: { vi: 'số 5 Hàng Bạc, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
-        objVi: 'Mượn con chó ở làng ven đô và chở nó ra cổng làng an toàn',
-        objEn: 'Borrow the dog in the fringe village and ride it out to the village gate safely',
+        objVi: 'Mượn con chó ở làng ven đô, ném trả dép cho dân làng rồi chở nó ra cổng làng',
+        objEn: 'Borrow the dog in the fringe village, throw the sandals back to the villagers, then ride out to the gate',
       },
       intro: [
         { sp: 'Đại ca', vi: 'Dạo này tối nào anh cũng phải về quê vợ. Con chó nhà bên sủa suốt đêm, ba hôm rồi anh chưa ngủ được. Em đưa nó đi chơi một hôm cho anh ngủ.' },
@@ -1089,15 +1221,15 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Đại ca mà cũng mất ngủ vì chó ạ? ...À em không hỏi, em không hỏi.' },
       ],
       objective: {
-        vi: 'Tới làng ven đô mượn con chó, rồi chở nó ra khỏi cổng làng. Dân làng tưởng trộm chó nên cầm dép chặn đường, dính dép 3 lần là thua.',
-        en: 'Ride to the fringe village, borrow the dog and carry it to the village gate. Let the sandal-wielding villagers catch you three times and the job is blown.',
+        vi: 'Tới làng ven đô mượn con chó rồi chở nó về. Dân làng tưởng trộm chó, ném dép chặn cổng: ném trả cho họ tin là được.',
+        en: 'Ride to the fringe village, borrow the dog and carry it home. The villagers think you are a dog thief and block the gate with sandals: throw them back to earn their trust.',
       },
-      params: { goR: 22, gateD: 170, goalR: 12, villSpd: 8.5, nVill: 4, catchR: 3.2, cool: 6, maxMiss: 3, nagCd: 5, pushD: 22 },
+      params: { goR: 22, gateD: 170, goalR: 12, nemTrig: 26, villSpd: 8.5, nVill: 4, catchR: 3.2, cool: 6, maxMiss: 3, nagCd: 5, pushD: 22 },
       success: [
         { sp: '', vi: 'Con chó đi chơi cả ngày, về lăn ra ngủ. Đêm ấy cả Đại ca cũng ngủ được.' },
       ],
       fail: [
-        { sp: '', vi: 'Dính ba phát dép, cún nhảy xuống chạy về nhà. Đêm ấy Đại ca lại thức trắng. Thử lại nhé!' },
+        { sp: '', vi: 'Bỏ giữa đường, cún chạy bộ về nhà chú Chiến. Đêm ấy Đại ca lại thức trắng. Thử lại nhé!' },
       ],
       joke: 'Con chó mê đi xe máy quá. Trả về rồi, nó ngồi ở cổng đợi Minh tới đón tiếp.',
       captions: [
