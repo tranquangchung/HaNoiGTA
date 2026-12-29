@@ -551,6 +551,7 @@ export function create(ctx) {
   }
 
   function update(h) {
+    if (fill && ps.dead) endFill('off');     // fainted at the pump: the hose must not run on
     if (!ctx.state.started || ps.dead) return;
     const dt0 = ctx.state.dayT || 0;         // day wrap -> free tow re-arms
     if (dt0 < lastDayT) towDay++;

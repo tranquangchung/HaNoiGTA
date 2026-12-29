@@ -524,6 +524,12 @@ export function createRace(ctx) {
       }
       return;
     }
+    const pd = pState();
+    if (pd && pd.dead && state.phase !== 'done') {   // fainted mid-race: the race must not wait forever
+      cancel();
+      toast('Đã bỏ cuộc đua', 'Race quit', '#ff9d5c');
+      return;
+    }
     if (state.phase === 'count') {
       state.countdown = Math.max(0, state.countdown - dt);
       const w = Math.ceil(state.countdown + 1e-9);

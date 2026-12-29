@@ -1453,7 +1453,7 @@ export function create(ctx) {
   }
 
   // ---------------- per-frame visuals ----------------
-  let visT = 0, prevDayT = ctx.state.dayT;
+  let visT = 0, prevDayN = ctx.state.dayN || 0;
   function updateVisuals() {
     const pp = playerPos();
     const hr = clockH();
@@ -1627,14 +1627,14 @@ export function create(ctx) {
       updateJob(h);
       updateThief(h);
       updateCheer(h);
-      // new game day (dayT wrapped at 06:00): job summary + reset
-      if (ctx.state.dayT < prevDayT - 0.5) {
+      // new game day (06:00, or a sleep until morning): job summary + reset
+      if ((ctx.state.dayN || 0) !== prevDayN) {
         if (job.on) daySummary('hết ngày / end of day');
         else newBestDay(S.today.earned);
         S.today = { served: 0, earned: 0, tips: 0, lost: 0 };
         dirty = true;
       }
-      prevDayT = ctx.state.dayT;
+      prevDayN = ctx.state.dayN || 0;
       saveT += h;
       if (dirty && saveT > 3) { saveT = 0; save(); }
     },
@@ -1719,7 +1719,7 @@ export function create(ctx) {
       get run() { return TUN.run; },
       tipsyLevel,
       clock: clockH,
-      setHour(hh) { ctx.state.dayT = (((hh - 6) % 24) + 24) % 24 / 24; prevDayT = ctx.state.dayT; updateVisuals(); },
+      setHour(hh) { ctx.state.dayT = (((hh - 6) % 24) + 24) % 24 / 24; updateVisuals(); },
       buy(id, itemId) {
         const p = placeById(id); if (!p) return 'noplace';
         const it = p.d.items.find((i) => i.id === itemId) || p.d.items[0];

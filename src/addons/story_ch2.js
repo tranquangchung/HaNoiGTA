@@ -727,8 +727,8 @@ export const TYPES = {
           const pct = Math.max(0, Math.round(st.broth));
           const pay = Math.round(P.pay * Math.max(0, st.broth) / P.broth0);
           K.addMoney(pay);
-          K.toast('Giao phở đúng giờ, còn nóng hổi. Tiền bo: ' + pay + 'đ (nước dùng còn ' + pct + '%).',
-            'Delivered hot on time. Tip: ' + pay + ' (broth left ' + pct + '%).', '#8aff6a');
+          K.toast('Giao phở đúng giờ, còn nóng hổi. Tiền bo: ' + pay.toLocaleString('vi-VN') + 'đ (nước dùng còn ' + pct + '%).',
+            'Delivered hot on time. Tip: ' + pay.toLocaleString('vi-VN') + '₫ (broth left ' + pct + '%).', '#8aff6a');
           K.succeed();
           return;
         }

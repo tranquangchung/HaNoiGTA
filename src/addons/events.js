@@ -187,7 +187,7 @@ export function create(ctx) {
   // ---------------- state ----------------
   let ev = null;                 // the active event
   let cd = 40;                   // seconds until the next random event
-  let day = 0, lastDayT = ctx.state.dayT;
+  let day = 0, lastDayN = null;
   let puppetPaidDay = -1;
   const stats = { spawned: 0, done: 0, failed: 0, timeout: 0, cancelled: 0 };
   let lastAttack = 0;
@@ -527,6 +527,8 @@ export function create(ctx) {
         e.phase = 'carry';
         root.remove(bagMesh);
         e.mx = e.victim.x; e.mz = e.victim.z;
+        // the chase may have led far away: measure the cut-off from here
+        e.farD = Math.hypot(ps.x - e.mx, ps.z - e.mz) + 120;
         toast('Mang túi trả lại cho chị ấy', 'Bring the bag back to its owner', '#ffd54a');
       }
     } else if (e.phase === 'carry') {
@@ -582,8 +584,10 @@ export function create(ctx) {
     if (!ctx.state.started) return;
     // in-game day counter (dayT wraps at 06:00)
     const dt0 = ctx.state.dayT;
-    if (dt0 < lastDayT - 0.5) day++;
-    lastDayT = dt0;
+    // dayN also counts sleeping through the afternoon, which is no big dayT drop
+    const dn = ctx.state.dayN || 0;
+    if (lastDayN !== null && dn > lastDayN) day += dn - lastDayN;
+    lastDayN = dn;
     setWalking(walkingWanted());
     if (walk.on && walk.rend) stepWalking(h);
 
@@ -602,7 +606,7 @@ export function create(ctx) {
       }
       if (e.timeout && e.t > e.timeout) {
         end('timeout', NAMES[e.kind][0] + ' — hết thời gian', NAMES[e.kind][1] + ' — time is up');
-      } else if (e.kind !== 'puppet' && Math.hypot(ps.x - e.mx, ps.z - e.mz) > 220) {
+      } else if (e.kind !== 'puppet' && Math.hypot(ps.x - e.mx, ps.z - e.mz) > Math.max(220, e.farD || 0)) {
         // VIEC #1: gone at 220 m (was 450). code32: name the event that was
         // missed; if the player never came near (>130 m) it ends in silence.
         if (e.minD > 130) end('cancel', null, null);
@@ -614,7 +618,7 @@ export function create(ctx) {
       else if (e.kind === 'puppet') updPuppet(e, h);
     } else if (!busy()) {
       const hr = hourOf(ctx.state.dayT);
-      if (hr >= 19 && hr < 22 && Math.hypot(ps.x - STAGE.x, ps.z - STAGE.z) < 300) spawn('puppet');
+      if (hr >= 19 && hr < 22 && Math.hypot(ps.x - STAGE.x, ps.z - STAGE.z) < 200) spawn('puppet');   // inside the 220 m cut-off, or it is announced and cancelled at once
       // VIEC code136: khuya 23:00-06:00 phố vắng — không sinh sự kiện đường phố
       // mới (nạn nhân đứng một mình 2 giờ đêm là vô lý); sự kiện đang chạy vẫn chạy hết
       else if (hr >= 6 && hr < 23) {

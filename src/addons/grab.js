@@ -422,7 +422,7 @@ export function create(ctx) {
   function tryRegister() {
     const ph = (ctx.addons || []).find((a) => a.id === 'phone');
     if (!ph || typeof ph.registerApp !== 'function' || api.phoneApp) return;
-    api.phoneApp = !!ph.registerApp({ id: 'grab', icon: '🟢', vi: 'Grap', en: 'Grap ride', bg: 'linear-gradient(135deg,#00c853,#00873a)', open: () => page });
+    api.phoneApp = !!ph.registerApp({ id: 'grab', icon: '🛵', vi: 'Gọi Grap', en: 'Grap ride', bg: 'linear-gradient(135deg,#00c853,#00873a)', open: () => page });
   }
 
   // minimap: driver dot + destination flag
