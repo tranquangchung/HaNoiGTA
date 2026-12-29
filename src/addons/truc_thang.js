@@ -3,7 +3,7 @@
 // Flight: arrows steer, Space climbs, Shift descends; auto-hover when hands off.
 // No crash/damage: buildings push you out gently, map edge turns you back.
 import { LAYOUT } from '../core/00_const.js';
-import { addSpots } from './mapicons.js';
+import { drawIcon, addSpots } from './mapicons.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const FEE = 200000;          // dong per ticket
@@ -63,7 +63,12 @@ export function create(ctx) {
         let gy = 0;
         try { gy = city.groundY(x, z); } catch { gy = NaN; }
         if (!isFinite(gy) || gy > 6) continue;
-        if (city.waterAt && city.waterAt(x, z)) continue;
+        let wet = false;                             // dry under the whole pad and a few steps around it
+        for (let k = 0; k < 9 && !wet; k++) {
+          const q = k * Math.PI / 4, d = k < 8 ? PAD_R + 5 : 0;
+          wet = !!(city.waterAt && city.waterAt(x + Math.cos(q) * d, z + Math.sin(q) * d));
+        }
+        if (wet) continue;
         const hits = city.colliders ? city.colliders.query(x, z, PAD_R + 4) : [];
         if (hits.some((b) => b.maxy > gy + 0.4 && b.miny < gy + 3)) continue;
         return { x, z, y: gy };
@@ -74,9 +79,26 @@ export function create(ctx) {
   const bd = LAYOUT.baDinh || { x: -620, z: 120 };
   const pads = [
     Object.assign(clearSpot(bd.x + 150, bd.z, 40, 150), { name: 'Bãi Ba Đình' }),
-    Object.assign(clearSpot(1120, -300, 10, 60), { name: 'Bãi sông Hồng' }),
+    Object.assign(clearSpot(980, -300, 0, 90), { name: 'Bãi sông Hồng' }),
   ];
-  try { addSpots('heli', pads.map((p) => ({ x: p.x, z: p.z, name: p.name }))); } catch { /* map off */ }
+  addSpots('pad', pads.map((p) => ({ x: p.x, z: p.z, name: p.name })));
+  if (hud && hud.addMapLayer) {
+    hud.addMapLayer((g, W2M, S, big) => {
+      const k = S / 360, name = hud.lang === 'en' ? 'Helipad' : 'Bãi trực thăng';
+      for (const p of pads) {
+        const [x, y] = W2M(p.x, p.z);
+        if (x < -10 || y < -10 || x > S + 10 || y > S + 10) continue;
+        if (!big && g.miniOK && !g.miniOK('pad', p.x, p.z)) continue;
+        drawIcon(g, 'pad', x, y, (big ? 7 : 8) * k);
+        if (g.note) g.note(x, y, 7 * k, name);
+        if (big) {
+          g.fillStyle = '#d9ccff'; g.font = '700 ' + Math.round(11 * k * 2.2) + 'px sans-serif';
+          g.textAlign = 'left'; g.textBaseline = 'middle';
+          g.needName = true; g.fillText(name, x + 8 * k, y); g.needName = false;
+        }
+      }
+    });
+  }
 
   // ---------------- pad visuals: 4 draws each (disc, windsock, lights, seller)
   const padGroup = new THREE.Group();
@@ -235,18 +257,31 @@ export function create(ctx) {
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
         const s = o.geometry.boundingBox.getSize(new THREE.Vector3());
         const w = o.getWorldScale(new THREE.Vector3());
-        const ws = [s.x * w.x, s.y * w.y, s.z * w.z];
+        const ws = [Math.abs(s.x * w.x), Math.abs(s.y * w.y), Math.abs(s.z * w.z)];   // a mirrored part has a negative scale
         let mi = 0;
         if (ws[1] < ws[mi]) mi = 1;
         if (ws[2] < ws[mi]) mi = 2;
         const rest = ws.filter((_, i) => i !== mi);
-        const big = Math.max(rest[0], rest[1]);
-        if (big > 0.5 && ws[mi] < big * 0.22) glbRotors.push({ mesh: o, axis: 'xyz'[mi], r: big, speed: 0 });
+        const big = Math.max(rest[0], rest[1]), mid = Math.min(rest[0], rest[1]);
+        // a disc is thin AND about as wide as it is long; the long slim cabin is not one
+        if (big > 0.5 && mid > big * 0.6 && ws[mi] < mid * 0.35) glbRotors.push({ mesh: o, axis: 'xyz'[mi], r: big, speed: 0 });
       });
       glbRotors.sort((a, b) => b.r - a.r);          // widest disc = main rotor
       if (glbRotors.length > 2) glbRotors.length = 2;
       if (glbRotors[0]) glbRotors[0].speed = 24;
       if (glbRotors[1]) glbRotors[1].speed = -38;   // tail rotor counter-spins
+      // three blades: the box centre is not the hub, so hang each disc on a pivot at the hub
+      for (const r of glbRotors) {
+        const o = r.mesh, P = o.geometry.attributes.position, hub = new THREE.Vector3(), v = new THREE.Vector3();
+        for (let i = 0; i < P.count; i++) hub.add(v.fromBufferAttribute(P, i));
+        hub.divideScalar(P.count);
+        const pv = new THREE.Group();
+        pv.position.copy(hub).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position);
+        pv.quaternion.copy(o.quaternion); pv.scale.copy(o.scale);
+        o.parent.add(pv); pv.add(o);
+        o.position.copy(hub).negate(); o.quaternion.identity(); o.scale.set(1, 1, 1);
+        r.body = o; r.mesh = pv;
+      }
       tiltG.add(heliMesh);
       for (const m of fbParts) m.visible = false;   // GLB replaces the fallback
     }, undefined, () => { /* keep the fallback */ });
@@ -260,6 +295,7 @@ export function create(ctx) {
       aabb: { minX: 0, minZ: 0, maxX: 0, maxZ: 0 } },   // player.update reads vs.aabb (30_player.js:1732)
     dims: { r: 2.6, seatY: 0.5, seatZ: 0.8 },
     seatLocal: new THREE.Vector3(0, 0.5, 0.8),
+    closedCabin: true,        // the pilot is inside, not on the roof
     onWater: true,            // skip town-edge clamp and the water net
     honk() {}, idle() {}, dispose() {},
     update(dt, cmd) { heliPhysics(dt, cmd || {}); },
@@ -290,23 +326,29 @@ export function create(ctx) {
     return edgeBox;
   }
 
-  // gentle push out of building/bridge/tree boxes: no crash, no wedging
-  function pushOut(s) {
-    if (!city.colliders) return;
-    const R = 2.0;
-    const hits = city.colliders.query(s.x, s.z, R + 3) || [];
-    for (const b of hits) {
-      if (b.maxy < s.y - 1 || b.miny > s.y + 1.8) continue;   // above/below us
-      const x0 = b.minx - R, x1 = b.maxx + R, z0 = b.minz - R, z1 = b.maxz + R;
-      if (s.x <= x0 || s.x >= x1 || s.z <= z0 || s.z >= z1) continue;
-      const dx0 = s.x - x0, dx1 = x1 - s.x, dz0 = s.z - z0, dz1 = z1 - s.z;
-      const m = Math.min(dx0, dx1, dz0, dz1);
-      const B = 0.45;                       // VIEC code130: bounce off gently, never wedge
-      if (m === dx0) { s.x = x0; s.vx = Math.max(Math.abs(s.vx) * B, 1.5); s.vz *= 0.6; }
-      else if (m === dx1) { s.x = x1; s.vx = -Math.max(Math.abs(s.vx) * B, 1.5); s.vz *= 0.6; }
-      else if (m === dz0) { s.z = z0; s.vz = Math.max(Math.abs(s.vz) * B, 1.5); s.vx *= 0.6; }
-      else { s.z = z1; s.vz = -Math.max(Math.abs(s.vz) * B, 1.5); s.vx *= 0.6; }
+  // houses, bridges, trees: never enter the box, slide along the wall instead.
+  // Holding forward against a wall lifts the aircraft over the roof.
+  const HR = 2.0;
+  function solidTop(x, y, z) {                       // top of whatever is in the way, or null
+    let top = null;
+    for (const b of (city.colliders && city.colliders.query(x, z, HR + 3)) || []) {
+      if (b.maxy < y - 1 || b.miny > y + 1.8) continue;   // above/below us
+      if (x <= b.minx - HR || x >= b.maxx + HR || z <= b.minz - HR || z >= b.maxz + HR) continue;
+      if (top === null || b.maxy > top) top = b.maxy;
     }
+    return top;
+  }
+  function moveBlocked(s, ox, oz, dt, push) {
+    const top = solidTop(s.x, s.y, s.z);
+    if (top === null) return;
+    if (solidTop(ox, s.y, oz) !== null) {            // came down onto a roof: rest on top of it
+      s.y = Math.min(s.y + 12 * dt, top + 1.05); s.vy = Math.max(0, s.vy);
+      return;
+    }
+    if (solidTop(s.x, s.y, oz) === null) { s.z = oz; s.vz *= -0.25; }
+    else if (solidTop(ox, s.y, s.z) === null) { s.x = ox; s.vx *= -0.25; }
+    else { s.x = ox; s.z = oz; s.vx *= -0.25; s.vz *= -0.25; }
+    if (push) { s.y += 7 * dt; s.vy = Math.max(s.vy, 0); }
   }
 
   const wrapAng = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -373,8 +415,9 @@ export function create(ctx) {
         s.vx *= Math.exp(-1.2 * dt); s.vz *= Math.exp(-1.2 * dt);
         if (!edgeSaid) { edgeSaid = true; toast('Hết địa bàn rồi, quay về thôi.', 'Map edge — turning back.', '#ffd27f'); }
       } else edgeSaid = false;
+      const ox = s.x, oz = s.z;
       s.x += s.vx * dt; s.z += s.vz * dt;
-      pushOut(s);
+      moveBlocked(s, ox, oz, dt, thr > 0);
     } else if (phase === 'return' || phase === 'land') {
       s.heading += steer * 1.15 * dt;
       const fx = Math.sin(s.heading), fz = Math.cos(s.heading);
@@ -382,9 +425,10 @@ export function create(ctx) {
       s.vx = s.vx * k + fx * thr * 7 * dt;
       s.vz = s.vz * k + fz * thr * 7 * dt;
       s.vy = vyA === null ? (s.vy || 0) * Math.exp(-2.4 * dt) : vyA;
+      const ox = s.x, oz = s.z;
       s.x += s.vx * dt; s.z += s.vz * dt; s.y += s.vy * dt;
       if (pad && s.y < pad.y + 1.2) s.y = pad.y + 1.2;
-      pushOut(s);
+      moveBlocked(s, ox, oz, dt, true);
     }
 
     // clamp horizontal speed, store the true value for the HUD
@@ -697,5 +741,6 @@ export function create(ctx) {
   }
   function start() { camInit = false; }
 
+  heli.debugRotors = () => glbRotors.map((r) => ({ name: r.body.name, speed: r.speed, axis: r.axis, r: +r.r.toFixed(1) }));
   return { id: 'truc_thang', key, start, update, frame, help, debug, _heli: heli };
 }

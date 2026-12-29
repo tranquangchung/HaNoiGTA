@@ -140,6 +140,11 @@ const GLYPH = {
     g.lineTo(r * 0.3, r * 0.1); g.lineTo(r * 0.55, r * 0.45); g.stroke();
     g.beginPath(); g.moveTo(r * 0.3, r * 0.1); g.lineTo(r * 0.45, -r * 0.55); g.stroke();
   },
+  // helipad: the big H painted on the ground
+  pad(g, r) {
+    g.fillRect(-r * 0.55, -r * 0.65, r * 0.3, r * 1.3); g.fillRect(r * 0.25, -r * 0.65, r * 0.3, r * 1.3);
+    g.fillRect(-r * 0.4, -r * 0.15, r * 0.8, r * 0.3);
+  },
   // helicopter (police pursuit)
   heli(g, r) {
     g.lineWidth = r * 0.2;
@@ -190,6 +195,7 @@ export const MAP_ICONS = [
   { key: 'bag',      vi: 'Phố nghề / cửa hàng', en: 'Shops / market', col: '#f2c230', glyph: 'bag' },
   { key: 'boat',     vi: 'Bến thuyền',      en: 'Boat dock',        col: '#38a0ff', glyph: 'boat' },
   { key: 'train',    vi: 'Ga metro',        en: 'Metro station',    col: '#18a058', glyph: 'train' },
+  { key: 'pad',      vi: 'Bãi trực thăng',  en: 'Helipad',          col: '#7c4dff', glyph: 'pad' },
   { key: 'stamp',    vi: 'Con tem',         en: 'Stamp',            col: '#e8b84b', glyph: 'stamp' },
   { key: 'ride',     vi: 'Xe của bạn',      en: 'Your vehicle',     col: '#e53935', glyph: 'ride' },
   { key: 'rival',    vi: 'Đối thủ đua',     en: 'Rival racer',      col: '#f9a825', glyph: 'rival' },
