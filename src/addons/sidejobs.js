@@ -447,7 +447,7 @@ export function create(ctx) {
       for (const s of m.spots) if (!s.got && (!m.next || distXZ(pp.x, pp.z, s.x, s.z) < distXZ(pp.x, pp.z, m.next.x, m.next.z))) m.next = s;
       if (m.next && ctx.story && ctx.story.errand) {
         m.card = ctx.story.errand({ x: m.next.x, z: m.next.z, label: 'Khách nhận cam', title: 'Giao cam đền bà Sáu',
-          obj: 'Túi ' + (m.got + 1) + '/' + m.spots.length + ': đi theo mũi tên, chạy sát lá cờ cam là giao xong', prog: '' });
+          obj: 'Túi ' + (m.got + 1) + '/' + m.spots.length + ': đi theo lá cờ trên bản đồ, chạy sát lá cờ cam là giao xong', prog: '' });
       }
     }
     if (m.card) m.card.prog = 'còn ' + Math.ceil(m.t) + ' giây';

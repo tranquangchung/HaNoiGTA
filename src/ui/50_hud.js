@@ -1367,11 +1367,11 @@ export function createHUD(ctx) {
       if (mk.some((m) => m.kind === want)) return true;
       // l4 muc 2 (b): the story dest star is drawn by story.js, not by markers()
       if (key === 'dest' && ctx.story && ctx.story.debug) {
-        const i = ctx.story.debug.info(); return !!(i && i.dest);
+        const i = ctx.story.debug.info(); return !!(i && i.dest && (i.phase === 'active' || ctx.story.flagOn || ctx.story.errandNow));
       }
       return false;
     }
-    if (key === 'giver') return hasGuide('giver');   // l4 muc 2: story giver registered
+    if (key === 'giver') return false;   // no badge any more: the player asks for a flag
     return false;
   }
   const YOU_ROW = { key: null, vi: 'Bạn ở đây', en: 'You are here', d: (g) => {

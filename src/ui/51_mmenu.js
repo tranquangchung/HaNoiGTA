@@ -806,8 +806,9 @@ export function createMissionMenu(ctx) {
       if (st === 'done') { replayStory(m); return; }
       if (busy && st === 'spot') { guideNow(); return; }   // already on it: show the way instead of "go and start it"
       if (st === 'spot') {
-        const g = m.giver || {};
-        toastIt('Gặp ' + gShort(g) + ' để bắt đầu — ' + (gWhere(g) || '?') + ' (Q khi ở gần)',
+        const g = m.giver || {}, S = ctx.story;
+        if (S && S.toggleFlag && !S.toggleFlag()) { toastIt('Đã cất cờ trên bản đồ', 'Flag removed', 0xffd54a); close(); return; }
+        toastIt('Đã cắm cờ vàng trên bản đồ. Gặp ' + gShort(g) + ' để bắt đầu — ' + (gWhere(g) || '?') + ' (Q khi ở gần)',
           'Talk to the giver to start', 0xffd54a);
         close();
         return;
@@ -833,6 +834,7 @@ export function createMissionMenu(ctx) {
       // VIEC code86: mission route line is OFF by default (it used to always
       // show and overlap the yellow Grap drop route) — the button now toggles it
       const st = ctx.story;
+      if (st && st.toggleFlag && !st.flagOn) st.toggleFlag(true);
       const on = st && typeof st.toggleGuideRoute === 'function' ? !!st.toggleGuideRoute() : false;
       toastIt(on ? 'Đã BẬT chỉ đường — tuyến vàng tới đích hiện trên bản đồ'
         : 'Đã TẮT chỉ đường',
