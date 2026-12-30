@@ -103,12 +103,12 @@ export function streetPath(roads, from, to) {
   const adj = N.map(() => []);
   E.forEach((e, i) => { if (e.rail) return; const d = Math.hypot(N[e.a].x - N[e.b].x, N[e.a].z - N[e.b].z); if (d < 1) return; adj[e.a].push([e.b, d, i]); adj[e.b].push([e.a, d, i]); });
   const near = (p) => { let b = -1, bd = 1e9; N.forEach((n, i) => { const d = Math.hypot(n.x - p.x, n.z - p.z); if (adj[i].length && d < bd) { bd = d; b = i; } }); return b; };
-  const flood = (src) => {
+  const flood = (src, ban) => {
     const D = new Map([[src, 0]]), via = new Map(), open = new Set([src]);
     while (open.size) {
       let u = -1; for (const i of open) if (u < 0 || D.get(i) < D.get(u)) u = i;
       open.delete(u); if (D.get(u) > AIM * 1.3) continue;
-      for (const [v, d, e] of adj[u]) { const nd = D.get(u) + d; if (!D.has(v) || nd < D.get(v)) { D.set(v, nd); via.set(v, [u, e]); open.add(v); } }
+      for (const [v, d, e] of adj[u]) { if (ban && ban.includes(e)) continue; const nd = D.get(u) + d; if (!D.has(v) || nd < D.get(v)) { D.set(v, nd); via.set(v, [u, e]); open.add(v); } }
     }
     return { D, via };
   };
@@ -121,6 +121,15 @@ export function streetPath(roads, from, to) {
     const p = walk(A, m, a), q = walk(B, m, b);
     if (p.es.some((e) => q.es.includes(e))) continue;     // no turning round in the middle of a street
     bs = score; best = p.ns.reverse().concat(q.ns.slice(1));
+  }
+  // the booth is next door to the bar: go round the block, out one way and back another
+  if (!best || bs > 90) {
+    const far = [...A.D].filter(([m, d]) => m !== a && d > AIM * 0.25 && d < AIM * 0.65).sort((p, q) => Math.abs(p[1] - AIM / 2) - Math.abs(q[1] - AIM / 2)).slice(0, 14);
+    for (const [m, da] of far) {
+      const p = walk(A, m, a), F = flood(b, p.es); if (!F.D.has(m)) continue;
+      const score = Math.abs(da + F.D.get(m) - AIM); if (score >= bs) continue;
+      bs = score; best = p.ns.slice().reverse().concat(walk(F, m, b).ns.slice(1));
+    }
   }
   return (best || [a, b]).map((i) => ({ x: N[i].x, z: N[i].z }));
 }
