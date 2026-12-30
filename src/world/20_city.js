@@ -1918,11 +1918,13 @@ export function buildCity(THREE, opts = {}) {
       rng();                                         // was the random side
       const side = ci % 2 ? 1 : -1;                  // -1 west strip, +1 east strip
       const x0 = 560 + side * 2.45;
-      trainCafes.push({ x: x0, z });
+      const tc = { x: x0, z, side, stools: [] };
+      trainCafes.push(tc);
       LI.goods.push({ x: x0, y: 0.45, z, ry: rng() * 0.6, sx: 0.72, sy: 0.56, sz: 0.56, c: 0x8a6f4c });
       const nS = 4 + ((rng() * 3) | 0);
       for (let s = 0; s < nS; s++) {
         const a = (s / nS) * TAU + rng() * 0.5;
+        tc.stools.push({ x: x0 + Math.cos(a) * 0.6, z: z + Math.sin(a) * 1.2 });
         LI.stool.push({ x: x0 + Math.cos(a) * 0.6, y: 0.28, z: z + Math.sin(a) * 1.2,
                         ry: rng() * TAU, c: stoolCols[(rng() * stoolCols.length) | 0] });
       }

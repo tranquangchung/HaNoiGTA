@@ -241,10 +241,11 @@ export function create(ctx) {
   ];
   function openShop() {
     if (!ctx.hud || !ctx.hud.shopOpen) return false;
-    ctx.hud.shopOpen(MENU.map((m) => ({ id: m.id, vi: m.vi, en: m.en, cost: m.cost })), (it) => doBuy(it.id));
+    ctx.hud.shopOpen(MENU.map((m) => ({ id: m.id, vi: m.vi, en: m.en, cost: m.cost })).concat(S.seat ? [] : [{ id: 'ngoi', vi: 'Ngồi chơi thôi, chưa uống gì', en: 'Just sit for a while', cost: 0 }]), (it) => doBuy(it.id));
     return true;
   }
   function doBuy(id) {
+    if (id === 'ngoi') { const p = ps(), c = nearestCafe(p.x, p.z, 6); if (c && !S.seat) { if (ctx.hud.shopClose) ctx.hud.shopClose(); trySit(c); } return true; }
     const m = MENU.find((q) => q.id === id);
     if (!m) return false;
     const st = ps();   // player state (money/health live here — NOT ctx.state)
@@ -263,9 +264,8 @@ export function create(ctx) {
     m.id === 'trung' ? 'Egg coffee' : 'Iced tea');
     const c = nearestCafe(st.x, st.z, 6);
     if (c && !S.seat) {                         // a drink comes with a stool
-      const w = sitWhy();
-      if (w) toast(w, 'Not allowed to sit right now');
-      else { if (ctx.hud.shopClose) ctx.hud.shopClose(); sitDown(c); }
+      if (!sitWhy() && ctx.hud.shopClose) ctx.hud.shopClose();
+      trySit(c);
     }
     return true;
   }
@@ -280,6 +280,20 @@ export function create(ctx) {
     }
     return best;
   }
+  // the plastic stools along the whole street: sit on any of them, nothing to buy
+  const benches = [];
+  for (const tc of (ctx.city && ctx.city.pois && ctx.city.pois.trainCafes) || []) {
+    for (const q of tc.stools || []) {
+      if (Math.abs(q.x - RAIL_X) < 2.3 || blocked(q.x, q.z, 0.3)) continue;      // too near the rails, or inside a wall
+      benches.push({ id: 'ghe', free: true, seat: { x: q.x, z: q.z, h: -tc.side * Math.PI / 2 }, tab: { x: q.x, z: q.z }, z: q.z });
+    }
+  }
+  function nearestBench(x, z, r) {
+    let b = null, bd = r;
+    for (const q of benches) { const d = Math.hypot(q.seat.x - x, q.seat.z - z); if (d < bd) { bd = d; b = q; } }
+    return b;
+  }
+  function trySit(c) { const w = sitWhy(); if (w) { toast(w, 'Not allowed to sit right now'); return false; } sitDown(c); return true; }
   // one short sentence per blocked reason (#4)
   function sitWhy() {
     const story = ctx.story;
@@ -422,11 +436,12 @@ export function create(ctx) {
     if (ctx.addons && ctx.nearby && ctx.nearby.register) {
       ctx.nearby.register({
         id: 'photaucf', key: 'KeyB', r: 4.6,
-        pos() { const p = ps(); if (!p) return null; const c = nearestCafe(p.x, p.z, 30); return c ? c.tab : null; },
+        pos() { const p = ps(); if (!p) return null; const c = S.seat || nearestBench(p.x, p.z, 2) || nearestCafe(p.x, p.z, 30); return c ? c.tab : null; },
         text() {
           const p = ps();
           if (!p) return null;
           if (S.seat) return 'B: rời ghế';
+          if (p.onFoot && nearestBench(p.x, p.z, 2)) return 'B: ngồi xuống ghế nhựa';
           const c = nearestCafe(p.x, p.z, 4.6);
           return c ? 'B: gọi món — cà phê đường tàu' : null;
         },
@@ -441,6 +456,8 @@ export function create(ctx) {
         act() {
           if (S.seat) { standUp(true); return true; }
           const p = ps();
+          const q = p && p.onFoot && nearestBench(p.x, p.z, 2);
+          if (q) return trySit(q);
           const c = p && nearestCafe(p.x, p.z, 4.6);
           if (!c) return false;
           return openShop();
@@ -507,6 +524,7 @@ export function create(ctx) {
       eta: () => trNext(),
       state: () => ({
         phase: api.phase, shots: S.shots, hasDrink: S.hasDrink, photoCd: +S.photoCd.toFixed(1), lastPost: S.lastPost,
+        benches: benches.map((q) => [+q.seat.x.toFixed(2), +q.seat.z.toFixed(1)]),
         cafes: cafes.map((c) => ({ id: c.id, z: c.z, seat: { x: +c.seat.x.toFixed(2), z: c.seat.z }, pull: +c.pull.toFixed(2), shout: c.shout })),
       }),
     },
