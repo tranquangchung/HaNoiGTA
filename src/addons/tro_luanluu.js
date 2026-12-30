@@ -575,7 +575,8 @@ function removeBar(L) {
 }
 
 function nextKick(L, st, K) {
-  if (L.kick >= 5) { endSet(L, st, K); return; }
+  // decided already: three in, or too few kicks left to get there
+  if (L.kick >= 5 || L.goals >= 3 || L.goals + 5 - L.kick < 3) { endSet(L, st, K); return; }
   L.kick++;
   seedKick(L);
   L.time = 0; L.aim = 0; L.power = 0; L.powT = 0; L.lean = 0;
@@ -710,10 +711,11 @@ const LU = {
   hud: function (st, def, en) {
     const L = st.ll;
     if (!L || L.done) return null;
+    const again = L.set > 1 ? (en ? 'Try ' : 'Lượt ') + L.set + ' · ' : '';
     // panel khi đá chỉ hiện 2 dòng này (obj + prog), VIEC vòng 2 #5
     return {
       obj: en ? 'Take 5 penalties — score 3 to win' : 'Đá 5 quả, vào 3 quả là thắng',
-      prog: en ? ('Kick ' + L.kick + '/5 · Scored ' + L.goals + '/3') : ('Quả ' + L.kick + '/5 · Vào ' + L.goals + '/3'),
+      prog: en ? (again + 'Kick ' + L.kick + '/5 · Scored ' + L.goals + '/3') : (again + 'Quả ' + L.kick + '/5 · Vào ' + L.goals + '/3'),
       bar: L.goals / 3,
     };
   },

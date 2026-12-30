@@ -615,7 +615,7 @@ try {
     assert.strictEqual(r.lastT, 7, 'tension tại lượt 5 = 7 (28→21→14→7)');
     assert.ok(r.guard < 3000, 'luân lưu phải xong trong ~150s sim, không kẹt');
     assert.strictEqual(r.llSets, 1, 'thắng ngay set 1 → không phải đá lại');
-    assert.strictEqual(r.llGoals, 5, 'đá ngược hướng nghiêng + né mèo → 5/5 bàn');
+    assert.strictEqual(r.llGoals, 3, 'three in ends the shoot-out');
     assert.strictEqual(ctx.player.state.money, 0, 'ch2m9 không nằm trong 16 nhiệm vụ được trả (code45) → tiền công 0');
     finishPost();
     assert.ok(info().done.indexOf('ch2m9') >= 0);

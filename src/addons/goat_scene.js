@@ -18,7 +18,7 @@
 
 let live = null; // singleton — mount() luôn dispose instance cũ trước (an toàn khi chơi lại)
 
-const SIT_DROP = 0.48;   // 35_chars.js: gốc pose ngồi thấp hơn mặt ghế đúng bằng này
+const SIT_DROP = 0.83;   // the sit clip keeps the hips ~0.89 above the origin (same value as SEAT_DROP in 33_crowd.js)
 const SEAT_TOP = 0.37;   // mặt ngồi ghế nhựa của cảnh này
 let T3 = null;           // THREE của ctx — mount() gán, helper dùng chung
 
@@ -337,6 +337,7 @@ function camTargets(sp, minh) {   // 17 điểm: đầu/ngực/chân 4 người 
   const tg = [w(0, 0, 0.62), w(-0.55, 0, 0.62), w(0.55, 0, 0.62)];
   for (const p of [[-0.85, 0], [0.85, 0], [0, 1.05], [0, 0]])
     for (const ly of [1.45, 1.05, 0.25]) tg.push(w(p[0], p[1], ly));
+  for (const lx of [-0.38, -0.2, 0.2, 0.38]) tg.push(w(lx, 0, 0.9));   // a signal pole slipped between the points above
   if (minh) { tg.push(w(minh[0], minh[1], 1.5)); tg.push(w(minh[0], minh[1], 1.1)); }
   return tg;
 }
