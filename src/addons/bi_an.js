@@ -49,8 +49,8 @@ const DONE_LINE = {
   dep: 'Chủ dép: “Đúng dép của tôi rồi! Hai hôm nay tôi nhảy lò cò, trẻ con cả phố cứ rủ vào chơi cùng.”',
   thung: 'Sông sạch rồi. Ba thùng xốp đã vào bờ.',
   oto: 'Bà cụ: “Êm quá. Con gà ngủ mất rồi.”',
-  truc_thang: 'Số lạ: "Cụ không có nhà à? Thế để tôi nhắn cụ sau."',
-  gap: 'Số lạ hoá ra là ông cụ quên ô: "Tôi về hưu, chân đau, chẳng đi đâu được. Nhờ cháu đi hộ rồi về kể tôi nghe. Vui lắm!"',
+  truc_thang: 'Số lạ: "Cụ vẫn khoẻ à? Thế là yên tâm rồi, cảm ơn nhé."',
+  gap: 'Xong hết việc của Số lạ. Bạn có thêm một người bạn: ông Hoè.',
 };
 
 export function create(ctx) {
@@ -241,6 +241,8 @@ export function create(ctx) {
 
   function keep(g) { if (ctx.scene) ctx.scene.add(g); sceneObjs.push(g); return g; }
   function clearScene() {
+    if (man) { try { man.dispose(); } catch (e) { /* already gone */ } man = null; }
+    if (show) { show = null; ctx.freeCam = null; }
     for (const g of sceneObjs) {
       if (ctx.scene) ctx.scene.remove(g);
       g.traverse((o) => {
@@ -299,12 +301,13 @@ export function create(ctx) {
     if (!lib || !lib.spawn || !ctx.scene) return null;
     const grp = new T.Group();
     let ch = null;
-    try { ch = lib.spawn(tpl, { palette: pal, shadow: false, pose: 'stand' }); } catch { ch = null; }
+    try { ch = lib.spawn(tpl, { palette: pal, shadow: false, pose: 'stand', hat: pal.hat, hatColor: pal.hatColor }); } catch { ch = null; }
     if (!ch) return null;
     grp.add(ch.group);
     if (ch.update) { grp.userData.ch = ch; ch.update(0.02); }   // without its idle clip a person stands arms out
     grp.position.set(x, gy(x, z), z);
     grp.rotation.y = face || 0;
+    if (pal.small) ch.group.scale.multiplyScalar(pal.small);
     if (extra) extra(grp);
     grp.name = 'biannpc';
     keep(grp);
@@ -315,22 +318,22 @@ export function create(ctx) {
   const OLD_MAN = { skin: 0xD99A5B, shirt: 0x78909C, pants: 0x455A64, shoes: 0x33261E, hair: 0xE0E0E0 };
   // lighter browns than the literal áo-nâu hex: 0x5D4037 rendered near-black
   // in shots (probe bs_ba) — spec says a clearly brown áo
-  const GRANDMA = { skin: 0xE8B07E, shirt: 0x8D6E63, pants: 0x6D4C41, shoes: 0x3E2723, hair: 0xBDBDBD };
+  const GRANDMA = { skin: 0xD9A06B, shirt: 0x7B4B3A, pants: 0x2B2622, shoes: 0x3E2723, hair: 0xD8D8D8, hat: 'cone', hatColor: 0xE3CD9A, small: 0.9 };
   function cane(grp) {
     const c = new T.Mesh(new T.CylinderGeometry(0.018, 0.022, 1.0, 6), lam(0x6D4C41));
     c.position.set(0.34, 0.5, 0.14);
     grp.add(c);
   }
-  function chicken(grp) {                              // in the grandma's arms
-    const body = new T.Mesh(new T.SphereGeometry(0.12, 10, 8), lam(0xF5F5F5));
-    body.position.set(0.3, 1.02, 0.16);
-    body.scale.set(1, 0.9, 1.25);
-    const head = new T.Mesh(new T.SphereGeometry(0.06, 8, 6), lam(0xF5F5F5));
-    head.position.set(0.3, 1.17, 0.3);
-    const beak = new T.Mesh(new T.ConeGeometry(0.02, 0.06, 5), lam(0xF39C12));
-    beak.position.set(0.3, 1.17, 0.38);
-    beak.rotation.x = Math.PI / 2;
-    grp.add(body, head, beak);
+  function chicken(grp) {                              // in the grandma's arms, held in front of her
+    const hen = new T.Group(), ball = new T.SphereGeometry(1, 12, 9);
+    const add = (geo, col, x, y, z, sx, sy, sz) => { const m = new T.Mesh(geo, lam(col)); m.position.set(x, y, z); m.scale.set(sx, sy, sz); hen.add(m); return m; };
+    add(ball, 0xB5561F, 0, 0, 0, 0.2, 0.15, 0.14); add(ball, 0x8A3C12, -0.02, 0.01, 0.1, 0.14, 0.1, 0.06);   // body, wing
+    add(ball, 0x2E3B2A, -0.21, 0.1, 0, 0.09, 0.14, 0.05);                                                    // tail
+    add(ball, 0xC9772B, 0.15, 0.12, 0, 0.07, 0.13, 0.07); add(ball, 0xC9772B, 0.18, 0.24, 0, 0.065, 0.065, 0.06);   // neck, head
+    add(ball, 0xD32F2F, 0.17, 0.32, 0, 0.055, 0.04, 0.015); add(ball, 0xD32F2F, 0.23, 0.18, 0, 0.018, 0.035, 0.015);   // comb, wattle
+    add(new T.ConeGeometry(0.022, 0.07, 6), 0xF2A51A, 0.265, 0.235, 0, 1, 1, 1).rotation.z = -Math.PI / 2;
+    for (const k of [-1, 1]) add(ball, 0x111111, 0.215, 0.255, k * 0.05, 0.012, 0.012, 0.012);
+    hen.position.set(0, 0.98, 0.27); grp.add(hen);
   }
 
   // the people models can still be loading right after a reload: try again next tick
@@ -373,9 +376,11 @@ export function create(ctx) {
     } else if (id === 'thung') {
       (s.boxes || []).forEach((b, i) => { if (!d.got || !d.got[i]) propBox(b.x, b.z, i); });
     } else if (id === 'oto') {
-      if (!d.picked && s.grandma && !makeNPC(7, GRANDMA, s.grandma.x, s.grandma.z, Math.PI * 1.5, chicken)) again();
+      if (!d.picked && s.grandma && !makeNPC(6, GRANDMA, s.grandma.x, s.grandma.z, Math.PI * 1.5, chicken)) again();
+    } else if (id === 'truc_thang') {
+      if (d.seen && d.at) turtleG = propTurtle(d.at[0], d.at[1], false);
     } else if (id === 'gap') {
-      if (s.man) { if (!makeNPC(0, OLD_MAN, s.man.x, s.man.z, s.man.h, cane)) again(); propUmbrella(s.man.x + 0.6, s.man.z + 0.3, -0.06); }
+      if (s.man && !d.stage) { if (!makeNPC(0, OLD_MAN, s.man.x, s.man.z, s.man.h, cane)) again(); propUmbrella(s.man.x + 0.6, s.man.z + 0.3, -0.06); }
     }
   }
 
@@ -406,13 +411,137 @@ export function create(ctx) {
   const ringAt = (a) => ({ x: (LK.x || 0) + Math.cos(a) * (LK.rx + 22), z: (LK.z || 0) + Math.sin(a) * (LK.rz + 22) });
   const lakeA = (p) => Math.atan2((p.z - (LK.z || 0)) / (LK.rz + 22), (p.x - (LK.x || 0)) / (LK.rx + 22));
   const onRing = (p) => { const e = Math.hypot((p.x - (LK.x || 0)) / LK.rx, (p.z - (LK.z || 0)) / LK.rz); return e > 1 && e < 1.4; };
-  let sandalG = null;
+  let sandalG = null, turtleG = null;
+  // ---- the last errand: the stranger wants to hear how it all went, then asks for one ride to the lake
+  const bikeOn = (p) => !!(p.vehicle && !p.onFoot && !p.vehicle.onWater && ['car', 'heli', 'bicycle'].indexOf(p.vehicle.type) < 0);
+  const lakeSpot = () => ringAt(Math.PI / 2 + 0.1);        // the south bank, straight across from the Turtle Tower
+  const HE = 'Ông Hoè';
+  function chat(after) {
+    const st = A('story'); if (!st || !st.talk) { after(); return; }
+    const ask = (lead, q, opts, next) => st.talk(lead.concat([{ sp: HE, vi: q }]), {
+      choices: opts.map((o) => ({ vi: o[0] })), onPick: (c, i) => next({ sp: HE, vi: opts[i < 0 || !opts[i] ? 0 : i][1] }),
+    });
+    ask([{ sp: HE, vi: 'Cháu tới rồi à? Số lạ là tôi đây, tên Hoè. Cái ô đỏ hôm nọ cũng của tôi.' },
+      { sp: HE, vi: 'Tôi về hưu, chân đau, chẳng đi đâu được. Nhờ cháu đi hộ, rồi về đây kể tôi nghe.' }],
+    'Con gà của bà cụ đi ô tô có ngoan không?', [
+      ['Ngoan ạ, nó ngủ suốt.', 'Thế là hơn tôi. Tôi cứ lên ô tô là say.'],
+      ['Nó cứ đòi lái ông ạ.', 'Gà chưa có bằng, cháu không cho nó lái là đúng.']], (a) =>
+      ask([a], 'Thế ba thùng xốp dưới sông, bên trong có gì không?', [
+        ['Không có gì ạ.', 'Tôi bảo rồi mà cháu vẫn mở ra xem chứ gì!'],
+        ['Có một con cá ngồi trong ạ.', 'Thôi chết, cháu vớt mất thuyền của nó rồi.']], (b) =>
+        ask([b], 'Còn Cụ Rùa, cụ có nhà không?', [
+          ['Cụ có nhà, vẫn khoẻ ông ạ.', 'Mấy chục năm ra hồ, tôi chưa được gặp cụ lần nào.'],
+          ['Cụ hỏi thăm ông đấy ạ.', 'Cháu nịnh khéo thế! Mấy chục năm ra hồ, tôi đã gặp cụ lần nào đâu.']], (c) =>
+          st.talk([c, { sp: HE, vi: 'Cháu có xe máy, chở tôi ra Hồ Gươm một lát được không? Lâu lắm rồi tôi chưa ra đấy.' },
+            { sp: 'Minh', vi: 'Được chứ ạ. Ông lên xe đi, cháu chạy êm thôi.' }], { after }))));
+  }
+  let man = null, show = null, asking = false;
+  function meet(p, s, d) {
+    const story = A('story');
+    if (!d.stage) {
+      if (!asking && s.man && dist(p.x, p.z, s.man.x, s.man.z) < 3.5 && Math.abs(p.speed || 0) < 2) {
+        asking = true;
+        chat(() => { asking = false; if (sv.cur && sv.cur.id === 'gap') { sv.cur.data.stage = 1; save(); rebuildScene(true); } });
+      }
+      return;
+    }
+    if (d.stage < 3 && (!man || man.gone)) {                  // also after a reload in the middle of the ride
+      const far = d.stage === 2;
+      man = story && story.pax ? story.pax({ tpl: 0, palette: OLD_MAN, hat: 'helmet', hatColor: 0xeeeeee, wave: false, name: HE, x: far ? p.x + 2 : s.man.x, z: far ? p.z + 2 : s.man.z }) : null;
+      d.stage = 1; save();
+      if (!man) { finish('gap'); return; }
+    }
+    if (d.stage === 1) {
+      const g = man.grp.position;
+      if ((man.st === 'wait' || man.st === 'idle') && bikeOn(p) && dist(p.x, p.z, g.x, g.z) < 6 && Math.abs(p.speed || 0) < 1.5) man.board({});
+      if (man.st === 'seat') { d.stage = 2; save(); toast(HE + ' lên xe rồi. Chở ông ra bờ Hồ Gươm nhé.', 'He is on. Take him to the lake.', '#8f8'); }
+    } else if (d.stage === 2) {
+      if (man.st !== 'seat') { d.stage = 1; save(); return; }   // got off on the way: pick him up again
+      const q = lakeSpot();
+      if (dist(p.x, p.z, q.x, q.z) < 14) {
+        if (Math.abs(p.speed || 0) > 1) { if (!d.near) { d.near = 1; toast('Tới nơi rồi, dừng hẳn xe cho ông xuống.', 'Here we are. Stop the bike.', '#ffd166'); } }
+        else { d.stage = 3; save(); man.alight({}); show = { t: 0, k: 0 }; }
+      }
+    } else if (d.stage === 3 && !show) show = { t: 0, k: 0 };    // reloaded during the scene
+  }
+  // both stand on the bank, the old turtle comes up, he finally sees it
+  function showTick(h) {
+    const q = lakeSpot(), c = ctx.city;
+    show.t += h;
+    if (show.t < 2.2) return;                                 // he gets off first
+    if (show.z === undefined) {                               // the cut to the lake: he stands right at the water's edge
+      let z = q.z; while (z > (LK.z || 0) + LK.rz - 12 && !(c && c.waterAt && c.waterAt(q.x, z))) z -= 0.5;
+      show.z = z;
+      if (man && !man.gone) man.respawn(q.x, z + 2);
+    }
+    const tx = q.x - 1.5, tz = show.z - 10;
+    const mg = man && !man.gone ? man.grp : null, mx = mg ? mg.position.x : q.x, mz = mg ? mg.position.z : q.z;
+    if (mg) mg.rotation.y = Math.atan2(tx - mx, tz - mz);
+    const dx = tx - mx, dz = tz - mz, l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
+    ctx.freeCam = { p: [mx - fx * 3.6 - fz * 1.8, gy(mx, mz) + 2.9, mz - fz * 3.6 + fx * 1.8], l: [mx + fx * 9, 0.2, mz + fz * 9] };
+    if (show.k === 0 && show.t > 3.4) { show.k = 1; turtleG = propTurtle(tx, tz, true); }
+    if (show.k === 1 && show.t > 7.5) {
+      show.k = 2;
+      const st = A('story'), end = () => { const x = mx, z = mz, a = mg ? mg.rotation.y : 0; finish('gap'); if (makeNPC(0, OLD_MAN, x, z, a, cane)) byeT = 30; turtleG = propTurtle(tx, tz, false); };
+      if (st && st.talk) st.talk([
+        { sp: HE, vi: 'Kìa! Cụ nổi lên thật kìa! Mấy chục năm rồi, giờ tôi mới được gặp cụ.' },
+        { sp: 'Minh', vi: 'Chắc cụ cũng ra xem ai nhắn tin cho cụ suốt đấy ông ạ.' },
+        { sp: HE, vi: 'Cảm ơn cháu nhé. Từ nay đừng gọi tôi là Số lạ nữa, lưu tên vào: ông Hoè.' },
+        { sp: HE, vi: 'Cháu cứ về trước đi, tôi ngồi với cụ một lát. Con gái tôi ra đón sau.' }], { after: end });
+      else end();
+    }
+  }
+  // open water beside the tower, on the side the helicopter looks from
+  function turtleSpot(p, t) {
+    const a0 = Math.atan2(p.x - t.x, p.z - t.z), c = ctx.city;
+    for (let k = 0; k < 24; k++) {
+      const a = a0 + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 0.27, x = t.x + Math.sin(a) * 32, z = t.z + Math.cos(a) * 32;
+      if (!c || !c.waterAt || c.waterAt(x, z)) return [Math.round(x), Math.round(z), a];
+    }
+    return [Math.round(t.x + Math.sin(a0) * 32), Math.round(t.z + Math.cos(a0) * 32)];
+  }
+  function propTurtle(x, z, rise) {                      // as big as a small car: it must be seen from the air
+    const g = new T.Group(), add = (geo, col, px, py, pz, sx, sy, sz) => {
+      const m = new T.Mesh(geo, lam(col)); m.position.set(px, py, pz); m.scale.set(sx, sy, sz); g.add(m); return m;
+    };
+    const ball = new T.SphereGeometry(1, 20, 14);
+    add(ball, 0x5d6b3a, 0, 0.1, 0, 1.9, 0.95, 2.4);          // shell
+    add(ball, 0x8a8f5a, 0, 0, 0, 2.1, 0.35, 2.6);            // rim
+    for (const [px, pz] of [[0, 0], [0, 1.2], [0, -1.2], [0.95, 0.6], [-0.95, 0.6], [0.95, -0.6], [-0.95, -0.6]]) {
+      const q = 1 - (px * px) / 3.61 - (pz * pz) / 5.76;
+      add(ball, 0x465129, px, 0.1 + 0.95 * Math.sqrt(q) - 0.02, pz, 0.42, 0.08, 0.5);
+    }
+    add(ball, 0x9aa06a, 0, 0.35, 2.9, 0.42, 0.4, 0.85);      // neck
+    add(ball, 0x9aa06a, 0, 0.72, 3.6, 0.5, 0.42, 0.62);      // head
+    for (const k of [-1, 1]) {
+      add(ball, 0xffffff, k * 0.3, 0.92, 3.92, 0.13, 0.13, 0.13); add(ball, 0x111111, k * 0.33, 0.94, 4.02, 0.07, 0.07, 0.07);
+      add(ball, 0x9aa06a, k * 2.1, -0.02, 1.4, 0.95, 0.16, 0.45); add(ball, 0x9aa06a, k * 1.8, -0.02, -1.7, 0.7, 0.14, 0.4);
+    }
+    const ring = add(new T.RingGeometry(3.6, 4.1, 32), 0xe8f4f4, 0, 0, 0, 1, 1, 1);
+    ring.rotation.x = -Math.PI / 2; ring.material.transparent = true; ring.material.opacity = 0.55;
+    g.userData.ring = ring; g.userData.up = rise ? 0 : 1; g.userData.t = 0;
+    g.position.set(x, -0.38, z); g.rotation.y = 0.8; g.name = 'bianturtle';
+    keep(g); swimTurtle(g, 0);
+    return g;
+  }
+  function swimTurtle(g, dt) {
+    const u = g.userData; u.t += dt; u.up = Math.min(1, u.up + dt / 2.5);
+    g.position.y = -0.38 - (1 - u.up) * 2.2 + Math.sin(u.t * 1.3) * 0.06;
+    g.rotation.y = 0.8 + Math.sin(u.t * 0.25) * 0.4;
+    u.ring.position.y = -0.3 - g.position.y;
+    const k = 1 + (u.t * 0.35) % 1; u.ring.scale.set(k, k, 1); u.ring.material.opacity = 0.55 * (2 - k);
+  }
   const fishing = createFishing(ctx, {
     spot: () => { const s = sv.cur && sv.cur.id === 'dep' && !(sv.cur.data || {}).got ? spots() : null; return (s && s.sandal) || null; },
     sandal: () => sandalG, water: () => -0.38,
     done: () => { if (sv.cur && sv.cur.id === 'dep') { (sv.cur.data = sv.cur.data || {}).got = 1; save(); rebuildScene(true);
       toast('Câu được dép rồi! Con cá trê tiếc lắm, nó tưởng dép là nhà. Đạp vịt về bến trả chủ dép.', 'Got it! The catfish had moved in. Take the sandal back to its owner at the pier.', '#8f8'); } },
   });
+  // where grandma gets out: a stretch further along the lake road, fixed once chosen
+  function dropAt(d, p) {
+    if (!d.drop) { const q = ringAt(lakeA(p) + ((d.acc || 0) < 0 ? -0.35 : 0.35)); d.drop = [Math.round(q.x), Math.round(q.z)]; }
+    return { x: d.drop[0], z: d.drop[1] };
+  }
   // what to do right now: a place and one plain sentence (map "?" and the job panel)
   function step() {
     if (!sv.cur) return null;
@@ -436,12 +565,13 @@ export function create(ctx) {
         return at(nearestOf(left), 'Lái ca nô sát vào thùng xốp để vớt.', 'Đã vớt ' + (n - left.length) + '/' + n);
       }
       case 'oto': {
-        if (d.stage !== 1) {
+        if (d.stage !== 1 && d.stage !== 2) {
           const o = A('oto');
           if (!inCar()) return at(nearestOf(o && o.spots) || s.grandma, 'Thuê ô tô điện VF để đón bà cụ.', 'Giá thuê 150.000₫');
           return at(s.grandma, 'Lái ô tô tới đón bà cụ gần ga Cát Linh.');
         }
         if (!inCar()) return at(d.car ? { x: d.car[0], z: d.car[1] } : s.grandma, 'Quay lại ô tô đi, bà cụ với con gà đang ngồi đợi.');
+        if (d.stage === 2) return at(dropAt(d, p), 'Tới chỗ cờ rồi dừng hẳn xe cho bà cụ xuống.');
         const acc = d.acc || 0;
         if (!onRing(p) && Math.abs(acc) < 0.05) return at(s.carDest, 'Chở bà cụ ra Hồ Gươm.');
         return at(ringAt(lakeA(p) + (acc < 0 ? -0.7 : 0.7)), 'Đi một vòng quanh Hồ Gươm, chạy êm thôi.', 'Được ' + Math.min(99, Math.round(Math.abs(acc) / LOOP * 100)) + '% vòng hồ');
@@ -449,9 +579,16 @@ export function create(ctx) {
       case 'truc_thang': {
         const h = A('truc_thang'), v = p.vehicle, up = v && !p.onFoot && v.type === 'heli';
         if (!up) return at(nearestOf(heliPads(h)) || s.turtle, 'Ra bãi trực thăng thuê một chuyến.', 'Giá thuê 200.000₫');
-        return at(s.turtle, 'Bay trên Tháp Rùa, đứng yên 5 giây ngó Cụ Rùa.', d.t ? 'Đã ngó ' + Math.floor(d.t) + '/5 giây' : '');
+        if (d.seen) return at(nearestOf(heliPads(h)) || s.turtle, 'Thấy Cụ Rùa rồi. Bay về bãi đáp báo cho Số lạ.', 'Bấm O để máy bay tự về');
+        return at(s.turtle, 'Bay tới trên Tháp Rùa giữa Hồ Gươm, ở đó 5 giây tìm Cụ Rùa.', d.t ? 'Đã ngó ' + Math.floor(d.t) + '/5 giây' : '');
       }
-      case 'gap': return at(s.man, 'Ra ga Thái Hà gặp Số lạ.');
+      case 'gap': {
+        if (!d.stage) return at(s.man, 'Ra ga Thái Hà gặp Số lạ.');
+        if (d.stage === 2) return at(lakeSpot(), 'Chở ông ra bờ Hồ Gươm, chỗ nhìn thẳng ra Tháp Rùa.', 'Tới nơi thì dừng hẳn xe');
+        if (d.stage === 3) return at(lakeSpot(), 'Đứng ngắm hồ với ông một lát.');
+        const g = man && !man.gone ? man.grp.position : s.man;
+        return at({ x: g.x, z: g.z }, bikeOn(p) ? 'Đỗ xe máy cạnh ông cho ông lên.' : 'Lấy xe máy rồi quay lại đón ông.');
+      }
     }
     return null;
   }
@@ -475,7 +612,7 @@ export function create(ctx) {
     // story mission or Grap order taken mid-errand -> stash, restore when clear
     if (sv.cur && !sv.parked && (storyBusyNow() || gigBusyNow())) {
       sv.parked = sv.cur; sv.cur = null; save(); rebuildScene(true);
-      toast('Việc của Số lạ tạm để đó, xong nhiệm vụ này rồi làm tiếp.', 'Errand stashed — it comes back after this mission.', '#c39bff');
+      toast(gigBusyNow() && !storyBusyNow() ? 'Bạn vừa nhận đơn Grap: việc của Số lạ tạm để đó, giao xong làm tiếp.' : 'Bạn đang làm nhiệm vụ: việc của Số lạ tạm để đó, xong nhiệm vụ sẽ làm tiếp.', 'Errand stashed — it comes back after this mission.', '#c39bff');
       return;
     }
     if (sv.parked && !sv.cur && !storyBusyNow() && !gigBusyNow() && !p.dead) {
@@ -483,7 +620,9 @@ export function create(ctx) {
       toast('Số lạ: “Việc mình nhờ làm đến đâu rồi?”', 'The stranger asks about the stashed errand.', '#c39bff');
     }
     const cur = sv.cur; if (!cur) return;
-    if (p.dead) { abandon(true); toast('Số lạ: “Thôi, để dịp khác vậy.”', 'Errand cancelled — no penalty.', '#c39bff'); return; }
+    const d0 = cur.data;
+    if (p.dead) { const b = d0 && sv.cur.id === 'oto' && d0.picked; abandon(true);
+      toast(b ? 'Bạn vào viện nên bà cụ gọi xe khác về rồi. Hôm khác Số lạ nhắn lại.' : 'Bạn vào viện nên việc của Số lạ dừng ở đây. Hôm khác Số lạ nhắn lại.', 'You were taken to hospital, so the errand is off. The stranger will text again.', '#c39bff'); return; }
     const s = spots(); if (!s) return;
     cur.data = cur.data || {};
     const d = cur.data;
@@ -537,21 +676,37 @@ export function create(ctx) {
           if (lapA != null) { let k = a - lapA; if (k > Math.PI) k -= Math.PI * 2; else if (k < -Math.PI) k += Math.PI * 2; if (Math.abs(k) < 0.4) d.acc = (d.acc || 0) + k; }
           lapA = a;
           if (Math.abs(d.acc || 0) >= LOOP) {
-            const h = p.heading || 0; finish('oto');
-            const q = makeNPC(7, GRANDMA, p.x - Math.cos(h) * 2.2, p.z + Math.sin(h) * 2.2, h + Math.PI / 2, chicken);   // she steps out beside the car
-            if (q) byeT = 25;
+            d.stage = 2; save();                      // the ride ends with the car standing still, not under way
+            toast('Đủ một vòng Hồ Gươm rồi! Bà cụ: “Cho bà xuống chỗ cờ kia nhé.”', 'A whole lap! Grandma: "Drop me at that flag."', '#8f8');
             return;
           }
         } else lapA = null;
       }
+      if (d.stage === 2 && vt === 'car') {
+        d.car = [Math.round(p.x), Math.round(p.z)];
+        const q = dropAt(d, p);
+        if (dist(p.x, p.z, q.x, q.z) < 14) {
+          if (Math.abs(p.speed || 0) > 1) { if (!d.near) { d.near = 1; toast('Tới nơi rồi, dừng hẳn xe cho bà cụ xuống.', 'Here we are. Stop the car so she can get out.', '#ffd166'); } }
+          else {
+            const h = p.heading || 0; finish('oto');
+            if (makeNPC(6, GRANDMA, p.x + Math.cos(h) * 2.4, p.z - Math.sin(h) * 2.4, h - Math.PI / 2, chicken)) byeT = 25;   // she steps out beside the car and waves it off
+          }
+        }
+      }
     } else if (cur.id === 'truc_thang') {
       const py = p.y || (p.vehicle && p.vehicle.state && p.vehicle.state.y) || 0;
-      if (dist(p.x, p.z, s.turtle.x, s.turtle.z) < 40 && py > 12) {
+      if (dist(p.x, p.z, s.turtle.x, s.turtle.z) < 60 && py > 12) {
         d.t = (d.t || 0) + 0.5;               // progress() ticks at 2 Hz
-        if (d.t >= 5) finish('truc_thang');
+        if (d.t >= 5 && !d.seen) {
+          d.seen = 1; d.at = turtleSpot(p, s.turtle); save();
+          turtleG = propTurtle(d.at[0], d.at[1], true);
+          const fl = A('truc_thang'); if (fl && fl.look) fl.look(d.at[0], 0, d.at[1], 6);      // show it: it may be behind the machine
+          toast('Cụ Rùa nổi lên cạnh tháp kìa! Cụ vẫn khoẻ. Bay về bãi đáp báo cho Số lạ.', 'The old turtle is up beside the tower! Fly back to the pad and report.', '#8f8');
+        }
       }
+      if (d.seen && (p.onFoot || !p.vehicle || p.vehicle.type !== 'heli')) finish('truc_thang');   // back on the ground: report
     } else if (cur.id === 'gap') {
-      if (s.man && dist(p.x, p.z, s.man.x, s.man.z) < 3.0) { finish('gap'); manStays(); }
+      meet(p, s, d);
     }
   }
 
@@ -574,6 +729,8 @@ export function create(ctx) {
       }
     }
     if (gateT >= 2) { gateT = 0; gateTick(); }
+    if (show) showTick(h);
+    if (turtleG && turtleG.parent) swimTurtle(turtleG, h);
     fishing.update(h);                                 // the sandal errand's rod
   }
   function frame(dt) {
