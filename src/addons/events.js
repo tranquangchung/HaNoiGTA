@@ -340,8 +340,8 @@ export function create(ctx) {
     e.paid = puppetPaidDay === day;
     e.mx = STAGE.x; e.mz = STAGE.z;
     startPuppetAudio();
-    if (!e.paid && !busy()) toast('MÚA RỐI NƯỚC trên hồ Gươm — tới chấm vàng trên bản đồ nhỏ, đứng xem 20 giây',
-      'Water puppets on Hoàn Kiếm lake — go to the yellow dot on the minimap, watch for 20 s', '#ffd54a');
+    if (!e.paid && !busy()) toast('MÚA RỐI NƯỚC trên hồ Gươm — tới chấm vàng trên bản đồ nhỏ, xem bao lâu tùy thích',
+      'Water puppets on Hoàn Kiếm lake — go to the yellow dot on the minimap, stay as long as you like', '#ffd54a');
     return e;
   }
   // procedural drum (trống) + flute (sáo) loop, own small audio graph
@@ -524,8 +524,10 @@ export function create(ctx) {
   function updPuppet(e, h) {
     const hr = hourOf(ctx.state.dayT);
     const d = Math.hypot(ps.x - STAGE.x, ps.z - STAGE.z);
-    // somebody already watching sees it to the end
-    if (!e.forced && (hr < 19 || hr >= 22) && !(d < 40 && !e.paid && e.watch > 0)) { endPuppet('Buổi múa rối đã kết thúc', 'The puppet show is over'); return; }
+    // an evening is two and a half real minutes: past 22h the troupe plays on (till midnight) for whoever still stands there
+    const late = hr >= 22 && d < 60;
+    if (late && !e.late) { e.late = true; if (!busy()) toast('Quá 22h rồi mà vẫn còn khách, đoàn rối diễn thêm!', 'Past 22h, but with a guest still here the troupe plays on!', '#ffd54a'); }
+    if (!e.forced && (hr < 19 || hr >= 22) && !late) { endPuppet(d < 120 ? 'Đoàn rối nghỉ rồi, 19h tối mai diễn tiếp.' : '', 'The puppets rest until 19h tomorrow.'); return; }
     if (d > 220) { endPuppet(); return; }   // VIEC #1: same 220 m cut-off
     if (!au) startPuppetAudio();   // the game audio may start after the show
     tickPuppetAudio();
@@ -535,8 +537,8 @@ export function create(ctx) {
         e.paid = true; puppetPaidDay = day;
         // VIEC code48 #6a: no cash from a free show — a good night's rest instead
         if (typeof ps.stamina === 'number') ps.stamina = 100;   // VIEC 2026-12-28: stMax gone, full refill
-        toast('Chú Tễu cúi chào. Xem ké mà vỗ tay to nhất đám!',
-          'Chú Tễu bows — the loudest applause from the cheap seats!', '#8f8');
+        toast('Xem rối sướng cả người, thể lực đầy lại rồi! Rối vẫn đang diễn, cứ xem tiếp.',
+          'Stamina refilled! The show goes on, keep watching.', '#8f8');
         feed('Vừa xem múa rối nước bên hồ Gươm 🎭', 'Just watched the water puppets at Hoàn Kiếm 🎭');
         stats.done++;
       }
@@ -544,7 +546,8 @@ export function create(ctx) {
   }
 
   function spawn(kind, force) {
-    if (ev || busy()) return null;
+    if (busy()) return null;
+    if (ev && kind !== 'puppet') return null;       // a street event does not cancel the show
     if (kind === 'puppet') { if (!pup) { pup = spawnPuppet(); stats.spawned++; } return pup; }
     if (!pol.claim('events', force)) return null;   // VIEC #1: one event per 90 s, all modules
     let e = null;
@@ -715,7 +718,7 @@ export function create(ctx) {
       { key: 'F/G', vi: 'Cướp giật: tông hoặc đấm/đá tên cướp, nhặt túi trả lại (+60.000₫)', en: 'Bag snatcher: ram or punch/kick him, return the bag (+60,000₫)' },
       { key: '—', vi: 'Tai nạn: đứng cạnh người bị nạn 5 giây gọi 115 (+50.000₫)', en: 'Accident: stay with the injured rider 5 s to call 115 (+50,000₫)' },
       { key: '—', vi: 'Xe hỏng bên lề: đứng cạnh xe 4 giây để đẩy giúp (+40.000₫)', en: 'Dead scooter at the kerb: stay next to it 4 s to push (+40,000₫)' },
-      { key: '—', vi: 'Múa rối nước 19–22h bờ đông bắc hồ Gươm: diễn liên tục, xem 20 giây là đầy thể lực (mỗi tối 1 lần)', en: 'Water puppets 19–22h, NE shore of Hoàn Kiếm: watch 20 s (once a night)' },
+      { key: '—', vi: 'Múa rối nước 19–22h bờ đông bắc hồ Gươm: diễn liên tục, xem một lúc là đầy thể lực (mỗi tối 1 lần)', en: 'Water puppets 19–22h, NE shore of Hoàn Kiếm: watch 20 s (once a night)' },
       { key: '—', vi: 'Phố đi bộ: tối cuối tuần (mỗi ngày thứ 7) quanh hồ Gươm', en: 'Walking street: weekend evenings (every 7th day) around the lake' },
     ],
     debugSpawn(kind, force) {
