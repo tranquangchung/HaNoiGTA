@@ -8,6 +8,7 @@
 //   stands in until then and forever if the file is missing.
 import { LAYOUT } from '../core/00_const.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { people } from './nguoi_that.js';
 
 const FEE = 30000;
 const LOOP_T = 80;              // seconds per cruise loop
@@ -215,6 +216,7 @@ export function create(ctx) {
     visual.add(new THREE.Mesh(mergeParts(rail), new THREE.MeshLambertMaterial({ vertexColors: true })));
   }
   buildFallback();
+  const guests = [];
   // passengers + captain + string lights: one merged mesh each
   {
     const pp = [];
@@ -231,9 +233,14 @@ export function create(ctx) {
     pp.push({ geo: Cx(0.2, 0.1), m: mM(-0.8, DECK_Y + 0.86, 3.1), color: 0xf4f2ec });
     paxMesh = new THREE.Mesh(mergeParts(pp), new THREE.MeshLambertMaterial({ vertexColors: true }));
     visual.add(paxMesh);
+    // the real guests and the captain (place() moves them)
+    const plain = (on) => { paxMesh.visible = !on; };
+    [[-0.65, -0.25], [0.65, 0.3], [-0.65, 1.0], [0.65, 1.75], [0.65, -3.0]].forEach(([px, pz], i) => guests.push({ px, pz, y: 2.78 - 0.83 * 0.8, h: 0,   // on the cabin seats
+      p: people(ctx).add({ shirt: shirts[i], tpl: [6, 0, 7, 1, 6][i], pose: 'sit', scale: 0.8 }, plain) }));
+    guests.push({ px: -0.5, pz: 3.5, y: DECK_Y, h: 0, p: people(ctx).add({ shirt: 0xf4f2ec, pants: 0x1d3f7a, tpl: 4 }, plain) });
     const lp = [];
-    for (let z = -2.2; z <= 3.2; z += 0.9) for (const px of [-1.35, 1.35])
-      lp.push({ geo: Sx(0.07), m: mM(px, DECK_Y + 1.05, z), color: 0xffe9a8 });
+    for (let z = -2.2; z <= 3.2; z += 0.9) for (const px of [-1.78, 1.78])
+      lp.push({ geo: Sx(0.06), m: mM(px, DECK_Y - 0.12, z), color: 0xffe9a8 });
     lightMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffd27a, emissiveIntensity: 0 });
     lightMesh = new THREE.Mesh(mergeParts(lp), lightMat);
     visual.add(lightMesh);
@@ -342,6 +349,8 @@ export function create(ctx) {
   function place() {
     group.position.set(st.x, st.y, st.z);
     group.rotation.y = st.heading;
+    const sn = Math.sin(st.heading), cs = Math.cos(st.heading);
+    for (const g of guests) g.p.set(st.x + cs * g.px + sn * g.pz, st.y + g.y, st.z - sn * g.px + cs * g.pz, st.heading + g.h, 0);
     const e = 2.2;
     st.aabb.minX = st.x - e; st.aabb.maxX = st.x + e;
     st.aabb.minZ = st.z - e; st.aabb.maxZ = st.z + e;
