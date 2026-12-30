@@ -167,6 +167,13 @@ const GLYPH = {
     g.fillRect(-r * 0.16, -r * 0.62, r * 0.32, r * 0.82);
     circle(g, 0, r * 0.52, r * 0.19); g.fill();
   },
+  // smiling mask (water puppet show)
+  mask(g, r) {
+    g.beginPath(); g.moveTo(-r * 0.62, -r * 0.6); g.lineTo(r * 0.62, -r * 0.6);
+    g.quadraticCurveTo(r * 0.7, r * 0.75, 0, r * 0.8); g.quadraticCurveTo(-r * 0.7, r * 0.75, -r * 0.62, -r * 0.6); g.fill();
+    g.fillStyle = DARK; circle(g, -r * 0.27, -r * 0.18, r * 0.12); g.fill(); circle(g, r * 0.27, -r * 0.18, r * 0.12); g.fill();
+    g.strokeStyle = DARK; g.lineWidth = r * 0.14; g.beginPath(); g.arc(0, r * 0.12, r * 0.32, 0.25, Math.PI - 0.25); g.stroke();
+  },
   // gear (tuning shop)
   gear(g, r) {
     for (let i = 0; i < 6; i++) {
@@ -200,6 +207,7 @@ export const MAP_ICONS = [
   { key: 'ride',     vi: 'Xe của bạn',      en: 'Your vehicle',     col: '#e53935', glyph: 'ride' },
   { key: 'rival',    vi: 'Đối thủ đua',     en: 'Rival racer',      col: '#f9a825', glyph: 'rival' },
   { key: 'tune',     vi: 'Tiệm độ xe',      en: 'Tuning shop',      col: '#ff9a3c', glyph: 'gear' },
+  { key: 'puppet',   vi: 'Múa rối nước',    en: 'Water puppets',    col: '#d8433a', glyph: 'mask' },
   { key: 'side',     vi: 'Việc dọc đường',  en: 'Side job / event', col: '#ff5a2a', glyph: 'bang' },
   { key: 'heli',     vi: 'Công an truy đuổi', en: 'Police chase',   col: '#38a0ff', glyph: 'heli' },
   { key: 'camera',   vi: 'Camera phạt nguội', en: 'Fine camera',    col: '#5b6cff', glyph: 'camera' },
