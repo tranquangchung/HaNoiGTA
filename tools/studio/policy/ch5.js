@@ -1,5 +1,5 @@
 // Chapter 5: rhythm chug (ch5_dzo) / puff (ch5_lao), the victory-ride convoy (ch5_dibao),
-// the scripted dream-lottery (ch5_de, no fail branch) and getting home safe (ch5_home).
+// the flag-following crossing (ch5_dendo, no fail branch) and getting home safe (ch5_home).
 (() => {
 const P = window.PILOT, pol = P.policy;
 const riding = () => { const s = GH.player.state; return s.vehicle && !s.onFoot; };
@@ -42,7 +42,13 @@ const lao = (c, o) => {
 };
 pol.ch5_lao = lao;
 
-pol.ch5_de = () => {}; // scripted dream sequence: no fail branch exists — let the dialogs run
+// ch5_dendo: hold Up on green, release on red (0.5s grace after the flag snaps up).
+// bad = never releases — every red sends Minh back to the line, mission can never end.
+pol.ch5_dendo = (c, o) => {
+  const s = c.st; if (!s || !s.G) return;
+  if (o.bad) { P.hold('ArrowUp', 1); return; }
+  P.hold('ArrowUp', s.G.light === 'green' ? 1 : 0);
+};
 
 // ch5_dibao: pick up fan groups with Space (PICK_R=16m, the mission swallows it there),
 // 20 bikes then ride back to the Old Quarter corner. No fail state — careless just empties
