@@ -5,7 +5,7 @@
 export const GOAL = 20;
 export const PICK_R = 16;                 // mét — dưới này bấm Space rủ được
 export const MILES = [5, 10, 15, 20];
-export const SHOUTS = ['BÁC XA!', 'VÔ ĐỊCH!', 'BÃO THÔI!'];
+export const SHOUTS = ['BÁC XA', 'VÔ ĐỊCH', 'BÃO THÔI'];
 export const SIZES = [4, 4, 4, 4, 4, 4, 4, 4];   // 8 nhóm, 32 xe — pool dư dả để rơi vài xe còn gom lại được
 const SCOOT = [0xc0392b, 0x1565c0, 0x2e7d32, 0xf9a825, 0x6a1b9a, 0x37474f];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

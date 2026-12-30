@@ -1,6 +1,7 @@
 import { troDzo } from './tro_dzo.js';
 import { troDibao } from './tro_dibao.js';
 import { troDendo } from './tro_dendo.js';
+import { troDapchuot } from './tro_dapchuot.js';
 // src/addons/story_ch5.js
 // Chương 5 — "Bia hơi & tệ nạn" — nhiệm vụ 21–25.
 // Hợp đồng module: CHUNG.md (export đúng 3 tên: CHAPTER, SPOTS, TYPES).
@@ -133,153 +134,18 @@ export const SPOTS = {
     }
     return { x: 85, z: 55, name: 'nhà Minh' };
   },
+  // Quán bún chả Phố Cổ — chỗ cô Hạnh giao nhiệm vụ đập chuột (ch5m24).
+  // Vỉa hè dọn ra nên để noSnap như sạp sổ giải mơ, tránh snap ra lòng đường.
+  buncha: (city, LAYOUT) => {
+    const oqc = city && city.pois && city.pois.oqCenter;
+    if (oqc && typeof oqc.x === 'number') {
+      return { x: oqc.x + 34, z: oqc.z + 16, name: 'quán bún chả Phố Cổ', noSnap: true };
+    }
+    return { x: 34, z: 16, name: 'quán bún chả Phố Cổ' };
+  },
 };
 
 // ==================================================================
-// 24. THUỐC LÀO ĐẦU NGÕ — rít điếu cày ở quán nước Hàng Bồ. Chỉ 2 điếu:
-// điếu đầu bấm SPACE đúng nhịp "RÍT!", xong là màn hình lảo đảo — vào
-// pha GIỮ THĂNG BẰNG: thanh thăng bằng trôi lung tung, nhấn ←/→ ngược
-// hướng nghiêng để giữ giữa trong balT giây. Điếu thứ hai lại SPACE
-// đúng nhịp. Khác hẳn trò nhịp SPACE của ch5m21 dzô.
-// ==================================================================
-function initLao(st, def, spot, K) {
-  st.mine = []; st.pipes = 0; st.sick = 0;
-  st.round = 'lead'; st.roundT = 0; st.hintT = 0;
-  // pha giữ thăng bằng sau điếu đầu: bal trôi lung tung, ←/→ để chống
-  st.bal = 0; st.balT = 0; st.balDir = 1; st.balDirT = 0; st.tipT = 0;
-  const bs = K.kerb(spot);   // quán nước + beacon lên vỉa hè đầu ngõ
-  const p0 = K.kerb(K.dryPoint(bs.x + 2, bs.z + 2));
-  const gy = groundAt(K, p0.x, p0.z);
-  // bàn gỗ con + điếu cày nằm ngang (ống quay 90° quanh z) + bát thuốc + bình nước
-  const set = new K.THREE.Group();
-  set.add(blk(K, 0x9c6b3f, 0.95, 0.08, 0.7, 0, 0.56, 0)); // mặt bàn
-  set.add(cylM(K, 0x8a7a5c, 0.1, 0.56, 0, 0.28, 0));       // chân bàn
-  const tube = cylM(K, 0x9c8a5a, 0.05, 1.1, 0, 0, 0);
-  tube.rotation.z = Math.PI / 2;                            // ống điếu nằm ngang
-  tube.position.set(0.05, 0.63, 0.12);
-  set.add(tube);
-  set.add(cylM(K, 0xb08d57, 0.11, 0.1, 0.6, 0.67, 0.12));  // bát thuốc (đầu ống)
-  set.add(cylM(K, 0x79b6c2, 0.2, 0.24, -0.42, 0.72, -0.12)); // bình nước
-  set.position.set(p0.x, gy, p0.z);
-  K.ctx.scene.add(set);
-  st.mine.push(set);
-  st.table = set;
-  // ông cụ quán nước ngồi cạnh — người hô nhịp và ép rít bù khi trôi nhịp
-  // beside the table, on whichever side is free (a fixed side put him indoors)
-  let ox = p0.x + 1.3, oz = p0.z + 0.9;
-  const cc = K.ctx.city && K.ctx.city.colliders;
-  for (let k = 0; cc && cc.query && k < 8; k++) {
-    const a = 0.605 + k * Math.PI / 4, x = p0.x + Math.cos(a) * 1.58, z = p0.z + Math.sin(a) * 1.58;
-    if (cc.query(x, z, 0.5).some((o) => o.vis !== 0 && x > o.minx - 0.4 && x < o.maxx + 0.4 && z > o.minz - 0.4 && z < o.maxz + 0.4)) continue;
-    if (K.ctx.city.offRoad && K.ctx.city.offRoad(x, z) < 0.4) continue;
-    ox = x; oz = z; break;
-  }
-  st.op = person(K, K.KIT.shirt[2], 1, 'Ông cụ');
-  st.op.position.set(ox, groundAt(K, ox, oz), oz);
-  K.ctx.scene.add(st.op);
-  st.mine.push(st.op);
-  K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 18 }]);
-}
-function tickLao(h, st, def, K) {
-  const P = def.params;
-  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
-  if (K.dead()) return;
-  if (K.onScooter()) {
-    st.hintT -= h;
-    if (st.hintT <= 0) {
-      st.hintT = 4;
-      K.toast('Xuống xe đã rồi hẵng rít. Ông cụ đang nhìn kìa.', 'No puffing on the bike — park it, the old man is watching.', '#ffd166');
-    }
-    return;
-  }
-  st.roundT += h;
-  if (st.round === 'can') {
-    // pha lảo đảo: bàn + đầu ông cụ lắc lư, thanh thăng bằng trôi lung tung
-    const inp = K.ctx.input || {};
-    st.balT -= h;
-    st.balDirT -= h;
-    if (st.balDirT <= 0) { st.balDirT = 1.2; st.balDir = Math.random() < 0.5 ? -1 : 1; }
-    st.bal += st.balDir * P.balPush * h;
-    if (inp.left) st.bal -= P.balKey * h;
-    if (inp.right) st.bal += P.balKey * h;
-    if (st.table) st.table.rotation.z = Math.sin(st.t * 7) * 0.07;
-    if (st.op) st.op.rotation.z = Math.sin(st.t * 7 + 1.3) * 0.09;
-    if (Math.abs(st.bal) >= 1) {
-      // quá tay nghiêng — suýt lăn, say thêm (lý do thua luôn rõ)
-      st.bal = 0; st.tipT = 1.2;
-      st.sick = K.clamp(st.sick + P.dTip, 0, 1);
-      K.toast('Suýt ngã khỏi ghế! Bấm ← → ngược hướng nghiêng.', 'You nearly toppled the table — counter the lean with the arrow keys.', '#ff4d6d');
-      if (st.sick >= 1) { K.fail(); return; }
-    }
-    if (st.balT <= 0) {
-      st.round = 'lead'; st.roundT = 0;
-      if (st.table) st.table.rotation.z = 0;
-      if (st.op) st.op.rotation.z = 0;
-      K.toast('Tỉnh lại rồi! Còn một điếu nữa thôi.', 'The room stops spinning. One pipe to go.', '#8aff6a');
-    }
-    return;
-  }
-  if (st.round === 'lead') {
-    if (st.roundT >= P.lead) {
-      st.round = 'open'; st.roundT = 0;
-      K.toast('RÍT!', 'PUFF!', '#8aff6a');
-      if (K.cue) K.cue('RÍT!', 'PUFF!', '#8aff6a', P.win + 0.25);
-    }
-  } else if (st.round === 'open') {
-    if (st.roundT > P.win) {
-      // trôi nhịp: điếu gần tắt, ông cụ ép rít bù — say thêm
-      st.sick = K.clamp(st.sick + P.dNoTap, 0, 1);
-      st.round = 'lead'; st.roundT = 0;
-      if (st.sick >= 1) { K.fail(); return; }
-      K.toast('Chậm mất rồi! Ông cụ bắt rít bù, say thêm.', 'Off beat — the old man makes you puff to make up for it. More dizzy.', '#ffd166');
-    }
-  }
-}
-function keyLao(e, st, def, K) {
-  if (!e || e.code !== 'Space' || e.repeat) return false;
-  if (K.onScooter()) return false; // đang cưỡi: Space là phanh, nhả cho main.js
-  const P = def.params;
-  if (st.round === 'can') return true;   // đang giữ thăng bằng — SPACE vô tác dụng
-  if (st.round === 'open') {
-    st.pipes++;
-    st.sick = K.clamp(st.sick + P.dPuff, 0, 1);
-    K.toast('RÍT! Điếu ' + st.pipes + '/' + P.pipes + ' — đúng nhịp.', 'PUFF! Pipe ' + st.pipes + '/' + P.pipes + ' — on the beat.', '#8aff6a');
-    if (st.sick >= 1) { K.fail(); return true; }
-    if (st.pipes >= P.pipes) { K.succeed(); return true; }
-    // điếu đầu xong → cả quán quay mòng mòng: pha giữ thăng bằng
-    st.round = 'can'; st.balT = P.balT; st.bal = 0; st.balDir = 1; st.balDirT = 1.2;
-    K.toast('Rít xong một hơi, cả quán quay mòng mòng! Bấm ← → ngược hướng nghiêng để ngồi vững.',
-      'One puff and the whole stall spins! Press the arrow keys against the lean to stay upright.', '#ffd166');
-    if (K.cue) K.cue('LẢO ĐẢO!', 'WOAH!', '#ff4d6d', 1.6);
-    return true;
-  }
-  if (st.round === 'lead') {
-    // quá tay — chưa hô mà rít trước
-    st.sick = K.clamp(st.sick + P.dSlip, 0, 1);
-    K.toast('Ông chưa hô mà đã rít! Sặc khói, say thêm.', 'Overdid it — choked on an early puff. More dizzy.', '#ff4d6d');
-    if (st.sick >= 1) { K.fail(); return true; }
-  }
-  return true;
-}
-function hudLao(st, def, en) {
-  const P = def.params;
-  if (st.round === 'can') {
-    // thanh biến mất thành thanh thăng bằng — trôi theo ←/→
-    return {
-      prog: en
-        ? 'Pipe 1/' + P.pipes + ' done — BALANCE: hold the arrows against the lean (' + Math.round((1 - Math.abs(st.bal)) * 100) + '%), ' + Math.max(0, Math.ceil(st.balT)) + 's'
-        : 'Điếu 1/' + P.pipes + ' xong. NGỒI VỮNG, bấm ← → (' + Math.round((1 - Math.abs(st.bal)) * 100) + '%), còn ' + Math.max(0, Math.ceil(st.balT)) + 's',
-      bar: Math.max(0, 1 - Math.abs(st.bal)),
-    };
-  }
-  return {
-    prog: en
-      ? 'Pipes: ' + st.pipes + '/' + P.pipes + ' — dizzy ' + Math.round(st.sick * 100) + '% (SPACE when "PUFF!" shows)'
-      : 'Điếu: ' + st.pipes + '/' + P.pipes + ' — say: ' + Math.round(st.sick * 100) + '% (SPACE lúc hiện "RÍT!")',
-    bar: 1 - st.sick,
-  };
-}
-function endLao(st, def, K) { clearMine(st); st.op = null; st.table = null; }
 
 // ==================================================================
 // 25. VỀ NHÀ AN TOÀN — hết ca dzô, say không biết đường nữa. Nói chuyện
@@ -590,7 +456,7 @@ export const TYPES = {
   ch5_dzo: troDzo,
   ch5_dibao: troDibao,
   ch5_dendo: troDendo,
-  ch5_lao: { init: initLao, tick: tickLao, hud: hudLao, key: keyLao, end: endLao },
+  ch5_dapchuot: troDapchuot,
   ch5_home: { init: initHome, tick: tickHome, hud: hudHome, key: keyHome, end: endHome },
 };
 
@@ -705,40 +571,41 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch5m24', num: 24, title: 'Thuốc lào đầu ngõ', type: 'ch5_lao', reward: 35000, need: 10000, fee: 10000,
-      needLine: { sp: 'Ông cụ', vi: 'Ví cháu có {M} thôi à? Ông lấy {N}, trả trước. Rít xong ai cũng bảo ông là trả rồi!' },
+      id: 'ch5m24', num: 24, title: 'Đập chuột', type: 'ch5_dapchuot', reward: 35000,
       giver: {
-        name: 'Ông cụ quán nước (Hàng Bồ)', short: 'Ông cụ',
-        where: { vi: 'Quán nước trà đá đầu ngõ Hàng Bồ', en: 'Ice tea stand, Hang Bo alley corner' },
-        spot: 'hangbo',
-        objVi: 'Tìm ông cụ — quán nước trà đá Hàng Bồ (Q để nói chuyện)',
-        objEn: 'Find the old man — Hang Bo tea stand (Q to talk)',
+        name: 'Cô Hạnh (quán bún chả Phố Cổ)', short: 'Cô Hạnh',
+        where: { vi: 'Quán bún chả Phố Cổ, dọn ra vỉa hè', en: 'Pho Co bun cha stall, tables on the sidewalk' },
+        spot: 'buncha',
+        objVi: 'Tìm cô Hạnh — quán bún chả Phố Cổ (Q để nói chuyện)',
+        objEn: 'Find Ms. Hanh — the bun cha stall in the Old Quarter (Q to talk)',
       },
       intro: [
-        { sp: 'Ông cụ', vi: 'Chạy ca đêm mà ngáp thế kia à? Lại đây ông cho rít điếu thuốc lào, tỉnh như sáo!' },
-        { sp: 'Minh', vi: 'Hôm qua cháu thấy có bác rít xong nằm ghế đá tới sáng mà ông.' },
-        { sp: 'Ông cụ', vi: 'Bác ấy rít sai nhịp. Đưa ông 10 nghìn đã, rồi chờ ông hô "RÍT!" thì hẵng rít.' },
+        { sp: 'Cô Hạnh', vi: 'Minh ơi, chuột nó ăn hết chả của cô rồi!' },
+        { sp: 'Minh', vi: 'Nhà cô có mèo cơ mà?' },
+        { sp: 'Cô Hạnh', vi: 'Có. Nó đang ngủ.' },
       ],
       objective: {
-        vi: 'Rít 2 điếu thuốc lào ở quán nước Hàng Bồ. Thấy chữ "RÍT!" thì bấm SPACE. Say quá thì bấm ← → ngược hướng nghiêng để ngồi vững. Say đầy là lăn ra ngủ.',
-        en: 'Puff the water pipe at the Hang Bo tea stand: just two puffs. Hit SPACE on "PUFF!" for the first. After it the room spins — hold the arrow keys against the lean until it stops, then puff again. Get too dizzy and you sleep it off.',
+        vi: 'Chuột thò lên ở nắp nào thì bấm mũi tên về phía nắp đó để đập. Để nó tha hết 10 miếng chả là thua.',
+        en: 'When a rat pops up from a manhole lid, press the arrow key toward that lid to whack it. Let it steal all 10 pieces of cha and you lose.',
       },
-      params: { pipes: 2, lead: 1.1, win: 0.22, dPuff: 0.12, dNoTap: 0.1, dSlip: 0.22, balT: 5, balPush: 0.45, balKey: 0.95, dTip: 0.3 },
+      params: {},
       success: [
-        { sp: '', vi: 'Đủ hai điếu. Mắt Minh mở to, đếm được cả số hạt dưa trên bàn.' },
-        { sp: 'Ông cụ', vi: 'Thấy chưa! Mà cháu đừng nghiện như ông, tốn tiền lắm.' },
+        { sp: 'Minh', vi: 'Xong rồi cô ơi! Không còn con nào!' },
+        { sp: 'Cô Hạnh', vi: 'Giỏi quá! Con mèo nhà cô mà được một nửa như cháu...' },
+        { sp: '', vi: 'Con mèo mở một mắt, nhìn đĩa chả, rồi tha đi miếng cuối cùng.' },
       ],
       fail: [
-        { sp: '', vi: 'Minh lăn ra ngủ. Tỉnh dậy thấy mình nằm trên ghế đá, trời đã sáng, bên cạnh là cái bác hôm qua.' },
-        { sp: 'Minh', vi: 'Bác nằm đây lâu chưa ạ?' },
+        { sp: 'Cô Hạnh', vi: 'Hết sạch chả rồi! Thôi, tối nay bán bún không vậy.' },
       ],
-      joke: 'Vào thì ngồi ghế nhựa, ra thì nằm ghế đá.',
-      // KICH_BAN_50 ghi chú "(ảnh mờ, nghiêng 45 độ)" của caption 1 là chỉ dẫn
-      // ảnh, KHÔNG phải phần text caption.
+      joke: 'Chuột thì hết, chả thì vơi, còn con mèo thì chưa tỉnh.',
       captions: [
-        CAP('Chill 😵‍💫', '@ongCuu_ngo5', 'thanh niên gì yếu thế, ông rít 10 điếu'),
-        CAP('Một hơi thuốc lào, thấy cả Hà Nội quay.', '@tung_bocdau', 'quay thế mới gọi là drift'),
-        CAP('Bác nằm đây lâu chưa ạ?', '@baTu_nuocche', 'dậy trả tiền điếu cày'),
+        {
+          text: 'Đập chuột cả tối ở quán bún chả. Con mèo thì ngủ.',
+          comments: [
+            { user: '@co_hanh', text: 'Mai qua cô trả công một suất, nhiều chả' },
+            { user: '@beo_tahien', text: 'Chả đấy chuột gặm chưa mày?' },
+          ],
+        },
       ],
     },
     {

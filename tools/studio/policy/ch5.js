@@ -1,4 +1,4 @@
-// Chapter 5: rhythm chug (ch5_dzo) / puff (ch5_lao), the victory-ride convoy (ch5_dibao),
+// Chapter 5: rhythm chug (ch5_dzo), whack-a-mole (ch5_dapchuot), the victory-ride convoy (ch5_dibao),
 // the flag-following crossing (ch5_dendo, no fail branch) and getting home safe (ch5_home).
 (() => {
 const P = window.PILOT, pol = P.policy;
@@ -24,23 +24,19 @@ pol.ch5_dzo = (c, o) => {
   P.hold('ArrowLeft', !o.bad && G.drift > 0.2); P.hold('ArrowRight', !o.bad && G.drift < -0.2);
 };
 
-// ch5_lao: same puff rhythm, plus the new wobble round — hold the arrow that
-// counters the lean (bal>0 drifts right, ArrowLeft pushes it back) and Space is inert.
-const lao = (c, o) => {
-  if (riding()) { P.tapE(); return; }
-  const s = c.st;
-  if (o.bad) { P.tap('Space'); return; } // mash Space: drunk from early taps / tip-overs, fails
-  if (s.round === 'can') {
-    P.hold('ArrowLeft', s.bal > 0.05);
-    P.hold('ArrowRight', s.bal < -0.05);
+// ch5_dapchuot: tap the arrow toward the oldest 'up' rat; bad = mash random keys,
+// mostly misses — rats steal all 10 pieces of cha and the mission fails.
+pol.ch5_dapchuot = (c, o) => {
+  const G = c.st && c.st.G; if (!G) return;
+  const CODE = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+  if (o.bad) {
+    if (Math.random() < 0.06) P.tap(CODE[(Math.random() * 4) | 0]);
     return;
   }
-  P.hold('ArrowLeft', 0); P.hold('ArrowRight', 0);
-  if (s.round === 'open') { P.tap('Space'); return; }
-  const b = P.beacons()[0];
-  if (b && dTo(b) > 3) P.drive(b, 3.2, 2);
+  let best = -1, bt = -1;
+  for (const r of G.rats) if (r.state === 'up' && r.t > bt) { bt = r.t; best = r.lane; }
+  if (best >= 0) P.tap(CODE[best]);
 };
-pol.ch5_lao = lao;
 
 // ch5_dendo: hold Up on green, release on red (0.5s grace after the flag snaps up).
 // bad = never releases — every red sends Minh back to the line, mission can never end.
