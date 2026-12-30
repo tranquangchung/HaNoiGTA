@@ -162,6 +162,12 @@ function ridePlace(K, st, cargo, lx, ly, lz) {
     st.rideV = null;
   }
 }
+// tới nơi: có người nhận thật thì dừng xe, dỡ hàng xuống cạnh họ rồi nói chuyện; không có thì xong luôn
+function giveLoad(K, st, lines, done) {
+  if (!st.nhan) { done(); return; }
+  if (!st.nhan.give(st.cargo, lines, done)) return;
+  st.giao = true; st.rideV = null;
+}
 // Gỡ hàng khỏi xe (gọi trong end()).
 function rideDetach(K, st) {
   if (st.rideV && st.cargo) st.rideV.group.remove(st.cargo);
@@ -217,6 +223,7 @@ function initFridge(st, def, spot, K) {
   // không được tính thành va chạm mới ngay tick đầu tiên (pattern bulky.js).
   st.lastImp = (K.ctx.state && K.ctx.state.impact) ? K.ctx.state.impact.t : -1;
   st.dest = K.resolveSpot('hangbo');
+  st.nhan = K.receiver ? K.receiver(st.dest, 'Chú mua tủ', 0x7d8f6a) : null;
   // Tủ lạnh 80 cân: khối xám + tay nắm + dây chằng "dây phơi quần áo".
   const cab = new K.THREE.Group();
   cab.add(blk(K, 0xb8bcc4, 0.78, 1.12, 0.56, 0, 0.56, 0));
@@ -234,6 +241,7 @@ function initFridge(st, def, spot, K) {
   K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 22 }]);
 }
 function tickFridge(h, st, def, K) {
+  if (st.giao) return;
   const P = def.params;
   if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
   ridePlace(K, st, st.cargo, 0, 0.5, -1.05);
@@ -276,7 +284,10 @@ function tickFridge(h, st, def, K) {
   const d = dpt({ x: K.px(), z: K.pz() }, st.dest);
   st.dLast = d; // hud(st, def, en) không nhận K → distance do tick lưu lại
   if (K.onScooter() && d < P.arriveR) {
-    K.succeed();
+    giveLoad(K, st, [
+      { sp: 'Chú mua tủ', vi: 'Ơ, chú đặt mua cái quạt cơ mà?' },
+      { sp: 'Minh', vi: 'Chú ơi, cháu không chở nó về đâu đấy!' },
+    ], () => K.succeed());
     return;
   }
 }
@@ -312,6 +323,7 @@ function initPigs(st, def, spot, K) {
   st.walkers = []; st.lastImp = -1;
   st.start = { x: spot.x, z: spot.z };
   st.dest = K.resolveSpot('hangda');
+  st.nhan = K.receiver ? K.receiver(st.dest, 'Đầu bếp', 0xf4f1ea) : null;
   const rack = new K.THREE.Group();
   st.pigs = [makePig(K), makePig(K)];
   st.pigs[0].position.set(-0.27, 0, 0);
@@ -353,6 +365,7 @@ function pigJump(K, st, i) {
   if (st.alive <= 0) { K.fail(); return; }
 }
 function tickPigs(h, st, def, K) {
+  if (st.giao) return;
   const P = def.params;
   if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
   ridePlace(K, st, st.cargo, 0, 0.55, -1.05);
@@ -394,8 +407,13 @@ function tickPigs(h, st, def, K) {
   }
   const d = dpt({ x: K.px(), z: K.pz() }, st.dest);
   if (riding && st.alive >= 1 && d < P.arriveR) {
-    if (st.alive === 2) K.succeed(null, PIGS_BOTH);
-    else K.succeed();
+    const two = st.alive === 2;
+    giveLoad(K, st, two ? [
+      { sp: 'Đầu bếp', vi: 'Đủ hai con, giỏi thế! Mọi lần toàn thấy mỗi cái dây.' },
+    ] : [
+      { sp: 'Đầu bếp', vi: 'Anh đặt hai con cơ mà, con kia đâu?' },
+      { sp: 'Minh', vi: 'Dạ, con kia xin nghỉ việc rồi ạ.' },
+    ], () => (two ? K.succeed(null, PIGS_BOTH) : K.succeed()));
     return;
   }
 }
@@ -424,6 +442,7 @@ function initCake(st, def, spot, K) {
   const ds = SPOTS.nhadahang(K.ctx.city, K.LAYOUT);
   const dd = K.dryPoint(ds.x, ds.z);
   st.dest = K.snapPoint(dd.x, dd.z);
+  st.nhan = K.receiver ? K.receiver(st.dest, 'Chú rể', 0x23262e) : null;
   // bánh: 3 tầng trắng + hoa hồng trên đỉnh
   const cab = new K.THREE.Group();
   const t1 = cylM(K, 0xfffdf5, 1.0, 0.34, 0, 0.17, 0);
@@ -486,6 +505,7 @@ function initCake(st, def, spot, K) {
   K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 22 }]);
 }
 function tickCake(h, st, def, K) {
+  if (st.giao) return;
   const P = def.params;
   if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
   ridePlace(K, st, st.cargo, 0, 0.5, -1.05);
@@ -534,7 +554,10 @@ function tickCake(h, st, def, K) {
   if (st.cleanT >= P.regenT) st.stab = K.clamp(st.stab + P.regen * h, 0, 1);
   const d = dpt({ x: K.px(), z: K.pz() }, st.dest);
   if (K.onScooter() && d < P.arriveR) {
-    K.succeed();
+    giveLoad(K, st, [
+      { sp: 'Chú rể', vi: 'Bánh tới rồi! Giờ còn mỗi cô dâu là chưa thấy đâu.' },
+      { sp: 'Minh', vi: 'Cái đấy thì em không nhận chở đâu ạ.' },
+    ], () => K.succeed());
     return;
   }
 }
@@ -1177,6 +1200,7 @@ function endMarket(st, def, K) {
 // ------------------------------------------------------------------ end chung
 function endRide(st, def, K) {
   rideDetach(K, st); // gỡ hàng khỏi xe (nếu đang gắn)
+  if (st.giao) unprop(st.cargo);
   clearMine(st);
   if (st.pigs) for (const p of st.pigs) unprop(p);
   if (st.dog) unprop(st.dog);

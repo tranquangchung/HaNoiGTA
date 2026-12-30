@@ -1080,6 +1080,7 @@ export const TYPES = {
       t.posted = false;
       t.hintT = -99; // throttle toast "đang đi bộ"
       t.cps = P.cps.map((c) => ({ x: c.x, z: c.z, vi: c.vi, en: c.en }));
+      if (K.receiver) K.receiver(t.cps[t.cps.length - 1], 'Thủ kho', 0x3f5f8f);
       // LOI #56: Béo & Còi ngồi sau ôm hàng — beacon đón vàng trước, đủ cặp mới
       // về mốc 1 (crewGate). Headless => beacon mốc 1 như cũ.
       t.crewIn = false;

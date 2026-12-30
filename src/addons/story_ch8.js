@@ -266,6 +266,10 @@ function initStern(st, def, spot, K) {
   // anh ấy giao nhiệm vụ), xe dừng gần thì đi tới trèo lên yên sau. Áo teal 0x3ad5a0
   // + quần 0x33507a giữ nhận diện như prop cũ (lib không có option cạo đầu).
   // Headless (không scene) -> prop cũ bám đuôi xe như trước.
+  if (K.receiver) {                          // the Hàng Buồm crew really are there, waiting in a row
+    const r = K.receiver({ x: st.gx, z: st.gz }, null, 0x1f2a44), dx = st.gx - r.x, dz = st.gz - r.z, l = Math.hypot(dx, dz) || 1;
+    for (const k of [-1.2, 1.2]) { const m = K.addProp(K.makeNpc(k < 0 ? 0x8c2f2f : 0x3f3f46, false), r.x - (dz / l) * k, r.z + (dx / l) * k); if (m && m.rotation) m.rotation.y = r.g.rotation.y; }
+  }
   st.h = K.pax({ x: bs.x, z: bs.z, tpl: 2, palette: { shirt: 0x3ad5a0, pants: 0x33507a }, name: 'Quang Xích' });
   if (st.h) {
     K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 16, label: 'Đón Quang Xích' }]);

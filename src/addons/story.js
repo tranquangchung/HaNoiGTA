@@ -1913,6 +1913,7 @@ export function create(ctx) {
     dead: pDead,
     toast,
     resolveSpot, snapPoint, dryPoint, roadDist,
+    receiver,
     kerb, // neo lên vỉa hè cho chương tự đặt prop/điểm đứng (không để giữa lòng đường)
     // VIEC 2026-12-29: tìm chỗ đất trống đủ rộng cho prop (bán kính radius, quét tới
     // maxDist) — tránh đường/nước/collider/ghế dân buôn; trả {x,z,fx,fz} hướng ra
@@ -2045,6 +2046,30 @@ export function create(ctx) {
     setBeacon([breadBeacon(st, st.i)]);
   }
   // a free spot on the pavement beside a point of the street
+  // the person a load is for: waits on the pavement and waves; give() needs a full stop, sets the load down
+  // beside them and lets them talk before the mission closes
+  function receiver(dest, who, shirt) {
+    const q = kerb({ x: dest.x, z: dest.z }), g = makeNpc(shirt || 0x3f7fbf, false, who);
+    cast.waver(g); addProp(g, q.x, q.z);
+    g.rotation.y = Math.atan2(dest.x - q.x, dest.z - q.z);
+    let on = false, told = -99;
+    return { g, x: q.x, z: q.z,
+      give(cargo, lines, done) {
+        if (on) return true;
+        if (Math.abs(pSpd()) > 2) {
+          if (cur && cur.st.t - told > 5) { told = cur.st.t; toast('Tới nơi rồi, dừng lại giao hàng nào!', 'You are here: stop to hand it over!', '#ffd166'); }
+          return false;
+        }
+        on = true;
+        if (cargo) {
+          const a = Math.atan2(px() - q.x, pz() - q.z), x = q.x + Math.cos(a) * 1.25, z = q.z - Math.sin(a) * 1.25;
+          ctx.scene.add(cargo); cargo.position.set(x, ctx.city && ctx.city.groundY ? ctx.city.groundY(x, z) || 0 : 0, z); cargo.rotation.set(0, a, 0);
+          if (THREE.Box3) { cargo.updateMatrixWorld(true); const low = new THREE.Box3().setFromObject(cargo).min.y; if (isFinite(low)) cargo.position.y -= low - cargo.position.y; }   // its lowest part touches the ground
+        }
+        openTalk(lines, { closable: false, after: done });
+        return true;
+      } };
+  }
   function kerbSide(x, z) {
     try {
       const c = ctx.city, r = c.roads.nearest(x, z), a = c.roads.nodes[r.edge.a], b = c.roads.nodes[r.edge.b];
