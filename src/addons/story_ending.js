@@ -208,6 +208,18 @@ export function create(ctx) {
     stages.push({ id: 'visit', kind: 'talk', lines: visit.vi, enLines: visit.en });
     stages.push({ id: 'screen', kind: 'big', text: BIG_TEXT, en: BIG_EN });
     stages.push({ id: 'credits', kind: 'credits', posts: readWall().concat([{ name: FINAL_POST.name, cap: FINAL_POST.cap, cmt: null }]) });
+    // after the end titles: out of prison, and the player gets the city back
+    stages.push({ id: 'later', kind: 'big', text: 'Mấy năm sau…', en: 'A few years later…' });
+    stages.push({
+      id: 'release', kind: 'talk',
+      lines: [
+        { sp: '', vi: 'Sáng sớm, cổng trại giam mở. Minh bước ra. Béo với Còi đã đứng chờ sẵn.', en: 'Early morning. The prison gate opens and Minh walks out. Beo and Coy are waiting.' },
+        { sp: 'Béo', vi: '"Ra rồi à? Xe bọn tao giữ hộ, xăng thì bọn tao đi hết rồi."', en: '"You are out? We looked after your bike. The petrol, we used up."' },
+        { sp: 'Minh', vi: '"Thế tiền của tao đâu?"', en: '"And my money?"' },
+        { sp: 'Còi', vi: '"Còn nguyên. Bọn tao tìm mãi có thấy đâu."', en: '"All still there. We searched everywhere and never found it."' },
+        { sp: '', vi: 'Hai đứa chở Minh về đúng con phố nơi mọi chuyện bắt đầu.', en: 'They take Minh back to the street where it all began.' },
+      ],
+    });
     return { ledger: L, visit, stages };
   }
 
@@ -256,7 +268,7 @@ export function create(ctx) {
     root.addEventListener('click', () => {
       if (!S || !S.active) return;
       const st = S.stages[S.si];
-      if (st && st.kind === 'credits') finish(false);
+      if (st && st.kind === 'credits') step();
       else step();
     });
     document.body.appendChild(root);
@@ -325,7 +337,9 @@ export function create(ctx) {
       if (S.si < S.stages.length - 1) { S.si++; S.li = 0; renderStage(); return; }
       finish(false); return;
     }
-    if (st.kind === 'credits') { finish(false); return; }   // Enter trong credits = xong luôn
+    if (st.kind === 'credits') {                            // Enter trong credits = qua cảnh sau
+      if (S.si < S.stages.length - 1) { S.si++; S.li = 0; renderStage(); } else finish(false);
+    }
   }
 
   function finish(skipped) {
@@ -351,7 +365,8 @@ export function create(ctx) {
         else s.ach = 'registered';
       } else s.ach = 'no-addon';
     } catch { s.ach = 'error'; }
-    if (skipped) toast('Bỏ qua phần kết, chơi tự do tiếp thôi.', 'Ending skipped — free play continues.', '#9ad0ff');
+    try { if (ctx.story && ctx.story.placeAtFirst) ctx.story.placeAtFirst(); } catch { /* stay where we are */ }
+    toast('Ra tù rồi! Từ giờ chơi tự do: chạy Grap, buôn bán, đua xe, đi tàu, đi thuyền, lái trực thăng.', 'Out of prison! Free play from here: rides, trading, racing, trains, boats, helicopter.', '#9ad0ff');
     s.done = true;
     s.skipped = !!skipped;
     const cred = (s.stages.find((x) => x.id === 'credits') || {}).posts || null;
@@ -430,7 +445,11 @@ export function create(ctx) {
     if (!active || !S) return false;
     if (!e || e.repeat) return true;               // swallow while the cinematic is up
     const c = e.code;
-    if (c === 'Escape') { skipAll(); return true; }
+    if (c === 'Escape') {                           // first Esc: straight to "a few years later"
+      const k = S.stages.findIndex((x) => x.id === 'later');
+      if (k > S.si) { S.si = k; S.li = 0; renderStage(); } else skipAll();
+      return true;
+    }
     if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { step(); return true; }
     return true;                                    // đừng để tài xế lái xe trong lúc xem kết
   }
@@ -442,7 +461,7 @@ export function create(ctx) {
     S.credY += Math.max(0, +dt || 0) * CREDIT_SPEED;
     const max = Math.max(0, creelEl.scrollHeight - (root ? root.clientHeight : 0));
     creelEl.style.transform = 'translateX(-50%) translateY(' + (-Math.min(S.credY, max + 200)) + 'px)';
-    if (S.credY >= max + 200) finish(false);
+    if (S.credY >= max + 200) step();
   }
 
   function start() {

@@ -26,7 +26,7 @@ const STR = {
     pauseTitle: 'TẠM DỪNG', resume: 'Tiếp tục', restart: 'Chơi lại nhiệm vụ',
     language: 'Ngôn ngữ', sound: 'Âm thanh', on: 'Bật', off: 'Tắt',
     savedNote: 'Tiến trình và tiền được lưu trên máy này.',
-    missions: 'Nhiệm vụ', none: 'Tự do lang thang — tìm lá cờ vàng',
+    missions: 'Nhiệm vụ', none: 'Tự do lang thang — tìm lá cờ vàng', over: 'Hết truyện — chơi tự do',
     start: 'BẮT ĐẦU', tagline: 'Dạo Hà Nội thoải mái — xe máy, cảnh sát, bánh mì nóng.',
     controlsTitle: 'Điều khiển',
     credits: 'Bấm Enter hoặc nút bên trên để vào phố',
@@ -36,7 +36,7 @@ const STR = {
     pauseTitle: 'PAUSED', resume: 'Resume', restart: 'Restart mission',
     language: 'Language', sound: 'Sound', on: 'On', off: 'Off',
     savedNote: 'Progress & money saved on this device (localStorage).',
-    missions: 'Missions', none: 'Free roam — follow the gold flags',
+    missions: 'Missions', none: 'Free roam — follow the gold flags', over: 'Story done — free play',
     start: 'START', tagline: 'An open-world Hanoi ride-\'em-up — scooters, police, hot banh mi.',
     controlsTitle: 'Controls',
     credits: 'three.js · Web Audio · press Enter or the button to ride',
@@ -1218,8 +1218,9 @@ export function createHUD(ctx) {
         ? hex(KIT.uiRed)
         : 'linear-gradient(90deg,' + hex(KIT.uiGold) + ',' + hex(KIT.uiGreen) + ')';
     } else {
-      el.mVi.textContent = STR[lang].none;
-      el.mEn.textContent = STR[lang === 'vi' ? 'en' : 'vi'].none;
+      const k = window.GH && window.GH.story && window.GH.story.over ? 'over' : 'none';   // no flags left once the story is done
+      el.mVi.textContent = STR[lang][k];
+      el.mEn.textContent = STR[lang === 'vi' ? 'en' : 'vi'][k];
       el.mFill.style.width = '0%';
     }
     // LOI #57 (GOPY D): always-visible Phây board bottom-left (diff-cached) +
