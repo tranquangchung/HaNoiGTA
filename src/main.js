@@ -517,6 +517,8 @@ addL(window, 'pointermove', (e) => {
   if (state.paused) { camHalt(); return; }
   if (camLocked()) {
     // locked: raw movement deltas orbit WITHOUT a held button (pointer lock)
+    // browsers sometimes report one absurd jump while locked: skip it, or the view spins round
+    if (Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return;
     input.mouseDx += e.movementX || 0;
     input.mouseDy += e.movementY || 0;
     drag = { x: e.clientX, y: e.clientY };  // keep in sync; clientX is frozen while locked
@@ -529,8 +531,20 @@ addL(window, 'pointermove', (e) => {
 addL(window, 'pointerup', () => { drag = null; });
 addL(window, 'pointercancel', () => { drag = null; });
 // unlock (Escape / programmatic / lost) -> camera stops: clear drag AND deltas
-addL(document, 'pointerlockchange', () => { if (!camLocked()) camHalt(); });
-addL(document, 'pointerlockerror', () => { drag = null; });
+let wantLock = false, hadMenu = false;      // the player looks around with a grabbed mouse; a menu was up last frame
+addL(document, 'pointerlockchange', () => { if (camLocked()) wantLock = true; else camHalt(); });
+// refused (Chrome says no for a second after Esc): the held button keeps turning the view, so drag stays
+// a menu needs the cursor back, and closing it hands the mouse to the view again without another click
+function cursorTick() {
+  const hud = ctx.hud || {};
+  const menu = state.paused || !!hud.bigMapOpen || !!(hud.shopIsOpen && hud.shopIsOpen()) || !!(ctx.phay && ctx.phay.busy && ctx.phay.busy()) ||
+    document.body.classList.contains('st-ask') || addons.some((a) => a && a.isOpen === true);
+  if (menu && camLocked()) { try { document.exitPointerLock(); } catch (e) { /* already free */ } }
+  if (!menu && hadMenu && wantLock && !noLock && !camLocked() && canvas.requestPointerLock) {
+    try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { /* the next click grabs it */ }); } catch (e) { /* same */ }
+  }
+  hadMenu = menu;
+}
 addL(window, 'blur', camHalt);   // window lost focus -> camera stops
 addL(canvas, 'wheel', (e) => { ctx.zoom = clamp((ctx.zoom || 1) * (e.deltaY > 0 ? 1.1 : 0.9), 0.6, 2.2); }, { passive: true });
 
@@ -1104,6 +1118,7 @@ function irpApply(a) {
 }
 function loop(now) {
   requestAnimationFrame(loop);
+  cursorTick();
   // window.__run === false: the test harness hands out ticks one by one, each must count
   if (window.__run === false || paceDue(now)) frame(now);
 }
