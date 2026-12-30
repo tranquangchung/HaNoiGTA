@@ -9,7 +9,7 @@ async def run(g):
         except Exception: pass
     await asyncio.sleep(3)
     I = "(()=>{const s=GH.player.state,t=GH.bian.step,c=GH.bian.sv.cur;return JSON.stringify([c&&c.id,t&&t.obj,t&&+Math.hypot(t.x-s.x,t.z-s.z).toFixed(1),[s.x|0,s.z|0,+s.y.toFixed(1)],s.health])})()"
-    for t in os.environ.get('TEN', 'ô đỏ,dép,thùng xốp,Bà cụ,Cụ Rùa,Gặp Số').split(','):
+    for t in os.environ.get('TEN', 'ô đỏ,dép,thùng xốp,Bà cụ,Cụ Rùa').split(','):
         print('BAM', t, await g.js("(()=>{document.getElementById('thuB').click();const b=[...document.querySelectorAll('#thuP button')].find(x=>x.textContent.includes('%s')&&/[^0-9.]/.test(x.textContent[0]));b.click();return b.textContent})()" % t), flush=True)
         await asyncio.sleep(3.5); print('KQ', await g.js(I), flush=True); await g.shot('b_' + str(abs(hash(t)) % 1000))
         if 'ô đỏ' in t:
