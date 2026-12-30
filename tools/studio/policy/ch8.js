@@ -1,6 +1,6 @@
 // Q2 real-play policies — ch8: m36 kho báu (key minigame), m37 flycam dây điện (one-button drone),
 // m38 rồng rắn lên mây (snake), m39 trai phố về làng (sandal fight),
-// m40 đinh tặc (chase the nail scatterer).
+// m40 ba gác đồng nát (block stacker).
 // All ch8 choice dialogs are SHUFFLED at runtime → picks match by keyword, never index,
 // and every pick is clamped to dlg.ch.length-1 (a 2-choice dialog + index 2 = UILOOP).
 // Good/Bad intent: good picks keep viewers up / tension down / outrun the villagers;
@@ -147,25 +147,89 @@
     if (b.length) P.drive(b[0], 16, -1);
   };
 
-  pol.ch8_dinhtac = (c, o) => {
-    // ride to the shop, then follow the thief; swerve off any nail strip right ahead
-    const s = c.st;
-    if (!mounted()) return;
-    if (s.phase === 'go') { const b = P.beacons(); if (b.length) P.drive(b[0], 16, -1); return; }
-    if (s.phase !== 'duoi' || !s.th) { P.relAll(); return; }
-    if (o.bad) { P.relAll(); return; }                 // stands still: he gets away
-    const v = GH.player.state.vehicle.state, h = v.heading;
-    let tx = s.th.x + Math.sin(s.th.h) * 2, tz = s.th.z + Math.cos(s.th.h) * 2;
-    for (const n of s.nails) {
-      if (!n.live) continue;
-      const dx = n.x - v.x, dz = n.z - v.z, f = Math.sin(h) * dx + Math.cos(h) * dz, l = Math.cos(h) * dx - Math.sin(h) * dz;
-      if (f > 0 && f < 11 && Math.abs(l) < 1.6) { const k = l > 0 ? -2 : 2; tx = n.x + Math.cos(h) * k; tz = n.z - Math.sin(h) * k; break; }
+  // BA GÁC ĐỒNG NÁT (m40): block stacker. G lives at st.G with cells/hit helpers
+  // attached (same brain as tools/dn_sim.mjs: on each spawn score every
+  // (rotation, column) landing — clears > holes > height > bumpiness — then
+  // steer with real arrow taps; the mission swallows arrows in capture).
+  // Closed loop: taps move 1 cell/frame (no DAS drift, the piece does not fall
+  // mid-maneuver); a wall kick or an overhang derailing the plan triggers a
+  // column replan at the current row, so a blocked slide never locks junk.
+  // o.bad = clumsy: random column/rotation → tops out, mission replays in place.
+  const dnW = 10, dnH = 16;
+  let dG = null, dN = -1, dPhase = 0, dRot = 0, dTx = 3, dRotK = 0, dStall = 0, dLastX = 3;
+  const dnScore = (g, rows) => {
+    let holes = 0, agg = 0; const hs = [];
+    for (let x = 0; x < dnW; x++) {
+      let seen = false, h2 = 0;
+      for (let y = 0; y < dnH; y++) { if (g[y][x]) { if (!seen) { seen = true; h2 = dnH - y; } } else if (seen) holes++; }
+      agg += h2; hs.push(h2);
     }
-    let e = Math.atan2(tx - v.x, tz - v.z) - h; e = Math.atan2(Math.sin(e), Math.cos(e));
-    if (s.gap > 40 || Math.abs(e) > 1.3) { P.drive({ x: tx, z: tz }, 17, -1); return; }
-    const sp = Math.abs(v.speed), max = Math.abs(e) > 0.5 ? 6 : 17;      // close in: steer straight at him
-    P.hold('ArrowUp', sp < max); P.hold('ArrowDown', false); P.hold('Space', sp > max + 3);
-    P.hold('ArrowLeft', e > 0.05); P.hold('ArrowRight', e < -0.05);
+    let bump = 0; for (let x = 0; x + 1 < dnW; x++) bump += Math.abs(hs[x] - hs[x + 1]);
+    return rows * 9 - holes * 7.5 - agg * 0.45 - bump * 0.35;
+  };
+  const dnLand = (G, t, r, x, y0) => {   // drop (t,r,x) from row y0 → score of the landing
+    let y = y0; while (!G.hit(t, r, x, y + 1)) y++;
+    const g2 = G.grid.map((row) => row.slice());
+    for (const [cx, cy] of G.cells(t, r)) {
+      const gx = x + cx, gy = y + cy;
+      if (gx >= 0 && gx < dnW && gy >= 0 && gy < dnH) g2[gy][gx] = 1;
+    }
+    return dnScore(g2, g2.filter((row) => row.every((v) => v)).length);
+  };
+  const dnReach = (G, t, r, x0, x1, y) => {   // can the piece slide x0→x1 along row y unblocked?
+    const s = x1 > x0 ? 1 : -1;
+    for (let x = x0; x !== x1; x += s) if (G.hit(t, r, x + s, y)) return false;
+    return true;
+  };
+  pol.ch8_dongnat = (c, o) => {
+    const G = c.st && c.st.G;
+    if (!G || G.over) { dG = null; P.relAll(); return; }
+    if (G !== dG) { dG = G; dN = -1; dPhase = 0; P.relAll(); }
+    if (!G.cur) return;
+    const cur = G.cur;
+    if (o.bad) {
+      if (G.spawnN !== dN) { dN = G.spawnN; dPhase = 0; dTx = (Math.random() * dnW) | 0; dRot = (Math.random() * 4) | 0; }
+      P.hold('ArrowDown', dPhase >= 2);
+      if (dPhase === 0) { if (cur.r !== dRot) P.tap('ArrowUp'); else dPhase = 1; return; }
+      if (dPhase === 1) {
+        P.hold('ArrowRight', cur.x < dTx); P.hold('ArrowLeft', cur.x > dTx);
+        if (cur.x === dTx) dPhase = 2;
+      }
+      return;
+    }
+    if (G.spawnN !== dN) {
+      dN = G.spawnN; dPhase = 0; dRotK = 0; dStall = 0; dLastX = cur.x;
+      let best = null;
+      for (let r = 0; r < 4; r++) for (let x = -2; x < dnW; x++) {
+        if (G.hit(cur.t, r, x, cur.y)) continue;
+        const s = dnLand(G, cur.t, r, x, cur.y);
+        if (!best || s > best.s) best = { s, r, x };
+      }
+      dRot = best ? best.r : 0; dTx = best ? best.x : 3;   // plan x is a valid box origin — no clamp
+    }
+    const replanX = () => {   // derailed: best column still reachable along the current row
+      let best = null;
+      for (let x = -2; x < dnW; x++) {
+        if (G.hit(cur.t, cur.r, x, cur.y)) continue;
+        if (!dnReach(G, cur.t, cur.r, cur.x, x, cur.y)) continue;
+        const s = dnLand(G, cur.t, cur.r, x, cur.y);
+        if (!best || s > best.s) best = { s, x };
+      }
+      dTx = best ? best.x : cur.x;
+    };
+    P.hold('ArrowDown', dPhase >= 2);
+    if (dPhase === 0) {
+      if (cur.r !== dRot) { P.tap('ArrowUp'); if (++dRotK > 8) { dRot = cur.r; replanX(); dPhase = 1; } return; }
+      dPhase = 1;
+    }
+    if (dPhase === 1) {
+      if (cur.x === dTx) { dPhase = 2; return; }
+      if (cur.x < dTx) P.tap('ArrowRight'); else P.tap('ArrowLeft');
+      if (cur.x === dLastX) {   // tap could not move: overhang — replan or drop here
+        if (++dStall > 2) { dStall = 0; replanX(); if (dTx === cur.x) dPhase = 2; }
+      } else { dStall = 0; dLastX = cur.x; }
+      return;
+    }
   };
 
   // LOI#17: policy/ch9.js is injected AFTER this file and wraps PILOT.uiTick as

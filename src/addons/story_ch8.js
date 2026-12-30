@@ -1,6 +1,6 @@
 // src/addons/story_ch8.js
 // Chương 8 — Giang hồ là bể thính (nhiệm vụ 36–40). Mọi thứ lấy từ K (toolkit story.js cấp),
-// trừ hai trò riêng: tro_nemdep.js (m39, ném dép) và tro_dinhtac.js (m40, đuổi đinh tặc).
+// trừ hai trò riêng: tro_nemdep.js (m39, ném dép) và tro_dongnat.js (m40, ba gác đồng nát).
 // Xem CHUNG.md cho hợp đồng chương.
 // Đạo cụ (camera rig, NPC đầu hói, cổng làng, chó, vệt đinh, xe vá) đều dùng geometry
 // MỚI mỗi lần tạo nên đăng ký qua K.addProp được (khung tự dispose khi kết thúc nhiệm vụ).
@@ -17,11 +17,11 @@
 //   cháu nào thì cháu đấy nối đuôi, đủ 14 cháu là bắt Béo → thắng. Tự đâm thì ngã tại
 //   chỗ, bắt lại, không thua.
 // - m39 (trai phố về làng): giao hoa tới cổng làng, trai làng chặn, ném dép thắng thì vào.
-// - m40 (đinh tặc): đuổi thằng rải đinh quanh phố cổ, tông trúng 3 lần. Trò nằm trong
-//   tro_dinhtac.js; chương này chỉ đăng ký type + thoại.
+// - m40 (ba gác đồng nát): xếp hàng lên xe cô đồng nát kiểu xếp gỗ. Trò nằm trong
+//   tro_dongnat.js; chương này chỉ đăng ký type + thoại.
 
 import { troFlycam } from './tro_flycam.js';
-import { troDinhTac } from './tro_dinhtac.js';
+import { troDongNat } from './tro_dongnat.js';
 import { troKhobau } from './tro_khobau.js';
 import { troRongRan } from './tro_rongran.js';
 
@@ -301,12 +301,11 @@ export const SPOTS = {
     else { x = 680; z = 480; }
     return { x, z, name: 'Làng Ven Đô' };
   },
-  // Tiệm vá xe ông Ba (m40) — ô 5 bước từ west × 5 bước từ north của ô Phố Cổ,
-  // cùng trục lộ với Hàng Bạc; không có POI tiệm vá nên suy từ LAYOUT.oq.
-  va: (city, LAYOUT) => {
-    const lay = (LAYOUT && LAYOUT.oq) || { x0: 320, z1: -60 };
-    const step = (LAYOUT && LAYOUT.oqStreet) || 62;
-    return { x: lay.x0 + 5 * step, z: lay.z1 - 5 * step, name: 'Tiệm vá ông Ba' };
+  // Bãi trống ven hồ Gươm (m40 — Ba gác đồng nát): góc 0.25 rad cách tâm hồ 318 m,
+  // cùng kiểu bãi với vườn hoa m38; sân + xe hàng tro_dongnat.js tự dựng; noSnap.
+  dongnat: (city, LAYOUT) => {
+    const lake = (LAYOUT && LAYOUT.lake) || (city && city.pois && city.pois.lake) || { x: 0, z: 0 };
+    return { x: lake.x + Math.cos(0.25) * 318, z: lake.z + Math.sin(0.25) * 318, name: 'bãi trống ven hồ Gươm', noSnap: true };
   },
   // Bến thuyền vịt Hồ Tây (m36): bến neo thuyền vịt của boats.js đất ở (-210.7,-456)
   // (góc a=0.5); đứng cách bến ~3 m trong bờ. noSnap: nếu không resolveSpot kéo điểm
@@ -322,7 +321,7 @@ export const TYPES = {
   // _ndp: smoke/testInject module tro_nemdep thật (dynamic import không chạy được
   // khi nạp file qua data-URL); trình duyệt thì import động tự nạp.
   ch8_lang: { init: initLang, tick: tickLang, hud: hudLang, key: () => false, end: endLang, _ndp: (m) => { NDP_MOD = m; } },
-  ch8_dinhtac: troDinhTac,
+  ch8_dongnat: troDongNat,
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -458,30 +457,37 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch8m40', num: 40, title: 'Đinh tặc', type: 'ch8_dinhtac', reward: 95000, needBike: true,
+      id: 'ch8m40', num: 40, title: 'Ba gác đồng nát', type: 'ch8_dongnat', reward: 95000,
       giver: {
-        name: 'Đại ca Hàng Bạc', short: 'Đại ca',
-        where: { vi: 'số 5 Hàng Bạc, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
-        objVi: 'Tới tiệm vá xe ông Ba, đuổi theo thằng rải đinh và tông trúng nó 3 lần',
-        objEn: 'Go to the tyre shop, chase the nail scatterer and bump him 3 times',
+        name: 'Cô đồng nát', short: 'Cô đồng',
+        where: { vi: 'bãi trống ven hồ Gươm', en: 'open ground by Hoan Kiem lake' }, spot: 'dongnat',
+        objVi: 'Giúp cô đồng nát xếp hàng lên xe. Xếp kín 10 hàng là xong',
+        objEn: 'Help the scrap dealer stack her goods. Crush 10 full rows to finish',
       },
       intro: [
-        { sp: 'Đại ca', vi: 'Tuần này anh xịt lốp ba lần! Tìm thằng rải đinh cho anh!' },
+        { sp: 'Cô đồng nát', vi: 'Cháu ơi, xếp hộ cô lên xe với! Cả phố dọn nhà!' },
+        { sp: 'Minh', vi: 'Xe cô bé tí thế kia, chở sao hết?' },
+        { sp: 'Cô đồng nát', vi: 'Xếp kín hàng nào, cô ép bẹp hàng đấy!' },
       ],
       objective: {
-        vi: 'Đuổi theo đinh tặc, lạng tránh đinh nó rải. Tông trúng 3 lần là nó ngã.',
-        en: 'Chase the nail scatterer and swerve around his nails. Bump him 3 times to bring him down.',
+        vi: 'Mũi tên trái, phải để dịch, mũi tên lên để xoay, mũi tên xuống để thả nhanh. Xếp kín 10 hàng là xong. Đầy tới nóc là xếp lại.',
+        en: 'Left/right arrows to slide, up to rotate, down to drop fast. Fill 10 rows to finish. Stack to the top and you redo.',
       },
       params: {},
-      success: [],
-      fail: [
-        { sp: '', vi: 'Đinh tặc vẫn nhởn nhơ ngoài phố. Lên gặp Đại ca nhận lại nhé!' },
+      success: [
+        { sp: 'Cô đồng nát', vi: 'Giỏi quá! Gọn hơn cả chồng cô xếp!' },
+        { sp: 'Minh', vi: 'Ơ, xe cháu dựng đây đâu rồi cô?' },
+        { sp: 'Cô đồng nát', vi: 'Cái xe đỏ đỏ á? Hình như hàng thứ ba...' },
+        { sp: '', vi: 'Cô đùa đấy. Xe vẫn dựng ở góc phố. Minh ôm nó mất năm phút.' },
       ],
-      joke: 'Đại ca hỏi: "Lốp anh đâu?" Minh: "Ông Ba vá miễn phí cả tháng rồi ạ."',
+      fail: [
+        { sp: 'Cô đồng nát', vi: 'Đầy tới nóc rồi! Dỡ xuống, xếp lại nào!' },
+      ],
+      joke: '',
       captions: [
-        { text: 'Bắt được đinh tặc. Tiệm vá xe nghỉ bán hôm nay, vì chủ tiệm cũng xịt lốp.', comments: [
-          { user: '@tiemva_ongBa', text: 'Ai vá xe giỏi chỉ chú với' },
-          { user: '@daica_hangbac', text: 'Ba lần xịt lốp của anh, tính sao đây chú Ba?' },
+        { text: 'Hôm nay học được cách xếp đồ. Suýt mất xe.', comments: [
+          { user: '@co_dongnat', text: 'Hôm nào bán xe thì gọi cô' },
+          { user: '@beo_tahien', text: 'Cái tủ lạnh đấy còn chạy tốt mà' },
         ] },
       ],
     },
