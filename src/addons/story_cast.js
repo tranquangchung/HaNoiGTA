@@ -53,6 +53,7 @@ const CAST = {
   'anh Phong': { tpl: 4, cop: true, hair: BLACK, add: ['copcap'], sy: 1.03 },
   'Hướng dẫn viên': { tpl: 1, shirt: 0x37b3a5, pants: 0x33404f, hair: BLACK, add: ['cap', 'bag'], cap: 0xf2c94c },
   'Khách Tây': { add: ['bag', 'cap'], cap: 0xd9d2c5 },   // no tpl/shirt: bodies vary, passed shirt wins
+  'Khách bom hàng': { tpl: 7, shirt: 0xc94f9b, pants: 0x2c2c34, hair: BLACK, add: ['bun'] },
 };
 const NAMES = Object.keys(CAST).sort((a, b) => b.length - a.length);      // 'Bà bán quà' before 'Bà'
 export function lookOf(who) {

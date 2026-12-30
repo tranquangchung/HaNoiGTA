@@ -1,15 +1,18 @@
 // story_ch6.js
 // Chương 6 — "Lan lên sóng" — nhiệm vụ 26–30.
 // Hợp đồng module: CHUNG.md (export đúng 3 tên: CHAPTER, SPOTS, TYPES).
-// KHÔNG import gì cả — mọi thứ lấy từ K (toolkit do khung cấp): THREE, KIT, LAYOUT...
+// Hầu hết không import — mọi thứ lấy từ K (toolkit do khung cấp): THREE, KIT, LAYOUT...
+// trừ minigame leo thang của nhiệm vụ 28 nằm riêng ở tro_chungcu.js (pattern tro_dzo.js).
 // Đạo cụ dùng geometry/material DÙNG CHUNG (cache SH) — prop của chương này
 // track trong st.mine và gỡ sạch trong end() (KHÔNG qua K.addProp vì dropProp
 // sẽ dispose geometry chung). NPC/xe đỗ tạo bằng K.makeNpc/K.makeParkedScooter
 // (geometry mới mỗi lần) thì vẫn dùng K.addProp cho khung quản lý.
 //
 // Phím của chương: DIGIT1–3 (chọn câu trả lời bình luận — pattern ch2/ch3/ch5).
-// SPACE không còn bị nuốt ở nhiệm vụ nào: minigame nhịp SPACE của nhiệm vụ 30
-// cũ đã gỡ, thay bằng "Về trước mẹ" (ch6_trontme) chạy xe thuần.
+// SPACE bị nuốt riêng khi chơi minigame leo thang của nhiệm vụ 28 (tro_chungcu.js),
+// ngoài nhiệm vụ đó ra SPACE tự do như mọi nơi.
+
+import { troChungcu } from './tro_chungcu.js';
 
 // ------------------------------------------------------------------ shared props
 let SH = null;
@@ -706,92 +709,7 @@ function endShip(st, def, K) {
   st.pts = [];
 }
 
-// ==================================================================
-// 28. BOM HÀNG — khách COD tắt máy. VIEC: hỏi ĐÚNG MỘT bà bán xôi (bà biết
-// cả phố), có đầu mối là đuổi luôn — khách hiện ra sớm. Cô khách nhanh và
-// gian: tới giờ là quắt vào hẻm, thỉnh thoảng ném đồ chặn đường. Tới gần
-// trong 7m khi đang cưỡi xe là bắt được. Hết 5 phút (hoặc đuổi quá 120s)
-// là để khách mất.
-// ==================================================================
-const NBR_TALKS = [
-  [
-    { sp: 'Bà bán xôi', vi: '"Áo shop Lan hả? Vừa có cô mặc cái áo y như thế đi qua, mua xôi còn trả giá của bà năm nghìn."' },
-    { sp: 'Bà bán xôi', vi: '"Nó vừa đi về phía hồ ấy. Con bé nhanh lắm, rẽ vào ngõ là mất hút. Đuổi nhanh lên cháu!"' },
-  ],
-];
-const CLUE_TOASTS = [
-  ['Khách đi về phía hồ, đi xe máy, mặc đúng cái áo của shop!', 'The lead: she headed toward the lake — beige shirt, on a scooter!', '#8aff6a'],
-];
-const THROW_LINES = [
-  ['Đâm phải thùng hàng cô khách ném lại!', 'You clipped a crate she just threw — the bike jolts!', '#ff6a6a'],
-];
-
-function initBom(st, def, spot, K) {
-  const P = def.params;
-  st.mine = []; st.timer = P.timer; st.asked = [false]; st.found = [false];
-  st.phase = 'hoi'; st.caught = false; st.chaseT = 0; st.hintT = 0; st.beacT = 0; st.cust = null; st.wps = [];
-  st.nbrs = []; st.clues = []; st.thrown = []; st.throwT = P.throwT; st.hoiT = 0; st.nCrate = 0;
-  // MỘT bà bán xôi quanh shop (bà biết cả phố — hỏi 1 lần có đầu mối luôn)
-  P.nbrAngles.forEach((a, i) => {
-    const d = K.dryPoint(spot.x + Math.cos(a) * P.nbrR, spot.z + Math.sin(a) * P.nbrR);
-    const q = shipStand(K, d.x, d.z);          // on the pavement, behind her basket of sticky rice
-    const g = person(K, 0xb5523b, 1, 'Bà bán quà');
-    g.position.set(q.x, groundAt(K, q.x, q.z), q.z);
-    g.add(cylM(K, 0xb98d52, 0.62, 0.34, 0, 0.17, 0.62), cylM(K, 0xf3e3a6, 0.54, 0.08, 0, 0.36, 0.62), cylM(K, 0x4f8a45, 0.22, 0.05, 0.12, 0.42, 0.66));
-    const tag = K.tag && K.tag('Bà bán xôi');
-    if (tag) { tag.position.set(0, 2.2, 0); g.add(tag); }
-    if (K.ctx.storyCast && K.ctx.storyCast.waver) K.ctx.storyCast.waver(g);
-    K.ctx.scene.add(g);
-    st.mine.push(g);
-    st.nbrs.push({ x: q.x, z: q.z, who: 'Bà bán xôi' });
-  });
-  // đầu mối (offset quanh shop — không hard-code tọa độ tuyệt đối)
-  P.clueDxs.forEach((dx, i) => {
-    const d = K.dryPoint(spot.x + dx[0], spot.z + dx[1]);
-    const p = K.snapPoint(d.x, d.z);
-    st.clues.push({ x: p.x, z: p.z });
-  });
-  updateBeacon(st, K);
-}
-function updateBeacon(st, K) {
-  if (st.phase === 'duoi' && st.cust) {
-    K.setBeacon([{ x: st.cust.x, z: st.cust.z, color: K.KIT.uiRed, h: 16, bare: true, label: 'Khách bom hàng' }]);
-    return;
-  }
-  let best = -1, bd = Infinity;
-  for (let i = 0; i < st.nbrs.length; i++) {
-    if (st.asked[i]) continue;
-    const d = K.dist(st.nbrs[i].x, st.nbrs[i].z);
-    if (d < bd) { bd = d; best = i; }
-  }
-  if (best >= 0) { K.setBeacon([{ x: st.nbrs[best].x, z: st.nbrs[best].z, color: K.KIT.uiGold, h: 14 }]); return; }
-  for (let i = 0; i < st.clues.length; i++) {
-    if (st.asked[i] && !st.found[i]) { K.setBeacon([{ x: st.clues[i].x, z: st.clues[i].z, color: K.KIT.uiGreen, h: 14 }]); return; }
-  }
-}
-function askNbr(st, def, K, i) {
-  st.asked[i] = true;
-  K.talk(NBR_TALKS[0], {
-    after: () => K.toast('Tới lá cờ xanh là thấy cô khách. Đuổi thôi!', 'The sticky-rice lady pointed the way (green flag) — reach it and the chase starts at once.', '#8aff6a'),
-  });
-}
-function startChase(st, def, K) {
-  st.phase = 'duoi';
-  st.chaseT = 0;
-  const c = st.clues[0];
-  st.wps = [0, 1, 2, 3].map((i) => {
-    const a = (i * Math.PI) / 2;
-    const d = K.dryPoint(c.x + Math.cos(a) * def.params.loopR, c.z + Math.sin(a) * def.params.loopR);
-    return K.snapPoint(d.x, d.z);
-  });
-  // khách xuất hiện ở waypoint đầu (cách đầu mối 35m) — không đứng sẵn trước mặt người chơi
-  st.cust = { x: st.wps[0].x, z: st.wps[0].z };
-  st.custWi = 1;
-  spawnCustomer(st, K);
-  K.toast('Thấy khách rồi, đang ở gần quán cà phê. Đuổi theo!', 'The customer is out — looping the café. Chase her!', '#ff4d6d');
-  updateBeacon(st, K);
-}
-// -- shared road-network walker (m28 khách + m30 mẹ Lan dùng chung) -----------
+// -- shared road-network walker (m30 mẹ Lan dùng) ------------------------------
 // buildNet: adjacency Map of road nodes within rad m of (cx,cz); attachNet snaps
 // a walker {x,z} to the nearest node; moveWalker walks node to node, keep-right,
 // random turns, no U-turn unless dead end. Returns false when no network.
@@ -829,160 +747,6 @@ function moveWalker(w, speed, h) {
   w.x += dx / d * s; w.z += dz / d * s; w.want = Math.atan2(dx, dz);
   return true;
 }
-// the customer herself: a rider in Lan's beige shirt who keeps to the streets round the café
-function spawnCustomer(st, K) {
-  const g = (K.biker && K.biker({ color: 0xc2185b, shirt: 0xe3cfa4, tpl: 1 })) || person(K, 0xe3cfa4, 1);
-  const tag = K.tag && K.tag('Khách');
-  if (tag) { tag.position.set(0, 2.5, 0); g.add(tag); }
-  K.ctx.scene.add(g); st.mine.push(g); st.cust.g = g; st.cust.h = 0;
-  attachNet(st.cust, buildNet(K, st.clues[0].x, st.clues[0].z, 90));
-  poseCustomer(st, K, 0);
-}
-function poseCustomer(st, K, h) { poseWalker(st.cust, K, h); }
-function moveCustomer(st, P, h) {
-  const w = st.cust;
-  // đang lao vào hẻm: chạy THẲNG một đoạn, không theo đường — hết hẻm mới ra lại đường
-  if (w.noNet) {
-    const dx = w.tx - w.x, dz = w.tz - w.z, d = Math.hypot(dx, dz);
-    const step = P.custSpeed * 1.35 * h;
-    if (d <= step + 0.01) { w.noNet = false; w.tx = undefined; w.tz = undefined; }
-    else { w.x += (dx / d) * step; w.z += (dz / d) * step; w.want = Math.atan2(dx, dz); }
-    return;
-  }
-  if (moveWalker(w, P.rideSpeed, h)) return;
-  const wp = st.wps[st.custWi];
-  const dx = wp.x - st.cust.x, dz = wp.z - st.cust.z;
-  const d = Math.hypot(dx, dz);
-  const step = P.custSpeed * h;
-  if (d <= step + 0.01) {
-    st.cust.x = wp.x; st.cust.z = wp.z;
-    st.custWi = (st.custWi + 1) % st.wps.length;
-  } else {
-    st.cust.x += (dx / d) * step;
-    st.cust.z += (dz / d) * step;
-  }
-}
-function catchCustomer(st, def, K) {
-  st.caught = true;
-  K.talk([
-    { sp: '', vi: 'Đuổi kịp rồi. Cô khách đang mặc cái áo y hệt áo Lan bán, nhưng mua của shop khác.' },
-    { sp: 'Khách bom hàng', vi: '"Tại... bên đó rẻ hơn 5 nghìn. Em xin lỗi anh."' },
-    { sp: 'Minh', vi: 'Anh chạy khắp phố tìm em, tiền xăng hết 20 nghìn rồi đấy. Thôi em nhận ba cái áo đi cho anh nhờ.' },
-    { sp: 'Khách bom hàng', vi: '"Vâng em nhận. Lần sau em không bom nữa đâu... chắc thế."' },
-  ], { after: () => K.succeed() });
-}
-// cô khách ném một thùng hàng chặn đường, cách cô ấy P.throwD m về phía người chơi
-function throwCrate(st, def, K) {
-  const P = def.params;
-  let dx = K.px() - st.cust.x, dz = K.pz() - st.cust.z;
-  const d = Math.hypot(dx, dz);
-  if (d < 10) return;                    // người chơi còn xa — ném uổng, bỏ qua
-  dx /= d; dz /= d;
-  const x = st.cust.x + dx * P.throwD, z = st.cust.z + dz * P.throwD;
-  const g = new K.THREE.Group();
-  g.add(blk(K, 0xc8a165, 0.5, 0.35, 0.4, 0, 0.18, 0));
-  g.add(blk(K, 0xa8854f, 0.54, 0.07, 0.44, 0, 0.38, 0));
-  K.addProp(g, x, z);
-  st.thrown.push({ g, x, z });
-  while (st.thrown.length > 6) {         // dọn thùng cũ để cảnh không rối
-    const old = st.thrown.shift();
-    K.dropProp(old.g);
-  }
-  if (st.thrown.length === 1) K.toast('Cô khách ném thùng hàng ra chặn đường! Tránh đi!', 'The customer threw a crate to block the road behind you!', '#ffd166');
-}
-function tickBom(h, st, def, K) {
-  const P = def.params;
-  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
-  if (K.dead()) return;
-  if (st.caught) return;
-  st.timer -= h;
-  if (st.timer <= 0) { st.timer = 0; K.fail(); return; }
-  if (st.phase === 'duoi') {
-    st.chaseT += h;
-    if (st.chaseT >= P.chaseT) { K.fail(); return; }
-    // một lần giữa cuộc đuổi: khách quắt vào hẻm — lao THẲNG một đoạn (noNet)
-    if (!st.cust.alley && st.chaseT >= P.alleyT) {
-      st.cust.alley = true;
-      st.cust.noNet = true;
-      const side = Math.random() < 0.5 ? 1 : -1;
-      const a = (st.cust.want || 0) + side * 1.2;
-      const t = K.dryPoint(st.cust.x + Math.sin(a) * P.alleyR, st.cust.z + Math.cos(a) * P.alleyR);
-      st.cust.tx = t.x; st.cust.tz = t.z;
-      K.toast('Cô khách rẽ vào ngõ rồi! Bám theo lá cờ đỏ.', 'The customer ducked into an alley — she knows every corner. Stay on the red flag.', '#ffd166');
-    }
-    // ném thùng hàng chặn đường, đều đều mỗi P.throwT một lần
-    st.throwT -= h;
-    if (st.throwT <= 0) { st.throwT = P.throwT; throwCrate(st, def, K); }
-    // đụng thùng: xe chững lại (speed x0.25), thùng biến mất
-    for (let i = st.thrown.length - 1; i >= 0; i--) {
-      const t = st.thrown[i];
-      if (Math.hypot(K.px() - t.x, K.pz() - t.z) <= P.hitR) {
-        K.dropProp(t.g);
-        st.thrown.splice(i, 1);
-        const ps = K.ctx.player && K.ctx.player.state;
-        if (ps) ps.speed *= 0.25;
-        if (ps && ps.vehicle && ps.vehicle.state) ps.vehicle.state.speed *= 0.25;
-        K.toast(THROW_LINES[0][0], THROW_LINES[0][1], THROW_LINES[0][2]);
-      }
-    }
-    st.nCrate = st.thrown.length; // primitive mirror for debug.state() (drops objects) — tools/studio beat shots
-    moveCustomer(st, P, h);
-    poseCustomer(st, K, h);
-    const d = K.dist(st.cust.x, st.cust.z);
-    if (d <= P.catchR) {
-      if (K.onScooter()) { catchCustomer(st, def, K); return; }
-      if (st.hintT <= 0) {
-        st.hintT = 4;
-        K.toast('Khách đi nhanh lắm, phải lên xe mới đuổi kịp.', 'You need the bike to catch her — on foot she\'s too quick for you.', '#ffd166');
-      }
-    }
-  } else {
-    // chờ quá lâu mà chưa biết đuổi đâu: khách sắp thoát khỏi phố — thua có lý do
-    st.hoiT += h;
-    if (st.hoiT >= P.hoiT) {
-      K.toast('Lan gọi: "Anh Minh ơi, nó sắp thoát rồi, nhanh lên!"', 'Lan calls: "The customer is about to leave the street — hurry!"', '#ff6a6a');
-      K.fail(); return;
-    }
-    for (let i = 0; i < st.nbrs.length; i++) {
-      if (!st.asked[i] && K.dist(st.nbrs[i].x, st.nbrs[i].z) <= P.askR) { askNbr(st, def, K, i); return; }
-    }
-    for (let i = 0; i < st.clues.length; i++) {
-      if (st.asked[i] && !st.found[i] && K.dist(st.clues[i].x, st.clues[i].z) <= P.clueR) {
-        st.found[i] = true;
-        K.toast(CLUE_TOASTS[i][0], CLUE_TOASTS[i][1], CLUE_TOASTS[i][2]);
-        if (st.found.every(Boolean)) startChase(st, def, K);
-        return;
-      }
-    }
-  }
-  st.beacT -= h;
-  if (st.beacT <= 0) { st.beacT = P.beacT; updateBeacon(st, K); }
-}
-function hudBom(st, def, en) {
-  const P = def.params;
-  const t = Math.max(0, Math.ceil(st.timer));
-  const asked = st.asked.filter(Boolean).length;
-  const found = st.found.filter(Boolean).length;
-  return {
-    prog: st.phase === 'duoi'
-      ? (en
-        ? 'CHASE: catch her on the bike within ' + P.catchR + 'm — chase ' + Math.max(0, Math.ceil(P.chaseT - st.chaseT)) + 's | total ' + t + 's'
-        : 'ĐUỔI KHÁCH: đi xe áp sát khách dưới ' + P.catchR + 'm — còn ' + Math.max(0, Math.ceil(P.chaseT - st.chaseT)) + 's để đuổi kịp | cả nhiệm vụ còn ' + t + 's')
-      : (en
-        ? 'Ask the sticky-rice lady ' + asked + '/1 — lead ' + found + '/1 — ' + t + 's left'
-        : (asked ? 'Tới lá cờ xanh' : 'Hỏi bà bán xôi') + ' · còn ' + t + 's'),
-    bar: Math.max(0, Math.min(1, st.timer / P.timer)),
-  };
-}
-function keyBom(e, st, def, K) {
-  return false;
-}
-function endBom(st, def, K) {
-  while (st.thrown && st.thrown.length) K.dropProp(st.thrown.pop().g); // thùng ném hết
-  clearMine(st);
-  st.nbrs = []; st.clues = []; st.wps = []; st.cust = null; st.thrown = [];
-}
-
 // ==================================================================
 // 29. TRỐN HỌC — tìm em trai Lan trốn học ở quán net Hàng Bồ trước
 // khi mẹ Lan tới. Trong quán có 5 bàn, màn hình của nhóc sáng nhất (nhóm
@@ -1538,7 +1302,7 @@ function endTrontme(st, def, K) {
 export const TYPES = {
   ch6_live: { init: initLive, tick: tickLive, hud: hudLive, key: keyLive, end: endLive },
   ch6_ship: { init: initShip, tick: tickShip, hud: hudShip, key: keyShip, end: endShip },
-  ch6_bom: { init: initBom, tick: tickBom, hud: hudBom, key: keyBom, end: endBom },
+  ch6_chungcu: troChungcu,
   ch6_timem: { init: initTimEm, tick: tickTimEm, hud: hudTimEm, key: keyTimEm, end: endTimEm },
   ch6_trontme: { init: initTrontme, tick: tickTrontme, hud: hudTrontme, key: keyTrontme, end: endTrontme },
 };
@@ -1630,7 +1394,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch6m28', num: 28, title: 'Bom hàng', type: 'ch6_bom', reward: 60000,
+      id: 'ch6m28', num: 28, title: 'Bom hàng', type: 'ch6_chungcu', reward: 60000,
       giver: {
         name: 'Lan (shop áo Hàng Đào)', short: 'Lan',
         where: { vi: 'Shop áo của Lan — phố Hàng Đào', en: "Lan's shirt shop — Hang Dao street" },
@@ -1639,32 +1403,28 @@ export const CHAPTER = {
         objEn: 'Find Lan — Hang Dao shirt shop (Q to talk)',
       },
       intro: [
-        { sp: 'Lan', vi: 'Anh Minh ơi... shop mình bị bom hàng rồi. Khách đặt 3 cái áo, bảo nhận hàng mới trả tiền, rồi tắt máy luôn. Em buồn quá, nãy live toàn nói nhầm giá.' },
-        { sp: 'Minh', vi: 'Để anh đi tìm. Phố này có gì giấu được bà bán xôi đâu, cứ hỏi là ra.' },
-        { sp: 'Lan', vi: 'Anh nhớ tìm xong trước 10 giờ nhé, em đóng cửa lúc đó. Mà đừng mắng người ta đấy, biết đâu mai họ lại mua.' },
+        { sp: 'Lan', vi: 'Anh Minh ơi, khách đặt ba cái áo xong tắt máy! Nhà ở tầng sáu kia kìa!' },
+        { sp: 'Minh', vi: 'Để anh lên gặp. Thang máy đâu em?' },
+        { sp: 'Lan', vi: 'Chung cư mini mà anh. Thang máy là hai cái chân.' },
       ],
       objective: {
-        vi: 'Hỏi bà bán xôi xem cô khách bom hàng chạy đi đâu, rồi đuổi theo bắt trước khi hết giờ. Cẩn thận, cô ấy ném đồ ra chặn đường.',
-        en: 'The order-bomber case: only the sticky-rice lady knows everything — ask her ONCE for the lead (green flag), then chase at once. The customer (beige shirt, on a scooter) is tricky: she ducks into alleys and throws crates to block you. Catch her before time runs out.',
-      },
-      params: {
-        timer: 300, chaseT: 120, hoiT: 130, askR: 9, clueR: 10, catchR: 7, custSpeed: 2.4, rideSpeed: 3.8, loopR: 35, beacT: 1,
-        nbrAngles: [2.4], nbrR: 14, clueDxs: [[-50, 30]],
-        alleyT: 15, alleyR: 45, throwT: 8, throwD: 9, hitR: 2.5,
+        vi: 'Mũi tên để chạy và leo thang, Space để nhảy qua đồ khách ném xuống. Lên tới tầng sáu là thắng.',
+        en: 'Arrows to run and climb the ladders, Space to jump over what the customer throws down. Reach the sixth floor to win.',
       },
       success: [
-        { sp: 'Lan', vi: 'Anh Minh ơi... ba cái áo bán được rồi! Em tặng khách thêm đôi tất nữa. Hết 10 nghìn, nhưng mà vui!' },
-        { sp: 'Minh', vi: 'Đuổi khắp phố vì 5 nghìn, xong lại mất thêm 10 nghìn tiền tất. Shop này lớn nhanh thôi em ạ.' },
+        { sp: 'Khách bom hàng', vi: 'Khoan! Anh là người giao áo à? Em tưởng anh đòi nợ!' },
+        { sp: 'Minh', vi: 'Ba cái áo của chị đây ạ.' },
+        { sp: 'Khách bom hàng', vi: 'Ơ, em mặc cỡ S. Anh xuống đổi hộ em nhé?' },
       ],
-      fail: [
-        { sp: '', vi: 'Khách đi mất rồi, gọi thì tắt máy.' },
-        { sp: 'Minh', vi: 'Thôi, mai live lại hỏi: "Còn ba cái áo size M màu be, ai mua không ạ?"' },
-      ],
-      joke: 'Đuổi kịp khách bom hàng, nhưng không đuổi kịp cái giá rẻ hơn 5 nghìn.',
+      joke: 'Leo sáu tầng giao ba cái áo. Sai cỡ.',
       captions: [
-        CAP('Đi tìm khách bom hàng như phim trinh thám. Kết phim: khách mặc áo shop khác 🕵️', '@lan_shop', 'ai mua áo size M màu be không ạ 🥲'),
-        CAP('Bom hàng là tội ác. Rẻ hơn 5 nghìn cũng vậy.', '@shop_doithu', '😏'),
-        CAP('Hôm nay hai người mặc áo giống nhau. Một người trả tiền.', '@khach_bom', 'em xin lỗi anh 🙏'),
+        {
+          text: 'Leo sáu tầng giao ba cái áo. Sai cỡ.',
+          comments: [
+            { user: '@lan_shop', text: 'Em để cỡ S ở dưới nhà rồi đấy anh' },
+            { user: '@khach_bom', text: 'Anh leo khoẻ thật' },
+          ],
+        },
       ],
     },
     {

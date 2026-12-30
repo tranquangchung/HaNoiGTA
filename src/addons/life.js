@@ -102,7 +102,7 @@ export function create(ctx) {
       const d = _lp.distanceTo(cam);
       const o = Math.min(1, Math.max(0, (d - 5) / 5));
       spr.material.opacity = o;
-      spr.visible = o > 0.01;
+      spr.visible = o > 0.01 && !ctx.freeCam;
     }
   }
   function drawLabel(L, title, sub, subColor, border) {
@@ -1548,6 +1548,7 @@ export function create(ctx) {
       // that turns them back on (a dropped/overlapped label must not linger)
       if (items) for (const it of items) if (it && it.spr) { it.spr.visible = false; if (it.want) cand.push(it); }
     }
+    if (ctx.freeCam) return;                     // mini-game camera: street signs would show through its scene
     cam.getWorldDirection(_ld);
     for (const c of cand) {
       _lc.set(c.x - cam.position.x, c.y - cam.position.y, c.z - cam.position.z);

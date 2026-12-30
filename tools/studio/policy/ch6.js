@@ -1,5 +1,5 @@
 // Chapter 6: first live stream (ch6_live), solo deliveries (ch6_ship), the parcel chase
-// (ch6_bom), internet-café faker (ch6_timem) and the ride-home-before-mom run (ch6_trontme).
+// (ch6_chungcu), internet-café faker (ch6_timem) and the ride-home-before-mom run (ch6_trontme).
 (() => {
 const P = window.PILOT, pol = P.policy;
 const riding = () => { const s = GH.player.state; return s.vehicle && !s.onFoot; };
@@ -33,13 +33,14 @@ pol.ch6_ship = (c, o) => {
   P.drive(b, 13, 6);
 };
 
-pol.ch6_bom = (c, o) => {
-  if (o.bad) return; // careless: don't move — after hoiT 130s the customer slips away = fail
-  if (!riding()) { P.mount(); return; } // asking witnesses and picking clues works from the scooter too
-  const b = P.beacons()[0]; if (!b) return;
-  const s = c.st;
-  if (s.phase === 'duoi') P.drive(b, 13, 4); // catch her within 7m while riding (she moves 2.4 m/s)
-  else P.drive(b, 6, 3); // ask within 6m of a witness, clue within 10m
+// climb the flat: run to this floor's ladder, jump what rolls in, climb. BAD never jumps.
+pol.ch6_chungcu = (c, o) => {
+  const st = c.st, G = st && st.G;
+  if (!G || st.over || st.won || (GH.state && GH.state.paused)) return;
+  const m = G.me, last = m.f >= 5, goal = last ? 4.6 : (m.f % 2 === 0 ? -5.2 : 5.2), d = goal - m.u;
+  P.hold('ArrowLeft', d < -0.2); P.hold('ArrowRight', d > 0.2);
+  if (!last && Math.abs(d) < 0.6 && !m.climb && !m.air && m.sit <= 0) P.tap('ArrowUp');
+  if (!o.bad && !m.air && !m.climb && G.items.some((i) => i.f === m.f && Math.abs(i.u - m.u) < 1.5 && Math.sign(i.dir) === Math.sign(m.u - i.u))) P.tap('Space');
 };
 
 // VIEC 2026-12-27 (thay LOI #18): the café is no longer 5 desks mid-road — buildNetCafe now
