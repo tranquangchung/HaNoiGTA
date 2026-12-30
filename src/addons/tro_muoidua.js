@@ -246,18 +246,18 @@ function rideStep(h, st, K) {
   st.noise *= Math.exp(-1.8 * h);
   if (st.pspd != null && st.pspd - spd > 2.2) st.noise += (Math.random() - 0.5) * 5.5; // xe NPC va nhẹ
   st.pspd = spd;
-  const steer = vs ? vs.steer || 0 : 0;
   let dL = (0.3 + 0.62 * sn) * st.lean;
   dL += st.noise * (0.45 + 0.75 * sn);
-  dL -= steer * sn * 1.5;
   if (inp.f) dL += Math.sin(st.t * 9.1) * 0.3 * sn;
   if (inp.brake) dL += Math.sin(st.t * 12.7) * 0.55;
   if (inp.run && inp.f && spd > 1.2) {                     // Shift: wheelie + nghiêng dữ
     dL += Math.sin(st.t * 15.3) * 1.8;
     if (vs) vs.pitch = -0.3;
   }
-  if (inp.left) dL -= 2.2;
-  if (inp.right) dL += 2.2;
+  // an arrow pulls the pile back hard, but tips it over only slowly: a long turn must be possible.
+  // The turn itself throws everybody outwards, much more when fast.
+  const kd = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+  if (kd) dL += kd * (st.lean * kd < -0.02 ? 1.7 : 0.35) - kd * Math.min(1, spd / 3) * (0.2 + 1.5 * sn * sn);
   st.lean += dL * h;
   poseRide(K, st, h);
   if (Math.abs(st.lean) > CRASH) { crash(st, K); return; }
