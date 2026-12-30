@@ -1,4 +1,4 @@
-// Chapter 5: rhythm chug (ch5_dzo) / puff (ch5_lao), bet + lap of the Old Quarter (ch5_bet),
+// Chapter 5: rhythm chug (ch5_dzo) / puff (ch5_lao), the victory-ride convoy (ch5_dibao),
 // the scripted dream-lottery (ch5_de, no fail branch) and getting home safe (ch5_home).
 (() => {
 const P = window.PILOT, pol = P.policy;
@@ -44,13 +44,78 @@ pol.ch5_lao = lao;
 
 pol.ch5_de = () => {}; // scripted dream sequence: no fail branch exists — let the dialogs run
 
-pol.ch5_bet = (c, o) => {
-  if (o.bad) return; // careless: rival shirt on, stand still — the 150s lap timer runs out = fail
+// ch5_dibao: pick up fan groups with Space (PICK_R=16m, the mission swallows it there),
+// 20 bikes then ride back to the Old Quarter corner. No fail state — careless just empties
+// the convoy (speed >60km/h / crashes drop bikes) and you re-collect on the spot.
+let dBibChk = 0, dBibRef = null, dBibTurn = 0, dBibRev = 0, dBibTgt = 0;
+let dBibBestD = 1e9, dBibProgT = 0;   // chase watchdog: closest-ever distance + seconds without progress
+const dBibBan = {};   // groupId -> in-game second until we stop chasing it (walled-off spot)
+const dBibTry = {};   // groupId -> stall count: 2nd stall bans it for good (10 min)
+pol.ch5_dibao = (c, o) => {
   const s = c.st;
-  if (!riding()) { P.mount(); return; } // walk to the parked scooter during ask/match, before the lap timer starts
-  if (s.phase !== 'lap') return; // ask/match: the dialogs advance themselves, nothing to do
-  const cp = s.cps && s.cps[s.cp]; if (!cp) return;
-  P.drive(cp, 13, 8); // checkpoint radius is 15m — ride through it, no need to stop
+  if (s.over || s.winning) return;
+  if (!riding()) {
+    // debug: why are we on foot? record scooter distance, health, water-respawn count
+    const sv = window.GH.startVehicle, p0 = P.pos(), stt = window.GH.player.state;
+    window.__dbib = { onfoot: 1, sv: !!sv, svD: sv ? Math.round(Math.hypot(sv.state.x - p0.x, sv.state.z - p0.z)) : -1, hp: stt.health | 0, wr: (window.GH.state && window.GH.state.waterRespawns) | 0, dead: !!stt.dead };
+    P.mount(); dBibChk = 0; return;
+  }
+  if (o.bad) { // careless: flat out (~80km/h) at the nearest group — the tail keeps dropping, still playable
+    P.hold('ShiftLeft', 1);
+    const pos0 = P.pos();
+    let bg = null, bd0 = 1e9;
+    for (const g of s.groups) { if (!g.wait) continue; const d0 = Math.hypot(g.x - pos0.x, g.z - pos0.z); if (d0 < bd0) { bd0 = d0; bg = g; } }
+    if (bg && bd0 > 14) P.drive({ x: bg.x, z: bg.z }, 22, 5);
+    else if (bg) P.tap('Space');
+    return;
+  }
+  // unstick 2-step: back up 1s (drive()'s own reverse dies near targets), then spin right
+  if (dBibRev > 0) { dBibRev -= 1 / 60; P.hold('ArrowUp', 0); P.hold('ArrowDown', 1); P.hold('ArrowLeft', 1); P.hold('ArrowRight', 0); P.hold('Space', 0); return; }
+  if (dBibTurn > 0) { dBibTurn -= 1 / 60; P.hold('ArrowRight', 1); P.hold('Space', 0); return; }
+  const pos = P.pos();
+  if (++dBibChk >= 120) {   // 2s window: slow cornering (3-4 m/s) must not look stuck
+    dBibChk = 0;
+    if (dBibRef && Math.hypot(pos.x - dBibRef.x, pos.z - dBibRef.z) < 2.5 && Math.abs(pos.s || 0) < 2) {
+      dBibRev = 1.0; dBibTurn = 0.8;
+      if (dBibTgt) {   // that spot is unreachable — try another group; 2nd stall bans it for good
+        dBibTry[dBibTgt] = (dBibTry[dBibTgt] || 0) + 1;
+        dBibBan[dBibTgt] = s.time + (dBibTry[dBibTgt] >= 2 ? 600 : 12);
+      }
+    }
+    dBibRef = { x: pos.x, z: pos.z };
+    // chase watchdog: 20s without closing 10m on the target = unreachable (wall between) → ban 60s, pick another
+    if (dBibTgt) {
+      const gt = s.groups.find((g) => g.id === dBibTgt && g.wait);
+      if (!gt) { dBibTgt = 0; dBibBestD = 1e9; dBibProgT = 0; }   // joined or gone: reset
+      else {
+        const dN = Math.hypot(gt.x - pos.x, gt.z - pos.z);
+        if (dN < dBibBestD - 10) { dBibBestD = dN; dBibProgT = 0; }
+        else if ((dBibProgT += 2) >= 20) {
+          dBibBan[dBibTgt] = s.time + 60;
+          dBibTgt = 0; dBibBestD = 1e9; dBibProgT = 0;
+        }
+      }
+    }
+  }
+  if (s.G.convoy >= 20) { // all aboard: home beacon says where the party ends (slow: crashes drop the tail)
+    const b = P.beacons()[0];
+    if (b && dTo(b) > 6) P.drive(b, 10, 6);
+    return;
+  }
+  let best = null, bd = 1e9;
+  for (const g of s.groups) {
+    if (!g.wait) continue;
+    if (dBibBan[g.id] && s.time < dBibBan[g.id]) continue;
+    const d = Math.hypot(g.x - pos.x, g.z - pos.z);
+    if (d < bd) { bd = d; best = g; }
+  }
+  if (!best) { for (const k in dBibBan) delete dBibBan[k]; return; }   // everything banned: retry all
+  if (best.id !== dBibTgt) { dBibTgt = best.id; dBibBestD = 1e9; dBibProgT = 0; }
+  window.__dbib = { tgt: dBibTgt, d: Math.round(bd), bans: Object.keys(dBibBan).length, rev: dBibRev > 0, turn: dBibTurn > 0 };
+  if (bd < 15) { P.tap('Space'); return; } // honk them in; Space is still the brake elsewhere
+  // creep the last 45m: ramming the waving fans at speed = crash = the tail drops
+  if (bd < 45) { P.drive({ x: best.x, z: best.z }, 7, 8); return; }
+  P.drive({ x: best.x, z: best.z }, 13, 6);   // 47km/h: under the 60km/h stretch limit, ~30% faster than before
 };
 
 pol.ch5_home = (c, o) => {

@@ -1,4 +1,5 @@
 import { troDzo } from './tro_dzo.js';
+import { troDibao } from './tro_dibao.js';
 // src/addons/story_ch5.js
 // Chương 5 — "Bia hơi & tệ nạn" — nhiệm vụ 21–25.
 // Hợp đồng module: CHUNG.md (export đúng 3 tên: CHAPTER, SPOTS, TYPES).
@@ -85,8 +86,6 @@ function shuffleArr(arr, rnd) {
   return a;
 }
 const dong = (n) => Math.round(n / 1000) + 'k';
-const BACXA = 0x0a4595, BACXA2 = 0xa0123c;       // the Bác Xa shirt: half blue, half maroon (24/25 home)
-const RIVAL_RED = 0xd53a3a; // áo đỏ fan phe đối thủ (m22); còn áo Minh mặc khi thua là bộ BACXA
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
 // nv25 — mỗi kiểu về nhà một bộ caption riêng (KICH_BAN #25, theo lựa chọn):
 // [0] xe ôm, [1] dắt bộ, [2] tự lái (bị bắt). def.captions gộp cả 3 bộ.
@@ -108,7 +107,7 @@ export const SPOTS = {
     const cz = (oqc && typeof oqc.z === 'number') ? oqc.z : (oq.z0 + oq.z1) / 2;
     return { x: cx - 39, z: cz + 39, name: 'bia hơi Tạ Hiện' };
   },
-  // Góc Phố Cổ — chỗ hội fan tập trung xem kèo (offset từ tâm phố cổ).
+  // Góc Phố Cổ — chỗ hội fan tập trung (offset từ tâm phố cổ).
   phoco: (city, LAYOUT) => {
     const oqc = city && city.pois && city.pois.oqCenter;
     if (oqc && typeof oqc.x === 'number') {
@@ -144,165 +143,6 @@ export const SPOTS = {
   },
 };
 
-// ==================================================================
-// 22. CƯỢC TRẬN CẦU — cá độ với hội fan ở góc Phố Cổ: kèo luôn thua 95%.
-// Thua => mặc áo phe đối thủ (M10) + đi qua 4 cột mốc một vòng Phố Cổ
-// trước khi hết giờ; cột cuối bắt gặp Cậu bé Rung Động reo "SIUUU! RONALDO 1000 BÀN!".
-// Thắng (5%) => ăn tiền, thắng luôn, không phải mặc áo.
-// ==================================================================
-function initBet(st, def, spot, K) {
-  st.mine = []; st.phase = 'ask'; st.asking = false; st.waitT = 0;
-  st.pick = null; st.optsNow = null; st.matchT = 0; st.result = null; st.lose = null; st.said = 0;
-  st.lapT = 0; st.cp = 0; st.cps = []; st.shirt = null; st.kid = null;
-  // hội fan: 2 thường dân + 1 fan phe đối thủ (áo đỏ) đứng quanh góc phố
-  const bs = K.kerb(spot);   // nhóm fan + beacon lên vỉa hè góc phố
-  const cols = [K.KIT.shirt[1], K.KIT.shirt[5], RIVAL_RED];
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + 1.1;
-    const g = person(K, cols[i], 1);
-    const sx = bs.x + Math.cos(a) * 2.2, sz = bs.z + Math.sin(a) * 2.2;
-    g.position.set(sx, groundAt(K, sx, sz), sz);
-    K.ctx.scene.add(g);
-    st.mine.push(g);
-  }
-  K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 18 }]);
-}
-function betPicked(st, def, K, c) {
-  if (!st.asking) return;
-  st.asking = false;
-  st.pick = c;
-  st.phase = 'match';
-  st.matchT = 0;
-  K.toast('Đã đặt: ' + ((c && c.vi) || 'Rê An thắng') + '. Bóng lăn rồi!', 'Bet placed — watching...', '#ffd166');
-}
-function askBet(st, def, K) {
-  st.asking = true;
-  st.optsNow = shuffleArr(def.params.bets, Math.random);
-  K.talk([
-    { sp: 'Hội fan', vi: 'Trận Bác Xa – Rê An! Hội mình là fan Rê An, nên kèo nào cũng là Rê An thắng. Đặt ' + dong(def.params.stake) + ', trúng ăn gấp ' + def.params.odds + '. Mày đoán tỉ số mấy?' },
-  ], { choices: st.optsNow, onPick: (c) => betPicked(st, def, K, c) });
-}
-function tickBet(h, st, def, K) {
-  const P = def.params;
-  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
-  if (K.dead()) return;
-  if (st.phase === 'ask') {
-    st.waitT += h;
-    if (!st.asking && st.waitT >= P.askDelay) askBet(st, def, K);
-    return;
-  }
-  if (st.phase === 'match') {
-    st.matchT += h;
-    if (st.lose === null) st.lose = Math.random() < P.loseP;
-    const says = st.lose
-      ? ['Phút 34: Bác Xa – Rê An: 1–0! Cả hội bảo: "Mới một quả thôi mà."', 'Phút 67: Bác Xa – Rê An: 3–0! Có người đã đi lấy sẵn cái áo.']
-      : (st.pick && st.pick.on) || [];
-    if (st.said < says.length && st.matchT > P.matchT * (st.said ? 0.66 : 0.3)) {
-      K.toast(says[st.said], 'The match goes on...', '#ffd166'); st.said++;
-    }
-    if (st.matchT < P.matchT) return;
-    if (st.lose) {
-      // THUA 95%: mất tiền, mặc áo phe kia, đi một vòng Phố Cổ
-      st.phase = 'lap'; st.result = 'lose'; st.lapT = 0; st.cp = 0;
-      K.addMoney(-P.stake);
-      st.undress = K.dressPlayer ? K.dressPlayer(BACXA, 10, BACXA2, 0x111a3a) : null;
-      if (!st.undress) {                              // no character models: a plain block stands in for the shirt
-        st.shirt = blk(K, RIVAL_RED, 0.52, 0.7, 0.34, 0, 1.02, 0);
-        K.ctx.player.group.add(st.shirt);
-        st.mine.push(st.shirt);
-      }
-      const oqc = (K.ctx.city && K.ctx.city.pois && K.ctx.city.pois.oqCenter) || { x: K.px(), z: K.pz() };
-      st.cps = [];
-      for (let i = 0; i < P.cps; i++) {
-        const a = (i / P.cps) * Math.PI * 2 + 0.6;
-        st.cps.push(K.snapPoint(oqc.x + Math.cos(a) * P.ringR, oqc.z + Math.sin(a) * P.ringR));
-      }
-      K.toast('KẾT THÚC — Bác Xa – Rê An: 4–0! Thua cược, phải mặc áo Bác Xa.', 'You lost — rival shirt on, one lap of the Old Quarter.', '#ff4d6d');   // loss is silent: purse changes, no amount toast
-      K.setBeacon([{ x: st.cps[0].x, z: st.cps[0].z, color: K.KIT.uiRed, h: 16 }]);
-      return;
-    }
-    // THẮNG 5%: ăn tiền, thắng luôn, không mặc áo
-    st.phase = 'done'; st.result = 'win';
-    K.addMoney(P.stake * P.odds);
-    K.toast('KẾT THÚC — ' + ((st.pick && st.pick.fin) || 'Rê An thắng') + '! Thắng cược, về ví ' + dong(P.stake * P.odds) + '!', 'Beat the 5% odds!', '#8aff6a');
-    K.succeed(null, {
-      success: [
-        { sp: '', vi: 'Minh thắng kèo 5% — ví dày lên. Lần đầu tiên trong mười năm hội này thắng.' },
-        { sp: 'Hội fan', vi: 'Minh! Mai chọn kèo hộ anh em với!' },
-      ],
-      joke: 'Hội này chờ mười năm mới thắng một kèo. Lẩu ăn mừng thì hết gấp đôi tiền thắng.',
-      captions: [
-        CAP('Hôm nay thắng kèo 5%. Mai nghỉ chơi, thề luôn 🤞', '@baTu_nuocche', 'bà nghe câu này nhiều rồi'),
-        CAP('Cá độ là xấu. Tôi vừa thắng nên càng phải nói.', '@cauberungdong', 'thế anh mặc áo Rô đi'),
-        CAP('5% là vẫn có thật các bác ạ.', '@bin_metxi', 'mai cho xin kèo'),
-      ],
-    });
-    return;
-  }
-  if (st.phase === 'lap') {
-    st.lapT += h;
-    if (st.lapT > P.lapT) { K.fail(); return; } // lạc mãi trong Phố Cổ của mình
-    const cp = st.cps[st.cp];
-    if (K.dist(cp.x, cp.z) <= P.cpR) {
-      st.cp++;
-      if (st.cp >= st.cps.length) {
-        st.phase = 'done';
-        K.setBeacon([]);
-        // the kid shouts his three lines at the number 10 shirt; Minh just walks on
-        st.kid = K.makeNpc(K.KIT.shirt[4], false, 'Em trai Lan');
-        K.addProp(st.kid, cp.x + 3, cp.z + 2);
-        st.mine.push(st.kid);
-        K.talk([
-          { sp: 'Cậu bé Rung Động', vi: 'SIUUU!' },
-          { sp: 'Cậu bé Rung Động', vi: 'RONALDO 1000 BÀN!' },
-          { sp: 'Cậu bé Rung Động', vi: 'Ronaldo là GOAT!' },
-          { sp: '', vi: 'Minh không đáp gì, cứ thế đi tiếp.' },
-        ], { after: () => { K.succeed(); } });
-        return;
-      }
-      K.toast('Cột mốc ' + st.cp + '/' + st.cps.length + ' — còn ' + (st.cps.length - st.cp) + ', đi tiếp!', 'Marker ' + st.cp + '/' + st.cps.length, '#ffd166');
-      K.setBeacon([{ x: st.cps[st.cp].x, z: st.cps[st.cp].z, color: K.KIT.uiRed, h: 16 }]);
-    }
-  }
-}
-function hudBet(st, def, en) {
-  const P = def.params;
-  if (st.phase === 'lap' && st.cps && st.cps.length) {
-    const left = Math.ceil(Math.max(0, P.lapT - st.lapT));
-    return {
-      prog: en
-        ? 'Rival shirt: pass ' + st.cp + '/' + st.cps.length + ' Old Quarter markers (' + left + 's left)'
-        : 'Mặc áo Bác Xa: qua ' + st.cp + '/' + st.cps.length + ' cột mốc Phố Cổ (còn ' + left + 's)',
-      bar: Math.max(0, 1 - st.lapT / P.lapT),
-    };
-  }
-  if (st.phase === 'match') {
-    return {
-      prog: en ? 'Watching the match... win 5% / lose 95%' : 'Minh đặt: ' + ((st.pick && st.pick.vi) || '?'),
-      bar: Math.max(0, 1 - st.matchT / P.matchT),
-    };
-  }
-  if (st.phase === 'done') {
-    return { prog: en ? (st.result === 'win' ? 'Bet won!' : 'Lap done.') : (st.result === 'win' ? 'Thắng kèo!' : 'Xong một vòng Phố Cổ.'), bar: 1 };
-  }
-  return { prog: en ? 'Pick a bet with the fans (Q)' : 'Chọn kèo với hội fan (Q để nói chuyện)', bar: st.pick ? 1 : 0.4 };
-}
-function keyBet(e, st, def, K) {
-  if (!e || e.repeat) return false;
-  // fallback số: nếu hộp thoại kèo bị đóng mất mà vẫn chờ chọn
-  if (st.phase === 'ask' && st.asking && Array.isArray(st.optsNow)) {
-    const d = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
-    if (d >= 0 && d < st.optsNow.length) { betPicked(st, def, K, st.optsNow[d]); return true; }
-  }
-  return false;
-}
-function endBet(st, def, K) {
-  clearMine(st); // áo M10 cũng nằm trong st.mine => gỡ khỏi người Minh
-  if (st.undress) { st.undress(); st.undress = null; }
-  st.shirt = null; st.kid = null; st.cps = [];
-}
-
-// ==================================================================
 // 23. GIẤC MƠ SỐ ĐỀ — ngủ gục ở sạp sổ giải mơ, mơ thấy mèo vàng, tra sổ ra
 // số 73, đánh lô — nhưng luôn thua (về 37, đảo ngược 73). Tiền chỉ mất một
 // lần lúc ghi số (20k); thua xong Bà Tư đứng chờ nhắc "Đã bảo rồi mà." rồi
@@ -921,7 +761,7 @@ function endHome(st, def, K) {
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
   ch5_dzo: troDzo,
-  ch5_bet: { init: initBet, tick: tickBet, hud: hudBet, key: keyBet, end: endBet },
+  ch5_dibao: troDibao,
   ch5_de: { init: initDe, tick: tickDe, hud: hudDe, key: keyDe, end: endDe },
   ch5_lao: { init: initLao, tick: tickLao, hud: hudLao, key: keyLao, end: endLao },
   ch5_home: { init: initHome, tick: tickHome, hud: hudHome, key: keyHome, end: endHome },
@@ -969,47 +809,37 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch5m22', num: 22, title: 'Cược trận cầu', type: 'ch5_bet', reward: 45000, need: 50000, needBike: true,
-      needLine: { sp: 'Hội fan', vi: 'Ví có {M} mà đòi cược? Một kèo {N}, tiền tươi. Hội này nghèo nên không cho nợ!' },
+      id: 'ch5m22', num: 22, title: 'Đi bão', type: 'ch5_dibao', reward: 45000, needBike: true,
       giver: {
-        name: 'Hội fan bóng đá (góc Phố Cổ)', short: 'Hội fan',
-        where: { vi: 'Góc Phố Cổ — chỗ hội fan tập trung xem kèo', en: 'Old Quarter corner — where the fans gather for odds' },
+        name: 'Hội fan (góc Phố Cổ)', short: 'Hội fan',
+        where: { vi: 'Góc Phố Cổ — chỗ hội fan tập trung', en: 'Old Quarter corner — where the fans gather' },
         spot: 'phoco',
         objVi: 'Tìm hội fan — góc Phố Cổ (Q để nói chuyện)',
         objEn: 'Find the fans — Old Quarter corner (Q to talk)',
       },
       intro: [
-        { sp: 'Hội fan', vi: 'Minh! Tối nay Rê An nhà mình đá với Bác Xa. Đặt Rê An thắng, một ăn chín! Vào với anh em!' },
-        { sp: 'Minh', vi: 'Một ăn chín, tức là cả phố nghĩ Rê An thua chắc rồi còn gì?' },
-        { sp: 'Hội fan', vi: 'Vẫn còn 5% cơ mà! Luật của hội: Rê An thua thì phải mặc áo Bác Xa đi một vòng phố.' },
+        { sp: 'Hội fan', vi: 'Bác Xa vô địch rồi! Đi bão thôi Minh ơi!' },
+        { sp: 'Minh', vi: 'Khoan, đi đâu cơ?' },
+        { sp: 'Hội fan', vi: 'Không ai biết! Mày cứ chạy trước, cả phố chạy theo!' },
       ],
       objective: {
-        vi: 'Hội fan Rê An đặt đội mình thắng Bác Xa, cửa thắng chỉ 5%. Rê An thua là mất tiền, phải mặc áo Bác Xa đi qua đủ 4 cột mốc đỏ trước khi hết giờ.',
-        en: 'Pick a bet with the fans at the Old Quarter corner — only a 5% chance to win. Lose and you pay up, wear the rival shirt and hit all 4 red markers before time runs out.',
+        vi: 'Dẫn đoàn đi bão: chạy gần nhóm fan thì bấm Space để bấm còi rủ họ theo. Gom đủ 20 xe rồi về góc Phố Cổ.',
+        en: 'Lead the victory ride: roll up near a fan group and press Space to honk them in. Gather 20 bikes, then ride back to the Old Quarter corner.',
       },
-      params: {
-        stake: 50000, odds: 9, loseP: 0.95, askDelay: 0.8, matchT: 10,
-        lapT: 150, ringR: 90, cpR: 15, cps: 4,
-        // every bet is on Rê An, the side this whole table supports: that is why it keeps losing
-        bets: [
-          { vi: 'Bác Xa – Rê An: 0–5, Rê An thắng đậm', fin: 'Bác Xa – Rê An: 0–5', on: ['Phút 20: Bác Xa – Rê An: 0–2! Cả hội đứng hết lên ghế!', 'Phút 70: Bác Xa – Rê An: 0–4! Có người bật khóc!'] },
-          { vi: 'Bác Xa – Rê An: 2–3, Rê An thắng ngược', fin: 'Bác Xa – Rê An: 2–3', on: ['Phút 30: Bác Xa – Rê An: 2–0. Đúng một nửa kèo rồi!', 'Phút 80: Bác Xa – Rê An: 2–2! Cái bàn nhựa gãy một chân!'] },
-          { vi: 'Bác Xa – Rê An: 0–1, thủ môn Rê An ghi bàn phút 90+9', fin: 'Bác Xa – Rê An: 0–1', on: ['Phút 60: Bác Xa – Rê An: vẫn 0–0. Thủ môn đứng khởi động.', 'Phút 90+8: phạt góc, thủ môn chạy lên!'] },
-        ],
-      },
+      params: { goal: 20, pickR: 16, fastKmh: 60, idleT: 6, homeR: 24, sizes: [4, 4, 4, 4, 4, 4, 4, 4] },
       success: [
-        { sp: '', vi: 'Minh đi xong một vòng Phố Cổ trong chiếc áo của đội vừa thắng đội mình.' },
-        { sp: 'Hội fan', vi: 'Chơi đẹp đấy! Mai mặc tiếp nhé, có nhiều kèo lắm!' },
+        { sp: 'Hội fan', vi: 'Hai mươi xe! Mà ai mang theo cái nồi thế?' },
+        { sp: 'Minh', vi: 'Nhà tao mất cái nồi từ tối.' },
       ],
-      fail: [
-        { sp: '', vi: 'Hết giờ! Minh ngượng quá, trốn sau cột điện không chịu đi tiếp.' },
-        { sp: 'Hội fan', vi: 'Chưa đi hết vòng thì chưa được cởi áo đâu nhé!' },
-      ],
-      joke: 'Cửa thắng tiền: 5%. Cửa thắng một cái áo: 95%.',
+      joke: '',
       captions: [
-        CAP('Cá độ là xấu. Tôi biết vì tôi vừa thua 💸', '@cauberungdong', 'mặc đẹp đấy, mặc luôn đi'),
-        CAP('Hôm nay mặc áo mới. Không phải tôi chọn.', '@bin_metxi', 'chào mừng về đội 🐐'),
-        CAP('5% thắng. Tôi tin vào 5%. 5% không tin tôi.', '@baTu_nuocche', 'bà bảo rồi'),
+        {
+          text: 'Dẫn đầu 20 xe đi bão. Không ai biết đường, kể cả tôi.',
+          comments: [
+            { user: '@hoifan_bacxa', text: 'Mai Bác Xa đá tiếp, chuẩn bị nồi!' },
+            { user: '@baTu_nuocche', text: 'Trả nồi cho bà!' },
+          ],
+        },
       ],
     },
     {
