@@ -1,4 +1,4 @@
-// Q2 real-play policies — ch8: m36 kho báu (key minigame), m37 đi giải quyết (stern ride),
+// Q2 real-play policies — ch8: m36 kho báu (key minigame), m37 flycam dây điện (one-button drone),
 // m38 rồng rắn lên mây (snake), m39 trai phố về làng (sandal fight),
 // m40 đinh tặc (chase the nail scatterer).
 // All ch8 choice dialogs are SHUFFLED at runtime → picks match by keyword, never index,
@@ -31,14 +31,18 @@
     if (val(at) >= best * 0.95) P.tap('Space');
   };
 
-  pol.ch8_stern = (c, o) => {
-    o.pick = (dlg) => o.bad
-      ? pickIdx(dlg, /Cười toe toét|Rú ga phóng|Vượt luôn/)
-      : pickIdx(dlg, /mặt lạnh như tiền|Đi đúng tốc độ|Giang hồ cũng phải/);
-    if (!mounted()) return;
-    const b = P.beacons();
-    // good: under safeSpd 11 → tension decays; bad: 28 → tension hits 1 in ~8 s → fail
-    if (b.length) P.drive(b[0], o.bad ? 28 : 10, -1);
+  // FLYCAM DÂY ĐIỆN (m37): real-key one-button bot. G lives at st.G; rules proved in
+  // tools/flycam_sim.mjs (hover bot wins 200/200 seeds in ~24 s, zero crashes).
+  // Good: hover — tap Space when below the next gap's centre while already sinking.
+  // Bad: random taps → crash, respawn at the last checkpoint (÷5), never stuck.
+  pol.ch8_flycam = (c, o) => {
+    const s = c.st, G = s && s.G;
+    const u = P.ui && P.ui();
+    if (!G || s.over || G.over || (u && u.dlg)) { P.relAll(); return; }
+    if (G.crashT > 0) { P.relAll(); return; }
+    if (o.bad) { if (Math.random() < 0.05) P.tap('Space'); return; }
+    const g = G.gaps[Math.min(G.passed, G.gaps.length - 1)];
+    if (G.wait || (G.y < g.y - 0.35 && G.vy < 0.3)) P.tap('Space');
   };
 
   // RỒNG RẮN (m38): arrow-key snake bot; same brain as tools/rongran_rules.mjs.

@@ -1,0 +1,351 @@
+// tro_flycam.js — ch8m37 "Flycam dây điện": one-button drone flight.
+// Tap SPACE: the flycam bounces up; let go: it falls. Weave through 20 gaps between
+// wire bundles on top and street junk below (tôn, bồn nước, dây phơi, biển hiệu, cành
+// cây). Crash = big XẸT! + sparks, then respawn at the nearest checkpoint (gaps 0/5/10/15)
+// — the mission never fails. Quang Xích sprints below posing for the film.
+
+export const GAPS = 20;
+const SPACING = 7, SPEED = 5.6, GRAV = -9.2, FLAP = 4.0, VYMIN = -6.5, RAD = 0.24, HW = 0.55;   // HW: half width of a gate, what you see is what you hit
+const CEIL = 10.6, GND = 0.35;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ---------------------------------------------------------------- rules (no three.js, node-testable)
+export function newGame(rnd) {
+  const r = rnd || Math.random;
+  const gaps = [];
+  let y = 5.4;
+  for (let i = 0; i < GAPS; i++) {
+    if (i) y = clamp(y + (r() - 0.5) * 2.4, 3.6, 8.4);
+    gaps.push({ u: 7 + i * SPACING, y, h: 3.7 - 0.8 * i / (GAPS - 1), passed: false });
+  }
+  return { rnd: r, gaps, u: -3, y: 5.4, vy: 0, passed: 0, cp: 0, spin: 0, t: 0, crashT: 0, wait: true, ev: [], over: '' };
+}
+export function press(G) {
+  if (G.over || G.crashT > 0) return;
+  G.wait = false; G.vy = FLAP; G.ev.push('bay');
+}
+export function step(G, h) {
+  if (G.over) return;
+  G.t += h; G.spin += h * 42;
+  if (G.crashT > 0) {                                   // tumble down, then respawn at the checkpoint
+    G.crashT -= h; G.vy = Math.max(VYMIN, G.vy + GRAV * h);
+    G.y = Math.max(GND, G.y + G.vy * h); G.u += SPEED * 0.25 * h;
+    if (G.crashT <= 0) respawn(G);
+    return;
+  }
+  if (G.wait) { G.vy = 0; return; }                     // hovers until the first tap, so nobody dies while reading
+  G.vy = Math.max(VYMIN, G.vy + GRAV * h);
+  G.u += SPEED * h;
+  G.y += G.vy * h;
+  if (G.y > CEIL) { G.y = CEIL; G.vy = Math.min(G.vy, 0); }     // the wire web above stops the climb
+  if (G.y < GND) { G.y = GND; crash(G); return; }
+  for (let i = G.passed; i < GAPS && i <= G.passed + 1; i++) {
+    const g = G.gaps[i];
+    if (g.passed || G.u + RAD <= g.u - HW) continue;
+    if (G.y < g.y - g.h / 2 + RAD || G.y > g.y + g.h / 2 - RAD) { crash(G); return; }
+    if (G.u - RAD <= g.u + HW) continue;
+    g.passed = true; G.passed++;
+    if (i % 5 === 0) G.cp = i;
+    G.ev.push(['qua', i]);
+    if (G.passed >= GAPS) { G.over = 'win'; G.ev.push('win'); return; }
+  }
+}
+function crash(G) { G.crashT = 1.05; G.vy = 1.6; G.ev.push('xet'); }
+function respawn(G) {
+  const i = Math.min(G.cp, GAPS - 1), g = G.gaps[i];
+  G.u = g.u - 5.5; G.y = g.y; G.vy = 0; G.passed = i; G.crashT = 0; G.wait = true;
+  for (let j = i; j < GAPS; j++) G.gaps[j].passed = false;
+  G.ev.push('phuc');
+}
+
+// ---------------------------------------------------------------- sound
+let AC = null;
+function snd(K, f0, f1, t, v, type) {
+  if (typeof AudioContext === 'undefined' || (K.ctx.audio && K.ctx.audio.muted)) return;
+  try {
+    AC = AC || new AudioContext(); if (AC.state === 'suspended') AC.resume();
+    const o = AC.createOscillator(), g = AC.createGain(), n = AC.currentTime;
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f0, n); o.frequency.exponentialRampToValueAtTime(f1, n + t);
+    g.gain.setValueAtTime(v, n); g.gain.exponentialRampToValueAtTime(0.001, n + t);
+    o.connect(g); g.connect(AC.destination); o.start(n); o.stop(n + t);
+  } catch (e) { /* no audio */ }
+}
+
+// ---------------------------------------------------------------- shared geometry + materials
+const GC = {};
+function sg(K) {
+  if (!GC.b) {
+    const T = K.THREE;
+    GC.b = new T.BoxGeometry(1, 1, 1); GC.c = new T.CylinderGeometry(1, 1, 1, 8);
+    GC.s = new T.SphereGeometry(1, 8, 6); GC.spk = new T.SphereGeometry(0.05, 5, 4); GC.t = new T.TorusGeometry(0.42, 0.07, 6, 14);
+  }
+  return GC;
+}
+const MC = {};
+function sm(K, col) {
+  if (!MC[col]) MC[col] = new K.THREE.MeshLambertMaterial({ color: col });
+  return MC[col];
+}
+const atW = (st, u, c) => ({ x: st.f.x + st.f.ux * u + st.f.cx * c, z: st.f.z + st.f.uz * u + st.f.cz * c });
+const bones = (g) => ({ ua: g && g.getObjectByName('UpperArmR'), hd: g && g.getObjectByName('Head') });
+
+// ---------------------------------------------------------------- scene
+export function init(st, def, spot, K) {
+  st.mine = []; st.drops = []; st.tags = []; st.G = newGame(); st.time = 0; st.winT = 0;
+  st.fall = 0; st.spinZ = 0; st.qxU = -4.7; st.poseT = 0; st.hinted = false; st.crashAt = null;
+  const T = K.THREE, pl = K.ctx.player, s = pl && pl.state;
+  if (s && !s.onFoot && s.vehicle && pl.detachVehicle) { try { pl.detachVehicle(); } catch (e) { /* fine */ } }
+  st.back = { x: s ? s.x : spot.x, z: s ? s.z : spot.z, h: s ? s.heading || 0 : 0 };
+  // open ground by the lake: a long brick yard, chase camera, low walls out of the way
+  const lake = (K.LAYOUT && K.LAYOUT.lake) || { x: 0, z: 0 };
+  // farther out and 55 m back, or the end of this long street runs into real houses
+  const p0 = { x: lake.x + Math.cos(0.25) * 372 - Math.sin(0.25) * 55, z: lake.z + Math.sin(0.25) * 372 + Math.cos(0.25) * 55 };
+  let y = 0; try { y = K.ctx.city.groundY(p0.x, p0.z) || 0; } catch (e) { y = 0; }
+  const cx = Math.cos(0.25), cz = Math.sin(0.25);
+  st.f = { x: p0.x, y, z: p0.z, cx, cz, ux: cz, uz: -cx };
+  st.face = Math.atan2(cx, cz);
+  const at = (u, c) => atW(st, u, c);
+  const add = (g, u, c, ry, h) => { const p = at(u, c); g.position.set(p.x, y + (h || 0), p.z); g.rotation.order = 'YXZ'; g.rotation.y = ry || 0; K.ctx.scene.add(g); st.mine.push(g); return g; };
+  const G = sg(K);
+  // local-frame helpers: +x = along the flight (u), +z = towards the camera (c)
+  const mk = (par, geo, col, w, h, d, x, yy, z, rx, rz) => {
+    const m = new T.Mesh(geo, sm(K, col));
+    m.scale.set(w, h, d); m.position.set(x, yy, z);
+    if (rx) m.rotation.x = rx; if (rz) m.rotation.z = rz;
+    par.add(m); return m;
+  };
+  const bx = (par, col, w, h, d, x, yy, z, rx, rz) => mk(par, G.b, col, w, h, d, x, yy, z, rx, rz);
+  const cy = (par, col, w, h, d, x, yy, z, rx, rz) => mk(par, G.c, col, w, h, d, x, yy, z, rx, rz);
+  const sp = (par, col, w, h, d, x, yy, z) => mk(par, G.s, col, w, h, d, x, yy, z);
+  // the yard: brick-dust ground + low walls (the near one sits behind the camera)
+  const ground = new T.Group(); add(ground, 71, 0, st.face);
+  // slab top sits well ABOVE the city ground so the yard reads as its own space
+  bx(ground, 0xa89272, 168, 0.5, 19, 0, 0.1, 0);
+  bx(ground, 0x9a8464, 168, 0.04, 2.4, 0, 0.36, 0);
+  const wall = new T.Group(); add(wall, 71, 0, st.face);
+  bx(wall, 0xd2a544, 168, 1.1, 0.3, 0, 0.55, -8.7); bx(wall, 0x9c3b2a, 168.3, 0.16, 0.52, 0, 1.16, -8.7);
+  bx(wall, 0xd2a544, 168, 1.1, 0.3, 0, 0.55, 8.7);
+  // 20 gates: a pole with a wire bundle above the gap, street junk filling below it
+  st.G.gaps.forEach((g, i) => {
+    const o = new T.Group(); add(o, g.u, 0, st.face);
+    const top = g.y + g.h / 2, bot = g.y - g.h / 2;
+    cy(o, 0x7d766c, 0.17, 11.5, 0.17, 0, 5.75, -3.2);                       // pole
+    bx(o, 0x5d564e, 0.14, 0.14, 1.6, 0, 10.75, -3.2);                       // cross arm
+    const H = 11.2 - top;                                                   // the tangle hangs from the lines down to the gap
+    for (const q of [[-0.3, 0.2], [0, 0.26], [0.3, 0.19]]) cy(o, 0x1b1d22, q[1], H - 0.3, q[1], q[0], top + 0.3 + (H - 0.3) / 2, 0);
+    for (let q = 0; q < 3; q++) { const t = new T.Mesh(G.t, sm(K, 0x2b2e36)); t.scale.setScalar(1); t.position.set((q - 1) * 0.12, top + 0.5 + q * Math.min(0.75, H / 4), 0.32); o.add(t); }
+    bx(o, 0xe84a3a, HW * 2, 0.1, 0.9, 0, top + 0.05, 0);                    // red tape: bottom edge of the tangle
+    bx(o, 0xf2d24a, HW * 2, 0.1, 0.9, 0, bot - 0.05, 0.35);                 // yellow edge: top of what stands below
+    const k = i % 5;
+    if (k === 0) {                                                          // mái tôn: a shack with a tilted tin roof
+      bx(o, 0x8a6a4a, 1.0, bot - 0.3, 1.7, 0, (bot - 0.3) / 2, 0);
+      bx(o, 0x9c4a3a, 1.2, 0.14, 2.1, 0, bot - 0.17, 0);
+    } else if (k === 1) {                                                   // bồn nước: tank on a stand
+      bx(o, 0x5d646e, 0.34, bot - 1.3, 0.34, 0, (bot - 1.3) / 2, 0);
+      cy(o, 0x2f6fd0, 0.55, 1.3, 0.55, 0, bot - 0.68, 0);
+      cy(o, 0x9fb2c8, 0.2, 0.14, 0.2, 0, bot - 0.05, 0);
+    } else if (k === 2) {                                                   // dây phơi: clothes over a low wall
+      bx(o, 0xb0704f, 1.0, bot - 0.95, 0.45, 0, (bot - 0.95) / 2, 0);
+      cy(o, 0x6b6258, 0.07, bot - 0.1, 0.07, -0.5, (bot - 0.1) / 2, 0);
+      cy(o, 0x6b6258, 0.07, bot - 0.1, 0.07, 0.5, (bot - 0.1) / 2, 0);
+            [0xe86a8a, 0x5ab4e8, 0xf2d24a].forEach((c, j) => bx(o, c, 0.32, 0.62, 0.05, -0.35 + j * 0.35, bot - 0.46, 0.3));
+    } else if (k === 3) {                                                   // biển hiệu: signboard on two posts
+      bx(o, 0x555b63, 0.12, bot - 1.0, 0.12, -0.42, (bot - 1.0) / 2, 0);
+      bx(o, 0x555b63, 0.12, bot - 1.0, 0.12, 0.42, (bot - 1.0) / 2, 0);
+      bx(o, 0xe8b23a, 1.1, 1.0, 0.14, 0, bot - 0.55, 0);
+      bx(o, 0xf5efe0, 0.85, 0.22, 0.17, 0, bot - 0.55, 0);
+    } else {                                                                // cành cây: a small tree
+      cy(o, 0x6b4a2f, 0.17, bot * 0.72, 0.17, 0, bot * 0.36, 0);
+      sp(o, 0x4f8a3c, 0.6, 0.85, 0.6, 0, bot - 0.9, 0);
+      sp(o, 0x5c9c44, 0.55, 0.5, 0.55, -0.35, bot - 1.4, 0.22);
+      sp(o, 0x5c9c44, 0.5, 0.45, 0.5, 0.35, bot - 1.5, -0.24);
+    }
+  });
+  // the main lines strung pole to pole: the "mạng nhện" the whole street hangs under
+  const web = new T.Group(); add(web, 71, 0, st.face);
+  cy(web, 0x24262b, 0.035, 168, 0.035, 0, 10.9, -3.2, 0, Math.PI / 2);
+  cy(web, 0x24262b, 0.03, 168, 0.03, 0, 10.5, -1.6, 0, Math.PI / 2);
+  // the flycam: chunky quad, lens looking forward along the flight, blinking LED
+  const dr = new T.Group();
+  bx(dr, 0xe6e1d8, 0.55, 0.18, 0.8, 0, 0, 0);                                  // white body: pops against wires and sky
+  bx(dr, 0x9aa2ab, 1.05, 0.05, 0.09, 0, 0.03, 0).rotation.y = 0.78;
+  bx(dr, 0x9aa2ab, 1.05, 0.05, 0.09, 0, 0.03, 0).rotation.y = -0.78;
+  st.rotors = [];
+  for (const q of [[0.37, 0.37], [0.37, -0.37], [-0.37, 0.37], [-0.37, -0.37]])
+    st.rotors.push(cy(dr, 0x9fb2c8, 0.3, 0.02, 0.3, q[0], 0.12, q[1]));
+  sp(dr, 0x14161a, 0.1, 0.1, 0.1, 0.34, -0.05, 0);
+  st.led = sp(dr, 0xff3b30, 0.05, 0.05, 0.05, -0.1, 0.14, 0);
+  dr.scale.setScalar(1.7); dr.rotation.order = 'YXZ';
+  K.ctx.scene.add(dr); st.mine.push(dr); st.drone = dr;
+  // Quang Xích: the film star, sprinting under the flight line, posing every few seconds
+  st.qx = add((K.realPerson && K.realPerson(0x3ad5a0, 'Quang Xích')) || new T.Group(), -4.7, 1.7, Math.atan2(st.f.ux, st.f.uz));
+  st.qxB = bones(st.qx);
+  // pigeons on the ground: they scatter when the flycam gets close, then settle back
+  st.pigs = [];
+  for (let i = 0; i < 6; i++) {
+    const p = new T.Group();
+    sp(p, 0x9aa0a8, 0.17, 0.14, 0.24, 0, 0.14, 0);
+    sp(p, 0x767c86, 0.08, 0.08, 0.08, 0, 0.27, 0.17);
+    const u = 16 + i * 21 + (i % 2) * 6, c = i % 2 ? 3.4 : -4.4;
+    add(p, u, c, st.face + i * 1.3);
+    p.position.y = 0.35;
+    st.pigs.push({ g: p, u, fly: 0, t: 0, dir: i % 2 ? 1 : -1, hw: { x: p.position.x, z: p.position.z } });
+  }
+  // two tube-house facades with balcony onlookers — decoration only
+  st.watch = [];
+  {
+    const COL = [0xd9b26a, 0xb9c4a0, 0xd08a6a, 0xa9bccb, 0xe0cf9a, 0xc79a9a], street = new T.Group(); add(street, 0, -11, st.face);
+    for (let u = -24, i = 0; u < 172; i++) {
+      const w = 4.4 + (i * 37 % 10) * 0.22, hh = 6.2 + (i * 53 % 9) * 0.75;
+      bx(street, COL[i % 6], w - 0.12, hh, 4, u + w / 2, hh / 2, 0); bx(street, 0x8a4a3a, w + 0.1, 0.24, 4.3, u + w / 2, hh + 0.1, 0);
+      for (let q = 0; q * 2.7 + 3.2 < hh - 0.8; q++) for (const d of [-0.95, 0.95]) bx(street, (i + q) % 3 ? 0x4a6a8a : 0x5b4a3a, 0.8, 1.25, 0.1, u + w / 2 + d, q * 2.7 + 3.9, 2.02);
+      bx(street, 0x5d646e, w * 0.62, 2.1, 0.1, u + w / 2, 1.35, 2.02);
+      u += w;
+    }
+  }
+  [[45, 0xc9b489, 0xd8843c], [108, 0x9db3c4, 0x4fa36b]].forEach((w, j) => {
+    const fa = new T.Group(); add(fa, w[0], -6.3, st.face);
+    bx(fa, w[1], 7.5, 9.5, 3.6, 0, 4.75, 0);
+    bx(fa, 0x8a4a3a, 7.9, 0.25, 4.0, 0, 9.6, 0);
+    bx(fa, 0xb9b2a4, 3.6, 0.16, 1.3, 0, 5.0, 2.35);
+    bx(fa, 0x3a4048, 3.6, 0.75, 0.09, 0, 5.45, 2.95);
+    bx(fa, 0x4a6a8a, 1.2, 1.3, 0.1, -1.9, 7.3, 1.83);
+    bx(fa, 0x4a6a8a, 1.2, 1.3, 0.1, 1.9, 7.3, 1.83);
+    bx(fa, 0x6a4a2f, 1.0, 2.0, 0.1, 0, 6.1, 1.83);
+    const on = (K.realPerson && K.realPerson(w[2], '')) || new T.Group();
+    on.position.set(0.9, 5.08, 2.4); fa.add(on); st.watch.push(on);
+  });
+  // chase camera, softly following the drone from behind-right
+  st.stand = at(-5.4, 1.2); st.ry = Math.atan2(st.f.ux, st.f.uz);   // off the chase-cam axis
+  const c0 = at(-3 + CU, CD);
+  const l0 = at(-3 + CU, 0);
+  st.cam = { p: [c0.x, y + CH, c0.z], l: [l0.x, y + CH, l0.z], flycam: true };
+  K.ctx.freeCam = st.cam;
+  K.setBeacon([]);
+  st.off = keys(st, K);
+  place(st, K);
+}
+function place(st, K) {
+  const s = K.ctx.player && K.ctx.player.state; if (!s || !st.stand) return;
+  if (Math.hypot(s.x - st.stand.x, s.z - st.stand.z) > 0.02 || Math.abs(s.vx || 0) + Math.abs(s.vz || 0) > 0.05 || s.heading !== st.ry) { try { K.ctx.player.teleport(st.stand.x, st.stand.z, st.ry); } catch (e) { /* headless */ } }
+}
+// ---------------------------------------------------------------- keys (Space only, no panels)
+function keys(st, K) {
+  if (typeof window === 'undefined' || !window.addEventListener) return () => {};
+  const live = () => !st.over && !(K.ctx.state && K.ctx.state.paused) && !K.dead();
+  const kd = (e) => { if (e.code !== 'Space' || e.repeat || !live()) return; e.preventDefault(); e.stopPropagation(); press(st.G); };
+  window.addEventListener('keydown', kd, true);
+  return () => { window.removeEventListener('keydown', kd, true); };
+}
+
+// ---------------------------------------------------------------- feedback
+function sparks(st, K) {
+  const c = st.crashAt, w = atW(st, c.u, 0), G = sg(K);
+  for (let i = 0; i < 26; i++) {
+    const m = new K.THREE.Mesh(G.spk, sm(K, i % 2 ? 0xffd166 : 0xff7a3c));
+    m.position.set(w.x, st.f.y + c.y, w.z);
+    const a = Math.random() * 6.3, b = Math.random() * 6.3;
+    m.userData.v = [st.f.ux * Math.cos(a) * 3 + st.f.cx * Math.sin(b) * 2, 1.5 + Math.random() * 3, st.f.uz * Math.cos(a) * 3 + st.f.cz * Math.sin(b) * 2];
+    m.userData.t = 0.7 + Math.random() * 0.3;
+    K.ctx.scene.add(m); st.drops.push(m);
+  }
+}
+function onEv(e, st, K) {
+  const G = st.G;
+  if (Array.isArray(e)) {
+    if (e[0] === 'qua') snd(K, 600 + e[1] * 24, 950 + e[1] * 24, 0.1, 0.07, 'triangle');
+    return;
+  }
+  if (e === 'bay') snd(K, 480, 700, 0.06, 0.04, 'sine');
+  else if (e === 'xet') {
+    st.crashAt = { u: G.u, y: G.y }; st.fall = 1;
+    snd(K, 300, 55, 0.4, 0.2, 'sawtooth'); snd(K, 900, 200, 0.15, 0.09, 'square');
+    sparks(st, K);
+    K.cue('XẸT!', 'ZAP!', '#ffd166', 0.8, 0.7);
+  } else if (e === 'phuc') { st.fall = 0; snd(K, 300, 540, 0.14, 0.07, 'sine'); }
+  else if (e === 'win') { K.cue('QUAY XONG!', "THAT'S A WRAP!", '#7dff9a', 1.1, 0.8); snd(K, 520, 780, 0.16, 0.12, 'triangle'); snd(K, 660, 990, 0.3, 0.1, 'triangle'); }
+}
+
+// ---------------------------------------------------------------- per-frame
+const CU = 3.4, CD = 12.2, CH = 5.75;                     // straight from the side: every gap reads at a glance
+export function tick(h, st, def, K) {
+  if (st.over || K.dead() || (K.ctx.state && K.ctx.state.paused)) return;
+  const G = st.G; st.time += h;
+  if (K.ctx.freeCam !== st.cam) K.ctx.freeCam = st.cam;
+  step(G, h);
+  for (const e of G.ev.splice(0)) onEv(e, st, K);
+  pose(st, K, h);
+  if (G.over === 'win') {
+    st.winT += h;
+    if (st.winT > 1.2) { st.over = true; if (st.off) st.off(); st.off = () => {}; K.succeed(); }
+  }
+}
+function pose(st, K, h) {
+  const G = st.G, f = st.f, y = f.y;
+  // drone: flies along u at height G.y, noses up when climbing, tumbles after a crash
+  const dp = atW(st, G.u, 0);
+  st.drone.position.set(dp.x, y + G.y + (G.wait ? Math.sin(st.time * 4) * 0.12 : 0), dp.z);
+  if (G.crashT > 0) { st.spinZ += 9 * h; st.drone.rotation.z = st.spinZ; }
+  else { st.spinZ = 0; st.drone.rotation.z = clamp(G.vy * 0.085, -0.55, 0.55); }
+  st.rotors.forEach((r, i) => { r.rotation.y += h * (30 + i * 4) * (i % 2 ? -1 : 1); });
+  st.led.visible = ((st.time * 3) | 0) % 2 === 0;
+  // Quang Xích: runs under the drone, freezes to pose every few seconds, faceplants on a crash
+  const tgt = G.crashT > 0 || G.over === 'win' ? st.qxU : G.u + 2.6;
+  st.qxU += (tgt - st.qxU) * Math.min(1, 6 * h);
+  st.fall += ((G.crashT > 0 ? 1 : 0) - st.fall) * Math.min(1, 6 * h);
+  st.poseT += h;
+  const posing = st.poseT > 2.6 && st.poseT < 3.4 && G.crashT <= 0 && G.over !== 'win';
+  if (st.poseT > 3.4) st.poseT = 0;
+  const hop = posing ? 0 : Math.abs(Math.sin(st.time * 6.4)) * (G.over === 'win' ? 0.7 : 0.2);
+  const qp = atW(st, st.qxU, 1.7);
+  st.qx.position.set(qp.x, y + 0.35 + hop, qp.z);
+  st.qx.rotation.x = -1.45 * st.fall;
+  if (st.qxB.hd) st.qxB.hd.rotation.x = posing ? -0.7 : 0;
+  if (st.qxB.ua) st.qxB.ua.rotation.x = posing ? -2.7 : 0;
+  // pigeons scatter when the flycam passes low and near
+  for (const p of st.pigs) {
+    if (!p.fly && G.crashT <= 0 && G.y < 5 && Math.abs(G.u - p.u) < 2.4) { p.fly = 1; p.t = 0; snd(K, 900, 1500, 0.07, 0.025, 'sine'); }
+    if (p.fly) {
+      p.t += h;
+      p.g.position.y = y + Math.min(3.4, p.t * p.t * 7);
+      p.g.position.x += f.ux * 2.4 * h * p.dir;
+      p.g.position.z += f.uz * 2.4 * h * p.dir;
+      p.g.rotation.x = -0.4;
+      if (p.t > 2.8) { p.fly = 0; p.g.position.set(p.hw.x, y + 0.35, p.hw.z); p.g.rotation.x = 0; }
+    }
+  }
+  // side camera slides along with the flycam
+  const tp = atW(st, G.u + CU, CD), tl = atW(st, G.u + CU, 0);
+  const k = st.snap ? 1 : Math.min(1, 9 * h), j = G.crashT > 0.75 ? (Math.random() - 0.5) * 0.25 : 0; st.snap = false;
+  if (Math.abs(tp.x - st.cam.p[0]) + Math.abs(tp.z - st.cam.p[2]) > 9 && G.wait) st.snap = true;
+  st.cam.p[0] += (tp.x - st.cam.p[0]) * k; st.cam.p[2] += (tp.z - st.cam.p[2]) * k;
+  st.cam.l[0] += (tl.x - st.cam.l[0]) * k; st.cam.l[2] += (tl.z - st.cam.l[2]) * k;
+  st.cam.p[1] = y + CH + j; st.cam.l[1] = y + CH + j;
+  // XẸT! words float up and fade; sparks fall and die
+  for (let i = st.tags.length - 1; i >= 0; i--) {
+    const g = st.tags[i]; g.t += h;
+    g.sp.position.y = g.y0 + g.t * 0.8;
+    g.sp.material.opacity = clamp(1.7 - g.t * 1.5, 0, 1);
+    if (g.t > 1.25) { if (g.sp.parent) g.sp.parent.remove(g.sp); st.tags.splice(i, 1); }
+  }
+  for (let i = st.drops.length - 1; i >= 0; i--) {
+    const m = st.drops[i], v = m.userData.v; v[1] -= 7.5 * h; m.userData.t -= h;
+    m.position.x += v[0] * h; m.position.y += v[1] * h; m.position.z += v[2] * h;
+    if (m.userData.t <= 0 || m.position.y < y) { if (m.parent) m.parent.remove(m); st.drops.splice(i, 1); }
+  }
+}
+
+export function hud(st, def, en) {
+  const G = st.G || { passed: 0 };
+  return { prog: en ? 'Gaps ' + G.passed + '/' + GAPS : 'Qua ' + G.passed + '/' + GAPS, bar: G.passed / GAPS };
+}
+export function end(st, def, K) {
+  st.over = true; if (st.off) st.off(); st.off = () => {};
+  if (K.ctx.freeCam && K.ctx.freeCam.flycam) K.ctx.freeCam = null;
+  for (const m of [...(st.mine || []), ...(st.drops || [])]) if (m.parent) m.parent.remove(m);
+  st.mine = []; st.drops = []; st.tags = [];
+  const ps = K.ctx.player && K.ctx.player.state;
+  if (st.back && ps && !ps.dead && st.stand && Math.hypot(ps.x - st.stand.x, ps.z - st.stand.z) < 3) { try { K.ctx.player.teleport(st.back.x, st.back.z, st.back.h); } catch (e) { /* headless */ } }
+  try { K.ctx.player.camera.snap = true; } catch (e) { /* headless */ }
+}
+export const troFlycam = { init, tick, hud, key: () => false, end };

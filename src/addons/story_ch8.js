@@ -10,8 +10,9 @@
 // Ghi chú thiết kế:
 // - m36 (kho báu Hồ Tây): trò vớt đồ nằm trọn trong tro_khobau.js; chương này chỉ
 //   đăng ký type + thoại (hết giờ là chơi lại tại chỗ, không fail nhiệm vụ).
-// - m37 (giữ mặt nghiêm): thanh căng 0..1; sự kiện theo CỬA -progress (chắn hơn đồng
-//   hồ vì tuyến đường ngắn, người chơi có thể tới sớm/muộn).
+// - m37 (flycam dây điện): trò bay một nút SPACE nằm trọn trong tro_flycam.js; chương
+//   này chỉ đăng ký type + thoại. XẸT là bay lại từ chỗ hở gần nhất chia hết cho 5 —
+//   nhiệm vụ không bao giờ thua, cứ chơi lại tại chỗ.
 // - m38 (Rồng rắn lên mây): trò rắn săn mồi trẻ mẫu giáo trong tro_rongran.js; chạm
 //   cháu nào thì cháu đấy nối đuôi, đủ 14 cháu là bắt Béo → thắng. Tự đâm thì ngã tại
 //   chỗ, bắt lại, không thua.
@@ -19,6 +20,7 @@
 // - m40 (đinh tặc): đuổi thằng rải đinh quanh phố cổ, tông trúng 3 lần. Trò nằm trong
 //   tro_dinhtac.js; chương này chỉ đăng ký type + thoại.
 
+import { troFlycam } from './tro_flycam.js';
 import { troDinhTac } from './tro_dinhtac.js';
 import { troKhobau } from './tro_khobau.js';
 import { troRongRan } from './tro_rongran.js';
@@ -41,189 +43,10 @@ function rideNag(K, st, h, vi, en, cd) {
 }
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
 
-// Quang Xích đầu hói — dùng cho m37.
-function baldNpc(K) {
-  const real = K.realPerson && K.realPerson(0x3ad5a0, 'Quang Xích');
-  if (real) return real;
-  const T = K.THREE;
-  const g = new T.Group();
-  const skin = new T.MeshLambertMaterial({ color: (K.KIT && K.KIT.skin) || 0xe8b48c });
-  // Đầu hói nhưng không được to hơn thân: tỉ lệ đầu/thân ~0.75 như makeNpc của khung.
-  const head = new T.Mesh(new T.SphereGeometry(0.16, 12, 10), skin);
-  head.position.set(0, 1.56, 0); g.add(head);
-  const torso = new T.Mesh(new T.BoxGeometry(0.42, 0.6, 0.26), new T.MeshLambertMaterial({ color: 0x3ad5a0 }));
-  torso.position.set(0, 1.1, 0); g.add(torso);
-  const legs = new T.Mesh(new T.BoxGeometry(0.3, 0.8, 0.24), new T.MeshLambertMaterial({ color: 0x33507a }));
-  legs.position.set(0, 0.4, 0); g.add(legs);
-  const chain = new T.Mesh(new T.CylinderGeometry(0.14, 0.14, 0.03, 12), new T.MeshLambertMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.5 }));
-  chain.rotation.x = Math.PI / 2; chain.position.set(0, 1.32, 0.14); g.add(chain);
-  return g;
-}
 
 
 
-// ------------------------------------------------------------------ nhiệm vụ 37 — giữ mặt nghiêm
-// Căng 0..1: tụt khi đi êm (relax/s), tăng khi chạy quá tốc độ (spdK trên mỗi m/s
-// vượt safeSpd) và khi bẻ lái (strK). >= 1 là phá công -> fail. 3 sự kiện chọn câu
-// gắn theo CỬA tiến độ (prog >= gates[i]) — chịu được người chơi nhanh/chậm khác thường.
-const STERN_EVENTS = [
-  {
-    id: 'fan',
-    lines: [
-      { sp: 'Fan', vi: '"A! Anh Quang Xích! Anh Minh! Cho em xin chữ ký với!"' },
-      { sp: 'Quang Xích', vi: '(thì thầm) "Đang đi giải quyết đấy. Mặt phải lạnh vào!"' },
-    ],
-    choices: [
-      { tone: 'good', dt: -0.3, vi: '"Gật đầu một cái, mặt lạnh như tiền"' },
-      { tone: 'meh', dt: 0.05, vi: '"Dừng lại cho fan chụp một tấm ảnh"' },
-      { tone: 'bad', dt: 0.3, vi: '"Cười toe toét, giơ hai ngón tay"' },
-    ],
-  },
-  {
-    id: 'phong',
-    lines: [
-      { sp: 'Đường phố', vi: 'Anh Phong đi tuần ngang qua, nhìn chằm chằm.' },
-      { sp: '', vi: 'Quang Xích tự nhiên ngồi thẳng lưng, cài lại dây mũ.' },
-    ],
-    choices: [
-      { tone: 'good', dt: -0.3, vi: '"Đi đúng tốc độ, mặt như đang đi làm"' },
-      { tone: 'meh', dt: 0.1, vi: '"Đi thật chậm, mắt nhìn đi chỗ khác"' },
-      { tone: 'bad', dt: 0.35, vi: '"Rú ga phóng vọt qua mặt anh Phong"' },
-    ],
-  },
-  {
-    id: 'den',
-    lines: [
-      { sp: 'Đèn đỏ', vi: 'Đèn vừa chuyển đỏ. Xe phía sau bấm còi giục.' },
-    ],
-    choices: [
-      { tone: 'good', dt: -0.3, vi: '"Dừng lại. Giang hồ cũng phải chờ đèn đỏ"' },
-      { tone: 'meh', dt: 0.1, vi: '"Dừng lại, nhưng lấn vạch một tí cho oai"' },
-      { tone: 'bad', dt: 0.3, vi: '"Vượt luôn, live đang quay cũng kệ"' },
-    ],
-  },
-];
-const STERN_REACT = {
-  good: { vi: '😐 Quang Xích gật đầu: "Chuẩn. Nhìn em anh còn sợ."', en: 'Quang Xich nods: "Good. That is the straight face."' },
-  meh: { vi: '😑 Quang Xích thở dài: "Thôi... được."', en: 'Quang Xich sighs: "Well... fine."' },
-  bad: { vi: '😱 Quang Xích: "Trời ơi, live quay hết rồi! Còn gì là giang hồ nữa!"', en: 'Quang Xich: "What was that! The live saw everything!"' },
-};
 
-function initStern(st, def, spot, K) {
-  const P = def.params;
-  st.tension = 0; st.evIdx = 0; st.talking = false; st.over = false; st.warned = false; st.nagCd = 0;
-  st.phase = 'pickup';
-  const bs = K.kerb(spot);   // điểm đón Quang Xích: vỉa hè, không giữa lòng đường
-  st.pick = { x: bs.x, z: bs.z };
-  const goal = K.resolveSpot('hangbuom');
-  st.gx = goal.x; st.gz = goal.z;
-  st.d0 = Math.max(1, dpt(spot, goal));
-  st.dGoal = st.d0;
-  // LOI #56 (GOPY mục C): Quang Xích là hành khách thật — đứng ở điểm đón (chính chỗ
-  // anh ấy giao nhiệm vụ), xe dừng gần thì đi tới trèo lên yên sau. Áo teal 0x3ad5a0
-  // + quần 0x33507a giữ nhận diện như prop cũ (lib không có option cạo đầu).
-  // Headless (không scene) -> prop cũ bám đuôi xe như trước.
-  if (K.receiver) {                          // the Hàng Buồm crew really are there, waiting in a row
-    const r = K.receiver({ x: st.gx, z: st.gz }, null, 0x1f2a44), dx = st.gx - r.x, dz = st.gz - r.z, l = Math.hypot(dx, dz) || 1;
-    for (const k of [-1.2, 1.2]) { const m = K.addProp(K.makeNpc(k < 0 ? 0x8c2f2f : 0x3f3f46, false), r.x - (dz / l) * k, r.z + (dx / l) * k); if (m && m.rotation) m.rotation.y = r.g.rotation.y; }
-  }
-  st.h = K.pax({ x: bs.x, z: bs.z, tpl: 2, palette: { shirt: 0x3ad5a0, pants: 0x33507a }, name: 'Quang Xích' });
-  if (st.h) {
-    K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 16, label: 'Đón Quang Xích' }]);
-  } else {
-    st.phase = 'ride';
-    st.tung = baldNpc(K); K.addProp(st.tung, K.px(), K.pz());
-    K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
-  }
-  K.toast('Dừng xe sát chỗ Quang Xích để đón anh ấy, rồi chở tới Hàng Buồm.', 'Quang Xich waits at the pickup — stop close so he climbs on the back. The live is still running. Ride smooth to Hang Buom, keep a straight face!', '#ffd166');
-}
-function tickStern(h, st, def, K) {
-  const P = def.params;
-  if (st.over) return;
-  st.nagCd = (st.nagCd || 0) - h;
-  if (rideNag(K, st, h, 'Chở Quang Xích đi giải quyết — phải ngồi trên xe!', 'Drive Quang Xich to the showdown — get on the scooter!', P.nagCd)) return;
-  // LOI #56: Quang Xích chưa ngồi sau (chưa đón / xuống lề vì offMax / bị bắt) ->
-  // đóng băng tension + sự kiện; người chơi quay lại gần xe thì đón tiếp.
-  const hh = st.h;
-  if (hh && !hh.gone && hh.st !== 'seat') {
-    if (hh.st === 'idle' && K.onScooter() && K.speed() < 10
-      && K.dist(hh.grp.position.x, hh.grp.position.z) < 13) hh.board({});
-    if (st.phase === 'pickup' && K.onScooter() && K.speed() < 10
-      && K.dist(st.pick.x, st.pick.z) < 13) {
-      hh.board({
-        onSeated: () => {
-          if (st.phase !== 'pickup') return;
-          st.phase = 'ride';
-          K.setBeacon([{ x: st.gx, z: st.gz, color: K.KIT.uiGreen, h: 16 }]);
-          K.toast('Quang Xích lên xe rồi, điện thoại vẫn đang live. Đi êm tới Hàng Buồm, mặt phải thật ngầu!', 'Quang Xich is on the back — the live is still running. Ride smooth to Hang Buom, keep a straight face!', '#ffd166');
-        },
-      });
-    }
-    return;
-  }
-  // Headless / không rig: prop cũ bám đuôi xe mỗi tick.
-  const ps = K.ctx && K.ctx.player ? K.ctx.player.state : null;
-  if (st.tung && ps && !ps.onFoot) {
-    const hd = ps.heading || 0;
-    let gy = 0;
-    try { gy = (K.ctx.city && K.ctx.city.groundY) ? K.ctx.city.groundY(ps.x, ps.z) || 0 : 0; } catch (e) { gy = 0; }
-    st.tung.position.set(ps.x - Math.sin(hd) * 0.85, gy + 0.45, ps.z - Math.cos(hd) * 0.85);
-    st.tung.rotation.y = hd;
-  }
-  if (st.talking) return;
-  const spd = K.speed();
-  const steer = Math.abs(steerOf(K));
-  if (spd > P.safeSpd) st.tension += (spd - P.safeSpd) * P.spdK * h + steer * P.strK * h;
-  else st.tension -= P.relax * h;
-  st.tension = Math.max(0, Math.min(1, st.tension));
-  if (st.tension > P.warnT && !st.warned) {
-    st.warned = true;
-    K.toast('Sắp phì cười rồi! Đi chậm lại, đừng bẻ lái gấp!', 'Your face is cracking — ease off, no jerky steering!', '#ff4d6d');
-  }
-  if (st.tension < P.warnT - 0.15) st.warned = false;
-  if (st.tension >= 1) { st.over = true; K.fail(); return; }
-  const dGoal = K.dist(st.gx, st.gz);
-  st.dGoal = dGoal;
-  const prog = 1 - Math.min(1, dGoal / st.d0);
-  if (st.evIdx < P.gates.length && prog >= P.gates[st.evIdx]) {
-    const ev = STERN_EVENTS[st.evIdx];
-    st.evIdx++;
-    st.talking = true;
-    const choices = shuffle(ev.choices.slice());
-    K.talk(ev.lines, { recap: true,
-      choices,
-      onPick: (c) => {
-        st.talking = false;
-        st.tension = Math.max(0, Math.min(1, st.tension + c.dt));
-        const r = STERN_REACT[c.tone] || STERN_REACT.meh;
-        K.toast(r.vi, r.en, c.tone === 'good' ? '#8aff6a' : c.tone === 'bad' ? '#ff4d6d' : '#ffd166');
-        if (st.tension >= 1) { st.over = true; K.fail(); return; }
-      },
-    });
-    return;
-  }
-  // phải dừng xe mới thả khách, chạy ngang qua không tính
-  if (dGoal < 9 && K.speed() < 2) {
-    st.over = true;
-    // LOI #56: Quang Xích xuống xe, bước vào lề rồi nhiệm vụ mới kết — không để
-    // hắn bay lơ lửng trên yên khi lên bảng thành công.
-    if (hh && !hh.gone && hh.st === 'seat') {
-      hh.alight({ after: () => K.succeed() });
-      return;
-    }
-    K.succeed();
-  }
-}
-function hudStern(st, def, en) {
-  const m = Math.max(0, Math.round(st.dGoal || 0));
-  const pct = Math.round((st.tension || 0) * 100);
-  return {
-    prog: en ? 'Escorting Quang Xich — ' + m + ' m left · tension ' + pct + '%'
-      : 'Chở Quang Xích đi giải quyết — còn ' + m + ' m · căng: ' + pct + '%',
-    bar: Math.max(0, Math.min(1, st.tension || 0)),
-  };
-}
-function endStern(st) { st.talking = false; st.over = true; }
 
 // ------------------------------------------------------------------ nhiệm vụ 39 — Trai phố về làng
 // Đại ca nhờ mang bó hoa về làng cho Thắm. Các pha: 'go' — chạy tới cổng làng (lá cờ);
@@ -494,7 +317,7 @@ export const SPOTS = {
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
   ch8_khobau: troKhobau,
-  ch8_stern: { init: initStern, tick: tickStern, hud: hudStern, key: () => false, end: endStern },
+  ch8_flycam: troFlycam,
   ch8_rongran: troRongRan,
   // _ndp: smoke/testInject module tro_nemdep thật (dynamic import không chạy được
   // khi nạp file qua data-URL); trình duyệt thì import động tự nạp.
@@ -540,34 +363,36 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch8m37', num: 37, title: 'Đi giải quyết', type: 'ch8_stern', reward: 90000, needBike: true,
+      id: 'ch8m37', num: 37, title: 'Flycam dây điện', type: 'ch8_flycam', reward: 90000,
       giver: {
         name: 'Quang Xích (giang hồ mạng)', short: 'Quang Xích',
         where: { vi: 'Góc Phố Cổ', en: 'Old Quarter corner' }, spot: 'oq',
-        objVi: 'Chở Quang Xích tới Hàng Buồm mà không được mất mặt',
-        objEn: 'Drive Quang Xich to Hang Buom without losing your face',
+        objVi: 'Tìm Quang Xích ở Góc Phố Cổ (Q để nói chuyện)',
+        objEn: 'Find Quang Xich at the Old Quarter corner (Q to talk)',
       },
       intro: [
-        { sp: 'Quang Xích', vi: 'Hội Hàng Buồm hẹn anh ra "nói chuyện phải trái". Em chở anh đi! Anh live cả đường cho chúng nó sợ.' },
-        { sp: 'Quang Xích', vi: 'Nhớ giữ mặt lạnh nhé, cả mạng đang xem. Đi êm thôi, phóng nhanh anh say xe, nôn ra thì còn gì là giang hồ.' },
-        { sp: 'Minh', vi: 'Mà giải quyết cái gì thế anh?' },
+        { sp: 'Quang Xích', vi: 'Minh! Anh mới mua flycam, quay hộ anh một thước phim giang hồ!' },
+        { sp: 'Minh', vi: 'Bay ở đây á? Dây điện như mạng nhện thế kia?' },
+        { sp: 'Quang Xích', vi: 'Thế mới giang hồ!' },
       ],
       objective: {
-        vi: 'Chở Quang Xích tới Hàng Buồm mà vẫn giữ được mặt ngầu. Phóng nhanh, bẻ lái gấp hay xử lý dở là thanh căng thẳng tăng. Đầy 100% là thua.',
-        en: 'Drive Quang Xich to Hang Buom (flag) without losing your face. Tension at 100% = fail.',
+        vi: 'Bấm Space để flycam bay lên, thả ra thì nó rơi xuống. Lách qua 20 chỗ hở là quay xong.',
+        en: 'Tap Space to lift the flycam; let go and it drops. Weave through 20 gaps to finish the shot.',
       },
-      params: { safeSpd: 11, spdK: 0.006, strK: 0.05, relax: 0.045, warnT: 0.7, gates: [0.25, 0.55, 0.85], nagCd: 5 }, // code165: bỏ goalR chết — điều kiện thắng dùng dGoal<9 cứng ở trên
       success: [
-        { sp: '', vi: 'Hóa ra hai bên cãi nhau vì hôm trước tính nhầm tiền lẩu. Giải quyết bằng cách đi ăn lẩu tiếp.' },
+        { sp: 'Quang Xích', vi: 'Đâu, cho anh xem mặt anh ngầu cỡ nào?' },
+        { sp: '', vi: 'Cả thước phim chỉ quay một cái quần đùi hoa đang phơi.' },
+        { sp: 'Quang Xích', vi: '...Quần của anh đấy. Xoá đi em.' },
       ],
-      fail: [
-        { sp: '', vi: 'Quang Xích phì cười ngay giữa buổi live. Hội Hàng Buồm gửi một nghìn cái mặt cười. Thử lại nhé, đi êm vào!' },
-      ],
-      joke: 'Hai bên suýt đánh nhau thật, vì ai cũng đòi trả tiền lẩu.',
+      fail: [],
+      joke: '',
       captions: [
-        CAP('Đi giải quyết về. Đã giải quyết: 2 nồi lẩu.', '@quangxich_official', 'GIẢI QUYẾT XONG ✅ anh em một nhà 🙏'),
-        CAP('Giang hồ bây giờ đánh nhau bằng... hóa đơn.', '@hoi_hangbuom', 'lần sau bọn tao trả'),
-        CAP('Căng thẳng tột độ. Nước lẩu sôi.', '@beo_tahien', 'sao không rủ tao'),
+        {
+          text: 'Phim giang hồ đầu tay. Diễn viên chính: một cái quần.', comments: [
+            { user: '@quangxich_official', text: 'Xoá ngay!!!' },
+            { user: '@beo_doi_trua', text: 'Quần đẹp, mua đâu đấy anh' },
+          ],
+        },
       ],
     },
     {
