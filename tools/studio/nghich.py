@@ -19,7 +19,7 @@ window.GO=(n)=>{const cl=performance.now();for(let i=0;i<n&&performance.now()-cl
     if(R()<.25){const b=[...document.querySelectorAll('button,.ph-btn,[data-act]')].filter(e=>e.offsetHeight>0&&!/Chơi lại từ đầu|Xoá|Xóa|toàn màn/i.test(e.innerText));if(b.length){const e=pick(b);log.push('['+e.innerText.slice(0,18).replace(/\n/g,' ')+']');e.click()}}}
   // the screen offers a key: press it like a person; if nothing at all changes, that is a lie
   if(NSTEP%240==0&&!GH.state.paused&&!P().dead){const e=document.getElementById('nb-hint'),h=e&&e.offsetHeight?e.innerText:'';const m=h.match(/(?:^|\n)([BEQ]): ([^\n]+)/);
-    if(m&&!/^(giữ|đang)/i.test(m[2])){relAll();for(let j=0;j<30;j++)__step(1/60);const h1=e.offsetHeight?e.innerText:'';if(h1.includes(m[0].trim())){const sig=()=>JSON.stringify([window.NTOA,P().money,P().health,P().onFoot,GH.state.paused,document.body.innerText.replace(/[0-9]+/g,'').length,Math.round(P().x),Math.round(P().z)]);
+    if(m&&!/^(giữ|đang)/i.test(m[2])){relAll();if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();for(let q=0;q<2;q++){K('Escape','keydown');K('Escape','keyup');for(let j=0;j<8;j++)__step(1/60);if(GH.state.paused){K('Escape','keydown');K('Escape','keyup')}}for(let j=0;j<30;j++)__step(1/60);const h1=e.offsetHeight?e.innerText:'';if(h1.includes(m[0].trim())){const sig=()=>JSON.stringify([window.NTOA,P().money,P().health,P().onFoot,GH.state.paused,document.body.innerText.replace(/[0-9]+/g,'').length,Math.round(P().x),Math.round(P().z)]);
       const a=sig(),c='Key'+m[1];log.push('*'+c);K(c,'keydown');for(let j=0;j<4;j++)__step(1/60);K(c,'keyup');let ch=false;for(let j=0;j<60;j++){__step(1/60);if(j%12==11&&sig()!==a){ch=true;break}}hints[m[2].slice(0,40)]=(hints[m[2].slice(0,40)]||0)+1;if(!ch)bad('BAM KHONG AN "'+m[0].trim().slice(0,60)+'"')}}}
   if(GH.state.paused){window.NPAU=(window.NPAU||0)+1;if(++pau>150){pau=0;relAll();K('Escape','keydown');K('Escape','keyup');if(R()<.4){const b=[...document.querySelectorAll('button')].filter(e=>e.offsetHeight>0&&/Chơi tiếp|Tiếp|Đóng|Bỏ qua/i.test(e.innerText));if(b.length)pick(b).click()}if(++pk>12){bad('DUNG HINH MAI');pk=0}}}else{pau=0;pk=0}
   if(log.length>40)log.splice(0,20);
@@ -33,7 +33,7 @@ window.GO=(n)=>{const cl=performance.now();for(let i=0;i<n&&performance.now()-cl
   const gy=GH.city.groundY(p.x,p.z);if(p.y<gy-1.2&&!GH.city.waterAt(p.x,p.z))bad('LUN DAT '+(p.y-gy).toFixed(1));
   if(p.onFoot&&!p.dead&&p.y>gy+25)bad('LO LUNG '+(p.y-gy).toFixed(1));
   if(NSTEP%60==0){const mv=held.has('ArrowUp')!==held.has('ArrowDown')&&!GH.state.paused&&!p.dead;const d=Math.hypot(p.x-px,p.z-pz);still=mv&&d<.15?still+1:0;px=p.x;pz=p.z;if(still==22){bad('KET 22 giay');still=0}
-    if(R()<.03){if(p.onFoot||!p.vehicle||R()<.5){relAll();if(R()<.5&&p.vehicle&&!p.onFoot&&GH.player.detachVehicle)GH.player.detachVehicle();const q=pick(spots);if(q&&P().onFoot){GH.player.teleport(q[0]+R()*8-4,q[1]+R()*8-4,R()*6);log.push('TOI('+q.map(Math.round)+')')}}}
+    if(R()<.09){if(p.onFoot||!p.vehicle||R()<.5){relAll();if(R()<.5&&p.vehicle&&!p.onFoot&&GH.player.detachVehicle)GH.player.detachVehicle();const q=pick(spots);if(q&&P().onFoot){GH.player.teleport(q[0]+R()*8-4,q[1]+R()*8-4,R()*6);log.push('TOI('+q.map(Math.round)+')')}}}
     if(R()<.012){GH.state.dayT=R();log.push('GIO')}if(R()<.012){P().money+=3e5}}
  }return NSTEP};1
 """

@@ -2163,6 +2163,7 @@ export function createHUD(ctx) {
     lang = (l === 'en') ? 'en' : 'vi';
     if (el.langBtn) el.langBtn.textContent = lang === 'vi' ? 'VI' : 'EN';
     fillTexts();
+    if (ctx.state) ctx.state.lang = lang;   // the save reads this one
     savePrefs();
   }
   function pause(open) {
