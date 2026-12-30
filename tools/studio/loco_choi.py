@@ -9,7 +9,7 @@ async def run(g):
         r = await g.js(R)
         if k in (0, 2) or 'true' in str(r): print('nhay', r); await g.shot('bay%d' % k)
         await g.js("ST(30);PILOT.hold('ArrowUp',0);ST(6);__render();1")
-        if k == 1: await g.shot('dung')
+        if k == 1: print('cho', await g.js("JSON.stringify([GH.player.state.x,GH.player.state.y,GH.player.state.z,GH.city.groundY(GH.player.state.x,GH.player.state.z)].map(v=>+v.toFixed(2)))")); await g.shot('dung')
         if await g.js("T.some(t=>/Vượt hết/.test(t))") in (True, 'true'): break
     print('KQ thang', await g.js("JSON.stringify([T.slice(-3),L.state()])"))
     print('KQ dung lau', await g.js("T.length=0;PILOT.tap('KeyJ');ST(240);JSON.stringify([T,L.state().cell])"))

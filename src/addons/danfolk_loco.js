@@ -128,7 +128,11 @@ export function create(ctx) {
       if (pebbles.every((p) => Math.abs(p - i) > 1)) pebbles.push(i);
     }
   }
+  let gridG = null;
   function drawGrid() {
+    // the last round's chalk and pebbles go first, or its pebbles lie there as decoys
+    if (gridG) { gridG.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); if (gridG.parent) gridG.parent.remove(gridG); }
+    gridG = new THREE.Group(); root.add(gridG);
     const mat = new THREE.LineBasicMaterial({ color: 0xf5f5f5 });
     for (let i = 0; i < N; i++) {
       const xs = cellX(i), half = 0.55, dz = LAYOUT[i] === 2 ? 0.5 : 0;
@@ -140,14 +144,14 @@ export function create(ctx) {
           new THREE.Vector3(xs - half, 0.03, SPOT.z + off + half),
         ];
         const loop = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), mat);
-        root.add(loop);
+        gridG.add(loop);
       }
     }
     const pm = new THREE.MeshLambertMaterial({ color: 0x8a8f98 });
     for (const i of pebbles) {
       const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14, 0), pm);
       s.position.set(cellX(i), 0.12, SPOT.z);
-      root.add(s);
+      gridG.add(s);
     }
   }
   function build() {
@@ -175,7 +179,7 @@ export function create(ctx) {
     if (!root) return;
     for (const k of kids) disposePerson(k);
     kids.length = 0;
-    ctx.scene.remove(root); root = null;
+    ctx.scene.remove(root); root = null; gridG = null;
   }
 
   // ---- play state
@@ -197,6 +201,7 @@ export function create(ctx) {
   function endPlay(why) {
     if (!active) return;
     active = false;
+    ctx.freeCam = null;
     meter(false);
     if (why === 'exit') toast('🦩 Nhảy xong, lau mồ hôi — ô phấn còn đó, chơi lại bất cứ lúc nào',
       '🦩 Done hopping — the chalk stays, play again anytime');
@@ -259,6 +264,7 @@ export function create(ctx) {
       H.slip -= h;
       if (H.slip <= 0) { resetPass(H.slipMsg); return; }
     } else if (H.cell > 0) {
+      p.x = cellX(H.cell); p.z = SPOT.z;
       H.bal -= h;
       if (H.bal <= 0) slip('Đứng lâu quá, chống chân xuống rồi! Về đầu nhảy lại.', 'Stood too long and put a foot down! Back to the start.');
     }
@@ -277,12 +283,14 @@ export function create(ctx) {
       if (want && !root) build();
       if (!want && root && d > R_TEARDOWN) teardown();
       if (active) {
+        // along the row from behind, so the next cells and the pebbles are in view
+        ctx.freeCam = { p: [p.x - 3.8, (p.y > 1 ? 1 : 0) + 2.6, SPOT.z - 1.7], l: [p.x + 2.6, 0.5, SPOT.z] };
         // one foot up; the free leg swings and the arms balance as time runs out
         const pc = ctx.player.pchar, gb = (n) => pc && pc.group.getObjectByName(n);
         const ul = gb('UpperLegR'), ll = gb('LowerLegR'), al = gb('UpperArmL'), ar = gb('UpperArmR');
         const down = H.slip > 0 || (H.cell === 0 && !H.air), sway = down || H.air ? 0 : (1 - H.bal / BALANCE) * Math.sin(performance.now() / 70) * 0.35;
         if (ul && ll && !down) { ul.rotation.x = -0.75; ll.rotation.x = 1.5; }
-        if (al && ar && !down) { al.rotation.z += 0.7 + sway; ar.rotation.z -= 0.7 - sway; }
+        if (al && ar && !down && !ctx.state.paused) { al.rotation.z += 0.7 + sway; ar.rotation.z -= 0.7 - sway; }
       }
       if (ctx.nearby && ctx.nearby.firstTip && !active && d < R_INVITE * 1.6 &&
           ctx.nearby.firstTip('danfolk_loco')) {
